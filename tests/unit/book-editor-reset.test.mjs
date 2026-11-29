@@ -130,3 +130,30 @@ test('_load über laufender Arbeit (Re-Klick, card:refresh): erst speichern, dan
   finally { globalThis.fetch = origFetch; card._autosave.clearAll(); }
   assert.deepEqual(order.slice(0, 2), ['save', 'fetch']);
 });
+
+test('_resetSession: von einem _load überholt → Bearbeiten danach nicht dauerhaft gesperrt', async () => {
+  const card = makeCard();
+  card.blocks = [page(1, { dirty: true })];
+  card._saveBlock = async (blk) => {
+    blk.dirty = false;
+    card._loadToken++;          // _load (Karte wieder geöffnet, card:refresh) zählt hoch
+  };
+  await card._resetSession({ reload: false });
+  assert.equal(card._switching, false, 'sonst bleibt _canEdit() false, kein Abschnitt aktivierbar');
+});
+
+test('_resetSession: zwei überlappende Wechsel → gesperrt, bis der letzte fertig ist', async () => {
+  const card = makeCard();
+  card.blocks = [page(1, { dirty: true })];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  card._saveBlock = async (blk) => { await gate; blk.dirty = false; };
+  const first = card._resetSession({ reload: false });
+  await Promise.resolve();
+  const second = card._resetSession({ reload: false });
+  assert.equal(card._switching, true);
+  release();
+  await first;
+  await second;
+  assert.equal(card._switching, false);
+});

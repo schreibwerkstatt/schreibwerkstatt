@@ -287,8 +287,7 @@
   <template x-teleport=".card--bookeditor">
     <div x-show="findOpen && $app.showBookEditorCard" x-cloak
          class="book-editor-find"
-         role="dialog"
-         aria-modal="true"
+         role="search"
          :aria-label="$app.t('bookEditor.find.title')"
          @keydown.escape.stop="closeFind()"
          @mousedown.stop>
@@ -332,16 +331,19 @@
         <input type="text"
                class="book-editor-find-input book-editor-find-input--replace"
                x-model="findReplace"
+               @keydown="onReplaceKeydown($event)"
                @keydown.escape.stop="closeFind()"
                :placeholder="$app.t('find.replacePlaceholder')"
                :aria-label="$app.t('find.replacePlaceholder')">
         <button type="button" class="book-editor-find-btn book-editor-find-btn--text"
                 @click="replaceCurrent()"
                 :disabled="findMatches.length === 0"
+                :data-tip="$app.withHotkey($app.t('find.replace'), 'replace')"
                 x-text="$app.t('find.replace')"></button>
         <button type="button" class="book-editor-find-btn book-editor-find-btn--text"
                 @click="replaceAll()"
                 :disabled="findMatches.length === 0"
+                :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"
                 x-text="$app.t('find.replaceAll')"></button>
       </div>
     </div>

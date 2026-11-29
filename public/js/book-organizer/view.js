@@ -5,14 +5,17 @@
 // chapterOpen ist ein per-chapter-id Object-Map. Beim ersten Snapshot wird
 // COLLAPSE_THRESHOLD geprüft: > N Kapitel → alle zu, sonst alle auf. Inkremen-
 // telle Re-Snapshots (z.B. nach pages:loaded) übernehmen den User-Zustand und
-// ergänzen nur neue/entfernte IDs. Kapitel aus genau einem Abschnitt starten
-// immer zu: ihre Kopfzeile traegt den Abschnitt (isSingleSectionChapter).
+// ergänzen nur neue/entfernte IDs — neue starten offen (ein zugeklapptes leeres
+// Kapitel haette keine Seitenliste und damit kein Drop-Ziel). Kapitel aus genau
+// einem Abschnitt starten immer zu: ihre Kopfzeile traegt den Abschnitt
+// (isSingleSectionChapter).
 
 import { MAX_CHAPTER_DEPTH, COLLAPSE_THRESHOLD } from './constants.js';
 import { memoMethods } from '../cards/card-memo.js';
 import { numberFormat } from '../utils.js';
 import { sameStructureTitle } from '../structure-title.js';
 import { eachChapter } from './tree-walk.js';
+import { searchFold } from '../book/tree/search.js';
 
 function _walkAll(chapters) {
   const out = [];
@@ -39,7 +42,7 @@ export const viewMethods = {
       return;
     }
     const next = { ...this.chapterOpen };
-    for (const id of ids) if (next[id] === undefined) next[id] = false;
+    for (const c of nodes) if (next[c.id] === undefined) next[c.id] = !singleSectionOf(c);
     for (const k of knownKeys) {
       const id = parseInt(k, 10);
       if (!ids.includes(id)) delete next[k];
@@ -73,10 +76,12 @@ export const viewMethods = {
   // Rekursiver Suchfilter: zeigt Kapitel, wenn Name-Match ODER ein Sub-/Page
   // tief drunter matched. Ein Kapitel mit Name-Match bleibt komplett sichtbar
   // (alle Seiten UND alle Sub-Kapitel, als Kontext); sonst nur die passenden
-  // Seiten und die Sub-Kapitel, in denen etwas passt.
+  // Seiten und die Sub-Kapitel, in denen etwas passt. Vergleich wie die
+  // Sidebar-Suche (tree/search.js#searchFold): ohne Gross-/Kleinschreibung,
+  // Akzente und ß — `q` ist bereits gefaltet.
   _filterChapter(ch, q) {
-    if (ch.name.toLowerCase().includes(q)) return ch;
-    const pages = ch.pages.filter(p => p.name.toLowerCase().includes(q));
+    if (searchFold(ch.name).includes(q)) return ch;
+    const pages = ch.pages.filter(p => searchFold(p.name).includes(q));
     const subs = (ch.subchapters || [])
       .map(s => this._filterChapter(s, q))
       .filter(Boolean);
@@ -85,7 +90,7 @@ export const viewMethods = {
   },
 
   _searchQuery() {
-    return (this.organizerSearch || '').trim().toLowerCase();
+    return searchFold((this.organizerSearch || '').trim());
   },
 
   // Methoden, keine Getter: beim {...viewMethods}-Spread in der Facade wuerden
@@ -100,7 +105,7 @@ export const viewMethods = {
   filteredSoloPages() {
     const q = this._searchQuery();
     if (!q) return this.soloPages;
-    return this.soloPages.filter(p => p.name.toLowerCase().includes(q));
+    return this.soloPages.filter(p => searchFold(p.name).includes(q));
   },
 
   // Findet ein Kapitel im workTree (rekursiv). Liefert den Knoten, seine
@@ -134,13 +139,44 @@ export const viewMethods = {
   // steht fuer Kapitel und Abschnitt, ohne Abschnittszaehler; ein abweichender
   // Abschnittsname steht grau daneben. Aufklappen zeigt die Abschnittszeile
   // (verschieben in ein anderes Kapitel, Abschnitts-Aktionen).
+  //
+  // Gemessen wird immer am ganzen Kapitel: bei aktiver Suche reicht das Template
+  // die gefilterte Kopie herein, und ein Kapitel mit drei Abschnitten, von
+  // denen einer trifft, saehe sonst wie ein Ein-Abschnitt-Kapitel aus (ohne
+  // Zaehler, mit aktivem «Kapitel und Abschnitt löschen»).
+  _wholeChapter(ch) {
+    if (!ch || !this._searchQuery()) return ch;
+    return this._findChapter(ch.id)?.node || ch;
+  },
+
   isSingleSectionChapter(ch) {
-    return !!singleSectionOf(ch);
+    return !!singleSectionOf(this._wholeChapter(ch));
+  },
+
+  singleSectionName(ch) {
+    return singleSectionOf(this._wholeChapter(ch))?.name || '';
   },
 
   singleSectionNameDiffers(ch) {
-    const page = singleSectionOf(ch);
-    return !!page && !sameStructureTitle(page.name, ch.name);
+    const whole = this._wholeChapter(ch);
+    const page = singleSectionOf(whole);
+    return !!page && !sameStructureTitle(page.name, whole.name);
+  },
+
+  // Loeschen-Knopf eines Kapitels: ein Ein-Abschnitt-Kapitel geht samt Abschnitt,
+  // sonst nur ein leeres (crud.js#deleteChapter) — beides am ganzen Kapitel.
+  _chapterIsEmpty(ch) {
+    const whole = this._wholeChapter(ch);
+    return !(whole?.pages?.length) && !(whole?.subchapters?.length);
+  },
+
+  canDeleteChapter(ch) {
+    return this.isSingleSectionChapter(ch) || this._chapterIsEmpty(ch);
+  },
+
+  deleteChapterTipKey(ch) {
+    if (this.isSingleSectionChapter(ch)) return 'bookOrganizer.deleteSingleChapter';
+    return this._chapterIsEmpty(ch) ? 'bookOrganizer.deleteChapter' : 'bookOrganizer.deleteChapterNotEmptyHint';
   },
 
   chapterPageTotal(ch) {
@@ -157,8 +193,12 @@ export const viewMethods = {
   // SortableJS bei aktiver Suche disablen — gefilterter DOM-Zustand würde
   // Reorder verfälschen. Teil von _reattachSortables, damit kein Re-Init die
   // Invariante vergisst.
+  // Ebenso waehrend einer Speicherung: ein Zug, der dann startet, faende sein
+  // Ende im Neuaufbau der laufenden Mutation (dnd.js#_onSortableEnd), und ein
+  // Drop wuerde ohnehin verworfen. Die Karte ruft das bei jedem Wechsel von
+  // `organizerSaving` (book-organizer-card.js).
   _refreshSortableDisabled() {
-    const disabled = !!this._searchQuery();
+    const disabled = !!this._searchQuery() || !!this.organizerSaving;
     for (const s of (this._sortables || [])) {
       try { s.option('disabled', disabled); } catch {}
     }
@@ -270,18 +310,49 @@ export const viewMethods = {
     return (newDepth + this._subtreeDepth(found.node) - 1) <= MAX_CHAPTER_DEPTH;
   },
 
-  // Tab / Shift+Tab im Kapitel-Input: bei moeglicher Aktion preventDefault +
-  // promote/demote; sonst native Tab durchlassen (Fokus-Move).
-  onChapterTab(ev, id) {
-    if (ev.shiftKey) {
-      if (this.canPromoteChapter(id)) {
-        ev.preventDefault();
-        this.promoteChapter(id);
-      }
-    } else if (this.canDemoteChapter(id)) {
-      ev.preventDefault();
-      this.demoteChapter(id);
-    }
+  // Tastatur im Namensfeld (Alt+Shift+Pfeile, wie Listen in Textprogrammen):
+  //   Kapitel:   ←/→ eine Ebene hoeher/tiefer, ↑/↓ unter den Geschwistern.
+  //   Abschnitt: ↑/↓ innerhalb des Kapitels.
+  // Tab bleibt Fokuswechsel. Vor dem Umbau wird ein getippter Name per Blur
+  // uebernommen (die Zeile wandert und wird neu erzeugt — ein entferntes Feld
+  // feuert kein blur mehr), danach steht der Fokus wieder im Namensfeld.
+  _structureKey(ev) {
+    if (!ev?.altKey || !ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return null;
+    return { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[ev.key] || null;
+  },
+
+  onChapterKey(ev, id) {
+    const k = this._structureKey(ev);
+    if (!k) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (this.organizerSaving) return;
+    const run = { left: () => this.canPromoteChapter(id) && this.promoteChapter(id),
+                  right: () => this.canDemoteChapter(id) && this.demoteChapter(id),
+                  up: () => this.moveChapterBy(id, -1),
+                  down: () => this.moveChapterBy(id, 1) }[k];
+    return this._keyStructureMove(ev, run,
+      `.organizer-chapter[data-chapter-id="${id}"] > .organizer-chapter-header .organizer-name--chapter`);
+  },
+
+  onPageKey(ev, id) {
+    const k = this._structureKey(ev);
+    if (k !== 'up' && k !== 'down') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (this.organizerSaving) return;
+    return this._keyStructureMove(ev, () => this.movePageBy(id, k === 'up' ? -1 : 1),
+      `.organizer-page[data-page-id="${id}"] .organizer-name`);
+  },
+
+  async _keyStructureMove(ev, run, focusSel) {
+    ev.target?.blur?.();
+    const res = run();
+    if (!res) { ev.target?.focus?.(); return; }
+    await res;
+    await this.$nextTick();
+    const el = this._cardRoot()?.querySelector(focusSel);
+    if (el) { el.focus(); el.scrollIntoView?.({ block: 'nearest' }); }
   },
 
   // Kapitel-Längenverteilung (Zeichen) für die Collapse-Tile am Organizer-Fuss.

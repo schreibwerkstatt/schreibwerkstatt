@@ -15,6 +15,7 @@
 // Absicht — er gehört in Übersichten (channels.js#HEADLINE_HEAD_FIELDS).
 
 import { fetchJson, autosizeTextarea } from '../../utils.js';
+import { isImeComposing } from '../../utils/keys.js';
 import { sendJson } from '../../utils/net.js';
 import { HEADLINE_HEAD_FIELDS, HEADLINE_LONG_FIELDS } from '../../headline/channels.js';
 import { isJournalisticBuchtyp } from '../feature-registry.js';
@@ -61,9 +62,10 @@ export const bookEditorHeadMethods = {
    *  WebKit) — sonst schnitte die einzeilige Textarea einen mehrzeiligen Lead ab. */
   headAutosize(el) { autosizeTextarea(el); },
 
-  /** Enter beendet Dachzeile und Titel (einzeilig); im Lead bleibt er Umbruch. */
+  /** Enter beendet Dachzeile und Titel (einzeilig); im Lead bleibt er Umbruch.
+   *  Nicht während einer IME-Komposition — dort bestätigt Enter die Zeichenwahl. */
   headKeydown(feld, ev) {
-    if (ev.key === 'Enter' && !HEADLINE_LONG_FIELDS.includes(feld)) {
+    if (ev.key === 'Enter' && !isImeComposing(ev) && !HEADLINE_LONG_FIELDS.includes(feld)) {
       ev.preventDefault();
       ev.target.blur();
     }
@@ -81,7 +83,9 @@ export const bookEditorHeadMethods = {
       if (el) { el.value = this.headValue(pid, feld); this.headAutosize(el); }
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: 'titelwerkstatt' } }));
     } catch {
-      if (el) el.value = this.headValue(pid, feld);
+      // Eingabe bleibt im Feld: zurückgesetzt wäre der getippte Text weg. Der
+      // bestätigte Stand (`heads`) bleibt der des Servers, darum versucht das
+      // nächste Verlassen des Feldes den Save erneut.
       const app = window.__app;
       app?.setStatus?.(app.t('headline.saveError'), true, 5000);
     }

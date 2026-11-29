@@ -57,7 +57,9 @@ export function mixFulltextHits(text, other, { textMore = false, otherMore = fal
 // Gemerkt wird die Listen-REFERENZ nach dem Laden: setzt ein Buchwechsel die
 // Quelle zurück (Loader und Resets weisen neu zu, nie push), ist sie eine andere
 // und darf erneut laden. Ein fehlgeschlagener Lauf merkt nichts — das nächste
-// Öffnen der Palette versucht es wieder.
+// Öffnen der Palette versucht es wieder. Fehlschlag heisst: der Runner wirft,
+// lehnt ab oder löst mit `false` auf. Die Katalog-Lader (loadFiguren, loadOrte,
+// loadSzenen, _reloadZeitstrahl) fangen ihre Fehler selbst und melden ihn so.
 const _inFlight = new Set();
 const _loadedList = new Map();
 export function ensureLoaded(providerKey, getList, runner) {
@@ -69,7 +71,7 @@ export function ensureLoaded(providerKey, getList, runner) {
   let p;
   try { p = runner(bookId); } catch { _inFlight.delete(tag); return; }
   Promise.resolve(p)
-    .then(() => { _loadedList.set(tag, getList()); }, () => {})
+    .then((ok) => { if (ok !== false) _loadedList.set(tag, getList()); }, () => {})
     .finally(() => { _inFlight.delete(tag); });
 }
 
@@ -174,7 +176,7 @@ export const PROVIDERS = [
       }
       ensureLoaded('werkstatt-drafts', () => this.drafts(root), async (bookId) => {
         const r = await fetch(`/draft-figures/${bookId}`, { credentials: 'same-origin' });
-        if (!r.ok) return;
+        if (!r.ok) return false;
         const data = await r.json();
         // Buch inzwischen gewechselt → Antwort gehört nicht mehr in den Store.
         if (Alpine.store('nav').selectedBookId !== bookId) return;
@@ -339,6 +341,9 @@ export const PROVIDERS = [
     // bricht die vorige ab und übernimmt nur die Antwort zur JÜNGSTEN Query —
     // eine spät eintreffende ältere Antwort würde sonst den Cache überschreiben.
     // Treffer landen in `_cache`; 'palette:rerender' lässt die Palette neu rechnen.
+    // Ein Server- oder Netzfehler landet als `error: true` im Cache, damit die
+    // Palette «Suche fehlgeschlagen» statt «Keine Treffer» zeigt; die nächste
+    // geänderte Eingabe fragt neu.
     // Der Cache gilt nur, solange die Palette offen ist (`cancel` beim Schliessen
     // leert ihn): beim nächsten Öffnen kommen Textänderungen und ein zuvor
     // fehlgeschlagener Abruf frisch vom Server. Im Mix-Modus erst ab
@@ -348,7 +353,7 @@ export const PROVIDERS = [
     prefix: '?',
     sectionKey: 'palette.section.fulltext',
     mixMinLength: 3,
-    _cache: { key: '', items: [], more: false },
+    _cache: { key: '', items: [], more: false, error: false },
     _wantKey: '',
     _timer: null,
     _abort: null,
@@ -366,24 +371,40 @@ export const PROVIDERS = [
           const url = new URLSearchParams({ q, kind: kinds.join(','), limit: String(PER_PROVIDER_LIMIT) });
           if (bookId) url.set('book_id', String(bookId));
           return fetch('/search?' + url.toString(), { credentials: 'same-origin', signal: ctrl.signal })
-            .then(r => r.ok ? r.json() : { hits: [] })
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(d => ({ hits: Array.isArray(d?.hits) ? d.hits : [], more: !!d?.more }));
         };
         Promise.all([get(FULLTEXT_TEXT_KINDS), get(FULLTEXT_OTHER_KINDS)])
-          .catch(e => (e?.name === 'AbortError' ? null : [{ hits: [] }, { hits: [] }]))
+          .catch(e => {
+            if (e?.name === 'AbortError') return null;
+            console.error('[palette fulltext]', e);
+            return 'error';
+          })
           .then(res => {
             if (!res || this._wantKey !== key) return;
-            const [text, other] = res;
-            const mixed = mixFulltextHits(text.hits, other.hits, { textMore: text.more, otherMore: other.more });
-            this._cache = { key, items: mixed.hits, more: mixed.more };
+            if (res === 'error') {
+              this._cache = { key, items: [], more: false, error: true };
+            } else {
+              const [text, other] = res;
+              const mixed = mixFulltextHits(text.hits, other.hits, { textMore: text.more, otherMore: other.more });
+              this._cache = { key, items: mixed.hits, more: mixed.more, error: false };
+            }
             this._wantKey = '';
             window.dispatchEvent(new CustomEvent(EVT.PALETTE_RERENDER));
           })
           .finally(() => { if (this._abort === ctrl) this._abort = null; });
       }, FULLTEXT_DEBOUNCE_MS);
     },
-    // Läuft gerade eine Anfrage (Entprellung oder Request) zur jüngsten Query?
-    isPending() { return !!this._wantKey; },
+    // Läuft gerade eine Anfrage (Entprellung oder Request)? Mit `q`/`bookId`
+    // nur dann wahr, wenn sie genau zu dieser Eingabe gehört — eine ältere,
+    // noch laufende Anfrage ist für eine kürzere Eingabe kein «Suche läuft».
+    isPending(q, bookId) {
+      if (q === undefined) return !!this._wantKey;
+      return !!q && this._wantKey === q + '|' + (bookId || '');
+    },
+    hasError(q, bookId) {
+      return !!q && !!this._cache.error && this._cache.key === q + '|' + (bookId || '');
+    },
     _abortPending() {
       if (this._timer) { clearTimeout(this._timer); this._timer = null; }
       this._abort?.abort();
@@ -392,7 +413,7 @@ export const PROVIDERS = [
     },
     cancel() {
       this._abortPending();
-      this._cache = { key: '', items: [], more: false };
+      this._cache = { key: '', items: [], more: false, error: false };
     },
     search(root, q, t) {
       const query = (q || '').trim();
@@ -439,6 +460,20 @@ export const PALETTE_LEGEND = Object.freeze([
   { prefix: '>', labelKey: 'palette.legend.commands' },
   ...PROVIDERS.filter(p => p.prefix && p.legendKey).map(p => ({ prefix: p.prefix, labelKey: p.legendKey })),
 ]);
+
+// Die Anfrage, die die Volltextsuche zur Palette-Eingabe stellt ('' = keine).
+// Spiegelt die Regeln aus palette-sections (Mix-Modus ab `mixMinLength`) und
+// fulltext.search (getrimmt, ab 2 Zeichen) — Grundlage des Leerzustands.
+export function fulltextQuery(raw) {
+  const parsed = parseQuery(raw);
+  const ft = PROVIDERS.find(p => p.key === 'fulltext');
+  let q;
+  if (parsed.mode === 'provider' && parsed.provider === ft) q = parsed.q;
+  else if (parsed.mode === 'all' && parsed.q.length >= 2 && parsed.q.length >= ft.mixMinLength) q = parsed.q;
+  else return '';
+  q = q.trim();
+  return q.length >= 2 ? q : '';
+}
 
 export function parseQuery(raw) {
   const trimmed = (raw || '').trimStart();

@@ -134,3 +134,31 @@ test('Motiv-Brainstorm: Öffnen scrollt zum Vorschlags-Panel der Karte', async (
   await expect(card.locator('.motiv-suggestions')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__scrolled.some(c => String(c).includes('motiv-suggestions')))).toBe(true);
 });
+
+// Übernehmen aus einem Brainstorm-Lauf legt das Motiv an. Der Knopf bindet
+// `:disabled` an `s.adopting`, das an frischen Vorschlägen fehlt — Alpine macht
+// aus `undefined` bei Punkt-Ausdrücken `""` und setzte `disabled` (Gate:
+// tests/unit/alpine-bool-bind.test.mjs).
+test('Motiv-Brainstorm: Übernehmen legt das Motiv an', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const run = { id: 9302, created_at: '2026-10-04T09:00:00.000Z', vorschlag_count: 1, model: null };
+  await page.route('**/motifs/brainstorm-runs?*', json([run]));
+  await page.route('**/motifs/brainstorm-runs/9302', json({
+    ...run, result: { vorschlaege: [{ typ: 'motiv', name: 'Spiegel', beschreibung: 'x', trigger_terms: ['Spiegel'] }] },
+  }));
+  let posted = null;
+  await page.route('**/motifs', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    posted = route.request().postDataJSON();
+    return json({ id: 4711 })(route);
+  });
+  await page.evaluate(() => window.__app.toggleMotivCard());
+  const card = page.locator('.card--motiv');
+  await card.locator('.history-bar .history-item').click();
+  const adopt = card.locator('.motiv-suggestions .chat-vorschlag-btn').first();
+  await expect(adopt).toBeEnabled();
+  await adopt.click();
+  await expect.poll(() => posted?.name).toBe('Spiegel');
+  await expect(card.locator('.motiv-suggestions .chat-vorschlag--applied')).toHaveCount(1);
+});

@@ -16,6 +16,6 @@
     </button>
     <button type="button" class="chat-vorschlag-btn" x-show="pv.canShow" @click="pv.show()" x-text="pv.showLabel"></button>
     <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="pv.state !== 'applied'"
-            @click="pv.discard()" :disabled="pv.applying" x-text="pv.discardLabel"></button>
+            @click="pv.discard()" :disabled="!!pv.applying" x-text="pv.discardLabel"></button>
   </span>
 </div>

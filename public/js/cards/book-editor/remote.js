@@ -16,6 +16,17 @@ import { contentRepo } from '../../repo/content.js';
 // Anzeige, und ein Set im Alpine-Proxy brauchte es nicht).
 const inflight = new Set();
 
+// Nur ein NEUERER Server-Stand zieht nach. Eine verspätete Antwort (eigener
+// Save kam während des Reads dazwischen) trägt einen älteren Stempel und darf
+// die neuere Fassung im Block nicht ersetzen. Unlesbare Stempel: nur «anders».
+function isNewer(remoteAt, localAt) {
+  if (remoteAt === localAt) return false;
+  const r = Date.parse(remoteAt);
+  const l = Date.parse(localAt);
+  if (Number.isFinite(r) && Number.isFinite(l)) return r > l;
+  return true;
+}
+
 function busy(block) {
   return !block || block.dirty || block.saving || !!block.conflict;
 }
@@ -34,7 +45,7 @@ export const bookEditorRemoteMethods = {
     finally { inflight.delete(id); }
     const block = this._blockById(id);
     if (busy(block) || !remote?.updated_at) return;
-    if (remote.updated_at === block.originalUpdatedAt) return;
+    if (!isNewer(remote.updated_at, block.originalUpdatedAt)) return;
     const html = remote.html || '';
     this._applyBlockHtml(block, html);
     block.originalHtml = html;

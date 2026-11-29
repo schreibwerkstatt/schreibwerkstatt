@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROVIDERS, PALETTE_LEGEND, parseQuery, ensureLoaded, mixFulltextHits,
+  PROVIDERS, PALETTE_LEGEND, parseQuery, ensureLoaded, mixFulltextHits, fulltextQuery,
 } from '../../public/js/cards/palette-providers.js';
 import { buildPaletteSections } from '../../public/js/cards/palette-sections.js';
 import { activateSearchHit, crossBookHash } from '../../public/js/cards/search-hit.js';
@@ -60,6 +60,99 @@ test('ensureLoaded: nach einem Fehler lädt der nächste Aufruf erneut, nach Erf
   await flush();
   assert.equal(runs, 2);
   nav.selectedBookId = 1;
+});
+
+test('ensureLoaded: ein Lader, der seinen Fehler selbst fängt (resolve false), zählt nicht als geladen', async () => {
+  // loadFiguren/loadOrte/loadSzenen/_reloadZeitstrahl fangen ihre Fehler und
+  // lösen trotzdem auf — sie melden den Fehlschlag mit `false`.
+  nav.selectedBookId = 43;
+  const list = [];
+  let runs = 0;
+  const flush = () => new Promise(r => setTimeout(r, 0));
+  ensureLoaded('test-src-caught', () => list, () => { runs++; return Promise.resolve(false); });
+  await flush();
+  ensureLoaded('test-src-caught', () => list, () => { runs++; return Promise.resolve(); });
+  await flush();
+  ensureLoaded('test-src-caught', () => list, () => { runs++; return Promise.resolve(); });
+  await flush();
+  assert.equal(runs, 2);
+  nav.selectedBookId = 1;
+});
+
+test('Werkstatt-Figuren: HTTP-Fehler beim Nachladen zählt nicht als geladen', async () => {
+  nav.selectedBookId = 44;
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return { ok: false, status: 500, json: async () => ({}) }; };
+  const flush = () => new Promise(r => setTimeout(r, 0));
+  const root = { $store: { nav: { werkstattDrafts: [] }, catalog: { figuren: [] } } };
+  try {
+    provider('figuren').prepare(root);
+    await flush();
+    provider('figuren').prepare(root);
+    await flush();
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    nav.selectedBookId = 1;
+  }
+});
+
+test('fulltextQuery: welche Anfrage die Volltextsuche zur Eingabe stellt', () => {
+  assert.equal(fulltextQuery(''), '');
+  assert.equal(fulltextQuery('ab'), '');        // Mix-Modus erst ab mixMinLength
+  assert.equal(fulltextQuery('abc'), 'abc');
+  assert.equal(fulltextQuery('abc  '), 'abc');
+  assert.equal(fulltextQuery('?a'), '');        // Prefix-Modus erst ab 2 Zeichen
+  assert.equal(fulltextQuery('? ab '), 'ab');
+  assert.equal(fulltextQuery('#abc'), '');      // anderer Provider
+  assert.equal(fulltextQuery('>abc'), '');
+});
+
+test('Volltext: isPending gilt nur für die Anfrage, zu der sie läuft', () => {
+  const ft = provider('fulltext');
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => new Promise(() => {});
+  try {
+    ft.search({}, 'abcd', t);
+    assert.equal(ft.isPending('abcd', 1), true);
+    assert.equal(ft.isPending('ab', 1), false);
+    assert.equal(ft.isPending('abcd', 2), false);
+  } finally {
+    ft.cancel();
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('Volltext: Server- und Netzfehler sind kein «Keine Treffer»', async () => {
+  const ft = provider('fulltext');
+  const realFetch = globalThis.fetch;
+  const realDispatch = globalThis.window?.dispatchEvent;
+  globalThis.window = globalThis.window || {};
+  const hadWindow = !!realDispatch;
+  globalThis.window.dispatchEvent = () => true;
+  globalThis.CustomEvent = globalThis.CustomEvent || class { constructor(n) { this.type = n; } };
+  const wait = () => new Promise(r => setTimeout(r, 260));
+  try {
+    globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    ft.search({}, 'fehler', t);
+    await wait();
+    assert.equal(ft.hasError('fehler', 1), true);
+    assert.deepEqual(ft.search({}, 'fehler', t), []);
+    globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+    ft.search({}, 'netz', t);
+    await wait();
+    assert.equal(ft.hasError('netz', 1), true);
+    assert.equal(ft.hasError('fehler', 1), false);
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ hits: [] }) });
+    ft.search({}, 'leer', t);
+    await wait();
+    assert.equal(ft.hasError('leer', 1), false);
+  } finally {
+    ft.cancel();
+    globalThis.fetch = realFetch;
+    if (hadWindow) globalThis.window.dispatchEvent = realDispatch;
+  }
 });
 
 test('Volltext: Mix-Modus erst ab mixMinLength, cancel leert den Cache', () => {

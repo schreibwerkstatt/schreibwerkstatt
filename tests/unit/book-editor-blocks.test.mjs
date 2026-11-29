@@ -236,3 +236,21 @@ test('buildBlocksFromPages + Outline: Teil ohne eigenen Abschnitt bekommt Header
     ['Kapitel 2', 1, [1], 1, true],
   ]);
 });
+
+test('resolveConflictTakeRemote: Seite liefert nichts → Block bleibt, kein leerer Abschnitt', async () => {
+  const orig = contentRepo.loadPage;
+  contentRepo.loadPage = async () => null;
+  const origApp = window.__app;
+  window.__app = { t: (k) => k };
+  try {
+    const ctx = takeRemoteCtx(null);
+    const block = conflictBlock(null);
+    await ctx.resolveConflictTakeRemote(block);
+    assert.equal(block.html, '<p>lokal</p>', 'eigene Fassung bleibt stehen');
+    assert.ok(block.conflict, 'Konflikt bleibt offen');
+    assert.equal(block.saveError, 'bookEditor.loadFailed');
+  } finally {
+    window.__app = origApp;
+    contentRepo.loadPage = orig;
+  }
+});

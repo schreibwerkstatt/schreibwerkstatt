@@ -138,6 +138,7 @@ export const figurenMethods = {
       if (e?.name === 'AbortError') return;
       console.error('[loadFiguren]', e);
       if (isSelectedBook(bookId)) this.$store.catalogUi.figurenStatus = this.t('figuren.loadError');
+      return false; // Fehlschlag für palette-providers#ensureLoaded
     }
   },
 

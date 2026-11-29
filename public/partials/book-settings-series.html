@@ -118,7 +118,7 @@
                 <div class="series-carry-list">
                   <template x-for="e in carryLists[k]" :key="e.id">
                     <label class="form-check">
-                      <input type="checkbox" :value="e.id" x-model.number="carrySel[k]" :disabled="e.vorhanden">
+                      <input type="checkbox" :value="e.id" x-model.number="carrySel[k]" :disabled="!!e.vorhanden">
                       <span>
                         <span class="form-check-title" x-text="carryLabel(k, e)"></span>
                         <span class="form-check-desc" x-show="e.vorhanden || e.gepflegt"

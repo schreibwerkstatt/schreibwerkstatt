@@ -91,7 +91,7 @@
             <div class="context-menu-sep" role="separator" x-show="$app.kapitelReviewChapterId"></div>
             <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
                     x-show="$app.kapitelReviewChapterId"
-                    :disabled="$app.batchLoading"
+                    :disabled="!!$app.batchLoading"
                     @click="$app.batchCheck($app.kapitelReviewChapterId)">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
               <span x-text="$app.t('pagetreeCtx.lektorierenChapter')"></span>

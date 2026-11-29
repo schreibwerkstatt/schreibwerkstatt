@@ -20,6 +20,7 @@ import { installFileLaunch } from './boot/file-launch.js';
 import { sweepStaleJobKeys } from '../storage-sweep.js';
 import { SHELL_PROTOCOL } from '../shell-protocol.js';
 import { isUpdateRequired, isBuildStale } from './boot/update-policy.js';
+import { detectMac } from '../kbd-format.js';
 
 export const appInitMethods = {
   // AbortController `_abortCtrl` (initialisiert via app-state.js) hält alle
@@ -61,10 +62,8 @@ export const appInitMethods = {
       setUnitTerm(unit);
       if (this.$store.shell.unitTerm !== unit) this.$store.shell.unitTerm = unit;
     });
-    // Plattform-Detect für Tasten-Hints (⌘ vs. Ctrl).
-    const ua = navigator.userAgent || '';
-    const plat = navigator.platform || '';
-    this.$store.shell.isMac = /Mac|iPhone|iPad|iPod/.test(plat) || /Mac OS X/.test(ua);
+    // Plattform-Detect für Tasten-Hints (⌘ vs. Strg), siehe kbd-format.js.
+    this.$store.shell.isMac = detectMac();
     this.$store.shell.themePref = window.__themePref || 'auto';
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       if (this.$store.shell.themePref === 'auto') this._applyTheme();

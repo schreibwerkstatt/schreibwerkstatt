@@ -61,9 +61,11 @@
          :style="{ '--depth': item.depth || 1 }">
       <!-- Ein-Abschnitt-Kapitel (_isSingleSectionChapter): kein Kopf, die
            Abschnittszeile traegt Kapitelname, Kapitel-Plaketten und das
-           kombinierte Kontextmenue (tree-context-menu.js, target.single). -->
-      <div x-show="!item.solo && !_isSingleSectionChapter(item)"
-           class="tree-chapter-header"
+           kombinierte Kontextmenue (tree-context-menu.js, target.single).
+           x-if statt x-show: Solo- und Ein-Abschnitt-Zeilen rendern den Kopf
+           samt Plaketten-Bindings gar nicht erst. -->
+      <template x-if="!item.solo && !_isSingleSectionChapter(item)">
+      <div class="tree-chapter-header"
            role="treeitem"
            data-tree-kind="chapter"
            :data-tree-key="'c' + item.id"
@@ -104,20 +106,10 @@
               @mouseenter.stop="_showTokTip($el, item.stats, { _chapterOnly: true })"
               @mouseleave.stop="_hideTokTip()"></span>
           </template>
-          <span x-show="!item.solo && $store.badges.chapterIdeenCounts[item.id] > 0"
-                class="ideen-count-badge internal-link" tabindex="-1"
-                @click.stop="openIdeenForChapter(item.id)"
-                x-text="$store.badges.chapterIdeenCounts[item.id]"
-                :data-tip="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"
-                :aria-label="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"></span>
-          <span x-show="!item.solo && $store.badges.chapterRechercheCounts[item.id] > 0"
-                class="recherche-count-badge internal-link" tabindex="-1"
-                @click.stop="openRechercheForChapter(item.id)"
-                x-text="$store.badges.chapterRechercheCounts[item.id]"
-                :data-tip="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"
-                :aria-label="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"></span>
+          <!-- @include sidebar-tree-chapter-badges -->
         </span>
       </div>
+      </template>
       <div x-show="_chapterPagesShown(item)" class="tree-chapter-pages" role="none">
         <template x-for="page in (_chapterPagesShown(item) ? item.pages : [])" :key="page.id">
           <!-- Echter Link: Mittelklick/Ctrl-/Cmd-Klick/"In neuem Tab öffnen"/
@@ -191,14 +183,7 @@
                     :aria-label="t('recherche.openCountTitle', { n: $store.badges.rechercheCounts[page.id] })"></span>
               <template x-if="_isSingleSectionChapter(item)">
                 <span class="tok-stats-wrap">
-                  <span x-show="$store.badges.chapterIdeenCounts[item.id] > 0" class="ideen-count-badge internal-link" tabindex="-1"
-                        @click.stop.prevent="openIdeenForChapter(item.id)" x-text="$store.badges.chapterIdeenCounts[item.id]"
-                        :data-tip="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"
-                        :aria-label="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"></span>
-                  <span x-show="$store.badges.chapterRechercheCounts[item.id] > 0" class="recherche-count-badge internal-link" tabindex="-1"
-                        @click.stop.prevent="openRechercheForChapter(item.id)" x-text="$store.badges.chapterRechercheCounts[item.id]"
-                        :data-tip="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"
-                        :aria-label="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"></span>
+                  <!-- @include sidebar-tree-chapter-badges -->
                 </span>
               </template>
             </span>

@@ -284,7 +284,6 @@ export const treeLoadMethods = {
         this.treeEditFilter = false;
         this.pageSearchActiveIndex = 0;
         this._pageSearchActiveId = null;
-        this._filteredTreeMemo = null;
         this.tokEsts = {};
         this.pageLastChecked = {};
         const badges = this.$store.badges;
@@ -297,6 +296,7 @@ export const treeLoadMethods = {
         badges.shareCommentCounts = {};
         badges.shareLinkCounts = {};
         badges.editStatus = {};
+        badges.editStatusChain = []; // Kette je Buchtyp: nicht die des alten Buchs zeigen
       }
       this._tokenEstGen++;
       // Frische-Entscheidung: readsFresh (siehe FRESH_SOURCES oben).
@@ -387,7 +387,7 @@ export const treeLoadMethods = {
         this.$store.nav.pages = [];
         this._treeBookId = null;
       }
-      this.setStatus(this.t('common.errorColon') + e.message);
+      this.setStatus(this.t('common.errorColon') + tFetchError(e));
       // `false` statt Wurf: Aufrufer ohne await (Sync-/Blog-Job) erzeugten
       // sonst unbehandelte Rejections. Wer neu versuchen will (Wake-Refresh,
       // app-view/bookscope.js#_refreshAfterWake), wertet den Rueckgabewert aus.

@@ -52,6 +52,7 @@ Diese Regeln setzt ein Hook ([.claude/settings.json](.claude/settings.json), [sc
 | Kein Roh-SQL-Write auf `pages`/`chapters`/`books` ausserhalb der Facade | `style-guard.js` warnt | oben, „Immer gültig" |
 | Jeder String in `de.json` **und** `en.json` | `i18n-check.js` | oben, „Immer gültig" |
 | Zähl-Texte nur über `tn()`/`pluralKey` (`<key>` + `<key>One`), Anzeige-Texte sortiert nur `compareText` | [i18n-plural.test.mjs](tests/unit/i18n-plural.test.mjs) + [compare-text-single-place.test.mjs](tests/unit/compare-text-single-place.test.mjs) | [docs/i18n.md](docs/i18n.md#zähl-texte) |
+| Tastenkürzel im Text nur als `{kbd:mod+Z}`, im Overlay nur `kbdKey()` (Mac ⌘/⌥, sonst Strg/Alt) | [kbd-format.test.mjs](tests/unit/kbd-format.test.mjs) + [hotkey-tips.test.mjs](tests/unit/hotkey-tips.test.mjs) | [docs/i18n.md](docs/i18n.md#tastenkürzel-im-text) |
 | LOC-Caps je Kategorie | `loc-limits-check.js` + [tests/unit/loc-limits.test.mjs](tests/unit/loc-limits.test.mjs) | oben, „Immer gültig" |
 | `public/sw-manifest.js` nach Asset-Änderung regenerieren | `regen-sw-manifest.js` (automatisch) | [docs/caching.md](docs/caching.md) |
 | `npm run squash:regen` + [docs/erd.md](docs/erd.md) nach jeder Migration | `drift-reminders.js` + Drift-Tests | [db/CLAUDE.md](db/CLAUDE.md) |

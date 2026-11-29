@@ -21,7 +21,7 @@
           <span class="chat-vorschlag-label"
                 x-text="s._state === 'applied' ? $app.t('motiv.brainstorm.applied') : s._state === 'discarded' ? $app.t('motiv.brainstorm.discarded') : $app.t('motiv.brainstorm.typ.' + s.typ)"></span>
           <span class="chat-vorschlag-actions">
-            <button type="button" class="chat-vorschlag-btn" x-show="!s._state" :disabled="s.adopting"
+            <button type="button" class="chat-vorschlag-btn" x-show="!s._state" :disabled="!!s.adopting"
                     @click="adoptSuggestion(s)" x-text="$app.t('motiv.brainstorm.adopt')"></button>
             <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="s._state !== 'applied'"
                     @click="dismissSuggestion(s, s._state !== 'discarded')"

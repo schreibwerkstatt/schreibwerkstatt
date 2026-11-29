@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 globalThis.window = globalThis.window || { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => {} };
 
-const { planBlockMerge, bookEditorConflictMethods } = await import('../../public/js/cards/book-editor/conflict.js');
+const { planBlockMerge, bookEditorConflictMethods, CONFLICT_TYPING_GRACE_MS } = await import('../../public/js/cards/book-editor/conflict.js');
 
 const P = (bid, text) => `<p data-bid="${bid}">${text}</p>`;
 const BASE = P('a1', 'Eins.') + P('a2', 'Zwei.') + P('a3', 'Drei.');
@@ -120,4 +120,33 @@ test('_mergeStaleBlock: Basis ohne IDs → fallback, Banner bietet Überschreibe
   assert.equal(r, 'fallback');
   assert.equal(block.conflict.mergeable, false);
   assert.equal(ctx.conflictResolution, null);
+});
+
+test('_mergeStaleBlock: Kollision mitten im Tippen → erst Banner, Modal nach der Tipp-Pause', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const block = blockWith(P('a1', 'Eins.') + P('a2', 'Zwei lokal.') + P('a3', 'Drei.'));
+  const { ctx } = ctxFor(block);
+  ctx.activePageId = 7;
+  ctx._lastInputAt = Date.now();
+  const reopened = [];
+  ctx.reopenBookConflict = (b) => { reopened.push(b.pageId); };
+  const r = ctx._mergeStaleBlock(block, { remoteHtml: P('a1', 'Eins.') + P('a2', 'Zwei remote.') + P('a3', 'Drei.'), remoteUpdatedAt: 'T9' });
+  assert.equal(r, 'conflict');
+  assert.equal(ctx.conflictResolution, null, 'kein Modal mitten im Satz');
+  assert.ok(block.conflict, 'Banner steht sofort');
+  t.mock.timers.tick(1000);
+  ctx._lastInputAt = Date.now();   // weitergetippt
+  t.mock.timers.tick(CONFLICT_TYPING_GRACE_MS - 500);
+  assert.deepEqual(reopened, [], 'Pause seit der letzten Eingabe noch zu kurz');
+  t.mock.timers.tick(CONFLICT_TYPING_GRACE_MS);
+  assert.deepEqual(reopened, [7], 'nach der Pause frisch mergen und Modal zeigen');
+});
+
+test('_mergeStaleBlock: Kollision in einem nicht getippten Block → Modal sofort', () => {
+  const block = blockWith(P('a1', 'Eins.') + P('a2', 'Zwei lokal.') + P('a3', 'Drei.'));
+  const { ctx } = ctxFor(block);
+  ctx.activePageId = 7;
+  ctx._lastInputAt = 0;
+  ctx._mergeStaleBlock(block, { remoteHtml: P('a1', 'Eins.') + P('a2', 'Zwei remote.') + P('a3', 'Drei.'), remoteUpdatedAt: 'T9' });
+  assert.equal(ctx.conflictResolution?.pageId, 7);
 });

@@ -24,6 +24,7 @@ export const orteMethods = {
       this.$store.catalogUi.orteUpdatedAt = data?.updated_at || null;
     } catch (e) {
       console.error('[loadOrte]', e);
+      return false; // Fehlschlag für palette-providers#ensureLoaded
     }
   },
 

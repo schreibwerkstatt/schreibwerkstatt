@@ -2,6 +2,7 @@ import { contentRepo } from '../../repo/content.js';
 import { getDeviceId } from '../../device-id.js';
 import { EVT } from '../../events.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
+import { whenStructureQueueReady } from '../../repo/structure-queue.js';
 
 // Leiser Nachzug des Seitenbaums — die zweite Haelfte von Stale-While-Revalidate.
 //
@@ -91,6 +92,11 @@ export const treeCatchUpMethods = {
       // abweicht — und zieht ihn dabei nach (public/sw.js, `__fresh`-Zweig),
       // sodass die Offline-Kopie mitwandert statt alt stehen zu bleiben.
       const tree = await contentRepo.bookTree(bookId, { fresh: catchUpReadsFresh(reason) });
+      // Offline vorgemerkte Abschnitte/Namen kommen wie in loadPages
+      // (tree/load.js) ueber den neuen Baum — der Server-Baum kennt sie erst,
+      // wenn die Warteschlange abgespielt ist. Vor dem Aufbau abwarten, damit
+      // zwischen Aufbau und Overlay kein Render ohne sie liegt.
+      await whenStructureQueueReady();
       if (!isSelectedBook(bookId)) return;
       // Waehrend des Fetch hat ein Voll-Load uebernommen — laufend oder schon
       // fertig: seiner ist juenger. `treeLoading` allein sieht den zweiten Fall
@@ -98,6 +104,7 @@ export const treeCatchUpMethods = {
       if (this.treeLoading || (this._treeLoadGen || 0) !== loadGen) return;
       const before = new Map(this.$store.nav.pages.map(p => [p.id, p.updated_at]));
       this._buildTreeFromResponse(tree, bookId);
+      this._overlayPendingStructure?.(bookId);
       // Anderswo bearbeitete Abschnitte: ihr Schaetzwert ist der alte Umfang.
       // Verwerfen, damit der Nachlauf unten sie wie fehlende neu holt (der
       // Server rechnet veraltete page_stats dabei nach, routes/sync.js).

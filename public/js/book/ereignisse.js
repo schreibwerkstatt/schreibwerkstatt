@@ -105,8 +105,8 @@ export const ereignisseMethods = {
       }
     } catch (e) {
       console.error('[reloadZeitstrahl]', e);
-      if (!isSelectedBook(bookId)) return;
-      if (!this.$store.catalog.globalZeitstrahl.length) this._buildGlobalZeitstrahl();
+      if (isSelectedBook(bookId) && !this.$store.catalog.globalZeitstrahl.length) this._buildGlobalZeitstrahl();
+      return false; // Fehlschlag für palette-providers#ensureLoaded
     }
   },
 };

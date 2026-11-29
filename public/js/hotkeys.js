@@ -11,6 +11,7 @@
 // ANZEIGE — sie bindet nichts. Drift zwischen ihr und dem Overlay ist durch
 // tests/unit/hotkey-tips.test.mjs gegated.
 import { tRaw } from './i18n.js';
+import { formatCombo } from './kbd-format.js';
 
 // `mod` = ⌘ auf dem Mac, Strg sonst. `ctrl` = ausdrücklich Strg/⌃ auf beiden
 // Plattformen (Ctrl+Enter für das Lektorat ist nur an ctrlKey gebunden).
@@ -40,17 +41,14 @@ export const HOTKEYS = {
   find:          { mod: true, key: 'F' },
   findNext:      { key: 'enter' },
   findPrev:      { shift: true, key: 'enter' },
-};
-
-// Named Key → i18n-Key des Overlays. Buchstaben-Keys stehen wörtlich im Spec.
-const NAMED_KEYS = {
-  enter: 'shortcuts.key.enter',
-  esc: 'shortcuts.key.esc',
+  // Ersetzen-Feld beider Finder (Notebook, Bucheditor).
+  replace:       { key: 'enter' },
+  replaceAll:    { mod: true, key: 'enter' },
 };
 
 // Token-Signatur eines Specs (ohne seine `also`-Kürzel — die prüft der
 // Drift-Test einzeln) — dieselben Namen, die das Overlay in seinen
-// `<kbd x-text="t('shortcuts.key.…')">` benutzt. Grundlage des Drift-Tests.
+// `<kbd x-text="kbdKey('…')">` benutzt. Grundlage des Drift-Tests.
 export function hotkeyTokens(spec) {
   const out = [];
   if (spec.ctrl) out.push('ctrl');
@@ -62,36 +60,14 @@ export function hotkeyTokens(spec) {
 }
 
 /**
- * Anzeigetext eines Kürzels. Mac: Modifier-Glyphen in der dort üblichen
- * Reihenfolge ⌃⌥⇧⌘, direkt an den Key geklebt (`⌘⇧E`). Sonst mit `+` verbunden
- * und lokalisierten Modifier-Namen (`Strg+Shift+E`).
- * Mehrzeichige Keys ("Enter") bekommen auf dem Mac ein Leerzeichen, damit
- * `⌃Enter` nicht als ein Wort gelesen wird.
+ * Anzeigetext eines Kürzels je Plattform (`⇧⌘E` bzw. `Strg+Shift+E`),
+ * Formatierung: kbd-format.js#formatCombo.
  */
 export function hotkeyText(id, isMac) {
   const spec = HOTKEYS[id];
   if (!spec) return '';
   // `also` = gleichwertige Alternativ-Kürzel, im Tooltip mit ` / ` angehängt.
-  return [spec, ...(spec.also || [])].map(s => specText(s, isMac)).join(' / ');
-}
-
-function specText(spec, isMac) {
-  const key = NAMED_KEYS[spec.key] ? tRaw(NAMED_KEYS[spec.key]) : spec.key;
-  if (isMac) {
-    let mods = '';
-    if (spec.ctrl) mods += '⌃';
-    if (spec.alt) mods += '⌥';
-    if (spec.shift) mods += '⇧';
-    if (spec.mod) mods += '⌘';
-    if (!mods) return key;
-    return mods + (key.length > 1 ? ' ' : '') + key;
-  }
-  const parts = [];
-  if (spec.ctrl || spec.mod) parts.push(tRaw('shortcuts.key.ctrl'));
-  if (spec.alt) parts.push(tRaw('shortcuts.key.alt'));
-  if (spec.shift) parts.push(tRaw('shortcuts.key.shift'));
-  parts.push(key);
-  return parts.join('+');
+  return [spec, ...(spec.also || [])].map(s => formatCombo(s, isMac, tRaw)).join(' / ');
 }
 
 /** `label` + Kürzel in Klammern. Unbekannte ID → Label unverändert. */

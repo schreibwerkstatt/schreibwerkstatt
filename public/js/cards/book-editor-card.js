@@ -128,6 +128,9 @@ export function registerBookEditorCard() {
     _findRecomputeTimer: null,
     _findAnchor: null,        // Caret beim Öffnen der Suche (book-editor/find.js)
     _switching: false,        // Buch-/Ansichtswechsel läuft (_resetSession) — kein Bearbeiten
+    _switchRuns: 0,           // laufende _resetSession-Durchgänge (Sperre fällt beim letzten)
+    _lastInputAt: 0,          // letzte Eingabe im aktiven Block (activation.js)
+    _conflictDeferTimer: null, // Konflikt-Modal wartet die Tipp-Pause ab (conflict.js)
     _outlineObserver: null,
     _diagramObserver: null,   // Diagramme erst nahe dem Sichtbereich rendern (activation.js)
     _commentLoadingBookId: null,
@@ -236,6 +239,7 @@ export function registerBookEditorCard() {
       this._autosave?.clearAll();
       this._savedFlash?.clearAll();
       if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
+      this._clearConflictDefer();
       this._teardownOutlineObserver();
       this._teardownDiagramObserver();
       this._railCancelSchedule();
@@ -258,13 +262,17 @@ export function registerBookEditorCard() {
       const token = ++this._loadToken;   // überholt ein laufendes _load
       // Während des Sicherns nicht weiter bearbeiten: der Stream zeigt noch das
       // alte Buch, und was jetzt getippt würde, fehlte in der Bilanz unten.
+      // Eigener Zähler statt `_loadToken`: ein `_load` (Karte wieder geöffnet,
+      // `card:refresh`) überholt den Lade-Token, ist aber kein Wechsel — hinge
+      // die Sperre am Token, bliebe sie dann für immer stehen.
+      this._switchRuns++;
       this._switching = true;
       this._deactivateBlock();
       let lost;
       try {
         lost = await this._settleBlocks();
       } finally {
-        if (token === this._loadToken) this._switching = false;
+        if (--this._switchRuns === 0) this._switching = false;
       }
       // Ungespeichert, aber als Entwurf gesichert: die Outbox sendet nach.
       const unsafe = lost.filter(b => b.draftFailed).length;
@@ -277,6 +285,7 @@ export function registerBookEditorCard() {
       this._autosave.clearAll();
       this._savedFlash.clearAll();
       if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
+      this._clearConflictDefer();
       this._teardownOutlineObserver();
       this._teardownDiagramObserver();
       clearHighlights();
@@ -323,6 +332,7 @@ export function registerBookEditorCard() {
       }
       this._autosave.clearAll();
       this._savedFlash.clearAll();
+      this._clearConflictDefer();
       this.loading = true;
       this.loadError = '';
       this.blocks = [];
@@ -425,15 +435,6 @@ export function registerBookEditorCard() {
     // der Per-Item-Status kommt reaktiv über `outlinePageStatus`.
     get outlineNodes() {
       return this._memo('outlineNodes', [this.blocks], () => buildOutlineNodes(this.blocks));
-    },
-
-    onFindKeydown(event) {
-      if (event.key === 'Escape') { event.preventDefault(); this.closeFind(); return; }
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        if (event.shiftKey) this.findPrev();
-        else this.findNext();
-      }
     },
 
     // Cmd/Ctrl+F läuft global über editor-find-card → book-editor:open-find.

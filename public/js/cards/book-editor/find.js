@@ -7,7 +7,7 @@
 // nur die Bucheditor-Eigenheit: N Block-Roots statt einem, Replace über
 // Range-Mutation (statt execCommand) und die Anbindung an die Save-Queue.
 
-import { collectMatches, collectTextNodes, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom } from '../../editor/shared/text-find.js';
+import { collectMatches, collectTextNodes, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, handleFindBarKeydown, handleReplaceKeydown } from '../../editor/shared/text-find.js';
 import { clearRenderedDiagrams, RENDERED_DIAGRAM_SEL } from '../../diagram/mermaid-view.js';
 import { clearCaptionNumbers, XREF_NUM_SEL } from '../../xrefs/caption-preview.js';
 
@@ -85,6 +85,16 @@ export const bookEditorFindMethods = {
       this.findIndex = -1;
       clearHighlights();
       if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
+    },
+
+    // Tastatur der Suchleiste (Regel im geteilten Kern, wie im Notebook-Finder).
+    onFindKeydown(event) {
+      handleFindBarKeydown(event, { next: () => this.findNext(), prev: () => this.findPrev(), close: () => this.closeFind() });
+    },
+
+    // Ersetzen-Feld: Enter ersetzt, Cmd/Ctrl+Enter ersetzt alle.
+    onReplaceKeydown(event) {
+      handleReplaceKeydown(event, { replace: () => this.replaceCurrent(), replaceAll: () => this.replaceAll() });
     },
 
     onFindInput() {

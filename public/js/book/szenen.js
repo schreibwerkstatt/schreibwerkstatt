@@ -18,6 +18,7 @@ export const szenenMethods = {
       this.$store.catalogUi.szenenUpdatedAt = data?.updated_at || null;
     } catch (e) {
       console.error('[loadSzenen]', e);
+      return false; // Fehlschlag für palette-providers#ensureLoaded
     }
   },
 };

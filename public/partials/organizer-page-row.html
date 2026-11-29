@@ -13,6 +13,7 @@
          @blur="onRenamePage(page.id, $event)"
          @keydown.enter="$enter($event, () => $event.target.blur())"
          @keydown.escape.stop.prevent="$event.target.value = page.name; $event.target.blur()"
+         @keydown="onPageKey($event, page.id)"
          :disabled="organizerSaving"
          autocomplete="off" data-bwignore data-1p-ignore data-lpignore="true" data-form-type="other" data-spellcheck="spelling"
          :aria-label="$app.t('bookOrganizer.renamePage')">
