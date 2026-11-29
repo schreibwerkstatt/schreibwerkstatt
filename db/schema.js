@@ -18,6 +18,7 @@ const jobRuns = require('./job-runs');
 const jobCheckpoints = require('./job-checkpoints');
 const zeitstrahl = require('./zeitstrahl');
 const locationsWrite = require('./locations-write');
+const { applyAnalysisParents } = require('./location-parents');
 const worldFacts = require('./world-facts');
 const aiCaches = require('./ai-caches');
 const rueckblick = require('./rueckblick');
@@ -56,6 +57,7 @@ module.exports = {
   // locations
   planOrteMatch:  locationsWrite.planOrteMatch,
   saveOrteToDb:   locationsWrite.saveOrteToDb,
+  applyAnalysisParents,
   patchOrtCoords: locationsWrite.patchOrtCoords,
   backfillLocationChaptersFromScenes: locationsWrite.backfillLocationChaptersFromScenes,
   getChapterLocations: locationsWrite.getChapterLocations,

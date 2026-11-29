@@ -63,8 +63,9 @@ test('Stand per Rechtsklick setzen: Abschnitt, Kapitel, Übersicht', async ({ pa
   await pickStatus(page, 'redigiert');
   await expect(firstPage).toHaveClass(/edit-status--none/);
 
-  // Ganzes Kapitel auf «final» — Kapitelkopf zeigt den abgeleiteten Stand, und
-  // die App bietet an, den Stand als Fassung festzuhalten (hier abgelehnt).
+  // Ganzes Kapitel auf «final» — Kapitelkopf zeigt den abgeleiteten Stand. Eine
+  // Fassung bietet die App nur an, wenn das ganze Buch fertig ist, nicht je Kapitel
+  // (docs/bearbeitungsstand.md#fassung-beim-abschluss); das Seed-Buch hat weitere Kapitel.
   await page.evaluate(() => {
     window.__offers = [];
     window.__app.appConfirm = async (o) => { window.__offers.push(o.message); return false; };
@@ -77,7 +78,7 @@ test('Stand per Rechtsklick setzen: Abschnitt, Kapitel, Übersicht', async ({ pa
   await header.locator('.edit-status-meter').hover();
   await expect(page.locator('.tip-layer.tip-visible .tip-bubble')).toHaveText(/Bearbeitungsstand: final/);
   if (SHOT) await page.locator('#partial-sidebar').screenshot({ path: `${SHOT}/tree-chapter.png` });
-  await expect.poll(() => page.evaluate(() => window.__offers.length)).toBe(1);
+  expect(await page.evaluate(() => window.__offers.length)).toBe(0);
 
   // Stand-Filter: die fertigen Abschnitte verschwinden, der Rest bleibt.
   await page.locator('.sidebar-action-group [aria-pressed]').filter({ has: page.locator('use[href$="#list-filter"]') }).click();

@@ -211,3 +211,47 @@ test('listLocationsForBook: erste Erwähnung als Kapitelname → erste_erwaehnun
   assert.equal(by.See.erste_erwaehnung_chapter_id, null);
   assert.equal(by.Berg.erste_erwaehnung_chapter_id, null, 'Prototyp-Schlüssel sind kein Kapitel');
 });
+
+// ── Ort-Hierarchie (teil_von → parent_id) ──────────────────────────────────
+const parentOf = (bookId, name) => db.prepare(
+  'SELECT p.name FROM locations l LEFT JOIN locations p ON p.id = l.parent_id WHERE l.book_id = ? AND l.name = ?',
+).get(bookId, name)?.name ?? null;
+
+test('runPhase3 Single-Pass: teil_von_name wird zum Elternort (Name ohne Gross-/Kleinschreibung), unbekannter Elternort fällt weg', async () => {
+  const { bookId, chapterId } = newBook();
+  const { ctx } = makeCtx(bookId, chapterId, () => { throw new Error('kein Call im Single-Pass'); });
+  const chapterOrte = [{ kapitel: '', orte: [
+    { name: 'Berlin', typ: 'stadt' },
+    { name: 'Bahnhof Zoo', typ: 'gebaeude', teil_von_name: 'Berlin' },
+    { name: 'Mission der Heilsarmee', typ: 'raum', teil_von_name: 'bahnhof zoo' },
+    { name: 'Küchenzelt', typ: 'raum', teil_von_name: 'Zeltdorf' }, // Elternort nicht erfasst
+  ] }];
+  await runPhase3(ctx, chapterOrte, [], true, {}, {});
+  assert.equal(parentOf(bookId, 'Bahnhof Zoo'), 'Berlin');
+  assert.equal(parentOf(bookId, 'Mission der Heilsarmee'), 'Bahnhof Zoo');
+  assert.equal(parentOf(bookId, 'Küchenzelt'), null);
+  assert.equal(parentOf(bookId, 'Berlin'), null);
+});
+
+test('runPhase3 Multi-Pass: teil_von der Konsolidierung (id derselben Antwort) wird zum Elternort', async () => {
+  const { bookId, chapterId } = newBook();
+  const { ctx } = makeCtx(bookId, chapterId, () => ({
+    orte: [
+      { id: 'ort_7', name: 'Hamburg', typ: 'stadt', kapitel: ['Kapitel 1'] },
+      { id: 'ort_9', name: 'Hamburger Hauptbahnhof', typ: 'gebaeude', teil_von: 'ort_7', kapitel: ['Kapitel 1'] },
+    ],
+  }));
+  const chapterOrte = [{ kapitel: 'Kapitel 1', orte: [{ name: 'Hamburg' }, { name: 'Hamburger Hauptbahnhof' }] }];
+  await runPhase3(ctx, chapterOrte, [], false, {}, {});
+  assert.equal(parentOf(bookId, 'Hamburger Hauptbahnhof'), 'Hamburg');
+});
+
+test('dedupeLocationsWithinRun: teil_von_name übersteht das Verschmelzen', () => {
+  const { dedupeLocationsWithinRun } = require('../../lib/entity-match');
+  const { orte } = dedupeLocationsWithinRun([
+    { name: 'Mathys AG', typ: 'gebaeude' },
+    { name: 'Mathys AG Produktionsstätte Bettlach', typ: 'gebaeude', teil_von_name: 'Bettlach' },
+  ]);
+  assert.equal(orte.length, 1);
+  assert.equal(orte[0].teil_von_name, 'Bettlach');
+});

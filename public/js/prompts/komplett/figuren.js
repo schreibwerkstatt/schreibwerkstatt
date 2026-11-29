@@ -2,6 +2,7 @@
 // Soziogramm-Revision.
 import { _isLocal } from '../state.js';
 import { FIGUREN_BASIS_SCHEMA, figurenBasisRules, RELATION_TYPES_PROMPT } from './schema-strings.js';
+import { buildErzaehlerBlock } from './extraktion/messages.js';
 
 // opts.teil: die Liste ist nur ein Teil der Figuren (geteilte Konsolidierung,
 // routes/jobs/komplett/phases/figuren-konsol.js). Ohne den Hinweis legt das Modell für
@@ -138,10 +139,10 @@ Regeln:
 // Eigenständiger Pass: nimmt die in A1 extrahierten Figuren-Stammdaten (stabile IDs)
 // plus den – im System-Prompt gecachten – Buchtext und liefert ALLE Beziehungen flach
 // (von/zu). Wird via mergeBeziehungenIntoFiguren in figuren[].beziehungen zurückgefaltet.
-export function buildFigurenBeziehungenExtraktionPrompt(bookName, figurenList, bookText, vonScopeNames = null) {
+export function buildFigurenBeziehungenExtraktionPrompt(bookName, figurenList, bookText, vonScopeNames = null, opts = {}) {
   const figInfo = figurenList.map(f => {
     const kap = (f.kapitel || []).map(k => k.name).join(', ') || '(kein Kapitel)';
-    return `- **${f.id}** ${f.name}${f.kurzname && f.kurzname !== f.name ? ` («${f.kurzname}»)` : ''} | ${f.typ || 'andere'} | Kapitel: ${kap}` +
+    return `- **${f.id}** ${f.name}${f.kurzname && f.kurzname !== f.name ? ` («${f.kurzname}»)` : ''}${f.ist_erzaehler ? ' (Ich-Erzählstimme)' : ''} | ${f.typ || 'andere'} | Kapitel: ${kap}` +
       (f.beschreibung ? `\n  ${f.beschreibung}` : '');
   }).join('\n');
   const textBlock = bookText == null
@@ -166,7 +167,7 @@ export function buildFigurenBeziehungenExtraktionPrompt(bookName, figurenList, b
 Analysiere die folgende Figurenliste und den Buchtext. Identifiziere ALLE Beziehungen zwischen den Figuren, die im Text eindeutig belegt sind.
 
 Figurenliste:
-${figInfo}${scope}
+${figInfo}${scope}${buildErzaehlerBlock(opts)}
 
 ${textBlock}
 

@@ -96,7 +96,6 @@ const CATEGORIES = [
     ],
     allow: {
       'lib/export-builders/docx.js': 898,
-      'routes/jobs/komplett/phases/extraktion.js': 657,
     },
   },
   // Einzeldateien ausserhalb der Verzeichnis-Walks: der Server-Einstieg und der

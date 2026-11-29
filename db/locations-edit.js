@@ -6,7 +6,8 @@
 //   manual_fields    → die Analyse überschreibt genau diese Stammdatenfelder nicht
 //                      (manually_edited = «mindestens eins», db/location-fields.js)
 //   manually_created → die Analyse markiert den Ort nie «nicht mehr im Text»
-// `parent_id` fasst die Analyse gar nicht an — die Hierarchie pflegt nur der Autor.
+// `parent_id` setzt die Analyse als Vorschlag (db/location-parents.js); setzt oder entfernt
+// der Autor den Elternort, steht «parent» in manual_fields und die Analyse lässt ihn stehen.
 //
 // Alle Funktionen adressieren über die öffentliche `loc_id` und scopen auf
 // (book_id, user_email); die INTEGER-PK verlässt das Modul nur als Rückgabe für den
@@ -15,7 +16,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-const { LOC_MANUAL_FIELDS, KI_COL, manualFieldSet, serializeManualFields } = require('./location-fields');
+const { LOC_MANUAL_FIELDS, FIELD_COL, KI_COL, manualFieldSet, serializeManualFields } = require('./location-fields');
 
 const LIMITS = { name: 200, typ: 40, stimmung: 200, beschreibung: 4000 };
 
@@ -27,7 +28,7 @@ function _row(bookId, userEmail, locId) {
   if (locId == null || locId === '') return null;
   return db.prepare(
     `SELECT id, loc_id, name, typ, beschreibung, stimmung, land, parent_id, stale, manually_created,
-            manually_edited, manual_fields, ki_name, ki_typ, ki_beschreibung, ki_stimmung, ki_land
+            manually_edited, manual_fields, ki_name, ki_typ, ki_beschreibung, ki_stimmung, ki_land, ki_parent_id
        FROM locations WHERE book_id = ? AND user_email IS ? AND loc_id = ?`
   ).get(bookId, userEmail || null, String(locId)) || null;
 }
@@ -77,6 +78,17 @@ function _resolveParent(bookId, userEmail, parentLocId, selfId) {
   return p.id;
 }
 
+// Schlösse `parentId` als Elternort von `selfId` einen Kreis?
+function _closesCycle(selfId, parentId) {
+  const seen = new Set();
+  for (let cur = parentId; cur != null;) {
+    if (cur === selfId || seen.has(cur)) return true;
+    seen.add(cur);
+    cur = db.prepare('SELECT parent_id FROM locations WHERE id = ?').get(cur)?.parent_id ?? null;
+  }
+  return false;
+}
+
 function createLocation(bookId, userEmail, input) {
   const f = _fields({ name: input?.name, ...input });
   const parentId = _resolveParent(bookId, userEmail, input?.parent, null);
@@ -119,7 +131,10 @@ function updateLocation(bookId, userEmail, locId, input) {
   }
   if (input && 'parent' in input) {
     const parentId = _resolveParent(bookId, userEmail, input.parent, row.id);
-    if (parentId !== row.parent_id) cols.parent_id = parentId;
+    if (parentId !== row.parent_id) {
+      cols.parent_id = parentId;
+      manual.add('parent');
+    }
   }
   if (!Object.keys(cols).length) return { id: row.id, locId: row.loc_id, changed: false };
   const sets = Object.keys(cols).map(k => `${k} = ?`);
@@ -149,7 +164,13 @@ function restoreLocationAnalysis(bookId, userEmail, locId, fields = null) {
   for (const k of wanted) {
     manual.delete(k);
     const ki = row[KI_COL[k]];
-    if (ki != null && ki !== row[k]) { cols[k] = ki; restored.push(k); }
+    const col = FIELD_COL[k];
+    if (ki == null || ki === row[col]) continue;
+    // Elternort nur übernehmen, wenn er keinen Kreis schliesst (der Autor kann inzwischen
+    // umgehängt haben); sonst bleibt der aktuelle, der Schutz fällt trotzdem.
+    if (k === 'parent' && _closesCycle(row.id, ki)) continue;
+    cols[col] = ki;
+    restored.push(k);
   }
   if (!wanted.length) return { id: row.id, changed: false, restored, unprotected: [] };
   const sets = Object.keys(cols).map(k => `${k} = ?`);

@@ -100,6 +100,7 @@ export const ORTE_SCHEMA = `{
       "land": "ISO-3166-1-alpha-2-Ländercode des Schauplatzes in Kleinbuchstaben (z.B. ch, de, fr, us); leer wenn nicht bestimmbar",
       "erste_erwaehnung": "Kapitelname oder Abschnittsname der ersten Erwähnung (leer wenn unklar)",
       "stimmung": "Grundatmosphäre in 2-3 Worten (z.B. bedrohlich, heimelig, verlassen, belebt)",
+      "teil_von": "id (Feld «id») des Schauplatzes, in dem dieser direkt liegt; leer wenn keiner",
       "kapitel": ["Kapitelname"],
       "figuren_namen": ["Figurenname exakt wie im Text"]
     }
@@ -125,6 +126,7 @@ export const ORTE_RULES = `Regeln:
 - Schauplatz heisst: eine Figur hält sich dort auf, dort geschieht etwas, oder der Text beschreibt den Ort. Das gilt auch für Fahrzeuge (Zug, Auto) und virtuelle Räume (Chat, Forum), in denen sich eine Figur aufhält. NICHT erfassen sind Orte, die nur beiläufig genannt werden, ohne dass eine Figur dort ist oder dort etwas geschieht: Herkunft einer Figur («ein Verwandter aus Namibia»), Reiseziel im Nebensatz («Ferien in Las Vegas»), Welt- und Nachrichtengeschehen («Krieg in Afghanistan», «Angriff auf das Pentagon»), Vergleiche und Redewendungen.
 - Ein Schauplatz ist ein ORT (Stadt, Gebäude, Raum, Landschaft) – kein Möbelstück, keine Einrichtung, kein Gegenstand und keine Situation. Couch, Bett, Kücheninsel, Balkonsofa, Schreibtisch gehören zum Raum, in dem sie stehen («Wohnzimmer in Toms Wohnung», nicht «Couch»); eine Momentaufnahme («Hauswand in der Sommernacht») ist der Ort ohne die Situation («Strasse vor der WG»). Kein Zusatz in Klammern und keine Doppelnamen mit «/» – ein Ort, ein Name.
 - Gleichnamige Räume an verschiedenen Orten (Küche der WG, Küche in Toms Wohnung) eindeutig benennen: Raum + Gebäude/Besitzer.
+- teil_von: id (Feld «id») des Schauplatzes aus «orte» DIESER Antwort, der den Ort direkt umgebend enthält – Raum → Gebäude oder Fahrzeug, Gebäude → Quartier oder Stadt, Quartier → Stadt, Stadt → Region. Nur den nächsten erfassten umgebenden Ort, keine höhere Ebene, wenn eine nähere erfasst ist. Nur wenn Text oder eindeutiges Allgemeinwissen es belegen (Bahnhof Zoo → Berlin, nicht: Café → irgendeine Stadt der Reise). Nie die eigene id, kein Kreis. Leer, wenn kein umgebender Ort erfasst ist – dafür keinen Ort erfinden.
 - figuren_namen: Klarnamen der Figuren, die am Ort auftreten – exakt wie im Text (vollständiger Name oder Spitzname, KEINE ID); leeres Array wenn keine Figur klar zuordenbar
 - kapitel: flaches Array der Kapitelnamen (Strings), in denen der Ort aktiv vorkommt – jeder Kapitelname höchstens einmal
 - land: ISO-3166-1-alpha-2 in Kleinbuchstaben. Belege das Land aus dem Text (genannte Stadt/Region/Land). Ist im Text kein anderes Land erkennbar, ordne den Ort dem HAUPT-SCHAUPLATZLAND des Buchs zu (falls im Kontext angegeben). Reine Innenräume/Gebäude ohne geografischen Hinweis erben das Land der umgebenden Stadt/Region. Nur leer lassen, wenn weder Text noch Hauptland eine Zuordnung erlauben.

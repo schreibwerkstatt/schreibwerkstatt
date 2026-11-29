@@ -74,6 +74,8 @@ export const redaktionMethods = {
     if (!this.redaktionEnabled) return;
     const key = String(pageId);
     this.redaktionSaving = { ...this.redaktionSaving, [key]: true };
+    const app = window.__app;
+    const bookDoneBefore = app?._bookDone?.() ?? true;
     try {
       const r = await sendJson(`/redaktion/page/${pageId}`, 'PUT', { status: status || null });
       const badges = Alpine.store('badges');
@@ -81,7 +83,9 @@ export const redaktionMethods = {
       if (r.entry) next[key] = r.entry; else delete next[key];
       badges.editStatus = next;
       // Bedenken beim Freigeben: derselbe Hinweis wie im Seitenbaum (Root-SSoT).
-      if (r.bedenken) window.__app?.reportReleaseBedenken?.(r.bedenken);
+      if (r.bedenken) await app?.reportReleaseBedenken?.(r.bedenken);
+      // Buch dadurch komplett fertig: dieselbe Fassungs-Rueckfrage wie im Baum.
+      await app?.offerSnapshotIfBookDone?.(bookDoneBefore);
     } catch (_) {
       // Die Map bleibt auf dem letzten bestaetigten Stand — sie wurde vor der
       // Antwort nicht angefasst.

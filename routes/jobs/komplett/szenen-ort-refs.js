@@ -77,6 +77,24 @@ function resolveSzenenOrtRefs(szenen, ...refMaps) {
   return dropped;
 }
 
+/** Löst `teil_von` jedes Orts (Kennung eines Orts derselben Antwort, `bek_N` eines schon
+ *  erfassten oder ein Klarname) zu `teil_von_name` auf — wie bei den Szenen, damit Cache,
+ *  Dedup und Konsolidierung nur Namen sehen (die ort_N-Kennungen gelten nur je Antwort und
+ *  werden später neu vergeben). Selbstbezug und unbekannte Kennungen fallen weg. Mutiert. */
+function resolveOrtTeilVon(orte, ...refMaps) {
+  for (const o of orte || []) {
+    if (!o || typeof o !== 'object') continue;
+    const raw = typeof o.teil_von === 'string' ? o.teil_von.trim() : '';
+    delete o.teil_von;
+    if (!raw) continue;
+    let name = null;
+    for (const m of refMaps) { if (m?.has(_key(raw))) { name = m.get(_key(raw)); break; } }
+    if (!name && !REF_RE.test(raw)) name = raw;
+    if (name && _key(name) !== _key(o.name)) o.teil_von_name = name;
+  }
+  return orte;
+}
+
 const _norm = (k) => String(k || '').replace(/^#{1,6}\s+/, '').trim().toLowerCase();
 
 /** Übersetzt `nach` (Nummer in der Liste, die der Gap-Prompt zeigte; 0 = vor allen
@@ -95,18 +113,71 @@ function anchorGapSzenen(fresh, ordered) {
   return fresh;
 }
 
-/** Reiht nachgezogene Szenen an ihrem Anker ein (`anchorGapSzenen`): hinter die Szene mit
- *  `nach_titel` im selben Kapitel, an den Kapitelanfang bei `nach_start`. Mehrere neue
- *  Szenen am selben Anker behalten ihre Reihenfolge. Ohne Anker (oder Anker nicht im
- *  Kapitel) hinter die letzte Szene des Kapitels in `target`, sonst ans Ende. Die
- *  Array-Reihenfolge wird zur sort_order (remap.js#remapSzenen). Mutiert `target`. */
-function placeGapSzenen(target, fresh) {
+/** Lesereihenfolge der Abschnitte: `kapitel` (der «pfad» des <kapitel>-Tags) + `seiten`
+ *  (die «titel» der <abschnitt>-Tags) → laufende Nummer im Buch. Eingabe:
+ *  `[{ kapitel, seiten: [titel, …] }]` in Buchreihenfolge (fromGroups baut sie aus dem
+ *  Loader). Ein Titel, der im Buch mehrfach vorkommt, löst nur zusammen mit dem Kapitel auf. */
+function buildPageOrder(kapitelListe) {
+  const byKey = new Map();
+  const bySeite = new Map(); // Titel → Nummer, -1 = mehrdeutig
+  let n = 0;
+  for (const k of kapitelListe || []) {
+    const kap = _norm(k?.kapitel);
+    for (const titel of k?.seiten || []) {
+      const s = _norm(titel);
+      if (!s) continue;
+      const key = `${kap}|${s}`;
+      if (!byKey.has(key)) byKey.set(key, n);
+      bySeite.set(s, bySeite.has(s) && bySeite.get(s) !== byKey.get(key) ? -1 : byKey.get(key));
+      n++;
+    }
+  }
+  return { byKey, bySeite };
+}
+
+/** Abschnitts-Reihenfolge aus den Loader-Gruppen (loader.js#groupByChapter); geteilte
+ *  Abschnitte (Multi-Pass-Teile) tragen denselben Titel und zählen einmal. */
+function pageOrderFromGroups(groups, groupOrder) {
+  return buildPageOrder((groupOrder || []).map(key => {
+    const g = groups?.get(key);
+    return { kapitel: g?.name, seiten: (g?.pages || []).map(p => p.title) };
+  }));
+}
+
+function _pageIdx(order, s) {
+  if (!order || !s) return null;
+  const seite = _norm(s.seite);
+  if (!seite) return null;
+  const exact = order.byKey.get(`${_norm(s.kapitel)}|${seite}`);
+  if (exact != null) return exact;
+  const loose = order.bySeite.get(seite);
+  return loose != null && loose >= 0 ? loose : null;
+}
+
+/** Reiht nachgezogene Szenen ein. Reihenfolge der Regeln:
+ *  1. Anker (`anchorGapSzenen`): hinter die Szene mit `nach_titel` im selben Kapitel, an
+ *     den Kapitelanfang bei `nach_start` — sofern der Anker zum Abschnitt der Szene passt
+ *     (die Szene davor liegt nicht in einem späteren, die danach nicht in einem früheren
+ *     Abschnitt). Mehrere neue Szenen am selben Anker behalten ihre Reihenfolge.
+ *  2. Abschnitt (`opts.pageOrder`, buildPageOrder): hinter die letzte Szene, deren Abschnitt
+ *     nicht nach dem der neuen liegt; gibt es keine, vor die erste spätere.
+ *  3. Sonst hinter die letzte Szene des Kapitels in `target`, sonst ans Ende.
+ *  Die Array-Reihenfolge wird zur sort_order (remap.js#remapSzenen). Mutiert `target` und
+ *  zählt in `opts.stats` (`{ anker, abschnitt, ende }`), welche Regel gegriffen hat. */
+function placeGapSzenen(target, fresh, { pageOrder = null, stats = null } = {}) {
+  const count = (k) => { if (stats) stats[k] = (stats[k] || 0) + 1; };
   const lastAfter = new Map(); // Anker → zuletzt dahinter eingefügte Szene
-  const insertAt = (anchorKey, idx, s) => {
+  const idx = (s) => _pageIdx(pageOrder, s);
+  // Passt die Einfügestelle `at` zum Abschnitt `p` der neuen Szene?
+  const fits = (at, p) => {
+    if (p == null) return true;
+    const before = at > 0 ? idx(target[at - 1]) : null;
+    const after = at < target.length ? idx(target[at]) : null;
+    return (before == null || before <= p) && (after == null || after >= p);
+  };
+  const anchorAt = (anchorKey, base) => {
     const last = lastAfter.get(anchorKey);
-    const at = last && target.includes(last) ? target.indexOf(last) + 1 : idx;
-    target.splice(at, 0, s);
-    lastAfter.set(anchorKey, s);
+    return last && target.includes(last) ? target.indexOf(last) + 1 : base;
   };
   for (const s of fresh || []) {
     if (!s || typeof s !== 'object') continue;
@@ -114,12 +185,33 @@ function placeGapSzenen(target, fresh) {
     const start = s.nach_start === true;
     const titel = s.nach_titel;
     delete s.nach_start; delete s.nach_titel; delete s.nach;
+    const p = idx(s);
+    let anchorKey = null, base = -1;
     if (start) {
-      const first = target.findIndex(t => _norm(t.kapitel) === kap);
-      if (first >= 0) { insertAt(`start:${kap}`, first, s); continue; }
+      anchorKey = `start:${kap}`;
+      base = target.findIndex(t => _norm(t.kapitel) === kap);
     } else if (titel) {
+      anchorKey = `nach:${kap}:${_norm(titel)}`;
       const prev = target.findIndex(t => _norm(t.kapitel) === kap && _norm(t.titel) === _norm(titel));
-      if (prev >= 0) { insertAt(`nach:${kap}:${_norm(titel)}`, prev + 1, s); continue; }
+      base = prev >= 0 ? prev + 1 : -1;
+    }
+    if (base >= 0) {
+      const at = anchorAt(anchorKey, base);
+      if (fits(at, p)) {
+        target.splice(at, 0, s);
+        lastAfter.set(anchorKey, s);
+        count('anker');
+        continue;
+      }
+    }
+    if (p != null) {
+      let at = -1;
+      for (let i = target.length - 1; i >= 0; i--) {
+        const q = idx(target[i]);
+        if (q != null && q <= p) { at = i + 1; break; }
+      }
+      if (at < 0) at = target.findIndex(t => { const q = idx(t); return q != null && q > p; });
+      if (at >= 0) { target.splice(at, 0, s); count('abschnitt'); continue; }
     }
     let at = -1;
     for (let i = target.length - 1; i >= 0; i--) {
@@ -127,8 +219,24 @@ function placeGapSzenen(target, fresh) {
     }
     if (at >= 0) target.splice(at + 1, 0, s);
     else target.push(s);
+    count('ende');
   }
   return target;
 }
 
-module.exports = { answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, KNOWN_PREFIX };
+/** Anzeige- und Dedup-Schlüssel einer Szene in der Gap-Liste: der Abschnitt steht dabei,
+ *  damit das Modell die Position einer nachgezogenen Szene (`nach`) daran ablesen kann. */
+function gapSzeneKey(s) {
+  return `${s.titel || ''} (${s.kapitel || ''}${s.seite ? ` › ${s.seite}` : ''})`;
+}
+
+/** Log-Text zu den placeGapSzenen-stats: welche Regel wie oft gegriffen hat. */
+function gapPlacementText(stats) {
+  return `${stats.anker || 0} per Anker, ${stats.abschnitt || 0} per Abschnitt, ${stats.ende || 0} ans Kapitelende`;
+}
+
+module.exports = {
+  gapSzeneKey, gapPlacementText, resolveOrtTeilVon,
+  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen,
+  buildPageOrder, pageOrderFromGroups, KNOWN_PREFIX,
+};
