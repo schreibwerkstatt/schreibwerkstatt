@@ -254,6 +254,11 @@ function toSystemBlocks(blocksOrString, defaultTtl) {
 // Reduziert Event-Loop-Last bei parallelen KI-Streams; die Live-Anzeige ruckelt
 // in der Praxis bei 200 ms nicht sichtbar.
 const PROGRESS_THROTTLE_MS = 200;
+// Output-Deckel für Jobs mit kurzer JSON-Antwort. Adaptives Thinking zählt gegen
+// max_tokens; ein knapp auf die Antwortlänge gesetzter Deckel wird schon von der
+// Denkphase aufgebraucht, und die Antwort bricht ab (stop=max_tokens). Der Deckel
+// kostet nichts — abgerechnet wird nur, was tatsächlich generiert wird.
+const SHORT_ANSWER_MAX_TOKENS = 16000;
 
 // Kosten-Aufschlüsselung pro Call-Klasse.
 //
@@ -523,6 +528,7 @@ module.exports = {
   HTML_NAMED_ENTITIES, _PROMPT_ENTITY_MAP,
   cleanPageTextForAi, htmlToText, htmlToTextForPrompt,
   PROGRESS_THROTTLE_MS,
+  SHORT_ANSWER_MAX_TOKENS,
   aiCall,
   toSystemBlocks,
   summarizeCostByPhase, formatCostByPhase,

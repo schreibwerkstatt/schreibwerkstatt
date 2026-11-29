@@ -1,0 +1,21 @@
+{
+  "version": "6.9.7",
+  "date": "2026-11-29",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Motiv-Werkstatt: «Motive & Themen vorschlagen» liefert bei jedem Klick frische Vorschläge, auch wenn sich das Buch nicht geändert hat. Der zweite Knopf «Neu einlesen» ist dafür weggefallen.",
+      "en": "Motif workshop: “Suggest motifs & themes” now gives fresh suggestions on every click, even if the book hasn't changed. The second button “Re-read afresh” is gone."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Motiv-Werkstatt: Ist alles Vorgeschlagene schon im Katalog, sagt dir eine Meldung das jetzt, statt dass der Vorschlag kommentarlos leer bleibt.",
+      "en": "Motif workshop: if everything suggested is already in your catalogue, a message now tells you so instead of the suggestions silently staying empty."
+    },
+    {
+      "kind": "behoben",
+      "de": "Synonyme, Quellen erkennen, Quelle aus PDF, Ordner-Import, Figur-Werkstatt und Motiv-Vorschläge brachen bei grösseren Texten manchmal mit einem Fehler ab. Sie liefern jetzt die vollständige Antwort.",
+      "en": "Synonyms, source detection, source from PDF, folder import, the character workshop and motif suggestions sometimes stopped with an error on larger texts. They now return the complete answer."
+    }
+  ]
+}

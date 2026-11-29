@@ -5,7 +5,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  aiCall, getPrompts, getBookPrompts,
+  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   tps,
   createJob, enqueueJob, findActiveJobId,
   jsonBody, jobAbortControllers,
@@ -302,7 +302,7 @@ async function runBrainstormJob(jobId, draftId, knotenId, userEmail) {
     const result = await aiCall(jobId, tok,
       buildBrainstormPrompt(draft.name, draft.archetype, knotenPfad, mindmapResolved, BUCH_KONTEXT, figuren, orte, existingChildren, beziehungen, plotBeats, motive),
       SYSTEM_FIGUREN,
-      10, 95, 1500, 0.3, 1500, undefined, SCHEMA_BRAINSTORM,
+      10, 95, 1500, 0.3, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_BRAINSTORM,
     );
 
     if (!Array.isArray(result?.vorschlaege)) throw i18nError('job.error.werkstatt.vorschlaegeMissing');
@@ -397,7 +397,7 @@ async function runConsistencyJob(jobId, draftId, userEmail) {
     const result = await aiCall(jobId, tok,
       buildConsistencyPrompt(draft.name, draft.archetype, mindmapResolved, BUCH_KONTEXT, figuren, orte, beziehungen, eigeneAuftritte, plotBeats, textbelege, weltgesetze, motive),
       SYSTEM_FIGUREN,
-      10, 95, 2500, 0.3, 3000, undefined, SCHEMA_CONSISTENCY,
+      10, 95, 2500, 0.3, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_CONSISTENCY,
     );
 
     if (!Array.isArray(result?.konflikte)) throw i18nError('job.error.werkstatt.konflikteMissing');

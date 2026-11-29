@@ -7,7 +7,7 @@ const {
 } = require('../../db/schema');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  aiCall, getPrompts, getBookPrompts,
+  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   tps, tierModel, applyTierAiOverrides,
   jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId,
   jsonBody,
@@ -81,7 +81,7 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId) {
     const result = await aiCall(jobId, tok,
       buildSynonymPrompt(wort, promptSatz, bookSettings?.language),
       SYSTEM_SYNONYM,
-      10, 95, 800, 0.3, 2000, undefined, SCHEMA_SYNONYM,
+      10, 95, 800, 0.3, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_SYNONYM,
     );
 
     if (!Array.isArray(result?.synonyme)) throw i18nError('job.error.synonymeArrayMissing');

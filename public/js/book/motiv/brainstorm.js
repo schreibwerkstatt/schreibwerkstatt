@@ -9,10 +9,10 @@ import { isSelectedBook } from '../../cards/book-guard.js';
 import { makeRunHistoryMethods } from '../../run-history.js';
 
 export const brainstormMethods = {
-  // force=true verwirft den Delta-Cache und brainstormt das ganze Buch neu
-  // („Neu einlesen" — frische kreative Vorschläge auch bei unverändertem Text).
-  // Standard nutzt den Cache: nur geänderte Kapitel lösen einen KI-Call aus.
-  async runBrainstorm(force = false) {
+  // Ein Knopf: der Job liest geänderte Kapitel als Delta und ein unverändertes
+  // Buch ganz neu (routes/jobs/motif-brainstorm.js) — Wiederholen ergibt so
+  // immer frische Vorschläge statt des letzten Laufs.
+  async runBrainstorm() {
     const bookId = this.$store.nav.selectedBookId;
     if (!bookId || this.brainstorming) return;
     this.brainstorming = true;
@@ -23,7 +23,7 @@ export const brainstormMethods = {
       const { jobId } = await fetchJson('/jobs/motif-brainstorm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: bookId, force: force === true }),
+        body: JSON.stringify({ book_id: bookId }),
       });
       // Buch während des POST gewechselt: kein Poller mehr — er legte die
       // Vorschläge des alten Buchs ins neue, und «Übernehmen» legte sie dort an.
@@ -36,9 +36,10 @@ export const brainstormMethods = {
         onProgress: (job) => { this.brainstormStatus = job.statusText ? window.__app.t(job.statusText, job.statusParams) : ''; },
         onDone: (job) => {
           this.brainstorming = false;
-          this.brainstormStatus = '';
           this.motivBrainstormJobId = null;
           this.suggestions = (job.result?.vorschlaege || []);
+          // Alles schon katalogisiert: ohne Zeile sähe der Lauf wie verpufft aus.
+          this.brainstormStatus = this.suggestions.length ? '' : window.__app.t('motiv.brainstorm.noneNew');
           // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
           this.selectedBrainstormRunId = job.result?.runId || null;
           this.loadBrainstormRuns();

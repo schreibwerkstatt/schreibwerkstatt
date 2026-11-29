@@ -10,7 +10,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  aiCall, getPrompts, jobs, createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled,
+  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, jobs, createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled,
   applyTierAiOverrides,
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
@@ -166,7 +166,7 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
           jobId, tok,
           buildDateDetectPrompt(aiSamples),
           SYSTEM,
-          15, 25, 2000, 0.2, 4000, undefined, SCHEMA_DATE_DETECT,
+          15, 25, 2000, 0.2, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_DATE_DETECT,
         );
         if (Array.isArray(result?.dateien)) {
           aiDateMap = new Map();

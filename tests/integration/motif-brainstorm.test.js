@@ -64,7 +64,7 @@ test('motif-brainstorm: normalisiert + filtert Katalog-/Batch-Dubletten', async 
   assert.deepEqual(detail.result.vorschlaege.map(x => x.name), ['Schuld & Vergebung', 'Regen', 'Spiegel']);
 });
 
-test('motif-brainstorm: Delta-Cache — HIT bei unverändertem Buch, force + Katalog', async () => {
+test('motif-brainstorm: Delta-Cache — Katalog bustet nicht, unverändertes Buch liest frisch, force', async () => {
   const B2 = 990202;
   ctx.mockAi.reset();
   ctx.dbSeed.reset();
@@ -89,28 +89,38 @@ test('motif-brainstorm: Delta-Cache — HIT bei unverändertem Buch, force + Kat
     return waitForJob(shared, jobId);
   }
 
-  // 1) Erster Lauf: Cache-MISS → genau 1 KI-Call.
+  // 1) Erster Lauf: Cache-MISS → genau 1 KI-Call, Roh-Output im Cache.
   ctx.mockAi.log.length = 0;
   let job = await run(false);
   assert.equal(job.status, 'done');
   assert.equal(ctx.mockAi.log.length, 1, 'erster Lauf ruft die KI');
   assert.deepEqual(job.result.vorschlaege.map(x => x.name), ['Regen', 'Schuld']);
 
-  // 2) Re-Run ohne Änderung: Cache-HIT → kein KI-Call, identisches Ergebnis.
+  // 2) Re-Run ohne Änderung: lauter Cache-Treffer lieferten nur den letzten Lauf
+  //    noch einmal → der Job liest das Buch frisch (ein Knopf, kein «Neu einlesen»).
   ctx.mockAi.log.length = 0;
   job = await run(false);
-  assert.equal(ctx.mockAi.log.length, 0, 'unveränderter Re-Run trifft den Cache');
-  assert.deepEqual(job.result.vorschlaege.map(x => x.name), ['Regen', 'Schuld']);
+  assert.equal(ctx.mockAi.log.length, 1, 'unverändertes Buch wird frisch gelesen');
 
-  // 3) Katalog-Änderung bustet den Cache NICHT (Katalog absichtlich nicht in der
-  //    Signatur), aber die Dedup filtert das jetzt katalogisierte Motiv frisch raus.
+  // 3) Katalog-Änderung: der Katalog steckt absichtlich NICHT in der Signatur
+  //    (sonst bustete jedes übernommene Motiv den Cache); die Dedup filtert das
+  //    katalogisierte Motiv frisch heraus.
   motifsDb.createMotif(B2, USER, { name: 'Regen' });
   ctx.mockAi.log.length = 0;
   job = await run(false);
-  assert.equal(ctx.mockAi.log.length, 0, 'Katalog-Änderung trifft weiter den Cache');
+  assert.equal(ctx.mockAi.log.length, 1, 'Cache unverändert → frischer Lauf');
   assert.deepEqual(job.result.vorschlaege.map(x => x.name), ['Schuld'], 'katalogisiertes Motiv rausgefiltert');
 
-  // 4) force → Cache verworfen → erneuter KI-Call.
+  // 4) Alles katalogisiert: kein Vorschlag übrig → kein Lauf in der Historie.
+  motifsDb.createTheme(B2, USER, { name: 'Schuld' });
+  const runsBefore = motifsDb.listBrainstormRuns(B2, USER).length;
+  job = await run(false);
+  assert.equal(job.status, 'done');
+  assert.deepEqual(job.result.vorschlaege, []);
+  assert.equal(job.result.runId, null);
+  assert.equal(motifsDb.listBrainstormRuns(B2, USER).length, runsBefore, 'leerer Lauf wird nicht historisiert');
+
+  // 5) force → Cache verworfen → erneuter KI-Call.
   ctx.mockAi.log.length = 0;
   job = await run(true);
   assert.equal(ctx.mockAi.log.length, 1, 'force erzwingt einen frischen KI-Call');

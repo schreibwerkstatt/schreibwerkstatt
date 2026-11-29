@@ -7,7 +7,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  aiCall, getPrompts, getBookPrompts,
+  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents,
   groupByChapter, splitGroupsIntoChunks, pageSigSuffix, buildSinglePassBookText,
   chunkLimitsFor, tps, _modelName,
@@ -51,10 +51,6 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
     // Konstanten rechnen mit ai.claude.context_window und sprengen lokale Fenster.
     const { singlePass: SINGLE_PASS_LIMIT, perChunk: PER_CHUNK_LIMIT } = chunkLimitsFor(provider);
 
-    // Force-Refresh (Neu einlesen): den ganzen Buch-Cache verwerfen, sodass auch
-    // unveränderte Kapitel neu gebrainstormt werden (frische kreative Vorschläge).
-    if (force) motifsDb.deleteBrainstormCache(bookId, userEmail);
-
     updateJob(jobId, { statusText: 'job.phase.motivBrainstormCollect', progress: 8 });
     const { chMap, pages } = await loadOrderedBookContents(bookId);
     const pageContents = await loadPageContents(pages, chMap, 1, null, signal(), bookTextOpts(bookId, userEmail));
@@ -83,13 +79,53 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
     let hits = 0, misses = 0;
     const vorschlaege = [];
 
+    // Kurze Bücher: ein Durchlauf. Lange: Kapitel-Chunks (wie die Komplettanalyse),
+    // damit auch Motive in späteren Kapiteln erkannt werden statt beim Head-Slice zu entgehen.
+    // Erst den Schnitt planen (Key, Signatur, Text je Chunk), dann entscheiden,
+    // ob überhaupt ein KI-Call fällig ist.
+    const totalChars = pageContents.reduce((s, p) => s + (p.text ? p.text.length : 0), 0);
+    const { groupOrder, groups } = groupByChapter(pageContents);
+    const plan = [];
+    if (totalChars <= SINGLE_PASS_LIMIT) {
+      logger.info(`Motiv-Brainstorm Single-Pass: book=${bookId} text=${totalChars} Zeichen, Katalog=${seen.size}`);
+      plan.push({
+        key: '__singlepass__',
+        sig: buildBookPagesSig(pageContents, bookSettings, cacheVersion),
+        text: () => buildSinglePassBookText(groups, groupOrder),
+      });
+    } else {
+      const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, PER_CHUNK_LIMIT);
+      logger.info(`Motiv-Brainstorm Multi-Pass: book=${bookId} text=${totalChars} Zeichen, ${chunkOrder.length} Chunks, Katalog=${seen.size}`);
+      for (const chunkKey of chunkOrder) {
+        const group = chunks.get(chunkKey);
+        // pages_sig identisch aufgebaut wie im chapter_extract_cache der Komplett-
+        // analyse (page_id:updated_at | settings | ch:<name> | cacheVersion).
+        plan.push({
+          key: chunkKey,
+          sig: group.pages.map(p => `${p.id}:${p.updated_at}${pageSigSuffix(p)}`).sort().join('|')
+            + `||${settingsSig}||ch:${group.name || ''}||${cacheVersion}`,
+          text: () => buildSinglePassBookText(new Map([[chunkKey, group]]), [chunkKey]),
+        });
+      }
+    }
+    const usedKeys = plan.map(c => c.key);
+
+    // Frisch lesen, wenn verlangt (force) oder wenn sich seit dem letzten Lauf
+    // nichts geändert hat: lauter Cache-Treffer lieferten nur den letzten Lauf
+    // noch einmal, und den öffnet der Lauf-Verlauf ohnehin. So genügt ein Knopf —
+    // geänderte Kapitel liest er als Delta, ein unverändertes Buch ganz neu.
+    const allCached = plan.every(c =>
+      Array.isArray(motifsDb.loadBrainstormCache(bookId, userEmail, c.key, c.sig, provider)?.vorschlaege));
+    const fresh = force || allCached;
+    if (fresh) motifsDb.deleteBrainstormCache(bookId, userEmail);
+
     // Rohen Chunk-Output holen: erst Cache (pages_sig-Match), sonst AI-Call und
     // das ROHE Modell-Array cachen (VOR der seen-Dedup). Die Dedup läuft danach
     // jeden Lauf frisch über alle Chunks — so bleibt sie korrekt, egal welche
     // Chunks HIT waren (ein geänderter früher Chunk darf einen gecachten späteren
     // nicht falsch dedupliziert lassen).
-    async function chunkRawSuggestions(chunkKey, pagesSig, text, progFrom, progTo) {
-      const cached = motifsDb.loadBrainstormCache(bookId, userEmail, chunkKey, pagesSig, provider);
+    async function chunkRawSuggestions(chunk, progFrom, progTo) {
+      const cached = fresh ? null : motifsDb.loadBrainstormCache(bookId, userEmail, chunk.key, chunk.sig, provider);
       if (Array.isArray(cached?.vorschlaege)) {
         hits++;
         updateJob(jobId, { progress: progTo });
@@ -97,11 +133,11 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
       }
       misses++;
       const result = await aiCall(jobId, tok,
-        buildMotivBrainstormPrompt(text, [...existingThemes], [...existingMotifs], BUCH_KONTEXT),
-        systemPrompt, progFrom, progTo, 3000, 0.3, 2000, undefined, SCHEMA_MOTIV_BRAINSTORM,
+        buildMotivBrainstormPrompt(chunk.text(), [...existingThemes], [...existingMotifs], BUCH_KONTEXT),
+        systemPrompt, progFrom, progTo, 3000, 0.3, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_MOTIV_BRAINSTORM,
       );
       if (!Array.isArray(result?.vorschlaege)) throw i18nError('job.error.motivVorschlaegeMissing');
-      motifsDb.saveBrainstormCache(bookId, userEmail, chunkKey, pagesSig, { vorschlaege: result.vorschlaege }, provider);
+      motifsDb.saveBrainstormCache(bookId, userEmail, chunk.key, chunk.sig, { vorschlaege: result.vorschlaege }, provider);
       return result.vorschlaege;
     }
 
@@ -119,44 +155,24 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
       }
     }
 
-    // Kurze Bücher: ein Durchlauf. Lange: Kapitel-Chunks (wie die Komplettanalyse),
-    // damit auch Motive in späteren Kapiteln erkannt werden statt beim Head-Slice zu entgehen.
-    const totalChars = pageContents.reduce((s, p) => s + (p.text ? p.text.length : 0), 0);
-    const { groupOrder, groups } = groupByChapter(pageContents);
-
     const throwIfAborted = () => {
       if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
     };
-    let usedKeys;
-    if (totalChars <= SINGLE_PASS_LIMIT) {
-      usedKeys = ['__singlepass__'];
-      logger.info(`Motiv-Brainstorm Single-Pass: book=${bookId} text=${totalChars} Zeichen, Katalog=${seen.size}`);
+    if (plan.length === 1) {
       updateJob(jobId, { statusText: 'job.phase.motivBrainstorm', progress: 15 });
-      const pagesSig = buildBookPagesSig(pageContents, bookSettings, cacheVersion);
-      consumeRaw(await chunkRawSuggestions('__singlepass__', pagesSig,
-        buildSinglePassBookText(groups, groupOrder), 15, 95));
+      consumeRaw(await chunkRawSuggestions(plan[0], 15, 95));
     } else {
-      const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, PER_CHUNK_LIMIT);
-      logger.info(`Motiv-Brainstorm Multi-Pass: book=${bookId} text=${totalChars} Zeichen, ${chunkOrder.length} Chunks, Katalog=${seen.size}`);
-      usedKeys = chunkOrder;
-      for (let i = 0; i < chunkOrder.length; i++) {
+      for (let i = 0; i < plan.length; i++) {
         // Abbruch = Abbruch: kein Teil-Ergebnis als fertiger Lauf in der Historie.
         throwIfAborted();
-        const chunkKey = chunkOrder[i];
-        const group = chunks.get(chunkKey);
-        const from = 15 + Math.floor((i / chunkOrder.length) * 80);
-        const to = 15 + Math.floor(((i + 1) / chunkOrder.length) * 80);
+        const from = 15 + Math.floor((i / plan.length) * 80);
+        const to = 15 + Math.floor(((i + 1) / plan.length) * 80);
         updateJob(jobId, {
           statusText: 'job.phase.motivBrainstormChunk',
-          statusParams: { done: i + 1, total: chunkOrder.length },
+          statusParams: { done: i + 1, total: plan.length },
           progress: from,
         });
-        // pages_sig identisch aufgebaut wie im chapter_extract_cache der Komplett-
-        // analyse (page_id:updated_at | settings | ch:<name> | cacheVersion).
-        const pagesSig = group.pages.map(p => `${p.id}:${p.updated_at}${pageSigSuffix(p)}`).sort().join('|')
-          + `||${settingsSig}||ch:${group.name || ''}||${cacheVersion}`;
-        consumeRaw(await chunkRawSuggestions(chunkKey, pagesSig,
-          buildSinglePassBookText(new Map([[chunkKey, group]]), [chunkKey]), from, to));
+        consumeRaw(await chunkRawSuggestions(plan[i], from, to));
       }
     }
     throwIfAborted();
@@ -165,7 +181,7 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
     let pruned = 0;
     try { pruned = motifsDb.pruneBrainstormCache(bookId, userEmail, provider, usedKeys); }
     catch (e) { logger.warn(`Motiv-Brainstorm-Cache-Prune fehlgeschlagen book=${bookId}: ${e.message}`); }
-    logger.info(`Motiv-Brainstorm Cache: book=${bookId} ${hits} HIT / ${misses} MISS${pruned ? `, ${pruned} verwaist entfernt` : ''}${force ? ' (force)' : ''}`);
+    logger.info(`Motiv-Brainstorm Cache: book=${bookId} ${hits} HIT / ${misses} MISS${pruned ? `, ${pruned} verwaist entfernt` : ''}${force ? ' (force)' : allCached ? ' (unverändert → frisch)' : ''}`);
 
     // Lauf historisieren (best-effort — ein DB-Fehler darf das Ergebnis nicht
     // verschlucken). Nur echte Vorschläge persistieren; leere Läufe sind nicht
