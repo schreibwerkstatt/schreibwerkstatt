@@ -23,6 +23,55 @@ test('Overlay: beide Teile geladen, alle Texte übersetzt', async ({ page }) => 
   expect(texts.filter(t => !t.trim())).toEqual([]);
 });
 
+test('Overlay: Tastennamen folgen der Plattform (Mac ⌘/⌥, sonst Strg/Alt)', async ({ page }) => {
+  await bootApp(page);
+  await page.keyboard.press('?');
+  const dlg = page.locator('#shortcuts-dialog');
+  await expect(dlg).toBeVisible();
+  const label = (k) => page.evaluate((key) => window.__app.t(key), k);
+  const ctrl = await label('shortcuts.key.ctrl');
+  const alt = await label('shortcuts.key.alt');
+  const ins = await label('shortcuts.key.ins');
+  const kbds = () => dlg.locator('kbd').allInnerTexts();
+
+  await page.evaluate(() => { window.Alpine.store('shell').isMac = false; });
+  await expect.poll(kbds).toContain(ctrl);
+  let texts = await kbds();
+  expect(texts).toContain(alt);
+  expect(texts).toContain(ins);
+  expect(texts).not.toContain('⌘');
+  expect(texts).not.toContain('⌥');
+
+  await page.evaluate(() => { window.Alpine.store('shell').isMac = true; });
+  await expect.poll(kbds).toContain('⌘');
+  texts = await kbds();
+  expect(texts).toContain('⌥');
+  expect(texts).toContain('⇧');
+  expect(texts).not.toContain(ctrl);
+  expect(texts).not.toContain(alt);
+  // Einfg gibt es auf dem Mac nicht — die Alternative ist ausgeblendet.
+  await expect(dlg.locator('kbd', { hasText: ins })).toBeHidden();
+});
+
+test('{kbd:…} in Texten folgt der Plattform, auch in Beschreibungen des Overlays', async ({ page }) => {
+  await bootApp(page);
+  const undo = () => page.evaluate(() => window.__app.t('plot.history.undoTip'));
+  await page.evaluate(() => { window.Alpine.store('shell').isMac = true; });
+  expect(await undo()).toContain('⌘Z');
+  await page.evaluate(() => { window.Alpine.store('shell').isMac = false; });
+  const ctrl = await page.evaluate(() => window.__app.t('shortcuts.key.ctrl'));
+  expect(await undo()).toContain(`${ctrl}+Z`);
+  expect(await undo()).not.toContain('{kbd:');
+
+  // Gerenderter Text im Overlay wechselt reaktiv mit.
+  await page.keyboard.press('?');
+  const row = page.locator('#shortcuts-dialog .shortcuts-desc')
+    .filter({ hasText: await page.evaluate(() => window.__app.t('shortcuts.item.linkInsert').split('(')[0].trim()) });
+  await expect(row).toContainText(`${ctrl}+K`);
+  await page.evaluate(() => { window.Alpine.store('shell').isMac = true; });
+  await expect(row).toContainText('⌘K');
+});
+
 test('Ctrl+Shift+F öffnet die Volltextsuche mit Fokus im Suchfeld', async ({ page }) => {
   await bootApp(page);
   await selectSeededBook(page);

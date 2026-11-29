@@ -215,7 +215,8 @@ export const crudMethods = {
       type: 'chapter',
       id: created.id,
       name: created.name || name,
-      priority: created.priority ?? Number.MAX_SAFE_INTEGER,
+      // Server liefert `position`; `priority` ist der UI-Alias (tree/build.js#decoratePage).
+      priority: created.position ?? created.priority ?? Number.MAX_SAFE_INTEGER,
       depth,
       parent_id: parentId,
       excluded: false,
@@ -226,38 +227,40 @@ export const crudMethods = {
     };
   },
 
+  // Neue Seite in den Store spiegeln. Mit Kapitel: derselbe Root-Helper wie
+  // die Sidebar (tree/structure.js#_insertCreatedPageIntoTree) — Einsortieren in
+  // nav.pages hinter die letzte Seite des Kapitels, `priority`-Alias, Vorfahren
+  // aufklappen, Stats, `page:added`. Ohne Kapitel: Solo-Entry hinter den
+  // bestehenden Solo-Items (die stehen per Invariante vor allen Kapiteln).
   _mirrorCreatedPage(created, chapterId) {
+    const root = window.__app;
     const nav = Alpine.store('nav');
-    const newPage = { ...created, chapterName: chapterId ? (findChapterItem(nav.tree, chapterId)?.name || null) : null };
-    nav.pages.push(newPage);
-    if (chapterId) {
-      const treeCh = findChapterItem(nav.tree, chapterId);
-      if (treeCh) {
-        // Reassignment statt push: Alpine-Reaktivität greift bei nested
-        // Arrays nicht immer zuverlässig, wenn das Parent-Item kürzlich
-        // selbst gepusht wurde (neu erstelltes Kapitel). Property-Set
-        // auf `.pages` triggert die Watcher in jedem Fall.
-        treeCh.pages = [...treeCh.pages, newPage];
-        treeCh.open = true;
-      }
-      // nav.pages haengt die neue Seite hinten an, obwohl sie hinter die Seiten
-      // ihres Kapitels gehoert → nach Kapitel-Rang neu sortieren.
-      this._resortRootPages();
+    const treeCh = chapterId ? findChapterItem(nav.tree, chapterId) : null;
+    if (treeCh) {
+      root._insertCreatedPageIntoTree(treeCh, created);
     } else {
-      // Solo-Entry direkt hinter den bestehenden Solo-Items einsetzen (die
-      // stehen per Invariante vor allen Kapiteln).
+      const newPage = { ...created, priority: created.position ?? created.priority, chapterName: null };
+      nav.pages.splice(this._soloPageInsertIndex(nav.pages), 0, newPage);
       let lastSolo = -1;
       for (let i = 0; i < nav.tree.length; i++) {
         if (nav.tree[i].type === 'chapter' && nav.tree[i].solo) lastSolo = i;
       }
       nav.tree.splice(lastSolo + 1, 0, this._buildSoloEntry(newPage));
+      // Reassignment statt Index-Assign: der `tokTotals`-Memo haengt an der
+      // Identitaet von `tokEsts` (app/app-root-getters.js).
+      root.tokEsts = { ...root.tokEsts, [newPage.id]: { tok: 0, words: 0, chars: 0 } };
+      this._rebuildOrderMaps();
     }
-    // Reassignment statt Index-Assign: der `tokTotals`-Memo haengt an der
-    // Identitaet von `tokEsts` (app/app-root-getters.js).
-    window.__app.tokEsts = { ...window.__app.tokEsts, [newPage.id]: { tok: 0, words: 0, chars: 0 } };
-    this._rebuildOrderMaps();
     this._invalidateDiaryCache();
     this._refreshChapterStats();
+  },
+
+  // Kapitellose Seiten stehen in nav.pages vorne (tree/build.js) — die neue
+  // hinter die letzte davon.
+  _soloPageInsertIndex(pages) {
+    let i = 0;
+    while (i < pages.length && !pages[i].chapter_id) i++;
+    return i;
   },
 
   async deleteChapter(id) {
@@ -409,6 +412,10 @@ export const crudMethods = {
     } finally {
       this.organizerSaving = false;
       this.organizerStatus = '';
+      // Der `page:removed`-Neuaufbau kam waehrend `organizerSaving` und wurde
+      // nur vorgemerkt (persist.js#_requestRerender) — jetzt nachholen, bevor
+      // Aufrufer (Ein-Abschnitt-Kapitel loeschen, Create-Undo) weiterarbeiten.
+      await this._flushRerender();
     }
   },
 

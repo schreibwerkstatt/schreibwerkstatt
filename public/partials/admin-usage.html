@@ -94,7 +94,7 @@
             </td>
             <td class="admin-usage-cell-shrink">
               <div class="admin-usage-actions">
-                <button type="button" @click="adminUsageSaveBudget(u)" :disabled="u._saving"
+                <button type="button" @click="adminUsageSaveBudget(u)" :disabled="!!u._saving"
                         x-text="u._saving ? $app.t('common.saving') : (u._saved ? $app.t('common.saved') : $app.t('common.save'))"></button>
                 <button type="button" @click="adminUsageDrillDownToJobs(u.email)"
                         x-text="$app.t('admin.usage.user.drillDown')"></button>

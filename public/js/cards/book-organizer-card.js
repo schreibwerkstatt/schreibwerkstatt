@@ -50,6 +50,9 @@ const freshState = () => ({
   redaktionSaving: {},   // { [page_id]: true } waehrend des PUT
   ...boardHistoryState(),
   _renamesInFlight: null, // Promise laufender Umbenennungen (crud.js#_trackRename)
+  // Neuaufbau von aussen, vorgemerkt waehrend Zug/Speicherung (persist.js#_requestRerender).
+  _rerenderPending: false,
+  _redaktionPending: false,
   _memos: {},        // Cache für chapterLengthDist (siehe view.js#_memo)
 });
 
@@ -62,6 +65,7 @@ export function registerBookOrganizerCard() {
     _lifecycle: null,
     _onHistoryKeydown: null,
     _cardEl: null,     // Karten-Wurzel fuer DOM-Abfragen (dnd.js#_cardRoot)
+    _dragActive: false, // SortableJS-Zug laeuft (dnd.js#_initSortables onStart/onEnd)
     ...pickerPopoverState(),
 
     init() {
@@ -104,13 +108,15 @@ export function registerBookOrganizerCard() {
           Object.assign(ctx, freshState());
         },
         extraListeners: [
+          // Alle Fremd-Ereignisse gehen ueber `_requestRerender`: waehrend eines
+          // Zugs oder einer eigenen Speicherung wird der Neuaufbau nur vorgemerkt
+          // und danach nachgeholt (persist.js).
           { type: EVT.PAGES_LOADED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
             await loadSortable();
-            await this._rerender();
             // Buchwechsel bei offener Karte: `book:changed` hat den Slice-State
-            // geleert, hier kommt der des neuen Buchs.
-            this.loadRedaktion();
+            // geleert, hier kommt der des neuen Buchs (samt Bearbeitungsstand).
+            await this._requestRerender({ redaktion: true });
           } },
           // Seite ist aus dem Store verschwunden — durch ein Loeschen (Root:
           // `deletePageById`), einen Remote-Delete aus dem Collab-Feed oder einen
@@ -119,14 +125,14 @@ export function registerBookOrganizerCard() {
           // kein pages:loaded); hier fehlt nur noch der Workstate der Karte.
           { type: EVT.PAGE_REMOVED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
-            await this._rerender();
+            await this._requestRerender();
           } },
           // Kapitel ausserhalb angelegt (Sidebar-Kontextmenü) — in-place in
           // nav.tree eingehängt, kein pages:loaded. Workstate nachziehen, damit
           // der nächste Order-PUT es mitschickt.
           { type: EVT.CHAPTER_ADDED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
-            await this._rerender();
+            await this._requestRerender();
           } },
           // Abschnitt ausserhalb angelegt (Sidebar-Kontextmenü, erster Abschnitt
           // eines neuen Kapitels, Offline-Overlay) bzw. offline angelegter hat
@@ -134,19 +140,19 @@ export function registerBookOrganizerCard() {
           // Nachzug fehlte er im nächsten Order-PUT (Server: MISSING_PAGE).
           { type: EVT.PAGE_ADDED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
-            await this._rerender();
+            await this._requestRerender();
           } },
           // Kapitel ausserhalb geloescht (Sidebar-Kontextmenue) — ebenso in-place
           // aus nav.tree genommen; der naechste Order-PUT darf es nicht mehr nennen.
           { type: EVT.CHAPTER_REMOVED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
-            await this._rerender();
+            await this._requestRerender();
           } },
           // Umbenannt im Editor-Kopf oder Sidebar-Kontextmenü (in-place
           // gespiegelt, kein pages:loaded).
           { type: EVT.TREE_RENAMED, handler: async () => {
             if (!window.__app.showBookOrganizerCard) return;
-            await this._rerender();
+            await this._requestRerender();
           } },
         ],
       });
@@ -167,6 +173,9 @@ export function registerBookOrganizerCard() {
       this.$watch('organizerSearch', () => {
         this._reattachSortables();
       });
+
+      // Waehrend einer Speicherung startet kein Zug (view.js#_refreshSortableDisabled).
+      this.$watch('organizerSaving', () => this._refreshSortableDisabled());
     },
 
     destroy() {

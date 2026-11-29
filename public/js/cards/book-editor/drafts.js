@@ -161,6 +161,10 @@ export const bookEditorDraftMethods = {
       b.originalUpdatedAt = d.originalUpdatedAt;
       b._draftOwn = Array.isArray(d.ownSaveIds) && d.ownSaveIds.length ? d.ownSaveIds : null;
       b.dirty = true;
+      // Ohne Netz bricht der Save-Versuch unten gar nicht erst los: als
+      // `offline` markiert, holt ihn der Online-Retry nach. Sonst bliebe der
+      // Block liegen — die Outbox überspringt ihn, weil der Bucheditor ihn hält.
+      b.offline = typeof navigator !== 'undefined' && navigator.onLine === false;
       b._rev++;
       restored++;
     }

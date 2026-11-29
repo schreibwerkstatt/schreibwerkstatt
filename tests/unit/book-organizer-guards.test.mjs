@@ -1,0 +1,338 @@
+// Buchorganizer: Schutz des Zugs (Neuaufbau mitten im Ziehen, Drop waehrend
+// einer Speicherung), Tastatur-Umbau im Namensfeld, Ein-Abschnitt-Regel bei
+// aktiver Suche, Spiegelung neu angelegter Eintraege, Bearbeitungsstand-Fehler.
+// Ergaenzt tests/unit/book-organizer.test.mjs (Snapshot, Mirror, History).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const navStore = { tree: [], pages: [], books: [], selectedBookId: 7 };
+const badgesStore = { editStatus: {}, editStatusChain: ['entwurf', 'fertig'] };
+const statusCalls = [];
+const rootStub = {
+  tokEsts: {},
+  t: (k) => k,
+  setStatus(...args) { statusCalls.push(args); },
+  _refreshChapterStats() {},
+  _rebuildTreeOrderMaps() {},
+  _bookDone: () => false,
+  insertedPages: [],
+  _insertCreatedPageIntoTree(item, created) { this.insertedPages.push({ item, created }); },
+};
+globalThis.Alpine = {
+  store: (n) => (n === 'nav' ? navStore : n === 'badges' ? badgesStore : { uiLocale: 'de' }),
+};
+globalThis.window = { __app: rootStub, dispatchEvent() {}, Alpine: globalThis.Alpine };
+
+const { persistMethods } = await import('../../public/js/book-organizer/persist.js');
+const { mirrorMethods } = await import('../../public/js/book-organizer/mirror.js');
+const { dndMethods } = await import('../../public/js/book-organizer/dnd.js');
+const { historyMethods } = await import('../../public/js/book-organizer/history.js');
+const { crudMethods } = await import('../../public/js/book-organizer/crud.js');
+const { viewMethods } = await import('../../public/js/book-organizer/view.js');
+const { redaktionMethods } = await import('../../public/js/book-organizer/redaktion.js');
+
+function makeCard(extra = {}) {
+  return Object.assign({
+    workTree: [],
+    soloPages: [],
+    chapterOpen: {},
+    organizerSearch: '',
+    organizerSaving: false,
+    organizerStatus: '',
+    redaktionEnabled: true,
+    redaktionSaving: {},
+    _sortables: [],
+    _memos: {},
+    _undoStack: [],
+    _redoStack: [],
+    _inHistoryFlight: false,
+    _historyEpoch: 0,
+    _dragActive: false,
+    _rerenderPending: false,
+    _redaktionPending: false,
+    async $nextTick() {},
+  }, persistMethods, mirrorMethods, dndMethods, viewMethods, historyMethods, crudMethods, redaktionMethods, extra);
+}
+
+// Workstate: Kapitel 1 „Eins" (Seiten 101, 102, 103), Kapitel 2 „Zwei" (201),
+// Kapitel 3 „Drei" (leer).
+function seedWork(card) {
+  card.workTree = [
+    { id: 1, name: 'Eins', depth: 1, parent_id: null, subchapters: [], pages: [
+      { id: 101, name: 'Zürich', chapter_id: 1 },
+      { id: 102, name: 'Bern', chapter_id: 1 },
+      { id: 103, name: 'Basel', chapter_id: 1 },
+    ] },
+    { id: 2, name: 'Zwei', depth: 1, parent_id: null, subchapters: [], pages: [
+      { id: 201, name: 'Zwei', chapter_id: 2 },
+    ] },
+    { id: 3, name: 'Drei', depth: 1, parent_id: null, subchapters: [], pages: [] },
+  ];
+  card.soloPages = [];
+}
+
+// Minimaler DOM-Ersatz fuer revertSortable: Quell-Liste mit Kindern und ein
+// Item, das SortableJS schon in eine andere Liste gehaengt hat.
+function fakeDragEvt({ originalEvent = { type: 'pointerup' }, pageId = 101, chapterId } = {}) {
+  const inserted = [];
+  const from = { dataset: { chapterId: '1' }, children: [], insertBefore(item, ref) { inserted.push({ item, ref }); item.parentNode = from; } };
+  const to = { dataset: { chapterId: '2' }, children: [] };
+  const item = { parentNode: to, previousElementSibling: null, tagName: 'LI',
+    dataset: chapterId != null ? { chapterId: String(chapterId) } : { pageId: String(pageId) },
+    removeAttribute() {} };
+  return { evt: { item, from, to, oldIndex: 0, newIndex: 0, originalEvent }, inserted };
+}
+
+test('Drop waehrend einer Speicherung nimmt den DOM-Move trotzdem zurueck', async () => {
+  const card = makeCard({ organizerSaving: true });
+  seedWork(card);
+  const { evt, inserted } = fakeDragEvt();
+  await card._onPageDrop(evt);
+  assert.equal(inserted.length, 1, 'Knoten zurueck in die Quell-Liste');
+  assert.deepEqual(card.workTree[0].pages.map(p => p.id), [101, 102, 103], 'Modell unveraendert');
+});
+
+test('Kapitel-Drop mit Abschnitt im evt (falsche Gruppe) revertiert vor dem Abbruch', async () => {
+  const card = makeCard();
+  seedWork(card);
+  const { evt, inserted } = fakeDragEvt({ pageId: 101 });
+  await card._onChapterDrop(evt);
+  assert.equal(inserted.length, 1);
+});
+
+test('Zug-Ende aus destroy() (ohne originalEvent) revertiert und speichert nicht', () => {
+  const card = makeCard({ _dragActive: true });
+  seedWork(card);
+  let dropped = 0;
+  const { evt, inserted } = fakeDragEvt({ originalEvent: null });
+  card._onSortableEnd(evt, () => { dropped++; });
+  assert.equal(dropped, 0);
+  assert.equal(inserted.length, 1);
+  assert.equal(card._dragActive, false);
+});
+
+test('Zug-Ende vom Loslassen ruft den Drop-Handler', () => {
+  const card = makeCard({ _dragActive: true });
+  let dropped = 0;
+  const { evt } = fakeDragEvt();
+  card._onSortableEnd(evt, () => { dropped++; });
+  assert.equal(dropped, 1);
+});
+
+test('Neuaufbau von aussen wartet, bis der Zug vorbei ist', async () => {
+  const card = makeCard({ _dragActive: true });
+  let renders = 0;
+  card._rerender = async function () { renders++; this._rerenderPending = false; };
+  await card._requestRerender();
+  assert.equal(renders, 0, 'waehrend des Zugs nur vorgemerkt');
+  const { evt } = fakeDragEvt();
+  card._onSortableEnd(evt, () => {});
+  await Promise.resolve();
+  assert.equal(renders, 1, 'am Zug-Ende nachgeholt');
+});
+
+test('Neuaufbau von aussen wartet das Ende einer Speicherung ab', async () => {
+  const card = makeCard();
+  let renders = 0;
+  card._rerender = async function () { renders++; this._rerenderPending = false; };
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const running = card._runMutation(async () => {
+    await card._requestRerender({ redaktion: true });
+    assert.equal(renders, 0, 'waehrend organizerSaving nur vorgemerkt');
+    await gate;
+  });
+  let redaktionLoads = 0;
+  card.loadRedaktion = () => { redaktionLoads++; };
+  release();
+  assert.equal(await running, true);
+  assert.equal(renders, 1);
+  assert.equal(redaktionLoads, 1);
+});
+
+test('Sortables sind waehrend einer Speicherung gesperrt', () => {
+  const opts = [];
+  const card = makeCard({ organizerSaving: true, _sortables: [{ option: (k, v) => opts.push([k, v]) }] });
+  card._refreshSortableDisabled();
+  assert.deepEqual(opts, [['disabled', true]]);
+  opts.length = 0;
+  card.organizerSaving = false;
+  card._refreshSortableDisabled();
+  assert.deepEqual(opts, [['disabled', false]]);
+});
+
+test('Suche faltet Akzente und Gross-/Kleinschreibung wie die Sidebar', () => {
+  const card = makeCard({ organizerSearch: 'zurich' });
+  seedWork(card);
+  const hit = card.filteredWorkTree();
+  assert.deepEqual(hit.map(c => c.id), [1]);
+  assert.deepEqual(hit[0].pages.map(p => p.id), [101]);
+});
+
+test('Ein-Abschnitt-Regel misst bei aktiver Suche am ganzen Kapitel', () => {
+  const card = makeCard({ organizerSearch: 'zurich' });
+  seedWork(card);
+  const filtered = card.filteredWorkTree()[0]; // Kopie mit nur einem Treffer
+  assert.equal(filtered.pages.length, 1);
+  assert.equal(card.isSingleSectionChapter(filtered), false);
+  assert.equal(card.canDeleteChapter(filtered), false);
+  assert.equal(card.deleteChapterTipKey(filtered), 'bookOrganizer.deleteChapterNotEmptyHint');
+  assert.equal(card.singleSectionNameDiffers(filtered), false);
+});
+
+test('Ein-Abschnitt- und leeres Kapitel bleiben loeschbar', () => {
+  const card = makeCard();
+  seedWork(card);
+  assert.equal(card.canDeleteChapter(card.workTree[1]), true);
+  assert.equal(card.deleteChapterTipKey(card.workTree[1]), 'bookOrganizer.deleteSingleChapter');
+  assert.equal(card.canDeleteChapter(card.workTree[2]), true);
+  assert.equal(card.deleteChapterTipKey(card.workTree[2]), 'bookOrganizer.deleteChapter');
+});
+
+test('Neu hinzugekommene Kapitel starten offen (Drop-Ziel), Ein-Abschnitt-Kapitel zu', () => {
+  const card = makeCard({ chapterOpen: { 1: false } });
+  seedWork(card);
+  card._recomputeInitialOpenState();
+  assert.equal(card.chapterOpen[1], false, 'User-Zustand bleibt');
+  assert.equal(card.chapterOpen[2], false, 'Ein-Abschnitt-Kapitel zu');
+  assert.equal(card.chapterOpen[3], true, 'neues leeres Kapitel offen');
+});
+
+test('moveChapterBy / movePageBy verschieben um eine Position und zeichnen auf', async () => {
+  const card = makeCard();
+  seedWork(card);
+  const persisted = [];
+  card._persistOrder = async (o) => { persisted.push(o); return true; };
+  assert.equal(await card.moveChapterBy(2, -1), true);
+  assert.deepEqual(card.workTree.map(c => c.id), [2, 1, 3]);
+  assert.equal(await card.moveChapterBy(2, -1), false, 'am Rand no-op');
+  assert.equal(await card.movePageBy(103, -1), true);
+  assert.deepEqual(card._findChapter(1).node.pages.map(p => p.id), [101, 103, 102]);
+  assert.equal(await card.movePageBy(101, -1), false);
+  assert.deepEqual(persisted.map(o => o.mirror), ['chapters', 'pages']);
+  assert.deepEqual(persisted[1].affectedChapters, [1]);
+  assert.equal(card._undoStack.length, 2);
+});
+
+test('Tastatur-Umbau gesperrt bei aktiver Suche', async () => {
+  const card = makeCard({ organizerSearch: 'x' });
+  seedWork(card);
+  card._persistOrder = async () => { throw new Error('darf nicht speichern'); };
+  assert.equal(await card.moveChapterBy(2, -1), false);
+  assert.equal(await card.movePageBy(102, 1), false);
+});
+
+function key(k, mods = {}) {
+  const ev = { key: k, altKey: false, shiftKey: false, ctrlKey: false, metaKey: false, defaultPrevented: false,
+    target: { blur() {}, focus() {} },
+    preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...mods };
+  return ev;
+}
+
+test('Alt+Shift+Pfeile im Kapitelfeld bauen um, Tab bleibt Fokuswechsel', async () => {
+  const card = makeCard({ _cardEl: { querySelector: () => null } });
+  seedWork(card);
+  const calls = [];
+  card.demoteChapter = async (id) => { calls.push(['demote', id]); };
+  card.promoteChapter = async (id) => { calls.push(['promote', id]); };
+  card.moveChapterBy = async (id, d) => { calls.push(['move', id, d]); return true; };
+
+  const tab = key('Tab');
+  card.onChapterKey(tab, 2);
+  assert.equal(tab.defaultPrevented, false);
+  assert.deepEqual(calls, []);
+
+  const right = key('ArrowRight', { altKey: true, shiftKey: true });
+  await card.onChapterKey(right, 2);
+  assert.equal(right.defaultPrevented, true);
+  await card.onChapterKey(key('ArrowUp', { altKey: true, shiftKey: true }), 2);
+  assert.deepEqual(calls, [['demote', 2], ['move', 2, -1]]);
+
+  const plainArrow = key('ArrowUp', { altKey: true });
+  card.onChapterKey(plainArrow, 2);
+  assert.equal(plainArrow.defaultPrevented, false, 'nur Alt+Shift');
+});
+
+test('Alt+Shift+↑/↓ im Abschnittsfeld verschiebt, ←/→ nicht', async () => {
+  const card = makeCard({ _cardEl: { querySelector: () => null } });
+  const calls = [];
+  card.movePageBy = async (id, d) => { calls.push([id, d]); return true; };
+  await card.onPageKey(key('ArrowDown', { altKey: true, shiftKey: true }), 102);
+  const lr = key('ArrowLeft', { altKey: true, shiftKey: true });
+  card.onPageKey(lr, 102);
+  assert.deepEqual(calls, [[102, 1]]);
+  assert.equal(lr.defaultPrevented, false);
+});
+
+test('Neues Kapitel-Tree-Item traegt priority aus dem Server-Feld position', () => {
+  const card = makeCard();
+  const it = card._buildChapterEntry({ id: 9, name: 'Neu', position: 4 }, 'Neu', { depth: 1, parentId: null });
+  assert.equal(it.priority, 4);
+});
+
+test('Neue Seite im Kapitel laeuft ueber den Root-Helper der Sidebar', () => {
+  navStore.tree = [{ type: 'chapter', id: 1, name: 'Eins', depth: 1, parent_id: null, solo: false, pages: [] }];
+  navStore.pages = [];
+  rootStub.insertedPages = [];
+  const card = makeCard();
+  card._mirrorCreatedPage({ id: 555, name: 'X', position: 3 }, 1);
+  assert.equal(rootStub.insertedPages.length, 1);
+  assert.equal(rootStub.insertedPages[0].item.id, 1);
+});
+
+test('Neue kapitellose Seite: priority gesetzt, hinter die bestehenden Solo-Seiten', () => {
+  navStore.pages = [
+    { id: 1, name: 'A', chapter_id: null, priority: 1 },
+    { id: 2, name: 'B', chapter_id: 5, priority: 1 },
+  ];
+  navStore.tree = [{ type: 'chapter', id: 'solo-1', solo: true, pages: [navStore.pages[0]] },
+    { type: 'chapter', id: 5, name: 'K', solo: false, pages: [navStore.pages[1]] }];
+  const card = makeCard();
+  card._mirrorCreatedPage({ id: 3, name: 'C', position: 2 }, 0);
+  assert.deepEqual(navStore.pages.map(p => p.id), [1, 3, 2]);
+  assert.equal(navStore.pages[1].priority, 2);
+  assert.deepEqual(navStore.tree.map(it => it.id), ['solo-1', 'solo-3', 5]);
+});
+
+test('Bearbeitungsstand: Fehler geht ablaufend in die Statuszeile, Doppel-PUT gesperrt', async () => {
+  const origFetch = globalThis.fetch;
+  let puts = 0;
+  globalThis.fetch = async () => { puts++; throw new TypeError('offline'); };
+  try {
+    statusCalls.length = 0;
+    const card = makeCard();
+    await card.setRedaktion(101, 'fertig');
+    assert.equal(card.organizerStatus, '', 'kein klebender Karten-Status');
+    assert.equal(statusCalls.length, 1);
+    assert.equal(statusCalls[0][0], 'redaktion.saveFailed');
+    assert.ok(statusCalls[0][2] > 0, 'Meldung laeuft ab');
+
+    card.redaktionSaving = { 101: true };
+    puts = 0;
+    await card.setRedaktion(101, 'fertig');
+    assert.equal(puts, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('Order-PUT wartet laufende Umbenennungen ab (Rename ist Struktur-Write)', async () => {
+  const { contentRepo } = await import('../../public/js/repo/content.js');
+  const card = makeCard();
+  const order = [];
+  let finishRename;
+  card._renamesInFlight = new Promise(r => { finishRename = () => { order.push('rename'); r(); }; });
+  const origSave = contentRepo.saveOrder;
+  contentRepo.saveOrder = async () => { order.push('order'); return { updated_at: 'x' }; };
+  try {
+    const saving = card._saveOrder(7, []);
+    await Promise.resolve();
+    assert.deepEqual(order, [], 'Order-PUT wartet');
+    finishRename();
+    await saving;
+    assert.deepEqual(order, ['rename', 'order']);
+  } finally {
+    contentRepo.saveOrder = origSave;
+  }
+});

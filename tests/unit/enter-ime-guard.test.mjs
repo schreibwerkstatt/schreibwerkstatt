@@ -100,3 +100,52 @@ test('Selbsttest: Detektor schlaegt an', () => {
   assert.deepEqual(findOffenders(Object.keys(fake), f => fake[f]),
     ['a.html:1 ohne $enter', 'b.html:1 .prevent neben $enter', 'e.html:1 ohne $enter']);
 });
+
+// ── JS-Handler ────────────────────────────────────────────────────────────
+// Dieselbe Falle im JS: ein `@keydown="onX($event)"` am Feld, das im Handler
+// selbst `e.key === 'Enter'` vergleicht, sieht der Template-Detektor oben nicht.
+// Jede Datei, die Enter roh vergleicht, prüft auch die Komposition
+// (`isImeComposing`/`handleEnterKey` aus utils/keys.js oder ein geteilter
+// Handler, der das tut) — oder steht hier mit Grund. Ratsche: die Liste darf
+// nur schrumpfen; ein Eintrag «offen» ist noch nicht geprüft.
+const JS_ENTER_EXEMPT = {
+  'public/js/entity-ref.js': 'Enter/Leertaste auf einem Verweis-Chip, kein Textfeld',
+  'public/js/share-reader/thread-render.js': 'Enter/Leertaste auf einer Thread-Zeile, kein Textfeld',
+  'public/js/app/boot/internal-links.js': 'Enter/Leertaste auf .internal-link, kein Textfeld',
+  'public/js/editor/notebook/toolbar/keydown-delete.js': 'nur über den Dispatcher toolbar/keydown.js, der die Komposition vorher abfängt',
+  'public/js/editor/notebook/toolbar/keydown-enter.js': 'nur über den Dispatcher toolbar/keydown.js, der die Komposition vorher abfängt',
+  'public/js/editor/notebook/toolbar/msg-thread.js': 'nur über den Dispatcher toolbar/keydown.js, der die Komposition vorher abfängt',
+  'public/js/combobox.js': 'offen: Enter im Suchfeld der Combobox',
+  'public/js/share-reader/dom.js': 'offen: Cmd/Ctrl+Enter im Kommentarfeld des Share-Readers',
+};
+const IME_AWARE_RE = /isImeComposing|isComposing|handleEnterKey|handleFindBarKeydown|handleReplaceKeydown/;
+const RAW_ENTER_RE = /\.key\s*===?\s*['"]Enter['"]/;
+
+function walkJs(dir, out = []) {
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) walkJs(full, out);
+    else if (entry.endsWith('.js')) out.push(relative(REPO_ROOT, full));
+  }
+  return out;
+}
+
+test('JS-Handler mit rohem Enter-Vergleich prüfen die IME-Komposition', () => {
+  const offenders = [];
+  for (const file of walkJs(join(REPO_ROOT, 'public', 'js'))) {
+    const src = read(file);
+    if (!RAW_ENTER_RE.test(src) || IME_AWARE_RE.test(src)) continue;
+    if (!JS_ENTER_EXEMPT[file]) offenders.push(file);
+  }
+  assert.deepEqual(offenders, [],
+    `Enter roh verglichen ohne IME-Guard — isImeComposing(e) aus utils/keys.js prüfen:\n${offenders.join('\n')}`);
+});
+
+test('Ausnahmeliste JS-Enter ist aktuell (Ratsche)', () => {
+  const stale = Object.keys(JS_ENTER_EXEMPT).filter((f) => {
+    let src;
+    try { src = read(f); } catch { return true; }
+    return !RAW_ENTER_RE.test(src) || IME_AWARE_RE.test(src);
+  });
+  assert.deepEqual(stale, [], `Eintrag entfernen — Datei hat keinen rohen Enter-Vergleich mehr bzw. prüft IME:\n${stale.join('\n')}`);
+});

@@ -14,10 +14,16 @@ import { createCommentRail } from './comment-rail-core.js';
 import { createCommentLayout } from './comment-rail-layout.js';
 import { scrollWindowToRange } from '../share-anchor.js';
 
-function streamEl() { return document.querySelector('.book-editor-stream'); }
-function layerEl() { return document.querySelector('.book-editor-comments__layer'); }
+// Alle Lookups auf die Bucheditor-Karte begrenzt: `.book-editor-stream` trägt
+// auch der Lese-Modus der Fassungen (snapshots-reader.html), und dessen
+// Container steht im DOM vor dem Bucheditor — ein Lookup über das ganze
+// Dokument verankerte die Leiste dann im Fassungs-Text.
+const CARD = '.card--bookeditor';
+export function bookEditorStreamEl() { return document.querySelector(`${CARD} .book-editor-stream`); }
+const streamEl = bookEditorStreamEl;
+function layerEl() { return document.querySelector(`${CARD} .book-editor-comments__layer`); }
 
-function layoutEl() { return document.querySelector('.card--bookeditor .book-editor-layout'); }
+function layoutEl() { return document.querySelector(`${CARD} .book-editor-layout`); }
 
 // Unter diesem Viewport stapelt das ganze Layout einspaltig (book-editor.css,
 // Mobile-Block) — die Leiste ist dann immer flach.

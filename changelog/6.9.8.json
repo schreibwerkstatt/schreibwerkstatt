@@ -1,0 +1,61 @@
+{
+  "version": "6.9.8",
+  "date": "2026-11-29",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Buchorganizer: Im Namensfeld verschiebst du ein Kapitel oder einen Abschnitt mit Alt+Shift+↑/↓ um eine Position. Alt+Shift+←/→ rückt ein Kapitel aus oder ein.",
+      "en": "Book organizer: in the name field, Alt+Shift+↑/↓ moves a chapter or section by one position. Alt+Shift+←/→ outdents or indents a chapter."
+    },
+    {
+      "kind": "neu",
+      "de": "Suchen & Ersetzen: Im Ersetzen-Feld ersetzt Enter den aktuellen Treffer, Cmd/Strg+Enter ersetzt alle.",
+      "en": "Find & replace: in the replace field, Enter replaces the current match and Cmd/Ctrl+Enter replaces all."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tastenkürzel in Tooltips, Hilfe und der Kürzel-Übersicht passen jetzt zu deinem Gerät: auf dem Mac ⌘ und ⌥, sonst Strg und Alt.",
+      "en": "Shortcuts in tooltips, help and the shortcut overview now match your device: ⌘ and ⌥ on a Mac, Ctrl and Alt elsewhere."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche im Abschnittsbaum: Akzente und ß spielen keine Rolle mehr – «zurich» findet «Zürich». Ein schnelles Enter direkt nach dem Tippen springt zum ersten Treffer.",
+      "en": "Section tree search: accents and ß no longer matter – “zurich” finds “Zürich”. A quick Enter right after typing jumps to the first match."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Befehls-Palette: «plot w» findet jetzt auch «Plot-Werkstatt». Scheitert die Volltextsuche, steht dort «Suche fehlgeschlagen» statt «Keine Treffer».",
+      "en": "Command palette: “plot w” now also finds “Plot workshop”. If the full-text search fails, it says “Search failed” instead of “No matches”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchorganizer: Ziehst du ein Kapitel oder einen Abschnitt an den Rand, scrollt die Liste mit. So erreichst du auch in langen Büchern jede Stelle.",
+      "en": "Book organizer: dragging a chapter or section to the edge now scrolls the list, so you can reach every spot even in long books."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor: Kommt beim Speichern eine Änderung von anderswo dazwischen, öffnet sich der Abgleich erst, wenn du kurz mit Tippen pausierst.",
+      "en": "Book editor: if a change from elsewhere collides with your saving, the comparison dialog now waits until you pause typing."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchorganizer: Ein Ziehen brach manchmal mitten im Zug ab, und ein gerade getippter Name wurde überschrieben. Ein-/Ausrücken direkt nach dem Umbenennen meldet keinen Konflikt mehr.",
+      "en": "Book organizer: a drag sometimes stopped midway and a name you were typing got overwritten. Indenting right after renaming no longer reports a conflict."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: Ohne Netz geänderte Abschnitte werden wieder gespeichert, sobald du online bist. Ein älterer Stand ersetzt deinen neueren Text nicht mehr.",
+      "en": "Book editor: sections changed while offline are saved again once you're back online. An older version no longer replaces your newer text."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: Die Kommentarleiste hing sich manchmal an den Text der Fassungsansicht statt ans Manuskript.",
+      "en": "Book editor: the comment rail sometimes attached itself to the version view's text instead of the manuscript."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bei Eingabe mit Zeichenwahl (z. B. Japanisch oder Chinesisch) bestätigt Enter in Suchfeldern und im Buchorganizer jetzt die Zeichen, statt zu springen oder zu schliessen.",
+      "en": "When typing with character selection (e.g. Japanese or Chinese), Enter in search fields and the book organizer now confirms the characters instead of jumping or closing."
+    }
+  ]
+}

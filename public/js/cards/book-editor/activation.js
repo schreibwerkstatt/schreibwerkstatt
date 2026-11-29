@@ -11,6 +11,7 @@ import { handleEditorPaste, handleEditorCopy, handleEditorCut } from '../../edit
 import { renderDiagramsIn, clearRenderedDiagrams } from '../../diagram/mermaid-view.js';
 import { collectDiagrams } from '../../diagram/mermaid-html.js';
 import { stampCaptionNumbers, clearCaptionNumbers } from '../../xrefs/caption-preview.js';
+import { isImeComposing } from '../../utils/keys.js';
 
 const CLIPBOARD_HANDLERS = { paste: handleEditorPaste, cut: handleEditorCut };
 
@@ -244,6 +245,9 @@ export const bookEditorActivationMethods = {
   // trüge sie sonst ins Manuskript.
   _onBlockInput(block, event) {
     if (this.activePageId !== block.pageId) return;
+    // Zeitpunkt der letzten Eingabe: ein Konflikt mitten im Tippen öffnet sein
+    // Modal erst nach einer Pause (conflict.js#_mergeStaleBlock).
+    this._lastInputAt = Date.now();
     block.html = event.currentTarget.innerHTML;
     this._markBlockDirty(block);
     // Restore-`input` des Verlaufs pusht nicht (Kern-Flag `applying`).
@@ -267,14 +271,18 @@ export const bookEditorActivationMethods = {
   // Shift+Enter = weicher Zeilenumbruch (<br>). Safari/WebKit splittet sonst
   // den Absatz in zwei <p>. execCommand('insertLineBreak') setzt cross-browser
   // konsistent ein <br> — gleicher Pfad wie Notebook-Editor.
+  // Während einer IME-Komposition bestätigt Enter die Zeichenwahl — dann nichts
+  // abfangen.
   onBlockKeydown(block, event) {
     if (this._historyKeydown(event)) return;
-    if (event.key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
+    if (event.key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !isImeComposing(event)) {
       event.preventDefault();
       document.execCommand('insertLineBreak');
       // Wie beim Clipboard: nicht jeder Browser feuert danach `input`.
+      this._lastInputAt = Date.now();
       block.html = event.currentTarget.innerHTML;
       this._markBlockDirty(block);
+      this._historyPushSoon(block.pageId);
     }
   },
 };

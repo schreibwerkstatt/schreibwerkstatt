@@ -18,6 +18,7 @@
 //                         Typeahead) + Aufdecken der geoeffneten Seite.
 //   tree/structure.js   — Abschnitt einhaengen, ersten Abschnitt anlegen,
 //                         Kapitel entfernen (ohne Reload).
+//   tree/search.js      — Sidebar-Suche (Treffer-Kopien, akzent-tolerant).
 
 import { treeLoadMethods } from './tree/load.js';
 import { treeBuildMethods } from './tree/build.js';
@@ -29,6 +30,7 @@ import { treeEditStatusMethods } from './tree/edit-status.js';
 import { treeUiMethods } from './tree/ui.js';
 import { treeKeyboardMethods } from './tree/keyboard.js';
 import { treeStructureMethods } from './tree/structure.js';
+import { treeSearchMethods } from './tree/search.js';
 
 
 export const treeMethods = {
@@ -42,4 +44,5 @@ export const treeMethods = {
   ...treeUiMethods,
   ...treeKeyboardMethods,
   ...treeStructureMethods,
+  ...treeSearchMethods,
 };

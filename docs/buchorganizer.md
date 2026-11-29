@@ -68,7 +68,9 @@ Der buch-skopierte Teil des States kommt aus **einer** Factory `freshState()` in
 
 Tastatur (`bindBoardHistoryKeys` aus [board-history-keys.js](../public/js/cards/board-history-keys.js), geteilt mit dem Plot-Board, window-Listener via Lifecycle-Signal): Cmd/Ctrl+Z → `historyUndo`, Cmd/Ctrl+Shift+Z bzw. Cmd/Ctrl+Y → `historyRedo`. **Greift nicht** in INPUT/TEXTAREA/contenteditable (native Edit-Undo der Rename-Felder und Editoren soll funktionieren), nicht bei offenem `<dialog>` und nur bei sichtbarer Karte.
 
-`$watch('organizerSearch')` → `_reattachSortables()`: der Such-Toggle erzeugt/entfernt `x-if`-gatete Page-ULs, also müssen die Instanzen neu binden — und `_reattachSortables` zieht `_refreshSortableDisabled()` mit, das bei aktiver Suche alle Instanzen disabled (Reorder über gefiltertem DOM würde die Reihenfolge brechen).
+`$watch('organizerSearch')` → `_reattachSortables()`: der Such-Toggle erzeugt/entfernt `x-if`-gatete Page-ULs, also müssen die Instanzen neu binden — und `_reattachSortables` zieht `_refreshSortableDisabled()` mit, das bei aktiver Suche alle Instanzen disabled (Reorder über gefiltertem DOM würde die Reihenfolge brechen). Ebenso während einer Speicherung (`$watch('organizerSaving')` → `_refreshSortableDisabled()`): ein Zug, der dann startet, endete im Neuaufbau der laufenden Mutation.
+
+**Neuaufbau von aussen nur über `_requestRerender`** (persist.js). Alle Fremd-Listener (`pages:loaded`, `page:removed`, `page:added`, `chapter:added`, `chapter:removed`, `tree:renamed`) rufen ihn; läuft gerade ein Zug (`_dragActive`, gesetzt in `onStart`/`onEnd`) oder eine eigene Speicherung (`organizerSaving`), merkt er den Neuaufbau nur vor, `_flushRerender` holt ihn am Zug-Ende bzw. am Ende von `_runMutation`/`_deletePageRaw` nach. **Why:** `Sortable.destroy()` ruft intern `_onDrop()` und löst bei laufendem Zug `onEnd` aus — ein Neuaufbau mitten im Ziehen beendete den Zug an zufälliger Stelle; und ein Snapshot während einer Speicherung ersetzte den optimistisch mutierten Workstate durch den Store-Stand von vorher, den der Mirror dann zurück in die Sidebar schrieb. Eigene Mutationen rufen `_rerender()` direkt. `_rerender` setzt einen im fokussierten Namensfeld getippten, noch nicht übernommenen Namen nach dem Render wieder ein (`_captureTypedName`/`_restoreTypedName`).
 
 ## Mutationspfad (Pflicht-Sequenz)
 
@@ -128,7 +130,7 @@ Ausserhalb des Organizers gilt dasselbe: die Kapitel-Anlage in der Sidebar und d
 - **`_rebuildSoloEntries()`** — Solo-Tree-Items löschen + frisch nach `soloPages`-Reihenfolge anlegen (`_buildSoloEntry`, Shape muss zu `tree/load.js` passen); `_reorderNavTree` schiebt sie anschliessend vor die Kapitel.
 - **`_resortRootPages()`** — `nav.pages` nach Kapitel-DFS-Rang + Page-Position. Kapitellose Seiten zuerst (Rang `-1`).
 
-`_mirrorCreatedChapter`/`_mirrorCreatedPage` (CRUD-Slice) übernehmen die Spiegelung für neu angelegte Items; das Tree-Item eines neuen Kapitels baut `_buildChapterEntry` (Shape wie tree/build.js). Neue Kapitel (Top-Level wie Sub-Kapitel) starten **aufgeklappt** — ein zugeklapptes leeres Kapitel hätte keine Seitenliste im DOM und damit kein Drop-Ziel. Bei neu angelegter Seite in frisch erstelltem Kapitel wird `treeCh.pages` **per Reassignment** statt `push` aktualisiert — Alpine-Reaktivität greift bei nested Arrays nicht immer zuverlässig, wenn das Parent-Item kürzlich selbst gepusht wurde.
+`_mirrorCreatedChapter`/`_mirrorCreatedPage` (CRUD-Slice) übernehmen die Spiegelung für neu angelegte Items; das Tree-Item eines neuen Kapitels baut `_buildChapterEntry` (Shape wie tree/build.js, `priority` aus dem Server-Feld `position`). Eine Seite in einem Kapitel spiegelt derselbe Root-Helper wie die Sidebar ([tree/structure.js](../public/js/book/tree/structure.js)#`_insertCreatedPageIntoTree`: Einsortieren in `nav.pages`, `priority`-Alias, Vorfahren aufklappen, `page:added`); nur die kapitellose legt der Organizer selbst als Solo-Entry an. Neue Kapitel (Top-Level wie Sub-Kapitel) starten **aufgeklappt** — ein zugeklapptes leeres Kapitel hätte keine Seitenliste im DOM und damit kein Drop-Ziel.
 
 ## Snapshot-Quelle
 
@@ -147,17 +149,21 @@ Der drift-anfällige SortableJS-Kern (Prototype-Patch, Revert, Präzisions-Tunin
 
 `onChoose`/`onUnchoose`: setzen via `markDragIgnore`/`unmarkDragIgnore` (aus dem geteilten Modul) `x-ignore` auf das Drag-Item. Sortable klont das Item als Fallback-Ghost (`cloneNode(true)`) in `<body>`. Ohne `x-ignore` würde Alpines MutationObserver `:value="page.name"` ausserhalb des `x-for`-Scopes evaluieren und „page is not defined" werfen.
 
-**Revert-vor-Mutation (Pflicht).** SortableJS und Alpine `x-for` besitzen dieselben `<li>`/`<div>`-Nodes. Drop-Handler rufen darum **als Erstes** `revertSortable(evt)` (geteiltes Modul) — der schiebt den von Sortable physisch verschobenen Node zurück an seinen Ursprungsplatz (Quell-Container, `oldIndex`). Erst danach mutieren sie das Modell (`workTree`/`soloPages`); Alpine rendert die finale Position aus dem Modell. Ohne Revert zeigt nach einem Cross-Container-Move Alpines `key→el`-Map einer anderen `x-for`-Scope weiter auf den verschobenen Node → Orphan/Duplikat-Nodes, driftender DOM, kumulativ falsche Positionen.
+**Revert-vor-Mutation (Pflicht).** SortableJS und Alpine `x-for` besitzen dieselben `<li>`/`<div>`-Nodes. Drop-Handler rufen darum **als Erstes** — vor jeder Abbruch-Prüfung (`organizerSaving`, ungültige ID) — `revertSortable(evt)` (geteiltes Modul) — der schiebt den von Sortable physisch verschobenen Node zurück an seinen Ursprungsplatz (Quell-Container, `oldIndex`). Erst danach mutieren sie das Modell (`workTree`/`soloPages`); Alpine rendert die finale Position aus dem Modell. Ohne Revert zeigt nach einem Cross-Container-Move Alpines `key→el`-Map einer anderen `x-for`-Scope weiter auf den verschobenen Node → Orphan/Duplikat-Nodes, driftender DOM, kumulativ falsche Positionen.
 
 `_onChapterDrop`: liest `movedId`/`toParentId`/`targetDepth`/`newIndex` aus dem `evt` (nicht aus dem DOM), revertet, entfernt den Node via `_findChapter` aus seiner Quell-Liste, setzt `parent_id` + rekursiv `depth` (`_setSubtreeDepth`) und splice't ihn an `newIndex` in die Ziel-Liste (`workTree` bei Top-Level, sonst `parent.subchapters`). Persistiert mit `mirror: 'chapters'` — auch bei Cross-Level; bei Container-Wechsel folgt `_reattachSortables()` (die `x-if`-gateten Subchapter-Divs erscheinen/verschwinden).
 
 `_onPageDrop` liest `fromChapId`/`toChapId` aus `dataset.chapterId` der `<ul>`-Wrapper und den Ziel-Index aus `evt.newIndex`, revertet, entfernt Page aus Source-Bucket, setzt neue `chapter_id`, fügt am Ziel-Index ein. Persistiert mit `mirror: 'pages'` + `affectedChapters: [toChapId, fromChapId]` — der Mirror rebuildt nur diese beiden Buckets, greift aber auf jeder Tiefe.
 
-**Sortable-Options (Präzisions-Tuning):** `_initSortables` spreadet `BASE_SORTABLE_OPTS` aus dem geteilten Modul — `forceFallback: true` (konsistenter Klon-Ghost via `<body>`, umgeht HTML5-DnD-Quirks), `swapThreshold: 0.65` (Swap erst bei 65% Cursor-im-Ziel — Default 1.0 swappt schon bei minimaler Überlappung → Nachbar-Flackern), `invertSwap: true` (stabile Backward-Drops in nested Listen), `fallbackTolerance: 5` (5px-Move bevor Drag startet), `revertOnSpill: true` (Drop ausserhalb gültiger Liste springt zurück), `direction: 'vertical'`. Organizer-Overrides: `emptyInsertThreshold: 8`, `scroll: false`, Drag-Visuals via eigene Klassen `organizer-ghost`/`organizer-chosen`/`organizer-drag-active` (CSS in `book/buchorganizer.css`).
+**Zug-Ende** (`_onSortableEnd`, gemeinsames `onEnd` beider Gruppen): ohne `evt.originalEvent` kam das Ende nicht vom Loslassen, sondern aus `destroy()` — dann nur revertieren, nichts speichern.
 
-`patchSortableOnce` (geteiltes Modul) patcht `Sortable.prototype._onDragOver` (v1.15.6): bei `this.el === null` (destroyte Instanz, Alpine `x-for`-Reconciliation läuft parallel) wird no-op statt zu crashen.
+**Sortable-Options (Präzisions-Tuning):** `_initSortables` spreadet `BASE_SORTABLE_OPTS` aus dem geteilten Modul — `forceFallback: true` (konsistenter Klon-Ghost via `<body>`, umgeht HTML5-DnD-Quirks), `swapThreshold: 0.65` (Swap erst bei 65% Cursor-im-Ziel — Default 1.0 swappt schon bei minimaler Überlappung → Nachbar-Flackern), `invertSwap: true` (stabile Backward-Drops in nested Listen), `fallbackTolerance: 5` (5px-Move bevor Drag startet), `revertOnSpill: true` (Drop ausserhalb gültiger Liste springt zurück), `direction: 'vertical'`. Organizer-Overrides: `emptyInsertThreshold: 8`, `scroll: true` (`scrollSensitivity: 60`, `scrollSpeed: 14`, `bubbleScroll` — Zug über den sichtbaren Ausschnitt hinaus in langen Büchern), Drag-Visuals via eigene Klassen `organizer-ghost`/`organizer-chosen`/`organizer-drag-active` (CSS in `book/buchorganizer.css`).
 
-`movePageToChapter` (Combobox-Pfad) nutzt dieselbe Mutations-/Persist-Sequenz wie `_onPageDrop`, inkl. History-Push. `promoteChapter`/`demoteChapter` (Buttons + Tab/Shift+Tab im Kapitel-Input) sind die button-getriebenen Pendants zum Chapter-Drop: gleiche Splice-Mutation, `_setSubtreeDepth`, `mirror: 'chapters'`, Reorder-Record, danach `_reattachSortables()`.
+`patchSortableOnce` (geteiltes Modul) patcht `Sortable.prototype._onDragOver` (v1.15.7): bei `this.el === null` (destroyte Instanz, Alpine `x-for`-Reconciliation läuft parallel) wird no-op statt zu crashen.
+
+`movePageToChapter` (Combobox-Pfad) nutzt dieselbe Mutations-/Persist-Sequenz wie `_onPageDrop`, inkl. History-Push. `promoteChapter`/`demoteChapter` (Buttons + Alt+Shift+←/→ im Kapitel-Input) sind die button-getriebenen Pendants zum Chapter-Drop: gleiche Splice-Mutation, `_setSubtreeDepth`, `mirror: 'chapters'`, Reorder-Record, danach `_reattachSortables()`. `moveChapterBy`/`movePageBy` (Alt+Shift+↑/↓ im Namensfeld) verschieben ein Kapitel unter seinen Geschwistern bzw. einen Abschnitt innerhalb seines Kapitels um eine Position — dieselbe Sequenz wie der Drop in derselben Liste; am Listenrand no-op, bei aktiver Suche gesperrt.
+
+**Tastatur im Namensfeld** (`view.js#onChapterKey`/`onPageKey`, Alt+Shift+Pfeile wie Listen in Textprogrammen): Tab bleibt Fokuswechsel. Vor dem Umbau übernimmt ein Blur den getippten Namen (die Zeile wandert in eine andere `x-for`-Liste und wird neu erzeugt; ein entferntes Feld feuert kein `blur` mehr), danach steht der Fokus wieder im Namensfeld der verschobenen Zeile.
 
 **Re-Init nur über `_reattachSortables()`.** Jedes `_initSortables()` braucht ein nachfolgendes `_refreshSortableDisabled()`, sonst sind die Instanzen nach einem Re-Init bei aktiver Suche wieder aktiv und Reorder läuft über gefiltertem DOM. `_reattachSortables` bündelt destroy → `$nextTick` → init → disabled und ist der einzige zugelassene Weg (Delete, Move-to-Book, History-Replay, Collapse-Toggle, Such-Toggle nutzen ihn alle).
 
@@ -202,11 +208,13 @@ Records (siehe `history.js`):
 
 ## View-State
 
-`_recomputeInitialOpenState` (in `view.js`): beim allerersten Snapshot wird `COLLAPSE_THRESHOLD` (8, aus `constants.js`) geprüft. Mehr als 8 Kapitel → alles zu, sonst alles auf. Bei späteren `pages:loaded`-Re-Snapshots bleibt der User-Zustand erhalten, nur neue/entfernte Kapitel-IDs werden ergänzt bzw. entfernt.
+`_recomputeInitialOpenState` (in `view.js`): beim allerersten Snapshot wird `COLLAPSE_THRESHOLD` (8, aus `constants.js`) geprüft. Mehr als 8 Kapitel → alles zu, sonst alles auf. Bei späteren Re-Snapshots bleibt der User-Zustand erhalten, entfernte Kapitel-IDs fallen weg, neue starten **offen** (ein zugeklapptes leeres Kapitel hätte keine Seitenliste und damit kein Drop-Ziel). Ein-Abschnitt-Kapitel starten immer zu.
+
+Ein-Abschnitt-Regel (`isSingleSectionChapter`, `singleSectionName`, `canDeleteChapter`/`deleteChapterTipKey`) misst **am ganzen Kapitel** (`_wholeChapter`), auch wenn das Template bei aktiver Suche die gefilterte Kopie hereinreicht — sonst sähe ein Kapitel, von dessen Abschnitten genau einer trifft, wie ein Ein-Abschnitt-Kapitel aus (ohne Zähler, mit aktivem Löschknopf).
 
 `toggleChapter`/`expandAll`/`collapseAll`/`jumpToChapter` weisen `chapterOpen` jeweils ein **neues Objekt** zu (Alpine-Reaktivität für Object-Props) und rufen `_reattachSortables()` — Aufklappen erzeugt `x-if`-gatete Seiten-/Sub-Kapitel-Listen, die sonst kein Sortable hätten; `expandAll`/`collapseAll` teilen `_setAllChaptersOpen(bool)`.
 
-Suche: ein Kapitel mit Namens-Treffer bleibt komplett sichtbar (alle Seiten und Sub-Kapitel, als Kontext); ohne Namens-Treffer zeigt es nur passende Seiten und die Sub-Kapitel, in denen etwas passt.
+Suche: Vergleich wie die Sidebar-Suche (`searchFold` aus [tree/search.js](../public/js/book/tree/search.js): ohne Gross-/Kleinschreibung, Akzente, ß). Ein Kapitel mit Namens-Treffer bleibt komplett sichtbar (alle Seiten und Sub-Kapitel, als Kontext); ohne Namens-Treffer zeigt es nur passende Seiten und die Sub-Kapitel, in denen etwas passt.
 
 `filteredWorkTree`/`filteredSoloPages` sind **Methoden, keine Getter**. Beim `{...viewMethods}`-Spread in der Facade würden Getter-Definitionen aufgerufen (`this` = POJO, `workTree` = undefined) und das Ergebnis als statisches Property eingefroren. Methoden bleiben durch Spread reaktiv.
 
@@ -215,11 +223,13 @@ Suche: ein Kapitel mit Namens-Treffer bleibt komplett sichtbar (alle Seiten und 
 ## Pflicht-Invarianten
 
 - **Kein `loadPages()` nach erfolgreicher Mutation.** Nur im Error-Path von `_runMutation`.
+- **Fremd-Neuaufbau nur über `_requestRerender`** (vorgemerkt während Zug/Speicherung), eigene Mutationen über `_rerender`. Sortables sind während `organizerSaving` gesperrt.
+- **Zug-Ende ohne `originalEvent` speichert nicht** (kam aus `destroy()`), revertiert nur.
 - **Kein `$watch(nav.tree)`.** `pages:loaded`-Event ist die einzige zugelassene Re-Snapshot-Quelle.
 - **`nav.tree` nie global nach `priority` sortieren.** Reihenfolge kommt aus `_reorderNavTree()` (Depth-First aus dem Workstate), neue Items werden an berechneter Position eingefügt. Gilt auch für Nachbar-Features: `insertChapterItem` in [tree/load.js](../public/js/book/tree/load.js).
 - **Sortable-Re-Init ausschliesslich über `_reattachSortables()`** — nie `_destroySortables()` + `_initSortables()` von Hand (sonst fehlt `_refreshSortableDisabled`).
 - **Page-Membership-Mirror rekursiert über alle Tiefen.** Seiten in Sub-Kapiteln dürfen nicht durchs Raster fallen.
-- **Drop-Handler revertieren Sortables DOM-Move zuerst** (`revertSortable(evt)`, geteiltes Modul), dann mutieren sie das Modell. Indizes/Parent/Tiefe kommen aus dem `evt`, nicht aus dem DOM. Alpine bleibt alleiniger DOM-Besitzer.
+- **Drop-Handler revertieren Sortables DOM-Move zuerst** (`revertSortable(evt)`, geteiltes Modul) — vor jedem Abbruch-`return` —, dann mutieren sie das Modell. Indizes/Parent/Tiefe kommen aus dem `evt`, nicht aus dem DOM. Alpine bleibt alleiniger DOM-Besitzer.
 - **Snapshots via `JSON.parse(JSON.stringify(…))`**, nicht `structuredClone`.
 - **Seiten-Delete ist ein History-Record** (Undo über den Papierkorb, neue ID → `_remapPageId`). Kapitel-Delete und Cross-Book-Move clearen die History. Create-Undo nur auf leere Ziele und invalidiert den Redo-Stack. Record, der nicht mehr zum Bestand passt, leert die History vor dem Einspielen (`_staleReason`).
 - **Reorder-Replay übernimmt aktuelle Namen**, der Page-Membership-Mirror schreibt keine Namen.
@@ -231,7 +241,7 @@ Suche: ein Kapitel mit Namens-Treffer bleibt komplett sichtbar (alle Seiten und 
 ## Error-Pfad
 
 `_runMutation`-`catch`:
-0. `409 ORDER_CONFLICT` (Order-PUT mit veraltetem `expected_updated_at`, siehe [chapter-hierarchy.md](chapter-hierarchy.md#frontend-buchorganizer)): Hinweis `bookOrganizer.orderConflict`, History leeren, `loadPages({ fresh: true })` — kein Überschreiben. Den Order-PUT schickt ausschliesslich `_saveOrder` (Persist + Papierkorb-Restore), der den Strukturstand mitgibt und aus der Antwort übernimmt.
+0. `409 ORDER_CONFLICT` (Order-PUT mit veraltetem `expected_updated_at`, siehe [chapter-hierarchy.md](chapter-hierarchy.md#frontend-buchorganizer)): Hinweis `bookOrganizer.orderConflict`, History leeren, `loadPages({ fresh: true })` — kein Überschreiben. Den Order-PUT schickt ausschliesslich `_saveOrder` (Persist + Papierkorb-Restore), der den Strukturstand mitgibt und aus der Antwort übernimmt. `_saveOrder` wartet vorher laufende Umbenennungen ab (`_renamesInFlight`): ein Kapitel-Rename ist selbst ein Struktur-Write, und der Blur vor einem Ein-/Ausrücken startet ihn parallel zum Order-PUT — ohne Warten liefe dieser in den Konflikt.
 1. `setStatus` mit i18n-Key (`bookOrganizer.saveFailed` etc.) + `error.message`.
 2. `root.loadPages()` — defensiver Resync, weil Server möglicherweise partiell mutiert ist (z.B. Atomic-PUT fehlgeschlagen, aber DB-Trigger lief schon teilweise).
 3. `organizerSaving=false`, `organizerStatus=''` im `finally`.

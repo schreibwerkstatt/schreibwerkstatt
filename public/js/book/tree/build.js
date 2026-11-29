@@ -106,11 +106,10 @@ export const treeBuildMethods = {
   },
 
   // Nach jeder In-Place-Aenderung an nav.tree/nav.pages, die deren Identitaet
-  // stehen laesst. Ein Zaehler fuer alle Baum-Memos (Suche in app.js#_searchTree,
+  // stehen laesst. Ein Zaehler fuer alle Baum-Memos (Suche in tree/search.js,
   // Stand-Filter und Kapitelstand in tree/edit-status.js): sonst muesste jeder
   // Schreibpfad wissen, welche Memos es gibt — und vergaesse einen.
   _bumpTreeRev() {
-    this._filteredTreeMemo = null;
     this._treeRev = (this._treeRev || 0) + 1;
   },
 

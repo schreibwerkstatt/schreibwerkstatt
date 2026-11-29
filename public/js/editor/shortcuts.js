@@ -1,5 +1,6 @@
 import { EVT } from '../events.js';
 import { hotkeyTip } from '../hotkeys.js';
+import { keyLabel } from '../kbd-format.js';
 // Tastenkürzel-Overlay: globaler `?`-Hotkey + Modal (natives <dialog>).
 // Liste der Shortcuts kommt aus i18n (shortcuts.item.*), Bindings selbst leben
 // dort, wo sie gebraucht werden (index.html, editor/focus.js etc.) – das
@@ -35,6 +36,13 @@ export const shortcutsMethods = {
   // vom `t()` im Argument.
   withHotkey(label, id) {
     return hotkeyTip(label, id, !!this?.$store?.shell?.isMac);
+  },
+
+  // Beschriftung einer Taste im Kürzel-Overlay, je Plattform (⌘/⌥/⇧ auf dem
+  // Mac, Strg/Alt/Shift sonst): `<kbd x-text="kbdKey('alt')">`. `null` = die
+  // Taste gibt es auf dieser Plattform nicht. Mapping: js/kbd-format.js#keyLabel.
+  kbdKey(name) {
+    return keyLabel(name, !!this?.$store?.shell?.isMac, (k) => this.t(k));
   },
 
   // Overlay-Steuerung: nur Flag flippen. Das native <dialog> hängt via
@@ -156,15 +164,36 @@ export const shortcutsMethods = {
     this._pageSearchActiveId = flat[idx].id;
   },
 
+  // Das Suchfeld schreibt `pageSearch` verzoegert (x-model.debounce in
+  // sidebar-search.html). Tasten, die auf den Treffern arbeiten, ziehen den
+  // getippten Wert vorher nach — sonst wirkte ein schnelles Enter auf den
+  // ungefilterten Baum.
+  // Liefert true, wenn nachgezogen wurde.
+  _syncPageSearchFromInput(el) {
+    const v = el?.value;
+    if (typeof v !== 'string' || v === this.pageSearch) return false;
+    this.pageSearch = v;
+    this.pageSearchActiveIndex = 0;
+    this._recomputePageSearchActiveId();
+    return true;
+  },
+
+  // Suche leeren: auch das Feld selbst, sonst schriebe ein noch laufender
+  // Debounce den alten Text nach dem Leeren zurueck in `pageSearch`.
+  _clearPageSearch(el) {
+    if (el && typeof el.value === 'string') el.value = '';
+    this.pageSearch = '';
+    this.pageSearchActiveIndex = 0;
+    this._pageSearchActiveId = null;
+  },
+
   // ArrowDown/Up navigiert Treffer, Enter wechselt zur Seite, Escape leert
   // Suche (oder blurrt das Input, wenn schon leer).
   onPageSearchKeydown(event) {
     const k = event.key;
     if (k === 'Escape') {
-      if (this.pageSearch) {
-        this.pageSearch = '';
-        this.pageSearchActiveIndex = 0;
-        this._pageSearchActiveId = null;
+      if (this.pageSearch || event.target?.value) {
+        this._clearPageSearch(event.target);
         event.preventDefault();
       } else {
         event.target.blur();
@@ -172,18 +201,21 @@ export const shortcutsMethods = {
       return;
     }
     if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter') return;
+    const synced = this._syncPageSearchFromInput(event.target);
     const flat = this._pageSearchFlatPages();
     if (!flat.length) return;
     const len = flat.length;
+    // Erst nachgezogen: der erste Treffer ist markiert — ein Pfeil blaettert
+    // noch nicht weiter (der pageSearch-Watcher in app-init.js setzt den Index
+    // ohnehin auf den ersten Treffer zurueck).
+    if (synced && k !== 'Enter') { event.preventDefault(); return; }
     if (k === 'Enter') {
       event.preventDefault();
       const idx = Math.max(0, Math.min(this.pageSearchActiveIndex, len - 1));
       const page = flat[idx];
       if (page) {
         this.selectPage(page);
-        this.pageSearch = '';
-        this.pageSearchActiveIndex = 0;
-        this._pageSearchActiveId = null;
+        this._clearPageSearch(event.target);
         event.target.blur();
       }
       return;

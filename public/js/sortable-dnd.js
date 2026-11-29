@@ -12,7 +12,7 @@
 // Feature-spezifisches (Gruppen, Handles, Validierung im onMove, Drop-Logik,
 // Grid- vs. nested-Orchestrierung, Reattach) bleibt bewusst im jeweiligen dnd.js.
 
-// SortableJS v1.15.6-Patch: `_onDragOver` kann auf einer destroyten Instanz
+// SortableJS v1.15.7-Patch: `_onDragOver` kann auf einer destroyten Instanz
 // (this.el === null) feuern, wenn Alpine x-for nach einem Drop neu reconciliated.
 // No-op auf null el statt zu crashen. Idempotent (mehrfacher Aufruf schadet nicht).
 export function patchSortableOnce(Sortable) {

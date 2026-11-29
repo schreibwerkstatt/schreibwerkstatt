@@ -71,8 +71,10 @@ export const redaktionMethods = {
    * Zeitanker, und beides koennte der Client nicht selbst bilden.
    */
   async setRedaktion(pageId, status) {
-    if (!this.redaktionEnabled) return;
     const key = String(pageId);
+    // Ein PUT je Zeile: der Platzhalter-Trigger ist waehrenddessen gesperrt
+    // (organizer-page-actions.html), das hier faengt den Rest ab.
+    if (!this.redaktionEnabled || this.redaktionSaving[key]) return;
     this.redaktionSaving = { ...this.redaktionSaving, [key]: true };
     const app = window.__app;
     const bookDoneBefore = app?._bookDone?.() ?? true;
@@ -88,8 +90,9 @@ export const redaktionMethods = {
       await app?.offerSnapshotIfBookDone?.(bookDoneBefore);
     } catch (_) {
       // Die Map bleibt auf dem letzten bestaetigten Stand — sie wurde vor der
-      // Antwort nicht angefasst.
-      this.organizerStatus = _t('redaktion.saveFailed');
+      // Antwort nicht angefasst. Meldung ueber die Root-Statuszeile (laeuft ab);
+      // `organizerStatus` leerte erst die naechste Mutation.
+      app?.setStatus?.(_t('redaktion.saveFailed'), false, 6000);
     } finally {
       const busy = { ...this.redaktionSaving };
       delete busy[key];

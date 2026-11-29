@@ -4,7 +4,7 @@
 // auf die Sub-Komponente, Root-Zugriffe via window.__app.
 
 import { getEditEl, attachReflow } from './utils.js';
-import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom } from './shared/text-find.js';
+import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, handleFindBarKeydown, handleReplaceKeydown } from './shared/text-find.js';
 
 // Match-Suche + Offset-Rückmapping + Highlight-Registrierung liegen in
 // shared/text-find.js — geteilt mit dem Bucheditor (cards/book-editor/find.js).
@@ -258,11 +258,11 @@ export const editorFindCardMethods = {
 
   // Tastatur innerhalb der Find-Leiste.
   onFindKeydown(event) {
-    if (event.key === 'Escape') { event.preventDefault(); this.closeFind(); return; }
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      if (event.shiftKey) this.findPrev();
-      else this.findNext();
-    }
+    handleFindBarKeydown(event, { next: () => this.findNext(), prev: () => this.findPrev(), close: () => this.closeFind() });
+  },
+
+  // Ersetzen-Feld: Enter ersetzt, Cmd/Ctrl+Enter ersetzt alle (Regel im geteilten Kern).
+  onReplaceKeydown(event) {
+    handleReplaceKeydown(event, { replace: () => this.replaceCurrent(), replaceAll: () => this.replaceAll() });
   },
 };

@@ -42,3 +42,32 @@ test('_staleTokEstIds: nur Seiten mit Schaetzwert und geaendertem updated_at', (
   const before = new Map([[1, '2026-10-18T08:00:00Z'], [2, '2026-10-18T08:00:00Z'], [4, '2026-10-18T08:00:00Z']]);
   assert.deepEqual(treeCatchUpMethods._staleTokEstIds.call(host, before), [2]);
 });
+
+test('_catchUpTree: legt offline vorgemerkte Struktur ueber den neu gebauten Baum', async () => {
+  const { contentRepo } = await import('../../public/js/repo/content.js');
+  const origTree = contentRepo.bookTree;
+  const origAlpine = globalThis.window?.Alpine;
+  globalThis.window = globalThis.window || globalThis;
+  globalThis.window.Alpine = { store: () => ({ selectedBookId: '7' }) };
+  contentRepo.bookTree = async () => ({ chapters: [], topPages: [] });
+  const calls = [];
+  const host = {
+    ...treeCatchUpMethods,
+    tokEsts: {},
+    treeLoading: false,
+    _treeLoadGen: 1,
+    _tokenEstGen: 1,
+    $store: { nav: { selectedBookId: '7', pages: [] } },
+    _buildTreeFromResponse: () => calls.push('build'),
+    _overlayPendingStructure: (bookId) => calls.push('overlay:' + bookId),
+    loadTokenEstimates: () => {},
+  };
+  try {
+    await host._catchUpTree('drift');
+  } finally {
+    contentRepo.bookTree = origTree;
+    if (origAlpine === undefined) delete globalThis.window.Alpine; else globalThis.window.Alpine = origAlpine;
+  }
+  assert.deepEqual(calls, ['build', 'overlay:7'],
+    'ohne Overlay verschwinden offline angelegte Abschnitte und Umbenennungen bis zum Abspielen der Warteschlange');
+});

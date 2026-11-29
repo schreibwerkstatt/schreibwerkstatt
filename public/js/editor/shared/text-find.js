@@ -15,6 +15,7 @@
 
 import { isWordChar } from '../utils.js';
 import { highlightRegistry, registerHighlight } from './highlights.js';
+import { isImeComposing } from '../../utils/keys.js';
 
 const isFindWordChar = (ch) => !!ch && (isWordChar(ch) || ch === '_');
 
@@ -200,4 +201,25 @@ export function createHighlightPair(allName, currentName) {
   };
 
   return { paint, clear };
+}
+
+// Tastatur der Suchleiste, eine Regel für beide Finder: Esc schliesst, Enter
+// springt zum nächsten, Umschalt+Enter zum vorigen Treffer. Während einer
+// IME-Komposition bestätigt Enter die Zeichenwahl — dann weder springen noch
+// `preventDefault` (das verschluckte die Übernahme).
+export function handleFindBarKeydown(event, { next, prev, close }) {
+  if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+  if (event.key !== 'Enter' || isImeComposing(event)) return;
+  event.preventDefault();
+  if (event.shiftKey) prev();
+  else next();
+}
+
+// Ersetzen-Feld: Enter ersetzt den aktuellen Treffer, Cmd/Ctrl+Enter alle.
+// IME-Komposition wie oben.
+export function handleReplaceKeydown(event, { replace, replaceAll }) {
+  if (event.key !== 'Enter' || isImeComposing(event)) return;
+  event.preventDefault();
+  if (event.metaKey || event.ctrlKey) replaceAll();
+  else replace();
 }

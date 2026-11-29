@@ -14,7 +14,7 @@
 
 import { EXCLUSIVE_CARDS, REQUIRED_CONFIG_FLAGS, configFlags } from './feature-registry.js';
 import { highlight } from './palette-fuzzy.js';
-import { PROVIDERS, PALETTE_LEGEND, parseQuery } from './palette-providers.js';
+import { PROVIDERS, PALETTE_LEGEND, parseQuery, fulltextQuery } from './palette-providers.js';
 import { buildPaletteSections } from './palette-sections.js';
 import { memoMethods } from './card-memo.js';
 import { markNextUsageSource } from '../features-usage.js';
@@ -24,6 +24,11 @@ import { mountInTopLayer } from '../fullscreen.js';
 import { isImeComposing } from '../utils/keys.js';
 
 const NO_SECTIONS = Object.freeze([]);
+const PALETTE_EMPTY_KEY = Object.freeze({
+  searching: 'palette.searching',
+  error: 'palette.searchError',
+  empty: 'palette.empty',
+});
 const FULLTEXT = PROVIDERS.find(p => p.key === 'fulltext');
 
 export function registerPaletteCard() {
@@ -155,7 +160,13 @@ export function registerPaletteCard() {
 
     onPaletteKeydown(event) {
       // Während einer IME-Komposition gehören Enter/Pfeile/Esc der Zeichenwahl.
-      if (isImeComposing(event)) return;
+      // Esc trotzdem nicht weiterreichen: der Overlay-Handler (@keydown.escape)
+      // und window-Esc-Handler (Vollbild) prüfen keine Komposition und
+      // schlössen sonst mit, während der User nur die Zeichenwahl verwirft.
+      if (isImeComposing(event)) {
+        if (event.key === 'Escape') event.stopPropagation();
+        return;
+      }
       const k = event.key;
       if (k === 'Escape') {
         // Nicht weiterreichen: window-Esc-Handler darunter (Vollbild des
@@ -307,11 +318,21 @@ export function registerPaletteCard() {
     },
 
     // Leerzustand der Liste: null (Treffer da bzw. leere Query), 'searching'
-    // (Volltext-Anfrage läuft noch) oder 'empty'. Liest paletteSections()
-    // zuerst — deren Aufbau stösst die Volltext-Anfrage erst an.
+    // (Volltext-Anfrage zu DIESER Eingabe läuft noch), 'error' (sie ist
+    // fehlgeschlagen) oder 'empty'. Liest paletteSections() zuerst — deren
+    // Aufbau stösst die Volltext-Anfrage erst an.
     paletteEmptyState() {
       if (!this.paletteQuery || this.paletteSections().length) return null;
-      return FULLTEXT?.isPending() ? 'searching' : 'empty';
+      const q = fulltextQuery(this.paletteQuery);
+      const bookId = Alpine.store('nav').selectedBookId || '';
+      if (FULLTEXT?.isPending(q, bookId)) return 'searching';
+      if (FULLTEXT?.hasError(q, bookId)) return 'error';
+      return 'empty';
+    },
+
+    paletteEmptyText() {
+      const state = this.paletteEmptyState();
+      return state ? this._t(PALETTE_EMPTY_KEY[state]) : '';
     },
 
     // Hover markiert nur bei ECHTER Zeigerbewegung. mouseenter feuert auch,

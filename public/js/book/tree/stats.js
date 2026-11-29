@@ -237,21 +237,32 @@ export const treeStatsMethods = {
       cache.set(item.id, res);
       return res;
     };
+    const unit = this.t('bookstats.unit.z');
+    let changed = false;
     for (const item of items) {
       const { words, chars, tok, count, pageTotal } = subtree(item);
       // Seitenzahl-Tag am Kapitelkopf zaehlt wie die Umfang-Plakette den ganzen
       // Subtree — sonst zeigte ein Teil mit drei Unterkapiteln „0 Seiten" neben
       // einer Zeichenzahl, die alle drei umfasst.
-      item.pageTotal = pageTotal;
+      if (item.pageTotal !== pageTotal) { item.pageTotal = pageTotal; changed = true; }
+      const badge = count ? charBadgeLabel(chars, unit) : null;
+      // Nur bei geaendertem Wert schreiben: jeder Save und jedes nachgeladene
+      // Stats-Paket laeuft hier durch, und ein neues Objekt je Kapitel liesse
+      // alle Kapitel-Plaketten der Sidebar neu rendern.
+      const prev = item.stats;
+      const same = count
+        ? (prev && prev.words === words && prev.chars === chars && prev.tok === tok
+           && prev.count === count && prev.badge === badge)
+        : prev == null;
+      if (same) continue;
       item.stats = count
-        ? {
-            words, chars, tok, count,
-            normseiten: charsToNormseiten(chars),
-            badge: charBadgeLabel(chars, this.t('bookstats.unit.z')),
-          }
+        ? { words, chars, tok, count, normseiten: charsToNormseiten(chars), badge }
         : null;
+      changed = true;
     }
-    // Such-/Filter-Kopien tragen `stats`/`pageTotal` vom Kopierzeitpunkt.
-    this._bumpTreeRev();
+    // Such-/Filter-Kopien tragen `stats`/`pageTotal` vom Kopierzeitpunkt —
+    // nur nach einer echten Aenderung neu kopieren (Memos in tree/search.js,
+    // tree/edit-status.js).
+    if (changed) this._bumpTreeRev();
   },
 };

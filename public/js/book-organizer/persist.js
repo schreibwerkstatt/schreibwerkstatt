@@ -5,12 +5,66 @@ import { isTempId } from '../repo/structure-queue.js';
 import { tFetchError } from '../i18n.js';
 
 export const persistMethods = {
+  // Workstate aus dem Store neu aufbauen und Sortables neu binden. Direkt nur
+  // aus eigenen Mutationen; Fremd-Ereignisse gehen ueber `_requestRerender`.
   async _rerender() {
+    const typing = this._captureTypedName();
     this._destroySortables();
+    this._rerenderPending = false;
     this._snapshotFromNav();
     await this.$nextTick();
+    this._restoreTypedName(typing);
     this._initSortables();
     this._refreshSortableDisabled();
+  },
+
+  // Neuaufbau auf Anstoss von aussen (Store neu geladen, Abschnitt/Kapitel
+  // anderswo angelegt, geloescht, umbenannt). Laeuft gerade ein Zug oder eine
+  // eigene Speicherung, wird er nur vorgemerkt:
+  //  - Zug: `_destroySortables` beendet einen laufenden Zug ueber SortableJS'
+  //    `destroy()` → `_onDrop()` und loeste den Drop-Handler mitten im Ziehen aus.
+  //  - Speicherung: der Snapshot ersetzte den optimistisch mutierten Workstate
+  //    durch den Store-Stand von vor der Mutation, und der anschliessende Mirror
+  //    spiegelte diesen alten Stand zurueck in die Sidebar.
+  // `_flushRerender` holt ihn nach (Drag-Ende, Ende von `_runMutation`).
+  _requestRerender({ redaktion = false } = {}) {
+    if (redaktion) this._redaktionPending = true;
+    this._rerenderPending = true;
+    return this._flushRerender();
+  },
+
+  async _flushRerender() {
+    if (this._dragActive || this.organizerSaving) return;
+    const rerender = this._rerenderPending;
+    const redaktion = this._redaktionPending;
+    this._redaktionPending = false;
+    if (rerender) await this._rerender();
+    if (redaktion) this.loadRedaktion?.();
+  },
+
+  // Getippter, noch nicht uebernommener Name im fokussierten Namensfeld. Der
+  // Neuaufbau tauscht die Zeilen-Objekte aus, `:value` schriebe den alten Namen
+  // ueber die Eingabe — nach dem Render wieder einsetzen.
+  _captureTypedName() {
+    const el = typeof document !== 'undefined' ? document.activeElement : null;
+    const root = this._cardRoot?.();
+    if (!el || !root?.contains?.(el) || !el.classList?.contains('organizer-name')) return null;
+    const pageId = el.closest('[data-page-id]')?.dataset.pageId;
+    const chapterId = el.closest('.organizer-chapter[data-chapter-id]')?.dataset.chapterId;
+    const sel = pageId != null
+      ? `.organizer-page[data-page-id="${pageId}"] .organizer-name`
+      : chapterId != null ? `.organizer-chapter[data-chapter-id="${chapterId}"] > .organizer-chapter-header .organizer-name--chapter` : null;
+    if (!sel) return null;
+    return { sel, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+  },
+
+  _restoreTypedName(typing) {
+    if (!typing) return;
+    const el = this._cardRoot?.()?.querySelector?.(typing.sel);
+    if (!el || el.value === typing.value) return;
+    el.value = typing.value;
+    if (document.activeElement !== el) el.focus();
+    try { el.setSelectionRange(typing.start, typing.end); } catch {}
   },
 
   // Baut den genesteten Edit-Tree (workTree/soloPages) aus dem Sidebar-Store.
@@ -93,6 +147,9 @@ export const persistMethods = {
       this.organizerStatus = '';
     }
     if (ok) this._signalXrefsChanged();
+    // Waehrend der Mutation vorgemerkter Neuaufbau (auch der `pages:loaded`
+    // aus dem Fehler-Resync) — erst jetzt, da Workstate und Store uebereinstimmen.
+    await this._flushRerender();
     return ok;
   },
 
@@ -136,7 +193,14 @@ export const persistMethods = {
   // Der neue Stand aus der Antwort wird der Basis des naechsten PUT — sonst
   // liefe schon der zweite eigene Umbau in ORDER_CONFLICT. Einziger Weg zum
   // Order-PUT im Organizer (Persist + Papierkorb-Restore in history.js).
+  //
+  // Laufende Umbenennungen zuerst abwarten: ein Kapitel-Rename ist selbst ein
+  // Struktur-Write (repo/content.js#updateChapter → `_noteStructureWrite`). Ein
+  // Order-PUT parallel dazu — Name tippen, dann Ein-/Ausruecken per Knopf oder
+  // Alt+Shift+Pfeil; der Blur startet den Rename — schickte den Stand von davor
+  // und liefe in ORDER_CONFLICT (Hinweis, History weg, voller Reload).
   async _saveOrder(bookId, tree) {
+    if (this._renamesInFlight) await this._renamesInFlight;
     const root = window.__app;
     const expectedUpdatedAt = await root?._structureVersionForWrite?.(bookId);
     const res = await contentRepo.saveOrder(bookId, tree, { expectedUpdatedAt });

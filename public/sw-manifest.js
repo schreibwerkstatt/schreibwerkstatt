@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "14e36396a8ac7697";
+self.__SHELL_BUILD = "25f708f624fc4bb1";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -463,6 +463,7 @@ self.__SHELL_MANIFEST = [
   "/js/book/tree/load.js",
   "/js/book/tree/open-state.js",
   "/js/book/tree/permissions.js",
+  "/js/book/tree/search.js",
   "/js/book/tree/stats.js",
   "/js/book/tree/structure.js",
   "/js/book/tree/ui.js",
@@ -867,6 +868,7 @@ self.__SHELL_MANIFEST = [
   "/js/interview/timecode.js",
   "/js/ios-viewport.js",
   "/js/job-progress.js",
+  "/js/kbd-format.js",
   "/js/komplett-scope.js",
   "/js/lazy-libs.js",
   "/js/list-window.js",
@@ -1372,6 +1374,7 @@ self.__SHELL_MANIFEST = [
   "/partials/sidebar-calendar.html",
   "/partials/sidebar-pagetree-menu.html",
   "/partials/sidebar-search.html",
+  "/partials/sidebar-tree-chapter-badges.html",
   "/partials/sidebar.html",
   "/partials/snapshots-compare.html",
   "/partials/snapshots-drift.html",

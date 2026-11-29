@@ -19,6 +19,8 @@
 //      Figuren und Plaketten nachgeladen sind.
 //   8. Ein Ein-Abschnitt-Kapitel führt den Kapitelnamen als Ganzes — der
 //      lange Abschnittstitel daneben darf ihn nicht auf zwei Zeilen pressen.
+//   9. Kapitel-Plaketten (Fragment sidebar-tree-chapter-badges) erscheinen am
+//      Kapitelkopf, und ein Klick darauf klappt das Kapitel nicht.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
@@ -204,5 +206,21 @@ test.describe('Seitenbaum', () => {
         await window.__app.loadPages({ source: 'job' });
       }, made);
     }
+  });
+  test('Kapitel-Plaketten am Kapitelkopf aus dem Fragment', async ({ page }) => {
+    const ch = await chapterByName(page, 'Kapitel 2');
+    await page.evaluate((id) => {
+      const b = window.Alpine.store('badges');
+      b.chapterIdeenCounts = { ...b.chapterIdeenCounts, [id]: 3 };
+      b.chapterRechercheCounts = { ...b.chapterRechercheCounts, [id]: 2 };
+      window.__app.setAllChaptersOpen(true);
+    }, ch.id);
+    const header = page.locator(`${TREE} [data-tree-key="c${ch.id}"]`);
+    await expect(header.locator('.ideen-count-badge')).toHaveText('3');
+    await expect(header.locator('.recherche-count-badge')).toHaveText('2');
+    // Ein-Abschnitt-Zeilen und Solo-Abschnitte rendern keinen (versteckten) Kopf.
+    const hidden = await page.evaluate(() => [...document.querySelectorAll('#partial-sidebar .tree-chapter-header')]
+      .filter(el => el.offsetParent === null).length);
+    expect(hidden).toBe(0);
   });
 });

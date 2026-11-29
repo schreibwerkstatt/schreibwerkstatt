@@ -98,7 +98,6 @@ const navigationState = () => ({
   pageSearch: '',
   pageSearchActiveIndex: 0,
   _pageSearchActiveId: null,
-  _filteredTreeMemo: null,
   _treeRev: 0, // In-Place-Revision von nav.tree fuer die Baum-Memos (tree/build.js#_bumpTreeRev)
   // Memo von `_bookQualifiesForChapterReview()` (book/kapitel-review.js): die Sidebar
   // liest es zweimal pro Kapitelzeile — ungecacht liefe jede Zeile ueber den Baum.

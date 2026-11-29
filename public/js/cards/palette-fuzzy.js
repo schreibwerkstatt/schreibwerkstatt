@@ -38,7 +38,10 @@ const WORD_BOUNDARY = /[\s\-_/.,:;()[\]{}]/;
 export function fuzzyMatch(query, target) {
   if (!query) return { score: 0, indices: [] };
   if (!target) return null;
-  const q = normalize(query);
+  // Leerzeichen trennen nur Wörter der Eingabe, sie müssen nicht wörtlich im
+  // Ziel stehen: «plot w» findet «Plot-Werkstatt», «figuren » noch «Figuren».
+  // Der Wortgrenzen-Bonus unten belohnt den Wortanfang trotzdem.
+  const q = normalize(query).replace(/\s+/g, '');
   const { text: t, map } = normalizeMapped(target);
   if (!q.length) return { score: 0, indices: [] };
 

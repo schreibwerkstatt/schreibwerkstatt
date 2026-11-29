@@ -84,7 +84,7 @@
           </template>
           <div class="muted-msg muted-msg--sm muted-msg--block"
                x-show="paletteEmptyState()"
-               x-text="$app.t(paletteEmptyState() === 'searching' ? 'palette.searching' : 'palette.empty')"></div>
+               x-text="paletteEmptyText()"></div>
         </div>
         <!-- Prefix-Legende: nur sichtbar wenn Suchfeld leer. -->
         <div class="palette-legend" x-show="!paletteQuery" x-cloak>

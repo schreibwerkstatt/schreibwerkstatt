@@ -6,8 +6,7 @@
   <template x-teleport="body">
     <div x-show="findOpen && $app.editMode" x-cloak
          class="edit-find"
-         role="dialog"
-         aria-modal="true"
+         role="search"
          :aria-label="$app.t('find.title')"
          :style="{ left: findX + 'px', top: findY + 'px' }"
          @keydown.escape.stop="closeFind()"
@@ -50,16 +49,19 @@
         <input type="text"
                class="edit-find-input edit-find-input--replace"
                x-model="findReplace"
+               @keydown="onReplaceKeydown($event)"
                @keydown.escape.stop="closeFind()"
                :placeholder="$app.t('find.replacePlaceholder')"
                :aria-label="$app.t('find.replacePlaceholder')">
         <button type="button" class="edit-find-btn edit-find-btn--text"
                 @click="replaceCurrent()"
                 :disabled="findMatches.length === 0"
+                :data-tip="$app.withHotkey($app.t('find.replace'), 'replace')"
                 x-text="$app.t('find.replace')"></button>
         <button type="button" class="edit-find-btn edit-find-btn--text"
                 @click="replaceAll()"
                 :disabled="findMatches.length === 0"
+                :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"
                 x-text="$app.t('find.replaceAll')"></button>
       </div>
     </div>

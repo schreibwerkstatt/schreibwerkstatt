@@ -274,15 +274,22 @@ export const bookEditorSaveMethods = {
     let remoteHtml = conflict.remoteHtml;
     let remoteUpdatedAt = conflict.remoteUpdatedAt;
     if (remoteHtml == null) {
+      const app = window.__app;
+      let remote;
       try {
-        const remote = await contentRepo.loadPage(block.pageId, { fresh: true });
-        remoteHtml = remote?.html || '';
-        remoteUpdatedAt = remote?.updated_at || remoteUpdatedAt;
+        remote = await contentRepo.loadPage(block.pageId, { fresh: true });
       } catch (e) {
-        const app = window.__app;
         block.saveError = e?.body ? tErrorRaw(e.body) : (app?.t('bookEditor.loadFailed') || '');
         return;
       }
+      // Keine Seite zurück: nichts übernehmen — ein '' stünde als leerer
+      // Abschnitt im Stream, die eigene Fassung wäre verworfen.
+      if (!remote || typeof remote.html !== 'string') {
+        block.saveError = app?.t('bookEditor.loadFailed') || '';
+        return;
+      }
+      remoteHtml = remote.html;
+      remoteUpdatedAt = remote.updated_at || remoteUpdatedAt;
       // Während des Reads anders entschieden (Überschreiben) → nichts tun.
       if (block.conflict !== conflict) return;
     }

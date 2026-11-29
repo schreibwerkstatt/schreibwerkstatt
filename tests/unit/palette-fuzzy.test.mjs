@@ -55,3 +55,23 @@ test('fuzzyMatch: Indizes zeigen auf den Original-String, auch wenn normalize di
   // 'İ'.toLowerCase() ergibt zwei Zeichen.
   assert.deepEqual(fuzzyMatch('ok', 'İstanbul ok').indices, [9, 10]);
 });
+
+test('fuzzyMatch: Leerzeichen in der Query verbinden Wörter, egal ob das Ziel Bindestrich oder Leerzeichen trägt', () => {
+  // Wer «plot w» tippt, sucht die Plot-Werkstatt. Ein Leerzeichen musste
+  // wörtlich im Ziel stehen — jede Karte mit Bindestrich fiel heraus, und mit
+  // dem Leerzeichen nach dem ersten Wort verschwanden alle Treffer.
+  for (const [q, target] of [
+    ['plot w', 'Plot-Werkstatt'],
+    ['buch chat', 'Buch-Chat'],
+    ['figuren gr', 'Figuren-Graph'],
+    ['buch chat', 'Buch Chat'],
+  ]) {
+    assert.ok(fuzzyMatch(q, target), `${q} → ${target}`);
+  }
+  assert.deepEqual(fuzzyMatch('plot w', 'Plot-Werkstatt').indices, [0, 1, 2, 3, 5]);
+});
+
+test('fuzzyMatch: Leerzeichen am Ende ändert den Treffer nicht', () => {
+  assert.deepEqual(fuzzyMatch('figuren ', 'Figuren'), fuzzyMatch('figuren', 'Figuren'));
+  assert.deepEqual(fuzzyMatch('   ', 'Figuren'), { score: 0, indices: [] });
+});

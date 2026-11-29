@@ -268,3 +268,23 @@ test('fetchBookContents: echte Server-Antwort bleibt unverändert', async () => 
   try { assert.deepEqual(await fetchBookContents(5), { bookId: 5, pages: [] }); }
   finally { globalThis.fetch = origFetch; }
 });
+
+test('Wiederherstellen ohne Netz: kommt das Netz zurück, wird der Entwurf gespeichert', () => {
+  store.clear();
+  writeDraft(43, '<p data-bid="a1">offline getippt</p>', '<p data-bid="a1">x</p>', 'T0', { writer: 'book' });
+  const b = page(43);
+  const c = ctx([b]);
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true, writable: true });
+  try {
+    c._restoreBlockDrafts();
+    assert.equal(b.dirty, true);
+    assert.deepEqual(c.enqueued, [], 'ohne Netz kein Save-Versuch');
+    globalThis.navigator.onLine = true;
+    c._retryOfflineBlocks();   // onReconnect
+    assert.deepEqual(c.enqueued, [43], 'sonst bleibt der Block liegen — die Outbox überspringt ihn (gehalten)');
+  } finally {
+    if (desc) Object.defineProperty(globalThis, 'navigator', desc); else delete globalThis.navigator;
+    clearTimeout(c._offlineRetryTimer);
+  }
+});

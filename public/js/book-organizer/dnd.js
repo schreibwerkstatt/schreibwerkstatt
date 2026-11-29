@@ -50,16 +50,23 @@ export const dndMethods = {
     // swapThreshold 0.65 gegen Nachbar-Flackern, invertSwap für stabile Backward-
     // Drops in nested Listen, revertOnSpill gegen Item-Loss). Board-spezifisch:
     // - emptyInsertThreshold 8: restriktiverer Trefferradius als das Plot-Board.
-    // - scroll false: Organizer-Listen scrollen nicht beim Drag am Rand.
+    // - scroll: am Rand des scrollenden Vorfahren (bzw. Fensters) mitscrollen —
+    //   sonst endet ein Zug in langen Buechern am sichtbaren Ausschnitt.
     // - chosenClass/ghostClass/dragClass: eigene CSS-Klassen für klares
     //   visuelles Feedback (Pickup-Highlight, Ghost-Slot, Hover-Karte).
+    // - onStart/onEnd: `_dragActive` haelt Neuaufbauten von aussen zurueck
+    //   (persist.js#_requestRerender), bis der Zug vorbei ist.
     const baseOpts = {
       ...BASE_SORTABLE_OPTS,
       emptyInsertThreshold: 8,
-      scroll: false,
+      scroll: true,
+      scrollSensitivity: 60,
+      scrollSpeed: 14,
+      bubbleScroll: true,
       chosenClass: 'organizer-chosen',
       ghostClass: 'organizer-ghost',
       dragClass: 'organizer-drag-active',
+      onStart: () => { this._dragActive = true; },
     };
     // Eine Chapter-Liste pro Tiefe — alle teilen die `chapters`-Gruppe, damit
     // Kapitel zwischen Levels per DnD wandern koennen. Drop-Ziel-Validierung
@@ -74,7 +81,7 @@ export const dndMethods = {
         onChoose: markDragIgnore,
         onUnchoose: unmarkDragIgnore,
         onMove: (evt) => this._validateChapterMove(evt),
-        onEnd: (evt) => { unmarkDragIgnore(evt); this._onChapterDrop(evt); },
+        onEnd: (evt) => this._onSortableEnd(evt, () => this._onChapterDrop(evt)),
       }));
     }
     const pageLists = this._cardRoot().querySelectorAll('[data-organizer="page-list"]');
@@ -86,9 +93,27 @@ export const dndMethods = {
         group: { name: 'pages', pull: true, put: ['pages'] },
         onChoose: markDragIgnore,
         onUnchoose: unmarkDragIgnore,
-        onEnd: (evt) => { unmarkDragIgnore(evt); this._onPageDrop(evt); },
+        onEnd: (evt) => this._onSortableEnd(evt, () => this._onPageDrop(evt)),
       }));
     }
+  },
+
+  // Gemeinsames onEnd beider Gruppen. Ohne `originalEvent` kam das Ende nicht
+  // vom Loslassen, sondern aus `Sortable.destroy()` → `_onDrop()` (Neuaufbau,
+  // Buchwechsel mitten im Zug): dann nur den DOM-Move zuruecknehmen, nichts
+  // speichern — der Zug war nicht fertig, und `evt` gehoert ggf. der falschen
+  // Gruppe (das erste zerstoerte Sortable bekommt das Ende). Danach einen
+  // waehrend des Zugs vorgemerkten Neuaufbau nachholen; laeuft gerade eine
+  // Speicherung, holt ihn `_runMutation` an deren Ende nach.
+  _onSortableEnd(evt, drop) {
+    unmarkDragIgnore(evt);
+    this._dragActive = false;
+    if (!evt?.originalEvent) {
+      revertSortable(evt);
+    } else {
+      drop();
+    }
+    this._flushRerender?.();
   },
 
   // Sortable.onMove: blockt Drops, die max-depth verletzen oder ein Kapitel in
@@ -127,15 +152,17 @@ export const dndMethods = {
     }
   },
 
+  // Beide Drop-Handler nehmen Sortables DOM-Move ZUERST zurueck — auch wenn sie
+  // danach abbrechen. Ein `return` davor liesse den Knoten in der fremden Liste
+  // stehen, waehrend das Modell unveraendert ist (Drift zwischen x-for und DOM).
   async _onChapterDrop(evt) {
+    revertSortable(evt);
     if (this.organizerSaving) return;
     const sameBucket = evt.from === evt.to;
     if (sameBucket && evt.oldIndex === evt.newIndex) return;
     const movedId = parseInt(evt.item?.dataset?.chapterId, 10);
     if (!Number.isFinite(movedId)) return;
     const before = this._snapshotWorkstate();
-
-    revertSortable(evt);
 
     const toParentId = parseInt(evt.to?.dataset?.parentChapterId, 10) || null;
     const targetDepth = parseInt(evt.to?.dataset?.organizerDepth, 10) || 1;
@@ -166,14 +193,14 @@ export const dndMethods = {
   },
 
   async _onPageDrop(evt) {
+    revertSortable(evt);
     if (this.organizerSaving) return;
     if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+    const pageId = parseInt(evt.item?.dataset?.pageId, 10);
+    if (!Number.isFinite(pageId)) return;
     const before = this._snapshotWorkstate();
     const fromChapId = this._parseChapterIdAttr(evt.from);
     const toChapId = this._parseChapterIdAttr(evt.to);
-    const pageId = parseInt(evt.item.dataset.pageId, 10);
-
-    revertSortable(evt);
 
     const pageObj = this._removePageFromBucket(fromChapId, pageId);
     if (!pageObj) return;
@@ -237,6 +264,44 @@ export const dndMethods = {
       affectedChapters: [fromChapId, targetChId],
     });
     if (ok) this._recordReorder(before);
+  },
+
+  // Kapitel unter seinen Geschwistern um `delta` (-1/+1) verschieben —
+  // Tastatur-Pendant zum Kapitel-Drop innerhalb derselben Liste (Alt+Shift+↑/↓).
+  // Am Rand der Geschwister-Liste: no-op (Ebenenwechsel ist Alt+Shift+←/→).
+  async moveChapterBy(id, delta) {
+    if (this.organizerSaving || this._searchQuery()) return false;
+    const found = this._findChapter(id);
+    if (!found) return false;
+    const to = found.index + delta;
+    if (to < 0 || to >= found.parentList.length) return false;
+    const before = this._snapshotWorkstate();
+    const [node] = found.parentList.splice(found.index, 1);
+    found.parentList.splice(to, 0, node);
+    const ok = await this._persistOrder({ mirror: 'chapters' });
+    if (ok) this._recordReorder(before);
+    await this._reattachSortables();
+    return ok;
+  },
+
+  // Abschnitt innerhalb seines Kapitels (bzw. der Liste ohne Kapitel) um
+  // `delta` verschieben — Tastatur-Pendant zum Abschnitts-Drop. Ins Nachbar-
+  // kapitel geht es ueber „Verschieben nach" (movePageToChapter).
+  async movePageBy(id, delta) {
+    if (this.organizerSaving || this._searchQuery()) return false;
+    const page = this._findPage(id);
+    if (!page) return false;
+    const chapId = page.chapter_id || 0;
+    const bucket = this._pagesBucket(chapId);
+    const from = bucket ? bucket.findIndex(p => p.id === id) : -1;
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= bucket.length) return false;
+    const before = this._snapshotWorkstate();
+    const [moved] = bucket.splice(from, 1);
+    bucket.splice(to, 0, moved);
+    const ok = await this._persistOrder({ mirror: 'pages', affectedChapters: [chapId] });
+    if (ok) this._recordReorder(before);
+    return ok;
   },
 
   // Promote: Kapitel ein Level hoeher (rueckt aus dem Eltern-Kapitel raus,

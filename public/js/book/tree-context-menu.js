@@ -3,7 +3,7 @@ import { contentRepo } from '../repo/content.js';
 import { localIsoDate } from '../utils.js';
 import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
 import { tFetchError } from '../i18n.js';
-import { isChapterItem } from './tree/chapter-items.js';
+import { isChapterItem, findChapterItem } from './tree/chapter-items.js';
 // Pagetree-Rechtsklick-Menü. Aktionen pro Node-Typ:
 //   page    → Öffnen, Editieren (Notebook), Teilen, Exportieren, Neues Kapitel,
 //             Löschen (danger)
@@ -43,12 +43,11 @@ export const treeContextMenuMethods = {
     this.openActionMenu(ev, `pagetree:${target.kind}:${target.id}`, target, { closeOn: MENU_CLOSE_EVENTS });
   },
 
-  // Sucht das Chapter-Item im Tree. `nav.tree` ist FLACH + depth-annotiert
-  // (Invariante in tree/load.js) — Sub-Kapitel stehen als eigene Items darin,
-  // nicht in einem `subchapters`-Array. Ein `find` trifft daher alle Ebenen.
+  // Sucht das Kapitel-Item im Tree (tree/chapter-items.js#findChapterItem).
+  // `nav.tree` ist FLACH + depth-annotiert (Invariante in tree/load.js) — ein
+  // Durchlauf trifft alle Ebenen. Solo-Abschnitte sind keine Kapitel.
   _findTreeChapter(id) {
-    return (this.$store.nav.tree || []).find(
-      it => it.type === 'chapter' && String(it.id) === String(id)) || null;
+    return findChapterItem(this.$store.nav.tree, id);
   },
 
   _findTreePage(id) {

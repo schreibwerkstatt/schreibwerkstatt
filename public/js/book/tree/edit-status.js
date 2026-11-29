@@ -11,6 +11,7 @@ import { fetchJson, sendJson } from '../../utils/net.js';
 import { statusLabelKey, weakestStatus } from '../../redaktion/status.js';
 import { bedenkenHinweis } from '../../redaktion/bedenken.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
+import { findChapterItem } from './chapter-items.js';
 
 // Memos ausserhalb von Alpine: in den reaktiven Root geschrieben, loeste jedes
 // Nachtragen (Map.set im Render) einen erneuten Render aus. Es gibt genau eine
@@ -212,7 +213,8 @@ export const treeEditStatusMethods = {
   // sobald dabei abweichende Einzelstaende ueberschrieben wuerden.
   async setChapterEditStatus(chapterId, status) {
     if (!this.canEdit() || chapterId == null) return;
-    const item = (this.$store.nav.tree || []).find(i => i.type === 'chapter' && i.id === chapterId);
+    // ID-Typ egal: Aufrufer reichen Zahlen (Baum) oder Strings (Karten-State).
+    const item = findChapterItem(this.$store.nav.tree, chapterId);
     const ids = item ? this._chapterSubtreePageIds(item) : [];
     const map = this.$store.badges.editStatus;
     const differing = ids.filter(id => (map[String(id)]?.status || null) !== (status || null)

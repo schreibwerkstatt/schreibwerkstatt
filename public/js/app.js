@@ -219,63 +219,6 @@ document.addEventListener('alpine:init', () => {
       return this._searchTree(tree);
     },
 
-    _searchTree(tree) {
-      const q = this.pageSearch.toLowerCase();
-      // Memo: Search-Branch ist N²-Gefahr (filteredTree wird pro Page-Row
-      // gelesen). Ref-Vergleich `tree` + identische Query → Cache-Hit.
-      // `_treeRev` faengt In-Place-Aenderungen ab, die `tree` stehen lassen
-      // (tree/build.js#_bumpTreeRev) — und macht den Getter reaktiv darauf.
-      const rev = this._treeRev;
-      const memo = this._filteredTreeMemo;
-      if (memo && memo.tree === tree && memo.q === q && memo.rev === rev) return memo.val;
-      // Erste Pass: Kapitel mit matchenden Seiten finden.
-      const matched = new Map(); // chapter-id -> filtered-pages[]
-      // Tiefe des juengsten Kapitels, dessen NAME traf: dessen ganzer Unterbaum
-      // gehoert zum Ergebnis. nav.tree ist depth-first (tree/load.js), der
-      // Unterbaum sind also die direkt folgenden Items mit groesserer Tiefe.
-      let nameHitDepth = null;
-      for (const item of tree) {
-        if (item.solo) {
-          nameHitDepth = null;
-          if (item.name.toLowerCase().includes(q) || item.pages[0]?.name?.toLowerCase().includes(q)) {
-            matched.set(item.id, item.pages);
-          }
-          continue;
-        }
-        const depth = item.depth || 1;
-        if (nameHitDepth != null && depth > nameHitDepth) {
-          matched.set(item.id, item.pages);
-          continue;
-        }
-        nameHitDepth = null;
-        // Trifft der Kapitelname, gehoert das ganze Kapitel zum Ergebnis (alle
-        // Seiten und Unterkapitel, auch ein leeres Kapitel mit seinem Kopf) —
-        // „Teil 2" soll den Teil finden, nicht nur Seiten, die zufaellig so heissen.
-        if (item.name?.toLowerCase().includes(q)) {
-          matched.set(item.id, item.pages);
-          nameHitDepth = depth;
-          continue;
-        }
-        const pages = item.pages.filter(p => p.name.toLowerCase().includes(q));
-        if (pages.length) matched.set(item.id, pages);
-      }
-      // Zweite Pass: Vorfahren matchender Kapitel auch aufnehmen (mit leerem
-      // Page-Filter), damit nested-Subchapter-Treffer ihren Eltern-Header zeigen.
-      const itemById = new Map(tree.map(it => [it.id, it]));
-      const addAncestors = (id) => {
-        const it = itemById.get(id);
-        if (!it?.parent_id) return;
-        if (!matched.has(it.parent_id)) matched.set(it.parent_id, []);
-        addAncestors(it.parent_id);
-      };
-      for (const id of [...matched.keys()]) addAncestors(id);
-      const val = tree
-        .filter(item => matched.has(item.id))
-        .map(item => ({ ...item, pages: matched.get(item.id), open: true }));
-      this._filteredTreeMemo = { tree, q, rev, val };
-      return val;
-    },
-
     // ── Methoden aus Modulen ─────────────────────────────────────────────────
     // init() + destroy() (Root-Lifecycle) leben in app/app-init.js.
     ...appInitMethods,

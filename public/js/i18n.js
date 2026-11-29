@@ -7,10 +7,13 @@
 //
 // Key-Konvention: 'bereich.feld' (z.B. 'header.logout', 'profile.title').
 // Platzhalter: {name} → Parameter-Map: t('foo', { name: 'Anna' }).
+// Tastenkürzel: {kbd:mod+shift+Z} → je Plattform «⇧⌘Z» bzw. «Strg+Shift+Z»
+// (kbd-format.js). Nie «Cmd/Strg+Z» o. ä. von Hand in einen Text schreiben.
 
 import { formatLastRun as _formatLastRunImpl, localeTag, numberFormat } from './utils.js';
 import { applyUnitTerm, UNIT_SECTION } from './i18n-unit-term.js';
 import { isPageUnloading } from './page-unload.js';
+import { applyKbd, detectMac } from './kbd-format.js';
 
 const FALLBACK_LOCALE = 'de';
 const SUPPORTED_LOCALES = ['de', 'en'];
@@ -24,6 +27,15 @@ let _unit = UNIT_SECTION;
 
 /** Gliederungseinheit für alle folgenden Übersetzungen setzen ('section'|'post'|'entry'). */
 export function setUnitTerm(unit) { _unit = unit || UNIT_SECTION; }
+
+// Plattform für `{kbd:…}` in tRaw (ausserhalb von Alpine). Die Alpine-Methode
+// `t` reicht stattdessen `$store.shell.isMac` herein, damit sie reaktiv bleibt.
+const _isMac = detectMac();
+
+// Rohe Übersetzung für die Tastennamen in `{kbd:…}` — ohne erneute Platzhalter-Runde.
+function _lookup(key) {
+  return _messages[key] ?? _fallback?.[key] ?? key;
+}
 
 async function _load(locale) {
   const r = await fetch(`/js/i18n/${locale}.json`);
@@ -54,12 +66,18 @@ export function getSupportedLocales() { return SUPPORTED_LOCALES.slice(); }
 
 /** Übersetzt einen Key. Fallback: de-Wert; letzter Fallback: der Key selbst (sichtbares Debug-Signal). */
 export function tRaw(key, params) {
+  return _translate(key, params, _isMac);
+}
+
+function _translate(key, params, isMac) {
   let msg = _messages[key];
   let locale = _locale;
   if (msg === undefined) { msg = _fallback?.[key]; locale = FALLBACK_LOCALE; }
   if (msg === undefined) msg = key;
   // Vor den Platzhaltern: ein Abschnittstitel im Parameter bleibt, wie er heisst.
   else msg = applyUnitTerm(msg, { key, locale, unit: _unit });
+  // Vor den Parametern: ein Parameterwert mit «{kbd:» bleibt wörtlich.
+  msg = applyKbd(msg, isMac, _lookup);
   if (params) {
     msg = msg.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? params[k] : `{${k}}`));
   }
@@ -169,7 +187,8 @@ export const i18nMethods = {
   t(key, params) {
     void this?.$store?.shell?.uiLocale;
     void this?.$store?.shell?.unitTerm;
-    return tRaw(key, params);
+    const mac = this?.$store?.shell?.isMac;
+    return _translate(key, params, mac === undefined ? _isMac : !!mac);
   },
 
   /** Zähl-Text mit Einzahl-Variante. Siehe tnRaw. */

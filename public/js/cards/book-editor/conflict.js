@@ -25,6 +25,12 @@ import { conflictDiffView } from '../../editor/shared/conflict-diff.js';
 import { conflictText } from '../../editor/shared/conflict-text.js';
 import { remoteAuthorFrom } from '../../editor/shared/page-conflict.js';
 
+// Kollision mitten im Tippen (Max-Autosave während einer langen Tipp-Strecke):
+// das Modal wartet, bis seit der letzten Eingabe so viel Ruhe ist. Bis dahin
+// steht nur das Banner; danach rechnet `reopenBookConflict` frisch — mit allem,
+// was inzwischen getippt wurde.
+export const CONFLICT_TYPING_GRACE_MS = 2500;
+
 // Merge-Plan aus drei Fassungen. Pure und darum unit-testbar.
 //  - `{ kind: 'fallback' }`: kein Merge möglich (Flag aus, Basis ohne IDs,
 //    Merge wirft).
@@ -119,8 +125,36 @@ export const bookEditorConflictMethods = {
     this._autosave.clear(block.pageId);
     block.conflict = { ...banner, mergeable: plan.kind === 'collision' };
     block.saveError = this._conflictText(block.conflict, 'hint');
-    if (plan.kind === 'collision') this._openBookConflict(block, plan, remote);
+    if (plan.kind === 'collision') {
+      if (this._typingIn(block)) this._deferBookConflict(block);
+      else this._openBookConflict(block, plan, remote);
+    }
     return plan.kind === 'collision' ? 'conflict' : 'fallback';
+  },
+
+  // Tippt der User gerade in diesem Block?
+  _typingIn(block) {
+    return this.activePageId === block.pageId
+      && Date.now() - (this._lastInputAt || 0) < CONFLICT_TYPING_GRACE_MS;
+  },
+
+  // Modal erst nach der Tipp-Pause öffnen (siehe CONFLICT_TYPING_GRACE_MS).
+  // Inzwischen gelöst (Banner-Knöpfe) oder ein anderes Modal offen → nichts tun,
+  // das Banner bleibt der Weg.
+  _deferBookConflict(block) {
+    this._clearConflictDefer();
+    const wait = CONFLICT_TYPING_GRACE_MS - (Date.now() - (this._lastInputAt || 0));
+    this._conflictDeferTimer = setTimeout(() => {
+      this._conflictDeferTimer = null;
+      if (!block.conflict || this.conflictResolution) return;
+      if (this._typingIn(block)) { this._deferBookConflict(block); return; }
+      this.reopenBookConflict(block);
+    }, Math.max(0, wait));
+  },
+
+  _clearConflictDefer() {
+    if (this._conflictDeferTimer) clearTimeout(this._conflictDeferTimer);
+    this._conflictDeferTimer = null;
   },
 
   // Modal öffnen. Ist schon eines offen (Save-All über mehrere Abschnitte),
