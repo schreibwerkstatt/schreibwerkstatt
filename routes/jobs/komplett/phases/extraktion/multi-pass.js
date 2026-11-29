@@ -12,7 +12,8 @@ const appSettings = require('../../../../../lib/app-settings');
 const { getContextConfigFor, providerClass } = require('../../../../../lib/ai');
 const { PHASE_END } = require('../../../../../lib/komplett-scope');
 const {
-  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen,
+  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
+  gapSzeneKey, gapPlacementText, resolveOrtTeilVon,
 } = require('../../szenen-ort-refs');
 
 /**
@@ -120,7 +121,7 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
 
   const claudeExtractCap = getContextConfigFor(effectiveProvider).maxTokensOut;
   const faktKey = (f) => `${f.subjekt || ''}: ${f.fakt || ''}`;
-  const szeneKey = (s) => `${s.titel || ''} (${s.kapitel || ''})`;
+  const szeneKey = gapSzeneKey;
   const STREAMS = [
     { name: 'figuren', arr: chapters.chapterFiguren, field: 'figuren', keyOf: (f) => f.name,   isValid: (f) => f && f.name },
     { name: 'orte',    arr: chapters.chapterOrte,    field: 'orte',    keyOf: (o) => o.name,   isValid: (o) => o && o.name },
@@ -176,6 +177,7 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
         break;
       }
       if (Array.isArray(res?.szenen)) resolveSzenenOrtRefs(res.szenen, answerOrtRefMap(res.orte), orteRefs.map);
+      if (Array.isArray(res?.orte)) resolveOrtTeilVon(res.orte, answerOrtRefMap(res.orte), orteRefs.map);
       let anyNew = 0;
       const roundSzenen = [];
       for (const s of STREAMS) {
@@ -203,6 +205,8 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
 
   // Additiv in die per-Chunk-Kapiteleinträge mergen (extractField hält Index-Alignment zu chunkTexts).
   const totals = { figuren: 0, orte: 0, fakten: 0, szenen: 0 };
+  const pageOrder = pageOrderFromGroups(ctx.groups, ctx.groupOrder);
+  const placement = {};
   for (let i = 0; i < perChunk.length; i++) {
     if (perChunk[i].status !== 'fulfilled' || !perChunk[i].value) continue;
     const f = perChunk[i].value;
@@ -210,13 +214,14 @@ async function runMultiPassCompletenessGaps(ctx, { chunkTexts, chapters, concurr
       const items = f[s.name];
       if (!items?.length || !s.arr[i]) continue;
       if (s.name === 'figuren') appendFigurenKollisionsfrei(s.arr[i][s.field], items);
-      else if (s.name === 'szenen') placeGapSzenen(s.arr[i][s.field], items);
+      else if (s.name === 'szenen') placeGapSzenen(s.arr[i][s.field], items, { pageOrder, stats: placement });
       else s.arr[i][s.field].push(...items);
       totals[s.name] += items.length;
     }
   }
   if (totals.figuren || totals.orte || totals.fakten || totals.szenen)
-    log.info(`Multi-Pass Completeness: +${totals.figuren} Figuren, +${totals.orte} Orte, +${totals.fakten} Fakten, +${totals.szenen} Szenen.`);
+    log.info(`Multi-Pass Completeness: +${totals.figuren} Figuren, +${totals.orte} Orte, +${totals.fakten} Fakten, +${totals.szenen} Szenen`
+      + `${totals.szenen ? ` (eingereiht ${gapPlacementText(placement)})` : ''}.`);
 }
 
 /**
@@ -240,6 +245,7 @@ async function _extractCloudChunk(ctx, { chunk, chText, chunkLabel, claudeExtrac
     assertChunkFields(res, label);
     // Pro Antwort auflösen: die Hälften vergeben beide ort_1… (szenen-ort-refs.js).
     resolveSzenenOrtRefs(res.szenen, answerOrtRefMap(res.orte));
+    resolveOrtTeilVon(res.orte, answerOrtRefMap(res.orte));
     return res;
   });
   try {
@@ -365,6 +371,7 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
           prompts.buildExtraktionOrtePassPrompt(chunk.name, bookName, chunk.pages.length, chText, ctx.katalogBlock),
           sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, null, null, 6000, prompts.SCHEMA_KOMPLETT_ORTE_PASS);
         if (Array.isArray(passB?.szenen)) resolveSzenenOrtRefs(passB.szenen, answerOrtRefMap(passB.orte));
+        if (Array.isArray(passB?.orte)) resolveOrtTeilVon(passB.orte, answerOrtRefMap(passB.orte));
         saveChapterExtractCache(bookIdInt, email, ortKey, pagesSig, passB, effectiveProvider);
       }
 

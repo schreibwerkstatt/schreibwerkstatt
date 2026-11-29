@@ -178,24 +178,25 @@ test('Ganzer Katalog lässt sich nicht mehr per PUT ersetzen', async () => {
 
 // ── Feld-Schutz, Wiederherstellen, Aliase ───────────────────────────────────
 
-test('Feld-Schutz: nur geänderte Felder, Elternort allein schützt nichts', async () => {
+test('Feld-Schutz: nur geänderte Felder; ein gesetzter Elternort schützt nur die Hierarchie', async () => {
   const book = newBook();
   dbSchema.saveOrteToDb(book, [
     { id: 'ort_1', name: 'Olten', typ: 'stadt', beschreibung: 'KI Olten' },
     { id: 'ort_2', name: 'Hotel Krone', typ: 'gebaeude', beschreibung: 'KI alt', stimmung: 'ruhig' },
   ], USER, {}, {}, ANALYSE);
 
-  // Elternort + unverändert mitgeschickte Felder → kein Schutz.
+  // Elternort + unverändert mitgeschickte Felder → nur die Hierarchie ist geschützt
+  // (die Analyse setzt Elternorte selbst, die Entscheidung des Autors gewinnt).
   const p1 = await api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1', name: 'Hotel Krone', typ: 'gebaeude' });
   assert.equal(p1.json.changed, true);
   let r = row(book, "name = 'Hotel Krone'");
-  assert.equal(r.manually_edited, 0);
-  assert.equal(r.manual_fields, null);
+  assert.equal(r.manually_edited, 1);
+  assert.deepEqual(JSON.parse(r.manual_fields), ['parent']);
 
-  // Nur die Beschreibung geändert → nur sie ist geschützt.
+  // Beschreibung geändert → sie kommt dazu.
   await api('PATCH', `/locations/${book}/ort_2`, { beschreibung: 'Meine Krone' });
   r = row(book, 'id = ?', r.id);
-  assert.deepEqual(JSON.parse(r.manual_fields), ['beschreibung']);
+  assert.deepEqual(JSON.parse(r.manual_fields), ['beschreibung', 'parent']);
   assert.equal(r.manually_edited, 1);
   assert.equal(r.ki_beschreibung, 'KI alt', 'Analysewert gesichert');
 
@@ -300,4 +301,88 @@ test('locationParentMap ist pro User: gleiche loc_id zweier Analysen kollidiert 
   await api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1' });
   assert.equal(locationParentMap(book, USER).get('ort_2'), 'ort_1');
   assert.equal(locationParentMap(book, OTHER).size, 0);
+});
+
+// ── Hierarchie aus der Analyse (teil_von → parent_id) ───────────────────────
+// Die Analyse schlägt den Elternort vor (ki_parent_id) und setzt ihn, solange der Autor
+// die Hierarchie dieses Orts nicht selbst entschieden hat (manual_fields «parent»).
+
+function analyse(bookId, orte, pairs) {
+  dbSchema.saveOrteToDb(bookId, orte, USER, {}, {}, ANALYSE);
+  return dbSchema.applyAnalysisParents(bookId, USER, pairs);
+}
+const parentName = (bookId, name) => {
+  const r = row(bookId, 'name = ?', name);
+  return r.parent_id == null ? null : db.prepare('SELECT name FROM locations WHERE id = ?').get(r.parent_id).name;
+};
+const kiParentName = (bookId, name) => {
+  const r = row(bookId, 'name = ?', name);
+  return r.ki_parent_id == null ? null : db.prepare('SELECT name FROM locations WHERE id = ?').get(r.ki_parent_id).name;
+};
+const ORTE = [
+  { id: 'ort_1', name: 'Berlin', typ: 'stadt' },
+  { id: 'ort_2', name: 'Bahnhof Zoo', typ: 'gebaeude' },
+  { id: 'ort_3', name: 'Bahnhofsmission am Zoo', typ: 'raum' },
+];
+
+test('Analyse setzt Elternorte, Analysewert in ki_parent_id', () => {
+  const bookId = newBook();
+  const r = analyse(bookId, ORTE, [
+    { locId: 'ort_2', parentLocId: 'ort_1' }, { locId: 'ort_3', parentLocId: 'ort_2' }, { locId: 'ort_1', parentLocId: null },
+  ]);
+  assert.equal(parentName(bookId, 'Bahnhof Zoo'), 'Berlin');
+  assert.equal(parentName(bookId, 'Bahnhofsmission am Zoo'), 'Bahnhof Zoo');
+  assert.equal(parentName(bookId, 'Berlin'), null);
+  assert.equal(kiParentName(bookId, 'Bahnhof Zoo'), 'Berlin');
+  assert.equal(r.gesetzt, 2);
+});
+
+test('Analyse erzeugt keinen Kreis und lässt Selbstbezug weg', () => {
+  const bookId = newBook();
+  const r = analyse(bookId, ORTE, [
+    { locId: 'ort_1', parentLocId: 'ort_2' }, { locId: 'ort_2', parentLocId: 'ort_1' }, { locId: 'ort_3', parentLocId: 'ort_3' },
+  ]);
+  assert.equal(parentName(bookId, 'Berlin'), 'Bahnhof Zoo');
+  assert.equal(parentName(bookId, 'Bahnhof Zoo'), null, 'zweite Kante schlösse den Kreis');
+  assert.equal(parentName(bookId, 'Bahnhofsmission am Zoo'), null);
+  assert.equal(r.kreis, 1);
+});
+
+test('Analyse-Elternort fällt mit dem nächsten Lauf weg, wenn die Analyse ihn nicht mehr liefert', () => {
+  const bookId = newBook();
+  analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: 'ort_1' }]);
+  analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: null }]);
+  assert.equal(parentName(bookId, 'Bahnhof Zoo'), null);
+});
+
+test('Vom Autor gesetzter (oder entfernter) Elternort bleibt — Analyse schreibt nur ki_parent_id', async () => {
+  const bookId = newBook();
+  analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: 'ort_1' }, { locId: 'ort_3', parentLocId: 'ort_2' }]);
+  const zoo = row(bookId, "name = 'Bahnhof Zoo'");
+  const mission = row(bookId, "name = 'Bahnhofsmission am Zoo'");
+  // Autor: Mission direkt unter Berlin, Zoo ohne Elternort.
+  const berlin = row(bookId, "name = 'Berlin'");
+  assert.equal((await api('PATCH', `/locations/${bookId}/${mission.loc_id}`, { parent: berlin.loc_id })).status, 200);
+  assert.equal((await api('PATCH', `/locations/${bookId}/${zoo.loc_id}`, { parent: null })).status, 200);
+  assert.ok(JSON.parse(row(bookId, "name = 'Bahnhof Zoo'").manual_fields).includes('parent'));
+
+  analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: 'ort_1' }, { locId: 'ort_3', parentLocId: 'ort_2' }]);
+  assert.equal(parentName(bookId, 'Bahnhofsmission am Zoo'), 'Berlin');
+  assert.equal(parentName(bookId, 'Bahnhof Zoo'), null);
+  assert.equal(kiParentName(bookId, 'Bahnhof Zoo'), 'Berlin');
+
+  // «Analyse-Werte übernehmen» für den Elternort: Schutz weg, Analysewert gesetzt.
+  const z = row(bookId, "name = 'Bahnhof Zoo'");
+  assert.equal((await api('POST', `/locations/${bookId}/${z.loc_id}/restore-analysis`, { fields: ['parent'] })).status, 200);
+  assert.equal(parentName(bookId, 'Bahnhof Zoo'), 'Berlin');
+  assert.ok(!JSON.parse(row(bookId, "name = 'Bahnhof Zoo'").manual_fields || '[]').includes('parent'));
+});
+
+test('PATCH mit unverändertem Elternort schützt nichts', async () => {
+  const bookId = newBook();
+  analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: 'ort_1' }]);
+  const zoo = row(bookId, "name = 'Bahnhof Zoo'");
+  const berlin = row(bookId, "name = 'Berlin'");
+  assert.equal((await api('PATCH', `/locations/${bookId}/${zoo.loc_id}`, { parent: berlin.loc_id })).status, 200);
+  assert.ok(!(row(bookId, "name = 'Bahnhof Zoo'").manual_fields || '').includes('parent'));
 });

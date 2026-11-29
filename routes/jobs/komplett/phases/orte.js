@@ -2,7 +2,8 @@
 // Phase 3: Orte + Songs konsolidieren (inkl. regelbasierter Fallback-Merges) +
 // Prelim-figurenKompakt + paralleler Orte-Call (Multi-Pass). Die puren Merges liegen in
 // ./orte/orte-merge.js und ./orte/songs-merge.js und werden hier mit exportiert.
-const { saveOrteToDb, saveSongsToDb, planOrteMatch } = require('../../../../db/schema');
+const { saveOrteToDb, saveSongsToDb, planOrteMatch, applyAnalysisParents } = require('../../../../db/schema');
+const { answerOrtRefMap, resolveOrtTeilVon } = require('../szenen-ort-refs');
 const { listSongIdsForBook } = require('../../../../db/songs');
 const searchIndex = require('../../../../lib/search');
 const { updateJob, i18nErrText } = require('../../shared');
@@ -137,6 +138,8 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
       orte = buildFallbackOrte(chapterOrte, figNameToId, figNameToIdLower);
       updateJob(jobId, { progress: PHASE_END.orteConsolidate });
     } else {
+      // teil_von zeigt auf die ids dieser Antwort; die werden unten neu vergeben.
+      resolveOrtTeilVon(orteResultRaw.orte, answerOrtRefMap(orteResultRaw.orte));
       // Was das Modell weggelassen hat, kommt aus den Kapitel-Orten zurück — sonst
       // markierte der Abgleich den Bestandsort als «nicht mehr im Text».
       const res = restoreOmittedOrte(orteResultRaw.orte, chapterOrte, figNameToId, figNameToIdLower);
@@ -214,7 +217,28 @@ async function runPhase3(ctx, chapterOrte, figurenKompakt, isSinglePass, figName
   log.info(`${orte.length} Schauplätze gespeichert.`);
 
   const { ortNameToId, ortNameToIdLower } = buildOrtNameLookup(orte, aliasesByIdx);
+  _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower);
   return { orte, ortNameToId, ortNameToIdLower };
+}
+
+/** Elternorte aus `teil_von_name` (über Namen und Varianten aufgelöst) speichern — als
+ *  Analysewert immer, als Elternort nur, wo der Autor die Hierarchie nicht selbst
+ *  entschieden hat (db/location-parents.js). Non-fatal: ein Fehler kostet nur die Hierarchie. */
+function _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower) {
+  const { bookIdInt, email, log } = ctx;
+  const pairs = orte.map(o => {
+    const n = o.teil_von_name;
+    const parentLocId = n ? (ortNameToId[n] || ortNameToIdLower[String(n).toLowerCase()] || null) : null;
+    return { locId: o.id, parentLocId: parentLocId === o.id ? null : parentLocId };
+  });
+  const offen = orte.filter((o, i) => o.teil_von_name && !pairs[i].parentLocId).length;
+  try {
+    const r = applyAnalysisParents(bookIdInt, email, pairs);
+    log.info(`Ort-Hierarchie: ${r.gesetzt} Elternorte gesetzt, ${r.entfernt} entfernt, ${r.geschuetzt} vom Autor geschützt`
+      + `${r.kreis ? `, ${r.kreis} Kreis-Kanten verworfen` : ''}${offen ? `, ${offen} Elternorte nicht im Katalog` : ''}.`);
+  } catch (e) {
+    log.warn(`Ort-Hierarchie nicht gespeichert (${i18nErrText(e)}).`);
+  }
 }
 
 /** Phase 3 Songs: Musikbibliothek konsolidieren analog zu Orten.

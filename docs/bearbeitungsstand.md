@@ -164,10 +164,12 @@ wieder mit. Die Rückfrage nennt die Zahl, das Ergebnis `skippedFinal`.
 
 ## Fassung beim Abschluss
 
-Wird durch eine Änderung ein Kapitel der obersten Ebene oder das ganze Buch
-vollständig fertig, bietet die App an, den Stand als Fassung zu speichern
-(`_offerSnapshot`, `POST /snapshots/:bookId`). Nur beim Übergang, nicht bei
-jedem Setzen.
+Steht durch eine Änderung jeder Abschnitt des Buchs auf der letzten Stufe der
+Kette, bietet die App an, den Stand als Fassung zu speichern
+(`offerSnapshotIfBookDone`, `POST /snapshots/:bookId`). Nur beim Übergang,
+nicht bei jedem Setzen, und nicht je Kapitel. **Why:** pro Kapitel entstanden
+bei Kapiteln mit einem Abschnitt Fassungen im Sekundentakt. Gilt für jeden
+Setz-Weg: Seitenbaum, Editor-Kopf, Kapitel-Setzen und Buchorganizer.
 
 Der Lektorats-Punkt im Baum ist eine **andere** Achse (wann zuletzt geprüft,
 abgeleitet). Dasselbe gilt für die Kachel «Fortschritt» im Kapitel-Dashboard.

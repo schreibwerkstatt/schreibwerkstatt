@@ -192,7 +192,7 @@ export const treeEditStatusMethods = {
   async setPageEditStatus(pageId, status) {
     if (!this.canEdit() || pageId == null) return;
     const key = String(pageId);
-    const before = this._doneScopes();
+    const before = this._bookDone();
     let bedenken = null;
     try {
       const r = await sendJson(`/redaktion/page/${pageId}`, 'PUT', { status: status || null });
@@ -205,7 +205,7 @@ export const treeEditStatusMethods = {
       return;
     }
     await this.reportReleaseBedenken(bedenken);
-    await this._offerSnapshot(before);
+    await this.offerSnapshotIfBookDone(before);
   },
 
   // Alle Abschnitte eines Kapitels (inkl. Unterkapitel) auf eine Stufe. Rueckfrage,
@@ -221,7 +221,7 @@ export const treeEditStatusMethods = {
       message: this.t('editStatus.confirmChapter', { n: differing, status: this.editStatusLabel(status) }),
       confirmLabel: this.t('editStatus.confirmChapterOk'),
     })) return;
-    const before = this._doneScopes();
+    const before = this._bookDone();
     let bedenken = null;
     try {
       const r = await sendJson(`/redaktion/chapter/${chapterId}`, 'PUT', { status: status || null });
@@ -236,7 +236,7 @@ export const treeEditStatusMethods = {
       return;
     }
     await this.reportReleaseBedenken(bedenken, { chapter: true });
-    await this._offerSnapshot(before);
+    await this.offerSnapshotIfBookDone(before);
   },
 
   // Beim Freigeben meldet der Server, was dagegen spricht (Form verfehlt, belegter
@@ -255,41 +255,31 @@ export const treeEditStatusMethods = {
     this.toggleStrukturCard();
   },
 
-  // Fertige Einheiten: Kapitel der obersten Ebene, deren schwaechste Stufe die
-  // letzte der Kette ist, und das ganze Buch (Schluessel 'book').
-  _doneScopes() {
+  // Steht jeder Abschnitt des Buchs auf der letzten Stufe der Kette?
+  _bookDone() {
     const chain = this.$store.badges.editStatusChain || [];
     const done = chain[chain.length - 1];
-    const out = new Set();
-    if (!done) return out;
-    const tops = (this.$store.nav.tree || []).filter(i => i.type === 'chapter' && !i.solo && !i.parent_id);
-    for (const c of tops) if (this.chapterEditStatus(c)?.status === done) out.add(c.id);
     const map = this.$store.badges.editStatus;
     const pages = this.$store.nav.pages || [];
-    if (pages.length && pages.every(p => map[String(p.id)]?.status === done)) out.add('book');
-    return out;
+    return !!done && pages.length > 0 && pages.every(p => map[String(p.id)]?.status === done);
   },
 
-  // Wird durch die letzte Aenderung ein Kapitel oder das Buch vollstaendig
-  // fertig, bietet die App an, den Stand als Fassung festzuhalten — der
-  // natuerliche Moment dafuer (docs/fassungen.md). Nur beim Uebergang, nicht
-  // bei jedem Setzen; das Buch geht dem Kapitel vor.
-  async _offerSnapshot(before) {
-    const after = this._doneScopes();
-    const fresh = [...after].filter(k => !before.has(k));
-    if (!fresh.length) return;
+  // Wird durch die letzte Aenderung das ganze Buch fertig, bietet die App an,
+  // den Stand als Fassung festzuhalten (docs/fassungen.md). Nur beim Uebergang,
+  // nicht bei jedem Setzen, und nicht je Kapitel. Auch vom Buchorganizer
+  // aufgerufen (window.__app).
+  async offerSnapshotIfBookDone(before) {
+    if (before || !this._bookDone()) return;
     const bookId = this.$store.nav.selectedBookId;
-    const chapter = fresh.includes('book') ? null
-      : (this.$store.nav.tree || []).find(i => i.type === 'chapter' && i.id === fresh[0]);
-    const name = chapter ? chapter.name : this.selectedBookName;
+    const name = this.selectedBookName;
     const status = this.editStatusLabel((this.$store.badges.editStatusChain || []).at(-1));
     if (!await this.appConfirm({
-      message: this.t(chapter ? 'editStatus.snapshotOfferChapter' : 'editStatus.snapshotOfferBook', { name, status }),
+      message: this.t('editStatus.snapshotOfferBook', { name, status }),
       confirmLabel: this.t('editStatus.snapshotOfferOk'),
     })) return;
     try {
       await sendJson(`/snapshots/${bookId}`, 'POST', {
-        label: this.t(chapter ? 'editStatus.snapshotLabelChapter' : 'editStatus.snapshotLabelBook', { name, status }),
+        label: this.t('editStatus.snapshotLabelBook', { name, status }),
       });
       this.setStatus(this.t('editStatus.snapshotSaved'), false, 4000);
     } catch {

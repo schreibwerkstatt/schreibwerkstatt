@@ -22,6 +22,23 @@ Katalog-Abgleich: Meint eine Figur bzw. ein Schauplatz im Text einen Eintrag aus
 }
 
 /**
+ * Ich-Erzählstimme mit Namen (aus A1, `ist_erzaehler`). Die Pässe nach A1 sehen die
+ * Figurenliste nicht oder nur einen Teil davon (E-Batches) und schrieben sonst «der
+ * Erzähler» — in Orte, Fakten, Szenen, Ereignisse und Beschreibungen anderer Figuren.
+ * Steht im User-Turn: der geteilte 1h-Präfix bleibt byte-identisch. `opts.erzaehler`:
+ * Namen (leer/fehlend → kein Block, z.B. Buch ohne Ich-Erzählstimme).
+ */
+export function buildErzaehlerBlock(opts) {
+  const namen = (opts?.erzaehler || []).filter(Boolean);
+  if (!namen.length) return '';
+  return `
+
+<erzaehlstimme>
+Die Ich-Erzählstimme dieses Buchs ist ${namen.map(n => `«${n}»`).join(' bzw. ')}. Bezeichne sie in jedem Text dieser Antwort (Beschreibungen, Ereignisse, Fakten, Kommentare, Subjekte) mit diesem Namen – nicht als «der Erzähler», «die Erzählerin», «der Ich-Erzähler» oder «das Ich».
+</erzaehlstimme>`;
+}
+
+/**
  * Kombinierter Vollextraktion-Prompt (P1 + P5 in einem Call):
  * Figuren + Schauplätze + Kontinuitätsfakten + Szenen + Lebensereignisse.
  *
@@ -89,7 +106,21 @@ ${textBlock}`;
 /** Claude-Single-Pass E: nur Lebensereignisse pro Figur. Eigener Call gegen den
  *  gecachten Buchtext-Block (System-Prompt) mit der finalen Figurenliste – widmet das
  *  gesamte Output-Budget der vollständigen Event-Erfassung (analog Fakten-Pass C). */
-export function buildExtraktionEventsPassPrompt(bookName, figuren, chText) {
+/** E-Pass einer geteilten Hauptfigur (figuren-passes.js#planEventBatches): nur die
+ *  Ereignisse, die in diesen Kapiteln erzählt werden — die anderen Teile decken eigene
+ *  Durchgänge ab. Leer, wenn das Paket das ganze Buch abdeckt. */
+function _nurKapitelBlock(opts) {
+  const nur = Array.isArray(opts?.nurKapitel) && opts.nurKapitel.length ? opts.nurKapitel : null;
+  if (!nur) return '';
+  return `
+
+<nur_kapitel>
+${_knownList(nur)}
+</nur_kapitel>
+Erfasse in DIESEM Durchgang nur Ereignisse, die in den Kapiteln aus <nur_kapitel> erzählt werden (massgeblich ist, wo die Stelle steht, nicht wann das Ereignis spielt). Ereignisse aus anderen Kapiteln weglassen – sie werden in einem anderen Durchgang erfasst.`;
+}
+
+export function buildExtraktionEventsPassPrompt(bookName, figuren, chText, opts = {}) {
   const namen = (figuren || []).map(f => f && f.name).filter(Boolean);
   const namenListe = namen.length ? namen.map(n => `- ${n}`).join('\n') : '(keine)';
   const textBlock = chText == null
@@ -101,7 +132,7 @@ Extrahiere aus dem Buch «${bookName}» AUSSCHLIESSLICH die Lebensereignisse der
 
 <figuren>
 ${namenListe}
-</figuren>
+</figuren>${buildErzaehlerBlock(opts)}${_nurKapitelBlock(opts)}
 
 Verwende im Feld figur_name AUSSCHLIESSLICH die kanonischen Namen aus dieser Liste (exakt wie dort geschrieben) – sonst wird das Ereignis beim ID-Mapping verworfen. Der Text ist in <kapitel pfad="…">-Blöcke gegliedert, darin <abschnitt titel="…">-Blöcke. Für lebensereignisse[].kapitel den «pfad» des <kapitel>-Tags, für .seite den «titel» des <abschnitt>-Tags verwenden.
 
@@ -109,7 +140,7 @@ ${textBlock}`;
 }
 
 /** Welle 4 · #11 – Pass B: nur Orte + Fakten + Szenen (Lokalmodus). */
-export function buildExtraktionOrtePassPrompt(chapterName, bookName, pageCount, chText, katalogBlock = null) {
+export function buildExtraktionOrtePassPrompt(chapterName, bookName, pageCount, chText, katalogBlock = null, opts = {}) {
   const isSinglePass = chapterName === 'Gesamtbuch';
   const scope = isSinglePass ? `dem Buch «${bookName}»` : `dem Kapitel «${chapterName}» des Buchs «${bookName}»`;
   const kapitelNote = isSinglePass
@@ -123,7 +154,7 @@ export function buildExtraktionOrtePassPrompt(chapterName, bookName, pageCount, 
 Extrahiere aus ${scope} AUSSCHLIESSLICH: alle Schauplätze, alle Musikstücke/Songs${faktenPart} und alle Szenen. Figuren-Stammdaten nicht – die sind separat erfasst. In Szenen und Songs nur Figurennamen/IDs als Referenz nennen.
 </aufgabe>
 
-${kapitelNote}${buildKatalogAnkerBlock(katalogBlock)}
+${kapitelNote}${buildKatalogAnkerBlock(katalogBlock)}${buildErzaehlerBlock(opts)}
 
 ${textBlock}`;
 }
@@ -151,7 +182,9 @@ function _numberedList(items) {
  *  samt Verweis-Regel für die Szenen eines Gap-/Backfill-Passes. `neueOrte`: ob der Pass
  *  zusätzlich neue Orte (mit eigener id) anlegen darf. */
 // Position einer nachgezogenen Szene: eine Zahl statt eines Zitats — kostet ein Token.
-const _SZENE_NACH_RULE = 'szenen[].nach: Nummer der erfassten Szene aus der Liste, HINTER der die neue Szene im Text spielt (0 = vor allen Szenen ihres Kapitels). Mehrere neue Szenen hinter derselben Nummer in Leserichtung ausgeben.';
+// Das Feld steht in keinem Format-Beispiel des System-Prompts (der Erstdurchgang braucht es
+// nicht) — darum hier ausdrücklich als Pflicht mit Beispiel; ohne das liess das Modell es weg.
+const _SZENE_NACH_RULE = 'szenen[].nach (Pflichtfeld, Zahl, zusätzlich zu den Feldern des Schemas oben): Nummer der erfassten Szene aus der Liste, HINTER der die neue Szene im Text spielt (0 = vor allen Szenen ihres Kapitels). Die Liste nennt zu jeder Szene «Kapitel › Abschnitt» – wähle die letzte Szene vor der neuen in Leserichtung, im selben oder einem früheren Abschnitt. Mehrere neue Szenen hinter derselben Nummer in Leserichtung ausgeben. Beispiel: { "seite": "…", "kapitel": "…", "titel": "…", "nach": 4, … }';
 
 function _ortRefsBlock(orteLines, neueOrte = false) {
   return `<bekannte_schauplaetze>
@@ -164,14 +197,14 @@ szenen[].orte_refs: Kennungen aus <bekannte_schauplaetze> (z.B. «bek_3»)${neue
 /** Gap-Pass A1: fehlende Figuren-Stammdaten (OHNE Lebensereignisse – die zieht der
  *  E-Pass über die finale Figurenliste nach). Reuse von SYSTEM_KOMPLETT_FIGUREN_STAMM_BLOCKS
  *  + SCHEMA_KOMPLETT_FIGUREN_STAMM. */
-export function buildFigurenStammGapPrompt(bookName, knownNames) {
+export function buildFigurenStammGapPrompt(bookName, knownNames, opts = {}) {
   return `<aufgabe>
 Du hast das Buch «${bookName}» bereits einmal nach Figuren durchsucht. Unten steht die Liste der bereits erfassten Figuren. Durchsuche den Buchtext (im System-Prompt oben) GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Figuren aus, die in dieser Liste FEHLEN – besonders Nebenfiguren, nur kurz auftretende oder einmal erwähnte Personen mit eigenem Namen. Für jede neue Figur dieselben Stammdaten (OHNE Beziehungen, OHNE Lebensereignisse) wie im Erstdurchgang. Figuren, die bereits in der Liste stehen, NICHT erneut ausgeben. Wenn keine weitere Figur existiert: leeres figuren-Array.
 </aufgabe>
 
 <bereits_erfasste_figuren>
 ${_knownList(knownNames)}
-</bereits_erfasste_figuren>
+</bereits_erfasste_figuren>${buildErzaehlerBlock(opts)}
 
 Der Text ist in <kapitel pfad="…">-Blöcke gegliedert, darin <abschnitt titel="…">-Blöcke. Für kapitel[].name: exakt aus dem «pfad» des <kapitel>-Tags entnehmen.
 
@@ -181,14 +214,16 @@ Der Text ist in <kapitel pfad="…">-Blöcke gegliedert, darin <abschnitt titel=
 /** Gap-Pass B: fehlende Schauplätze. Reuse von SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS +
  *  SCHEMA_KOMPLETT_ORTE_PASS. songs/szenen dürfen leer bleiben – im Job wird nur
  *  das orte-Array additiv vereinigt. */
-export function buildOrteGapPrompt(bookName, knownNames) {
+export function buildOrteGapPrompt(bookName, knownNames, opts = {}) {
   return `<aufgabe>
 Du hast das Buch «${bookName}» bereits einmal nach Schauplätzen durchsucht. Unten die bereits erfassten Schauplätze. Durchsuche den Buchtext (im System-Prompt oben) GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Schauplätze aus, die in dieser Liste FEHLEN – auch nur kurz erwähnte oder einmalige Orte. Schauplätze, die bereits in der Liste stehen, NICHT erneut ausgeben. songs und szenen als leere Arrays zurückgeben (in diesem Pass nicht gefragt). Wenn kein weiterer Schauplatz existiert: leeres orte-Array.
 </aufgabe>
 
 <bereits_erfasste_schauplaetze>
 ${_knownList(knownNames)}
-</bereits_erfasste_schauplaetze>
+</bereits_erfasste_schauplaetze>${buildErzaehlerBlock(opts)}
+
+teil_von: die id eines in dieser Antwort neu erfassten Orts oder der Name eines schon erfassten Orts, exakt wie in <bereits_erfasste_schauplaetze>; leer, wenn kein umgebender Ort erfasst ist.
 
 Der Text ist in <kapitel pfad="…">-Blöcke gegliedert. Für alle Kapitel-Felder den Namen aus dem «pfad» des <kapitel>-Tags entnehmen, in dem die Stelle steht.
 
@@ -198,14 +233,14 @@ Der Text ist in <kapitel pfad="…">-Blöcke gegliedert. Für alle Kapitel-Felde
 /** Gap-Pass C: fehlende Welt-/Kontinuitätsfakten. Reuse von SYSTEM_KOMPLETT_FAKTEN_PASS_BLOCKS
  *  + SCHEMA_KOMPLETT_FAKTEN_PASS. Die bereits erfassten Fakten werden als kompakte
  *  «subjekt: fakt»-Liste mitgegeben, damit das Modell sie NICHT erneut ausgibt. */
-export function buildFaktenGapPrompt(bookName, knownFacts) {
+export function buildFaktenGapPrompt(bookName, knownFacts, opts = {}) {
   return `<aufgabe>
 Du hast das Buch «${bookName}» bereits einmal nach Welt- und Kontinuitätsfakten durchsucht. Unten die bereits erfassten Fakten. Durchsuche den Buchtext (im System-Prompt oben) GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Fakten aus, die in dieser Liste FEHLEN – besonders beiläufige Welt-Details, Nebenfiguren-Zustände, einmal genannte Objekte, Regeln, Zeit- oder Ortsangaben. Bereits erfasste Fakten NICHT erneut ausgeben. Wenn kein weiteres Faktum existiert: leeres fakten-Array.
 </aufgabe>
 
 <bereits_erfasste_fakten>
 ${_knownList(knownFacts)}
-</bereits_erfasste_fakten>
+</bereits_erfasste_fakten>${buildErzaehlerBlock(opts)}
 
 Im «seite»-Feld jedes Faktums den Abschnittstitel aus dem «titel» des <abschnitt>-Tags eintragen, in dem es steht (nur der Wert, ohne Tag); leer lassen wenn nicht eindeutig zuordenbar.
 
@@ -215,7 +250,7 @@ Im «seite»-Feld jedes Faktums den Abschnittstitel aus dem «titel» des <absch
 /** Gap-Pass Szenen: fehlende Szenen. Reuse von SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS +
  *  SCHEMA_KOMPLETT_ORTE_PASS. orte/songs dürfen leer bleiben – im Job wird nur das
  *  szenen-Array additiv vereinigt. */
-export function buildSzenenGapPrompt(bookName, knownScenes, knownOrteLines = []) {
+export function buildSzenenGapPrompt(bookName, knownScenes, knownOrteLines = [], opts = {}) {
   return `<aufgabe>
 Du hast das Buch «${bookName}» bereits einmal in Szenen zerlegt. Unten die bereits erfassten Szenen in Leserichtung. Durchsuche den Buchtext (im System-Prompt oben) GRÜNDLICH ERNEUT und gib AUSSCHLIESSLICH Szenen aus, die in dieser Liste FEHLEN – übergangene Handlungsabschnitte, Nebenszenen, kurze aber klar abgegrenzte Abschnitte. Bereits erfasste Szenen NICHT erneut ausgeben. orte und songs als leere Arrays zurückgeben (in diesem Pass nicht gefragt). Wenn keine weitere Szene existiert: leeres szenen-Array.
 </aufgabe>
@@ -226,7 +261,7 @@ ${_numberedList(knownScenes)}
 
 ${_SZENE_NACH_RULE}
 
-${_ortRefsBlock(knownOrteLines)}
+${_ortRefsBlock(knownOrteLines)}${buildErzaehlerBlock(opts)}
 
 Der Text ist in <kapitel pfad="…">-Blöcke gegliedert, darin <abschnitt titel="…">-Blöcke. Für szenen[].kapitel den «pfad» des <kapitel>-Tags, für szenen[].seite den «titel» des <abschnitt>-Tags verwenden (jeweils nur der Wert).
 
@@ -259,6 +294,8 @@ ${_SZENE_NACH_RULE}
 Die schon erfassten Schauplätze stehen unten mit Kennung; neue Schauplätze nur ausgeben, wenn sie dort FEHLEN.
 
 ${_ortRefsBlock(known.orte, true)}
+
+orte[].teil_von: id eines in dieser Antwort neu erfassten Orts oder Kennung aus <bekannte_schauplaetze> (z.B. «bek_3»); leer, wenn kein umgebender Ort erfasst ist.
 
 Für alle Kapitel-Felder immer genau «${chapterName}» verwenden – die «titel» der <abschnitt>-Tags im Text sind Abschnittstitel, keine Kapitelnamen.
 
@@ -340,7 +377,7 @@ Der Text ist in <kapitel pfad="…">-Blöcke gegliedert. Für alle Kapitel-Felde
 /** Szenen-Backfill: für diese Kapitel wurde 0 Szenen extrahiert, obwohl sie substanziellen
  *  Text haben. Extrahiere gezielt deren Szenen. Reuse von SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS +
  *  SCHEMA_KOMPLETT_ORTE_PASS (nur das szenen-Array wird verwendet). */
-export function buildTargetedSzenenPrompt(bookName, chapterNames, knownOrteLines = []) {
+export function buildTargetedSzenenPrompt(bookName, chapterNames, knownOrteLines = [], opts = {}) {
   return `<aufgabe>
 Für die unten genannten Kapitel des Buchs «${bookName}» wurde bisher KEINE Szene erfasst, obwohl sie erzählenden Text enthalten. Zerlege JEDES dieser Kapitel in seine Handlungsabschnitte (Szenen). Nutze den Buchtext im System-Prompt. orte und songs als leere Arrays zurückgeben. Wenn ein Kapitel wirklich nur aus Exposition/Beschreibung ohne Handlungsabschnitt besteht, dafür keine Szene ausgeben.
 </aufgabe>
@@ -351,7 +388,7 @@ ${_knownList(chapterNames)}
 
 Für szenen[].kapitel exakt den betreffenden Kapitelnamen (aus dem «pfad» des <kapitel>-Tags) verwenden, für szenen[].seite den «titel» des <abschnitt>-Tags (jeweils nur der Wert).
 
-${_ortRefsBlock(knownOrteLines)}
+${_ortRefsBlock(knownOrteLines)}${buildErzaehlerBlock(opts)}
 
 <text>Der Buchtext steht im System-Prompt oben.</text>`;
 }
@@ -422,7 +459,7 @@ export function buildExtraktionFaktenPassPrompt(chapterName, bookName, pageCount
 Extrahiere aus ${scope} AUSSCHLIESSLICH alle Welt-Fakten – so vollständig wie möglich. Keine Figuren-, Orte-, Song- oder Szenen-Einträge – die werden separat erfasst; dauerhafte Eigenschaften von Figuren und Orten gehören als Fakt (Kategorie «figur»/«ort») aber hierher.
 </aufgabe>
 
-${seiteNote}
+${seiteNote}${buildErzaehlerBlock(opts)}
 
 ${textBlock}`;
 }

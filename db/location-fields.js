@@ -7,8 +7,12 @@
 // `ki_<feld>` (ki_name, ki_typ, …) hält den zuletzt von der Analyse gelieferten Wert —
 // daraus stellt «Analyse-Werte übernehmen» wieder her.
 
-const LOC_MANUAL_FIELDS = Object.freeze(['name', 'typ', 'beschreibung', 'stimmung', 'land']);
-const KI_COL = Object.freeze(Object.fromEntries(LOC_MANUAL_FIELDS.map(f => [f, 'ki_' + f])));
+// `parent` ist der Elternort (Spalte parent_id, Analysewert ki_parent_id): die Analyse setzt
+// ihn, bis der Autor die Hierarchie des Orts selbst entscheidet (auch «kein Elternort»).
+const LOC_MANUAL_FIELDS = Object.freeze(['name', 'typ', 'beschreibung', 'stimmung', 'land', 'parent']);
+// Feld → Spalte des Werts bzw. des letzten Analysewerts.
+const FIELD_COL = Object.freeze(Object.fromEntries(LOC_MANUAL_FIELDS.map(f => [f, f === 'parent' ? 'parent_id' : f])));
+const KI_COL = Object.freeze(Object.fromEntries(LOC_MANUAL_FIELDS.map(f => [f, f === 'parent' ? 'ki_parent_id' : 'ki_' + f])));
 
 // Liest `manual_fields` einer Zeile als Set. Altbestand/Bundle ohne Spalte: das
 // Zeilen-Flag `manually_edited` schützt dann alle Felder.
@@ -30,4 +34,4 @@ function serializeManualFields(set) {
   return arr.length ? JSON.stringify(arr) : null;
 }
 
-module.exports = { LOC_MANUAL_FIELDS, KI_COL, manualFieldSet, serializeManualFields };
+module.exports = { LOC_MANUAL_FIELDS, FIELD_COL, KI_COL, manualFieldSet, serializeManualFields };

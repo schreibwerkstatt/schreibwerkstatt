@@ -19,21 +19,22 @@ const { getContextConfigFor, providerClass } = require('../../../../lib/ai');
 const { komplettMaxTokens } = require('./tokens');
 const { extractMultiPass } = require('./extraktion/multi-pass');
 const { resolveSinglePassFakten } = require('./extraktion/fakten-pass');
+const { runEventsPassBatched, runRelationsPassBatched } = require('./extraktion/figuren-passes');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const {
-  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen,
+  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
+  gapSzeneKey, gapPlacementText, resolveOrtTeilVon,
 } = require('../szenen-ort-refs');
 
-/** Teilt ein Array in Gruppen der Grösse `size` (≥1). */
-function _chunkArray(arr, size) {
-  const n = Math.max(1, size | 0);
+/** Namen der Ich-Erzählstimme(n) aus der Figurenliste (`ist_erzaehler`, A1). Die Pässe
+ *  nach A1 nennen sie damit beim Namen (prompts …/messages.js#buildErzaehlerBlock). */
+function erzaehlerNamen(figuren) {
   const out = [];
-  for (let i = 0; i < (arr || []).length; i += n) out.push(arr.slice(i, i + n));
+  for (const f of figuren || []) {
+    const n = f?.ist_erzaehler === true ? String(f.name || '').trim() : '';
+    if (n && !out.includes(n)) out.push(n);
+  }
   return out;
-}
-
-function _phase1Concurrency() {
-  return Math.max(1, parseInt(appSettings.get('ai.claude.phase1_concurrency'), 10) || 4);
 }
 
 /**
@@ -103,6 +104,7 @@ async function runCompletenessGap(ctx, {
 async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren, passB, faktenFailed }) {
   const { bookName, prompts, sys, log } = ctx;
   const completenessPasses = ctx.completenessPasses || 0;
+  const eOpts = { erzaehler: ctx.erzaehler };
   // Known-Listen VOR dem Fan-out kapseln; die additiven Merges laufen danach sequenziell (pure JS).
   const knownOrte = passB.orte || [];
   const knownFakten = passB.fakten || [];
@@ -111,14 +113,14 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
   // freie Namen — die Orte-Gap läuft parallel und kennt sie noch nicht.
   const orteRefs = knownOrtRefs(knownOrte);
   const faktKey = (f) => `${f.subjekt || ''}: ${f.fakt || ''}`;
-  const szeneKey = (s) => `${s.titel || ''} (${s.kapitel || ''})`;
+  const szeneKey = gapSzeneKey;
   const gapConcurrency = Math.max(1, parseInt(appSettings.get('ai.claude.phase1_concurrency'), 10) || 4);
   const noGap = () => [];
   const [figRes, orteRes, faktenRes, szenenRes] = await settledAll([
     stammFiguren.length > 0 ? () => runCompletenessGap(ctx, {
       label: 'Single-Pass Figuren', statusText: 'job.phase.completenessFiguren',
       knownNames: stammFiguren.flatMap(f => [f.name, f.kurzname]),
-      buildPrompt: (known) => prompts.buildFigurenStammGapPrompt(bookName, known),
+      buildPrompt: (known) => prompts.buildFigurenStammGapPrompt(bookName, known, eOpts),
       systemBlocks: [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FIGUREN_STAMM_BLOCKS, '1h')],
       schema: prompts.SCHEMA_KOMPLETT_FIGUREN_STAMM,
       extractItems: (r) => r?.figuren,
@@ -127,7 +129,7 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     () => runCompletenessGap(ctx, {
       label: 'Single-Pass Orte', statusText: 'job.phase.completenessOrte',
       knownNames: knownOrte.map(o => o.name),
-      buildPrompt: (known) => prompts.buildOrteGapPrompt(bookName, known),
+      buildPrompt: (known) => prompts.buildOrteGapPrompt(bookName, known, eOpts),
       systemBlocks: [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       schema: prompts.SCHEMA_KOMPLETT_ORTE_PASS,
       extractItems: (r) => r?.orte,
@@ -139,7 +141,7 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     !faktenFailed ? () => runCompletenessGap(ctx, {
       label: 'Single-Pass Fakten', statusText: 'job.phase.completenessFakten',
       knownNames: knownFakten.map(faktKey),
-      buildPrompt: (known) => prompts.buildFaktenGapPrompt(bookName, known),
+      buildPrompt: (known) => prompts.buildFaktenGapPrompt(bookName, known, eOpts),
       systemBlocks: [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FAKTEN_PASS_BLOCKS, '1h')],
       schema: prompts.SCHEMA_KOMPLETT_FAKTEN_PASS,
       extractItems: (r) => r?.fakten,
@@ -149,7 +151,7 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     () => runCompletenessGap(ctx, {
       label: 'Single-Pass Szenen', statusText: 'job.phase.completenessSzenen',
       knownNames: knownSzenen.map(szeneKey),
-      buildPrompt: (known) => prompts.buildSzenenGapPrompt(bookName, known, orteRefs.lines),
+      buildPrompt: (known) => prompts.buildSzenenGapPrompt(bookName, known, orteRefs.lines, eOpts),
       systemBlocks: [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       schema: prompts.SCHEMA_KOMPLETT_ORTE_PASS,
       extractItems: (r) => r?.szenen,
@@ -177,6 +179,9 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     log.info(`Completeness: +${freshFig.length} Figuren ergänzt (gesamt ${stammFiguren.length}).`);
   }
   if (freshOrte.length) {
+    // teil_von: id derselben Antwort (vor der Neu-Nummerierung) oder Name eines schon
+    // erfassten Orts aus der Gap-Liste.
+    resolveOrtTeilVon(freshOrte, answerOrtRefMap(freshOrte));
     // Frische, kollisionsfreie ort_ids (Gap-Output beginnt wieder bei ort_1 →
     // Kollision mit dem Erst-Pass; Phase 3 Single-Pass behält explizite ids bei →
     // sonst UNIQUE(book_id, loc_id, user_email)-Verletzung beim Speichern).
@@ -194,71 +199,13 @@ async function runSinglePassCompletenessGaps(ctx, { bookSystemBlock, claudeExtra
     resolveSzenenOrtRefs(freshSzenen, orteRefs.map);
     // Die Gap-Liste zeigte die bekannten Szenen und danach die neuen in Fundreihenfolge.
     anchorGapSzenen(freshSzenen, knownSzenen.concat(freshSzenen));
-    passB.szenen = placeGapSzenen(knownSzenen.slice(), freshSzenen);
-    log.info(`Completeness: +${freshSzenen.length} Szenen ergänzt (gesamt ${passB.szenen.length}).`);
+    const stats = {};
+    passB.szenen = placeGapSzenen(knownSzenen.slice(), freshSzenen,
+      { pageOrder: pageOrderFromGroups(ctx.groups, ctx.groupOrder), stats });
+    log.info(`Completeness: +${freshSzenen.length} Szenen ergänzt (gesamt ${passB.szenen.length}; `
+      + `eingereiht ${gapPlacementText(stats)}).`);
   }
   return { stammFiguren, passB, gapFailed };
-}
-
-/**
- * E-Pass (Lebensereignisse) über die finale Figurenliste – bei grossen Casts in Batches
- * (ai.komplett.figure_batch_size) parallel, damit nicht ALLE Biografien in einem Output ums
- * max_tokens-Budget konkurrieren (grösster Truncation-Kandidat). ≤ batchSize → 1 Call
- * (heutiges Verhalten). Alle Batches lesen denselben gecachten Buchtext-Block. Non-fatal:
- * gescheiterte Batches → `failed=true` (Cache-Skip), erfolgreiche Batches werden trotzdem
- * angewendet (kein Totalverlust). Gibt `{ assignments, failed, batches }`.
- */
-async function runEventsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren }) {
-  const { jobId, bookName, call, tok, log, prompts, sys, extractTier } = ctx;
-  const batches = _chunkArray(stammFiguren, ctx.figureBatchSize || 20);
-  const multi = batches.length > 1;
-  const settled = await settledAll(batches.map((batch, bi) => () => retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildExtraktionEventsPassPrompt(bookName, batch, null),
-    [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_EVENTS_PASS_BLOCKS, '1h')],
-    null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_EVENTS, extractTier,
-  ), { log, label: `Single-Pass Lebensereignisse (E)${multi ? ` Batch ${bi + 1}/${batches.length}` : ''}` })),
-    (multi ? { concurrency: _phase1Concurrency() } : {}));
-  const assignments = [];
-  let failed = false;
-  for (const r of settled) {
-    // Ohne assignments-Feld ist die Antwort nicht die verlangte — als Teilfehler werten,
-    // sonst gälte der Batch als «Figuren ohne Ereignisse» und würde gecacht.
-    if (r.status === 'fulfilled' && Array.isArray(r.value?.assignments)) assignments.push(...r.value.assignments);
-    else failed = true;
-  }
-  return { assignments, failed, batches: batches.length };
-}
-
-/**
- * A2-Pass (Beziehungen) über die finale Figurenliste. ≤ batchSize → 1 Call mit voller Liste
- * (heutiges Verhalten). Grössere Casts: per «von»-Scope batchen – jeder Call sieht die VOLLE
- * Figurenliste (damit «zu» auflösbar bleibt), gibt aber nur Beziehungen aus, deren «von» im
- * Batch liegt → kleinerer Output pro Call. Paar-Dedup übernimmt mergeBeziehungenIntoFiguren
- * (unabhängig von der Batch-Reihenfolge). Non-fatal (Cache-Skip bei Teilfehler). Gibt
- * `{ flatBz, failed, batches }`.
- */
-async function runRelationsPassBatched(ctx, { bookSystemBlock, claudeExtractCap, stammFiguren }) {
-  const { jobId, bookName, call, tok, log, prompts, sys, extractTier } = ctx;
-  const batchSize = Math.max(1, ctx.figureBatchSize || 20);
-  const single = stammFiguren.length <= batchSize;
-  const batches = single ? [stammFiguren] : _chunkArray(stammFiguren, batchSize);
-  const settled = await settledAll(batches.map((batch, bi) => () => retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildFigurenBeziehungenExtraktionPrompt(
-      bookName, single ? batch : stammFiguren, null, single ? null : batch.map(f => f.name).filter(Boolean)),
-    [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_FIGUREN_BLOCKS, '1h')],
-    // Extraktions-Tier wie A1/B/C/E: der Cache ist pro Modell, und ein anderer Effort
-    // kann je nach Modell den System-Cache brechen — auf einem eigenen Tier schriebe
-    // jeder A2-Batch das ganze Buch neu in den 1h-Cache, statt ihn zu lesen.
-    null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_BEZIEHUNGEN, extractTier,
-  ), { log, label: `Single-Pass Beziehungen (A2)${single ? '' : ` Batch ${bi + 1}/${batches.length}`}` })),
-    (batches.length > 1 ? { concurrency: _phase1Concurrency() } : {}));
-  const flatBz = [];
-  let failed = false;
-  for (const r of settled) {
-    if (r.status === 'fulfilled' && Array.isArray(r.value?.beziehungen)) flatBz.push(...r.value.beziehungen);
-    else failed = true;
-  }
-  return { flatBz, failed, batches: batches.length };
 }
 
 /**
@@ -291,7 +238,7 @@ async function runSceneBackfill(ctx, { bookSystemBlock, claudeExtractCap, passB 
   let res;
   try {
     res = await retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildTargetedSzenenPrompt(bookName, targets, orteRefs.lines),
+      prompts.buildTargetedSzenenPrompt(bookName, targets, orteRefs.lines, { erzaehler: ctx.erzaehler }),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
       null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_ORTE_PASS, gapTier,
     ), { log, label: 'Szenen-Backfill' });
@@ -336,25 +283,16 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   // Fakten als eigener Call (C): volle Modell-Aufmerksamkeit auf dichte Faktenerfassung
   // statt im 4-Array-Orte-Pass um Output-Budget zu konkurrieren.
   const bookSystemBlock = buildBookBlock(bookName, pageContents.length, fullBookText);
-  const [stammRes, orteRes, faktenRes] = await settledAll([
+  // A1 zuerst und allein: schreibt den 1h-bookSystemBlock-Cache, den B/C (und das
+  // nachgelagerte A2/P8) lesen, und liefert die Ich-Erzählstimme, die B/C beim Namen
+  // nennen sollen. Ein Fehler in A1 ist fatal (siehe unten) — B/C laufen dann nicht.
+  const [stammRes] = await settledAll([
     () => retryOnTransientAi(() => call(jobId, tok,
       prompts.buildExtraktionFigurenStammPrompt('Gesamtbuch', bookName, pageContents.length, null, ctx.katalogBlock),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FIGUREN_STAMM_BLOCKS, '1h')],
       12, 20, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_FIGUREN_STAMM, extractTier,
     ), { log, label: 'Single-Pass Figuren-Stamm (A1)' }),
-    () => retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildExtraktionOrtePassPrompt('Gesamtbuch', bookName, pageContents.length, null, ctx.katalogBlock),
-      [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
-      12, 20, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_ORTE_PASS, extractTier,
-    ), { log, label: 'Single-Pass Orte/Szenen (B)' }),
-    () => retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildExtraktionFaktenPassPrompt('Gesamtbuch', bookName, pageContents.length, null),
-      [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FAKTEN_PASS_BLOCKS, '1h')],
-      12, 20, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_FAKTEN_PASS, extractTier,
-    ), { log, label: 'Single-Pass Fakten (C)' }),
-  // warmup: A1 seriell zuerst → schreibt den 1h-bookSystemBlock-Cache; B/C (und das
-  // nachgelagerte A2/P8) lesen ihn statt ihn teuer neu zu erstellen (~1× cache_creation gespart).
-  ], { warmup: true });
+  ]);
   if (stammRes.status === 'rejected') throw stammRes.reason;
   const stamm = stammRes.value || {};
   // Pflichtfeld-Check wie Phase 2 (figResult.figuren): eine schema-valide, aber
@@ -362,6 +300,20 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   // '__singlepass__' eingefroren werden (Phantom-leerer-Katalog). A1 ist hart.
   // Legitim figurenloses Buch liefert figuren:[] (Array) → passiert den Guard.
   if (!Array.isArray(stamm.figuren)) throw i18nError('job.error.figurenMissing');
+  ctx.erzaehler = erzaehlerNamen(stamm.figuren);
+  const eOpts = { erzaehler: ctx.erzaehler };
+  const [orteRes, faktenRes] = await settledAll([
+    () => retryOnTransientAi(() => call(jobId, tok,
+      prompts.buildExtraktionOrtePassPrompt('Gesamtbuch', bookName, pageContents.length, null, ctx.katalogBlock, eOpts),
+      [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, '1h')],
+      12, 20, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_ORTE_PASS, extractTier,
+    ), { log, label: 'Single-Pass Orte/Szenen (B)' }),
+    () => retryOnTransientAi(() => call(jobId, tok,
+      prompts.buildExtraktionFaktenPassPrompt('Gesamtbuch', bookName, pageContents.length, null, eOpts),
+      [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FAKTEN_PASS_BLOCKS, '1h')],
+      12, 20, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_FAKTEN_PASS, extractTier,
+    ), { log, label: 'Single-Pass Fakten (C)' }),
+  ]);
   // Orte/Szenen-Pass nicht still degradieren: ein durch Call-Fehler leerer
   // Katalog würde unter '__singlepass__' gecacht und bei jedem Folgelauf als
   // HIT geliefert (Phantom-Erfolg), bis eine Seitenedition die Signatur ändert.
@@ -373,6 +325,7 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
   // als «Buch ohne Orte/Szenen» gecacht. Ein legitim leeres Buch liefert [].
   if (!Array.isArray(passB.orte) || !Array.isArray(passB.szenen)) throw i18nError('job.error.extractFieldMissing', { label: 'B' });
   const droppedRefs = resolveSzenenOrtRefs(passB.szenen, answerOrtRefMap(passB.orte));
+  resolveOrtTeilVon(passB.orte, answerOrtRefMap(passB.orte));
   if (droppedRefs) log.warn(`Single-Pass B: ${droppedRefs} Szenen-Ortsverweis(e) ohne Ort in der Antwort verworfen.`);
   // Fakten-Pass (C): nicht fatal, abgeschnitten → kapitelgruppenweise Rettung
   // (./extraktion/fakten-pass.js). Ein Ausfall hinterlässt leere Fakten + Warnung.
@@ -393,6 +346,7 @@ async function extractSinglePassSplit(ctx, { claudeExtractCap }) {
       bookSystemBlock, claudeExtractCap, stammFiguren, passB, faktenFailed: failed.fakten,
     }));
     if (gapFailed) failed.gaps = true;
+    ctx.erzaehler = erzaehlerNamen(stammFiguren);
   }
 
   // Szenen-Backfill (#3), gegated + non-fatal. Mutiert workingB, das anschliessend gecacht
@@ -453,6 +407,7 @@ async function extractSinglePassLocal(ctx, { callExtract }) {
     prompts.buildExtraktionKomplettChapterPrompt('Gesamtbuch', bookName, pageContents.length, fullBookText, ctx.katalogBlock),
     sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS, 12, 28, 16000, prompts.SCHEMA_KOMPLETT_EXTRAKTION);
   if (Array.isArray(r?.szenen)) resolveSzenenOrtRefs(r.szenen, answerOrtRefMap(r.orte));
+  if (Array.isArray(r?.orte)) resolveOrtTeilVon(r.orte, answerOrtRefMap(r.orte));
   return {
     passA: { figuren: r?.figuren, assignments: r?.assignments },
     passB: { orte: r?.orte, songs: r?.songs, fakten: r?.fakten, szenen: r?.szenen },
@@ -622,4 +577,4 @@ async function runPhase1(ctx) {
   return chapters;
 }
 
-module.exports = { runPhase1 };
+module.exports = { runPhase1, erzaehlerNamen, _extractSinglePassSplit: extractSinglePassSplit };

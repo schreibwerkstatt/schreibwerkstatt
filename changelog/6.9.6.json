@@ -1,0 +1,36 @@
+{
+  "version": "6.9.6",
+  "date": "2026-11-29",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Schauplätze: Die Komplettanalyse ordnet jeden Ort jetzt dem Ort zu, in dem er liegt – der Raum dem Gebäude, das Gebäude der Stadt. Was du selbst unter «Liegt in» festlegst, bleibt erhalten.",
+      "en": "Locations: the full analysis now places each location inside the one that contains it – the room in its building, the building in its city. Whatever you set yourself under “Located in” stays as it is."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse bei Büchern in Ich-Form: Orte, Fakten, Szenen und Ereignisse nennen die erzählende Figur jetzt beim Namen statt «der Erzähler».",
+      "en": "Full analysis for first-person books: locations, facts, scenes and events now call the narrating character by name instead of “the narrator”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Bei Büchern mit vielen Figuren ist die Analyse schneller fertig. Bei sehr langen Büchern gehen die Ereignisse der Hauptfigur nicht mehr verloren.",
+      "en": "Full analysis: books with many characters finish faster. In very long books, the main character's events are no longer lost."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Lektorat: Die Abschnitte werden jetzt Kapitel für Kapitel in Lesereihenfolge geprüft, statt über alle Kapitel gemischt.",
+      "en": "Book proofreading: sections are now checked chapter by chapter in reading order instead of mixed across all chapters."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bearbeitungsstand: Das Angebot, den Stand als Fassung zu speichern, kommt nur noch, wenn das ganze Buch fertig ist. Bei kurzen Kapiteln tauchte es vorher ständig auf.",
+      "en": "Editing status: the offer to save the current state as a version now only appears once the whole book is finished. With short chapters it used to pop up all the time."
+    },
+    {
+      "kind": "behoben",
+      "de": "Szenen: Nachträglich gefundene Szenen standen manchmal am Ende des Kapitels statt an ihrer Stelle im Text. Sie erscheinen jetzt in der richtigen Reihenfolge.",
+      "en": "Scenes: scenes found in a second pass sometimes ended up at the end of the chapter instead of at their place in the text. They now appear in the right order."
+    }
+  ]
+}

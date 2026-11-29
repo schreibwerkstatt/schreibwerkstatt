@@ -106,12 +106,17 @@ async function runBatchCheckJob(jobId, bookId, userEmail, chapterId = null, { sk
     const chapterNameById = Object.fromEntries(
       listChaptersForBook(parseInt(bookId, 10)).map(r => [String(r.chapter_id), r.chapter_name]));
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
-    let pages = await contentStore.listPages(bookId).catch(e => { throw contentHttpError(e); });
-    if (chapterId != null) {
-      const outline = await contentStore.bookOutline(bookId).catch(e => { throw contentHttpError(e); });
-      const byId = new Map(pages.map(p => [p.id, p]));
-      pages = contentStore.chapterPages(outline, chapterId).map(n => byId.get(n.id)).filter(Boolean);
-    }
+    // Lesereihenfolge des Seitenbaums, auch buchweit: `listPages` sortiert nach
+    // der kapitellokalen `position` und mischte so die Kapitel.
+    const [allPages, outline] = await Promise.all([
+      contentStore.listPages(bookId),
+      contentStore.bookOutline(bookId),
+    ]).catch(e => { throw contentHttpError(e); });
+    const byId = new Map(allPages.map(p => [p.id, p]));
+    const outlinePages = chapterId != null
+      ? contentStore.chapterPages(outline, chapterId)
+      : outline.filter(n => n.type === 'page');
+    let pages = outlinePages.map(n => byId.get(n.id)).filter(Boolean);
     // Bearbeitungsstand (docs/bearbeitungsstand.md): final markierte, seither
     // unveraenderte Abschnitte ueberspringen — der Autor hat sie abgeschlossen,
     // eine erneute Pruefung kostet nur. Seither bearbeitete laufen wieder mit.

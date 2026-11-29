@@ -88,6 +88,7 @@ export function buildLocationsConsolidationPrompt(bookName, chapterOrte, figuren
       `- ${o.name} (${o.typ || 'andere'}): ${o.beschreibung || ''}` +
       (o.land ? ` | Land: ${o.land}` : '') +
       (o.stimmung ? ` | Stimmung: ${o.stimmung}` : '') +
+      (o.teil_von_name ? ` | Teil von: ${o.teil_von_name}` : '') +
       (o.figuren_namen?.length ? ` | Figuren: ${o.figuren_namen.join(', ')}` : '') +
       (o.kapitel?.length ? ` | Kapitel: ` + o.kapitel.map(k => (typeof k === 'string' ? k : k.name)).join(', ') : '')
     ).join('\n')
@@ -110,6 +111,7 @@ Konsolidierungs-Regeln:
 - kapitel: Alle Kapitel der zusammengeführten Orte beibehalten (Union der Arrays, Duplikate entfernen) – ein in mehreren Kapiteln vorkommender Ort behält ALLE seine Kapitel.
 - figuren_namen: Figuren-Namenslisten der zusammengeführten Orte vereinen (gleicher Name nur einmal); Klarnamen exakt wie in der bekannten Figurenliste.
 - beschreibung/stimmung: bei Merge die Informationen zusammenführen und die präziseste/reichste Formulierung wählen.
+- teil_von: die id des umgebenden Orts in DEINER Ausgabe – die Kapitelanalysen nennen ihn als «Teil von» (Name); ist er dort in einen anderen Ort aufgegangen, dessen id.
 - Gleicher Name, aber klar verschiedene Orte (z.B. zwei verschiedene Gasthäuser «zum Löwen», zwei Städte gleichen Namens) bleiben getrennte Einträge.
 - Hierarchisch verschachtelte Orte (Raum in Gebäude in Stadt) nur zusammenführen, wenn der Text sie tatsächlich gleichsetzt – sonst als eigenständige Schauplätze behalten.
 - Keinen Schauplatz der Eingabe weglassen: jeder steht entweder als eigener Eintrag in der Ausgabe oder ist in einen anderen Schauplatz zusammengeführt.

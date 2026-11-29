@@ -108,6 +108,8 @@ const _ortSchemaWith = (arr) => _obj({
   land: _str,
   erste_erwaehnung: _str,
   stimmung: _str,
+  // Elternort: id eines Orts derselben Antwort (szenen-ort-refs.js#resolveOrtTeilVon).
+  teil_von: _str,
   kapitel: arr(_obj({ name: _str, haeufigkeit: _num }), 'kapitel'),
   figuren_namen: arr(_str, 'namen'),
 });

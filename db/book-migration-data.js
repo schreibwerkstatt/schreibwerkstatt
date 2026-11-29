@@ -325,11 +325,10 @@ function restoreAnalysis(bookId, data, ctx) {
     locMap.set(r.id, res.lastInsertRowid);
   }
   // Hierarchie erst nach allen Inserts: der Elternort kann später im Export stehen.
-  const setLocParent = db.prepare('UPDATE locations SET parent_id = ? WHERE id = ?');
-  for (const r of arr('locations')) {
-    const pid = r.parent_id != null ? locMap.get(r.parent_id) : null;
-    if (pid) setLocParent.run(pid, locMap.get(r.id));
-  }
+  const setLocParent = db.prepare('UPDATE locations SET parent_id = ?, ki_parent_id = ? WHERE id = ?');
+  const remapLoc = (id) => (id != null ? locMap.get(id) ?? null : null);
+  // Elternort des Autors bzw. der Analyse und letzter Analyse-Elternort (ki_parent_id).
+  for (const r of arr('locations')) setLocParent.run(remapLoc(r.parent_id), remapLoc(r.ki_parent_id), locMap.get(r.id));
 
   const insLf = db.prepare('INSERT OR IGNORE INTO location_figures (location_id,figure_id) VALUES (?,?)');
   for (const r of arr('locationFigures')) {

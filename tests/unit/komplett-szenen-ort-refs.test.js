@@ -6,7 +6,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen,
+  answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, buildPageOrder,
 } = require('../../routes/jobs/komplett/szenen-ort-refs');
 
 test('Kennung aus derselben Antwort wird zum exakten Ortsnamen — auch bei gleichnamigen Räumen', () => {
@@ -46,6 +46,59 @@ test('Nachgezogene Szenen landen hinter ihrem Anker, nicht am Kapitelende', () =
   assert.ok(target.every(s => !('nach' in s) && !('nach_titel' in s) && !('nach_start' in s)));
 });
 
+// Prod-Lauf «Ohne Geld» (29.11.2026): drei Hannover-Szenen (Abschnitt 1 des Kapitels)
+// kamen ohne Anker zurück und landeten hinter den Bremen-Szenen (Abschnitte 2–3).
+test('Gap-Szene ohne Anker reiht sich nach ihrem Abschnitt ein, nicht ans Kapitelende', () => {
+  const pageOrder = buildPageOrder([
+    { kapitel: 'Berlin', seiten: ['Ohne Geld'] },
+    { kapitel: 'Nach Norden', seiten: ['Hannover', 'Ankunft in Bremen', 'Ein Eidgenosse in Bremen'] },
+  ]);
+  const h1 = { titel: 'Bekifftes Warten', kapitel: 'Nach Norden', seite: 'Hannover' };
+  const b1 = { titel: 'Vor der WG', kapitel: 'Nach Norden', seite: 'Ankunft in Bremen' };
+  const b2 = { titel: 'Bodensee-Schweizer', kapitel: 'Nach Norden', seite: 'Ein Eidgenosse in Bremen' };
+  const target = [{ titel: 'Obdachlos', kapitel: 'Berlin', seite: 'Ohne Geld' }, h1, b1, b2];
+  const h2 = { titel: 'Ankunft in Hannover', kapitel: 'Nach Norden', seite: 'Hannover' };
+  const h3 = { titel: 'Brainware-Frau', kapitel: 'Nach Norden', seite: 'Hannover' };
+  const stats = {};
+  placeGapSzenen(target, [h2, h3], { pageOrder, stats });
+  assert.deepEqual(target.map(s => s.titel),
+    ['Obdachlos', 'Bekifftes Warten', 'Ankunft in Hannover', 'Brainware-Frau', 'Vor der WG', 'Bodensee-Schweizer']);
+  assert.deepEqual(stats, { abschnitt: 2 });
+});
+
+test('Gap-Szene: Anker, der dem Abschnitt widerspricht, weicht der Abschnitts-Reihenfolge', () => {
+  const pageOrder = buildPageOrder([{ kapitel: 'K', seiten: ['S1', 'S2', 'S3'] }]);
+  const a = { titel: 'A', kapitel: 'K', seite: 'S1' };
+  const c = { titel: 'C', kapitel: 'K', seite: 'S3' };
+  // Anker «C» (S3), Szene steht aber in S2 → gehört vor C.
+  const x = { titel: 'x', kapitel: 'K', seite: 'S2', nach_titel: 'C' };
+  // Anker «A» (S1) für eine S1-Szene ist stimmig → bleibt Anker.
+  const y = { titel: 'y', kapitel: 'K', seite: 'S1', nach_titel: 'A' };
+  const target = [a, c];
+  const stats = {};
+  placeGapSzenen(target, [x, y], { pageOrder, stats });
+  assert.deepEqual(target.map(s => s.titel), ['A', 'y', 'x', 'C']);
+  assert.deepEqual(stats, { anker: 1, abschnitt: 1 });
+});
+
+test('Gap-Szene: Abschnitt ohne bekannte Szenen im Kapitel → vor die erste spätere Szene', () => {
+  const pageOrder = buildPageOrder([{ kapitel: 'K1', seiten: ['A'] }, { kapitel: 'K2', seiten: ['B', 'C'] }]);
+  const target = [{ titel: 'a', kapitel: 'K1', seite: 'A' }, { titel: 'c', kapitel: 'K2', seite: 'C' }];
+  const stats = {};
+  placeGapSzenen(target, [{ titel: 'b', kapitel: 'K2', seite: 'B' }], { pageOrder, stats });
+  assert.deepEqual(target.map(s => s.titel), ['a', 'b', 'c']);
+  assert.equal(stats.abschnitt, 1);
+});
+
+test('Gap-Szene ohne auflösbaren Abschnitt: Kapitelende wie bisher, gezählt', () => {
+  const pageOrder = buildPageOrder([{ kapitel: 'K', seiten: ['S1'] }]);
+  const target = [{ titel: 'A', kapitel: 'K', seite: 'S1' }, { titel: 'Z', kapitel: 'L', seite: null }];
+  const stats = {};
+  placeGapSzenen(target, [{ titel: 'x', kapitel: 'K', seite: 'Unbekannt' }], { pageOrder, stats });
+  assert.deepEqual(target.map(s => s.titel), ['A', 'x', 'Z']);
+  assert.deepEqual(stats, { ende: 1 });
+});
+
 test('Titel-Anker überlebt den Cache: andere Liste im Folgelauf, gleiche Einreihung', () => {
   const x = { titel: 'x', kapitel: 'K1', nach: 2 };
   anchorGapSzenen([x], [{ titel: 'A', kapitel: 'K1' }, { titel: 'B', kapitel: 'K1' }]);
@@ -53,4 +106,19 @@ test('Titel-Anker überlebt den Cache: andere Liste im Folgelauf, gleiche Einrei
   const target = [{ titel: 'Neu', kapitel: 'K1' }, { titel: 'A', kapitel: 'K1' }, { titel: 'B', kapitel: 'K1' }, { titel: 'C', kapitel: 'K1' }];
   placeGapSzenen(target, [cached]);
   assert.deepEqual(target.map(s => s.titel), ['Neu', 'A', 'B', 'x', 'C']);
+});
+
+test('teil_von: Kennung der Antwort bzw. bek_N → Name, Klarname bleibt, Selbstbezug und Unbekanntes fallen weg', () => {
+  const { resolveOrtTeilVon } = require('../../routes/jobs/komplett/szenen-ort-refs');
+  const orte = [
+    { id: 'ort_1', name: 'Berlin', teil_von: '' },
+    { id: 'ort_2', name: 'Bahnhof Zoo', teil_von: 'ORT_1' },
+    { id: 'ort_3', name: 'Bremer WG', teil_von: 'bek_2' },
+    { id: 'ort_4', name: 'Küchenzelt', teil_von: 'Zeltdorf' },
+    { id: 'ort_5', name: 'Turm', teil_von: 'ort_5' },
+    { id: 'ort_6', name: 'Keller', teil_von: 'ort_99' },
+  ];
+  resolveOrtTeilVon(orte, answerOrtRefMap(orte), knownOrtRefs(['Hamburg', 'Bremen']).map);
+  assert.deepEqual(orte.map(o => o.teil_von_name ?? null), [null, 'Berlin', 'Bremen', 'Zeltdorf', null, null]);
+  assert.ok(orte.every(o => !('teil_von' in o)));
 });

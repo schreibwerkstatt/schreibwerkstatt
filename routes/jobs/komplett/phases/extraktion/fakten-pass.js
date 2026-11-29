@@ -26,7 +26,7 @@ async function _rescueFaktenPassSplit(ctx, { bookSystemBlock, claudeExtractCap }
   }
   log.warn(`Single-Pass Fakten-Pass (C) abgeschnitten – Rettung in ${buckets.length} Kapitelgruppen.`);
   const results = await settledAll(buckets.map((names, i) => () => retryOnTransientAi(() => call(jobId, tok,
-    prompts.buildExtraktionFaktenPassPrompt('Gesamtbuch', bookName, pageContents.length, null, { nurKapitel: names }),
+    prompts.buildExtraktionFaktenPassPrompt('Gesamtbuch', bookName, pageContents.length, null, { nurKapitel: names, erzaehler: ctx.erzaehler }),
     [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_FAKTEN_PASS_BLOCKS, '1h')],
     null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_FAKTEN_PASS, extractTier,
   ), { log, label: `Single-Pass Fakten (C) Teil ${i + 1}/${buckets.length}` })));
