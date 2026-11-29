@@ -12,7 +12,7 @@
 const { loadFinetuneAiCache, saveFinetuneAiCache } = require('../../../../../db/schema');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../../../lib/quote-verify');
 const appSettings = require('../../../../../lib/app-settings');
-const { aiCall, _modelName, getPrompts } = require('../../../shared');
+const { aiCall, SHORT_ANSWER_MAX_TOKENS, _modelName, getPrompts } = require('../../../shared');
 const { nameRegex } = require('../../lib/names');
 const { clipAtSentence } = require('../../lib/text');
 const { augmentConcurrency, sha1, trimInstr, pmap } = require('../../lib/augment-util');
@@ -37,7 +37,7 @@ async function cachedCall(ctx, scope, scopeKey, sig, buildPrompt, schema, expect
   let result = loadFinetuneAiCache(bookIdInt, userEmail, scope, scopeKey, sig, versionTag);
   if (result) return result;
   try {
-    result = await aiCall(jobId, tok, buildPrompt(), augmentSystem, null, null, expectedChars, 0.4, 4000, undefined, schema);
+    result = await aiCall(jobId, tok, buildPrompt(), augmentSystem, null, null, expectedChars, 0.4, SHORT_ANSWER_MAX_TOKENS, undefined, schema);
   } catch (err) {
     if (err.name === 'AbortError') throw err;
     logger.warn(`${scope}: ${scopeKey} fehlgeschlagen: ${err.message}`);

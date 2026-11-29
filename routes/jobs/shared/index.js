@@ -105,6 +105,7 @@ module.exports = {
   pageTextForAi: bookTextFormat.pageTextForAi,
 
   aiCall: ai.aiCall,
+  SHORT_ANSWER_MAX_TOKENS: ai.SHORT_ANSWER_MAX_TOKENS,
   toSystemBlocks: ai.toSystemBlocks,
   summarizeCostByPhase: ai.summarizeCostByPhase,
   formatCostByPhase: ai.formatCostByPhase,

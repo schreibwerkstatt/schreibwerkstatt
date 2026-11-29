@@ -20,7 +20,7 @@ const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  aiCall, getPrompts, getBookPrompts,
+  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents,
   groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
   chunkLimitsFor, tps, applyTierAiOverrides,
@@ -214,7 +214,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
     async function detectChunk(text, from, to) {
       const result = await aiCall(jobId, tok,
         buildSourceDetectPrompt(text, bekannteTitel, BUCH_KONTEXT, settings?.buchtyp || null),
-        systemPrompt, from, to, 2000, 0.15, 2000, undefined, SCHEMA_SOURCE_DETECT,
+        systemPrompt, from, to, 2000, 0.15, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_SOURCE_DETECT,
       );
       // Pflichtfeld: fehlt `werke`, hat der Provider nicht geantwortet wie
       // verlangt — das ist ein Fehler, kein leeres Ergebnis. Ein leeres ARRAY

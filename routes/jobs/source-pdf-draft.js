@@ -26,7 +26,7 @@ const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   createJob, enqueueJob, findActiveJobId,
-  aiCall, getPrompts, tps,
+  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, tps,
   applyTierAiOverrides,
 } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
@@ -173,7 +173,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
       updateJob(jobId, { statusText: 'job.phase.sourcePdfRead', progress: 50 });
       const result = await aiCall(jobId, tok,
         buildSourcePdfPrompt(body.slice(0, AI_HEAD_CHARS), { title: info.Title, author: info.Author }),
-        buildSourcePdfSystemPrompt(), 50, 85, 400, 0.15, 1000, undefined, SCHEMA_SOURCE_PDF,
+        buildSourcePdfSystemPrompt(), 50, 85, 400, 0.15, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_SOURCE_PDF,
       );
       // Pflichtfeld: ohne `werk` hat der Provider nicht wie verlangt geantwortet.
       if (!result || typeof result.werk !== 'object' || result.werk === null) {
