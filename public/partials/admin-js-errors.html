@@ -18,7 +18,7 @@
 
   <p class="muted-msg" x-text="$app.t('admin.jsErrors.intro')"></p>
 
-  <div x-show="jsErrorsError" class="error-msg" x-text="jsErrorsError"></div>
+  <div x-show="jsErrorsError" class="card-status card-status--error" x-text="jsErrorsError"></div>
 
   <div x-show="jsErrorsLoading && !jsErrorsList.length" x-skeleton="4" x-cloak></div>
 
@@ -27,7 +27,7 @@
       <div class="js-errors-row">
         <div class="js-errors-row-head">
           <span class="js-errors-ts" x-text="adminFmtDateTimeSec(e.created_at)"></span>
-          <span class="js-errors-kind" :class="'js-errors-kind--' + e.kind" x-text="e.kind"></span>
+          <span class="badge badge--sm js-errors-kind" :class="({ unhandledrejection: 'badge-warn', resource: 'badge-info', boot: 'badge-info js-errors-kind--boot' })[e.kind] || 'badge-err'" x-text="e.kind"></span>
           <span class="js-errors-msg truncate" x-text="e.message"></span>
           <span class="js-errors-loc" x-text="jsErrorsLoc(e)"></span>
           <button type="button" class="js-errors-view"

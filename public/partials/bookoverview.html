@@ -23,9 +23,9 @@
 
   <!-- Fehlerhinweis: mindestens ein Endpoint ist auch nach Retry ausgefallen.
        Verhindert, dass ein leeres Tile als „keine Daten" fehlgedeutet wird. -->
-  <div class="overview-notice" x-show="overviewLoadErrors.length > 0" x-cloak role="status">
+  <div class="status-banner status-banner--warn overview-notice" x-show="overviewLoadErrors.length > 0" x-cloak role="status">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
-    <span class="overview-notice-text" x-text="$app.t('overview.loadError')"></span>
+    <span class="status-banner__text" x-text="$app.t('overview.loadError')"></span>
     <button type="button" class="btn-compact" @click="loadBookOverview($store.nav.selectedBookId, { fresh: true })" :disabled="overviewLoading" x-text="$app.t('overview.refresh')"></button>
   </div>
 

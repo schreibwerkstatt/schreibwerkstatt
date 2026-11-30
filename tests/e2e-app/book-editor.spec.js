@@ -121,8 +121,8 @@ test('Find/Replace läuft über den ganzen Stream', async ({ page }) => {
   ).toBeGreaterThan(0);
 
   await card(page).locator('.book-editor-find-input--replace').fill('DEEER');
-  // .book-editor-find-btn--text: [0] = Ersetzen, [1] = Alle ersetzen (locale-frei).
-  await card(page).locator('.book-editor-find-btn--text').nth(1).click();
+  // .book-editor-find .find-btn--text: [0] = Ersetzen, [1] = Alle ersetzen (locale-frei).
+  await card(page).locator('.book-editor-find .find-btn--text').nth(1).click();
   await expect.poll(async () => (await state(page)).dirty, { timeout: 5000 }).toBeGreaterThan(0);
   await expect(card(page).locator('.book-editor-page-body').first()).toContainText('DEEER');
   guard.assertClean('Bucheditor: Find/Replace');
@@ -144,7 +144,7 @@ test('Find: Ersetzen und Neuladen springen nicht an den Buchanfang', async ({ pa
 
   // Ein Ersetzen: der Treffer fällt weg, der nächste rückt auf Index 2 nach.
   await card(page).locator('.book-editor-find-input--replace').fill('DEEER');
-  await card(page).locator('.book-editor-find-btn--text').nth(0).click();
+  await card(page).locator('.book-editor-find .find-btn--text').nth(0).click();
   await expect.poll(async () => (await data()).n, { timeout: 5000 }).toBe(before.n - 1);
   expect((await data()).i).toBe(2);
 

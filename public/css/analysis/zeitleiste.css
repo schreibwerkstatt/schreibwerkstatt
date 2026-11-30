@@ -92,7 +92,7 @@
   font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
   color: var(--color-muted);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-caps);
 }
 
 /* Aus dem Kontext abgeleitetes (unsicheres) Jahr: «ca.»-Prefix kommt aus i18n,
@@ -101,14 +101,6 @@
   font-style: italic;
   text-decoration: underline dotted;
   text-underline-offset: 2px;
-}
-
-.gz-extern-badge {
-  font-size: var(--font-size-micro);
-  font-weight: var(--fw-regular);
-  padding: var(--space-1) var(--space-6);
-  background: var(--color-err-bg);
-  color: var(--color-err-text);
 }
 
 .gz-ereignis {

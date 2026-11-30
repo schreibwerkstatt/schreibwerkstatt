@@ -36,7 +36,7 @@ test('quellen: Schlagworte setzen, filtern und als Verzeichnis exportieren', asy
   await page.locator('.sources-title', { hasText: 'Die Verwandlung' }).click();
   await page.fill('.sources-form .tag-input-field', 'Roman');
   await page.press('.sources-form .tag-input-field', 'Enter');
-  await expect(page.locator('.sources-form .tag-input-chip', { hasText: 'Roman' })).toHaveCount(1);
+  await expect(page.locator('.sources-form .chip', { hasText: 'Roman' })).toHaveCount(1);
   // Vorschlag aus der Bibliothek.
   await expect(page.locator('.sources-form .tag-input-suggestion', { hasText: 'ZHAW' })).toHaveCount(1);
   await page.locator('.sources-form-actions button.primary').click();
@@ -56,7 +56,7 @@ test('quellen: Schlagworte setzen, filtern und als Verzeichnis exportieren', asy
   await page.getByRole('button', { name: 'Exportieren', exact: true }).click();
   const panel = page.locator('.sources-export');
   await expect(panel).toBeVisible();
-  await expect(panel.locator('.export-chip')).toHaveCount(1);   // das aktuelle Buch
+  await expect(panel.locator('.chip')).toHaveCount(1);   // das aktuelle Buch
   await expect(panel.getByText('3 Quellen')).toBeVisible();
 
   // Schlagwort ZHAW waehlen → nur die beiden Kurs-Quellen.
@@ -78,8 +78,8 @@ test('quellen: Schlagworte setzen, filtern und als Verzeichnis exportieren', asy
   await expect(panel.getByText(/1 ohne DOI\/URL/)).toBeVisible();
 
   // Ganze Bibliothek (Buch abwaehlen) + BibTeX-Download mit Schlagwort-Dateiname.
-  await panel.locator('.export-chip-remove').first().click();
-  await expect(panel.locator('.export-chip', { hasText: 'Devmode' })).toHaveCount(0);
+  await panel.locator('.chip-remove').first().click();
+  await expect(panel.locator('.chip', { hasText: 'Devmode' })).toHaveCount(0);
   await fmtBox.locator('.combobox-trigger').click();
   await fmtBox.locator('.combobox-option', { hasText: 'BibTeX' }).click();
   await expect(preview).toHaveValue(/keywords = \{ZHAW\}/);

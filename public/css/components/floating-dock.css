@@ -50,7 +50,7 @@
     color: var(--dock-muted, var(--color-muted));
     cursor: pointer;
     box-shadow: var(--dock-shadow, var(--shadow-sm));
-    transition: color 0.2s, border-color 0.2s, background 0.2s;
+    transition: color var(--duration-medium), border-color var(--duration-medium), background var(--duration-medium);
   }
   .dock-btn .icon {
     width: var(--dock-icon-size, 18px);

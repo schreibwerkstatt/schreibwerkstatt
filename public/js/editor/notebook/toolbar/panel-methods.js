@@ -220,27 +220,6 @@ export const panelMethods = {
     this.$refs?.[DIALOG_REFS[kind]]?.close();
   },
 
-  // Backdrop: nur ein Klick, der auf dem Backdrop BEGANN und dort endete. Eine
-  // Textauswahl im Dialog, die neben dem Dialog losgelassen wird, erzeugt ein
-  // `click` mit dem Dialog als Ziel — das darf die Eingabe nicht verwerfen.
-  onDialogBackdropDown(e) {
-    this._dialogBackdropDown = e.target === e.currentTarget;
-  },
-
-  onDialogBackdropClick(e, kind) {
-    const startedOnBackdrop = this._dialogBackdropDown;
-    this._dialogBackdropDown = false;
-    if (!startedOnBackdrop || e.target !== e.currentTarget) return;
-    this.requestDialogClose(kind);
-  },
-
-  /** Esc im Dialog (`cancel`): mit Eingabe erst fragen. */
-  onDialogCancel(e, kind) {
-    if (!this._dialogDirty(kind)) return;
-    e.preventDefault();
-    this.requestDialogClose(kind);
-  },
-
   // ── Slash-Menü: Semantik ──────────────────────────────────────────────────
 
   /** Treffer nach Gruppen — die Listbox enthält nur `role="group"` mit

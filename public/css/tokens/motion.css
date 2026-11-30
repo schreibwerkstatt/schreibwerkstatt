@@ -16,6 +16,20 @@
   --transition-slow:        0.15s ease;  /* grössere Flächen, Cross-Fade */
   --transition-emphasized:  0.3s var(--ease-out); /* Modal/Drawer-Slide, Card-Eingang, längere Fades */
 
+  /* === Dauer ohne Easing — für Kurzschreibweisen mit mehreren Properties
+     (`width var(--duration-medium) ease, left var(--duration-medium) ease`)
+     und für Animationen. Dieselben Stufen wie oben plus `medium` (Balken-/
+     Höhen-Wachstum) und die Loop-/Hinweis-Dauern. Kein Rohwert daneben. */
+  --duration-fast:        0.1s;   /* Tooltip, Hover-Tint */
+  --duration-base:        0.12s;  /* Rahmen/Hintergrund eines Controls */
+  --duration-slow:        0.15s;  /* Schalter, Reiter, Toast-Eingang */
+  --duration-medium:      0.2s;   /* Balken-Breite, Höhe, Segment-Wachstum */
+  --duration-emphasized:  0.3s;   /* längere Fades */
+  --duration-spin:        0.8s;   /* Dreh-/Lauf-Schleife (Spinner, Fortschrittsband) */
+  --duration-pulse:       1.4s;   /* Puls einer laufenden Aufnahme/Speicherung, Skeleton */
+  --duration-flash:       1.6s;   /* einmaliges Aufleuchten nach einem Sprung */
+  --duration-breathe:     2.4s;   /* ruhiges Atmen (Heute-Marker, Dock-Punkt) */
+
   /* === Shadow — drei Erhebungs-Stufen ===
      Dark-Theme erbt automatisch dunklere --color-shadow-*-Werte aus tokens/colors.css. */
   --shadow-sm:        0 2px 8px var(--color-shadow);          /* Karten-Lift */
@@ -30,6 +44,8 @@
   --opacity-hint:     0.4;   /* Hint, sehr dezent */
   --opacity-faint:    0.35;  /* fast unsichtbar (Fokus-Modus, Skeleton) */
   --opacity-strong:   0.75;  /* gedimmter aktiver Zustand */
+  --opacity-soft:     0.85;  /* kaum zurückgenommen (inaktiver Spaltenkopf, Hover-Vorstufe) */
+  --opacity-ghost:    0.2;   /* nur angedeutet (Platzhalter, Drag-Ursprung) */
 }
 
 /* === Reduced-Motion ===
@@ -42,6 +58,11 @@
     --transition-base:       0s linear;
     --transition-slow:       0s linear;
     --transition-emphasized: 0s linear;
+    --duration-fast:         0s;
+    --duration-base:         0s;
+    --duration-slow:         0s;
+    --duration-medium:       0s;
+    --duration-emphasized:   0s;
   }
   *, *::before, *::after {
     animation-duration: 0.001s !important;

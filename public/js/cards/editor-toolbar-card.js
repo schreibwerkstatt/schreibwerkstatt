@@ -143,11 +143,10 @@ export function registerEditorToolbarCard() {
     _imageEl: null,
     // Gemeinsam für die drei Block-Dialoge (panel-methods.js): Caret beim
     // Öffnen, eingefügter Block (Caret danach dahinter), Ausgangsstand für die
-    // Verwerfen-Rückfrage, Backdrop-Mousedown.
+    // Verwerfen-Rückfrage (Esc/Klick daneben über x-dialog-dismiss).
     _dialogRange: null,
     _dialogInserted: null,
     _dialogSnapshot: null,
-    _dialogBackdropDown: false,
     // Letzte Caret-Range im Notebook-Editor — Einfügeort der Seiten-Toolbar,
     // wenn die Selektion inzwischen ausserhalb liegt.
     _lastEditRange: null,

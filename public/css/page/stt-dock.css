@@ -22,7 +22,7 @@
   border-color: var(--color-err-border);
   color: var(--color-err-text);
   background: color-mix(in srgb, var(--color-err-border) 10%, transparent);
-  animation: sttRecPulse 1.4s ease-in-out infinite;
+  animation: sttRecPulse var(--duration-pulse) ease-in-out infinite;
 }
 /* Pending = kurzer Wartezustand (getUserMedia laeuft) ohne Puls. */
 .stt-dock-btn.is-pending { opacity: var(--opacity-disabled); }
@@ -41,7 +41,7 @@
 }
 .stt-dock .stt-status.is-listening::before {
   background: var(--color-err-border);
-  animation: sttDotBreathe 2s ease-in-out infinite;
+  animation: sttDotBreathe var(--duration-breathe) ease-in-out infinite;
 }
 /* Segment wird transkribiert: Akzentfarbe, etwas zuegigerer Puls. */
 .stt-dock .stt-status.is-transcribing {
@@ -50,11 +50,11 @@
 }
 .stt-dock .stt-status.is-transcribing::before {
   background: var(--color-accent);
-  animation: sttDotBlink 0.9s linear infinite;
+  animation: sttDotBlink var(--duration-spin) linear infinite;
 }
 @keyframes sttDotBlink {
   0%, 100% { opacity: 1; }
-  50%      { opacity: 0.25; }
+  50%      { opacity: var(--opacity-ghost); }
 }
 @keyframes sttDotBreathe {
   0%, 100% { opacity: 1; }

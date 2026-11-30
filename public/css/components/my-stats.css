@@ -37,17 +37,6 @@
   flex-wrap: wrap;
   gap: var(--space-xs);
 }
-.mystats-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-2xs) var(--space-sm);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-medium);
-  border-radius: var(--radius-none);
-  color: var(--color-accent-text);
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg));
-  border: 1px solid color-mix(in srgb, var(--color-accent) 28%, transparent);
-}
 .mystats-milestone-next {
   margin-top: var(--space-md);
   max-width: 360px;
@@ -97,7 +86,7 @@
   overflow: hidden;
   background: var(--color-tag-bg);
 }
-.mystats-effort-seg { height: 100%; transition: width 0.18s ease; }
+.mystats-effort-seg { height: 100%; transition: width var(--duration-medium) ease; }
 .mystats-effort-seg--write { background: var(--color-accent); }
 .mystats-effort-seg--edit  { background: color-mix(in srgb, var(--color-accent) 35%, var(--color-bg)); }
 .mystats-effort-legend {
@@ -109,14 +98,8 @@
   color: var(--color-muted);
 }
 .mystats-effort-key { display: inline-flex; align-items: center; gap: var(--space-2xs); }
-.mystats-effort-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-none);
-  flex: none;
-}
-.mystats-effort-dot--write { background: var(--color-accent); }
-.mystats-effort-dot--edit  { background: color-mix(in srgb, var(--color-accent) 35%, var(--color-bg)); }
+.mystats-effort-dot--write { --dot-color: var(--color-accent); }
+.mystats-effort-dot--edit  { --dot-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-bg)); }
 
 /* ── Globaler Zeitraum-Filter (Presets + freie Von/Bis-Auswahl) ──────────── */
 .mystats-range {
@@ -309,14 +292,6 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
 }
-/* Farbpunkt: kleines eckiges Quadrat (keine runden Pills, siehe DESIGN.md). */
-.mystats-cat-dot {
-  flex-shrink: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-none);
-  background: var(--color-muted);
-}
 /* Kategorie-Zeile in der „Umfang nach Kategorie"-Liste: Punkt + Name. */
 .mystats-cat-name {
   display: inline-flex;
@@ -464,18 +439,6 @@
   white-space: nowrap;
   vertical-align: top;
 }
-.job-run-status {
-  display: inline-block;
-  padding: var(--space-1) var(--space-6);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-micro);
-  background: var(--color-tag-bg);
-}
-.job-run-status--done      { color: var(--color-ok-text); }
-.job-run-status--error     { color: var(--color-err-text); }
-.job-run-status--cancelled { color: var(--color-muted); }
-.job-run-status--running,
-.job-run-status--queued    { color: var(--color-muted); }
 .job-run-detail { white-space: normal; max-width: 420px; }
 .job-run-error {
   color: var(--color-err-text);

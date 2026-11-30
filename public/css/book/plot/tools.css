@@ -19,15 +19,6 @@
     padding-bottom: var(--space-2xs);
   }
   /* Zahl gesetzter Eintraege am zugeklappten Toggle. */
-  .plot-beat-edit-count {
-    min-width: 1.4em;
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-none);
-    background: var(--color-tag-bg);
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-  }
 
   /* ── Beat verschieben (plot-beat-move.html) ─────────────────────────────── */
   .plot-beat-move { display: flex; flex-direction: column; gap: var(--space-2xs); }
@@ -80,7 +71,6 @@
   }
 
   /* ── Konsistenz-Liste: Typ-Filter, Typ-Tag, Aktion, „erledigt" ──────────── */
-  .plot-konflikt-filter { margin-bottom: var(--space-xs); }
   .plot-konflikt-typ { flex: 0 0 auto; }
   .plot-konflikt-action { flex: 0 0 auto; }
   .plot-konflikt-erledigt { margin-top: var(--space-sm); }

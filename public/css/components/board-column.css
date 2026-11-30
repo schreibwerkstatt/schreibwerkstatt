@@ -1,8 +1,7 @@
 @layer components {
-/* Kopfzeile einer Board-Spalte (Plot-Beat-Board, Ideen-Board, Recherche-
-   Status-Board): Spaltentitel + Zähler-Plakette. Die Spalten selbst bleiben
-   feature-eigen (Flex-Spalten vs. Grid-Bahnen), nur Titel und Zähler sind
-   dieselbe Erscheinung. */
+/* Kopfzeile einer Board-Spalte (Plot-Beat-Board flach + Raster, Ideen-Board,
+   Recherche-Status-Board): Container, Spaltentitel, Zähler-Plakette. Die
+   Spalten selbst bleiben feature-eigen (Flex-Spalten vs. Grid-Bahnen). */
 .board-col-title {
   flex: 1 1 auto;
   font-weight: var(--fw-semibold);
@@ -10,14 +9,25 @@
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
-.board-col-count {
-  flex: 0 0 auto;
-  font-size: var(--font-size-micro);
-  color: var(--color-tag-text);
-  background: var(--color-tag-bg);
-  border-radius: var(--radius-none);
-  padding: 0 var(--space-xs);
-  min-width: 1.4em;
-  text-align: center;
+.board-col-count { flex: 0 0 auto; }
+
+/* Spaltenkopf-Container: Titel, Zaehler, Aktionen auf einer umbrechenden
+   Zeile, darunter die 2px-Akzentkante der Spalte. Die Farbe liefert die Karte
+   als `--board-col-accent` (Plot: Akt-Farbe); ohne sie greift die Stufe
+   (`--stage-accent`, components/stage.css), dann der Karten-Akzent.
+   `--sticky` haelt den Kopf beim Scrollen der Spalte oben. */
+.board-col-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-xs);
+  padding-bottom: var(--space-xs);
+  border-bottom: var(--border-thick) solid var(--board-col-accent, var(--stage-accent, var(--card-accent)));
+  background: var(--color-surface);
+}
+.board-col-head--sticky {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-base);
 }
 }

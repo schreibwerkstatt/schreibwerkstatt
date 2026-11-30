@@ -1,15 +1,19 @@
 <!-- Volltextsuche. Sucht ueber FTS5; ACL via book_access. -->
 <div class="card card--search" id="search-card" x-data="searchCard" x-show="$app.showSearchCard" x-cloak>
   <div class="card-header">
-    <span class="card-title" x-text="$app.t('search.title')"></span>
-    <span class="card-subtitle" x-text="$app.t('search.subtitle')"></span>
+    <div class="card-header-titlebar">
+      <span class="card-title" x-text="$app.t('search.title')"></span>
+      <div class="card-subline" x-text="$app.t('search.subtitle')"></div>
+    </div>
   </div>
 
   <div class="search-mode-row" x-show="semanticAvailable">
-    <button :aria-pressed="mode === 'fts'" type="button" class="search-mode-btn" :class="{ 'is-active': mode === 'fts' }"
-      @click="setMode('fts')" x-text="$app.t('search.mode.fts')"></button>
-    <button :aria-pressed="mode === 'semantic'" type="button" class="search-mode-btn" :class="{ 'is-active': mode === 'semantic' }"
-      @click="setMode('semantic')" x-text="$app.t('search.mode.semantic')"></button>
+    <div class="tabs" role="group" :aria-label="$app.t('search.title')">
+      <button :aria-pressed="mode === 'fts'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': mode === 'fts' }"
+        @click="setMode('fts')" x-text="$app.t('search.mode.fts')"></button>
+      <button :aria-pressed="mode === 'semantic'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': mode === 'semantic' }"
+        @click="setMode('semantic')" x-text="$app.t('search.mode.semantic')"></button>
+    </div>
     <button type="button" class="btn-compact search-index-btn" x-show="mode === 'semantic' && $app.canReview()"
       :disabled="indexing" @click="buildIndex()"
       x-text="indexing ? (indexStatus || $app.t('search.semantic.indexing')) : (indexInfo?.indexed ? $app.t('search.semantic.rebuildIndex') : $app.t('search.semantic.buildIndex'))"></button>
@@ -34,10 +38,10 @@
     </template>
   </div>
 
-  <div class="search-like-banner" x-show="likeEntity">
+  <div class="status-banner status-banner--info search-like-banner" x-show="likeEntity">
     <span x-text="$app.t('search.semantic.similarTo', { label: likeEntity?.label || '' })"></span>
     <button type="button" class="btn-compact" @click="clearLike()"
-      :title="$app.t('search.clear')" :aria-label="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      :data-tip="$app.t('search.clear')" :aria-label="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div class="search-q-row" x-show="!likeEntity">
@@ -57,30 +61,29 @@
       class="btn-compact search-clear"
       x-show="q"
       @click="q=''; runSearch();"
-      :title="$app.t('search.clear')" :aria-label="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      :data-tip="$app.t('search.clear')" :aria-label="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
-  <div class="search-filters">
+  <div class="filter-bar search-filters">
     <div class="search-kind-pills">
       <template x-for="k in kindOptions()" :key="k">
         <button :aria-pressed="isKindActive(k)" type="button"
-          class="kind-pill"
-          :class="{ 'is-active': isKindActive(k) }"
+          class="filter-chip"
           @click="toggleKind(k)"
           x-text="$app.t('search.kind.' + k)"></button>
       </template>
     </div>
 
     <button type="button"
-      class="search-scope-toggle"
+      class="filter-chip search-scope-toggle"
       x-show="$store.nav.selectedBookId && mode !== 'semantic'"
-      :class="{ 'is-active': scopeMode === 'book' }"
+      :aria-pressed="scopeMode === 'book' ? 'true' : 'false'"
       @click="toggleScope()"
       x-text="scopeMode === 'book' ? $app.t('search.scope.book') : $app.t('search.scope.all')"></button>
   </div>
 
   <div class="search-status" x-show="loading" x-text="$app.t('search.loading')"></div>
-  <div class="search-status search-status--error" x-show="errorMessage && !loading" x-text="errorMessage"></div>
+  <div class="card-status card-status--error" x-show="errorMessage && !loading" x-text="errorMessage"></div>
   <div class="search-status" x-show="fallback && !loading && hits.length" x-text="$app.t('search.fallback')"></div>
   <div class="search-status" x-show="offlineInfo && !loading && mode !== 'semantic'" x-text="offlineHint()"></div>
   <div class="search-status" x-show="mode === 'semantic' && notIndexed && !loading && !errorMessage" x-text="$app.t('search.semantic.indexMissing')"></div>

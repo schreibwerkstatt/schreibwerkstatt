@@ -32,13 +32,13 @@
         </span>
       </template>
     </span>
-    <span x-show="issue.changed && !issue.resolved && !issue.dismissed && !issue.discarded" class="kontinuitaet-changed-badge"
+    <span x-show="issue.changed && !issue.resolved && !issue.dismissed && !issue.discarded" class="badge badge-warn kontinuitaet-badge kontinuitaet-changed-badge"
           :data-tip="$app.t('kontinuitaet.changedTip')"
           x-text="$app.t('kontinuitaet.changedBadge')"></span>
-    <span x-show="issue.missing_since && !issue.resolved && !issue.dismissed && !issue.discarded" class="kontinuitaet-missing-badge"
+    <span x-show="issue.missing_since && !issue.resolved && !issue.dismissed && !issue.discarded" class="badge badge--dashed kontinuitaet-badge kontinuitaet-missing-badge"
           :data-tip="$app.t('kontinuitaet.missing.tip')"
           x-text="$app.t('kontinuitaet.missing.badge')"></span>
-    <span x-show="issue.resolved || issue.dismissed || issue.discarded" class="kontinuitaet-resolved-badge"
+    <span x-show="issue.resolved || issue.dismissed || issue.discarded" class="badge badge-ok kontinuitaet-badge"
           x-text="$app.t(issue.discarded ? 'kontinuitaet.discarded' : (issue.dismissed ? 'kontinuitaet.dismissed' : 'kontinuitaet.resolved'))"></span>
     <span class="row-end"><span class="row-expand row-expand--marker" aria-hidden="true"><span class="history-chevron" :class="{ open: selectedKontinuitaetIssueKey === kontinuitaetIssueKey(issue, i) }"></span></span></span>
   </div>
@@ -84,23 +84,21 @@
       <q class="entity-meta-value" x-text="issue.recheck?.beleg"></q>
     </div>
     <div class="kontinuitaet-detail-actions" x-show="issue.discarded">
-      <button type="button" class="kontinuitaet-resolve-btn"
+      <button type="button" class="btn-compact kontinuitaet-resolve-btn"
               :data-tip="$app.t('kontinuitaet.restoreTip')"
               @click.stop="kontinuitaetRestoreDiscarded(issue)"
               x-text="$app.t('kontinuitaet.restore')"></button>
     </div>
     <div class="kontinuitaet-detail-actions" x-show="!issue.discarded">
-      <button type="button" class="kontinuitaet-resolve-btn"
-              :class="{ 'kontinuitaet-resolve-btn--done': issue.resolved }"
+      <button type="button" class="btn-compact kontinuitaet-resolve-btn"
               :data-tip="$app.t('kontinuitaet.resolveTip')"
               @click.stop="kontinuitaetToggleResolved(issue)"
               x-text="issue.resolved ? $app.t('kontinuitaet.markOpen') : $app.t('kontinuitaet.markResolved')"></button>
-      <button type="button" class="kontinuitaet-resolve-btn"
-              :class="{ 'kontinuitaet-resolve-btn--done': issue.dismissed }"
+      <button type="button" class="btn-compact kontinuitaet-resolve-btn"
               :data-tip="$app.t('kontinuitaet.dismissTip')"
               @click.stop="kontinuitaetToggleDismissed(issue)"
               x-text="issue.dismissed ? $app.t('kontinuitaet.undismiss') : $app.t('kontinuitaet.dismiss')"></button>
-      <button type="button" class="kontinuitaet-resolve-btn"
+      <button type="button" class="btn-compact kontinuitaet-resolve-btn"
               x-show="!issue.resolved && !issue.dismissed"
               :disabled="kontinuitaetRecheckIds.length > 0 || kontinuitaetLoading"
               :data-tip="$app.t('kontinuitaet.recheckTip')"

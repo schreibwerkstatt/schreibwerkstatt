@@ -65,7 +65,7 @@
   <p class="muted-msg muted-msg--sm" x-show="adminLogsServerTz"
      x-text="$app.t('admin.logs.serverTz', { tz: adminLogsServerTz })"></p>
 
-  <div x-show="adminLogsError" class="error-msg card-section" x-text="adminLogsError"></div>
+  <div x-show="adminLogsError" class="card-status card-status--error card-section" x-text="adminLogsError"></div>
   <div x-show="adminLogsRotatedHint" class="muted-msg card-section" x-text="$app.t('admin.logs.rotated')"></div>
   <div x-show="adminLogsStreamError" class="muted-msg card-section" x-text="$app.t('admin.logs.streamError')"></div>
   <button type="button" class="admin-logs-pending" x-show="adminLogsPending.length" @click="adminLogsFirstPage()"
@@ -82,7 +82,7 @@
       <template x-for="e in adminLogsPageEntries()" :key="e._k">
         <div class="log-row" :class="'log-row--' + e.level">
           <span class="log-row-ts" x-text="adminLogsFmtTs(e.ts)"></span>
-          <span class="log-badge" :class="'log-badge--' + e.level" x-text="e.level.toUpperCase()"></span>
+          <span class="badge badge--sm log-badge" :class="({ error: 'badge-err', warn: 'badge-warn' })[e.level] || 'badge-neutral'" x-text="e.level.toUpperCase()"></span>
           <span class="log-row-scope truncate" x-text="e.scope || '-'"></span>
           <span class="log-row-user truncate" x-text="e.user || '-'"></span>
           <span class="log-row-book truncate" x-text="e.book ? ('#' + e.book) : '-'"></span>

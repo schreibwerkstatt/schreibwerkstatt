@@ -125,35 +125,12 @@
   gap: var(--space-6);
   padding: var(--space-6);
 }
-.table-grid-aligns {
-  display: flex;
-  gap: var(--space-2xs);
-}
-.table-align-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2xs);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-surface);
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  line-height: var(--lh-tight);
-  cursor: pointer;
-}
-.table-align-btn:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
-}
+/* Ausrichtung je Spalte: .seg-toggle (components/seg-toggle.css), Icon-Segmente. */
+.table-align-btn { display: inline-flex; align-items: center; justify-content: center; }
+.table-align-btn:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .table-align-btn .icon {
   width: 0.95rem;
   height: 0.95rem;
-}
-.table-align-btn.is-active {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-accent-soft);
 }
 .table-grid-menu-btn {
   flex: none;

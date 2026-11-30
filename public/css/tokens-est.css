@@ -4,19 +4,10 @@
    CSS-Bestand der Figurenkarte — der liegt jetzt in entities/figuren.css,
    und entities/figuren-graph.css. */
 
-/* === Token-Schätzung === */
-.tok-badge {
-  font-size: var(--font-size-micro);
-  padding: var(--space-2xs) var(--space-6);
-  border-radius: var(--radius-none);
-  font-weight: var(--fw-regular);
-  flex-shrink: 0;
-}
-.tok-ok      { background: var(--color-ok-bg);   color: var(--color-ok-text); }
-.tok-med     { background: var(--color-warn-bg);  color: var(--color-warn-text); }
-.tok-high    { background: var(--color-err-bg);   color: var(--color-err-text); }
-.tok-neutral { background: var(--color-neutral-bg); color: var(--color-muted); }
-.tok-empty   { background: var(--color-neutral-bg); color: var(--color-subtle); font-style: italic; }
+/* === Token-Schätzung ===
+   Die Plakette selbst ist `.badge.badge--sm` + Status-Variante
+   (buttons-badges.css); hier nur der Leer-Zustand und der Tooltip. */
+.tok-empty { font-style: italic; }
 
 .tok-tooltip {
   position: fixed;

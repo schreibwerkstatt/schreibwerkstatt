@@ -56,7 +56,7 @@
               :aria-pressed="wfFilters.kategorie === ''"
               @click="wfFilters.kategorie = ''">
         <span x-text="$app.t('common.all')"></span>
-        <span class="tabs-btn-count" x-text="fakten.length"></span>
+        <span class="count-badge tabs-btn-count" x-text="fakten.length"></span>
       </button>
       <template x-for="k in wfKategorieListe" :key="k">
         <button type="button" class="tabs-btn"
@@ -65,7 +65,7 @@
                 @click="wfFilters.kategorie = wfFilters.kategorie === k ? '' : k">
           <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + wfKatIcon(k)"/></svg>
           <span x-text="wfKatLabel(k)"></span>
-          <span class="tabs-btn-count" x-text="wfKatCount(k)"></span>
+          <span class="count-badge tabs-btn-count" x-text="wfKatCount(k)"></span>
         </button>
       </template>
       <button type="button" class="tabs-btn" x-show="wfRefutedCount > 0" x-cloak
@@ -75,7 +75,7 @@
               @click="wfFilters.widerlegt = !wfFilters.widerlegt">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
         <span x-text="$app.t('weltfakten.widerlegt')"></span>
-        <span class="tabs-btn-count" x-text="wfRefutedCount"></span>
+        <span class="count-badge tabs-btn-count" x-text="wfRefutedCount"></span>
       </button>
     </div>
     <span class="filter-count" x-text="wfFiltered.length + ' / ' + fakten.length"></span>
@@ -229,7 +229,7 @@
       <div x-job-progress="{ active: wfFcRunning, progress: wfFcProgress,
                              text: wfFcStatusKey ? $app.t(wfFcStatusKey, wfFcStatusParams || {}) : '',
                              timer: '_wfFcPollTimer' }"></div>
-      <p class="card-status error-msg" x-show="wfFcError" x-text="wfFcError"></p>
+      <p class="card-status card-status--error" x-show="wfFcError" x-text="wfFcError"></p>
       <template x-if="wfFcResult">
         <div class="card-section">
           <p class="card-status" x-text="$app.t('weltfakten.factcheck.result', wfFcResult)"></p>

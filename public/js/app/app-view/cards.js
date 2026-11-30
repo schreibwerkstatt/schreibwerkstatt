@@ -168,6 +168,12 @@ export const cardsMethods = {
     this.asideSlot = slot;
   },
 
+  // Schliessen-× der Leisten neben dem Editor (Abschnitts-Chat, Ideen, Referenz):
+  // ein Weg für alle drei, kein Toggle (DESIGN.md «Karten»).
+  closeAside() {
+    this._setAside(null);
+  },
+
   // Seiten-Ideen: lebt parallel zum Editor wie Seiten-Chat, in derselben Leiste.
   async toggleIdeenCard() {
     if (this.showIdeenCard && this.ideenScope === 'page') {

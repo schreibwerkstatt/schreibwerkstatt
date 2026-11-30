@@ -7,14 +7,14 @@
      Layout: d3-cloud, lazy geladen — siehe public/js/book/wortschatz-cloud.js. -->
 <div role="tabpanel" x-show="wortschatzTab === 'cloud'">
   <div class="wortschatz-cloud-head">
-    <div class="seg-toggle" role="group" :aria-label="$app.t('wortschatz.cloud.modeLabel')">
+    <div class="tabs" role="group" :aria-label="$app.t('wortschatz.cloud.modeLabel')">
       <button type="button"
-              :class="{ 'seg-toggle--active': wsCloudMode === 'freq' }"
+              class="tabs-btn" :class="{ 'tabs-btn--active': wsCloudMode === 'freq' }"
               :aria-pressed="wsCloudMode === 'freq'"
               @click="wsSetCloudMode('freq')"
               x-text="$app.t('wortschatz.cloud.modeFreq')"></button>
       <button type="button"
-              :class="{ 'seg-toggle--active': wsCloudMode === 'key' }"
+              class="tabs-btn" :class="{ 'tabs-btn--active': wsCloudMode === 'key' }"
               :aria-pressed="wsCloudMode === 'key'"
               :disabled="!wortschatzHasKeyness"
               :data-tip="wortschatzHasKeyness ? '' : $app.t('wortschatz.cloud.keyUnavailable')"

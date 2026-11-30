@@ -234,8 +234,8 @@
   line-height: 1;
   pointer-events: auto;
   user-select: none;
-  opacity: 0.85;
-  transition: opacity 0.2s;
+  opacity: var(--opacity-soft);
+  transition: opacity var(--duration-medium);
 }
 
 .lt-badge:hover {
@@ -246,7 +246,7 @@
   color: var(--color-running);
 }
 .lt-badge[data-state="loading"] .icon {
-  animation: lt-badge-spin 1s linear infinite;
+  animation: lt-badge-spin var(--duration-spin) linear infinite;
 }
 
 .lt-badge[data-state="clean"] {
@@ -373,22 +373,7 @@
 
 /* Extension-Konflikt-Banner — leichter Notice-Stil, wird in den Editor-Templates
  * via <div class="lt-extension-banner" x-show="..."> gerendert. */
-.lt-extension-banner {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-md);
-  padding: var(--space-10) var(--space-md);
-  margin-bottom: var(--space-sm);
-  background: var(--color-warn-bg);
-  border: 1px solid var(--color-style-border);
-  border-radius: var(--radius-none);
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-}
-
-.lt-extension-banner__text { line-height: 1.35; }
-.lt-extension-banner__title { font-weight: var(--fw-semibold); margin-bottom: var(--space-2xs); }
+.lt-extension-banner { margin-bottom: var(--space-sm); align-items: flex-start; }
 
 /* Per-Editor-Hooks (leer im MVP, vorhanden fuer kuenftige Tweaks). */
 .lt-popover[data-editor="focus"] { /* Focus-spezifische Anpassungen hier */ }
@@ -481,11 +466,11 @@ textarea[data-spellcheck="spelling"]:not(.card-title--input, .page-head__input) 
 }
 .lt-field-wrap:focus-within > .lt-badge--form,
 .lt-badge--form:focus-visible {
-  opacity: 0.95;
+  opacity: var(--opacity-soft);
   pointer-events: auto;
 }
 .lt-field-wrap:hover > .lt-badge--form:not(.lt-badge--quiet) {
-  opacity: 0.95;
+  opacity: var(--opacity-soft);
 }
 
 /* Form-Popover liegt im body, absolute via JS positioniert. */

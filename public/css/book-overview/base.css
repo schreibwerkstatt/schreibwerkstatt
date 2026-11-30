@@ -65,23 +65,8 @@
 
 .overview-tile--wide { grid-column: 1 / -1; }
 
-/* Fehler-Hinweis über dem Grid: dezente Warn-Zeile + Retry. Warn-Tokens
-   (amber), linker Akzent-Border analog zur „abgeleiteten Konsequenz-Box". */
-.overview-notice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-10) var(--space-md);
-  margin-bottom: var(--space-md);
-  border: var(--border-thin) solid var(--color-warn-text);
-  border-left-width: 3px;
-  border-radius: var(--radius-md);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-  font-size: var(--font-size-sm);
-}
-.overview-notice .icon { flex: none; }
-.overview-notice-text { flex: 1 1 auto; min-width: 0; }
+/* Fehler-Hinweis über dem Grid: status-banner--warn + Retry. */
+.overview-notice { margin-bottom: var(--space-md); }
 
 /* CTA-Tile: gestrichelter Rahmen signalisiert „noch leer, hier handeln".
    Erbt Hover/Focus vom klickbaren Tile. */

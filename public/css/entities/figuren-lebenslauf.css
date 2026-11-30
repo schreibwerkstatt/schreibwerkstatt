@@ -25,36 +25,10 @@
    der Leiste behaelt also ihren Abstand, statt ihn zu addieren. */
 .figur-cv-pick { margin: var(--space-md) 0 var(--space-lg); }
 
-.figur-cv-chips {
-  display: flex;
-  flex-wrap: wrap;
-  /* Zeilen-Gap groesser als der Spalten-Gap: bei umbrechenden Chips klebten die
-     Reihen sonst aufeinander, weil die Chips flach sind. */
-  gap: var(--space-sm) var(--space-6);
-}
-.figur-cv-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  /* Badge-Padding aus den Tokens: die Chips sind Klickziele, keine Inline-Tags —
-     3px/4px liessen sie bei 2px Gap zu einem Block verschmelzen. */
-  padding: var(--pad-badge);
-  border: var(--border-thin) solid var(--color-border);
-  /* Eckig, nicht Pille: `--radius-none` ist 0 und DESIGN.md haelt „Editorial-Eckig"
-     fuer Badges/Tags/Chips fest. Rund ist dort dem An/Aus-Schalter vorbehalten. */
-  border-radius: var(--radius-none);
-  background: transparent;
-  color: var(--color-text);
-  font-size: var(--font-size-mini);
-  cursor: pointer;
-}
-.figur-cv-chip:hover:not(:disabled) { border-color: var(--card-accent); }
-.figur-cv-chip:disabled { opacity: var(--opacity-hint); cursor: not-allowed; }
-.figur-cv-chip--on {
-  border-color: var(--card-accent);
-  background: color-mix(in oklch, var(--card-accent) 14%, transparent);
-}
-.figur-cv-chip-year { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+/* Auswahl-Chips: .chip-row + .filter-chip (components/chip.css); hier nur der
+   groessere Zeilen-Gap (umbrechende Klickziele klebten sonst aufeinander). */
+.figur-cv-chips { gap: var(--space-sm) var(--space-6); }
+.figur-cv-year { color: var(--color-muted); font-variant-numeric: tabular-nums; }
 
 /* ── Matrix ────────────────────────────────────────────────────────────────── */
 .figur-cv-table {
@@ -173,7 +147,7 @@
 }
 .figur-schule-beleg > .entity-ref { flex: 0 0 auto; }
 /* Repetition, die der gewählte Weg nicht durchläuft (Weg im Entwurf geändert). */
-.export-chip.figur-schule-rep--ungueltig {
+.chip.figur-schule-rep--ungueltig {
   border-color: var(--color-warn-text);
   color: var(--color-warn-text);
   text-decoration: line-through;
@@ -189,7 +163,7 @@
 }
 .figur-schule-urteil { font-size: var(--font-size-sm); color: var(--color-muted); }
 .figur-schule-angabe--stimmt .figur-schule-urteil { color: var(--color-ok-text); }
-.figur-schule-angabe--widerspruch .figur-schule-urteil { color: var(--color-warn-text); font-weight: 600; }
+.figur-schule-angabe--widerspruch .figur-schule-urteil { color: var(--color-warn-text); font-weight: var(--fw-semibold); }
 /* ── Berufsweg und Hobbys im Steckbrief (partials/figuren-detail-stationen*.html) ── */
 /* KI-Vorschläge stehen als .chat-vorschlag (components/chat-vorschlag.css). */
 .figur-station + .figur-station { margin-top: var(--space-xs); }
@@ -199,7 +173,7 @@
   align-items: baseline;
   gap: var(--space-2xs) var(--space-sm);
 }
-.figur-station-titel { font-weight: 600; overflow-wrap: anywhere; }
+.figur-station-titel { font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
 .figur-station-meta { font-size: var(--font-size-sm); color: var(--color-muted); }
 .figur-station-actions { display: inline-flex; align-items: center; gap: var(--space-2xs); margin-left: auto; }
 .figur-station-form { margin-top: var(--space-xs); }

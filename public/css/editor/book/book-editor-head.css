@@ -37,14 +37,14 @@
     font-family: var(--font-sans);
     font-size: var(--font-size-xs);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps-wide);
     color: var(--card-accent, var(--color-muted));
   }
 
   .book-editor-head__field--titel {
     font-family: var(--font-serif);
     font-size: var(--font-size-2xl);
-    font-weight: 700;
+    font-weight: var(--fw-bold);
     line-height: 1.18;
     letter-spacing: -0.01em;
   }

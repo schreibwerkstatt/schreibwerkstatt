@@ -8,7 +8,7 @@
 <template x-if="referenceTab === 'weltfakten'">
 <div class="reference-panel" x-data="{ rowKind: 'weltfakt' }">
   <div x-show="referenceWeltfaktenLoading && !referenceWeltfakten.length" x-skeleton="4" x-cloak></div>
-  <div class="search-status search-status--error" x-show="referenceWeltfaktenError && !referenceWeltfaktenLoading"
+  <div class="card-status card-status--error" x-show="referenceWeltfaktenError && !referenceWeltfaktenLoading"
        x-text="referenceWeltfaktenError"></div>
   <template x-if="!referenceWeltfaktenLoading && !referenceWeltfaktenError && referenceWeltfaktenItems().length === 0">
     <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('reference.empty.weltfakten')"></div>

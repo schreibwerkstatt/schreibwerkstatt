@@ -60,9 +60,9 @@ export function tagSuggestions(pool, tags, query, { max = 20, limit = 12 } = {})
 const TEMPLATE = [
   '<div class="tag-input-chips" x-show="tags.length">',
   '  <template x-for="t in tags" :key="t">',
-  '    <span class="tag-input-chip">',
+  '    <span class="chip">',
   '      <span x-text="t"></span>',
-  '      <button type="button" class="tag-input-chip-remove" @click="remove(t)"',
+  '      <button type="button" class="chip-remove" @click="remove(t)"',
   '              :aria-label="$app.t(\'common.remove\') + \': \' + t">',
   '        <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>',
   '      </button>',

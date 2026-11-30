@@ -46,7 +46,7 @@
                   <div class="nameguard-variant-row">
                     <span class="tag nameguard-variant" x-text="v.form"></span>
                     <span class="nameguard-count" x-text="v.count + '×'"></span>
-                    <button type="button" class="nameguard-accept-btn"
+                    <button type="button" class="btn-compact nameguard-accept-btn"
                             @click.stop="nameGuardIgnore(cluster, v)"
                             :data-tip="$app.t('nameGuard.acceptTitle')"
                             x-text="$app.t('nameGuard.accept')"></button>

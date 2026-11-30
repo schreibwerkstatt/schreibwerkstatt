@@ -29,7 +29,7 @@
 
       <div class="card-status" x-show="verwandtLoading" aria-live="polite" x-text="$app.t('reference.verwandt.searching')"></div>
 
-      <div class="search-status search-status--error" x-show="verwandtError && !verwandtLoading" x-text="verwandtError"></div>
+      <div class="card-status card-status--error" x-show="verwandtError && !verwandtLoading" x-text="verwandtError"></div>
       <div class="muted-msg muted-msg--sm muted-msg--block" x-show="verwandtNotIndexed && !verwandtLoading" x-text="$app.t('reference.verwandt.notIndexed')"></div>
 
       <template x-if="!verwandtSearched && !verwandtLoading">

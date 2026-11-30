@@ -93,7 +93,7 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
 
   // ── Spalten: alle vier Stufen, auch die leeren ──────────────────────────
   for (const st of COLUMNS) {
-    await expect(card.locator(`.ideen-board-head-col--${st}`)).toBeVisible();
+    await expect(card.locator(`.ideen-board-head-col.stage--${st}`)).toBeVisible();
   }
 
   // ── Bahnen: Kapitel-Bahn VOR der Bahn ihrer Seite (Baum-Reihenfolge) ────
@@ -130,7 +130,7 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
   await expect(card.locator(`[data-idee-card-id="${made.b}"]`)).toHaveCount(0);
   await expect(card.locator('.filter-count')).toContainText('1');
   // Die Spalte zeigt trotzdem ihre Zahl: sie misst den GESAMTEN Bestand.
-  await expect(card.locator('.ideen-board-head-col--verworfen .board-col-count')).toHaveText('1');
+  await expect(card.locator('.ideen-board-head-col.stage--verworfen .board-col-count')).toHaveText('1');
 
   // Einblenden bringt sie zurueck — sie war nie weg.
   // Der Haken sitzt im Ansichts-Menue der Filterleiste.
@@ -321,7 +321,7 @@ test('ideen-board: Drag-Klon haengt am Zeiger und traegt die Karte in die Spalte
     'Drag-Klon bleibt beim Ziehen an derselben Stelle stehen').toBeGreaterThan(20);
 
   // ── Und er ist sichtbar ausgestaltet ────────────────────────────────────
-  // Im <body> fehlen --ideen-status-accent und --card-accent; ohne Rueckfall
+  // Im <body> fehlen --stage-accent und --card-accent; ohne Rueckfall
   // faellt der Rahmen auf currentColor und der Grund auf transparent zurueck.
   const look = await clone.evaluate((el) => {
     const cs = getComputedStyle(el);
@@ -589,7 +589,7 @@ test('ideen-board: manuell sortieren per Drag in der Spalte, gespeichert', async
 
   // Spalte „offen" nach Titel sortieren, dann zuruecksetzen: die gezogene
   // Reihenfolge kommt wieder.
-  const head = boardCard.locator('.ideen-board-head-col--offen');
+  const head = boardCard.locator('.ideen-board-head-col.stage--offen');
   await head.locator('.seg-toggle button').nth(1).click();
   await expect.poll(async () => (await order()).filter(i => [one, two, three].includes(i)))
     .toEqual([three, one, two]);
@@ -818,16 +818,16 @@ test('ideen-board: Text öffnet Bearbeiten, Menü löscht, Rückgängig holt zur
   const menu = page.locator('.context-menu:visible');
   await expect(menu.getByRole('menuitem').first()).toHaveText('Bearbeiten');
   await menu.getByRole('menuitem', { name: /In Arbeit/ }).click();
-  await expect(card.locator('.ideen-board-cell--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
+  await expect(card.locator('.ideen-board-cell.stage--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
   await card.locator('.card-title').click();
   await expect(card.locator('.card-header').getByRole('button', { name: 'Rückgängig', exact: true })).toBeEnabled();
   await page.keyboard.press('Control+z');
-  await expect(card.locator('.ideen-board-cell--offen .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
+  await expect(card.locator('.ideen-board-cell.stage--offen .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
   // Undo verschiebt optimistisch, der Request läuft noch; währenddessen verwirft
   // der Kern (board-history.js) jeden weiteren Schritt. Erst wenn Redo wieder geht:
   await expect(card.locator('.card-header').getByRole('button', { name: 'Wiederherstellen', exact: true })).toBeEnabled();
   await page.keyboard.press('Control+Shift+z');
-  await expect(card.locator('.ideen-board-cell--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
+  await expect(card.locator('.ideen-board-cell.stage--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
 
   // Löschen über das Menü (letzter Eintrag), Rückfrage bestätigen, dann Rückgängig-Knopf.
   const ideeStamp = (id) => page.evaluate((x) => {
@@ -845,7 +845,7 @@ test('ideen-board: Text öffnet Bearbeiten, Menü löscht, Rückgängig holt zur
   await page.locator('dialog[open] button', { hasText: 'Löschen' }).click();
   await expect(card.locator('.idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(0);
   await card.locator('.card-header').getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(card.locator('.ideen-board-cell--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
+  await expect(card.locator('.ideen-board-cell.stage--in_arbeit .idee-board-card', { hasText: 'Undo-Probe' })).toHaveCount(1);
 
   // Anlegedatum und Stufen-Zeitpunkt kommen aus dem Snapshot, nicht «jetzt».
   const id = await card.locator('.idee-board-card', { hasText: 'Undo-Probe' }).getAttribute('data-idee-card-id');

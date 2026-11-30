@@ -237,7 +237,7 @@
         <ul class="kapitel-dash-scenes list-reset">
           <template x-for="s in kdSzenen().list" :key="s.id">
             <li class="kapitel-dash-scene">
-              <span class="kapitel-dash-scene-dot" :data-wertung="s.wertung || 'ohne'" aria-hidden="true"></span>
+              <span class="dot kapitel-dash-scene-dot" :data-wertung="s.wertung || 'ohne'" aria-hidden="true"></span>
               <button type="button" class="entity-ref" x-entity-ref="{ type: 'szene', id: s.id, label: s.titel }"></button>
             </li>
           </template>

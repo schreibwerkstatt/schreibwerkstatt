@@ -132,7 +132,7 @@ html, body {
   margin: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--fw-medium);
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-caps-wide);
   text-transform: uppercase;
   color: var(--color-muted);
   text-align: center;
@@ -372,7 +372,7 @@ html, body {
 }
 
 .public-btn[disabled] {
-  opacity: 0.6;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 

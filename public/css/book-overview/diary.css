@@ -61,7 +61,7 @@
   height: var(--progress, 0%);
   background: var(--color-accent);
   border-radius: var(--radius-none) var(--radius-none) 0 0;
-  transition: height 0.18s ease;
+  transition: height var(--duration-medium) ease;
 }
 .overview-weekday-count {
   font-size: var(--font-size-micro);

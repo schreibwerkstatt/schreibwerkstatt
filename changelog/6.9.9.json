@@ -1,0 +1,46 @@
+{
+  "version": "6.9.9",
+  "date": "2026-11-30",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Einheitlicheres Aussehen in allen Karten: Plaketten, Zähler, Chips, Farbpunkte und Stufen sehen jetzt überall gleich aus. Wer eine Karte kennt, findet sich in jeder anderen zurecht.",
+      "en": "A more consistent look across all cards: badges, counters, chips, colour dots and stages now look the same everywhere. Once you know one card, you know them all."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Hinweise und Fehlermeldungen erscheinen überall in derselben Form – ob in einem Formular, beim Laden einer Karte oder als Hinweisstreifen über dem Text.",
+      "en": "Notices and error messages now look the same everywhere – in a form, while a card loads, or as a notice bar above the text."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Dialoge schliessen jetzt alle gleich mit Esc oder einem Klick daneben. Markierst du Text im Dialog und lässt die Maus daneben los, bleibt deine Eingabe erhalten.",
+      "en": "All dialogs now close the same way with Esc or a click outside. If you select text in a dialog and release the mouse outside it, your input is kept."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schliessen-Kreuz nur noch an Karten, die neben dem Editor oder einem Board aufgehen. Hauptkarten schliesst du über die Navigation, wo du sie geöffnet hast.",
+      "en": "The close cross now only appears on cards that open next to the editor or a board. Main cards close from the navigation where you opened them."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suchen & Ersetzen sieht im Abschnitts-Editor und im Bucheditor jetzt gleich aus. Tooltips erscheinen überall sofort statt mit Verzögerung.",
+      "en": "Find & replace now looks the same in the section editor and the book editor. Tooltips appear instantly everywhere instead of after a delay."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt, Ideen- und Recherche-Board: Karten heben sich beim Überfahren nicht mehr an, sondern zeigen einen Schatten. Beim Scrollen wirkt das Board ruhiger.",
+      "en": "Plot workshop, ideas and research boards: cards no longer lift on hover but show a shadow. The board feels calmer while scrolling."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche, Meine Bücher und Autorenprofil: Das Schliessen-Kreuz lud die Karte nur neu, statt sie zu schliessen.",
+      "en": "Research, My books and Author profile: the close cross only reloaded the card instead of closing it."
+    },
+    {
+      "kind": "behoben",
+      "de": "Kommentarleiste in der Leseansicht und im Bucheditor: Nach «Übernehmen», «Ablehnen» oder «Erledigt» blieb ein Kommentar manchmal im alten Zustand stehen.",
+      "en": "Comment rail in the reading view and book editor: after “Accept”, “Reject” or “Done”, a comment sometimes stayed in its old state."
+    }
+  ]
+}

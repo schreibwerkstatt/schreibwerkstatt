@@ -8,7 +8,7 @@
   <template x-for="(c, i) in relConflicts" :key="i">
     <li class="relcheck-item">
       <div class="relcheck-head">
-        <span class="tok-badge" :class="c.main ? 'tok-high' : 'tok-med'" x-text="$app.t('relcheck.rule.' + c.rule)"></span>
+        <span class="badge badge--sm" :class="c.main ? 'badge-err' : 'badge-warn'" x-text="$app.t('relcheck.rule.' + c.rule)"></span>
         <template x-for="id in c.figIds" :key="id">
           <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id }"></button>
         </template>

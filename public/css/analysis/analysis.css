@@ -166,7 +166,7 @@
 .zitat-label {
   font-size: var(--font-size-micro);
   font-weight: var(--fw-bold);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   color: var(--color-muted);
   margin-bottom: var(--space-xs);

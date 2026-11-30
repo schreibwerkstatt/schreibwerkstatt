@@ -61,7 +61,7 @@
   background: var(--color-bg);
 }
 .update-all-btn:disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-muted);
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -105,13 +105,9 @@
   border-radius: 50%;
   border: 1.5px solid transparent;
   border-top-color: var(--color-primary);
-  animation: updateAllSpin 0.9s linear infinite;
+  animation: spin var(--duration-spin) linear infinite;
   opacity: var(--opacity-muted);
 }
-@keyframes updateAllSpin {
-  to { transform: rotate(360deg); }
-}
-
 /* Kompakte Icon-Buttons im Cluster (Cache-Clear, Zeiten, ⋯-Status-Trigger)
    nutzen die generische Ghost-Variante: `class="icon-btn icon-btn--ghost"`,
    aktiver Zustand via `.is-active`. CSS in components/icon-btn.css. */
@@ -131,7 +127,7 @@
   font: inherit;
   font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-caps);
   cursor: pointer;
   transition: background var(--transition-base), border-color var(--transition-base);
 }
@@ -190,7 +186,7 @@
   color: var(--color-text);
   font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   flex-shrink: 0;
 }
@@ -229,33 +225,9 @@
   margin-bottom: var(--space-6);
 }
 
-.theme-segmented {
-  display: flex;
-  gap: var(--space-2xs);
-  background: var(--color-hover);
-  padding: var(--space-2xs);
-  border-radius: var(--radius-none);
-}
-.theme-segmented-btn {
-  flex: 1;
-  background: transparent;
-  border: none;
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
-  font: inherit;
-  font-size: var(--font-size-mini);
-  color: var(--color-muted);
-  cursor: pointer;
-  transition: background var(--transition-base), color var(--transition-base);
-}
-.theme-segmented-btn:hover {
-  color: var(--color-text);
-}
-.theme-segmented-btn.is-active {
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: 0 1px 2px var(--color-shadow-med);
-}
+/* Theme-Wahl: .seg-toggle (components/seg-toggle.css); Segmente teilen die Breite. */
+.theme-segmented { display: flex; }
+.theme-segmented > button { flex: 1; }
 
 .avatar-menu-divider {
   height: 0;
@@ -325,13 +297,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-subtle);
 }
-.avatar-menu-provider-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-success);
-  flex-shrink: 0;
-}
+.avatar-menu-provider-dot { --dot-color: var(--color-success); }
 
 .user-settings-profile {
   display: flex;
@@ -367,7 +333,7 @@
   display: block;
 }
 .header-today-ring--active circle:nth-of-type(2) {
-  animation: overviewTodayPulse 2.4s ease-in-out infinite;
+  animation: overviewTodayPulse var(--duration-breathe) ease-in-out infinite;
 }
 .header-today-ring--reached circle:nth-of-type(2) {
   stroke: var(--color-success);

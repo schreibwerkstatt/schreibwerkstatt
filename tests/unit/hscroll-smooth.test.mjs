@@ -5,11 +5,11 @@
 //   1. Kein `scroll-snap-type` in public/css. Der Snap korrigiert die Position
 //      nach dem Trackpad-Scroll sichtbar nach (Sprung auf den Spaltenanfang) —
 //      das liest sich als Ruckeln.
-//   2. Jede Hover-Regel mit Lift (`transform: translateY(-…)`) hat in derselben
-//      Datei eine Gegenregel `.<container>.is-scrolling .<karte>:hover` mit
-//      `transform: none` — sonst hebt und senkt sich jede Karte, die beim Scrollen
-//      unter dem stehenden Cursor durchgleitet.
-//   3. Jeder solche Container bindet im Markup den Scroll-Zustand
+//   2. Keine Hover-Regel mit Lift (`transform: translateY(-…)`) — eine Karte
+//      zeigt Hover per Schatten, nicht per Bewegung (beim Scrollen hebt und
+//      senkt sich sonst jede Karte, die unter dem Cursor durchgleitet).
+//   3. Jeder Container einer Gegenregel `.<container>.is-scrolling .<karte>:hover`
+//      (Hover-Schatten beim Scrollen aus) bindet im Markup den Scroll-Zustand
 //      (`_bindScrollFade($el…)`, public/js/scroll-fade.js) — ohne ihn wird
 //      `.is-scrolling` nie gesetzt und die Gegenregel ist tot.
 
@@ -57,52 +57,49 @@ test('kein scroll-snap-type in public/css', () => {
   assert.deepEqual(hits, [], `scroll-snap laesst H-Scroll nachspringen:\n  ${hits.join('\n  ')}`);
 });
 
-// Lift-Karten je Datei: Klasse der Karte → { file, containers: Set }
-function liftCards() {
-  const cards = [];
+// Hover-Regeln mit Lift: `.<karte>:hover { transform: translateY(-…) }`.
+function liftRules() {
+  const hits = [];
   for (const file of cssFiles) {
-    const rs = rules(readFileSync(file, 'utf8'));
-    const lifted = new Set();
-    for (const r of rs) {
+    for (const r of rules(readFileSync(file, 'utf8'))) {
       if (!/transform\s*:\s*[^;]*translateY\(\s*-/.test(r.body)) continue;
       for (const sel of r.selectors) {
-        const m = sel.match(/^\.([\w-]+):hover$/);
-        if (m) lifted.add(m[1]);
+        if (/:hover\b/.test(sel)) hits.push(`${rel(file)}: ${sel}`);
       }
-    }
-    for (const card of lifted) {
-      const containers = new Set();
-      const re = new RegExp(`^\\.([\\w-]+)\\.is-scrolling \\.${card}:hover$`);
-      for (const r of rs) {
-        if (!/transform\s*:\s*none/.test(r.body)) continue;
-        for (const sel of r.selectors) {
-          const m = sel.match(re);
-          if (m) containers.add(m[1]);
-        }
-      }
-      cards.push({ file: rel(file), card, containers });
     }
   }
-  return cards;
+  return hits;
 }
 
-test('Hover-Lift hat eine .is-scrolling-Gegenregel', () => {
-  const cards = liftCards();
-  assert.ok(cards.length > 0, 'Selbsttest: keine Lift-Karte gefunden — Regex veraltet?');
-  const missing = cards.filter(c => c.containers.size === 0).map(c => `${c.file}: .${c.card}:hover`);
-  assert.deepEqual(missing, [],
-    `Hover-Lift ohne Gegenregel \`.<container>.is-scrolling .<karte>:hover { transform: none; box-shadow: none; transition: none; }\`:\n  ${missing.join('\n  ')}`);
+test('Karten heben sich beim Hover nicht (kein translateY-Lift)', () => {
+  assert.deepEqual(liftRules(), [],
+    `Hover-Rueckmeldung einer Karte ist der Schatten, keine Bewegung:\n  ${liftRules().join('\n  ')}`);
 });
 
+// Gegenregeln `.<container>.is-scrolling .<karte>:hover` (Hover-Zustand beim
+// H-Scroll unterdruecken) → Container-Klassen.
+function scrollingContainers() {
+  const out = [];
+  for (const file of cssFiles) {
+    for (const r of rules(readFileSync(file, 'utf8'))) {
+      for (const sel of r.selectors) {
+        const m = sel.match(/^\.([\w-]+)\.is-scrolling \.[\w-]+:hover$/);
+        if (m) out.push({ file: rel(file), container: m[1] });
+      }
+    }
+  }
+  return out;
+}
+
 test('Container der Gegenregel bindet den Scroll-Zustand im Markup', () => {
+  const found = scrollingContainers();
+  assert.ok(found.length > 0, 'Selbsttest: keine .is-scrolling-Gegenregel gefunden — Regex veraltet?');
   const markup = [...walk(PARTIALS_DIR, '.html'), INDEX_HTML].map(f => readFileSync(f, 'utf8')).join('\n');
   const tags = [...markup.matchAll(/<\w+\b[^>]*>/g)].map(m => m[0]);
   const missing = [];
-  for (const { file, containers } of liftCards()) {
-    for (const c of containers) {
-      const bound = tags.some(t => new RegExp(`class="[^"]*\\b${c}\\b[^"]*"`).test(t) && /_bindScrollFade\(\$el/.test(t));
-      if (!bound) missing.push(`${file}: .${c} ohne x-init="$app._bindScrollFade($el, { idleMs: 200 })"`);
-    }
+  for (const { file, container: c } of found) {
+    const bound = tags.some(t => new RegExp(`class="[^"]*\\b${c}\\b[^"]*"`).test(t) && /_bindScrollFade\(\$el/.test(t));
+    if (!bound) missing.push(`${file}: .${c} ohne x-init="$app._bindScrollFade($el, { idleMs: 200 })"`);
   }
   assert.deepEqual(missing, [], `.is-scrolling wird nie gesetzt:\n  ${missing.join('\n  ')}`);
 });

@@ -8,7 +8,7 @@
 <template x-if="referenceTab === 'plan'">
 <div class="reference-panel" x-data="{ rowKind: 'beat' }">
   <div x-show="referencePlanLoading" x-skeleton="4" x-cloak></div>
-  <div class="search-status search-status--error" x-show="referencePlanError && !referencePlanLoading"
+  <div class="card-status card-status--error" x-show="referencePlanError && !referencePlanLoading"
        x-text="referencePlanError"></div>
   <template x-if="!referencePlanLoading && !referencePlanError && referencePlanBeats().length === 0">
     <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('reference.empty.plan')"></div>

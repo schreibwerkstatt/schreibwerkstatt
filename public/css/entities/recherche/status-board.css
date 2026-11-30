@@ -33,7 +33,6 @@
 }
 
 .research-status-column {
-  --status-accent: var(--card-accent);
   flex: 1 1 0;
   min-width: 14rem;
   display: flex;
@@ -45,24 +44,8 @@
   padding: var(--space-sm);
 }
 
-/* Stufen-Farben: offen neutral, in Arbeit warnend-warm, eingearbeitet ok,
-   verworfen zurueckgenommen. Semantische Tokens, keine Hex-Werte. */
-.research-status-column--offen         { --status-accent: var(--color-muted); }
-.research-status-column--in_arbeit     { --status-accent: var(--color-warn-text); }
-.research-status-column--eingearbeitet { --status-accent: var(--color-ok-border); }
-.research-status-column--verworfen     { --status-accent: var(--color-border); }
+/* Stufen-Farben: .stage--<stufe> an der Spalte (components/stage.css). */
 
-.research-status-column-head {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-base);
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  border-bottom: 2px solid var(--status-accent);
-  padding-bottom: var(--space-xs);
-  background: var(--color-surface);
-}
 
 /* SortableJS-Container. Waechst ueber die Karten hinaus und fuellt die Spalte,
    damit die ganze Flaeche unter den Karten Drop-Ziel ist. */
@@ -73,7 +56,7 @@
   flex: 1 1 auto;
   min-height: 3rem;
   /* Drop-Zone + Platzhalter im Drag (components/board-dnd.css). */
-  --board-dnd-accent: var(--status-accent);
+  --board-dnd-accent: var(--stage-accent, var(--card-accent));
 }
 .research-status-column-empty {
   margin: 0;
@@ -91,18 +74,16 @@
   gap: var(--space-6);
   background: var(--color-card-bg);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--status-accent);
+  border-left: 3px solid var(--stage-accent, var(--card-accent));
   border-radius: var(--radius-none);
   padding: var(--space-sm);
-  /* Nur transform animieren (Compositor-billig) — dieselbe Ueberlegung wie an
-     der Beat-Karte: eine box-shadow-Transition erzwingt beim Scrollen ueber die
-     Karten eine Repaint-Kaskade. */
-  transition: transform var(--transition-fast);
 }
-.research-status-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
-/* Waehrend des H-Scrolls (`.is-scrolling`, scroll-fade.js) kein Hover-Lift —
-   gleiche Regel und Begruendung wie an der Plot-Beat-Karte. */
-.research-status-board.is-scrolling .research-status-card:hover { transform: none; box-shadow: none; transition: none; }
+/* Hover = Schatten ohne Bewegung und ohne Transition — gleiche Regel und
+   Begruendung wie an der Plot-Beat-Karte. */
+.research-status-card:hover { box-shadow: var(--shadow-sm); }
+/* Waehrend des H-Scrolls (`.is-scrolling`, scroll-fade.js) kein Hover-Schatten:
+   die Karten gleiten unter dem stehenden Cursor durch und blitzen sonst auf. */
+.research-status-board.is-scrolling .research-status-card:hover { box-shadow: none; }
 .research-status-card--pinned { background: var(--color-bg); }
 .research-status-card--archived { opacity: var(--opacity-disabled); }
 
@@ -173,40 +154,7 @@
    Farben setzen .research-status-cell (Zone, Platzhalter) und
    .research-status-card (Klon). */
 
-/* ── Status-Plakette (Liste + Detailansicht) ────────────────────────────── */
-/* Damit beide Ansichten dieselbe Aussage zeigen. Kein palette-badge (die
-   Hue-Familie ist fuer die Fundstueck-ART belegt) — die Stufe traegt ihre
-   semantische Farbe, denselben Tokensatz wie die Spalte. */
-.research-status-badge {
-  flex: 0 0 auto;
-  display: inline-block;
-  padding: 0.1em 0.5em;
-  border: 1px solid var(--status-accent);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-micro);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-  color: var(--color-muted);
-  background: color-mix(in srgb, var(--status-accent) 12%, transparent);
-  white-space: nowrap;
-}
-/* In der Listenzeile ist die Plakette ein Knopf (öffnet den Status-Abschnitt
-   des Aktionsmenüs): Button-Defaults zurücknehmen, Hover über den Akzent. */
-button.research-status-badge {
-  font-family: inherit;
-  line-height: inherit;
-  cursor: pointer;
-}
-button.research-status-badge:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--status-accent) 24%, transparent);
-}
-/* `offen` ist die Grundstufe: gestrichelt und ohne Fläche — sie steht an jeder
-   unbearbeiteten Zeile und soll dort nicht lauter sein als die gesetzten. */
-.research-status-badge--offen         { --status-accent: var(--color-muted); border-style: dashed; background: transparent; }
-.research-status-badge--in_arbeit     { --status-accent: var(--color-warn-text); color: var(--color-warn-text); }
-.research-status-badge--eingearbeitet { --status-accent: var(--color-ok-border);   color: var(--color-ok-text); }
-.research-status-badge--verworfen     { --status-accent: var(--color-border); }
+/* Status-Plakette (Liste + Detailansicht): .stage-badge (components/stage.css). */
 /* Mobile: Spalten untereinander statt in einem 4-fach-Scroll, den man auf einem
    Telefon nicht bedienen kann. */
 @media (max-width: 700px) {

@@ -81,12 +81,15 @@ Token-Referenz (Farben, Radien, Spacing, Schriftgrössen): [public/css/tokens.cs
 - [Chef-Taste / Boss-Key (`.boss-screen`)](#chef-taste--boss-key-boss-screen)
 - [Confirm-Dialog](#confirm-dialog-modal)
 - [Danger-Zone](#danger-zone-danger-zone) — abgesetzter Block für unwiderrufliche Aktionen
-- [Modal-Wrapper](#modal-wrapper-generisches-pattern) — Status: noch nicht konsolidiert
 - [Overlay-Focus-Trap](#overlay-focus-trap-x-trap) — `x-trap` für Overlays ohne natives `<dialog>`
 - [Sofort-Tooltip (`data-tip`)](#sofort-tooltip-data-tip--default-variante) — inkl. [Tastenkürzel im Tooltip](#tastenkürzel-im-tooltip)
 - [Graph-Tooltip (vis-network)](#graph-tooltip-vis-network)
 - [Keyboard-Shortcut (`<kbd>`)](#keyboard-shortcut-anzeige-kbd)
 - [Loading-Overlay](#loading-overlay) — Status: kein generisches Pattern
+- [Rückmeldungen: ein Ort je Kontext](#rückmeldungen-ein-ort-je-kontext) — Formular / Karten-Vorgang / `.status-banner`
+- [Stufen-Plakette](#stufen-plakette-stage-badge) — `.stage--<stufe>` + `.stage-badge`, eine Zuordnung für Ideen und Recherche
+- [Farbpunkt](#farbpunkt-dot) — `.dot` eckig, Farbe nur über `--dot-color`
+- [Chips](#chips-chip-filter-chip) — `.chip` (Wert mit Entfernen) / `.filter-chip` (Umschalter)
 - [Leerzustand](#leerzustand) — `.card-empty` (Einstieg mit Knopf/Erklärung) oder `.muted-msg` (reiner Text)
 - [Feature-Tipp](#feature-tipp) — `.feature-tip`: einmaliger, wegklickbarer Hinweis auf eine passende Funktion
 - [Inline-Action-Group](#inline-action-group) — Status: kein Standard
@@ -179,7 +182,7 @@ Pflicht-Reihenfolge: **Use → Markup → Klassen → Regeln → Beispiele**. We
 
 ## Token-Pflicht (keine ad-hoc-Werte)
 
-Wiederkehrende Werte gehen über Tokens. Ad-hoc-Werte (`box-shadow: 0 4px 12px ...`, `padding: 7px 10px`, `opacity: 0.5`) nur, wenn keine Token-Variante passt.
+Wiederkehrende Werte gehen über Tokens. Ad-hoc-Werte (`box-shadow: 0 4px 12px ...`, `padding: 7px 10px`) nur, wenn keine Token-Variante passt. **Schriftstärke, Opacity, positiver Zeichenabstand und Dauer stehen nie als Rohwert** — gegated: [css-token-literals.test.mjs](tests/unit/css-token-literals.test.mjs) (Share-Reader: eigene `--share-fw-*` und `--share-space-*` in `share/theme.css`).
 
 | Bereich | Tokens | Verwendung |
 |---------|--------|------------|
@@ -187,7 +190,8 @@ Wiederkehrende Werte gehen über Tokens. Ad-hoc-Werte (`box-shadow: 0 4px 12px .
 | **Padding** | `--pad-btn-compact` (7px 10px), `--pad-badge` (4px 8px), `--pad-detail` (0.5rem 0.75rem) | Compact-Buttons, Badges/Tags, Detail-Boxen / Drawer-Inhalt. |
 | **Spacing** | `--space-xs` (4px), `--space-sm` (8px), `--space-md` (12px), `--space-lg` (16px), `--space-xl` (24px), `--space-2xl` (32px) | Margins, Gaps, Row-Gaps. 4-Pixel-Raster. Ad-hoc Pixel nur bei wirklich nicht-passendem Token. |
 | **Transition** | `--transition-fast` (0.1s), `--transition-base` (0.12s), `--transition-slow` (0.15s), `--transition-emphasized` (0.3s) | Standard-Cadence. Emphasized für Modal/Drawer-Slides, Card-Eingang, längere Fades. **NIE als `--x: var(--x)` definieren** — zirkuläre Custom-Property ist invalid → ganze `transition`/`animation`-Property kippt auf Default `0s` → Chevron-Rotationen, `cardFadeIn`, Hover-Tints sind tot, Erweiterungen „wackeln" weil Section snappt ohne Chevron-Maskierung. Definitionen müssen Literalwerte tragen, [public/css/tokens/motion.css](public/css/tokens/motion.css). `prefers-reduced-motion: reduce` flippt alle Transition-Tokens auf `0s` (globaler Override in derselben Datei). **Easing:** `--ease-out` (Quint, `cubic-bezier(0.22, 1, 0.36, 1)`) für Eingänge — `--transition-emphasized` nutzt es bereits; Hover-Tints/Zustandswechsel bleiben auf `ease`. |
-| **Opacity** | `--opacity-disabled` (0.6), `--opacity-muted` (0.5), `--opacity-hint` (0.4), `--opacity-faint` (0.35), `--opacity-strong` (0.75) | Semantische Stufen. `:disabled` immer `--opacity-disabled`. |
+| **Dauer** | `--duration-fast` (0.1s), `--duration-base` (0.12s), `--duration-slow` (0.15s), `--duration-medium` (0.2s), `--duration-emphasized` (0.3s); Schleifen/Hinweise: `--duration-spin` (0.8s), `--duration-pulse` (1.4s), `--duration-flash` (1.6s, einmaliges Aufleuchten nach Sprung), `--duration-breathe` (2.4s) | Reine Dauer ohne Easing — für Kurzschreibweisen mit mehreren Properties (`width var(--duration-medium) ease, left var(--duration-medium) ease`) und Animationen. Die kurzen Stufen fallen bei `prefers-reduced-motion` auf 0s. |
+| **Opacity** | `--opacity-soft` (0.85), `--opacity-strong` (0.75), `--opacity-disabled` (0.6), `--opacity-muted` (0.5), `--opacity-hint` (0.4), `--opacity-faint` (0.35), `--opacity-ghost` (0.2) | Semantische Stufen. `:disabled` immer `--opacity-disabled`. Nur `0` und `1` stehen literal. |
 | **Muster** | `--hatch-empty` | Schraffur fuer die leere Raster-Zelle (45°, 2px Strich / 6px Periode, liest `--color-border`). Konsument: `.heatmap-cell--empty`, zusaetzlich `opacity: var(--opacity-disabled)`. Eine Deklaration, damit „nichts da“ ueberall gleich aussieht; keine zweite Schraffur in einer Feature-Datei. |
 | **Focus-Ring** | `--focus-ring` (2px solid `--focus-ring-color` = `--color-primary`), `--focus-ring-offset` (2px), `--focus-ring-offset-inset` (-2px); Eingabefelder: `--color-border-focus` | Kein globaler Wildcard-Ring — der Browser-Default bleibt, wo eine Komponente nichts setzt. Wer `outline: none` setzt, liefert im selben Block Ersatz. Siehe „Focus-Visible". |
 | **Font-Size** | `--font-size-micro` (10px), `--font-size-xs` (11px), `--font-size-mini` (12px), `--font-size-sm` (13px), `--font-size-base` (14px), `--font-size-md` (15px), `--font-size-reading` (16px), `--font-size-lg` (18px), `--font-size-xl` (22px), `--font-size-2xl` (26px), `--font-size-3xl` (30px), `--font-size-4xl` (38px) | xs/sm/base/md = UI-Stufen, micro/mini = dichte UI (Caption, Token-Stats). reading = Long-Form (Editor, Seitenansicht) und iOS-Zoom-Schutz (≥ 16px in Eingabefeldern). lg = Sub-Heading. xl = Card-Title-Standard. 2xl = Hero/H1, 3xl/4xl = Hero-Kennzahlen. Roher `px`/`rem`-Wert nur mit Allowlist-Eintrag ([font-size-scale.test.mjs](tests/unit/font-size-scale.test.mjs), Ratsche). |
@@ -319,10 +323,11 @@ Eine eigenständige, per-Boolean klappbare Sektion nutzt **`Alpine.data('collaps
 - **Button-Klasse:** `icon-btn icon-btn--ghost` (transparent bis Hover, einheitliche 28×28-Chips). **Nicht** der umrandete `.icon-btn` (default/outlined) für Header-Cluster.
 - **Aktiver Toggle** (Panel offen, Fullscreen ein): `:class="{ 'is-active': … }"` + `:aria-pressed` — nicht eine eigene `.primary`/`.active`-Klasse.
 - **Schliessen im Cluster:** liegt der Close-Button mit weiteren Aktionen in derselben `.card-actions`-Reihe, ist er ebenfalls `icon-btn icon-btn--ghost` mit `#x`-Sprite (nicht der abgesetzte `.btn-card-close`, der nur für den Header-Close hinter der `.card-actions`-Reihe gilt — siehe [Action-Icon-Library](#action-icon-library-verbindlich) „Schliessen"). `.btn-card-close` trägt dieselbe Ghost-Optik (28×28, `--icon-ghost-fill`, `--color-text`), damit er neben den Aktions-Icons gleich gross und gleich gewichtet steht; eigen sind nur Abstand und Position.
-- **Close-Handler einer Hauptkarte: immer `@click="$app.closeCard('<key>')"`** (`<key>` = `EXCLUSIVE_CARDS`-Key), **nie** `$app.toggleXxxCard()`. Der Toggle deutet den zweiten Aufruf bei Karten mit `onReclick: 'refresh'` als Neuladen — das `x` würde dort nur die Liste refreshen und die Karte offen stehen lassen. `closeCard` ([app-view/cards.js](public/js/app/app-view/cards.js)) schliesst hart und landet danach auf der Buchübersicht, statt eine leere Spalte zu hinterlassen. Ausgenommen sind Karten neben dem Editor (Abschnitts-Chat, Ideen, Referenz — eigener Slot, kein Landing) und die Teilen-Karte (`closeShareLinks` kehrt zur Ausgangsansicht zurück).
+- **Schliessen-× nur an Neben-Karten.** Eine Karte, die als `aside-split-aside` mit eigenem Offen-Zustand **neben** einem Hauptinhalt steht (Abschnitts-Chat, Ideen, Referenz neben dem Editor; Plot-, Ideen-, Recherche-Chat neben ihrem Board), trägt `.btn-card-close` hinter `.card-actions`. **Hauptkarten tragen kein ×** — sie schliessen über ihren Eintrag in der Navigation bzw. die Kachel (dort ist das Öffnen, dort das Schliessen). Ausnahmen mit Grund (Teilen-Karte: × kehrt zum Ausgangs-Abschnitt zurück; Onboarding: × blendet dauerhaft aus) stehen in [card-head-single-place.test.mjs](tests/unit/card-head-single-place.test.mjs). Die drei Leisten neben dem Editor schliessen über `$app.closeAside()`. Der Close-Handler ruft nie `$app.toggleXxxCard()`: bei Karten mit `onReclick: 'refresh'` deutet der Toggle den zweiten Aufruf als Neuladen, das × liesse die Karte offen.
+- **Untertitel** unter dem Titel ist immer `.card-subline` in der `.card-header-titlebar` (keine `.card-subtitle`, kein Untertitel neben dem Titel im flachen Kopf). **Eyebrow** = Buchname bei jeder buchbezogenen Karte.
 - **Mobile (`≤700px`):** Header mit `.card-header-titlebar` bleibt eine **Zeile** — die Aktionen (`.card-actions` / `.card-header-aside`) bleiben oben rechts verankert, die Titelspalte schrumpft und der Titel bricht bei Bedarf um (nicht die Icons in eine eigene Zeile drücken). Geregelt zentral über `.card-header:has(.card-header-titlebar)` in [card-form.css](public/css/components/card-form/card-shell.css) — pro Karte nichts deklarieren. Reine Text-Button-Leisten **ohne** Titelspalte (`.card-header > .card-actions`, z.B. Export/Admin) sind ausgenommen und behalten den Full-Width-Stack.
 
-Referenz-Cluster: [public/partials/recherche.html](public/partials/recherche.html) (Chat / Vollbild / Schliessen als Ghost-Trio).
+Referenz-Cluster: [public/partials/recherche.html](public/partials/recherche.html) (Chat / Vollbild als Ghost-Paar).
 
 ---
 
@@ -529,6 +534,8 @@ mit `myCardOptions() { return this.cardData.map(...); }` am Karten-Scope.
 
 **Use:** Tab-Reihen mit Panels (PDF-Export) **und** Modus-Toggles mit 2-3 Optionen (Fehler-Heatmap: offen / angewendet / alle). Ein Pattern, beide Use-Cases.
 
+**`.tabs` oder `.seg-toggle` — die Regel:** `.tabs` steuert, **was die Ansicht zeigt** — ein anderes Panel, einen anderen Modus derselben Liste (Volltext/semantisch, Häufigkeit/Schlüsselwörter), einen Filter oder Umfang der Treffer, einen Schwellwert der Anzeige. `.seg-toggle` **setzt einen Wert** in einer dichten Zeile — Formularfeld, Zuordnungsliste, Editor-Panel, Canvas-Toolbar über einer Grafik, Sortierung im Spaltenkopf, Theme-Wahl. Prüffrage: ändert der Klick, was ich sehe (→ `.tabs`), oder stelle ich etwas ein, das gespeichert oder auf ein Objekt angewendet wird (→ `.seg-toggle`)? Kein drittes Umschalter-Muster daneben (keine `*-mode-btn`, kein eigenes Segmented).
+
 **Pattern: `.tabs` / `.tabs-btn` / `.tabs-btn--active`** ([public/css/components/tabs.css](public/css/components/tabs.css)). Polished segmented: dezenter Tint statt Vollfarben-Active, 2px Akzentband am Unterkante, weiche Übergänge. Eckig.
 
 **Horizontal scrollbar ist Basis-Verhalten** (nicht Modifier, nicht viewport-gegated): eine Reihe, die breiter ist als ihr Platz, scrollt statt zu clippen — auf **jeder** Breite. Der Scrollbalken selbst ist ausgeblendet (`scrollbar-width: none`), weil ein Gutter in einer ~27–34px hohen Reihe die Höhen-Invariante der `.filter-bar` bricht; die Scrollbarkeit zeigt stattdessen ein Rand-Schatten, der nur an der jeweils weggescrollten Seite erscheint (`background-attachment: local, scroll`-Trick). **Nicht** stattdessen einen Viewport-Breakpoint bauen: der Platzmangel entsteht an der Komponente (schmale Karte, Header-Flex-Item), nicht am Viewport.
@@ -560,11 +567,11 @@ mit `myCardOptions() { return this.cardData.map(...); }` am Karten-Scope.
 </div>
 ```
 
-**Count-Badge** (optional, z.B. für Filter-Tabs): `.tabs-btn-count` als zweites Span-Kind im Button. Aktiver Tab tönt das Badge primary-getintet, disabled-Tabs dimmen es.
+**Count-Badge** (optional, z.B. für Filter-Tabs): `.count-badge.tabs-btn-count` als zweites Span-Kind im Button (Optik aus [Zähler-Plakette](#zähler-plakette-count-badge)). Aktiver Tab tönt das Badge primary-getintet, disabled-Tabs dimmen es.
 ```html
 <button class="tabs-btn" :disabled="count === 0">
   <span x-text="label"></span>
-  <span class="tabs-btn-count" x-text="count"></span>
+  <span class="count-badge tabs-btn-count" x-text="count"></span>
 </button>
 ```
 
@@ -584,23 +591,69 @@ mit `myCardOptions() { return this.cardData.map(...); }` am Karten-Scope.
 
 **Eckig** (`border-radius: var(--radius-none)` oder `0`), nie pill-förmig oder rund.
 
-**Generische Badges** [public/css/components/buttons-badges.css](public/css/components/buttons-badges.css):
+**Generische Badges** [public/css/components/buttons-badges.css](public/css/components/buttons-badges.css) — **jede** Status-Plakette ist `.badge` + Variante, keine Feature-Klasse mit eigener Farbzuordnung (Kontinuität, Redundanz, Titelwerkstatt, Logs, JS-Fehler, Lauf-Status, Umfang, Zeitleiste laufen alle darüber):
 - `.badge-ok` — grün, positive Info
 - `.badge-warn` — amber, Warnung
 - `.badge-err` — rot, Fehler
-- `.badge-neutral` — grau, wertfreie Einordnung ohne Status-Aussage (Art/Kategorie eines Eintrags, z.B. Rechteumfang eines Geräte-Tokens). Nicht für Zustände — dafür sind die drei Status-Varianten da.
-- `.btn-count` — Counter-Badge in Buttons
+- `.badge-info` — Akzent, Hinweis-Art, die sich von Status abheben soll (Ursache statt Folgefehler)
+- `.badge-neutral` — grau, wertfreie Einordnung ohne Status-Aussage (Art/Kategorie eines Eintrags, z.B. Rechteumfang eines Geräte-Tokens). Nicht für Zustände — dafür sind die Status-Varianten da.
+- `.badge--sm` — dichte Grösse (Baum, Tabellenzeile, Kennzahl-Reihe); Farben unverändert
+- `.badge--dashed` — offener/fehlender Zustand ohne Fläche (Befund vom letzten Lauf nicht mehr gemeldet)
+- Wählt der Code die Variante, liefert er die Klasse direkt (`'badge-err'`). Eine Zustands-Abbildung als Modifier (`.badge--status-active`, `.badge--sync-conflict`) ist erlaubt, wenn sie auf `.badge` sitzt und genau eines der Standard-Farbpaare setzt — eigene Geometrie (Polster, Schriftgrösse, Rundung) bringt eine Feature-Klasse nie mit.
+- Gegated: [badge-single-place.test.mjs](tests/unit/badge-single-place.test.mjs) (Geometrie, Zähler, Stufen-Töne; eigenständige Muster wie `.palette-badge`-Kategorien, Spellcheck-Zähler, Icon-Benachrichtigung mit Grund auf der Ausnahmeliste).
+
+### Zähler-Plakette (`.count-badge`)
+
+Eine Anzahl neben einem Label — im Knopf, im Reiter (`.count-badge.tabs-btn-count`), am Board-Spaltenkopf, im Menüeintrag, am zugeklappten Toggle — ist **immer** `.count-badge` (Tag-Fläche, halbfett, `tabular-nums`, `min-width`). Auf `button.primary` leitet sie die Deckung aus `--color-on-primary` ab. **Outline** (`.count-badge--outline`, Farbe über `--count-accent`/`--count-accent-text`) für Marker, die keine weitere Kennzahl sein sollen (Ideen/Recherche je Abschnitt im Baum). Feature-Klassen daneben sind nur Hook (Layout, Test-Selektor).
+
+### Stufen-Plakette (`.stage-badge`)
+
+Workflow-Stufen von Ideen und Recherche-Fundstücken (offen, in Arbeit, erledigt/eingearbeitet, verworfen) haben **eine** Zuordnung Stufe → Ton in [components/stage.css](public/css/components/stage.css): `.stage--<stufe>` setzt `--stage-accent` (Rand, Kante, Tönung) und `--stage-text` — an der Plakette, an der Board-Spalte und an der Board-Zelle. `.stage-badge` ist die Plakette (Caps, getönt; `offen` gestrichelt ohne Fläche; als `<button>` mit Hover). Feature-CSS liest `var(--stage-accent, …)`, definiert die Stufen-Töne aber nie selbst.
+
+```html
+<span class="stage-badge" :class="'stage--' + status" x-text="statusLabel(status)"></span>
+<div class="research-status-column" :class="'stage--' + st">…</div>
+```
+
+### Farbpunkt (`.dot`)
+
+Jede Farb-Markierung **neben einem Text** — Lektorats-Status im Baum, Figurentyp, Kategorie, Befund-Art, Szenenwertung, Speicherzustand im Bucheditor-Outline, Legende — ist `.dot` aus [components/dot.css](public/css/components/dot.css): **eckig**, 8 px; `--sm` 6 px (Zeilen-Marker in dichten Listen), `--lg` 10 px (Legende, Kategorie). `--outline` = Kontur + getönte Fläche (Legende des Figurengraphen, wie dessen Knoten; `--dot-mix`, `--dot-border`), `--empty` = nur Rand (kein Wert, z. B. Abschnitt ohne Lektorat).
+
+```html
+<span class="dot figur-typ-dot" :class="'figur-typ-dot--' + f.typ"></span>
+<span class="dot dot--lg" :style="{ '--dot-color': c.color }" aria-hidden="true"></span>
+```
+
+- Die Karte liefert **nur** `--dot-color` (Modifier-Klasse oder `:style`), nie Grösse, Rundung oder `background`.
+- Rund bleiben ausschliesslich Datenpunkte **in** einem Diagramm (Spannungskurve) und Karten-Pins.
+- Gegated: [dot-single-place.test.mjs](tests/unit/dot-single-place.test.mjs).
+
+### Chips (`.chip`, `.filter-chip`)
+
+CSS: [components/chip.css](public/css/components/chip.css). Zwei Arten, je eine Optik:
+
+| Art | Markup | Use |
+|---|---|---|
+| gesetzter Wert mit Entfernen | `.chip-row` > `.chip` (> `.chip-text`) + `<button class="chip-remove">` mit `icons.svg#x` | Schlagworte (`tagInput`), gewählte Kapitel/Abschnitte/Bücher im Export, Nutzer-Filter, Trigger-Begriffe, Wiederholungen |
+| Umschalter in einer Reihe | `<button class="filter-chip" :aria-pressed="…">` (oder `.filter-chip--active`) | Treffer-Arten und Umfang der Suche, Kontext des Recherche-Chats, Stichworte im Rückblick, [Auswahl-Chip-Reihe](#auswahl-chip-reihe-mehrfachauswahl-vor-einer-vergleichsansicht) |
+
+- Aktiv sieht aus wie das gewählte Segment im `.seg-toggle`; `:disabled` dimmt (Deckel einer Mehrfachauswahl).
+- Verweise auf Buch-Objekte sind **keine** Chips, sondern `x-entity-ref`.
+- Eine Feature-Klasse daneben trägt nur Layout oder einen Zustand (`.chip.figur-schule-rep--ungueltig`), nie die Chip-Optik.
+- Gegated: [chip-single-place.test.mjs](tests/unit/chip-single-place.test.mjs).
 
 **Severity-Tags** [public/css/entities/entity-list.css:143](public/css/entities/entity-list.css#L143):
 - `.severity-tag--kritisch` / `--stark` / `--mittel` / `--schwach` / `--niedrig`
 - Verwendet für Lektorats-/Kontinuitäts-Schweregrade.
+- **Weiche Tönung** derselben Zuordnung für Plaketten, die inline in einer Karte sitzen: `.severity-soft--kritisch` / `--mittel` / `--niedrig` (getönte Fläche + Rand, Schrift im `-text`-Ton; Konsument: Zeit-Befund am Plot-Beat). Kein Feature definiert die Stufen-Farben selbst.
+- **Szenenwertung stark/mittel/schwach** (Punkte, Balken-Segmente, Legenden) liest immer `--color-stark` / `--color-mittel` / `--color-schwach` — nie `--color-success`/`-warn`/`-err`: das sind Status-Töne, keine Wertungs-Skala.
 
 **Bearbeitungsstand-Plakette** (`.badge--redaktion-<stufe>`, `.badge--edit-none`, `.badge--edit-stale` in [public/css/components/edit-status-badge.css](public/css/components/edit-status-badge.css)):
 - Zeigt die Stufe eines Abschnitts (Buchorganizer, Notebook-Kopf, Kapitelbewertung, Bucheditor); Klasse aus `editStatusBadgeClass` ([edit-status.js](public/js/book/tree/edit-status.js)).
 - **Feste Palette-Farbe je Rang**, beide Ketten gleich: 0 grau → 1 amber → 2 blau → 3 grün (Rang 2/3 halbfett). Nicht `--card-accent` — dieselbe Stufe sieht in jeder Karte gleich aus. Bauform wie `.palette-badge`, Schrift mit 55 % Hue (≥ 4.5:1 Light + Dark).
 - `--edit-none` gestrichelt und gedämpft (keine Stufe), `--edit-stale` additiver gestrichelter Warn-Rahmen (Stufe bleibt ablesbar).
 
-**Umfangs-Plakette** (`.tok-badge` in [public/css/tokens-est.css](public/css/tokens-est.css)):
+**Umfangs-Plakette** (`.badge.badge--sm` + `badge-ok/-warn/-err` je Umfang, `badge-neutral` für Summen; Leer-Zustand `.tok-empty` in [public/css/tokens-est.css](public/css/tokens-est.css)):
 - Zeigt den Umfang einer Seite bzw. eines Kapitels als Zeichenzahl (Sidebar-Baum, Notebook-Kopfleiste, Kapitelbewertung).
 - **Beschriftung ausschliesslich ueber `charBadge(chars)`** (Root-Methode, [public/js/app/app-ui.js](public/js/app/app-ui.js), pure Funktion `charBadgeLabel` in [public/js/utils/format.js](public/js/utils/format.js)). Unter 1000 die genaue Zahl, darueber auf Tausender gerundet mit Tilde.
 - **Die Einheit kommt aus der i18n** (`bookstats.unit.z` — de „Z", en „c"), nie als Literal im Template. Sonst steht in der englischen UI die Σ-Zeile auf „c" und die Plaketten darunter auf „Z".
@@ -684,7 +737,13 @@ Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle. Präsenz-Pips 
 - `.btn-compact--ghost` — Nebenaktion neben einem `.btn-compact` (Abbrechen, „Später"): randlos, gedämpft bis Hover — Text-Pendant zu `.icon-btn--ghost`
 - `:disabled` — Opacity 0.4, cursor not-allowed
 
-**Counter in Button:** `<span class="btn-count">N</span>` rechts vom Label.
+**Counter in Button:** `<span class="count-badge">N</span>` rechts vom Label (siehe [Zähler-Plakette](#zähler-plakette-count-badge)).
+
+**Hinzufügen an Ort und Stelle:** `.btn-add` (gestrichelt, gedämpft, Akzent beim Hover; `--block` füllt die Breite eines Spalten-/Zellen-Fusses) — neuer Beat, neuer Strang. Kein feature-eigener gestrichelter Knopf daneben.
+
+**Suchen/Ersetzen-Leiste:** Knöpfe sind `.find-btn` (+ `--toggle`, `--active`, `--text`) aus [components/find-btn.css](public/css/components/find-btn.css) — dieselbe Optik in Notebook-Editor und Bucheditor; das Leisten-Layout bleibt je Editor.
+
+**Dialog-Fuss:** Abbrechen/Bestätigen jedes Dialogs ist `.confirm-dialog-actions` > `.confirm-dialog-btn` (+ `--primary`/`--danger`/`--cancel`); auf schmalen Schirmen untereinander, Hauptaktion oben.
 
 **Absolut positionierter Button braucht eine eigene `:active`-Regel.** `button:active { transform: scale(0.98) }` ([components/buttons-badges.css](public/css/components/buttons-badges.css)) gilt global und **ersetzt** — nicht ergänzt — jeden eigenen `transform`. Ein mit `top: 50%; transform: translateY(-50%)` zentrierter Knopf verliert seine Zentrierung also genau im Moment des Drückens und springt um die halbe Höhe weg. Chromium hält den Klick dabei oft noch, Gecko liefert `mouseup` auf dem darunterliegenden Element ab: der `click` entsteht erst am gemeinsamen Vorfahren und der `@click`-Handler feuert **nie**.
 
@@ -1514,6 +1573,18 @@ CSS: [public/css/entities/entity-list.css](public/css/entities/entity-list.css).
 
 ---
 
+## Zeilen-Zustände (geöffnet, markiert, gedämpft)
+
+Drei Zustände, je **eine** Optik — egal ob Katalogzeile, Recherche-Fundstück, Quellen-Tabelle oder Ideen-Liste:
+
+| Zustand | Bedeutung | Optik |
+|---|---|---|
+| geöffnet | die Zeile, deren Detail/Formular gerade offen ist | `background: var(--color-hover)`; in akzentuierten Listen bzw. Tabellen zusätzlich die 3-px-Kante in `--card-accent` |
+| markiert | per Kontrollkästchen für eine Sammelaktion gewählt ([Auswahl-Leiste](#auswahl-leiste-selection-bar)) | `background: var(--color-hover-strong)` |
+| gedämpft | veraltet, archiviert, erledigt | Inhalt auf `opacity: var(--opacity-disabled)`; Aktionen der Zeile bleiben voll sichtbar |
+
+Kein Umriss, kein Ring und keine eigene Opacity-Stufe für einen dieser Zustände.
+
 ## Listenzeile: Titel und Inhalt
 
 **Use:** Jede Listenzeile, deren Titel Unterzeile oder Beschreibung trägt. Welche Trennung zwischen Titel und Inhalt gilt, hängt nur daran, ob der Inhalt immer sichtbar ist:
@@ -1722,10 +1793,9 @@ Gegatet durch [tests/unit/row-end-single-place.test.mjs](tests/unit/row-end-sing
 <!-- Wrapper traegt den Aussenabstand des Auswahl-Schritts, nicht der bedingte Hinweis -->
 <div class="xxx-pick">
   <p class="xxx-hint" x-show="ausgeschlossen() > 0" x-text="…"></p>
-  <div class="xxx-chips" role="group" :aria-label="$app.t('…pickLabel')">
+  <div class="chip-row xxx-chips" role="group" :aria-label="$app.t('…pickLabel')">
     <template x-for="k in kandidaten()" :key="k.id">
-      <button type="button" class="xxx-chip"
-              :class="{ 'xxx-chip--on': istGewaehlt(k.id) }"
+      <button type="button" class="filter-chip"
               :aria-pressed="istGewaehlt(k.id)"
               :disabled="!istGewaehlt(k.id) && istVoll()"
               @click="toggle(k.id)">…</button>
@@ -1738,11 +1808,11 @@ Gegatet durch [tests/unit/row-end-single-place.test.mjs](tests/unit/row-end-sing
 - **`<button>` + `:aria-pressed`**, kein `div` mit `.internal-link` — es ist ein Umschalter, kein Sprung.
 - **Am Deckel wird gesperrt, nicht ignoriert** (`:disabled` auf den nicht gewählten Chips): ein Klick, der wortlos nichts tut, liest sich als Defekt. Die Zählung („3 von max. 6") steht daneben in der `.filter-count`.
 - **Der Deckel kommt aus einer Konstante im Modul**, nicht als Zahl ins Template — zwei Zahlen laufen auseinander.
-- **Eckig** (`--radius-none`), wie jedes Badge/Tag; die Pillenform gehört dem An/Aus-Schalter.
+- **Optik aus `.filter-chip`** ([Chips](#chips-chip-filter-chip)): eckig, Aktiv-Zustand über `aria-pressed`, `:disabled` gedimmt. Die Feature-Klasse an der Reihe trägt nur den Gap.
 - **Wer nicht in Frage kommt, erscheint gar nicht** — und wie viele das sind, wird als Hinweis ausgewiesen. Eine stumm gekürzte Liste liest sich als „mehr gibt es nicht".
 - Erste Öffnung wählt selbst vor (die stärksten Kandidaten), statt eine leere Ansicht mit Aufforderung zu zeigen.
 - **Der Abstand hängt am Wrapper, nicht an einem bedingten Kind.** Die Reihe ist ein eigener Arbeitsschritt zwischen Filterleiste und Vergleichsansicht und braucht oben wie unten Luft (`margin: var(--space-md) 0 var(--space-lg)`); der Hinweis darüber ist `x-show`-bedingt, und säße der untere Abstand an ihm, rückten Chips und Tabelle zusammen, sobald er verschwindet. Nach oben **kollabiert** die Wrapper-Margin mit der `margin-bottom` der `.filter-bar` (normaler Fluss) — sie addiert sich nicht.
-- **Chips sind Klickziele, keine Inline-Tags:** `--pad-badge` (4/8) und ein Gap ab `--space-6`, Zeilen-Gap grösser als der Spalten-Gap (`gap: var(--space-sm) var(--space-6)`). Mit dem 2-px-Gap der dichten Tag-Reihen verschmilzt die Auswahl zu einem Block, in dem man die einzelne Schaltfläche nicht mehr sieht.
+- **Chips sind Klickziele, keine Inline-Tags:** `.filter-chip` polstert mit `--pad-badge` (4/8); die Reihe bekommt einen Gap ab `--space-6`, Zeilen-Gap grösser als der Spalten-Gap (`gap: var(--space-sm) var(--space-6)`). Mit dem 2-px-Gap der dichten Tag-Reihen verschmilzt die Auswahl zu einem Block, in dem man die einzelne Schaltfläche nicht mehr sieht.
 
 **Beispiele:** [public/partials/figuren-lebenslauf.html](public/partials/figuren-lebenslauf.html)
 
@@ -1860,6 +1930,38 @@ Die Zelle selbst bekommt **kein** `display`. Braucht sie nur Ausrichtung und kei
 | Error          | `.card-status--error`| Fehlermeldung als i18n-Key |
 
 `.card-status` berichtet einen **Vorgang** (lädt, fertig, Fehler); eine leere Liste ist kein Vorgang und läuft über den Leerzustand. Niemals reine `<div>`s mit Inline-Text dafür.
+
+---
+
+## Rückmeldungen: ein Ort je Kontext
+
+**Prinzip:** Ob etwas geklappt hat, schiefging oder beachtet werden muss, sieht in jedem Feature gleich aus. Der **Kontext** bestimmt die Klasse, nicht das Feature:
+
+| Kontext | Fehler | Erfolg | Hinweis |
+|---|---|---|---|
+| Formular, Dialog-Eingabe, Knopfreihe | `.card-form-error` | `.card-form-saved` (✓, Auto-Dismiss) | `.card-form-warn` |
+| Vorgang einer Karte (Laden, Suche, Lauf) | `.card-status.card-status--error` | `.card-status` | — |
+| Streifen über einem Inhalt | `.status-banner--err` | `.status-banner--ok` | `--warn` / `--info` / `--neutral` |
+| Fragment in einem JS-erzeugten Status-String | `<span class="error-msg">` | `<span class="success-msg">` | — |
+
+`.error-msg`/`.success-msg` stehen nie im Markup — nur in Strings, die ein Methoden-Rückgabewert per `x-html` rendert (Lektorat, Chat, Job-Fehler). Gegated: [feedback-single-place.test.mjs](tests/unit/feedback-single-place.test.mjs).
+
+### Status-Banner (`.status-banner`)
+
+**Use:** Hinweisstreifen über einem Inhalt — Konflikt, wiederherstellbarer Entwurf, Fremd-Lock und eigenes zweites Gerät im Notebook-Editor, LanguageTool-Erweiterung, Ladefehler der Buch-Übersicht, «Ähnlich wie …» in der Suche, Speichern/Fehler und frisch erzeugte Token in den Einstellungen, Fehler im Ordner-Import.
+
+```html
+<div class="status-banner status-banner--warn editor-draft-banner" role="status">
+  <span class="status-banner__text" x-text="…"></span>
+  <button type="button" class="btn-compact" …></button>
+</div>
+```
+
+- **Ton = Bedeutung:** `--ok` geklappt, `--warn` lief, aber beachten, `--err` Fehler/Konflikt, `--info` Hinweis/Vorschlag, `--neutral` beiläufig. Fläche aus den kontrastgeprüften `-bg`-Tokens, Rand = Schriftton mit 40 % Deckung, eckig.
+- Kinder: `__text` (wächst und schiebt Knöpfe nach rechts), `__title` (fett, eigene Zeile); ein `> .icon` schrumpft nicht.
+- Die Feature-Klasse trägt **nur** Abstand nach aussen und eigene Kinder (Icon). Keine eigene Fläche, kein eigener Rahmen.
+- **Nicht** für das App-Chrom am Fensterrand (Session-/Offline-Leiste, Dev-Leiste) und nicht für den Willkommens-Kopf der Onboarding-Karte.
+- CSS: [components/status-banner.css](public/css/components/status-banner.css). Gegated: [feedback-single-place.test.mjs](tests/unit/feedback-single-place.test.mjs).
 
 ---
 
@@ -2166,6 +2268,12 @@ Konsumenten: Profil (Konto löschen, [user-settings.html](public/partials/user-s
 - **Verschachtelte Dialoge sind erlaubt und funktionieren:** `appConfirm` ist selbst ein `<dialog>` und landet im Top-Layer **über** einem bereits offenen — Löschen/Entfernen darf also aus einer Detailansicht heraus bestätigt werden. Ein z-index-basiertes Overlay dagegen läge hinter dem `::backdrop`.
 - Nicht für Bestätigungen/Prompts: dort `appConfirm`/`appPrompt`/`appAlert` (siehe „Confirm-Dialog").
 
+**Schliess-Gesten: ein Kern für jedes `<dialog>`.** Esc und Klick daneben laufen bei **jedem** nativen Dialog über `bindDialogDismiss` ([modal.js](public/js/modal.js)): Esc unterdrückt den Browser-Default und meldet sich beim Aufrufer; Klick daneben zählt nur, wenn der Zeiger auf dem Backdrop **gedrückt und losgelassen** wurde — eine Textauswahl im Dialog, die neben ihm endet, verwirft nichts. Zwei Zugänge:
+- präsentativ: `x-data="modal(…)"` (bringt den Kern mit),
+- eigene Karten-Logik (Confirm, Buch anlegen, Editor-Dialoge, Revisions-Viewer): `<dialog x-ref="…" x-dialog-dismiss="requestClose()">`. Der Ausdruck entscheidet selbst, ob geschlossen wird (Busy-Guard `cancelCreateBook`, Dirty-Rückfrage `requestDialogClose(kind)`) und schliesst per `dlg.close()`.
+
+Kein `@cancel`, kein `@keydown.escape`, keine `$event.target === $el`-Prüfung am `<dialog>`, kein eigener `cancel`-Listener im JS. Das × im Dialogkopf ist `icon-btn icon-btn--ghost` wie bei jedem Panel (siehe „Panel schliessen"). Overlays, die kein `<dialog>` sein können (Palette, Konflikt-Dialoge, Fassungs-Leser), nehmen `x-trap` (siehe „Overlay-Focus-Trap"). Gegated: [dialog-dismiss-single-place.test.mjs](tests/unit/dialog-dismiss-single-place.test.mjs) (Ausnahme mit Grund: Offline-Rettung, stabilisiertes Modul).
+
 **Beispiele:** [shortcuts.html](public/partials/shortcuts.html) (Variante A/B kombiniert: `x-model="shortcutsOpen"`, `?`-Hotkey togglet den Root-Flag).
 
 ---
@@ -2413,7 +2521,7 @@ Nur in Sidebar-Tree verwendet. Bei neuer hierarchischer Liste: erst prüfen, ob 
 
 ### Markup-Vokabular (Pflicht für jedes Menü)
 - **Trigger** ist ein Icon-Button `more-horizontal` (`.icon-btn icon-btn--ghost`), nie ein `⋯`/`≡`/`▾`-Glyph. `aria-haspopup="menu"` + `aria-expanded` + `data-tip`/`aria-label` Pflicht.
-- **Jeder Eintrag** ist `.context-menu-item.context-menu-item--icon` mit **führendem** `<svg class="icon"><use…></svg>` + `<span>`-Label (Reihenfolge: Icon, Label, optional `.btn-count` rechts), `role="menuitem"` (Stufen-Auswahl: `menuitemradio` + `aria-checked`). Kein nackter Text-Eintrag.
+- **Jeder Eintrag** ist `.context-menu-item.context-menu-item--icon` mit **führendem** `<svg class="icon"><use…></svg>` + `<span>`-Label (Reihenfolge: Icon, Label, optional `.count-badge` rechts), `role="menuitem"` (Stufen-Auswahl: `menuitemradio` + `aria-checked`). Kein nackter Text-Eintrag.
 - **Kategorien** trennt `<div class="context-menu-sep" role="separator">` (z. B. Inhalt ↔ Status ↔ Dateien ↔ Löschen; „Teilen" ist eine eigene Kategorie). Ein `x-show` am Trenner trägt dieselbe Bedingung wie der Eintrag, den er einleitet. Ein Gruppen-Kopf mitten im Menü ist `.context-menu-header--inline`; der Ziel-Name oben `.context-menu-header`.
 - **Destruktiv** = zusätzlich `.context-menu-item--danger` (Icon `trash`). **Aktiv** (zugehörige Karte offen, aktuelle Stufe) = `.context-menu-item--on`.
 - Lange Menüs scrollen intern (`max-height` an `.context-menu`) statt aus dem Viewport zu ragen.
@@ -2646,7 +2754,7 @@ cancelXyz()       { this.xyzId = null; this._releasePickerPopover(); }
 
 ## Icon-Button-Count-Badge (`.icon-btn-badge`)
 
-**Use:** Kleines Counter-Badge oben rechts auf einem Icon-Button (offene Chat-Verläufe, offene Ideen) — das Icon-only-Pendant zum `.btn-count` in Text-Buttons.
+**Use:** Kleines Counter-Badge oben rechts auf einem Icon-Button (offene Chat-Verläufe, offene Ideen) — das Icon-only-Pendant zum `.count-badge` in Text-Buttons.
 
 **Markup:**
 ```html
@@ -2963,6 +3071,8 @@ Markup: [public/partials/avatar-menu.html](public/partials/avatar-menu.html). Be
 **Nicht erlaubt:**
 - Neue Wert- oder Erklärungs-Tooltips als `:title=` ohne `data-tip` daneben — User-Präferenz, weil 500ms-Delay als störend empfunden wird.
 - **Keine** `[data-tip]:hover::before` / `::after`-Selektoren — Pseudos auf dem Target gehören dem Element.
+
+Gegated: [tooltip-data-tip.test.mjs](tests/unit/tooltip-data-tip.test.mjs) (`title=` im Markup nur neben `data-tip` am selben Element).
 
 ### Tastenkürzel im Tooltip
 
@@ -3591,7 +3701,12 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/folder-import.css](public/css/components/folder-import.css) | Folder-Import-Karte (Drop-Zone, Mode-Toggle, Progress, Result). |
 | [components/btn-close.css](public/css/components/btn-close.css) | `.btn-close` — Primitive der Schliessen-Taste (randlose Fläche, `inline-flex`-Zentrierung des `x`-Icons). Varianz über `--close-size`/`--close-pad`/`--close-color`. Siehe „Icon-Sprache" → Schliessen; acht Altbestände ziehen bei Berührung nach. |
 | [components/job-queue.css](public/css/components/job-queue.css) | `.job-queue-bar` / `-pill*` / `-cancel-btn` / `-toggle-btn` — feste Job-Leiste unten; schreibt ihre Höhe als `--job-queue-h` auf `<html>` (Grundlage von `--sticky-bottom`). |
-| [components/status-msg.css](public/css/components/status-msg.css) | `.success-msg` / `.error-msg` (+ `--banner`-Variante mit Fläche) — app-weite Status-Meldungen aus den Status-Tokens. **Eindeutiger Besitzer für zwei generische Klassennamen**, die vorher in `admin/admin-settings.css`, `chat.css` und `page/page-list.css` verteilt lagen; die Darstellung hing dadurch an der Ladereihenfolge unbeteiligter Dateien. Konsumenten: Admin-Einstellungen, API-/Geräte-Token, Chat- und Lektorat-Statusstrings. |
+| [components/find-btn.css](public/css/components/find-btn.css) | `.find-btn` — Knöpfe der Suchen/Ersetzen-Leiste in Notebook-Editor und Bucheditor. |
+| [components/stage.css](public/css/components/stage.css) | `.stage--<stufe>` (Töne der Workflow-Stufen) + `.stage-badge` — siehe „Stufen-Plakette“. |
+| [components/dot.css](public/css/components/dot.css) | `.dot` (+ `--sm/--lg/--outline/--empty`) — einziger Farbpunkt, siehe „Farbpunkt“. |
+| [components/chip.css](public/css/components/chip.css) | `.chip`/`.chip-row`/`.chip-remove` (gesetzter Wert) und `.filter-chip` (Umschalter) — siehe „Chips“. |
+| [components/status-banner.css](public/css/components/status-banner.css) | `.status-banner` + `--ok/--warn/--err/--info/--neutral` — einziger Hinweisstreifen über einem Inhalt (siehe „Rückmeldungen: ein Ort je Kontext“). |
+| [components/status-msg.css](public/css/components/status-msg.css) | `.success-msg` / `.error-msg` — Inline-Fragmente in JS-erzeugten Status-Strings, aus den Status-Tokens. **Eindeutiger Besitzer für zwei generische Klassennamen**, die vorher in `admin/admin-settings.css`, `chat.css` und `page/page-list.css` verteilt lagen; die Darstellung hing dadurch an der Ladereihenfolge unbeteiligter Dateien. Konsumenten: Chat-, Lektorat- und Job-Statusstrings. |
 | [components/floating-dock.css](public/css/components/floating-dock.css) | `.dock` / `.dock-btn` (+ `--sub`) / `.dock-status` — schwebender Werkzeug-Dock am Rand der Lesefläche (runde Icon-Taste + Status-Pille mit Punkt-Indikator). Geteilte SSoT für **drei** Konsumenten: `.stt-dock` (Diktat, sticky rechts), `.tts-dock` im Notebook (Vorlesen, sticky links) und `.tts-dock` im Share-Reader (fixed links). Neutrale `--dock-*`-Variablen mit Fallback auf die SPA-Tokens → die zwei SPA-Docks brauchen kein Mapping, der Reader mappt sie in `share/tts.css` auf `--share-*`. Verankerung, Zustandsfarben und Puls-Animationen bleiben beim Konsumenten. |
 | [components/color-picker.css](public/css/components/color-picker.css) | `.color-picker` / `__swatch` / `__popover` / `__opt` (+ `--on`, `--none`) — Farbwähler-Popover für Ordnungsfarben. Geteilt zwischen Motiv-Werkstatt (Themen) und Plot-Werkstatt (Akte, Handlungsstränge). Markup nur über das Fragment `<!-- @include color-picker -->` ([color-picker.html](public/partials/color-picker.html)), Mechanik nur `Alpine.data('colorPicker')` ([color-picker.js](public/js/color-picker.js)) — keine Swatch-Kopie je Karte. Die Farbe liefert der Konsument per `--col-accent`; das Modul kennt keine Palette, nur die Form. |
 | [components/relation-conflicts.css](public/css/components/relation-conflicts.css) | `.relcheck-list` / `.relcheck-item` / `.relcheck-head` / `.relcheck-snippet` — Konfliktliste der Beziehungsprüfung (Fragment [relation-conflicts-list.html](public/partials/relation-conflicts-list.html)). Konsumenten: Fine-Tuning-Export (Prüfung vor dem Export) und Figuren-Karte (Hinweis über der Liste). |
@@ -3747,33 +3862,6 @@ Project mixt zwei Schemata. Beide sind erlaubt, aber pro Komponente konsistent.
 - `overview-` — Book-Overview-Tiles
 - `pdfx-` — PDF-Export-spezifisch (kurz, weil viele Sub-Klassen)
 - `book-settings-` — Buch-Einstellungs-spezifische Klassen (Danger-Zone, Locale, Options) — generische Form-Klassen heissen `card-form-*`.
-
----
-
-## Modal-Wrapper (generisches Pattern)
-
-**Status:** Aktuell **kein generisches Modal-Wrapper-Pattern**. Mehrere Modal-artige Overlays existieren parallel:
-- `.confirm-overlay` + `.confirm-dialog` ([confirm-dialog.css](public/css/components/confirm-dialog.css))
-- `.shortcuts-overlay` + `.shortcuts-panel` ([confirm-dialog.css](public/css/components/confirm-dialog.css))
-- `.palette-overlay` + `.palette-panel` ([feature-tiles.css](public/css/components/feature-tiles.css))
-
-Jedes hat eigenen Backdrop, eigene Close-Logik, eigenen Focus-Trap. Drift-Risiko hoch.
-
-**Wann konsolidieren:** Sobald ein fünfter Konsument auftaucht, oder ein Bug zeigt, dass eine Variante z.B. Esc nicht behandelt während andere es tun.
-
-**Vorgesehenes Konsolidat:**
-```html
-<div class="modal-overlay" role="dialog" aria-modal="true">
-  <div class="modal-panel modal-panel--md">…</div>
-</div>
-```
-- `.modal-overlay` — Backdrop + Position-Fixed + `--z-modal`
-- `.modal-panel` — zentriertes Panel mit `--shadow-lg`
-- Modifier `--sm/-md/-lg` für Breite (480/720/960)
-
-Bestehende Confirm/Shortcuts/Palette/Token-Setup würden darauf migrieren, behalten aber ihre eigenen Inhalts-Klassen (`.confirm-dialog-message`, `.palette-list`, etc.).
-
-**Bis dahin:** Neue Modale orientieren sich an `.confirm-overlay` (am vollständigsten dokumentiert) und kopieren die Geometrie statt eigene zu erfinden.
 
 ---
 

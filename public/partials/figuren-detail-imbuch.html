@@ -58,7 +58,7 @@
           <span x-show="bz.beschreibung" class="card-hint card-hint--sm" x-text="'– ' + bz.beschreibung"></span>
           <!-- Beziehungsprüfung (book/figuren-relcheck.js): Regeln, unter denen diese Kante gemeldet ist. -->
           <template x-for="rule in figurBzConflictRules(f, bz)" :key="rule">
-            <span class="tok-badge tok-high" :data-tip="$app.t('figuren.relcheck.edgeTip')" x-text="$app.t('relcheck.rule.' + rule)"></span>
+            <span class="badge badge--sm badge-err" :data-tip="$app.t('figuren.relcheck.edgeTip')" x-text="$app.t('relcheck.rule.' + rule)"></span>
           </template>
           <!-- Gemeldete Kante: der Autor entscheidet (entfernen bzw. auf die genannte Figur umhängen). -->
           <template x-if="bz.rel_id != null && figurBzConflictRules(f, bz).length">
@@ -114,7 +114,7 @@
                 <span x-text="$app.t('events.subtyp.' + (ev.subtyp || 'sonstiges'))"></span>
               </span>
               <template x-if="ev.typ === 'extern'">
-                <span class="gz-extern-badge" x-text="$app.t('figuren.external')"></span>
+                <span class="badge badge--sm badge-err" x-text="$app.t('figuren.external')"></span>
               </template>
             </div>
             <div class="gz-ereignis internal-link text-link" @click="$app.openEreignisseMitFigur(f.id)" x-text="ev.ereignis"></div>

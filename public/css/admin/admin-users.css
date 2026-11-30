@@ -125,13 +125,6 @@
 }
 
 /* Requests-Tab */
-.admin-users-requests-filter {
-  display: flex;
-  gap: var(--space-md);
-  align-items: center;
-  margin-bottom: var(--space-lg);
-}
-
 .admin-users-requests-filter > span {
   font-size: var(--font-size-sm);
   color: var(--color-muted);

@@ -25,7 +25,7 @@
   border-color: var(--color-accent);
   color: var(--color-accent-text);
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-  animation: ttsReadPulse 1.8s ease-in-out infinite;
+  animation: ttsReadPulse var(--duration-pulse) ease-in-out infinite;
 }
 @keyframes ttsReadPulse {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 40%, transparent); }
@@ -39,7 +39,7 @@
 }
 .tts-dock .tts-status.is-reading::before {
   background: var(--color-accent);
-  animation: ttsDotBreathe 2s ease-in-out infinite;
+  animation: ttsDotBreathe var(--duration-breathe) ease-in-out infinite;
 }
 .tts-dock .tts-status.is-paused::before { background: var(--color-muted); }
 @keyframes ttsDotBreathe {

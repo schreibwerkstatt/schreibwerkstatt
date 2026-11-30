@@ -76,7 +76,7 @@
   border-bottom: 2px solid var(--color-mark-border);
   border-radius: var(--radius-none);
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background var(--duration-medium);
   scroll-margin-top: 60px;
   scroll-margin-bottom: 60px;
 }
@@ -130,7 +130,7 @@
   100% { outline: 2px solid transparent; outline-offset: 1px; }
 }
 .hover-sync-flash {
-  animation: hoverSyncFlash 1.8s ease-out;
+  animation: hoverSyncFlash var(--duration-flash) ease-out;
 }
 
 /* Inline-Korrekturvorschlag neben durchgestrichenem Original */
@@ -154,7 +154,7 @@
   text-decoration: line-through;
   text-decoration-color: var(--color-mark-del-strike);
   color: var(--color-mark-del-text);
-  transition: background 0.2s;
+  transition: background var(--duration-medium);
 }
 .chat-mark:hover { background: var(--color-mark-del-bg-hover); }
 

@@ -211,7 +211,7 @@
 .edit-slash-hint {
   padding: var(--space-5) var(--space-10);
   font-size: var(--font-size-xs);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
 }
 .edit-slash-hint--query {
@@ -385,7 +385,7 @@
   line-height: var(--lh-tight);
 }
 .edit-msg-btn:hover { color: var(--color-text); background: var(--color-bg); }
-.edit-msg-btn--active { color: var(--color-accent-text); background: var(--color-bg); font-weight: 600; }
+.edit-msg-btn--active { color: var(--color-accent-text); background: var(--color-bg); font-weight: var(--fw-semibold); }
 .edit-msg-btn--unwrap { display: inline-flex; align-items: center; border-left: 1px solid var(--color-border); }
 .edit-msg-btn--unwrap .icon { width: 1em; height: 1em; }
 }

@@ -204,7 +204,7 @@
     stroke-linecap: round;
     /* Höhere Deckkraft: bei mehreren Strang-Kurven (jeweils eigene Farbe) bleiben
        die Linien trennbar statt zu Grau-Matsch zu überlagern. */
-    opacity: 0.85;
+    opacity: var(--opacity-soft);
   }
   .plot-tension-dot {
     position: absolute;
@@ -245,8 +245,8 @@
   /* Fokus-Kurve: nur die Beats der gewählten Figur, kräftiger als die Grundkurve. */
   .plot-tension-svg--focus polyline { stroke: var(--card-accent); stroke-width: 3; opacity: 1; }
   /* Bei aktivem Fokus die Grund-/Strang-Kurven dämpfen, Punkte je nach Treffer. */
-  .plot-tension-chart--focused .plot-tension-svg:not(.plot-tension-svg--focus) polyline { opacity: 0.2; }
-  .plot-tension-dot--dim { opacity: 0.22; }
+  .plot-tension-chart--focused .plot-tension-svg:not(.plot-tension-svg--focus) polyline { opacity: var(--opacity-ghost); }
+  .plot-tension-dot--dim { opacity: var(--opacity-ghost); }
   .plot-tension-dot--focus { box-shadow: 0 0 0 2px var(--card-accent); z-index: 1; }
 
   /* ── Mobile ────────────────────────────────────────────────────────────── */

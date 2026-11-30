@@ -13,7 +13,7 @@
     <ul class="figur-presence-findings">
       <template x-for="(fd, fi) in figurenPresenceData().findings" :key="fi">
         <li class="figur-presence-finding">
-          <span class="figur-presence-finding-dot" :class="'figur-presence-finding-dot--' + fd.kind" aria-hidden="true"></span>
+          <span class="dot figur-presence-finding-dot" :class="'figur-presence-finding-dot--' + fd.kind" aria-hidden="true"></span>
           <span class="internal-link text-link" @click="$app.openFigurById(fd.figId)" x-text="figurenPresenceFindingText(fd)"></span>
         </li>
       </template>

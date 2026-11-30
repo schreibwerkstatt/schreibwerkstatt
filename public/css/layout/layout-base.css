@@ -22,7 +22,7 @@
   font-size: var(--font-size-sm);
   font-weight: var(--fw-bold);
   border-radius: var(--radius-none);
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-caps);
 }
 
 .session-banner {
@@ -72,7 +72,7 @@ body.focus-mode .session-banner--offline {
   color: var(--color-muted);
   border-bottom: none;
   box-shadow: none;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   pointer-events: none;
 }
 body.focus-mode .session-banner--offline:hover { opacity: 1; }
@@ -83,7 +83,7 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
    Aufnahme bleibt hell: Stoppen muss offline gehen. `is-offline` setzt
    app/app-offline-books.js. */
 :root.is-offline :is(.chat-send-btn, .tts-dock-btn, .stt-dock-btn:not(.is-recording), [data-needs-net]) {
-  opacity: 0.45;
+  opacity: var(--opacity-muted);
   cursor: not-allowed;
 }
 

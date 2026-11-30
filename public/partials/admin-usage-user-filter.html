@@ -8,11 +8,11 @@
          x-modelable="value" x-model="adminUsageFilterUsers"
          x-effect="options = adminUsageUserFilterOptions()"></div>
   </label>
-  <div class="admin-usage-filter-chips" x-show="adminUsageFilterUsers.length">
+  <div class="chip-row admin-usage-filter-chips" x-show="adminUsageFilterUsers.length">
     <template x-for="email in adminUsageFilterUsers" :key="email">
-      <span class="admin-usage-filter-chip">
+      <span class="chip">
         <span x-text="email"></span>
-        <button type="button" class="admin-usage-filter-chip-remove"
+        <button type="button" class="chip-remove"
                 :aria-label="$app.t('common.remove')"
                 @click="adminUsageRemoveFilterUser(email)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </span>

@@ -176,18 +176,6 @@
   gap: var(--space-sm);
 }
 
-.admin-settings-active-badge {
-  display: inline-block;
-  padding: var(--space-2xs) var(--space-xs);
-  background: var(--card-accent);
-  color: var(--color-surface);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-medium);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-}
-
 .admin-settings-test-result {
   margin-top: var(--space-lg);
   padding: var(--space-md);
@@ -228,7 +216,7 @@
 .admin-settings-budget.is-warn .muted-msg,
 .admin-settings-budget.is-bad .muted-msg {
   color: inherit;
-  opacity: 0.85;
+  opacity: var(--opacity-soft);
 }
 
 /* API-Tab: Token-Liste, Plain-Token-Reveal, Scrape-Snippets */
@@ -253,7 +241,10 @@
 .admin-api-token-reveal {
   display: grid;
   gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
 }
+
+.admin-settings-banner { margin-bottom: var(--space-lg); }
 
 .admin-api-token-reveal-row {
   display: flex;

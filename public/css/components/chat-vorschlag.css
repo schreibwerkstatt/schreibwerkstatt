@@ -65,7 +65,7 @@
   font-weight: var(--fw-regular);
   color: var(--color-primary);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
 }
 .chat-vorschlag-actions {
   display: inline-flex;

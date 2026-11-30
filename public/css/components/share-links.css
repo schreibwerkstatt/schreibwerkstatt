@@ -104,7 +104,7 @@
 .share-row__stars,
 .share-fb__stars {
   color: var(--card-accent);
-  letter-spacing: 1px;
+  letter-spacing: var(--tracking-caps-wide);
 }
 .share-row__comments-btn {
   display: inline-flex;

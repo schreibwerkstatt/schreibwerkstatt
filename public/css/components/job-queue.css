@@ -54,7 +54,7 @@
 }
 .job-queue-pill--queued {
   border-color: var(--color-queue-pill-border-queued);
-  opacity: 0.7;
+  opacity: var(--opacity-strong);
 }
 .job-queue-pill-label {
   color: var(--color-queue-pill-text);

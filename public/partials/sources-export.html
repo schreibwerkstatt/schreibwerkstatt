@@ -22,11 +22,11 @@
                x-modelable="value" x-model="srcExportBooks"
                x-effect="options = srcExportBookOptions()"
                @combobox-change="srcExportBooks = $event.detail; loadSourceExportRows()"></div>
-          <div class="export-chip-row" x-show="srcExportBooks.length">
+          <div class="chip-row export-chip-row" x-show="srcExportBooks.length">
             <template x-for="chip in srcExportBookChips()" :key="chip.id">
-              <span class="export-chip">
+              <span class="chip">
                 <span x-text="chip.label"></span>
-                <button type="button" class="export-chip-remove" :aria-label="$app.t('common.remove')"
+                <button type="button" class="chip-remove" :aria-label="$app.t('common.remove')"
                         @click="removeSrcExportBook(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
               </span>
             </template>
@@ -41,11 +41,11 @@
           <div :aria-labelledby="$id('fld')" x-data="combobox({ placeholder: $app.t('sources.export.tagsAll'), multiple: true })"
                x-modelable="value" x-model="srcExportTags"
                x-effect="options = srcExportTagOptions()"></div>
-          <div class="export-chip-row" x-show="srcExportTags.length">
+          <div class="chip-row export-chip-row" x-show="srcExportTags.length">
             <template x-for="t in srcExportTags" :key="t">
-              <span class="export-chip">
+              <span class="chip">
                 <span x-text="t"></span>
-                <button type="button" class="export-chip-remove" :aria-label="$app.t('common.remove')"
+                <button type="button" class="chip-remove" :aria-label="$app.t('common.remove')"
                         @click="removeSrcExportTag(t)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
               </span>
             </template>

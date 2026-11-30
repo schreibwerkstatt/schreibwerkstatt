@@ -129,7 +129,7 @@ body.palette-open { overflow: hidden; overscroll-behavior: contain; }
   background: var(--color-bg);
   border-bottom: 1px solid var(--color-border);
   opacity: var(--opacity-faint);
-  transition: opacity 0.3s;
+  transition: opacity var(--duration-emphasized);
 }
 .focus-editor__topbar:hover,
 .focus-editor__topbar:focus-within { opacity: 1; }

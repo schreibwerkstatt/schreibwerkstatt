@@ -52,7 +52,7 @@
       <button type="button" class="collapsible-toggle" x-bind="trigger">
         <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
         <span x-text="$app.t('plot.beat.sectionDetails')"></span>
-        <span class="plot-beat-edit-count" x-show="!open && beatDraftDetailCount()" x-text="beatDraftDetailCount()"></span>
+        <span class="count-badge plot-beat-edit-count" x-show="!open && beatDraftDetailCount()" x-text="beatDraftDetailCount()"></span>
       </button>
       <div class="plot-beat-edit-panel" x-show="open" x-cloak>
         <label class="plot-edit-label" :id="$id('pbe-chap')" x-text="$app.t('plot.beat.chapter')"></label>
@@ -162,7 +162,7 @@
       <button type="button" class="collapsible-toggle" :id="$id('pbe-rel')" x-bind="trigger">
         <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
         <span x-text="$app.t('plot.relation.label')"></span>
-        <span class="plot-beat-edit-count" x-show="!open && beatRelationsOut(beat).length" x-text="beatRelationsOut(beat).length"></span>
+        <span class="count-badge plot-beat-edit-count" x-show="!open && beatRelationsOut(beat).length" x-text="beatRelationsOut(beat).length"></span>
       </button>
       <div class="plot-beat-edit-panel" x-show="open" x-cloak>
         <!-- Beat-zu-Beat-Beziehungen (Kausalität + Setup/Payoff): Typ + Ziel-Beat wählen,

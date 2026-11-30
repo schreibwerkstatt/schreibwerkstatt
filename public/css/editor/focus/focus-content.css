@@ -241,7 +241,7 @@
   height: 1.8em;
   margin: 0 auto;
   background: var(--color-subtle);
-  opacity: 0.5;
+  opacity: var(--opacity-muted);
   -webkit-mask: var(--icon-image) center / contain no-repeat;
           mask: var(--icon-image) center / contain no-repeat;
 }

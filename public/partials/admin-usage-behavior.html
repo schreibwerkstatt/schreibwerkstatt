@@ -7,25 +7,25 @@
     <p class="muted-msg muted-msg--sm" x-text="$app.t('admin.usage.behavior.intro')"></p>
 
     <div class="admin-usage-totals">
-      <div class="admin-usage-kpi">
-        <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.behavior.kpi.activeUsers')"></div>
-        <div class="admin-usage-kpi-value" x-text="adminUsageInt(adminUsageBehavior?.activity?.activeUsers)"></div>
+      <div class="overview-tile">
+        <div class="overview-tile-label" x-text="$app.t('admin.usage.behavior.kpi.activeUsers')"></div>
+        <div class="overview-substat-value" x-text="adminUsageInt(adminUsageBehavior?.activity?.activeUsers)"></div>
       </div>
-      <div class="admin-usage-kpi">
-        <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.behavior.kpi.sessions')"></div>
-        <div class="admin-usage-kpi-value" x-text="adminUsageInt(adminUsageBehavior?.sessions)"></div>
+      <div class="overview-tile">
+        <div class="overview-tile-label" x-text="$app.t('admin.usage.behavior.kpi.sessions')"></div>
+        <div class="overview-substat-value" x-text="adminUsageInt(adminUsageBehavior?.sessions)"></div>
       </div>
-      <div class="admin-usage-kpi">
-        <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.behavior.kpi.logins')"></div>
-        <div class="admin-usage-kpi-value" x-text="adminUsageInt(adminUsageBehavior?.logins)"></div>
+      <div class="overview-tile">
+        <div class="overview-tile-label" x-text="$app.t('admin.usage.behavior.kpi.logins')"></div>
+        <div class="overview-substat-value" x-text="adminUsageInt(adminUsageBehavior?.logins)"></div>
       </div>
-      <div class="admin-usage-kpi">
-        <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.behavior.kpi.booksCreated')"></div>
-        <div class="admin-usage-kpi-value" x-text="adminUsageInt(adminUsageBehavior?.booksCreated)"></div>
+      <div class="overview-tile">
+        <div class="overview-tile-label" x-text="$app.t('admin.usage.behavior.kpi.booksCreated')"></div>
+        <div class="overview-substat-value" x-text="adminUsageInt(adminUsageBehavior?.booksCreated)"></div>
       </div>
-      <div class="admin-usage-kpi">
-        <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.behavior.kpi.unused')"></div>
-        <div class="admin-usage-kpi-value" x-text="adminUsageInt(adminUsageBehaviorUnusedCount())"></div>
+      <div class="overview-tile">
+        <div class="overview-tile-label" x-text="$app.t('admin.usage.behavior.kpi.unused')"></div>
+        <div class="overview-substat-value" x-text="adminUsageInt(adminUsageBehaviorUnusedCount())"></div>
       </div>
     </div>
 

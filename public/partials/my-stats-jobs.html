@@ -89,7 +89,7 @@
                     <td x-text="$app.formatLastRun(run.endedAt || run.startedAt || run.queuedAt)"></td>
                     <td x-show="!myJobsBookId" x-text="_myJobsBookName(run.bookId) || '—'"></td>
                     <td>
-                      <span class="job-run-status" :class="'job-run-status--' + run.status"
+                      <span class="badge badge--sm" :class="({ done: 'badge-ok', error: 'badge-err' })[run.status] || 'badge-neutral'"
                             x-text="$app.t('jobStats.runs.status.' + run.status)"></span>
                     </td>
                     <td x-text="run.durationFmt"></td>

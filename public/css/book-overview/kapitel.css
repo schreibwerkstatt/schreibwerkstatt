@@ -65,7 +65,7 @@
 .overview-chapter-bar-fill {
   height: 100%;
   background: var(--color-accent);
-  transition: width 0.2s ease;
+  transition: width var(--duration-medium) ease;
   border-radius: var(--radius-none);
 }
 /* Diverging-Findings: über Median = mehr Befunde als typisch → Warnfarbe.
@@ -75,7 +75,7 @@
 }
 .overview-chapter-bar-fill--findings-neg {
   background: var(--color-success);
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 /* Diverging-Variante: Track ohne eigene Background-Farbe (Mittellinie übernimmt
    visuelle Trennung). Bar absolut positioniert, wächst von 50% nach links/rechts. */
@@ -92,7 +92,7 @@
   bottom: 0;
   height: auto;
   border-radius: var(--radius-none);
-  transition: left 0.2s ease, width 0.2s ease;
+  transition: left var(--duration-medium) ease, width var(--duration-medium) ease;
 }
 /* Längen-Verteilung: über/unter Median nur in der Deckkraft unterschieden —
    neutral wie die Min/Max-Akzente oben. */
@@ -101,7 +101,7 @@
 }
 .overview-chapter-bar-fill--neg {
   background: var(--color-accent);
-  opacity: 0.45;
+  opacity: var(--opacity-muted);
 }
 /* Median-Tick: bei Diverging-Bar fix in Track-Mitte, markiert Bezugspunkt.
    Stretch top/bottom = 8px (Row-Padding 6px + halbe Liste-Gap 2px), damit
@@ -114,7 +114,7 @@
   left: 50%;
   width: 1px;
   background: var(--color-text);
-  opacity: 0.45;
+  opacity: var(--opacity-muted);
   transform: translateX(-50%);
   pointer-events: none;
   z-index: var(--z-base);

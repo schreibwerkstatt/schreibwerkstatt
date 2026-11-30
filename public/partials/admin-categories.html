@@ -13,7 +13,7 @@
   </div>
 
   <div x-show="adminCategoriesLoading && !categories.length" x-skeleton="4" x-cloak></div>
-  <div x-show="adminCategoriesError" class="error-msg" x-text="adminCategoriesError"></div>
+  <div x-show="adminCategoriesError" class="card-status card-status--error" x-text="adminCategoriesError"></div>
 
   <div class="card-form-grid" x-show="categories.length || (adminCategoriesInitialized && !adminCategoriesLoading)">
 

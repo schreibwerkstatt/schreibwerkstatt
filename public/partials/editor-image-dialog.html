@@ -13,9 +13,7 @@
      Beide Felder tragen `data-spellcheck="spelling"` — Prosatext, den sonst
      keine Schicht prüft (harte Regel „LanguageTool auf Prosatextfeldern"). -->
 <dialog class="editor-dialog image-dialog" x-ref="imageDlg" @close="onImageDialogClose()"
-        @mousedown="onDialogBackdropDown($event)"
-        @click="onDialogBackdropClick($event, 'image')"
-        @cancel="onDialogCancel($event, 'image')">
+        x-dialog-dismiss="requestDialogClose('image')">
   <div class="editor-dialog__inner">
     <div class="editor-dialog__head">
       <span class="editor-dialog__title" x-text="$app.t('editor.image.title')"></span>

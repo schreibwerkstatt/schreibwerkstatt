@@ -37,6 +37,32 @@
 //                nur `close()` schliesst (z. B. laufender Submit).
 //   restoreFocus Fokus aufs auslösende Element zurückgeben (Default true).
 
+// Schliess-Gesten eines `<dialog>` — EIN Kern für `modal()` und für Dialoge mit
+// eigener Karten-Logik (Directive `x-dialog-dismiss`, unten). Beide Gesten
+// rufen nur `onDismiss(reason)`; ob wirklich geschlossen wird (Dirty-Rückfrage,
+// laufender Submit), entscheidet der Aufrufer.
+//   Esc (`cancel`): Browser-Default unterdrückt, damit State und Fokus-Restore
+//     beim Aufrufer synchron bleiben.
+//   Klick daneben: nur, wenn der Zeiger auf dem Backdrop GEDRÜCKT und dort
+//     losgelassen wurde. Eine Textauswahl im Dialog, die neben dem Dialog endet,
+//     erzeugt ein `click` mit dem Dialog als Ziel — das darf keine Eingabe
+//     verwerfen. Voraussetzung: das `<dialog>` trägt kein eigenes Padding, der
+//     Inhalt füllt es (sonst zählt auch der Innenrand als «daneben»).
+export function bindDialogDismiss(dlg, onDismiss, signal) {
+  let downOnBackdrop = false;
+  const opts = signal ? { signal } : undefined;
+  dlg.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dlg; }, opts);
+  dlg.addEventListener('click', (e) => {
+    const started = downOnBackdrop;
+    downOnBackdrop = false;
+    if (started && e.target === dlg) onDismiss('backdrop');
+  }, opts);
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    onDismiss('escape');
+  }, opts);
+}
+
 export function modalData(cfg = {}) {
   return {
     open: false,
@@ -79,18 +105,8 @@ export function modalData(cfg = {}) {
       // oder das openOn-Event geöffnet wurde.
       this.$watch('open', (v) => { v ? this._show() : this._hide(); });
 
-      // ESC (native cancel): nicht den Browser default-schliessen lassen,
-      // sondern über unseren State, damit Flag + Fokus-Restore synchron sind.
-      this._dlg.addEventListener('cancel', (e) => {
-        e.preventDefault();
-        if (this._dismissable) this.close();
-      }, sig);
-
-      // Backdrop-Klick: Klick direkt auf das <dialog>-Element (= ausserhalb des
-      // Panel-Inhalts, der Padding-frei sein muss, damit das funktioniert).
-      this._dlg.addEventListener('click', (e) => {
-        if (this._dismissable && e.target === this._dlg) this.close();
-      }, sig);
+      // ESC + Klick daneben über den gemeinsamen Kern (siehe bindDialogDismiss).
+      bindDialogDismiss(this._dlg, () => { if (this._dismissable) this.close(); }, this._abort.signal);
 
       // Falls das Dialog anderweitig geschlossen wird (z. B. form method=dialog),
       // den Flag nachziehen.
@@ -116,4 +132,14 @@ export function modalData(cfg = {}) {
 export function registerModal() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('modal', (cfg = {}) => modalData(cfg));
+  // Dialog mit eigener Karten-Logik (book-create, Editor-Dialoge, Revisions-
+  // Viewer): `<dialog x-ref="…" x-dialog-dismiss="requestClose()">`. Der
+  // Ausdruck läuft bei Esc und bei Klick daneben; er entscheidet selbst, ob
+  // geschlossen wird (Busy-/Dirty-Guard) und schliesst per `dlg.close()`.
+  window.Alpine.directive('dialog-dismiss', (el, { expression }, { evaluateLater, cleanup }) => {
+    const run = evaluateLater(expression);
+    const abort = new AbortController();
+    bindDialogDismiss(el, () => run(), abort.signal);
+    cleanup(() => abort.abort());
+  });
 }

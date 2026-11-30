@@ -20,7 +20,7 @@
              types: { sort_rank: 'number', len: 'number', term: 'string' },
            })">
       <thead><tr>
-        <th x-bind="sortTh('sort_rank')" :title="$app.t('wortschatz.col.rankTip')"
+        <th x-bind="sortTh('sort_rank')" :data-tip="$app.t('wortschatz.col.rankTip')"
             x-text="$app.t('wortschatz.col.rank')"></th>
         <th x-bind="sortTh('term')" x-text="$app.t('wortschatz.col.term')"></th>
         <th x-bind="sortTh('len')" x-text="$app.t('wortschatz.col.length')"></th>
@@ -33,7 +33,7 @@
             <td class="wortschatz-term">
               <span x-text="h.term"></span>
               <span class="tag wortschatz-kind" x-show="h.novel === 1"
-                    :title="$app.t('wortschatz.hapax.novelTitle')"
+                    :data-tip="$app.t('wortschatz.hapax.novelTitle')"
                     x-text="$app.t('wortschatz.hapax.novel')"></span>
             </td>
             <td class="wortschatz-num" x-text="wsNum(h.len)"></td>

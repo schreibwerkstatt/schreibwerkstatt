@@ -12,9 +12,7 @@
      hier — wo man den Fehler auch beheben kann (harte Regel „LanguageTool auf
      Prosatextfeldern Pflicht"). -->
 <dialog class="editor-dialog table-dialog" x-ref="tableDlg" @close="onTableDialogClose()"
-        @mousedown="onDialogBackdropDown($event)"
-        @click="onDialogBackdropClick($event, 'table')"
-        @cancel="onDialogCancel($event, 'table')">
+        x-dialog-dismiss="requestDialogClose('table')">
   <div class="editor-dialog__inner">
     <div class="editor-dialog__head">
       <span class="editor-dialog__title"
@@ -58,11 +56,11 @@
                 <template x-for="(a, c) in tableModelState.align" :key="tableColIds[c]">
                   <th class="table-grid-colhead">
                     <div class="table-grid-colctl">
-                      <div class="table-grid-aligns" role="group"
+                      <div class="seg-toggle table-grid-aligns" role="group"
                            :aria-label="$app.t('editor.table.alignLabel')">
                         <template x-for="opt in tableAlignOptions()" :key="opt.value">
                           <button type="button" class="table-align-btn"
-                                  :class="{ 'is-active': tableModelState.align[c] === opt.value }"
+                                  :class="{ 'seg-toggle--active': tableModelState.align[c] === opt.value }"
                                   :aria-pressed="tableModelState.align[c] === opt.value"
                                   :data-tip="opt.label" :aria-label="opt.label"
                                   @click="tableSetAlign(c, opt.value)">

@@ -28,19 +28,8 @@
 }
 .komplett-scope-title {
   font-size: var(--font-size-lg);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
-.komplett-scope-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-2xs);
-  border: none;
-  background: none;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-.komplett-scope-close:hover { color: var(--color-text); }
 
 .komplett-scope-hint { margin-top: var(--space-2xs); }
 
@@ -72,14 +61,8 @@
   align-items: center;
   gap: var(--space-xs);
 }
-.komplett-delta-dot {
-  width: 0.6em;
-  height: 0.6em;
-  border-radius: 50%;
-  background: var(--delta-accent);
-  flex: none;
-}
-.komplett-delta-verdict { font-weight: 600; }
+.komplett-delta-dot { --dot-color: var(--delta-accent); }
+.komplett-delta-verdict { font-weight: var(--fw-semibold); }
 .komplett-delta-line {
   margin: 0;
   font-size: var(--font-size-sm);

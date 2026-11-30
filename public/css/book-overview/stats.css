@@ -97,7 +97,7 @@
   opacity: 0;
   pointer-events: none;
   transform: translateX(-0.5px);
-  transition: opacity 0.08s ease;
+  transition: opacity var(--duration-fast) ease;
 }
 .overview-sparkline-hover-col:hover .overview-sparkline-tick,
 .overview-sparkline-hover-col:focus-visible .overview-sparkline-tick {
@@ -150,7 +150,7 @@
   min-height: 2px;
   background: var(--color-border);
   border-radius: var(--radius-none) var(--radius-none) 0 0;
-  transition: height 0.18s ease, bottom 0.18s ease;
+  transition: height var(--duration-medium) ease, bottom var(--duration-medium) ease;
 }
 .overview-bar7-fill--pos { background: var(--color-success); }
 .overview-bar7-fill--neg { background: var(--color-err-text); border-radius: 0 0 var(--radius-none) var(--radius-none); }
@@ -195,7 +195,7 @@
 
 /* Heute-Ring: Pulse-Animation bei aktivem Schreibtag. */
 .overview-today-ring--active circle:nth-of-type(2) {
-  animation: overviewTodayPulse 2.4s ease-in-out infinite;
+  animation: overviewTodayPulse var(--duration-breathe) ease-in-out infinite;
 }
 .overview-today-ring--reached circle:nth-of-type(2) {
   stroke: var(--color-success);
@@ -254,7 +254,7 @@
 }
 .overview-streak-cell:hover { filter: brightness(1.1); }
 .overview-streak-cell--empty { visibility: hidden; }
-.overview-streak-cell--future { opacity: 0.25; }
+.overview-streak-cell--future { opacity: var(--opacity-ghost); }
 .overview-streak-cell--lvl0 { background: var(--color-tag-bg); }
 .overview-streak-cell--lvl1 { background: color-mix(in srgb, var(--color-accent) 22%, var(--color-bg)); }
 .overview-streak-cell--lvl2 { background: color-mix(in srgb, var(--color-accent) 45%, var(--color-bg)); }

@@ -150,8 +150,7 @@
           <div class="gz-datum-row">
             <span class="gz-datum"
                   :class="{ 'gz-datum--unsicher': ev.datum_unsicher && eventHasYear(ev), 'internal-link text-link': eventHasYear(ev) }"
-                  :title="ev.datum_unsicher && eventHasYear(ev) ? $app.t('events.estimatedHint') : null"
-                  :data-tip="eventHasYear(ev) ? $app.t('events.showOnTimeline') : null"
+                  :data-tip="!eventHasYear(ev) ? null : (ev.datum_unsicher ? $app.t('events.estimatedHint') + ' · ' : '') + $app.t('events.showOnTimeline')"
                   @click="eventHasYear(ev) && selectTimelineEvent(i)"
                   x-text="formatEventDate(ev)"></span>
             <span class="gz-subtyp-badge"
@@ -160,10 +159,10 @@
               <span x-text="$app.t('events.subtyp.' + (ev.subtyp || 'sonstiges'))"></span>
             </span>
             <template x-if="ev.typ === 'extern'">
-              <span class="gz-extern-badge" x-text="$app.t('events.worldEvent')"></span>
+              <span class="badge badge--sm badge-err" x-text="$app.t('events.worldEvent')"></span>
             </template>
             <template x-if="ev.manually_edited">
-              <span class="gz-manual-badge" :title="$app.t('events.manuallyEditedHint')" x-text="$app.t('events.manuallyEdited')"></span>
+              <span class="badge badge--sm badge--dashed gz-manual-badge" :data-tip="$app.t('events.manuallyEditedHint')" x-text="$app.t('events.manuallyEdited')"></span>
             </template>
             <span class="gz-item-actions hover-reveal">
               <button type="button" class="icon-btn icon-btn--ghost gz-edit-btn" x-show="ev.id != null"

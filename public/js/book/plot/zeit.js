@@ -109,7 +109,7 @@ export const zeitMethods = {
   // .severity-tag-Pille der Befund-Liste; die Ton-Zuordnung bleibt die geteilte.
   beatTimeCheckClass(beat) {
     const list = this.beatTimeChecks(beat);
-    return list.length ? 'plot-beat-timecheck--' + befundSeverityTone(list[0].schwere) : '';
+    return list.length ? 'severity-soft--' + befundSeverityTone(list[0].schwere) : '';
   },
 
   beatTimeCheckTip(beat) {

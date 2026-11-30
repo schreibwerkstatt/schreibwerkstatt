@@ -80,7 +80,7 @@ test('Buchentwicklung: Ø-Zeile und Ø-Overlays rendern mit echten Reihen', asyn
 
   // Bestandsgroesse: Ø-ZUWACHS pro Tag/Woche/Monat + Ø-Entwicklungsgerade.
   await renderWith(page, 'chars', 0);
-  const badges = card.locator('.book-stats-avg .tok-badge');
+  const badges = card.locator('.book-stats-avg .badge');
   await expect(card.locator('.book-stats-avg')).toBeVisible();
   await expect(badges).toHaveCount(3);
   await expect(badges.nth(0)).toHaveText(/\+1[’'.,]?000\s*\/\s*Tag/);
@@ -125,7 +125,7 @@ test('Buchentwicklung: Ø-Zeile und Ø-Overlays rendern mit echten Reihen', asyn
 
   // Kennzahlen in drei beschrifteten Gruppen (Umfang · Qualität · Aufwand).
   await expect(card.locator('.book-stats-group .card-section-title').first()).toHaveText('Umfang');
-  await expect(card.locator('.book-stats-group', { hasText: 'Umfang' }).locator('.tok-badge').first()).toHaveText(/20[’'.,]?000 Z/);
+  await expect(card.locator('.book-stats-group', { hasText: 'Umfang' }).locator('.badge').first()).toHaveText(/20[’'.,]?000 Z/);
 
   // Schreibtempo: Snapshot-Zuwachs ÷ Schreibzeit, Ø gewogen über die Stunden.
   const rows = seedRows();

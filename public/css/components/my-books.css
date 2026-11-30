@@ -39,7 +39,7 @@
 .mybooks-table th {
   font-size: var(--font-size-mini);
   color: var(--color-muted);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 /* Chevron-Platz zurueckholen: das Padding-Shorthand oben ueberschreibt die
    Reserve aus `.sortable-th` (siehe DESIGN.md → Sortierbare Tabelle). */
@@ -62,7 +62,7 @@
 .mybooks-book-name {
   display: inline-block;
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   background: none;
   border: 0;
   padding: 0;

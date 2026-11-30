@@ -74,7 +74,7 @@
                         <span x-text="$app.t('events.subtyp.' + item.subtyp)"></span>
                       </span>
                     </template>
-                    <span class="palette-item-badge" x-show="item.dependsOnKomplett" x-text="$app.t('palette.komplettDep')"></span>
+                    <span class="badge badge--sm badge-info" x-show="item.dependsOnKomplett" x-text="$app.t('palette.komplettDep')"></span>
                   </span>
                   <span class="palette-item-desc" x-text="renderSubText(item)"></span>
                   <span class="palette-item-preview" x-show="item.snippet" x-html="item.snippet"></span>

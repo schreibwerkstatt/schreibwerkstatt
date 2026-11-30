@@ -13,6 +13,7 @@
 <div class="card card--recherche" id="recherche-card">
   <div class="card-header card-header--subline">
     <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
       <span class="card-title" x-text="$app.t('recherche.title')"></span>
       <div class="card-subline" x-text="$app.t('recherche.subtitle')"></div>
     </div>
@@ -35,7 +36,6 @@
                 @click="toggleRechercheFullscreen()"
                 :aria-label="rechercheFullscreen ? $app.t('recherche.fullscreenExit.tip') : $app.t('recherche.fullscreen.tip')"
                 :data-tip="rechercheFullscreen ? $app.t('recherche.fullscreenExit.tip') : $app.t('recherche.fullscreen.tip')"><svg class="icon" aria-hidden="true"><use :href="rechercheFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
-        <button type="button" class="icon-btn icon-btn--ghost" @click="$app.toggleRechercheCard()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
     </div>
   </div>

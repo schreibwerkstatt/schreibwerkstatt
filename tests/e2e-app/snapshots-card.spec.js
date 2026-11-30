@@ -61,7 +61,7 @@ test('fassungen: umbenanntes Kapitel verschiebt keine Abschnitte; Reader ohne ak
     const reader = page.locator('.snapshot-reader');
     await expect(reader.locator('.snapshot-reader__stream')).toBeVisible();
     await expect(reader.locator('.snapshot-reader__current-failed')).toBeVisible();
-    await expect(reader.locator('.snapshot-reader__badge--removed:visible')).toHaveCount(0);
+    await expect(reader.locator('.badge-err:visible')).toHaveCount(0);
     await page.unroute('**/book-editor/*/contents');
     await page.keyboard.press('Escape');
   } finally {

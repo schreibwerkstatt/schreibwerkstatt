@@ -41,10 +41,10 @@
   <template x-if="sidebarMode !== 'calendar'">
   <div class="display-contents">
   <div x-show="!pageSearch && tokTotals.any" class="tok-totals">
-    <span class="tok-badge tok-neutral" x-text="'∑ ' + tokTotals.chars.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.z')"></span>
-    <span class="tok-badge tok-neutral" x-text="'∑ ' + tokTotals.normseiten.toLocaleString(_numLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' ' + t('bookstats.unit.ns')"></span>
-    <span class="tok-badge tok-neutral" x-text="'∑ ' + tokTotals.words.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.w')"></span>
-    <span class="tok-badge tok-neutral" x-text="'∑ ' + tokTotals.tok.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.t')"></span>
+    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.chars.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.z')"></span>
+    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.normseiten.toLocaleString(_numLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' ' + t('bookstats.unit.ns')"></span>
+    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.words.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.w')"></span>
+    <span class="badge badge--sm badge-neutral" x-text="'∑ ' + tokTotals.tok.toLocaleString(_numLocale) + ' ' + t('bookstats.unit.t')"></span>
   </div>
   <!-- Batch-Fortschritt -->
   <div class="batch-progress" x-job-progress="{ active: batchLoading, progress: batchProgress, status: batchStatus, timer: '_batchPollTimer' }"></div>
@@ -101,7 +101,7 @@
                 :data-tip="tn('sidebar.pagesCount', _chapterPageCount(item))"
                 :aria-label="tn('sidebar.pagesCount', _chapterPageCount(item))"></span>
           <template x-if="item.stats">
-            <span class="tok-badge tok-neutral"
+            <span class="badge badge--sm badge-neutral"
               x-text="item.stats.badge"
               @mouseenter.stop="_showTokTip($el, item.stats, { _chapterOnly: true })"
               @mouseleave.stop="_hideTokTip()"></span>
@@ -136,7 +136,7 @@
                  : { kind: 'page', id: page.id, name: page.name })"
            x-long-press>
             <span class="page-name">
-              <span class="page-status-dot" :class="'page-status-' + pageStatus(page)"
+              <span class="dot page-status-dot" :class="pageStatus(page) === 'none' ? 'dot--empty' : 'page-status-' + pageStatus(page)"
                 @mouseenter.stop="_showStatusTip($el, page)"
                 @mouseleave.stop="_hideStatusTip()"></span>
               <span :class="{ 'page-item--chapter-name': _isSingleSectionChapter(item) }"
@@ -160,23 +160,23 @@
                     :data-tip="t('sidebar.excludedTitle', { name: item.name })"></span>
               <template x-if="tokEsts[page.id]?.words > 0">
                 <span class="tok-stats-wrap">
-                  <span class="tok-badge tok-neutral"
+                  <span class="badge badge--sm badge-neutral"
                     x-text="charBadge(tokEsts[page.id].chars)"
                     @mouseenter.stop="_showTokTip($el, tokEsts[page.id])"
                     @mouseleave.stop="_hideTokTip()"></span>
                 </span>
               </template>
               <template x-if="tokEsts[page.id] && tokEsts[page.id].words === 0">
-                <span class="tok-badge tok-empty" x-text="t('sidebar.empty')"></span>
+                <span class="badge badge--sm badge-neutral tok-empty" x-text="t('sidebar.empty')"></span>
               </template>
               <span x-show="$store.badges.ideenCounts[page.id] > 0"
-                    class="ideen-count-badge internal-link" tabindex="-1"
+                    class="count-badge count-badge--outline ideen-count-badge internal-link" tabindex="-1"
                     @click.stop.prevent="openIdeenForPage(page.id)"
                     x-text="$store.badges.ideenCounts[page.id]"
                     :data-tip="t('ideen.openCountTitle', { n: $store.badges.ideenCounts[page.id] })"
                     :aria-label="t('ideen.openCountTitle', { n: $store.badges.ideenCounts[page.id] })"></span>
               <span x-show="$store.badges.rechercheCounts[page.id] > 0"
-                    class="recherche-count-badge internal-link" tabindex="-1"
+                    class="count-badge count-badge--outline recherche-count-badge internal-link" tabindex="-1"
                     @click.stop.prevent="openRechercheForPage(page.id)"
                     x-text="$store.badges.rechercheCounts[page.id]"
                     :data-tip="t('recherche.openCountTitle', { n: $store.badges.rechercheCounts[page.id] })"

@@ -39,7 +39,7 @@
   <div x-show="consistencyResult && !consistencyResult.konflikte.length" class="card-status" x-text="$app.t('plot.consistency.noFindings')"></div>
   <!-- Typ-Filter (Befund-Typ aus dem Job, book/plot/konflikt-actions.js). Erst ab
        zwei verschiedenen Typen sinnvoll; Alt-Läufe ohne `typ` blenden ihn aus. -->
-  <div class="plot-konflikt-filter" x-show="konfliktTypOptions().length > 1">
+  <div class="filter-bar plot-konflikt-filter" x-show="konfliktTypOptions().length > 1">
     <div x-data="combobox({ placeholder: $app.t('plot.konflikt.typFilter'), emptyLabel: $app.t('plot.konflikt.typAll') })"
          x-modelable="value" x-model="konfliktTypFilter"
          x-effect="consistencyResult; options = konfliktTypOptions()"></div>

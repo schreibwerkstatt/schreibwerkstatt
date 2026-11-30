@@ -68,13 +68,13 @@
              x-modelable="value" x-model="bookCreateCategoryId"
              x-effect="options = bookCreateCategoryOptions()"></div>
       </div>
-      <div class="book-create-error" id="create-error" x-show="bookCreateError" x-cloak x-text="bookCreateError"></div>
-      <div class="book-create-actions">
-        <button type="button" class="book-create-btn book-create-btn--cancel"
+      <div class="card-form-error" id="create-error" x-show="bookCreateError" x-cloak x-text="bookCreateError"></div>
+      <div class="confirm-dialog-actions">
+        <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel"
                 :disabled="bookCreateBusy"
                 @click="cancelCreateBook()"
                 x-text="$app.t('book.create.cancel')"></button>
-        <button type="button" id="submit-btn" class="book-create-btn book-create-btn--primary"
+        <button type="button" id="submit-btn" class="confirm-dialog-btn confirm-dialog-btn--primary"
                 :disabled="bookCreateBusy || !bookCreateName.trim()"
                 @click="submitCreateBook()">
           <span x-show="!bookCreateBusy" x-text="$app.t('book.create.submit')"></span>

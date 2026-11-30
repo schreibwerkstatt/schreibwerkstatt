@@ -217,3 +217,67 @@ test('Sprung per Link-Token ohne passenden Thread wählt nichts', () => {
   assert.deepEqual(selected, []);
   assert.equal(ctx.sel, null);
 });
+
+// ── Reihenfolge: Laden gegen Laden und gegen Vorschlags-Entscheid ────────────
+// Unter Last kommt eine ältere Antwort von /share/api/book-comments nach einer
+// neueren zurück, oder ein Neuladen (ausgelöst durch das Speichern des
+// Abschnitts) ersetzt die Thread-Objekte, während der Status-PATCH noch läuft.
+// Beides liess die Leiste den alten Zustand zeigen («Übernehmen» blieb stehen,
+// obwohl der Server den Vorschlag als übernommen führte).
+
+function deferred() { let resolve; const p = new Promise(r => { resolve = r; }); return { p, resolve }; }
+const okJson = (body) => ({ ok: true, status: 200, json: async () => body });
+
+test('_railLoad: ältere Antwort überschreibt die neuere nicht', async () => {
+  const ctx = makeCtx();
+  const first = deferred(); const second = deferred();
+  const queue = [first, second];
+  fetchImpl = () => queue.shift().p;
+  const a = ctx._railLoad(7);
+  const b = ctx._railLoad(7);
+  second.resolve(okJson([{ id: 2 }]));
+  await b;
+  first.resolve(okJson([{ id: 1 }]));
+  await a;
+  assert.deepEqual(ctx.comments, [{ id: 2 }]);
+});
+
+test('Vorschlag ablehnen: Neuladen während des PATCH verliert den Zustand nicht', async () => {
+  const ctx = makeCtx();
+  ctx.comments = [{ id: 5, suggestion_text: 'neu', suggestion_state: 'open' }];
+  const thread = { root: ctx.comments[0], replies: [] };
+  const patch = deferred();
+  fetchImpl = (url) => (String(url).includes('/suggestion') ? patch.p
+    : Promise.resolve(okJson([{ id: 5, suggestion_text: 'neu', suggestion_state: 'open' }])));
+  const decide = ctx._railDecideSuggestion(thread, 'reject');
+  await ctx._railLoad(7);                 // ersetzt die Zeilen-Objekte
+  patch.resolve(okJson({ ok: true }));
+  await decide;
+  assert.equal(ctx.comments[0].suggestion_state, 'rejected');
+});
+
+test('Vorschlag ablehnen: ein vor dem PATCH gestartetes Laden setzt den Zustand nicht zurück', async () => {
+  const ctx = makeCtx();
+  ctx.comments = [{ id: 6, suggestion_text: 'neu', suggestion_state: 'open' }];
+  const thread = { root: ctx.comments[0], replies: [] };
+  const load = deferred();
+  fetchImpl = (url) => (String(url).includes('/suggestion') ? Promise.resolve(okJson({ ok: true })) : load.p);
+  const pendingLoad = ctx._railLoad(7);   // startet vor dem Entscheid, Antwort kommt danach
+  await ctx._railDecideSuggestion(thread, 'reject');
+  load.resolve(okJson([{ id: 6, suggestion_text: 'neu', suggestion_state: 'open' }]));
+  await pendingLoad;
+  assert.equal(ctx.comments[0].suggestion_state, 'rejected');
+});
+
+test('Erledigt: Neuladen während des PATCH verliert den Zustand nicht', async () => {
+  const ctx = makeCtx();
+  ctx.comments = [{ id: 8, resolved_at: null }];
+  const row = ctx.comments[0];
+  const patch = deferred();
+  fetchImpl = (url) => (String(url).includes('/resolve') ? patch.p : Promise.resolve(okJson([{ id: 8, resolved_at: null }])));
+  const done = ctx._railToggleResolved ? ctx._railToggleResolved(row) : ctx._railResolve(row);
+  await ctx._railLoad(7);
+  patch.resolve(okJson({ ok: true }));
+  await done;
+  assert.ok(ctx.comments[0].resolved_at, 'aktuelle Zeile ist erledigt');
+});

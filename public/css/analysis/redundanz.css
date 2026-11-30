@@ -45,26 +45,7 @@
 .redundanz-score {
   min-width: 3rem;
   text-align: center;
-  padding: var(--space-xs) var(--space-6);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-sm);
-  font-weight: var(--fw-semibold);
   font-variant-numeric: tabular-nums;
-}
-
-.redundanz-score--high {
-  background: var(--color-err-bg);
-  color: var(--color-err-text);
-}
-
-.redundanz-score--mid {
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-}
-
-.redundanz-score--low {
-  background: var(--color-ok-bg);
-  color: var(--color-ok-text);
 }
 
 .redundanz-pair-sides {

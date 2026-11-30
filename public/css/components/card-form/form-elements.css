@@ -192,7 +192,7 @@ textarea:disabled,
   display: inline-flex;
   align-items: center;
   gap: var(--space-6);
-  transition: opacity 250ms ease;
+  transition: opacity var(--duration-medium) ease;
 }
 /* Inline neben Button (z.B. figur-werkstatt, pdf-export) — vertikal mittig
    trotz `.row { align-items: flex-end }`. Margin-top entfernen, sonst sitzt
@@ -375,14 +375,14 @@ select[aria-invalid="true"],
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg);
-  transition: border-color 120ms, background 120ms;
+  transition: border-color var(--duration-base), background var(--duration-base);
 }
 .form-radio-group--card .form-radio-option:has(input:checked) {
   border-color: var(--card-accent);
   background: color-mix(in srgb, var(--card-accent) 8%, var(--color-bg));
 }
 .form-radio-group--card .form-radio-option.is-disabled {
-  opacity: 0.45;
+  opacity: var(--opacity-muted);
   cursor: not-allowed;
 }
 .form-radio-group--card .form-radio-option input[type="radio"] {

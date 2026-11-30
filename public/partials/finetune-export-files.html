@@ -3,25 +3,25 @@
      Fragment (@include) im Verlauf von finetune-export-result.html; erwartet
      `r` ({ id, createdAt, stats, stale }) aus dem umschliessenden x-for. -->
   <div class="form-stats">
-    <span class="tok-badge tok-neutral" x-text="$app.t('finetune.stats.total', { n: r.stats.total })"></span>
-    <span class="tok-badge tok-neutral" x-text="$app.t('finetune.stats.train', { n: r.stats.train })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.val > 0" x-text="$app.t('finetune.stats.val', { n: r.stats.val })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.styleCount > 0" x-text="$app.t('finetune.stats.style', { n: r.stats.styleCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.sceneCount > 0" x-text="$app.t('finetune.stats.scene', { n: r.stats.sceneCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.verbatimCount > 0" x-text="$app.t('finetune.stats.verbatim', { n: r.stats.verbatimCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.dialogCount > 0" x-text="$app.t('finetune.stats.dialog', { n: r.stats.dialogCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.authorChatCount > 0" x-text="$app.t('finetune.stats.authorChat', { n: r.stats.authorChatCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.coreCount > 0" x-text="$app.t('finetune.stats.core', { n: r.stats.coreCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.aiAugmentCount > 0" x-text="$app.t('finetune.stats.aiAugment', { n: r.stats.aiAugmentCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.readerCount > 0" x-text="$app.t('finetune.stats.reader', { n: r.stats.readerCount })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.tokensP95 > 0" x-text="$app.t('finetune.stats.tokensP95', { n: r.stats.tokensP95 })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.tokensMax > 0" x-text="$app.t('finetune.stats.tokensMax', { n: r.stats.tokensMax })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.recommendedSeqLen > 0" x-text="$app.t('finetune.stats.recommendedSeqLen', { n: r.stats.recommendedSeqLen })"></span>
-    <span class="tok-badge tok-med" x-show="r.stats.dropped > 0" x-text="$app.t('finetune.stats.dropped', { n: r.stats.dropped })"></span>
-    <span class="tok-badge tok-med" x-show="r.stats.capped > 0" x-text="$app.t('finetune.stats.capped', { n: r.stats.capped })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.deduped > 0" x-text="$app.t('finetune.stats.deduped', { n: r.stats.deduped })"></span>
-    <span class="tok-badge tok-med" x-show="r.stats.balanced > 0" x-text="$app.t('finetune.stats.balanced', { n: r.stats.balanced })"></span>
-    <span class="tok-badge tok-neutral" x-show="r.stats.voiceRewritten > 0" x-text="$app.t('finetune.stats.voiceRewritten', { n: r.stats.voiceRewritten })"></span>
+    <span class="badge badge--sm badge-neutral" x-text="$app.t('finetune.stats.total', { n: r.stats.total })"></span>
+    <span class="badge badge--sm badge-neutral" x-text="$app.t('finetune.stats.train', { n: r.stats.train })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.val > 0" x-text="$app.t('finetune.stats.val', { n: r.stats.val })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.styleCount > 0" x-text="$app.t('finetune.stats.style', { n: r.stats.styleCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.sceneCount > 0" x-text="$app.t('finetune.stats.scene', { n: r.stats.sceneCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.verbatimCount > 0" x-text="$app.t('finetune.stats.verbatim', { n: r.stats.verbatimCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.dialogCount > 0" x-text="$app.t('finetune.stats.dialog', { n: r.stats.dialogCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.authorChatCount > 0" x-text="$app.t('finetune.stats.authorChat', { n: r.stats.authorChatCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.coreCount > 0" x-text="$app.t('finetune.stats.core', { n: r.stats.coreCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.aiAugmentCount > 0" x-text="$app.t('finetune.stats.aiAugment', { n: r.stats.aiAugmentCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.readerCount > 0" x-text="$app.t('finetune.stats.reader', { n: r.stats.readerCount })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.tokensP95 > 0" x-text="$app.t('finetune.stats.tokensP95', { n: r.stats.tokensP95 })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.tokensMax > 0" x-text="$app.t('finetune.stats.tokensMax', { n: r.stats.tokensMax })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.recommendedSeqLen > 0" x-text="$app.t('finetune.stats.recommendedSeqLen', { n: r.stats.recommendedSeqLen })"></span>
+    <span class="badge badge--sm badge-warn" x-show="r.stats.dropped > 0" x-text="$app.t('finetune.stats.dropped', { n: r.stats.dropped })"></span>
+    <span class="badge badge--sm badge-warn" x-show="r.stats.capped > 0" x-text="$app.t('finetune.stats.capped', { n: r.stats.capped })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.deduped > 0" x-text="$app.t('finetune.stats.deduped', { n: r.stats.deduped })"></span>
+    <span class="badge badge--sm badge-warn" x-show="r.stats.balanced > 0" x-text="$app.t('finetune.stats.balanced', { n: r.stats.balanced })"></span>
+    <span class="badge badge--sm badge-neutral" x-show="r.stats.voiceRewritten > 0" x-text="$app.t('finetune.stats.voiceRewritten', { n: r.stats.voiceRewritten })"></span>
   </div>
 
   <div class="form-section">

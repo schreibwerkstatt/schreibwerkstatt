@@ -8,35 +8,35 @@
   <div class="form-section">
     <div class="card-section-title" x-text="$app.t('finetune.quality.title')"></div>
     <div class="form-stats">
-      <span class="tok-badge tok-neutral" x-text="$app.t('finetune.quality.writingShare', { pct: finetunePct(r.stats.quality.writingShare) })"></span>
-      <span class="tok-badge tok-neutral" x-text="$app.t('finetune.quality.uniqueShare', { pct: finetunePct(r.stats.quality.uniqueAnswerShare) })"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.quality.answerTokens > 0" x-text="$app.t('finetune.quality.tokenShares', finetuneTokenShares(r.stats))"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.quality.answerTokens > 0" x-text="$app.t('finetune.quality.verbatimShare', { pct: finetunePct(r.stats.quality.verbatimTokenShare) })"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.coreFactCoverage != null" x-text="$app.t('finetune.quality.coverage', { pct: finetunePct(r.stats.coreFactCoverage) })"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.paragraphTargetMax > 0" x-text="$app.t('finetune.quality.paragraphMax', { n: r.stats.paragraphTargetMax })"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.quality.refusalShare > 0" x-text="$app.t('finetune.quality.refusals', { pct: finetunePct(r.stats.quality.refusalShare) })"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.quality.factCount > 0" x-text="$app.t('finetune.quality.paraphrases', { facts: r.stats.quality.factCount, n: r.stats.quality.factParaphraseCount })"></span>
-      <span class="tok-badge" :class="finetuneOverlapTotal(r.stats) ? 'tok-high' : 'tok-neutral'"
+      <span class="badge badge--sm badge-neutral" x-text="$app.t('finetune.quality.writingShare', { pct: finetunePct(r.stats.quality.writingShare) })"></span>
+      <span class="badge badge--sm badge-neutral" x-text="$app.t('finetune.quality.uniqueShare', { pct: finetunePct(r.stats.quality.uniqueAnswerShare) })"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.quality.answerTokens > 0" x-text="$app.t('finetune.quality.tokenShares', finetuneTokenShares(r.stats))"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.quality.answerTokens > 0" x-text="$app.t('finetune.quality.verbatimShare', { pct: finetunePct(r.stats.quality.verbatimTokenShare) })"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.coreFactCoverage != null" x-text="$app.t('finetune.quality.coverage', { pct: finetunePct(r.stats.coreFactCoverage) })"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.paragraphTargetMax > 0" x-text="$app.t('finetune.quality.paragraphMax', { n: r.stats.paragraphTargetMax })"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.quality.refusalShare > 0" x-text="$app.t('finetune.quality.refusals', { pct: finetunePct(r.stats.quality.refusalShare) })"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.quality.factCount > 0" x-text="$app.t('finetune.quality.paraphrases', { facts: r.stats.quality.factCount, n: r.stats.quality.factParaphraseCount })"></span>
+      <span class="badge badge--sm" :class="finetuneOverlapTotal(r.stats) ? 'badge-err' : 'badge-neutral'"
             x-text="$app.t('finetune.quality.overlap', r.stats.quality.overlap)"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.answerCapped > 0" x-text="$app.tn('finetune.stats.answerCapped', r.stats.answerCapped)"></span>
-      <span class="tok-badge tok-med" x-show="r.stats.critiqueDropped > 0" x-text="$app.tn('finetune.stats.critiqueDropped', r.stats.critiqueDropped)"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.paragraphCapped > 0" x-text="$app.tn('finetune.stats.paragraphCapped', r.stats.paragraphCapped)"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.lengthClipped > 0" x-text="$app.tn('finetune.stats.lengthClipped', r.stats.lengthClipped)"></span>
-      <span class="tok-badge" :class="r.stats.relationConflictsMain > 0 ? 'tok-high' : 'tok-neutral'" x-show="finetuneConflictCount(r.stats) > 0" x-text="$app.tn('finetune.stats.relationConflicts', finetuneConflictCount(r.stats))"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.conflictDropped > 0" x-text="$app.tn('finetune.stats.conflictDropped', r.stats.conflictDropped)"></span>
-      <span class="tok-badge" :class="r.stats.coreFactVariants?.min < 6 ? 'tok-med' : 'tok-neutral'" x-show="r.stats.coreFactVariants?.min != null" x-text="$app.t('finetune.quality.coreFactVariants', r.stats.coreFactVariants)"></span>
-      <span class="tok-badge" :class="r.stats.quality.refusalPortraitRatio < 0.3 ? 'tok-med' : 'tok-neutral'" x-show="r.stats.quality.refusalPortraitRatio != null" x-text="$app.t('finetune.quality.portraitContrast', { n: (r.stats.quality.refusalPortraitRatio ?? 0).toFixed(2) })"></span>
-      <span class="tok-badge tok-med" x-show="r.stats.chapterMismatches?.length > 0" x-text="$app.tn('finetune.stats.chapterMismatches', r.stats.chapterMismatches?.length || 0)"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.overRecommendedSeq > 0" x-text="$app.tn('finetune.stats.overRecommendedSeq', r.stats.overRecommendedSeq)"></span>
-      <span class="tok-badge tok-med" x-show="r.stats.cardDropped > 0" x-text="$app.tn('finetune.stats.cardDropped', r.stats.cardDropped)"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.splitMixed > 0" x-text="$app.tn('finetune.stats.splitMixed', r.stats.splitMixed)"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.valPurged > 0" x-text="$app.tn('finetune.stats.valPurged', r.stats.valPurged)"></span>
-      <span class="tok-badge" :class="r.stats.maxBlockReuse?.max > 5 ? 'tok-med' : 'tok-neutral'" x-show="r.stats.maxBlockReuse?.max > 0" :data-tip="r.stats.maxBlockReuse?.text" x-text="$app.t('finetune.quality.blockReuse', { n: r.stats.maxBlockReuse?.max })"></span>
-      <span class="tok-badge" :class="r.stats.eventWhyUnique < 0.8 ? 'tok-med' : 'tok-neutral'" x-show="r.stats.eventWhyUnique != null" x-text="$app.t('finetune.quality.whyUnique', { pct: finetunePct(r.stats.eventWhyUnique) })"></span>
-      <span class="tok-badge tok-neutral" x-show="r.stats.blockReuseTrimmed > 0" x-text="$app.tn('finetune.stats.blockReuseTrimmed', r.stats.blockReuseTrimmed)"></span>
-      <span class="tok-badge tok-high" x-show="r.stats.precedingAfterTarget > 0" x-text="$app.tn('finetune.stats.precedingAfterTarget', r.stats.precedingAfterTarget)"></span>
-      <span class="tok-badge tok-med" x-show="r.stats.tierMismatch > 0" x-text="$app.tn('finetune.stats.tierMismatch', r.stats.tierMismatch)"></span>
-      <span class="tok-badge tok-med" x-show="r.stats.placeSuspect?.length > 0" x-text="$app.tn('finetune.stats.placeSuspect', r.stats.placeSuspect?.length || 0)"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.answerCapped > 0" x-text="$app.tn('finetune.stats.answerCapped', r.stats.answerCapped)"></span>
+      <span class="badge badge--sm badge-warn" x-show="r.stats.critiqueDropped > 0" x-text="$app.tn('finetune.stats.critiqueDropped', r.stats.critiqueDropped)"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.paragraphCapped > 0" x-text="$app.tn('finetune.stats.paragraphCapped', r.stats.paragraphCapped)"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.lengthClipped > 0" x-text="$app.tn('finetune.stats.lengthClipped', r.stats.lengthClipped)"></span>
+      <span class="badge badge--sm" :class="r.stats.relationConflictsMain > 0 ? 'badge-err' : 'badge-neutral'" x-show="finetuneConflictCount(r.stats) > 0" x-text="$app.tn('finetune.stats.relationConflicts', finetuneConflictCount(r.stats))"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.conflictDropped > 0" x-text="$app.tn('finetune.stats.conflictDropped', r.stats.conflictDropped)"></span>
+      <span class="badge badge--sm" :class="r.stats.coreFactVariants?.min < 6 ? 'badge-warn' : 'badge-neutral'" x-show="r.stats.coreFactVariants?.min != null" x-text="$app.t('finetune.quality.coreFactVariants', r.stats.coreFactVariants)"></span>
+      <span class="badge badge--sm" :class="r.stats.quality.refusalPortraitRatio < 0.3 ? 'badge-warn' : 'badge-neutral'" x-show="r.stats.quality.refusalPortraitRatio != null" x-text="$app.t('finetune.quality.portraitContrast', { n: (r.stats.quality.refusalPortraitRatio ?? 0).toFixed(2) })"></span>
+      <span class="badge badge--sm badge-warn" x-show="r.stats.chapterMismatches?.length > 0" x-text="$app.tn('finetune.stats.chapterMismatches', r.stats.chapterMismatches?.length || 0)"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.overRecommendedSeq > 0" x-text="$app.tn('finetune.stats.overRecommendedSeq', r.stats.overRecommendedSeq)"></span>
+      <span class="badge badge--sm badge-warn" x-show="r.stats.cardDropped > 0" x-text="$app.tn('finetune.stats.cardDropped', r.stats.cardDropped)"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.splitMixed > 0" x-text="$app.tn('finetune.stats.splitMixed', r.stats.splitMixed)"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.valPurged > 0" x-text="$app.tn('finetune.stats.valPurged', r.stats.valPurged)"></span>
+      <span class="badge badge--sm" :class="r.stats.maxBlockReuse?.max > 5 ? 'badge-warn' : 'badge-neutral'" x-show="r.stats.maxBlockReuse?.max > 0" :data-tip="r.stats.maxBlockReuse?.text" x-text="$app.t('finetune.quality.blockReuse', { n: r.stats.maxBlockReuse?.max })"></span>
+      <span class="badge badge--sm" :class="r.stats.eventWhyUnique < 0.8 ? 'badge-warn' : 'badge-neutral'" x-show="r.stats.eventWhyUnique != null" x-text="$app.t('finetune.quality.whyUnique', { pct: finetunePct(r.stats.eventWhyUnique) })"></span>
+      <span class="badge badge--sm badge-neutral" x-show="r.stats.blockReuseTrimmed > 0" x-text="$app.tn('finetune.stats.blockReuseTrimmed', r.stats.blockReuseTrimmed)"></span>
+      <span class="badge badge--sm badge-err" x-show="r.stats.precedingAfterTarget > 0" x-text="$app.tn('finetune.stats.precedingAfterTarget', r.stats.precedingAfterTarget)"></span>
+      <span class="badge badge--sm badge-warn" x-show="r.stats.tierMismatch > 0" x-text="$app.tn('finetune.stats.tierMismatch', r.stats.tierMismatch)"></span>
+      <span class="badge badge--sm badge-warn" x-show="r.stats.placeSuspect?.length > 0" x-text="$app.tn('finetune.stats.placeSuspect', r.stats.placeSuspect?.length || 0)"></span>
     </div>
 
     <div class="table-scroll">
@@ -84,7 +84,7 @@
           <template x-for="(a, i) in r.stats.quality.topAnswers" :key="i">
             <li>
               <div class="finetune-top-answer">
-                <span class="tok-badge tok-neutral" x-text="a.count + '×'"></span>
+                <span class="badge badge--sm badge-neutral" x-text="a.count + '×'"></span>
                 <span class="finetune-top-answer-text" x-text="a.text"></span>
               </div>
             </li>

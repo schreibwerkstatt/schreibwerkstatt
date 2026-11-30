@@ -109,43 +109,25 @@
   margin-bottom: var(--space-xs);
 }
 
-/* Der Rueckfall-Ton steht in der `var()`-Fallback-Position, NICHT als eigene
-   `--fig-hue`-Deklaration auf der Basisklasse: die Typ-Modifier liegen in
-   entities/figuren.css und haetten dieselbe Spezifitaet — welcher Ton gewinnt,
-   haenge dann an der Reihenfolge der beiden <link>-Tags. So gibt es keinen
-   Konflikt, den eine Umsortierung in index.html kippen koennte. */
-.figur-legend-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 0;
-  border: 1.5px solid var(--fig-hue, var(--palette-gray));
-  margin-right: var(--space-3);
-  vertical-align: middle;
-  background: color-mix(in srgb, var(--fig-hue, var(--palette-gray)) var(--figpal-bg-mix), var(--color-surface));
-}
+/* Legendenpunkt: .dot.dot--lg.dot--outline (components/dot.css) — Kontur +
+   getoente Flaeche wie die Knoten im Netz; Toene je Typ in entities/figuren.css. */
+.figur-legend-entry > .dot { margin-right: var(--space-3); }
 
 /* === Figurengraph: Kapitel-Filter === */
-.figuren-graph-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-5);
-  align-items: center;
-}
 
 /* === Figuren: Knoten-Legende ===
    Die Farbtoene der FIGURENTYPEN stehen nicht hier, sondern einmal in
    entities/figuren.css — Legendenpunkt und Listenpunkt teilen sie sich. */
 
 /* Sozialschicht-Legende (Soziogramm-Modus, Schweiz Mittelland 90er–2010er) */
-.figur-legend-dot--wirtschaftselite     { --fig-hue: var(--palette-amber); }
-.figur-legend-dot--gehobenes_buergertum { --fig-hue: var(--palette-blue); }
-.figur-legend-dot--mittelschicht        { --fig-hue: var(--palette-green); }
-.figur-legend-dot--arbeiterschicht      { --fig-hue: var(--palette-brown); }
-.figur-legend-dot--migrantenmilieu      { --fig-hue: var(--palette-orange); }
-.figur-legend-dot--prekariat            { --fig-hue: var(--palette-wine); }
+.figur-legend-dot--wirtschaftselite     { --dot-color: var(--palette-amber); }
+.figur-legend-dot--gehobenes_buergertum { --dot-color: var(--palette-blue); }
+.figur-legend-dot--mittelschicht        { --dot-color: var(--palette-green); }
+.figur-legend-dot--arbeiterschicht      { --dot-color: var(--palette-brown); }
+.figur-legend-dot--migrantenmilieu      { --dot-color: var(--palette-orange); }
+.figur-legend-dot--prekariat            { --dot-color: var(--palette-wine); }
 /* Unterwelt: invertierte Darstellung (dunkler Hintergrund, helle Linie) – braucht starken Mix */
-.figur-legend-dot--unterwelt            { --fig-hue: var(--palette-unterwelt); --figpal-bg-mix: 95%; border-color: var(--palette-unterwelt-border); }
+.figur-legend-dot--unterwelt            { --dot-color: var(--palette-unterwelt); --dot-mix: 95%; --dot-border: var(--palette-unterwelt-border); }
 
 /* === Figuren: Kanten-Legende === */
 .figur-legend--soziogramm { flex-wrap: wrap; row-gap: var(--space-xs); }

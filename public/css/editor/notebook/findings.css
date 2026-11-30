@@ -18,7 +18,7 @@
    Aussage — eigene, wertfreie Kante statt Fehlerrot/Stilorange. */
 .finding.editorial { border-color: var(--color-mark-border); }
 .finding.ok    { border-color: var(--color-ok-border); }
-.finding.finding--deselected { opacity: 0.55; }
+.finding.finding--deselected { opacity: var(--opacity-disabled); }
 /* Erledigt (übernommen oder selbst umgeschrieben, editor/lektorat-live.js):
    tritt hinter die offenen Befunde zurück — neutrale Kante, keine Tönung,
    farbloses Badge, knapper. Die Farbe gehört allein den offenen. */
@@ -138,7 +138,7 @@
   margin-top: var(--space-3);
 }
 .finding-evidence-head { display: inline-flex; align-items: center; gap: var(--space-6); }
-.finding-evidence-spinner { font-size: var(--font-size-xs); color: var(--color-muted); }
+.finding-evidence-spinner { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--font-size-xs); color: var(--color-muted); }
 .finding-evidence-panel {
   display: block;
   margin-top: var(--space-sm);
@@ -166,7 +166,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-muted);
 }
-.finding-evidence-src { font-size: var(--font-size-xs); font-weight: 600; }
+.finding-evidence-src { font-size: var(--font-size-xs); font-weight: var(--fw-semibold); }
 /* Der Ausschnitt beantwortet „stuetzt das meinen Satz wirklich?" — er darf
    mehrzeilig sein, aber nicht die Befundliste sprengen. */
 .finding-evidence-snippet {

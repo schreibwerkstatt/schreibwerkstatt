@@ -1,6 +1,6 @@
 @layer components {
 /* === Ansichts-Menue der Filterleiste (public/partials/view-menu.html) ===
-   Knopf = .btn-compact + .btn-count, Panel = .context-menu--dropdown; hier steht
+   Knopf = .btn-compact + .count-badge, Panel = .context-menu--dropdown; hier steht
    nur, was das generische Kontextmenue nicht hat. Einziger Ort fuer
    `.view-menu*` (gegated: tests/unit/view-menu-single-place.test.mjs). */
 

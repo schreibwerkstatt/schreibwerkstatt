@@ -11,22 +11,22 @@
       <div class="seg-toggle" role="group" :aria-label="$app.t('buchlandkarte.opt.points')">
         <button type="button" :class="{ 'seg-toggle--active': bookMapGranularity === 'page' }"
                 :aria-pressed="bookMapGranularity === 'page' ? 'true' : 'false'"
-                :title="$app.t('buchlandkarte.opt.pagesHint')"
+                :data-tip="$app.t('buchlandkarte.opt.pagesHint')"
                 @click="bookMapGranularity = 'page'" x-text="$app.t('buchlandkarte.opt.pages')"></button>
         <button type="button" :class="{ 'seg-toggle--active': bookMapGranularity === 'chunk' }"
                 :aria-pressed="bookMapGranularity === 'chunk' ? 'true' : 'false'"
-                :title="$app.t('buchlandkarte.opt.chunksHint')"
+                :data-tip="$app.t('buchlandkarte.opt.chunksHint')"
                 @click="bookMapGranularity = 'chunk'" x-text="$app.t('buchlandkarte.opt.chunks')"></button>
       </div>
       <span class="buchlandkarte-view-label" x-text="$app.t('buchlandkarte.opt.axes')"></span>
       <div class="seg-toggle" role="group" :aria-label="$app.t('buchlandkarte.opt.axes')">
         <button type="button" :class="{ 'seg-toggle--active': bookMapAxisMode === 'pca' }"
                 :aria-pressed="bookMapAxisMode === 'pca' ? 'true' : 'false'"
-                :title="$app.t('buchlandkarte.opt.pcaHint')"
+                :data-tip="$app.t('buchlandkarte.opt.pcaHint')"
                 @click="bookMapAxisMode = 'pca'" x-text="$app.t('buchlandkarte.opt.pca')"></button>
         <button type="button" :class="{ 'seg-toggle--active': bookMapAxisMode === 'poles' }"
                 :aria-pressed="bookMapAxisMode === 'poles' ? 'true' : 'false'"
-                :title="$app.t('buchlandkarte.opt.polesHint')"
+                :data-tip="$app.t('buchlandkarte.opt.polesHint')"
                 @click="bookMapAxisMode = 'poles'" x-text="$app.t('buchlandkarte.opt.poles')"></button>
       </div>
     </div>

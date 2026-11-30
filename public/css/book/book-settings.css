@@ -60,21 +60,6 @@
   color: var(--color-muted);
 }
 .book-share-you-tag::before { content: "· "; }
-.book-share-role-badge {
-  display: inline-block;
-  flex: 0 0 auto;
-  font-size: var(--font-size-mini);
-  font-weight: var(--fw-medium);
-  padding: var(--space-3) var(--space-10);
-  border-radius: var(--radius-none);
-  background: var(--color-tag-bg);
-  color: var(--color-tag-text);
-}
-.book-share-role-badge--owner {
-  background: var(--color-accent-soft, var(--color-tag-bg));
-  color: var(--color-accent-text);
-  font-weight: var(--fw-semibold);
-}
 .book-share-email {
   font-size: var(--font-size-xs);
 }

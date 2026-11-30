@@ -26,23 +26,23 @@
                     ? $app.t('find.counter', { i: findIndex + 1, n: findMatches.length })
                     : $app.t('find.noMatches'))
                 : ''"></span>
-        <button type="button" class="edit-find-btn" @click="findPrev()"
+        <button type="button" class="find-btn" @click="findPrev()"
                 :disabled="findMatches.length === 0"
                 :data-tip="$app.withHotkey($app.t('find.prev'), 'findPrev')" :aria-label="$app.t('find.prev')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg></button>
-        <button type="button" class="edit-find-btn" @click="findNext()"
+        <button type="button" class="find-btn" @click="findNext()"
                 :disabled="findMatches.length === 0"
                 :data-tip="$app.withHotkey($app.t('find.next'), 'findNext')" :aria-label="$app.t('find.next')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg></button>
-        <button type="button" class="edit-find-btn edit-find-btn--toggle"
-                :class="{ 'edit-find-btn--active': findCaseSensitive }"
+        <button type="button" class="find-btn find-btn--toggle"
+                :class="{ 'find-btn--active': findCaseSensitive }"
                 @click="findCaseSensitive = !findCaseSensitive; recomputeFindMatches()"
                 :data-tip="$app.t('find.caseSensitive')" :aria-label="$app.t('find.caseSensitive')"
                 :aria-pressed="findCaseSensitive">Aa</button>
-        <button type="button" class="edit-find-btn edit-find-btn--toggle"
-                :class="{ 'edit-find-btn--active': findWholeWord }"
+        <button type="button" class="find-btn find-btn--toggle"
+                :class="{ 'find-btn--active': findWholeWord }"
                 @click="findWholeWord = !findWholeWord; recomputeFindMatches()"
                 :data-tip="$app.t('find.wholeWord')" :aria-label="$app.t('find.wholeWord')"
                 :aria-pressed="findWholeWord">W</button>
-        <button type="button" class="edit-find-close" @click="closeFind()"
+        <button type="button" class="btn-close edit-find-close" @click="closeFind()"
                 :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
       <div class="edit-find-row">
@@ -53,12 +53,12 @@
                @keydown.escape.stop="closeFind()"
                :placeholder="$app.t('find.replacePlaceholder')"
                :aria-label="$app.t('find.replacePlaceholder')">
-        <button type="button" class="edit-find-btn edit-find-btn--text"
+        <button type="button" class="find-btn find-btn--text"
                 @click="replaceCurrent()"
                 :disabled="findMatches.length === 0"
                 :data-tip="$app.withHotkey($app.t('find.replace'), 'replace')"
                 x-text="$app.t('find.replace')"></button>
-        <button type="button" class="edit-find-btn edit-find-btn--text"
+        <button type="button" class="find-btn find-btn--text"
                 @click="replaceAll()"
                 :disabled="findMatches.length === 0"
                 :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"

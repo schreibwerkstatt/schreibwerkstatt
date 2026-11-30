@@ -27,7 +27,7 @@
   </p>
 
   <div x-show="devicesLoading && !devicesList.length" x-skeleton="4" x-cloak></div>
-  <div x-show="devicesError" class="error-msg" x-text="devicesError"></div>
+  <div x-show="devicesError" class="card-status card-status--error" x-text="devicesError"></div>
 
   <div class="table-scroll" x-show="devicesList.length">
     <table class="data-table admin-pool-table"

@@ -118,28 +118,22 @@
 .ideen-board-row { display: contents; }
 
 .ideen-board-head-lane,
-.ideen-board-head-col {
+.ideen-board-head-col { padding: var(--space-xs) var(--space-sm); }
+/* Bricht die Sortierung in einer schmalen Spalte um, wird die Kopfzeile
+   hoeher — die Titel aller Spalten bleiben trotzdem auf einer Linie oben. */
+.ideen-board-head-col { align-content: flex-start; }
+/* Bahn-Kopfzelle: steht in derselben Kopfzeile wie die Spaltenkoepfe
+   (.board-col-head) und klebt mit ihnen oben. */
+.ideen-board-head-lane {
   position: sticky;
   top: 0;
   z-index: var(--z-base);
   background: var(--color-surface);
-  border-bottom: 2px solid var(--ideen-status-accent, var(--color-border));
-  padding: var(--space-xs) var(--space-sm);
-}
-.ideen-board-head-lane {
+  border-bottom: var(--border-thick) solid var(--color-border);
   font-size: var(--font-size-micro);
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
-}
-.ideen-board-head-col {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  /* Bricht die Sortierung in einer schmalen Spalte um, wird die Kopfzeile
-     hoeher — die Titel aller Spalten bleiben trotzdem auf einer Linie oben. */
-  align-content: flex-start;
-  gap: var(--space-xs);
 }
 /* Sortierung pro Spalte (.seg-toggle aus book/book-settings.css + Reset-Knopf),
    rechtsbuendig im Spaltenkopf; bricht bei schmaler Spalte unter den Titel. */
@@ -157,18 +151,8 @@
   gap: var(--space-2xs);
 }
 
-/* Stufen-Farben: offen neutral, in Arbeit warnend-warm, erledigt ok, verworfen
-   zurueckgenommen. Semantische Tokens, keine Hex-Werte — dieselbe Zuordnung wie
-   im Recherche-Status-Board, damit dieselbe Stufe nicht zweimal verschieden
-   aussieht. */
-.ideen-board-head-col--offen,
-.ideen-board-cell--offen     { --ideen-status-accent: var(--color-muted); }
-.ideen-board-head-col--in_arbeit,
-.ideen-board-cell--in_arbeit { --ideen-status-accent: var(--color-warn-text); }
-.ideen-board-head-col--erledigt,
-.ideen-board-cell--erledigt  { --ideen-status-accent: var(--color-ok-border); }
-.ideen-board-head-col--verworfen,
-.ideen-board-cell--verworfen { --ideen-status-accent: var(--color-border); }
+/* Stufen-Farben: .stage--<stufe> an Spaltenkopf und Zelle (components/stage.css),
+   dieselbe Zuordnung wie Recherche-Board und Plaketten. */
 
 /* ── Bahn ───────────────────────────────────────────────────────────────── */
 .ideen-board-lane {
@@ -282,7 +266,7 @@
   font-size: var(--font-size-micro);
   color: var(--color-tag-text);
   background: var(--color-tag-bg);
-  border: 1px dashed color-mix(in srgb, var(--ideen-status-accent, var(--color-border)) 55%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--stage-accent, var(--color-border)) 55%, transparent);
   border-radius: var(--radius-none);
   padding: 0 var(--space-xs);
   font-variant-numeric: tabular-nums;
@@ -300,7 +284,7 @@
   min-height: 2.5rem;
   min-width: 0;
   /* Drop-Zone + Platzhalter im Drag (components/board-dnd.css). */
-  --board-dnd-accent: var(--ideen-status-accent);
+  --board-dnd-accent: var(--stage-accent);
 }
 /* Drag einer Buch-Idee: das Inhaltsverzeichnis der Sidebar ist Drop-Ziel
    (ideen-board/tree-drop.js). Der Eintrag unter dem Zeiger wird markiert —
@@ -322,7 +306,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
   gap: var(--space-6);
   background: var(--color-card-bg);
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--ideen-status-accent, var(--color-border));
+  border-left: 3px solid var(--stage-accent, var(--color-border));
   border-radius: var(--radius-none);
   padding: var(--space-xs) var(--space-sm);
   position: relative;
@@ -387,7 +371,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
    Textzeile, die Stufen-Knöpfe stünden als zweite Knopfreihe unter Speichern. */
 .idee-board-card--editing {
   border-color: var(--color-border-focus);
-  border-left-color: var(--ideen-status-accent, var(--color-border-focus));
+  border-left-color: var(--stage-accent, var(--color-border-focus));
   box-shadow: var(--shadow-sm);
 }
 .idee-board-card--editing .idee-board-card-actions,
@@ -471,7 +455,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
 }
 /* Liegengeblieben (IDEE_STALE_DAYS): warm statt alarmrot — eine Erinnerung,
    kein Fehler. */
-.idee-board-age--stale { color: var(--color-warn-text); font-weight: 600; }
+.idee-board-age--stale { color: var(--color-warn-text); font-weight: var(--fw-semibold); }
 
 /* ── Listenansicht ───────────────────────────────────────────────────────── */
 .ideen-list-wrap { overflow-x: auto; }
@@ -500,7 +484,7 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
   0%, 100% { box-shadow: none; }
   20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
 }
-.idee-reveal-flash { animation: ideeRevealFlash 1.6s ease; }
+.idee-reveal-flash { animation: ideeRevealFlash var(--duration-flash) ease; }
 @media (prefers-reduced-motion: reduce) {
   .idee-reveal-flash { animation: none; }
 }

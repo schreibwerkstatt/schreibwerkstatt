@@ -42,8 +42,8 @@ body.board-dnd-active .board-dnd-zone {
 
 /* Klon am Zeiger (forceFallback klont in <body>). `transition: none` ist
    Pflicht: SortableJS setzt sein transform pro Mousemove inline, und eine von
-   der Karte geerbte transform-Transition (Hover-Lift) liesse ihn der Maus
-   hinterherlerpen statt mitzugehen. `opacity` haelt auch eine gedaempfte
+   der Karte geerbte transform-Transition liesse ihn der Maus hinterherlerpen
+   statt mitzugehen. `opacity` haelt auch eine gedaempfte
    (erledigte, verworfene) Karte am Zeiger lesbar. Steht nach `.board-dnd-chosen`:
    der Klon traegt dessen Klasse mit. */
 .board-dnd-dragging {
@@ -51,7 +51,7 @@ body.board-dnd-active .board-dnd-zone {
   background: var(--color-card-bg);
   border: 1px solid var(--board-dnd-clone-accent, var(--card-accent));
   border-radius: var(--radius-none);
-  opacity: 0.95;
+  opacity: var(--opacity-soft);
   cursor: grabbing;
   transition: none;
 }

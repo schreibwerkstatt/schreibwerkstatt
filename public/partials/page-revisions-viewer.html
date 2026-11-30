@@ -7,7 +7,7 @@
         x-ref="viewerDialog"
         x-effect="document.documentElement.classList.toggle('revision-viewer-open', viewerOpen)"
         @close="viewerOpen && dismissViewer()"
-        @keydown.escape="dismissViewer()"
+        x-dialog-dismiss="dismissViewer()"
         @keydown.left="onViewerArrow($event, 'prev')"
         @keydown.right="onViewerArrow($event, 'next')"
         @keydown.window.capture.enter="onViewerRestoreKey($event)">
@@ -52,7 +52,7 @@
                 x-text="viewerRev.client"></span>
         </div>
         <button type="button"
-                class="revision-viewer__close"
+                class="icon-btn icon-btn--ghost revision-viewer__close"
                 @click="dismissViewer()"
                 :data-tip="$app.t('editor.revisions.viewer.close')"
                 :aria-label="$app.t('editor.revisions.viewer.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>

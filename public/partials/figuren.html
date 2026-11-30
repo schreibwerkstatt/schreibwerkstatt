@@ -65,7 +65,7 @@
     <div class="figuren-graph-wrap" x-show="figurenIsGraphModus()" :class="{ 'is-fullscreen': figurenGraphFullscreen }" @keydown.escape.window="figurenGraphFullscreen && toggleFigurenGraphFullscreen()">
       <div class="figuren-graph-toolbar">
         <!-- Kapitel-Filter (alle Graph-Modi) -->
-        <div x-show="figurenKapitelOptionen().length > 0" class="figuren-graph-filter">
+        <div x-show="figurenKapitelOptionen().length > 0" class="filter-bar figuren-graph-filter">
           <div x-data="catalogFilter('chapter')"
                x-modelable="value" x-model="figurenGraphKapitelId"
                x-effect="options = figurenKapitelOptionen()"
@@ -167,7 +167,7 @@
         <div class="entity-row hover-reveal-host" :class="{ 'entity-row--stale': f.stale, 'entity-row--selected': $store.catalogUi.selectedFigurId === f.id }" :data-figid="f.id"
              @click="figurRowBodyClick(f, $event)"
              @contextmenu="figurOpenMenu($event, f)" x-long-press>
-          <span class="figur-typ-dot" :class="'figur-typ-dot--' + (f.typ || 'unknown')"></span>
+          <span class="dot figur-typ-dot" :class="'figur-typ-dot--' + (f.typ || 'unknown')"></span>
           <span class="entity-row-title"><button type="button" class="entity-row-title-btn text-link" @click.stop="openFigurEdit(f)"
                   :data-tip="$app.t('figuren.edit.open')" x-text="f.name"></button></span>
           <span x-show="f.stale" class="tag tag--stale" :data-tip="$app.t('figuren.staleHint')" x-text="$app.t('figuren.staleBadge')"></span>

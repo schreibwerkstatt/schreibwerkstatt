@@ -35,35 +35,94 @@ button.danger {
 }
 button.danger:hover { background: var(--color-err-bg); }
 
-/* Count-Badge in Action-Buttons (Ideen, Chat). Eckig (Projektregel). */
-.btn-count {
-  display: inline-block;
-  margin-left: var(--space-6);
+/* «Hinzufügen» an Ort und Stelle (neuer Beat in einer Spalte, neuer Strang):
+   gestrichelt, gedämpft, Akzent erst beim Hover. `--block` füllt die Breite
+   seines Containers (Spalten-/Zellen-Fuss). DESIGN.md «Buttons». */
+.btn-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+.btn-add:hover:not(:disabled) { border-color: var(--card-accent, var(--color-accent)); color: var(--color-text); background: transparent; }
+.btn-add .icon { width: 14px; height: 14px; }
+.btn-add--block { display: flex; width: 100%; padding: var(--space-xs); }
+
+/* Zähler-Plakette — DESIGN.md «Zähler-Plakette (.count-badge)». EINE Optik für
+   jede Anzahl neben einem Label: Knopf, Reiter, Board-Spalte, Menüeintrag,
+   zugeklappter Toggle. min-width + tabular-nums halten ein-/zweistellige
+   Zahlen gleich breit. Eckig (Projektregel). */
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 1.25rem;
   padding: 0 var(--space-6);
   font-size: var(--font-size-xs);
   font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
   line-height: 1.4;
-  background: var(--color-border);
-  color: var(--color-text);
+  background: var(--color-tag-bg);
+  color: var(--color-tag-text);
   border-radius: var(--radius-none);
   vertical-align: middle;
 }
-button.primary .btn-count {
-  background: rgba(255, 255, 255, 0.25);
+button > .count-badge,
+.tabs-btn > .count-badge { margin-left: var(--space-6); }
+/* Auf der Primärfläche: Deckung aus der Schriftfarbe statt festem Weiss —
+   bleibt sichtbar, wenn --color-primary im Dark-Theme hell wird. */
+button.primary .count-badge {
+  background: color-mix(in srgb, var(--color-on-primary) 25%, transparent);
   color: var(--color-on-primary);
+}
+/* Outline: Marker statt weiterer Kennzahl (Ideen/Recherche je Abschnitt im
+   Baum). Farbe über --count-accent (Rand) / --count-accent-text (Schrift). */
+.count-badge--outline {
+  background: transparent;
+  border: 1px solid var(--count-accent, var(--color-accent-soft));
+  color: var(--count-accent-text, var(--color-accent-text));
+  font-weight: var(--fw-regular);
+  line-height: 1;
+  padding: var(--space-2xs) var(--space-5);
+}
+.count-badge--outline:is(button, .internal-link):hover {
+  background: color-mix(in srgb, var(--count-accent, var(--color-accent)) 14%, transparent);
 }
 
 /* === Badges === */
 .badge {
   display: inline-block;
+  flex-shrink: 0;
   font-size: var(--font-size-mini);
   padding: var(--space-3) var(--space-10);
   border-radius: 0;
   font-weight: var(--fw-regular);
 }
+/* Dichte Variante: Baum, Tabellenzeile, Kennzahl-Reihe (Umfangs-Plakette,
+   Log-Level, Lauf-Status). Gleiche Farben, kleinere Fläche. */
+.badge--sm {
+  font-size: var(--font-size-micro);
+  padding: var(--space-2xs) var(--space-6);
+}
+/* Fehlender/offener Zustand ohne Fläche (Befund früher gemeldet, jetzt nicht). */
+.badge--dashed {
+  background: transparent;
+  color: var(--color-muted);
+  border: 1px dashed var(--color-border);
+}
 .badge-warn { background: var(--color-warn-bg); color: var(--color-warn-text); }
 .badge-ok   { background: var(--color-ok-bg);   color: var(--color-ok-text); }
 .badge-err     { background: var(--color-err-bg);  color: var(--color-err-text); }
+/* Hinweis-Art, die sich von Status abheben soll (Ursache statt Folgefehler). */
+.badge-info { background: var(--color-accent-bg); color: var(--color-accent-text); }
 /* Wertfreie Einordnung (Art/Kategorie), kein Status — siehe DESIGN.md. */
 .badge-neutral { background: var(--color-tag-bg); color: var(--color-tag-text); }
 /* Source-Marker: importierter Werkstatt-Draft zeigt Herkunfts-Figur. */

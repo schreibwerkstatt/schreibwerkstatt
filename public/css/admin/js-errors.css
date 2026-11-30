@@ -36,32 +36,11 @@
     white-space: nowrap;
   }
 
-  .js-errors-kind {
-    font-size: var(--font-size-xs);
-    border-radius: var(--radius-none);
-    padding: 0 var(--space-1);
-    white-space: nowrap;
-    background: var(--color-err-bg);
-    color: var(--color-err-text);
-  }
-
-  .js-errors-kind--unhandledrejection {
-    background: var(--color-warn-bg);
-    color: var(--color-warn-text);
-  }
-
-  /* Ursachen-Arten: heben sich von den 'error'-Folgefehlern ab, mit denen ein
-     Boot-Ausfall die Liste flutet. */
-  .js-errors-kind--resource {
-    background: var(--color-accent-bg);
-    color: var(--color-accent-text);
-  }
-
-  .js-errors-kind--boot {
-    background: var(--color-accent-bg);
-    color: var(--color-accent-text);
-    font-weight: 600;
-  }
+  /* Art-Plakette: .badge.badge--sm + Variante (error rot, unhandledrejection
+     amber, resource/boot als Ursache in Akzent — heben sich von den Folge-
+     fehlern ab, mit denen ein Boot-Ausfall die Liste flutet). */
+  .js-errors-kind { white-space: nowrap; }
+  .js-errors-kind--boot { font-weight: var(--fw-semibold); }
 
   .js-errors-msg {
     font-size: var(--font-size-sm);

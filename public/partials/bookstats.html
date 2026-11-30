@@ -53,7 +53,7 @@
   <div x-show="bookStatsAvg" class="book-stats-avg">
     <span class="card-hint" x-text="bookStatsAvg?.label"></span>
     <template x-for="(b, i) in (bookStatsAvg?.badges || [])" :key="i">
-      <span class="tok-badge tok-neutral" :data-tip="bookStatsAvg?.metricLabel" x-text="b"></span>
+      <span class="badge badge--sm badge-neutral" :data-tip="bookStatsAvg?.metricLabel" x-text="b"></span>
     </template>
   </div>
 
@@ -72,7 +72,7 @@
         <span class="card-section-title card-section-title--inline" x-text="g.title"></span>
         <div class="book-stats-group-badges">
           <template x-for="(b, i) in g.badges" :key="i">
-            <span class="tok-badge tok-neutral" :data-tip="b.tip || null" x-text="b.text"></span>
+            <span class="badge badge--sm badge-neutral" :data-tip="b.tip || null" x-text="b.text"></span>
           </template>
         </div>
       </div>

@@ -88,7 +88,7 @@
             :class="{ 'tabs-btn--active': motivView === 'checks' }" :aria-selected="motivView === 'checks'"
             @click="setMotivView('checks')">
       <span x-text="$app.t('motiv.view.checks')"></span>
-      <span class="tabs-btn-count" x-show="checks.length" x-text="checks.length"></span>
+      <span class="count-badge tabs-btn-count" x-show="checks.length" x-text="checks.length"></span>
     </button>
     <button type="button" class="tabs-btn" role="tab"
             :class="{ 'tabs-btn--active': motivView === 'outline' }" :aria-selected="motivView === 'outline'"
@@ -117,13 +117,12 @@
        eigene, halb leere Zeile um. -->
   <div class="motiv-layer-toggles" x-show="motivView === 'graph'"
        role="group" :aria-label="$app.t('motiv.layer.label')">
-    <!-- Umschalter, kein Sprung: `<button>` + `:aria-pressed` (wie der Vollbild-
-         Schalter im Kartenkopf). `.is-active` traegt nur die Optik. -->
-    <button type="button" class="motiv-layer-btn" :class="{ 'is-active': layerFigures }"
+    <!-- Ebenen-Umschalter: `.filter-chip` + `:aria-pressed` (components/chip.css). -->
+    <button type="button" class="filter-chip motiv-layer-btn"
             :aria-pressed="layerFigures" @click="toggleLayer('figures')" x-text="$app.t('motiv.layer.figures')"></button>
-    <button type="button" class="motiv-layer-btn" :class="{ 'is-active': layerBeats }"
+    <button type="button" class="filter-chip motiv-layer-btn"
             :aria-pressed="layerBeats" @click="toggleLayer('beats')" x-text="$app.t('motiv.layer.beats')"></button>
-    <button type="button" class="motiv-layer-btn" :class="{ 'is-active': layerChapters }"
+    <button type="button" class="filter-chip motiv-layer-btn"
             :aria-pressed="layerChapters" @click="toggleLayer('chapters')" x-text="$app.t('motiv.layer.chapters')"></button>
   </div>
 

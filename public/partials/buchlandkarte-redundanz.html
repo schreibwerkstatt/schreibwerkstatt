@@ -82,7 +82,7 @@
         <template x-for="pair in redundanzVisiblePairs()" :key="'p' + pair.a_id + ':' + pair.b_id">
           <li class="redundanz-pair">
             <div class="redundanz-pair-head">
-              <span class="redundanz-score" :class="redundanzScoreClass(pair.score)"
+              <span class="badge redundanz-score" :class="redundanzScoreClass(pair.score)"
                     x-text="Math.round(pair.score * 100) + '%'"></span>
               <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                       :data-tip="$app.t('redundanz.dismissTip')"
@@ -116,7 +116,7 @@
             <template x-for="pair in redundanzResult.figures.pairs" :key="'f' + pair.a_id + ':' + pair.b_id">
               <li class="redundanz-pair">
                 <div class="redundanz-pair-head">
-                  <span class="redundanz-score" :class="redundanzScoreClass(pair.score)"
+                  <span class="badge redundanz-score" :class="redundanzScoreClass(pair.score)"
                         x-text="Math.round(pair.score * 100) + '%'"></span>
                   <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                           :aria-expanded="redundanzMergeOpen(pair)"

@@ -98,17 +98,6 @@
   border-color: var(--color-border);
 }
 
-/* Manuell bearbeitet — leichter Hinweis, keine starke Färbung. */
-.gz-manual-badge {
-  font-size: var(--font-size-micro);
-  font-weight: var(--fw-regular);
-  padding: var(--space-1) var(--space-6);
-  border-radius: var(--radius-none);
-  background: var(--color-tag-bg);
-  color: var(--color-tag-text);
-  border: var(--border-thin) dashed var(--color-border-input);
-}
-
 /* "Unbekannt"-Bucket: Marker dezent, Datum-Anzeige in Muted. */
 .gz-item--unknown .gz-marker {
   background: var(--color-tag-bg);

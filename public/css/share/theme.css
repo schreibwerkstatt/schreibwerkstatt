@@ -49,6 +49,26 @@
   --ms-serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Times New Roman', serif;
   /* UI-Schrift (Menüs, Kommentar-Karten, Formulare) — Lesetext bleibt Serif. */
   --share-font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Abstands-Skala des Readers (eigene Tokenwelt, docs/share-link.md): genau
+     die Stufen, die er benutzt — Abstände nur von hier, nie als Rohwert. */
+  --share-space-2: 2px;
+  --share-space-4: 4px;
+  --share-space-6: 6px;
+  --share-space-8: 8px;
+  --share-space-10: 10px;
+  --share-space-12: 12px;
+  --share-space-14: 14px;
+  --share-space-16: 16px;
+  --share-space-18: 18px;
+  --share-space-20: 20px;
+  --share-space-24: 24px;
+  --share-space-32: 32px;
+  --share-space-48: 48px;
+  /* Schriftstärken des Readers. */
+  --share-fw-regular: 400;
+  --share-fw-medium: 500;
+  --share-fw-semibold: 600;
+  --share-fw-bold: 700;
   --ms-sans: var(--share-font-ui);
   --ms-chapter-size: 30px;
   --ms-subchapter-size: 24px;

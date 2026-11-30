@@ -29,7 +29,7 @@ test('plot: Zeit-Befund an der Karte, unverstandene Angabe, verstanden als', asy
     // B (1990) steht nach A (März 2000) in derselben Lane → Chronologie-Bruch, Ton mittel.
     const mark = beat(ids.b).locator('.plot-beat-timecheck');
     await expect(mark).toBeVisible();
-    await expect(mark).toHaveClass(/plot-beat-timecheck--mittel/);
+    await expect(mark).toHaveClass(/severity-soft--mittel/);
     await expect(mark).toHaveAttribute('data-tip', /März 2000/);
     await expect(beat(ids.a).locator('.plot-beat-timecheck')).toBeHidden();
 
