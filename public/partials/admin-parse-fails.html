@@ -18,7 +18,7 @@
 
   <p class="muted-msg" x-text="$app.t('admin.parseFails.intro')"></p>
 
-  <div x-show="parseFailsError" class="error-msg" x-text="parseFailsError"></div>
+  <div x-show="parseFailsError" class="card-status card-status--error" x-text="parseFailsError"></div>
 
   <div x-show="parseFailsLoading && !parseFailsFiles.length" x-skeleton="4" x-cloak></div>
 

@@ -170,7 +170,7 @@
         </div>
         <div class="mystats-badges">
           <template x-for="m in myStatsMilestones().achieved" :key="m.category">
-            <span class="mystats-badge" x-text="myStatsMilestoneLabel(m.category, m.target)"></span>
+            <span class="badge badge-info" x-text="myStatsMilestoneLabel(m.category, m.target)"></span>
           </template>
         </div>
         <template x-if="myStatsMilestones().next">

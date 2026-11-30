@@ -156,7 +156,7 @@
 }
 .kapitel-add-forms .kapitel-new-page { display: contents; }
 .kapitel-add-forms .kapitel-new-page > button { width: 100%; }
-.kapitel-add-forms .error-msg { grid-column: 1 / -1; }
+.kapitel-add-forms .card-form-error { grid-column: 1 / -1; }
 .kapitel-add-divider {
   grid-column: 1 / -1;
   border: 0;

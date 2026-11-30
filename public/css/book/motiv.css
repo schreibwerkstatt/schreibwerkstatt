@@ -81,23 +81,6 @@
 .motiv-textarea { resize: vertical; }
 .motiv-theme-select { min-width: 10rem; }
 
-.motiv-layer-btn {
-  padding: var(--space-2xs) var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: transparent;
-  color: var(--color-muted);
-  font-size: var(--font-size-xs);
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
-}
-.motiv-layer-btn:hover { color: var(--color-text); }
-.motiv-layer-btn.is-active,
-.motiv-layer-btn[aria-pressed="true"] {
-  background: var(--card-accent);
-  border-color: var(--card-accent);
-  color: var(--color-on-accent-fill);
-}
 
 /* ── KI-Vorschläge (Brainstorm): Karten = .chat-vorschlag
    (components/chat-vorschlag.css), hier nur der Panel-Abstand. ── */

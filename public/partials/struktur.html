@@ -147,7 +147,7 @@
   <template x-for="row in strukturRows().filter(r => r.id === strukturOpenId && r.check)" :key="row.id">
     <div class="struktur-detail">
       <div class="struktur-detail-head">
-        <span class="card-subtitle" x-text="row.name"></span>
+        <strong x-text="row.name"></strong>
         <span class="tag" x-text="row.textsorteLabel"></span>
         <span class="tag" :class="'struktur-urteil--' + row.urteil"
               x-text="$app.t('struktur.urteil.' + row.urteil)"></span>

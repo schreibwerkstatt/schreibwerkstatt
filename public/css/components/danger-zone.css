@@ -22,7 +22,7 @@
     font-size: var(--font-size-mini);
     font-weight: var(--fw-semibold);
     text-transform: uppercase;
-    letter-spacing: 0.5px;
+    letter-spacing: var(--tracking-caps);
     color: var(--color-err-text);
     margin-bottom: var(--space-sm);
   }

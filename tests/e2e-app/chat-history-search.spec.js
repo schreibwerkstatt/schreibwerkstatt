@@ -49,7 +49,7 @@ test('Buch-Chat: Suche zeigt Treffer statt Liste, Klick springt zur Nachricht', 
   const card = page.locator('#book-chat-card');
   await expect(card).toBeVisible();
   await expect(card.locator('.chat-session-item:not(.chat-hist-hit)')).toHaveCount(2);
-  await expect(card.locator('.chat-hist-search .seg-toggle')).toBeHidden(); // Umschalter nur im Abschnitts-Chat
+  await expect(card.locator('.chat-hist-search .tabs')).toBeHidden(); // Umschalter nur im Abschnitts-Chat
 
   await card.locator('.chat-hist-search input').fill('Leuchtturm');
   const hit = card.locator('.chat-hist-hit');
@@ -105,7 +105,7 @@ test('Abschnitts-Chat: Umschalter Abschnitt/Buch steuert page_id', async ({ page
   expect(searches.at(-1).get('kind')).toBe('page');
   expect(searches.at(-1).get('page_id')).toBe(String(pageId));
 
-  await card.locator('.chat-hist-search .seg-toggle button').nth(1).click();
+  await card.locator('.chat-hist-search .tabs .tabs-btn').nth(1).click();
   await expect.poll(() => searches.length).toBe(2);
   expect(searches.at(-1).has('page_id')).toBe(false);
 });

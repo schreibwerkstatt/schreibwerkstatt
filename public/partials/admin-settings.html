@@ -19,8 +19,8 @@
   </div>
 
   <div x-show="adminSettingsLoading" x-skeleton="5" x-cloak></div>
-  <div x-show="adminSettingsError" class="error-msg error-msg--banner" x-text="adminSettingsError"></div>
-  <div x-show="adminSettingsSaved" class="success-msg success-msg--banner">
+  <div x-show="adminSettingsError" class="status-banner status-banner--err admin-settings-banner" x-text="adminSettingsError"></div>
+  <div x-show="adminSettingsSaved" class="status-banner status-banner--ok admin-settings-banner">
     <span x-text="$app.tn('admin.settings.saved', adminSettingsSavedCount)"></span>
   </div>
 

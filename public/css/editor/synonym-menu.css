@@ -56,7 +56,7 @@
   padding: var(--space-5) var(--space-md);
   font-size: var(--font-size-xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
   background: var(--color-hover);
 }

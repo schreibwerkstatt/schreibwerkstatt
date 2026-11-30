@@ -12,7 +12,7 @@
   <p class="wortschatz-list-hint">
     <span x-text="$app.t('wortschatz.terms.hint')"></span>
     <button type="button" class="text-link wortschatz-stil-link" @click="wsOpenStil()"
-            :title="$app.t('wortschatz.stilLinkTip')" x-text="$app.t('wortschatz.stilLink')"></button>
+            :data-tip="$app.t('wortschatz.stilLinkTip')" x-text="$app.t('wortschatz.stilLink')"></button>
   </p>
   <p class="wortschatz-list-hint" x-show="wortschatzHasKeyness"
      x-text="$app.t('wortschatz.terms.keyHint')"></p>
@@ -39,7 +39,7 @@
             <td class="wortschatz-term">
               <span x-text="t.term"></span>
               <span class="tag wortschatz-kind" x-show="t.kind === 'key'"
-                    :title="$app.t('wortschatz.terms.kindKeyTitle')"
+                    :data-tip="$app.t('wortschatz.terms.kindKeyTitle')"
                     x-text="$app.t('wortschatz.terms.kindKey')"></span>
             </td>
             <td class="wortschatz-num" x-text="wsNum(t.count)"></td>

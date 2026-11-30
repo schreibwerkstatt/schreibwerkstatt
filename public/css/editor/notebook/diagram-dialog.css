@@ -57,10 +57,10 @@
   background: var(--color-bg);
   color: var(--color-text);
 }
+/* Parser-Meldung von Mermaid: Optik aus .card-form-error, Monospace, weil sie
+   Zeilen/Spalten des Quelltexts zitiert. */
 .diagram-dialog-error {
   margin: 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-err-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   overflow-wrap: anywhere;
 }

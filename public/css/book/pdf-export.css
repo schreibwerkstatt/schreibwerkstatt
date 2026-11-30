@@ -209,7 +209,7 @@
   font-size: var(--font-size-sm);
   font-family: var(--font-mono, monospace);
   color: var(--color-muted);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-caps);
 }
 .pdfx-color-hint {
   display: block;

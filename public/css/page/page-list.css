@@ -69,7 +69,7 @@
    unterscheidet, ohne neue Akzentfarbe einzufuehren. */
 .presence-pip--self {
   border-style: dashed;
-  opacity: 0.85;
+  opacity: var(--opacity-soft);
 }
 
 .page-name {
@@ -81,7 +81,7 @@
 /* Punkt und Bearbeitungsstand-Meter auf die Mitte der ersten Textzeile:
    halbe Differenz aus Zeilenhöhe (1lh) und Box-Höhe — skaliert mit der
    Schriftgrösse der Zeile (Ein-Abschnitt-Kapitel ist grösser als 13px). */
-.page-name .page-status-dot { margin-top: calc((1lh - var(--page-status-dot-size)) / 2); }
+.page-name .page-status-dot { margin-top: calc((1lh - var(--dot-size)) / 2); }
 .page-name > span:not(.page-status-dot) {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -104,19 +104,10 @@
   overflow-wrap: normal;
 }
 
-.page-status-dot {
-  --page-status-dot-size: 9px;
-  flex-shrink: 0;
-  width: var(--page-status-dot-size);
-  height: var(--page-status-dot-size);
-  border-radius: var(--radius-none);
-  background: var(--color-subtle);
-  border: 1px solid transparent;
-}
-.page-status-ok      { background: var(--color-ok-border); }
-.page-status-pending { background: var(--color-pending); }
-.page-status-warn    { background: var(--color-err-border); }
-.page-status-none    { background: transparent; border-color: var(--color-subtle); }
+/* Lektorats-Status je Abschnitt: .dot (components/dot.css), ohne Lauf `dot--empty`. */
+.page-status-ok      { --dot-color: var(--color-ok-border); }
+.page-status-pending { --dot-color: var(--color-pending); }
+.page-status-warn    { --dot-color: var(--color-err-border); }
 
 /* Bearbeitungsstand (docs/bearbeitungsstand.md): vier Segmente hinter dem
    Namen, gefuellt bis zur Stufe (Rang 0–3 der Buch-Kette). Form statt Farbe als
@@ -156,41 +147,11 @@
   margin-top: calc((1lh - var(--edit-status-meter-h)) / 2);
 }
 
-/* Sanfter Indikator: Anzahl offener Ideen pro Seite. Sitzt rechts neben den
-   tok-badges. Outline statt Fläche — liest sich als Marker, nicht als weitere
-   Stat-Zahl, und kollidiert nicht mit langen Titeln. */
-.ideen-count-badge {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  line-height: 1;
-  padding: var(--space-2xs) var(--space-5);
-  border-radius: var(--radius-none);
-  border: 1px solid var(--color-accent-soft);
-  background: transparent;
-  color: var(--color-accent-text);
-  font-variant-numeric: tabular-nums;
-}
-.ideen-count-badge.internal-link:hover {
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-}
-
-/* Recherche-Indikator pro Seite: gleiche Outline-Optik wie der Ideen-Marker,
-   aber in der Recherche-Akzentfarbe und klickbar (Sprung in die vorgefilterte
-   Recherche-Karte). */
+/* Ideen-/Recherche-Marker je Abschnitt: `.count-badge--outline`, hier nur
+   die Farbe (Ideen: Akzent, Recherche: Karten-Akzent, klickbar). */
 .recherche-count-badge {
-  flex-shrink: 0;
-  font-size: var(--font-size-xs);
-  line-height: 1;
-  padding: var(--space-2xs) var(--space-5);
-  border-radius: var(--radius-none);
-  border: 1px solid var(--card-accent-recherche);
-  background: transparent;
-  color: var(--card-accent-recherche);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.recherche-count-badge:hover {
-  background: color-mix(in srgb, var(--card-accent-recherche) 14%, transparent);
+  --count-accent: var(--card-accent-recherche);
+  --count-accent-text: var(--card-accent-recherche);
 }
 
 /* === Status === */

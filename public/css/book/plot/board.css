@@ -35,18 +35,7 @@
   }
 
   /* ── Spalten-Kopf (sticky beim Seiten-Scroll) ──────────────────────────── */
-  .plot-column-header {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-base);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2xs) var(--space-xs);
-    border-bottom: 2px solid var(--col-accent);
-    padding-bottom: var(--space-xs);
-    background: var(--color-surface);
-  }
+  .plot-column-header { --board-col-accent: var(--col-accent); }
   /* Swatch + Titel + Count teilen die erste Zeile (Titel nimmt die volle
      Restbreite → bleibt lesbar auf einer Zeile), die Icons rutschen auf eine
      eigene Zeile darunter — analog zur Strang-Lane / zum Grid-Akt-Kopf. */
@@ -144,14 +133,13 @@
     border-left: 3px solid var(--color-muted);
     border-radius: var(--radius-none);
     padding: var(--space-sm);
-    /* Nur transform animieren (Compositor-billig). box-shadow/border-color NICHT
-       in die Transition: sie zu animieren erzwingt Repaint pro Frame — beim
-       H-Scroll gleiten die Karten unter dem Cursor durch, jede triggert Hover
-       und ruckelt das Board. Schatten erscheint jetzt sofort (ein Repaint statt
-       einer 150-ms-Repaint-Kaskade). */
-    transition: transform var(--transition-fast);
   }
-  .plot-beat:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+  /* Hover = Schatten, keine Bewegung (kein translateY-Lift): die Karte ist
+     kein einzelnes Klickziel (Titel, Griff, Chips tun je etwas anderes), und
+     auf einem dichten Board liest sich Bewegung als Unruhe. Schatten ohne
+     Transition — eine box-shadow-Transition erzwingt beim H-Scroll eine
+     Repaint-Kaskade. */
+  .plot-beat:hover { box-shadow: var(--shadow-sm); }
 
   /* Drag-Griff: Optik + Position aus components/drag-grip.css. Abweichung nur
      die Zeilenhöhe — der Titel daneben steht in --font-size-sm. */
@@ -159,23 +147,23 @@
   .plot-beat--geplant   { border-left-color: var(--color-muted); }
   /* „Im Buch" = erledigt → tritt zurück (gedämpft, nicht weg). Bei Hover/Edit
      volle Deckkraft, damit der Inhalt lesbar bleibt, wenn man hinschaut. */
-  .plot-beat--im_buch   { border-left-color: var(--color-ok-border); opacity: 0.72; }
+  .plot-beat--im_buch   { border-left-color: var(--color-ok-border); opacity: var(--opacity-strong); }
   .plot-beat--im_buch:hover,
   .plot-beat--im_buch.plot-beat--editing { opacity: 1; }
   .plot-beat--verworfen { border-left-color: var(--color-border); opacity: var(--opacity-disabled); }
   /* Karte im Edit-Modus nicht ziehen (Textauswahl/Inputs) — SortableJS filtert
      .plot-beat--editing; Cursor zurück auf default als Signal. */
   .plot-beat--editing { cursor: default; }
-  .plot-beat--editing:hover { transform: none; box-shadow: none; }
+  .plot-beat--editing:hover { box-shadow: none; }
   /* Während des H-Scrolls (`.is-scrolling`, scroll-fade.js) gleiten die Karten
-     unter dem stehenden Cursor durch — ohne diese Regel hebt und senkt sich jede
-     kurz (Hover-Lift + Schatten + Deckkraft bei „Im Buch") und das Board flackert.
+     unter dem stehenden Cursor durch — ohne diese Regel blitzt an jeder kurz der
+     Hover-Zustand auf (Schatten + Deckkraft bei „Im Buch") und das Board flackert.
      Bewusst nicht `pointer-events: none`: SortableJS' Autoscroll beim Ziehen
      scrollt dasselbe Board und braucht die Karten als Drop-Ziel. */
   .plot-board.is-scrolling .plot-beat:hover,
-  .plot-swimlane.is-scrolling .plot-beat:hover { transform: none; box-shadow: none; transition: none; }
+  .plot-swimlane.is-scrolling .plot-beat:hover { box-shadow: none; }
   .plot-board.is-scrolling .plot-beat--im_buch:hover,
-  .plot-swimlane.is-scrolling .plot-beat--im_buch:hover { opacity: 0.72; }
+  .plot-swimlane.is-scrolling .plot-beat--im_buch:hover { opacity: var(--opacity-strong); }
 
   /* ── Drag ─────────────────────────────────────────────────────────────── */
   /* Platzhalter, Klon, Pickup und Drop-Zone: components/board-dnd.css. Die
@@ -349,7 +337,7 @@
     0%, 100% { box-shadow: none; }
     20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
   }
-  .plot-beat--flash { animation: plotBeatFlash 1.6s ease; }
+  .plot-beat--flash { animation: plotBeatFlash var(--duration-flash) ease; }
   /* Ansichtsmodus: Beschreibung auf drei Zeilen gekappt (volle Länge im Edit). */
   .plot-beat-desc {
     margin: var(--space-xs) 0 0;
@@ -450,26 +438,10 @@
     resize: vertical;
   }
   .plot-add-beat-actions { display: flex; gap: var(--space-xs); padding-top: var(--space-xs); border-top: 1px solid var(--color-border); }
-  .plot-add-beat-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2xs);
-    width: 100%;
-    padding: var(--space-xs);
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-none);
-    background: transparent;
-    color: var(--color-muted);
-    font-size: var(--font-size-xs);
-    cursor: pointer;
-  }
-  .plot-add-beat-btn:hover { border-color: var(--card-accent); color: var(--color-text); }
   /* Während eines Beat-Drags (body.board-dnd-active, sortable-dnd.js) keine Pointer-Events auf
      den Add-Buttons: sonst zieht der Pointer über dem „+" dessen :hover-Akzent-Border
      und der gestrichelt umrandete Button liest sich fälschlich als Drop-Zone. */
   body.board-dnd-active .plot-add-beat-btn { pointer-events: none; }
-  .plot-add-beat-btn .icon { width: 14px; height: 14px; }
 
   /* ── Neuer Akt ─────────────────────────────────────────────────────────── */
   .plot-column--add {
@@ -517,7 +489,7 @@
        durchgestrichen (das ist die Sprache der verworfenen Beat-Karte).
        Archiv-Schalter + Plakette liegen in plot/widgets.css. */
   .plot-column--archiviert {
-    opacity: 0.72;
+    opacity: var(--opacity-strong);
     border-style: dashed;
   }
   .plot-column--archiviert:hover,

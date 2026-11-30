@@ -244,20 +244,13 @@
   gap: var(--space-sm);
   font-size: var(--font-size-sm);
 }
-.figur-presence-finding-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-none);
-  background: var(--color-muted);
-  transform: translateY(1px);
-}
-.figur-presence-finding-dot--gap           { background: var(--color-err-text); }
-.figur-presence-finding-dot--coPresenceGap { background: var(--color-err-text); }
-.figur-presence-finding-dot--lateEntrance  { background: var(--color-warn-text); }
-.figur-presence-finding-dot--earlyExit     { background: var(--color-warn-text); }
-.figur-presence-finding-dot--flatArc       { background: var(--color-muted); }
-.figur-presence-finding-dot--recurring     { background: var(--color-ok-text); }
+.figur-presence-finding-dot { --dot-color: var(--color-muted); transform: translateY(1px); }
+.figur-presence-finding-dot--gap           { --dot-color: var(--color-err-text); }
+.figur-presence-finding-dot--coPresenceGap { --dot-color: var(--color-err-text); }
+.figur-presence-finding-dot--lateEntrance  { --dot-color: var(--color-warn-text); }
+.figur-presence-finding-dot--earlyExit     { --dot-color: var(--color-warn-text); }
+.figur-presence-finding-dot--flatArc       { --dot-color: var(--color-muted); }
+.figur-presence-finding-dot--recurring     { --dot-color: var(--color-ok-text); }
 
 /* Tabelle hugt ihren Inhalt statt `width: 100%` von .heatmap-table zu erben —
    bei wenigen Kapiteln verteilt 100% die Slack in die flexible Namensspalte, die
@@ -360,9 +353,8 @@
 }
 
 /* === Figuren: Farbton je Figurentyp — EINE Zuordnung ===
-   Gelesen vom Listenpunkt (`.figur-typ-dot`, gefuellter Kreis) und vom
-   Legendenpunkt des Graphen (`.figur-legend-dot`, Kontur-Quadrat in
-   figuren-graph.css).
+   Gelesen vom Listenpunkt (`.dot.figur-typ-dot`) und vom Legendenpunkt des
+   Graphen (`.dot.dot--outline.figur-legend-dot--…`); Form aus components/dot.css.
    Why zusammengelegt: die zwei standen getrennt und mit VERSCHIEDENEN Werten da
    — hauptfigur einmal `--color-primary`, einmal `--palette-blue`; antagonist
    `--color-err-border` gegen `--palette-red`. Die Legende erklaerte damit
@@ -372,26 +364,19 @@
    Liste, Legende und Graph zeigen so denselben Ton.
    Die Reihenfolge der Typen selbst: public/js/book/figur-typen.js. */
 .figur-typ-dot--hauptfigur,
-.figur-legend-dot--hauptfigur  { --fig-hue: var(--palette-blue); }
+.figur-legend-dot--hauptfigur  { --dot-color: var(--palette-blue); }
 .figur-typ-dot--antagonist,
-.figur-legend-dot--antagonist  { --fig-hue: var(--palette-red); }
+.figur-legend-dot--antagonist  { --dot-color: var(--palette-red); }
 .figur-typ-dot--mentor,
-.figur-legend-dot--mentor      { --fig-hue: var(--palette-green); }
+.figur-legend-dot--mentor      { --dot-color: var(--palette-green); }
 .figur-typ-dot--nebenfigur,
-.figur-legend-dot--nebenfigur  { --fig-hue: var(--palette-gray); }
+.figur-legend-dot--nebenfigur  { --dot-color: var(--palette-gray); }
 .figur-typ-dot--randfigur,
-.figur-legend-dot--randfigur   { --fig-hue: var(--palette-gray-light); }
+.figur-legend-dot--randfigur   { --dot-color: var(--palette-gray-light); }
 .figur-typ-dot--andere,
-.figur-legend-dot--andere      { --fig-hue: var(--color-accent); }
+.figur-legend-dot--andere      { --dot-color: var(--color-accent); }
 
-/* Ohne bekannten Typ (`figur-typ-dot--unknown`) bleibt der neutrale Rahmenton. */
-.figur-typ-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--fig-hue, var(--color-border));
-}
+/* Ohne bekannten Typ (`figur-typ-dot--unknown`) bleibt der neutrale Ton von .dot. */
 
 .figur-beziehung-item {
   display: flex;
@@ -427,7 +412,7 @@
 .figur-bz-macht {
   font-size: var(--font-size-xs);
   font-weight: var(--fw-bold);
-  letter-spacing: 1px;
+  letter-spacing: var(--tracking-caps-wide);
   margin-left: var(--space-2xs);
 }
 .figur-bz-macht--positiv { color: var(--color-primary); }

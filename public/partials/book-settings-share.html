@@ -37,7 +37,7 @@
               </div>
               <div class="book-share-row-actions">
                 <template x-if="entry.role === 'owner' || !bookAccessIsOwner()">
-                  <span class="book-share-role-badge" :class="'book-share-role-badge--' + entry.role" x-text="$app.t('book.share.role.' + entry.role)"></span>
+                  <span class="badge" :class="entry.role === 'owner' ? 'badge-info' : 'badge-neutral'" x-text="$app.t('book.share.role.' + entry.role)"></span>
                 </template>
                 <template x-if="bookAccessIsOwner() && entry.role !== 'owner'">
                   <div class="book-share-row-controls">

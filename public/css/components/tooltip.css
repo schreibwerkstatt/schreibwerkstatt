@@ -10,7 +10,7 @@
   z-index: var(--z-tooltip);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.08s ease;
+  transition: opacity var(--duration-fast) ease;
   max-width: min(360px, 90vw);
 }
 .tip-layer.tip-visible {

@@ -98,11 +98,6 @@
 /* Die Plakette steht unter der Überschrift, nicht unter deren Sortierpfeil —
    darum derselbe rechte Abstand, den `.sortable-th` für den Pfeil freihält. */
 .tw-row-count { justify-self: end; margin-inline-end: calc(var(--space-md) + var(--space-14)); }
-.tw-row-count--0 { background: var(--color-tag-bg); color: var(--color-tag-text); }
-.tw-row-count--1,
-.tw-row-count--2,
-.tw-row-count--3 { background: var(--color-warn-bg); color: var(--color-warn-text); }
-.tw-row-count--4 { background: var(--color-ok-bg); color: var(--color-ok-text); }
 
 /* ── Aufgeklappter Block ─────────────────────────────────────────────────── */
 

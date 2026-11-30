@@ -76,7 +76,7 @@ export const finetuneExportMethods = {
         return [
           { text: this.finetuneProfileLabel(ex.stats) },
           { text: app.t('finetune.stats.total', { n: ex.stats?.total ?? 0 }) },
-          ex.stale ? { text: app.t('finetune.history.stale'), cls: 'tok-badge tok-med' } : null,
+          ex.stale ? { text: app.t('finetune.history.stale'), cls: 'badge badge--sm badge-warn' } : null,
         ];
       },
     });

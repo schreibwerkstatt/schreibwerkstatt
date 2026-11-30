@@ -14,9 +14,9 @@
     <button type="button" class="search-clear--icon" x-show="histQuery" @click="clearHistSearch()"
             :aria-label="$app.t('search.clear')" :data-tip="$app.t('search.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </span>
-  <div class="seg-toggle" x-show="histKind === 'page'">
-    <button :aria-pressed="histScope === 'page'" type="button" :class="{ 'seg-toggle--active': histScope === 'page' }" @click="setHistScope('page')" x-text="$app.t('chat.historySearch.scopePage')"></button>
-    <button :aria-pressed="histScope === 'book'" type="button" :class="{ 'seg-toggle--active': histScope === 'book' }" @click="setHistScope('book')" x-text="$app.t('chat.historySearch.scopeBook')"></button>
+  <div class="tabs" x-show="histKind === 'page'">
+    <button :aria-pressed="histScope === 'page'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': histScope === 'page' }" @click="setHistScope('page')" x-text="$app.t('chat.historySearch.scopePage')"></button>
+    <button :aria-pressed="histScope === 'book'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': histScope === 'book' }" @click="setHistScope('book')" x-text="$app.t('chat.historySearch.scopeBook')"></button>
   </div>
   <span x-show="histLoading" class="spinner chat-session-running" role="status" :aria-label="$app.t('chat.historySearch.searching')"></span>
 </div>

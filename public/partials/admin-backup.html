@@ -21,7 +21,7 @@
   <p class="muted-msg" x-text="$app.t('admin.backup.intro')"></p>
 
   <div x-show="backupLoading && !backupInfoData" x-skeleton="3" x-cloak></div>
-  <div x-show="backupError" class="error-msg" x-text="backupError"></div>
+  <div x-show="backupError" class="card-status card-status--error" x-text="backupError"></div>
 
   <!-- Vorgemerkter Restore (auch aus einer früheren Sitzung) -->
   <div class="admin-backup-pending" role="status"
@@ -60,7 +60,7 @@
     <p class="muted-msg muted-msg--sm" x-text="$app.t('admin.backup.downloadDesc')"></p>
     <button type="button" class="btn-compact primary" @click="backupDownload()" :disabled="backupDownloading"
             x-text="backupDownloading ? $app.t('admin.backup.downloading') : $app.t('admin.backup.downloadBtn')"></button>
-    <div x-show="backupDownloadError" class="error-msg" x-text="backupDownloadError"></div>
+    <div x-show="backupDownloadError" class="card-status card-status--error" x-text="backupDownloadError"></div>
   </section>
 
   <!-- Restore (Danger-Zone) -->
@@ -80,7 +80,7 @@
               x-text="backupRestoring ? $app.t('admin.backup.checking') : $app.t('admin.backup.restoreCheckBtn')"></button>
     </div>
 
-    <div x-show="backupRestoreError" class="error-msg" x-text="backupRestoreError"></div>
+    <div x-show="backupRestoreError" class="card-status card-status--error" x-text="backupRestoreError"></div>
 
     <!-- Vorgemerkt → Neustart (mit Rückfrage) oder Vormerkung verwerfen -->
     <div class="admin-backup-confirm" x-show="backupRestoreResult && !backupRestarting">
@@ -100,7 +100,7 @@
     <!-- Neustart läuft -->
     <div class="admin-backup-restarting" x-show="backupRestarting">
       <p class="muted-msg" x-show="!backupRestartTimedOut" x-text="$app.t('admin.backup.restarting')"></p>
-      <p class="error-msg" x-show="backupRestartTimedOut" x-text="$app.t('admin.backup.restartTimeout')"></p>
+      <p class="card-status card-status--error" x-show="backupRestartTimedOut" x-text="$app.t('admin.backup.restartTimeout')"></p>
     </div>
   </section>
 </div>

@@ -56,7 +56,7 @@
 .chat-hist-match--both { background: var(--color-accent); }
 
 /* Angesprungene Nachricht: kurzes Aufleuchten, danach normal. */
-.chat-msg--hit .chat-msg-bubble { animation: chat-hit-flash 2.4s ease-out; }
+.chat-msg--hit .chat-msg-bubble { animation: chat-hit-flash var(--duration-flash) ease-out; }
 @keyframes chat-hit-flash {
   from { box-shadow: 0 0 0 2px var(--color-accent); }
   to   { box-shadow: 0 0 0 2px transparent; }

@@ -23,7 +23,7 @@
   <div x-show="sameSelection()" x-cloak class="muted-msg" x-text="$app.t('snapshots.compareSame')"></div>
 
   <div x-show="diffLoading" x-cloak class="muted-msg" x-text="$app.t('snapshots.diffLoading')"></div>
-  <div x-show="diffError" x-cloak class="muted-msg muted-msg--error"
+  <div x-show="diffError" x-cloak class="card-status card-status--error"
        x-text="$app.t('snapshots.diffError') + ' ' + diffError"></div>
 
   <template x-if="diff && !diffLoading && !diffError">

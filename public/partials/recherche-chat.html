@@ -194,7 +194,7 @@
 
   <!-- Kontext-Chip: gespeicherte Vorschläge mit der Seite/dem Kapitel verknüpfen -->
   <template x-if="researchChatContextTarget()">
-    <button type="button" class="research-chat-context-chip" :class="{ 'research-chat-context-chip--on': researchChatUseContext }"
+    <button type="button" class="filter-chip research-chat-context-chip"
             :aria-pressed="researchChatUseContext ? 'true' : 'false'"
             @click="researchChatUseContext = !researchChatUseContext"
             :data-tip="$app.t('recherche.chat.contextChipTip')"

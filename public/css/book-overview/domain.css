@@ -34,13 +34,7 @@
   font-size: var(--font-size-xs);
   min-width: 0;
 }
-.overview-song-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-none);
-  background: var(--card-accent, var(--color-accent));
-  flex: 0 0 auto;
-}
+.overview-song-dot { --dot-color: var(--card-accent, var(--color-accent)); }
 .overview-song-titel {
   flex: 0 1 auto;
   min-width: 0;
@@ -65,10 +59,10 @@
   overflow: hidden;
   background: var(--color-border);
 }
-.overview-stacked-seg { transition: flex 0.2s ease; }
-.overview-stacked-seg--stark   { background: var(--color-success); }
-.overview-stacked-seg--mittel  { background: var(--color-warn-text); }
-.overview-stacked-seg--schwach { background: var(--color-err-text); }
+.overview-stacked-seg { transition: flex var(--duration-medium) ease; }
+.overview-stacked-seg--stark   { background: var(--color-stark); }
+.overview-stacked-seg--mittel  { background: var(--color-mittel); }
+.overview-stacked-seg--schwach { background: var(--color-schwach); }
 .overview-stacked-seg--ohne    { background: var(--color-border); }
 .overview-stacked-legend {
   display: flex;
@@ -84,9 +78,9 @@
   height: 8px;
   border-radius: var(--radius-none);
 }
-.overview-stacked-key--stark::before   { background: var(--color-success); }
-.overview-stacked-key--mittel::before  { background: var(--color-warn-text); }
-.overview-stacked-key--schwach::before { background: var(--color-err-text); }
+.overview-stacked-key--stark::before   { background: var(--color-stark); }
+.overview-stacked-key--mittel::before  { background: var(--color-mittel); }
+.overview-stacked-key--schwach::before { background: var(--color-schwach); }
 .overview-stacked-key--ohne::before    { background: var(--color-border); }
 
 /* ── Bearbeitungsstand: Stufen der Buch-Kette nach Rang ────────────────────── */

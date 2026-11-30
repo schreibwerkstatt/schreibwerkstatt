@@ -71,37 +71,10 @@
 .entity-row--resolved .entity-typ-tag {
   text-decoration: line-through;
 }
-.kontinuitaet-resolved-badge {
-  flex-shrink: 0;
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-semibold);
-  background: var(--color-ok-bg);
-  color: var(--color-ok-text);
-  border: 1px solid var(--color-ok-border);
-  white-space: nowrap;
-}
-/* Stelle seit Prüflauf/Nachprüfung bearbeitet → Kandidat für «Nachprüfen». */
-.kontinuitaet-changed-badge {
-  flex-shrink: 0;
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-semibold);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-  white-space: nowrap;
-}
-/* Offener Befund eines früheren Laufs, den der letzte nicht mehr gemeldet hat. */
-.kontinuitaet-missing-badge {
-  flex-shrink: 0;
-  padding: var(--pad-badge);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-  border: 1px dashed var(--color-border);
+/* Zustands-Plaketten der Befundzeile (.badge + Status-Variante): erledigt
+   (ok), Stelle seither bearbeitet (warn), vom letzten Lauf nicht mehr
+   gemeldet (dashed). Hier nur das Zeilen-Layout. */
+.kontinuitaet-badge {
   white-space: nowrap;
 }
 .kontinuitaet-missing-hint {
@@ -119,27 +92,7 @@
   display: flex;
   gap: var(--space-sm);
 }
-.kontinuitaet-resolve-btn {
-  padding: var(--space-6) var(--space-md);
-  font-size: var(--font-size-mini);
-  font-weight: var(--fw-medium);
-  border: 1px solid var(--color-ok-border);
-  border-radius: var(--radius-none);
-  background: var(--color-surface);
-  color: var(--color-ok-text);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.kontinuitaet-resolve-btn:hover {
-  background: var(--color-ok-bg);
-}
-.kontinuitaet-resolve-btn--done {
-  border-color: var(--color-border);
-  color: var(--color-muted);
-}
-.kontinuitaet-resolve-btn--done:hover {
-  background: var(--color-hover);
-}
+.kontinuitaet-resolve-btn { white-space: nowrap; }
 
 /* Stelle B (Referenz + Ungefähr-Marker) als eine Einheit im Stellen-Paar. */
 .kontinuitaet-stelle {
@@ -206,17 +159,5 @@
   gap: var(--space-sm);
   padding: var(--space-xs) 0;
 }
-.nameguard-accept-btn {
-  margin-left: auto;
-  font-size: var(--font-size-xs);
-  padding: var(--pad-badge);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-surface);
-  color: var(--color-text);
-  cursor: pointer;
-}
-.nameguard-accept-btn:hover {
-  background: var(--color-hover);
-}
+.nameguard-accept-btn { margin-left: auto; }
 }

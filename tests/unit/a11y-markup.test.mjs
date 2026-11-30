@@ -45,7 +45,6 @@ const TOGGLE_ALLOW = [
   ['plot-board-grid.html', "'is-active': act.archiviert"],
   ['plot-actions-menu.html', "'context-menu-item--on': threadHasOwnActs"],
   ['reference.html', "'is-active': referenceScope === 'book'"],
-  ['search.html', "'is-active': scopeMode === 'book'"],
   ['snapshots.html', "'snapshots-publish-btn--on': isPublished(s)"],
 ];
 

@@ -27,7 +27,7 @@
         <th x-bind="sortTh('mattr')" x-text="$app.t('wortschatz.kpi.mattr')"></th>
         <th x-bind="sortTh('mtld')" x-text="$app.t('wortschatz.kpi.mtld')"></th>
         <th x-bind="sortTh('lex_density')" x-text="$app.t('wortschatz.kpi.density')"></th>
-        <th x-bind="sortTh('delta')" :title="$app.t('wortschatz.col.deltaTip')"
+        <th x-bind="sortTh('delta')" :data-tip="$app.t('wortschatz.col.deltaTip')"
             x-text="$app.t('wortschatz.col.delta')"></th>
         <th x-text="$app.t('wortschatz.col.deltaReason')"></th>
       </tr></thead>
@@ -42,13 +42,13 @@
             <td class="wortschatz-num">
               <span x-text="wsNum(c.mattr, 3)"></span>
               <span class="wortschatz-approx" x-show="c.mattr != null && c.mattr_window < wortschatzData.thresholds.mattrWindow"
-                    :title="$app.t('wortschatz.chapters.mattrShortTip', { window: c.mattr_window })">*</span>
+                    :data-tip="$app.t('wortschatz.chapters.mattrShortTip', { window: c.mattr_window })">*</span>
             </td>
             <td class="wortschatz-num" x-text="wsNum(c.mtld, 1)"></td>
             <td class="wortschatz-num" x-text="wsPercent(c.lex_density)"></td>
             <td class="wortschatz-num">
               <span class="tag" :class="{ 'wortschatz-keyness--high': wsDeltaOutlier(c) }" x-text="wsNum(c.delta, 2)"></span>
-              <span class="wortschatz-approx" x-show="c.delta_block" :title="wsDeltaBlockTip(c)">*</span>
+              <span class="wortschatz-approx" x-show="c.delta_block" :data-tip="wsDeltaBlockTip(c)">*</span>
             </td>
             <td class="wortschatz-reason" x-text="wsDeltaReason(c)"></td>
           </tr>

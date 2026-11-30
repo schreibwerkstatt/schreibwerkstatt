@@ -61,7 +61,7 @@
   font-weight: var(--fw-semibold);
   color: var(--color-muted);
   font-size: var(--font-size-sm);
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-caps);
   flex: 1;
 }
 
@@ -297,7 +297,7 @@
   background: var(--color-card-bg);
   border: 1px solid var(--card-accent);
   border-radius: var(--radius-none);
-  opacity: 0.95;
+  opacity: var(--opacity-soft);
   cursor: grabbing;
 }
 

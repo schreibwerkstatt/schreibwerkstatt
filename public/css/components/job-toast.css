@@ -21,7 +21,7 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   max-width: 360px;
-  animation: jobToastFadeIn 160ms ease-out;
+  animation: jobToastFadeIn var(--duration-slow) ease-out;
 }
 .job-toast--ok  { border-left-color: var(--color-ok-border);  background: var(--color-ok-bg);  color: var(--color-ok-text); }
 .job-toast--err { border-left-color: var(--color-err-border); background: var(--color-err-bg); color: var(--color-err-text); }
@@ -32,23 +32,7 @@
    hinaus zu sprengen. */
 .job-toast-msg { flex: 1 1 auto; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 
-.job-toast-close {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-muted);
-  cursor: pointer;
-  font-size: var(--font-size-reading);
-  line-height: 1;
-  border-radius: var(--radius-none);
-}
-.job-toast-close:hover { color: var(--color-text); background: var(--color-hover); }
+.job-toast-close { flex: 0 0 auto; width: 22px; height: 22px; --close-pad: 0; }
 
 @keyframes jobToastFadeIn {
   from { opacity: 0; transform: translateY(8px); }

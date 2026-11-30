@@ -64,7 +64,7 @@ const ALLOW = {
   'css/page/page-content-skeleton.css': 1,
   'css/page/stt-dock.css': 1,
   'css/page/tts-dock.css': 1,
-  'css/search.css': 4,
+  'css/search.css': 2,
 };
 
 // `em` bewusst NICHT geprueft: es ist schriftgroessen-relativ und gehoert damit

@@ -108,18 +108,6 @@ body.snapshot-reader-open { overflow: hidden; overscroll-behavior: contain; }
 .snapshot-reader__chapter--d1 { padding-inline-start: var(--space-md); }
 .snapshot-reader__chapter--d2 { padding-inline-start: var(--space-lg); }
 
-/* Status-Badge pro Seite — eckig (Projektregel). */
-.snapshot-reader__badge {
-  flex: none;
-  padding: var(--space-1) var(--space-6);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-.snapshot-reader__badge--changed { background: var(--color-warn-bg); color: var(--color-warn-text); }
-.snapshot-reader__badge--removed { background: var(--color-err-bg); color: var(--color-err-text); }
 
 /* Geänderte/entfernte Seite: dezenter Akzent am Seitenkopf. */
 .snapshot-reader__page--changed .book-editor-page-header { border-bottom-color: var(--color-warn-text); }

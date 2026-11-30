@@ -106,24 +106,24 @@
         <span x-show="currentPage && tokEsts[currentPage.id]" class="tok-stats">
           <template x-if="tokEsts[currentPage?.id]?.words > 0">
             <span class="display-contents">
-              <span class="tok-badge tok-neutral"
+              <span class="badge badge--sm badge-neutral"
                 :data-tip="t('bookstats.metric.chars') + ': ' + (tokEsts[currentPage.id]?.chars || 0).toLocaleString(_numLocale)"
                 x-text="charBadge(tokEsts[currentPage.id]?.chars)"></span>
-              <span class="tok-badge tok-neutral"
+              <span class="badge badge--sm badge-neutral"
                 :data-tip="t('bookstats.metric.normseiten')"
                 x-text="normseitenBadge(tokEsts[currentPage.id]?.chars)"></span>
-              <span class="tok-badge tok-neutral"
+              <span class="badge badge--sm badge-neutral"
                 :data-tip="t('bookstats.metric.words') + ': ' + (tokEsts[currentPage.id]?.words || 0).toLocaleString(_numLocale)"
                 x-text="tokEsts[currentPage.id]?.words >= 1000 ? '~' + Math.round(tokEsts[currentPage.id].words/1000) + 'k W' : tokEsts[currentPage.id]?.words + ' W'"></span>
-              <span class="tok-badge"
-                :class="tokEsts[currentPage.id]?.tok > 16000 ? 'tok-high' : tokEsts[currentPage.id]?.tok > 4000 ? 'tok-med' : 'tok-ok'"
+              <span class="badge badge--sm"
+                :class="tokEsts[currentPage.id]?.tok > 16000 ? 'badge-err' : tokEsts[currentPage.id]?.tok > 4000 ? 'badge-warn' : 'badge-ok'"
                 :data-tip="t('bookstats.metric.tok') + ': ~' + (tokEsts[currentPage.id]?.tok || 0).toLocaleString(_numLocale)"
                 x-text="tokEsts[currentPage.id]?.tok >= 1000 ? '~' + Math.round(tokEsts[currentPage.id].tok/1000) + 'k T' : '~' + tokEsts[currentPage.id]?.tok + ' T'"
                 ></span>
             </span>
           </template>
           <template x-if="tokEsts[currentPage?.id] && tokEsts[currentPage.id].words === 0">
-            <span class="tok-badge tok-empty" x-text="t('sidebar.empty')"></span>
+            <span class="badge badge--sm badge-neutral tok-empty" x-text="t('sidebar.empty')"></span>
           </template>
         </span>
       </div>
@@ -150,7 +150,7 @@
   <!-- Self-Multi-Device: derselbe User hat dieselbe Seite auf einem anderen
        Gerät offen. Eigene aktuelle Session ist serverseitig schon ausgefiltert. -->
   <template x-if="currentPage && presenceFor(currentPage.id).filter(p => p.is_self).length > 0">
-    <div class="editor-presence-banner editor-presence-banner--self" x-cloak>
+    <div class="status-banner status-banner--neutral editor-presence-banner" x-cloak>
       <span class="editor-presence-banner__text"
             x-text="presenceFor(currentPage.id).filter(p => p.is_self).length === 1
               ? t('presence.self.bannerOne', { device: presenceFor(currentPage.id).filter(p => p.is_self)[0].device_label || t('presence.device.unknown') })
@@ -160,7 +160,7 @@
 
   <!-- Soft-Edit-Lock-Hinweis: anderer User hatte Editor zuletzt offen
        (last_heartbeat <30min). Reine Info; kein Save-Block (OCC schuetzt). -->
-  <div class="editor-presence-banner editor-presence-banner--lock"
+  <div class="status-banner status-banner--warn editor-presence-banner"
        x-show="$store.collab.foreignEditLock"
        x-cloak>
     <span class="editor-presence-banner__text"
@@ -173,7 +173,7 @@
   <!-- Local-Draft-Recovery: localStorage hat ungespeicherten Entwurf für
        offene Seite (z. B. nach Server-Crash mid-write + Tab-Reopen). User
        wählt Resume (öffnet Edit) oder Discard. -->
-  <div class="editor-draft-banner" role="status" x-show="pendingDraft && !editMode" x-cloak>
+  <div class="status-banner status-banner--warn editor-draft-banner" role="status" x-show="pendingDraft && !editMode" x-cloak>
     <span class="editor-draft-banner__icon" aria-hidden="true">●</span>
     <span class="editor-draft-banner__text"
           x-text="t('edit.draftRecovery.banner', { when: pendingDraft?.savedAt ? formatDate(pendingDraft.savedAt) : '' })"></span>
@@ -187,7 +187,7 @@
 
   <!-- Cross-User-Konflikt aus _checkPageConflict / Server-OCC. Bleibt im
        Fokusmodus sichtbar (eigene Klasse, nicht via #status versteckt). -->
-  <div class="editor-conflict-banner" role="alert" x-show="editConflict" x-cloak>
+  <div class="status-banner status-banner--err editor-conflict-banner" role="alert" x-show="editConflict" x-cloak>
     <svg class="icon editor-conflict-banner__icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
     <span class="editor-conflict-banner__text" x-text="editConflictBannerText()"></span>
     <button type="button" class="editor-conflict-banner__action"

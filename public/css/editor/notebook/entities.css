@@ -132,7 +132,7 @@
   .entity-popover-kind {
     font-size: 0.7em;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps-wide);
     padding: var(--space-1) var(--space-6);
     border-radius: var(--radius-none);
     background: color-mix(in srgb, var(--color-accent-figure) 18%, transparent);
@@ -169,25 +169,7 @@
     text-transform: lowercase;
   }
 
-  .entity-popover-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 1.3em;
-    line-height: 1;
-    padding: 0 var(--space-xs);
-    color: var(--color-subtle);
-    border-radius: var(--radius-none);
-  }
-
-  .entity-popover-close:hover {
-    background: var(--color-neutral-bg);
-    color: var(--color-text);
-  }
+  .entity-popover-close { flex: 0 0 auto; }
 
   .entity-popover-body {
     padding: var(--space-10) var(--space-md) var(--space-md) var(--space-lg);

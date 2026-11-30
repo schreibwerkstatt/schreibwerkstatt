@@ -14,7 +14,7 @@
   </div>
 
   <div x-show="adminUsersLoading" x-skeleton="5" x-cloak></div>
-  <div x-show="adminUsersError" class="error-msg" x-text="adminUsersError"></div>
+  <div x-show="adminUsersError" class="card-status card-status--error" x-text="adminUsersError"></div>
 
   <!-- Reiter Benutzer / Einladungen / Anfragen: tabs()-Instanz um Leiste und Panels -->
   <div x-data="tabs(['users','invites','requests'])" x-modelable="value" x-model="adminUsersTab">

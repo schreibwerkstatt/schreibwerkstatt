@@ -249,7 +249,7 @@
   gap: var(--space-xs) var(--space-3);
   font-size: var(--font-size-xs);
 }
-.research-finding__typ { font-weight: 600; }
+.research-finding__typ { font-weight: var(--fw-semibold); }
 .research-finding__page {
   background: none;
   border: 0;

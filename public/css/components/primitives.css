@@ -26,7 +26,7 @@
   border: 2px solid var(--color-border);
   border-top-color: var(--color-text);
   border-radius: 50%;
-  animation: spin 0.7s linear infinite;
+  animation: spin var(--duration-spin) linear infinite;
   vertical-align: middle;
   margin-right: var(--space-6);
 }

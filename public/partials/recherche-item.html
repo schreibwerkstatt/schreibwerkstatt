@@ -33,7 +33,7 @@
                  Immer da (auch «offen»), damit jede Zeile ein festes Klickziel
                  hat: der Klick oeffnet das Aktionsmenue nur mit dem Status-
                  Abschnitt (board.js#openItemMenu, only = 'status'). -->
-            <button type="button" class="research-status-badge" :class="'research-status-badge--' + itemStatus(item)"
+            <button type="button" class="stage-badge research-status-badge" :class="'stage--' + itemStatus(item)"
                     @click="openItemMenu($event, 'list', item, 'status')" :disabled="busy"
                     :data-tip="statusTip(item)" :aria-label="$app.t('recherche.status.change', { status: statusLabel(itemStatus(item)) })"
                     x-text="statusLabel(itemStatus(item))"></button>

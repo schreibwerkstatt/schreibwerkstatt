@@ -22,7 +22,7 @@
 }
 .toggle-switch__btn:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 .toggle-switch__track {
   position: relative;
@@ -32,7 +32,7 @@
   border-radius: 999px;
   border: 1px solid var(--color-border-input);
   background: var(--color-surface);
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background var(--duration-slow) ease, border-color var(--duration-slow) ease;
 }
 .toggle-switch__track.is-on {
   background: var(--color-primary);
@@ -46,7 +46,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--color-muted);
-  transition: transform 0.15s ease, background 0.15s ease;
+  transition: transform var(--duration-slow) ease, background var(--duration-slow) ease;
 }
 .toggle-switch__track.is-on .toggle-switch__thumb {
   transform: translateX(16px);

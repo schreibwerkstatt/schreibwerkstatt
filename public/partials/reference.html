@@ -18,7 +18,7 @@
         <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (referenceScope === 'book' ? 'book-open' : 'scroll')"/></svg>
       </button>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.toggleReferenceCard()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <!-- Der Eyebrow nennt den Abschnitt bzw. «Ganzes Buch»; der Hinweis sagt,
@@ -36,39 +36,39 @@
     <div class="tabs tabs--scrollable" x-bind="tablist">
       <button class="tabs-btn" x-bind="tabBtn('plan')" x-show="referenceTabVisible('plan')">
         <span x-text="$app.t('reference.tab.plan')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('plan') > 0" x-text="referenceCount('plan')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('plan') > 0" x-text="referenceCount('plan')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('figuren')">
         <span x-text="$app.t('reference.tab.figuren')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('figuren') > 0" x-text="referenceCount('figuren')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('figuren') > 0" x-text="referenceCount('figuren')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('orte')">
         <span x-text="$app.t('reference.tab.orte')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('orte') > 0" x-text="referenceCount('orte')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('orte') > 0" x-text="referenceCount('orte')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('szenen')">
         <span x-text="$app.t('reference.tab.szenen')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('szenen') > 0" x-text="referenceCount('szenen')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('szenen') > 0" x-text="referenceCount('szenen')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('ereignisse')">
         <span x-text="$app.t('reference.tab.ereignisse')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('ereignisse') > 0" x-text="referenceCount('ereignisse')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('ereignisse') > 0" x-text="referenceCount('ereignisse')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('weltfakten')">
         <span x-text="$app.t('reference.tab.weltfakten')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('weltfakten') > 0" x-text="referenceCount('weltfakten')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('weltfakten') > 0" x-text="referenceCount('weltfakten')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('recherche')">
         <span x-text="$app.t('reference.tab.recherche')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('recherche') > 0" x-text="referenceCount('recherche')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('recherche') > 0" x-text="referenceCount('recherche')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('quellen')" x-show="referenceTabVisible('quellen')">
         <span x-text="$app.t('reference.tab.quellen')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('quellen') > 0" x-text="referenceCount('quellen')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('quellen') > 0" x-text="referenceCount('quellen')"></span>
       </button>
       <button class="tabs-btn" x-bind="tabBtn('verwandt')" x-show="referenceTabVisible('verwandt')">
         <span x-text="$app.t('reference.tab.verwandt')"></span>
-        <span class="tabs-btn-count" x-show="referenceCount('verwandt') > 0" x-text="referenceCount('verwandt')"></span>
+        <span class="count-badge tabs-btn-count" x-show="referenceCount('verwandt') > 0" x-text="referenceCount('verwandt')"></span>
       </button>
     </div>
   </div>
@@ -89,7 +89,7 @@
         <div class="reference-row reference-row--clickable internal-link" @click="openReferenceEntity('figur', row.id)" data-ref-jump
              :data-tip="$app.t('reference.figuren.openTip')">
           <div class="reference-row-head">
-            <span class="figur-typ-dot" :class="'figur-typ-dot--' + (row.typ || 'unknown')"></span>
+            <span class="dot figur-typ-dot" :class="'figur-typ-dot--' + (row.typ || 'unknown')"></span>
             <span class="reference-row-title" x-text="row.name"></span>
             <span x-show="row.typ" class="tag" x-text="$app.t('figuren.type.' + row.typ)"></span>
             <span x-show="$app.figurJahrLabel(row)" class="tag" :data-tip="$app.figurJahrTip(row)" x-text="$app.figurJahrLabel(row)"></span>
@@ -167,7 +167,7 @@
     <template x-if="referenceTab === 'recherche'">
     <div class="reference-panel" x-data="{ rowKind: 'recherche' }">
       <div x-show="referenceRechercheLoading" x-skeleton="4" x-cloak></div>
-      <div class="search-status search-status--error" x-show="referenceRechercheError && !referenceRechercheLoading"
+      <div class="card-status card-status--error" x-show="referenceRechercheError && !referenceRechercheLoading"
            x-text="referenceRechercheError"></div>
       <template x-if="!referenceRechercheLoading && !referenceRechercheError && referenceRechercheItems().length === 0">
         <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('reference.empty.recherche')"></div>
@@ -203,7 +203,7 @@
     <template x-if="referenceTab === 'quellen'">
     <div class="reference-panel">
       <div x-show="referenceSourcesLoading" x-skeleton="4" x-cloak></div>
-      <div class="search-status search-status--error" x-show="referenceSourcesError && !referenceSourcesLoading"
+      <div class="card-status card-status--error" x-show="referenceSourcesError && !referenceSourcesLoading"
            x-text="referenceSourcesError"></div>
       <template x-if="!referenceSourcesLoading && !referenceSourcesError && referenceQuellen().length === 0">
         <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('reference.empty.quellen')"></div>

@@ -170,53 +170,18 @@
 /* Siehe .search-clear--icon:active — gleiche Falle, gleicher Grund. */
 .search-clear:active { transform: translateY(-50%) scale(0.98); }
 
-.search-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  align-items: center;
-  margin-bottom: var(--space-10);
-}
 .search-kind-pills {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
 }
-.kind-pill {
-  padding: var(--space-3) 9px;
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-bg);
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-.kind-pill.is-active {
-  border-color: var(--card-accent);
-  color: var(--color-text);
-  background: var(--color-accent-soft);
-}
-.search-scope-toggle {
-  margin-left: auto;
-  padding: var(--space-3) 9px;
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-bg);
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-.search-scope-toggle.is-active {
-  border-color: var(--card-accent);
-  color: var(--color-text);
-}
+.search-scope-toggle { margin-left: auto; }
 
 .search-status {
   padding: var(--space-xs) 0;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
 }
-.search-status--error { color: var(--color-schwach-text); }
 .search-status--meta { color: var(--color-muted); font-size: var(--font-size-mini); }
 
 .search-more {
@@ -290,20 +255,6 @@
   flex-wrap: wrap;
   margin-bottom: var(--space-sm);
 }
-.search-mode-btn {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: transparent;
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-.search-mode-btn.is-active {
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  border-color: var(--color-accent);
-}
 .search-index-btn { margin-left: auto; }
 .search-index-status { white-space: nowrap; }
 
@@ -313,19 +264,7 @@
 }
 .search-index-flag { color: var(--color-warn-text); }
 
-.search-like-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-3);
-  margin-bottom: var(--space-sm);
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-none);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  font-size: var(--font-size-sm);
-}
+.search-like-banner { margin-bottom: var(--space-sm); }
 
 @container (max-width: 480px) {
   .search-index-btn { margin-left: 0; }

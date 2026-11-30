@@ -20,7 +20,7 @@
       <button type="button" class="btn-compact btn-compact--ghost" @click="cancelAddThread()" x-text="$app.t('common.cancel')"></button>
     </span>
   </template>
-  <button type="button" class="plot-thread-add-btn" x-show="!addingThread"
+  <button type="button" class="btn-add plot-thread-add-btn" x-show="!addingThread"
           @click="addingThread = true; $nextTick(() => $root.querySelector('.plot-thread-add-input')?.focus())">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
     <span x-text="$app.t('plot.thread.add')"></span>

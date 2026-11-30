@@ -73,7 +73,7 @@ test('ideen-karte: Rechtsklick zeigt dasselbe Menue wie der ⋯-Knopf, Esc gibt 
   // Eintrag 0 ist «Bearbeiten» (DESIGN.md «Werkstatt-Bedienvertrag»), danach die Stufen.
   await menu.locator('.context-menu-item:visible').nth(1).click();
   await expect(menu).toHaveCount(0);
-  await expect(item.locator('.idee-status-badge')).not.toHaveClass(/idee-status-badge--offen/);
+  await expect(item.locator('.idee-status-badge')).not.toHaveClass(/stage--offen/);
 });
 
 test('recherche: Long-Press oeffnet das Menue; in der aufgeklappten Zeile schliesst Esc nur das Menue', async ({ browser }) => {

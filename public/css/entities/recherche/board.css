@@ -120,7 +120,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
   0%, 100% { box-shadow: none; }
   20%, 65% { box-shadow: 0 0 0 2px var(--card-accent); }
 }
-.research-item--flash { animation: researchItemFlash 1.6s ease; }
+.research-item--flash { animation: researchItemFlash var(--duration-flash) ease; }
 
 .research-item-body { display: flex; flex-direction: column; gap: var(--space-sm); }
 .research-item-body--clickable { cursor: pointer; }
@@ -194,7 +194,7 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 .research-item-thumb:hover,
 .research-item-thumb:focus-visible {
   box-shadow: 0 0 0 2px var(--card-accent);
-  opacity: 0.92;
+  opacity: var(--opacity-soft);
 }
 .research-item-image {
   max-width: 100%;
@@ -353,7 +353,8 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 }
 /* ── Mehrfachauswahl: Leiste ist .selection-bar (components/selection-bar.css) ── */
 .research-item-select { flex: 0 0 auto; margin: 0; }
-.research-item--selected { outline: 2px solid var(--color-accent); outline-offset: var(--focus-ring-offset-inset); }
+/* Markiert (Mehrfachauswahl): dieselbe Flaeche wie jede markierte Zeile (Ideen-Liste). */
+.research-item--selected { background: var(--color-hover-strong); }
 
 /* ── Link-Pruefung (recherche-item-urls.html) ───────────────────────────── */
 .research-url-check {

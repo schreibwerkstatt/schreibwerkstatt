@@ -32,11 +32,10 @@
 
     <div class="avatar-menu-section">
       <div class="avatar-menu-label" x-text="t('header.theme')"></div>
-      <div class="theme-segmented" role="group" :aria-label="t('header.theme')">
+      <div class="seg-toggle theme-segmented" role="group" :aria-label="t('header.theme')">
         <template x-for="opt in ['auto','light','dark']" :key="opt">
           <button type="button"
-                  class="theme-segmented-btn"
-                  :class="{ 'is-active': $store.shell.themePref === opt }"
+                  :class="{ 'seg-toggle--active': $store.shell.themePref === opt }"
                   @click="setTheme(opt)"
                   :aria-pressed="$store.shell.themePref === opt"
                   x-text="t({ auto: 'theme.auto', light: 'theme.light', dark: 'theme.dark' }[opt])"></button>
@@ -106,7 +105,7 @@
     <div class="avatar-menu-divider"></div>
 
     <div class="avatar-menu-provider" :data-tip="t('header.providerTitle')">
-      <span class="avatar-menu-provider-dot"></span>
+      <span class="dot dot--sm avatar-menu-provider-dot"></span>
       <span x-text="$store.config.apiProvider === 'ollama' ? 'Ollama · ' + $store.config.ollamaModel : $store.config.apiProvider === 'openai-compat' ? 'OpenAI · ' + $store.config.openaiCompatModel : 'Claude · ' + $store.config.claudeModel"></span>
     </div>
 

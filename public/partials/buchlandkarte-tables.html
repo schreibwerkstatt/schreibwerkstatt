@@ -30,7 +30,7 @@
               <td>
                 <button type="button" class="buchlandkarte-focus-btn"
                         :aria-pressed="bookMapIsFocused(row.chapterId) ? 'true' : 'false'"
-                        :title="$app.t('buchlandkarte.focusHint')"
+                        :data-tip="$app.t('buchlandkarte.focusHint')"
                         @click="bookMapToggleFocus(row.chapterId)" x-text="row.name"></button>
                 <div x-show="row.splitText" class="buchlandkarte-split">
                   <span x-text="row.splitText"></span>

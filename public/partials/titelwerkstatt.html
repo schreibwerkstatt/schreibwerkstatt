@@ -82,7 +82,7 @@
               <span class="tw-row-titel" :class="{ 'tw-row-titel--empty': !row.titel }"
                     x-text="row.titel || $app.t('headline.noTitle')"></span>
               <span class="badge tw-row-count"
-                    :class="'tw-row-count--' + row.gesetzt"
+                    :class="row.gesetzt >= 4 ? 'badge-ok' : row.gesetzt > 0 ? 'badge-warn' : 'badge-neutral'"
                     x-text="row.gesetzt + '/4'"></span>
             </button>
 

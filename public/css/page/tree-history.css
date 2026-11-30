@@ -142,7 +142,7 @@
   font-size: var(--font-size-xs);
   color: var(--color-muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   margin-bottom: var(--space-sm);
 }
 
@@ -228,13 +228,7 @@
 .page-revisions-summary { color: var(--color-muted); }
 
 /* Filterzeile (Quelle/Person) unter dem Toggle. */
-.page-revisions-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-sm);
-  margin-top: var(--space-sm);
-}
+.page-revisions-filters { margin-top: var(--space-sm); }
 .page-revisions-filter {
   display: inline-flex;
   align-items: center;

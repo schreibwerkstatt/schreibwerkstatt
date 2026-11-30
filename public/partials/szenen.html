@@ -61,7 +61,7 @@
                 :class="{ 'tabs-btn--active': $store.catalogUi.szenenFilters.wertung === '' }"
                 @click="$store.catalogUi.szenenFilters.wertung = ''">
           <span x-text="$app.t('common.all')"></span>
-          <span class="tabs-btn-count" x-text="activeCount"></span>
+          <span class="count-badge tabs-btn-count" x-text="activeCount"></span>
         </button>
         <template x-for="w in ['stark','mittel','schwach']" :key="w">
           <button :aria-pressed="$store.catalogUi.szenenFilters.wertung === w" type="button" class="tabs-btn"
@@ -69,7 +69,7 @@
                   :disabled="wertungCounts[w] === 0 && $store.catalogUi.szenenFilters.wertung !== w"
                   @click="$store.catalogUi.szenenFilters.wertung = $store.catalogUi.szenenFilters.wertung === w ? '' : w">
             <span x-text="$app.t('szenen.rating.' + w)"></span>
-            <span class="tabs-btn-count" x-text="wertungCounts[w]"></span>
+            <span class="count-badge tabs-btn-count" x-text="wertungCounts[w]"></span>
           </button>
         </template>
       </div>

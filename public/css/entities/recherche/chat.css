@@ -92,7 +92,7 @@
   gap: var(--space-2xs);
   font-size: var(--font-size-sm);
   color: var(--color-warn-text);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -137,21 +137,7 @@
 }
 
 /* Kontext-Chip über der Eingabe: „für Seite/Kapitel recherchieren" */
-.research-chat-context-chip {
-  align-self: flex-start;
-  padding: var(--space-2xs) var(--space-sm);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-muted);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
-.research-chat-context-chip--on {
-  border-style: solid;
-  border-color: var(--card-accent);
-  color: var(--card-accent);
-}
+.research-chat-context-chip { align-self: flex-start; }
 
 /* Quellenliste unter einer Assistant-Antwort */
 .research-chat-sources {

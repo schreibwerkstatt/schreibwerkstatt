@@ -9,7 +9,7 @@
   position: absolute;
   transform: translateX(-50%);
   z-index: 50;
-  padding: 6px 14px;
+  padding: var(--share-space-6) var(--share-space-14);
   background: var(--share-accent);
   color: var(--share-on-accent);
   border: 0;
@@ -17,7 +17,7 @@
   box-shadow: var(--share-shadow);
   font-family: var(--share-font-ui);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--share-fw-medium);
   cursor: pointer;
 }
 .share-sel-btn:hover { filter: brightness(1.08); }
@@ -32,7 +32,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 16px;
+  padding: var(--share-space-16);
 }
 @media (min-width: 600.02px) {
   .share-composer { align-items: center; }
@@ -44,16 +44,16 @@
   border: 1px solid var(--share-border);
   border-radius: var(--share-radius);
   box-shadow: var(--share-shadow);
-  padding: 18px;
+  padding: var(--share-space-18);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--share-space-10);
   font-family: var(--share-font-ui);
 }
-.share-composer__title { margin: 0; font-size: 16px; font-weight: 600; }
+.share-composer__title { margin: 0; font-size: 16px; font-weight: var(--share-fw-semibold); }
 .share-composer__quote {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--share-space-8) var(--share-space-12);
   border-left: 3px solid var(--share-accent);
   background: var(--share-hover);
   font-style: italic;
@@ -66,7 +66,7 @@
   background: var(--share-bg);
   color: var(--share-text);
   border-radius: var(--share-radius-sm);
-  padding: 8px 10px;
+  padding: var(--share-space-8) var(--share-space-10);
   font: inherit;
   font-size: 15px;
   resize: vertical;
@@ -76,23 +76,23 @@
   outline: 2px solid var(--share-accent);
   outline-offset: -1px;
 }
-.share-composer__actions { display: flex; align-items: center; gap: 10px; }
+.share-composer__actions { display: flex; align-items: center; gap: var(--share-space-10); }
 .share-composer__cancel {
-  padding: 8px 18px;
+  padding: var(--share-space-8) var(--share-space-18);
   background: transparent;
   color: var(--share-muted);
   border: 1px solid var(--share-border);
   border-radius: var(--share-radius-sm);
   font-family: var(--share-font-ui);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--share-fw-medium);
   cursor: pointer;
 }
 .share-composer__cancel:hover { background: var(--share-hover); }
 /* Review-Link: Umschalter Kommentar | Änderung vorschlagen (share-reader/composer.js). */
 .share-composer__modes { display: inline-flex; align-self: flex-start; border: 1px solid var(--share-border); border-radius: var(--share-radius-sm); overflow: hidden; }
 .share-composer__mode {
-  padding: 6px 12px;
+  padding: var(--share-space-6) var(--share-space-12);
   background: transparent;
   color: var(--share-muted);
   border: 0;
@@ -106,9 +106,9 @@
 .share-composer__suggestion { font-style: normal; }
 
 /* Review-Link: Reviewer-Wahl (Dialog + Abschluss-Sektion, share-reader/review.js). */
-.share-review__picks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.share-review__picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--share-space-8); }
 .share-review__pick {
-  padding: 8px 14px;
+  padding: var(--share-space-8) var(--share-space-14);
   background: var(--share-surface);
   color: var(--share-text);
   border: 1px solid var(--share-border);
@@ -121,13 +121,13 @@
 .share-review__pick:focus-visible { outline: 2px solid var(--share-accent); outline-offset: 1px; }
 .share-review__pick--mine { border-color: var(--share-accent); }
 .share-review__pick-done,
-.share-review__pick-taken { margin-left: 6px; color: var(--share-muted); font-size: 12px; }
-.share-review__picker { display: flex; flex-direction: column; gap: 10px; }
+.share-review__pick-taken { margin-left: var(--share-space-6); color: var(--share-muted); font-size: 12px; }
+.share-review__picker { display: flex; flex-direction: column; gap: var(--share-space-10); }
 .share-review__other { margin: 0; color: var(--share-muted); font-size: 13px; }
 /* Selbst eintragen: Namensfeld + Knopf in einer Zeile (Optik aus Composer). */
-.share-review__join { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.share-review__join { display: flex; flex-wrap: wrap; gap: var(--share-space-8); align-items: stretch; }
 .share-review__join .share-review__name { flex: 1 1 180px; min-width: 0; }
-.share-review__done { margin: 0 0 12px; font-weight: 600; color: var(--share-accent); }
+.share-review__done { margin: 0 0 var(--share-space-12); font-weight: var(--share-fw-semibold); color: var(--share-accent); }
 
 /* Hinweis im Composer (z. B. Markierung über mehrere Absätze gekürzt). */
 .share-composer__hint {
@@ -148,7 +148,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--share-space-12);
 }
 .share-sheet__close {
   width: 32px;
@@ -172,7 +172,7 @@
 .share-identity-bar {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--share-space-6);
 }
 .share-identity-bar__as {
   font-family: var(--share-font-ui);
@@ -184,7 +184,7 @@
   white-space: nowrap;
 }
 .share-identity-bar__btn {
-  padding: 5px 12px;
+  padding: 5px var(--share-space-12);
   background: var(--share-surface);
   color: var(--share-muted);
   border: 1px solid var(--share-border);
@@ -234,6 +234,6 @@
   .share-sheet__card {
     max-width: none;
     border-radius: var(--share-radius) var(--share-radius) 0 0;
-    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--share-space-18) + env(safe-area-inset-bottom, 0px));
   }
 }

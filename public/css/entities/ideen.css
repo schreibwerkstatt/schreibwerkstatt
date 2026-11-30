@@ -42,23 +42,8 @@
 }
 .idee-item--erledigt { opacity: var(--opacity-disabled); }
 .idee-item--erledigt .idee-content { text-decoration: line-through; }
-.idee-status-badge {
-  display: inline-block;
-  font-size: var(--font-size-micro);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  background: var(--color-surface);
-  border: var(--border-thin) solid var(--color-border);
-  color: var(--color-muted);
-  padding: var(--space-1) var(--space-6);
-  border-radius: var(--radius-none);
-  margin-bottom: var(--space-6);
-}
-/* Stufen-Farben deckungsgleich mit dem Ideen-Board (entities/ideen-board.css):
-   dieselbe Stufe darf nicht zweimal verschieden aussehen. */
-.idee-status-badge--in_arbeit { color: var(--color-warn-text); border-color: var(--color-warn-text); }
-.idee-status-badge--erledigt  { color: var(--color-subtle); }
-.idee-status-badge--verworfen { color: var(--color-subtle); text-decoration: line-through; }
+/* Stufen-Plakette: .stage-badge + .stage--<stufe> (components/stage.css). */
+.idee-status-badge { margin-bottom: var(--space-6); }
 .idee-content {
   font-size: var(--font-size-sm);
   white-space: pre-wrap;
@@ -123,7 +108,7 @@
 .idee-check-hint__label {
   color: var(--color-ok-text);
   font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .idee-check-hint__beleg q { font-style: italic; }
 .idee-check-hint__reason {

@@ -194,7 +194,7 @@ body.col-resizing iframe {
   box-shadow: var(--shadow-md);
   pointer-events: none;
   will-change: transform;
-  animation: viewSwitchSpin 0.8s linear infinite;
+  animation: spin var(--duration-spin) linear infinite;
 }
 .layout-main.is-view-switching::after {
   content: '';
@@ -208,10 +208,7 @@ body.col-resizing iframe {
   z-index: var(--z-banner);
   pointer-events: none;
   will-change: transform;
-  animation: viewSwitchSlide 1.1s linear infinite;
-}
-@keyframes viewSwitchSpin {
-  to { transform: rotate(360deg); }
+  animation: viewSwitchSlide var(--duration-spin) linear infinite;
 }
 /* Start halb im Bild: der erste gemalte Frame zeigt den Balken schon (bei
    -100% kroch er die ersten ~300 ms unsichtbar herein). */

@@ -78,7 +78,7 @@ test('Kontinuität: Zusammenfassung, Zähler, Filter, Detail, Quelle', async ({ 
   await expect(sevTabs.nth(2).locator('.tabs-btn-count')).toHaveText('0');
   await expect(sevTabs.nth(2)).toBeDisabled();
   await expect(sevTabs.nth(3).locator('.tabs-btn-count')).toHaveText('1');
-  await expect(viewBtn.locator('.btn-count')).toBeHidden();
+  await expect(viewBtn.locator('.count-badge')).toBeHidden();
 
   // Niedrig-Tab zeigt genau die gezählte Zeile.
   await sevTabs.nth(3).click();
@@ -93,11 +93,11 @@ test('Kontinuität: Zusammenfassung, Zähler, Filter, Detail, Quelle', async ({ 
   await expect(hideResolved).toHaveAttribute('aria-checked', 'false');
   await expect(hideResolved).toBeVisible();
   await expect(sevTabs.nth(2).locator('.tabs-btn-count')).toHaveText('1');
-  await expect(viewBtn.locator('.btn-count')).toHaveText('1');
+  await expect(viewBtn.locator('.count-badge')).toHaveText('1');
   // «Kein Fehler» einblenden → auch der markierte Befund kommt dazu.
   await viewItems.filter({ hasText: await tr(page, 'kontinuitaet.view.showDismissed', { n: 1 }) }).click();
   await expect(sevTabs.nth(0).locator('.tabs-btn-count')).toHaveText('4');
-  await expect(viewBtn.locator('.btn-count')).toHaveText('2');
+  await expect(viewBtn.locator('.count-badge')).toHaveText('2');
   await page.keyboard.press('Escape');
 
   // Gespeichert pro Konto und Buch.
@@ -112,7 +112,7 @@ test('Kontinuität: Zusammenfassung, Zähler, Filter, Detail, Quelle', async ({ 
   await expect(rows).toHaveCount(0);
   await card.locator('.kontinuitaet-nomatch button').click();
   await expect(rows).toHaveCount(4);
-  await expect(viewBtn.locator('.btn-count')).toHaveText('2');
+  await expect(viewBtn.locator('.count-badge')).toHaveText('2');
 
   // Zurück zur Grundansicht für den Rest des Tests.
   await page.evaluate(() => Object.assign(window.Alpine.store('catalogUi').kontinuitaetView,

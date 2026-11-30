@@ -42,7 +42,7 @@
         <template x-for="tab in tabs" :key="tab">
           <button class="tabs-btn" x-bind="tabBtn(tab)">
             <span x-text="$app.t('motiv.detail.tab.' + tab)"></span>
-            <span class="tabs-btn-count" x-show="motivDetailTabCount(tab) != null" x-text="motivDetailTabCount(tab)"></span>
+            <span class="count-badge tabs-btn-count" x-show="motivDetailTabCount(tab) != null" x-text="motivDetailTabCount(tab)"></span>
           </button>
         </template>
       </div>
@@ -61,11 +61,11 @@
         <!-- Trigger als Chips: Enter oder Komma übernimmt, × entfernt. Ein getippter,
              nicht übernommener Begriff zählt beim Speichern mit. -->
         <label class="motiv-field-label" x-text="$app.t('motiv.motif.triggers')"></label>
-        <div class="motiv-trigger-chips" x-show="editTriggerTerms.length">
+        <div class="chip-row" x-show="editTriggerTerms.length">
           <template x-for="(term, i) in editTriggerTerms" :key="term">
-            <span class="motiv-trigger-chip">
-              <span class="motiv-trigger-chip-text truncate" x-text="term"></span>
-              <button type="button" class="motiv-trigger-chip-remove" @click="removeTriggerTerm(i)"
+            <span class="chip">
+              <span class="chip-text truncate" x-text="term"></span>
+              <button type="button" class="chip-remove" @click="removeTriggerTerm(i)"
                       :data-tip="$app.t('common.remove')" :aria-label="$app.t('motiv.motif.triggerRemove', { term })">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
               </button>

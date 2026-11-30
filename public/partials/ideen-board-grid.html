@@ -23,11 +23,11 @@
         <div class="ideen-board-head-lane" x-text="$app.t('ideenBoard.laneColumn')"
              x-resize="$el.closest('.ideen-board').style.setProperty('--ideen-head-h', $el.offsetHeight + 'px')"></div>
         <template x-for="st in statuses()" :key="st">
-          <div class="ideen-board-head-col hover-reveal-host"
-               :class="'ideen-board-head-col--' + st + (isStageActive(st) ? '' : ' ideen-board-head-col--inactive')">
+          <div class="board-col-head board-col-head--sticky ideen-board-head-col hover-reveal-host"
+               :class="'stage--' + st + (isStageActive(st) ? '' : ' ideen-board-head-col--inactive')">
             <span class="board-col-title" x-text="statusLabel(st)"
                   :data-tip="isStageActive(st) ? null : inactiveStageTip(st)"></span>
-            <span class="board-col-count" x-text="statusTotal(st)"></span>
+            <span class="count-badge board-col-count" x-text="statusTotal(st)"></span>
             <!-- Sortierung DIESER Spalte: ein Kriterium waehlen, nochmal klicken
                  kehrt die Richtung um; der Reset holt die urspruengliche,
                  per Drag gesetzte Position zurueck. Bewusst Knoepfe statt
@@ -101,7 +101,7 @@
                  bindet die Drop-Gruppe an DIESE Bahn. Quer zur Bahn zieht nur
                  eine offene Idee: das verschiebt ihren Anker (Buch-Bahn =
                  Anker loesen). -->
-            <div class="ideen-board-cell board-dnd-zone" :class="'ideen-board-cell--' + st"
+            <div class="ideen-board-cell board-dnd-zone" :class="'stage--' + st"
                  :data-idee-status-cell="st" :data-idee-lane="lane.lane.key">
               <template x-for="idee in (lane.collapsed ? [] : lane.columns[st])" :key="idee.id">
                 <div class="idee-board-card hover-reveal-host"

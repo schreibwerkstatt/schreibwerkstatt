@@ -45,6 +45,9 @@
   <link rel="stylesheet" href="css/components/color-picker.css">
   <link rel="stylesheet" href="css/components/picker-popover.css">
   <link rel="stylesheet" href="css/components/selection-bar.css">
+  <link rel="stylesheet" href="css/components/chip.css">
+  <link rel="stylesheet" href="css/components/dot.css">
+  <link rel="stylesheet" href="css/components/stage.css">
   <link rel="stylesheet" href="css/components/tag-input.css">
   <link rel="stylesheet" href="css/components/buttons-badges.css">
   <link rel="stylesheet" href="css/components/edit-status-badge.css">
@@ -56,7 +59,9 @@
   <link rel="stylesheet" href="css/components/drag-grip.css">
   <link rel="stylesheet" href="css/components/board-dnd.css">
   <link rel="stylesheet" href="css/components/btn-close.css">
+  <link rel="stylesheet" href="css/components/find-btn.css">
   <link rel="stylesheet" href="css/components/status-msg.css">
+  <link rel="stylesheet" href="css/components/status-banner.css">
   <link rel="stylesheet" href="css/components/relation-conflicts.css">
   <link rel="stylesheet" href="css/components/job-queue.css">
   <link rel="stylesheet" href="css/components/tabs.css">
@@ -449,9 +454,9 @@
 <!-- LanguageTool-Browser-Extension-Konflikt-Banner. Wird sichtbar, sobald
      der Spellcheck-Controller die Extension am DOM erkennt. -->
 <div x-data="editorSpellcheckCard" x-show="showBanner" x-cloak
-     class="lt-extension-banner" role="status">
-  <div class="lt-extension-banner__text">
-    <div class="lt-extension-banner__title" x-text="$app.t('spellcheck.extension_conflict.title')"></div>
+     class="status-banner status-banner--warn lt-extension-banner" role="status">
+  <div class="status-banner__text">
+    <div class="status-banner__title" x-text="$app.t('spellcheck.extension_conflict.title')"></div>
     <div x-text="$app.t('spellcheck.extension_conflict.body')"></div>
   </div>
   <button type="button" class="icon-btn icon-btn--ghost"
@@ -787,8 +792,7 @@
      via cancel-Event. Click auf ::backdrop schliesst (Listener in app-chrome). -->
 <dialog id="app-confirm-dialog" class="confirm-dialog"
         x-ref="confirmDialog"
-        @cancel.prevent="_resolveConfirmDialog(false)"
-        @click="if ($event.target === $el) _resolveConfirmDialog(false)">
+        x-dialog-dismiss="_resolveConfirmDialog(false)">
   <div class="confirm-dialog-message" x-text="confirmDialogMessage"></div>
   <input type="text" class="confirm-dialog-field"
          x-show="confirmDialogInput"
@@ -846,8 +850,7 @@
 <dialog id="book-create-dialog" class="book-create-dialog"
         x-data="bookCreateCard"
         x-ref="bookCreateDialog"
-        @cancel.prevent="if (!bookCreateBusy) cancelCreateBook()"
-        @click="if ($event.target === $el && !bookCreateBusy) cancelCreateBook()">
+        x-dialog-dismiss="cancelCreateBook()">
   <div class="book-create-title" x-text="$app.t('book.create.title')"></div>
   <input type="text"
          class="book-create-input"
@@ -870,13 +873,13 @@
          x-modelable="value" x-model="bookCreateCategoryId"
          x-effect="options = bookCreateCategoryOptions()"></div>
   </div>
-  <div class="book-create-error" x-show="bookCreateError" x-cloak x-text="bookCreateError"></div>
-  <div class="book-create-actions">
-    <button type="button" class="book-create-btn book-create-btn--cancel"
+  <div class="card-form-error" x-show="bookCreateError" x-cloak x-text="bookCreateError"></div>
+  <div class="confirm-dialog-actions">
+    <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel"
             :disabled="bookCreateBusy"
             @click="cancelCreateBook()"
             x-text="$app.t('book.create.cancel')"></button>
-    <button type="button" class="book-create-btn book-create-btn--primary"
+    <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary"
             :disabled="bookCreateBusy || !bookCreateName.trim()"
             @click="submitCreateBook()">
       <span x-show="!bookCreateBusy" x-text="$app.t('book.create.submit')"></span>

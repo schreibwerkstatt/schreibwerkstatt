@@ -84,27 +84,27 @@
 
   /* --- Überschriften --- */
   :is(.page-content-view, .book-editor-page-body, .share-content) h1 {
-    font-size: var(--font-em-150, 1.5em); margin: 0.6em 0 0.3em; font-weight: 700;
+    font-size: var(--font-em-150, 1.5em); margin: 0.6em 0 0.3em; font-weight: var(--fw-bold);
     letter-spacing: -0.01em; text-wrap: balance;
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) h2 {
-    font-size: var(--font-em-130, 1.3em); margin: 0.5em 0 0.3em; font-weight: 700;
+    font-size: var(--font-em-130, 1.3em); margin: 0.5em 0 0.3em; font-weight: var(--fw-bold);
     letter-spacing: -0.005em; text-wrap: balance;
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) h3 {
-    font-size: var(--font-em-115, 1.15em); margin: 0.4em 0 0.2em; font-weight: 700;
+    font-size: var(--font-em-115, 1.15em); margin: 0.4em 0 0.2em; font-weight: var(--fw-bold);
     text-wrap: balance;
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) h4 {
-    font-size: var(--font-em-105, 1.05em); margin: 0.3em 0 0.2em; font-weight: 700;
+    font-size: var(--font-em-105, 1.05em); margin: 0.3em 0 0.2em; font-weight: var(--fw-bold);
     text-wrap: balance;
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) h5 {
-    font-size: var(--font-em-95, 0.95em); margin: 0.3em 0 0.2em; font-weight: 700;
-    text-transform: uppercase; letter-spacing: 0.03em;
+    font-size: var(--font-em-95, 0.95em); margin: 0.3em 0 0.2em; font-weight: var(--fw-bold);
+    text-transform: uppercase; letter-spacing: var(--tracking-caps);
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) h6 {
-    font-size: var(--font-em-90, 0.9em); margin: 0.3em 0 0.2em; font-weight: 700;
+    font-size: var(--font-em-90, 0.9em); margin: 0.3em 0 0.2em; font-weight: var(--fw-bold);
     color: var(--mc-muted);
   }
 
@@ -161,7 +161,7 @@
   }
   :is(.page-content-view, .book-editor-page-body, .share-content) th {
     background: var(--mc-surface-alt);
-    font-weight: 700;
+    font-weight: var(--fw-bold);
   }
   /* Spaltenausrichtung: `data-align` an der Zelle ist der einzige Träger
      (table-html.js). Ohne diese Regel wirkte die Wahl im Gitter-Dialog nur im
@@ -240,7 +240,7 @@
     font-size: var(--font-size-xs, 11px);
     color: var(--mc-subtle);
     text-align: center;
-    opacity: 0.85;
+    opacity: var(--opacity-soft);
   }
 
   /* --- Nummern-Badge der Legende („Abb. 3.2: "). LAUFZEIT, NIE PERSISTIERT:
@@ -251,7 +251,7 @@
          beim Export direkt in die Beschriftung. --- */
   :is(.page-content-view, .book-editor-page-body) :is(figcaption, caption) .xref-num {
     font-style: inherit;
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
     color: var(--mc-muted);
   }
 
@@ -391,7 +391,7 @@
     line-height: 1.2;
     margin-top: 0.2em;
     margin-bottom: -0.15em;
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
   }
   /* Absender auf der Seite seiner Nachricht (msg-html.js#msgNameSides): die
      erste Nachricht danach, Hinweise dazwischen übersprungen — CSS kann nicht

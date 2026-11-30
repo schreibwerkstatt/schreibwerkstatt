@@ -7,7 +7,7 @@
         x-data="modal()" x-modelable="open" x-model="komplettScopeOpen">
   <div class="komplett-scope-head">
     <span class="komplett-scope-title" x-text="t('komplett.scope.title')"></span>
-    <button type="button" class="komplett-scope-close" @click="close()"
+    <button type="button" class="icon-btn icon-btn--ghost komplett-scope-close" @click="close()"
             :data-tip="t('common.close')" :aria-label="t('common.close')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
     </button>
@@ -24,7 +24,7 @@
     <template x-if="komplettDeltaState === 'ready' && komplettDelta">
       <div class="komplett-delta-body">
         <div class="komplett-delta-head">
-          <span class="komplett-delta-dot" aria-hidden="true"></span>
+          <span class="dot komplett-delta-dot" aria-hidden="true"></span>
           <span class="komplett-delta-verdict" x-text="t('komplett.delta.level.' + komplettDeltaLevel())"></span>
         </div>
         <p class="card-hint" x-show="komplettDeltaLevel() === 'never'" x-text="t('komplett.delta.neverHint')"></p>

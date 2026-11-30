@@ -20,7 +20,7 @@
         <button type="button" @click="adminUsageBillingSync()" :disabled="adminUsageBillingSyncing"
                 x-text="adminUsageBillingSyncing ? $app.t('admin.usage.billing.syncing') : $app.t('admin.usage.billing.sync')"></button>
       </div>
-      <p class="error-msg" x-show="adminUsageBilling.lastError"
+      <p class="card-status card-status--error" x-show="adminUsageBilling.lastError"
          x-text="adminUsageBillingErrorText(adminUsageBilling.lastError)"></p>
       <p class="muted-msg muted-msg--sm"
          x-text="adminUsageBilling.workspace
@@ -28,22 +28,22 @@
            : $app.t('admin.usage.billing.workspaceAll')"></p>
 
       <div class="admin-usage-totals">
-        <div class="admin-usage-kpi">
-          <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.billing.billed')"></div>
-          <div class="admin-usage-kpi-value" x-text="adminUsageMoney(adminUsageBilling.totals.billedUsd)"></div>
+        <div class="overview-tile">
+          <div class="overview-tile-label" x-text="$app.t('admin.usage.billing.billed')"></div>
+          <div class="overview-substat-value" x-text="adminUsageMoney(adminUsageBilling.totals.billedUsd)"></div>
         </div>
-        <div class="admin-usage-kpi">
-          <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.billing.ledger')"></div>
-          <div class="admin-usage-kpi-value" x-text="adminUsageMoney(adminUsageBilling.totals.ledgerUsd)"></div>
+        <div class="overview-tile">
+          <div class="overview-tile-label" x-text="$app.t('admin.usage.billing.ledger')"></div>
+          <div class="overview-substat-value" x-text="adminUsageMoney(adminUsageBilling.totals.ledgerUsd)"></div>
         </div>
-        <div class="admin-usage-kpi">
-          <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.billing.diff')"></div>
-          <div class="admin-usage-kpi-value" :class="adminUsageBillingDiffClass(adminUsageBilling.totals.diffPct)"
+        <div class="overview-tile">
+          <div class="overview-tile-label" x-text="$app.t('admin.usage.billing.diff')"></div>
+          <div class="overview-substat-value" :class="adminUsageBillingDiffClass(adminUsageBilling.totals.diffPct)"
                x-text="adminUsageBillingDiff(adminUsageBilling.totals.diffUsd, adminUsageBilling.totals.diffPct)"></div>
         </div>
-        <div class="admin-usage-kpi">
-          <div class="admin-usage-kpi-label" x-text="$app.t('admin.usage.billing.coveredDays')"></div>
-          <div class="admin-usage-kpi-value" x-text="adminUsageInt(adminUsageBilling.totals.coveredDays)"></div>
+        <div class="overview-tile">
+          <div class="overview-tile-label" x-text="$app.t('admin.usage.billing.coveredDays')"></div>
+          <div class="overview-substat-value" x-text="adminUsageInt(adminUsageBilling.totals.coveredDays)"></div>
         </div>
       </div>
       <p class="muted-msg muted-msg--sm" x-text="$app.t('admin.usage.billing.hint')"></p>

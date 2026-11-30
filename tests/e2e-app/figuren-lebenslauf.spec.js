@@ -88,7 +88,7 @@ test('lebenslauf: Phasen-Matrix richtet nach Alter aus, Spalten sind waehlbar', 
 
   // Chips: nur Figuren MIT Geburtsjahr und Ereignissen — die Seed-Figuren des
   // Testbuchs haben keines und tauchen darum nicht auf.
-  const chips = card.locator('.figur-cv-chip');
+  const chips = card.locator('.figur-cv-chips .filter-chip');
   await expect(chips).toHaveCount(2);
   await expect(chips.filter({ hasText: A_NAME })).toBeVisible();
 
@@ -229,7 +229,7 @@ test('lebenslauf: Klassenstufe in den Zellen, wenn das Buch ein Schulsystem hat'
   await expect(angabe).toContainText('2. Bez');
   // Bearbeiten: Repetitionen als Chips + Auswahl der Klassen des Wegs.
   await schule.locator('button', { hasText: 'Schulweg bearbeiten' }).click();
-  await expect(schule.locator('.export-chip')).toHaveCount(0);
+  await expect(schule.locator('.chip')).toHaveCount(0);
   await expect(schule.locator('.combobox-wrap')).toHaveCount(2);
   await schule.locator('button', { hasText: 'Abbrechen' }).click();
 

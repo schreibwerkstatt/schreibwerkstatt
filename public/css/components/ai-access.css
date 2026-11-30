@@ -35,7 +35,7 @@
 }
 
 .ai-access-usage-head {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .ai-access-usage-list {

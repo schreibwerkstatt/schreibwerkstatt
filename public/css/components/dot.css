@@ -1,0 +1,38 @@
+/* Farbpunkt — DESIGN.md «Farbpunkt (.dot)». EINE Form fuer jede Farb-Markierung
+   neben einem Text: Lektorats-Status im Baum, Figurentyp, Kategorie, Legende,
+   Speicherzustand im Bucheditor-Outline, Befund-Art. Eckig (Editorial-Leitmotiv
+   wie Badges); rund bleiben nur Punkte IN einem Diagramm/einer Karte
+   (Spannungskurve, Zeitleisten-Marker, Karten-Pins).
+
+   Die Karte liefert nur die Farbe: `--dot-color` (Modifier-Klasse oder
+   :style). Groessen: Standard 8px, `--sm` 6px (Zeilen-Marker in dichten
+   Listen), `--lg` 10px (Legende, Kategorie). `--outline` = Kontur + getoente
+   Flaeche (Legende des Figurengraphen, gleiche Optik wie dessen Knoten;
+   Mischanteil `--dot-mix`, Randton `--dot-border`). `--empty` = nur Rand
+   (kein Wert gesetzt). */
+
+@layer components {
+
+  .dot {
+    --dot-size: 8px;
+    display: inline-block;
+    flex: none;
+    width: var(--dot-size);
+    height: var(--dot-size);
+    border-radius: var(--radius-none);
+    background: var(--dot-color, var(--color-subtle));
+    vertical-align: middle;
+  }
+  .dot--sm { --dot-size: 6px; }
+  .dot--lg { --dot-size: 10px; }
+
+  .dot--outline {
+    border: 1.5px solid var(--dot-border, var(--dot-color, var(--palette-gray)));
+    background: color-mix(in srgb, var(--dot-color, var(--palette-gray)) var(--dot-mix, var(--figpal-bg-mix)), var(--color-surface));
+  }
+  .dot--empty {
+    background: transparent;
+    border: 1px solid var(--dot-color, var(--color-subtle));
+  }
+
+}

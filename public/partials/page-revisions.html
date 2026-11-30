@@ -16,7 +16,7 @@
          Versionen; Vorgaengerin und Delta rechnen trotzdem gegen alle.
          Ausserhalb des Panels, weil `x-collapse` dort `overflow: hidden` haelt
          und das Combobox-Dropdown abschnitte. -->
-    <div class="page-revisions-filters" x-show="listOpen && (hasSourceChoice() || hasUserChoice())" x-cloak>
+    <div class="filter-bar page-revisions-filters" x-show="listOpen && (hasSourceChoice() || hasUserChoice())" x-cloak>
       <label class="page-revisions-filter" x-show="hasSourceChoice()">
         <span x-text="$app.t('editor.revisions.filter.source')"></span>
         <div x-data="combobox($app.t('editor.revisions.filter.allSources'), $app.t('editor.revisions.filter.allSources'))"

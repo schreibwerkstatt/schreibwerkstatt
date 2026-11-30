@@ -72,7 +72,7 @@ test('recherche: Status-Board sortiert in Spalten, das Aktionsmenue verschiebt, 
   const listRow = page.locator(`[data-research-id="${made.withPlace}"]`);
   const offenBadge = listRow.locator('.research-status-badge');
   await expect(offenBadge).toBeVisible();
-  await expect(offenBadge).toHaveClass(/research-status-badge--offen/);
+  await expect(offenBadge).toHaveClass(/stage--offen/);
   await offenBadge.click();
   const statusMenu = page.locator('.research-item-menu');
   await expect(statusMenu.getByRole('menuitemradio')).toHaveCount(4);
@@ -89,7 +89,7 @@ test('recherche: Status-Board sortiert in Spalten, das Aktionsmenue verschiebt, 
 
   // Vier Spalten in der Stufenfolge, nebeneinander (Kanban, nicht gestapelt).
   const columnKeys = await board.locator('.research-status-column').evaluateAll(
-    els => els.map(el => (el.className.match(/research-status-column--(\w+)/) || [])[1]),
+    els => els.map(el => (el.className.match(/\bstage--(\w+)/) || [])[1]),
   );
   expect(columnKeys).toEqual(COLUMNS);
   const tops = await board.locator('.research-status-column').evaluateAll(
@@ -121,7 +121,7 @@ test('recherche: Status-Board sortiert in Spalten, das Aktionsmenue verschiebt, 
   await expect(cell('eingearbeitet').locator(`[data-research-card-id="${made.withPlace}"]`)).toBeVisible();
   await expect(cell('offen').locator(`[data-research-card-id="${made.withPlace}"]`)).toHaveCount(0);
   // Spaltenzaehler zaehlt mit.
-  await expect(board.locator('.research-status-column--eingearbeitet .board-col-count')).toHaveText('1');
+  await expect(board.locator('.research-status-column.stage--eingearbeitet .board-col-count')).toHaveText('1');
 
   // Verknuepftes Kapitel steht als Sprungziel auf der Karte, kein Befund.
   const moved = cell('eingearbeitet').locator(`[data-research-card-id="${made.withPlace}"]`);
@@ -149,7 +149,7 @@ test('recherche: Status-Board sortiert in Spalten, das Aktionsmenue verschiebt, 
   await expect(board).toHaveCount(0);
   const badge = listRow.locator('.research-status-badge');
   await expect(badge).toBeVisible();
-  await expect(badge).toHaveClass(/research-status-badge--eingearbeitet/);
+  await expect(badge).toHaveClass(/stage--eingearbeitet/);
 
 });
 

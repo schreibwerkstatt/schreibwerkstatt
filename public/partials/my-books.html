@@ -12,10 +12,6 @@
       <span class="card-eyebrow" x-text="$store.session.currentUser?.name || $store.session.currentUser?.email || ' '"></span>
       <span class="card-title" x-text="$app.t('mybooks.title')"></span>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.toggleMyBooksCard()"
-            :aria-label="$app.t('common.close')" :data-tip="$app.t('common.close')">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
-    </button>
   </div>
 
   <p class="card-hint card-section" x-text="$app.t('mybooks.note')"></p>
@@ -65,14 +61,14 @@
       </div>
 
       <div class="card-toolbar">
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="group" :aria-label="$app.t('mybooks.title')">
           <template x-for="tab in myBooksTabs" :key="tab">
-            <button type="button" class="tabs-btn" role="tab"
-                    :class="{ 'is-active': myBooksTab === tab }"
-                    :aria-selected="myBooksTab === tab"
+            <button type="button" class="tabs-btn"
+                    :class="{ 'tabs-btn--active': myBooksTab === tab }"
+                    :aria-pressed="myBooksTab === tab"
                     @click="myBooksTab = tab">
               <span x-text="$app.t('mybooks.tab.' + tab)"></span>
-              <span class="tabs-btn-count" x-text="myBooksTabCount(tab)"></span>
+              <span class="count-badge tabs-btn-count" x-text="myBooksTabCount(tab)"></span>
             </button>
           </template>
         </div>

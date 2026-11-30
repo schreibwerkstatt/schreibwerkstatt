@@ -11,7 +11,7 @@
 
       <!-- Spalten-Kopf: Rechtsklick/Long-Press öffnet das Akt-Aktionsmenü
            (plot-actions-menu.html), im Umbenennen-Modus nicht (openActMenu). -->
-      <div class="plot-column-header" @contextmenu="openActMenu($event, act)" x-long-press>
+      <div class="board-col-head board-col-head--sticky plot-column-header" @contextmenu="openActMenu($event, act)" x-long-press>
         <!-- Akt-Farbe: Swatch öffnet ein Palette-Popover -->
         <div class="color-picker" x-show="editingActId !== act.id"
              x-data="colorPicker({ value: () => act.farbe, keys: () => actPalette(), pick: (k) => setActColor(act, k), tipKey: 'plot.act.color', noneKey: 'plot.act.colorNone' })">
@@ -30,7 +30,7 @@
                  @keydown="$editKeys($event, { save: () => saveEditAct(act), cancel: () => cancelEditAct() })"
                  @blur="onActBlur(act, $event)">
         </template>
-        <span class="board-col-count" x-text="filteredBeatsForAct(act.id).length"></span>
+        <span class="count-badge board-col-count" x-text="filteredBeatsForAct(act.id).length"></span>
         <!-- Akt einklappen (Ansicht, pro Buch + User gemerkt — book/plot/board-ui.js) -->
         <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-act-collapse"
                 @click="toggleActCollapsed(act.id)" :aria-expanded="isActCollapsed(act.id) ? 'false' : 'true'"
@@ -117,7 +117,7 @@
             </div>
           </div>
         </template>
-        <button type="button" class="plot-add-beat-btn" x-show="addingActId !== act.id && !act.archiviert" @click="startAddBeat(act.id)">
+        <button type="button" class="btn-add btn-add--block plot-add-beat-btn" x-show="addingActId !== act.id && !act.archiviert" @click="startAddBeat(act.id)">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
           <span x-text="$app.t('plot.addBeat')"></span>
         </button>

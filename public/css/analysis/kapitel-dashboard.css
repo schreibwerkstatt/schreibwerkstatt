@@ -24,7 +24,7 @@
 .kapitel-dash-foot-label {
   color: var(--color-muted);
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: var(--tracking-caps);
 }
 .kapitel-dash-foot-value {
   font-variant-numeric: tabular-nums;
@@ -116,16 +116,12 @@
   min-width: 0;
   font-size: var(--font-size-sm);
 }
-.kapitel-dash-scene-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-none);
-  flex: 0 0 auto;
-  background: var(--color-border);
-}
-.kapitel-dash-scene-dot[data-wertung="stark"]   { background: var(--color-success); }
-.kapitel-dash-scene-dot[data-wertung="mittel"]  { background: var(--color-warn-text); }
-.kapitel-dash-scene-dot[data-wertung="schwach"] { background: var(--color-err-text); }
+/* Szenenwertung als .dot (components/dot.css); Toene = Wertungs-Skala, dieselbe
+   wie in der Szenen-Karte (--color-stark/-mittel/-schwach). */
+.kapitel-dash-scene-dot { --dot-color: var(--color-border); }
+.kapitel-dash-scene-dot[data-wertung="stark"]   { --dot-color: var(--color-stark); }
+.kapitel-dash-scene-dot[data-wertung="mittel"]  { --dot-color: var(--color-mittel); }
+.kapitel-dash-scene-dot[data-wertung="schwach"] { --dot-color: var(--color-schwach); }
 
 /* ── Entwicklung (Groesse ueber die Zeit) ─────────────────────────────────
    Kurve, Hover-Spalten und Trend-Prozent kommen aus book-overview/stats.css

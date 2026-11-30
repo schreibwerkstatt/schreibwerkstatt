@@ -7,14 +7,15 @@
      --close-size   Icon-/Schriftgroesse   (Default: --font-size-md)
      --close-pad    Polsterung             (Default: 0 var(--space-xs))
 
-   ADOPTIERT: .figur-lookup-close, .synonym-picker-close, .heatmap-detail-close.
-   NACHZIEHEN bei Beruehrung (gleiches Vorgehen wie bei .danger-zone):
-   .edit-find-close, .book-editor-find-close,
-   .entity-popover-close, .job-toast-close,
-   .revision-viewer__close, .shortcuts-close. Sie tragen heute je eigene
-   font-size/padding-Werte — beim Umstellen den bestehenden Wert als
-   --close-size/--close-pad setzen, NICHT auf den Default vereinheitlichen
-   (das waere eine unbeabsichtigte Groessenaenderung an sieben Stellen).
+   Konsumenten: Overlays, Toasts, Popover und Suchleisten — .figur-lookup-close,
+   .synonym-picker-close, .heatmap-detail-close, .edit-find-close,
+   .book-editor-find-close, .entity-popover-close, .job-toast-close. Die Glyphe
+   ist ueber `.btn-close > .icon` auf --icon-size-action normiert (icon-btn.css);
+   die Feature-Klasse traegt nur --close-pad und Layout (flex, margin, Groesse).
+
+   Dialog-Koepfe (Tastenkuerzel, Komplett-Umfang, Revisions-Viewer, Editor-
+   Dialoge, Fassungs-Leser) nehmen stattdessen `icon-btn icon-btn--ghost` wie
+   jedes Panel (DESIGN.md «Panel schliessen»).
 
    .btn-card-close gehoert NICHT hierher: er steht im Kartenkopf neben den
    Aktions-Icons und traegt deren Ghost-Optik (card-actions.css).
@@ -35,8 +36,10 @@
     font-size: var(--close-size, var(--font-size-md));
     padding: var(--close-pad, 0 var(--space-xs));
     color: var(--color-muted);
+    border-radius: var(--radius-none);
+    transition: background var(--transition-fast), color var(--transition-fast);
   }
 
-  .btn-close:hover { color: var(--color-text); }
+  .btn-close:hover { color: var(--color-text); background: var(--color-hover); }
 
 }

@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "25f708f624fc4bb1";
+self.__SHELL_BUILD = "b9b28f8a222f1aeb";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -73,6 +73,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/chat-history-search.css",
   "/css/components/chat-tool-log.css",
   "/css/components/chat-vorschlag.css",
+  "/css/components/chip.css",
   "/css/components/color-picker.css",
   "/css/components/combobox.css",
   "/css/components/comment-rail.css",
@@ -82,6 +83,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/data-table.css",
   "/css/components/device-tokens.css",
   "/css/components/diff-marks.css",
+  "/css/components/dot.css",
   "/css/components/drag-grip.css",
   "/css/components/edit-status-badge.css",
   "/css/components/editor-dialog.css",
@@ -90,6 +92,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/feature-tip.css",
   "/css/components/file-btn.css",
   "/css/components/file-drop.css",
+  "/css/components/find-btn.css",
   "/css/components/floating-dock.css",
   "/css/components/folder-import.css",
   "/css/components/fullscreen-shell.css",
@@ -117,6 +120,8 @@ self.__SHELL_MANIFEST = [
   "/css/components/snapshot-reader.css",
   "/css/components/snapshots.css",
   "/css/components/sortable-table.css",
+  "/css/components/stage.css",
+  "/css/components/status-banner.css",
   "/css/components/status-msg.css",
   "/css/components/tabs.css",
   "/css/components/tag-input.css",

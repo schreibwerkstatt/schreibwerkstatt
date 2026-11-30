@@ -165,7 +165,7 @@
 .severity-tag {
   font-size: var(--font-size-micro);
   font-weight: var(--fw-bold);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   padding: var(--space-3) var(--space-6);
   min-width: 64px;
@@ -184,6 +184,26 @@
 .severity-tag--schwach,
 .severity-tag--kritisch { color: var(--color-surface); background: var(--color-schwach); }
 .severity-tag--niedrig  { color: var(--color-tag-text); background: var(--color-tag-bg); }
+
+/* Weiche Tönung derselben Skala für Plaketten, die INLINE in einer Karte sitzen
+   (Zeit-Befund am Plot-Beat): getönte Fläche + Rand, Schrift im -text-Ton. Die
+   Zuordnung Stufe → Ton steht damit an einem Ort, nur die Stärke unterscheidet
+   Listen-Anker (Vollton) und Inline-Plakette (weich). */
+.severity-soft--kritisch {
+  color: var(--color-schwach-text);
+  border-color: color-mix(in oklch, var(--color-schwach) 45%, transparent);
+  background: color-mix(in oklch, var(--color-schwach) 14%, transparent);
+}
+.severity-soft--mittel {
+  color: var(--color-mittel-text);
+  border-color: color-mix(in oklch, var(--color-mittel) 45%, transparent);
+  background: color-mix(in oklch, var(--color-mittel) 14%, transparent);
+}
+.severity-soft--niedrig {
+  color: var(--color-tag-text);
+  border-color: var(--color-border);
+  background: var(--color-tag-bg);
+}
 
 /* === Skeleton-Loader für Listen-Karten ===
    Genutzt während xxxLoading vor erstem Datensatz. Reusing skeleton-shimmer
@@ -211,7 +231,7 @@
   height: 11px;
   background: linear-gradient(90deg, var(--color-shimmer-from) 25%, var(--color-neutral-bg) 50%, var(--color-shimmer-from) 75%);
   background-size: 200% 100%;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  animation: skeleton-shimmer var(--duration-pulse) ease-in-out infinite;
   border-radius: var(--radius-none);
 }
 .entity-skeleton-cell--anchor { width: 60px; flex-shrink: 0; }
@@ -231,7 +251,7 @@
    eigene Deckkraft der Zeile/Kachel. Reduced-Motion kürzt nur die Dauer. */
 .entity-skeleton-row,
 .skeleton-tile {
-  animation: skeleton-appear 120ms ease-out 150ms backwards;
+  animation: skeleton-appear var(--duration-base) ease-out var(--duration-slow) backwards;
 }
 @keyframes skeleton-appear { from { opacity: 0; } }
 .skeleton-tile__label { width: 40%; }
@@ -304,7 +324,7 @@
   color: var(--card-accent);
   font-size: var(--font-size-micro);
   font-weight: var(--fw-bold);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   padding: 0;
   min-width: 64px;
@@ -344,7 +364,7 @@
   color: var(--card-accent);
   font-size: var(--font-size-micro);
   font-weight: var(--fw-bold);
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   padding: 0;
   min-width: 64px;

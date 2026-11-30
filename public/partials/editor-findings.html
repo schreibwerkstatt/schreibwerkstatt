@@ -148,8 +148,9 @@
                           @click.stop="toggleEvidence(i)"
                           x-text="$app.t(evidenceOpenIdx === i ? 'evidence.close' : 'evidence.search')"></button>
                   <span class="tag" x-show="evidenceDone(f.original)" x-text="$app.t('evidence.doneTag')"></span>
-                  <span class="finding-evidence-spinner" x-show="evidenceLoading && evidenceOpenIdx === i"
-                        x-text="$app.t('evidence.searching')"></span>
+                  <span class="finding-evidence-spinner" x-show="evidenceLoading && evidenceOpenIdx === i">
+                    <span class="spinner" aria-hidden="true"></span><span x-text="$app.t('evidence.searching')"></span>
+                  </span>
                 </span>
 
                 <template x-if="evidenceOpenIdx === i">

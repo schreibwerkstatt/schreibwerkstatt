@@ -150,7 +150,7 @@ test('recherche: Anlegen als Inline-Formular in der Karte', async ({ page }) => 
   const tagField = form.locator('.tag-input-field');
   await tagField.fill('Archiv, Brief');
   await tagField.press('Enter');
-  await expect(form.locator('.tag-input-chip')).toHaveText(['Archiv', 'Brief']);
+  await expect(form.locator('.chip')).toHaveText(['Archiv', 'Brief']);
   await form.locator('.recherche-create-actions button.primary').click();
 
   await expect(form).toBeHidden();
@@ -162,9 +162,9 @@ test('recherche: Anlegen als Inline-Formular in der Karte', async ({ page }) => 
   await row.locator('.research-item-title').click();
   const detailBox = row.locator('.research-detail');
   await expect(detailBox.locator('input.recherche-title-input')).toHaveValue('Inline-Fund');
-  await expect(detailBox.locator('.tag-input-chip')).toHaveText(['Archiv', 'Brief']);
+  await expect(detailBox.locator('.chip')).toHaveText(['Archiv', 'Brief']);
   await expect(detailBox.locator('.research-detail__bar button').first()).toHaveClass(/\bprimary\b/);
-  await detailBox.locator('.tag-input-chip-remove').first().click();
+  await detailBox.locator('.chip-remove').first().click();
   await detailBox.locator('.research-detail__bar button.primary').click();
   await expect(detailBox.locator('.research-detail__bar')).toBeHidden();
   await expect(detailBox.locator('.research-tag')).toHaveText(['Brief']);

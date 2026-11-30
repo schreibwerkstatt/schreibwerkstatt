@@ -59,43 +59,7 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.edit-find-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  background: transparent;
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  padding: var(--space-3) var(--space-sm);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  font-family: inherit;
-  line-height: var(--lh-tight);
-}
-.edit-find-btn:hover:not(:disabled) { background: var(--color-hover); }
-.edit-find-btn:active:not(:disabled) { background: var(--color-hover-strong); }
-.edit-find-btn:disabled { opacity: var(--opacity-hint); cursor: default; }
-.edit-find-btn--toggle { min-width: 28px; }
-.edit-find-btn--active {
-  background: var(--color-hover-strong);
-  border-color: var(--color-accent);
-}
-.edit-find-btn--text { padding: var(--space-3) var(--space-10); }
-.edit-find-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  background: transparent;
-  color: var(--color-muted);
-  border: none;
-  padding: var(--space-3) var(--space-6);
-  font-size: var(--font-size-md);
-  cursor: pointer;
-  line-height: 1;
-}
-.edit-find-close:hover { color: var(--color-text); }
+/* Knoepfe: .find-btn (components/find-btn.css), geteilt mit dem Bucheditor. */
+.edit-find-close { flex: 0 0 auto; --close-pad: var(--space-3) var(--space-6); }
 
 }

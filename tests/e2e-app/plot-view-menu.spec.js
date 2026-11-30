@@ -30,7 +30,7 @@ test('plot: Ansichts-Menue schaltet, bleibt dabei offen und zaehlt Abweichungen 
     await expect(toggle).toBeVisible();
     // Die Haken stehen nicht mehr einzeln in der Leiste.
     await expect(card.locator('.filter-bar input[type="checkbox"]')).toHaveCount(0);
-    await expect(toggle.locator('.btn-count')).toBeHidden();
+    await expect(toggle.locator('.count-badge')).toBeHidden();
 
     await toggle.click();
     await expect(panel).toBeVisible();
@@ -44,12 +44,12 @@ test('plot: Ansichts-Menue schaltet, bleibt dabei offen und zaehlt Abweichungen 
     await expect(panel).toBeVisible();
     await item('ausblenden').click();
     await expect(item('ausblenden')).toHaveAttribute('aria-checked', 'true');
-    await expect(toggle.locator('.btn-count')).toHaveText('2');
+    await expect(toggle.locator('.count-badge')).toHaveText('2');
 
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
     // Geschlossen sagt die Zahl am Knopf, dass die Ansicht abweicht.
-    await expect(toggle.locator('.btn-count')).toHaveText('2');
+    await expect(toggle.locator('.count-badge')).toHaveText('2');
   } finally {
     await page.evaluate(async (ids) => {
       const plot = window.Alpine.$data(document.querySelector('.card--plot'));

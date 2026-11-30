@@ -376,7 +376,7 @@ test('Motiv-Werkstatt: Trigger-Chips, Beziehungstyp ändern, Duplikat-Meldung', 
 
   const input = page.locator('.motiv-panel .motiv-trigger-input');
   await input.fill('Regen, Fluss,');
-  await expect(page.locator('.motiv-panel .motiv-trigger-chip')).toHaveCount(2);
+  await expect(page.locator('.motiv-panel .chip')).toHaveCount(2);
   await input.fill('ertrinken'); // nicht mit Enter bestätigt
 
   const result = await page.evaluate(async () => {

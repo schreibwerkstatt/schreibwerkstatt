@@ -1,0 +1,44 @@
+/* Status-Banner — DESIGN.md «Status-Banner». EINE Optik fuer jeden
+   Hinweisstreifen ueber einem Inhalt: Konflikt/Entwurf/Presence im Notebook-
+   Editor, LanguageTool-Erweiterung, Ladefehler der Buch-Uebersicht, Such-
+   Vorschlag, Speichern/Fehler-Banner der Admin-Formulare.
+
+   Die Variante traegt die Bedeutung, nicht das Feature:
+     --ok      geklappt                 (--color-ok-bg / -text)
+     --warn    lief, aber beachten      (--color-warn-bg / -text)
+     --err     schiefgegangen / Konflikt (--color-err-bg / -text)
+     --info    Hinweis, Vorschlag        (--color-accent-soft / -text)
+     --neutral beilaeufig                (--color-neutral-bg / --color-muted)
+   Flaechen kommen aus den kontrastgeprueften -bg-Tokens, der Rand ist der
+   Schriftton mit 40 % Deckung. Kinder: `__text` (waechst, schiebt
+   Knoepfe nach rechts), `__title` (fett, eigene Zeile). Die Feature-Klasse
+   daneben traegt nur Abstand nach aussen (margin) und eigene Kinder (Icon). */
+
+@layer components {
+
+  .status-banner {
+    --status-banner-hue: var(--color-accent-text);
+    --status-banner-bg: var(--color-accent-soft);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid color-mix(in srgb, var(--status-banner-hue) 40%, transparent);
+    border-radius: var(--radius-none);
+    background: var(--status-banner-bg);
+    color: var(--status-banner-hue);
+    font-size: var(--font-size-sm);
+    line-height: var(--lh-base);
+  }
+  .status-banner--ok      { --status-banner-hue: var(--color-ok-text);   --status-banner-bg: var(--color-ok-bg); }
+  .status-banner--warn    { --status-banner-hue: var(--color-warn-text); --status-banner-bg: var(--color-warn-bg); }
+  .status-banner--err     { --status-banner-hue: var(--color-err-text);  --status-banner-bg: var(--color-err-bg); }
+  .status-banner--info    { --status-banner-hue: var(--color-accent-text); --status-banner-bg: var(--color-accent-soft); }
+  .status-banner--neutral { --status-banner-hue: var(--color-muted);     --status-banner-bg: var(--color-neutral-bg); }
+
+  .status-banner > .icon { flex: none; }
+  .status-banner__text { flex: 1 1 auto; min-width: 0; }
+  .status-banner__title { display: block; font-weight: var(--fw-semibold); margin-bottom: var(--space-2xs); }
+
+}

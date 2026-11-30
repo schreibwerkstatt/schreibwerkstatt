@@ -76,7 +76,7 @@
   vertical-align: baseline;
 }
 .buchlandkarte-table th {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--color-muted);
   white-space: nowrap;
 }
@@ -107,7 +107,7 @@
   cursor: pointer;
 }
 .buchlandkarte-focus-btn:hover { text-decoration: underline dotted; }
-.buchlandkarte-focus-btn[aria-pressed="true"] { font-weight: 600; }
+.buchlandkarte-focus-btn[aria-pressed="true"] { font-weight: var(--fw-semibold); }
 .buchlandkarte-table tbody tr.buchlandkarte-row--focus { background: var(--color-hover); }
 
 /* Teilungsbefund unter dem Kapitelnamen. */
@@ -189,7 +189,7 @@
   padding: var(--space-sm) 0;
   border-bottom: 1px solid var(--color-border);
 }
-.buchlandkarte-axis-title { font-weight: 600; font-size: var(--font-size-sm); }
+.buchlandkarte-axis-title { font-weight: var(--fw-semibold); font-size: var(--font-size-sm); }
 .buchlandkarte-axis-diff {
   font-size: var(--font-size-sm);
   color: var(--color-muted);

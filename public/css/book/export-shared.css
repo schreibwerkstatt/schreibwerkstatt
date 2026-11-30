@@ -94,38 +94,7 @@
 }
 
 /* === Chip-Reihe (Multi-Select-Auswahl als entfernbare Tags) === */
-.export-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2xs);
-  margin-top: var(--space-2xs);
-}
-.export-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2xs);
-  padding: var(--space-2xs) var(--space-xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-xs);
-  line-height: 1.4;
-}
-.export-chip-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border: none;
-  background: transparent;
-  color: var(--color-muted);
-  cursor: pointer;
-  padding: 0;
-  line-height: 1;
-}
-.export-chip-remove:hover { color: var(--color-text); }
+.export-chip-row { margin-top: var(--space-2xs); }
 
 /* === Mobile === */
 @media (max-width: 640px) {

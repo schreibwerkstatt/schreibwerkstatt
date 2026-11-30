@@ -65,7 +65,7 @@ test.describe('Kartenwechsel-Indikator', () => {
     });
     expect(pseudo.spinner.content).not.toBe('none');
     expect(pseudo.spinner.position).toBe('sticky');
-    expect(pseudo.spinner.anim).toBe('viewSwitchSpin');
+    expect(pseudo.spinner.anim).toBe('spin');
     expect(pseudo.bar.content).not.toBe('none');
     expect(pseudo.bar.position).toBe('fixed');
     expect(['viewSwitchSlide', 'none']).toContain(pseudo.bar.anim); // 'none' unter reduced-motion

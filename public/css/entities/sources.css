@@ -18,31 +18,17 @@
 
 /* ── Tabelle ──────────────────────────────────────────────────────────────── */
 
-.sources-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
-/* Die Zeilenhoehe diktiert mal die Titel-Spalte (Titel + Container + Archiv-
-   Badge, bis zu drei Zeilen), mal die Aktionsspalte (28 px Icon-Buttons) —
-   darum zentriert jede Zelle vertikal statt oben zu kleben, sonst haengen
-   Jahr, Typ-Tag und Zitier-Badge je nach Zeile auf unterschiedlicher Hoehe. */
-.sources-table th,
-.sources-table td {
-  padding: var(--space-xs) var(--space-sm);
-  text-align: left;
-  vertical-align: middle;
-  border-bottom: var(--border-thin) solid var(--color-border);
-}
-/* Chevron-Platzreservierung aus `.sortable-th` (0,1,0) muss die th-Default-Regel
-   darueber (0,1,1) schlagen, sonst laeuft der Sortier-Chevron in kurze
-   Header-Labels („Jahr") hinein. Specificity 0,2,1 gewinnt. */
-.sources-table th.sortable-th { padding-right: calc(var(--space-md) + var(--space-14)); }
+/* Grundform aus .data-table (components/data-table.css); Abweichung: dichtere
+   Zeilen, weil die Liste lang ist (Chevron-Reserve der sortable-th bleibt dort). */
+.sources-table td { padding: var(--space-xs) var(--space-sm); }
 
-.sources-table tbody tr:hover { background: var(--color-tag-bg); }
+@media (hover: hover) {
+  .sources-table tbody tr:hover { background: var(--color-hover); }
+}
 
-.sources-row--archived { opacity: var(--opacity-hint); }
-.sources-row--active { box-shadow: inset 3px 0 0 var(--card-accent); }
+.sources-row--archived { opacity: var(--opacity-disabled); }
+/* Geoeffnete Zeile: Flaeche wie .entity-row--selected, dazu die Akzentkante. */
+.sources-row--active { background: var(--color-hover); box-shadow: inset 3px 0 0 var(--card-accent); }
 
 /* Kurzes Hervorheben beim Sprung aus dem Quellen-Tab des Referenz-Slots.
    Hintergrund statt box-shadow: eine <tr> hat keine eigene Box fuer den Schatten
@@ -51,7 +37,7 @@
   0%, 100% { background: transparent; }
   20%, 65% { background: var(--color-tag-bg); }
 }
-.sources-row--flash { animation: sourcesRowFlash 1.6s ease; }
+.sources-row--flash { animation: sourcesRowFlash var(--duration-flash) ease; }
 
 .sources-cell-author { white-space: nowrap; }
 

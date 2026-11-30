@@ -37,7 +37,7 @@
 .admin-backup-meta dt {
   font-size: var(--font-size-mini);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
 }
 .admin-backup-meta dd {

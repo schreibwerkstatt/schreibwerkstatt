@@ -38,7 +38,7 @@
   font-weight: var(--fw-semibold);
   font-size: var(--font-em-85);
   cursor: pointer;
-  transition: background-color 0.08s ease;
+  transition: background-color var(--duration-fast) ease;
 }
 .sidebar-calendar-today:hover {
   background: var(--color-accent-soft);
@@ -56,7 +56,7 @@
   font-weight: var(--fw-semibold);
   color: var(--color-muted);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--tracking-caps);
 }
 
 .sidebar-calendar-weekday {
@@ -85,7 +85,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 0.08s ease, border-color 0.08s ease;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
 }
 
 .sidebar-calendar-day--out {

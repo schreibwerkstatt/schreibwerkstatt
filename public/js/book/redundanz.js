@@ -251,9 +251,9 @@ export const redundanzMethods = {
   // wie die Bänder der Karte: ab „streng" kräftig, ab „mittel" mittel.
   redundanzScoreClass(score) {
     const t = this._redundanzBands();
-    if (score >= t.strict) return 'redundanz-score--high';
-    if (score >= t.medium) return 'redundanz-score--mid';
-    return 'redundanz-score--low';
+    if (score >= t.strict) return 'badge-err';
+    if (score >= t.medium) return 'badge-warn';
+    return 'badge-ok';
   },
 
   // Passage auf- und zuklappen (key = Paar + Seite a/b).

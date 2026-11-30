@@ -98,31 +98,8 @@
   padding: var(--space-sm) 0 var(--space-xs);
 }
 
-/* Trigger-Begriffe als entfernbare Chips (Werte, keine Verweise → kein entity-ref). */
-.motiv-trigger-chips { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
-.motiv-trigger-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-tag-bg);
-  color: var(--color-tag-text);
-  font-size: var(--font-size-xs);
-}
-.motiv-trigger-chip-text { min-width: 0; }
-.motiv-trigger-chip-remove {
-  display: inline-flex;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-.motiv-trigger-chip-remove:hover { color: var(--color-text); }
-.motiv-trigger-chip-remove .icon { width: 12px; height: 12px; }
+/* Trigger-Begriffe: .chip-row/.chip/.chip-remove (components/chip.css) —
+   Werte, keine Verweise, darum kein entity-ref. */
 
 /* Fundstellen: Leiste (Quellen-Filter + Einzel-Scan), Gruppen je Kapitel. */
 .motiv-occ-toolbar { display: flex; align-items: center; gap: var(--space-2xs); flex-wrap: wrap; }

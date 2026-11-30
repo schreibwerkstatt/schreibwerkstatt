@@ -87,7 +87,7 @@
               :aria-pressed="$store.catalogUi.kontinuitaetFilters.schwere === '' ? 'true' : 'false'"
               @click="$store.catalogUi.kontinuitaetFilters.schwere = ''">
         <span x-text="$app.t('common.all')"></span>
-        <span class="tabs-btn-count" x-text="kontinuitaetSeverityCounts().all"></span>
+        <span class="count-badge tabs-btn-count" x-text="kontinuitaetSeverityCounts().all"></span>
       </button>
       <!-- Aktiver Tab bleibt klickbar (abwählen), auch wenn er gerade 0 zählt. -->
       <template x-for="sev in ['kritisch','mittel','niedrig']" :key="sev">
@@ -97,7 +97,7 @@
                 :disabled="kontinuitaetSeverityCounts()[sev] === 0 && $store.catalogUi.kontinuitaetFilters.schwere !== sev"
                 @click="$store.catalogUi.kontinuitaetFilters.schwere = $store.catalogUi.kontinuitaetFilters.schwere === sev ? '' : sev">
           <span x-text="$app.t('kontinuitaet.severity.' + sev)"></span>
-          <span class="tabs-btn-count" x-text="kontinuitaetSeverityCounts()[sev]"></span>
+          <span class="count-badge tabs-btn-count" x-text="kontinuitaetSeverityCounts()[sev]"></span>
         </button>
       </template>
     </div>
@@ -120,7 +120,7 @@
               :data-tip="$app.t('kontinuitaet.missing.tip')"
               @click="kontinuitaetToggleFokusMissing()">
         <span x-text="$app.t('kontinuitaet.status.missing')"></span>
-        <span class="tabs-btn-count" x-text="kontinuitaetMissingIssues().length"></span>
+        <span class="count-badge tabs-btn-count" x-text="kontinuitaetMissingIssues().length"></span>
       </button>
     </div>
     <!-- Ansichts-Menue (Erledigte / «Kein Fehler» / Verworfene), Eintraege aus

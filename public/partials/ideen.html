@@ -15,7 +15,7 @@
       <div class="card-subline"
            x-text="$app.ideenScope === 'chapter' ? $app.t('ideen.chatNoteChapter') : $app.t('ideen.chatNote')"></div>
     </div>
-    <button type="button" class="btn-card-close" @click="$app.showIdeenCard = false" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
 
   <div x-show="errorMessage" class="card-status card-status--error" x-text="errorMessage"></div>
@@ -102,7 +102,7 @@
         <template x-for="idee in offeneIdeen()" :key="idee.id">
           <div class="idee-item" :class="{'idee-item--moving': movingId === idee.id}" :data-idee-id="idee.id"
                @contextmenu="if (!busy && editingId !== idee.id && movingId !== idee.id) openMenu($event, idee)" x-long-press>
-            <div class="idee-status-badge" :class="'idee-status-badge--' + ideeStatus(idee)"
+            <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
                  x-text="statusLabel(ideeStatus(idee))"></div>
             <div class="idee-menu" x-show="editingId !== idee.id && movingId !== idee.id">
               <button type="button"
@@ -207,7 +207,7 @@
         <template x-for="idee in abgeschlosseneIdeen()" :key="idee.id">
           <div class="idee-item idee-item--erledigt" :data-idee-id="idee.id"
                @contextmenu="if (!busy) openMenu($event, idee)" x-long-press>
-            <div class="idee-status-badge" :class="'idee-status-badge--' + ideeStatus(idee)"
+            <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
                  x-text="statusLabel(ideeStatus(idee))"></div>
             <div class="idee-menu">
               <button type="button"

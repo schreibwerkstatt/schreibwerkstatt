@@ -61,11 +61,11 @@
               <!-- Eingetragene Repetitionen als entfernbare Chips; hinzufügen nur Klassen,
                    die der gewählte Weg durchläuft. Eine, die nach einem Wegwechsel nicht
                    mehr passt, bleibt sichtbar markiert, bis sie entfernt ist. -->
-              <div class="export-chip-row" x-show="(figurSchulDraft.repetitionen || []).length">
+              <div class="chip-row export-chip-row" x-show="(figurSchulDraft.repetitionen || []).length">
                 <template x-for="r in (figurSchulDraft.repetitionen || [])" :key="r.stufe + ':' + r.klasse">
-                  <span class="export-chip" :class="{ 'figur-schule-rep--ungueltig': figurSchulRepUngueltig(r) }">
+                  <span class="chip" :class="{ 'figur-schule-rep--ungueltig': figurSchulRepUngueltig(r) }">
                     <span x-text="figurSchulRepLabel(r)"></span>
-                    <button type="button" class="export-chip-remove" :aria-label="$app.t('common.remove')"
+                    <button type="button" class="chip-remove" :aria-label="$app.t('common.remove')"
                             @click="removeFigurSchulRepetition(r)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                   </span>
                 </template>

@@ -13,7 +13,7 @@
       <template x-for="tab in tabs" :key="tab">
         <button class="tabs-btn" x-bind="tabBtn(tab)">
           <span x-text="$app.t('help.tab.' + tab)"></span>
-          <span class="tabs-btn-count help-tab-new"
+          <span class="count-badge tabs-btn-count help-tab-new"
                 x-show="tab === 'changelog' && isNewRelease($store.shell.changelogLatest)"
                 x-text="$app.t('changelog.newBadge')"></span>
         </button>

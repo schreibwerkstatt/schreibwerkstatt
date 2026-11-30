@@ -100,7 +100,7 @@
   font-size: var(--font-size-micro);
   font-weight: var(--fw-semibold);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-caps-wide);
   color: var(--color-muted);
 }
 .palette-item {
@@ -126,15 +126,6 @@
 .palette-item-label {
   font-size: var(--font-size-sm);
   font-weight: var(--fw-medium);
-}
-.palette-item-badge {
-  font-size: var(--font-size-mini);
-  font-weight: var(--fw-medium);
-  padding: var(--space-1) var(--space-2xs);
-  border-radius: var(--radius-none);
-  background: var(--color-accent-soft);
-  color: var(--color-accent-text);
-  white-space: nowrap;
 }
 .palette-item-desc {
   font-size: var(--font-size-xs);

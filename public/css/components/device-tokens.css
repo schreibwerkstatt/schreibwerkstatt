@@ -12,6 +12,7 @@
 .device-tokens-reveal {
   display: grid;
   gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
 }
 
 .device-tokens-reveal-row {

@@ -5,13 +5,13 @@
      Ein-Abschnitt-Kapitels. `.prevent`, weil die zweite Stelle in einem Link
      steht — sonst navigierte der Klick mit. -->
 <span x-show="$store.badges.chapterIdeenCounts[item.id] > 0"
-      class="ideen-count-badge internal-link" tabindex="-1"
+      class="count-badge count-badge--outline ideen-count-badge internal-link" tabindex="-1"
       @click.stop.prevent="openIdeenForChapter(item.id)"
       x-text="$store.badges.chapterIdeenCounts[item.id]"
       :data-tip="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"
       :aria-label="t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[item.id] })"></span>
 <span x-show="$store.badges.chapterRechercheCounts[item.id] > 0"
-      class="recherche-count-badge internal-link" tabindex="-1"
+      class="count-badge count-badge--outline recherche-count-badge internal-link" tabindex="-1"
       @click.stop.prevent="openRechercheForChapter(item.id)"
       x-text="$store.badges.chapterRechercheCounts[item.id]"
       :data-tip="t('recherche.openCountTitle', { n: $store.badges.chapterRechercheCounts[item.id] })"

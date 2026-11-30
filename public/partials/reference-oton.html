@@ -14,7 +14,7 @@
      O-Ton soll. -->
 <div class="reference-oton" x-show="refIsTranscript(row) && refIvOpenId === row.id" x-cloak>
   <div x-show="refIvLoading" x-skeleton="4" x-cloak></div>
-  <div class="search-status search-status--error" x-show="refIvError" x-text="refIvError"></div>
+  <div class="card-status card-status--error" x-show="refIvError" x-text="refIvError"></div>
   <template x-if="!refIvLoading && !refIvError && refIvSegments.length === 0">
     <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('interview.noTranscript')"></div>
   </template>

@@ -1,0 +1,84 @@
+/* Chips — DESIGN.md «Chips (.chip, .filter-chip)». Zwei Arten, je EINE Optik:
+
+   .chip + .chip-remove   gesetzter Wert mit Entfernen-Knopf (Schlagwort,
+                          ausgewaehltes Kapitel/Buch im Export, Nutzer-Filter,
+                          Trigger-Begriff, Wiederholung). Reihe: .chip-row.
+   .filter-chip           Umschalter in einer Filter-/Kontextreihe (Treffer-Art
+                          der Suche, Kontext eines Chats, Rueckblick-Achse);
+                          aktiv = `.filter-chip--active` bzw. aria-pressed.
+
+   Verweise auf Buch-Objekte sind KEINE Chips, sondern `x-entity-ref`.
+   Feature-Klassen daneben tragen nur Layout (Abstand der Reihe, Zustand wie
+   «ungueltig»), keine eigene Flaeche. */
+
+@layer components {
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    max-width: 100%;
+    padding: var(--space-2xs) var(--space-xs);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-none);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--font-size-xs);
+    line-height: var(--lh-base);
+  }
+  .chip-text { min-width: 0; }
+
+  .chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-muted);
+    cursor: pointer;
+    line-height: 1;
+  }
+  .chip-remove:hover,
+  .chip-remove:focus-visible { color: var(--color-text); background: transparent; }
+  .chip-remove > .icon { width: 12px; height: 12px; }
+
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    /* Klickziel, kein Inline-Tag: Badge-Polster statt der dichten Tag-Masse. */
+    padding: var(--pad-badge);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-none);
+    background: transparent;
+    color: var(--color-muted);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    line-height: var(--lh-base);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .filter-chip:hover:not(:disabled) { color: var(--color-text); background: var(--color-hover); }
+  /* Am Deckel einer Mehrfachauswahl gesperrt, nicht ignoriert. */
+  .filter-chip:disabled { opacity: var(--opacity-hint); cursor: not-allowed; }
+  .filter-chip:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+  /* Aktiv wie das gewaehlte Segment im .seg-toggle (seg-toggle.css). */
+  .filter-chip--active,
+  .filter-chip[aria-pressed="true"] {
+    background: var(--color-tag-bg);
+    border-color: var(--color-accent);
+    color: var(--color-accent-text);
+    font-weight: var(--fw-semibold);
+  }
+
+}

@@ -106,11 +106,25 @@ export function createCommentRail(cfg) {
     _railCancelSchedule() { cancelSchedule(this); },
     _railInvalidateLoad() { this[K.loadingBookId] = null; },
 
+    // Laufnummer der Lade-Anfragen: nur die zuletzt gestartete darf schreiben.
+    // Unter Last kommt eine ältere Antwort nach einer neueren zurück; ein
+    // Vorschlags-Entscheid erhöht sie ebenfalls, weil ein vor seinem PATCH
+    // gestartetes Laden den alten Zustand trägt. Nicht reaktiv, nur Zähler.
+    _railBumpLoadSeq() { this._railLoadSeq = (this._railLoadSeq || 0) + 1; return this._railLoadSeq; },
+
+    // Zustand an die AKTUELLE Zeile schreiben (per id), nicht an das beim Klick
+    // gegriffene Objekt — ein Neuladen dazwischen ersetzt die Zeilen-Objekte.
+    _railPatchRow(root, patch) {
+      Object.assign(root, patch);
+      for (const row of this[K.comments] || []) if (row !== root && row.id === root.id) Object.assign(row, patch);
+    },
+
     // Buch-Kommentare laden (alle Links des Owners zum Buch) + auflösen.
     async _railLoad(bookId) {
       const id = bookId || Alpine.store('nav').selectedBookId;
       if (!id) { this[K.loadingBookId] = null; this[K.comments] = []; this[K.threads] = []; return; }
       this[K.loadingBookId] = id;
+      const seq = this._railBumpLoadSeq();
       let rows;
       try {
         rows = await fetchJson(`/share/api/book-comments/${encodeURIComponent(id)}`);
@@ -119,7 +133,7 @@ export function createCommentRail(cfg) {
       }
       // Buch in der Zwischenzeit gewechselt oder Karte zurückgesetzt? Verwerfen —
       // auch im Fehlerfall, sonst leert ein später Fehler die Liste des neuen Buchs.
-      if (this[K.loadingBookId] !== id) return;
+      if (this[K.loadingBookId] !== id || seq !== this._railLoadSeq) return;
       this[K.comments] = Array.isArray(rows) ? rows : [];
       this._railSchedule();
     },
@@ -413,7 +427,8 @@ export function createCommentRail(cfg) {
       this[K.savingResolve] = comment.id;
       try {
         await sendJson(`/share/api/comments/${comment.id}/resolve`, 'PATCH', { resolved });
-        comment.resolved_at = resolved ? new Date().toISOString() : null;
+        this._railBumpLoadSeq();
+        this._railPatchRow(comment, { resolved_at: resolved ? new Date().toISOString() : null });
         // Neu auflösen: erledigte Stellen verlieren ihr Highlight, und der
         // Status-Filter (offen/erledigt) blendet den Thread ggf. aus.
         this._railRecompute();
@@ -473,13 +488,14 @@ export function createCommentRail(cfg) {
             reportError(already ? 'share.comments.suggestion.failed' : 'share.comments.suggestion.statusFailed', e);
             return;
           }
-          root.suggestion_state = 'accepted';
-          if (!root.resolved_at) root.resolved_at = new Date().toISOString();
+          this._railBumpLoadSeq();
+          this._railPatchRow(root, { suggestion_state: 'accepted', resolved_at: root.resolved_at || new Date().toISOString() });
           app?.setStatus?.(app.t(already ? 'share.comments.suggestion.alreadyApplied' : 'share.comments.suggestion.applied'), false, 4000);
         } else {
           const state = decision === 'reject' ? 'rejected' : 'open';
           await sendJson(`/share/api/comments/${root.id}/suggestion`, 'PATCH', { state });
-          root.suggestion_state = state;
+          this._railBumpLoadSeq();
+          this._railPatchRow(root, { suggestion_state: state });
         }
         this._railRecompute();
         app?.refreshShareCommentCounts?.();

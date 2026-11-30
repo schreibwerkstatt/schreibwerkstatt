@@ -65,20 +65,6 @@ html.revision-viewer-open {
   font-size: var(--font-size-sm, 0.875rem);
   color: var(--color-muted);
 }
-.revision-viewer__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--font-size-xl);
-  line-height: 1;
-  background: transparent;
-  border: 0;
-  color: var(--color-text);
-  cursor: pointer;
-  padding: 0.2rem 0.55rem;
-  border-radius: var(--radius-none);
-}
-.revision-viewer__close:hover { background: var(--color-hover); }
 
 /* Wrapper der tabs-Komponente (Tab-Leiste + Body): keine eigene Box, damit
    Leiste und Body direkte Flex-Kinder des Dialogs bleiben. */

@@ -15,7 +15,7 @@
 @media (hover: hover) {
   .hover-reveal {
     opacity: 0;
-    transition: opacity var(--transition-base, 0.12s ease);
+    transition: opacity var(--transition-base, var(--duration-base) ease);
   }
   .hover-reveal-host:hover .hover-reveal,
   .hover-reveal-host:focus-within .hover-reveal,

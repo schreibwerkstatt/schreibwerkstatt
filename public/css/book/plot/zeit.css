@@ -5,25 +5,10 @@
 
 @layer components {
 
-  /* Befund-Plakette: Ton aus der geteilten Befund-Zuordnung
-     (utils/befund-severity.js → kritisch | mittel | niedrig). */
+  /* Befund-Plakette: Ton aus der Severity-Skala (`.severity-soft--<stufe>` in
+     entities/entity-list.css, Stufe aus utils/befund-severity.js). */
   .plot-beat-timecheck { cursor: default; }
   .plot-beat-timecheck .icon { width: 11px; height: 11px; }
-  .plot-beat-timecheck--kritisch {
-    color: var(--color-schwach-text);
-    border-color: color-mix(in oklch, var(--color-schwach) 45%, transparent);
-    background: color-mix(in oklch, var(--color-schwach) 14%, transparent);
-  }
-  .plot-beat-timecheck--mittel {
-    color: var(--color-mittel-text);
-    border-color: color-mix(in oklch, var(--color-mittel) 45%, transparent);
-    background: color-mix(in oklch, var(--color-mittel) 14%, transparent);
-  }
-  .plot-beat-timecheck--niedrig {
-    color: var(--color-tag-text);
-    border-color: var(--color-border);
-    background: var(--color-tag-bg);
-  }
 
   /* Freitext, den der Parser nicht versteht: gestrichelt statt Warnfarbe — eine
      unverstandene Angabe ist ungeprüft, kein Fehler. */

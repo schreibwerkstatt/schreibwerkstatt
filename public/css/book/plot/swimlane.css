@@ -31,20 +31,6 @@
     background: var(--color-card-bg);
     color: var(--color-text);
   }
-  .plot-thread-add-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2xs);
-    padding: var(--space-2xs) var(--space-xs);
-    border: 1px dashed var(--color-border);
-    border-radius: var(--radius-none);
-    background: transparent;
-    color: var(--color-muted);
-    font-size: var(--font-size-xs);
-    cursor: pointer;
-  }
-  .plot-thread-add-btn:hover { border-color: var(--card-accent); color: var(--color-text); }
-  .plot-thread-add-btn .icon { width: 14px; height: 14px; }
 
   /* ── Grid-Container ─────────────────────────────────────────────────────── */
   .plot-swimlane {
@@ -121,21 +107,16 @@
   /* ── Akt-Kopf (Kopfzeile) — nutzt .plot-column-title/-input/-actions ────── */
   .plot-swim-acthead {
     --col-accent: var(--card-accent);
+    --board-col-accent: var(--col-accent);
     flex: 0 0 var(--cell-w);
     width: var(--cell-w);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2xs) var(--space-xs);
-    padding-bottom: var(--space-xs);
-    border-bottom: 2px solid var(--col-accent);
   }
   /* Swatch + Titel teilen die erste Zeile (Titel nimmt die volle Restbreite →
      bleibt lesbar auf einer Zeile), die Icons rutschen auf eine eigene Zeile
      darunter. */
   .plot-swim-acthead .plot-column-actions { flex: 1 0 100%; }
   /* Archivierter Akt im Raster: gedämpft wie die Spalte im flachen Board. */
-  .plot-swim-acthead--archiviert { opacity: 0.72; }
+  .plot-swim-acthead--archiviert { opacity: var(--opacity-strong); }
   .plot-swim-acthead--archiviert:hover,
   .plot-swim-acthead--archiviert:focus-within { opacity: 1; }
 
@@ -211,7 +192,7 @@
      components/board-dnd.css (.board-dnd-zone an .plot-beats) — auch eine
      leere, die im Ruhezustand oben auf 0 kollabiert. */
   .plot-swim-cell-foot { display: flex; gap: var(--space-2xs); }
-  /* Kompakte Icon-Add-/Brainstorm-Buttons in der Zelle (Basis: .plot-add-beat-btn). */
+  /* Kompakte Icon-Add-/Brainstorm-Buttons in der Zelle (Basis: .btn-add). */
   .plot-add-beat-btn--cell { flex: 1 1 auto; width: auto; padding: var(--space-2xs); }
 
   /* ── Akt scoped hinzufügen (Kopfzeile, geteilt bzw. strang-eigen) ─────────── */

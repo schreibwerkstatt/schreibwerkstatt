@@ -9,7 +9,7 @@
              role=button die Listen-Semantik weg. -->
         <li><div class="overview-recent-item internal-link" @click="$app.selectPage(p)" :data-tip="$app.pageStatusTooltip(p).join(' · ')">
           <span class="overview-recent-name">
-            <span class="page-status-dot" :class="'page-status-' + $app.pageStatus(p)"></span>
+            <span class="dot page-status-dot" :class="$app.pageStatus(p) === 'none' ? 'dot--empty' : 'page-status-' + $app.pageStatus(p)"></span>
             <span x-text="p.name"></span>
           </span>
           <span class="overview-recent-meta">

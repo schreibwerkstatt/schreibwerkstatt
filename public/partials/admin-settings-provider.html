@@ -8,7 +8,7 @@
         <template x-for="p in tabs" :key="p">
           <button class="tabs-btn" x-bind="tabBtn(p)">
             <span x-text="$app.t('admin.settings.section.' + p)"></span>
-            <span x-show="adminSettingsForm['ai.provider'] === p" class="admin-settings-active-badge" x-text="$app.t('admin.settings.provider.active')"></span>
+            <span x-show="adminSettingsForm['ai.provider'] === p" class="badge badge-info admin-settings-active-badge" x-text="$app.t('admin.settings.provider.active')"></span>
           </button>
         </template>
       </div>
@@ -27,7 +27,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.claude.effortTitle')"></span>
-            <span class="admin-settings-active-badge" x-show="adminClaudeEffortChangedCount() > 0"
+            <span class="badge badge-info admin-settings-active-badge" x-show="adminClaudeEffortChangedCount() > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminClaudeEffortChangedCount() })"></span>
           </button>
           <div x-bind="panel" x-cloak>
@@ -57,7 +57,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.claude.advancedTitle')"></span>
-            <span class="admin-settings-active-badge" x-show="adminClaudeOverrideCount() > 0"
+            <span class="badge badge-info admin-settings-active-badge" x-show="adminClaudeOverrideCount() > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminClaudeOverrideCount() })"></span>
           </button>
           <div x-bind="panel" x-cloak>

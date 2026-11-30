@@ -84,7 +84,7 @@
     background: var(--card-accent-share, var(--color-accent));
     transform: scaleX(1.4);
   }
-  .book-editor-comment-marker--resolved { opacity: 0.45; }
+  .book-editor-comment-marker--resolved { opacity: var(--opacity-muted); }
   .book-editor-comment-marker--changed {
     background: color-mix(in srgb, var(--color-warn-text) 55%, transparent);
   }
@@ -188,7 +188,7 @@
   .book-editor-outline-title {
     font-size: var(--font-size-xs);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--tracking-caps-wide);
     color: var(--color-muted);
     margin-block-end: var(--space-sm);
     padding-inline-start: var(--space-xs);
@@ -283,25 +283,19 @@
     flex: 1;
     min-width: 0;
   }
-  .book-editor-outline-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: transparent;
-    flex-shrink: 0;
-  }
+  .book-editor-outline-dot { --dot-color: transparent; }
   .book-editor-outline-page--dirty .book-editor-outline-dot {
-    background: var(--card-accent, currentColor);
+    --dot-color: var(--card-accent, currentColor);
   }
   .book-editor-outline-page--saving .book-editor-outline-dot {
-    background: var(--color-muted);
-    animation: book-editor-pulse 1.4s ease-in-out infinite;
+    --dot-color: var(--color-muted);
+    animation: book-editor-pulse var(--duration-pulse) ease-in-out infinite;
   }
   .book-editor-outline-page--saved .book-editor-outline-dot {
-    background: var(--color-success);
+    --dot-color: var(--color-success);
   }
   .book-editor-outline-page--error .book-editor-outline-dot {
-    background: var(--color-err-text);
+    --dot-color: var(--color-err-text);
   }
 
   @keyframes book-editor-pulse {
@@ -369,7 +363,7 @@
     border-radius: 0;
     margin-block: var(--space-md) 0;
     position: relative;
-    transition: background 0.15s ease;
+    transition: background var(--duration-slow) ease;
   }
   .book-editor-page-card::before {
     content: "";
@@ -377,7 +371,7 @@
     inset: 0 auto 0 calc(-1 * var(--space-md));
     width: 2px;
     background: transparent;
-    transition: background 0.15s ease;
+    transition: background var(--duration-slow) ease;
   }
   .book-editor-page-card--active::before {
     background: var(--card-accent, currentColor);
@@ -529,7 +523,6 @@
   .book-editor-counter--saving { color: var(--color-muted); font-style: italic; }
   .book-editor-counter--clean { color: var(--color-muted); }
 
-  .book-editor-load-error { color: var(--color-err-text); }
 
   /* ─ Find-Bar ───────────────────────────────────────────────────────────
      Sticky am unteren Viewport-Rand. */
@@ -573,43 +566,9 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .book-editor-find-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-xs) var(--space-sm);
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    color: var(--color-text);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-    font-size: var(--font-size-sm);
-    font-family: var(--font-sans);
-  }
-  .book-editor-find-btn:hover:not(:disabled) {
-    background: var(--color-bg);
-    border-color: var(--card-accent, var(--color-border));
-  }
-  .book-editor-find-btn:disabled { opacity: var(--opacity-hint); cursor: default; }
-  .book-editor-find-btn--active {
-    background: color-mix(in srgb, var(--card-accent, currentColor) 18%, var(--color-surface));
-    border-color: var(--card-accent, currentColor);
-    color: var(--card-accent, currentColor);
-  }
-  .book-editor-find-btn--text { min-width: 6em; }
-  .book-editor-find-close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin-inline-start: auto;
-    padding: var(--space-xs) var(--space-sm);
-    border: none;
-    background: transparent;
-    color: var(--color-muted);
-    cursor: pointer;
-    font-size: var(--font-size-md);
-  }
-  .book-editor-find-close:hover { color: var(--color-text); }
+  /* Knoepfe: .find-btn (components/find-btn.css), dieselbe Optik wie im Notebook-Editor. */
+  .book-editor-find .find-btn--text { min-width: 6em; }
+  .book-editor-find-close { margin-inline-start: auto; --close-pad: var(--space-xs) var(--space-sm); }
 
   /* ── Vollbild: ganze Karte nimmt den Viewport; Outline, Stream und (falls
        aktiv) Kommentar-Leiste verbreitern sich, um den Platz zu nutzen.
@@ -654,6 +613,6 @@
    nicht Karten-bezogen. */
 @media (max-width: 600px) {
   .book-editor-find { width: calc(100vw - 24px); right: 12px; bottom: 12px; }
-  .book-editor-find-btn--text { min-width: auto; }
+  .book-editor-find .find-btn--text { min-width: auto; }
 }
 }

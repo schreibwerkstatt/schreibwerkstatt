@@ -70,11 +70,11 @@
               <div :aria-labelledby="$id('fld')" x-data="combobox({ placeholder: $app.t('pdfExport.chapter.unnumberedPick'), multiple: true })"
                    x-modelable="value" x-model="activeProfile.config.chapter.unnumberedChapterIds"
                    x-effect="options = unnumberedChapterPickOptions()"></div>
-              <div class="export-chip-row" x-show="unnumberedChapterChips().length">
+              <div class="chip-row export-chip-row" x-show="unnumberedChapterChips().length">
                 <template x-for="chip in unnumberedChapterChips()" :key="chip.id">
-                  <span class="export-chip">
+                  <span class="chip">
                     <span x-text="chip.label"></span>
-                    <button type="button" class="export-chip-remove"
+                    <button type="button" class="chip-remove"
                             :aria-label="$app.t('common.remove')"
                             @click="removeUnnumberedChapter(chip.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                   </span>

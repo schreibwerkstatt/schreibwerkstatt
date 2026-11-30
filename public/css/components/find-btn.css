@@ -1,0 +1,34 @@
+/* Knoepfe der Suchen/Ersetzen-Leiste — EINE Optik fuer Notebook-Editor
+   (editor-find.html) und Bucheditor (book-editor.html): transparent, eckig,
+   duenner Rahmen. Leisten-Layout bleibt je Editor in seiner Datei
+   (editor/notebook/find-replace.css bzw. editor/book/book-editor.css).
+   `--toggle` = Option an/aus (Gross/Klein, ganzes Wort), `--active` = Option
+   an, `--text` = Knopf mit Beschriftung (Ersetzen, Alle ersetzen). */
+@layer components {
+
+.find-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-none);
+  padding: var(--space-3) var(--space-sm);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  font-family: inherit;
+  line-height: var(--lh-tight);
+}
+.find-btn:hover:not(:disabled) { background: var(--color-hover); }
+.find-btn:active:not(:disabled) { background: var(--color-hover-strong); }
+.find-btn:disabled { opacity: var(--opacity-hint); cursor: default; }
+.find-btn--toggle { min-width: 28px; }
+.find-btn--active {
+  background: var(--color-hover-strong);
+  border-color: var(--color-accent);
+}
+.find-btn--text { padding: var(--space-3) var(--space-10); }
+
+}

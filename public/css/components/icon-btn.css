@@ -54,7 +54,7 @@
   color: var(--color-text);
 }
 .icon-btn--ghost:disabled {
-  opacity: 0.3;
+  opacity: var(--opacity-faint);
   cursor: not-allowed;
 }
 .icon-btn--ghost.is-active,
@@ -138,6 +138,7 @@
    tests/unit/icon-size-consistency.test.mjs. */
 .icon-btn > .icon,
 .btn-card-close > .icon,
+.btn-close > .icon,
 .job-toast-close > .icon,
 .organizer-delete-btn > .icon,
 .chat-session-delete > .icon,

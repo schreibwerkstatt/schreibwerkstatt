@@ -3,7 +3,7 @@
   <div class="admin-users-panel" x-bind="panel('requests')">
   <div class="card-form-grid" x-show="!adminUsersLoading">
 
-    <div class="admin-users-requests-filter" x-id="['reqStatus']">
+    <div class="filter-bar admin-users-requests-filter" x-id="['reqStatus']">
       <span :id="$id('reqStatus')" x-text="$app.t('admin.users.requests.statusFilter')"></span>
       <div x-data="combobox($app.t('admin.users.requests.statusFilter'))" :aria-labelledby="$id('reqStatus')"
            x-modelable="value" x-model="adminUsersRequestsStatus"

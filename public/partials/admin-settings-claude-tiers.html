@@ -8,7 +8,7 @@
             <button type="button" class="collapsible-toggle" x-bind="trigger">
               <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
               <span class="admin-tier-name" x-text="$app.t('admin.settings.jobTier.tier.' + tier)"></span>
-              <span class="admin-settings-active-badge" x-text="adminTierModelLabel(tier)"></span>
+              <span class="badge badge-info admin-settings-active-badge" x-text="adminTierModelLabel(tier)"></span>
               <span class="admin-tier-count" x-text="$app.tn('admin.settings.claude.tierJobCount', adminTierJobCount(tier))"></span>
             </button>
             <div x-bind="panel" x-cloak>
@@ -34,7 +34,7 @@
           <button type="button" class="collapsible-toggle" x-bind="trigger">
             <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
             <span x-text="$app.t('admin.settings.claude.jobTiersTitle')"></span>
-            <span class="admin-settings-active-badge" x-show="adminJobTierChangedCount() > 0"
+            <span class="badge badge-info admin-settings-active-badge" x-show="adminJobTierChangedCount() > 0"
                   x-text="$app.t('admin.settings.claude.overridesActive', { n: adminJobTierChangedCount() })"></span>
           </button>
           <div x-bind="panel" x-cloak>

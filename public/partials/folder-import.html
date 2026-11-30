@@ -2,8 +2,10 @@
      (nach Ueberschriften-Ebenen zerlegt) oder .swbook-Bundle. -->
 <div class="card card--folderimport" id="folder-import-card" x-data="folderImportCard" x-show="$app.showFolderImportCard" x-cloak>
   <div class="card-header">
-    <span class="card-title" x-text="$app.t('folderImport.title')"></span>
-    <span class="card-subtitle" x-text="$app.t('folderImport.subtitle')"></span>
+    <div class="card-header-titlebar">
+      <span class="card-title" x-text="$app.t('folderImport.title')"></span>
+      <div class="card-subline" x-text="$app.t('folderImport.subtitle')"></div>
+    </div>
   </div>
 
   <div class="folder-import-body" x-show="!jobId">
@@ -75,7 +77,7 @@
       </button>
     </div>
 
-    <div class="folder-import-error" x-show="errorMessage" x-text="errorMessage"></div>
+    <div class="status-banner status-banner--err" x-show="errorMessage" x-text="errorMessage"></div>
 
     <div class="folder-import-help" x-show="importKind === 'diary'">
       <p x-text="$app.t('folderImport.help.line1')"></p>

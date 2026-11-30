@@ -99,7 +99,7 @@ test('Ersetzen springt zum nächsten Treffer, nicht an den Anfang', async ({ pag
   // Ersatz enthält den Suchbegriff: der eingefügte Text darf nicht der nächste
   // Treffer sein — weiter geht es beim alten Treffer 3, jetzt auf Index 5.
   await page.locator('.edit-find-input--replace').fill('EEE');
-  await page.locator('.edit-find .edit-find-btn--text').nth(0).click();
+  await page.locator('.edit-find .find-btn--text').nth(0).click();
   await expect.poll(async () => (await data()).n, { timeout: 5000 }).toBe(before.n + 2);
   expect((await data()).i).toBe(5);
 });

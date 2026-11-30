@@ -78,7 +78,7 @@
     border: none;
     cursor: pointer;
     white-space: nowrap;
-    transition: background-color 140ms ease, color 140ms ease;
+    transition: background-color var(--duration-slow) ease, color var(--duration-slow) ease;
   }
 
   .tabs-btn:not(:last-child) {
@@ -101,7 +101,7 @@
     background: var(--color-primary);
     transform: scaleX(0);
     transform-origin: center;
-    transition: transform 200ms ease, background-color 140ms ease, height 140ms ease;
+    transition: transform var(--duration-medium) ease, background-color var(--duration-slow) ease, height var(--duration-slow) ease;
     pointer-events: none;
   }
 
@@ -135,7 +135,7 @@
   .tabs-btn[aria-disabled="true"] {
     color: var(--color-muted);
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: var(--opacity-disabled);
   }
   .tabs-btn:disabled:hover,
   .tabs-btn[aria-disabled="true"]:hover {
@@ -146,26 +146,9 @@
     transform: scaleX(0);
   }
 
-  /* Count-Badge im Tab (rechts vom Label) — die EINZIGE Zähler-Optik in
-     Reitern; Karten setzen keine eigene `*-tab-count`-Klasse daneben.
-     Mittig zum Label über die Flex-Achse des `.tabs-btn` (align-items:
-     center), nicht über vertical-align; min-width + tabular-nums halten
-     ein-/zweistellige Zahlen gleich breit. */
-  .tabs-btn-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.25rem;
-    margin-left: var(--space-6);
-    padding: 0 var(--space-6);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--font-size-xs);
-    font-weight: var(--fw-semibold);
-    line-height: 1.4;
-    background: var(--color-border);
-    color: var(--color-text);
-    border-radius: var(--radius-none);
-  }
+  /* Zähler im Reiter: `.count-badge.tabs-btn-count` (Optik aus buttons-badges.css);
+     hier nur der aktive/gesperrte Zustand. Karten setzen keine eigene
+     `*-tab-count`-Klasse daneben. */
   .tabs-btn--active .tabs-btn-count,
   .tabs-btn[aria-selected="true"] .tabs-btn-count {
     background: color-mix(in oklab, var(--color-primary) 22%, transparent);
@@ -173,7 +156,7 @@
   }
   .tabs-btn:disabled .tabs-btn-count,
   .tabs-btn[aria-disabled="true"] .tabs-btn-count {
-    opacity: 0.7;
+    opacity: var(--opacity-strong);
   }
 
   /* Scrollable-Variante: die Reihe füllt die Container-Breite statt auf

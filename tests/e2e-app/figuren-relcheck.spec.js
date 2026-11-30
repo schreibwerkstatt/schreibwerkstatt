@@ -78,7 +78,7 @@ test('figuren-relcheck: zwei Väter → Hinweis, Liste, markierte Kante; nach Ko
   await list.locator('.filter-search-input').fill(KIND);
   await list.locator('[data-figid]', { hasText: KIND }).locator('.row-expand').click();
   const edge = card.locator('.figur-beziehung-item').filter({ has: page.locator('.entity-ref', { hasText: BRUDER }) });
-  await expect(edge.locator('.tok-badge', { hasText: 'Mehr als ein Vater oder eine Mutter' })).toBeVisible();
+  await expect(edge.locator('.badge', { hasText: 'Mehr als ein Vater oder eine Mutter' })).toBeVisible();
 
   // Korrektur: falsche Kante weg → Katalog lädt neu, die Prüfung mit.
   const now = await page.evaluate(async (id) => (await (await fetch(`/figures/${id}`)).json()).figuren, bookId);

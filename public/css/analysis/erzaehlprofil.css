@@ -86,7 +86,7 @@
   min-height: var(--space-2xs);
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--card-accent);
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   transition: opacity var(--transition-base) ease;
 }
 
@@ -95,7 +95,7 @@
 
 /* Höhere Intensität = kräftiger */
 .erzaehlprofil-curve-bar[data-level="4"] { opacity: var(--opacity-strong); }
-.erzaehlprofil-curve-bar[data-level="5"] { opacity: 0.95; }
+.erzaehlprofil-curve-bar[data-level="5"] { opacity: var(--opacity-soft); }
 
 /* Leeres Kapitel: nur der Track bleibt sichtbar, kein Stummel. */
 .erzaehlprofil-curve-col--empty .erzaehlprofil-curve-bar {
