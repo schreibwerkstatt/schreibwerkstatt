@@ -1,6 +1,6 @@
 {
   "name": "schreibwerkstatt",
-  "version": "6.9.9",
+  "version": "6.9.10",
   "description": "Schreibwerkstatt — Schreiben, Lektorat und Buchanalyse mit KI",
   "license": "AGPL-3.0-or-later",
   "main": "server.js",
@@ -67,7 +67,7 @@
     "node-cron": "^4.6.0",
     "nodemailer": "^10.3.1",
     "openid-client": "^6.8.9",
-    "pdfkit": "^0.20.2",
+    "pdfkit": "^0.21.0",
     "playwright": "^1.65.0",
     "sharp": "^0.35.5",
     "unpdf": "^2.1.0",

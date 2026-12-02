@@ -81,7 +81,7 @@ function _loadGlobal(src, pick, label) {
 export function loadVis() {
   if (window.vis?.Network) return Promise.resolve(window.vis);
   if (!_visPromise) {
-    _visPromise = _loadGlobal('vendor/vis-network-10.1.4.min.js', () => (window.vis?.Network ? window.vis : null), 'vis-network')
+    _visPromise = _loadGlobal('vendor/vis-network-10.1.5.min.js', () => (window.vis?.Network ? window.vis : null), 'vis-network')
       .catch(err => { _visPromise = null; throw err; });
   }
   return _visPromise;
@@ -90,7 +90,7 @@ export function loadVis() {
 export function loadChart() {
   if (typeof window.Chart !== 'undefined') return Promise.resolve(window.Chart);
   if (!_chartPromise) {
-    _chartPromise = _loadGlobal('vendor/chart-4.6.1.umd.min.js', () => window.Chart, 'chart.js')
+    _chartPromise = _loadGlobal('vendor/chart-4.6.2.umd.min.js', () => window.Chart, 'chart.js')
       .catch(err => { _chartPromise = null; throw err; });
   }
   return _chartPromise;
@@ -146,7 +146,7 @@ export function loadDiff() {
  *  public/js/book/wortschatz-cloud.js. */
 export function loadWordCloud() {
   if (!_cloudPromise) {
-    _cloudPromise = import('../vendor/d3-cloud-2.0.0.js')
+    _cloudPromise = import('../vendor/d3-cloud-2.0.1.js')
       .then(m => {
         if (typeof m.default !== 'function') throw new Error('d3-cloud geladen, aber Default-Export (CloudLayout) fehlt');
         return m.default;
@@ -168,7 +168,7 @@ export function loadWordCloud() {
 export function loadMermaid() {
   if (window.mermaid) return Promise.resolve(window.mermaid);
   if (!_mermaidPromise) {
-    _mermaidPromise = _loadGlobal('vendor/mermaid-12.3.0.min.js', () => window.mermaid, 'mermaid')
+    _mermaidPromise = _loadGlobal('vendor/mermaid-12.4.1.min.js', () => window.mermaid, 'mermaid')
       .catch(err => { _mermaidPromise = null; throw err; });
   }
   return _mermaidPromise;

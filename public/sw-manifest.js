@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "b9b28f8a222f1aeb";
+self.__SHELL_BUILD = "3fca6a7fecd709ad";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -1459,14 +1459,14 @@ self.__VENDOR_SET = [
   "/vendor/LICENSES/mermaid-LICENSE.txt",
   "/vendor/LICENSES/sortablejs-LICENSE.txt",
   "/vendor/LICENSES/visnetwork-LICENSE.txt",
-  "/vendor/alpine-3.17.5.min.js",
-  "/vendor/alpine-anchor-3.17.5.min.js",
-  "/vendor/alpine-collapse-3.17.5.min.js",
-  "/vendor/alpine-focus-3.17.5.min.js",
-  "/vendor/alpine-resize-3.17.5.min.js",
-  "/vendor/altcha-3.5.0.min.js",
-  "/vendor/chart-4.6.1.umd.min.js",
-  "/vendor/d3-cloud-2.0.0.js",
+  "/vendor/alpine-3.17.6.min.js",
+  "/vendor/alpine-anchor-3.17.6.min.js",
+  "/vendor/alpine-collapse-3.17.6.min.js",
+  "/vendor/alpine-focus-3.17.6.min.js",
+  "/vendor/alpine-resize-3.17.6.min.js",
+  "/vendor/altcha-3.8.0.min.js",
+  "/vendor/chart-4.6.2.umd.min.js",
+  "/vendor/d3-cloud-2.0.1.js",
   "/vendor/diff-9.0.0.min.js",
   "/vendor/jsmind-0.9.1.css",
   "/vendor/jsmind-0.9.1.draggable-node.js",
@@ -1479,7 +1479,7 @@ self.__VENDOR_SET = [
   "/vendor/leaflet-1.9.4/leaflet.css",
   "/vendor/leaflet-1.9.4/leaflet.js",
   "/vendor/markdown-it-15.0.3.esm.min.js",
-  "/vendor/mermaid-12.3.0.min.js",
+  "/vendor/mermaid-12.4.1.min.js",
   "/vendor/sortable-1.15.7.min.js",
-  "/vendor/vis-network-10.1.4.min.js",
+  "/vendor/vis-network-10.1.5.min.js",
 ];
