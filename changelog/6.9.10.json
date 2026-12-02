@@ -1,0 +1,21 @@
+{
+  "version": "6.9.10",
+  "date": "2026-12-02",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Diagramme im Manuskript werden mit einer neueren Version gezeichnet. Bestehende Diagramme erscheinen beim nächsten Öffnen einmal frisch erstellt.",
+      "en": "Diagrams in your manuscript are drawn with a newer version. Existing diagrams are redrawn once the next time you open them."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Anmeldung und Registrierung: Scheitert die Prüfung «Ich bin kein Roboter» an der Verbindung, nennt die Meldung jetzt den Grund. Nach dem Anklicken schickt Enter das Formular sofort ab.",
+      "en": "Sign-in and registration: if the “I'm not a robot” check fails because of the connection, the message now says why. After ticking it, Enter submits the form right away."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Aktualisierte Bausteine für Statistiken, Figuren-Graph, Wortwolke und PDF-Export bringen Fehlerbehebungen und mehr Stabilität. An der Bedienung ändert sich nichts.",
+      "en": "Updated building blocks for statistics, the character graph, the word cloud and PDF export bring bug fixes and more stability. Nothing changes in how you use them."
+    }
+  ]
+}

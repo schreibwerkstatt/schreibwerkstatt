@@ -76,7 +76,7 @@ Focus-Editor bleibt unberührt.
 
 ### Warum der Server auch für den Bildschirm rendert
 
-`vendor/mermaid-12.3.0.min.js` ist **3,4 MB** (~1 MB gzip) — mit Abstand die
+`vendor/mermaid-12.4.1.min.js` ist **5,8 MB** (~1,7 MB gzip) — mit Abstand die
 grösste Lib im Bestand. Sie nur zu laden, um ein fertiges Bild anzuzeigen, ist der
 falsche Preis: der Renderer existiert für die Exportwege ohnehin, sein Cache ist
 inhaltsadressiert, und ein gerendertes Diagramm wiegt ~11 KB pro Theme. Der
@@ -368,7 +368,7 @@ Text:
 
 ## Ops
 
-mermaid ist mit ~3,5 MB (~1 MB gzip) die grösste Vendor-Datei im Bestand. Sie
+mermaid ist mit ~5,8 MB (~1,7 MB gzip) die grösste Vendor-Datei im Bestand. Sie
 lädt ausschliesslich on demand — wenn eine Seite tatsächlich ein Diagramm
 enthält oder der Dialog geöffnet wird. `public/vendor/` liegt bewusst ausserhalb
 des Shell-Precache (siehe CLAUDE.md „Shell-Cache") im generationsunabhängigen

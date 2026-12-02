@@ -311,7 +311,7 @@ test('Summary per Deep-Link (Admin ohne Buecher): Charts sind gezeichnet', async
       byModel: [{ model: 'm-x', usd: 3 }], byType: [{ type: 'check', usd: 3 }] } });
   });
   // Chart.js liegt vorab im Dokument (wie aus dem Cache): loadChart() loest sofort auf.
-  await page.addInitScript({ path: require('path').join(__dirname, '../../public/vendor/chart-4.6.1.umd.min.js') });
+  await page.addInitScript({ path: require('path').join(__dirname, '../../public/vendor/chart-4.6.2.umd.min.js') });
   const res = page.waitForResponse(r => new URL(r.url()).pathname === '/admin/usage/summary');
   await page.goto('/#admin/usage/summary', { waitUntil: 'domcontentloaded' });
   await res;
@@ -342,7 +342,7 @@ test('Summary im Hintergrund-Tab: Charts erscheinen beim Vorholen', async ({ pag
   await page.route(u => new URL(u).pathname === '/admin/usage/summary', route => route.fulfill({ json: {
     totals: { usd: 3 }, topUsers: [{ email: 'anna@ex.com', usd: 2 }],
     byModel: [{ model: 'm-x', usd: 3 }], byType: [{ type: 'check', usd: 3 }] } }));
-  await page.addInitScript({ path: require('path').join(__dirname, '../../public/vendor/chart-4.6.1.umd.min.js') });
+  await page.addInitScript({ path: require('path').join(__dirname, '../../public/vendor/chart-4.6.2.umd.min.js') });
   const res = page.waitForResponse(r => new URL(r.url()).pathname === '/admin/usage/summary');
   await page.goto('/#admin/usage/summary', { waitUntil: 'domcontentloaded' });
   await res;

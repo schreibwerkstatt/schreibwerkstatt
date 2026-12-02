@@ -135,7 +135,7 @@ Entwickelt, getestet und im Repo gehalten wird ohne Build: Browser-ESM unter `pu
 
 ### Alpine-Scheduler-Patch
 
-[public/vendor/alpine-3.17.5.min.js](../public/vendor/alpine-3.17.5.min.js) trägt einen Eingriff in Alpines Effekt-Scheduler (`ai`, Kopfkommentar der Datei verweist hierher):
+[public/vendor/alpine-3.17.6.min.js](../public/vendor/alpine-3.17.6.min.js) trägt einen Eingriff in Alpines Effekt-Scheduler (`ai`, Kopfkommentar der Datei verweist hierher):
 
 - **Was:** ein Effekt, der im laufenden Flush schon gelaufen ist und im selben Flush erneut ausgelöst wird, wird neu eingereiht (`B.includes(e, vt+1)` statt `B.includes(e)`) — dieselbe Regel wie Vues eigener Scheduler, der ab dem laufenden Index sucht. Ein Effekt, der sich gerade selbst auslöst, bleibt weiter aussen vor. Neu-Einreihungen sind je Flush auf 2000 gedeckelt (`__swRequeue`); darüber gilt das alte Verhalten, damit sich gegenseitig auslösende Effekte den Tab nicht einfrieren.
 - **Why:** ungepatcht fand `includes` den schon gelaufenen Job im Flush-Array und verwarf die Auslösung — die Änderung kam nie an, bis sich der Wert das nächste Mal änderte. Am sichtbarsten bei `x-show`: Flag `false`, Element sichtbar, `_x_isShown: true`, und zwar ohne dass `_x_toggleAndCascadeWithTransitions` überhaupt aufgerufen wurde — [x-show-guard.js](../public/js/app/boot/x-show-guard.js) (der die Reihenfolge verspäteter Rückrufe absichert) sieht diesen Fall darum nicht. Betroffen war jedes Binding, nicht nur `x-show`.

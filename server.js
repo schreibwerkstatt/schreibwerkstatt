@@ -310,13 +310,13 @@ const PUBLIC_ASSETS = new Set([
   '/sw-domain.js',
   // ALTCHA-PoW-Widget (Custom-Element): von register.html + /login per
   // dynamic `<script type="module">` nachgeladen, sobald ALTCHA aktiv ist.
-  '/vendor/altcha-3.5.0.min.js',
+  '/vendor/altcha-3.8.0.min.js',
   // mermaid: share-reader/diagrams.js laedt die Lib nach, wenn der geteilte Text
   // einen `pre.mermaid` enthaelt. Ohne Freigabe bekaeme der ANONYME Leser die
   // Login-HTML statt des Skripts und saehe statt des Diagramms dessen Quelltext.
   // Einzelfreigabe statt eines `/vendor/`-Prefix: der Reader braucht genau diese
   // eine Datei, alle uebrigen Vendor-Libs gehoeren hinter den Auth-Guard.
-  '/vendor/mermaid-12.3.0.min.js',
+  '/vendor/mermaid-12.4.1.min.js',
 ]);
 // Pre-auth-erlaubte Prefixes: landing.html + register.html ziehen /css/tokens.css
 // + /css/landing.css (+ deren @import-Sub-Tokens) und Variable-Fonts aus /fonts/.
