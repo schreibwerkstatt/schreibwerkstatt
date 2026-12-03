@@ -73,24 +73,6 @@ export function resolveCurrentQuote(rootEl, anchor) {
   return { status: 'changed', currentText };
 }
 
-// Klick-Koordinaten → (Textknoten, Offset). Highlights (CSS Custom Highlight API)
-// sind nicht klickbar — darum den Caret-Punkt unter dem Klick auflösen und ihn
-// gegen die Kommentar-Ranges testen (range.isPointInRange(node, offset)). Zwei
-// Browser-APIs: Standard (caretPositionFromPoint) zuerst, WebKit-Legacy
-// (caretRangeFromPoint) als Fallback. SSoT für die Klick-→-Thread-Zuordnung in
-// der Owner-Leiste (comment-rail-core) und der Share-Reader-Leiste.
-export function caretPosFromPoint(x, y) {
-  if (document.caretPositionFromPoint) {
-    const p = document.caretPositionFromPoint(x, y);
-    if (p) return { node: p.offsetNode, offset: p.offset };
-  }
-  if (document.caretRangeFromPoint) {
-    const r = document.caretRangeFromPoint(x, y);
-    if (r) return { node: r.startContainer, offset: r.startOffset };
-  }
-  return null;
-}
-
 // Live-Range einer gespeicherten Anmerkung in `rootEl` finden (re-anchor by quote).
 export function locateRange(rootEl, anchor) {
   if (!rootEl || !anchor || !anchor.bid) return null;

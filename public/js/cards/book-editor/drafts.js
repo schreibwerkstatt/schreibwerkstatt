@@ -83,7 +83,11 @@ export const bookEditorDraftMethods = {
   },
 
   // Backoff-Wiederholung für Blöcke, deren Save am Netz/Server scheiterte.
+  // Einmal je Durchgang: scheitern mehrere Abschnitte nacheinander (Save-All,
+  // Nachspeichern), deckt der schon geplante Versuch alle ab — sonst wüchse
+  // die Wartezeit mit jedem Abschnitt statt mit jedem Durchgang.
   _scheduleOfflineRetry() {
+    if (this._offlineRetryTimer) return;
     this._offlineRetryMs = Math.min(OFFLINE_RETRY_MAX_MS, this._offlineRetryMs ? this._offlineRetryMs * 2 : OFFLINE_RETRY_MIN_MS);
     clearTimeout(this._offlineRetryTimer);
     this._offlineRetryTimer = setTimeout(() => {

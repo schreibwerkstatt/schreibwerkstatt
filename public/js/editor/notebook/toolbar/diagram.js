@@ -15,7 +15,7 @@
 // Caret merken/zurueck, Backdrop- und Esc-Rueckfrage: panel-methods.js.
 
 import { getEditEl } from '../../utils.js';
-import { replaceBlockOutsideList, ensureSlotAfter } from './_shared.js';
+import { replaceBlockOutsideList, ensureSlotAfter, historyStep } from './_shared.js';
 import { htmlToElement, placeBlockNode } from './caret-panel.js';
 import { buildDiagramHtml, diagramCode, DIAGRAM_MAX_CHARS } from '../../../diagram/mermaid-html.js';
 import { renderDiagramSvg } from '../../../diagram/mermaid-view.js';
@@ -78,6 +78,11 @@ export const diagramMethods = {
   },
 
   _openDiagramDlg() {
+    // Kein Rest des vorigen Dialogs: Vorschau leeren, ein noch laufender Render
+    // gehört nicht mehr hierher (Laufnummer weiter).
+    this._diagramPreviewRun = (this._diagramPreviewRun || 0) + 1;
+    this.$refs?.diagramPreview?.replaceChildren();
+    this.diagramPreviewing = false;
     const dlg = this.$refs?.diagramDlg;
     if (!dlg) return;
     this._beginDialog('diagram');
@@ -97,6 +102,8 @@ export const diagramMethods = {
       clearTimeout(this._diagramPreviewTimer);
       this._diagramPreviewTimer = null;
     }
+    // Ein noch laufender Render darf nicht in den nächsten Dialog schreiben.
+    this._diagramPreviewRun = (this._diagramPreviewRun || 0) + 1;
     this._diagramBlock = null;
     this._diagramAfter = null;
     this._diagramEditEl = null;
@@ -161,7 +168,7 @@ export const diagramMethods = {
     // Vorschau nicht ueberschreiben.
     const run = (this._diagramPreviewRun = (this._diagramPreviewRun || 0) + 1);
     try {
-      const svg = await renderDiagramSvg(code, 'mmd-preview-' + run);
+      const svg = await this._diagramSvg(code, 'mmd-preview-' + run);
       if (run !== this._diagramPreviewRun) return;
       // mermaid liefert im securityLevel 'strict' bereits bereinigtes SVG.
       host.innerHTML = svg;
@@ -169,14 +176,20 @@ export const diagramMethods = {
     } catch (err) {
       if (run !== this._diagramPreviewRun) return;
       host.replaceChildren();
-      // Die Meldung von mermaid nennt Zeile und Zeichen — genau das, was beim
-      // Korrigieren hilft. Als textContent, nicht als HTML: sie enthaelt Teile
-      // des Quelltexts.
-      this.diagramError = String(err?.message || '').split('\n')[0]
-        || window.__app?.t?.('editor.diagram.invalid') || '';
+      // Übersetzter Vorspann + die Meldung von mermaid (englisch, nennt Zeile
+      // und Zeichen — genau das, was beim Korrigieren hilft). Als textContent,
+      // nicht als HTML: sie enthaelt Teile des Quelltexts.
+      const head = window.__app?.t?.('editor.diagram.invalid') || '';
+      const detail = String(err?.message || '').split('\n')[0];
+      this.diagramError = detail ? `${head} ${detail}`.trim() : head;
     } finally {
       if (run === this._diagramPreviewRun) this.diagramPreviewing = false;
     }
+  },
+
+  /** Render-Naht (in Unit-Tests ersetzbar). */
+  _diagramSvg(code, id) {
+    return renderDiagramSvg(code, id);
   },
 
   /** Uebernehmen. Ein ungueltiges Diagramm wird bewusst NICHT abgelehnt: der
@@ -201,6 +214,7 @@ export const diagramMethods = {
     const bid = edited?.getAttribute?.('data-bid');
     if (bid) node.setAttribute('data-bid', bid);
     if (edited && edited.isConnected && edited.parentNode && editEl.contains(edited)) {
+      historyStep();
       replaceBlockOutsideList(editEl, edited, node);
     } else {
       placeBlockNode(editEl, node, { replace: this._diagramBlock, after: this._diagramAfter });
@@ -218,6 +232,7 @@ export const diagramMethods = {
   removeDiagram() {
     const el = this._diagramEditEl;
     if (el?.isConnected) {
+      historyStep();
       el.remove();
       window.__app?._markEditDirty?.();
     }

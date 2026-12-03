@@ -68,23 +68,6 @@ const now = () => (typeof performance !== 'undefined' && performance.now ? perfo
 
 function sleep(ms) { return new Promise((res) => setTimeout(res, ms)); }
 
-// DOM-Punkt (Textknoten + Offset) unter Bildschirmkoordinaten — fuer „Klick
-// springt dorthin". Beide Browser-APIs, je nachdem was existiert.
-export function ttsPointAt(x, y) {
-  if (typeof document === 'undefined') return null;
-  try {
-    if (document.caretPositionFromPoint) {
-      const p = document.caretPositionFromPoint(x, y);
-      return p ? { node: p.offsetNode, offset: p.offset } : null;
-    }
-    if (document.caretRangeFromPoint) {
-      const r = document.caretRangeFromPoint(x, y);
-      return r ? { node: r.startContainer, offset: r.startOffset } : null;
-    }
-  } catch { /* noop */ }
-  return null;
-}
-
 // Tastatur-Ereignis aus einem Eingabe-/Bedienelement? Dann gehoert die Taste
 // dem Element, nicht dem Vorlesen.
 export function ttsKeyTargetIsInteractive(target) {

@@ -12,6 +12,7 @@ import { autosaveMethods } from './edit/autosave.js';
 import { viewMethods } from './edit/view.js';
 import { splitMethods } from './edit/split.js';
 import { saveGuardMethods } from './edit/save-guard.js';
+import { savePinMethods } from './edit/save-pin.js';
 
 export const notebookEditMethods = {
   ...conflictMethods,
@@ -24,4 +25,5 @@ export const notebookEditMethods = {
   ...viewMethods,
   ...splitMethods,
   ...saveGuardMethods,
+  ...savePinMethods,
 };

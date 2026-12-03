@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "3fca6a7fecd709ad";
+self.__SHELL_BUILD = "fd1bcb5092cc226c";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -504,6 +504,7 @@ self.__SHELL_MANIFEST = [
   "/js/cards/book-editor/outline.js",
   "/js/cards/book-editor/remote.js",
   "/js/cards/book-editor/save.js",
+  "/js/cards/book-editor/structure.js",
   "/js/cards/book-guard.js",
   "/js/cards/book-organizer-card.js",
   "/js/cards/book-overview-card.js",
@@ -604,6 +605,8 @@ self.__SHELL_MANIFEST = [
   "/js/cards/palette-providers.js",
   "/js/cards/palette-sections.js",
   "/js/cards/pdf-export-card.js",
+  "/js/cards/pdf-export-card/cover.js",
+  "/js/cards/pdf-export-card/errors.js",
   "/js/cards/pdf-export-geometry.js",
   "/js/cards/pdf-export-presets.js",
   "/js/cards/pdf-export-templates.js",
@@ -739,6 +742,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/notebook/edit/lifecycle.js",
   "/js/editor/notebook/edit/patch-html.js",
   "/js/editor/notebook/edit/save-guard.js",
+  "/js/editor/notebook/edit/save-pin.js",
   "/js/editor/notebook/edit/save-success.js",
   "/js/editor/notebook/edit/split.js",
   "/js/editor/notebook/edit/view.js",
@@ -1057,6 +1061,7 @@ self.__SHELL_MANIFEST = [
   "/js/user-settings.js",
   "/js/utils.js",
   "/js/utils/befund-severity.js",
+  "/js/utils/caret-point.js",
   "/js/utils/date.js",
   "/js/utils/download.js",
   "/js/utils/escape.js",
@@ -1131,6 +1136,7 @@ self.__SHELL_MANIFEST = [
   "/partials/avatar-menu.html",
   "/partials/book-chat-msg-extras.html",
   "/partials/book-editor-conflict.html",
+  "/partials/book-editor-find.html",
   "/partials/book-editor-history.html",
   "/partials/book-editor.html",
   "/partials/book-settings-book.html",

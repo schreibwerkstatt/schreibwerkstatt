@@ -21,7 +21,8 @@
 // unter /js/ — nichts aus editor/ (zoege dem anonymen Leser das App-Bundle).
 
 import { collectTtsSegments, hasTtsText, ttsSegmentAt } from '../tts-segment.js';
-import { createTtsPlayer, ttsPointAt, ttsKeyTargetIsInteractive, TTS_RATES } from '../tts-player.js';
+import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../tts-player.js';
+import { caretPointAt } from '../utils/caret-point.js';
 import { el } from './dom.js';
 
 const ERROR_SHOW_MS = 4000;        // wie lange der Fehler-Status stehen bleibt
@@ -186,7 +187,7 @@ export function setupTts({ token, article, t, locale, pause }) {
     if (!player.isActive() || e.defaultPrevented || e.button !== 0) return;
     if (e.target.closest?.(CLICK_IGNORE_SEL)) return;
     if (window.getSelection?.()?.isCollapsed === false) return;
-    const pt = ttsPointAt(e.clientX, e.clientY);
+    const pt = caretPointAt(e.clientX, e.clientY);
     if (!pt) return;
     const idx = ttsSegmentAt(player.segments(), pt.node, pt.offset);
     if (idx >= 0) player.jumpTo(idx);

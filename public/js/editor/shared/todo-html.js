@@ -4,9 +4,10 @@
 // SSoT fuer die Struktur — wer eine Todo-Zeile baut oder sucht, nimmt die
 // Factories/Selektoren von hier, statt Klassennamen von Hand zu schreiben:
 //   <ul class="todo"><li class="todo-item"><input type="checkbox"><span class="todo-text">…</span></li></ul>
-// Erzeugt wird sie an zwei Stellen (Liste anlegen via `/todo` in
-// notebook/toolbar/slash.js, neue Zeile bei Enter in notebook/toolbar/keydown.js)
-// und gesucht in beiden plus toolbar/_shared.js und cards/editor-toolbar-card.js.
+// Erzeugt wird sie beim Anlegen via `/todo` (notebook/toolbar/slash.js), bei
+// Enter (notebook/toolbar/keydown-enter.js) und beim Einfügen mehrerer Zeilen
+// (notebook/edit/input.js); gesucht u.a. in toolbar/keydown-delete.js,
+// line-merge.js, toolbar/_shared.js und cards/editor-toolbar-card.js.
 // Die CSS-Seite (css/components/manuscript-content.css) kann diese Konstanten
 // nicht lesen — dort bleiben die Klassennamen zwangslaeufig gespiegelt.
 //

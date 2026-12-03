@@ -6,7 +6,8 @@ import { getEditEl, placeCaretIn, WORD_RE, caretRangeIn, rangeAtEnd } from '../.
 import { tzOpts, localeTag } from '../../../utils.js';
 import { CARET_BLOCK_SEL, findBlock, topLevelBlock, caretAtBlockStart, caretAtBlockEnd } from '../../shared/dom-block.js';
 import { brLeftOfCaret, softBreakNoop } from '../../shared/soft-break.js';
-import { TODO_ITEM_SEL, TODO_LIST_CLASS } from '../../shared/todo-html.js';
+import { TODO_ITEM_SEL, TODO_LIST_CLASS, TODO_LIST_SEL, TODO_TEXT_SEL } from '../../shared/todo-html.js';
+import { deepestLastLine } from '../../shared/block-edge.js';
 import { MSG_THREAD_CLASS, MSG_THREAD_SEL, MSG_KIND_CLASS } from '../../../messages/msg-html.js';
 import { DIAGRAM_CLASS } from '../../../diagram/mermaid-html.js';
 
@@ -159,14 +160,35 @@ export { MERGE_BLOCK_TAGS, ATOMIC_BLOCK_TAGS } from '../../shared/block-edge.js'
 // (shared/block-edge.js#protectNeighbour).
 export const BOUNDARY_WRAPPER_SEL = `blockquote, div.poem, ${MSG_THREAD_SEL}, pre:not(.${DIAGRAM_CLASS}), ul:not(.${TODO_LIST_CLASS}), ol`;
 
-// Die text-tragenden Kind-Blöcke eines Wrapper-Blocks, in Dokumentordnung.
-// `<pre>` trägt seinen Text direkt und ist damit sein eigener einziger
-// Kind-Block — dadurch behandeln die Grenz-Handler es wie die übrigen Wrapper,
-// ohne Sonderzweig.
-export function wrapperInnerBlocks(wrapper) {
+// Die Kind-Elemente eines Wrapper-Blocks in Dokumentordnung — jedes zählt,
+// auch Listen, Checkbox-Listen, Abbildungen und Tabellen, damit ein Grenz-
+// Handler den Wrapper nie für leer hält, solange etwas darin steht. `<pre>`
+// trägt seinen Text direkt und ist damit sein eigenes einziges Kind —
+// dadurch behandeln die Grenz-Handler es wie die übrigen Wrapper, ohne
+// Sonderzweig.
+export function wrapperKids(wrapper) {
   if (!wrapper) return [];
   if (wrapper.tagName === 'PRE') return [wrapper];
-  return Array.from(wrapper.children).filter((c) => c.matches?.(CARET_BLOCK_SEL));
+  return Array.from(wrapper.children);
+}
+
+// Randzeile eines Wrapper-Kinds in Leserichtung (`last`: die letzte, sonst die
+// erste) — die Zeile, an die ein Merge über dieses Kind hinweg anhängt bzw. die
+// er hereinzieht. Ein Text-Block ist seine eigene Zeile; eine Liste liefert
+// ihre erste Zeile bzw. die tiefste letzte (`deepestLastLine`, ebenso eine
+// Listenzeile als Kind der Liste selbst), eine Checkbox-
+// Liste das `.todo-text` ihrer Randzeile. Alles andere (Abbildung, Tabelle,
+// Verlauf, Gedicht, inneres Zitat) hat keine Zeile: null — der Aufrufer merged dann nicht hinüber.
+export function kidEdgeLine(kid, last) {
+  if (!kid) return null;
+  if (kid.tagName === 'UL' || kid.tagName === 'OL') {
+    const li = last ? kid.lastElementChild : kid.firstElementChild;
+    if (li?.tagName !== 'LI') return null;
+    if (kid.matches(TODO_LIST_SEL)) return li.querySelector(TODO_TEXT_SEL);
+    return last ? deepestLastLine(li) : li;
+  }
+  if (kid.tagName === 'LI') return last ? deepestLastLine(kid) : kid;
+  return /^(P|H[1-6]|PRE)$/.test(kid.tagName) ? kid : null;
 }
 
 // Nächstliegende `<figcaption>` ab `node` aufwärts, innerhalb von `root`.

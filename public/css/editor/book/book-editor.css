@@ -4,13 +4,25 @@
    nicht Borders. Active-Block markiert sich über ein dünnes Left-Rail.
    Karten-Akzent ist Sepia (passend zur Paper/Ink-Palette der App). */
 
+/* Spaltenbreiten von Outline und Kommentar-Leiste: EINE Quelle für Grid und
+   Platz-Rechnung (editor/book-editor-comments.js#columnWidths liest sie per
+   getComputedStyle). Registriert als <length>, damit der berechnete Wert in px
+   aufgelöst ankommt (clamp/vw), nicht als roher Ausdruck. */
 @layer components {
+
+  @property --book-editor-outline-w { syntax: '<length>'; inherits: true; initial-value: 280px; }
+  @property --book-editor-rail-w { syntax: '<length>'; inherits: true; initial-value: 280px; }
+
+  .card--bookeditor {
+    --book-editor-outline-w: 280px;
+    --book-editor-rail-w: clamp(280px, 22vw, 340px);
+  }
 
   /* Layout: Outline (links) + Stream (mittig). Outline ist sticky innerhalb
      der Karte; Stream behält max-width für Reading-Frame. */
   .book-editor-layout {
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: var(--book-editor-outline-w) minmax(0, 1fr);
     gap: var(--space-lg);
     align-items: start;
   }
@@ -19,10 +31,10 @@
   }
   /* Kommentar-Leiste als dritte Spalte (Outline | Stream | Kommentare). */
   .book-editor-layout--comments {
-    grid-template-columns: 280px minmax(0, 1fr) clamp(280px, 22vw, 340px);
+    grid-template-columns: var(--book-editor-outline-w) minmax(0, 1fr) var(--book-editor-rail-w);
   }
   .book-editor-layout--comments.book-editor-layout--no-outline {
-    grid-template-columns: minmax(0, 1fr) clamp(280px, 22vw, 340px);
+    grid-template-columns: minmax(0, 1fr) var(--book-editor-rail-w);
   }
   /* Kommentar-Spalte: nackter Positionierungs-Container (kein Karten-Chrome).
      Karten schweben absolut auf Höhe ihrer Textstelle und scrollen mit dem
@@ -416,7 +428,10 @@
   .book-editor-page-status--saving  { color: var(--color-muted); }
   .book-editor-page-status--saved   { color: var(--color-muted); }
   .book-editor-page-status--error,
+  .book-editor-page-status--deleted,
   .book-editor-page-status--conflict { color: var(--color-err-text); font-style: normal; }
+  .book-editor-blank-save { font-size: var(--font-size-xs); }
+  .book-editor-structure-banner { margin-bottom: var(--space-sm); }
 
   /* ─ Body ───────────────────────────────────────────────────────────────
      Read- und Edit-Modus identische Typografie. Subtiler Hauch beim Fokus,
@@ -573,17 +588,9 @@
   /* ── Vollbild: ganze Karte nimmt den Viewport; Outline, Stream und (falls
        aktiv) Kommentar-Leiste verbreitern sich, um den Platz zu nutzen.
        Outline scrollt sticky mit. Distraktionsfreies Schreiben am ganzen Buch. */
-  .card--bookeditor:fullscreen .book-editor-layout {
-    grid-template-columns: 360px minmax(0, 1fr);
-  }
-  .card--bookeditor:fullscreen .book-editor-layout--no-outline {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .card--bookeditor:fullscreen .book-editor-layout--comments {
-    grid-template-columns: 360px minmax(0, 1fr) clamp(320px, 26vw, 460px);
-  }
-  .card--bookeditor:fullscreen .book-editor-layout--comments.book-editor-layout--no-outline {
-    grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 460px);
+  .card--bookeditor:fullscreen {
+    --book-editor-outline-w: 360px;
+    --book-editor-rail-w: clamp(320px, 26vw, 460px);
   }
   .card--bookeditor:fullscreen .book-editor-stream {
     max-width: 96ch;

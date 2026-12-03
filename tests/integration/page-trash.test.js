@@ -121,3 +121,13 @@ test('Kapitel inzwischen geloescht → Wiederherstellung auf Buch-Ebene', async 
   assert.equal(restored.chapter_id, null);
   assert.match((await ctx.contentStore.loadPage(restored.id)).html, /Text/);
 });
+
+// Bundle-Apply (Fassungs-Restore, Buch-Import) loescht mit ctx, ohne
+// opts.deletedBy: der Papierkorb nennt trotzdem den Loeschenden aus der Session.
+test('deletePage ohne opts.deletedBy traegt den Session-User in den Papierkorb ein', async () => {
+  const bookId = _seedBook('Papierkorb-Session');
+  const pageId = _seedPage(bookId, null, 'Per Import geloescht', '<p>Text</p>');
+  db().prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run('trash@x.ch');
+  await ctx.contentStore.deletePage(pageId, { session: { user: { email: 'trash@x.ch' } } });
+  assert.equal(_trashEntry(pageId).deleted_by_email, 'trash@x.ch');
+});

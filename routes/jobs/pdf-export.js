@@ -42,7 +42,8 @@ const { resolveSlug } = require('../../lib/export-builders/shared');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
-const { guardBook, sessionEmail } = require('../../lib/acl');
+const crypto = require('crypto');
+const { guardBook, sessionEmail, sendACLError, ACLError } = require('../../lib/acl');
 const { abortError } = require('../../lib/http-util');
 const contentStore = require('../../lib/content-store');
 const { createResultStore } = require('./pdf-export-results');
@@ -54,6 +55,45 @@ const VALID_TARGETS = new Set(['interior', 'cover']);
 
 // jobId → { buffer, mime, filename }
 const pdfResults = createResultStore();
+
+// Satz-Slot: hoechstens EIN PDF-Satz gleichzeitig. Die Queue serialisiert nur
+// bei `jobs.max_concurrent = 1`; ist der Wert hoeher, liefen sonst mehrere
+// Saetze parallel — jeder haelt Bilder, Schriften und das wachsende PDF im
+// Speicher, und der Ergebnis-Deckel (512 MB) zaehlt nur fertige PDFs. Wer
+// wartet, kann per Signal abbrechen.
+const RENDER_SLOTS = 1;
+let _renderActive = 0;
+const _renderWaiters = [];
+function _acquireRenderSlot(signal) {
+  if (signal?.aborted) return Promise.reject(abortError('job.cancelled'));
+  if (_renderActive < RENDER_SLOTS) { _renderActive++; return Promise.resolve(); }
+  return new Promise((resolve, reject) => {
+    const waiter = { resolve, reject, signal, onAbort: null };
+    if (signal) {
+      waiter.onAbort = () => {
+        const i = _renderWaiters.indexOf(waiter);
+        if (i >= 0) _renderWaiters.splice(i, 1);
+        reject(abortError('job.cancelled'));
+      };
+      signal.addEventListener('abort', waiter.onAbort, { once: true });
+    }
+    _renderWaiters.push(waiter);
+  });
+}
+function _releaseRenderSlot() {
+  const next = _renderWaiters.shift();
+  if (next) {
+    if (next.onAbort) next.signal.removeEventListener('abort', next.onAbort);
+    next.resolve(); // Slot geht direkt weiter, Zaehler bleibt
+    return;
+  }
+  _renderActive = Math.max(0, _renderActive - 1);
+}
+async function withRenderSlot(signal, fn) {
+  await _acquireRenderSlot(signal);
+  try { return await fn(); }
+  finally { _releaseRenderSlot(); }
+}
 
 // Probeseiten: Gruppen auf das erste Kapitel der Einheit kuerzen.
 //  - scope 'book': erstes Top-Level-Kapitel, das Seiten traegt, samt seinen
@@ -99,7 +139,23 @@ function renderWarningsFromMeta(meta = {}) {
     dpiWarnings:           arr(meta.dpiWarnings),
     hyphenationDisabled:   arr(meta.hyphenationDisabled),
     oversizeImages:        num(meta.oversizeImages),
+    missingImages:         num(meta.missingImages),
+    missingGlyphs:         arr(meta.missingGlyphs),
+    blurbShrunkPt:         Number.isFinite(meta.blurbShrunkPt) ? meta.blurbShrunkPt : null,
+    blurbTruncated:        !!meta.blurbTruncated,
   };
+}
+
+// Fehler, die der User sieht, sind i18n-Keys (`job.…`). Alles andere ist ein
+// technischer Fehler (Content-Store, pdfkit, sharp …): der Text geht ins Log,
+// der User bekommt einen Key.
+//  - Content-Store 404 / Einheit inzwischen geloescht → job.error.contentGone
+//  - sonst                                              → job.error.pdfRenderFailed
+const I18N_KEY_RE = /^job\.[A-Za-z0-9_.]+$/;
+function userFacingError(e) {
+  if (e?.status === 404 || e?.code === 'CHAPTER_NOT_FOUND') return i18nError('job.error.contentGone');
+  if (typeof e?.message === 'string' && I18N_KEY_RE.test(e.message)) return e;
+  return i18nError('job.error.pdfRenderFailed');
 }
 
 // Lueckenmessung am Event-Loop: ein 10-ms-Timer, dessen Abstand zum letzten
@@ -121,6 +177,14 @@ function watchLoopStalls() {
   return res;
 }
 
+// Kurzer Fingerabdruck des Profilstands (Konfiguration + updated_at, das auch
+// Bild-Uploads vorrueckt) fuer den Dedup-Schluessel.
+function profileRevision(profile) {
+  return crypto.createHash('sha1')
+    .update(`${profile.updated_at || ''}|${JSON.stringify(profile.config || {})}`)
+    .digest('hex').slice(0, 12);
+}
+
 async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubchapters, target = 'interior', snapshotId = null, sample = false, userEmail }) {
   const log = makeJobLogger(jobId);
   const ctrl = jobAbortControllers.get(jobId);
@@ -130,8 +194,8 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
   try {
     updateJob(jobId, { progress: 5, statusText: 'job.phase.loadProfile' });
     const profile = getPdfExportProfile(profileId);
-    if (!profile) throw i18nError('job.error.profileNotFound');
-    if (profile.user_email !== userEmail) throw i18nError('job.error.forbidden');
+    // Fremd wie fehlend — gleiche Antwort wie der POST-Handler.
+    if (!profile || profile.user_email !== userEmail) throw i18nError('job.error.profileNotFound');
 
     updateJob(jobId, { progress: 10, statusText: 'job.phase.loadBook' });
     // snapshotId gesetzt → Bundle aus dem selbsttragenden Fassungs-Stand bauen
@@ -148,8 +212,9 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       if (!bundle.groups.length) throw i18nError('job.error.snapshotCorrupt');
       frozenPub = snapshotPublication(snap.publication_json);
     } else {
-      bundle = await loadContents({ scope, id: entityId, includeSubchapters: !!includeSubchapters });
+      bundle = await loadContents({ scope, id: entityId, includeSubchapters: includeSubchapters !== false });
     }
+    checkCancelled();
     const { book, chapter, page } = bundle;
     const groups = sample ? sampleGroups(bundle.groups, scope) : bundle.groups;
     const snapDetail = snapshotId ? `, fassungId=${snapshotId}` : '';
@@ -207,6 +272,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     let hyphenationDisabled = [];
     let coverInInterior = false;
     let interiorPages = null;
+    let interiorPageCount;
     let renderWarnings = renderWarningsFromMeta();
 
     if (target === 'cover') {
@@ -227,8 +293,16 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         const spine = getPdfExportProfileSpineImage(profileId);
         if (spine) spineImageBuf = spine.image;
       }
+      checkCancelled();
       updateJob(jobId, { progress: 40, statusText: 'job.phase.renderCover' });
-      buffer = await renderCoverBuffer({ book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang });
+      // Klappentext-Befunde (blurbShrunkPt/blurbTruncated) schreibt der
+      // Umschlag-Satz in `meta` — gleicher Weg wie beim Innenteil.
+      const meta = {};
+      buffer = await withRenderSlot(signal, () => renderCoverBuffer({
+        book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang, meta, signal,
+      }));
+      renderWarnings = renderWarningsFromMeta(meta);
+      if (renderWarnings.blurbTruncated) log.warn(`Klappentext gekuerzt — passt nicht auf die Rueckseite (profile=${profile.name})`);
       log.info(`Umschlag-PDF gerendert (Ruecken=${computeSpineMm(cs).toFixed(1)} mm, ${cs.pageCount} Seiten, profile=${profile.name})`);
     } else {
       const coverBuf = (scope === 'book' && profile.config.cover.enabled) ? pubCoverBuf : null;
@@ -251,6 +325,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         citations,
         userEmail,
       });
+      checkCancelled();
 
       updateJob(jobId, { progress: 40, statusText: 'job.phase.renderPdf' });
       const meta = {};
@@ -258,22 +333,30 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       // beantwortet die App keinen Request. Die Blockaden waehrend des Renderns
       // zeigen im Log, wie stark ein Export die App gebremst hat (Grundlage fuer
       // die Frage, ob der Satz in einen Worker-Thread muss).
-      const loop = watchLoopStalls();
-      const renderStart = performance.now();
+      let loop = null;
+      let renderStart = 0;
       try {
-        buffer = await renderPdfBuffer({
-          book, groups, profile,
-          coverBuf, authorImageBuf, lang: bookLang, region: bookRegion,
-          scope, chapter, page, meta, bibliography,
-          signal, sample,
+        buffer = await withRenderSlot(signal, () => {
+          // Messung erst ab Slot-Vergabe: Wartezeit ist keine Satzzeit.
+          loop = watchLoopStalls();
+          renderStart = performance.now();
+          return renderPdfBuffer({
+            book, groups, profile,
+            coverBuf, authorImageBuf, lang: bookLang, region: bookRegion,
+            scope, chapter, page, meta, bibliography,
+            signal, sample,
+          });
         });
       } finally {
-        loop.stop();
+        loop?.stop();
       }
       log.info(`PDF-Satz ${((performance.now() - renderStart) / 1000).toFixed(1)} s, ${meta.totalPages ?? '?'} Seiten — Event-Loop blockiert max ${loop.maxMs} ms, ${loop.stalls} mal ueber ${STALL_MS} ms (zusammen ${loop.stalledMs} ms)`);
       renderWarnings = renderWarningsFromMeta(meta);
       lowResImages = Array.isArray(meta.dpiWarnings) ? meta.dpiWarnings.length : 0;
       interiorPages = Number.isInteger(meta.totalPages) ? meta.totalPages : null;
+      // Seitenzahl des Innenteils, wie sie der Renderer fuer den Umschlag
+      // (coverSpec.pageCount) meldet; setzt er sie nicht, bleibt das Feld weg.
+      interiorPageCount = Number.isInteger(meta.interiorPageCount) ? meta.interiorPageCount : undefined;
       if (lowResImages) log.warn(`${lowResImages} Bild(er) unter ${profile.config.print?.dpiWarnThreshold || 300} dpi (scope=${scope})`);
       hyphenationDisabled = Array.isArray(meta.hyphenationDisabled) ? meta.hyphenationDisabled : [];
       if (hyphenationDisabled.length) log.warn(`Silbentrennung deaktiviert — ${hyphenationDisabled.join(', ')} legt Soft-Hyphen und Bindestrich auf denselben Glyph (scope=${scope})`);
@@ -292,9 +375,11 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       } catch (e) {
         if (e?.name === 'AbortError') throw e;
         log.warn(`PDF/A validation failed (${e.message}); ignoring`);
-        validation = { available: false, reason: 'validator-error' };
+        validation = { available: true, checkFailed: true, reason: 'validator-error' };
       }
-      if (validation.available && !validation.passed) {
+      if (validation.checkFailed) {
+        log.warn(`veraPDF-Pruefung ohne Ergebnis (${validation.reason}, job=${jobId})`);
+      } else if (validation.available && !validation.passed) {
         log.warn(`veraPDF flagged document as non-compliant (job=${jobId})`);
       }
     }
@@ -335,7 +420,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     const sizeKb = Math.round(buffer.length / 1024);
     const normLog = standard === 'pdfx'
       ? `pdfx=${pdfx?.applied ? 'ok' : `fallback(${pdfx?.reason})`}`
-      : `pdfa=${validation.available ? (validation.passed ? 'pass' : 'fail') : 'skipped'}`;
+      : `pdfa=${validation.checkFailed ? `check-failed(${validation.reason})` : validation.available ? (validation.passed ? 'pass' : 'fail') : 'skipped'}`;
     log.info(`PDF generiert «${filename}» (${sizeKb} KB, scope=${scope}${scopeDetail}, profile=${profile.name}, ${normLog})`);
 
     completeJob(jobId, {
@@ -349,6 +434,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       sample: !!sample,
       coverInInterior,
       interiorPages,
+      interiorPageCount,
       lowResImages,
       hyphenationDisabled,
       renderWarnings,
@@ -357,7 +443,11 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       pdfa: {
         requested: standard === 'pdfa' && !sample,
         validatorAvailable: !!validation.available,
-        passed: validation.available ? !!validation.passed : null,
+        // Validator vorhanden, Pruefung aber gescheitert (Timeout, Absturz,
+        // unlesbarer Bericht): weder bestanden noch durchgefallen.
+        checkFailed: !!validation.checkFailed,
+        checkReason: validation.checkFailed ? (validation.reason || null) : null,
+        passed: (validation.available && !validation.checkFailed) ? !!validation.passed : null,
         reason: validation.reason || null,
       },
       pdfx: pdfx ? {
@@ -378,8 +468,10 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     }
     const empty = emptyScopeError(e);
     if (empty) { failJob(jobId, empty); return; }
-    log.error(`pdf-export job ${jobId}: ${e.message}`);
-    failJob(jobId, e);
+    const userErr = userFacingError(e);
+    if (userErr === e) log.error(`pdf-export job ${jobId}: ${e.message}`);
+    else log.error(`pdf-export job ${jobId}: ${e.message}${e.status ? ` (status ${e.status})` : ''} → ${userErr.message}`, { stack: String(e.stack || '').slice(0, 2000) });
+    failJob(jobId, userErr);
   }
 }
 
@@ -401,13 +493,17 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
   const entityId = toIntId(req.body?.entityId ?? req.body?.entity_id ?? req.body?.book_id ?? req.body?.bookId);
   const profileId = toIntId(req.body?.profile_id || req.body?.profileId);
   if (!entityId || !profileId) return res.status(400).json({ error_code: 'ENTITY_OR_PROFILE_REQUIRED' });
-  const includeSubchapters = scope === 'chapter' && (req.body?.include_subchapters === true || req.body?.includeSubchapters === true);
+  // Unterkapitel: Default an (wie lib/load-contents.js); nur ein explizites
+  // `false` schliesst sie aus.
+  const rawSub = req.body?.include_subchapters ?? req.body?.includeSubchapters;
+  const includeSubchapters = scope === 'chapter' && rawSub !== false;
   // Probeseiten nur fuer den Innenteil — ein Umschlag ist ein einziger Bogen.
   const sample = req.body?.sample === true && target === 'interior';
 
   // 1) Buch-ID aufloesen: scope='book' (inkl. Fassung) → entityId, sonst ueber
-  //    den Content-Store. Nicht aufloesbar → 404, der Guard wird nie
-  //    uebersprungen.
+  //    den Content-Store. Nicht aufloesbar → exakt die Antwort des Guards auf
+  //    ein fremdes Buch (401 ohne Login, sonst 403 NO_BOOK_ACCESS): eine
+  //    eigene 404 verriete, welche Kapitel-/Abschnitts-IDs es gibt.
   let bookId = scope === 'book' ? entityId : null;
   if (scope !== 'book') {
     try {
@@ -419,7 +515,12 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
       if (e.status !== 404) return res.status(502).json({ error_code: 'CONTENT_LOAD_FAILED' });
     }
   }
-  if (!bookId) return res.status(404).json({ error_code: 'NOT_FOUND' });
+  if (!bookId) {
+    sendACLError(res, sessionEmail(req)
+      ? new ACLError('NO_BOOK_ACCESS', 403)
+      : new ACLError('NOT_LOGGED_IN', 401));
+    return;
+  }
   setContext({ book: bookId });
 
   // 2) Buch-ACL vor jeder weiteren Bestandsfrage (Profil, Fassung) — sonst
@@ -428,16 +529,18 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
   if (!guardBook(req, res, bookId, 'viewer')) return;
 
   // 3) Existenzpruefungen.
+  //    Fremdes Profil antwortet wie ein fehlendes (kein Existenz-Orakel).
   const profile = getPdfExportProfile(profileId);
-  if (!profile) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
-  if (profile.user_email !== userEmail) return res.status(403).json({ error_code: 'FORBIDDEN' });
+  if (!profile || profile.user_email !== userEmail) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
 
   // Fassung muss existieren (entityId ist bei snapshotId immer die bookId).
   if (snapshotId && !getSnapshot(entityId, snapshotId)) {
     return res.status(404).json({ error_code: 'SNAPSHOT_NOT_FOUND' });
   }
 
-  const dedupId = `${target}:${scope}:${entityId}:${profileId}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}${sample ? ':sample' : ''}`;
+  // Profilstand im Schluessel: nach einer Profil-Aenderung startet ein neuer
+  // Job, statt den laufenden mit der alten Konfiguration zurueckzugeben.
+  const dedupId = `${target}:${scope}:${entityId}:${profileId}@${profileRevision(profile)}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}${sample ? ':sample' : ''}`;
   const existing = findActiveJobId('pdf-export', dedupId, userEmail);
   if (existing) return res.json({ jobId: existing, deduplicated: true });
 
@@ -464,4 +567,4 @@ router.get('/pdf-export/:id/file', (req, res) => {
   res.end(r.buffer);
 });
 
-module.exports = { pdfExportRouter: router, runPdfExportJob, pdfResults, sampleGroups, renderWarningsFromMeta };
+module.exports = { pdfExportRouter: router, runPdfExportJob, pdfResults, sampleGroups, renderWarningsFromMeta, userFacingError, withRenderSlot };

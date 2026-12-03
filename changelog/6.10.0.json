@@ -1,0 +1,96 @@
+{
+  "version": "6.10.0",
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "PDF-Export, Umschlag: Du wählst die Laufrichtung des Rückentitels, kannst den Autornamen auf den Rücken setzen und einen EAN-13-Barcode auf die Rückseite drucken. Zu langer Rückentext wird verkleinert, damit er passt.",
+      "en": "PDF export, cover: choose the direction of the spine title, add the author name to the spine and print an EAN-13 barcode on the back. Spine text that is too long is shrunk to fit."
+    },
+    {
+      "kind": "neu",
+      "de": "Bucheditor: Mit Tab erreichst du jeden Abschnitt, Enter öffnet ihn zum Bearbeiten. Mit den Pfeiltasten wechselst du über die Abschnittsgrenze, Esc verlässt den Abschnitt.",
+      "en": "Book editor: Tab reaches every section and Enter opens it for editing. The arrow keys move across section boundaries, Esc leaves the section."
+    },
+    {
+      "kind": "neu",
+      "de": "Bucheditor: Ändert sich die Gliederung inzwischen, erscheint «Gliederung geändert» mit «Neu laden». Ein anderswo gelöschter Abschnitt wird markiert, deine ungespeicherten Änderungen bleiben sichtbar.",
+      "en": "Book editor: if the outline changes in the meantime, “Outline changed” appears with “Reload”. A section deleted elsewhere is marked, and your unsaved changes stay visible."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren hervorheben im Abschnitt funktioniert jetzt auch in der Leseansicht und erkennt Figuren auch an Vor-, Nach- oder Kurzname.",
+      "en": "Highlighting characters in a section now also works in the reading view and recognises characters by first name, last name or short name."
+    },
+    {
+      "kind": "neu",
+      "de": "PDF-Export: Code-Blöcke bekommen eine eigene Schrift, die du bei den Schriften einstellst.",
+      "en": "PDF export: code blocks get their own font, which you set with the other fonts."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Die Hinweisliste nennt jetzt auch Bilder, die nicht geladen werden konnten, fehlende Schriftzeichen und einen gekürzten Klappentext. Fehlermeldungen sagen, was zu tun ist.",
+      "en": "PDF export: the list of notes now also names images that could not be loaded, missing characters and a shortened blurb. Error messages say what to do."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor: Einen Abschnitt leer zu speichern geht jetzt über «Leer speichern» nach einer Rückfrage. Wieder geöffnet, steht der Bucheditor dort, wo du warst.",
+      "en": "Book editor: you can now save a section empty via “Save empty” after confirming. When reopened, the book editor is where you left it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "WordPress-Verbindung: Stellst du einen gelöschten Beitrag in WordPress wieder her, findet der Abschnitt ihn wieder, statt eine Kopie anzulegen. Leerst du den Teaser, wird auch der Auszug in WordPress geleert.",
+      "en": "WordPress connection: if you restore a deleted post in WordPress, the section finds it again instead of creating a copy. Clearing the teaser also clears the excerpt in WordPress."
+    },
+    {
+      "kind": "verbessert",
+      "de": "HubSpot-Verbindung: CTAs und Module am Ende eines Beitrags sperren den Push nicht mehr und bleiben beim Push stehen. Ein gleichnamiger Entwurf mit anderem Text wird nicht überschrieben.",
+      "en": "HubSpot connection: CTAs and modules at the end of a post no longer block the push and are kept. A draft with the same title but different text is no longer overwritten."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Blog-Verbindungen (WordPress und HubSpot): Import, Push und Abgleich eines Buchs laufen nacheinander. Doppelte Beiträge und Abschnitte entstehen dadurch nicht mehr, auch bei vielen Abschnitten auf einmal.",
+      "en": "Blog connections (WordPress and HubSpot): import, push and check of a book now run one after another. This prevents duplicate posts and sections, even with many sections at once."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Diktat: Eine Markierung wird nicht mehr überschrieben, der Text kommt dahinter. Fällt das Mikrofon weg, stoppt das Diktat mit einer Meldung, statt weiter «Hört zu …» zu zeigen.",
+      "en": "Dictation: a selection is no longer overwritten, the text goes after it. If the microphone drops out, dictation stops with a message instead of showing “Listening …”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Schriften werden zuverlässiger geladen, ein gescheiterter Download blockiert spätere Exporte nicht mehr.",
+      "en": "PDF export: fonts load more reliably, and a failed download no longer blocks later exports."
+    },
+    {
+      "kind": "behoben",
+      "de": "PDF-Export: Bilder mitten im Text fehlten teils und hinterliessen eine Leerzeile. Die Kopfzeile zeigt jetzt das Kapitel, das oben auf der Seite steht.",
+      "en": "PDF export: images within the text were sometimes missing and left an empty line. The header now shows the chapter at the top of the page."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnitt bearbeiten: Nach einem Speicherkonflikt oder schnellem Wechsel zwischen Abschnitten erschienen Schein-Konflikte, und Getipptes konnte verloren gehen.",
+      "en": "Editing a section: after a save conflict or quickly switching between sections, false conflicts appeared and typed text could be lost."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnitt bearbeiten: Rücktaste und Entf in Checklisten, Einfügen über mehrere Absätze und Blöcke aus dem Slash-Menü in leeren Gedichtzeilen verhalten sich wieder wie erwartet.",
+      "en": "Editing a section: Backspace and Delete in checklists, pasting across several paragraphs and slash-menu blocks in empty poem lines behave as expected again."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor in Firefox: Ein Klick setzte den Cursor an den Anfang des Abschnitts statt an die Klickstelle.",
+      "en": "Book editor in Firefox: a click put the cursor at the start of the section instead of where you clicked."
+    },
+    {
+      "kind": "behoben",
+      "de": "Vorlesen: Beim Wechsel des Abschnitts wurde die Leseposition unter dem falschen Abschnitt gemerkt.",
+      "en": "Read aloud: when switching sections, the reading position was saved under the wrong section."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bei Büchern mit durcheinandergeratener Gliederung fehlten einzelne Abschnitte in der Übersicht. Beim Verschieben in ein anderes Buch blieben Erledigt-Hinweise von Ideen hängen.",
+      "en": "In books with a jumbled outline, some sections were missing from the overview. When moving a section to another book, done hints of ideas were left behind."
+    }
+  ]
+}

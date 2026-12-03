@@ -32,15 +32,17 @@ const MOBILE_BELOW = '(max-width: 800px)';
 // erst das Inhaltsverzeichnis, dann rückt die Leiste flach unter den Stream.
 const STREAM_MIN = 480;
 
-// Spaltenbreiten wie in book-editor.css (grid-template-columns von
-// .book-editor-layout--comments, normal bzw. :fullscreen). Gemessen wird nicht,
-// weil die Spalten im gesuchten Modus noch gar nicht existieren.
-function columnWidths() {
-  const vw = window.innerWidth || 0;
-  const fs = !!document.fullscreenElement?.classList?.contains('card--bookeditor');
-  return fs
-    ? { outline: 360, rail: Math.min(460, Math.max(320, vw * 0.26)) }
-    : { outline: 280, rail: Math.min(340, Math.max(280, vw * 0.22)) };
+// Spaltenbreiten aus book-editor.css (`--book-editor-outline-w`/`-rail-w`,
+// normal bzw. :fullscreen; als <length> registriert, kommen also in px an).
+// Gemessen wird nicht die Spalte, weil sie im gesuchten Modus noch gar nicht
+// existiert. Ohne registrierte Property (alter Browser) die Grundwerte.
+function columnWidths(el) {
+  const cs = getComputedStyle(el);
+  const px = (name, fallback) => {
+    const v = parseFloat(cs.getPropertyValue(name));
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  };
+  return { outline: px('--book-editor-outline-w', 280), rail: px('--book-editor-rail-w', 280) };
 }
 
 // Platz-Modus der Kommentar-Leiste im Editor-Pane (die Pane-Breite zählt, nicht
@@ -55,7 +57,7 @@ function paneMode(ctx) {
   if (!el) return ctx.commentPaneMode || 'full';
   const W = el.clientWidth;
   const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
-  const { outline, rail } = columnWidths();
+  const { outline, rail } = columnWidths(el);
   if (rail + gap + STREAM_MIN > W) return 'flat';
   if (!ctx.outlineOpen || outline + rail + 2 * gap + STREAM_MIN <= W) return 'full';
   return ctx._outlineForced ? 'flat' : 'no-outline';

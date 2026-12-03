@@ -8,11 +8,11 @@
 // Fokusmodus der SPA (Ausnahme am Focus-Hard-Stop); die listenfesten Merges
 // (`mergeLines`) und `_kbRangeDelete` nur im Notebook.
 
-import { getEditEl, placeCaretIn, findTodoLi, findFigcaption, findBlock, topLevelBlock, caretAtBlockStart, caretAtBlockEnd, MERGE_BLOCK_TAGS, ATOMIC_BLOCK_TAGS, BOUNDARY_WRAPPER_SEL, wrapperInnerBlocks } from './_shared.js';
+import { getEditEl, placeCaretIn, findTodoLi, findFigcaption, findBlock, topLevelBlock, caretAtBlockStart, caretAtBlockEnd, MERGE_BLOCK_TAGS, ATOMIC_BLOCK_TAGS, BOUNDARY_WRAPPER_SEL, wrapperKids, kidEdgeLine } from './_shared.js';
 import { TODO_TEXT_SEL, TODO_LIST_SEL } from '../../shared/todo-html.js';
 import { mergeBlocksManually, caretEdge } from '../../shared/block-edge.js';
 import {
-  isListEl, promoteSubLists, deepestLastLine, prevListLine, nextListLine, caretAtLineEnd,
+  isListEl, promoteSubLists, prevListLine, nextListLine, caretAtLineEnd,
   mergeLines, deleteRangeClean, removeEmptyAncestors,
 } from '../line-merge.js';
 
@@ -41,16 +41,38 @@ function outermostList(li, top) {
   return list && !list.matches(TODO_LIST_SEL) ? list : null;
 }
 
-// Randzeile eines Wrappers in Leserichtung (Backspace: die letzte, Delete: die
-// erste), auch wenn dort eine Liste steht. null, wenn der Rand keine Liste ist
-// (dann gilt `wrapperInnerBlocks`).
-function wrapperEdgeLine(wrapper, back) {
-  if (wrapper.tagName === 'PRE' || isListEl(wrapper)) return null;
-  const kid = back ? wrapper.lastElementChild : wrapper.firstElementChild;
-  if (!isListEl(kid) || kid.matches(TODO_LIST_SEL)) return null;
-  const li = back ? kid.lastElementChild : kid.firstElementChild;
-  if (li?.tagName !== 'LI') return null;
-  return back ? deepestLastLine(li) : li;
+// Zeile ohne Inhalt: nur Caret-Platzhalter bzw. Leerraum, kein Bild, keine
+// Checkbox.
+const isBlankLine = (el) => !(el?.textContent || '').trim() && !el?.querySelector?.('img, input');
+
+// Eine Zeile (`line`: Block, Listenzeile oder `.todo-text`) aus ihrem Wrapper
+// an `receiver` anhängen. Eine Checkbox-Zeile geht samt Checkbox, leer
+// gewordene Hüllen bis `stop` (exklusive) ebenfalls.
+function pullLine(receiver, line, stop) {
+  const row = line.matches?.(TODO_TEXT_SEL) ? line.closest('li') : null;
+  const holder = (row || line).parentNode;
+  mergeLines(receiver, line);
+  row?.remove();
+  if (holder && holder !== stop) removeEmptyAncestors(holder, stop);
+}
+
+// Merge über eine Blockgrenze — mit einer Regel für den leeren Empfänger: trägt
+// er nur den Caret-Platzhalter, verschwindet ER, statt die Quelle in seine Art
+// umzuformen (leerer Absatz vor einer Überschrift, vor einem Zitat, vor einer
+// Liste). Der Caret steht dann am Anfang der Quelle. Rückgabe: true = der
+// Empfänger wurde entfernt, `merge` lief nicht.
+function mergeOrDrop(receiver, source, merge) {
+  if (!isBlankLine(receiver) || receiver.contains(source) || source.contains(receiver)) {
+    merge(receiver, source);
+    return false;
+  }
+  const row = receiver.matches?.(TODO_TEXT_SEL) ? receiver.closest('li') : receiver;
+  const holder = row.parentNode;
+  row.remove();
+  const root = getEditEl();
+  if (root && holder !== root) removeEmptyAncestors(holder, root);
+  placeCaretIn(source);
+  return true;
 }
 
 export const keydownDeleteMethods = {
@@ -149,7 +171,7 @@ export const keydownDeleteMethods = {
       if (own && (source.textContent || '').trim()) {
         e.preventDefault();
         this._structStep(app);
-        this._mergeBlocksManually(back ? neighbour : block, source);
+        mergeOrDrop(back ? neighbour : block, source, mergeBlocksManually);
         app._markEditDirty?.();
         return true;
       }
@@ -190,8 +212,12 @@ export const keydownDeleteMethods = {
     if (e.key === 'Backspace') {
       if (!caretAtBlockStart(range, span)) return false;
       e.preventDefault();
+      const prevLi = li.previousElementSibling;
+      const prevSpan = prevLi?.querySelector(TODO_TEXT_SEL);
+      // Zeile darüber ohne `.todo-text` (Alt-Markup): kein Ziel, No-Op statt
+      // den Text vor die Liste zu setzen.
+      if (prevLi && !prevSpan) return true;
       this._structStep(app);
-      const prevSpan = li.previousElementSibling?.querySelector(TODO_TEXT_SEL);
       if (prevSpan) {
         this._mergeBlocksManually(prevSpan, span);
         li.remove();
@@ -203,10 +229,20 @@ export const keydownDeleteMethods = {
       app._markEditDirty?.();
       return true;
     }
-    if (!caretAtBlockEnd(range, span)) return false;
+    // Caret vor der Checkbox (`(li, 0)`): Delete träfe die Checkbox, die
+    // Struktur ist. Caret an den Textanfang; mit Text ist das alles (No-Op),
+    // eine leere Zeile gilt als Zeilenende.
+    if (!span.contains(range.startContainer) && range.comparePoint(span, 0) > 0) {
+      e.preventDefault();
+      placeCaretIn(span);
+      if (!isBlankLine(span)) return true;
+    } else if (!caretAtBlockEnd(range, span)) return false;
     e.preventDefault();
     const next = li.nextElementSibling;
     const nextSpan = next?.querySelector(TODO_TEXT_SEL);
+    // Zeile darunter ohne `.todo-text` (Alt-Markup): No-Op statt sie zu
+    // überspringen.
+    if (next && !nextSpan) return true;
     // Letzte Zeile: nur absatz-artige Folgeblöcke hochziehen. Steht dahinter
     // etwas anderes (Liste, Gedicht, <hr>) bzw. nichts, bleibt es ein No-Op —
     // besser als der Default, der fremdes Markup ins Span schiebt.
@@ -245,9 +281,8 @@ export const keydownDeleteMethods = {
     e.preventDefault();
     this._structStep(app);
     if (back) {
-      this._mergeBlocksManually(span, block);
-    } else {
-      this._mergeBlocksManually(block, span);
+      mergeOrDrop(span, block, mergeBlocksManually);
+    } else if (!mergeOrDrop(block, span, mergeBlocksManually)) {
       li.remove();
       if (!ul.querySelector('li')) ul.remove();
     }
@@ -365,82 +400,76 @@ export const keydownDeleteMethods = {
     return true;
   },
 
-  // Caret INNERHALB des Wrappers. Am Anfang des ersten Kind-Blocks verlässt
-  // Backspace den Wrapper (Inhalt wird zum Absatz davor) — dieselbe Regel wie
-  // in der Checkbox-Liste. Am Ende des letzten Kind-Blocks zieht Delete den
-  // Folgeabsatz herein. Dazwischen (nur Notebook) zwei Kind-Blöcke von Hand
-  // zusammenführen.
+  // Caret INNERHALB des Wrappers, in einem seiner Kind-Blöcke. Nachbar ist das
+  // Geschwister-Kind davor bzw. dahinter — auch eine Liste: Backspace hängt an
+  // deren tiefste letzte Zeile, Delete zieht deren erste Zeile herein
+  // (`kidEdgeLine`). Ohne Nachbarn: Backspace am Anfang des ersten Kinds
+  // verlässt den Wrapper (Inhalt wird zum Absatz davor) — dieselbe Regel wie in
+  // der Checkbox-Liste; Delete am Ende des letzten Kinds zieht den Folgeabsatz
+  // herein.
   _kbBoundaryInside(e, app, range, block, wrapper) {
-    const inner = wrapperInnerBlocks(wrapper);
-    const idx = inner.indexOf(block);
+    const kids = wrapperKids(wrapper);
+    const idx = kids.indexOf(block);
     if (idx === -1) return false;
-    if (!app.focusActive && this._kbMergeInsideWrapper(e, app, range, block, inner, idx)) return true;
-    if (e.key === 'Backspace') {
-      if (idx > 0 || !caretAtBlockStart(range, block)) return false;
+    const back = e.key === 'Backspace';
+    if (!(back ? caretAtBlockStart(range, block) : caretAtBlockEnd(range, block))) return false;
+    const nb = back ? kids[idx - 1] : kids[idx + 1];
+    if (nb) return this._kbMergeInsideWrapper(e, app, block, nb, wrapper, back);
+    if (back) {
       e.preventDefault();
       this._structStep(app);
       this._blockToParagraph(block, wrapper);
       app._markEditDirty?.();
       return true;
     }
-    if (idx < inner.length - 1 || !caretAtBlockEnd(range, block)) return false;
     // Nichts bzw. kein absatz-artiger Block dahinter: durchfallen lassen. Einen
     // atomaren Nachbarn (<hr>, <figure>) hat `_kbDeleteBlock` bereits erledigt.
     const after = wrapper.nextElementSibling;
     if (!after || !MERGE_BLOCK_TAGS.has(after.tagName)) return false;
     e.preventDefault();
     this._structStep(app);
-    this._mergeBlocksManually(block, after);
+    mergeOrDrop(block, after, mergeBlocksManually);
     app._markEditDirty?.();
     return true;
   },
 
-  // Zeile auf Zeile innerhalb desselben Wrappers: Backspace am Anfang eines
-  // nicht-ersten bzw. Delete am Ende eines nicht-letzten Kind-Blocks.
-  _kbMergeInsideWrapper(e, app, range, block, inner, idx) {
-    if (e.key === 'Backspace') {
-      if (idx === 0 || !caretAtBlockStart(range, block)) return false;
-      e.preventDefault();
-      this._structStep(app);
-      this._mergeBlocksManually(inner[idx - 1], block);
-    } else {
-      if (idx === inner.length - 1 || !caretAtBlockEnd(range, block)) return false;
-      e.preventDefault();
-      this._structStep(app);
-      this._mergeBlocksManually(block, inner[idx + 1]);
-    }
+  // Zeile auf Zeile innerhalb desselben Wrappers (beide Modi): an die
+  // Randzeile des Nachbar-Kinds `nb`. Hat es keine (Abbildung, Tabelle,
+  // Verlauf im Zitat), bleibt es ein No-Op statt des Browser-Merges.
+  _kbMergeInsideWrapper(e, app, block, nb, wrapper, back) {
+    const line = kidEdgeLine(nb, back);
+    e.preventDefault();
+    if (!line) return true;
+    this._structStep(app);
+    if (back) mergeOrDrop(line, block, mergeLines);
+    else mergeOrDrop(block, line, (r, s) => pullLine(r, s, wrapper));
     app._markEditDirty?.();
     return true;
   },
 
   // Caret in einem Top-Level-Absatz, der an einen Wrapper grenzt: Inhalt an
-  // dessen letzten Kind-Block anhängen (Backspace) bzw. dessen ersten
-  // Kind-Block hereinziehen (Delete). Gegenstücke zu `_kbBoundaryInside`. Im
-  // Notebook listenfest: angehängt wird an die tiefste letzte Zeile, und
-  // Unterlisten einer hereingezogenen Zeile bleiben in der Liste.
+  // dessen letzte Zeile anhängen (Backspace) bzw. dessen erste Zeile
+  // hereinziehen (Delete). Gegenstücke zu `_kbBoundaryInside`. Zeilen in
+  // Leserichtung (`kidEdgeLine`): steht am Rand eine Liste, ist es deren
+  // tiefste letzte bzw. erste Zeile; Unterlisten einer hereingezogenen Zeile
+  // bleiben in der Liste (`mergeLines`).
   _kbBoundaryOutside(e, app, range, block) {
     const back = e.key === 'Backspace';
     if (!(back ? caretAtBlockStart(range, block) : caretAtBlockEnd(range, block))) return false;
     const wrapper = back ? block.previousElementSibling : block.nextElementSibling;
     if (!wrapper?.matches?.(BOUNDARY_WRAPPER_SEL)) return false;
-    const inner = wrapperInnerBlocks(wrapper);
-    // Notebook: eine Liste als erstes/letztes Kind des Wrappers (Liste im
-    // Zitat) ist dessen Randzeile — nicht der Absatz davor bzw. danach.
-    const edge = app.focusActive ? null : wrapperEdgeLine(wrapper, back);
-    if (!inner.length && !edge) return false;
+    const kids = wrapperKids(wrapper);
+    const kid = back ? kids[kids.length - 1] : kids[0];
+    if (!kid) return false;
+    const line = isListEl(wrapper) ? kidEdgeLine(wrapper, back) : kidEdgeLine(kid, back);
     e.preventDefault();
+    if (!line) return true;
     this._structStep(app);
-    const merge = app.focusActive ? mergeBlocksManually : mergeLines;
     if (back) {
-      const last = inner[inner.length - 1];
-      merge(edge || (app.focusActive ? last : deepestLastLine(last)), block);
+      mergeOrDrop(line, block, mergeLines);
     } else {
-      // Die Quelle wird entfernt. Bei <pre> IST die Quelle der Wrapper, der
-      // damit schon weg ist — sonst leer gewordene Hüllen entfernen.
-      const source = edge || inner[0];
-      const holder = source.parentNode;
-      merge(block, source);
-      if (holder !== wrapper) removeEmptyAncestors(holder, wrapper);
+      // Bei <pre> IST die Quelle der Wrapper, der damit schon weg ist.
+      mergeOrDrop(block, line, (r, s) => pullLine(r, s, wrapper));
       if (wrapper.isConnected && !wrapper.children.length && !(wrapper.textContent || '').trim()) wrapper.remove();
     }
     app._markEditDirty?.();
@@ -465,7 +494,9 @@ export const keydownDeleteMethods = {
     } else {
       wrapper.parentNode.insertBefore(p, wrapper);
       block.remove();
-      if (!wrapperInnerBlocks(wrapper).length) wrapper.remove();
+      // Nur ein wirklich leerer Wrapper geht — eine Liste, Abbildung oder
+      // Tabelle darin ist Inhalt, auch ohne Text-Block daneben.
+      if (!wrapper.children.length && !(wrapper.textContent || '').trim()) wrapper.remove();
     }
     placeCaretIn(p);
   },

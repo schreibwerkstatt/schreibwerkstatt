@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 375, 200 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 376, 201 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -150,6 +150,8 @@ erDiagram
   books ||--o| blog_connections      : "wp-link"
   blog_connections ||--o{ blog_page_links : "has"
   pages ||--o| blog_page_links       : "wp-mirror"
+  blog_connections ||--o{ blog_link_tombstones : "gone"
+  pages ||--o| blog_link_tombstones  : "wp-gone"
   books ||--o| hubspot_connections   : "hubspot-link"
   hubspot_connections ||--o{ hubspot_page_links : "has"
   pages ||--o| hubspot_page_links    : "hubspot-mirror"
@@ -2558,6 +2560,17 @@ erDiagram
     TEXT    last_pushed_at
     TEXT    conflict_state "detected|resolved-app|resolved-wp"
     TEXT    locked_blocks  "nicht uebernehmbare WP-Elemente, kommagetrennt; NULL = frei (Push-Sperre)"
+    INTEGER excerpt_from_app "1 = letzter Push setzte den Auszug aus dem Teaser; nur dann leert ein leerer Teaser ihn"
+  }
+  blog_link_tombstones {
+    INTEGER page_id          PK "FK pages(page_id) ON DELETE CASCADE"
+    INTEGER blog_id          FK "FK blog_connections(id) ON DELETE CASCADE; UNIQUE(blog_id, wp_post_id)"
+    INTEGER wp_post_id       "Beitrag drueben geloescht/Papierkorb — wiederhergestellt → Abschnitt wieder angeknuepft"
+    TEXT    wp_modified_at   "zuletzt gesehener Stand vor dem Entknuepfen"
+    TEXT    last_pulled_at
+    TEXT    last_pushed_at
+    INTEGER excerpt_from_app
+    TEXT    removed_at
   }
   hubspot_connections {
     INTEGER id                     PK
@@ -2698,6 +2711,8 @@ erDiagram
   books            ||--o| blog_connections  : "wp-link"
   blog_connections ||--o{ blog_page_links   : has
   pages            ||--o| blog_page_links   : "wp-mirror"
+  blog_connections ||--o{ blog_link_tombstones : "gone"
+  pages            ||--o| blog_link_tombstones : "wp-gone"
   books            ||--o| hubspot_connections   : "hubspot-link"
   hubspot_connections ||--o{ hubspot_page_links : has
   pages            ||--o| hubspot_page_links    : "hubspot-mirror"

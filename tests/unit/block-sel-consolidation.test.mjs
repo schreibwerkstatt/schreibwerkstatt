@@ -103,9 +103,12 @@ test('Share-Reader-TTS und die TTS-Kerne importieren nichts aus dem App-Bundle (
   // Gegenprobe zur Begründung der Kopie: der Reader-Modulgraph schlank und
   // pre-auth ladbar — ein Import aus editor/ zöge das App-Bundle nach.
   for (const [file, allowed] of [
-    ['public/js/share-reader/tts.js', ['../tts-segment.js', '../tts-player.js', './dom.js']],
+    // utils/caret-point.js: Klickpunkt → DOM-Punkt, importfreies Blatt (geteilt
+    // mit Bucheditor, Kommentar-Leisten und Notebook-Vorlesen).
+    ['public/js/share-reader/tts.js', ['../tts-segment.js', '../tts-player.js', './dom.js', '../utils/caret-point.js']],
     ['public/js/tts-player.js', ['./tts-segment.js']],
     ['public/js/tts-segment.js', []],
+    ['public/js/utils/caret-point.js', []],
   ]) {
     const src = readFileSync(file, 'utf8');
     const specs = [...src.matchAll(/^\s*import\s[^;]*?from\s+'([^']+)'/gm)].map((m) => m[1]);

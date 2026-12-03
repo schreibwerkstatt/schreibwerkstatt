@@ -29,7 +29,7 @@ import { trackUsageEvent } from '../../usage-event.js';
 const SAVED_FLASH_MS = 4000;
 
 // Block-Zustände, die nach «Alle speichern» eine Meldung wert sind.
-const SAVE_ALL_STUCK = new Set(['conflict', 'error', 'offline']);
+const SAVE_ALL_STUCK = new Set(['conflict', 'error', 'offline', 'deleted']);
 
 // Merge-Runden je Save: Pre-Check + zwei 409-Races. Schreibt ein anderes Gerät
 // schneller, als hier gemergt wird, übernimmt der nächste Autosave.
@@ -55,6 +55,8 @@ const CONFLICT_VARIANT = { hint: 'bookHint', banner: 'bookBanner', status: 'book
 // verloren. Liefert true, wenn der Block dirty bleibt.
 export function applySaveOutcome(block, { snapshot, savedHtml, savedUpdatedAt = null }) {
   block.originalHtml = savedHtml;
+  block.emptyBlocked = false;
+  block._allowEmpty = false;
   if (savedUpdatedAt) block.originalUpdatedAt = savedUpdatedAt;
   block.conflict = null;
   block.saveError = '';
@@ -67,6 +69,8 @@ export function applySaveOutcome(block, { snapshot, savedHtml, savedUpdatedAt = 
 export const bookEditorSaveMethods = {
   _markBlockDirty(block) {
     if (!block.dirty) this._warnIfEditedElsewhere?.(block);
+    // Eine Bestätigung «leer speichern» gilt nur für den bestätigten Stand.
+    block._allowEmpty = false;
     block.dirty = true;
     this._autosave.schedule(block.pageId);
     this._scheduleBlockDraft(block);
@@ -75,7 +79,12 @@ export const bookEditorSaveMethods = {
   // ── Queue ───────────────────────────────────────────────────────────────
   _enqueueSave(pageId) {
     const block = this._blockById(pageId);
-    if (!block || !block.dirty || block.saving) return;
+    // Anderswo gelöscht (structure.js): der PUT liefe in 404.
+    if (!block || !block.dirty || block.deleted) return;
+    // Läuft gerade ein Save dieses Blocks (Verlassen, Karte zu, Save-All
+    // während des PUT): vormerken — `_saveBlock` reiht ihn danach sofort neu
+    // ein, statt den Rest dem Autosave-Fenster zu überlassen.
+    if (block.saving) { block._saveAgain = true; return; }
     if (!this.saveQueue.includes(pageId)) this.saveQueue.push(pageId);
     this._processQueue();
   },
@@ -99,7 +108,7 @@ export const bookEditorSaveMethods = {
 
   async _saveBlock(block) {
     const app = window.__app;
-    if (!app) return;
+    if (!app || block.deleted) return;
     this._autosave.clear(block.pageId);
     // Offener Konflikt: gespeichert wird erst nach einer Auflösung (Modal bzw.
     // Banner-Knöpfe) — ein Save daneben liefe in denselben Merge und setzte
@@ -117,15 +126,21 @@ export const bookEditorSaveMethods = {
       block.dirty = false;
       block.saveError = '';
       block.offline = false;
+      block.emptyBlocked = false;
       this._writeBlockDraft(block);
       return;
     }
     // Leer-Block-Schutz: ein versehentlich geleerter Block darf die Seite beim
-    // Verlassen nicht überschreiben. Dirty bleibt stehen.
-    if (isEmptyManuscript(stripLektoratMarks(block.html))) {
+    // Verlassen nicht überschreiben. Dirty bleibt stehen; wer ihn wirklich
+    // leeren will, bestätigt das am Block (saveBlockEmpty).
+    if (!block._allowEmpty && isEmptyManuscript(stripLektoratMarks(block.html))) {
       block.saveError = app.t('bookEditor.emptyAbort');
+      block.emptyBlocked = true;
       return;
     }
+    block.emptyBlocked = false;
+    // Stand vor diesem Versuch: das Nutzungs-Event zählt nur den ersten Fehler.
+    const failedBefore = block.offline || !!block.saveError;
     block.saving = true;
     block.saveError = '';
     try {
@@ -181,7 +196,7 @@ export const bookEditorSaveMethods = {
       this._autosave.schedule(block.pageId);
     } catch (e) {
       // Nutzungs-Event nur beim ersten Fehler des Blocks, nicht je Retry.
-      if (!block.offline && !block.saveError) trackUsageEvent('save.failed', { editor: 'book', reason: isOfflineError(e) ? 'network' : classifySaveError(e) });
+      if (!failedBefore) trackUsageEvent('save.failed', { editor: 'book', reason: isOfflineError(e) ? 'network' : classifySaveError(e) });
       if (isOfflineError(e) || e?.status >= 500 || e?.status === 429) {
         // Kein Netz bzw. Server vorübergehend weg: der Stand liegt als Entwurf,
         // der Online-Retry (drafts.js#_retryOfflineBlocks) speichert ihn nach —
@@ -195,6 +210,10 @@ export const bookEditorSaveMethods = {
       block.saveError = e?.body ? tErrorRaw(e.body) : app.t('bookEditor.saveFailed');
     } finally {
       block.saving = false;
+      if (block._saveAgain) {
+        block._saveAgain = false;
+        if (block.dirty && !block.conflict && !block.offline && !block.saveError) this._enqueueSave(block.pageId);
+      }
     }
   },
 
@@ -246,6 +265,20 @@ export const bookEditorSaveMethods = {
         app?.setStatus?.(app.t('bookEditor.saveAllIncomplete', { n: stuck.length, total }), true, 8000);
       }
     }
+  },
+
+  // «Leer speichern» am Block: der Leer-Schutz hält einen geleerten Abschnitt
+  // fest, damit ein Versehen beim Verlassen nichts überschreibt. Ist es Absicht,
+  // gilt die Bestätigung für genau diesen Stand (weitergetippt → erlischt, siehe
+  // _markBlockDirty); Autosave und Verlassen speichern weiterhin nie still leer.
+  async saveBlockEmpty(block) {
+    const app = window.__app;
+    if (!app || !block?.emptyBlocked || !this._canEdit?.()) return;
+    const ok = await app.appConfirm({ message: app.t('bookEditor.emptyConfirm', { name: block.name || '' }), danger: true });
+    if (!ok || !block.emptyBlocked) return;
+    block._allowEmpty = true;
+    block.saveError = '';
+    this._enqueueSave(block.pageId);
   },
 
   // ── Konflikt-Auflösung ──────────────────────────────────────────────────
@@ -318,6 +351,7 @@ export const bookEditorSaveMethods = {
   blockStatus(block) {
     if (!block) return '';
     if (block.saving) return 'saving';
+    if (block.deleted) return 'deleted';
     if (block.conflict) return 'conflict';
     if (block.saveError) return 'error';
     if (block.dirty && block.offline) return 'offline';
@@ -342,6 +376,7 @@ export const bookEditorSaveMethods = {
     if (!app) return '';
     switch (this.blockStatus(block)) {
       case 'saving': return app.t('bookEditor.status.saving');
+      case 'deleted': return app.t('bookEditor.status.deleted');
       case 'conflict': return this._conflictText(block.conflict, 'status');
       case 'error': return block.saveError;
       case 'offline': return app.t(block.draftFailed ? 'bookEditor.status.offlineUnsafe' : 'bookEditor.status.offline');

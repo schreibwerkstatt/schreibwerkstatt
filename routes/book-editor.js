@@ -2,12 +2,11 @@
 // Liefert alle Kapitel + Seiten eines Buchs in Lesereihenfolge mit vollem HTML.
 // Frontend rendert daraus den durchgehend scrollbaren Bucheditor.
 //
-// Server-Side-Aggregation statt N Client-Requests:
-//   - Eine Anfrage statt 50+ → keine Browser-Concurrency-Limits.
-//   - Batch-Loader (Concurrency 15) verteilt Last gegen Laravel-Throttle.
+// Server-Side-Aggregation statt N Client-Requests: eine Anfrage statt 50+,
+// die Abschnitts-Bodies kommen in EINER Abfrage (content-store#loadPagesBatch).
 //
 // Frische Reads: gleicher Vertrag wie selectPage(p) — Cache-Lieferung okay,
-// Save-Pfad pro Block macht `_checkPageConflict`/`savePage` mit Stale-Schutz.
+// Save-Pfad pro Block macht `checkPageConflict`/`savePage` mit Stale-Schutz.
 
 const express = require('express');
 const contentStore = require('../lib/content-store');
@@ -78,8 +77,9 @@ router.get('/:book_id/contents', async (req, res) => {
       missing: flatMetas.length - ordered.length,
     });
   } catch (e) {
+    // Interne Meldung nur ins Log: der Client zeigt den übersetzten error_code.
     logger.error(`[book-editor/contents] ${e.message}`);
-    res.status(500).json({ error_code: 'LOAD_FAILED', message: e.message });
+    res.status(500).json({ error_code: 'LOAD_FAILED' });
   }
 });
 

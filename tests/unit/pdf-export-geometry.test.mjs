@@ -110,8 +110,61 @@ test('buildRenderWarnings: alle Befunde, beide Feldformen', () => {
     assert.ok(ids.includes(id), `${id} fehlt`);
   }
   // Array-Form von xrefUnresolved, alte Form lowResImages, leeres Result.
-  assert.ok(buildRenderWarnings({ renderWarnings: { xrefUnresolved: ['a'] } }, t)[0].text.includes('"count":1'));
+  const one = buildRenderWarnings({ renderWarnings: { xrefUnresolved: ['a'] } }, t)[0].text;
+  assert.ok(one.startsWith('pdfExport.warn.xrefUnresolvedOne') && one.includes('"n":1'), one);
   assert.equal(buildRenderWarnings({ lowResImages: 2 }, t)[0].id, 'lowRes');
   assert.deepEqual(buildRenderWarnings({}, t), []);
   assert.equal(buildRenderWarnings({ pdfa: { requested: true, validatorAvailable: true, passed: false } }, t)[0].id, 'pdfaFailed');
+});
+
+test('buildRenderWarnings: Zähl-Befunde wählen die Einzahl-Variante', () => {
+  const w = buildRenderWarnings({ renderWarnings: { footnoteOverflowPages: 1, oversizeImages: 3, dpiWarnings: [{}] } }, t);
+  const byId = Object.fromEntries(w.map(x => [x.id, x.text]));
+  assert.ok(byId.footnoteOverflow.startsWith('pdfExport.warn.footnoteOverflowOne '), byId.footnoteOverflow);
+  assert.ok(byId.oversizeImages.startsWith('pdfExport.warn.oversizeImages '), byId.oversizeImages);
+  assert.ok(byId.lowRes.startsWith('pdfExport.warn.lowResOne ') && byId.lowRes.includes('"dpi":300'), byId.lowRes);
+});
+
+test('buildRenderWarnings: neue Befunde (Bilder, Glyphen, Klappentext, PDF/A-Prüfung), Fehlen toleriert', () => {
+  const w = buildRenderWarnings({
+    pdfa: { requested: true, validatorAvailable: false, checkFailed: true },
+    renderWarnings: { missingImages: 2, missingGlyphs: ['ʬ', '𝄞'], blurbShrunkPt: 8.5, blurbTruncated: true },
+  }, t);
+  const byId = Object.fromEntries(w.map(x => [x.id, x]));
+  assert.ok(byId.pdfaCheckFailed && byId.pdfaCheckFailed.level === 'warn');
+  assert.equal(byId.pdfaNoValidator, undefined, 'checkFailed hat Vorrang');
+  assert.ok(byId.missingImages.text.startsWith('pdfExport.warn.missingImages ') && byId.missingImages.level === 'warn');
+  assert.ok(byId.missingGlyphs.text.includes('ʬ 𝄞'));
+  assert.equal(byId.blurbShrunk.level, 'info');
+  assert.ok(byId.blurbShrunk.text.includes('"size":8.5'));
+  assert.equal(byId.blurbTruncated.level, 'warn');
+  assert.deepEqual(buildRenderWarnings({ renderWarnings: { missingImages: 0, missingGlyphs: [], blurbShrunkPt: null } }, t), []);
+});
+
+test('Satzspiegel-Vorschau: Kopfzeile beginnt 22 pt über dem Satzspiegel (wie chrome.js)', () => {
+  const cfg = defaultConfig();
+  cfg.layout.headerCenter = '{title}';
+  const p = geo.satzspiegelPreview(cfg).pages[1];
+  const s = p.w / 210;
+  const expectedY = p.y + (cfg.layout.marginsMm.top - 22 * 25.4 / 72) * s;
+  assert.ok(Math.abs(p.header.y - expectedY) < 0.02, `header.y ${p.header.y} ≠ ${expectedY}`);
+  assert.ok(p.header.y + p.header.h <= p.frame.y + 0.01, 'Kopfzeile ragt in den Satzspiegel');
+});
+
+test('Seitenschätzung zählt kein Innen-Cover (Rückenbreite = gebundener Innenteil)', () => {
+  const cfg = defaultConfig();
+  cfg.print.padToEvenPages = false;
+  const a = geo.estimatePageCount(cfg, { chars: 300000, chapters: 10 });
+  cfg.cover.enabled = true;
+  assert.equal(geo.estimatePageCount(cfg, { chars: 300000, chapters: 10 }), a);
+});
+
+test('countBreakChapters: nur Oberkapitel, Unterkapitel nur mit breakBeforeSubchapter', () => {
+  const tree = [
+    { type: 'chapter', depth: 1 }, { type: 'chapter', depth: 2 }, { type: 'chapter', depth: 3 },
+    { type: 'page' }, { type: 'chapter', depth: 1 }, { type: 'chapter' },
+  ];
+  assert.equal(geo.countBreakChapters(tree, false), 3);
+  assert.equal(geo.countBreakChapters(tree, true), 5);
+  assert.equal(geo.countBreakChapters(null, true), 0);
 });

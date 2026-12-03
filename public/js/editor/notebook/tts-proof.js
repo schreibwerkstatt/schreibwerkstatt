@@ -5,7 +5,8 @@ import {
   collectTtsSegments, hasTtsText, ttsSegmentAt,
   TTS_MIN_CHUNK_CHARS, TTS_MAX_CHUNK_CHARS,
 } from '../../tts-segment.js';
-import { createTtsPlayer, ttsPointAt, ttsKeyTargetIsInteractive, TTS_RATES } from '../../tts-player.js';
+import { createTtsPlayer, ttsKeyTargetIsInteractive, TTS_RATES } from '../../tts-player.js';
+import { caretPointAt } from '../../utils/caret-point.js';
 import { lsGet, lsSet, lsGetJSON, lsSetJSON, lsRemove } from '../../safe-storage.js';
 
 // Proof-Listening / Text-to-Speech (Notebook-Seitenansicht, Read-Modus). Liest
@@ -40,6 +41,11 @@ const TTS_CLICK_IGNORE_SEL = 'a, button, input, textarea, mark.lektorat-mark, ma
 let player = null;
 // Memo fuer die Dock-Sichtbarkeit (wird im x-show pro Render gefragt).
 let readableMemo = { html: null, ok: false };
+// Seite, deren Text die laufende Session vorliest — beim Start festgehalten.
+// Der Seitenwechsel-Watcher stoppt erst, wenn `currentPage` schon die NEUE
+// Seite ist; `onStop` laeuft synchron darin und muss die Leseposition trotzdem
+// unter der alten Seite ablegen.
+let sessionPageId = null;
 
 const posKey = (pageId) => `tts.pos.${pageId}`;
 
@@ -247,6 +253,7 @@ export const ttsProofMethods = {
     if (idx == null) idx = this._ttsSelectionIndex(segs);
     if (idx < 0) idx = this._ttsSavedIndex(segs);
     this._ttsLog(`start locale=${this._ttsLocaleCode()} book=${this.$store.nav.selectedBookId || '-'} page=${this.currentPage?.id || '-'}`);
+    sessionPageId = this.currentPage?.id ?? null;
     p.start(segs, Math.max(0, idx));
     trackUsageEvent('tts.start');
   },
@@ -275,7 +282,8 @@ export const ttsProofMethods = {
   // Session vorbei: Position merken (abgebrochen) bzw. vergessen (zu Ende
   // gehoert), am Ende ggf. auf der naechsten Seite weiterlesen.
   _ttsOnStop({ index, seg, ended }) {
-    const id = this.currentPage?.id;
+    const id = sessionPageId ?? this.currentPage?.id;
+    sessionPageId = null;
     if (id) {
       if (ended || !seg || index <= 0) lsRemove(posKey(id));
       else lsSetJSON(posKey(id), { i: index, text: seg.text, at: Date.now() });
@@ -310,7 +318,7 @@ export const ttsProofMethods = {
     if (!el || !el.contains(e.target)) return;
     if (e.target.closest?.(TTS_CLICK_IGNORE_SEL)) return;
     if (window.getSelection?.()?.isCollapsed === false) return; // markiert gerade Text
-    const pt = ttsPointAt(e.clientX, e.clientY);
+    const pt = caretPointAt(e.clientX, e.clientY);
     if (!pt) return;
     const idx = ttsSegmentAt(player.segments(), pt.node, pt.offset);
     if (idx >= 0) player.jumpTo(idx);

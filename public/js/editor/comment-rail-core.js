@@ -16,7 +16,8 @@
 import { fetchJson, sendJson, escHtml } from '../utils.js';
 import { loadDiff } from '../lazy-libs.js';
 import { renderInline } from '../page-revision-diff.js';
-import { locateRange, resolveCurrentQuote, caretPosFromPoint, anchorFromRow, quoteWindow } from '../share-anchor.js';
+import { locateRange, resolveCurrentQuote, anchorFromRow, quoteWindow } from '../share-anchor.js';
+import { caretPointAt } from '../utils/caret-point.js';
 import { groupThreads } from './comment-threads.js';
 import { avatarInitials } from '../avatar.js';
 import { compareText } from '../i18n.js';
@@ -303,7 +304,7 @@ export function createCommentRail(cfg) {
     _railHitTest(clientX, clientY) {
       const view = cfg.scopeEl();
       if (!view) return null;
-      const pos = caretPosFromPoint(clientX, clientY);
+      const pos = caretPointAt(clientX, clientY);
       if (!pos || !pos.node) return null;
       for (const t of (this[K.threads] || [])) {
         if (t.changed) continue;

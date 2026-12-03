@@ -63,6 +63,11 @@
 
   <div x-show="loading" x-skeleton="8" x-cloak></div>
   <div x-show="loadError" class="card-status card-status--error" x-text="loadError"></div>
+  <!-- Gliederung anderswo geändert (book-editor/structure.js): kein stiller Neuaufbau. -->
+  <div x-show="structureStale && !loading" x-cloak class="status-banner status-banner--info book-editor-structure-banner">
+    <span x-text="$app.t('bookEditor.structureChanged')"></span>
+    <button type="button" class="btn-compact" @click="reloadStructure()" x-text="$app.t('bookEditor.structureReload')"></button>
+  </div>
 
   <div class="book-editor-layout"
        :class="{ 'book-editor-layout--no-outline': !outlineShown(),
@@ -148,11 +153,13 @@
               <span class="book-editor-page-status"
                     :class="'book-editor-page-status--' + blockStatus(block)"
                     x-text="blockStatusLine(block)"></span>
+              <button type="button" class="book-editor-blank-save text-link" x-show="block.emptyBlocked && _canEdit()" x-cloak
+                      @click="saveBlockEmpty(block)" x-text="$app.t('bookEditor.emptySave')"></button>
             </div>
 
             <!-- Titel-Kopf: Metadata, ausserhalb des Bodys (book-editor/head.js). -->
             <div class="book-editor-head" x-show="headShown(block)" x-cloak><template x-for="feld in headFieldList()" :key="feld">
-              <textarea rows="1" class="book-editor-head__field" :class="'book-editor-head__field--' + feld" x-show="headFieldShown(block, feld)" data-spellcheck="spelling"
+              <textarea rows="1" class="book-editor-head__field" :class="'book-editor-head__field--' + feld" x-show="headFieldShown(block, feld)" data-spellcheck="spelling" :data-head-page="block.pageId" :data-head-field="feld"
                         :value="headValue(block.pageId, feld)" :placeholder="$app.t('headline.field.' + feld)" :aria-label="$app.t('headline.field.' + feld)"
                         :readonly="!_canEdit()" x-init="$nextTick(() => headAutosize($el))" @input="headAutosize($el)" @keydown="headKeydown(feld, $event)" @blur="headSave(block, feld, $event.target)"></textarea>
             </template></div>
@@ -163,6 +170,8 @@
             <div class="book-editor-page-body"
                  :data-book-editor-page="block.pageId"
                  :contenteditable="activePageId === block.pageId"
+                 :tabindex="activePageId === block.pageId ? null : 0"
+                 :aria-label="activePageId === block.pageId ? (block.name || null) : $app.t('bookEditor.blockLabel', { name: block.name || '' })"
                  :spellcheck="!$store.config.languagetoolEnabled"
                  x-init="_mountBlockEl($el, block)"
                  x-effect="_maybeRehydrate($el, block)"
@@ -175,6 +184,12 @@
                  @paste="onBlockClipboard(block, $event, 'paste')"
                  @copy="onBlockClipboard(block, $event, 'copy')"
                  @cut="onBlockClipboard(block, $event, 'cut')"></div>
+
+            <div x-show="block.deleted" x-cloak class="book-editor-conflict">
+              <svg class="icon book-editor-conflict__icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
+              <span x-text="$app.t('bookEditor.deleted.banner')"></span>
+              <button type="button" class="danger" @click="discardDeletedBlock(block)" x-text="$app.t('bookEditor.deleted.discard')"></button>
+            </div>
 
             <div x-show="block.conflict" x-cloak class="book-editor-conflict">
               <svg class="icon book-editor-conflict__icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
@@ -281,72 +296,6 @@
   <div x-show="!loading && blocks.length === 0 && !loadError" class="muted-msg muted-msg--block"
        x-text="$app.t('bookEditor.empty')"></div>
 
-  <!-- Find / Replace Bar — teleportiert in die Karten-Wurzel (nicht <body>),
-       damit die Bar im Native-Vollbild Teil des Top-Layers bleibt; position:fixed
-       greift weiterhin (die Karte hat keinen persistenten Transform). -->
-  <template x-teleport=".card--bookeditor">
-    <div x-show="findOpen && $app.showBookEditorCard" x-cloak
-         class="book-editor-find"
-         role="search"
-         :aria-label="$app.t('bookEditor.find.title')"
-         @keydown.escape.stop="closeFind()"
-         @mousedown.stop>
-      <div class="book-editor-find-row">
-        <input type="text"
-               class="book-editor-find-input"
-               x-model="findTerm"
-               @input="onFindInput()"
-               @keydown="onFindKeydown($event)"
-               :placeholder="$app.t('bookEditor.find.placeholder')"
-               :aria-label="$app.t('bookEditor.find.placeholder')">
-        <span class="book-editor-find-count"
-              x-text="findTerm
-                ? (findMatches.length > 0
-                    ? $app.t('find.counter', { i: findIndex + 1, n: findMatches.length })
-                    : $app.t('find.noMatches'))
-                : ''"></span>
-        <button type="button" class="find-btn" @click="findPrev()"
-                :disabled="findMatches.length === 0"
-                :data-tip="$app.withHotkey($app.t('find.prev'), 'findPrev')" :aria-label="$app.t('find.prev')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg></button>
-        <button type="button" class="find-btn" @click="findNext()"
-                :disabled="findMatches.length === 0"
-                :data-tip="$app.withHotkey($app.t('find.next'), 'findNext')" :aria-label="$app.t('find.next')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg></button>
-        <button type="button" class="find-btn"
-                :class="{ 'find-btn--active': findCaseSensitive }"
-                @click="findCaseSensitive = !findCaseSensitive; recomputeFindMatches()"
-                :data-tip="$app.t('find.caseSensitive')" :aria-label="$app.t('find.caseSensitive')"
-                :aria-pressed="findCaseSensitive">Aa</button>
-        <button type="button" class="find-btn"
-                :class="{ 'find-btn--active': findWholeWord }"
-                @click="findWholeWord = !findWholeWord; recomputeFindMatches()"
-                :data-tip="$app.t('find.wholeWord')" :aria-label="$app.t('find.wholeWord')"
-                :aria-pressed="findWholeWord">W</button>
-        <button type="button" class="btn-close book-editor-find-close" @click="closeFind()"
-                :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
-      </div>
-      <div class="book-editor-find-row" x-show="_canEdit()">
-        <input type="text"
-               class="book-editor-find-input book-editor-find-input--replace"
-               x-model="findReplace"
-               @keydown="onReplaceKeydown($event)"
-               @keydown.escape.stop="closeFind()"
-               :placeholder="$app.t('find.replacePlaceholder')"
-               :aria-label="$app.t('find.replacePlaceholder')">
-        <button type="button" class="find-btn find-btn--text"
-                @click="replaceCurrent()"
-                :disabled="findMatches.length === 0"
-                :data-tip="$app.withHotkey($app.t('find.replace'), 'replace')"
-                x-text="$app.t('find.replace')"></button>
-        <button type="button" class="find-btn find-btn--text"
-                @click="replaceAll()"
-                :disabled="findMatches.length === 0"
-                :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"
-                x-text="$app.t('find.replaceAll')"></button>
-      </div>
-    </div>
-  </template>
+  <!-- @include book-editor-find -->
   <!-- @include book-editor-conflict -->
 </div>

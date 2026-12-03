@@ -15,6 +15,10 @@ import { claimSaveOwner, ownsSave } from '../save-owner.js';
 
 const BID_ATTR_RE = /\sdata-bid="[^"]*"/gi;
 const withoutBlockIds = (html) => (html || '').replace(BID_ATTR_RE, '');
+// So lange wartet das Teilen auf einen schon laufenden Save (Autosave während
+// des Namensdialogs), bevor es «erst speichern» meldet.
+const SAVE_WAIT_MS = 15000;
+const SAVE_POLL_MS = 50;
 
 export const splitMethods = {
   // `block`: Schnitt vor diesem Block (Slash-Menü, der leere Trigger-Absatz).
@@ -69,8 +73,7 @@ export const splitMethods = {
     let lockOwner = null;
     let lockedEl = null;
     try {
-      if (app.editDirty) await this.quickSave();
-      if (!this._stillEditing(pageId)) return;
+      if (!(await this._splitFlushSave(pageId))) return;
       if (app.editDirty || app.editConflict || app.conflictResolution || app.saveOffline) {
         app.setStatus(t('editor.split.saveFirst'), false, 6000);
         return;
@@ -106,11 +109,39 @@ export const splitMethods = {
       app.setStatus(t('editor.split.done', { name: res.tail.name || name }), false, 5000);
     } catch (e) {
       console.error('[splitSectionHere]', e);
-      app.setStatus(t(isPageConflict(e) ? 'editor.split.conflict' : 'editor.split.failed'), false, 8000);
+      // SPLIT_EMPTY_PART: der Server sieht in einer Hälfte keinen Text — dieselbe
+      // Aussage wie die Client-Prüfung in split-html.js.
+      const key = isPageConflict(e) ? 'editor.split.conflict'
+        : e?.code === 'SPLIT_EMPTY_PART' ? 'editor.split.edge'
+          : 'editor.split.failed';
+      app.setStatus(t(key), false, 8000);
     } finally {
       if (lockedEl) lockedEl.contentEditable = 'true';
       if (lockOwner && ownsSave(lockOwner)) app.editSaving = false;
       this._splitBusy = false;
+    }
+  },
+
+  // Ausstehendes sichern, bevor geteilt wird. Läuft schon ein Save (Autosave
+  // während des Namensdialogs), kehrte `quickSave` sofort zurück — darum erst
+  // dessen Ende abwarten (`editSaving`, Besitz: save-owner.js) und danach
+  // erneut prüfen, ob noch etwas offen ist. false = Session auf dieser Seite
+  // vorbei (nichts melden).
+  async _splitFlushSave(pageId) {
+    const app = editorHost();
+    const deadline = Date.now() + SAVE_WAIT_MS;
+    for (;;) {
+      if (!this._stillEditing(pageId)) return false;
+      if (app.editSaving) {
+        if (Date.now() >= deadline) return true; // Aufrufer meldet «erst speichern»
+        await new Promise(r => setTimeout(r, SAVE_POLL_MS));
+        continue;
+      }
+      if (!app.editDirty) return true;
+      await this.quickSave();
+      // Ein Save, der durchlief, räumt `editDirty`; einer, der nicht startete
+      // (Konflikt, offline, Vorbedingung), lässt es stehen — kein zweiter Versuch.
+      if (!app.editSaving) return this._stillEditing(pageId);
     }
   },
 };

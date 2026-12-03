@@ -149,3 +149,15 @@ test('Nachtlauf: Abgleich je verbundenem Blog-Buch, Status nachgezogen; Nicht-Bl
   assert.equal(done.status, 'done', JSON.stringify(done.error));
   assert.equal(blogs.getLinkByPage(page.id).wp_status, 'publish');
 });
+
+test('refresh-status: nur die Push-Sperre ändert sich → changed (Badge lädt neu)', async () => {
+  seedBook(BOOK, 'blog');
+  const page = await seedLinkedPage(BOOK, 2205, 'publish');
+  const gallery = '<!-- wp:gallery --><figure class="wp-block-gallery"></figure><!-- /wp:gallery -->';
+  wp = makeWpStub({ posts: [{ ...post(2205, 'publish'), content: { raw: gallery, rendered: gallery } }] });
+
+  const r = await refresh(BOOK, page.id);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.ok(blogs.getLinkByPage(page.id).locked_blocks, 'Sperre am Link gesetzt');
+  assert.equal(r.json.changed, true, 'Sperr-Wechsel muss als Änderung gemeldet werden');
+});

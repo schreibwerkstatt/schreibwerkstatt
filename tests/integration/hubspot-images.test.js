@@ -111,7 +111,8 @@ test('Push-Sperre: CTA/Formular/Modul im Entwurf → HUBSPOT_UNSUPPORTED_BLOCKS,
   const BOOK = 92;
   seedBlogBook(BOOK);
   mock.state.posts = [
-    post('2101', '<p>Mit CTA</p><span class="hs-cta-wrapper"><a href="https://x.test">Jetzt</a></span>'),
+    // CTA mitten im Text — am Ende bliebe er beim Push stehen und sperrte nicht.
+    post('2101', '<p>Mit CTA</p><span class="hs-cta-wrapper"><a href="https://x.test">Jetzt</a></span><p>Nachsatz</p>'),
     post('2102', '<p>Mit Modul {% module "teaser" path="@hubspot/rich_text" %}</p>'),
     post('2103', '<p>Schlicht</p>'),
   ];

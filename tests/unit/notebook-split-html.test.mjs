@@ -61,11 +61,45 @@ test('Kante: vor oder nach dem Schnitt kein Inhalt → edge', () => {
   assert.deepEqual(splitEditorAt(el2, el2.children[1], 0), { error: 'edge' });
 });
 
-test('Bild ohne Text zählt als Inhalt', () => {
-  const el = mount('<p>Text.</p><figure><img src="/x.png" alt=""></figure>');
+// Gleiche Regel wie der Server (routes/content/pages.js, 400 SPLIT_EMPTY_PART):
+// eine Hälfte braucht Text. Bild, Linie oder Diagramm allein reichen nicht —
+// sonst lehnte der Server ab und der User sähe nur «Teilen fehlgeschlagen».
+test('Bild, Linie oder Diagramm ohne Text zählt nicht als Inhalt → edge', () => {
+  const img = mount('<p>Text.</p><figure><img src="/x.png" alt=""></figure>');
+  assert.deepEqual(splitEditorAt(img, img, 1), { error: 'edge' });
+  const hr = mount('<hr><p>Text.</p>');
+  assert.deepEqual(splitEditorAt(hr, hr, 1), { error: 'edge' });
+  const diagram = mount('<p>Text.</p><pre class="mermaid">flowchart TD\nA --> B</pre>');
+  assert.deepEqual(splitEditorAt(diagram, diagram, 1), { error: 'edge' });
+});
+
+test('Bild mit Bildunterschrift (Text) zählt, Bild bleibt beim Text', () => {
+  const el = mount('<p>Text.</p><figure><img src="/x.png" alt=""><figcaption>Abb. 1</figcaption></figure>');
   const r = splitEditorAt(el, el, 1);
   assert.equal(r.headHtml, '<p>Text.</p>');
   assert.match(r.tailHtml, /^<figure>/);
+});
+
+test('Absatz nur mit Bild an der Schnittstelle fällt nicht als Leerabsatz weg', () => {
+  const el = mount('<p>Kopf.</p><p><img src="/x.png" alt=""></p><p>Schwanz.</p>');
+  const r = splitEditorAt(el, el, 1);
+  assert.equal(r.tailHtml, '<p><img src="/x.png" alt=""></p><p>Schwanz.</p>');
+});
+
+test('Leerer Slash-Trigger-Absatz in einem Zitat wandert nicht mit', () => {
+  const el = mount('<p>Vorher.</p><blockquote data-bid="q"><p>Zitat.</p><p data-bid="t"><br></p></blockquote><p>Nachher.</p>');
+  const trigger = el.querySelector('[data-bid="t"]');
+  const r = splitEditorAt(el, trigger, 0);
+  assert.equal(r.headHtml, '<p>Vorher.</p>');
+  assert.equal(r.tailHtml, '<blockquote data-bid="q"><p>Zitat.</p></blockquote><p>Nachher.</p>');
+  assert.ok(el.querySelector('[data-bid="t"]'), 'Live-Container bleibt unverändert');
+});
+
+test('Leerer Slash-Trigger als einziger Inhalt eines Wrappers: Wrapper fällt mit weg', () => {
+  const el = mount('<p>Vorher.</p><blockquote><p data-bid="t"><br></p></blockquote><p>Nachher.</p>');
+  const r = splitEditorAt(el, el.querySelector('[data-bid="t"]'), 0);
+  assert.equal(r.headHtml, '<p>Vorher.</p>');
+  assert.equal(r.tailHtml, '<p>Nachher.</p>');
 });
 
 test('Punkt ausserhalb des Containers → outside; Pfad-Helfer sind invers', () => {

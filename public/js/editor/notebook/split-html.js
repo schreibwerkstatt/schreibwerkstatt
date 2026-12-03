@@ -13,10 +13,18 @@
 //   - Caret in jedem anderen Top-Level-Block (Liste, Zitat, Gedicht, Tabelle,
 //     Abbildung, Diagramm …) → Grenze VOR diesem Block; er wandert ganz.
 //   - Leere Absätze direkt an der Schnittstelle fallen weg (der Leerabsatz, in
-//     dem das Slash-Menü geöffnet wurde, ist kein Inhalt).
+//     dem das Slash-Menü geöffnet wurde, ist kein Inhalt). Liegt der leere
+//     Schnittpunkt-Absatz in einem Wrapper (Zitat, Liste), fällt er dort heraus
+//     — samt Wrapper, wenn der dadurch leer wird —, statt mitzuwandern.
+//   - Jede Hälfte braucht Text (`htmlToPlainText`, dieselbe Regel wie der
+//     Server: 400 SPLIT_EMPTY_PART). Bild, Linie oder Diagramm allein reichen
+//     nicht; ein Absatz nur mit Bild fällt an der Schnittstelle aber auch nicht
+//     als «leer» weg.
 // Ganze Blöcke behalten ihre `data-bid`, damit Anker (Kommentare eines
 // Kapitel-/Buch-Links, Querverweis-Ziele) mit dem Block auf die neue Seite
 // ziehen.
+
+import { htmlToPlainText } from '../../html-text.js';
 
 export const SPLITTABLE_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 
@@ -137,8 +145,25 @@ function _isBlankBlock(node) {
  * @returns {{ headHtml: string, tailHtml: string } | { error: 'outside' | 'edge' }}
  *   `outside`: Punkt liegt nicht im Container. `edge`: eine Seite bliebe leer.
  */
+// Leerer Schnittpunkt-Block unterhalb eines Top-Level-Wrappers (Slash-Trigger
+// im Zitat, leerer Listenpunkt): herausnehmen, ebenso Vorfahren, die dadurch
+// leer werden. Liefert den neuen Schnittpunkt (Elternteil + Index).
+function _dropNestedBlank(root, container, offset) {
+  if (container.nodeType !== 1 || container === root || container.parentNode === root) return [container, offset];
+  if (!(SPLITTABLE_TAGS.has(container.tagName) || container.tagName === 'LI') || hasContent(container)) return [container, offset];
+  let node = container;
+  for (;;) {
+    const parent = node.parentNode;
+    const idx = _indexOf(node);
+    node.remove();
+    if (parent === root || hasContent(parent) || parent.parentNode === null) return [parent, idx];
+    node = parent;
+  }
+}
+
 export function splitAtPoint(root, container, offset) {
   if (!container || (container !== root && !root.contains(container))) return { error: 'outside' };
+  [container, offset] = _dropNestedBlank(root, container, offset);
   let boundary;
   if (container === root) {
     boundary = Math.max(0, Math.min(offset, root.childNodes.length));
@@ -167,14 +192,16 @@ export function splitAtPoint(root, container, offset) {
   const tail = nodes.slice(boundary);
   while (head.length && _isBlankBlock(head[head.length - 1])) head.pop();
   while (tail.length && _isBlankBlock(tail[0])) tail.shift();
-  if (!head.some(hasContent) || !tail.some(hasContent)) return { error: 'edge' };
   const doc = root.ownerDocument;
   const pack = (list) => {
     const box = doc.createElement('div');
     for (const n of list) box.appendChild(n);
     return box.innerHTML;
   };
-  return { headHtml: pack(head), tailHtml: pack(tail) };
+  const headHtml = pack(head);
+  const tailHtml = pack(tail);
+  if (!htmlToPlainText(headHtml) || !htmlToPlainText(tailHtml)) return { error: 'edge' };
+  return { headHtml, tailHtml };
 }
 
 /**

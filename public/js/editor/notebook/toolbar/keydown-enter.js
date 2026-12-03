@@ -1,8 +1,13 @@
-// editorToolbarCard: Enter in Checkbox-Liste, Gedicht und Bildunterschrift (aus dem Keydown-
-// Dispatcher toolbar/keydown.js). Beide laufen VOR dem Focus-Hard-Stop, also
-// auch im Fokusmodus der SPA — dort legt Enter eine neue leere Zeile hinter der
-// aktuellen an (keine Teilung am Caret), und eine leere Zeile verlässt den Block
-// nach hinten, die Folgezeilen bleiben darin; siehe die `focusActive`-Zweige. `this` = Sub-Komponente (editorToolbarCard).
+// editorToolbarCard: Enter-Sonderregeln (aus dem Keydown-Dispatcher
+// toolbar/keydown.js). `this` = Sub-Komponente (editorToolbarCard).
+//   • `_kbTodoEnter`, `_kbPoemEnter` (Checkbox-Liste, Gedicht) laufen VOR dem
+//     Focus-Hard-Stop, also auch im Fokusmodus der SPA — dort legt Enter eine
+//     neue leere Zeile hinter der aktuellen an (keine Teilung am Caret), und
+//     eine leere Zeile verlässt den Block nach hinten, die Folgezeilen bleiben
+//     darin; siehe die `focusActive`-Zweige.
+//   • `_kbFigureEnter`, `_kbQuoteEnter`, `_kbPreEnter`, `_kbHeadingStartEnter`
+//     (Legende, Zitat, Code-Block, Zwischentitel) nur im Notebook, hinter dem
+//     Focus-Hard-Stop.
 
 import { getEditEl, placeCaretIn, findTodoLi, findPoemP, findFigcaption, findAncestor, caretAtBlockStart, _brLeftOfCaret, historyStep } from './_shared.js';
 import { createTodoItem, TODO_TEXT_SEL } from '../../shared/todo-html.js';
@@ -175,8 +180,11 @@ export const keydownEnterMethods = {
     const editEl = getEditEl();
     const sel = editEl ? document.getSelection() : null;
     if (!sel || sel.rangeCount === 0) return false;
+    // Ein Tastendruck = ein Undo-Schritt, auch wenn erst die losen Läufe gefasst
+    // und dann geteilt wird.
     const bare = findAncestor(sel.getRangeAt(0).startContainer, editEl, 'blockquote');
-    if (bare && hasBareInline(bare)) {
+    const wrap = !!bare && hasBareInline(bare);
+    if (wrap) {
       this._structStep(app);
       wrapBareInline(bare, sel);
       app._markEditDirty?.();
@@ -184,7 +192,7 @@ export const keydownEnterMethods = {
     const p = findAncestor(sel.getRangeAt(0).startContainer, editEl, 'blockquote > p');
     if (!p || !isBlankText(p)) return false;
     e.preventDefault();
-    this._structStep(app);
+    if (!wrap) this._structStep(app);
     placeCaretIn(splitWrapperAtLine(p, p.parentNode));
     app._markEditDirty?.();
     return true;

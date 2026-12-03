@@ -148,7 +148,12 @@ export function deleteRangeClean(root) {
   const endProbe = document.createRange();
   endProbe.selectNodeContents(b);
   endProbe.setEnd(range.endContainer, range.endOffset);
-  const endsAtStart = !endProbe.toString().length && !endProbe.cloneContents().querySelector('br, img');
+  // Eine Checkbox im Probe-Bereich ist Struktur, kein Inhalt: endet die Auswahl
+  // vor dem Text einer Checkbox-Zeile, endet sie am Zeilenanfang — und darf die
+  // Checkbox dann nicht mitlöschen (Ende vor die Zeile).
+  const probe = endProbe.cloneContents();
+  const endsAtStart = !endProbe.toString().length && !probe.querySelector('br, img');
+  if (endsAtStart && probe.querySelector('input')) range.setEnd(b, 0);
   range.deleteContents();
   if (endsAtStart) {
     const host = lineTextEl(a);

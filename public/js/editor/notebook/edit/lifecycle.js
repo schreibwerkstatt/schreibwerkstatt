@@ -1,5 +1,5 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
-import { clearDraft, clearNormalSnapshot, editorHost, findInHtml, getActiveEditorContainer, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, isPageConflict, localeTag, mountEditorHtml, readConflictBody, readDraft, readEditorPrefs, savePage, stripLektoratMarks, tzOpts, writeDraft, writeNormalSnapshot } from './_shared.js';
+import { clearDraft, clearNormalSnapshot, editorHost, findInHtml, getActiveEditorContainer, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, localeTag, mountEditorHtml, readDraft, readEditorPrefs, stripLektoratMarks, tzOpts, writeDraft, writeNormalSnapshot } from './_shared.js';
 import { isLiveEditedElsewhere, startLiveEdit, stopLiveEdit } from '../../live-edit.js';
 import { noteEditStartDuringOutage } from '../save-outage.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
@@ -9,50 +9,15 @@ import { trackUsageEvent } from '../../../usage-event.js';
 import { placeCaretAtEditorEnd, whenEditorVisible } from './caret-end.js';
 
 // Wie oft ✓ (saveEdit) das während des PUT Getippte direkt nachspeichert,
-// bevor es dem Autosave überlassen bleibt (Dauer-Tippen über jeden PUT).
+// bevor es dem Autosave überlassen bleibt (Dauer-Tippen über jeden PUT). Der
+// Zähler der laufenden Runden liegt am Host (`app._saveEditResaves`) wie die
+// übrigen Save-Zustände.
 const MAX_SAVE_EDIT_RESAVES = 3;
-let _saveEditResaves = 0;
 
 export const lifecycleMethods = {
   // Container-Lookup: einziger Eintrittspunkt für beide Modi.
   _getEditEl() {
     return getActiveEditorContainer();
-  },
-
-
-  // Speicherziel beim Save-Start festhalten: Seite, Name und die Basis für
-  // einen Draft (originalHtml + updated_at der Seite, auf der editiert wurde).
-  _pinSaveTarget(html) {
-    const app = editorHost();
-    return {
-      pageId: app.currentPage.id,
-      pageName: app.currentPage.name,
-      baseHtml: app.originalHtml,
-      baseUpdatedAt: app.currentPage.updated_at,
-      html,
-    };
-  },
-
-  // Was ein gescheiterter Save als Draft sichert: der Live-Stand, solange die
-  // Session noch auf der gepinnten Seite steht, sonst das HTML vom Save-Start.
-  // Der Editor bleibt während des PUT beschreibbar, und der Draft-Debounce hat
-  // das dort Getippte womöglich schon gesichert — `pin.html` darüber zu
-  // schreiben, ersetzte den neueren Draft durch den älteren. Die Basis bleibt
-  // `pin.baseHtml`: ohne erfolgreichen Save rückt `originalHtml` nicht vor.
-  _liveHtmlFor(pin) {
-    if (!this._stillEditing(pin.pageId)) return pin.html;
-    const el = this._getEditEl();
-    return el ? stripLektoratMarks(el.innerHTML) : pin.html;
-  },
-
-  // Save über einen Seitenwechsel abgebrochen, bevor der PUT lief: die Arbeit
-  // als Draft der gepinnten Seite sichern — der pendingDraft-Banner bietet sie
-  // beim nächsten Besuch wieder an.
-  _keepPinnedDraft(pin) {
-    this._keepAsDraft({
-      pageId: pin.pageId, html: pin.html, statusKey: null,
-      base: pin.baseHtml, baseUpdatedAt: pin.baseUpdatedAt, conflict: false,
-    });
   },
 
 
@@ -63,8 +28,9 @@ export const lifecycleMethods = {
   // History → editMode=false); frühes editMode=false liesse Teardowns auf
   // bereits genullten Refs laufen.
   //
-  // SSoT für den Session-Abbau — Aufrufer: cancelEdit, saveEdit (Non-Focus-Pfad)
-  // und `resetPage` (Seitenwechsel/Karten-Schliessen, via Trampoline). Ohne den
+  // SSoT für den Session-Abbau — Aufrufer: cancelEdit, saveEdit (Non-Focus-Pfad),
+  // `exitFocusMode` (sauberer Fokus-Exit, via Trampoline) und `resetPage`
+  // (Seitenwechsel/Karten-Schliessen, via Trampoline). Ohne den
   // resetPage-Aufruf blieben Edit-Lock-Heartbeat und Presence-Ping der
   // verlassenen Seite laufen — andere User sähen dort dauerhaft „wird bearbeitet".
   //
@@ -92,6 +58,8 @@ export const lifecycleMethods = {
     stopLiveEdit();
     app._releaseEditLock?.(app.currentPage?.id);
     this._historyClear?.();
+    // Ein Save, der noch läuft, gehört ab hier zu keiner Session mehr.
+    this._bumpEditSession();
     app.editMode = false;
     app.editDirty = false;
     app.editSaving = false;
@@ -152,6 +120,9 @@ export const lifecycleMethods = {
     // viewer/lektor duerfen Page-HTML nicht direkt mutieren.
     // Defense-in-depth zum verstecken Button-Hide in editor.html.
     if (!app.canEdit?.()) return;
+    // Neue Session (save-pin.js): ein Save der vorigen Session auf derselben
+    // Seite (A→B→A) fasst diese nicht an.
+    this._bumpEditSession();
     app.editMode = true;
     app.editDirty = false;
     app.editSaving = false;
@@ -312,10 +283,7 @@ export const lifecycleMethods = {
       }
       trackUsageEvent('discard.prompt', { editor: app.focusActive ? 'focus' : 'notebook', answer: ok ? 'discard' : 'keep' });
       // «Nein»: ein währenddessen fälliger Autosave ist verfallen — neu planen.
-      if (!ok) {
-        if (app.editMode && app.editDirty) this._scheduleAutosave();
-        return;
-      }
+      if (!ok) { this._rescheduleAutosave(); return; }
     }
     // Im Editor übernommene, ungespeicherte Lektorat-Korrekturen sind mit dem
     // Text verworfen; Befunde gegen den gespeicherten Stand neu bewerten.
@@ -387,83 +355,59 @@ export const lifecycleMethods = {
         const okShort = await app.appConfirm({
           message: app.t('edit.shorterConfirm', { newLen: newText.length, oldLen: origText.length }),
         });
-        if (!this._stillEditing(pin.pageId)) { this._keepPinnedDraft(pin); return; }
-        if (!okShort) return;
+        if (!this._stillPinned(pin)) { this._keepPinnedDraft(pin); return; }
+        // «Nein»: der Autosave-Tick unter der Rückfrage ist verfallen.
+        if (!okShort) { this._rescheduleAutosave(); return; }
       }
 
       const pre = await this._resolveConflictBeforeSave({
-        localHtml: newHtml, source, silent: false, pageId: pin.pageId, expectedAt: pin.baseUpdatedAt,
+        localHtml: newHtml, source, silent: false, pageId: pin.pageId, expectedAt: pin.baseUpdatedAt, session: pin.session,
       });
       if (pre.stale) { this._keepPinnedDraft(pin); return; }
       if (!pre.proceed) return;
 
       app.setStatus(app.t('edit.saving'), true);
-      try {
-        const saved = await savePage(pin.pageId, {
-          html: pre.saveHtml,
-          pageName: pin.pageName,
-          source,
-          expectedUpdatedAt: pre.expectedAt,
-          reason: 'save',
-        });
-        if (!this._stillEditing(pin.pageId)) { this._releaseDraftAfterSave(pin.pageId, pre.saveHtml, saved); return; }
-        const typedDuringSave = this._applySaveSuccess(saved, pre.saveHtml);
-        // Kein extra setStatus vor dem Teardown — Save-Indicator in der Subline
-        // zeigt schon "gespeichert HH:MM"; doppelte Notification wäre redundant.
-        // Im Fokus bleibt die Session offen (User schreibt weiter), ebenso wenn
-        // während des PUT weitergetippt wurde — der Teardown verwürfe das.
-        if (!typedDuringSave) {
-          if (!app.focusActive) this._teardownEditSession();
-        } else if (!app.focusActive && _saveEditResaves < MAX_SAVE_EDIT_RESAVES) {
-          // ✓ heisst «speichern und schliessen»: das während des PUT Getippte
-          // gleich nachspeichern und erst dann schliessen — über denselben Weg
-          // mit allen Guards, nachdem `editSaving` frei ist (unten). Scheitert
-          // der zweite Save, bleibt der Editor mit der normalen Fehlermeldung.
-          resaveAfter = true;
-        }
-        // Auto-Merge-Hinweis NACH dem Save melden (wie im 409-Pfad): vor dem PUT
-        // gesetzt, überschreibt ihn die „speichere…"-Zeile sofort wieder.
-        if (pre.merged) app.setStatus(app.t('edit.conflict.merged.silent'), false, 3000);
-        else app.setStatus('');
-      } catch (e) {
-        if (isPageConflict(e)) {
-          // Race: zwischen Pre-Check und PUT hat anderer User geschrieben.
-          if (!this._stillEditing(pin.pageId)) { this._keepPinnedDraft(pin); return; }
-          const retry = await this._retryAfterConflict({
-            localHtml: newHtml, source, pageId: pin.pageId,
-            pageName: pin.pageName, tag: 'saveEdit', liveLocal: true,
-          });
-          if (retry?.stale) { this._keepPinnedDraft(pin); return; }
-          if (retry?.conflict) return;
-          if (retry) {
-            if (!this._stillEditing(pin.pageId)) { this._releaseDraftAfterSave(pin.pageId, retry.html, retry.saved); return; }
-            this._applySaveSuccess(retry.saved, retry.html);
-            app.setStatus(app.t('edit.conflict.merged.silent'), false, 3000);
-            return;
-          }
-          this._keepAsDraft({
-            pageId: pin.pageId, html: this._liveHtmlFor(pin), banner: readConflictBody(e),
-            base: pin.baseHtml, baseUpdatedAt: pin.baseUpdatedAt,
-          });
-          return;
-        }
-        console.error('[saveEdit]', e);
-        // Draft behalten, Fehlerklasse merken (Netz/5xx → Auto-Retry; 423/403/
-        // 404 → kein Retry, Hinweis bleibt stehen).
-        this._keepAsDraft({
-          pageId: pin.pageId, html: this._liveHtmlFor(pin), statusKey: null,
-          base: pin.baseHtml, baseUpdatedAt: pin.baseUpdatedAt, conflict: false,
-        });
-        if (!this._stillEditing(pin.pageId)) return;
-        app.setStatus(this._noteSaveFailure(e, { offlineKey: 'edit.offlineSaved' }), false, 8000);
+      const res = await this._putPinned(pin, pre, { source, reason: 'save', tag: 'saveEdit', silent: false, offlineKey: 'edit.offlineSaved' });
+      const done = res ? this._finishSaveEdit(pin, res) : null;
+      // Im Fokus bleibt die Session offen (User schreibt weiter), ebenso wenn
+      // während des PUT weitergetippt wurde — der Teardown verwürfe das; ✓
+      // heisst «speichern und schliessen», das Getippte wird darum gleich
+      // nachgespeichert (unten, über denselben Weg mit allen Guards, sobald
+      // `editSaving` frei ist). Scheitert der zweite Save, bleibt der Editor
+      // mit der normalen Fehlermeldung offen.
+      if (done === 'saved') {
+        if (!app.focusActive) this._teardownEditSession();
+      } else if (done === 'typed' && !app.focusActive && (app._saveEditResaves || 0) < MAX_SAVE_EDIT_RESAVES) {
+        resaveAfter = true;
       }
+      if (done) this._saveEditStatus(res.merged);
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
     }
-    if (resaveAfter && this._stillEditing(pin.pageId) && !app.editSaving) {
-      _saveEditResaves++;
-      try { await this.saveEdit(); } finally { _saveEditResaves--; }
+    if (resaveAfter && this._stillPinned(pin) && !app.editSaving) {
+      app._saveEditResaves = (app._saveEditResaves || 0) + 1;
+      try { await this.saveEdit(); } finally { app._saveEditResaves--; }
     }
+  },
+
+
+  // Nachbereitung eines gelungenen ✓-Saves — direkt oder nach stillem
+  // 409-Re-Merge, beide Wege gleich. Session gewechselt → nur den Draft der
+  // gepinnten Seite räumen ('released'); sonst Erfolg übernehmen: 'typed',
+  // wenn während des PUT weitergetippt wurde, sonst 'saved'.
+  _finishSaveEdit(pin, { saved, html }) {
+    if (!this._stillPinned(pin)) { this._releaseDraftAfterSave(pin.pageId, html, saved); return null; }
+    return this._applySaveSuccess(saved, html) ? 'typed' : 'saved';
+  },
+
+
+  // Auto-Merge-Hinweis NACH dem Save melden: vor dem PUT gesetzt, überschreibt
+  // ihn die „speichere…"-Zeile sofort wieder. Sonst kein Text — der
+  // Save-Indicator in der Subline zeigt schon "gespeichert HH:MM".
+  _saveEditStatus(merged) {
+    const app = editorHost();
+    if (merged) app.setStatus(app.t('edit.conflict.merged.silent'), false, 3000);
+    else app.setStatus('');
   },
 
 
@@ -527,55 +471,19 @@ export const lifecycleMethods = {
       // sichtbar) und sichern den Draft. Das Auflösungs-Modal öffnet erst der
       // Banner-Knopf bzw. ✓ (saveEdit).
       const pre = await this._resolveConflictBeforeSave({
-        localHtml: newHtml, source, silent: true, pageId: pin.pageId, expectedAt: pin.baseUpdatedAt,
+        localHtml: newHtml, source, silent: true, pageId: pin.pageId, expectedAt: pin.baseUpdatedAt, session: pin.session,
       });
       if (!pre.proceed) return;
-      const saved = await savePage(pin.pageId, {
-        html: pre.saveHtml,
-        pageName: pin.pageName,
-        source,
-        expectedUpdatedAt: pre.expectedAt,
-        reason,
-      });
-      if (!this._stillEditing(pin.pageId)) { this._releaseDraftAfterSave(pin.pageId, pre.saveHtml, saved); return; }
-      this._applySaveSuccess(saved, pre.saveHtml);
-      // Kein setStatus — Save-Indicator in der Subline zeigt schon
+      // Fehlerklasse entscheidet über Retry und Wortlaut (_putPinned →
+      // _noteSaveFailure): Netz/5xx wartet auf den nächsten Anlass, 423/403/404
+      // nicht. navigator.onLine ist nur Hinweis für die Wortwahl, kein Gate.
+      const res = await this._putPinned(pin, pre, { source, reason, tag: 'quickSave', silent: true, offlineKey: 'edit.offlineSavedAt' });
+      if (!res) return;
+      if (!this._stillPinned(pin)) { this._releaseDraftAfterSave(pin.pageId, res.html, res.saved); return; }
+      this._applySaveSuccess(res.saved, res.html);
+      // Kein Hinweis — Save-Indicator in der Subline zeigt schon
       // "gespeichert HH:MM"; doppelte Notification wäre redundant.
       app.setStatus('');
-    } catch (e) {
-      if (isPageConflict(e)) {
-        // Race nach Pre-Check: anderer User war im selben Tick schneller.
-        // Block-Merge gegen den frischen Remote-Stand; Block-Kollisionen setzen
-        // nur den Banner. Quiet-Pfad, kein Modal.
-        if (!this._stillEditing(pin.pageId)) return;
-        const retry = await this._retryAfterConflict({
-          localHtml: newHtml, source, pageId: pin.pageId,
-          pageName: pin.pageName, tag: 'quickSave', liveLocal: true, silent: true,
-        });
-        if (retry?.stale || retry?.conflict) return;
-        if (retry) {
-          if (!this._stillEditing(pin.pageId)) { this._releaseDraftAfterSave(pin.pageId, retry.html, retry.saved); return; }
-          this._applySaveSuccess(retry.saved, retry.html);
-          return;
-        }
-        const banner = readConflictBody(e);
-        this._keepAsDraft({
-          pageId: pin.pageId, html: this._liveHtmlFor(pin), banner, statusKey: null,
-          base: pin.baseHtml, baseUpdatedAt: pin.baseUpdatedAt,
-        });
-        if (this._stillEditing(pin.pageId)) app.setStatus(this._conflictHintText(banner), false, 8000);
-        return;
-      }
-      console.error('[quickSave]', e);
-      // Draft liegt seit dem Save-Start; Offline-Flag/Status nur für die Seite,
-      // die noch offen ist.
-      if (!this._stillEditing(pin.pageId)) return;
-      // Fehlerklasse entscheidet über Retry und Wortlaut: Netz/5xx wartet auf
-      // den nächsten Anlass (online/Fokus), 423/403/404 nicht — sonst liefe bei
-      // jedem Fokus derselbe abgewiesene PUT. navigator.onLine ist nur Hinweis
-      // für die Wortwahl, kein Gate.
-      const msg = this._noteSaveFailure(e);
-      app.setStatus(msg, false, app.saveFailKind === 'network' && !navigator.onLine ? 3000 : 8000);
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
     }

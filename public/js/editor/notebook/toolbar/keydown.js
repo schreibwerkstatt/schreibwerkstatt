@@ -11,6 +11,7 @@ import { getEditEl, softBreakNoop, _formatStamp, findBlock, caretAtBlockStart, c
 import { matchHistoryCommand } from '../../shared/shortcuts.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { closestMsgLine, isEmptyMsgLine } from '../../../messages/msg-html.js';
+import { isEmptySlot } from './caret-panel.js';
 
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock']);
 // Tasten, die bei offenem Slash-Menü den Caret bewegen: das Menü schliesst, die
@@ -273,7 +274,9 @@ export const keydownMethods = {
     if (!editEl.contains(range.startContainer)) return false;
     const block = findBlock(range.startContainer, editEl);
     if (!block) return false;
-    const empty = (block.textContent || '').trim() === '';
+    // Leer heisst: ohne Text UND ohne Bild/Tabelle/Diagramm/Chip — `<p><img></p>`
+    // ist nicht leer, sonst ersetzte eine Wahl im Menü das Bild mit dem Block.
+    const empty = isEmptySlot(block);
     if (!empty && !(range.collapsed && caretAtBlockStart(range, block))) return false;
     e.preventDefault();
     this._openSlashAt(block, { convert: !empty });

@@ -58,9 +58,10 @@ function _imageErrorResponse(res, errorCode, e) {
 
 const _isUniqueViolation = (e) => e?.code === 'SQLITE_CONSTRAINT_UNIQUE';
 
+// Fremdes Profil antwortet wie ein fehlendes — ein 403 daneben verriete, dass
+// es die ID gibt (Existenz-Orakel ueber fortlaufende Profil-IDs).
 function _ownedOr404(profile, userEmail) {
-  if (!profile) return { error_code: 'PROFILE_NOT_FOUND', status: 404 };
-  if (profile.user_email !== userEmail) return { error_code: 'FORBIDDEN', status: 403 };
+  if (!profile || profile.user_email !== userEmail) return { error_code: 'PROFILE_NOT_FOUND', status: 404 };
   return null;
 }
 

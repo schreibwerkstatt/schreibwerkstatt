@@ -71,6 +71,28 @@ export const bookEditorHeadMethods = {
     }
   },
 
+  /** Fokussiertes Kopf-Feld dieser Karte, dessen Eingabe noch nicht
+   *  gespeichert ist (gespeichert wird erst beim Verlassen) — oder null. */
+  _headPendingEl() {
+    const el = document.activeElement;
+    if (!el?.matches?.('.book-editor-head__field') || !this.$root?.contains?.(el)) return null;
+    const { headPage, headField } = el.dataset || {};
+    if (!headPage || !headField) return null;
+    return String(el.value ?? '') !== this.headValue(headPage, headField) ? el : null;
+  },
+
+  /** Ungespeicherter Kopf (für `beforeunload` und die Update-Politik). */
+  _headPending() { return !!this._headPendingEl(); },
+
+  /** Cmd/Ctrl+S: ein offenes Kopf-Feld verlassen — sein `@blur` speichert über
+   *  den regulären Weg (headSave). true, wenn eines offen war. */
+  _headFlush() {
+    const el = this._headPendingEl();
+    if (!el) return false;
+    el.blur();
+    return true;
+  },
+
   async headSave(block, feld, el) {
     const pid = String(block.pageId);
     const val = String(el?.value ?? '');

@@ -22,7 +22,7 @@ const { seedImportBaseline } = require('../../lib/import-baseline');
 const { headlineUpdatedAt } = require('../../db/headline');
 const { wpLossyBlocks } = require('../../lib/wp-html');
 const wordpress = require('../../lib/sync/providers/wordpress');
-const { runSyncPushJob, abortSignal, throwIfAborted } = require('./sync/push');
+const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted } = require('./sync/push');
 const { runSyncReconcileJob } = require('./sync/reconcile');
 const { mountSyncJobRoute, activeBookJob } = require('./sync/routes');
 
@@ -51,7 +51,12 @@ async function _listPage(wp, args) {
   }
 }
 
-async function runBlogImportJob(jobId, bookId, userEmail) {
+// In der Sync-Kette des Buchs: nie gleichzeitig mit einem Push (routes/jobs/sync/push.js#serializedSync).
+function runBlogImportJob(jobId, bookId, userEmail) {
+  return serializedSync(wordpress, bookId, () => _runBlogImportJob(jobId, bookId, userEmail));
+}
+
+async function _runBlogImportJob(jobId, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   try {
     wordpress.requireBook(bookId, userEmail);
@@ -67,6 +72,7 @@ async function runBlogImportJob(jobId, bookId, userEmail) {
     let totalPages = 1;
     let totalCount = 0;
     let imported = 0;
+    let processed = 0;
     let skipped = 0;
     let relinked = 0;
     let relinkConflicts = 0;
@@ -86,6 +92,14 @@ async function runBlogImportJob(jobId, bookId, userEmail) {
 
       for (const post of posts) {
         throwIfAborted(jobId);
+        // Fortschritt je verarbeitetem Beitrag, nicht nur je neu angelegtem:
+        // beim Wieder-Anschluss eines bestehenden Buchs stand der Balken sonst still.
+        processed++;
+        updateJob(jobId, {
+          statusText: 'job.blog.import.progress',
+          statusParams: { done: processed, total: Math.max(totalCount, processed) },
+          progress: Math.min(98, Math.round((processed / Math.max(1, totalCount, processed)) * 95) + 1),
+        });
         // Idempotenz: ein abgebrochener Import hinterlaesst verlinkte Posts ohne
         // `initial_import_done_at`. Der naechste Lauf ueberspringt sie, statt an
         // UNIQUE(blog_id, wp_post_id) zu scheitern (und davor eine verwaiste
@@ -106,11 +120,6 @@ async function runBlogImportJob(jobId, bookId, userEmail) {
         }
         logger.info(`Blog-Import: WP-Post ${post.id} -> Page ${created.id} "${created.name}" (Kapitel ${postYear(post)})`);
         imported++;
-        updateJob(jobId, {
-          statusText: 'job.blog.import.progress',
-          statusParams: { done: imported, total: totalCount || imported },
-          progress: Math.min(98, Math.round((imported / Math.max(1, totalCount)) * 95) + 1),
-        });
       }
       page++;
     } while (page <= totalPages);
@@ -135,7 +144,12 @@ async function runBlogImportJob(jobId, bookId, userEmail) {
   }
 }
 
-async function runBlogPullJob(jobId, bookId, userEmail) {
+// In der Sync-Kette des Buchs: nie gleichzeitig mit einem Push (routes/jobs/sync/push.js#serializedSync).
+function runBlogPullJob(jobId, bookId, userEmail) {
+  return serializedSync(wordpress, bookId, () => _runBlogPullJob(jobId, bookId, userEmail));
+}
+
+async function _runBlogPullJob(jobId, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   try {
     wordpress.requireBook(bookId, userEmail);
@@ -289,7 +303,12 @@ function runBlogReconcileJob(jobId, bookId, userEmail) {
  * Abschnitte, die ein aelterer Import beschaedigt hat (Classic-Absaetze,
  * HTML-Codes im Titel). Uebersprungene zaehlen in den gelben Toast.
  */
-async function runBlogRepullJob(jobId, bookId, userEmail) {
+// In der Sync-Kette des Buchs: nie gleichzeitig mit einem Push (routes/jobs/sync/push.js#serializedSync).
+function runBlogRepullJob(jobId, bookId, userEmail) {
+  return serializedSync(wordpress, bookId, () => _runBlogRepullJob(jobId, bookId, userEmail));
+}
+
+async function _runBlogRepullJob(jobId, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   try {
     wordpress.requireBook(bookId, userEmail);

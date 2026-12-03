@@ -325,3 +325,19 @@ test('Während des Ladens nur geräumt (nicht geschrieben) → kein Sicherungs-R
   await whenDraftsReady();
   assert.equal(listDraftBackups().length, 0);
 });
+
+// Eine Sicherung soll auch in den anderen Tabs sofort im Dialog «Nicht
+// gespeichert» stehen, nicht erst nach deren Neustart.
+test('Sicherung wird nach der Bestätigung an die anderen Tabs gemeldet', async () => {
+  const idb = fakeIdb();
+  initDraftStore(idb);
+  await whenDraftsReady();
+  writeDraft(41, '<p>Text</p>', '<p>b</p>', 'T0');
+  await tick(); await tick();
+  idb.sent.length = 0;
+  moveDraftToBackup(41);
+  await tick(); await tick();
+  const put = idb.sent.find((m) => m.type === 'put' && m.key === `${K(41)}:orphan`);
+  assert.ok(put, 'put-Broadcast der Sicherung');
+  assert.equal(put.rec.html, '<p>Text</p>');
+});

@@ -84,7 +84,7 @@ function makeWpStub({ posts = [], me = { id: 1, name: 'Editor', capabilities: { 
       const payload = JSON.parse(init.body || '{}');
       if (payload.title) post.title = { rendered: payload.title, raw: payload.title };
       if (payload.content) post.content = { rendered: payload.content, raw: payload.content };
-      if (payload.excerpt) post.excerpt = { rendered: `<p>${payload.excerpt}</p>`, raw: payload.excerpt };
+      if (payload.excerpt !== undefined) post.excerpt = { rendered: payload.excerpt ? `<p>${payload.excerpt}</p>` : '', raw: payload.excerpt };
       if (payload.status) post.status = payload.status;
       if (payload.date_gmt) post.date_gmt = payload.date_gmt;
       post.modified_gmt = new Date().toISOString().replace('Z', '');

@@ -7,6 +7,7 @@
 // oben" springen liesse.
 
 import { caretRangeIn, rangeAtEnd } from '../../utils.js';
+import { EVT } from '../../../events.js';
 
 export const sttInsertMethods = {
   // Klick oder Eingabe des Users im Edit-Feld, waehrend das Diktat laeuft oder
@@ -48,7 +49,22 @@ export const sttInsertMethods = {
       range.collapse(true);
       return range;
     }
-    return caretRangeIn(editEl) || rangeAtEnd(editEl);
+    // Eine aktive Auswahl wird nicht ersetzt: Diktat ist Einfuegen, nicht
+    // Ueberschreiben — eingefuegt wird hinter der Auswahl. Kopie, damit die
+    // Live-Selection des Users unberuehrt bleibt.
+    const live = caretRangeIn(editEl);
+    if (live) {
+      const range = live.cloneRange();
+      range.collapse(false);
+      return range;
+    }
+    return rangeAtEnd(editEl);
+  },
+
+  // Programmatische Einfuegung feuert kein `input`: Konsumenten, die am Text
+  // haengen (Figuren-Hervorhebung), eigens anstossen.
+  _sttNotifyInserted() {
+    try { window.dispatchEvent(new CustomEvent(EVT.EDITOR_TEXT_INSERTED, { detail: { source: 'stt' } })); } catch { /* noop */ }
   },
 
   // `midCut`: Segment endet an der Hoechstdauer mitten im Satz (Whispers
@@ -82,6 +98,7 @@ export const sttInsertMethods = {
     sel?.removeAllRanges();
     sel?.addRange(range);
     this._markEditDirty?.();
+    this._sttNotifyInserted();
     // Programmatischer Insert: der Browser zieht den Scroll nicht automatisch
     // nach — den eingefügten Knoten selbst vermessen und ins Sichtfeld holen.
     let caretRect = null;
@@ -139,6 +156,7 @@ export const sttInsertMethods = {
     sel?.removeAllRanges();
     sel?.addRange(r2);
     this._markEditDirty?.();
+    this._sttNotifyInserted();
     let rect = null;
     try { const rr = document.createRange(); rr.selectNode(head); rect = rr.getBoundingClientRect(); } catch { /* noop */ }
     this._scrollEditCaretIntoView?.(rect);

@@ -108,6 +108,9 @@ export const EVT = {
   EDITOR_CITE_OPEN: 'editor:cite:open',         // kein detail
   // «Einfügen»-Gruppe der Seiten-Toolbar → editorToolbarCard (gleicher Grund).
   EDITOR_INSERT: 'editor:insert',               // detail: { kind: 'image'|'table'|'diagram'|'xref'|'hr' }
+  // Text programmatisch ins Notebook-Edit-Feld eingefuegt (Diktat) — ohne
+  // `input`-Event. Konsument: Entity-Highlights (cards/editor-entities-card.js).
+  EDITOR_TEXT_INSERTED: 'editor:text-inserted', // detail: { source: 'stt' }
   // O-Ton aus einem Interview-Transkript als belegtes Blockzitat einsetzen.
   // detail: { source, text, loc, ack } — `ack` ist ein Objekt, in das der
   // Listener SYNCHRON `{ ok: true|false }` schreibt. dispatchEvent laeuft

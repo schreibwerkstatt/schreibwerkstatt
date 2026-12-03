@@ -12,8 +12,34 @@ import { renderDiagramsIn, clearRenderedDiagrams } from '../../diagram/mermaid-v
 import { collectDiagrams } from '../../diagram/mermaid-html.js';
 import { stampCaptionNumbers, clearCaptionNumbers } from '../../xrefs/caption-preview.js';
 import { isImeComposing } from '../../utils/keys.js';
+import { caretRangeAt } from '../../utils/caret-point.js';
 
 const CLIPBOARD_HANDLERS = { paste: handleEditorPaste, cut: handleEditorCut };
+
+// Steht der (eingeklappte) Caret in der ersten (dir < 0) bzw. letzten (dir > 0)
+// Zeile des Blocks? Dann führt Pfeil hoch/runter in den Nachbarabschnitt.
+// Geprüft über den Text vor/nach dem Caret: leer → Rand; sonst liegt alles
+// davor bzw. danach auf derselben Zeile wie der Caret (Zeilenrechtecke).
+export function caretAtLineEdge(el, dir) {
+  const sel = window.getSelection?.();
+  if (!sel?.rangeCount || !sel.isCollapsed) return false;
+  const r = sel.getRangeAt(0);
+  if (!el.contains(r.startContainer)) return false;
+  const rest = document.createRange();
+  rest.selectNodeContents(el);
+  if (dir < 0) rest.setEnd(r.startContainer, r.startOffset);
+  else rest.setStart(r.startContainer, r.startOffset);
+  if (!rest.toString().trim()) return true;
+  const caret = r.getClientRects()[0] || r.getBoundingClientRect();
+  const lines = Array.from(rest.getClientRects()).filter((x) => x.height > 0);
+  if (!caret || !caret.height || !lines.length) return false;
+  const tol = caret.height / 2;
+  return dir < 0
+    ? Math.min(...lines.map((x) => x.top)) >= caret.top - tol
+    : Math.max(...lines.map((x) => x.bottom)) <= caret.bottom + tol;
+}
+
+const plainKey = (e) => !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !isImeComposing(e);
 
 // Diagramme rendern erst, wenn ihr Block so nah am sichtbaren Bereich ist —
 // beim Laden eines grossen Buchs liefen sonst alle Mermaid-Renderings auf
@@ -172,7 +198,9 @@ export const bookEditorActivationMethods = {
     if (block.dirty) this._enqueueSave(block.pageId);
   },
 
-  async activateBlock(block) {
+  // `caret`: 'start'/'end' — Aktivierung per Tastatur (Enter am fokussierten
+  // Abschnitt, Pfeil über die Abschnittsgrenze); ohne: aus dem Mausklick.
+  async activateBlock(block, { caret = null } = {}) {
     if (this.activePageId === block.pageId) return;
     if (!this._canEdit()) return;
     const prevId = this.activePageId;
@@ -202,6 +230,13 @@ export const bookEditorActivationMethods = {
       clearCaptionNumbers(el);
       this._historyOnActivate(block.pageId, el);
       el.focus({ preventScroll: true });
+      if (caret) {
+        this._pendingMousedown = null;
+        this._placeCaretAt(el, caret);
+        // Tastatur: der neue Abschnitt kommt ins Bild (Maus: er ist es schon).
+        el.scrollIntoView?.({ block: 'nearest' });
+        return;
+      }
       const md = this._pendingMousedown?.pageId === block.pageId ? this._pendingMousedown : null;
       this._pendingMousedown = null;
       this._placeCaret(el, md);
@@ -219,16 +254,14 @@ export const bookEditorActivationMethods = {
   _placeCaret(el, md) {
     const sel = window.getSelection();
     if (!sel) return;
-    try {
-      const range = md && document.caretRangeFromPoint
-        ? document.caretRangeFromPoint(md.x, md.y)
-        : null;
-      if (range && el.contains(range.startContainer)) {
-        sel.removeAllRanges();
-        sel.addRange(range);
-        return;
-      }
-    } catch { /* fällt unten auf den Blockanfang zurück */ }
+    // Beide Browser-APIs (utils/caret-point.js) — Firefox kennt nur die
+    // Standard-Variante.
+    const range = md ? caretRangeAt(md.x, md.y) : null;
+    if (range && el.contains(range.startContainer)) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return;
+    }
     // Kein Treffer → Caret an den Anfang des ersten Kindblocks.
     try {
       const fallback = document.createRange();
@@ -237,6 +270,57 @@ export const bookEditorActivationMethods = {
       sel.removeAllRanges();
       sel.addRange(fallback);
     } catch { /* noop */ }
+  },
+
+  // Caret an Anfang bzw. Ende des Blocks (Tastatur-Aktivierung).
+  _placeCaretAt(el, at) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    try {
+      const target = at === 'end' ? (el.lastElementChild || el) : (el.firstElementChild || el);
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      range.collapse(at !== 'end');
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch { /* noop */ }
+  },
+
+  // Nachbarabschnitt im Stream (dir -1/+1) oder null.
+  _neighborBlock(block, dir) {
+    const pages = this.blocks.filter((b) => b.kind === 'page');
+    const i = pages.indexOf(block);
+    return i < 0 ? null : pages[i + dir] || null;
+  },
+
+  // Tastatur am INAKTIVEN, per Tab fokussierten Abschnitt: Enter aktiviert ihn.
+  // true = konsumiert.
+  _inactiveBlockKeydown(block, event) {
+    if (event.key !== 'Enter' || !plainKey(event) || !this._canEdit()) return false;
+    event.preventDefault();
+    this.activateBlock(block, { caret: 'start' });
+    return true;
+  },
+
+  // Tastatur am AKTIVEN Abschnitt: Pfeil hoch/runter in der ersten/letzten
+  // Zeile wechselt in den Nachbarabschnitt (Caret an dessen Ende/Anfang), Esc
+  // verlässt den Abschnitt und lässt den Fokus auf ihm (Tab geht von dort
+  // weiter). true = konsumiert.
+  _activeBlockKeydown(block, event) {
+    if (event.key === 'Escape' && plainKey(event)) {
+      event.preventDefault();
+      const id = block.pageId;
+      this._deactivateBlock();
+      this.$nextTick(() => this._blockEl(id)?.focus({ preventScroll: true }));
+      return true;
+    }
+    if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || !plainKey(event)) return false;
+    const dir = event.key === 'ArrowUp' ? -1 : 1;
+    const next = this._neighborBlock(block, dir);
+    if (!next || !caretAtLineEdge(event.currentTarget, dir)) return false;
+    event.preventDefault();
+    this.activateBlock(next, { caret: dir < 0 ? 'end' : 'start' });
+    return true;
   },
 
   // Nur der aktive Block: sein DOM gehört dem User. Ein inaktiver trägt
@@ -274,7 +358,9 @@ export const bookEditorActivationMethods = {
   // Während einer IME-Komposition bestätigt Enter die Zeichenwahl — dann nichts
   // abfangen.
   onBlockKeydown(block, event) {
+    if (this.activePageId !== block.pageId) { this._inactiveBlockKeydown(block, event); return; }
     if (this._historyKeydown(event)) return;
+    if (this._activeBlockKeydown(block, event)) return;
     if (event.key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !isImeComposing(event)) {
       event.preventDefault();
       document.execCommand('insertLineBreak');

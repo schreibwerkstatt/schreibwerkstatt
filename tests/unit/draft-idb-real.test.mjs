@@ -38,3 +38,18 @@ test('Vom Browser geschlossene Verbindung → nächster Zugriff öffnet neu', as
   assert.deepEqual(keys, ['k3', 'k4']);
   assert.equal(draftIdb.usable(), true);
 });
+
+// Steigt DRAFT_DB_VERSION, öffnet ein neuer Tab (oder der neue Service Worker)
+// die höhere Version. Ein alter Tab muss seine Verbindung dafür freigeben —
+// sonst bleibt das Upgrade blockiert, solange er offen ist.
+test('Versionswechsel durch einen neueren Tab → Verbindung wird freigegeben', async () => {
+  await draftIdb.put('k5', { html: '<p>d</p>', savedAt: 4 });
+  const outcome = await new Promise((resolve) => {
+    const req = factory.open('schreibwerkstatt-drafts', 2);
+    // Bei Rot die Verbindungen selbst schliessen, sonst hängt der Testprozess.
+    req.onblocked = () => { resolve('blocked'); for (const db of opened) forceCloseDatabase(db); };
+    req.onsuccess = () => { req.result.close(); resolve('success'); };
+    req.onerror = () => resolve('error');
+  });
+  assert.equal(outcome, 'success');
+});

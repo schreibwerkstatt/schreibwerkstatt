@@ -164,11 +164,11 @@ export function registerEditorToolbarCard() {
       }, { signal });
       // Capture-Phase, damit auch Scroll-Events in internen Containern
       // (editor-preview-wrap) mitbekommen werden.
-      window.addEventListener('scroll', () => {
+      window.addEventListener('scroll', (e) => {
         if (this.bubbleShow) this._updateBubble();
         if (this.slashShow) this._updateSlashPosition();
         if (this.msgBarShow) this._updateMsgBar();
-        this._repositionCaretPanels();
+        this._repositionCaretPanels(e);
       }, { capture: true, signal });
 
       // Mobile-Tastatur: sie schrumpft/verschiebt den visualViewport, ohne dass
@@ -188,8 +188,9 @@ export function registerEditorToolbarCard() {
 
       // Tab bei offenem Slash-Menü: der Fokus verlässt den Editor, das Menü
       // gehört zum Caret — also zu. Kein preventDefault, Tab läuft weiter.
+      // Im Umwandeln-Modus war «/usr» vielleicht Text: wie Esc bleibt er stehen.
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Tab' && this.slashShow) this._closeSlash();
+        if (e.key === 'Tab' && this.slashShow) this._closeSlash({ literal: true });
       }, { signal });
 
       // Filtern ändert die Menühöhe. Da das Menü mit seiner Oberkante gesetzt

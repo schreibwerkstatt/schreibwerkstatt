@@ -14,6 +14,9 @@ export const blockEdgeMethods = {
   _kbProtectedNeighbour(e, app) {
     return protectNeighbour(e, getEditEl(), {
       atomic: !!app.focusActive,
+      // Leeren Block entfernen = eigener Undo-Schritt (im Fokusmodus No-Op,
+      // dort hängt die Historie am `input`).
+      beforeChange: () => this._structStep(app),
       onChange: () => app._markEditDirty?.(),
     });
   },

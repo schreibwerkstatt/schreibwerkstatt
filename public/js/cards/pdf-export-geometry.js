@@ -15,6 +15,8 @@ export const PAGE_DIMS_MM = {
 };
 export const MIN_TEXT_WIDTH_MM  = 30;
 export const MIN_TEXT_HEIGHT_MM = 40;
+// Zweispaltensatz: jede Spalte mindestens so breit (Abstand zählt nicht mit).
+export const MIN_COLUMN_WIDTH_MM = 25;
 export const HEADING_LEVELS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
 const PT_PER_MM = 72 / 25.4;
@@ -50,6 +52,12 @@ export function geometryWarnings(cfg, t) {
   }
   if (tb.height < MIN_TEXT_HEIGHT_MM) {
     out.push(t('pdfExport.layout.warnTextHeight', { have: Math.round(tb.height * 10) / 10, min: MIN_TEXT_HEIGHT_MM }));
+  }
+  if (_n(lay.columns) === 2) {
+    const colW = (tb.width - Math.max(0, _n(lay.columnGapMm))) / 2;
+    if (colW < MIN_COLUMN_WIDTH_MM - 1e-9) {
+      out.push(t('pdfExport.layout.warnColumnWidth', { have: Math.round(colW * 10) / 10, min: MIN_COLUMN_WIDTH_MM }));
+    }
   }
   return out;
 }
@@ -92,7 +100,15 @@ export function charsPerPage(cfg) {
   return Math.max(0, cpl * lpp * FILL);
 }
 
-/** Seitenzahl des ganzen Buchs, geschätzt aus der Zeichenzahl (Sidebar-Σ,
+/** Anzahl Kapitelanfänge mit Umbruch für die Schätzung. `tree` ist der flache,
+ *  depth-annotierte Navigationsbaum (`$store.nav.tree`, depth 1 = oberste
+ *  Ebene). Unterkapitel beginnen nur mit `breakBeforeSubchapter` neu. */
+export function countBreakChapters(tree, breakBeforeSubchapter) {
+  if (!Array.isArray(tree)) return 0;
+  return tree.filter(c => c?.type === 'chapter' && (breakBeforeSubchapter || (Number(c.depth) || 1) <= 1)).length;
+}
+
+/** Innenteil-Seitenzahl des ganzen Buchs (ohne Innen-Cover), geschätzt aus der Zeichenzahl (Sidebar-Σ,
  *  `tokTotals.chars`) und dem Layout — für die KDP-/Druckprüfung, solange kein
  *  Ganzbuch-Export die echte Zahl geliefert hat. `chapters` = Anzahl Kapitel
  *  (Kapitelanfang + Umbruch kosten je Kapitel Platz). 0 = keine Basis. */
@@ -112,7 +128,9 @@ export function estimatePageCount(cfg, { chars = 0, chapters = 0 } = {}) {
   // auf Recto), dazu die Recto-Ausrichtung des ersten Kapitels.
   pages += 2;
   if (cfg.toc?.enabled) pages += 1 + Math.ceil(Math.max(1, ch) / 30);
-  if (cfg.cover?.enabled) pages += 1;
+  // Kein Zuschlag für ein Innen-Cover (cover.enabled): die Schätzung treibt
+  // coverSpec.pageCount/Rückenbreite, und dort zählt nur der gebundene
+  // Innenteil — wie interiorPageCount des Jobs.
   let n = Math.ceil(pages);
   if (cfg.print?.padToEvenPages && n % 2) n += 1;
   return n;
@@ -124,8 +142,9 @@ export function estimatePageCount(cfg, { chars = 0, chapters = 0 } = {}) {
 // Einheiten skaliert. Drift-Test pinnt die Zahlen gegen das Partial.
 export const PREVIEW_VB = { w: 320, h: 200, pad: 10 };
 
-// Kopf-/Fusszeilen-Lage wie lib/pdf-render/chrome.js: Kopf 22 pt über dem
-// Satzspiegel, Fuss 10 pt darunter.
+// Kopf-/Fusszeilen-Lage wie lib/pdf-render/chrome.js: die Kopfzeile beginnt
+// 22 pt über dem Satzspiegel und läuft von dort nach unten (headerY = top − 22,
+// Text ab headerY), die Fusszeile beginnt 10 pt unter ihm.
 const HEADER_OFFSET_MM = 22 * MM_PER_PT;
 const FOOTER_OFFSET_MM = 10 * MM_PER_PT;
 
@@ -168,7 +187,7 @@ export function satzspiegelPreview(cfg) {
       key: isVerso ? 'verso' : 'recto',
       x: _r(px), y: _r(y0), w: _r(W * s), h: _r(pageH),
       frame, text,
-      header: { x: frame.x, y: _r(y0 + (_n(m.top) - HEADER_OFFSET_MM - hdrH) * s), w: frame.w, h: _r(hdrH * s) },
+      header: { x: frame.x, y: _r(y0 + (_n(m.top) - HEADER_OFFSET_MM) * s), w: frame.w, h: _r(hdrH * s) },
       footer: { x: frame.x, y: _r(y0 + (H - _n(m.bottom) + FOOTER_OFFSET_MM) * s), w: frame.w, h: _r(ftrH * s) },
       gap: cols && tw > gap ? { x: _r(text.x + ((tw - gap) / 2) * s), y: text.y, w: _r(gap * s), h: text.h } : null,
     };

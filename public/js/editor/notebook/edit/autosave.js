@@ -144,6 +144,16 @@ export const autosaveMethods = {
   },
 
 
+  // Nach einer Rückfrage mit «Nein» (Verwerfen, Kürzen, Überschreiben): ein
+  // währenddessen fälliger Autosave-Tick ist verfallen — `_fireAutosave` räumt
+  // seine Timer und speichert unter der Rückfrage nicht. Ungespeichertes
+  // bekommt darum einen neuen Termin.
+  _rescheduleAutosave() {
+    const app = editorHost();
+    if (app?.editMode && app.editDirty) this._scheduleAutosave();
+  },
+
+
   _fireAutosave(pageId = null) {
     const app = editorHost();
     if (!app) return;

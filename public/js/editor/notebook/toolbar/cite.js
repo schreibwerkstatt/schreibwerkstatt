@@ -35,12 +35,13 @@
 // Nur Notebook: Focus-Editor und Bucheditor stellen Chips dar und zerstören
 // sie nicht, bringen aber keinen Einfügepfad mit.
 
-import { getEditEl, findBlock } from './_shared.js';
+import { getEditEl, findBlock, historyStep } from './_shared.js';
 import {
   appendHtmlInto, blockInsertTarget, capHits, cycleIdx, htmlToElement, insertHtmlAtRange,
   NBSP, onPickerKeydown, placeBlockNode, placeCaretAfter, placeCaretInSlotAfter,
-  restoreEditorRange,
+  restoreEditorRange, rangeInEditor, trackPanelRange,
 } from './caret-panel.js';
+import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 import {
   buildCiteHtml, markCitesAtomic, closestQuoteBlock, setQuoteBlockSource,
   citeModeOf, isQuoteBlockEl, CITE_ATTR_SRC, CITE_ATTR_LOC,
@@ -59,6 +60,30 @@ import { loadBookSources } from '../../../sources/source-cache.js';
 // das Gedicht.
 const WRAPPABLE_TAGS = new Set(['P']);
 
+// Wrapper, deren Zeilen kein Blockzitat werden dürfen: `findBlock` liefert dort
+// das innere `<p>`, ein `<blockquote>` darum stünde IM Gedicht bzw. Verlauf. Ein
+// Verlauf trägt nur Zeilen (`MSG_LINE_SEL` griffe nicht mehr), und der
+// PDF-Walker liest dort nur `<p>`-Kinder — der Text fiele aus dem PDF.
+const NO_QUOTE_WRAP_SEL = `div.poem, ${MSG_THREAD_SEL}`;
+
+/**
+ * Wohin ein Blockzitat am Knoten `node` geht: ein bestehendes `<blockquote>`
+ * (bekommt nur den Zeiger) oder ein umhüllbarer Absatz — sonst null (Option
+ * gesperrt, der Commit fällt aufs Kurzzitat zurück). Einziger Prüfweg für
+ * Öffnen, Chip-Bearbeiten und Übernehmen.
+ * @returns {{bq: Element|null, block: Element|null}|null}
+ */
+export function citeBlockTarget(node, editEl) {
+  if (!node || !editEl) return null;
+  const bq = closestQuoteBlock(node, editEl);
+  if (bq) return { bq, block: null };
+  const block = findBlock(node, editEl);
+  if (!block || !WRAPPABLE_TAGS.has(String(block.tagName || '').toUpperCase())) return null;
+  const wrap = block.parentElement?.closest?.(NO_QUOTE_WRAP_SEL);
+  if (wrap && wrap !== editEl && editEl.contains(wrap)) return null;
+  return { bq: null, block };
+}
+
 // Deckel der Trefferliste: mehr als 40 Zeilen scannt niemand, und der Picker
 // soll bei dreistelligen Literaturverzeichnissen nicht zur Endlosliste werden.
 const CITE_MAX_HITS = 40;
@@ -76,17 +101,13 @@ export const citeMethods = {
     // (panel-methods.js) fokussiert, liest den Caret, fällt auf die zuletzt im
     // Editor gesehene Stelle zurück und ohne beides aufs Ende des Inhalts
     // (Edit-Modus gerade betreten, noch nirgends hingeklickt).
-    this._citeRange = this._editRangeForInsert(editEl);
+    this._citeRange = trackPanelRange(this._editRangeForInsert(editEl));
     this._citeEditEl = null;
     this.citeEditing = false;
     this._resetCiteFields();
     // Blockzitat nur anbieten, wo es strukturell geht: Caret schon in einem
     // <blockquote> (bekommt nur den Zeiger) oder in einem umhüllbaren Absatz.
-    const caretBlock = findBlock(this._citeRange.startContainer, editEl);
-    this.citeBlockOk = !!(
-      closestQuoteBlock(this._citeRange.startContainer, editEl)
-      || (caretBlock && WRAPPABLE_TAGS.has(String(caretBlock.tagName || '').toUpperCase()))
-    );
+    this.citeBlockOk = !!citeBlockTarget(this._citeRange?.startContainer, editEl);
     this.bubbleShow = false;
     this.citeShow = true;
     this._openCaretPanelAt('cite');
@@ -120,10 +141,7 @@ export const citeMethods = {
       && bq.getAttribute(CITE_ATTR_SRC) === chip.getAttribute(CITE_ATTR_SRC);
     this.citeKind = blockCited ? 'block'
       : (citeModeOf(chip) === 'paraphrase' ? 'paraphrase' : 'quote');
-    const chipBlock = findBlock(chip, editEl);
-    this.citeBlockOk = !!(
-      bq || (chipBlock && WRAPPABLE_TAGS.has(String(chipBlock.tagName || '').toUpperCase()))
-    );
+    this.citeBlockOk = !!citeBlockTarget(chip, editEl);
 
     this.bubbleShow = false;
     this.citeShow = true;
@@ -219,12 +237,27 @@ export const citeMethods = {
   // Render-Pfad, wo diese Menge vorliegt.
   _commitCite(source) {
     const editEl = getEditEl();
-    const range = this._citeRange;
+    let range = this._citeRange;
     if (!editEl || !range || !source?.id) { this._closeCite(); return; }
-    // Gesperrte Blockzitat-Option (Caret in Liste/Überschrift) fällt auf das
-    // Kurzzitat zurück — der Beleg soll nie ganz ausfallen.
+    const chip = this._citeEditEl;
+    // Der angeklickte Chip ist inzwischen weg (Remote-Update, Undo): nichts
+    // irgendwo anders hinschreiben, sondern abbrechen und es sagen.
+    if (chip && !(chip.isConnected && editEl.contains(chip))) {
+      window.__app?._showJobToast?.({
+        message: window.__app?.t?.('editor.toolbar.citeStaleChip'), severity: 'warn', jobType: 'cite', bookId: null,
+      });
+      this._closeCite({ restore: false });
+      return;
+    }
+    // Die gesicherte Stelle hängt nicht mehr im Editor (Inhalt ersetzt, während
+    // der Picker offen war): neu bestimmen wie beim Öffnen, statt in einen
+    // abgehängten Knoten zu schreiben.
+    if (!chip && !rangeInEditor(range, editEl)) range = this._editRangeForInsert(editEl);
+    // Gesperrte Blockzitat-Option (Caret in Liste/Überschrift/Gedicht/Verlauf)
+    // fällt auf das Kurzzitat zurück — der Beleg soll nie ganz ausfallen.
+    // Nachgeprüft, nicht nur `citeBlockOk` vom Öffnen gelesen.
     let kind = this.citeKind || 'quote';
-    if (kind === 'block' && !this.citeBlockOk) kind = 'quote';
+    if (kind === 'block' && !citeBlockTarget(chip || range.startContainer, editEl)) kind = 'quote';
 
     const app = window.__app;
     const mode = kind === 'paraphrase' ? 'paraphrase' : 'quote';
@@ -241,14 +274,16 @@ export const citeMethods = {
     editEl.focus();
 
     // Bestehenden Chip bearbeiten statt einen zweiten daneben setzen.
-    if (this._citeEditEl) {
-      this._commitCiteEdit(editEl, this._citeEditEl, source, kind, html);
+    if (chip) {
+      historyStep();
+      this._commitCiteEdit(editEl, chip, source, kind, html);
       window.__app?._markEditDirty?.();
       this._closeCite();
       return;
     }
 
     if (kind === 'block') {
+      historyStep();
       this._commitCiteAsBlock(editEl, range, source, html);
       window.__app?._markEditDirty?.();
       this._closeCite();
@@ -286,11 +321,12 @@ export const citeMethods = {
   // ist immer nur aus EINER Quelle wörtlich übernommen.
   _commitCiteAsBlock(editEl, range, source, html) {
     const doc = editEl.ownerDocument || document;
-    let bq = closestQuoteBlock(range.startContainer, editEl);
+    const target = citeBlockTarget(range.startContainer, editEl);
+    if (!target) return;
+    let bq = target.bq;
 
     if (!bq) {
-      const block = findBlock(range.startContainer, editEl);
-      if (!block || !WRAPPABLE_TAGS.has(String(block.tagName || '').toUpperCase())) return;
+      const block = target.block;
       bq = doc.createElement('blockquote');
       block.parentNode.insertBefore(bq, block);
       bq.appendChild(block);
@@ -353,6 +389,7 @@ export const citeMethods = {
     const bq = closestQuoteBlock(chip, editEl);
 
     editEl.focus();
+    historyStep();
     const sel = doc.getSelection();
     if (sel) {
       const at = doc.createRange();

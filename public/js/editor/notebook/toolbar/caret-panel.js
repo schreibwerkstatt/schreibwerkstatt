@@ -39,6 +39,35 @@ export function panelAnchorRect(range, editEl) {
   return rect;
 }
 
+// ── Gesicherte Range noch gültig? ─────────────────────────────────────────
+
+// Startknoten jeder beim Öffnen gesicherten Panel-Range. Eine Live-Range, deren
+// Knoten entfernt wurde (Remote-Update, Undo), rutscht auf den Elternknoten —
+// bei ersetztem Inhalt auf den Editor-Container selbst, also an den Anfang des
+// Abschnitts. Der Vergleich mit dem Startknoten vom Öffnen erkennt das.
+const PANEL_RANGE_START = new WeakMap();
+
+/** Range beim Öffnen eines Panels merken (für `rangeInEditor`). */
+export function trackPanelRange(range) {
+  if (range) PANEL_RANGE_START.set(range, range.startContainer);
+  return range;
+}
+
+/**
+ * Steht die gesicherte Range noch dort, wo sie beim Öffnen stand, und im
+ * Editor? Aufrufer bestimmen sonst die Stelle neu (`_editRangeForInsert`)
+ * statt in einen abgehängten Knoten oder an den Abschnittsanfang zu schreiben.
+ */
+export function rangeInEditor(range, editEl) {
+  const start = range?.startContainer;
+  const end = range?.endContainer || start;
+  if (!start || !editEl) return false;
+  if (!start.isConnected || !end.isConnected) return false;
+  if (!editEl.contains(start) || !editEl.contains(end)) return false;
+  const origin = PANEL_RANGE_START.get(range);
+  return !origin || origin === start;
+}
+
 // ── Caret zurück ──────────────────────────────────────────────────────────
 
 /**
@@ -105,7 +134,7 @@ export function placeCaretInSlotAfter(node) {
  * @returns {{replace: Element|null, after: Element|null}}
  */
 // Leerer Platzhalter-Block, den ein eingesetzter Block ersetzen darf.
-const isEmptySlot = (block) => !(block.textContent || '').trim()
+export const isEmptySlot = (block) => !(block.textContent || '').trim()
   && !block.querySelector('img, table, pre, hr, [contenteditable="false"]');
 
 export function blockInsertTarget(editEl, range) {

@@ -92,6 +92,7 @@
                    x-modelable="value" x-model="activeProfile.config.chapter.breakBefore"
                    x-effect="options = [{ value: 'always', label: $app.t('pdfExport.chapter.break.always') }, { value: 'right-page', label: $app.t('pdfExport.chapter.break.rightPage') }, { value: 'none', label: $app.t('pdfExport.chapter.break.none') }]"
 ></div>
+              <p class="card-form-field-note" x-show="activeProfile.config.chapter.breakBefore === 'right-page'" x-cloak x-text="$app.t('pdfExport.chapter.rightPageFirstHint')"></p>
             </div>
           </div>
           <div x-id="['fld']" class="card-form-row">

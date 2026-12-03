@@ -16,6 +16,7 @@ globalThis.DOMParser = class {
 globalThis.window.matchMedia ||= () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} });
 
 const { isEmptyManuscript, bookEditorSaveMethods } = await import('../../public/js/cards/book-editor/save.js');
+const { contentRepo } = await import('../../public/js/repo/content.js');
 
 const statuses = [];
 globalThis.window.__app = {
@@ -114,4 +115,110 @@ test('saveAllDirty: alles gespeichert → keine Meldung', async () => {
   const ctx = saveAllCtx([page(1), page(2)], (b) => { b.dirty = false; });
   await ctx.saveAllDirty();
   assert.equal(statuses.length, 0);
+});
+
+test('Verlassen während laufendem Save: der Rest wird direkt danach gespeichert, nicht erst nach dem Autosave-Fenster', async () => {
+  const puts = [];
+  let releasePut;
+  const origLoad = contentRepo.loadPage;
+  const origSave = contentRepo.savePage;
+  let server = { id: 7, html: '<p>a</p>', updated_at: 'T0' };
+  contentRepo.loadPage = async () => ({ ...server });
+  contentRepo.savePage = (id, body) => {
+    puts.push(body.html);
+    const done = (at) => { server = { id: 7, html: body.html, updated_at: at }; return { html: body.html, updated_at: at }; };
+    if (puts.length === 1) return new Promise((res) => { releasePut = () => res(done('T1')); });
+    return Promise.resolve(done('T2'));
+  };
+  try {
+    const block = {
+      kind: 'page', pageId: 7, name: 'P', html: '<p>ab</p>', originalHtml: '<p>a</p>', originalUpdatedAt: 'T0',
+      dirty: true, saving: false, conflict: null, offline: false, saveError: '', _rev: 0,
+    };
+    const scheduled = [];
+    const ctx = {
+      ...bookEditorSaveMethods,
+      blocks: [block], saveQueue: [], _queueRun: null,
+      _blockById: (id) => (id === 7 ? block : null),
+      _autosave: { clear: () => {}, schedule: (id) => scheduled.push(id) },
+      _savedFlash: { set: () => {} },
+      _syncBlockIds: () => {},
+      _writeBlockDraft: () => {},
+      _scheduleBlockDraft: () => {},
+    };
+    ctx._enqueueSave(7);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(block.saving, true, 'erster PUT läuft');
+    // Weitergetippt und Abschnitt verlassen, während der PUT läuft.
+    block.html = '<p>abc</p>';
+    ctx._enqueueSave(7);
+    releasePut();
+    await ctx._queueRun;
+    await ctx._queueRun;
+    assert.deepEqual(puts, ['<p>ab</p>', '<p>abc</p>'], 'zweiter PUT folgt sofort');
+    assert.equal(block.dirty, false);
+  } finally {
+    contentRepo.loadPage = origLoad;
+    contentRepo.savePage = origSave;
+  }
+});
+
+test('save.failed-Event nur beim ersten Fehler des Blocks, nicht je neuem Versuch', async () => {
+  const events = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => { if (url === '/usage/event') events.push(JSON.parse(opts.body).event); return { ok: true }; };
+  const origLoad = contentRepo.loadPage;
+  const origSave = contentRepo.savePage;
+  contentRepo.loadPage = async () => ({ id: 8, html: '<p>a</p>', updated_at: 'T0' });
+  contentRepo.savePage = async () => { const e = new Error('HTTP 403'); e.status = 403; e.body = { error_code: 'FORBIDDEN' }; throw e; };
+  try {
+    const block = {
+      kind: 'page', pageId: 8, name: 'P', html: '<p>ab</p>', originalHtml: '<p>a</p>', originalUpdatedAt: 'T0',
+      dirty: true, saving: false, conflict: null, offline: false, saveError: '', _rev: 0,
+    };
+    const { ctx } = saveCtx();
+    await ctx._saveBlock(block);
+    assert.ok(block.saveError, 'Fehler steht am Block');
+    await ctx._saveBlock(block);
+    assert.deepEqual(events.filter((e) => e === 'save.failed').length, 1);
+  } finally {
+    globalThis.fetch = origFetch;
+    contentRepo.loadPage = origLoad;
+    contentRepo.savePage = origSave;
+  }
+});
+
+test('Leer speichern: nach Bestätigung geht der geleerte Abschnitt raus, ohne Bestätigung nie', async () => {
+  const puts = [];
+  const origLoad = contentRepo.loadPage;
+  const origSave = contentRepo.savePage;
+  contentRepo.loadPage = async () => ({ id: 9, html: '<p>alt</p>', updated_at: 'T0' });
+  contentRepo.savePage = async (id, body) => { puts.push(body.html); return { html: body.html, updated_at: 'T1' }; };
+  let answer = false;
+  window.__app.appConfirm = async () => answer;
+  try {
+    const block = {
+      kind: 'page', pageId: 9, name: 'P', html: '<p></p>', originalHtml: '<p>alt</p>', originalUpdatedAt: 'T0',
+      dirty: true, saving: false, conflict: null, offline: false, saveError: '', _rev: 0,
+    };
+    const { ctx } = saveCtx();
+    ctx._savedFlash = { set: () => {} };
+    ctx._enqueueSave = () => ctx._saveBlock(block);
+    ctx._canEdit = () => true;
+    await ctx._saveBlock(block);
+    assert.equal(block.emptyBlocked, true, 'Leer-Schutz greift und bietet den Knopf an');
+    await ctx.saveBlockEmpty(block);
+    assert.deepEqual(puts, [], 'abgelehnt → nichts gespeichert');
+    answer = true;
+    await ctx.saveBlockEmpty(block);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(puts.length, 1, 'bestätigt → gespeichert');
+    assert.equal(block.dirty, false);
+    assert.equal(block.emptyBlocked, false);
+    assert.equal(block.saveError, '');
+  } finally {
+    contentRepo.loadPage = origLoad;
+    contentRepo.savePage = origSave;
+    delete window.__app.appConfirm;
+  }
 });

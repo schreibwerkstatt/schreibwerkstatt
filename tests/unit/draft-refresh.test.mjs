@@ -108,3 +108,16 @@ test('whenDraftSettled wartet auf das Räumen in IndexedDB', async () => {
   await w;
   assert.equal(idb.db.has(K(5)), false);
 });
+
+// Der Service Worker vermerkt vor seinem PUT die Save-Kennung im Datensatz
+// (sw-drafts.js#rememberSaveId), `savedAt` bleibt gleich. Geht die Antwort
+// verloren, muss die Outbox dieses Tabs die Kennung mitschicken — bei gleichem
+// Stand ist der bestätigte Datensatz aus IndexedDB massgeblich, nicht der Spiegel.
+test('gleicher Stand, vom Service Worker ergänzte Save-Kennung: IndexedDB gewinnt', async () => {
+  const idb = fakeIdb([[K(7), rec('<p>x</p>', 4)]]);
+  initDraftStore(idb);
+  await whenDraftsReady();
+  idb.db.set(K(7), { ...rec('<p>x</p>', 4), ownSaveIds: [{ id: 'sw-1', base: 'T0' }] });
+  const d = await refreshDraft(7);
+  assert.deepEqual(d.ownSaveIds, [{ id: 'sw-1', base: 'T0' }]);
+});

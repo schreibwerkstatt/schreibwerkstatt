@@ -104,6 +104,29 @@ test('Titel-Kopf: gescheiterter Save lässt die Eingabe im Feld stehen', async (
   assert.match(statusCalls[0][0], /headline\.saveError/);
 });
 
+test('Titel-Kopf: ungespeichertes Feld zählt als offen; Cmd+S-Flush schickt es per Blur ab', () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<textarea class="book-editor-head__field" data-head-page="5" data-head-field="titel"></textarea>';
+  document.body.appendChild(root);
+  const el = root.querySelector('textarea');
+  const ctx = { ...bookEditorHeadMethods, heads: { 5: { dachzeile: '', titel: 'Alt', lead: '' } }, $root: root };
+  // linkedom kennt keinen Fokus: activeElement für den Test stellen.
+  Object.defineProperty(document, 'activeElement', { configurable: true, get: () => el });
+  try {
+    el.value = 'Alt';
+    assert.equal(ctx._headPending(), false, 'unverändert → nichts offen');
+    el.value = 'Neu';
+    assert.equal(ctx._headPending(), true, 'getippt, nicht verlassen → offen');
+    let blurred = false;
+    el.blur = () => { blurred = true; };
+    assert.equal(ctx._headFlush(), true);
+    assert.equal(blurred, true, 'Blur löst den regulären headSave aus');
+  } finally {
+    delete document.activeElement;
+    root.remove();
+  }
+});
+
 test('Shift+Enter im Text: nicht während IME-Komposition; sonst Umbruch + Undo-Schritt', () => {
   const exec = [];
   document.execCommand = (cmd) => { exec.push(cmd); return true; };

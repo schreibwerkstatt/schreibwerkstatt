@@ -11,6 +11,7 @@
 import { fetchJson, sendJson, downloadHref } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { startPoll } from './job-helpers.js';
+import { pdfErrorText, downloadErrorCode } from './pdf-export-card/errors.js';
 
 export const snapshotsPdfMethods = {
   async loadPdfProfiles() {
@@ -85,8 +86,19 @@ export const snapshotsPdfMethods = {
     if (this._pdfPollTimer) { clearInterval(this._pdfPollTimer); this._pdfPollTimer = null; }
   },
 
-  _triggerPdfDownload(jobId, filename) {
-    downloadHref(`/jobs/pdf-export/${jobId}/file`, filename || 'fassung.pdf');
+  // Erst per HEAD prüfen: ein abgelaufenes Ergebnis (410 RESULT_EXPIRED) käme
+  // über <a download> nur als stiller Fehldownload an (gleich wie die PDF-Karte).
+  async _triggerPdfDownload(jobId, filename) {
+    const href = `/jobs/pdf-export/${jobId}/file`;
+    try {
+      const r = await fetch(href, { method: 'HEAD' });
+      if (!r.ok) {
+        this.pdfStatus = '';
+        this.pdfError = pdfErrorText(window.__app.t, { error_code: downloadErrorCode(r.status) }, 'snapshots.export.pdfFailed');
+        return;
+      }
+    } catch { /* Netzfehler bei der Prüfung: den Download trotzdem versuchen */ }
+    downloadHref(href, filename || 'fassung.pdf');
   },
 
   _resetPdfExport() {

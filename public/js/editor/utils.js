@@ -3,6 +3,7 @@
 // Popup-Positionierung und Reflow-Listener.
 
 import { getActiveEditorContainer } from './shared/active-editor.js';
+import { caretRangeAt } from '../utils/caret-point.js';
 
 // Ein "Einzelwort" ist eine zusammenhängende Sequenz aus Buchstaben/Ziffern.
 // Bindestriche und Apostrophe zählen mit, damit «auf-/abwärts» oder «wir's» erfasst werden.
@@ -108,17 +109,7 @@ export function anchorCaretToEnd(editEl) {
 // Synonym-Handler genutzt (Safari-Rechtsklick ohne Selection markiert das
 // Wort unter dem Cursor automatisch) und vom Figuren-Lookup.
 export function rangeForWordAtClientPoint(x, y) {
-  let range = null;
-  if (document.caretRangeFromPoint) {
-    range = document.caretRangeFromPoint(x, y);
-  } else if (document.caretPositionFromPoint) {
-    const pos = document.caretPositionFromPoint(x, y);
-    if (pos && pos.offsetNode) {
-      range = document.createRange();
-      range.setStart(pos.offsetNode, pos.offset);
-      range.collapse(true);
-    }
-  }
+  const range = caretRangeAt(x, y);
   if (!range) return null;
   const node = range.startContainer;
   if (!node || node.nodeType !== Node.TEXT_NODE) return null;

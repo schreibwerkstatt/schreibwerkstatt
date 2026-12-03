@@ -60,7 +60,13 @@ export const panelMethods = {
       this[p.close]();
       return;
     }
-    const room = Math.max(rect.top - band.top, band.top + band.height - rect.bottom) - 2 * PANEL_EDGE;
+    // Gedeckelt aufs Band: liegt der Anker beim Öffnen weit ausserhalb (Ende
+    // des Abschnitts), wäre das «freie Fach» grösser als das Band, und die
+    // Liste ragte aus dem Viewport.
+    const room = Math.min(
+      band.height - 2 * PANEL_EDGE,
+      Math.max(rect.top - band.top, band.top + band.height - rect.bottom) - 2 * PANEL_EDGE,
+    );
     const maxH = Math.max(Math.min(PANEL_MIN_H, band.height - 2 * PANEL_EDGE), room);
     this[p.maxH] = maxH;
     const el = this.$refs?.[p.ref];
@@ -91,8 +97,18 @@ export const panelMethods = {
     this._schedCaretPanelPosition(kind, { opening: true });
   },
 
-  /** Scroll / visualViewport: alle offenen Panels nachziehen. */
-  _repositionCaretPanels() {
+  /** Scroll / visualViewport: alle offenen Panels nachziehen. Ein Scroll IN
+   *  einem Panel (Trefferliste) bewegt den Anker nicht — er zählt nicht, sonst
+   *  schlösse schon das erste Scrollen ein Panel, dessen Anker beim Öffnen
+   *  ausserhalb des Bandes lag. */
+  _repositionCaretPanels(e) {
+    const target = e?.target;
+    if (target && target.nodeType === 1) {
+      for (const p of Object.values(CARET_PANELS)) {
+        const el = this.$refs?.[p.ref];
+        if (el && (el === target || el.contains(target))) return;
+      }
+    }
     for (const kind of Object.keys(CARET_PANELS)) {
       if (this[CARET_PANELS[kind].show]) this._positionCaretPanel(kind);
     }

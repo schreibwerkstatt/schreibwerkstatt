@@ -45,6 +45,21 @@ export function containsWholeWordLower(lowText, name) {
   }
 }
 
+/** Kleinschreibung, die die Laenge erhaelt: Treffer-Offsets im gefalteten
+ *  Text gelten 1:1 im Original. `toLowerCase` macht aus manchen Zeichen
+ *  mehrere (İ → i̇) — dahinter verrutschten sonst alle Treffer. Solche Zeichen
+ *  bleiben unverfaltet (Name und Text falten gleich, matchen also weiter). */
+function foldCase(s) {
+  const low = s.toLowerCase();
+  if (low.length === s.length) return low;
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const l = s[i].toLowerCase();
+    out += l.length === 1 ? l : s[i];
+  }
+  return out;
+}
+
 /** Liefert Range-Deskriptoren fuer Vorkommen der Entitaeten im Text.
  *  Eingabe: { text: string, entities: [{ id, name, kind }] } — `kind` in
  *  'figure' | 'location'. Ausgabe: Array von { start, end, kind, id, name }
@@ -53,12 +68,12 @@ export function containsWholeWordLower(lowText, name) {
  *  Match: case-insensitiv, ganze Woerter, Unicode-aware. */
 export function buildRanges(text, entities) {
   if (!text || !Array.isArray(entities) || entities.length === 0) return [];
-  const lowText = text.toLowerCase();
+  const lowText = foldCase(text);
   const hits = [];
   for (const e of entities) {
     const name = (e?.name || '').trim();
     if (!name) continue;
-    const lowName = name.toLowerCase();
+    const lowName = foldCase(name);
     let from = 0;
     while (from <= lowText.length - lowName.length) {
       const idx = lowText.indexOf(lowName, from);
@@ -219,32 +234,27 @@ function collectTextNodes(root) {
   return { nodes, full: parts.join(''), starts };
 }
 
-/** Rangiert einen globalen [start, end)-Offset auf konkrete (Node, Offset)
- *  und gibt ein Range zurueck, oder null wenn nicht mappbar. */
-function rangeFromOffsets(nodes, starts, start, end) {
-  let startNode = null, startOffset = 0, endNode = null, endOffset = 0;
-  for (let i = 0; i < nodes.length; i++) {
-    const s = starts[i];
-    const e = s + nodes[i].nodeValue.length;
-    if (startNode == null && start >= s && start <= e) {
-      startNode = nodes[i];
-      startOffset = start - s;
-    }
-    if (end >= s && end <= e) {
-      endNode = nodes[i];
-      endOffset = end - s;
-      break;
-    }
+/** Bildet nach `start` sortierte, ueberlappungsfreie Treffer ([start, end) im
+ *  Match-Text) auf (Node, Offset) ab. Ein monotoner Zeiger ueber die Text-Nodes
+ *  — Aufwand Nodes + Treffer statt Nodes × Treffer (bei einem langen Abschnitt
+ *  mit vielen Namen sonst der teuerste Schritt jedes Recomputes). Liefert je
+ *  Treffer `{ startNode, startOffset, endNode, endOffset }` oder null, wenn ein
+ *  Rand in einem Block-Trenner liegt. Pure (nur `nodeValue` wird gelesen). */
+export function locateOffsets(nodes, starts, hits) {
+  const out = [];
+  const lens = new Array(nodes.length);
+  const len = (i) => (lens[i] ??= nodes[i].nodeValue.length);
+  let i = 0;
+  for (const h of hits) {
+    while (i < nodes.length && h.start > starts[i] + len(i)) i++;
+    if (i >= nodes.length || h.start < starts[i]) { out.push(null); continue; }
+    let j = i;
+    while (j < nodes.length && h.end > starts[j] + len(j)) j++;
+    if (j >= nodes.length || h.end < starts[j]) { out.push(null); continue; }
+    out.push({ startNode: nodes[i], startOffset: h.start - starts[i], endNode: nodes[j], endOffset: h.end - starts[j] });
+    i = j;
   }
-  if (!startNode || !endNode) return null;
-  try {
-    const r = document.createRange();
-    r.setStart(startNode, startOffset);
-    r.setEnd(endNode, endOffset);
-    return r;
-  } catch {
-    return null;
-  }
+  return out;
 }
 
 /** Berechnet Ranges aus dem aktuellen DOM-Stand des Editor-Containers
@@ -258,10 +268,18 @@ export function applyHighlights(rootEl, entities) {
   const { nodes, full, starts } = collectTextNodes(rootEl);
   if (!full) return [];
   const ranges = buildRanges(full, entities);
+  const points = locateOffsets(nodes, starts, ranges);
   const out = [];
-  for (const r of ranges) {
-    const range = rangeFromOffsets(nodes, starts, r.start, r.end);
-    if (!range) continue;
+  for (let k = 0; k < ranges.length; k++) {
+    const r = ranges[k];
+    const p = points[k];
+    if (!p) continue;
+    let range;
+    try {
+      range = document.createRange();
+      range.setStart(p.startNode, p.startOffset);
+      range.setEnd(p.endNode, p.endOffset);
+    } catch { continue; }
     if (r.kind === 'figure') _hlFigure.add(range);
     else if (r.kind === 'location') _hlLocation.add(range);
     out.push({ kind: r.kind, id: r.id, name: r.name, range });

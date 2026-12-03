@@ -88,7 +88,11 @@ function makeMock() {
       const id = decodeURIComponent(liveMatch[1]);
       const p = findPost(id);
       if (!p) return new Response('not found', { status: 404 });
-      Object.assign(p, state.drafts[id] || {}, { state: 'PUBLISHED', url: `https://blog.example.com/p/${id}` });
+      // Live schalten ist ein Schreibvorgang: HubSpot setzt `updated` neu,
+      // auch am Entwurf (der jetzt dem Live-Stand entspricht).
+      const at = tick();
+      Object.assign(p, state.drafts[id] || {}, { state: 'PUBLISHED', url: `https://blog.example.com/p/${id}`, updated: at });
+      state.drafts[id] = { ...(state.drafts[id] || p), state: 'PUBLISHED', updated: at };
       state.published.push(id);
       return new Response(null, { status: 204 });
     }
@@ -96,7 +100,9 @@ function makeMock() {
       const body = JSON.parse(opts.body || '{}');
       const p = findPost(String(body.id));
       if (!p) return new Response('not found', { status: 404 });
-      Object.assign(p, { state: 'SCHEDULED', publishDate: body.publishDate });
+      const at = tick();
+      Object.assign(p, { state: 'SCHEDULED', publishDate: body.publishDate, updated: at });
+      state.drafts[String(body.id)] = { ...(state.drafts[String(body.id)] || p), state: 'SCHEDULED', publishDate: body.publishDate, updated: at };
       state.scheduled.push({ id: String(body.id), publishDate: body.publishDate });
       return new Response(null, { status: 204 });
     }

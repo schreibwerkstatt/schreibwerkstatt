@@ -2,12 +2,11 @@
 // (editorToolbarCard). Im Fokus-Modus deaktiviert (Trigger im keydown-Dispatch
 // hinter dem Focus-Hard-Stop).
 
-import { getEditEl, placeCaretIn, replaceBlockOutsideList, ensureSlotAfter, SLASH_ITEMS, _formatStamp } from './_shared.js';
+import { getEditEl, placeCaretIn, replaceBlockOutsideList, SLASH_ITEMS, _formatStamp } from './_shared.js';
 import { createTodoList, TODO_ITEM_SEL, TODO_TEXT_SEL } from '../../shared/todo-html.js';
 import { promoteSubLists, isListEl, splitWrapperAtLine } from '../line-merge.js';
-import { htmlToElement, placeBlockNode } from './caret-panel.js';
-import { buildFigureHtml, FIGURE_CAPTION_SEL } from '../../../figure/figure-html.js';
-import { contentRepo } from '../../../repo/content.js';
+import { placeBlockNode } from './caret-panel.js';
+import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 
 const SLASH_GAP = 4;
 // Deckungsgleich mit `max-height` in css/editor/notebook/edit-toolbar.css.
@@ -42,6 +41,18 @@ function placeOutsideWrapper(editEl, block, replacement) {
   } else {
     splitWrapperAtLine(block, parent, { insert: replacement });
   }
+}
+
+// Wrapper, die nur Zeilen tragen: ein Verlauf nur Nachrichtenzeilen, ein
+// Gedicht nur Verse (vgl. caret-panel.js#INSERT_ESCAPE_SEL). Eine Liste,
+// Checkliste, ein Zitat oder ein anderer Wrapper darin wäre ungültige Struktur —
+// der PDF-Walker liest dort nur `<p>`-Kinder, der Inhalt fiele weg.
+const LINE_ONLY_SEL = `div.poem, ${MSG_THREAD_SEL}`;
+
+// Gleichartig: Ziel-Wrapper (`item`) und der Wrapper, in dem `block` steht.
+function sameWrapper(item, wrap) {
+  return !!wrap && wrap.tagName === item.tag.toUpperCase()
+    && (!item.className || wrap.classList.contains(item.className));
 }
 
 export const slashMethods = {
@@ -178,64 +189,6 @@ export const slashMethods = {
     this._schedSlashPosition();
   },
 
-  // Bild-Upload: Datei-Dialog → Upload → <figure>-Insert. Der Trigger-Block
-  // wird vor dem async Upload gesichert; ist er beim Zurueckkommen weg (User hat
-  // weitergetippt), haengen wir das Bild ans Editor-Ende. Hat der User waehrend
-  // des Uploads die Seite gewechselt oder den Edit-Modus verlassen, wird nichts
-  // eingefuegt — das Bild gehoert zur Seite, fuer die es hochgeladen wurde.
-  async _slashInsertImage(block) {
-    const app = window.__app;
-    const pageId = app?.currentPage?.id;
-    if (!pageId) return;
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/png,image/jpeg,image/webp,image/gif';
-    input.hidden = true;
-    document.body.appendChild(input);
-    // Abgebrochener Datei-Dialog feuert kein `change`, nur `cancel` — ältere
-    // Safari nicht einmal das. Fallback: kehrt der Fokus ins Fenster zurück und
-    // liegt nach kurzer Frist keine Datei vor, das Feld ebenfalls abräumen
-    // (sonst bliebe je abgebrochenem Dialog ein verstecktes <input> im <body>).
-    input.addEventListener('cancel', () => input.remove(), { once: true });
-    window.addEventListener('focus', () => {
-      setTimeout(() => { if (!input.files?.length) input.remove(); }, 1000);
-    }, { once: true });
-    input.addEventListener('change', async () => {
-      const file = input.files && input.files[0];
-      input.remove();
-      if (!file) return;
-      let result;
-      try {
-        result = await contentRepo.uploadPageImage(pageId, file);
-      } catch {
-        app?._showJobToast?.({
-          message: app?.t?.('editor.image.uploadError'),
-          severity: 'err', jobType: 'image', bookId: null,
-        });
-        return;
-      }
-      if (!app.editMode || app.currentPage?.id !== pageId) return;
-      this._insertImageFigure(block, result);
-    }, { once: true });
-    input.click();
-  },
-
-  // Markup kommt aus der SSoT (figure/figure-html.js), nicht von Hand: Ersatztext
-  // und Bildnachweis haben dort ihre Traeger, und der Bild-Dialog liest dieselbe
-  // Form wieder aus. Frisch eingefuegt sind beide leer — der Caret landet in der
-  // Legende, das ist der erste Handgriff.
-  _insertImageFigure(block, result) {
-    const editEl = getEditEl();
-    if (!editEl || !result?.url) return;
-    const fig = htmlToElement(buildFigureHtml({ src: result.url }));
-    if (!fig) return;
-    placeBlockNode(editEl, fig, { replace: block });
-    ensureSlotAfter(fig);
-    const cap = fig.querySelector(FIGURE_CAPTION_SEL);
-    if (cap) placeCaretIn(cap);
-    window.__app?._markEditDirty?.();
-  },
-
   // `literal`: im Umwandeln-Modus war der Schrägstrich vielleicht Text («/usr»,
   // «1/2»): Esc, Caret-Bewegung oder ein Filter ohne Treffer setzen dann
   // «/» + Getipptes an den Caret. Im leeren Block bleibt Schliessen Schliessen.
@@ -293,11 +246,14 @@ export const slashMethods = {
       return;
     }
 
-    // Bild: oeffnet den Datei-Dialog. Async → Block vor dem Schliessen sichern,
-    // Menue sofort schliessen (der Dialog uebernimmt).
+    // Bild: derselbe Einfügeweg wie die Seiten-Toolbar (image.js) — Datei-
+    // Dialog, Upload, `<figure>` an Stelle des leeren Trigger-Blocks. Dort wird
+    // nach dem Upload geprüft, dass noch derselbe Abschnitt im Edit-Modus (und
+    // nicht im Fokusmodus) offen ist; hat der User inzwischen in den Block
+    // getippt, kommt die Abbildung dahinter (placeBlockNode). Menü sofort zu.
     if (item.upload === 'image') {
-      this._slashInsertImage(block);
       this._closeSlash();
+      this.insertImageAtCaret({ replace: block, after: null });
       return;
     }
 
@@ -348,6 +304,22 @@ export const slashMethods = {
 
     let replacement;
     let caretTarget;
+    // Zeile eines Gedichts/Verlaufs: dort steht nur eine Zeile. Gleichartiger
+    // Wrapper → nichts umbauen (sonst Verlauf im Verlauf); alles Übrige, das
+    // kein Absatz ist, landet ausserhalb (Wrapper an dieser Zeile geteilt).
+    const parent = block.parentElement;
+    const lineWrap = parent && parent !== editEl && parent.matches?.(LINE_ONLY_SEL) ? parent : null;
+    if (item.wrapP && sameWrapper(item, lineWrap)) {
+      placeCaretIn(block);
+      this._closeSlash();
+      return;
+    }
+    // Ziel-Wrapper Gedicht/Verlauf immer wie p/h2/h3 (ausserhalb eines Zitats
+    // oder einer Liste); Listen, Checklisten und Zitate nur aus Gedicht/Verlauf
+    // heraus — in einem Zitat bleiben sie erlaubt.
+    const place = (node) => ((lineWrap || (item.wrapP && item.className))
+      ? placeOutsideWrapper(editEl, block, node)
+      : replaceBlockOutsideList(editEl, block, node));
 
     if (item.tag === 'hr') {
       replacement = document.createElement('hr');
@@ -362,14 +334,14 @@ export const slashMethods = {
       // Struktur kommt aus der Markup-SSoT editor/shared/todo-html.js.
       const todo = createTodoList();
       replacement = todo.list;
-      replaceBlockOutsideList(editEl, block, replacement);
+      place(replacement);
       caretTarget = todo.text;
     } else if (item.list) {
       replacement = document.createElement(item.tag);
       const li = document.createElement('li');
       li.appendChild(document.createElement('br'));
       replacement.appendChild(li);
-      replaceBlockOutsideList(editEl, block, replacement);
+      place(replacement);
       caretTarget = li;
     } else if (item.wrapP) {
       // blockquote / .poem / .msg-thread → enthält ein <p> als Schreibfläche.
@@ -379,7 +351,7 @@ export const slashMethods = {
       if (item.innerClass) p.className = item.innerClass;
       p.innerHTML = '<br>';
       replacement.appendChild(p);
-      replaceBlockOutsideList(editEl, block, replacement);
+      place(replacement);
       caretTarget = p;
     } else {
       // Einfacher Tag-Swap (p, h2, h3). Eine Überschrift (oder ein Absatz) aus

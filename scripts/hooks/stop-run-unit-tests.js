@@ -19,12 +19,23 @@
 // in einer Endlosschleife festzuhaengen. Verbindliches Gate bleibt CI.
 // test:unit ist parallel + browserlos (Sekunden), kein E2E/Smoke; der Timeout
 // verhindert, dass ein haengender Test den Turn-Abschluss blockiert.
+//
+// Timeout ueber coreutils `timeout`, nicht ueber spawnSync({timeout}): spawnSync
+// toetet nur `npm`, `node --test` und seine Worker liefen als Waisen weiter (ein
+// Worker wuchs so auf ~20 GB und loeste OOM-Kills im ganzen Gast aus). `timeout`
+// signalisiert die ganze Prozessgruppe, `-k` schickt notfalls SIGKILL nach.
+// `flock -n`: laeuft die Suite schon (andere Session, gleicher Checkout), wird
+// nicht ein zweites Mal gestartet — der laufende Lauf prueft denselben Tree.
 
 const { spawnSync } = require('node:child_process');
+const os = require('node:os');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const TEST_TIMEOUT_MS = 180000;
+const TEST_TIMEOUT_S = 180;
+const LOCK = path.join(os.tmpdir(), `${path.basename(ROOT)}-stop-unit-tests.lock`);
+const LOCK_BUSY = 75; // flock -E: Lock belegt → anderer Lauf aktiv
+const TIMED_OUT = 124; // Exit-Code von `timeout`
 
 let raw = '';
 process.stdin.setEncoding('utf8');
@@ -40,16 +51,18 @@ process.stdin.on('end', () => {
   const status = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
   if (status.status === 0 && !status.stdout.trim()) process.exit(0); // sauberer Tree → nichts zu pruefen
 
-  const res = spawnSync('npm', ['run', 'test:unit'], {
-    cwd: ROOT, encoding: 'utf8', timeout: TEST_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
-  });
+  const res = spawnSync('flock', [
+    '-n', '-E', String(LOCK_BUSY), LOCK,
+    'timeout', '-k', '10', String(TEST_TIMEOUT_S), 'npm', 'run', 'test:unit',
+  ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (res.status === 0) process.exit(0); // gruen → still stoppen
+  if (res.status === LOCK_BUSY) process.exit(0); // Suite laeuft bereits → nicht doppeln
 
   const out = ((res.stdout || '') + '\n' + (res.stderr || '')).trim();
   // Kompakte, aussagekraeftige Endzeilen zurueckgeben (volle Ausgabe waere zu lang).
   const tail = out.split('\n').slice(-40).join('\n');
-  const why = res.error && res.error.code === 'ETIMEDOUT'
-    ? `npm run test:unit nach ${TEST_TIMEOUT_MS / 1000} s abgebrochen (haengt ein Test?)`
+  const why = res.status === TIMED_OUT || res.status === 128 + 9
+    ? `npm run test:unit nach ${TEST_TIMEOUT_S} s abgebrochen (haengt ein Test?)`
     : 'npm run test:unit ist ROT';
   process.stdout.write(JSON.stringify({
     decision: 'block',

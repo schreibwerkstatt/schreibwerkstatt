@@ -15,7 +15,8 @@
 // thread-render/sheet (hier importiert) sowie dwell/read-depth/resume/reading-prefs/back-to-top/feedback/tts
 // (direkt aus share.html geladen, lesen #share-config selbst).
 
-import { locateRange, locateApprox, caretPosFromPoint, scrollWindowToRange } from './share-anchor.js';
+import { locateRange, locateApprox, scrollWindowToRange } from './share-anchor.js';
+import { caretPointAt } from './utils/caret-point.js';
 import { groupThreads } from './editor/comment-threads.js';
 import { bindScrollFade } from './scroll-fade.js';
 import { el, parseTs, submitOnModEnter } from './share-reader/dom.js';
@@ -343,7 +344,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   if (article) {
     article.addEventListener('click', (ev) => {
       if (!anchorRanges.length) return;
-      const pos = caretPosFromPoint(ev.clientX, ev.clientY);
+      const pos = caretPointAt(ev.clientX, ev.clientY);
       if (!pos || !pos.node) return;
       for (const a of anchorRanges) {
         try {
