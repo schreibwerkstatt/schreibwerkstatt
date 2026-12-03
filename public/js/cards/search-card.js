@@ -41,6 +41,7 @@ export function registerSearchCard() {
     loading: false,
     errorMessage: '',
     notIndexed: false, // Server: Embedding-Index fehlt/unvollständig → Hinweis statt „keine Treffer“
+    lexicalFallback: false, // Server: Bedeutungssuche ausgefallen, Treffer stammen aus der Wortsuche
     offlineInfo: null, // Offline-Suche lief: { covered, total, noTree } — Hinweis über der Liste
     activeKinds: [...DEFAULT_KINDS],
     scopeMode: 'book', // 'book' | 'all'
@@ -376,6 +377,7 @@ export function registerSearchCard() {
       this._abortCtrl = ctrl;
       this.loading = true;
       this.errorMessage = '';
+      this.lexicalFallback = false;
 
       const params = new URLSearchParams({ book_id: String(bookId), kind: this.activeKinds.join(','), limit: '30' });
       if (like) { params.set('like_kind', like.kind); params.set('like_id', String(like.id)); }
@@ -394,6 +396,7 @@ export function registerSearchCard() {
         const data = await r.json();
         this.hits = Array.isArray(data.hits) ? data.hits : [];
         this.notIndexed = !!data.notIndexed;
+        this.lexicalFallback = !!data.lexicalFallback;
         this.fallback = false;
       } catch (e) {
         if (e.name === 'AbortError') return;

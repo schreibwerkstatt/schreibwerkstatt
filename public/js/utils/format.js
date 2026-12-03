@@ -14,7 +14,8 @@ export function configureTokenEstimate(value) {
 
 // Default-Region des Users (Einstellung `default_region`: CH/DE/US/GB). Gesetzt
 // von app-init.js (Boot aus /config) und user-settings.js (Speichern) über
-// configureLocaleRegion; leer = Region aus der Sprache ableiten.
+// configureLocaleRegion — immer mit dem ROHEN Einstellungswert; leer = Region
+// aus der jeweiligen UI-Sprache ableiten (folgt dann jedem Sprachwechsel).
 let _region = '';
 
 export function configureLocaleRegion(region) {
@@ -22,12 +23,19 @@ export function configureLocaleRegion(region) {
   _region = /^[A-Z]{2}$/.test(r) ? r : '';
 }
 
+// Wirksame Region: die explizit gesetzte, sonst aus der Sprache abgeleitet
+// (en → US, de → CH). Für `shell.defaultRegion` — nie zurück in
+// configureLocaleRegion geben, sonst friert die Ableitung ein.
+export function effectiveRegion(uiLocale) {
+  return _region || (uiLocale === 'en' ? 'US' : 'CH');
+}
+
 // Intl-Locale-Tag aus uiLocale + Default-Region: Sprache en → `en`, sonst `de`;
 // Region aus der User-Einstellung, sonst en → US, de → CH. SSoT für jedes
 // Zahlen-/Datums-Display und das `lang`-Attribut am <html>.
 export function localeTag(uiLocale) {
   const lang = uiLocale === 'en' ? 'en' : 'de';
-  return `${lang}-${_region || (lang === 'en' ? 'US' : 'CH')}`;
+  return `${lang}-${effectiveRegion(lang)}`;
 }
 
 // Pro (Locale, Options) gecachter Intl.NumberFormat. `Number#toLocaleString`

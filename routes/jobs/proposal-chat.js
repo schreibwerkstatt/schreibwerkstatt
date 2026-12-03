@@ -147,20 +147,26 @@ function makeProposalChatJob(cfg) {
 
       let history = buildAgenticHistory(session.id).slice(0, -1);
       let passages = [];
-      if (embed.isEnabled()) {
+      // Stand der Suche fürs Modell (wie im agentischen Pfad): ausgefallene Suche und
+      // unvollständiger Index sind etwas anderes als «nichts gefunden».
+      let pre = null;
+      const embOnClassic = embed.isEnabled();
+      if (embOnClassic) {
         updateJob(jobId, { statusText: 'job.phase.selectingPages', progress: 20 });
         try {
           // Suchtext = Frage + letzte Runde: Folgefragen tragen ihr Subjekt nicht selbst.
-          const pre = await preContextPassages(session.book_id, retrievalQuery(message, history), { signal: jobSignal, userEmail });
+          pre = await preContextPassages(session.book_id, retrievalQuery(message, history), { signal: jobSignal, userEmail });
           passages = pre?.hits || [];
         } catch (e) {
           if (e.name === 'AbortError') throw e;
+          pre = { hits: [], chars: 0, error: true };
           logger.warn(`${label} (klassisch): Passagen-Suche fehlgeschlagen (${e.message}) – ${cfg.classicFallbackNote}.`);
         }
       }
+      const passageStatus = preContextStatus(pre, { enabled: embOnClassic });
 
       const build = (pass) => splitPromptBlocks(buildSystemPrompt(session.book_name || '', {
-        mode: 'classic', ...cfg.promptParts(base), passages: pass, erzaehlweise: erzaehlweise(p, session, userEmail),
+        mode: 'classic', ...cfg.promptParts(base), passages: pass, passageStatus, erzaehlweise: erzaehlweise(p, session, userEmail),
       }));
       // Budget-Prüfung vor dem Call: erst die Textpassagen, dann der älteste Verlauf
       // weichen — statt am Preflight des Providers zu scheitern. Board/Ideen sind

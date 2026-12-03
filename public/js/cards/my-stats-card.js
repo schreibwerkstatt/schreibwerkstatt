@@ -9,7 +9,7 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { sameData } from '../utils/same-data.js';
 import { computeWritingTimeGrid, computeStreakStats, secondsByDate, computeWeekdayPattern, computeDerived,
          computeMilestones, computeReadability, computeWeeklyDelta, computePerBookTime, computeEffortSplit,
-         computeVolumeDelta, computeHourPattern, computeGoalAttainment, computeBookGoals,
+         computeVolumeDelta, computeHourPattern, computeGoalAttainment, computeBookGoals, computeWeekdayGoalRate,
          filterByWindow, resolveWindow, importedTotals, autoGranularity, isoDaysBetween } from './my-stats-compute.js';
 import { computeVolumeByCategory } from './my-stats-category.js';
 import { myStatsTrendMethods } from './my-stats-trends-methods.js';
@@ -53,7 +53,8 @@ export function registerMyStatsCard() {
     myStatsLoading: false,
     myStatsError: '',
     // Leerzustand des Entwicklungs-Charts: '' | 'noData' (nichts im Zeitraum) |
-    // 'noHistory' (noch kein Nacht-Snapshot). Gesetzt von renderMyStatsChart().
+    // 'noHistory' (noch kein Nacht-Snapshot) | 'loadError' (Verlauf nicht
+    // ladbar). Gesetzt von renderMyStatsChart().
     myStatsChartEmpty: '',
     // /me/profile-stats-history fehlgeschlagen: der Chart zeigt einen Fehler
     // statt des Leerzustands „füllt sich nachts".
@@ -260,6 +261,22 @@ export function registerMyStatsCard() {
       const win = this._winWriting();
       return this._memo('weekdays', [win], () => computeWeekdayPattern(win));
     },
+    // Tagesziel-Trefferquote je Wochentag im Zeitraum (null ohne Tagesziel).
+    myStatsWeekdayGoalRate() {
+      const w = this.myStatsWindow();
+      const goal = this.myStatsData?.daily_goal_minutes;
+      return this._memo('weekdayGoal', [this.myStatsWriting, goal, w.from, w.to], () =>
+        computeWeekdayGoalRate(this.myStatsWriting, goal, w.from, w.to));
+    },
+    // Tooltip eines Wochentags-Balkens: Minuten, mit Tagesziel auch die Quote.
+    myStatsWeekdayTip(d, i) {
+      const t = window.__app.t;
+      const day = this.myStatsWeekdayLabels()[i];
+      const base = t('mystats.weekdayTip', { day, time: this.myStatsMinFmt(d.minutes) });
+      const g = this.myStatsWeekdayGoalRate()?.[i];
+      if (!g || g.pct == null) return base;
+      return base + ' · ' + t('mystats.weekdayGoalTip', { hits: g.hits, days: g.days, pct: g.pct });
+    },
     myStatsDerived() {
       const win = this._winWriting();
       // Tempo = Zeichen pro Schreibstunde IM Zeitraum: Volumen-Delta / gefilterte Sekunden.
@@ -460,6 +477,14 @@ export function registerMyStatsCard() {
       return base;
     },
 
+    // Spanne der Prognose je nach Tempo-Fenster (7/30/90 Tage); leer ohne Streuung.
+    myStatsForecastRangeLabel(range) {
+      if (!range) return '';
+      return window.__app.t('mystats.forecastRange', {
+        from: this.myStatsDateLabel(range.from), to: this.myStatsDateLabel(range.to),
+      });
+    },
+
     // Das Tempo hinter der Prognose: „⌀ 1’200 Z/Tag, letzte 30 T".
     myStatsPaceLabel(row) {
       if (!row.paceDays || !(row.recentDailyChars > 0)) return '';
@@ -500,8 +525,11 @@ export function registerMyStatsCard() {
     },
 
     // Normseite (utils/format.js#CHARS_PER_NORMSEITE) — zeitraum-bewusst.
+    myStatsNormpagesCount() {
+      return Math.round((this.myStatsVolume().chars || 0) / CHARS_PER_NORMSEITE);
+    },
     myStatsNormpages() {
-      return this._myStatsFmt(Math.round((this.myStatsVolume().chars || 0) / CHARS_PER_NORMSEITE));
+      return this._myStatsFmt(this.myStatsNormpagesCount());
     },
 
     // Schreibzeit kompakt: „12 h 30 min" bzw. „45 min" — im Zeitraum bzw. gesamt.

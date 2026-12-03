@@ -60,11 +60,33 @@ const ALLOWED_KEYS = new Set([
   'onboarding',
 ]);
 
+// Hauptkarten ohne Palette-Eintrag (Avatar-Menu, Sidebar, Admin) — synchron mit
+// CARD_ONLY_USAGE in public/js/cards/feature-registry.js. Sie zaehlen nur als
+// `card.open` in usage_events, nicht in der Recency-Liste der Palette.
+const CARD_ONLY_KEYS = new Set([
+  'kapitelReview',
+  'userSettings',
+  'myStats',
+  'myBooks',
+  'autorenprofil',
+  'adminUsers',
+  'adminSettings',
+  'adminUsage',
+  'adminCategories',
+  'adminBooks',
+  'adminLogs',
+  'adminParseFails',
+  'adminJsErrors',
+  'adminDevices',
+  'adminBackup',
+]);
+
 router.post('/track', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
   if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const key = (req.body?.key || '').toString();
-  if (!ALLOWED_KEYS.has(key)) {
+  const cardOnly = CARD_ONLY_KEYS.has(key);
+  if (!ALLOWED_KEYS.has(key) && !cardOnly) {
     return res.status(400).json({ error_code: 'INVALID_KEY' });
   }
   const rawSource = (req.body?.source || '').toString();
@@ -73,7 +95,7 @@ router.post('/track', jsonBody, (req, res) => {
   if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
   const now = Date.now();
   try {
-    db.prepare(`
+    if (!cardOnly) db.prepare(`
       INSERT INTO user_feature_usage (user_email, feature_key, last_used, use_count)
       VALUES (?, ?, ?, 1)
       ON CONFLICT(user_email, feature_key) DO UPDATE SET

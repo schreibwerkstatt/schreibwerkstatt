@@ -237,7 +237,11 @@ module.exports = {
     existing: bool('Ein Lauf für dasselbe Ziel war schon offen — wird gleich gepollt.'),
   }, ['jobId']),
   CheckJobResult: obj({ fehler: arr({ type: 'object', description: 'Beanstandung; die Felder liest die Web-App, der Client zählt nur.' }) }, ['fehler']),
-  Synonym: obj({ wort: str(), hinweis: nul(str()) }, ['wort']),
+  Synonym: obj({
+    wort: str(),
+    hinweis: nul(str()),
+    gruppe: int('Nur OpenThesaurus: Bedeutungsgruppe (0, 1, …), Einträge einer Gruppe stehen zusammen. Fehlt bei KI-Vorschlägen.'),
+  }, ['wort']),
   SynonymJobResult: obj({ synonyme: arr(ref('Synonym')) }, ['synonyme']),
   JobStatus: obj({
     id: volatile(str()),
@@ -271,7 +275,13 @@ module.exports = {
   }, ['error_code', 'params']),
 
   LtCheckRequest: obj({ text: str(), language: str(), bookId: nul(int()), pageId: nul(str()) }, ['text']),
-  SynonymJobRequest: obj({ wort: str(), satz: str(), book_id: nul(int()), page_id: nul(str()) }, ['wort']),
+  SynonymJobRequest: obj({
+    wort: str(),
+    satz: str(),
+    wort_offset: nul(int('Position des Worts in `satz` (Zeichen, 0-basiert). Wählt das gemeinte Vorkommen; fehlt sie oder passt sie nicht, gilt das erste.')),
+    book_id: nul(int()),
+    page_id: nul(str()),
+  }, ['wort']),
   CheckJobRequest: obj({ page_id: int(), book_id: nul(int()), page_name: nul(str()) }, ['page_id']),
   SynonymList: obj({ synonyme: arr(ref('Synonym')), disabled: bool(), lemma: nul(str()) }),
   Transcript: obj({

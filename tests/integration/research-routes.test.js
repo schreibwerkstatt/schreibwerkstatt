@@ -25,11 +25,15 @@ let sessionUser = 'autor@test.dev';
 // genau die zwei Felder, aus denen server.js seine Entscheidung zieht
 // (lib/device-auth#tryDeviceAuth füllt sie im Betrieb).
 let sessionExtra = null;
+// Bücher, für die ein Bedeutungs-Index-Lauf angestossen wurde.
+const autoIndexed = [];
 
 const NOW = '2026-01-01T00:00:00.000Z';
 
 function startServer() {
   return new Promise((resolve, reject) => {
+    // Spion VOR dem Laden des Routers: research.js destrukturiert die Funktion.
+    require('../../routes/jobs/embed-index').scheduleAutoIndex = (bookId) => autoIndexed.push(bookId);
     const researchRouter = require('../../routes/research');
     const { deviceScopeGate } = require('../../lib/device-scopes');
     const app = express();
@@ -73,6 +77,7 @@ test.after(() => {
 test.beforeEach(() => {
   sessionUser = 'autor@test.dev';
   sessionExtra = null;
+  autoIndexed.length = 0;
   for (const t of ['chat_messages', 'chat_sessions', 'research_item_links', 'research_item_urls', 'research_items',
     'figure_scenes', 'locations', 'figures', 'pages', 'chapters', 'book_access', 'books']) {
     db.prepare(`DELETE FROM ${t}`).run();
@@ -765,4 +770,15 @@ test('POST /bulk: ohne Buchzugriff → 403', async () => {
   sessionUser = 'eindringling@test.dev';
   const r = await api('POST', '/research/bulk', { book_id: 4404, ids: [1], action: 'archive' });
   assert.equal(r.status, 403);
+});
+
+test('Bedeutungs-Index: Anlegen und Textänderung stossen ihn an, Anheften nicht', async () => {
+  seedBook(7301);
+  const item = await createItem(7301, { body: 'Erste Fassung' });
+  assert.deepEqual(autoIndexed, [7301]);
+  autoIndexed.length = 0;
+  assert.equal((await api('PATCH', `/research/${item.id}`, { pinned: true })).status, 200);
+  assert.deepEqual(autoIndexed, [], 'Schalter stehen nicht im Index');
+  assert.equal((await api('PATCH', `/research/${item.id}`, { body: 'Zweite Fassung' })).status, 200);
+  assert.deepEqual(autoIndexed, [7301]);
 });

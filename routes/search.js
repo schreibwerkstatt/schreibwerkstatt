@@ -30,6 +30,7 @@ const { db } = require('../db/connection');
 const logger = require('../logger');
 const { pageTitle } = require('../db/content-names');
 const { setContext } = require('../lib/log-context');
+const { centeredSnippet } = require('../lib/snippet-window');
 
 const router = express.Router();
 
@@ -107,7 +108,11 @@ router.get('/', (req, res) => {
 // Snippet fliesst im Frontend in denselben x-html-Sink wie der FTS-Snippet
 // (search.html) → server-seitig escapen (Hard-Rule „x-html nur mit vorab-
 // escaptem Content"). Anders als der FTS-Snippet trägt er KEIN <mark>-Highlight:
-// semantische Treffer haben keine Wort-Offsets.
+// semantische Treffer haben keine Wort-Offsets. Der Ausschnitt ist das Fenster um
+// den Satz mit den meisten Anfrage-Wörtern (lib/snippet-window.js), nicht der
+// Anfang der 1500-Zeichen-Passage; `jump` trägt dasselbe Fenster als Klartext
+// (unescaped, ohne «…») — daran sucht der Sprung die Stelle im Abschnitt
+// (search-hit.js → gotoPageById → passage-highlight.js).
 function _escHtml(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -144,6 +149,7 @@ function _s() {
 }
 
 const _TITLE_MAX = 120;
+const _SNIPPET_MAX = 300;
 
 // `{ title }` der Entität, wenn sie zu diesem Buch (und bei User-Daten zu diesem
 // User) gehört, sonst null. Eine verschobene Seite (anderes Buch) gilt als fremd.
@@ -176,7 +182,7 @@ function _resolveLikeId(kind, rawId, bookId, email) {
   return id && _ownedEntity(kind, id, bookId, email) ? id : null;
 }
 
-function _resolveSemanticHits(hits, bookId, email) {
+function _resolveSemanticHits(hits, bookId, email, query = '') {
   const out = [];
   for (const h of hits) {
     // Gelöschte, verschobene oder fremde (Co-Autor-)Entität → überspringen.
@@ -184,10 +190,13 @@ function _resolveSemanticHits(hits, bookId, email) {
     if (!row) continue;
     let title = String(row.title || '');
     if (title.length > _TITLE_MAX) title = title.slice(0, _TITLE_MAX - 1) + '…';
+    const text = String(h.text || '');
+    const win = centeredSnippet(text, query, _SNIPPET_MAX);
     out.push({
       kind: h.kind, entity_id: h.entity_id, book_id: bookId,
       chunk_ix: h.chunk_ix ?? null,
-      title, snippet: _escHtml(String(h.text || '').slice(0, 300)),
+      title, snippet: _escHtml(win.snippet),
+      jump: text.slice(win.start, win.end).trim(),
       score: Math.round(h.score * 1000) / 1000,
     });
   }
@@ -223,6 +232,7 @@ router.get('/semantic', async (req, res) => {
   const topK = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
 
   const likeKind = String(req.query.like_kind || '').trim();
+  const q = (req.query.q || '').toString().trim();
   const ac = _clientAbort(res);
   const signal = ac.signal;
 
@@ -243,7 +253,6 @@ router.get('/semantic', async (req, res) => {
       const notIndexed = !!sim.notIndexed || !semanticRetrieval.indexReady(bookId);
       return res.json({ hits: sim.notIndexed ? [] : _resolveSemanticHits(sim.hits, bookId, email), mode: 'semantic', notIndexed });
     }
-    const q = (req.query.q || '').toString().trim();
     if (q.length < 2) return res.json({ hits: [], mode: 'semantic' });
     if (q.length > 500) return res.status(400).json({ error_code: 'QUERY_TOO_LONG' });
     // Freitext: Retrieval → Hybrid-Fusion → Reranking (siehe lib/semantic-retrieval).
@@ -254,15 +263,37 @@ router.get('/semantic', async (req, res) => {
       kinds, topK, user: email, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
     });
     res.json({
-      hits: _resolveSemanticHits(raw, bookId, email), mode: 'semantic',
+      hits: _resolveSemanticHits(raw, bookId, email, q), mode: 'semantic',
       notIndexed: !semanticRetrieval.indexReady(bookId),
     });
   } catch (e) {
     if (e.name === 'AbortError' || signal.aborted) return;
     logger.error(`[search] GET /search/semantic failed: ${e.message}`);
+    // Freitext: Endpunkt weg (Ausfall, offener Breaker) → die Wortsuche liefert,
+    // was sie kann, statt einer leeren Fehlerkarte. `lexicalFallback` sagt der
+    // Karte, dass das keine Bedeutungs-Treffer sind. Wortsuche im ODER-Modus wie
+    // die Hybrid-Stufe (ganze Sätze als Anfrage).
+    const lexical = !likeKind && q.length >= 2 ? _lexicalFallback(q, { bookId, kinds, topK, email }) : null;
+    if (lexical?.length) return res.json({ hits: lexical, mode: 'semantic', lexicalFallback: true });
     res.status(503).json({ error_code: 'EMBED_UNAVAILABLE' });
   }
 });
+
+// Wortsuche als Ersatz für die ausgefallene Bedeutungssuche (siehe oben). Nur die
+// Kinds, die der Volltext-Index kennt (Welt-Fakten nicht). null/leer = nichts zu
+// liefern — dann bleibt es bei der Fehlermeldung (eine leere Liste unter «Wort-
+// suche» verschwiege, dass die eigentliche Suche ausgefallen ist).
+function _lexicalFallback(q, { bookId, kinds, topK, email }) {
+  const ftsKinds = kinds.filter(k => searchIndex.VALID_KINDS.has(k));
+  if (!ftsKinds.length) return null;
+  try {
+    const r = searchIndex.query(q, { bookId, kinds: ftsKinds, limit: topK, anyTerms: true, user: email });
+    return searchIndex.attachNavIds(r.hits || []);
+  } catch (e) {
+    logger.warn(`[search] Wortsuche als Ersatz fehlgeschlagen: ${e.message}`);
+    return null;
+  }
+}
 
 router.get('/semantic/status', (req, res) => {
   const bookId = toIntId(req.query.book_id);

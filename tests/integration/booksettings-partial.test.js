@@ -228,3 +228,34 @@ test('Buchanlage: Zeile mit Anleger-Defaults, Folge-PUT der Anlage-Maske laesst 
   assert.equal(r.body.buchtyp, 'roman');
   assert.equal(r.body.locale, 'de-CH');
 });
+
+test('Owner ohne Profil-Sprache: neues Buch in seiner UI-Sprache, Region passend', async () => {
+  const UI_EN = 'bs-ui-en@test.dev';
+  db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(UI_EN);
+  // Profil-Region der anderen Sprache (CH zu en) darf nicht durchschlagen.
+  db.prepare("UPDATE app_users SET language = 'en', default_language = NULL, default_region = 'CH' WHERE email = ?").run(UI_EN);
+  const id = seedBook(9611, UI_EN);
+  const g = await call('GET', `/booksettings/${id}`, null, UI_EN);
+  assert.equal(g.status, 200, JSON.stringify(g.body));
+  assert.equal(g.body.language, 'en');
+  assert.equal(g.body.region, 'US');
+});
+
+test('PATCH /me/settings: Sprache/Region muessen zusammenpassen (wirksames Paar)', async () => {
+  const U = 'bs-pair@test.dev';
+  db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(U);
+  db.prepare("UPDATE app_users SET default_language = 'de', default_region = 'CH' WHERE email = ?").run(U);
+  let r = await call('PATCH', '/me/settings', { default_language: 'en', default_region: 'CH' }, U);
+  assert.equal(r.status, 400);
+  assert.equal(r.body.error_code, 'LANGUAGE_REGION_MISMATCH');
+  // Nur die Sprache: gespeicherte Region CH passt nicht zu en.
+  r = await call('PATCH', '/me/settings', { default_language: 'en' }, U);
+  assert.equal(r.body.error_code, 'LANGUAGE_REGION_MISMATCH');
+  r = await call('PATCH', '/me/settings', { default_language: 'en', default_region: 'GB' }, U);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.default_region, 'GB');
+  // Altbestand mit unpassendem Paar: ein Theme-PATCH scheitert nicht daran.
+  db.prepare("UPDATE app_users SET default_language = 'de', default_region = 'US' WHERE email = ?").run(U);
+  r = await call('PATCH', '/me/settings', { theme: 'dark' }, U);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+});

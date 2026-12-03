@@ -372,6 +372,30 @@ test('Synonym-Job: Modell der Stufe landet in job_runs (Kosten-Ledger)', async (
   }
 });
 
+test('Synonym-Job: wort_offset markiert das gemeinte Vorkommen und trennt den Cache', async () => {
+  ctx.mockAi.on(
+    (e) => e.schemaKeys.includes('synonyme'),
+    { synonyme: [{ wort: 'mittellos', hinweis: '' }] },
+  );
+  const satz = 'Er ist arm, sehr arm.';
+  const before = ctx.mockAi.log.length;
+
+  const jobId1 = ctx.shared.createJob('synonym', 0, 'tester@test.dev', 'job.label.synonymWord', { word: 'arm' }, 'arm|o1');
+  ctx.shared.enqueueJob(jobId1, () =>
+    ctx.synonyme.runSynonymJob(jobId1, 'arm', satz, null, 'tester@test.dev', null, 17),
+  );
+  assert.equal((await waitForJob(ctx.shared, jobId1)).status, 'done');
+  assert.match(ctx.mockAi.log.at(-1).prompt, /Satz: Er ist arm, sehr ⟦arm⟧\./);
+
+  const jobId2 = ctx.shared.createJob('synonym', 0, 'tester@test.dev', 'job.label.synonymWord', { word: 'arm' }, 'arm|o2');
+  ctx.shared.enqueueJob(jobId2, () =>
+    ctx.synonyme.runSynonymJob(jobId2, 'arm', satz, null, 'tester@test.dev', null, 7),
+  );
+  assert.equal((await waitForJob(ctx.shared, jobId2)).status, 'done');
+  assert.match(ctx.mockAi.log.at(-1).prompt, /Satz: Er ist ⟦arm⟧, sehr arm\./);
+  assert.equal(ctx.mockAi.log.length, before + 2, 'anderes Vorkommen → eigener Cache-Eintrag');
+});
+
 test('Synonym-Cache: anderer Satz → MISS', async () => {
   ctx.mockAi.on(
     (e) => e.schemaKeys.includes('synonyme'),

@@ -86,3 +86,42 @@ test('buildRueckblickVerlauf: Monate chronologisch, Belegtage je Monat, Aliase v
   assert.equal('aliase' in v.themen[0], false);
   assert.deepEqual(v.orte.map(o => o.name), ['Basel']);
 });
+
+test('clusterThemen: Teil-Labels zu Themen des Zeitraums, Belege vereinigt', () => {
+  const { clusterThemen } = require('../../routes/jobs/rueckblick-facets');
+  const merged = [
+    { label: 'Kulturpessimismus und Zivilisationskritik', haeufigkeit: 2, belege: ['2006-10-01', '2006-10-05'] },
+    { label: 'Kulturpessimismus und Untergang des Abendlandes', haeufigkeit: 1, belege: ['2006-12-07'] },
+    { label: 'Arbeit', haeufigkeit: 3, belege: ['2006-10-02', '2006-11-02', '2006-12-02'] },
+    { label: 'Zugreisen', haeufigkeit: 1, belege: ['2006-11-09'] },
+  ];
+  const out = clusterThemen(merged, [
+    { label: 'Kulturkritik', quellLabels: ['Kulturpessimismus und Zivilisationskritik', 'kulturpessimismus und untergang des abendlandes (1×)'] },
+    { label: 'Arbeit', quellLabels: [] },
+    { label: 'Erfunden', quellLabels: ['gibt es nicht'] },
+  ]);
+  assert.deepEqual(out.map(t => [t.label, t.belege]), [
+    ['Kulturkritik', ['2006-10-01', '2006-10-05', '2006-12-07']],
+    ['Arbeit', ['2006-10-02', '2006-11-02', '2006-12-02']],
+    ['Zugreisen', ['2006-11-09']],
+  ], 'Label des Clusters zählt als eigene Quelle; ohne Quelle fällt der Cluster; nicht zugeordnete bleiben');
+  assert.equal(out[0].haeufigkeit, 3);
+});
+
+test('clusterThemen: ohne Zuordnung bleiben die zusammengeführten Themen, ein Label nur in einem Cluster', () => {
+  const { clusterThemen } = require('../../routes/jobs/rueckblick-facets');
+  const merged = [{ label: 'A', haeufigkeit: 1, belege: ['2024-01-01'] }];
+  assert.deepEqual(clusterThemen(merged, undefined), merged);
+  assert.deepEqual(clusterThemen(merged, []), merged);
+  const twice = clusterThemen(merged, [{ label: 'X', quellLabels: ['A'] }, { label: 'Y', quellLabels: ['A'] }]);
+  assert.deepEqual(twice.map(t => t.label), ['X']);
+});
+
+test('overlongLabels: Labels über THEMEN_LABEL_MAX_WORDS Wörter', () => {
+  const { overlongLabels, THEMEN_LABEL_MAX_WORDS } = require('../../routes/jobs/rueckblick-facets');
+  assert.equal(THEMEN_LABEL_MAX_WORDS, 4);
+  assert.deepEqual(overlongLabels([
+    { label: 'Krankheit der Mutter' }, { label: 'Blog, Journalismus und Medien' },
+    { label: 'Zugreisen und Pendeln zwischen Basel, Olten und Zürich' },
+  ]), ['Zugreisen und Pendeln zwischen Basel, Olten und Zürich']);
+});

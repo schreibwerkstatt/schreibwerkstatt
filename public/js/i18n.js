@@ -10,7 +10,8 @@
 // Tastenkürzel: {kbd:mod+shift+Z} → je Plattform «⇧⌘Z» bzw. «Strg+Shift+Z»
 // (kbd-format.js). Nie «Cmd/Strg+Z» o. ä. von Hand in einen Text schreiben.
 
-import { formatLastRun as _formatLastRunImpl, localeTag, numberFormat } from './utils.js';
+import { formatLastRun as _formatLastRunImpl, localeTag, numberFormat, effectiveRegion } from './utils.js';
+import { persistPref } from './app/pending-prefs.js';
 import { applyUnitTerm, UNIT_SECTION } from './i18n-unit-term.js';
 import { isPageUnloading } from './page-unload.js';
 import { applyKbd, detectMac } from './kbd-format.js';
@@ -223,11 +224,13 @@ export const i18nMethods = {
     if (locale === this.$store.shell.uiLocale) return;
     await configureI18n(locale);
     this.$store.shell.uiLocale = locale;
+    // Ohne explizite Default-Region folgt die Region der Sprache (en → US,
+    // de → CH); eine gesetzte bleibt.
+    this.$store.shell.defaultRegion = effectiveRegion(locale);
     document.documentElement.setAttribute('lang', localeTag(locale));
-    fetch('/me/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locale }),
-    }).catch(e => console.error('[i18n] Persist fehlgeschlagen:', e));
+    // Scheitert der PATCH, bleibt der Wert ausstehend und gewinnt beim nächsten
+    // Boot gegen den Serverwert (app/pending-prefs.js).
+    persistPref(this.$store.session.currentUser?.email, 'locale', locale)
+      .then(ok => { if (!ok) console.warn('[i18n] Persist fehlgeschlagen, später erneut'); });
   },
 };

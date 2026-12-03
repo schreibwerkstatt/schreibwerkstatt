@@ -84,7 +84,16 @@ async function runSourceEmbedIndexJob(jobId, userEmail) {
       docHashAtCollect.set(sourceId, getSourceDocMeta(sourceId)?.doc_content_hash ?? null);
       // Volltext nur fuer die Dauer des Chunkens im Speicher.
       const chunks = chunkText(getSourceDocText(sourceId));
-      if (!chunks.length) continue;
+      // Volltext nur noch Leerraum (Kandidat ist, wer `doc_text <> ''` hat): alte
+      // Passagen gehören zu einem Text, den es nicht mehr gibt — leeren und
+      // stempeln, sonst fände die Suche sie weiter und die Quelle bliebe stale.
+      if (!chunks.length) {
+        if (sourceSemanticChunks.getSourceChunks(sourceId, model).size) {
+          sourceSemanticChunks.replaceSource(sourceId, userEmail, model, dim, []);
+        }
+        markSourceIndexed(sourceId, new Date().toISOString());
+        continue;
+      }
       const existing = sourceSemanticChunks.getSourceChunks(sourceId, model);
       // Delta-Cache über den Hash statt über die Position: verschiebt eine
       // Einfügung vorne die Chunk-Grenzen, behalten die unveränderten Chunks

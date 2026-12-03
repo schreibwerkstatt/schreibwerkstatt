@@ -20,7 +20,7 @@ const { NOW_ISO_SQL } = require('./now');
 
 const _stmtFindByEmail = db.prepare(`
   SELECT id, email, display_name, avatar_url, global_role, status, language,
-         model_override, can_invite_users, first_seen_at, last_seen_at,
+         can_invite_users, first_seen_at, last_seen_at,
          invited_by, invited_at, created_at, last_login_at,
          theme, default_buchtyp, default_language, default_region,
          focus_granularity, daily_goal_minutes,
@@ -44,6 +44,10 @@ const _stmtTouchLogin = db.prepare(`
          first_seen_at = COALESCE(first_seen_at, ${NOW_ISO_SQL}),
          display_name  = COALESCE(?, display_name)
    WHERE email = ?
+`);
+
+const _stmtSetDisplayName = db.prepare(`
+  UPDATE app_users SET display_name = ? WHERE email = ?
 `);
 
 const _stmtTouchLastSeen = db.prepare(`
@@ -325,6 +329,13 @@ function updateUserSettings(email, settings) {
   );
 }
 
+/** Setzt den Anzeigenamen (Validierung beim Aufrufer). */
+function setDisplayName(email, name) {
+  const e = _normEmail(email);
+  if (!e) return;
+  _stmtSetDisplayName.run(name, e);
+}
+
 /** Summiert aktive Sekunden fuer (user, Tag) in user_activity. */
 function addUserActivity(email, seconds, nowIso = new Date().toISOString()) {
   const e = _normEmail(email);
@@ -488,7 +499,7 @@ function ensureAdminFromEnv() {
 
 module.exports = {
   getUser, listUsers, getUserListRow, getActiveAdminEmails, createUser, touchLogin,
-  touchUserLastSeen, updateUserSettings, addUserActivity,
+  touchUserLastSeen, updateUserSettings, setDisplayName, addUserActivity,
   setStatus, setGlobalRole, setCanInviteUsers, setBudget, softDeleteUser,
   setAiProfile, setOnboardingState, setChangelogSeen,
   recordAuditEvent, listAuditForUser,

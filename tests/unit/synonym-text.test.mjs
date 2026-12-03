@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeSynonymWord, wordBoundsAt, sentenceAround, windowAround,
   isSentenceStart, matchSynonymCase, SENTENCE_MAX,
+  sentenceSpan, withoutDuplicates, groupSynonyms,
 } from '../../public/js/editor/shared/synonym-text.js';
 import { prepareSynonymSatz, buildSynonymPrompt, SYNONYM_SATZ_MAX } from '../../public/js/prompts/synonym.js';
 
@@ -86,4 +87,62 @@ test('buildSynonymPrompt: Sprache folgt dem Buch', () => {
   assert.match(buildSynonymPrompt('fast', 'He ran ⟦fast⟧.', 'en'), /^Suggest up to 10 synonyms/);
   assert.match(buildSynonymPrompt('schnell', 'Er lief ⟦schnell⟧.', 'de'), /^Schlage bis zu 10 Synonyme/);
   assert.match(buildSynonymPrompt('schnell', 'x', null), /^Schlage/);
+});
+
+test('prepareSynonymSatz: markiert das Vorkommen an der übergebenen Position', () => {
+  const satz = 'Er ist arm, sehr arm.';
+  assert.equal(prepareSynonymSatz('arm', satz, 17), 'Er ist arm, sehr ⟦arm⟧.');
+  assert.equal(prepareSynonymSatz('arm', satz, 7), 'Er ist ⟦arm⟧, sehr arm.');
+});
+
+test('prepareSynonymSatz: unpassende Position fällt aufs erste Vorkommen zurück', () => {
+  const satz = 'Er ist arm, sehr arm.';
+  assert.equal(prepareSynonymSatz('arm', satz, 3), 'Er ist ⟦arm⟧, sehr arm.');
+  assert.equal(prepareSynonymSatz('arm', satz, 999), 'Er ist ⟦arm⟧, sehr arm.');
+  assert.equal(prepareSynonymSatz('arm', satz, -1), 'Er ist ⟦arm⟧, sehr arm.');
+});
+
+test('prepareSynonymSatz: Position überlebt Kürzung und Whitespace-Kollaps', () => {
+  const head = 'arm ' + Array.from({ length: 300 }, (_, i) => `w${i}`).join('  ');
+  const satz = `${head} arm ende`;
+  const off = satz.lastIndexOf('arm');
+  const out = prepareSynonymSatz('arm', satz, off);
+  assert.ok(out.includes('⟦arm⟧ ende'), out.slice(-40));
+  assert.ok(out.length <= SYNONYM_SATZ_MAX + 4);
+});
+
+test('sentenceSpan: liefert die Position des Worts im geschnittenen Satz', () => {
+  const full = 'Er kam. Er ist arm, sehr arm. Dann ging er.';
+  const off = full.lastIndexOf('arm');
+  const { text, at } = sentenceSpan(full, off, 3);
+  assert.equal(text, 'Er ist arm, sehr arm.');
+  assert.equal(text.slice(at, at + 3), 'arm');
+  assert.equal(at, 17);
+});
+
+test('sentenceSpan: Position stimmt auch im gekürzten Fenster', () => {
+  const full = Array.from({ length: 400 }, (_, i) => `w${i}`).join(' ');
+  const off = full.indexOf('w300');
+  const { text, at } = sentenceSpan(full, off, 4);
+  assert.equal(text.slice(at, at + 4), 'w300');
+  assert.equal(text, sentenceAround(full, off, 4));
+});
+
+test('withoutDuplicates: entfernt Einträge, die die andere Liste schon führt', () => {
+  const thes = [{ wort: 'rasch' }, { wort: 'flink' }];
+  const ki = [{ wort: 'Rasch' }, { wort: 'zügig' }, { wort: 'flink ' }];
+  assert.deepEqual(withoutDuplicates(ki, thes).map(s => s.wort), ['zügig']);
+  assert.deepEqual(withoutDuplicates(ki, []), ki);
+});
+
+test('groupSynonyms: Bedeutungsgruppen in Reihenfolge, gedeckelt', () => {
+  const list = [
+    { wort: 'a', gruppe: 0 }, { wort: 'b', gruppe: 0 },
+    { wort: 'c', gruppe: 1 }, { wort: 'd' }, { wort: 'e', gruppe: 2 },
+  ];
+  const all = groupSynonyms(list);
+  assert.deepEqual(all.map(g => g.map(s => s.wort)), [['a', 'b'], ['c', 'd'], ['e']]);
+  assert.deepEqual(groupSynonyms(list, 2).map(g => g.length), [2, 2]);
+  // Ohne gruppe (alte Server, KI): eine einzige Gruppe.
+  assert.deepEqual(groupSynonyms([{ wort: 'x' }, { wort: 'y' }]).map(g => g.length), [2]);
 });

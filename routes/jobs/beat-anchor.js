@@ -106,7 +106,10 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
     // als die ganze Beschreibung als Textblob).
     let r;
     try { r = searchIndex.query(beat.titel || '', { bookId, kinds: SCAN_KINDS, limit: TOP_K, ...(scoped ? { user: opts.userEmail ?? null } : {}) }); }
-    catch (e) { logger.warn(`[beat-anchor] FTS "${beat.titel}" fehlgeschlagen: ${e.message}`); return []; }
+    // Weiterwerfen statt []: ein leeres Ergebnis ersetzte die Fundstellen des Beats
+    // per Full-Replace durch nichts (Drift-Badge). Der Fehler-Zweig je Beat lässt
+    // die bisherigen stehen — wie im Motiv-Scan.
+    catch (e) { logger.warn(`[beat-anchor] FTS "${beat.titel}" fehlgeschlagen: ${e.message}`); throw e; }
     for (const h of (r.hits || [])) {
       if (!own(h) || !inScope(h)) continue;
       found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, null, _plainSnippet(h.snippet || h.title), 'trigger'));
@@ -202,11 +205,14 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
 // Nacht-Cron: hält den Ist-Index aller Bücher/User frisch (nach dem embed-Reindex).
 // Ein Anchor pro (Buch, User) mit Beats; Dedup gegen laufende Jobs.
 const { db } = require('../../db/schema');
+const { hasBookRole } = require('../../db/book-access');
 async function anchorAllBooks() {
   const scopes = db.prepare('SELECT DISTINCT book_id, user_email FROM plot_beats').all();
   let enqueued = 0, skipped = 0;
   const semantic = embed.isEnabled();
   for (const { book_id, user_email } of scopes) {
+    // Zugriff entzogen → kein Lauf (gleiche Mindestrolle wie der manuelle Start).
+    if (!hasBookRole(book_id, user_email, 'editor')) { skipped++; continue; }
     // Ohne fertigen Index würde der Lauf nur mit anchorNoIndex scheitern.
     if (semantic && !retrieval.indexReady(book_id)) { skipped++; continue; }
     if (findActiveJobId('beat-anchor', book_id, user_email)) { skipped++; continue; }
@@ -214,7 +220,7 @@ async function anchorAllBooks() {
     enqueueJob(jobId, () => runBeatAnchorJob(jobId, book_id, user_email));
     enqueued++;
   }
-  logger.info(`Beat-Anchor (Cron): ${enqueued} Scope(s) eingereiht, ${skipped} übersprungen (läuft bereits).`);
+  logger.info(`Beat-Anchor (Cron): ${enqueued} Scope(s) eingereiht, ${skipped} übersprungen (läuft bereits, kein Index oder kein Zugriff).`);
   return { enqueued, skipped };
 }
 

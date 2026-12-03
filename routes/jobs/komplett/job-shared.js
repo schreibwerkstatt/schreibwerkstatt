@@ -70,7 +70,11 @@ function _verifyExcerpt(groups, groupOrder, kapitelNames, quote) {
 // Der Chunk ist nur Wegweiser: der Ausschnitt kommt aus dem LIVE-Text der Seite
 // (`pageTexts`, derselbe Stand wie der Keyword-Pfad), nicht aus dem Index.
 // Rückgabe { text, located: true } oder null (nichts Belastbares gefunden).
-// Rein rückwärtsgewandt; Backend-Fehler sind non-fatal (null), Abbruch nicht.
+// Rein rückwärtsgewandt. Ein Backend-Ausfall ist NICHT „nichts gefunden": dann
+// { failed: true } — der Aufrufer lässt den Befund ungeprüft stehen, statt ihn mit
+// nur einer belegten Seite prüfen (und womöglich verwerfen) zu lassen. Abbruch wirft.
+// background: Hintergrund-Lauf (bis zu zwei Anfragen je Befund) — Retries mit
+// Backoff, ohne den 30-s-Breaker der interaktiven Suche (lib/embed.js#embedQuery).
 const _SEMANTIC_VERIFY_TOPK = 20;
 function _verifyFloors() {
   const minCos = Number(appSettings.get('embed.min_score'));
@@ -99,11 +103,11 @@ async function _semanticExcerpt(bookId, query, pageTexts, signal) {
   let hits;
   try {
     hits = await retrieval.semanticQuery(bookId, q, {
-      kinds: ['page'], topK: _SEMANTIC_VERIFY_TOPK, signal, restrictTo: { page: pageIds },
+      kinds: ['page'], topK: _SEMANTIC_VERIFY_TOPK, signal, restrictTo: { page: pageIds }, background: true,
     });
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
-    return null; // Backend down/nicht erreichbar → keyword-Pfad behalten
+    return { text: '', located: false, failed: true }; // Backend down → Befund ungeprüft lassen
   }
   const floors = _verifyFloors();
   for (const h of (hits || [])) {
@@ -202,6 +206,9 @@ async function verifyKontinuitaetProbleme(ctx, result, fromPct, toPct, { chapter
       };
       if (!exA.located) exA = await semantic(exA, qA, p.stelle_a);
       if (!noExcerptB && !exB.located) exB = await semantic(exB, qB, p.stelle_b);
+      // Suche ausgefallen: „im Text nicht gefunden" wäre eine Behauptung, die keiner
+      // geprüft hat — der Befund bleibt ungeprüft stehen.
+      if (exA.failed || exB.failed) return { p, keep: true };
     }
     if (typ === 'zeitluecke' && !(exA.located && exB.located)) return { p, keep: true };
     if (!exA.text && !exB.text) return { p, keep: true };

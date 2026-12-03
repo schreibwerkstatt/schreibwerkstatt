@@ -92,6 +92,11 @@ async function main() {
     },
   ];
 
+  // Ein Platz im maschinenweiten Playwright-Deckel fuer alle Gruppen zusammen
+  // (scripts/pw-slot.js); die Kinder erben PW_SLOT_HELD und warten nicht erneut.
+  await require('./pw-slot.js')();
+  process.env.PW_SLOT_HELD = '1';
+
   const results = await Promise.all(groups.map(async (g) => {
     const r = await run(PW, g.args, { env: g.env, buffer: true });
     process.stdout.write(`\n===== ${g.name} (exit ${r.code}, ${secs()}s) =====\n${r.out}`);

@@ -37,6 +37,9 @@ const { TITLE_MAX, BODY_MAX, cleanStr, keptUrls } = require('../lib/research-val
 const { belegFoundInPage } = require('./jobs/research-chat-change');
 const { makeChatProposalStatusRouter } = require('./chat-proposal-status');
 const logger = require('../logger');
+// Bedeutungs-Index nach Textänderung: entprellt wie beim Abschnitt-Speichern, der
+// Delta-Cache bettet nur das geänderte Fundstück neu ein.
+const { scheduleAutoIndex } = require('./jobs/embed-index');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -136,6 +139,7 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
       ...(result.proposal ? { proposal: result.proposal } : {}),
     });
   }
+  scheduleAutoIndex(bookId);
   logger.info(`[research] chat-change msg=${messageId} idx=${index} ${p.type} item=${p.item_id}${result.merged_id ? ` ← ${result.merged_id} (gelöscht)` : ''}`);
   res.json({
     item: emitItem(p.item_id),

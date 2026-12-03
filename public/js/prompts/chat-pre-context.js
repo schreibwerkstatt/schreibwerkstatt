@@ -43,7 +43,9 @@ export const PASSAGE_RELEVANCE_NOTE =
  *   disabled        — kein Embedding-Endpunkt
  *   error           — Suche ausgefallen (Backend-Fehler)
  *   indexIncomplete — Index deckt nur einen Teil des Buchs ab; `stalePages` > 0 =
- *                     so viele Abschnitte seit dem letzten Indexlauf neu/geändert
+ *                     so viele Abschnitte seit dem letzten Indexlauf neu/geändert,
+ *                     `staleOther` > 0 = so viele Analyse-Einträge (Szenen, Figuren,
+ *                     Orte, Fakten) bzw. Recherche-Einträge
  * `tools`: der Chat hat Lese-Werkzeuge (Hinweis nennt den Ausweg) — der klassische
  * Pfad hat keine; `toolNames` = die angebotenen. '' = nichts zu sagen (vollständiger Index).
  */
@@ -56,8 +58,12 @@ export function passageStatusNote(status, { tools = true, toolNames } = {}) {
   if (st.disabled) return `(Keine Bedeutungssuche konfiguriert — es gibt keine vorab geholten Stellen.${tools ? ' Arbeite über die Lese-Werkzeuge.' : ''})`;
   if (st.error) return `(Die Bedeutungssuche ist für diese Frage ausgefallen — über den Buchtext sagt das NICHTS aus.${fallback})`;
   if (st.indexIncomplete) {
-    const why = st.stalePages > 0
-      ? `${st.stalePages} Abschnitt(e) sind seit dem letzten Indexlauf neu oder geändert und fehlen hier ganz oder in neuer Fassung`
+    const changed = [
+      st.stalePages > 0 ? `${st.stalePages} Abschnitt(e)` : '',
+      st.staleOther > 0 ? `${st.staleOther} ${st.stalePages > 0 ? 'weitere ' : ''}Einträge (Szenen, Figuren, Orte, Fakten oder Recherche)` : '',
+    ].filter(Boolean).join(' und ');
+    const why = changed
+      ? `${changed} sind seit dem letzten Indexlauf neu oder geändert und fehlen hier ganz oder in neuer Fassung`
       : 'der Bedeutungs-Index dieses Buchs ist unvollständig (Indexlauf fehlt oder brach ab)';
     return `(ACHTUNG: ${why}. Was hier fehlt, kann trotzdem im Buch stehen — schliesse NIE aus fehlenden Treffern, dass etwas nicht vorkommt.${fallback})`;
   }

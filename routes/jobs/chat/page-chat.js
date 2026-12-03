@@ -25,7 +25,7 @@ const { pageChatBudget, pageChatKontextCaps, computePageChangeHunks, fitHistory,
 const { annotateVorschlagMatches, titelCollisions } = require('./page-chat-verify');
 const { chapterFiguren, figurenNachtrag } = require('./page-chat-figuren');
 const { loadPageChatKontext } = require('./page-chat-kontext');
-const { preContextPassages, retrievalQuery } = require('./book-chat-retrieval');
+const { preContextPassages, preContextStatus, retrievalQuery } = require('./book-chat-retrieval');
 const embed = require('../../../lib/embed');
 const appSettings = require('../../../lib/app-settings');
 const { normalizeChatIdeeProposals, normalizeChatIdeeUpdates } = require('../../../lib/chat-idee-proposals');
@@ -46,8 +46,9 @@ function _pageChatRagChars(budget) {
 
 // Buchweiter Kontext (non-fatal): die semantisch nächsten Stellen zur Frage aus
 // ANDEREN Seiten (+ Szenen/Figuren/Orte/Fakten), aktuelle Seite ausgeschlossen —
-// sie steht vollständig im Prompt. Ohne Embedding-Endpunkt, mit top_k = 0 oder bei
-// Backend-Fehler kein Block. Nur ein Abbruch wird weitergeworfen.
+// sie steht vollständig im Prompt. Ohne Embedding-Endpunkt oder mit top_k = 0 kein
+// Block; bei Backend-Fehler `{ hits: [], error: true }` — der Block sagt dann, dass
+// das übrige Buch nicht durchsucht wurde. Nur ein Abbruch wird weitergeworfen.
 async function _pageChatBookContext(session, query, budget, signal, userEmail, logger) {
   const topK = parseInt(appSettings.get('jobs.page_chat.pre_rag_top_k'), 10);
   const chars = _pageChatRagChars(budget);
@@ -59,7 +60,7 @@ async function _pageChatBookContext(session, query, budget, signal, userEmail, l
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     logger.warn(`Buch-Kontext-Retrieval fehlgeschlagen (${e.message}) – Seiten-Chat ohne Buch-Kontext.`);
-    return null;
+    return { hits: [], chars: 0, error: true };
   }
 }
 
@@ -257,7 +258,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // letzte Runde (Folgefragen).
     const signal = jobAbortControllers.get(jobId)?.signal;
     const bookCtx = await _pageChatBookContext(session, retrievalQuery(message, fullHistory), budget, signal, userEmail, logger);
-    const bookCtxText = bookCtx ? buildPageChatBookContext(bookCtx.hits) : '';
+    const bookCtxText = bookCtx ? buildPageChatBookContext(bookCtx.hits, preContextStatus(bookCtx)) : '';
     // Figuren aus der Frage: hängen an der Frage, nicht am Kapitel → Präambel wie der
     // Buch-Kontext (im System-Prompt bräche jede Frage den Cache-Präfix).
     const frageFigText = pageChatFigurenNachtrag(nachtrag.frage, 'frage').join('\n').trim();

@@ -2,6 +2,16 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 9 · editorApi 1
+
+Synonyme, nur additiv:
+
+- **`POST /jobs/synonym` liest `wort_offset`** (optional, Zeichenposition des Worts in `satz`). Der Server markiert für die KI das gemeinte Vorkommen statt des ersten gleichen — «Er ist arm, sehr ⟦arm⟧.». Fehlt der Wert oder passt er nicht zum Satz, bleibt es beim ersten Vorkommen.
+- **`GET /openthesaurus/synonyms`:** Einträge tragen `gruppe` (Bedeutungsgruppe 0, 1, …; Einträge einer Gruppe stehen zusammen). Treffer über die Grundform tragen den Grundform-Hinweis jetzt immer, vor einer Stilangabe («Grundform: beugen · gehoben»), und eine Grundform, die erst ohne Umlaut passt, kommt zuletzt dran («fügte» → «fügen», nicht «fugen»). Bedeutungsgruppen, die das Suchwort gar nicht enthalten (unscharfer Treffer der API), und Wortbausteine mit «…» fallen weg. Ist OpenThesaurus nicht erreichbar, antwortet der Server `502 THESAURUS_UNAVAILABLE` statt einer leeren Liste. Mit `book_id` prüft die Route den Buchzugriff (mindestens `lektor`, sonst `403`).
+- **Bundle:** `createSynonymController` reicht `wortOffset` an `lookupAi` weiter, zeigt Thesaurus-Gruppen mit Trennlinie (`.synonym-group`) und blendet KI-Vorschläge aus, die der Thesaurus schon zeigt. Die Optionen und ihre Signaturen bleiben gleich.
+
+**Clients dürfen:** `wortOffset` aus `lookupAi` als `wort_offset` an `POST /jobs/synonym` weiterreichen (Feature-Check `clientContract.api >= 9`; ein älterer Server ignoriert das Feld) und `gruppe` an die Einträge mitgeben, die sie an den Controller zurückreichen. Ein `502` des Thesaurus wie jeden anderen Fehler behandeln: der Controller zeigt dann den Thesaurus-Fehler statt «Keine Treffer».
+
 ## api 8 · editorApi 1
 
 Recherche-Board für Android, nur additiv:

@@ -26,6 +26,7 @@ const appSettings = require('../../lib/app-settings');
 const contentStore = require('../../lib/content-store');
 const semanticChunks = require('../../db/semantic-chunks');
 const redundancyDb = require('../../db/redundancy');
+const { hasBookRole } = require('../../db/book-access');
 const { contentSig: _contentSig, isRunStale } = require('../../lib/redundancy-staleness');
 const {
   FIGURE_DUPE_THRESHOLD, prepare, scanBlock, pairsBefore, nextBlockEnd, finalizePairs, findFigureDuplicates,
@@ -188,6 +189,8 @@ async function scanAllBooks() {
   const { model } = embed.getConfig();
   let enqueued = 0, unchanged = 0, skipped = 0;
   for (const { book_id: bookId, user_email: userEmail } of redundancyDb.listNightlyScopes()) {
+    // Zugriff entzogen → kein Lauf (gleiche Mindestrolle wie der manuelle Start).
+    if (!hasBookRole(bookId, userEmail, 'lektor')) { skipped++; continue; }
     if (!retrieval.indexReady(bookId) || findActiveJobId('redundancy', bookId, userEmail)) { skipped++; continue; }
     const last = redundancyDb.getLastRun(bookId, userEmail);
     if (last?.contentSig && !await isRunStale(bookId, userEmail, last, model)) { unchanged++; continue; }
@@ -199,7 +202,7 @@ async function scanAllBooks() {
     enqueueJob(jobId, () => runRedundancyJob(jobId, bookId, opts, userEmail));
     enqueued++;
   }
-  logger.info(`Redundanz-Radar (Cron): ${enqueued} Lauf/Läufe eingereiht, ${unchanged} unverändert, ${skipped} übersprungen (kein Index / läuft bereits).`);
+  logger.info(`Redundanz-Radar (Cron): ${enqueued} Lauf/Läufe eingereiht, ${unchanged} unverändert, ${skipped} übersprungen (kein Index / läuft bereits / kein Zugriff).`);
   return { enqueued, unchanged, skipped };
 }
 

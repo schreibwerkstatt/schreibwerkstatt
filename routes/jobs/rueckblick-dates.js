@@ -15,10 +15,26 @@ function parseZeitraum(z) {
   return { year, month };
 }
 
+// ISO-Präfix eines Abschnittsnamens: «2006-12-07 positivistisches», «2006-12 revolution».
+const ISO_PREFIX_RE = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?![\d-])/;
+
 // Datiert eine Seite anhand ihres Namens (page_name = 'YYYY-MM-DD' bei
 // Tagebüchern, parseDatum als Fallback). Liefert { iso, year, month, monthKey }
 // oder null, wenn kein Jahr ableitbar.
+// Ein ISO-Datum am Namensanfang gewinnt vor parseDatum: der verlangt das Datum
+// als ganzen Namen und liesse von «2006-12-07 positivistisches» nur das Jahr
+// übrig — der Eintrag fehlte dann in jedem Monatsrückblick.
 function entryDate(name) {
+  const pre = ISO_PREFIX_RE.exec(String(name || '').trim());
+  if (pre) {
+    const year = parseInt(pre[1], 10);
+    const month = parseInt(pre[2], 10);
+    const day = pre[3] ? parseInt(pre[3], 10) : null;
+    if (month >= 1 && month <= 12 && (day == null || (day >= 1 && day <= 31))) {
+      const monthKey = `${pre[1]}-${pre[2]}`;
+      return { iso: day ? `${monthKey}-${pre[3]}` : monthKey, year, month, monthKey };
+    }
+  }
   const d = parseDatum(name);
   if (!d || d.year == null) return null;
   const year = d.year;

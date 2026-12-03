@@ -66,11 +66,11 @@ Admin-UI: [public/partials/admin-settings.html](../public/partials/admin-setting
 
 ### Abgeschaltete Regeln [routes/languagetool.js](../routes/languagetool.js) `/rules` + [db/languagetool-rules.js](../db/languagetool-rules.js)
 
-`GET/POST/DELETE /languagetool/rules` mit `{ ruleId, bookId?, label? }`. `book_id` NULL = in allen Büchern aus, sonst nur in diesem Buch (`guardBook` viewer). `label` ist die LT-Regelbeschreibung für die Liste im Profil (Reiter «Wörterbuch», `#profil/dict` → „Ausgeschaltete Regeln", dort wieder einschaltbar). Gefiltert wird im Proxy, **nicht** über LTs `disabledRules`-Parameter — sonst hinge der geteilte Absatz-Cache an der Regelmenge eines Users.
+`GET/POST/DELETE /languagetool/rules` mit `{ ruleId, bookId?, label? }`. `book_id` NULL = in allen Büchern aus, sonst nur in diesem Buch (Anlegen: `guardBook` viewer; Löschen **ohne** Buch-Guard, weil es nur eigene Zeilen trifft — sonst blieben Regeln eines Buchs, aus dem der User entfernt wurde, im Profil unlöschbar stehen). `label` ist die LT-Regelbeschreibung für die Liste im Profil (Reiter «Wörterbuch», `#profil/dict` → „Ausgeschaltete Regeln", dort wieder einschaltbar). Gefiltert wird im Proxy, **nicht** über LTs `disabledRules`-Parameter — sonst hinge der geteilte Absatz-Cache an der Regelmenge eines Users.
 
 ### Dictionary [routes/dictionary.js](../routes/dictionary.js) + [db/user-dictionary.js](../db/user-dictionary.js)
 
-`GET/POST/DELETE /dictionary` mit `{ word, bookId?, lang? }`.
+`GET/POST/DELETE /dictionary` mit `{ word, bookId?, lang? }`. Mit `bookId` prüft `POST` die Buch-ACL (`guardBook` viewer); `DELETE` trifft nur eigene Zeilen und läuft deshalb ohne Buch-Guard (Einträge eines entzogenen Buchs bleiben im Profil löschbar).
 
 - **Sprache:** `lang = '*'` → alle Sprachen, sonst LT-Locale-Tag (`de-CH`, `en-US`, …). `'auto'` ist **kein** gültiger Wert (Migration 142 normalisiert auf `'*'`).
 - **Genitiv nur für Nomen** ([lib/dictionary-forms.js](../lib/dictionary-forms.js)): ein **grossgeschrieben** gespeicherter Eintrag gilt als Nomen und deckt `-s`, `-es` und (nach s/x/z/ß) `'`/`’` mit — «Riggenbach» → «Riggenbachs», «Säliwald» → «Säliwaldes», «Niklaus» → «Niklaus'». Kleingeschriebene Einträge gelten nur exakt. **Why:** ohne Wortarten-Tagger ist die Grossschreibung das einzige Nomen-Signal; blind auf alle Einträge angewandt ginge «schnachtes» zu «schnachte» als richtig durch. Dieselbe Stammbildung (`genitiveStems`) nutzen die Buchnamen und das Lektorat.

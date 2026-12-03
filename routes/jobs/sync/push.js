@@ -77,7 +77,8 @@ function throwIfAborted(jobId) {
 }
 
 /** Lesefehler = Remote geloescht? Der Adapter darf das enger fassen als „404"
- *  (`isGoneError`, WordPress: nur `rest_post_invalid_id`) — ein 404, weil die
+ *  (`isGoneError`, WordPress: nur `rest_post_invalid_id`, HubSpot: nur die
+ *  `NOT_FOUND`-404 des Entwurfs) — ein 404, weil die
  *  ganze API weg ist, darf keinen Link kosten. */
 function isRemoteGoneError(provider, err) {
   return typeof provider.isGoneError === 'function' ? provider.isGoneError(err) : isNotFound(err);

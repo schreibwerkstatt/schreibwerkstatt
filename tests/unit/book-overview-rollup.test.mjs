@@ -435,3 +435,51 @@ test('overviewShowsOtherBook: nur beim Buchwechsel, nicht beim Refresh desselben
   Object.assign(ctx, { overviewLoading: false, overviewDataBookId: 1 });
   assert.equal(ctx.overviewShowsOtherBook(), false);
 });
+
+test('Szenen-Zahl und -Wertung: Szenen in ausgeschlossenen Kapiteln zählen nicht', () => {
+  const tree = makeTree();
+  tree.find(c => c.id === 3).excluded = true; // Sub A2 + Sub A2a
+  const ctx = makeCtx(tree);
+  ctx.overviewSzenen = [
+    { chapter_id: 4, wertung: 'stark' },
+    { chapter_id: 1, wertung: 'schwach' },
+    { chapter_id: null, kapitel: 'Sub A2', wertung: 'mittel' },
+  ];
+  assert.equal(ctx.overviewSzenenCount(), 1);
+  assert.deepEqual(ctx.overviewSzenenWertung(), { stark: 0, mittel: 0, schwach: 1, ohne: 0 });
+});
+
+test('Analyse-Hinweis: Szenen nur in ausgeschlossenen Kapiteln heissen nicht «nie analysiert»', () => {
+  const tree = makeTree();
+  tree.find(c => c.id === 3).excluded = true;
+  const ctx = makeCtx(tree);
+  window.__app.pages = [{ id: 120 }];
+  ctx.overviewForbidden = [];
+  ctx.overviewSzenen = [{ chapter_id: 4, wertung: 'stark' }];
+  assert.equal(ctx.overviewNeedsAnalysis(), false);
+});
+
+test('_chapterRollup: Zyklus in parent_id hängt nicht', () => {
+  const tree = [
+    { type: 'chapter', id: 1, name: 'A', parent_id: 2, pages: [] },
+    { type: 'chapter', id: 2, name: 'B', parent_id: 1, pages: [] },
+  ];
+  const ctx = makeCtx(tree);
+  assert.doesNotThrow(() => ctx._chapterRollup().anyRootOf(1));
+});
+
+test('overviewIsEmptyBook: nur fertig geladenes Buch ohne Abschnitte', () => {
+  const ctx = makeCtx(makeTree());
+  ctx.overviewLoading = false;
+  window.__app.treeLoading = false;
+  window.__app.pages = [];
+  assert.equal(ctx.overviewIsEmptyBook(), true);
+  window.__app.treeLoading = true;
+  assert.equal(ctx.overviewIsEmptyBook(), false, 'Baum lädt noch');
+  window.__app.treeLoading = false;
+  ctx.overviewLoading = true;
+  assert.equal(ctx.overviewIsEmptyBook(), false, 'Übersicht lädt noch');
+  ctx.overviewLoading = false;
+  window.__app.pages = [{ id: 1 }];
+  assert.equal(ctx.overviewIsEmptyBook(), false);
+});

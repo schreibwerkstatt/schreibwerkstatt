@@ -2,7 +2,9 @@
 // Kontextmenü und den Picker (Rechtsklick auf Wort im Edit-Mode).
 //
 // Eigener State: showSynonymMenu, synonymMenuX/Y, showSynonymPicker,
-//   synonymThesList/Loading/Error/Disabled, synonymKiList/Loading/Error,
+//   synonymThesList/Groups/Expanded/Loading/Error/Disabled (Groups = Liste nach
+//   Bedeutungsgruppe, Expanded = «Weitere anzeigen» geklickt),
+//   synonymKiList/Loading/Error,
 //   _synonymRange, _synonymWord, _synonymPollTimer, _synonymReflowDetach,
 //   _synonymJobId, _synonymReqSeq/_synonymFetchAbort (veraltete Antworten
 //   verwerfen), _synonymSentenceStart (Schreibung beim Ersetzen).
@@ -22,6 +24,8 @@ export function registerEditorSynonymeCard() {
     synonymMenuY: 0,
     showSynonymPicker: false,
     synonymThesList: [],
+    synonymThesGroups: [],
+    synonymThesExpanded: false,
     synonymThesLoading: false,
     synonymThesError: '',
     synonymThesDisabled: false,

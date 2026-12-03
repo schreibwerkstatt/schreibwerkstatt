@@ -588,6 +588,58 @@ test('computeBookGoals: erreichtes Ziel → keine Prognose', () => {
   assert.equal(r.forecastStalled, false);
 });
 
+test('computeBookGoals: Import am selben Tag zaehlt nicht als heute geschrieben', () => {
+  const today = new Date('2026-06-29T12:00:00');
+  // Vortag echter Snapshot 50000; heute 2000 geschrieben, dann 30000 importiert
+  // (der Import-Sync schreibt die heutige Zeile mit Zaehler 30000).
+  const history = [
+    { book_id: 1, recorded_at: localIsoDaysAgo(1, today), chars: 50000, imported_chars: 0 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(0, today), chars: 82000, imported_chars: 30000 },
+  ];
+  const rows = computeBookGoals([{ book_id: 1, chars: 82000, daily_goal_chars: 1800 }], history, today);
+  assert.equal(rows[0].charsToday, 2000);
+  assert.equal(rows[0].dailyReached, true);
+});
+
+test('computeBookGoals: heute angelegtes Buch ohne Vortag zaehlt gegen 0', () => {
+  const today = new Date('2026-06-29T12:00:00');
+  const rows = computeBookGoals([{ book_id: 1, chars: 1200, created_at: '2026-06-29' }], [], today);
+  assert.equal(rows[0].charsToday, 1200);
+});
+
+test('computeBookGoals: fertiges Buch → keine Prognose, kein noetiges Tempo', () => {
+  const today = new Date('2026-06-29T12:00:00');
+  const history = [
+    { book_id: 1, recorded_at: localIsoDaysAgo(30, today), chars: 20000 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(0, today), chars: 50000 },
+  ];
+  const rows = computeBookGoals(
+    [{ book_id: 1, chars: 50000, goal_target_chars: 110000, goal_deadline: '2026-07-29', is_finished: 1 }],
+    history, today);
+  const r = rows[0];
+  assert.equal(r.forecastDate, null);
+  assert.equal(r.forecastStalled, false);
+  assert.equal(r.requiredPerDay, null);
+  assert.equal(r.paceByWindow, null);
+});
+
+test('computeBookGoals: Prognose-Spanne aus 7/30/90 Tagen', () => {
+  const today = new Date('2026-06-29T12:00:00');
+  // 90 T: 0 → 30 T: 60000 → 7 T: 76100 → heute 90000.
+  // Tempo 90 T = 1000/T, 30 T = 1000/T, 7 T = ~1986/T.
+  const history = [
+    { book_id: 1, recorded_at: localIsoDaysAgo(90, today), chars: 0 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(30, today), chars: 60000 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(7, today), chars: 76100 },
+    { book_id: 1, recorded_at: localIsoDaysAgo(0, today), chars: 90000 },
+  ];
+  const rows = computeBookGoals([{ book_id: 1, chars: 90000, goal_target_chars: 150000 }], history, today);
+  const r = rows[0];
+  assert.equal(r.forecastDays, 60);
+  assert.deepEqual(r.forecastRange, { from: '2026-07-30', to: '2026-08-28' });
+  assert.deepEqual(Object.keys(r.paceByWindow), ['7', '30', '90']);
+});
+
 // ── computeVolumeByCategory (Umfang nach Buch-Kategorie) ─────────────────────
 test('computeVolumeByCategory: gruppiert + summiert je Kategorie, absteigend', () => {
   const groups = computeVolumeByCategory([
@@ -1038,4 +1090,75 @@ test('TZ: computeReadability-Vergleichsstand = App-Datum − 30', async () => {
     const r = computeReadability([{ book_id: 1, recorded_at: '2026-05-01', chars: 10, avg_flesch_de: 50 }], TZ_NOW);
     assert.equal(r.refIso, '2026-04-20');
   });
+});
+
+test('computeOverallForecast: fertige Buecher zaehlen nicht, Spanne aus den Fenstern', () => {
+  const goals = [
+    { hasGoal: true, reached: false, isFinished: false, remainingChars: 30000, recentDailyChars: 1000,
+      paceByWindow: { 7: 2000, 30: 1000, 90: 500 } },
+    { hasGoal: true, reached: false, isFinished: true, remainingChars: 90000, recentDailyChars: 0, paceByWindow: null },
+  ];
+  const f = computeOverallForecast(goals, new Date('2026-06-10T12:00:00'));
+  assert.equal(f.booksOpen, 1);
+  assert.equal(f.remainingChars, 30000);
+  assert.equal(f.forecastDate, '2026-07-10');
+  assert.deepEqual(f.range, { from: '2026-06-25', to: '2026-08-09' });
+});
+
+test('withLiveToday: Live-Punkt fuer heute, Wortformen/Kapitel aus dem juengsten Snapshot', async () => {
+  const { withLiveToday } = await import('../../public/js/cards/my-stats-compute.js');
+  const hist = [
+    { book_id: 1, recorded_at: '2026-06-28', chars: 1000, words: 150, page_count: 3, chapter_count: 2, unique_words: 90 },
+    { book_id: 1, recorded_at: '2026-06-29', chars: 1500, words: 200, page_count: 3, chapter_count: 2, unique_words: 95, imported_chars: 0 },
+  ];
+  const out = withLiveToday(hist, [
+    { book_id: 1, chars: 1800, words: 260, pages: 4 },
+    { book_id: 2, chars: 0, words: 0, pages: 0 },     // leer, ohne Snapshot → draussen
+  ], '2026-06-30');
+  assert.equal(out.length, 3);
+  const today = out.at(-1);
+  assert.deepEqual([today.recorded_at, today.chars, today.words, today.page_count, today.chapter_count, today.unique_words],
+    ['2026-06-30', 1800, 260, 4, 2, 95]);
+  // Vorhandene heutige Zeile (Import-Sync) wird ersetzt, nicht verdoppelt.
+  const again = withLiveToday([...hist, { book_id: 1, recorded_at: '2026-06-30', chars: 1700 }],
+    [{ book_id: 1, chars: 1800, words: 260, pages: 4 }], '2026-06-30');
+  assert.equal(again.filter(r => r.recorded_at === '2026-06-30').length, 1);
+  assert.equal(again.at(-1).chars, 1800);
+});
+
+test('computeSessionStats: Buchwechsel in einer Sitzung zaehlt als eine, Median statt Schnitt', async () => {
+  const { computeSessionStats, mergeSessionsAcrossBooks } = await import('../../public/js/cards/my-stats-trends.js');
+  const rows = [
+    // 09:00–09:30 Buch 1, 09:35–09:40 Buch 2 (5 min Pause) → eine Sitzung, 35 min.
+    { book_id: 1, date: '2026-06-01', seconds: 1800, started_at: '2026-06-01T07:00:00Z', ended_at: '2026-06-01T07:30:00Z' },
+    { book_id: 2, date: '2026-06-01', seconds: 300,  started_at: '2026-06-01T07:35:00Z', ended_at: '2026-06-01T07:40:00Z' },
+    // 14:00 nach langer Pause → neue Sitzung, 2 min.
+    { book_id: 1, date: '2026-06-01', seconds: 120,  started_at: '2026-06-01T12:00:00Z', ended_at: '2026-06-01T12:02:00Z' },
+    // Folgetag, 4 min.
+    { book_id: 1, date: '2026-06-02', seconds: 240,  started_at: '2026-06-02T07:00:00Z', ended_at: '2026-06-02T07:04:00Z' },
+  ];
+  assert.deepEqual(mergeSessionsAcrossBooks(rows).map(r => r.seconds), [2100, 120, 240]);
+  const s = computeSessionStats(rows);
+  assert.equal(s.count, 3);
+  assert.equal(s.medianSeconds, 240);
+  assert.equal(s.avgSeconds, 820);
+  assert.equal(s.perActiveDay, 1.5);
+});
+
+test('computeWeekdayGoalRate: Nenner sind alle Kalendertage bis gestern, heute zaehlt nicht', async () => {
+  const { computeWeekdayGoalRate } = await import('../../public/js/cards/my-stats-compute.js');
+  // 2026-06-01 ist ein Montag. Ziel 30 min. Zwei Wochen Mo..So bis 2026-06-14;
+  // heute = 2026-06-15 (Mo) mit 60 min zaehlt nicht.
+  const rows = [
+    { book_id: 1, date: '2026-06-01', seconds: 1800 }, // Mo Treffer
+    { book_id: 1, date: '2026-06-08', seconds: 600 },  // Mo verfehlt
+    { book_id: 2, date: '2026-06-08', seconds: 600 },  // … auch summiert nur 20 min
+    { book_id: 1, date: '2026-06-03', seconds: 2400 }, // Mi Treffer
+    { book_id: 1, date: '2026-06-15', seconds: 3600 }, // heute
+  ];
+  const r = computeWeekdayGoalRate(rows, 30, null, null, new Date('2026-06-15T12:00:00'));
+  assert.deepEqual(r[0], { dow: 0, days: 2, hits: 1, pct: 50 });
+  assert.deepEqual(r[2], { dow: 2, days: 2, hits: 1, pct: 50 });
+  assert.deepEqual(r[6], { dow: 6, days: 2, hits: 0, pct: 0 });
+  assert.equal(computeWeekdayGoalRate(rows, 0), null);
 });

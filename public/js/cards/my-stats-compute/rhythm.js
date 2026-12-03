@@ -100,6 +100,31 @@ export function computeWeekdayPattern(writingRows) {
   }));
 }
 
+// Tagesziel-Trefferquote je Wochentag (Mo..So): an wie vielen dieser Wochentage
+// im Zeitraum das Tagesziel erreicht wurde. Nenner sind ALLE Kalendertage des
+// Wochentags von `fromIso` (ohne Zeitraum: erster Schreibtag) bis gestern bzw.
+// `toIso` — ein Tag ohne Schreiben ist ein verfehlter Tag, keiner ohne Daten.
+// Heute zaehlt nicht mit, er ist noch nicht vorbei. Treffer: Sekunden >= Ziel,
+// dieselbe Regel wie computeGoalAttainment. Ohne Ziel: null.
+export function computeWeekdayGoalRate(writingRows, goalMinutes, fromIso = null, toIso = null, todayLocal = new Date()) {
+  const goalSec = Math.max(0, Math.round(Number(goalMinutes) || 0)) * 60;
+  if (goalSec <= 0) return null;
+  const secByDate = secondsByDate(writingRows);
+  const yesterday = isoAddDays(localIsoDate(new Date(todayLocal)), -1);
+  let first = fromIso;
+  if (!first) for (const [iso, s] of secByDate) if (s > 0 && (!first || iso < first)) first = iso;
+  const last = toIso && toIso < yesterday ? toIso : yesterday;
+  const days = [0, 0, 0, 0, 0, 0, 0], hits = [0, 0, 0, 0, 0, 0, 0];
+  if (first && first <= last) {
+    for (let iso = first; iso <= last; iso = isoAddDays(iso, 1)) {
+      const i = isoWeekdayMon(iso);
+      days[i] += 1;
+      if ((secByDate.get(iso) || 0) >= goalSec) hits[i] += 1;
+    }
+  }
+  return days.map((n, i) => ({ dow: i, days: n, hits: hits[i], pct: n > 0 ? Math.round((hits[i] / n) * 100) : null }));
+}
+
 // Abgeleitete Kennzahlen: Tagesschnitt, bester Tag, Schreibtempo. `activeDays`
 // zaehlt dieselben Tage wie computeStreakStats (Sekunden > 0).
 export function computeDerived(data, writingRows) {
@@ -236,7 +261,9 @@ export function computeEffortSplit(writingSeconds, lektoratSeconds) {
     writingSeconds: w,
     lektoratSeconds: l,
     hasData: total > 0,
+    // Ein Anteil gerundet, der andere als Rest — sonst ergaeben zwei
+    // aufgerundete Haelften 101 % und der Balken liefe ueber.
     writingPct: total > 0 ? Math.round((w / total) * 100) : 0,
-    lektoratPct: total > 0 ? Math.round((l / total) * 100) : 0,
+    lektoratPct: total > 0 ? 100 - Math.round((w / total) * 100) : 0,
   };
 }

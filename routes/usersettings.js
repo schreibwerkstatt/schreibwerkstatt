@@ -11,6 +11,7 @@ const { visibleUserDirectory } = require('../db/user-directory');
 const { setContext } = require('../lib/log-context');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { hasPassword } = require('../db/user-credentials');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -45,7 +46,7 @@ const VALID_THEMES    = ['auto', 'light', 'dark'];
 // Sprache/Region/Buchtyp: dieselben Listen wie PUT /booksettings (ein Ort,
 // lib/book-settings-values.js) — ein Default, den das Buch nicht annimmt, waere
 // ein Default, der nie greift.
-const { VALID_LANGUAGES, VALID_REGIONS, validBuchtypen } = require('../lib/book-settings-values');
+const { VALID_LANGUAGES, VALID_REGIONS, REGIONS_BY_LANGUAGE, validBuchtypen } = require('../lib/book-settings-values');
 const VALID_BUCHTYPEN = validBuchtypen();
 const VALID_FOCUS_GRANULARITIES = ['paragraph', 'sentence', 'window-3', 'typewriter-only'];
 
@@ -57,6 +58,15 @@ const FIELDS = [
   { key: 'default_region',    allowed: VALID_REGIONS,             label: 'default_region' },
   { key: 'focus_granularity', allowed: VALID_FOCUS_GRANULARITIES, label: 'focus_granularity' },
 ];
+
+const DISPLAY_NAME_MAX = 80;
+
+// Anzeigename nur bei Konten mit lokalem Passwort änderbar: ein OIDC-Login
+// (Google) überschreibt display_name bei jeder Anmeldung mit dem Namen aus dem
+// Konto des Anbieters (routes/auth/providers/google.js#touchLogin).
+function displayNameEditable(email) {
+  return hasPassword(email);
+}
 
 // app_users.language ist die Spalte; nach aussen heisst sie `locale` (API-Vertrag).
 function toResponse(u) {
@@ -77,7 +87,7 @@ function toResponse(u) {
     status:            u.status || 'active',
     can_invite_users:  u.can_invite_users ? 1 : 0,
     display_name:      u.display_name || null,
-    model_override:    u.model_override || null,
+    display_name_editable: displayNameEditable(u.email),
     ideen_auto_check:  u.ideen_auto_check !== 0,
   };
 }
@@ -158,8 +168,38 @@ router.patch('/settings', jsonBody, (req, res) => {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'ideen_auto_check', allowed: 'true, false' } });
   }
 
+  // Sprache und Region müssen zusammenpassen (de: CH/DE, en: US/GB) — geprüft
+  // am wirksamen Paar (Body-Wert, sonst gespeicherter), aber nur, wenn der
+  // Request eines der beiden anfasst: ein Theme-PATCH scheitert nicht an
+  // Altbestand.
+  if (body.default_language !== undefined || body.default_region !== undefined) {
+    const lang = merged.default_language;
+    const region = merged.default_region;
+    if (lang && region && !REGIONS_BY_LANGUAGE[lang]?.includes(region)) {
+      return res.status(400).json({
+        error_code: 'LANGUAGE_REGION_MISMATCH',
+        params: { language: lang, allowed: (REGIONS_BY_LANGUAGE[lang] || []).join(', ') },
+      });
+    }
+  }
+
+  // Anzeigename: nur lokale Konten (displayNameEditable), getrimmt, nicht leer.
+  let displayName;
+  if (body.display_name !== undefined) {
+    if (!displayNameEditable(email)) return res.status(403).json({ error_code: 'DISPLAY_NAME_NOT_EDITABLE' });
+    displayName = typeof body.display_name === 'string' ? body.display_name.trim() : '';
+    if (!displayName || displayName.length > DISPLAY_NAME_MAX) {
+      return res.status(400).json({ error_code: 'INVALID_DISPLAY_NAME', params: { max: DISPLAY_NAME_MAX } });
+    }
+  }
+
   appUsers.updateUserSettings(email, merged);
   if (typeof iac === 'boolean') setIdeenAutoCheck(email, iac);
+  if (displayName !== undefined) {
+    appUsers.setDisplayName(email, displayName);
+    // Sitzung mitziehen: /config liefert den Namen aus req.session.user.
+    if (req.session?.user) req.session.user.name = displayName;
+  }
   res.json({ ok: true, ...toResponse(appUsers.getUser(email)) });
 });
 

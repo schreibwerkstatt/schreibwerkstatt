@@ -7,7 +7,7 @@ const appUsers = require('../../db/app-users');
 const { db } = require('../../db/schema');
 const { listBookIdsForUser } = require('../../db/book-access');
 const bookCategories = require('../../db/book-categories');
-const { localIsoDate, localIsoDaysAgo } = require('../../lib/local-date');
+const { localIsoDate, localIsoDaysAgo, dayStartIsoOf } = require('../../lib/local-date');
 const { NORMSEITE_CHARS } = require('../../lib/normseite');
 const { styleLanguage } = require('../../lib/style-lang');
 const logger = require('../../logger');
@@ -105,20 +105,20 @@ function register(router) {
       // Lektorat-Qualitaet: Fundstellen aus dem JEWEILS juengsten page_checks-Eintrag
       // je Seite (= aktueller Befund des Manuskripts) ueber alle eigenen Buecher.
       // Trend = Vergleich des Schnitts pro gepruefter Seite gegen den Stand vor 30
-      // Tagen (richtungsneutral, analog Lesbarkeit). `perNormpage` nutzt den
-      // aktuellen Zeichenstand (page_stats) als Naeherung.
-      // `checked_at` ist ein ISO-Zeitstempel; der Stichtag ist ein Tagesdatum.
-      // `< Folgetag` schliesst den ganzen Stichtag ein (`<= 'YYYY-MM-DD'` liesse
-      // jeden Zeitstempel dieses Tages fallen, weil er laenger ist als das Datum).
+      // Tagen (richtungsneutral, analog Lesbarkeit) — nur ueber die Abschnitte,
+      // die zu beiden Zeitpunkten geprueft waren (ein neu gepruefter Abschnitt
+      // verschoebe sonst den Schnitt, ohne dass sich etwas verbessert hat).
+      // `perNormpage` nutzt den aktuellen Zeichenstand (page_stats) als Naeherung.
+      // `checked_at` ist ein UTC-Zeitstempel; der Stichtag ist ein App-Tag. Der
+      // Vergleich laeuft darum gegen dessen Beginn als UTC-Instant (dayStartIsoOf)
+      // — ein Datumsstring liesse die Zeitzonen-Verschiebung durch.
       // Je Seite genau EINE Zeile (juengster Lauf, bei gleichem Zeitstempel die
       // hoehere id) — ein Join auf MAX(checked_at) zaehlte Gleichstaende doppelt.
-      const lektoratAgg = (beforeIso) => {
+      const lektoratRows = (beforeIso) => {
         const cond = beforeIso ? 'AND checked_at < ?' : '';
         const args = beforeIso ? [...owned, beforeIso] : [...owned];
         return db.prepare(`
-          SELECT COUNT(*) AS pages,
-                 COALESCE(SUM(lc.error_count), 0) AS findings,
-                 COALESCE(SUM(ps.chars), 0)       AS chars
+          SELECT lc.page_id, lc.error_count, COALESCE(ps.chars, 0) AS chars
           FROM (
             SELECT page_id, error_count,
                    ROW_NUMBER() OVER (PARTITION BY page_id ORDER BY checked_at DESC, id DESC) AS rn
@@ -126,26 +126,34 @@ function register(router) {
           ) lc
           LEFT JOIN page_stats ps ON ps.page_id = lc.page_id
           WHERE lc.rn = 1
-        `).get(...args);
+        `).all(...args);
       };
-      const ltNow = lektoratAgg(null);
+      const sumFindings = (rows) => rows.reduce((s, r) => s + (Number(r.error_count) || 0), 0);
+      const nowRows = lektoratRows(null);
       let lektorat = null;
-      if (ltNow && ltNow.pages > 0) {
-        const avgPerPage = ltNow.findings / ltNow.pages;
-        const perNormpage = ltNow.chars > 0 ? ltNow.findings / (ltNow.chars / NORMSEITE_CHARS) : null;
-        const ltPast = lektoratAgg(localIsoDaysAgo(29)); // Stand bis inkl. heute − 30
+      if (nowRows.length > 0) {
+        const findings = sumFindings(nowRows);
+        const chars = nowRows.reduce((s, r) => s + (Number(r.chars) || 0), 0);
+        const avgPerPage = findings / nowRows.length;
+        const perNormpage = chars > 0 ? findings / (chars / NORMSEITE_CHARS) : null;
+        // Stand bis einschliesslich heute − 30 = vor Beginn des Tages heute − 29.
+        const pastRows = lektoratRows(dayStartIsoOf(localIsoDaysAgo(29)));
+        const pastIds = new Set(pastRows.map(r => r.page_id));
+        const commonNow = nowRows.filter(r => pastIds.has(r.page_id));
+        const commonIds = new Set(commonNow.map(r => r.page_id));
+        const commonPast = pastRows.filter(r => commonIds.has(r.page_id));
         let trend = 0;
-        if (ltPast && ltPast.pages > 0) {
-          const pastAvg = ltPast.findings / ltPast.pages;
-          const d = avgPerPage - pastAvg;
+        if (commonNow.length > 0) {
+          const d = sumFindings(commonNow) / commonNow.length - sumFindings(commonPast) / commonPast.length;
           trend = d > 0.2 ? 1 : d < -0.2 ? -1 : 0;
         }
         lektorat = {
-          pagesChecked: ltNow.pages,
-          totalFindings: ltNow.findings,
+          pagesChecked: nowRows.length,
+          totalFindings: findings,
           avgPerPage,
           perNormpage,
           trend,
+          trendPages: commonNow.length,
         };
       }
 
@@ -247,10 +255,12 @@ function register(router) {
       // Schreib-Sessions (aus writing_session, aus dem Heartbeat abgeleitet): eine
       // Zeile je zusammenhaengendem Schreibabschnitt. `date` = lokales ISO-Datum des
       // Session-Starts → Zeitraum-Filter im Frontend. Basis fuer Session-Kennzahlen.
+      // Gespeichert ist je Buch; `started_at`/`ended_at` lassen das Frontend
+      // Buchwechsel in einer Sitzung zusammenfassen (computeSessionStats).
       const sessions = db.prepare(`
-        SELECT book_id, date, seconds
+        SELECT book_id, date, seconds, started_at, ended_at
         FROM writing_session WHERE user_email = ? AND book_id IN (${ph}) AND seconds > 0
-        ORDER BY date ASC
+        ORDER BY started_at ASC
       `).all(email, ...owned);
       // Messsprache je Buch (lib/style-lang.js#styleLanguage): die Lesbarkeit wird
       // je Sprache gemittelt — Flesch nach Amstad und nach Flesch sind zwei Formeln,

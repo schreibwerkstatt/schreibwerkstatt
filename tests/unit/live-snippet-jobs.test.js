@@ -101,3 +101,16 @@ test('figur-anchor/_anchorKern: Suche user-skopiert, Live-Auszug, verschwundene 
     delete require.cache[require.resolve('../../routes/jobs/figur-anchor')];
   }
 });
+
+test('makeLiveSnippets: gelöschte Seite → null, Lesefehler wirft weiter (kein stiller Verlust aller Treffer)', async () => {
+  const contentStore = require('../../lib/content-store');
+  const snip = makeLiveSnippets(BOOK);
+  assert.equal(await snip({ kind: 'page', entity_id: 8130199, text: 'Anna' }), null, 'nie da gewesen = weg');
+  const orig = contentStore.loadPage;
+  contentStore.loadPage = async () => { throw new Error('SQLITE_BUSY: database is locked'); };
+  try {
+    await assert.rejects(() => makeLiveSnippets(BOOK)({ kind: 'page', entity_id: P_LIVE, text: 'Anna' }), /SQLITE_BUSY/);
+  } finally {
+    contentStore.loadPage = orig;
+  }
+});

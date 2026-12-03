@@ -464,4 +464,12 @@
     background: var(--color-bg);
   }
 }
+
+/* Tagesziel-Trefferquote je Wochentag unter dem Balken-Label (my-stats-rhythm.html). */
+.mystats-weekday-goal {
+  font-size: var(--font-size-micro);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mystats-weekday-goal--hit { color: var(--color-ok-text); }
 }

@@ -12,6 +12,7 @@ const {
   loadRueckblickCache, saveRueckblickCache, insertRueckblick, latestRueckblickJson,
   touchRueckblick,
 } = require('../../db/schema');
+const { previousRueckblick } = require('../../db/rueckblick');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, contentHttpError,
   aiCall, getPrompts, getBookPrompts,
@@ -23,7 +24,7 @@ const {
   bookTextOpts,
 } = require('./shared');
 const { applyEffortSetting } = require('./shared/model');
-const { mergeRueckblickFacets } = require('./rueckblick-facets');
+const { mergeRueckblickFacets, clusterThemen, overlongLabels, THEMEN_LABEL_MAX_WORDS } = require('./rueckblick-facets');
 const {
   parseZeitraum: _parseZeitraum, entryDate: _entryDate, matchesZeitraum: _matchesZeitraum,
   previousZeitraum: _previousZeitraum, verifyRueckblickBelege,
@@ -47,10 +48,12 @@ function _contentSig(entries) {
 // Schlüssel). Ohne Vor-Rückblick in der Signatur: ein Teilergebnis gilt, solange
 // Einträge, Modell und Prompt gleich sind.
 const _partKey = (monthKey) => `${monthKey}#part`;
+const MONTH_KEY_RE = /^\d{4}-\d{2}$/;
 const _partSig = (entries, cacheVersion) => `${_contentSig(entries)}||part||${cacheVersion}`;
 
 // Teilt die (nach Datum sortierten) Einträge in Map-Gruppen für den Reduce-Pass.
-// Deckt ein Jahres-Zeitraum mehrere Monate ab, ist jede Gruppe ein Monat. Fällt
+// Deckt ein Jahres-Zeitraum mehrere Monate ab, ist jede Gruppe ein Monat; Einträge,
+// die nur aufs Jahr datiert sind, bilden eine Rest-Gruppe mit dem Jahr als Label. Fällt
 // alles in einen Monat (Monats-Zeitraum oder Jahr mit nur einem belegten Monat),
 // werden die Einträge größenbasiert gechunkt — so bleibt auch ein einzelner
 // überlanger Monat unter dem Per-Chunk-Budget (byMonth.size == 1 → kein Split).
@@ -121,21 +124,28 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
       orte = allOrt.slice(0, ENTITY_CAP).map(r => ({ name: r.name, info: [r.typ, r.land].filter(Boolean).join(', ') }));
     } catch (e) { logger.warn(`Entitäts-Kontext übersprungen: ${e.message}`); }
 
-    // Vorangegangener Rückblick (Vor-Monat bzw. Vorjahr), falls vorhanden — gibt
-    // dem Modell Kontext für Entwicklungen über die Zeit. Nur verdichtet (ohne
-    // Belege), keine Faktenübernahme (Constraint im Prompt).
+    // Vorangegangener Rückblick: der letzte vorhandene derselben Körnung (Monat
+    // bzw. Jahr), auch über eine Lücke — ein Tagebuch mit Pausen hätte sonst fast
+    // nie einen Vorgänger, und die Themen-Labels liefen nie über Monate weiter.
+    // `luecke`: dazwischen liegen Zeiträume ohne Rückblick (der Prompt nennt das).
+    // Nur verdichtet (ohne Belege), keine Faktenübernahme (Constraint im Prompt).
     let vorblick = null, vorblickSig = '';
     try {
-      const prevZeitraum = _previousZeitraum(zeitraum);
-      const prevJson = prevZeitraum ? latestRueckblickJson(bookIdInt, email, prevZeitraum) : null;
-      if (prevJson) {
-        vorblick = { zeitraum: prevZeitraum, result: JSON.parse(prevJson) };
-        vorblickSig = `${prevZeitraum}:${crypto.createHash('sha1').update(prevJson).digest('hex').slice(0, 12)}`;
+      const prev = previousRueckblick(bookIdInt, email, zeitraum);
+      if (prev?.result_json) {
+        vorblick = {
+          zeitraum: prev.zeitraum,
+          result: JSON.parse(prev.result_json),
+          luecke: prev.zeitraum !== _previousZeitraum(zeitraum),
+        };
+        vorblickSig = `${prev.zeitraum}:${crypto.createHash('sha1').update(prev.result_json).digest('hex').slice(0, 12)}`;
       }
     } catch (e) { logger.warn(`Vorblick-Kontext übersprungen: ${e.message}`); }
 
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
-    const { chMap, pages } = await loadOrderedBookContents(bookId)
+    // Ganzer Kapitelbaum, auch vom Export ausgeschlossene Kapitel: die Coverage
+    // (Kalender, Eintragszahl, Aktualität) zählt sie ebenfalls.
+    const { chMap, pages } = await loadOrderedBookContents(bookId, { includeExcluded: true })
       .catch(e => { throw contentHttpError(e); });
 
     // Vorfilter auf den Zeitraum anhand des Seitennamens (Datum) — spart das Laden
@@ -176,12 +186,17 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
       const totalChars = entries.reduce((s, e) => s + e.text.length, 0);
       // Jahresrückblick: liegen für ALLE Monate gültige Teilergebnisse vor, genügt
       // der Synthese-Call — auch wenn der Text in einen Single-Pass passte.
+      // Eine Rest-Gruppe (Einträge nur mit Jahr) hat kein Teilergebnis und wird
+      // gerechnet; sie verwirft die Teilergebnisse der Monate nicht.
       const groups = _chunkGroups(entries, z, PER_CHUNK_LIMIT);
-      const byMonth = z.month == null && groups.length > 1 && groups.every(g => /^\d{4}-\d{2}$/.test(g.label));
+      const isMonthGroup = (g) => MONTH_KEY_RE.test(g.label);
+      const byMonth = z.month == null && groups.length > 1 && groups.some(isMonthGroup);
       const cachedParts = byMonth
-        ? groups.map(g => loadRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), effectiveProvider))
+        ? groups.map(g => (isMonthGroup(g)
+          ? loadRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), effectiveProvider)
+          : null))
         : [];
-      const allCached = byMonth && cachedParts.every(Boolean);
+      const allCached = byMonth && groups.every((g, i) => !isMonthGroup(g) || cachedParts[i]);
 
       if (totalChars <= SINGLE_PASS_LIMIT && !allCached) {
         updateJob(jobId, { progress: 55, statusText: 'job.phase.rueckblickConsolidating' });
@@ -212,12 +227,14 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
             SYSTEM_RUECKBLICK, fromPct, toPct, 2000, 0.25, null, effectiveProvider, SCHEMA_RUECKBLICK,
           );
           const part = verifyRueckblickBelege(mr, g.entries).result;
-          if (byMonth) saveRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), part, effectiveProvider);
+          if (byMonth && isMonthGroup(g)) saveRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), part, effectiveProvider);
           partResults.push({ ...part, monat: g.label });
         }
         updateJob(jobId, { progress: 88, statusText: 'job.phase.rueckblickConsolidating' });
-        // Facetten deterministisch mergen (kein KI-Zählen), Synthese-Call liefert
-        // nur bemerkenswerteTage + zusammenfassung.
+        // Facetten deterministisch mergen (kein KI-Zählen). Der Synthese-Call liefert
+        // bemerkenswerteTage + zusammenfassung und ordnet die Themen-Labels der
+        // Teile zu Themen des Zeitraums (ohne Zuordnung entstünden aus zwölf
+        // Monaten bis zu 96 Labels, die nur bei exakt gleichem Wortlaut verschmelzen).
         const merged = mergeRueckblickFacets(partResults);
         const synth = await aiCall(jobId, tok,
           buildRueckblickReducePrompt(partResults, { zeitraum, vorblick, merged }),
@@ -225,6 +242,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
         );
         r = {
           ...merged,
+          themen: clusterThemen(merged.themen, synth?.themen),
           bemerkenswerteTage: Array.isArray(synth?.bemerkenswerteTage) ? synth.bemerkenswerteTage : [],
           zusammenfassung: typeof synth?.zusammenfassung === 'string' ? synth.zusammenfassung : '',
         };
@@ -239,6 +257,8 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
     // damit ältere, ungeprüft gecachte Ergebnisse nachgezogen werden.
     const verified = verifyRueckblickBelege(r, entries);
     if (verified.dropped) logger.info(`Rückblick «${zeitraum}»: ${verified.dropped} unbelegte Angabe(n) verworfen.`);
+    const zuLang = overlongLabels(verified.result.themen);
+    if (zuLang.length) logger.info(`Rückblick «${zeitraum}»: ${zuLang.length} Themen-Label(s) über ${THEMEN_LABEL_MAX_WORDS} Wörter: ${zuLang.map(l => `«${l}»`).join(', ')}`);
     const changedByCheck = JSON.stringify(verified.result) !== JSON.stringify(r);
     r = verified.result;
     if (!fromCache || changedByCheck) saveRueckblickCache(bookIdInt, email, zeitraum, pagesSig, r, effectiveProvider);
@@ -255,14 +275,18 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
     // keine Duplikat-Zeile — sie bestätigen die jüngste Zeile als aktuell
     // (entry_count-Snapshot + checked_at), sonst bliebe der Aktualitäts-Hinweis
     // nach einem Speichern ohne Textänderung dauerhaft auf «veraltet».
+    // Snapshot = Zahl der datierten Abschnitte des Zeitraums, wie die Coverage sie
+    // zählt — auch leere, die im Prompt fehlen. Sonst wiche ein leer angelegter
+    // Tag dauerhaft ab und der Zeitraum bliebe trotz Neu-Erstellen «veraltet».
+    const snapshotCount = datedPages.length;
     if (JSON.stringify(r) !== latestRueckblickJson(bookIdInt, email, zeitraum)) {
-      insertRueckblick(bookIdInt, email, zeitraum, r, model, entries.length);
+      insertRueckblick(bookIdInt, email, zeitraum, r, model, snapshotCount);
     } else {
-      touchRueckblick(bookIdInt, email, zeitraum, entries.length);
+      touchRueckblick(bookIdInt, email, zeitraum, snapshotCount);
     }
 
-    completeJob(jobId, { rueckblick: r, zeitraum, entryCount: entries.length, fromCache, tokensIn: tok.in, tokensOut: tok.out },
-      fromCache ? null : tps(tok), `«${zeitraum}» ${entries.length} Einträge${fromCache ? ' (Cache)' : ''}`);
+    completeJob(jobId, { rueckblick: r, zeitraum, entryCount: snapshotCount, fromCache, tokensIn: tok.in, tokensOut: tok.out },
+      fromCache ? null : tps(tok), `«${zeitraum}» ${snapshotCount} Einträge${fromCache ? ' (Cache)' : ''}`);
   } catch (e) {
     if (e.name !== 'AbortError') logger.error(`Fehler: ${e.message}`, { stack: e.stack });
     failJob(jobId, e);

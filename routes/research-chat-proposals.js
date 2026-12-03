@@ -27,6 +27,9 @@ const {
   PROPOSAL_KINDS, TITLE_MAX, BODY_MAX, SOURCE_MAX, cleanStr, normalizeUrls, normalizeTags, keptUrls,
 } = require('../lib/research-validate');
 const logger = require('../logger');
+// Bedeutungs-Index nach Textänderung: entprellt wie beim Abschnitt-Speichern, der
+// Delta-Cache bettet nur das geänderte Fundstück neu ein.
+const { scheduleAutoIndex } = require('./jobs/embed-index');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -118,6 +121,7 @@ router.post('/chat-proposal', jsonBody, (req, res) => {
   // Ein Seiten-/Kapitel-Ziel ausserhalb des Buchs ist ein Client-Fehler, aber kein
   // Grund, das schon gespeicherte Fundstück zu verwerfen — die Antwort meldet es.
   logger.info(`[research] chat-proposal msg=${messageId} idx=${index} → item=${itemId}${linkKind ? ` link=${linkKind}:${linkId}${linkError ? ` (${linkError})` : ''}` : ''}`);
+  scheduleAutoIndex(bookId);
   res.json({
     item: emitItem(itemId),
     proposal: { ...p, saved_item_id: itemId },

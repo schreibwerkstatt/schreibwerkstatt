@@ -388,9 +388,19 @@ export const loadMethods = {
     if ((this.overviewForbidden || []).length) return false;
     if (komplettHiddenFor(this.overviewBuchtyp)) return false;
     if (!(Alpine.store('nav').pages || []).length) return false;
+    // Rohzahl der Szenen: ob die Analyse lief, nicht was die Kachel zählt
+    // (die lässt ausgeschlossene Kapitel weg).
     return this.overviewFigurenCount() === 0
-      && this.overviewSzenenCount() === 0
+      && (this.overviewSzenen || []).length === 0
       && this.overviewOrteCount() === 0;
+  },
+
+  // Buch fertig geladen und ohne einen Abschnitt: Leerhinweis statt Null-Kachel.
+  // overviewLatest() liefert hier bewusst die Live-Null, taugt also nicht als Signal.
+  overviewIsEmptyBook() {
+    if (this.overviewLoading) return false;
+    if (window.__app?.treeLoading) return false;
+    return (Alpine.store('nav').pages || []).length === 0;
   },
 
   // True, solange das Grid noch die Daten eines anderen Buchs zeigt
@@ -447,7 +457,8 @@ export const loadMethods = {
         if (rootCache.has(key)) return rootCache.get(key);
         let cur = byId.get(key);
         const path = [key];
-        while (cur?.parent_id != null) {
+        // Deckel wie isExcluded: ein Zyklus in parent_id hängt sonst die Karte.
+        for (let guard = 0; cur?.parent_id != null && guard < 64; guard++) {
           const pid = Number(cur.parent_id);
           path.push(pid);
           cur = byId.get(pid);

@@ -6,6 +6,7 @@ const { toIntId, inClause } = require('../../../lib/validate');
 const { jobs } = require('./state');
 const { jobView, queueItems, BOOK_SYSTEM_JOB_TYPES } = require('./serialize');
 const { guardBook, sessionEmail } = require('../../../lib/acl');
+const { setContext } = require('../../../lib/log-context');
 const {
   cancelJob, findActiveJobId, fmtTok, fmtDuration,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES,
@@ -24,6 +25,7 @@ sharedRouter.get('/stats', (req, res) => {
   const userEmail = sessionEmail(req);
   const { sql: excludedSql, values: excludedVals } = inClause(STATS_EXCLUDED_TYPES);
   const bookId = toIntId(req.query.book_id);
+  if (bookId) setContext({ book: bookId });
   const bookClause = bookId ? ' AND book_id = ?' : '';
   const params = bookId
     ? [userEmail, bookId, ...excludedVals]
@@ -78,6 +80,7 @@ sharedRouter.get('/last-run', (req, res) => {
 sharedRouter.get('/runs', (req, res) => {
   const userEmail = sessionEmail(req);
   const bookId = toIntId(req.query.book_id);
+  if (bookId) setContext({ book: bookId });
   const type = req.query.type;
   if (!type) return res.status(400).json({ error_code: 'TYPE_REQUIRED' });
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);

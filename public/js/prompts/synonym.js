@@ -2,7 +2,7 @@
 // (buildSystemSynonym), hier nur User-Prompt-Builder + Schema.
 
 import { _obj, _str } from './schema-utils.js';
-import { windowAround } from '../editor/shared/synonym-text.js';
+import { windowSpan } from '../editor/shared/synonym-text.js';
 
 // Deckel für den Satz-Kontext. Der Editor schickt höchstens SENTENCE_MAX
 // (600) Zeichen; der Server deckelt zusätzlich, weil ältere oder fremde
@@ -18,20 +18,29 @@ const MARK_OPEN = '⟦';
 const MARK_CLOSE = '⟧';
 
 /** Satz für den Prompt: auf SYNONYM_SATZ_MAX gekürzt und das gesuchte Wort
- *  an seinem ersten Vorkommen mit ⟦…⟧ markiert, damit das Modell bei
- *  mehrfachem Vorkommen weiss, welche Stelle gemeint ist. */
-export function prepareSynonymSatz(wort, satz) {
-  const clean = String(satz || '').replace(/[⟦⟧]/g, '').replace(/\s+/g, ' ').trim();
+ *  mit ⟦…⟧ markiert, damit das Modell bei mehrfachem Vorkommen weiss, welche
+ *  Stelle gemeint ist. `wortOffset` (Position des Worts in `satz`, vom Editor)
+ *  wählt das Vorkommen; fehlt sie oder passt sie nicht, gilt das erste ganze
+ *  Vorkommen (ältere Clients). */
+export function prepareSynonymSatz(wort, satz, wortOffset = null) {
+  const norm = (t) => String(t || '').replace(/[⟦⟧]/g, '').replace(/\s+/g, ' ');
+  const raw = String(satz || '');
   const w = String(wort || '').trim();
-  const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[^\\p{L}\\p{N}])`, 'u');
-  const m = w ? re.exec(clean) : null;
-  const idx = m ? m.index + m[1].length : -1;
-  const cut = windowAround(clean, Math.max(idx, 0), idx < 0 ? 0 : w.length, SYNONYM_SATZ_MAX);
-  if (idx < 0) return cut;
-  const m2 = re.exec(cut);
-  if (!m2) return cut;
-  const at = m2.index + m2[1].length;
-  return cut.slice(0, at) + MARK_OPEN + m2[2] + MARK_CLOSE + cut.slice(at + m2[2].length);
+  let clean;
+  let idx = -1;
+  if (w && Number.isInteger(wortOffset) && wortOffset >= 0 && raw.slice(wortOffset, wortOffset + w.length) === w) {
+    const pre = norm(raw.slice(0, wortOffset)).trimStart();
+    clean = pre + w + norm(raw.slice(wortOffset + w.length)).trimEnd();
+    idx = pre.length;
+  } else {
+    clean = norm(raw).trim();
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[^\\p{L}\\p{N}])`, 'u');
+    const m = w ? re.exec(clean) : null;
+    if (m) idx = m.index + m[1].length;
+  }
+  const { text, at } = windowSpan(clean, Math.max(idx, 0), idx < 0 ? 0 : w.length, SYNONYM_SATZ_MAX);
+  if (idx < 0 || text.slice(at, at + w.length) !== w) return text;
+  return text.slice(0, at) + MARK_OPEN + w + MARK_CLOSE + text.slice(at + w.length);
 }
 
 const TEXT = {

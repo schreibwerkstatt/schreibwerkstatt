@@ -21,7 +21,7 @@ const { createLinkedPageFromHubspotPost, buildRelinkIndex, importErrorI18n, post
 const contentStore = require('../../lib/content-store');
 const { headlineUpdatedAt } = require('../../db/headline');
 const { latest, newer, syncPoint } = require('../../lib/blog-merge');
-const { isNotFound } = require('../../lib/sync/request');
+const { isHubspotGone } = require('../../lib/hubspot-client');
 const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted } = require('./sync/push');
 const { runSyncReconcileJob } = require('./sync/reconcile');
 const { mountSyncJobRoute } = require('./sync/routes');
@@ -173,7 +173,7 @@ async function _runHubspotImageRepairJob(jobId, bookId, userEmail) {
         draft = await client.getPostDraft(link.hubspot_post_id);
       } catch (e) {
         if (signal?.aborted) throw e;
-        skip(pageId, isNotFound(e) ? 'REMOTE_GONE' : (e.code || 'HUBSPOT_FETCH_FAILED'));
+        skip(pageId, isHubspotGone(e) ? 'REMOTE_GONE' : (e.code || 'HUBSPOT_FETCH_FAILED'));
         continue;
       }
       if (hubspotProvider.isGone(draft)) { skip(pageId, 'REMOTE_GONE'); continue; }

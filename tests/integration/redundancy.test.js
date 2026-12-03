@@ -167,6 +167,19 @@ test('Nacht-Lauf: unverändert → kein Lauf; Änderung → Lauf mit der Schwell
   assert.equal(initial.threshold, 0.82, 'Erstlauf mit der mittleren Schwelle');
 });
 
+test('Nacht-Lauf: entzogener Zugriff → kein Lauf für diesen User', async () => {
+  await runScan({ skipAdjacent: true });
+  db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = ?').run('2026-07-01T00:00:00.000Z', P.p3);
+  db.prepare("UPDATE book_access SET role = 'viewer' WHERE book_id = ? AND user_email = ?").run(BOOK, ME);
+  try {
+    const r = await job.scanAllBooks();
+    assert.equal(r.enqueued, 0, 'Viewer bekommt keinen Nacht-Lauf (Mindestrolle lektor)');
+    assert.equal(ctx.shared.findActiveJobId('redundancy', BOOK, ME), null);
+  } finally {
+    db.prepare("UPDATE book_access SET role = 'owner' WHERE book_id = ? AND user_email = ?").run(BOOK, ME);
+  }
+});
+
 test('GET meldet changedSinceRun nur bei geändertem Inhalt, nicht bei neu gestempeltem Index', async () => {
   await runScan({ skipAdjacent: true });
   require('../../db/semantic-chunks').markIndexed(BOOK, MODEL, '2099-01-01T00:00:00.000Z');

@@ -32,6 +32,7 @@ const ltRules = require('../db/languagetool-rules');
 const ltNames = require('../db/languagetool-names');
 const { getUser } = require('../db/app-users');
 const { guardBook, sessionEmail } = require('../lib/acl');
+const { setContext } = require('../lib/log-context');
 
 const router = express.Router();
 const TEXT_MAX = 500_000;
@@ -234,13 +235,11 @@ function _ruleBody(req) {
 
 router.get('/rules', (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   res.json({ entries: ltRules.listForUser(userEmail) });
 });
 
 router.post('/rules', express.json({ limit: '4kb' }), (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const { ruleId, label, bookId } = _ruleBody(req);
   if (!ruleId || ruleId.length > RULE_ID_MAX) {
     return res.status(400).json({ error_code: 'INVALID_RULE', params: { max: RULE_ID_MAX } });
@@ -253,10 +252,12 @@ router.post('/rules', express.json({ limit: '4kb' }), (req, res) => {
 
 router.delete('/rules', express.json({ limit: '4kb' }), (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const { ruleId, bookId } = _ruleBody(req);
   if (!ruleId) return res.status(400).json({ error_code: 'INVALID_RULE', params: { max: RULE_ID_MAX } });
-  if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
+  // Kein Buch-Guard: gelöscht wird nur eine EIGENE Zeile (user_email im WHERE).
+  // Ein Guard sperrte die Regeln eines Buchs, aus dem der User entfernt wurde,
+  // für immer.
+  if (bookId) setContext({ book: bookId });
   const removed = ltRules.remove(userEmail, { ruleId, bookId });
   logger.child({ job: 'lt-rules', user: userEmail, book: bookId || '-' }).info(`enable rule ${ruleId} removed=${removed}`);
   res.json({ ok: true, removed });

@@ -11,6 +11,10 @@
 // Höchstzahl Themen je Rückblick (Prompt nennt dieselbe Zahl). Personen/Orte
 // bleiben vollständig — die Karte klappt Einzelnennungen ein.
 const THEMEN_MAX = 8;
+// Wortzahl eines Themen-Labels laut Prompt. Der Server kürzt nicht (ein gekapptes
+// Label verlöre seinen Sinn), er protokolliert Überschreitungen — so ist sichtbar,
+// ob das Modell sich daran hält.
+const THEMEN_LABEL_MAX_WORDS = 4;
 // Kürzere Suchbegriffe träfen zu viel (Silben, Abkürzungen) — sie zählen nur
 // über die Belege des Modells.
 const MIN_TERM_LEN = 3;
@@ -134,6 +138,45 @@ function mergeRueckblickFacets(partResults) {
   };
 }
 
+// Themen des Zeitraums aus der Zuordnung des Synthese-Calls: jeder Cluster
+// { label, quellLabels } vereinigt die Belege der zusammengeführten Teil-Themen,
+// deren Label er nennt (case-insensitiv; ein «(3×)» aus dem Prompt wird ignoriert,
+// das eigene Label zählt als Quelle). Jedes Teil-Thema landet in höchstens einem
+// Cluster; Cluster ohne bekannte Quelle fallen, nicht zugeordnete Teil-Themen
+// bleiben stehen — das Modell ordnet nur, gezählt und belegt wird hier.
+// Ohne Zuordnung (`clusters` leer) bleibt `mergedThemen` unverändert.
+function clusterThemen(mergedThemen, clusters) {
+  const merged = Array.isArray(mergedThemen) ? mergedThemen : [];
+  if (!Array.isArray(clusters) || !clusters.length) return merged;
+  const lk = (s) => _key(_str(s).replace(/\s*\(\d+\s*×\)\s*$/, ''));
+  const byKey = new Map(merged.map(t => [lk(t.label), t]));
+  const used = new Set();
+  const out = [];
+  for (const c of clusters) {
+    const label = _str(c?.label);
+    if (!label) continue;
+    const belege = new Set();
+    const quellen = [label, ...(Array.isArray(c.quellLabels) ? c.quellLabels : [])];
+    for (const q of quellen) {
+      const t = byKey.get(lk(q));
+      if (!t || used.has(t)) continue;
+      used.add(t);
+      for (const b of t.belege || []) belege.add(b);
+    }
+    if (!belege.size) continue;
+    const sorted = [...belege].sort();
+    out.push({ label, haeufigkeit: sorted.length, belege: sorted });
+  }
+  for (const t of merged) if (!used.has(t)) out.push(t);
+  return out;
+}
+
+// Labels, die länger sind als THEMEN_LABEL_MAX_WORDS Wörter (fürs Log).
+function overlongLabels(themen) {
+  return (themen || []).map(t => _str(t?.label))
+    .filter(l => l.split(/\s+/).filter(Boolean).length > THEMEN_LABEL_MAX_WORDS);
+}
+
 // Verlauf über die Monate: je Facette die über alle Monats-Rückblicke
 // zusammengeführten Einträge mit Belegzahl pro Monat. `rows`: jüngster Rückblick
 // je Monat { id, zeitraum, entry_count, result }. Themen verschmelzen nur bei
@@ -170,7 +213,7 @@ function buildRueckblickVerlauf(rows) {
 }
 
 module.exports = {
-  THEMEN_MAX, MIN_TERM_LEN,
+  THEMEN_MAX, THEMEN_LABEL_MAX_WORDS, MIN_TERM_LEN,
   splitName, normalizeNennung, mergeNennungen, findTermDays,
-  mergeRueckblickFacets, buildRueckblickVerlauf,
+  mergeRueckblickFacets, clusterThemen, overlongLabels, buildRueckblickVerlauf,
 };

@@ -44,10 +44,10 @@
     </div>
     <div class="overview-stacked-bar"
          :data-tip="$app.t('overview.szenenBreakdown', {
-           stark: overviewSzenenWertung().stark,
-           mittel: overviewSzenenWertung().mittel,
-           schwach: overviewSzenenWertung().schwach,
-           ohne: overviewSzenenWertung().ohne
+           stark: _fmtNum(overviewSzenenWertung().stark),
+           mittel: _fmtNum(overviewSzenenWertung().mittel),
+           schwach: _fmtNum(overviewSzenenWertung().schwach),
+           ohne: _fmtNum(overviewSzenenWertung().ohne)
          })">
       <div class="overview-stacked-seg overview-stacked-seg--stark"
            :style="{ flex: overviewSzenenWertung().stark }"
@@ -65,16 +65,16 @@
     <div class="overview-stacked-legend">
       <span class="overview-stacked-key overview-stacked-key--stark"
             x-show="overviewSzenenWertung().stark > 0"
-            x-text="overviewSzenenWertung().stark + ' ' + $app.t('overview.unit.stark')"></span>
+            x-text="_fmtNum(overviewSzenenWertung().stark) + ' ' + $app.t('overview.unit.stark')"></span>
       <span class="overview-stacked-key overview-stacked-key--mittel"
             x-show="overviewSzenenWertung().mittel > 0"
-            x-text="overviewSzenenWertung().mittel + ' ' + $app.t('overview.unit.mittel')"></span>
+            x-text="_fmtNum(overviewSzenenWertung().mittel) + ' ' + $app.t('overview.unit.mittel')"></span>
       <span class="overview-stacked-key overview-stacked-key--schwach"
             x-show="overviewSzenenWertung().schwach > 0"
-            x-text="overviewSzenenWertung().schwach + ' ' + $app.t('overview.unit.schwach')"></span>
+            x-text="_fmtNum(overviewSzenenWertung().schwach) + ' ' + $app.t('overview.unit.schwach')"></span>
       <span class="overview-stacked-key overview-stacked-key--ohne"
             x-show="overviewSzenenWertung().ohne > 0"
-            x-text="overviewSzenenWertung().ohne + ' ' + $app.t('overview.unit.ohne')"></span>
+            x-text="_fmtNum(overviewSzenenWertung().ohne) + ' ' + $app.t('overview.unit.ohne')"></span>
     </div>
   </div>
 </template>

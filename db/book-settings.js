@@ -109,19 +109,24 @@ const _insertBookSettingsRow = db.prepare(`
   ON CONFLICT(book_id) DO NOTHING
 `);
 
-/** Sprache/Region/Buchtyp aus den Profil-Defaults des Buch-Owners.
+/** Sprache/Region/Buchtyp aus den Profil-Defaults des Buch-Owners (Sprache
+ *  ohne Profil-Standard: seine UI-Sprache; Region ohne Standard: aus der Sprache).
  *  `fallbackEmail` greift nur, solange das Buch (noch) keinen Owner hat — bei
  *  der Anlage, bevor die Karte den Eigentuemer setzt. Bewusst NICHT der
  *  Anfragende: sonst saehe ein Lektor das Buch eines Autors in seiner eigenen
  *  Sprache. */
 function ownerDefaults(bookId, fallbackEmail = null) {
-  const { defaultRegionFor } = require('../lib/book-settings-values');
+  const { defaultRegionFor, VALID_LANGUAGES, REGIONS_BY_LANGUAGE } = require('../lib/book-settings-values');
   const owner = require('./book-access').getOwnerEmail(bookId) || fallbackEmail || null;
   const u = owner ? require('./app-users').getUser(owner) : null;
-  const language = u?.default_language || 'de';
+  // Ohne Profil-Standard die UI-Sprache des Owners (app_users.language), wie
+  // die Anlage-Karte (book-create.js#_newBookLangRegion), sonst de.
+  const uiLang = VALID_LANGUAGES.includes(u?.language) ? u.language : null;
+  const language = u?.default_language || uiLang || 'de';
   return {
     language,
-    region: u?.default_region || defaultRegionFor(language),
+    // Eine Profil-Region der anderen Sprache fällt auf deren Default zurück.
+    region: REGIONS_BY_LANGUAGE[language]?.includes(u?.default_region) ? u.default_region : defaultRegionFor(language),
     buchtyp: u?.default_buchtyp || null,
   };
 }

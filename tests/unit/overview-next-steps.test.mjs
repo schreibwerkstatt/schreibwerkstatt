@@ -84,3 +84,8 @@ test('Analyse veraltet: ab drei nach dem Lauf geänderten Abschnitten, Key je La
   assert.deepEqual(out, [{ kind: 'analysisStale', key: `overview.analysisStale.7.${at}`, params: { n: 3, total: 8 } }]);
   assert.deepEqual(computeNextSteps({ ...base, pages: pages(5, 0) }, open), [], 'ohne Lauf kein Hinweis');
 });
+
+test('Figuren: kein Schritt, wenn die Figuren nur nicht geladen werden konnten', () => {
+  const d = { ...base, figurenCount: 0, figurenFailed: true };
+  assert.deepEqual(computeNextSteps(d, open), []);
+});

@@ -18,10 +18,12 @@ const OHNE_FIGUREN = new Set(['journalismus', 'sachbuch', 'wissenschaft', 'essay
 
 /**
  * Pure Auswahl (testbar ohne Alpine). Reihenfolge = Priorität.
- * @param {{ bookId, tree, ideen, figurenCount, figurenForbidden, chars, buchtyp,
+ * @param {{ bookId, tree, ideen, figurenCount, figurenForbidden, figurenFailed, chars, buchtyp,
  *           pageCount, bookChatSessions, isFinished, isExcluded? }} d
  *   `isExcluded(chapterId)` kaskadiert den Export-Ausschluss über die Vorfahren
  *   (_chapterRollup); ohne ihn zählt nur das Flag am Kapitel selbst.
+ *   `figurenFailed`: der Figuren-Teil ist ausgefallen — eine leere Liste ist dann
+ *   kein Befund, und ein weggeklickter Vorschlag bliebe dauerhaft weg.
  * @param {(key: string) => boolean} isOpen  Tipp-Key noch nicht weggeklickt
  * @returns {Array<{ kind, key, params }>}
  */
@@ -53,7 +55,7 @@ export function computeNextSteps(d, isOpen) {
   const anchored = openAnchoredIdeenCount(d.ideen);
   if (anchored >= IDEEN_CHECK_MIN) push('ideenCheck', { n: anchored });
 
-  if (!d.figurenForbidden && d.figurenCount === 0 && d.chars >= FIGUREN_MIN_CHARS
+  if (!d.figurenForbidden && !d.figurenFailed && d.figurenCount === 0 && d.chars >= FIGUREN_MIN_CHARS
       && !OHNE_FIGUREN.has(d.buchtyp)) push('figuren');
 
   if (d.bookChatSessions === 0 && d.pageCount >= BOOK_CHAT_MIN_PAGES) push('bookChat');
@@ -76,6 +78,7 @@ export const nextStepsMethods = {
       ideen: this.overviewIdeen,
       figurenCount: (this.overviewFiguren || []).length,
       figurenForbidden: (this.overviewForbidden || []).includes('figuren'),
+      figurenFailed: (this.overviewLoadErrors || []).includes('figuren'),
       chars: Number(this.overviewLatest()?.chars) || 0,
       buchtyp: this.overviewBuchtyp,
       pageCount: (Alpine.store('nav').pages || []).length,

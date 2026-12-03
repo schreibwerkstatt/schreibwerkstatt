@@ -41,9 +41,10 @@ export const diaryMethods = {
     const last = dates[dates.length - 1];
     const daysSinceLast = Math.max(0, _dayDiff(last, todayIso));
 
+    // Lücke = Tage OHNE Eintrag zwischen zwei Einträgen (Folgetage: 0).
     let longestGap = 0;
     for (let i = 1; i < dates.length; i++) {
-      const g = _dayDiff(dates[i - 1], dates[i]);
+      const g = _dayDiff(dates[i - 1], dates[i]) - 1;
       if (g > longestGap) longestGap = g;
     }
 
