@@ -30,10 +30,18 @@
 // job-helpers.js (die zoegen schwere Closures ins Bundle). Popup-Positionierung,
 // Reflow und Job-Poll sind inline. Import-Kopplung nur an zwei import-freie
 // shared/-Module: apply-replacement.js (Range-Mutation) und synonym-text.js
-// (Worterkennung, Satz-Kontext, Schreibung — geteilt mit dem SPA-Picker).
+// (Hotkey, Wort aus der Auswahl, Satz-Kontext mit Wortposition, Schreibung,
+// Dubletten-Filter, Bedeutungsgruppen — geteilt mit dem SPA-Picker).
+//
+// lookupAi bekommt neben word/satz auch `wortOffset` (Position des Worts in
+// satz, oder null). Ein Host, der sie als `wort_offset` an POST /jobs/synonym
+// weiterreicht, lässt den Server das gemeinte Vorkommen markieren.
 
 import { applySpellcheckReplacement } from '../../editor/shared/apply-replacement.js';
-import { normalizeSynonymWord, wordBoundsAt, synonymContext, matchSynonymCase } from '../../editor/shared/synonym-text.js';
+import {
+  synonymContext, matchSynonymCase, isSynonymHotkey, synonymTargetFromSelection,
+  withoutDuplicates, groupSynonyms,
+} from '../../editor/shared/synonym-text.js';
 
 const MOBILE_MAX = 768;
 const POLL_INTERVAL_MS = 2000;
@@ -53,11 +61,11 @@ async function defaultLookupThesaurus({ word, bookId, signal }) {
 }
 
 // POST /jobs/synonym + Polling bis Terminal-Status. Resolved { synonyme }.
-async function defaultLookupAi({ word, satz, bookId, pageId, signal }) {
+async function defaultLookupAi({ word, satz, wortOffset, bookId, pageId, signal }) {
   const resp = await fetch('/jobs/synonym', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ wort: word, satz, book_id: bookId, page_id: pageId }),
+    body: JSON.stringify({ wort: word, satz, wort_offset: wortOffset ?? null, book_id: bookId, page_id: pageId }),
     signal,
     credentials: 'same-origin',
   });
@@ -120,6 +128,9 @@ export function createSynonymController({
   // Picker-Sektions-Container, befuellt sobald die jeweilige Quelle antwortet.
   let thesContentEl = null;
   let aiContentEl = null;
+  // Zuletzt angezeigte Listen: die KI-Liste wird gegen den Thesaurus gefiltert.
+  let thesList = [];
+  let aiList = null;            // null = KI laedt noch
 
   // ─── kleine DOM-/Geometrie-Helfer (inline) ───────────────────────────────
 
@@ -240,6 +251,8 @@ export function createSynonymController({
     pickerEl = null;
     thesContentEl = null;
     aiContentEl = null;
+    thesList = [];
+    aiList = null;
   }
 
   function _closeAll() {
@@ -272,26 +285,32 @@ export function createSynonymController({
       return;
     }
     contentEl.className = 'synonym-picker-list';
-    for (const s of list) {
-      if (!s || !s.wort) continue;
-      const entry = document.createElement('button');
-      entry.type = 'button';
-      entry.className = 'synonym-entry';
-      // mousedown.preventDefault: Editor-Selection nicht verschieben.
-      entry.addEventListener('mousedown', (ev) => ev.preventDefault());
-      entry.addEventListener('click', () => _apply(s.wort));
-      const w = document.createElement('span');
-      w.className = 'synonym-word';
-      w.textContent = s.wort;
-      entry.appendChild(w);
-      if (s.hinweis) {
-        const h = document.createElement('span');
-        h.className = 'synonym-hint truncate';
-        h.textContent = s.hinweis;
-        entry.appendChild(h);
-      }
-      contentEl.appendChild(entry);
+    for (const group of groupSynonyms(list)) {
+      const groupEl = document.createElement('div');
+      groupEl.className = 'synonym-group';
+      contentEl.appendChild(groupEl);
+      for (const s of group) _appendEntry(groupEl, s);
     }
+  }
+
+  function _appendEntry(parentEl, s) {
+    const entry = document.createElement('button');
+    entry.type = 'button';
+    entry.className = 'synonym-entry';
+    // mousedown.preventDefault: Editor-Selection nicht verschieben.
+    entry.addEventListener('mousedown', (ev) => ev.preventDefault());
+    entry.addEventListener('click', () => _apply(s.wort));
+    const w = document.createElement('span');
+    w.className = 'synonym-word';
+    w.textContent = s.wort;
+    entry.appendChild(w);
+    if (s.hinweis) {
+      const h = document.createElement('span');
+      h.className = 'synonym-hint truncate';
+      h.textContent = s.hinweis;
+      entry.appendChild(h);
+    }
+    parentEl.appendChild(entry);
   }
 
   function _buildPickerShell(wort, withThes) {
@@ -352,6 +371,7 @@ export function createSynonymController({
     const wort = word;
     const ctx = synonymContext(range, wort, root);
     const satz = ctx.satz;
+    const wortOffset = ctx.wortOffset;
     sentenceStart = ctx.sentenceStart;
     const bookId = getBookId();
     const pageId = getPageId();
@@ -380,10 +400,13 @@ export function createSynonymController({
           if (thesContentEl?.parentNode) thesContentEl.parentNode.style.display = 'none';
           return;
         }
+        thesList = r.synonyme || [];
         _fillSection(thesContentEl, {
-          list: r.synonyme || [],
+          list: thesList,
           emptyLabel: i18n('synonym.noMatches'),
         });
+        // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
+        if (aiList) _fillAi();
         _reposition();
       })
       .catch((err) => {
@@ -394,13 +417,11 @@ export function createSynonymController({
 
     // KI (Job-Queue + Poll, bzw. Mac-Bridge liefert direkt).
     Promise.resolve()
-      .then(() => lookupAi({ word: wort, satz, bookId, pageId, signal }))
+      .then(() => lookupAi({ word: wort, satz, wortOffset, bookId, pageId, signal }))
       .then((res) => {
         if (signal.aborted || !pickerEl) return;
-        _fillSection(aiContentEl, {
-          list: (res && res.synonyme) || [],
-          emptyLabel: i18n('synonym.noneFound'),
-        });
+        aiList = (res && res.synonyme) || [];
+        _fillAi();
         _reposition();
       })
       .catch((err) => {
@@ -408,6 +429,14 @@ export function createSynonymController({
         _fillSection(aiContentEl, { error: i18n('synonym.error') });
         _reposition();
       });
+  }
+
+  // KI-Sektion: was der Thesaurus schon zeigt, nicht ein zweites Mal.
+  function _fillAi() {
+    _fillSection(aiContentEl, {
+      list: withoutDuplicates(aiList, thesList),
+      emptyLabel: i18n('synonym.noneFound'),
+    });
   }
 
   function _apply(suggestion) {
@@ -424,37 +453,17 @@ export function createSynonymController({
 
   function _onKeydown(e) {
     if (!attached || !isEnabled()) return;
-    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return;
-    if ((e.key || '').toLowerCase() !== 's') return;
+    if (!isSynonymHotkey(e)) return;
     if (window.innerWidth <= MOBILE_MAX) return;
 
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return;
-    const r = sel.getRangeAt(0);
-    if (!root.contains(r.commonAncestorContainer)) return;
+    if (!root.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
     // Griff gehoert ab hier dem Editor, auch wenn kein Wort passt.
     e.preventDefault();
-    let range = null;
-    let wort = '';
-    if (!sel.isCollapsed) {
-      wort = normalizeSynonymWord(sel.toString());
-      if (!wort) return;
-      range = r.cloneRange();
-    } else {
-      // Caret in Wort: Range ueber die Wortgrenzen expandieren.
-      const node = r.startContainer;
-      if (node.nodeType !== Node.TEXT_NODE) return;
-      const hit = wordBoundsAt(node.textContent || '', r.startOffset);
-      if (!hit) return;
-      const expanded = document.createRange();
-      expanded.setStart(node, hit.start);
-      expanded.setEnd(node, hit.end);
-      range = expanded;
-      wort = hit.word;
-      sel.removeAllRanges();
-      sel.addRange(expanded.cloneRange());
-    }
-    _openMenu(range, wort);
+    const target = synonymTargetFromSelection(sel);
+    if (!target) return;
+    _openMenu(target.range, target.word);
   }
 
   // ─── Public ──────────────────────────────────────────────────────────────

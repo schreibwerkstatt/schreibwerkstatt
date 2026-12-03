@@ -4,7 +4,10 @@ import { attachReflow, positionPopupNearRect } from './utils.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { EVT } from '../events.js';
 import { applySpellcheckReplacement } from './shared/apply-replacement.js';
-import { normalizeSynonymWord, wordBoundsAt, synonymContext, matchSynonymCase } from './shared/synonym-text.js';
+import {
+  normalizeSynonymWord, synonymContext, matchSynonymCase,
+  isSynonymHotkey, synonymTargetFromSelection, withoutDuplicates, groupSynonyms,
+} from './shared/synonym-text.js';
 import { trackUsageEvent } from '../features-usage.js';
 
 // Synonym-Ermittler für den contenteditable-Editor.
@@ -19,6 +22,9 @@ import { trackUsageEvent } from '../features-usage.js';
 //     Trampoline `closeSynonymMenu/Picker`, `requestSynonyms`.
 //   - `synonymCardMethods`: Menü/Picker-Display + Thesaurus/KI-Fetch in
 //     Alpine.data('editorSynonymeCard').
+
+// Bedeutungsgruppen des Thesaurus, die ohne «Weitere anzeigen» sichtbar sind.
+const THES_GROUPS_MAX = 8;
 
 export const synonymMethods = {
   // contextmenu-Handler: fängt NUR macOS-Ctrl+Leftclick ab (feuert kein `click`,
@@ -35,40 +41,20 @@ export const synonymMethods = {
   // Nur im Edit-Mode aktiv (Fokus-Mode hat editMode=true → läuft mit).
   handleSynonymHotkey(e) {
     if (!this.editMode) return;
-    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return;
-    if ((e.key || '').toLowerCase() !== 's') return;
+    if (!isSynonymHotkey(e)) return;
     if (window.innerWidth <= 768) return;
     const editEl = this._getEditEl?.();
     if (!editEl) return;
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0) return;
-    const r = sel.getRangeAt(0);
-    if (!editEl.contains(r.commonAncestorContainer)) return;
+    if (!editEl.contains(sel.getRangeAt(0).commonAncestorContainer)) return;
     // Griff gehört ab hier dem Editor — auch wenn kein Wort passt, sonst
     // öffnet Firefox auf Cmd/Ctrl+Shift+S seinen Bildschirmfoto-Dialog.
     e.preventDefault();
-    let range = null;
-    let wort = '';
-    if (!sel.isCollapsed) {
-      wort = normalizeSynonymWord(sel.toString());
-      if (!wort) return;
-      range = r.cloneRange();
-    } else {
-      // Caret in Wort: Range expandieren über die Wortgrenzen.
-      const node = r.startContainer;
-      if (node.nodeType !== Node.TEXT_NODE) return;
-      const hit = wordBoundsAt(node.textContent || '', r.startOffset);
-      if (!hit) return;
-      const expanded = document.createRange();
-      expanded.setStart(node, hit.start);
-      expanded.setEnd(node, hit.end);
-      range = expanded;
-      wort  = hit.word;
-      sel.removeAllRanges();
-      sel.addRange(expanded.cloneRange());
-    }
+    const target = synonymTargetFromSelection(sel);
+    if (!target) return;
     window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_OPEN, {
-      detail: { range, word: wort },
+      detail: { range: target.range, word: target.word },
     }));
   },
 
@@ -106,22 +92,18 @@ export const synonymMethods = {
 // ── Sub-Komponenten-Methoden ──────────────────────────────────────────────
 // `this` zeigt auf die Alpine.data('editorSynonymeCard')-Instanz.
 export const synonymCardMethods = {
-  _openSynonymMenu({ range, word, clientX, clientY }) {
+  _openSynonymMenu({ range, word }) {
     if (!range || !word) return;
     this._cancelSynonymRequest();
     this._synonymRange = range;
     this._synonymWord  = word;
     this.showSynonymPicker = false;
-    this.synonymThesList = [];
-    this.synonymThesError = '';
-    this.synonymThesDisabled = false;
-    this.synonymKiList = [];
-    this.synonymKiError = '';
+    this._resetSynonymLists();
     this.showSynonymMenu = true;
     this._syncOpenFlag();
     this._attachSynonymScroll();
-    this.$nextTick(() => this._positionSynonymUI(clientX, clientY));
-    this._positionSynonymUI(clientX, clientY);
+    this.$nextTick(() => this._positionSynonymUI());
+    this._positionSynonymUI();
   },
 
   // Spiegelt den Sichtbarkeits-Zustand an den Root, damit focus-onKey
@@ -178,14 +160,31 @@ export const synonymCardMethods = {
     this.showSynonymPicker = false;
     this._syncOpenFlag();
     this._cancelSynonymRequest();
+    this._resetSynonymLists();
+    this.synonymKiLoading = false;
+    this.synonymThesLoading = false;
+    if (!this.showSynonymMenu) this._detachSynonymScroll();
+  },
+
+  _resetSynonymLists() {
     this.synonymThesList = [];
+    this.synonymThesGroups = [];
+    this.synonymThesExpanded = false;
     this.synonymThesError = '';
     this.synonymThesDisabled = false;
     this.synonymKiList = [];
     this.synonymKiError = '';
-    this.synonymKiLoading = false;
-    this.synonymThesLoading = false;
-    if (!this.showSynonymMenu) this._detachSynonymScroll();
+  },
+
+  // Sichtbare Bedeutungsgruppen des Thesaurus: die ersten THES_GROUPS_MAX,
+  // aufgeklappt alle.
+  synonymThesVisibleGroups() {
+    return this.synonymThesExpanded ? this.synonymThesGroups : this.synonymThesGroups.slice(0, THES_GROUPS_MAX);
+  },
+
+  showMoreSynonymGroups() {
+    this.synonymThesExpanded = true;
+    this.$nextTick(() => this._positionSynonymUI());
   },
 
   // Bricht die laufende Anfrage ab: Thesaurus-Fetch, Job-POST, Polling und den
@@ -209,7 +208,7 @@ export const synonymCardMethods = {
     if (!this._synonymRange || !this._synonymWord) return;
     const app = window.__app;
     const wort = this._synonymWord;
-    const { satz, sentenceStart } = synonymContext(this._synonymRange, wort, app?._getEditEl?.());
+    const { satz, wortOffset, sentenceStart } = synonymContext(this._synonymRange, wort, app?._getEditEl?.());
     this._synonymSentenceStart = sentenceStart;
     const bookId = app?.currentPage?.book_id || null;
     const pageId = app?.currentPage?.page_id || null;
@@ -219,13 +218,9 @@ export const synonymCardMethods = {
     this._synonymFetchAbort = abort;
     const { signal } = abort;
     this.showSynonymMenu = false;
+    this._resetSynonymLists();
     this.synonymThesLoading = true;
-    this.synonymThesError = '';
-    this.synonymThesDisabled = false;
-    this.synonymThesList = [];
     this.synonymKiLoading = true;
-    this.synonymKiError = '';
-    this.synonymKiList = [];
     this._synonymKiModel = null;
     this.showSynonymPicker = true;
     this._syncOpenFlag();
@@ -238,7 +233,11 @@ export const synonymCardMethods = {
       .then(d => {
         if (!this._isCurrentSynonymReq(seq)) return;
         this.synonymThesDisabled = !!d.disabled;
-        this.synonymThesList = Array.isArray(d.synonyme) ? d.synonyme : [];
+        const list = Array.isArray(d.synonyme) ? d.synonyme : [];
+        this.synonymThesList = list;
+        this.synonymThesGroups = groupSynonyms(list);
+        // KI war schneller (selten): ihre Liste gegen den Thesaurus filtern.
+        if (!this.synonymKiLoading) this.synonymKiList = withoutDuplicates(this.synonymKiList, list);
       })
       .catch(e => {
         if (e?.name === 'AbortError' || !this._isCurrentSynonymReq(seq)) return;
@@ -255,7 +254,7 @@ export const synonymCardMethods = {
       const { jobId } = await fetchJson('/jobs/synonym', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ wort, satz, book_id: bookId, page_id: pageId }),
+        body: JSON.stringify({ wort, satz, wort_offset: wortOffset, book_id: bookId, page_id: pageId }),
         signal,
       });
       if (!jobId) throw new Error('no_job');
@@ -296,7 +295,8 @@ export const synonymCardMethods = {
         if (!this._isCurrentSynonymReq(seq)) return;
         this.synonymKiLoading = false;
         this._synonymJobId = null;
-        this.synonymKiList = Array.isArray(job.result?.synonyme) ? job.result.synonyme : [];
+        // Was der Thesaurus schon zeigt, nicht ein zweites Mal.
+        this.synonymKiList = withoutDuplicates(Array.isArray(job.result?.synonyme) ? job.result.synonyme : [], this.synonymThesList);
         this._synonymKiModel = typeof job.result?.model === 'string' ? job.result.model : null;
         this.$nextTick(() => this._positionSynonymUI());
       },

@@ -6,7 +6,7 @@
 // Privacy wie der Rest der Karte: keine Inhalte, keine Buchtitel.
 
 import { barDataset, categoryAxis, chartOptions, chartPalette, valueAxis } from '../cards/chart-style.js';
-import { FEATURES } from '../cards/feature-registry.js';
+import { FEATURES, CARD_ONLY_USAGE } from '../cards/feature-registry.js';
 import { formatIsoDay } from '../utils.js';
 import { _adminUsagePreloadChart } from './admin-usage-charts.js';
 
@@ -47,7 +47,9 @@ export const adminUsageBehaviorMethods = {
     return _derive(b, 'features', () => {
       const t = window.__app.t.bind(window.__app);
       const byKey = new Map((b.features || []).map(f => [f.feature, f]));
-      const rows = FEATURES.filter(f => f.flag).map(f => {
+      // Palette-Karten plus Karten ohne Palette-Eintrag (Avatar-Menu, Sidebar, Admin).
+      const cards = [...FEATURES.filter(f => f.flag), ...CARD_ONLY_USAGE.filter(c => c.labelKey)];
+      const rows = cards.map(f => {
         const hit = byKey.get(f.key);
         byKey.delete(f.key);
         return { feature: f.key, label: t(f.labelKey), opens: hit?.opens || 0, users: hit?.users || 0, lastAt: hit?.lastAt || null,

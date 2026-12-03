@@ -1,0 +1,62 @@
+// Theme + UI-Sprache: lokal sofort wirksam, auf dem Server per PATCH /me/settings
+// gemerkt. Scheitert der PATCH (offline, 5xx, Netz weg), bleibt der Wert als
+// «ausstehend» in localStorage stehen — der nächste Boot (und das nächste
+// `online`) schickt ihn erneut, und bis dahin gewinnt er beim Boot gegen den
+// Serverwert. Sonst sprünge die Wahl beim nächsten Laden still zurück.
+// Pro Konto gemerkt: ein anderer User im selben Browser erbt nichts.
+
+import { lsGetJSON, lsSetJSON, lsRemove } from '../safe-storage.js';
+
+const KEY = 'sw:pendingPrefs';
+const FIELDS = ['theme', 'locale'];
+
+function read(email) {
+  const raw = lsGetJSON(KEY, null);
+  if (!raw || typeof raw !== 'object' || !email || raw.user !== email) return {};
+  const out = {};
+  for (const f of FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f];
+  return out;
+}
+
+function write(email, prefs) {
+  if (!email) return;
+  if (!Object.keys(prefs).length) { lsRemove(KEY); return; }
+  lsSetJSON(KEY, { user: email, ...prefs });
+}
+
+/** Ausstehende (noch nicht beim Server angekommene) Werte des Kontos. */
+export function pendingPrefs(email) {
+  return read(email);
+}
+
+async function send(email, patch) {
+  let ok = false;
+  try {
+    const r = await fetch('/me/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    ok = r.ok;
+  } catch { ok = false; }
+  if (!ok) return false;
+  // Nur räumen, was in der Zwischenzeit nicht erneut geändert wurde.
+  const cur = read(email);
+  for (const [k, v] of Object.entries(patch)) if (cur[k] === v) delete cur[k];
+  write(email, cur);
+  return true;
+}
+
+/** Wert merken + an den Server schicken. true = angekommen. */
+export function persistPref(email, field, value) {
+  if (!FIELDS.includes(field)) return Promise.resolve(false);
+  write(email, { ...read(email), [field]: value });
+  return send(email, { [field]: value });
+}
+
+/** Alles Ausstehende erneut schicken (Boot, `online`). */
+export function flushPendingPrefs(email) {
+  const cur = read(email);
+  if (!Object.keys(cur).length) return Promise.resolve(true);
+  return send(email, cur);
+}

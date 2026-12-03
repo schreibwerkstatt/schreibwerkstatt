@@ -20,6 +20,8 @@ const E2E_PORT = Number(process.env.E2E_PORT) || 8765;
 
 module.exports = {
   testDir: './tests/e2e',
+  // Maschinenweiter Deckel auf gleichzeitige Playwright-Laeufe (Sitzungen + Projekte).
+  globalSetup: require.resolve('./scripts/pw-slot.js'),
   testMatch: '**/*.spec.js',
   // Eigener Unterordner statt des Defaults `test-results/`: Playwright leert
   // seinen outputDir beim Start, und in CI laufen die App-Shards

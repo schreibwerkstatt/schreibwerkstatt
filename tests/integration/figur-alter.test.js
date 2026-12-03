@@ -398,3 +398,38 @@ test('Veraltet-Hinweis: Analyse-Version, spaeterer Text, spaeterer Figurenstamm'
   db.prepare('UPDATE pages SET updated_at = ?, local_updated_at = ? WHERE page_id = ?').run(later, later, 9920);
   assert.deepEqual(staleReasons(BOOK_ID, USER, scan), ['text', 'figuren']);
 });
+
+test('Gescheiterte semantische Nachlese: Folgelauf rechnet neu statt «unverändert»', async () => {
+  const BOOK_ID = 902;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9210, book_id: BOOK_ID, name: 'Kap 1' }],
+    pages: [{ id: 9220, book_id: BOOK_ID, chapter_id: 9210, name: 'S 1', updated_at: '' }],
+    pageBodies: { 9220: '<p>Mara lachte und ging hinaus.</p>' },
+  });
+  seedFiguren(BOOK_ID, [{ id: 'f_mara', name: 'Mara', typ: 'hauptfigur' }]);
+  ctx.mockAi.on((e) => e.schemaKeys.includes('funde'), () => ({ funde: [] }));
+
+  const embed = require('../../lib/embed');
+  const orig = { isEnabled: embed.isEnabled, embedQuery: embed.embedQuery };
+  let queries = 0;
+  const seen = [];
+  embed.isEnabled = () => true;
+  embed.embedQuery = async (_q, opts = {}) => {
+    queries++;
+    seen.push(!!opts.background);
+    const e = new Error('Embedding-Endpunkt nicht erreichbar'); e.retriable = true; throw e;
+  };
+  try {
+    const first = await runJob(BOOK_ID, { force: true });
+    assert.equal(first.status, 'done', first.error || '');
+    assert.equal(first.result.embedFailed, 1, 'Nachlese als gescheitert gezählt');
+    assert.ok(seen.every(Boolean), 'Hintergrund-Lauf fragt mit background: true');
+
+    const second = await runJob(BOOK_ID, { force: false });
+    assert.equal(second.status, 'done');
+    assert.notEqual(second.result.skipped, true, 'unvollständiger Lauf wird nicht als unverändert übersprungen');
+    assert.equal(queries, 2, 'Folgelauf fragt erneut');
+  } finally {
+    Object.assign(embed, orig);
+  }
+});

@@ -101,15 +101,20 @@
       <span x-text="$app.t('mystats.weekdayPattern')"></span>
       <span class="mystats-scope-tag" x-text="myStatsScope('window')"></span>
     </div>
+    <p class="mystats-goals-sub" x-show="myStatsWeekdayGoalRate()" x-text="$app.t('mystats.weekdayGoalHint')"></p>
     <div class="overview-weekday-bars">
       <template x-for="(d, i) in myStatsWeekdays()" :key="i">
         <div class="overview-weekday-col" role="img"
-             :aria-label="$app.t('mystats.weekdayTip', { day: myStatsWeekdayLabels()[i], time: myStatsMinFmt(d.minutes) })"
-             :data-tip="$app.t('mystats.weekdayTip', { day: myStatsWeekdayLabels()[i], time: myStatsMinFmt(d.minutes) })">
+             :aria-label="myStatsWeekdayTip(d, i)"
+             :data-tip="myStatsWeekdayTip(d, i)">
           <div class="overview-weekday-track">
             <div class="overview-weekday-fill" :style="{ '--progress': d.pct + '%' }"></div>
           </div>
           <span class="overview-weekday-label" x-text="myStatsWeekdayLabels()[i]"></span>
+          <!-- Tagesziel-Trefferquote dieses Wochentags (nur mit Tagesziel) -->
+          <span class="mystats-weekday-goal" x-show="myStatsWeekdayGoalRate()?.[i]?.pct != null"
+                :class="{ 'mystats-weekday-goal--hit': (myStatsWeekdayGoalRate()?.[i]?.pct ?? 0) >= 50 }"
+                x-text="(myStatsWeekdayGoalRate()?.[i]?.pct ?? '') + '%'"></span>
         </div>
       </template>
     </div>
@@ -130,8 +135,9 @@
         <span class="overview-consistency-label" x-text="$app.t('mystats.sessionCount')"></span>
       </div>
       <div class="overview-consistency-item">
-        <span class="overview-consistency-value" x-text="myStatsMinFmt(myStatsSessionStats().avgSeconds / 60)"></span>
-        <span class="overview-consistency-label" x-text="$app.t('mystats.sessionAvg')"></span>
+        <span class="overview-consistency-value" x-text="myStatsMinFmt(myStatsSessionStats().medianSeconds / 60)"
+              :data-tip="$app.t('mystats.sessionMedianTip', { avg: myStatsMinFmt(myStatsSessionStats().avgSeconds / 60) })"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.sessionMedian')"></span>
       </div>
       <div class="overview-consistency-item">
         <span class="overview-consistency-value" x-text="myStatsMinFmt(myStatsSessionStats().longestSeconds / 60)"></span>

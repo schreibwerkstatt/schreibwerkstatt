@@ -286,6 +286,21 @@ test('_anchorBeat: speichert semScore (Cosinus), überspringt FTS-Fusions-Kandid
   }
 });
 
+test('_anchorBeat ohne Embeddings: Fehler der Wortsuche wirft weiter (kein Full-Replace mit [])', async () => {
+  const searchIndex = require('../../lib/search');
+  const orig = searchIndex.query;
+  searchIndex.query = () => { throw new Error('fts5: syntax error'); };
+  try {
+    delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];
+    const { _anchorBeat } = require('../../routes/jobs/beat-anchor');
+    const beat = { id: 1, titel: 'Titel', beschreibung: 'Text', status: 'im_buch' };
+    await assert.rejects(() => _anchorBeat(1, beat, false, () => undefined, 0, { promote: false }), /fts5/);
+  } finally {
+    searchIndex.query = orig;
+    delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];
+  }
+});
+
 // ── Anchor-Job: Figuren-Scope + Rerank-Tor ────────────────────────────────────
 test('listBeatsForAnchor: figure_ids = geerbte Strang-Hauptfigur + verlinkte Figuren', () => {
   const B = freshBook();

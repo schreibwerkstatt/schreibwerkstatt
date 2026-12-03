@@ -308,7 +308,9 @@ function _bookVectors(bookId, model) {
 // eine Fundstelle pro Kapitel. Weitere Chunks zählen nur als EIGENE Passage:
 // chunk_ix ≥ minChunkGap von jedem behaltenen Chunk der Entität entfernt (Default
 // 2 = keine direkten Nachbarn, die per CHUNK_OVERLAP fast denselben Text tragen).
-// Wer danach um ±radius erweitert (withNeighbors), setzt 2·radius + 1.
+// Wer danach um ±radius erweitert (withNeighbors), setzt 2·radius + 2: dann liegt
+// zwischen zwei erweiterten Fenstern mindestens ein Chunk — direkt aneinander-
+// stossende Fenster trügen die Überlappungsnaht doppelt.
 //
 // restrictTo: optional { [kind]: entityIds[] } — nur diese Entitäten (Kinds ohne
 // Eintrag fallen ganz heraus), gefiltert VOR dem topK-Schnitt. Für Aufrufer, die
@@ -509,25 +511,37 @@ function isIndexed(bookId, model) {
   return lastIndexedAt(bookId, model) != null;
 }
 
+// Quell-Entitäten, deren updated_at nach `since` liegt (seither geändert oder neu)
+// — billiger Heuristik-Zähler ohne Re-Hashing, je Kind. userEmail gesetzt (auch
+// null) → die user-skopierten Tabellen zählen nur die Einträge dieses Users: eine
+// Komplettanalyse eines Co-Autors ändert dessen Fakten, nicht das, was dieser User
+// findet. Seiten + Recherche buchweit. kinds: nur diese zählen (Default alle).
+// Rückgabe { [kind]: n }.
+const KIND_TABLES = { page: 'pages', research: 'research_items', ...USER_SCOPED_TABLES };
+function countChangedSince(bookId, since, userEmail, kinds = Object.keys(KIND_TABLES)) {
+  const scoped = userEmail !== undefined;
+  const out = {};
+  for (const kind of kinds) {
+    const table = KIND_TABLES[kind];
+    if (!table) continue;
+    const userScoped = !!USER_SCOPED_TABLES[kind];
+    out[kind] = (scoped && userScoped
+      ? db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE book_id = ? AND updated_at > ? AND user_email IS ?`)
+        .get(bookId, since, userEmail || null)
+      : db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE book_id = ? AND updated_at > ?`).get(bookId, since)
+    ).n;
+  }
+  return out;
+}
+
 // Index-Frische für die Such-Karte. lastIndexedAt = Beginn des letzten vollständigen
-// Laufs (semantic_index_state). staleCount = Quell-Entitäten, deren updated_at
-// danach liegt (seither geändert oder neu hinzugekommen) — billiger Heuristik-
-// Zähler ohne Re-Hashing. Plus bookStats (total/byKind/staleModel).
-// userEmail gesetzt (auch null) → die user-skopierten Tabellen zählen nur die
-// Einträge dieses Users: eine Komplettanalyse eines Co-Autors ändert dessen Fakten,
-// nicht das, was dieser User in der Suche findet. Seiten + Recherche buchweit.
+// Laufs (semantic_index_state). staleCount = Quell-Entitäten aller Kinds, die danach
+// geändert wurden (countChangedSince). Plus bookStats (total/byKind/staleModel).
 function indexStatus(bookId, model, userEmail) {
   const stats = bookStats(bookId, model);
   const last = lastIndexedAt(bookId, model);
   if (!last) return { indexed: false, lastIndexedAt: null, staleCount: 0, ...stats };
-  const scoped = userEmail !== undefined;
-  const _changedSince = (table, userScoped) => (scoped && userScoped
-    ? db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE book_id = ? AND updated_at > ? AND user_email IS ?`)
-      .get(bookId, last, userEmail || null)
-    : db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE book_id = ? AND updated_at > ?`).get(bookId, last)
-  ).n;
-  let staleCount = _changedSince('pages', false) + _changedSince('research_items', false);
-  for (const table of Object.values(USER_SCOPED_TABLES)) staleCount += _changedSince(table, true);
+  const staleCount = Object.values(countChangedSince(bookId, last, userEmail)).reduce((a, b) => a + b, 0);
   return { indexed: true, lastIndexedAt: last, staleCount, ...stats };
 }
 
@@ -547,7 +561,7 @@ const {
 
 module.exports = {
   getEntityChunks, reusableVectors, dropRecycled, ownedEntityFilter, replaceEntity, remove, searchSimilar, searchInEntity, getEntityVector, getEntityText,
-  bookStats, clearForeignModels, pruneMissing, indexStatus,
+  bookStats, clearForeignModels, pruneMissing, indexStatus, countChangedSince,
   entityExists, neighborText, mergeOverlap, lastIndexedAt, markIndexed, isIndexed,
   loadChunksForPairing, loadFigureVectorsForPairing, loadPageChunksWithChapter, listPoleCandidates, loadPoleVector,
 };

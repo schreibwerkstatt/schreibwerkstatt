@@ -15,7 +15,9 @@ export const myStatsJobsState = () => ({
   myJobsExpandedType: null,
   // Läufe je Typ für den aktuellen Buchfilter (Cache bis zum Filterwechsel).
   myJobRuns: {},
-  myJobRunsLoading: false,
+  // Typ, dessen Läufe gerade laden (null = keiner) — ein Flag pro Typ, sonst
+  // beendete das schnellere Laden einer früher geöffneten Zeile das Skeleton.
+  myJobRunsLoading: null,
 });
 
 export const myStatsJobsMethods = {
@@ -31,6 +33,7 @@ export const myStatsJobsMethods = {
       this.myJobStatsLoading = true;
       this.myJobsExpandedType = null;
       this.myJobRuns = {};
+      this.myJobRunsLoading = null;
     }
     try {
       const q = this._myJobsQuery();
@@ -70,7 +73,7 @@ export const myStatsJobsMethods = {
     this.myJobsExpandedType = type;
     if (this.myJobRuns[type]) return;
     const filter = this.myJobsBookId;
-    this.myJobRunsLoading = true;
+    this.myJobRunsLoading = type;
     try {
       const q = this._myJobsQuery();
       const runs = await fetchJson(`/jobs/runs?type=${encodeURIComponent(type)}&limit=20${q ? '&' + q : ''}`);
@@ -80,7 +83,7 @@ export const myStatsJobsMethods = {
       console.error('[myStats] Job-Läufe laden fehlgeschlagen:', e);
       if (filter === this.myJobsBookId) this.myJobRuns = { ...this.myJobRuns, [type]: [] };
     } finally {
-      if (filter === this.myJobsBookId) this.myJobRunsLoading = false;
+      if (this.myJobRunsLoading === type) this.myJobRunsLoading = null;
     }
   },
 };

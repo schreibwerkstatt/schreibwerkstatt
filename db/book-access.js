@@ -36,6 +36,15 @@ function getBookRole(bookId, email) {
   return row?.role || null;
 }
 
+// Darf der User im Buch (noch) mindestens minRole? Für Hintergrund-Läufe, die
+// pro (Buch, User) eingereiht werden (Nacht-Cron der Ist-Index-Jobs, Redundanz-
+// Radar): wer den Zugriff verloren hat, bekommt keinen Lauf mehr — sonst schriebe
+// der Cron Auszüge des Buchs in dessen Zeilen weiter. Gleiche Mindestrolle wie
+// der manuelle Start des jeweiligen Jobs.
+function hasBookRole(bookId, email, minRole) {
+  return hasMinRole(getBookRole(bookId, email), minRole);
+}
+
 const _stmtListBookAccess = db.prepare(`
   SELECT ba.user_email, ba.role, ba.granted_at, ba.granted_by,
          u.display_name
@@ -251,6 +260,7 @@ module.exports = {
   ROLE_RANK,
   hasMinRole,
   getBookRole,
+  hasBookRole,
   listBookAccess,
   listBookIdsForUser,
   grantAccess,

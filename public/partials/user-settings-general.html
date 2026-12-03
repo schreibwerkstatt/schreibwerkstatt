@@ -8,9 +8,21 @@
       <section class="settings-section">
         <h3 class="card-section-title" x-text="$app.t('profile.account')"></h3>
 
-        <div class="card-form-row">
+        <!-- Name nur bei lokalen Konten änderbar; OIDC-Logins überschreiben ihn
+             bei jeder Anmeldung mit dem Namen des Anbieter-Kontos. -->
+        <div x-id="['fld']" class="card-form-row" x-show="userSettingsProfile?.nameEditable">
+          <label :for="$id('fld')" class="card-form-label" x-text="$app.t('profile.name')"></label>
+          <div class="card-form-field">
+            <input :id="$id('fld')" type="text" class="card-form-input" maxlength="80" autocomplete="name"
+                   x-model="userSettingsDisplayName">
+          </div>
+        </div>
+        <div class="card-form-row" x-show="!userSettingsProfile?.nameEditable">
           <span class="card-form-label" x-text="$app.t('profile.name')"></span>
-          <strong class="user-settings-profile" x-text="userSettingsProfile?.name || '—'"></strong>
+          <div class="card-form-field">
+            <strong class="user-settings-profile" x-text="userSettingsProfile?.name || '—'"></strong>
+            <p class="card-form-field-note" x-text="$app.t('profile.nameManagedHint')"></p>
+          </div>
         </div>
 
         <div class="card-form-row">
@@ -69,7 +81,7 @@
           <label :id="$id('fld')" class="card-form-label" x-text="$app.t('profile.defaultLanguage')"></label>
           <div :aria-labelledby="$id('fld')" x-data="radioGroup()" x-modelable="value" x-model="userSettingsDefaultLanguage"
                x-effect="options = userSettingsDefaultLangOptions()"
-               @radio-change="userSettingsDefaultRegion = ($event.detail === 'de' ? 'CH' : ($event.detail === 'en' ? 'US' : '')); userSettingsDefaultBuchtyp = ''"></div>
+               @radio-change="onUserSettingsDefaultLanguageChange($event.detail)"></div>
         </div>
 
         <div x-id="['fld']" class="card-form-row" x-show="userSettingsDefaultLanguage">
@@ -82,7 +94,7 @@
                  : [])"></div>
         </div>
 
-        <div x-id="['fld']" class="card-form-row" x-show="userSettingsDefaultLanguage">
+        <div x-id="['fld']" class="card-form-row">
           <label :id="$id('fld')" class="card-form-label" x-text="$app.t('profile.defaultBuchtyp')"></label>
           <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('profile.defaultBuchtyp'), $app.t('common.notSet'))"
                x-modelable="value" x-model="userSettingsDefaultBuchtyp"

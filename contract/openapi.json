@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 8 · editorApi 1",
+    "version": "api 9 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 8,
+    "x-api": 9,
     "x-editor-api": 1
   },
   "components": {
@@ -1538,6 +1538,10 @@
               "string",
               "null"
             ]
+          },
+          "gruppe": {
+            "type": "integer",
+            "description": "Nur OpenThesaurus: Bedeutungsgruppe (0, 1, …), Einträge einer Gruppe stehen zusammen. Fehlt bei KI-Vorschlägen."
           }
         },
         "required": [
@@ -1823,6 +1827,13 @@
           },
           "satz": {
             "type": "string"
+          },
+          "wort_offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Position des Worts in `satz` (Zeichen, 0-basiert). Wählt das gemeinte Vorkommen; fehlt sie oder passt sie nicht, gilt das erste."
           },
           "book_id": {
             "type": [
@@ -4045,6 +4056,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "book_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Buch: bestimmt die Sprache (nur Deutsch) und verlangt mindestens Rolle lektor."
           }
         ],
         "responses": {
@@ -4070,6 +4090,16 @@
           },
           "403": {
             "description": "Scope oder Buchrolle reicht nicht. error_code: DEVICE_SCOPE_FORBIDDEN | NO_BOOK_ACCESS | INSUFFICIENT_ROLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "error_code: THESAURUS_UNAVAILABLE",
             "content": {
               "application/json": {
                 "schema": {

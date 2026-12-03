@@ -6,11 +6,11 @@
 export { isoAddDays, isoDaysBetween, isoWeekdayMon, bucketizeIso, bucketRange, aggregateByBucket,
          filterByWindow, secondsByDate, latestSnapshotPerBook, earliestSnapshotPerBook,
          snapshotPerBookOnOrBefore, firstSnapshotPerBookInWindow, resolveWindow, carryForwardTotals,
-         autoGranularity } from './my-stats-compute/series.js';
+         autoGranularity, withLiveToday } from './my-stats-compute/series.js';
 export { computeVolumeDelta, computeWeeklyDelta, importedTotals, valuesOfSnap, HISTORY_DAILY_DAYS,
          SNAPSHOT_GAP_TOLERANCE_DAYS } from './my-stats-compute/volume.js';
 export { computeStreakStats, computeWritingTimeStreak, computeWritingTimeGrid, computeWeekdayPattern, computeDerived,
          computeMilestones, computePerBookTime, computeHourPattern, computeGoalAttainment,
-         computeEffortSplit } from './my-stats-compute/rhythm.js';
+         computeEffortSplit, computeWeekdayGoalRate } from './my-stats-compute/rhythm.js';
 export { computeReadability, commonBookIds, TREND_REF_DAYS } from './my-stats-compute/readability.js';
 export { computeBookGoals, FORECAST_PACE_DAYS } from './my-stats-compute/goals.js';

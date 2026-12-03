@@ -25,7 +25,7 @@ const contentStore = require('../../lib/content-store');
 const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
 const logger = require('../../logger');
 const { toIntId } = require('../../lib/validate');
-const { getBookRole, hasMinRole } = require('../../db/book-access');
+const { hasBookRole } = require('../../db/book-access');
 
 const motifScanRouter = express.Router();
 
@@ -197,8 +197,7 @@ async function scanAllBooks() {
     // Wer das Buch nicht mehr sehen darf (Zugriff entzogen), bekommt keinen Scan:
     // sonst schriebe der Cron Auszüge des Buchs in dessen Zeilen weiter. Gleiche
     // Mindestrolle wie der manuelle Start.
-    const role = getBookRole(book_id, user_email);
-    if (!role || !hasMinRole(role, 'lektor')) { skipped++; continue; }
+    if (!hasBookRole(book_id, user_email, 'lektor')) { skipped++; continue; }
     // Ohne fertigen Index endete der Lauf ohnehin als Skip.
     if (semantic && !retrieval.indexReady(book_id)) { skipped++; continue; }
     if (findActiveJobId('motif-scan', book_id, user_email)) { skipped++; continue; }

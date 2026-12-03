@@ -1,0 +1,61 @@
+{
+  "version": "6.10.1",
+  "date": "2026-12-03",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Synonyme: Die Vorschläge aus dem Thesaurus sind nach Bedeutungen gruppiert, weitere Bedeutungen klappst du bei Bedarf auf. Die KI bezieht sich auf genau das Wort, auf dem dein Cursor steht, und wiederholt keine Thesaurus-Treffer.",
+      "en": "Synonyms: thesaurus suggestions are grouped by meaning, and you can expand further meanings when needed. The AI refers to exactly the word your cursor is on and no longer repeats thesaurus results."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Meine Statistik: Die Sitzungsdauer zeigt die typische Dauer über alle Bücher, der Wochenrhythmus wie oft du dein Tagesziel erreichst. Die Prognose nennt eine Spanne und lässt fertige Bücher weg.",
+      "en": "My statistics: session length shows the typical duration across all books, and the weekly rhythm shows how often you reach your daily goal. The forecast gives a range and leaves out finished books."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Meine Statistik: Die Umfang-Kurven reichen bis heute, und importierter Text zählt nicht mehr als heute geschrieben. Der Lektorat-Trend vergleicht nur Abschnitte, die zu beiden Zeitpunkten geprüft waren.",
+      "en": "My statistics: the size curves now reach today, and imported text no longer counts as written today. The proofreading trend only compares sections checked at both points in time."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche, sinngemäss: Der Ausschnitt zeigt die Stelle, die zu deiner Frage passt, und der Sprung landet dort. Ist die sinngemässe Suche nicht erreichbar, siehst du Treffer der Wortsuche statt einer Fehlermeldung.",
+      "en": "Search by meaning: the excerpt shows the passage that matches your question, and the jump lands there. If search by meaning is unavailable, you see word-search results instead of an error."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Profil: Bei einem Konto mit eigenem Passwort änderst du deinen Anzeigenamen selbst. Sprache und Region müssen zusammenpassen, und Design oder Sprache bleiben auch erhalten, wenn das Speichern kurz scheitert.",
+      "en": "Profile: with an account that has its own password you can change your display name yourself. Language and region must match, and your theme or language is kept even if saving fails briefly."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tagebuch-Rückblick: Einträge mit Datum am Anfang des Namens werden richtig eingeordnet, auch aus ausgeschlossenen Kapiteln. Die Themen eines Jahres sind sauberer zusammengefasst.",
+      "en": "Diary review: entries with a date at the start of their name are placed correctly, including those in excluded chapters. The topics of a year are merged more cleanly."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats und Analysen überstehen einen kurzen Ausfall der sinngemässen Suche besser. Hinweise werden dann nicht mehr fälschlich als «im Text nicht gefunden» verworfen.",
+      "en": "Chats and analyses cope better with a brief outage of search by meaning. Findings are no longer wrongly discarded as “not found in the text” when that happens."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche: Geänderte Fundstücke findet die sinngemässe Suche kurz nach dem Speichern, nicht erst am nächsten Tag.",
+      "en": "Research: search by meaning finds edited items shortly after saving, not only the next day."
+    },
+    {
+      "kind": "behoben",
+      "de": "HubSpot: Ein Beitrag galt manchmal als gelöscht, obwohl es ihn noch gab, und verlor die Verknüpfung zum Abschnitt.",
+      "en": "HubSpot: a post was sometimes treated as deleted although it still existed, and lost its link to the section."
+    },
+    {
+      "kind": "behoben",
+      "de": "Profil, Wörterbuch: Eigene Wörter und ausgeschaltete Regeln eines Buchs, auf das du keinen Zugriff mehr hast, lassen sich wieder löschen.",
+      "en": "Profile, dictionary: your own words and disabled rules from a book you no longer have access to can be deleted again."
+    },
+    {
+      "kind": "behoben",
+      "de": "Seitenleiste: Viele Personen-Punkte neben einem Buch schieben die Zeile nicht mehr über den Fensterrand hinaus.",
+      "en": "Sidebar: many person dots next to a book no longer push the row past the edge of the window."
+    }
+  ]
+}

@@ -70,6 +70,14 @@ const _latestRueckblickJson = db.prepare(
    WHERE book_id = ? AND user_email = ? AND zeitraum = ?
    ORDER BY created_at DESC, id DESC LIMIT 1`
 );
+// Jüngster Rückblick des letzten Zeitraums derselben Körnung vor `zeitraum`
+// (Monat → früherer Monat, Jahr → früheres Jahr), auch über eine Lücke hinweg —
+// Vorgänger-Kontext des Jobs. 'YYYY-MM' sortiert als Text chronologisch.
+const _previousRueckblick = db.prepare(
+  `SELECT zeitraum, result_json FROM tagebuch_rueckblicke
+   WHERE book_id = ? AND user_email = ? AND length(zeitraum) = length(?) AND zeitraum < ?
+   ORDER BY zeitraum DESC, created_at DESC, id DESC LIMIT 1`
+);
 // Bestätigt den jüngsten Rückblick eines Zeitraums als unverändert, ohne eine
 // neue History-Zeile zu erzeugen (Cache-Treffer oder wortgleiches Ergebnis):
 // entry_count-Snapshot nachführen und checked_at setzen — die Aktualität der
@@ -105,6 +113,11 @@ function touchRueckblick(bookId, userEmail, zeitraum, entryCount) {
 function latestRueckblickJson(bookId, userEmail, zeitraum) {
   const row = _latestRueckblickJson.get(parseInt(bookId), userEmail || '', zeitraum);
   return row ? row.result_json : null;
+}
+
+// { zeitraum, result_json } des Vorgänger-Rückblicks oder null.
+function previousRueckblick(bookId, userEmail, zeitraum) {
+  return _previousRueckblick.get(parseInt(bookId), userEmail || '', zeitraum, zeitraum) || null;
 }
 
 function listRueckblicke(bookId, userEmail) {
@@ -186,6 +199,7 @@ module.exports = {
   insertRueckblick,
   touchRueckblick,
   latestRueckblickJson,
+  previousRueckblick,
   listRueckblicke,
   getRueckblick,
   searchRueckblickIds,

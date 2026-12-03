@@ -32,12 +32,18 @@
           <div x-show="!synonymThesLoading && synonymThesError" class="synonym-picker-error" x-text="synonymThesError"></div>
           <div x-show="!synonymThesLoading && !synonymThesError && synonymThesList.length === 0" class="synonym-picker-empty" x-text="$app.t('synonym.noMatches')"></div>
           <div x-show="!synonymThesLoading && !synonymThesError && synonymThesList.length > 0" class="synonym-picker-list">
-            <template x-for="(s, i) in synonymThesList" :key="'t'+i">
-              <button type="button" class="synonym-entry" @click="applySynonym(s)">
-                <span class="synonym-word" x-text="s.wort"></span>
-                <span x-show="s.hinweis" class="synonym-hint truncate" x-text="s.hinweis"></span>
-              </button>
+            <template x-for="(g, gi) in synonymThesVisibleGroups()" :key="'g'+gi">
+              <div class="synonym-group">
+                <template x-for="(s, i) in g" :key="'t'+gi+'-'+i">
+                  <button type="button" class="synonym-entry" @click="applySynonym(s)">
+                    <span class="synonym-word" x-text="s.wort"></span>
+                    <span x-show="s.hinweis" class="synonym-hint truncate" x-text="s.hinweis"></span>
+                  </button>
+                </template>
+              </div>
             </template>
+            <button type="button" x-show="!synonymThesExpanded && synonymThesGroups.length > synonymThesVisibleGroups().length"
+                    class="synonym-more text-link" @click="showMoreSynonymGroups()" x-text="$app.t('synonym.moreGroups')"></button>
           </div>
         </div>
 

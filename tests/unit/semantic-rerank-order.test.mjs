@@ -156,3 +156,10 @@ test('semanticQuery: rerankScore nur für bewertete Kandidaten', async () => {
   const plain = await semanticQuery(1, 'frage', { topK: 3 });
   assert.ok(plain.every(h => h.rerankScore === null));
 });
+
+test('rerankOrder: Index ausserhalb des Pakets oder doppelt → verworfen, kein Loch in der Reihenfolge', async () => {
+  mockRerank({ topN: 2, fn: async () => [{ index: 7, score: 0.9 }, { index: 1, score: 0.8 }, { index: 1, score: 0.7 }, { index: -1, score: 0.6 }] });
+  const order = await rerankOrder('q', ['a', 'b', 'c']);
+  assert.deepEqual(order, [1, 0, 2]);
+  assert.ok(order.every(i => Number.isInteger(i)));
+});

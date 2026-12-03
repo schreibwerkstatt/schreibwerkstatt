@@ -201,3 +201,24 @@ test('Verify-Schema und -Prompt: grund vor bestaetigt; Prüffrage typabhängig',
   assert.doesNotMatch(an, /rund um Stelle B/);
   assert.match(b('B', { typ: 'figur' }, 'a', 'b'), /Widerspruch WIRKLICH besteht/);
 });
+
+test('verifyKontinuitaetProbleme: Embedding-Endpunkt weg → Befund ungeprüft stehen lassen (kein Verify mit halbem Beleg)', async () => {
+  await withRetrieval({
+    indexReady: () => true,
+    semanticQuery: async () => { const e = new Error('Embedding-Endpunkt nicht erreichbar'); e.retriable = true; throw e; },
+  }, async () => {
+    const seen = [];
+    const out = await verifyKontinuitaetProbleme(ctxFor(seen),
+      { zusammenfassung: 'z', probleme: [{ kapitel: ['Kapitel Eins'], stelle_a: '«fehlt»', stelle_b: '«Anna ging heim»' }] }, 95, 97);
+    assert.equal(out.probleme.length, 1, 'Befund bleibt');
+    assert.equal(seen.length, 0, 'kein Verify-Call mit nur einer Seite');
+  });
+});
+
+test('_semanticExcerpt: Hintergrund-Anfrage (Index-Retries, kein Breaker der interaktiven Suche)', async () => {
+  let opts = null;
+  await withRetrieval({ semanticQuery: async (_b, _q, o) => { opts = o; return []; } }, async () => {
+    await _semanticExcerpt(77, 'Anna', new Map([[5, 'Anna ging heim.']]), undefined);
+  });
+  assert.equal(opts.background, true);
+});

@@ -97,11 +97,12 @@ test('buildRueckblickReducePrompt: verdichtete Facetten + Synthese-Auftrag', () 
   assert.match(p, /<teilrueckblick monat="2024-02">/);
   // Facetten sind bereits gemergt und werden dem Modell final vorgelegt.
   assert.match(p, /<verdichtete_facetten/);
-  assert.match(p, /Arbeit \(2×\)/);
+  assert.match(p, /- Arbeit \(2×\)/, 'Themen je Zeile, damit die Labels wörtlich zurückkommen');
   assert.match(p, /Anna \(1×\)/);
-  // Synthese-Auftrag: nur Tage + Zusammenfassung, Facetten nicht erneut ausgeben.
+  // Synthese-Auftrag: Themen zuordnen, Tage, Zusammenfassung; Personen/Orte nicht erneut.
   assert.match(p, /bemerkenswertesten Tage/);
-  assert.match(p, /Gib die Facetten NICHT erneut aus/);
+  assert.match(p, /Ordne die Themen-Labels/);
+  assert.match(p, /Gib Personen und Orte NICHT erneut aus/);
   assert.match(p, /ausschliesslich mit einem JSON-Objekt/);
 });
 
@@ -149,8 +150,32 @@ test('buildRueckblickPrompt: Personen/Orte-Belege im Output-Schema + Constraint'
   assert.match(p, /jede Person, jeder Ort/);
 });
 
-test('SCHEMA_RUECKBLICK_SYNTH: nur Tage + Zusammenfassung', () => {
+test('SCHEMA_RUECKBLICK_SYNTH: Themen-Zuordnung, Tage, Zusammenfassung — keine Personen/Orte', () => {
   assert.equal(SCHEMA_RUECKBLICK_SYNTH.type, 'object');
-  assert.deepEqual(Object.keys(SCHEMA_RUECKBLICK_SYNTH.properties).sort(), ['bemerkenswerteTage', 'zusammenfassung']);
-  assert.ok(!SCHEMA_RUECKBLICK_SYNTH.properties.themen, 'Facetten dürfen nicht Teil des Synth-Schemas sein');
+  assert.deepEqual(Object.keys(SCHEMA_RUECKBLICK_SYNTH.properties).sort(), ['bemerkenswerteTage', 'themen', 'zusammenfassung']);
+  const thema = SCHEMA_RUECKBLICK_SYNTH.properties.themen.items;
+  assert.deepEqual(Object.keys(thema.properties).sort(), ['label', 'quellLabels'], 'nur Zuordnung, keine Belege/Zählung');
+  assert.ok(!SCHEMA_RUECKBLICK_SYNTH.properties.personen, 'Personen kommen aus dem Merge');
+  assert.ok(!SCHEMA_RUECKBLICK_SYNTH.properties.orte, 'Orte kommen aus dem Merge');
+});
+
+test('buildRueckblickReducePrompt: eigener Regelblock ohne Beleg-/Alias-Regeln der Einzel-Pässe', () => {
+  const p = buildRueckblickReducePrompt([], { zeitraum: '2024', merged: { themen: [], personen: [], orte: [] } });
+  assert.match(p, /quellLabels/);
+  assert.match(p, /1–4 Wörter/);
+  assert.doesNotMatch(p, /gehören in "aliase"/);
+  assert.doesNotMatch(p, /"belege" listet ALLE/);
+});
+
+test('buildRueckblickPrompt: Label-Länge 1–4 Wörter', () => {
+  assert.match(buildRueckblickPrompt(ENTRIES, { zeitraum: '2024-03' }), /1–4 Wörter/);
+});
+
+test('Vorgänger über eine Lücke wird als solcher benannt', () => {
+  const r = { themen: [], personen: [], orte: [], zusammenfassung: 'Früher.' };
+  const direkt = buildRueckblickPrompt(ENTRIES, { zeitraum: '2024-03', vorblick: { zeitraum: '2024-02', result: r } });
+  const luecke = buildRueckblickPrompt(ENTRIES, { zeitraum: '2024-03', vorblick: { zeitraum: '2023-11', result: r, luecke: true } });
+  assert.match(direkt, /unmittelbar vorangegangenen/);
+  assert.match(luecke, /Zeiträume ohne Rückblick/);
+  assert.doesNotMatch(luecke, /unmittelbar vorangegangenen/);
 });

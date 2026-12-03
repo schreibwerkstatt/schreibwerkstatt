@@ -80,6 +80,8 @@
                       :class="row.onTrack === false ? 'mystats-goals-forecast--behind' : (row.onTrack === true ? 'mystats-goals-forecast--ontrack' : '')"
                       x-show="row.forecastDate || row.forecastStalled"
                       x-text="myStatsForecastLabel(row)"></span>
+                <span class="mystats-goals-sub" x-show="row.forecastRange"
+                      x-text="myStatsForecastRangeLabel(row.forecastRange)"></span>
                 <span class="mystats-goals-sub" x-show="row.hasGoal && !row.reached && myStatsPaceLabel(row)"
                       x-text="myStatsPaceLabel(row)"></span>
                 <span class="mystats-goals-sub" x-show="row.requiredPerDay"
@@ -106,5 +108,7 @@
     <p class="mystats-overall-forecast" x-show="myStatsHasOverallForecast()"
        :class="myStatsOverallForecast().stalled ? 'mystats-overall-forecast--stalled' : ''"
        x-text="myStatsOverallForecastLabel()"></p>
+    <p class="mystats-goals-sub" x-show="myStatsHasOverallForecast() && myStatsOverallForecast().range"
+       x-text="myStatsForecastRangeLabel(myStatsOverallForecast().range)"></p>
   </div>
 </template>

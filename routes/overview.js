@@ -76,17 +76,25 @@ router.get('/:book_id', (req, res) => {
   const ctx = { bookId: req.bookId, email: sessionEmail(req), role: req.bookRole };
   const skip = new Set(String(req.query.skip || '').split(',').filter(Boolean));
   const parts = {};
+  // Dauer je Teil: alle Teile laufen synchron in diesem Request — die Log-Zeile
+  // zeigt bei grossen Büchern, welcher bremst.
+  const timings = [];
+  const t0 = performance.now();
   for (const part of PARTS) {
     if (skip.has(part.key)) continue;
     if (!hasMinRole(ctx.role, part.minRole)) { parts[part.key] = { forbidden: true }; continue; }
+    const start = performance.now();
     try {
       if (part.when && !part.when(ctx)) continue;
       parts[part.key] = { data: part.load(ctx) };
     } catch (e) {
       logger.error(`[overview] Teil ${part.key} fehlgeschlagen: ${e.message}`);
       parts[part.key] = { error: true };
+    } finally {
+      timings.push(`${part.key} ${Math.round(performance.now() - start)}ms`);
     }
   }
+  logger.info(`[overview] ${Math.round(performance.now() - t0)}ms (${timings.join(', ')})${skip.size ? ` skip=${[...skip].join(',')}` : ''}`);
   res.json({ parts });
 });
 

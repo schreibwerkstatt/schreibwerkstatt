@@ -210,3 +210,38 @@ test('Client bricht ab → Signal an semanticQuery feuert', async () => {
     semanticRetrieval.semanticQuery = origQ;
   }
 });
+
+test('Freitext, Endpunkt weg: Wortsuche-Treffer mit lexicalFallback statt 503', async () => {
+  const origQ = semanticRetrieval.semanticQuery;
+  semanticRetrieval.semanticQuery = async () => { throw new Error('connect ECONNREFUSED 10.0.0.5:8080'); };
+  db.prepare("UPDATE pages SET body_html = '<p>Der Leuchtturm stand am Kap.</p>' WHERE page_id = 930111").run();
+  require('../../lib/search').upsertPage(930111);
+  try {
+    const r = await get(`/search/semantic?book_id=${BOOK}&q=${encodeURIComponent('wo steht der Leuchtturm')}&kind=page`);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.lexicalFallback, true);
+    assert.deepEqual(r.json.hits.map(h => h.entity_id), [930111]);
+    assert.ok(!JSON.stringify(r.json).includes('10.0.0.5'));
+  } finally {
+    semanticRetrieval.semanticQuery = origQ;
+    require('../../lib/search').remove('page', 930111);
+  }
+});
+
+test('Freitext-Treffer: Ausschnitt um die passende Stelle, `jump` als Klartext ohne Escape', async () => {
+  const origQ = semanticRetrieval.semanticQuery;
+  const filler = 'Ein ruhiger Satz über das Wetter am Morgen. '.repeat(20);
+  const text = `${filler}Am Leuchtturm sagte Anna: "Komm & sieh." ${filler}`;
+  semanticRetrieval.semanticQuery = async () => ([{ kind: 'page', entity_id: 930111, chunk_ix: 0, text, score: 0.5, semScore: 0.5 }]);
+  try {
+    const r = await get(`/search/semantic?book_id=${BOOK}&q=Leuchtturm`);
+    assert.equal(r.status, 200);
+    const h = r.json.hits[0];
+    assert.match(h.snippet, /Leuchtturm/, 'Fenster um die Fundstelle, nicht der Passagen-Anfang');
+    assert.match(h.snippet, /&amp;/, 'Anzeige-Ausschnitt escapt');
+    assert.match(h.jump, /Komm & sieh/, 'Sprungtext unescapt');
+    assert.ok(!h.jump.startsWith('…'));
+  } finally {
+    semanticRetrieval.semanticQuery = origQ;
+  }
+});

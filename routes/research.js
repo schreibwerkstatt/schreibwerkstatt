@@ -31,6 +31,9 @@ const {
 } = require('../lib/research-validate');
 const { parseRestoreFields } = require('../lib/restore-fields');
 const logger = require('../logger');
+// Bedeutungs-Index nach Textänderung: entprellt wie beim Abschnitt-Speichern, der
+// Delta-Cache bettet nur das geänderte Fundstück neu ein.
+const { scheduleAutoIndex } = require('./jobs/embed-index');
 const { researchMediaRouter } = require('./research-media');
 const { interviewMediaRouter } = require('./interview');
 const { researchScrapeRouter } = require('./research-scrape');
@@ -349,6 +352,7 @@ router.post('/', jsonBody, async (req, res) => {
     bookId, userEmail, kind, title, body, source, urls, tags: b.tags, restore,
   });
   logger.info(`[research] ${restore ? 'restore' : 'create'} id=${id} kind=${kind}`);
+  scheduleAutoIndex(bookId);
   const item = emitItem(id);
   rememberIdempotent(req, 'POST /research', userEmail, item);
   res.json(item);
@@ -409,7 +413,7 @@ router.patch('/:id', jsonBody, (req, res) => {
   })();
   // Tags, Status, Art und Schalter stehen nicht im Volltext-Index — nur Text-
   // felder und URLs ziehen ihn nach.
-  if (reindex) searchIndex.upsertResearch(id);
+  if (reindex) { searchIndex.upsertResearch(id); scheduleAutoIndex(scope.bookId); }
   // Status loggt setItemsStatus; die zwei Schalter daneben hier.
   for (const flag of ['archived', 'pinned']) {
     if (typeof b[flag] !== 'undefined') logger.info(`[research] ${flag}=${b[flag] ? 1 : 0} id=${id}`);

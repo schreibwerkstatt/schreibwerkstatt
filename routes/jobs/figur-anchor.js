@@ -208,7 +208,7 @@ async function runFigurAnchorJob(jobId, bookId, userEmail) {
 // die Pruefung verursachte der Cron Kosten auf dem Buch fuer Nicht-Editoren und
 // legte Textausschnitte fuer jemanden ab, der das Buch nicht mehr lesen darf.
 const { db } = require('../../db/schema');
-const { getBookRole, hasMinRole } = require('../../db/book-access');
+const { hasBookRole } = require('../../db/book-access');
 async function anchorAllDraftFigures() {
   if (!embed.isEnabled()) {
     logger.info('Figur-Anchor (Cron): uebersprungen (kein Embedding-Backend).');
@@ -217,7 +217,7 @@ async function anchorAllDraftFigures() {
   const scopes = db.prepare('SELECT DISTINCT book_id, user_email FROM draft_figures').all();
   let enqueued = 0, skipped = 0;
   for (const { book_id, user_email } of scopes) {
-    if (!hasMinRole(getBookRole(book_id, user_email), 'editor')) { skipped++; continue; }
+    if (!hasBookRole(book_id, user_email, 'editor')) { skipped++; continue; }
     // Ohne fertigen Index würde der Lauf nur mit anchorNoIndex scheitern.
     if (!retrieval.indexReady(book_id)) { skipped++; continue; }
     if (findActiveJobId('figur-anchor', book_id, user_email)) { skipped++; continue; }

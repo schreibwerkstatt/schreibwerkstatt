@@ -2,7 +2,7 @@
 // Die Auswahl (welche Hunks, wie viel Verlauf) trifft der Job über
 // routes/jobs/chat/page-chat-context.js — hier steht nur der Wortlaut.
 
-import { formatPassage } from './chat-pre-context.js';
+import { formatPassage, passageStatusNote } from './chat-pre-context.js';
 import { _obj, _str, _num, _nullableEnum } from './schema-utils.js';
 
 const CLIP = 160;
@@ -194,14 +194,21 @@ export function formatPageChange(change) {
  * Frage aus ANDEREN Teilen des Buchs (aktuelle Seite ausgeschlossen). Rein lesend —
  * Vorschläge beziehen sich nur auf die aktuelle Seite, sonst zeigte `original` auf
  * Text, den es auf dieser Seite nicht gibt. Leer/null → '' (kein Block).
+ * `status` (book-chat-retrieval.js#preContextStatus): ist die Suche ausgefallen oder
+ * der Index unvollständig, steht der Block auch ohne Treffer mit diesem Hinweis da —
+ * sonst läse das Modell «kein Kontext» als «steht nirgends im Buch».
  * @param {Array<{kind:string,title:string,text:string}>} passages
  */
-export function buildPageChatBookContext(passages) {
+export function buildPageChatBookContext(passages, status = null) {
   const list = Array.isArray(passages) ? passages.filter(p => p && p.text) : [];
-  if (!list.length) return '';
+  const note = status && !status.disabled ? passageStatusNote(status, { tools: false }) : '';
+  if (!list.length && !note) return '';
+  const head = '=== KONTEXT AUS ANDEREN TEILEN DES BUCHS (nur lesend) ===';
+  if (!list.length) return [head, note].join('\n');
   const out = [
-    '=== KONTEXT AUS ANDEREN TEILEN DES BUCHS (nur lesend) ===',
+    head,
     '(Automatisch geholt: die semantisch nächsten Stellen zur Frage, nicht aus diesem Abschnitt; Ausschnitte können unvollständig sein. Nutze sie, um Bezüge zum übrigen Buch herzustellen — Figurenwissen, frühere Ereignisse, Widersprüche. Änderungsvorschläge (`vorschlaege`) beziehen sich AUSSCHLIESSLICH auf den aktuellen Abschnitt oben (`<abschnitt aktuell="ja">`); `original` nie aus einem `<abschnitt>` dieses Blocks nehmen.)',
+    ...(note ? [note] : []),
   ];
   for (const p of list) {
     out.push(formatPassage(p, { ids: false }), '');

@@ -339,6 +339,9 @@ export const ACTIONS = [
 //               Modul (z.B. kapitelReview, oder bewusst gesonderte Logik).
 //   `onReclick` – 'close' (default) schliesst die Karte beim 2. Klick;
 //                 'refresh' dispatcht `card:refresh` und lässt sie offen.
+//   `usageLabel` – i18n-Key fuer die Nutzungsmessung (Admin «Verhalten»), nur bei
+//                Karten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Sidebar);
+//                Admin-Karten nehmen `admin.title`. Siehe CARD_ONLY_USAGE.
 //   `refreshName` – Override für `card:refresh`-detail.name, falls die Sub-
 //                Komponente einen anderen Listener-Namen verwendet als der
 //                Karten-Key (z.B. key='figures' aber Sub hört auf 'figuren').
@@ -356,7 +359,7 @@ export const ACTIONS = [
 export const EXCLUSIVE_CARDS = [
   { key: 'bookOverview',   flag: 'showBookOverviewCard',   toggle: 'toggleBookOverviewCard',   onReclick: 'refresh', requiresBook: true, partial: 'bookoverview' },
   { key: 'bookReview',     flag: 'showBookReviewCard',     toggle: 'toggleBookReviewCard',     onReclick: 'refresh', partial: 'buchreview' },
-  { key: 'kapitelReview',  flag: 'showKapitelReviewCard',  toggle: 'toggleKapitelReviewCard',  bespoke: true, partial: 'kapitelreview' },
+  { key: 'kapitelReview',  flag: 'showKapitelReviewCard',  toggle: 'toggleKapitelReviewCard',  bespoke: true, usageLabel: 'kapitelReview.title', partial: 'kapitelreview' },
   { key: 'figures',        flag: 'showFiguresCard',        toggle: 'toggleFiguresCard',        onReclick: 'refresh', refreshName: 'figuren', partial: 'figuren', hiddenForBuchtyp: ['journalismus'] },
   { key: 'figurWerkstatt', flag: 'showFigurWerkstattCard', toggle: 'toggleFigurWerkstattCard', onReclick: 'refresh', requiresBook: true, partial: 'figur-werkstatt', hiddenForBuchtyp: ['journalismus', 'tagebuch'] },
   { key: 'szenen',         flag: 'showSzenenCard',         toggle: 'toggleSzenenCard',         onReclick: 'refresh', partial: 'szenen', hiddenForBuchtyp: ['journalismus', 'tagebuch'],
@@ -387,10 +390,10 @@ export const EXCLUSIVE_CARDS = [
   { key: 'erzaehlprofil',  flag: 'showErzaehlprofilCard',  toggle: 'toggleErzaehlprofilCard',  onReclick: 'refresh', partial: 'erzaehlprofil', requiresCloudModel: true, hiddenForBuchtyp: ['journalismus'] },
   { key: 'tagebuchRueckblick', flag: 'showTagebuchRueckblickCard', toggle: 'toggleTagebuchRueckblickCard', onReclick: 'refresh', requiresBook: true, requiresBuchtyp: 'tagebuch', partial: 'tagebuch-rueckblick' },
   { key: 'bookSettings',   flag: 'showBookSettingsCard',   toggle: 'toggleBookSettingsCard',   onReclick: 'close', partial: 'book-settings' },
-  { key: 'userSettings',   flag: 'showUserSettingsCard',   toggle: 'toggleUserSettingsCard',   onReclick: 'close', partial: 'user-settings' },
-  { key: 'myStats',        flag: 'showMyStatsCard',        toggle: 'toggleMyStatsCard',        onReclick: 'close', partial: 'my-stats' },
-  { key: 'myBooks',        flag: 'showMyBooksCard',        toggle: 'toggleMyBooksCard',        onReclick: 'refresh', partial: 'my-books' },
-  { key: 'autorenprofil',  flag: 'showAutorenprofilCard',  toggle: 'toggleAutorenprofilCard',  onReclick: 'refresh', partial: 'autorenprofil' },
+  { key: 'userSettings',   flag: 'showUserSettingsCard',   toggle: 'toggleUserSettingsCard',   onReclick: 'close', usageLabel: 'profile.title', partial: 'user-settings' },
+  { key: 'myStats',        flag: 'showMyStatsCard',        toggle: 'toggleMyStatsCard',        onReclick: 'close', usageLabel: 'mystats.title', partial: 'my-stats' },
+  { key: 'myBooks',        flag: 'showMyBooksCard',        toggle: 'toggleMyBooksCard',        onReclick: 'refresh', usageLabel: 'mybooks.title', partial: 'my-books' },
+  { key: 'autorenprofil',  flag: 'showAutorenprofilCard',  toggle: 'toggleAutorenprofilCard',  onReclick: 'refresh', usageLabel: 'autorenprofil.title', partial: 'autorenprofil' },
   { key: 'adminUsers',     flag: 'showAdminUsersCard',     toggle: 'toggleAdminUsersCard',     onReclick: 'close', partial: 'admin-users',
     admin: { slug: 'users', label: 'admin.home.usersLabel', title: 'admin.users.title', desc: 'tile.adminUsers.desc' } },
   { key: 'adminSettings',  flag: 'showAdminSettingsCard',  toggle: 'toggleAdminSettingsCard',  onReclick: 'close', partial: 'admin-settings',
@@ -432,6 +435,15 @@ export const EXCLUSIVE_CARDS = [
 // Karten-Toggle (_toggleCardGeneric) lesen ausschliesslich diese Liste — eine
 // neue Admin-Karte bekommt hier ihr `admin`-Feld, sonst nirgends etwas.
 export const ADMIN_CARDS = EXCLUSIVE_CARDS.filter(c => c.admin);
+
+// Hauptkarten ohne Palette-Eintrag in FEATURES (Avatar-Menu, Sidebar, Admin):
+// die Nutzungsmessung zaehlt auch sie (`card.open`/`card.close`), sie landen
+// aber nicht in der Recency-Liste der Palette. Server-Allowlist:
+// CARD_ONLY_KEYS in routes/usage.js (gegated in registry-sync.test.mjs).
+const _featureFlags = new Set(FEATURES.map(f => f.flag).filter(Boolean));
+export const CARD_ONLY_USAGE = EXCLUSIVE_CARDS
+  .filter(c => !_featureFlags.has(c.flag))
+  .map(c => ({ key: c.key, flag: c.flag, labelKey: c.usageLabel || c.admin?.title || null }));
 
 // Gruppen in Anzeige-Reihenfolge (Palette-Sektionen, Hilfe-Katalog).
 // `analysis` = Statistik & Analyse: messende Buch-Auswertungen ohne KI-Urteil

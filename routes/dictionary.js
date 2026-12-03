@@ -13,19 +13,18 @@ const logger = require('../logger');
 const dict = require('../db/user-dictionary');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
+const { setContext } = require('../lib/log-context');
 
 const router = express.Router();
 const WORD_MAX = 80;
 
 router.get('/', (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   res.json({ entries: dict.listForUser(userEmail) });
 });
 
 router.post('/', express.json({ limit: '4kb' }), (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const body = req.body || {};
   const word = typeof body.word === 'string' ? body.word.trim() : '';
   if (!word || word.length > WORD_MAX) {
@@ -47,13 +46,15 @@ router.post('/', express.json({ limit: '4kb' }), (req, res) => {
 
 router.delete('/', express.json({ limit: '4kb' }), (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const body = req.body || {};
   const word = typeof body.word === 'string' ? body.word.trim() : '';
   if (!word) return res.status(400).json({ error_code: 'WORT_REQUIRED' });
   const bookId = toIntId(body.bookId) || 0;
   const lang = typeof body.lang === 'string' && body.lang.trim() ? body.lang.trim() : '*';
-  if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
+  // Kein Buch-Guard: gelöscht wird nur eine EIGENE Zeile (user_email im WHERE).
+  // Ein Guard sperrte die Einträge eines Buchs, aus dem der User entfernt wurde,
+  // für immer — sie stünden weiter im Profil, ohne Weg sie loszuwerden.
+  if (bookId) setContext({ book: bookId });
   const changes = dict.remove(userEmail, { word, bookId, lang });
   logger.child({ job: 'lt-dict', user: userEmail, book: bookId || '-' }).info(`remove "${word}" lang=${lang} removed=${changes}`);
   res.json({ ok: true, removed: changes });

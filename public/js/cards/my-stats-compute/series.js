@@ -189,3 +189,27 @@ export function autoGranularity(spanDays) {
   if (d <= AUTO_GRAN_WEEK_MAX) return 'week';
   return 'month';
 }
+
+// Snapshot-Historie plus ein Live-Punkt fuer heute: der Nacht-Snapshot von
+// heute existiert noch nicht, die Inhalts-Linie endete sonst gestern. Je Buch
+// aus `booksDetail` (Live-Stand page_stats) eine Zeile mit `recorded_at = today`;
+// Felder ohne Live-Wert (Wortformen, Kapitel, Lesbarkeit, Import-Zaehler)
+// traegt sie aus dem juengsten Snapshot des Buchs weiter. Eine schon
+// vorhandene heutige Zeile (Import-Sync) ersetzt sie — live ist frischer.
+// Buecher ohne Inhalt und ohne Snapshot bleiben draussen.
+export function withLiveToday(historyRows, booksDetail, todayIso) {
+  const rows = Array.isArray(historyRows) ? historyRows : [];
+  if (!Array.isArray(booksDetail) || !booksDetail.length || !todayIso) return rows;
+  const latest = latestSnapshotPerBook(rows.filter(r => r.recorded_at < todayIso));
+  const live = [];
+  for (const b of booksDetail) {
+    const prev = latest.get(b.book_id);
+    const chars = Number(b.chars) || 0;
+    if (!prev && chars <= 0) continue;
+    live.push({ ...(prev || {}), book_id: b.book_id, recorded_at: todayIso,
+      chars, words: Number(b.words) || 0, page_count: Number(b.pages) || 0, live: true });
+  }
+  if (!live.length) return rows;
+  const liveIds = new Set(live.map(r => r.book_id));
+  return [...rows.filter(r => !(r.recorded_at === todayIso && liveIds.has(r.book_id))), ...live];
+}

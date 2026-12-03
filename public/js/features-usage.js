@@ -6,7 +6,7 @@
 // DEFAULT_RECENT_KEYS zurück. Die Liste wird ausschliesslich von der
 // Command-Palette gelesen (Section „Zuletzt"). Hero-Trigger ruft openPalette().
 
-import { FEATURES, DEFAULT_RECENT_KEYS, featureByKey } from './cards/feature-registry.js';
+import { FEATURES, CARD_ONLY_USAGE, DEFAULT_RECENT_KEYS, featureByKey } from './cards/feature-registry.js';
 import { fetchJson } from './utils.js';
 import { loadToken } from './cards/book-guard.js';
 import { EVT } from './events.js';
@@ -50,14 +50,18 @@ export const featuresUsageMethods = {
     if (this._featureUsageWatchersInstalled) return;
     this._featureUsageWatchersInstalled = true;
 
-    for (const f of FEATURES) {
-      const flag = f.flag;
-      const key = f.key;
+    // Palette-Karten (FEATURES) plus Karten ohne Palette-Eintrag (Avatar-Menu,
+    // Sidebar, Admin): letztere zaehlen in der Messung, nicht in der Recency-Liste.
+    const tracked = [
+      ...FEATURES.map(f => ({ key: f.key, flag: f.flag, cardOnly: false })),
+      ...CARD_ONLY_USAGE.map(c => ({ key: c.key, flag: c.flag, cardOnly: true })),
+    ];
+    for (const { key, flag, cardOnly } of tracked) {
       // $watch liefert (newVal, oldVal) — false→true ist Öffnen.
       // true→false schliesst die Sitzung mit sichtbarer Dauer (`card.close`).
       this.$watch(flag, (val, old) => {
         if (val && !old) {
-          this._trackFeatureUsage(key);
+          this._trackFeatureUsage(key, { cardOnly });
           _openCards.set(key, { since: visibleClock(), bookId: this.$store.nav?.selectedBookId || null });
         } else if (!val && old) {
           this._closeCardSession(key);
@@ -80,7 +84,7 @@ export const featuresUsageMethods = {
     });
     window.addEventListener('pageshow', (e) => {
       if (!e.persisted) return;
-      for (const f of FEATURES) {
+      for (const f of [...FEATURES, ...CARD_ONLY_USAGE]) {
         if (this[f.flag] && !_openCards.has(f.key)) _openCards.set(f.key, { since: visibleClock(), bookId: this.$store.nav?.selectedBookId || null });
       }
     });
@@ -170,7 +174,7 @@ export const featuresUsageMethods = {
     window.addEventListener('pageshow', (e) => { if (e.persisted) switchTo(this._activeEditor()); });
   },
 
-  async _trackFeatureUsage(key) {
+  async _trackFeatureUsage(key, { cardOnly = false } = {}) {
     // Quelle (z.B. 'palette') nur, wenn sie zu genau dieser Oeffnung gehoert.
     const pending = _pendingUsageSource;
     _pendingUsageSource = null;
@@ -185,8 +189,9 @@ export const featuresUsageMethods = {
     } catch (e) {
       // Tracking ist Best-Effort, niemals UI blockieren.
     }
-    // Liste lokal sofort umsortieren (kein Roundtrip nötig).
-    this._bumpRecentFeatureKey(key);
+    // Liste lokal sofort umsortieren (kein Roundtrip nötig). Karten ohne
+    // Palette-Eintrag gehoeren nicht in die «Zuletzt»-Liste.
+    if (!cardOnly) this._bumpRecentFeatureKey(key);
   },
 
   // Custom-Event an die Reichweitenmessung (Plausible). No-op, solange Analytics

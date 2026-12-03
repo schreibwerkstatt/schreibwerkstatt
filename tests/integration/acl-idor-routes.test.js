@@ -13,6 +13,8 @@
 //   - PATCH/DELETE /share/api/comments/:id — nur der Link-Owner
 //   - GET  /jobs/:id           — fremde Jobs antworten wie unbekannte (404),
 //     entzogener Buchzugriff → 403
+//   - GET  /openthesaurus/synonyms — fremdes Buch → 403 ohne Anfrage nach
+//     aussen; Ausfall von OpenThesaurus → 502 statt leerer Liste
 //
 // Fährt die echten Router unter Express hoch; die Fake-Session liefert den User.
 
@@ -56,6 +58,7 @@ function startServer() {
     app.use('/content', require('../../routes/content'));
     app.use('/plot', require('../../routes/plot'));
     app.use('/ideen', require('../../routes/ideen'));
+    app.use(require('../../routes/proxies').router);
     const share = express.Router();
     require('../../routes/share/api').register(share);
     app.use('/share', share);
@@ -535,4 +538,40 @@ test('GET /chat/sessions/:page_id: ohne Buchzugriff 403 — auch für eigene Ses
   assert.equal((await api('GET', `/chat/sessions/${FOREIGN_PAGE}`)).status, 403);
   assert.equal((await api('GET', '/chat/sessions/999999')).status, 404);
   assert.equal((await api('GET', '/chat/sessions/abc')).status, 400);
+});
+
+// ── OpenThesaurus-Proxy ─────────────────────────────────────────────────────
+
+// Fängt nur Anfragen an openthesaurus.de ab; die Test-Requests an den lokalen
+// Server laufen über denselben globalen fetch weiter.
+async function withThesaurusStub(status, fn) {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith('https://www.openthesaurus.de/')) {
+      calls.push(String(url));
+      return new Response('{}', { status, headers: { 'content-type': 'application/json' } });
+    }
+    return realFetch(url, opts);
+  };
+  require('../../lib/openthesaurus')._resetCache();
+  try { return await fn(calls); } finally { globalThis.fetch = realFetch; }
+}
+
+test('GET /openthesaurus/synonyms: fremdes Buch → 403, keine Anfrage an OpenThesaurus', async () => {
+  await withThesaurusStub(200, async (calls) => {
+    const r = await api('GET', `/openthesaurus/synonyms?word=Haus&book_id=${FOREIGN_BOOK}`);
+    assert.equal(r.status, 403);
+    assert.equal(r.json.error_code, 'NO_BOOK_ACCESS');
+    assert.equal(calls.length, 0);
+  });
+});
+
+test('GET /openthesaurus/synonyms: Ausfall von OpenThesaurus → 502 THESAURUS_UNAVAILABLE', async () => {
+  await withThesaurusStub(503, async (calls) => {
+    const r = await api('GET', `/openthesaurus/synonyms?word=Haus&book_id=${MY_BOOK}`);
+    assert.equal(r.status, 502);
+    assert.equal(r.json.error_code, 'THESAURUS_UNAVAILABLE');
+    assert.equal(calls.length, 1);
+  });
 });

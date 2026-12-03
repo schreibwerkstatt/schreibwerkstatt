@@ -2,7 +2,7 @@
 // Methoden werden in Alpine.data('userSettingsCard') gespreadet;
 // Root-Zugriffe via window.__app.
 
-import { fetchJson, sendJson, fmtBytes, localeTag, configureLocaleRegion } from './utils.js';
+import { fetchJson, sendJson, fmtBytes, localeTag, configureLocaleRegion, effectiveRegion } from './utils.js';
 import { tFetchError } from './i18n.js';
 
 // Protokollwert von DELETE /me/account. Bewusst NICHT lokalisiert und bewusst
@@ -15,7 +15,8 @@ export const userSettingsMethods = {
     this.userSettingsLoading = true;
     try {
       const data = await fetchJson('/me/settings');
-      this.userSettingsProfile          = { email: data.email, name: data.display_name, created_at: data.created_at, last_login_at: data.last_login_at };
+      this.userSettingsProfile          = { email: data.email, name: data.display_name, created_at: data.created_at, last_login_at: data.last_login_at, nameEditable: !!data.display_name_editable };
+      this.userSettingsDisplayName      = data.display_name || '';
       this.userSettingsDefaultLanguage  = data.default_language  || '';
       this.userSettingsDefaultRegion    = data.default_region    || '';
       this.userSettingsDefaultBuchtyp   = data.default_buchtyp   || '';
@@ -24,6 +25,7 @@ export const userSettingsMethods = {
       this._markGeneralClean();
     } catch (e) {
       console.error('[user-settings] Laden fehlgeschlagen:', e);
+      this.userSettingsError = window.__app.t('profile.loadFailed', { msg: tFetchError(e) });
     } finally {
       this.userSettingsLoading = false;
     }
@@ -33,8 +35,13 @@ export const userSettingsMethods = {
     this.userSettingsSaving = true;
     this.userSettingsSaved  = false;
     this.userSettingsError  = '';
+    // Anzeigename nur bei lokalen Konten und nur, wenn geändert (Server: 403
+    // für OIDC-Konten, deren Name jede Anmeldung überschreibt).
+    const nameChanged = !!this.userSettingsProfile?.nameEditable
+      && (this.userSettingsDisplayName || '').trim() !== (this.userSettingsProfile?.name || '');
     try {
-      await sendJson('/me/settings', 'PATCH', {
+      const data = await sendJson('/me/settings', 'PATCH', {
+        ...(nameChanged ? { display_name: (this.userSettingsDisplayName || '').trim() } : {}),
         default_language:  this.userSettingsDefaultLanguage  || null,
         default_region:    this.userSettingsDefaultRegion    || null,
         default_buchtyp:   this.userSettingsDefaultBuchtyp   || null,
@@ -42,11 +49,18 @@ export const userSettingsMethods = {
         daily_goal_minutes: Math.max(0, Math.min(1440, Math.round(Number(this.userSettingsDailyGoal) || 0))),
       });
       window.__app.focusGranularity = this.userSettingsFocusGranularity || 'paragraph';
-      const region = this.userSettingsDefaultRegion || (Alpine.store('shell').uiLocale === 'en' ? 'US' : 'CH');
-      Alpine.store('shell').defaultRegion = region;
+      if (nameChanged && data?.display_name) {
+        this.userSettingsProfile = { ...this.userSettingsProfile, name: data.display_name };
+        this.userSettingsDisplayName = data.display_name;
+        const cu = Alpine.store('session').currentUser;
+        if (cu) cu.name = data.display_name;
+      }
+      // Roh-Wert an configureLocaleRegion (leer = aus der Sprache ableiten),
+      // abgeleitet nur im Store — sonst friert die Ableitung beim Sprachwechsel ein.
+      configureLocaleRegion(this.userSettingsDefaultRegion || '');
+      Alpine.store('shell').defaultRegion = effectiveRegion(Alpine.store('shell').uiLocale);
       Alpine.store('shell').defaultBuchtyp = this.userSettingsDefaultBuchtyp || '';
       Alpine.store('shell').defaultBookLanguage = this.userSettingsDefaultLanguage || '';
-      configureLocaleRegion(region);
       document.documentElement.setAttribute('lang', localeTag(Alpine.store('shell').uiLocale));
       this._markGeneralClean();
       this.userSettingsSaved = true;
@@ -67,6 +81,7 @@ export const userSettingsMethods = {
   // Öffnen ohnehin neu vom Server.
   _generalSnapshot() {
     return JSON.stringify([
+      (this.userSettingsDisplayName || '').trim(),
       this.userSettingsDefaultLanguage || '', this.userSettingsDefaultRegion || '',
       this.userSettingsDefaultBuchtyp || '', this.userSettingsFocusGranularity || 'paragraph',
       Math.round(Number(this.userSettingsDailyGoal) || 0),
@@ -81,6 +96,18 @@ export const userSettingsMethods = {
 
   userSettingsSaveDisabled() {
     return this.userSettingsSaving || this.userSettingsLoading || !this.userSettingsDirty();
+  },
+
+  // Cmd/Ctrl+S der Karte: auf «KI-Zugang» speichert es dessen Formular (eigener
+  // Knopf, gleiche Bedingung wie dort: freigegeben + nicht beschäftigt), sonst
+  // «Allgemein» — dessen Knopf ist auf jedem Reiter erreichbar, solange etwas
+  // offen ist.
+  userSettingsSaveShortcut() {
+    if (this.userSettingsTab === 'ai') {
+      if (this.aiAccessEnabled && !this.aiAccessBusy) return this.aiAccessSave();
+      return;
+    }
+    if (!this.userSettingsSaveDisabled()) return this.saveUserSettings();
   },
 
   async _settleUnsavedGeneral() {
@@ -104,15 +131,26 @@ export const userSettingsMethods = {
     return this._settling;
   },
 
+  // Sprachwechsel der Vorgabe: Region auf den Default der Sprache, Buchtyp nur
+  // verwerfen, wenn es ihn in der neuen Sprache nicht gibt.
+  onUserSettingsDefaultLanguageChange(lang) {
+    this.userSettingsDefaultRegion = lang === 'de' ? 'CH' : (lang === 'en' ? 'US' : '');
+    const bt = this.userSettingsDefaultBuchtyp;
+    // Sprache explizit: x-model zieht den neuen Wert evtl. erst nach dem Event nach.
+    if (bt && !this.userSettingsBuchtypOptions(lang).some(o => o.value === bt)) {
+      this.userSettingsDefaultBuchtyp = '';
+    }
+  },
+
   /** Buchtyp-Liste abhängig von der gewählten Default-Sprache (fallback: de). */
-  userSettingsBuchtypen() {
-    const lang = this.userSettingsDefaultLanguage || 'de';
+  userSettingsBuchtypen(language = this.userSettingsDefaultLanguage) {
+    const lang = language || 'de';
     const typen = Alpine.store('shell').promptConfig?.buchtypen?.[lang] || {};
     return Object.entries(typen).map(([key, val]) => ({ key, label: val.label }));
   },
 
-  userSettingsBuchtypOptions() {
-    return this.userSettingsBuchtypen().map(t => ({ value: t.key, label: t.label }));
+  userSettingsBuchtypOptions(language = this.userSettingsDefaultLanguage) {
+    return this.userSettingsBuchtypen(language).map(t => ({ value: t.key, label: t.label }));
   },
 
   userSettingsUiLangOptions() {

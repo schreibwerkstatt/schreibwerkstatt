@@ -89,7 +89,10 @@ router.get('/evidence', async (req, res) => {
       hits.push({
         source_id: h.source_id,
         snippet: String(h.text || '').slice(0, SNIPPET_CHARS),
-        score: Math.round(h.score * 1000) / 1000,
+        // Roher Cosinus (0–1), die Karte zeigt ihn als Prozent. `score` wechselt je
+        // nach aktiver Stufe die Skala (Cross-Encoder-Wert, bei rohen Logits weit
+        // über 1 oder negativ; ungeprüft angehängte Treffer 0).
+        score: Math.round((h.semScore ?? h.score) * 1000) / 1000,
         linked: isSourceLinked(bookId, h.source_id),
         source: src,
       });

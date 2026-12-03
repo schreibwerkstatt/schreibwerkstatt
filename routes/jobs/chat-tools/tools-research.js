@@ -15,7 +15,7 @@ const {
   listResearchItemsFiltered, researchTagsByItem, researchUrlsByItem, getResearchItemForRead,
   getResearchItemTitleInBook, researchItemMeta, listBookEntityRows,
 } = require('../../../db/book-chat/research');
-const { toolHint, clampInt, assertScope, invalidEnum } = require('./shared');
+const { toolHint, clampInt, assertScope, invalidEnum, relevanceFields, semanticIndexStatus, indexIncompleteFields } = require('./shared');
 
 // FTS-Vorfilter weit fassen (wie das Board), dann auf ITEM_LIST_MAX kappen.
 const FTS_LIMIT = 500;
@@ -174,29 +174,35 @@ async function tool_search_research_passages(input, ctx) {
       const row = getResearchItemTitleInBook(itemId, ctx.bookId);
       if (!row) return { error: 'Eintrag nicht gefunden.', errorKey: 'chat.toolError.notFound' };
       const passages = await semanticRetrieval.passagesInEntity('research', itemId, q, { topK, signal: ctx.jobSignal });
+      // Relevanz wie in search_similar: Rang + roher Cosinus (eine Skala in beiden Modi).
       return {
         item_id: itemId, title: row.title || '', q,
-        passages: passages.map(p => ({ passage: _snip(p.text, PASSAGE_MAX), score: Math.round(p.score * 1000) / 1000 })),
+        passages: passages.map((p, i) => ({ passage: _snip(p.text, PASSAGE_MAX), ...relevanceFields({ semScore: p.score }, i + 1) })),
         count: passages.length,
         ...(passages.length ? {} : { hinweis: 'Keine Passage im Index — ist der Eintrag schon indexiert?' }),
       };
     }
 
     const hits = await semanticRetrieval.semanticQuery(ctx.bookId, q, { kinds: ['research'], topK, signal: ctx.jobSignal });
-    if (!hits.length) return { q, results: [], count: 0 };
+    // Index-Stand: neue/geänderte Einträge seit dem letzten Lauf fehlen im Index —
+    // eine leere Liste hiesse sonst «nichts im Archiv».
+    const incomplete = indexIncompleteFields(await semanticIndexStatus(ctx.bookId, { kinds: ['research'] }), ctx, ['list_research_items']);
+    if (!hits.length) return { q, results: [], count: 0, ...incomplete };
     const meta = researchItemMeta(ctx.bookId, hits.map(h => h.entity_id));
     const results = hits
       .filter(h => meta.has(h.entity_id))   // Fremdbuch-/Geister-Chunk überspringen
-      .map(h => {
+      .map((h, i) => {
         const m = meta.get(h.entity_id);
         return {
           item_id: h.entity_id, kind: m.kind, title: m.title || '',
           ...(m.doc_name ? { doc_name: m.doc_name } : {}),
           passage: _snip(h.text, PASSAGE_MAX),
-          score: Math.round(h.score * 1000) / 1000,
+          // Rang + roher Cosinus statt des stufenabhängigen `score` (RRF ~0.016 sähe
+          // irrelevant aus, ein Rerank-Logit hätte eine andere Skala).
+          ...relevanceFields(h, i + 1),
         };
       });
-    return { q, results, count: results.length };
+    return { q, results, count: results.length, ...incomplete };
   } catch (e) {
     // Abbruch des Jobs ist kein Werkzeug-Fehler: weiterwerfen, sonst rechnet der
     // Loop mit einem {error} weiter, obwohl der User gestoppt hat.

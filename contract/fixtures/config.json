@@ -7,7 +7,7 @@
   "status": 200,
   "response": {
     "clientContract": {
-      "api": 8,
+      "api": 9,
       "editorApi": 1
     },
     "languagetool": {

@@ -66,8 +66,8 @@ export function importedTotals(historyRows) {
  *    das Ergebnis ebenfalls `approximated`.
  *  - Importe zaehlen nicht: alle Staende ohne den Import-Zaehler (valuesOfSnap).
  *
- * Netto: Loeschungen machen den Wert negativ; Importe und Beitraege von
- * Co-Autor:innen zaehlen mit (es ist die Bestandsdifferenz, keine Tipp-Messung).
+ * Netto: Loeschungen machen den Wert negativ; Beitraege von Co-Autor:innen
+ * zaehlen mit (es ist die Bestandsdifferenz, keine Tipp-Messung), Importe nicht.
  *
  * @param {Array} historyRows  book_stats_history-Rows
  * @param {string|null} fromIso

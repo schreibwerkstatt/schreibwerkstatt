@@ -4,6 +4,7 @@
 import { bindScrollFade } from '../scroll-fade.js';
 import { lsGet, lsSet, lsRemove } from '../safe-storage.js';
 import { bindColumnResize } from '../column-resize.js';
+import { persistPref } from './pending-prefs.js';
 
 export const appChromeMethods = {
   // ── Theme (Hell/Dunkel/Auto) ─────────────────────────────────────────────
@@ -18,11 +19,10 @@ export const appChromeMethods = {
     this.$store.shell.themePref = pref;
     try { lsSet('theme', this.$store.shell.themePref); } catch (e) {}
     this._applyTheme();
-    fetch('/me/settings', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ theme: this.$store.shell.themePref }),
-    }).catch(e => console.error('[theme] Persist fehlgeschlagen:', e));
+    // Scheitert der PATCH, bleibt der Wert ausstehend und gewinnt beim nächsten
+    // Boot gegen den Serverwert (pending-prefs.js).
+    persistPref(this.$store.session.currentUser?.email, 'theme', pref)
+      .then(ok => { if (!ok) console.warn('[theme] Persist fehlgeschlagen, später erneut'); });
   },
   // Logout: SW-Caches dropen, bevor der Browser zum Login redirected. Sonst
   // liefert die SWR-Strategie nach Re-Login kurz noch /api/* + /config des

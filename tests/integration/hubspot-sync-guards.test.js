@@ -276,3 +276,35 @@ test('Push: CTA mitten im Text sperrt weiterhin', async () => {
   assert.match(String(job.error || ''), /HUBSPOT_UNSUPPORTED_BLOCKS/);
   assert.equal(mock.state.updated.length, 0);
 });
+
+// ── Geloescht ≠ 404 ──────────────────────────────────────────────────────────
+// HubSpot antwortet auf `GET …/posts/{id}` fuer einen fehlenden Beitrag mit einer
+// leeren 404 — wie auf einen falschen Pfad. Nur die 404 des Entwurfs-Endpunkts
+// (`"errorType":"NOT_FOUND"`) belegt „geloescht".
+
+test('Abgleich: leere 404 (Pfad weg) entfernt keinen Link', async () => {
+  const BOOK = 320;
+  const { page } = await pushedPage(BOOK);
+  mock.state.routeGone = true;
+  await reconcileJob(BOOK);
+  assert.ok(hubspot.getLinkByPage(page.id), 'Link muss bleiben');
+});
+
+test('Push: leere 404 in der Vorab-Pruefung entfernt keinen Link und legt keinen Post an', async () => {
+  const BOOK = 321;
+  const { page, contentStore } = await pushedPage(BOOK);
+  await contentStore.savePage(page.id, { html: '<p>Neu</p>' }, null);
+  const createdBefore = mock.state.created.length;
+  mock.state.routeGone = true;
+  await pushJob(BOOK, [page.id]);
+  assert.ok(hubspot.getLinkByPage(page.id), 'Link muss bleiben');
+  assert.equal(mock.state.created.length, createdBefore, 'kein zweiter Post');
+});
+
+test('Abgleich: geloeschter Beitrag (Entwurf NOT_FOUND) entfernt den Link weiterhin', async () => {
+  const BOOK = 322;
+  const { page, postId } = await pushedPage(BOOK);
+  mock.deletePost(postId);
+  await reconcileJob(BOOK);
+  assert.equal(hubspot.getLinkByPage(page.id), null);
+});

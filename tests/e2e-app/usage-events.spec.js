@@ -51,6 +51,27 @@ test('Karte schliessen meldet card.close mit Dauer', async ({ page }) => {
   expect(Number.isInteger(seen.find(e => e.event === 'card.close').meta.durationSec)).toBe(true);
 });
 
+test('Avatar-Karten ohne Palette-Eintrag zaehlen als card.open/close, ohne Zuletzt-Liste', async ({ page }) => {
+  const seen = eventsOf(page);
+  const tracked = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/usage/track') tracked.push(JSON.parse(r.postData() || '{}'));
+  });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await bootApp(page);
+  await page.evaluate(() => window.__app.toggleMyStatsCard());
+  await expect(page.locator('.card--mystats')).toBeVisible();
+  await expect.poll(() => tracked.map(t => t.key)).toContain('myStats');
+  const res = await page.evaluate(() => fetch('/usage/track', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: 'userSettings' }) }).then(r => r.status));
+  expect(res).toBe(200);
+  await page.evaluate(() => window.__app.toggleUserSettingsCard());
+  await expect.poll(() => seen.filter(e => e.event === 'card.close').map(e => e.meta.feature)).toContain('myStats');
+  expect(await page.evaluate(() => window.__app.recentFeatureKeys)).not.toContain('myStats');
+  expect(errors).toEqual([]);
+});
+
 test('Werkzeuge am Abschnitt: Leiste und Befundliste melden panel.open/close, Abschnitt einen page.view', async ({ page }) => {
   const seen = eventsOf(page);
   await bootApp(page);

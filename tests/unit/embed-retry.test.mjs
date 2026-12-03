@@ -80,3 +80,18 @@ test('_withRetry: AbortError wird nie wiederholt', async () => {
   );
   assert.equal(calls, 1);
 });
+
+test('Index-Backoff wächst bis zum Deckel und überbrückt einen Container-Neustart (~80 s)', () => {
+  const { _indexDelayMs } = require('../../lib/embed.js');
+  assert.deepEqual([1, 2, 3, 4].map(_indexDelayMs), [2000, 6000, 18000, 54000]);
+  assert.equal(_indexDelayMs(9), 60000);
+  assert.ok([1, 2, 3, 4].reduce((a, n) => a + _indexDelayMs(n), 0) >= 60000);
+});
+
+test('_withRetry: delayMs wird je Versuch gefragt', async () => {
+  const asked = [];
+  let calls = 0;
+  await _withRetry(async () => { if (++calls < 3) throw retriable('blip'); return 1; },
+    { retries: 4, delayMs: (n) => { asked.push(n); return 1; } });
+  assert.deepEqual(asked, [1, 2]);
+});

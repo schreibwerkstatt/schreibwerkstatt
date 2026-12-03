@@ -40,6 +40,8 @@ const serve = (db, port) =>
 
 module.exports = {
   testDir: './tests/e2e-app',
+  // Maschinenweiter Deckel auf gleichzeitige Playwright-Laeufe (Sitzungen + Projekte).
+  globalSetup: require.resolve('./scripts/pw-slot.js'),
   testMatch: '**/*.spec.js',
   outputDir: SHARD ? `./test-results/app${SUFFIX}` : undefined,
   fullyParallel: false,

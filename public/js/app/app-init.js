@@ -2,7 +2,8 @@
 // destroy() (Teardown). Als Methoden-Modul in die Root gespreadet (app.js);
 // `this` ist zur Laufzeit die fertige Root-Komponente, daher greifen alle
 // gespreadeten Methoden/Getter/State-Felder ganz normal.
-import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocaleRegion, localeTag } from '../utils.js';
+import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocaleRegion, effectiveRegion, localeTag } from '../utils.js';
+import { pendingPrefs, flushPendingPrefs } from './pending-prefs.js';
 import { configurePrompts } from '../prompts.js';
 import { watchFilterScopes } from '../filter-persist.js';
 import { configureI18n, getSupportedLocales, setUnitTerm } from '../i18n.js';
@@ -11,7 +12,7 @@ import { setupSpellcheckDispatch } from '../cards/editor-spellcheck/dispatch.js'
 import { FILTER_SCOPES } from './app-view.js';
 import { EVT } from '../events.js';
 import { reconcileSessionCaches } from './boot/session-change.js';
-import { isOffline, onConnectivityChange } from './boot/reachability.js';
+import { isOffline, onConnectivityChange, onReconnect } from './boot/reachability.js';
 import { installContentUpdatedBridge } from './boot/content-updated.js';
 import { setDraftOwner, whenDraftsReady } from '../editor/draft-storage.js';
 import { setIdeenQueueOwner } from '../repo/ideen-queue.js';
@@ -203,13 +204,17 @@ export const appInitMethods = {
     }
 
     try {
-      const preferred = cfg.userSettings?.locale || browserLoc || 'de';
+      // Ausstehende Theme-/Sprachwahl (PATCH gescheitert) gewinnt gegen den
+      // Serverwert und wird unten erneut geschickt (pending-prefs.js).
+      const pending = pendingPrefs(cfg.user?.email);
+      const preferred = pending.locale || cfg.userSettings?.locale || browserLoc || 'de';
       const locale = supported.includes(preferred) ? preferred : 'de';
-      const region = cfg.userSettings?.default_region || (locale === 'en' ? 'US' : 'CH');
-      this.$store.shell.defaultRegion = region;
+      // Roh-Wert an configureLocaleRegion: leer = aus der Sprache ableiten,
+      // auch nach jedem späteren Sprachwechsel. Abgeleitet nur im Store.
+      configureLocaleRegion(cfg.userSettings?.default_region || '');
+      this.$store.shell.defaultRegion = effectiveRegion(locale);
       this.$store.shell.defaultBuchtyp = cfg.userSettings?.default_buchtyp || '';
       this.$store.shell.defaultBookLanguage = cfg.userSettings?.default_language || '';
-      configureLocaleRegion(region);
       if (locale !== this.$store.shell.uiLocale) {
         await configureI18n(locale);
         this.$store.shell.uiLocale = locale;
@@ -247,10 +252,16 @@ export const appInitMethods = {
       if (cfg.user) this._loadOnboardingWelcome?.();
       this.$store.session.devMode = !!cfg.devMode;
       this.$store.shell.promptConfig = cfg.promptConfig || {};
-      if (cfg.userSettings?.theme && cfg.userSettings.theme !== this.$store.shell.themePref) {
-        this.$store.shell.themePref = cfg.userSettings.theme;
+      const themeWanted = pending.theme || cfg.userSettings?.theme;
+      if (themeWanted && themeWanted !== this.$store.shell.themePref) {
+        this.$store.shell.themePref = themeWanted;
         try { localStorage.setItem('theme', this.$store.shell.themePref); } catch (e) {}
         this._applyTheme();
+      }
+      if (cfg.user) {
+        const email = cfg.user.email;
+        flushPendingPrefs(email);
+        onReconnect(() => flushPendingPrefs(email));
       }
       const fg = cfg.userSettings?.focus_granularity;
       if (fg === 'paragraph' || fg === 'sentence' || fg === 'window-3' || fg === 'typewriter-only') {

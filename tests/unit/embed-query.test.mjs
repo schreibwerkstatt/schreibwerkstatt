@@ -12,6 +12,8 @@ useTmpDb('embed-query');
 const require = createRequire(import.meta.url);
 const appSettings = require('../../lib/app-settings.js');
 const embed = require('../../lib/embed.js');
+// Index-Backoff (2 s · 6 s …) auf Millisekunden kürzen — gemessen wird die Zahl der Versuche, nicht die Wartezeit.
+embed._setIndexRetryBaseMs(1);
 
 appSettings.set('embed.enabled', true);
 appSettings.set('embed.host', 'http://embed.invalid');

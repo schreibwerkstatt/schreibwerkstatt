@@ -36,8 +36,10 @@ export async function activateSearchHit(root, hit) {
     return;
   }
   switch (hit.kind) {
+    // `jump`: Klartext-Fenster eines semantischen Treffers (routes/search.js) — der
+    // escapte Anzeige-Ausschnitt mit «…» träfe die Stelle im Abschnitt nicht.
     case 'page':
-      return root.gotoPageById?.(hit.entity_id, { snippet: hit.snippet });
+      return root.gotoPageById?.(hit.entity_id, { snippet: hit.jump || hit.snippet });
     // Gleiches Ziel wie jede Kapitel-Referenz: Kapitelbewertung, ohne eine
     // solche der erste Abschnitt im Teilbaum.
     case 'chapter':

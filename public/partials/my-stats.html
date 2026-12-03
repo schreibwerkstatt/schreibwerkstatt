@@ -47,7 +47,7 @@
 
   <div class="overview-grid" x-show="!myStatsLoading && !myStatsError && myStatsHasContent">
     <!-- HERO: Zeichen gross + Sekundär-Kennzahlen inline. Im Zeitraum = Netto-
-         Bestandsdifferenz (inkl. Importe, Löschungen, Co-Autor:innen). -->
+         Bestandsdifferenz (inkl. Löschungen und Co-Autor:innen, ohne Importe). -->
     <template x-if="myStatsHasContent">
     <div class="overview-tile overview-tile--hero">
       <div class="overview-tile-label">
@@ -58,18 +58,18 @@
       <div class="overview-hero-row">
         <div class="overview-hero-num">
           <span class="overview-hero-value" x-text="_myStatsFmt(myStatsVolume().chars)"></span>
-          <span class="overview-hero-unit" x-text="$app.t('mystats.chars')"></span>
+          <span class="overview-hero-unit" x-text="$app.tn('mystats.chars', myStatsVolume().chars)"></span>
           <span class="mystats-scope-tag" x-show="myStatsVolume().chars < 0" x-cloak
                 :data-tip="$app.t('mystats.netTip')" x-text="$app.t('mystats.net')"></span>
         </div>
         <div class="overview-substats">
           <div class="overview-substat">
             <span class="overview-substat-value" x-text="myStatsNormpages()"></span>
-            <span class="overview-substat-unit" x-text="$app.t('mystats.normpages')"></span>
+            <span class="overview-substat-unit" x-text="$app.tn('mystats.normpages', myStatsNormpagesCount())"></span>
           </div>
           <div class="overview-substat">
             <span class="overview-substat-value" x-text="_myStatsFmt(myStatsVolume().words)"></span>
-            <span class="overview-substat-unit" x-text="$app.t('mystats.words')"></span>
+            <span class="overview-substat-unit" x-text="$app.tn('mystats.words', myStatsVolume().words)"></span>
           </div>
           <div class="overview-substat">
             <span class="overview-substat-value" x-text="_myStatsFmt(myStatsVolume().pages)"></span>
@@ -95,7 +95,7 @@
         </div>
         <div class="overview-substat">
           <span class="overview-substat-value" x-text="_myStatsFmt(myStatsData.chapters)"></span>
-          <span class="overview-substat-unit" x-text="$app.t('mystats.chapters')"></span>
+          <span class="overview-substat-unit" x-text="$app.tn('mystats.chapters', myStatsData.chapters)"></span>
         </div>
         <div class="overview-substat" x-show="myStatsData.unique_words > 0" :data-tip="$app.t('mystats.uniqueWordsTip')">
           <span class="overview-substat-value" x-text="_myStatsFmt(myStatsData.unique_words)"></span>

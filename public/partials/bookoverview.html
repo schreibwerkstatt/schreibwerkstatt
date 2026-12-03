@@ -19,7 +19,7 @@
 
   <!-- Loading / Empty -->
   <div x-show="overviewLoading && !overviewLatest()" x-skeleton="4" x-cloak></div>
-  <div x-show="!overviewLoading && !overviewLatest() && (!overviewCoverage || overviewCoverage.total_pages === 0)" class="muted-msg muted-msg--spaced" x-text="$app.t('overview.empty')"></div>
+  <div x-show="overviewIsEmptyBook()" class="muted-msg muted-msg--spaced" x-text="$app.t('overview.empty')"></div>
 
   <!-- Fehlerhinweis: mindestens ein Endpoint ist auch nach Retry ausgefallen.
        Verhindert, dass ein leeres Tile als „keine Daten" fehlgedeutet wird. -->

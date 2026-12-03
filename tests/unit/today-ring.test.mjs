@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeWeekBars, computeWritingStreak } from '../../public/js/today-ring.js';
+import { computeWeekBars, computeWritingStreak, computeCharsTodayDelta } from '../../public/js/today-ring.js';
 
 // Kumulative Tages-Snapshots (recorded_at + chars = Buchstand am Tagesende).
 // Heute (2026-07-04) hat keinen Snapshot — der Live-Wert kommt aus tokEsts.
@@ -53,4 +53,21 @@ test('computeWritingStreak: heute==0 bricht die Serie nicht (Kulanz)', () => {
 
 test('computeWritingStreak: keine Daten → 0', () => {
   assert.equal(computeWritingStreak({ stats: [], tokEsts: {}, todayIso: TODAY }), 0);
+});
+
+test('computeCharsTodayDelta: Import am selben Tag zaehlt nicht als geschrieben', () => {
+  // Vortag echter Nacht-Snapshot (1800). Heute 300 geschrieben, dann 5000
+  // importiert: der Import-Sync schreibt die heutige Zeile mit Zaehler 5000.
+  const stats = [...STATS, { recorded_at: TODAY, chars: 7100, imported_chars: 5000 }];
+  assert.equal(computeCharsTodayDelta(stats, { 1: { chars: 7100 } }, { todayIso: TODAY }), 300);
+  // Ohne Live-Stand: heutiger Snapshot ohne Zaehler gegen den Vortag.
+  assert.equal(computeCharsTodayDelta(stats, {}, { todayIso: TODAY }), 300);
+});
+
+test('computeCharsTodayDelta: Vortag mit aelterem Import-Zaehler', () => {
+  const stats = [
+    { recorded_at: '2026-07-03', chars: 6800, imported_chars: 5000 },
+    { recorded_at: TODAY, chars: 6800, imported_chars: 5000 },
+  ];
+  assert.equal(computeCharsTodayDelta(stats, { 1: { chars: 7000 } }, { todayIso: TODAY }), 200);
 });

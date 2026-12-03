@@ -59,3 +59,29 @@ test('seedImportBaseline bucht nur den Import-Zuwachs, Sync erbt und behaelt ihn
   await syncBook(book.id, null);
   assert.equal(row(book.id, localIsoDate()).imported_chars, today.imported_chars);
 });
+
+test('Import in ein Buch mit echtem Vortags-Snapshot laesst den Vortag stehen', async () => {
+  const { syncBook } = require('../../routes/sync');
+  const { seedImportBaseline } = require('../../lib/import-baseline');
+  const { localIsoDate, localIsoDaysAgo } = require('../../lib/local-date');
+  const userEmail = 'tester@test.dev';
+  const book = await contentStore.createBook({ name: 'Bestand', owner_email: userEmail }, null);
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'Alt', html: '<p>Gestern geschrieben.</p>' }, null);
+  await syncBook(book.id, null);
+  // Heutige Zeile wird zum echten Nacht-Snapshot von gestern.
+  db.prepare('UPDATE book_stats_history SET recorded_at = ? WHERE book_id = ? AND recorded_at = ?')
+    .run(localIsoDaysAgo(1), book.id, localIsoDate());
+  const yesterday = row(book.id, localIsoDaysAgo(1));
+
+  // Heute: erst geschrieben, dann importiert.
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'Heute', html: '<p>Heute von Hand geschrieben.</p>' }, null);
+  await syncBook(book.id, null);
+  const written = row(book.id, localIsoDate()).chars - yesterday.chars;
+  await contentStore.createPage({ book_id: book.id, chapter_id: null, name: 'Import', html: '<p>Importierter Abschnitt mit Text.</p>' }, null);
+  await seedImportBaseline(book.id, userEmail, logger, 'Test-Import');
+
+  assert.deepEqual(row(book.id, localIsoDaysAgo(1)), yesterday, 'Vortags-Snapshot unveraendert');
+  const today = row(book.id, localIsoDate());
+  assert.equal((today.chars - today.imported_chars) - (yesterday.chars - yesterday.imported_chars), written,
+    'heute geschrieben = Zuwachs ohne Import');
+});

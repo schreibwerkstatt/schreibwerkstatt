@@ -63,12 +63,41 @@ export function computePeriodComparison(historyRows, writingRows, fromIso, toIso
   };
 }
 
-// Session-Kennzahlen aus der writing_session-Reihe (Rows { book_id, date, seconds }).
-// count = Anzahl Sessions, avgSeconds = Durchschnittslaenge, longestSeconds/-Date =
-// laengste Session, activeDays = Tage mit >= 1 Session, perActiveDay = Sessions je
-// aktivem Tag (eine Nachkommastelle).
-export function computeSessionStats(sessionRows) {
+// Pause, bis zu der zwei Sessions als eine Sitzung gelten — dieselbe Grenze wie
+// beim Speichern je Buch (db/time-tracking.js SESSION_GAP_SECONDS).
+export const SESSION_MERGE_GAP_SECONDS = 900;
+
+// Sitzungen ueber alle Buecher: writing_session ist je Buch gefuehrt, ein
+// Buchwechsel beginnt dort eine neue Zeile. Zeilen, deren Start hoechstens
+// SESSION_MERGE_GAP_SECONDS nach dem Ende der laufenden Sitzung liegt (oder in
+// sie hineinfaellt), werden zu einer zusammengefasst. Zeilen ohne Zeitstempel
+// bleiben einzeln. `date` = Tag des ersten Starts.
+export function mergeSessionsAcrossBooks(sessionRows) {
   const rows = (sessionRows || []).filter(r => (Number(r.seconds) || 0) > 0);
+  const timed = rows.filter(r => r.started_at && r.ended_at)
+    .sort((a, b) => (a.started_at < b.started_at ? -1 : a.started_at > b.started_at ? 1 : 0));
+  const out = rows.filter(r => !(r.started_at && r.ended_at)).map(r => ({ date: r.date, seconds: Number(r.seconds) || 0 }));
+  let cur = null;
+  for (const r of timed) {
+    const start = Date.parse(r.started_at), end = Date.parse(r.ended_at);
+    if (cur && start - cur.endMs <= SESSION_MERGE_GAP_SECONDS * 1000) {
+      cur.seconds += Number(r.seconds) || 0;
+      cur.endMs = Math.max(cur.endMs, end);
+      continue;
+    }
+    cur = { date: r.date, seconds: Number(r.seconds) || 0, endMs: end };
+    out.push(cur);
+  }
+  return out.map(({ date, seconds }) => ({ date, seconds }));
+}
+
+// Session-Kennzahlen aus der writing_session-Reihe (Rows { book_id, date, seconds,
+// started_at, ended_at }), zuerst ueber Buecher zu Sitzungen zusammengefasst.
+// count = Anzahl Sitzungen, medianSeconds = typische Laenge (robust gegen wenige
+// lange Sitzungen), avgSeconds = Durchschnitt, longestSeconds/-Date = laengste,
+// activeDays = Tage mit >= 1 Sitzung, perActiveDay = Sitzungen je aktivem Tag.
+export function computeSessionStats(sessionRows) {
+  const rows = mergeSessionsAcrossBooks(sessionRows);
   if (!rows.length) return { hasData: false };
   let total = 0, longest = 0, longestDate = null;
   const days = new Set();
@@ -79,10 +108,14 @@ export function computeSessionStats(sessionRows) {
     if (r.date) days.add(r.date);
   }
   const count = rows.length;
+  const sorted = rows.map(r => Number(r.seconds) || 0).sort((a, b) => a - b);
+  const mid = Math.floor(count / 2);
+  const median = count % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   return {
     hasData: true,
     count,
     totalSeconds: total,
+    medianSeconds: Math.round(median),
     avgSeconds: Math.round(total / count),
     longestSeconds: longest,
     longestDate,
@@ -98,26 +131,41 @@ export function computeSessionStats(sessionRows) {
 const OVERALL_FORECAST_MAX_DAYS = 5000;
 
 export function computeOverallForecast(bookGoals, todayLocal = new Date()) {
-  const active = (bookGoals || []).filter(r => r.hasGoal && !r.reached && (r.remainingChars || 0) > 0);
+  // Als fertig markierte Buecher wachsen nicht mehr — ihr Rest wuerde die
+  // Prognose nur nach hinten ziehen.
+  const active = (bookGoals || []).filter(r => r.hasGoal && !r.reached && !r.isFinished && (r.remainingChars || 0) > 0);
   if (!active.length) return { hasData: false };
   let remaining = 0, daily = 0;
+  const dailyByWindow = new Map();
   for (const r of active) {
     remaining += Number(r.remainingChars) || 0;
     daily += Number(r.recentDailyChars) || 0;
+    for (const [w, v] of Object.entries(r.paceByWindow || {})) dailyByWindow.set(w, (dailyByWindow.get(w) || 0) + (Number(v) || 0));
   }
   if (daily <= 0) {
-    return { hasData: true, booksOpen: active.length, remainingChars: remaining, dailyChars: 0, forecastDate: null, stalled: true };
+    return { hasData: true, booksOpen: active.length, remainingChars: remaining, dailyChars: 0, forecastDate: null, stalled: true, range: null };
   }
-  const days = Math.ceil(remaining / daily);
-  const forecastDate = days <= OVERALL_FORECAST_MAX_DAYS ? isoAddDays(localIsoDate(todayLocal), days) : null;
+  const today = localIsoDate(todayLocal);
+  const daysFor = (d) => {
+    if (!(d > 0)) return null;
+    const n = Math.ceil(remaining / d);
+    return n <= OVERALL_FORECAST_MAX_DAYS ? n : null;
+  };
+  const days = daysFor(daily);
+  const forecastDate = days != null ? isoAddDays(today, days) : null;
+  // Spanne aus den Tempi der anderen Fenster (7/30/90 Tage), nur wenn sie streut.
+  const all = [...dailyByWindow.values()].map(daysFor).filter(n => n != null);
+  const lo = Math.min(...all), hi = Math.max(...all);
+  const range = (forecastDate && all.length > 1 && hi > lo) ? { from: isoAddDays(today, lo), to: isoAddDays(today, hi) } : null;
   return {
     hasData: true,
     booksOpen: active.length,
     remainingChars: remaining,
     dailyChars: daily,
-    forecastDays: forecastDate ? days : null,
+    forecastDays: days,
     forecastDate,
     stalled: !forecastDate,
+    range,
   };
 }
 

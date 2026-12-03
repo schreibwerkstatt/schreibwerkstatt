@@ -14,7 +14,7 @@ import {
   barDataset, calendarAxisLabel, calendarTooltipLabel, categoryAxis, chartOptions, chartPalette,
   compactTick, crosshairPlugin, lineDataset, refLineDataset, seriesColor, valueAxis, withAlpha,
 } from './chart-style.js';
-import { bucketizeIso, bucketRange, aggregateByBucket, carryForwardTotals } from './my-stats-compute.js';
+import { bucketizeIso, bucketRange, aggregateByBucket, carryForwardTotals, withLiveToday } from './my-stats-compute.js';
 
 
 // Chart-Metriken: content aus book_stats_history (Summe pro Tag), writing aus
@@ -129,8 +129,10 @@ export const myStatsChartMethods = {
     if (this.myStatsHistoryError) { this.myStatsChartEmpty = 'loadError'; return; }
     if (!isTime && !this.myStatsHistory.length) { this.myStatsChartEmpty = 'noHistory'; return; }
 
+    // Inhalts-Metriken: Snapshots plus Live-Punkt fuer heute (withLiveToday).
+    const history = isTime ? null : withLiveToday(this.myStatsHistory, this.myStatsData?.books_detail, localIsoDate());
     // Quelle vereinheitlichen auf { book_id, date, raw }.
-    const src = isTime ? timeSrc : this.myStatsHistory;
+    const src = isTime ? timeSrc : history;
     let rows = src.map(r => ({ book_id: r.book_id, date: r.recorded_at || r.date, raw: r }));
     const win = this.myStatsWindow();
     if (win.from) rows = rows.filter(r => r.date >= win.from);
@@ -141,7 +143,9 @@ export const myStatsChartMethods = {
 
     const valOf = (raw) => {
       if (metric === 'normseiten') return charsToNormseiten(raw.chars);
-      if (isTime)                 return Math.round((Number(raw.seconds) || 0) / 60);
+      // Minuten ungerundet: gerundet wird erst die Bucket-Summe in der Anzeige,
+      // sonst fielen viele kleine (Buch, Tag)-Zeilen einzeln auf 0.
+      if (isTime)                 return (Number(raw.seconds) || 0) / 60;
       return Number(raw[metric]) || 0;
     };
 
@@ -216,7 +220,7 @@ export const myStatsChartMethods = {
         points = [...totalByDate.entries()].map(([date, value]) => ({ date, value }));
       } else {
         const inWin = new Set(rows.map(r => r.date));
-        points = carryForwardTotals(this.myStatsHistory.map(r => ({ book_id: r.book_id, date: r.recorded_at, value: valOf(r) })))
+        points = carryForwardTotals(history.map(r => ({ book_id: r.book_id, date: r.recorded_at, value: valOf(r) })))
           .filter(p => inWin.has(p.date));
       }
       const bmap = new Map(aggregateByBucket(points, gran, aggMode).map(x => [x.bucket, x.value]));

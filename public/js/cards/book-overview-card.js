@@ -29,6 +29,8 @@ export function registerBookOverviewCard() {
     _loadingBookId: null,
     _staleCheckBookId: null,
     _statsSyncBookId: null,
+    // Während eines laufenden Loads angeforderter Refresh (loadBookOverview).
+    _pendingFreshLoad: null,
     // Heutiger Kalendertag (appTimezone). Reaktive Abhängigkeit aller Kacheln,
     // die „heute" kennen (Heute-Ring, 7 Tage, Streak, Prognose, Tagebuch):
     // bleibt die Karte über Mitternacht offen, rechnen sie damit neu, statt den

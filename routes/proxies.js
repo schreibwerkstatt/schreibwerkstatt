@@ -14,7 +14,9 @@ const { factcheckGate } = require('../lib/factcheck-gate');
 const { getVersion, getShellBuild, getShellProtocol } = require('../lib/version');
 const { getLatestVersion: getLatestChangelogVersion } = require('../lib/changelog');
 const { MAX_INPUT_BYTES: PDF_MAX_BYTES } = require('../lib/pdf-attachment');
-const { sessionEmail } = require('../lib/acl');
+const { sessionEmail, guardBook } = require('../lib/acl');
+const { setContext } = require('../lib/log-context');
+const openThesaurus = require('../lib/openthesaurus');
 const { clientContract } = require('../lib/client-contract');
 const { tServerParams } = require('../lib/i18n-server');
 
@@ -216,83 +218,18 @@ router.get('/config', (req, res) => {
   });
 });
 
-// OpenThesaurus (openthesaurus.de) — deutscher Community-Thesaurus von Daniel Naber.
-// JSON-API liefert Bedeutungsgruppen (synsets) mit stilistischem Level; nur für deutsche Bücher.
-// Terme können Kontext in Klammern enthalten ("(sich) identifizieren (mit)") — wird fürs Ersetzen gestrippt.
-function cleanThesTerm(term) {
-  return String(term || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-}
-
-async function fetchOpenThesaurusRaw(word, budgetSignal) {
-  const url = `https://www.openthesaurus.de/synonyme/search?q=${encodeURIComponent(word)}&format=application/json&baseform=true`;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 6000);
-  const onBudget = () => ctrl.abort();
-  budgetSignal?.addEventListener?.('abort', onBudget);
-  try {
-    const upstream = await fetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json' } });
-    if (!upstream.ok) return null;
-    return await upstream.json();
-  } catch (err) {
-    if (err.name !== 'AbortError') logger.warn(`OpenThesaurus fetch «${word}»: ${err.message}`);
-    return null;
-  } finally {
-    clearTimeout(timer);
-    budgetSignal?.removeEventListener?.('abort', onBudget);
-  }
-}
-
-function extractThesSynonyms(data, queryWord) {
-  const synsets = Array.isArray(data?.synsets) ? data.synsets : [];
-  const normQuery = queryWord.toLowerCase();
-  const out = [];
-  const seen = new Set([normQuery]);
-  for (const synset of synsets) {
-    const terms = Array.isArray(synset?.terms) ? synset.terms : [];
-    for (const t of terms) {
-      const clean = cleanThesTerm(t?.term);
-      if (!clean) continue;
-      const key = clean.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ wort: clean, hinweis: (t?.level || '').trim() });
-    }
-  }
-  return out;
-}
-
-// Liefert Synonyme; fällt bei flektierten Formen ("ging") automatisch auf die Grundform zurück.
-// `uiLocale` übersetzt den Grundform-Hinweis serverseitig: der Mac-Client reicht
-// nur wort/hinweis durch, ein Client-seitiger Text aus `lemma` käme dort nicht an.
-async function fetchOpenThesaurus(word, budgetSignal, uiLocale) {
-  const first = await fetchOpenThesaurusRaw(word, budgetSignal);
-  if (!first) return { synonyme: [], lemma: null };
-  const direct = extractThesSynonyms(first, word);
-  if (direct.length > 0) return { synonyme: direct, lemma: null };
-  const baseforms = Array.isArray(first?.baseforms) ? first.baseforms : [];
-  for (const lemma of baseforms) {
-    if (!lemma || lemma.toLowerCase() === word.toLowerCase()) continue;
-    if (budgetSignal?.aborted) break;
-    const second = await fetchOpenThesaurusRaw(lemma, budgetSignal);
-    if (!second) continue;
-    const hits = extractThesSynonyms(second, lemma);
-    if (hits.length > 0) {
-      const hinweis = tServerParams('synonym.baseForm', { lemma }, uiLocale);
-      return {
-        synonyme: hits.map(h => ({ wort: h.wort, hinweis: h.hinweis || hinweis })),
-        lemma,
-      };
-    }
-  }
-  return { synonyme: [], lemma: null };
-}
-
+// OpenThesaurus-Synonyme (nur deutsche Bücher). Logik, Cache und Deckel in
+// lib/openthesaurus.js; hier nur Locale-Gate, ACL und Antwortform.
 router.get('/openthesaurus/synonyms', async (req, res) => {
-  const word = (req.query.word || '').trim();
+  const word = String(req.query.word || '').trim();
   const bookId = toIntId(req.query.book_id);
-  const log = logger.child({ job: 'thesaurus', user: sessionEmail(req) || '-', book: bookId || '-' });
-  if (!word) return res.json({ synonyme: [], disabled: false });
   const userEmail = sessionEmail(req);
+  if (bookId) {
+    setContext({ book: bookId });
+    if (!guardBook(req, res, bookId, 'lektor')) return;
+  }
+  const log = logger.child({ job: 'thesaurus', user: userEmail || '-', book: bookId || '-' });
+  if (!word) return res.json({ synonyme: [], disabled: false });
   const locale = bookId ? getBookLocale(bookId, userEmail) : 'de-CH';
   if (!locale || !locale.toLowerCase().startsWith('de')) {
     log.info(`word=«${word}» skipped (locale=${locale})`);
@@ -302,11 +239,18 @@ router.get('/openthesaurus/synonyms', async (req, res) => {
   const budgetTimer = setTimeout(() => budget.abort(), 10000);
   const t0 = Date.now();
   try {
+    // Grundform-Hinweis serverseitig übersetzt: der Mac-Client reicht nur
+    // wort/hinweis durch, ein Client-seitiger Text aus `lemma` käme dort nicht an.
     const uiLocale = userEmail ? appUsers.getUser(userEmail)?.language : null;
-    const { synonyme, lemma } = await fetchOpenThesaurus(word, budget.signal, uiLocale);
-    const ms = Date.now() - t0;
-    log.info(`word=«${word}»${lemma ? ` lemma=«${lemma}»` : ''} hits=${synonyme.length} ${ms}ms`);
+    const { synonyme, lemma } = await openThesaurus.lookup(word, {
+      signal: budget.signal,
+      baseFormHint: (l) => tServerParams('synonym.baseForm', { lemma: l }, uiLocale),
+    });
+    log.info(`word=«${word}»${lemma ? ` lemma=«${lemma}»` : ''} hits=${synonyme.length} ${Date.now() - t0}ms`);
     res.json({ synonyme, disabled: false, lemma });
+  } catch (e) {
+    log.warn(`word=«${word}» OpenThesaurus nicht erreichbar (${Date.now() - t0}ms): ${e.cause?.message || e.message}`);
+    res.status(502).json({ error_code: 'THESAURUS_UNAVAILABLE' });
   } finally {
     clearTimeout(budgetTimer);
   }

@@ -93,7 +93,7 @@ export const PLANNING_TOOLS = [
   },
   {
     name: 'search_research_passages',
-    description: 'Semantische Passagen-Suche im Recherche-Archiv (Embeddings): Stellen, die einer Frage BEDEUTUNGSMÄSSIG nahestehen, auch bei anderer Wortwahl. Ohne item_id: die beste Passage je Eintrag über das ganze Archiv. Mit item_id: mehrere passende Passagen INNERHALB eines Eintrags — der Weg in ein langes PDF. Liefert {item_id, title, passage, score}.',
+    description: 'Semantische Passagen-Suche im Recherche-Archiv (Embeddings): Stellen, die einer Frage BEDEUTUNGSMÄSSIG nahestehen, auch bei anderer Wortwahl. Ohne item_id: die beste Passage je Eintrag über das ganze Archiv. Mit item_id: mehrere passende Passagen INNERHALB eines Eintrags — der Weg in ein langes PDF. Liefert {item_id, title, passage, rank, similarity}.',
     see: {
       list_research_items: 'Wortsuche im Archiv → `list_research_items` mit q.',
     },

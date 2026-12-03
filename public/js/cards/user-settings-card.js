@@ -11,7 +11,8 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
 import { registerBusySource } from '../app/boot/update-policy.js';
 import { isSpellerRuleId } from './editor-spellcheck/categories.js';
-import { fmtDateTime } from '../utils.js';
+import { fmtDateTime, sendJson } from '../utils.js';
+import { tFetchError } from '../i18n.js';
 
 export function registerUserSettingsCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -26,6 +27,8 @@ export function registerUserSettingsCard() {
     _settling: null,
     _unregisterBusy: null,
     userSettingsProfile: null,
+    // Bearbeitbarer Anzeigename (nur lokale Konten, profile.nameEditable)
+    userSettingsDisplayName: '',
     userSettingsDefaultLanguage: '',
     userSettingsDefaultRegion: '',
     userSettingsDefaultBuchtyp: '',
@@ -136,15 +139,19 @@ export function registerUserSettingsCard() {
         this.$store.config.languagetoolEnabled], () => this._ensureTabAvailable());
     },
 
+    // Unabhängige Requests parallel: _tabsReady (und damit ein Deep-Link wie
+    // `#profil/ai`) wartet so nur auf den langsamsten, nicht auf die Summe.
     async _loadAll() {
-      await this.loadUserSettings();
-      await this.loadDictEntries();
-      await this.loadLtRules();
-      await this.loadAiAccess();
-      await this.loadDeviceTokens();
-      await this.loadMacRelease();
-      await this.loadAndroidRelease();
-      await this.loadExtensionRelease();
+      await Promise.all([
+        this.loadUserSettings(),
+        this.loadDictEntries(),
+        this.loadLtRules(),
+        this.loadAiAccess(),
+        this.loadDeviceTokens(),
+        this.loadMacRelease(),
+        this.loadAndroidRelease(),
+        this.loadExtensionRelease(),
+      ]);
     },
 
     // KI-Zugang: offen, solange der Admin das Feature freigibt oder noch ein
@@ -173,14 +180,7 @@ export function registerUserSettingsCard() {
 
     async removeDictEntry(entry) {
       if (!entry || !entry.word) return;
-      try {
-        await fetch('/dictionary', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ word: entry.word, bookId: entry.book_id, lang: entry.lang }),
-        });
-      } catch {}
+      await this._deleteLtEntry('/dictionary', { word: entry.word, bookId: entry.book_id, lang: entry.lang });
       await this.loadDictEntries();
     },
 
@@ -196,15 +196,19 @@ export function registerUserSettingsCard() {
 
     async removeLtRule(entry) {
       if (!entry || !entry.rule_id) return;
-      try {
-        await fetch('/languagetool/rules', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ ruleId: entry.rule_id, bookId: entry.book_id }),
-        });
-      } catch {}
+      await this._deleteLtEntry('/languagetool/rules', { ruleId: entry.rule_id, bookId: entry.book_id });
       await this.loadLtRules();
+    },
+
+    // Löschen eines Wörterbuch-/Regel-Eintrags; ein Fehlschlag erscheint im
+    // Kartenkopf (userSettingsError) statt still zu verschwinden.
+    async _deleteLtEntry(url, body) {
+      this.userSettingsError = '';
+      try {
+        await sendJson(url, 'DELETE', body);
+      } catch (e) {
+        this.userSettingsError = this.$app.t('profile.entryDeleteFailed', { msg: tFetchError(e) });
+      }
     },
 
     destroy() {

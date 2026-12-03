@@ -367,3 +367,82 @@ test('Jahresrückblick übernimmt die Monats-Teilergebnisse: nur der Synthese-Ca
   assert.equal(year2.status, 'done');
   assert.deepEqual(calls.slice(3), ['voll'], 'nicht alle Monate aktuell → normaler Weg');
 });
+
+test('Jahresrückblick: ein nur aufs Jahr datierter Eintrag verwirft die Monats-Teilergebnisse nicht', async () => {
+  const BOOK_ID = 714;
+  seedDiary(BOOK_ID, ['2024-01-10', '2024-02-10', '2024 Jahresnotiz']);
+  const calls = [];
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), ({ prompt }) => {
+    if (prompt.includes('<verdichtete_facetten')) { calls.push('synth'); return { bemerkenswerteTage: [], zusammenfassung: 'Jahr.' }; }
+    const z = /<eintraege zeitraum="([^"]+)"/.exec(prompt)[1];
+    calls.push(z);
+    return { ...rueckblickResponse('Teil.'), themen: [], bemerkenswerteTage: [] };
+  });
+  for (const m of ['2024-01', '2024-02']) assert.equal((await runRb(BOOK_ID, m, 'm')).status, 'done');
+  assert.deepEqual(calls, ['2024-01', '2024-02']);
+
+  const year = await runRb(BOOK_ID, '2024', 'y');
+  assert.equal(year.status, 'done', year.error || '');
+  assert.deepEqual(calls.slice(2), ['2024', 'synth'], 'nur der Eintrag ohne Monat neu, die Monate aus dem Cache');
+  assert.equal(year.result.entryCount, 3);
+  const parts = ctx.dbSchema.db.prepare(
+    "SELECT zeitraum FROM tagebuch_rueckblick_cache WHERE book_id = ? AND zeitraum LIKE '%#part' ORDER BY 1").all(BOOK_ID);
+  assert.deepEqual(parts.map(r => r.zeitraum), ['2024-01#part', '2024-02#part'], 'kein Teilergebnis für die Rest-Gruppe');
+});
+
+test('Eintragszahl wie die Coverage: leerer Tag und ausgeschlossenes Kapitel zählen mit', async () => {
+  const BOOK_ID = 715;
+  seedDiary(BOOK_ID, ['2024-04-01', '2024-04-02', '2024-04-03'], { bodies: { '2024-04-03': '<p></p>' } });
+  // Zweites, vom Export ausgeschlossenes Kapitel mit einem Eintrag desselben Monats.
+  ctx.dbSeed.setBook({
+    chapters: [{ id: BOOK_ID * 10 + 1, book_id: BOOK_ID, name: 'Privat' }],
+    pages: [{ id: BOOK_ID * 100 + 50, book_id: BOOK_ID, chapter_id: BOOK_ID * 10 + 1, name: '2024-04-20', updated_at: '2024-12-31T10:00:00Z' }],
+    pageBodies: { [BOOK_ID * 100 + 50]: '<p>Privater Eintrag mit Clara.</p>' },
+  });
+  ctx.dbSchema.db.prepare('UPDATE chapters SET excluded = 1 WHERE chapter_id = ?').run(BOOK_ID * 10 + 1);
+  let prompt = '';
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), (e) => { prompt = e.prompt; return rueckblickResponse(); });
+
+  const job = await runRb(BOOK_ID, '2024-04', 'a');
+  assert.equal(job.status, 'done', job.error || '');
+  assert.ok(prompt.includes('Clara'), 'ausgeschlossenes Kapitel wird gelesen');
+  const { rueckblickCoverage } = require('../../routes/history/reviews');
+  const bucket = rueckblickCoverage(BOOK_ID, 'tester@test.dev').months['2024-04'];
+  assert.equal(bucket.entries, 4);
+  assert.equal(job.result.entryCount, 4);
+  assert.equal(bucket.rueckblick.stale, false, 'frisch erstellt ist nicht veraltet');
+});
+
+test('Vorgänger-Rückblick: der letzte vorhandene derselben Körnung, auch über eine Lücke', async () => {
+  const BOOK_ID = 716;
+  seedDiary(BOOK_ID, ['2024-01-10', '2024-04-10']);
+  const prompts = [];
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), (e) => {
+    prompts.push(e.prompt);
+    return { ...rueckblickResponse('Teil.'), themen: [{ label: 'Umzug nach Basel', belege: [/datum="([\d-]+)"/.exec(e.prompt)[1]] }] };
+  });
+  assert.equal((await runRb(BOOK_ID, '2024-01', 'a')).status, 'done');
+  assert.ok(!prompts[0].includes('<vorheriger_rueckblick'), 'kein Vorgänger vorhanden');
+  assert.equal((await runRb(BOOK_ID, '2024-04', 'b')).status, 'done');
+  assert.match(prompts[1], /<vorheriger_rueckblick zeitraum="2024-01"/);
+  assert.match(prompts[1], /Umzug nach Basel/);
+  assert.match(prompts[1], /Lücke|ohne Rückblick/, 'Abstand wird benannt');
+});
+
+test('Jahresrückblick: Synthese ordnet Monats-Labels zu einem Thema, Belege vereinigt', async () => {
+  const BOOK_ID = 717;
+  seedDiary(BOOK_ID, ['2024-01-10', '2024-02-10']);
+  const labels = { '2024-01-10': 'Kulturpessimismus und Zivilisationskritik', '2024-02-10': 'Untergang des Abendlandes' };
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), ({ prompt }) => {
+    if (prompt.includes('<verdichtete_facetten')) {
+      return { themen: [{ label: 'Kulturkritik', quellLabels: Object.values(labels) }], bemerkenswerteTage: [], zusammenfassung: 'Jahr.' };
+    }
+    const tag = /datum="(\d{4}-\d{2}-\d{2})"/.exec(prompt)[1];
+    return { ...rueckblickResponse('Monat.'), personen: [], orte: [], bemerkenswerteTage: [], themen: [{ label: labels[tag], belege: [tag] }] };
+  });
+  for (const m of ['2024-01', '2024-02']) assert.equal((await runRb(BOOK_ID, m, 'm')).status, 'done');
+  const year = await runRb(BOOK_ID, '2024', 'y');
+  assert.equal(year.status, 'done', year.error || '');
+  assert.deepEqual(year.result.rueckblick.themen.map(t => [t.label, t.belege, t.haeufigkeit]),
+    [['Kulturkritik', ['2024-01-10', '2024-02-10'], 2]]);
+});

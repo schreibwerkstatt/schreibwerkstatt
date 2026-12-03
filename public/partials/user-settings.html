@@ -8,7 +8,7 @@
   feature-registry.js.
 -->
 <div class="card card--settings card--settings-tabs" x-data="userSettingsCard" x-show="$app.showUserSettingsCard" x-cloak
-     @keydown="$editKeys($event, { save: () => !userSettingsSaveDisabled() && saveUserSettings() })">
+     @keydown="$editKeys($event, { save: () => userSettingsSaveShortcut() })">
   <div class="card-header">
     <!-- Eyebrow wie in den Bucheinstellungen (dort der Buchname): hält die
          Kopfhöhe fest, ob der Speichern-Knopf steht oder nicht. -->

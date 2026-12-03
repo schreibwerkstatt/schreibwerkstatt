@@ -1,5 +1,5 @@
 <!-- HERO: Snapshot mit Hero-Zeichen + Sub-Stats (Reihenfolge: Z → W → S → Kapitel → T) -->
-<template x-if="overviewLatest()">
+<template x-if="overviewLatest() && !overviewIsEmptyBook()">
   <div class="overview-tile overview-tile--hero internal-link"
        @click="_openLengthStats(30, 'chars')"
        :aria-label="$app.t('overview.snapshot') + ': ' + _fmtNum(overviewLatest()?.chars) + ' ' + $app.t('bookstats.unit.z')">

@@ -15,6 +15,7 @@ const { getWorldFactTitle } = require('../../../db/world-facts');
 const { itemTitle: getResearchItemTitle } = require('../../../db/research-items');
 const contentStore = require('../../../lib/content-store');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
+const { countChangedSince } = require('../../../db/semantic-chunks');
 
 // Obergrenzen schützen das Token-Budget gegen ausufernde Tool-Calls. Skaliert mit
 // MODEL_CONTEXT, damit User mit grösserem Kontextfenster reichere Tool-Antworten
@@ -81,37 +82,58 @@ function resolveEntityTitle(kind, entityId, opts = {}) {
  * `ready` = vollständiger Indexlauf unter dem aktiven Modell
  * (semanticRetrieval.indexState). `changedPageIds` = Abschnitte, deren `updated_at`
  * nach dem Start des letzten vollständigen Laufs liegt (neu oder bearbeitet — ihr
- * Text fehlt im Index oder liegt dort in einer älteren Fassung). `incomplete` =
- * eines von beiden. `pages` (optional): schon geladene listPages-Zeilen, spart den
- * zweiten Zugriff.
- * @returns {Promise<{ ready: boolean, lastIndexedAt: string|null, changedPageIds: number[], incomplete: boolean }>}
+ * Text fehlt im Index oder liegt dort in einer älteren Fassung). `changedOther` =
+ * dasselbe für die übrigen durchsuchten Kinds (Szenen, Figuren, Orte, Fakten des
+ * Users; Recherche) — eine Komplettanalyse nach dem Lauf ändert genau diese.
+ * `incomplete` = eines davon. Optionen: `pages` (schon geladene listPages-Zeilen,
+ * spart den zweiten Zugriff), `kinds` (welche Kinds die Suche durchsucht; Default
+ * nur Abschnitte), `userEmail` (Scope der Analyse-Kinds).
+ * @returns {Promise<{ ready: boolean, lastIndexedAt: string|null, changedPageIds: number[], changedOther: number, incomplete: boolean }>}
  */
-async function semanticIndexStatus(bookId, pages = null) {
+async function semanticIndexStatus(bookId, { pages = null, kinds = ['page'], userEmail = null } = {}) {
   const st = semanticRetrieval.indexState(bookId) || {};
   const ready = !!st.ready;
   const lastIndexedAt = st.lastIndexedAt || null;
   let changedPageIds = [];
+  let changedOther = 0;
   const since = ready && lastIndexedAt ? Date.parse(lastIndexedAt) : NaN;
   if (Number.isFinite(since)) {
-    const rows = pages || await contentStore.listPages(bookId);
-    changedPageIds = rows
-      .filter(p => { const t = Date.parse(p.updated_at || ''); return Number.isFinite(t) && t > since; })
-      .map(p => p.id);
+    if (kinds.includes('page')) {
+      const rows = pages || await contentStore.listPages(bookId);
+      changedPageIds = rows
+        .filter(p => { const t = Date.parse(p.updated_at || ''); return Number.isFinite(t) && t > since; })
+        .map(p => p.id);
+    }
+    const other = kinds.filter(k => k !== 'page');
+    if (other.length) {
+      changedOther = Object.values(countChangedSince(bookId, lastIndexedAt, userEmail ?? null, other)).reduce((a, b) => a + b, 0);
+    }
   }
-  return { ready, lastIndexedAt, changedPageIds, incomplete: !ready || changedPageIds.length > 0 };
+  return { ready, lastIndexedAt, changedPageIds, changedOther, incomplete: !ready || changedPageIds.length > 0 || changedOther > 0 };
 }
 
-/** Hinweisfeld für Werkzeug-Ergebnisse über den Bedeutungs-Index (search_similar):
- *  bei unvollständigem Index `{ index_incomplete: true, index_hint }`, sonst {}. */
-function indexIncompleteFields(status, ctx) {
+/** «3 Abschnitt(e) und 12 weitere Einträge (Analyse/Recherche)» — wer seit dem
+ *  Indexlauf geändert ist, für Hinweise ans Modell. */
+function staleWhy(pages, other) {
+  const parts = [];
+  if (pages > 0) parts.push(`${pages} Abschnitt(e)`);
+  if (other > 0) parts.push(`${other} ${pages > 0 ? 'weitere ' : ''}Einträge (Szenen, Figuren, Orte, Fakten oder Recherche)`);
+  return parts.join(' und ') || 'Einträge';
+}
+
+/** Hinweisfeld für Werkzeug-Ergebnisse über den Bedeutungs-Index (search_similar,
+ *  search_research_passages): bei unvollständigem Index `{ index_incomplete: true,
+ *  index_hint }`, sonst {}. `alternatives` = Werkzeuge, mit denen das Modell
+ *  nachprüft (genannt nur, wenn angeboten). */
+function indexIncompleteFields(status, ctx, alternatives = ['search_passages', 'get_chapter_text']) {
   if (!status?.incomplete) return {};
   const hint = status.ready
-    ? `${status.changedPageIds.length} Abschnitt(e) sind seit dem letzten Indexlauf neu oder geändert und fehlen hier ganz oder in neuer Fassung.`
+    ? `${staleWhy(status.changedPageIds.length, status.changedOther || 0)} sind seit dem letzten Indexlauf neu oder geändert und fehlen hier ganz oder in neuer Fassung.`
     : 'Der Bedeutungs-Index dieses Buchs ist unvollständig (Indexlauf fehlt oder brach ab).';
-  const ways = offeredList(ctx, ['search_passages', 'get_chapter_text'], ' oder ');
+  const ways = offeredList(ctx, alternatives, ' oder ');
   return {
     index_incomplete: true,
-    index_hint: `${hint} Fehlende Treffer heissen NICHT, dass etwas nicht im Buch steht${ways ? ` — prüfe mit ${ways}` : ''}.`,
+    index_hint: `${hint} Fehlende Treffer heissen NICHT, dass etwas nicht vorkommt${ways ? ` — prüfe mit ${ways}` : ''}.`,
   };
 }
 

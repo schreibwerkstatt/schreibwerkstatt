@@ -24,17 +24,17 @@
 // toetet nur `npm`, `node --test` und seine Worker liefen als Waisen weiter (ein
 // Worker wuchs so auf ~20 GB und loeste OOM-Kills im ganzen Gast aus). `timeout`
 // signalisiert die ganze Prozessgruppe, `-k` schickt notfalls SIGKILL nach.
-// `flock -n`: laeuft die Suite schon (andere Session, gleicher Checkout), wird
-// nicht ein zweites Mal gestartet — der laufende Lauf prueft denselben Tree.
+// Die Sperre gegen Doppellaeufe sitzt in scripts/test-unit.sh (greift so auch
+// bei direktem `npm run test:unit`). UNIT_LOCK_NOWAIT=1: laeuft die Suite schon
+// (andere Session, gleicher Checkout), Exit 75 statt Warten — der laufende Lauf
+// prueft denselben Tree.
 
 const { spawnSync } = require('node:child_process');
-const os = require('node:os');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEST_TIMEOUT_S = 180;
-const LOCK = path.join(os.tmpdir(), `${path.basename(ROOT)}-stop-unit-tests.lock`);
-const LOCK_BUSY = 75; // flock -E: Lock belegt → anderer Lauf aktiv
+const LOCK_BUSY = 75; // scripts/test-unit.sh: Suite laeuft bereits
 const TIMED_OUT = 124; // Exit-Code von `timeout`
 
 let raw = '';
@@ -51,10 +51,12 @@ process.stdin.on('end', () => {
   const status = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
   if (status.status === 0 && !status.stdout.trim()) process.exit(0); // sauberer Tree → nichts zu pruefen
 
-  const res = spawnSync('flock', [
-    '-n', '-E', String(LOCK_BUSY), LOCK,
-    'timeout', '-k', '10', String(TEST_TIMEOUT_S), 'npm', 'run', 'test:unit',
-  ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const res = spawnSync('timeout', [
+    '-k', '10', String(TEST_TIMEOUT_S), 'npm', 'run', 'test:unit',
+  ], {
+    cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, UNIT_LOCK_NOWAIT: '1' },
+  });
   if (res.status === 0) process.exit(0); // gruen → still stoppen
   if (res.status === LOCK_BUSY) process.exit(0); // Suite laeuft bereits → nicht doppeln
 

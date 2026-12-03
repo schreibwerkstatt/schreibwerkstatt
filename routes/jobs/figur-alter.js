@@ -126,7 +126,9 @@ const LIVE_PASSAGE_MAX = 2000;
 async function _semanticStellen(bookId, fig, pageMeta, nameIndex, signal, pageText = new Map()) {
   const query = [fig.name, fig.kurzname].filter(Boolean).join(' ')
     + ' Alter Jahre alt geboren Geburtsjahr Geburtstag wie alt';
-  const hits = await semanticQuery(bookId, query, { kinds: ['page'], topK: EMBED_TOP_K, signal });
+  // background: Hintergrund-Lauf mit bis zu MAX_EMBED_QUERIES Anfragen — Retries
+  // mit Backoff statt des 30-s-Breakers der interaktiven Suche (lib/embed.js#embedQuery).
+  const hits = await semanticQuery(bookId, query, { kinds: ['page'], topK: EMBED_TOP_K, signal, background: true });
   const out = [];
   for (const h of hits) {
     if (h.kind !== 'page') continue;
@@ -241,7 +243,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     }
 
     // ── Schicht 1b: semantische Nachlese ────────────────────────────────────
-    let embedQueries = 0, embedSkipped = 0, embedUsed = false;
+    let embedQueries = 0, embedSkipped = 0, embedUsed = false, embedFailed = 0;
     if (embed.isEnabled()) {
       updateJob(jobId, { statusText: 'job.phase.figurAlterSemantic', progress: 13 });
       for (const f of figuren) {
@@ -262,6 +264,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
           // beim Textbeleg-Kontext der Figuren-Werkstatt. Ein Abbruch ist kein
           // Index-Fehler und beendet den Lauf.
           if (e.name === 'AbortError' || signal()?.aborted) { throwIfAborted(); throw e; }
+          embedFailed++;
           logger.warn(`Semantische Nachlese fehlgeschlagen figur=${f.id}: ${e.message}`);
         }
       }
@@ -466,7 +469,10 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
 
     const written = replaceFigureAges(bookId, userEmail, {
       rows,
-      scan: { content_sig: sig, age_version: AGE_ANALYSIS_VERSION, model, figuren_total: figuren.length, embed_used: embedUsed },
+      // Ist eine Nachlese gescheitert (Backend weg), ist das Ergebnis unvollständig:
+      // die Signatur bekommt einen Zusatz, der nie einer berechneten gleicht — der
+      // nächste Lauf rechnet neu, statt den Teilstand als «unverändert» zu behalten.
+      scan: { content_sig: embedFailed ? `${sig}|partial` : sig, age_version: AGE_ANALYSIS_VERSION, model, figuren_total: figuren.length, embed_used: embedUsed },
     });
 
     const widersprueche = rows.filter(r => r.widerspruch).length;
@@ -482,7 +488,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
       belege: written.belegeTotal,
       widersprueche,
       stellenDropped,
-      embedQueries, embedSkipped, embedUsed,
+      embedQueries, embedSkipped, embedUsed, embedFailed,
       verworfen: { zitat: verworfenZitat, zahl: verworfenZahl, wert: verworfenWert, figur: verworfenFigur, bezugsjahr: verworfenBezugsjahr },
       tokensIn: tok.in, tokensOut: tok.out,
     }, tps(tok), `${written.mitAlter}/${figuren.length} Figuren mit Alter`);

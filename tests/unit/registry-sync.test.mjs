@@ -21,15 +21,15 @@ const repo = path.resolve(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8');
 
 // ── FEATURES + EXCLUSIVE_CARDS importieren (ESM) ────────────────────────────
-const { FEATURES, EXCLUSIVE_CARDS } = await import(
+const { FEATURES, EXCLUSIVE_CARDS, CARD_ONLY_USAGE } = await import(
   path.join('file://', repo, 'public/js/cards/feature-registry.js')
 );
 
 // ── ALLOWED_KEYS aus routes/usage.js parsen ─────────────────────────────────
-function parseAllowedKeys() {
+function parseAllowedKeys(name = 'ALLOWED_KEYS') {
   const src = read('routes/usage.js');
-  const m = src.match(/const\s+ALLOWED_KEYS\s*=\s*new\s+Set\(\s*\[([\s\S]*?)\]\s*\)/);
-  assert.ok(m, 'ALLOWED_KEYS-Set in routes/usage.js gefunden');
+  const m = src.match(new RegExp(`const\\s+${name}\\s*=\\s*new\\s+Set\\(\\s*\\[([\\s\\S]*?)\\]\\s*\\)`));
+  assert.ok(m, `${name}-Set in routes/usage.js gefunden`);
   // Strings extrahieren (einfacher, robuster Match).
   const keys = [];
   for (const lineMatch of m[1].matchAll(/['"]([^'"]+)['"]/g)) {
@@ -220,4 +220,24 @@ test('DEFAULT_RECENT_KEYS verweisen auf existierende FEATURES', async () => {
   const invalid = DEFAULT_RECENT_KEYS.filter(k => !featureKeys.has(k));
   assert.deepEqual(invalid, [],
     `DEFAULT_RECENT_KEYS verweisen auf nicht existierende Features: ${JSON.stringify(invalid)}`);
+});
+
+// ──────────────────────────────────────────────────────────────────────────
+// CARD_ONLY_USAGE ↔ CARD_ONLY_KEYS — Karten ohne Palette-Eintrag (Avatar-Menu,
+// Sidebar, Admin) zaehlen in der Nutzungsmessung; fehlt eine, weiss niemand,
+// ob sie benutzt wird.
+// ──────────────────────────────────────────────────────────────────────────
+
+test('Jede Hauptkarte ohne FEATURE steht in CARD_ONLY_KEYS (Nutzungsmessung)', () => {
+  const cardOnly = parseAllowedKeys('CARD_ONLY_KEYS');
+  const expected = CARD_ONLY_USAGE.map(c => c.key).sort();
+  assert.deepEqual([...cardOnly].sort(), expected,
+    'CARD_ONLY_KEYS (routes/usage.js) muss genau den Karten aus CARD_ONLY_USAGE entsprechen');
+  const allowed = parseAllowedKeys();
+  assert.deepEqual([...cardOnly].filter(k => allowed.has(k)), [], 'Key in beiden Allowlists');
+});
+
+test('Jede Karte aus CARD_ONLY_USAGE hat ein Label fuer die Admin-Auswertung', () => {
+  const missing = CARD_ONLY_USAGE.filter(c => !c.labelKey).map(c => c.key);
+  assert.deepEqual(missing, [], 'usageLabel in EXCLUSIVE_CARDS ergaenzen');
 });

@@ -7,6 +7,9 @@
 // `updated`-Stempel — genau den liest die Push-Vorab-Pruefung. Helfer:
 //   editDraft(id)   Draft drueben aendern (Stempel springt vor)
 //   deletePost(id)  Post drueben loeschen (GET/PATCH → 404)
+//   state.routeGone Pfad weg (Proxy, API-Umbau): jede Beitrags-Anfrage → leere 404
+// 404-Formen wie gemessen (2026-12): GET …/posts/{id} und …/files/{id} antworten
+// mit LEEREM Body, der Entwurfs-Endpunkt mit `"errorType":"NOT_FOUND"`.
 //   publish(id)     Post drueben publizieren (state + url)
 // Push-Dialog: POST …/draft/push-live und POST …/schedule landen in
 // `state.published` bzw. `state.scheduled`; `onBeforeDraftPatch(id)` laeuft
@@ -37,6 +40,7 @@ function makeMock() {
     published: [],      // POST …/draft/push-live
     scheduled: [],      // POST /cms/v3/blogs/posts/schedule
     failOnCreate: false,
+    routeGone: false,
     onBeforeDraftPatch: null,
   };
 
@@ -49,6 +53,7 @@ function makeMock() {
     const path = u.slice(HUBSPOT_BASE.length).split('?')[0];
     const method = (opts.method || 'GET').toUpperCase();
     state.calls.push({ method, path, url: u });
+    if (state.routeGone && path.startsWith('/cms/v3/blogs/posts/')) return emptyNotFound();
 
     if (path === '/account-info/v3/details' && method === 'GET') {
       return jsonResponse(state.me);
@@ -81,7 +86,7 @@ function makeMock() {
     const fileMatch = path.match(/^\/files\/v3\/files\/([^/]+)$/);
     if (fileMatch && method === 'GET') {
       const f = state.files.find(x => x.id === decodeURIComponent(fileMatch[1]));
-      return f ? jsonResponse(f) : new Response('not found', { status: 404 });
+      return f ? jsonResponse(f) : emptyNotFound();
     }
     const liveMatch = path.match(/^\/cms\/v3\/blogs\/posts\/([^/]+)\/draft\/push-live$/);
     if (liveMatch && method === 'POST') {
@@ -109,7 +114,7 @@ function makeMock() {
     const draftMatch = path.match(/^\/cms\/v3\/blogs\/posts\/([^/]+)\/draft$/);
     if (draftMatch) {
       const id = decodeURIComponent(draftMatch[1]);
-      if (state.deleted.has(id) || !findPost(id)) return new Response('not found', { status: 404 });
+      if (state.deleted.has(id) || !findPost(id)) return modelNotFound(id);
       if (method === 'GET') return jsonResponse(state.drafts[id] || findPost(id));
       if (method === 'PATCH') {
         if (state.onBeforeDraftPatch) state.onBeforeDraftPatch(id);
@@ -125,7 +130,7 @@ function makeMock() {
       const id = decodeURIComponent(getMatch[1]);
       const found = findPost(id);
       if (found && !state.deleted.has(id)) return jsonResponse(found);
-      return new Response('not found', { status: 404 });
+      return emptyNotFound();
     }
     return new Response('nope', { status: 404 });
   };
@@ -143,6 +148,12 @@ function makeMock() {
     restore() { globalThis.fetch = original; },
   };
 }
+
+const emptyNotFound = () => new Response(null, { status: 404 });
+const modelNotFound = (id) => jsonResponse({
+  errorTokens: { id: [String(id)] }, errorType: 'NOT_FOUND',
+  message: `Unable to find model with id ${id}`, status: 'error',
+}, 404);
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {

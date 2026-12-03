@@ -1,10 +1,11 @@
 // Text-Logik der Synonymsuche: Wort erkennen, Satz-Kontext schneiden,
 // Schreibung des Ersatzworts angleichen.
 //
-// Zwei Konsumenten: SPA-Picker ([editor/synonyme.js]) und der Alpine-freie
-// Controller ([cards/editor-synonyme/controller.js]), der im OTA-Editor-Bundle
-// an den nativen Mac-Focus-Writer geht. Darum framework-frei und ohne Imports —
-// das Modul landet über die Import-Closure des Controllers im Bundle.
+// Konsumenten: SPA-Picker ([editor/synonyme.js], Notebook- und Focus-Editor),
+// der Alpine-freie Controller ([cards/editor-synonyme/controller.js]), der im
+// OTA-Editor-Bundle an den nativen Mac-Focus-Writer geht, und der Prompt-Bau
+// ([prompts/synonym.js], Fenster um das Wort). Darum framework-frei und ohne
+// Imports — das Modul landet über die Import-Closure des Controllers im Bundle.
 
 // Ein Synonym-Kandidat: beginnt mit Buchstabe/Ziffer, danach Buchstaben, Ziffern,
 // Kombinationszeichen, Bindestrich und beide Apostrophe (geht's / geht’s).
@@ -67,9 +68,11 @@ function _isBoundary(full, i) {
 }
 
 /** Schneidet den Satz um `offset` aus einem whitespace-normalisierten Text.
- *  Überlange Sätze werden auf ein Fenster um das Wort gekürzt. */
-export function sentenceAround(full, offset, wordLength = 0) {
-  if (!full) return '';
+ *  Überlange Sätze werden auf ein Fenster um das Wort gekürzt. Liefert
+ *  `{ text, at }` — `at` ist die Position des Worts in `text`, damit der
+ *  Server das gemeinte Vorkommen markieren kann, nicht das erste gleiche. */
+export function sentenceSpan(full, offset, wordLength = 0) {
+  if (!full) return { text: '', at: 0 };
   let start = 0;
   for (let i = offset - 1; i >= 0; i--) {
     if (/[.!?…]/u.test(full[i]) && _isBoundary(full, i)) { start = i + 1; break; }
@@ -83,21 +86,37 @@ export function sentenceAround(full, offset, wordLength = 0) {
   const raw = full.slice(start, end);
   const lead = raw.length - raw.trimStart().length;
   const sentence = raw.trim();
-  if (sentence.length <= SENTENCE_MAX) return sentence;
-  return windowAround(sentence, offset - start - lead, wordLength, SENTENCE_MAX);
+  const at = Math.max(0, offset - start - lead);
+  if (sentence.length <= SENTENCE_MAX) return { text: sentence, at };
+  return windowSpan(sentence, at, wordLength, SENTENCE_MAX);
+}
+
+export function sentenceAround(full, offset, wordLength = 0) {
+  return sentenceSpan(full, offset, wordLength).text;
 }
 
 /** Fenster von höchstens `max` Zeichen um [offset, offset+len), an Wortgrenzen
- *  geschnitten und mit „…" markiert. Geteilt mit dem Server-Deckel. */
-export function windowAround(text, offset, len, max) {
-  if (text.length <= max) return text;
+ *  geschnitten und mit „…" markiert. Liefert `{ text, at }` mit der Position
+ *  von `offset` im Fenster. Geteilt mit dem Server-Deckel. */
+export function windowSpan(text, offset, len, max) {
+  if (text.length <= max) return { text, at: offset };
   const pad = Math.max(0, Math.floor((max - len) / 2));
   let s = Math.max(0, offset - pad);
   let e = Math.min(text.length, s + max);
   s = Math.max(0, e - max);
   if (s > 0) { const sp = text.indexOf(' ', s); if (sp > -1 && sp < offset) s = sp + 1; }
   if (e < text.length) { const sp = text.lastIndexOf(' ', e); if (sp > offset + len) e = sp; }
-  return (s > 0 ? '…' : '') + text.slice(s, e).trim() + (e < text.length ? '…' : '');
+  const slice = text.slice(s, e);
+  const lead = slice.length - slice.trimStart().length;
+  const prefix = s > 0 ? '…' : '';
+  return {
+    text: prefix + slice.trim() + (e < text.length ? '…' : ''),
+    at: prefix.length + Math.max(0, offset - s - lead),
+  };
+}
+
+export function windowAround(text, offset, len, max) {
+  return windowSpan(text, offset, len, max).text;
 }
 
 /** Steht ein Wort am Satzanfang? `prefix` = Text des Blocks vor dem Wort. */
@@ -125,6 +144,39 @@ export function matchSynonymCase(original, replacement, atSentenceStart) {
   return r;
 }
 
+// ── Vorschlagslisten ──────────────────────────────────────────────────────
+
+const _key = (s) => String(s?.wort || '').trim().toLocaleLowerCase();
+
+/** `list` ohne die Einträge, deren Wort `other` schon führt (Gross-/
+ *  Kleinschreibung egal). Der Picker filtert damit die später eintreffende
+ *  KI-Liste gegen den Thesaurus — die bereits sichtbare Liste springt nicht. */
+export function withoutDuplicates(list, other) {
+  const seen = new Set((Array.isArray(other) ? other : []).map(_key));
+  return (Array.isArray(list) ? list : []).filter(s => !seen.has(_key(s)));
+}
+
+/** Teilt eine Thesaurus-Liste nach Bedeutungsgruppe (`gruppe` vom Server) in
+ *  Blöcke, in Server-Reihenfolge. Ein Eintrag ohne `gruppe` bleibt in der
+ *  laufenden Gruppe (alter Server: eine einzige). `max` deckelt die Anzahl. */
+export function groupSynonyms(list, max = Infinity) {
+  const groups = [];
+  let cur = null;
+  let curId;
+  for (const s of Array.isArray(list) ? list : []) {
+    if (!s?.wort) continue;
+    const id = Number.isInteger(s.gruppe) ? s.gruppe : curId;
+    if (!cur || id !== curId) {
+      if (groups.length >= max) break;
+      cur = [];
+      groups.push(cur);
+      curId = id;
+    }
+    cur.push(s);
+  }
+  return groups;
+}
+
 // ── DOM-Teil ──────────────────────────────────────────────────────────────
 
 const BLOCK_SEL = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, figcaption, td, th, dt, dd, div';
@@ -147,18 +199,52 @@ function _prefixText(range, block) {
   return pre.toString().replace(/\s+/g, ' ').trimStart();
 }
 
-/** Satz-Kontext um die Range: `{ satz, sentenceStart }`. */
+/** Satz-Kontext um die Range: `{ satz, wortOffset, sentenceStart }`.
+ *  `wortOffset` = Position des Worts in `satz` (null, wenn unbekannt) — der
+ *  Server markiert damit das gemeinte Vorkommen statt des ersten gleichen. */
 export function synonymContext(range, wort, root) {
   const block = _blockOf(range, root);
   const full = (block?.textContent || '').replace(/\s+/g, ' ').trim();
-  if (!full) return { satz: wort, sentenceStart: true };
+  if (!full) return { satz: wort, wortOffset: 0, sentenceStart: true };
   let prefix = null;
   try { prefix = _prefixText(range, block); } catch { /* Fallback via indexOf */ }
   let offset = prefix != null ? prefix.length : -1;
   if (offset < 0 || offset > full.length) offset = full.indexOf(wort);
-  if (offset < 0) return { satz: windowAround(full, 0, 0, SENTENCE_MAX), sentenceStart: false };
+  if (offset < 0) return { satz: windowAround(full, 0, 0, SENTENCE_MAX), wortOffset: null, sentenceStart: false };
+  const { text, at } = sentenceSpan(full, offset, wort.length);
+  if (!text) return { satz: wort, wortOffset: 0, sentenceStart: true };
   return {
-    satz: sentenceAround(full, offset, wort.length) || wort,
+    satz: text,
+    wortOffset: text.slice(at, at + wort.length) === wort ? at : null,
     sentenceStart: isSentenceStart(full.slice(0, offset)),
   };
+}
+
+/** Synonym-Griff: Cmd/Ctrl+Shift+S, ohne Alt. */
+export function isSynonymHotkey(e) {
+  return !!(e && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey
+    && (e.key || '').toLowerCase() === 's');
+}
+
+/** Ziel der Synonymsuche aus der aktuellen Auswahl: markiertes Einzelwort,
+ *  sonst das Wort unter dem Caret (die Auswahl wird dann darauf erweitert).
+ *  Liefert `{ range, word }` oder null. Der Aufrufer hat schon geprüft, dass
+ *  die Auswahl in seinem Editor liegt. */
+export function synonymTargetFromSelection(sel) {
+  if (!sel || sel.rangeCount === 0) return null;
+  const r = sel.getRangeAt(0);
+  if (!sel.isCollapsed) {
+    const word = normalizeSynonymWord(sel.toString());
+    return word ? { range: r.cloneRange(), word } : null;
+  }
+  const node = r.startContainer;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  const hit = wordBoundsAt(node.textContent || '', r.startOffset);
+  if (!hit) return null;
+  const range = document.createRange();
+  range.setStart(node, hit.start);
+  range.setEnd(node, hit.end);
+  sel.removeAllRanges();
+  sel.addRange(range.cloneRange());
+  return { range, word: hit.word };
 }

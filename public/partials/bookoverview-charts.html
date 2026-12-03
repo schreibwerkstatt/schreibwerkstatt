@@ -48,7 +48,7 @@
             x-text="$app.t('overview.goal.pace', { n: _fmtNum(overviewGoalProjection().pace) })"></span>
       <span class="overview-goal-stat" x-show="overviewGoalProjection().jumpsExcluded > 0" x-cloak
             :data-tip="$app.t('overview.goal.jumpsExcludedTip')"
-            x-text="$app.t('overview.goal.jumpsExcluded', { n: overviewGoalProjection().jumpsExcluded })"></span>
+            x-text="$app.tn('overview.goal.jumpsExcluded', overviewGoalProjection().jumpsExcluded)"></span>
       <span class="overview-goal-stat"
             x-show="overviewGoalProjection().requiredPace && !overviewGoalProjection().reached" x-cloak
             x-text="$app.t('overview.goal.required', { n: _fmtNum(overviewGoalProjection().requiredPace) })"></span>
@@ -59,9 +59,6 @@
             x-text="overviewGoalProjection().onTrack
               ? $app.tn('overview.goal.buffer', overviewGoalProjection().daysBuffer)
               : $app.tn('overview.goal.late', Math.abs(overviewGoalProjection().daysBuffer))"></span>
-      <span class="overview-trend-pct overview-trend-pct--down"
-            x-show="overviewGoalProjection().deadlineIso && !overviewGoalProjection().reached && !overviewGoalProjection().deadlinePassed && overviewGoalProjection().stalled"
-            x-cloak x-text="$app.t('overview.goal.unreachable')"></span>
     </div>
   </div>
 </template>

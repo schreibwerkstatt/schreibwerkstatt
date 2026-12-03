@@ -41,7 +41,7 @@ test('_computeDiaryGapsConsistency: Streak über Monatsgrenze (Schaltjahr)', () 
   const r = M._computeDiaryGapsConsistency(dates, '2024-03-02');
   assert.equal(r.currentStreak, 3);
   assert.equal(r.daysSinceLast, 0);
-  assert.equal(r.longestGap, 1);
+  assert.equal(r.longestGap, 0, 'lückenlos geschrieben: kein Tag fehlt');
 });
 
 test('_computeDiaryGapsConsistency: Streak endet gestern (heute noch nichts)', () => {
@@ -53,7 +53,7 @@ test('_computeDiaryGapsConsistency: Streak endet gestern (heute noch nichts)', (
 test('_computeDiaryGapsConsistency: Lücke + this/prev-Month-Zählung', () => {
   const dates = ['2024-01-31', '2024-02-15', '2024-03-01', '2024-03-10'];
   const r = M._computeDiaryGapsConsistency(dates, '2024-03-10');
-  assert.equal(r.longestGap, 15);       // Jan31 → Feb15
+  assert.equal(r.longestGap, 14);       // Feb 1–14 ohne Eintrag
   assert.equal(r.entriesThisMonth, 2);  // 03-01, 03-10
   assert.equal(r.entriesPrevMonth, 1);  // 02-15
 });

@@ -51,6 +51,31 @@ test('buildRueckblickCoverage: verwaister Rückblick erweitert die Jahr-Range', 
   assert.deepEqual(cov.months['2020-06'].rueckblick, { id: 1, created_at: 'Z', stale: false }, 'verwaist ist nicht veraltet');
 });
 
+test('entryDate: ISO-Präfix mit Titel dahinter datiert auf Tag bzw. Monat', () => {
+  const { entryDate } = require('../../routes/jobs/rueckblick-dates');
+  assert.equal(entryDate('2006-12-07 positivistisches').iso, '2006-12-07');
+  assert.equal(entryDate('2006-12-07 positivistisches').monthKey, '2006-12');
+  assert.equal(entryDate('2006-12 revolution').iso, '2006-12');
+  assert.equal(entryDate('2006-12 revolution').monthKey, '2006-12');
+  assert.equal(entryDate('2009-03 März 2009').iso, '2009-03', 'Zahl im Titel ist kein Tag');
+  assert.equal(entryDate('2006-12-12 heute kritik 15(1)').iso, '2006-12-12');
+  // Unverändert: reine ISO-Namen, freie Schreibweisen, ungültige Präfixe.
+  assert.equal(entryDate('2024-03-01').iso, '2024-03-01');
+  assert.equal(entryDate('12.03.2024').iso, '2024-03-12');
+  assert.equal(entryDate('2024-13 kein Monat').monthKey, null);
+  assert.equal(entryDate('Vorwort'), null);
+});
+
+test('buildRueckblickCoverage: Abschnitte mit Titel hinter dem Datum zählen im Monat', () => {
+  const cov = buildRueckblickCoverage([
+    { page_id: 1, page_name: '2006-12-07 positivistisches' },
+    { page_id: 2, page_name: '2006-12-07 tagebuch' },
+    { page_id: 3, page_name: '2006-12 revolution' },
+  ], []);
+  assert.equal(cov.months['2006-12'].entries, 3);
+  assert.equal(cov.days['2006-12-07'], 1);
+});
+
 test('buildRueckblickCoverage: leer', () => {
   assert.deepEqual(buildRueckblickCoverage([], []), { months: {}, years: {}, days: {}, minYear: null, maxYear: null });
 });

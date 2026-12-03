@@ -24,12 +24,15 @@ const synonymeRouter = express.Router();
 // «Wort» ist kein Einzelwort, sondern ein Defekt beim Aufrufer.
 const WORT_MAX = 120;
 
+// Wort und Satz gehen unverändert in den Schlüssel: «Sie»/«sie», «Arm»/«arm»
+// sind verschiedene Wörter mit verschiedenen Synonymen. Der Satz trägt die
+// ⟦…⟧-Markierung, also auch, welches Vorkommen gemeint ist.
 function _synonymKeyHash(wort, satz, bookSettings, cacheVersion) {
   const buchtyp = bookSettings?.buchtyp || '';
   const locale = `${bookSettings?.language || 'de'}-${bookSettings?.region || 'CH'}`;
   const buchKontext = bookSettings?.buch_kontext || '';
   const stilprofil = bookSettings?.stilprofil || '';
-  const raw = `${wort.trim().toLowerCase()}|${satz.trim().toLowerCase()}|${buchtyp}|${locale}|${buchKontext}|${stilprofil}|${cacheVersion}`;
+  const raw = `${wort.trim()}|${satz.trim()}|${buchtyp}|${locale}|${buchKontext}|${stilprofil}|${cacheVersion}`;
   return crypto.createHash('sha1').update(raw).digest('hex');
 }
 
@@ -52,7 +55,7 @@ function applySynonymAiOverrides(effectiveProvider, logger) {
   return { model, cacheSuffix };
 }
 
-async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId) {
+async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortOffset = null) {
   const logger = makeJobLogger(jobId);
   const pageTag = pageId ? ` page=${pageId}` : '';
   const prompts = await getPrompts(userEmail);
@@ -60,7 +63,7 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId) {
   const { SYSTEM_SYNONYM } = await getBookPrompts(bookId, userEmail);
   const bookSettings = bookId ? getBookSettings(bookId, userEmail) : null;
   // Gekürzt + Wort markiert; der Cache-Key hasht genau den Satz, der im Prompt steht.
-  const promptSatz = prepareSynonymSatz(wort, satz);
+  const promptSatz = prepareSynonymSatz(wort, satz, wortOffset);
   const effectiveProvider = resolveProvider({ userEmail });
   const { model, cacheSuffix } = applySynonymAiOverrides(effectiveProvider, logger);
   const cacheVersion = `${model}${cacheSuffix}:${PROMPTS_VERSION || ''}:syn${SYNONYM_PROMPT_REV}`;
@@ -122,15 +125,23 @@ synonymeRouter.post('/synonym', jsonBody, (req, res) => {
     if (!guardBook(req, res, book_id, 'lektor')) return;
   }
   const userEmail = sessionEmail(req);
-  // Ganzer Satz im Key: zwei lange Sätze mit gleichem Anfang sind verschiedene Kontexte.
-  const satzHash = crypto.createHash('sha1').update(satz.trim()).digest('hex').slice(0, 16);
-  const entityKey = `${book_id || 0}|${wort.trim().toLowerCase()}|${satzHash}`;
+  const satzTrim = satz.trim();
+  // Position des Worts im (ungetrimmten) Satz, vom Editor. Optional: fehlt sie
+  // oder passt sie nicht, markiert prepareSynonymSatz das erste Vorkommen.
+  const rawOffset = req.body?.wort_offset;
+  const wortOffset = Number.isInteger(rawOffset) && rawOffset >= 0
+    ? rawOffset - (satz.length - satz.trimStart().length)
+    : null;
+  // Ganzer Satz im Key: zwei lange Sätze mit gleichem Anfang sind verschiedene
+  // Kontexte; die Position trennt zwei Vorkommen im selben Satz.
+  const satzHash = crypto.createHash('sha1').update(satzTrim).digest('hex').slice(0, 16);
+  const entityKey = `${book_id || 0}|${wort.trim()}|${satzHash}|${wortOffset ?? ''}`;
   const existing = findActiveJobId('synonym', entityKey, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
   const label = 'job.label.synonymWord';
   const labelParams = { word: wort.trim() };
   const jobId = createJob('synonym', book_id || 0, userEmail, label, labelParams, entityKey);
-  enqueueJob(jobId, () => runSynonymJob(jobId, wort.trim(), satz.trim(), book_id || null, userEmail, page_id || null));
+  enqueueJob(jobId, () => runSynonymJob(jobId, wort.trim(), satzTrim, book_id || null, userEmail, page_id || null, wortOffset));
   res.json({ jobId });
 });
 

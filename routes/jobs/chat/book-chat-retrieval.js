@@ -29,6 +29,7 @@ const { i18nError } = require('../shared');
 const { readSections } = require('../shared/section-reader');
 const { FALLBACK_PLACEHOLDER } = require('../agentic-chat/history');
 const { bestLivePassage } = require('../../../lib/live-passage');
+const { centeredSnippet } = require('../../../lib/snippet-window');
 
 // Index-Kinds des Erst-Kontexts. Recherche-Material bleibt draussen: es ist Fremd-
 // text (Quellen, Notizen), keine Buchaussage — der Buch-Chat liest es gezielt über
@@ -85,8 +86,12 @@ function _fit({ wide, core }, remaining) {
 const PASSAGE_SEPARATOR = '\n[…]\n';
 
 // Abstand der Passagen einer Seite: jede wird um ±1 Nachbar-Chunk erweitert
-// (_expand) — mit Abstand 3 überlappen die erweiterten Passagen nicht.
-const RAG_MIN_CHUNK_GAP = 3;
+// (_expand). Mit Abstand 4 liegt zwischen zwei erweiterten Fenstern mindestens ein
+// Chunk — der Trenner `[…]` steht dann für echten ausgelassenen Text. Bei Abstand 3
+// stiessen die Fenster aneinander, und weil benachbarte Chunks sich überlappen
+// (CHUNK_OVERLAP), stand die Naht doppelt im Prompt, getrennt durch ein `[…]`, das
+// eine Auslassung behauptete.
+const RAG_MIN_CHUNK_GAP = 4;
 
 /**
  * Mini-RAG des klassischen Buch-Chats: die semantisch relevantesten Passagen füllen
@@ -122,7 +127,7 @@ async function selectPassagesSemantic(bookId, query, budgetChars, signal, { user
     if (e?.status) throw i18nError('job.error.contentStorePageList', { status: e.status });
     throw e;
   }
-  const index = await semanticIndexStatus(bookId, pages);
+  const index = await semanticIndexStatus(bookId, { pages });
   if (!index.ready) return { status: 'no_index' };
   const metaById = new Map(pages.map(p => [p.id, p]));
 
@@ -134,6 +139,7 @@ async function selectPassagesSemantic(bookId, query, budgetChars, signal, { user
 
   // Live-Text: Trefferseiten + seit dem Indexlauf geänderte Seiten, eine Ladung.
   const fresh = scoreText ? index.changedPageIds.filter(id => metaById.has(id)) : [];
+  const freshSet = new Set(fresh);
   const liveIds = [...new Set([...hits.map(h => h.entity_id), ...fresh])];
   const liveText = await _loadLiveTexts(bookId, liveIds, signal, userEmail);
 
@@ -149,6 +155,10 @@ async function selectPassagesSemantic(bookId, query, budgetChars, signal, { user
   let usedChars = 0;
   for (const item of _expand(hits)) {
     if (usedChars >= semBudget) break;
+    // Nur-Wortsuche-Treffer einer seit dem Lauf neuen/geänderten Seite: kein Chunk,
+    // nur Titel + ~12-Wort-Snippet. Der Frisch-Pfad unten nimmt die Seite mit ihrem
+    // Text auf — hier belegte sie den Platz mit einem einzigen Satz.
+    if (!Number.isInteger(item.hit.chunk_ix) && freshSet.has(item.hit.entity_id)) continue;
     const live = liveText.get(item.hit.entity_id);
     if (!live) continue; // Seite nicht ladbar / leer
     const parts = byPage.get(item.hit.entity_id);
@@ -163,14 +173,22 @@ async function selectPassagesSemantic(bookId, query, budgetChars, signal, { user
     usedChars += text.length + sep;
   }
 
+  // Frisch-Seiten: höchstens FRESH_BUDGET_SHARE des Budgets (die Semantik kann
+  // weniger als ihren Anteil gebraucht haben — der Rest geht nicht an Frisch-Seiten,
+  // sonst verdrängte Keyword-Scoring den Index). Ausschnitt um die Stelle mit den
+  // meisten Anfrage-Wörtern, nicht der Seitenanfang.
   let freshPages = 0;
+  let freshUsed = 0;
+  const freshCap = Math.floor(budgetChars * FRESH_BUDGET_SHARE);
   for (const f of freshScored) {
-    if (usedChars >= budgetChars) break;
+    const room = Math.min(budgetChars - usedChars, freshCap - freshUsed);
+    if (room < MIN_PASSAGE_CHARS) break;
     if (byPage.has(f.id)) continue; // schon über einen (live abgebildeten) Treffer drin
-    const text = f.text.slice(0, budgetChars - usedChars);
+    const text = centeredSnippet(f.text, query, room).snippet.slice(0, room);
     if (text.length < MIN_PASSAGE_CHARS) continue;
     byPage.set(f.id, [{ ix: 0, text }]);
     usedChars += text.length;
+    freshUsed += text.length;
     freshPages++;
   }
 
@@ -223,9 +241,10 @@ function _livePassage(live, { wide, core }, remaining) {
  *   topK, chars — Default `jobs.book_chat.pre_rag_top_k` / `…pre_rag_chars`; 0 = aus.
  *   excludePageIds — Seiten, die schon vollständig im Prompt stehen (Seiten-Chat).
  * Rückgabe: { hits:[{ kind, entity_id, title, chapter_path?, rank, similarity?, text }],
- * chars, indexIncomplete, stalePages, staleDropped? } — `hits` kann leer sein;
+ * chars, indexIncomplete, stalePages, staleOther, staleDropped? } — `hits` kann leer sein;
  * `staleDropped` zählt Abschnitts-Treffer, deren Stelle im Live-Text fehlt; `indexIncomplete` sagt,
- * ob der Index nur einen Teil des Buchs abdeckt (Lauf fehlt/brach ab oder `stalePages`
+ * ob der Index nur einen Teil des Buchs abdeckt (Lauf fehlt/brach ab, `stalePages`
+ * Abschnitte bzw. `staleOther` Analyse-Einträge seit dem Lauf neu/geändert, oder `stalePages`
  * Abschnitte seit dem Lauf neu/geändert). null = abgeschaltet (top_k/chars 0).
  * `rank`/`similarity` (roher Cosinus) sind stabil; der stufenabhängige Pipeline-`score`
  * geht nicht ans Modell.
@@ -241,8 +260,8 @@ async function preContextPassages(bookId, query, {
   // Index-Stand mitgeben: ein unvollständiger/veralteter Index liefert nur einen Teil
   // des Buchs — der Prompt sagt das dem Modell, damit «kein Treffer» nicht als «steht
   // nicht im Buch» gelesen wird.
-  const index = await semanticIndexStatus(bookId);
-  const status = { indexIncomplete: index.incomplete, stalePages: index.changedPageIds.length };
+  const index = await semanticIndexStatus(bookId, { kinds: PRE_CONTEXT_KINDS, userEmail });
+  const status = { indexIncomplete: index.incomplete, stalePages: index.changedPageIds.length, staleOther: index.changedOther };
 
   // Ausgeschlossene Seiten belegen sonst Plätze im topK — darum um ihre Zahl grösser
   // ziehen. User-Scope greift in der Pipeline VOR dem topK-Schnitt.
@@ -314,7 +333,7 @@ async function agentPreContext(bookId, query, { signal, logger, userEmail = null
     const pre = await preContextPassages(bookId, query, { signal, userEmail });
     if (pre) {
       logger?.info?.(`Erst-Kontext: ${pre.hits.length} Passagen, ${pre.chars} Zeichen`
-        + `${pre.indexIncomplete ? `, Index unvollständig (${pre.stalePages} Abschnitte seit Lauf geändert)` : ''}`
+        + `${pre.indexIncomplete ? `, Index unvollständig (${pre.stalePages} Abschnitte, ${pre.staleOther || 0} weitere Einträge seit Lauf geändert)` : ''}`
         + `${pre.staleDropped ? `, ${pre.staleDropped} veraltete Index-Stellen verworfen` : ''}.`);
     }
     return pre;
@@ -332,7 +351,7 @@ function preContextStatus(pre, { enabled = embed.isEnabled() } = {}) {
   if (!pre) return {};
   return {
     ...(pre.error ? { error: true } : {}),
-    ...(pre.indexIncomplete ? { indexIncomplete: true, stalePages: pre.stalePages || 0 } : {}),
+    ...(pre.indexIncomplete ? { indexIncomplete: true, stalePages: pre.stalePages || 0, staleOther: pre.staleOther || 0 } : {}),
   };
 }
 

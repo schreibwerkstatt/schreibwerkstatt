@@ -143,3 +143,14 @@ test('falsche Dimension: Abbruch mit eigenem Fehler, nichts geschrieben', async 
   assert.equal(chunkRows().length, 0);
   assert.equal(schema.getSourceDocMeta(source.id).doc_indexed_at, null);
 });
+
+test('Volltext nur noch Leerraum: alte Passagen fallen, Quelle gilt als indiziert', async () => {
+  await runIndex();
+  assert.ok(chunkRows().length > 0);
+  setText('   \n\n  ');
+  assert.equal(sourceChunks.indexStatus(OWNER, MODEL).staleCount, 1);
+  const job = await runIndex();
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(chunkRows().length, 0, 'keine Passagen eines Texts, den es nicht mehr gibt');
+  assert.equal(sourceChunks.indexStatus(OWNER, MODEL).staleCount, 0);
+});

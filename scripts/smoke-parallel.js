@@ -62,7 +62,12 @@ function run(g) {
   });
 }
 
-Promise.all(groups.map(run)).then((results) => {
+// Ein Platz im maschinenweiten Playwright-Deckel fuer alle Gruppen zusammen
+// (scripts/pw-slot.js); die Kinder erben PW_SLOT_HELD und warten nicht erneut.
+require('./pw-slot.js')().then(() => {
+  process.env.PW_SLOT_HELD = '1';
+  return Promise.all(groups.map(run));
+}).then((results) => {
   process.stdout.write(`\n===== Zusammenfassung (${Math.round((Date.now() - t0) / 1000)}s) =====\n`);
   for (const r of results) process.stdout.write(`${r.code === 0 ? 'ok  ' : 'ROT '} ${r.name}: ${r.summary || '—'}\n`);
   process.exit(results.some((r) => r.code !== 0) ? 1 : 0);

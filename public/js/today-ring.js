@@ -32,26 +32,31 @@ import { completeLiveBookStats, localIsoDate, CHARS_PER_NORMSEITE, isoAddDays } 
 // solange tokEsts leer ist) minus letzter Snapshot strikt vor heute. `null`,
 // wenn einer der beiden Werte fehlt. Grundlage von `computeCharsTodayDelta`
 // (Ziel-Semantik, geklemmt) und `makeDayDelta` (Netto-Bilanz, mit Minus).
+// Importe zaehlen nicht: der Live-Stand verliert den kumulativen Import-Zaehler
+// des juengsten Snapshots (heute, sonst Vortag), der Vortag seinen eigenen
+// (`writtenChars`) — ein Import am selben Tag faellt so aus der Differenz.
 function signedTodayDelta(stats, tokEsts, todayIso, pages) {
   const live = completeLiveBookStats(tokEsts, pages);
-  let cronTodayChars = null;
-  let prevChars = null;
+  let todayRow = null;
+  let prevRow = null;
   const a = Array.isArray(stats) ? stats : [];
   for (let i = a.length - 1; i >= 0; i--) {
     const row = a[i];
     if (!row?.recorded_at) continue;
-    if (row.recorded_at === todayIso && cronTodayChars == null) {
-      cronTodayChars = Number(row.chars) || 0;
+    if (row.recorded_at === todayIso && todayRow == null) {
+      todayRow = row;
       continue;
     }
-    if (row.recorded_at < todayIso && prevChars == null) {
-      prevChars = Number(row.chars) || 0;
+    if (row.recorded_at < todayIso && prevRow == null) {
+      prevRow = row;
       break;
     }
   }
-  const curChars = live ? live.chars : cronTodayChars;
-  if (curChars == null || prevChars == null) return null;
-  return curChars - prevChars;
+  if (prevRow == null) return null;
+  const importedNow = Number((todayRow || prevRow).imported_chars) || 0;
+  const curChars = live ? live.chars - importedNow : (todayRow ? writtenChars(todayRow) : null);
+  if (curChars == null) return null;
+  return curChars - writtenChars(prevRow);
 }
 
 // Reine Zahl: heute geschriebene Zeichen (Live-Σ minus Vortagssnapshot),
