@@ -4,6 +4,7 @@
 // landet genau einmal auf dem Server, ohne Konflikt gegen sich selbst.
 
 const { test, expect } = require('@playwright/test');
+const { settleActivation } = require('./_helpers/book-editor');
 const { draftRecords, readDraftRecord } = require('./_helpers/drafts');
 
 test.describe.configure({ mode: 'serial' });
@@ -39,6 +40,7 @@ async function typeInFirstBlock(page, text) {
     () => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true),
     { timeout: 5000 },
   ).toBe(true);
+  await settleActivation(page);
   await page.keyboard.press('End');
   await page.keyboard.type(text);
 }

@@ -7,6 +7,7 @@
 //    Fassungen, der Rest bleibt gemergt.
 
 const { test, expect } = require('@playwright/test');
+const { settleActivation } = require('./_helpers/book-editor');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -80,6 +81,7 @@ test.afterEach(async ({ page }) => {
 async function typeAtEndOfParagraph(page, body, n, text) {
   await body.click();
   await expect.poll(() => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true)).toBe(true);
+  await settleActivation(page);
   await body.locator('p').nth(n).click();
   await page.keyboard.press('End');
   await page.keyboard.type(text);

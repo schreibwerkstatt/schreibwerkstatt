@@ -12,6 +12,7 @@
 //     nur `applySaveOutcome`.
 
 const { test, expect } = require('@playwright/test');
+const { settleActivation } = require('./_helpers/book-editor');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 test.describe.configure({ mode: 'serial' });
@@ -49,14 +50,15 @@ test('Klick aktiviert den Block, Tippen macht dirty, Save-All persistiert', asyn
   const body = card(page).locator('.book-editor-page-body').first();
   await body.click();
   await expect(body).toHaveAttribute('contenteditable', 'true');
-  // Der Fokus kommt erst im $nextTick nach dem contenteditable-Flip (der Block
-  // ist beim Mousedown noch nicht editierbar, der Browser fokussiert also
-  // nicht selbst). Abwarten statt blind tippen — sonst landen die Tasten im
-  // Nichts, und genau das wäre der Bug, den dieser Test fangen soll.
+  // Fokus abwarten, dann den nextTick der Aktivierung (settleActivation):
+  // erst dann stehen Caret und Undo-Historie. Abwarten statt blind tippen —
+  // sonst landen die Tasten im Nichts, und genau das wäre der Bug, den dieser
+  // Test fangen soll.
   await expect.poll(
     () => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true),
     { timeout: 5000 },
   ).toBe(true);
+  await settleActivation(page);
   await page.keyboard.type('PROBE ');
 
   expect((await state(page)).dirty, 'dirtyCount leitet sich aus den Blöcken ab').toBe(1);
@@ -97,6 +99,7 @@ test('Nur caretPositionFromPoint (Firefox): Klick setzt den Caret an die Klickst
     () => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true),
     { timeout: 5000 },
   ).toBe(true);
+  await settleActivation(page);
   const caret = await page.evaluate(() => {
     const s = document.getSelection();
     const el = document.querySelector('.card--bookeditor .book-editor-page-body');
@@ -127,8 +130,8 @@ test('Ohne Caret-API setzt der Fallback den Caret (Tippen läuft nicht ins Leere
   // setzt beim Mousedown selbst eine Selektion in den (noch nicht editierbaren)
   // Block — die ist bereits da, bevor `activateBlock` im $nextTick fokussiert und
   // den Fallback-Caret setzt. Wer darauf gated, tippt ins Leere und misst nichts.
-  // `el.focus()` läuft synchron vor `_placeCaret` im selben $nextTick: sobald der
-  // Block das aktive Element ist, steht auch der Fallback-Caret.
+  // Der Fokus allein reicht nicht (tabindex fokussiert schon beim Klick), darum
+  // danach `settleActivation`: erst dann steht der Fallback-Caret.
   await expect.poll(
     () => page.evaluate(() => {
       const el = document.querySelector('.book-editor-page-body');
@@ -138,6 +141,7 @@ test('Ohne Caret-API setzt der Fallback den Caret (Tippen läuft nicht ins Leere
     }),
     { timeout: 5000 },
   ).toBe(true);
+  await settleActivation(page);
 
   await page.keyboard.type('X');
   expect((await state(page)).dirty).toBe(1);
@@ -159,6 +163,7 @@ test('Tastatur: Enter aktiviert den fokussierten Abschnitt, Pfeil runter in der 
   await first.focus();
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('contenteditable', 'true');
+  await settleActivation(page);
   const activeId = () => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).activePageId);
   // activateBlock fokussiert erst im nextTick: vor der nächsten Taste warten,
   // bis der Fokus im aktiven Abschnitt steht.
@@ -174,11 +179,13 @@ test('Tastatur: Enter aktiviert den fokussierten Abschnitt, Pfeil runter in der 
   const secondId = await activeId();
   await focusOnActive();
   expect(await page.evaluate(() => document.activeElement?.getAttribute('contenteditable'))).toBe('true');
+  await settleActivation(page);
   // Pfeil hoch in der ersten Zeile → zurück, Caret am Ende des vorigen.
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('ArrowUp');
   await expect.poll(activeId).toBe(firstId);
   await focusOnActive();
+  await settleActivation(page);
   // Esc: kein aktiver Abschnitt mehr, Fokus bleibt auf ihm.
   await page.keyboard.press('Escape');
   await expect.poll(activeId).toBe(null);

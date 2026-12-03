@@ -6,6 +6,7 @@
 // Range-Replace, das am Browser-Stack vorbeiläuft. Beides sieht kein Unit-Test.
 
 const { test, expect } = require('@playwright/test');
+const { settleActivation } = require('./_helpers/book-editor');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 test.describe.configure({ mode: 'serial' });
@@ -44,6 +45,7 @@ async function activate(page, i) {
     () => page.evaluate((idx) => document.activeElement === document.querySelectorAll('.book-editor-page-body')[idx], i),
     { timeout: 5000 },
   ).toBe(true);
+  await settleActivation(page);
   return body;
 }
 
