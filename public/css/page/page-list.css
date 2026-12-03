@@ -48,14 +48,27 @@
 }
 
 /* Live-Presence: anderer User editiert gerade diese Seite (Heartbeat <90s).
-   Initialen-Bubble; --avatar-hue pro User aus userAvatarHue(email). */
+   Initialen-Bubble; --avatar-hue pro User aus userAvatarHue(email).
+   Die Pips einer Zeile stehen in einer Gruppe, die umbricht: ein Pip je
+   Gerät, und viele davon dürfen die Zeile nie über die Seitenleiste (bei
+   schmalem Fenster: über das Fenster) hinausschieben. Höchstens vier Pips je
+   Zeile, damit der Abschnittsname den Platz behält. */
+.presence-pips {
+  --presence-pip-size: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: var(--space-2xs);
+  max-width: calc(4 * var(--presence-pip-size) + 3 * var(--space-2xs));
+  margin-left: var(--space-xs);
+}
 .presence-pip {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  margin-left: var(--space-xs);
+  width: var(--presence-pip-size, 16px);
+  height: var(--presence-pip-size, 16px);
   font-size: var(--font-size-micro);
   font-weight: var(--fw-semibold);
   background: hsl(var(--avatar-hue, 220) var(--avatar-bg-sl));

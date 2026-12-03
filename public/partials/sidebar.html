@@ -145,15 +145,17 @@
               <span class="edit-status-meter"
                     :class="editStatusClass(pageEditStatus(page.id))"
                     :data-tip="editStatusTipLine(pageEditStatus(page.id)) || null"></span>
-              <template x-for="p in presenceFor(page.id)" :key="p.device_id || p.user_email">
-                <span class="presence-pip"
-                      :class="{ 'presence-pip--self': p.is_self }"
-                      :style="`--avatar-hue: ${userAvatarHue(p.user_email)}`"
-                      :data-tip="p.is_self
-                        ? t('presence.self.editing', { device: p.device_label || t('presence.device.unknown') })
-                        : t('collab.presence.editing', { user: p.user_display_name })"
-                      x-text="userInitials(p.user_email)"></span>
-              </template>
+              <span class="presence-pips" x-show="presenceFor(page.id).length">
+                <template x-for="p in presenceFor(page.id)" :key="p.device_id || p.user_email">
+                  <span class="presence-pip"
+                        :class="{ 'presence-pip--self': p.is_self }"
+                        :style="`--avatar-hue: ${userAvatarHue(p.user_email)}`"
+                        :data-tip="p.is_self
+                          ? t('presence.self.editing', { device: p.device_label || t('presence.device.unknown') })
+                          : t('collab.presence.editing', { user: p.user_display_name })"
+                        x-text="userInitials(p.user_email)"></span>
+                </template>
+              </span>
             </span>
             <span x-show="tokEsts[page.id] || $store.badges.ideenCounts[page.id] > 0 || $store.badges.rechercheCounts[page.id] > 0 || _isSingleSectionChapter(item)" class="tok-stats">
               <span class="tag tree-chapter-excluded-tag" x-show="item.excluded && _isSingleSectionChapter(item)" x-text="t('sidebar.excludedBadge')"

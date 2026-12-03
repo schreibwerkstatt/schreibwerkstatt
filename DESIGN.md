@@ -3015,18 +3015,23 @@ CSS: [public/css/editor/focus-mode.css](public/css/editor/focus-mode.css). Inlin
 
 **Klassen** (CSS in [public/css/page/page-list.css](public/css/page/page-list.css)):
 - `.presence-pip` — Basis-Initialen-Bubble. Pro-User-Hue via `--avatar-hue`-Custom-Prop (Setter im Konsumenten-Markup).
+- `.presence-pips` — Gruppe aller Pips einer Zeile (ein Pip je Gerät). Bricht um, höchstens vier Pips je Zeile: viele Geräte dürfen die Zeile nie über die Seitenleiste bzw. das Fenster hinausschieben, und der Name behält seinen Platz. Pips nie einzeln als direkte Kinder der Namenszeile.
 - Farbe aller Initialen-Pips (`.presence-pip`, `.user-chip__avatar`, `.comment-rail__avatar`, `.book-share-avatar`): `hsl(var(--avatar-hue, 220) var(--avatar-bg-sl))` / `--avatar-fg-sl` / `--avatar-border-sl` — Sättigung+Helligkeit je Theme aus [tokens/colors.css](public/css/tokens/colors.css) (Share-Reader: [share/theme.css](public/css/share/theme.css)). Kein eigener Dark-Block im Konsumenten: das Theme hängt an `data-theme`, nicht an `prefers-color-scheme`.
 - `.presence-pip--self` — Eigener User, anderes Gerät. Gestrichelte Border + opacity 0.85.
 
 **Markup:**
 ```html
-<span class="presence-pip"
-      :class="{ 'presence-pip--self': p.is_self }"
-      :style="`--avatar-hue: ${userAvatarHue(p.user_email)}`"
-      :data-tip="p.is_self
-        ? t('presence.self.editing', { device: p.device_label })
-        : t('collab.presence.editing', { user: p.user_display_name })"
-      x-text="userInitials(p.user_email)"></span>
+<span class="presence-pips" x-show="presenceFor(page.id).length">
+  <template x-for="p in presenceFor(page.id)" :key="p.device_id || p.user_email">
+    <span class="presence-pip"
+          :class="{ 'presence-pip--self': p.is_self }"
+          :style="`--avatar-hue: ${userAvatarHue(p.user_email)}`"
+          :data-tip="p.is_self
+            ? t('presence.self.editing', { device: p.device_label })
+            : t('collab.presence.editing', { user: p.user_display_name })"
+          x-text="userInitials(p.user_email)"></span>
+  </template>
+</span>
 ```
 
 **Banner-Variante (Editor-Header):** `.editor-presence-banner` mit Modifier `--self` (muted-Hue, in [public/css/editor/shared/editor-chrome.css](public/css/editor/shared/editor-chrome.css)).
