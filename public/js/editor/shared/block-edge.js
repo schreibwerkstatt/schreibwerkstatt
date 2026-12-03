@@ -73,8 +73,12 @@ export function mergeBlocksManually(receiver, source) {
   // wegräumen, sonst bleibt eine Leerzeile vor (Receiver) bzw. hinter (Source)
   // dem angehängten Text stehen. Der Source-Fall tritt nur über den Checkbox-
   // Pfad auf — `_kbDeleteBlock` merged ausschliesslich Quellen mit Text.
+  // Ebenso das `<br>` am Ende des Empfängers: der Browser zeigt es nicht als
+  // eigene Zeile (in `a<br>` ist es der Platzhalter hinter «a», in `a<br><br>`
+  // der der leeren zweiten Zeile) — angehängter Text gehört auf diese Zeile,
+  // nicht hinter einen dann sichtbaren Umbruch.
   const placeholderOnly = (el) => el.childNodes.length === 1 && el.firstChild.nodeName === 'BR';
-  if (placeholderOnly(receiver)) receiver.removeChild(receiver.firstChild);
+  if (receiver.lastChild?.nodeName === 'BR') receiver.removeChild(receiver.lastChild);
   if (placeholderOnly(source)) source.removeChild(source.firstChild);
   const anchor = receiver.lastChild; // Naht-Anker (null, wenn Receiver leer war)
   while (source.firstChild) receiver.appendChild(source.firstChild);
@@ -107,9 +111,12 @@ export function mergeBlocksManually(receiver, source) {
 //     auf. Im Notebook entfernt `_kbDeleteBlock` sie bewusst wie ein Zeichen.
 // Ein LEERER Block an der Grenze verschwindet dagegen, sonst gäbe es keinen
 // Weg, eine Leerzeile dort loszuwerden; der Caret wechselt dann auf die
-// andere Seite des Blocks. `onChange` läuft nur, wenn das DOM sich ändert.
+// andere Seite des Blocks — nur, wenn dort ein Block steht, der Text trägt;
+// eine Trennlinie oder Abbildung nimmt keinen Caret auf, der leere Block bleibt
+// dann stehen. `beforeChange` läuft unmittelbar vor, `onChange` nach der
+// DOM-Änderung, beide nur, wenn das DOM sich ändert.
 // Rückgabe: true = Taste behandelt (preventDefault gesetzt).
-export function protectNeighbour(e, root, { atomic = false, onChange } = {}) {
+export function protectNeighbour(e, root, { atomic = false, beforeChange, onChange } = {}) {
   const edge = caretEdge(e, root);
   if (!edge?.outer) return false;
   const { top, back } = edge;
@@ -118,7 +125,10 @@ export function protectNeighbour(e, root, { atomic = false, onChange } = {}) {
   e.preventDefault();
   const other = back ? top.nextElementSibling : top.previousElementSibling;
   const empty = !(top.textContent || '').trim() && !top.querySelector('img, input');
-  if (!empty || !other?.isContentEditable) return true;
+  const textual = !!other?.isContentEditable && !ATOMIC_BLOCK_TAGS.has(other.tagName)
+    && !isTableEl(other) && !isDiagramEl(other);
+  if (!empty || !textual) return true;
+  beforeChange?.();
   top.remove();
   const sel = document.getSelection();
   const r = document.createRange();

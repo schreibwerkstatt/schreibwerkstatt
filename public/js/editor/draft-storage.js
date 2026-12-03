@@ -265,7 +265,11 @@ function _keepAsBackup(key, rec, kind) {
   const out = { ...rec, backupOf: _pageIdOf(key), backupKind: kind, savedAt: rec.savedAt || Date.now() };
   if (_idb.usable()) {
     _mirror.set(bkey, out);
-    _idb.put(bkey, out).catch(() => lsSetJSON(bkey, out));
+    // Bestätigt: den anderen Tabs melden, damit ihr Dialog „Nicht gespeichert"
+    // die Sicherung sofort zeigt.
+    _track(bkey, _idb.put(bkey, out)
+      .then(() => _idb.broadcast({ type: 'put', key: bkey, rec: out }))
+      .catch(() => lsSetJSON(bkey, out)));
   } else {
     lsSetJSON(bkey, out);
   }
@@ -419,8 +423,12 @@ export async function refreshDraft(pageId) {
   let rec;
   try { rec = await _idb.get(key); } catch { return readDraft(pageId); }
   if (_inflight.has(key)) return readDraft(pageId); // inzwischen neu geschrieben
-  if (rec) _mirror.set(key, _newer(_mirror.get(key), rec));
-  else if (_mirror.has(key) && !_idbFailed.has(key)) {
+  if (rec) {
+    // Gleicher Stand: der bestätigte Datensatz gewinnt — der Service Worker
+    // ergänzt dort vor dem PUT die Save-Kennung, ohne `savedAt` zu ändern.
+    const cur = _mirror.get(key);
+    _mirror.set(key, cur && (cur.savedAt || 0) > (rec.savedAt || 0) ? cur : rec);
+  } else if (_mirror.has(key) && !_idbFailed.has(key)) {
     _mirror.delete(key);
     _emitDraftChanged();
   }

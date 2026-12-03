@@ -14,6 +14,6 @@
      ausdrücklich (Knopf, Esc) und nach Rückfrage (cancelConflictResolution). -->
 <div class="conflict-overlay" x-show="conflictResolution" x-cloak role="alert"
      x-trap.inert.noscroll="conflictResolution"
-     aria-modal="true" @keydown.escape.window="conflictResolution && conflictUiCancel()">
+     aria-modal="true" @keydown.escape.window="conflictResolution && !conflictUiBusy() && conflictUiCancel()">
   <!-- @include conflict-blocks -->
 </div>

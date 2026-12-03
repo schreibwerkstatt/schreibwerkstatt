@@ -22,13 +22,18 @@ const contentStore = require('../../lib/content-store');
 const { headlineUpdatedAt } = require('../../db/headline');
 const { latest, newer, syncPoint } = require('../../lib/blog-merge');
 const { isNotFound } = require('../../lib/sync/request');
-const { runSyncPushJob, abortSignal, throwIfAborted } = require('./sync/push');
+const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted } = require('./sync/push');
 const { runSyncReconcileJob } = require('./sync/reconcile');
 const { mountSyncJobRoute } = require('./sync/routes');
 
 const hubspotSyncRouter = express.Router();
 
-async function runHubspotImportJob(jobId, bookId, userEmail) {
+// In der Sync-Kette des Buchs: nie gleichzeitig mit einem Push (routes/jobs/sync/push.js#serializedSync).
+function runHubspotImportJob(jobId, bookId, userEmail) {
+  return serializedSync(hubspotProvider, bookId, () => _runHubspotImportJob(jobId, bookId, userEmail));
+}
+
+async function _runHubspotImportJob(jobId, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   try {
     hubspotProvider.requireBook(bookId, userEmail);
@@ -128,7 +133,14 @@ async function runHubspotImportJob(jobId, bookId, userEmail) {
 // Abschnitte mit lokalen Aenderungen bleiben unangetastet und bekommen die
 // Bildsperre, damit kein Push die Bilder loescht. Revision: savePage legt eine
 // Baseline an, der alte Stand bleibt wiederherstellbar.
-async function runHubspotImageRepairJob(jobId, bookId, userEmail) {
+// Ebenfalls in der Sync-Kette: ein paralleler Push schriebe den Entwurf, den
+// der Nachzug eben gelesen hat, und `markLinkPulled` setzte danach den alten
+// Entwurfs-Stempel zurueck — der naechste Push meldete einen Schein-Konflikt.
+function runHubspotImageRepairJob(jobId, bookId, userEmail) {
+  return serializedSync(hubspotProvider, bookId, () => _runHubspotImageRepairJob(jobId, bookId, userEmail));
+}
+
+async function _runHubspotImageRepairJob(jobId, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   try {
     hubspotProvider.requireBook(bookId, userEmail);
@@ -166,7 +178,12 @@ async function runHubspotImageRepairJob(jobId, bookId, userEmail) {
       }
       if (hubspotProvider.isGone(draft)) { skip(pageId, 'REMOTE_GONE'); continue; }
       const missing = missingImageCount(draft.postBody || '', { html, bookId, hubId: conn.id });
-      if (!missing) continue;
+      if (!missing) {
+        // Nichts fehlt (mehr): eine alte Bildsperre faellt, die strukturelle
+        // kommt frisch vom Entwurf.
+        hubspot.setLockedBlocks(pageId, structuralLocks(draft));
+        continue;
+      }
 
       const localChanged = newer(latest(pageRow.updated_at, headlineUpdatedAt(pageId)), syncPoint(link));
       const seen = hubspotProvider.linkStamp(link);

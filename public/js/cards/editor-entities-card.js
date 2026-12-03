@@ -13,8 +13,8 @@ import { EVT } from '../events.js';
 //     (Spiegel von book_settings.entities_enabled). Toggle in der Notebook-
 //     Toolbar; persistiert via PUT /booksettings/:id/entities-enabled.
 //   - Highlight-Recompute: bei editMode-Wechsel, currentPage-Wechsel, nach
-//     Edit-Input (debounce), nach book:settings:updated, nach Figuren/Orte-
-//     Reload.
+//     Edit-Input und Diktat-Einfuegung (debounce), nach neuem renderedPageHtml
+//     (Leseansicht), nach book:settings:updated, nach Figuren/Orte-Reload.
 //   - Cleanup: clearHighlights() bei Toggle-Off, Edit-Exit, Page-Exit,
 //     Buchwechsel.
 //
@@ -35,6 +35,8 @@ const EDIT_SELECTOR = NORMAL_SELECTOR;
 // Leseansicht derselben Karte. Der Edit-Container traegt zusaetzlich
 // `--editing`, darum wird der Klick-Pfad ueber `app.editMode` abgegrenzt.
 const VIEW_SELECTOR = '#editor-card .page-content-view';
+// Nur die Leseansicht (ohne den — im Lesemodus bloss versteckten — Edit-Container).
+const READ_SELECTOR = '#editor-card .page-content-view:not(.page-content-view--editing)';
 
 export function registerEditorEntitiesCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -88,6 +90,13 @@ export function registerEditorEntitiesCard() {
       this.$watch(() => window.__app?.editMode, () => {
         clearHighlights();
         recompute();
+      });
+      // Leseansicht neu gerendert (Swap-Rendering, Lektorat-Markierungen ein/
+      // aus, Fremd-Reload): die alten Ranges haengen an verworfenen Knoten.
+      // Erst nach dem Render (`$nextTick`) neu rechnen.
+      this.$watch(() => window.__app?.renderedPageHtml, () => {
+        if (window.__app?.editMode) return;
+        this.$nextTick(recompute);
       });
       this.$watch(() => (window.__app?.$store.catalog.figuren || []).length, recompute);
       this.$watch(() => (window.__app?.$store.catalog.orte || []).length, recompute);
@@ -170,6 +179,13 @@ export function registerEditorEntitiesCard() {
         this._scheduleRecompute();
       }, { signal });
 
+      // Programmatische Einfuegung (Diktat) feuert kein `input` — gleicher Pfad.
+      window.addEventListener(EVT.EDITOR_TEXT_INSERTED, () => {
+        if (!window.__app?.entitiesEnabledForCurrentBook) return;
+        this._highlights = pruneStaleHighlights(this._highlights);
+        this._scheduleRecompute();
+      }, { signal });
+
       // Popover anker-treu halten: capture-Phase faengt Scrolls auf jedem
       // Vorfahren (Window, Editor-Container, Card-Body) — egal wo das Layout
       // wirklich scrollt, wir richten am Live-Range-Rect neu aus.
@@ -226,8 +242,12 @@ export function registerEditorEntitiesCard() {
         this._highlights = [];
         return;
       }
-      const root = document.querySelector(EDIT_SELECTOR)
-                || document.querySelector('#editor-card .page-content-view');
+      // Edit-Modus: das contenteditable; sonst die Leseansicht. Der Edit-
+      // Container bleibt im Lesemodus (versteckt) im DOM — ihn zuerst zu
+      // fragen, legte die Highlights auf unsichtbaren Text.
+      const root = app.editMode
+        ? document.querySelector(EDIT_SELECTOR)
+        : document.querySelector(READ_SELECTOR);
       if (!root) { clearHighlights(); this._highlights = []; return; }
       const entities = toEntitiesList(app.$store.catalog.figuren, app.$store.catalog.orte);
       this._highlights = applyHighlights(root, entities);

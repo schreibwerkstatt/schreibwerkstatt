@@ -144,6 +144,25 @@ test('localdb: bookTree gruppiert nach Kapitel + Top-Level', async () => {
   assert.equal(tree.topPages[0].name, 'Top');
 });
 
+// Inkonsistente Daten (Seite, deren Kapitel in einem anderen Buch liegt) lassen
+// ensureTree an der Validierung scheitern. bookTree ist eine Lese-Sicht wie
+// bookOutline: der Baum faellt auf die Positionen zurueck statt zu werfen.
+test('localdb: bookTree faellt bei ungueltigem Order-Tree auf die Positionen zurueck', async () => {
+  const bookId = _seedBook();
+  const other = _seedBook({ name: 'Fremd' });
+  const own = _seedChapter(bookId, { name: 'Eigen', position: 0 });
+  const foreign = _seedChapter(other, { name: 'Fremdkapitel', position: 0 });
+  _seedPage(bookId, own, { name: 'E1', position: 0 });
+  _seedPage(bookId, foreign, { name: 'Verirrt', position: 1 });
+  assert.throws(() => require('../../db/book-order').ensureTree(bookId), 'Voraussetzung: ensureTree wirft');
+
+  const tree = await ctx.contentStore.bookTree(bookId);
+  assert.equal(tree.chapters.length, 1);
+  assert.equal(tree.chapters[0].name, 'Eigen');
+  assert.deepEqual(tree.chapters[0].pages.map(p => p.name), ['E1']);
+  assert.deepEqual(tree.topPages.map(p => p.name), ['Verirrt']);
+});
+
 test('localdb: searchPages (LIKE-Fallback)', async () => {
   const bookId = _seedBook();
   const chapterId = _seedChapter(bookId);

@@ -229,7 +229,11 @@ export const formatMarksMethods = {
         r = range.getBoundingClientRect();
         atEnd = false;
       } else {
+        // Eine Listenzeile mit Unterliste endet vor dieser: ihre letzte
+        // eigene Zeile trägt die ¶, nicht die letzte Zeile der Unterliste.
         range.selectNodeContents(b);
+        const sub = Array.from(b.children).find((c) => c.tagName === 'UL' || c.tagName === 'OL');
+        if (sub) range.setEndBefore(sub);
         const rects = range.getClientRects();
         r = rects[rects.length - 1];
       }

@@ -9,6 +9,7 @@
   <template x-teleport="body">
     <div x-show="bubbleShow && $app.editMode && !$app.focusActive" x-cloak
          class="edit-bubble-toolbar"
+         x-ref="bubble"
          role="toolbar"
          :aria-label="$app.t('editor.toolbar.ariaLabel')"
          :style="{ left: bubbleX + 'px', top: bubbleY + 'px' }"

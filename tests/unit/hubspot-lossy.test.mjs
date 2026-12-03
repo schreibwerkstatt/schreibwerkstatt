@@ -46,3 +46,36 @@ test('remoteImageKey: CDN, Blog-Domain und Skalier-Adresse sind dieselbe Datei',
   assert.equal(remoteImageKey('https://fremd.example/a/b.jpg'), 'fremd.example/a/b.jpg');
   assert.equal(remoteImageKey('kein url'), '');
 });
+
+// ── Rand am Ende: CTA/Modul nach dem letzten Text bleibt beim Push erhalten ──
+
+const html = (await import('../../lib/hubspot-html.js')).default;
+
+test('hubspotLockedParts: CTA am Ende sperrt nicht, mitten im Text schon', () => {
+  const tail = '<p>Text</p><h2>Mehr</h2><p>Schluss</p><p>{{ cta(\'abc-1\') }}</p><p>&nbsp;</p>';
+  assert.deepEqual(html.hubspotLockedParts(tail), []);
+  assert.deepEqual(html.hubspotLossyParts(tail), ['hs-cta'], 'der Verlust selbst bleibt sichtbar');
+  const middle = '<p>Text</p><p>{{ cta(\'abc-1\') }}</p><p>Schluss</p>';
+  assert.deepEqual(html.hubspotLockedParts(middle), ['hs-cta']);
+  // Gemischt: Ende frei, Mitte sperrt.
+  assert.deepEqual(html.hubspotLockedParts('<p>A</p><div class="hs-embed-wrapper"><iframe src="https://y"></iframe></div><p>B</p><p>{{ cta(\'x\') }}</p>').sort(),
+    ['hs-embed', 'iframe']);
+  // Bild nach dem CTA: das Bild ist App-Inhalt, der CTA steht dann mitten.
+  assert.deepEqual(html.hubspotLockedParts('<p>A</p><p>{{ cta(\'x\') }}</p><p><img src="https://x.hubspotusercontent-eu1.net/hubfs/1/a.png"></p>'), ['hs-cta']);
+});
+
+test('hubspotPreservedTail: liefert den Rand wörtlich, sonst leer', () => {
+  assert.equal(html.hubspotPreservedTail('<p>Text</p><p>{{ cta(\'abc-1\', "x") }}</p><!-- hs --><p></p>'),
+    '<p>{{ cta(\'abc-1\', "x") }}</p><!-- hs --><p></p>');
+  assert.equal(html.hubspotPreservedTail('<p>Text</p><p></p>'), '', 'leerer Rand ohne Verlust ist kein Rand');
+  assert.equal(html.hubspotPreservedTail('<p>Text</p>'), '');
+  assert.equal(html.hubspotPreservedTail(''), '');
+  // Eine wörtliche Klammer (Entity) im Rand bleibt Entity.
+  assert.equal(html.hubspotPreservedTail('<p>A</p><span class="hs-cta-wrapper"><a href="https://x">&#123;{ Go</a></span>'),
+    '<span class="hs-cta-wrapper"><a href="https://x">&#123;{ Go</a></span>');
+});
+
+test('hubspotToAppHtml: CTA-Text (auch generische hs-cta-Klasse) wandert nicht in den Abschnitt', () => {
+  assert.equal(hubspotToAppHtml('<p>Text</p><span class="hs-cta-node hs-cta-9"><a href="https://x">Jetzt testen</a></span>'), '<p>Text</p>');
+  assert.equal(hubspotToAppHtml('<p>Text</p><p>{{ cta(\'abc\') }}</p>'), '<p>Text</p>');
+});

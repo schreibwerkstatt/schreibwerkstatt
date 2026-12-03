@@ -13,7 +13,7 @@ useTmpDb('move-page-side-tables');
 require('../../db/migrations');
 const { db } = require('../../db/connection');
 const contentStore = require('../../lib/content-store');
-const { MOVE_WITH_PAGE, DELETE_BY_PAGE, DETACH } = require('../../lib/content-store/backends/localdb-move');
+const { MOVE_WITH_PAGE, DELETE_BY_PAGE, DETACH, FOLLOW_BY_PAGE_ID } = require('../../lib/content-store/backends/localdb-move');
 
 const now = new Date().toISOString();
 const SRC = 9501, DST = 9502;
@@ -52,6 +52,12 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   const fig = db.prepare("INSERT INTO figures (book_id, fig_id, name, updated_at) VALUES (?, 'f1', 'Anna', ?)").run(SRC, now).lastInsertRowid;
   db.prepare("INSERT INTO figure_age_belege (figure_id, book_id, art, wert, zitat, page_id) VALUES (?, ?, 'alter', 30, 'z', ?)").run(fig, SRC, pid);
   db.prepare("INSERT INTO lexicon_terms (book_id, term, count, first_page_id) VALUES (?, 'wort', 3, ?)").run(SRC, pid);
+  // Figuren-Belege ohne eigene book_id: haengen ueber die Figur am Quellbuch.
+  const job = db.prepare("INSERT INTO figure_jobs (figure_id, taetigkeit, zitat, page_id) VALUES (?, 'Baecker', 'z', ?)").run(fig, pid).lastInsertRowid;
+  const hobby = db.prepare("INSERT INTO figure_hobbies (figure_id, hobby, zitat, page_id) VALUES (?, 'Segeln', 'z', ?)").run(fig, pid).lastInsertRowid;
+  // Erledigt-Hinweis einer Idee: die Idee bleibt im Quellbuch.
+  const idee = db.prepare("INSERT INTO ideen (book_id, page_id, user_email, content, created_at, updated_at) VALUES (?, ?, 'alice@x.ch', 'I', ?, ?)").run(SRC, pid, now, now).lastInsertRowid;
+  db.prepare("INSERT INTO idee_check_hints (idee_id, page_id, beleg) VALUES (?, ?, 'b')").run(idee, pid);
   const chk = db.prepare('INSERT INTO continuity_checks (book_id, checked_at) VALUES (?, ?)').run(SRC, now).lastInsertRowid;
   db.prepare('INSERT INTO continuity_issues (check_id, book_id, page_a_id, page_b_id) VALUES (?, ?, ?, ?)').run(chk, SRC, pid, other.id);
   const [a, b] = pid < other.id ? [pid, other.id] : [other.id, pid];
@@ -69,6 +75,10 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   const beleg = db.prepare('SELECT book_id, page_id FROM figure_age_belege WHERE figure_id = ?').get(fig);
   assert.deepEqual({ ...beleg }, { book_id: SRC, page_id: null }, 'Beleg bleibt bei der Figur, Seiten-Anker geloest');
   assert.equal(db.prepare("SELECT first_page_id AS p FROM lexicon_terms WHERE term = 'wort'").get().p, null);
+  assert.equal(db.prepare('SELECT page_id FROM figure_jobs WHERE id = ?').get(job).page_id, null, 'Berufs-Beleg: Seiten-Anker geloest');
+  assert.equal(db.prepare('SELECT page_id FROM figure_hobbies WHERE id = ?').get(hobby).page_id, null, 'Hobby-Beleg: Seiten-Anker geloest');
+  assert.equal(db.prepare('SELECT page_id FROM ideen WHERE id = ?').get(idee).page_id, null);
+  assert.equal(n('SELECT COUNT(*) AS n FROM idee_check_hints WHERE idee_id = ?', idee), 0, 'Erledigt-Hinweis auf die verschobene Seite faellt');
   const issue = db.prepare('SELECT page_a_id, page_b_id FROM continuity_issues WHERE check_id = ?').get(chk);
   assert.equal(issue.page_a_id, null);
   assert.equal(issue.page_b_id, other.id);
@@ -98,19 +108,19 @@ test('movePage: Seiten-Share ohne Freigabe-Rolle im Zielbuch wird widerrufen', a
   assert.ok(link('tok-vera').revoked_at, 'nur Viewer im Zielbuch → widerrufen');
 });
 
-// Tripwire: eine neue Tabelle mit page_id-FK UND book_id-Spalte muss in
-// localdb-move.js eingeordnet werden — sonst zeigt sie nach einem Umzug mit
-// der Quell-book_id auf eine Seite im Zielbuch.
-test('jede Tabelle mit page_id-FK und book_id ist in localdb-move eingeordnet', () => {
+// Tripwire: jede Tabelle mit page_id-FK muss in localdb-move.js eingeordnet
+// sein — auch ohne eigene book_id. Eine solche Tabelle haengt sonst ueber einen
+// buchgebundenen Elternteil (Figur, Idee) am Quellbuch und zeigt nach dem Umzug
+// auf eine Seite im Zielbuch; nur was die Seite selbst beschreibt, darf ueber
+// die stabile page_id mitziehen (FOLLOW_BY_PAGE_ID).
+test('jede Tabelle mit page_id-FK ist in localdb-move eingeordnet', () => {
   const SPECIAL = new Set(['pages', 'page_checks', 'share_links', 'redundancy_dismissals']);
-  const known = new Set([...MOVE_WITH_PAGE, ...DELETE_BY_PAGE, ...DETACH.map(([t]) => t), ...SPECIAL]);
+  const known = new Set([...MOVE_WITH_PAGE, ...DELETE_BY_PAGE, ...DETACH.map(([t]) => t), ...FOLLOW_BY_PAGE_ID, ...SPECIAL]);
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(r => r.name);
   const missing = [];
   for (const t of tables) {
     const fks = db.prepare(`PRAGMA foreign_key_list(${JSON.stringify(t)})`).all();
     if (!fks.some(f => f.table === 'pages')) continue;
-    const cols = db.prepare(`PRAGMA table_info(${JSON.stringify(t)})`).all().map(c => c.name);
-    if (!cols.includes('book_id')) continue;
     if (!known.has(t)) missing.push(t);
   }
   assert.deepEqual(missing, []);

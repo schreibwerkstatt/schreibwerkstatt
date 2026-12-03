@@ -151,6 +151,22 @@ test('Online-Retry speichert nur offline gescheiterte Blöcke ohne Konflikt', ()
   assert.deepEqual(c.enqueued, [1]);
 });
 
+test('Offline-Backoff wächst je Durchgang, nicht je gescheitertem Abschnitt', () => {
+  const c = ctx([]);
+  try {
+    // Ein Durchgang mit fünf gescheiterten Abschnitten: eine Wartezeit, die erste.
+    for (let i = 0; i < 5; i++) c._scheduleOfflineRetry();
+    assert.equal(c._offlineRetryMs, 15000);
+    // Nächster Durchgang (Timer gelaufen) → einmal verdoppelt.
+    clearTimeout(c._offlineRetryTimer);
+    c._offlineRetryTimer = null;
+    for (let i = 0; i < 5; i++) c._scheduleOfflineRetry();
+    assert.equal(c._offlineRetryMs, 30000);
+  } finally {
+    clearTimeout(c._offlineRetryTimer);
+  }
+});
+
 test('Outbox: vom Bucheditor dieses Tabs gehaltener Abschnitt → skip, kein PUT', async () => {
   store.clear();
   const { appOutboxMethods } = await import('../../public/js/app/app-outbox.js');

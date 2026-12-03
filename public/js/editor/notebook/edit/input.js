@@ -138,10 +138,24 @@ export const inputMethods = {
   // Tabellen im Clipboard kommen ausserhalb des Fokusmodus als Tabellen an
   // (sanitizePasteHtml normalisiert sie über table-html.js) und werden danach
   // wie jede Tabelle im Editor atomar (`_adoptPastedBlocks`).
+  //
+  // Eine Auswahl über eine Blockgrenze (Absatz ↔ Zitat …) wird vor dem
+  // Einfügen selbst gelöscht (line-merge.js#deleteRangeClean, wie beim Tippen
+  // über eine Auswahl): das native `insertHTML`/`insertText` verschmölze die
+  // Randblöcke und büke dabei die berechneten Werte des Zitats als
+  // Inline-`style` ein. Gilt im Notebook und im Fokusmodus; innerhalb eines
+  // Blocks bleibt es beim nativen Ersetzen.
   _onEditPaste(e) {
     this._historyPushNow?.();
     const tables = !editorHost()?.focusActive;
-    if ((tables && this._pasteLinesIntoLineBlock(e)) || handleEditorPaste(e, { tables })) {
+    let done = tables && this._pasteLinesIntoLineBlock(e);
+    if (!done) {
+      const cd = e.clipboardData;
+      const hasData = !!cd && (cd.types?.length > 0);
+      const cleared = hasData && deleteRangeClean(this._getEditEl());
+      done = handleEditorPaste(e, { tables }) || cleared;
+    }
+    if (done) {
       if (tables) this._adoptPastedBlocks();
       this._markEditDirty();
       this._historyPushNow?.();

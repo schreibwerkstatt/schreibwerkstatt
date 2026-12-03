@@ -1,12 +1,15 @@
 'use strict';
 // Integration test: Custom-PDF-Export — HTTP-Layer von routes/pdf-export.js
 // (Profil-CRUD) und routes/jobs/pdf-export.js (Job-Start + Download).
-//   - Profil-Besitz: fremdes Profil → 403
+//   - Profil-Besitz: fremdes Profil → 404 PROFILE_NOT_FOUND (wie fehlend)
 //   - Font-Whitelist (Familie) auf JEDEM Persistier-Weg (POST, Klon, PUT) → 400;
 //     fehlendes Gewicht/Kursiv einer erlaubten Familie wird akzeptiert
 //   - Doppelter Name → 409 PROFILE_NAME_TAKEN
 //   - Job-POST: Buch-ACL VOR jeder Bestandsfrage (kein Existenz-Orakel fuer
-//     Fassung/Profil auf fremden Buechern), unaufloesbare Einheit → 404
+//     Fassung/Profil auf fremden Buechern), unaufloesbare Einheit antwortet
+//     wie ein fremdes Buch (401 ohne Login, sonst 403 NO_BOOK_ACCESS)
+//   - Dedup-Schluessel traegt den Profilstand; Unterkapitel per Default an
+//   - Job-Fehler aus dem Content-Store → i18n-Key job.error.contentGone
 //   - /file: fremder User 403, unbekannt 404, abgelaufen/verdraengt 410,
 //     entzogener Buchzugriff 403, zweiter Download geht
 //   - sample-Flag: eigener Dedup-Schluessel, Antwort traegt sample:true
@@ -101,12 +104,19 @@ async function createProfile(name = 'Satz', config) {
 
 // ── Profile ─────────────────────────────────────────────────────────────────
 
-test('Profil eines anderen Users: GET/PUT/DELETE → 403', async () => {
+test('Profil eines anderen Users: GET/PUT/DELETE → 404 wie ein fehlendes', async () => {
   const p = await createProfile('Meins');
   sessionUser = STRANGER;
-  assert.equal((await api('GET', `/pdf-export/profiles/${p.id}`)).status, 403);
-  assert.equal((await api('PUT', `/pdf-export/profiles/${p.id}`, { name: 'X' })).status, 403);
-  assert.equal((await api('DELETE', `/pdf-export/profiles/${p.id}`)).status, 403);
+  const missing = await api('GET', '/pdf-export/profiles/987654');
+  for (const r of [
+    await api('GET', `/pdf-export/profiles/${p.id}`),
+    await api('PUT', `/pdf-export/profiles/${p.id}`, { name: 'X' }),
+    await api('DELETE', `/pdf-export/profiles/${p.id}`),
+  ]) {
+    assert.equal(r.status, missing.status);
+    assert.equal(r.status, 404);
+    assert.equal(r.json.error_code, 'PROFILE_NOT_FOUND');
+  }
   // Klonen eines fremden Profils verrät nicht mal, dass es existiert.
   const clone = await api('POST', '/pdf-export/profiles', { name: 'Klon', clone_from: p.id });
   assert.equal(clone.status, 404);
@@ -195,29 +205,93 @@ test('Job-POST auf fremdes Buch → 403, auch für nicht existierende Fassung/Pr
   assert.equal(pg.status, 403);
 });
 
-test('Job-POST: nicht auflösbares Kapitel/Seite → 404, eigenes Buch ohne Fassung → 404 SNAPSHOT_NOT_FOUND', async () => {
+test('Job-POST: nicht auflösbares Kapitel/Seite antwortet wie ein fremdes Buch, eigenes Buch ohne Fassung → 404 SNAPSHOT_NOT_FOUND', async () => {
   const BOOK = 9102;
+  const FOREIGN = 9112;
   seedBook(BOOK, OWNER);
+  const foreign = seedBook(FOREIGN, STRANGER);
   const p = await createProfile('Eigen');
+  const foreignCh = await api('POST', '/jobs/pdf-export', { scope: 'chapter', entityId: foreign.chapterId, profile_id: p.id });
   const ch = await api('POST', '/jobs/pdf-export', { scope: 'chapter', entityId: 987654, profile_id: p.id });
-  assert.equal(ch.status, 404);
-  assert.equal(ch.json.error_code, 'NOT_FOUND');
+  assert.equal(foreignCh.status, 403);
+  assert.equal(ch.status, foreignCh.status);
+  assert.equal(ch.json.error_code, foreignCh.json.error_code);
+  assert.equal(ch.json.error_code, 'NO_BOOK_ACCESS');
   const pg = await api('POST', '/jobs/pdf-export', { scope: 'page', entityId: 987654, profile_id: p.id });
-  assert.equal(pg.status, 404);
+  assert.equal(pg.status, 403);
+  assert.equal(pg.json.error_code, 'NO_BOOK_ACCESS');
+  // Ohne Login: 401 — auch fuer eine unbekannte ID kein Orakel.
+  sessionUser = null;
+  const anon = await api('POST', '/jobs/pdf-export', { scope: 'chapter', entityId: 987654, profile_id: p.id });
+  assert.equal(anon.status, 401);
+  assert.equal(anon.json.error_code, 'NOT_LOGGED_IN');
+  const anonForeign = await api('POST', '/jobs/pdf-export', { scope: 'chapter', entityId: foreign.chapterId, profile_id: p.id });
+  assert.equal(anonForeign.status, 401);
+  sessionUser = OWNER;
   const snap = await api('POST', '/jobs/pdf-export', { entityId: BOOK, profile_id: p.id, snapshot_id: 999999 });
   assert.equal(snap.status, 404);
   assert.equal(snap.json.error_code, 'SNAPSHOT_NOT_FOUND');
 });
 
-test('Job-POST mit fremdem Profil auf eigenem Buch → 403', async () => {
+test('Job-POST mit fremdem Profil auf eigenem Buch → 404 PROFILE_NOT_FOUND wie ein fehlendes', async () => {
   const BOOK = 9103;
   seedBook(BOOK, OWNER);
   sessionUser = STRANGER;
   const foreign = await createProfile('Fremdprofil');
   sessionUser = OWNER;
   const r = await api('POST', '/jobs/pdf-export', { scope: 'book', entityId: BOOK, profile_id: foreign.id });
-  assert.equal(r.status, 403);
-  assert.equal(r.json.error_code, 'FORBIDDEN');
+  const missing = await api('POST', '/jobs/pdf-export', { scope: 'book', entityId: BOOK, profile_id: 987654 });
+  assert.equal(r.status, 404);
+  assert.equal(r.json.error_code, 'PROFILE_NOT_FOUND');
+  assert.deepEqual(r.json, missing.json);
+});
+
+test('Dedup: geändertes Profil startet einen neuen Job statt den laufenden mit alter Konfiguration zu liefern', async () => {
+  const BOOK = 9107;
+  seedBook(BOOK, OWNER);
+  const p = await createProfile('Dedup');
+  const { jobs } = require('../../routes/jobs/shared');
+  // Der Job endet sofort (leeres Buch); verglichen wird der Dedup-Schluessel,
+  // unter dem ein laufender Job wiedergefunden wuerde.
+  const post = async () => {
+    const r = await api('POST', '/jobs/pdf-export', { scope: 'book', entityId: BOOK, profile_id: p.id });
+    assert.equal(r.status, 202, JSON.stringify(r.json));
+    return jobs.get(r.json.jobId).dedupId;
+  };
+  const k1 = await post();
+  assert.equal(await post(), k1, 'unveraendertes Profil → gleicher Schluessel');
+  const cfg = { ...p.config, layout: { ...p.config.layout, marginsMm: { ...p.config.layout.marginsMm, top: p.config.layout.marginsMm.top + 3 } } };
+  const put = await api('PUT', `/pdf-export/profiles/${p.id}`, { config: cfg });
+  assert.equal(put.status, 200, JSON.stringify(put.json));
+  assert.notEqual(await post(), k1, 'geaendertes Profil → anderer Schluessel');
+});
+
+test('Kapitel-Export: Unterkapitel per Default eingeschlossen, nur explizites false schliesst aus', async () => {
+  const BOOK = 9108;
+  const { chapterId } = seedBook(BOOK, OWNER);
+  const p = await createProfile('Sub');
+  const { jobs } = require('../../routes/jobs/shared');
+  const dflt = await api('POST', '/jobs/pdf-export', { scope: 'chapter', entityId: chapterId, profile_id: p.id, sample: true });
+  assert.equal(dflt.status, 202, JSON.stringify(dflt.json));
+  assert.match(jobs.get(dflt.json.jobId).dedupId, /:sub/);
+  const off = await api('POST', '/jobs/pdf-export', { scope: 'chapter', entityId: chapterId, profile_id: p.id, include_subchapters: false });
+  assert.equal(off.status, 202, JSON.stringify(off.json));
+  assert.doesNotMatch(jobs.get(off.json.jobId).dedupId, /:sub/);
+});
+
+test('Job-Lauf: Einheit verschwunden → job.error.contentGone statt roher Content-Store-Meldung', async () => {
+  const BOOK = 9109;
+  seedBook(BOOK, OWNER);
+  const p = await createProfile('Weg');
+  const { createJob, jobs } = require('../../routes/jobs/shared');
+  const { runPdfExportJob } = require('../../routes/jobs/pdf-export');
+  for (const scope of ['page', 'chapter']) {
+    const id = createJob('pdf-export', BOOK, OWNER, 'job.label.pdfExportProfile', { profile: p.name }, `gone:${scope}:${Math.random()}`);
+    await runPdfExportJob(id, { scope, entityId: 987654, profileId: p.id, userEmail: OWNER });
+    const job = jobs.get(id);
+    assert.equal(job.status, 'error');
+    assert.equal(job.error, 'job.error.contentGone', `${scope}: ${job.error}`);
+  }
 });
 
 test('sample:true wird akzeptiert und bekommt eigenen Dedup-Schlüssel', async () => {

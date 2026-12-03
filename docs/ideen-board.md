@@ -14,7 +14,8 @@ oder einem Kapitel übergeben — per „Zuordnen" auf der Karte oder per Drag
 ist, dort auch wieder ins Buch zurückgelegt. Kein `kind`-Diskriminator
 daneben: die zwei nullbaren FKs beschreiben den Anker vollständig. Ein
 Seiten-Umzug in ein anderes Buch ([localdb.js](../lib/content-store/backends/localdb.js)#`movePage`)
-macht die Ideen der Seite zu Buch-Ideen des Quellbuchs, statt sie mitzunehmen.
+macht die Ideen der Seite zu Buch-Ideen des Quellbuchs, statt sie mitzunehmen;
+ihr Erledigt-Hinweis (`idee_check_hints`) fällt, weil sein Beleg im Zielbuch steht.
 Dasselbe gilt beim **Löschen**: `deletePage` ([localdb-delete.js](../lib/content-store/backends/localdb-delete.js))
 und `deleteChapter` lösen den Anker, bevor die Zeile fällt — die Idee wird
 Buch-Idee und behält ihre Stufe. Der FK-`CASCADE` bleibt nur Rückfallnetz für

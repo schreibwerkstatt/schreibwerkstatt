@@ -55,7 +55,7 @@ export const conflictResolveMethods = {
       });
       // Auf dem Server ist die Auflösung; den State einer inzwischen geöffneten
       // anderen Seite fasst sie nicht an.
-      if (!this._stillEditing(cr.pageId)) { this._releaseDraftAfterSave(cr.pageId, finalHtml, saved); return; }
+      if (!this._stillEditing(cr.pageId, cr.session)) { this._releaseDraftAfterSave(cr.pageId, finalHtml, saved); return; }
       this._applySaveSuccess(saved, finalHtml, { pageId: cr.pageId, applyToEditor: true });
       trackMerge('conflict_resolved', { mix: this._resolutionMix(cr) });
       app.conflictResolution = null;
@@ -70,17 +70,36 @@ export const conflictResolveMethods = {
         // finalHtml als lokaler Quelle (= die gerade getroffene Auflösung).
         // Seite gewechselt: der Draft vom Konflikt-Zeitpunkt liegt schon
         // (_attemptBlockMerge), Merge und Banner gehörten der alten Seite.
-        if (!this._stillEditing(cr.pageId)) return;
+        if (!this._stillEditing(cr.pageId, cr.session)) return;
         const retry = await this._retryAfterConflict({
-          localHtml: finalHtml, source, pageId: cr.pageId,
+          localHtml: finalHtml, source, pageId: cr.pageId, session: cr.session,
           pageName, tag: 'submitConflictResolution', localBaseAt: cr.remoteUpdatedAt,
         });
         if (retry?.stale) return;
         // _openConflictResolution hat den conflictResolution-State auf den neuen
-        // Remote-Stand ersetzt → User löst die neue Kollision auf.
-        if (retry?.conflict) return;
+        // Remote-Stand ersetzt → User löst die neue Kollision auf; das Modal
+        // ist der Hinweis, die «Speichere…»-Zeile fällt.
+        if (retry?.conflict) { app.setStatus(''); return; }
+        if (retry?.error) {
+          // Gemergt, aber der Re-Save scheiterte: Editor und Basis stehen schon
+          // auf dem gemergten Stand gegen den neuesten Remote-Stand
+          // (conflict.js#_advanceEditorBase) — die Auflösung ist im Editor. Das
+          // Modal mit seinem älteren Stand schliessen (ein erneutes Übernehmen
+          // rechnete gegen eine überholte Basis), Live-Stand als Draft, Fehler
+          // nach Klasse: 409 → Konflikt-Banner, sonst Fehlerklasse + Retry.
+          app.conflictResolution = null;
+          const html = this._liveHtmlFor({ pageId: cr.pageId, session: cr.session, html: finalHtml });
+          if (isPageConflict(retry.error)) {
+            this._keepAsDraft({ pageId: cr.pageId, html, banner: readConflictBody(retry.error) });
+          } else {
+            this._keepAsDraft({ pageId: cr.pageId, html, statusKey: null, conflict: false });
+            app.setStatus(this._noteSaveFailure(retry.error, { offlineKey: 'edit.offlineSaved' }), false, 8000);
+          }
+          this._rescheduleAutosave();
+          return;
+        }
         if (retry) {
-          if (!this._stillEditing(cr.pageId)) { this._releaseDraftAfterSave(cr.pageId, retry.html, retry.saved); return; }
+          if (!this._stillEditing(cr.pageId, cr.session)) { this._releaseDraftAfterSave(cr.pageId, retry.html, retry.saved); return; }
           this._applySaveSuccess(retry.saved, retry.html, { pageId: cr.pageId, applyToEditor: true });
           trackMerge('conflict_resolved', { mix: this._resolutionMix(cr) });
           app.conflictResolution = null;
@@ -120,10 +139,14 @@ export const conflictResolveMethods = {
   // `<pageId>:discarded` (draft-storage.js; Outbox und Pending-Zähler sehen
   // ihn nicht, weil die ID keine Zahl ist) — eine Revision entsteht dabei
   // nicht, es wird ja nichts gespeichert.
+  //
+  // Gesperrt, solange «Übernehmen» speichert (`editSaving`): das Abbrechen lüde
+  // den Server-Stand von vor der Auflösung in den Editor, während der PUT sie
+  // gerade schreibt — danach stünde der Editor auf dem älteren Stand.
   async cancelConflictResolution() {
     const app = editorHost();
     const cr = app.conflictResolution;
-    if (!cr || _cancelAsking) return;
+    if (!cr || _cancelAsking || app.editSaving) return;
     _cancelAsking = true;
     let ok = false;
     try {
@@ -136,20 +159,20 @@ export const conflictResolveMethods = {
       _cancelAsking = false;
     }
     // Während der Rückfrage übernommen oder durch einen Folge-Konflikt ersetzt.
-    if (!ok || app.conflictResolution !== cr) return;
-    const el = this._stillEditing(cr.pageId) ? this._getEditEl() : null;
+    if (!ok || app.conflictResolution !== cr || app.editSaving) return;
+    const el = this._stillEditing(cr.pageId, cr.session) ? this._getEditEl() : null;
     const localHtml = el ? stripLektoratMarks(el.innerHTML) : readDraft(cr.pageId)?.html;
     if (localHtml) writeDraft(`${cr.pageId}:discarded`, localHtml, app.originalHtml, app.currentPage?.updated_at);
     app.conflictResolution = null;
     app.editConflict = null;
+    // Ein abgebrochener ✓-Save hinterliess «Speichere…» (das Modal war sein Hinweis).
+    app.setStatus('');
     if (!cr.pageId) return;
     try {
       const remote = await contentRepo.loadPage(cr.pageId, { fresh: true });
-      if (!this._stillEditing(cr.pageId)) return;
+      if (!this._stillEditing(cr.pageId, cr.session)) return;
       if (remote?.html != null) {
-        this._applyMergedToEditor(remote.html);
-        app.originalHtml = remote.html;
-        if (remote.updated_at) app.currentPage.updated_at = remote.updated_at;
+        this._advanceEditorBase(remote.html, remote.html, remote.updated_at);
         app.editDirty = false;
         app.saveOffline = false;
         app.saveFailKind = null;

@@ -13,11 +13,24 @@
 //   preparePush({ conn, client, bookId, signal, logger }) → state (u.a. resolveImage)
 //   render({ appHtml, bib, hl, state }) → Post-Body
 //   create({ client, conn, state, title, body, teaser, slug }) → Remote
-//   update({ client, link, state, title, body, teaser }) → Remote
-//     `teaser` geht als Meta-Description/Excerpt mit, `slug` nur beim Anlegen
-//   linkAfterPush({ pageId, conn, remote, link, pushedAt }) · touchPush(conn)
-//   findExistingRemote({ client, conn, title, logger }) → Remote | null und
-//     linkFromRemote(remote) → Link-Form fuer `update` (optional, beide zusammen)
+//   update({ client, link, state, title, body, teaser, current }) → Remote
+//     `teaser` geht als Meta-Description/Excerpt mit, `slug` nur beim Anlegen;
+//     `current` = der in der Vorab-Pruefung gelesene Stand (HubSpot haengt
+//     daraus den Rand am Ende wieder an, lib/hubspot-html.js)
+//   linkAfterPush({ pageId, conn, remote, link, pushedAt, teaser }) · touchPush(conn)
+//   reclaimLink({ client, conn, pageId, logger }) → Link | null (optional):
+//     Abschnitt ohne Link, dessen frueherer Beitrag drueben wiederhergestellt
+//     ist, bekommt den alten Link zurueck statt eines zweiten Beitrags
+//   findExistingRemote({ client, conn, title, logger }) → Remote | null,
+//     linkFromRemote(remote) → Link-Form fuer `update`,
+//     remoteDiffers(remote, { appHtml, hl, bookId, pageId, userEmail }) → bool
+//     und adoptRemote({ pageId, conn, remote, pageRow, conflict }) — optional,
+//     alle vier zusammen. Ein gefundener Beitrag wird nur ueberschrieben, wenn
+//     er textgleich ist und nichts Unuebernehmbares traegt; sonst haengt
+//     `adoptRemote` ihn als Link an (bei abweichendem Text mit Konflikt), und
+//     der Abschnitt bleibt diesmal ungepusht — ein gleichnamiger, von Hand
+//     geschriebener Entwurf drueben verschwindet nie still.
+//   errorKeys[] — optional: weitere Codes mit eigenem Text (`errorI18n`)
 //   publish({ client, conn, pageId, remote, publish }) → Remote (optional;
 //     `publish` = { mode: 'now' } | { mode: 'schedule', at }). Setzt den
 //     Status am Link selbst. `publishNeedsTeaser`: Anbieter verlangt eine
@@ -53,6 +66,7 @@ const { getHeadline } = require('../../../db/headline');
 const { localIsoDate } = require('../../../lib/local-date');
 const { isNotFound, codedError } = require('../../../lib/sync/request');
 const { slugify } = require('../../../lib/slug');
+const { pushErrorKey, errorKey, errorI18n } = require('../../../lib/sync/error-keys');
 
 function abortSignal(jobId) {
   return jobAbortControllers.get(jobId)?.signal || null;
@@ -62,29 +76,20 @@ function throwIfAborted(jobId) {
   if (abortSignal(jobId)?.aborted) throw new DOMException('Aborted', 'AbortError');
 }
 
-function pushErrorKey(provider, code) {
-  const known = new Set(provider.pushErrorKeys);
-  return `${provider.key}.error.${known.has(code) ? code : `${provider.prefix}_PUSH_FAILED`}`;
+/** Lesefehler = Remote geloescht? Der Adapter darf das enger fassen als „404"
+ *  (`isGoneError`, WordPress: nur `rest_post_invalid_id`) — ein 404, weil die
+ *  ganze API weg ist, darf keinen Link kosten. */
+function isRemoteGoneError(provider, err) {
+  return typeof provider.isGoneError === 'function' ? provider.isGoneError(err) : isNotFound(err);
 }
 
-/** i18n-Key eines Sync-Fehlers ausserhalb des Pushs (Abgleich, Import, Pull):
- *  `<key>.error.<CODE>` fuer die Codes, die beide Anbieter mit Text fuehren
- *  (Transport, Anmeldung, Verbindung), sonst `fallback` (z.B.
- *  `BLOG_RECONCILE_FAILED`). Ohne Mapping zeigte der Toast den nackten Code. */
-const COMMON_ERROR_SUFFIXES = [
-  'AUTH_FAILED', 'FORBIDDEN', 'RATE_LIMIT', 'UPSTREAM', 'TIMEOUT', 'FETCH_FAILED',
-  'INVALID_JSON', 'RESPONSE_TOO_LARGE', 'NOT_CONNECTED', 'REQUIRES_BLOG_TYPE', 'SYNC_RUNNING',
-];
-function errorKey(provider, code, fallback) {
-  const P = provider.prefix;
-  const known = new Set([...(provider.pushErrorKeys || []), ...COMMON_ERROR_SUFFIXES.map(x => `${P}_${x}`)]);
-  return `${provider.key}.error.${known.has(code) ? code : fallback}`;
-}
+// Fehler-Codes → i18n-Keys: lib/sync/error-keys.js (auch Import/Adapter).
 
 /** Vorab-Pruefung. Liefert null (weiter) oder `{ code, blocks? }` (Abschnitt
  *  ueberspringen). Wirft nicht fuer Remote-Fehler — die landen im Ergebnis.
  *  `seen.stamp` bekommt den Remote-Stempel, gegen den `changedSincePrecheck`
- *  unmittelbar vor dem Schreiben noch einmal vergleicht. */
+ *  unmittelbar vor dem Schreiben noch einmal vergleicht, `seen.remote` den
+ *  gelesenen Stand fuer `update`. */
 async function precheck(provider, { client, link, pageId, pageName, pageHtml = '', bookId = null, logger, seen: out = {} }) {
   const P = provider.prefix;
   const tag = `${provider.logTag}-Push: Page ${pageId} "${pageName}"`;
@@ -97,7 +102,7 @@ async function precheck(provider, { client, link, pageId, pageName, pageHtml = '
   try {
     current = await provider.fetchRemote(client, link, 'precheck');
   } catch (e) {
-    if (isNotFound(e)) {
+    if (isRemoteGoneError(provider, e)) {
       provider.db.deleteLink(pageId);
       logger.info(`${tag} -> ${remoteRef} weg (404), Link entfernt`);
       return { code: `${P}_REMOTE_GONE` };
@@ -113,6 +118,7 @@ async function precheck(provider, { client, link, pageId, pageName, pageHtml = '
   const seen = provider.linkStamp(link);
   const now = provider.remoteStamp(current);
   out.stamp = now || null;
+  out.remote = current;
   if (seen && now && newer(now, seen)) {
     provider.db.setConflictState(pageId, 'detected');
     logger.info(`${tag} — ${remoteRef} drueben geaendert (${now} > ${seen}), Konflikt gesetzt`);
@@ -140,10 +146,35 @@ async function changedSincePrecheck(provider, { client, link, stamp }) {
   return !!(now && newer(now, stamp));
 }
 
-// Pushes pro Verbindung nacheinander (Anbieter + Buch). Zwei parallele Jobs
-// (anderer Abschnitts-Satz, Mitautor, `jobs.max_concurrent > 1`) koennten sonst
-// fuer denselben neuen Abschnitt beide `create` aufrufen: zwei Posts drueben,
-// der zweite Link ueberschriebe den ersten, ein Post bliebe verwaist.
+/** Ein vor dem Create gefundener, unverknuepfter Beitrag (siehe Vertrag oben).
+ *  Liefert null (ueberschreiben ist sicher) oder `{ code, blocks? }`: dann ist
+ *  er als Link angehaengt und der Abschnitt wird diesmal nicht gepusht. */
+async function _claimExisting(provider, { existing, conn, pageId, pageRow, appHtml, hl, bookId, userEmail, logger }) {
+  const P = provider.prefix;
+  const tag = `${provider.logTag}-Push: Page ${pageId} "${pageRow.name}"`;
+  const ref = `${provider.remoteLabel} ${existing.id}`;
+  if (await provider.remoteDiffers(existing, { appHtml, hl, bookId, pageId, userEmail })) {
+    provider.adoptRemote({ pageId, conn, remote: existing, pageRow, conflict: true });
+    logger.info(`${tag} — unverknuepfter ${ref} gleichen Titels hat anderen Text: verknuepft, Konflikt gesetzt`);
+    return { code: `${P}_CONFLICT` };
+  }
+  const lossy = await provider.lossyParts(existing, { pageId, bookId, html: pageRow.html || pageRow.body_html || '' });
+  if (lossy.length) {
+    provider.adoptRemote({ pageId, conn, remote: existing, pageRow, conflict: false });
+    provider.db.setLockedParts?.(pageId, lossy);
+    logger.info(`${tag} — unverknuepfter ${ref} enthaelt nicht uebernehmbare Bloecke (${lossy.join(', ')}): verknuepft, gesperrt`);
+    return { code: `${P}_UNSUPPORTED_BLOCKS`, blocks: lossy };
+  }
+  return null;
+}
+
+// Sync-Jobs einer Verbindung (Anbieter + Buch) laufen nacheinander: Push,
+// Import, Pull, Neu-Einlesen. Zwei parallele Pushes (anderer Abschnitts-Satz,
+// Mitautor, `jobs.max_concurrent > 1`) riefen sonst fuer denselben neuen
+// Abschnitt beide `create` auf. Und ein Pull/Import, der den eben angelegten
+// Beitrag sieht, bevor der Push den Link schreibt, legte eine zweite Seite samt
+// Link an — der Push scheiterte danach an UNIQUE(Verbindung, Post-ID), der
+// Abschnitt blieb unverknuepft, und der naechste Push legte den Beitrag doppelt an.
 const _pushChains = new Map();
 function _serialized(key, fn) {
   const prev = _pushChains.get(key) || Promise.resolve();
@@ -181,8 +212,14 @@ async function _renameAfterCreate({ pageId, pageRow, localName, logger, tag }) {
   }
 }
 
+/** `fn` in der Sync-Kette der Verbindung (Anbieter + Buch) ausfuehren — fuer
+ *  jeden Job, der Seiten oder Links des Buchs schreibt (siehe oben). */
+function serializedSync(provider, bookId, fn) {
+  return _serialized(`${provider.key}:${bookId}`, fn);
+}
+
 function runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publish = null) {
-  return _serialized(`${provider.key}:${bookId}`, () => _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publish));
+  return serializedSync(provider, bookId, () => _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publish));
 }
 
 async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publish) {
@@ -253,7 +290,21 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
 
       // Link erst hier lesen (nicht vor der Schleife): ein vorausgegangener,
       // serialisierter Job kann ihn eben angelegt haben.
-      const link = provider.db.getLinkByPage(pageId);
+      let link = provider.db.getLinkByPage(pageId);
+      // Ohne Link: war der Abschnitt mit einem Beitrag verknuepft, der drueben
+      // inzwischen wiederhergestellt ist (`reclaimLink`, optional)? Dann den
+      // alten Link zurueck statt eines zweiten Beitrags — die Vorab-Pruefung
+      // unten sieht die Wiederherstellung als Aenderung drueben (Konflikt).
+      // Unklarer Remote-Zustand: lieber diesmal nicht pushen als doppelt anlegen.
+      if (!link && typeof provider.reclaimLink === 'function') {
+        try {
+          link = await provider.reclaimLink({ client, conn, pageId, logger });
+        } catch (e) {
+          logger.warn(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" frueherer ${provider.remoteLabel} nicht pruefbar: ${e.code || e.message}`);
+          errors.push({ pageId, code: e.code || `${P}_PUSH_FAILED` });
+          continue;
+        }
+      }
       const seen = {};
       if (link) {
         const blocked = await precheck(provider, {
@@ -317,13 +368,23 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
         const existing = !link && typeof provider.findExistingRemote === 'function'
           ? await provider.findExistingRemote({ client, conn, title, logger })
           : null;
+        // Link-Form des Ziels: bestehender Link oder der gefundene Beitrag.
+        const target = link || (existing ? provider.linkFromRemote(existing) : null);
         if (existing) {
-          remote = await provider.update({ ...args, link: provider.linkFromRemote(existing) });
+          const blocked = await _claimExisting(provider, {
+            existing, conn, pageId, pageRow, appHtml, hl, bookId, userEmail, logger,
+          });
+          if (blocked) {
+            if (blocked.code === `${P}_CONFLICT`) conflictSkipped++;
+            errors.push({ pageId, ...blocked });
+            continue;
+          }
+          remote = await provider.update({ ...args, link: target, current: existing });
           logger.info(`${provider.logTag}-Push: Page ${pageId} -> bestehender ${provider.remoteLabel} ${existing.id} wiederverwendet statt neu angelegt`);
         } else {
-          remote = link ? await provider.update(args) : await provider.create(args);
+          remote = link ? await provider.update({ ...args, current: seen.remote }) : await provider.create(args);
         }
-        provider.linkAfterPush({ pageId, conn, remote, link, pushedAt });
+        provider.linkAfterPush({ pageId, conn, remote, link: target, pushedAt, teaser });
         if (pageImagesDropped) {
           imagesDropped += pageImagesDropped;
           imagesDroppedPages.push(title);
@@ -334,7 +395,7 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
           if (r.renamed) renamed.push({ pageId, name: localName });
           // Die eigene Umbenennung ist kein lokaler Edit: ihr Stempel wird der
           // Sync-Punkt — aber nur, wenn dazwischen niemand gespeichert hat.
-          if (r.syncedAt) provider.linkAfterPush({ pageId, conn, remote, link, pushedAt: r.syncedAt });
+          if (r.syncedAt) provider.linkAfterPush({ pageId, conn, remote, link: target, pushedAt: r.syncedAt, teaser });
         }
         // Veroeffentlichen erst nach dem letzten linkAfterPush: der setzte den
         // Status sonst auf den des eben geschriebenen Entwurfs zurueck.
@@ -356,7 +417,7 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
           createdRemote++;
         }
       } catch (e) {
-        if (link && isNotFound(e)) {
+        if (link && isRemoteGoneError(provider, e)) {
           provider.db.deleteLink(pageId);
           logger.info(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" -> ${provider.remoteLabel} ${provider.remoteId(link)} weg (404), Link entfernt`);
           errors.push({ pageId, code: `${P}_REMOTE_GONE` });
@@ -391,4 +452,4 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
   }
 }
 
-module.exports = { runSyncPushJob, abortSignal, throwIfAborted, pushErrorKey, errorKey };
+module.exports = { runSyncPushJob, serializedSync, abortSignal, throwIfAborted, pushErrorKey, errorKey, errorI18n, isRemoteGoneError };

@@ -49,11 +49,22 @@
   function openDb() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(DRAFT_DB, DRAFT_DB_VERSION);
+      let blocked = false;
       req.onupgradeneeded = () => {
         if (!req.result.objectStoreNames.contains(DRAFT_STORE)) req.result.createObjectStore(DRAFT_STORE);
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        // Schon als blockiert abgelehnt: diese Verbindung braucht keiner mehr.
+        if (blocked) { try { db.close(); } catch {} return; }
+        // Ein neuerer Tab öffnet eine höhere Version: freigeben statt blockieren.
+        db.onversionchange = () => { try { db.close(); } catch {} };
+        resolve(db);
+      };
       req.onerror = () => reject(req.error);
+      // Ein alter Tab hält eine ältere Version offen: der Lauf scheitert und
+      // der Browser wiederholt ihn, statt bis zum Abbruch zu hängen.
+      req.onblocked = () => { blocked = true; reject(new Error('draft db blocked')); };
     });
   }
 
@@ -199,7 +210,11 @@
       if (res.status === 401) return 'auth';
       if (!res.ok) return 'keep';
       if (await deleteIfSame(db, key, d.savedAt)) {
-        try { new BroadcastChannel(DRAFT_CHANNEL).postMessage({ type: 'del', key, savedAt: d.savedAt }); } catch {}
+        try {
+          const ch = new BroadcastChannel(DRAFT_CHANNEL);
+          ch.postMessage({ type: 'del', key, savedAt: d.savedAt });
+          ch.close();
+        } catch {}
       }
       const paths = ['pages/' + pageId, 'pages/' + pageId + '/revisions'];
       try { await _invalidateCacheEntries(CONTENT_CACHE, paths, '/content/'); } catch {}

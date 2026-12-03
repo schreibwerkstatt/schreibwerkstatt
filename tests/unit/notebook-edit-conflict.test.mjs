@@ -361,6 +361,8 @@ function mergeCtx(el) {
     _filterFindingsAfterSave() {},
     _flushDraftSaveNow() {},
     _scheduleAutosave() {},
+    // ✓ schliesst auch nach stillem 409-Re-Merge (Teardown hier ohne DOM-Glue).
+    _teardownEditSession() { window.__app.editMode = false; },
   });
 }
 

@@ -4,6 +4,11 @@
 
 import { getEditEl, WORD_RE, _normalizeLinkUrl, _applyLinkAtRange, caretRangeIn, findAnchor, applyInlineCommand, historyStep } from './_shared.js';
 import { restoreEditorRange } from './caret-panel.js';
+import { computePopoverPos, viewportBand } from '../../../popover-anchor.js';
+
+// Schätzung für den ersten Frame, solange die Bubble noch `display:none` ist.
+const BUBBLE_EST_W = 260;
+const BUBBLE_EST_H = 40;
 import { isImeComposing } from '../../../utils/keys.js';
 import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
 
@@ -26,13 +31,26 @@ export const bubbleMethods = {
       this.bubbleShow = false;
       return;
     }
-    this.bubbleX = rect.left + rect.width / 2;
-    this.bubbleY = rect.top;
+    // Über der Selektion, mittig; Flip darunter und Klemmen ans sichtbare Band
+    // (popover-anchor.js) — am Rand oder oben am Viewport ragte sie sonst
+    // hinaus. Erst mit Schätzung, dann im nächsten Frame gemessen.
+    this._placeBubble(rect);
     this.bubbleShow = true;
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._placeBubble(rect));
     const text = sel.toString().trim();
     this.bubbleSingleWord = !!text && WORD_RE.test(text);
     this.bubbleMsgOk = msgConvertTargets(range, getEditEl()).length > 0;
     this.bubbleMsgUnwrapOk = msgUnwrapTargets(range, getEditEl()).length > 0;
+  },
+
+  _placeBubble(rect) {
+    const el = this.$refs?.bubble;
+    const measured = !!el?.offsetWidth;
+    const w = measured ? el.offsetWidth : BUBBLE_EST_W;
+    const h = measured ? el.offsetHeight : BUBBLE_EST_H;
+    const { top, left } = computePopoverPos(rect, w, h, { align: 'center', prefer: 'above', band: viewportBand() });
+    this.bubbleX = left;
+    this.bubbleY = top;
   },
 
   _applyInline(command) {
@@ -101,11 +119,14 @@ export const bubbleMethods = {
     if (!url) { this._closeLink(); return; }
 
     editEl.focus();
+    historyStep();
     const sel = document.getSelection();
     if (sel) {
       sel.removeAllRanges();
       sel.addRange(range);
     }
+    // Am kollabierten Caret fügt `insertNode` ein — das feuert kein `input`;
+    // `_markEditDirty` darunter setzt Dirty, Draft und Autosave selbst.
     _applyLinkAtRange(range, url);
     window.__app?._markEditDirty?.();
     this._closeLink();
@@ -118,6 +139,7 @@ export const bubbleMethods = {
     const range = this._linkRange;
     if (!editEl || !range) { this._closeLink(); return; }
     editEl.focus();
+    historyStep();
     const sel = document.getSelection();
     if (sel) {
       sel.removeAllRanges();

@@ -13,7 +13,8 @@
             { key: 'titlePages', roles: ['title','subtitle','byline','dedication','frontMatter','year'] },
             { key: 'backmatter', roles: ['authorBio','bibliography'] },
             { key: 'apparat',    roles: ['footnote'] },
-            { key: 'imprint',    roles: ['imprint'] }
+            { key: 'imprint',    roles: ['imprint'] },
+            { key: 'code',       roles: ['code'] }
           ]" :key="group.key">
           <div class="pdfx-font-group" x-show="uiMode === 'expert' || group.key === 'body'">
             <h4 class="card-section-title" x-text="$app.t('pdfExport.font.group.' + group.key)"></h4>
@@ -39,6 +40,7 @@
                       <p class="card-form-warn" role="status" x-show="isHyphenBroken(activeProfile.config.font[role].family)" x-cloak
                          x-text="$app.t('pdfExport.font.hyphenBroken', { family: activeProfile.config.font[role].family })"></p>
                       <button type="button" class="btn-compact btn-compact--ghost pdfx-font-apply-all"
+                              x-show="role !== 'code'"
                               @click="applyFamilyToAll(role)"
                               x-text="$app.t('pdfExport.font.applyToAll')"></button>
                     </div>
@@ -68,6 +70,15 @@
                       <template x-for="lv in [['h1', 10, 60], ['h2', 9, 48], ['h3', 8, 36], ['h4', 7, 30], ['h5', 7, 28], ['h6', 7, 26]]" :key="lv[0]">
                         <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.font.headingSize.' + lv[0])"></span><input type="text" x-data="numInput({ step: 0.5, min: lv[1], max: lv[2] })" x-modelable="value" x-model="activeProfile.config.font.heading.sizes[lv[0]]" class="pdfx-num-input"></label>
                       </template>
+                    </div>
+                  </template>
+
+                  <template x-if="role === 'code'">
+                    <div x-id="['fld']" class="card-form-row">
+                      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.font.lineHeight')"></label>
+                      <div class="card-form-field">
+                        <input :id="$id('fld')" type="text" x-data="numInput({ step: 0.05, min: 0.8, max: 3 })" x-modelable="value" x-model="activeProfile.config.font.code.lineHeight" class="pdfx-num-input">
+                      </div>
                     </div>
                   </template>
 

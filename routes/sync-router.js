@@ -101,7 +101,7 @@ function mountSyncRoutes(router, provider, opts = {}) {
       // Diff mit ihrer lokalen Adresse (die CSP sperrt das CDN).
       const pageRow = await contentStore.loadPage(pageId).catch(() => null);
       const view = await provider.remoteView(remote, {
-        pageHtml: pageRow?.html || pageRow?.body_html || '', bookId: req.bookId, hubId: provider.linkConnId(found.link),
+        pageHtml: pageRow?.html || pageRow?.body_html || '', bookId: req.bookId, hubId: provider.linkConnId(found.link), conn: found.conn,
       });
       res.json({ remoteId: provider.remoteId(found.link), ...view });
     } catch (e) {
@@ -165,7 +165,7 @@ function mountSyncRoutes(router, provider, opts = {}) {
           return res.status(404).json({ error_code: 'PAGE_NOT_FOUND' });
         }
         const applied = await provider.applyRemote({
-          pageId, bookId: req.bookId, pageRow, remote, userEmail: sessionEmail(req), logger,
+          pageId, bookId: req.bookId, pageRow, remote, userEmail: sessionEmail(req), logger, conn: found.conn,
         });
         renamedTo = applied?.name || null;
         // `syncedAt` (falls der Adapter ihn liefert): Stempel des eigenen Writes

@@ -28,6 +28,7 @@ import { bookEditorHeadMethods } from './book-editor/head.js';
 import { bookEditorDraftMethods } from './book-editor/drafts.js';
 import { bookEditorActivationMethods } from './book-editor/activation.js';
 import { bookEditorRemoteMethods } from './book-editor/remote.js';
+import { bookEditorStructureMethods } from './book-editor/structure.js';
 import { buildBlocksFromPages, fetchBookContents } from './book-editor/blocks.js';
 import { draftsLoaded } from '../editor/draft-storage.js';
 import { createAutosaveTimers } from '../editor/shared/autosave.js';
@@ -102,6 +103,15 @@ const sessionState = () => ({
   _pendingGotoToken: null,
   heads: {},   // page_id → { dachzeile, titel, lead } (book-editor/head.js)
 
+  // Gliederung gegen den Seitenbaum (book-editor/structure.js): geladenes Buch,
+  // Kapitel-Liste der Lade-Antwort, Vergleich möglich (Stream vollständig) und
+  // ob der Baum inzwischen anders aussieht (Hinweisleiste «Neu laden»).
+  _loadedBookId: null,
+  _chapters: [],
+  _structureComparable: false,
+  _navKeyAtLoad: null,
+  structureStale: false,
+
   _memos: {},
 });
 
@@ -132,6 +142,7 @@ export function registerBookEditorCard() {
     _lastInputAt: 0,          // letzte Eingabe im aktiven Block (activation.js)
     _conflictDeferTimer: null, // Konflikt-Modal wartet die Tipp-Pause ab (conflict.js)
     _outlineObserver: null,
+    _outlineUnpinCtrl: null,  // Listener, die den Inhaltsverzeichnis-Pin lösen (outline.js#scrollToBlock)
     _diagramObserver: null,   // Diagramme erst nahe dem Sichtbereich rendern (activation.js)
     _commentLoadingBookId: null,
     _commentRecomputeRaf: null,
@@ -156,7 +167,8 @@ export function registerBookEditorCard() {
         name: 'bookEditor',
         showFlag: 'showBookEditorCard',
         timerKeys: [],
-        load: () => this._load(Alpine.store('nav').selectedBookId),
+        // Gleiches Buch wieder eingeblendet: warm bleiben (structure.js#_open).
+        load: () => this._open(Alpine.store('nav').selectedBookId),
         // Tab-Rueckkehr: kein Neuaufbau — er schloesse den aktiven Block, verwuerfe
         // Undo-Verlauf und Scrollposition. Fremde Saves meldet der Stream selbst.
         wake: 'skip',
@@ -176,14 +188,14 @@ export function registerBookEditorCard() {
       this._initDrafts(this._lifecycle.signal);
 
       window.addEventListener('beforeunload', (e) => {
-        if (this.dirtyCount > 0 || this.savingCount > 0) {
+        if (this._hasUnsaved()) {
           e.preventDefault();
           e.returnValue = '';
         }
       }, { signal: this._lifecycle.signal });
       // Gleiche Aussage für die Update-Politik: kein Generationswechsel über
       // ungespeicherte Blöcke hinweg (app/boot/update-policy.js#isBusy).
-      const unregisterBusy = registerBusySource(() => this.dirtyCount > 0 || this.savingCount > 0);
+      const unregisterBusy = registerBusySource(() => this._hasUnsaved());
       this._lifecycle.signal.addEventListener('abort', unregisterBusy, { once: true });
 
       // Schreibzeit (book/writing-time.js) zählt im Bucheditor nur, solange ein
@@ -212,10 +224,19 @@ export function registerBookEditorCard() {
       // Kommentare des Buchs (app/app-collab-stream.js#_onShareCommentsChanged).
       // Fremde Saves (anderer User/Gerät/Tab): unveränderte Blöcke ziehen nach
       // (book-editor/remote.js).
+      // Gelöschte Abschnitte fallen aus dem Stream bzw. bleiben mit eigener
+      // Änderung als «anderswo gelöscht» stehen (book-editor/structure.js).
       window.addEventListener(EVT.PAGE_REMOTE_CHANGED, (e) => {
-        if (e.detail?.kind === 'delete' || !e.detail?.pageId) return;
+        if (!e.detail?.pageId) return;
+        if (e.detail.kind === 'delete') { this._onPageGone(e.detail.pageId); return; }
         this._pullRemoteBlock(e.detail.pageId);
       }, { signal: this._lifecycle.signal });
+      // Eigene Löschung (Sidebar, Buchorganizer) und fremde über die Collab-
+      // Schicht laufen beide über tree/build.js#_removePageFromTree.
+      window.addEventListener(EVT.PAGE_REMOVED, (e) => {
+        if (e.detail?.pageId != null) this._onPageGone(e.detail.pageId);
+      }, { signal: this._lifecycle.signal });
+      this._initStructureWatch();
       window.addEventListener(EVT.SHARE_COMMENTS_CHANGED, () => {
         if (this.loading || !this.blocks.length) return;
         this._loadBookComments();
@@ -352,6 +373,13 @@ export function registerBookEditorCard() {
         if (token !== this._loadToken) return;
         this.blocks = buildBlocksFromPages(data.pages || [], data.chapters || null);
         this.offlineSource = !!data.offline;
+        this._loadedBookId = bookId;
+        this._chapters = data.chapters || [];
+        // Offline-Kopie oder fehlende Abschnitte: der Stream wiche vom Baum
+        // immer ab — dann nicht vergleichen.
+        this._structureComparable = !data.offline && !(data.missing > 0) && Array.isArray(data.chapters);
+        this.structureStale = false;
+        this._navKeyAtLoad = null;
         this.loading = false;
         this._restoreBlockDrafts();   // wartet nicht: Entwürfe stehen seit dem Start im Spiegel …
         // … ausser IndexedDB war langsamer als der Start-Deckel: dann nachziehen.
@@ -366,6 +394,7 @@ export function registerBookEditorCard() {
           this._initOutlineObserver();
           window.__app?._bindScrollFade?.(this.$root.querySelector('.book-editor-outline'));
           if (this.findOpen) this._resumeFind();
+          this._checkStructure();
         });
         // Verankerte Leser-Kommentare des Buchs laden + über den Stream auflösen.
         this._loadBookComments();
@@ -387,6 +416,7 @@ export function registerBookEditorCard() {
     ...bookEditorDraftMethods,
     ...bookEditorActivationMethods,
     ...bookEditorRemoteMethods,
+    ...bookEditorStructureMethods,
     // `_memo(key, deps, fn)`; Reset über this._memos = {} im Lade-Pfad.
     ...memoMethods,
 
@@ -437,11 +467,18 @@ export function registerBookEditorCard() {
       return this._memo('outlineNodes', [this.blocks], () => buildOutlineNodes(this.blocks));
     },
 
+    // Ungespeichert: Blöcke (dirty/speichernd) oder ein Titel-Kopf-Feld, das
+    // noch nicht verlassen wurde (es speichert erst beim Blur, head.js).
+    _hasUnsaved() {
+      return this.dirtyCount > 0 || this.savingCount > 0 || this._headPending();
+    },
+
     // Cmd/Ctrl+F läuft global über editor-find-card → book-editor:open-find.
-    // Hier nur Cmd/Ctrl+S für Save-All.
+    // Hier nur Cmd/Ctrl+S für Save-All — samt offenem Titel-Kopf-Feld.
     onCardKeydown(event) {
       if (isSaveShortcut(event)) {
         event.preventDefault();
+        this._headFlush();
         this.saveAllDirty();
       }
     },

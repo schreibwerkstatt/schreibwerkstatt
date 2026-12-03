@@ -1,0 +1,67 @@
+<!-- Bucheditor: Find / Replace Bar (cards/book-editor/find.js) — teleportiert in die Karten-Wurzel (nicht <body>),
+     damit die Bar im Native-Vollbild Teil des Top-Layers bleibt; position:fixed
+     greift weiterhin (die Karte hat keinen persistenten Transform). -->
+<template x-teleport=".card--bookeditor">
+  <div x-show="findOpen && $app.showBookEditorCard" x-cloak
+       class="book-editor-find"
+       role="search"
+       :aria-label="$app.t('bookEditor.find.title')"
+       @keydown.escape.stop="closeFind()"
+       @mousedown.stop>
+    <div class="book-editor-find-row">
+      <input type="text"
+             class="book-editor-find-input"
+             x-model="findTerm"
+             @input="onFindInput()"
+             @keydown="onFindKeydown($event)"
+             :placeholder="$app.t('bookEditor.find.placeholder')"
+             :aria-label="$app.t('bookEditor.find.placeholder')">
+      <span class="book-editor-find-count"
+            x-text="findTerm
+              ? (findMatches.length > 0
+                  ? $app.t('find.counter', { i: findIndex + 1, n: findMatches.length })
+                  : $app.t('find.noMatches'))
+              : ''"></span>
+      <button type="button" class="find-btn" @click="findPrev()"
+              :disabled="findMatches.length === 0"
+              :data-tip="$app.withHotkey($app.t('find.prev'), 'findPrev')" :aria-label="$app.t('find.prev')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg></button>
+      <button type="button" class="find-btn" @click="findNext()"
+              :disabled="findMatches.length === 0"
+              :data-tip="$app.withHotkey($app.t('find.next'), 'findNext')" :aria-label="$app.t('find.next')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg></button>
+      <button type="button" class="find-btn"
+              :class="{ 'find-btn--active': findCaseSensitive }"
+              @click="findCaseSensitive = !findCaseSensitive; recomputeFindMatches()"
+              :data-tip="$app.t('find.caseSensitive')" :aria-label="$app.t('find.caseSensitive')"
+              :aria-pressed="findCaseSensitive">Aa</button>
+      <button type="button" class="find-btn"
+              :class="{ 'find-btn--active': findWholeWord }"
+              @click="findWholeWord = !findWholeWord; recomputeFindMatches()"
+              :data-tip="$app.t('find.wholeWord')" :aria-label="$app.t('find.wholeWord')"
+              :aria-pressed="findWholeWord">W</button>
+      <button type="button" class="btn-close book-editor-find-close" @click="closeFind()"
+              :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    </div>
+    <div class="book-editor-find-row" x-show="_canEdit()">
+      <input type="text"
+             class="book-editor-find-input book-editor-find-input--replace"
+             x-model="findReplace"
+             @keydown="onReplaceKeydown($event)"
+             @keydown.escape.stop="closeFind()"
+             :placeholder="$app.t('find.replacePlaceholder')"
+             :aria-label="$app.t('find.replacePlaceholder')">
+      <button type="button" class="find-btn find-btn--text"
+              @click="replaceCurrent()"
+              :disabled="findMatches.length === 0"
+              :data-tip="$app.withHotkey($app.t('find.replace'), 'replace')"
+              x-text="$app.t('find.replace')"></button>
+      <button type="button" class="find-btn find-btn--text"
+              @click="replaceAll()"
+              :disabled="findMatches.length === 0"
+              :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"
+              x-text="$app.t('find.replaceAll')"></button>
+    </div>
+  </div>
+</template>

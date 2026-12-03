@@ -124,7 +124,7 @@ export function pdfExportUiSlice() {
       if (!cfg) return 0;
       const chars = window.__app?.tokTotals?.chars || 0;
       const tree = window.Alpine?.store('nav')?.tree;
-      const chapters = Array.isArray(tree) ? tree.filter(c => c.type === 'chapter').length : 0;
+      const chapters = geometry.countBreakChapters(tree, cfg.chapter?.breakBeforeSubchapter !== false);
       return geometry.estimatePageCount(cfg, { chars, chapters });
     },
     kdpMarginWarnings() {

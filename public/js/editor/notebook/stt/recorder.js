@@ -10,6 +10,7 @@
 // Mime-Wahl, Rausch-Schwelle) und transport.js (`_sttSendSegment`).
 
 import { caretRangeIn, anchorCaretToEnd } from '../../utils.js';
+import { NORMAL_SELECTOR } from '../../shared/active-editor.js';
 import { EVT } from '../../../events.js';
 import { trackUsageEvent } from '../../../features-usage.js';
 
@@ -35,6 +36,9 @@ const STT_TRIM_SILENCE_MS = 6000;
 // Spaetestens nach dieser Zeit gibt ein beendender Stopp das Mikrofon frei,
 // auch wenn der Recorder sein letztes `onstop` schuldig bleibt.
 const STT_RELEASE_FALLBACK_MS = 1500;
+// Tasten, die nur den Caret bewegen: danach gilt die neue Stelle als bewusst
+// gesetzte Einfuegestelle (wie ein Klick).
+const STT_NAV_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 // Liefert das Mikrofon nach dieser Zeit seit Aufnahmestart noch digitale
 // Stille (stummgeschaltet, falsches/totes Geraet), kommt ein Hinweis.
 const STT_SILENT_MIC_MS = 8000;
@@ -77,9 +81,33 @@ export const sttRecorderMethods = {
     };
     window.addEventListener(EVT.BOOK_CHANGED, stop, { signal });
     window.addEventListener(EVT.VIEW_RESET, stop, { signal });
-    // Edit-Modus verlassen / Seite gewechselt -> Aufnahme beenden, Mic freigeben.
+    // Edit-Modus verlassen / Seite gewechselt / in den Fokus-Modus gewechselt
+    // -> Aufnahme beenden, Mic freigeben. Im Fokus-Modus liefert `_getEditEl`
+    // den Fokus-Container, und der Diktat-Status ist dort nicht sichtbar.
     this.$watch('editMode', (on) => { if (!on) stop(); });
+    this.$watch('focusActive', (on) => { if (on) stop(); });
     this.$watch(() => this.currentPage?.id, () => stop());
+    // Caret per Tastatur bewegt (Pfeile, Pos1/Ende, Bild auf/ab): wie ein Klick
+    // eine bewusst gesetzte Einfuegestelle — vor dem Start und waehrend des
+    // Diktats.
+    document.addEventListener('keyup', (e) => {
+      if (!STT_NAV_KEYS.has(e.key) || !this.editMode || this.focusActive) return;
+      if (!e.target?.closest?.(NORMAL_SELECTOR)) return;
+      this.$store.stt.caretUserSet = true;
+      this._sttReanchorFromUser();
+    }, { signal });
+  },
+
+  // Mikrofon/Recorder waehrend der Aufnahme verloren (Geraet abgezogen, Track
+  // beendet, Recorder-Fehler, Neustart nach einem Segment scheitert): hart
+  // stoppen und sagen, statt still als «Hoert zu …» stehen zu bleiben. Nur fuer
+  // die noch laufende Session — ein spaetes Ereignis einer beendeten bleibt still.
+  // `finish`: das Mikrofon lief bis hierher, nur der Neustart nach einem
+  // Segment scheiterte — schon gesendete Segmente kommen noch in den Text.
+  _sttLost(rt, { finish = false } = {}) {
+    if (!rt || rt.dead || rt.released || this._sttRt?.seq !== rt.seq) return;
+    this._sttStop({ finish });
+    this._showJobToast?.({ message: this.t('stt.error.unavailable'), severity: 'err', jobType: 'stt', bookId: null });
   },
 
   // ── Toggle / Start / Stop ────────────────────────────────────────────────
@@ -125,7 +153,7 @@ export const sttRecorderMethods = {
       this._showJobToast?.({ message: this.t(key), severity: 'err', jobType: 'stt', bookId: null });
       return;
     }
-    if (seq !== this._sttStartSeq || !this.editMode) {
+    if (seq !== this._sttStartSeq || !this.editMode || this.focusActive) {
       stream.getTracks().forEach(t => t.stop());
       // Abgebrochen von `_sttStop`: der hat `pending` schon geraeumt. Sonst
       // (Edit-Modus weg ohne Stop) selbst raeumen, sonst bliebe der Mic-Knopf
@@ -162,6 +190,7 @@ export const sttRecorderMethods = {
     const timeDomain = new Uint8Array(analyser.fftSize);
 
     const rt = {
+      seq, // Session-Kennung: `this._sttRt` kommt als reaktiver Proxy zurueck, Identitaet taugt nicht
       stream, rec, audioCtx, source, analyser, timeDomain,
       chunks: [],
       vadTimer: null,
@@ -240,15 +269,29 @@ export const sttRecorderMethods = {
         rt.voicedMs = 0;
         rt.segmentStart = this._sttNow();
         rt.lastVoiceTs = rt.segmentStart;
-        try { rec.start(); } catch { /* noop */ }
+        try { rec.start(); } catch { this._sttLost(rt, { finish: true }); }
       }
     };
+    rec.onerror = () => this._sttLost(rt);
+    // `stop()` beim Freigeben feuert kein `ended` — es meldet nur ein Geraet,
+    // das von aussen wegfaellt.
+    for (const track of (stream.getAudioTracks?.() || stream.getTracks?.() || [])) {
+      try { track.addEventListener?.('ended', () => this._sttLost(rt)); } catch { /* noop */ }
+    }
 
     rt.segmentStart = this._sttNow();
     rt.lastVoiceTs = rt.segmentStart;
     rt.calibStart = rt.segmentStart;
     rt.startedAt = rt.segmentStart;
-    try { rec.start(); } catch { /* noop */ }
+    try {
+      rec.start();
+    } catch {
+      this._sttRt = null;
+      this._sttRelease(rt);
+      this.$store.stt.pending = false;
+      this._showJobToast?.({ message: this.t('stt.error.unavailable'), severity: 'err', jobType: 'stt', bookId: null });
+      return;
+    }
     this.$store.stt.recording = true;
     this.$store.stt.pending = false;
     trackUsageEvent('dictation.start');

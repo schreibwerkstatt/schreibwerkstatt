@@ -102,6 +102,8 @@ export const bookEditorOutlineMethods = {
     },
 
     _teardownOutlineObserver() {
+      this._outlineUnpinCtrl?.abort();
+      this._outlineUnpinCtrl = null;
       if (this._outlineObserver) {
         this._outlineObserver.disconnect();
         this._outlineObserver = null;
@@ -116,9 +118,19 @@ export const bookEditorOutlineMethods = {
       this.outlinePinnedPageId = pageId;
       // Eigene Eingabe des Users (Rad, Touch, Taste, Klick — auch auf die
       // Scrollleiste) löst die Markierung wieder; ab da zählt die Lage im Band.
-      const unpin = () => { if (this.outlinePinnedPageId === pageId) this.outlinePinnedPageId = null; };
+      // Ein Controller für alle vier: die erste Eingabe räumt die übrigen mit,
+      // und ein neuer Sprung die des vorigen — `once` allein liesse je Sprung
+      // drei Listener stehen.
+      this._outlineUnpinCtrl?.abort();
+      const ctrl = new AbortController();
+      this._outlineUnpinCtrl = ctrl;
+      const unpin = () => {
+        ctrl.abort();
+        if (this._outlineUnpinCtrl === ctrl) this._outlineUnpinCtrl = null;
+        if (this.outlinePinnedPageId === pageId) this.outlinePinnedPageId = null;
+      };
       for (const type of ['wheel', 'touchmove', 'keydown', 'mousedown']) {
-        window.addEventListener(type, unpin, { once: true, passive: true });
+        window.addEventListener(type, unpin, { passive: true, signal: ctrl.signal });
       }
     },
 
@@ -155,6 +167,6 @@ export const bookEditorOutlineMethods = {
     outlinePageStatus(block) {
       const status = this.blockStatus(block);
       if (status === 'offline') return 'dirty';
-      return status === 'conflict' ? 'error' : status;
+      return status === 'conflict' || status === 'deleted' ? 'error' : status;
     },
 };

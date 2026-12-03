@@ -23,7 +23,7 @@ const ORIGIN = 'https://example.test';
 const KEY = (id) => `editor_draft_u:a@x:${id}`;
 
 // Minimal-IndexedDB: ein Store, Requests und Transaktionen asynchron.
-function fakeIndexedDb(initial = []) {
+function fakeIndexedDb(initial = [], { blocked = false } = {}) {
   const data = new Map(initial);
   const later = (fn) => setTimeout(fn, 0);
   function transaction() {
@@ -49,17 +49,19 @@ function fakeIndexedDb(initial = []) {
     open() {
       const req = { onsuccess: null, onerror: null, onupgradeneeded: null };
       req.result = { objectStoreNames: { contains: () => true }, transaction, close() {} };
-      later(() => req.onsuccess?.());
+      // Ein alter Tab hält eine ältere Version offen: nur `blocked`, kein success.
+      later(() => (blocked ? req.onblocked?.() : req.onsuccess?.()));
       return req;
     },
   };
 }
 
-function load({ drafts, fetchImpl, windows = [{ url: ORIGIN + '/', held: [] }] }) {
-  const idb = fakeIndexedDb(drafts);
+function load({ drafts, fetchImpl, windows = [{ url: ORIGIN + '/', held: [] }], blocked = false }) {
+  const idb = fakeIndexedDb(drafts, { blocked });
   const posted = [];
+  const channels = { opened: 0, closed: 0 };
   const notified = [];
-  class FakeChannel { constructor() {} postMessage(m) { posted.push(m); } }
+  class FakeChannel { constructor() { channels.opened++; } postMessage(m) { posted.push(m); } close() { channels.closed++; } }
   class FakeMessageChannel {
     constructor() {
       this.port1 = { onmessage: null };
@@ -89,7 +91,7 @@ function load({ drafts, fetchImpl, windows = [{ url: ORIGIN + '/', held: [] }] }
   };
   vm.createContext(sandbox);
   vm.runInContext(SRC, sandbox);
-  return { flush: () => sandbox.self.__swDrafts.flush(), idb, posted, notified };
+  return { flush: () => sandbox.self.__swDrafts.flush(), idb, posted, notified, channels };
 }
 
 const draft = (over = {}) => ({
@@ -218,4 +220,26 @@ test('Kennung des PUT steht vor dem Absenden im Entwurf; der nächste Lauf nennt
   await sw.flush();
   assert.deepEqual(puts[1].own_save_ids, ['a1', puts[0].save_id]);
   assert.equal(sw.idb.data.has(KEY(5)), false, 'nach Erfolg geräumt');
+});
+
+test('Lösch-Broadcast: der Kanal wird danach geschlossen', async () => {
+  const rec = fetchRecorder(200);
+  const sw = load({ drafts: [[KEY(5), draft()], [KEY(6), draft()]], fetchImpl: rec.impl });
+  await sw.flush();
+  assert.equal(sw.channels.opened, 2);
+  assert.equal(sw.channels.closed, 2);
+});
+
+// Hält ein alter Tab die Datenbank in einer älteren Version offen, meldet das
+// Öffnen nur `blocked`. Der Lauf muss scheitern (der Browser wiederholt ihn),
+// statt bis zum Abbruch durch den Browser zu hängen.
+test('Öffnen der Datenbank blockiert → Lauf scheitert, statt zu hängen', async () => {
+  const rec = fetchRecorder(200);
+  const sw = load({ drafts: [[KEY(5), draft()]], fetchImpl: rec.impl, blocked: true });
+  const outcome = await Promise.race([
+    sw.flush().then(() => 'ok', () => 'rejected'),
+    new Promise((r) => setTimeout(() => r('hängt'), 200)),
+  ]);
+  assert.equal(outcome, 'rejected');
+  assert.equal(rec.puts.length, 0);
 });

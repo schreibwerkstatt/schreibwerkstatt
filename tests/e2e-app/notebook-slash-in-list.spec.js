@@ -26,8 +26,11 @@
 //   4. Eine leer gewordene Listen-Hülle verschwindet.
 //   5. Aus Zitat/Gedicht/Verlauf heraus: Überschrift, Absatz, Trennlinie und
 //      eingesetzte Blöcke (Tabelle, Diagramm, Bild) stehen danach ausserhalb
-//      (slash.js#placeOutsideWrapper, caret-panel.js#placeBlockNode); Listen,
-//      Checklisten und Zitate dürfen im Wrapper stehen.
+//      (slash.js#placeOutsideWrapper, caret-panel.js#placeBlockNode). Listen und
+//      Checklisten dürfen in einem Zitat stehen; aus einer Gedicht- oder
+//      Verlaufszeile landen Listen, Checklisten, Zitat und der andere Wrapper
+//      ausserhalb (dort steht nur eine Zeile), gleichartiger Wrapper ist ein
+//      No-Op (Unit: tests/unit/notebook-toolbar-review.test.mjs).
 //   6. Kein Tastendruck/Transform erzeugt ein `style`-Attribut.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');

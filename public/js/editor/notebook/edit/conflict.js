@@ -57,7 +57,12 @@ export const conflictMethods = {
   // Serverfehler, Abbruch über einen Seitenwechsel): dann weder Fehlerklasse
   // `conflict` noch Konflikt-Eintrag in der Ausfall-Meldung; die echte Klasse
   // setzt der Aufrufer über `_noteSaveFailure`.
-  _keepAsDraft({ pageId, html, banner = null, statusKey = 'edit.conflict.kept', statusMs = 8000, base, baseUpdatedAt, conflict = true }) {
+  //
+  // `outage: false` — Konflikt ja, aber kein gescheiterter Save (Remote-Pull):
+  // kein Eintrag in der Ausfall-Meldung (save-outage.js).
+  // `draftOnly` — nur den Draft schreiben (Session gehört nicht mehr zum Save,
+  // z.B. A→B→A: dieselbe Seite, aber eine neue Session).
+  _keepAsDraft({ pageId, html, banner = null, statusKey = 'edit.conflict.kept', statusMs = 8000, base, baseUpdatedAt, conflict = true, outage = conflict, draftOnly = false }) {
     const app = editorHost();
     const onPage = app.currentPage?.id === pageId;
     const draftOk = writeDraft(
@@ -65,16 +70,14 @@ export const conflictMethods = {
       base !== undefined ? base : app.originalHtml,
       baseUpdatedAt !== undefined ? baseUpdatedAt : app.currentPage?.updated_at,
     );
-    if (!onPage) return;
+    if (!onPage || draftOnly) return;
     app.draftPersistFailed = !draftOk;
     if (draftOk) app.lastDraftSavedAt = Date.now();
     app.saveOffline = true;
     // Fehlerklasse Konflikt: die Statuszeile sagt dann nicht «Offline». Ein
     // Netz-/Serverfehler setzt über _noteSaveFailure seine eigene.
-    if (conflict) {
-      app.saveFailKind = 'conflict';
-      noteSaveOutage(pageId, { kind: 'conflict' });
-    }
+    if (conflict) app.saveFailKind = 'conflict';
+    if (conflict && outage) noteSaveOutage(pageId, { kind: 'conflict' });
     if (banner) app.editConflict = banner;
     if (statusKey) app.setStatus(app.t(statusKey), false, statusMs);
   },
@@ -95,18 +98,18 @@ export const conflictMethods = {
   // prüft der Pfad, ob die Edit-Session noch auf dieser Seite steht — sonst
   // `{ proceed: false, stale: true }`, und nichts (Banner, Merge ins Live-DOM,
   // Modal) wirkt auf die inzwischen offene Seite.
-  async _resolveConflictBeforeSave({ localHtml, source, silent, pageId, expectedAt }) {
+  async _resolveConflictBeforeSave({ localHtml, source, silent, pageId, expectedAt, session = null }) {
     const app = editorHost();
     if (pageId == null) pageId = app.currentPage.id;
     if (expectedAt === undefined) expectedAt = app.currentPage.updated_at;
     const conflict = await this._checkPageConflict(pageId, expectedAt);
-    if (!this._stillEditing(pageId)) return { proceed: false, stale: true };
+    if (!this._stillEditing(pageId, session)) return { proceed: false, stale: true };
     if (!conflict) return { proceed: true, saveHtml: localHtml, expectedAt };
 
     const merge = await this._attemptBlockMerge({
       localHtml, source, pageId, liveLocal: true,
       remoteHtml: conflict.remoteHtml, remoteUpdatedAt: conflict.remoteUpdatedAt,
-      author: conflict, via: 'precheck', localBaseAt: expectedAt, silent,
+      author: conflict, via: 'precheck', localBaseAt: expectedAt, silent, session,
     });
     if (merge?.stale) return { proceed: false, stale: true };
     if (merge?.conflict) return { proceed: false }; // Auflösungs-Modal offen bzw. (silent) Banner
@@ -134,9 +137,13 @@ export const conflictMethods = {
       confirmLabel: app.t('edit.conflict.saveAnyway'),
       danger: true,
     });
-    if (!this._stillEditing(pageId)) return { proceed: false, stale: true };
+    if (!this._stillEditing(pageId, session)) return { proceed: false, stale: true };
     if (!okOverwrite) {
-      this._keepAsDraft({ pageId, html: localHtml, statusKey: 'edit.conflict.kept', statusMs: 6000 });
+      // Live-Stand sichern: während der Rückfrage Getipptes gehört dazu. Der
+      // Autosave-Tick ist unter der Rückfrage verfallen (`editSaving`) — neu
+      // planen wie nach dem «Nein» von cancelEdit.
+      this._keepAsDraft({ pageId, html: this._liveHtmlFor({ pageId, session, html: localHtml }), statusKey: 'edit.conflict.kept', statusMs: 6000 });
+      this._rescheduleAutosave();
       return { proceed: false };
     }
     if (FEATURE_BLOCK_MERGE) trackMerge('fallback_overwrite');
@@ -156,23 +163,26 @@ export const conflictMethods = {
   //   { saved, html } — erfolgreich nachgespeichert
   //   { conflict: true } — Auflösungs-Modal offen, Aufrufer bricht ab
   //   { stale: true } — Seite inzwischen gewechselt, Aufrufer sichert nur den Draft
+  //   { error } — gemergt (DOM + Basis vorgerückt), aber der Re-Save scheiterte;
+  //     der Aufrufer behandelt den Fehler nach seiner Klasse (409 → Konflikt,
+  //     sonst Netz-/Serverfehler mit Retry)
   //   null — kein Merge möglich → Aufrufer macht den _keepAsDraft-Fallback
   //
   // `localBaseAt`: Stempel, auf dem `localHtml` zusätzlich zur Editor-Basis
   // aufbaut (Auflösung: der Remote-Stand, gegen den sie getroffen wurde).
   // `silent` (quickSave): bei Block-Kollision nur Banner + Draft, kein Modal.
-  async _retryAfterConflict({ localHtml, source, pageId, pageName, tag, liveLocal = false, localBaseAt = null, silent = false }) {
+  async _retryAfterConflict({ localHtml, source, pageId, pageName, tag, liveLocal = false, localBaseAt = null, silent = false, session = null }) {
     // `editSaving` bleibt bis zum Schluss gesetzt: während Merge-Read und
     // Re-Save darf weder der Autosave-Tick noch ein zweiter Klick einen
     // parallelen PUT absetzen. Öffnet der Merge das Auflösungs-Modal, kehren
     // alle Aufrufer sofort zurück und setzen das Flag im `finally` zurück —
     // ohne dazwischenliegendes `await`, das Modal ist bis dahin nicht klickbar.
-    const merge = await this._attemptBlockMerge({ localHtml, source, pageId, liveLocal, via: tag, localBaseAt, silent });
+    const merge = await this._attemptBlockMerge({ localHtml, source, pageId, liveLocal, via: tag, localBaseAt, silent, session });
     if (merge?.stale) return { stale: true };
     if (merge?.conflict) return { conflict: true };
     if (!merge?.merged) return null;
     // Während des Merge-Reads verworfen oder Seite gewechselt: nichts speichern.
-    if (!this._stillEditing(pageId)) return { stale: true };
+    if (!this._stillEditing(pageId, session)) return { stale: true };
     try {
       const saved = await savePage(pageId, {
         html: merge.saveHtml, pageName, source, expectedUpdatedAt: merge.expectedAt,
@@ -181,7 +191,7 @@ export const conflictMethods = {
       return { saved, html: merge.saveHtml };
     } catch (e) {
       console.warn(`[${tag}] merged re-save failed`, e);
-      return null;
+      return { error: e };
     }
   },
 
@@ -191,16 +201,6 @@ export const conflictMethods = {
   // Funktion direkt, statt über die Root-Trampoline in diese Karte zu greifen.
   _checkPageConflict(pageId, expectedUpdatedAt) {
     return checkPageConflict(pageId, expectedUpdatedAt, { writer: NOTEBOOK_WRITER });
-  },
-
-
-  // Steht die Edit-Session noch auf `pageId`? Save-Pfade pinnen die Seite beim
-  // Start und prüfen das nach jedem `await` — ein Seitenwechsel mitten im Save
-  // darf HTML von Seite A nicht in Seite B mergen, speichern oder als deren
-  // Draft ablegen.
-  _stillEditing(pageId) {
-    const app = editorHost();
-    return !!app?.editMode && app.currentPage?.id === pageId;
   },
 
 
@@ -247,10 +247,15 @@ export const conflictMethods = {
   //    verworfen bzw. keine Vorgeschichte dieses Inhalts).
   // Auch bei unverändertem DOM wird gehoben: die Basis rückt trotzdem vor, und
   // ältere Stände kennen die Remote-Blöcke nicht.
+  //
+  // Verglichen wird die Save-Form des Live-DOM (`stripLektoratMarks`): der
+  // Editor trägt Laufzeit-Attribute (`contenteditable` am Quellen-Chip), die im
+  // gemergten Stand nicht stehen — roh verglichen hiesse jede Seite mit
+  // Quellenangabe «geändert» und würde komplett neu eingehängt.
   _applyMergedToEditor(html, rebaseFrom = null) {
     const el = this._getEditEl();
     if (!el) return;
-    const changed = el.innerHTML !== html;
+    const changed = stripLektoratMarks(el.innerHTML) !== html;
     if (!changed && !rebaseFrom) return;
     if (rebaseFrom) this._historyPushNow?.();
     if (changed) {
@@ -260,6 +265,22 @@ export const conflictMethods = {
     }
     if (rebaseFrom) this._historyRebase?.(rebaseFrom.base, rebaseFrom.remote);
     else this._historyReset?.(el.innerHTML);
+  },
+
+
+  // Editor-Basis auf einen Remote-Stand vorrücken: DOM (`editorHtml`),
+  // `originalHtml` und `updated_at` gemeinsam (Pflicht: ein frischer Stempel
+  // unter altem Inhalt liesse den nächsten Save die Remote-Änderung still
+  // überschreiben; ein gemergtes DOM über alter Basis meldete beim nächsten
+  // Save Schein-Konflikte und holte remote gelöschte Blöcke still zurück).
+  // `rebaseFrom` wie bei `_applyMergedToEditor`. Aufrufer: stiller Merge in
+  // `_attemptBlockMerge` (Save-Pfade, Pull, Konflikt-Auflösung), Pull ohne
+  // eigene Änderungen, Abbrechen der Auflösung.
+  _advanceEditorBase(editorHtml, remoteHtml, remoteUpdatedAt, rebaseFrom = null) {
+    const app = editorHost();
+    this._applyMergedToEditor(editorHtml, rebaseFrom);
+    app.originalHtml = remoteHtml;
+    if (remoteUpdatedAt && app.currentPage) app.currentPage.updated_at = remoteUpdatedAt;
   },
 
 
@@ -286,6 +307,9 @@ export const conflictMethods = {
     app._ensurePartial?.('conflict-resolution');
     app.conflictResolution = {
       pageId,
+      // Edit-Session beim Öffnen (save-pin.js): ein Übernehmen, das über
+      // A→B→A läuft, fasst die neue Session nicht an.
+      session: app._editSession || 0,
       source,
       merged,
       conflicts,
@@ -318,9 +342,10 @@ export const conflictMethods = {
   //
   // `localBaseAt`: weiterer Stempel, auf dem der lokale Stand aufbaut (neben
   // `currentPage.updated_at`, der Editor-Basis) — für die Eigen-Save-Erkennung.
-  async _attemptBlockMerge({ localHtml, source, pageId, remoteHtml = null, remoteUpdatedAt = null, liveLocal = false, author = null, via = null, localBaseAt = null, silent = false }) {
+  async _attemptBlockMerge({ localHtml, source, pageId, remoteHtml = null, remoteUpdatedAt = null, liveLocal = false, author = null, via = null, localBaseAt = null, silent = false, session = null }) {
     const app = editorHost();
     if (!FEATURE_BLOCK_MERGE || !app.currentPage) return null;
+    const staleNow = () => app.currentPage?.id !== pageId || (session != null && (app._editSession || 0) !== session);
     if (pageId == null) pageId = app.currentPage.id;
     if (remoteHtml === null || remoteUpdatedAt === null) {
       try {
@@ -332,7 +357,7 @@ export const conflictMethods = {
     }
     // Base (originalHtml), Live-DOM und Auflösungs-Banner gehören der offenen
     // Seite — nach einem Wechsel wäre der Merge gegen die falsche Base gerechnet.
-    if (app.currentPage?.id !== pageId) return { stale: true };
+    if (staleNow()) return { stale: true };
     if (!remoteUpdatedAt) return null;
     if (liveLocal) {
       const el = this._getEditEl();
@@ -358,7 +383,9 @@ export const conflictMethods = {
       const saveHtml = mergedToHtml(m.merged);
       // Nur ein Merge gegen den Live-Stand ist die Fortsetzung des Verlaufs;
       // bei einer Auflösung ist die lokale Seite die getroffene Entscheidung.
-      this._applyMergedToEditor(saveHtml, liveLocal ? { base: app.originalHtml, remote: remoteHtml } : null);
+      // DOM, Basis und Stempel rücken gemeinsam auf den Remote-Stand vor —
+      // auch wenn der folgende Re-Save scheitert, baut der Editor auf ihm auf.
+      this._advanceEditorBase(saveHtml, remoteHtml, remoteUpdatedAt, liveLocal ? { base: app.originalHtml, remote: remoteHtml } : null);
       trackMerge('silent_success');
       return { merged: true, saveHtml, expectedAt: remoteUpdatedAt };
     }
@@ -373,7 +400,8 @@ export const conflictMethods = {
     }
     // Draft sichern, aber ohne Status-Zeile — das Auflösungs-Modal ist der
     // sichtbare Hinweis, ein zweiter Toast daneben wäre Rauschen.
-    this._keepAsDraft({ pageId, html: localHtml, statusKey: null });
+    // Remote-Pull ist kein gescheiterter Save: kein Eintrag in der Ausfall-Meldung.
+    this._keepAsDraft({ pageId, html: localHtml, statusKey: null, outage: via !== 'pull' });
     reportConflictShown({
       pageId, via, baseAt: app.currentPage?.updated_at, remoteAt: remoteUpdatedAt, author, ownFp,
       baseHtml: app.originalHtml, localHtml, remoteHtml, conflicts: m.conflicts,
@@ -413,9 +441,7 @@ export const conflictMethods = {
     // Tastendruck, dessen input-Event noch aussteht, ginge sonst beim
     // Überschreiben verloren.
     if (!app.editDirty && isNoChange(localHtml, app.originalHtml)) {
-      this._applyMergedToEditor(remoteHtml, { base: app.originalHtml, remote: remoteHtml });
-      app.originalHtml = remoteHtml;
-      app.currentPage.updated_at = remote.updated_at;
+      this._advanceEditorBase(remoteHtml, remoteHtml, remote.updated_at, { base: app.originalHtml, remote: remoteHtml });
       app.updatePageView?.();
       return;
     }
@@ -432,8 +458,10 @@ export const conflictMethods = {
     });
     if (merge?.stale || merge?.conflict) return;
     if (merge?.merged) {
-      app.originalHtml = remoteHtml;
-      app.currentPage.updated_at = remote.updated_at;
+      // Kollisionsfrei: `_attemptBlockMerge` hat DOM, Basis und Stempel schon
+      // vorgerückt. Eigener verspäteter Save (`own`): der Editor-Inhalt ist
+      // Nachfahre des Server-Stands, die Basis rückt ohne DOM-Änderung vor.
+      if (merge.own) { app.originalHtml = remoteHtml; app.currentPage.updated_at = remote.updated_at; }
       // Draft auf die neue Basis umschreiben: mit der alten Basis liefe er beim
       // nächsten Öffnen (startEdit → _reconcileDraftWithServer) noch einmal
       // gegen den schon eingearbeiteten Remote-Stand.

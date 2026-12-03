@@ -66,7 +66,7 @@ const CATEGORIES = [
     cap: 250,
     allow: {
       'public/partials/figur-werkstatt.html': 406,
-      'public/partials/book-editor.html': 358,
+      'public/partials/book-editor.html': 301,
       'public/partials/epub-export.html': 298,
       'public/partials/plot-board-grid.html': 289,
     },

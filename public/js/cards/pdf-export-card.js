@@ -17,12 +17,14 @@
 import { EVT } from '../events.js';
 import { headingStyleSlice } from './export-heading-style.js';
 import { exportScopeSlice, exportJobSlice, unnumberedChipsSlice, exportSnapshotSlice, exportSavedFlashSlice, profileTransferSlice, uniqueProfileName } from './export-card-base.js';
-import * as presets from './pdf-export-presets.js';
 import * as templates from './pdf-export-templates.js';
 import { pdfExportUiSlice } from './pdf-export-ui.js';
 import { CARD_REQUEST } from './card-request.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
-import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
+import { pdfExportCoverSlice } from './pdf-export-card/cover.js';
+import { pdfErrorText, downloadErrorCode } from './pdf-export-card/errors.js';
+import { pluralKey } from '../i18n.js';
+import { downloadHref } from '../utils.js';
 
 export function registerPdfExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -34,36 +36,10 @@ export function registerPdfExportCard() {
       jobPath: '/jobs/pdf-export',
       defaultFilename: 'book.pdf',
       i18nPrefix: 'pdfExport',
-      // PDF mappt Fehler-Codes in den karteneigenen Namespace `pdfExport.error.*`
-      // (nicht den globalen `tError`-Namespace `error.*` wie EPUB/DOCX).
-      errorFor: (self, d) => window.__app.t(d.error_code ? 'pdfExport.error.' + d.error_code : 'pdfExport.error.startFailed', d.params),
-      resolveDone: (self, result) => {
-        self.exportLowRes = result.lowResImages || 0;
-        self.exportHyphenOff = Array.isArray(result.hyphenationDisabled) ? result.hyphenationDisabled : [];
-        // Alle Befunde als bleibende, wegklickbare Liste (pdf-export-warnings.js).
-        self._collectWarnings(result);
-        // Ganzes-Buch-Innenteil gerendert → die echte physische Seitenzahl
-        // (inkl. manueller Umbrüche/Leerseiten) in die Cover-Innenteil-Seitenzahl
-        // spiegeln, die Rückenbreite + KDP-Bundsteg treibt. Nur bei Abweichung
-        // schreiben+persistieren, damit ein unveränderter Re-Export nicht speichert.
-        // Probeseiten (sample) zählen nur das erste Kapitel — nie übernehmen.
-        // Nur ins Profil, mit dem exportiert wurde: hat der User während des
-        // Laufs ein anderes gewählt, bleibt die Zahl liegen.
-        const cs = self.activeProfile?.id === self._exportProfileId ? self.activeProfile?.config?.coverSpec : null;
-        const pagesCounted = !result.sample && result.target !== 'cover' && result.scope === 'book'
-          && Number.isInteger(result.interiorPages) && result.interiorPages > 0
-          && cs && cs.pageCount !== result.interiorPages;
-        if (pagesCounted) self._persistInteriorPages(result.interiorPages);
-        const statusKey = result.sample ? 'pdfExport.sampleDone'
-          : self.exportWarnings.length ? 'pdfExport.doneWithWarnings'
-          : pagesCounted ? 'pdfExport.donePagesCounted'
-          : 'pdfExport.done';
-        return {
-          statusKey,
-          statusParams: pagesCounted ? { n: result.interiorPages } : { count: self.exportWarnings.length },
-          ttl: pagesCounted ? 8000 : 3500,
-        };
-      },
+      // PDF mappt Fehler-Codes zuerst in den karteneigenen Namespace
+      // `pdfExport.error.*`, dann `error.*`, sonst die allgemeine Meldung.
+      errorFor: (self, d) => pdfErrorText(window.__app.t, d, 'pdfExport.error.startFailed'),
+      resolveDone: (self, result) => self._resolveDone(result),
     }),
     ...unnumberedChipsSlice({
       getIds: (s) => s.activeProfile?.config?.chapter?.unnumberedChapterIds || [],
@@ -71,6 +47,7 @@ export function registerPdfExportCard() {
     }),
     ...profileTransferSlice({ basePath: '/pdf-export', type: 'pdf-export-profile', i18nPrefix: 'pdfExport' }),
     ...pdfExportUiSlice(),
+    ...pdfExportCoverSlice(),
     ...headingStyleSlice(),
 
     profiles: [],
@@ -103,18 +80,6 @@ export function registerPdfExportCard() {
     exportLowRes: 0,
     exportHyphenOff: [],
     trimPresetSel: '',
-    paperPresetSel: '',
-
-    // coverPreviewVersion bustet den Cache der Rückseiten-Bild-Vorschau
-    // (Umschlag). Front-Cover + Autorfoto leben buch-weit in book_publication
-    // und werden im BookSettings → Publikation-Tab gepflegt.
-    coverPreviewVersion: 0,
-
-    backCoverUploading: false,
-    backCoverError: '',
-
-    spineImageUploading: false,
-    spineImageError: '',
 
     _lifecycle: null,
 
@@ -177,6 +142,39 @@ export function registerPdfExportCard() {
       if (this._exportStatusTimer) { clearTimeout(this._exportStatusTimer); this._exportStatusTimer = null; }
       this._lifecycle?.destroy();
       this._unbindPreset();
+    },
+
+    // Done-Status eines Exports (exportJobSlice ruft das über resolveDone).
+    _resolveDone(result) {
+      this.exportLowRes = result.lowResImages || 0;
+      this.exportHyphenOff = Array.isArray(result.hyphenationDisabled) ? result.hyphenationDisabled : [];
+      // Alle Befunde als bleibende, wegklickbare Liste (pdf-export-warnings.js).
+      this._collectWarnings(result);
+      // Ganzes-Buch-Innenteil gerendert → die echte Seitenzahl des gebundenen
+      // Innenteils (inkl. manueller Umbrüche/Leerseiten) in die Cover-
+      // Innenteil-Seitenzahl spiegeln, die Rückenbreite + KDP-Bundsteg treibt.
+      // `interiorPageCount` zählt ein Innen-Cover nicht mit (das Umschlagbild
+      // wird nicht mitgebunden); ältere Server liefern nur `interiorPages`.
+      // Nur bei Abweichung schreiben+persistieren, damit ein unveränderter
+      // Re-Export nicht speichert. Probeseiten (sample) zählen nur das erste
+      // Kapitel — nie übernehmen. Nur ins Profil, mit dem exportiert wurde:
+      // hat der User während des Laufs ein anderes gewählt, bleibt die Zahl liegen.
+      const cs = this.activeProfile?.id === this._exportProfileId ? this.activeProfile?.config?.coverSpec : null;
+      const interior = Number.isInteger(result.interiorPageCount) ? result.interiorPageCount : result.interiorPages;
+      const pagesCounted = !result.sample && result.target !== 'cover' && result.scope === 'book'
+        && Number.isInteger(interior) && interior > 0
+        && cs && cs.pageCount !== interior;
+      if (pagesCounted) this._persistInteriorPages(interior);
+      const nWarn = this.exportWarnings.length;
+      const statusKey = result.sample ? 'pdfExport.sampleDone'
+        : nWarn ? pluralKey('pdfExport.doneWithWarnings', nWarn)
+        : pagesCounted ? 'pdfExport.donePagesCounted'
+        : 'pdfExport.done';
+      return {
+        statusKey,
+        statusParams: pagesCounted ? { n: interior } : { n: nWarn },
+        ttl: pagesCounted ? 8000 : 3500,
+      };
     },
 
     // ── Profile-Liste / Auswahl ──────────────────────────────────────────
@@ -258,7 +256,7 @@ export function registerPdfExportCard() {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this.exportError = window.__app.t(d.error_code ? 'pdfExport.error.' + d.error_code : 'pdfExport.error.createFailed', d.params);
+          this.exportError = pdfErrorText(window.__app.t, d, 'pdfExport.error.createFailed');
           return;
         }
         const profile = await r.json();
@@ -327,6 +325,9 @@ export function registerPdfExportCard() {
       if (!this.activeProfile) return;
       this.saving = true;
       this.savedAt = null;
+      // Eine alte Meldung gilt nicht für diesen Versuch — exportPdf liest
+      // exportError danach als «Speichern fehlgeschlagen».
+      this.exportError = '';
       try {
         const r = await fetch(`/pdf-export/profiles/${this.activeProfile.id}`, {
           method: 'PUT',
@@ -335,9 +336,10 @@ export function registerPdfExportCard() {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this.exportError = window.__app.t(d.error_code ? 'pdfExport.error.' + d.error_code : 'pdfExport.error.saveFailed', d.params);
+          this.exportError = pdfErrorText(window.__app.t, d, 'pdfExport.error.saveFailed');
           return;
         }
+        this.exportError = '';
         this.activeProfile = await r.json();
         this._takeSnapshot();
         this._flashSaved();
@@ -369,96 +371,7 @@ export function registerPdfExportCard() {
       } catch {}
     },
 
-    // ── Umschlag-Rückseitenbild (separates Cover-PDF) ─────────────────────
-    async uploadBackCover(file) {
-      if (!file || !this.activeProfile) return;
-      this.backCoverUploading = true;
-      this.backCoverError = '';
-      try {
-        const r = await fetch(`/pdf-export/profiles/${this.activeProfile.id}/back-cover`, {
-          method: 'POST',
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          body: file,
-        });
-        if (!r.ok) {
-          const d = await r.json().catch(() => ({}));
-          this.backCoverError = window.__app.t(d.message_key || 'pdfExport.error.backCoverInvalid', d.params);
-          return;
-        }
-        // Nur das Flag nachziehen statt das Profil neu zu laden — ein Reload
-        // verwürfe ungespeicherte Änderungen in den anderen Tabs.
-        this.activeProfile.has_back_cover = true;
-        this.coverPreviewVersion++;
-      } finally {
-        this.backCoverUploading = false;
-      }
-    },
-
-    async removeBackCover() {
-      if (!this.activeProfile) return;
-      const r = await fetch(`/pdf-export/profiles/${this.activeProfile.id}/back-cover`, { method: 'DELETE' });
-      if (!r.ok) return;
-      this.activeProfile.has_back_cover = false;
-    },
-
-    backCoverUrl() {
-      if (!this.activeProfile?.has_back_cover) return '';
-      return `/pdf-export/profiles/${this.activeProfile.id}/back-cover?v=${this.coverPreviewVersion}`;
-    },
-
-    // ── Umschlag-Buchrückenbild (separates Cover-PDF) ─────────────────────
-    async uploadSpineImage(file) {
-      if (!file || !this.activeProfile) return;
-      this.spineImageUploading = true;
-      this.spineImageError = '';
-      try {
-        const r = await fetch(`/pdf-export/profiles/${this.activeProfile.id}/spine-image`, {
-          method: 'POST',
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          body: file,
-        });
-        if (!r.ok) {
-          const d = await r.json().catch(() => ({}));
-          this.spineImageError = window.__app.t(d.message_key || 'pdfExport.error.spineImageInvalid', d.params);
-          return;
-        }
-        this.activeProfile.has_spine = true;
-        this.coverPreviewVersion++;
-      } finally {
-        this.spineImageUploading = false;
-      }
-    },
-
-    async removeSpineImage() {
-      if (!this.activeProfile) return;
-      const r = await fetch(`/pdf-export/profiles/${this.activeProfile.id}/spine-image`, { method: 'DELETE' });
-      if (!r.ok) return;
-      this.activeProfile.has_spine = false;
-    },
-
-    spineImageUrl() {
-      if (!this.activeProfile?.has_spine) return '';
-      return `/pdf-export/profiles/${this.activeProfile.id}/spine-image?v=${this.coverPreviewVersion}`;
-    },
-
-    // Live-Rückenbreite (mm) = Papiervolumen je 1000 Seiten × Seitenzahl / 1000.
-    coverSpineMm() {
-      const cs = this.activeProfile?.config?.coverSpec;
-      if (!cs) return 0;
-      return (Math.max(0, cs.pageCount || 0) * Math.max(0, cs.paperBulkMmPer1000 || 0)) / 1000;
-    },
-    coverSpecReady() {
-      const cs = this.activeProfile?.config?.coverSpec;
-      return !!(cs && cs.pageCount > 0 && cs.paperBulkMmPer1000 > 0);
-    },
-    // Klappentext der Rückseite ist der buch-weite (Publikation-Reiter).
-    openPublicationSettings() { openBookSettingsTab('publication'); },
-
-    // ── Cover-Tab: Papier-Presets (Trim/KDP: pdf-export-ui.js) ─────────────
-    paperPresetOptions() { return presets.paperPresetOptions(window.__app.t); },
-    applyPaperPreset(value) {
-      if (this.activeProfile) presets.applyPaperPreset(this.activeProfile.config, value);
-    },
+    // Umschlag-Bilder, Rückenbreite, Papier-Presets: pdf-export-card/cover.js.
 
     // ── Font-Preview ──────────────────────────────────────────────────────
     loadFontPreview(family, weight) {
@@ -505,6 +418,8 @@ export function registerPdfExportCard() {
       for (const role of Object.keys(fonts)) {
         const f = fonts[role];
         if (!f || typeof f !== 'object' || !('family' in f)) continue;
+        // Code bleibt Monospace — eine Buchschrift dort bräche die Spalten.
+        if (role === 'code' && role !== fromRole) continue;
         f.family = family;
         if (meta && !meta.weights.includes(f.weight)) {
           f.weight = meta.weights.includes(400) ? 400 : meta.weights[0];
@@ -520,6 +435,8 @@ export function registerPdfExportCard() {
       // Doppelklick: der zweite Klick käme während des awaited Saves durch und
       // startete einen zweiten Job.
       if (this.exporting || this.saving) return;
+      // Eine Meldung aus einem früheren Versuch darf den neuen nicht sperren.
+      this.exportError = '';
       // Vor Export speichern (Config könnte ungespeichert sein).
       await this.saveActiveProfile();
       if (this.exportError) return;
@@ -545,6 +462,23 @@ export function registerPdfExportCard() {
         ...(snapId ? { snapshot_id: snapId } : {}),
         ...(target === 'interior' && ref.scope === 'chapter' ? { include_subchapters: !!this.exportIncludeSubchapters } : {}),
       });
+    },
+
+    // Download erst nach einer HEAD-Prüfung: ein abgelaufenes Ergebnis (410
+    // RESULT_EXPIRED) käme über <a download> nur als stiller Fehldownload an.
+    // Überschreibt _triggerDownload aus exportJobSlice nur für diese Karte.
+    async _triggerDownload(jobId, filename) {
+      const href = `/jobs/pdf-export/${jobId}/file`;
+      try {
+        const r = await fetch(href, { method: 'HEAD' });
+        if (!r.ok) {
+          this.exportStatus = '';
+          this.exportProgress = 0;
+          this.exportError = pdfErrorText(window.__app.t, { error_code: downloadErrorCode(r.status) }, 'pdfExport.error.generic');
+          return;
+        }
+      } catch { /* Netzfehler bei der Prüfung: den Download trotzdem versuchen */ }
+      downloadHref(href, filename || 'book.pdf');
     },
 
     // ── Helpers fürs Template ────────────────────────────────────────────

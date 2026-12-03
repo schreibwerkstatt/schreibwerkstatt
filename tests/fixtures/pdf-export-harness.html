@@ -60,6 +60,12 @@
       selectedBookName: 'Test',
       showPdfExportCard: true,
       t: tStub,
+      // Zähl-Texte wie i18n.js#tnRaw: `<key>One` bei Einzahl, `{n}` gesetzt.
+      tn(key, n, params = {}) {
+        const num = Number(n) || 0;
+        const k = new Intl.PluralRules('de').select(num) === 'one' ? key + 'One' : key;
+        return tStub(k, { ...params, n: num });
+      },
       // appConfirm-Stub (echter Dialog lebt in app-chrome.js): Antwort per
       // window.__confirmAnswer steuerbar, Aufrufe in window.__confirmCalls.
       appConfirm(opts) {

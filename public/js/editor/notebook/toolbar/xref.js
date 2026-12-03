@@ -21,7 +21,9 @@
 // sie nicht, bringen aber keinen Einfügepfad mit.
 
 import { getEditEl } from './_shared.js';
-import { capHits, cycleIdx, insertHtmlAtRange, onPickerKeydown, restoreEditorRange } from './caret-panel.js';
+import {
+  capHits, cycleIdx, insertHtmlAtRange, onPickerKeydown, rangeInEditor, restoreEditorRange, trackPanelRange,
+} from './caret-panel.js';
 import { buildXrefHtml, markXrefsAtomic } from '../../../xrefs/xref-html.js';
 import { formatXref } from '../../../xrefs/xref-format.js';
 // Ziel-Liste und Vorschau-Nummern teilt sich der Picker mit den
@@ -45,7 +47,7 @@ export const xrefMethods = {
     if (!editEl) return;
     // Caret, sonst die zuletzt im Editor gesehene Stelle, sonst das Ende des
     // Inhalts (panel-methods.js#_editRangeForInsert) — wie beim Beleg.
-    this._xrefRange = this._editRangeForInsert(editEl);
+    this._xrefRange = trackPanelRange(this._editRangeForInsert(editEl));
 
     this.xrefQuery = '';
     this.xrefIdx = 0;
@@ -149,8 +151,11 @@ export const xrefMethods = {
   // Verweis an der gesicherten Range einfügen.
   _commitXref(hit) {
     const editEl = getEditEl();
-    const range = this._xrefRange;
+    let range = this._xrefRange;
     if (!editEl || !range || !hit?.target) { this._closeXref(); return; }
+    // Gesicherte Stelle hängt nicht mehr im Editor (Inhalt ersetzt, während der
+    // Picker offen war): neu bestimmen wie beim Öffnen (caret-panel.js#rangeInEditor).
+    if (!rangeInEditor(range, editEl)) range = this._editRangeForInsert(editEl);
 
     const text = this.xrefPreview(hit);
     const html = buildXrefHtml({

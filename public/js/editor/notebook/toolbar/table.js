@@ -22,7 +22,7 @@
 import { getEditEl } from '../../utils.js';
 import {
   replaceBlockOutsideList, ensureSlotAfter, caretRangeIn, topLevelBlock,
-  caretAtBlockStart, caretAtBlockEnd,
+  caretAtBlockStart, caretAtBlockEnd, historyStep,
 } from './_shared.js';
 import { htmlToElement, placeBlockNode } from './caret-panel.js';
 import { buildTableHtml, tableModel, emptyTableModel, isTableEl } from '../../../table/table-html.js';
@@ -149,6 +149,7 @@ export const tableMethods = {
 
     const edited = this._tableEditEl;
     if (edited && edited.isConnected && edited.parentNode && editEl.contains(edited)) {
+      historyStep();
       replaceBlockOutsideList(editEl, edited, node);
     } else {
       placeBlockNode(editEl, node, { replace: this._tableBlock, after: this._tableAfter });
@@ -174,6 +175,7 @@ export const tableMethods = {
     if (!ok) return;
     const el = this._tableEditEl;
     if (el?.isConnected) {
+      historyStep();
       el.remove();
       window.__app?._markEditDirty?.();
     }

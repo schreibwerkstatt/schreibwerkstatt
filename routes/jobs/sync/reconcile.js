@@ -13,8 +13,7 @@
 // Einzelpruefung, oder wenn sie scheitert, bleibt nur das Verwerfen.
 
 const { updateJob, completeJob, failJob, makeJobLogger, i18nError } = require('../shared');
-const { isNotFound } = require('../../../lib/sync/request');
-const { abortSignal, throwIfAborted, errorKey } = require('./push');
+const { abortSignal, throwIfAborted, errorKey, isRemoteGoneError } = require('./push');
 const { listCachedMedia, deleteCachedMedia } = require('../../../db/sync-media-cache');
 
 /** Bild-Cache pruefen: Anzahl verworfener Eintraege. */
@@ -29,7 +28,7 @@ async function _pruneMediaCache(provider, { conn, client, jobId, logger, tag }) 
     let alive;
     try { alive = await provider.mediaExists(client, entry); }
     catch (e) {
-      if (isNotFound(e)) alive = false;
+      if (isRemoteGoneError(provider, e)) alive = false;
       else {
         logger.warn(`${tag}: Bild-Pruefung fehlgeschlagen (${e.code || e.message}), Cache wird verworfen`);
         return dropped + (provider.db.clearMediaCache ? provider.db.clearMediaCache(conn.id) : 0);
@@ -46,7 +45,8 @@ async function _pruneMediaCache(provider, { conn, client, jobId, logger, tag }) 
  * teilen diesen Schritt. Rueckgabe:
  *   'removed'   — 404 / Papierkorb / archiviert, Link entfernt (nur `removeGone`)
  *   'gone'      — dasselbe, Link aber stehen gelassen (`removeGone: false`)
- *   'refreshed' — Status/URL/Push-Sperre nachgezogen
+ *   'refreshed' — Status/URL nachgezogen, Push-Sperre neu gemessen
+ *                 (`refreshLinkMeta`, optional `refreshLocks(client, link)`)
  * Andere Fehler des Remote wirft er weiter.
  */
 async function refreshLink(provider, client, link, { removeGone = true } = {}) {
@@ -54,7 +54,7 @@ async function refreshLink(provider, client, link, { removeGone = true } = {}) {
   try {
     remote = await provider.fetchRemote(client, link, 'reconcile');
   } catch (e) {
-    if (!isNotFound(e)) throw e;
+    if (!isRemoteGoneError(provider, e)) throw e;
     remote = null;
   }
   if (!remote || provider.isGone(remote)) {
@@ -63,6 +63,13 @@ async function refreshLink(provider, client, link, { removeGone = true } = {}) {
     return 'removed';
   }
   provider.db.refreshLinkMeta(link.page_id, remote);
+  // Push-Sperre neu messen, wo der Anbieter sie nicht am gelesenen Beitrag
+  // ablesen kann (HubSpot: der Push ueberschreibt den Entwurf, nicht den
+  // Live-Post). Scheitert das, bleibt die bisherige Sperre stehen.
+  if (typeof provider.refreshLocks === 'function') {
+    try { await provider.refreshLocks(client, link); }
+    catch (e) { if (e?.name === 'AbortError') throw e; }
+  }
   return 'refreshed';
 }
 

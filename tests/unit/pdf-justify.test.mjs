@@ -110,9 +110,10 @@ test('_tokenize: klebt Satzzeichen nach Formatierung ans Wort (kein loser Punkt,
   const glued = noSpace[noSpace.length - 1];
   assert.deepEqual(glued.parts.map(p => [p.text, !!p.style.italic]), [['wichtig', true], ['.', false]]);
 
-  // Autor hat das trennende Leerzeichen mitformatiert → Space vor dem Punkt muss weg.
+  // Autor hat ein Leerzeichen vor dem Punkt gesetzt → es bleibt stehen (nie
+  // löschen), aber als festes Leerzeichen im Verbund: kein Umbruch, keine Dehnung.
   const withSpace = _tokenize([{ text: 'Das war ' }, { text: 'wichtig ', italic: true }, { text: '.' }]);
-  assert.deepEqual(withSpace.map(i => i.br ? 'br' : i.space ? '_' : i.word), ['Das', '_', 'war', '_', 'wichtig.']);
+  assert.deepEqual(withSpace.map(i => i.br ? 'br' : i.space ? '_' : i.word), ['Das', '_', 'war', '_', 'wichtig\u00a0.']);
 });
 
 test('_tokenize: Notenziffer klebt ans Vorgängerwort — sonst landet sie auf der falschen Seite', () => {

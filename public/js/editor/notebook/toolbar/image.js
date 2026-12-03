@@ -16,16 +16,15 @@
 // Aufraeumpunkt — ESC, Backdrop und Abbrechen laufen alle durch `dlg.close()`.
 // Caret merken/zurueck, Backdrop- und Esc-Rueckfrage: panel-methods.js.
 //
-// Daneben der Einfuegeweg der Seiten-Toolbar (`insertImageAtCaret`): Datei
-// waehlen, hochladen, `<figure>` am Caret. Das Slash-Menue hat seinen eigenen
-// Weg in slash.js (ersetzt den leeren Trigger-Block); beide bauen das Markup
-// aus derselben SSoT.
+// Daneben der Einfuegeweg fuer neue Abbildungen (`insertImageAtCaret`): Datei
+// waehlen, hochladen, `<figure>` am Caret. Seiten-Toolbar und Slash-Menue
+// (`/bild`, ersetzt den leeren Trigger-Block) gehen beide hier durch.
 //
 // EINGABE IST NOTEBOOK-ONLY (wie Tabelle und Diagramm). Focus-Editor und
 // Bucheditor stellen Abbildungen nur dar.
 
 import { getEditEl, placeCaretIn } from '../../utils.js';
-import { ensureSlotAfter } from './_shared.js';
+import { ensureSlotAfter, historyStep } from './_shared.js';
 import { htmlToElement, placeBlockNode } from './caret-panel.js';
 import {
   applyFigureMeta, buildFigureHtml, figureModel, markFiguresAtomic, FIGURE_CAPTION_SEL,
@@ -126,6 +125,7 @@ export const imageMethods = {
   applyImageMeta() {
     const el = this._imageEl;
     if (el?.isConnected) {
+      historyStep();
       const changed = applyFigureMeta(el, { alt: this.imageAlt, credit: this.imageCredit });
       if (changed) {
         // Ein frisch angelegter Bildnachweis ist noch frei bearbeitbar — das
@@ -146,6 +146,7 @@ export const imageMethods = {
   removeImage() {
     const el = this._imageEl;
     if (el?.isConnected) {
+      historyStep();
       el.remove();
       window.__app?._markEditDirty?.();
     }

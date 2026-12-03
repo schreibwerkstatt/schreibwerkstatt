@@ -1,7 +1,6 @@
 // Geteilte Imports + Modul-Konstanten der notebookEditMethods-Submodule.
 import { htmlToText, tzOpts, localeTag, findInHtml } from '../../../utils.js';
 import { handleEditorPaste, handleEditorCopy, handleEditorCut } from '../../shared/paste.js';
-import { sortByPosition } from '../../../book/page-view.js';
 import { contentRepo } from '../../../repo/content.js';
 import { readDraft, writeDraft, clearDraft } from '../../draft-storage.js';
 import { stripLektoratMarks } from '../../shared/html-clean.js';
@@ -20,7 +19,6 @@ import { runQuoteNormalize } from '../../shared/quote-normalize.js';
 import { mountEditorHtml } from '../../shared/mount-html.js';
 import { isEmptyManuscript } from '../../shared/empty-content.js';
 import { captureBlockCaret, restoreBlockCaret } from '../../shared/block-caret.js';
-import { findBlock } from '../../shared/dom-block.js';
 import { EVT } from '../../../events.js';
 import { recordSentSave, isOwnSentSave } from '../sent-saves.js';
 import { isOwnServerSave } from '../../../repo/save-ids.js';
@@ -61,4 +59,4 @@ export const AUTOSAVE_KEY = 'page';
 // `window.__app` (Root). Aufruf von extern: über die Trampoline-Forwarder
 // in [trampoline.js] am Root-Spread (`app.startEdit()` → `__notebookCard.startEdit()`).
 
-export { EVT, FEATURE_BLOCK_MERGE, ZOOM_MAX, ZOOM_MIN, buildResolvedHtml, captureBlockCaret, checkPageConflict, clearDraft, clearNormalSnapshot, conflictBannerFrom, conflictText, contentRepo, editorHost, findBlock, findInHtml, getActiveEditorContainer, handleEditorCopy, handleEditorCut, handleEditorPaste, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, isOwnSentSave, isOwnServerSave, isPageConflict, localeTag, mergeBlocks, mergedToHtml, mountEditorHtml, NOTEBOOK_WRITER, readConflictBody, readDraft, readEditorPrefs, remoteAuthorFrom, restoreBlockCaret, runQuoteNormalize, savePage, sortByPosition, stripLektoratMarks, trackMerge, tzOpts, writeDraft, writeEditorPrefs, writeNormalSnapshot };
+export { EVT, FEATURE_BLOCK_MERGE, ZOOM_MAX, ZOOM_MIN, buildResolvedHtml, captureBlockCaret, checkPageConflict, clearDraft, clearNormalSnapshot, conflictBannerFrom, conflictText, contentRepo, editorHost, findInHtml, getActiveEditorContainer, handleEditorCopy, handleEditorCut, handleEditorPaste, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, isOwnSentSave, isOwnServerSave, isPageConflict, localeTag, mergeBlocks, mergedToHtml, mountEditorHtml, NOTEBOOK_WRITER, readConflictBody, readDraft, readEditorPrefs, remoteAuthorFrom, restoreBlockCaret, runQuoteNormalize, savePage, stripLektoratMarks, trackMerge, tzOpts, writeDraft, writeEditorPrefs, writeNormalSnapshot };

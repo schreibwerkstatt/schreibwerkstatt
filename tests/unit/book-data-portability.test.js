@@ -74,7 +74,7 @@ const NICHT_IM_BUNDLE = {
   stt_time: 'protokoll', user_page_usage: 'protokoll', page_deletions: 'protokoll',
   share_views: 'protokoll', share_view_sections: 'protokoll',
 
-  book_access: 'instanz', book_share_invites: 'instanz', blog_connections: 'instanz', blog_page_links: 'instanz',
+  book_access: 'instanz', book_share_invites: 'instanz', blog_connections: 'instanz', blog_page_links: 'instanz', blog_link_tombstones: 'instanz',
   hubspot_connections: 'instanz', hubspot_page_links: 'instanz', page_locks: 'instanz',
   page_presence: 'instanz', book_presence: 'instanz', book_series_members: 'instanz',
 

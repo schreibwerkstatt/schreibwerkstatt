@@ -52,6 +52,15 @@ export function buildBlocksFromPages(pages, chapters = null) {
       // Schreiber mitbringt (drafts.js#_restoreBlockDrafts) — der eigene Save
       // mit verlorener Antwort bleibt so auch nach einem Neustart „eigen".
       _draftOwn: null,
+      // Während eines laufenden Saves erneut angefordert (save.js#_enqueueSave).
+      _saveAgain: false,
+      // Leer-Schutz hält den Block (Knopf «Leer speichern»), bzw. der User hat
+      // das Leeren für den aktuellen Stand bestätigt (save.js#saveBlockEmpty).
+      emptyBlocked: false,
+      _allowEmpty: false,
+      // Abschnitt anderswo gelöscht, Block trägt noch eigene Änderungen
+      // (structure.js#_onPageGone) — wird nicht mehr gespeichert.
+      deleted: false,
       _rev: 0,
     };
   });

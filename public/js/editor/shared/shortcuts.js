@@ -1,9 +1,8 @@
-// Inline-Formatting-Shortcuts mit Whitelist. Beide Editoren verwenden dieselbe
-// Bindings-Funktion; die `allowedCommands`-Liste entscheidet, welche Commands
-// im jeweiligen Editor wirken.
-//
-// MVP-Whitelist (Focus + Normal):  ['bold', 'italic', 'underline']
-//                                  → Cmd/Ctrl+B / +I / +U
+// Inline-Formatting-Shortcuts mit Whitelist. `bindInlineFormattingShortcuts`
+// bindet nur der Fokusmodus (focus/listeners.js, Whitelist ['bold', 'italic',
+// 'underline'] → Cmd/Ctrl+B / +I / +U). Das Notebook bindet sie nicht: dort
+// übernimmt `_kbInlineFormat` im Keydown-Dispatcher nur B und I
+// (notebook/toolbar/keydown.js) — beide über dieselbe `applyInlineCommand`.
 // Andere Shortcuts werden bewusst nicht abgefangen — Browser-Default greift
 // (z.B. Cmd+S wird vom Editor-Karten-Handler verarbeitet).
 //

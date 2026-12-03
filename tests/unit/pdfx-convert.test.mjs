@@ -57,6 +57,7 @@ test('fehlendes gs-Binary → non-fatal, available:false (binary-missing)', asyn
 // ── SAFER-Modus ─────────────────────────────────────────────────────────────
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { makeTmpDir } from './_helpers/tmp-dir.js';
 
@@ -120,5 +121,55 @@ test('echtes gs: pdfkit-PDF → PDF/X-3 unter -dSAFER', { skip: !(HAS_GS && SYST
     const s = r.buffer.toString('latin1');
     assert.match(s, /GTS_PDFX/);
     assert.match(s, /PDF\/X-3:2003/);
+  });
+});
+
+// ── User-Strings im PDFX_def: Hex statt Literal ─────────────────────────────
+
+test('PDFX_def: Titel als UTF-16BE-Hex <FEFF…>, kein Literal mit Sonderzeichen', async () => {
+  const { _buildPdfxDef } = await import('../../lib/pdfx-convert.js');
+  const title = 'Tĩnh (x) \\ ) /Evil';
+  const def = _buildPdfxDef('/icc/a (b).icc', { condition: 'C', identifier: 'I', title });
+  const hex = 'FEFF' + Buffer.from(title, 'utf16le').swap16().toString('hex').toUpperCase();
+  assert.ok(def.includes(`/Title <${hex}>`), def);
+  assert.ok(!def.includes('Evil'), 'Titel steht im Klartext im PostScript');
+  assert.match(def, /^\/ICCProfile <[0-9A-F]+> def$/m);
+  // Nur ASCII im Ergebnis.
+  assert.ok(/^[\x00-\x7f]*$/.test(def));
+});
+
+test('Temp-Dateien liegen in eigenem 0700-Verzeichnis, das danach weg ist', async () => {
+  const dir = makeTmpDir('pdfx-fake2-');
+  const log = path.join(dir, 'mode.txt');
+  const bin = path.join(dir, 'gs');
+  // Fake-gs: notiert Pfad + Modus des Eingabe-Verzeichnisses, schreibt Ausgabe.
+  fs.writeFileSync(bin, `#!/bin/sh\nfor a in "$@"; do case "$a" in -sOutputFile=*) o="\${a#-sOutputFile=}"; d=$(dirname "$o"); stat -c '%a %n' "$d" > '${log}'; printf '%%PDF-fake' > "$o";; esac; done\n`);
+  fs.chmodSync(bin, 0o755);
+  try {
+    await withEnv({ GS_DISABLED: undefined, GS_BIN: bin, PDFX_ICC_PATH: new URL(import.meta.url).pathname }, async () => {
+      const r = await convertToPdfX(DUMMY);
+      assert.equal(r.available, true, JSON.stringify(r));
+      const [mode, tmp] = fs.readFileSync(log, 'utf8').trim().split(' ');
+      assert.equal(mode, '700');
+      assert.notEqual(path.resolve(tmp), path.resolve(os.tmpdir()));
+      assert.equal(fs.existsSync(tmp), false, 'Temp-Verzeichnis nicht aufgeraeumt');
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('echtes gs: Titel mit Nicht-Latin1 und Klammern bricht die Konvertierung nicht', { skip: !(HAS_GS && SYSTEM_ICC) && 'gs oder System-ICC fehlt' }, async () => {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const PDFDocument = require('pdfkit');
+  const pdf = await new Promise((resolve) => {
+    const d = new PDFDocument(); const ch = [];
+    d.on('data', c => ch.push(c)); d.on('end', () => resolve(Buffer.concat(ch)));
+    d.text('Probe'); d.end();
+  });
+  await withEnv({ GS_DISABLED: undefined, GS_BIN: undefined, PDFX_ICC_PATH: SYSTEM_ICC }, async () => {
+    const r = await convertToPdfX(pdf, { title: 'Tĩnh (Teil 1) \\' });
+    assert.equal(r.available, true, JSON.stringify({ reason: r.reason }));
   });
 });

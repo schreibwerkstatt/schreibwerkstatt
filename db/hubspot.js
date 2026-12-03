@@ -262,6 +262,16 @@ function refreshLinkMeta(pageId, { hubspotState = null, hubspotUrl = null } = {}
   return _stmtRefreshMeta.run(hubspotState, hubspotUrl, parseInt(pageId, 10)).changes > 0;
 }
 
+// Zuletzt gesehener Entwurfs-Stempel nach einem eigenen Schreibvorgang, der
+// keinen Inhalt aendert (Veroeffentlichen/Planen aus der App: HubSpot setzt
+// `updated` neu — ohne Nachziehen meldete der naechste Push einen Konflikt).
+const _stmtSetStamp = db.prepare('UPDATE hubspot_page_links SET hubspot_updated_at = ? WHERE page_id = ?');
+function setRemoteStamp(pageId, remoteUpdatedAt) {
+  const v = String(remoteUpdatedAt || '');
+  if (!v) return false;
+  return _stmtSetStamp.run(v, parseInt(pageId, 10)).changes > 0;
+}
+
 // Push-Sperre (lib/hubspot-html.js#hubspotLossyParts + fehlende Bilder): Liste
 // der Elemente, die ein Push im Entwurf loeschte. Leer → NULL (pushbar).
 const _stmtSetLocked = db.prepare('UPDATE hubspot_page_links SET locked_blocks = ? WHERE page_id = ?');
@@ -300,5 +310,6 @@ module.exports = {
   markConflictResolvedApp,
   markLinkPulled,
   refreshLinkMeta,
+  setRemoteStamp,
   deleteLink,
 };

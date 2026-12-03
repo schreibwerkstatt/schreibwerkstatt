@@ -45,12 +45,22 @@ function _open() {
   if (_dbP) return _dbP;
   _dbP = new Promise((resolve, reject) => {
     const req = _idb().open(DRAFT_DB, DRAFT_DB_VERSION);
+    let blocked = false;
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(DRAFT_STORE)) req.result.createObjectStore(DRAFT_STORE);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Schon als blockiert abgelehnt: der nächste Zugriff öffnet eine eigene
+      // Verbindung — diese verwaiste hielte sonst jedes spätere Upgrade auf.
+      if (blocked) { try { db.close(); } catch { /* schon zu */ } return; }
+      // Ein neuerer Tab/Service Worker öffnet eine höhere Version: freigeben,
+      // statt sein Upgrade zu blockieren; der nächste Zugriff öffnet neu.
+      db.onversionchange = () => { try { db.close(); } catch { /* schon zu */ } _dbP = null; };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error('draft-idb blocked'));
+    req.onblocked = () => { blocked = true; reject(new Error('draft-idb blocked')); };
   }).catch((e) => {
     _dbP = null;
     if (FATAL_OPEN.has(e?.name)) _broken = true;

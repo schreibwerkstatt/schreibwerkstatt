@@ -91,6 +91,7 @@ const _stmtResetTarget = db.prepare(`
    WHERE id = ?
 `);
 const _stmtDeleteLinksForBlog = db.prepare('DELETE FROM blog_page_links WHERE blog_id = ?');
+const _stmtDeleteTombstonesForBlog = db.prepare('DELETE FROM blog_link_tombstones WHERE blog_id = ?');
 
 /** Speichert die Verbindung. Rueckgabe: Public-Meta plus `targetChanged`
  *  (true = Links und Import-/Pull-Stand wurden verworfen). */
@@ -111,6 +112,7 @@ function upsertConnection({ bookId, baseUrl, username, password, defaultStatus =
       _stmtUpdate.run(baseUrl, username, encPw, defaultStatus, existing.id);
       if (targetChanged) {
         _stmtDeleteLinksForBlog.run(existing.id);
+        _stmtDeleteTombstonesForBlog.run(existing.id);
         _stmtResetTarget.run(existing.id);
         // Mediathek-Adressen des alten Blogs gelten auf dem neuen nicht.
         clearCachedMedia({ blogId: existing.id });
@@ -165,19 +167,21 @@ function deleteConnection(bookId) {
 
 // ── blog_page_links ─────────────────────────────────────────────────────────
 
+// `locked_blocks` gehoert dazu: die Statuspruefung beim Oeffnen
+// (routes/sync-router.js#refresh-status) vergleicht den Link vorher/nachher —
+// ohne die Spalte bliebe ein Sperr-Wechsel unbemerkt, das Badge veraltet.
+const LINK_COLS = `page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug,
+         last_pulled_at, last_pushed_at, conflict_state, locked_blocks, excerpt_from_app`;
+
 const _stmtGetLinkByPage = db.prepare(`
-  SELECT page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug,
-         last_pulled_at, last_pushed_at, conflict_state
-    FROM blog_page_links WHERE page_id = ?
+  SELECT ${LINK_COLS} FROM blog_page_links WHERE page_id = ?
 `);
 function getLinkByPage(pageId) {
   return _stmtGetLinkByPage.get(parseInt(pageId, 10)) || null;
 }
 
 const _stmtGetLinkByPost = db.prepare(`
-  SELECT page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug,
-         last_pulled_at, last_pushed_at, conflict_state
-    FROM blog_page_links WHERE blog_id = ? AND wp_post_id = ?
+  SELECT ${LINK_COLS} FROM blog_page_links WHERE blog_id = ? AND wp_post_id = ?
 `);
 function getLinkByPost(blogId, wpPostId) {
   return _stmtGetLinkByPost.get(parseInt(blogId, 10), parseInt(wpPostId, 10)) || null;
@@ -188,7 +192,7 @@ function getLinkByPost(blogId, wpPostId) {
 // `pages.updated_at` nicht — der Badge braucht beide Stamps.
 const _stmtListLinksForBlog = db.prepare(`
   SELECT l.page_id, l.blog_id, l.wp_post_id, l.wp_modified_at, l.wp_status, l.wp_slug,
-         l.last_pulled_at, l.last_pushed_at, l.conflict_state, l.locked_blocks,
+         l.last_pulled_at, l.last_pushed_at, l.conflict_state, l.locked_blocks, l.excerpt_from_app,
          h.updated_at AS headline_updated_at
     FROM blog_page_links l
     LEFT JOIN page_headline h ON h.page_id = l.page_id
@@ -198,10 +202,12 @@ function listLinksForBlog(blogId) {
   return _stmtListLinksForBlog.all(parseInt(blogId, 10));
 }
 
+// `excerpt_from_app`: null = unveraendert lassen (neue Zeile: 0); der Push
+// setzt ihn je nachdem, ob er einen Auszug aus dem Teaser geschickt hat.
 const _stmtUpsertLink = db.prepare(`
   INSERT INTO blog_page_links
-    (page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug, last_pulled_at, last_pushed_at, conflict_state)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug, last_pulled_at, last_pushed_at, conflict_state, excerpt_from_app)
+  VALUES (@pageId, @blogId, @wpPostId, @wpModifiedAt, @wpStatus, @wpSlug, @lastPulledAt, @lastPushedAt, @conflictState, COALESCE(@excerptFromApp, 0))
   ON CONFLICT(page_id) DO UPDATE SET
     blog_id = excluded.blog_id,
     wp_post_id = excluded.wp_post_id,
@@ -210,25 +216,32 @@ const _stmtUpsertLink = db.prepare(`
     wp_slug = excluded.wp_slug,
     last_pulled_at = COALESCE(excluded.last_pulled_at, blog_page_links.last_pulled_at),
     last_pushed_at = COALESCE(excluded.last_pushed_at, blog_page_links.last_pushed_at),
-    conflict_state = excluded.conflict_state
+    conflict_state = excluded.conflict_state,
+    excerpt_from_app = COALESCE(@excerptFromApp, blog_page_links.excerpt_from_app)
+`);
+// Bekommt ein Abschnitt (wieder) einen Link, ist sein Grabstein erledigt — ebenso
+// ein Grabstein, der denselben Beitrag fuer einen anderen Abschnitt hielt.
+const _stmtDropTombstoneForLink = db.prepare(`
+  DELETE FROM blog_link_tombstones WHERE page_id = ? OR (blog_id = ? AND wp_post_id = ?)
 `);
 
 function upsertLink({ pageId, blogId, wpPostId, wpModifiedAt, wpStatus = null, wpSlug = null,
-                      lastPulledAt = null, lastPushedAt = null, conflictState = null }) {
+                      lastPulledAt = null, lastPushedAt = null, conflictState = null, excerptFromApp = null }) {
   if (conflictState !== null && !['detected', 'resolved-app', 'resolved-wp'].includes(conflictState)) {
     throw new Error('blogs.upsertLink: invalid conflict_state');
   }
-  _stmtUpsertLink.run(
-    parseInt(pageId, 10),
-    parseInt(blogId, 10),
-    parseInt(wpPostId, 10),
-    String(wpModifiedAt || ''),
-    wpStatus,
-    wpSlug,
-    lastPulledAt,
-    lastPushedAt,
-    conflictState,
-  );
+  const pid = parseInt(pageId, 10);
+  const bid = parseInt(blogId, 10);
+  const postId = parseInt(wpPostId, 10);
+  db.transaction(() => {
+    _stmtUpsertLink.run({
+      pageId: pid, blogId: bid, wpPostId: postId,
+      wpModifiedAt: String(wpModifiedAt || ''), wpStatus, wpSlug,
+      lastPulledAt, lastPushedAt, conflictState,
+      excerptFromApp: excerptFromApp == null ? null : (excerptFromApp ? 1 : 0),
+    });
+    _stmtDropTombstoneForLink.run(pid, bid, postId);
+  })();
   return getLinkByPage(pageId);
 }
 
@@ -274,12 +287,14 @@ const _stmtRefreshMeta = db.prepare(`
 /** Nach dem Veroeffentlichen/Planen aus dem Push-Dialog: Status, Slug und den
  *  neuen `modified_gmt` als gesehenen Stand uebernehmen (der Statuswechsel ist
  *  der eigene Write, kein fremder Edit). */
+const _stmtMarkPublished = db.prepare(`
+  UPDATE blog_page_links
+     SET wp_status = COALESCE(?, wp_status), wp_slug = COALESCE(?, wp_slug),
+         wp_modified_at = COALESCE(?, wp_modified_at)
+   WHERE page_id = ?
+`);
 function markLinkPublished(pageId, { wpStatus = null, wpSlug = null, wpModifiedAt = null } = {}) {
-  return db.prepare(`
-    UPDATE blog_page_links
-       SET wp_status = COALESCE(?, wp_status), wp_slug = COALESCE(?, wp_slug),
-           wp_modified_at = COALESCE(?, wp_modified_at)
-     WHERE page_id = ?`).run(wpStatus, wpSlug, wpModifiedAt, pageId).changes > 0;
+  return _stmtMarkPublished.run(wpStatus, wpSlug, wpModifiedAt, parseInt(pageId, 10)).changes > 0;
 }
 
 function refreshLinkMeta(pageId, { wpStatus = null, wpSlug = null } = {}) {
@@ -316,6 +331,66 @@ function deleteLink(pageId) {
   return _stmtDeleteLink.run(parseInt(pageId, 10)).changes > 0;
 }
 
+// ── blog_link_tombstones ────────────────────────────────────────────────────
+// Beitrag drueben geloescht/im Papierkorb: der Link faellt weg (Badge „neu"),
+// aber die Post-ID bleibt als Grabstein am Abschnitt. Wird der Beitrag in
+// WordPress wiederhergestellt, knuepfen Push (`restoreLinkFromTombstone`) und
+// Pull (`getTombstoneByPost`) den Abschnitt wieder an, statt einen zweiten
+// Beitrag bzw. eine zweite Seite anzulegen.
+const _stmtPutTombstone = db.prepare(`
+  INSERT INTO blog_link_tombstones
+    (page_id, blog_id, wp_post_id, wp_modified_at, last_pulled_at, last_pushed_at, excerpt_from_app, removed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+  ON CONFLICT(page_id) DO UPDATE SET
+    blog_id = excluded.blog_id, wp_post_id = excluded.wp_post_id, wp_modified_at = excluded.wp_modified_at,
+    last_pulled_at = excluded.last_pulled_at, last_pushed_at = excluded.last_pushed_at,
+    excerpt_from_app = excluded.excerpt_from_app, removed_at = excluded.removed_at
+`);
+const _stmtDropTombstoneByPost = db.prepare('DELETE FROM blog_link_tombstones WHERE blog_id = ? AND wp_post_id = ? AND page_id <> ?');
+
+/** Link entfernen, weil der Beitrag drueben weg ist — mit Grabstein. */
+function retireLink(pageId) {
+  const pid = parseInt(pageId, 10);
+  let removed = false;
+  db.transaction(() => {
+    const link = _stmtGetLinkByPage.get(pid);
+    if (!link) return;
+    _stmtDropTombstoneByPost.run(link.blog_id, link.wp_post_id, pid);
+    _stmtPutTombstone.run(pid, link.blog_id, link.wp_post_id, String(link.wp_modified_at || ''),
+      link.last_pulled_at, link.last_pushed_at, link.excerpt_from_app ? 1 : 0);
+    removed = _stmtDeleteLink.run(pid).changes > 0;
+  })();
+  return removed;
+}
+
+const _stmtTombstoneByPage = db.prepare('SELECT * FROM blog_link_tombstones WHERE page_id = ?');
+function getTombstoneByPage(pageId) {
+  return _stmtTombstoneByPage.get(parseInt(pageId, 10)) || null;
+}
+
+const _stmtTombstoneByPost = db.prepare('SELECT * FROM blog_link_tombstones WHERE blog_id = ? AND wp_post_id = ?');
+function getTombstoneByPost(blogId, wpPostId) {
+  return _stmtTombstoneByPost.get(parseInt(blogId, 10), parseInt(wpPostId, 10)) || null;
+}
+
+const _stmtDeleteTombstone = db.prepare('DELETE FROM blog_link_tombstones WHERE page_id = ?');
+function deleteTombstone(pageId) {
+  return _stmtDeleteTombstone.run(parseInt(pageId, 10)).changes > 0;
+}
+
+/** Link aus dem Grabstein zurueckholen (Beitrag lebt wieder). Der gesehene
+ *  Stand bleibt der von vor dem Entknuepfen — die Wiederherstellung drueben ist
+ *  juenger, also faellt sie in Push-Vorabpruefung bzw. Pull als Aenderung auf. */
+function restoreLinkFromTombstone(pageId, { wpStatus = null, wpSlug = null } = {}) {
+  const t = getTombstoneByPage(pageId);
+  if (!t) return null;
+  return upsertLink({
+    pageId: t.page_id, blogId: t.blog_id, wpPostId: t.wp_post_id, wpModifiedAt: t.wp_modified_at,
+    wpStatus, wpSlug, lastPulledAt: t.last_pulled_at, lastPushedAt: t.last_pushed_at,
+    excerptFromApp: !!t.excerpt_from_app,
+  });
+}
+
 // Naechtlicher Abgleich (routes/jobs/sync/nightly.js): alle verbundenen Buecher.
 const _stmtConnectedBookIds = db.prepare('SELECT book_id FROM blog_connections ORDER BY book_id');
 function listConnectedBookIds() {
@@ -347,4 +422,10 @@ module.exports = {
   linkedPageIds,
   setLockedBlocks,
   deleteLink,
+  // Grabsteine
+  retireLink,
+  getTombstoneByPage,
+  getTombstoneByPost,
+  deleteTombstone,
+  restoreLinkFromTombstone,
 };
