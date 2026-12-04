@@ -332,7 +332,7 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
 // Ein Viertel des Input-Budgets: der Block ist Stufe 1 der Kosten-Leiter und darf
 // spürbar kosten, aber nie den Platz für Buchtext (klassisch) bzw. Werkzeug-Ergebnisse
 // (agentisch) auffressen. Kappung + Offenlegung macht
-// public/js/prompts/chat.js#buildFigurenBlock — geteilt von allen drei Chat-Prompts.
+// public/js/prompts/figuren-block.js#buildFigurenBlock — geteilt von allen drei Chat-Prompts.
 function figurenBlockChars(aiCfg) {
   return Math.max(6000, Math.floor((aiCfg?.inputBudgetChars || 0) * 0.25));
 }

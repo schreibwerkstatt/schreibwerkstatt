@@ -25,7 +25,9 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../../../CLAUDE.md).
   - `chat.js` — Abschnitts-Chat + Buch-Chat (klassisch + Agentic)
   - `chat-tools/` — gemeinsamer Werkzeug-Katalog der agentischen Chats (Definitionen, Zugriffstabelle, Mentions); Regeln in [routes/jobs/chat-tools/CLAUDE.md](../../../routes/jobs/chat-tools/CLAUDE.md)
   - `weltfakten-block.js` — gebudgeteter Welt-Fakten-Block des agentischen Buch-Chats (re-exportiert über `chat.js`)
+  - `figuren-block.js` — gebudgeteter Figuren-Block (`buildFigurenBlock`) von Abschnitts-, Buch- und Recherche-Chat (re-exportiert über `chat.js`)
   - `book-chat-output.js` — `final_answer` + Aussenwelt-Regel des Buch-Chats
+  - `chat-anrede.js` — Anrede-Regel aller fünf Chats («du», auch gegen abweichende Antworten im Verlauf)
   - `chat-round-note.js` — Zwischenstand-Regel der vier agentischen Chats (ein Satz neben den Werkzeug-Aufrufen, nur Cloud)
   - `chat-pre-context.js` — Erst-Kontext-/Textpassagen-Bausteine (Passagen-Tag `formatPassage`, Index-Status-Hinweis), geteilt von Buch-, Plot-, Ideen- und Abschnitts-Chat
   - `book-text-format.js` — Abschnittstext im Prompt als `<abschnitt titel …>` / `<kapitel pfad …>` / `<treffer art …>`; ESM-Zwilling von [routes/jobs/shared/book-text-format.js](../../../routes/jobs/shared/book-text-format.js) (Form und Begründung dort), gegated durch [book-text-format-drift.test.mjs](../../../tests/unit/book-text-format-drift.test.mjs). Jeder Prompt-Baustein, der Abschnittstext einbettet, nimmt diese Funktionen — kein eigenes `--- Abschnitt ---`/`=== … ===` um Buchtext

@@ -170,11 +170,11 @@ Unit-Tests: Grund-Mapping in `tests/unit/wp-html.test.mjs`, App-Blöcke + Round-
 
 SSoT [lib/blog-title.js](../lib/blog-title.js), gilt für WordPress **und** HubSpot.
 
-**Raus (Push, Create und Update):** Titel-Werkstatt-Titel (`page_headline.titel`), sonst der Seitenname **ohne** den app-internen Datums-Präfix `YYYY-MM-DD: `. Beim Update geht der Titel immer mit (leer → nicht), damit eine Umbenennung in der App in WordPress ankommt — der Push-Pre-Check fängt vorher ab, dass drüben jemand den Titel geändert hat.
+**Raus (Push, Create und Update):** Titel-Werkstatt-Titel (`page_headline.titel`), sonst der Seitenname **ohne** den app-internen Datums-Präfix `YYYY-MM-DD: `. Beim Update geht der Titel immer mit (leer → nicht), damit eine Umbenennung in der App in WordPress ankommt — bei einem Abschnitt mit Werkstatt-Titel (jeder importierte) ist das eine Änderung des Titels im Kopf bzw. in der Titel-Werkstatt, nicht des Seitennamens — der Push-Pre-Check fängt vorher ab, dass drüben jemand den Titel geändert hat.
 
 **Rein (Pull-Update, „WP gewinnt"):** `title.raw` (context=edit, unkodiert); nur ohne `raw` wird `title.rendered` gelesen und **entity-dekodiert** — wptexturize schreibt dort `&#8217;`/`&#8211;`/`&amp;`. Ziel ist dieselbe Stelle, aus der der Push liest: hat die Seite einen Werkstatt-Titel, landet ein geänderter WP-Titel **dort** (sonst überschriebe der nächste Push ihn mit dem alten); sonst im Seitennamen, und dessen **lokaler Datums-Präfix bleibt stehen** (er ist Ordnung im Buchorganizer und soll nicht auf das UTC-Datum des Posts springen). Umbenennungen landen in `job.result.renamed`; `sync-core.js#_applyPushRenames` zieht Tree und offenen Editor-Titel nach.
 
-**Neu angelegt (Import, Pull-Create):** `YYYY-MM-DD: Titel` mit dem Datum des Posts in Ortszeit der Website (`date`, sonst `date_gmt`/`modified_gmt`) — dasselbe Datum, das der Blog zeigt; `date_gmt` schob Posts kurz nach Mitternacht auf den Vortag und am Neujahrsmorgen ins Vorjahres-Kapitel.
+**Neu angelegt (Import, Pull-Create):** der Post-Titel geht in die Titel-Werkstatt (`page_headline.titel`) — dort pflegt ein Blog seinen Titel, und Push wie Pull lesen ihn von dort. Der Seitenname wird `YYYY-MM-DD: Titel` mit dem Datum des Posts in Ortszeit der Website (`date`, sonst `date_gmt`/`modified_gmt`) — dasselbe Datum, das der Blog zeigt; `date_gmt` schob Posts kurz nach Mitternacht auf den Vortag und am Neujahrsmorgen ins Vorjahres-Kapitel.
 
 **Titel-Werkstatt, übrige Felder:**
 

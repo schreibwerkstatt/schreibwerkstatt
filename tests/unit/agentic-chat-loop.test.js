@@ -586,6 +586,25 @@ test('Werkzeug-Verlauf: jeder Aufruf trägt eine Sicht, Anthropic-Websuchen steh
   assert.equal(lookup.skipped, undefined);
 });
 
+test('Anthropic-Websuchen landen auch in job_runs.web_searches (Job-Statistik), nicht nur in chat_messages', async () => {
+  const search = [
+    { type: 'server_tool_use', id: 'wa', name: 'web_search', input: { query: 'A' } },
+    { type: 'web_search_tool_result', tool_use_id: 'wa', content: [] },
+    { type: 'server_tool_use', id: 'wb', name: 'web_search', input: { query: 'B' } },
+    { type: 'web_search_tool_result', tool_use_id: 'wb', content: [] },
+  ];
+  mockCalls([
+    res({ stopReason: 'tool_use', rawContentBlocks: search, toolUses: [tu('lookup')] }),
+    res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'fertig' })] }),
+  ]);
+  const jobId = createJob('research-chat', BOOK, USER, 'x');
+  jobs.get(jobId).status = 'running';   // updateJob schreibt nur laufende Jobs (sonst Queue)
+  await makeJob().run(jobId, newSession(), 1, 'Frage?', USER);
+  assert.equal(jobs.get(jobId).status, 'done');
+  const row = db.prepare('SELECT web_searches FROM job_runs WHERE job_id = ?').get(jobId);
+  assert.equal(row.web_searches, 2);
+});
+
 test('Werkzeug-Verlauf: Rundenprotokoll in context_info, übersprungene Aufrufe markiert, Live-Stand im Job', async () => {
   mockCalls([
     res({ stopReason: 'tool_use', text: 'Ich schaue zwei Stellen nach.', tokensIn: 500, tokensOut: 20,

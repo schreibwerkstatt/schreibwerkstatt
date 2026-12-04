@@ -13,6 +13,7 @@ import { _isLocal, _jsonOnly } from './state.js';
 import { buildPassageBlockLines } from './chat-pre-context.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
+import { chatAnredeRule } from './chat-anrede.js';
 import { _reihenfolgeRegel, BEAT_REF_REGEL } from './plot/board.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 import { BEAT_REL_TYPES, STATUSES } from '../book/plot/constants.js';
@@ -45,7 +46,7 @@ export const PLOT_CHAT_PROPOSE_TOOLS = [
         beat_id: { type: 'integer', description: 'Nur bei ÄNDERUNG: id des Beats.' },
         act_id: { type: 'integer', description: `${_NEU}: Ziel-Akt (id).` },
         act_ref: _REF('act'),
-        thread_id: { type: 'integer', description: `${_NEU}, optional: Strang (id). Ohne = „ohne Strang".` },
+        thread_id: { type: 'integer', description: `${_NEU}, optional: Strang (id). Ohne = Strang des Beats aus after_beat_id, sonst „ohne Strang".` },
         thread_ref: _REF('thread'),
         after_beat_id: { type: 'integer', description: `${_NEU}, optional: hinter diesem Beat derselben Zelle. Ohne = ans Ende.` },
         at_start: { type: 'boolean', description: `${_NEU}, optional: an den Anfang der Zelle.` },
@@ -222,6 +223,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
 
   const stable = [
     'Du bist Dramaturgin / Dramaturg und Plot-Coach für ein Buchprojekt. Du entwickelst mit dem Autor / der Autorin im Gespräch die Handlung auf dem Beat-Board der Plot-Werkstatt: Akte (Spalten), Beats (Handlungspunkte) und Handlungsstränge (Swimlanes, oft je Hauptfigur).',
+    ...chatAnredeRule(),
     '',
     `Buch: «${bookName}»`,
     ...(erzaehlweise ? [erzaehlweise] : []),

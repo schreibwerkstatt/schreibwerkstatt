@@ -215,10 +215,12 @@ function makeAgenticChatJob(config) {
         }
         const digest = serverToolDigest(result.rawContentBlocks);
         if (digest) logger.info(`Server-Werkzeuge Runde ${state.rounds}: ${digest.line}`);
+        // webSearches: endJobRun schreibt job.webSearches nach job_runs (Job-Statistik).
+        // Nur die bezahlten Server-Suchen, wie chat_messages.web_searches.
         updateJob(jobId, {
           tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
           cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
-          cacheCreation1hIn: state.totalCacheCreation1h,
+          cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
         });
       };
 

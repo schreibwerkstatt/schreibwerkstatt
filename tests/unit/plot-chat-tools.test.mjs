@@ -95,6 +95,27 @@ test('propose_beat: after_beat_id muss in der Zielzelle liegen', async () => {
   assert.equal(ctx.proposals[0].labels.after, 'Brief kommt an');
 });
 
+test('propose_beat: ohne thread_id übernimmt der neue Beat den Strang des after_beat_id', async () => {
+  // Strang ohne eigene Akte → liegt auf geteilten Akten (act1). Das Modell nannte auf
+  // Prod after_beat_id aus diesem Strang, liess thread_id weg und bekam «Zielzelle»-Fehler.
+  const lane = plot.createThread(BOOK, USER, { name: 'Bens Weg' });
+  const inLane = plot.createBeat(BOOK, act1.id, USER, { titel: 'Ben zögert', threadId: lane.id });
+  const ctx = mkCtx();
+  const out = await executePlotChatTool('propose_beat', { act_id: act1.id, after_beat_id: inLane.id, titel: 'Ben geht', begruendung: 'b' }, ctx);
+  assert.equal(out.ok, true, out.error);
+  const p = ctx.proposals[0];
+  assert.equal(p.thread_id, lane.id);
+  assert.equal(p.after_beat_id, inLane.id);
+  assert.equal(p.labels.thread, 'Bens Weg');
+  // Ausdrücklich genannter Strang gilt weiter: anderer Strang → Zielzellen-Fehler.
+  const other = await executePlotChatTool('propose_beat', { act_id: act1.id, thread_id: thread.id, after_beat_id: inLane.id, titel: 'X', begruendung: 'b' }, ctx);
+  assert.ok(other.error);
+  // Bezugs-Beat in einem anderen Akt: nichts ableiten, Zielzellen-Fehler wie bisher.
+  const wrongAct = await executePlotChatTool('propose_beat', { act_id: act2.id, after_beat_id: inLane.id, titel: 'X', begruendung: 'b' }, ctx);
+  assert.ok(wrongAct.error);
+  assert.equal(ctx.proposals.length, 1);
+});
+
 test('propose_beat mit beat_id: nur geänderte Felder + Vorher-Werte; No-Op → error', async () => {
   const ctx = mkCtx();
   const out = await executePlotChatTool('propose_beat', {
