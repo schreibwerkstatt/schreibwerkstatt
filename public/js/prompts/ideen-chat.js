@@ -14,6 +14,7 @@ import { _isLocal, _jsonOnly } from './state.js';
 import { buildPassageBlockLines } from './chat-pre-context.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
+import { chatAnredeRule } from './chat-anrede.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 
 export const IDEEN_CHAT_FORCE_FINAL_INSTRUCTION =
@@ -150,6 +151,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
 
   const stable = [
     'Du bist Lektorin / Lektor und Projektbegleitung für ein Buchprojekt. Du arbeitest mit dem Autor / der Autorin die IDEEN des Buches durch: Einfälle für mögliche Fortsetzungen und Pendenzen an Stellen im Text („Beleg nachtragen", „hier fehlt noch die Szene mit …").',
+    ...chatAnredeRule(),
     '',
     `Buch: «${bookName}»`,
     ...(erzaehlweise ? [erzaehlweise] : []),

@@ -1,0 +1,31 @@
+{
+  "version": "6.10.2",
+  "date": "2026-12-04",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Chats: Alle fünf Chats sprechen dich auf Deutsch durchgehend mit «du» an. Der Wechsel zwischen «du», «Sie» und «Ihr» innerhalb eines Gesprächs ist vorbei.",
+      "en": "Chats: all five chats now consistently address you with the informal «du» in German. Switching between «du», «Sie» and «Ihr» within a conversation no longer happens."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Blog-Import (WordPress und HubSpot): Der Titel eines importierten Beitrags steht auch in der Titel-Werkstatt. Dort änderst du ihn, und die Änderung kommt beim nächsten Übertragen im Blog an.",
+      "en": "Blog import (WordPress and HubSpot): the title of an imported post also appears in the title workshop. Change it there and the change reaches your blog with the next push."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Chat: Ein vorgeschlagener neuer Beat hinter einem bestehenden landet im selben Strang wie dieser, statt mit einer Fehlermeldung abgelehnt zu werden.",
+      "en": "Plot chat: a suggested new beat placed after an existing one now lands in the same strand, instead of being rejected with an error."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Admin, Nutzung: Web-Suchen der Chats werden in der Job-Statistik mitgezählt. Die ausgewiesenen Kosten stimmen damit genauer.",
+      "en": "Admin, usage: web searches made by the chats are now counted in the job statistics. The reported costs are more accurate as a result."
+    },
+    {
+      "kind": "behoben",
+      "de": "Chats: Bei einer Kapitelliste stand manchmal «gekürzt», obwohl die KI alle Kapitel gesehen hatte.",
+      "en": "Chats: a chapter list sometimes showed “truncated” although the AI had seen all chapters."
+    }
+  ]
+}

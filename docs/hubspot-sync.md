@@ -127,7 +127,7 @@ Wiederholbar: der erste Lauf übernimmt den Blog, jeder weitere („Neue Posts i
 2. Pro Post `createLinkedPageFromHubspotPost`:
    - schon verlinkt → übersprungen (`skipped`);
    - **unverknüpfter Abschnitt gleichen Namens** (Import-Regel `YYYY-MM-DD: Titel`, sonst Titel ohne Datum bei genau einem Treffer; `buildRelinkIndex`) → wieder verknüpft (`relinked`). Gleicher Text → synchron; abweichender Text → `conflict_state = 'detected'`, der User entscheidet im Diff. So legt ein Import nach Trennen oder Zielwechsel keine Dubletten an;
-   - sonst Seite `YYYY-MM-DD: Titel` im Jahres-Kapitel + Link; trägt der Post Bilder, wird die Seite erst ohne Bilder angelegt (das Abschnittsbild braucht die `page_id`) und dann gespiegelt gespeichert. Die Push-Sperre steht gleich am Link. `last_pushed_at` = Anlage-Zeitpunkt der Seite (sonst zählte die Anlage selbst als lokaler Edit), `hubspot_updated_at` = `post.updated`.
+   - sonst Seite `YYYY-MM-DD: Titel` im Jahres-Kapitel + Link, der Post-Titel zusätzlich als Titel der Titel-Werkstatt (`page_headline.titel`); trägt der Post Bilder, wird die Seite erst ohne Bilder angelegt (das Abschnittsbild braucht die `page_id`) und dann gespiegelt gespeichert. Die Push-Sperre steht gleich am Link. `last_pushed_at` = jüngster eigener Write (Seite oder Titel-Werkstatt; sonst zählte die Anlage selbst als lokaler Edit), `hubspot_updated_at` = `post.updated`.
 3. Fortschritt `job.hubspot.import.progress` mit `{ done, total }`.
 4. `markInitialImportDone`; bei `imported > 0` die Vortags-Baseline (`seedImportBaseline`).
 

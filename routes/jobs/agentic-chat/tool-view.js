@@ -92,12 +92,21 @@ function _countKey(base, n) {
   return { key: `chat.toolResult.${base}`, params: { n } };
 }
 
-// Gekürzte Liste: wie viel das Modell sah gegen die ausgewiesene Gesamtzahl.
+// Gekürzte Liste: wie viel das Modell sah gegen die ausgewiesene Gesamtzahl
+// DIESER Liste. `chapters`/`pages` haben eigene Zähler — `total_pages` neben einer
+// Kapitelliste zählt Abschnitte, nicht Einträge; ein Vergleich über Kreuz meldet
+// eine Kürzung, die es nie gab.
+const LIST_TOTALS = {
+  chapters: ['total_entries', 'total_chapters'],
+  pages:    ['matched_pages', 'total_pages'],
+};
+const GENERIC_TOTALS = ['total_results', 'gesamt', 'total'];
 function _trunc(out) {
   if (!out || typeof out !== 'object' || Array.isArray(out)) return null;
-  const list = Object.values(out).find(Array.isArray);
-  if (!list) return null;
-  const total = ['total_results', 'gesamt', 'total', 'total_pages', 'total_chapters'].map(k => out[k]).find(Number.isFinite);
+  const entry = Object.entries(out).find(([, v]) => Array.isArray(v));
+  if (!entry) return null;
+  const [listKey, list] = entry;
+  const total = (LIST_TOTALS[listKey] || GENERIC_TOTALS).map(k => out[k]).find(Number.isFinite);
   return Number.isFinite(total) && total > list.length ? { shown: list.length, total } : null;
 }
 

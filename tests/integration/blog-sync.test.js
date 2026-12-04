@@ -113,6 +113,15 @@ test('Initial-Import: holt alle Posts und legt Pages an', async () => {
     const firstHtml = firstPage.html || firstPage.body_html;
     assert.match(firstHtml, /Hallo Welt/);
     assert.doesNotMatch(firstHtml, /wp:paragraph/);
+
+    // Post-Titel auch in der Titel-Werkstatt; Seitenname behaelt das Datum.
+    const { getHeadline, headlineUpdatedAt } = require('../../db/headline');
+    assert.equal(getHeadline(firstLink.page_id)?.titel, 'Post Eins');
+    assert.match(firstPage.name || firstPage.page_name, /^2026-04-01: Post Eins$/);
+    // Stempel nicht ueber dem Sync-Punkt → Status direkt nach Import „synced".
+    for (const l of links) {
+      assert.ok(headlineUpdatedAt(l.page_id) <= l.last_pulled_at, 'headline.updated_at <= last_pulled_at');
+    }
   } finally {
     restore();
   }

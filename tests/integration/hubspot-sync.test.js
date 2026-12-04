@@ -97,7 +97,14 @@ test('hubspot-import: zwei PUBLISHED-Posts → Pages + Jahres-Kapitel + Link-Ein
     assert.ok(link.last_pushed_at, 'last_pushed_at muss nach Import gesetzt sein');
     const page = ctx.dbSchema.db.prepare('SELECT updated_at FROM pages WHERE page_id = ?').get(link.page_id);
     assert.ok(page.updated_at <= link.last_pushed_at, 'page.updated_at darf nicht ueber der Baseline liegen');
+    // Der Post-Titel steht auch in der Titel-Werkstatt; ihr Stempel liegt nicht
+    // ueber der Baseline (sonst „push-needed" direkt nach dem Import).
+    const hlAt = require('../../db/headline').headlineUpdatedAt(link.page_id);
+    assert.ok(hlAt && hlAt <= link.last_pushed_at, 'headline.updated_at darf nicht ueber der Baseline liegen');
   }
+  const { getHeadline } = require('../../db/headline');
+  const titles = pages.map(p => getHeadline(p.page_id)?.titel).sort();
+  assert.deepEqual(titles, ['Erster Beitrag', 'Zweiter Beitrag'], 'Import uebernimmt den Titel in die Titel-Werkstatt');
 });
 
 test('hubspot-import: zweiter Import holt nur neue Posts nach, keine Dubletten', async () => {

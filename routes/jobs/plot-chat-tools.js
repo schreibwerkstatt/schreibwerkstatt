@@ -336,8 +336,17 @@ function _proposeBeat(input, ctx) {
   const actRes = _resolveAct(input, ctx, state);
   if (!actRes) return _err('Neuer Beat braucht act_id (oder act_ref auf einen neuen Akt dieser Antwort).', 'missing');
   if (actRes.error) return actRes;
-  const threadRes = _resolveThread(input, ctx, state);
+  let threadRes = _resolveThread(input, ctx, state);
   if (threadRes?.error) return threadRes;
+  // Ohne Strangangabe gilt die Zelle des Bezugs-Beats: after_beat_id heisst «hinter
+  // diesem Beat derselben Zelle». Nur im selben, bestehenden Akt — sonst bleibt der
+  // Zielzellen-Fehler, statt still einen anderen Ort zu wählen.
+  if (threadRes === undefined && actRes.act_id != null) {
+    const ref = state.beatById.get(_int(input.after_beat_id));
+    if (ref && ref.act_id === actRes.act_id && ref.thread_id != null) {
+      threadRes = { thread_id: ref.thread_id, label: state.threadById.get(ref.thread_id)?.name };
+    }
+  }
   if (!_actFits(actRes, threadRes, ctx, state)) {
     return _err('Akt und Strang passen nicht: ein Strang mit eigener Aktstruktur liegt nur auf seinen eigenen Akten, alle anderen Beats auf geteilten Akten. Wähle einen passenden Akt bzw. thread_id.', 'wrongCell');
   }

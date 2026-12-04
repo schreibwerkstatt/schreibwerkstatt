@@ -85,6 +85,19 @@ test('neue Katalogformate: quote_passage mit pattern, get_motifs mit Motiv, Kenn
   assert.equal(describe('list_chapters', {}, { total_chapters: 11, chapters: new Array(11).fill(0) }, true).trunc, undefined);
 });
 
+test('Kürzung: Liste nur gegen die Gesamtzahl DERSELBEN Liste, nie gegen eine fremde', () => {
+  // list_chapters in voller Länge: 5 Kapitel als 6 Einträge (ein «continued»), 72 Abschnitte.
+  // total_pages zählt Abschnitte, nicht die Einträge der Kapitelliste.
+  const full = { total_chapters: 5, total_entries: 6, total_pages: 72, chapters: new Array(6).fill(0) };
+  assert.equal(describe('list_chapters', {}, full, true).trunc, undefined);
+  // Echt gekürzt (next_offset): Einträge gegen total_entries.
+  const cut = { total_chapters: 5, total_entries: 6, total_pages: 72, chapters: new Array(3).fill(0), next_offset: 3 };
+  assert.deepEqual(describe('list_chapters', {}, cut, true).trunc, { shown: 3, total: 6 });
+  // Bearbeitungsstand: erstes Array ist die Stufenkette, nicht die Abschnittsliste.
+  const stand = { chain: ['roh', 'fertig'], done_stage: 'fertig', total_pages: 72, matched_pages: 4, pages: new Array(4).fill(0) };
+  assert.equal(describe('get_edit_status', {}, stand, true).trunc, undefined);
+});
+
 test('Lauf-Protokoll: Rundennotiz, Live-Kopie ohne Rohargumente', () => {
   const { roundNote, liveTools } = require('../../routes/jobs/agentic-chat/tool-view');
   assert.equal(roundNote('  Ich prüfe\n die Zitate. '), 'Ich prüfe die Zitate.');

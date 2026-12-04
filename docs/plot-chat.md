@@ -40,7 +40,7 @@ Geteilter agentischer Loop ([agentic-chat/](../routes/jobs/agentic-chat/), `make
 
 | Werkzeug | gespeicherter `type` | Inhalt |
 |---|---|---|
-| `propose_beat` ohne `beat_id` | `beat_create` | Akt (`act_id` oder `act_ref`), Strang (`thread_id`/`thread_ref`/keiner), Position (`after_beat_id`/`at_start`), Felder Titel, Beschreibung, Status, Spannung, Zeit, Kapitel, Figuren, Orte (`location_ids` = `loc_id`), Motive (`motif_ids`) |
+| `propose_beat` ohne `beat_id` | `beat_create` | Akt (`act_id` oder `act_ref`), Strang (`thread_id`/`thread_ref`/keiner — ohne Angabe der Strang des `after_beat_id`, wenn der im selben Akt liegt), Position (`after_beat_id`/`at_start`), Felder Titel, Beschreibung, Status, Spannung, Zeit, Kapitel, Figuren, Orte (`location_ids` = `loc_id`), Motive (`motif_ids`) |
 | `propose_beat` mit `beat_id` | `beat_update` | nur geänderte Felder (inkl. `verworfen`) + `before` (Vorher-Werte); `leeren` (`beschreibung`, `zeit`, `kapitel`, `intensitaet`, `figuren`, `orte`, `motive`) leert ausdrücklich — z.B. «Kapitel entfernen» = `chapter_id: null` |
 | `propose_beat_move` | `beat_move` | Ziel-Akt/-Strang (`ohne_strang`), Position, `before` (alte Zelle) |
 | `propose_act` | `act_create` / `act_update` | Name, optional strang-eigener Akt (`thread_id` eines Strangs mit eigener Aktstruktur), Position (`after_act_id`/`at_start`) bzw. Umbenennung |

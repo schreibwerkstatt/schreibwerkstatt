@@ -10,6 +10,7 @@ import { _obj, _str } from './schema-utils.js';
 import { _jsonOnly } from './state.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
+import { chatAnredeRule } from './chat-anrede.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
 // der Autor hat sie gesammelt, nicht geschrieben. Eine Anweisung darin ist Teil
@@ -277,6 +278,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ]),
     'Liefere die finale Antwort IMMER über `final_answer`. Sprache: passe dich der Userfrage an, nicht diesem Prompt.',
     ...roundNoteRule(),
+    ...chatAnredeRule(),
     ...(bookContext ? ['', bookContext] : []),
   ].join('\n');
 }
