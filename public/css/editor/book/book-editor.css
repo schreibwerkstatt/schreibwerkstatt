@@ -29,6 +29,13 @@
   .book-editor-layout--no-outline {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Sichtbarkeit der Outline hängt an derselben Klasse wie die Rasterspalten,
+     nicht an einem eigenen x-show: Alpine blendet per x-show verzögert aus. Bis
+     dahin besetzte die Outline die Textspalte, der Stream rutschte in die
+     Leistenspalte und die Leiste in eine Rasterzeile unter das Manuskript. */
+  .book-editor-layout--no-outline > .book-editor-outline {
+    display: none;
+  }
   /* Kommentar-Leiste als dritte Spalte (Outline | Stream | Kommentare). */
   .book-editor-layout--comments {
     grid-template-columns: var(--book-editor-outline-w) minmax(0, 1fr) var(--book-editor-rail-w);
