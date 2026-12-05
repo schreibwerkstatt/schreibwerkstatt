@@ -8,6 +8,9 @@
 # UNIT_LOCK_NOWAIT=1: dann kein Warten, sondern Exit 75 — die laufende Suite
 # prueft schon denselben Tree.
 #
+# TEST_CONCURRENCY (Default 4): Worker-Zahl. CI setzt sie nach Kernzahl hoeher
+# (deploy.yml); lokal bleibt 4, weil sich mehrere Sitzungen den Gast teilen.
+#
 # Fester Pfad unter /tmp statt $TMPDIR: Sitzungen koennen verschiedene TMPDIR
 # haben und saehen die Sperre der anderen sonst nicht.
 LOCK="/tmp/$(basename "$PWD")-unit-tests.lock"
@@ -21,4 +24,4 @@ fi
 
 # shellcheck disable=SC2086
 exec flock $WAIT "$LOCK" env DB_FSYNC=off NODE_OPTIONS=--max-old-space-size=4096 \
-  node --test --test-concurrency=4 "tests/unit/**/*.test.js" "tests/unit/**/*.test.mjs" "$@"
+  node --test --test-concurrency="${TEST_CONCURRENCY:-4}" "tests/unit/**/*.test.js" "tests/unit/**/*.test.mjs" "$@"

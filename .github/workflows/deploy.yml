@@ -5,11 +5,10 @@ on:
   push:
     branches: [main]
 
-# Der Runner teilt sich den LXC mit der Prod-App (und Bookstack) auf Ceph-RBD.
-# Zwei gleichzeitige Laeufe verdoppeln die IO-Last exakt dort, wo sie am meisten
-# weh tut. Darum serialisieren statt parallelisieren: PR-Laeufe werden vom
-# Nachfolger abgeloest, main-Pushes reihen sich an (ein laufender Deploy darf
-# nicht mittendrin abgebrochen werden).
+# Ein Lauf belegt die CI-VM allein: die App-Shards nehmen zusammen alle Kerne,
+# und die Ports sind fest. Darum serialisieren statt parallelisieren: PR-Laeufe
+# werden vom Nachfolger abgeloest, main-Pushes reihen sich an (ein laufender
+# Deploy darf nicht mittendrin abgebrochen werden).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -17,8 +16,13 @@ concurrency:
 jobs:
   # Ein Job statt drei: auf dem einen Self-hosted-Runner liefen die Jobs ohnehin
   # nacheinander, und jeder Jobwechsel kostete rund eine Minute Leerlauf, bis
-  # der Runner den naechsten uebernahm. Reihenfolge = billig vor teuer, damit
-  # ein roter Unit-Test nach ~1,5 min meldet statt nach der App-Suite.
+  # der Runner den naechsten uebernahm.
+  #
+  # Ablauf: die Playwright-Phase (E2E, App-Shards, Bündel-Smoke, zusammen der
+  # kritische Pfad) startet im Hintergrund, sobald Deps und Browser stehen; die
+  # billigen Gates laufen waehrenddessen, der letzte Schritt wartet auf
+  # Playwright. Ein rotes Gate meldet weiterhin nach ~1 min — die Folgeschritte
+  # fallen weg, und der Runner beendet die Hintergrund-Prozesse am Jobende.
   tests:
     name: Tests (Checks, Unit, Integration, E2E, App-Specs)
     # Fork-PRs (head.repo.full_name != eigener Repo) laufen auf GitHub-Infra,
@@ -67,17 +71,78 @@ jobs:
             echo "$want" > "$stamp"
           fi
 
+      # Kerne → Parallelitaet. Ein App-Shard ist latenzgebunden und belegt ~3
+      # Kerne (gemessen auf der CI-VM: 20 Kerne, ein Shard allein ~15 % Last);
+      # ab sechs Shards plus E2E ist die VM satt, mehr Shards werden nur noch
+      # langsamer. Auf der CI-VM ergibt das 6 Shards + 10 Test-Worker, auf
+      # einem GitHub-Runner (4 Kerne, Fork-PRs) 2 + 4.
+      # TEST_CI_SHARDS liest scripts/test-ci.js, TEST_CONCURRENCY Unit +
+      # Integration (scripts/test-unit.sh, package.json).
+      - name: Parallelitaet nach Kernzahl
+        run: |
+          cores=$(nproc)
+          shards=$(( cores / 3 )); [ "$shards" -lt 2 ] && shards=2; [ "$shards" -gt 6 ] && shards=6
+          conc=$(( cores / 2 )); [ "$conc" -lt 4 ] && conc=4; [ "$conc" -gt 10 ] && conc=10
+          echo "TEST_CI_SHARDS=$shards" >> "$GITHUB_ENV"
+          echo "TEST_CONCURRENCY=$conc" >> "$GITHUB_ENV"
+          echo "$cores Kerne → $shards App-Shards, $conc Unit-/Integration-Worker"
+
+      # Kein actions/cache: ~/.cache/ms-playwright liegt ausserhalb des
+      # Workspaces und ueberlebt auf einem Self-hosted-Runner jeden Lauf — ein
+      # Restore wuerde ~500 MB ueber bereits vorhandene Dateien entpacken.
+      # `playwright install` ist selbst idempotent und laedt nur fehlende
+      # Browser-Versionen nach. `--with-deps` (apt-get, jedes Mal IO + Netz) nur
+      # beim allerersten Lauf auf einem frischen Runner.
+      - name: Browser sicherstellen
+        run: |
+          if [ -d "$HOME/.cache/ms-playwright" ]; then
+            npx playwright install chromium webkit
+          else
+            npx playwright install --with-deps chromium webkit
+          fi
+
+      # scripts/test-ci.js --playwright-only — dieselbe Aufteilung wie lokal
+      # `npm run test:ci`, alles gleichzeitig, jede Gruppe mit eigenem Port,
+      # eigener Wegwerf-DB und eigenem outputDir:
+      #
+      # E2E (playwright.config.js, tests/e2e/): Fixture-Harness gegen
+      # tests/server.js auf Port 8765. Zwei Engines: Chromium, dazu
+      # `*.webkit.spec.js` fuer Fehlerklassen, die nur WebKit zeigt.
+      #
+      # App-Specs (playwright.app.config.js, tests/e2e-app/ inkl. smoke.spec.js)
+      # in TEST_CI_SHARDS Shards: je ein `node server.js` mit LOCAL_DEV_MODE +
+      # Dev-Seed. Nur diese Schicht faengt Alpine-Expression-Fehler ueber dem
+      # kompletten Template-Baum und die Geometrie-Invarianten am vollen
+      # Shell-CSS. Pro Shard `workers: 1`, die Specs einer Datei-Gruppe teilen
+      # einen Seed-Stand. Nur Chromium (SMOKE_ENGINES); Firefox bleibt lokal.
+      #
+      # Bündel-Smoke: Prod liefert die Shell als Bündel aus
+      # (scripts/build-bundle.js), alle anderen Specs laufen gegen die
+      # Einzeldateien. bundle.spec.js prueft, dass das Bündel wirklich geladen
+      # wurde, dass der SW es precacht und offline daraus bootet, und dass das
+      # OTA-Editor-ZIP der nativen Clients unveraendert aus den Einzeldateien
+      # kommt; dazu Smoke + Service-Worker-Specs gegen das Bündel.
+      #
+      # nohup + Umleitung aller drei Streams: der Schritt endet sofort, der
+      # Prozess laeuft ueber die naechsten Schritte weiter (der Runner raeumt
+      # verwaiste Prozesse erst am Jobende ab).
+      - name: Playwright im Hintergrund starten (E2E + App-Shards + Bündel-Smoke)
+        env:
+          SMOKE_ENGINES: chromium
+        run: |
+          rm -f playwright.log playwright.exit
+          nohup sh -c 'node scripts/test-ci.js --playwright-only > playwright.log 2>&1; echo $? > playwright.exit' \
+            > /dev/null 2>&1 < /dev/null &
+
       - name: Syntax-Check (node --check auf allen JS-/MJS-Dateien)
         run: |
-          set -e
-          fail=0
-          while IFS= read -r f; do
-            if ! node --check "$f" 2>&1; then
-              echo "::error file=$f::Syntaxfehler"
-              fail=1
-            fi
-          done < <(find server.js logger.js lib routes db public/js scripts tools -type f \( -name '*.js' -o -name '*.mjs' \) 2>/dev/null)
-          exit $fail
+          find server.js logger.js lib routes db public/js scripts tools -type f \( -name '*.js' -o -name '*.mjs' \) -print0 2>/dev/null \
+            | xargs -0 -n 50 -P "$(nproc)" sh -c '
+                fail=0
+                for f; do
+                  node --check "$f" 2>&1 || { echo "::error file=$f::Syntaxfehler"; fail=1; }
+                done
+                exit $fail' _
 
       # Faengt benutzte-aber-nicht-importierte Symbole und Zugriffe auf fehlende
       # Exporte in public/js und im Server-Teil (entsteht beim Aufteilen von
@@ -158,105 +223,15 @@ jobs:
           if [ $rc -eq 3 ]; then echo "::warning::Client-Repos nicht erreichbar — Kompatibilität ungeprüft"; exit 0; fi
           exit $rc
 
-      # Zwei Engines: die Suite läuft auf Chromium, `*.webkit.spec.js` deckt die
-      # Fehlerklassen ab, die nur WebKit zeigt (contenteditable-Selektion bei
-      # Padding-Summe >= clientHeight) — siehe projects in playwright.config.js.
-      #
-      # Kein actions/cache: ~/.cache/ms-playwright liegt ausserhalb des
-      # Workspaces und ueberlebt auf einem Self-hosted-Runner jeden Lauf — ein
-      # Restore wuerde ~500 MB ueber bereits vorhandene Dateien entpacken.
-      # `playwright install` ist selbst idempotent und laedt nur fehlende
-      # Browser-Versionen nach. `--with-deps` (apt-get, jedes Mal IO + Netz) nur
-      # beim allerersten Lauf auf einem frischen Runner.
-      - name: Browser sicherstellen
+      # Die Ausgabe kommt gepuffert am Stueck, jede Gruppe einklappbar, die
+      # Zusammenfassung danach ohne Aufklappen sichtbar. Der Step-Timeout faengt
+      # einen Hintergrund-Prozess ab, der ohne Exit-Datei stirbt.
+      - name: Playwright abwarten
+        timeout-minutes: 25
         run: |
-          if [ -d "$HOME/.cache/ms-playwright" ]; then
-            npx playwright install chromium webkit
-          else
-            npx playwright install --with-deps chromium webkit
-          fi
-
-      # Zwei Playwright-Suiten in EINEM Schritt, gleichzeitig — Schritte eines
-      # Jobs laufen sonst strikt nacheinander:
-      #
-      # E2E (playwright.config.js, tests/e2e/): Fixture-Harness gegen
-      # tests/server.js auf Port 8765, outputDir test-results/e2e.
-      #
-      # App-Specs (playwright.app.config.js, tests/e2e-app/ inkl. smoke.spec.js):
-      # bootet `node server.js` mit LOCAL_DEV_MODE + Dev-Seed auf Wegwerf-DBs unter
-      # tests/.tmp/. Nur diese Schicht faengt Alpine-Expression-Fehler ueber dem
-      # kompletten Template-Baum und die Geometrie-Invarianten, die am vollen
-      # Shell-CSS haengen — das Fixture-Harness sieht beides nicht.
-      # Nur Chromium: das firefox-Projekt der Config bleibt lokal (`npm run
-      # test:smoke`); SMOKE_ENGINES=chromium laesst auch dessen Server weg.
-      #
-      # Drei App-Shards, je mit eigenem Server + eigener Wegwerf-DB
-      # (SMOKE_SHARD → Ports 8768/8770/8772, DB, outputDir test-results/app-sN,
-      # siehe playwright.app.config.js) — kein Port, keine DB, kein outputDir
-      # ueberschneidet sich mit dem E2E-Lauf. Pro Shard bleibt `workers: 1`, die
-      # Specs einer Datei-Gruppe teilen weiter genau einen Seed-Stand. Speicher:
-      # ein Shard belegt ~1,3 GB, der LXC hat 8 GB und teilt sie mit der
-      # Prod-App (im Leerlauf ~7 GB frei) — drei Shards plus E2E passen, ein
-      # vierter nicht mehr sicher. Ausgabe pro Lauf gepuffert und danach am
-      # Stueck ausgegeben, damit die Reports nicht ineinanderlaufen.
-      #
-      # PWTEST_SHARD_WEIGHTS: Playwright schneidet die Shards nach Testanzahl in
-      # Dateireihenfolge, die hinteren Specs (sw-*, Service-Worker) sind aber
-      # pro Test langsamer. Die Gewichte sind aus den Testdauern pro Datei eines
-      # CI-Laufs simuliert (gleich verteilt: 5,9/5,2/6,0 min, gewichtet:
-      # 5,9/5,4/5,7) — feiner geht es nicht, weil eine Datei nie geteilt wird.
-      # Die Variable ist nicht dokumentiert (Playwright 1.61,
-      # runner#filterForShard); faellt sie bei einem Upgrade weg, gilt wieder
-      # die gleichmaessige Teilung — kaum langsamer, nicht falsch.
-      # Nachjustieren anhand der Zusammenfassungszeilen unten.
-      - name: E2E + App-Specs ausführen (parallel, App in 3 Shards)
-        env:
-          SMOKE_ENGINES: chromium
-          PWTEST_SHARD_WEIGHTS: '29:39:32'
-        run: |
-          n=3
-          npx playwright test --reporter=list > e2e.log 2>&1 &
-          e2e_pid=$!
-          for i in $(seq 1 $n); do
-            SMOKE_SHARD=$i npx playwright test --config=playwright.app.config.js \
-              --project=chromium --shard=$i/$n --reporter=list > "shard-$i.log" 2>&1 &
-            pids[$i]=$!
-          done
-          status=0
-          if ! wait "$e2e_pid"; then status=1; echo "::error::E2E-Tests rot"; fi
-          for i in $(seq 1 $n); do
-            if ! wait "${pids[$i]}"; then status=1; echo "::error::App-Specs Shard $i/$n rot"; fi
-          done
-          echo "::group::E2E (Fixture-Harness)"; cat e2e.log; echo "::endgroup::"
-          for i in $(seq 1 $n); do
-            echo "::group::App-Specs Shard $i/$n"; cat "shard-$i.log"; echo "::endgroup::"
-          done
-          # Zusammenfassung ausserhalb der Gruppen, damit sie ohne Aufklappen sichtbar ist.
-          summary() { grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped)' "$1" | tr -s ' ' | tr '\n' ' '; }
-          echo "E2E: $(summary e2e.log)"
-          for i in $(seq 1 $n); do
-            echo "App-Specs Shard $i/$n: $(summary "shard-$i.log")"
-          done
-          exit $status
-
-      # Prod liefert die Shell als Bündel aus (scripts/build-bundle.js), alle
-      # Specs oben laufen gegen die Einzeldateien. Dieser Schritt baut das Bündel
-      # und faehrt Smoke + Service-Worker-Specs dagegen; bundle.spec.js prueft
-      # dabei, dass es wirklich geladen wurde (ein veraltetes ignoriert der
-      # Server still), dass der SW das Bündel precacht und offline daraus
-      # bootet, und dass das OTA-Editor-ZIP der nativen Clients unveraendert aus
-      # den Einzeldateien kommt. Shard 4 → eigener Port + eigene Wegwerf-DB.
-      - name: Bündel-Smoke (Shell als Prod-Bündel)
-        env:
-          SMOKE_ENGINES: chromium
-          SMOKE_SHARD: 4
-          BUNDLE_DIR: tests/.tmp/bundle
-        run: |
-          node scripts/build-bundle.js --out "$BUNDLE_DIR"
-          npx playwright test --config=playwright.app.config.js --project=chromium \
-            tests/e2e-app/bundle.spec.js tests/e2e-app/smoke.spec.js \
-            tests/e2e-app/sw-drafts-sync.spec.js tests/e2e-app/sw-offline-book.spec.js \
-            tests/e2e-app/sw-offline-editors.spec.js --reporter=list
+          while [ ! -s playwright.exit ]; do sleep 5; done
+          cat playwright.log
+          exit "$(cat playwright.exit)"
 
   deploy:
     name: Deploy auf Prod-LXC
