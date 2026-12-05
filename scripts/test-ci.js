@@ -7,11 +7,13 @@
 //   1. Import-Gate, Prompt-Config, Boot-Smoke
 //   2. Unit, Integration
 //   3. gleichzeitig: E2E-Harness (Port E2E_PORT, Default 8765), App-Specs Chromium in
-//      TEST_CI_SHARDS Shards (Default 6, CI faehrt 3 —
-//      lokal reicht der Speicher dafuer, ~1,3 GB je Shard; SMOKE_SHARD ab TEST_CI_SHARD_BASE
-//      → Ports 8786/8788/…) und der Buendel-Smoke (naechster Shard, eigenes Bündel unter
-//      tests/.tmp/bundle). CI faehrt den Buendel-Smoke danach; lokal reicht der
-//      Speicher fuer alles auf einmal.
+//      TEST_CI_SHARDS Shards (Default 6 wie auf der CI-VM, ~3 Kerne + ~1,3 GB je
+//      Shard; SMOKE_SHARD ab TEST_CI_SHARD_BASE → Ports 8786/8788/…) und der
+//      Buendel-Smoke (naechster Shard, eigenes Bündel unter tests/.tmp/bundle).
+//
+// `--playwright-only` faehrt nur Schritt 3. So startet CI die Playwright-Phase:
+// im Hintergrund, waehrend die Gates laufen (deploy.yml) — eine Aufteilung der
+// Shards, ein Ort fuer lokal und CI.
 //
 // Bewusst NICHT wie CI: kein `CI=true` — die Configs nehmen lokal mehr E2E-
 // Worker und weniger Retries. Der Client-Kompatibilitaets-Check (Netz zu GitHub)
@@ -26,6 +28,9 @@ const SHARDS = Math.max(1, Number(process.env.TEST_CI_SHARDS) || 6);
 // Eigener SMOKE_SHARD-Bereich (Default 10 → Ports ab 8786), damit ein parallel
 // laufendes `npm run test:smoke` (8768–8773) weder Port noch DB teilt.
 const BASE = Number(process.env.TEST_CI_SHARD_BASE) || 10;
+const PLAYWRIGHT_ONLY = process.argv.includes('--playwright-only');
+// In GitHub Actions jede Gruppe einklappbar; die Zusammenfassung bleibt draussen.
+const GH = !!process.env.GITHUB_ACTIONS;
 const t0 = Date.now();
 const secs = () => Math.round((Date.now() - t0) / 1000);
 
@@ -59,11 +64,13 @@ const summary = (out) => out.split('\n')
   .map((l) => l.trim()).join(', ');
 
 async function main() {
-  await gate('Import-Gate', 'npm', ['run', '--silent', 'test:imports']);
-  await gate('Prompt-Config', 'node', ['scripts/validate-prompt-config.js']);
-  await gate('Boot-Smoke', 'node', ['scripts/boot-smoke.js']);
-  await gate('Unit', 'npm', ['run', '--silent', 'test:unit']);
-  await gate('Integration', 'npm', ['run', '--silent', 'test:integration']);
+  if (!PLAYWRIGHT_ONLY) {
+    await gate('Import-Gate', 'npm', ['run', '--silent', 'test:imports']);
+    await gate('Prompt-Config', 'node', ['scripts/validate-prompt-config.js']);
+    await gate('Boot-Smoke', 'node', ['scripts/boot-smoke.js']);
+    await gate('Unit', 'npm', ['run', '--silent', 'test:unit']);
+    await gate('Integration', 'npm', ['run', '--silent', 'test:integration']);
+  }
 
   const bundleShard = BASE + SHARDS + 1;
   const bundleDir = 'tests/.tmp/bundle';
@@ -99,12 +106,16 @@ async function main() {
 
   const results = await Promise.all(groups.map(async (g) => {
     const r = await run(PW, g.args, { env: g.env, buffer: true });
-    process.stdout.write(`\n===== ${g.name} (exit ${r.code}, ${secs()}s) =====\n${r.out}`);
+    const head = `${g.name} (exit ${r.code}, ${secs()}s)`;
+    process.stdout.write(GH ? `::group::${head}\n${r.out}\n::endgroup::\n` : `\n===== ${head} =====\n${r.out}`);
     return { name: g.name, code: r.code, summary: summary(r.out) };
   }));
 
   process.stdout.write(`\n===== Zusammenfassung (${secs()}s) =====\n`);
-  for (const r of results) process.stdout.write(`${r.code === 0 ? 'ok  ' : 'ROT '} ${r.name}: ${r.summary || '—'}\n`);
+  for (const r of results) {
+    process.stdout.write(`${r.code === 0 ? 'ok  ' : 'ROT '} ${r.name}: ${r.summary || '—'}\n`);
+    if (GH && r.code !== 0) process.stdout.write(`::error::${r.name} rot\n`);
+  }
   process.exit(results.some((r) => r.code !== 0) ? 1 : 0);
 }
 
