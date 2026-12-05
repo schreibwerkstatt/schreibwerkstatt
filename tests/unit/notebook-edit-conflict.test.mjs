@@ -270,6 +270,10 @@ globalThis.localStorage = globalThis.localStorage || {
   key: (i) => [...lsMem.keys()][i] ?? null,
   get length() { return lsMem.size; },
 };
+// Jeder Test startet ohne Drafts: `_keepPinnedDraft` überspringt den Draft, wenn
+// einer für dieselbe Seite seit dem Save-Start geschrieben wurde — ein Rest-Draft
+// des Vortests in derselben Millisekunde liess den Test sonst zufällig scheitern.
+test.beforeEach(() => lsMem.clear());
 
 function setSwitchApp() {
   const app = {
