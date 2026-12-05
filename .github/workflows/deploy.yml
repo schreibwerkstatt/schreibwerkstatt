@@ -22,9 +22,12 @@ jobs:
   tests:
     name: Tests (Checks, Unit, Integration, E2E, App-Specs)
     # Fork-PRs (head.repo.full_name != eigener Repo) laufen auf GitHub-Infra,
-    # damit fremder Code nie auf dem Prod-LXC-Runner landet. Eigene PRs und
-    # main-Pushes bleiben auf dem self-hosted Runner ( schnell, shared Cache).
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJson('["self-hosted","prod"]') }}
+    # damit fremder Code nie auf einem self-hosted Runner landet. Eigene PRs und
+    # main-Pushes laufen auf der zentralen CI-VM des Homelabs (`ci-runner`,
+    # Label `ci`, schnell, shared Cache), nicht mehr auf dem Prod-LXC. Dort
+    # gibt es genau einen Runner: die App-Specs belegen feste Ports
+    # (playwright.app.config.js), zwei Laeufe gleichzeitig wuerden kollidieren.
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJson('["self-hosted","ci"]') }}
     timeout-minutes: 35
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
