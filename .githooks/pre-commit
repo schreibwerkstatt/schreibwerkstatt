@@ -1,0 +1,8 @@
+#!/bin/sh
+# Datenleck-Sperre: keine DB-Kopien, Secrets oder Grossdateien ins öffentliche Repo.
+# Aktiviert per `npm install` (prepare → git config core.hooksPath .githooks).
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node fehlt — Datenleck-Sperre nicht ausgeführt." >&2
+  exit 1
+fi
+exec node "$(git rev-parse --show-toplevel)/scripts/check-repo-files.js" --staged

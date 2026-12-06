@@ -62,6 +62,9 @@ Schritt 11 committet den **gesamten** Tree — auch Fremdarbeit, die nicht durch
 ## Durchführung
 
 11. **Gesamten** Working Tree stagen: `git add -A` (inkl. `VERSION`, `package.json` + `changelog/<neueVersion>.json`).
+11a. **Datenleck-Sperre — das Repo ist öffentlich.** `git add -A` nimmt alles mit, was keine `.gitignore`-Regel trifft; so landete einmal eine Prod-DB-Kopie mit Nutzerdaten in einem Release. Darum vor dem Commit:
+    - `git diff --cached --diff-filter=A --stat` lesen: jede **neu hinzukommende** Datei muss einem Commit seit dem letzten Release zuzuordnen oder offensichtlich Code/Doku/Test sein. Unbekannte Datei, Binärdatei, Datenexport, Backup, Log ⇒ **abbrechen**, `git restore --staged <datei>` und beim User nachfragen.
+    - `node scripts/check-repo-files.js --staged` muss Exit 0 liefern (läuft auch als pre-commit-Hook). Exit 1 ⇒ abbrechen wie oben. **Nie `--no-verify`.**
 12. Committen mit Message `release: v<neueVersion>`. Liegen ausser dem Versions-Bump noch andere Änderungen im Tree, eine kurze, sinnvolle Zusammenfassung dieser Änderungen als zweite Zeile (Body) ergänzen. `Co-Authored-By:`-Trailer mit dem **aktuell vorgegebenen Modellnamen** anhängen (steht in den Umgebungs-/Harness-Vorgaben — nicht aus älteren Commits kopieren, der Name wandert mit jeder Modellgeneration).
 13. Annotated Tag setzen: `git tag -a v<neueVersion> -m "v<neueVersion>"`.
 14. Pushen — **beides, in dieser Reihenfolge, und jeweils den Erfolg prüfen**:

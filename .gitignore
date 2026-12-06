@@ -9,6 +9,7 @@ schreibwerkstatt.db
 schreibwerkstatt.db-*
 # Winston-Log inkl. Rotationen (schreibwerkstatt1.log …)
 schreibwerkstatt*.log*
+*.log
 *.out
 ai_parse_fails/
 .DS_Store
@@ -16,8 +17,18 @@ __pycache__/
 test-results/
 playwright-report/
 schreibwerkstatt.db.*.bak
-# DB-Kopien jeder Art (z. B. schreibwerkstatt.db.bak-alias-<datum>) — enthalten Nutzerdaten
-*.db.bak*
+# DB-Dateien und -Kopien jeder Art (z. B. schreibwerkstatt.db.bak-alias-<datum>) — enthalten
+# Nutzerdaten. Sicherungen gehören ausserhalb des Repos; zusätzlich blockt
+# .githooks/pre-commit (scripts/check-repo-files.js) auch umbenannte SQLite-Dateien.
+*.db
+*.db-*
+*.db.*
+*.db3
+*.sqlite-*
+*.sqlite3-*
+backup/
+*.swbook
+!assets/demo/*.swbook
 # Verirrte SQLite-Dateien (nicht vom App-Pfad genutzt; Default ist schreibwerkstatt.db)
 app.db
 data.db

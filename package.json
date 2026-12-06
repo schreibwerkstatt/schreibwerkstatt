@@ -8,6 +8,8 @@
     "node": ">=24 <27"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
+    "check:repo-files": "node scripts/check-repo-files.js --all",
     "prestart": "node scripts/sync-version.js && node scripts/sw-manifest.js",
     "start": "node server.js",
     "version:sync": "node scripts/sync-version.js",

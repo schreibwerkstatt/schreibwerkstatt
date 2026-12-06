@@ -1,0 +1,19 @@
+# gitleaks-Konfiguration für den pre-commit-Hook (scripts/check-repo-files.js).
+# Standardregeln plus Ausnahmen für bekannte Fehlalarme.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Bekannte Fehlalarme"
+regexTarget = "line"
+regexes = [
+  # Cache-Namen im Service Worker (generic-api-key-Fehlalarm)
+  '''API_CACHE\s*=''',
+]
+
+# Anthropic-Keys (API + Admin): fehlen in den Standardregeln älterer gitleaks-Versionen.
+[[rules]]
+id = "anthropic-key"
+description = "Anthropic API- oder Admin-Key"
+regex = '''\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_\-]{80,}'''
+keywords = ["sk-ant-"]
