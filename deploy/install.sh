@@ -1,6 +1,6 @@
 #!/bin/bash
 # Schreibwerkstatt – Installer
-# Läuft auf dem LXC wo writing.david-berger.ch läuft
+# Läuft als root im Prod-LXC (Erst-Installation; Updates macht deploy/deploy.sh)
 # Usage: bash install.sh
 
 set -euo pipefail
@@ -8,6 +8,8 @@ set -euo pipefail
 INSTALL_DIR="/opt/schreibwerkstatt"
 SERVICE="schreibwerkstatt"
 PORT=3737
+# Dienst-User aus deploy/schreibwerkstatt.service (User=…) und deploy/deploy.sh (SW_OWNER).
+APP_USER="github-runner"
 
 echo ""
 echo "=== Schreibwerkstatt Installer ==="
@@ -24,7 +26,15 @@ NODE_MAJOR=26
 # Build-Toolchain: npm baut better-sqlite3 beim Install per node-gyp aus
 # binding.gyp, auch wo ein Prebuild passen wuerde — ohne make/g++ bricht
 # `npm install` (und jeder spaetere Deploy) mit `not found: make` ab.
-apt-get update -qq && apt-get install -y make g++ python3
+# sqlite3-CLI: deploy/backup.sh sichert die DB per `sqlite3 .backup` — fehlt es,
+# bricht jeder Deploy am Pre-Deploy-Backup ab und der Backup-Timer scheitert.
+apt-get update -qq && apt-get install -y make g++ python3 sqlite3
+
+# Dienst-User anlegen, falls er fehlt (die Unit laeuft als $APP_USER).
+if ! id "$APP_USER" &>/dev/null; then
+  echo "Lege Dienst-User $APP_USER an..."
+  useradd -m -s /bin/bash "$APP_USER"
+fi
 
 node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 if ! command -v node &>/dev/null || [ "$(node_major)" -lt "$NODE_MIN" ]; then
@@ -47,6 +57,13 @@ cp -r . "$INSTALL_DIR/"
 cd "$INSTALL_DIR"
 echo "Installiere npm-Abhängigkeiten..."
 npm install --omit=dev --quiet
+
+# Der Installer laeuft als root, der Dienst als $APP_USER: ohne chown kann er
+# weder .env lesen noch die DB anlegen (SQLITE_CANTOPEN beim Start). backup/
+# vorab anlegen — sonst entsteht es beim ersten Deploy als root (deploy.sh ruft
+# backup.sh als root) und der Backup-Timer (User=$APP_USER) kann nicht schreiben.
+mkdir -p "$INSTALL_DIR/backup"
+chown -R "$APP_USER:$APP_USER" "$INSTALL_DIR"
 
 # Systemd Service installieren
 echo "Installiere systemd service..."

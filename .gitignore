@@ -16,6 +16,8 @@ __pycache__/
 test-results/
 playwright-report/
 schreibwerkstatt.db.*.bak
+# DB-Kopien jeder Art (z. B. schreibwerkstatt.db.bak-alias-<datum>) — enthalten Nutzerdaten
+*.db.bak*
 # Verirrte SQLite-Dateien (nicht vom App-Pfad genutzt; Default ist schreibwerkstatt.db)
 app.db
 data.db
