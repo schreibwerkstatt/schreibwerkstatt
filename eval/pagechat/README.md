@@ -6,7 +6,7 @@ Misst Änderungen am **Abschnitts-Chat** ([docs/chats.md](../../docs/chats.md#ab
 
 Die Eval nutzt den **lokalen** Claude-Key, und der gehört zur selben Org wie Prod. Das Org-Monatslimit gilt für beide: reisst ein Eval-Lauf es, steht Claude auf Prod bis zum Monatsersten still. Vorher:
 
-1. Prod-Verbrauch des Monats lesen: `ssh github-runner@bookstack.lan "sqlite3 -readonly /opt/schreibwerkstatt/schreibwerkstatt.db \"SELECT ROUND(SUM(usd),2) FROM ai_cost_ledger WHERE ts >= '<JJJJ-MM>-01'\""`
+1. Prod-Verbrauch des Monats lesen: `ssh github-runner@schreibwerkstatt.lan "sqlite3 -readonly /opt/schreibwerkstatt/schreibwerkstatt.db \"SELECT ROUND(SUM(usd),2) FROM ai_cost_ledger WHERE ts >= '<JJJJ-MM>-01'\""`
 2. Org-Limit in der Anthropic Console nachsehen; Rest = Limit − Prod-Verbrauch − frühere lokale Läufe.
 3. `--max-usd` deutlich unter den Rest setzen. Ein Lauf über alle Fälle kostet grob 0.3–0.5 $ je Frage aus einem Buch mit grossem Figuren-Block.
 
@@ -16,7 +16,7 @@ Der Lauf stoppt beim ersten API-Fehler (`job.error.aiHttpError`) — die genaue 
 
 ```bash
 # 1. Prod-Kopie holen (reiner Read) und entschärfen → <dir>/eval-pagechat.db
-scp github-runner@bookstack.lan:/opt/schreibwerkstatt/schreibwerkstatt.db{,-wal} /pfad/
+scp github-runner@schreibwerkstatt.lan:/opt/schreibwerkstatt/schreibwerkstatt.db{,-wal} /pfad/
 npm run eval:pagechat -- --prepare=/pfad/schreibwerkstatt.db
 rm /pfad/schreibwerkstatt.db*          # die Rohkopie trägt Prod-Zugangsdaten
 

@@ -4,7 +4,7 @@ Schreiben, Lektorat und Buchanalyse mit KI. Inhalte (Bücher/Kapitel/Seiten) lie
 
 **Lokal starten:** `npm install && npm start` (Port 3737). Tests: `npm test` (Playwright, erstmalig `npx playwright install chromium`).
 
-**Produktion:** `ssh github-runner@bookstack.lan` → workspace `/opt/schreibwerkstatt`.
+**Produktion:** `ssh github-runner@schreibwerkstatt.lan` → workspace `/opt/schreibwerkstatt`.
 
 **Diese Datei ist ein Wegweiser, kein Handbuch.** Sie trägt nur, was gelten muss, *bevor* eine Datei geöffnet wird. Alles Verzeichnis-Lokale steht in einer `CLAUDE.md` im jeweiligen Ordner und lädt automatisch, sobald dort gearbeitet wird (Tabelle „Wo die Regeln liegen"). Alles Vertiefende steht in [docs/](docs/). **Why:** die Root-Datei wird bei jedem Call bezahlt, eine verschachtelte nur, wenn sie gebraucht wird — eine Regel, die im Prompt-Rauschen untergeht, wirkt nicht besser als eine, die erst beim Zugriff erscheint.
 

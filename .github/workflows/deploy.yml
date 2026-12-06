@@ -5,10 +5,12 @@ on:
   push:
     branches: [main]
 
-# Ein Lauf belegt die CI-VM allein: die App-Shards nehmen zusammen alle Kerne,
-# und die Ports sind fest. Darum serialisieren statt parallelisieren: PR-Laeufe
-# werden vom Nachfolger abgeloest, main-Pushes reihen sich an (ein laufender
-# Deploy darf nicht mittendrin abgebrochen werden).
+# Ein Lauf belegt die CI-VM fast allein: die App-Shards nehmen zusammen die
+# meisten Kerne, und die Ports sind fest. Darum serialisieren statt
+# parallelisieren: PR-Laeufe werden vom Nachfolger abgeloest, main-Pushes reihen
+# sich an (ein laufender Deploy darf nicht mittendrin abgebrochen werden).
+# Gegen die Laeufe ANDERER Repos auf derselben VM hilft das nicht — dafuer holt
+# der Job unten sein Kontingent aus dem gemeinsamen CPU-Budget (ci-slot).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -32,7 +34,8 @@ jobs:
     # gibt es genau einen Runner: die App-Specs belegen feste Ports
     # (playwright.app.config.js), zwei Laeufe gleichzeitig wuerden kollidieren.
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || fromJson('["self-hosted","ci"]') }}
-    timeout-minutes: 35
+    # 60 statt ~15 min Laufzeit: bis zu 25 min Warten auf das CPU-Budget kommen dazu.
+    timeout-minutes: 60
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       # Wegwerf-DB auf tmpfs (RAM) statt Ceph-RBD-Storage: eliminiert alle
@@ -126,6 +129,23 @@ jobs:
       # nohup + Umleitung aller drei Streams: der Schritt endet sofort, der
       # Prozess laeuft ueber die naechsten Schritte weiter (der Runner raeumt
       # verwaiste Prozesse erst am Jobende ab).
+      # Gemeinsames CPU-Budget der CI-VM (homelab services/ci-runner.md
+      # § CPU-Budget): sechs Repos teilen sich ihre 20 vCPU, und GitHub-
+      # Concurrency gilt nur je Repo — liefen fremde Testphasen gleichzeitig,
+      # stieg die Last auf 60–120 und die App-Specs scheiterten an Timeouts.
+      # Ab hier belegt der Job die VM (6 App-Shards à ~3 Kerne, dazu E2E und
+      # Gates): 18 Einheiten, gehalten bis «CPU-Budget freigeben» bzw. Jobende.
+      # Auf einem GitHub-Runner (Fork-PRs) gibt es ci-slot nicht → ohne Budget.
+      - name: CPU-Budget der CI-VM holen
+        timeout-minutes: 25
+        run: |
+          if command -v ci-slot >/dev/null; then
+            ci-slot status
+            ci-slot hold 18
+          else
+            echo "kein ci-slot (GitHub-Runner) — ohne Budget"
+          fi
+
       - name: Playwright im Hintergrund starten (E2E + App-Shards + Bündel-Smoke)
         env:
           SMOKE_ENGINES: chromium
@@ -232,6 +252,12 @@ jobs:
           while [ ! -s playwright.exit ]; do sleep 5; done
           cat playwright.log
           exit "$(cat playwright.exit)"
+
+      # Gibt das Budget sofort frei, auch nach einem roten Schritt; endet der Job
+      # anders, beendet der Runner den Halter beim Aufraeumen.
+      - name: CPU-Budget freigeben
+        if: always()
+        run: if command -v ci-slot >/dev/null; then ci-slot release; fi
 
   deploy:
     name: Deploy auf Prod-LXC
