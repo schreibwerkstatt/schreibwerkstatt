@@ -10,7 +10,17 @@
 //
 // sessionStorage, weil genau der Reload mitten im Ausfall der Fall ist, den die
 // Meldung erklären soll; pro Tab, weil der Ausfall einer Edit-Session gehört.
+//
+// GEWOLLT OFFLINE: war der Browser bei JEDEM Fehlversuch offline
+// (`navigator.onLine === false`), ist das kein Speicherfehler, sondern Schreiben
+// ohne Netz — der Entwurf lag die ganze Zeit lokal (draft-storage.js). Dann geht
+// statt der js_errors-Zeile das Nutzungs-Event `edit.offline` (Dauer, Versuche,
+// Zeichen-Zuwachs, Reloads). **Why:** auf Prod schrieb eine Autorin mit
+// angeheftetem Buch stundenlang offline; drei «Save-Ausfälle» mit
+// online=false/false überdeckten in der Diagnose die echten Ausfälle.
 import { isServerUnreachable } from '../../app/boot/reachability.js';
+import { trackUsageEvent } from '../../usage-event.js';
+import { htmlToText } from '../../utils/html.js';
 
 const KEY_PREFIX = 'notebook_save_outage:';
 // Ein Datensatz, dessen letzter Fehlversuch so lange her ist, gehört nicht mehr
@@ -45,9 +55,19 @@ function serverDown() {
 
 // Gescheiterter Save (Netz/Server/Konflikt …). `kind` aus save-errors.js bzw.
 // 'conflict'; `status` der HTTP-Status, falls es eine Antwort gab.
-export function noteSaveOutage(pageId, { kind, status = null, reason = null } = {}, now = Date.now()) {
+// `editor`: notebook/focus (für `edit.offline`); `chars` bzw. `baseHtml`:
+// letzter gespeicherter Stand — zählt nur beim ersten Fehlversuch (Basis des
+// Zeichen-Zuwachses), `baseHtml` wird nur dann gemessen.
+export function noteSaveOutage(pageId, { kind, status = null, reason = null, editor = null, chars = null, baseHtml = null } = {}, now = Date.now()) {
   if (pageId == null || !kind) return;
-  const rec = read(pageId) || { since: now, count: 0, kinds: {}, reloads: 0, onlineAtStart: online() };
+  const prev = read(pageId);
+  if (!prev && chars == null && typeof baseHtml === 'string') chars = textChars(baseHtml);
+  const rec = prev || {
+    since: now, count: 0, kinds: {}, reloads: 0, onlineAtStart: online(), allOffline: true,
+    charsAtStart: Number.isFinite(chars) ? chars : null,
+  };
+  if (online() !== false) rec.allOffline = false;
+  if (editor && !rec.editor) rec.editor = editor;
   if (serverDown()) rec.unreachableSeen = true;
   rec.count++;
   rec.kinds[kind] = (rec.kinds[kind] || 0) + 1;
@@ -83,12 +103,31 @@ export function formatOutage(pageId, rec, now = Date.now()) {
   return parts.join(' · ');
 }
 
-// Save gelungen: offenen Ausfall melden und schliessen.
-export function noteSaveRecovered(pageId, now = Date.now()) {
+// Textlänge wie die Stats (Tags → Leerzeichen, Whitespace zusammengefasst).
+export function textChars(html) {
+  return htmlToText(html || '').replace(/\s+/g, ' ').trim().length;
+}
+
+// Save gelungen: offenen Ausfall melden und schliessen. `chars` bzw. `html`:
+// der jetzt gespeicherte Stand (`html` wird nur bei offenem Ausfall gemessen —
+// kein Parse je Autosave).
+export function noteSaveRecovered(pageId, now = Date.now(), { chars = null, html = null } = {}) {
   const rec = read(pageId);
   if (!rec) return;
+  if (chars == null && typeof html === 'string' && rec.allOffline === true) chars = textChars(html);
   clear(pageId);
   if (now - (rec.last || rec.since) > STALE_MS) return;
+  if (rec.allOffline === true) {
+    const gained = Number.isFinite(chars) && Number.isFinite(rec.charsAtStart) ? Math.max(0, chars - rec.charsAtStart) : undefined;
+    trackUsageEvent('edit.offline', {
+      editor: rec.editor || 'notebook',
+      durationSec: Math.max(0, Math.round((now - rec.since) / 1000)),
+      attempts: rec.count,
+      chars: gained,
+      reloads: rec.reloads || 0,
+    });
+    return;
+  }
   const report = typeof window !== 'undefined' ? window.__reportClientError : null;
   if (typeof report !== 'function') return;
   report({

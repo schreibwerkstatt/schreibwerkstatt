@@ -18,7 +18,7 @@ delete process.env.ADMIN_EMAIL;
 require('../../db/migrations');
 const { db } = require('../../db/connection');
 const appUsers = require('../../db/app-users');
-const { USAGE_EVENTS, sanitizeMeta, isEvent, recordUsageEvent } = require('../../lib/usage-events');
+const { USAGE_EVENTS, sanitizeMeta, isEvent, recordUsageEvent, clientEventTime } = require('../../lib/usage-events');
 const { behaviorReport } = require('../../db/usage-events');
 
 const RANGE = { fromIso: '2000-01-01', toIso: '2999-01-01' };
@@ -54,6 +54,28 @@ test('recordUsageEvent: schreibt, wirft nie, verwirft Unbekanntes', () => {
   assert.deepEqual(JSON.parse(row.meta_json), { method: 'local' });
   assert.match(row.created_at, /Z$/);
   assert.ok(row.app_version);
+});
+
+test('clientEventTime: nachgesendete Events behalten ihre Zeit, gedeckelt auf 7 Tage', () => {
+  const now = Date.parse('2026-12-06T12:00:00.000Z');
+  assert.equal(clientEventTime('2026-12-05T08:03:22.100Z', now), '2026-12-05T08:03:22.100Z');
+  // Zukunft (Uhr des Geräts geht vor) → Serverzeit; leicht vor ist Rauschen.
+  assert.equal(clientEventTime('2026-12-06T12:00:30.000Z', now), null);
+  assert.equal(clientEventTime('2026-12-07T12:00:00.000Z', now), null);
+  // Älter als 7 Tage, kein ISO, kein String → Serverzeit.
+  assert.equal(clientEventTime('2026-11-28T12:00:00.000Z', now), null);
+  assert.equal(clientEventTime('gestern', now), null);
+  assert.equal(clientEventTime(1733400000000, now), null);
+  assert.equal(clientEventTime(null, now), null);
+});
+
+test('recordUsageEvent: createdAt setzt den Zeitpunkt (Offline-Nachversand)', () => {
+  appUsers.createUser({ email: 'off@ex.com' });
+  assert.equal(recordUsageEvent({ userEmail: 'off@ex.com', event: 'editor.open', meta: { editor: 'notebook' }, createdAt: '2026-11-27T11:41:00.000Z' }), true);
+  const row = db.prepare(`SELECT created_at FROM usage_events WHERE user_email = 'off@ex.com'`).get();
+  assert.equal(row.created_at, '2026-11-27T11:41:00.000Z');
+  // Die Auswertungs-Tests unten zählen alle Events im Zeitraum.
+  db.prepare(`DELETE FROM usage_events WHERE user_email = 'off@ex.com'`).run();
 });
 
 test('behaviorReport: Vorschlaege, Jobs, Editoren, Funktionen, Admins aussen vor', () => {
@@ -203,6 +225,8 @@ test('behaviorReport: Reibung — Konflikte, Save-Fehler, Outbox, Verwerfen-Rüc
   rec('outbox.flush', { synced: 3, conflicts: 1, dropped: 0, stuck: 2 });
   rec('discard.prompt', { editor: 'notebook', answer: 'keep' });
   rec('discard.prompt', { editor: 'focus', answer: 'discard' });
+  rec('edit.offline', { editor: 'notebook', durationSec: 12000, attempts: 75, chars: 9388, reloads: 0 });
+  rec('edit.offline', { editor: 'notebook', durationSec: 340, attempts: 11, chars: 756, reloads: 1 });
 
   const rows = behaviorReport(RANGE).friction;
   const d = (key) => rows.find(x => x.key === key).count - (before[key] || 0);
@@ -214,6 +238,7 @@ test('behaviorReport: Reibung — Konflikte, Save-Fehler, Outbox, Verwerfen-Rüc
   assert.equal(d('saveFailed.server'), 0, 'Nullzeile bleibt stehen');
   assert.deepEqual([d('outbox.synced'), d('outbox.conflicts'), d('outbox.dropped'), d('outbox.stuck')], [3, 1, 0, 2]);
   assert.deepEqual([d('discard.keep'), d('discard.discard')], [1, 1]);
+  assert.deepEqual([d('offline.sessions'), d('offline.chars'), d('offline.minutes')], [2, 10144, 206]);
 });
 
 test('Konto-Loeschung nimmt die Events mit', () => {

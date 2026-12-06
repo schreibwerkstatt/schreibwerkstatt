@@ -70,6 +70,42 @@ test('O: Fehlversuche sammeln, beim Erfolg eine Zeile melden und schliessen', ()
   assert.equal(reports.length, 1, 'ohne offenen Ausfall keine Meldung');
 });
 
+test('O: durchgehend offline geschrieben → kein Save-Ausfall, sondern Nutzungs-Event edit.offline', async () => {
+  // Prod 2026-11: Cora schrieb bewusst offline (Buch angeheftet); die Meldung
+  // «Save-Ausfall … online=false/false» sah aus wie ein Speicherfehler.
+  reports.length = 0;
+  const sent = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push({ url, ...JSON.parse(init.body) }); return { ok: true, status: 204 }; };
+  try {
+    onLine = false;
+    const t0 = 2_000_000;
+    noteSaveOutage(11, { kind: 'network', editor: 'notebook', chars: 8743 }, t0);
+    noteSaveOutage(11, { kind: 'network', editor: 'notebook', chars: 9100 }, t0 + 60_000);
+    noteEditStartDuringOutage(11);
+    noteSaveOutage(11, { kind: 'network', editor: 'notebook', chars: 20000 }, t0 + 3_600_000);
+    onLine = true;
+    noteSaveRecovered(11, t0 + 3_700_000, { chars: 21163 });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(reports.length, 0, 'kein js_errors-Eintrag');
+    const ev = sent.find((e) => e.event === 'edit.offline');
+    assert.ok(ev, 'edit.offline gesendet');
+    assert.deepEqual(ev.meta, { editor: 'notebook', durationSec: 3700, attempts: 3, chars: 12420, reloads: 1 });
+    assert.equal(_readOutage(11), null);
+  } finally { globalThis.fetch = prevFetch; onLine = true; }
+});
+
+test('O: ein Fehlversuch bei stehendem Netz → bleibt ein Save-Ausfall', () => {
+  reports.length = 0;
+  onLine = false;
+  noteSaveOutage(12, { kind: 'network', chars: 100 }, 0);
+  onLine = true;
+  noteSaveOutage(12, { kind: 'network', chars: 100 }, 1000);
+  noteSaveRecovered(12, 2000, { chars: 150 });
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].kind, 'save');
+});
+
 test('O: veralteter Ausfall wird verworfen, nicht gemeldet', () => {
   reports.length = 0;
   noteSaveOutage(10, { kind: 'server', status: 502 }, 0);

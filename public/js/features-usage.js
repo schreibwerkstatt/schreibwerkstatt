@@ -10,7 +10,8 @@ import { FEATURES, CARD_ONLY_USAGE, DEFAULT_RECENT_KEYS, featureByKey } from './
 import { fetchJson } from './utils.js';
 import { loadToken } from './cards/book-guard.js';
 import { EVT } from './events.js';
-import { trackUsageEvent } from './usage-event.js';
+import { trackUsageEvent, flushUsageEventQueue } from './usage-event.js';
+import { onReconnect } from './app/boot/reachability.js';
 import { visibleClock, visibleSecSince, setPanelOpen, closeAllPanels, setPageView, setPageEditing } from './usage-sessions.js';
 
 // Einmal-Quelle fuer den naechsten /usage/track-Call einer Karte. Die Palette
@@ -77,6 +78,10 @@ export const featuresUsageMethods = {
     this._setupEditorSessionTracking();
     this._setupPageViewTracking();
     this._setupPanelTracking();
+    // Offline gepufferte Events nachsenden, sobald Netz bzw. Server wieder da
+    // sind (usage-event.js); den Puffer vom letzten Mal schickt app-init.js
+    // nach dem Config-Load, wenn das Konto feststeht.
+    onReconnect(() => flushUsageEventQueue());
     // Tab zu / App in den Hintergrund (iOS beendet dort ohne weiteres Signal):
     // offene Karten abschliessen. Nach Rückkehr aus dem bfcache neu beginnen.
     window.addEventListener('pagehide', () => {

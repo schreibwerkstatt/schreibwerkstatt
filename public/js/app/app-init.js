@@ -16,6 +16,8 @@ import { isOffline, onConnectivityChange, onReconnect } from './boot/reachabilit
 import { installContentUpdatedBridge } from './boot/content-updated.js';
 import { setDraftOwner, whenDraftsReady } from '../editor/draft-storage.js';
 import { setIdeenQueueOwner } from '../repo/ideen-queue.js';
+import { setUsageEventOwner, flushUsageEventQueue } from '../usage-event.js';
+import { setOfflineRevisionsOwner, flushOfflineRevisions } from '../repo/offline-revisions.js';
 import { setStructureOwner, whenStructureQueueReady } from '../repo/structure-queue.js';
 import { installFileLaunch } from './boot/file-launch.js';
 import { sweepStaleJobKeys } from '../storage-sweep.js';
@@ -233,6 +235,11 @@ export const appInitMethods = {
       // Boot noch ungefiltert lief, wird danach neu gerechnet.
       setDraftOwner(cfg.user?.email);
       setIdeenQueueOwner(cfg.user?.email);
+      // Offline gepufferte Nutzungs-Events gehören ebenfalls dem Konto.
+      setUsageEventOwner(cfg.user?.email);
+      // Offline geschriebene Zwischenstände (Revisionsliste) ebenso.
+      setOfflineRevisionsOwner(cfg.user?.email);
+      if (cfg.user) setTimeout(() => { flushUsageEventQueue(); flushOfflineRevisions(); }, 3000);
       setStructureOwner(cfg.user?.email);
       // Entwürfe liegen in IndexedDB (asynchron gelesen): erst danach darf ein
       // Abschnitt öffnen, sonst fehlt ihm sein Entwurf.
@@ -262,6 +269,7 @@ export const appInitMethods = {
         const email = cfg.user.email;
         flushPendingPrefs(email);
         onReconnect(() => flushPendingPrefs(email));
+        onReconnect(() => flushOfflineRevisions());
       }
       const fg = cfg.userSettings?.focus_granularity;
       if (fg === 'paragraph' || fg === 'sentence' || fg === 'window-3' || fg === 'typewriter-only') {

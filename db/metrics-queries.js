@@ -81,7 +81,10 @@ function secondsHistory(table, before) { return _timeHistory[table].all(before);
 const sttCharsOn        = _one('SELECT COALESCE(SUM(chars),0) AS n FROM stt_time WHERE date = ?');
 
 // ── Jobs ────────────────────────────────────────────────────────────────────
-const jobRunsByTypeStatus = _all('SELECT type, status, COUNT(*) AS n FROM job_runs GROUP BY type, status');
+// Nur beendete Läufe: job_runs trägt auch laufende (`queued`/`running`), deren
+// Label-Kombination mit dem Ende des Laufs verschwände.
+const jobRunsByTypeStatus = _all(`SELECT type, status, COUNT(*) AS n FROM job_runs
+                                   WHERE status IN ('done', 'error', 'cancelled') GROUP BY type, status`);
 const jobRunsEndedSince   = _all(`SELECT type, status, COUNT(*) AS n FROM job_runs
                                    WHERE ended_at >= ? GROUP BY type, status`);
 

@@ -39,7 +39,7 @@ Katalog: [lib/metrics/defs.js](../lib/metrics/defs.js) — eine Beschreibung je 
 - `sw_db_size_bytes`, `sw_db_schema_version` — SQLite-Datei inkl. WAL und Schema-Stand ([lib/db-backup.js](../lib/db-backup.js)`#backupInfo`).
 - `sw_js_errors_24h` — Frontend-Fehler der letzten 24 h (`js_errors`).
 - `sw_registration_requests_pending` — offene Registrierungsanfragen.
-- `sw_devices{platform,client_version}` — aktive Device-Tokens (nicht widerrufen, nicht abgelaufen).
+- `sw_devices{platform}` — aktive Device-Tokens (nicht widerrufen, nicht abgelaufen) je Plattform `macos`/`android`/`extension`/`other`, jede auch bei 0. Erkannt wie im Admin-Tab „Geräte“ (Prefix der `client_version`, sonst das Freitext-Feld `platform`); die Versionsverteilung steht nur dort — als Label erzeugte jede neue Client-Version in Home Assistant eine neue Entity und liess die alte verwaisen.
 
 ### User
 - `sw_users{status}` — Gauge, count pro `app_users.status` (`invited`/`active`/`suspended`/`deleted`).
@@ -68,12 +68,12 @@ Inspiziert die in CJS geteilten Maps aus [routes/jobs/shared/state.js](../routes
 
 - `sw_jobs_running` — Gauge, Jobs mit `status === 'running'`.
 - `sw_jobs_queued` — Gauge, `max(jobs[status==='queued'], jobQueue.length)`.
-- `sw_jobs_in_memory{type,status}` — Gauge, Verteilung der `jobs`-Map (inkl. fertiger Jobs vor Cleanup).
+- `sw_jobs_in_memory{status}` — Gauge, Verteilung der `jobs`-Map nach Status (inkl. fertiger Jobs vor Cleanup), `queued`/`running`/`done`/`error`/`cancelled` fest vorbelegt. Kein `type`-Label: jede Job-Art hätte eine Label-Kombination erzeugt, die mit dem Cleanup wieder verschwindet.
 - `sw_jobs_ended_24h{status}` — Gauge, `job_runs` mit `ended_at` in den letzten 24 h je End-Status (`done`/`error`/`cancelled`).
 
 ### Persistente Job-Historie
 
-- `sw_jobs_finished_total{type,status}` — Counter, `COUNT(*)` aus `job_runs` gruppiert.
+- `sw_jobs_finished_total{type,status}` — Counter, `COUNT(*)` aus `job_runs` gruppiert, nur End-Status (`done`/`error`/`cancelled`): laufende Zeilen (`queued`/`running`) ergäben Kombinationen, die mit dem Ende des Laufs verschwinden.
 
 ### Tokens + Kosten
 

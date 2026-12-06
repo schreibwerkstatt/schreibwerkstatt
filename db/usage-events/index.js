@@ -17,11 +17,13 @@ const { cardDwell, panels, pageViews, friction } = require('./dwell');
 
 const _stmtInsert = db.prepare(`
   INSERT INTO usage_events (user_email, book_id, event, source, meta_json, app_version, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+  VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, ${NOW_ISO_SQL}))
 `);
 
-function insertUsageEvent({ userEmail, bookId, event, source, meta, appVersion }) {
-  _stmtInsert.run(userEmail, bookId ?? null, event, source ?? null, meta ? JSON.stringify(meta) : null, appVersion ?? null);
+// `createdAt` (ISO, optional): Zeitpunkt eines offline gepufferten Client-Events,
+// geprüft in lib/usage-events.js#clientEventTime — sonst jetzt.
+function insertUsageEvent({ userEmail, bookId, event, source, meta, appVersion, createdAt = null }) {
+  _stmtInsert.run(userEmail, bookId ?? null, event, source ?? null, meta ? JSON.stringify(meta) : null, appVersion ?? null, createdAt || null);
 }
 
 // ── Auswertung ──────────────────────────────────────────────────────────────
@@ -317,7 +319,7 @@ function behaviorReport({ fromIso, toIso, includeAdmins = false }) {
     // Abschnitts-Besuche je Person, Konflikte/Save-Fehler/Outbox/Verwerfen.
     panels: panels(keep(_events(['panel.open', 'panel.close'], fromIso, toIso))),
     pageViews: pageViews(keep(_events(['page.view'], fromIso, toIso))),
-    friction: friction(keep(_events(['save.conflict', 'save.failed', 'outbox.flush', 'discard.prompt'], fromIso, toIso))),
+    friction: friction(keep(_events(['save.conflict', 'save.failed', 'outbox.flush', 'discard.prompt', 'edit.offline'], fromIso, toIso))),
     cohorts: _cohorts(excluded),
   };
 }

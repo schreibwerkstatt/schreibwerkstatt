@@ -114,3 +114,38 @@ test('JSON: Vertragsform, Werte und Datenschutzgrenze', () => {
   assert.strictEqual(plain.includes_users, false);
   assert.ok(!plain.metrics.some(m => m.per_user), 'ohne Scope keine Pro-User-Kennzahlen');
 });
+
+test('Feste Label-Kombinationen: Geräte, Jobs im Speicher und beendete Läufe', () => {
+  const { jobs } = require('../../routes/jobs/shared/state');
+  const now = new Date().toISOString();
+  const token = db.prepare(`INSERT INTO device_tokens (user_email, token_hash, device_name, platform, client_version)
+                            VALUES (?,?,?,?,?)`);
+  token.run('a@x.test', 'h1', 'Pixel', null, 'android/2.15.0');
+  token.run('a@x.test', 'h2', 'Pixel alt', null, 'android/2.14.0');
+  token.run('a@x.test', 'h3', 'Mac', null, '3.29');
+  token.run('a@x.test', 'h4', 'Chrome', 'Chrome', null);
+  const run = db.prepare(`INSERT INTO job_runs (job_id, type, status, queued_at) VALUES (?,?,?,?)`);
+  run.run('j1', 'chat', 'done', now);
+  run.run('j2', 'chat', 'running', now);
+  run.run('j3', 'synonym', 'queued', now);
+  jobs.set('m1', { type: 'chat', status: 'running' });
+  try {
+    const j = collectMetricsJson();
+    const labels = name => j.metrics.find(m => m.name === name).samples.map(s => s.labels);
+    // Geräte: nur Plattform, jede auch bei 0 — eine neue Client-Version ist keine neue Entity.
+    assert.strictEqual(sample(j, 'sw_devices', l => l.platform === 'android'), 2);
+    assert.strictEqual(sample(j, 'sw_devices', l => l.platform === 'macos'), 1);
+    assert.strictEqual(sample(j, 'sw_devices', l => l.platform === 'extension'), 1);
+    assert.strictEqual(sample(j, 'sw_devices', l => l.platform === 'other'), 0);
+    assert.ok(labels('sw_devices').every(l => Object.keys(l).join() === 'platform'));
+    // Jobs im Speicher: nach Status, fest vorbelegt, ohne Typ.
+    assert.strictEqual(sample(j, 'sw_jobs_in_memory', l => l.status === 'running'), 1);
+    assert.strictEqual(sample(j, 'sw_jobs_in_memory', l => l.status === 'cancelled'), 0);
+    assert.ok(labels('sw_jobs_in_memory').every(l => !('type' in l)));
+    // Beendete Läufe: laufende zählen nicht, ihre Kombination verschwände mit dem Ende.
+    assert.strictEqual(sample(j, 'sw_jobs_finished_total', l => l.type === 'chat' && l.status === 'done'), 1);
+    assert.ok(labels('sw_jobs_finished_total').every(l => ['done', 'error', 'cancelled'].includes(l.status)));
+  } finally {
+    jobs.delete('m1');
+  }
+});

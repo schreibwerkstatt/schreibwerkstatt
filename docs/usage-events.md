@@ -34,6 +34,7 @@ Erstanbieter-Messung des Nutzungsverhaltens: welche Funktionen genutzt werden, o
 | `card.open` | server | `feature`, Spalte `source` palette/tile/sidebar/shortcut | `POST /usage/track` (Karten-Öffnung); zählt Palette-Karten (`FEATURES`) und Hauptkarten ohne Palette-Eintrag (`CARD_ONLY_USAGE`: Avatar-Menü, Sidebar, Admin — Allowlist `CARD_ONLY_KEYS`, nicht in der «Zuletzt»-Liste) |
 | `card.close` | client | `feature`, `durationSec` (sichtbar) | Show-Flag-Watch true→false je Karte der Feature-Registry; `pagehide` schliesst ab |
 | `editor.open` / `editor.close` | client | `editor` notebook/focus/book, `durationSec` (sichtbar) | Watch auf die innerste offene Fläche: Bucheditor › Fokus › Notebook-Edit-Modus; `pagehide` schliesst ab |
+| `edit.offline` | client | `editor`, `durationSec`, `attempts`, `chars` (Zeichen-Zuwachs), `reloads` | Save-Ausfall im Notebook-/Fokus-Save, bei dem der Browser **durchgehend** offline war — gemeldet beim ersten gelungenen Save danach ([save-outage.js](../public/js/editor/notebook/save-outage.js)), statt einer `js_errors`-Zeile `kind 'save'`. Ein Ausfall mit stehendem Netz bleibt ein Save-Ausfall |
 | `dictation.start` / `tts.start` | client | — | Start der Aufnahme bzw. Wiedergabe (nicht je Audio-Segment) |
 | `synonym.applied` | client | `source` thesaurus/ai, `rank` Listenplatz (1-basiert), `model` Modell der KI-Liste (nur `ai`) | Synonym aus dem Picker eingesetzt (SPA-Weg `editor/synonyme.js`; der Bundle-Controller der nativen Clients meldet nichts) |
 | `revision.view` | client | `diff` yes/no (Vergleich benutzt), `current` yes/no (gegen aktuellen Stand), `steps` (‹/›-Schritte) | eine Viewer-Sitzung der Abschnitts-Revisionen, gemeldet beim Schliessen ([page-revisions/viewer.js](../public/js/cards/page-revisions/viewer.js)); schliesst der Tab bei offenem Viewer, fehlt sie |
@@ -61,6 +62,10 @@ Erstanbieter-Messung des Nutzungsverhaltens: welche Funktionen genutzt werden, o
 
 **Datenschutzerklärung:** die Nutzungsdaten stehen unter «Erhobene Daten» (`privacy.sec2ItemE`) mit der Default-Frist von 13 Monaten. Wer die Frist oder die Art der Events ändert, zieht den Text dort nach.
 
+## Offline
+
+Ein Client-Event, das den Server nicht erreicht (`navigator.onLine` false oder Netzfehler), liegt pro Konto in localStorage (`usage_event_queue_u:<email>`, höchstens 200, ältestes fällt) und geht beim Wiederverbinden (`onReconnect` in [features-usage.js](../public/js/features-usage.js)) und nach dem Config-Load ([app-init.js](../public/js/app/app-init.js)) in Reihenfolge nach — **mit dem Zeitpunkt, zu dem es entstand** (`at`). Der Server übernimmt `at` nur als ISO-UTC, höchstens 7 Tage alt und nicht in der Zukunft ([lib/client-time.js](../lib/client-time.js)), sonst gilt die Ankunftszeit; online gesendete Events tragen kein `at`. Vor der Anmeldung wartet ein Offline-Event im Speicher und geht in den Puffer, sobald das Konto feststeht; der Puffer eines Kontos spielt nie unter einem anderen ab. Eine Server-Antwort (auch 4xx) räumt den Eintrag, ein Netzfehler hält den Rest zurück. **Why:** sonst fehlt Offline-Arbeit ganz in der Auswertung — eine Schreibsitzung ohne Netz hinterliess keine Editor-, Abschnitts- oder Werkzeug-Zeile. Server-Events (`card.open` über `/usage/track`, Jobs) puffert niemand: offline gibt es keine Jobs, und die Karten-Öffnung ist zugleich die «Zuletzt»-Liste. Gegated: [tests/unit/usage-event-queue.test.mjs](../tests/unit/usage-event-queue.test.mjs).
+
 ## Verweildauer
 
 Jede `durationSec` (Editor, Karte, Werkzeug, Abschnitt) misst **sichtbare** Zeit: die Uhr in `usage-sessions.js#visibleClock` steht, solange der Tab im Hintergrund liegt, und jede Sitzung ist auf 4 Stunden gedeckelt. **Why:** sonst zählt eine über Nacht offene Karte als zehn Stunden Nutzung. `pagehide` schliesst alle offenen Sitzungen ab, die Rückkehr aus dem bfcache beginnt neu. Die nativen Clients melden keine Verweildauer (Editor-Bundle, siehe Regeln).
@@ -69,7 +74,7 @@ Jede `durationSec` (Editor, Karte, Werkzeug, Abschnitt) misst **sichtbare** Zeit
 
 ## Reibung
 
-Vier Events zeigen, wo Arbeit fast oder ganz verloren ging: Konflikte beim Speichern (Server, darum auch die nativen Clients), gescheiterte Saves, das Nachsenden der Offline-Outbox und die Verwerfen-Rückfrage. Bewusst **nicht** erfasst: jedes Abbrechen eines `appConfirm` (Rauschen ohne Aussage); abgebrochene Jobs stehen in `job.finished`, Skriptfehler in `js_errors`.
+Vier Events zeigen, wo Arbeit fast oder ganz verloren ging: Konflikte beim Speichern (Server, darum auch die nativen Clients), gescheiterte Saves, das Nachsenden der Offline-Outbox und die Verwerfen-Rückfrage. Dazu stehen die Offline-Schreibsitzungen (`edit.offline`: Sitzungen, Zeichen, Minuten) im selben Block — keine Reibung im engen Sinn, aber dieselbe Frage: wie viel Arbeit lag nur im Browser? Bewusst **nicht** erfasst: jedes Abbrechen eines `appConfirm` (Rauschen ohne Aussage); abgebrochene Jobs stehen in `job.finished`, Skriptfehler in `js_errors`.
 
 ## Auswertung «Verhalten»
 

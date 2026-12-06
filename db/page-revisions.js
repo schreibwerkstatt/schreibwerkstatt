@@ -31,7 +31,7 @@ const { htmlToPlainText } = require('../lib/html-text');
 
 const VALID_SOURCES = new Set([
   'focus', 'main', 'book', 'chat-apply', 'lektorat-apply', 'review',
-  'import', 'conflict', 'macapp', 'split', 'restore',
+  'import', 'conflict', 'macapp', 'split', 'restore', 'offline',
 ]);
 
 // Deckel fuer den Namen einer angehefteten Revision.
@@ -143,6 +143,45 @@ function insert({ pageId, bookId, bodyHtml, source, userEmail = null, client = n
     created_at: typeof createdAt === 'string' && createdAt ? createdAt : null,
   });
   return result.lastInsertRowid;
+}
+
+const _neighborBeforeStmt = db.prepare(`
+  SELECT body_html FROM page_revisions
+   WHERE page_id = ? AND created_at <= ?
+   ORDER BY created_at DESC, id DESC LIMIT 1
+`);
+const _neighborAfterStmt = db.prepare(`
+  SELECT body_html FROM page_revisions
+   WHERE page_id = ? AND created_at > ?
+   ORDER BY created_at ASC, id ASC LIMIT 1
+`);
+const _offlineAtStmt = db.prepare(`
+  SELECT 1 FROM page_revisions WHERE page_id = ? AND source = 'offline' AND created_at = ? LIMIT 1
+`);
+
+// Offline-Zwischenstand (docs/revisionen.md → «Offline-Zwischenstände»):
+// rückdatiert auf `createdAt`, also zwischen bestehende Revisionen. Dedup darum
+// gegen BEIDE Nachbarn (der ältere ist der Stand vor dem Ausfall, der jüngere
+// oft schon der Save nach dem Wiederverbinden). Idempotent über (Seite,
+// Quelle, Zeitpunkt): ein nachgesendeter Satz nach verlorener Antwort legt
+// nichts doppelt an. Liefert die neue ID oder null.
+function insertOffline({ pageId, bookId, bodyHtml, userEmail = null, client = null, createdAt }) {
+  if (typeof createdAt !== 'string' || !createdAt) throw new Error('page-revisions.insertOffline: createdAt required');
+  if (!Number.isInteger(pageId) || pageId <= 0) throw new Error('page-revisions.insertOffline: pageId required');
+  if (!Number.isInteger(bookId) || bookId <= 0) throw new Error('page-revisions.insertOffline: bookId required');
+  if (typeof bodyHtml !== 'string') throw new Error('page-revisions.insertOffline: bodyHtml required');
+  if (_offlineAtStmt.get(pageId, createdAt)) return null;
+  const canon = canonicalHtml(bodyHtml);
+  for (const n of [_neighborBeforeStmt.get(pageId, createdAt), _neighborAfterStmt.get(pageId, createdAt)]) {
+    if (n && (n.body_html === bodyHtml || canonicalHtml(n.body_html) === canon)) return null;
+  }
+  const { chars, words, tok } = _statsFromHtml(bodyHtml);
+  return _insertStmt.run({
+    page_id: pageId, book_id: bookId, body_html: bodyHtml, chars, words, tok,
+    source: 'offline', user_email: userEmail,
+    client: typeof client === 'string' && client ? client.slice(0, 160) : null,
+    summary: null, created_at: createdAt,
+  }).lastInsertRowid;
 }
 
 const _listForPageStmt = db.prepare(`
@@ -305,6 +344,7 @@ function pruneTiered({ floor, now = null } = {}) {
 }
 
 module.exports = {
+  insertOffline,
   insert,
   listForPage,
   listForPageKeyset,

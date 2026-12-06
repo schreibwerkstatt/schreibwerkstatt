@@ -251,6 +251,19 @@ test('Baum mit 403 meldet offline-book-failed samt Status', async () => {
   assert.match(failed.syncId, /^5:\d+:\d+$/);
 });
 
+test('Sync-Auftrag ohne gültige Buch-ID wird ignoriert (kein /content/books//tree)', async () => {
+  const caches = makeCaches();
+  const posted = [];
+  const ctx = load({ caches, server: serverFor([{ id: 10, updated_at: 'a' }]), posted });
+  for (const bookId of ['', 'null', 0, 'abc']) {
+    const waits = [];
+    ctx.__swOffline.handleMessage({ data: { type: 'offline-book-sync', bookId, trigger: 'boot' }, waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+  }
+  assert.deepEqual(ctx.__fetched, []);
+  assert.deepEqual(posted, []);
+});
+
 test('Entfernen räumt die Abschnitte des Buchs', async () => {
   const caches = makeCaches();
   const ctx = load({ caches, server: serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'a' }]) });

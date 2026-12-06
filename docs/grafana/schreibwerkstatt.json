@@ -679,7 +679,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "expr": "sw_jobs_in_memory",
-          "legendFormat": "{{type}} / {{status}}",
+          "legendFormat": "{{status}}",
           "refId": "A"
         }
       ],
@@ -721,7 +721,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum by (type) (rate(sw_jobs_finished_total{status=\"completed\"}[$__rate_interval]))",
+          "expr": "sum by (type) (rate(sw_jobs_finished_total{status=\"done\"}[$__rate_interval]))",
           "legendFormat": "{{type}}",
           "refId": "A"
         }
@@ -764,12 +764,12 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum by (status) (rate(sw_jobs_finished_total{status!=\"completed\"}[$__rate_interval]))",
+          "expr": "sum by (status) (rate(sw_jobs_finished_total{status!=\"done\"}[$__rate_interval]))",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
       ],
-      "title": "Job-Fehler-Rate / s (status != completed)",
+      "title": "Job-Fehler-Rate / s (error + cancelled)",
       "type": "timeseries"
     },
     {

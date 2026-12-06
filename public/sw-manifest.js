@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "7e7fbcec3395dd65";
+self.__SHELL_BUILD = "27dafe81f8a778c1";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -978,6 +978,7 @@ self.__SHELL_MANIFEST = [
   "/js/repo/book-cache.js",
   "/js/repo/content.js",
   "/js/repo/ideen-queue.js",
+  "/js/repo/offline-revisions.js",
   "/js/repo/save-ids.js",
   "/js/repo/structure-queue.js",
   "/js/row-click.js",

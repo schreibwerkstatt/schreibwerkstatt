@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 10 · editorApi 1
+
+Abschnitts-Revisionen, nur additiv:
+
+- **`GET /content/pages/{id}/revisions`:** `source` kann neu `offline` sein — ein Zwischenstand, den der Notebook-Editor der Web-App während einer langen Offline-Schreibsitzung alle 15 min lokal gesichert und beim Wiederverbinden nachgereicht hat. Er ist auf seinen Entstehungszeitpunkt datiert und steht darum zwischen älteren Revisionen. Die Beschreibung nennt dazu `review` (übernommener Änderungsvorschlag), den der Server schon lieferte.
+
+**Clients dürfen:** `offline` beschriften (Web-App: «Offline»); unbekannte Werte weiter roh anzeigen. Die Route, über die die Web-App nachreicht (`POST /content/pages/{id}/offline-revisions`), ist kein Vertrag.
+
 ## api 9 · editorApi 1
 
 Synonyme, nur additiv:

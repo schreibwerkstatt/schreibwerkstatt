@@ -46,11 +46,20 @@ const NET_REQUIRED_TOAST_GAP_MS = 8000;
 
 export const offlineBooksKey = (email) => `offline_books_u:${email}`;
 
+// Gültige Buch-ID: positive Ganzzahl (als Zahl oder String). **Why:** der
+// nav-Store hält „kein Buch" als '' — der Start läuft vor der Buchwahl durch
+// `_noteBookOpenedForOffline`, und ein '' in der Automatik-Liste verdrängte ein
+// echtes Buch und liess den SW `/content/books//tree` (404) bei jedem Start
+// laden. Lesen filtert mit, damit ein gespeicherter Altbestand von selbst fällt.
+export function isBookId(id) {
+  return id != null && /^[1-9]\d*$/.test(String(id));
+}
+
 // Gepflegte Buch-IDs eines Kontos — immer als Strings, dedupliziert.
 export function readPinned(email) {
   if (!email) return [];
   const raw = lsGetJSON(offlineBooksKey(email), []);
-  return Array.isArray(raw) ? [...new Set(raw.map(String))] : [];
+  return Array.isArray(raw) ? [...new Set(raw.filter(isBookId).map(String))] : [];
 }
 
 export function writePinned(email, ids) {
@@ -65,7 +74,7 @@ export const offlineAutoKey = (email) => `offline_auto_u:${email}`;
 export const AUTO_OFFLINE_MAX = 2;
 
 function normIds(ids) {
-  return [...new Set((Array.isArray(ids) ? ids : []).filter((x) => x != null).map(String))].slice(0, AUTO_OFFLINE_MAX);
+  return [...new Set((Array.isArray(ids) ? ids : []).filter(isBookId).map(String))].slice(0, AUTO_OFFLINE_MAX);
 }
 
 // Automatik eines Kontos auf diesem Gerät: { enabled, bookIds } (neuestes
@@ -237,7 +246,7 @@ export const appOfflineBooksMethods = {
   // `AUTO_OFFLINE_MAX` fällt aus der Ablage, sofern es nicht angeheftet ist
   // (`_reconcileOfflineBooks`).
   _noteBookOpenedForOffline(bookId, { sync = true } = {}) {
-    if (bookId == null || !this._offlineUserReady) return;
+    if (!isBookId(bookId) || !this._offlineUserReady) return;
     const s = this.$store.session;
     const id = String(bookId);
     this._refreshOfflineIntent();

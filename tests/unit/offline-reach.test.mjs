@@ -66,6 +66,19 @@ test('readOfflineAuto: Default an, pro Konto getrennt', () => {
   assert.deepEqual(books.readOfflineAuto('c@x'), { enabled: true, bookIds: ['5'] });
 });
 
+test('Automatik-Liste nimmt nur Buch-IDs: leerer/kaputter Eintrag fällt beim Lesen', () => {
+  store.clear();
+  // Prod-Stand bis 2026-12: der leere Buch-Wert des nav-Stores ('') stand vorne
+  // in der Liste und verdrängte ein echtes Buch.
+  localStorage.setItem(books.offlineAutoKey('a@x'), JSON.stringify({ enabled: true, bookIds: ['', '7'] }));
+  assert.deepEqual(books.readOfflineAuto('a@x').bookIds, ['7']);
+  localStorage.setItem(books.offlineAutoKey('a@x'), JSON.stringify({ enabled: true, bookIds: ['null', 'NaN', '0', '-3', '12'] }));
+  assert.deepEqual(books.readOfflineAuto('a@x').bookIds, ['12']);
+  assert.deepEqual(books.noteAutoBook(['1'], ''), ['1']);
+  localStorage.setItem(books.offlineBooksKey('a@x'), JSON.stringify(['', '4']));
+  assert.deepEqual(books.readPinned('a@x'), ['4']);
+});
+
 // Root-Methoden gegen eine Attrappe: Store + SW-Controller, der Nachrichten mitschreibt.
 function fakeRoot({ pinned = [], auto = { enabled: true, bookIds: [] }, held = {} } = {}) {
   const posted = [];
@@ -129,6 +142,17 @@ test('Buchwechsel ohne Netz: voriges Buch bleibt bis zum nächsten Online-Sync',
   root._syncOfflineBooks();
   assert.deepEqual(posted.map((m) => [m.type, m.bookId]),
     [['offline-book-remove', '1'], ['offline-book-sync', '3'], ['offline-book-sync', '2']]);
+});
+
+test('Kein Buch gewählt (nav-Store hält \'\'): Automatik und SW-Ablage bleiben unberührt', () => {
+  store.clear();
+  // Boot: _initOfflineBooksForUser läuft vor der Buchwahl, der nav-Store
+  // liefert dann '' statt null.
+  const { root, posted } = fakeRoot({ auto: { enabled: true, bookIds: ['2', '1'] }, held: { 1: { at: 'x' }, 2: { at: 'x' } } });
+  root._noteBookOpenedForOffline('');
+  assert.deepEqual(root.$store.session.offlineAuto.bookIds, ['2', '1']);
+  assert.deepEqual(books.readOfflineAuto('a@x').bookIds, ['2', '1']);
+  assert.equal(posted.length, 0, 'weder geräumt noch gesynct');
 });
 
 test('Buchwechsel: angeheftetes Vorgängerbuch bleibt', () => {

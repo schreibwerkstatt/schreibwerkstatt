@@ -455,7 +455,8 @@
 
   function handleMessage(event) {
     const d = event.data || {};
-    if (d.type === 'offline-book-sync' && d.bookId != null) {
+    // Nur echte Buch-IDs: ein leerer Wert hiesse `/content/books//tree` (404).
+    if (d.type === 'offline-book-sync' && /^[1-9]\d*$/.test(String(d.bookId ?? ''))) {
       event.waitUntil(syncBook(d.bookId, d.trigger));
       return true;
     }

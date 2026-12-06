@@ -12,7 +12,8 @@
 // kennt die alte Seite dann schon nicht mehr.
 import { AUTOSAVE_KEY, DRAFT_DEBOUNCE_MS, createAutosaveTimers, createTimerBag, editorHost, isNoChange, stripLektoratMarks, writeDraft, writeNormalSnapshot } from './_shared.js';
 import { saveRetryDelay, wantsTimedRetry } from '../save-timing.js';
-import { onReconnect } from '../../../app/boot/reachability.js';
+import { isOffline, onReconnect } from '../../../app/boot/reachability.js';
+import { noteOfflineDraft } from '../../../repo/offline-revisions.js';
 
 // Lazy, weil dieses Modul keinen eigenen init-Hook hat und der Host beim ersten
 // Tastendruck sicher steht.
@@ -71,6 +72,10 @@ export const autosaveMethods = {
     // ab dem Betreten des Edit-Modus — sonst landet nach über einer Stunde
     // Schreiben ein F5 in der Leseansicht statt im Editor (notebook/storage.js).
     if (ok) writeNormalSnapshot(app.currentPage.id);
+    // Offline-Schreibsitzung: alle 15 min einen Zwischenstand für die
+    // Revisionsliste ablegen (repo/offline-revisions.js). Nur Notebook, nur
+    // wenn der Save wirklich am fehlenden Netz scheitert.
+    if (ok && app.saveOffline && !app.focusActive && isOffline()) noteOfflineDraft(app.currentPage.id, html);
   },
 
 

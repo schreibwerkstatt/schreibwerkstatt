@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 9 · editorApi 1",
+    "version": "api 10 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 9,
+    "x-api": 10,
     "x-editor-api": 1
   },
   "components": {
@@ -689,7 +689,7 @@
               "string",
               "null"
             ],
-            "description": "focus | main | book | chat-apply | lektorat-apply | import | conflict | macapp | split | restore. Unbekannter Wert → roh anzeigen."
+            "description": "focus | main | book | chat-apply | lektorat-apply | review | import | conflict | macapp | split | restore | offline. Unbekannter Wert → roh anzeigen."
           },
           "user_email": {
             "type": [

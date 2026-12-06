@@ -91,6 +91,10 @@ const FRICTION_KEYS = [
   ...SAVE_FAIL_REASONS.map(r => `saveFailed.${r}`),
   'outbox.synced', 'outbox.conflicts', 'outbox.dropped', 'outbox.stuck',
   'discard.keep', 'discard.discard',
+  // Offline geschrieben (`edit.offline`): Sitzungen, Zeichen-Zuwachs, Minuten.
+  // Keine Reibung im engen Sinn, aber dieselbe Frage: wie viel Arbeit lag nur
+  // im Browser?
+  'offline.sessions', 'offline.chars', 'offline.minutes',
 ];
 
 function friction(evts) {
@@ -114,6 +118,10 @@ function friction(evts) {
       }
     } else if (e.event === 'discard.prompt') {
       if (m.answer) hit(`discard.${m.answer}`, e.user_email);
+    } else if (e.event === 'edit.offline') {
+      hit('offline.sessions', e.user_email);
+      if (Number.isInteger(m.chars)) hit('offline.chars', e.user_email, m.chars);
+      if (Number.isInteger(m.durationSec)) hit('offline.minutes', e.user_email, Math.round(m.durationSec / 60));
     }
   }
   return [...acc.values()].map(r => ({ ...r, users: r.users.size }));

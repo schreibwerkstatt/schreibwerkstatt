@@ -30,6 +30,7 @@ router.param('book_id', bookParamHandler);
 require('./content/books').register(router);
 require('./content/chapters').register(router);
 require('./content/pages').register(router);
+require('./content/offline-revisions').register(router);
 require('./content/trash').register(router);
 require('./content/assets').register(router);
 

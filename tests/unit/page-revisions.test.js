@@ -540,3 +540,28 @@ test('page_revisions: Quelle restore ist gueltig', () => {
   _seedPage(927, 92701);
   assert.ok(pageRevisions.insert({ pageId: 92701, bookId: 927, bodyHtml: '<p>x</p>', source: 'restore' }));
 });
+
+test('page_revisions: insertOffline — rückdatiert, Dedup gegen Nachbarn, idempotent', () => {
+  upsertBookByName(907, 'Test-Buch Offline');
+  _seedPage(907, 90701, 'Offline');
+  const ins = (bodyHtml, source, createdAt) => pageRevisions.insert({ pageId: 90701, bookId: 907, bodyHtml, source, userEmail: 'a@x.test', createdAt });
+  ins('<p>Anfang</p>', 'main', '2026-11-20T13:04:03.000Z');
+  // Der Save nach dem Wiederverbinden ist schon da (jüngste Revision).
+  ins('<p>Anfang. Mitte. Ende.</p>', 'main', '2026-11-21T08:03:22.000Z');
+  const off = (bodyHtml, createdAt) => pageRevisions.insertOffline({ pageId: 90701, bookId: 907, bodyHtml, userEmail: 'a@x.test', client: 'web', createdAt });
+
+  assert.ok(off('<p>Anfang. Mitte.</p>', '2026-11-20T14:30:00.000Z'), 'Zwischenstand eingefügt');
+  // Gleicher Zeitpunkt nochmal (verlorene Antwort, Nachsenden) → nichts.
+  assert.equal(off('<p>Anfang. Mitte.</p>', '2026-11-20T14:30:00.000Z'), null);
+  // Gleich dem älteren Nachbarn bzw. dem jüngeren Nachbarn → nichts.
+  assert.equal(off('<p>Anfang</p>', '2026-11-20T14:00:00.000Z'), null);
+  assert.equal(off('<p>Anfang.  Mitte. Ende.</p>', '2026-11-21T07:00:00.000Z'), null);
+  assert.throws(() => off('<p>x</p>', null), /createdAt/);
+
+  const list = pageRevisions.listForPage(90701);
+  assert.deepEqual(list.map((r) => [r.source, r.created_at]), [
+    ['main', '2026-11-21T08:03:22.000Z'],
+    ['offline', '2026-11-20T14:30:00.000Z'],
+    ['main', '2026-11-20T13:04:03.000Z'],
+  ]);
+});

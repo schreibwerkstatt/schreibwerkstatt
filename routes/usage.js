@@ -10,7 +10,7 @@ const { db } = require('../db/schema');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { pageBookGuard } = require('../lib/page-guard');
 const { setContext } = require('../lib/log-context');
-const { isEvent, recordUsageEvent, SOURCES } = require('../lib/usage-events');
+const { isEvent, recordUsageEvent, clientEventTime, SOURCES } = require('../lib/usage-events');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -125,7 +125,8 @@ router.post('/event', jsonBody, (req, res) => {
     if (!guardBook(req, res, bookId, 'viewer')) return;
     setContext({ book: bookId });
   }
-  recordUsageEvent({ userEmail, event, bookId, meta: req.body?.meta });
+  // `at`: nur bei offline gepufferten Events (public/js/usage-event.js).
+  recordUsageEvent({ userEmail, event, bookId, meta: req.body?.meta, createdAt: clientEventTime(req.body?.at) });
   res.status(204).end();
 });
 

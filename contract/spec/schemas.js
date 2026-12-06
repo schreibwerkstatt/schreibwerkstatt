@@ -114,7 +114,7 @@ module.exports = {
   Revision: obj({
     id: int(), page_id: int(), book_id: int(),
     chars: nul(int()), words: nul(int()), tok: nul(int()),
-    source: nul(str('focus | main | book | chat-apply | lektorat-apply | import | conflict | macapp | split | restore. Unbekannter Wert → roh anzeigen.')),
+    source: nul(str('focus | main | book | chat-apply | lektorat-apply | review | import | conflict | macapp | split | restore | offline. Unbekannter Wert → roh anzeigen.')),
     user_email: nul(str()), client: nul(str('Client-Label (Browser/OS bzw. nativer Client).')),
     created_at: ts(), summary: nul(str('`baseline` = Stand vor dem ersten Save, `restored from #<id>`, `split → #<id>` / `split from #<id>`, `before split`.')),
     pinned: int('0/1: angeheftet, von der Retention ausgenommen.'), label: nul(str('Name einer angehefteten Revision.')),

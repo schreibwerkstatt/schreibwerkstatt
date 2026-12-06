@@ -1,0 +1,31 @@
+{
+  "version": "6.10.3",
+  "date": "2026-12-06",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Revisionen eines Abschnitts: Schreibst du lange ohne Netz, sichert die App alle 15 Minuten einen Zwischenstand. Beim Wiederverbinden erscheinen sie als «Offline» in der Liste, mit der Uhrzeit, zu der du sie geschrieben hast.",
+      "en": "Section revisions: if you write offline for a long time, the app saves an intermediate version every 15 minutes. Once you reconnect, they appear as “Offline” in the list, with the time you wrote them."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Admin, Nutzung, Reiter «Verhalten»: Offline geschriebene Sitzungen erscheinen mit Zeichen und Minuten. Was du ohne Netz tust, wird nachgereicht, statt in der Auswertung zu fehlen.",
+      "en": "Admin, usage, “Behavior” tab: writing sessions done offline now appear with characters and minutes. What you do without a connection is sent later instead of missing from the statistics."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor: Wie lange ein grosses Buch zum Öffnen braucht, wird jetzt protokolliert. So lassen sich langsame Ladezeiten gezielt verbessern.",
+      "en": "Book editor: how long a large book takes to open is now logged. This makes it possible to target slow loading times."
+    },
+    {
+      "kind": "behoben",
+      "de": "Zuletzt geöffnete Bücher offline halten: Manchmal blieb nur ein Buch statt zwei offline verfügbar, und das andere wurde beim nächsten Öffnen komplett neu geladen.",
+      "en": "Keeping recently opened books offline: sometimes only one book instead of two stayed available offline, and the other was reloaded completely the next time you opened it."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: Beim Ausblenden der Gliederung sprang das Layout kurz durcheinander, und die Kommentar-Leiste rutschte unter das Manuskript.",
+      "en": "Book editor: hiding the outline briefly scrambled the layout, and the comment rail slid below the manuscript."
+    }
+  ]
+}
