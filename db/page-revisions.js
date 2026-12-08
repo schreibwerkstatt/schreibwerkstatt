@@ -12,7 +12,7 @@
 // Retention: lib/cache-cleanup.js POLICIES ruft `pruneTiered()` taeglich.
 // Strategie: Grandfather-Father-Son (GFS).
 //   <=1 Tag:  alle behalten
-//   1-7 Tage:   1 pro Kalendertag  (aelteste)
+//   1-7 Tage:   1 pro Kalendertag  (aelteste; alle Grenzen in UTC)
 //   7-60 Tage:  1 pro ISO-Woche    (aelteste; Schluessel = Donnerstag der Woche)
 //   60-365 T:   1 pro Kalendermonat (aelteste)
 //   >1 Jahr:    1 pro Jahr         (aelteste)
@@ -23,6 +23,7 @@
 // Aelteste-pro-Bucket: User-Intuition "Stand vor ~1 Monat" trifft den
 // Bucket-Rand naeher als die juengste Rev des Buckets.
 
+const crypto = require('node:crypto');
 const { db } = require('./connection');
 require('./migrations');
 const { CHARS_PER_TOKEN } = require('../lib/ai');
@@ -88,6 +89,25 @@ function canonicalHtml(html) {
   return out.replace(/\u0000(\d+)\u0000/g, (_m, i) => pres[Number(i)]);
 }
 
+// Gleich im Sinne des Dedup: byte-gleich oder kanonisch gleich.
+function sameContent(a, b) {
+  return a === b || canonicalHtml(a) === canonicalHtml(b);
+}
+
+// Hash der kanonischen Form, gespeichert in `canon_hash` (Migration 380): der
+// Dedup vergleicht zwei Hashes statt bei jedem Save den juengsten Body zu
+// lesen und zu kanonisieren. Kein Sicherheits-Hash — nur Gleichheit.
+function canonHash(html) {
+  return crypto.createHash('sha1').update(canonicalHtml(html)).digest('hex');
+}
+
+// Hash einer gespeicherten Zeile; Alt-Zeilen ohne Hash rechnen aus dem Body.
+function _rowHash(row) {
+  if (!row) return null;
+  if (row.canon_hash) return row.canon_hash;
+  return canonHash(_bodyStmt.get(row.id)?.body_html || '');
+}
+
 function _statsFromHtml(html) {
   const text = htmlToPlainText(html);
   const chars = text.length;
@@ -99,14 +119,16 @@ function _statsFromHtml(html) {
 const _insertStmt = db.prepare(`
   INSERT INTO page_revisions
     (page_id, book_id, body_html, chars, words, tok,
-     source, user_email, client, summary, created_at)
+     source, user_email, client, summary, canon_hash, created_at)
   VALUES
     (@page_id, @book_id, @body_html, @chars, @words, @tok,
-     @source, @user_email, @client, @summary, COALESCE(@created_at, ${NOW_ISO_SQL}))
+     @source, @user_email, @client, @summary, @canon_hash, COALESCE(@created_at, ${NOW_ISO_SQL}))
 `);
 
-const _lastBodyStmt = db.prepare(`
-  SELECT body_html
+const _bodyStmt = db.prepare('SELECT body_html FROM page_revisions WHERE id = ?');
+
+const _lastStmt = db.prepare(`
+  SELECT id, canon_hash
     FROM page_revisions
    WHERE page_id = ?
    ORDER BY created_at DESC, id DESC
@@ -125,11 +147,8 @@ function insert({ pageId, bookId, bodyHtml, source, userEmail = null, client = n
   if (!Number.isInteger(bookId) || bookId <= 0) throw new Error('page-revisions.insert: bookId required');
   if (typeof bodyHtml !== 'string') throw new Error('page-revisions.insert: bodyHtml required');
   if (!VALID_SOURCES.has(source)) throw new Error(`page-revisions.insert: invalid source "${source}"`);
-  const last = _lastBodyStmt.get(pageId);
-  if (last) {
-    if (last.body_html === bodyHtml) return null;
-    if (canonicalHtml(last.body_html) === canonicalHtml(bodyHtml)) return null;
-  }
+  const hash = canonHash(bodyHtml);
+  if (_rowHash(_lastStmt.get(pageId)) === hash) return null;
   const { chars, words, tok } = _statsFromHtml(bodyHtml);
   const result = _insertStmt.run({
     page_id: pageId,
@@ -140,18 +159,19 @@ function insert({ pageId, bookId, bodyHtml, source, userEmail = null, client = n
     user_email: userEmail,
     client: typeof client === 'string' && client ? client.slice(0, 160) : null,
     summary,
+    canon_hash: hash,
     created_at: typeof createdAt === 'string' && createdAt ? createdAt : null,
   });
   return result.lastInsertRowid;
 }
 
 const _neighborBeforeStmt = db.prepare(`
-  SELECT body_html FROM page_revisions
+  SELECT id, canon_hash FROM page_revisions
    WHERE page_id = ? AND created_at <= ?
    ORDER BY created_at DESC, id DESC LIMIT 1
 `);
 const _neighborAfterStmt = db.prepare(`
-  SELECT body_html FROM page_revisions
+  SELECT id, canon_hash FROM page_revisions
    WHERE page_id = ? AND created_at > ?
    ORDER BY created_at ASC, id ASC LIMIT 1
 `);
@@ -171,16 +191,16 @@ function insertOffline({ pageId, bookId, bodyHtml, userEmail = null, client = nu
   if (!Number.isInteger(bookId) || bookId <= 0) throw new Error('page-revisions.insertOffline: bookId required');
   if (typeof bodyHtml !== 'string') throw new Error('page-revisions.insertOffline: bodyHtml required');
   if (_offlineAtStmt.get(pageId, createdAt)) return null;
-  const canon = canonicalHtml(bodyHtml);
+  const hash = canonHash(bodyHtml);
   for (const n of [_neighborBeforeStmt.get(pageId, createdAt), _neighborAfterStmt.get(pageId, createdAt)]) {
-    if (n && (n.body_html === bodyHtml || canonicalHtml(n.body_html) === canon)) return null;
+    if (n && _rowHash(n) === hash) return null;
   }
   const { chars, words, tok } = _statsFromHtml(bodyHtml);
   return _insertStmt.run({
     page_id: pageId, book_id: bookId, body_html: bodyHtml, chars, words, tok,
     source: 'offline', user_email: userEmail,
     client: typeof client === 'string' && client ? client.slice(0, 160) : null,
-    summary: null, created_at: createdAt,
+    summary: null, canon_hash: hash, created_at: createdAt,
   }).lastInsertRowid;
 }
 
@@ -255,6 +275,22 @@ const _prevStmt = db.prepare(`
 function prevOf(rev) {
   if (!rev?.id || !rev.created_at) return null;
   return _prevStmt.get({ page_id: rev.page_id, created_at: rev.created_at, id: rev.id }) || null;
+}
+
+const _nextStmt = db.prepare(`
+  SELECT ${_META_COLS}
+    FROM page_revisions
+   WHERE page_id = @page_id
+     AND (created_at > @created_at
+          OR (created_at = @created_at AND id > @id))
+   ORDER BY created_at ASC, id ASC
+   LIMIT 1
+`);
+
+// Unmittelbare Nachfolgerin (Meta, ohne Body) — Gegenstueck zu `prevOf`.
+function nextOf(rev) {
+  if (!rev?.id || !rev.created_at) return null;
+  return _nextStmt.get({ page_id: rev.page_id, created_at: rev.created_at, id: rev.id }) || null;
 }
 
 const _countStmt = db.prepare('SELECT COUNT(*) AS n FROM page_revisions WHERE page_id = ?');
@@ -350,12 +386,15 @@ module.exports = {
   listForPageKeyset,
   get,
   prevOf,
+  nextOf,
   countForPage,
   hasAny,
   listPinned,
   setPin,
   pruneTiered,
   canonicalHtml,
+  canonHash,
+  sameContent,
   VALID_SOURCES,
   LABEL_MAX,
 };

@@ -32,8 +32,10 @@
   .plot-beat-move-thread { flex: 1 1 8rem; min-width: 0; }
 
   /* ── Dichte „nur Titel": nur die Kopfzeile der Beat-Karte ───────────────── */
-  .plot--compact .plot-beat-view > :not(.plot-beat-head) { display: none; }
-  .plot--compact .plot-beat { padding-block: var(--space-xs); }
+  /* An der Karte selbst, nicht am Board-Vorfahren: der Zieh-Klon hängt im
+     <body> (fallbackOnBody) und soll ebenfalls nur den Titel zeigen. */
+  .plot-beat--compact .plot-beat-view > :not(.plot-beat-head) { display: none; }
+  .plot-beat.plot-beat--compact { padding-block: var(--space-xs); }
 
   /* ── Eingeklappter Akt ──────────────────────────────────────────────────── */
   /* Flach: schmale Spalte, nur die Kopfzeile (Titel einzeilig gekürzt). */

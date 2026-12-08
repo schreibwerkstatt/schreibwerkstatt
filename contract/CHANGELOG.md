@@ -2,6 +2,14 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 11 · editorApi 1
+
+Abschnitts-Revisionen, nur additiv:
+
+- **`POST /content/pages/{id}/revisions/{rev}/restore`:** Entspricht die Fassung schon dem gespeicherten Stand (gleich bis auf Block-IDs, Attribut-Reihenfolge und Whitespace), schreibt der Server nichts und antwortet `200` mit `unchanged: true`; `page` ist dann der unveränderte Stand (gleiches `updated_at`). Sonst fehlt das Feld, die Antwort bleibt wie bisher.
+
+**Clients dürfen:** bei `unchanged: true` «bereits aktueller Stand» melden statt «wiederhergestellt»; ohne Auswertung bleibt alles korrekt, der Abschnitt ist ja unverändert.
+
 ## api 10 · editorApi 1
 
 Abschnitts-Revisionen, nur additiv:

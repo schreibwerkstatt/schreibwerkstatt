@@ -109,9 +109,19 @@ function _sendSanitizeFailed(res, e) {
   return true;
 }
 
+
+// `no_change` ist ein internes Signal des Content-Stores (der eingeschickte
+// Body war identisch mit dem gespeicherten) — kein Vertragsfeld. Vor der
+// Antwort entfernen, damit es kein Client sieht.
+function _publicPayload(saved) {
+  if (!saved || typeof saved !== 'object' || !('no_change' in saved)) return saved;
+  const { no_change, ...rest } = saved;
+  return rest;
+}
+
 module.exports = {
   jsonBody, NAME_MAX, UUID_RE, REVALIDATE_CACHE_CONTROL, _validDeviceId, _logToken, _logStamp,
   _saveSuffix,
   _clientLabel, _deviceTokenLabel,
-  _guardPage, _guardChapter, _fail, _sendSanitizeFailed,
+  _guardPage, _guardChapter, _fail, _sendSanitizeFailed, _publicPayload,
 };

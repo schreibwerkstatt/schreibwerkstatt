@@ -111,56 +111,6 @@
             <span class="card-form-hint" x-text="$app.t('admin.profiles.keyHelp')"></span>
           </label>
 
-          <label class="card-form-row" x-show="adminProfilesForm.provider === 'openai-compat'">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.cloudModel')"></span>
-            <div x-data="combobox($app.t('admin.settings.label.cloudModel'))"
-                 x-modelable="value" x-model="adminProfilesForm.cloud"
-                 x-effect="options = [
-                   { value: '',     label: $app.t('admin.profiles.inherited') },
-                   { value: 'true',  label: $app.t('admin.profiles.cloudOn') },
-                   { value: 'false', label: $app.t('admin.profiles.cloudOff') },
-                 ]"></div>
-            <span class="card-form-hint" x-text="$app.t('admin.settings.help.cloudOpenaiCompat')"></span>
-          </label>
-
-          <label class="card-form-row">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.contextWindow')"></span>
-            <input type="text" x-data="numInput({ integer: true, min: 2048, max: 2000000 })"
-                   x-modelable="value" x-model="adminProfilesForm.context_window"
-                   :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
-            <span class="card-form-hint" x-text="adminProfilesGlobalHint('context_window')"></span>
-          </label>
-
-          <label class="card-form-row">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.maxTokensOut')"></span>
-            <input type="text" x-data="numInput({ integer: true, min: 512, max: 200000 })"
-                   x-modelable="value" x-model="adminProfilesForm.max_tokens_out"
-                   :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
-            <span class="card-form-hint" x-text="adminProfilesGlobalHint('max_tokens_out')"></span>
-          </label>
-
-          <label class="card-form-row" x-show="adminProfilesForm.provider !== 'claude'">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.temperature')"></span>
-            <input type="text" x-data="numInput({ step: 0.01, decimals: 2, min: 0, max: 2 })"
-                   x-modelable="value" x-model="adminProfilesForm.temperature"
-                   :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
-          </label>
-
-          <label class="card-form-row" x-show="adminProfilesForm.provider !== 'claude'">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.repeatPenalty')"></span>
-            <input type="text" x-data="numInput({ step: 0.05, decimals: 2, min: 1, max: 2 })"
-                   x-modelable="value" x-model="adminProfilesForm.repeat_penalty"
-                   :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
-          </label>
-
-          <label class="card-form-row" x-show="adminProfilesForm.provider === 'openai-compat'">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.maxParallel')"></span>
-            <input type="text" x-data="numInput({ integer: true, min: 1, max: 16 })"
-                   x-modelable="value" x-model="adminProfilesForm.max_parallel"
-                   :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
-            <span class="card-form-hint" x-text="$app.t('admin.profiles.maxParallelHelp')"></span>
-          </label>
-
           <label class="card-form-row" x-show="adminProfilesForm.provider !== 'claude'">
             <span class="card-form-label" x-text="$app.t('admin.settings.label.aiThink')"></span>
             <div x-data="combobox($app.t('admin.settings.label.aiThink'))"
@@ -171,6 +121,72 @@
                    { value: 'false', label: $app.t('admin.profiles.thinkOff') },
                  ]"></div>
           </label>
+
+          <!-- Überschreibungen globaler Werte: eingeklappt, Badge zählt gesetzte Felder. -->
+          <div x-data="collapsible()" class="admin-settings-advanced">
+            <button type="button" class="collapsible-toggle" x-bind="trigger">
+              <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+              <span x-text="$app.t('admin.profiles.overridesTitle')"></span>
+              <span class="badge badge-info admin-settings-active-badge" x-show="adminProfilesOverrideCount() > 0"
+                    x-text="$app.t('admin.settings.claude.overridesActive', { n: adminProfilesOverrideCount() })"></span>
+            </button>
+            <div x-bind="panel" x-cloak>
+              <div class="admin-settings-fold-body">
+                <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.profiles.overridesIntro')"></small>
+                <label class="card-form-row">
+                  <span class="card-form-label" x-text="$app.t('admin.settings.label.contextWindow')"></span>
+                  <input type="text" x-data="numInput({ integer: true, min: 2048, max: 2000000 })"
+                         x-modelable="value" x-model="adminProfilesForm.context_window"
+                         :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                  <span class="card-form-hint" x-text="adminProfilesGlobalHint('context_window')"></span>
+                </label>
+
+                <label class="card-form-row">
+                  <span class="card-form-label" x-text="$app.t('admin.settings.label.maxTokensOut')"></span>
+                  <input type="text" x-data="numInput({ integer: true, min: 512, max: 200000 })"
+                         x-modelable="value" x-model="adminProfilesForm.max_tokens_out"
+                         :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                  <span class="card-form-hint" x-text="adminProfilesGlobalHint('max_tokens_out')"></span>
+                </label>
+
+                <label class="card-form-row" x-show="adminProfilesForm.provider === 'openai-compat'">
+                  <span class="card-form-label" x-text="$app.t('admin.settings.label.cloudModel')"></span>
+                  <div x-data="combobox($app.t('admin.settings.label.cloudModel'))"
+                       x-modelable="value" x-model="adminProfilesForm.cloud"
+                       x-effect="options = [
+                         { value: '',     label: $app.t('admin.profiles.inherited') },
+                         { value: 'true',  label: $app.t('admin.profiles.cloudOn') },
+                         { value: 'false', label: $app.t('admin.profiles.cloudOff') },
+                       ]"></div>
+                  <span class="card-form-hint" x-text="$app.t('admin.settings.help.cloudOpenaiCompat')"></span>
+                </label>
+
+                <label class="card-form-row" x-show="adminProfilesForm.provider === 'openai-compat'">
+                  <span class="card-form-label" x-text="$app.t('admin.settings.label.maxParallel')"></span>
+                  <input type="text" x-data="numInput({ integer: true, min: 1, max: 16 })"
+                         x-modelable="value" x-model="adminProfilesForm.max_parallel"
+                         :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                  <span class="card-form-hint" x-text="$app.t('admin.profiles.maxParallelHelp')"></span>
+                </label>
+
+                <label class="card-form-row" x-show="adminProfilesForm.provider !== 'claude'">
+                  <span class="card-form-label" x-text="$app.t('admin.settings.label.temperature')"></span>
+                  <input type="text" x-data="numInput({ step: 0.01, decimals: 2, min: 0, max: 2 })"
+                         x-modelable="value" x-model="adminProfilesForm.temperature"
+                         :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                </label>
+
+                <label class="card-form-row" x-show="adminProfilesForm.provider !== 'claude'">
+                  <span class="card-form-label" x-text="$app.t('admin.settings.label.repeatPenalty')"></span>
+                  <input type="text" x-data="numInput({ step: 0.05, decimals: 2, min: 1, max: 2 })"
+                         x-modelable="value" x-model="adminProfilesForm.repeat_penalty"
+                         :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- @include admin-settings-profile-tiers -->
 
           <label class="card-form-row">
             <span class="card-form-label" x-text="$app.t('admin.profiles.field.notes')"></span>

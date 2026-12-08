@@ -1,0 +1,40 @@
+        <!-- Modellstufen (OpenAI-kompatibel): Felder je Stufe + Zuordnung Job → Stufe.
+             Katalog und Feldliste: lib/ai/job-tiers.js, Auflösung: routes/jobs/shared/model-tier.js.
+             «Stark» sind die Werte oben; jedes Feld einer Stufe leer/0/«wie oben» = globaler Wert. -->
+        <h4 class="admin-settings-subheading"><span x-text="$app.t('admin.settings.claude.tiersTitle')"></span></h4>
+        <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.openaiCompat.tiersIntro')"></small>
+        <template x-for="tier in adminTierList()" :key="tier">
+          <div x-data="collapsible()" class="admin-settings-advanced admin-tier" :data-tier="tier">
+            <button type="button" class="collapsible-toggle" x-bind="trigger">
+              <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+              <span class="admin-tier-name" x-text="$app.t('admin.settings.jobTier.tier.' + tier)"></span>
+              <span class="badge badge-info admin-settings-active-badge" x-text="adminTierModelLabel(tier, 'openai-compat')"></span>
+              <span class="admin-tier-count" x-text="$app.tn('admin.settings.claude.tierJobCount', adminTierJobCount(tier, 'openai-compat'))"></span>
+            </button>
+            <div x-bind="panel" x-cloak>
+              <template x-if="tier === 'strong'">
+                <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.openaiCompat.tierStrongNote')"></small>
+              </template>
+              <template x-if="tier !== 'strong'">
+                <div class="admin-settings-fold-body">
+                  <div x-data="settingField({ k: 'ai.openai-compat.model.tier.' + tier, label: 'admin.settings.label.tierModel', help: 'admin.settings.help.ocTierModel', models: { target: 'openai-compat', hostKey: 'ai.openai-compat.host' } })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.context_window.tier.' + tier, type: 'num', label: 'admin.settings.label.contextWindow', num: { integer: true, min: 0, max: 2000000 }, help: 'admin.settings.help.ocTierContextWindow' })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.max_tokens_out.tier.' + tier, type: 'num', label: 'admin.settings.label.maxTokensOut', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.ocTierMaxTokensOut' })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.timeout_ms.tier.' + tier, type: 'num', label: 'admin.settings.label.aiTimeoutMs', num: { integer: true, min: 0, max: 3600000 }, help: 'admin.settings.help.ocTierTimeoutMs' })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.think.tier.' + tier, type: 'select', label: 'admin.settings.label.tierThink', help: 'admin.settings.help.ocTierThink', opts: [
+                         { value: 'inherit', labelKey: 'admin.settings.option.tierThinkInherit' },
+                         { value: 'on', labelKey: 'admin.settings.option.tierThinkOn' },
+                         { value: 'off', labelKey: 'admin.settings.option.tierThinkOff' },
+                       ] })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.reasoning_budget.tier.' + tier, type: 'num', label: 'admin.settings.label.reasoningBudget', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.ocTierReasoningBudget' })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.think_budget.tier.' + tier, type: 'num', label: 'admin.settings.label.thinkBudget', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.ocTierThinkBudget' })"></div>
+                  <div x-data="settingField({ k: 'ai.openai-compat.think_temperature.tier.' + tier, type: 'num', label: 'admin.settings.label.thinkTemperature', num: { step: 0.05, decimals: 2, min: 0, max: 2 }, help: 'admin.settings.help.ocTierThinkTemperature' })"></div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <div x-data="{ tierProvider: 'openai-compat' }">
+          <!-- @include admin-settings-job-tiers -->
+        </div>

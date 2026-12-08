@@ -30,9 +30,7 @@ const { escapeRe } = require('./names');
 
 const ESZETT = /ß/;
 
-function swissSpelling(text) {
-  return String(text).replace(/ß/g, 'ss');
-}
+const { swissSpelling } = require('../../../../lib/swiss-spelling');
 
 // Bewusst eng: Bewertung + Vorschlag in einem Zug, wie ihn eine übernommene
 // Lektoratsbemerkung hinterlässt.

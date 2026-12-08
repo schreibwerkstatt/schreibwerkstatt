@@ -197,15 +197,10 @@ function createJob(type, bookId, userEmail, label, labelParams = null, dedupId =
     // der Kostenrechnung. Ohne Aufloesung verbucht ein Profil-Lauf unter fremdem Tarif.
     provider = resolveProvider({ userEmail: userEmail || null });
     model = _modelName(provider);
-    // Claude: Modell der Stufe des Jobs (shared/model-tier.js) — job_runs.model muss das
-    // TATSÄCHLICH genutzte Modell spiegeln, sonst verbucht das Kosten-Tracking z.B. einen
-    // Haiku-Lauf zum Opus-Tarif. openai-compat: eigener Komplett-Override.
-    if (provider === 'claude') {
-      model = require('./model-tier').tierModel(type, provider, { userEmail: userEmail || null });
-    } else if (provider === 'openai-compat' && (type === 'komplett-analyse' || type === 'kontinuitaet')) {
-      const overrideModel = String(appSettings.get('ai.openai-compat.model.komplett') || '').trim();
-      if (overrideModel) model = overrideModel;
-    }
+    // Modell der Stufe des Jobs (shared/model-tier.js, Claude und openai-compat) —
+    // job_runs.model muss das TATSÄCHLICH genutzte Modell spiegeln, sonst verbucht das
+    // Kosten-Tracking z.B. einen Haiku-Lauf zum Opus-Tarif.
+    model = require('./model-tier').tierModel(type, provider, { userEmail: userEmail || null });
   }
   jobs.set(id, {
     id, type, bookId: String(bookId), dedupId: dedupValue, userEmail: userEmail || null,

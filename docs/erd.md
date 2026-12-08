@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 378, 201 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 380, 201 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -424,6 +424,7 @@ erDiagram
     TEXT    summary
     INTEGER pinned        "0/1, angeheftet = von der Retention ausgenommen"
     TEXT    label         "Name einer angehefteten Revision"
+    TEXT    canon_hash    "SHA-1 der kanonischen Form (Dedup); Alt-Zeilen NULL"
   }
   page_images {
     INTEGER id          PK
@@ -2044,6 +2045,7 @@ erDiagram
     REAL    repeat_penalty "NULL = global"
     INTEGER think          "0|1|NULL = global"
     INTEGER max_parallel   "NULL = global; eigener Semaphore-Bucket je Profil"
+    TEXT    tiers_json     "Modellstufen eines openai-compat-Profils (JSON je Stufe, db/ai-profiles.js#normalizeTiers); NULL = Instanz-Stufen"
     TEXT    notes
     TEXT    created_by     FK "app_users(email) ON DELETE SET NULL"
     TEXT    owner_email    FK "app_users(email) ON DELETE CASCADE; UNIQUE; NULL = Admin-Profil, sonst eigener Zugang des Kontos"

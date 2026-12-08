@@ -19,10 +19,13 @@ const ai = require('../../lib/ai');
 // Mock VOR dem Require des Jobs: page-chat.js destrukturiert callAIChat beim Laden.
 const aiCalls = [];
 let nextReply = () => JSON.stringify({ antwort: 'ok', vorschlaege: [], titel_varianten: [] });
+// Einmal-Überschreibung des Ergebnisses (z.B. truncated) — der Job hält die Mock-Funktion selbst.
+let nextResult = null;
 ai.callAIChat = async (messages, system) => {
   aiCalls.push({ messages: structuredClone(messages), system });
   const text = nextReply();
-  return { text, truncated: false, tokensIn: 10, tokensOut: 5, provider: 'claude', model: 'test', genDurationMs: 5 };
+  const over = nextResult; nextResult = null;
+  return { text, truncated: false, tokensIn: 10, tokensOut: 5, provider: 'claude', model: 'test', genDurationMs: 5, ...over };
 };
 
 const { _parseChatResponse, _sanitizeVorschlaege, _sanitizeTitelVarianten } = require('../../routes/jobs/chat/shared');
@@ -461,4 +464,51 @@ test('_handleChatPost: retry_of auf eine schon beantwortete Frage → neuer Kont
   await post(sid, { contextFn: () => ({ research_context: { kind: 'page', id: 2 } }) }, { retry_of: q });
   const last = db.prepare(`SELECT context_info FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1`).get(sid);
   assert.deepEqual(JSON.parse(last.context_info).research_context, { kind: 'page', id: 2 });
+});
+
+test('pageChatPreflight: rechnet mit der Modellstufe des Jobs `chat`, nicht mit dem globalen Modell', async () => {
+  const appSettings = require('../../lib/app-settings');
+  const { pageChatPreflight, _jobContextConfig } = require('../../routes/jobs/chat/page-chat');
+  const { getContextConfigFor, resolveProvider } = require('../../lib/ai');
+  const { getContext } = require('../../lib/log-context');
+  const prevTier = appSettings.get('ai.claude.tier.job.chat');
+  const prevWin = appSettings.get('ai.claude.context_window.tier.light');
+  try {
+    appSettings.set('ai.claude.tier.job.chat', 'light');
+    appSettings.set('ai.claude.context_window.tier.light', 40000);
+    const globalMax = pageChatBudget(getContextConfigFor(resolveProvider({ userEmail: USER }))).pageMax;
+    const tierMax = pageChatBudget(_jobContextConfig(USER)).pageMax;
+    assert.ok(tierMax < globalMax, `Stufe (${tierMax}) kleiner als global (${globalMax})`);
+    assert.equal(getContext().aiJob, undefined, 'kein Stufen-Bag bleibt am Aufrufer hängen');
+    const pid = 82099;
+    db.prepare(`INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'Mittel', ?, datetime('now'))`)
+      .run(pid, OWNED_BOOK, '<p>' + 'Wort '.repeat(Math.ceil(tierMax / 5) + 100) + '</p>');
+    const block = await pageChatPreflight({ page_id: pid, book_id: OWNED_BOOK }, USER);
+    assert.equal(block?.status, 422, 'passt global, aber nicht in die Stufe des Jobs');
+    assert.equal(block.params.max, tierMax);
+  } finally {
+    appSettings.set('ai.claude.tier.job.chat', prevTier);
+    appSettings.set('ai.claude.context_window.tier.light', prevWin);
+  }
+});
+
+test('runChatJob: abgeschnittene Antwort → Job-Fehler, Verbrauch trotzdem im Kosten-Ledger', async () => {
+  const sid = newSession();
+  nextResult = { text: '{"antwort":"hal', truncated: true, tokensIn: 1234, tokensOut: 99 };
+  {
+    const before = db.prepare(`SELECT COUNT(*) AS n FROM ai_cost_ledger WHERE type = 'page' AND tokens_in = 1234`).get().n;
+    const job = await runJob(sid, 'Frage, die abgeschnitten wird');
+    assert.equal(job.status, 'error');
+    const after = db.prepare(`SELECT COUNT(*) AS n FROM ai_cost_ledger WHERE type = 'page' AND tokens_in = 1234`).get().n;
+    assert.equal(after, before + 1);
+  }
+});
+
+test('runChatJob: Session einer anderen Art → sessionNotFound, kein KI-Call', async () => {
+  const sid = db.prepare(`INSERT INTO chat_sessions (book_id, page_id, kind, user_email, title, created_at, last_message_at)
+                          VALUES (?, NULL, 'book', ?, 'B', datetime('now'), datetime('now'))`).run(BOOK, USER).lastInsertRowid;
+  const n = aiCalls.length;
+  const job = await runJob(sid, 'Frage');
+  assert.equal(job.status, 'error');
+  assert.equal(aiCalls.length, n);
 });

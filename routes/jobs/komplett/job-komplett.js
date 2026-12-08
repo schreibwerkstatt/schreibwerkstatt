@@ -26,6 +26,7 @@ const {
   summarizeCostByPhase, formatCostByPhase,
 } = require('../shared');
 const { makeKomplettCall } = require('./call');
+const { useSwissSpelling, swissSpellingDeep } = require('../../../lib/swiss-spelling');
 const { prepareBookText } = require('./book-text');
 const { providerClass, maxParallelCalls, resolveProvider } = require('../../../lib/ai');
 const contentStore = require('../../../lib/content-store');
@@ -53,7 +54,7 @@ const { consolidationFlags } = require('./signatures');
 const {
   buildExtractTier, resolveExtractLimits, resolveExtractFlags, extractCacheVersions,
 } = require('./extract-plan');
-const { loadKatalogAnker } = require('./katalog-anker');
+const { loadKatalogAnker, sanitizeAnker } = require('./katalog-anker');
 
 // Beziehungsprüfung über den fertigen Katalog (finetune-export/lib/relation-check.js):
 // nur Hinweis, korrigiert wird nichts. Die Liste zeigt die Figuren-Karte.
@@ -129,7 +130,9 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
   const gapTier = relabel(extractTier, COST_LABEL.extractGap);
   const coverageTier = relabel(extractTier, COST_LABEL.coverage);
   // Geteilter Buch-Präfix → kein Schema (Cache-Regel, siehe ./call.js).
-  const call = makeKomplettCall(effectiveProvider);
+  // Schweizer Schreibung der KI-Antworten: gesetzt, sobald der Buchtext geladen ist.
+  const spelling = { swiss: false };
+  const call = makeKomplettCall(effectiveProvider, { spelling });
   // Grenzen (gegen das Output-Cap der Pipeline) und Extraktions-Schwelle: ./extract-plan.js.
   const { singlePassLimit, perChunkLimit, extractCapChars, extractSinglePassLimit } =
     resolveExtractLimits(effectiveProvider);
@@ -173,6 +176,11 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
     // Phase 3b übersprungen, die UI blendet den entsprechenden Eintrag aus. Kennzahl ist die
     // EXTRAKTIONS-Schwelle (sie bestimmt chapterFiguren.length > 1 → ob P2/P3/P3b laufen),
     // nicht die Kontinuitäts-Schwelle.
+    {
+      const { language, region } = getBookSettings(bookIdInt, email);
+      spelling.swiss = useSwissSpelling({ language, region, text: fullBookText });
+      if (spelling.swiss) log.info('Schweizer Buch ohne ß im Text – KI-Antworten werden auf ss umgeschrieben.');
+    }
     const passMode = totalChars <= extractSinglePassLimit ? 'single' : 'multi';
     updateJob(jobId, { passMode });
 
@@ -222,6 +230,15 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
       ? restorePhase1FromCheckpoint(cp, tok, log, jobId)
       : await runPhase1(ctx);
     const { chapterFiguren, chapterOrte, chapterSongs, chapterFakten, chapterSzenen, chapterAssignments } = p1;
+    // Cache-HITs und Checkpoint stammen evtl. aus einem Lauf vor der Umschreibung.
+    if (spelling.swiss) swissSpellingDeep(p1);
+    // Erfundene Katalog-Anker vor jedem Dedup entfernen (./katalog-anker.js#sanitizeAnker).
+    {
+      let fig = 0, ort = 0;
+      for (const c of chapterFiguren || []) fig += sanitizeAnker(c.figuren, { prefix: 'K', validIds: katalogAnker?.figIds });
+      for (const c of chapterOrte || []) ort += sanitizeAnker(c.orte, { prefix: 'O', validIds: katalogAnker?.ortIds });
+      if (fig || ort) log.info(`Katalog-Anker verworfen (unbekannte ID): ${fig} Figuren, ${ort} Orte.`);
+    }
     pt.mark('P1 Extraktion');
 
     // ── F5: Konsolidierungs-Checkpoint (Short-Circuit von P2–P8) ─────────────

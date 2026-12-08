@@ -217,7 +217,34 @@ function applyChatEffort(provider, settingKey) {
   return effort;
 }
 
+// Statuszeile einer Phase (Werkzeug-Runde, Synthese) samt Denkphase. Ein denkendes
+// Modell schweigt minutenlang, ohne eigenen Status stünde die Zeile auf der Runde.
+// `set` setzt den Status der Phase vor dem Call; `apply` ergänzt die Updates eines
+// onProgress um den Denk-Status (`thinking`) bzw. nimmt ihn beim ersten Output
+// (Text oder Werkzeug-Argumente, `chars > 0`) zurück.
+function makePhaseStatus(update) {
+  let phase = null;
+  let thinkingShown = false;
+  return {
+    set(base, thinking) {
+      phase = { base, thinking };
+      thinkingShown = false;
+      update(base);
+    },
+    apply(updates, { chars, thinking }) {
+      if (thinking && !thinkingShown && phase) {
+        thinkingShown = true;
+        Object.assign(updates, phase.thinking);
+      } else if (thinkingShown && chars > 0) {
+        thinkingShown = false;
+        Object.assign(updates, { statusText: phase.base.statusText, statusParams: phase.base.statusParams });
+      }
+      return updates;
+    },
+  };
+}
+
 module.exports = {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, _skipped, applyChatEffort, isServerTool,
-  _synthesisRequestMessages, synthesisToolPlan, appendBeforeRemoval,
+  _synthesisRequestMessages, synthesisToolPlan, appendBeforeRemoval, makePhaseStatus,
 };

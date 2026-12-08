@@ -113,9 +113,9 @@ export const ORTE_SCHEMA = `{
 // (Claude) und vom Orte+Szenen-Schema (lokal). Keine geraden Anführungszeichen — die
 // Schema-Texte stehen in einem JSON-String-Literal.
 export const SZENE_TITEL_SPEC = 'Knapper Szenentitel als Stichwort-Phrase, kein ganzer Satz, kein Schlusspunkt, höchstens 60 Zeichen (z.B. «Blutschwur im Wald», «Renates Flucht aus der Küche»)';
-export const SZENE_KOMMENTAR_SPEC = 'Begründung der wertung + Verbesserungshinweis (2-3 Sätze, bei jeder wertung mindestens 2): WARUM ist die Szene stark/mittel/schwach – konkret festgemacht an Spannung, Tempo, Figurenentwicklung, Konflikt/Ziel, Dialog oder Struktur. Bei «mittel»/«schwach» mindestens einen konkreten, umsetzbaren Verbesserungshinweis nennen; bei «stark» benennen, was sie trägt.';
+export const SZENE_KOMMENTAR_SPEC = 'Begründung der wertung + Verbesserungshinweis (2-3 Sätze, bei jeder wertung mindestens 2): WARUM ist die Szene stark/mittel/schwach – konkret festgemacht an Spannung, Tempo, Figurenentwicklung, Konflikt/Ziel, Dialog oder Struktur. Bei «mittel»/«schwach» mindestens einen konkreten, umsetzbaren Verbesserungshinweis nennen; bei «stark» benennen, was sie trägt. Ist das Werk als abgeschlossen markiert (Buchkontext): statt des Verbesserungshinweises die Schwäche konkret benennen, ohne Aufgabe oder Vorschlag zur Weiterentwicklung.';
 export const SZENE_TITEL_RULE = '- titel: Stichwort-Phrase wie eine Kapitelüberschrift, kein ganzer Satz, kein Schlusspunkt, höchstens 60 Zeichen – nicht die Handlung nacherzählen.';
-export const SZENE_KOMMENTAR_RULE = '- kommentar: 2-3 Sätze, auch bei «stark» nie nur einer. MUSS die wertung begründen (woran festgemacht) und bei «mittel»/«schwach» einen konkreten Verbesserungshinweis geben – keine reine Zusammenfassung des Inhalts.';
+export const SZENE_KOMMENTAR_RULE = '- kommentar: 2-3 Sätze, auch bei «stark» nie nur einer. MUSS die wertung begründen (woran festgemacht) und bei «mittel»/«schwach» einen konkreten Verbesserungshinweis geben (abgeschlossenes Werk: Schwäche benennen, siehe Feldbeschreibung) – keine reine Zusammenfassung des Inhalts.';
 
 export const SZENEN_ORTE_REFS_RULE ='- orte_refs: ids (Feld «id») der Schauplätze aus «orte» DIESER Antwort, an denen die Szene spielt – der spezifischste passende Ort (der Raum, nicht das Gebäude, wenn der Raum erfasst ist). Spielt die Szene an einem Ort, der noch nicht in «orte» steht, ihn dort aufnehmen und referenzieren. Keine Namen, nur ids. Leeres Array wenn kein konkreter Ort.';
 
@@ -204,6 +204,14 @@ export const FAKTEN_RULES = `Fakten-Regeln:
 
 // Kurzfassung für lokale Modelle: dieselben Kategorien-Grenzen, ohne die ausführliche
 // Prosa, die kleinen Modellen den Output-Rahmen sprengt.
+// Lokale Extraktion (nur `_isLocal`-Zweige in extraktion/system.js): Szenen-Schnitt und
+// Reihenfolge nach Bedeutung. Lokal sind die Listen per Schema gedeckelt (schemas.js,
+// EXTRACT_MAX); ohne Reihenfolge füllt das Modell bis zur Grenze mit Kleinkram auf oder
+// bricht dort ab, bevor die handlungsrelevanten Einträge kommen. Ohne Definition schneidet
+// es genau eine Szene pro Abschnitt.
+export const SZENEN_SCHNITT_RULE_LOCAL = `- Szenen: Eine Szene ist ein abgegrenzter Handlungsabschnitt mit eigenem Anfang und Ende. Eine neue Szene beginnt beim Wechsel von Ort, Zeit oder Figurenkonstellation; ein Abschnitt kann mehrere Szenen enthalten. Pro Kapitel mit Handlung mindestens eine Szene.`;
+export const LISTEN_RELEVANZ_RULE_LOCAL = `- Jede Liste nach Bedeutung ordnen, die wichtigsten zuerst: handlungsrelevante Figuren, Schauplätze und Fakten vor beiläufigen Erwähnungen. Die Listen sind begrenzt – nicht bis zur Grenze auffüllen, keinen Eintrag wiederholen.`;
+
 export const FAKTEN_RULES_LOCAL = `Fakten-Regeln:
 - Nur STABILE Aussagen über die Welt des Buchs, keine Handlungsschritte oder Episoden einzelner Figuren.
 - kategorie genau einer der Werte: figur (dauerhafte Eigenschaft einer Figur) · ort · objekt · organisation · technik · regel (allgemein geltende Regel/Norm, keine Einzelabsprache) · kultur · historie · zeit (absolute/verankerte Daten, keine Szenenübergänge) · soziolekt · ereignis (öffentliches Geschehen, keiner Figur zugeordnet) · sonstiges (nur als letzte Wahl).

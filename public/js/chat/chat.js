@@ -105,11 +105,11 @@ const baseMethods = makeChatMethods({
 export const chatMethods = {
   ...baseMethods,
   // cancelChatRun kommt aus makeChatMethods (chat-base.js).
-  // Schnellauftrag (chat-quick-actions.html): vorformulierte Frage sofort senden.
+  // Schnellauftrag (chat-quick-actions.html): vorformulierte Frage sofort senden;
+  // ein Entwurf im Eingabefeld bleibt stehen (sendChatText, chat-base.js).
   async askChatQuick(key) {
     if (this.chatLoading) return;
-    this.chatInput = window.__app.t(key);
-    await this.sendChatMessage();
+    await this.sendChatText(window.__app.t(key));
   },
   ...pageChatMarksMethods,
   ...pageChatApplyMethods,

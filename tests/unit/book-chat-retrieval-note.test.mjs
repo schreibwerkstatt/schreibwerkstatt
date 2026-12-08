@@ -69,3 +69,23 @@ test('Nochmals mit ganzem Buch: nur wenn der Job es für möglich hielt und die 
   assert.equal(sentMode, 'full');
   assert.equal(card._bookChatSendMode, null, 'Modus gilt nur für diesen einen Send');
 });
+
+test('Erneut fragen: ein Entwurf im Eingabefeld bleibt stehen, auch wenn das Senden abgelehnt wird', async () => {
+  let sent = null;
+  const card = {
+    ...m,
+    bookChatMessages: [{ role: 'user', content: 'Wer ist Anna?' }, { role: 'assistant', content: 'x', context_info: { stop_reason: 'max_iter' } }],
+    bookChatLoading: false, bookChatSessionId: 5, bookChatInput: 'halb getippter Entwurf',
+    isBookChatSessionActive: () => false,
+    // Wie chat-base.js: Eingabe synchron lesen und leeren, dann asynchron senden.
+    async sendBookChatMessage() { sent = this.bookChatInput; this.bookChatInput = ''; await Promise.resolve(); },
+  };
+  await card.retryBookChatQuestion(1);
+  assert.equal(sent, 'Wer ist Anna?');
+  assert.equal(card.bookChatInput, 'halb getippter Entwurf');
+
+  // Abgelehnt (Lauf in anderem Tab): Eingabe wird nicht geleert — Entwurf trotzdem zurück.
+  card.sendBookChatMessage = async function () { sent = this.bookChatInput; };
+  await card.retryBookChatQuestion(1, { full: true });
+  assert.equal(card.bookChatInput, 'halb getippter Entwurf');
+});

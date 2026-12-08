@@ -13,6 +13,8 @@ import {
   FAKTEN_SCHEMA,
   FAKTEN_RULES,
   FAKTEN_RULES_LOCAL,
+  SZENEN_SCHNITT_RULE_LOCAL,
+  LISTEN_RELEVANZ_RULE_LOCAL,
   _schemaBody,
   _ASSIGNMENTS_SCHEMA_BLOCK,
   _EREIGNIS_RULES,
@@ -85,6 +87,8 @@ Kernregeln:
 - kapitel[].name: immer der Kapitelname (aus dem «pfad» des <kapitel>-Tags oder dem Prompt-Kontext), niemals Abschnittstitel.
 - figuren_namen / figur_name: Klarnamen exakt wie im Text. orte_refs: ids aus orte dieser Antwort (ort_1, …).
 - Songs: nur mit konkretem Titel oder Interpret aufnehmen; kontext_typ Pflicht.
+${SZENEN_SCHNITT_RULE_LOCAL}
+${LISTEN_RELEVANZ_RULE_LOCAL}
 - Ereignisse: datum_label = Original-String, datum_year/month/day strukturiert (jeweils null wenn unbekannt). Ist das Jahr nicht explizit, aber aus dem Kontext erschliessbar (verankerte Jahreszahl + relative Angaben, Lebensspanne, Epoche), das abgeleitete Jahr trotzdem in datum_year eintragen und datum_unsicher=true setzen; sonst datum_unsicher=false. subtyp aus Whitelist; im Zweifel 'sonstiges'. Gleiches Ereignis bei allen beteiligten Figuren identisch formulieren.
 - Leere Arrays wenn nichts gefunden.
 
@@ -235,6 +239,8 @@ Kernregeln:
 - kapitel[].name: aus dem «pfad» des <kapitel>-Tags oder dem Prompt-Kontext, wortgleich.
 - Szene.seite: der «titel» des <abschnitt>-Tags im aktuellen Kapitel, wortgleich. NIE der Kapitelname. Im Zweifel leer.
 - Songs: nur mit konkretem Titel oder Interpret aufnehmen; kontext_typ Pflicht.
+${SZENEN_SCHNITT_RULE_LOCAL}
+${LISTEN_RELEVANZ_RULE_LOCAL}
 - Leere Arrays wenn nichts gefunden.
 
 ${FAKTEN_RULES_LOCAL}`;

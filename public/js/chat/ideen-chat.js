@@ -29,11 +29,11 @@ export function ideenChatState() {
 export const ideenChatMethods = {
   // toggleIdeenChat kommt aus makeChatMethods (openProp).
 
-  // Schnellstart-Auftrag aus dem leeren Panel: füllt die Eingabe und schickt ab.
+  // Schnellstart-Auftrag aus dem leeren Panel: schickt den Auftrag ab; ein Entwurf
+  // im Eingabefeld bleibt stehen (sendIdeenChatText, chat-base.js).
   async askIdeenChat(key) {
     if (this.ideenChatLoading) return;
-    this.ideenChatInput = window.__app.t(key);
-    await this.sendIdeenChatMessage();
+    await this.sendIdeenChatText(window.__app.t(key));
   },
 
   // Feature-Tipp «Was ist schon erledigt?» (ideen-board.html): Panel öffnen und

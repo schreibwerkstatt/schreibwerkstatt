@@ -95,11 +95,7 @@ export function registerPageRevisionsCard() {
     reset() {
       this._loadSeq++;
       this._resetPageScope();
-      this.revisions = [];
-      this.pinnedRevs = [];
-      this.older = null;
-      this.total = 0;
-      this.hasMore = false;
+      this._clearList();
       this.loadingMore = false;
       this.listOpen = false;
       this.loading = false;
@@ -141,7 +137,13 @@ export function registerPageRevisionsCard() {
         const viewIdx = this.viewerRev ? this.revisions.findIndex(r => r.id === this.viewerRev.id) : -1;
         depth = Math.min(500, Math.max(n > 100 ? n + 1 : 0, viewIdx >= 0 ? viewIdx + 2 : 0));
       }
-      if (!samePage) this._resetPageScope();
+      // Anderer Abschnitt: die Liste des alten faellt sofort, nicht erst mit der
+      // Antwort — sonst stuenden waehrend des Ladens fremde Revisionen da (Klick
+      // → REVISION_NOT_FOUND) und «Weitere laden» schickte ihren Cursor mit.
+      if (!samePage) {
+        this._resetPageScope();
+        this._clearList();
+      }
       this._pageId = pageId;
       const seq = ++this._loadSeq;
       this.loading = true;
@@ -167,22 +169,27 @@ export function registerPageRevisionsCard() {
           window.__app?.setStatus?.(window.__app.t('editor.revisions.reloadFailed'), true, 5000);
           return;
         }
-        this.revisions = [];
-        this.pinnedRevs = [];
-        this.older = null;
-        this.hasMore = false;
-        this.total = 0;
+        this._clearList();
       } finally {
         if (seq === this._loadSeq) this.loading = false;
       }
     },
 
+    _clearList() {
+      this.revisions = [];
+      this.pinnedRevs = [];
+      this.older = null;
+      this.hasMore = false;
+      this.total = 0;
+    },
+
     // Naechstes Fenster anhaengen. Cursor ist die aelteste bereits geladene
     // Revision (Keyset), nicht ein Offset — waehrend der User liest, schreibt
-    // der Autosave vorne weiter.
+    // der Autosave vorne weiter. Nicht waehrend eines Ladens: dessen Antwort
+    // ersetzt die Liste, ein Cursor von davor passte nicht mehr dazu.
     async loadMore() {
       const pageId = this._pageId;
-      if (!pageId || this.loadingMore || !this.hasMore) return;
+      if (!pageId || this.loading || this.loadingMore || !this.hasMore) return;
       const last = this.revisions[this.revisions.length - 1];
       if (!last?.created_at || !last?.id) return;
       const seq = this._loadSeq;
@@ -475,7 +482,14 @@ export function registerPageRevisionsCard() {
         // und muss den SW-Cache von Seite UND Revisionsliste busten. Das Repo
         // dispatcht danach `page-revisions:changed` — die Liste laedt darum ueber
         // den Listener nachgeladene Tiefe erhaltend neu, ohne zweiten Aufruf hier.
-        await contentRepo.restoreRevision(pageId, rev.id);
+        const out = await contentRepo.restoreRevision(pageId, rev.id);
+        // Ziel war schon der gespeicherte Stand: der Server hat nichts
+        // geschrieben, also auch nichts nachzuladen.
+        if (out?.unchanged) {
+          app.setStatus?.(app.t('editor.revisions.restoreUnchanged'), false, 4000);
+          this.closeViewer();
+          return;
+        }
         if (typeof app._refetchCurrentPage === 'function') {
           await app._refetchCurrentPage();
         }

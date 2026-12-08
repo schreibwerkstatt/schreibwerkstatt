@@ -200,3 +200,63 @@ test('Tool-Ablehnung vs. Kontext-Überlauf: nur eindeutige Werkzeug-Meldungen sc
     ]) assert.equal(_isToolsUnsupportedDetail(d), false, d);
   } finally { ctx.teardown(); }
 });
+
+// Ein Endpunkt, der die Deltas eines Aufrufs ohne `index` und ohne `id` streamt: die
+// Fortsetzung (nur `arguments`) gehört zum laufenden Aufruf, erst ein neuer `name`
+// eröffnet den nächsten. Sonst zerfiele ein Aufruf in Phantom-Aufrufe mit kaputtem JSON.
+test('Tool-Modus: Deltas ohne index/id — Fortsetzung hängt am laufenden Aufruf, neuer name eröffnet den nächsten', async () => {
+  const ep = await fakeEndpoint((body, res) => sse(res, [
+    { choices: [{ index: 0, delta: { tool_calls: [{ function: { name: 'list_chapters', arguments: '{"li' } }] } }] },
+    { choices: [{ index: 0, delta: { tool_calls: [{ function: { arguments: 'mit":3}' } }] } }] },
+    { choices: [{ index: 0, delta: { tool_calls: [{ function: { name: 'final_answer', arguments: '{"antwort":' } }] } }] },
+    { choices: [{ index: 0, delta: { tool_calls: [{ function: { arguments: '"ok"}' } }] } }] },
+    { choices: [{ index: 0, finish_reason: 'tool_calls' }] },
+  ]));
+  const ctx = _bootstrap(ep.url);
+  try {
+    const r = await ctx.ai.callAIWithTools([{ role: 'user', content: 'x' }], SYSTEM, TOOLS, null, null, null, 'openai-compat');
+    assert.deepEqual(r.toolUses.map(t => [t.name, t.input, !!t.parseError]), [
+      ['list_chapters', { limit: 3 }, false],
+      ['final_answer', { antwort: 'ok' }, false],
+    ]);
+  } finally { ctx.teardown(); ep.close(); }
+});
+
+// Synthese-Turn: der Loop verlangt `final_answer` — openai-compat-Server (vLLM,
+// LiteLLM, LocalAI) erzwingen das als benanntes tool_choice. Die Werkzeugliste bleibt
+// dieselbe (Präfix-Cache des Servers).
+test('Tool-Modus: forceTool → benanntes tool_choice, Werkzeugliste unverändert', async () => {
+  const ep = await fakeEndpoint((body, res) => sse(res, [
+    { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'fffffffff', function: { name: 'final_answer', arguments: '{"antwort":"ok"}' } }] } }] },
+    { choices: [{ index: 0, finish_reason: 'tool_calls' }] },
+  ]));
+  const ctx = _bootstrap(ep.url);
+  try {
+    const r = await ctx.ai.callAIWithTools([{ role: 'user', content: 'x' }], SYSTEM, TOOLS, null, null, null, 'openai-compat', { forceTool: 'final_answer' });
+    const body = ep.state.last;
+    assert.deepEqual(body.tool_choice, { type: 'function', function: { name: 'final_answer' } });
+    assert.equal(body.tools.length, 2);
+    assert.equal(r.toolUses[0].name, 'final_answer');
+  } finally { ctx.teardown(); ep.close(); }
+});
+
+test('Tool-Modus: lehnt der Endpunkt das benannte tool_choice ab, folgt derselbe Call mit auto', async () => {
+  const ep = await fakeEndpoint((body, res) => {
+    if (typeof body.tool_choice === 'object') {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'tool_choice is not supported' } }));
+      return;
+    }
+    sse(res, [
+      { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'ggggggggg', function: { name: 'final_answer', arguments: '{"antwort":"ok"}' } }] } }] },
+      { choices: [{ index: 0, finish_reason: 'tool_calls' }] },
+    ]);
+  });
+  const ctx = _bootstrap(ep.url);
+  try {
+    const r = await ctx.ai.callAIWithTools([{ role: 'user', content: 'x' }], SYSTEM, TOOLS, null, null, null, 'openai-compat', { forceTool: 'final_answer' });
+    assert.equal(ep.state.bodies.length, 2);
+    assert.equal(ep.state.bodies[1].tool_choice, 'auto');
+    assert.equal(r.toolUses[0].name, 'final_answer');
+  } finally { ctx.teardown(); ep.close(); }
+});

@@ -91,6 +91,31 @@ test('Restore schreibt Quelle restore + Summary mit Ursprung', async () => {
   assert.deepEqual(usage('revision.restore'), [{ ageBucket: 'older' }]);
 });
 
+test('Restore auf den aktuellen Stand: unchanged, kein Write, kein Event', async () => {
+  const before = revRows();
+  const pageBefore = db.prepare('SELECT updated_at, body_html FROM pages WHERE page_id = ?').get(PAGE);
+  const newest = before.at(-1);
+  const events = usage('revision.restore').length;
+  const r = await api('POST', `/content/pages/${PAGE}/revisions/${newest.id}/restore`, {});
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.unchanged, true);
+  assert.equal(r.json.ok, true);
+  assert.equal(r.json.restored_from, newest.id);
+  assert.equal(r.json.page.id, PAGE);
+  assert.equal(revRows().length, before.length, 'keine neue Revision');
+  assert.deepEqual(db.prepare('SELECT updated_at, body_html FROM pages WHERE page_id = ?').get(PAGE), pageBefore, 'Abschnitt unberuehrt');
+  assert.equal(usage('revision.restore').length, events, 'kein Nutzungs-Event');
+
+  // Gleich nur bis auf Block-IDs: ebenfalls kein Write (alte IDs zurueckzuholen
+  // aendert nichts Sichtbares und braeche Anker an den aktuellen Bloecken).
+  const sameText = db.prepare('INSERT INTO page_revisions (page_id, book_id, body_html, source, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id')
+    .get(PAGE, BOOK, pageBefore.body_html.replace(/ data-bid="[^"]*"/g, ''), 'main', '2025-06-01T00:00:00.000Z').id;
+  const r2 = await api('POST', `/content/pages/${PAGE}/revisions/${sameText}/restore`, {});
+  assert.equal(r2.json.unchanged, true);
+  assert.equal(db.prepare('SELECT updated_at FROM pages WHERE page_id = ?').get(PAGE).updated_at, pageBefore.updated_at);
+  db.prepare('DELETE FROM page_revisions WHERE id = ?').run(sameText);
+});
+
 test('PATCH anheften: editor-Recht, Validierung, Name', async () => {
   const target = revRows()[1];
   asUser = VIEWER;

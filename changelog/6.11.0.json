@@ -1,0 +1,76 @@
+{
+  "version": "6.11.0",
+  "date": "2026-12-08",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Admin, Einstellungen, Provider «OpenAI-kompatibel»: Jede KI-Aufgabe läuft jetzt auf einer von vier Modellstufen, mit eigenem Modell, Kontextfenster und Denken je Stufe. KI-Profile können eigene Stufen festlegen.",
+      "en": "Admin, settings, “OpenAI-compatible” provider: every AI task now runs on one of four model tiers, each with its own model, context window and thinking. AI profiles can define their own tiers."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Schreibt dein Buch Schweizer Hochdeutsch ohne ß, erscheinen auch alle Analyse-Ergebnisse durchgehend mit ss.",
+      "en": "Full analysis: if your book is written in Swiss German without ß, all analysis results now consistently use ss as well."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Karte: Schlüsselzitate stammen nur noch wörtlich aus deinem Buch. Umschreibungen und erfundene Sätze fallen weg.",
+      "en": "Character card: key quotes now come only verbatim from your book. Paraphrases and invented sentences are dropped."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse mit lokalem Modell: Wird eine Antwort zu lang, teilt die Analyse das Buch selbst in Teile, statt abzubrechen. Platzhalter-Songs wie «(Reggae-Musik)» erscheinen nicht mehr.",
+      "en": "Full analysis with a local model: if an answer gets too long, the analysis splits the book into parts itself instead of failing. Placeholder songs like “(reggae music)” no longer appear."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Dieselbe Figur wird zuverlässiger als eine erkannt, statt doppelt in der Figurenliste zu landen.",
+      "en": "Full analysis: the same character is recognised as one more reliably instead of appearing twice in the character list."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Bei grossen Abschnitten liest der Chat die Stelle, die zu deiner Frage passt, statt nur den Anfang. Ohne Treffer bekommt er einen Querschnitt durchs ganze Buch.",
+      "en": "Book chat: in long sections, the chat reads the passage that matches your question instead of just the beginning. Without a match, it gets a cross-section of the whole book."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-, Buch- und Ideen-Chat: Ein Schnellauftrag lässt deinen angefangenen Text im Eingabefeld stehen.",
+      "en": "Section, book and ideas chat: a quick action now keeps the text you started typing in the input field."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-, Recherche-, Plot- und Ideen-Chat: Solange die KI nachdenkt, zeigt die Statuszeile «KI denkt nach» statt stillzustehen.",
+      "en": "Book, research, plot and ideas chat: while the AI is thinking, the status line shows “AI is thinking” instead of standing still."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Revisionen eines Abschnitts: Stellst du eine Version wieder her, die schon dem aktuellen Stand entspricht, meldet die Liste das, statt eine doppelte Revision anzulegen.",
+      "en": "Section revisions: if you restore a version that already matches the current text, the list tells you so instead of creating a duplicate revision."
+    },
+    {
+      "kind": "behoben",
+      "de": "Revisionen eines Abschnitts: Nach einem Konflikt beim Wiederverbinden konnten Offline-Zwischenstände über deinem gespeicherten Text stehen. Die jüngste Revision ist jetzt wieder der gespeicherte Stand.",
+      "en": "Section revisions: after a conflict on reconnecting, offline intermediate versions could end up above your saved text. The latest revision is now the saved text again."
+    },
+    {
+      "kind": "behoben",
+      "de": "Revisionen eines Abschnitts: Nach einem Wechsel des Abschnitts standen kurz noch die Revisionen des vorherigen da, und ein Klick darauf schlug fehl.",
+      "en": "Section revisions: after switching sections, the previous section's revisions briefly remained, and clicking one failed."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buch-Chat: Fragst du, was ein bestimmter Speicherstand geändert hat, vergleicht der Chat jetzt genau diesen mit dem vorherigen, statt die zwei jüngsten.",
+      "en": "Book chat: when you ask what a specific saved version changed, the chat now compares exactly that one with the previous one instead of the two latest."
+    },
+    {
+      "kind": "behoben",
+      "de": "Plot-Werkstatt, kompakte Ansicht: Beim Ziehen zeigte die Karte ihren ganzen Inhalt statt nur den Titel.",
+      "en": "Plot workshop, compact view: while dragging, a card showed its full content instead of just the title."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnitts-Chat: Bricht eine Antwort ab, zählt ihr KI-Verbrauch jetzt trotzdem in der Kostenübersicht.",
+      "en": "Section chat: if an answer breaks off, its AI usage now still counts in the cost overview."
+    }
+  ]
+}

@@ -62,6 +62,24 @@ function parseAnker(raw, prefix) {
   return m ? parseInt(m[1], 10) : null;
 }
 
+/** Anker einer Phase-1-Liste gegen den Bestand prüfen, in place: gültige auf die
+ *  kanonische Form (`K12`), unbekannte/erfundene auf null. Ohne Katalog (erster Lauf)
+ *  fällt jeder Anker weg — dort kopiert ein Modell sonst das Schema-Beispiel. Der
+ *  Figuren-/Orts-Dedup liest `katalog_id` als harte Identität (gleich → merge,
+ *  verschieden → nie), ein erfundener Anker darf ihn nicht steuern. Liefert die Zahl
+ *  der entfernten Anker. */
+function sanitizeAnker(items, { prefix, validIds }) {
+  let removed = 0;
+  for (const it of (items || [])) {
+    if (!it || it.katalog_id == null || it.katalog_id === '') continue;
+    const id = parseAnker(it.katalog_id, prefix);
+    if (id != null && validIds?.has(id)) { it.katalog_id = `${prefix}${id}`; continue; }
+    it.katalog_id = null;
+    removed++;
+  }
+  return removed;
+}
+
 /** Hint-Map (Lauf-id → Bestands-id) aus den Ankern einer Liste. Nur IDs, die es im
  *  Bestand gibt; beansprucht ein zweiter Eintrag dieselbe Bestandszeile, bekommt keiner
  *  von beiden den Anker (das Modell war sich dann selbst nicht einig — die Regel-Schicht
@@ -93,4 +111,4 @@ function mergeHints(primary, secondary) {
   return out;
 }
 
-module.exports = { loadKatalogAnker, parseAnker, ankerHints, mergeHints, MAX_FIGUREN, MAX_ORTE };
+module.exports = { loadKatalogAnker, parseAnker, sanitizeAnker, ankerHints, mergeHints, MAX_FIGUREN, MAX_ORTE };

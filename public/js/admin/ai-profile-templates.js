@@ -11,25 +11,30 @@
 
 export const AI_PROFILE_TEMPLATES = [
   {
-    // Qwen 3.8 27B über den LiteLLM-Alias `qwen3.8-27b-think` (LocalAI dahinter).
-    // Gemessen 2026-11-16: ohne Thinking liefen lange Lektorat-Abschnitte in eine
-    // Ausgabeschleife bis zum Output-Deckel; mit Thinking und vollen Prompts
-    // (Cloud-Klasse) im Gold-Set Recall 88 % statt 52 %, Typ richtig 97 % statt 32 %.
-    // Zwei parallele Calls: 84 statt 45 Tok/s Gesamtdurchsatz. Fenster 196608 statt
-    // 262144: die Längenprüfung von LiteLLM zählt strenger als der Qwen-Tokenizer.
-    // Dazu gehört global `ai.openai-compat.reasoning_budget.lektorat` = 4000 (kein
-    // Profilfeld) — die Notiz nennt es.
-    id: 'qwen38-27b-think-litellm',
-    label: 'admin.profiles.template.qwen38Think.label',
-    notes: 'admin.profiles.template.qwen38Think.notes',
+    // Qwen 3.8 27B über LiteLLM (LocalAI/llama.cpp dahinter), Basismodell ohne Denk-Alias.
+    // Thinking nur auf der Stufe «standard», auf die der Admin Lektorat und Chats legt
+    // (Provider → openai-compat → Modellstufen, Instanz-Zuordnung, kein Profilfeld — die
+    // Notiz nennt es); alle übrigen Jobs laufen ohne. Gemessen 2026-11-16: ohne Thinking
+    // liefen lange Lektorat-Abschnitte in eine Ausgabeschleife bis zum Output-Deckel; mit
+    // Thinking und vollen Prompts (Cloud-Klasse) im Gold-Set Recall 88 % statt 52 %, Typ
+    // richtig 97 % statt 32 %. Denkbudget 4000: am Alias-Default 2000 brach das Lektorat
+    // ab, 8000 kostete ~3× Laufzeit (docs/ai-providers.md). Die Komplettanalyse (Stufe
+    // «max») denkt nicht: mit Thinking wurde die Antwort ~50 % länger und riss am Deckel.
+    // Zwei parallele Calls: 84 statt 45 Tok/s Gesamtdurchsatz. Fenster 196608 = Slot des
+    // Servers und unter 262144, weil die Längenprüfung von LiteLLM strenger zählt als der
+    // Qwen-Tokenizer; 32768 = Ausgabe-Limit des LiteLLM-Modells.
+    id: 'qwen38-27b-litellm',
+    label: 'admin.profiles.template.qwen38.label',
+    notes: 'admin.profiles.template.qwen38.notes',
     form: {
       provider: 'openai-compat',
-      model: 'qwen3.8-27b-think',
+      model: 'qwen3.8-27b',
       cloud: 'true',
-      think: 'true',
+      think: 'false',
       max_parallel: 2,
       context_window: 196608,
       max_tokens_out: 32768,
+      tiers: { standard: { think: 'on', reasoning_budget: 4000 } },
     },
   },
 ];

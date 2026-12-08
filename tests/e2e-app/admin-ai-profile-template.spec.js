@@ -26,28 +26,30 @@ test('Profil-Vorlage füllt das Formular, Speichern legt das Profil so an', asyn
   const row = form.locator('.card-form-row').filter({ hasText: /^\s*(Vorlage|Template)/ }).first();
   await expect(row).toBeVisible();
   await row.locator('.combobox-wrap button, .combobox-wrap [role="combobox"]').first().click();
-  await page.getByRole('option', { name: /Qwen 3\.8 27B Thinking/ }).click();
+  await page.getByRole('option', { name: /Qwen 3\.8 27B/ }).click();
 
   const f = await page.evaluate(() => {
     const c = window.Alpine.$data(document.querySelector('[x-data="adminSettingsCard"]'));
     return JSON.parse(JSON.stringify(c.adminProfilesForm));
   });
   expect(f).toMatchObject({
-    provider: 'openai-compat', model: 'qwen3.8-27b-think', cloud: 'true', think: 'true',
+    provider: 'openai-compat', model: 'qwen3.8-27b', cloud: 'true', think: 'false',
     max_parallel: 2, context_window: 196608, max_tokens_out: 32768, host: '', api_key: '',
   });
-  expect(f.name).toContain('Qwen 3.8 27B Thinking');
+  expect(f.tiers.standard).toMatchObject({ think: 'on', reasoning_budget: 4000 });
+  expect(f.name).toContain('Qwen 3.8 27B');
   expect(f.notes).toMatch(/4000/);
 
   await form.getByRole('button', { name: /Speichern|Save/ }).first().click();
   await expect(form).toBeHidden();
   const saved = await page.evaluate(async () => {
     const r = await fetch('/admin/ai-profiles');
-    return (await r.json()).profiles.find(p => p.model === 'qwen3.8-27b-think');
+    return (await r.json()).profiles.find(p => p.model === 'qwen3.8-27b');
   });
   expect(saved).toMatchObject({
-    provider: 'openai-compat', cloud: true, think: true, max_parallel: 2,
+    provider: 'openai-compat', cloud: true, think: false, max_parallel: 2,
     context_window: 196608, max_tokens_out: 32768, host: null,
+    tiers: { standard: { think: 'on', reasoning_budget: 4000 } },
   });
 
   // Bearbeiten: keine Vorlagen-Zeile, ein bestehendes Profil wird nicht überschrieben.

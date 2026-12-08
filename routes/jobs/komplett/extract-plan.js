@@ -29,8 +29,19 @@ const { _komplettAiOverrides } = require('./job-shared');
 // Merker «Single-Pass ist an diesem Buch am Output-Cap gerissen». Ohne ihn startet jeder
 // Folgelauf A1/B/C wieder über das ganze Buch, lässt sie bis zum Cap laufen und verwirft
 // sie, bevor der Multi-Pass-Fallback greift — bezahlt und weggeworfen, in jedem Lauf.
-// Gilt, solange das Buch nicht deutlich kleiner geworden ist (Toleranz 10 %).
+// Gilt, solange das Buch nicht deutlich kleiner geworden ist (Toleranz 10 %), die
+// Extraktion auf demselben Modell läuft und ihr Output-Deckel nicht höher liegt als beim
+// Abriss: ein anderes Modell (Stufe, Profil, Setting) oder mehr Platz bekommt den
+// Single-Pass wieder; ein niedrigerer Deckel risse erst recht. Fehlt `model`/`maxOut`
+// im Merker (älter), gilt er für jedes Modell bzw. jeden Deckel. Bewusst nicht die ganze
+// Extraktions-Signatur: Prompt-Version und Buchkontext wechseln mit fast jedem Release,
+// und jeder Wechsel kostete ein dichtes Buch einen weiteren Abriss.
 const SP_TRUNC_CP_TYPE = 'komplett-singlepass-truncated';
+
+/** Modell der Extraktions-Calls: Per-Call-Modell des Tiers, sonst das Job-Modell. */
+function extractModelOf(effectiveProvider, extractTier) {
+  return extractTier?.model || _modelName(effectiveProvider);
+}
 
 /** Tier der Extraktions-Calls (nur Claude: eigenes Modell + Denk-Tiefe). Das Modell
  *  kommt aus der Stufe von `komplett-extract` (shared/model-tier.js) und wird nur als
@@ -110,14 +121,15 @@ function extractCacheVersions({ effectiveProvider, extractTier, sys, prompts, ex
  *  halber Chunk-Grenze. Der Truncation-Fallback eines laufenden Single-Pass ist hier nicht
  *  enthalten (er entscheidet sich erst am Call). */
 function chooseExtractChunks({ effectiveProvider, groups, groupOrder, totalChars,
-  singlePassLimit, extractSinglePassLimit, perChunkLimit, truncMarker }) {
+  singlePassLimit, extractSinglePassLimit, perChunkLimit, truncMarker, extractModel, extractMaxOut }) {
   const extractLimit = extractSinglePassLimit || singlePassLimit;
   // Claude packt alles in einen Chunk (extractLimit als obere Schranke), lokale
   // Provider chunken nach `ai.<provider>.context_window`.
   const chunkLimit = effectiveProvider === 'claude' ? extractLimit : perChunkLimit;
   const primary = splitGroupsIntoChunks(groups, groupOrder, chunkLimit);
-  const knownTooDense = providerClass(effectiveProvider) === 'cloud'
-    && truncMarker?.provider === effectiveProvider
+  const knownTooDense = truncMarker?.provider === effectiveProvider
+    && (!truncMarker.model || truncMarker.model === extractModel)
+    && (!(Number(truncMarker.maxOut) > 0) || !(Number(extractMaxOut) > Number(truncMarker.maxOut)))
     && Number(truncMarker.totalChars) > 0 && totalChars >= Number(truncMarker.totalChars) * 0.9;
   if (totalChars <= extractLimit && knownTooDense) {
     const fb = splitGroupsIntoChunks(groups, groupOrder, tooDenseChunkLimit(extractLimit));
@@ -176,7 +188,8 @@ async function forecastExtractCache(bookId, userEmail, contents) {
       effectiveProvider, extractTier, sys, prompts, extractCapChars: limits.extractCapChars, flags,
     });
     const truncMarker = loadCheckpoint(SP_TRUNC_CP_TYPE, bookIdInt, email);
-    const plan = chooseExtractChunks({ effectiveProvider, groups, groupOrder, totalChars, ...limits, truncMarker });
+    const plan = chooseExtractChunks({ effectiveProvider, groups, groupOrder, totalChars, ...limits, truncMarker,
+      extractModel: extractModelOf(effectiveProvider, extractTier), extractMaxOut: komplettMaxTokens(effectiveProvider) });
     const versionChanged = countExtractCacheForVersion(bookIdInt, email || '', effectiveProvider,
       plan.mode === 'single' ? cacheVersion : chunkCacheVersion) === 0;
 
@@ -208,7 +221,7 @@ async function forecastExtractCache(bookId, userEmail, contents) {
 }
 
 module.exports = {
-  SP_TRUNC_CP_TYPE,
+  SP_TRUNC_CP_TYPE, extractModelOf,
   buildExtractTier, resolveExtractLimits, resolveExtractFlags, extractCacheVersions,
   chooseExtractChunks, tooDenseChunkLimit, chunkPagesSig, withKomplettContext, forecastExtractCache,
 };

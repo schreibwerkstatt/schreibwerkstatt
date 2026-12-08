@@ -26,6 +26,7 @@
 import { listDraftPageIds, readDraft, writeDraft, clearDraft, clearDraftIfSame, moveDraftToBackup, whenDraftsReady, refreshDraft, whenDraftSettled } from '../editor/draft-storage.js';
 import { flushStructureQueue, pendingStructureCount, pendingStructureOps } from '../repo/structure-queue.js';
 import { flushIdeenQueue, pendingIdeenCount } from '../repo/ideen-queue.js';
+import { flushOfflineRevisions } from '../repo/offline-revisions.js';
 import { startLiveEdit } from '../editor/live-edit.js';
 import { isLiveEditedElsewhere, isLiveEditedHere, liveEditedHereIds } from '../editor/live-edit.js';
 import { requestDraftSync, withDraftLock, hasBackgroundSync } from '../editor/draft-idb.js';
@@ -228,6 +229,8 @@ export const appOutboxMethods = {
     if (unreachable) this._scheduleOutboxRetry();
     else { clearTimeout(this._outboxRetryTimer); this._outboxRetryTimer = null; this._outboxRetryMs = 0; }
     const drafts = this._reportOutboxResults(results);
+    // Gesendete Entwürfe: deren Offline-Zwischenstände dürfen jetzt nach.
+    if (drafts?.synced) flushOfflineRevisions();
     tally.synced += drafts?.synced || 0;
     tally.conflicts += drafts?.newConflicts || 0;
     if (tally.synced || tally.conflicts || tally.dropped || tally.stuck) trackUsageEvent('outbox.flush', tally, null);

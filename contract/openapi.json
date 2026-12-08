@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 10 · editorApi 1",
+    "version": "api 11 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 10,
+    "x-api": 11,
     "x-editor-api": 1
   },
   "components": {
@@ -809,6 +809,10 @@
           },
           "page": {
             "$ref": "#/components/schemas/Page"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "true: die Fassung entsprach schon dem gespeicherten Stand (auch bis auf Block-IDs), nichts geschrieben; `page` ist der unveränderte Stand. Fehlt sonst."
           }
         },
         "required": [

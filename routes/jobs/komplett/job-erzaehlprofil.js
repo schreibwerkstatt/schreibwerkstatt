@@ -5,6 +5,7 @@
 // dem bereits vorhandenen Figuren-Katalog (die Phase mappt nur Erzähler → figure_id,
 // sie erzeugt keine Figuren). Als eigenständiger Job ist ein Fehler hier terminal.
 const { db } = require('../../../db/schema');
+const { getBookSettings } = require('../../../db/book-settings');
 const {
   makeJobLogger, updateJob, completeJob, failJob, contentHttpError,
   getPrompts, getBookPrompts,
@@ -12,6 +13,7 @@ const {
   chunkLimitsFor, BATCH_SIZE, jobAbortControllers, tps, summarizeCostByPhase,
 } = require('../shared');
 const { makeKomplettCall } = require('./call');
+const { useSwissSpelling } = require('../../../lib/swiss-spelling');
 const { prepareBookText } = require('./book-text');
 const appSettings = require('../../../lib/app-settings');
 const { setContext } = require('../../../lib/log-context');
@@ -35,7 +37,8 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
   }
   // `tier` (Kostenklasse für job.result.costByPhase) wie in runKomplettAnalyseJob durchreichen.
   // Geteilter Buch-Präfix → kein Schema (Cache-Regel, siehe ./call.js).
-  const call = makeKomplettCall(effectiveProvider);
+  const spelling = { swiss: false };
+  const call = makeKomplettCall(effectiveProvider, { spelling });
   const { singlePass: singlePassLimit } = chunkLimitsFor(effectiveProvider);
   const prompts = await getPrompts(userEmail);
   const sys = await getBookPrompts(bookId, email);
@@ -64,6 +67,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
 
     // Buchtext-Aufbereitung: SSoT ./book-text.js (byte-identisch zur Komplettanalyse → Cache-Read).
     const { totalChars, groupOrder, groups, fullBookText } = prepareBookText(pageContents, { cloud: providerClass(effectiveProvider) === 'cloud', log });
+    { const { language, region } = getBookSettings(bookIdInt, email); spelling.swiss = useSwissSpelling({ language, region, text: fullBookText }); }
     pt.mark('Laden');
 
     // Teil-Degradierungen der Phase (übersprungene Kapitel, Autoren-Befund) → Job-Result.

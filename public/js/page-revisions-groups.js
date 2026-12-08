@@ -119,12 +119,15 @@ export function groupByDay(groups, dayOf) {
 
 /** Summary einer Revision → `{ kind, revId }` oder null.
  *  Formate schreibt der Server (lib/content-store#savePage/#splitPage,
- *  routes/content/pages.js Restore). `split → #…`/`split from #…` deutet die
+ *  lib/content-store/offline-revisions.js, routes/content/pages.js Restore). `split → #…`/`split from #…` deutet die
  *  Karte separat (splitLink), weil es dort eine Entitaets-Referenz gibt. */
 export function summaryInfo(summary) {
   const s = String(summary || '');
   if (s === 'baseline') return { kind: 'baseline', revId: null };
   if (s === 'before split') return { kind: 'beforeSplit', revId: null };
+  // Gespeicherter Stand, nachgezogen hinter juengere Offline-Zwischenstaende
+  // (lib/content-store/offline-revisions.js#_anchorCurrent).
+  if (s === 'after offline') return { kind: 'afterOffline', revId: null };
   const m = /^restored from #(\d+)$/.exec(s);
   if (m) return { kind: 'restore', revId: Number(m[1]) };
   return null;

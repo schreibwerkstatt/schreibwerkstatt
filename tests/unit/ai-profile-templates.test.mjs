@@ -5,7 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { AI_PROFILE_TEMPLATES, aiProfileTemplate } from '../../public/js/admin/ai-profile-templates.js';
+
+const { CONFIGURABLE_TIERS, OPENAI_COMPAT_TIER_FIELDS } = createRequire(import.meta.url)('../../lib/ai/job-tiers.js');
 
 const ROOT = new URL('../../', import.meta.url);
 const de = JSON.parse(readFileSync(new URL('public/js/i18n/de.json', ROOT), 'utf8'));
@@ -17,7 +20,15 @@ test('Vorlagen: eindeutige IDs, nur Formularfelder, nie Host/API-Key', () => {
   const ids = AI_PROFILE_TEMPLATES.map(t => t.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const t of AI_PROFILE_TEMPLATES) {
-    for (const k of Object.keys(t.form)) assert.ok(formKeys.includes(k), `${t.id}: unbekanntes Feld ${k}`);
+    for (const k of Object.keys(t.form)) assert.ok(formKeys.includes(k) || k === 'tiers', `${t.id}: unbekanntes Feld ${k}`);
+    // Stufen: nur Profil-Stufen und deren Felder (lib/ai/job-tiers.js), Thinking als on/off.
+    for (const [tier, fields] of Object.entries(t.form.tiers || {})) {
+      assert.ok(CONFIGURABLE_TIERS.includes(tier), `${t.id}: unbekannte Stufe ${tier}`);
+      for (const [k, v] of Object.entries(fields)) {
+        assert.ok(OPENAI_COMPAT_TIER_FIELDS.some(f => f.key === k), `${t.id}.${tier}: unbekanntes Feld ${k}`);
+        if (k === 'think') assert.ok(['on', 'off'].includes(v), `${t.id}.${tier}.think`);
+      }
+    }
     assert.equal('host' in t.form, false, `${t.id}: Host gehört zur Installation`);
     assert.equal('api_key' in t.form, false, `${t.id}: API-Key gehört zur Installation`);
     // Dreiwertige Felder als String (Combobox-Werte), sonst matcht die Auswahl nicht.
@@ -34,11 +45,12 @@ test('Vorlagen: Texte in beiden Locales', () => {
   }
 });
 
-test('Qwen-Vorlage: die auf Prod gemessene Belegung', () => {
-  const t = aiProfileTemplate('qwen38-27b-think-litellm');
+test('Qwen-Vorlage: Thinking nur auf der Stufe «standard» (Lektorat + Chats)', () => {
+  const t = aiProfileTemplate('qwen38-27b-litellm');
   assert.deepEqual(t.form, {
-    provider: 'openai-compat', model: 'qwen3.8-27b-think', cloud: 'true', think: 'true',
+    provider: 'openai-compat', model: 'qwen3.8-27b', cloud: 'true', think: 'false',
     max_parallel: 2, context_window: 196608, max_tokens_out: 32768,
+    tiers: { standard: { think: 'on', reasoning_budget: 4000 } },
   });
   assert.equal(aiProfileTemplate('gibt-es-nicht'), null);
 });

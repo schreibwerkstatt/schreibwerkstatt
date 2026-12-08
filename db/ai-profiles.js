@@ -20,6 +20,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { encrypt, decrypt, isEncrypted } = require('../lib/crypto');
+const { CONFIGURABLE_TIERS, OPENAI_COMPAT_TIER_FIELDS, THINK_MODES } = require('../lib/ai/job-tiers');
 
 // Spalten, die ein Profil ueberschreiben darf. SSoT dieser Liste — Route,
 // Aufloesung und Admin-UI lesen sie, statt die Namen je einzeln zu wiederholen.
@@ -39,10 +40,50 @@ const PROFILE_FIELDS = [
 ];
 const PROFILE_FIELD_KEYS = PROFILE_FIELDS.map(f => f.key);
 
+// Modellstufen eines openai-compat-Profils (`tiers_json`): `{ <stufe>: { <feld>: wert } }`,
+// Felder aus lib/ai/job-tiers.js#OPENAI_COMPAT_TIER_FIELDS. Ein fehlendes Feld heisst
+// «Wert der Instanz-Stufe» bzw. bei eigenem Host «Profil-Basis» — die Aufloesung liegt in
+// routes/jobs/shared/model-tier.js. Hier nur Normalisierung: leere Werte, «inherit» und
+// unbekannte Stufen/Felder fallen weg, Zahlen werden Zahlen. Bereichsgrenzen prueft die
+// Route (routes/admin-ai-profiles.js).
+function normalizeTiers(src) {
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return null;
+  const out = {};
+  for (const tier of CONFIGURABLE_TIERS) {
+    const t = src[tier];
+    if (!t || typeof t !== 'object') continue;
+    const fields = {};
+    for (const f of OPENAI_COMPAT_TIER_FIELDS) {
+      const raw = t[f.key];
+      if (raw === null || raw === undefined || raw === '') continue;
+      if (f.type === 'text') {
+        const v = String(raw).trim();
+        if (v) fields[f.key] = v;
+      } else if (f.type === 'think') {
+        if (THINK_MODES.includes(raw) && raw !== 'inherit') fields[f.key] = raw;
+      } else {
+        const n = Number(raw);
+        if (Number.isFinite(n) && n > 0) fields[f.key] = f.type === 'int' ? Math.round(n) : n;
+      }
+    }
+    if (Object.keys(fields).length) out[tier] = fields;
+  }
+  return Object.keys(out).length ? out : null;
+}
+function _tiersJson(src, provider) {
+  if (provider !== 'openai-compat') return null;
+  const t = normalizeTiers(src);
+  return t ? JSON.stringify(t) : null;
+}
+function _parseTiers(json) {
+  if (!json) return null;
+  try { return normalizeTiers(JSON.parse(json)); } catch { return null; }
+}
+
 const _SELECT = `
   SELECT id, name, provider, model, host, api_key, cloud, temperature,
          context_window, max_tokens_out, repeat_penalty, think, max_parallel,
-         notes, created_by, owner_email, created_at, updated_at
+         tiers_json, notes, created_by, owner_email, created_at, updated_at
     FROM ai_profiles
 `;
 
@@ -57,10 +98,10 @@ const _stmtUsage   = db.prepare('SELECT COUNT(*) AS n FROM app_users WHERE ai_pr
 const _stmtInsert = db.prepare(`
   INSERT INTO ai_profiles (name, provider, model, host, api_key, cloud, temperature,
                            context_window, max_tokens_out, repeat_penalty, think,
-                           max_parallel, notes, created_by, owner_email, created_at, updated_at)
+                           max_parallel, tiers_json, notes, created_by, owner_email, created_at, updated_at)
   VALUES (@name, @provider, @model, @host, @api_key, @cloud, @temperature,
           @context_window, @max_tokens_out, @repeat_penalty, @think,
-          @max_parallel, @notes, @created_by, @owner_email, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
+          @max_parallel, @tiers_json, @notes, @created_by, @owner_email, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
 `);
 
 const _stmtUpdate = db.prepare(`
@@ -69,7 +110,7 @@ const _stmtUpdate = db.prepare(`
          api_key = @api_key, cloud = @cloud, temperature = @temperature,
          context_window = @context_window, max_tokens_out = @max_tokens_out,
          repeat_penalty = @repeat_penalty, think = @think,
-         max_parallel = @max_parallel, notes = @notes,
+         max_parallel = @max_parallel, tiers_json = @tiers_json, notes = @notes,
          updated_at = ${NOW_ISO_SQL}
    WHERE id = @id
 `);
@@ -101,6 +142,8 @@ function _shape(row) {
     ...row,
     cloud: row.cloud === null ? null : !!row.cloud,
     think: row.think === null ? null : !!row.think,
+    tiers: _parseTiers(row.tiers_json),
+    tiers_json: undefined,
     has_api_key: !!row.api_key,
     api_key: undefined,
   };
@@ -152,6 +195,7 @@ function _normalize(src, prev) {
     else if (f.type === 'real')  out[f.key] = _num(raw);
     else                          out[f.key] = _text(raw);
   }
+  out.tiers_json = _tiersJson(src.tiers, out.provider);
   return out;
 }
 
@@ -167,7 +211,8 @@ function updateProfile(id, src) {
   const n = parseInt(id, 10);
   const prev = _stmtGet.get(n);
   if (!prev) return null;
-  const p = _normalize({ ...prev, ...src, api_key: src.api_key }, prev);
+  const tiers = 'tiers' in src ? src.tiers : _parseTiers(prev.tiers_json);
+  const p = _normalize({ ...prev, ...src, api_key: src.api_key, tiers }, prev);
   if (!p.name) throw new Error('updateProfile: name required');
   if (!p.provider) throw new Error('updateProfile: provider required');
   _stmtUpdate.run({ ...p, id: n });
@@ -225,7 +270,7 @@ function profileUsageCount(id) {
 }
 
 module.exports = {
-  PROFILE_FIELDS, PROFILE_FIELD_KEYS,
+  PROFILE_FIELDS, PROFILE_FIELD_KEYS, normalizeTiers,
   getProfile, getProfileByName, listProfiles, apiKeyOf,
   createProfile, updateProfile, deleteProfile, profileUsageCount,
   getOwnProfile, saveOwnProfile, deleteOwnProfile,

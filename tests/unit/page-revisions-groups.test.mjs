@@ -57,6 +57,7 @@ test('groupRevisions: Luecke genau am Deckel gehoert noch dazu', () => {
 test('summaryInfo: Server-Formate', () => {
   assert.deepEqual(summaryInfo('baseline'), { kind: 'baseline', revId: null });
   assert.deepEqual(summaryInfo('before split'), { kind: 'beforeSplit', revId: null });
+  assert.deepEqual(summaryInfo('after offline'), { kind: 'afterOffline', revId: null });
   assert.deepEqual(summaryInfo('restored from #42'), { kind: 'restore', revId: 42 });
   assert.equal(summaryInfo('split → #7'), null);
   assert.equal(summaryInfo(null), null);

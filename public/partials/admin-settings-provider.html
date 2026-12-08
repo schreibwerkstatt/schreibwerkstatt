@@ -105,38 +105,7 @@
       </div>
 
       <div x-bind="panel('openai-compat')" class="admin-settings-subsection">
-        <div x-data="settingField({ k: 'ai.openai-compat.host', type: 'url', label: 'admin.settings.label.host', ph: 'http://localhost:8080' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.model', label: 'admin.settings.label.model', models: { target: 'openai-compat', hostKey: 'ai.openai-compat.host' } })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.api_key', type: 'password', label: 'admin.settings.label.apiKey', help: 'admin.settings.help.openaiCompatApiKey' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.temperature', type: 'num', label: 'admin.settings.label.temperature', num: { step: 0.01, decimals: 2, min: 0, max: 2 } })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.chat_temperature', type: 'num', label: 'admin.settings.label.aiChatTemperature', num: { step: 0.01, decimals: 2, min: 0, max: 2 }, help: 'admin.settings.help.chatTemperature' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.context_window', type: 'num', label: 'admin.settings.label.contextWindow', num: { integer: true, min: 2048, max: 2000000 }, help: 'admin.settings.help.contextWindow' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.max_tokens_out', type: 'num', label: 'admin.settings.label.maxTokensOut', num: { integer: true, min: 512, max: 200000 }, help: 'admin.settings.help.maxTokensOut' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.repeat_penalty', type: 'num', label: 'admin.settings.label.repeatPenalty', num: { step: 0.05, decimals: 2, min: 1, max: 2 }, help: 'admin.settings.help.repeatPenalty' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.think', type: 'toggle', label: 'admin.settings.label.aiThink', help: 'admin.settings.help.thinkOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.think_temperature', type: 'num', label: 'admin.settings.label.thinkTemperature', num: { step: 0.05, decimals: 2, min: 0, max: 2 }, help: 'admin.settings.help.thinkTemperatureOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.think_budget', type: 'num', label: 'admin.settings.label.thinkBudget', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.thinkBudgetOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.reasoning_budget.lektorat', type: 'num', label: 'admin.settings.label.reasoningBudgetLektorat', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.reasoningBudgetLektoratOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.cloud', type: 'toggle', label: 'admin.settings.label.cloudModel', help: 'admin.settings.help.cloudOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.tools', type: 'toggle', label: 'admin.settings.label.aiTools', help: 'admin.settings.help.toolsOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.max_parallel', type: 'num', label: 'admin.settings.label.maxParallel', num: { integer: true, min: 1, max: 16 }, help: 'admin.settings.help.maxParallelOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.timeout_ms', type: 'num', label: 'admin.settings.label.aiTimeoutMs', num: { integer: true, min: 1000, max: 3600000 }, help: 'admin.settings.help.timeoutMsOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.retry_max', type: 'num', label: 'admin.settings.label.aiRetryMax', num: { integer: true, min: 0, max: 10 }, help: 'admin.settings.help.retryMaxOpenaiCompat' })"></div>
-
-        <h4 class="admin-settings-subheading"><span x-text="$app.t('admin.settings.openaiCompat.bookchatTitle')"></span></h4>
-        <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.openaiCompat.bookchatIntro')"></small>
-        <div x-data="settingField({ k: 'ai.openai-compat.model.bookchat', label: 'admin.settings.label.aiModelBookchat', help: 'admin.settings.help.bookchatModelOpenaiCompat', models: { target: 'openai-compat', hostKey: 'ai.openai-compat.host' } })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.context_window.bookchat', type: 'num', label: 'admin.settings.label.aiContextWindowBookchat', num: { integer: true, min: 0, max: 2000000 }, help: 'admin.settings.help.bookchatContextWindowOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.max_tokens_out.bookchat', type: 'num', label: 'admin.settings.label.aiMaxTokensOutBookchat', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.bookchatMaxTokensOutOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.timeout_ms.bookchat', type: 'num', label: 'admin.settings.label.aiTimeoutMsBookchat', num: { integer: true, min: 0, max: 3600000 }, help: 'admin.settings.help.bookchatTimeoutMsOpenaiCompat' })"></div>
-
-        <h4 class="admin-settings-subheading"><span x-text="$app.t('admin.settings.openaiCompat.komplettTitle')"></span></h4>
-        <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.openaiCompat.komplettIntro')"></small>
-        <div x-data="settingField({ k: 'ai.openai-compat.model.komplett', label: 'admin.settings.label.aiModelKomplett', help: 'admin.settings.help.komplettModelOpenaiCompat', models: { target: 'openai-compat', hostKey: 'ai.openai-compat.host' } })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.context_window.komplett', type: 'num', label: 'admin.settings.label.aiContextWindowKomplett', num: { integer: true, min: 0, max: 2000000 }, help: 'admin.settings.help.komplettContextWindowOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.max_tokens_out.komplett', type: 'num', label: 'admin.settings.label.aiMaxTokensOutKomplett', num: { integer: true, min: 0, max: 200000 }, help: 'admin.settings.help.komplettMaxTokensOutOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.komplett.extract_max_tokens', type: 'num', label: 'admin.settings.label.komplettExtractMaxTokens', num: { integer: true, min: 1024, max: 200000 }, help: 'admin.settings.help.komplettExtractMaxTokensOpenaiCompat' })"></div>
-        <div x-data="settingField({ k: 'ai.openai-compat.timeout_ms.komplett', type: 'num', label: 'admin.settings.label.aiTimeoutMsKomplett', num: { integer: true, min: 0, max: 3600000 }, help: 'admin.settings.help.komplettTimeoutMsOpenaiCompat' })"></div>
+        <!-- @include admin-settings-openai-compat -->
       </div>
 
       <!-- @include admin-settings-profiles -->

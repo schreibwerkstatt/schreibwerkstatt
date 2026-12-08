@@ -11,7 +11,7 @@
 //   - Modell und Effort, wie der Call sie AUFLÖST (Tier > Job-Bag > Profil > Instanz;
 //     beim eigenen KI-Zugang ohne die Instanz-Overrides; Effort nach Modell-Klemmung).
 const crypto = require('crypto');
-const { _resolveClaudeModel, _claudeOutputConfigParams } = require('../../../lib/ai/config');
+const { _resolveClaudeModel, _claudeOutputConfigParams, openaiCompatThink } = require('../../../lib/ai/config');
 const { _modelName } = require('../shared/model');
 
 // System-Blöcke der Extraktions-Calls (Single-Pass A1/B/C/E/A2, Multi-Pass, Gaps,
@@ -42,6 +42,9 @@ function sysSig(sys, keys) {
 /** Modell + Effort, wie ein Call mit diesem Tier sie auflöst. Muss im ALS-Kontext des
  *  Jobs laufen (Job-Bag aus _komplettAiOverrides). Nicht-Claude: Modell aus dem Profil. */
 function effectiveCallSig(provider, tier = null) {
+  // openai-compat: Thinking an/aus verändert die Antwort wie Claudes Effort → als «think»
+  // in die Signatur; ohne Thinking bleibt sie leer (wie vor dem Schalter).
+  if (provider === 'openai-compat') return { model: _modelName(provider), effort: openaiCompatThink() ? 'think' : '' };
   if (provider !== 'claude') return { model: _modelName(provider), effort: '' };
   const model = _resolveClaudeModel(tier?.model);
   const effort = _claudeOutputConfigParams(model, tier?.effort)?.output_config?.effort || '';

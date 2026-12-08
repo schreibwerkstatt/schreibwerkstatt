@@ -27,6 +27,10 @@ const STORE = 'snaps';
 export const OFFLINE_SNAPSHOT_INTERVAL_MS = 15 * 60 * 1000;
 // 12 h Offline-Schreiben je Abschnitt; der Server nimmt je Aufruf ebenso viele.
 export const OFFLINE_SNAPSHOTS_PER_PAGE = 48;
+// Deckel einer Nachreich-Anfrage: deutlich unter dem Body-Limit des Servers
+// (10 MB, routes/content/shared.js#jsonBody). 48 Zwischenstände eines grossen
+// Abschnitts passen sonst nicht in eine Anfrage, und die 413 dazu räumte alles.
+export const OFFLINE_FLUSH_MAX_BYTES = 4 * 1024 * 1024;
 
 // ISO-Zeitstempel: lexikografisch = zeitlich, kein Anzeige-Text.
 const byAt = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
@@ -34,6 +38,11 @@ const byAt = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 let _owner = null;
 let _store = null;
 let _flushing = null;
+// Hat der Abschnitt einen Save, der noch nicht auf dem Server ist (Entwurf in
+// der Outbox, offener Editor)? Dann warten seine Zwischenstände: landeten sie
+// vor dem Save, wäre ein Zwischenstand kurz die jüngste Revision, ohne im
+// Abschnitt zu stehen. Die App setzt den Draft-Spiegel ein (app-init.js).
+let _pendingCheck = null;
 const _anchors = new Map(); // pageId → Zeitpunkt des Ankers bzw. letzten Zwischenstands
 
 // Tests reichen eine Attrappe herein ({ usable, getAll, put, del }).
@@ -43,6 +52,30 @@ export function initOfflineRevisions(store = openIdbStore(OFFLINE_REVISIONS_DB, 
 export function setOfflineRevisionsOwner(email) { _owner = email || null; }
 
 export function _resetOfflineAnchors() { _anchors.clear(); }
+
+// `fn(pageId)` → true/Promise<true>, solange ein Save dieses Abschnitts aussteht.
+export function setOfflineRevisionsPendingCheck(fn) { _pendingCheck = typeof fn === 'function' ? fn : null; }
+
+// Einträge (Zeitreihenfolge) → Stapel unter OFFLINE_FLUSH_MAX_BYTES bzw. dem
+// Server-Deckel je Aufruf; ein Eintrag allein über dem Deckel ist ein eigener
+// Stapel (der Server lehnt ihn dann ab — mehr ist nicht zu tun).
+function _batches(recs) {
+  const out = [];
+  let cur = [];
+  let bytes = 0;
+  for (const r of recs) {
+    const n = JSON.stringify({ html: r.html, at: r.at }).length + 1;
+    if (cur.length && (bytes + n > OFFLINE_FLUSH_MAX_BYTES || cur.length >= OFFLINE_SNAPSHOTS_PER_PAGE)) {
+      out.push(cur);
+      cur = [];
+      bytes = 0;
+    }
+    cur.push(r);
+    bytes += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
 
 function _usable() {
   if (!_store) initOfflineRevisions();
@@ -75,10 +108,13 @@ export function endOfflineSession(pageId) {
   if (pageId != null) _anchors.delete(String(pageId));
 }
 
-// Abgelegte Zwischenstände des Kontos nachreichen, je Abschnitt ein Request in
-// Zeitreihenfolge. Eine Antwort räumt (2xx, und 4xx: Abschnitt weg, kein Recht —
-// ein Wiederholen bekäme dieselbe); 5xx lässt den Abschnitt liegen, Netzfehler
-// und 401 halten den ganzen Durchgang an.
+// Abgelegte Zwischenstände des Kontos nachreichen, je Abschnitt in
+// Zeitreihenfolge, in Stapeln unter OFFLINE_FLUSH_MAX_BYTES. Eine Antwort räumt
+// ihren Stapel (2xx, und 4xx: Abschnitt weg, kein Recht — ein Wiederholen
+// bekäme dieselbe); 413 räumt nur einen Einzel-Eintrag (passt nie), 5xx lässt
+// den Rest des Abschnitts liegen, Netzfehler und 401 halten den ganzen
+// Durchgang an. Abschnitte mit ausstehendem Save warten (`_pendingCheck`);
+// nachgeholt wird beim nächsten gelungenen Save bzw. Outbox-Durchgang.
 export function flushOfflineRevisions() {
   if (_flushing) return _flushing;
   if (!_usable()) return Promise.resolve();
@@ -92,19 +128,23 @@ export function flushOfflineRevisions() {
       }
       for (const [pageId, recs] of byPage) {
         if (_owner !== owner) return;
+        if (_pendingCheck && await _pendingCheck(pageId)) continue;
         recs.sort((a, b) => byAt(a, b));
-        let res;
-        try {
-          res = await fetch(`/content/pages/${pageId}/offline-revisions`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ revisions: recs.map((r) => ({ html: r.html, at: r.at })) }),
-          });
-        } catch { return; }
-        if (res.status === 401) return;          // Sitzung weg: nach dem Login weiter
-        if (res.status >= 500) continue;         // dieser Abschnitt beim nächsten Anlass
-        for (const r of recs) await _store.del(r.sid);
+        for (const batch of _batches(recs)) {
+          let res;
+          try {
+            res = await fetch(`/content/pages/${pageId}/offline-revisions`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              body: JSON.stringify({ revisions: batch.map((r) => ({ html: r.html, at: r.at })) }),
+            });
+          } catch { return; }
+          if (res.status === 401) return;          // Sitzung weg: nach dem Login weiter
+          if (res.status >= 500) break;            // Rest dieses Abschnitts beim nächsten Anlass
+          if (res.status === 413 && batch.length > 1) break;
+          for (const r of batch) await _store.del(r.sid);
+        }
       }
     } catch { /* IndexedDB weg: nächster Anlass */ } finally { _flushing = null; }
   })();

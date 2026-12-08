@@ -1111,3 +1111,36 @@ test('serverToolDigest: Suchen aus der Code-Ausführung, Wiederholungen, Fehler 
   assert.match(d.line, /max_uses_exceeded/);
   assert.match(d.line, /execution_time_exceeded/);
 });
+
+test('Synthese-Turn verlangt final_answer (forceTool), Werkzeug-Runden nicht', async () => {
+  const opts = [];
+  let n = 0;
+  ai.callAIWithTools = async (_m, _s, _t, _p, _mx, _sig, _prov, o) => {
+    opts.push(o?.forceTool ?? null);
+    n++;
+    if (n === 1) return res({ stopReason: 'tool_use', toolUses: [tu('lookup')] });
+    return res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'fertig' })] });
+  };
+  const out = await runJob(makeJob({ prep: { maxToolIter: 1 } }), newSession());
+  assert.equal(out.content, 'fertig');
+  assert.deepEqual(opts, [null, 'final_answer']);
+});
+
+// Ein denkendes Modell (Qwen mit Thinking, Claude adaptiv) schweigt in seiner
+// Denkphase minutenlang — ohne eigenen Status steht die Zeile auf «Werkzeuge 1/4 …».
+test('Denkphase einer Runde steht in der Statuszeile, erster Output nimmt sie zurück', async () => {
+  const seen = [];
+  const jobId = createJob('book-chat', BOOK, USER, 'x');
+  jobs.get(jobId).status = 'running';
+  const snap = () => { const j = jobs.get(jobId); seen.push([j.statusText, j.statusParams]); };
+  ai.callAIWithTools = async (_m, _s, _t, onProgress) => {
+    onProgress({ chars: 0, tokIn: 50, thinking: true });
+    snap();
+    onProgress({ chars: 20, tokIn: 50 });
+    snap();
+    return res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'ok' })] });
+  };
+  await makeJob().run.call(null, jobId, newSession(), 1, 'Frage?', USER);
+  assert.deepEqual(seen[0], ['job.phase.agentThinking', { current: 1, total: 4 }]);
+  assert.deepEqual(seen[1], ['job.phase.agentTools', { current: 1, total: 4 }]);
+});

@@ -3,7 +3,7 @@
 // submitConflictResolution und «Abschnitt teilen».
 import { editorHost, isEmptyManuscript, isNoChange, stripLektoratMarks } from './_shared.js';
 import { noteSaveRecovered } from '../save-outage.js';
-import { endOfflineSession } from '../../../repo/offline-revisions.js';
+import { endOfflineSession, flushOfflineRevisions } from '../../../repo/offline-revisions.js';
 import { notePageSaved } from '../../../usage-sessions.js';
 
 export const saveSuccessMethods = {
@@ -50,8 +50,10 @@ export const saveSuccessMethods = {
     this._clearDraftIfSent(pageId ?? app.currentPage?.id, html);
     // Lief davor ein Save-Ausfall, jetzt als eine Zeile melden (save-outage.js).
     noteSaveRecovered(pageId ?? app.currentPage?.id, Date.now(), { html: serverHtml });
-    // Offline-Zwischenstände: die Sitzung dieses Abschnitts ist vorbei.
+    // Offline-Zwischenstände: die Sitzung dieses Abschnitts ist vorbei, und
+    // seine abgelegten Zwischenstände dürfen jetzt nach (sie warten auf den Save).
     endOfflineSession(pageId ?? app.currentPage?.id);
+    flushOfflineRevisions();
     // Abschnitts-Besuch (`page.view`) trägt «geändert».
     notePageSaved(pageId ?? app.currentPage?.id);
     // Autosave-Zyklus schliessen: der Max-Timer läuft ab dem ERSTEN Dirty-Mark

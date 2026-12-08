@@ -21,7 +21,7 @@ const { PHASE_END } = require('../../../../lib/komplett-scope');
 const { foldIncomingAliases } = require('../../../../db/location-aliases');
 const { buildFallbackOrte, restoreOmittedOrte, buildOrtNameLookup, ortAliasesFromSources } = require('./orte/orte-merge');
 const {
-  dedupeSongsWithinRun, remapSongFiguren, withFiguren: _withFiguren, buildFallbackSongs, restoreOmittedSongs,
+  dedupeSongsWithinRun, remapSongFiguren, withFiguren: _withFiguren, buildFallbackSongs, restoreOmittedSongs, dropPlaceholderSongs,
 } = require('./orte/songs-merge');
 
 // Kollaps-Riegel wie bei den Figuren (phases/figuren.js): liefert die Konsolidierung bei
@@ -246,6 +246,15 @@ function _saveHierarchie(ctx, orte, ortNameToId, ortNameToIdLower) {
  *  Multi-Pass: KI-Call konsolidiert dedupliziert (Titel+Interpret) über alle Kapitel. */
 async function runPhase3Songs(ctx, chapterSongs, figurenKompakt, isSinglePass, figNameToId, figNameToIdLower) {
   const { jobId, bookIdInt, bookName, email, call, tok, log, prompts, sys, idMaps, effectiveProvider } = ctx;
+
+  // Platzhalter («(Reggae-Musik)», ohne Interpret) vor Dedup und Konsolidierung verwerfen.
+  let placeholders = 0;
+  for (const cs of (chapterSongs || [])) {
+    const { kept, dropped } = dropPlaceholderSongs(cs.songs);
+    cs.songs = kept;
+    placeholders += dropped;
+  }
+  if (placeholders) log.info(`${placeholders} Platzhalter-Song(s) ohne Titel/Interpret verworfen.`);
 
   let songs;
   if (isSinglePass) {

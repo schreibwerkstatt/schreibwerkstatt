@@ -37,8 +37,11 @@ const { getBookRole, hasMinRole } = require('../../../db/book-access');
 // Per-Iteration-Limit für Input-Tokens (Context-Window-Schutz, nicht kumulativ).
 // Default = `ai.<provider>.context_window` − `ai.<provider>.max_tokens_out` − Puffer.
 // Prompt-Caching macht wiederholte Tokens ohnehin billig, deshalb kein Summen-Budget.
+// Das Setting darf das Budget nur senken: über dem Fenster griffe der Kontext-Schutz
+// im Loop nie, und der Call scheiterte erst beim Provider.
 function _bookChatTokenBudget(aiCfg) {
-  return parseInt(appSettings.get('jobs.book_chat.token_budget'), 10) || aiCfg.inputBudgetTokens;
+  const set = parseInt(appSettings.get('jobs.book_chat.token_budget'), 10);
+  return set > 0 ? Math.min(set, aiCfg.inputBudgetTokens) : aiCfg.inputBudgetTokens;
 }
 
 // final_answer-Tool-Use auswerten: Zitate validieren (Beweisspur, nicht blockierend),
@@ -186,11 +189,14 @@ const runBookChatJobAgent = makeAgenticChatJob({
     // Agent bei null und lädt im Zweifel ganze Kapitel — der Block kostet ein paar Tausend
     // Tokens, eine Volltext-Runde ein Vielfaches. Nicht-fatal: fällt der Embedding-
     // Endpunkt aus, läuft der Agent wie vorher rein über seine Werkzeuge.
-    const preContext = await agentPreContext(session.book_id, retrievalQuery(message, history), { signal: jobSignal, logger, userEmail });
+    // Daneben, unabhängig: ob «Nochmals mit ganzem Buch» (klassischer Volltext-Lauf)
+    // hier etwas bewirken kann — die Karte bietet den Knopf nur dann an
+    // (context_info.fullPossible). Beide laufen parallel, keiner wirft ausser Abbruch.
+    const [preContext, fullPossible] = await Promise.all([
+      agentPreContext(session.book_id, retrievalQuery(message, history), { signal: jobSignal, logger, userEmail }),
+      fullBookPossible({ bookId: session.book_id, userEmail, aiCfg, messageLen: message.length }),
+    ]);
     const embOn = embed.isEnabled();
-    // Ob «Nochmals mit ganzem Buch» (klassischer Volltext-Lauf) hier etwas bewirken
-    // kann — die Karte bietet den Knopf nur dann an (context_info.fullPossible).
-    const fullPossible = await fullBookPossible({ bookId: session.book_id, userEmail, aiCfg, messageLen: message.length });
     // Werkzeugsatz: Slim/voll nach Provider-Klasse, ohne Werkzeuge ohne Endpunkt oder
     // ohne Daten im Buch; Prompt, Beschreibungen und Handler-Hinweise nennen nur, was
     // angeboten wird (ctx.offeredTools).
@@ -320,4 +326,4 @@ const runBookChatJobAgent = makeAgenticChatJob({
   fallbackJob: runBookChatJob,
 });
 
-module.exports = { runBookChatJobAgent, _retrievalQuery: retrievalQuery, _buildCitations, _consumeFinalAnswer };
+module.exports = { runBookChatJobAgent, _retrievalQuery: retrievalQuery, _buildCitations, _consumeFinalAnswer, _bookChatTokenBudget };

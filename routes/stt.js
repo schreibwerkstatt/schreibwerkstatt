@@ -41,6 +41,7 @@
 // Recht, kaputte Anfrage) -> 424 STT_UPSTREAM_REJECTED, der Client wiederholt
 // NICHT — ein Konfigurationsfehler verschwindet nicht durch Warten.
 
+const { swissSpelling, isSwissRegion } = require('../lib/swiss-spelling');
 const express = require('express');
 const logger = require('../logger');
 const appSettings = require('../lib/app-settings');
@@ -52,7 +53,6 @@ const router = express.Router();
 
 const PROMPT_MAX_CHARS = 200;
 const ECHO_MIN_CHARS = 12;
-const ESZETT_REGIONS = new Set(['ch', 'li']);
 
 // Kontext-Prompt aus dem Header: dekodiert, einzeilig, auf die letzten
 // PROMPT_MAX_CHARS Zeichen ab einer Wortgrenze gekuerzt (Whisper nutzt ohnehin
@@ -120,10 +120,6 @@ function assessConfidence(json) {
 
 // Hosts, die `verbose_json` abgelehnt haben (bis zum Neustart).
 const verboseUnsupported = new Set();
-
-function swissSpelling(text) {
-  return text.replace(/ß/g, 'ss').replace(/ẞ/g, 'SS');
-}
 
 const UPSTREAM_TRANSIENT = new Set([408, 425, 429]);
 const UPSTREAM_ERR_MAX_CHARS = 300;
@@ -212,7 +208,7 @@ router.post('/transcribe', rawAudioBody, async (req, res) => {
   }
   if (!locale) locale = String(appSettings.get('stt.language') || '');
   const [language = '', region = ''] = locale.trim().toLowerCase().split('-');
-  const swiss = language === 'de' && ESZETT_REGIONS.has(region);
+  const swiss = language === 'de' && isSwissRegion(region);
   const rawPrompt = readPrompt(req);
   const prompt = swiss ? swissSpelling(rawPrompt) : rawPrompt;
 

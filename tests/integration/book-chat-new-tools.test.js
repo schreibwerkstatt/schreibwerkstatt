@@ -203,6 +203,33 @@ test('list_revisions diff: vergleicht zwei jüngste Revisionen, ohne diff die Li
   assert.ok(changes.length > 0);
 });
 
+test('list_revisions diff: nur eine rev_id → Nachbarin, nicht die zwei jüngsten', () => {
+  const BOOK_ID = 8032;
+  const PAGE_ID = 80321;
+  ctx.dbSeed.setBook({
+    books: [{ id: BOOK_ID, name: 'Rev3' }],
+    chapters: [{ id: 80320, book_id: BOOK_ID, name: 'K1' }],
+    pages: [{ id: PAGE_ID, book_id: BOOK_ID, name: 'P1', chapter_id: 80320 }],
+    pageBodies: { [PAGE_ID]: '<p>x</p>' },
+  });
+  const ids = ['<p>eins</p>', '<p>zwei</p>', '<p>drei</p>', '<p>vier</p>'].map((bodyHtml, i) => Number(pageRevisions.insert({
+    pageId: PAGE_ID, bookId: BOOK_ID, bodyHtml, source: 'main', userEmail: 'alice@example.com',
+    createdAt: `2026-01-0${i + 1}T10:00:00.000Z`,
+  })));
+  const c = { bookId: BOOK_ID, userEmail: 'alice@example.com' };
+
+  const onlyTo = bookChatTools.TOOLS.list_revisions({ page_id: PAGE_ID, to_rev_id: ids[1] }, c);
+  assert.deepEqual([onlyTo.from.id, onlyTo.to.id], [ids[0], ids[1]], 'to_rev_id allein: gegen ihre Vorgaengerin');
+
+  const onlyFrom = bookChatTools.TOOLS.list_revisions({ page_id: PAGE_ID, from_rev_id: ids[1] }, c);
+  assert.deepEqual([onlyFrom.from.id, onlyFrom.to.id], [ids[1], ids[2]], 'from_rev_id allein: gegen die naechstjuengere');
+
+  const first = bookChatTools.TOOLS.list_revisions({ page_id: PAGE_ID, to_rev_id: ids[0] }, c);
+  assert.ok(first.error, 'aelteste Revision hat keine Vorgaengerin');
+  const newest = bookChatTools.TOOLS.list_revisions({ page_id: PAGE_ID, from_rev_id: ids[3] }, c);
+  assert.ok(newest.error, 'juengste Revision hat keine Nachfolgerin');
+});
+
 test('list_revisions diff: < 2 Revisionen → Fehler', () => {
   const BOOK_ID = 8031;
   const PAGE_ID = 80311;

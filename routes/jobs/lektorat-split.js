@@ -11,7 +11,7 @@ const { aiCall, i18nError, updateJob, _modelName, bindJobTier } = require('./sha
 const appSettings = require('../../lib/app-settings');
 const logger = require('../../logger');
 const { _claudeUsesAdaptiveThinking } = require('../../lib/ai');
-const { bindJobOverride, openaiCompatThink } = require('../../lib/ai/config');
+const { bindJobOverride, openaiCompatReasoningBudget } = require('../../lib/ai/config');
 const { getContext } = require('../../lib/log-context');
 const { mergePasses } = require('../../lib/lektorat-consolidate');
 const { chunkingApplies, chunkText, chunkContext } = require('../../lib/lektorat-chunks');
@@ -61,15 +61,16 @@ function applyLektoratAiOverrides(effectiveProvider, logger) {
   return { model, cacheSuffix };
 }
 
-// openai-compat mit Thinking: Denkbudget des Lektorats pro Aufruf
-// (`ai.openai-compat.reasoning_budget.lektorat`, 0 = Alias-/Server-Default). Das Modell
-// schöpft jedes Budget aus, darum formt es Laufzeit UND Befunde — `:rb=<n>` in der
-// Cache-Version, damit eine Umstellung nicht das Ergebnis des alten Budgets liefert.
+// openai-compat: Modell, Thinking und Denkbudget kommen aus der Modellstufe des Jobs
+// (`ai.openai-compat.tier.job.check|batch-check`, shared/model-tier.js; Stufe «stark» =
+// globale Werte inkl. `ai.openai-compat.reasoning_budget`). Das Modell schöpft jedes
+// Budget aus, darum formt es Laufzeit UND Befunde — `:rb=<n>` in der Cache-Version,
+// damit eine Umstellung nicht das Ergebnis des alten Budgets liefert.
 function _openaiCompatLektoratOverrides(logger) {
+  bindJobTier(getContext().job || 'check', 'openai-compat');
   const model = _modelName('openai-compat');
-  const budget = openaiCompatThink() ? Math.max(0, parseInt(appSettings.get('ai.openai-compat.reasoning_budget.lektorat'), 10) || 0) : 0;
+  const budget = openaiCompatReasoningBudget();
   if (!budget) return { model, cacheSuffix: '' };
-  bindJobOverride('openai-compat', { reasoningBudget: budget });
   logger.info(`Lektorat-Modell: ${model} (Denkbudget ${budget}).`);
   return { model, cacheSuffix: `:rb=${budget}` };
 }

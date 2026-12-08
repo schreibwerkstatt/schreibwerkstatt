@@ -21,6 +21,7 @@ const {
 } = require('../shared');
 const { formatAbschnitte } = require('../shared/book-text-format');
 const { makeKomplettCall } = require('./call');
+const { useSwissSpelling } = require('../../../lib/swiss-spelling');
 const { prepareBookText, bookSystemBlock } = require('./book-text');
 const appSettings = require('../../../lib/app-settings');
 const { providerClass, resolveProvider } = require('../../../lib/ai');
@@ -48,7 +49,8 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
   }
   // `tier` (Kostenklasse für job.result.costByPhase) wie in runKomplettAnalyseJob durchreichen.
   // Geteilter Buch-Präfix → kein Schema (Cache-Regel, siehe ./call.js).
-  const call = makeKomplettCall(effectiveProvider);
+  const spelling = { swiss: false };
+  const call = makeKomplettCall(effectiveProvider, { spelling });
   const { singlePass: singlePassLimit } = chunkLimitsFor(effectiveProvider);
   const prompts = await getPrompts(userEmail);
   const sys = await getBookPrompts(bookId, email);
@@ -94,6 +96,7 @@ async function runKontinuitaetJob(jobId, bookId, bookName, userEmail, provider =
 
     // Buchtext-Aufbereitung: SSoT ./book-text.js (byte-identisch zur Komplettanalyse → Cache-Read).
     const { totalChars, groupOrder, groups, fullBookText } = prepareBookText(pageContents, { cloud: providerClass(effectiveProvider) === 'cloud', log });
+    { const { language, region } = getBookSettings(bookIdInt, email); spelling.swiss = useSwissSpelling({ language, region, text: fullBookText }); }
     // Checkpoint nur gegen DENSELBEN Buchstand fortsetzen: `nextGi`/`failedGis` sind
     // Indizes in groupOrder — nach umgestellten, neuen oder bearbeiteten Kapiteln zeigten
     // sie auf andere Kapitel, und die gesammelten Fakten wären veraltet.

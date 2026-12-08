@@ -9,7 +9,7 @@ const { buildFigNameLookup, consolidationFitsCap, skippedChapterIds } = require(
 const {
   preMergeChapterFiguren, applySozialschichtModeVote, mergeDuplicateFiguren,
   validateBeziehungenDescriptions, backfillFiguren, dropPseudoFiguren, ensureUniqueFigIds, applyAliasClusters,
-  annotateBeziehungenNames, rebindBeziehungenByName, dropCopiedRelations, preferBeziehungNames,
+  annotateBeziehungenNames, rebindBeziehungenByName, dropCopiedRelations, preferBeziehungNames, verifySchluesselzitate,
 } = require('../figuren-merge');
 const { komplettMaxTokens } = require('./tokens');
 const { runKonsolBatched, restoreOmittedFiguren, sampleNames, KONSOL_SINGLE_RESERVE } = require('./figuren-konsol');
@@ -219,6 +219,9 @@ async function runPhase2(ctx, chapterFiguren, chapterAssignments, chapterSzenen)
     const schichtChanges = applySozialschichtModeVote(chapterFiguren, figuren);
     if (schichtChanges > 0) log.info(`Sozialschicht per Mehrheitsvotum korrigiert (${schichtChanges} Figuren).`);
   }
+  // Schlüsselzitate nur, wenn sie wörtlich im Buch stehen (lib/quote-verify.js).
+  const zitateDropped = verifySchluesselzitate(figuren, ctx.fullBookText);
+  if (zitateDropped > 0) log.info(`${zitateDropped} Schlüsselzitat(e) verworfen (nicht wörtlich im Text).`);
   const backfilled = backfillFiguren(figuren, chapterSzenen, chapterAssignments, log, { bookText: ctx.fullBookText });
   if (backfilled > 0) log.info(`${backfilled} Figur(en) aus Szenen/Events nachgetragen (Phase-1-Recall-Lücke).`);
   // Nach dem Backfill: der trägt Namen aus Szenen/Events nach und brächte sonst eine

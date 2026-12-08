@@ -1,0 +1,82 @@
+          <!-- Modellstufen eines openai-compat-Profils (`tiers`). Jedes leere Feld = Wert der
+               Instanz-Stufe; mit eigenem Host gelten die Instanz-Stufen nicht, dann = Profil-Basis.
+               Auflösung: routes/jobs/shared/model-tier.js, Normalisierung: db/ai-profiles.js. -->
+          <template x-if="adminProfilesForm.tiers">
+          <div x-show="adminProfilesForm.provider === 'openai-compat'">
+            <p class="card-form-section-divider" x-text="$app.t('admin.profiles.tiersTitle')"></p>
+            <p class="card-form-section-divider card-form-section-divider--note" x-text="$app.t('admin.profiles.tiersIntro')"></p>
+            <template x-for="tier in adminConfigurableTiers()" :key="tier">
+              <div x-data="collapsible()" class="admin-settings-advanced admin-tier" :data-tier="tier">
+                <button type="button" class="collapsible-toggle" x-bind="trigger">
+                  <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+                  <span class="admin-tier-name" x-text="$app.t('admin.settings.jobTier.tier.' + tier)"></span>
+                  <span class="badge badge-info admin-settings-active-badge" x-show="adminProfilesTierCount(tier) > 0"
+                        x-text="$app.t('admin.settings.claude.overridesActive', { n: adminProfilesTierCount(tier) })"></span>
+                </button>
+                <div x-bind="panel" x-cloak>
+                  <div class="admin-settings-fold-body">
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.tierModel')"></span>
+                      <input type="text" x-model="adminProfilesForm.tiers[tier].model"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'model')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.contextWindow')"></span>
+                      <input type="text" x-data="numInput({ integer: true, min: 0, max: 2000000 })"
+                             x-modelable="value" x-model="adminProfilesForm.tiers[tier].context_window"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'context_window')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.maxTokensOut')"></span>
+                      <input type="text" x-data="numInput({ integer: true, min: 0, max: 200000 })"
+                             x-modelable="value" x-model="adminProfilesForm.tiers[tier].max_tokens_out"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'max_tokens_out')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.aiTimeoutMs')"></span>
+                      <input type="text" x-data="numInput({ integer: true, min: 0, max: 3600000 })"
+                             x-modelable="value" x-model="adminProfilesForm.tiers[tier].timeout_ms"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'timeout_ms')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.tierThink')"></span>
+                      <div x-data="combobox($app.t('admin.settings.label.tierThink'))"
+                           x-modelable="value" x-model="adminProfilesForm.tiers[tier].think"
+                           x-effect="options = [
+                             { value: '',    label: $app.t('admin.profiles.inherited') },
+                             { value: 'on',  label: $app.t('admin.settings.option.tierThinkOn') },
+                             { value: 'off', label: $app.t('admin.settings.option.tierThinkOff') },
+                           ]"></div>
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'think')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.reasoningBudget')"></span>
+                      <input type="text" x-data="numInput({ integer: true, min: 0, max: 200000 })"
+                             x-modelable="value" x-model="adminProfilesForm.tiers[tier].reasoning_budget"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'reasoning_budget')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.thinkBudget')"></span>
+                      <input type="text" x-data="numInput({ integer: true, min: 0, max: 200000 })"
+                             x-modelable="value" x-model="adminProfilesForm.tiers[tier].think_budget"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'think_budget')"></span>
+                    </label>
+                    <label class="card-form-row">
+                      <span class="card-form-label" x-text="$app.t('admin.settings.label.thinkTemperature')"></span>
+                      <input type="text" x-data="numInput({ step: 0.05, decimals: 2, min: 0, max: 2 })"
+                             x-modelable="value" x-model="adminProfilesForm.tiers[tier].think_temperature"
+                             :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
+                      <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'think_temperature')"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+          </template>

@@ -542,6 +542,18 @@ export function makeChatMethods(cfg) {
     );
   };
 
+  // Vorgegebenen Text senden (Schnellauftrag, «Erneut fragen»), ohne den Entwurf
+  // im Eingabefeld zu verlieren: send<L>Message liest und leert die Eingabe
+  // synchron vor seinem ersten await — danach steht der Entwurf wieder da, auch
+  // wenn das Senden abgelehnt wurde (Lauf in einem anderen Tab, keine Session).
+  m[`send${L}Text`] = async function (text, opts) {
+    const draft = this[p.input];
+    this[p.input] = text;
+    const sending = this[`send${L}Message`](opts);
+    this[p.input] = draft;
+    return sending;
+  };
+
   // Lauf abbrechen: /jobs/active liefert die Job-ID der Session, DELETE /jobs/:id
   // (Root `cancelJob`); das Poll-Ende ('cancelled') räumt ab. Auslöser ist
   // der Senden-Knopf im Zustand 'stop' (<l>SendButton, chat-send-btn.html).

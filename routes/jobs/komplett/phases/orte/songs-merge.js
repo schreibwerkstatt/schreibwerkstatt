@@ -32,6 +32,22 @@ function _mergeSong(ex, s, opts) {
   fillEmpty(ex, s, ['interpret', 'genre', 'beschreibung', 'stimmung', 'erste_erwaehnung']);
 }
 
+/** Platzhalter-Songs verwerfen: kein Interpret und ein Titel, der nur aus einer Klammer
+ *  besteht («(Reggae-Musik)», «(Absinth)») oder leer ist. Die Prompt-Regel verlangt einen
+ *  konkreten Titel oder Interpreten; lokale Modelle füllen das Feld sonst mit Musikstilen,
+ *  Drogen und Buchtiteln. Liefert { kept, dropped }, die Eingabe bleibt unverändert. */
+function dropPlaceholderSongs(songs) {
+  const kept = [];
+  let dropped = 0;
+  for (const s of (songs || [])) {
+    const titel = String(s?.titel || '').trim();
+    const placeholder = !titel || /^\(.*\)$/.test(titel);
+    if (placeholder && !normInterpret(s?.interpret)) { dropped++; continue; }
+    kept.push(s);
+  }
+  return { kept, dropped };
+}
+
 /** Songs eines Laufs nach Titel+Interpret (songKey, dieselbe Identitaet wie im
  *  Schreibpfad) zusammenfuehren: Figuren vereinigt, Kapitel vereinigt (je Kapitel die
  *  hoehere Haeufigkeit, mit `sumKapitel` die Summe), leere Textfelder aus spaeteren
@@ -142,4 +158,5 @@ function restoreOmittedSongs(kiSongs, chapterSongs, figNameToId, figNameToIdLowe
   return buildFallbackSongs(filterSources(chapterSongs, 'songs', songKey, want), figNameToId, figNameToIdLower);
 }
 
-module.exports = { dedupeSongsWithinRun, remapSongFiguren, withFiguren: _withFiguren, buildFallbackSongs, restoreOmittedSongs };
+module.exports = {
+  dropPlaceholderSongs, dedupeSongsWithinRun, remapSongFiguren, withFiguren: _withFiguren, buildFallbackSongs, restoreOmittedSongs };

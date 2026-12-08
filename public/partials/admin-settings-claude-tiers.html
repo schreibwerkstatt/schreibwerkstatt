@@ -27,42 +27,6 @@
           </div>
         </template>
 
-        <!-- Zuordnung: eine Zeile je Job, Stufe per Segment-Umschalter (schreibt direkt
-             in adminSettingsForm, gespeichert wie jedes Feld). Abweichung von der
-             Vorbelegung ist markiert und nennt den Ausgangswert. -->
-        <div x-data="collapsible()" class="admin-settings-advanced">
-          <button type="button" class="collapsible-toggle" x-bind="trigger">
-            <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
-            <span x-text="$app.t('admin.settings.claude.jobTiersTitle')"></span>
-            <span class="badge badge-info admin-settings-active-badge" x-show="adminJobTierChangedCount() > 0"
-                  x-text="$app.t('admin.settings.claude.overridesActive', { n: adminJobTierChangedCount() })"></span>
-          </button>
-          <div x-bind="panel" x-cloak>
-            <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.claude.jobTiersIntro')"></small>
-            <template x-for="g in adminJobTierGroups()" :key="g.group">
-              <div class="admin-tier-group">
-                <h4 class="admin-settings-subheading"><span x-text="$app.t('admin.settings.jobTier.group.' + g.group)"></span></h4>
-                <template x-for="j in g.jobs" :key="j.type">
-                  <div class="admin-tier-row" :class="{ 'is-changed': adminJobTierValue(j) !== j.tier }"
-                       :data-key="'ai.claude.tier.job.' + j.type">
-                    <span class="admin-tier-row-label">
-                      <span x-text="$app.t(j.labelKey)"></span>
-                      <small class="admin-tier-row-default" x-show="adminJobTierValue(j) !== j.tier"
-                             x-text="$app.t('admin.settings.jobTier.presetWas', { tier: $app.t('admin.settings.jobTier.tier.' + j.tier) })"></small>
-                    </span>
-                    <div class="seg-toggle" role="radiogroup" :aria-label="$app.t(j.labelKey)">
-                      <template x-for="tier in adminTierList()" :key="tier">
-                        <button type="button" role="radio"
-                                :aria-checked="adminJobTierValue(j) === tier ? 'true' : 'false'"
-                                :class="{ 'seg-toggle--active': adminJobTierValue(j) === tier }"
-                                :data-tip="adminTierModelLabel(tier)"
-                                @click="adminSettingsForm['ai.claude.tier.job.' + j.type] = tier"
-                                x-text="$app.t('admin.settings.jobTier.tier.' + tier)"></button>
-                      </template>
-                    </div>
-                  </div>
-                </template>
-              </div>
-            </template>
-          </div>
+        <div x-data="{ tierProvider: 'claude' }">
+          <!-- @include admin-settings-job-tiers -->
         </div>

@@ -54,6 +54,21 @@ function _diffRevisions(input, ctx) {
     if (fromRev.page_id !== pageId || toRev.page_id !== pageId) {
       return { error: 'Revision gehoert nicht zum Abschnitt.', errorKey: 'chat.toolError.notFound' };
     }
+  } else if (Number.isInteger(input?.from_rev_id) || Number.isInteger(input?.to_rev_id)) {
+    // Nur eine Seite angegeben: gegen ihre Nachbarin — `to_rev_id` gegen die
+    // Vorgaengerin («was hat dieser Save geaendert?»), `from_rev_id` gegen die
+    // naechstjuengere. Nie still die zwei juengsten statt der gefragten.
+    const anchorId = Number.isInteger(input?.to_rev_id) ? input.to_rev_id : input.from_rev_id;
+    const anchor = pageRevisions.get(anchorId);
+    if (!anchor || anchor.page_id !== pageId) {
+      return { error: 'Revision gehoert nicht zum Abschnitt.', errorKey: 'chat.toolError.notFound' };
+    }
+    const other = Number.isInteger(input?.to_rev_id) ? pageRevisions.prevOf(anchor) : pageRevisions.nextOf(anchor);
+    if (!other) {
+      return { error: 'Keine Nachbar-Revision zum Vergleich.', errorKey: 'chat.toolError.tooFewRevisions' };
+    }
+    const otherRev = pageRevisions.get(other.id);
+    [fromRev, toRev] = Number.isInteger(input?.to_rev_id) ? [otherRev, anchor] : [anchor, otherRev];
   } else {
     const recent = pageRevisions.listForPage(pageId, 2);
     if (recent.length < 2) {

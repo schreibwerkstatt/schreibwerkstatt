@@ -28,7 +28,9 @@ const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { fetchWithTimeout } = require('../lib/http-util');
 const creds = require('../db/user-credentials');
-const { TIERS, JOB_TIER_GROUPS, JOB_TIER_CATALOG } = require('../lib/ai/job-tiers');
+const {
+  TIERS, JOB_TIER_GROUPS, JOB_TIER_CATALOG, OPENAI_COMPAT_TIER_CATALOG, OPENAI_COMPAT_TIER_FIELDS,
+} = require('../lib/ai/job-tiers');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -51,8 +53,8 @@ function _authMethodLockoutCode(nextMethod, actor) {
   return 'AUTH_LOCAL_OWN_PASSWORD_REQUIRED';
 }
 
-// Zuordnung Job → Modellstufe fürs Admin-UI: Katalog (lib/ai/job-tiers.js) mit dem
-// Label-Key der Job-Statistik (JOB_TYPE_LABELS) bzw. einem eigenen für die zwei
+// Zuordnung Job → Modellstufe fürs Admin-UI: Katalog je Provider (lib/ai/job-tiers.js)
+// mit dem Label-Key der Job-Statistik (JOB_TYPE_LABELS) bzw. einem eigenen für die zwei
 // Einzel-Calls und den Kontinuitäts-Job, die dort nicht als Typ erscheinen.
 const JOB_TIER_EXTRA_LABELS = {
   'komplett-extract': 'admin.settings.jobTier.job.komplettExtract',
@@ -60,9 +62,9 @@ const JOB_TIER_EXTRA_LABELS = {
   'chat-title':       'admin.settings.jobTier.job.chatTitle',
   'chat':             'admin.settings.jobTier.job.pageChat',
 };
-function _jobTierCatalog() {
+function _jobTierCatalog(catalog) {
   const { JOB_TYPE_LABELS } = require('./jobs/shared/jobs');
-  return JOB_TIER_CATALOG.map(j => ({
+  return catalog.map(j => ({
     type: j.type, group: j.group, tier: j.tier,
     labelKey: JOB_TIER_EXTRA_LABELS[j.type] || JOB_TYPE_LABELS[j.type] || j.type,
   }));
@@ -73,7 +75,11 @@ router.get('/', (req, res) => {
   const actor = sessionEmail(req);
   res.json({
     settings: items,
-    jobTiers: { tiers: TIERS, groups: JOB_TIER_GROUPS, jobs: _jobTierCatalog() },
+    jobTiers: {
+      tiers: TIERS, groups: JOB_TIER_GROUPS,
+      jobs: { claude: _jobTierCatalog(JOB_TIER_CATALOG), 'openai-compat': _jobTierCatalog(OPENAI_COMPAT_TIER_CATALOG) },
+      openaiCompatFields: OPENAI_COMPAT_TIER_FIELDS,
+    },
     auth: {
       own_has_password: !!actor && creds.hasPassword(String(actor).toLowerCase()),
       env_admin: _envAdminEnabled(),

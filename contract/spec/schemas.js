@@ -129,7 +129,7 @@ module.exports = {
     revision: ref('Revision'),
     prev: { ...nul(ref('Revision')), description: 'Meta der unmittelbaren Vorgängerin (ohne `body_html`), null bei der ältesten.' },
   }, ['revision']),
-  RestoreResponse: obj({ ok: bool(), restored_from: int(), page: ref('Page') }, ['ok', 'restored_from']),
+  RestoreResponse: obj({ ok: bool(), restored_from: int(), page: ref('Page'), unchanged: bool('true: die Fassung entsprach schon dem gespeicherten Stand (auch bis auf Block-IDs), nichts geschrieben; `page` ist der unveränderte Stand. Fehlt sonst.') }, ['ok', 'restored_from']),
 
   Ok: obj({ ok: { const: true } }, ['ok']),
   DevicePingRequest: obj({ device_id: uuid(), page_id: nul(int()) }, ['device_id']),

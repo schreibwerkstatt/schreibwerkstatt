@@ -18,7 +18,7 @@ const contentStore = require('../../../lib/content-store');
 const { generateSessionTitle } = require('../chat-title');
 const embed = require('../../../lib/embed');
 const { selectPassagesSemantic, retrievalQuery } = require('./book-chat-retrieval');
-const { setContext } = require('../../../lib/log-context');
+const { centeredSnippet } = require('../../../lib/snippet-window');
 const { bindJobOverride } = require('../../../lib/ai/config');
 const appSettings = require('../../../lib/app-settings');
 const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
@@ -37,30 +37,88 @@ const _BOOK_CHAT_STOPWORDS = new Set(
   })()
 );
 
-function _scorePageRelevance(query, text, stopwords = _BOOK_CHAT_STOPWORDS) {
-  const tokens = query.toLowerCase()
-    .split(/[\s,\.!?;:«»"'()\[\]{}]+/)
-    .filter(w => w.length >= 3 && !stopwords.has(w));
-  if (!tokens.length) return 0;
-  const textLow = text.toLowerCase();
-  let score = 0;
-  for (const tok of tokens) {
-    const re = new RegExp(tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
-    score += Math.min((textLow.match(re) || []).length, 5);
-  }
-  return score;
+// Suchwörter der Anfrage: an Unicode-Wortgrenzen getrennt — deutsche Anführungs-
+// zeichen („…“, ‚…‘), Apostroph ’, Binde- und Gedankenstrich trennen wie Leerraum —,
+// ohne Stoppwörter, ab 3 Zeichen, ohne Dubletten.
+function _queryTokens(query, stopwords) {
+  return [...new Set(String(query || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    .filter(w => w.length >= 3 && !stopwords.has(w)))];
 }
 
-// Per-Job-Override für den Buch-Chat (klassisch + agentisch).
-//   Claude: Modell, Fenster, Output-Cap und Timeout kommen aus der Stufe des Jobs
-//     `book-chat` (shared/model-tier.js, gebunden beim Job-Start); hier kommt nur der
-//     Effort dazu (`ai.claude.effort.bookchat`).
-//   openai-compat: eigener Satz `ai.openai-compat.{model,context_window,max_tokens_out,
-//     timeout_ms}.bookchat`, leer/0 = folgt dem globalen Wert. Der agentische Pfad läuft
-//     dort ebenfalls (Function-Calling) und braucht das umgekehrte Zuschnitt-Verhältnis
-//     wie die Analyse — VIEL Input (Werkzeugkatalog + Erst-Kontext + wachsende
-//     Tool-Results, jede Iteration ungecacht) und wenig Output. Ein für die
-//     Komplettanalyse gesetzter Output-Cap frässe sonst das Input-Budget des Chats auf.
+// Stichwort-Scorer einer Anfrage: die Suchmuster entstehen einmal, je Abschnitt wird
+// nur gezählt (höchstens 5 Treffer pro Suchwort, damit ein Füllwort nicht dominiert).
+function _makeKeywordScorer(query, stopwords = _BOOK_CHAT_STOPWORDS) {
+  const patterns = _queryTokens(query, stopwords)
+    .map(tok => new RegExp(tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'));
+  return (text) => {
+    if (!patterns.length) return 0;
+    const low = String(text || '').toLowerCase();
+    let score = 0;
+    for (const re of patterns) score += Math.min((low.match(re) || []).length, 5);
+    return score;
+  };
+}
+
+// Mindestanteil eines Abschnitts im Querschnitt (kein Stichwort trifft): darunter
+// trägt ein Ausschnitt keine Aussage. Reicht das Budget nicht für alle Abschnitte,
+// kommt jeder k-te — über das ganze Buch verteilt statt gar keiner.
+const SPREAD_MIN_CHARS = 500;
+// Rest-Budget, unter dem kein weiterer Abschnitt mehr angefangen wird.
+const MIN_PAGE_SLICE_CHARS = 100;
+
+function _spreadPages(pages, budget) {
+  const nonEmpty = pages.filter(p => p.text);
+  if (!nonEmpty.length || budget <= 0) return [];
+  const count = Math.max(1, Math.min(nonEmpty.length, Math.floor(budget / SPREAD_MIN_CHARS)));
+  const step = nonEmpty.length / count;
+  const picked = Array.from({ length: count }, (_, i) => nonEmpty[Math.floor(i * step)]);
+  // Gleicher Anteil je Abschnitt; kurze Abschnitte gehen ganz rein und geben ihren
+  // Rest an die längeren ab.
+  const share = new Map();
+  let rest = budget;
+  let left = picked.length;
+  for (const p of [...picked].sort((a, b) => a.text.length - b.text.length)) {
+    const n = Math.min(p.text.length, Math.floor(rest / left));
+    share.set(p, n);
+    rest -= n;
+    left--;
+  }
+  return picked.map(p => ({ ...p, text: p.text.slice(0, share.get(p)) })).filter(p => p.text);
+}
+
+/**
+ * Abschnittsauswahl des Stichwort-Pfads. Mit Treffern: nach Relevanz, bis das Budget
+ * voll ist; ein Abschnitt, der nicht mehr ganz passt, kommt als Ausschnitt um die
+ * Stelle mit den meisten Anfrage-Wörtern (centeredSnippet) — nicht ab seinem Anfang,
+ * sonst fehlte bei grossen Abschnitten gerade die Fundstelle. Ohne Treffer: ein
+ * Querschnitt durchs Buch (_spreadPages).
+ * `pages` = [{ name, id, slug, book_slug, text }] in Lesereihenfolge.
+ * @returns {{ selectedPages: object[], usedChars: number }}
+ */
+function _selectKeywordPages(pages, { query, budget, score }) {
+  const scored = pages.map(p => ({ p, score: score(p.text) }));
+  if (!scored.some(s => s.score > 0)) {
+    const selectedPages = _spreadPages(pages, budget);
+    return { selectedPages, usedChars: selectedPages.reduce((n, p) => n + p.text.length, 0) };
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const selectedPages = [];
+  let usedChars = 0;
+  for (const { p } of scored) {
+    const remaining = budget - usedChars;
+    if (remaining < MIN_PAGE_SLICE_CHARS) break;
+    const text = p.text.length <= remaining ? p.text : centeredSnippet(p.text, query, remaining).snippet.slice(0, remaining);
+    if (!text) continue;
+    selectedPages.push({ ...p, text });
+    usedChars += text.length;
+  }
+  return { selectedPages, usedChars };
+}
+
+// Per-Job-Override für den Buch-Chat (klassisch + agentisch). Modell, Fenster,
+// Output-Cap, Timeout (openai-compat auch Thinking) kommen aus der Stufe des Jobs
+// `book-chat` (shared/model-tier.js, gebunden beim Job-Start); hier kommt nur der
+// Claude-Effort dazu (`ai.claude.effort.bookchat`).
 // Rückgabe: die Bag-Felder, die dieser Override setzt, oder null.
 function _bookChatAiOverrides(effectiveProvider) {
   const p = effectiveProvider;
@@ -72,17 +130,7 @@ function _bookChatAiOverrides(effectiveProvider) {
     const effort = String(appSettings.get('ai.claude.effort.bookchat') || '').trim();
     return effort ? { effort } : null;
   }
-  if (p !== 'openai-compat') return null;
-  const model = String(appSettings.get(`ai.${p}.model.bookchat`) || '').trim();
-  const contextWindow = parseInt(appSettings.get(`ai.${p}.context_window.bookchat`), 10) || 0;
-  const maxTokensOut = parseInt(appSettings.get(`ai.${p}.max_tokens_out.bookchat`), 10) || 0;
-  const timeoutMs = parseInt(appSettings.get(`ai.${p}.timeout_ms.bookchat`), 10) || 0;
-  const fields = {};
-  if (model) fields.model = model;
-  if (contextWindow > 0) fields.contextWindow = contextWindow;
-  if (maxTokensOut > 0) fields.maxTokensOut = maxTokensOut;
-  if (timeoutMs > 0) fields.timeoutMs = timeoutMs;
-  return Object.keys(fields).length ? fields : null;
+  return null;
 }
 
 // Override in den Job-Bag mischen (greift für alle Calls dieses Jobs gegen DIESEN
@@ -209,7 +257,9 @@ async function _loadAllPageTexts(bookId, cacheKey, jobId, jobSignal, userEmail) 
   const pageContents = sections
     .filter(sec => sec.text)
     .map(sec => ({ name: sec.title, id: sec.id, slug: sec.slug, book_slug: sec.bookSlug, text: sec.text }));
-  // FIFO-Eviction: ältesten Eintrag entfernen wenn Cache voll
+  // FIFO-Eviction: ältesten Eintrag entfernen wenn Cache voll. Ein abgelaufener
+  // Eintrag desselben Schlüssels wird ersetzt (und wandert ans Ende), nicht gezählt.
+  bookPageCache.delete(cacheKey);
   if (bookPageCache.size >= BOOK_PAGE_CACHE_MAX) {
     const firstKey = bookPageCache.keys().next().value;
     bookPageCache.delete(firstKey);
@@ -291,7 +341,12 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // semantischen Treffer liefert. Der Grund steht in context_info.retrievalFallback.
     // Suchtext = Frage + letzte Runde (Folgefragen) — für Semantik UND Keyword-Scoring.
     const query = retrievalQuery(message, historyWithoutLast);
-    const scoreText = (q, text) => _scorePageRelevance(q, text, bookChatStopwords);
+    // Ein Scorer pro Suchtext (die Suchmuster entstehen einmal, nicht je Abschnitt).
+    const scorers = new Map();
+    const scoreText = (q, text) => {
+      if (!scorers.has(q)) scorers.set(q, _makeKeywordScorer(q, bookChatStopwords));
+      return scorers.get(q)(text);
+    };
     let selectedPages = [];
     let usedChars = 0;
     let totalPages = 0;
@@ -333,31 +388,15 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     if (retrievalMode !== 'semantic') {
       if (!pageContents) pageContents = await _loadAllPageTexts(session.book_id, cacheKey, jobId, jobSignal, userEmail);
 
-      // ── Relevanz-Scoring + Seitenauswahl ────────────────────────────────────
+      // ── Volltext oder Relevanz-Scoring + Seitenauswahl ───────────────────────
       updateJob(jobId, { statusText: 'job.phase.selectingPages', progress: 42 });
-      const scored = pageContents.map(p => ({ ...p, score: scoreText(query, p.text) }));
-      const anyScore = scored.some(p => p.score > 0);
-      if (anyScore) scored.sort((a, b) => b.score - a.score);
-
-      if (retrievalMode !== 'full' && !anyScore && scored.length > 0) {
-        // Gleichmässige Verteilung: jede Seite bekommt denselben Anteil → Querschnitt durch das Buch
-        const perPage = Math.floor(TEXT_CHAR_BUDGET / scored.length);
-        for (const p of scored) {
-          const text = p.text.slice(0, perPage);
-          if (text.length >= 100) {
-            selectedPages.push({ name: p.name, id: p.id, slug: p.slug, book_slug: p.book_slug, text });
-            usedChars += text.length;
-          }
-        }
+      if (retrievalMode === 'full') {
+        selectedPages = pageContents.map(p => ({ ...p }));
+        usedChars = selectedPages.reduce((n, p) => n + p.text.length, 0);
       } else {
-        // Relevanz-sortiert: Top-Seiten zuerst bis Budget erschöpft
-        for (const p of scored) {
-          if (usedChars >= TEXT_CHAR_BUDGET) break;
-          const remaining = TEXT_CHAR_BUDGET - usedChars;
-          const text = p.text.slice(0, remaining);
-          selectedPages.push({ name: p.name, id: p.id, slug: p.slug, book_slug: p.book_slug, text });
-          usedChars += text.length;
-        }
+        ({ selectedPages, usedChars } = _selectKeywordPages(pageContents, {
+          query, budget: TEXT_CHAR_BUDGET, score: (text) => scoreText(query, text),
+        }));
       }
       totalPages = pageContents.length;
     }
@@ -493,6 +532,6 @@ function runBookChatJobDispatch(jobId, sessionId, userMsgId, message, userEmail)
 
 module.exports = {
   runBookChatJob, runBookChatJobDispatch, _applyBookChatAiOverrides, _fitClassicBudget, _bookTextChars,
-  fullBookPossible, _requestedMode,
+  fullBookPossible, _requestedMode, _makeKeywordScorer, _selectKeywordPages,
   get runBookChatJobAgent() { return _agent().runBookChatJobAgent; },
 };

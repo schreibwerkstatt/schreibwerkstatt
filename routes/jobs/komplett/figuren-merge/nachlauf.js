@@ -6,6 +6,7 @@
 const { _refToString } = require('../utils');
 const { normName: _normalizeName, nameTokens: _nameTokens } = require('../../../../lib/name-normalize');
 const { escapeRegex } = require('../../../../lib/regex-escape');
+const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../../lib/quote-verify');
 
 /** Welle 4 · #12 – Mode-Vote für Sozialschicht (lokale Modelle).
  *  Phase 2 (Konsolidierung) bei kleinen Modellen wählt die sozialschicht
@@ -262,4 +263,21 @@ function dropPseudoFiguren(figuren) {
   return { figuren: kept, dropped: (figuren || []).length - kept.length };
 }
 
-module.exports = { applySozialschichtModeVote, backfillFiguren, dropPseudoFiguren, ensureUniqueFigIds, applyAliasClusters };
+/** Schlüsselzitate gegen den Buchtext prüfen (in place): was dort nicht wörtlich steht
+ *  (Paraphrase, erfundener Satz), fällt weg. Die Figurenkarte zeigt die Zitate als
+ *  Zitat — ein erfundenes ist schädlicher als ein fehlendes. Ohne Buchtext bleibt alles
+ *  stehen. Liefert die Zahl der verworfenen Einträge. */
+function verifySchluesselzitate(figuren, bookText) {
+  const hay = normalizeForQuoteMatch(bookText || '');
+  if (!hay) return 0;
+  let dropped = 0;
+  for (const f of (figuren || [])) {
+    if (!Array.isArray(f?.schluesselzitate)) continue;
+    const kept = f.schluesselzitate.filter(z => typeof z === 'string' && z.trim() && quoteFoundIn(z, hay));
+    dropped += f.schluesselzitate.length - kept.length;
+    f.schluesselzitate = kept;
+  }
+  return dropped;
+}
+
+module.exports = { verifySchluesselzitate, applySozialschichtModeVote, backfillFiguren, dropPseudoFiguren, ensureUniqueFigIds, applyAliasClusters };

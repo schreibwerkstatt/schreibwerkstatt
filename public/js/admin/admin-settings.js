@@ -26,6 +26,15 @@ const ADMIN_EFFORT_KEYS = Object.freeze([
   'ai.claude.effort.ideenchat',
 ]);
 
+// Eingeklappte Bereiche des OpenAI-kompatibel-Reiters
+// (partials/admin-settings-openai-compat.html) und ihre Felder.
+const OPENAI_COMPAT_FOLDS = Object.freeze({
+  operation: ['ai.openai-compat.max_parallel', 'ai.openai-compat.timeout_ms', 'ai.openai-compat.retry_max'],
+  sampling: ['ai.openai-compat.temperature', 'ai.openai-compat.chat_temperature', 'ai.openai-compat.repeat_penalty',
+    'ai.openai-compat.think_temperature', 'ai.openai-compat.think_budget'],
+  komplett: ['ai.openai-compat.komplett.extract_max_tokens'],
+});
+
 export const adminSettingsMethods = {
   async adminSettingsLoad() {
     if (this.adminSettingsLoading) return;
@@ -39,7 +48,7 @@ export const adminSettingsMethods = {
       }
       this.adminSettingsMap = map;
       this.adminSettingsAuth = data.auth || { own_has_password: false, env_admin: false };
-      this.adminJobTiers = data.jobTiers || { tiers: [], groups: [], jobs: [] };
+      this.adminJobTiers = data.jobTiers || { tiers: [], groups: [], jobs: {}, openaiCompatFields: [] };
       // Form-State aus map kopieren — Form-Inputs schreiben in form, Save
       // diff't vs. map und sendet nur geaenderte Keys ans Backend.
       this.adminSettingsForm = this._adminSettingsBuildForm(map);
@@ -378,6 +387,18 @@ export const adminSettingsMethods = {
     return keys.filter(k => this._adminSettingDeviates(k)).length;
   },
 
+  // OpenAI-kompatibel: Felder mit eigenem Wert je eingeklapptem Bereich (Badge am
+  // Toggle). Verglichen wird gegen den Registry-Default, weil Sampling-Felder einen
+  // Default ≠ 0 tragen — «gesetzt» hiesse dort nichts.
+  adminOpenaiCompatChangedCount(fold) {
+    const keys = OPENAI_COMPAT_FOLDS[fold] || [];
+    return keys.filter((k) => {
+      const v = this.adminSettingsForm?.[k];
+      if (v === undefined || v === null || String(v).trim() === '') return false;
+      return String(v).trim() !== String(this.adminSettingsMap?.[k]?.default ?? '').trim();
+    }).length;
+  },
+
   // Gespeicherter oder getippter Wert weicht vom Registry-Default ab.
   _adminSettingDeviates(k) {
     const v = this.adminSettingsForm?.[k];
@@ -385,10 +406,16 @@ export const adminSettingsMethods = {
     return typeof v === 'string' ? v.trim() !== '' : Number(v) > 0;
   },
 
+  // Modellstufen je Provider (Claude, openai-compat). `p` = Provider, Katalog und
+  // Vorbelegung liefert der Server (lib/ai/job-tiers.js).
+  _adminTierJobs(p = 'claude') {
+    return this.adminJobTiers?.jobs?.[p] || [];
+  },
+
   // Zuordnung Job → Modellstufe, gruppiert in Katalog-Reihenfolge.
-  adminJobTierGroups() {
-    const { groups = [], jobs = [] } = this.adminJobTiers || {};
-    return groups
+  adminJobTierGroups(p = 'claude') {
+    const jobs = this._adminTierJobs(p);
+    return (this.adminJobTiers?.groups || [])
       .map(group => ({ group, jobs: jobs.filter(j => j.group === group) }))
       .filter(g => g.jobs.length);
   },
@@ -398,29 +425,48 @@ export const adminSettingsMethods = {
     return this.adminJobTiers?.tiers || [];
   },
 
+  // Stufen mit eigenen Feldern (alle ausser «stark»).
+  adminConfigurableTiers() {
+    return this.adminTierList().filter(t => t !== 'strong');
+  },
+
   // Stufe eines Jobs: getippter/gespeicherter Wert, sonst Vorbelegung.
-  adminJobTierValue(j) {
-    const v = this.adminSettingsForm?.[`ai.claude.tier.job.${j.type}`];
+  adminJobTierValue(j, p = 'claude') {
+    const v = this.adminSettingsForm?.[`ai.${p}.tier.job.${j.type}`];
     return this.adminTierList().includes(v) ? v : j.tier;
   },
 
+  adminSetJobTier(j, p, tier) {
+    this.adminSettingsForm[`ai.${p}.tier.job.${j.type}`] = tier;
+  },
+
   // Wie viele Jobs laufen auf einer anderen Stufe als vorbelegt (Badge am Toggle)?
-  adminJobTierChangedCount() {
-    return (this.adminJobTiers?.jobs || []).filter(j => this.adminJobTierValue(j) !== j.tier).length;
+  adminJobTierChangedCount(p = 'claude') {
+    return this._adminTierJobs(p).filter(j => this.adminJobTierValue(j, p) !== j.tier).length;
   },
 
   // Wie viele Jobs laufen auf dieser Stufe (Kopfzeile der Stufe)?
-  adminTierJobCount(tier) {
-    return (this.adminJobTiers?.jobs || []).filter(j => this.adminJobTierValue(j) === tier).length;
+  adminTierJobCount(tier, p = 'claude') {
+    return this._adminTierJobs(p).filter(j => this.adminJobTierValue(j, p) === tier).length;
   },
 
   // Kopfzeile einer Stufe: Modell oder «wie stark». «Stark» ist das Instanz-Modell.
-  adminTierModelLabel(tier) {
+  adminTierModelLabel(tier, p = 'claude') {
+    const fallback = p === 'claude' ? 'claude-sonnet-5-5' : 'llama3.2';
     if (tier === 'strong') {
-      return String(this.adminSettingsForm?.['ai.claude.model'] || '').trim() || 'claude-sonnet-5-5';
+      return String(this.adminSettingsForm?.[`ai.${p}.model`] || '').trim() || fallback;
     }
-    const m = String(this.adminSettingsForm?.[`ai.claude.model.tier.${tier}`] || '').trim();
+    const m = String(this.adminSettingsForm?.[`ai.${p}.model.tier.${tier}`] || '').trim();
     return m || window.__app.t('admin.settings.claude.tierFollowsStrong');
+  },
+
+  // openai-compat: Felder einer Stufe mit eigenem Wert (Badge an der Stufe). Gegen den
+  // Registry-Default, weil «max» vorbelegte Werte trägt.
+  adminOpenaiCompatTierChangedCount(tier) {
+    return (this.adminJobTiers?.openaiCompatFields || [])
+      .map(f => `ai.openai-compat.${f.key}.tier.${tier}`)
+      .filter(k => String(this.adminSettingsForm?.[k] ?? '').trim() !== String(this.adminSettingsMap?.[k]?.default ?? '').trim())
+      .length;
   },
 
   // Effort-Felder mit eigenem Wert (Badge am eingeklappten Effort-Bereich).

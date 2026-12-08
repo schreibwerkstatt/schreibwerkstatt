@@ -112,7 +112,7 @@ const {
 const { stripHistoryNote } = require('../../../lib/chat-history-note');
 const {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, applyChatEffort,
-  _synthesisRequestMessages, synthesisToolPlan, appendBeforeRemoval,
+  _synthesisRequestMessages, synthesisToolPlan, makePhaseStatus, appendBeforeRemoval,
 } = require('./helpers');
 const { makeToolRunner } = require('./run-tools');
 const { READ_ONLY_TOOLS } = require('../chat-tools');
@@ -224,12 +224,15 @@ function makeAgenticChatJob(config) {
         });
       };
 
-      // Die Denk-Zusammenfassung (`note`, nur Claude) bleibt ungenutzt: ihre Sprache
-      // steuert die App nicht. Den Zwischenstand liefert der Satz neben den Aufrufen.
-      const onProgress = ({ chars, tokIn }) => {
+      // Die Denk-Zusammenfassung (`note`) bleibt ungenutzt: ihre Sprache steuert die
+      // App nicht. Den Zwischenstand liefert der Satz neben den Aufrufen. Die Denkphase
+      // selbst (`thinking`) steht in der Statuszeile (helpers.js#makePhaseStatus).
+      const phaseStatus = makePhaseStatus((u) => updateJob(jobId, u));
+      const onProgress = ({ chars, tokIn, thinking }) => {
         const updates = {};
         if (tokIn > 0)  updates.tokensIn  = state.totalTokIn + tokIn;
         if (chars > 0)  updates.tokensOut = state.totalTokOut + Math.floor(chars / aiCfg.charsPerToken);
+        phaseStatus.apply(updates, { chars, thinking });
         if (Object.keys(updates).length) updateJob(jobId, updates);
       };
 
@@ -238,7 +241,11 @@ function makeAgenticChatJob(config) {
       const call = async (msgs, { synthesis = false } = {}) => {
         const callTools = synthesis ? synthTools : tools;
         const t0 = Date.now();
-        const result = await ai.callAIWithTools(msgs, systemPrompt, callTools, onProgress, undefined, jobSignal, config.callProvider);
+        // Synthese: `final_answer` verlangen. openai-compat erzwingt es als benanntes
+        // tool_choice (gleiche Werkzeugliste → gleicher Präfix); Claude ignoriert es,
+        // dort steuert allein die Anweisung (siehe Synthese-Turn unten).
+        const forceTool = synthesis && callTools.some(t => t?.name === 'final_answer') ? 'final_answer' : null;
+        const result = await ai.callAIWithTools(msgs, systemPrompt, callTools, onProgress, undefined, jobSignal, config.callProvider, forceTool ? { forceTool } : undefined);
         fallbackAllowed = false;
         state.rounds++;
         accumulate(result);
@@ -292,11 +299,11 @@ function makeAgenticChatJob(config) {
 
       for (iter = 0; iter < maxToolIter; iter++) {
         if (jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
-        updateJob(jobId, {
+        phaseStatus.set({
           statusText: 'job.phase.agentTools',
           statusParams: { current: iter + 1, total: maxToolIter },
           progress: Math.min(90, 10 + iter * 12),
-        });
+        }, { statusText: 'job.phase.agentThinking', statusParams: { current: iter + 1, total: maxToolIter } });
 
         if (iter > 0 && prep.stopBeforeRound) {
           const hookStop = prep.stopBeforeRound({ iter, webSearches: allWeb().searches });
@@ -411,13 +418,14 @@ function makeAgenticChatJob(config) {
         // eine auf final_answer verkürzte Liste änderte den vordersten Cache-Block
         // (der grösste Call des Laufs liefe ohne Cache) und den Präfix, an den die
         // Thinking-Blöcke der Runden gebunden sind. Die Anweisung steuert; erzwungenes
-        // tool_choice lehnen Opus 5.5 & Co. ab. Greift das Modell trotzdem zu einem
+        // tool_choice lehnen Opus 5.5 & Co. ab — nur openai-compat bekommt es zusätzlich
+        // (`forceTool` in `call`, benanntes tool_choice). Greift das Modell trotzdem zu einem
         // Werkzeug, bekommt es einmal «nicht ausgeführt» zurück und eine zweite Chance.
         if (!stopReason) {
           stopReason = 'max_iter';
           logger.warn(`Max-Iterationen (${maxToolIter}) erreicht – erzwinge Synthese aus dem bereits gesammelten Kontext.`);
         }
-        updateJob(jobId, { statusText: 'job.phase.agentSynthesize', progress: 92 });
+        phaseStatus.set({ statusText: 'job.phase.agentSynthesize', progress: 92 }, { statusText: 'job.phase.aiThinking' });
         const budgetStop = stopReason === 'input_cap' || stopReason === 'context_budget';
         const instruction = budgetStop ? (prep.inputCapInstruction ?? forceFinalInstruction) : forceFinalInstruction;
         // Präfix-Änderung gegenüber den Runden: Server-Werkzeuge aus der Liste genommen

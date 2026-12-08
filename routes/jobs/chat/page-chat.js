@@ -17,7 +17,8 @@ const { listWorldFacts } = require('../../../db/schema');
 const { selectPageWorldFacts } = require('../../../lib/lektorat-weltfakten');
 const { hasMsgThread } = require('../../../lib/html-text');
 const { generateSessionTitle } = require('../chat-title');
-const { recordChatLedgerForMessage } = require('../../../db/cost-ledger');
+const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
+const { runWithContext, getContext } = require('../../../lib/log-context');
 const { _parseChatResponse, capVorschlaege, figurenBlockChars } = require('./shared');
 const { applyChatEffort, EMPTY_ANSWER_MARKER } = require('../agentic-chat');
 const { createThinkPhase } = require('../shared/think-phase');
@@ -77,9 +78,20 @@ async function pageChatPreflight(session, userEmail) {
   } catch { return null; }
   if (!sec) return null;
   const chars = sec.text.length;
-  const { pageMax } = pageChatBudget(getContextConfigFor(resolveProvider({ userEmail })));
+  const { pageMax } = pageChatBudget(_jobContextConfig(userEmail));
   if (chars <= pageMax) return null;
   return { status: 422, error_code: 'PAGE_CHAT_PAGE_TOO_LARGE', params: { chars, max: pageMax } };
+}
+
+// Kontextfenster, mit dem der Job rechnen wird: Provider des Users und die
+// Modellstufe des Jobs `chat` (wie runChatJob/Queue), nicht das globale Modell.
+// In einem eigenen ALS-Kontext, damit der Stufen-Bag nicht am Request hängen bleibt.
+function _jobContextConfig(userEmail) {
+  const provider = resolveProvider({ userEmail });
+  return runWithContext({ ...getContext(), aiJob: undefined }, () => {
+    bindJobTier('chat', provider);
+    return getContextConfigFor(provider);
+  });
 }
 
 // Gliederung des Buchs (non-fatal): Abschnittstitel in Lesereihenfolge (Kontext
@@ -113,11 +125,18 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
   // Modellwechsel änderte still Dauer und Kosten jeder Antwort.
   const effort = applyChatEffort(effectiveProvider, 'ai.claude.effort.pagechat');
   if (effort) logger.info(`Effort: ${effort}.`);
+  // Verbrauch des KI-Calls, falls der Lauf danach ohne gespeicherte Antwort endet
+  // (Truncation, Fehler vor dem Insert): landet dann über recordChatLedgerEntry im
+  // Ledger statt nirgends — wie im Buch-Chat.
+  let session = null;
+  let spent = null;
   try {
     updateJob(jobId, { statusText: 'job.phase.preparing', progress: 5 });
 
-    const session = getSessionRow(sessionId, userEmail);
-    if (!session) throw i18nError('job.error.sessionNotFound');
+    session = getSessionRow(sessionId, userEmail);
+    // kind 'page': zweite Schicht hinter dem POST-Handler — eine Session anderer
+    // Art läuft hier nie, auch nicht über einen direkten Job-Aufruf.
+    if (!session || session.kind !== 'page') throw i18nError('job.error.sessionNotFound');
 
     // Seiteninhalt frisch laden (via content-store). Name und Kapitel kommen aus
     // derselben Zeile — das Kapitel filtert unten die Figuren. Ohne Seite gibt es
@@ -329,6 +348,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // gespeicherte Chat-Nachricht dieselben Tokens zeigen (statt eines
     // Streaming-Zwischenstands).
     updateJob(jobId, { tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn });
+    spent = { provider, model, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn };
     if (truncated) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
 
     const parsed = _parseChatResponse(text, aiRes, logger);
@@ -394,6 +414,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       Object.keys(contextInfo).length > 0 ? JSON.stringify(contextInfo) : null,
       tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn, provider, model, chatTps, assistantNow
     );
+    spent = null;
     db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(assistantNow, session.id);
     recordChatLedgerForMessage(asstMsgResult.lastInsertRowid);
     completeJob(jobId, {
@@ -410,9 +431,15 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // fertige Antwort um seine ganze Laufzeit zurück. Non-fatal, persistiert selbst.
     void generateSessionTitle({ session, userMessage: message, assistantAnswer: antwort, provider, logger });
   } catch (e) {
+    if (spent && session) {
+      recordChatLedgerEntry({
+        jobId, userEmail, kind: 'page', bookId: session.book_id, ...spent,
+        provider: spent.provider || effectiveProvider,
+      });
+    }
     if (e.name !== 'AbortError') logger.error(`Fehler: ${e.message}`, { stack: e.stack });
     failJob(jobId, e);
   }
 }
 
-module.exports = { runChatJob, pageChatPreflight };
+module.exports = { runChatJob, pageChatPreflight, _jobContextConfig };

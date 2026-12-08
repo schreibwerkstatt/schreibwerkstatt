@@ -11,14 +11,13 @@ const appSettings = require('../../../lib/app-settings');
 // sie ja nicht. Ergebnis waere ein Treffer aus einem anderen Modell.
 // `opts` ({ userEmail }) nur ausserhalb eines Job-/Request-Kontexts nötig; sonst
 // liest aiSetting den User aus dem ALS-Context.
-// Claude: im Job das Modell der Stufe (Job-Bag, gebunden beim Job-Start), sonst das
-// Instanz-/Profil-Modell — dasselbe, was lib/ai/config.js#_resolveClaudeModel schickt.
+// Claude und openai-compat: im Job das Modell der Stufe (Job-Bag, gebunden beim
+// Job-Start), sonst das Instanz-/Profil-Modell — dasselbe, was der Provider schickt.
 // So trennt die cacheVersion jedes Jobs die Stufen, auch wenn der Admin einen Job
-// umhängt. Die übrigen Provider lesen den Bag hier nicht: ihr Komplett-Override
-// landete sonst in Cache-Versionen, die bisher ohne ihn gerechnet wurden.
+// umhängt. Ollama hat keine Stufen.
 function _modelName(prov, opts) {
   if (prov === 'ollama') return aiSetting('ollama', 'model', opts) || 'llama3.2';
-  if (prov === 'openai-compat') return aiSetting('openai-compat', 'model', opts) || 'llama3.2';
+  if (prov === 'openai-compat') return jobOverride('openai-compat', 'model') || aiSetting('openai-compat', 'model', opts) || 'llama3.2';
   return jobOverride('claude', 'model') || aiSetting('claude', 'model', opts) || 'claude-sonnet-5-5';
 }
 

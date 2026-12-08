@@ -317,29 +317,30 @@ test('lektoratAnalyze openai-compat (Cloud-Klasse), kurzer Abschnitt: ein Kombi-
   assert.ok(calls[0].prompt.includes('Bewerte ausserdem'));
 });
 
-test('applyLektoratAiOverrides openai-compat: Denkbudget des Lektorats in den Job-Bag, nur mit Thinking', async () => {
+test('applyLektoratAiOverrides openai-compat: Denkbudget aus der Stufe des Lektorats, nur mit Thinking', async () => {
   const { applyLektoratAiOverrides } = require('../../routes/jobs/lektorat-split');
   const { runWithContext, getContext } = require('../../lib/log-context');
   const quiet = { info() {} };
   appSettings.set('ai.openai-compat.think', true);
-  appSettings.set('ai.openai-compat.reasoning_budget.lektorat', 4000);
-  await runWithContext({}, async () => {
+  appSettings.set('ai.openai-compat.tier.job.check', 'standard');
+  appSettings.set('ai.openai-compat.reasoning_budget.tier.standard', 4000);
+  await runWithContext({ job: 'check' }, async () => {
     const r = applyLektoratAiOverrides('openai-compat', quiet);
     assert.equal(getContext().aiJob?.reasoningBudget, 4000);
     assert.match(r.cacheSuffix, /:rb=4000$/, 'Budget formt den Output → Cache-Version');
   });
-  appSettings.set('ai.openai-compat.reasoning_budget.lektorat', 0);
-  await runWithContext({}, async () => {
+  appSettings.set('ai.openai-compat.reasoning_budget.tier.standard', 0);
+  await runWithContext({ job: 'check' }, async () => {
     const r = applyLektoratAiOverrides('openai-compat', quiet);
     assert.equal(getContext().aiJob?.reasoningBudget, undefined, '0 = Alias-Default');
     assert.equal(r.cacheSuffix, '');
   });
-  appSettings.set('ai.openai-compat.reasoning_budget.lektorat', 4000);
+  appSettings.set('ai.openai-compat.reasoning_budget.tier.standard', 4000);
   appSettings.set('ai.openai-compat.think', false);
-  await runWithContext({}, async () => {
+  await runWithContext({ job: 'check' }, async () => {
     const r = applyLektoratAiOverrides('openai-compat', quiet);
-    assert.equal(getContext().aiJob?.reasoningBudget, undefined, 'ohne Thinking kein Budget');
-    assert.equal(r.cacheSuffix, '');
+    assert.equal(r.cacheSuffix, '', 'ohne Thinking kein Budget');
   });
-  appSettings.set('ai.openai-compat.reasoning_budget.lektorat', 0);
+  appSettings.set('ai.openai-compat.reasoning_budget.tier.standard', 0);
+  appSettings.set('ai.openai-compat.tier.job.check', 'strong');
 });

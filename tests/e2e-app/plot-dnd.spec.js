@@ -85,3 +85,55 @@ test('plot: Beat per SortableJS-Drag umsortieren persistiert', async ({ page }) 
   expect(order).toEqual([ids.b2, ids.b3, ids.b1]);
   await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
 });
+
+// Dichte „nur Titel": SortableJS haengt den Zieh-Klon an <body> (fallbackOnBody),
+// ausserhalb der Karte. Der Klon muss trotzdem nur die Kopfzeile zeigen — die
+// Dichte-Klasse sitzt darum an der Beat-Karte selbst, nicht am Board-Vorfahren.
+test('plot: Zieh-Klon zeigt in „nur Titel" nur die Kopfzeile', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+  const ids = await page.evaluate(async (bookId) => {
+    const post = (url, body) => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(r => r.json());
+    const act = await post('/plot/acts', { book_id: bookId, name: 'Dichte-DnD-Akt' });
+    const b = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Dichte-Beat', beschreibung: 'Lange Beschreibung, die im Titel-Modus verborgen bleibt.' });
+    return { actId: act.id, beatId: b.id };
+  }, bookId);
+
+  try {
+    await page.evaluate(() => window.__app.togglePlotCard());
+    const beatSel = `.card--plot .plot-board .plot-beat[data-beat-id="${ids.beatId}"]`;
+    await page.waitForSelector(beatSel);
+    await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--plot')).setPlotDensity(true));
+    await page.waitForTimeout(400);
+    await page.locator(beatSel).scrollIntoViewIfNeeded();
+
+    let started = false;
+    for (let attempt = 0; attempt < 4 && !started; attempt++) {
+      const grip = await page.locator(`${beatSel} .plot-beat-grip`).boundingBox();
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(grip.x + grip.width / 2 + 6, grip.y + grip.height / 2 + 20, { steps: 6 });
+      await page.waitForTimeout(80);
+      started = await page.locator('body > .board-dnd-dragging').count() > 0;
+      if (!started) { await page.mouse.up(); await page.waitForTimeout(200); }
+    }
+    expect(started).toBe(true);
+    const clone = page.locator('body > .board-dnd-dragging');
+    await expect(clone.locator('.plot-beat-head')).toBeVisible();
+    // Alles ausser der Kopfzeile ist im Klon verborgen (wie auf dem Board).
+    const visibleRest = await clone.evaluate((el) =>
+      [...el.querySelectorAll('.plot-beat-view > :not(.plot-beat-head)')]
+        .filter(n => getComputedStyle(n).display !== 'none').length);
+    expect(visibleRest).toBe(0);
+    await page.mouse.up();
+  } finally {
+    await page.evaluate(async (ids) => {
+      window.Alpine.$data(document.querySelector('.card--plot')).setPlotDensity(false);
+      await fetch(`/plot/acts/${ids.actId}`, { method: 'DELETE' });
+    }, ids);
+  }
+});

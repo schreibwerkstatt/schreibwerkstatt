@@ -77,12 +77,12 @@ export const bookChatMethods = {
     return !!ci.retrievalMode && ci.retrievalMode !== 'full';
   },
   // `full`: dieselbe Frage mit `mode: 'full'` (sendExtra unten liest `_bookChatSendMode`).
+  // Der Entwurf im Eingabefeld bleibt (sendBookChatText, chat-base.js).
   async retryBookChatQuestion(msgIdx, { full = false } = {}) {
     const q = this._bookChatQuestionFor(msgIdx);
     if (!q || this.bookChatLoading || this.isBookChatSessionActive(this.bookChatSessionId)) return;
-    this.bookChatInput = q;
     this._bookChatSendMode = full ? 'full' : null;
-    try { await this.sendBookChatMessage(); }
+    try { await this.sendBookChatText(q); }
     finally { this._bookChatSendMode = null; }
   },
 

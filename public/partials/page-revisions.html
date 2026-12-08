@@ -83,7 +83,7 @@
           <button type="button"
                   class="btn-toggle-saved btn-toggle-saved--off"
                   @click="loadMore()"
-                  :disabled="loadingMore"
+                  :disabled="loadingMore || loading"
                   :data-tip="$app.t('editor.revisions.loadMoreTitle')"
                   :aria-busy="loadingMore"><span class="spinner" x-show="loadingMore" x-cloak aria-hidden="true"></span><span x-text="$app.t('editor.revisions.loadMore')"></span></button>
         </div>

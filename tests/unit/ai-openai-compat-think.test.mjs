@@ -108,8 +108,8 @@ test('Thinking im Werkzeug-Modus: letzte Denkzeile als note, Denkspur geht als r
   } finally { ctx.teardown(); ep.close(); }
 });
 
-// Denkbudget pro Aufruf (Job-Bag `reasoningBudget`, gesetzt vom Lektorat aus
-// `ai.openai-compat.reasoning_budget.lektorat`). Ein LiteLLM-Alias trägt sein eigenes
+// Denkbudget pro Aufruf (Job-Bag `reasoningBudget`, gesetzt aus der Modellstufe des Jobs,
+// `ai.openai-compat.reasoning_budget.tier.<stufe>`). Ein LiteLLM-Alias trägt sein eigenes
 // extra_body (Budget + enable_thinking); das extra_body des Clients ersetzt es GANZ —
 // darum gehen beide Felder mit, sonst denkt das Modell gar nicht.
 import { createRequire } from 'node:module';

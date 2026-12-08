@@ -18,9 +18,59 @@ const EMPTY_PROFILE = {
   max_tokens_out: '', repeat_penalty: '', think: '', max_parallel: '', notes: '',
 };
 
+// Modellstufen eines openai-compat-Profils (`tiers`, Felder aus
+// lib/ai/job-tiers.js#OPENAI_COMPAT_TIER_FIELDS, vom Server mit den Admin-Settings
+// geliefert). Im Formular je Stufe ein Objekt mit allen Feldern als String; '' = Wert der
+// Instanz-Stufe (bzw. bei eigenem Host: Profil-Basis). Der Server normalisiert.
+const PROFILE_TIERS = Object.freeze(['max', 'standard', 'light']);
+const PROFILE_TIER_FIELDS = Object.freeze(['model', 'context_window', 'max_tokens_out', 'timeout_ms',
+  'think', 'reasoning_budget', 'think_budget', 'think_temperature']);
+function _tierForm(src) {
+  return Object.fromEntries(PROFILE_TIERS.map(t => [t,
+    Object.fromEntries(PROFILE_TIER_FIELDS.map(k => [k, src?.[t]?.[k] ?? ''])),
+  ]));
+}
+
+// Felder im eingeklappten Bereich «Abweichungen vom globalen Wert», je mit der
+// Bedingung, unter der das Formular sie für den gewählten Provider zeigt.
+const PROFILE_OVERRIDE_FIELDS = Object.freeze([
+  ['context_window', () => true],
+  ['max_tokens_out', () => true],
+  ['cloud', p => p === 'openai-compat'],
+  ['max_parallel', p => p === 'openai-compat'],
+  ['temperature', p => p !== 'claude'],
+  ['repeat_penalty', p => p !== 'claude'],
+]);
+
 export const adminAiProfilesMethods = {
+  // Gesetzte Überschreibungen (Badge am eingeklappten Bereich). Nur Felder, die
+  // für den gewählten Provider sichtbar sind — ein versteckter Altwert zählt nicht.
+  adminProfilesOverrideCount() {
+    const f = this.adminProfilesForm || {};
+    return PROFILE_OVERRIDE_FIELDS
+      .filter(([k, shown]) => shown(f.provider) && String(f[k] ?? '').trim() !== '')
+      .length;
+  },
+
   adminProfilesNew() {
-    return { ...EMPTY_PROFILE };
+    return { ...EMPTY_PROFILE, tiers: _tierForm(null) };
+  },
+
+  // Gesetzte Felder einer Profil-Stufe (Badge an der Stufe).
+  adminProfilesTierCount(tier) {
+    const t = this.adminProfilesForm?.tiers?.[tier] || {};
+    return PROFILE_TIER_FIELDS.filter(k => String(t[k] ?? '').trim() !== '').length;
+  },
+
+  // Was ein leeres Stufen-Feld bedeutet: der Wert der Instanz-Stufe, solange das Profil
+  // keinen eigenen Host hat (mit eigenem Host gelten die Instanz-Stufen nicht).
+  adminProfilesTierHint(tier, key) {
+    if (String(this.adminProfilesForm?.host || '').trim()) return '';
+    const k = `ai.openai-compat.${key}.tier.${tier}`;
+    const v = this.adminSettingsForm?.[k];
+    if (v === undefined || v === null || v === '' || v === 0 || v === '0' || v === 'inherit') return '';
+    const shown = key === 'think' ? window.__app?.t?.(`admin.settings.option.tierThink${v === 'on' ? 'On' : 'Off'}`) : String(v);
+    return window.__app?.t?.('admin.profiles.inheritsTier', { value: shown }) || '';
   },
 
   async adminProfilesLoad() {
@@ -58,6 +108,7 @@ export const adminAiProfilesMethods = {
       model: profile.model || '',
       host: profile.host || '',
       notes: profile.notes || '',
+      tiers: _tierForm(profile.tiers),
     };
     this.adminProfilesEditing = true;
   },
@@ -85,7 +136,7 @@ export const adminAiProfilesMethods = {
     const tpl = aiProfileTemplate(id);
     const t = window.__app?.t?.bind(window.__app) || tRaw;
     this.adminProfilesForm = tpl
-      ? { ...EMPTY_PROFILE, ...tpl.form, name: t(tpl.label), notes: t(tpl.notes) }
+      ? { ...EMPTY_PROFILE, ...tpl.form, tiers: _tierForm(tpl.form?.tiers), name: t(tpl.label), notes: t(tpl.notes) }
       : this.adminProfilesNew();
   },
 
@@ -103,6 +154,9 @@ export const adminAiProfilesMethods = {
       // Leeres Key-Feld heisst „nicht anfassen" — nur beim Anlegen ist leer auch leer.
       if (f.id && !String(f.api_key || '').trim()) delete body.api_key;
       delete body.id;
+      // Stufen nur bei openai-compat; sonst ausdrücklich leeren, damit ein Providerwechsel
+      // keine fremden Stufen stehen lässt.
+      if (f.provider !== 'openai-compat') body.tiers = null;
       const url = f.id ? `/admin/ai-profiles/${f.id}` : '/admin/ai-profiles';
       await sendJson(url, f.id ? 'PUT' : 'POST', body);
       this.adminProfilesEditing = false;

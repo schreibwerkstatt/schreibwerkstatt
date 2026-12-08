@@ -102,8 +102,8 @@ export const ANALYSIS_TOOLS = [
       properties: {
         page_id:     { type: 'integer', description: 'Abschnitts-ID (Pflicht).' },
         diff:        { type: 'boolean', description: 'true = zwei Revisionen vergleichen statt auflisten.' },
-        from_rev_id: { type: 'integer', description: 'Nur mit diff: ältere Revision (Default: zweitneueste).' },
-        to_rev_id:   { type: 'integer', description: 'Nur mit diff: neuere Revision (Default: neueste).' },
+        from_rev_id: { type: 'integer', description: 'Nur mit diff: ältere Revision (allein: gegen nächstjüngere).' },
+        to_rev_id:   { type: 'integer', description: 'Nur mit diff: neuere Revision (allein: gegen Vorgängerin).' },
         limit:       { type: 'integer', description: 'Nur Liste: maximale Anzahl (default 20, max 100).' },
       },
       required: ['page_id'],

@@ -16,6 +16,7 @@ const { requireAdmin } = require('../lib/admin-mw');
 const { VALID_PROVIDERS, contextSafetyMargin } = require('../lib/ai');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { CONFIGURABLE_TIERS, OPENAI_COMPAT_TIER_FIELDS, THINK_MODES } = require('../lib/ai/job-tiers');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -87,6 +88,38 @@ function _validate(body, { existing = null } = {}) {
   if (rp !== null && rp !== undefined && rp !== '') {
     const n = Number(rp);
     if (!Number.isFinite(n) || n < 1 || n > 2) return { error_code: 'REPEAT_PENALTY_INVALID' };
+  }
+  if (provider === 'openai-compat') return _validateTiers(body, ctx, out);
+  return null;
+}
+
+// Modellstufen eines openai-compat-Profils: Wertebereich je Feld und die Fenster-
+// Kombination je Stufe. Effektiv heisst hier wie zur Laufzeit (shared/model-tier.js):
+// Profil-Stufe, sonst — ohne eigenen Host — Instanz-Stufe, sonst die Profil-Basis.
+function _validateTiers(body, baseCtx, baseOut) {
+  const tiers = body.tiers;
+  if (tiers === null || tiers === undefined) return null;
+  if (typeof tiers !== 'object' || Array.isArray(tiers)) return { error_code: 'TIER_VALUE_INVALID' };
+  const ownHost = !!String(body.host || '').trim();
+  for (const tier of CONFIGURABLE_TIERS) {
+    const t = tiers[tier] || {};
+    for (const f of OPENAI_COMPAT_TIER_FIELDS) {
+      const v = t[f.key];
+      if (v === null || v === undefined || v === '') continue;
+      const bad = f.type === 'think' ? !THINK_MODES.includes(v)
+        : f.type === 'text' ? typeof v !== 'string'
+          : !(Number.isFinite(Number(v)) && Number(v) >= f.min && Number(v) <= f.max);
+      if (bad) return { error_code: 'TIER_VALUE_INVALID', detail: { tier, field: f.key } };
+    }
+    const inst = (key) => (ownHost ? 0 : parseInt(appSettings.get(`ai.openai-compat.${key}.tier.${tier}`), 10) || 0);
+    const ctx = parseInt(t.context_window, 10) || inst('context_window') || baseCtx;
+    const out = parseInt(t.max_tokens_out, 10) || inst('max_tokens_out') || baseOut;
+    if (ctx && out && out + contextSafetyMargin(ctx) >= ctx) {
+      return {
+        error_code: 'CONTEXT_WINDOW_TOO_SMALL',
+        detail: { tier, contextWindow: ctx, maxTokensOut: out, margin: contextSafetyMargin(ctx) },
+      };
+    }
   }
   return null;
 }

@@ -68,7 +68,7 @@ function _startJob({ jobId, fn }, job, slot) {
   const ctx = { job: job.type, user: job.userEmail || null, book: job.bookId, jobId };
   runWithContext(ctx, () => {
     try { startJobRun(jobId); } catch (e) { logger.error(`startJobRun: ${e.message}`); }
-    // Modellstufe des Jobs (nur Claude) als Job-Bag — hier einmal für jeden Job, damit
+    // Modellstufe des Jobs (Claude, openai-compat) als Job-Bag — hier einmal für jeden Job, damit
     // kein Job-Modul die Zuordnung Job → Stufe vergessen kann (shared/model-tier.js).
     try { require('./model-tier').bindJobTier(job.type, job.provider, logger); }
     catch (e) { logger.error(`Modellstufe: ${e.message}`); }

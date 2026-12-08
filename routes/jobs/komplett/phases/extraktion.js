@@ -7,7 +7,7 @@ const {
 
 // Merker «Single-Pass ist an diesem Buch am Output-Cap gerissen» und die Chunk-Wahl:
 // ../extract-plan.js (geteilt mit der Prognose im Start-Dialog).
-const { SP_TRUNC_CP_TYPE, chooseExtractChunks, tooDenseChunkLimit } = require('../extract-plan');
+const { SP_TRUNC_CP_TYPE, chooseExtractChunks, tooDenseChunkLimit, extractModelOf } = require('../extract-plan');
 const {
   i18nError, i18nErrText, settledAll, retryOnTransientAi, splitGroupsIntoChunks, updateJob, toSystemBlocks,
 } = require('../../shared');
@@ -515,9 +515,13 @@ async function runPhase1(ctx) {
   // Schwelle (ai.komplett.extract_single_pass_cap) entscheidet beides; Claude packt bis
   // dahin alles in einen Chunk, lokale Provider chunken nach ihrem Kontextfenster.
   const truncMarker = loadCheckpoint(SP_TRUNC_CP_TYPE, ctx.bookIdInt, ctx.email);
+  const extractModel = extractModelOf(effectiveProvider, extractTier);
+  // Wirksamer Deckel des Single-Pass: Cloud-Klasse das Provider-Ceiling (= claudeExtractCap
+  // unten), lokal extract_max_tokens, gedeckelt aufs Ceiling — beides liefert komplettMaxTokens.
+  const extractMaxOut = komplettMaxTokens(effectiveProvider);
   const plan = chooseExtractChunks({
     effectiveProvider, groups, groupOrder, totalChars, singlePassLimit,
-    extractSinglePassLimit: ctx.extractSinglePassLimit, perChunkLimit, truncMarker,
+    extractSinglePassLimit: ctx.extractSinglePassLimit, perChunkLimit, truncMarker, extractModel, extractMaxOut,
   });
   const { extractLimit } = plan;
 
@@ -548,17 +552,18 @@ async function runPhase1(ctx) {
     try {
       result = await extractSinglePass(ctx, { claudeExtractCap, callExtract });
     } catch (e) {
-      // #6 Truncation-Fallback: Reisst A1/B im Single-Pass am Output-Cap (dichtes Buch,
-      // 128K-Ceiling inkl. adaptive-Thinking-Tokens), verwirft das nicht den Job – wir weichen
-      // auf Multi-Pass aus (kapitelweise/geteilte Chunks). Nur Claude + echte Truncation; ein
-      // eigener, kleinerer perChunkLimit erzwingt auch bei einem einzelnen grossen Kapitel einen
-      // Split — besteht es aus einem einzigen Abschnitt, wird der in Teile zerlegt
-      // (shared/chunking.js). AbortError + andere Fehler bleiben fatal.
-      if (e?.message === 'job.error.aiTruncated' && providerClass(effectiveProvider) === 'cloud') {
+      // #6 Truncation-Fallback: Reisst der Single-Pass am Output-Cap (dichtes Buch; bei
+      // Claude das 128K-Ceiling inkl. adaptive-Thinking-Tokens, lokal extract_max_tokens),
+      // verwirft das nicht den Job – wir weichen auf Multi-Pass aus (kapitelweise/geteilte
+      // Chunks). Jeder Provider, nur echte Truncation; ein eigener, kleinerer perChunkLimit
+      // erzwingt auch bei einem einzelnen grossen Kapitel einen Split — besteht es aus einem
+      // einzigen Abschnitt, wird der in Teile zerlegt (shared/chunking.js). AbortError +
+      // andere Fehler bleiben fatal.
+      if (e?.message === 'job.error.aiTruncated') {
         const fbPerChunk = tooDenseChunkLimit(extractLimit);
         const { chunkOrder: fbOrder, chunks: fbChunks } = splitGroupsIntoChunks(groups, groupOrder, fbPerChunk);
         if (fbOrder.length > 1) {
-          saveCheckpoint(SP_TRUNC_CP_TYPE, ctx.bookIdInt, ctx.email, { totalChars, provider: effectiveProvider });
+          saveCheckpoint(SP_TRUNC_CP_TYPE, ctx.bookIdInt, ctx.email, { totalChars, provider: effectiveProvider, model: extractModel, maxOut: extractMaxOut });
           log.warn(`Single-Pass-Extraktion truncated – Fallback auf Multi-Pass (${fbOrder.length} Chunks à ≤${fbPerChunk} Zeichen).`);
           result = await extractMultiPass(ctx, { chunks: fbChunks, chunkOrder: fbOrder, claudeExtractCap, callExtract });
         } else {

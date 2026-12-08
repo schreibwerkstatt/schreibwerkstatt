@@ -565,3 +565,29 @@ test('page_revisions: insertOffline — rückdatiert, Dedup gegen Nachbarn, idem
     ['main', '2026-11-20T13:04:03.000Z'],
   ]);
 });
+
+test('page_revisions: canon_hash — gespeichert, Dedup gegen Hash, Zeile ohne Hash faellt auf den Body zurueck', () => {
+  upsertBookByName(908, 'Test-Buch Hash');
+  _seedPage(908, 90801, 'Hash');
+  const ins = (bodyHtml) => pageRevisions.insert({ pageId: 90801, bookId: 908, bodyHtml, source: 'main', userEmail: 'a@x.test' });
+  const id = ins('<p data-bid="aa">Eins</p>');
+  const row = db.prepare('SELECT canon_hash FROM page_revisions WHERE id = ?').get(id);
+  assert.equal(row.canon_hash, pageRevisions.canonHash('<p>Eins</p>'));
+  assert.match(row.canon_hash, /^[0-9a-f]{40}$/);
+  // Kanonisch gleich (andere Block-ID) → kein Insert.
+  assert.equal(ins('<p data-bid="bb">Eins</p>'), null);
+  // Alt-Zeile ohne Hash: Dedup rechnet aus dem Body.
+  db.prepare('UPDATE page_revisions SET canon_hash = NULL WHERE id = ?').run(id);
+  assert.equal(ins('<p  data-bid="cc">Eins</p>'), null);
+  assert.ok(ins('<p>Zwei</p>'));
+});
+
+test('page_revisions: UNIQUE je Abschnitt und Zeitpunkt fuer offline', () => {
+  upsertBookByName(909, 'Test-Buch Offline-Unique');
+  _seedPage(909, 90901, 'U');
+  const raw = db.prepare("INSERT INTO page_revisions (page_id, book_id, body_html, source, created_at) VALUES (90901, 909, ?, 'offline', '2026-11-20T14:30:00.000Z')");
+  raw.run('<p>a</p>');
+  assert.throws(() => raw.run('<p>b</p>'), /UNIQUE/);
+  // Andere Quelle zum selben Zeitpunkt bleibt erlaubt (Autosave-Kollisionen).
+  db.prepare("INSERT INTO page_revisions (page_id, book_id, body_html, source, created_at) VALUES (90901, 909, '<p>c</p>', 'main', '2026-11-20T14:30:00.000Z')").run();
+});

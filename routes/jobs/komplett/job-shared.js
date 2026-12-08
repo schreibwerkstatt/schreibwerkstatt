@@ -458,16 +458,14 @@ async function resolveRemapOrtNames(ctx, { chapterSzenen, orte, ortNameToId, ort
 // globale Werte). Dazu kommen hier der Effort (`ai.claude.effort.komplett`) und der
 // Hard-Timeout (`ai.claude.timeout_ms.komplett`), die an der Pipeline hängen, nicht
 // am Modell.
-// openai-compat: eigener Satz `ai.openai-compat.{model,context_window,max_tokens_out,
-// timeout_ms}.komplett` (leer/0 = folgt global) — ein gehostetes Frontier-Modell hat
-// dieselbe Trennung zwischen Alltags- und Analyse-Konfiguration, und die Analyse fuhr
-// dort sonst zwangsläufig mit dem Lektorat-Fenster.
+// openai-compat: alles kommt aus der Modellstufe des Jobs — Modell, Fenster, Output-Cap,
+// Timeout und Thinking (vorbelegt «max»: Thinking aus, 60 Min Timeout; lib/ai/job-tiers.js).
 // Gemischt in den bestehenden Bag (lib/ai/config.js#jobOverride liest ihn für alle
 // Calls dieses Jobs, ohne globale Calls zu beeinflussen).
 //
-// Per-Call-Timeout-Default, wenn die Analyse auf eigenem Modell läuft (Claude: Stufe
-// ≠ stark; openai-compat: Komplett-Satz gesetzt), aber kein expliziter
-// timeout_ms.komplett: 30 Min. Begründung: (a) die globalen 10 Min sind für
+// Per-Call-Timeout-Default, wenn die Analyse auf eigenem Modell läuft (Stufe mit
+// Modell), aber kein expliziter Timeout (Claude: timeout_ms.komplett, openai-compat:
+// Timeout der Stufe): 30 Min. Begründung: (a) die globalen 10 Min sind für
 // Single-Pass-Calls über ein ganzes Buch zu knapp; (b) 30 Min < 1h-Prompt-Cache-TTL —
 // aufeinanderfolgende Claude-Calls (P1…P8, alle auf demselben gecachten 1h-Buchtext-
 // Block) stossen den Cache so stets vor Ablauf neu an.
@@ -485,33 +483,24 @@ function _komplettAiOverrides(effectiveProvider, jobType = null) {
   const p = effectiveProvider;
   if (!KOMPLETT_OVERRIDE_PROVIDERS.has(p)) return null;
   const fields = {};
-  let ownModel = false;
+  const { bindJobTier } = require('../shared/model-tier');
+  bindJobTier(jobType || getContext().job || 'komplett-analyse', p);
+  const tierBag = getContext().aiJob;
+  const ownModel = !!(tierBag && tierBag.provider === p && tierBag.model);
   if (p === 'claude') {
-    const { bindJobTier } = require('../shared/model-tier');
-    bindJobTier(jobType || getContext().job || 'komplett-analyse', p);
-    const cur = getContext().aiJob;
-    ownModel = !!(cur && cur.provider === 'claude' && cur.model);
     // Effort greift für ALLE Claude-Calls des Jobs (P1–P8 + Kontinuität); ungültige Werte
     // mappt _resolveClaudeEffort still auf null. Auf Nicht-Effort-Modellen (Sonnet 4.5/Haiku)
     // klemmt _claudeOutputConfigParams selbst (kein 400).
     const effort = String(appSettings.get('ai.claude.effort.komplett') || '').trim().toLowerCase();
     if (effort) fields.effort = effort;
-  } else {
-    const model = String(appSettings.get(`ai.${p}.model.komplett`) || '').trim();
-    const contextWindow = parseInt(appSettings.get(`ai.${p}.context_window.komplett`), 10) || 0;
-    const maxTokensOut = parseInt(appSettings.get(`ai.${p}.max_tokens_out.komplett`), 10) || 0;
-    if (model) fields.model = model;
-    if (contextWindow > 0) fields.contextWindow = contextWindow;
-    if (maxTokensOut > 0) fields.maxTokensOut = maxTokensOut;
-    ownModel = !!(model || contextWindow > 0 || maxTokensOut > 0);
   }
-  const timeoutMs = parseInt(appSettings.get(`ai.${p}.timeout_ms.komplett`), 10) || 0;
+  const timeoutMs = p === 'claude' ? parseInt(appSettings.get('ai.claude.timeout_ms.komplett'), 10) || 0 : 0;
   if (timeoutMs > 0) {
     fields.timeoutMs = timeoutMs;
-  } else if (ownModel) {
-    // Nie unter einen expliziten Stufen- bzw. globalen Wert senken.
-    const cur = getContext().aiJob;
-    const tierTimeout = cur && cur.provider === p ? Number(cur.timeoutMs) || 0 : 0;
+  } else if (ownModel && !(p === 'openai-compat' && tierBag.timeoutMs)) {
+    // Ein Stufen-Timeout von openai-compat ist explizit und bleibt. Sonst nie unter einen
+    // expliziten Stufen- bzw. globalen Wert senken.
+    const tierTimeout = Number(tierBag.timeoutMs) || 0;
     const globalTimeoutMs = parseInt(appSettings.get(`ai.${p}.timeout_ms`), 10) || 600000;
     fields.timeoutMs = Math.max(KOMPLETT_DEFAULT_TIMEOUT_MS, tierTimeout || globalTimeoutMs);
   }

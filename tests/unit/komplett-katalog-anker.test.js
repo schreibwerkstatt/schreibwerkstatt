@@ -166,3 +166,28 @@ test('sceneHintKey: gleicher Titel auf verschiedenen Seiten ergibt verschiedene 
     sceneHintKey({ titel: 'Ankunft', chapterId: 3, pageId: 11 }),
   );
 });
+
+// Erfundene Anker (Bestand kennt die ID nicht, oder erster Lauf ohne Katalog und das Modell
+// kopiert das «K12» aus dem Schema-Beispiel) dürfen den Figuren-/Orts-Dedup nicht steuern:
+// zwei verschiedene erfundene Anker verhinderten sonst den Merge derselben Figur, ein
+// gleicher erzwänge ihn. Gemessen mit Qwen3.8-27B (lokal, Single-Pass).
+test('sanitizeAnker: unbekannte und erfundene Anker fallen weg, gültige bleiben kanonisch', () => {
+  const { sanitizeAnker } = require('../../routes/jobs/komplett/katalog-anker');
+  const items = [
+    { id: 'fig_1', katalog_id: 'k 5' },
+    { id: 'fig_2', katalog_id: 'K99' },
+    { id: 'fig_3', katalog_id: 'O5' },
+    { id: 'fig_4', katalog_id: '' },
+    { id: 'fig_5' },
+  ];
+  const removed = sanitizeAnker(items, { prefix: 'K', validIds: new Set([5]) });
+  assert.equal(removed, 2);
+  assert.deepEqual(items.map(i => i.katalog_id ?? null), ['K5', null, null, '', null]);
+});
+
+test('sanitizeAnker: ohne Katalog (erster Lauf) fällt jeder Anker weg', () => {
+  const { sanitizeAnker } = require('../../routes/jobs/komplett/katalog-anker');
+  const items = [{ id: 'ort_1', katalog_id: 'O7' }];
+  assert.equal(sanitizeAnker(items, { prefix: 'O', validIds: null }), 1);
+  assert.equal(items[0].katalog_id, null);
+});

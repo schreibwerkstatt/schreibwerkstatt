@@ -107,3 +107,64 @@ test('Nachreichen: je Abschnitt in Zeitreihenfolge, Antwort räumt, Netzfehler/5
   await M.flushOfflineRevisions();
   assert.equal(store.db.size, 1, 'Netzfehler: bleibt liegen');
 });
+
+// Ein Durchgang je Abschnitt darf das Body-Limit des Servers (10 MB) nicht
+// sprengen: grosse Zwischenstände gehen in mehreren Anfragen. Eine 413 räumt
+// nur einen einzelnen Eintrag (der passt nie), nie einen ganzen Stapel.
+test('Nachreichen: nach Grösse aufgeteilt; 413 räumt nur einen Einzel-Eintrag', async () => {
+  const store = setup();
+  const big = (c) => `<p>${c.repeat(1_500_000)}</p>`;
+  for (let i = 0; i < 4; i++) {
+    await store.put({ sid: `a@x|7|${i}`, owner: 'a@x', pageId: 7, html: big(String(i)), at: new Date(T0 + i * 15 * MIN).toISOString() });
+  }
+  const bodies = [];
+  globalThis.fetch = async (url, init) => {
+    bodies.push(init.body.length);
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  await M.flushOfflineRevisions();
+  assert.ok(bodies.length >= 2, `in mehreren Anfragen: ${bodies.length}`);
+  assert.ok(bodies.every((n) => n <= M.OFFLINE_FLUSH_MAX_BYTES + 1024), `jede Anfrage unter dem Deckel: ${bodies}`);
+  assert.equal(store.db.size, 0);
+
+  // Einzelner Eintrag über dem Server-Limit: 413 räumt ihn.
+  await store.put({ sid: 'a@x|8|0', owner: 'a@x', pageId: 8, html: '<p>riesig</p>', at: new Date(T0).toISOString() });
+  globalThis.fetch = async () => ({ ok: false, status: 413, json: async () => ({}) });
+  await M.flushOfflineRevisions();
+  assert.equal(store.db.size, 0, 'Einzel-Eintrag mit 413 geräumt');
+});
+
+test('Nachreichen: 413 auf einen Stapel räumt nichts', async () => {
+  const store = setup();
+  await M.noteOfflineDraft(7, '<p>a</p>', T0);
+  await M.noteOfflineDraft(7, '<p>b</p>', T0 + 15 * MIN);
+  await M.noteOfflineDraft(7, '<p>c</p>', T0 + 30 * MIN);
+  globalThis.fetch = async () => ({ ok: false, status: 413, json: async () => ({}) });
+  await M.flushOfflineRevisions();
+  assert.equal(store.db.size, 2, 'Stapel bleibt liegen');
+});
+
+// Der aktuelle Stand des Abschnitts muss vor seinen Zwischenständen auf dem
+// Server sein — sonst wäre ein Zwischenstand kurz die jüngste Revision.
+test('Nachreichen wartet auf einen offenen Save des Abschnitts', async () => {
+  const store = setup();
+  await M.noteOfflineDraft(7, '<p>a</p>', T0);
+  await M.noteOfflineDraft(7, '<p>b</p>', T0 + 15 * MIN);
+  await M.noteOfflineDraft(8, '<p>x</p>', T0);
+  await M.noteOfflineDraft(8, '<p>y</p>', T0 + 15 * MIN);
+  const pending = new Set([7]);
+  M.setOfflineRevisionsPendingCheck(async (pageId) => pending.has(Number(pageId)));
+  const sent = [];
+  globalThis.fetch = async (url) => { sent.push(url); return { ok: true, status: 200, json: async () => ({}) }; };
+  try {
+    await M.flushOfflineRevisions();
+    assert.deepEqual(sent, ['/content/pages/8/offline-revisions']);
+    assert.deepEqual([...store.db.values()].map((r) => r.pageId), [7]);
+    pending.clear();
+    await M.flushOfflineRevisions();
+    assert.deepEqual(sent.at(-1), '/content/pages/7/offline-revisions');
+    assert.equal(store.db.size, 0);
+  } finally {
+    M.setOfflineRevisionsPendingCheck(null);
+  }
+});

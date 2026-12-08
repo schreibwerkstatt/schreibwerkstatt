@@ -14,10 +14,10 @@ import { EVT } from '../events.js';
 import { reconcileSessionCaches } from './boot/session-change.js';
 import { isOffline, onConnectivityChange, onReconnect } from './boot/reachability.js';
 import { installContentUpdatedBridge } from './boot/content-updated.js';
-import { setDraftOwner, whenDraftsReady } from '../editor/draft-storage.js';
+import { setDraftOwner, whenDraftsReady, listDraftPageIds } from '../editor/draft-storage.js';
 import { setIdeenQueueOwner } from '../repo/ideen-queue.js';
 import { setUsageEventOwner, flushUsageEventQueue } from '../usage-event.js';
-import { setOfflineRevisionsOwner, flushOfflineRevisions } from '../repo/offline-revisions.js';
+import { setOfflineRevisionsOwner, setOfflineRevisionsPendingCheck, flushOfflineRevisions } from '../repo/offline-revisions.js';
 import { setStructureOwner, whenStructureQueueReady } from '../repo/structure-queue.js';
 import { installFileLaunch } from './boot/file-launch.js';
 import { sweepStaleJobKeys } from '../storage-sweep.js';
@@ -239,6 +239,12 @@ export const appInitMethods = {
       setUsageEventOwner(cfg.user?.email);
       // Offline geschriebene Zwischenstände (Revisionsliste) ebenso.
       setOfflineRevisionsOwner(cfg.user?.email);
+      // Zwischenstände eines Abschnitts erst nach seinem ausstehenden Save
+      // (Entwurf vorhanden = Stand noch nicht auf dem Server).
+      setOfflineRevisionsPendingCheck(async (pageId) => {
+        await whenDraftsReady();
+        return listDraftPageIds().includes(Number(pageId));
+      });
       if (cfg.user) setTimeout(() => { flushUsageEventQueue(); flushOfflineRevisions(); }, 3000);
       setStructureOwner(cfg.user?.email);
       // Entwürfe liegen in IndexedDB (asynchron gelesen): erst danach darf ein

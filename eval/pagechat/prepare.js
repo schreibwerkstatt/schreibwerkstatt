@@ -16,7 +16,7 @@ const Database = require('better-sqlite3');
 
 const INJECT_KEYS = ['ai.claude.api_key', 'embed.api_key', 'rerank.api_key'];
 
-function prepareEvalDb({ source, target, localDb }) {
+function prepareEvalDb({ source, target, localDb, inject = INJECT_KEYS, by = 'eval-pagechat' }) {
   if (!fs.existsSync(source)) throw new Error(`Quelle fehlt: ${source}`);
   if (!fs.existsSync(localDb)) throw new Error(`Lokale DB fehlt (für die Zugangsdaten): ${localDb}`);
   const { ENCRYPTED_KEYS } = require('../../lib/app-settings/registry');
@@ -41,10 +41,10 @@ function prepareEvalDb({ source, target, localDb }) {
   const local = new Database(localDb, { readonly: true });
   const ins = db.prepare('INSERT OR REPLACE INTO app_settings (key, value_json, encrypted, updated_at, updated_by) VALUES (?, ?, ?, ?, ?)');
   const injected = [];
-  for (const k of INJECT_KEYS) {
+  for (const k of inject) {
     const row = local.prepare('SELECT value_json, encrypted FROM app_settings WHERE key = ?').get(k);
     if (!row) continue;
-    ins.run(k, row.value_json, row.encrypted, new Date().toISOString(), 'eval-pagechat');
+    ins.run(k, row.value_json, row.encrypted, new Date().toISOString(), by);
     injected.push(k);
   }
   local.close();
