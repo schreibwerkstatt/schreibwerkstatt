@@ -1,0 +1,11 @@
+{
+  "version": "6.11.2",
+  "date": "2026-12-08",
+  "entries": [
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: Bricht die Internetverbindung ab, fehlten manchmal die Symbole auf den Knöpfen zum Speichern und Abbrechen. Die Knöpfe zeigen ihre Symbole jetzt auch offline.",
+      "en": "Notebook editor: when the internet connection dropped, the icons on the save and cancel buttons were sometimes missing. The buttons now show their icons offline as well."
+    }
+  ]
+}

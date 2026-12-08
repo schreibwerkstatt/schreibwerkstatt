@@ -355,37 +355,12 @@ const PUBLIC_ASSETS = new Set([
 // `/img/landing/../../index.html` oder `/css/%2e%2e/…` faellt nicht unter ein
 // Praefix, sondern in den Auth-Guard.
 const PUBLIC_ASSET_PREFIXES = ['/css/', '/fonts/', '/js/', '/img/landing/'];
-// Statische Assets: `no-cache` für alles ausser Bildern. ETag bleibt aktiv —
-// Browser revalidiert bei jedem Reload mit If-None-Match (304 wenn unverändert,
-// nur Header-Roundtrip, keine Bytes). Bilder/Icons halten 7 Tage, weil sie sich
-// praktisch nie ändern.
+// Statische Assets: Header je Dateityp in lib/static-headers.js.
+const { setStaticHeaders } = require('./lib/static-headers');
 const staticServe = express.static(path.join(__dirname, 'public'), {
   etag: true,
   lastModified: true,
-  setHeaders(res, filePath) {
-    // Positiv-Marker der SPA-Shell fuer den Service Worker. Er ist noetig, weil
-    // `GET /` unter EINER URL zwei verschiedene Dokumente liefert: eingeloggt
-    // die Shell (dieses index.html), anonym die Landing-Seite (routes/public.js)
-    // — beide mit 200. Ein URL-Cache kann die zwei nicht auseinanderhalten;
-    // ohne Marker legt der SW bei abgelaufener Session die Landing-Seite als
-    // Shell ab und bedient sie danach cache-only weiter (nur Hard-Refresh
-    // kommt daran vorbei). Der SW cacht und serviert `/` nur mit diesem Header,
-    // siehe public/sw.js#isShellResponse.
-    if (/(?:^|[\\/])index\.html$/i.test(filePath)) {
-      res.setHeader('X-App-Shell', '1');
-    }
-    // sw.js darf nie HTTP-gecached werden, sonst frieren Clients auf alter
-    // Service-Worker-Version fest und sehen Asset-Updates nicht.
-    if (/(?:^|[\\/])sw\.js$/i.test(filePath)) {
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    } else if (/\.(png|jpe?g|gif|webp|ico|woff2?)$/i.test(filePath)) {
-      res.setHeader('Cache-Control', 'public, max-age=604800');
-    } else {
-      // SVG-Sprites zählen als Code (Icon-Set wird editiert) — wie JS/CSS via
-      // ETag revalidieren, sonst halten Browser bis zu 7 Tage alte Versionen.
-      res.setHeader('Cache-Control', 'no-cache');
-    }
-  },
+  setHeaders: setStaticHeaders,
 });
 // Prod-Bündel der Shell (scripts/build-bundle.js), nur wenn ein gültiges da ist
 // — sonst liefert staticServe die Einzeldateien wie bisher. Die Bündel-Dateien
