@@ -31,6 +31,23 @@ function assertAllHaveRule() {
   }
 }
 
+// Antwortsprache: Sprache der Frage, Manuskript-Text in der Buchsprache. Die Chat-Prompts
+// sind deutsch; ohne Regel antwortete das Modell zu einem englischen Buch auf Deutsch,
+// auch wenn englisch gefragt wurde (bzw. umgekehrt nach Prompt-Sprache statt Frage).
+function assertAllHaveLanguageRule() {
+  for (const [name, txt] of Object.entries(allPrompts())) {
+    assert.equal(txt.split('ANTWORTSPRACHE:').length - 1, 1, `${name}: Sprach-Regel genau einmal`);
+    assert.match(txt, /Sprache, in der der Autor seine letzte Nachricht geschrieben hat/, `${name}: Sprache der Frage`);
+    assert.match(txt, /in der Sprache des Buchs/, `${name}: Manuskript-Text in Buchsprache`);
+  }
+}
+
+test('Antwortsprache-Regel steht in jedem Chat-Prompt (Cloud + lokal)', () => {
+  assertAllHaveLanguageRule();
+  state._setIsLocal(true);
+  try { assertAllHaveLanguageRule(); } finally { state._setIsLocal(false); }
+});
+
 test('Anrede-Regel steht in jedem Chat-Prompt (Cloud)', () => {
   assert.equal(state._isLocal, false);
   assertAllHaveRule();

@@ -61,7 +61,9 @@ export function _allLocalePromptsSnapshot() {
 // angehängt (nicht an Analyse-Prompts wie figuren/buchbewertung).
 const SLIM_COMMON_RULES = {
   de: 'GRUNDREGEL: Nur eindeutig, zweifelsfrei falsche Stellen melden. Im Zweifel weglassen.',
-  en: 'BASIC RULE: Only flag what is clearly and unambiguously wrong. When in doubt, leave it out.',
+  // Der Sprachsatz ist Pflicht: Regelblöcke und Feldnamen sind deutsch, ohne ihn schreiben
+  // lokale Modelle die Erklärungen zu einem englischen Buch auf Deutsch (Cloud: commonRules.en).
+  en: 'BASIC RULE: Only flag what is clearly and unambiguously wrong. When in doubt, leave it out.\n\nLANGUAGE: Write all content values in English (explanations included); keep the German JSON field names exactly as in the schema.',
 };
 
 // Kompakte Autorenstil-Regel für Lokal-Modus (pendant zu cfg.autorenstilRule).

@@ -22,14 +22,15 @@ export const AI_PROFILE_TEMPLATES = [
     // «max») denkt nicht: mit Thinking wurde die Antwort ~50 % länger und riss am Deckel.
     // Zwei parallele Calls: 84 statt 45 Tok/s Gesamtdurchsatz. Fenster 196608 = Slot des
     // Servers und unter 262144, weil die Längenprüfung von LiteLLM strenger zählt als der
-    // Qwen-Tokenizer; 32768 = Ausgabe-Limit des LiteLLM-Modells.
+    // Qwen-Tokenizer; 32768 = Ausgabe-Limit des LiteLLM-Modells. Klasse lokal (cloud
+    // 'false', schlanke Prompts) als Vorbelegung; der Cloud-Schalter bleibt im Formular.
     id: 'qwen38-27b-litellm',
     label: 'admin.profiles.template.qwen38.label',
     notes: 'admin.profiles.template.qwen38.notes',
     form: {
       provider: 'openai-compat',
       model: 'qwen3.8-27b',
-      cloud: 'true',
+      cloud: 'false',
       think: 'false',
       max_parallel: 2,
       context_window: 196608,

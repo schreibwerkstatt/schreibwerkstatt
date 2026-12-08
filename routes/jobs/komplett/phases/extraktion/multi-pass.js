@@ -7,6 +7,7 @@ const { i18nError, i18nErrText, settledAll, retryOnTransientAi, updateJob, toSys
 const { formatAbschnitte } = require('../../../shared/book-text-format');
 const { buildChapterSystemBlockText, bookSettingsSigPart, extractField } = require('../../utils');
 const { chunkPagesSig } = require('../../extract-plan');
+const { assertMinContent } = require('./min-content');
 const { _normalizeName } = require('../../figuren-merge');
 const appSettings = require('../../../../../lib/app-settings');
 const { getContextConfigFor, providerClass } = require('../../../../../lib/ai');
@@ -93,9 +94,10 @@ function _concatExtractResults(a, b) {
 // sie würde als «Kapitel ohne Figuren/Orte/Szenen» gecacht. Wie eine Truncation ein
 // nicht-fataler Chunk-Ausfall (kein Cache, Teilfehler-Warnung).
 const CHUNK_REQUIRED = ['figuren', 'orte', 'szenen'];
-// Nicht-fatale Chunk-Ausfälle: abgeschnitten, Pflichtfeld fehlt, vom Modell abgelehnt, leer.
+// Nicht-fatale Chunk-Ausfälle: abgeschnitten, Pflichtfeld fehlt, vom Modell abgelehnt, leer,
+// nichts extrahiert trotz nennenswertem Text (./min-content.js).
 // Sie bekommen den Halbierungs-Retry und fallen danach als Teilfehler, nicht als Job-Abbruch.
-const SOFT_CHUNK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.extractFieldMissing', 'job.error.aiRefusal', 'job.error.aiEmpty']);
+const SOFT_CHUNK_ERRORS = new Set(['job.error.aiTruncated', 'job.error.extractFieldMissing', 'job.error.aiRefusal', 'job.error.aiEmpty', 'job.error.extractNearlyEmpty']);
 function assertChunkFields(res, label) {
   const missing = CHUNK_REQUIRED.filter(k => !Array.isArray(res?.[k]));
   if (missing.length) throw i18nError('job.error.extractFieldMissing', { label: `${label} (${missing.join(', ')})` });
@@ -243,6 +245,8 @@ async function _extractCloudChunk(ctx, { chunk, chText, chunkLabel, claudeExtrac
     sysBlocks, null, null, claudeExtractCap, 0.2, null, prompts.SCHEMA_KOMPLETT_EXTRAKTION, extractTier,
   ), { log, label }).then(res => {
     assertChunkFields(res, label);
+    // Mit Gap-Pass steht der Kapiteltext im System-Block (text = null, _chunkCallParts).
+    assertMinContent(res, (text ?? formatAbschnitte(pages)).length, label);
     // Pro Antwort auflösen: die Hälften vergeben beide ort_1… (szenen-ort-refs.js).
     resolveSzenenOrtRefs(res.szenen, answerOrtRefMap(res.orte));
     resolveOrtTeilVon(res.orte, answerOrtRefMap(res.orte));
@@ -360,7 +364,9 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
         passA = await callExtract(`${chunkLabel} Pass A`,
           prompts.buildExtraktionFigurenPassPrompt(chunk.name, bookName, chunk.pages.length, chText, ctx.katalogBlock),
           sys.SYSTEM_KOMPLETT_FIGUREN_PASS_BLOCKS, null, null, 8000, prompts.SCHEMA_KOMPLETT_FIGUREN_PASS);
-        saveChapterExtractCache(bookIdInt, email, figKey, pagesSig, passA, effectiveProvider);
+        // Mit Figuren sofort cachen (ein Ausfall von Pass B kostet ihn dann nicht mit);
+        // ohne erst nach der Mindestinhalt-Prüfung unten.
+        if (passA?.figuren?.length) saveChapterExtractCache(bookIdInt, email, figKey, pagesSig, passA, effectiveProvider);
       }
 
       let passB = cachedOrt;
@@ -372,8 +378,13 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
           sys.SYSTEM_KOMPLETT_ORTE_PASS_BLOCKS, null, null, 6000, prompts.SCHEMA_KOMPLETT_ORTE_PASS);
         if (Array.isArray(passB?.szenen)) resolveSzenenOrtRefs(passB.szenen, answerOrtRefMap(passB.orte));
         if (Array.isArray(passB?.orte)) resolveOrtTeilVon(passB.orte, answerOrtRefMap(passB.orte));
-        saveChapterExtractCache(bookIdInt, email, ortKey, pagesSig, passB, effectiveProvider);
       }
+      // Mindestinhalt über beide Pässe, VOR dem Cache: ein leerer Chunk fällt als Teilfehler
+      // aus und wird im Folgelauf neu extrahiert, statt als «Kapitel ohne alles» zu kleben.
+      assertMinContent({ figuren: passA?.figuren, orte: passB?.orte, szenen: passB?.szenen, fakten: passB?.fakten },
+        chText.length, chunkLabel);
+      if (!cachedFig && !passA?.figuren?.length) saveChapterExtractCache(bookIdInt, email, figKey, pagesSig, passA, effectiveProvider);
+      if (!cachedOrt) saveChapterExtractCache(bookIdInt, email, ortKey, pagesSig, passB, effectiveProvider);
 
       const merged = {
         figuren:     passA?.figuren     || [],

@@ -11,11 +11,10 @@
 
 const { loadFinetuneAiCache, saveFinetuneAiCache } = require('../../../../../db/schema');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../../../lib/quote-verify');
-const appSettings = require('../../../../../lib/app-settings');
-const { aiCall, SHORT_ANSWER_MAX_TOKENS, _modelName, getPrompts } = require('../../../shared');
+const { aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts } = require('../../../shared');
 const { nameRegex } = require('../../lib/names');
 const { clipAtSentence } = require('../../lib/text');
-const { augmentConcurrency, sha1, trimInstr, pmap } = require('../../lib/augment-util');
+const { augmentConcurrency, augmentVersionTag, sha1, trimInstr, pmap } = require('../../lib/augment-util');
 const { personaMaterial, hasPersonaMaterial, NOTE_LABELS } = require('./figures');
 const { entryQuestion } = require('./persona');
 const { PSYCHE_KERNE } = require('../../../../../lib/draft-mindmap-extract');
@@ -162,12 +161,11 @@ async function buildReaderAiSamples(ctx, readerFigures, push) {
   const ai = ctx.opts.ai || {};
   if (!ai.persona && !ai.deutung) return;
   const prompts = await getPrompts(ctx.userEmail);
-  const provider = appSettings.get('ai.provider') || 'claude';
   const subCtx = {
     ...ctx,
     prompts,
     augmentSystem: prompts.buildFinetuneAugmentSystem(ctx.langIsEn),
-    versionTag: `${ctx.aiModel || _modelName(provider)}:${prompts.PROMPTS_VERSION || ''}`,
+    versionTag: augmentVersionTag(ctx, prompts),
     tok: { in: 0, out: 0, ms: 0 },
   };
   if (ai.persona) await buildPersonaAiSamples(subCtx, readerFigures, push);

@@ -11,9 +11,8 @@
 // (finetune_ai_cache). Gezählt als `aiAugmentCount`.
 
 const { loadFinetuneAiCache, saveFinetuneAiCache } = require('../../../../../db/schema');
-const { aiCall, _modelName, getPrompts } = require('../../../shared');
-const appSettings = require('../../../../../lib/app-settings');
-const { augmentConcurrency, augmentMaxTokens, sha1, pmap } = require('../../lib/augment-util');
+const { aiCall, getPrompts } = require('../../../shared');
+const { augmentConcurrency, augmentMaxTokens, augmentVersionTag, sha1, pmap } = require('../../lib/augment-util');
 const { escapeRe } = require('../../lib/names');
 
 // Namen, die eine Frage trägt (aus der Figurenliste), auch im Genitiv («Stefans»).
@@ -34,8 +33,7 @@ function keepsQuestion(variant, original, names) {
 async function buildAiParaphraseSamples(ctx) {
   const { samples, opts, langIsEn, bookName, bookIdInt, userEmail, jobId, logger, figRows } = ctx;
   const prompts = await getPrompts(userEmail);
-  const provider = appSettings.get('ai.provider') || 'claude';
-  const versionTag = `${ctx.aiModel || _modelName(provider)}:${prompts.PROMPTS_VERSION || ''}`;
+  const versionTag = augmentVersionTag(ctx, prompts);
   const system = prompts.buildFinetuneAugmentSystem(langIsEn);
   const tok = { in: 0, out: 0, ms: 0 };
   const names = [...new Set(figRows.flatMap(f => [f.name, f.kurzname]).filter(n => n && n.length >= 2))];
@@ -103,8 +101,7 @@ const WHY_AI_COUNT = 6;
 async function buildAiWhyQuestions(ctx) {
   const { samples, langIsEn, bookName, bookIdInt, userEmail, jobId, logger, figRows } = ctx;
   const prompts = await getPrompts(userEmail);
-  const provider = appSettings.get('ai.provider') || 'claude';
-  const versionTag = `${ctx.aiModel || _modelName(provider)}:${prompts.PROMPTS_VERSION || ''}`;
+  const versionTag = augmentVersionTag(ctx, prompts);
   const system = prompts.buildFinetuneAugmentSystem(langIsEn);
   const tok = { in: 0, out: 0, ms: 0 };
   const names = [...new Set(figRows.flatMap(f => [f.name, f.kurzname]).filter(n => n && n.length >= 2))];

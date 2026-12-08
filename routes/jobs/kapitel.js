@@ -23,6 +23,7 @@ const contentStore = require('../../lib/content-store');
 const { narrativeLabels } = require('./narrative-labels');
 const { loadChapterReviewKomplettContext, loadStrukturContext, loadChapterPlanContext, loadChapterIdeenContext, werkstandFor } = require('./review-context');
 const { applyQuoteVerification, belegHaystack } = require('../../lib/quote-verify');
+const { useSwissSpelling, swissSpellingDeep } = require('../../lib/swiss-spelling');
 const { toIntId } = require('../../lib/validate');
 const appSettings = require('../../lib/app-settings');
 const { resolveProvider } = require('../../lib/ai');
@@ -252,6 +253,10 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
     if (!contents.length) { completeJob(jobId, { empty: true, chapterName }); return; }
 
     const totalChars = contents.reduce((s, p) => s + p.text.length, 0);
+    // Schweizer Buch ohne ß im Kapiteltext: die Modelle schreiben trotz Sprachnorm im
+    // Prompt ß — jede KI-Antwort wird vor Zitatprüfung und Cache auf ss umgeschrieben.
+    const swiss = useSwissSpelling({ language: bookSettings?.language, region: bookSettings?.region, text: contents.map(p => p.text).join('\n') });
+    const spell = (res) => (swiss ? swissSpellingDeep(res) : res);
     // Bei includeSubchapters: Sub-Kapitel-Header zwischen Seiten verschiedener
     // chapter_ids einstreuen. Pfad relativ zum Top-Kapitel — Top-Pfad wegkürzen,
     // damit AI nicht den eh schon im Prompt benannten Kapitelnamen doppelt sieht.
@@ -303,11 +308,11 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
 
     if (singlePrompt) {
       updateJob(jobId, { progress: 65, statusText: 'job.phase.aiChapterReview' });
-      r = await aiCall(jobId, tok,
+      r = spell(await aiCall(jobId, tok,
         singlePrompt,
         SYSTEM_KAPITELREVIEW,
         65, 97, 5000, 0.2, null, undefined, SCHEMA_CHAPTER_REVIEW,
-      );
+      ));
       const droppedQ = applyQuoteVerification(r, chText);
       if (droppedQ) logger.warn(`${droppedQ} Belegzitat(e) nicht im Kapiteltext gefunden – verworfen.`);
       basis = 'single';
@@ -347,11 +352,11 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
           continue;
         }
         const chunkText = _buildText(chunk.pages);
-        const ca = await aiCall(jobId, tok,
+        const ca = spell(await aiCall(jobId, tok,
           buildChapterAnalysisPrompt(chunk.name, bookName, chunk.pages.length, chunkText, { ...narrative, teil }),
           SYSTEM_KAPITELANALYSE,
           fromPct, toPct, 1500, 0.2, null, undefined, SCHEMA_CHAPTER_ANALYSIS,
-        );
+        ));
         // Leere Teil-Analyse nicht still in die Synthese tragen (wie review.js).
         assertChapterAnalysis(ca, chunkOrder.length > 1 ? `${chapterName} (${i + 1}/${chunkOrder.length})` : chapterName);
         // Vor der Synthese verifizieren: die Belegzitate der Teil-Analysen sind
@@ -364,11 +369,11 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
       if (cacheHits > 0) logger.info(`Teil-Analysen: ${cacheHits}/${chunkOrder.length} aus Cache.`);
 
       updateJob(jobId, { progress: 90, statusText: 'job.phase.finalReview' });
-      r = await aiCall(jobId, tok,
+      r = spell(await aiCall(jobId, tok,
         buildChapterReviewMultiPassPrompt(chapterName, bookName, subAnalyses, contents.length, reviewOptions),
         SYSTEM_KAPITELREVIEW,
         90, 97, 5000, 0.2, null, undefined, SCHEMA_CHAPTER_REVIEW,
-      );
+      ));
       const droppedQ = applyQuoteVerification(r, belegHaystack(subAnalyses));
       if (droppedQ) logger.warn(`${droppedQ} Belegzitat(e) stammen nicht aus den Teil-Analysen – verworfen.`);
       basis = 'multi';

@@ -74,12 +74,21 @@
       </template>
     </div>
 
-    <button type="button"
-      class="filter-chip search-scope-toggle"
-      x-show="$store.nav.selectedBookId && mode !== 'semantic'"
-      :aria-pressed="scopeMode === 'book' ? 'true' : 'false'"
-      @click="toggleScope()"
-      x-text="scopeMode === 'book' ? $app.t('search.scope.book') : $app.t('search.scope.all')"></button>
+    <!-- Sortierung (nur Volltext mit Verbindung) + Buch-Scope am rechten Ende -->
+    <div class="search-filter-end">
+      <div class="search-sort" x-show="sortAvailable"
+           x-data="combobox($app.t('search.sort.label'))"
+           x-modelable="value" x-model="sortBy"
+           x-effect="options = sortOptions()"
+           @combobox-change="setSort($event.detail)"></div>
+
+      <button type="button"
+        class="filter-chip search-scope-toggle"
+        x-show="$store.nav.selectedBookId && mode !== 'semantic'"
+        :aria-pressed="scopeMode === 'book' ? 'true' : 'false'"
+        @click="toggleScope()"
+        x-text="scopeMode === 'book' ? $app.t('search.scope.book') : $app.t('search.scope.all')"></button>
+    </div>
   </div>
 
   <div class="search-status" x-show="loading" x-text="$app.t('search.loading')"></div>

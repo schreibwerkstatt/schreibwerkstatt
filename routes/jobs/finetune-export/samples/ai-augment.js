@@ -20,11 +20,10 @@
 const {
   loadFinetuneAiCache, saveFinetuneAiCache,
 } = require('../../../../db/schema');
-const { aiCall, _modelName, getPrompts } = require('../../shared');
+const { aiCall, getPrompts } = require('../../shared');
 const { extractName, nameRegex } = require('../lib/names');
 const { clipAtSentence, splitParagraphs } = require('../lib/text');
-const appSettings = require('../../../../lib/app-settings');
-const { augmentConcurrency, augmentMaxTokens, sha1, trimInstr, pmap } = require('../lib/augment-util');
+const { augmentConcurrency, augmentMaxTokens, augmentVersionTag, sha1, trimInstr, pmap } = require('../lib/augment-util');
 
 const REVERSE_PROMPTS_PER_PAGE_DEFAULT = 4;
 const FACT_QA_PER_ENTITY_DEFAULT = 4;
@@ -35,12 +34,11 @@ async function buildAiAugmentSamples(ctx) {
   if (!ai.reversePrompts && !ai.factQA && !ai.voiceRewrite) return;
 
   const prompts = await getPrompts(ctx.userEmail);
-  const provider = appSettings.get('ai.provider') || 'claude';
   const subCtx = {
     ...ctx,
     prompts,
     augmentSystem: prompts.buildFinetuneAugmentSystem(ctx.langIsEn),
-    versionTag: `${ctx.aiModel || _modelName(provider)}:${prompts.PROMPTS_VERSION || ''}`,
+    versionTag: augmentVersionTag(ctx, prompts),
     tok: { in: 0, out: 0, ms: 0 },
   };
 

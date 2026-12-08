@@ -175,7 +175,12 @@
   flex-wrap: wrap;
   gap: var(--space-xs);
 }
-.search-scope-toggle { margin-left: auto; }
+.search-filter-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-left: auto;
+}
 
 .search-status {
   padding: var(--space-xs) 0;
@@ -244,7 +249,7 @@
 
 @container (max-width: 480px) {
   .search-filters { flex-direction: column; align-items: flex-start; }
-  .search-scope-toggle { margin-left: 0; }
+  .search-filter-end { margin-left: 0; flex-wrap: wrap; }
 }
 
 /* Semantik-Modus: Umschalter FTS/Semantik + Index-Bau */

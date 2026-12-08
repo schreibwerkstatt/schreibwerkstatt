@@ -1,12 +1,16 @@
 'use strict';
 // Volltextsuche-API.
 //
-// GET /search?q=...&kind=page,chapter&book_id=42&limit=50&offset=0
+// GET /search?q=...&kind=page,chapter&book_id=42&limit=50&offset=0&sort=relevance&locale=de
 //   - ACL strikt: JOIN gegen book_access via session.user.email.
 //   - book_id: viewer-Guard auf das Buch (Cross-Book-Suche unterbunden).
 //   - kind: Komma-Liste aus VALID_KINDS (book/chapter/page/figure/location/
 //           scene/idea); Default = page,chapter (Spec-Default).
 //   - Trigram-Fallback automatisch bei Single-Word-Zero-Hit (nur offset=0).
+//   - sort: relevance (Default, bm25) | title_asc | title_desc | created |
+//           updated | book_order — alles ausser Relevanz ordnet die ganze
+//           Treffermenge (gedeckelt) in lib/search/sort.js; locale (de|en)
+//           bestimmt den Titelvergleich.
 //   - Daten pro User (Figuren, Schauplaetze, Szenen, Ideen, Songs) nur aus dem
 //     eigenen Bestand (lib/search.js#USER_KINDS).
 //
@@ -23,6 +27,7 @@ const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const bookAccess = require('../db/book-access');
 const searchIndex = require('../lib/search');
+const searchSort = require('../lib/search/sort');
 const semanticChunks = require('../db/semantic-chunks');
 const embed = require('../lib/embed');
 const semanticRetrieval = require('../lib/semantic-retrieval');
@@ -47,7 +52,7 @@ function _parseKinds(raw) {
   return filtered.length ? filtered : DEFAULT_KINDS;
 }
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
 
@@ -66,6 +71,7 @@ router.get('/', (req, res) => {
   const kinds = _parseKinds(req.query.kind);
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+  const sort = searchSort.parseSort(req.query.sort);
 
   let allowedBookIds = null;
   if (!bookId) {
@@ -74,9 +80,10 @@ router.get('/', (req, res) => {
   }
 
   try {
-    const result = searchIndex.query(q, {
-      allowedBookIds, kinds, bookId, limit, offset, user: email,
-    });
+    const scope = { allowedBookIds, kinds, bookId, limit, offset, user: email };
+    const result = sort === 'relevance'
+      ? searchIndex.query(q, scope)
+      : await searchSort.querySorted(q, { ...scope, sort, locale: String(req.query.locale || '') });
     res.json({
       // nav_id = ID, mit der die Oberflaeche den Treffer oeffnet (siehe
       // lib/search.js#attachNavIds). Nur hier angehaengt, nicht in query():

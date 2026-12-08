@@ -20,6 +20,7 @@ const { komplettMaxTokens } = require('./tokens');
 const { extractMultiPass } = require('./extraktion/multi-pass');
 const { resolveSinglePassFakten } = require('./extraktion/fakten-pass');
 const { runEventsPassBatched, runRelationsPassBatched } = require('./extraktion/figuren-passes');
+const { assertMinContent } = require('./extraktion/min-content');
 const { PHASE_END } = require('../../../../lib/komplett-scope');
 const {
   answerOrtRefMap, knownOrtRefs, resolveSzenenOrtRefs, anchorGapSzenen, placeGapSzenen, pageOrderFromGroups,
@@ -460,6 +461,10 @@ async function extractSinglePass(ctx, { claudeExtractCap, callExtract }) {
     : await extractSinglePassLocal(ctx, { callExtract });
 
   const chapters = assembleSinglePassChapters(passA, passB);
+  // Mindestinhalt vor Cache/Checkpoint: nichts auf einen nennenswerten Text ist eine
+  // gescheiterte Antwort, kein leeres Buch (./extraktion/min-content.js) — Abbruch.
+  assertMinContent({ figuren: passA.figuren, orte: passB.orte, szenen: passB.szenen, fakten: passB.fakten },
+    ctx.totalChars, 'Single-Pass');
   const totalEvents = (passA.assignments || []).reduce((s, a) => s + (a.lebensereignisse?.length || 0), 0);
   log.info(`Single-Pass OK – fig=${chapters.chapterFiguren[0].figuren.length} orte=${chapters.chapterOrte[0].orte.length} songs=${chapters.chapterSongs[0].songs.length} fakten=${chapters.chapterFakten[0].fakten.length} sz=${chapters.chapterSzenen[0].szenen.length} (${totalEvents} Ereignisse)`);
 

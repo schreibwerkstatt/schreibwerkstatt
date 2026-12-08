@@ -48,7 +48,7 @@ test('Vorlagen: Texte in beiden Locales', () => {
 test('Qwen-Vorlage: Thinking nur auf der Stufe «standard» (Lektorat + Chats)', () => {
   const t = aiProfileTemplate('qwen38-27b-litellm');
   assert.deepEqual(t.form, {
-    provider: 'openai-compat', model: 'qwen3.8-27b', cloud: 'true', think: 'false',
+    provider: 'openai-compat', model: 'qwen3.8-27b', cloud: 'false', think: 'false',
     max_parallel: 2, context_window: 196608, max_tokens_out: 32768,
     tiers: { standard: { think: 'on', reasoning_budget: 4000 } },
   });

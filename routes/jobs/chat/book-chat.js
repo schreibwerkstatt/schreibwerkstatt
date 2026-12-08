@@ -14,6 +14,7 @@ const {
   getFiguren, getLatestReview,
   bindJobTier, readSections,
 } = require('../shared');
+const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const contentStore = require('../../../lib/content-store');
 const { generateSessionTitle } = require('../chat-title');
 const embed = require('../../../lib/embed');
@@ -456,7 +457,10 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     spent = { provider, model, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn };
     if (truncated) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
 
-    const { antwort, fallback } = _parseChatResponse(text, aiRes, logger);
+    const { antwort: rawAntwort, fallback } = _parseChatResponse(text, aiRes, logger);
+    // Schweizer Buch ohne ß: Antwort auf ss (lib/swiss-spelling-book.js).
+    const antwort = (await swissSpellingForBook(session.book_id, userEmail))
+      ? swissChatOutput({ antwort: rawAntwort }).antwort : rawAntwort;
     if (fallback) {
       logger.warn('Buch-Chat-Antwort kein valides JSON – Rohtext (gesäubert) wird gespeichert.');
     }

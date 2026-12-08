@@ -110,6 +110,7 @@ const {
   buildAgenticHistory, REFUSAL_MARKER, EMPTY_ANSWER_MARKER, _ensureNonEmptyFinal, _proseFinal,
 } = require('./history');
 const { stripHistoryNote } = require('../../../lib/chat-history-note');
+const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, applyChatEffort,
   _synthesisRequestMessages, synthesisToolPlan, makePhaseStatus, appendBeforeRemoval,
@@ -516,6 +517,10 @@ function makeAgenticChatJob(config) {
       // leer: der Marker, nicht ein leerer Ballon.
       let antwort = stripHistoryNote(rawAnswer);
       if (rawAnswer && !antwort) antwort = EMPTY_ANSWER_MARKER;
+      // Schweizer Buch ohne ß: Antwort und gesammelte Vorschläge auf ss, für alle vier
+      // agentischen Chats an dieser einen Stelle (lib/swiss-spelling-book.js).
+      const swiss = stopReason !== 'refusal' && await swissSpellingForBook(session.book_id, session.user_email || userEmail);
+      if (swiss) antwort = swissChatOutput({ antwort }).antwort;
 
       const assistantNow = new Date().toISOString();
       const tpsVal = (state.genMs > 0 && state.totalTokOut > 0) ? state.totalTokOut / (state.genMs / 1000) : null;
@@ -534,6 +539,7 @@ function makeAgenticChatJob(config) {
       });
       // Runden-Protokoll für alle agentischen Chats gleich (Werkzeug-Verlauf im UI).
       if (rounds.length) contextInfo.tool_rounds = rounds;
+      if (swiss) swissChatOutput({ proposals: contextInfo.proposals });
       const asstMsgResult = db.prepare(`
         INSERT INTO chat_messages (session_id, role, content, tokens_in, tokens_out, cache_read_in, cache_creation_in, cache_creation_1h_in, web_searches, provider, model, tps, context_info, created_at)
         VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

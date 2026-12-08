@@ -503,3 +503,54 @@ test('Kapitel-Review: AI ohne gesamtnote → failJob', async () => {
   assert.equal(job.status, 'error');
   assert.equal(job.error, 'job.error.gesamtnoteMissing');
 });
+
+// ── Schweizer Schreibung (lib/swiss-spelling.js#useSwissSpelling) ──────────────
+// Deutsches Buch mit Region CH und Text ohne ß: die Modelle schreiben trotz Sprach-
+// norm im Prompt ß in Begründungen — das Ergebnis wird auf ss umgeschrieben.
+
+test('Kapitel-Review: Schweizer Buch ohne ß → Ergebnis ohne ß; Buch mit ß bleibt', async () => {
+  const run = async (BOOK_ID, CHAPTER_ID, body) => {
+    ctx.dbSeed.setBook({
+      chapters: [{ id: CHAPTER_ID, book_id: BOOK_ID, name: 'Kap A' }],
+      pages: [{ id: CHAPTER_ID + 1, book_id: BOOK_ID, chapter_id: CHAPTER_ID, name: 'S 1', position: 0 }],
+      pageBodies: { [CHAPTER_ID + 1]: `<p>${body}</p>` },
+    });
+    ctx.dbSchema.saveBookSettings(BOOK_ID, { language: 'de', region: 'CH' });
+    ctx.mockAi.reset();
+    ctx.mockAi.on(
+      (e) => e.schemaKeys.includes('gesamtnote') && e.schemaKeys.includes('dramaturgie'),
+      { ...chapterReviewResponse(4.0), fazit: 'Großartig, weiß zu fesseln.', staerken: ['Straße'] },
+    );
+    const jobId = ctx.shared.createJob('chapter-review', BOOK_ID, 'tester@test.dev', 'job.label.chapterReview', null, CHAPTER_ID);
+    ctx.shared.enqueueJob(jobId, () =>
+      ctx.kapitel.runChapterReviewJob(jobId, BOOK_ID, CHAPTER_ID, 'Kap A', 'Buch', 'tester@test.dev'),
+    );
+    const job = await waitForJob(ctx.shared, jobId);
+    assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+    return job.result.review;
+  };
+  const swiss = await run(95, 9500, 'Anna ging die Strasse entlang, der Atem stand ihr weiss vor dem Mund.');
+  assert.equal(swiss.fazit, 'Grossartig, weiss zu fesseln.');
+  assert.deepEqual(swiss.staerken, ['Strasse']);
+  const own = await run(96, 9600, 'Anna ging die Straße entlang, der Atem stand ihr weiß vor dem Mund.');
+  assert.equal(own.fazit, 'Großartig, weiß zu fesseln.');
+});
+
+test('Buch-Review: Schweizer Buch ohne ß → Ergebnis ohne ß', async () => {
+  const BOOK_ID = 97;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9700, book_id: BOOK_ID, name: 'Kap 1' }],
+    pages: [{ id: 9701, book_id: BOOK_ID, chapter_id: 9700, name: 'S 1', updated_at: '' }],
+    pageBodies: { 9701: '<p>' + 'Anna ging die Strasse weiter. '.repeat(40) + '</p>' },
+  });
+  ctx.dbSchema.saveBookSettings(BOOK_ID, { language: 'de', region: 'CH' });
+  ctx.mockAi.on(
+    (e) => e.schemaKeys.includes('gesamtnote') && e.schemaKeys.includes('struktur'),
+    { ...reviewResponse(4.5), fazit: 'Großes Kino.' },
+  );
+  const jobId = ctx.shared.createJob('review', BOOK_ID, 'tester@test.dev', 'job.label.review');
+  ctx.shared.enqueueJob(jobId, () => ctx.review.runReviewJob(jobId, BOOK_ID, 'Mein Buch', 'tester@test.dev'));
+  const job = await waitForJob(ctx.shared, jobId);
+  assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.review.fazit, 'Grosses Kino.');
+});

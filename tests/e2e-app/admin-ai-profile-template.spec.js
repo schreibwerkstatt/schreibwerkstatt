@@ -33,7 +33,7 @@ test('Profil-Vorlage füllt das Formular, Speichern legt das Profil so an', asyn
     return JSON.parse(JSON.stringify(c.adminProfilesForm));
   });
   expect(f).toMatchObject({
-    provider: 'openai-compat', model: 'qwen3.8-27b', cloud: 'true', think: 'false',
+    provider: 'openai-compat', model: 'qwen3.8-27b', cloud: 'false', think: 'false',
     max_parallel: 2, context_window: 196608, max_tokens_out: 32768, host: '', api_key: '',
   });
   expect(f.tiers.standard).toMatchObject({ think: 'on', reasoning_budget: 4000 });
@@ -47,7 +47,7 @@ test('Profil-Vorlage füllt das Formular, Speichern legt das Profil so an', asyn
     return (await r.json()).profiles.find(p => p.model === 'qwen3.8-27b');
   });
   expect(saved).toMatchObject({
-    provider: 'openai-compat', cloud: true, think: false, max_parallel: 2,
+    provider: 'openai-compat', cloud: false, think: false, max_parallel: 2,
     context_window: 196608, max_tokens_out: 32768, host: null,
     tiers: { standard: { think: 'on', reasoning_budget: 4000 } },
   });

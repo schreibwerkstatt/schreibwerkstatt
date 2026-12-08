@@ -36,6 +36,7 @@ const { getPageStatus, statusChain } = require('../../../db/redaktion');
 const { getBookSettings, getBookIdeenStages } = require('../../../db/book-settings');
 const { isJournalisticBook } = require('../../../lib/buchtyp');
 const { formatProposalNote, formatIdeenNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { swissSpellingForBook, swissChatOutput, swissVorschlaege } = require('../../../lib/swiss-spelling-book');
 
 // Zeichendeckel des Buch-Kontext-Blocks: der kleinere Wert aus dem Erst-Kontext-
 // Deckel des Buch-Chats und 10 % des Seiten-Chat-Budgets — der Block ist Beiwerk,
@@ -352,6 +353,16 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     if (truncated) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
 
     const parsed = _parseChatResponse(text, aiRes, logger);
+    // Schweizer Buch ohne ß: Antwort, Ersatztexte, Titel und Ideen-Vorschläge auf ss
+    // (lib/swiss-spelling-book.js) — die Modelle schreiben ß trotz Sprachnorm im Prompt.
+    const swiss = await swissSpellingForBook(session.book_id, userEmail);
+    if (swiss) {
+      parsed.antwort = swissChatOutput({ antwort: parsed.antwort }).antwort;
+      parsed.vorschlaege = swissVorschlaege(parsed.vorschlaege);
+      parsed.titel_varianten = swissChatOutput({ proposals: parsed.titel_varianten }).proposals;
+      parsed.ideen = swissChatOutput({ proposals: parsed.ideen }).proposals;
+      parsed.ideen_aenderungen = swissChatOutput({ proposals: parsed.ideen_aenderungen }).proposals;
+    }
     const { titel_varianten: titelVarianten, ideen: rawIdeen, ideen_aenderungen: rawIdeenAenderungen = [], fallback, lostVorschlaege } = parsed;
     // Echo des Verlaufs-Anhangs entfernen: die Vorschläge und Ideen stehen in der
     // Liste unter der Antwort, nicht in ihr (lib/chat-history-note.js). Bleibt

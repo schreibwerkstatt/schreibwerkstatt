@@ -17,6 +17,8 @@ const { setContext } = require('../../lib/log-context');
 const appSettings = require('../../lib/app-settings');
 const { resolveProvider, _claudeUsesAdaptiveThinking } = require('../../lib/ai');
 const { guardBook, sessionEmail } = require('../../lib/acl');
+const { swissSpellingForBook } = require('../../lib/swiss-spelling-book');
+const { swissSpelling } = require('../../lib/swiss-spelling');
 
 const synonymeRouter = express.Router();
 
@@ -55,6 +57,19 @@ function applySynonymAiOverrides(effectiveProvider, logger) {
   return { model, cacheSuffix };
 }
 
+// Ohne das gesuchte Wort selbst, ohne Doppel (Gross-/Kleinschreibung egal) — nach der
+// ss-Umschreibung können zwei Vorschläge zusammenfallen.
+function _dedupeSynonyme(list, wort) {
+  const normWort = wort.trim().toLowerCase();
+  const seen = new Set();
+  return list.filter(s => {
+    const key = s.wort.toLowerCase();
+    if (key === normWort || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortOffset = null) {
   const logger = makeJobLogger(jobId);
   const pageTag = pageId ? ` page=${pageId}` : '';
@@ -72,7 +87,12 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortO
     logger.info(`Start: «${wort}»${pageTag}`);
     updateJob(jobId, { statusText: 'job.phase.searchingSynonyms', progress: 10 });
 
-    const cached = loadSynonymCache(userEmail, keyHash, effectiveProvider);
+    // Schweizer Buch ohne ß: Vorschläge auf ss (lib/swiss-spelling-book.js) — auch
+    // Cache-Treffer, die vor dieser Regel gespeichert wurden.
+    const swiss = await swissSpellingForBook(bookId, userEmail);
+    const spell = (list) => (swiss ? _dedupeSynonyme(list.map(s => ({ wort: swissSpelling(s.wort), hinweis: swissSpelling(s.hinweis || '') })), wort) : list);
+    const cachedRaw = loadSynonymCache(userEmail, keyHash, effectiveProvider);
+    const cached = cachedRaw ? spell(cachedRaw) : null;
     if (cached) {
       logger.info(`«${wort}»${pageTag} – Cache-HIT, spart Synonym-Call.`);
       completeJob(jobId, { synonyme: cached, model, tokensIn: 0, tokensOut: 0, cached: true },
@@ -88,18 +108,9 @@ async function runSynonymJob(jobId, wort, satz, bookId, userEmail, pageId, wortO
     );
 
     if (!Array.isArray(result?.synonyme)) throw i18nError('job.error.synonymeArrayMissing');
-    const normWort = wort.trim().toLowerCase();
-    const seen = new Set();
-    const synonyme = result.synonyme
+    const synonyme = spell(_dedupeSynonyme(result.synonyme
       .filter(s => s && typeof s.wort === 'string' && s.wort.trim())
-      .filter(s => s.wort.trim().toLowerCase() !== normWort)
-      .map(s => ({ wort: s.wort.trim(), hinweis: typeof s.hinweis === 'string' ? s.hinweis.trim() : '' }))
-      .filter(s => {
-        const key = s.wort.toLowerCase();
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+      .map(s => ({ wort: s.wort.trim(), hinweis: typeof s.hinweis === 'string' ? s.hinweis.trim() : '' })), wort));
 
     // Leere Liste nicht cachen: ein einzelner Fehlgriff des Modells hielte sonst
     // 90 Tage (cache-cleanup TTL) für genau dieses Wort in diesem Satz.

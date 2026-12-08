@@ -3,7 +3,7 @@
 // requires lib/ai (routes/jobs/shared.js etc).
 //
 // Dispatcher matches each call against a list of registered handlers; first
-// matching handler returns canned response. Handlers receive {prompt, system, schema}
+// matching handler returns canned response. Handlers receive {prompt, system, schema, schemaKeys, jobType}
 // and return either a JS object (auto-serialized) or a string.
 
 const path = require('path');
@@ -19,8 +19,11 @@ function _systemText(system) {
   return system?.text || '';
 }
 
-function _toResponse(result, prompt, system) {
-  const obj = typeof result === 'function' ? result({ prompt, system }) : result;
+function _toResponse(result, entry) {
+  // Antwort-Handler bekommen den ganzen Log-Eintrag (prompt, system, schema, schemaKeys,
+  // jobType) — so kann eine generische Antwort ihre Felder aus dem Schema bauen.
+  const { prompt } = entry;
+  const obj = typeof result === 'function' ? result(entry) : result;
   // Handler may return a raw callAI response shape (for testing truncated etc).
   if (obj && typeof obj === 'object' && obj.__raw) {
     const r = obj.__raw;
@@ -51,7 +54,7 @@ async function callAI(prompt, system, onProgress, _maxTok, _signal, _provider, j
   log.push(entry);
   for (const h of handlers) {
     if (h.match(entry)) {
-      const resp = _toResponse(h.respond, prompt, sys);
+      const resp = _toResponse(h.respond, entry);
       if (typeof onProgress === 'function') onProgress({ chars: resp.text.length, tokIn: resp.tokensIn });
       return resp;
     }

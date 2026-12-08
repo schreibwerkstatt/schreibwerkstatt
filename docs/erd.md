@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 380, 201 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 381, 201 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -353,6 +353,7 @@ erDiagram
     INTEGER position
     TEXT    slug
     INTEGER excluded "1 = aus Export/Bewertung/Komplettanalyse ausgeschlossen (Lektorat/Fassungen bleiben), kaskadiert auf Unterkapitel"
+    TEXT    created_at "Anlage; Bestand vor 381 geschaetzt (aeltester Abschnitt oder updated_at)"
   }
   pages {
     INTEGER page_id    PK "AUTOINCREMENT, Watermark >=1_000_000"
@@ -371,6 +372,7 @@ erDiagram
     TEXT    last_editor_email "Letzter Body-Autor; Quelle fuer Tree-/Toast-Hinweise"
     TEXT    last_editor_device_id FK "ON DELETE SET NULL; Geraet des letzten Body-Edits, geraete-bewusster /changes-Feed"
     TEXT    last_save_id "Client-Kennung des Saves, der body_html schrieb; Eigen-Save-Erkennung bei verlorener Antwort, Body-Write ohne Kennung setzt NULL"
+    TEXT    created_at "Anlage; Bestand vor 381 geschaetzt (aelteste Revision oder updated_at)"
   }
   page_deletions {
     INTEGER id              PK "AUTOINCREMENT"

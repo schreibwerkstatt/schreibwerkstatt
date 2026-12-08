@@ -282,6 +282,10 @@ Endet ein Stream ohne Endmarke, riss die Verbindung ab — der Text ist ein Teil
 - **Ollama:** NDJSON-Stream endet ohne `done: true`-Chunk.
 - **openai-compat:** weder `finish_reason` noch `data: [DONE]`.
 
+## Fremde Schrift in der Antwort (lokal)
+
+Qwen-Modelle driften gelegentlich mitten in einer deutschen oder englischen Antwort ins Chinesische — valides JSON mit unbrauchbarem Inhalt, kein Parse-Fehler. [lib/ai/foreign-script.js](../lib/ai/foreign-script.js)#`withScriptGuard` sitzt in [lib/ai/core.js](../lib/ai/core.js) um jeden ollama- und openai-compat-Call (auch Werkzeug-Modus): enthält die Antwort (Text + Werkzeug-Argumente) mindestens zwei Zeichen einer Schrift (Han, Kana, Hangul, Kyrillisch, Arabisch, Hebräisch, Thai, Devanagari), die **im Prompt nicht vorkommt**, wird der Call einmal wiederholt — im selben Lock, Tokens beider Versuche addiert. Bleibt die Schrift, kommt die Antwort mit `foreignScript: [...]` zurück und eine Warnung steht im Log; abgebrochen wird nicht. **Why Prompt statt Buchsprache:** russische Namen in einem deutschen Roman oder ein japanisches Zitat im Recherche-Chat stehen schon im Input und lösen nichts aus, und die Provider-Schicht braucht keine Buch-Einstellung. Griechisch fehlt bewusst (µ, α in Fachtexten). Abgeschnittene Antworten (`truncated`) wiederholt der Wächter nicht — die wirft der Aufrufer ohnehin. Gegated: [ai-foreign-script.test.mjs](../tests/unit/ai-foreign-script.test.mjs).
+
 ## Connection-Fehler (lokal)
 
 `_connErrorCode` erkennt `ECONNREFUSED`/`ENOTFOUND`/`EHOSTUNREACH`/`ETIMEDOUT`/`EAI_AGAIN`/`ECONNRESET`/`ENETUNREACH` + node-fetch-`fetch failed`. Wirft i18n-keyed `error.OLLAMA_UNREACHABLE`/`error.OPENAI_COMPAT_UNREACHABLE` mit `i18nParams: { host, detail }`.

@@ -1,0 +1,56 @@
+{
+  "version": "6.11.1",
+  "date": "2026-12-08",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Suche: Treffer der Volltextsuche lassen sich jetzt sortieren – nach Relevanz, Titel, zuletzt erstellt, zuletzt aktualisiert oder in Buchreihenfolge.",
+      "en": "Search: full-text results can now be sorted – by relevance, title, recently created, recently updated or book order."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats: Die KI antwortet jetzt in der Sprache, in der du schreibst – auch bei einem Buch in einer anderen Sprache. Text für dein Manuskript bleibt in der Buchsprache.",
+      "en": "Chats: the AI now replies in the language you write in – even for a book in another language. Text for your manuscript stays in the book's language."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchbewertung und Kapitelbewertung: Schreibt dein Buch Schweizer Hochdeutsch ohne ß, erscheinen auch die Bewertungen durchgehend mit ss.",
+      "en": "Book review and chapter review: if your book is written in Swiss German without ß, the reviews now consistently use ss as well."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats und Synonyme: Schreibt dein Buch Schweizer Hochdeutsch ohne ß, kommen auch Antworten, Vorschläge und Synonyme durchgehend mit ss.",
+      "en": "Chats and synonyms: if your book is written in Swiss German without ß, replies, suggestions and synonyms now consistently use ss as well."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse: Liefert das KI-Modell zu einem längeren Kapitel gar nichts zurück, wird das nicht mehr als leeres Kapitel übernommen. Deine bisherigen Figuren und Orte bleiben erhalten, und du kannst die Analyse erneut starten.",
+      "en": "Full analysis: if the AI model returns nothing at all for a longer chapter, it is no longer accepted as an empty chapter. Your existing characters and places are kept, and you can run the analysis again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse mit lokalem Modell: Die Antworten dürfen jetzt deutlich länger sein, so bricht die Analyse bei grossen Kapiteln seltener ab.",
+      "en": "Full analysis with a local model: answers may now be considerably longer, so the analysis fails less often on large chapters."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Admin, KI-Profile: Die Vorlage für Qwen ist jetzt als lokales Modell vorbelegt und nutzt schlankere Anweisungen. Den Cloud-Schalter kannst du im Formular weiterhin umstellen.",
+      "en": "Admin, AI profiles: the Qwen template is now preset as a local model and uses leaner instructions. You can still switch the cloud toggle in the form."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lokale KI-Modelle: Rutscht eine Antwort unerwartet in chinesische oder andere fremde Schriftzeichen, fragt die App das Modell automatisch ein zweites Mal.",
+      "en": "Local AI models: if an answer unexpectedly slips into Chinese or other foreign characters, the app automatically asks the model a second time."
+    },
+    {
+      "kind": "behoben",
+      "de": "Lektorat mit lokalem Modell: Bei einem englischen Buch kommen die Erklärungen zu den Funden jetzt auf Englisch statt auf Deutsch.",
+      "en": "Proofreading with a local model: for an English book, the explanations of the findings now come in English instead of German."
+    },
+    {
+      "kind": "behoben",
+      "de": "Finetuning-Export: Nutzt du ein eigenes KI-Profil, werden die KI-Ergänzungen mit deinem Modell erzeugt und nicht mehr mit Ergebnissen eines anderen Modells vermischt.",
+      "en": "Fine-tuning export: if you use your own AI profile, the AI additions are created with your model and no longer mixed with results from another model."
+    }
+  ]
+}

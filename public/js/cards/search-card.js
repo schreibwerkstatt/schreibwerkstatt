@@ -22,6 +22,9 @@ const DEFAULT_KINDS = ['page', 'chapter'];
 const ALL_KINDS = ['page', 'chapter', 'book', 'figure', 'location', 'scene', 'idea', 'research'];
 // Semantische Suche kennt nur die indizierten Kinds (Embedding-Index).
 const SEMANTIC_KINDS = ['page', 'scene', 'figure', 'location', 'fact', 'research'];
+// Treffer-Sortierung der Volltextsuche (Server: lib/search/sort.js). Die
+// Semantik ordnet immer nach Nähe, die Offline-Suche nach Relevanz.
+const FTS_SORTS = ['relevance', 'title_asc', 'title_desc', 'created', 'updated', 'book_order'];
 
 // Fehlercode der semantischen Route → i18n-Key. Rohe HTTP-Status oder
 // Exception-Texte erreichen den User nie.
@@ -46,6 +49,7 @@ export function registerSearchCard() {
     activeKinds: [...DEFAULT_KINDS],
     scopeMode: 'book', // 'book' | 'all'
     mode: 'fts', // 'fts' | 'semantic'
+    sortBy: 'relevance', // FTS_SORTS
     likeEntity: null, // { kind, id, label } — „ähnliche Stellen zu dieser Entität"
     indexing: false,
     indexStatus: '',
@@ -217,6 +221,22 @@ export function registerSearchCard() {
       this.runSearch();
     },
 
+    sortOptions() {
+      return FTS_SORTS.map(v => ({ value: v, label: tRaw('search.sort.' + v) }));
+    },
+
+    // Sortieren nur, wo der Server sortiert: Volltext mit Verbindung.
+    get sortAvailable() {
+      return this.mode === 'fts' && !this.offlineInfo;
+    },
+
+    setSort(v) {
+      const next = FTS_SORTS.includes(v) ? v : 'relevance';
+      if (next === this.sortBy) return;
+      this.sortBy = next;
+      this.runSearch();
+    },
+
     toggleScope() {
       this.scopeMode = this.scopeMode === 'book' ? 'all' : 'book';
       this.runSearch();
@@ -290,6 +310,10 @@ export function registerSearchCard() {
         kind: this.activeKinds.join(','),
         limit: String(FTS_PAGE_SIZE),
       });
+      if (this.sortBy !== 'relevance') {
+        params.set('sort', this.sortBy);
+        params.set('locale', Alpine.store('shell').uiLocale || 'de');
+      }
       const bookId = Alpine.store('nav').selectedBookId;
       if (this.scopeMode === 'book' && bookId) params.set('book_id', String(bookId));
       return params;

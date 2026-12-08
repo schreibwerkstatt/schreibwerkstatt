@@ -29,6 +29,7 @@ const { makeKomplettCall } = require('./call');
 const { useSwissSpelling, swissSpellingDeep } = require('../../../lib/swiss-spelling');
 const { prepareBookText } = require('./book-text');
 const { providerClass, maxParallelCalls, resolveProvider } = require('../../../lib/ai');
+const { aiSetting } = require('../../../lib/ai/profile');
 const contentStore = require('../../../lib/content-store');
 const appSettings = require('../../../lib/app-settings');
 const { setContext } = require('../../../lib/log-context');
@@ -492,16 +493,17 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
 
 // ── Nacht-Cron: Komplettanalyse für alle Bücher × alle User ──────────────────
 async function runKomplettAnalyseAll() {
-  const cronProvider = appSettings.get('ai.provider') || 'claude';
-  const cronHostOk = cronProvider === 'openai-compat' ? !!appSettings.get('ai.openai-compat.host')
-                   : cronProvider === 'ollama'        ? !!appSettings.get('ai.ollama.host')
-                   : true;
-  if (!cronHostOk) {
-    logger.info(`Nacht-Analyse übersprungen: ai.${cronProvider}.host nicht konfiguriert.`);
-    return;
-  }
+  // Provider je User über sein KI-Profil (Profil > global), Host ebenso über das
+  // Profil-Overlay — der Job selbst löst den Provider am Start genauso auf.
+  const hostOk = (email) => {
+    const provider = resolveProvider({ userEmail: email });
+    if (provider !== 'openai-compat' && provider !== 'ollama') return true;
+    if (aiSetting(provider, 'host', { userEmail: email })) return true;
+    logger.info(`Nacht-Analyse: ${email} übersprungen — ai.${provider}.host nicht konfiguriert.`);
+    return false;
+  };
 
-  const activeUsers = appUsers.listUsers().filter(u => u.status === 'active');
+  const activeUsers = appUsers.listUsers().filter(u => u.status === 'active' && hostOk(u.email));
   if (!activeUsers.length) {
     logger.warn('Nacht-Analyse übersprungen: keine aktiven User.');
     return;
@@ -534,7 +536,7 @@ async function runKomplettAnalyseAll() {
       }
       const label = `Nacht · ${book.name}`;
       const jobId = createJob('komplett-analyse', book.id, email, label);
-      enqueueJob(jobId, () => runKomplettAnalyseJob(jobId, book.id, book.name, email, cronProvider));
+      enqueueJob(jobId, () => runKomplettAnalyseJob(jobId, book.id, book.name, email));
       queued++;
     }
   }

@@ -50,6 +50,16 @@ test('komplettMaxTokens: Provider-Deckel bleibt aufs Provider-Ceiling begrenzt',
   } finally { ctx.teardown(); }
 });
 
+test('komplettMaxTokens: ohne eigenen Wert gilt der Standard 48000, gedeckelt aufs Ceiling', () => {
+  const ctx = _bootstrap();
+  try {
+    ctx.appSettings.set('ai.ollama.max_tokens_out', 64000, 'test');
+    ctx.appSettings.set('ai.openai-compat.max_tokens_out', 64000, 'test');
+    assert.equal(ctx.tokens.komplettMaxTokens('ollama'), 48000);
+    assert.equal(ctx.tokens.komplettMaxTokens('openai-compat'), 48000);
+  } finally { ctx.teardown(); }
+});
+
 // ── Migration 0368 ───────────────────────────────────────────────────────────
 
 const Database = require_('better-sqlite3');

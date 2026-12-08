@@ -480,10 +480,15 @@ ${aktiv('schwaches_verb') ? _buildSchwacheVerbenBlock() : ''}
 ${_buildFuellwortBlock()}
 ${spezialBlocks}${figurenBlock}${beziehungenBlock}${orteBlock}${weltBlock}${motivBlock}${belegBlock}${woerterbuchBlock}${nachrichtenBlock}${capBlock}${nachbarBlock}${schreibfrontBlock}
 ${selbstkontrollBlock}
-<originaltext label="${textLabel.replace(/:\s*$/, '')}">
+${langCode === 'en' ? `${ERKLAERUNG_SPRACHE_EN}\n` : ''}<originaltext label="${textLabel.replace(/:\s*$/, '')}">
 ${text}
 </originaltext>`;
 }
+
+// Sprache der Erklärungen bei englischem Buch, unmittelbar vor dem Text: der Prompt davor ist
+// deutsch, samt deutscher Beispiel-Erklärungen — der Satz im System-Prompt allein hielt lokale
+// Modelle nicht davon ab, auf Deutsch zu erklären (Lektorat-Eval, qwen3.8-27b).
+const ERKLAERUNG_SPRACHE_EN = 'LANGUAGE: Write every «erklaerung» in English — the German instructions and examples above only show the form and length.';
 
 export function buildLektoratPrompt(text, opts = {}) {
   return _buildLektoratPromptBody(text, 'Originaltext:', opts);

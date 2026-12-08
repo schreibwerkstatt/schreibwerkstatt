@@ -5,6 +5,8 @@
 // kleiner Pool, damit grosse Bücher den Provider nicht überrennen.
 
 const crypto = require('crypto');
+const { resolveProvider } = require('../../../../lib/ai');
+const { _modelName } = require('../../shared/model');
 
 const AUGMENT_CONCURRENCY = 4;
 // Haiku hat Rate-Limits und Preis für mehr parallele Calls; die schweren Modelle
@@ -48,4 +50,14 @@ async function pmap(items, limit, fn) {
   return out;
 }
 
-module.exports = { AUGMENT_CONCURRENCY, AUGMENT_CONCURRENCY_HAIKU, augmentConcurrency, augmentMaxTokens, sha1, trimInstr, pmap };
+// Cache-Tag der Augment-Calls (finetune_ai_cache): das laufende Modell (`ctx.aiModel`,
+// beim Job-Start aus der Stufe des effektiven Providers gebunden), sonst das Modell
+// aus dem Provider DES USERS (KI-Profil > global) — nie der globale ai.provider,
+// sonst teilten sich zwei Modelle einen Cache-Eintrag.
+function augmentVersionTag(ctx, prompts) {
+  const opts = { userEmail: ctx.userEmail };
+  const model = ctx.aiModel || _modelName(resolveProvider(opts), opts);
+  return `${model}:${prompts.PROMPTS_VERSION || ''}`;
+}
+
+module.exports = { augmentVersionTag, AUGMENT_CONCURRENCY, AUGMENT_CONCURRENCY_HAIKU, augmentConcurrency, augmentMaxTokens, sha1, trimInstr, pmap };

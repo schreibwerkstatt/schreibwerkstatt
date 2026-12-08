@@ -43,6 +43,7 @@
 // (`cacheHistory`); persistiert wird nur die Frage.
 
 const { db } = require('../../db/schema');
+const { swissSpellingForBook, swissChatOutput } = require('../../lib/swiss-spelling-book');
 // Spät gebunden (ai.callAIChat statt Destructuring): der Unit-Test ersetzt den
 // Provider-Call am Modul-Export.
 const ai = require('../../lib/ai');
@@ -210,6 +211,11 @@ function makeProposalChatJob(cfg) {
       const ctx = { ...base.toolCtx, proposals: [] };
       const { proposals, rejected } = await collectClassicProposals(r.ok ? parsed.vorschlaege : [], ctx, logger);
       antwort = proposalsOnlyFallback(antwort, proposals.length) || '__i18n:chat.errors.emptyAnswer__';
+      // Schweizer Buch ohne ß: Antwort und Vorschläge auf ss (lib/swiss-spelling-book.js).
+      if (!refusal && await swissSpellingForBook(session.book_id, userEmail)) {
+        antwort = swissChatOutput({ antwort }).antwort;
+        swissChatOutput({ proposals });
+      }
 
       const contextInfo = {
         mode: `${kind}-classic`,

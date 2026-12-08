@@ -21,6 +21,7 @@ const { formatAbschnitte } = require('./shared/book-text-format');
 const { narrativeLabels } = require('./narrative-labels');
 const { loadReviewKomplettContext, loadReviewMotivContext, loadStrukturContext, loadWeltContext, werkstandFor, trailingUnwrittenChapters, loadOpenPlanBeats } = require('./review-context');
 const { applyQuoteVerification, belegHaystack } = require('../../lib/quote-verify');
+const { useSwissSpelling, swissSpellingDeep } = require('../../lib/swiss-spelling');
 const { toIntId } = require('../../lib/validate');
 const contentStore = require('../../lib/content-store');
 const { resolveProvider } = require('../../lib/ai');
@@ -148,6 +149,10 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
         + `${weltContext.kapitelAbdeckung.mitFakten}/${weltContext.kapitelAbdeckung.gesamt} Kapitel mit Fakt – fliessen in die Bewertung ein.`);
     }
     const totalChars = pageContents.reduce((s, p) => s + p.text.length, 0);
+    // Schweizer Buch ohne ß im Text: die Modelle schreiben trotz Sprachnorm im Prompt
+    // ß — jede KI-Antwort wird vor Zitatprüfung und Cache auf ss umgeschrieben.
+    const swiss = useSwissSpelling({ language: bookSettings?.language, region: bookSettings?.region, text: pageContents.map(p => p.text).join('\n') });
+    const spell = (res) => (swiss ? swissSpellingDeep(res) : res);
     // Werkstand (nicht abgeschlossen, ggf. Anteil am Zielumfang): ohne ihn bewertet
     // das Modell den bisher geschriebenen Anfang als ganzes Werk.
     // Dazu: angelegte, noch leere Kapitel hinter dem Geschriebenen und die noch
@@ -191,11 +196,11 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
         r = cached;
         fromCache = true;
       } else {
-        r = await aiCall(jobId, tok,
+        r = spell(await aiCall(jobId, tok,
           singlePrompt,
           SYSTEM_BUCHBEWERTUNG,
           65, 97, 5000, 0.2, null, undefined, SCHEMA_REVIEW,
-        );
+        ));
         normalizeGesamtnote(r);
         // Belegzitate gegen den tatsächlichen Buchtext prüfen. Ein nicht
         // auffindbares Zitat ist erfunden — es hat kein Sprungziel, an dem das
@@ -239,11 +244,11 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
           statusParams: { current: gi + 1, total: chunkOrder.length, name: chunk.name },
         });
         const chText = formatAbschnitte(chunk.pages);
-        const ca = await aiCall(jobId, tok,
+        const ca = spell(await aiCall(jobId, tok,
           buildChapterAnalysisPrompt(chunk.name, bookName, chunk.pages.length, chText, { ...narrative, teil }),
           SYSTEM_KAPITELANALYSE,
           fromPct, toPct, 1500, 0.2, null, undefined, SCHEMA_CHAPTER_ANALYSIS,
-        );
+        ));
         assertChapterAnalysis(ca, chunk.name);
         // Belegzitate der Zwischenstufe verifizieren, BEVOR sie in den Cache und
         // damit in die Synthese gehen: ab hier sieht keine Schicht den Volltext
@@ -280,11 +285,11 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
         r = cachedSynth;
         fromCache = true;
       } else {
-        r = await aiCall(jobId, tok,
+        r = spell(await aiCall(jobId, tok,
           buildBookReviewMultiPassPrompt(bookName, chapterAnalyses, pageContents.length, reviewOptions),
           SYSTEM_BUCHBEWERTUNG,
           90, 97, 5000, 0.2, null, undefined, SCHEMA_REVIEW,
-        );
+        ));
         normalizeGesamtnote(r);
         // Im Multi-Pass gibt es keinen Volltext mehr; zitierfähig sind nur die
         // Belegzitate der Kapitelanalysen.
