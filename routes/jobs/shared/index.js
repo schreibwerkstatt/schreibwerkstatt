@@ -123,6 +123,7 @@ module.exports = {
   getOpenIdeen: queries.getOpenIdeen,
   getOpenBookIdeen: queries.getOpenBookIdeen,
   buildChatMessageHistory: queries.buildChatMessageHistory,
+  splitCurrentTurn: queries.splitCurrentTurn,
 
   BATCH_SIZE: loader.BATCH_SIZE,
   chunkLimitsFor: loader.chunkLimitsFor,

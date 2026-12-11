@@ -12,7 +12,7 @@ const {
   getPrompts, getBookPrompts,
   htmlToText, jobAbortControllers,
   getFiguren, getLatestReview,
-  bindJobTier, readSections,
+  bindJobTier, readSections, splitCurrentTurn,
 } = require('../shared');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const contentStore = require('../../../lib/content-store');
@@ -312,13 +312,15 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // Verlauf und Gliederung weichen. Passt er auch dann nicht, läuft das Retrieval
     // wie sonst und context_info.fullOverflow sagt es.
     const forceFull = _requestedMode(userMsgId) === 'full';
+    // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
+    const { history: priorHistory, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
     const bookChars = await _bookTextChars(session.book_id, cacheKey);
-    const fullCapacity = _fullTextCapacity(aiCfg, message.length);
+    const fullCapacity = _fullTextCapacity(aiCfg, turn.length);
     const fullPossible = bookChars > 0 && bookChars <= fullCapacity;
     const fit = _fitClassicBudget({
       inputBudgetChars: aiCfg.inputBudgetChars,
-      fixedChars: SYSTEM_OVERHEAD_CHARS + FIGUREN_MAX_CHARS + message.length,
-      history: buildAgenticHistory(session.id).slice(0, -1),
+      fixedChars: SYSTEM_OVERHEAD_CHARS + FIGUREN_MAX_CHARS + turn.length,
+      history: priorHistory,
       buildOutline: (maxChars) => buildGliederungBlock(outline, { maxChars }),
       minTextChars: forceFull && fullPossible ? Math.ceil(bookChars / 0.98) : null,
     });
@@ -341,7 +343,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // fehlt oder unvollständig ist, das Backend ausfällt oder die Anfrage keine
     // semantischen Treffer liefert. Der Grund steht in context_info.retrievalFallback.
     // Suchtext = Frage + letzte Runde (Folgefragen) — für Semantik UND Keyword-Scoring.
-    const query = retrievalQuery(message, historyWithoutLast);
+    const query = retrievalQuery(turn, historyWithoutLast);
     // Ein Scorer pro Suchtext (die Suchmuster entstehen einmal, nicht je Abschnitt).
     const scorers = new Map();
     const scoreText = (q, text) => {
@@ -434,7 +436,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       review:     !!review,
     };
 
-    const aiMessages = [...historyWithoutLast, { role: 'user', content: message }];
+    const aiMessages = [...historyWithoutLast, { role: 'user', content: turn }];
 
     updateJob(jobId, { statusText: 'job.phase.aiReply', progress: 50 });
 

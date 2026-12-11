@@ -183,7 +183,7 @@ async function tool_search_research_passages(input, ctx) {
       };
     }
 
-    const hits = await semanticRetrieval.semanticQuery(ctx.bookId, q, { kinds: ['research'], topK, signal: ctx.jobSignal });
+    const hits = await semanticRetrieval.semanticQuery(ctx.bookId, q, { kinds: ['research'], topK, signal: ctx.jobSignal, rerankGate: false });
     // Index-Stand: neue/geänderte Einträge seit dem letzten Lauf fehlen im Index —
     // eine leere Liste hiesse sonst «nichts im Archiv».
     const incomplete = indexIncompleteFields(await semanticIndexStatus(ctx.bookId, { kinds: ['research'] }), ctx, ['list_research_items']);

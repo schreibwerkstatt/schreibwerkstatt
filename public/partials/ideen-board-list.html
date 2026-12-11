@@ -93,7 +93,7 @@
             </template>
           </td>
           <td>
-            <span class="ideen-list-status" :class="'ideen-list-status--' + r.status" x-text="statusLabel(r.status)"></span>
+            <span class="stage-badge" :class="'stage--' + r.status" x-text="statusLabel(r.status)"></span>
           </td>
           <td class="ideen-list-age" :class="{ 'idee-board-age--stale': isStaleIdee(r.idee) }"
               :data-tip="isStaleIdee(r.idee) ? staleTip() : null"

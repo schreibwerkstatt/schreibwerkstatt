@@ -25,24 +25,24 @@
            imBuch: overviewPlotStats().by.im_buch,
            verworfen: overviewPlotStats().by.verworfen
          })">
-      <div class="overview-stacked-seg overview-stacked-seg--geplant"
+      <div class="overview-stacked-seg stage-fill stage--geplant"
            :style="{ flex: overviewPlotStats().by.geplant }"
            x-show="overviewPlotStats().by.geplant > 0"></div>
-      <div class="overview-stacked-seg overview-stacked-seg--imbuch"
+      <div class="overview-stacked-seg stage-fill stage--im_buch"
            :style="{ flex: overviewPlotStats().by.im_buch }"
            x-show="overviewPlotStats().by.im_buch > 0"></div>
-      <div class="overview-stacked-seg overview-stacked-seg--verworfen"
+      <div class="overview-stacked-seg stage-fill stage--verworfen"
            :style="{ flex: overviewPlotStats().by.verworfen }"
            x-show="overviewPlotStats().by.verworfen > 0"></div>
     </div>
     <div class="overview-stacked-legend" x-show="overviewPlotStats().beats > 0 || overviewPlotStats().by.verworfen > 0">
-      <span class="overview-stacked-key overview-stacked-key--geplant"
+      <span class="overview-stacked-key stage--geplant"
             x-show="overviewPlotStats().by.geplant > 0"
             x-text="overviewPlotStats().by.geplant + ' ' + $app.t('plot.status.geplant')"></span>
-      <span class="overview-stacked-key overview-stacked-key--imbuch"
+      <span class="overview-stacked-key stage--im_buch"
             x-show="overviewPlotStats().by.im_buch > 0"
             x-text="overviewPlotStats().by.im_buch + ' ' + $app.t('plot.status.im_buch')"></span>
-      <span class="overview-stacked-key overview-stacked-key--verworfen"
+      <span class="overview-stacked-key stage--verworfen"
             x-show="overviewPlotStats().by.verworfen > 0"
             x-text="overviewPlotStats().by.verworfen + ' ' + $app.t('plot.status.verworfen')"></span>
     </div>

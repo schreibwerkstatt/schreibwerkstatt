@@ -328,4 +328,25 @@ function buildChatMessageHistory(sessionId, { annotate = null, sanitize = null }
   return out;
 }
 
-module.exports = { getOpenIdeen, getOpenBookIdeen, getSzenenMitFiguren, getLatestReview, getLatestPageCheck, getFiguren, getFigurenNamen, buildChatMessageHistory };
+/**
+ * Trennt die aktuelle Frage vom Verlauf, den `buildChatMessageHistory` (bzw.
+ * `buildAgenticHistory`) liefert — die Frage ist zu dem Zeitpunkt schon gespeichert
+ * und steht am Ende. Blieb davor eine Frage unbeantwortet (Lauf abgebrochen oder
+ * gescheitert, danach ein Nachtrag wie «ich meinte die Kapitelbewertung»), hat die
+ * Rollen-Zusammenfassung beide zu EINER User-Nachricht verschmolzen. Diese fällt
+ * hier nicht weg, sondern wird zum aktuellen Turn: `turn` = unbeantwortete Frage(n)
+ * + aktuelle Frage, `history` endet mit einer Antwort. Eine wortgleich erneut
+ * getippte Frage steht nur einmal drin.
+ */
+function splitCurrentTurn(history, message) {
+  const last = history.at(-1);
+  if (!last || last.role !== 'user') return { history, turn: message };
+  const rest = history.slice(0, -1);
+  const content = String(last.content ?? '');
+  if (content === message || !content.endsWith(`\n\n${message}`)) return { history: rest, turn: message };
+  const pending = content.slice(0, -(message.length + 2));
+  if (pending.split('\n\n').every(p => p.trim() === message.trim())) return { history: rest, turn: message };
+  return { history: rest, turn: `${pending}\n\n${message}` };
+}
+
+module.exports = { getOpenIdeen, getOpenBookIdeen, getSzenenMitFiguren, getLatestReview, getLatestPageCheck, getFiguren, getFigurenNamen, buildChatMessageHistory, splitCurrentTurn };

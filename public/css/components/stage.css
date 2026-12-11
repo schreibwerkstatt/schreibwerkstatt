@@ -1,19 +1,41 @@
 /* Workflow-Stufen — DESIGN.md «Stufen-Plakette (.stage-badge)». EINE Zuordnung
-   Stufe → Ton fuer Ideen und Recherche-Fundstuecke (offen, in Arbeit,
-   erledigt/eingearbeitet, verworfen): dieselbe Stufe sieht in Liste, Detail,
-   Board-Spalte und Board-Zelle gleich aus.
+   Stufe → Ton fuer Ideen, Recherche-Fundstuecke und Plot-Beats (offen/geplant,
+   in Arbeit, erledigt/eingearbeitet/im Buch, verworfen): dieselbe Stufe sieht in
+   Liste, Detail, Board-Spalte, Board-Zelle, Beat-Kante, Verteilungsbalken und
+   Buchuebersicht gleich aus.
 
    `.stage--<stufe>` setzt nur Custom Properties (`--stage-accent` fuer Rand/
-   Kante/Toenung, `--stage-text` fuer Schrift) — an der Plakette, an einer
-   Board-Spalte oder -Zelle. `.stage-badge` ist die Plakette selbst. */
+   Kante/Toenung, `--stage-text` fuer Schrift, `--stage-fill` fuer Flaechen in
+   Verteilungsbalken) — an der Plakette, an einer Board-Spalte oder -Zelle, an
+   einer Karte, an einem Balken-Segment. `.stage-badge` ist die Plakette selbst,
+   `.stage-fill` die Flaeche eines Segments oder Legenden-Kaestchens. */
 
 @layer components {
 
-  .stage--offen         { --stage-accent: var(--color-muted); }
+  /* Plot-Beats: `geplant` ist die Grundstufe wie `offen`, `im_buch` die
+     Endstufe wie `eingearbeitet`. */
+  .stage--offen,
+  .stage--geplant       { --stage-accent: var(--color-muted); }
   .stage--in_arbeit     { --stage-accent: var(--color-warn-text); --stage-text: var(--color-warn-text); }
   .stage--erledigt,
-  .stage--eingearbeitet { --stage-accent: var(--color-ok-border); --stage-text: var(--color-ok-text); }
-  .stage--verworfen     { --stage-accent: var(--color-border); --stage-text: var(--color-subtle); }
+  .stage--eingearbeitet,
+  .stage--im_buch       { --stage-accent: var(--color-ok-border); --stage-text: var(--color-ok-text); }
+  /* Verworfen als Flaeche schraffiert: liest als «durchgestrichen» und trennt
+     sich vom Vollton-Grau der Grundstufe (sonst zwei kaum trennbare Graus). */
+  .stage--verworfen     {
+    --stage-accent: var(--color-border);
+    --stage-text: var(--color-subtle);
+    --stage-fill: repeating-linear-gradient(
+      -45deg,
+      var(--color-border) 0, var(--color-border) 2px,
+      transparent 2px, transparent 4px
+    );
+  }
+
+  /* Flaeche eines Verteilungs-Segments oder Legenden-Kaestchens. Ein
+     `::before`-Kaestchen liest dieselbe Kette selbst:
+     `background: var(--stage-fill, var(--stage-accent))`. */
+  .stage-fill { background: var(--stage-fill, var(--stage-accent, var(--color-border))); }
 
   .stage-badge {
     flex: 0 0 auto;

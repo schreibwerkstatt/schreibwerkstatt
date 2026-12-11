@@ -284,6 +284,7 @@ router.get('/semantic', async (req, res) => {
     // chunk_ix + Snippet der eigenen Passage.
     const raw = await semanticRetrieval.semanticQuery(bookId, q, {
       kinds, topK, user: email, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
+      rerankGate: false, // Liste zum Lesen: Reranker ordnet nur (lib/semantic-retrieval#semanticQuery)
     });
     res.json({
       hits: _resolveSemanticHits(raw, bookId, email, q), mode: 'semantic',

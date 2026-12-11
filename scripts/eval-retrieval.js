@@ -85,7 +85,7 @@ async function buildSummaries(evalDb, outDir) {
   const { costUsd } = require('../lib/pricing');
   const model = appSettings.get('ai.claude.model');
   const est = costUsd({ provider: 'claude', model, tokensIn: Math.round(chars / CHARS_PER_TOKEN_EST) }) || 0;
-  console.log(`\n  Inhaltsangaben Buch ${bookId} · ${model} · HTML ${chars.toLocaleString('de-CH')} Zeichen · Schätzung ≤ ${est.toFixed(2)} $ · Deckel ${maxUsd.toFixed(2)} $`);
+  console.log(`\n  Inhaltsangaben Buch ${bookId} · ${model} · HTML ${chars.toLocaleString('de-CH')} Zeichen · Obergrenze (Standardmodell, die Stufe light ist meist billiger) ≤ ${est.toFixed(2)} $ · Deckel ${maxUsd.toFixed(2)} $`);
   if (est > maxUsd) die(`Schätzung über dem Deckel — --max-usd anheben oder abbrechen.`);
 
   const sh = require('../routes/jobs/shared');
@@ -124,6 +124,7 @@ async function run(evalDb, outDir) {
   const { bookId, cases } = loadCases();
   const kinds = arg('kinds') ? arg('kinds').split(',').filter(Boolean) : CHAT_KINDS;
   const topK = Number(arg('topk') || 20);
+  if (arg('gate') && !['on', 'off'].includes(arg('gate'))) die('--gate=on|off');
 
   // Setting-Varianten auf einer Wegwerf-Kopie — die Eval-DB bleibt unverändert.
   const overrides = argsAll('set').map(s => {
@@ -159,7 +160,7 @@ async function run(evalDb, outDir) {
   const email = ownerOf(db, bookId);
   const nSummaries = db.prepare("SELECT COUNT(DISTINCT entity_id) AS n FROM semantic_chunks WHERE book_id = ? AND kind = 'summary'").get(bookId).n;
 
-  console.log(`\n  Retrieval-Eval · Lauf «${label}» · Buch ${bookId} · ${cases.length} Fälle · kinds ${kinds.join(',')} · topK ${topK} · Inhaltsangaben im Index: ${nSummaries}`);
+  console.log(`\n  Retrieval-Eval · Lauf «${label}» · Buch ${bookId} · ${cases.length} Fälle · kinds ${kinds.join(',')} · topK ${topK} · Tor ${arg('gate') === 'on' ? 'an' : 'aus'} · Inhaltsangaben im Index: ${nSummaries}`);
   for (const o of overrides) console.log(`  Setting ${o.key} = ${JSON.stringify(o.value)}`);
   console.log('');
 
@@ -172,6 +173,7 @@ async function run(evalDb, outDir) {
     try {
       hits = await retrieval.semanticQuery(bookId, c.q, {
         kinds, topK, perEntity: retrieval.PASSAGES_PER_ENTITY, user: email,
+        rerankGate: arg('gate') === 'on', // wie search_similar: Reranker ordnet nur
       });
     } catch (e) { error = e.message; }
     const rank = error ? null : firstRelevantRank(hits, c.pages);
@@ -179,6 +181,15 @@ async function run(evalDb, outDir) {
     results.push({ id: c.id, typ: c.typ || null, rank, recall10: recallAt(hits, c.pages, 10), ms: Date.now() - t0, error, top,
       kinds_top10: hits.slice(0, 10).map(h => h.kind) });
     console.log(`  ${c.id.padEnd(5)} ${rank == null ? '  —' : String(rank).padStart(3)}  ${error ? `FEHLER ${error}` : `→ ${top[0]?.title || '—'}`}`);
+  }
+
+  // Ein Endpunkt-Fehler ist kein «nicht gefunden»: der Lauf misst dann den Ausfall,
+  // nicht die Suche. Ergebnis trotzdem schreiben (zur Diagnose), aber nicht werten.
+  const failed = results.filter(r => r.error);
+  if (failed.length) {
+    fs.writeFileSync(path.join(outDir, `run-${label}.failed.json`), JSON.stringify({ label, results }, null, 2));
+    console.error(`\n  Lauf ungültig: ${failed.length}/${results.length} Fälle mit Fehler (${failed[0].error}). Nichts gewertet.\n`);
+    process.exit(1);
   }
 
   const summary = summarize(results.map(r => r.rank));

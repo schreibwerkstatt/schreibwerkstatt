@@ -23,7 +23,7 @@
     <div class="tabs plot-status-tabs" role="group" :aria-label="$app.t('plot.beat.statusLabel')">
       <template x-for="s in statusList()" :key="s">
         <button type="button" class="tabs-btn"
-                :class="{ ['plot-status-seg--' + s]: true, 'tabs-btn--active': beatDraft.status === s }"
+                :class="{ ['stage--' + s]: true, 'tabs-btn--active': beatDraft.status === s }"
                 :aria-pressed="beatDraft.status === s ? 'true' : 'false'"
                 :data-tip="$app.t('plot.help.status')"
                 @click="beatDraft.status = s"

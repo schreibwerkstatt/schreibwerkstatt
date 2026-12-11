@@ -75,7 +75,7 @@
   <div class="plot-progress" x-show="Object.values(boardStats().by).filter(n => n > 0).length > 1" x-cloak>
     <div class="plot-dist-bar">
       <template x-for="s in distStatusList()" :key="s">
-        <div class="plot-dist-seg" :class="'plot-dist-seg--' + s"
+        <div class="plot-dist-seg stage-fill" :class="'stage--' + s"
              x-show="boardStats().by[s] > 0"
              :style="{ '--seg-grow': boardStats().by[s] }"
              :data-tip="$app.t('plot.status.' + s) + ': ' + boardStats().by[s]"></div>
@@ -84,7 +84,7 @@
     <div class="plot-progress-legend">
       <template x-for="s in distStatusList()" :key="s">
         <span class="plot-legend-item" x-show="boardStats().by[s] > 0">
-          <span class="plot-legend-swatch" :class="'plot-dist-seg--' + s"></span>
+          <span class="plot-legend-swatch stage-fill" :class="'stage--' + s"></span>
           <span x-text="$app.t('plot.status.' + s) + ' · ' + boardStats().by[s]"></span>
         </span>
       </template>

@@ -112,24 +112,10 @@
 .overview-edit-status-ideen { font-size: inherit; }
 
 /* ── Plot-Board-Snapshot: Status-Verteilung + Meta + Drift-Warnung ─────────── */
-/* Status-Segmente der geteilten `.overview-stacked-bar`: geplant (Akzent),
-   im_buch (grün = eingearbeitet), verworfen (gedämpft). */
-.overview-stacked-seg--geplant   { background: var(--color-accent); }
-.overview-stacked-seg--imbuch    { background: var(--color-success); }
-.overview-stacked-seg--verworfen { background: var(--color-muted); }
-.overview-stacked-key--geplant::before   { background: var(--color-accent); }
-.overview-stacked-key--imbuch::before    { background: var(--color-success); }
-.overview-stacked-key--verworfen::before { background: var(--color-muted); }
-
-/* ── Ideen-Snapshot: Stufen-Segmente (offen → in Arbeit → erledigt, verworfen) ─ */
-.overview-stacked-seg--idee-offen     { background: var(--color-accent); }
-.overview-stacked-seg--idee-in_arbeit { background: var(--color-warn-text); }
-.overview-stacked-seg--idee-erledigt  { background: var(--color-success); }
-.overview-stacked-seg--idee-verworfen { background: var(--color-muted); }
-.overview-stacked-key--idee-offen::before     { background: var(--color-accent); }
-.overview-stacked-key--idee-in_arbeit::before { background: var(--color-warn-text); }
-.overview-stacked-key--idee-erledigt::before  { background: var(--color-success); }
-.overview-stacked-key--idee-verworfen::before { background: var(--color-muted); }
+/* Stufen-Segmente (Plot: geplant → im Buch, verworfen; Ideen: offen → in Arbeit
+   → erledigt, verworfen): Segment `.stage-fill.stage--<stufe>`, Legenden-Kaestchen
+   liest dieselbe Kette (components/stage.css). */
+.overview-stacked-key[class*="stage--"]::before { background: var(--stage-fill, var(--stage-accent)); }
 
 .overview-plot-meta {
   display: flex;

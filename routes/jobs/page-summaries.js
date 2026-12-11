@@ -37,8 +37,13 @@ const VERBATIM_MODEL = 'verbatim';
 const BATCH_MAX_SECTIONS = 12;
 const BATCH_MAX_CHARS = 40000;
 const SECTION_MAX_CHARS = 80000;
-// Ausgabe je Abschnitt ~60 Wörter ≈ 120 Tokens; Luft für JSON und Namen.
-const OUT_TOKENS_PER_SECTION = 220;
+// Ausgabe-Deckel: je Abschnitt ~60 Wörter Ziel, gemessen bis ~120 Wörter (≈ 250 Tokens
+// samt JSON), plus eine feste Reserve fürs adaptive Thinking — es zählt gegen
+// max_tokens und lag bei einem einzelnen Abschnitt schon über 1000 Tokens. Ein
+// abgeschnittener Call bricht den ganzen Lauf ab (`truncated` wirft); der Deckel
+// selbst kostet nichts, abgerechnet wird die tatsächliche Ausgabe.
+const OUT_TOKENS_PER_SECTION = 300;
+const OUT_THINK_RESERVE = 4000;
 
 /** Signatur des Texts, den der Job zusammenfasst (gespeichert als content_sig). */
 function textSig(text) {
@@ -141,7 +146,7 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
         const result = await aiCall(jobId, tok,
           buildInhaltsangabePrompt(batch, { buchtyp }),
           SYSTEM_INHALTSANGABE_BLOCKS, fromPct, toPct, batch.length * 400, 0.2,
-          batch.length * OUT_TOKENS_PER_SECTION + 600, provider, SCHEMA_INHALTSANGABE,
+          batch.length * OUT_TOKENS_PER_SECTION + OUT_THINK_RESERVE, provider, SCHEMA_INHALTSANGABE,
         );
         const angaben = parseAngaben(result, batch);
         if (!angaben.size) throw i18nError('job.error.summariesInvalid');

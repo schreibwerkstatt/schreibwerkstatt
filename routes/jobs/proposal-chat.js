@@ -52,7 +52,7 @@ const { makeAgenticChatJob, buildAgenticHistory, stripTrailingEmptyJson } = requ
 const { classicRefusalAnswer } = require('./chat/shared');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, getPrompts, jobAbortControllers,
-  bindJobTier,
+  bindJobTier, splitCurrentTurn,
 } = require('./shared');
 const { recordChatLedgerForMessage } = require('../../db/cost-ledger');
 const { generateSessionTitle } = require('./chat-title');
@@ -146,7 +146,8 @@ function makeProposalChatJob(cfg) {
       const jobSignal = jobAbortControllers.get(jobId)?.signal;
       const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg) });
 
-      let history = buildAgenticHistory(session.id).slice(0, -1);
+      // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
+      let { history, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
       let passages = [];
       // Stand der Suche fürs Modell (wie im agentischen Pfad): ausgefallene Suche und
       // unvollständiger Index sind etwas anderes als «nichts gefunden».
@@ -156,7 +157,7 @@ function makeProposalChatJob(cfg) {
         updateJob(jobId, { statusText: 'job.phase.selectingPages', progress: 20 });
         try {
           // Suchtext = Frage + letzte Runde: Folgefragen tragen ihr Subjekt nicht selbst.
-          pre = await preContextPassages(session.book_id, retrievalQuery(message, history), { signal: jobSignal, userEmail });
+          pre = await preContextPassages(session.book_id, retrievalQuery(turn, history), { signal: jobSignal, userEmail });
           passages = pre?.hits || [];
         } catch (e) {
           if (e.name === 'AbortError') throw e;
@@ -173,7 +174,7 @@ function makeProposalChatJob(cfg) {
       // weichen — statt am Preflight des Providers zu scheitern. Board/Ideen sind
       // schon in loadContext aufs Budget gekürzt.
       let prompt = build(passages);
-      const total = () => _chars(prompt.system) + prompt.preamble.length + _msgChars(history) + message.length + QUESTION_HEAD.length;
+      const total = () => _chars(prompt.system) + prompt.preamble.length + _msgChars(history) + turn.length + QUESTION_HEAD.length;
       if (total() > aiCfg.inputBudgetChars && passages.length) {
         logger.warn(`${label} (klassisch): Prompt über Budget (${total()}/${aiCfg.inputBudgetChars} Zeichen) – ohne Textpassagen.`);
         passages = [];
@@ -185,7 +186,7 @@ function makeProposalChatJob(cfg) {
       // Verlauf beginnt mit einer User-Nachricht (Provider erwarten den Wechsel ab user).
       while (history.length && history[0].role !== 'user') history = history.slice(1);
       const systemPrompt = prompt.system;
-      const userContent = prompt.preamble ? `${prompt.preamble}\n\n${QUESTION_HEAD}\n\n${message}` : message;
+      const userContent = prompt.preamble ? `${prompt.preamble}\n\n${QUESTION_HEAD}\n\n${turn}` : turn;
       const aiMessages = [...history, { role: 'user', content: userContent }];
 
       updateJob(jobId, { statusText: 'job.phase.aiReply', progress: 50 });

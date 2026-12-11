@@ -512,3 +512,15 @@ test('runChatJob: Session einer anderen Art → sessionNotFound, kein KI-Call', 
   assert.equal(job.status, 'error');
   assert.equal(aiCalls.length, n);
 });
+
+test('splitCurrentTurn: unbeantwortete Frage wird Teil des Turns, gleichlautende nur einmal', () => {
+  const { splitCurrentTurn } = require('../../routes/jobs/shared');
+  const A = { role: 'assistant', content: 'A' };
+  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'F' }, A, { role: 'user', content: 'neu' }], 'neu'),
+    { history: [{ role: 'user', content: 'F' }, A], turn: 'neu' });
+  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'alt\n\nnachtrag' }], 'nachtrag'),
+    { history: [], turn: 'alt\n\nnachtrag' });
+  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'gleich\n\ngleich' }], 'gleich'),
+    { history: [], turn: 'gleich' });
+  assert.deepEqual(splitCurrentTurn([], 'x'), { history: [], turn: 'x' });
+});

@@ -113,7 +113,7 @@ async function tool_search_similar(input, ctx) {
   try {
     raw = await semanticRetrieval.semanticQuery(ctx.bookId, query, {
       kinds: filteredKinds, topK, signal: ctx.jobSignal, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY,
-      user: ctx.userEmail ?? null, restrictTo,
+      user: ctx.userEmail ?? null, restrictTo, rerankGate: false,
     });
   }
   catch (e) {

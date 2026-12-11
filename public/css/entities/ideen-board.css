@@ -470,10 +470,6 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
 .ideen-list .ideen-list-age { white-space: nowrap; font-size: var(--font-size-xs); color: var(--color-muted); }
 .ideen-list .ideen-list-age.idee-board-age--stale { color: var(--color-warn-text); }
 .ideen-list tr.is-selected { background: var(--color-hover-strong); }
-/* Stufe als Text mit demselben Akzent wie die Spalte im Raster. */
-.ideen-list-status { font-size: var(--font-size-xs); }
-.ideen-list-status--in_arbeit { color: var(--color-warn-text); }
-.ideen-list-status--verworfen { color: var(--color-muted); text-decoration: line-through; }
 
 /* Feature-Tipp über der Toolbar (Erledigt-Check): nur der Abstand zum Fluss. */
 .ideen-board-tip { margin-bottom: var(--card-gap-section); }

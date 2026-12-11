@@ -1,0 +1,26 @@
+{
+  "version": "6.11.7",
+  "date": "2026-12-11",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Chats: Blieb deine Frage unbeantwortet und du schreibst einen Nachtrag wie «ich meinte …», sieht die KI beides zusammen. So versteht sie, worauf sich der Nachtrag bezieht.",
+      "en": "Chats: if your question went unanswered and you add a follow-up like “I meant …”, the AI now sees both together. That way it understands what the follow-up refers to."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Such-Karte, Modus «Bedeutung», und Buch-Chat: Passende Abschnitte fallen nicht mehr aus der Trefferliste. Der Buch-Chat meldet dadurch seltener, etwas komme im Buch nicht vor.",
+      "en": "Search card, “Meaning” mode, and book chat: matching sections no longer drop out of the results. The book chat therefore less often reports that something does not appear in the book."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt, Ideen-Board und Buchübersicht: Jeder Status hat jetzt überall dieselbe Farbe, etwa «im Buch» grün wie «erledigt». Verworfenes ist schraffiert und hebt sich so klar von Geplantem ab.",
+      "en": "Plot workshop, ideas board and book overview: each status now has the same color everywhere, e.g. “in book” green like “done”. Discarded items are hatched, so they stand apart clearly from planned ones."
+    },
+    {
+      "kind": "behoben",
+      "de": "Such-Karte, «Inhaltsangaben erstellen»: Bei Abschnitten mit viel Geschehen brach der Lauf manchmal mit einem Fehler ab. Er läuft jetzt durch.",
+      "en": "Search card, “Create summaries”: with eventful sections the run sometimes stopped with an error. It now completes."
+    }
+  ]
+}

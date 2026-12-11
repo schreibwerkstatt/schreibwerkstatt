@@ -608,11 +608,12 @@ Eine Anzahl neben einem Label — im Knopf, im Reiter (`.count-badge.tabs-btn-co
 
 ### Stufen-Plakette (`.stage-badge`)
 
-Workflow-Stufen von Ideen und Recherche-Fundstücken (offen, in Arbeit, erledigt/eingearbeitet, verworfen) haben **eine** Zuordnung Stufe → Ton in [components/stage.css](public/css/components/stage.css): `.stage--<stufe>` setzt `--stage-accent` (Rand, Kante, Tönung) und `--stage-text` — an der Plakette, an der Board-Spalte und an der Board-Zelle. `.stage-badge` ist die Plakette (Caps, getönt; `offen` gestrichelt ohne Fläche; als `<button>` mit Hover). Feature-CSS liest `var(--stage-accent, …)`, definiert die Stufen-Töne aber nie selbst.
+Workflow-Stufen von Ideen, Recherche-Fundstücken und Plot-Beats (offen/geplant, in Arbeit, erledigt/eingearbeitet/im Buch, verworfen) haben **eine** Zuordnung Stufe → Ton in [components/stage.css](public/css/components/stage.css): `.stage--<stufe>` setzt `--stage-accent` (Rand, Kante, Tönung), `--stage-text` und für `verworfen` `--stage-fill` (Schraffur) — an der Plakette, an der Board-Spalte und -Zelle, an der Beat-Karte (Kante), am Status-Reiter und an Verteilungsbalken (Plot-Board, Buchübersicht). `.stage-badge` ist die Plakette (Caps, getönt; `offen` gestrichelt ohne Fläche; als `<button>` mit Hover) — auch als Stufe in Tabellenzeilen (Listenansicht des Ideen-Boards). `.stage-fill` ist die Fläche eines Balken-Segments oder Legenden-Kästchens. Feature-CSS liest `var(--stage-accent|-text|-fill, …)`, definiert die Stufen-Töne aber nie selbst; ein Stufen-Modifier an einer Feature-Klasse (`.plot-beat--im_buch`) setzt nur Deckkraft oder Durchstreichung.
 
 ```html
 <span class="stage-badge" :class="'stage--' + status" x-text="statusLabel(status)"></span>
 <div class="research-status-column" :class="'stage--' + st">…</div>
+<div class="plot-dist-seg stage-fill" :class="'stage--' + s"></div>
 ```
 
 ### Farbpunkt (`.dot`)

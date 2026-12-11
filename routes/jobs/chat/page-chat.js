@@ -10,7 +10,7 @@ const {
   getPrompts, getBookPrompts,
   jobAbortControllers, readSections,
   getFiguren, getFigurenNamen, getLatestReview, getLatestPageCheck, getOpenIdeen, buildChatMessageHistory,
-  bookTextOpts, bindJobTier,
+  bookTextOpts, bindJobTier, splitCurrentTurn,
 } = require('../shared');
 const contentStore = require('../../../lib/content-store');
 const { listWorldFacts } = require('../../../db/schema');
@@ -230,16 +230,16 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       }
       return parts.filter(Boolean).join('\n\n');
     };
-    // Eine Frage ohne Antwort (Lauf gescheitert, danach neu getippt) fällt weg:
-    // zwei User-Turns in Folge zeigten dem Modell dieselbe Frage doppelt.
+    // Eine Frage ohne Antwort (Lauf abgebrochen/gescheitert) wird Teil des aktuellen
+    // Turns (`turn`), damit ein Nachtrag wie «ich meinte …» seinen Bezug behält;
+    // wortgleich neu getippt steht sie nur einmal drin (splitCurrentTurn).
     // sanitize: ein Echo des Verlaufs-Anhangs in einer gespeicherten Antwort wird
     // entfernt, BEVOR der Anhang angehängt wird — sonst wiederholt das Modell das
     // Muster (lib/chat-history-note.js).
-    const fullHistory = buildChatMessageHistory(session.id, {
+    const { history: fullHistory, turn } = splitCurrentTurn(buildChatMessageHistory(session.id, {
       annotate,
       sanitize: (r) => (r.role === 'assistant' ? stripHistoryNote(r.content) : r.content),
-    }).slice(0, -1)
-      .filter((m, i, all) => !(m.role === 'user' && (all[i + 1]?.role ?? 'user') === 'user'));
+    }), message);
 
     // opening_page_text: der Stand, den das Modell in der ersten Runde sah. Hat
     // der Autor seither editiert, geht nur ein kompakter Wort-Diff an die KI —
@@ -277,13 +277,13 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // agentischen Buch-Chats. Persistiert wird nur die Frage. Suchtext = Frage +
     // letzte Runde (Folgefragen).
     const signal = jobAbortControllers.get(jobId)?.signal;
-    const bookCtx = await _pageChatBookContext(session, retrievalQuery(message, fullHistory), budget, signal, userEmail, logger);
+    const bookCtx = await _pageChatBookContext(session, retrievalQuery(turn, fullHistory), budget, signal, userEmail, logger);
     const bookCtxText = bookCtx ? buildPageChatBookContext(bookCtx.hits, preContextStatus(bookCtx)) : '';
     // Figuren aus der Frage: hängen an der Frage, nicht am Kapitel → Präambel wie der
     // Buch-Kontext (im System-Prompt bräche jede Frage den Cache-Präfix).
     const frageFigText = pageChatFigurenNachtrag(nachtrag.frage, 'frage').join('\n').trim();
     const preamble = [frageFigText, bookCtxText].filter(Boolean).join('\n\n');
-    const userContent = preamble ? `${preamble}\n\n=== FRAGE ===\n${message}` : message;
+    const userContent = preamble ? `${preamble}\n\n=== FRAGE ===\n${turn}` : turn;
     if (bookCtxText) logger.info(`Buch-Kontext: ${bookCtx.hits.length} Stellen, ${bookCtx.chars} Zeichen.`);
 
     // Konversationshistorie: frühere Vorschläge samt Status als Anhang der

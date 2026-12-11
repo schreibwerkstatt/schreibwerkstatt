@@ -1144,3 +1144,30 @@ test('Denkphase einer Runde steht in der Statuszeile, erster Output nimmt sie zu
   assert.deepEqual(seen[0], ['job.phase.agentThinking', { current: 1, total: 4 }]);
   assert.deepEqual(seen[1], ['job.phase.agentTools', { current: 1, total: 4 }]);
 });
+
+test('unbeantwortete Frage (Lauf abgebrochen) + Nachtrag: das Modell sieht beide im aktuellen Turn', async () => {
+  const calls = mockCalls([res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'ok' })] })]);
+  const sid = newSession(); // 'Frage?' ohne Antwort — der Lauf dazu wurde abgebrochen
+  const ins = db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', ?, datetime('now', '+1 second'))`);
+  const nachtragId = ins.run(sid, 'ich meinte kapitelbewertung').lastInsertRowid;
+  const jobId = createJob('book-chat', BOOK, USER, 'x');
+  await makeJob().run(jobId, sid, nachtragId, 'ich meinte kapitelbewertung', USER);
+  assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+  const msgs = calls[0].messages;
+  const text = (m) => (typeof m.content === 'string' ? m.content : m.content.map(b => b.text).join(''));
+  assert.equal(msgs.at(-1).role, 'user');
+  assert.match(text(msgs.at(-1)), /Frage\?[\s\S]*ich meinte kapitelbewertung/, 'ursprüngliche Frage bleibt erhalten');
+  for (let i = 1; i < msgs.length; i++) assert.notEqual(msgs[i].role, msgs[i - 1].role, `Rollen-Folge bei ${i}`);
+});
+
+test('erneut getippte, gleichlautende Frage nach Abbruch erscheint nur einmal', async () => {
+  const calls = mockCalls([res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'ok' })] })]);
+  const sid = newSession();
+  const id = db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', 'Frage?', datetime('now', '+1 second'))`).run(sid).lastInsertRowid;
+  const jobId = createJob('book-chat', BOOK, USER, 'x');
+  await makeJob().run(jobId, sid, id, 'Frage?', USER);
+  const msgs = calls[0].messages;
+  const text = (m) => (typeof m.content === 'string' ? m.content : m.content.map(b => b.text).join(''));
+  assert.equal(msgs.length, 1);
+  assert.equal(text(msgs[0]).match(/Frage\?/g).length, 1);
+});

@@ -84,8 +84,28 @@ test('Zaehler nur als .count-badge', () => {
 });
 
 test('Stufen-Toene nur in stage.css', () => {
-  const bad = rules().filter(({ body }) => /--stage-accent\s*:/.test(body)).map(({ file, sel }) => `${file}: ${sel}`);
+  const bad = rules().filter(({ body }) => /--stage-(?:accent|text|fill)\s*:/.test(body)).map(({ file, sel }) => `${file}: ${sel}`);
   assert.deepEqual(bad, [], 'Stufe → Ton gehoert nach components/stage.css (.stage--<stufe>):\n' + bad.join('\n'));
+});
+
+// Eine Feature-Klasse mit Stufen-Modifier (`.plot-beat--im_buch`,
+// `.overview-stacked-seg--idee-offen`) darf Deckkraft oder Durchstreichung
+// setzen, aber keinen Farbton: der kommt aus `.stage--<stufe>` und wird ueber
+// `var(--stage-accent/-text/-fill)` gelesen.
+const STAGES = 'offen|geplant|in_arbeit|erledigt|eingearbeitet|im_?buch|verworfen';
+const STAGE_MOD = new RegExp(`--(?:[\\w]+-)?(?:${STAGES})$`);
+const COLOR_DECL = /(?:^|;|\s)(?:color|background(?:-color)?|border(?:-(?:left|right|top|bottom))?(?:-color)?)\s*:([^;]*)/g;
+
+test('Stufen-Farben nur ueber stage.css', () => {
+  const bad = [];
+  for (const { file, sel, body } of rules()) {
+    if (!lastClasses(sel).some((c) => STAGE_MOD.test(c))) continue;
+    for (const m of body.matchAll(COLOR_DECL)) {
+      if (!/var\(--stage-/.test(m[1])) { bad.push(`${file}: ${sel.replace(/\s+/g, ' ')}`); break; }
+    }
+  }
+  assert.deepEqual(bad, [],
+    'Farbton je Stufe — `.stage--<stufe>` setzen und `var(--stage-accent|-text|-fill)` lesen (components/stage.css):\n' + bad.join('\n'));
 });
 
 test('Allowlist ist nicht verwaist', () => {

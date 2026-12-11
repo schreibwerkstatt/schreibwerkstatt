@@ -53,7 +53,7 @@ export const TEXT_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        query:   { type: 'string',  description: 'Freitext, dessen Bedeutung gesucht wird: eine Beschreibung, ein Beispielsatz, ein Motiv.' },
+        query:   { type: 'string',  description: 'Ein ganzer Satz, der die gesuchte Stelle beschreibt — keine Stichwortliste.' },
         kinds:   { type: 'array', items: { type: 'string', enum: ['page', 'summary', 'scene', 'figure', 'location', 'fact', 'research'] }, description: 'Optional: Treffertypen einschränken. research = Recherche-Material des Autors, nur auf ausdrücklichen Wunsch. Default: alle ausser research.' },
         chapter_id: { type: 'integer', description: 'Optional: nur dieses Kapitel samt Unterkapiteln. Mit chapter_id oder zeitraum nur page/summary.' },
         zeitraum: { type: 'string',  description: 'Optional, Tagebuch: nur datierte Abschnitte im Zeitraum, z.B. 2005, 2005-03 oder 2005-03..2005-06.' },

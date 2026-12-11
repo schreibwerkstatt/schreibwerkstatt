@@ -130,7 +130,7 @@
     --board-dnd-clone-accent: var(--card-accent-plot);
     background: var(--color-card-bg);
     border: 1px solid var(--color-border);
-    border-left: 3px solid var(--color-muted);
+    border-left: 3px solid var(--stage-accent, var(--color-muted));
     border-radius: var(--radius-none);
     padding: var(--space-sm);
   }
@@ -144,13 +144,13 @@
   /* Drag-Griff: Optik + Position aus components/drag-grip.css. Abweichung nur
      die Zeilenhöhe — der Titel daneben steht in --font-size-sm. */
   .plot-beat-grip { font-size: var(--font-size-sm); }
-  .plot-beat--geplant   { border-left-color: var(--color-muted); }
-  /* „Im Buch" = erledigt → tritt zurück (gedämpft, nicht weg). Bei Hover/Edit
+  /* Kantenfarbe je Stufe: `.stage--<stufe>` an der Karte (components/stage.css).
+     „Im Buch" = erledigt → tritt zurück (gedämpft, nicht weg). Bei Hover/Edit
      volle Deckkraft, damit der Inhalt lesbar bleibt, wenn man hinschaut. */
-  .plot-beat--im_buch   { border-left-color: var(--color-ok-border); opacity: var(--opacity-strong); }
+  .plot-beat--im_buch   { opacity: var(--opacity-strong); }
   .plot-beat--im_buch:hover,
   .plot-beat--im_buch.plot-beat--editing { opacity: 1; }
-  .plot-beat--verworfen { border-left-color: var(--color-border); opacity: var(--opacity-disabled); }
+  .plot-beat--verworfen { opacity: var(--opacity-disabled); }
   /* Karte im Edit-Modus nicht ziehen (Textauswahl/Inputs) — SortableJS filtert
      .plot-beat--editing; Cursor zurück auf default als Signal. */
   .plot-beat--editing { cursor: default; }
@@ -434,10 +434,13 @@
      nicht über den generischen Akzent-Underline des Tab-Patterns; jede Stufe ist
      eine eigene Pille (eigener Rahmen, kein Shared-Border). */
   .plot-status-tabs .tabs-btn::after { content: none; }
-  /* Aktive Stufe trägt die semantische Status-Farbe (gleiche Tokens wie Beat-
-     Border-Left + Verteilungsbalken-Segment → ein Farb-System). */
-  .plot-status-tabs .tabs-btn--active.plot-status-seg--geplant   { background: var(--color-tag-bg);  color: var(--color-tag-text);     border-color: var(--color-muted); }
-  .plot-status-tabs .tabs-btn--active.plot-status-seg--im_buch   { background: var(--color-ok-bg);   color: var(--color-ok-text);   border-color: var(--color-ok-border); }
+  /* Aktive Stufe trägt den Stufen-Ton (`.stage--<stufe>` am Knopf,
+     components/stage.css) — getönt wie die Stufen-Plakette. */
+  .plot-status-tabs .tabs-btn--active {
+    background: color-mix(in srgb, var(--stage-accent, var(--color-border)) 12%, transparent);
+    color: var(--stage-text, var(--color-text));
+    border-color: var(--stage-accent, var(--color-border));
+  }
   .plot-edit-label {
     font-size: var(--font-size-micro);
     color: var(--color-muted);

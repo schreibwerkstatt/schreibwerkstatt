@@ -111,6 +111,21 @@ test('semanticQuery: rerank.min_score > 0 ist ein Tor — ungeprüfter Rest komm
   assert.deepEqual(hits.map(h => h.entity_id), [3]);
 });
 
+// rerankGate: false — Chat- und Suchwege nutzen den Reranker nur zum Ordnen: ein
+// leeres Ergebnis läse der Chat als «kommt im Buch nicht vor» (Retrieval-Eval
+// eval/retrieval). Das Tor bleibt Standard für Scans und die Komplettanalyse.
+test('semanticQuery rerankGate:false: ordnet trotz min_score, verwirft nichts', async () => {
+  mockRetrieval(10);
+  mockRerank({
+    topN: 3, minScore: 0.3,
+    fn: async () => [{ index: 2, score: 0.9 }, { index: 0, score: 0.2 }, { index: 1, score: 0.1 }],
+  });
+  const hits = await semanticQuery(1, 'frage', { topK: 5, rerankGate: false });
+  assert.deepEqual(hits.map(h => h.entity_id), [3, 1, 2, 4, 5]);
+  assert.equal(hits[0].rerankScore, 0.9);
+  assert.equal(hits[3].rerankScore, null);
+});
+
 // strictRerank: speichernde Anker-Jobs (Motiv-Scan, Beat-/Figuren-Anker) dürfen
 // bei Reranker-Ausfall nicht still die ungefilterte Retrieval-Liste bekommen,
 // solange das Tor (min_score > 0) konfiguriert ist — sonst Full-Replace mit Rauschen.

@@ -29,14 +29,14 @@
            verworfen: overviewIdeenStats().by.verworfen
          })">
       <template x-for="st in ['offen', 'in_arbeit', 'erledigt', 'verworfen']" :key="st">
-        <div class="overview-stacked-seg" :class="'overview-stacked-seg--idee-' + st"
+        <div class="overview-stacked-seg stage-fill" :class="'stage--' + st"
              :style="{ flex: overviewIdeenStats().by[st] }"
              x-show="overviewIdeenStats().by[st] > 0"></div>
       </template>
     </div>
     <div class="overview-stacked-legend">
       <template x-for="st in ['offen', 'in_arbeit', 'erledigt', 'verworfen']" :key="st">
-        <span class="overview-stacked-key" :class="'overview-stacked-key--idee-' + st"
+        <span class="overview-stacked-key" :class="'stage--' + st"
               x-show="overviewIdeenStats().by[st] > 0"
               x-text="overviewIdeenStats().by[st] + ' ' + $app.t('ideen.status.' + st)"></span>
       </template>

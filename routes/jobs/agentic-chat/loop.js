@@ -102,7 +102,7 @@ const { getContextConfigFor } = ai;
 const { costUsd } = require('../../../lib/pricing');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  jobAbortControllers, bindJobTier,
+  jobAbortControllers, bindJobTier, splitCurrentTurn,
 } = require('../shared');
 const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
 const { generateSessionTitle } = require('../chat-title');
@@ -148,8 +148,9 @@ function makeAgenticChatJob(config) {
       logger.info(`Start (${config.startLabel}): «${session.book_name || '-'}» session=${sessionId}, msg-len=${message.length}${effort ? `, effort=${effort}` : ''}`);
 
       const jobSignal = jobAbortControllers.get(jobId)?.signal;
-      const historyWithoutLast = buildAgenticHistory(session.id).slice(0, -1);
-      const prep = await config.prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, message, userMsgId, history: historyWithoutLast });
+      // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
+      const { history: historyWithoutLast, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
+      const prep = await config.prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, message: turn, userMsgId, history: historyWithoutLast });
       const { systemPrompt, tools, maxToolIter, tokenBudget, forceFinalInstruction, ctx } = prep;
       const toolResultCap = prep.toolResultCap ?? Infinity;
       const toolResultCaps = prep.toolResultCaps || {};
@@ -178,8 +179,8 @@ function makeAgenticChatJob(config) {
         ? [...historyWithoutLast.slice(0, -1), { ...historyWithoutLast.at(-1), cacheBreakpoint: true }]
         : historyWithoutLast;
       const currentUser = prep.userPreamble
-        ? { role: 'user', content: [{ type: 'text', text: `${prep.userPreamble}\n\n` }, { type: 'text', text: message }] }
-        : { role: 'user', content: message };
+        ? { role: 'user', content: [{ type: 'text', text: `${prep.userPreamble}\n\n` }, { type: 'text', text: turn }] }
+        : { role: 'user', content: turn };
       let messages = [...history, currentUser];
 
       // Token-Summen fortschreiben + UI mit echten Provider-Zahlen nachziehen

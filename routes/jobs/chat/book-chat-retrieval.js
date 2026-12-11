@@ -134,7 +134,7 @@ async function selectPassagesSemantic(bookId, query, budgetChars, signal, { user
   const topK = parseInt(appSettings.get('jobs.book_chat.rag_top_k'), 10) || 40;
   const hits = (await semanticRetrieval.semanticQuery(bookId, query, {
     kinds: ['page'], topK, signal, user: userEmail,
-    perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, minChunkGap: RAG_MIN_CHUNK_GAP,
+    perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, minChunkGap: RAG_MIN_CHUNK_GAP, rerankGate: false,
   })).filter(h => h.kind === 'page' && metaById.has(h.entity_id)); // gelöschte Seiten: Chunk noch im Index
 
   // Live-Text: Trefferseiten + seit dem Indexlauf geänderte Seiten, eine Ladung.
@@ -266,7 +266,7 @@ async function preContextPassages(bookId, query, {
   // Ausgeschlossene Seiten belegen sonst Plätze im topK — darum um ihre Zahl grösser
   // ziehen. User-Scope greift in der Pipeline VOR dem topK-Schnitt.
   const raw = await semanticRetrieval.semanticQuery(bookId, query, {
-    kinds: PRE_CONTEXT_KINDS, topK: k + exclude.size, signal, user: userEmail,
+    kinds: PRE_CONTEXT_KINDS, topK: k + exclude.size, signal, user: userEmail, rerankGate: false,
   });
   const kept = [];
   for (const h of raw) {
