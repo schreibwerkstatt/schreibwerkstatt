@@ -461,9 +461,19 @@ function chatQuality({ from, to, includeAdmins = false } = {}) {
   return chatQualityStats({ fromIso, toIso, excludedEmails: _excludedEmails(includeAdmins) });
 }
 
+// ── Lektorat-Qualitaet (je Monat x Modell x Befund-Typ) ─────────────────────
+
+// Rechnung in db/lektorat-quality.js, hier nur Zeitraum + Admin-Ausschluss.
+function lektoratQuality({ from, to, includeAdmins = false } = {}) {
+  const { fromIso, toIso } = _resolveRange({ from, to });
+  const { lektoratQualityStats } = require('./lektorat-quality');
+  return lektoratQualityStats({ fromIso, toIso, excludedEmails: _excludedEmails(includeAdmins) });
+}
+
 module.exports = {
   listUsersWithUsage,
   chatQuality,
+  lektoratQuality,
   getJobRuns, getChatMessages,
   monthlyTotals,
   userJobBreakdown,

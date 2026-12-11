@@ -39,7 +39,9 @@ export function registerSemanticLearningStatus() {
               baseline: Math.round((row.metrics?.baselineF1 || 0) * 100),
               threshold: Number(row.threshold || 0).toFixed(2),
             })
-            : tRaw('semanticLearning.inactive');
+            : row.metrics?.reason === 'insufficient_queries'
+              ? tRaw('semanticLearning.inactiveQueries', { queries: row.metrics.queries, minQueries: row.metrics.minQueries })
+              : tRaw('semanticLearning.inactive');
           line.append(task, labels, state);
           list.append(line);
         }

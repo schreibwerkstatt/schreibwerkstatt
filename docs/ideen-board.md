@@ -41,6 +41,12 @@ beide **ein** Ort, siehe „Einabschnitts-Kapitel" in § 2):
 | Partial | [ideen.html](../public/partials/ideen.html) | [ideen-board.html](../public/partials/ideen-board.html) |
 | Route | `GET /ideen?page_id=` / `?chapter_id=` | `GET /ideen/board?book_id=` |
 
+**Abhaken in der Ideen-Karte mit einem Klick:** jede offene Idee trägt neben dem
+⋯-Knopf einen Haken (Hover-Reveal, auf Touch immer sichtbar), der die Stufe über
+`setIdeeStatus(idee, 'erledigt')` setzt — derselbe Schreibpfad wie der Menüeintrag.
+**Why:** die Karte dient auf Prod als Szenenplan, abgehakt wird in Schüben (bis 15
+Ideen in zwei Minuten), und ⋯ → «Erledigt» kostete dafür jedes Mal zwei Klicks.
+
 Geteilt: die Stufen-SSoT ([ideen-shared.js](../public/js/book/ideen-shared.js) /
 [lib/ideen-status.js](../lib/ideen-status.js)), die Verknüpfungs-Methoden
 ([ideen-links.js](../public/js/book/ideen-links.js)), das Chip-Markup
@@ -681,6 +687,11 @@ Pendenzen, die **direkt an diesem Abschnitt** hängen, gegen seinen neuen Text
   «Erledigt» setzt die Stufe über den gewöhnlichen Weg, «Noch offen» verwirft
   nur den Hinweis (`DELETE /ideen/:id/check-hint`). **Jeder Stufenwechsel räumt
   den Hinweis ab** (`updateIdee`).
+* **Sichtbar ohne offene Karte:** die Plakette am ⋯-Knopf des Abschnitts färbt
+  sich grün, und der Menüeintrag «Ideen» nennt die Zahl (`currentPageIdeenHintCount`,
+  aus denselben `/ideen?page_id=`-Daten wie die Plakette, kein Extra-Request).
+  **Why:** auf Prod lagen Hinweise wochenlang unbeachtet, weil sie nur in der
+  geöffneten Ideen-Karte standen.
 * **Schalter:** persönlich, für alle Bücher (`app_users.ideen_auto_check`,
   Default an), im Stufen-Menü des Boards; `GET /ideen/board` liefert ihn als
   `auto_check`, geschaltet über `PATCH /me/settings`.

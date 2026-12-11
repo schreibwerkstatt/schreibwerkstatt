@@ -342,6 +342,15 @@
     font-size: var(--font-size-xs);
     color: var(--color-muted);
   }
+  /* Vom Lernmodell ausgeblendete Fundstellen: eingeklappt unter den Belegen. */
+  .plot-occ-hidden {
+    border-top: 1px solid var(--color-border);
+  }
+  .plot-occ-hidden-toggle {
+    padding: var(--space-2xs) var(--space-md);
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+  }
   /* Promotion-Fuss des Popovers (nur bei geplanten Beats mit starkem Textbeleg):
      Hinweis + Aktion „Als im Buch markieren". */
   .plot-occ-promote {

@@ -162,6 +162,8 @@
   font-size: var(--font-size-xs);
   margin-top: var(--space-xs);
 }
+/* Textfeld «Bearbeiten» vor dem Übernehmen (Ersatz im Abschnitts-Chat, Ideentext). */
+.chat-vorschlag-edit { width: 100%; margin-bottom: var(--space-xs); }
 .chat-vorschlag-begruendung {
   color: var(--color-muted);
   font-size: var(--font-size-xs);

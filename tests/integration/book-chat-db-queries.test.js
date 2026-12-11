@@ -374,13 +374,13 @@ test('get_figure_relations / get_figure_profile: Kanten nach Namen, User-Scope, 
   assert.equal(p.typ, 'haupt');
 });
 
-test('list_locations / get_location_profile: Figuren nur aus Buch + User', () => {
+test('list_locations / get_location_profile: Figuren nur aus Buch + User', async () => {
   const l = callO('list_locations');
   assert.deepEqual(l.locations.map(x => [x.loc_id, x.figuren.map(f => f.fig_id)]), [['loc_hafen', ['fig_nord']]]);
-  const p = callO('get_location_profile', { loc_id: 'loc_hafen' });
+  const p = await callO('get_location_profile', { loc_id: 'loc_hafen' });
   assert.equal(p.name, 'Hafen');
   assert.deepEqual(p.figuren.map(f => f.fig_id), ['fig_nord']);
-  assert.match(callO('get_location_profile', { loc_id: 'loc_hafen' }, V).error, /^Ort nicht gefunden/);
+  assert.match((await callO('get_location_profile', { loc_id: 'loc_hafen' }, V)).error, /^Ort nicht gefunden/);
 });
 
 test('list_scenes / list_songs: Figuren- und Orts-Bridges, loc_id-Filter im Buch', () => {

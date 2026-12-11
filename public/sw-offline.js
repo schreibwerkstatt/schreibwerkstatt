@@ -56,6 +56,14 @@
   // oft je Buch (die Drift-Probe fragt alle 40 s, ein schreibendes zweites
   // Gerät liefert ihr jedes Mal einen neuen Baum).
   const AUTO_SYNC_GAP_MS = 30_000;
+  // «Wieder online» und App-Start stossen in JEDEM Tab einen Sync an, und ein
+  // wackliges Netz flippt die Erreichbarkeit oft: auf Prod 589 solche Syncs in
+  // vier Tagen, 44 luden etwas — jeder prüfte das ganze Buch. Liegt der letzte
+  // VOLLSTÄNDIGE Sync kürzer zurück, entfällt er; fremde Änderungen holt die
+  // Drift-Probe (`refresh` → 'drift'). Anheften, Öffnen, Automatik-ein und
+  // Drift syncen immer.
+  const SETTLE_GAP_MS = 5 * 60_000;
+  const SETTLE_TRIGGERS = new Set(['online', 'boot']);
   // Werkstatt-Daten werden seltener nachgeladen als die Abschnitte: der
   // Bucheditor-Volltext ist ein ganzes Buch, und ein Sync läuft bei jedem
   // Write eines anderen Geräts.
@@ -186,6 +194,11 @@
   // `syncId` macht das Ergebnis über Tabs hinweg eindeutig (gemeldet wird es
   // einmal, app-offline-books.js#_reportOfflineSync).
   let syncSeq = 0;
+  function recentlyComplete(entry) {
+    const at = Date.parse(entry?.at || '');
+    return Number.isFinite(at) && !entry.failed && Date.now() - at < SETTLE_GAP_MS;
+  }
+
   function syncBook(bookId, trigger) {
     const id = String(bookId);
     if (running.has(id)) return running.get(id);
@@ -198,6 +211,7 @@
     const p = (async () => {
       const cache = await caches.open(CACHE);
       const prev = (await readMeta(cache)).books[id] || { pages: {} };
+      if (SETTLE_TRIGGERS.has(run.trigger) && recentlyComplete(prev)) return prev;
       try {
         const treeRes = await fetchOk(`/content/books/${id}/tree`);
         const tree = await treeRes.clone().json();

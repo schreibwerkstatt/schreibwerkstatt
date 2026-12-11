@@ -45,7 +45,7 @@ const _stmtScene = db.prepare(`
   SELECT o.scene_id AS target, o.score, ${_BEAT_COLS}
     FROM plot_beat_occurrences o
     JOIN plot_beats b ON b.id = o.beat_id ${_BEAT_JOIN}
-   WHERE ${_BEAT_WHERE} AND o.kind = 'scene' AND o.scene_id IS NOT NULL
+   WHERE ${_BEAT_WHERE} AND o.kind = 'scene' AND o.scene_id IS NOT NULL AND o.hidden = 0
 `);
 
 function _push(map, row, extra) {

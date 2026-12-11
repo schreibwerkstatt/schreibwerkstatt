@@ -563,6 +563,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const wf = ins("INSERT INTO world_facts (book_id,kategorie,subjekt,fakt,user_email,manually_edited,updated_at) VALUES (?,'ort','Turm','Der Turm hat sieben Stockwerke',?,1,?)", 962, OWNER, iso);
   ins('INSERT INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,1)', wf, 9621);
   ins("INSERT INTO world_fact_suppressions (book_id,user_email,fact_key,subjekt,fakt,replaced_by) VALUES (?,?,'turm: der turm hat neun stockwerke','Turm','Der Turm hat neun Stockwerke',?)", 962, OWNER, wf);
+  // Inhaltsangabe des Abschnitts (Buchwissen, docs/inhaltsangaben.md).
+  ins("INSERT INTO page_summaries (page_id,book_id,content_sig,inhalt,model,created_at,updated_at) VALUES (?,?,'sig1','Ida belegt eine These.','m',?,?)", 96201, 962, iso, iso);
   const meta = require('../../lib/semantic-learning/shared').makeMetadata('beat', {
     queryText: 'Begegnung', targetText: 'Seite1', features: { cos: 0.7 },
   });
@@ -616,6 +618,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.deepEqual(one('SELECT chapter_id, manual FROM world_fact_chapters WHERE fact_id = ?', newWf), { chapter_id: newChap, manual: 1 });
   const sup = one('SELECT fact_key, replaced_by FROM world_fact_suppressions WHERE book_id = ?', nb);
   assert.equal(sup.replaced_by, newWf, 'Unterdrückung zeigt auf den neuen Ersatz-Fakt');
+  assert.deepEqual(one('SELECT book_id, content_sig, inhalt FROM page_summaries WHERE page_id = ?', newPage),
+    { book_id: nb, content_sig: 'sig1', inhalt: 'Ida belegt eine These.' });
   const learned = one('SELECT user_email, query_hash, target_hash, label FROM semantic_feedback WHERE book_id = ?', nb);
   assert.ok(learned, `semantic_feedback fehlt: ${JSON.stringify(job.result.extras)}`);
   assert.deepEqual(learned, { user_email: OWNER, query_hash: meta.queryHash, target_hash: meta.targetHash, label: 1 });

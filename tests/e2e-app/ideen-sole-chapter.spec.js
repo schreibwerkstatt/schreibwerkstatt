@@ -51,7 +51,7 @@ test('ideen-karte: Einabschnitts-Kapitel zeigt Abschnitt + Kapitel als einen Ort
 
     // Verschieben-Picker: weder der Abschnitt noch das eigene Kapitel als Ziel.
     const item = card.locator(`[data-idee-id="${made.ideen[0]}"]`);
-    await item.locator('.idee-menu button').click();
+    await item.locator('.idee-menu button[aria-haspopup="menu"]').click();
     await page.getByRole('menuitem', { name: 'Verschieben' }).click();
     const panel = page.locator('.idee-move-popover');
     await panel.locator('.combobox-trigger').click();

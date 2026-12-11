@@ -417,10 +417,13 @@ router.put('/:id/links', jsonBody, (req, res) => {
 });
 
 // Fundstellen-Detail eines Motivs (Ist-Index, Seiten-/Szenen-Kontext via JOIN).
+// ?hidden=1: zusätzlich die vom Lernmodell ausgeblendeten Fundstellen (`hidden:
+// true`) — nur das Motiv-Detail fragt sie an, das Kapitelband nie.
 router.get('/:id/occurrences', (req, res) => {
   const motif = _loadOwned(req, res, motifsDb.getMotif, 'MOTIF_NOT_FOUND', 'viewer');
   if (!motif) return;
-  res.json({ occurrences: motifsDb.listOccurrences(motif.id, _motifFloor(), sessionEmail(req)) });
+  const includeHidden = req.query.hidden === '1';
+  res.json({ occurrences: motifsDb.listOccurrences(motif.id, _motifFloor(), sessionEmail(req), { includeHidden }) });
 });
 
 router.patch('/:id', jsonBody, (req, res) => {

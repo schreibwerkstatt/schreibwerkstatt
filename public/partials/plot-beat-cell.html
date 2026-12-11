@@ -61,9 +61,17 @@
                 :data-tip="beatAnchorTip(beat)" :aria-label="beatAnchorTip(beat)"
                 x-text="beat.occ_count"></button>
       </template>
-      <template x-if="beatAnchorState(beat) === 'drift'">
+      <template x-if="beatAnchorState(beat) === 'drift' && !beat.occ_hidden_count">
         <span class="plot-beat-anchor plot-beat-anchor--drift" role="img"
               :data-tip="beatAnchorTip(beat)" :aria-label="beatAnchorTip(beat)"><span aria-hidden="true">!</span></span>
+      </template>
+      <!-- Drift, aber das Lernmodell hat Fundstellen ausgeblendet: dann öffnet das
+           Badge das Popover, damit falsch Verworfene korrigierbar bleiben. -->
+      <template x-if="beatAnchorState(beat) === 'drift' && beat.occ_hidden_count">
+        <button type="button" class="plot-beat-anchor plot-beat-anchor--drift"
+                @click.stop="_rememberMenuTrigger($event); openBeatOccPopover($event, beat)"
+                aria-haspopup="menu" :aria-expanded="beatOccPopoverBeatId === beat.id"
+                :data-tip="beatAnchorTip(beat)" :aria-label="beatAnchorTip(beat)"><span aria-hidden="true">!</span></button>
       </template>
       <!-- Zeit-Messung an der Karte: Befunde dieses Beats (Liste bleibt im Panel
            unter dem Board), Ton = schwerster Befund. -->

@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "9d74b9b2e2661473";
+self.__SHELL_BUILD = "df91e7488e4ac812";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -930,6 +930,7 @@ self.__SHELL_MANIFEST = [
   "/js/prompts/ideen-auto-check.js",
   "/js/prompts/ideen-chat.js",
   "/js/prompts/import.js",
+  "/js/prompts/inhaltsangabe.js",
   "/js/prompts/komplett.js",
   "/js/prompts/komplett/erzaehlprofil.js",
   "/js/prompts/komplett/extraktion.js",
@@ -1136,6 +1137,7 @@ self.__SHELL_MANIFEST = [
   "/partials/admin-usage-chat-quality.html",
   "/partials/admin-usage-features.html",
   "/partials/admin-usage-jobs.html",
+  "/partials/admin-usage-lektorat-quality.html",
   "/partials/admin-usage-time.html",
   "/partials/admin-usage-user-filter.html",
   "/partials/admin-usage.html",
@@ -1307,6 +1309,7 @@ self.__SHELL_MANIFEST = [
   "/partials/motiv-befunde.html",
   "/partials/motiv-detail.html",
   "/partials/motiv-graph-menu.html",
+  "/partials/motiv-occ-row.html",
   "/partials/motiv-outline.html",
   "/partials/motiv-panel-theme.html",
   "/partials/motiv-panel.html",
@@ -1359,6 +1362,7 @@ self.__SHELL_MANIFEST = [
   "/partials/plot-brainstorm-vorschlaege.html",
   "/partials/plot-chat.html",
   "/partials/plot-ki-runs.html",
+  "/partials/plot-occ-row.html",
   "/partials/plot-tension.html",
   "/partials/plot-thread-bar.html",
   "/partials/plot-zeit-review.html",

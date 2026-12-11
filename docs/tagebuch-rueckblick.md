@@ -24,6 +24,10 @@ Rückwärtsgewandte KI-Verdichtung der datierten Einträge eines Zeitraums (Mona
 5. Cache-Key: `id` + Inhalts-Hash aller Einträge (nicht `updated_at` — ein Speichern ohne Textänderung kostet keinen Call) + Zeitraum + Modell + Effort + Prompt-Version + Signatur des Vor-Rückblicks. Eine History-Zeile entsteht nur bei inhaltlich neuem Ergebnis; sonst bestätigt der Lauf die jüngste Zeile (`entry_count`-Snapshot + `checked_at`). Der Snapshot ist die Zahl der datierten Abschnitte des Zeitraums **wie die Coverage sie zählt** — auch leere, die im Prompt fehlen; sonst bliebe ein leer angelegter Tag dauerhaft «veraltet».
 6. Modell: Stufe `standard` (Katalog [lib/ai/job-tiers.js](../lib/ai/job-tiers.js)), Effort `ai.claude.effort.rueckblick` (Default `medium`).
 
+## Im Buch-Chat
+
+Rückblicke und Datierung sind dem agentischen Buch-Chat zugänglich: `zeitraum` an `list_chapters`, `search_passages` und `search_similar` grenzt auf Abschnitte ein, deren Name ein Datum im Bereich trägt (`parseDateRange` + `entryInRange`, gleiche Datierung wie hier über `entryDate`); `list_chapters` liefert zum Zeitraum die jüngsten Rückblicke des Users (`latestRueckblickResults`), die ihn überlappen, samt Aktualität aus der Coverage. Bei Buchtyp `tagebuch` nennt der System-Prompt diesen Weg (`opts.tagebuch`). Werkzeug-Doku: [chat-tools.md](chat-tools.md).
+
 ## Datierung: Coverage ist die SSoT
 
 `GET /history/rueckblick-coverage/:book_id` (`buildRueckblickCoverage`) liefert je Monat/Jahr `entries`, `newest` (jüngstes `updated_at`, ms) und den jüngsten Rückblick, dazu `days` (Tagesdatum → `page_id`). Rückblick-Karte und Overview-Heatmap lesen **nur** diese Buckets — Zeitraum-Navigation, Kalender (`buildYmHeatRows` in [ymheatmap.js](../public/js/book/ymheatmap.js)), Aktualität und Sprung zum Tag — und parsen Abschnittsnamen nicht selbst. **Why:** der Job datiert über `parseDatum`; Abschnitte mit freier Datumsschreibung landeten sonst im Rückblick, aber nicht in Auswahl und Kalender der Karte.

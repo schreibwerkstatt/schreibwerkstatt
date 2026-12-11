@@ -92,7 +92,8 @@ function _proposals(evts) {
     const { chat, kind, action } = e.meta;
     if (!chat || !action) continue;
     const key = `${chat}:${kind || ''}`;
-    const p = _bump(acc, key, () => ({ chat, kind: kind || null, applied: 0, discarded: 0, reopened: 0, undone: 0, users: new Set() }));
+    const p = _bump(acc, key, () => ({ chat, kind: kind || null, applied: 0, discarded: 0, reopened: 0, undone: 0, edited: 0, failed: 0, users: new Set() }));
+    if (!(action in p)) continue;
     p[action] += Number.isInteger(e.meta.count) && e.meta.count > 0 ? e.meta.count : 1;
     p.users.add(e.user_email);
   }

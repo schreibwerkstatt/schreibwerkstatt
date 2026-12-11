@@ -34,11 +34,13 @@ export function mergeTriggerTerms(list, add) {
 // Fundstellen nach Kapitel gruppieren, Gruppen in Lesereihenfolge (chapterOrder =
 // Kapitel-IDs depth-first). Szenen-/kapitellose Funde landen in einer Restgruppe
 // am Ende. Reihenfolge innerhalb einer Gruppe bleibt die des Servers (Rerank,
-// dann Cosinus) — der stärkste Beleg steht oben.
+// dann Cosinus) — der stärkste Beleg steht oben. Vom Lernmodell ausgeblendete
+// Fundstellen (`hidden`) sind kein Beleg und stehen in einer eigenen Liste.
 export function groupOccurrences(occurrences, chapterOrder, sourceFilter = '') {
   const pos = new Map((chapterOrder || []).map((id, i) => [String(id), i]));
   const groups = new Map();
   for (const o of (occurrences || [])) {
+    if (o.hidden) continue;
     if (sourceFilter && o.source !== sourceFilter) continue;
     const key = o.chapter_id != null ? String(o.chapter_id) : '';
     if (!groups.has(key)) groups.set(key, { key, name: o.chapter_name || '', items: [] });
@@ -97,6 +99,12 @@ export const detailMethods = {
   occGroups() {
     return this._memo('occGroups', [this.occurrences, this.occSourceFilter, this.$store.nav.tree], () =>
       groupOccurrences(this.occurrences, this.bandChapters().map(c => c.id), this.occSourceFilter));
+  },
+  occVisibleCount() {
+    return (this.occurrences || []).filter(o => !o.hidden).length;
+  },
+  occHiddenList() {
+    return this._memo('occHidden', [this.occurrences], () => (this.occurrences || []).filter(o => o.hidden));
   },
   occGroupLabel(g) {
     return g.key === '' ? window.__app.t('motiv.occ.noChapter') : (g.name || '?');

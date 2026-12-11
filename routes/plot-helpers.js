@@ -77,9 +77,10 @@ function _parseFlag(raw) {
 const _anchorOpts = anchorReadOpts;
 function _withAnchor(beat, occ) {
   if (!beat) return beat;
-  const e = occ || plotDb.beatOccurrenceEntry(beat.id, _anchorOpts(beat.user_email || null));
+  const e = occ || plotDb.beatOccurrenceEntry(beat.id, { ..._anchorOpts(beat.user_email || null), includeHidden: true });
   return {
     ...beat, occ_count: e ? e.count : 0, occ_top: e ? e.top : [],
+    occ_hidden: e?.hidden || [], occ_hidden_count: e?.hiddenCount || 0,
     occ_best_rerank: e ? e.bestRerank : null, zeit_key: timeKeyOf(beat.zeit),
   };
 }

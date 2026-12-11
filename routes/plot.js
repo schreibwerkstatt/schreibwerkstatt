@@ -57,8 +57,8 @@ function buildPlotBoard(bookId, userEmail) {
   // Ist-Index der Beat-Verankerung an jeden Beat hängen (count + Top-Fundstellen)
   // → Drift-Badge + Fundstellen-Popover im Frontend (Soll `status` vs. Ist). Kein
   // Extra-Call. navigableOnly: nur anspringbare Fundstellen (Szene ohne Seite fällt
-  // raus); minScore: konfigurierbarer Score-Floor blendet schwache Treffer aus.
-  const occMap = plotDb.beatOccurrenceMap(bookId, userEmail, _anchorOpts(userEmail));
+  // raus); minScore: Score-Floor; includeHidden: vom Lernmodell Ausgeblendete fürs Popover.
+  const occMap = plotDb.beatOccurrenceMap(bookId, userEmail, { ..._anchorOpts(userEmail), includeHidden: true });
   const beats = plotDb.listBeats(bookId, userEmail)
     .map(b => _withAnchor(b, occMap.get(b.id) || { count: 0, top: [], bestRerank: null }));
   // Geplante Beats werden nur verankert, wenn die Promotion-Erkennung an ist — dann

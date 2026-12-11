@@ -7,11 +7,11 @@ Kontobezogenes, buchübergreifendes Lernen aus **explizitem Nutzerfeedback** fü
 | `task` | Sichtbare Bewertung | Laufzeit-Integration |
 |---|---|---|
 | `search` | Daumen an Freitext- und «ähnliche Stellen»-Treffern der semantischen Suche sowie im Referenz-Reiter «Verwandt» | [routes/search.js](../routes/search.js): `decorateSemanticHits`, nach aktivem Qualitäts-Gate gelernte Nachordnung |
-| `beat` | «Beleg stimmt / stimmt nicht» je Fundstelle im Beat-Popover | [routes/jobs/beat-anchor.js](../routes/jobs/beat-anchor.js): kontospezifisches Gate nach Cosinus-, Rerank- und Dominanzfiltern; nächster Lauf persistiert es |
-| `motif` | «Beleg stimmt / stimmt nicht» je Motiv-Fundstelle | [routes/jobs/motif-scan.js](../routes/jobs/motif-scan.js): Gate nur für semantische Treffer, wörtliche Trigger bleiben unangetastet |
+| `beat` | «Beleg stimmt / stimmt nicht» je Fundstelle im Beat-Popover | [routes/jobs/beat-anchor.js](../routes/jobs/beat-anchor.js): kontospezifisches Gate nach Cosinus-, Rerank- und Dominanzfiltern; verworfene Fundstellen werden ausgeblendet gespeichert |
+| `motif` | «Beleg stimmt / stimmt nicht» je Motiv-Fundstelle | [routes/jobs/motif-scan.js](../routes/jobs/motif-scan.js): Gate nur für semantische Treffer, ausgeblendet gespeichert; ein wörtlicher Trigger auf derselben Stelle ist ungegatet und macht sie wieder zum Beleg |
 | `redundancy` | Dublette bestätigen / Paar ignorieren; Figuren-Merge zählt als positives Label | [routes/jobs/redundancy.js](../routes/jobs/redundancy.js) + [routes/redundancy.js](../routes/redundancy.js): gelernte Nachordnung und Filter, vorhandene Dismissals werden importiert |
 
-Gemeinsame Mechanik und Optik ist **eine** Alpine-Direktive `<span x-semantic-feedback="hit.feedback"></span>` ([public/js/semantic-feedback.js](../public/js/semantic-feedback.js), [components/semantic-feedback.css](../public/css/components/semantic-feedback.css), Pattern [DESIGN.md](../DESIGN.md#semantisches-treffer-feedback). Erneuter Klick auf denselben Daumen löscht das Label. Ein hoher Unsicherheitswert markiert besonders lernwertige Treffer. Der Admin-Tab «Semantik» zeigt den eigenen Lernstand (`x-semantic-learning-status`): Labels, Aktivierung, F1, Baseline und Schwelle.
+Gemeinsame Mechanik und Optik ist **eine** Alpine-Direktive `<span x-semantic-feedback="hit.feedback"></span>` ([public/js/semantic-feedback.js](../public/js/semantic-feedback.js), [components/semantic-feedback.css](../public/css/components/semantic-feedback.css), Pattern [DESIGN.md](../DESIGN.md#semantisches-treffer-feedback). Erneuter Klick auf denselben Daumen löscht das Label. Ein hoher Unsicherheitswert markiert besonders lernwertige Treffer: mit aktivem Modell die Nähe zur Schwelle, im Cold Start die Mitte der Trefferliste (die Spitze ist fast immer relevant, das Ende fast nie — dort liegt die Grenze der bisherigen Regel). Der Admin-Tab «Semantik» zeigt den eigenen Lernstand (`x-semantic-learning-status`): Labels, Aktivierung, F1, Baseline und Schwelle.
 
 **Nicht Teil dieser vier Aufgaben:** Buchlandkarte/PCA, Chat-Antworten, spätere KI-Befunde und wörtliche FTS-Fallbacks. Sie messen andere Dinge oder liefern keine saubere Kandidatenwahrheit. Nichtklicks, Beat-Verwerfen und Chat-Daumen gelten ausdrücklich **nicht** als Trefferlabels.
 
@@ -27,7 +27,15 @@ Gemeinsame Mechanik und Optik ist **eine** Alpine-Direktive `<span x-semantic-fe
 - Das Feedback reist im `.swbook`-Werk-Block mit und bleibt bei wiederholten Importen in Quell- und Zielbüchern unabhängig. Die Modellgewichte sind abgeleitet; der Import plant ihr Neu-Training für jeden tatsächlich restaurierten Modellschlüssel ein. Konto-Löschung entfernt beide Tabellen über FK-CASCADE.
 - Neue Labels akzeptiert die Route nur für den aktuellen `model_key`. Historische Metadaten bleiben les- und löschbar, erzeugen aber keine Trainingsjobs für unbekannte Modellversionen.
 
-Code: [db/semantic-learning.js](../db/semantic-learning.js), Migrationen **0383** (Feedback + Modelle) und **0384** (Lernmetadaten an Fundstellen), Laufzeit [lib/semantic-learning/runtime.js](../lib/semantic-learning/runtime.js).
+Code: [db/semantic-learning.js](../db/semantic-learning.js), Migrationen **0383** (Feedback + Modelle), **0384** (Lernmetadaten an Fundstellen) und **0385** (`hidden` an Fundstellen), Laufzeit [lib/semantic-learning/runtime.js](../lib/semantic-learning/runtime.js).
+
+## Ausgeblendete Fundstellen
+
+Verwirft das gelernte Gate eine Beat- oder Motiv-Fundstelle, wird sie mit `hidden = 1` gespeichert statt weggelassen. Sonst sähe der User sie nie und könnte eine falsche Ablehnung nie mit 👍 korrigieren — das Modell bekäme nur noch Labels auf Fundstellen, die es ohnehin annimmt.
+
+- **Kein Beleg, nirgends:** Drift-Badge und Beleg-Zahl, `top`/`bestRerank`, Ist-Dichte und Kapitelband der Motive, `occurrenceCount` an Figuren, Szenen-Links der Beats und jeder KI-Kontext (Plot-/Review-Kontext, Motiv-Konsistenz, Chat-Werkzeuge) lesen sie nie. Jede Leseabfrage auf `plot_beat_occurrences`/`motif_occurrences` filtert `o.hidden = 0` oder selektiert die Spalte und trennt im Code; Ausnahmen (Zeitpunkt des letzten Laufs, «lief der Scan») stehen begründet im Gate [hidden-occurrences-gate.test.mjs](../tests/unit/hidden-occurrences-gate.test.mjs).
+- **Wo sichtbar:** Beat-Popover (`beatOccurrenceMap(..., { includeHidden: true })` nur im Board-Payload: `occ_hidden`, `occ_hidden_count`) und Motiv-Detail (`GET /motifs/:id/occurrences?hidden=1`, Zeilen mit `hidden: true`), jeweils eingeklappt unter den Belegen. Hat ein Beat nur ausgeblendete Fundstellen, öffnet das Drift-Badge das Popover.
+- **Wirkung eines 👍:** das positive Label schützt die Stelle im nächsten Lauf vor dem Gate; bis dahin bleibt sie ausgeblendet.
 
 ## Features und Modellversion
 
@@ -39,13 +47,13 @@ Geteilte Definition: [lib/semantic-learning/shared.js](../lib/semantic-learning/
 
 ## Training und Qualitäts-Gate
 
-Nach jeder Bewertung wird der Job **`semantic-learning`** mit 12 s Entprellung über die Job-Queue eingeplant ([routes/jobs/semantic-learning.js](../routes/jobs/semantic-learning.js)); `POST /jobs/semantic-learning-train` startet denselben Lauf manuell. Ist bei Ablauf des Timers noch ein Lauf aktiv, wird ein Folgelauf eingeplant statt das neue Feedback zu verlieren. Kein `callAI` und kein Embedding-Call; Modell-Klasse «ohne Modell» (`NO_AI_JOB_TYPES`).
+Nach jeder Bewertung wird der Job **`semantic-learning`** mit 12 s Entprellung über die Job-Queue eingeplant ([routes/jobs/semantic-learning.js](../routes/jobs/semantic-learning.js)); `POST /jobs/semantic-learning-train` startet denselben Lauf manuell. Ist bei Ablauf des Timers noch ein Lauf aktiv, wird ein Folgelauf eingeplant statt das neue Feedback zu verlieren. Der Timer lebt nur im Speicher: beim Start plant `resumeSemanticLearning` ([lib/startup.js](../lib/startup.js)) jedes Konto neu ein, dessen Modell nicht zum Feedback passt — neuere Labels als der letzte Lauf, eine andere Labelzahl (gelöscht) oder ein aktives Modell ohne verbliebene Labels (`listStaleTrainingAccounts`). Kein `callAI` und kein Embedding-Call; Modell-Klasse «ohne Modell» (`NO_AI_JOB_TYPES`).
 
 [lib/semantic-learning/train.js](../lib/semantic-learning/train.js) trainiert eine deterministische **logistische Regression** pro Konto, Aufgabe und Modellversion:
 
-1. Mindestens **20 Labels**, davon mindestens **5 positiv und 5 negativ**.
-2. **5-fach stratifizierte Out-of-fold-Prüfung** über zeitlich geordnete Labels; danach Fit über alle Labels. Pro Aufgabe fliessen die neuesten **2’000 Labels** ein, ältere bleiben gespeichert.
-3. Die Schwelle maximiert F1 bei mindestens **90 % Präzision**. Average Precision wird bei Gleichständen score-gruppenweise und damit reihenfolgeunabhängig berechnet.
+1. Mindestens **20 Labels**, davon mindestens **5 positiv und 5 negativ**, und Labels aus mindestens **8 verschiedenen Anfragen** (`query_hash`: Suchfrage, Beat, Motiv). Treffer einer Anfrage teilen ihre Rangstruktur; aus ein, zwei Anfragen lernt das Modell diese Struktur auswendig. Status `insufficient_queries`, im Admin-Tab mit Anfragen-Zahl.
+2. **5-fache Out-of-fold-Prüfung, nach Anfrage gruppiert:** alle Labels einer Anfrage liegen im selben Fold, sonst prüfte die Validierung Treffer, deren Geschwister im Training lagen, und fiele zu optimistisch aus. Gruppen werden nach Positivanteil, dann zeitlich (kleinste ID) reihum verteilt. Redundanz hat keine echte Anfrage (eine feste Pseudo-Anfrage je Art) — dort ist jedes Paar seine eigene Gruppe und die Anfragen-Grenze entfällt. Danach Fit über alle Labels, L2 = 0,1 (24 Merkmale gegen ab 20 Labels). Pro Aufgabe fliessen die neuesten **2’000 Labels** ein, ältere bleiben gespeichert.
+3. Die Schwelle maximiert F1 bei mindestens **90 % Präzision**. Average Precision wird bei Gleichständen score-gruppenweise und damit reihenfolgeunabhängig berechnet. **Baseline je Skala:** `baseScore` ist je Trefferliste einheitlich, über Anfragen hinweg aber nicht (Reranker bei einer Anfrage ausgefallen → Cosinus statt Logit). Bei gemischten Skalen vergleicht die Baseline darum Quantile innerhalb der eigenen Skala (`baselineScores`) statt Rohwerte über beide — ein gemeinsamer Schwellwert machte sie künstlich schwach und den Modellgewinn scheinbar.
 4. Aktiv nur bei echtem Gewinn gegen die bisherige Baseline: entweder F1 mindestens +0,02 oder Average Precision +0,02 bei nicht schlechterem F1.
 5. Bei zu wenigen Daten, fehlender Präzision oder fehlendem Gewinn steht `active = 0`; die bisherigen Regeln bleiben unverändert.
 
@@ -55,14 +63,16 @@ Die Fits geben in kleinen Arbeitspaketen an den Event-Loop zurück und respektie
 
 ## Bekannte Grenzen / nächste Ausbaustufen
 
-- Feedback entsteht zunächst an **sichtbaren Kandidaten**. Das misst Fehlalarme gut, deckt aber falsch verworfene Treffer nur begrenzt ab. Eine spätere Review-Queue soll gezielt auch abgelehnte Near-Boundary-Kandidaten vorlegen; Nichtklicks bleiben trotzdem keine Negativlabels.
+- Feedback entsteht an **gezeigten Kandidaten**. Vom Gate verworfene Beat-/Motiv-Fundstellen und Redundanz-Paare bleiben einblendbar; was die festen Fachfilter (Cosinus-, Rerank-, Dominanz-Tor) vorher verwerfen, sieht der User weiterhin nicht. Eine spätere Review-Queue soll gezielt Near-Boundary-Kandidaten vorlegen; Nichtklicks bleiben trotzdem keine Negativlabels.
 - Quellen-Suche, Recherche-Links, Belegvorschläge, Figuren-/Orte-Suchen, agentische Chats und interne RAG-Kontexte sind noch nicht an das aktive Scoring angeschlossen. Für sie existiert mit `decorateSemanticHits` derselbe Integrationspunkt; ihre Labelbedeutung muss jeweils separat geprüft werden.
 - Geometrische Ergebnisse der Buchlandkarte brauchen eigene Fragen («Bruchstelle stimmt», «Echo trifft zu») und gehören nicht in das Relevanzmodell.
 - Der Trainings-Lauf wirkt auf Scans beim nächsten Lauf. Semantische Suchergebnisse und gespeicherte Redundanz-Läufe werden beim Lesen mit dem aktuellen Modell angereichert.
 
 ## Tests
 
-- [tests/unit/semantic-learning.test.mjs](../tests/unit/semantic-learning.test.mjs): Metadaten, Buchtrennung, Paaridentität, Cold Start, Training/Baseline-Gate, Gleichstände, Inferenz, Backfill, A/B-Identität, Rohlogits, Abbruch und Trainingsdeckel.
+- [tests/unit/semantic-learning.test.mjs](../tests/unit/semantic-learning.test.mjs): Metadaten, Buchtrennung, Paaridentität, Cold Start, Training/Baseline-Gate, Anfragen-Grenze und gruppierte Folds, Baseline je Skala, Cold-Start-Priorität, Nachholen nach Neustart, Gleichstände, Inferenz, Backfill, A/B-Identität, Rohlogits, Abbruch, Trainingsdeckel, ausgeblendete Beat-/Motiv-Fundstellen im Scan.
+- [tests/unit/hidden-occurrences.test.mjs](../tests/unit/hidden-occurrences.test.mjs) + [hidden-occurrences-gate.test.mjs](../tests/unit/hidden-occurrences-gate.test.mjs): ausgeblendete Fundstellen zählen in keinem Leser, Board und Motiv-Detail bekommen sie auf Wunsch; jede Leseabfrage behandelt `hidden`.
+- [tests/e2e-app/semantic-feedback.spec.js](../tests/e2e-app/semantic-feedback.spec.js): Daumen im Beat-Popover, ausgeblendete Fundstellen über das Drift-Badge aufklappen und korrigieren, Lernstand im Admin-Tab.
 - [tests/unit/plot-integrity.test.mjs](../tests/unit/plot-integrity.test.mjs): gespeichertes Beat-Feedback im echten Board-Payload.
 - [tests/unit/redundancy-feedback.test.mjs](../tests/unit/redundancy-feedback.test.mjs): negatives Feedback ignoriert bei gleichen Target-Hashes das tatsächlich geklickte Paar.
 - [tests/integration/semantic-learning.test.js](../tests/integration/semantic-learning.test.js): Route, Idempotenz, Löschen, Status, Buch-ACL, Modellschlüssel-Validierung und Scheduler-Folgelauf.

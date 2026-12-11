@@ -345,7 +345,7 @@ test('list_songs: leeres Resultat liefert hint', () => {
 
 // ── get_location_profile ────────────────────────────────────────────────────
 
-test('get_location_profile: tiefes Profil per loc_id + Name-Fallback', () => {
+test('get_location_profile: tiefes Profil per loc_id + Name-Fallback', async () => {
   const BOOK_ID = 8060;
   const CH1 = 80600;
   ctx.dbSeed.setBook({
@@ -375,7 +375,7 @@ test('get_location_profile: tiefes Profil per loc_id + Name-Fallback', () => {
   db.prepare('INSERT INTO location_figures (location_id, figure_id) VALUES (?, ?)').run(locId, figJ.lastInsertRowid);
   db.prepare('INSERT INTO scene_locations (scene_id, location_id) VALUES (?, ?)').run(scene.lastInsertRowid, locId);
 
-  const byId = bookChatTools.TOOLS.get_location_profile({ loc_id: 'loc_wald' }, { bookId: BOOK_ID, userEmail: 'alice@example.com' });
+  const byId = await bookChatTools.TOOLS.get_location_profile({ loc_id: 'loc_wald' }, { bookId: BOOK_ID, userEmail: 'alice@example.com' });
   assert.equal(byId.name, 'Dunkler Wald');
   assert.equal(byId.typ, 'natur');
   assert.equal(byId.stimmung, 'bedrohlich');
@@ -387,7 +387,7 @@ test('get_location_profile: tiefes Profil per loc_id + Name-Fallback', () => {
   assert.equal(byId.szenen[0].titel, 'Verfolgung');
   assert.equal(byId.szenen[0].chapter_id, CH1);
 
-  const byName = bookChatTools.TOOLS.get_location_profile({ name: 'dunkler' }, { bookId: BOOK_ID, userEmail: 'alice@example.com' });
+  const byName = await bookChatTools.TOOLS.get_location_profile({ name: 'dunkler' }, { bookId: BOOK_ID, userEmail: 'alice@example.com' });
   assert.equal(byName.loc_id, 'loc_wald');
 });
 
@@ -413,8 +413,8 @@ test('list_locations: Orte mit assoziierten Figuren (figure_id-Join)', () => {
   assert.equal(result.locations[0].figuren[0].name, 'König');
 });
 
-test('get_location_profile: unbekannter Ort → Fehler', () => {
-  const result = bookChatTools.TOOLS.get_location_profile(
+test('get_location_profile: unbekannter Ort → Fehler', async () => {
+  const result = await bookChatTools.TOOLS.get_location_profile(
     { loc_id: 'nope' },
     { bookId: 8060, userEmail: 'alice@example.com' }
   );

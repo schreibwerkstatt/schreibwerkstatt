@@ -342,7 +342,10 @@ export const ideenMethods = {
     const place = _activePlace(app);
     if (!place) return;
     const open = (this.ideen || []).filter(isOpenIdee);
-    if (place.pageId != null && app.currentPage?.id === place.pageId) app.currentPageIdeenOpenCount = open.length;
+    if (place.pageId != null && app.currentPage?.id === place.pageId) {
+      app.currentPageIdeenOpenCount = open.length;
+      app.currentPageIdeenHintCount = open.filter(i => i.check_hint && String(i.page_id) === String(place.pageId)).length;
+    }
     if (place.chapterId != null && app.ideenChapterId === place.chapterId) app.currentChapterIdeenOpenCount = open.length;
     if (place.pageId != null) {
       this._setTreeIdeenCount('page', place.pageId, open.filter(i => String(i.page_id) === String(place.pageId)).length);

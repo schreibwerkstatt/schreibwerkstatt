@@ -63,6 +63,8 @@ export function registerAdminUsageCard() {
     // Features-Tab
     adminUsageFeatureItems: [],
     adminUsageFeatureTotals: [],
+    // Lektorat-Qualitaet je Monat x Modell (partials/admin-usage-lektorat-quality.html)
+    adminUsageLektoratQuality: [],
 
     // Verhalten-Tab (GET /admin/usage/behavior, docs/usage-events.md)
     adminUsageBehavior: null,

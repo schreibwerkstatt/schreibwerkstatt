@@ -16,6 +16,7 @@ const { itemTitle: getResearchItemTitle } = require('../../../db/research-items'
 const contentStore = require('../../../lib/content-store');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
 const { countChangedSince } = require('../../../db/semantic-chunks');
+const { parseDateRange, entryDate, entryInRange } = require('../rueckblick-dates');
 
 // Obergrenzen schützen das Token-Budget gegen ausufernde Tool-Calls. Skaliert mit
 // MODEL_CONTEXT, damit User mit grösserem Kontextfenster reichere Tool-Antworten
@@ -48,8 +49,8 @@ function resultCapFor(ctx) {
 }
 
 /**
- * Titel einer semantisch getroffenen Entität (page/scene/figure/location/fact/
- * research). Geteilt von `search_similar` (tools-similar.js) und den Erst-Kontext-/
+ * Titel einer semantisch getroffenen Entität (page/summary/scene/figure/location/
+ * fact/research). Geteilt von `search_similar` (tools-similar.js) und den Erst-Kontext-/
  * RAG-Blöcken der Chats (routes/jobs/chat/book-chat-retrieval.js) — alle lösen
  * dieselben Kinds des Embedding-Index auf. Rückgabe null = Entität gelöscht (Chunk
  * noch im Index) oder unbekanntes Kind.
@@ -63,7 +64,8 @@ function resultCapFor(ctx) {
 function resolveEntityTitle(kind, entityId, opts = {}) {
   const scoped = Object.prototype.hasOwnProperty.call(opts, 'userEmail');
   const user = opts.userEmail ?? null;
-  if (kind === 'page')   return pageTitle(entityId)?.title ?? null;
+  // Inhaltsangabe: Entität = page_id des Abschnitts, Titel = Abschnittstitel.
+  if (kind === 'page' || kind === 'summary') return pageTitle(entityId)?.title ?? null;
   if (kind === 'scene')  return (scoped ? getSceneTitleForUser(entityId, user) : getSceneTitle(entityId)) ?? null;
   if (kind === 'figure') return (scoped ? getFigureNameForUser(entityId, user) : getFigureName(entityId)) ?? null;
   const scope = scoped ? { userEmail: user } : {};
@@ -353,6 +355,35 @@ function assertScope(ctx, { chapterId = null, pageId = null } = {}) {
   return null;
 }
 
+/** Datumsfilter `zeitraum` der Text-Werkzeuge (Tagebuch: Abschnittsnamen sind
+ *  Daten). Datiert wird über `entryDate` — dieselbe Funktion wie Rückblick und
+ *  Kalender, kein zweiter Parser. Ergebnis:
+ *   - `null`: kein Filter gesetzt
+ *   - `{ error, errorKey }`: ungültige Form oder das Buch hat keine datierten
+ *     Abschnitte — still leer wäre ein Befund («nichts passiert»), den es nicht gibt
+ *   - `{ pageIds: Set, range, dated }`: Abschnitte im Bereich (kann leer sein). */
+function zeitraumFilter(ctx, zeitraum) {
+  if (zeitraum == null || String(zeitraum).trim() === '') return null;
+  const range = parseDateRange(zeitraum);
+  if (!range) {
+    return { error: `Ungültiger zeitraum «${zeitraum}» — erwartet 2005, 2005-03, 2005-03-14 oder 2005-03..2005-06.`,
+      errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'zeitraum' } };
+  }
+  const pageIds = new Set();
+  let dated = 0;
+  for (const p of listPageNamesForBook(ctx.bookId)) {
+    const ed = entryDate(p.page_name);
+    if (!ed) continue;
+    dated++;
+    if (entryInRange(ed, range)) pageIds.add(p.page_id);
+  }
+  if (!dated) {
+    return { error: 'Die Abschnittsnamen dieses Buchs tragen kein Datum — zeitraum filtert nur datierte Abschnitte (Tagebuch).',
+      errorKey: 'chat.toolError.noDatedPages' };
+  }
+  return { pageIds, range, dated };
+}
+
 /** Lookup einer Figur per fig_id (exakt) oder figur_name (LIKE + Exact-Match-Bonus). */
 function _findFigure(input, ctx) {
   const userEmail = ctx.userEmail || null;
@@ -388,6 +419,7 @@ module.exports = {
   findByName,
   ambiguousNameError,
   assertScope,
+  zeitraumFilter,
   MAX_RESULT_CHARS,
   MAX_CHARS_PER_PAGE,
   DEFAULT_CHARS_PER_PAGE,

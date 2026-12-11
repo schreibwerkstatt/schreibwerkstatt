@@ -100,11 +100,21 @@
         </div>
         <div x-show="ideenCheckResult" class="card-status" x-text="ideenCheckResult"></div>
         <template x-for="idee in offeneIdeen()" :key="idee.id">
-          <div class="idee-item" :class="{'idee-item--moving': movingId === idee.id}" :data-idee-id="idee.id"
+          <div class="idee-item hover-reveal-host" :class="{'idee-item--moving': movingId === idee.id}" :data-idee-id="idee.id"
                @contextmenu="if (!busy && editingId !== idee.id && movingId !== idee.id) openMenu($event, idee)" x-long-press>
             <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
                  x-text="statusLabel(ideeStatus(idee))"></div>
             <div class="idee-menu" x-show="editingId !== idee.id && movingId !== idee.id">
+              <!-- Häufigste Aktion als Abkürzung (Hover-Reveal, DESIGN.md
+                   «Werkstatt-Bedienvertrag»): abhaken mit einem Klick statt
+                   ⋯ → «Erledigt». Gleicher Schreibpfad wie das Menü. -->
+              <button type="button"
+                class="icon-btn icon-btn--ghost hover-reveal idee-done-btn"
+                x-show="statuses().includes('erledigt')"
+                @click="setIdeeStatus(idee, 'erledigt')"
+                :disabled="busy"
+                :data-tip="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"
+                :aria-label="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
               <button type="button"
                 class="icon-btn icon-btn--ghost"
                 @click="openMenu($event, idee)"

@@ -55,6 +55,46 @@ function matchesZeitraum(ed, z) {
   return true;
 }
 
+// Erster und letzter Tag eines Datums der Form 'YYYY', 'YYYY-MM' oder 'YYYY-MM-DD'
+// (letzter Monatstag ohne Kalenderrechnung: '31' genügt für den Stringvergleich).
+function _isoSpan(s) {
+  const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(s);
+  if (!m) return null;
+  const [, y, mo, d] = m;
+  if (mo && (+mo < 1 || +mo > 12)) return null;
+  if (d && (+d < 1 || +d > 31)) return null;
+  if (d) return [`${y}-${mo}-${d}`, `${y}-${mo}-${d}`];
+  if (mo) return [`${y}-${mo}-01`, `${y}-${mo}-31`];
+  return [`${y}-01-01`, `${y}-12-31`];
+}
+
+// Datumsbereich der Chat-Werkzeuge: 'YYYY', 'YYYY-MM', 'YYYY-MM-DD' oder zwei
+// davon mit '..' ('2005-03..2005-06'; eine offene Seite '2005..' / '..2005-06'
+// ist erlaubt). → { from, to } als ISO-Tage (inklusive) oder null bei ungültig.
+function parseDateRange(input) {
+  const s = String(input == null ? '' : input).trim();
+  if (!s) return null;
+  if (!s.includes('..')) {
+    const span = _isoSpan(s);
+    return span ? { from: span[0], to: span[1] } : null;
+  }
+  const [a, b] = s.split('..').map(x => x.trim());
+  const sa = a ? _isoSpan(a) : ['0000-01-01', '0000-01-01'];
+  const sb = b ? _isoSpan(b) : ['9999-12-31', '9999-12-31'];
+  if (!sa || !sb || (!a && !b)) return null;
+  if (sa[0] > sb[1]) return null;
+  return { from: sa[0], to: sb[1] };
+}
+
+// Überschneidet ein datierter Eintrag (entryDate) den Bereich? Ein Eintrag, der
+// nur auf den Monat oder das Jahr datiert ist, gilt für dessen ganze Spanne.
+function entryInRange(ed, range) {
+  if (!ed || !range) return false;
+  const span = _isoSpan(ed.iso);
+  if (!span) return false;
+  return span[0] <= range.to && span[1] >= range.from;
+}
+
 // Vorangegangener Zeitraum: Monats-Rückblick → Vor-Monat (Januar → Dezember des
 // Vorjahres), Jahres-Rückblick → Vorjahr. Liefert denselben String-Typ wie der
 // Input ('YYYY-MM' bzw. 'YYYY') oder null bei ungültigem Input.
@@ -193,4 +233,4 @@ function verifyRueckblickBelege(result, entries) {
   };
 }
 
-module.exports = { parseZeitraum, entryDate, matchesZeitraum, previousZeitraum, buildRueckblickCoverage, rueckblickStale, verifyRueckblickBelege };
+module.exports = { parseZeitraum, entryDate, matchesZeitraum, parseDateRange, entryInRange, previousZeitraum, buildRueckblickCoverage, rueckblickStale, verifyRueckblickBelege };

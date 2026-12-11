@@ -124,7 +124,7 @@ export const WORLD_TOOLS = [
   },
   {
     name: 'get_location_profile',
-    description: 'Profil eines Orts: Stammdaten (Typ, Beschreibung, Stimmung, erste Erwähnung), alle Kapitel mit Häufigkeit, last_chapter, zugehörige Figuren und alle Szenen dort (Titel, Wertung, Kapitel/Abschnitt). Für «erzähl mir alles über den Wald», «welche Szenen spielen im Schloss?», «wer war je am Hafen?». Auswahl per loc_id oder name.',
+    description: 'Profil eines Orts: Stammdaten (Typ, Beschreibung, Stimmung, erste Erwähnung), Kapitel mit Häufigkeit, Figuren, Szenen dort (Titel, Wertung, Kapitel/Abschnitt) und `abschnitte` [{page_id, page_name, count}], die den Namen nennen (Lesereihenfolge). Für «alles über den Wald», «wo kommt der Hafen vor?». Auswahl per loc_id oder name.',
     input_schema: {
       type: 'object',
       properties: {
@@ -136,7 +136,7 @@ export const WORLD_TOOLS = [
   },
   {
     name: 'list_world_facts',
-    description: 'Etablierte Welt-Fakten des Buchs (deklaratives Buch-Wissen aus der Komplettanalyse): Regeln, Geografie, Daten, feste Aussagen. Pro Fakt kategorie, subjekt, fakt-Text und Kapitel; real_widerlegt=true heisst, der Faktencheck hat die Aussage per Quelle als real falsch belegt — sie bleibt eine Buchaussage, keine reale Tatsache. Für «welche Regeln gelten?», «wie funktioniert die Magie?», «was ist über X etabliert?».',
+    description: 'Etablierte Welt-Fakten des Buchs (aus der Komplettanalyse): Regeln, Geografie, Daten, feste Aussagen. Pro Fakt kategorie, subjekt, fakt, Kapitel und, wo bekannt, der Abschnitt (page_id, page_name); real_widerlegt=true = per Quelle als real falsch belegt, bleibt aber Buchaussage. Für «welche Regeln gelten?», «was ist über X etabliert?».',
     input_schema: {
       type: 'object',
       properties: {

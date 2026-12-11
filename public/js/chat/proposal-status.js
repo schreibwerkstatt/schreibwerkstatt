@@ -202,7 +202,10 @@ export function makeProposalApplyMethods(cfg) {
         if (written && cfg.afterApply) await cfg.afterApply.call(this, p, writtenId);
         if (r.ok) { if (!r.already) trackChatProposal(cfg.chat, 'applied', p.type); return; }
         const err = proposalApplyError(r, { applyKey: cfg.applyKey, statusKey: cfg.statusKey });
-        if (err) p._error = err;
+        if (err) {
+          p._error = err;
+          trackChatProposal(cfg.chat, 'failed', p.type, 1, { reason: r.phase === 'write' ? 'error' : 'status' });
+        }
       } finally {
         this.busy = false;
         p._applying = false;

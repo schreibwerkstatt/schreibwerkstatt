@@ -52,7 +52,7 @@ const WERK_TABLES = [
   'chapter_narrative_themes', 'book_exposes', 'figure_ages', 'figure_age_belege',
   'figure_age_scans', 'redundancy_runs', 'world_facts_scan', 'source_detect_runs',
   'page_structure_checks', 'werkstatt_runs', 'plot_brainstorm_runs', 'plot_consistency_runs',
-  'motif_brainstorm_runs', 'motif_consistency_runs', 'tagebuch_rueckblicke',
+  'motif_brainstorm_runs', 'motif_consistency_runs', 'tagebuch_rueckblicke', 'page_summaries',
   'research_item_findings', 'motif_occurrences', 'plot_beat_occurrences',
   'draft_figure_occurrences', 'finetune_exports', 'finetune_export_files',
   // Chat-Bilder (hängen am Chat-Block)

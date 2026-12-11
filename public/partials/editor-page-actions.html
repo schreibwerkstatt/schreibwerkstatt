@@ -82,13 +82,15 @@
                         :data-tip="t('editor.btn.moreActions')" :aria-label="t('editor.btn.moreActions')">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
                 </button>
-                <span class="icon-btn-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount" :data-tip="t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
+                <span class="icon-btn-badge" :class="{ 'icon-btn-badge--ok': currentPageIdeenHintCount > 0 }" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"
+                      :data-tip="currentPageIdeenHintCount > 0 ? t('ideen.openCountTitle', { n: currentPageIdeenOpenCount }) + ' · ' + tn('ideen.check.hintCount', currentPageIdeenHintCount) : t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
               </span>
               <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
                 <button :aria-checked="showIdeenCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showIdeenCard }" role="menuitemcheckbox" @click="toggleIdeenCard()">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
                   <span x-text="t('ideen.title')"></span>
                   <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
+                  <span class="badge badge-ok" x-show="currentPageIdeenHintCount > 0" x-text="tn('ideen.check.hintCount', currentPageIdeenHintCount)"></span>
                 </button>
                 <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="currentPageRechercheCount > 0" @click="openRechercheForPage(currentPage?.id)">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>

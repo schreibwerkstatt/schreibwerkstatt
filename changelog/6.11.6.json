@@ -1,0 +1,56 @@
+{
+  "version": "6.11.6",
+  "date": "2026-12-11",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Such-Karte, Modus «Bedeutung»: Mit «Inhaltsangaben erstellen» fasst die KI jeden Abschnitt in wenigen Sätzen zusammen, danach jede Nacht die neuen und geänderten. Der Buch-Chat überblickt so grosse Bücher, und die Suche findet auch umschriebenes Geschehen.",
+      "en": "Search card, “Meaning” mode: “Create summaries” has the AI sum up each section in a few sentences, then new and changed ones every night. The book chat can then survey large books, and search also finds events the text only paraphrases."
+    },
+    {
+      "kind": "neu",
+      "de": "Abschnitts-Chat: Einen Textvorschlag kannst du jetzt vor dem Übernehmen mit «Bearbeiten» anpassen. So übernimmst du nur die Formulierung, die du wirklich willst.",
+      "en": "Section chat: you can now adjust a text suggestion with “Edit” before applying it. That way you only take over the wording you actually want."
+    },
+    {
+      "kind": "neu",
+      "de": "Ideen-Karte: Jede offene Idee hat neben dem ⋯-Knopf einen Haken, mit dem du sie in einem Klick als erledigt markierst.",
+      "en": "Ideas card: every open idea now has a check mark next to the ⋯ button, so you can mark it done with one click."
+    },
+    {
+      "kind": "neu",
+      "de": "Plot-Werkstatt und Motiv-Werkstatt: Fundstellen, die dein Lernmodell verworfen hat, stehen eingeklappt unter den Belegen. Mit 👍 korrigierst du eine falsche Ablehnung.",
+      "en": "Plot workshop and motif workshop: passages your learning model rejected are listed collapsed below the evidence. Use 👍 to correct a wrong rejection."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Er kann jetzt gezielt in einem Zeitraum suchen, etwa «März 2005» in einem Tagebuch, und kennt deine Rückblicke dazu. Zu einem Schauplatz nennt er auch die Abschnitte, in denen er vorkommt.",
+      "en": "Book chat: it can now search within a period, such as “March 2005” in a diary, and knows your reviews for it. For a location it also names the sections where it appears."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen: Scheinen Ideen eines Abschnitts erledigt, färbt sich die Plakette am ⋯-Knopf des Abschnitts grün und das Menü nennt die Zahl, auch ohne offene Ideen-Karte.",
+      "en": "Ideas: when ideas of a section seem done, the badge on the section's ⋯ button turns green and the menu shows the count, even with the ideas card closed."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Offline gehaltene Bücher gleichen sich bei wackligem Netz nicht mehr ständig neu ab. Das schont Akku und Datenvolumen.",
+      "en": "Books kept offline no longer re-sync constantly on a shaky connection. That saves battery and data."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Die nächtliche Auswertung lässt unveränderte Bücher jetzt ganz aus. Das spart Rechenzeit, und ruhende Bücher erscheinen nicht mehr als aktiv.",
+      "en": "The nightly analysis now skips unchanged books entirely. That saves processing time, and idle books no longer show up as active."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Admin, Nutzung: Der Reiter «Funktionen» zeigt je Monat, Modell und Person, wie viele Lektorat-Vorschläge stehen gelassen wurden. Der Reiter «Verhalten» zählt bearbeitete und gescheiterte Chat-Übernahmen.",
+      "en": "Admin, usage: the “Features” tab shows per month, model and person how many proofreading suggestions were left unapplied. The “Behavior” tab counts edited and failed chat applies."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lernmodell für Treffer-Bewertungen: Es wird erst aktiv, wenn du Treffer aus genug verschiedenen Suchen bewertet hast, und lernt nach einem Neustart weiter. Die Admin-Ansicht zeigt den Stand.",
+      "en": "Learning model for hit ratings: it only activates once you have rated hits from enough different searches, and keeps learning after a restart. The admin view shows its status."
+    }
+  ]
+}

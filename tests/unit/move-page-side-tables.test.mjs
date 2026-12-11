@@ -41,6 +41,9 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   db.prepare("INSERT INTO page_textsorte (page_id, book_id, textsorte) VALUES (?, ?, 'bericht')").run(pid, SRC);
   db.prepare("INSERT INTO page_structure_checks (page_id, book_id, textsorte, result_json) VALUES (?, ?, 'bericht', '{}')").run(pid, SRC);
   db.prepare('INSERT INTO user_page_usage (user_email, page_id, book_id, last_used) VALUES (?, ?, ?, 1)').run('alice@x.ch', pid, SRC);
+  db.prepare("INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model) VALUES (?, ?, 'sig', 'Inhalt', 'm')").run(pid, SRC);
+  // Index-Zeile der Inhaltsangabe: haengt an summary_page_id, nicht an page_id.
+  db.prepare("INSERT INTO semantic_chunks (kind, summary_page_id, book_id, chunk_ix, content_hash, model, dim, vector, text, created_at) VALUES ('summary', ?, ?, 0, 'h', 'm', 1, x'00000000', 'Inhalt', ?)").run(pid, SRC, now);
 
   // Buchwelt der Quelle.
   const motif = db.prepare("INSERT INTO motifs (book_id, user_email, name) VALUES (?, 'alice@x.ch', 'M')").run(SRC).lastInsertRowid;
@@ -66,9 +69,10 @@ test('movePage: seitengebundene Tabellen ziehen mit bzw. werden gekappt', async 
   await contentStore.movePage(pid, { targetBookId: DST });
 
   for (const t of ['page_headline', 'page_headline_variants', 'page_editorial_status', 'page_textsorte',
-    'page_structure_checks', 'user_page_usage']) {
+    'page_structure_checks', 'user_page_usage', 'page_summaries']) {
     assert.equal(db.prepare(`SELECT book_id FROM ${t} WHERE page_id = ?`).get(pid).book_id, DST, t);
   }
+  assert.equal(db.prepare('SELECT book_id FROM semantic_chunks WHERE summary_page_id = ?').get(pid).book_id, DST, 'Index-Zeile der Inhaltsangabe zieht mit');
   for (const t of ['motif_occurrences', 'research_item_findings', 'draft_figure_occurrences']) {
     assert.equal(n(`SELECT COUNT(*) AS n FROM ${t} WHERE page_id = ?`, pid), 0, t);
   }

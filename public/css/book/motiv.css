@@ -230,6 +230,8 @@
 
 /* ── Fundstellen (Ist) ────────────────────────────────────────────────── */
 .motiv-occ-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
+/* Vom Lernmodell ausgeblendete Fundstellen: eingeklappt unter den Kapitelgruppen. */
+.motiv-occ-hidden { margin-top: var(--space-xs); }
 /* Zeile mit Bewertung: der Rahmen sitzt am Wrap, die Meta-Zeile (Badges +
    Daumen) liegt ausserhalb des Sprung-Buttons (kein Button im Button). Der
    Button spannt per ::after über die ganze Zeile, damit sie überall klickbar

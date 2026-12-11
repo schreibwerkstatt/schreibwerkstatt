@@ -126,9 +126,15 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
       if (promote && h.rerankScore != null
         && ((rerankFloor > 0 && h.rerankScore < rerankFloor) || ambiguous)) continue;
       // Zusätzliches kontospezifisches Gate NACH den Fachfiltern. Ein positiv
-      // bewerteter Treffer ist nur vor diesem Modellfilter geschützt.
-      if (h.learningAccepted === false && h.feedback?.label !== 1) continue;
-      found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)));
+      // bewerteter Treffer ist nur vor diesem Modellfilter geschützt. Verworfen
+      // heisst ausgeblendet, nicht weg: die Fundstelle wird gespeichert, zählt
+      // nie als Beleg und bleibt im Popover korrigierbar — sonst sähe das Modell
+      // seine falsch Negativen nie.
+      const hidden = h.learningAccepted === false && h.feedback?.label !== 1;
+      found.set(_occKey(h.kind, h.entity_id), {
+        ..._toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)),
+        ...(hidden ? { hidden: true } : {}),
+      });
     }
   } else {
     if (promote) return []; // Promotion nur mit Semantik — FTS-Titel-Treffer zu schwach.
@@ -191,7 +197,7 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
     }
     updateJob(jobId, { statusText: 'job.phase.beatAnchor', statusParams: { done: 0, total: beats.length }, progress: 5 });
 
-    let totalOcc = 0;
+    let totalOcc = 0, totalHidden = 0;
     let failed = 0;
     const snippetFor = makeLiveSnippets(bookId);
     for (let i = 0; i < beats.length; i++) {
@@ -215,14 +221,17 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
         continue;
       }
       // false = Beat während des Laufs gelöscht → nichts zu schreiben.
-      if (plotDb.replaceBeatOccurrences(beat.id, bookId, rows)) totalOcc += rows.length;
+      if (plotDb.replaceBeatOccurrences(beat.id, bookId, rows)) {
+        totalOcc += rows.filter(r => !r.hidden).length;
+        totalHidden += rows.filter(r => r.hidden).length;
+      }
       updateJob(jobId, {
         statusText: 'job.phase.beatAnchor', statusParams: { done: i + 1, total: beats.length },
         progress: 5 + Math.round(((i + 1) / Math.max(beats.length, 1)) * 90),
       });
     }
 
-    log.info(`Beat-Anchor ${bookId}: ${beats.length} Beats, ${totalOcc} Fundstellen, ${failed} fehlgeschlagen (semantisch=${useSemantic}).`);
+    log.info(`Beat-Anchor ${bookId}: ${beats.length} Beats, ${totalOcc} Fundstellen, ${totalHidden} vom Lernmodell ausgeblendet, ${failed} fehlgeschlagen (semantisch=${useSemantic}).`);
     // Kein Beat durchgekommen → Fehler statt `done`: ein `done`-Lauf zählt als
     // „verankert" (beatAnchorLastRun), obwohl nichts gesucht wurde.
     if (beats.length && failed === beats.length) throw i18nError('job.error.anchorSearchDown');

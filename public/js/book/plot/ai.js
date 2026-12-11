@@ -432,7 +432,7 @@ export const aiMethods = {
   // overflow/transform-Scrollcontainer, in dem ein verankertes Popover geclippt
   // würde → JS-positioniert aus dem Trigger-Rect (Pattern wie das Strang-Menü).
   openBeatOccPopover(ev, beat) {
-    if (!beat || !(beat.occ_top || []).length) return;
+    if (!beat || !((beat.occ_top || []).length || (beat.occ_hidden || []).length)) return;
     if (this.beatOccPopoverBeatId === beat.id) { this.closeBeatOccPopover(); return; }
     // Hover-Tooltip des Anker-Badges wegblenden — er hinge sonst über dem Popover.
     window.dispatchEvent(new CustomEvent(EVT.TOOLTIP_HIDE));
@@ -447,6 +447,14 @@ export const aiMethods = {
       const pos = refinePopoverPos(this.$refs.occPopover, this._occTriggerRect);
       if (pos) this.beatOccPopoverPos = pos;
     });
+  },
+
+  // Inhalt gewachsen (ausgeblendete Fundstellen aufgeklappt): neu messen, sonst
+  // ragt das Popover aus dem Bild und das Hinscrollen schliesst es (attachDismiss).
+  refineBeatOccPopover() {
+    if (this.beatOccPopoverBeatId == null) return;
+    const pos = refinePopoverPos(this.$refs.occPopover, this._occTriggerRect);
+    if (pos) this.beatOccPopoverPos = pos;
   },
 
   closeBeatOccPopover() {

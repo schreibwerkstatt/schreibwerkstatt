@@ -74,7 +74,9 @@ async function runSemanticLearningJob(jobId, bookId, userEmail, modelKey, backfi
       }
       const rows = learningDb.listTrainingRows(userEmail, task, modelKey);
       const signal = jobAbortControllers.get(jobId)?.signal;
-      const model = await trainSemanticModel(rows, { signal });
+      // Redundanz hat keine echte Anfrage (eine feste Pseudo-Anfrage je Art):
+      // dort ist jedes Paar seine eigene Validierungsgruppe.
+      const model = await trainSemanticModel(rows, { signal, groupByQuery: task !== 'redundancy' });
       learningDb.saveModel({ userEmail, task, modelKey, ...model });
       results.push({ task, active: model.active, labels: rows.length, metrics: model.metrics });
     }
@@ -120,6 +122,22 @@ function scheduleSemanticLearning(userEmail, modelKey, bookId, delayMs = TRAIN_D
   arm();
 }
 
+// Nach einem Neustart ist der Entprell-Timer weg: Konten, deren Modell nicht zum
+// gespeicherten Feedback passt, werden einmal neu eingeplant. Ohne Buch-ID —
+// Dismissals schreibt die Redundanz-Route ohnehin direkt als Label.
+function resumeSemanticLearning() {
+  try {
+    const modelKey = currentModelKey();
+    const users = learningDb.listStaleTrainingAccounts(modelKey);
+    for (const userEmail of users) scheduleSemanticLearning(userEmail, modelKey, null);
+    if (users.length) logger.info(`[semantic-learning] Startup: ${users.length} Konto/Konten nach Neustart neu eingeplant.`);
+    return users.length;
+  } catch (e) {
+    logger.warn(`[semantic-learning] Startup-Nachholen fehlgeschlagen: ${e.message}`);
+    return 0;
+  }
+}
+
 function _clearSemanticLearningTimers() {
   for (const entry of _timers.values()) clearTimeout(entry.timer);
   _timers.clear();
@@ -134,6 +152,6 @@ semanticLearningRouter.post('/semantic-learning-train', jsonBody, (req, res) => 
 });
 
 module.exports = {
-  semanticLearningRouter, runSemanticLearningJob, scheduleSemanticLearning,
+  semanticLearningRouter, runSemanticLearningJob, scheduleSemanticLearning, resumeSemanticLearning,
   _clearSemanticLearningTimers, _backfillRedundancyDismissals,
 };

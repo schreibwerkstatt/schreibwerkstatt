@@ -373,6 +373,12 @@ export {
 } from './prompts/autorenprofil.js';
 
 export {
+  buildInhaltsangabePrompt,
+  SCHEMA_INHALTSANGABE,
+  INHALTSANGABE_MAX_WORDS,
+} from './prompts/inhaltsangabe.js';
+
+export {
   buildRueckblickPrompt,
   buildRueckblickReducePrompt,
   SCHEMA_RUECKBLICK,

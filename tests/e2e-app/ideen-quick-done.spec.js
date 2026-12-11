@@ -1,0 +1,89 @@
+// Ideen-Karte gegen die ECHTE App: eine offene Idee wird mit einem Klick auf den
+// Haken neben dem ⋯-Knopf erledigt (Hover-Reveal, gleicher Schreibpfad wie das
+// Menü), und ein Hinweis des Erledigt-Checks steht schon ohne offene Karte an
+// der Plakette des ⋯-Knopfs im Editor-Kopf.
+const { test, expect } = require('../e2e/_helpers/fixtures');
+const { bootApp, selectSeededBook } = require('./_helpers/app');
+
+let created = [];
+
+test.afterEach(async ({ page }) => {
+  for (const id of created) await page.evaluate((i) => fetch(`/ideen/${i}`, { method: 'DELETE' }), id);
+  created = [];
+});
+
+async function seedIdeen(page, bookId, contents) {
+  return page.evaluate(async ({ id, contents }) => {
+    const tree = await fetch(`/content/books/${id}/tree`).then(r => r.json());
+    const pageId = tree.chapters[0].pages[0].id;
+    const ids = [];
+    for (const content of contents) {
+      const row = await fetch('/ideen', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ book_id: id, page_id: pageId, content }),
+      }).then(r => r.json());
+      ids.push(row.id);
+    }
+    return { pageId, ids };
+  }, { id: bookId, contents });
+}
+
+test('ideen: Haken an der Zeile erledigt die Idee mit einem Klick', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { pageId, ids } = await seedIdeen(page, bookId, ['Brief erwähnen']);
+  created = ids;
+
+  await page.evaluate(async (pid) => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages.find(p => p.id === pid));
+  }, pageId);
+  await page.evaluate(() => window.__app.toggleIdeenCard());
+  const item = page.locator(`#ideen-card [data-idee-id="${ids[0]}"]`);
+  await expect(item).toBeVisible();
+
+  const done = item.locator('.idee-done-btn');
+  await item.hover();
+  await done.click();
+  await expect.poll(() => page.evaluate(async ({ pid, id }) => {
+    const rows = await fetch(`/ideen?page_id=${pid}`, { cache: 'no-store' }).then(r => r.json());
+    return rows.find(i => i.id === id)?.status;
+  }, { pid: pageId, id: ids[0] })).toBe('erledigt');
+  // Erledigt: kein Haken mehr (die Zeile steht unter dem Strich ohne Abkürzung).
+  await expect(page.locator(`#ideen-card [data-idee-id="${ids[0]}"] .idee-done-btn`)).toHaveCount(0);
+});
+
+test('ideen: Hinweis des Erledigt-Checks färbt die Plakette am ⋯-Knopf und steht im Menü', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  // Frühere Specs im selben Shard können offene Ideen am ersten Abschnitt
+  // liegen lassen: die Plakette zählt sie mit, also gegen den Ausgangsstand prüfen.
+  // Zählung wie badges.js: offene Ideen des Abschnitts, beim Einabschnitts-Kapitel
+  // plus die des Kapitels. Den Abschnitt dafür NICHT öffnen — eine zweite Auswahl
+  // desselben Abschnitts lädt die Plakette nicht neu.
+  const before = await page.evaluate(async (id) => {
+    const { isOpenIdee, ideenPlace } = await import('/js/book/ideen-shared.js');
+    const tree = await fetch(`/content/books/${id}/tree`).then(r => r.json());
+    const pid = tree.chapters[0].pages[0].id;
+    const chapterId = ideenPlace(window.Alpine.store('nav').tree, { kind: 'page', id: pid })?.chapterId ?? null;
+    const open = async (q) => (await fetch(`/ideen?${q}`, { cache: 'no-store' }).then(r => r.json())).filter(isOpenIdee).length;
+    return (await open(`page_id=${pid}`)) + (chapterId ? await open(`chapter_id=${chapterId}`) : 0);
+  }, bookId);
+  const { pageId, ids } = await seedIdeen(page, bookId, ['Hund einführen', 'Ofen beschreiben']);
+  created = ids;
+  // Hinweis direkt über die Antwort der Ideen-Route einspielen: der Check-Job
+  // bräuchte einen KI-Provider. Geprüft wird die Anzeige, nicht der Job.
+  await page.route(/\/ideen\?page_id=\d+$/, async (route) => {
+    const res = await route.fetch();
+    const rows = await res.json();
+    for (const r of rows) if (r.id === ids[0]) r.check_hint = { beleg: 'Der Hund', page_id: pageId, page_name: 'x', begruendung: '' };
+    await route.fulfill({ response: res, json: rows });
+  });
+
+  await page.evaluate(async (pid) => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages.find(p => p.id === pid));
+  }, pageId);
+  await page.waitForFunction(() => window.__app.currentPageIdeenHintCount === 1);
+  const badge = page.locator('#editor-card .icon-btn-badge--ok');
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText(String(before + 2));
+});

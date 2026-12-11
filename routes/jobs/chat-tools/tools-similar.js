@@ -8,8 +8,8 @@ const contentStore = require('../../../lib/content-store');
 const { htmlToPlainText } = require('../../../lib/html-text');
 const embed = require('../../../lib/embed');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
-const { _truncateResult, resolveEntityTitle, semanticIndexStatus, indexIncompleteFields, relevanceFields, clampInt } = require('./shared');
-const { getPageWithChapter } = require('../../../db/book-chat/text');
+const { _truncateResult, resolveEntityTitle, semanticIndexStatus, indexIncompleteFields, relevanceFields, clampInt, assertScope, zeitraumFilter } = require('./shared');
+const { getPageWithChapter, listPageIdsInChapter } = require('../../../db/book-chat/text');
 
 // Snippet-Länge pro Treffer. Ein Chunk ist ~1500 Zeichen (lib/embed-chunk.js#CHUNK_CHARS).
 // Bewusst gross: ein zu kurzes Snippet ist nur ein Zeiger, nach dem das Modell die
@@ -21,9 +21,14 @@ const SIMILAR_SNIPPET_MAX_CHARS = 1500;
 const { centeredSnippet } = require('../../../lib/snippet-window');
 
 // Buch-Kinds (Default) + Recherche-Material (nur auf ausdrücklichen Wunsch: Fremd-
-// text aus Quellen/Notizen, keine Aussage des Buchs).
-const BOOK_KINDS = ['page', 'scene', 'figure', 'location', 'fact'];
+// text aus Quellen/Notizen, keine Aussage des Buchs). `summary` = Inhaltsangabe eines
+// Abschnitts (page_summaries): findet ein Geschehen auch, wenn der Text es nur
+// umschreibt; Entitäts-ID = page_id.
+const BOOK_KINDS = ['page', 'summary', 'scene', 'figure', 'location', 'fact'];
 const ALLOWED_KINDS = [...BOOK_KINDS, 'research'];
+// Treffertypen, die an einem Abschnitt hängen — nur sie lassen sich nach Kapitel
+// oder Datum filtern (Entitäts-ID = page_id).
+const PLACED_KINDS = ['page', 'summary'];
 
 // centeredSnippet: Fenster um den Satz mit den meisten Anfrage-Wörtern —
 // geteilt mit der Such-Karte und dem klassischen Buch-Chat (lib/snippet-window.js).
@@ -74,6 +79,30 @@ async function tool_search_similar(input, ctx) {
   if (!kinds.length) return { error: `kinds: erlaubt sind ${ALLOWED_KINDS.join(', ')}.`, errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'kinds' } };
   const topK = clampInt(input.limit, 20, 1, 50);
 
+  // Stellen-Filter (Kapitel samt Unterkapiteln, Datumsbereich): nur Abschnitte und
+  // deren Inhaltsangaben tragen eine Stelle — Figuren, Orte und Fakten fallen dann
+  // weg. Gefiltert wird vor dem topK-Schnitt (restrictTo), sonst blieben aus einem
+  // kleinen Kapitel nur die Treffer übrig, die es buchweit unter die Besten schaffen.
+  const chapterId = Number.isInteger(input.chapter_id) ? input.chapter_id : null;
+  const scopeErr = assertScope(ctx, { chapterId });
+  if (scopeErr) return scopeErr;
+  const zf = zeitraumFilter(ctx, input.zeitraum);
+  if (zf?.error) return zf;
+  let restrictTo = null;
+  let filteredKinds = kinds;
+  if (chapterId != null || zf) {
+    let ids = chapterId != null ? listPageIdsInChapter(ctx.bookId, chapterId) : null;
+    if (zf) ids = (ids || [...zf.pageIds]).filter(id => zf.pageIds.has(id));
+    filteredKinds = kinds.filter(k => PLACED_KINDS.includes(k));
+    if (!filteredKinds.length) filteredKinds = ['page'];
+    if (!ids.length) {
+      return { query, count: 0, results: [], hint: zf
+        ? 'Kein datierter Abschnitt in diesem Zeitraum (im Kapitel) — es gibt keinen Eintrag dazu.'
+        : 'Das Kapitel hat keine Abschnitte.' };
+    }
+    restrictTo = Object.fromEntries(filteredKinds.map(k => [k, ids]));
+  }
+
   // Volle Qualitäts-Pipeline (Retrieval → Hybrid-Fusion → Reranking), damit der
   // agentische Chat dieselben scharfen Treffer bekommt wie die Such-Karte — inkl.
   // mehrerer getrennter Passagen je Abschnitt (ein Kapitel am Stück hätte sonst nur
@@ -83,8 +112,8 @@ async function tool_search_similar(input, ctx) {
   let raw;
   try {
     raw = await semanticRetrieval.semanticQuery(ctx.bookId, query, {
-      kinds, topK, signal: ctx.jobSignal, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY,
-      user: ctx.userEmail ?? null,
+      kinds: filteredKinds, topK, signal: ctx.jobSignal, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY,
+      user: ctx.userEmail ?? null, restrictTo,
     });
   }
   catch (e) {
@@ -94,7 +123,7 @@ async function tool_search_similar(input, ctx) {
   // Index-Stand: ein unvollständiger oder veralteter Index liefert nur einen Teil
   // des Buchs — das Modell muss das wissen, bevor es «nicht gefunden» als «kommt
   // nicht vor» liest.
-  const indexStatus = await semanticIndexStatus(ctx.bookId, { kinds, userEmail: ctx.userEmail ?? null });
+  const indexStatus = await semanticIndexStatus(ctx.bookId, { kinds: filteredKinds, userEmail: ctx.userEmail ?? null });
 
   const snippetChars = clampInt(input.snippet_chars, SIMILAR_SNIPPET_CHARS, 120, SIMILAR_SNIPPET_MAX_CHARS);
 
@@ -109,6 +138,13 @@ async function tool_search_similar(input, ctx) {
     // Pipeline wechselt je nach aktiver Stufe die Skala (RRF ~0.03, Rerank, Cosinus)
     // und sähe als RRF-Wert irrelevant aus.
     const r = { kind: h.kind, entity_id: h.entity_id, title, snippet, ...relevanceFields(h, results.length + 1) };
+    if (h.kind === 'summary') {
+      // Inhaltsangabe: kein Wortlaut des Buchs — nur Zeiger auf den Abschnitt.
+      const row = getPageWithChapter(h.entity_id);
+      if (!row || row.book_id !== ctx.bookId) continue;
+      r.page_id = h.entity_id;
+      if (row.chapter_name) r.chapter_name = row.chapter_name;
+    }
     if (h.kind === 'page') {
       const row = getPageWithChapter(h.entity_id);
       if (!row || row.book_id !== ctx.bookId) continue; // Geister-Chunk eines fremden Buchs
@@ -127,7 +163,13 @@ async function tool_search_similar(input, ctx) {
     }
     results.push(r);
   }
-  return _truncateResult({ query, count: results.length, ...indexIncompleteFields(indexStatus, ctx), results });
+  return _truncateResult({
+    query, count: results.length,
+    ...(chapterId != null ? { chapter_id: chapterId } : {}),
+    ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}` } : {}),
+    ...(restrictTo && filteredKinds.length < kinds.length ? { kinds_used: filteredKinds } : {}),
+    ...indexIncompleteFields(indexStatus, ctx), results,
+  });
 }
 
 module.exports = { tool_search_similar, centeredSnippet, locateInPageText };

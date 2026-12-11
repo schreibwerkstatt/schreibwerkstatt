@@ -136,7 +136,7 @@ function validPageIds(bookId, pageIds) {
 const _stmtMotifsForFigure = db.prepare(`
   SELECT DISTINCT m.id, m.name, COALESCE(m.farbe, t.farbe) AS farbe, m.position,
          (SELECT COUNT(*) FROM motif_occurrences o
-           WHERE o.motif_id = m.id AND (o.score IS NULL OR o.score >= ?)) AS occurrenceCount
+           WHERE o.motif_id = m.id AND o.hidden = 0 AND (o.score IS NULL OR o.score >= ?)) AS occurrenceCount
     FROM motifs m
     LEFT JOIN themes t ON t.id = m.theme_id
    WHERE m.book_id = ? AND m.user_email = ?

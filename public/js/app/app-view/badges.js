@@ -35,6 +35,8 @@ export const badgesMethods = {
         const openCount = ideen.filter(isOpenIdee).length;
         const chapterOpen = Array.isArray(chapterIdeen) ? chapterIdeen.filter(isOpenIdee).length : 0;
         this.currentPageIdeenOpenCount = openCount + chapterOpen;
+        // Der Erledigt-Check prüft nur Abschnitts-Ideen — Kapitel-Ideen tragen keinen Hinweis.
+        this.currentPageIdeenHintCount = ideen.filter(i => isOpenIdee(i) && i.check_hint).length;
         // Tree-Indikator mit frischer Wahrheit syncen (z.B. bei Cross-Tab-Edits).
         const next = { ...(badges.ideenCounts || {}) };
         if (openCount > 0) next[pageId] = openCount;

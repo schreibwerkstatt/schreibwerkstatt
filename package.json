@@ -1,6 +1,6 @@
 {
   "name": "schreibwerkstatt",
-  "version": "6.11.5",
+  "version": "6.11.6",
   "description": "Schreibwerkstatt — Schreiben, Lektorat und Buchanalyse mit KI",
   "license": "AGPL-3.0-or-later",
   "main": "server.js",
@@ -38,6 +38,7 @@
     "eval:lektorat": "node scripts/eval-lektorat.js",
     "eval:pagechat": "node scripts/eval-pagechat.js",
     "eval:komplett": "node scripts/eval-komplett.js",
+    "eval:retrieval": "node scripts/eval-retrieval.js",
     "shots:landing": "node scripts/landing-shots.js",
     "shots:og": "node scripts/landing-shots/og-image.js"
   },

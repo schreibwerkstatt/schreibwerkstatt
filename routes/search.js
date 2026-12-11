@@ -330,7 +330,11 @@ router.get('/semantic/status', (req, res) => {
   try {
     // staleCount user-skopiert: Analyse-Änderungen eines Co-Autors betreffen
     // nicht, was dieser User findet (siehe indexStatus).
-    res.json({ enabled: true, ...semanticChunks.indexStatus(bookId, model, email) });
+    res.json({
+      enabled: true, ...semanticChunks.indexStatus(bookId, model, email),
+      // Inhaltsangaben je Abschnitt (Kind `summary`, routes/jobs/page-summaries.js).
+      summaries: require('../db/page-summaries').summaryCoverage(bookId),
+    });
   } catch (e) {
     logger.error(`[search] GET /search/semantic/status failed: ${e.message}`);
     res.status(500).json({ error_code: 'STATUS_FAILED' });

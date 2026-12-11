@@ -73,7 +73,7 @@ function listTrainingRows(userEmail, task, modelKey) {
   // Aktuellste Labels zuerst deckeln, dann zeitlich aufsteigend trainieren.
   // So bleibt die Arbeit pro Lauf begrenzt, ohne ältere Bewertungen löschen zu
   // müssen; Status und spätere Neuaufträge behalten alle Zeilen.
-  return db.prepare(`SELECT id, label, features_json, updated_at FROM semantic_feedback
+  return db.prepare(`SELECT id, label, query_hash, features_json, updated_at FROM semantic_feedback
     WHERE user_email = ? AND task = ? AND model_key = ?
     ORDER BY updated_at DESC, id DESC LIMIT ?`)
     .all(requireUserEmail(userEmail), task, modelKey, MAX_TRAINING_LABELS).reverse();
@@ -110,6 +110,38 @@ function getModel(userEmail, task, modelKey, { activeOnly = false } = {}) {
     .get(requireUserEmail(userEmail), task, modelKey) || null;
 }
 
+// Konten, deren Modelle für `modelKey` nicht zum gespeicherten Feedback passen:
+// neuere Labels als der letzte Lauf, eine andere Labelzahl (gelöscht) oder ein
+// aktives Modell ohne verbliebene Labels. Speist das Nachholen nach Neustart —
+// der Entprell-Timer lebt nur im Speicher.
+function listStaleTrainingAccounts(modelKey) {
+  const rows = db.prepare(`
+    SELECT f.user_email, f.task, COUNT(*) AS n, MAX(f.updated_at) AS last,
+           m.trained_at, m.metrics_json
+      FROM semantic_feedback f
+      LEFT JOIN semantic_learning_models m
+        ON m.user_email = f.user_email AND m.task = f.task AND m.model_key = f.model_key
+     WHERE f.model_key = ?
+     GROUP BY f.user_email, f.task, m.trained_at, m.metrics_json
+  `).all(modelKey);
+  const stale = new Set();
+  for (const r of rows) {
+    let labels = null;
+    try { labels = JSON.parse(r.metrics_json || 'null')?.labels ?? null; } catch { labels = null; }
+    if (!r.trained_at || r.last > r.trained_at || labels !== Math.min(r.n, MAX_TRAINING_LABELS)) {
+      stale.add(r.user_email);
+    }
+  }
+  const orphaned = db.prepare(`
+    SELECT DISTINCT m.user_email FROM semantic_learning_models m
+     WHERE m.model_key = ? AND m.active = 1
+       AND NOT EXISTS (SELECT 1 FROM semantic_feedback f
+                        WHERE f.user_email = m.user_email AND f.task = m.task AND f.model_key = m.model_key)
+  `).all(modelKey);
+  for (const r of orphaned) stale.add(r.user_email);
+  return [...stale];
+}
+
 function learningStatus(userEmail, modelKey) {
   requireUserEmail(userEmail);
   return db.prepare(`
@@ -133,5 +165,5 @@ function learningStatus(userEmail, modelKey) {
 module.exports = {
   MAX_TRAINING_LABELS,
   recordFeedback, deleteFeedback, clearFeedbackForBookTask, feedbackLabelMap, listTrainingRows,
-  listFeedbackModelKeys, saveModel, getModel, learningStatus,
+  listFeedbackModelKeys, saveModel, getModel, learningStatus, listStaleTrainingAccounts,
 };

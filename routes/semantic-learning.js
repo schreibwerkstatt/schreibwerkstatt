@@ -8,7 +8,7 @@ const { toIntId } = require('../lib/validate');
 const { setContext } = require('../lib/log-context');
 const learningDb = require('../db/semantic-learning');
 const { validMetadata, sanitizeFeatures, currentModelKey, TASKS } = require('../lib/semantic-learning/shared');
-const { MIN_LABELS, MIN_PER_CLASS, MIN_PRECISION } = require('../lib/semantic-learning/train');
+const { MIN_LABELS, MIN_PER_CLASS, MIN_PRECISION, MIN_QUERIES } = require('../lib/semantic-learning/train');
 const { scheduleSemanticLearning } = require('./jobs/semantic-learning');
 
 const router = express.Router();
@@ -62,7 +62,7 @@ router.get('/status', (req, res) => {
   const byTask = new Map(learningDb.learningStatus(userEmail, modelKey).map(r => [r.task, r]));
   res.json({
     modelKey,
-    requirements: { minLabels: MIN_LABELS, minPerClass: MIN_PER_CLASS, minPrecision: MIN_PRECISION },
+    requirements: { minLabels: MIN_LABELS, minPerClass: MIN_PER_CLASS, minPrecision: MIN_PRECISION, minQueries: MIN_QUERIES },
     tasks: TASKS.map(task => byTask.get(task) || {
       task, labels: 0, positives: 0, negatives: 0, active: false, threshold: null, metrics: null, trainedAt: null,
     }),

@@ -28,10 +28,12 @@ export function markNextUsageSource(key, source) {
 export { trackUsageEvent };
 
 // Vorschlag aus einem der fuenf Chats uebernommen/verworfen/wieder geoeffnet/
-// rueckgaengig gemacht. `chat`: page|book|research|plot|ideen; `kind`: Vorschlagstyp
+// rueckgaengig gemacht, mit bearbeitetem Text uebernommen (`edited`, zusaetzlich zu
+// `applied`) oder beim Uebernehmen gescheitert (`failed`, Grund in `extra.reason`).
+// `chat`: page|book|research|plot|ideen; `kind`: Vorschlagstyp
 // (korrektur, idee_create, beat_update, note …); `count` > 1 bei «alle».
-export function trackChatProposal(chat, action, kind, count = 1) {
-  if (count > 0) trackUsageEvent('chat.proposal', { chat, action, kind: kind || undefined, count });
+export function trackChatProposal(chat, action, kind, count = 1, extra = {}) {
+  if (count > 0) trackUsageEvent('chat.proposal', { chat, action, kind: kind || undefined, count, ...extra });
 }
 
 function _viewportClass() {

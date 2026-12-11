@@ -8,6 +8,7 @@
       <div x-data="settingField({ k: 'embed.timeout_ms', type: 'num', base: 'embed.timeoutMs', num: { integer: true, min: 5000, max: 600000 }, help: true })"></div>
       <div x-data="settingField({ k: 'embed.query_timeout_ms', type: 'num', base: 'embed.queryTimeoutMs', num: { integer: true, min: 2000, max: 600000 }, help: true })"></div>
       <div x-data="settingField({ k: 'embed.autoindex_delay_s', type: 'num', base: 'embed.autoindexDelay', num: { integer: true, min: 0, max: 86400 }, help: true })"></div>
+      <div x-data="settingField({ k: 'summaries.max_pages_per_run', type: 'num', base: 'summaries.maxPages', num: { integer: true, min: 0, max: 5000 }, help: true })"></div>
       <div x-data="settingField({ k: 'embed.api_key', type: 'password', base: 'embed.apiKey', help: true })"></div>
       <div class="admin-settings-actions">
         <button type="button" @click="adminSettingsTest('embed')" x-text="$app.t('admin.settings.test.embed')"></button>

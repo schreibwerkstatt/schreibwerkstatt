@@ -100,8 +100,8 @@
         <div class="motiv-hint motiv-hint--action" x-show="triggerRescanMotifId === selectedMotifId && !scanning" x-cloak>
           <span class="motiv-hint-text" x-text="$app.t('motiv.occ.triggersChanged')"></span>
         </div>
-        <p class="muted-msg muted-msg--sm" x-show="!occLoading && !occurrences.length" x-text="$app.t('motiv.occ.empty')"></p>
-        <p class="muted-msg muted-msg--sm" x-show="occurrences.length && !occGroups().length" x-text="$app.t('motiv.occ.filterEmpty')"></p>
+        <p class="muted-msg muted-msg--sm" x-show="!occLoading && !occVisibleCount()" x-text="$app.t('motiv.occ.empty')"></p>
+        <p class="muted-msg muted-msg--sm" x-show="occVisibleCount() && !occGroups().length" x-text="$app.t('motiv.occ.filterEmpty')"></p>
         <template x-for="g in occGroups()" :key="g.key">
           <div class="motiv-occ-group">
             <p class="card-section-title card-section-title--inline motiv-occ-group-head">
@@ -110,23 +110,26 @@
             </p>
             <div class="motiv-occ-list">
               <template x-for="o in g.items" :key="o.id">
-                <div class="motiv-occ-row-wrap">
-                  <button type="button" class="motiv-occ-row" @click="gotoOccurrence(o)">
-                    <span class="motiv-occ-loc" x-text="occRowLabel(o)"></span>
-                    <span class="motiv-occ-snip" x-text="o.snippet" x-show="o.snippet"></span>
-                  </button>
-                  <span class="motiv-occ-meta">
-                    <span class="badge motiv-occ-conf" x-show="o.score != null"
-                          x-text="Math.round(o.score * 100) + '%'"
-                          :data-tip="$app.t('motiv.occ.confidence')"></span>
-                    <span class="badge motiv-occ-rerank" x-show="o.rerank_score != null"
-                          x-text="o.rerank_score != null ? o.rerank_score.toFixed(2) : ''"
-                          :data-tip="$app.t('motiv.occ.rerankTip')"></span>
-                    <span class="badge-source" x-text="$app.t('motiv.occ.source.' + o.source)"></span>
-                    <span x-semantic-feedback="o.feedback"></span>
-                  </span>
-                </div>
+                <!-- @include motiv-occ-row -->
               </template>
+            </div>
+          </div>
+        </template>
+        <!-- Vom Lernmodell ausgeblendet: zählen nirgends als Beleg, lassen sich hier
+             aber mit 👍 korrigieren (docs/semantic-learning.md). -->
+        <template x-if="occHiddenList().length">
+          <div x-data="collapsible()" class="motiv-occ-hidden">
+            <button type="button" class="collapsible-toggle" x-bind="trigger"
+                    :data-tip="$app.t('semanticFeedback.hiddenTip')">
+              <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+              <span x-text="$app.tn('semanticFeedback.hidden', occHiddenList().length)"></span>
+            </button>
+            <div x-bind="panel">
+              <div class="motiv-occ-list">
+                <template x-for="o in occHiddenList()" :key="o.id">
+                  <!-- @include motiv-occ-row -->
+                </template>
+              </div>
             </div>
           </div>
         </template>

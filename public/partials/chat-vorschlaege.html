@@ -37,6 +37,9 @@
               <span x-show="v._applying" class="spinner"></span>
               <span x-text="v._applying ? $app.t('common.saving') : $app.t('chat.apply')"></span>
             </button>
+            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="$app.canEdit() && !v._applied && !v._discarded"
+              @click="editChatVorschlag(v)" :disabled="!!v._applying"
+              x-text="v._editing ? $app.t('chat.ideeEditDone') : $app.t('ideen.edit')"></button>
             <button type="button" class="chat-vorschlag-btn" x-show="$app.canEdit() && v._applied"
               @click="undoChatVorschlag(msgIdx, vIdx)" :disabled="!v._undoable || !!v._applying || chatLoading"
               :data-tip="v._undoable ? null : $app.t(v._rich ? 'chat.undoRich' : 'chat.undoChanged')" x-text="$app.t('chat.undo')"></button>
@@ -45,7 +48,11 @@
               x-text="v._discarded ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
           </span>
         </div>
-        <div class="chat-vorschlag-diff internal-link" @click="locateChatVorschlag(v, { scroll: true })" :data-tip="$app.t('chat.showInText')">
+        <template x-if="v._editing && !v._applied">
+          <textarea class="card-form-textarea chat-vorschlag-edit" rows="3" data-spellcheck="spelling"
+            x-model="v._draft" :aria-label="$app.t('chat.ersatzEditLabel')"></textarea>
+        </template>
+        <div x-show="!v._editing || v._applied" class="chat-vorschlag-diff internal-link" @click="locateChatVorschlag(v, { scroll: true })" :data-tip="$app.t('chat.showInText')">
           <template x-if="v._diff">
             <span class="chat-word-diff"><template x-for="(part, pi) in v._diff" :key="pi"><span :class="part.c" x-text="part.v"></span></template></span>
           </template>

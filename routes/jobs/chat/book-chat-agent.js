@@ -10,6 +10,7 @@ const { listWorldFacts, worldFactsScanState } = require('../../../db/schema');
 const { resolveProvider, providerClass } = require('../../../lib/ai');
 const { getBookSettings } = require('../../../db/book-settings');
 const { narrativeLabels } = require('../narrative-labels');
+const { isTagebuchBook } = require('../../../lib/buchtyp');
 const { getPrompts, getBookPrompts, getFiguren, getLatestReview } = require('../shared');
 const { executeTool, validateFinalAnswerCitations } = require('../chat-tools');
 const { MAX_FINAL_CITATIONS } = require('../chat-tools/citations');
@@ -224,6 +225,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
         semantic: embOn, toolNames,
         figurenMaxChars, welt, weltfaktenMaxChars,
         erzaehlweise: buildErzaehlweiseLine(narrativeLabels(getBookSettings(session.book_id, userEmail))),
+        tagebuch: isTagebuchBook(session.book_id, userEmail),
       },
     );
     // Erst-Kontext: pro Frage andere Bytes — darum NICHT im System-Prompt, sondern als

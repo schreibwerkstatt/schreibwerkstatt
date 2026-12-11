@@ -296,6 +296,10 @@ eine Stiländerung aus. Die Buchstatistik bietet die vier Werte als Kurven an.
 
 **Cron:** hinter `syncAllBooks()` im nächtlichen 00:05-Block, **nicht** in der
 `reindexAllBooks`-Kette — der Scan liest reinen Seitentext, keine Vektoren.
+`scanAllBooks` rechnet die Eingangs-Signatur schon vor dem Einreihen und legt für
+ein unverändertes Buch **keinen** Job an. **Why:** ein übersprungener Job schreibt
+trotzdem `job_runs`, Nutzungs-Events und Ledger-Zeilen; auf Prod waren 264 von 376
+Nachtläufen solche Leerläufe, und ein ruhendes Konto sah in den Auswertungen aktiv aus.
 
 **Laufzeit** (gemessen, 900 Seiten / 2,6 Mio Zeichen HTML / 607k Token): ~1,4 s,
 ~100–130 MB Heap-Spitze. Der Speicher-Höhepunkt ist die unbeschnittene Bigramm-Map;

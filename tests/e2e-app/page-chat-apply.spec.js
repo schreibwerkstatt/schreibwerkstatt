@@ -139,6 +139,36 @@ test('Seiten-Chat (Leseansicht): Übernehmen speichert, Marke verschwindet, Rüc
   }
 });
 
+// Ersatz vor dem Übernehmen bearbeiten: der eigene Text landet im Abschnitt und
+// im PATCH, Rückgängig findet ihn wieder.
+test('Seiten-Chat: Ersatz bearbeiten, dann übernehmen und rückgängig machen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const pageId = await createPage(page);
+  try {
+    await page.waitForFunction(() => window.__app.showEditorCard && (window.__app.originalHtml || '').includes('bellt laut'));
+    const patches = await mockChatTurn(page, pageId);
+    await openChatAndSend(page);
+    const card = page.locator('#chat-card .chat-vorschlag');
+    const actions = card.locator('.chat-vorschlag-actions button:visible');
+
+    await actions.nth(1).click(); // Bearbeiten
+    const field = card.locator('textarea.chat-vorschlag-edit');
+    await expect(field).toHaveValue('bellt leise');
+    await field.fill('knurrt leise');
+    await actions.first().click(); // Übernehmen
+    await expect.poll(() => serverHtml(page, pageId)).toContain('knurrt leise');
+    await expect(card).toHaveClass(/chat-vorschlag--applied/);
+    await expect(field).toHaveCount(0);
+    expect(patches.some(p => /\/vorschlag\/0\/applied$/.test(p.url) && p.body?.ersatz === 'knurrt leise')).toBe(true);
+
+    await actions.first().click(); // Rückgängig
+    await expect.poll(() => serverHtml(page, pageId)).toContain('bellt laut');
+  } finally {
+    await deletePage(page, pageId);
+  }
+});
+
 // Ersatz mit *kursiv* und Leerzeile: echtes <em> und zwei Absätze statt Sternchen
 // und verklebter Sätze (utils/html-replace-rich.js); Rückgängig über die Karte gesperrt.
 test('Seiten-Chat: Übernehmen mit Hervorhebung und Absatzteilung', async ({ page }) => {
@@ -216,7 +246,7 @@ test('Seiten-Chat: Ideen-Vorschlag bearbeiten und als Idee am Abschnitt erfassen
 
     // Bearbeiten → Text ändern → Erfassen legt die Idee mit dem geänderten Text an.
     await idee.getByRole('button', { name: /Bearbeiten|Edit/ }).click();
-    await idee.locator('textarea.chat-idee-edit').fill('Hund: laut oder stumm? Kapitel 2 prüfen');
+    await idee.locator('textarea.chat-vorschlag-edit').fill('Hund: laut oder stumm? Kapitel 2 prüfen');
     await idee.getByRole('button', { name: /Als Idee erfassen|Note as idea/ }).click();
     await expect(idee).toHaveClass(/chat-vorschlag--applied/);
     const ideen = await page.evaluate(async (pid) => (await (await fetch('/ideen?page_id=' + pid)).json()), pageId);

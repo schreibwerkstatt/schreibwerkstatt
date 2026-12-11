@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 384, 203 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 386, 204 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -206,6 +206,9 @@ erDiagram
   research_items ||--o{ semantic_chunks : "ist (kind=research)"
   locations     ||--o{ semantic_chunks : "ist (kind=location)"
   world_facts   ||--o{ semantic_chunks : "ist (kind=fact)"
+  page_summaries ||--o{ semantic_chunks : "ist (kind=summary)"
+  pages         ||--o| page_summaries : "Inhaltsangabe"
+  books         ||--o{ page_summaries : has
   books         ||--o{ semantic_index_state : "letzter vollständiger Index-Lauf"
   app_users     ||--o{ semantic_feedback : "Nutzerbewertungen semantischer Treffer"
   books         ||--o{ semantic_feedback : "buchbezogen (SET NULL)"
@@ -1541,6 +1544,7 @@ erDiagram
     TEXT    snippet
     TEXT    source     "semantic|trigger"
     TEXT    learning_json "Active-Learning-Metadaten (Hashes + numerische Features), nullbar"
+    INTEGER hidden        "0|1, vom gelernten Gate verworfen: zählt nie als Beleg, im Popover/Detail korrigierbar"
     TEXT    created_at
   }
   plot_beat_relations {
@@ -1655,6 +1659,7 @@ erDiagram
     TEXT    snippet
     TEXT    source      "semantic|trigger (CHECK)"
     TEXT    learning_json "Active-Learning-Metadaten (Hashes + numerische Features), nullbar"
+    INTEGER hidden        "0|1, vom gelernten Gate verworfen: zählt nie als Beleg, im Popover/Detail korrigierbar"
     TEXT    created_at
   }
   motif_graph_layout {
@@ -2502,7 +2507,7 @@ erDiagram
 
   semantic_chunks {
     INTEGER id           PK "AUTOINCREMENT"
-    TEXT    kind         "page | scene | figure | research | location | fact (CHECK)"
+    TEXT    kind         "page | scene | figure | research | location | fact | summary (CHECK)"
     INTEGER book_id      FK "→ books ON DELETE CASCADE"
     INTEGER page_id      FK "→ pages CASCADE — nur bei kind=page"
     INTEGER scene_id     FK "→ figure_scenes CASCADE — nur bei kind=scene"
@@ -2510,7 +2515,8 @@ erDiagram
     INTEGER research_item_id FK "→ research_items CASCADE — nur bei kind=research (Titel+Inhalt+PDF-Volltext)"
     INTEGER location_id  FK "→ locations CASCADE — nur bei kind=location (Name+Typ+Beschreibung+Stimmung)"
     INTEGER world_fact_id FK "→ world_facts CASCADE — nur bei kind=fact (Kategorie+Subjekt+Fakt)"
-    INTEGER entity_id    "GENERATED VIRTUAL = COALESCE(page_id, scene_id, figure_id, research_item_id, location_id, world_fact_id) — polymorpher Lesezugriff"
+    INTEGER summary_page_id FK "→ page_summaries CASCADE — nur bei kind=summary (Inhaltsangabe eines Abschnitts)"
+    INTEGER entity_id    "GENERATED VIRTUAL = COALESCE(page_id, scene_id, figure_id, research_item_id, location_id, world_fact_id, summary_page_id) — polymorpher Lesezugriff"
     INTEGER chunk_ix
     TEXT    content_hash "Delta-Cache"
     TEXT    model        "Mehr-Modell-Koexistenz"
@@ -2518,6 +2524,16 @@ erDiagram
     BLOB    vector       "Float32-Embedding"
     TEXT    text
     TEXT    created_at
+  }
+
+  page_summaries {
+    INTEGER page_id     PK,FK "→ pages ON DELETE CASCADE — eine Inhaltsangabe je Abschnitt, pro Buch (nicht pro User)"
+    INTEGER book_id     FK "→ books ON DELETE CASCADE"
+    TEXT    content_sig "page_stats.content_sig beim Zusammenfassen — Abweichung = veraltet"
+    TEXT    inhalt      "nüchterne Inhaltsangabe (KI, Stufe light)"
+    TEXT    model
+    TEXT    created_at
+    TEXT    updated_at
   }
 
   semantic_index_state {

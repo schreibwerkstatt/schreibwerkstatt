@@ -258,6 +258,9 @@ router.delete('/session/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+// Obergrenze eines vom User bearbeiteten Ersatztexts (ein Absatz, grosszügig).
+const MAX_EDITED_ERSATZ = 20000;
+
 // Gemeinsamer Vorspann der Vorschlags-PATCH-Routen: Nachricht des Users laden,
 // Buch in den Log-Context, Buchzugriff prüfen (Rolle wie der Abschnitts-Chat:
 // lektor — wem das Buch entzogen wurde, ändert auch seine Vorschläge nicht
@@ -294,7 +297,18 @@ router.patch('/message/:id/vorschlag/:idx/applied', jsonBody, (req, res) => {
   if (!ctx) return;
   const { msgId, idx, vorschlaege } = ctx;
   const applied = req.body?.applied !== false;
+  // Vom User vor dem Übernehmen bearbeiteter Ersatz: wird `ersatz` (Rückgängig,
+  // Markierung, Verlaufsnotiz suchen den eingesetzten Text), der KI-Text bleibt
+  // als `ersatz_ki` erhalten.
+  const ersatz = req.body?.ersatz;
+  if (ersatz !== undefined && (!applied || typeof ersatz !== 'string' || !ersatz.trim() || ersatz.length > MAX_EDITED_ERSATZ)) {
+    return res.status(400).json({ error_code: 'VORSCHLAG_ERSATZ_INVALID' });
+  }
   if (applied) {
+    if (ersatz !== undefined && ersatz !== vorschlaege[idx].ersatz) {
+      if (vorschlaege[idx].ersatz_ki == null) vorschlaege[idx].ersatz_ki = vorschlaege[idx].ersatz;
+      vorschlaege[idx].ersatz = ersatz;
+    }
     vorschlaege[idx].applied = true;
     vorschlaege[idx].applied_at = new Date().toISOString();
     delete vorschlaege[idx].status;

@@ -104,6 +104,22 @@ test('Delta-Skip: neues Referenzbuch desselben Besitzers → neu gescannt, Keyne
   assert.equal((await runScan(OTHER_BOOK)).result.skipped, true);
 });
 
+test('Nacht-Cron: unveränderte Bücher bekommen keinen Job, geänderte schon', async () => {
+  const lexJobsFor = (bookId) => [...ctx.shared.jobs.values()].filter(j => j.type === 'lexicon-scan' && j.bookId === String(bookId)).length;
+  const before = lexJobsFor(BOOK) + lexJobsFor(OTHER_BOOK);
+  const res = await scan.scanAllBooks();
+  assert.ok(res.unchanged >= 2, `beide gescannten Bücher unverändert (${JSON.stringify(res)})`);
+  assert.equal(lexJobsFor(BOOK) + lexJobsFor(OTHER_BOOK), before, 'kein Job, keine job_runs-Zeile für unveränderte Bücher');
+
+  db.prepare(`INSERT INTO figures (book_id, fig_id, name, updated_at, user_email)
+              VALUES (?, 'fig_cron', 'Mara Kessler', '2026-01-01T00:00:00Z', ?)`).run(BOOK, OWNER);
+  await scan.scanAllBooks();
+  const jobs = [...ctx.shared.jobs.values()].filter(j => j.type === 'lexicon-scan' && j.bookId === String(BOOK));
+  assert.equal(jobs.length, lexJobsFor(BOOK));
+  const job = await waitForJob(ctx.shared, jobs[jobs.length - 1].id, { timeoutMs: 10000 });
+  assert.equal(job.result.skipped, false, 'geänderte Eingangs-Signatur → Scan läuft');
+});
+
 test('GET /lexicon: Besitzer sieht Vergleiche, Lektor nicht', async () => {
   const owner = await get(BOOK, OWNER);
   assert.equal(owner.status, 200);

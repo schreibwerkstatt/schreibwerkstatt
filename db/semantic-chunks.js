@@ -4,11 +4,11 @@
 // Reiner Ableitungs-Index — jederzeit über routes/jobs/embed-index.js neu
 // berechenbar.
 //
-// Die Quell-Entität hängt an einer der sechs typisierten Spalten page_id/scene_id/
-// figure_id/research_item_id/location_id/world_fact_id (CASCADE-FK, passend zu
+// Die Quell-Entität hängt an einer der sieben typisierten Spalten page_id/scene_id/
+// figure_id/research_item_id/location_id/world_fact_id/summary_page_id (CASCADE-FK, passend zu
 // `kind` per CHECK erzwungen) —
 // ein Entity- oder Buch-Delete räumt seine Vektoren selbst auf. Gelesen wird
-// polymorph über die generierte Spalte entity_id (COALESCE der sechs), geschrieben
+// polymorph über die generierte Spalte entity_id (COALESCE der sieben), geschrieben
 // ausschliesslich über die typisierten Spalten; _entityCols() ist der einzige
 // Übersetzer dafür.
 // pruneMissing() bleibt zuständig für Entitäten, die noch existieren, aber nicht
@@ -35,11 +35,11 @@ const _delEntityAll = db.prepare(
   'DELETE FROM semantic_chunks WHERE kind = ? AND entity_id = ?'
 );
 const _ins = db.prepare(`
-  INSERT INTO semantic_chunks (kind, page_id, scene_id, figure_id, research_item_id, location_id, world_fact_id, book_id, chunk_ix, content_hash, model, dim, vector, text, created_at)
-  VALUES (@kind, @page_id, @scene_id, @figure_id, @research_item_id, @location_id, @world_fact_id, @book_id, @chunk_ix, @content_hash, @model, @dim, @vector, @text, ${NOW_ISO_SQL})
+  INSERT INTO semantic_chunks (kind, page_id, scene_id, figure_id, research_item_id, location_id, world_fact_id, summary_page_id, book_id, chunk_ix, content_hash, model, dim, vector, text, created_at)
+  VALUES (@kind, @page_id, @scene_id, @figure_id, @research_item_id, @location_id, @world_fact_id, @summary_page_id, @book_id, @chunk_ix, @content_hash, @model, @dim, @vector, @text, ${NOW_ISO_SQL})
 `);
 
-// kind + entityId → die sechs typisierten FK-Spalten. Genau eine ist gesetzt; der
+// kind + entityId → die sieben typisierten FK-Spalten. Genau eine ist gesetzt; der
 // CHECK auf der Tabelle weist jede andere Kombination ab.
 function _entityCols(kind, entityId) {
   return {
@@ -49,6 +49,8 @@ function _entityCols(kind, entityId) {
     research_item_id: kind === 'research' ? entityId : null,
     location_id: kind === 'location' ? entityId : null,
     world_fact_id: kind === 'fact' ? entityId : null,
+    // Inhaltsangabe eines Abschnitts: Entität ist die page_summaries-Zeile (PK = page_id).
+    summary_page_id: kind === 'summary' ? entityId : null,
   };
 }
 
@@ -150,6 +152,7 @@ const _EXISTS = {
   research: db.prepare('SELECT 1 FROM research_items WHERE id = ?'),
   location: db.prepare('SELECT 1 FROM locations WHERE id = ?'),
   fact: db.prepare('SELECT 1 FROM world_facts WHERE id = ?'),
+  summary: db.prepare('SELECT 1 FROM page_summaries WHERE page_id = ?'),
 };
 function entityExists(kind, entityId) {
   const st = _EXISTS[kind];
@@ -517,7 +520,7 @@ function isIndexed(bookId, model) {
 // Komplettanalyse eines Co-Autors ändert dessen Fakten, nicht das, was dieser User
 // findet. Seiten + Recherche buchweit. kinds: nur diese zählen (Default alle).
 // Rückgabe { [kind]: n }.
-const KIND_TABLES = { page: 'pages', research: 'research_items', ...USER_SCOPED_TABLES };
+const KIND_TABLES = { page: 'pages', research: 'research_items', summary: 'page_summaries', ...USER_SCOPED_TABLES };
 function countChangedSince(bookId, since, userEmail, kinds = Object.keys(KIND_TABLES)) {
   const scoped = userEmail !== undefined;
   const out = {};

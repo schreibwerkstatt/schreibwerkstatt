@@ -505,6 +505,7 @@ export const pageMethods = {
     this.currentPageEmpty = false;
     this.pageLoadError = false;
     this.currentPageIdeenOpenCount = 0;
+    this.currentPageIdeenHintCount = 0;
     this.currentPageRechercheCount = 0;
     this.currentPageShareCommentCount = 0;
     this.currentPageShareLinkCount = 0;

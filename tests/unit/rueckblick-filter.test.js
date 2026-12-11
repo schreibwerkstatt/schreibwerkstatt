@@ -42,3 +42,31 @@ test('matchesZeitraum: null-Eintrag (kein Datum) trifft nie', () => {
   assert.equal(matchesZeitraum(entryDate('kein datum'), z), false);
   assert.equal(matchesZeitraum(null, z), false);
 });
+
+// ── Datumsbereich der Chat-Werkzeuge (zeitraum-Filter) ──────────────────────
+const { parseDateRange, entryInRange } = require('../../routes/jobs/rueckblick-dates');
+
+test('parseDateRange: Jahr, Monat, Tag, Bereich, offene Seite', () => {
+  assert.deepEqual(parseDateRange('2005'), { from: '2005-01-01', to: '2005-12-31' });
+  assert.deepEqual(parseDateRange('2005-03'), { from: '2005-03-01', to: '2005-03-31' });
+  assert.deepEqual(parseDateRange('2005-03-14'), { from: '2005-03-14', to: '2005-03-14' });
+  assert.deepEqual(parseDateRange('2005-03..2005-06'), { from: '2005-03-01', to: '2005-06-31' });
+  assert.deepEqual(parseDateRange('2005..'), { from: '2005-01-01', to: '9999-12-31' });
+  assert.deepEqual(parseDateRange('..2005-06'), { from: '0000-01-01', to: '2005-06-31' });
+});
+
+test('parseDateRange: ungültig → null', () => {
+  for (const s of ['', '..', 'März 2005', '2005-13', '2005-06..2005-03', '2005-02-32', null]) {
+    assert.equal(parseDateRange(s), null, String(s));
+  }
+});
+
+test('entryInRange: Tag, nur Monat und nur Jahr datierte Einträge', () => {
+  const r = parseDateRange('2005-03..2005-04');
+  assert.equal(entryInRange(entryDate('2005-03-01'), r), true, 'Bereichsanfang inklusive');
+  assert.equal(entryInRange(entryDate('2005-04-30'), r), true, 'Bereichsende inklusive');
+  assert.equal(entryInRange(entryDate('2005-05-01'), r), false);
+  assert.equal(entryInRange(entryDate('2005-04 Umzug'), r), true, 'Monats-Eintrag im Bereich');
+  assert.equal(entryInRange(entryDate('2005 Rückschau'), r), true, 'Jahres-Eintrag überschneidet');
+  assert.equal(entryInRange(entryDate('Über mich'), r), false, 'undatiert nie im Bereich');
+});

@@ -1,0 +1,223 @@
+'use strict';
+// list_chapters — die Gliederung als Landkarte des Buchs. Bei grossen Büchern die
+// Ebene zwischen Titel und Volltext: mit `inhalt` je Abschnitt eine Inhaltsangabe
+// (page_summaries, Job page-summaries), mit `chapter_id` nur ein Teilbaum, mit
+// `zeitraum` nur datierte Abschnitte eines Zeitraums (Tagebuch) samt den
+// Rückblicken des Users, die ihn überlappen.
+//
+// Kompakt + paginiert: die Zusammenfassung (Summen, hint, Seitenformat) steht VOR
+// der Kapitelliste — wird gekürzt, verliert das Modell die hintersten Kapitel, nie
+// die Summen. Seiten als Tupel `[page_id, page_name, words(, inhalt)]` statt Objekten
+// (spart die Schlüssel pro Seite, bei Büchern mit hunderten Seiten der Hauptteil).
+// Passt die Liste nicht in den Ergebnis-Deckel, wird sie eintragsweise abgeschnitten
+// und `next_offset` genannt — kein String-Schnitt mitten in einer Seite.
+//
+// `chapters` ist die Gliederung in Lesereihenfolge (contentStore.bookOutline, SSoT
+// order_json): ein Eintrag je zusammenhängender Strecke. Unterkapitel tragen
+// `depth`/`parent_chapter_id`; Abschnitte eines Kapitels, die NACH seinen
+// Unterkapiteln stehen, kommen als eigener Eintrag mit `continued: true`;
+// Abschnitte ohne Kapitel als Eintrag mit `chapter_id: null` an ihrer Stelle.
+
+const contentStore = require('../../../lib/content-store');
+const { listChaptersWithStats, listPagesWithStats } = require('../../../db/book-chat/catalog');
+const { summaryMap } = require('../../../db/page-summaries');
+const { latestRueckblickResults } = require('../../../db/rueckblick');
+const { listPageNamesForBook } = require('../../../db/content-names');
+const { parseDateRange, buildRueckblickCoverage } = require('../rueckblick-dates');
+const {
+  _truncateResult, resultCapFor, toolHint, offeredList, clampInt, clip, assertScope, zeitraumFilter,
+} = require('./shared');
+
+const PAGE_FORMAT = '[page_id, page_name, words]';
+const PAGE_FORMAT_INHALT = '[page_id, page_name, words, inhalt] (inhalt null = noch keine Inhaltsangabe; «(veraltet)» = Text seither geändert)';
+const STALE_MARK = '(veraltet) ';
+const RUECKBLICK_MAX = 24;
+const RUECKBLICK_TEXT_CHARS = 1500;
+
+/** Kapitel-ID + alle Unterkapitel (aus der Gliederung). */
+function _subtreeIds(outline, rootId) {
+  const ids = new Set([rootId]);
+  for (const n of outline) {
+    if (n.type === 'chapter' && n.parent_id != null && ids.has(n.parent_id)) ids.add(n.id);
+  }
+  return ids;
+}
+
+/** Rückblicke des Users, deren Zeitraum den Bereich überlappt — verdichtet. */
+function _rueckblickeFor(ctx, range) {
+  const rows = latestRueckblickResults(ctx.bookId, ctx.userEmail || '');
+  if (!rows.length) return [];
+  const cov = buildRueckblickCoverage(listPageNamesForBook(ctx.bookId), rows);
+  const out = [];
+  for (const r of rows) {
+    const span = parseDateRange(r.zeitraum);
+    if (!span || span.to < range.from || span.from > range.to || !r.result) continue;
+    const bucket = (r.zeitraum.length === 7 ? cov.months : cov.years)[r.zeitraum];
+    out.push({
+      zeitraum: r.zeitraum,
+      ...(bucket?.rueckblick?.stale ? { stale: true } : {}),
+      themen: (r.result.themen || []).map(t => t?.label).filter(Boolean),
+      zusammenfassung: clip(String(r.result.zusammenfassung || ''), RUECKBLICK_TEXT_CHARS),
+    });
+  }
+  return out.sort((a, b) => a.zeitraum.localeCompare(b.zeitraum)).slice(0, RUECKBLICK_MAX);
+}
+
+async function tool_list_chapters(input, ctx) {
+  const chapterId = Number.isInteger(input?.chapter_id) ? input.chapter_id : null;
+  const scopeErr = assertScope(ctx, { chapterId });
+  if (scopeErr) return scopeErr;
+  const zf = zeitraumFilter(ctx, input?.zeitraum);
+  if (zf?.error) return zf;
+  const withInhalt = input?.inhalt === true;
+
+  const outline = await contentStore.bookOutline(ctx.bookId);
+  const chapterWords = new Map(listChaptersWithStats(ctx.bookId).map(r => [r.chapter_id, r.words]));
+  const pageRows = listPagesWithStats(ctx.bookId);
+  const pageStats = new Map(pageRows.map(p => [p.page_id, p]));
+  const summaries = withInhalt ? summaryMap(ctx.bookId) : null;
+  const subtree = chapterId != null ? _subtreeIds(outline, chapterId) : null;
+  const pageAllowed = (n) => (!subtree || subtree.has(n.chapter_id)) && (!zf || zf.pageIds.has(n.id));
+
+  let totalWords = 0, totalChars = 0;
+  for (const p of pageRows) { totalWords += p.words; totalChars += p.chars; }
+
+  // Wortsumme je Kapitel inkl. Unterkapitel (nur ausgewiesen, wenn es welche hat).
+  const subtreeWords = new Map();
+  const hasSub = new Set();
+  for (const n of outline) {
+    if (n.type === 'chapter' && n.parent_id != null) hasSub.add(n.parent_id);
+    if (n.type !== 'page') continue;
+    const w = pageStats.get(n.id)?.words || 0;
+    for (const cid of n.chapter_ids) subtreeWords.set(cid, (subtreeWords.get(cid) || 0) + w);
+  }
+
+  const allChapters = [];
+  const chapterNodes = new Map();
+  let cur = null;
+  let totalChapters = 0;
+  let shownPages = 0, missing = 0, stale = 0;
+  for (const n of outline) {
+    if (n.type === 'chapter') {
+      totalChapters++;
+      chapterNodes.set(n.id, n);
+      if (subtree && !subtree.has(n.id)) { cur = null; continue; }
+      cur = {
+        chapter_id:   n.id,
+        chapter_name: n.name,
+        depth:        n.depth,
+        ...(n.parent_id != null ? { parent_chapter_id: n.parent_id } : {}),
+        words:        chapterWords.get(n.id) || 0,
+        ...(hasSub.has(n.id) ? { words_total: subtreeWords.get(n.id) || 0 } : {}),
+        pages:        [],
+      };
+      allChapters.push(cur);
+      continue;
+    }
+    if (!pageAllowed(n)) continue;
+    if (!cur || cur.chapter_id !== n.chapter_id) {
+      const ch = n.chapter_id != null ? chapterNodes.get(n.chapter_id) : null;
+      cur = ch
+        ? { chapter_id: ch.id, chapter_name: ch.name, depth: ch.depth, continued: true, pages: [] }
+        : { chapter_id: null, depth: 0, pages: [] };
+      allChapters.push(cur);
+    }
+    const tuple = [n.id, n.name, pageStats.get(n.id)?.words || 0];
+    if (summaries) {
+      const s = summaries.get(n.id);
+      if (!s) missing++;
+      else if (s.stale) stale++;
+      tuple.push(s ? (s.stale ? STALE_MARK : '') + s.inhalt : null);
+    }
+    cur.pages.push(tuple);
+    shownPages++;
+  }
+  // Zeitraum: Kapitel ohne Abschnitt im Bereich sind Rauschen — ein Tagebuch hat
+  // hunderte Monats-Kapitel.
+  const entries = zf ? allChapters.filter(c => c.pages.length) : allChapters;
+
+  const filtered = subtree || zf;
+  const offset = clampInt(input?.offset, 0, 0);
+  const limit  = clampInt(input?.limit, 0, 0) || entries.length; // 0/fehlend = alle
+  const head = {
+    total_chapters: totalChapters,
+    ...(entries.length !== totalChapters ? { total_entries: entries.length } : {}),
+    total_pages:    pageRows.length,
+    total_words:    totalWords,
+    ...(filtered ? { pages_in_scope: shownPages } : {}),
+    ...(chapterId != null ? { chapter_id: chapterId } : {}),
+    ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}` } : {}),
+    hint:           _hint(totalChars, ctx, { filtered, withInhalt, missing, stale }),
+    page_format:    withInhalt ? PAGE_FORMAT_INHALT : PAGE_FORMAT,
+  };
+  if (!head.hint) delete head.hint;
+  if (zf) {
+    const rb = _rueckblickeFor(ctx, zf.range);
+    if (rb.length) head.rueckblicke = rb;
+  }
+
+  const cap = resultCapFor(ctx);
+  let shown = entries.slice(offset, offset + limit);
+  const build = (list) => ({
+    ...head,
+    offset,
+    chapters: list,
+    ...(offset + list.length < entries.length ? { next_offset: offset + list.length } : {}),
+  });
+  let out = build(shown);
+  // Eintragsweise kürzen, bis es passt (mindestens ein Eintrag bleibt).
+  while (shown.length > 1 && JSON.stringify(out).length > cap) {
+    shown = shown.slice(0, Math.max(1, Math.floor(shown.length * 0.75)));
+    out = build(shown);
+  }
+  if (out.next_offset != null) {
+    out.paging_hint = `Weitere Einträge: erneut mit offset=${out.next_offset} (gleiche Filter) aufrufen.`;
+  }
+  return _truncateResult(out, cap);
+}
+
+function _hint(totalChars, ctx, { filtered, withInhalt, missing, stale }) {
+  const parts = [];
+  if (withInhalt && missing > 0) {
+    parts.push(`${missing} Abschnitt(e) ohne Inhaltsangabe (neu oder noch nicht zusammengefasst) — dort fehlt nur der Überblick, nicht der Text.`);
+  }
+  if (withInhalt && stale > 0) {
+    parts.push(`${stale} Inhaltsangabe(n) «(veraltet)»: der Text wurde seither geändert — für Details den Text lesen.`);
+  }
+  if (!filtered) {
+    const lese = _listChaptersHint(totalChars, ctx.inputBudgetChars, ctx);
+    if (lese) parts.push(lese);
+  }
+  return parts.join(' ') || undefined;
+}
+
+// Lade-Hinweis abhängig davon, ob das ganze Buch in das Input-Budget passt.
+// Schwelle 50 % des Budgets: lässt Platz für System-Prompt, Tool-Schemas und
+// Chat-Historie. Ziel: bei semantischen Selektions-Aufgaben (lustigste/schönste
+// Stellen, Ton, Stimmung) den Agenten zur Voll-Lektüre lenken statt zum seriellen
+// search_passages-Stichwort-Raten. budget unbekannt → konservativer Wort-Fallback.
+// Der Hinweis nennt die BEDINGUNG zuerst und die Erlaubnis danach: «passt in den Kontext»
+// ist eine Aussage über Kapazität, kein Auftrag. Sonst liest der Agent Voll-Lektüre als
+// Standardweg und lädt auch für eine einzelne Faktenfrage ganze Kapitel.
+function _listChaptersHint(totalChars, inputBudgetChars, ctx) {
+  const budget = Number(inputBudgetChars) || 0;
+  const cheap = offeredList(ctx, ['search_similar', 'search_passages', 'get_figure_profile'], '/');
+  const cheapFirst = 'Für eine einzelne Faktenfrage (Alter, Datum, Beruf, Ort, Beziehung) bleibst du '
+    + `beim Erst-Kontext${cheap ? ` bzw. ${cheap}` : ''} — Volltext nicht nötig.`;
+  const read = [
+    toolHint(ctx, 'get_chapter_text', 'ganze Kapitel via get_chapter_text (mehrere gebündelt in EINER Runde)'),
+    toolHint(ctx, 'get_pages', 'Abschnitte via get_pages'),
+  ].filter(Boolean).join(' oder ');
+  if (!read) return undefined;
+  if (budget > 0 && totalChars > 0 && totalChars < budget * 0.5) {
+    return 'NUR falls die Frage den ganzen Text sichten muss (inhaltliche/semantische Selektion über '
+      + 'das Buch — lustigste/schönste/spannendste Stellen, Ton, Stimmung): das ganze Buch passt in den '
+      + `Kontext, lade dann ${read} und wähle aus eigener Lektüre aus, statt nach Stichwörtern zu raten. ${cheapFirst}`;
+  }
+  if (totalChars > 0 && totalChars < 60000) {
+    return `Eher kleines Buch – du kannst ${read} laden, WENN die Frage Lektüre statt Stichwort-Suche verlangt. ${cheapFirst}`;
+  }
+  return undefined;
+}
+
+module.exports = { tool_list_chapters };

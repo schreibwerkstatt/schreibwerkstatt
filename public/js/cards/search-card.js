@@ -55,6 +55,10 @@ export function registerSearchCard() {
     indexStatus: '',
     indexInfo: null, // { indexed, lastIndexedAt, staleCount, total, staleModelChunks } vom /semantic/status
     _indexPollTimer: null,
+    // Inhaltsangaben je Abschnitt (Job page-summaries); Stand kommt mit indexInfo.summaries.
+    summarizing: false,
+    summaryStatus: '',
+    _summaryPollTimer: null,
     _debounceTimer: null,
     _abortCtrl: null,
     _searchSeq: 0,
@@ -94,6 +98,9 @@ export function registerSearchCard() {
           // sonst bleibt der Status des alten Buches stehen bzw. der alte Job
           // schreibt sein Ergebnis dem neuen Buch zu.
           if (this._indexPollTimer) { clearTimeout(this._indexPollTimer); this._indexPollTimer = null; }
+          if (this._summaryPollTimer) { clearTimeout(this._summaryPollTimer); this._summaryPollTimer = null; }
+          this.summarizing = false;
+          this.summaryStatus = '';
           this.indexing = false;
           this.indexStatus = '';
           this.indexInfo = null;
@@ -140,6 +147,7 @@ export function registerSearchCard() {
       this._lifecycle?.destroy();
       if (this._debounceTimer) clearTimeout(this._debounceTimer);
       if (this._indexPollTimer) clearTimeout(this._indexPollTimer);
+      if (this._summaryPollTimer) clearTimeout(this._summaryPollTimer);
       this._abortCtrl?.abort();
     },
 
@@ -506,6 +514,41 @@ export function registerSearchCard() {
         onError: () => this._indexFailed(),
         onNotFound: () => this._indexFailed(),
       });
+    },
+
+    // Inhaltsangaben je Abschnitt erstellen (nur fehlende/geänderte, gedeckelt je
+    // Lauf). Der Job reiht danach selbst einen Index-Lauf ein.
+    async buildSummaries() {
+      const bookId = Alpine.store('nav').selectedBookId;
+      if (!bookId || this.summarizing) return;
+      this.summarizing = true;
+      this.summaryStatus = tRaw('search.summaries.starting');
+      const failed = () => { this.summarizing = false; this.summaryStatus = tRaw('search.summaries.error'); };
+      try {
+        const r = await fetch('/jobs/page-summaries', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ book_id: bookId }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (Alpine.store('nav').selectedBookId !== bookId) return;
+        if (!r.ok || !j.jobId) return failed();
+        startPoll(this, {
+          timerProp: '_summaryPollTimer',
+          jobId: j.jobId,
+          intervalMs: 1500,
+          onProgress: (p) => { this.summaryStatus = `${p.progress || 0}%`; },
+          onDone: () => {
+            this.summarizing = false;
+            this.summaryStatus = tRaw('search.summaries.done');
+            this.loadIndexStatus();
+          },
+          onError: failed,
+          onNotFound: failed,
+        });
+      } catch {
+        if (Alpine.store('nav').selectedBookId === bookId) failed();
+      }
     },
 
     _indexFailed() {

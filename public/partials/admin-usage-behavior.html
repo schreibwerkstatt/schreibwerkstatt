@@ -47,7 +47,7 @@
     <div class="table-scroll" x-show="adminUsageBehaviorProposals().length">
       <table class="data-table"
              x-data="sortableTable({ rows: () => adminUsageBehaviorProposals(), defaultKey: 'applied', defaultDir: 'desc', persistKey: 'admin.usage.behavior.proposals',
-               types: { applied: 'number', discarded: 'number', undone: 'number', acceptRate: 'number', users: 'number' } })">
+               types: { applied: 'number', discarded: 'number', undone: 'number', edited: 'number', failed: 'number', acceptRate: 'number', users: 'number' } })">
         <thead>
           <tr>
             <th x-bind="sortTh('chatLabel')" x-text="$app.t('admin.usage.behavior.col.chat')"></th>
@@ -55,6 +55,8 @@
             <th x-bind="sortTh('applied')" x-text="$app.t('admin.usage.behavior.col.applied')"></th>
             <th x-bind="sortTh('discarded')" x-text="$app.t('admin.usage.behavior.col.discarded')"></th>
             <th x-bind="sortTh('undone')" x-text="$app.t('admin.usage.behavior.col.undone')"></th>
+            <th x-bind="sortTh('edited')" x-text="$app.t('admin.usage.behavior.col.edited')"></th>
+            <th x-bind="sortTh('failed')" x-text="$app.t('admin.usage.behavior.col.failed')"></th>
             <th x-bind="sortTh('acceptRate')" x-text="$app.t('admin.usage.behavior.col.acceptRate')"></th>
             <th x-bind="sortTh('users')" x-text="$app.t('admin.usage.behavior.col.users')"></th>
           </tr>
@@ -67,6 +69,8 @@
               <td class="admin-usage-cell-num" x-text="adminUsageInt(p.applied)"></td>
               <td class="admin-usage-cell-num" x-text="adminUsageInt(p.discarded)"></td>
               <td class="admin-usage-cell-num" x-text="adminUsageInt(p.undone)"></td>
+              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.edited)"></td>
+              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.failed)"></td>
               <td class="admin-usage-cell-num" x-text="adminUsagePct(p.acceptRate)"></td>
               <td class="admin-usage-cell-num" x-text="adminUsageInt(p.users)"></td>
             </tr>

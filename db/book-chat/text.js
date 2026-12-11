@@ -33,6 +33,27 @@ function listPagesForPassageSearch(bookId, { chapterId = null, pageId = null } =
   `).all(...scopeParams);
 }
 
+/** page_ids eines Kapitels samt Unterkapiteln (ohne Inhalt) — Filter der
+ *  Bedeutungssuche, die nur Abschnitts-IDs braucht. */
+function listPageIdsInChapter(bookId, chapterId) {
+  const f = chapterSubtreeFilter('chapter_id', chapterId);
+  return db.prepare(`SELECT page_id FROM pages WHERE book_id = ? AND ${f.sql}`)
+    .all(bookId, ...f.params).map(r => r.page_id);
+}
+
+/** body_html bestimmter Abschnitte eines Buchs (Namensscan der Ortsfundstellen,
+ *  chat-tools/location-mentions.js). Fremde IDs fallen am book_id-Filter heraus. */
+function listPageBodies(bookId, pageIds) {
+  if (!pageIds.length) return [];
+  const out = [];
+  for (let i = 0; i < pageIds.length; i += 500) {
+    const chunk = pageIds.slice(i, i + 500);
+    out.push(...db.prepare(`SELECT page_id, page_name, body_html FROM pages WHERE book_id = ? AND page_id IN (${chunk.map(() => '?').join(',')})`)
+      .all(bookId, ...chunk));
+  }
+  return out;
+}
+
 const _stmtPageWithChapter = db.prepare(`
     SELECT p.page_id, p.page_name, p.book_id, c.chapter_id, c.chapter_name
     FROM pages p
@@ -117,7 +138,9 @@ function listLocationChaptersWithNames(locationId) {
 }
 
 module.exports = {
+  listPageBodies,
   listPagesForPassageSearch,
+  listPageIdsInChapter,
   getPageWithChapter,
   getChapterRow,
   getSoleChapterPage,

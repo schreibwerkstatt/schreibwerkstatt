@@ -1,0 +1,51 @@
+<!-- Admin-Usage → Funktionen-Tab: Lektorat-Qualitaet je Monat x Modell x Person -->
+<!--
+  Sub-Partial von admin-usage-features.html (Scope: adminUsageCard).
+  Quelle: GET /admin/usage/lektorat-quality (db/lektorat-quality.js) — Zaehler
+  je Monat, Lektoratsmodell, Person und Befund-Typ, keine Befundtexte. Aufbereitung in
+  admin-usage.js#lektoratQualityRows. Zeitraum + „Admins einbeziehen" wirken.
+-->
+<section class="card-section" x-show="adminUsageLektoratQuality.length">
+  <h4 class="card-section-title" x-text="$app.t('admin.usage.lektoratQuality.title')"></h4>
+  <p class="card-hint card-hint--sm" x-text="$app.t('admin.usage.lektoratQuality.hint')"></p>
+  <div class="table-scroll">
+  <table class="data-table"
+         x-data="sortableTable({
+           rows: () => adminUsageLektoratQuality,
+           defaultKey: 'month',
+           defaultDir: 'desc',
+           persistKey: 'admin.usage.lektoratQuality',
+           types: { month: 'string', runs: 'number', softFindings: 'number', softRejected: 'number',
+                    softRejectRate: 'number', hardAcceptRate: 'number', topRejected: 'number' },
+         })">
+    <thead>
+      <tr>
+        <th x-bind="sortTh('month')" x-text="$app.t('admin.usage.lektoratQuality.month')"></th>
+        <th x-bind="sortTh('model')" x-text="$app.t('admin.usage.lektoratQuality.model')"></th>
+        <th x-bind="sortTh('user')" x-text="$app.t('admin.users.email')"></th>
+        <th x-bind="sortTh('runs')" x-text="$app.t('admin.usage.lektoratQuality.runs')"></th>
+        <th x-bind="sortTh('softFindings')" x-text="$app.t('admin.usage.lektoratQuality.softFindings')"></th>
+        <th x-bind="sortTh('softRejected')" x-text="$app.t('admin.usage.lektoratQuality.softRejected')"></th>
+        <th x-bind="sortTh('softRejectRate')" x-text="$app.t('admin.usage.lektoratQuality.softRejectRate')"></th>
+        <th x-bind="sortTh('hardAcceptRate')" x-text="$app.t('admin.usage.lektoratQuality.hardAcceptRate')"></th>
+        <th x-bind="sortTh('topRejected')" x-text="$app.t('admin.usage.lektoratQuality.topRejected')"></th>
+      </tr>
+    </thead>
+    <tbody>
+      <template x-for="r in sorted" :key="r.key">
+        <tr>
+          <td x-text="r.month"></td>
+          <td x-text="r.model || '—'"></td>
+          <td x-text="r.user || $app.t('admin.usage.lektoratQuality.deletedUser')"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.runs)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.softFindings)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.softRejected)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsagePct(r.softRejectRate)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsagePct(r.hardAcceptRate)"></td>
+          <td x-text="r.topRejectedTyp ? $app.t('fehlerHeatmap.typ.' + r.topRejectedTyp) + ' (' + adminUsageInt(r.topRejected) + ')' : '—'"></td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+  </div>
+</section>

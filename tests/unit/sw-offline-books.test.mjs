@@ -17,6 +17,8 @@
 //      (gedrosselt; gescheiterte Abschnitte mit gleichem Stempel zählen nicht).
 //   8. Die Werkstatt-Listen eines angehefteten Buchs liegen mit in der Kopie,
 //      sw-domain.js liefert sie offline, Entfernen räumt sie.
+//   9. «online»/«boot» kurz nach einem vollständigen Sync laden nichts
+//      (SETTLE_GAP_MS); die übrigen Anlässe syncen immer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -157,9 +159,9 @@ test('Sync meldet Anlass und nur die geladenen Abschnitte', async () => {
   const ctx = load({ caches, server, posted });
   await ctx.__swOffline._syncBook(5, 'pin');
   Object.assign(server, serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'b' }]));
-  await ctx.__swOffline._syncBook(5, 'boot');
+  await ctx.__swOffline._syncBook(5, 'open');
   const done = posted.filter((m) => m.type === 'offline-book-synced');
-  assert.deepEqual(done.map((m) => [m.trigger, m.fetched]), [['pin', 2], ['boot', 1]]);
+  assert.deepEqual(done.map((m) => [m.trigger, m.fetched]), [['pin', 2], ['open', 1]]);
   assert.notEqual(done[0].syncId, done[1].syncId);
 });
 
@@ -549,4 +551,67 @@ test('refreshDomain ersetzt nur Kopien angehefteter Bücher', async () => {
   const copy = await ctx.__swOffline.matchDomain(new FakeRequest('/figures/5'));
   assert.match(copy.body, /neu/);
   assert.ok(!caches.paths(OFF).includes('/figures/6'));
+});
+
+// Prod 07.–11.12.2026: 589 Syncs mit Anlass «online» in vier Tagen, 44 davon
+// luden überhaupt etwas; jeder prüfte ~915 Abschnitte (Ø 27 s). Jeder
+// Erreichbarkeits-Wechsel stösst in jedem Tab einen Sync an. Fremde Änderungen
+// holt die Drift-Probe (refresh → 'drift'), darum braucht «online»/«boot» kurz
+// nach einem vollständigen Sync keinen eigenen.
+async function ageMeta(caches, bookId, ms) {
+  const cache = await caches.open(OFF);
+  const key = ORIGIN + '/__offline-books';
+  const meta = JSON.parse((await cache.match(key)).body);
+  meta.books[bookId].at = new Date(Date.now() - ms).toISOString();
+  await cache.put(key, new FakeResponse(JSON.stringify(meta)));
+}
+
+test('«online»/«boot» kurz nach einem vollständigen Sync: kein neuer Sync', async () => {
+  const caches = makeCaches();
+  const posted = [];
+  const server = serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'a' }]);
+  const ctx = load({ caches, server, posted });
+  await ctx.__swOffline._syncBook(5, 'pin');
+
+  ctx.__fetched.length = 0;
+  posted.length = 0;
+  await ctx.__swOffline._syncBook(5, 'online');
+  await ctx.__swOffline._syncBook(5, 'boot');
+  assert.deepEqual(ctx.__fetched, [], 'kein Request, auch nicht der Baum');
+  assert.deepEqual(posted.filter((m) => m.type === 'offline-book-synced'), [], 'kein Sync-Ergebnis, kein Nutzungs-Event');
+});
+
+test('«online» nach Ablauf des Abstands und nach einem Teil-Sync synct wieder', async () => {
+  const caches = makeCaches();
+  const posted = [];
+  const server = serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'a' }]);
+  const ctx = load({ caches, server, posted });
+  await ctx.__swOffline._syncBook(5, 'pin');
+
+  await ageMeta(caches, '5', 6 * 60_000);
+  Object.assign(server, serverFor([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'b' }]));
+  ctx.__fetched.length = 0;
+  await ctx.__swOffline._syncBook(5, 'online');
+  assert.deepEqual(pageFetches(ctx), ['/content/pages/11'], 'Abstand abgelaufen: Sync läuft');
+
+  // Teil-Sync (ein Abschnitt scheiterte): der nächste «online» holt ihn nach.
+  server.routes['/content/pages/11'] = 500;
+  Object.assign(server.routes, { '/content/books/5/tree': tree([{ id: 10, updated_at: 'a' }, { id: 11, updated_at: 'c' }]) });
+  await ageMeta(caches, '5', 6 * 60_000);
+  await ctx.__swOffline._syncBook(5, 'online');
+  server.routes['/content/pages/11'] = { id: 11, html: '<p>c</p>' };
+  ctx.__fetched.length = 0;
+  await ctx.__swOffline._syncBook(5, 'online');
+  assert.deepEqual(pageFetches(ctx), ['/content/pages/11'], 'nach Teil-Sync kein Abstand');
+});
+
+test('Anheften, Öffnen, Automatik-ein und Drift syncen ohne Abstand', async () => {
+  const caches = makeCaches();
+  const posted = [];
+  const server = serverFor([{ id: 10, updated_at: 'a' }]);
+  const ctx = load({ caches, server, posted });
+  await ctx.__swOffline._syncBook(5, 'pin');
+  posted.length = 0;
+  for (const trigger of ['pin', 'open', 'auto-on', 'drift']) await ctx.__swOffline._syncBook(5, trigger);
+  assert.deepEqual(posted.filter((m) => m.type === 'offline-book-synced').map((m) => m.trigger), ['pin', 'open', 'auto-on', 'drift']);
 });

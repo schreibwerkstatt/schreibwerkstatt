@@ -226,7 +226,6 @@
 }
 /* Ideen-Vorschläge (Abschnitts-, Buch- und Recherche-Chat, chat-idee-vorschlaege.html) */
 .chat-msg .chat-idee-vorschlaege { margin-top: var(--space-6); }
-.chat-idee-edit { width: 100%; margin-bottom: var(--space-xs); }
 /* Titelvarianten (Seiten-Chat) */
 .chat-titel-varianten {
   border: var(--border-thin) solid var(--color-border);

@@ -106,8 +106,13 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
         extra: { description: motif.beschreibung ? 1 : 0 },
       }).map(h => ({ h, snippet: h.text }));
       for (const { h, snippet } of candidates) {
-        if (h.learningAccepted === false && h.feedback?.label !== 1) continue;
-        found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)));
+        // Vom Lernmodell verworfen = ausgeblendet gespeichert (Motiv-Detail zeigt
+        // sie auf Wunsch zum Korrigieren), zählt nirgends als Beleg.
+        const hidden = h.learningAccepted === false && h.feedback?.label !== 1;
+        found.set(_occKey(h.kind, h.entity_id), {
+          ..._toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)),
+          ...(hidden ? { hidden: true } : {}),
+        });
       }
     }
   }
@@ -122,7 +127,9 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
     for (const h of (r.hits || [])) {
       if (!own(h)) continue;
       const key = _occKey(h.kind, h.entity_id);
-      if (found.has(key)) continue; // semantischer Treffer behält Vorrang
+      // Semantischer Treffer behält Vorrang — ausser das Lernmodell hat ihn
+      // ausgeblendet: der wörtliche Trigger ist ungegatet und belegt die Stelle.
+      if (found.has(key) && !found.get(key).hidden) continue;
       found.set(key, _toOcc(h.kind, h.entity_id, null, _plainSnippet(h.snippet || h.title), 'trigger'));
     }
   }
@@ -160,7 +167,7 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
     const topK = _computeTopK(searchIndex.countEntities(bookId, SCAN_KINDS));
     updateJob(jobId, { statusText: 'job.phase.motivScan', statusParams: { done: 0, total: motifs.length }, progress: 5 });
 
-    let totalOcc = 0;
+    let totalOcc = 0, totalHidden = 0;
     let failed = 0;
     const snippetFor = makeLiveSnippets(bookId);
     for (let i = 0; i < motifs.length; i++) {
@@ -179,14 +186,17 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
         continue;
       }
       // false = Motiv während des Laufs gelöscht → nichts zu schreiben.
-      if (motifsDb.replaceOccurrences(motif.id, bookId, rows)) totalOcc += rows.length;
+      if (motifsDb.replaceOccurrences(motif.id, bookId, rows)) {
+        totalOcc += rows.filter(r => !r.hidden).length;
+        totalHidden += rows.filter(r => r.hidden).length;
+      }
       updateJob(jobId, {
         statusText: 'job.phase.motivScan', statusParams: { done: i + 1, total: motifs.length },
         progress: 5 + Math.round(((i + 1) / Math.max(motifs.length, 1)) * 90),
       });
     }
 
-    log.info(`Motiv-Scan ${bookId}: ${motifs.length} Motive, ${totalOcc} Fundstellen, ${failed} fehlgeschlagen (semantisch=${useSemantic}, topK=${topK}).`);
+    log.info(`Motiv-Scan ${bookId}: ${motifs.length} Motive, ${totalOcc} Fundstellen, ${totalHidden} vom Lernmodell ausgeblendet, ${failed} fehlgeschlagen (semantisch=${useSemantic}, topK=${topK}).`);
     if (motifs.length && failed === motifs.length) throw i18nError('job.error.anchorSearchDown');
     completeJob(jobId, { motifs: motifs.length, occurrences: totalOcc, failed, semantic: useSemantic }, null,
       `${motifs.length} Motive, ${totalOcc} Fundstellen`);

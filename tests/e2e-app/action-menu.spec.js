@@ -43,7 +43,7 @@ test('ideen-karte: Rechtsklick zeigt dasselbe Menue wie der ⋯-Knopf, Esc gibt 
 
   const item = page.locator(`#ideen-card [data-idee-id="${made.ideeId}"]`);
   await expect(item).toBeVisible();
-  const trigger = item.locator('.idee-menu button');
+  const trigger = item.locator('.idee-menu button[aria-haspopup="menu"]');
   const menu = page.locator('#ideen-card').locator('xpath=//ancestor::body').locator('.context-menu[x-ref="actionMenu"]:visible');
 
   await trigger.click();

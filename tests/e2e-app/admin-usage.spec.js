@@ -368,3 +368,32 @@ test('Summary: Job-Typ-Chart waechst mit der Zahl der Typen', async ({ page }) =
   await expect.poll(() => page.evaluate(() =>
     Object.keys(Alpine.$data(document.querySelector('.card--admin-usage'))._adminUsageCharts || {}).length)).toBe(3);
 });
+
+test('Funktionen-Tab: Lektorat-Qualität zeigt Quote der stehen gelassenen weichen Befunde je Monat und Modell', async ({ page }) => {
+  await bootApp(page);
+  // Server liefert Typ-Zaehler; weich/hart teilt das Frontend (findingKind) ein.
+  await page.route(u => new URL(u).pathname === '/admin/usage/lektorat-quality', route => route.fulfill({ json: { rows: [
+    { month: '2026-11', model: 'm-opus', user: 'anna@ex.com', runs: 3, types: [
+      { typ: 'stil', findings: 8, accepted: 2 },
+      { typ: 'show_vs_tell', findings: 2, accepted: 2 },
+      { typ: 'grammatik', findings: 4, accepted: 3 },
+      { typ: 'unbelegt', findings: 5, accepted: 0 },
+    ] },
+  ] } }));
+  const req = page.waitForRequest(r => new URL(r.url()).pathname === '/admin/usage/lektorat-quality');
+  await page.evaluate(() => { location.hash = '#admin/usage/features'; });
+  await req;
+  const pane = page.locator('[x-show="adminUsageTab === \'features\'"]');
+  const row = pane.locator('#partial-admin-usage-lektorat-quality table.data-table tbody tr');
+  await expect(row).toHaveCount(1);
+  // weich: 10 Befunde, 6 stehen gelassen = 60 %; hart: 3/4 = 75 %; redaktionell zaehlt nicht
+  const cells = row.locator('td');
+  await expect(cells.nth(0)).toHaveText('2026-11');
+  await expect(cells.nth(1)).toHaveText('m-opus');
+  await expect(cells.nth(2)).toHaveText('anna@ex.com');
+  await expect(cells.nth(4)).toHaveText('10');
+  await expect(cells.nth(5)).toHaveText('6');
+  await expect(cells.nth(6)).toContainText('60');
+  await expect(cells.nth(7)).toContainText('75');
+  await expect(cells.nth(8)).toContainText(/Stil|Style/);
+});

@@ -1,0 +1,19 @@
+<!-- @expects occ -->
+<!-- Eine Fundstellen-Zeile im Beat-Popover: Belege und vom Lernmodell
+     ausgeblendete Fundstellen teilen dieselbe Zeile. -->
+<div class="plot-occ-row">
+  <button type="button" role="menuitem" class="plot-occ-item"
+          :disabled="!occ.page_id"
+          @click.stop="gotoOccurrence(occ)"
+          :aria-label="$app.t('plot.anchor.popover.jump')">
+    <span class="plot-occ-item-head">
+      <span class="plot-occ-item-name" x-text="occ.page_name || (occ.scene_titel ? $app.t('plot.anchor.popover.scene', { titel: occ.scene_titel }) : $app.t('plot.anchor.popover.unknownPlace'))"></span>
+      <span class="plot-occ-item-score" x-show="occ.score != null && Math.round(occ.score * 100) >= 1" x-text="Math.round((occ.score || 0) * 100) + '%'"
+            :data-tip="$app.t('plot.anchor.popover.cosineTip')"></span>
+      <span class="plot-occ-item-rerank" x-show="occ.rerank != null" x-text="occ.rerank != null ? occ.rerank.toFixed(2) : ''"
+            :data-tip="$app.t('plot.anchor.popover.rerankTip')"></span>
+    </span>
+    <span class="plot-occ-item-snippet" x-show="occ.snippet" x-text="occ.snippet"></span>
+  </button>
+  <span x-semantic-feedback="occ.feedback"></span>
+</div>

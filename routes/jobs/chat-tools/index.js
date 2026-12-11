@@ -10,6 +10,7 @@ const catalog = require('./tools-catalog');
 const timeline = require('./tools-timeline');
 const text = require('./tools-text');
 const similar = require('./tools-similar');
+const outline = require('./tools-outline');
 const figures = require('./tools-figures');
 const analysis = require('./tools-analysis');
 const revisions = require('./tools-revisions');
@@ -40,7 +41,7 @@ const { listDraftFigures } = require('../../../db/draft-figures');
 const { hasSearchableHistory } = require('../../../db/chat-search');
 
 const TOOLS = {
-  list_chapters:            catalog.tool_list_chapters,
+  list_chapters:            outline.tool_list_chapters,
   search_passages:          text.tool_search_passages,
   search_similar:           similar.tool_search_similar,
   get_pages:                text.tool_get_pages,

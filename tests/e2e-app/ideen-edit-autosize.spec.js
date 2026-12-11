@@ -65,7 +65,7 @@ test('ideen: Edit-Feld waechst mit langer Idee — Board und Karte', async ({ pa
   const item = page.locator(`#ideen-card [data-idee-id="${made.ideeId}"]`);
   await expect(item).toBeVisible();
   const cardRead = await item.locator('.idee-content').evaluate(el => el.getBoundingClientRect().height);
-  await item.locator('.idee-menu button').click();
+  await item.locator('.idee-menu button[aria-haspopup="menu"]').click();
   await page.getByRole('menuitem', { name: 'Bearbeiten' }).click();
   await expectGrownAndFocused(item.locator('.idee-edit-input'), cardRead);
 });

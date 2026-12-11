@@ -185,6 +185,16 @@ function latestRueckblickPerZeitraum(bookId, userEmail) {
   return _latestPerZeitraum.all(bookId, userEmail);
 }
 
+// Jüngster Rückblick je Zeitraum (Monat und Jahr) samt Ergebnis — Quelle des
+// Werkzeugs list_chapters mit `zeitraum` (Buch-Chat über ein Tagebuch).
+const _latestResults = db.prepare(
+  `${_RANKED} SELECT id, zeitraum, created_at, checked_at, entry_count, result_json FROM ranked WHERE rn = 1`
+);
+function latestRueckblickResults(bookId, userEmail) {
+  return _latestResults.all(parseInt(bookId), userEmail || '')
+    .map(row => ({ ...row, result_json: undefined, result: _parseResult(row) }));
+}
+
 function latestMonthRueckblickResults(bookId, userEmail) {
   return _latestMonthResults.all(parseInt(bookId), userEmail || '')
     .map(row => ({ id: row.id, zeitraum: row.zeitraum, entry_count: row.entry_count, result: _parseResult(row) }));
@@ -192,6 +202,7 @@ function latestMonthRueckblickResults(bookId, userEmail) {
 
 module.exports = {
   latestRueckblickPerZeitraum,
+  latestRueckblickResults,
   latestMonthRueckblickResults,
   loadRueckblickCache,
   saveRueckblickCache,

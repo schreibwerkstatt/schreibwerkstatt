@@ -8,9 +8,44 @@ import { barDataset, categoryAxis, chartOptions, chartPalette, seriesColor, valu
 import { localIsoDate, localeTag, fmtDateTime, formatIsoDay, fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { featureByKey } from '../cards/feature-registry.js';
+import { findingKind } from '../book/page-view.js';
 
 // Seitengroesse der Server-paginierten Listen (Jobs, Chat-Antworten).
 const PAGE_SIZE = 50;
+
+// Lektorat-Qualitaet: Server liefert je Monat x Modell x Person die Befund-Typen mit
+// Zaehlern (db/lektorat-quality.js); die Einteilung weich/hart kommt aus
+// page-view.js#findingKind, damit sie nur dort steht. Redaktionelle Befunde
+// zaehlen in keine der beiden Spalten.
+export function lektoratQualityRows(rows) {
+  return rows.map((r) => {
+    let soft = 0, softAccepted = 0, hard = 0, hardAccepted = 0;
+    let topTyp = null, topRejected = 0;
+    for (const t of r.types || []) {
+      const kind = findingKind(t.typ);
+      if (kind === 'soft') {
+        soft += t.findings; softAccepted += t.accepted;
+        const rejected = t.findings - t.accepted;
+        if (rejected > topRejected) { topRejected = rejected; topTyp = t.typ; }
+      } else if (kind === 'hard') {
+        hard += t.findings; hardAccepted += t.accepted;
+      }
+    }
+    return {
+      key: `${r.month}|${r.model}|${r.user ?? ''}`,
+      month: r.month,
+      model: r.model,
+      user: r.user ?? null,
+      runs: r.runs,
+      softFindings: soft,
+      softRejected: soft - softAccepted,
+      softRejectRate: soft ? (soft - softAccepted) / soft : null,
+      hardAcceptRate: hard ? hardAccepted / hard : null,
+      topRejectedTyp: topTyp,
+      topRejected,
+    };
+  });
+}
 
 function _fmt(n, locale, opts) {
   if (n === null || n === undefined || !Number.isFinite(n)) return '—';
@@ -498,9 +533,15 @@ export const adminUsageMethods = {
 
   // ── Tab: Features ──────────────────────────────────────────────────────────
   async adminUsageLoadFeatures() {
-    await this._adminUsageRun('features', () => this._adminUsageFetch('/admin/usage/features'), (data) => {
+    // Lektorat-Qualitaet laeuft in derselben Tab-Sequenz mit (wie die
+    // Chat-Qualitaet im Chat-Tab).
+    await this._adminUsageRun('features', () => Promise.all([
+      this._adminUsageFetch('/admin/usage/features'),
+      this._adminUsageFetch('/admin/usage/lektorat-quality'),
+    ]), ([data, quality]) => {
       this.adminUsageFeatureItems  = data.items  || [];
       this.adminUsageFeatureTotals = data.totals || [];
+      this.adminUsageLektoratQuality = lektoratQualityRows(quality.rows || []);
     });
   },
 

@@ -88,6 +88,8 @@
   position: absolute;
   top: 6px;
   right: 6px;
+  display: flex;
+  gap: var(--space-3);
 }
 .idee-content--moving { opacity: var(--opacity-muted); }
 .idee-item--moving {

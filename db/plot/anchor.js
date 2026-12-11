@@ -48,8 +48,8 @@ function anchorFigureScope(figureIds) {
 
 const _stmtDeleteOccForBeat = db.prepare('DELETE FROM plot_beat_occurrences WHERE beat_id = ?');
 const _stmtInsertBeatOcc = db.prepare(`
-  INSERT INTO plot_beat_occurrences (beat_id, book_id, kind, page_id, scene_id, score, rerank_score, snippet, source, learning_json, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+  INSERT INTO plot_beat_occurrences (beat_id, book_id, kind, page_id, scene_id, score, rerank_score, snippet, source, learning_json, hidden, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
 `);
 
 // Full-Replace der Fundstellen eines Beats (ein Anchor-Ergebnis). rows:
@@ -57,6 +57,8 @@ const _stmtInsertBeatOcc = db.prepare(`
 // score = roher Cosinus (semantisch) bzw. null (wörtlicher FTS-Treffer).
 // rerankScore = Cross-Encoder-Wert (null ohne Bewertung) — speist die abgestufte
 // Bestätigung (plot.anchor.confirm_min_rerank) am Lese-Chokepoint.
+// hidden = vom gelernten Gate verworfen: gespeichert, damit der User es im
+// Fundstellen-Popover einblenden und korrigieren kann; zählt nie als Beleg.
 // Rückgabe false, wenn der Beat inzwischen gelöscht ist (Lauf überholt von einem
 // Delete) — dann wird nichts geschrieben statt am FK zu scheitern.
 const _stmtBeatExists = db.prepare('SELECT 1 FROM plot_beats WHERE id = ?');
@@ -72,7 +74,7 @@ const replaceBeatOccurrences = db.transaction((beatId, bookId, rows) => {
       r.score != null ? Number(r.score) : null,
       r.rerankScore != null ? Number(r.rerankScore) : null,
       r.snippet != null ? String(r.snippet).slice(0, 500) : null,
-      r.source, r.learning ? JSON.stringify(r.learning) : null,
+      r.source, r.learning ? JSON.stringify(r.learning) : null, r.hidden ? 1 : 0,
     );
   }
   return true;
@@ -83,7 +85,7 @@ const replaceBeatOccurrences = db.transaction((beatId, bookId, rows) => {
 // count + die Top-Treffer (nach Score) an jeden Beat fürs Drift-Badge. Szenen
 // erben ihre Seite (figure_scenes.page_id) fürs Anspringen.
 const _OCC_SELECT = `
-  SELECT o.beat_id, o.book_id, o.kind, o.score, o.rerank_score, o.snippet, o.source, o.learning_json,
+  SELECT o.beat_id, o.book_id, o.kind, o.score, o.rerank_score, o.snippet, o.source, o.learning_json, o.hidden,
          COALESCE(o.page_id, s.page_id) AS page_id,
          COALESCE(p.page_name, sp.page_name) AS page_name,
          s.titel AS scene_titel, b.titel AS beat_titel, b.beschreibung AS beat_beschreibung
@@ -108,6 +110,10 @@ const BEAT_OCC_TOP_N = 8;
 // (wörtlicher Match) → nie vom Floor betroffen.
 // opts.navigableOnly: nicht anspringbare Fundstellen (Szene ohne verknüpfte Seite,
 // page_id null) überspringen — ein Ziel ohne Seite kann man nicht öffnen.
+// Vom gelernten Gate ausgeblendete Fundstellen zählen nie (count, top,
+// bestRerank). opts.includeHidden: sie zusätzlich als `hidden[]`/`hiddenCount`
+// liefern — nur fürs Board (Popover «Ausgeblendete anzeigen»). Dann gibt es auch
+// Einträge mit count 0; jeder andere Leser bekommt nur Beats mit Beleg.
 function beatOccurrenceMap(bookId, userEmail, opts = {}) {
   return _aggregateOcc(_stmtBeatOccForBook.all(parseInt(bookId), userEmail), { ...opts, userEmail });
 }
@@ -116,12 +122,13 @@ function beatOccurrenceMap(bookId, userEmail, opts = {}) {
 // buchweiten Scan). Rückgabe { count, top[] } (count 0 / top [] ohne Fundstellen).
 function beatOccurrenceEntry(beatId, opts = {}) {
   return _aggregateOcc(_stmtBeatOccForBeat.all(parseInt(beatId)), opts).get(parseInt(beatId))
-    || { count: 0, top: [], bestRerank: null };
+    || { count: 0, top: [], bestRerank: null, ...(opts.includeHidden ? { hidden: [], hiddenCount: 0 } : {}) };
 }
 
 function _aggregateOcc(rows, opts) {
   const minScore = Number(opts.minScore) || 0;
   const navigableOnly = !!opts.navigableOnly;
+  const includeHidden = !!opts.includeHidden;
   const userEmail = opts.userEmail || null;
   // Lernmetadaten älterer Zeilen (ohne learning_json) über ALLE gespeicherten
   // Fundstellen eines Beats nachrechnen, nicht über die gefilterte Top-Liste:
@@ -140,38 +147,49 @@ function _aggregateOcc(rows, opts) {
     const bookId = opts.bookId || first?.book_id || null;
     const filled = backfillStoredLearning(group, { task: 'beat', userEmail, bookId, queryText: query });
     const e = { count: 0, top: [], bestRerank: null };
+    if (includeHidden) { e.hidden = []; e.hiddenCount = 0; }
     for (const r of filled) {
       if (navigableOnly && !r.page_id) continue;
       if (minScore > 0 && r.score != null && r.score < minScore) continue;
+      if (r.hidden) {
+        if (!includeHidden) continue;
+        e.hiddenCount += 1;
+        if (e.hidden.length < BEAT_OCC_TOP_N) e.hidden.push(_occRow(r, bookId));
+        continue;
+      }
       e.count += 1;
       // Bester Cross-Encoder-Wert über ALLE gezählten Treffer (nicht nur top) —
       // speist die abgestufte Bestätigung (classifyBeatAnchor). null = kein Treffer
       // bewertet (Reranker aus beim Lauf) → Klassifikation fällt auf Cosinus zurück.
       if (r.rerank_score != null && (e.bestRerank == null || r.rerank_score > e.bestRerank)) e.bestRerank = r.rerank_score;
-      if (e.top.length < BEAT_OCC_TOP_N) {
-        e.top.push({
-          kind: r.kind, page_id: r.page_id, page_name: r.page_name,
-          scene_titel: r.scene_titel, snippet: r.snippet, score: r.score, rerank: r.rerank_score, source: r.source,
-          learning_json: r.learning_json, _bookId: bookId,
-        });
-      }
+      if (e.top.length < BEAT_OCC_TOP_N) e.top.push(_occRow(r, bookId));
     }
-    if (!e.count) continue;
+    if (!e.count && !e.hiddenCount) continue;
     map.set(beatId, e);
     tops.push(e);
   }
   // Labels einmal je Buch statt je Beat lesen: alle Top-Zeilen in einem Aufruf.
-  const flat = tops.flatMap(e => e.top);
+  const lists = tops.flatMap(e => (e.hidden ? [[e, 'top'], [e, 'hidden']] : [[e, 'top']]));
+  const flat = lists.flatMap(([e, key]) => e[key]);
   if (flat.length) {
     const bookId = opts.bookId || flat[0]._bookId;
     const restored = restoreStoredLearning(flat, { task: 'beat', userEmail, bookId });
     let ix = 0;
-    for (const e of tops) {
-      e.top = restored.slice(ix, ix + e.top.length).map(({ _bookId, ...row }) => row);
-      ix += e.top.length;
+    for (const [e, key] of lists) {
+      const n = e[key].length;
+      e[key] = restored.slice(ix, ix + n).map(({ _bookId, ...row }) => row);
+      ix += n;
     }
   }
   return map;
+}
+
+function _occRow(r, bookId) {
+  return {
+    kind: r.kind, page_id: r.page_id, page_name: r.page_name,
+    scene_titel: r.scene_titel, snippet: r.snippet, score: r.score, rerank: r.rerank_score, source: r.source,
+    learning_json: r.learning_json, _bookId: bookId,
+  };
 }
 
 // Stale-Heuristik fürs „Verankerung aktualisieren"-Angebot: gibt es Beats, deren

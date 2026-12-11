@@ -73,7 +73,26 @@ export function replacementBlocker(html, from, to) {
   return null;
 }
 
-const _isOpen = v => !v._applied && !v._discarded && !v._stale && !v._notFound && !v._ambiguous;
+/** Bearbeiteter Ersatz eines Vorschlags: null = unverändert (der KI-Text gilt),
+ *  '' = leer gemacht, sonst der getrimmte Entwurf. */
+export function editedErsatz(v) {
+  if (v?._draft == null) return null;
+  const d = String(v._draft).trim();
+  return d === String(v.ersatz || '').trim() ? null : d;
+}
+
+/** Nach dem Übernehmen eines bearbeiteten Ersatzes: der eingesetzte Text wird
+ *  `ersatz`, der KI-Text bleibt als `ersatz_ki`; abgeleitete Felder neu rechnen. */
+export function markErsatzEdited(v, text) {
+  if (v.ersatz_ki == null) v.ersatz_ki = v.ersatz;
+  v.ersatz = text;
+  v._diff = undefined;
+  v._rich = undefined;
+  v._editing = false;
+  v._draft = null;
+}
+
+const _isOpen = v =>!v._applied && !v._discarded && !v._stale && !v._notFound && !v._ambiguous;
 
 export const pageChatApplyMethods = {
 
@@ -200,16 +219,24 @@ export const pageChatApplyMethods = {
     if (!root.canEdit?.()) return;
     const msgId = msg.id;
     const gen = this._chatGen;
-    const items = vIdxs
+    // Ein vom User bearbeiteter Ersatz (`_draft`, editChatVorschlag) geht statt
+    // des KI-Texts in den Text; leer bleibt er stehen statt still zu löschen.
+    const candidates = vIdxs
       .map(vIdx => ({ vIdx, v: msg.vorschlaege[vIdx] }))
-      .filter(x => x.v && !x.v._applied && !x.v._applying)
-      .map(x => ({ ...x, from: x.v.original, to: x.v.ersatz }));
+      .filter(x => x.v && !x.v._applied && !x.v._applying);
+    const items = [];
+    for (const x of candidates) {
+      const edited = editedErsatz(x.v);
+      if (edited === '') { x.v._error = root.t('chat.ersatzEmpty'); continue; }
+      items.push({ ...x, from: x.v.original, to: edited ?? x.v.ersatz, edited: edited != null });
+    }
     if (!items.length) return;
     for (const { v } of items) { v._applying = true; v._error = null; }
     try {
       const res = await this._runChatReplacements(items);
       if (!res) return;
       for (const { item, reason } of res.failed) item.v._error = root.t(REASON_KEYS[reason] || REASON_KEYS.boundary);
+      this._trackChatApplyFailures(res.failed);
       // Gespeichert ist gespeichert — auch wenn inzwischen eine andere Seite
       // offen ist (res.stale): der Status gehört persistiert, sonst stünde der
       // Vorschlag beim nächsten Laden wieder offen da, obwohl der Text ersetzt ist.
@@ -218,13 +245,19 @@ export const pageChatApplyMethods = {
         item.v.applied = true;
         item.v._discarded = false;
         delete item.v.status;
+        // Bearbeiteter Ersatz: der eingesetzte Text wird zum `ersatz` des
+        // Vorschlags (Rückgängig, Markierung und Verlaufsnotiz suchen ihn), der
+        // KI-Text bleibt als `ersatz_ki` daneben stehen.
+        if (item.edited) markErsatzEdited(item.v, item.to);
         // Der Text ist ersetzt — scheitert nur das Status-Speichern, bleibt die
         // Übernahme stehen, aber der User erfährt, dass der Vermerk fehlt.
-        this._patchChatVorschlag(msgId, item.vIdx, 'applied', { applied: true }).then((ok) => {
+        const body = item.edited ? { applied: true, ersatz: item.to } : { applied: true };
+        this._patchChatVorschlag(msgId, item.vIdx, 'applied', body).then((ok) => {
           if (!ok) item.v._error = root.t('chat.statusNotSaved');
         });
       }
       this._trackChatProposals('applied', res.done.map(item => item.v));
+      this._trackChatProposals('edited', res.done.filter(item => item.edited).map(item => item.v));
       if (res.stale || this._chatGen !== gen) return;
       if (items.length > 1) {
         if (res.done.length) this._chatStatusFlash('chat.applyAllResult', { applied: res.done.length, skipped: res.failed.length });
@@ -238,6 +271,7 @@ export const pageChatApplyMethods = {
       console.error('[applyChatVorschlag]', e);
       const errMsg = saveErrorText(root.t.bind(root), e);
       for (const { v } of items) v._error = errMsg;
+      this._trackChatApplyFailures(items.map(item => ({ item, reason: 'error' })));
       this.chatStatus = '';
     } finally {
       for (const { v } of items) v._applying = false;
@@ -250,6 +284,30 @@ export const pageChatApplyMethods = {
     const byTyp = new Map();
     for (const v of vs) byTyp.set(v.typ, (byTyp.get(v.typ) || 0) + 1);
     for (const [typ, n] of byTyp) trackChatProposal('page', action, typ, n);
+  },
+
+  // Gescheitertes Übernehmen je Grund (REASON_KEYS bzw. 'error' für einen
+  // Speicher-/Ladefehler): zeigt, ob Vorschläge an der Stelle scheitern statt
+  // am User. Typ wie bei den übrigen Aktionen.
+  _trackChatApplyFailures(failed) {
+    const byKey = new Map();
+    for (const { item, reason } of failed) {
+      const key = `${item.v.typ || ''}|${reason}`;
+      byKey.set(key, (byKey.get(key) || 0) + 1);
+    }
+    for (const [key, n] of byKey) {
+      const [typ, reason] = key.split('|');
+      trackChatProposal('page', 'failed', typ || null, n, { reason });
+    }
+  },
+
+  // Ersatz vor dem Übernehmen bearbeiten: klappt ein Textfeld mit dem Ersatz
+  // auf; «Fertig» klappt es zu, der Entwurf bleibt bis zum Übernehmen stehen.
+  editChatVorschlag(v) {
+    if (!v || v._applied || v._applying) return;
+    if (v._draft == null) v._draft = v.ersatz || '';
+    v._editing = !v._editing;
+    v._error = null;
   },
 
   applyChatVorschlag(_vorschlag, msgIdx, vIdx) {

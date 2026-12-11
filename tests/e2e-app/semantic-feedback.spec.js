@@ -93,6 +93,64 @@ test('semantic feedback: Daumen persistieren Label, Wechsel und Zurücknehmen', 
   }
 });
 
+test('semantic feedback: vom Lernmodell ausgeblendete Beat-Fundstellen bleiben korrigierbar', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const ids = await seedBeat(page);
+  const modelKey = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()).then(j => j.modelKey));
+  try {
+    // Board-Antwort so umbauen, wie sie nach einem Lauf mit aktivem Modell
+    // aussieht, das die einzige Fundstelle verworfen hat: kein Beleg, eine
+    // ausgeblendete Fundstelle.
+    await page.route('**/plot?book_id=*', async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const beat = (data.beats || []).find(b => b.id === ids.beatId);
+      const occ = beat?.occ_top?.[0];
+      if (occ) {
+        occ.source = 'semantic';
+        occ.feedback = {
+          task: 'beat', modelKey, queryHash: 'd'.repeat(64), targetHash: 'e'.repeat(64),
+          features: { cos: 0.5, baseScore: 0.5 }, label: 0, priority: 0.5,
+        };
+        Object.assign(beat, { occ_count: 0, occ_top: [], occ_hidden: [occ], occ_hidden_count: 1 });
+      }
+      await route.fulfill({ response, json: data });
+    });
+    await page.evaluate(() => window.__app.togglePlotCard());
+    const card = page.locator(`.card--plot .plot-beat[data-beat-id="${ids.beatId}"]:visible`).first();
+    await expect(card).toBeVisible();
+    const drift = card.locator('button.plot-beat-anchor--drift');
+    await expect(drift).toBeVisible();
+    await drift.scrollIntoViewIfNeeded();
+    const toggle = page.locator('.plot-occ-popover .plot-occ-hidden-toggle');
+    await expect(async () => {
+      if (!await toggle.isVisible()) await drift.click();
+      await expect(toggle).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+    await expect(toggle).not.toContainText('semanticFeedback.');
+    await toggle.click();
+    const feedback = page.locator('.plot-occ-popover .plot-occ-hidden .plot-occ-row .semantic-feedback').first();
+    await expect(feedback).toBeVisible();
+    // Erst nach der Klapp-Animation klicken: währenddessen ist das Panel
+    // overflow:hidden, Playwright scrollte es zum Daumen — und jedes Scrollen
+    // schliesst das Popover (attachDismiss).
+    await expect.poll(() => page.locator('.plot-occ-hidden .collapse-panel').evaluate(el =>
+      (!el.style.height || el.style.height === 'auto') && el.style.overflow !== 'hidden')).toBe(true);
+    // Aufgeklappt wächst das Popover; es misst neu und bleibt ganz im Bild —
+    // sonst schlösse das Hinscrollen zum Daumen es wieder.
+    await expect.poll(() => page.locator('.plot-occ-popover').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight;
+    })).toBe(true);
+    await clickAndAwaitFeedback(page, feedback.locator('button:has(use[href*="thumbs-up"])'), 'PUT');
+    const status = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()));
+    expect(status.tasks.find(t => t.task === 'beat').positives).toBe(1);
+  } finally {
+    await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
+  }
+});
+
 test('semantic learning status: Semantik-Tab zeigt alle vier Lernaufgaben', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);

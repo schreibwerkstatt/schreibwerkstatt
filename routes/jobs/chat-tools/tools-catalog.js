@@ -8,15 +8,18 @@ const { listWorldFacts, FAKT_KATEGORIE_WL } = require('../../../db/world-facts')
 const { narrativeLabels } = require('../narrative-labels');
 const { buchtypLabel } = require('../../../lib/buchtyp');
 const {
-  _truncateResult, _findFigure, resultCapFor, toolHint, offeredList,
+  _truncateResult, _findFigure, toolHint,
   clampInt, clip, groupBy, findByName, ambiguousNameError, assertScope, invalidEnum, analysisStand,
+  sortByReadingOrder,
 } = require('./shared');
+const { locationMentions } = require('./location-mentions');
+const { listLocationAliasesByLocation } = require('../../../db/location-aliases');
+const { listPageNamesForBook } = require('../../../db/content-names');
 const { IDEE_STATUSES, isOpenIdeeStatus, normalizeIdeeStatus } = require('../../../lib/ideen-status');
 const { listLocationChaptersWithNames } = require('../../../db/book-chat/text');
-const contentStore = require('../../../lib/content-store');
 const { attachLinks: attachIdeaLinks } = require('../../../db/ideen');
 const {
-  listChaptersWithStats, listPagesWithStats, listIdeenWithPlaces,
+  listIdeenWithPlaces,
   listLocationsWithFirstPage, listLocationChaptersForLocations,
   listLocationFiguresForLocations, listLocationFigures, getLocationIdByLocId,
   getLocationByLocId, listLocationScenesWithPlaces,
@@ -24,132 +27,6 @@ const {
   listScenesWithPlaces, listSceneFiguresForScenes,
   listSceneLocationsForScenes, listFiguresWithMentions,
 } = require('../../../db/book-chat/catalog');
-
-// ── list_chapters ────────────────────────────────────────────────────────────
-// Kompakt + paginiert: die Zusammenfassung (Summen, hint, Seitenformat) steht VOR
-// der Kapitelliste — wird gekürzt, verliert das Modell die hintersten Kapitel, nie
-// die Summen. Seiten als Tupel `[page_id, page_name, words]` statt Objekten (spart
-// die Schlüssel pro Seite, bei Büchern mit hunderten Seiten der Hauptteil). Passt
-// die Liste nicht in den Ergebnis-Deckel, wird sie eintragsweise abgeschnitten und
-// `next_offset` genannt — kein String-Schnitt mitten in einer Seite.
-//
-// `chapters` ist die Gliederung in Lesereihenfolge (contentStore.bookOutline, SSoT
-// order_json): ein Eintrag je zusammenhängender Strecke. Unterkapitel tragen
-// `depth`/`parent_chapter_id`; Abschnitte eines Kapitels, die NACH seinen
-// Unterkapiteln stehen, kommen als eigener Eintrag mit `continued: true`;
-// Abschnitte ohne Kapitel als Eintrag mit `chapter_id: null` an ihrer Stelle.
-
-const LIST_CHAPTERS_PAGE_FORMAT = '[page_id, page_name, words]';
-
-async function tool_list_chapters(input, ctx) {
-  const outline = await contentStore.bookOutline(ctx.bookId);
-  const chapterWords = new Map(listChaptersWithStats(ctx.bookId).map(r => [r.chapter_id, r.words]));
-  const pageRows = listPagesWithStats(ctx.bookId);
-  const pageStats = new Map(pageRows.map(p => [p.page_id, p]));
-
-  let totalWords = 0, totalChars = 0;
-  for (const p of pageRows) { totalWords += p.words; totalChars += p.chars; }
-
-  // Wortsumme je Kapitel inkl. Unterkapitel (nur ausgewiesen, wenn es welche hat).
-  const subtreeWords = new Map();
-  const hasSub = new Set();
-  for (const n of outline) {
-    if (n.type === 'chapter' && n.parent_id != null) hasSub.add(n.parent_id);
-    if (n.type !== 'page') continue;
-    const w = pageStats.get(n.id)?.words || 0;
-    for (const cid of n.chapter_ids) subtreeWords.set(cid, (subtreeWords.get(cid) || 0) + w);
-  }
-
-  const allChapters = [];
-  const chapterNodes = new Map();
-  let cur = null;
-  let totalChapters = 0;
-  for (const n of outline) {
-    if (n.type === 'chapter') {
-      totalChapters++;
-      chapterNodes.set(n.id, n);
-      cur = {
-        chapter_id:   n.id,
-        chapter_name: n.name,
-        depth:        n.depth,
-        ...(n.parent_id != null ? { parent_chapter_id: n.parent_id } : {}),
-        words:        chapterWords.get(n.id) || 0,
-        ...(hasSub.has(n.id) ? { words_total: subtreeWords.get(n.id) || 0 } : {}),
-        pages:        [],
-      };
-      allChapters.push(cur);
-      continue;
-    }
-    if (!cur || cur.chapter_id !== n.chapter_id) {
-      const ch = n.chapter_id != null ? chapterNodes.get(n.chapter_id) : null;
-      cur = ch
-        ? { chapter_id: ch.id, chapter_name: ch.name, depth: ch.depth, continued: true, pages: [] }
-        : { chapter_id: null, depth: 0, pages: [] };
-      allChapters.push(cur);
-    }
-    cur.pages.push([n.id, n.name, pageStats.get(n.id)?.words || 0]);
-  }
-
-  const offset = clampInt(input?.offset, 0, 0);
-  const limit  = clampInt(input?.limit, 0, 0) || allChapters.length; // 0/fehlend = alle
-  const head = {
-    total_chapters: totalChapters,
-    ...(allChapters.length !== totalChapters ? { total_entries: allChapters.length } : {}),
-    total_pages:    pageRows.length,
-    total_words:    totalWords,
-    hint:           _listChaptersHint(totalChars, ctx.inputBudgetChars, ctx),
-    page_format:    LIST_CHAPTERS_PAGE_FORMAT,
-  };
-  if (!head.hint) delete head.hint;
-
-  const cap = resultCapFor(ctx);
-  let shown = allChapters.slice(offset, offset + limit);
-  const build = (list) => ({
-    ...head,
-    offset,
-    chapters: list,
-    ...(offset + list.length < allChapters.length ? { next_offset: offset + list.length } : {}),
-  });
-  let out = build(shown);
-  // Eintragsweise kürzen, bis es passt (mindestens ein Eintrag bleibt).
-  while (shown.length > 1 && JSON.stringify(out).length > cap) {
-    shown = shown.slice(0, Math.max(1, Math.floor(shown.length * 0.75)));
-    out = build(shown);
-  }
-  if (out.next_offset != null) {
-    out.paging_hint = `Weitere Einträge: erneut mit offset=${out.next_offset} aufrufen.`;
-  }
-  return _truncateResult(out, cap);
-}
-
-// Lade-Hinweis abhängig davon, ob das ganze Buch in das Input-Budget passt.
-// Schwelle 50 % des Budgets: lässt Platz für System-Prompt, Tool-Schemas und
-// Chat-Historie. Ziel: bei semantischen Selektions-Aufgaben (lustigste/schönste
-// Stellen, Ton, Stimmung) den Agenten zur Voll-Lektüre lenken statt zum seriellen
-// search_passages-Stichwort-Raten. budget unbekannt → konservativer Wort-Fallback.
-// Der Hinweis nennt die BEDINGUNG zuerst und die Erlaubnis danach: «passt in den Kontext»
-// ist eine Aussage über Kapazität, kein Auftrag. Sonst liest der Agent Voll-Lektüre als
-// Standardweg und lädt auch für eine einzelne Faktenfrage ganze Kapitel.
-function _listChaptersHint(totalChars, inputBudgetChars, ctx) {
-  const budget = Number(inputBudgetChars) || 0;
-  const cheap = offeredList(ctx, ['search_similar', 'search_passages', 'get_figure_profile'], '/');
-  const cheapFirst = 'Für eine einzelne Faktenfrage (Alter, Datum, Beruf, Ort, Beziehung) bleibst du '
-    + `beim Erst-Kontext${cheap ? ` bzw. ${cheap}` : ''} — Volltext nicht nötig.`;
-  const read = [
-    toolHint(ctx, 'get_chapter_text', 'ganze Kapitel via get_chapter_text (mehrere gebündelt in EINER Runde)'),
-    toolHint(ctx, 'get_pages', 'Abschnitte via get_pages'),
-  ].filter(Boolean).join(' oder ');
-  if (!read) return undefined;
-  if (budget > 0 && totalChars > 0 && totalChars < budget * 0.5) {
-    return 'NUR falls die Frage den ganzen Text sichten muss (inhaltliche/semantische Selektion über '
-      + 'das Buch — lustigste/schönste/spannendste Stellen, Ton, Stimmung): das ganze Buch passt in den '
-      + `Kontext, lade dann ${read} und wähle aus eigener Lektüre aus, statt nach Stichwörtern zu raten. ${cheapFirst}`;
-  }
-  if (totalChars > 0 && totalChars < 60000) {
-    return `Eher kleines Buch – du kannst ${read} laden, WENN die Frage Lektüre statt Stichwort-Suche verlangt. ${cheapFirst}`;
-  }
-  return undefined;
-}
 
 // ── list_ideen ────────────────────────────────────────────────────────────────
 
@@ -313,7 +190,7 @@ function tool_list_songs(input, ctx) {
 
 // ── get_location_profile ──────────────────────────────────────────────────────
 
-function tool_get_location_profile(input, ctx) {
+async function tool_get_location_profile(input, ctx) {
   const userEmail = ctx.userEmail || null;
   let locRow = null;
   const locId = typeof input?.loc_id === 'string' ? input.loc_id.trim() : '';
@@ -341,11 +218,17 @@ function tool_get_location_profile(input, ctx) {
     page_id: r.page_id, page_name: r.page_name || null,
   }));
 
+  // Abschnitte mit Namensnennung (Namensscan, Lesereihenfolge) — die Kapitel-Ebene
+  // der Analyse ist in Büchern mit wenigen grossen Kapiteln zu grob.
+  const aliases = listLocationAliasesByLocation(ctx.bookId, userEmail).get(locRow.id) || [];
+  const abschnitte = await sortByReadingOrder(ctx.bookId, locationMentions(ctx.bookId, locRow, aliases));
+
   return _truncateResult({
     ...analysisStand(ctx),
     total_kapitel: kapitel.length,
     total_figuren: figuren.length,
     total_szenen: szenen.length,
+    total_abschnitte: abschnitte.length,
     loc_id:                     locRow.loc_id,
     name:                       locRow.name,
     typ:                        locRow.typ || null,
@@ -358,8 +241,10 @@ function tool_get_location_profile(input, ctx) {
     last_chapter: kapitel.length ? kapitel[kapitel.length - 1] : null,
     figuren,
     szenen,
+    abschnitte: abschnitte.slice(0, LOCATION_PAGES_MAX),
   });
 }
+const LOCATION_PAGES_MAX = 80;
 
 // ── list_scenes ───────────────────────────────────────────────────────────────
 
@@ -495,6 +380,19 @@ function tool_list_figures(input, ctx) {
 // Leerer Index heisst „nie analysiert", nicht „das Buch hat keine Weltregeln":
 // `scanned` trennt beides, damit der Agent aus einer leeren Antwort nicht
 // schliesst, es gebe nichts, und die Aussage als Fakt weitergibt.
+/** Abschnittsname → page_id, nur für Namen, die im Buch genau einmal vorkommen. */
+function _uniquePageIdsByName(bookId) {
+  const map = new Map();
+  const dup = new Set();
+  for (const p of listPageNamesForBook(bookId)) {
+    const n = String(p.page_name || '').trim();
+    if (!n) continue;
+    if (map.has(n)) dup.add(n); else map.set(n, p.page_id);
+  }
+  for (const n of dup) map.delete(n);
+  return map;
+}
+
 function tool_list_world_facts(input, ctx) {
   const userEmail = ctx.userEmail || null;
   const kategorie = typeof input?.kategorie === 'string' && input.kategorie.trim() ? input.kategorie.trim().toLowerCase() : null;
@@ -513,6 +411,9 @@ function tool_list_world_facts(input, ctx) {
     return { fakten: [], scanned, hint };
   }
 
+  // Abschnitt des Fakts: die Analyse hält ihn als Namen (`seite`) fest. Eindeutige
+  // Abschnittsnamen lösen auf eine page_id auf — damit lässt sich die Stelle lesen.
+  const pageIdByName = _uniquePageIdsByName(ctx.bookId);
   return _truncateResult({
     ...analysisStand(ctx),
     total: rows.length,
@@ -522,6 +423,7 @@ function tool_list_world_facts(input, ctx) {
       subjekt:      r.subjekt || null,
       fakt:         r.fakt,
       seite:        r.seite || null,
+      ...(r.seite && pageIdByName.has(r.seite.trim()) ? { page_id: pageIdByName.get(r.seite.trim()) } : {}),
       kapitel:      r.kapitel,
       // Faktencheck: per Quelle als real falsch belegt — Buchaussage, keine reale Tatsache.
       ...(r.widerlegt ? { real_widerlegt: true } : {}),
@@ -530,7 +432,6 @@ function tool_list_world_facts(input, ctx) {
 }
 
 module.exports = {
-  tool_list_chapters,
   tool_list_ideen,
   tool_list_locations,
   tool_get_location_profile,

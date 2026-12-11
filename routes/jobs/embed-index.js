@@ -39,6 +39,7 @@ const {
 const embed = require('../../lib/embed');
 const { chunkText, contentHash } = require('../../lib/embed-chunk');
 const semanticChunks = require('../../db/semantic-chunks');
+const pageSummaries = require('../../db/page-summaries');
 const contentStore = require('../../lib/content-store');
 const appSettings = require('../../lib/app-settings');
 const { bus: bookBus } = require('../../lib/book-events');
@@ -52,7 +53,8 @@ const embedIndexRouter = express.Router();
 // Kinds, die indexiert werden. text() extrahiert den einbett­baren Rohtext je
 // Entität; leerer Text → Entität wird übersprungen (und via pruneMissing später
 // entfernt, falls sie mal Chunks hatte).
-const KINDS = ['page', 'scene', 'figure', 'research', 'location', 'fact'];
+// `summary` = Inhaltsangabe eines Abschnitts (page_summaries, Job page-summaries).
+const KINDS = ['page', 'summary', 'scene', 'figure', 'research', 'location', 'fact'];
 
 function _sceneText(r) {
   return [r.titel, r.kommentar].map(s => String(s || '').trim()).filter(Boolean).join('. ');
@@ -114,7 +116,9 @@ async function _collectEntities(bookId, signal) {
   const factRows = db.prepare('SELECT id, kategorie, subjekt, fakt FROM world_facts WHERE book_id = ?').all(bookId);
   const factItems = factRows.map(r => ({ id: r.id, text: _factText(r) })).filter(x => x.text);
 
-  return { page: pageItems, scene: sceneItems, figure: figItems, research: resItems, location: locItems, fact: factItems };
+  const summaryItems = pageSummaries.listSummaryTexts(bookId).filter(x => x.text);
+
+  return { page: pageItems, summary: summaryItems, scene: sceneItems, figure: figItems, research: resItems, location: locItems, fact: factItems };
 }
 
 async function runEmbedIndexJob(jobId, bookId, userEmail) {

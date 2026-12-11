@@ -162,6 +162,7 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
   const SYS_ORTE_CORE             = buildSystem(sp.orte              || 'Du bist ein Literaturanalytiker. Du identifizierst Schauplätze und Orte präzise und konservativ – nur was im Text eindeutig belegt ist.', rules);
   const SYS_KONTINUITAET_CORE     = buildSystem(sp.kontinuitaet      || 'Du bist ein sorgfältiger Literaturlektor. Du prüfst einen Roman auf Kontinuitätsfehler und Widersprüche – Figuren, Zeitabläufe, Orte, Objekte und Charakterverhalten.', rules);
   const SYS_ZEITSTRAHL_CORE       = buildSystem(sp.zeitstrahl        || '', rules);
+  const SYS_INHALTSANGABE_CORE    = buildSystem(sp.inhaltsangabe     || 'Du bist ein genauer, nüchterner Leser. Du hältst für jeden Abschnitt eines Buchs knapp fest, was darin geschieht, wer beteiligt ist und wo es spielt – ausschliesslich, was im Text steht, ohne zu werten oder zu deuten.', rules);
   const SYS_RUECKBLICK_CORE       = buildSystem(sp.rueckblick        || 'Du bist ein aufmerksamer, einfühlsamer Beobachter. Du verdichtest datierte Tagebuch-Einträge rückblickend zu Themen, Personen, Orten und bemerkenswerten Tagen – ausschliesslich belegt, ohne zu werten und ohne den Tagebuchtext fortzuschreiben.', rules);
   // Stilprofil-Extraktion: rein deskriptive Analyse. Kein Buch-Kontext-Block
   // (das Profil wird gerade ERST aus dem Text destilliert; VORRANGIGE-ANGABEN
@@ -255,6 +256,9 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
     SYSTEM_ZEITSTRAHL_BLOCKS:    _toCacheBlocks(SYS_ZEITSTRAHL_CORE, bookContextStr),
     // Tagebuch-Rückblick: rückwärtsgewandte Verdichtung. Persona-Fallback wenn
     // prompt-config.json keinen `rueckblick`-Slot liefert. Buch-Locale via baseRules.
+    // Inhaltsangaben je Abschnitt (routes/jobs/page-summaries.js). Persona-Fallback,
+    // solange prompt-config.json keinen `inhaltsangabe`-Slot liefert.
+    SYSTEM_INHALTSANGABE_BLOCKS: _toCacheBlocks(SYS_INHALTSANGABE_CORE, bookContextStr),
     SYSTEM_RUECKBLICK:           _aug(SYS_RUECKBLICK_CORE),
     SYSTEM_RUECKBLICK_BLOCKS:    _toCacheBlocks(SYS_RUECKBLICK_CORE, bookContextStr),
     // Kombinierter System-Prompt für buildExtraktionKomplettChapterPrompt (P1+P5 merged).

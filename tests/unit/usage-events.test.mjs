@@ -84,6 +84,8 @@ test('behaviorReport: Vorschlaege, Jobs, Editoren, Funktionen, Admins aussen vor
   const rec = (userEmail, event, meta, source = null) => recordUsageEvent({ userEmail, event, meta, source });
   rec('w@ex.com', 'chat.proposal', { chat: 'page', action: 'applied', kind: 'korrektur', count: 3 });
   rec('w@ex.com', 'chat.proposal', { chat: 'page', action: 'discarded', kind: 'korrektur' });
+  rec('w@ex.com', 'chat.proposal', { chat: 'page', action: 'edited', kind: 'korrektur' });
+  rec('w@ex.com', 'chat.proposal', { chat: 'page', action: 'failed', kind: 'korrektur', count: 2, reason: 'notFound' });
   rec('w@ex.com', 'job.queued', { type: 'check' });
   rec('w@ex.com', 'job.finished', { type: 'check', status: 'done', durationSec: 40 });
   rec('w@ex.com', 'job.finished', { type: 'check', status: 'error', durationSec: 5 });
@@ -109,6 +111,7 @@ test('behaviorReport: Vorschlaege, Jobs, Editoren, Funktionen, Admins aussen vor
   const p = r.proposals.find(x => x.chat === 'page' && x.kind === 'korrektur');
   assert.equal(p.applied, 3);
   assert.equal(p.discarded, 1);
+  assert.deepEqual([p.edited, p.failed], [1, 2], 'bearbeitet und gescheitert eigene Spalten');
   const j = r.jobs.find(x => x.type === 'check');
   assert.deepEqual([j.queued, j.done, j.error, j.medianSec], [1, 1, 1, 40]);
   const ed = r.editors.find(x => x.editor === 'focus');

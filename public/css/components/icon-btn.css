@@ -107,6 +107,11 @@
   line-height: 1;
   pointer-events: none;
 }
+/* Etwas wartet auf ein Abhaken (Erledigt-Check-Hinweis an einer Idee). */
+.icon-btn-badge--ok {
+  background: var(--color-ok-bg);
+  color: var(--color-ok-text);
+}
 
 /* Achtungs-Punkt an einem Icon-Button: kleiner Eck-Marker, der auf einen
    erledigenswerten Zustand hinweist (z.B. veralteter Ist-Index), ohne den

@@ -558,7 +558,8 @@ export const crudMethods = {
     const seq = ++this._occSeq;
     this.occLoading = true;
     try {
-      const data = await fetchJson(`/motifs/${id}/occurrences`);
+      // hidden=1: auch die vom Lernmodell ausgeblendeten (eigene, eingeklappte Liste).
+      const data = await fetchJson(`/motifs/${id}/occurrences?hidden=1`);
       if (seq !== this._occSeq || this.selectedMotifId !== id) return;
       this.occurrences = data.occurrences || [];
     } catch (e) { /* Fundstellen sind optional; kein harter Fehler */ }

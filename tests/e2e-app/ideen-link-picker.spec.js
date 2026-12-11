@@ -58,7 +58,7 @@ test('ideen-karte: Verknuepfungs-Picker oeffnet am Menue-Knopf, nicht im Kartenk
   // Der Weg zum Picker fuehrt hier ueber das Meatball-Menue der Idee.
   // Das Menue verschwindet beim Oeffnen — verankert wird darum am ⋯-Knopf,
   // der stehen bleibt (openLinkPicker(actionMenuAnchor(), …) in ideen.html).
-  const trigger = item.locator('.idee-menu button');
+  const trigger = item.locator('.idee-menu button[aria-haspopup="menu"]');
   await trigger.click();
   const menuItem = page.getByRole('menuitem', { name: 'Verknüpfen' });
   await expect(menuItem).toBeVisible();

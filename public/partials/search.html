@@ -18,6 +18,11 @@
       :disabled="indexing" @click="buildIndex()"
       x-text="indexing ? (indexStatus || $app.t('search.semantic.indexing')) : (indexInfo?.indexed ? $app.t('search.semantic.rebuildIndex') : $app.t('search.semantic.buildIndex'))"></button>
     <span class="search-index-status muted-msg muted-msg--sm" x-show="!indexing && indexStatus" x-text="indexStatus"></span>
+    <button type="button" class="btn-compact search-index-btn" x-show="mode === 'semantic' && $app.canReview() && indexInfo?.summaries?.pending > 0"
+      :disabled="summarizing" @click="buildSummaries()"
+      :data-tip="$app.t('search.summaries.tip')"
+      x-text="summarizing ? (summaryStatus || $app.t('search.summaries.running')) : $app.t('search.summaries.build')"></button>
+    <span class="search-index-status muted-msg muted-msg--sm" x-show="!summarizing && summaryStatus" x-text="summaryStatus"></span>
     <span class="search-enh-flag muted-msg muted-msg--sm" x-show="mode === 'semantic' && semanticEnhancedLabel"
           x-text="semanticEnhancedLabel"></span>
   </div>
@@ -34,6 +39,8 @@
               x-text="' · ' + $app.t('search.semantic.stale', { n: indexInfo.staleCount })"></span>
         <span class="search-index-flag" x-show="indexInfo.staleModelChunks > 0"
               x-text="' · ' + $app.t('search.semantic.modelChanged')"></span>
+        <span x-show="indexInfo.summaries?.total > 0"
+              x-text="' · ' + $app.t('search.summaries.coverage', { done: indexInfo.summaries?.done || 0, total: indexInfo.summaries?.total || 0 })"></span>
       </span>
     </template>
   </div>

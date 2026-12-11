@@ -501,6 +501,26 @@ test('PATCH /chat/message/:id/vorschlag/:idx/status: verwerfen ↔ öffnen, übe
   assert.equal(vorschlagOf(mid).applied, undefined, 'Rückgängig nimmt applied zurück');
 });
 
+test('PATCH …/vorschlag/:idx/applied mit bearbeitetem Ersatz: ersatz neu, KI-Text als ersatz_ki', async () => {
+  const { mid } = seedPageChat();
+  assert.equal((await api('PATCH', `/chat/message/${mid}/vorschlag/0/applied`, { applied: true, ersatz: '   ' })).status, 400);
+  assert.equal((await api('PATCH', `/chat/message/${mid}/vorschlag/0/applied`, { applied: false, ersatz: 'X' })).status, 400);
+  assert.equal(vorschlagOf(mid).applied, undefined, 'ungültiger Ersatz schreibt nichts');
+
+  assert.equal((await api('PATCH', `/chat/message/${mid}/vorschlag/0/applied`, { applied: true, ersatz: 'Unser' })).status, 200);
+  let v = vorschlagOf(mid);
+  assert.equal(v.applied, true);
+  assert.equal(v.ersatz, 'Unser');
+  assert.equal(v.ersatz_ki, 'Mein');
+
+  // Rückgängig + zweite Bearbeitung: ersatz_ki bleibt der ursprüngliche KI-Text.
+  await api('PATCH', `/chat/message/${mid}/vorschlag/0/applied`, { applied: false });
+  await api('PATCH', `/chat/message/${mid}/vorschlag/0/applied`, { applied: true, ersatz: 'Euer' });
+  v = vorschlagOf(mid);
+  assert.equal(v.ersatz, 'Euer');
+  assert.equal(v.ersatz_ki, 'Mein');
+});
+
 test('PATCH …/vorschlag/:idx/status: ungültiger Status 400, fremde Nachricht 404', async () => {
   const { mid } = seedPageChat(OTHER);
   assert.equal((await api('PATCH', `/chat/message/${mid}/vorschlag/0/status`, { status: 'applied' })).status, 400);

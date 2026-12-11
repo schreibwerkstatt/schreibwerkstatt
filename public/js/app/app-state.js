@@ -156,6 +156,9 @@ const pageState = () => ({
   // älterer Aufruf, dessen Awaits ein neuerer überholt hat, schaltet nicht mehr um.
   _selectPageSeq: 0,
   currentPageIdeenOpenCount: 0,
+  // Offene Abschnitts-Ideen mit Hinweis des Erledigt-Checks («scheint eingelöst»):
+  // färbt die Plakette am ⋯-Knopf und steht im Menüeintrag «Ideen».
+  currentPageIdeenHintCount: 0,
   currentPageRechercheCount: 0,
   // Anzahl nicht-verworfener Plot-Beats im Kapitel der offenen Seite. Speist den
   // Plot-Verknüpfungs-Eintrag im Page-Action-Menü (Beats hängen am Kapitel).

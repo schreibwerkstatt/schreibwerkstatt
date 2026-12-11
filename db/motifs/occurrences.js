@@ -16,8 +16,8 @@ const { restoreStoredLearning, backfillStoredLearning } = require('../../lib/sem
 
 const _stmtDeleteOccForMotif = db.prepare('DELETE FROM motif_occurrences WHERE motif_id = ?');
 const _stmtInsertOcc = db.prepare(`
-  INSERT INTO motif_occurrences (motif_id, book_id, kind, page_id, scene_id, score, rerank_score, snippet, source, learning_json, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+  INSERT INTO motif_occurrences (motif_id, book_id, kind, page_id, scene_id, score, rerank_score, snippet, source, learning_json, hidden, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
 `);
 
 // Full-Replace der Fundstellen eines Motivs (ein Scan-Ergebnis). rows:
@@ -27,6 +27,8 @@ const _stmtInsertOcc = db.prepare(`
 // des KI-Urteils. Filtern tut er nichts: die Trefferliste bleibt voll (Recall).
 // Rückgabe false, wenn das Motiv inzwischen gelöscht ist (Scan überholt von einem
 // Delete) — dann wird nichts geschrieben statt am FK zu scheitern.
+// hidden = vom gelernten Gate verworfen: gespeichert, damit der User es im
+// Motiv-Detail einblenden und korrigieren kann; zählt sonst nirgends.
 const _stmtMotifExists = db.prepare('SELECT 1 FROM motifs WHERE id = ?');
 const replaceOccurrences = db.transaction((motifId, bookId, rows) => {
   if (!_stmtMotifExists.get(parseInt(motifId))) return false;
@@ -40,7 +42,7 @@ const replaceOccurrences = db.transaction((motifId, bookId, rows) => {
       r.score != null ? Number(r.score) : null,
       r.rerankScore != null ? Number(r.rerankScore) : null,
       r.snippet != null ? String(r.snippet).slice(0, 500) : null,
-      r.source, r.learning ? JSON.stringify(r.learning) : null,
+      r.source, r.learning ? JSON.stringify(r.learning) : null, r.hidden ? 1 : 0,
     );
   }
   return true;
@@ -63,7 +65,7 @@ const _stmtOccCounts = db.prepare(`
          SUM(CASE WHEN o.rerank_score >= ${STRONG_RERANK} THEN 1 ELSE 0 END) AS n_strong
     FROM motif_occurrences o
     JOIN motifs m ON m.id = o.motif_id
-   WHERE m.book_id = ? AND m.user_email = ?
+   WHERE m.book_id = ? AND m.user_email = ? AND o.hidden = 0
    GROUP BY o.motif_id
 `);
 const _stmtOccCountsFloor = db.prepare(`
@@ -71,7 +73,7 @@ const _stmtOccCountsFloor = db.prepare(`
          SUM(CASE WHEN o.rerank_score >= ${STRONG_RERANK} THEN 1 ELSE 0 END) AS n_strong
     FROM motif_occurrences o
     JOIN motifs m ON m.id = o.motif_id
-   WHERE m.book_id = ? AND m.user_email = ?
+   WHERE m.book_id = ? AND m.user_email = ? AND o.hidden = 0
      AND (o.score IS NULL OR o.score >= ?)
    GROUP BY o.motif_id
 `);
@@ -87,7 +89,7 @@ const _stmtOccChapters = db.prepare(`
     LEFT JOIN pages pp ON pp.page_id = o.page_id
     LEFT JOIN figure_scenes s ON s.id = o.scene_id
     LEFT JOIN pages sp ON sp.page_id = s.page_id
-   WHERE m.book_id = ? AND m.user_email = ?
+   WHERE m.book_id = ? AND m.user_email = ? AND o.hidden = 0
    GROUP BY o.motif_id, COALESCE(pp.chapter_id, sp.chapter_id)
 `);
 const _stmtOccChaptersFloor = db.prepare(`
@@ -97,7 +99,7 @@ const _stmtOccChaptersFloor = db.prepare(`
     LEFT JOIN pages pp ON pp.page_id = o.page_id
     LEFT JOIN figure_scenes s ON s.id = o.scene_id
     LEFT JOIN pages sp ON sp.page_id = s.page_id
-   WHERE m.book_id = ? AND m.user_email = ?
+   WHERE m.book_id = ? AND m.user_email = ? AND o.hidden = 0
      AND (o.score IS NULL OR o.score >= ?)
    GROUP BY o.motif_id, COALESCE(pp.chapter_id, sp.chapter_id)
 `);
@@ -108,7 +110,7 @@ const _stmtOccChaptersFloor = db.prepare(`
 // seiner Zelle, waehrend dieselbe Zelle im Detail leer bleibt — die Zahl und ihre
 // Aufloesung muessen dieselbe Frage stellen.
 const _stmtOccDetail = db.prepare(`
-  SELECT o.id, o.book_id, o.kind, o.page_id, o.scene_id, o.score, o.rerank_score, o.snippet, o.source, o.learning_json,
+  SELECT o.id, o.book_id, o.kind, o.page_id, o.scene_id, o.score, o.rerank_score, o.snippet, o.source, o.learning_json, o.hidden,
          p.page_name,
          COALESCE(p.chapter_id, sp.chapter_id) AS chapter_id,
          COALESCE(c.chapter_name, sc.chapter_name) AS chapter_name,
@@ -127,8 +129,11 @@ const _stmtOccDetail = db.prepare(`
 
 // minScore: Cosinus-Floor (0 = aus) — blendet schwache semantische Treffer aus.
 // Wörtliche Trigger-Treffer (score=null) sind nie vom Floor betroffen (Exakt-Match).
-function listOccurrences(motifId, minScore = 0, userEmail = null) {
-  const rows = _stmtOccDetail.all(parseInt(motifId));
+// includeHidden: auch die vom gelernten Gate verworfenen Fundstellen (Flag
+// `hidden: true`) — nur fürs Motiv-Detail, wo der User sie korrigiert. Alle
+// anderen Leser (KI-Kontext, Konsistenz) sehen ausschliesslich Belege.
+function listOccurrences(motifId, minScore = 0, userEmail = null, { includeHidden = false } = {}) {
+  const rows = _stmtOccDetail.all(parseInt(motifId)).filter(r => includeHidden || !r.hidden);
   const floor = Number(minScore) || 0;
   const queryText = [rows[0]?.motif_name, rows[0]?.motif_beschreibung].filter(Boolean).join('. ');
   const bookId = rows[0]?.book_id || null;
@@ -137,7 +142,8 @@ function listOccurrences(motifId, minScore = 0, userEmail = null) {
   const filled = backfillStoredLearning(rows, { task: 'motif', userEmail, bookId, queryText });
   const filtered = floor <= 0 ? filled : filled.filter(r => r.score == null || r.score >= floor);
   const restored = restoreStoredLearning(filtered, { task: 'motif', userEmail, bookId });
-  return restored.map(({ book_id, motif_name, motif_beschreibung, ...row }) => row);
+  return restored.map(({ book_id, motif_name, motif_beschreibung, hidden, ...row }) =>
+    (includeHidden ? { ...row, hidden: !!hidden } : row));
 }
 
 // Gibt es im Buch ueberhaupt eine Fundstelle? Trennt „nie gescannt" von „gescannt,
@@ -145,6 +151,7 @@ function listOccurrences(motifId, minScore = 0, userEmail = null) {
 // Genau darum ist die konservative Lesart Pflicht: ein leerer Index heisst
 // ungeprueft, nicht abwesend (siehe lib/motif-consistency.js). Ohne Score-Floor:
 // die Frage ist, ob der Scan lief, nicht wie stark seine Treffer sind.
+// Ausgeblendete Fundstellen zählen hier mit: sie belegen, dass der Scan lief.
 const _stmtHasOcc = db.prepare(`
   SELECT 1
     FROM motif_occurrences o

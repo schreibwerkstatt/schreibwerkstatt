@@ -110,6 +110,16 @@ router.get('/chat-quality', (req, res) => {
   res.json({ rows, from: range.from || null, to: range.to || null });
 });
 
+// GET /admin/usage/lektorat-quality?from=&to=&includeAdmins=
+// Je Monat x Lektoratsmodell x Befund-Typ: Befunde der entschiedenen Laeufe und
+// wie viele davon uebernommen wurden. Nur Zaehler — keine Befundtexte.
+router.get('/lektorat-quality', (req, res) => {
+  const range = _range(req);
+  const rows = adminUsage.lektoratQuality({ ...range, includeAdmins: _includeAdmins(req) });
+  _auditView(req, 'lektorat-quality', range);
+  res.json({ rows, from: range.from || null, to: range.to || null });
+});
+
 // GET /admin/usage/summary?from=&to=
 router.get('/summary', (req, res) => {
   const range = _range(req);

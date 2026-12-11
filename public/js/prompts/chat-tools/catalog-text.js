@@ -4,7 +4,7 @@
 export const TEXT_TOOLS = [
   {
     name: 'list_chapters',
-    description: 'Gliederung des Buchs in Lesereihenfolge: Summen (total_chapters/total_pages/total_words), `hint` und `chapters` mit chapter_id, Name, depth (1 = Kapitel, 2 = Unterkapitel, 3 = Unter-Unterkapitel), parent_chapter_id, words/words_total und `pages` als Tupel [page_id, page_name, words] (siehe page_format). continued=true = Abschnitte desselben Kapitels nach seinen Unterkapiteln; chapter_id=null = Abschnitte ohne Kapitel an dieser Stelle. Die Reihenfolge IST die Lesereihenfolge («was kommt vor/nach X?»). Steht next_offset im Ergebnis, mit offset weiterblättern.',
+    description: 'Gliederung in Lesereihenfolge: Summen, `hint`, `chapters` (chapter_id, Name, depth, parent_chapter_id, words, `pages` als Tupel laut page_format). continued=true = Abschnitte nach den Unterkapiteln; chapter_id=null = ohne Kapitel. Mit inhalt=true je Abschnitt eine Inhaltsangabe — Überblick ohne Volltext («worum geht es in Kapitel 3?», «wo heiraten sie?»). Bei next_offset mit offset weiterblättern.',
     see: {
       get_stil_metrics: 'Detailstatistik eines Kapitels (Dialoganteil, häufigste Figuren) → `get_stil_metrics`.',
     },
@@ -13,26 +13,30 @@ export const TEXT_TOOLS = [
       properties: {
         offset: { type: 'integer', description: 'Optional: erster Eintrag (0-basiert, default 0). Aus next_offset übernehmen.' },
         limit:  { type: 'integer', description: 'Optional: max. Anzahl Einträge (default alle, die in die Antwort passen).' },
+        chapter_id: { type: 'integer', description: 'Optional: nur dieses Kapitel samt Unterkapiteln.' },
+        inhalt: { type: 'boolean', description: 'true = Inhaltsangabe je Abschnitt mitliefern (null = keine vorhanden). Default false.' },
+        zeitraum: { type: 'string', description: 'Optional, Tagebuch: nur datierte Abschnitte im Zeitraum (2005, 2005-03 oder 2005-03..2005-06), dazu die Rückblicke des Zeitraums (`rueckblicke`).' },
       },
       required: [],
     },
   },
   {
     name: 'search_passages',
-    description: 'Volltextsuche nach WORTLAUT (FTS5, bm25-sortiert): exakte Treffer mit offset/length und Snippet. Literal ist eine Phrasensuche — mehrere Wörter werden als genaue Wortfolge gesucht, nicht als ODER; Alternativen nur mit regex=true (JavaScript-Regex, scannt alle Abschnitte). Für «wo kommt das Wort / der Name / die Phrase X vor?». Ungeeignet für Stellen nach einer Eigenschaft, die nicht im Wortlaut steht (Stimmung, Stilmittel, Motiv) — dafür keine Stichwörter raten.',
+    description: 'Volltextsuche nach WORTLAUT (FTS5, bm25): Treffer mit offset/length und Snippet. Literal = genaue Wortfolge, kein ODER; Alternativen nur mit regex=true (JavaScript-Regex über alle Abschnitte). Für «wo kommt das Wort / der Name X vor?» und alle Stellen zu einem Gegenstand mit bekanntem Wortfeld (regex mit Alternativen). Ungeeignet für Eigenschaften, die nicht im Wortlaut stehen (Stimmung, Motiv) — keine Stichwörter raten.',
     see: {
       search_similar: 'Stellen nach Sinn oder Eigenschaft → `search_similar`.',
-      get_chapter_text: 'Auswahl oder Vollständigkeit über den ganzen Text (lustigste Stelle, ALLE Stellen zu X) → Kapitel lesen mit `get_chapter_text`.',
+      get_chapter_text: 'Auswahl über den ganzen Text (lustigste Stelle) → Kapitel lesen mit `get_chapter_text`.',
       get_figure_mentions: 'Auftritte einer Figur → `get_figure_mentions`.',
       quote_passage: 'Treffer-Offsets passen direkt in `quote_passage`.',
     },
     input_schema: {
       type: 'object',
       properties: {
-        pattern:     { type: 'string',  description: 'Ein Wort, ein Name oder eine feste Phrase (Literal); mit regex=true ein Muster, z.B. «lustig|komisch|witzig».' },
+        pattern:     { type: 'string',  description: 'Ein Wort, ein Name oder eine feste Phrase (Literal); mit regex=true ein Muster, z.B. «Handy|Natel|Telefon».' },
         regex:       { type: 'boolean', description: 'true = pattern als JavaScript-Regex, ohne FTS5-Vorfilter. Default: false.' },
         chapter_id:  { type: 'integer', description: 'Optional: nur in diesem Kapitel suchen (inkl. Unterkapitel).' },
         page_id:     { type: 'integer', description: 'Optional: nur in diesem Abschnitt suchen (hat Vorrang vor chapter_id).' },
+        zeitraum:    { type: 'string',  description: 'Optional, Tagebuch: nur datierte Abschnitte im Zeitraum, z.B. 2005, 2005-03 oder 2005-03..2005-06.' },
         max_results: { type: 'integer', description: 'Maximale Anzahl Treffer (default 10, max 30).' },
       },
       required: ['pattern'],
@@ -40,7 +44,7 @@ export const TEXT_TOOLS = [
   },
   {
     name: 'search_similar',
-    description: 'Semantische Suche (Embeddings) über das ganze Buch: Passagen, Szenen, Figuren, Orte und Welt-Fakten, die einem Suchtext BEDEUTUNGSMÄSSIG nahestehen — auch mit anderen Wörtern. Erste Wahl für Stellen nach Eigenschaft oder Sinn («dieselbe resignierte Stimmung», «Szenen wie ein Abschied am Bahnhof»). Treffer {kind, entity_id, title, snippet, rank, similarity}, Abschnitts-Treffer zusätzlich chapter_name und offset/length. Der Ausschnitt ist um den passendsten Satz zentriert und oft schon die Antwort. index_incomplete=true: der Index deckt das Buch nur teilweise ab — fehlende Treffer beweisen dann nichts.',
+    description: 'Semantische Suche (Embeddings): Passagen, Inhaltsangaben (kind summary, mit page_id), Szenen, Figuren, Orte und Welt-Fakten, die einem Suchtext BEDEUTUNGSMÄSSIG nahestehen — auch mit anderen Wörtern. Erste Wahl für Stellen nach Eigenschaft oder Sinn («dieselbe resignierte Stimmung», «Abschied am Bahnhof»). Treffer {kind, entity_id, title, snippet, rank, similarity}, Abschnitte zusätzlich chapter_name und offset/length. Der Ausschnitt ist oft schon die Antwort. index_incomplete=true: fehlende Treffer beweisen nichts.',
     see: {
       search_passages: 'Konkrete Wörter oder Namen → `search_passages`.',
       get_chapter_text: 'Superlative oder Vollständigkeit über den ganzen Text → Kapitel lesen mit `get_chapter_text`.',
@@ -50,16 +54,18 @@ export const TEXT_TOOLS = [
       type: 'object',
       properties: {
         query:   { type: 'string',  description: 'Freitext, dessen Bedeutung gesucht wird: eine Beschreibung, ein Beispielsatz, ein Motiv.' },
-        kinds:   { type: 'array', items: { type: 'string', enum: ['page', 'scene', 'figure', 'location', 'fact', 'research'] }, description: 'Optional: Treffertypen einschränken. research = Recherche-Material des Autors, nur auf ausdrücklichen Wunsch. Default: alle ausser research.' },
-        limit:   { type: 'integer', description: 'Maximale Trefferzahl (default 20, max 50). Bei grossem snippet_chars kleiner wählen (6–10), sonst kürzt der Server die Liste.' },
-        snippet_chars: { type: 'integer', description: 'Ausschnittlänge pro Treffer (default 700, max 1500). Für Suchen nach Eigenschaft/Stimmung 1200–1500 — der Ausschnitt ersetzt dann das Nachladen des Volltexts.' },
+        kinds:   { type: 'array', items: { type: 'string', enum: ['page', 'summary', 'scene', 'figure', 'location', 'fact', 'research'] }, description: 'Optional: Treffertypen einschränken. research = Recherche-Material des Autors, nur auf ausdrücklichen Wunsch. Default: alle ausser research.' },
+        chapter_id: { type: 'integer', description: 'Optional: nur dieses Kapitel samt Unterkapiteln. Mit chapter_id oder zeitraum nur page/summary.' },
+        zeitraum: { type: 'string',  description: 'Optional, Tagebuch: nur datierte Abschnitte im Zeitraum, z.B. 2005, 2005-03 oder 2005-03..2005-06.' },
+        limit:   { type: 'integer', description: 'Maximale Trefferzahl (default 20, max 50); bei grossem snippet_chars 6–10.' },
+        snippet_chars: { type: 'integer', description: 'Ausschnittlänge pro Treffer (default 700, max 1500). Für Eigenschaft/Stimmung 1200–1500 — ersetzt das Nachladen des Volltexts.' },
       },
       required: ['query'],
     },
   },
   {
     name: 'get_pages',
-    description: 'Volltext bestimmter Abschnitte (bis 20 pro Aufruf) mit chapter_name und bei Unterkapiteln chapter_path. Liegt ein gespeichertes Lektorat vor, kommt latest_check {checked_at, error_count, fazit, stilanalyse} mit. Teuer: für Zitate, Detail-Analyse und Lektüre, nicht für Trefferlisten. Lange Abschnitte kommen in Fenstern: page_chars nennt die Länge; truncated=true mit next_offset heisst, mit offset=next_offset (gleiche ids) weiterlesen, bis kein next_offset mehr kommt.',
+    description: 'Volltext bestimmter Abschnitte (bis 20 pro Aufruf) mit chapter_name, bei Unterkapiteln chapter_path, und latest_check {checked_at, error_count, fazit, stilanalyse}, falls lektoriert. Teuer: für Zitate, Detail-Analyse und Lektüre, nicht für Trefferlisten. Lange Abschnitte kommen in Fenstern (page_chars = Länge): bei truncated=true mit offset=next_offset weiterlesen, bis kein next_offset mehr kommt.',
     see: {
       get_chapter_text: 'Ein ganzes Kapitel → `get_chapter_text`.',
       search_passages: 'Fundstellen eines Worts → `search_passages`.',
@@ -69,14 +75,14 @@ export const TEXT_TOOLS = [
       properties: {
         ids:                { type: 'array', items: { type: 'integer' }, description: 'page_ids aus der Gliederung oder einem Werkzeug-Ergebnis.' },
         max_chars_per_page: { type: 'integer', description: 'Fenstergrösse pro Abschnitt in Zeichen. Der Server klemmt ans Kontextfenster – nur setzen, wenn weniger gewünscht.' },
-        offset:             { type: 'integer', description: 'Zeichen-Offset, ab dem gelesen wird (Default 0), für jeden angefragten Abschnitt. Zum Weiterblättern next_offset übergeben, am besten mit einer einzelnen id.' },
+        offset:             { type: 'integer', description: 'Zeichen-Offset je Abschnitt (Default 0). Zum Weiterblättern next_offset, am besten mit einer id.' },
       },
       required: ['ids'],
     },
   },
   {
     name: 'get_chapter_text',
-    description: 'Volltext aller Abschnitte eines Kapitels in Lesereihenfolge, standardmässig inklusive Unterkapitel (max 20 Abschnitte): total_pages, bei Unterkapiteln subchapters[] und pages[{page_id, page_name, chapter_id?, chapter_name?, text, page_chars, truncated, next_offset?}]. Für «fasse Kapitel X zusammen», «wie endet Kapitel 3?». Gekürzte Abschnitte (truncated=true) mit offset=next_offset weiterlesen — für das Ende eines Kapitels nicht beim Anfang stehen bleiben. Hat das Kapitel mehr als 20 Abschnitte, nennt `dropped` den Rest.',
+    description: 'Volltext aller Abschnitte eines Kapitels in Lesereihenfolge, inkl. Unterkapitel (max 20 Abschnitte): total_pages, subchapters[] und pages[{page_id, page_name, chapter_id?, chapter_name?, text, page_chars, truncated, next_offset?}]. Für «fasse Kapitel X zusammen», «wie endet Kapitel 3?». Gekürzte Abschnitte (truncated=true) mit offset=next_offset weiterlesen — für das Ende nicht beim Anfang stehen bleiben. Mehr als 20 Abschnitte: `dropped` nennt den Rest.',
     see: {
       get_pages: 'Den Rest (dropped) gezielt mit `get_pages` nachladen.',
     },
@@ -87,7 +93,7 @@ export const TEXT_TOOLS = [
         include_subchapters: { type: 'boolean', description: 'Abschnitte der Unterkapitel mitladen (Default true). false = nur die direkt im Kapitel stehenden.' },
         max_pages:           { type: 'integer', description: 'Anzahl Abschnitte max. (1-20, Default: alle bis 20).' },
         max_chars_per_page:  { type: 'integer', description: 'Fenstergrösse pro Abschnitt in Zeichen. Der Server klemmt ans Kontextfenster.' },
-        offset:              { type: 'integer', description: 'Zeichen-Offset, ab dem gelesen wird (Default 0), für jeden Abschnitt des Kapitels. Zum Weiterblättern next_offset übergeben.' },
+        offset:              { type: 'integer', description: 'Zeichen-Offset je Abschnitt (Default 0). Zum Weiterblättern next_offset.' },
       },
       required: ['chapter_id'],
     },

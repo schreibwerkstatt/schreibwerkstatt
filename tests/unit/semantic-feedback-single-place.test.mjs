@@ -12,8 +12,10 @@ const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const consumers = [
   'public/partials/search.html',
   'public/partials/reference-verwandt.html',
-  'public/partials/plot-anchor-popover.html',
-  'public/partials/motiv-detail.html',
+  // Beat-Popover und Motiv-Detail teilen ihre Zeile (Belege + ausgeblendete)
+  // als Fragment.
+  'public/partials/plot-occ-row.html',
+  'public/partials/motiv-occ-row.html',
   'public/partials/motiv-band.html',
   'public/partials/buchlandkarte-redundanz.html',
 ];

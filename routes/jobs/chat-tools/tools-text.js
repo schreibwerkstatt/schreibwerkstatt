@@ -21,6 +21,7 @@ const {
   _findFigure,
   toolHint,
   clampInt,
+  zeitraumFilter,
 } = require('./shared');
 const { tolerantLiteralSource } = require('../../../lib/quote-verify');
 const { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN } = require('./regex-scan');
@@ -79,10 +80,12 @@ async function tool_search_passages(input, ctx) {
     ftsUsed = true;
   }
 
+  const zf = zeitraumFilter(ctx, input.zeitraum);
+  if (zf?.error) return zf;
   const pages = listPagesForPassageSearch(ctx.bookId, {
     chapterId: Number.isInteger(input.chapter_id) ? input.chapter_id : null,
     pageId:    Number.isInteger(input.page_id)    ? input.page_id    : null,
-  });
+  }).filter(p => !zf || zf.pageIds.has(p.page_id));
 
   let orderedPages = pages;
   if (candidatePageIds?.length) {
@@ -159,12 +162,14 @@ async function tool_search_passages(input, ctx) {
     ...(ftsUsed ? { fts: true } : {}),
     ...(Number.isInteger(input.chapter_id) ? { chapter_id: input.chapter_id } : {}),
     ...(Number.isInteger(input.page_id)    ? { page_id:    input.page_id    } : {}),
+    ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}`, pages_in_range: zf.pageIds.size } : {}),
+    ...(zf && !zf.pageIds.size ? { hint: 'Kein datierter Abschnitt in diesem Zeitraum — das heisst nicht, dass nichts geschah, sondern dass es keinen Eintrag dazu gibt.' } : {}),
     ...(regexTimeout ? {
       incomplete: true,
       hint: `Regex-Suche nach ${REGEX_TIMEOUT_MS / 1000} s abgebrochen — nur die Treffer bis dahin; spätere Abschnitte sind UNGEPRÜFT (nicht «ohne Treffer»). Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.`,
     } : {}),
     results,
-    ...(orderedPages.length === 0
+    ...(orderedPages.length === 0 && !zf
       ? { note: 'Keine indizierten Abschnitte im Buch — Reindex oder Sync ausfuehren.' }
       : {}),
   });

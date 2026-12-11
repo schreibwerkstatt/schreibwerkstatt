@@ -109,6 +109,27 @@ function _buildFreqJson(freq) {
   return JSON.stringify(obj);
 }
 
+// Eingaben des Scans und ihre Signatur: Seitenstände, Namens-Stoppwörter,
+// Figuren, Sprache, Referenzkorpus. Job und Nacht-Cron rechnen sie gleich.
+function _scanInputs(bookId, flat) {
+  const metas = flat.map(f => ({ id: f.page.id, chapterId: f.chapterId, updated_at: f.page.updated_at }));
+  const sig = computeContentSig(metas.map(m => ({ page_id: m.id, updated_at: m.updated_at })));
+  const names = _loadNames(bookId);
+  // Die Sprache wählt Funktionswörter, Referenz und Vergleichs-Mediane — und geht
+  // in die Signatur, sonst bliebe ein umgestelltes Buch als „unverändert" stehen.
+  const language = lexiconDb.bookLanguage(bookId);
+  const inputSig = computeInputSig(
+    sig, names.stopwords, names.figures.map(f => `${f.id}:${f.name}:${f.kurzname || ''}`),
+    `${language}:${lexiconDb.referenceFingerprint(bookId, LEXICON_VERSION, language)}`,
+  );
+  return { metas, sig, names, language, inputSig };
+}
+
+function _isUnchanged(bookId, inputSig) {
+  const prev = lexiconDb.getLexiconSignature(bookId);
+  return !!prev && prev.input_sig === inputSig && prev.lexicon_version === LEXICON_VERSION;
+}
+
 async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
   const log = makeJobLogger('lexicon-scan', userEmail, bookId, jobId);
   const signal = jobAbortControllers.get(jobId)?.signal;
@@ -128,18 +149,8 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
       return;
     }
 
-    const metas = flat.map(f => ({ id: f.page.id, chapterId: f.chapterId, updated_at: f.page.updated_at }));
-    const sig = computeContentSig(metas.map(m => ({ page_id: m.id, updated_at: m.updated_at })));
-    const names = _loadNames(bookId);
-    // Die Sprache wählt Funktionswörter, Referenz und Vergleichs-Mediane — und geht
-    // in die Signatur, sonst bliebe ein umgestelltes Buch als „unverändert" stehen.
-    const language = lexiconDb.bookLanguage(bookId);
-    const inputSig = computeInputSig(
-      sig, names.stopwords, names.figures.map(f => `${f.id}:${f.name}:${f.kurzname || ''}`),
-      `${language}:${lexiconDb.referenceFingerprint(bookId, LEXICON_VERSION, language)}`,
-    );
-    const prev = lexiconDb.getLexiconSignature(bookId);
-    if (!opts.force && prev && prev.input_sig === inputSig && prev.lexicon_version === LEXICON_VERSION) {
+    const { metas, sig, names, language, inputSig } = _scanInputs(bookId, flat);
+    if (!opts.force && _isUnchanged(bookId, inputSig)) {
       log.info(`Wortschatz-Scan übersprungen (unverändert, sig ${inputSig.slice(0, 8)}).`);
       completeJob(jobId, { skipped: true }, null, 'unverändert');
       return;
@@ -209,19 +220,30 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
 
 // Nacht-Cron: hält die Analyse aller Bücher frisch. Buch-skopiert (nicht pro User —
 // der Wortschatz ist eine Eigenschaft des Textes), der Job läuft unter dem Besitzer.
-// Der Delta-Skip macht den Lauf für unveränderte Bücher praktisch kostenlos.
+// Unveränderte Bücher fallen schon hier heraus, nicht erst im Job: ein Job je
+// Buch und Nacht schrieb sonst job_runs-, Nutzungs- und Ledger-Zeilen ohne
+// Arbeit (Prod: 264 von 376 Nachtläufen unverändert) und liess ein ruhendes
+// Konto in den Auswertungen aktiv aussehen. Der Job prüft dieselbe Signatur
+// trotzdem — er wird auch manuell und von anderen Wegen gestartet.
 async function scanAllBooks() {
   const { getOwnerEmail } = require('../../db/book-access');
-  let enqueued = 0, skipped = 0;
+  let enqueued = 0, running = 0, unchanged = 0;
   for (const bookId of lexiconDb.listScanScopes()) {
     const owner = getOwnerEmail(bookId) || 'system';
-    if (findActiveJobId('lexicon-scan', bookId, owner)) { skipped++; continue; }
+    if (findActiveJobId('lexicon-scan', bookId, owner)) { running++; continue; }
+    try {
+      const flat = contentStore.flattenTree(await contentStore.bookTree(bookId, { userEmail: owner }));
+      if (flat.length && _isUnchanged(bookId, _scanInputs(bookId, flat).inputSig)) { unchanged++; continue; }
+    } catch (e) {
+      // Vorprüfung gescheitert → im Zweifel scannen; der Job meldet den Fehler selbst.
+      logger.warn(`Wortschatz-Scan (Cron): Vorprüfung Buch ${bookId} gescheitert: ${e.message}`);
+    }
     const jobId = createJob('lexicon-scan', bookId, owner, 'job.label.lexiconScan', null, bookId);
     enqueueJob(jobId, () => runLexiconScanJob(jobId, bookId, owner));
     enqueued++;
   }
-  logger.info(`Wortschatz-Scan (Cron): ${enqueued} Buch/Bücher eingereiht, ${skipped} übersprungen (läuft bereits).`);
-  return { enqueued, skipped };
+  logger.info(`Wortschatz-Scan (Cron): ${enqueued} Buch/Bücher eingereiht, ${unchanged} unverändert, ${running} laufen bereits.`);
+  return { enqueued, skipped: running + unchanged, unchanged, running };
 }
 
 lexiconScanRouter.post('/lexicon-scan', jsonBody, (req, res) => startBookJob(req, res, {

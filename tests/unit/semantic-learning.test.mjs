@@ -10,7 +10,7 @@ const schema = require('../../db/schema');
 const appUsers = require('../../db/app-users');
 const learningDb = require('../../db/semantic-learning');
 const shared = require('../../lib/semantic-learning/shared');
-const { trainSemanticModel, predictProbability, averagePrecision } = require('../../lib/semantic-learning/train');
+const { trainSemanticModel, predictProbability, averagePrecision, baselineScores, MIN_QUERIES } = require('../../lib/semantic-learning/train');
 const {
   decorateSemanticHits, learningPayload, backfillStoredLearning, restoreStoredLearning,
   restoreSemanticFeedback, clearLearningCache,
@@ -138,7 +138,9 @@ test('Beat-Anker: validiertes Modell filtert schwachen Beleg und speichert Lernm
     const rows = await _anchorBeat(BOOK, { id: 1, titel: 'Beat', beschreibung: '', status: 'im_buch' }, true, () => undefined, 0.45, {
       promote: false, userEmail: USER,
     });
-    assert.deepEqual(rows.map(r => r.pageId), [1]);
+    // Verworfen heisst ausgeblendet, nicht weg: die Fundstelle bleibt zum Korrigieren.
+    assert.deepEqual(rows.map(r => r.pageId), [1, 2]);
+    assert.deepEqual(rows.map(r => !!r.hidden), [false, true]);
     assert.equal(rows[0].learning.task, 'beat');
     assert.equal(rows[0].learning.features.rerank, 0.85);
     assert.equal(typeof rows[0].learning.learningScore, 'number');
@@ -156,9 +158,40 @@ test('Beat-Anker: validiertes Modell filtert schwachen Beleg und speichert Lernm
       promote: false, userEmail: USER,
     });
     assert.deepEqual(protectedRows.map(r => r.pageId), [1, 2]);
+    assert.deepEqual(protectedRows.map(r => !!r.hidden), [false, false], '👍 schützt vor dem Ausblenden');
   } finally {
     retrieval.semanticQuery = original;
     delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];
+  }
+});
+
+test('Motiv-Scan: ausgeblendet gespeichert, ein wörtlicher Trigger belegt die Stelle trotzdem', async () => {
+  const modelKey = shared.currentModelKey();
+  learningDb.saveModel({ userEmail: USER, task: 'motif', modelKey, ...(await trainSemanticModel(examples())) });
+  clearLearningCache();
+  const retrieval = require('../../lib/semantic-retrieval');
+  const searchIndex = require('../../lib/search');
+  const originalQuery = retrieval.semanticQuery;
+  const originalFts = searchIndex.query;
+  retrieval.semanticQuery = async () => ([
+    { kind: 'page', entity_id: 1, text: 'belegt', semScore: 0.7, rerankScore: 0.85 },
+    { kind: 'page', entity_id: 2, text: 'nur Thema', semScore: 0.6, rerankScore: 0.05 },
+    { kind: 'page', entity_id: 3, text: 'auch schwach', semScore: 0.6, rerankScore: 0.04 },
+  ]);
+  searchIndex.query = () => ({ hits: [{ kind: 'page', entity_id: 3, snippet: 'Spiegel' }] });
+  try {
+    delete require.cache[require.resolve('../../routes/jobs/motif-scan')];
+    const { _scanMotif } = require('../../routes/jobs/motif-scan');
+    const rows = await _scanMotif(BOOK, { name: 'Spiegel', trigger_terms: ['Spiegel'] }, true, () => undefined, 10, USER);
+    const byPage = new Map(rows.map(r => [r.pageId, r]));
+    assert.equal(!!byPage.get(1).hidden, false);
+    assert.equal(byPage.get(2).hidden, true, 'vom Modell verworfen → ausgeblendet');
+    assert.equal(byPage.get(3).source, 'trigger', 'wörtlicher Trigger ist ungegatet');
+    assert.equal(!!byPage.get(3).hidden, false);
+  } finally {
+    retrieval.semanticQuery = originalQuery;
+    searchIndex.query = originalFts;
+    delete require.cache[require.resolve('../../routes/jobs/motif-scan')];
   }
 });
 
@@ -294,4 +327,75 @@ test('Backfill: wörtliche Zeilen ohne Metadaten lösen keinen Nachtrag aus', ()
   const fts = { kind: 'page', page_id: 10, score: null, snippet: 'y', source: 'fts', learning_json: null };
   const rows = [sem, fts];
   assert.equal(backfillStoredLearning(rows, { task: 'beat', userEmail: USER, bookId: BOOK, queryText: 'Beat' }), rows);
+});
+
+test('Training: Labels aus zu wenigen Anfragen aktivieren kein Modell', async () => {
+  // Wie auf Prod: viele Labels, aber nur aus zwei Suchanfragen.
+  const twoQueries = examples().map((r, ix) => ({ ...r, queryHash: ix % 2 ? 'a'.repeat(64) : 'b'.repeat(64) }));
+  const model = await trainSemanticModel(twoQueries);
+  assert.equal(model.active, false);
+  assert.equal(model.metrics.reason, 'insufficient_queries');
+  assert.equal(model.metrics.queries, 2);
+  assert.equal(model.metrics.minQueries, MIN_QUERIES);
+  // Genug verschiedene Anfragen: dieselben Labels dürfen wieder validieren.
+  const many = examples().map((r, ix) => ({ ...r, queryHash: (ix % 10).toString(16).repeat(64) }));
+  assert.equal((await trainSemanticModel(many)).active, true);
+  // Redundanz kennt keine Anfrage: ohne Gruppierung gilt die Grenze nicht.
+  const pairs = await trainSemanticModel(twoQueries, { groupByQuery: false });
+  assert.notEqual(pairs.metrics.reason, 'insufficient_queries');
+  assert.equal(pairs.metrics.queries, undefined);
+});
+
+test('Training: Treffer einer Anfrage landen nie getrennt in Training und Prüfung', async () => {
+  // Jede Anfrage trägt nur eine Klasse; das «Merkmal» queryLen kodiert die Anfrage.
+  // Mit Folds je Label lernte das Modell die Anfrage-Identität auswendig und
+  // schlüge die (nutzlose) Baseline — gruppiert gibt es nichts Übertragbares.
+  const rows = [];
+  let id = 0;
+  for (let q = 0; q < 10; q++) {
+    for (let k = 0; k < 4; k++) {
+      rows.push({ id: id++, label: q % 2 ? 1 : -1, queryHash: q.toString(16).repeat(64),
+        features: { baseScore: 0.5, queryLen: q / 10 + (q % 2 ? 0.37 : 0) } });
+    }
+  }
+  const leaky = await trainSemanticModel(rows, { groupByQuery: false });
+  const grouped = await trainSemanticModel(rows);
+  assert.equal(leaky.active, true, 'Folds je Label: die Anfrage-Identität scheint zu generalisieren');
+  assert.equal(grouped.active, false, 'Folds je Anfrage: kein übertragbarer Gewinn');
+  assert.ok(grouped.metrics.modelAP < leaky.metrics.modelAP);
+});
+
+test('Baseline: gemischte Skalen werden je Skala auf Quantile gebracht', () => {
+  const rerank = (v) => ({ features: { baseScore: v, rerank: v, hasRerank: 1 } });
+  const cosine = (v) => ({ features: { baseScore: v, cos: v, hasRerank: 0 } });
+  // Nur eine Skala: Rohwerte bleiben.
+  assert.deepEqual(baselineScores([cosine(0.2), cosine(0.8)]), [0.2, 0.8]);
+  // Logits (bis 9) und Cosinus (bis 0.8): der jeweils beste Treffer steht gleich hoch.
+  const mixed = baselineScores([rerank(-3), rerank(9), cosine(0.2), cosine(0.8)]);
+  assert.equal(mixed[1], mixed[3]);
+  assert.equal(mixed[0], mixed[2]);
+  assert.ok(mixed[1] > mixed[0]);
+});
+
+test('Cold Start: lernwertig ist die Mitte der Liste, nicht die Spitze', () => {
+  assert.equal(shared.priorityFor({ rank: 0.5 }), 1);
+  assert.equal(shared.priorityFor({ rank: 0 }), 0);
+  assert.equal(shared.priorityFor({ rank: 1 }), 0);
+  assert.ok(shared.priorityFor({ rank: 0.1 }) < 0.75, 'Spitzentreffer nicht als lernwertig markieren');
+});
+
+test('Startup: Konten mit neuerem Feedback als ihr Modell werden nachtrainiert', () => {
+  const other = 'stale@x.test';
+  appUsers.createUser({ email: other, displayName: 'Stale' });
+  const modelKey = shared.currentModelKey();
+  const meta = shared.makeMetadata('motif', { queryText: 'Nachholen', targetText: 'Stelle', features: { cos: 0.4 } });
+  learningDb.recordFeedback({ userEmail: other, bookId: BOOK, task: 'motif', modelKey, queryHash: meta.queryHash, targetHash: meta.targetHash, label: 1, features: meta.features });
+  assert.ok(learningDb.listStaleTrainingAccounts(modelKey).includes(other), 'nie trainiert');
+  learningDb.saveModel({ userEmail: other, task: 'motif', modelKey, active: false, metrics: { labels: 1 } });
+  schema.db.prepare("UPDATE semantic_learning_models SET trained_at = '2999-01-01T00:00:00.000Z' WHERE user_email = ?").run(other);
+  assert.equal(learningDb.listStaleTrainingAccounts(modelKey).includes(other), false, 'aktuell');
+  // Gelöschtes Label nach dem Lauf: Labelzahl passt nicht mehr.
+  learningDb.deleteFeedback({ userEmail: other, bookId: BOOK, task: 'motif', modelKey, queryHash: meta.queryHash, targetHash: meta.targetHash });
+  learningDb.saveModel({ userEmail: other, task: 'motif', modelKey, active: true, metrics: { labels: 1 } });
+  assert.ok(learningDb.listStaleTrainingAccounts(modelKey).includes(other), 'aktives Modell ohne Labels');
 });

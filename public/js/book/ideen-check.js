@@ -32,6 +32,7 @@ export const ideenCheckMethods = {
     try {
       const row = await fetchJson(`/ideen/${idee.id}/check-hint`, { method: 'DELETE' });
       this._replaceIdee(row);
+      this._publishIdeenCount?.();
       this.errorMessage = '';
     } catch (e) {
       this.errorMessage = tFetchError(e);

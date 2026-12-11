@@ -43,7 +43,7 @@ test('ideen-karte: Kapitel-Idee per Picker in einen Abschnitt verschieben', asyn
   const item = card.locator(`[data-idee-id="${made.ideeId}"]`);
   await expect(item).toBeVisible();
 
-  const trigger = item.locator('.idee-menu button');
+  const trigger = item.locator('.idee-menu button[aria-haspopup="menu"]');
   const tr = await trigger.boundingBox();
   await trigger.click();
   await page.getByRole('menuitem', { name: 'Verschieben' }).click();
