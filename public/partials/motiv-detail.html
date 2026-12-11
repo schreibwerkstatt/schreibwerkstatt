@@ -123,7 +123,7 @@
                           x-text="o.rerank_score != null ? o.rerank_score.toFixed(2) : ''"
                           :data-tip="$app.t('motiv.occ.rerankTip')"></span>
                     <span class="badge-source" x-text="$app.t('motiv.occ.source.' + o.source)"></span>
-                    <span class="semantic-feedback--subtle" x-semantic-feedback="o.feedback"></span>
+                    <span x-semantic-feedback="o.feedback"></span>
                   </span>
                 </div>
               </template>

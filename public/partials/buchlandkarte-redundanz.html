@@ -95,7 +95,7 @@
               <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                       :data-tip="$app.t('redundanz.dismissTip')"
                       @click="dismissRedundanzPair('page', pair)" x-text="$app.t('redundanz.dismiss')"></button>
-              <span class="semantic-feedback--subtle" x-semantic-feedback="pair.feedback"></span>
+              <span x-semantic-feedback="pair.feedback"></span>
             </div>
             <div class="redundanz-pair-sides">
               <template x-for="side in ['a', 'b']" :key="side">
@@ -135,7 +135,7 @@
                   <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                           :data-tip="$app.t('redundanz.dismissTip')"
                           @click="dismissRedundanzPair('figure', pair)" x-text="$app.t('redundanz.dismiss')"></button>
-                  <span class="semantic-feedback--subtle" x-semantic-feedback="pair.feedback"></span>
+                  <span x-semantic-feedback="pair.feedback"></span>
                 </div>
                 <div class="redundanz-fig-pair">
                   <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: pair.a_fig_id, label: redundanzFigurName(pair.a_fig_id, pair.a_name) }"></button>

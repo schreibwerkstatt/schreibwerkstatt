@@ -109,7 +109,7 @@
                           x-text="Math.round((o.score || 0) * 100) + '%'"
                           :data-tip="$app.t('motiv.occ.confidence')"></span>
                     <span class="badge-source" x-text="$app.t('motiv.occ.source.' + o.source)"></span>
-                    <span class="semantic-feedback--subtle" x-semantic-feedback="o.feedback"></span>
+                    <span x-semantic-feedback="o.feedback"></span>
                   </span>
                 </div>
               </template>
