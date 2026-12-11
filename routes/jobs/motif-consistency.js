@@ -31,15 +31,18 @@ const { resolveProvider } = require('../../lib/ai');
 
 const SEVERITY = ['kritisch', 'stark', 'mittel', 'schwach', 'niedrig'];
 
-// Belegstellen pro Motiv. Wenige und starke: listOccurrences liefert nach Score
-// sortiert, die ersten sind die tragfaehigsten. Der Deckel haelt den Prompt klein —
-// drei wortgetreue Stellen sagen ueber ein Motiv mehr als dreissig.
+// Belegstellen pro Motiv. Wenige und starke: listOccurrences liefert nach
+// Cross-Encoder-Relevanz (Rerank) sortiert, die ersten sind die tragfaehigsten —
+// der Cosinus allein misst «gleiches Thema», nicht «diese Stelle traegt das Motiv».
+// Der Deckel haelt den Prompt klein — drei wortgetreue Stellen sagen ueber ein
+// Motiv mehr als dreissig.
 const BELEGE_PRO_MOTIV = 3;
 const BELEG_MAX_CHARS = 240;
 
 // Belegstellen + Sprungziel aus EINER Lesung je Motiv (listOccurrences liefert
-// nach Score sortiert, die ersten sind die tragfaehigsten).
-//   belege — die staerksten Auszuege fuer den Prompt
+// nach Rerank sortiert, die ersten sind die tragfaehigsten).
+//   belege — die staerksten Auszuege fuer den Prompt, mit Rerank-Wert als
+//            Konfidenz-Signal (niedrig = nur thematisch aehnlich)
 //   ziele  — Sprungziel je Motiv: die staerkste Fundstelle mit einer Seite.
 //            Deterministisch aus dem Index gebaut, NICHT aus dem Modelltext — ein
 //            Befund soll an eine echte Stelle springen, und ein halluziniertes
@@ -54,6 +57,7 @@ function _belegeUndZiele(motifs, floor) {
       .map(r => ({
         kapitel: r.chapter_name || null,
         snippet: String(r.snippet || '').replace(/\s+/g, ' ').trim().slice(0, BELEG_MAX_CHARS),
+        rerank: r.rerank_score != null ? r.rerank_score : null,
       }))
       .filter(r => r.snippet);
     if (clean.length) belege[m.id] = clean;

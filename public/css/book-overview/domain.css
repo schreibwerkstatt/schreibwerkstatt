@@ -153,6 +153,21 @@
   height: 14px;
   flex: 0 0 auto;
 }
+/* Schwache Belege = im_buch-Beats mit Fundstellen unter der Rerank-Schwelle
+   (nur thematisch ähnlich). Gleicher Warn-Ton wie Drift, aber Frage-Icon:
+   prüfen, nicht Fehler. */
+.overview-plot-weak {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-xs);
+  color: var(--color-warn-text);
+}
+.overview-plot-weak .icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
 
 @media (max-width: 700px) {
   .overview-fig-count { font-size: 20px; }

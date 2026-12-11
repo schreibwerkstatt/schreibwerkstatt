@@ -1,0 +1,37 @@
+@layer components {
+/* Explizites Feedback an einem semantischen Treffer. Mechanik und Markup:
+   x-semantic-feedback (public/js/semantic-feedback.js), Element leer. */
+.semantic-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  vertical-align: middle;
+}
+.semantic-feedback[hidden] { display: none; }
+.semantic-feedback--suggested {
+  border-bottom: var(--border-thin) dashed var(--color-accent);
+}
+.semantic-feedback-status {
+  max-width: 18em;
+  color: var(--color-err-text);
+  font-size: var(--font-size-micro);
+}
+
+/* Lernstand im Admin-Tab Semantik (x-semantic-learning-status). */
+.semantic-learning-status-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
+.semantic-learning-status-row {
+  display: grid;
+  grid-template-columns: minmax(8em, 0.8fr) minmax(10em, 1fr) minmax(12em, 1.4fr);
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
+  border-bottom: var(--border-thin) solid var(--color-border);
+  font-size: var(--font-size-xs);
+}
+.semantic-learning-status-task { font-weight: var(--fw-semibold); }
+.semantic-learning-status-labels { color: var(--color-muted); }
+.semantic-learning-status-state { color: var(--color-accent-text); }
+.semantic-learning-status-refresh { margin-top: var(--space-sm); }
+@media (max-width: 760px) {
+  .semantic-learning-status-row { grid-template-columns: 1fr; gap: var(--space-2xs); }
+}
+}

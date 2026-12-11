@@ -24,8 +24,10 @@
       <p class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.plotAnchor.hint')"></p>
       <div x-data="settingField({ k: 'plot.anchor.min_score', type: 'num', base: 'plotAnchorMinScore', num: { min: 0, max: 1, step: 0.01 }, help: true })"></div>
       <div x-data="settingField({ k: 'plot.anchor.confirm_min_score', type: 'num', base: 'plotAnchorConfirmMinScore', num: { min: 0, max: 1, step: 0.01 }, help: true })"></div>
+      <div x-data="settingField({ k: 'plot.anchor.confirm_min_rerank', type: 'num', base: 'plotAnchorConfirmMinRerank', num: { min: 0, max: 1, step: 0.01 }, help: true })"></div>
       <div x-data="settingField({ k: 'plot.anchor.promote_min_score', type: 'num', base: 'plotAnchorPromoteMinScore', num: { min: 0, max: 1, step: 0.01 }, help: true })"></div>
       <div x-data="settingField({ k: 'plot.anchor.promote_min_rerank', type: 'num', base: 'plotAnchorPromoteMinRerank', num: { min: 0, max: 1, step: 0.01 }, help: true })"></div>
+      <div x-data="settingField({ k: 'plot.anchor.promote_min_rerank_margin', type: 'num', base: 'plotAnchorPromoteMinRerankMargin', num: { min: 0, max: 1, step: 0.01 }, help: true })"></div>
 
       <h4 class="admin-settings-subheading"><span x-text="$app.t('admin.settings.figurAnchor.title')"></span></h4>
       <p class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.figurAnchor.hint')"></p>
@@ -58,4 +60,8 @@
       <div class="admin-settings-actions">
         <button type="button" @click="adminSettingsTest('rerank')" x-text="$app.t('admin.settings.test.rerank')"></button>
       </div>
+
+      <h4 class="admin-settings-subheading"><span x-text="$app.t('semanticLearning.statusTitle')"></span></h4>
+      <p class="muted-msg muted-msg--sm" x-text="$app.t('semanticLearning.statusHint')"></p>
+      <div x-semantic-learning-status></div>
     </section>

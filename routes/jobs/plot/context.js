@@ -17,6 +17,8 @@ const { getLatestContinuityCheck, listWorldFacts, worldFactsScanState, getBookSe
 const { listFigureEventsWithNames, listScenesWithChapterNames } = require('../../../db/content-names');
 const logger = require('../../../logger');
 const { ideaNotesByTarget } = require('../../../lib/idea-context');
+const appSettings = require('../../../lib/app-settings');
+const { anchorReadOpts } = require('../../../lib/plot-anchor-opts');
 
 // Wandelt einen echten Lade-/DB-Fehler in einen i18n-Job-Fehler um (Original als
 // `cause` für den Log). Ein leeres Ergebnis ist kein Fehler.
@@ -235,14 +237,29 @@ function _threadContext(bookId, userEmail) {
   }));
 }
 
-// Textbeleg-Index als plain object beat_id → { count, top[] }; nur befüllt (sonst
-// hiesse „KEIN Textbeleg" bloss „nie gescannt"). Best-effort.
+// Textbeleg-Index als plain object beat_id → { count, top[], bestRerank, weak };
+// nur befüllt (sonst hiesse „KEIN Textbeleg" bloss „nie gescannt"). Best-effort.
+// `weak` = bester Rerank-Wert unter plot.anchor.confirm_min_rerank (abgestufte
+// Bestätigung): der Prompt-Marker kennzeichnet solche Belege als schwach, damit
+// die KI sie nicht als gesicherte Buchrealität behandelt. Die Fundstellen selbst
+// bleiben ungefiltert (voller Textbeleg-Kontext); das Urteil «schwach» fällt aber
+// auf derselben gefilterten Menge wie das Board-Badge (anchorReadOpts). Bleibt dort
+// nichts übrig (nur Treffer unter dem Floor oder ohne Seite), ist der Beleg
+// ebenfalls schwach.
 function anchorContext(bookId, userEmail) {
   try {
     const map = plotDb.beatOccurrenceMap(bookId, userEmail);
+    const boardMap = plotDb.beatOccurrenceMap(bookId, userEmail, anchorReadOpts(userEmail));
+    const rerankFloor = Number(appSettings.get('plot.anchor.confirm_min_rerank')) || 0;
     let occTotal = 0;
     const obj = {};
-    for (const [beatId, e] of map) { obj[beatId] = e; occTotal += e.count; }
+    for (const [beatId, e] of map) {
+      const board = boardMap.get(beatId);
+      const weak = !board
+        || (rerankFloor > 0 && board.bestRerank != null && board.bestRerank < rerankFloor);
+      obj[beatId] = { ...e, weak };
+      occTotal += e.count;
+    }
     if (occTotal === 0) return { anchorMap: null, anchorInfo: {} };
     return { anchorMap: obj, anchorInfo: { stale: plotDb.beatAnchorStale(bookId, userEmail) } };
   } catch (e) {

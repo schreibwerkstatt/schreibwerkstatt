@@ -21,6 +21,9 @@ const { openCappedZip } = require('../../lib/zip-limits');
 const { ImportBufferStore, contentHash } = require('../../lib/import-buffers');
 const { sessionEmail } = require('../../lib/acl');
 const { seedImportBaseline } = require('../../lib/import-baseline');
+const learningDb = require('../../db/semantic-learning');
+const { scheduleSemanticLearning } = require('./semantic-learning');
+const { currentModelKey } = require('../../lib/semantic-learning/shared');
 const logger = require('../../logger');
 
 const router = express.Router();
@@ -182,11 +185,19 @@ async function importSwbookBuffer(buffer, userEmail, {
 
     if (pagesCreated > 0) await seedImportBaseline(bookId, userEmail, log, '.swbook-Import');
 
+    // Modellgewichte reisen bewusst nicht im Bundle. Aus den tatsächlich
+    // restaurierten Labels werden sie auf der Zielinstanz neu trainiert — nur für
+    // die hier aktive Modellversion; Labels fremder Embedding-/Rerank-Modelle
+    // bleiben liegen, ein Modell dafür würde nie benutzt.
+    const activeKey = currentModelKey();
+    const semanticLearningScheduled = learningDb.listFeedbackModelKeys(userEmail, bookId).includes(activeKey) ? 1 : 0;
+    if (semanticLearningScheduled) scheduleSemanticLearning(userEmail, activeKey, bookId);
+
     // `failed`/`pagesInBundle` und ein gescheiterter Extra-Block gehen ins
     // Ergebnis, damit die Karte einen Teilimport als solchen zeigt.
     return {
       bookId, bookName, pagesCreated, chaptersCreated, cappedChapters, extras: extrasResult,
-      failed: applied.failed || 0, pagesInBundle,
+      failed: applied.failed || 0, pagesInBundle, semanticLearningScheduled,
     };
   } catch (e) {
     if (createdBookId) await discardImportedBook(createdBookId, userEmail);

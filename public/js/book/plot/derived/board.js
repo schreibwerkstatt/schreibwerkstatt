@@ -3,7 +3,7 @@
 // Reine Compute aus Board-State (memoized), keine Server-Mutationen.
 
 import { STATUSES, DIST_SEGMENTS, ACT_PALETTE, BEAT_REL_TYPES, classifyBeatAnchor, beatAnchorKnown } from '../constants.js';
-import { compareText } from '../../../i18n.js';
+import { compareText, pluralKey } from '../../../i18n.js';
 
 export const boardMethods = {
   // ── Derived (memoized) ──────────────────────────────────────────────────────
@@ -271,11 +271,16 @@ export const boardMethods = {
 
   // ── Beat-Verankerung (Soll status vs. Ist-Fundstellen aus plot_beat_occurrences) ──
   // Klassifikation via reiner Funktion (constants.js, unit-getestet). Der Server
-  // hängt occ_count + occ_top an jeden Beat (routes/plot.js). 'none' → kein Badge.
-  // Ohne je gelaufenen Anchor (beatAnchorKnown) gibt es kein rotes 'drift' —
-  // „0 Fundstellen" hiesse dort nur „nie gesucht".
+  // hängt occ_count + occ_top + occ_best_rerank an jeden Beat (routes/plot.js).
+  // 'none' → kein Badge. Ohne je gelaufenen Anchor (beatAnchorKnown) gibt es kein
+  // rotes 'drift' — „0 Fundstellen" hiesse dort nur „nie gesucht". Die Rerank-
+  // Schwelle der abgestuften Bestätigung reist mit dem Board (beatAnchor.confirmRerankFloor).
   beatAnchorState(beat) {
-    return classifyBeatAnchor(beat && beat.status, beat && beat.occ_count, beat && beat.verworfen, this.beatAnchorIndexKnown());
+    return classifyBeatAnchor(
+      beat && beat.status, beat && beat.occ_count, beat && beat.verworfen,
+      this.beatAnchorIndexKnown(), beat && beat.occ_best_rerank,
+      Number(this.beatAnchorInfo?.confirmRerankFloor) || 0,
+    );
   },
 
   // Wurde für dieses Buch je verankert? Payload `beatAnchor.ranAt`, sonst
@@ -335,7 +340,9 @@ export const boardMethods = {
     const app = window.__app;
     const state = this.beatAnchorState(beat);
     if (state === 'none') return '';
-    const head = app.t('plot.anchor.state.' + state, { n: beat.occ_count || 0 });
+    const count = beat.occ_count || 0;
+    const key = 'plot.anchor.state.' + state;
+    const head = app.t(state === 'drift' ? key : pluralKey(key, count), { n: count });
     // Klickbare Zustände (Fundstellen vorhanden): Hinweis aufs Popover statt einer
     // langen Namensliste im Tooltip. 'drift' (kein Fund) bleibt beim reinen Satz.
     if (beat.occ_count) return `${head} — ${app.t('plot.anchor.popover.hint')}`;

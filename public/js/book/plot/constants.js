@@ -46,7 +46,10 @@ export const normTitle = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, '
 // Fundstellen oberhalb der hohen Promotion-Schwelle (plot.anchor.promote_min_score),
 // damit das Board nicht mit schwachen Treffern geflutet wird. Verworfene Beats
 // werden nie verankert. Werte:
-//   'confirmed'  im_buch + Fundstellen  → passt (grün)
+//   'confirmed'  im_buch + Fundstellen, bester Rerank ≥ Schwelle → passt (grün)
+//   'weak'       im_buch + Fundstellen, bester Rerank < Schwelle → nur thematisch
+//                ähnliche Belege, prüfen (amber). KEIN drift: echte Belege liegen
+//                auf deutscher Prosa auch bei tiefem Rerank (Plan-Sprache vs. Prosa).
 //   'drift'      im_buch + 0 Fundstellen → Warnung: als eingearbeitet markiert,
 //                aber im Text nicht auffindbar (rot)
 //   'promote'    geplant + Fundstellen  → offenbar schon geschrieben; Vorschlag,
@@ -56,10 +59,17 @@ export const normTitle = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, '
 // anchored = wurde für dieses Buch überhaupt je verankert (beatAnchorKnown)? Ohne
 // Lauf heisst „0 Fundstellen" nur „unbekannt", nicht „nicht im Text" — dann kein
 // rotes 'drift', sondern 'none'.
-export function classifyBeatAnchor(status, occCount, verworfen, anchored = true) {
+// bestRerank = bester Cross-Encoder-Wert der Fundstellen (null = keiner bewertet,
+// z.B. Reranker aus beim Lauf) → fällt auf die Cosinus-Bestätigung zurück.
+// rerankFloor = plot.anchor.confirm_min_rerank (0 = aus, dann immer confirmed).
+export function classifyBeatAnchor(status, occCount, verworfen, anchored = true, bestRerank = null, rerankFloor = 0) {
   if (verworfen) return 'none';
   const has = (occCount || 0) > 0;
-  if (status === 'im_buch') return has ? 'confirmed' : (anchored ? 'drift' : 'none');
+  if (status === 'im_buch') {
+    if (!has) return anchored ? 'drift' : 'none';
+    if (rerankFloor > 0 && bestRerank != null && bestRerank < rerankFloor) return 'weak';
+    return 'confirmed';
+  }
   if (status === 'geplant') return has ? 'promote' : 'none';
   return 'none';
 }
@@ -78,7 +88,7 @@ export function beatAnchorKnown(beatAnchor, beats) {
 // Einzel-Beat-Antwort von PATCH. Fehlen sie in der Antwort, übernimmt
 // mergeBeatRow sie vom bisherigen Board-Stand — sonst kippt das Anker-Badge
 // nach jedem Speichern auf 'drift'.
-export const BEAT_GET_ONLY_FIELDS = ['occ_count', 'occ_top'];
+export const BEAT_GET_ONLY_FIELDS = ['occ_count', 'occ_top', 'occ_best_rerank'];
 
 // Pure: Server-Antwort (updated) über den bisherigen Board-Beat (cur) legen; nur
 // die GET-only-Felder, die der Antwort fehlen, werden vom alten Stand geerbt.

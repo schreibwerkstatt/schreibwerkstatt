@@ -148,15 +148,20 @@ function _sollLines(motifs) {
 }
 
 // Belegstellen: die stärksten Fundstellen je Motiv, wörtlich aus dem Manuskript.
-// belege: { [motifId]: [{ kapitel, snippet }] }. Sie sind die ERDUNG — ohne sie
-// urteilte das Modell über Zahlen statt über Prosa.
+// belege: { [motifId]: [{ kapitel, snippet, rerank }] }. Sie sind die ERDUNG — ohne
+// sie urteilte das Modell über Zahlen statt über Prosa. Der Rerank-Wert (Cross-
+// Encoder) sagt, wie sicher die Stelle das Motiv trägt; niedrig = nur thematisch
+// ähnlich — das Modell soll ihn beim Urteil mitlesen.
 function _belegLines(motifs, belege) {
   const out = [];
   for (const m of motifs || []) {
     const rows = (belege && belege[m.id]) || [];
     if (!rows.length) continue;
     out.push(`«${m.name}»:`);
-    for (const r of rows) out.push(`  - ${r.kapitel ? `[${r.kapitel}] ` : ''}„${r.snippet}"`);
+    for (const r of rows) {
+      const rr = r.rerank != null ? ` (Rerank ${Number(r.rerank).toFixed(2)})` : '';
+      out.push(`  - ${r.kapitel ? `[${r.kapitel}] ` : ''}„${r.snippet}"${rr}`);
+    }
   }
   return out;
 }
@@ -183,7 +188,7 @@ export function buildMotivConsistencyPrompt(
     : '';
   const belegLines = _belegLines(motifs, belege);
   const belegSeg = belegLines.length
-    ? `\nBELEGSTELLEN (wörtlich aus dem Manuskript, stärkste Treffer je Motiv):\n${_capped(belegLines, 200, 'Zeilen')}\n`
+    ? `\nBELEGSTELLEN (wörtlich aus dem Manuskript, stärkste Treffer je Motiv nach Cross-Encoder-Relevanz; der Rerank-Wert in Klammern sagt, wie sicher die Stelle das Motiv trägt — niedrig heisst nur thematisch ähnlich, urteile dann besonders genau am Wortlaut):\n${_capped(belegLines, 200, 'Zeilen')}\n`
     : '';
   const vorSeg = (vorbefunde || []).length
     ? `\nVORBEFUNDE AUS DER MESSUNG (deterministisch gerechnet, keine Modell-Meinung — VERWENDE sie, wiederhole sie NICHT als eigenen Befund):\n${_capped(vorbefunde.map(v => `- ${v}`), 40, 'Vorbefunde')}\n`

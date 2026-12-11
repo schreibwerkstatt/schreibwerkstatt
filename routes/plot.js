@@ -58,9 +58,9 @@ function buildPlotBoard(bookId, userEmail) {
   // → Drift-Badge + Fundstellen-Popover im Frontend (Soll `status` vs. Ist). Kein
   // Extra-Call. navigableOnly: nur anspringbare Fundstellen (Szene ohne Seite fällt
   // raus); minScore: konfigurierbarer Score-Floor blendet schwache Treffer aus.
-  const occMap = plotDb.beatOccurrenceMap(bookId, userEmail, _anchorOpts());
+  const occMap = plotDb.beatOccurrenceMap(bookId, userEmail, _anchorOpts(userEmail));
   const beats = plotDb.listBeats(bookId, userEmail)
-    .map(b => _withAnchor(b, occMap.get(b.id) || { count: 0, top: [] }));
+    .map(b => _withAnchor(b, occMap.get(b.id) || { count: 0, top: [], bestRerank: null }));
   // Geplante Beats werden nur verankert, wenn die Promotion-Erkennung an ist — dann
   // zählen sie auch für die Stale-Heuristik (sonst würde ein geänderter geplanter
   // Beat fälschlich zum „Verankerung aktualisieren"-Angebot führen).
@@ -89,6 +89,11 @@ function buildPlotBoard(bookId, userEmail) {
     beatAnchor: {
       stale: plotDb.beatAnchorStale(bookId, userEmail, staleStatuses),
       ranAt: plotDb.beatAnchorLastRun(bookId, userEmail),
+      // Schwelle der abgestuften Bestätigung (classifyBeatAnchor): bester Rerank-
+      // Wert unter ihr → «schwacher Beleg» statt grün. Reist mit dem Board, damit
+      // die Klassifikation ohne /config-Roundtrip auskommt; POST/PATCH-Antworten
+      // nutzen denselben Wert aus dem geladenen Board-State.
+      confirmRerankFloor: Number(appSettings.get('plot.anchor.confirm_min_rerank')) || 0,
     },
   };
 }

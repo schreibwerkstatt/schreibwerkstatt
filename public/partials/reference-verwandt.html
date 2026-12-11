@@ -45,6 +45,7 @@
           <div class="reference-row-head">
             <span class="reference-row-title" x-text="hit.title || $app.t('search.untitled')"></span>
             <span class="tag" x-text="verwandtScoreLabel(hit)"></span>
+            <span x-semantic-feedback="hit.feedback"></span>
           </div>
           <div class="reference-row-desc" x-show="hit.snippet" x-html="hit.snippet"></div>
         </div>

@@ -36,6 +36,7 @@ const logger = require('../logger');
 const { pageTitle } = require('../db/content-names');
 const { setContext } = require('../lib/log-context');
 const { centeredSnippet } = require('../lib/snippet-window');
+const { decorateSemanticHits } = require('../lib/semantic-learning/runtime');
 
 const router = express.Router();
 
@@ -189,12 +190,23 @@ function _resolveLikeId(kind, rawId, bookId, email) {
   return id && _ownedEntity(kind, id, bookId, email) ? id : null;
 }
 
-function _resolveSemanticHits(hits, bookId, email, query = '') {
+function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike = false } = {}) {
   const out = [];
+  // Erst Besitz auflösen, dann dekorieren: gelöschte, verschobene oder fremde
+  // (Co-Autor-)Treffer dürfen weder Rangplätze noch Abstands-Features der
+  // gelernten Nachordnung belegen. Die aufgelöste Zeile reist als `_row` am
+  // Treffer mit, damit sie unten nicht ein zweites Mal aus der DB kommt.
+  const owned = [];
   for (const h of hits) {
-    // Gelöschte, verschobene oder fremde (Co-Autor-)Entität → überspringen.
     const row = _ownedEntity(h.kind, h.entity_id, bookId, email);
-    if (!row) continue;
+    if (row) owned.push({ ...h, _row: row });
+  }
+  const decorated = decorateSemanticHits(owned, {
+    task: 'search', userEmail: email, bookId, queryText: query, rank: true,
+    extra: { modeLike: modeLike ? 1 : 0 },
+  });
+  for (const h of decorated) {
+    const row = h._row;
     let title = String(row.title || '');
     if (title.length > _TITLE_MAX) title = title.slice(0, _TITLE_MAX - 1) + '…';
     const text = String(h.text || '');
@@ -205,6 +217,9 @@ function _resolveSemanticHits(hits, bookId, email, query = '') {
       title, snippet: _escHtml(win.snippet),
       jump: text.slice(win.start, win.end).trim(),
       score: Math.round(h.score * 1000) / 1000,
+      semScore: h.semScore ?? null, rerankScore: h.rerankScore ?? null,
+      learningScore: h.learningScore ?? null, learningAccepted: h.learningAccepted ?? null,
+      feedback: h.feedback || null,
     });
   }
   // Gleiche Aufloesung wie im FTS-Pfad: `semantic_chunks.entity_id` ist bei
@@ -258,7 +273,8 @@ router.get('/semantic', async (req, res) => {
       // Anfragetext für die FTS-Seite.
       const sim = await semanticRetrieval.similarToEntity(bookId, likeKind, likeId, { kinds, topK, user: email, signal });
       const notIndexed = !!sim.notIndexed || !semanticRetrieval.indexReady(bookId);
-      return res.json({ hits: sim.notIndexed ? [] : _resolveSemanticHits(sim.hits, bookId, email), mode: 'semantic', notIndexed });
+      const likeQuery = semanticChunks.getEntityText(likeKind, likeId, embed.getConfig().model, 2000);
+      return res.json({ hits: sim.notIndexed ? [] : _resolveSemanticHits(sim.hits, bookId, email, likeQuery, { modeLike: true }), mode: 'semantic', notIndexed });
     }
     if (q.length < 2) return res.json({ hits: [], mode: 'semantic' });
     if (q.length > 500) return res.status(400).json({ error_code: 'QUERY_TOO_LONG' });

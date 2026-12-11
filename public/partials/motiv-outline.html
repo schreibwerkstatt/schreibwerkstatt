@@ -108,7 +108,8 @@
               </div></td>
               <td class="motiv-outline-triggers truncate"
                   x-text="(it.m.trigger_terms || []).length ? it.m.trigger_terms.join(', ') : '—'"></td>
-              <td class="motiv-outline-num" x-text="it.r.occ"></td>
+              <td class="motiv-outline-num" x-text="it.r.occ"
+                  :data-tip="it.r.strong > 0 ? $app.tn('motiv.tip.strong', it.r.strong) : null"></td>
               <td class="motiv-outline-num motiv-outline-muted" x-text="it.r.avg >= 0 ? it.r.avg + '%' : '—'"></td>
               <td>
                 <span class="motiv-spark motiv-spark--wide" role="img"

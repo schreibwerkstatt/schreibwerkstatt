@@ -49,7 +49,7 @@ function getGraph(bookId, userEmail, minScore = 0) {
   const relations = listRelations(bid, userEmail);
 
   const byMotif = new Map(motifs.map(m => [m.id, {
-    ...m, figures: [], draftFigures: [], beats: [], chapters: [], pages: [], occurrenceCount: 0, occAvgScore: 0, occChapters: [],
+    ...m, figures: [], draftFigures: [], beats: [], chapters: [], pages: [], occurrenceCount: 0, occAvgScore: 0, occStrong: 0, occChapters: [],
   }]));
   const bridges = bridgeRows(bid, userEmail);
   for (const r of bridges.figures) byMotif.get(r.motif_id)?.figures.push({ figId: r.fig_id, name: r.name });
@@ -57,7 +57,10 @@ function getGraph(bookId, userEmail, minScore = 0) {
   for (const r of bridges.beats) byMotif.get(r.motif_id)?.beats.push({ id: r.beat_id, titel: r.titel });
   for (const r of bridges.chapters) byMotif.get(r.motif_id)?.chapters.push({ id: r.chapter_id, name: r.chapter_name });
   for (const r of bridges.pages) byMotif.get(r.motif_id)?.pages.push({ id: r.page_id, name: r.page_name });
-  for (const r of occCounts(bid, userEmail, floor)) { const m = byMotif.get(r.motif_id); if (m) { m.occurrenceCount = r.n; m.occAvgScore = r.avg_score || 0; } }
+  // occStrong = Treffer mit Cross-Encoder-Wert ≥ STRONG_RERANK (geschichtete
+  // Dichte-Anzeige «N Fundstellen, davon M stark») — reine Anzeige, die Ist-Dichte
+  // selbst bleibt ungefiltert.
+  for (const r of occCounts(bid, userEmail, floor)) { const m = byMotif.get(r.motif_id); if (m) { m.occurrenceCount = r.n; m.occAvgScore = r.avg_score || 0; m.occStrong = r.n_strong || 0; } }
   // Kapitel-Aufschlüsselung der Ist-Fundstellen (Präsenz-Raster der Buch-Übersicht).
   // Treffer ohne auflösbares Kapitel (chapter_id NULL) übergehen.
   const occCh = occChapters(bid, userEmail, floor);

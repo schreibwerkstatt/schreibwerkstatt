@@ -177,7 +177,7 @@ export const outlineMethods = {
         g.motifs.forEach((m, mi) => {
           rows.push({
             id: m.id, group: g.key, pos: gi * 100000 + mi, name: m.name,
-            occ: m.occurrenceCount || 0, avg: this.motifAvgPct(m) ?? -1,
+            occ: m.occurrenceCount || 0, strong: m.occStrong || 0, avg: this.motifAvgPct(m) ?? -1,
             links: this.motifLinkCount(m), rels: this.motifRelationCount(m.id),
             checks: this.motifCheckCount(m.id),
           });

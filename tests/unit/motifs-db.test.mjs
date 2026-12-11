@@ -175,6 +175,19 @@ test('Ist-Index: replaceOccurrences (Full-Replace) + Count + Detail + CHECK', ()
   }, /CHECK|constraint/i);
 });
 
+test('Ist-Index: Rerank priorisiert Belegauswahl und starke Dichte', () => {
+  const chId = seedChapter(BOOK, 'Kap Rerank');
+  const pgId = seedPage(BOOK, chId, 'Rerank-Seite');
+  const m = motifs.createMotif(BOOK, USER, { name: 'Rerank-Motiv' });
+  motifs.replaceOccurrences(m.id, BOOK, [
+    { kind: 'page', pageId: pgId, score: 0.9, rerankScore: 0.1, snippet: 'cos-hoch', source: 'semantic' },
+    { kind: 'page', pageId: pgId, score: 0.5, rerankScore: 0.8, snippet: 'rerank-hoch', source: 'semantic' },
+    { kind: 'page', pageId: pgId, score: 0.99, rerankScore: null, snippet: 'unbewertet', source: 'semantic' },
+  ]);
+  assert.deepEqual(motifs.listOccurrences(m.id).map(o => o.snippet), ['rerank-hoch', 'cos-hoch', 'unbewertet']);
+  assert.equal(motifs.getGraph(BOOK, USER).motifs.find(x => x.id === m.id).occStrong, 1);
+});
+
 test('Ist-Index: Score-Floor filtert schwache semantische Treffer, wörtliche bleiben', () => {
   const chId = seedChapter(BOOK, 'Kap Floor');
   const p1 = seedPage(BOOK, chId, 'Floor-A');

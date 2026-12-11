@@ -23,6 +23,7 @@ const retrieval = require('../../lib/semantic-retrieval');
 const { getSceneTitleForUser } = require('../../db/book-chat/figures');
 const searchIndex = require('../../lib/search');
 const logger = require('../../logger');
+const { decorateSemanticHits, learningPayload } = require('../../lib/semantic-learning/runtime');
 
 const beatAnchorRouter = express.Router();
 
@@ -34,9 +35,9 @@ const TOP_K = 25;
 const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
 
 function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
-function _toOcc(kind, entityId, score, snippet, source) {
+function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, learning = null) {
   const isPage = kind === 'page';
-  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source };
+  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source, rerankScore, learning };
 }
 
 // Fundstellen eines Beats sammeln. Query = titel + beschreibung. Semantisch (mit
@@ -76,8 +77,11 @@ function _toOcc(kind, entityId, score, snippet, source) {
 // `opts.rerankFloor` (nur Promotion): Untergrenze des Cross-Encoder-Werts. Der
 // Cosinus allein trennt «dasselbe Thema» nicht von «dieses Ereignis»; ein Treffer
 // ohne Rerank-Wert (Reranker aus) fällt auf das reine Cosinus-Tor zurück.
+// `opts.rerankMargin` (nur Promotion, zusammen mit rerankFloor): Mindestabstand des
+// besten zum zweitbesten Rerank-Wert. Der Cross-Encoder prüft dafür nur den Titel
+// als Kernaussage; Retrieval + Hybrid nutzen weiterhin Titel + Beschreibung.
 async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, opts = {}) {
-  const { promote = minScore > 0, snippetFor = null, restrictTo = null, rerankFloor = 0 } = opts;
+  const { promote = minScore > 0, snippetFor = null, restrictTo = null, rerankFloor = 0, rerankMargin = 0 } = opts;
   const inScope = h => !restrictTo || (restrictTo[h.kind] || []).includes(Number(h.entity_id));
   const scoped = Object.prototype.hasOwnProperty.call(opts, 'userEmail');
   const own = h => !scoped || h.kind !== 'scene' || getSceneTitleForUser(h.entity_id, opts.userEmail ?? null) != null;
@@ -90,15 +94,41 @@ async function _anchorBeat(bookId, beat, useSemantic, signalFn, minScore = 0, op
       kinds: SCAN_KINDS, topK: TOP_K, signal: signalFn(), strictRerank: true, background: true,
       ...(scoped ? { user: opts.userEmail ?? null } : {}),
       ...(restrictTo ? { restrictTo } : {}),
+      // Die Beschreibung erweitert den Suchraum; die Promotion darf aber nur die
+      // Kernaussage des Titels belegen, nicht einen beliebigen Nebenaspekt davon.
+      ...(promote && beat.titel ? { rerankQuery: beat.titel } : {}),
     });
+    let candidates = [];
     for (const h of hits) {
       if (h.semScore == null) continue;
       if (!own(h) || !inScope(h)) continue;
       if (minScore > 0 && h.semScore < minScore) continue;
-      if (promote && rerankFloor > 0 && h.rerankScore != null && h.rerankScore < rerankFloor) continue;
       const snippet = snippetFor ? await snippetFor(h) : _plainSnippet(h.text);
       if (snippet == null) continue;
-      found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic'));
+      candidates.push({ h, snippet });
+    }
+    // Lernmetadaten beziehen sich auf denselben Live-Auszug, den der Autor später
+    // bewertet. Ohne aktives, validiertes Konto-Modell ist learningAccepted null.
+    candidates = decorateSemanticHits(candidates.map(c => ({ ...c.h, text: c.snippet })), {
+      task: 'beat', userEmail: scoped ? opts.userEmail : null, bookId, queryText: query,
+      extra: { description: beat.beschreibung ? 1 : 0, figureScoped: restrictTo ? 1 : 0 },
+    }).map(h => ({ h, snippet: h.text }));
+    // Erst alle Cosinus-tauglichen Kandidaten kennen, dann die Rerank-Tore anwenden:
+    // auch ein Zweittreffer UNTER rerankFloor beweist, dass der beste Treffer nicht
+    // dominiert. Die Dominanz wird VOR dem gelernten Gate bestimmt — sonst könnte
+    // ein modellseitig verworfener Zweittreffer eine falsche Promotion erzeugen.
+    const scored = promote && rerankFloor > 0 && rerankMargin > 0
+      ? candidates.filter(c => c.h.rerankScore != null).sort((a, b) => b.h.rerankScore - a.h.rerankScore)
+      : [];
+    const ambiguous = scored.length > 1
+      && scored[0].h.rerankScore - scored[1].h.rerankScore < rerankMargin;
+    for (const { h, snippet } of candidates) {
+      if (promote && h.rerankScore != null
+        && ((rerankFloor > 0 && h.rerankScore < rerankFloor) || ambiguous)) continue;
+      // Zusätzliches kontospezifisches Gate NACH den Fachfiltern. Ein positiv
+      // bewerteter Treffer ist nur vor diesem Modellfilter geschützt.
+      if (h.learningAccepted === false && h.feedback?.label !== 1) continue;
+      found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)));
     }
   } else {
     if (promote) return []; // Promotion nur mit Semantik — FTS-Titel-Treffer zu schwach.
@@ -142,6 +172,8 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
     const confirmFloor = Number(appSettings.get('plot.anchor.confirm_min_score')) || 0;
     // Zweites Promotion-Tor: Cross-Encoder-Wert (nur wenn der Reranker läuft). 0 = aus.
     const rerankFloor = Number(appSettings.get('plot.anchor.promote_min_rerank')) || 0;
+    // Drittes Promotion-Tor: der beste Titel-Beleg muss den Zweittreffer dominieren.
+    const rerankMargin = Number(appSettings.get('plot.anchor.promote_min_rerank_margin')) || 0;
     // Verankert werden nicht-verworfene Beats beider Status:
     //   - „im Buch": Treffer ≥ confirmFloor (Soll-Ist-Drift — ist das laut Plan
     //     Geschriebene wirklich im Text?).
@@ -173,7 +205,7 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
       let rows;
       try {
         rows = await _anchorBeat(bookId, beat, useSemantic, signal, minScore, {
-          promote, userEmail, snippetFor, rerankFloor,
+          promote, userEmail, snippetFor, rerankFloor, rerankMargin,
           restrictTo: plotDb.anchorFigureScope(beat.figure_ids),
         });
       } catch (e) {

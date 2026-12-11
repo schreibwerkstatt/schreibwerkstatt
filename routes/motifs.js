@@ -420,7 +420,7 @@ router.put('/:id/links', jsonBody, (req, res) => {
 router.get('/:id/occurrences', (req, res) => {
   const motif = _loadOwned(req, res, motifsDb.getMotif, 'MOTIF_NOT_FOUND', 'viewer');
   if (!motif) return;
-  res.json({ occurrences: motifsDb.listOccurrences(motif.id, _motifFloor()) });
+  res.json({ occurrences: motifsDb.listOccurrences(motif.id, _motifFloor(), sessionEmail(req)) });
 });
 
 router.patch('/:id', jsonBody, (req, res) => {

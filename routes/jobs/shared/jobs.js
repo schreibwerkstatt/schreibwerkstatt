@@ -154,7 +154,7 @@ function findActiveJobId(type, entityId, userEmail) {
 //    Embedding-Backend auf rein lexikalisch zurück und ziehen dann per setJobModel NULL nach.
 //  - STT_JOB_TYPES: Whisper-Transkription (stt.*) → provider 'stt', model = stt.model.
 //  - NO_AI_JOB_TYPES: gar kein Modell (Wortschatz, Exporte, Importe, Blog-Syncs,
-//    Link-Prüfung) → provider/model NULL (UI zeigt «—»).
+//    Link-Prüfung, Training der Semantik-Kalibrierung) → provider/model NULL (UI zeigt «—»).
 //  - alle übrigen: Chat-Provider des Users samt Modellstufe (Zeile in JOB_TIER_CATALOG).
 // Jeder Job-Typ steht in genau einer Klasse — Regel: routes/jobs/CLAUDE.md, Gate:
 // tests/unit/job-model-class.test.js.
@@ -166,7 +166,7 @@ const EMBED_JOB_TYPES = new Set([
 const STT_PROVIDER = 'stt';
 const STT_JOB_TYPES = new Set(['interview-transcribe']);
 const NO_AI_JOB_TYPES = new Set([
-  'lexicon-scan', 'research-link-check',
+  'lexicon-scan', 'research-link-check', 'semantic-learning',
   'pdf-export', 'epub-export', 'docx-export', 'manuscript-import', 'book-import',
   'blog-import', 'blog-pull', 'blog-push', 'blog-reconcile', 'blog-repull',
   'hubspot-import', 'hubspot-images', 'hubspot-push', 'hubspot-reconcile',
@@ -437,6 +437,7 @@ const JOB_TYPE_LABELS = {
   'faktencheck':           'job.label.faktencheck',
   'lexicon-scan':          'job.label.lexiconScan',
   'redundancy':            'job.label.redundancy',
+  'semantic-learning':     'job.label.semanticLearning',
   'book-map':              'job.label.bookMap',
   'book-map-label':        'job.label.bookMapLabel',
   'research-chat':         'job.label.researchChat',

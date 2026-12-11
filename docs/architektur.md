@@ -53,6 +53,8 @@ Browser → NGINX (HTTPS) → Express (Port 3737)
   /capture         → Erfassen aus der Browser-Erweiterung: Recherche-Fundstueck und/oder Quelle in EINER Transaktion (`routes/capture.js`), Scope `capture:write`, kein KI-Call
   /songs/*         → Songs-Feature (Buch-Soundtrack)
   /redundancy/:book_id → Redundanz-Radar: letztes Ergebnis lesen + Paare ignorieren/wieder anzeigen (gerechnet wird in /jobs/redundancy, kein KI-Call)
+  /semantic-learning → Explizites Treffer-Feedback (PUT/DELETE) + eigener Lernstand (GET /status), buchbezogene Identität und viewer-ACL
+  /jobs/semantic-learning-train → Kontobezogene logistische Kalibrierung aus Treffer-Feedback (kein KI-Call; autoentprellt nach Bewertungen und nach .swbook-Import)
   /booksettings/*  → Per-Buch-Settings (Buchtyp, Freitext, Zitierstil/Verzeichnis)
   /me/*            → User-Settings (Sprache, Modell-Override), Device-Tokens, Konto-Selbstloeschung
   /admin/ai-profiles → KI-Profile (benannte Modell-Konfigurationen, User-Zuweisung via app_users.ai_profile_id)

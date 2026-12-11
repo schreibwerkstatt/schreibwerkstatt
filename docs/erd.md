@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 381, 201 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 384, 203 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -207,6 +207,9 @@ erDiagram
   locations     ||--o{ semantic_chunks : "ist (kind=location)"
   world_facts   ||--o{ semantic_chunks : "ist (kind=fact)"
   books         ||--o{ semantic_index_state : "letzter vollständiger Index-Lauf"
+  app_users     ||--o{ semantic_feedback : "Nutzerbewertungen semantischer Treffer"
+  books         ||--o{ semantic_feedback : "buchbezogen (SET NULL)"
+  app_users     ||--o{ semantic_learning_models : "Kalibrierung je (user,task,model_key)"
   books         ||--o{ redundancy_runs : "letzter Redundanz-Radar-Lauf"
   app_users     ||--o{ redundancy_runs : "pro User"
   books         ||--o{ redundancy_dismissals : "ignorierte Paare"
@@ -1534,8 +1537,10 @@ erDiagram
     INTEGER page_id    FK "CASCADE, nullbar (kind=page)"
     INTEGER scene_id   FK "CASCADE, nullbar (kind=scene)"
     REAL    score      "Retrieval-Score (semantisch)"
+    REAL    rerank_score "Cross-Encoder-Wert, nullbar — abgestufte Bestätigung (plot.anchor.confirm_min_rerank)"
     TEXT    snippet
     TEXT    source     "semantic|trigger"
+    TEXT    learning_json "Active-Learning-Metadaten (Hashes + numerische Features), nullbar"
     TEXT    created_at
   }
   plot_beat_relations {
@@ -1646,8 +1651,10 @@ erDiagram
     INTEGER page_id    FK "CASCADE, nullable — bei kind=page"
     INTEGER scene_id   FK "CASCADE, nullable — bei kind=scene"
     REAL    score
+    REAL    rerank_score "Cross-Encoder-Wert, nullbar — geschichtete Dichte-Anzeige + Belegstellen-Auswahl"
     TEXT    snippet
     TEXT    source      "semantic|trigger (CHECK)"
+    TEXT    learning_json "Active-Learning-Metadaten (Hashes + numerische Features), nullbar"
     TEXT    created_at
   }
   motif_graph_layout {
@@ -2517,6 +2524,35 @@ erDiagram
     INTEGER book_id    PK,FK "→ books ON DELETE CASCADE"
     TEXT    model      PK "Embedding-Modell des Laufs"
     TEXT    indexed_at "Ende des letzten VOLLSTÄNDIGEN Index-Laufs — abgebrochene Läufe schreiben nichts"
+  }
+
+  semantic_feedback {
+    INTEGER id           PK "AUTOINCREMENT"
+    TEXT    user_email   FK "→ app_users ON DELETE CASCADE"
+    INTEGER book_id      FK "→ books ON DELETE SET NULL, nullbar"
+    TEXT    task         "search|beat|motif|redundancy"
+    TEXT    model_key    "Embedding-/Rerank-Modellversion"
+    TEXT    query_hash   "Hash der Suchfrage — kein Klartext"
+    TEXT    target_hash  "Hash der bewerteten Stelle — kein Manuskripttext"
+    INTEGER label        "1|−1 (CHECK) — echte Nutzerbewertung"
+    TEXT    origin       "explicit|dismissal|merge (CHECK)"
+    TEXT    features_json "numerische Features (Cosinus, Rerank, …)"
+    TEXT    created_at
+    TEXT    updated_at   "UNIQUE(user_email,book_id,task,model_key,query_hash,target_hash)"
+  }
+
+  semantic_learning_models {
+    TEXT    user_email   PK,FK "→ app_users ON DELETE CASCADE"
+    TEXT    task         PK "semantischer Konsument"
+    TEXT    model_key    PK "Modellversion — Kalibrierung gilt je Modell"
+    INTEGER active       "0|1 (CHECK) — aktives Modell je (user,task,model_key)"
+    TEXT    weights_json "trainierte Gewichte"
+    TEXT    means_json   "Feature-Mittelwerte (Standardisierung)"
+    TEXT    scales_json  "Feature-Skalen"
+    REAL    bias
+    REAL    threshold    "Entscheidungsschwelle"
+    TEXT    metrics_json "Trainings-Metriken"
+    TEXT    trained_at
   }
 
   redundancy_runs {

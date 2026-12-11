@@ -59,3 +59,33 @@ test('beatAnchorKnown: ranAt im Payload gewinnt, sonst Fundstellen-Heuristik', (
   assert.equal(beatAnchorKnown(null, []), false);
   assert.equal(beatAnchorKnown(undefined, undefined), false);
 });
+
+// Abgestufte Bestätigung (plot.anchor.confirm_min_rerank): bester Rerank-Wert
+// unter der Schwelle → 'weak' (amber, prüfen) statt grün. KEIN drift — echte
+// Prosa-Belege können tiefen Rerank haben; die Trefferliste bleibt voll.
+test('im_buch + Fundstellen + bester Rerank unter Schwelle → weak', () => {
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0, true, 0.05, 0.2), 'weak');
+  assert.equal(classifyBeatAnchor('im_buch', 1, 0, true, 0.199, 0.2), 'weak');
+});
+
+test('im_buch + bester Rerank ≥ Schwelle → confirmed (Grenze eingeschlossen)', () => {
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0, true, 0.2, 0.2), 'confirmed');
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0, true, 0.9, 0.2), 'confirmed');
+});
+
+test('Rerank-Schwelle 0 (aus) → jeder Cosinus-Treffer bestätigt wie bisher', () => {
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0, true, 0.01, 0), 'confirmed');
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0, true, null, 0), 'confirmed');
+});
+
+test('kein Rerank-Wert (null, Reranker aus beim Lauf) → Cosinus-Bestätigung', () => {
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0, true, null, 0.2), 'confirmed');
+  assert.equal(classifyBeatAnchor('im_buch', 3, 0), 'confirmed');
+});
+
+test('weak gilt nur für im_buch — geplant/verworfen/ohne Fund bleiben wie gehabt', () => {
+  assert.equal(classifyBeatAnchor('geplant', 3, 0, true, 0.01, 0.2), 'promote');
+  assert.equal(classifyBeatAnchor('im_buch', 0, 0, true, null, 0.2), 'drift');
+  assert.equal(classifyBeatAnchor('im_buch', 0, 0, false, null, 0.2), 'none');
+  assert.equal(classifyBeatAnchor('im_buch', 3, 1, true, 0.01, 0.2), 'none');
+});

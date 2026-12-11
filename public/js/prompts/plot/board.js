@@ -66,6 +66,9 @@ function _beatsOfAct(beats, actId, laneRank) {
 // Textbeleg-Marker eines Beats (nur Consistency, wenn ein befüllter Verankerungs-
 // Index vorliegt). Nur „im Buch"-Beats werden verankert — „im Buch" ohne Beleg =
 // Drift-Signal. Ähnlichkeit, kein Beweis — die KI urteilt am Ausschnitt.
+// `weak` (abgestufte Bestätigung, plot.anchor.confirm_min_rerank): bester Rerank-
+// Wert unter der Schwelle → der Marker trägt SCHWACH, damit die KI den Beleg als
+// unsicher behandelt statt als gesicherte Buchrealität.
 function _beatAnchorMarker(beat, anchorMap) {
   if (!anchorMap || beat.verworfen || beat.status !== 'im_buch') return '';
   const a = anchorMap[beat.id];
@@ -75,7 +78,8 @@ function _beatAnchorMarker(beat, anchorMap) {
     .map(t => t.page_name || (t.scene_titel ? `Szene „${t.scene_titel}"` : null))
     .filter(Boolean).join(', ');
   const snip = a.top[0] && a.top[0].snippet ? `: „${_trunc(a.top[0].snippet, 120)}"` : '';
-  return ` ⟨Textbeleg ${wo(2)}${snip}⟩`;
+  const qual = a.weak ? ' (SCHWACH — nur thematisch ähnlich, Ereignis nicht belegt)' : '';
+  return ` ⟨Textbeleg${qual} ${wo(2)}${snip}⟩`;
 }
 
 // Eine Beat-Zeile mit Substanz: [#id] Titel [Status] → Kapitel ⟨Zeit⟩ ⟨Ort⟩

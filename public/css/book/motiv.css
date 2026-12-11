@@ -230,6 +230,8 @@
 
 /* ── Fundstellen (Ist) ────────────────────────────────────────────────── */
 .motiv-occ-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
+.motiv-occ-row-wrap { display: flex; align-items: flex-start; gap: var(--space-2xs); }
+.motiv-occ-row-wrap > .motiv-occ-row { flex: 1 1 auto; min-width: 0; }
 .motiv-occ-row {
   display: flex;
   flex-direction: column;
@@ -254,6 +256,9 @@
 .motiv-occ-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); }
 /* Konfidenz-% eines semantischen Treffers (Cosinus); wörtliche Treffer haben keine. */
 .motiv-occ-conf { background: var(--color-tag-bg); color: var(--card-accent); font-weight: var(--fw-semibold); }
+/* Cross-Encoder-Wert (Rerank) neben dem Cosinus-%: trägt diese Stelle das Motiv?
+   Gedämpfte Farbe + Tabellenziffern — zweite Skala, nicht dieselbe wie die %. */
+.motiv-occ-rerank { background: var(--color-tag-bg); color: var(--color-tag-text); font-variant-numeric: tabular-nums; }
 
 /* ── Soll-Verknüpfungen + Beziehungen ─────────────────────────────────── */
 .motiv-link-group { display: flex; flex-direction: column; gap: var(--space-2xs); margin-bottom: var(--space-2xs); }

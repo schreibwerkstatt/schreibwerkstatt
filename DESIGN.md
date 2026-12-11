@@ -703,6 +703,12 @@ Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle. Präsenz-Pips 
 
 ---
 
+## Semantisches Treffer-Feedback
+
+**Jede explizite Relevanz-/Belegbewertung eines semantischen Kandidaten** ist `<span x-semantic-feedback="hit.feedback"></span>` ([public/js/semantic-feedback.js](public/js/semantic-feedback.js), CSS [components/semantic-feedback.css](public/css/components/semantic-feedback.css)). Element leer lassen; die Direktive erzeugt die beiden `.icon-btn icon-btn--ghost` mit `thumbs-up`/`thumbs-down`, `aria-pressed`, Fehlerzustand und markiert lernwertige unsichere Treffer. Erneuter Klick nimmt das Label zurück (`1` relevant / `-1` irrelevant / `0` gelöscht). Buch und Metadaten kommen aus dem Treffer, nicht aus separat gepflegtem Karten-State. Das Event `semantic-feedback-changed` steht für fachliche Folgeaktionen (z. B. Ignorieren eines Redundanzpaars) zur Verfügung. Konsumenten: semantische Suche, Beat-/Motiv-Fundstellen, Redundanz-Radar. Chat-Antworten behalten ihr eigenes `chat-feedback`, weil sie keine Kandidatenmetadaten haben. Gegated: [semantic-feedback-single-place.test.mjs](tests/unit/semantic-feedback-single-place.test.mjs).
+
+---
+
 ## URL als Link-Text (`.url-short`)
 
 **Use:** Jeder Link, dessen sichtbarer Text eine URL ist (kein Label vorhanden): Recherche-Fundstücke, Speicher-Vorschläge und Quellenliste im Recherche-Chat, Werkzeug-Verlauf der agentischen Chats, nackte URLs in Chat-Antworten (Markdown-Linkify).
@@ -3688,6 +3694,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/icons.css](public/css/components/icons.css) | `.icon`-Klasse, SVG-Sprite-Konsumenten. |
 | [components/job-toast.css](public/css/components/job-toast.css) | `.job-toast` (Job-Done-Floater). |
 | [components/user-chip.css](public/css/components/user-chip.css) | Personen-Chip; Markup setzt `x-user-chip`. Siehe „Personen-Chip". |
+| [components/semantic-feedback.css](public/css/components/semantic-feedback.css) | Treffer-Feedback für semantische Lernaufgaben; Markup + Mechanik setzt `x-semantic-feedback`. Siehe „Semantisches Treffer-Feedback". |
 | [components/feature-tiles.css](public/css/components/feature-tiles.css) | Palette (Hero/Overlay/Panel/Item), Quick-Pills. |
 | [components/tooltip.css](public/css/components/tooltip.css) | `.tip-layer` / `.tip-bubble` / `.tip-arrow` für `[data-tip]`. |
 | [components/url-short.css](public/css/components/url-short.css) | `.url-short` — URL als Link-Text einzeilig mit Ellipse; Text-Kürzung aus `utils/url-display.js`. Siehe „URL als Link-Text". |

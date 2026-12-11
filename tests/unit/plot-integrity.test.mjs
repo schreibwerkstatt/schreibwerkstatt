@@ -257,7 +257,32 @@ test('beatOccurrenceEntry: Einzel-Beat-Aggregat wie im Board (Score-Floor wirkt 
   ]);
   assert.deepEqual(plot.beatOccurrenceEntry(b.id, { navigableOnly: true }).count, 1);
   assert.equal(plot.beatOccurrenceEntry(b.id, { minScore: 0.8 }).count, 0);
-  assert.deepEqual(plot.beatOccurrenceEntry(999999), { count: 0, top: [] });
+  assert.deepEqual(plot.beatOccurrenceEntry(999999), { count: 0, top: [], bestRerank: null });
+});
+
+test('buildPlotBoard: gespeichertes Feedback bleibt im echten Board-Payload erhalten', () => {
+  const B = freshBook();
+  const a = plot.createAct(B, USER, { name: 'A' });
+  const b = plot.createBeat(B, a.id, USER, { titel: 'Belegt', beschreibung: 'Konkret', status: 'im_buch' });
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, updated_at) VALUES (?, ?, 'S1', '2026-01-01T00:00:00.000Z')`).run(B * 10, B);
+  const shared = require('../../lib/semantic-learning/shared');
+  const learningDb = require('../../db/semantic-learning');
+  const meta = shared.makeMetadata('beat', {
+    queryText: 'Belegt. Konkret', targetText: 'stark', features: { cos: 0.72, baseScore: 0.72 },
+  });
+  plot.replaceBeatOccurrences(b.id, B, [{
+    kind: 'page', pageId: B * 10, score: 0.72, snippet: 'stark', source: 'semantic',
+    learning: { ...meta, learningScore: null, learningAccepted: null },
+  }]);
+  learningDb.recordFeedback({
+    userEmail: USER, bookId: B, task: 'beat', modelKey: meta.modelKey,
+    queryHash: meta.queryHash, targetHash: meta.targetHash, label: 1, features: meta.features,
+  });
+  const { buildPlotBoard } = require('../../routes/plot');
+  const beat = buildPlotBoard(B, USER).beats.find(row => row.id === b.id);
+  assert.equal(beat.occ_top[0].feedback.label, 1);
+  assert.equal(beat.occ_top[0].beat_titel, undefined, 'Query-only-Felder bleiben aus dem Payload');
+  assert.equal(beat.occ_top[0].beat_beschreibung, undefined);
 });
 
 // ── Anchor-Job: Score-Wahl ────────────────────────────────────────────────────
@@ -340,6 +365,42 @@ test('_anchorBeat: restrictTo geht an die Suche, Treffer ausserhalb des Figuren-
     const rows = await _anchorBeat(1, beat, true, () => undefined, 0.45, { promote: false, restrictTo });
     assert.deepEqual(seen, restrictTo);
     assert.deepEqual(rows.map(r => r.pageId ?? r.sceneId).sort(), [11, 5].sort());
+  } finally {
+    retrieval.semanticQuery = orig;
+    delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];
+  }
+});
+
+test('_anchorBeat: Promotion prüft den Titel und verlangt einen dominanten Rerank-Beleg', async () => {
+  const retrieval = require('../../lib/semantic-retrieval');
+  const orig = retrieval.semanticQuery;
+  let hits = [];
+  let seen = null;
+  retrieval.semanticQuery = async (_b, _q, opts) => { seen = opts; return hits; };
+  try {
+    delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];
+    const { _anchorBeat } = require('../../routes/jobs/beat-anchor');
+    const beat = { id: 1, titel: 'Kernaussage', beschreibung: 'Nebenaspekt', status: 'geplant' };
+    const opts = { promote: true, rerankFloor: 0.7, rerankMargin: 0.15 };
+
+    // Der Zweittreffer liegt zwar unter der Rerank-Schwelle, beweist aber trotzdem,
+    // dass der beste Treffer nicht dominiert. Beide dürfen nicht zur Promotion taugen.
+    hits = [
+      { kind: 'page', entity_id: 1, text: 'Thema A', semScore: 0.64, rerankScore: 0.705 },
+      { kind: 'page', entity_id: 2, text: 'Thema B', semScore: 0.643, rerankScore: 0.696 },
+    ];
+    assert.deepEqual(await _anchorBeat(1, beat, true, () => undefined, 0.55, opts), []);
+    assert.equal(seen.rerankQuery, 'Kernaussage');
+    assert.doesNotMatch(seen.rerankQuery, /Nebenaspekt/);
+
+    // Ein klar dominanter Beleg bleibt; sein schwacher Zweittreffer fällt über das
+    // absolute Rerank-Tor heraus.
+    hits = [
+      { kind: 'page', entity_id: 3, text: 'das Ereignis', semScore: 0.568, rerankScore: 0.751 },
+      { kind: 'page', entity_id: 4, text: 'gleiches Thema', semScore: 0.56, rerankScore: 0.058 },
+    ];
+    const distinct = await _anchorBeat(1, beat, true, () => undefined, 0.55, opts);
+    assert.deepEqual(distinct.map(r => r.pageId), [3]);
   } finally {
     retrieval.semanticQuery = orig;
     delete require.cache[require.resolve('../../routes/jobs/beat-anchor')];

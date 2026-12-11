@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "9cd754e28363c92e";
+self.__SHELL_BUILD = "4fa7488d7d5ea433";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -115,6 +115,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/row-expand.css",
   "/css/components/seg-toggle.css",
   "/css/components/selection-bar.css",
+  "/css/components/semantic-feedback.css",
   "/css/components/settings-tabs.css",
   "/css/components/share-links.css",
   "/css/components/snapshot-reader.css",
@@ -986,6 +987,8 @@ self.__SHELL_MANIFEST = [
   "/js/safe-storage.js",
   "/js/scroll-fade.js",
   "/js/selection-bar.js",
+  "/js/semantic-feedback.js",
+  "/js/semantic-learning-status.js",
   "/js/setting-field.js",
   "/js/share-anchor.js",
   "/js/share-reader.js",

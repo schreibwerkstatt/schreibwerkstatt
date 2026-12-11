@@ -52,5 +52,10 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
       <span x-text="$app.t('overview.plotDrift', { n: overviewPlotStats().drift })"></span>
     </div>
+    <div class="overview-plot-weak" x-show="overviewPlotStats().weak > 0"
+         :data-tip="$app.t('overview.plotWeakTip')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-help"/></svg>
+      <span x-text="$app.tn('overview.plotWeak', overviewPlotStats().weak)"></span>
+    </div>
   </div>
 </template>

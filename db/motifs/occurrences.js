@@ -10,17 +10,21 @@ const { db } = require('../connection');
 require('../migrations');
 const { NOW_ISO_SQL } = require('../now');
 const { parseTerms } = require('./terms');
+const { restoreStoredLearning, backfillStoredLearning } = require('../../lib/semantic-learning/runtime');
 
 // ── Ist-Index (motif_occurrences) ──────────────────────────────────────────
 
 const _stmtDeleteOccForMotif = db.prepare('DELETE FROM motif_occurrences WHERE motif_id = ?');
 const _stmtInsertOcc = db.prepare(`
-  INSERT INTO motif_occurrences (motif_id, book_id, kind, page_id, scene_id, score, snippet, source, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+  INSERT INTO motif_occurrences (motif_id, book_id, kind, page_id, scene_id, score, rerank_score, snippet, source, learning_json, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
 `);
 
 // Full-Replace der Fundstellen eines Motivs (ein Scan-Ergebnis). rows:
-// [{ kind:'page'|'scene', pageId?, sceneId?, score, snippet, source }].
+// [{ kind:'page'|'scene', pageId?, sceneId?, score, snippet, source, rerankScore? }].
+// rerankScore = Cross-Encoder-Wert (null ohne Bewertung) — speist die geschichtete
+// Dichte-Anzeige («N Fundstellen, davon M stark») und die Belegstellen-Auswahl
+// des KI-Urteils. Filtern tut er nichts: die Trefferliste bleibt voll (Recall).
 // Rückgabe false, wenn das Motiv inzwischen gelöscht ist (Scan überholt von einem
 // Delete) — dann wird nichts geschrieben statt am FK zu scheitern.
 const _stmtMotifExists = db.prepare('SELECT 1 FROM motifs WHERE id = ?');
@@ -34,8 +38,9 @@ const replaceOccurrences = db.transaction((motifId, bookId, rows) => {
       isPage ? parseInt(r.pageId) : null,
       isPage ? null : parseInt(r.sceneId),
       r.score != null ? Number(r.score) : null,
+      r.rerankScore != null ? Number(r.rerankScore) : null,
       r.snippet != null ? String(r.snippet).slice(0, 500) : null,
-      r.source,
+      r.source, r.learning ? JSON.stringify(r.learning) : null,
     );
   }
   return true;
@@ -47,15 +52,23 @@ const replaceOccurrences = db.transaction((motifId, bookId, rows) => {
 // avg_score = mittlere Übereinstimmung der Fundstellen (Cosinus 0..1); wörtliche
 // Trigger-Treffer (score=null) sind exakte Matches → als 1.0 (100%) gewertet.
 // Beides fliesst in die Graph-Knotengrösse (Dichte × Übereinstimmung).
+// n_strong = Treffer mit Cross-Encoder-Wert ≥ STRONG_RERANK — die geschichtete
+// Dichte-Anzeige («N Fundstellen, davon M stark»). Der Cosinus misst «gleiches
+// Thema», der Reranker «diese Stelle trägt das Motiv»; gemessen am Buch «Der
+// Amoklauf» (2026-12-10) lagen 69 % der angezeigten Treffer unter Rerank 0.05.
+// reine Anzeige — die Ist-Dichte selbst bleibt ungefiltert (Recall).
+const STRONG_RERANK = 0.2;
 const _stmtOccCounts = db.prepare(`
-  SELECT o.motif_id, COUNT(*) AS n, AVG(COALESCE(o.score, 1.0)) AS avg_score
+  SELECT o.motif_id, COUNT(*) AS n, AVG(COALESCE(o.score, 1.0)) AS avg_score,
+         SUM(CASE WHEN o.rerank_score >= ${STRONG_RERANK} THEN 1 ELSE 0 END) AS n_strong
     FROM motif_occurrences o
     JOIN motifs m ON m.id = o.motif_id
    WHERE m.book_id = ? AND m.user_email = ?
    GROUP BY o.motif_id
 `);
 const _stmtOccCountsFloor = db.prepare(`
-  SELECT o.motif_id, COUNT(*) AS n, AVG(COALESCE(o.score, 1.0)) AS avg_score
+  SELECT o.motif_id, COUNT(*) AS n, AVG(COALESCE(o.score, 1.0)) AS avg_score,
+         SUM(CASE WHEN o.rerank_score >= ${STRONG_RERANK} THEN 1 ELSE 0 END) AS n_strong
     FROM motif_occurrences o
     JOIN motifs m ON m.id = o.motif_id
    WHERE m.book_id = ? AND m.user_email = ?
@@ -95,28 +108,36 @@ const _stmtOccChaptersFloor = db.prepare(`
 // seiner Zelle, waehrend dieselbe Zelle im Detail leer bleibt — die Zahl und ihre
 // Aufloesung muessen dieselbe Frage stellen.
 const _stmtOccDetail = db.prepare(`
-  SELECT o.id, o.kind, o.page_id, o.scene_id, o.score, o.snippet, o.source,
+  SELECT o.id, o.book_id, o.kind, o.page_id, o.scene_id, o.score, o.rerank_score, o.snippet, o.source, o.learning_json,
          p.page_name,
          COALESCE(p.chapter_id, sp.chapter_id) AS chapter_id,
          COALESCE(c.chapter_name, sc.chapter_name) AS chapter_name,
-         s.titel AS scene_titel, s.page_id AS scene_page_id
+         s.titel AS scene_titel, s.page_id AS scene_page_id,
+         m.name AS motif_name, m.beschreibung AS motif_beschreibung
     FROM motif_occurrences o
+    JOIN motifs m ON m.id = o.motif_id
     LEFT JOIN pages p    ON p.page_id = o.page_id
     LEFT JOIN chapters c ON c.chapter_id = p.chapter_id
     LEFT JOIN figure_scenes s ON s.id = o.scene_id
     LEFT JOIN pages sp    ON sp.page_id = s.page_id
     LEFT JOIN chapters sc ON sc.chapter_id = sp.chapter_id
    WHERE o.motif_id = ?
-   ORDER BY o.score DESC, o.id
+   ORDER BY (o.rerank_score IS NULL), o.rerank_score DESC, o.score DESC, o.id
 `);
 
 // minScore: Cosinus-Floor (0 = aus) — blendet schwache semantische Treffer aus.
 // Wörtliche Trigger-Treffer (score=null) sind nie vom Floor betroffen (Exakt-Match).
-function listOccurrences(motifId, minScore = 0) {
+function listOccurrences(motifId, minScore = 0, userEmail = null) {
   const rows = _stmtOccDetail.all(parseInt(motifId));
   const floor = Number(minScore) || 0;
-  if (floor <= 0) return rows;
-  return rows.filter(r => r.score == null || r.score >= floor);
+  const queryText = [rows[0]?.motif_name, rows[0]?.motif_beschreibung].filter(Boolean).join('. ');
+  const bookId = rows[0]?.book_id || null;
+  // Nachtrag älterer Zeilen über alle gespeicherten Fundstellen (wie der Scan),
+  // erst danach der Floor — sonst hingen Rang und Abstände am Leseparameter.
+  const filled = backfillStoredLearning(rows, { task: 'motif', userEmail, bookId, queryText });
+  const filtered = floor <= 0 ? filled : filled.filter(r => r.score == null || r.score >= floor);
+  const restored = restoreStoredLearning(filtered, { task: 'motif', userEmail, bookId });
+  return restored.map(({ book_id, motif_name, motif_beschreibung, ...row }) => row);
 }
 
 // Gibt es im Buch ueberhaupt eine Fundstelle? Trennt „nie gescannt" von „gescannt,
@@ -187,5 +208,5 @@ function occChapters(bookId, userEmail, floor = 0) {
 
 module.exports = {
   replaceOccurrences, listOccurrences, hasOccurrences, getPageMotifs,
-  occCounts, occChapters,
+  occCounts, occChapters, STRONG_RERANK,
 };

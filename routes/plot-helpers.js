@@ -7,8 +7,8 @@ const plotDb = require('../db/plot');
 const { toIntId } = require('../lib/validate');
 const { resolveChapterBookId } = require('../lib/content-ownership');
 const { guardBook, sessionEmail } = require('../lib/acl');
-const appSettings = require('../lib/app-settings');
 const { timeKeyOf } = require('../lib/time-key');
+const { anchorReadOpts } = require('../lib/plot-anchor-opts');
 const { parseDatum } = require('../lib/datum-parse');
 const { parseActAgeRange } = require('../lib/plot-act-age');
 const { computeFigureYears } = require('../lib/figure-years');
@@ -74,13 +74,14 @@ function _parseFlag(raw) {
 // POST/PATCH dieselbe Zahl zeigt wie nach dem nächsten GET /plot. Dazu das
 // abgeleitete Zeitfenster `zeit_key` (lib/time-key.js) — zur Lesezeit aus dem
 // Freitext gerechnet, nie gespeichert, damit es nicht neben `zeit` driftet.
-function _anchorOpts() {
-  return { minScore: Number(appSettings.get('plot.anchor.min_score')) || 0, navigableOnly: true };
-}
+const _anchorOpts = anchorReadOpts;
 function _withAnchor(beat, occ) {
   if (!beat) return beat;
-  const e = occ || plotDb.beatOccurrenceEntry(beat.id, _anchorOpts());
-  return { ...beat, occ_count: e ? e.count : 0, occ_top: e ? e.top : [], zeit_key: timeKeyOf(beat.zeit) };
+  const e = occ || plotDb.beatOccurrenceEntry(beat.id, _anchorOpts(beat.user_email || null));
+  return {
+    ...beat, occ_count: e ? e.count : 0, occ_top: e ? e.top : [],
+    occ_best_rerank: e ? e.bestRerank : null, zeit_key: timeKeyOf(beat.zeit),
+  };
 }
 
 // Zeitdaten der Katalog-Figuren für die Plot-Zeit (Zeit-Messung, Zeitvorschlag,

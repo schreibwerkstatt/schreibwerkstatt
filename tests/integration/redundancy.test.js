@@ -132,6 +132,106 @@ test('GET liefert den letzten Lauf; ignoriertes Paar fehlt im nächsten Scan', a
   assert.deepEqual(keys(await runScan({ skipAdjacent: true })), [`${P.p1}:${P.p4}`, `${P.p2}:${P.p4}`]);
 });
 
+test('Ignorieren speichert Negativlabel; Reset löscht nur Dismissal-Labels', async () => {
+  const scan = await runScan({ skipAdjacent: true });
+  const pair = scan.pairs[0];
+  const positive = scan.pairs[1];
+  assert.equal(pair.feedback.task, 'redundancy');
+  const learningDb = require('../../db/semantic-learning');
+  const shared = require('../../lib/semantic-learning/shared');
+  learningDb.recordFeedback({
+    userEmail: ME, bookId: BOOK, task: 'redundancy', modelKey: positive.feedback.modelKey,
+    queryHash: positive.feedback.queryHash, targetHash: positive.feedback.targetHash,
+    label: 1, origin: 'merge', features: positive.feedback.features,
+  });
+  const dis = await call('POST', `/redundancy/${BOOK}/dismissals`, {
+    kind: 'page', a_id: pair.a_id, b_id: pair.b_id, feedback: pair.feedback,
+  });
+  assert.equal(dis.status, 200, JSON.stringify(dis.json));
+  let rows = learningDb.listTrainingRows(ME, 'redundancy', shared.currentModelKey());
+  assert.equal(rows.filter(r => r.label === -1).length, 1);
+  assert.equal(rows.filter(r => r.label === 1).length, 1);
+
+  const reset = await call('DELETE', `/redundancy/${BOOK}/dismissals`);
+  assert.equal(reset.status, 200);
+  rows = learningDb.listTrainingRows(ME, 'redundancy', shared.currentModelKey());
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].label, 1, 'positive Merge-/Bestätigungslabels bleiben erhalten');
+});
+
+test('Einzel-Rücknahme ohne Feedback-Body entfernt das Dismissal-Negativlabel', async () => {
+  const scan = await runScan({ skipAdjacent: true });
+  const pair = scan.pairs[0];
+  const dis = await call('POST', `/redundancy/${BOOK}/dismissals`, {
+    kind: 'page', a_id: pair.a_id, b_id: pair.b_id, feedback: pair.feedback,
+  });
+  assert.equal(dis.status, 200, JSON.stringify(dis.json));
+  const labels = () => db.prepare(`SELECT label, origin FROM semantic_feedback
+    WHERE user_email = ? AND book_id = ? AND task = 'redundancy' AND target_hash = ?`)
+    .all(ME, BOOK, pair.feedback.targetHash);
+  assert.deepEqual(labels().map(r => r.label), [-1]);
+  const undo = await call('DELETE', `/redundancy/${BOOK}/dismissals/page/${pair.a_id}/${pair.b_id}`);
+  assert.equal(undo.status, 200, JSON.stringify(undo.json));
+  assert.deepEqual(labels(), []);
+});
+
+test('Ignorieren überschreibt kein bewusstes 👎; «wieder anzeigen» behält es', async () => {
+  const scan = await runScan({ skipAdjacent: true });
+  const pair = scan.pairs[0];
+  const learningDb = require('../../db/semantic-learning');
+  learningDb.recordFeedback({
+    userEmail: ME, bookId: BOOK, task: 'redundancy', modelKey: pair.feedback.modelKey,
+    queryHash: pair.feedback.queryHash, targetHash: pair.feedback.targetHash,
+    label: -1, origin: 'explicit', features: pair.feedback.features,
+  });
+  const dis = await call('POST', `/redundancy/${BOOK}/dismissals`, {
+    kind: 'page', a_id: pair.a_id, b_id: pair.b_id, feedback: pair.feedback,
+  });
+  assert.equal(dis.status, 200, JSON.stringify(dis.json));
+  const rows = () => db.prepare(`SELECT label, origin FROM semantic_feedback
+    WHERE user_email = ? AND book_id = ? AND task = 'redundancy' AND target_hash = ?`)
+    .all(ME, BOOK, pair.feedback.targetHash);
+  assert.deepEqual(rows(), [{ label: -1, origin: 'explicit' }]);
+  await call('DELETE', `/redundancy/${BOOK}/dismissals`);
+  assert.deepEqual(rows(), [{ label: -1, origin: 'explicit' }], 'bewusste Bewertung bleibt im Training');
+  learningDb.clearFeedbackForBookTask(ME, BOOK, 'redundancy');
+});
+
+test('Altlauf ohne Metadaten: GET und Backfill vergeben dieselbe Paar-Identität', async () => {
+  const redundancyDb = require('../../db/redundancy');
+  const learning = require('../../routes/jobs/semantic-learning');
+  const shared = require('../../lib/semantic-learning/shared');
+  const scan = await runScan({ skipAdjacent: true });
+  const legacy = { ...scan, pairs: scan.pairs.map(({ feedback, learningScore, learningAccepted, ...p }) => p), hiddenPairs: [] };
+  redundancyDb.saveRun(BOOK, ME, 0.9, legacy);
+  const got = await call('GET', `/redundancy/${BOOK}`);
+  const pair = got.json.result.pairs[0];
+  const dis = await call('POST', `/redundancy/${BOOK}/dismissals`, {
+    kind: 'page', a_id: pair.a_id, b_id: pair.b_id, feedback: pair.feedback,
+  });
+  assert.equal(dis.status, 200, JSON.stringify(dis.json));
+  await learning._backfillRedundancyDismissals(BOOK, ME, shared.currentModelKey());
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM semantic_feedback
+    WHERE user_email = ? AND book_id = ? AND task = 'redundancy' AND label = -1`).get(ME, BOOK).n;
+  assert.equal(n, 1, 'ein ignoriertes Paar = ein Negativlabel');
+  await call('DELETE', `/redundancy/${BOOK}/dismissals`);
+});
+
+test('Backfill übernimmt keine Scan-Metadaten einer anderen Modellversion', async () => {
+  const redundancyDb = require('../../db/redundancy');
+  const learning = require('../../routes/jobs/semantic-learning');
+  const shared = require('../../lib/semantic-learning/shared');
+  const scan = await runScan({ skipAdjacent: true });
+  const foreign = '0'.repeat(32);
+  const old = { ...scan, pairs: scan.pairs.map(p => ({ ...p, feedback: { ...p.feedback, modelKey: foreign } })) };
+  redundancyDb.saveRun(BOOK, ME, 0.9, old);
+  const pair = old.pairs[0];
+  assert.ok(redundancyDb.addDismissal(BOOK, ME, 'page', pair.a_id, pair.b_id));
+  const imported = await learning._backfillRedundancyDismissals(BOOK, ME, shared.currentModelKey());
+  assert.equal(imported, 0);
+  redundancyDb.clearDismissals(BOOK, ME);
+});
+
 test('Paar mit Seite aus fremdem Buch → 400; Viewer → 403', async () => {
   const bad = await call('POST', `/redundancy/${BOOK}/dismissals`, { kind: 'page', a_id: P.p1, b_id: P.p5 });
   assert.equal(bad.status, 400);

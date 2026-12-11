@@ -1,0 +1,31 @@
+{
+  "version": "6.11.3",
+  "date": "2026-12-11",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Suche, Plot-Werkstatt, Motiv-Werkstatt und Redundanz-Radar: Du kannst Treffer mit Daumen hoch oder runter bewerten. Aus deinen Bewertungen lernt die App, welche Treffer für dich passen, und ordnet sie künftig besser.",
+      "en": "Search, plot workshop, motif workshop and redundancy radar: you can rate hits with thumbs up or down. The app learns from your ratings which hits fit for you and ranks them better from then on."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt: Ein Beat «im Buch», zu dem nur thematisch ähnliche Stellen gefunden werden, zeigt jetzt «schwacher Beleg» statt grün. «Offenbar schon geschrieben» erscheint nur noch bei einer eindeutigen Fundstelle.",
+      "en": "Plot workshop: a beat marked «in the book» that only has thematically similar passages now shows «weak evidence» instead of green. «Apparently already written» only appears for a clear match."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Motiv-Werkstatt: Die Fundstellen zeigen, wie viele davon stark belegt sind, und die stärksten stehen oben. Die Konsistenzprüfung stützt sich auf diese stärksten Stellen.",
+      "en": "Motif workshop: the occurrences show how many of them are strong evidence, with the strongest at the top. The consistency check relies on these strongest passages."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Redundanz-Radar: Paare, die nach deinen bisherigen Bewertungen keine Dubletten sind, werden ausgeblendet. Mit «anzeigen» holst du sie jederzeit zurück.",
+      "en": "Redundancy radar: pairs that are not duplicates according to your past ratings are hidden. Click «show» to bring them back at any time."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt: Die Konsistenzprüfung berücksichtigt jetzt, welche Beats tatsächlich im Text gefunden wurden, und meldet dadurch weniger falsche Abweichungen.",
+      "en": "Plot workshop: the consistency check now takes into account which beats were actually found in the text, so it reports fewer false discrepancies."
+    }
+  ]
+}

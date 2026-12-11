@@ -25,7 +25,10 @@ before(() => {
   shared = ctxBoot.shared;
 });
 
-after(() => { ctxBoot.cleanup(); });
+after(() => {
+  require('../../routes/jobs/semantic-learning')._clearSemanticLearningTimers();
+  ctxBoot.cleanup();
+});
 
 beforeEach(() => { ctxBoot.dbSeed.reset(); });
 
@@ -560,10 +563,19 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const wf = ins("INSERT INTO world_facts (book_id,kategorie,subjekt,fakt,user_email,manually_edited,updated_at) VALUES (?,'ort','Turm','Der Turm hat sieben Stockwerke',?,1,?)", 962, OWNER, iso);
   ins('INSERT INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,1)', wf, 9621);
   ins("INSERT INTO world_fact_suppressions (book_id,user_email,fact_key,subjekt,fakt,replaced_by) VALUES (?,?,'turm: der turm hat neun stockwerke','Turm','Der Turm hat neun Stockwerke',?)", 962, OWNER, wf);
+  const meta = require('../../lib/semantic-learning/shared').makeMetadata('beat', {
+    queryText: 'Begegnung', targetText: 'Seite1', features: { cos: 0.7 },
+  });
+  ins(`INSERT INTO semantic_feedback
+       (user_email,book_id,task,model_key,query_hash,target_hash,label,features_json,created_at,updated_at)
+       VALUES (?,?,'beat',?,?,?,1,?,?,?)`,
+    OWNER, 962, meta.modelKey, meta.queryHash, meta.targetHash, JSON.stringify(meta.features), iso, iso);
 
   const buffer = await buildBundleBuffer(962, { analysis: true, chats: true, werk: true }, { scopeEmail: OWNER });
   const job = await runImport(buffer);
   assert.equal(job.status, 'done', job.error || '');
+  assert.equal(job.result.extras?.error || null, null, JSON.stringify(job.result.extras));
+  assert.equal(job.result.semanticLearningScheduled, 1, 'importierte Labels lösen das Neu-Training aus');
   const nb = job.result.bookId;
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const newPage = one('SELECT page_id FROM pages WHERE book_id = ?', nb).page_id;
@@ -604,13 +616,22 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.deepEqual(one('SELECT chapter_id, manual FROM world_fact_chapters WHERE fact_id = ?', newWf), { chapter_id: newChap, manual: 1 });
   const sup = one('SELECT fact_key, replaced_by FROM world_fact_suppressions WHERE book_id = ?', nb);
   assert.equal(sup.replaced_by, newWf, 'Unterdrückung zeigt auf den neuen Ersatz-Fakt');
+  const learned = one('SELECT user_email, query_hash, target_hash, label FROM semantic_feedback WHERE book_id = ?', nb);
+  assert.ok(learned, `semantic_feedback fehlt: ${JSON.stringify(job.result.extras)}`);
+  assert.deepEqual(learned, { user_email: OWNER, query_hash: meta.queryHash, target_hash: meta.targetHash, label: 1 });
 
   // Quelle: in der Bibliothek des Importierenden angelegt, Text zeigt auf sie.
   const mine = one("SELECT id FROM sources WHERE owner_email = ? AND title = 'Die Quelle'", OWNER);
   assert.ok(mine && mine.id !== src);
   const html = (await contentStore.loadPage(newPage, reqCtx)).html;
   assert.match(html, new RegExp(`data-src="${mine.id}"`));
-  // Zweiter Import: dieselbe Quelle wird wiederverwendet, nicht verdoppelt.
-  await runImport(buffer);
+  // Zweiter Import: Quelle wird wiederverwendet, Feedback bleibt in allen drei
+  // Büchern unabhängig erhalten statt auf das neueste Buch verschoben zu werden.
+  const secondJob = await runImport(buffer);
+  const nb2 = secondJob.result.bookId;
   assert.equal(one("SELECT COUNT(*) AS n FROM sources WHERE owner_email = ? AND title = 'Die Quelle'", OWNER).n, 1);
+  for (const bookId of [962, nb, nb2]) {
+    assert.equal(one('SELECT label FROM semantic_feedback WHERE book_id = ? AND query_hash = ? AND target_hash = ?', bookId, meta.queryHash, meta.targetHash).label, 1);
+  }
+  assert.equal(one('SELECT COUNT(*) AS n FROM semantic_feedback WHERE query_hash = ? AND target_hash = ?', meta.queryHash, meta.targetHash).n, 3);
 });

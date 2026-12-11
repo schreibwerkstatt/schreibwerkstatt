@@ -23,11 +23,12 @@ const logger = require('../../logger');
 const embed = require('../../lib/embed');
 const retrieval = require('../../lib/semantic-retrieval');
 const appSettings = require('../../lib/app-settings');
-const contentStore = require('../../lib/content-store');
+const { redundancyPageOrder } = require('../../lib/redundancy-order');
 const semanticChunks = require('../../db/semantic-chunks');
 const redundancyDb = require('../../db/redundancy');
 const { hasBookRole } = require('../../db/book-access');
 const { contentSig: _contentSig, isRunStale } = require('../../lib/redundancy-staleness');
+const { decorateRedundancyPairs } = require('../../lib/semantic-learning/redundancy');
 const {
   FIGURE_DUPE_THRESHOLD, prepare, scanBlock, pairsBefore, nextBlockEnd, finalizePairs, findFigureDuplicates,
 } = require('../../lib/redundancy');
@@ -59,14 +60,6 @@ const _yield = () => new Promise(r => setImmediate(r));
 // page_id → { pos, chapterId }. Nur was hier steht, nimmt am Vergleich teil —
 // Chunks gelöschter oder in ein anderes Buch verschobener Seiten halten ihre
 // Vektoren bis zum nächsten Reindex und dürfen nicht als Befund auftauchen.
-async function _pageOrder(bookId, userEmail) {
-  const tree = await contentStore.bookTree(bookId, { userEmail });
-  const order = new Map();
-  contentStore.flattenTree(tree).forEach((r, pos) => {
-    order.set(Number(r.page.id), { pos, chapterId: r.chapterId ?? null });
-  });
-  return order;
-}
 
 async function runRedundancyJob(jobId, bookId, opts, userEmail) {
   const { threshold, skipAdjacent } = opts;
@@ -79,7 +72,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
 
     updateJob(jobId, { statusText: 'job.phase.redundancyLoad', progress: 5 });
     const contentSig = await _contentSig(bookId, userEmail);
-    const order = await _pageOrder(bookId, userEmail);
+    const order = await redundancyPageOrder(bookId, userEmail);
     const chunks = semanticChunks.loadChunksForPairing(bookId, model, KINDS)
       .filter(c => order.has(Number(c.entity_id)))
       .sort((x, y) => (order.get(Number(x.entity_id)).pos - order.get(Number(y.entity_id)).pos) || (x.chunk_ix - y.chunk_ix));
@@ -126,13 +119,22 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       await _yield();
     }
 
-    const { pairs, totalFound, truncated } = finalizePairs(best, metas, { topK: TOP_K });
+    const { pairs: basePairs, totalFound, truncated } = finalizePairs(best, metas, { topK: TOP_K });
+    const learnedPages = decorateRedundancyPairs(basePairs, { kind: 'page', bookId, userEmail, order });
+    // Vom Lernmodell abgelehnte Paare fallen aus der Hauptliste, bleiben aber als
+    // hiddenPairs im Ergebnis: die Karte zeigt sie auf Wunsch, damit der User
+    // falsch Negative des Modells mit 👍 korrigieren kann.
+    const keep = p => p.learningAccepted !== false || p.feedback?.label === 1;
+    const pairs = learnedPages.filter(keep);
+    const hiddenPairs = learnedPages.filter(p => !keep(p));
+    const learningFiltered = hiddenPairs.length;
 
     // Figuren-Dubletten (billiger Zusatz-Abschnitt: ein Vektor pro Figur). Rein
     // rückwärtsgewandt — Signal an den Autor, kein Auto-Merge. Non-fatal: ein
     // Fehler hier verwirft nie das Seiten-Ergebnis.
     updateJob(jobId, { statusText: 'job.phase.redundancyFigures', progress: 97 });
     let figures = { pairs: [], totalFound: 0, truncated: false, figuresCompared: 0, threshold: FIGURE_DUPE_THRESHOLD };
+    let learningFilteredFigures = 0;
     try {
       const figVecs = semanticChunks.loadFigureVectorsForPairing(bookId, userEmail, model);
       const figRes = figVecs.length >= 2
@@ -140,14 +142,24 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
           topK: FIGURE_TOP_K, skipPair: (a, b) => dismissed.figure.has(a + ':' + b),
         })
         : { pairs: [], totalFound: 0, truncated: false };
-      figures = { ...figRes, figuresCompared: figVecs.length, threshold: FIGURE_DUPE_THRESHOLD };
+      const learnedFigures = decorateRedundancyPairs(figRes.pairs || [], { kind: 'figure', bookId, userEmail });
+      const acceptedFigures = learnedFigures.filter(keep);
+      const hiddenFigures = learnedFigures.filter(p => !keep(p));
+      learningFilteredFigures = hiddenFigures.length;
+      figures = {
+        ...figRes, pairs: acceptedFigures, hiddenPairs: hiddenFigures,
+        totalFound: Math.max(0, (figRes.totalFound || 0) - learningFilteredFigures),
+        figuresCompared: figVecs.length, threshold: FIGURE_DUPE_THRESHOLD,
+      };
     } catch (e) {
       logger.warn(`Figuren-Dubletten übersprungen (${bookId}): ${e.message}`);
     }
 
     const result = {
       model, threshold, skipAdjacent, comparedChunks: n, comparedPairs,
-      totalFound, truncated, truncatedChunks, pairs, figures,
+      // totalFound zählt, was die Liste zeigt; das Ausgeblendete steht daneben.
+      totalFound: Math.max(0, totalFound - learningFiltered), truncated, truncatedChunks,
+      pairs, hiddenPairs, figures, learningFiltered, learningFilteredFigures,
       // Index-Stand, gegen den gerechnet wurde: die Karte vergleicht ihn mit
       // dem aktuellen und weist auf ein veraltetes Ergebnis hin.
       indexedAt: semanticChunks.lastIndexedAt(bookId, model),
@@ -163,7 +175,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
     }
 
     updateJob(jobId, { progress: 98 });
-    completeJob(jobId, result, null, `${totalFound} Passagen-Paar(e) · ${figures.totalFound} Figuren-Paar(e)`);
+    completeJob(jobId, result, null, `${result.totalFound} Passagen-Paar(e) · ${figures.totalFound} Figuren-Paar(e)`);
   } catch (e) {
     if (e.name !== 'AbortError') logger.error(`Redundanz-Radar Fehler: ${e.message}`, { stack: e.stack });
     failJob(jobId, e);

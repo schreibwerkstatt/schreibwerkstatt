@@ -1,0 +1,101 @@
+// Explizites semantisches Treffer-Feedback in der echten Alpine-App: dieselbe
+// Direktive öffnet keine Navigation, persistiert +1/-1 und nimmt sie zurück.
+const { test, expect } = require('../e2e/_helpers/fixtures');
+
+async function seedBeat(page) {
+  const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+  return page.evaluate(async (bookId) => {
+    const post = (url, body) => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }).then(r => r.json());
+    const act = await post('/plot/acts', { book_id: bookId, name: 'Feedback-Akt' });
+    const beat = await post('/plot/beats', { book_id: bookId, act_id: act.id, titel: 'Gregor Samsa', status: 'im_buch' });
+    const job = await post('/jobs/beat-anchor', { book_id: bookId });
+    for (let i = 0; i < 50; i++) {
+      await new Promise(r => setTimeout(r, 100));
+      const state = await fetch(`/jobs/${job.jobId}`).then(r => r.json());
+      if (state.status === 'done') return { actId: act.id, beatId: beat.id };
+      if (state.status === 'error' || state.status === 'cancelled') throw new Error(state.error || state.status);
+    }
+    throw new Error('Anchor-Timeout');
+  }, bookId);
+}
+
+// Der Daumen-Klick startet einen asynchronen Request; erst die Antwort macht das
+// Label in der DB sichtbar. Ohne dieses Warten liest der nächste Status-Abruf
+// manchmal noch vor dem Schreibvorgang (Race, unabhängig von der App-Latenz).
+async function clickAndAwaitFeedback(page, button, method) {
+  const wait = page.waitForResponse(r => new URL(r.url()).pathname === '/semantic-learning'
+    && r.request().method() === method);
+  await button.click();
+  const response = await wait;
+  expect(response.status(), await response.text()).toBe(200);
+}
+
+test('semantic feedback: Daumen persistieren Label, Wechsel und Zurücknehmen', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const ids = await seedBeat(page);
+  const modelKey = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()).then(j => j.modelKey));
+
+  try {
+    // Der FTS-Fallback trägt bewusst keine Lernmetadaten. Für den Komponententest
+    // injizieren wir eine semantische Belegversion in derselben realen Board-Route.
+    await page.route('**/plot?book_id=*', async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const beat = (data.beats || []).find(b => b.id === ids.beatId);
+      if (beat?.occ_top?.[0]) {
+        beat.occ_top[0].source = 'semantic';
+        beat.occ_top[0].feedback = {
+          task: 'beat', modelKey,
+          queryHash: 'b'.repeat(64), targetHash: 'c'.repeat(64),
+          features: { cos: 0.6, baseScore: 0.6 }, label: 0, priority: 1,
+        };
+      }
+      await route.fulfill({ response, json: data });
+    });
+    await page.evaluate(() => window.__app.togglePlotCard());
+    const card = page.locator(`.card--plot .plot-beat[data-beat-id="${ids.beatId}"]:visible`).first();
+    await expect(card).toBeVisible();
+    await card.locator('.plot-beat-anchor--confirmed').first().click();
+    const feedback = page.locator('.plot-occ-popover .plot-occ-row .semantic-feedback').first();
+    await expect(feedback).toBeVisible();
+    const up = feedback.locator('button:has(use[href*="thumbs-up"])');
+    const down = feedback.locator('button:has(use[href*="thumbs-down"])');
+    await clickAndAwaitFeedback(page, up, 'PUT');
+    await expect(up).toHaveAttribute('aria-pressed', 'true');
+    let status = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()));
+    let task = status.tasks.find(t => t.task === 'beat');
+    expect([task.labels, task.positives, task.negatives]).toEqual([1, 1, 0]);
+
+    await clickAndAwaitFeedback(page, down, 'PUT');
+    await expect(down).toHaveAttribute('aria-pressed', 'true');
+    status = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()));
+    task = status.tasks.find(t => t.task === 'beat');
+    expect([task.labels, task.positives, task.negatives]).toEqual([1, 0, 1]);
+
+    await clickAndAwaitFeedback(page, down, 'DELETE');
+    await expect(down).toHaveAttribute('aria-pressed', 'false');
+    status = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()));
+    task = status.tasks.find(t => t.task === 'beat');
+    expect(task.labels).toBe(0);
+  } finally {
+    await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
+  }
+});
+
+test('semantic learning status: Semantik-Tab zeigt alle vier Lernaufgaben', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  await page.evaluate(async () => { await window.__app.toggleAdminSettingsCard(); });
+  const card = page.locator('[x-show="$app.showAdminSettingsCard"]').first();
+  await expect(card).toBeVisible();
+  await card.locator('.tabs-btn', { hasText: /^(Semantik|Semantics)$/ }).click();
+  const section = card.locator('section[x-bind="panel(\'embed\')"]');
+  await expect(section).toBeVisible();
+  const status = section.locator('.semantic-learning-status');
+  await expect(status).toBeVisible();
+  await expect(status.locator('.semantic-learning-status-row')).toHaveCount(4);
+  await expect(status).not.toContainText('semanticLearning.');
+});

@@ -26,6 +26,7 @@ const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anc
 const logger = require('../../logger');
 const { toIntId } = require('../../lib/validate');
 const { hasBookRole } = require('../../db/book-access');
+const { decorateSemanticHits, learningPayload } = require('../../lib/semantic-learning/runtime');
 
 const motifScanRouter = express.Router();
 
@@ -66,9 +67,9 @@ function _triggerQuery(term) {
 }
 
 function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
-function _toOcc(kind, entityId, score, snippet, source) {
+function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, learning = null) {
   const isPage = kind === 'page';
-  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source };
+  return { kind, pageId: isPage ? entityId : null, sceneId: isPage ? null : entityId, score, snippet, source, rerankScore, learning };
 }
 
 // Fundstellen eines Motivs sammeln. Dedup pro (kind, entity) — semantischer Treffer
@@ -88,6 +89,7 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
     const query = [motif.name, motif.beschreibung].map(s => String(s || '').trim()).filter(Boolean).join('. ');
     if (query) {
       const hits = await retrieval.semanticQuery(bookId, query, { kinds: SCAN_KINDS, topK, signal: signalFn(), strictRerank: true, user: userEmail, background: true });
+      let candidates = [];
       for (const h of hits) {
         // Als Konfidenz zählt der rohe Cosinus (0–1, absolut interpretierbar für
         // %-Anzeige + Score-Floor). Reine FTS-Fusions-Kandidaten (kein Cosinus)
@@ -97,7 +99,15 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
         if (!own(h)) continue;
         const snippet = snippetFor ? await snippetFor(h) : _plainSnippet(h.text);
         if (snippet == null) continue;
-        found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic'));
+        candidates.push({ h, snippet });
+      }
+      candidates = decorateSemanticHits(candidates.map(c => ({ ...c.h, text: c.snippet })), {
+        task: 'motif', userEmail, bookId, queryText: query,
+        extra: { description: motif.beschreibung ? 1 : 0 },
+      }).map(h => ({ h, snippet: h.text }));
+      for (const { h, snippet } of candidates) {
+        if (h.learningAccepted === false && h.feedback?.label !== 1) continue;
+        found.set(_occKey(h.kind, h.entity_id), _toOcc(h.kind, h.entity_id, h.semScore, snippet, 'semantic', h.rerankScore ?? null, learningPayload(h)));
       }
     }
   }

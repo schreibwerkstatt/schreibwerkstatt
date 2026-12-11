@@ -3,6 +3,7 @@
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
+const { restoreStoredLearning, backfillStoredLearning } = require('../../lib/semantic-learning/runtime');
 
 // ── Ist-Index (plot_beat_occurrences) ───────────────────────────────────────
 // Abgeleitete Beat-Verankerung: wo ein geplanter Beat semantisch/wörtlich im
@@ -47,13 +48,15 @@ function anchorFigureScope(figureIds) {
 
 const _stmtDeleteOccForBeat = db.prepare('DELETE FROM plot_beat_occurrences WHERE beat_id = ?');
 const _stmtInsertBeatOcc = db.prepare(`
-  INSERT INTO plot_beat_occurrences (beat_id, book_id, kind, page_id, scene_id, score, snippet, source, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+  INSERT INTO plot_beat_occurrences (beat_id, book_id, kind, page_id, scene_id, score, rerank_score, snippet, source, learning_json, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
 `);
 
 // Full-Replace der Fundstellen eines Beats (ein Anchor-Ergebnis). rows:
-// [{ kind:'page'|'scene', pageId?, sceneId?, score, snippet, source }].
+// [{ kind:'page'|'scene', pageId?, sceneId?, score, snippet, source, rerankScore? }].
 // score = roher Cosinus (semantisch) bzw. null (wörtlicher FTS-Treffer).
+// rerankScore = Cross-Encoder-Wert (null ohne Bewertung) — speist die abgestufte
+// Bestätigung (plot.anchor.confirm_min_rerank) am Lese-Chokepoint.
 // Rückgabe false, wenn der Beat inzwischen gelöscht ist (Lauf überholt von einem
 // Delete) — dann wird nichts geschrieben statt am FK zu scheitern.
 const _stmtBeatExists = db.prepare('SELECT 1 FROM plot_beats WHERE id = ?');
@@ -67,8 +70,9 @@ const replaceBeatOccurrences = db.transaction((beatId, bookId, rows) => {
       isPage ? parseInt(r.pageId) : null,
       isPage ? null : parseInt(r.sceneId),
       r.score != null ? Number(r.score) : null,
+      r.rerankScore != null ? Number(r.rerankScore) : null,
       r.snippet != null ? String(r.snippet).slice(0, 500) : null,
-      r.source,
+      r.source, r.learning ? JSON.stringify(r.learning) : null,
     );
   }
   return true;
@@ -79,18 +83,23 @@ const replaceBeatOccurrences = db.transaction((beatId, bookId, rows) => {
 // count + die Top-Treffer (nach Score) an jeden Beat fürs Drift-Badge. Szenen
 // erben ihre Seite (figure_scenes.page_id) fürs Anspringen.
 const _OCC_SELECT = `
-  SELECT o.beat_id, o.kind, o.score, o.snippet, o.source,
+  SELECT o.beat_id, o.book_id, o.kind, o.score, o.rerank_score, o.snippet, o.source, o.learning_json,
          COALESCE(o.page_id, s.page_id) AS page_id,
          COALESCE(p.page_name, sp.page_name) AS page_name,
-         s.titel AS scene_titel
+         s.titel AS scene_titel, b.titel AS beat_titel, b.beschreibung AS beat_beschreibung
     FROM plot_beat_occurrences o
     JOIN plot_beats b ON b.id = o.beat_id
     LEFT JOIN pages p         ON p.page_id = o.page_id
     LEFT JOIN figure_scenes s ON s.id = o.scene_id
     LEFT JOIN pages sp        ON sp.page_id = s.page_id
 `;
-const _stmtBeatOccForBook = db.prepare(`${_OCC_SELECT} WHERE b.book_id = ? AND b.user_email = ? ORDER BY o.score DESC, o.id`);
-const _stmtBeatOccForBeat = db.prepare(`${_OCC_SELECT} WHERE o.beat_id = ? ORDER BY o.score DESC, o.id`);
+// Reihenfolge: bewertete Treffer zuerst (Cross-Encoder-Relevanz), dann der rohe
+// Cosinus. Der stärkste Beleg steht so oben — Popover, Consistency-Marker und
+// Zeit-Vorschlag lesen alle top[0]. Treffer ohne Rerank-Wert (Reranker aus beim
+// Lauf, wörtlicher FTS-Treffer) fallen hinter die bewerteten.
+const _OCC_ORDER = 'ORDER BY (o.rerank_score IS NULL), o.rerank_score DESC, o.score DESC, o.id';
+const _stmtBeatOccForBook = db.prepare(`${_OCC_SELECT} WHERE b.book_id = ? AND b.user_email = ? ${_OCC_ORDER}`);
+const _stmtBeatOccForBeat = db.prepare(`${_OCC_SELECT} WHERE o.beat_id = ? ${_OCC_ORDER}`);
 const BEAT_OCC_TOP_N = 8;
 // opts.minScore: Score-Floor (0 = aus) — blendet schwache semantische Treffer aus
 // count UND top aus, damit Drift-Badge-Zahl und Popover-Liste konsistent bleiben.
@@ -100,31 +109,66 @@ const BEAT_OCC_TOP_N = 8;
 // opts.navigableOnly: nicht anspringbare Fundstellen (Szene ohne verknüpfte Seite,
 // page_id null) überspringen — ein Ziel ohne Seite kann man nicht öffnen.
 function beatOccurrenceMap(bookId, userEmail, opts = {}) {
-  return _aggregateOcc(_stmtBeatOccForBook.all(parseInt(bookId), userEmail), opts);
+  return _aggregateOcc(_stmtBeatOccForBook.all(parseInt(bookId), userEmail), { ...opts, userEmail });
 }
 
 // Dieselbe Aggregation für EINEN Beat (Antwort von POST/PATCH /plot/beats — ohne
 // buchweiten Scan). Rückgabe { count, top[] } (count 0 / top [] ohne Fundstellen).
 function beatOccurrenceEntry(beatId, opts = {}) {
   return _aggregateOcc(_stmtBeatOccForBeat.all(parseInt(beatId)), opts).get(parseInt(beatId))
-    || { count: 0, top: [] };
+    || { count: 0, top: [], bestRerank: null };
 }
 
 function _aggregateOcc(rows, opts) {
   const minScore = Number(opts.minScore) || 0;
   const navigableOnly = !!opts.navigableOnly;
-  const map = new Map();
+  const userEmail = opts.userEmail || null;
+  // Lernmetadaten älterer Zeilen (ohne learning_json) über ALLE gespeicherten
+  // Fundstellen eines Beats nachrechnen, nicht über die gefilterte Top-Liste:
+  // Rang, Kandidatenzahl und Abstände entsprechen so dem Anchor-Lauf. Läuft nur
+  // für Beats, denen semantische Zeilen ohne Metadaten fehlen.
+  const byBeat = new Map();
   for (const r of rows) {
-    if (navigableOnly && !r.page_id) continue;
-    if (minScore > 0 && r.score != null && r.score < minScore) continue;
-    let e = map.get(r.beat_id);
-    if (!e) { e = { count: 0, top: [] }; map.set(r.beat_id, e); }
-    e.count += 1;
-    if (e.top.length < BEAT_OCC_TOP_N) {
-      e.top.push({
-        kind: r.kind, page_id: r.page_id, page_name: r.page_name,
-        scene_titel: r.scene_titel, snippet: r.snippet, score: r.score, source: r.source,
-      });
+    if (!byBeat.has(r.beat_id)) byBeat.set(r.beat_id, []);
+    byBeat.get(r.beat_id).push(r);
+  }
+  const map = new Map();
+  const tops = [];
+  for (const [beatId, group] of byBeat) {
+    const first = group[0];
+    const query = [first?.beat_titel, first?.beat_beschreibung].filter(Boolean).join('. ');
+    const bookId = opts.bookId || first?.book_id || null;
+    const filled = backfillStoredLearning(group, { task: 'beat', userEmail, bookId, queryText: query });
+    const e = { count: 0, top: [], bestRerank: null };
+    for (const r of filled) {
+      if (navigableOnly && !r.page_id) continue;
+      if (minScore > 0 && r.score != null && r.score < minScore) continue;
+      e.count += 1;
+      // Bester Cross-Encoder-Wert über ALLE gezählten Treffer (nicht nur top) —
+      // speist die abgestufte Bestätigung (classifyBeatAnchor). null = kein Treffer
+      // bewertet (Reranker aus beim Lauf) → Klassifikation fällt auf Cosinus zurück.
+      if (r.rerank_score != null && (e.bestRerank == null || r.rerank_score > e.bestRerank)) e.bestRerank = r.rerank_score;
+      if (e.top.length < BEAT_OCC_TOP_N) {
+        e.top.push({
+          kind: r.kind, page_id: r.page_id, page_name: r.page_name,
+          scene_titel: r.scene_titel, snippet: r.snippet, score: r.score, rerank: r.rerank_score, source: r.source,
+          learning_json: r.learning_json, _bookId: bookId,
+        });
+      }
+    }
+    if (!e.count) continue;
+    map.set(beatId, e);
+    tops.push(e);
+  }
+  // Labels einmal je Buch statt je Beat lesen: alle Top-Zeilen in einem Aufruf.
+  const flat = tops.flatMap(e => e.top);
+  if (flat.length) {
+    const bookId = opts.bookId || flat[0]._bookId;
+    const restored = restoreStoredLearning(flat, { task: 'beat', userEmail, bookId });
+    let ix = 0;
+    for (const e of tops) {
+      e.top = restored.slice(ix, ix + e.top.length).map(({ _bookId, ...row }) => row);
+      ix += e.top.length;
     }
   }
   return map;

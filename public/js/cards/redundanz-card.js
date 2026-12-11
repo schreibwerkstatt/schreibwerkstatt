@@ -20,6 +20,7 @@ export function registerRedundanzCard() {
     redundanzSkipAdjacent: true, // direkt aufeinanderfolgende Seiten im selben Kapitel nicht als Befund
     redundanzOpen: {},           // aufgeklappte Passagen, key = Paar + Seite
     redundanzDismissedCount: 0,
+    redundanzShowHidden: false,  // vom Lernmodell ausgeblendete Paare mit anzeigen
     // Text/Figuren seit dem gespeicherten Lauf geändert (Server: lib/redundancy-staleness.js).
     redundanzChangedSinceRun: false,
     redundanzBusyKey: null,

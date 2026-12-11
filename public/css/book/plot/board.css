@@ -255,6 +255,16 @@
     border-color: color-mix(in oklch, var(--color-mittel) 45%, transparent);
     background: color-mix(in oklch, var(--color-mittel) 14%, transparent);
   }
+  /* Schwacher Beleg: im_buch-Beat mit Fundstellen, aber bester Cross-Encoder-Wert
+     unter plot.anchor.confirm_min_rerank — nur thematisch ähnlich, der Autor soll
+     prüfen. Amber wie Promotion, aber gestrichelter Rand: unsicher, kein Fehler
+     (echte Prosa-Belege können tiefen Rerank haben) und keine Aktion. */
+  .plot-beat-anchor--weak {
+    color: var(--color-mittel-text);
+    border-color: color-mix(in oklch, var(--color-mittel) 55%, transparent);
+    border-style: dashed;
+    background: color-mix(in oklch, var(--color-mittel) 10%, transparent);
+  }
 
   /* Anchor-Fundstellen-Popover: nutzt die .context-menu-Hülle (Teleport, Shadow,
      Fade). Die Zeilen sind reicher als ein Aktions-Menüeintrag (Seitenname +
@@ -263,6 +273,8 @@
     min-width: 240px;
     max-width: min(360px, calc(100vw - var(--space-md)));
   }
+  .plot-occ-row { display: flex; align-items: flex-start; gap: var(--space-2xs); }
+  .plot-occ-row > .plot-occ-item { flex: 1 1 auto; min-width: 0; }
   .plot-occ-item {
     display: flex;
     flex-direction: column;
@@ -304,6 +316,17 @@
     font-variant-numeric: tabular-nums;
     color: var(--color-muted);
   }
+  /* Cross-Encoder-Wert neben dem Cosinus-%: umrandet, damit die zwei Zahlen
+     nicht als dieselbe Skala gelesen werden (Cosinus = Themenähnlichkeit,
+     Rerank = trägt diese Stelle den Beat). */
+  .plot-occ-item-rerank {
+    flex: 0 0 auto;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+    border: 1px solid var(--color-border);
+    padding: 0 var(--space-2xs);
+  }
   .plot-occ-item-snippet {
     font-size: var(--font-size-xs);
     color: var(--color-muted);
@@ -330,6 +353,12 @@
   }
   .plot-occ-promote-btn {
     align-self: flex-start;
+  }
+  /* Schwacher-Beleg-Fuss des Popovers (nur bei im_buch-Beats unter der Rerank-
+     Schwelle): Hinweis ohne Aktion — der Autor prüft die Stellen selbst. */
+  .plot-occ-weak {
+    padding: var(--space-xs) var(--space-md) var(--space-sm);
+    border-top: 1px solid var(--color-border);
   }
 
   /* Kurzes Hervorheben beim Springen aus einem Befund zum Beat. */

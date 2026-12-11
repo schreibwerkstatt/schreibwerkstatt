@@ -33,6 +33,13 @@ test('im_buch + Textbeleg → Beleg mit Seite + Ausschnitt', () => {
   assert.match(l, /Er schnürte sein Bündel/);
 });
 
+test('schwacher Textbeleg trägt SCHWACH-Marker und Prüfregel', () => {
+  const weak = { ...ANCHOR, 10: { ...ANCHOR[10], weak: true } };
+  const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], weak, {});
+  assert.match(line(p, 'Aufbruch'), /Textbeleg \(SCHWACH/);
+  assert.match(p, /Textbeleg \(SCHWACH/);
+});
+
 test('im_buch OHNE Textbeleg → Drift-Marker', () => {
   const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
   assert.match(line(p, 'Verrat'), /KEIN Textbeleg/);

@@ -46,7 +46,7 @@ const WERK_TABLES = [
   'share_links', 'share_comments', 'share_feedback', 'share_link_reviewers',
   // Entscheide und Einstellungen des Autors
   'redundancy_dismissals', 'name_guard_ignores', 'world_fact_verdicts', 'world_fact_suppressions',
-  'user_dictionary', 'languagetool_disabled_rules',
+  'semantic_feedback', 'user_dictionary', 'languagetool_disabled_rules',
   // KI-Ergebnisse
   'book_reviews', 'chapter_reviews', 'narrative_report', 'chapter_narrative_profile',
   'chapter_narrative_themes', 'book_exposes', 'figure_ages', 'figure_age_belege',
@@ -217,7 +217,7 @@ function restoreWerk(bookId, data, ctx) {
       if (drop) { dropped++; continue; }
       if (table === 'share_links') { row.view_count = 0; row.owner_last_seen_at = null; }
       const fields = Object.keys(row);
-      const verb = oneToOne ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE';
+      const verb = oneToOne || table === 'semantic_feedback' ? 'INSERT OR REPLACE' : 'INSERT OR IGNORE';
       const info = db.prepare(`${verb} INTO ${table} (${fields.join(',')}) VALUES (${fields.map(f => '@' + f).join(',')})`).run(row);
       if (!info.changes) { dropped++; continue; }
       if (autoId) own.set(r[autoId], Number(info.lastInsertRowid));

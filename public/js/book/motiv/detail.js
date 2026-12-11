@@ -33,7 +33,8 @@ export function mergeTriggerTerms(list, add) {
 
 // Fundstellen nach Kapitel gruppieren, Gruppen in Lesereihenfolge (chapterOrder =
 // Kapitel-IDs depth-first). Szenen-/kapitellose Funde landen in einer Restgruppe
-// am Ende. Reihenfolge innerhalb einer Gruppe bleibt die des Servers (Score).
+// am Ende. Reihenfolge innerhalb einer Gruppe bleibt die des Servers (Rerank,
+// dann Cosinus) — der stärkste Beleg steht oben.
 export function groupOccurrences(occurrences, chapterOrder, sourceFilter = '') {
   const pos = new Map((chapterOrder || []).map((id, i) => [String(id), i]));
   const groups = new Map();

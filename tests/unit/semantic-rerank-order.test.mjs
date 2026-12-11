@@ -157,6 +157,21 @@ test('semanticQuery: rerankScore nur für bewertete Kandidaten', async () => {
   assert.ok(plain.every(h => h.rerankScore === null));
 });
 
+test('semanticQuery: rerankQuery prüft die Kernaussage, Retrieval behält die Vollanfrage', async () => {
+  mockRetrieval(3);
+  let seenQuery = null;
+  mockRerank({
+    topN: 3, minScore: 0.1,
+    fn: async (q, docs) => {
+      seenQuery = q;
+      return docs.map((_, index) => ({ index, score: 0.9 - index * 0.1 }));
+    },
+  });
+  const hits = await semanticQuery(1, 'Kernaussage. Ausführliche Nebenaspekte', { topK: 3, rerankQuery: 'Kernaussage' });
+  assert.equal(seenQuery, 'Kernaussage');
+  assert.equal(hits.length, 3);
+});
+
 test('rerankOrder: Index ausserhalb des Pakets oder doppelt → verworfen, kein Loch in der Reihenfolge', async () => {
   mockRerank({ topN: 2, fn: async () => [{ index: 7, score: 0.9 }, { index: 1, score: 0.8 }, { index: 1, score: 0.7 }, { index: -1, score: 0.6 }] });
   const order = await rerankOrder('q', ['a', 'b', 'c']);

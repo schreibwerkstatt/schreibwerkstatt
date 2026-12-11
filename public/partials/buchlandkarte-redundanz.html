@@ -6,6 +6,7 @@
   gebauten Semantik-Index voraus. Doku: docs/redundanz.md.
 -->
 <div class="buchlandkarte-panel" x-data="redundanzCard" x-show="$app.buchlandkarteTab === 'redundanz'"
+     @semantic-feedback-changed="onSemanticFeedbackChanged($event)"
      role="tabpanel" id="buchlandkarte-panel-redundanz" aria-labelledby="buchlandkarte-tab-redundanz">
   <div class="buchlandkarte-toolbar" x-show="redundanzAvailable && redundanzHasIndex">
     <div class="tabs redundanz-threshold">
@@ -74,6 +75,12 @@
           <span x-text="$app.t('redundanz.dismissed.count', { n: redundanzDismissedCount })"></span>
           <button type="button" class="redundanz-link" @click="resetRedundanzDismissals()" x-text="$app.t('redundanz.dismissed.reset')"></button>
         </span>
+        <span x-show="redundanzHiddenCount() > 0" class="redundanz-dismissed">
+          <span x-text="$app.t('redundanz.learningHidden.count', { n: redundanzHiddenCount() })"></span>
+          <button type="button" class="redundanz-link" :aria-pressed="redundanzShowHidden"
+                  @click="redundanzShowHidden = !redundanzShowHidden"
+                  x-text="$app.t(redundanzShowHidden ? 'redundanz.learningHidden.hidePairs' : 'redundanz.learningHidden.showPairs')"></button>
+        </span>
       </div>
 
       <div x-show="!redundanzVisiblePairs().length" class="muted-msg muted-msg--spaced" x-text="$app.t('redundanz.empty')"></div>
@@ -84,9 +91,11 @@
             <div class="redundanz-pair-head">
               <span class="badge redundanz-score" :class="redundanzScoreClass(pair.score)"
                     x-text="Math.round(pair.score * 100) + '%'"></span>
+              <span x-show="redundanzIsHidden(pair)" class="badge badge-neutral" x-text="$app.t('redundanz.learningHidden.badge')"></span>
               <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                       :data-tip="$app.t('redundanz.dismissTip')"
                       @click="dismissRedundanzPair('page', pair)" x-text="$app.t('redundanz.dismiss')"></button>
+              <span x-semantic-feedback="pair.feedback"></span>
             </div>
             <div class="redundanz-pair-sides">
               <template x-for="side in ['a', 'b']" :key="side">
@@ -111,13 +120,14 @@
         <div class="redundanz-figs">
           <h3 class="redundanz-figs-title" x-text="$app.t('redundanz.fig.title')"></h3>
           <p class="card-hint" x-text="$app.t('redundanz.fig.hint')"></p>
-          <div x-show="!redundanzResult.figures.pairs.length" class="muted-msg muted-msg--spaced" x-text="$app.t('redundanz.fig.empty')"></div>
-          <ul class="redundanz-list list-reset" x-show="redundanzResult.figures.pairs.length">
-            <template x-for="pair in redundanzResult.figures.pairs" :key="'f' + pair.a_id + ':' + pair.b_id">
+          <div x-show="!redundanzVisibleFigurePairs().length" class="muted-msg muted-msg--spaced" x-text="$app.t('redundanz.fig.empty')"></div>
+          <ul class="redundanz-list list-reset" x-show="redundanzVisibleFigurePairs().length">
+            <template x-for="pair in redundanzVisibleFigurePairs()" :key="'f' + pair.a_id + ':' + pair.b_id">
               <li class="redundanz-pair">
                 <div class="redundanz-pair-head">
                   <span class="badge redundanz-score" :class="redundanzScoreClass(pair.score)"
                         x-text="Math.round(pair.score * 100) + '%'"></span>
+                  <span x-show="redundanzIsHidden(pair)" class="badge badge-neutral" x-text="$app.t('redundanz.learningHidden.badge')"></span>
                   <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                           :aria-expanded="redundanzMergeOpen(pair)"
                           :data-tip="$app.t('redundanz.mergeTip')"
@@ -125,6 +135,7 @@
                   <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                           :data-tip="$app.t('redundanz.dismissTip')"
                           @click="dismissRedundanzPair('figure', pair)" x-text="$app.t('redundanz.dismiss')"></button>
+                  <span x-semantic-feedback="pair.feedback"></span>
                 </div>
                 <div class="redundanz-fig-pair">
                   <button type="button" class="entity-ref" x-entity-ref="{ type: 'figur', id: pair.a_fig_id, label: redundanzFigurName(pair.a_fig_id, pair.a_name) }"></button>

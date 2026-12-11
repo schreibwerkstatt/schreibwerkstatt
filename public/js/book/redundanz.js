@@ -12,6 +12,7 @@ import { fmtDateTime } from '../utils/date.js';
 import { fetchJson, sendJson } from '../utils/net.js';
 import { mergeFigurPair, figurMergeMessage } from './figur-merge.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { submitSemanticFeedback } from '../semantic-feedback.js';
 
 // Fallback-Bänder (bge-m3-Cosinus), falls /config noch nicht geladen ist. Die
 // massgeblichen Werte stehen in Alpine.store('config').redundancyThresholds
@@ -58,6 +59,7 @@ export const redundanzMethods = {
     this.redundanzResult = result || null;
     this.redundanzChangedSinceRun = false;
     this.redundanzOpen = {};
+    this.redundanzShowHidden = false;
     if (result?.threshold != null) this.redundanzThreshold = this._redundanzBandFor(result.threshold);
     if (typeof result?.skipAdjacent === 'boolean') this.redundanzSkipAdjacent = result.skipAdjacent;
   },
@@ -235,8 +237,23 @@ export const redundanzMethods = {
   },
 
   redundanzVisiblePairs() {
-    return (this.redundanzResult?.pairs || [])
-      .filter(p => this._redundanzPageKnown(p.a_id) && this._redundanzPageKnown(p.b_id));
+    const r = this.redundanzResult;
+    const list = this.redundanzShowHidden ? [...(r?.pairs || []), ...(r?.hiddenPairs || [])] : (r?.pairs || []);
+    return list.filter(p => this._redundanzPageKnown(p.a_id) && this._redundanzPageKnown(p.b_id));
+  },
+  redundanzVisibleFigurePairs() {
+    const f = this.redundanzResult?.figures;
+    return this.redundanzShowHidden ? [...(f?.pairs || []), ...(f?.hiddenPairs || [])] : (f?.pairs || []);
+  },
+  // Vom Lernmodell abgelehnte Paare (Seiten + Figuren): bleiben bewertbar, damit
+  // das Modell eigene falsch Negative korrigieren kann.
+  redundanzHiddenCount() {
+    const r = this.redundanzResult;
+    return (r?.hiddenPairs || []).length + (r?.figures?.hiddenPairs || []).length;
+  },
+  redundanzIsHidden(pair) {
+    const r = this.redundanzResult;
+    return (r?.hiddenPairs || []).includes(pair) || (r?.figures?.hiddenPairs || []).includes(pair);
   },
 
   // Aktuellen Seitennamen zur page_id aus dem Nav-Store auflösen (drift-frei,
@@ -286,6 +303,22 @@ export const redundanzMethods = {
 
   // ── Ignorieren ───────────────────────────────────────────────────────────
 
+  // Negatives Feedback am Paar nutzt zusätzlich den bestehenden Dismissal-Pfad:
+  // sofortige Sichtbarkeit, Dismissal-Historie und Lernlabel bleiben konsistent.
+  async onSemanticFeedbackChanged(event) {
+    const detail = event.detail || {};
+    if (detail.label !== -1 || detail.feedback?.task !== 'redundancy') return;
+    // Objektidentität statt Text-Hash: mehrere Paare können exakt dieselben
+    // Passagen oder Namen tragen. Ein Hash-Fallback könnte das erste statt des
+    // tatsächlich bewerteten Paars ignorieren.
+    const feedback = detail.feedback;
+    const r = this.redundanzResult;
+    const pagePair = [...(r?.pairs || []), ...(r?.hiddenPairs || [])].find(p => p.feedback === feedback);
+    if (pagePair) return this.dismissRedundanzPair('page', pagePair);
+    const figurePair = [...(r?.figures?.pairs || []), ...(r?.figures?.hiddenPairs || [])].find(p => p.feedback === feedback);
+    if (figurePair) return this.dismissRedundanzPair('figure', figurePair);
+  },
+
   async dismissRedundanzPair(kind, pair) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId || !this.redundanzResult) return;
@@ -294,20 +327,23 @@ export const redundanzMethods = {
     this.redundanzBusyKey = key;
     try {
       const j = await sendJson(`/redundancy/${encodeURIComponent(bookId)}/dismissals`, 'POST',
-        { kind, a_id: pair.a_id, b_id: pair.b_id });
+        { kind, a_id: pair.a_id, b_id: pair.b_id, feedback: pair.feedback || null });
       this.redundanzDismissedCount = j.dismissedCount ?? this.redundanzDismissedCount + 1;
       const drop = (list) => (list || []).filter(p => pairKey(kind, p) !== key);
+      // totalFound zählt nur die sichtbare Liste; ein ausgeblendetes Paar zählt dort nicht mit.
+      const counted = (src) => (src?.pairs || []).some(p => pairKey(kind, p) === key) ? 1 : 0;
       if (kind === 'page') {
+        const r = this.redundanzResult;
         this.redundanzResult = {
-          ...this.redundanzResult,
-          pairs: drop(this.redundanzResult.pairs),
-          totalFound: Math.max(0, (this.redundanzResult.totalFound || 0) - 1),
+          ...r,
+          pairs: drop(r.pairs), hiddenPairs: drop(r.hiddenPairs),
+          totalFound: Math.max(0, (r.totalFound || 0) - counted(r)),
         };
       } else {
         const f = this.redundanzResult.figures || {};
         this.redundanzResult = {
           ...this.redundanzResult,
-          figures: { ...f, pairs: drop(f.pairs), totalFound: Math.max(0, (f.totalFound || 0) - 1) },
+          figures: { ...f, pairs: drop(f.pairs), hiddenPairs: drop(f.hiddenPairs), totalFound: Math.max(0, (f.totalFound || 0) - counted(f)) },
         };
       }
     } catch (e) {
@@ -370,13 +406,23 @@ export const redundanzMethods = {
     try {
       const data = await mergeFigurPair(bookId, source, target);
       if (!data || !isSelectedBook(bookId)) return;
+      // Merge ist eine starke positive Dubletten-Entscheidung für genau dieses Paar.
+      // Ein Lernfehler darf den bereits erfolgten Merge nicht als Fehler melden.
+      if (pair.feedback) {
+        try { await submitSemanticFeedback(bookId, pair.feedback, 1, 'merge'); }
+        catch (e) { console.warn('[redundanz] Merge-Feedback nicht gespeichert:', e); }
+      }
       // Die Quelle gibt es nicht mehr: jedes Paar mit ihr ist erledigt.
       const gone = source.rowId;
       const f = this.redundanzResult.figures || {};
-      const pairs = (f.pairs || []).filter(p => p.a_id !== gone && p.b_id !== gone);
+      const alive = p => p.a_id !== gone && p.b_id !== gone;
+      const pairs = (f.pairs || []).filter(alive);
       this.redundanzResult = {
         ...this.redundanzResult,
-        figures: { ...f, pairs, totalFound: Math.max(0, (f.totalFound || 0) - ((f.pairs || []).length - pairs.length)) },
+        figures: {
+          ...f, pairs, hiddenPairs: (f.hiddenPairs || []).filter(alive),
+          totalFound: Math.max(0, (f.totalFound || 0) - ((f.pairs || []).length - pairs.length)),
+        },
       };
       this.redundanzMergeKey = null;
       this.redundanzStatus = figurMergeMessage(data, source, target);

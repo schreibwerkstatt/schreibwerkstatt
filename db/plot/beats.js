@@ -316,6 +316,7 @@ const createBeat = db.transaction((bookId, actId, userEmail, { titel, beschreibu
 //
 // Zellwechsel (act_id und/oder thread_id ändern die Zelle): der Beat landet am
 // ENDE der Zielzelle, die Quellzelle wird lückenlos neu nummeriert.
+const _stmtClearOccRerank = db.prepare('UPDATE plot_beat_occurrences SET rerank_score = NULL WHERE beat_id = ?');
 const updateBeat = db.transaction((id, fields, figureIds, draftFigureIds, motifIds, locationIds) => {
   const before = _stmtGetBeat.get(parseInt(id));
   const sets = [];
@@ -341,6 +342,13 @@ const updateBeat = db.transaction((id, fields, figureIds, draftFigureIds, motifI
     if (contentChanged) sets.push(`content_updated_at = ${NOW_ISO_SQL}`);
     vals.push(parseInt(id));
     db.prepare(`UPDATE plot_beats SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+  }
+  // Promotions-Fundstellen tragen einen Rerank-Wert gegen den Titel allein
+  // (beat-anchor.js, rerankQuery). Für die Bestätigung eines «im Buch»-Beats
+  // zählt Titel + Beschreibung — der Titel-Wert darf das Badge bis zum nächsten
+  // Anker-Lauf nicht bestimmen. Ohne Rerank-Wert klassifiziert der Cosinus.
+  if (before && f.status === 'im_buch' && before.status !== 'im_buch') {
+    _stmtClearOccRerank.run(parseInt(id));
   }
   if (cellChanged) _renumberCell(before.book_id, before.user_email, before.act_id, before.thread_id ?? null);
   if (Array.isArray(figureIds)) _setBeatFigures(id, figureIds);
