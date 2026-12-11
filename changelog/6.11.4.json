@@ -1,0 +1,16 @@
+{
+  "version": "6.11.4",
+  "date": "2026-12-11",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Motiv-Werkstatt und Redundanz-Radar: Die Daumen zum Bewerten stehen jetzt klein und dezent neben der Prozentangabe, statt eine eigene Spalte zu belegen.",
+      "en": "Motif workshop and redundancy radar: the rating thumbs now sit small and subtle next to the percentage instead of taking up their own column."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Treffer bewerten: Wo deine Bewertung besonders hilft, sind die Daumen farbig hervorgehoben statt gestrichelt unterstrichen.",
+      "en": "Rating hits: where your rating helps most, the thumbs are highlighted in color instead of a dashed underline."
+    }
+  ]
+}

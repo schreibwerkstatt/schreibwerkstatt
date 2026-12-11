@@ -103,14 +103,14 @@
                   <button type="button" class="motiv-occ-row" @click="gotoOccurrence(o)">
                     <span class="motiv-occ-loc" x-text="o.page_name || o.scene_titel || ''"></span>
                     <span class="motiv-occ-snip" x-text="o.snippet" x-show="o.snippet"></span>
-                    <span class="motiv-occ-meta">
-                      <span class="badge motiv-occ-conf" x-show="o.score != null"
-                            x-text="Math.round((o.score || 0) * 100) + '%'"
-                            :data-tip="$app.t('motiv.occ.confidence')"></span>
-                      <span class="badge-source" x-text="$app.t('motiv.occ.source.' + o.source)"></span>
-                    </span>
                   </button>
-                  <span x-semantic-feedback="o.feedback"></span>
+                  <span class="motiv-occ-meta">
+                    <span class="badge motiv-occ-conf" x-show="o.score != null"
+                          x-text="Math.round((o.score || 0) * 100) + '%'"
+                          :data-tip="$app.t('motiv.occ.confidence')"></span>
+                    <span class="badge-source" x-text="$app.t('motiv.occ.source.' + o.source)"></span>
+                    <span class="semantic-feedback--subtle" x-semantic-feedback="o.feedback"></span>
+                  </span>
                 </div>
               </template>
             </div>

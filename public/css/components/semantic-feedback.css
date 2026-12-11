@@ -8,9 +8,24 @@
   vertical-align: middle;
 }
 .semantic-feedback[hidden] { display: none; }
-.semantic-feedback--suggested {
-  border-bottom: var(--border-thin) dashed var(--color-accent);
+/* Lernmodell wünscht hier besonders eine Bewertung: Daumen in Akzentfarbe
+   (Tooltip am Wrapper erklärt es), keine Unterstreichung. */
+.semantic-feedback--suggested .icon-btn--ghost:not([aria-pressed="true"]) { color: var(--color-accent-text); }
+/* Dezente Variante für dichte Trefferzeilen (Motiv-Fundstellen, Redundanz-Paare): die Daumen
+   stehen in der Badge-Zeile, klein, ohne Fläche und gedämpft; voll sichtbar
+   beim Hover/Fokus oder wenn bereits bewertet. Konsument setzt die Klasse am
+   leeren Element: <span class="semantic-feedback--subtle" x-semantic-feedback=…>. */
+.semantic-feedback--subtle { gap: 0; }
+.semantic-feedback--subtle .icon-btn--ghost {
+  width: 20px;
+  height: 20px;
+  background: none;
+  font-size: var(--font-size-xs);
+  opacity: var(--opacity-muted);
+  transition: opacity var(--transition-fast);
 }
+.semantic-feedback--subtle .icon-btn--ghost:is(:hover, :focus-visible, [aria-pressed="true"]),
+.semantic-feedback--subtle.semantic-feedback--suggested .icon-btn--ghost { opacity: 1; }
 .semantic-feedback-status {
   max-width: 18em;
   color: var(--color-err-text);

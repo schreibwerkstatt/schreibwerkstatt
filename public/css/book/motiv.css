@@ -230,8 +230,26 @@
 
 /* ── Fundstellen (Ist) ────────────────────────────────────────────────── */
 .motiv-occ-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
-.motiv-occ-row-wrap { display: flex; align-items: flex-start; gap: var(--space-2xs); }
-.motiv-occ-row-wrap > .motiv-occ-row { flex: 1 1 auto; min-width: 0; }
+/* Zeile mit Bewertung: der Rahmen sitzt am Wrap, die Meta-Zeile (Badges +
+   Daumen) liegt ausserhalb des Sprung-Buttons (kein Button im Button). Der
+   Button spannt per ::after über die ganze Zeile, damit sie überall klickbar
+   bleibt; nur Badges (Tooltip) und Daumen heben sich darüber. */
+.motiv-occ-row-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-none);
+  background: var(--color-card-bg);
+  transition: border-color var(--transition-fast);
+}
+.motiv-occ-row-wrap:hover { border-color: var(--card-accent); }
+.motiv-occ-row-wrap > .motiv-occ-row { padding: 0; border: 0; background: none; }
+.motiv-occ-row-wrap > .motiv-occ-row::after { content: ''; position: absolute; inset: 0; }
+.motiv-occ-row-wrap > .motiv-occ-meta { pointer-events: none; }
+.motiv-occ-row-wrap > .motiv-occ-meta > * { position: relative; z-index: 1; pointer-events: auto; }
 .motiv-occ-row {
   display: flex;
   flex-direction: column;
