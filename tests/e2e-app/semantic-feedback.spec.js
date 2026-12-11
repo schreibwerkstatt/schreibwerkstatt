@@ -58,9 +58,17 @@ test('semantic feedback: Daumen persistieren Label, Wechsel und Zurücknehmen', 
     await page.evaluate(() => window.__app.togglePlotCard());
     const card = page.locator(`.card--plot .plot-beat[data-beat-id="${ids.beatId}"]:visible`).first();
     await expect(card).toBeVisible();
-    await card.locator('.plot-beat-anchor--confirmed').first().click();
+    const chip = card.locator('.plot-beat-anchor--confirmed').first();
     const feedback = page.locator('.plot-occ-popover .plot-occ-row .semantic-feedback').first();
-    await expect(feedback).toBeVisible();
+    // Das Popover schliesst bei jedem Scroll (attachDismiss). Auf einer
+    // ausgelasteten Maschine kommt das Scroll-Ereignis vom Ins-Bild-Scrollen
+    // erst nach dem Klick an und schliesst es sofort wieder — erst scrollen,
+    // dann klicken, und nur nachklicken, solange das Popover zu ist.
+    await chip.scrollIntoViewIfNeeded();
+    await expect(async () => {
+      if (!await page.locator('.plot-occ-popover .plot-occ-row').first().isVisible()) await chip.click();
+      await expect(feedback).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
     const up = feedback.locator('button:has(use[href*="thumbs-up"])');
     const down = feedback.locator('button:has(use[href*="thumbs-down"])');
     await clickAndAwaitFeedback(page, up, 'PUT');
