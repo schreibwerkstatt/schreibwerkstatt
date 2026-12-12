@@ -1,0 +1,28 @@
+<!-- Aktionsmenü einer Einreichung (⋯, Rechtsklick, Long-Press): EINE teleportierte
+     Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
+     submissions.html; Ziel = submission.id, aufgelöst über subMenuItem(). -->
+<template x-teleport="body">
+  <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+    <template x-if="subMenuItem()">
+      <div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="startEditSubmission(subMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+          <span x-text="$app.t('common.edit')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="subCanAdoptPublisher(subMenuItem())" :disabled="subBusy"
+                @click="adoptSubmissionPublisher(subMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+          <span x-text="$app.t('submissions.adoptPublisher')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
+                :disabled="subBusy" @click="deleteSubmission(subMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('common.delete')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+</template>

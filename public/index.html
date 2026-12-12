@@ -193,6 +193,8 @@
   <link rel="stylesheet" href="css/book/book-settings.css">
   <link rel="stylesheet" href="css/book/expose.css">
   <link rel="stylesheet" href="css/book/header-actions.css">
+  <link rel="stylesheet" href="css/book/header-sprint.css">
+  <link rel="stylesheet" href="css/book/submissions.css">
   <link rel="stylesheet" href="css/book/buchorganizer.css">
   <link rel="stylesheet" href="css/book/sync-dialogs.css">
   <link rel="stylesheet" href="css/book/plot/board.css">
@@ -483,6 +485,8 @@
          schmalen Viewports um, wandern sie gemeinsam in die Folgezeile, statt
          dass einer von ihnen einzeln ans Ende der Analyse-Zeile gerissen wird. -->
     <div class="header-action-icons">
+      <!-- Schreibsprint (Timer + Ziel, partials/header-sprint.html) — vor dem Heute-Ring. -->
+      <div id="partial-header-sprint" class="header-sprint-slot" x-show="!isAdminOnly"></div>
       <!-- Heute-Ring im Header: Donut links neben Avatar. Pulsiert bei aktivem
            Schreibtag, fuellt sich gegen book_settings.daily_goal_chars (per Buch).
            Klick oeffnet das Tagesziel-Popover (Link darin fuehrt zu Meine Statistik). -->
@@ -728,6 +732,7 @@
 <div id="partial-book-editor"></div><div id="partial-search"></div>
 <div id="partial-folder-import"></div>
 <div id="partial-share-links"></div>
+<div id="partial-submissions"></div>
 <div id="partial-user-settings"></div>
 <div id="partial-my-stats"></div>
 <div id="partial-autorenprofil"></div>

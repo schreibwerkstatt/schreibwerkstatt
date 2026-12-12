@@ -69,6 +69,10 @@
       // Tooltip-Text. Ohne den Stub wirft jede Zeile mit `$app.withHotkey(…)`
       // im Organizer-Partial einen Alpine-Expression-Fehler.
       withHotkey: (label) => label,
+      // Inhaltsangaben-Unterzeile je Abschnitt (book/tree/summaries.js) — im
+      // Harness ohne Angaben, die Zeile bleibt aus.
+      ensurePageSummaries() {},
+      pageSummaryText: () => '',
       setStatus() {},
       loadPages: async () => {},
       appPrompt: async () => null,

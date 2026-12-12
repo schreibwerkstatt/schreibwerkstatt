@@ -28,6 +28,7 @@ const NON_JOB_BARS = new Set([
   'public/partials/my-stats.html',              // nächster Meilenstein
   'public/partials/my-stats-insights.html',     // Tagesziel
   'public/partials/my-stats-book-goals.html',   // Buchziele
+  'public/partials/header-sprint.html',         // Schreibsprint: Zeit-/Zeichenziel
 ]);
 
 function walk(dir, ext, out = []) {

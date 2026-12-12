@@ -43,6 +43,7 @@ const SIMPLE_HASH_VIEWS = {
   'organize':     'bookOrganizer',
   'bucheditor':   'bookEditor',
   'share':        'shareLinks',
+  'einreichungen':'submissions',
 };
 
 // Hash-Views, die denselben Karten-Key mit einem anderen Tab oeffnen: der Tab

@@ -46,6 +46,15 @@ test('Suchkarte: Inhaltsangaben erstellen startet den Job', async ({ page }) => 
   await expect(btn).toBeVisible();
   await expect(page.locator('#search-card')).toContainText(/Inhaltsangaben: 1\/3|Summaries: 1\/3/);
 
+  // Index- und Inhaltsangaben-Knopf sitzen als Gruppe rechts auf einer Zeile.
+  const indexBtn = page.locator('#search-card .search-index-btn').first();
+  const row = page.locator('#search-card .search-mode-row');
+  const [ib, sb, rb] = await Promise.all([indexBtn.boundingBox(), btn.boundingBox(), row.boundingBox()]);
+  expect(Math.abs(ib.y - sb.y)).toBeLessThan(2);
+  expect(sb.x - (ib.x + ib.width)).toBeLessThan(24);
+  expect(rb.x + rb.width - (sb.x + sb.width)).toBeLessThan(4);
+  if (process.env.SHOT) await page.locator('#search-card').screenshot({ path: process.env.SHOT });
+
   await btn.click();
   await expect.poll(() => posted && String(posted.book_id)).toBe(String(bookId));
   // Nach dem Job: Status neu geladen, nichts mehr offen → Knopf weg, Abdeckung voll.

@@ -46,7 +46,8 @@ function pageChatBudget(aiCfg) {
   };
 }
 
-// Zeichendeckel der Zusatzblöcke (Zeitstrahl, Kontinuität, Buch-Ideen, frühere Szenen) als Anteil am
+// Zeichendeckel der Zusatzblöcke (Zeitstrahl, Kontinuität, Buch-Ideen, frühere Szenen,
+// Inhaltsangaben der Nachbar-Abschnitte) als Anteil am
 // Input-Budget, mit Boden und Decke: ein kleines lokales Fenster bekommt wenige
 // Zeilen statt eines gesprengten Prompts, ein grosses keinen Block über die Decke —
 // was nicht passt, weist der Prompt-Baustein als gekappt aus.
@@ -55,6 +56,7 @@ const KONTEXT_CAPS = {
   kontinuitaet: { share: 0.03, min: 1000, max: 12000 },
   ideen:        { share: 0.05, min: 1500, max: 30000 },
   szenen:       { share: 0.05, min: 1500, max: 30000 },
+  nachbarn:     { share: 0.02, min: 800,  max: 6000 },
 };
 function pageChatKontextCaps(aiCfg) {
   const input = Math.max(8000, Number(aiCfg?.inputBudgetChars) || 0);

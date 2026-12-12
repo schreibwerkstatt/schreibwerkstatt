@@ -6,8 +6,16 @@
 // ({ type:'chapter'|'page', name, depth, chapter_id? }).
 
 const HEAD = '=== GLIEDERUNG DES BUCHS (Lesereihenfolge; ▸ Kapitel, eingerückt = Unterkapitel, · Abschnitt) ===';
+const SUMMARY_NOTE = '(«Inhalt:» = Inhaltsangabe des Abschnitts — Verdichtung, kein Beleg; zitiere nur aus den Textauszügen. «(veraltet)» = seither geändert.)';
 
-function _lines(outline, withPages) {
+function _summarySuffix(summaries, pageId) {
+  const s = summaries?.get(pageId);
+  if (!s?.inhalt) return '';
+  const text = String(s.inhalt).replace(/\s+/g, ' ').trim();
+  return ` — Inhalt: ${s.stale ? '(veraltet) ' : ''}${text}`;
+}
+
+function _lines(outline, withPages, summaries = null) {
   const out = [];
   const pageCount = new Map();
   if (!withPages) {
@@ -18,21 +26,26 @@ function _lines(outline, withPages) {
       const cnt = withPages ? '' : ` (${pageCount.get(n.id) || 0} Abschnitte)`;
       out.push(`${'  '.repeat(n.depth - 1)}▸ ${n.name}${cnt}`);
     } else if (withPages || n.chapter_id == null) {
-      out.push(`${'  '.repeat(n.depth)}· ${n.name}`);
+      out.push(`${'  '.repeat(n.depth)}· ${n.name}${_summarySuffix(summaries, n.id)}`);
     }
   }
   return out;
 }
 
 /**
- * Text des Gliederungs-Blocks oder null (leeres Buch). Passt die volle Gliederung
- * nicht in `maxChars`, fallen zuerst die Abschnittsnamen innerhalb der Kapitel weg
- * (Kapitel tragen dann ihre Abschnittszahl); reicht auch das nicht, wird hinten
- * gekürzt und das ausgewiesen.
+ * Text des Gliederungs-Blocks oder null (leeres Buch). Mit `summaries` (Map page_id →
+ * { inhalt, stale }, docs/inhaltsangaben.md) trägt jeder Abschnitt seine
+ * Inhaltsangabe, solange alles in `maxChars` passt; sonst fallen zuerst die Angaben,
+ * dann die Abschnittsnamen innerhalb der Kapitel weg (Kapitel tragen dann ihre
+ * Abschnittszahl); reicht auch das nicht, wird hinten gekürzt und das ausgewiesen.
  */
-export function buildGliederungBlock(outline, { maxChars = 8000 } = {}) {
+export function buildGliederungBlock(outline, { maxChars = 8000, summaries = null } = {}) {
   const nodes = Array.isArray(outline) ? outline : [];
   if (!nodes.length) return null;
+  if (summaries?.size) {
+    const withSum = [HEAD, SUMMARY_NOTE, ..._lines(nodes, true, summaries)].join('\n');
+    if (withSum.length <= maxChars) return withSum;
+  }
   let body = _lines(nodes, true);
   let note = null;
   if ([HEAD, ...body].join('\n').length > maxChars) {

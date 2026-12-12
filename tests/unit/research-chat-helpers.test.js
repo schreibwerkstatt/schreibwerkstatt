@@ -241,6 +241,26 @@ test('researchMessageContext / loadResearchContext: nur Stellen des eigenen Buch
   assert.equal(await loadResearchContext({ kind: 'page', id: 810201 }, 81001), null);
 });
 
+test('loadResearchContext: Inhaltsangaben — Kapitel = ganzer Teilbaum, Abschnitt = Buchverlauf für die Nachbarn', async () => {
+  const { loadResearchContext } = require('../../routes/jobs/research-chat-helpers');
+  db.prepare("INSERT OR IGNORE INTO books (book_id, name, created_at, updated_at) VALUES (81003, 'Verlauf', ?, ?)").run(NOW, NOW);
+  db.prepare("INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (8131, 81003, 'K1', 1, ?), (8132, 81003, 'K2', 2, ?)").run(NOW, NOW);
+  const ins = db.prepare("INSERT INTO pages (page_id, book_id, chapter_id, page_name, position, updated_at, body_html) VALUES (?, 81003, ?, ?, ?, ?, '<p>t</p>')");
+  for (let i = 1; i <= 6; i++) ins.run(813000 + i, 8131, 'S' + i, i, NOW);
+  ins.run(813007, 8132, 'Fremdkapitel', 1, NOW);
+  const later = new Date(Date.now() + 60000).toISOString();
+  const sum = db.prepare("INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, updated_at) VALUES (?, 81003, 'sig', ?, 'm', ?)");
+  for (let i = 1; i <= 7; i++) sum.run(813000 + i, 'Angabe ' + i, later);
+
+  const chap = await loadResearchContext({ kind: 'chapter', id: 8131 }, 81003);
+  assert.equal(chap.verlauf.items.length, 6, 'alle sechs Abschnitte, nicht nur die ersten vier');
+  assert.ok(!chap.verlauf.items.some(it => it.page_id === 813007), 'nur der Teilbaum');
+
+  const page = await loadResearchContext({ kind: 'page', id: 813003 }, 81003);
+  assert.equal(page.id, 813003);
+  assert.equal(page.verlauf.items.length, 7);
+});
+
 test('buildResearchWritingContextBlock: Stelle, Auszug mit Schreibverbot, verknüpftes Material', async () => {
   const { buildResearchWritingContextBlock } = await import('../../public/js/prompts/recherche.js');
   assert.equal(buildResearchWritingContextBlock(null), '');
@@ -256,6 +276,21 @@ test('buildResearchWritingContextBlock: Stelle, Auszug mit Schreibverbot, verkn�
   const sx = buildResearchWritingContextBlock(wc, { toolNames: ['web_search', 'read_web_page', 'read_research_item', 'final_answer'] });
   assert.doesNotMatch(sx, /Im Hafen/);
   assert.match(sx, /id=7/);
+});
+
+test('buildResearchWritingContextBlock: Inhaltsangaben nur ohne read_web_page', async () => {
+  const { buildResearchWritingContextBlock } = await import('../../public/js/prompts/recherche.js');
+  const it = (id, n) => ({ page_id: id, page_name: 'S' + id, chapter_id: 1, path: ['K'], inhalt: 'Angabe ' + n, stale: false });
+  const verlauf = { items: [it(1, 1), it(2, 2), it(3, 3), it(4, 4), it(5, 5)], total: 5, missing: 0, stale: 0 };
+  const anth = ['web_search', 'final_answer'];
+  const chap = buildResearchWritingContextBlock({ kind: 'chapter', id: 9, name: 'K', excerpt: 'x', items: [], verlauf }, { toolNames: anth });
+  assert.match(chap, /INHALT DES KAPITELS/);
+  assert.match(chap, /Angabe 5/, 'auch Abschnitte jenseits der ersten vier');
+  const page = buildResearchWritingContextBlock({ kind: 'page', id: 3, name: 'S3', excerpt: 'x', items: [], verlauf }, { toolNames: anth });
+  assert.match(page, /UMFELD DES ABSCHNITTS[\s\S]*Davor:[\s\S]*Angabe 2[\s\S]*Danach:[\s\S]*Angabe 4/);
+  assert.doesNotMatch(page, /Angabe 3/, 'der Abschnitt selbst steht als Auszug, nicht als Angabe');
+  const sx = buildResearchWritingContextBlock({ kind: 'chapter', id: 9, name: 'K', excerpt: 'x', items: [], verlauf }, { toolNames: ['web_search', 'read_web_page', 'final_answer'] });
+  assert.doesNotMatch(sx, /Angabe/);
 });
 
 test('buildResearchProposalMemoryBlock: Archiv-Stand + frühere Vorschläge (Turn-Block, nicht System)', async () => {

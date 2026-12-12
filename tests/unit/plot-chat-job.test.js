@@ -247,3 +247,29 @@ test('Klassischer Pfad: Board im Vorspann der Frage, System-Prompt nur stabil; B
     appSettings.set('ai.ollama.max_tokens_out', 16000);
   }
 });
+
+test('Klassischer Pfad: Handlungsverlauf aus den Inhaltsangaben im Vorspann', async () => {
+  const { runPlotChatJobDispatch } = require('../../routes/jobs/plot-chat');
+  const T = '2026-01-01T00:00:00.000Z';
+  const chId = db.prepare('INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 0, ?)').run(BOOK, 'Aufbruch', T).lastInsertRowid;
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at, body_html) VALUES (8110101, ?, 'Brief', ?, 0, ?, '<p>x</p>')`).run(BOOK, chId, T);
+  db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at) VALUES (8110101, ?, 's', 'Anna findet den Brief ihres Bruders.', 'm', ?, ?)`).run(BOOK, T, T);
+  appSettings.set('ai.provider', 'ollama');
+  let seen = '';
+  ai.callAIWithTools = async () => { throw new Error('agentischer Pfad darf nicht laufen'); };
+  ai.callAIChat = async (messages) => {
+    seen = String(messages.at(-1).content);
+    return { text: JSON.stringify({ antwort: 'Ok.', vorschlaege: [] }), truncated: false, tokensIn: 5, tokensOut: 5, provider: 'ollama', model: 'llama3.2' };
+  };
+  try {
+    const jobId = createJob('plot-chat', BOOK, USER, 'x');
+    await runPlotChatJobDispatch(jobId, newSession(), 1, 'Wo stehen wir?', USER);
+    assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+    assert.match(seen, /=== HANDLUNGSVERLAUF/);
+    assert.match(seen, /\[Aufbruch\]\n- «Brief»: Anna findet den Brief ihres Bruders\./, 'ohne page-id');
+  } finally {
+    appSettings.set('ai.provider', 'claude');
+    db.prepare('DELETE FROM pages WHERE page_id = 8110101').run();
+    db.prepare('DELETE FROM chapters WHERE chapter_id = ?').run(chId);
+  }
+});

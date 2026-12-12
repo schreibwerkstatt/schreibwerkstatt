@@ -1,0 +1,119 @@
+@layer components {
+/* ── Header: Schreibsprint (partials/header-sprint.html) ─────────────────────
+   Knopf neben dem Heute-Ring: Timer-Icon, laufend zusätzlich Restzeit bzw.
+   Zeichen-Zuwachs. Popover klappt wie das Ring-Popover unter dem Knopf auf und
+   teilt dessen Kopf-Label (.today-ring-pop-label, header-actions.css). */
+.header-sprint-slot { display: contents; }
+.header-sprint {
+  position: relative;
+  display: inline-flex;
+}
+.header-sprint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: 28px;
+  min-width: 28px;
+  padding: 0 var(--space-xs);
+  justify-content: center;
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-none);
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: background var(--transition-base), border-color var(--transition-base);
+}
+.header-sprint-btn:hover {
+  background: var(--color-hover);
+  border-color: var(--color-border-input);
+}
+.header-sprint-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.header-sprint-btn--running {
+  border-color: var(--color-accent);
+  color: var(--color-accent-text);
+}
+.header-sprint-clock {
+  font-size: var(--font-size-sm);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.header-sprint-popover {
+  position: absolute;
+  top: calc(100% + var(--space-sm));
+  right: 0;
+  z-index: var(--z-popover);
+  width: 16rem;
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  background: var(--color-surface);
+  border: var(--border-thin) solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  white-space: normal;
+  color: var(--color-text);
+}
+.header-sprint-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.header-sprint-body .progress-bar-wrap { margin: 0; }
+.header-sprint-hero {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+.header-sprint-hero strong {
+  font-size: var(--font-size-xl);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.header-sprint-meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+.header-sprint-meta--reached {
+  font-weight: var(--fw-semibold);
+  color: var(--color-ok-text);
+}
+.header-sprint-goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.header-sprint-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.header-sprint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.header-sprint-result {
+  display: flex;
+  gap: var(--space-md);
+}
+.header-sprint-result-item {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--font-size-xs);
+  color: var(--color-subtle);
+}
+.header-sprint-result-item strong {
+  font-size: var(--font-size-lg);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+}

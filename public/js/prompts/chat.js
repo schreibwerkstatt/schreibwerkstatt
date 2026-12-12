@@ -15,6 +15,7 @@ import { formatAbschnitt } from './book-text-format.js';
 import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines } from './page-chat-kontext.js';
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
+import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
 export { buildFigurenBlock, FIGUREN_BLOCK_DEFAULT_MAX_CHARS } from './figuren-block.js';
 
 /**
@@ -123,6 +124,11 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
     ...(titleLine ? [titleLine] : []),
     '',
   ];
+  // Was direkt davor und danach geschieht (Inhaltsangaben der Nachbarn,
+  // prompts/handlungsverlauf.js) — hängt am Abschnitt, darum Block 2.
+  const nachbarLines = buildNachbarVerlaufLines(opts.handlungsverlauf, opts.currentPageId ?? null, { maxChars: caps.nachbarn });
+  page.push(...nachbarLines);
+  sizes.nachbarn = nachbarLines.join('\n').length;
 
   // Der aktuelle Abschnitt als Tag (Format: ./book-text-format.js). `aktuell="ja"`
   // trennt ihn von den Kontext-Passagen anderer Abschnitte (buildPageChatBookContext),

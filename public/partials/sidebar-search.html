@@ -38,5 +38,15 @@
             @click="treeEditFilter = !treeEditFilter"
             :data-tip="t('editStatus.filterTip')"
             :aria-label="t('editStatus.filterTip')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-filter"/></svg></button>
+    <!-- Inhaltsangaben je Abschnitt als Unterzeile (book/tree/summaries.js);
+         ohne Schalter erscheinen sie als Tooltip am Namen. -->
+    <button type="button" class="icon-btn"
+            x-show="sidebarMode !== 'calendar'"
+            :class="{ 'is-active': treeShowSummaries }"
+            :aria-pressed="treeShowSummaries ? 'true' : 'false'"
+            @click="toggleTreeSummaries()"
+            x-effect="if (treeShowSummaries && $store.nav.selectedBookId) ensurePageSummaries()"
+            :data-tip="t('tree.summariesToggle')"
+            :aria-label="t('tree.summariesToggle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#align-left"/></svg></button>
   </div>
 </div>

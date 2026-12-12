@@ -39,11 +39,17 @@ const BATCH_MAX_CHARS = 40000;
 const SECTION_MAX_CHARS = 80000;
 // Ausgabe-Deckel: je Abschnitt ~60 Wörter Ziel, gemessen bis ~120 Wörter (≈ 250 Tokens
 // samt JSON), plus eine feste Reserve fürs adaptive Thinking — es zählt gegen
-// max_tokens und lag bei einem einzelnen Abschnitt schon über 1000 Tokens. Ein
-// abgeschnittener Call bricht den ganzen Lauf ab (`truncated` wirft); der Deckel
-// selbst kostet nichts, abgerechnet wird die tatsächliche Ausgabe.
+// max_tokens, lag bei einem einzelnen Abschnitt schon über 1000 Tokens und auf Prod
+// bei zwei langen Abschnitten über 4000. Der Deckel selbst kostet nichts, abgerechnet
+// wird die tatsächliche Ausgabe; er fängt nur eine Endlos-Ausgabe ab. Ein trotzdem
+// abgeschnittener Call verwirft nur seinen Batch (die Abschnitte bleiben Kandidaten
+// für den nächsten Lauf), die übrigen laufen weiter.
 const OUT_TOKENS_PER_SECTION = 300;
-const OUT_THINK_RESERVE = 4000;
+const OUT_THINK_RESERVE = 12000;
+// Effort je Call (nur Claude, andere Provider ignorieren das Tier): eine Inhaltsangabe
+// gibt wieder, sie urteilt nicht — ohne Vorgabe denkt das Modell auf `high` und füllt
+// damit die Ausgabe. Das Modell bleibt das der Job-Stufe (`light`).
+const SUMMARY_TIER = Object.freeze({ effort: 'low' });
 
 /** Signatur des Texts, den der Job zusammenfasst (gespeichert als content_sig). */
 function textSig(text) {
@@ -143,11 +149,21 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
           progress: fromPct, statusText: 'job.phase.summariesBatch',
           statusParams: { current: bi + 1, total: batches.length },
         });
-        const result = await aiCall(jobId, tok,
-          buildInhaltsangabePrompt(batch, { buchtyp }),
-          SYSTEM_INHALTSANGABE_BLOCKS, fromPct, toPct, batch.length * 400, 0.2,
-          batch.length * OUT_TOKENS_PER_SECTION + OUT_THINK_RESERVE, provider, SCHEMA_INHALTSANGABE,
-        );
+        let result;
+        try {
+          result = await aiCall(jobId, tok,
+            buildInhaltsangabePrompt(batch, { buchtyp }),
+            SYSTEM_INHALTSANGABE_BLOCKS, fromPct, toPct, batch.length * 400, 0.2,
+            batch.length * OUT_TOKENS_PER_SECTION + OUT_THINK_RESERVE, provider, SCHEMA_INHALTSANGABE,
+            SUMMARY_TIER,
+          );
+        } catch (e) {
+          if (e.message !== 'job.error.aiTruncated') throw e;
+          const p = e.i18nParams || {};
+          jlog.warn(`Inhaltsangaben: Batch ${bi + 1}/${batches.length} abgeschnitten (max=${p.max}, out=${p.tokOut}) — ${batch.length} Abschnitt(e) [${batch.map(s => s.id).join(', ')}] folgen im nächsten Lauf.`);
+          missing += batch.length;
+          continue;
+        }
         const angaben = parseAngaben(result, batch);
         if (!angaben.size) throw i18nError('job.error.summariesInvalid');
         for (const s of batch) {
@@ -156,7 +172,7 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
           if (summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: s.sig, inhalt, model })) summarized++;
         }
       }
-      if (missing) jlog.warn(`Inhaltsangaben: ${missing} Abschnitt(e) ohne Angabe in der Antwort — folgen im nächsten Lauf.`);
+      if (missing) jlog.warn(`Inhaltsangaben: ${missing} Abschnitt(e) ohne Angabe (fehlend oder abgeschnitten) — folgen im nächsten Lauf.`);
     }
 
     // Neue Angaben in den Bedeutungs-Index (Kind `summary`). Lazy: embed-index

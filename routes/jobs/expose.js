@@ -5,9 +5,11 @@
 // und nie in book_publication — der Klappentext-Vorschlag wird erst durch den
 // User übernommen (Bucheinstellungen → Reiter Exposé). Doku: docs/expose.md.
 //
-// Zwei Wege: passt der fertige Prompt ins Budget, bekommt das Modell den
-// Volltext (basis 'single'). Sonst entstehen zuerst Inhaltsangaben je Kapitel
-// (gecacht nach gesendetem Prompt, nur intern) und daraus das Exposé ('multi').
+// Drei Wege: passt der fertige Prompt ins Budget, bekommt das Modell den
+// Volltext (basis 'single'). Sonst liest ein erzählendes Buch die Inhaltsangaben
+// je Abschnitt (page_summaries, docs/inhaltsangaben.md), wenn sie vollständig und
+// frisch sind; andernfalls entstehen Inhaltsangaben je Kapitel (gecacht nach
+// gesendetem Prompt, nur intern). Beide Verdichtungen heissen basis 'multi'.
 // Die Eckdaten (Titel, Autor, Genre, Umfang, Zielgruppe, Vergleichstitel) sind
 // Fakten aus book_settings/book_publication und gehen nur als Rahmen in den Prompt.
 const crypto = require('crypto');
@@ -34,6 +36,7 @@ const { buchtypLabel } = require('../../lib/buchtyp');
 const { resolveProvider } = require('../../lib/ai');
 const contentStore = require('../../lib/content-store');
 const { sessionEmail } = require('../../lib/acl');
+const { summaryMap } = require('../../db/page-summaries');
 
 const exposeRouter = express.Router();
 
@@ -47,6 +50,22 @@ function _teilOf(chunkKey, chunkOrder) {
   const parts = chunkOrder.filter(k => k.replace(/__sub\d+$/, '') === base);
   if (parts.length < 2) return null;
   return { nr: parts.indexOf(chunkKey) + 1, von: parts.length };
+}
+
+/** Inhaltsangaben je Abschnitt als Exposé-Grundlage. Jeder Abschnitt mit Text
+ *  braucht eine frische Angabe — eine Lücke wäre im Exposé fehlende Handlung.
+ *  Liefert { quelle } oder { quelle: null, missing, stale }. */
+function _summaryQuelle(pageContents, summaries) {
+  const items = [];
+  let missing = 0, stale = 0;
+  for (const p of pageContents) {
+    const s = summaries.get(p.id);
+    if (!s) { missing++; continue; }
+    if (s.stale) { stale++; continue; }
+    items.push({ page_id: p.id, page_name: p.title || '', path: p.chapter ? [p.chapter] : [], inhalt: s.inhalt, stale: false });
+  }
+  if (missing || stale || !items.length) return { quelle: null, missing, stale };
+  return { quelle: { kind: 'abschnittsangaben', items } };
 }
 
 /** Prüft und bereinigt das Modell-Ergebnis. Pflicht-Textfelder müssen gefüllt
@@ -158,6 +177,27 @@ async function runExposeJob(jobId, bookId, userEmail) {
       }
     }
 
+    // Erzählend + zu lang: zuerst die Inhaltsangaben je Abschnitt (page_summaries,
+    // nachts aktuell gehalten) — kein Zusammenfassungs-Call je Kapitel. Nur bei
+    // voller, frischer Abdeckung und wenn der Prompt ins Budget passt; sonst der
+    // Weg über Kapitel-Zusammenfassungen. Sachbuch bleibt dort: die neutrale
+    // Angabe trägt die Argumentation eines Kapitels nicht.
+    if (!quelle && profil === 'narrativ') {
+      const sq = _summaryQuelle(pageContents, summaryMap(bookIdInt));
+      if (sq.quelle) {
+        const probe = buildExposePrompt({ profil, eckdaten, figuren, kapitel, quelle: sq.quelle });
+        if (probe.length + _systemChars(system) <= INPUT_BUDGET) {
+          quelle = sq.quelle;
+          basis = 'multi';
+          logger.info(`Exposé «${book.name}»: Grundlage Inhaltsangaben je Abschnitt (${sq.quelle.items.length} Abschnitte, ${probe.length} Zeichen Prompt).`);
+        } else {
+          logger.info(`Exposé «${book.name}»: Inhaltsangaben-Prompt ${probe.length} Zeichen > Budget ${INPUT_BUDGET} – Kapitel-Zusammenfassungen.`);
+        }
+      } else {
+        logger.info(`Exposé «${book.name}»: Inhaltsangaben unvollständig (${sq.missing} fehlen, ${sq.stale} veraltet) – Kapitel-Zusammenfassungen.`);
+      }
+    }
+
     if (!quelle) {
       basis = 'multi';
       const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, PER_CHUNK_LIMIT);
@@ -241,4 +281,4 @@ exposeRouter.post('/expose', jsonBody, (req, res) => {
   });
 });
 
-module.exports = { exposeRouter, runExposeJob, validateExposeResult, EXPOSE_BUCHTYP_EXCLUDED };
+module.exports = { exposeRouter, runExposeJob, validateExposeResult, EXPOSE_BUCHTYP_EXCLUDED, _summaryQuelle };

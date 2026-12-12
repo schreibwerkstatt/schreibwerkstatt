@@ -63,5 +63,6 @@
   .card--admin-devices    { --card-accent: var(--color-accent); }
   .card--admin-backup     { --card-accent: var(--color-accent); }
   .card--share            { --card-accent: var(--card-accent-share); }
+  .card--submissions      { --card-accent: var(--card-accent-share); }
   .card--onboarding       { --card-accent: var(--card-accent-onboarding); }
 }

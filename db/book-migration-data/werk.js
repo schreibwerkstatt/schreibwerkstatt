@@ -29,8 +29,8 @@ const { db } = require('../connection');
 
 // Reihenfolge = Abhängigkeitsfolge (Eltern vor Kindern).
 const WERK_TABLES = [
-  // Publikation + Ausgabe
-  'book_publication', 'docx_export_profile', 'pdf_export_profile',
+  // Publikation + Ausgabe (Einreichungen: ihre Fassung reist nicht mit → snapshot_id NULL)
+  'book_publication', 'docx_export_profile', 'pdf_export_profile', 'book_submissions',
   // Katalog-Ergänzungen
   'figure_aliases', 'location_aliases',
   // Figuren-Werkstatt, Plot, Motive
@@ -58,7 +58,7 @@ const WERK_TABLES = [
   // Chat-Bilder (hängen am Chat-Block)
   'chat_images',
   // Schreib- und Statistikverlauf
-  'writing_time', 'writing_session', 'writing_hour', 'book_stats_history',
+  'writing_time', 'writing_session', 'writing_hour', 'writing_sprints', 'book_stats_history',
 ];
 
 // Spalten, die eine Person nennen, ohne FK auf app_users: am Ziel der Importer.

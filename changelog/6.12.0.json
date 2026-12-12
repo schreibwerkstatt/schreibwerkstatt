@@ -1,0 +1,56 @@
+{
+  "version": "6.12.0",
+  "date": "2026-12-12",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Neue Karte «Einreichungen»: Halte fest, wann du was an welche Agentur, welchen Verlag oder Wettbewerb geschickt hast, welche Antwort kam und wann du nachfassen solltest. Auf Wunsch friert sie den Textstand als Fassung ein.",
+      "en": "New “Submissions” card: keep track of what you sent to which agency, publisher or contest, which answer came back and when to follow up. On request it freezes the text as a version."
+    },
+    {
+      "kind": "neu",
+      "de": "Schreibsprint: Über den Stoppuhr-Knopf im Kopf der App schreibst du gegen die Uhr oder auf ein Zeichenziel. Danach siehst du Zeichen und Tempo, «Meine Statistik» sammelt alle Sprints.",
+      "en": "Writing sprint: with the stopwatch button in the app header you write against the clock or toward a character goal. Afterwards you see characters and pace, and “My statistics” collects all sprints."
+    },
+    {
+      "kind": "neu",
+      "de": "Gliederung, Bucheditor und Buchorganizer: Fährst du über einen Abschnitt, zeigt die App seine Inhaltsangabe. In der Gliederung kannst du sie auch dauerhaft unter den Abschnitten einblenden.",
+      "en": "Outline, book editor and book organizer: hovering over a section shows its summary. In the outline you can also show summaries permanently below the sections."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Such-Karte, Modus «Bedeutung»: Abschnitte werden jetzt auch über ihre Inhaltsangabe gefunden, und unter jedem Treffer steht, worum es im Abschnitt geht.",
+      "en": "Search card, “Meaning” mode: sections are now also found through their summary, and each hit shows what the section is about."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Alle Chats kennen jetzt die Inhaltsangaben deiner Abschnitte. So wissen sie besser, was vorher und nachher im Buch geschieht.",
+      "en": "All chats now know the summaries of your sections. That way they understand better what happens earlier and later in the book."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Exposé: Bei langen Romanen stützt sich das Exposé auf die Inhaltsangaben aller Abschnitte statt auf grobe Kapitel-Zusammenfassungen. Es trifft den Verlauf der Handlung dadurch genauer.",
+      "en": "Exposé: for long novels the exposé now builds on the summaries of all sections instead of rough chapter summaries. It therefore follows the plot more closely."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Finetuning-Export: Die Trainingsdaten enthalten jetzt auch die Inhaltsangaben, etwa für Kapitel und Szenen ohne erfasste Ereignisse. Das Modell weiss so mehr über den Inhalt deines Buchs.",
+      "en": "Fine-tuning export: the training data now also includes the summaries, for example for chapters and scenes without recorded events. The model thus knows more about your book's content."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Such-Karte, «Inhaltsangaben erstellen»: Mit Claude laufen die Inhaltsangaben schneller und günstiger durch.",
+      "en": "Search card, “Create summaries”: with Claude, summaries are created faster and at lower cost."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: Im Kopf eines Abschnitts stand der Ideen-Zähler manchmal allein in der Mitte. Er steht jetzt links neben dem Namen.",
+      "en": "Book editor: in a section's header the ideas counter sometimes sat alone in the middle. It now sits on the left next to the name."
+    },
+    {
+      "kind": "behoben",
+      "de": "Figuren-Karte, Reiter «Lebenslauf»: Auf schmalen Bildschirmen rutschten die Vorschlags-Knöpfe an verschiedene Ränder. Sie stehen jetzt zusammen rechts.",
+      "en": "Characters card, “Life story” tab: on narrow screens the suggestion buttons drifted to different edges. They now sit together on the right."
+    }
+  ]
+}

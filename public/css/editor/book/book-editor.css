@@ -408,10 +408,12 @@
   }
 
   /* Caption-Zeile statt Header-Bar — Marginalie-Look. */
+  /* Name + Ideen-Zähler links beisammen; der Status schiebt sich (samt
+     «Leer speichern») nach rechts. Kein space-between: ein drittes Kind
+     landete sonst allein in der Zeilenmitte. */
   .book-editor-page-header {
     display: flex;
     align-items: baseline;
-    justify-content: space-between;
     gap: var(--space-sm);
     padding-block-end: var(--space-xs);
     font-size: var(--font-size-xs);
@@ -426,6 +428,7 @@
     color: var(--color-muted);
   }
   .book-editor-page-status {
+    margin-inline-start: auto;
     font-family: var(--font-sans);
     font-size: var(--font-size-xs);
     font-style: italic;

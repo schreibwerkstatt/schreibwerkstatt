@@ -1,5 +1,6 @@
 import { actionMenuState } from '../action-menu.js';
 import { normalizeKomplettScope } from '../komplett-scope.js';
+import { treeSummariesState } from '../book/tree/summaries.js';
 
 // Feature-Flag für den Block-Level-Merge bei Stale-Write-Konflikten (Notebook +
 // Focus-Editor). Off → klassischer Überschreiben/Übernehmen-Banner. Client-Konstante
@@ -371,6 +372,7 @@ const cardsState = () => ({
   showBookEditorCard: false,
   showSearchCard: false,
   showShareLinksCard: false,
+  showSubmissionsCard: false,
   showKomplettStatus: false,
   // Panel per Hover aufgegangen (nicht per Klick): nur dann schliesst es beim Verlassen
   // wieder — ein bewusst geöffnetes Panel bleibt stehen, bis daneben geklickt wird.
@@ -491,6 +493,7 @@ const treeState = () => ({
   _treeStructureAt: undefined,
   _structureOwnWrite: false,
   _structureCatchUpFor: null,
+  ...treeSummariesState(), // Inhaltsangaben in der Gliederung (book/tree/summaries.js)
 });
 
 // Ideen-Leiste neben Editor bzw. Kapitelbewertung (asideSlot === 'ideen').

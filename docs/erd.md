@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 386, 204 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 388, 206 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -84,6 +84,7 @@ erDiagram
   books ||--o{ writing_time          : has
   books ||--o{ writing_hour          : has
   books ||--o{ writing_session       : has
+  books ||--o{ writing_sprints       : has
   books ||--o{ lektorat_time         : has
   books ||--o{ stt_time              : has
   books ||--o{ chapter_extract_cache : has
@@ -854,6 +855,8 @@ erDiagram
   chapters ||--o{ xref_links        : "referred to"
 
   books     ||--o{ book_snapshots : has
+  books     ||--o{ book_submissions : has
+  book_snapshots |o--o{ book_submissions : "froze text of"
   books     ||--o{ name_guard_ignores : has
   books             ||--o{ research_items      : has
   research_items    ||--o{ research_item_tags  : tagged
@@ -1797,6 +1800,22 @@ erDiagram
     TEXT    review_json
     TEXT    model
   }
+  book_submissions {
+    INTEGER id           PK
+    INTEGER book_id      FK "ON DELETE CASCADE"
+    TEXT    recipient    "Agentur/Verlag/Wettbewerb (Name)"
+    TEXT    kind         "agentur|verlag|wettbewerb|stipendium|sonstiges"
+    TEXT    contact
+    TEXT    status       "geplant|gesendet|angefordert|zusage|absage|keine_antwort|zurueckgezogen"
+    TEXT    materials    "JSON-Liste der Unterlagen"
+    TEXT    sent_on      "Kalendertag YYYY-MM-DD"
+    TEXT    follow_up_on "Kalendertag YYYY-MM-DD"
+    TEXT    response_on  "Kalendertag YYYY-MM-DD"
+    INTEGER snapshot_id  FK "book_snapshots, ON DELETE SET NULL — Text, der hinausging"
+    TEXT    notes
+    TEXT    created_at
+    TEXT    updated_at
+  }
   book_exposes {
     INTEGER id             PK
     INTEGER book_id        FK "ON DELETE CASCADE"
@@ -2322,6 +2341,19 @@ erDiagram
     TEXT    started_at
     TEXT    ended_at
     INTEGER seconds
+  }
+  writing_sprints {
+    INTEGER id              PK
+    TEXT    user_email      FK "ON DELETE CASCADE"
+    INTEGER book_id         FK "ON DELETE CASCADE"
+    TEXT    started_at
+    TEXT    ended_at
+    INTEGER seconds         "Wanduhr Start→Ende, serverseitig gerechnet"
+    INTEGER planned_seconds "Zeitziel, NULL = keins"
+    INTEGER goal_chars      "Zeichenziel, NULL = keins"
+    INTEGER chars_start     "Live-Summe des Buchs beim Start"
+    INTEGER chars_end       "Live-Summe des Buchs beim Ende"
+    TEXT    created_at
   }
   lektorat_time {
     INTEGER id         PK

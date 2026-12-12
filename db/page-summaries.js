@@ -2,8 +2,8 @@
 // Inhaltsangaben je Abschnitt (`page_summaries`, docs/inhaltsangaben.md): eine
 // nüchterne Angabe, was im Abschnitt geschieht — pro Buch, nicht pro User (sie gibt
 // nur den Text wieder, wie der Embedding-Index). Geschrieben ausschliesslich vom Job
-// routes/jobs/page-summaries.js; gelesen vom Werkzeug list_chapters und vom
-// Embedding-Index (Kind `summary`).
+// routes/jobs/page-summaries.js; gelesen von list_chapters, Embedding-Index (Kind
+// `summary`) und über lib/handlungsverlauf.js von Chats, Exposé, Finetune-Export, UI.
 //
 // Frische: `content_sig` ist die Signatur des Texts, den der Job zusammenfasste.
 // Kandidaten für einen Lauf sind Abschnitte ohne Angabe oder mit `updated_at` nach
@@ -62,16 +62,19 @@ function deleteSummary(pageId) {
 }
 
 const _selSummaries = db.prepare(`
-  SELECT s.page_id, s.inhalt,
+  SELECT s.page_id, s.inhalt, s.model,
          CASE WHEN datetime(p.updated_at) > datetime(s.updated_at) THEN 1 ELSE 0 END AS stale
     FROM page_summaries s
     JOIN pages p ON p.page_id = s.page_id
    WHERE s.book_id = ?
 `);
-/** Map page_id → { inhalt, stale } der Angaben eines Buchs (Reihenfolge legt der
- *  Aufrufer über die Gliederung fest). `stale` = Text seit der Angabe gespeichert. */
+/** Map page_id → { inhalt, stale, verbatim? } der Angaben eines Buchs (Reihenfolge
+ *  legt der Aufrufer über die Gliederung fest). `stale` = Text seit der Angabe
+ *  gespeichert; `verbatim` = kurzer Abschnitt, die Angabe IST sein Text. */
 function summaryMap(bookId) {
-  return new Map(_selSummaries.all(bookId).map(r => [r.page_id, { inhalt: r.inhalt, stale: !!r.stale }]));
+  return new Map(_selSummaries.all(bookId).map(r => [r.page_id, {
+    inhalt: r.inhalt, stale: !!r.stale, ...(r.model === 'verbatim' ? { verbatim: true } : {}),
+  }]));
 }
 
 /** Für den Embedding-Index: [{ id: page_id, text: inhalt }]. */

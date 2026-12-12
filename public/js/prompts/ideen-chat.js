@@ -246,7 +246,7 @@ function _finish(stable, ctx, { classic }) {
     volatile.push('', `HINWEIS: Die Ideenliste ist für den Prompt gekürzt (Texte verkürzt, abgeschlossene Ideen nur gezählt).${read ? ` Volltext und abgeschlossene Ideen liefert \`${read}\`.` : ' Frag den User, wenn dir ein Detail fehlt.'}`);
   }
   const glied = String(ctx.gliederungOutline || '').trim();
-  if (glied) volatile.push('', '=== GLIEDERUNG (chapter#id / page#id = chapter_id / page_id) ===', glied);
+  if (glied) volatile.push('', '=== GLIEDERUNG (chapter#id / page#id = chapter_id / page_id; «Inhalt:» = Inhaltsangabe des Abschnitts, eine Verdichtung, kein Beleg) ===', glied);
   const targets = String(ctx.targetsOutline || '').trim();
   if (targets) volatile.push('', '=== VERKNÜPFBARE ZIELE (kind#id = target_kind / target_id) ===', targets);
   const mem = String(ctx.proposalMemory || '').trim();

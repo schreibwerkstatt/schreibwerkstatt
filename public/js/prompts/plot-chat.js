@@ -11,6 +11,7 @@
 
 import { _isLocal, _jsonOnly } from './state.js';
 import { buildPassageBlockLines } from './chat-pre-context.js';
+import { buildHandlungsverlaufLines } from './handlungsverlauf.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
 import { chatAnredeRule } from './chat-anrede.js';
@@ -259,7 +260,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
   ];
   if (classic) {
     stable.push(
-      'Grundlage: das Board und die Figurenliste im Vorspann der Frage sowie die TEXTPASSAGEN (die semantisch nächsten Stellen des Manuskripts zur Frage, falls vorhanden). Was dort nicht steht, kennst du nicht — sage das, statt zu raten.',
+      'Grundlage: das Board und die Figurenliste im Vorspann der Frage, der HANDLUNGSVERLAUF (was in welchem Kapitel geschieht, falls vorhanden) sowie die TEXTPASSAGEN (die semantisch nächsten Stellen des Manuskripts zur Frage, falls vorhanden). Was dort nicht steht, kennst du nicht — sage das, statt zu raten.',
       '',
       'ANTWORTFORMAT: ein JSON-Objekt {"antwort": "…", "vorschlaege": [ … ]}. `antwort` ist deine Antwort an den User (Markdown erlaubt), `vorschlaege` die Liste der Board-Vorschläge (leer, wenn keine). Sprache: die der Userfrage.',
       ...(bookContext ? ['', bookContext] : []),
@@ -273,6 +274,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Figuren, Beziehungen', ['list_figures', 'get_figure_profile', 'get_figure_relations']),
     ...m.route('Geplante Figuren mit psychologischem Kern (Want/Need/Wound/Lie, Bogen)', ['list_werkstatt_drafts']),
     ...m.route('Was schon geschrieben ist (Szenen, Ereignisse in Reihenfolge)', ['list_scenes', 'get_timeline']),
+    ...m.route('Handlungsverlauf ohne Volltext: was in welchem Kapitel geschieht, ob ein Beat im Text schon steht', ['list_chapters'], ' mit inhalt=true (Inhaltsangabe je Abschnitt; für Details danach den Text lesen)'),
     ...m.route('Stellen im Text (nach Sinn bzw. Wortlaut)', ['search_similar', 'search_passages']),
     ...m.route('Einzelne Abschnitte lesen (page_id aus einem Treffer, mehrere in EINEM Aufruf)', ['get_pages']),
     ...m.route('Ganze Kapitel lesen (teuer, nur wenn der Zusammenhang nötig ist)', ['get_chapter_text']),
@@ -318,6 +320,12 @@ function _finish(stable, ctx, { classic }) {
   if (kat) volatile.push('', kat);
   const mem = String(ctx.proposalMemory || '').trim();
   if (mem) volatile.push('', mem);
+  // Klassisch: Handlungsverlauf aus den Inhaltsangaben (agentisch liefert ihn
+  // list_chapters mit inhalt=true). Ohne ids — Beats verweisen auf Kapitel.
+  if (classic && ctx.handlungsverlauf) {
+    const verlauf = buildHandlungsverlaufLines(ctx.handlungsverlauf, { maxChars: ctx.verlaufMaxChars, withIds: false });
+    if (verlauf.length) volatile.push('', ...verlauf.slice(0, -1));
+  }
   // Textpassagen: klassisch immer (einzige Text-Grundierung), agentisch als
   // Erst-Kontext nur mit Embedding-Endpunkt (ctx.passages = Array).
   if (classic || Array.isArray(ctx.passages)) {

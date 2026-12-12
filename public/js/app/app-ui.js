@@ -305,7 +305,7 @@ export const appUiMethods = {
   // hier.
   async _loadEssentialPartials() {
     const ESSENTIAL = [
-      'avatar-menu', 'komplett-status', 'sidebar',
+      'avatar-menu', 'header-sprint', 'komplett-status', 'sidebar',
       'palette', 'job-toast', 'collab-toast', 'shortcuts',
     ];
     await Promise.all(ESSENTIAL.map(name => this._ensurePartial(name)));

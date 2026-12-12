@@ -241,6 +241,13 @@
   color: var(--color-muted);
   line-height: 1.4;
 }
+/* Inhaltsangabe des Abschnitts unter dem Ausschnitt (routes/search.js, `inhalt`). */
+.search-hit-summary {
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+  line-height: var(--lh-tight);
+  margin-top: var(--space-2xs);
+}
 .search-hit-snippet mark {
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
@@ -260,7 +267,12 @@
   flex-wrap: wrap;
   margin-bottom: var(--space-sm);
 }
-.search-index-btn { margin-left: auto; }
+.search-index-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
 .search-index-status { white-space: nowrap; }
 
 .search-index-info {
@@ -272,7 +284,7 @@
 .search-like-banner { margin-bottom: var(--space-sm); }
 
 @container (max-width: 480px) {
-  .search-index-btn { margin-left: 0; }
+  .search-index-actions { margin-left: 0; flex-wrap: wrap; }
 }
 
 }

@@ -25,6 +25,7 @@ const appSettings = require('../../../lib/app-settings');
 const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
 const { getSessionWithBookName } = require('../../../db/chat-sessions');
 const { listPagesWithStats } = require('../../../db/book-chat/catalog');
+const { summaryMap } = require('../../../db/page-summaries');
 const {
   _parseChatResponse, figurenBlockChars,
   bookPageCache, BOOK_PAGE_CACHE_TTL_MS, BOOK_PAGE_CACHE_MAX,
@@ -308,6 +309,9 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // Auszüge im Buch ein. Gedeckelt auf einen Anteil des Budgets; ihre tatsächliche
     // Länge geht vom Textbudget ab (der Block steht schon fest).
     const outline = await contentStore.bookOutline(session.book_id);
+    // Inhaltsangaben je Abschnitt (docs/inhaltsangaben.md) an der Gliederung, solange
+    // ihr Deckel reicht — die Handlung des ganzen Buchs neben den Auszügen.
+    const summaries = summaryMap(session.book_id);
     // «Nochmals mit ganzem Buch»: der Buchtext bekommt so viel Platz, wie er braucht —
     // Verlauf und Gliederung weichen. Passt er auch dann nicht, läuft das Retrieval
     // wie sonst und context_info.fullOverflow sagt es.
@@ -321,7 +325,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       inputBudgetChars: aiCfg.inputBudgetChars,
       fixedChars: SYSTEM_OVERHEAD_CHARS + FIGUREN_MAX_CHARS + turn.length,
       history: priorHistory,
-      buildOutline: (maxChars) => buildGliederungBlock(outline, { maxChars }),
+      buildOutline: (maxChars) => buildGliederungBlock(outline, { maxChars, summaries }),
       minTextChars: forceFull && fullPossible ? Math.ceil(bookChars / 0.98) : null,
     });
     const { history: historyWithoutLast, historyChars, gliederung, textBudget: TEXT_CHAR_BUDGET } = fit;

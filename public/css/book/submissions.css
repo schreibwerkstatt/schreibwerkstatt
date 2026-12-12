@@ -1,0 +1,71 @@
+@layer components {
+/* Einreichungen (partials/submissions.html). Akzent via var(--card-accent)
+   (Mapping in card-accents.css). Toolbar, Formular-Rahmen (.card-edit-panel),
+   Tabelle (.data-table), Plaketten (.badge) und Chips (.filter-chip) kommen aus
+   den geteilten Bausteinen; hier steht nur die Abweichung. */
+
+.submissions-counts {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
+
+/* ── Tabelle ──────────────────────────────────────────────────────────────── */
+
+/* Flex am inneren Stapel, nicht an der <td> (eine Flex-Zelle ist keine
+   Tabellenzelle mehr, vertical-align griffe nicht). */
+.submissions-recipient-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 12rem;
+}
+
+/* Empfänger-Knopf öffnet das Bearbeiten; liest sich wie Text, Link-Optik aus `.text-link`. */
+.submissions-recipient {
+  font-weight: var(--fw-semibold);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  text-align: left;
+}
+.submissions-recipient:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.submissions-meta {
+  display: block;
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+}
+
+/* Nachfass-Datum erreicht, Antwort steht aus. */
+.submissions-cell--due { color: var(--color-warn-text); }
+
+.submissions-row--active { background: var(--color-hover); box-shadow: inset 3px 0 0 var(--card-accent); }
+
+@media (hover: hover) {
+  .submissions-table tbody tr:hover { background: var(--color-hover); }
+}
+
+.submissions-cell-actions { text-align: right; }
+
+/* ── Formular ─────────────────────────────────────────────────────────────── */
+
+.submissions-materials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.submissions-date { max-width: 12rem; }
+
+.submissions-form-actions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+}

@@ -3,6 +3,7 @@
 const { extractName, nameRegex } = require('../../lib/names');
 const { eventExcerpt } = require('./event-data');
 const { mentionOnly } = require('./locations');
+const { freshSummary } = require('./summaries');
 
 // Buchstelle einer Szene: das Fenster im Abschnitt, in dem ihre Figuren und
 // die Stichwörter aus Titel und verknüpften Ereignissen am dichtesten stehen
@@ -36,12 +37,23 @@ function buildSceneQASamples(ctx) {
     .filter(id => !locByLocId.get(id) || !mentionOnly(ctx, locByLocId.get(id)));
 
   // «Was passiert in Szene X?» — Inhalt kommt aus den verknüpften Ereignissen,
-  // nie aus `kommentar` (Bewertung + Verbesserungshinweis des Lektorats).
-  // Ohne Ereignis keine Inhaltsfrage.
+  // nie aus `kommentar` (Bewertung + Verbesserungshinweis des Lektorats). Ohne
+  // Ereignis die Inhaltsangabe des Abschnitts, wenn er nur diese eine Szene trägt
+  // (sonst beschriebe sie mehr als die Szene) und sie nicht der Text selbst ist.
+  const scenesPerPage = new Map();
+  for (const s of sceneRows) if (s.page_id) scenesPerPage.set(s.page_id, (scenesPerPage.get(s.page_id) || 0) + 1);
   for (const s of sceneRows) {
+    if (!s.titel) continue;
     const evts = (eventsBySceneId.get(s.id) || []).map(e => e.ereignis);
-    if (!s.titel || !evts.length) continue;
-    const parts = [langIsEn ? `In «${s.titel}»: ${evts.join('; ')}.` : `In «${s.titel}» geschieht: ${evts.join('; ')}.`];
+    let lead = null;
+    if (evts.length) {
+      lead = langIsEn ? `In «${s.titel}»: ${evts.join('; ')}.` : `In «${s.titel}» geschieht: ${evts.join('; ')}.`;
+    } else if (s.page_id && scenesPerPage.get(s.page_id) === 1) {
+      const sum = freshSummary(ctx.summaryById, s.page_id);
+      if (sum && !sum.verbatim) lead = `In «${s.titel}»: ${sum.inhalt}`;
+    }
+    if (!lead) continue;
+    const parts = [lead];
     const figIds = figsByScene.get(s.id) || [];
     const figNames = figIds.map(id => extractName(id, figById)).filter(Boolean);
     if (figNames.length) parts.push(langIsEn ? `With ${figNames.join(', ')}.` : `Dabei sind ${figNames.join(', ')}.`);

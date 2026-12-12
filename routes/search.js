@@ -37,6 +37,7 @@ const { pageTitle } = require('../db/content-names');
 const { setContext } = require('../lib/log-context');
 const { centeredSnippet } = require('../lib/snippet-window');
 const { decorateSemanticHits } = require('../lib/semantic-learning/runtime');
+const pageSummaries = require('../db/page-summaries');
 
 const router = express.Router();
 
@@ -163,7 +164,8 @@ const _SNIPPET_MAX = 300;
 // User) gehört, sonst null. Eine verschobene Seite (anderes Buch) gilt als fremd.
 function _ownedEntity(kind, id, bookId, email) {
   if (!id) return null;
-  if (kind === 'page') {
+  // `summary` = Inhaltsangabe eines Abschnitts, entity_id ist die page_id.
+  if (kind === 'page' || kind === 'summary') {
     const row = pageTitle(id);
     return row && Number(row.book_id) === bookId ? row : null;
   }
@@ -205,17 +207,29 @@ function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike = fals
     task: 'search', userEmail: email, bookId, queryText: query, rank: true,
     extra: { modeLike: modeLike ? 1 : 0 },
   });
+  // Inhaltsangaben (Kind `summary`) erscheinen als Abschnitts-Treffer: trifft
+  // derselbe Abschnitt auch mit Text, zählt der Text-Treffer (er hat die Stelle);
+  // sonst steht die Angabe als Ausschnitt, markiert `viaSummary`, ohne Sprung-
+  // stelle (die Angabe kommt im Abschnitt nicht wörtlich vor). Jeder Abschnitts-
+  // Treffer trägt seine Angabe als `inhalt` — die Karte zeigt sie unter dem Ausschnitt.
+  const pageIds = new Set(decorated.filter(h => h.kind === 'page').map(h => h.entity_id));
+  const summaries = decorated.some(h => h.kind === 'page' || h.kind === 'summary') ? pageSummaries.summaryMap(bookId) : null;
   for (const h of decorated) {
+    const viaSummary = h.kind === 'summary';
+    if (viaSummary && pageIds.has(h.entity_id)) continue;
     const row = h._row;
     let title = String(row.title || '');
     if (title.length > _TITLE_MAX) title = title.slice(0, _TITLE_MAX - 1) + '…';
     const text = String(h.text || '');
     const win = centeredSnippet(text, query, _SNIPPET_MAX);
+    const sum = !viaSummary && h.kind === 'page' ? summaries?.get(h.entity_id) : null;
     out.push({
-      kind: h.kind, entity_id: h.entity_id, book_id: bookId,
-      chunk_ix: h.chunk_ix ?? null,
+      kind: viaSummary ? 'page' : h.kind, entity_id: h.entity_id, book_id: bookId,
+      chunk_ix: viaSummary ? null : (h.chunk_ix ?? null),
+      ...(viaSummary ? { viaSummary: true, ...(summaries?.get(h.entity_id)?.stale ? { inhaltStale: true } : {}) } : {}),
+      ...(sum ? { inhalt: sum.inhalt, ...(sum.stale ? { inhaltStale: true } : {}) } : {}),
       title, snippet: _escHtml(win.snippet),
-      jump: text.slice(win.start, win.end).trim(),
+      jump: viaSummary ? '' : text.slice(win.start, win.end).trim(),
       score: Math.round(h.score * 1000) / 1000,
       semScore: h.semScore ?? null, rerankScore: h.rerankScore ?? null,
       learningScore: h.learningScore ?? null, learningAccepted: h.learningAccepted ?? null,
@@ -282,8 +296,11 @@ router.get('/semantic', async (req, res) => {
     // Mehrere getrennte Passagen je Entität: ein langer Abschnitt (ein Kapitel am
     // Stück) soll nicht nur seine eine beste Stelle zeigen. Jeder Treffer trägt
     // chunk_ix + Snippet der eigenen Passage.
+    // Mit Abschnitten suchen auch die Inhaltsangaben mit (Kind `summary`): sie
+    // finden ein Geschehen, das der Text nur umschreibt (docs/inhaltsangaben.md).
+    const queryKinds = kinds.includes('page') ? [...kinds, 'summary'] : kinds;
     const raw = await semanticRetrieval.semanticQuery(bookId, q, {
-      kinds, topK, user: email, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
+      kinds: queryKinds, topK, user: email, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
       rerankGate: false, // Liste zum Lesen: Reranker ordnet nur (lib/semantic-retrieval#semanticQuery)
     });
     res.json({
@@ -334,12 +351,25 @@ router.get('/semantic/status', (req, res) => {
     res.json({
       enabled: true, ...semanticChunks.indexStatus(bookId, model, email),
       // Inhaltsangaben je Abschnitt (Kind `summary`, routes/jobs/page-summaries.js).
-      summaries: require('../db/page-summaries').summaryCoverage(bookId),
+      summaries: pageSummaries.summaryCoverage(bookId),
     });
   } catch (e) {
     logger.error(`[search] GET /search/semantic/status failed: ${e.message}`);
     res.status(500).json({ error_code: 'STATUS_FAILED' });
   }
+});
+
+// Inhaltsangaben je Abschnitt fürs UI (Gliederung, Bucheditor, Buchorganizer):
+// { summaries: { page_id: { inhalt, stale } } }. Pro Buch, wie die Angaben selbst
+// (docs/inhaltsangaben.md) — Rolle viewer genügt, sie geben nur den Text wieder.
+router.get('/summaries', (req, res) => {
+  const bookId = toIntId(req.query.book_id);
+  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+  if (!guardBook(req, res, bookId, 'viewer')) return;
+  setContext({ book: bookId });
+  const out = {};
+  for (const [pageId, s] of pageSummaries.summaryMap(bookId)) out[pageId] = s;
+  res.json({ summaries: out });
 });
 
 // Semantische Suche über die Quellen-PDFs des Users (Pool-Scope). Pendant zu

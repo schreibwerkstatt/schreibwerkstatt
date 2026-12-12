@@ -151,6 +151,10 @@ export const FEATURES = [
     aliases: ['export','training','jsonl','llm','dataset','samples'] },
   { key: 'snapshots',      kind: 'toggle', group: 'manuscript', labelKey: 'tile.snapshots',      descKey: 'tile.snapshots.desc',      flag: 'showSnapshotsCard',      toggle: 'toggleSnapshotsCard',      requiresPages: true, minRole: 'editor',
     aliases: ['fassung','fassungen','version','versionen','meilenstein','milestone','snapshot','snapshots','manuskript','vergleich','diff','revision'] },
+  // Einreichungen an Agenturen/Verlage/Wettbewerbe: Liste mit Status, Unterlagen,
+  // Nachfass-Datum; friert beim Einreichen die Fassung ein. Lesen viewer, schreiben editor.
+  { key: 'submissions',    kind: 'toggle', group: 'export', labelKey: 'tile.submissions',    descKey: 'tile.submissions.desc',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    requiresBook: true, minRole: 'editor',
+    aliases: ['einreichung','einreichungen','einreichen','agentur','literaturagentur','verlag','verlage','bewerbung','wettbewerb','stipendium','absage','zusage','submission','query','agent','publisher'] },
   // Export: viewer reicht (Lese-Zugang impliziert Export).
   { key: 'export',         kind: 'toggle', group: 'export', labelKey: 'tile.export',         descKey: 'tile.export.desc',         flag: 'showExportCard',         toggle: 'toggleExportCard',         requiresBook: true, minRole: 'viewer',
     aliases: ['download','pdf','epub','html','txt','markdown','md','herunterladen','speichern'] },
@@ -425,6 +429,7 @@ export const EXCLUSIVE_CARDS = [
   { key: 'bookEditor',     flag: 'showBookEditorCard',     toggle: 'toggleBookEditorCard',     onReclick: 'close', requiresBook: true, partial: 'book-editor' },
   { key: 'search',         flag: 'showSearchCard',         toggle: 'toggleSearchCard',         onReclick: 'refresh', partial: 'search' },
   { key: 'shareLinks',     flag: 'showShareLinksCard',     toggle: 'toggleShareLinksCard',     onReclick: 'refresh', requiresBook: true, partial: 'share-links' },
+  { key: 'submissions',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    onReclick: 'refresh', requiresBook: true, partial: 'submissions' },
   { key: 'help',           flag: 'showHelpCard',           toggle: 'toggleHelpCard',           onReclick: 'close', partial: 'help' },
   { key: 'onboarding',     flag: 'showOnboardingCard',     toggle: 'toggleOnboardingCard',     onReclick: 'refresh', partial: 'onboarding' },
 ];

@@ -37,6 +37,7 @@ const OWNERS = [
   { thema: 'Buchtyp',         tables: ['book_settings'], columns: ['buchtyp', 'textsorte'], aliases: [] },
   { thema: 'Erzählweise',     tables: ['book_settings'], columns: ['erzaehlperspektive', 'erzaehlzeit', 'stilprofil'], aliases: [] },
   { thema: 'Schulsystem',     tables: ['book_settings'], columns: ['schulsystem_json'], aliases: ['schulsystem', 'school_system'] },
+  { thema: 'Einreichungen',   tables: ['book_submissions'], columns: ['recipient', 'sent_on', 'response_on'], aliases: ['submission', 'submissions', 'einreichung'] },
   { thema: 'Handlungsjahr',   tables: ['book_settings'], columns: ['handlungsjahr'], aliases: ['story_year', 'handlungszeit'] },
 ];
 

@@ -13,6 +13,14 @@
   margin: 0;
   flex: 1 1 22rem;
 }
+/* Beide Vorschlags-Knöpfe als Gruppe rechts — auch wenn die Einleitung in
+   eine eigene Zeile umbricht (sonst verteilt space-between sie an die Ränder). */
+.figur-cv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
 /* Gleiche Mindestbreite wie in der Alterstabelle: ohne sie ist das compact-
    Dropdown breiter als sein Trigger und x-anchor haengt es schief darunter. */
 .figur-cv .filter-bar .combobox-wrap { min-width: 180px; }

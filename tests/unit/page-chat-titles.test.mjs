@@ -78,3 +78,22 @@ test('Kollision: keine Varianten oder keine Titel → leer', () => {
   assert.deepEqual(titelCollisions([], titles, 1, normalizeTitle), []);
   assert.deepEqual(titelCollisions(['x'], null, 1, normalizeTitle), []);
 });
+
+// Inhaltsangaben der Nachbar-Abschnitte (prompts/handlungsverlauf.js): hängen am
+// Abschnitt → Block 2; Block 1 bleibt für alle Abschnitte des Kapitels gleich.
+test('Nachbar-Umfeld: Inhaltsangaben davor/danach in Block 2, Block 1 unberührt', () => {
+  const verlauf = { items: [
+    { page_id: 1, page_name: 'Eins', path: ['Teil 1'], inhalt: 'Anna kommt an.', stale: false },
+    { page_id: 2, page_name: 'Zwei', path: ['Teil 1'], inhalt: 'Anna sucht Ben.', stale: false },
+    { page_id: 3, page_name: 'Drei', path: ['Teil 2'], inhalt: 'Ben flieht.', stale: true },
+  ], total: 3, missing: 0, stale: 1 };
+  const opts = { bookTitles: titles, kontextMaxChars: { nachbarn: 2000 }, handlungsverlauf: verlauf };
+  const a = buildChatSystemPrompt('Zwei', 'Text.', [], null, null, null, null, null, { ...opts, currentPageId: 2 });
+  const b = buildChatSystemPrompt('Eins', 'Text.', [], null, null, null, null, null, { ...opts, currentPageId: 1 });
+  assert.equal(a[0].text, b[0].text, 'Block 1 byte-gleich');
+  assert.ok(!a[0].text.includes('UMFELD DES ABSCHNITTS'));
+  assert.match(a[1].text, /UMFELD DES ABSCHNITTS[\s\S]*Davor:\n\[Teil 1\]\n- «Eins» \[1\]: Anna kommt an\.[\s\S]*Danach:\n\[Teil 2\]\n- «Drei» \[3\]: \(veraltet\) Ben flieht\./);
+  assert.ok(!a[1].text.includes('Anna sucht Ben'), 'der eigene Abschnitt steht als Text, nicht als Angabe');
+  const none = buildChatSystemPrompt('Zwei', 'Text.', [], null, null, null, null, null, { bookTitles: titles, currentPageId: 2 });
+  assert.ok(!none[1].text.includes('UMFELD DES ABSCHNITTS'), 'ohne Angaben kein Block');
+});

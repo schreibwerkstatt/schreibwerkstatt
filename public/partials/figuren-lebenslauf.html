@@ -14,18 +14,20 @@
 <div class="figur-cv">
   <div class="card-section-head card-section-head--baseline">
     <p class="figur-cv-intro" x-text="$app.t('figuren.lebenslauf.intro')"></p>
-    <!-- Schullaufbahn: KI schlaegt je Figur einen Schulweg mit Beleg vor; der Autor
-         uebernimmt ihn im Steckbrief (book/figuren-schulweg.js). Nur mit Schulsystem. -->
-    <button type="button" class="btn-compact" x-show="figurSchulSystem()" x-cloak
-            :disabled="figurSchulJobLoading" @click="runFigurSchulVorschlag()"
-            :data-tip="$app.t('figuren.schule.jobHint')"
-            x-text="figurSchulJobLoading ? $app.t('figuren.schule.jobRunning') : $app.t('figuren.schule.jobRun')"></button>
-    <!-- Berufsweg + Hobbys: Vorschläge mit Beleg, übernommen im Steckbrief
-         (book/figuren-stationen.js). Immer, unabhängig vom Schulsystem. -->
-    <button type="button" class="btn-compact"
-            :disabled="figurStationJobLoading" @click="runFigurStationenVorschlag()"
-            :data-tip="$app.t('figuren.stationen.jobHint')"
-            x-text="figurStationJobLoading ? $app.t('figuren.stationen.jobRunning') : $app.t('figuren.stationen.jobRun')"></button>
+    <div class="figur-cv-actions">
+      <!-- Schullaufbahn: KI schlaegt je Figur einen Schulweg mit Beleg vor; der Autor
+           uebernimmt ihn im Steckbrief (book/figuren-schulweg.js). Nur mit Schulsystem. -->
+      <button type="button" class="btn-compact" x-show="figurSchulSystem()" x-cloak
+              :disabled="figurSchulJobLoading" @click="runFigurSchulVorschlag()"
+              :data-tip="$app.t('figuren.schule.jobHint')"
+              x-text="figurSchulJobLoading ? $app.t('figuren.schule.jobRunning') : $app.t('figuren.schule.jobRun')"></button>
+      <!-- Berufsweg + Hobbys: Vorschläge mit Beleg, übernommen im Steckbrief
+           (book/figuren-stationen.js). Immer, unabhängig vom Schulsystem. -->
+      <button type="button" class="btn-compact"
+              :disabled="figurStationJobLoading" @click="runFigurStationenVorschlag()"
+              :data-tip="$app.t('figuren.stationen.jobHint')"
+              x-text="figurStationJobLoading ? $app.t('figuren.stationen.jobRunning') : $app.t('figuren.stationen.jobRun')"></button>
+    </div>
   </div>
   <p class="card-status" x-show="figurSchulJobStatus" x-cloak x-text="figurSchulJobStatus"></p>
   <p class="card-status" x-show="figurStationJobStatus" x-cloak x-text="figurStationJobStatus"></p>

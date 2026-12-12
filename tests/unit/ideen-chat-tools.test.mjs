@@ -405,3 +405,16 @@ test('gliederungOutline: grosses Buch wird aufs Budget gekürzt, Kapitel bleiben
   assert.match(fitted, /chapter#1039/, 'alle Kapitel bleiben');
   assert.match(fitted, /gekürzt/);
 });
+
+test('gliederungOutline: Inhaltsangaben an den Abschnitten, fallen vor den Abschnitten weg', () => {
+  const chaptersFlat = [{ id: 1, name: 'Aufbruch', parent_id: null }];
+  const pages = [{ id: 11, name: 'Brief', chapter_id: 1 }, { id: 12, name: 'Bahnhof', chapter_id: 1 }];
+  const summaries = new Map([[11, { inhalt: 'Anna liest den Brief.', stale: false }], [12, { inhalt: 'Ben wartet.', stale: true }]]);
+  const state = { chaptersFlat, chapterDepth: new Map(), pages, summaries };
+  const full = gliederungOutline(state);
+  assert.match(full, /Abschnitt \[page#11\] «Brief» — Inhalt: Anna liest den Brief\./);
+  assert.match(full, /«Bahnhof» — Inhalt: \(veraltet\) Ben wartet\./);
+  const tight = gliederungOutline(state, { budgetChars: full.length - 1 });
+  assert.match(tight, /Abschnitt \[page#12\] «Bahnhof»/, 'Abschnitte bleiben');
+  assert.ok(!tight.includes('Inhalt:'), 'Angaben fallen zuerst');
+});

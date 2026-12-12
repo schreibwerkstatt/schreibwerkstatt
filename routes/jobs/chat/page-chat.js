@@ -26,6 +26,8 @@ const { pageChatBudget, pageChatKontextCaps, computePageChangeHunks, fitHistory,
 const { annotateVorschlagMatches, titelCollisions } = require('./page-chat-verify');
 const { chapterFiguren, figurenNachtrag } = require('./page-chat-figuren');
 const { loadPageChatKontext } = require('./page-chat-kontext');
+const { buildHandlungsverlauf } = require('../../../lib/handlungsverlauf');
+const { summaryMap } = require('../../../db/page-summaries');
 const { preContextPassages, preContextStatus, retrievalQuery } = require('./book-chat-retrieval');
 const embed = require('../../../lib/embed');
 const appSettings = require('../../../lib/app-settings');
@@ -215,6 +217,14 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     } catch (e) {
       logger.warn(`Zusatzkontext nicht geladen (${e.message}) – Seiten-Chat ohne Zeitstrahl/Kontinuität/Buch-Ideen/Szenen.`);
     }
+    // Inhaltsangaben je Abschnitt in Lesereihenfolge — der Prompt nimmt daraus die
+    // Nachbarn des aktuellen Abschnitts (prompts/handlungsverlauf.js). Non-fatal.
+    let handlungsverlauf = null;
+    try {
+      handlungsverlauf = buildHandlungsverlauf(outline, summaryMap(session.book_id));
+    } catch (e) {
+      logger.warn(`Inhaltsangaben nicht geladen (${e.message}) – Seiten-Chat ohne Nachbar-Umfeld.`);
+    }
     if (figurenScope !== 'kapitel' || nachtrag.abschnitt.length || nachtrag.frage.length) {
       logger.info(`Figuren: ${figurenScope} (${figuren.length}), Nachtrag Abschnitt ${nachtrag.abschnitt.length}, Frage ${nachtrag.frage.length}.`);
     }
@@ -269,7 +279,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
         bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, ideenStages, sizes: promptSizes,
         figurenModus, figurenScope, abschnittFiguren: nachtrag.abschnitt,
         zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen,
-        kontextMaxChars: pageChatKontextCaps(aiCfg) });
+        handlungsverlauf, kontextMaxChars: pageChatKontextCaps(aiCfg) });
 
     // Buch-Kontext: pro Frage andere Bytes → NICHT im System-Prompt (er bräche den
     // Präfix hinter Block 2, der ganze Verlauf würde jede Runde neu bezahlt), sondern

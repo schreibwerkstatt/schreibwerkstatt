@@ -1,0 +1,98 @@
+<!-- Anlegen/Bearbeiten einer Einreichung. Fragment-Include von submissions.html
+     (`<!-- @include submissions-form -->`), lebt im Scope von `submissionsCard`.
+     «Textstand einfrieren» legt beim Speichern eine Fassung an bzw. verknüpft
+     die letzte, wenn der Text seither gleich ist (routes/submissions.js#_freeze). -->
+<div class="card-edit-panel submissions-form" x-show="subEditingId !== null" x-cloak
+     @keydown="$editKeys($event, { save: () => saveSubmission(), cancel: () => cancelSubmissionEdit() })">
+  <div class="card-section-head">
+    <span class="card-section-title"
+          x-text="subEditingId === 'new' ? $app.t('submissions.form.newTitle') : $app.t('submissions.form.editTitle')"></span>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="cancelSubmissionEdit()"
+            :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+
+  <div class="card-form-grid">
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.recipient')"></label>
+      <input :id="$id('fld')" type="text" class="card-form-input" x-model="subDraft.recipient" maxlength="200"
+             :placeholder="$app.t('submissions.field.recipient.placeholder')" data-spellcheck="spelling">
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <span :id="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.kind')"></span>
+      <div :aria-labelledby="$id('fld')" x-data="combobox({ placeholder: $app.t('submissions.field.kind'), compact: false })"
+           x-modelable="value" x-model="subDraft.kind"
+           x-effect="options = subKindOptions()"></div>
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.contact')"></label>
+      <input :id="$id('fld')" type="text" class="card-form-input" x-model="subDraft.contact" maxlength="200"
+             :placeholder="$app.t('submissions.field.contact.placeholder')" data-spellcheck="spelling">
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <span :id="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.status')"></span>
+      <div :aria-labelledby="$id('fld')" x-data="combobox({ placeholder: $app.t('submissions.field.status'), compact: false })"
+           x-modelable="value" x-model="subDraft.status"
+           x-effect="options = subStatusOptions()"></div>
+    </div>
+
+    <div x-id="['fld']" class="card-form-row card-form-row--top">
+      <span :id="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.materials')"></span>
+      <div class="submissions-materials" role="group" :aria-labelledby="$id('fld')">
+        <template x-for="m in subMaterials()" :key="m">
+          <button type="button" class="filter-chip" :aria-pressed="subDraft.materials.includes(m)"
+                  @click="toggleSubMaterial(m)" x-text="$app.t('submissions.material.' + m)"></button>
+        </template>
+      </div>
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.sentOn')"></label>
+      <input :id="$id('fld')" type="date" class="card-form-input submissions-date" x-model="subDraft.sent_on">
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.followUpOn')"></label>
+      <div class="card-form-field">
+        <input :id="$id('fld')" type="date" class="card-form-input submissions-date" x-model="subDraft.follow_up_on">
+        <p class="card-form-field-note" x-text="$app.t('submissions.field.followUpOn.hint')"></p>
+      </div>
+    </div>
+
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.responseOn')"></label>
+      <input :id="$id('fld')" type="date" class="card-form-input submissions-date" x-model="subDraft.response_on">
+    </div>
+
+    <div x-id="['fld']" class="card-form-row card-form-row--top">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.notes')"></label>
+      <textarea :id="$id('fld')" class="card-form-textarea" x-model="subDraft.notes" rows="3" maxlength="4000"
+                data-spellcheck="spelling"></textarea>
+    </div>
+
+    <!-- Einfrieren: nur, solange noch keine Fassung verknüpft ist und die
+         Einreichung nicht bloss geplant ist (der Server prüft dasselbe). -->
+    <div class="card-form-row" x-show="subDraft.status !== 'geplant' && !subEditingRow()?.snapshot_id" x-cloak>
+      <span class="card-form-label"></span>
+      <label class="form-check">
+        <input type="checkbox" x-model="subDraft.freeze">
+        <span>
+          <span class="form-check-title" x-text="$app.t('submissions.field.freeze')"></span>
+          <span class="form-check-desc" x-text="$app.t('submissions.field.freeze.desc')"></span>
+        </span>
+      </label>
+    </div>
+  </div>
+
+  <p class="card-form-error" x-show="subFormError" x-cloak x-text="subFormError"></p>
+
+  <div class="submissions-form-actions">
+    <button type="button" class="primary" @click="saveSubmission()" :disabled="!subCanSave()">
+      <span x-show="subBusy" class="spinner"></span>
+      <span x-text="subBusy ? $app.t('common.saving') : $app.t('common.save')"></span>
+    </button>
+    <button type="button" @click="cancelSubmissionEdit()" x-text="$app.t('common.cancel')"></button>
+  </div>
+</div>

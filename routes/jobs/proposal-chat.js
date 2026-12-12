@@ -23,7 +23,8 @@
 //   prompts(p) → { buildSystemPrompt, schemaClassic, proposeTools,
 //                  forceFinalInstruction }   // aus getPrompts()
 //   Lese-Werkzeuge: Spalte `kind` in prompts/chat-tools/access.js
-//   loadContext(session, userEmail, { outlineBudgetChars }) → { state, toolCtx, … }  // beide Pfade
+//   loadContext(session, userEmail, { outlineBudgetChars, classic }) → { state, toolCtx, … }  // beide Pfade;
+//                                `classic`: ohne Werkzeuge — der Kontext muss tragen, was sonst ein Lese-Werkzeug holt
 //   promptParts(base) → Objekt   // chat-eigene Felder für buildSystemPrompt
 //   stateSummary(state) → String // Log-Zeile des agentischen Starts
 //   withholdReadTools?(base) → string[]  // Lese-Werkzeuge der Tabelle, die DIESER Lauf nicht
@@ -144,7 +145,7 @@ function makeProposalChatJob(cfg) {
       const p = await getPrompts(userEmail);
       const { buildSystemPrompt, schemaClassic } = cfg.prompts(p);
       const jobSignal = jobAbortControllers.get(jobId)?.signal;
-      const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg) });
+      const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg), classic: true });
 
       // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
       let { history, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
@@ -265,7 +266,7 @@ function makeProposalChatJob(cfg) {
       const limits = agentLimits(maxIter, aiCfg);
       const embOn = embed.isEnabled();
 
-      const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg) });
+      const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg), classic: false });
       // Werkzeugsatz wie in allen agentischen Chats (chat-tools/select.js): Slim/voll,
       // ohne Werkzeuge ohne Endpunkt oder Daten; Handler-Hinweise folgen ctx.offeredTools.
       const { tools, toolNames, offeredTools, toolSet, unavailable } = prepareChatTools({

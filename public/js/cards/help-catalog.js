@@ -67,6 +67,7 @@ export const HELP_EXTRAS = [
   { key: 'messages',      group: 'write' },
   { key: 'interview',     group: 'write', buchtyp: ['journalismus', 'blog'], needs: ['service'] },
   { key: 'pageHistory',   group: 'write' },
+  { key: 'sprint',        group: 'write' },
   { key: 'diaryCalendar', group: 'write', buchtyp: ['tagebuch'] },
   { key: 'diaryAnniversary', group: 'write', buchtyp: ['tagebuch'] },
   { key: 'kapitelReview', group: 'review' },

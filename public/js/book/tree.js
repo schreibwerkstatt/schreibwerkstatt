@@ -19,6 +19,8 @@
 //   tree/structure.js   — Abschnitt einhaengen, ersten Abschnitt anlegen,
 //                         Kapitel entfernen (ohne Reload).
 //   tree/search.js      — Sidebar-Suche (Treffer-Kopien, akzent-tolerant).
+//   tree/summaries.js   — Inhaltsangaben je Abschnitt: Tooltip + Unterzeile (auch
+//                         Bucheditor-Gliederung, Buchorganizer).
 
 import { treeLoadMethods } from './tree/load.js';
 import { treeBuildMethods } from './tree/build.js';
@@ -31,6 +33,7 @@ import { treeUiMethods } from './tree/ui.js';
 import { treeKeyboardMethods } from './tree/keyboard.js';
 import { treeStructureMethods } from './tree/structure.js';
 import { treeSearchMethods } from './tree/search.js';
+import { treeSummariesMethods } from './tree/summaries.js';
 
 
 export const treeMethods = {
@@ -45,4 +48,5 @@ export const treeMethods = {
   ...treeKeyboardMethods,
   ...treeStructureMethods,
   ...treeSearchMethods,
+  ...treeSummariesMethods,
 };

@@ -316,6 +316,8 @@ function buildChapterCore(ctx, emitCard) {
     if (!byCh.has(k)) byCh.set(k, []);
     byCh.get(k).push(e);
   }
+  // Kapitel mit Ereignis-Karte — die übrigen füllt chapter-summaries.js aus den Inhaltsangaben.
+  ctx.chaptersWithCore = new Set(byCh.keys());
   const tierRank = { main: 0, side: 1, minor: 2 };
   for (const [name, all] of [...byCh].sort((a, b) => (order.get(a[0]) ?? 1e9) - (order.get(b[0]) ?? 1e9))) {
     const evs = [...all].sort(byDate);

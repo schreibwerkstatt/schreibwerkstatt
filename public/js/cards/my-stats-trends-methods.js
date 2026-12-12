@@ -4,6 +4,7 @@
 // den Alpine-Scope): this._memo, this.myStatsWindow(), this.myStatsHistory,
 // this.myStatsWriting, this.myStatsSessions, this.myStatsBookGoals().
 import { localIsoDate } from '../utils.js';
+import { computeSprintStats } from '../sprint.js';
 import { filterByWindow } from './my-stats-compute.js';
 import { computePeriodComparison, computeSessionStats,
          computeOverallForecast, computeVocabTrend } from './my-stats-trends.js';
@@ -41,6 +42,20 @@ export const myStatsTrendMethods = {
     return this._memo('sessionStats', [win], () => computeSessionStats(win));
   },
   myStatsHasSessions() { return this.myStatsSessionStats().hasData; },
+
+  // ── Schreibsprints (Header-Sprint, docs/my-stats.md#sprints) ──
+  // `date` = App-Datum des Starts (Zeitraum-Filter wie bei den Sessions).
+  _winSprints() {
+    const w = this.myStatsWindow();
+    return this._memo('winSprints', [this.myStatsSprints, w.from, w.to], () =>
+      filterByWindow((this.myStatsSprints || []).map(r => ({ ...r, date: localIsoDate(new Date(r.started_at)) })),
+        'date', w.from, w.to));
+  },
+  myStatsSprintStats() {
+    const win = this._winSprints();
+    return this._memo('sprintStats', [win], () => computeSprintStats(win));
+  },
+  myStatsHasSprints() { return this.myStatsSprintStats().hasData; },
 
   // ── Gesamt-Prognose ueber alle Buecher mit offenem Gesamtziel (Lifetime) ──────
   myStatsOverallForecast() {

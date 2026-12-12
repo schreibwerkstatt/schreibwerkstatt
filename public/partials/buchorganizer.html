@@ -25,7 +25,8 @@
     </div>
   </template>
 
-  <div class="organizer-toolbar">
+  <!-- Inhaltsangaben als Unterzeile je Abschnitt (book/tree/summaries.js). -->
+  <div class="organizer-toolbar" x-effect="if ($app.showBookOrganizerCard) $app.ensurePageSummaries()">
     <span class="search-affix">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
       <input type="text" x-model="organizerSearch"

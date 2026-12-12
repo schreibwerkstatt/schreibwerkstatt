@@ -13,6 +13,7 @@ const { styleLanguage } = require('../../lib/style-lang');
 const logger = require('../../logger');
 const { sessionEmail } = require('../../lib/acl');
 const contentStore = require('../../lib/content-store');
+const { listSprints } = require('../../db/writing-sprints');
 
 /** Eigene Buecher des Users (role=owner), bereinigt um Buecher mit
  *  book_settings.exclude_from_stats=1 (z.B. Testbuecher). Basis fuer beide
@@ -229,7 +230,7 @@ function register(router) {
   router.get('/profile-stats-history', (req, res) => {
     const email = sessionEmail(req);
     const owned = ownedBooksForStats(email);
-    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], languages: {} });
+    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], sprints: [], languages: {} });
     try {
       const ph = owned.map(() => '?').join(',');
       const history = db.prepare(`
@@ -270,7 +271,9 @@ function register(router) {
         languages[r.book_id] = styleLanguage(r.language);
       }
       for (const id of owned) if (!languages[id]) languages[id] = styleLanguage(null);
-      res.json({ history, writing, lektorat, sessions, languages });
+      // Schreibsprints aus dem Header (db/writing-sprints.js): Kachel «Sprints».
+      const sprints = listSprints(email, owned);
+      res.json({ history, writing, lektorat, sessions, sprints, languages });
     } catch (e) {
       logger.error('[me/profile-stats-history] DB-Fehler: ' + e.message, { user: email });
       res.status(500).json({ error_code: 'DB_ERROR' });

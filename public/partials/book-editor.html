@@ -78,7 +78,7 @@
     <!-- Outline / Inhaltsverzeichnis -->
     <aside class="book-editor-outline" x-cloak>
       <div class="book-editor-outline-title" x-text="$app.t('bookEditor.outline.title')"></div>
-      <nav class="book-editor-outline-nav" :aria-label="$app.t('bookEditor.outline.title')">
+      <nav class="book-editor-outline-nav" :aria-label="$app.t('bookEditor.outline.title')" @pointerenter="$app.ensurePageSummaries()">
         <!-- Kapitel-Knoten und Solo-Bucket tragen dieselbe `pages`-Liste
              (outlineNodes) — darum EIN Listen-Zweig statt zwei identischer.
              Solos haben chapterId null und sind damit nie eingeklappt; ein
@@ -103,7 +103,7 @@
                 <template x-for="pg in node.pages" :key="pg.pageId">
                   <li>
                     <button :aria-current="visiblePageId === pg.pageId ? 'location' : null" type="button"
-                            class="book-editor-outline-page"
+                            class="book-editor-outline-page" :data-tip="$app.pageSummaryText(pg.pageId) || null"
                             :class="{
                               'book-editor-outline-page--active': visiblePageId === pg.pageId,
                               ['book-editor-outline-page--' + outlinePageStatus(pg.block)]: !!outlinePageStatus(pg.block),

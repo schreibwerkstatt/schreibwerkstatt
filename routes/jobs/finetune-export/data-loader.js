@@ -2,6 +2,7 @@
 
 const { db } = require('../../../db/schema');
 const { isSlugName, slugDisplayName } = require('./lib/names');
+const { summaryMap } = require('../../../db/page-summaries');
 
 // Slug-förmige Namen (`cat_lady_40`) bekommen die Schreibweise aus dem Buch —
 // wörtlich, wenn das Buch sie so schreibt (Chat-Nicknames), sonst als
@@ -236,6 +237,8 @@ function loadFinetuneData({ bookIdInt, userEmail, pageContents, langIsEn }) {
     chapterKeys, pagesByChapter, chapterFullTextByKey, chapterNameByKey,
     sceneRows, figsByScene, locsByScene,
     pageTextById, pageChapterById,
+    // Inhaltsangaben je Abschnitt (docs/inhaltsangaben.md): page_id → { inhalt, stale, verbatim? }.
+    summaryById: summaryMap(bookIdInt),
   };
 }
 

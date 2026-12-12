@@ -14,6 +14,7 @@ import { xmlAttr, neutralizeOwnTags } from './book-text-format.js';
 import { _obj, _str, _num } from './schema-utils.js';
 import { JSON_ONLY, _jsonOnly } from './state.js';
 import { reviewProfil } from './review-typen.js';
+import { formatHandlungsverlauf } from './handlungsverlauf.js';
 
 // Exposé-Profil aus dem Buchtyp. Erzählende Werke → Roman-Exposé, Sach-/Fach-
 // bücher → Sachbuch-Exposé; für Lyrik, Tagebuch und Journalismus gibt es kein
@@ -107,6 +108,15 @@ function _quelleBlock(quelle) {
     return `\n<manuskript>
 ${quelle.text}
 </manuskript>`;
+  }
+  if (quelle.kind === 'abschnittsangaben') {
+    const items = quelle.items.map(it => ({ ...it, inhalt: neutralizeOwnTags(it.inhalt) }));
+    const { lines } = formatHandlungsverlauf(items, { maxChars: Infinity, withIds: false });
+    return `\n<inhaltsangaben>
+Das Manuskript ist zu lang für einen Durchgang. Grundlage sind Inhaltsangaben je Abschnitt in
+Lesereihenfolge, gruppiert nach Kapitel ([Kapitel]); nutze nur, was dort steht.
+${lines.join('\n')}
+</inhaltsangaben>`;
   }
   return `\n<inhaltsangaben>
 Das Manuskript ist zu lang für einen Durchgang. Grundlage sind Inhaltsangaben je Kapitel in

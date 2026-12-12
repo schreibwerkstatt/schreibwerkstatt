@@ -120,6 +120,30 @@ test('Multi-Pass: Inhaltsangaben je Kapitel, Cache trifft beim zweiten Lauf', as
   assert.equal(exp, 1, 'unveränderte Eingabe → kein neuer Exposé-Call');
 });
 
+test('Multi-Pass erzählend: frische Inhaltsangaben je Abschnitt ersetzen die Kapitel-Calls', async () => {
+  seed(307, { body: '<p>' + 'Anna ging weiter durch das Land. '.repeat(1215) + '</p>', pages: 3 });
+  const LATER = '2026-10-26T10:00:00.000Z';
+  const ins = db().prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at) VALUES (?, 307, 'sig', ?, 'm', ?, ?)`);
+  for (let i = 1; i <= 3; i++) ins.run(30700 + i, `Anna erreicht Ort ${i}.`, LATER, LATER);
+  let syn = 0, lastPrompt = '';
+  ctx.mockAi.on(isSynopsis, () => { syn++; return { inhalt: 'Kapitel.' }; });
+  ctx.mockAi.on(isExpose, ({ prompt }) => { lastPrompt = prompt; return romanResponse(); });
+  const job = await run(307);
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(job.result.basis, 'multi');
+  assert.equal(syn, 0, 'keine Zusammenfassung je Kapitel');
+  assert.match(lastPrompt, /Inhaltsangaben je Abschnitt/);
+  assert.match(lastPrompt, /\[Kap 1\]\n- «S 1»: Anna erreicht Ort 1\.\n- «S 2»: Anna erreicht Ort 2\./);
+
+  // Eine veraltete Angabe → Lücke im Exposé wäre fehlende Handlung: zurück auf Kapitel-Calls.
+  db().prepare(`UPDATE page_summaries SET updated_at = '2026-10-01T00:00:00.000Z' WHERE page_id = 30702`).run();
+  db().prepare(`UPDATE pages SET updated_at = ? WHERE page_id = 30702`).run(LATER);
+  const job2 = await run(307);
+  assert.equal(job2.status, 'done', job2.error);
+  assert.ok(syn >= 2, 'Kapitel-Zusammenfassungen');
+  assert.doesNotMatch(lastPrompt, /Inhaltsangaben je Abschnitt/);
+});
+
 test('Buchtyp ohne Exposé (Lyrik) → Fehler', async () => {
   seed(305);
   db().prepare(`INSERT INTO book_settings (book_id, language, region, updated_at, buchtyp) VALUES (305, 'de', 'CH', ?, 'lyrik')`).run(NOW);

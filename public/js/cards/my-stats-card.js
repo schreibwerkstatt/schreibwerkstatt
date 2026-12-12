@@ -38,6 +38,7 @@ export function registerMyStatsCard() {
     myStatsWriting: [],
     myStatsLektorat: [],
     myStatsSessions: [],
+    myStatsSprints: [],      // /me/profile-stats-history `sprints` (Kachel Sprints)
     // Messsprache je Buch ({ book_id: 'de'|'en' }) — Lesbarkeit wird je Sprache gemittelt.
     myStatsLanguages: {},
     myStatsMetric: 'chars',
@@ -104,6 +105,7 @@ export function registerMyStatsCard() {
         this.myStatsWriting = Array.isArray(hist.writing) ? hist.writing : [];
         this.myStatsLektorat = Array.isArray(hist.lektorat) ? hist.lektorat : [];
         this.myStatsSessions = Array.isArray(hist.sessions) ? hist.sessions : [];
+        this.myStatsSprints = Array.isArray(hist.sprints) ? hist.sprints : [];
         this.myStatsLanguages = (hist.languages && typeof hist.languages === 'object') ? hist.languages : {};
       } catch (e) {
         console.error('[myStats load]', e);
@@ -113,6 +115,7 @@ export function registerMyStatsCard() {
         this.myStatsWriting = [];
         this.myStatsLektorat = [];
         this.myStatsSessions = [];
+        this.myStatsSprints = [];
         this.myStatsLanguages = {};
       } finally {
         this.myStatsLoading = false;
@@ -137,6 +140,7 @@ export function registerMyStatsCard() {
           myStatsWriting: Array.isArray(hist.writing) ? hist.writing : [],
           myStatsLektorat: Array.isArray(hist.lektorat) ? hist.lektorat : [],
           myStatsSessions: Array.isArray(hist.sessions) ? hist.sessions : [],
+          myStatsSprints: Array.isArray(hist.sprints) ? hist.sprints : [],
           myStatsLanguages: (hist.languages && typeof hist.languages === 'object') ? hist.languages : {},
         };
         const changed = Object.keys(next).filter(k => !sameData(next[k], this[k]));

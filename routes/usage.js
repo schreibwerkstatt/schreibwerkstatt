@@ -56,6 +56,7 @@ const ALLOWED_KEYS = new Set([
   'bookEditor',
   'search',
   'shareLinks',
+  'submissions',
   'help',
   'onboarding',
 ]);

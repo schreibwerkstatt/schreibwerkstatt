@@ -17,17 +17,19 @@ let ctx, TOOLS, db;
 const U = 'alice@example.com';
 const BOOK = 9301;
 const DIARY = 9302;
+const BIG = 9303; // zwei Abschnitte über dem Zeichen-Deckel eines Calls → zwei Calls
 const call = (name, input = {}, bookId = BOOK) => TOOLS[name](input, { bookId, userEmail: U, inputBudgetChars: 100000 });
 
 const LONG = (s) => `<p>${(s + ' ').repeat(40)}</p>`; // > 400 Zeichen → KI-Pfad
 
 function seed() {
   ctx.dbSeed.setBook({
-    books: [{ id: BOOK, name: 'Roman' }, { id: DIARY, name: 'Tagebuch' }],
+    books: [{ id: BOOK, name: 'Roman' }, { id: DIARY, name: 'Tagebuch' }, { id: BIG, name: 'Lang' }],
     chapters: [
       { id: 93011, book_id: BOOK, name: 'Teil Eins', position: 0 },
       { id: 93012, book_id: BOOK, name: 'Teil Zwei', position: 1 },
       { id: 93021, book_id: DIARY, name: '2005', position: 0 },
+      { id: 93031, book_id: BIG, name: 'Alles', position: 0 },
     ],
     pages: [
       { id: 930101, book_id: BOOK, chapter_id: 93011, name: 'Ankunft', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
@@ -36,6 +38,8 @@ function seed() {
       { id: 930201, book_id: DIARY, chapter_id: 93021, name: '2005-03-02', position: 0 },
       { id: 930202, book_id: DIARY, chapter_id: 93021, name: '2005-03-20', position: 1 },
       { id: 930203, book_id: DIARY, chapter_id: 93021, name: '2005-07-01', position: 2 },
+      { id: 930301, book_id: BIG, chapter_id: 93031, name: 'Schleife', position: 0 },
+      { id: 930302, book_id: BIG, chapter_id: 93031, name: 'Ruhe', position: 1 },
     ],
     pageBodies: {
       930101: LONG('Mara kommt am Hafen von Genua an.'),
@@ -44,6 +48,8 @@ function seed() {
       930201: '<p>Heute Handy gekauft.</p>',
       930202: '<p>Telefon wieder kaputt.</p>',
       930203: '<p>Ferien am Meer, kein Handy.</p>',
+      930301: `<p>${'Endlos kreist das Gespräch. '.repeat(1100)}</p>`,
+      930302: `<p>${'Still liegt der See. '.repeat(1400)}</p>`,
     },
   });
   require('../../lib/search').reindexAll();
@@ -80,6 +86,7 @@ test('page-summaries: lange per KI, kurze wörtlich; unverändert ohne KI; geän
   assert.equal(first.status, 'done', first.error || '');
   assert.equal(first.result.summarized, 3);
   assert.equal(summariesCalls().length, 1, 'beide langen Abschnitte in einem Call');
+  assert.equal(summariesCalls()[0].tier?.effort, 'low', 'Wiedergabe statt Urteil: Effort low je Call');
   const rows = db.prepare('SELECT page_id, inhalt, model FROM page_summaries WHERE book_id = ? ORDER BY page_id').all(BOOK);
   assert.deepEqual(rows.map(r => r.page_id), [930101, 930102, 930103]);
   assert.equal(rows[1].inhalt, 'Ein kurzer Satz.');
@@ -112,6 +119,19 @@ test('page-summaries: Antwort ohne verwertbare Angabe → Fehler-Key, nichts ges
   assert.equal(job.status, 'error');
   assert.equal(job.error, 'job.error.summariesInvalid');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM page_summaries WHERE book_id = ? AND model <> ?').get(BOOK, 'verbatim').n, 0);
+});
+
+test('page-summaries: abgeschnittener Call kostet nur seinen Batch, der Rest läuft weiter', async () => {
+  ctx.mockAi.on((e) => e.schemaKeys.includes('angaben') && /Endlos kreist/.test(e.prompt),
+    { __raw: { text: '{"angaben": [{"nr": 1, "inhalt": "abge', truncated: true, tokensOut: 4600 } });
+  answerSummaries();
+  const job = await runSummaries(BIG);
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(summariesCalls().length, 2, 'ein Call je Abschnitt');
+  assert.equal(job.result.summarized, 1);
+  assert.equal(job.result.remaining, 1, 'der abgeschnittene Abschnitt bleibt Kandidat');
+  const rows = db.prepare('SELECT page_id FROM page_summaries WHERE book_id = ?').all(BIG);
+  assert.deepEqual(rows.map(r => r.page_id), [930302]);
 });
 
 test('list_chapters: inhalt-Tupel, veraltet markiert, fehlende im Hinweis; chapter_id = Teilbaum', async () => {

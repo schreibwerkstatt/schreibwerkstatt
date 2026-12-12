@@ -348,6 +348,8 @@ export {
   chatToolNames, buildChatToolset, renderChatTools, toolMentions,
 } from './prompts/chat-tools/index.js';
 export { buildErzaehlweiseLine } from './prompts/chat-pre-context.js';
+// Handlungsverlauf aus den Inhaltsangaben je Abschnitt — alle Chats + Exposé.
+export { buildHandlungsverlaufLines, buildNachbarVerlaufLines, formatHandlungsverlauf, handlungsverlaufNachbarn } from './prompts/handlungsverlauf.js';
 
 export {
   buildSynonymPrompt,

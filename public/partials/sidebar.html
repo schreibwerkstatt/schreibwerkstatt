@@ -54,7 +54,8 @@
   <div class="page-tree" role="tree" :aria-label="t('sidebar.treeLabel')"
        x-effect="_syncTreeTabStop()"
        @keydown="_onTreeKeydown($event)"
-       @focusin="_onTreeFocusIn($event)">
+       @focusin="_onTreeFocusIn($event)"
+       @pointerenter="ensurePageSummaries()">
   <template x-for="item in filteredTree" :key="item.id">
     <div class="tree-chapter" role="none"
          :class="{ ['tree-chapter--depth-' + (item.depth || 1)]: true, 'tree-chapter--solo': item.solo, 'tree-chapter--single': _isSingleSectionChapter(item), 'tree-chapter--excluded': item.excluded || _chapterExcludedByAncestor(item) }"
@@ -140,6 +141,7 @@
                 @mouseenter.stop="_showStatusTip($el, page)"
                 @mouseleave.stop="_hideStatusTip()"></span>
               <span :class="{ 'page-item--chapter-name': _isSingleSectionChapter(item) }"
+                    :data-tip="pageSummaryTip(page.id)"
                     x-text="_isSingleSectionChapter(item) ? item.name : page.name"></span>
               <span class="page-item-section-name" x-show="_isSingleSectionChapter(item) && !sameStructureTitle(item.name, page.name)" x-text="page.name"></span>
               <span class="edit-status-meter"
@@ -157,6 +159,9 @@
                 </template>
               </span>
             </span>
+            <template x-if="treeShowSummaries && pageSummaryText(page.id)">
+              <span class="page-item-summary" x-text="pageSummaryText(page.id)"></span>
+            </template>
             <span x-show="tokEsts[page.id] || $store.badges.ideenCounts[page.id] > 0 || $store.badges.rechercheCounts[page.id] > 0 || _isSingleSectionChapter(item)" class="tok-stats">
               <span class="tag tree-chapter-excluded-tag" x-show="item.excluded && _isSingleSectionChapter(item)" x-text="t('sidebar.excludedBadge')"
                     :data-tip="t('sidebar.excludedTitle', { name: item.name })"></span>

@@ -14,17 +14,19 @@
       <button :aria-pressed="mode === 'semantic'" type="button" class="tabs-btn" :class="{ 'tabs-btn--active': mode === 'semantic' }"
         @click="setMode('semantic')" x-text="$app.t('search.mode.semantic')"></button>
     </div>
-    <button type="button" class="btn-compact search-index-btn" x-show="mode === 'semantic' && $app.canReview()"
-      :disabled="indexing" @click="buildIndex()"
-      x-text="indexing ? (indexStatus || $app.t('search.semantic.indexing')) : (indexInfo?.indexed ? $app.t('search.semantic.rebuildIndex') : $app.t('search.semantic.buildIndex'))"></button>
-    <span class="search-index-status muted-msg muted-msg--sm" x-show="!indexing && indexStatus" x-text="indexStatus"></span>
-    <button type="button" class="btn-compact search-index-btn" x-show="mode === 'semantic' && $app.canReview() && indexInfo?.summaries?.pending > 0"
-      :disabled="summarizing" @click="buildSummaries()"
-      :data-tip="$app.t('search.summaries.tip')"
-      x-text="summarizing ? (summaryStatus || $app.t('search.summaries.running')) : $app.t('search.summaries.build')"></button>
-    <span class="search-index-status muted-msg muted-msg--sm" x-show="!summarizing && summaryStatus" x-text="summaryStatus"></span>
     <span class="search-enh-flag muted-msg muted-msg--sm" x-show="mode === 'semantic' && semanticEnhancedLabel"
           x-text="semanticEnhancedLabel"></span>
+    <div class="search-index-actions">
+      <button type="button" class="btn-compact search-index-btn" x-show="mode === 'semantic' && $app.canReview()"
+        :disabled="indexing" @click="buildIndex()"
+        x-text="indexing ? (indexStatus || $app.t('search.semantic.indexing')) : (indexInfo?.indexed ? $app.t('search.semantic.rebuildIndex') : $app.t('search.semantic.buildIndex'))"></button>
+      <span class="search-index-status muted-msg muted-msg--sm" x-show="!indexing && indexStatus" x-text="indexStatus"></span>
+      <button type="button" class="btn-compact search-index-btn" x-show="mode === 'semantic' && $app.canReview() && indexInfo?.summaries?.pending > 0"
+        :disabled="summarizing" @click="buildSummaries()"
+        :data-tip="$app.t('search.summaries.tip')"
+        x-text="summarizing ? (summaryStatus || $app.t('search.summaries.running')) : $app.t('search.summaries.build')"></button>
+      <span class="search-index-status muted-msg muted-msg--sm" x-show="!summarizing && summaryStatus" x-text="summaryStatus"></span>
+    </div>
   </div>
 
   <div class="search-index-info muted-msg muted-msg--sm"
@@ -116,9 +118,11 @@
           <span class="search-hit-kind" :data-kind="hit.kind" x-text="hitKindLabel(hit.kind)"></span>
           <span class="search-hit-title" x-text="hit.title || $app.t('search.untitled')"></span>
           <span class="search-hit-chapter" x-show="hit.chapter" x-text="hit.chapter"></span>
+          <span class="badge badge--sm badge-neutral" x-show="hit.viaSummary" x-text="$app.t('search.viaSummary')" :data-tip="$app.t('search.viaSummaryTip')"></span>
           <span x-semantic-feedback="hit.feedback"></span>
         </div>
         <div class="search-hit-snippet" x-show="hit.snippet" x-html="hit.snippet"></div>
+        <div class="search-hit-summary" x-show="hit.inhalt" x-text="hit.inhalt ? $app.t(hit.inhaltStale ? 'search.hitSummaryStale' : 'search.hitSummary', { text: hit.inhalt }) : ''"></div>
       </div></li>
     </template>
   </ul>

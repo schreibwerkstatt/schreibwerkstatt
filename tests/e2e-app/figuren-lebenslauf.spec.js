@@ -242,3 +242,36 @@ test('lebenslauf: Klassenstufe in den Zellen, wenn das Buch ein Schulsystem hat'
     });
   }, { id: bookId, before: await page.evaluate(() => window.__cvSpecBefore) });
 });
+
+test('lebenslauf: Vorschlags-Knöpfe bleiben rechts, wenn die Einleitung umbricht', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await seedFiguren(page, bookId);
+  await page.evaluate(() => window.__app.toggleFiguresCard());
+  const card = page.locator(CARD);
+  await expect(card).toBeVisible();
+  await card.locator('.tabs-btn', { hasText: 'Lebenslauf' }).click();
+
+  const head = card.locator('.figur-cv .card-section-head');
+  const btn = head.locator('button:visible').last();
+  await expect(btn).toBeVisible();
+  // Handy-Breite der Karte nachstellen: die Einleitung (flex-basis 22rem)
+  // passt nicht mehr neben die Knöpfe und bricht um.
+  await head.evaluate((h) => { h.style.width = '360px'; });
+  const [hb, ib, bb] = await Promise.all([
+    head.boundingBox(), head.locator('.figur-cv-intro').boundingBox(), btn.boundingBox(),
+  ]);
+  // Schmal: Einleitung füllt die erste Zeile, die Knöpfe stehen darunter …
+  expect(bb.y).toBeGreaterThan(ib.y + ib.height - 1);
+  // … und schliessen rechts ab, nicht am linken Rand.
+  expect(hb.x + hb.width - (bb.x + bb.width)).toBeLessThan(2);
+
+  // Bestand wiederherstellen (geteiltes Wegwerf-Buch).
+  await page.evaluate(async ({ id, before }) => {
+    await fetch(`/figures/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ figuren: before }),
+    });
+  }, { id: bookId, before: await page.evaluate(() => window.__cvSpecBefore) });
+});

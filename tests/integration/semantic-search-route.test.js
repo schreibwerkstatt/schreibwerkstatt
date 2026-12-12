@@ -245,3 +245,56 @@ test('Freitext-Treffer: Ausschnitt um die passende Stelle, `jump` als Klartext o
     semanticRetrieval.semanticQuery = origQ;
   }
 });
+
+test('Inhaltsangaben: mitgesucht, als Abschnitt zusammengeführt, `inhalt` am Text-Treffer', async () => {
+  const origQ = semanticRetrieval.semanticQuery;
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at, body_html)
+              VALUES (930113, ?, 'Dritte Seite', 93011, 1, ?, '<p>y</p>')`).run(BOOK, NOW);
+  const insSum = db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at)
+                             VALUES (?, ?, 's', ?, 'm', ?, ?)`);
+  const LATER = '2026-02-01T00:00:00.000Z';
+  insSum.run(930111, BOOK, 'Anna verabschiedet sich am Leuchtturm.', LATER, LATER);
+  insSum.run(930113, BOOK, 'Bruno <b>flieht</b> nachts über die Grenze.', LATER, LATER);
+  let seenKinds = null;
+  semanticRetrieval.semanticQuery = async (_b, _q, opts) => {
+    seenKinds = opts.kinds;
+    return [
+      { kind: 'page', entity_id: 930111, chunk_ix: 0, text: 'Am Leuchtturm.', score: 0.6, semScore: 0.6 },
+      { kind: 'summary', entity_id: 930111, chunk_ix: 0, text: 'Anna verabschiedet sich am Leuchtturm.', score: 0.55, semScore: 0.55 },
+      { kind: 'summary', entity_id: 930113, chunk_ix: 0, text: 'Bruno <b>flieht</b> nachts über die Grenze.', score: 0.5, semScore: 0.5 },
+    ];
+  };
+  try {
+    const r = await get(`/search/semantic?book_id=${BOOK}&q=Abschied&kind=page`);
+    assert.equal(r.status, 200);
+    assert.deepEqual(seenKinds, ['page', 'summary']);
+    assert.deepEqual(r.json.hits.map(h => `${h.kind}:${h.entity_id}`), ['page:930111', 'page:930113'], 'Angabe desselben Abschnitts fällt weg');
+    const [text, viaSum] = r.json.hits;
+    assert.equal(text.inhalt, 'Anna verabschiedet sich am Leuchtturm.');
+    assert.equal(text.viaSummary, undefined);
+    assert.equal(viaSum.viaSummary, true);
+    assert.equal(viaSum.jump, '', 'keine Sprungstelle: die Angabe steht nicht im Text');
+    assert.equal(viaSum.chunk_ix, null);
+    assert.match(viaSum.snippet, /&lt;b&gt;flieht/, 'Angabe escapt');
+    assert.equal(viaSum.inhalt, undefined, 'Angabe nicht doppelt');
+
+    // Ohne Abschnitte im Filter keine Inhaltsangaben.
+    await get(`/search/semantic?book_id=${BOOK}&q=Abschied&kind=figure`);
+    assert.deepEqual(seenKinds, ['figure']);
+  } finally {
+    semanticRetrieval.semanticQuery = origQ;
+  }
+});
+
+test('GET /search/summaries: Angaben des Buchs mit Frische, viewer-Guard', async () => {
+  const LATER = '2026-02-01T00:00:00.000Z';
+  db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at)
+              VALUES (930111, ?, 's', 'Anna geht.', 'm', ?, ?)`).run(BOOK, LATER, LATER);
+  const r = await get(`/search/summaries?book_id=${BOOK}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.summaries, { 930111: { inhalt: 'Anna geht.', stale: false } });
+  db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = 930111').run('2026-03-01T00:00:00.000Z');
+  assert.equal((await get(`/search/summaries?book_id=${BOOK}`)).json.summaries[930111].stale, true);
+  assert.equal((await get(`/search/summaries?book_id=${OTHER_BOOK}`)).status, 403);
+  assert.equal((await get('/search/summaries')).status, 400);
+});

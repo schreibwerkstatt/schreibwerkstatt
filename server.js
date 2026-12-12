@@ -495,6 +495,7 @@ app.use('/pdf-export', pdfExportRouter);
 app.use('/docx-export', require('./routes/docx-export'));
 app.use('/publication', require('./routes/publication'));
 app.use('/expose', require('./routes/expose'));
+app.use('/submissions', require('./routes/submissions'));
 app.use('/usage', usageRouter);
 app.use('/telemetry', require('./routes/telemetry'));
 app.use('/draft-figures', draftFiguresRouter);

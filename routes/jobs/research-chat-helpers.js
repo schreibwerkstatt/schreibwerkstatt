@@ -22,6 +22,8 @@ const { syncUrlIndex } = require('./research-url-index');
 const { htmlToTextForPrompt, bookTextOpts } = require('./shared');
 const { normalizeChatIdeeProposals } = require('../../lib/chat-idee-proposals');
 const { CHANGE_TYPES } = require('../../db/research-changes');
+const { buildHandlungsverlauf } = require('../../lib/handlungsverlauf');
+const { summaryMap } = require('../../db/page-summaries');
 
 /**
  * Werkzeugliste unter dem Web-Such-Gesamtdeckel: `max_uses` des serverseitigen
@@ -228,17 +230,30 @@ const CONTEXT_EXCERPT_MAX = 2500;
 const CONTEXT_CHAPTER_PAGES = 4;
 const CONTEXT_ITEMS_MAX = 20;
 
-/** Daten fuer den Kontext-Block: Name, Textauszug, schon verknuepfte Fundstuecke.
- *  null, wenn die Stelle nicht mehr existiert oder nicht zum Buch gehoert. */
+/** Daten fuer den Kontext-Block: Name, Textauszug, Inhaltsangaben (Kapitel:
+ *  alle Abschnitte des Teilbaums; Abschnitt: die Nachbarn), schon verknuepfte
+ *  Fundstuecke. null, wenn die Stelle nicht mehr existiert oder nicht zum Buch gehoert. */
 async function loadResearchContext(rc, bookId) {
   if (!rc?.kind || !rc?.id) return null;
   let name = '';
   let html = '';
+  let verlauf = null;
+  // Inhaltsangaben (docs/inhaltsangaben.md) — Fehlschlag ist nicht fatal.
+  const verlaufOf = (outline, filterIds = null) => {
+    try {
+      const v = buildHandlungsverlauf(outline, summaryMap(bookId));
+      if (!filterIds) return v;
+      const items = v.items.filter(it => filterIds.has(it.page_id));
+      return { items, total: items.length, missing: items.filter(it => !it.inhalt).length,
+        stale: items.filter(it => it.inhalt && it.stale).length };
+    } catch { return null; }
+  };
   if (rc.kind === 'page') {
     const page = await contentStore.loadPage(rc.id).catch(() => null);
     if (!page || page.book_id !== bookId) return null;
     name = page.name || '';
     html = page.html || '';
+    verlauf = verlaufOf(await contentStore.bookOutline(bookId).catch(() => []));
   } else {
     const chapter = await contentStore.loadChapter(rc.id).catch(() => null);
     if (!chapter || chapter.book_id !== bookId) return null;
@@ -250,7 +265,9 @@ async function loadResearchContext(rc, bookId) {
       contentStore.listPages(bookId).catch(() => []),
     ]);
     const byId = new Map(all.map(p => [p.id, p]));
-    const metas = contentStore.chapterPages(outline, rc.id)
+    const subtree = contentStore.chapterPages(outline, rc.id);
+    verlauf = verlaufOf(outline, new Set(subtree.map(n => n.id)));
+    const metas = subtree
       .map(n => byId.get(n.id)).filter(Boolean)
       .slice(0, CONTEXT_CHAPTER_PAGES);
     const pages = await contentStore.loadPagesBatch(metas, null, { onError: () => null }).catch(() => []);
@@ -260,7 +277,7 @@ async function loadResearchContext(rc, bookId) {
   const excerpt = text.length > CONTEXT_EXCERPT_MAX ? text.slice(0, CONTEXT_EXCERPT_MAX) + ' …' : text;
   const ids = itemIdsAtPlace(bookId, rc.kind === 'page' ? { pageId: rc.id } : { chapterId: rc.id });
   const items = activeResearchItemsByIds(ids, CONTEXT_ITEMS_MAX);
-  return { kind: rc.kind, name, excerpt, items };
+  return { kind: rc.kind, id: rc.id, name, excerpt, items, verlauf };
 }
 
 /**

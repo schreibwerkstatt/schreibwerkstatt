@@ -13,6 +13,7 @@
 const { getBookSettings } = require('../../db/schema');
 const { getPrompts, loadOrderedBookContents } = require('./shared');
 const { makeProposalChatJob } = require('./proposal-chat');
+const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { splitOutlineBudget } = require('./proposal-chat-shared');
 const { executePlotChatTool, PROPOSE_TOOLS } = require('./plot-chat-tools');
 const {
@@ -21,11 +22,12 @@ const {
 
 /**
  * Kontext beider Pfade: Board-Stand, Prompt-Bausteine (Board-Gliederung aufs
- * Budget gekürzt, Figurenliste, Schauplätze + Motive, Gedächtnis früherer Vorschläge, Buch-Kontext) und die Felder,
+ * Budget gekürzt, Figurenliste, Schauplätze + Motive, Gedächtnis früherer Vorschläge, Buch-Kontext,
+ * klassisch der Handlungsverlauf aus den Inhaltsangaben) und die Felder,
  * die die Vorschlags-Handler im ctx brauchen. Kapitel nur über die
  * Content-Store-Facade, inkl. ausgeschlossener (ein Beat darf darauf zeigen).
  */
-async function plotChatContext(session, userEmail, { outlineBudgetChars = Infinity } = {}) {
+async function plotChatContext(session, userEmail, { outlineBudgetChars = Infinity, classic = false } = {}) {
   const { buildPlotProposalMemoryBlock, getResearchPromptContext, ideenMarker } = await getPrompts(userEmail);
   const { chaptersFlat } = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
   const chapterNames = new Map((chaptersFlat || []).map(c => [c.id, c.path || c.name]));
@@ -46,6 +48,13 @@ async function plotChatContext(session, userEmail, { outlineBudgetChars = Infini
     figurenOutline: figuren,
     katalogOutline: katalogOutline(state),
     proposalMemory: buildPlotProposalMemoryBlock(sessionPlotProposalMemory(session.id, state)),
+    // Klassisch (ohne list_chapters): der Handlungsverlauf aus den Inhaltsangaben
+    // ist die einzige Gesamtsicht aufs Manuskript neben den Textpassagen.
+    // Eigener Deckel (⅔ des Vorspann-Budgets), Kürzung im Prompt-Baustein.
+    ...(classic ? {
+      handlungsverlauf: await loadHandlungsverlauf(session.book_id).catch(() => null),
+      verlaufMaxChars: Number.isFinite(outlineBudgetChars) ? Math.floor(outlineBudgetChars * 2 / 3) : 8000,
+    } : {}),
     toolCtx: {
       bookId: session.book_id, sessionId: session.id, userEmail,
       chapterNames, _board: state,
@@ -76,6 +85,8 @@ const plotChat = makeProposalChatJob({
     figurenOutline: base.figurenOutline,
     katalogOutline: base.katalogOutline,
     proposalMemory: base.proposalMemory,
+    handlungsverlauf: base.handlungsverlauf || null,
+    verlaufMaxChars: base.verlaufMaxChars,
   }),
   stateSummary: (s) => `Board ${s.acts.length} Akte/${s.beats.length} Beats/${s.threads.length} Stränge`,
   // Das Board steht im Vorspann; get_plot_board nur, wenn es dort gekürzt ist

@@ -151,3 +151,33 @@
     </div>
   </div>
 </template>
+
+<!-- Schreibsprints aus dem Header: Anzahl, typisches Tempo, Ziel-Quote, bester
+     Sprint. Aus writing_sprints, zeitraum-bewusst (Startdatum). -->
+<template x-if="myStatsHasSprints()">
+  <div class="overview-tile overview-tile--medium">
+    <div class="overview-tile-label">
+      <span x-text="$app.t('mystats.sprints')"></span>
+      <span class="mystats-scope-tag" x-text="myStatsScope('window')"></span>
+    </div>
+    <div class="overview-consistency-grid">
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsSprintStats().count)"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.sprintCount')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="myStatsSprintStats().medianPerHour != null ? _myStatsFmt(myStatsSprintStats().medianPerHour) : '–'"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.sprintMedianPace')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="myStatsSprintStats().goalRatePct != null ? myStatsSprintStats().goalRatePct + '%' : '–'"></span>
+        <span class="overview-consistency-label" x-text="$app.t('mystats.sprintGoalRate')"></span>
+      </div>
+      <div class="overview-consistency-item">
+        <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsSprintStats().best?.chars ?? 0)"></span>
+        <span class="overview-consistency-label"
+              x-text="$app.t('mystats.sprintBest') + (myStatsSprintStats().best?.date ? ' · ' + myStatsDateLabel(myStatsSprintStats().best.date) : '')"></span>
+      </div>
+    </div>
+  </div>
+</template>

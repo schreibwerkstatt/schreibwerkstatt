@@ -1,0 +1,121 @@
+<!-- Schreibsprint im Header (Alpine.data('headerSprint'), cards/header-sprint.js).
+     State in Alpine.store('sprint'). Ohne laufenden Sprint: Timer-Knopf, Popover
+     mit Ziel (Zeit oder Zeichen). Mit laufendem Sprint: Restzeit bzw. Zeichen-Zuwachs
+     direkt am Knopf, Popover mit Fortschritt. Danach: Bilanz. -->
+<span class="header-sprint" x-data="headerSprint" x-show="visible()" x-cloak
+      @click.outside="close()" @keydown.escape.window="close()">
+  <button type="button" class="header-sprint-btn"
+          :class="{ 'header-sprint-btn--running': running() }"
+          @click="toggle()"
+          :aria-expanded="$store.sprint.popoverOpen"
+          :data-tip="buttonTip()" :aria-label="buttonTip()">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#timer"/></svg>
+    <span class="header-sprint-clock" x-show="running()" x-text="clockLabel()"></span>
+  </button>
+
+  <div class="header-sprint-popover" x-show="$store.sprint.popoverOpen" x-cloak x-transition.opacity
+       role="dialog" :aria-label="$app.t('sprint.title')">
+    <span class="today-ring-pop-label" x-text="$app.t('sprint.title')"></span>
+
+    <!-- Laufender Sprint -->
+    <template x-if="running()">
+      <div class="header-sprint-body">
+        <div class="header-sprint-hero">
+          <strong x-text="progress()?.remaining != null ? clock(progress().remaining) : clock(progress()?.elapsed)"></strong>
+          <span x-text="progress()?.remaining != null ? $app.t('sprint.remaining') : $app.t('sprint.elapsed')"></span>
+        </div>
+        <div class="progress-bar-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+             :aria-valuenow="progress()?.pct ?? 0" :aria-label="goalLabel()">
+          <div class="progress-bar" :class="{ 'progress-bar--reached': progress()?.goalReached }"
+               :style="{ '--progress': (progress()?.pct ?? 0) + '%' }"></div>
+        </div>
+        <span class="header-sprint-meta"
+              x-text="$app.t('sprint.charsSoFar', { n: signedChars(progress()?.chars ?? 0) }) + ' · ' + goalLabel()"></span>
+        <p class="muted-msg muted-msg--sm" x-show="otherBook()" x-text="$app.t('sprint.otherBook')"></p>
+        <div class="header-sprint-actions">
+          <button type="button" class="primary" @click="finish()" :disabled="!!$store.sprint.saving" x-text="$app.t('sprint.finish')"></button>
+          <button type="button" class="ghost" @click="discard()" x-text="$app.t('sprint.discard')"></button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Bilanz -->
+    <template x-if="!running() && $store.sprint.result">
+      <div class="header-sprint-body">
+        <div class="header-sprint-result">
+          <span class="header-sprint-result-item">
+            <strong x-text="signedChars($store.sprint.result.chars)"></strong>
+            <span x-text="$app.t('sprint.result.chars')"></span>
+          </span>
+          <span class="header-sprint-result-item">
+            <strong x-text="clock($store.sprint.result.seconds)"></strong>
+            <span x-text="$app.t('sprint.result.duration')"></span>
+          </span>
+          <span class="header-sprint-result-item" x-show="$store.sprint.result.perHour != null">
+            <strong x-text="fmt($store.sprint.result.perHour ?? 0)"></strong>
+            <span x-text="$app.t('sprint.result.perHour')"></span>
+          </span>
+        </div>
+        <span class="header-sprint-meta"
+              :class="{ 'header-sprint-meta--reached': $store.sprint.result.goalReached }"
+              x-text="$store.sprint.result.goalReached ? $app.t('sprint.result.reached') : $app.t('sprint.result.missed')"></span>
+        <p class="card-status card-status--error" x-show="$store.sprint.error" x-text="$store.sprint.error"></p>
+        <div class="header-sprint-actions">
+          <button type="button" class="primary" @click="newSprint()" x-text="$app.t('sprint.again')"></button>
+          <button type="button" class="ghost" @click="close(); $app.toggleMyStatsCard()" x-text="$app.t('todayRing.fullStats')"></button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Neuer Sprint -->
+    <template x-if="!running() && !$store.sprint.result">
+      <div class="header-sprint-body">
+        <div class="seg-toggle" role="radiogroup" :aria-label="$app.t('sprint.mode')">
+          <button type="button" role="radio" :aria-checked="$store.sprint.mode === 'time'"
+                  :class="{ 'seg-toggle--active': $store.sprint.mode === 'time' }"
+                  @click="$store.sprint.mode = 'time'" x-text="$app.t('sprint.mode.time')"></button>
+          <button type="button" role="radio" :aria-checked="$store.sprint.mode === 'chars'"
+                  :class="{ 'seg-toggle--active': $store.sprint.mode === 'chars' }"
+                  @click="$store.sprint.mode = 'chars'" x-text="$app.t('sprint.mode.chars')"></button>
+        </div>
+        <template x-if="$store.sprint.mode === 'time'">
+          <div class="header-sprint-goal" x-id="['fld']">
+            <div class="header-sprint-presets">
+              <template x-for="m in timePresets" :key="m">
+                <button type="button" class="filter-chip" :aria-pressed="$store.sprint.minutes === m"
+                        @click="$store.sprint.minutes = m" x-text="$app.t('sprint.minutes', { n: m })"></button>
+              </template>
+            </div>
+            <label class="card-form-label" :for="$id('fld')" x-text="$app.t('sprint.customMinutes')"></label>
+            <input type="text" :id="$id('fld')"
+                   x-data="numInput({ integer: true, min: 1, max: maxMinutes })"
+                   x-modelable="value" x-model="$store.sprint.minutes">
+          </div>
+        </template>
+        <template x-if="$store.sprint.mode === 'chars'">
+          <div class="header-sprint-goal" x-id="['fld']">
+            <div class="header-sprint-presets">
+              <template x-for="n in charPresets" :key="n">
+                <button type="button" class="filter-chip" :aria-pressed="$store.sprint.goalChars === n"
+                        @click="$store.sprint.goalChars = n" x-text="fmt(n)"></button>
+              </template>
+            </div>
+            <label class="card-form-label" :for="$id('fld')" x-text="$app.t('sprint.customChars')"></label>
+            <input type="text" :id="$id('fld')"
+                   x-data="numInput({ integer: true, min: 1, max: maxGoalChars })"
+                   x-modelable="value" x-model="$store.sprint.goalChars">
+          </div>
+        </template>
+        <p class="card-status card-status--error" x-show="$store.sprint.error" x-text="$store.sprint.error"></p>
+        <p class="muted-msg muted-msg--sm" x-show="!canStart()" x-text="$app.t('sprint.notReady')"></p>
+        <div class="header-sprint-actions">
+          <button type="button" class="primary" @click="start()" :disabled="!canStart()">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#play"/></svg>
+            <span x-text="$app.t('sprint.start')"></span>
+          </button>
+        </div>
+        <p class="card-hint" x-text="$app.t('sprint.hint')"></p>
+      </div>
+    </template>
+  </div>
+</span>

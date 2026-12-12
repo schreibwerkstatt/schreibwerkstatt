@@ -1,0 +1,99 @@
+<!-- Einreichungen — an wen das Manuskript ging, mit welchen Unterlagen, welche
+     Antwort kam und wann nachgefasst wird. Pro Buch, für alle Mitarbeiter.
+     Hauptkarte (exklusiv). Doku: docs/einreichungen.md.
+     Alpine.data-Sub-Komponente — siehe public/js/cards/submissions-card.js. -->
+<div class="card card--submissions" id="submissions-card" x-data="submissionsCard" x-show="$app.showSubmissionsCard" x-cloak>
+  <div class="card-header card-header--subline">
+    <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
+      <span class="card-title" x-text="$app.t('submissions.title')"></span>
+      <div class="card-subline" x-text="$app.t('submissions.subtitle')"></div>
+    </div>
+  </div>
+
+  <div x-show="subError" x-cloak class="card-status card-status--error" x-text="subError"></div>
+
+  <div class="card-toolbar">
+    <button type="button" class="btn-compact" :disabled="subBusy"
+            @click="subEditingId === 'new' ? cancelSubmissionEdit() : startCreateSubmission()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
+      <span x-text="$app.t('submissions.new')"></span>
+    </button>
+    <span class="submissions-counts" x-show="submissions.length > 0" x-cloak x-text="subCountsLine()"></span>
+  </div>
+
+  <!-- @include submissions-form -->
+
+  <div x-show="cardLoading && submissions.length === 0" x-cloak x-skeleton="4"></div>
+
+  <div x-show="!cardLoading && submissions.length === 0 && subEditingId === null" x-cloak class="card-empty">
+    <p class="card-empty-text" x-text="$app.t('submissions.empty')"></p>
+    <p class="card-empty-hint" x-text="$app.t('submissions.emptyHint')"></p>
+    <div class="card-empty-actions">
+      <button type="button" class="primary" @click="startCreateSubmission()" x-text="$app.t('submissions.new')"></button>
+    </div>
+  </div>
+
+  <div class="table-scroll" x-show="submissions.length > 0" x-cloak>
+    <table class="data-table submissions-table"
+           x-data="sortableTable({
+             rows: () => subRows(),
+             defaultKey: '_sent',
+             defaultDir: 'desc',
+             persistKey: 'submissions',
+             types: { recipient: 'string', _kindLabel: 'string', _sent: 'string', _statusLabel: 'string', _followUp: 'string' },
+           })">
+      <thead>
+        <tr>
+          <th x-bind="sortTh('recipient')" x-text="$app.t('submissions.col.recipient')"></th>
+          <th x-bind="sortTh('_kindLabel')" x-text="$app.t('submissions.col.kind')"></th>
+          <th x-bind="sortTh('_sent')" x-text="$app.t('submissions.col.sent')"></th>
+          <th x-bind="sortTh('_statusLabel')" x-text="$app.t('submissions.col.status')"></th>
+          <th x-bind="sortTh('_followUp')" x-text="$app.t('submissions.col.followUp')"></th>
+          <th x-text="$app.t('submissions.col.version')"></th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="s in sorted" :key="s.id">
+          <tr :class="{ 'submissions-row--active': subEditingId === s.id }"
+              @contextmenu="subOpenMenu($event, s)" x-long-press>
+            <td>
+              <span class="submissions-recipient-stack">
+                <button type="button" class="text-link submissions-recipient" @click="startEditSubmission(s)"
+                        :data-tip="$app.t('common.edit')" x-text="s.recipient"></button>
+                <span class="submissions-meta" x-show="s.contact" x-text="s.contact"></span>
+                <span class="submissions-meta" x-show="s.materials.length" x-text="subMaterialLabels(s)"></span>
+              </span>
+            </td>
+            <td x-text="s._kindLabel"></td>
+            <td x-text="subDay(s.sent_on)"></td>
+            <td>
+              <span class="badge badge--sm" :class="subStatusBadge(s.status)" x-text="s._statusLabel"></span>
+              <span class="submissions-meta" x-show="s.response_on" x-text="subDay(s.response_on)"></span>
+            </td>
+            <td :class="{ 'submissions-cell--due': s._due }">
+              <span x-text="subDay(s.follow_up_on)"></span>
+              <span class="badge badge--sm badge-warn" x-show="s._due" x-cloak x-text="$app.t('submissions.due')"></span>
+            </td>
+            <td>
+              <template x-if="s.snapshot_seq != null">
+                <button type="button" class="text-link" @click="openSubmissionSnapshots()"
+                        :data-tip="$app.t('submissions.version.tip')"
+                        x-text="$app.t('submissions.version.label', { n: s.snapshot_seq })"></button>
+              </template>
+              <template x-if="s.snapshot_seq == null"><span aria-hidden="true">—</span></template>
+            </td>
+            <td class="submissions-cell-actions">
+              <button type="button" class="icon-btn icon-btn--ghost" aria-haspopup="menu"
+                      :aria-expanded="isActionMenuOpen('sub:' + s.id)" @click="subOpenMenu($event, s)"
+                      :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- @include submissions-menu -->
+</div>

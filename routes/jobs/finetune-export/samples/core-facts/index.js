@@ -9,13 +9,15 @@ const { buildEventWhy } = require('./why');
 const { buildSceneWhy } = require('./scene-why');
 const { buildPsycheFacets } = require('./psyche');
 const { buildTimelineReverse } = require('./timeline');
+const { buildChapterSummaryCore } = require('./chapter-summaries');
 const { nameInfo } = require('./naming');
 const { figureTier } = require('./words');
 
 // Kernwissen (docs/finetuning.md#kernwissen): Grundfakten als eigene,
 // paraphrasierte Aufgaben — «Wer ist X?», Beziehungen in beiden Richtungen,
 // Einzelattribute, Ereignis-Facetten, Warum-Fragen (why.js), Zeitstrahl
-// rückwärts (timeline.js), Kapitelinhalt. Jede Karte in mehreren
+// rückwärts (timeline.js), Kapitelinhalt (aus Ereignissen, sonst aus den
+// Inhaltsangaben je Abschnitt: chapter-summaries.js). Jede Karte in mehreren
 // Varianten (`factParaphrases`), Kernfakten der Figuren ab `minMentions`
 // Erwähnungen bleiben immer im Train (`core`).
 //
@@ -55,6 +57,7 @@ function buildCoreFactSamples(ctx) {
   buildPsycheFacets(ctx, emitCard);
   buildTimelineReverse(ctx, emitCard);
   buildChapterCore(ctx, emitCard);
+  buildChapterSummaryCore(ctx, emitCard);
   buildCoreFactSet(ctx);
 }
 

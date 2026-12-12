@@ -57,6 +57,18 @@ test('buildGliederungBlock: eingerückt in Lesereihenfolge', () => {
   assert.equal(buildGliederungBlock([]), null);
 });
 
+test('buildGliederungBlock: Inhaltsangaben an den Abschnitten, fallen vor den Abschnittsnamen', () => {
+  const summaries = new Map([[111, { inhalt: 'Anna trifft Ben.', stale: false }], [201, { inhalt: 'Ben geht.', stale: true }]]);
+  const text = buildGliederungBlock(outline, { summaries });
+  assert.match(text, /«Inhalt:» = Inhaltsangabe/);
+  assert.match(text, /\n    · Szene A — Inhalt: Anna trifft Ben\.\n/);
+  assert.match(text, /\n  · Finale — Inhalt: \(veraltet\) Ben geht\.$/);
+  assert.match(text, /\n  · Intro\n/, 'ohne Angabe nur der Name');
+  const tight = buildGliederungBlock(outline, { summaries, maxChars: text.length - 1 });
+  assert.ok(!tight.includes('Inhalt:'), 'Angaben fallen zuerst');
+  assert.match(tight, /· Szene A/, 'Abschnittsnamen bleiben');
+});
+
 test('buildGliederungBlock: Deckel — erst Abschnittsnamen weg, dann ausgewiesen gekürzt', () => {
   const many = buildOutline(
     [{ type: 'chapter', id: 1, children: Array.from({ length: 200 }, (_, i) => ({ type: 'page', id: 1000 + i })) }],

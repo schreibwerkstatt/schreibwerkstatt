@@ -3,7 +3,8 @@
 //   loadIdeenState       — Ideen des Users, aktive Stufen, Gliederung, Link-Ziele
 //   ideenOutline         — alle Ideen in Buch-Reihenfolge mit [#id]-Markern
 //   fitIdeenOutline      — dieselbe Liste, aufs Zeichenbudget gekürzt
-//   gliederungOutline    — Kapitel + Abschnitte mit ids (Ziel für Anker-Vorschläge)
+//   gliederungOutline    — Kapitel + Abschnitte mit ids (Ziel für Anker-Vorschläge),
+//                          wenn Platz ist mit der Inhaltsangabe je Abschnitt
 //   targetsOutline       — verknüpfbare Ziele (Beat, Strang, Motiv, Werkstatt, Recherche)
 //   sessionIdeenProposalMemory — frühere Vorschläge der Session + ihr Status
 //
@@ -16,6 +17,7 @@ const { listBoardIdeen, listIdeaLinkTargets } = require('../../db/ideen');
 const { getBookIdeenStages } = require('../../db/book-settings');
 const { IDEA_LINK_KINDS, isOpenIdeeStatus } = require('../../lib/ideen-status');
 const { listBookStatus } = require('../../db/redaktion');
+const { summaryMap } = require('../../db/page-summaries');
 const { sessionProposalMemory, proposalState: sharedProposalState, oneLine: _oneLine } = require('./proposal-chat-shared');
 
 // Vorschau-Länge je Kürzungsstufe: offen / abgeschlossen; ab Stufe 2 stehen
@@ -51,6 +53,9 @@ function loadIdeenState(bookId, userEmail, tree = {}) {
     // Bearbeitungsstand je Abschnitt (docs/bearbeitungsstand.md) — steht an den
     // Abschnitten der Outlines, damit «final + offene Pendenz» auffaellt.
     editStatus: listBookStatus(bookId),
+    // Inhaltsangabe je Abschnitt (docs/inhaltsangaben.md) — zeigt in der Gliederung,
+    // was wo geschieht: Grundlage, um einer Buch-Idee einen Ort zu suchen.
+    summaries: summaryMap(bookId),
     now: Date.now(),
   };
 }
@@ -184,6 +189,11 @@ function fitIdeenOutline(state, { budgetChars = Infinity } = {}) {
  * Modell schon mit dem Vorspann das Fenster.
  */
 function gliederungOutline(state, { budgetChars = Infinity } = {}) {
+  // Stufen: mit Inhaltsangaben → ohne → nur Kapitel mit Abschnittszahl → Schnitt.
+  if (state.summaries?.size) {
+    const withSum = _gliederungFull(state, { summaries: true });
+    if (withSum.length <= budgetChars) return withSum;
+  }
   const full = _gliederungFull(state);
   if (full.length <= budgetChars) return full;
   const counts = new Map();
@@ -202,7 +212,13 @@ function gliederungOutline(state, { budgetChars = Infinity } = {}) {
   return `${text}\n${note}`;
 }
 
-function _gliederungFull(state) {
+// « — Inhalt: …» (Inhaltsangabe des Abschnitts) oder leer.
+function _summarySuffix(state, pageId) {
+  const s = state.summaries?.get(pageId);
+  return s?.inhalt ? ` — Inhalt: ${s.stale ? '(veraltet) ' : ''}${_oneLine(s.inhalt, 400)}` : '';
+}
+
+function _gliederungFull(state, { summaries = false } = {}) {
   const out = [];
   const pagesByChapter = new Map();
   for (const p of state.pages) {
@@ -213,9 +229,9 @@ function _gliederungFull(state) {
   for (const c of state.chaptersFlat) {
     const indent = '  '.repeat(state.chapterDepth.get(c.id) || 0);
     out.push(`${indent}- Kapitel [chapter#${c.id}] «${c.name}»`);
-    for (const p of pagesByChapter.get(c.id) || []) out.push(`${indent}  · Abschnitt [page#${p.id}] «${p.name}»${_standSuffix(state, p.id)}`);
+    for (const p of pagesByChapter.get(c.id) || []) out.push(`${indent}  · Abschnitt [page#${p.id}] «${p.name}»${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
   }
-  for (const p of pagesByChapter.get(null) || []) out.push(`- Abschnitt [page#${p.id}] «${p.name}» (ohne Kapitel)${_standSuffix(state, p.id)}`);
+  for (const p of pagesByChapter.get(null) || []) out.push(`- Abschnitt [page#${p.id}] «${p.name}» (ohne Kapitel)${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
   return out.join('\n');
 }
 

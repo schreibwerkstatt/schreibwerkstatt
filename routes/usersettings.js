@@ -102,6 +102,8 @@ router.get('/settings', (req, res) => {
 
 // „Meine Statistik": GET /profile-stats + /profile-stats-history.
 require('./usersettings/profile-stats').register(router);
+// Schreibsprints aus dem Header: POST /sprints (docs/my-stats.md#sprints).
+require('./usersettings/sprints').register(router);
 
 /**
  * Email → Display-Name-Map fuer Revision-Listen, Tree-Toasts, Konflikt-Hinweise,

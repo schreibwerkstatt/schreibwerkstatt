@@ -9,7 +9,7 @@ Rechnung: pure Funktionen in [cards/my-stats-compute.js](../public/js/cards/my-s
 | Quelle | Inhalt | Frische |
 |---|---|---|
 | `GET /me/profile-stats` ([routes/usersettings/profile-stats.js](../routes/usersettings/profile-stats.js)) | Live-Bestand aus `page_stats` (Summe + `books_detail` je Buch inkl. `created_at` als App-Datum und Ziel-Feldern), Kapitelzahl live über den Content-Store, Schreib-/Lektoratszeit gesamt, heutige Schreibsekunden, Stunden-Histogramm (`writing_hour`), Lektorat-Befund (`page_checks`) | live |
-| `GET /me/profile-stats-history` | `history` = `book_stats_history`-Snapshots je (Buch, Tag) inkl. Import-Zähler `imported_*`; `writing`/`lektorat`/`sessions` = Tagesreihen aus `writing_time`/`lektorat_time`/`writing_session` | Snapshots: nächtlicher Sync ([lib/cron.js](../lib/cron.js) → `syncAllBooks`); Zeitreihen: live (Heartbeat) |
+| `GET /me/profile-stats-history` | `history` = `book_stats_history`-Snapshots je (Buch, Tag) inkl. Import-Zähler `imported_*`; `writing`/`lektorat`/`sessions` = Tagesreihen aus `writing_time`/`lektorat_time`/`writing_session`; `sprints` = Schreibsprints aus `writing_sprints` | Snapshots: nächtlicher Sync ([lib/cron.js](../lib/cron.js) → `syncAllBooks`); Zeitreihen: live (Heartbeat) |
 
 Buchnamen kommen aus der Root-Buchliste (`Alpine.store('nav').books`), nicht aus den Routen.
 
@@ -52,6 +52,14 @@ Dieselbe Regel gilt für den Vorperioden-Vergleich und das Wochen-Delta („dies
 - **Ziel-Trefferquote je Wochentag** ([rhythm.js](../public/js/cards/my-stats-compute/rhythm.js)#`computeWeekdayGoalRate`, nur mit Tagesziel): Anteil der Kalendertage eines Wochentags im Zeitraum (ohne Zeitraum ab dem ersten Schreibtag) bis gestern, an denen das Ziel erreicht war. Tage ohne Schreiben zählen als verfehlt, heute zählt nicht.
 - **Tagesziel** (Minuten/Tag, Profil): erreicht, wenn Sekunden ≥ Ziel·60 — in der Ziel-Serie wie in der Heatmap-Färbung (Modus „Ziel"). Heute zählt der Live-Wert `today_writing_seconds`.
 - **Meilenstein „Bücher"** zählt nur Bücher mit Inhalt.
+
+## Sprints
+
+Der Schreibsprint im App-Kopf ([header-sprint.js](../public/js/cards/header-sprint.js), Store `sprint`) läuft gegen die Uhr (Zeitziel) oder bis zu einem Zeichenziel. Gezählt wird die Live-Zeichensumme des Buchs (dieselbe Quelle wie der Tagesring, sie steigt mit jedem Speichern), **netto**: Löschen zieht ab. Ein Zeitsprint endet von selbst, wenn die Zeit um ist, ein Zeichensprint beim Erreichen des Ziels; «Beenden» schliesst ihn früher ab, «Verwerfen» speichert nichts. Ein laufender Sprint übersteht einen Reload (`localStorage`); wechselt der User das Buch, zählen die Zeichen erst wieder im Sprint-Buch.
+
+Gespeichert wird beim Abschluss per `POST /me/sprints` ([routes/usersettings/sprints.js](../routes/usersettings/sprints.js)) in `writing_sprints` (je User und Buch). Die Dauer rechnet der Server aus Start und Ende; unter einer Minute wird nichts gespeichert (`SPRINT_TOO_SHORT`), mehr als 12 Stunden oder ein Ende in der Zukunft sind ungültig.
+
+Die Kachel «Schreibsprints» im Schreibrhythmus zeigt im Zeitfenster (Startdatum als App-Datum) Anzahl, Median der Zeichen pro Stunde, Ziel-Quote und den besten Sprint ([sprint.js](../public/js/sprint.js)#`computeSprintStats`). Ziel erreicht heisst: Zeichenziel geschafft bzw. beim Zeitziel die volle Zeit durchgehalten. Sie erscheint erst, wenn es im Fenster einen Sprint gibt.
 
 ## Entwicklungs-Chart
 

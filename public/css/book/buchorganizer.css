@@ -142,6 +142,19 @@
 .organizer-page > .organizer-name {
   flex: 1 1 160px;
 }
+/* Inhaltsangabe des Abschnitts (tree/summaries.js): eigene Reihe unter Name +
+   Aktionen, eingerückt bis zum Namen, höchstens zwei Zeilen. */
+.organizer-page-summary {
+  flex: 1 0 100%;
+  padding-left: calc(1em + var(--drag-grip-host-gap));
+  font-size: var(--font-size-xs);
+  line-height: var(--lh-tight);
+  color: var(--color-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .organizer-page-actions {
   display: flex;
   align-items: center;

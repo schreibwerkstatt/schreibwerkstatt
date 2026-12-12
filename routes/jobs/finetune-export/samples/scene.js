@@ -3,6 +3,7 @@
 const { splitAtSentence, clipAtSentence, tailFromSentence, chunkAtSentence } = require('../lib/text');
 const { extractName } = require('../lib/names');
 const { sceneExcerpt } = require('./author-chat/scenes');
+const { previousChapterRecap } = require('./author-chat/summaries');
 
 function buildSceneSamples(ctx) {
   const {
@@ -274,6 +275,13 @@ function buildSceneSamples(ctx) {
     if (chFigs.length) metaLines.push(langIsEn ? `Cast: ${chFigs.join(', ')}` : `Figuren: ${chFigs.join(', ')}`);
     const chLocs = (locsByChName.get(name) || []).slice(0, 6);
     if (chLocs.length) metaLines.push(langIsEn ? `Settings: ${chLocs.join(', ')}` : `Schauplätze: ${chLocs.join(', ')}`);
+    // Rückblick: was im vorigen Kapitel zuletzt geschah (Inhaltsangaben je
+    // Abschnitt, author-chat/summaries.js) — die neutrale Inhaltsangabe, die
+    // die Kapitelbewertung nicht ist.
+    if (ci > 0) {
+      const recap = previousChapterRecap(ctx, chapterKeys[ci - 1]);
+      if (recap) metaLines.push((langIsEn ? 'So far: ' : 'Bisher: ') + recap);
+    }
     // Vorgänger-Ausklang: letzte 400 Zeichen des vorherigen Kapitels
     if (ci > 0) {
       const prevText = chapterFullTextByKey.get(chapterKeys[ci - 1]) || '';
