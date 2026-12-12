@@ -303,3 +303,27 @@ test('jeder recordUsageEvent-Aufruf im Server nennt ein Server-Event', () => {
   const dead = Object.entries(USAGE_EVENTS).filter(([k, d]) => d.origin === 'server' && !used.has(k)).map(([k]) => k);
   assert.deepEqual(dead, []);
 });
+
+// `chat.proposal failed.reason` ist eine Allowlist: ein Grund, der fehlt, fällt in
+// sanitizeMeta still weg. Abgleich gegen die Gründe, die page-chat-apply.js
+// wirklich meldet: REASON_KEYS, 'error' und die Skip-Gründe des Server-Wegs
+// (lektorat.js#_skipSummary, durchgereicht über _loadApplyAndSave), dazu die
+// Phasen-Gründe von Plot-/Ideen-Chat (proposal-status.js). Kein Grund in der
+// Allowlist, den niemand meldet.
+test('chat.proposal: reason-Allowlist deckt genau die gemeldeten Gründe', () => {
+  const apply = readFileSync(join(ROOT, 'public/js/chat/page-chat-apply.js'), 'utf8');
+  const block = apply.match(/const REASON_KEYS = \{([^}]*)\}/)[1];
+  const reasonKeys = [...block.matchAll(/^\s*(\w+):/gm)].map(m => m[1]);
+  assert.ok(reasonKeys.length >= 8, 'REASON_KEYS nicht gefunden');
+  const lektorat = readFileSync(join(ROOT, 'public/js/editor/lektorat.js'), 'utf8');
+  const skip = JSON.parse(lektorat.match(/return (\['notFound'[^\]]*\])/)[1].replace(/'/g, '"'));
+  // Plot-/Ideen-Chat: Schreiben gescheitert bzw. nur der Status-Vermerk.
+  const proposal = readFileSync(join(ROOT, 'public/js/chat/proposal-status.js'), 'utf8');
+  const phase = proposal.match(/'failed'[^\n]*reason: ([^}]*)\}/)[1];
+  const phaseReasons = [...phase.matchAll(/'(\w+)'/g)].map(m => m[1]).filter(r => r !== 'write');
+  assert.deepEqual(phaseReasons, ['error', 'status']);
+  const reported = new Set([...reasonKeys, 'error', ...skip, ...phaseReasons]);
+  const allowed = new Set(USAGE_EVENTS['chat.proposal'].meta.reason.values);
+  assert.deepEqual([...reported].filter(r => !allowed.has(r)), [], 'gemeldet, aber nicht erlaubt');
+  assert.deepEqual([...allowed].filter(r => !reported.has(r)), [], 'erlaubt, aber nie gemeldet');
+});

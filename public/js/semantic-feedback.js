@@ -4,6 +4,10 @@
 
 import { sendJson } from './utils/net.js';
 import { tRaw, tFetchError } from './i18n.js';
+import { learningProgressHint } from './utils/semantic-feedback-target.js';
+
+// Wie lange der Lernstand-Hinweis nach einem Daumen stehen bleibt.
+const PROGRESS_HINT_MS = 6000;
 
 export async function submitSemanticFeedback(bookId, feedback, label, origin = 'explicit') {
   if (!bookId || !feedback) throw new Error('semantic feedback metadata missing');
@@ -41,6 +45,18 @@ export function registerSemanticFeedback() {
     let spec = null;
     let current = 0;
     let busy = false;
+    let hintTimer = null;
+
+    // Status-Zeile: Fehler (rot, role=alert) oder Lernstand-Hinweis (gedämpft,
+    // role=status, verschwindet nach PROGRESS_HINT_MS).
+    function showStatus(text, { info = false } = {}) {
+      clearTimeout(hintTimer);
+      status.textContent = text;
+      status.hidden = !text;
+      status.classList.toggle('semantic-feedback-status--info', info);
+      status.setAttribute('role', info ? 'status' : 'alert');
+      if (info && text) hintTimer = setTimeout(() => showStatus(''), PROGRESS_HINT_MS);
+    }
 
     function render() {
       // stale = Meta einer anderen Modellversion: anzeigen ja, bewerten nein
@@ -71,20 +87,24 @@ export function registerSemanticFeedback() {
       const next = previous === value ? 0 : value;
       current = next;
       busy = true;
-      status.hidden = true;
-      status.textContent = '';
+      showStatus('');
       render();
       try {
         const result = await submitSemanticFeedback(bookId, spec, next);
         current = Number(result.label) || 0;
         spec.label = current;
         el.dispatchEvent(new CustomEvent('semantic-feedback-changed', {
-          bubbles: true, detail: { bookId, feedback: spec, label: current },
+          // unhidden: Zahl der vom Lernmodell ausgeblendeten Fundstellen, die der
+          // Server mit diesem 👍 eingeblendet hat (Beat/Motiv).
+          bubbles: true, detail: { bookId, feedback: spec, label: current, unhidden: Number(result.unhidden) || 0 },
         }));
+        // Ohne aktives Modell: zeigen, wie weit es noch ist — sonst wirkt der
+        // Daumen wirkungslos (docs/semantic-learning.md).
+        const hint = current ? learningProgressHint(result.progress) : null;
+        if (hint) showStatus(tRaw(hint.key, hint.params), { info: true });
       } catch (e) {
         current = previous;
-        status.textContent = tFetchError(e);
-        status.hidden = false;
+        showStatus(tFetchError(e));
         console.error('[semantic-feedback]', e);
       } finally {
         busy = false;

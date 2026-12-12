@@ -15,12 +15,16 @@ function buildChapterSummaryCore(ctx, emitCard) {
   const q = CQ[langIsEn ? 'en' : 'de'];
   const maxChars = opts?.maxChars || 4000;
   const done = ctx.chaptersWithCore || new Set();
+  // Karte und Frage hängen am Kapitelnamen: tragen zwei Kapitel denselben Namen,
+  // bekommt nur das erste eine Karte — zwei Antworten auf dieselbe Frage widersprächen sich.
+  const emitted = new Set();
   for (const k of chapterKeys) {
     if (k === 0) continue;
     const name = chapterNameByKey.get(k);
-    if (!name || done.has(name)) continue;
+    if (!name || done.has(name) || emitted.has(name)) continue;
     const text = chapterSummaryText(ctx, k);
     if (!text || text.length > maxChars) continue;
+    emitted.add(name);
     const answers = langIsEn
       ? [text, `In the chapter «${name}»: ${text}`]
       : [text, `Im Kapitel «${name}»: ${text}`];

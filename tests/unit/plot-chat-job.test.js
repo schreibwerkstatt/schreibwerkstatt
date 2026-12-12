@@ -273,3 +273,89 @@ test('Klassischer Pfad: Handlungsverlauf aus den Inhaltsangaben im Vorspann', as
     db.prepare('DELETE FROM chapters WHERE chapter_id = ?').run(chId);
   }
 });
+
+test('Klassischer Pfad: offene Frage + Nachtrag gekennzeichnet im Turn', async () => {
+  const { runPlotChatJobDispatch } = require('../../routes/jobs/plot-chat');
+  appSettings.set('ai.provider', 'ollama');
+  let seen = null;
+  ai.callAIWithTools = async () => { throw new Error('agentischer Pfad darf nicht laufen'); };
+  ai.callAIChat = async (messages) => {
+    seen = messages;
+    return { text: JSON.stringify({ antwort: 'Ok.', vorschlaege: [] }), truncated: false, tokensIn: 5, tokensOut: 5, provider: 'ollama', model: 'llama3.2' };
+  };
+  try {
+    const sid = newSession(); // «Beat?» ohne Antwort
+    db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', 'ich meinte den zweiten Akt', strftime('%Y-%m-%dT%H:%M:%fZ','now', '+1 second'))`).run(sid);
+    const jobId = createJob('plot-chat', BOOK, USER, 'x');
+    await runPlotChatJobDispatch(jobId, sid, 1, 'ich meinte den zweiten Akt', USER);
+    assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+    assert.equal(seen.length, 1);
+    assert.match(String(seen[0].content), /FRÜHERE NACHRICHT OHNE ANTWORT ===\n\nBeat\?\n\n=== AKTUELLE NACHRICHT ===\n\nich meinte den zweiten Akt$/);
+  } finally {
+    appSettings.set('ai.provider', 'claude');
+  }
+});
+
+test('Klassischer Pfad über Budget: Handlungsverlauf wird gekürzt, bevor der Gesprächsverlauf weicht', async () => {
+  const { runPlotChatJobDispatch } = require('../../routes/jobs/plot-chat');
+  const { getContextConfigFor } = require('../../lib/ai');
+  const T = '2026-01-01T00:00:00.000Z';
+  const chId = db.prepare('INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 0, ?)').run(BOOK, 'Lang', T).lastInsertRowid;
+  const pageIds = [];
+  for (let i = 0; i < 60; i++) {
+    const pid = 8110200 + i;
+    pageIds.push(pid);
+    db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at, body_html) VALUES (?, ?, ?, ?, ?, ?, '<p>x</p>')`).run(pid, BOOK, `Abschnitt ${i}`, chId, i, T);
+    db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at) VALUES (?, ?, 's', ?, 'm', ?, ?)`)
+      .run(pid, BOOK, `Inhalt ${i}: ` + 'Handlung '.repeat(16), T, T);
+  }
+  appSettings.set('ai.provider', 'ollama');
+  appSettings.set('ai.ollama.context_window', 8192);
+  appSettings.set('ai.ollama.max_tokens_out', 1024);
+  let seen = null;
+  ai.callAIWithTools = async () => { throw new Error('agentischer Pfad darf nicht laufen'); };
+  ai.callAIChat = async (messages, system) => {
+    seen = { messages, system };
+    return { text: JSON.stringify({ antwort: 'ok', vorschlaege: [] }), truncated: false, tokensIn: 5, tokensOut: 5, provider: 'ollama', model: 'llama3.2' };
+  };
+  const total = () => (Array.isArray(seen.system) ? seen.system : [{ text: seen.system }]).reduce((n, b) => n + b.text.length, 0)
+    + seen.messages.reduce((s, m) => s + m.content.length, 0);
+  const verlaufLen = () => {
+    const m = /=== HANDLUNGSVERLAUF[^\n]*\n([\s\S]*?)(?:\n\n===|$)/.exec(seen.messages.at(-1).content);
+    return m ? m[1].length : 0;
+  };
+  try {
+    const budget = getContextConfigFor('ollama').inputBudgetChars;
+    // Eichlauf ohne Verlauf: Grösse des Prompts und des Handlungsverlaufs.
+    let jobId = createJob('plot-chat', BOOK, USER, 'x');
+    await runPlotChatJobDispatch(jobId, newSession(), 1, 'Beat?', USER);
+    assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+    const base = total();
+    const full = verlaufLen();
+    assert.ok(full > 3000, `Handlungsverlauf im Eichlauf (${full})`);
+    // Verlauf so gross, dass er nur ohne die Hälfte des Handlungsverlaufs passt.
+    const histChars = budget - base + Math.floor(full / 2);
+    const sid = db.prepare(`INSERT INTO chat_sessions (book_id, kind, user_email, title, created_at, last_message_at)
+                            VALUES (?, 'plot', ?, 'T', strftime('%Y-%m-%dT%H:%M:%fZ','now'), strftime('%Y-%m-%dT%H:%M:%fZ','now'))`).run(BOOK, USER).lastInsertRowid;
+    const ins = db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`);
+    ins.run(sid, 'user', 'U' + 'u'.repeat(Math.floor(histChars / 2)), '2026-01-01T00:00:00.000Z');
+    ins.run(sid, 'assistant', 'A' + 'a'.repeat(Math.floor(histChars / 2)), '2026-01-01T00:00:01.000Z');
+    ins.run(sid, 'user', 'Beat?', '2026-01-01T00:00:02.000Z');
+    jobId = createJob('plot-chat', BOOK, USER, 'x');
+    await runPlotChatJobDispatch(jobId, sid, 1, 'Beat?', USER);
+    assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+    assert.equal(seen.messages.length, 3, 'Gesprächsverlauf bleibt');
+    const v = verlaufLen();
+    assert.ok(v > 0 && v < full, `Handlungsverlauf gekürzt (${v} < ${full})`);
+    assert.ok(total() <= budget, `Prompt ${total()} > Budget ${budget}`);
+  } finally {
+    appSettings.set('ai.provider', 'claude');
+    appSettings.set('ai.ollama.context_window', 32000);
+    appSettings.set('ai.ollama.max_tokens_out', 16000);
+    for (const pid of pageIds) {
+      db.prepare('DELETE FROM page_summaries WHERE page_id = ?').run(pid);
+      db.prepare('DELETE FROM pages WHERE page_id = ?').run(pid);
+    }
+    db.prepare('DELETE FROM chapters WHERE chapter_id = ?').run(chId);
+  }
+});

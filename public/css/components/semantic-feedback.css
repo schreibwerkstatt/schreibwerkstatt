@@ -30,6 +30,8 @@
   color: var(--color-err-text);
   font-size: var(--font-size-micro);
 }
+/* Lernstand-Hinweis nach einem Daumen (kein Fehler): gedämpft statt rot. */
+.semantic-feedback-status--info { color: var(--color-muted); }
 
 /* Lernstand im Admin-Tab Semantik (x-semantic-learning-status). */
 .semantic-learning-status-list { display: flex; flex-direction: column; gap: var(--space-2xs); }

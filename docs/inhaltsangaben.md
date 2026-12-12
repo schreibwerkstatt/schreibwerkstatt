@@ -4,7 +4,7 @@ Eine nüchterne Inhaltsangabe pro Abschnitt (≤ 60 Wörter: was geschieht, wer,
 
 | Schicht | Ort |
 |---|---|
-| Tabelle | `page_summaries` (Migration [0386](../db/migrations/0386-page-summaries.js)): `page_id` PK + FK CASCADE, `book_id`, `content_sig`, `inhalt`, `model` |
+| Tabelle | `page_summaries` (Migration [0386](../db/migrations/0386-page-summaries.js)): `page_id` PK + FK CASCADE, `book_id`, `content_sig`, `inhalt`, `model`, `updated_at` = Stand des Abschnitts (`pages.updated_at`), den die Angabe beschreibt |
 | DB-Modul | [db/page-summaries.js](../db/page-summaries.js) — Kandidaten, Signaturen, Upsert mit Buch-Guard, Stand für die Karte |
 | Job | [routes/jobs/page-summaries.js](../routes/jobs/page-summaries.js) (`POST /jobs/page-summaries`, `summarizeAllBooks` für den Nacht-Cron) |
 | Prompt + Schema | [public/js/prompts/inhaltsangabe.js](../public/js/prompts/inhaltsangabe.js), System `SYSTEM_INHALTSANGABE_BLOCKS` ([core.js](../public/js/prompts/core.js)) |
@@ -36,19 +36,23 @@ Die Angabe gibt nur den Text wieder, wie der Embedding-Index — kein Analyse-Ur
 
 ## Delta
 
-1. Kandidaten (`listSummaryCandidates`): Abschnitte ohne Angabe oder mit `pages.updated_at` nach der Angabe.
-2. Der Job liest sie über `readSections` und vergleicht die SHA-1 des Prompt-Texts mit `content_sig`: gleich → nur `updated_at` nachziehen (Speichern ohne Textänderung kostet nichts); leer → Angabe löschen; bis 400 Zeichen → der Text selbst ist die Angabe (`model = 'verbatim'`, kein Call).
-3. Der Rest geht gebündelt an die KI: bis 12 Abschnitte bzw. 40 000 Zeichen je Call, ein längerer Abschnitt allein (gekappt auf 80 000 Zeichen). Antwort `{ angaben: [{ nr, inhalt }] }`; `nr` zählt im Call. Eine Angabe ohne bekannte `nr` fällt weg, der Abschnitt bleibt Kandidat für den nächsten Lauf. Liefert ein Call **keine** verwertbare Angabe, bricht der Job mit `job.error.summariesInvalid` ab — sonst liefe jeder weitere Call ins selbe Leere. Ein **abgeschnittener** Call (`max_tokens` erreicht) verwirft dagegen nur seinen Batch: die Abschnitte bleiben Kandidaten, der Lauf geht weiter, das Log nennt die Abschnitts-IDs. Der Ausgabe-Deckel je Call ist 300 Tokens je Abschnitt plus 12 000 Reserve fürs adaptive Thinking — er kostet nichts, abgerechnet wird die tatsächliche Ausgabe.
-4. Deckel je Lauf: `summaries.max_pages_per_run` (Default 300, Admin «Semantische Suche»). Der Erstlauf eines Tagebuchs mit 2600 Einträgen verteilt sich so auf mehrere Nächte, statt in einer Nacht das Budget zu ziehen. `0` schaltet den Nachtlauf ab; der Knopf läuft dann mit dem Default-Deckel 300.
-5. Neue, geänderte oder gelöschte Angaben → `enqueueEmbedIndexJob` (Kind `summary`).
+1. Kandidaten (`listSummaryCandidateStamps`): Abschnitte ohne Zeile oder mit `pages.updated_at` nach dem Stand der Zeile. Der Job liest den Stand **vor** dem Text und schreibt ihn als `updated_at` der Angabe — nicht die Schreibzeit. Wer während des KI-Calls speichert, liegt damit nach der Angabe: sie gilt als «veraltet», der Abschnitt bleibt Kandidat. Verglichen wird über `julianday()` (ms-genau, ISO+Z wie altes Format).
+2. Der Job liest sie über `readSections` (nicht lesbare Abschnitte stehen im Log) und vergleicht die SHA-1 des Prompt-Texts mit `content_sig`: gleich → nur den Stand nachziehen (Speichern ohne Textänderung kostet nichts); bis 400 Zeichen → der Text selbst ist die Angabe (`model = 'verbatim'`, kein Call).
+3. **Marker-Zeilen** (`inhalt = ''`) halten fest, dass es zu diesem Text keine Angabe gibt, damit er nicht in jedem Lauf wieder fällig wird: `model = 'empty'` (Abschnitt ohne Text) und `model = 'truncated'` (siehe 4). Kein Leser sieht sie (`summaryMap`, Index, Zähler filtern `inhalt <> ''`); ändert sich der Text, ist der Abschnitt wieder Kandidat.
+4. Der Rest geht gebündelt an die KI: bis 12 Abschnitte bzw. 40 000 Zeichen je Call, ein längerer Abschnitt allein (gekappt auf 80 000 Zeichen). Antwort `{ angaben: [{ nr, inhalt }] }`; `nr` zählt im Call. Eine Angabe ohne bekannte `nr` fällt weg, der Abschnitt bleibt Kandidat für den nächsten Lauf. Liefert ein Call **keine** verwertbare Angabe, bricht der Job mit `job.error.summariesInvalid` ab — sonst liefe jeder weitere Call ins selbe Leere. Der Ausgabe-Deckel je Call ist 300 Tokens je Abschnitt plus 12 000 Reserve fürs adaptive Thinking — er kostet nichts, abgerechnet wird die tatsächliche Ausgabe. Ein **abgeschnittener** Call (`max_tokens` erreicht) wird halbiert, bis ein Abschnitt allein geht; der bekommt einen zweiten Versuch mit 25 200 Tokens, sofern der Provider-Deckel mehr zulässt als beim ersten. Bleibt auch der abgeschnitten, schreibt der Job den Marker `truncated` (Ergebnis `failed`, das Log nennt die Abschnitts-ID) — ohne ihn bildete jeder Lauf denselben Call neu und zahlte ihn wieder.
+5. Deckel je Lauf: `summaries.max_pages_per_run` (Default 300, Admin «Semantische Suche»). Der Erstlauf eines Tagebuchs mit 2600 Einträgen verteilt sich so auf mehrere Nächte, statt in einer Nacht das Budget zu ziehen. `0` schaltet den Nachtlauf ab; der Knopf läuft dann mit dem Default-Deckel 300.
+6. Neue, geänderte, gelöschte oder durch einen Marker ersetzte Angaben → `enqueueEmbedIndexJob` (Kind `summary`). Die Job-ID steht als `indexJobId` im Ergebnis; die Such-Karte folgt diesem Lauf und lädt den Index-Stand erst danach, sonst zählte sie die frischen Angaben als «seither geändert».
 
 ## Auslöser und Modell
 
 - **Nacht-Cron** ([lib/cron.js](../lib/cron.js)#`_nightlySync`): je Buch mit Kandidaten ein Lauf als Buch-Owner (Kosten und KI-Zugang des Owners, wie Wortschatz- und Motiv-Scan).
-- **Knopf** in der Such-Karte, Rolle `lektor`, Dedup je Buch und User.
+- **Knopf** in der Such-Karte, Rolle `lektor`.
+- **Ein Lauf je Buch**, egal wer ihn startete (`activeSummariesJobId` über `findActiveBookJobId`): die Angaben hängen am Buch, ein zweiter Lauf arbeitete dieselben Abschnitte ab. Der Cron überspringt ein Buch mit laufendem Lauf; der Knopf hängt sich an den eigenen Lauf an und antwortet beim Lauf eines anderen (Nachtlauf, Mitautor) mit `409 SUMMARIES_RUNNING` — den fremden Job darf er nicht pollen.
+- **Stand in der Karte** (`summaryCoverage`): `total` = Abschnitte mit Text, `done` = mit Angabe, `pending` = ohne Zeile oder seither gespeichert. Ein Abschnitt mit Marker `truncated` zählt in `total`, aber weder als erledigt noch als fällig.
 - Stufe `light` ([lib/ai/job-tiers.js](../lib/ai/job-tiers.js), Gruppe `katalog`): Zusammenfassen ohne literarisches Urteil. Bei Claude zusätzlich Effort `low` je Call — ohne Vorgabe denkt das Modell auf `high` und braucht dafür ein Vielfaches der Angabe selbst.
 
 ## Grenzen
 
-- Eine Angabe ist eine Verdichtung, kein Beleg: der Chat zitiert und belegt weiterhin aus dem Text (`quote_passage`). `list_chapters` markiert Angaben, deren Abschnitt seither gespeichert wurde, mit «(veraltet)» und zählt fehlende im `hint`.
+- Eine Angabe ist eine Verdichtung, kein Beleg: der Chat zitiert und belegt weiterhin aus dem Text (`quote_passage`). `list_chapters` und `search_similar` markieren Angaben, deren Abschnitt seither gespeichert wurde, mit «(veraltet)»; `list_chapters` zählt fehlende im `hint` und teilt ein Kapitel, das allein nicht in den Ergebnis-Deckel passt, in Folge-Einträge (`continued`), sodass `next_offset` auch innerhalb des Kapitels blättert.
+- Index-Frische: `page_summaries.updated_at` liegt nie nach `pages.updated_at`. Zählt `countChangedSince` Abschnitte und Angaben, zählt es darum nur die Abschnitte.
 - Der Prompt-Wortlaut steht nicht in der Signatur: eine Prompt-Änderung fasst bestehende Angaben nicht neu zusammen. Wer das will, löscht die Zeilen des Buchs (`DELETE FROM page_summaries WHERE book_id = ?`); der nächste Lauf baut sie neu.

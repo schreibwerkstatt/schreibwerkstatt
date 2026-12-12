@@ -65,6 +65,7 @@ module.exports = {
   isJobActive: jobsMod.isJobActive,
   throwIfCancelled: jobsMod.throwIfCancelled,
   findActiveJobId: jobsMod.findActiveJobId,
+  findActiveBookJobId: jobsMod.findActiveBookJobId,
   fmtTok: jobsMod.fmtTok,
   i18nError: jobsMod.i18nError,
   i18nErrText: jobsMod.i18nErrText,
@@ -124,6 +125,7 @@ module.exports = {
   getOpenBookIdeen: queries.getOpenBookIdeen,
   buildChatMessageHistory: queries.buildChatMessageHistory,
   splitCurrentTurn: queries.splitCurrentTurn,
+  openQuestions: queries.openQuestions,
 
   BATCH_SIZE: loader.BATCH_SIZE,
   chunkLimitsFor: loader.chunkLimitsFor,

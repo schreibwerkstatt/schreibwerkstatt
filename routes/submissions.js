@@ -6,10 +6,13 @@
 // Fassung festhalten (`freeze: true`): beim Einreichen wird der Text eingefroren,
 // der hinausging. Hält die Baseline-Fassung schon genau diesen Text, verweist die
 // Einreichung auf sie statt eine Kopie anzulegen — zehn Agenturen am selben Tag
-// ergeben eine Fassung, nicht zehn.
+// ergeben eine Fassung, nicht zehn. Einreichung und Fassung entstehen in einer
+// Transaktion: scheitert das Einfrieren, bleibt keine halbe Einreichung zurück
+// (ein zweiter Klick auf Speichern ergäbe sonst eine Dublette).
 const express = require('express');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
+const { emitBookMeta } = require('../lib/book-events');
 const { toIntId } = require('../lib/validate');
 const subs = require('../db/book-submissions');
 const snapshots = require('../db/book-snapshots');
@@ -78,16 +81,24 @@ function normalize(body, { partial = false } = {}) {
   return { values: out };
 }
 
-async function _freeze(req, bookId, submission) {
-  if (submission.snapshot_id || submission.status === 'geplant') return submission;
-  let payload;
+// Payload der einzufrierenden Fassung — async, darum VOR der Transaktion
+// gebaut. null = nichts einzufrieren (kein freeze, «geplant», schon verknüpft,
+// leeres Buch).
+async function _freezePayload(req, bookId, { freeze, status, snapshotId }) {
+  if (freeze !== true || status === 'geplant' || snapshotId) return null;
   try {
-    payload = await buildSnapshotPayload(bookId, req);
+    return await buildSnapshotPayload(bookId, req);
   } catch (e) {
-    if (e.code === 'BOOK_EMPTY') return submission;
+    if (e.code === 'BOOK_EMPTY') return null;
     throw e;
   }
+}
+
+// Synchron, innerhalb der Transaktion: Fassung verknüpfen oder neu anlegen.
+// Liefert true, wenn eine neue Fassung entstand.
+function _linkSnapshot(req, bookId, submission, payload) {
   let snapshotId;
+  let created = false;
   if (sameAsBaseline(bookId, payload, { scope: 'tree' })) {
     snapshotId = snapshots.getBaselineSnapshot(bookId).id;
     logger.info(`Einreichung ${submission.id}: Text unverändert seit Fassung ${snapshotId}, verknüpft statt neu eingefroren.`);
@@ -95,10 +106,17 @@ async function _freeze(req, bookId, submission) {
     snapshotId = insertPayload(bookId, payload, {
       kind: 'manual', label: submission.recipient.slice(0, 120), userEmail: sessionEmail(req),
     }).id;
+    created = true;
     logger.info(`Einreichung ${submission.id}: Fassung ${snapshotId} eingefroren.`);
   }
   subs.setSubmissionSnapshot(bookId, submission.id, snapshotId);
-  return subs.getSubmission(bookId, submission.id);
+  return created;
+}
+
+// Neue Fassung auch der Fassungen-Karte anderer Tabs/Geräte melden (der
+// Request selbst meldet nur den Bereich `submissions`, lib/live-writes.js).
+function _announceSnapshot(bookId) {
+  try { emitBookMeta(bookId, 'fassungen'); } catch { /* Komfort, nie Fehlerquelle */ }
 }
 
 router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
@@ -108,20 +126,38 @@ router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
 router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => {
   const { values, field } = normalize(req.body);
   if (field) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field } });
-  let row = subs.createSubmission(req.bookId, values);
+  const payload = await _freezePayload(req, req.bookId, { freeze: req.body?.freeze, status: values.status });
+  let created = false;
+  const row = subs.inSubmissionTransaction(() => {
+    const r = subs.createSubmission(req.bookId, values);
+    if (!payload) return r;
+    created = _linkSnapshot(req, req.bookId, r, payload);
+    return subs.getSubmission(req.bookId, r.id);
+  });
   logger.info(`Einreichung angelegt: id=${row.id}, Art ${row.kind}, Status ${row.status}.`);
-  if (req.body?.freeze === true) row = await _freeze(req, req.bookId, row);
+  if (created) _announceSnapshot(req.bookId);
   res.status(201).json(row);
 });
 
 router.patch('/:book_id/:id', aclParamGuard('editor'), jsonBody, async (req, res) => {
   const id = toIntId(req.params.id);
-  if (!id || !subs.getSubmission(req.bookId, id)) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
+  const before = id ? subs.getSubmission(req.bookId, id) : null;
+  if (!before) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
   const { values, field } = normalize(req.body, { partial: true });
   if (field) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field } });
-  let row = subs.updateSubmission(req.bookId, id, values);
+  const payload = await _freezePayload(req, req.bookId, {
+    freeze: req.body?.freeze, status: values.status ?? before.status, snapshotId: before.snapshot_id,
+  });
+  let created = false;
+  const row = subs.inSubmissionTransaction(() => {
+    const r = subs.updateSubmission(req.bookId, id, values);
+    if (!r || !payload || r.snapshot_id) return r;
+    created = _linkSnapshot(req, req.bookId, r, payload);
+    return subs.getSubmission(req.bookId, id);
+  });
+  if (!row) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
   logger.info(`Einreichung ${id} geändert: Felder ${Object.keys(values).join(',') || 'keine'}.`);
-  if (req.body?.freeze === true) row = await _freeze(req, req.bookId, row);
+  if (created) _announceSnapshot(req.bookId);
   res.json(row);
 });
 

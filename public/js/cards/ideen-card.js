@@ -43,6 +43,9 @@ export function registerIdeenCard() {
     ...ideenCheckState(),
     loading: false,
     busy: false,
+    // Ideen mit laufendem Stufenwechsel (book/ideen.js#setIdeeStatus) — sperrt
+    // nur deren Haken, nicht die ganze Karte.
+    statusPendingIds: [],
     errorMessage: '',
     // Hinweis aufs Ideen-Board (book/ideen.js#_noteBoardHintPlace): Orte mit neuen
     // Ideen in dieser Sitzung, je Buch. Bewusst nicht in resetIdeen — der

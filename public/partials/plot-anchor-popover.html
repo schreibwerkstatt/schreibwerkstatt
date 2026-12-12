@@ -31,6 +31,7 @@
              Kontext), lassen sich hier aber mit 👍 korrigieren (docs/semantic-learning.md). -->
         <template x-if="(beatOccPopoverBeat().occ_hidden || []).length">
           <div x-data="collapsible()" class="plot-occ-hidden"
+               @semantic-feedback-changed="onHiddenBeatOccFeedback($event.detail)"
                x-effect="open; $nextTick(() => refineBeatOccPopover())"
                @transitionend="refineBeatOccPopover()">
             <button type="button" role="menuitem" class="collapsible-toggle plot-occ-hidden-toggle" x-bind="trigger"

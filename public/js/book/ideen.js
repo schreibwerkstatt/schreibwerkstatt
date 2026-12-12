@@ -254,21 +254,33 @@ export const ideenMethods = {
 
   // Einziger Schreibpfad der Stufen-Achse auf dieser Karte — das Menue ruft ihn
   // je Ziel-Stufe auf (gleiche Bauart wie setIdeeStatus im Board).
+  // Optimistisch: die Stufe steht sofort, gesperrt ist nur diese Idee
+  // (`statusPendingIds`), nicht die Karte — abgehakt wird in Serie, und ein
+  // Klick auf die nächste Idee darf nicht an einem laufenden Request hängen.
+  // Scheitert das Speichern, kehrt die Idee zurück (sofern nichts sie seither
+  // überschrieben hat).
   async setIdeeStatus(idee, status) {
     const app = window.__app;
-    if (!this.statuses().includes(status) || ideeStatus(idee) === status) return;
-    this.busy = true;
-    try {
-      const row = await patchIdee(idee, { status });
+    if (!idee || !this.statuses().includes(status) || ideeStatus(idee) === status) return;
+    if (this.statusPendingIds.includes(idee.id)) return;
+    const prev = (this.ideen || []).find(i => i.id === idee.id) || idee;
+    this.statusPendingIds = [...this.statusPendingIds, idee.id];
+    // Sort halten: offene oben, abgeschlossene unten (_sortIdeen).
+    const show = (row) => {
       this._replaceIdee(row);
-      // Sort halten: offene oben, abgeschlossene unten — innerhalb nach created_at DESC
       this.ideen = this._sortIdeen(this.ideen);
-      this.errorMessage = '';
       this._publishIdeenCount();
+    };
+    show({ ...prev, status });
+    try {
+      show(await patchIdee(prev, { status }));
+      this.errorMessage = '';
     } catch (e) {
+      const cur = (this.ideen || []).find(i => i.id === idee.id);
+      if (cur && ideeStatus(cur) === status) show(prev);
       this.errorMessage = app.t('ideen.error.save');
     } finally {
-      this.busy = false;
+      this.statusPendingIds = this.statusPendingIds.filter(id => id !== idee.id);
     }
   },
 

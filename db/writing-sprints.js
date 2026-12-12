@@ -16,6 +16,16 @@ const _insert = db.prepare(`
     (@user_email, @book_id, @started_at, @ended_at, @seconds, @planned_seconds, @goal_chars, @chars_start, @chars_end, ${NOW_ISO_SQL})
 `);
 
+const _findByStart = db.prepare(
+  'SELECT id FROM writing_sprints WHERE user_email = ? AND book_id = ? AND started_at = ? ORDER BY id LIMIT 1');
+
+/** Schon gespeicherter Sprint desselben Kontos mit demselben Start (ISO auf die
+ *  Millisekunde, vom Client beim Start gesetzt und über localStorage zwischen
+ *  Tabs geteilt) — zwei Tabs, die denselben Sprint beenden, sind ein Sprint. */
+function findSprintByStart(userEmail, bookId, startedAt) {
+  return _findByStart.get(userEmail, bookId, startedAt)?.id ?? null;
+}
+
 /** Legt einen abgeschlossenen Sprint an; Werte sind vom Aufrufer validiert. */
 function insertSprint(userEmail, s) {
   const res = _insert.run({
@@ -32,7 +42,8 @@ function insertSprint(userEmail, s) {
   return Number(res.lastInsertRowid);
 }
 
-/** Sprints eines Kontos über die gegebenen Bücher, älteste zuerst. */
+/** Sprints eines Kontos über die gegebenen Bücher (alle Rollen: auch Bücher,
+ *  in denen das Konto Mitautor ist), älteste zuerst. */
 function listSprints(userEmail, bookIds) {
   if (!bookIds?.length) return [];
   const ph = bookIds.map(() => '?').join(',');
@@ -43,4 +54,4 @@ function listSprints(userEmail, bookIds) {
   `).all(userEmail, ...bookIds);
 }
 
-module.exports = { insertSprint, listSprints };
+module.exports = { insertSprint, findSprintByStart, listSprints };

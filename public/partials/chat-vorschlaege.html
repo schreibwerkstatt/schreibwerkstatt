@@ -39,7 +39,7 @@
             </button>
             <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="$app.canEdit() && !v._applied && !v._discarded"
               @click="editChatVorschlag(v)" :disabled="!!v._applying"
-              x-text="v._editing ? $app.t('chat.ideeEditDone') : $app.t('ideen.edit')"></button>
+              x-text="v._editing ? $app.t('chat.proposalEditDone') : $app.t('chat.proposalEdit')"></button>
             <button type="button" class="chat-vorschlag-btn" x-show="$app.canEdit() && v._applied"
               @click="undoChatVorschlag(msgIdx, vIdx)" :disabled="!v._undoable || !!v._applying || chatLoading"
               :data-tip="v._undoable ? null : $app.t(v._rich ? 'chat.undoRich' : 'chat.undoChanged')" x-text="$app.t('chat.undo')"></button>

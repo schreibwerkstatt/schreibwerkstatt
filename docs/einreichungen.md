@@ -21,14 +21,19 @@ Ein Nachfass-Datum, das erreicht ist, während die Antwort noch aussteht, markie
 
 ## Textstand einfrieren
 
-Beim Speichern mit «Textstand einfrieren» (Standard bei neuen Einreichungen, nicht bei «geplant») verknüpft der Server die Einreichung mit einer [Fassung](fassungen.md):
+Beim Speichern mit «Textstand einfrieren» verknüpft der Server die Einreichung mit einer [Fassung](fassungen.md). Vorbelegt ist der Haken nur, wenn der Text gerade hinausgeht: bei einer neuen Einreichung und beim Bearbeiten einer «geplanten» ohne Fassung, die jetzt einen anderen Status bekommt. Eine längst gesendete Einreichung ohne Fassung friert beim Bearbeiten nur ein, wer den Haken bewusst setzt — sonst hinge an ihr still der heutige Text. «Geplant» friert nie ein.
 
 - Ist der Text seit der letzten Fassung unverändert (`sameAsBaseline`), wird diese verknüpft; sonst entsteht eine neue manuelle Fassung mit dem Empfänger als Label.
+- Einreichung und Fassung entstehen in einer Transaktion: scheitert das Einfrieren, wird auch die Einreichung nicht angelegt bzw. nicht geändert (ein zweiter Klick auf Speichern ergäbe sonst eine Dublette).
 - Eine schon verknüpfte Fassung bleibt; das Formular bietet das Einfrieren dann nicht mehr an.
 - Ein leeres Buch friert nichts ein.
 - Wird die Fassung gelöscht, bleibt die Einreichung stehen (`ON DELETE SET NULL`).
 
 So ist später nachvollziehbar, welche Version die Agentur gelesen hat; die Spalte «Textstand» öffnet die Fassungen.
+
+## Live-Abgleich
+
+Schreibende Requests auf `/submissions` melden den Bereich `submissions` ([live-sync.md](live-sync.md)); offene Einreichungen-Karten anderer Tabs, Geräte und Mitautoren laden still nach. Entsteht beim Einfrieren eine neue Fassung, meldet die Route zusätzlich `fassungen`.
 
 ## Verlag übernehmen
 

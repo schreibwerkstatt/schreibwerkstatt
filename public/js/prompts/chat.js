@@ -52,12 +52,12 @@ export { buildFigurenBlock, FIGUREN_BLOCK_DEFAULT_MAX_CHARS } from './figuren-bl
  */
 // Rückgabe: Array von System-Cache-Blöcken (für callAIChat → Claude separate
 // cache_control-Blöcke; lokale Provider flatten sie auf einen String).
-//   Block 1 (ttl '1h'): kapitel-stabiler Anteil (System + Figuren des Kapitels +
+//   Block 1 (5 min): kapitel-stabiler Anteil (System + Figuren des Kapitels +
 //     Review + Titelliste ohne Markierung + Zeitstrahl des Buchs + Kontinuitäts-
 //     Befunde des Kapitels) — ändert sich weder über die Turns derselben Seite noch
-//     beim Wechsel zu einem anderen Abschnitt desselben Kapitels und wird über
-//     Sessions hinweg gelesen. Nichts Abschnitts-Spezifisches hier hinein (auch keine
-//     Markierung des aktuellen Abschnitts) — das gehört in Block 2.
+//     beim Wechsel zu einem anderen Abschnitt desselben Kapitels. Nichts Abschnitts-
+//     Spezifisches hier hinein (auch keine Markierung des aktuellen Abschnitts) — das
+//     gehört in Block 2, sonst bricht der Präfix schon bei der nächsten Folgefrage.
 //   Block 2 (5 min): seiten-spezifischer Anteil (Seitenname, Stellung in der
 //     Titelliste, Seiteninhalt, Ideen des Abschnitts + des übrigen Buchs, Lektorat,
 //     JSON-Format-Trailer) — ändert sich mit jedem übernommenen Vorschlag und jeder
@@ -226,12 +226,13 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
     ...(_isLocal ? [] : ['', JSON_ONLY]),
   );
 
-  // TTL je Haltbarkeit: Block 1 trägt nur Buch-/Kapitelstoff und wird über Sessions
-  // und Abschnitte desselben Kapitels gelesen → 1h. Block 2 und der Verlauf ändern
-  // sich mit jedem übernommenen Vorschlag und meist sind es Gespräche mit einer
-  // Frage → 5 min (Schreiben 1,25× statt 2×). Längere TTL immer vor kürzerer.
+  // Beide Blöcke und der Verlauf mit 5 min (Schreiben 1,25× statt 2× bei 1h). Auch
+  // Block 1: auf Prod lagen Gespräche Stunden bis Tage auseinander, der 1h-Write
+  // wurde über Gespräche hinweg so gut wie nie gelesen; Folgefragen im Gespräch kommen
+  // meist nach wenigen Minuten und treffen auch die 5-min-TTL (jeder Treffer
+  // verlängert sie). 1h lohnt erst ab ~0,6 späten Lesern je Gespräch.
   const blocks = [
-    { text: stable.join('\n'), ttl: '1h' },
+    { text: stable.join('\n') },
     { text: page.join('\n') },
   ];
   sizes.block1 = blocks[0].text.length;

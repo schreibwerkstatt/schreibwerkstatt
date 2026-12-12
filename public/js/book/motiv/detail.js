@@ -9,6 +9,7 @@
 
 import { sendJson } from '../../utils.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
+import { sameFeedbackTarget } from '../../utils/semantic-feedback-target.js';
 
 const TAB_KEY = 'sw:motiv:detail-tab';
 export const MOTIV_DETAIL_TABS = ['details', 'occ', 'links', 'relations'];
@@ -48,6 +49,16 @@ export function groupOccurrences(occurrences, chapterOrder, sourceFilter = '') {
   }
   const rank = (g) => (g.key === '' ? Infinity : (pos.has(g.key) ? pos.get(g.key) : 1e9));
   return [...groups.values()].sort((a, b) => rank(a) - rank(b));
+}
+
+// 👍 auf eine vom Lernmodell ausgeblendete Fundstelle: der Server hat sie auf
+// hidden = 0 gesetzt, hier wird sie zum Beleg. Neues Array (die Listen sind
+// über die Array-Identität memoisiert) oder null, wenn sie nicht in der Liste steht.
+export function unhideMotifOcc(occurrences, feedback) {
+  const list = occurrences || [];
+  const ix = list.findIndex(o => o.hidden && sameFeedbackTarget(o.feedback, feedback));
+  if (ix < 0) return null;
+  return list.map((o, i) => (i === ix ? { ...o, hidden: false, feedback: { ...o.feedback, label: 1 } } : o));
 }
 
 export const detailMethods = {
@@ -105,6 +116,16 @@ export const detailMethods = {
   },
   occHiddenList() {
     return this._memo('occHidden', [this.occurrences], () => (this.occurrences || []).filter(o => o.hidden));
+  },
+  // 👍 in der Liste der ausgeblendeten Fundstellen: hat der Server sie
+  // eingeblendet (`unhidden`), steht sie sofort unter den Belegen; Ist-Dichte,
+  // Kapitelband und Konsistenz ziehen über einen stillen Board-Reload nach.
+  onHiddenOccFeedback(detail) {
+    if (!(detail?.unhidden > 0) || detail.label !== 1) return;
+    const next = unhideMotifOcc(this.occurrences, detail.feedback);
+    if (!next) return;
+    this.occurrences = next;
+    this.loadBoard({ silent: true });
   },
   occGroupLabel(g) {
     return g.key === '' ? window.__app.t('motiv.occ.noChapter') : (g.name || '?');

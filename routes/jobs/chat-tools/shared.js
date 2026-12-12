@@ -362,6 +362,19 @@ function assertScope(ctx, { chapterId = null, pageId = null } = {}) {
  *   - `{ error, errorKey }`: ungültige Form oder das Buch hat keine datierten
  *     Abschnitte — still leer wäre ein Befund («nichts passiert»), den es nicht gibt
  *   - `{ pageIds: Set, range, dated }`: Abschnitte im Bereich (kann leer sein). */
+// Datierte Abschnitte des Buchs, einmal je Lauf (`ctx` lebt einen Chat-Lauf lang):
+// mehrere Werkzeug-Aufrufe mit zeitraum in einer Runde datieren nicht jedes Mal neu.
+function _datedPages(ctx) {
+  if (ctx._datedPages?.bookId === ctx.bookId) return ctx._datedPages.list;
+  const list = [];
+  for (const p of listPageNamesForBook(ctx.bookId)) {
+    const ed = entryDate(p.page_name);
+    if (ed) list.push({ page_id: p.page_id, ed });
+  }
+  ctx._datedPages = { bookId: ctx.bookId, list };
+  return list;
+}
+
 function zeitraumFilter(ctx, zeitraum) {
   if (zeitraum == null || String(zeitraum).trim() === '') return null;
   const range = parseDateRange(zeitraum);
@@ -369,14 +382,10 @@ function zeitraumFilter(ctx, zeitraum) {
     return { error: `Ungültiger zeitraum «${zeitraum}» — erwartet 2005, 2005-03, 2005-03-14 oder 2005-03..2005-06.`,
       errorKey: 'chat.toolError.invalidParam', errorParams: { param: 'zeitraum' } };
   }
+  const datedPages = _datedPages(ctx);
   const pageIds = new Set();
-  let dated = 0;
-  for (const p of listPageNamesForBook(ctx.bookId)) {
-    const ed = entryDate(p.page_name);
-    if (!ed) continue;
-    dated++;
-    if (entryInRange(ed, range)) pageIds.add(p.page_id);
-  }
+  for (const p of datedPages) if (entryInRange(p.ed, range)) pageIds.add(p.page_id);
+  const dated = datedPages.length;
   if (!dated) {
     return { error: 'Die Abschnittsnamen dieses Buchs tragen kein Datum — zeitraum filtert nur datierte Abschnitte (Tagebuch).',
       errorKey: 'chat.toolError.noDatedPages' };

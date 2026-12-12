@@ -22,6 +22,15 @@ test('kindForPath: Bereiche, Ausnahmen, Manuskript nicht', () => {
   assert.equal(kindForPath('/content/pages/1'), null, 'Manuskript hat eigenen Anstoss');
   assert.equal(kindForPath('/jobs/lektorat'), null);
   assert.equal(kindForPath('/ideenx'), null);
+  assert.equal(kindForPath('/submissions/12'), 'submissions', 'Einreichungen: Mitautoren sehen sie live');
+  assert.equal(kindForPath('/submissions/12/5'), 'submissions');
+});
+
+test('Einreichungen: Client gleicht die Karte ab', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '../../public/js/app/app-collab-stream.js'), 'utf8');
+  assert.match(src, /submissions:\s*\['submissions'\]/);
 });
 
 test('validTabId: nur 12 Hex-Zeichen', () => {

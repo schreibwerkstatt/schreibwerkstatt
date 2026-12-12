@@ -1,20 +1,25 @@
 // Alpine.data('headerSprint') — Schreibsprint-Knopf im Header (Partial
 // header-sprint.html). Keine Karte: kein Show-Flag, kein setupCardLifecycle; der
 // Knopf steht neben dem Heute-Ring, sobald ein Buch gewählt ist, und wirkt in
-// jedem Editor, ohne Editor-Code anzufassen (Zeichen = Live-Summe des Buchs aus
-// root.tokEsts, die nach jedem Speichern nachzieht).
+// jedem Editor, ohne Editor-Code anzufassen: der Startwert ist die Live-Summe
+// des Buchs (root.tokEsts), danach zählen nur die eigenen Saves im Sprint-Buch
+// (book/tree/stats.js#_syncPageStatsAfterSave → sprint-store.js#noteOwnSprintChars).
 //
 // State: Alpine.store('sprint') (cards/sprint-store.js) — überlebt Karten-,
-// Buchwechsel und Reload. Lokal nur die Uhr `now` (tickt 1×/s, solange ein
-// Sprint läuft). Rechnung: public/js/sprint.js. Doku: docs/my-stats.md#sprints.
+// Buchwechsel und Reload und gleicht sich zwischen Tabs ab. Lokal nur die Uhr
+// `now` (tickt 1×/s, solange ein Sprint läuft). Rechnung: public/js/sprint.js.
+// Doku: docs/my-stats.md#sprints.
 import { completeLiveBookStats, formatNumber } from '../utils/format.js';
 import {
-  sprintProgress, sprintResult, formatSprintClock, SPRINT_MIN_SECONDS,
+  sprintProgress, sprintResult, sprintEndMs, formatSprintClock, SPRINT_MIN_SECONDS,
   SPRINT_TIME_PRESETS, SPRINT_CHAR_PRESETS, SPRINT_MAX_MINUTES, SPRINT_MAX_GOAL_CHARS,
 } from '../sprint.js';
 import { persistRunningSprint } from './sprint-store.js';
 
 const store = () => window.Alpine.store('sprint');
+
+// Zeichenstand eines laufenden Sprints: Start + eigene Saves seither.
+const _charsNow = (r) => r.charsStart + (Number(r.ownChars) || 0);
 
 export function registerHeaderSprint() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -45,11 +50,20 @@ export function registerHeaderSprint() {
       }
     },
 
-    // Live-Summe des Sprint-Buchs; null, wenn ein anderes Buch gewählt ist oder
-    // die Summe das Buch noch nicht ganz abdeckt (Buchwechsel lädt schrittweise).
+    // Live-Summe eines Buchs; null, wenn ein anderes Buch gewählt ist oder die
+    // Summe das Buch noch nicht ganz abdeckt (Buchwechsel lädt schrittweise).
     _liveChars(bookId) {
-      if (bookId == null || Alpine.store('nav').selectedBookId !== bookId) return null;
+      if (!bookId || String(Alpine.store('nav').selectedBookId) !== String(bookId)) return null;
       return completeLiveBookStats(window.__app?.tokEsts, Alpine.store('nav').pages)?.chars ?? null;
+    },
+
+    _email() { return Alpine.store('session').currentUser?.email || null; },
+
+    // Sprint eines anderen Kontos im selben Browser (localStorage ist nicht
+    // pro Konto): nicht übernehmen, aber auch nicht löschen.
+    _foreign(r) {
+      const me = this._email();
+      return !!(r?.user && me && r.user !== me);
     },
 
     _tick() {
@@ -57,12 +71,8 @@ export function registerHeaderSprint() {
       const s = store();
       const r = s.running;
       if (!r) return;
-      const live = this._liveChars(r.bookId);
-      if (live != null && live !== r.lastChars) {
-        r.lastChars = live;
-        persistRunningSprint(r);
-      }
-      if (sprintProgress(r, r.lastChars, this.now)?.done && !s.saving) this.finish();
+      if (this._foreign(r)) { s.running = null; return; }
+      if (sprintProgress(r, _charsNow(r), this.now)?.done && !s.saving) this.finish();
     },
 
     visible() {
@@ -72,20 +82,24 @@ export function registerHeaderSprint() {
     running() { return store().running; },
     progress() {
       const r = store().running;
-      return r ? sprintProgress(r, r.lastChars, this.now) : null;
+      return r ? sprintProgress(r, _charsNow(r), this.now) : null;
     },
     canStart() {
       return this._liveChars(Alpine.store('nav').selectedBookId) != null;
     },
     otherBook() {
       const r = store().running;
-      return !!r && Alpine.store('nav').selectedBookId !== r.bookId;
+      return !!r && String(Alpine.store('nav').selectedBookId) !== String(r.bookId);
+    },
+    canRetrySave() {
+      const s = store();
+      return !!s.pending && !s.saving && !s.running;
     },
 
     toggle() {
       const s = store();
       s.popoverOpen = !s.popoverOpen;
-      if (s.popoverOpen) s.error = '';
+      if (s.popoverOpen && !s.pending) s.error = '';
     },
     close() { store().popoverOpen = false; },
 
@@ -99,53 +113,73 @@ export function registerHeaderSprint() {
       if (s.mode === 'time' && !(minutes >= 1 && minutes <= SPRINT_MAX_MINUTES)) return;
       if (s.mode === 'chars' && !(goal >= 1 && goal <= SPRINT_MAX_GOAL_CHARS)) return;
       s.result = null;
+      s.pending = null;
       s.error = '';
       s.running = {
-        bookId,
+        bookId: String(bookId),
+        user: this._email(),
         startedAt: new Date().toISOString(),
         plannedSeconds: s.mode === 'time' ? minutes * 60 : null,
         goalChars: s.mode === 'chars' ? goal : null,
         charsStart: chars,
-        lastChars: chars,
+        ownChars: 0,
       };
       persistRunningSprint(s.running);
       s.popoverOpen = false;
     },
 
-    // Beenden (Knopf, Zeitablauf oder Zeichenziel erreicht): Bilanz zeigen und
-    // speichern. Unter einer Minute wird nichts gespeichert.
+    // Beenden (Knopf, Zeitablauf, Zeichenziel oder Obergrenze erreicht): Bilanz
+    // zeigen und speichern. Ende = jetzt, aber nie nach der geplanten Zeit — wer
+    // den Tab während eines 25-Minuten-Sprints schliesst, hat 25 Minuten gesprintet.
+    // Unter einer Minute wird nichts gespeichert.
     async finish() {
       const s = store();
       const r = s.running;
       if (!r || s.saving) return;
-      const live = this._liveChars(r.bookId);
-      const charsEnd = live ?? r.lastChars;
-      const endedAt = new Date();
-      const seconds = Math.round((endedAt.getTime() - Date.parse(r.startedAt)) / 1000);
+      const endMs = sprintEndMs(r, Date.now());
+      const seconds = Math.round((endMs - Date.parse(r.startedAt)) / 1000);
+      const charsEnd = Math.max(0, _charsNow(r));
       s.running = null;
       persistRunningSprint(null);
       s.popoverOpen = true;
-      const result = sprintResult({ seconds, plannedSeconds: r.plannedSeconds, goalChars: r.goalChars, charsStart: r.charsStart, charsEnd });
       if (seconds < SPRINT_MIN_SECONDS) {
         s.result = null;
+        s.pending = null;
         s.error = window.__app.t('sprint.tooShort');
         return;
       }
-      s.result = { ...result, saved: false };
+      s.result = { ...sprintResult({ seconds, plannedSeconds: r.plannedSeconds, goalChars: r.goalChars, charsStart: r.charsStart, charsEnd }), saved: false };
+      s.pending = {
+        book_id: Number(r.bookId), started_at: r.startedAt, ended_at: new Date(endMs).toISOString(),
+        planned_seconds: r.plannedSeconds, goal_chars: r.goalChars,
+        chars_start: r.charsStart, chars_end: charsEnd,
+      };
+      await this._save();
+    },
+
+    // Bilanz bleibt bei einem Fehler stehen; «Erneut speichern» schickt
+    // denselben Sprint (der Server erkennt ihn am Start wieder, kein Doppel).
+    async retrySave() {
+      if (!this.canRetrySave()) return;
+      await this._save();
+    },
+
+    async _save() {
+      const s = store();
+      const body = s.pending;
+      if (!body || s.saving) return;
       s.saving = true;
+      s.error = '';
       try {
         const res = await fetch('/me/sprints', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            book_id: r.bookId, started_at: r.startedAt, ended_at: endedAt.toISOString(),
-            planned_seconds: r.plannedSeconds, goal_chars: r.goalChars,
-            chars_start: r.charsStart, chars_end: Math.max(0, charsEnd),
-          }),
+          body: JSON.stringify(body),
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        s.result = { ...result, saved: true };
+        s.pending = null;
+        if (s.result) s.result = { ...s.result, saved: true };
       } catch (e) {
         console.error('[sprint] speichern', e);
         s.error = window.__app.t('sprint.saveError');
@@ -159,12 +193,14 @@ export function registerHeaderSprint() {
       s.running = null;
       persistRunningSprint(null);
       s.result = null;
+      s.pending = null;
       s.error = '';
     },
 
     newSprint() {
       const s = store();
       s.result = null;
+      s.pending = null;
       s.error = '';
     },
 
@@ -182,8 +218,8 @@ export function registerHeaderSprint() {
       const r = store().running;
       if (!r) return '';
       return r.plannedSeconds
-        ? window.__app.t('sprint.goalTime', { min: Math.round(r.plannedSeconds / 60) })
-        : window.__app.t('sprint.goalChars', { n: this.fmt(r.goalChars) });
+        ? window.__app.tn('sprint.goalTime', Math.round(r.plannedSeconds / 60))
+        : window.__app.tn('sprint.goalChars', r.goalChars);
     },
     buttonTip() {
       if (!store().running) return window.__app.t('sprint.open');

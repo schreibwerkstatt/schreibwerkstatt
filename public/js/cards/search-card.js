@@ -532,16 +532,32 @@ export function registerSearchCard() {
         });
         const j = await r.json().catch(() => ({}));
         if (Alpine.store('nav').selectedBookId !== bookId) return;
+        // Ein Lauf je Buch: den eines anderen (Nachtlauf, Mitautor) kann diese Karte
+        // nicht verfolgen — Hinweis statt Fehler.
+        if (r.status === 409 && j.error_code === 'SUMMARIES_RUNNING') {
+          this.summarizing = false;
+          this.summaryStatus = tRaw('error.SUMMARIES_RUNNING');
+          return;
+        }
         if (!r.ok || !j.jobId) return failed();
         startPoll(this, {
           timerProp: '_summaryPollTimer',
           jobId: j.jobId,
           intervalMs: 1500,
           onProgress: (p) => { this.summaryStatus = `${p.progress || 0}%`; },
-          onDone: () => {
+          onDone: (job) => {
             this.summarizing = false;
             this.summaryStatus = tRaw('search.summaries.done');
-            this.loadIndexStatus();
+            // Der Job hat einen Index-Lauf für die neuen Angaben eingereiht:
+            // ihm folgen, der Stand wird erst nach dessen Ende geladen.
+            const indexJobId = job?.result?.indexJobId;
+            if (indexJobId && !this.indexing) {
+              this.indexing = true;
+              this.indexStatus = tRaw('search.semantic.indexStarting');
+              this._pollIndex(indexJobId);
+            } else {
+              this.loadIndexStatus();
+            }
           },
           onError: failed,
           onNotFound: failed,

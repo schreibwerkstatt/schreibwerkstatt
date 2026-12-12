@@ -104,6 +104,10 @@ export const splitMethods = {
       if (this._stillEditing(pageId)) {
         this._applySaveSuccess(res.head, res.head.html || '', { pageId, applyToEditor: true });
       }
+      // Neuer Abschnitt startet bei 0 (wie jede Abschnitts-Anlage): so zählt
+      // der Schwanz für den Schreibsprint als Zuwachs, der Kopf als Abgang —
+      // eine Teilung bleibt netto null.
+      if (!app.tokEsts?.[res.tail.id]) app.tokEsts = { ...app.tokEsts, [res.tail.id]: { tok: 0, words: 0, chars: 0 } };
       app._syncPageStatsAfterSave?.(res.tail, res.tail.html || '');
       await app.loadPages?.({ fresh: true });
       app.setStatus(t('editor.split.done', { name: res.tail.name || name }), false, 5000);

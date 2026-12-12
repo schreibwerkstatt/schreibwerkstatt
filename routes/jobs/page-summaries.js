@@ -18,7 +18,7 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts, getBookPrompts, jobAbortControllers,
   tps, applyTierAiOverrides, jsonBody, startBookJob,
-  findActiveJobId, createJob, enqueueJob,
+  findActiveBookJobId, createJob, enqueueJob, jobs,
 } = require('./shared');
 const { readSections } = require('./shared/section-reader');
 const summariesDb = require('../../db/page-summaries');
@@ -42,10 +42,13 @@ const SECTION_MAX_CHARS = 80000;
 // max_tokens, lag bei einem einzelnen Abschnitt schon über 1000 Tokens und auf Prod
 // bei zwei langen Abschnitten über 4000. Der Deckel selbst kostet nichts, abgerechnet
 // wird die tatsächliche Ausgabe; er fängt nur eine Endlos-Ausgabe ab. Ein trotzdem
-// abgeschnittener Call verwirft nur seinen Batch (die Abschnitte bleiben Kandidaten
-// für den nächsten Lauf), die übrigen laufen weiter.
+// abgeschnittener Call wird halbiert, bis ein Abschnitt allein geht; der bekommt einen
+// zweiten Versuch mit SINGLE_RETRY_OUT_TOKENS. Bleibt auch der abgeschnitten, schreibt
+// der Job einen Marker (MARKER_MODELS.truncated) — sonst bildete jeder Lauf denselben
+// Call neu und zahlte ihn wieder. Ein neuer Versuch folgt, wenn sich der Text ändert.
 const OUT_TOKENS_PER_SECTION = 300;
 const OUT_THINK_RESERVE = 12000;
+const SINGLE_RETRY_OUT_TOKENS = 2 * OUT_THINK_RESERVE + 4 * OUT_TOKENS_PER_SECTION;
 // Effort je Call (nur Claude, andere Provider ignorieren das Tier): eine Inhaltsangabe
 // gibt wieder, sie urteilt nicht — ohne Vorgabe denkt das Modell auf `high` und füllt
 // damit die Ausgabe. Das Modell bleibt das der Job-Stufe (`light`).
@@ -97,29 +100,42 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
     const throwIfAborted = () => { if (jobAbortControllers.get(jobId)?.signal?.aborted) throw new DOMException('Aborted', 'AbortError'); };
 
     updateJob(jobId, { progress: 2, statusText: 'job.phase.summariesCollect' });
-    const candidates = summariesDb.listSummaryCandidates(bookIdInt);
+    // Stand je Abschnitt VOR dem Lesen: er wird der Stempel der Angabe. Wer während
+    // des Laufs speichert, liegt danach — die Angabe gilt dann als veraltet.
+    const stamps = summariesDb.listSummaryCandidateStamps(bookIdInt);
+    const candidates = [...stamps.keys()];
     if (!candidates.length) {
       completeJob(jobId, { summarized: 0, unchanged: 0, remaining: 0, total: summariesDb.countSummaries(bookIdInt) },
         null, 'keine Kandidaten');
       return;
     }
-    const { sections } = await readSections(bookIdInt, { pageIds: candidates, userEmail, signal });
+    const { sections, missing: unread } = await readSections(bookIdInt, { pageIds: candidates, userEmail, signal });
     throwIfAborted();
+    if (unread.length) {
+      jlog.warn(`Inhaltsangaben: ${unread.length} Abschnitt(e) nicht gelesen — ${unread.slice(0, 10).map(m => `${m.page_id}: ${m.error}`).join('; ')}`);
+    }
 
     const sigs = summariesDb.summarySigs(bookIdInt);
     const todo = [];
     let unchanged = 0, verbatim = 0, removed = 0;
     for (const s of sections) {
       const text = String(s.text || '').trim();
-      if (!text) { if (summariesDb.deleteSummary(s.id)) removed++; continue; }
       const sig = textSig(text);
-      if (sigs.get(s.id) === sig) { summariesDb.touchSummary(s.id, sig); unchanged++; continue; }
+      const stamp = stamps.get(s.id) || null;
+      if (sigs.get(s.id) === sig) { summariesDb.touchSummary(s.id, sig, stamp); unchanged++; continue; }
+      if (!text) {
+        // Leer: Marker statt keiner Zeile — sonst bliebe der Abschnitt jede Nacht fällig.
+        const had = sigs.has(s.id);
+        summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: sig, inhalt: '', model: summariesDb.MARKER_MODELS.empty, sourceUpdatedAt: stamp });
+        if (had) removed++;
+        continue;
+      }
       if (text.length <= VERBATIM_MAX_CHARS) {
-        summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: sig, inhalt: text.replace(/\s+/g, ' '), model: VERBATIM_MODEL });
+        summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: sig, inhalt: text.replace(/\s+/g, ' '), model: VERBATIM_MODEL, sourceUpdatedAt: stamp });
         verbatim++;
         continue;
       }
-      todo.push({ id: s.id, title: s.title, sig, text: text.length > SECTION_MAX_CHARS ? text.slice(0, SECTION_MAX_CHARS) : text });
+      todo.push({ id: s.id, title: s.title, sig, stamp, text: text.length > SECTION_MAX_CHARS ? text.slice(0, SECTION_MAX_CHARS) : text });
     }
 
     // Deckel 0 schaltet nur den Nachtlauf ab — der Knopf soll trotzdem etwas tun.
@@ -128,7 +144,7 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
     const remaining = todo.length - work.length;
     if (remaining > 0) jlog.info(`Inhaltsangaben: ${todo.length} fällig, ${work.length} in diesem Lauf (Deckel ${cap}), ${remaining} im nächsten.`);
 
-    let summarized = 0, missing = 0;
+    let summarized = 0, missing = 0, failed = 0;
     const tok = { in: 0, out: 0, ms: 0 };
     if (work.length) {
       const prompts = await getPrompts(userEmail);
@@ -139,58 +155,101 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
       const model = applyTierAiOverrides(jobId, 'page-summaries', provider, jlog) || provider;
       const buchtyp = getBookSettings(bookIdInt, userEmail)?.buchtyp || null;
 
-      const batches = batchSections(work);
-      for (let bi = 0; bi < batches.length; bi++) {
+      // Ein Call über `sections`. Abgeschnitten → halbieren bis zum Einzelabschnitt,
+      // der einen Versuch mit SINGLE_RETRY_OUT_TOKENS bekommt; danach Marker.
+      const summarize = async (sections, { fromPct, toPct, boost = false }) => {
         throwIfAborted();
-        const batch = batches[bi].map((s, i) => ({ ...s, nr: i + 1 }));
-        const fromPct = 5 + Math.round((bi / batches.length) * 90);
-        const toPct = 5 + Math.round(((bi + 1) / batches.length) * 90);
-        updateJob(jobId, {
-          progress: fromPct, statusText: 'job.phase.summariesBatch',
-          statusParams: { current: bi + 1, total: batches.length },
-        });
+        const batch = sections.map((s, i) => ({ ...s, nr: i + 1 }));
+        const maxOut = boost ? SINGLE_RETRY_OUT_TOKENS : batch.length * OUT_TOKENS_PER_SECTION + OUT_THINK_RESERVE;
         let result;
         try {
           result = await aiCall(jobId, tok,
             buildInhaltsangabePrompt(batch, { buchtyp }),
             SYSTEM_INHALTSANGABE_BLOCKS, fromPct, toPct, batch.length * 400, 0.2,
-            batch.length * OUT_TOKENS_PER_SECTION + OUT_THINK_RESERVE, provider, SCHEMA_INHALTSANGABE,
+            maxOut, provider, SCHEMA_INHALTSANGABE,
             SUMMARY_TIER,
           );
         } catch (e) {
           if (e.message !== 'job.error.aiTruncated') throw e;
           const p = e.i18nParams || {};
-          jlog.warn(`Inhaltsangaben: Batch ${bi + 1}/${batches.length} abgeschnitten (max=${p.max}, out=${p.tokOut}) — ${batch.length} Abschnitt(e) [${batch.map(s => s.id).join(', ')}] folgen im nächsten Lauf.`);
-          missing += batch.length;
-          continue;
+          const ids = batch.map(s => s.id).join(', ');
+          if (batch.length > 1) {
+            jlog.warn(`Inhaltsangaben: Call über ${batch.length} Abschnitte [${ids}] abgeschnitten (max=${p.max}, out=${p.tokOut}) — halbiert.`);
+            const mid = Math.ceil(sections.length / 2);
+            await summarize(sections.slice(0, mid), { fromPct, toPct });
+            await summarize(sections.slice(mid), { fromPct, toPct });
+            return;
+          }
+          // Zweiter Versuch nur, wenn er mehr Platz bekommt: kappte der Provider-Deckel
+          // schon den ersten Call (max < angefragt), wäre er ein identischer Call.
+          if (!boost && Number(p.max) >= maxOut) {
+            jlog.warn(`Inhaltsangaben: Abschnitt ${ids} abgeschnitten (max=${p.max}, out=${p.tokOut}) — zweiter Versuch mit ${SINGLE_RETRY_OUT_TOKENS} Tokens.`);
+            await summarize(sections, { fromPct, toPct, boost: true });
+            return;
+          }
+          jlog.warn(`Inhaltsangaben: Abschnitt ${ids} auch mit ${p.max} Tokens abgeschnitten — Marker, neuer Versuch erst nach einer Textänderung.`);
+          const s = batch[0];
+          summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: s.sig, inhalt: '', model: summariesDb.MARKER_MODELS.truncated, sourceUpdatedAt: s.stamp });
+          failed++;
+          return;
         }
         const angaben = parseAngaben(result, batch);
         if (!angaben.size) throw i18nError('job.error.summariesInvalid');
         for (const s of batch) {
           const inhalt = angaben.get(s.nr);
           if (!inhalt) { missing++; continue; }
-          if (summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: s.sig, inhalt, model })) summarized++;
+          if (summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: s.sig, inhalt, model, sourceUpdatedAt: s.stamp })) summarized++;
         }
+      };
+
+      const batches = batchSections(work);
+      for (let bi = 0; bi < batches.length; bi++) {
+        const fromPct = 5 + Math.round((bi / batches.length) * 90);
+        const toPct = 5 + Math.round(((bi + 1) / batches.length) * 90);
+        updateJob(jobId, {
+          progress: fromPct, statusText: 'job.phase.summariesBatch',
+          statusParams: { current: bi + 1, total: batches.length },
+        });
+        await summarize(batches[bi], { fromPct, toPct });
       }
-      if (missing) jlog.warn(`Inhaltsangaben: ${missing} Abschnitt(e) ohne Angabe (fehlend oder abgeschnitten) — folgen im nächsten Lauf.`);
+      if (missing) jlog.warn(`Inhaltsangaben: ${missing} Abschnitt(e) ohne Angabe in der Antwort — folgen im nächsten Lauf.`);
     }
 
     // Neue Angaben in den Bedeutungs-Index (Kind `summary`). Lazy: embed-index
     // zieht die halbe Job-Infrastruktur, die dieses Modul sonst nicht braucht.
-    if (summarized + verbatim + removed > 0) {
-      try { require('./embed-index').enqueueEmbedIndexJob(bookIdInt); }
+    // Die Job-ID geht ins Ergebnis: die Such-Karte folgt dem Lauf und lädt den
+    // Index-Stand erst danach — sonst zählte sie die frischen Angaben als
+    // «seither geändert», bis jemand die Karte neu öffnet.
+    let indexJobId = null;
+    if (summarized + verbatim + removed + failed > 0) {
+      try { indexJobId = require('./embed-index').enqueueEmbedIndexJob(bookIdInt); }
       catch (e) { jlog.warn(`Index-Lauf nach Inhaltsangaben nicht eingereiht: ${e.message}`); }
     }
 
     completeJob(jobId, {
-      summarized: summarized + verbatim, unchanged, remaining: remaining + missing, removed,
-      total: summariesDb.countSummaries(bookIdInt), tokensIn: tok.in, tokensOut: tok.out,
+      summarized: summarized + verbatim, unchanged, remaining: remaining + missing, removed, failed,
+      total: summariesDb.countSummaries(bookIdInt), tokensIn: tok.in, tokensOut: tok.out, indexJobId,
     }, work.length ? tps(tok) : null,
-    `${summarized} zusammengefasst, ${verbatim} wörtlich, ${unchanged} unverändert, ${remaining + missing} offen`);
+    `${summarized} zusammengefasst, ${verbatim} wörtlich, ${unchanged} unverändert, ${failed} abgeschnitten, ${remaining + missing} offen`);
   } catch (e) {
     if (e.name !== 'AbortError') jlog.error(`Fehler: ${e.message}`, { stack: e.stack });
     failJob(jobId, e);
   }
+}
+
+// Ein Lauf je Buch, egal wer ihn startete: die Angaben hängen am Buch, ein zweiter
+// Lauf daneben arbeitete dieselben Abschnitte ab und zahlte doppelt.
+function activeSummariesJobId(bookId) {
+  return findActiveBookJobId('page-summaries', bookId);
+}
+
+/** Vorbedingung des Knopfs: läuft für das Buch schon der Lauf eines anderen Users
+ *  (Nachtlauf als Owner, ein anderer Lektor) → 409. Den eigenen Lauf findet die
+ *  Dedup von startBookJob und hängt sich an. */
+function summariesRunningPrecheck(bookId, userEmail) {
+  const id = activeSummariesJobId(bookId);
+  if (!id) return null;
+  return jobs.get(id)?.userEmail === (userEmail || null) ? null : { status: 409, error_code: 'SUMMARIES_RUNNING' };
 }
 
 // Nacht-Cron: je Buch mit fälligen Abschnitten einen Lauf als Buch-Owner (Kosten
@@ -206,7 +265,7 @@ async function summarizeAllBooks() {
   for (const { id: bookId } of books) {
     const owner = getOwnerEmail(bookId);
     if (!owner) continue;
-    if (findActiveJobId('page-summaries', String(bookId), owner)) { running++; continue; }
+    if (activeSummariesJobId(bookId)) { running++; continue; }
     if (!summariesDb.listSummaryCandidates(bookId).length) { current++; continue; }
     const jobId = createJob('page-summaries', bookId, owner, 'job.label.pageSummaries', null, String(bookId));
     enqueueJob(jobId, () => runPageSummariesJob(jobId, bookId, owner));
@@ -218,10 +277,12 @@ async function summarizeAllBooks() {
 
 pageSummariesRouter.post('/page-summaries', jsonBody, (req, res) => startBookJob(req, res, {
   type: 'page-summaries', minRole: 'lektor', label: 'job.label.pageSummaries',
+  precheck: summariesRunningPrecheck,
   run: (jobId, { bookId, userEmail }) => runPageSummariesJob(jobId, bookId, userEmail, { manual: true }),
 }));
 
 module.exports = {
   pageSummariesRouter, runPageSummariesJob, summarizeAllBooks,
+  activeSummariesJobId, summariesRunningPrecheck,
   batchSections, parseAngaben, textSig,
 };

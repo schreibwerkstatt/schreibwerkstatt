@@ -59,6 +59,15 @@
 }
 a.public-brand-link:hover .public-hero-brand { color: var(--color-text); }
 
+/* Untertitel der Marke: sagt, was die App ist — «Schreibwerkstatt» allein
+   klingt nach Schreibkurs. */
+.public-hero-tagline {
+  margin: 0 auto var(--space-md);
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  text-wrap: balance;
+}
+
 .public-header .public-hero-title {
   max-width: 26ch;
   margin: 0 auto var(--space-sm);

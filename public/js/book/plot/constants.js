@@ -1,5 +1,7 @@
 // Geteilte Konstanten der Plot-Werkstatt — von mehreren Sub-Modulen konsumiert.
 
+import { sameFeedbackTarget } from '../../utils/semantic-feedback-target.js';
+
 // Status = binäre Realisierungsachse (Idee ↔ eingearbeitet). „Verworfen" ist ein
 // eigenes Flag (beat.verworfen 0/1), keine Status-Stufe.
 export const STATUSES = ['geplant', 'im_buch'];
@@ -72,6 +74,30 @@ export function classifyBeatAnchor(status, occCount, verworfen, anchored = true,
   }
   if (status === 'geplant') return has ? 'promote' : 'none';
   return 'none';
+}
+
+// Pure: 👍 auf eine vom Lernmodell ausgeblendete Fundstelle (`occ_hidden`) — der
+// Server hat sie auf hidden = 0 gesetzt; hier wandert sie in die Belege. Liefert
+// die neuen Anker-Felder des Beats oder null (Fundstelle nicht in der Liste).
+// Belege in Server-Ordnung: Rerank absteigend, dann Cosinus.
+export function promoteHiddenBeatOcc(beat, feedback) {
+  const hidden = beat?.occ_hidden || [];
+  const ix = hidden.findIndex(o => sameFeedbackTarget(o.feedback, feedback));
+  if (ix < 0) return null;
+  const occ = { ...hidden[ix], feedback: { ...hidden[ix].feedback, label: 1 } };
+  const rank = o => [o.rerank ?? -Infinity, o.score ?? -Infinity];
+  const top = [...(beat.occ_top || []), occ].sort((a, b) => {
+    const [ra, sa] = rank(a), [rb, sb] = rank(b);
+    return rb - ra || sb - sa;
+  });
+  const best = beat.occ_best_rerank;
+  return {
+    occ_top: top,
+    occ_count: (beat.occ_count || 0) + 1,
+    occ_best_rerank: occ.rerank != null && (best == null || occ.rerank > best) ? occ.rerank : (best ?? null),
+    occ_hidden: hidden.filter((_, i) => i !== ix),
+    occ_hidden_count: Math.max(0, (beat.occ_hidden_count || hidden.length) - 1),
+  };
 }
 
 // Ist der Verankerungs-Index dieses Buchs bekannt (mindestens ein Anchor-Lauf)?

@@ -112,7 +112,7 @@
                 class="icon-btn icon-btn--ghost hover-reveal idee-done-btn"
                 x-show="statuses().includes('erledigt')"
                 @click="setIdeeStatus(idee, 'erledigt')"
-                :disabled="busy"
+                :disabled="busy || statusPendingIds.includes(idee.id)"
                 :data-tip="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"
                 :aria-label="$app.t('ideen.setStatus', { status: statusLabel('erledigt') })"><svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg></button>
               <button type="button"

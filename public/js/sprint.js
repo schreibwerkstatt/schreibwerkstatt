@@ -1,16 +1,47 @@
 // Schreibsprint: reine Rechnung (Fortschritt, Bilanz, Statistik). Konsumenten:
 //   - Header-Sprint (cards/header-sprint.js): laufender Sprint + Bilanz
 //   - Meine Statistik (cards/my-stats-trends-methods.js): Kachel «Sprints»
-// Zeichen sind die Live-Summe des Buchs (utils/format.js#completeLiveBookStats),
-// dieselbe Quelle wie der Heute-Ring — sie steigt mit jedem Speichern, nicht je
-// Taste. Netto: Löschen zählt als Minus (wie die Tagesbilanz), das Ziel misst
-// daran. Doku: docs/my-stats.md#sprints.
+// Zeichen: Startwert ist die Live-Summe des Buchs (utils/format.js#
+// completeLiveBookStats); gezählt wird danach nur, was die eigenen Saves im
+// Sprint-Buch ändern (`ownChars`, aus book/tree/stats.js#_syncPageStatsAfterSave)
+// — Text von Mitautoren oder anderen Geräten zählt nicht. Netto: Löschen im
+// Text zählt als Minus, das Ziel misst daran. Doku: docs/my-stats.md#sprints.
 
 export const SPRINT_MIN_SECONDS = 60;
 export const SPRINT_TIME_PRESETS = [15, 25, 45];          // Minuten
 export const SPRINT_CHAR_PRESETS = [500, 1000, 2000];     // Zeichen
 export const SPRINT_MAX_MINUTES = 240;
 export const SPRINT_MAX_GOAL_CHARS = 1000000;
+// Längster speicherbarer Sprint; deckt sich mit routes/usersettings/sprints.js#MAX_SECONDS.
+export const SPRINT_MAX_SECONDS = 12 * 3600;
+
+/** localStorage-Wert → laufender Sprint oder null. Die Buch-ID ist ein String
+ *  wie nav.selectedBookId (Zahl aus Altständen wird normalisiert). */
+export function parseStoredSprint(raw) {
+  if (!raw) return null;
+  let s;
+  try { s = JSON.parse(raw); } catch { return null; }
+  if (!s || typeof s !== 'object') return null;
+  const bookId = s.bookId == null ? '' : String(s.bookId);
+  if (!/^\d+$/.test(bookId) || !Number.isFinite(Date.parse(s.startedAt)) || !Number.isFinite(s.charsStart)) return null;
+  return { ...s, bookId, ownChars: Number.isFinite(s.ownChars) ? s.ownChars : 0 };
+}
+
+/** Ende eines Sprints in ms: jetzt, aber nie nach der geplanten Zeit (Tab zu,
+ *  Hintergrund-Tab gedrosselt) und nie nach der Obergrenze. */
+export function sprintEndMs(sprint, nowMs = Date.now()) {
+  const startMs = Date.parse(sprint.startedAt);
+  const limit = sprint.plannedSeconds || SPRINT_MAX_SECONDS;
+  return Math.max(startMs, Math.min(nowMs, startMs + limit * 1000));
+}
+
+/** Eigener Save im Buch `bookId` mit Zeichen-Delta → neuer laufender Sprint,
+ *  oder null, wenn er den Sprint nicht betrifft. */
+export function addSprintChars(running, bookId, delta) {
+  if (!running || !delta || !Number.isFinite(delta)) return null;
+  if (String(bookId) !== String(running.bookId)) return null;
+  return { ...running, ownChars: (Number(running.ownChars) || 0) + delta };
+}
 
 /** Laufender Sprint → Anzeige-Werte.
  *  sprint: { startedAt (ISO), plannedSeconds|null, goalChars|null, charsStart }
@@ -27,6 +58,7 @@ export function sprintProgress(sprint, liveChars, nowMs = Date.now()) {
     ? Math.max(0, Math.min(100, Math.round((chars / sprint.goalChars) * 100))) : null;
   const timeUp = planned != null && remaining === 0;
   const goalReached = sprint.goalChars != null && chars != null && chars >= sprint.goalChars;
+  const overMax = elapsed >= SPRINT_MAX_SECONDS;
   return {
     elapsed,
     remaining,
@@ -34,7 +66,7 @@ export function sprintProgress(sprint, liveChars, nowMs = Date.now()) {
     pct: charsPct ?? timePct ?? 0,
     timeUp,
     goalReached,
-    done: timeUp || (planned == null && goalReached),
+    done: timeUp || overMax || (planned == null && goalReached),
   };
 }
 

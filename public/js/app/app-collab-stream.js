@@ -52,6 +52,7 @@ export const KIND_CARDS = {
   weltfakten: ['weltfakten'],
   quellen: ['sources'],
   fassungen: ['snapshots'],
+  submissions: ['submissions'],
   chat: [],
 };
 const ALL_KINDS = Object.keys(KIND_CARDS);

@@ -98,9 +98,10 @@ export function registerSubmissionsCard() {
 
     subRows() {
       const locale = window.Alpine.store('shell').uiLocale;
-      return this._memo('rows', [this.submissions, locale], () => {
+      // Der Tag gehört in die Deps: über Mitternacht offen wird «nachfassen» fällig.
+      const today = this._today();
+      return this._memo('rows', [this.submissions, locale, today], () => {
         const app = window.__app;
-        const today = this._today();
         return this.submissions.map(s => ({
           ...s,
           _kindLabel: app.t('submissions.kind.' + s.kind),
@@ -114,7 +115,8 @@ export function registerSubmissionsCard() {
     },
 
     subCounts() {
-      return this._memo('counts', [this.submissions], () => submissionCounts(this.submissions, this._today()));
+      const today = this._today();
+      return this._memo('counts', [this.submissions, today], () => submissionCounts(this.submissions, today));
     },
 
     subCountsLine() {

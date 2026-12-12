@@ -88,6 +88,12 @@ function setSubmissionSnapshot(bookId, id, snapshotId) {
     .run(snapshotId, bookId, id);
 }
 
+/** `fn` in einer Transaktion: Einreichung anlegen/ändern und ihre Fassung
+ *  einfrieren gelingen zusammen oder gar nicht. */
+function inSubmissionTransaction(fn) {
+  return db.transaction(fn)();
+}
+
 function deleteSubmission(bookId, id) {
   return db.prepare('DELETE FROM book_submissions WHERE book_id = ? AND id = ?').run(bookId, id).changes > 0;
 }
@@ -95,4 +101,5 @@ function deleteSubmission(bookId, id) {
 module.exports = {
   KINDS, STATUSES, MATERIALS, CLOSED_STATUSES,
   listSubmissions, getSubmission, createSubmission, updateSubmission, setSubmissionSnapshot, deleteSubmission,
+  inSubmissionTransaction,
 };

@@ -33,6 +33,33 @@ const PAGE_FORMAT_INHALT = '[page_id, page_name, words, inhalt] (inhalt null = n
 const STALE_MARK = '(veraltet) ';
 const RUECKBLICK_MAX = 24;
 const RUECKBLICK_TEXT_CHARS = 1500;
+// Platz für paging_hint im Kopf; untere Grenze eines geteilten Eintrags.
+const PAGING_HINT_CHARS = 120;
+const ENTRY_MIN_CHARS = 600;
+
+/** Einträge über `maxChars` (JSON) in Stücke mit mindestens einem Abschnitt teilen;
+ *  Folgestücke tragen nur Kapitel-Kennung + `continued: true`. Pure. */
+function _splitLargeEntries(entries, maxChars) {
+  const out = [];
+  for (const e of entries) {
+    if (e.pages.length < 2 || JSON.stringify(e).length <= maxChars) { out.push(e); continue; }
+    const tail = { chapter_id: e.chapter_id, ...(e.chapter_name != null ? { chapter_name: e.chapter_name } : {}), depth: e.depth, continued: true };
+    let cur = { ...e, pages: [] };
+    let size = JSON.stringify(cur).length;
+    for (const p of e.pages) {
+      const len = JSON.stringify(p).length + 1;
+      if (cur.pages.length && size + len > maxChars) {
+        out.push(cur);
+        cur = { ...tail, pages: [] };
+        size = JSON.stringify(cur).length;
+      }
+      cur.pages.push(p);
+      size += len;
+    }
+    out.push(cur);
+  }
+  return out;
+}
 
 /** Kapitel-ID + alle Unterkapitel (aus der Gliederung). */
 function _subtreeIds(outline, rootId) {
@@ -134,14 +161,12 @@ async function tool_list_chapters(input, ctx) {
   }
   // Zeitraum: Kapitel ohne Abschnitt im Bereich sind Rauschen — ein Tagebuch hat
   // hunderte Monats-Kapitel.
-  const entries = zf ? allChapters.filter(c => c.pages.length) : allChapters;
+  const chapterEntries = zf ? allChapters.filter(c => c.pages.length) : allChapters;
 
   const filtered = subtree || zf;
   const offset = clampInt(input?.offset, 0, 0);
-  const limit  = clampInt(input?.limit, 0, 0) || entries.length; // 0/fehlend = alle
   const head = {
     total_chapters: totalChapters,
-    ...(entries.length !== totalChapters ? { total_entries: entries.length } : {}),
     total_pages:    pageRows.length,
     total_words:    totalWords,
     ...(filtered ? { pages_in_scope: shownPages } : {}),
@@ -157,6 +182,15 @@ async function tool_list_chapters(input, ctx) {
   }
 
   const cap = resultCapFor(ctx);
+  // Ein Eintrag, der allein nicht in den Deckel passt (ein Kapitel mit hunderten
+  // Abschnitten samt Inhaltsangaben), wird in Folge-Einträge (`continued`) geteilt —
+  // so blättert next_offset auch innerhalb des Kapitels, statt dass die Kürzung die
+  // Angaben anschneidet. Die Teilung hängt nur an Deckel und Kopf, nicht am offset:
+  // jeder Folgeaufruf sieht dieselben Einträge.
+  const headChars = JSON.stringify({ ...head, total_entries: 0, offset: 0, next_offset: 0 }).length + PAGING_HINT_CHARS;
+  const entries = _splitLargeEntries(chapterEntries, Math.max(ENTRY_MIN_CHARS, cap - headChars));
+  if (entries.length !== totalChapters) head.total_entries = entries.length;
+  const limit  = clampInt(input?.limit, 0, 0) || entries.length; // 0/fehlend = alle
   let shown = entries.slice(offset, offset + limit);
   const build = (list) => ({
     ...head,

@@ -66,10 +66,18 @@ test('Request-Body: Leerstrings → null, Unterlagen in Katalog-Reihenfolge, kei
   assert.equal(submissionBody({ ...body, status: 'geplant', freeze: true }).freeze, false);
 });
 
-test('Entwurf aus bestehender Einreichung bietet Einfrieren nur ohne Fassung an', () => {
-  const base = { recipient: 'X', kind: 'verlag', status: 'gesendet', materials: ['expose'] };
-  assert.equal(draftFromSubmission({ ...base, snapshot_id: null }).freeze, true);
-  assert.equal(draftFromSubmission({ ...base, snapshot_id: 7 }).freeze, false);
+test('Entwurf aus bestehender Einreichung friert nur beim Wechsel weg von «geplant» ein', () => {
+  const base = { recipient: 'X', kind: 'verlag', materials: ['expose'] };
+  // Geplant, noch ohne Fassung: wer sie jetzt auf «gesendet» stellt, schickt den heutigen Text.
+  const planned = draftFromSubmission({ ...base, status: 'geplant', snapshot_id: null });
+  assert.equal(planned.freeze, true);
+  assert.equal(submissionBody({ ...planned, status: 'gesendet' }).freeze, true);
+  assert.equal(submissionBody(planned).freeze, false, 'bleibt geplant: nichts einfrieren');
+  // Längst gesendet, ohne Fassung: eine Status-Änderung friert NICHT still den heutigen Text ein.
+  const sent = draftFromSubmission({ ...base, status: 'gesendet', snapshot_id: null });
+  assert.equal(sent.freeze, false);
+  assert.equal(submissionBody({ ...sent, status: 'absage' }).freeze, false);
+  assert.equal(draftFromSubmission({ ...base, status: 'geplant', snapshot_id: 7 }).freeze, false);
 });
 
 test('Kopfzahlen und Plaketten', () => {

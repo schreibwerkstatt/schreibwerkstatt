@@ -3,6 +3,7 @@ import { htmlToPlainText } from '../../html-text.js';
 import { EVT } from '../../events.js';
 import { sameStructureTitle } from '../../structure-title.js';
 import { isChapterItem } from './chapter-items.js';
+import { noteOwnSprintChars } from '../../cards/sprint-store.js';
 
 // Seiten-Status (Lektorat-Aktualität), Tooltip-Zeilen, Page-Stats-Sync nach Save
 // und Kapitel-Stat-Aggregation. `this` = die Alpine-Komponente (tree-Methoden
@@ -140,6 +141,13 @@ export const treeStatsMethods = {
       words,
       chars: normalized.length,
     };
+    // Schreibsprint im Header: nur eigene Saves zählen. Delta gegen den zuletzt
+    // bekannten Stand des Abschnitts; ohne bekannten Stand (Buch lädt noch)
+    // nicht raten — sonst zählte der ganze Abschnitt als neu geschrieben.
+    const prev = this.tokEsts?.[page.id];
+    if (prev && Number.isFinite(Number(prev.chars))) {
+      noteOwnSprintChars(this.$store?.nav?.selectedBookId, stat.chars - Number(prev.chars));
+    }
     this.tokEsts = { ...this.tokEsts, [page.id]: stat };
     // Offline angelegt (temporäre ID, repo/structure-queue.js): der Server kennt
     // den Abschnitt noch nicht.

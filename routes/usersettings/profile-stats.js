@@ -19,16 +19,26 @@ const { listSprints } = require('../../db/writing-sprints');
  *  book_settings.exclude_from_stats=1 (z.B. Testbuecher). Basis fuer beide
  *  Profile-Stats-Routen. */
 function ownedBooksForStats(email) {
-  const owned = listBookIdsForUser(email)
+  return _withoutExcluded(listBookIdsForUser(email)
     .filter(r => r.role === 'owner')
-    .map(r => r.book_id);
-  if (!owned.length) return owned;
-  const ph = owned.map(() => '?').join(',');
+    .map(r => r.book_id));
+}
+
+/** Alle Bücher, auf die das Konto Zugriff hat (jede Rolle), ohne
+ *  exclude_from_stats. Für Daten, die ohnehin pro Konto gefiltert sind
+ *  (Schreibsprints): eine Mitautorin sprintet auch in fremden Büchern. */
+function accessibleBooksForStats(email) {
+  return _withoutExcluded(listBookIdsForUser(email).map(r => r.book_id));
+}
+
+function _withoutExcluded(ids) {
+  if (!ids.length) return ids;
+  const ph = ids.map(() => '?').join(',');
   const excluded = new Set(
     db.prepare(`SELECT book_id FROM book_settings WHERE exclude_from_stats = 1 AND book_id IN (${ph})`)
-      .all(...owned).map(r => r.book_id)
+      .all(...ids).map(r => r.book_id)
   );
-  return owned.filter(id => !excluded.has(id));
+  return ids.filter(id => !excluded.has(id));
 }
 
 function register(router) {
@@ -230,7 +240,17 @@ function register(router) {
   router.get('/profile-stats-history', (req, res) => {
     const email = sessionEmail(req);
     const owned = ownedBooksForStats(email);
-    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], sprints: [], languages: {} });
+    let sprints;
+    try {
+      // Schreibsprints aus dem Header (db/writing-sprints.js): Kachel «Sprints».
+      // Über alle Bücher des Kontos, nicht nur die eigenen — die Zeilen sind
+      // per user_email ohnehin nur die eigenen Sprints.
+      sprints = listSprints(email, accessibleBooksForStats(email));
+    } catch (e) {
+      logger.error('[me/profile-stats-history] DB-Fehler (Sprints): ' + e.message, { user: email });
+      return res.status(500).json({ error_code: 'DB_ERROR' });
+    }
+    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], sprints, languages: {} });
     try {
       const ph = owned.map(() => '?').join(',');
       const history = db.prepare(`
@@ -271,8 +291,6 @@ function register(router) {
         languages[r.book_id] = styleLanguage(r.language);
       }
       for (const id of owned) if (!languages[id]) languages[id] = styleLanguage(null);
-      // Schreibsprints aus dem Header (db/writing-sprints.js): Kachel «Sprints».
-      const sprints = listSprints(email, owned);
       res.json({ history, writing, lektorat, sessions, sprints, languages });
     } catch (e) {
       logger.error('[me/profile-stats-history] DB-Fehler: ' + e.message, { user: email });

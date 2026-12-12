@@ -81,6 +81,13 @@ export function editedErsatz(v) {
   return d === String(v.ersatz || '').trim() ? null : d;
 }
 
+/** Textfeld des Vorschlags zu, Entwurf weg — nach dem Übernehmen (sonst ginge
+ *  es nach «Rückgängig» ungefragt wieder auf). */
+export function closeErsatzEdit(v) {
+  v._editing = false;
+  v._draft = null;
+}
+
 /** Nach dem Übernehmen eines bearbeiteten Ersatzes: der eingesetzte Text wird
  *  `ersatz`, der KI-Text bleibt als `ersatz_ki`; abgeleitete Felder neu rechnen. */
 export function markErsatzEdited(v, text) {
@@ -88,11 +95,10 @@ export function markErsatzEdited(v, text) {
   v.ersatz = text;
   v._diff = undefined;
   v._rich = undefined;
-  v._editing = false;
-  v._draft = null;
+  closeErsatzEdit(v);
 }
 
-const _isOpen = v =>!v._applied && !v._discarded && !v._stale && !v._notFound && !v._ambiguous;
+const _isOpen = v => !v._applied && !v._discarded && !v._stale && !v._notFound && !v._ambiguous;
 
 export const pageChatApplyMethods = {
 
@@ -249,6 +255,7 @@ export const pageChatApplyMethods = {
         // Vorschlags (Rückgängig, Markierung und Verlaufsnotiz suchen ihn), der
         // KI-Text bleibt als `ersatz_ki` daneben stehen.
         if (item.edited) markErsatzEdited(item.v, item.to);
+        else closeErsatzEdit(item.v);
         // Der Text ist ersetzt — scheitert nur das Status-Speichern, bleibt die
         // Übernahme stehen, aber der User erfährt, dass der Vermerk fehlt.
         const body = item.edited ? { applied: true, ersatz: item.to } : { applied: true };
@@ -386,6 +393,9 @@ export const pageChatApplyMethods = {
       if (on) v.status = 'discarded'; else delete v.status;
     };
     setDiscarded(discard);
+    // Textfeld zu (der Bearbeiten-Knopf fehlt am verworfenen Vorschlag); der
+    // Entwurf bleibt für «Wieder öffnen» stehen.
+    if (discard) v._editing = false;
     v._error = null;
     this._refreshVorschlagStates();
     const ok = await this._patchChatVorschlag(msg.id, vIdx, 'status', { status: discard ? 'discarded' : null });

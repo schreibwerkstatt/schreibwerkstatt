@@ -44,6 +44,9 @@ beide **ein** Ort, siehe „Einabschnitts-Kapitel" in § 2):
 **Abhaken in der Ideen-Karte mit einem Klick:** jede offene Idee trägt neben dem
 ⋯-Knopf einen Haken (Hover-Reveal, auf Touch immer sichtbar), der die Stufe über
 `setIdeeStatus(idee, 'erledigt')` setzt — derselbe Schreibpfad wie der Menüeintrag.
+Die Stufe steht sofort (optimistisch); gesperrt ist nur die Idee mit laufendem
+Request (`statusPendingIds`), nicht die Karte. Scheitert das Speichern, kehrt die
+Idee in ihre alte Stufe zurück und die Karte zeigt den Fehler.
 **Why:** die Karte dient auf Prod als Szenenplan, abgehakt wird in Schüben (bis 15
 Ideen in zwei Minuten), und ⋯ → «Erledigt» kostete dafür jedes Mal zwei Klicks.
 

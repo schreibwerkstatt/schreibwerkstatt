@@ -62,8 +62,12 @@ export function draftFromSubmission(s) {
     follow_up_on: s.follow_up_on || '',
     response_on: s.response_on || '',
     notes: s.notes || '',
-    // Eine schon eingefrorene Fassung bleibt; sonst bietet das Formular es an.
-    freeze: !s.snapshot_id,
+    // Eingefroren wird nur der Text, der gerade hinausgeht: eine geplante
+    // Einreichung ohne Fassung, die jetzt auf «gesendet» o. ä. wechselt
+    // (submissionBody sendet `freeze` nur ohne «geplant»). Eine längst gesendete
+    // Einreichung ohne Fassung bekäme sonst still den heutigen Text — der Haken
+    // im Formular bleibt für den bewussten Fall.
+    freeze: s.status === 'geplant' && !s.snapshot_id,
   };
 }
 

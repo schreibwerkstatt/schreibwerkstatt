@@ -57,4 +57,5 @@ module.exports = {
   listBeatsForAnchor: anchor.listBeatsForAnchor, anchorFigureScope: anchor.anchorFigureScope, replaceBeatOccurrences: anchor.replaceBeatOccurrences,
   beatOccurrenceMap: anchor.beatOccurrenceMap, beatOccurrenceEntry: anchor.beatOccurrenceEntry,
   beatAnchorStale: anchor.beatAnchorStale, beatAnchorLastRun: anchor.beatAnchorLastRun,
+  unhideLearnedBeatOccurrences: anchor.unhideLearnedBeatOccurrences,
 };

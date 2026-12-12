@@ -61,3 +61,63 @@ test('Suchkarte: Inhaltsangaben erstellen startet den Job', async ({ page }) => 
   await expect(btn).toBeHidden();
   await expect(page.locator('#search-card')).toContainText(/Inhaltsangaben: 3\/3|Summaries: 3\/3/);
 });
+
+// Der Job reiht nach den Angaben selbst einen Index-Lauf ein (result.indexJobId).
+// Die Karte folgt ihm und lädt den Index-Stand erst danach — lud sie ihn schon
+// am Ende der Inhaltsangaben, zählte sie die frischen Angaben als «seither
+// geändert» und blieb auf dieser Zahl stehen.
+test('Suchkarte: nach Inhaltsangaben folgt sie dem Index-Lauf', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+
+  let summariesDone = false;
+  let indexDone = false;
+  await page.route('**/search/semantic/status*', (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({
+      enabled: true, indexed: true, lastIndexedAt: '2026-02-01T00:00:00.000Z',
+      staleCount: summariesDone && !indexDone ? 34 : 0,
+      byKind: [{ kind: 'page', chunks: 12 }],
+      summaries: { total: 3, done: summariesDone ? 3 : 1, pending: summariesDone ? 0 : 2 },
+    }),
+  }));
+  await page.route('**/jobs/active*', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ jobId: null }),
+  }));
+  await page.route('**/jobs/page-summaries', (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify({ jobId: 'sum-job-2' }),
+  }));
+  await page.route('**/jobs/sum-job-2', (route) => {
+    summariesDone = true;
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'sum-job-2', type: 'page-summaries', status: 'done', progress: 100, bookId,
+        result: { summarized: 2, indexJobId: 'idx-job-2' },
+      }),
+    });
+  });
+  let indexPolls = 0;
+  await page.route('**/jobs/idx-job-2', (route) => {
+    indexPolls++;
+    const done = indexPolls >= 2;
+    if (done) indexDone = true;
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ id: 'idx-job-2', type: 'embed-index', status: done ? 'done' : 'running', progress: done ? 100 : 50, bookId }),
+    });
+  });
+
+  await page.evaluate(() => {
+    window.Alpine.store('config').semanticSearchEnabled = true;
+    window.__app.toggleSearchCard();
+  });
+  await page.locator('#search-card .search-mode-row button').nth(1).click();
+  await page.locator('#search-card .search-index-btn').filter({ hasText: /Inhaltsangaben erstellen|Create summaries/ }).click();
+
+  await expect.poll(() => indexDone, { timeout: 30000 }).toBe(true);
+  const info = page.locator('#search-card .search-index-info');
+  await expect(info).toContainText(/Inhaltsangaben: 3\/3|Summaries: 3\/3/);
+  // Der Stale-Hinweis bleibt im DOM (x-show), nur unsichtbar.
+  await expect(info.locator('.search-index-flag').filter({ hasText: /seither geändert|changed since/ })).toBeHidden();
+});

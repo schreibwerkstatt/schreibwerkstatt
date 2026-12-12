@@ -337,6 +337,7 @@ export {
 } from './prompts/chat.js';
 
 export { SCHEMA_CHAT, historyTrimNote, formatPageChange, buildPageChatBookContext, normalizeTitle, pageChatFigurenNachtrag } from './prompts/page-chat.js';
+export { buildPendingTurn } from './prompts/chat-pending-turn.js';
 
 // Buch-Chat-only: Gliederungs-Block (klassisch) + Aussenwelt-Regel.
 export { buildGliederungBlock } from './prompts/book-outline.js';

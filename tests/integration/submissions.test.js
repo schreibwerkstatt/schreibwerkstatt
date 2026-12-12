@@ -19,6 +19,7 @@ let sessionUser;
 const OWNER = 'autor@test.dev';
 const VIEWER = 'leser@test.dev';
 const STRANGER = 'fremd@test.dev';
+const COAUTHOR = 'mitautorin@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
 const reqCtx = () => ({ session: { user: { email: OWNER } } });
 
@@ -53,10 +54,11 @@ let BOOK = 700;
 async function seedBook() {
   const bookId = ++BOOK;
   const { grantAccess } = require('../../db/book-access');
-  for (const e of [OWNER, VIEWER, STRANGER]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(e);
+  for (const e of [OWNER, VIEWER, STRANGER, COAUTHOR]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(e);
   db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(bookId, 'Roman', NOW, NOW);
   grantAccess(bookId, OWNER, 'owner', OWNER);
   grantAccess(bookId, VIEWER, 'viewer', OWNER);
+  grantAccess(bookId, COAUTHOR, 'editor', OWNER);
   const page = await cs.createPage({ book_id: bookId, name: 'Anfang', html: '<p>Es war einmal.</p>' }, reqCtx());
   return { bookId, page };
 }
@@ -175,4 +177,50 @@ test('Sprint: Ablehnungen', async () => {
   const neg = await api('POST', '/me/sprints', { ...base, chars_end: -1 });
   assert.equal(neg.json.params.field, 'chars_end');
   assert.equal((await api('POST', '/me/sprints', { ...base, book_id: 'x' })).json.error_code, 'INVALID_BOOK_ID');
+});
+
+test('Einreichung: scheitert das Einfrieren, bleibt keine halbe Einreichung zurück', async () => {
+  const { bookId } = await seedBook();
+  const snapshots = require('../../db/book-snapshots');
+  const orig = snapshots.createSnapshot;
+  snapshots.createSnapshot = () => { throw new Error('Platte voll'); };
+  try {
+    const r = await api('POST', `/submissions/${bookId}`, { recipient: 'Agentur Süd', freeze: true });
+    assert.equal(r.status, 500);
+  } finally { snapshots.createSnapshot = orig; }
+  const list = (await api('GET', `/submissions/${bookId}`)).json.submissions;
+  assert.equal(list.length, 0, 'ein erneuter Klick auf Speichern legt sonst eine Dublette an');
+  assert.equal(snapshotCount(bookId), 0);
+});
+
+test('Sprint: derselbe Sprint aus zwei Tabs wird einmal gespeichert', async () => {
+  const { bookId } = await seedBook();
+  const start = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  const body = { book_id: bookId, started_at: start, ended_at: new Date().toISOString(), planned_seconds: 900, chars_start: 10, chars_end: 400 };
+  const a = await api('POST', '/me/sprints', body);
+  const b = await api('POST', '/me/sprints', { ...body, ended_at: new Date(Date.now() - 1000).toISOString() });
+  assert.equal(a.status, 201);
+  assert.equal(b.status, 200, 'zweiter Tab: schon gespeichert');
+  assert.equal(b.json.id, a.json.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM writing_sprints WHERE book_id = ?').get(bookId).n, 1);
+  // Ein anderes Konto mit zufällig gleichem Start ist ein eigener Sprint.
+  const c = await api('POST', '/me/sprints', body, COAUTHOR);
+  assert.equal(c.status, 201);
+});
+
+test('Sprint: Mitautorin sieht ihre Sprints im fremden Buch in «Meine Statistik»', async () => {
+  const { bookId } = await seedBook();
+  const start = new Date(Date.now() - 30 * 60 * 1000);
+  const r = await api('POST', '/me/sprints', {
+    book_id: bookId, started_at: start.toISOString(), ended_at: new Date(start.getTime() + 15 * 60 * 1000).toISOString(),
+    planned_seconds: 900, chars_start: 0, chars_end: 300,
+  }, COAUTHOR);
+  assert.equal(r.status, 201);
+  const hist = await api('GET', '/me/profile-stats-history', undefined, COAUTHOR);
+  assert.equal(hist.status, 200);
+  const mine = hist.json.sprints.filter(s => s.book_id === bookId);
+  assert.equal(mine.length, 1, 'Sprint im Buch, das ihr nicht gehört');
+  // Der Besitzer sieht den Sprint der Mitautorin nicht.
+  const own = (await api('GET', '/me/profile-stats-history')).json.sprints.filter(s => s.book_id === bookId);
+  assert.equal(own.length, 0);
 });

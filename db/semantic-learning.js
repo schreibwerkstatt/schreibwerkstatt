@@ -162,7 +162,20 @@ function learningStatus(userEmail, modelKey) {
   }));
 }
 
+// Lernstand EINER Aufgabe fürs Feedback-Echo (PUT/DELETE /semantic-learning):
+// Labels, verschiedene Anfragen und ob ein aktives Modell greift.
+function taskProgress(userEmail, task, modelKey) {
+  requireUserEmail(userEmail);
+  const r = db.prepare(`
+    SELECT COUNT(*) AS labels, COUNT(DISTINCT query_hash) AS queries
+      FROM semantic_feedback WHERE user_email = ? AND task = ? AND model_key = ?
+  `).get(userEmail, task, modelKey);
+  const model = getModel(userEmail, task, modelKey, { activeOnly: true });
+  return { labels: r.labels, queries: r.queries, active: !!model };
+}
+
 module.exports = {
+  taskProgress,
   MAX_TRAINING_LABELS,
   recordFeedback, deleteFeedback, clearFeedbackForBookTask, feedbackLabelMap, listTrainingRows,
   listFeedbackModelKeys, saveModel, getModel, learningStatus, listStaleTrainingAccounts,

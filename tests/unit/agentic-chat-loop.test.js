@@ -1156,7 +1156,7 @@ test('unbeantwortete Frage (Lauf abgebrochen) + Nachtrag: das Modell sieht beide
   const msgs = calls[0].messages;
   const text = (m) => (typeof m.content === 'string' ? m.content : m.content.map(b => b.text).join(''));
   assert.equal(msgs.at(-1).role, 'user');
-  assert.match(text(msgs.at(-1)), /Frage\?[\s\S]*ich meinte kapitelbewertung/, 'ursprüngliche Frage bleibt erhalten');
+  assert.match(text(msgs.at(-1)), /FRÜHERE NACHRICHT OHNE ANTWORT ===\n\nFrage\?[\s\S]*AKTUELLE NACHRICHT ===\n\nich meinte kapitelbewertung/, 'ursprüngliche Frage bleibt erhalten, gekennzeichnet');
   for (let i = 1; i < msgs.length; i++) assert.notEqual(msgs[i].role, msgs[i - 1].role, `Rollen-Folge bei ${i}`);
 });
 

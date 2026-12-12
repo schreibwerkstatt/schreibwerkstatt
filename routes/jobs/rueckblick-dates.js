@@ -78,7 +78,9 @@ function parseDateRange(input) {
     const span = _isoSpan(s);
     return span ? { from: span[0], to: span[1] } : null;
   }
-  const [a, b] = s.split('..').map(x => x.trim());
+  const parts = s.split('..').map(x => x.trim());
+  if (parts.length !== 2) return null;
+  const [a, b] = parts;
   const sa = a ? _isoSpan(a) : ['0000-01-01', '0000-01-01'];
   const sb = b ? _isoSpan(b) : ['9999-12-31', '9999-12-31'];
   if (!sa || !sb || (!a && !b)) return null;

@@ -5,7 +5,7 @@
 import { fetchJson, escHtml } from '../../utils.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
 import { toggleWrapFullscreen } from '../../fullscreen.js';
-import { normTitle } from './constants.js';
+import { normTitle, promoteHiddenBeatOcc } from './constants.js';
 import { EVT } from '../../events.js';
 import { attachDismiss, detachDismiss } from '../../cards/dismiss.js';
 import { computePopoverPos, refinePopoverPos } from '../../popover-anchor.js';
@@ -466,6 +466,20 @@ export const aiMethods = {
   beatOccPopoverBeat() {
     if (this.beatOccPopoverBeatId == null) return null;
     return (this.beats || []).find(b => b.id === this.beatOccPopoverBeatId) || null;
+  },
+
+  // 👍 auf eine vom Lernmodell ausgeblendete Fundstelle im Popover: hat der
+  // Server sie eingeblendet (`unhidden`), wird sie sofort Beleg — Zähler,
+  // Drift-Badge und Rerank-Klassifikation folgen ohne Board-Reload.
+  onHiddenBeatOccFeedback(detail) {
+    if (!(detail?.unhidden > 0) || detail.label !== 1) return;
+    const beat = this.beatOccPopoverBeat();
+    const patch = beat && promoteHiddenBeatOcc(beat, detail.feedback);
+    if (!patch) return;
+    // Neues Array + Memos leeren: Statistik und Zellen sind über this.beats memoisiert.
+    this.beats = this.beats.map(b => (b.id === beat.id ? { ...b, ...patch } : b));
+    this._memos = {};
+    this.$nextTick(() => this.refineBeatOccPopover());
   },
 
   _attachOccPopoverListeners() {

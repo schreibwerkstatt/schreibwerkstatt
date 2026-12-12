@@ -1,0 +1,61 @@
+{
+  "version": "6.12.1",
+  "date": "2026-12-12",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Die öffentliche Startseite hat fünf neue Themenseiten: Buchanalyse, Stil und Wiederholungen, Plot planen, Manuskript und Export sowie Sachbuch und Quellen. Jede beantwortet die häufigsten Fragen.",
+      "en": "The public homepage has five new topic pages: book analysis, style and repetitions, plot planning, manuscript and export, and non-fiction and sources. Each answers the most common questions."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schreibsprint: Gezählt wird nur noch, was du selbst in diesem Buch speicherst. Text von Mitautoren oder anderen Geräten zählt nicht mehr mit, und ein laufender Sprint ist in allen Tabs gleich.",
+      "en": "Writing sprint: only what you save yourself in this book counts now. Text from co-authors or other devices no longer counts, and a running sprint is the same in all tabs."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schreibsprint: Scheitert das Speichern der Bilanz, kannst du es mit «Erneut speichern» wiederholen. Ein Sprint in einem geschlossenen Tab dauert nicht länger als geplant.",
+      "en": "Writing sprint: if saving the result fails, you can try again with “Save again”. A sprint in a closed tab no longer lasts longer than planned."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Alle Chats: Blieb eine Frage ohne Antwort, weil der Lauf abbrach, versteht der Chat einen Nachtrag wie «ich meinte …» jetzt zusammen mit dieser Frage.",
+      "en": "All chats: if a question went unanswered because the run stopped, the chat now reads a follow-up like “I meant …” together with that question."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Board und Motiv-Detail: Gibst du einer ausgeblendeten Fundstelle ein 👍, erscheint sie sofort bei den Belegen. Vor dem Start des Lernmodells zeigt der Daumen, wie viele Bewertungen noch fehlen.",
+      "en": "Plot board and motif detail: give a hidden occurrence a 👍 and it shows up among the matches right away. Before the learning model starts, the thumb shows how many ratings are still missing."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Board: Das Abhaken einer Idee greift sofort, und du kannst gleich die nächste abhaken. Scheitert das Speichern, springt die Idee zurück.",
+      "en": "Ideas board: ticking off an idea takes effect at once, and you can tick off the next one right away. If saving fails, the idea jumps back."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Such-Karte, Inhaltsangaben: Pro Buch entstehen sie nur noch in einem Durchgang, auch wenn Mitautoren den Knopf drücken. Der Stand in der Karte stimmt nach dem Lauf sofort.",
+      "en": "Search card, summaries: they are now created in one run per book, even if co-authors press the button. The status in the card is correct right after the run."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat und andere Chats: Inhaltsangaben, deren Abschnitt du seither geändert hast, sind auch in Suchtreffern als veraltet markiert. Grosse Kapitel werden vollständig gelesen statt abgeschnitten.",
+      "en": "Book chat and other chats: summaries whose section you changed since are now marked as outdated in search hits too. Large chapters are read completely instead of being cut off."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Einreichungen: Die Karte aktualisiert sich in anderen Tabs und bei Mitautoren von selbst. Den Textstand friert sie beim Bearbeiten nur noch ein, wenn der Text gerade hinausgeht.",
+      "en": "Submissions: the card now updates by itself in other tabs and for co-authors. When editing, it only freezes the text when the text is actually going out."
+    },
+    {
+      "kind": "behoben",
+      "de": "Einreichungen: Scheiterte das Einfrieren des Textstands, entstand beim zweiten Klick auf Speichern eine doppelte Einreichung. Das passiert nicht mehr.",
+      "en": "Submissions: if freezing the text failed, a second click on Save created a duplicate submission. That no longer happens."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnitts-Chat: Nach dem Übernehmen oder Verwerfen eines bearbeiteten Vorschlags bleibt das Textfeld nicht mehr offen.",
+      "en": "Section chat: after applying or discarding an edited suggestion, the text field no longer stays open."
+    }
+  ]
+}

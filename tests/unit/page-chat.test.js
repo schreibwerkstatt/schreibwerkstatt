@@ -513,14 +513,81 @@ test('runChatJob: Session einer anderen Art → sessionNotFound, kein KI-Call', 
   assert.equal(aiCalls.length, n);
 });
 
-test('splitCurrentTurn: unbeantwortete Frage wird Teil des Turns, gleichlautende nur einmal', () => {
+test('splitCurrentTurn: offene Frage gekennzeichnet im Turn, gleichlautende (auch mehrabsätzige) nur einmal', async () => {
   const { splitCurrentTurn } = require('../../routes/jobs/shared');
+  const { buildPendingTurn } = await import('../../public/js/prompts/chat-pending-turn.js');
   const A = { role: 'assistant', content: 'A' };
-  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'F' }, A, { role: 'user', content: 'neu' }], 'neu'),
-    { history: [{ role: 'user', content: 'F' }, A], turn: 'neu' });
-  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'alt\n\nnachtrag' }], 'nachtrag'),
-    { history: [], turn: 'alt\n\nnachtrag' });
-  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'gleich\n\ngleich' }], 'gleich'),
-    { history: [], turn: 'gleich' });
-  assert.deepEqual(splitCurrentTurn([], 'x'), { history: [], turn: 'x' });
+  const fmt = { formatTurn: buildPendingTurn };
+  assert.deepEqual(splitCurrentTurn([{ role: 'user', content: 'F' }, A, { role: 'user', content: 'neu' }], 'neu', { open: [], ...fmt }),
+    { history: [{ role: 'user', content: 'F' }, A], turn: 'neu', text: 'neu' });
+  const r = splitCurrentTurn([{ role: 'user', content: 'alt\n\nnachtrag' }], 'nachtrag', { open: ['alt'], ...fmt });
+  assert.deepEqual(r.history, []);
+  assert.equal(r.text, 'alt\n\nnachtrag', 'Klartext für Suche, Figuren, Titel — ohne Kennzeichnung');
+  assert.match(r.turn, /=== FRÜHERE NACHRICHT OHNE ANTWORT ===\n\nalt\n\n=== AKTUELLE NACHRICHT ===\n\nnachtrag$/);
+  const q = 'Absatz eins\n\nAbsatz zwei';
+  assert.equal(splitCurrentTurn([{ role: 'user', content: `${q}\n\n${q}` }], q, { open: [q], ...fmt }).turn, q,
+    'mehrabsätzige Frage, wortgleich neu getippt: nur einmal');
+  assert.equal(splitCurrentTurn([{ role: 'user', content: 'g\n\ng\n\nx' }], 'x', { open: ['g', 'g'], ...fmt }).turn.match(/\bg\b/g).length, 1);
+  assert.deepEqual(splitCurrentTurn([], 'x'), { history: [], turn: 'x', text: 'x' });
+});
+
+test('openQuestions: nur unbeantwortete Fragen vor der aktuellen, jünger als 1 h', () => {
+  const { openQuestions } = require('../../routes/jobs/shared');
+  const sid = newSession();
+  const at = (min) => new Date(Date.UTC(2026, 1, 1, 0, 0, 0) + min * 60000).toISOString();
+  const ins = db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)`);
+  ins.run(sid, 'user', 'beantwortet', at(0));
+  ins.run(sid, 'assistant', 'A', at(1));
+  ins.run(sid, 'user', 'zu alt', at(2));
+  ins.run(sid, 'user', 'offen', at(72));
+  ins.run(sid, 'user', 'aktuell', at(102));
+  assert.deepEqual(openQuestions(sid), ['offen']);
+  // SQLite-Form ohne Zone (datetime('now')) zählt als UTC.
+  const sid2 = newSession();
+  ins.run(sid2, 'user', 'offen', '2026-02-01 00:00:00');
+  ins.run(sid2, 'user', 'aktuell', '2026-02-01 00:59:00');
+  assert.deepEqual(openQuestions(sid2), ['offen']);
+  const sid3 = newSession();
+  ins.run(sid3, 'user', 'F', at(0));
+  ins.run(sid3, 'assistant', 'A', at(1));
+  assert.deepEqual(openQuestions(sid3), [], 'letzte Nachricht ist eine Antwort');
+});
+
+test('runChatJob: offene Frage + Nachtrag gekennzeichnet; offene Frage älter als 1 h fällt weg', async () => {
+  const sid = newSession();
+  const ins = db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', ?, ?)`);
+  ins.run(sid, 'Uralte Frage zum Wetter', '2025-06-01T00:00:00.000Z');
+  addMsg(sid, 'user', 'Was macht der Hund?');
+  const job = await runJob(sid, 'ich meinte die Katze');
+  assert.equal(job.status, 'done', job.error);
+  const msgs = aiCalls.at(-1).messages;
+  assert.equal(msgs.length, 1, 'kein Verlauf: beide Fragen gehören zum Turn');
+  const last = String(msgs.at(-1).content);
+  assert.match(last, /FRÜHERE NACHRICHT OHNE ANTWORT ===\n\nWas macht der Hund\?[\s\S]*AKTUELLE NACHRICHT ===\n\nich meinte die Katze/);
+  assert.doesNotMatch(last, /Uralte Frage/);
+});
+
+test('runChatJob: Figur, die nur die offene Frage nennt, steht im Figuren-Nachtrag', async () => {
+  const B = 82005;
+  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'PF', datetime('now'), datetime('now'))`).run(B);
+  const T = '2026-01-01T00:00:00.000Z';
+  const c1 = db.prepare('INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 0, ?)').run(B, 'Eins', T).lastInsertRowid;
+  const c2 = db.prepare('INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 1, ?)').run(B, 'Zwei', T).lastInsertRowid;
+  const P = 82051;
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, body_html, updated_at) VALUES (?, ?, 'S', ?, 0, '<p>Es regnet.</p>', ?)`).run(P, B, c1, T);
+  const fig = (figId, name, ch) => {
+    const id = db.prepare('INSERT INTO figures (book_id, fig_id, name, user_email, updated_at) VALUES (?, ?, ?, ?, ?)').run(B, figId, name, USER, T).lastInsertRowid;
+    db.prepare('INSERT INTO figure_appearances (figure_id, chapter_id, haeufigkeit) VALUES (?, ?, 1)').run(id, ch);
+  };
+  fig('fig_1', 'Hanna Moser', c1);
+  fig('fig_2', 'Konrad Weissbach', c2);
+  const sid = db.prepare(`INSERT INTO chat_sessions (book_id, page_id, kind, user_email, title, created_at, last_message_at)
+                          VALUES (?, ?, 'page', ?, 'T', datetime('now'), datetime('now'))`).run(B, P, USER).lastInsertRowid;
+  addMsg(sid, 'user', 'Wie wirkt Konrad Weissbach hier?');
+  const userMsgId = addMsg(sid, 'user', 'ich meinte im Dialog');
+  const jobId = createJob('chat', B, USER, 'job.label.chat', null, sid);
+  await runChatJob(jobId, sid, userMsgId, 'ich meinte im Dialog', USER);
+  assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+  const last = String(aiCalls.at(-1).messages.at(-1).content);
+  assert.match(last, /FIGUREN AUS DER FRAGE[\s\S]*Konrad Weissbach/);
 });

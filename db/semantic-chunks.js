@@ -520,6 +520,12 @@ function isIndexed(bookId, model) {
 // Komplettanalyse eines Co-Autors ändert dessen Fakten, nicht das, was dieser User
 // findet. Seiten + Recherche buchweit. kinds: nur diese zählen (Default alle).
 // Rückgabe { [kind]: n }.
+// `summary`: page_summaries.updated_at ist der Stand des Abschnitts, den die Angabe
+// beschreibt (db/page-summaries.js), nie später als pages.updated_at — jede Angabe,
+// die der Zähler fände, findet er schon über ihren Abschnitt. Zählen beide Kinds,
+// zählt darum nur der Abschnitt (sonst doppelt). Eine neue Angabe zu einem älteren
+// Abschnitt zählt keiner von beiden: dafür reiht der Inhaltsangaben-Job selbst einen
+// Index-Lauf ein.
 const KIND_TABLES = { page: 'pages', research: 'research_items', summary: 'page_summaries', ...USER_SCOPED_TABLES };
 function countChangedSince(bookId, since, userEmail, kinds = Object.keys(KIND_TABLES)) {
   const scoped = userEmail !== undefined;
@@ -527,6 +533,7 @@ function countChangedSince(bookId, since, userEmail, kinds = Object.keys(KIND_TA
   for (const kind of kinds) {
     const table = KIND_TABLES[kind];
     if (!table) continue;
+    if (kind === 'summary' && kinds.includes('page')) { out[kind] = 0; continue; }
     const userScoped = !!USER_SCOPED_TABLES[kind];
     out[kind] = (scoped && userScoped
       ? db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE book_id = ? AND updated_at > ? AND user_email IS ?`)

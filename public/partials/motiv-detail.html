@@ -118,7 +118,8 @@
         <!-- Vom Lernmodell ausgeblendet: zählen nirgends als Beleg, lassen sich hier
              aber mit 👍 korrigieren (docs/semantic-learning.md). -->
         <template x-if="occHiddenList().length">
-          <div x-data="collapsible()" class="motiv-occ-hidden">
+          <div x-data="collapsible()" class="motiv-occ-hidden"
+               @semantic-feedback-changed="onHiddenOccFeedback($event.detail)">
             <button type="button" class="collapsible-toggle" x-bind="trigger"
                     :data-tip="$app.t('semanticFeedback.hiddenTip')">
               <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>

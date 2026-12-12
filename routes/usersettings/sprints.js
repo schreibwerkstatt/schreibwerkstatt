@@ -6,7 +6,7 @@
 const express = require('express');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { toIntId } = require('../../lib/validate');
-const { insertSprint } = require('../../db/writing-sprints');
+const { insertSprint, findSprintByStart } = require('../../db/writing-sprints');
 const logger = require('../../logger');
 
 const MIN_SECONDS = 60;
@@ -63,7 +63,15 @@ function register(router) {
     if (!guardBook(req, res, bookId, 'editor')) return;
     const { sprint, error } = normalizeSprint(req.body);
     if (error) return res.status(400).json(error);
-    const id = insertSprint(sessionEmail(req), { bookId, ...sprint });
+    const email = sessionEmail(req);
+    // Zwei Tabs teilen den laufenden Sprint (localStorage) und beenden ihn
+    // womöglich beide: derselbe Start ist derselbe Sprint.
+    const existing = findSprintByStart(email, bookId, sprint.startedAt);
+    if (existing) {
+      logger.info(`Schreibsprint id=${existing} schon gespeichert (zweiter Tab), nicht doppelt angelegt.`);
+      return res.status(200).json({ id: existing, duplicate: true });
+    }
+    const id = insertSprint(email, { bookId, ...sprint });
     logger.info(`Schreibsprint gespeichert: id=${id}, ${sprint.seconds} s, ${sprint.charsEnd - sprint.charsStart} Zeichen netto.`);
     res.status(201).json({ id });
   });

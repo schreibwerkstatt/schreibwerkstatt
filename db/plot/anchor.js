@@ -103,6 +103,10 @@ const _OCC_ORDER = 'ORDER BY (o.rerank_score IS NULL), o.rerank_score DESC, o.sc
 const _stmtBeatOccForBook = db.prepare(`${_OCC_SELECT} WHERE b.book_id = ? AND b.user_email = ? ${_OCC_ORDER}`);
 const _stmtBeatOccForBeat = db.prepare(`${_OCC_SELECT} WHERE o.beat_id = ? ${_OCC_ORDER}`);
 const BEAT_OCC_TOP_N = 8;
+// Ausgeblendete Fundstellen nicht auf 8 kappen: jede muss im Popover per 👍
+// korrigierbar sein. Ein Anker-Lauf speichert je Beat höchstens TOP_K (25,
+// routes/jobs/beat-anchor.js) Treffer — der Deckel ist nur ein Netz.
+const BEAT_OCC_HIDDEN_N = 25;
 // opts.minScore: Score-Floor (0 = aus) — blendet schwache semantische Treffer aus
 // count UND top aus, damit Drift-Badge-Zahl und Popover-Liste konsistent bleiben.
 // `score` ist der rohe Cosinus (beat-anchor.js speichert semScore), der Floor
@@ -154,7 +158,7 @@ function _aggregateOcc(rows, opts) {
       if (r.hidden) {
         if (!includeHidden) continue;
         e.hiddenCount += 1;
-        if (e.hidden.length < BEAT_OCC_TOP_N) e.hidden.push(_occRow(r, bookId));
+        if (e.hidden.length < BEAT_OCC_HIDDEN_N) e.hidden.push(_occRow(r, bookId));
         continue;
       }
       e.count += 1;
@@ -262,7 +266,23 @@ function beatAnchorStale(bookId, userEmail, statuses = ['im_buch']) {
   return contentMs != null && contentMs > runMs; // Inhalt seit letztem Lauf geändert
 }
 
+// 👍 auf eine vom Lernmodell ausgeblendete Fundstelle: sofort Beleg, nicht erst
+// im nächsten Anker-Lauf (der Lauf schützt sie dann über das Label). Treffer
+// über die Lernmetadaten des bewerteten Laufs; nur Beats des bewertenden Kontos.
+const _stmtUnhideBeatOcc = db.prepare(`
+  UPDATE plot_beat_occurrences SET hidden = 0
+   WHERE hidden = 1 AND book_id = ?
+     AND beat_id IN (SELECT id FROM plot_beats WHERE book_id = ? AND user_email = ?)
+     AND json_extract(learning_json, '$.modelKey') = ?
+     AND json_extract(learning_json, '$.queryHash') = ?
+     AND json_extract(learning_json, '$.targetHash') = ?
+`);
+function unhideLearnedBeatOccurrences(bookId, userEmail, meta) {
+  const bid = parseInt(bookId);
+  return _stmtUnhideBeatOcc.run(bid, bid, userEmail, meta.modelKey, meta.queryHash, meta.targetHash).changes;
+}
+
 module.exports = {
   listBeatsForAnchor, anchorFigureScope, replaceBeatOccurrences, beatOccurrenceMap, beatOccurrenceEntry, beatAnchorStale,
-  beatAnchorLastRun,
+  beatAnchorLastRun, unhideLearnedBeatOccurrences,
 };

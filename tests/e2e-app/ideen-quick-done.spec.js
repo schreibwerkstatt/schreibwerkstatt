@@ -52,6 +52,67 @@ test('ideen: Haken an der Zeile erledigt die Idee mit einem Klick', async ({ pag
   await expect(page.locator(`#ideen-card [data-idee-id="${ids[0]}"] .idee-done-btn`)).toHaveCount(0);
 });
 
+// Abhaken in Serie: der Haken wirkt sofort (optimistisch), ein noch laufender
+// Request sperrt nur seine eigene Idee — der Klick auf die nächste geht nicht
+// verloren. Scheitert das Speichern, steht die Idee wieder offen da.
+async function openIdeenAt(page, pageId) {
+  await page.evaluate(async (pid) => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages.find(p => p.id === pid));
+  }, pageId);
+  await page.evaluate(() => { if (!window.__app.showIdeenCard) window.__app.toggleIdeenCard(); });
+}
+
+test('ideen: Haken in Serie, während der erste Request noch läuft', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { pageId, ids } = await seedIdeen(page, bookId, ['Erste Szene', 'Zweite Szene']);
+  created = ids;
+  // Der erste PATCH hängt, bis der zweite Klick erfolgt ist.
+  let release;
+  const gate = new Promise(r => { release = r; });
+  await page.route(new RegExp(`/ideen/${ids[0]}$`), async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    await gate;
+    await route.continue();
+  });
+  await openIdeenAt(page, pageId);
+  for (const id of ids) await expect(page.locator(`#ideen-card [data-idee-id="${id}"] .idee-done-btn`)).toHaveCount(1);
+
+  const first = page.locator(`#ideen-card [data-idee-id="${ids[0]}"]`);
+  await first.hover();
+  await first.locator('.idee-done-btn').click();
+  // Sofort erledigt, obwohl der Server noch nicht geantwortet hat.
+  await expect(page.locator(`#ideen-card [data-idee-id="${ids[0]}"] .idee-done-btn`)).toHaveCount(0);
+  const second = page.locator(`#ideen-card [data-idee-id="${ids[1]}"]`);
+  await second.hover();
+  await expect(second.locator('.idee-done-btn')).toBeEnabled();
+  await second.locator('.idee-done-btn').click();
+  release();
+  // Nur die eigenen Ideen: frühere Specs im selben Shard lassen erledigte Ideen
+  // am selben Abschnitt zurück.
+  await expect.poll(() => page.evaluate(async ({ pid, own }) => {
+    const rows = await fetch(`/ideen?page_id=${pid}`, { cache: 'no-store' }).then(r => r.json());
+    return rows.filter(i => own.includes(i.id) && i.status === 'erledigt').map(i => i.id).sort((a, b) => a - b);
+  }, { pid: pageId, own: ids })).toEqual([...ids].sort((a, b) => a - b));
+});
+
+test('ideen: scheitert das Abhaken, steht die Idee wieder offen da', async ({ page, consoleGuard }) => {
+  consoleGuard.ignore(/500|Internal Server Error/);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { pageId, ids } = await seedIdeen(page, bookId, ['Bleibt offen']);
+  created = ids;
+  await page.route(new RegExp(`/ideen/${ids[0]}$`), (route) => (route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error_code: 'INTERNAL' }) })
+    : route.continue()));
+  await openIdeenAt(page, pageId);
+  const item = page.locator(`#ideen-card [data-idee-id="${ids[0]}"]`);
+  await item.hover();
+  await item.locator('.idee-done-btn').click();
+  await expect(page.locator('#ideen-card .card-status--error')).toBeVisible();
+  await expect(page.locator(`#ideen-card [data-idee-id="${ids[0]}"] .idee-done-btn`)).toHaveCount(1);
+});
+
 test('ideen: Hinweis des Erledigt-Checks färbt die Plakette am ⋯-Knopf und steht im Menü', async ({ page }) => {
   await bootApp(page);
   const bookId = await selectSeededBook(page);

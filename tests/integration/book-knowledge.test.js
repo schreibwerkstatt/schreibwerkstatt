@@ -18,18 +18,27 @@ const U = 'alice@example.com';
 const BOOK = 9301;
 const DIARY = 9302;
 const BIG = 9303; // zwei Abschnitte über dem Zeichen-Deckel eines Calls → zwei Calls
+const HALF = 9304;  // zwei lange Abschnitte in einem Call, der abschneidet → halbieren
+const EMPTY = 9305; // ein leerer Abschnitt neben einem langen
+const RACE = 9306;  // Abschnitt wird gespeichert, während der KI-Call läuft
+const WIDE = 9307;  // ein Kapitel mit 40 Abschnitten (list_chapters-Paginierung)
 const call = (name, input = {}, bookId = BOOK) => TOOLS[name](input, { bookId, userEmail: U, inputBudgetChars: 100000 });
 
 const LONG = (s) => `<p>${(s + ' ').repeat(40)}</p>`; // > 400 Zeichen → KI-Pfad
 
 function seed() {
   ctx.dbSeed.setBook({
-    books: [{ id: BOOK, name: 'Roman' }, { id: DIARY, name: 'Tagebuch' }, { id: BIG, name: 'Lang' }],
+    books: [{ id: BOOK, name: 'Roman' }, { id: DIARY, name: 'Tagebuch' }, { id: BIG, name: 'Lang' },
+      { id: HALF, name: 'Halbieren' }, { id: EMPTY, name: 'Leer' }, { id: RACE, name: 'Rennen' }, { id: WIDE, name: 'Breit' }],
     chapters: [
       { id: 93011, book_id: BOOK, name: 'Teil Eins', position: 0 },
       { id: 93012, book_id: BOOK, name: 'Teil Zwei', position: 1 },
       { id: 93021, book_id: DIARY, name: '2005', position: 0 },
       { id: 93031, book_id: BIG, name: 'Alles', position: 0 },
+      { id: 93041, book_id: HALF, name: 'Eins', position: 0 },
+      { id: 93051, book_id: EMPTY, name: 'Eins', position: 0 },
+      { id: 93061, book_id: RACE, name: 'Eins', position: 0 },
+      { id: 93071, book_id: WIDE, name: 'Ein grosses Kapitel', position: 0 },
     ],
     pages: [
       { id: 930101, book_id: BOOK, chapter_id: 93011, name: 'Ankunft', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
@@ -40,6 +49,12 @@ function seed() {
       { id: 930203, book_id: DIARY, chapter_id: 93021, name: '2005-07-01', position: 2 },
       { id: 930301, book_id: BIG, chapter_id: 93031, name: 'Schleife', position: 0 },
       { id: 930302, book_id: BIG, chapter_id: 93031, name: 'Ruhe', position: 1 },
+      { id: 930401, book_id: HALF, chapter_id: 93041, name: 'Erster', position: 0 },
+      { id: 930402, book_id: HALF, chapter_id: 93041, name: 'Zweiter', position: 1 },
+      { id: 930501, book_id: EMPTY, chapter_id: 93051, name: 'Leer', position: 0 },
+      { id: 930502, book_id: EMPTY, chapter_id: 93051, name: 'Voll', position: 1 },
+      { id: 930601, book_id: RACE, chapter_id: 93061, name: 'Bewegt', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
+      ...Array.from({ length: 40 }, (_, i) => ({ id: 930701 + i, book_id: WIDE, chapter_id: 93071, name: `Tag ${i + 1}`, position: i })),
     ],
     pageBodies: {
       930101: LONG('Mara kommt am Hafen von Genua an.'),
@@ -50,6 +65,12 @@ function seed() {
       930203: '<p>Ferien am Meer, kein Handy.</p>',
       930301: `<p>${'Endlos kreist das Gespräch. '.repeat(1100)}</p>`,
       930302: `<p>${'Still liegt der See. '.repeat(1400)}</p>`,
+      930401: LONG('Ole baut ein Floss.'),
+      930402: LONG('Ole treibt auf dem Fluss.'),
+      930501: '<p></p>',
+      930502: LONG('Lia pflanzt einen Baum.'),
+      930601: LONG('Tom fährt los.'),
+      ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [930701 + i, `<p>Eintrag ${i + 1}.</p>`])),
     },
   });
   require('../../lib/search').reindexAll();
@@ -121,17 +142,101 @@ test('page-summaries: Antwort ohne verwertbare Angabe → Fehler-Key, nichts ges
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM page_summaries WHERE book_id = ? AND model <> ?').get(BOOK, 'verbatim').n, 0);
 });
 
-test('page-summaries: abgeschnittener Call kostet nur seinen Batch, der Rest läuft weiter', async () => {
+test('page-summaries: abgeschnittener Einzelabschnitt → ein Versuch mit mehr Budget, dann Marker statt Dauerschleife', async () => {
   ctx.mockAi.on((e) => e.schemaKeys.includes('angaben') && /Endlos kreist/.test(e.prompt),
     { __raw: { text: '{"angaben": [{"nr": 1, "inhalt": "abge', truncated: true, tokensOut: 4600 } });
   answerSummaries();
-  const job = await runSummaries(BIG);
+  const settings = require('../../lib/app-settings');
+  // Provider-Deckel (Stufe light) über dem Budget des Zweitversuchs, Fenster bleibt 60K.
+  const CAP_KEY = 'ai.claude.max_tokens_out.tier.light';
+  const prevCap = settings.get(CAP_KEY);
+  settings.set(CAP_KEY, 30000);
+  let job;
+  try { job = await runSummaries(BIG); } finally { settings.set(CAP_KEY, prevCap); }
   assert.equal(job.status, 'done', job.error || '');
-  assert.equal(summariesCalls().length, 2, 'ein Call je Abschnitt');
+  const endlos = summariesCalls().filter(e => /Endlos kreist/.test(e.prompt));
+  assert.equal(endlos.length, 2, 'ein zweiter Versuch mit mehr Ausgabe-Budget');
+  assert.ok(endlos[1].maxTok > endlos[0].maxTok, `Budget wächst (${endlos[0].maxTok} → ${endlos[1].maxTok})`);
   assert.equal(job.result.summarized, 1);
-  assert.equal(job.result.remaining, 1, 'der abgeschnittene Abschnitt bleibt Kandidat');
-  const rows = db.prepare('SELECT page_id FROM page_summaries WHERE book_id = ?').all(BIG);
-  assert.deepEqual(rows.map(r => r.page_id), [930302]);
+  assert.equal(job.result.failed, 1);
+  assert.equal(job.result.remaining, 0, 'der Abschnitt ist erledigt, bis sich sein Text ändert');
+  const { summaryMap, listSummaryCandidates, summaryCoverage } = require('../../db/page-summaries');
+  assert.deepEqual([...summaryMap(BIG).keys()], [930302], 'der Marker ist keine Angabe');
+  assert.deepEqual(listSummaryCandidates(BIG), []);
+  assert.equal(summaryCoverage(BIG).pending, 0);
+
+  // Nächster Lauf: kein Call mehr für den abgeschnittenen Abschnitt.
+  ctx.mockAi.reset(); answerSummaries();
+  const again = await runSummaries(BIG);
+  assert.equal(again.status, 'done');
+  assert.equal(summariesCalls().length, 0);
+});
+
+test('page-summaries: abgeschnittener Sammel-Call wird halbiert, statt jeden Lauf identisch wiederzukommen', async () => {
+  ctx.mockAi.on((e) => e.schemaKeys.includes('angaben') && /anzahl="2"/.test(e.prompt),
+    { __raw: { text: '{"angaben": [{"nr": 1, "inhalt": "abge', truncated: true, tokensOut: 4600 } });
+  answerSummaries();
+  const job = await runSummaries(HALF);
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(summariesCalls().length, 3, 'ein Sammel-Call, dann je Abschnitt einer');
+  assert.equal(job.result.summarized, 2);
+  assert.equal(job.result.remaining, 0);
+  const { summaryMap } = require('../../db/page-summaries');
+  assert.deepEqual([...summaryMap(HALF).keys()].sort(), [930401, 930402]);
+});
+
+test('page-summaries: leerer Abschnitt bleibt nicht ewig fällig', async () => {
+  answerSummaries();
+  const job = await runSummaries(EMPTY);
+  assert.equal(job.status, 'done', job.error || '');
+  const { listSummaryCandidates, summaryCoverage, summaryMap, countSummaries } = require('../../db/page-summaries');
+  assert.deepEqual(listSummaryCandidates(EMPTY), [], 'kein Kandidat mehr — sonst jede Nacht ein Lauf');
+  assert.deepEqual(summaryCoverage(EMPTY), { total: 1, done: 1, pending: 0 }, 'leer zählt nicht als offen');
+  assert.deepEqual([...summaryMap(EMPTY).keys()], [930502]);
+  assert.equal(countSummaries(EMPTY), 1);
+
+  // Bekommt der leere Abschnitt Text, ist er wieder fällig.
+  db.prepare("UPDATE pages SET body_html = ?, updated_at = '2099-03-01T00:00:00.000Z' WHERE page_id = 930501").run(LONG('Lia giesst den Baum.'));
+  assert.deepEqual(listSummaryCandidates(EMPTY), [930501]);
+  assert.equal(summaryCoverage(EMPTY).pending, 1);
+});
+
+test('page-summaries: Speichern während des KI-Calls → Angabe gilt als veraltet', async () => {
+  ctx.mockAi.on((e) => e.schemaKeys.includes('angaben'), () => {
+    // Der User speichert, während das Modell noch zusammenfasst.
+    db.prepare("UPDATE pages SET body_html = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE page_id = 930601")
+      .run(LONG('Tom bleibt doch.'));
+    return { angaben: [{ nr: 1, inhalt: 'Tom fährt los.' }] };
+  });
+  const job = await runSummaries(RACE);
+  assert.equal(job.status, 'done', job.error || '');
+  const { listSummaryCandidates, summaryMap } = require('../../db/page-summaries');
+  assert.equal(summaryMap(RACE).get(930601)?.stale, true, 'die Angabe beschreibt den alten Text');
+  assert.deepEqual(listSummaryCandidates(RACE), [930601], 'der nächste Lauf fasst neu zusammen');
+});
+
+test('Index-Frische: Inhaltsangaben zählen nicht doppelt zu ihren Abschnitten', () => {
+  const { countChangedSince } = require('../../db/semantic-chunks');
+  // RACE: Abschnitt und Angabe (Stand 2026-01-01, Abschnitt seither erneut gespeichert)
+  // liegen beide nach dem Stichtag.
+  const since = '2025-06-01T00:00:00.000Z';
+  const both = countChangedSince(RACE, since, U, ['page', 'summary']);
+  assert.equal(both.page, 1);
+  assert.equal(both.summary, 0, 'eine Angabe ändert sich nur mit ihrem Abschnitt — der zählt schon');
+  assert.equal(countChangedSince(RACE, since, U, ['summary']).summary, 1, 'ohne Abschnitte zählt sie selbst');
+});
+
+test('page-summaries: ein Lauf je Buch, auch über User hinweg', () => {
+  const { activeSummariesJobId, summariesRunningPrecheck } = require('../../routes/jobs/page-summaries');
+  const other = ctx.shared.createJob('page-summaries', WIDE, 'bob@example.com', 'job.label.pageSummaries', null, String(WIDE));
+  try {
+    assert.equal(activeSummariesJobId(WIDE), other);
+    assert.deepEqual(summariesRunningPrecheck(WIDE, U), { status: 409, error_code: 'SUMMARIES_RUNNING' });
+    assert.equal(summariesRunningPrecheck(WIDE, 'bob@example.com'), null, 'eigener Lauf: die Dedup von startBookJob antwortet');
+    assert.equal(activeSummariesJobId(HALF), null);
+  } finally {
+    ctx.shared.completeJob(other, {});
+  }
 });
 
 test('list_chapters: inhalt-Tupel, veraltet markiert, fehlende im Hinweis; chapter_id = Teilbaum', async () => {
@@ -157,6 +262,51 @@ test('list_chapters: inhalt-Tupel, veraltet markiert, fehlende im Hinweis; chapt
 
   const foreign = await call('list_chapters', { chapter_id: 93021 });
   assert.ok(foreign.error, 'fremdes Kapitel → Scope-Fehler');
+});
+
+test('list_chapters mit inhalt: ein grosses Kapitel wird über next_offset geblättert, nicht hart gekürzt', async () => {
+  const ins = db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at)
+                          VALUES (?, ?, 's', ?, 'm', '2099-02-01T00:00:00.000Z', '2099-02-01T00:00:00.000Z')`);
+  for (let i = 0; i < 40; i++) ins.run(930701 + i, WIDE, `Am Tag ${i + 1} geschieht etwas Bestimmtes, das hier in einem ganzen Satz festgehalten wird.`);
+  const seen = [];
+  let offset = 0;
+  for (let guard = 0; guard < 50; guard++) {
+    const r = await TOOLS.list_chapters({ inhalt: true, offset }, { bookId: WIDE, userEmail: U, inputBudgetChars: 100000, resultCapChars: 2500 });
+    assert.ok(!r.truncated && !r._truncated, 'keine harte Kürzung');
+    for (const c of r.chapters) for (const p of c.pages) {
+      assert.match(p[3], /^Am Tag \d+ geschieht etwas Bestimmtes, das hier in einem ganzen Satz festgehalten wird\.$/);
+      seen.push(p[0]);
+    }
+    if (r.next_offset == null) break;
+    offset = r.next_offset;
+  }
+  assert.deepEqual(seen, Array.from({ length: 40 }, (_, i) => 930701 + i));
+});
+
+test('search_similar: Treffer über eine veraltete Inhaltsangabe trägt «(veraltet)»', async () => {
+  const embed = require('../../lib/embed');
+  const retrieval = require('../../lib/semantic-retrieval');
+  const orig = { isEnabled: embed.isEnabled, semanticQuery: retrieval.semanticQuery, indexState: retrieval.indexState };
+  embed.isEnabled = () => true;
+  retrieval.indexState = () => ({ ready: true, lastIndexedAt: null });
+  retrieval.semanticQuery = async () => [
+    { kind: 'summary', entity_id: 930101, chunk_ix: 0, text: 'Mara kommt in Genua an.', score: 0.5, semScore: 0.5 },
+    { kind: 'summary', entity_id: 930103, chunk_ix: 0, text: 'Mara reist ab.', score: 0.4, semScore: 0.4 },
+  ];
+  try {
+    db.prepare('DELETE FROM page_summaries WHERE book_id = ?').run(BOOK);
+    const ins = db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at)
+                            VALUES (?, ?, 's', ?, 'm', ?, ?)`);
+    ins.run(930101, BOOK, 'Mara kommt in Genua an.', '2099-12-01T00:00:00.000Z', '2099-12-01T00:00:00.000Z');
+    ins.run(930103, BOOK, 'Mara reist ab.', '2000-01-01T00:00:00.000Z', '2000-01-01T00:00:00.000Z');
+    const r = await call('search_similar', { query: 'Genua', kinds: ['summary'] });
+    const byId = new Map(r.results.map(x => [x.entity_id, x]));
+    assert.doesNotMatch(byId.get(930101).snippet, /veraltet/);
+    assert.match(byId.get(930103).snippet, /^\(veraltet\) /);
+  } finally {
+    Object.assign(embed, { isEnabled: orig.isEnabled });
+    Object.assign(retrieval, { semanticQuery: orig.semanticQuery, indexState: orig.indexState });
+  }
 });
 
 test('list_chapters/search_passages mit zeitraum: nur datierte Abschnitte im Bereich, Rückblicke dazu', async () => {

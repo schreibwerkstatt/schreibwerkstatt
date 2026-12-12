@@ -31,6 +31,11 @@ const PAGES = {
   lektorat:   { shot: 'lektorat',  titleKey: 'publicPage.lektorat.h1' },
   testleser:  { shot: 'testleser', titleKey: 'publicPage.testleser.h1' },
   funktionen: { shot: 'schreiben', titleKey: 'publicFeatures.h1' },
+  buchanalyse: { shot: 'buchanalyse', titleKey: 'publicPage.buchanalyse.h1' },
+  stil:       { shot: 'ueberblick', titleKey: 'publicPage.stil.h1' },
+  plot:       { shot: 'plot',       titleKey: 'publicPage.plot.h1' },
+  manuskript: { shot: 'export',     titleKey: 'publicPage.manuskript.h1' },
+  sachbuch:   { shot: 'recherche',  titleKey: 'publicPage.sachbuch.h1' },
 };
 const LANGS = ['de', 'en'];
 

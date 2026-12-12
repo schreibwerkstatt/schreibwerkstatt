@@ -17,7 +17,8 @@
 //   loadSession(sessionId, userEmail),     // Session-Row (inkl. book_name) oder null
 //   prepare(args) → { systemPrompt, tools, maxToolIter, tokenBudget, toolResultCap?, forceFinalInstruction, ctx,
 //                     stopBeforeRound?, inputTokenCap?, inputCapInstruction? }
-//     args enthält u.a. `provider` (der eben aufgelöste), `message` (die aktuelle Userfrage) und `history` (bisheriger
+//     args enthält u.a. `provider` (der eben aufgelöste), `message` (die aktuelle Userfrage, davor
+//     offene Fragen der letzten Stunde als Klartext — shared/queries.js#splitCurrentTurn) und `history` (bisheriger
 //     Verlauf ohne die aktuelle Frage) — der Buch-Chat zieht daraus seinen
 //     semantischen Erst-Kontext, bevor der Loop startet.
 //     Die Werkzeugliste bleibt über alle Runden dieselbe: sie steht vorn im
@@ -102,7 +103,7 @@ const { getContextConfigFor } = ai;
 const { costUsd } = require('../../../lib/pricing');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  jobAbortControllers, bindJobTier, splitCurrentTurn,
+  jobAbortControllers, bindJobTier, splitCurrentTurn, getPrompts,
 } = require('../shared');
 const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
 const { generateSessionTitle } = require('../chat-title');
@@ -148,9 +149,12 @@ function makeAgenticChatJob(config) {
       logger.info(`Start (${config.startLabel}): «${session.book_name || '-'}» session=${sessionId}, msg-len=${message.length}${effort ? `, effort=${effort}` : ''}`);
 
       const jobSignal = jobAbortControllers.get(jobId)?.signal;
-      // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
-      const { history: historyWithoutLast, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
-      const prep = await config.prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, message: turn, userMsgId, history: historyWithoutLast });
+      // `turn`: die aktuelle Frage, davor gekennzeichnet die unbeantworteten der letzten
+      // Stunde (abgebrochener Lauf); `turnText` dieselben ohne Kennzeichnung für Suche und Titel.
+      const { buildPendingTurn } = await getPrompts(userEmail);
+      const { history: historyWithoutLast, turn, text: turnText } = splitCurrentTurn(buildAgenticHistory(session.id), message,
+        { sessionId: session.id, formatTurn: buildPendingTurn });
+      const prep = await config.prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, message: turnText, userMsgId, history: historyWithoutLast });
       const { systemPrompt, tools, maxToolIter, tokenBudget, forceFinalInstruction, ctx } = prep;
       const toolResultCap = prep.toolResultCap ?? Infinity;
       const toolResultCaps = prep.toolResultCaps || {};
@@ -549,7 +553,7 @@ function makeAgenticChatJob(config) {
       db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(assistantNow, session.id);
       recordChatLedgerForMessage(asstMsgResult.lastInsertRowid);
 
-      const sessionTitle = await generateSessionTitle({ session, userMessage: message, assistantAnswer: antwort, provider, logger, signal: jobSignal });
+      const sessionTitle = await generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider, logger, signal: jobSignal });
 
       const base = {
         session_id: session.id,

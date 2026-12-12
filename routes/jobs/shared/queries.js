@@ -328,25 +328,68 @@ function buildChatMessageHistory(sessionId, { annotate = null, sanitize = null }
   return out;
 }
 
+// Offene Fragen gelten nur, solange sie frisch sind: eine Stunde nach der letzten
+// unbeantworteten Frage ist ein neuer Anlauf meist ein neues Thema.
+const OPEN_QUESTION_MAX_AGE_MS = 60 * 60 * 1000;
+const OPEN_QUESTION_SCAN = 12;
+
+// Zeitstempel einer Chat-Nachricht → ms. Die App schreibt ISO mit Zone; die
+// SQLite-Form ohne Zone (`YYYY-MM-DD HH:MM:SS`, datetime('now')) ist UTC.
+function _msgTsMs(s) {
+  const t = String(s || '');
+  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(t) ? `${t.replace(' ', 'T')}Z` : t);
+}
+
+/**
+ * Fragen ohne Antwort direkt vor der aktuellen (= letzten) Nachricht einer Session,
+ * älteste zuerst — nur die, die höchstens `maxAgeMs` vor der aktuellen gestellt
+ * wurden. Leer, wenn die letzte Nachricht keine Frage ist.
+ */
+function openQuestions(sessionId, { maxAgeMs = OPEN_QUESTION_MAX_AGE_MS } = {}) {
+  const rows = db.prepare(`
+    SELECT role, content, created_at FROM chat_messages
+    WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+  `).all(sessionId, OPEN_QUESTION_SCAN);
+  if (!rows.length || rows[0].role !== 'user') return [];
+  const ref = _msgTsMs(rows[0].created_at);
+  const out = [];
+  for (const r of rows.slice(1)) {
+    if (r.role !== 'user') break;
+    const t = _msgTsMs(r.created_at);
+    if (Number.isFinite(ref) && Number.isFinite(t) && ref - t > maxAgeMs) break;
+    out.unshift(String(r.content ?? ''));
+  }
+  return out;
+}
+
 /**
  * Trennt die aktuelle Frage vom Verlauf, den `buildChatMessageHistory` (bzw.
  * `buildAgenticHistory`) liefert — die Frage ist zu dem Zeitpunkt schon gespeichert
- * und steht am Ende. Blieb davor eine Frage unbeantwortet (Lauf abgebrochen oder
- * gescheitert, danach ein Nachtrag wie «ich meinte die Kapitelbewertung»), hat die
- * Rollen-Zusammenfassung beide zu EINER User-Nachricht verschmolzen. Diese fällt
- * hier nicht weg, sondern wird zum aktuellen Turn: `turn` = unbeantwortete Frage(n)
- * + aktuelle Frage, `history` endet mit einer Antwort. Eine wortgleich erneut
- * getippte Frage steht nur einmal drin.
+ * und steht am Ende; unbeantwortete Fragen davor hat die Rollen-Zusammenfassung mit
+ * ihr zu EINER User-Nachricht verschmolzen. Diese fällt aus `history` ganz heraus
+ * (`history` endet mit einer Antwort); die offenen Fragen kommen frisch aus der DB
+ * (`openQuestions`, nur jünger als eine Stunde) und werden mit `formatTurn`
+ * (prompts/chat-pending-turn.js#buildPendingTurn) gekennzeichnet vor die aktuelle
+ * gestellt. Eine wortgleich erneut getippte Frage steht nur einmal drin.
+ *
+ * @param {{ sessionId?: number, open?: string[], formatTurn?: (pending: string[], message: string) => string }} opts
+ *   `open` statt `sessionId`: die offenen Fragen direkt (Tests).
+ * @returns {{ history: Array, turn: string, text: string }}
+ *   `turn` geht ans Modell; `text` ist der Klartext ohne Kennzeichnung (Suche,
+ *   Figurenabgleich, Sitzungstitel).
  */
-function splitCurrentTurn(history, message) {
-  const last = history.at(-1);
-  if (!last || last.role !== 'user') return { history, turn: message };
-  const rest = history.slice(0, -1);
-  const content = String(last.content ?? '');
-  if (content === message || !content.endsWith(`\n\n${message}`)) return { history: rest, turn: message };
-  const pending = content.slice(0, -(message.length + 2));
-  if (pending.split('\n\n').every(p => p.trim() === message.trim())) return { history: rest, turn: message };
-  return { history: rest, turn: `${pending}\n\n${message}` };
+function splitCurrentTurn(history, message, { sessionId = null, open = null, formatTurn = null } = {}) {
+  const rest = history.at(-1)?.role === 'user' ? history.slice(0, -1) : history;
+  const msg = String(message ?? '');
+  const list = open ?? (sessionId != null ? openQuestions(sessionId) : []);
+  const pending = [];
+  for (const o of list) {
+    const t = String(o ?? '').trim();
+    if (t && t !== msg.trim() && !pending.includes(t)) pending.push(t);
+  }
+  if (!pending.length) return { history: rest, turn: msg, text: msg };
+  const text = [...pending, msg].join('\n\n');
+  return { history: rest, turn: formatTurn ? formatTurn(pending, msg) : text, text };
 }
 
-module.exports = { getOpenIdeen, getOpenBookIdeen, getSzenenMitFiguren, getLatestReview, getLatestPageCheck, getFiguren, getFigurenNamen, buildChatMessageHistory, splitCurrentTurn };
+module.exports = { getOpenIdeen, getOpenBookIdeen, getSzenenMitFiguren, getLatestReview, getLatestPageCheck, getFiguren, getFigurenNamen, buildChatMessageHistory, splitCurrentTurn, openQuestions };

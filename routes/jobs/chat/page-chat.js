@@ -117,7 +117,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
   const logger = makeJobLogger(jobId);
   const {
     buildChatSystemPrompt, SCHEMA_CHAT, historyTrimNote, formatPageChange,
-    buildPageChatBookContext, normalizeTitle, pageChatFigurenNachtrag,
+    buildPageChatBookContext, normalizeTitle, pageChatFigurenNachtrag, buildPendingTurn,
   } = await getPrompts(userEmail);
   const effectiveProvider = resolveProvider({ userEmail });
   // Modellstufe vor dem Fenster: getContextConfigFor liest Fenster und Output-Cap
@@ -199,12 +199,36 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     });
     const { SYSTEM_CHAT: chatSysPrompt } = await getBookPrompts(session.book_id, userEmail);
     const { outline, titles: bookTitles } = await _loadOutline(session.book_id, logger);
+
+    const annotate = (r) => {
+      if (r.role !== 'assistant') return '';
+      const parts = [];
+      if (r.vorschlaege) {
+        try { parts.push(formatProposalNote(JSON.parse(r.vorschlaege))); } catch { /* kaputtes JSON: ohne Anhang */ }
+      }
+      if (r.context_info) {
+        try { parts.push(formatIdeenNote(JSON.parse(r.context_info).proposals)); } catch { /* dito */ }
+      }
+      return parts.filter(Boolean).join('\n\n');
+    };
+    // Fragen ohne Antwort der letzten Stunde (Lauf abgebrochen/gescheitert) werden
+    // gekennzeichnet Teil des aktuellen Turns (`turn`), damit ein Nachtrag wie «ich
+    // meinte …» seinen Bezug behält; wortgleich neu getippt steht eine nur einmal drin
+    // (splitCurrentTurn). `turnText` = dieselben ohne Kennzeichnung (Figuren, Suche, Titel).
+    // sanitize: ein Echo des Verlaufs-Anhangs in einer gespeicherten Antwort wird
+    // entfernt, BEVOR der Anhang angehängt wird — sonst wiederholt das Modell das
+    // Muster (lib/chat-history-note.js).
+    const { history: fullHistory, turn, text: turnText } = splitCurrentTurn(buildChatMessageHistory(session.id, {
+      annotate,
+      sanitize: (r) => (r.role === 'assistant' ? stripHistoryNote(r.content) : r.content),
+    }), message, { sessionId: session.id, formatTurn: buildPendingTurn });
+
     // Figuren, die Abschnitt oder Frage beim Namen nennen und die Block 1 nicht trägt:
     // Stammzeile in Block 2 (Abschnitt) bzw. in der Präambel der Frage.
     const namen = getFigurenNamen(session.book_id, userEmail);
     const nachtrag = figurenNachtrag({
       namen,
-      blockFiguren: figuren, outline, pageText: promptText, question: message,
+      blockFiguren: figuren, outline, pageText: promptText, question: turnText,
     });
     // Zeitstrahl, Kontinuitäts-Befunde des Kapitels, offene Ideen im übrigen Buch
     // (page-chat-kontext.js). Non-fatal: fehlt etwas, läuft der Chat ohne den Block.
@@ -229,27 +253,6 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       logger.info(`Figuren: ${figurenScope} (${figuren.length}), Nachtrag Abschnitt ${nachtrag.abschnitt.length}, Frage ${nachtrag.frage.length}.`);
     }
 
-    const annotate = (r) => {
-      if (r.role !== 'assistant') return '';
-      const parts = [];
-      if (r.vorschlaege) {
-        try { parts.push(formatProposalNote(JSON.parse(r.vorschlaege))); } catch { /* kaputtes JSON: ohne Anhang */ }
-      }
-      if (r.context_info) {
-        try { parts.push(formatIdeenNote(JSON.parse(r.context_info).proposals)); } catch { /* dito */ }
-      }
-      return parts.filter(Boolean).join('\n\n');
-    };
-    // Eine Frage ohne Antwort (Lauf abgebrochen/gescheitert) wird Teil des aktuellen
-    // Turns (`turn`), damit ein Nachtrag wie «ich meinte …» seinen Bezug behält;
-    // wortgleich neu getippt steht sie nur einmal drin (splitCurrentTurn).
-    // sanitize: ein Echo des Verlaufs-Anhangs in einer gespeicherten Antwort wird
-    // entfernt, BEVOR der Anhang angehängt wird — sonst wiederholt das Modell das
-    // Muster (lib/chat-history-note.js).
-    const { history: fullHistory, turn } = splitCurrentTurn(buildChatMessageHistory(session.id, {
-      annotate,
-      sanitize: (r) => (r.role === 'assistant' ? stripHistoryNote(r.content) : r.content),
-    }), message);
 
     // opening_page_text: der Stand, den das Modell in der ersten Runde sah. Hat
     // der Autor seither editiert, geht nur ein kompakter Wort-Diff an die KI —
@@ -287,7 +290,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // agentischen Buch-Chats. Persistiert wird nur die Frage. Suchtext = Frage +
     // letzte Runde (Folgefragen).
     const signal = jobAbortControllers.get(jobId)?.signal;
-    const bookCtx = await _pageChatBookContext(session, retrievalQuery(turn, fullHistory), budget, signal, userEmail, logger);
+    const bookCtx = await _pageChatBookContext(session, retrievalQuery(turnText, fullHistory), budget, signal, userEmail, logger);
     const bookCtxText = bookCtx ? buildPageChatBookContext(bookCtx.hits, preContextStatus(bookCtx)) : '';
     // Figuren aus der Frage: hängen an der Frage, nicht am Kapitel → Präambel wie der
     // Buch-Kontext (im System-Prompt bräche jede Frage den Cache-Präfix).
@@ -450,7 +453,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     }, chatTps, `«${session.page_name || '-'}» session=${sessionId}, ${vorschlaege.length} Vorschläge, ${ideenCreates.length} Ideen, ${ideenUpdates.length} Ideen-Änderungen`);
     // Titel NACH completeJob: ein zweiter KI-Call vor dem Job-Ende hielt die
     // fertige Antwort um seine ganze Laufzeit zurück. Non-fatal, persistiert selbst.
-    void generateSessionTitle({ session, userMessage: message, assistantAnswer: antwort, provider, logger });
+    void generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider, logger });
   } catch (e) {
     if (spent && session) {
       recordChatLedgerEntry({

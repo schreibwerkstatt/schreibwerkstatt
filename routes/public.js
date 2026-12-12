@@ -35,11 +35,12 @@ const { deriveSource, cleanSource } = require('../lib/register-source');
 const altcha = require('../lib/altcha');
 const extensionRelease = require('../lib/extension-release');
 const macclientRelease = require('../lib/macclient-release');
-const { tServer } = require('../lib/i18n-server');
+const { tServer, tServerParams } = require('../lib/i18n-server');
 const {
   render: _render, escHtml: _escHtml, toInlineJson, bodyLang: _bodyLang, publicUrl: _publicUrl,
   seoIndexable: _seoIndexable, demoUrl, appName: _appName, seoLinks, langUrl, LANGS,
   pageLang, langSwitchVars, setPublicPageHeaders, headMetaHtml, ogImageUrl, publicHeaderHtml, publicFooterHtml,
+  topicLinksHtml,
 } = require('../lib/public-render');
 const { PUBLIC_PAGE_PATHS } = require('./public-pages');
 
@@ -107,12 +108,16 @@ function _renderLanding(req, res) {
   const demo = demoUrl();
   const metaDescription = t('landing.metaDescription');
   const texts = Object.fromEntries(LANDING_TEXT_KEYS.map(k => [k, t(`landing.${k}`)]));
-  const title = `${appName}: ${texts.heroTitle.replace(/\.$/, '')}`;
+  // Titel = Marke + Suchbegriff («Buch schreiben», «KI-Lektorat»): der Markenname
+  // allein ist ein Gattungswort (Schreibkurse, Schulprojekte) und rankt nicht.
+  const title = tServerParams('landing.pageTitle', { appName }, lang);
   const langSwitch = langSwitchVars(req, '/', lang);
   setPublicPageHeaders(res);
   res.type('html').send(_render('landing.html', {
     ...texts,
     lang,
+    topicLinksLabel: t('landing.topicLinksLabel'),
+    topicLinksHtml: topicLinksHtml({ lang, keys: ['buchanalyse', 'stil', 'plot', 'manuskript', 'sachbuch'] }),
     noindex:       !seo.canonical,
     ...seo,
     ...langSwitch,

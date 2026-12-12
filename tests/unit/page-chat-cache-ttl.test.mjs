@@ -1,9 +1,8 @@
-// Abschnitts-Chat: TTL je Haltbarkeit. Block 1 (Buch-/Kapitelstoff) geht mit 1h in
-// den Prompt-Cache — er wird über Sessions und Abschnitte desselben Kapitels gelesen.
-// Block 2 (Abschnitt, Ideen) und der Verlauf ändern sich mit jedem übernommenen
-// Vorschlag, und die meisten Gespräche haben eine Frage: dort 5 min (Schreiben 1,25×
-// statt 2×). Die TTLs dürfen von vorne nach hinten nicht steigen (die API lehnt 1h
-// hinter 5 min ab) — 1h vorn, 5 min dahinter ist erlaubt.
+// Abschnitts-Chat: alle Cache-Breakpoints mit 5 min (Schreiben 1,25× statt 2× bei 1h).
+// Auch Block 1 (Buch-/Kapitelstoff): auf Prod wurde er über Gespräche hinweg so gut
+// wie nie gelesen, Folgefragen im Gespräch kommen meist nach wenigen Minuten — die
+// trifft auch die 5-min-TTL, jeder Treffer verlängert sie. Die TTLs dürfen von vorne
+// nach hinten nicht steigen (die API lehnt 1h hinter 5 min ab).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,10 +17,10 @@ const { _withMessageCacheBreakpoints } = require('../../lib/ai/claude.js');
 
 const ccOf = (m) => (Array.isArray(m.content) ? m.content.at(-1).cache_control : undefined);
 
-test('System des Abschnitts-Chats: Block 1 1h, Block 2 5 min', () => {
+test('System des Abschnitts-Chats: Block 1 und Block 2 mit 5 min', () => {
   const blocks = buildChatSystemPrompt('Seite', 'Text.', [], null);
   assert.equal(blocks.length, 2);
-  assert.deepEqual(blocks.map(b => b.ttl), ['1h', undefined]);
+  assert.deepEqual(blocks.map(b => b.ttl), [undefined, undefined]);
 });
 
 test("Message-Breakpoints: '1h' setzt die 1h-TTL auf Verlaufsende und letzte Nachricht", () => {

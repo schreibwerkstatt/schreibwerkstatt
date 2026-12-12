@@ -272,7 +272,7 @@ async function _loadAllPageTexts(bookId, cacheKey, jobId, jobSignal, userEmail) 
 
 async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
   const logger = makeJobLogger(jobId);
-  const { buildBookChatSystemPrompt, buildGliederungBlock, SCHEMA_BOOK_CHAT } = await getPrompts(userEmail);
+  const { buildBookChatSystemPrompt, buildGliederungBlock, SCHEMA_BOOK_CHAT, buildPendingTurn } = await getPrompts(userEmail);
   const effectiveProvider = resolveProvider({ userEmail });
   _applyBookChatAiOverrides(effectiveProvider, logger);
   const aiCfg = getContextConfigFor(effectiveProvider);
@@ -316,8 +316,10 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // Verlauf und Gliederung weichen. Passt er auch dann nicht, läuft das Retrieval
     // wie sonst und context_info.fullOverflow sagt es.
     const forceFull = _requestedMode(userMsgId) === 'full';
-    // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
-    const { history: priorHistory, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
+    // `turn`: die aktuelle Frage, davor gekennzeichnet die unbeantworteten der letzten
+    // Stunde (abgebrochener Lauf); `turnText` dieselben ohne Kennzeichnung für Suche und Titel.
+    const { history: priorHistory, turn, text: turnText } = splitCurrentTurn(buildAgenticHistory(session.id), message,
+      { sessionId: session.id, formatTurn: buildPendingTurn });
     const bookChars = await _bookTextChars(session.book_id, cacheKey);
     const fullCapacity = _fullTextCapacity(aiCfg, turn.length);
     const fullPossible = bookChars > 0 && bookChars <= fullCapacity;
@@ -347,7 +349,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // fehlt oder unvollständig ist, das Backend ausfällt oder die Anfrage keine
     // semantischen Treffer liefert. Der Grund steht in context_info.retrievalFallback.
     // Suchtext = Frage + letzte Runde (Folgefragen) — für Semantik UND Keyword-Scoring.
-    const query = retrievalQuery(turn, historyWithoutLast);
+    const query = retrievalQuery(turnText, historyWithoutLast);
     // Ein Scorer pro Suchtext (die Suchmuster entstehen einmal, nicht je Abschnitt).
     const scorers = new Map();
     const scoreText = (q, text) => {
@@ -481,7 +483,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     spent = null;
     db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(assistantNow, session.id);
     recordChatLedgerForMessage(asstMsgResult.lastInsertRowid);
-    const sessionTitle = await generateSessionTitle({ session, userMessage: message, assistantAnswer: antwort, provider: effectiveProvider, logger, signal: jobSignal });
+    const sessionTitle = await generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider: effectiveProvider, logger, signal: jobSignal });
     completeJob(jobId, {
       session_id: session.id,
       user_message_id: userMsgId,

@@ -105,3 +105,17 @@ test('Kapitelanfang: «Bisher» aus den letzten Angaben des Vorgängerkapitels',
   assert.match(open.messages[1].content, /Bisher: Anna kommt an\. Sie findet Bens Zimmer leer\./);
   assert.doesNotMatch(ctx.samples.find(s => s.id === 'chapOpen|10').messages[1].content, /Bisher:/);
 });
+
+test('Kapitelinhalt: gleichnamige Kapitel → keine zweite Karte mit widersprechender Antwort', () => {
+  const ctx = baseCtx({
+    1: { inhalt: 'Anna kommt am Bahnhof an.', stale: false },
+    2: { inhalt: 'Sie sucht ihren Bruder im Dorf.', stale: false },
+    3: { inhalt: 'Anna verlässt das Dorf.', stale: false },
+    4: { inhalt: 'Ben schreibt einen Brief an Anna.', stale: false },
+  });
+  ctx.chapterNameByKey.set(20, 'Ankunft'); // zweites Kapitel «Ankunft»
+  buildChapterSummaryCore(ctx, makeCoreHelpers(ctx).emitCard);
+  const ankunft = ctx.samples.filter(s => s.factId === 'chapSum:Ankunft');
+  const answers = new Set(ankunft.map(s => s.messages[2].content.replace(/^Im Kapitel «Ankunft»: /, '')));
+  assert.equal(answers.size, 1, `eine Antwort je Kapitelname, nicht ${[...answers].join(' | ')}`);
+});

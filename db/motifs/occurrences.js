@@ -213,7 +213,23 @@ function occChapters(bookId, userEmail, floor = 0) {
   return floor > 0 ? _stmtOccChaptersFloor.all(bid, userEmail, floor) : _stmtOccChapters.all(bid, userEmail);
 }
 
+// 👍 auf eine vom Lernmodell ausgeblendete Fundstelle: sofort Beleg, nicht erst
+// im nächsten Scan (der Scan schützt sie dann über das Label). Treffer über die
+// Lernmetadaten des bewerteten Laufs; nur Motive des bewertenden Kontos.
+const _stmtUnhideOcc = db.prepare(`
+  UPDATE motif_occurrences SET hidden = 0
+   WHERE hidden = 1 AND book_id = ?
+     AND motif_id IN (SELECT id FROM motifs WHERE book_id = ? AND user_email = ?)
+     AND json_extract(learning_json, '$.modelKey') = ?
+     AND json_extract(learning_json, '$.queryHash') = ?
+     AND json_extract(learning_json, '$.targetHash') = ?
+`);
+function unhideLearnedOccurrences(bookId, userEmail, meta) {
+  const bid = parseInt(bookId);
+  return _stmtUnhideOcc.run(bid, bid, userEmail, meta.modelKey, meta.queryHash, meta.targetHash).changes;
+}
+
 module.exports = {
   replaceOccurrences, listOccurrences, hasOccurrences, getPageMotifs,
-  occCounts, occChapters, STRONG_RERANK,
+  occCounts, occChapters, STRONG_RERANK, unhideLearnedOccurrences,
 };

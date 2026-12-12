@@ -7,11 +7,24 @@ const { guardBook, sessionEmail } = require('../lib/acl');
 const { toIntId } = require('../lib/validate');
 const { setContext } = require('../lib/log-context');
 const learningDb = require('../db/semantic-learning');
+const plotDb = require('../db/plot');
+const motifsDb = require('../db/motifs');
 const { validMetadata, sanitizeFeatures, currentModelKey, TASKS } = require('../lib/semantic-learning/shared');
 const { MIN_LABELS, MIN_PER_CLASS, MIN_PRECISION, MIN_QUERIES } = require('../lib/semantic-learning/train');
 const { scheduleSemanticLearning } = require('./jobs/semantic-learning');
 
 const router = express.Router();
+
+// Lernstand der bewerteten Aufgabe in jeder Feedback-Antwort: ohne aktives
+// Modell zeigt der Daumen, wie weit es noch ist (semantic-feedback.js).
+// Redundanz kennt keine Anfragen-Grenze (train.js#groupByQuery).
+function _progress(userEmail, task, modelKey) {
+  const p = learningDb.taskProgress(userEmail, task, modelKey);
+  return {
+    task, active: p.active, labels: p.labels, queries: p.queries,
+    minLabels: MIN_LABELS, minQueries: task === 'redundancy' ? 0 : MIN_QUERIES,
+  };
+}
 
 function _read(req, res) {
   const bookId = toIntId(req.body?.book_id);
@@ -40,7 +53,12 @@ router.put('/', express.json(), (req, res) => {
     features: sanitizeFeatures(meta.features),
   });
   scheduleSemanticLearning(userEmail, meta.modelKey, bookId);
-  res.json({ ok: true, label });
+  // 👍 auf eine vom Lernmodell ausgeblendete Beat-/Motiv-Fundstelle macht sie
+  // sofort zum Beleg (docs/semantic-learning.md#ausgeblendete-fundstellen).
+  let unhidden = 0;
+  if (label === 1 && meta.task === 'beat') unhidden = plotDb.unhideLearnedBeatOccurrences(bookId, userEmail, meta);
+  else if (label === 1 && meta.task === 'motif') unhidden = motifsDb.unhideLearnedOccurrences(bookId, userEmail, meta);
+  res.json({ ok: true, label, unhidden, progress: _progress(userEmail, meta.task, meta.modelKey) });
 });
 
 router.delete('/', express.json(), (req, res) => {
@@ -52,7 +70,7 @@ router.delete('/', express.json(), (req, res) => {
     queryHash: meta.queryHash, targetHash: meta.targetHash,
   });
   if (meta.modelKey === currentModelKey()) scheduleSemanticLearning(userEmail, meta.modelKey, bookId);
-  res.json({ ok: true, label: 0 });
+  res.json({ ok: true, label: 0, progress: _progress(userEmail, meta.task, meta.modelKey) });
 });
 
 router.get('/status', (req, res) => {

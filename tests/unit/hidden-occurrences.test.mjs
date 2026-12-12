@@ -59,6 +59,20 @@ test('Beat: ausgeblendete Fundstelle zählt nicht, das Board bekommt sie separat
   assert.equal(onlyHidden.hiddenCount, 1);
 });
 
+// Die Belege-Liste ist auf 8 gekappt («+n weitere» zählt den Rest), die
+// ausgeblendeten nicht: jede muss im Popover korrigierbar bleiben.
+test('Beat: alle ausgeblendeten Fundstellen kommen ins Board, nicht nur die ersten 8', () => {
+  const act = plot.createAct(BOOK, USER, { name: 'Viele' });
+  const beat = plot.createBeat(BOOK, act.id, USER, { titel: 'Viele verworfen' });
+  const pages = Array.from({ length: 10 }, (_, i) => seedPage(`V${i}`));
+  plot.replaceBeatOccurrences(beat.id, BOOK, pages.map((p, i) => ({
+    kind: 'page', pageId: p, score: 0.6 - i / 100, snippet: `v${i}`, source: 'semantic', hidden: true,
+  })));
+  const e = plot.beatOccurrenceEntry(beat.id, { includeHidden: true });
+  assert.equal(e.hiddenCount, 10);
+  assert.equal(e.hidden.length, 10);
+});
+
 test('Motiv: Ist-Dichte, Kapitelband und KI-Leser ohne, Detail mit Flag', () => {
   const m = motifs.createMotif(BOOK, USER, { name: 'Spiegel' });
   motifs.replaceOccurrences(m.id, BOOK, [

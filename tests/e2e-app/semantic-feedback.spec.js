@@ -143,9 +143,23 @@ test('semantic feedback: vom Lernmodell ausgeblendete Beat-Fundstellen bleiben k
       const r = el.getBoundingClientRect();
       return r.top >= 0 && r.bottom <= window.innerHeight;
     })).toBe(true);
+    // Die Fundstelle ist hier nur in der Board-Antwort ausgeblendet, nicht in der
+    // DB — die Antwort meldet sie darum so, wie der Server es für eine echte
+    // ausgeblendete Zeile täte (routes/semantic-learning.js → `unhidden`).
+    await page.route('**/semantic-learning', async route => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      const response = await route.fetch();
+      const json = await response.json();
+      await route.fulfill({ response, json: { ...json, unhidden: json.label === 1 ? 1 : 0 } });
+    });
     await clickAndAwaitFeedback(page, feedback.locator('button:has(use[href*="thumbs-up"])'), 'PUT');
     const status = await page.evaluate(() => fetch('/semantic-learning/status').then(r => r.json()));
     expect(status.tasks.find(t => t.task === 'beat').positives).toBe(1);
+    // 👍 macht die Fundstelle sofort zum Beleg: raus aus der ausgeblendeten
+    // Liste, rein in die Belege, das Drift-Badge verschwindet.
+    await expect(page.locator('.plot-occ-popover .plot-occ-hidden')).toHaveCount(0);
+    await expect(page.locator('.plot-occ-popover .plot-occ-row')).toHaveCount(1);
+    await expect(drift).toHaveCount(0);
   } finally {
     await page.evaluate((id) => fetch(`/plot/acts/${id}`, { method: 'DELETE' }), ids.actId);
   }

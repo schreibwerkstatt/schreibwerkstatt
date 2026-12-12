@@ -145,6 +145,17 @@ function findActiveJobId(type, entityId, userEmail) {
   return null;
 }
 
+/** Aktiver (queued/running) Job eines Typs für ein Buch, egal welcher User — für
+ *  Jobs, deren Ergebnis am Buch hängt statt am User (Inhaltsangaben): ein zweiter
+ *  Lauf daneben arbeitete dieselben Abschnitte ab und zahlte doppelt. */
+function findActiveBookJobId(type, bookId) {
+  const book = String(bookId);
+  for (const job of jobs.values()) {
+    if (job.type === type && job.bookId === book && (job.status === 'queued' || job.status === 'running')) return job.id;
+  }
+  return null;
+}
+
 // job_runs.provider/model ist die Grundlage von Job-Statistik, Admin-Nutzung und
 // /metrics — es muss zeigen, was der Lauf TATSÄCHLICH benutzt, nicht das Chat-Modell
 // der Instanz. Drei Klassen:
@@ -472,7 +483,7 @@ module.exports = {
   makeJobLogger,
   fmtTok, fmtDuration, _jobDurationFmt, _jobLogCtx, tps,
   i18nError, i18nErrText, contentHttpError, emptyScopeError,
-  findActiveJobId,
+  findActiveJobId, findActiveBookJobId,
   createJob, updateJob, setJobModel, completeJob, failJob, cancelJob, isJobActive, throwIfCancelled,
   EMBED_PROVIDER, EMBED_JOB_TYPES, STT_PROVIDER, STT_JOB_TYPES, NO_AI_JOB_TYPES,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES,

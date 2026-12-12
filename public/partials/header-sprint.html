@@ -61,7 +61,9 @@
               x-text="$store.sprint.result.goalReached ? $app.t('sprint.result.reached') : $app.t('sprint.result.missed')"></span>
         <p class="card-status card-status--error" x-show="$store.sprint.error" x-text="$store.sprint.error"></p>
         <div class="header-sprint-actions">
-          <button type="button" class="primary" @click="newSprint()" x-text="$app.t('sprint.again')"></button>
+          <button type="button" class="primary" x-show="canRetrySave()" @click="retrySave()"
+                  :disabled="!!$store.sprint.saving" x-text="$app.t('sprint.retry')"></button>
+          <button type="button" :class="canRetrySave() ? 'ghost' : 'primary'" @click="newSprint()" x-text="$app.t('sprint.again')"></button>
           <button type="button" class="ghost" @click="close(); $app.toggleMyStatsCard()" x-text="$app.t('todayRing.fullStats')"></button>
         </div>
       </div>

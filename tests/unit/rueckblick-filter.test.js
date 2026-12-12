@@ -56,7 +56,7 @@ test('parseDateRange: Jahr, Monat, Tag, Bereich, offene Seite', () => {
 });
 
 test('parseDateRange: ungültig → null', () => {
-  for (const s of ['', '..', 'März 2005', '2005-13', '2005-06..2005-03', '2005-02-32', null]) {
+  for (const s of ['', '..', 'März 2005', '2005-13', '2005-06..2005-03', '2005-02-32', '2005..2006..2007', null]) {
     assert.equal(parseDateRange(s), null, String(s));
   }
 });

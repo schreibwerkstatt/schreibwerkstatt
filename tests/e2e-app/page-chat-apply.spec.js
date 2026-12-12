@@ -169,6 +169,41 @@ test('Seiten-Chat: Ersatz bearbeiten, dann übernehmen und rückgängig machen',
   }
 });
 
+// Das Textfeld gehört zum offenen Vorschlag: Übernehmen eines unveränderten
+// Entwurfs schliesst es (nach Rückgängig geht es nicht ungefragt wieder auf),
+// Verwerfen ebenso (der Bearbeiten-Knopf ist dann weg, es liesse sich nicht
+// mehr schliessen).
+test('Seiten-Chat: Textfeld schliesst nach Übernehmen und beim Verwerfen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const pageId = await createPage(page);
+  try {
+    await page.waitForFunction(() => window.__app.showEditorCard && (window.__app.originalHtml || '').includes('bellt laut'));
+    await mockChatTurn(page, pageId);
+    await openChatAndSend(page);
+    const card = page.locator('#chat-card .chat-vorschlag');
+    const field = card.locator('textarea.chat-vorschlag-edit');
+    const btn = (name) => card.locator('.chat-vorschlag-actions').getByRole('button', { name, exact: true });
+
+    await btn(/^(Bearbeiten|Edit)$/).click();
+    await expect(field).toBeVisible();
+    await btn(/^(Übernehmen|Apply)$/).click(); // unverändert übernehmen
+    await expect(card).toHaveClass(/chat-vorschlag--applied/);
+    await btn(/^(Rückgängig|Undo)$/).click();
+    await expect.poll(() => serverHtml(page, pageId)).toContain('bellt laut');
+    await expect(card).not.toHaveClass(/chat-vorschlag--applied/);
+    await expect(field).toHaveCount(0);
+
+    await btn(/^(Bearbeiten|Edit)$/).click();
+    await expect(field).toBeVisible();
+    await btn(/^(Verwerfen|Discard)$/).click();
+    await expect(field).toHaveCount(0);
+    await expect(card.locator('.chat-vorschlag-diff')).toBeVisible();
+  } finally {
+    await deletePage(page, pageId);
+  }
+});
+
 // Ersatz mit *kursiv* und Leerzeile: echtes <em> und zwei Absätze statt Sternchen
 // und verklebter Sätze (utils/html-replace-rich.js); Rückgängig über die Karte gesperrt.
 test('Seiten-Chat: Übernehmen mit Hervorhebung und Absatzteilung', async ({ page }) => {

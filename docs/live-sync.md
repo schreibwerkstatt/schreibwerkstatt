@@ -25,6 +25,7 @@ Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&
 | `shareLinks` | `/share/api/links` (ohne Kommentare) | `refreshShareLinkCounts` | Geteilte Links |
 | `comments` | explizit, `routes/share/*` | `refreshShareCommentCounts` + `SHARE_COMMENTS_CHANGED` | Geteilte Links, beide Kommentar-Leisten |
 | `chat` | `/chat` | Abschnittskopf | — |
+| `submissions` | `/submissions` | — | Einreichungen (neue Fassung beim Einfrieren meldet die Route zusätzlich als `fassungen`) |
 | `figuren`, `orte`, `motiv`, `songs`, `weltfakten`, `quellen`, `fassungen` | `/figures` + `/draft-figures`, `/locations`, `/motifs`, `/songs`, `/world-facts`, `/sources`, `/snapshots` | — | jeweilige Katalog-Karte |
 
 Der Empfänger ist **eine** Stelle: [app-collab-stream.js](../public/js/app/app-collab-stream.js) (`KIND_BADGES`, `KIND_CARDS`). Er sammelt Meldungen 300 ms, ruft die Nachlader des Bereichs und schickt sichtbaren Karten `card:refresh` mit `source: 'wake'` — derselbe stille Abgleich wie bei der Tab-Rückkehr ([card-lifecycle.js](../public/js/cards/card-lifecycle.js): nichts dimmen, keine Auswahl und kein Formular zurücksetzen). Danach `EVT.BOOK_META_CHANGED` für weitere Konsumenten.

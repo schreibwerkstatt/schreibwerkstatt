@@ -145,3 +145,62 @@ test('Feedback mit beliebigem Modellschlüssel wird ohne Job und Modellzeile abg
   assert.equal(ctx.shared.jobs.size, beforeJobs);
   assert.equal(learningDb.getModel(ME, 'search', feedback.modelKey), null);
 });
+
+// Die Antwort einer Bewertung nennt den Lernstand der Aufgabe: ohne aktives
+// Modell sieht der User sonst nicht, warum seine Daumen (noch) nichts bewirken.
+test('Feedback-Antwort trägt den Lernstand: Labels, Anfragen, Schwellen', async () => {
+  const task = 'motif';
+  const metas = [0, 1, 2].map(i => shared.makeMetadata(task, {
+    queryText: `Motiv ${i % 2}`, targetText: `Stelle ${i}`, features: { cos: 0.6, baseScore: 0.6 },
+  }));
+  let r;
+  for (const m of metas) r = await call('PUT', '/semantic-learning', { book_id: BOOK, feedback: m, label: 1 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.progress, { task, active: false, labels: 3, queries: 2, minLabels: 20, minQueries: 8 });
+  r = await call('DELETE', '/semantic-learning', { book_id: BOOK, feedback: metas[2] });
+  assert.equal(r.json.progress.labels, 2);
+  assert.equal(r.json.progress.queries, 2);
+  for (const m of metas) await call('DELETE', '/semantic-learning', { book_id: BOOK, feedback: m });
+});
+
+// 👍 auf eine vom Lernmodell ausgeblendete Beat-/Motiv-Fundstelle macht sie
+// sofort zum Beleg (hidden = 0) — nicht erst im nächsten Lauf. Doku:
+// docs/semantic-learning.md#ausgeblendete-fundstellen
+test('👍 auf ausgeblendete Fundstelle blendet sie sofort ein, 👎 nicht', async () => {
+  const plot = require('../../db/plot');
+  const motifs = require('../../db/motifs');
+  const ch = db.prepare(`INSERT INTO chapters (book_id, chapter_name, updated_at) VALUES (?, 'K', '2026-01-01T00:00:00.000Z')`)
+    .run(BOOK).lastInsertRowid;
+  const page = db.prepare(`INSERT INTO pages (book_id, chapter_id, page_name, body_html, updated_at)
+    VALUES (?, ?, 'S', '<p>x</p>', '2026-01-01T00:00:00.000Z')`).run(BOOK, ch).lastInsertRowid;
+  const page2 = db.prepare(`INSERT INTO pages (book_id, chapter_id, page_name, body_html, updated_at)
+    VALUES (?, ?, 'S2', '<p>y</p>', '2026-01-01T00:00:00.000Z')`).run(BOOK, ch).lastInsertRowid;
+
+  const act = plot.createAct(BOOK, ME, { name: 'A' });
+  const beat = plot.createBeat(BOOK, act.id, ME, { titel: 'Beat' });
+  const beatMeta = shared.makeMetadata('beat', { queryText: 'Beat', targetText: 'Stelle', features: { cos: 0.6, baseScore: 0.6 } });
+  const beatOther = shared.makeMetadata('beat', { queryText: 'Beat', targetText: 'Andere', features: { cos: 0.5, baseScore: 0.5 } });
+  plot.replaceBeatOccurrences(beat.id, BOOK, [
+    { kind: 'page', pageId: page, score: 0.6, snippet: 'Stelle', source: 'semantic', learning: beatMeta, hidden: true },
+    { kind: 'page', pageId: page2, score: 0.5, snippet: 'Andere', source: 'semantic', learning: beatOther, hidden: true },
+  ]);
+  let r = await call('PUT', '/semantic-learning', { book_id: BOOK, feedback: beatOther, label: -1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.unhidden, 0, '👎 ändert nichts');
+  r = await call('PUT', '/semantic-learning', { book_id: BOOK, feedback: beatMeta, label: 1 });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.unhidden, 1);
+  const e = plot.beatOccurrenceEntry(beat.id, { includeHidden: true });
+  assert.equal(e.count, 1, 'jetzt Beleg');
+  assert.deepEqual(e.top.map(o => o.page_id), [page]);
+  assert.equal(e.hiddenCount, 1, 'die andere bleibt ausgeblendet');
+
+  const m = motifs.createMotif(BOOK, ME, { name: 'Spiegel' });
+  const motifMeta = shared.makeMetadata('motif', { queryText: 'Spiegel', targetText: 'Stelle', features: { cos: 0.6, baseScore: 0.6 } });
+  motifs.replaceOccurrences(m.id, BOOK, [
+    { kind: 'page', pageId: page, score: 0.6, snippet: 'Stelle', source: 'semantic', learning: motifMeta, hidden: true },
+  ]);
+  r = await call('PUT', '/semantic-learning', { book_id: BOOK, feedback: motifMeta, label: 1 });
+  assert.equal(r.json.unhidden, 1);
+  assert.deepEqual(motifs.listOccurrences(m.id, 0, ME).map(o => o.page_id), [page]);
+});

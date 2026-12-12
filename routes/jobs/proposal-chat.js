@@ -73,6 +73,19 @@ function outlineBudgetChars(aiCfg) {
   return Math.max(6000, Math.floor((aiCfg?.inputBudgetChars || 0) * 0.15));
 }
 
+// Unter diesem Rest lohnt ein Handlungsverlauf nicht mehr: er fällt ganz weg.
+const VERLAUF_MIN_CHARS = 1000;
+
+// Reserve für Kopf und Kapitelzeilen, die beim Kürzen nicht mitschrumpfen.
+const VERLAUF_HEAD_RESERVE = 200;
+
+/** Neuer Deckel des Handlungsverlaufs: gemessene Blocklänge minus `overflow`, 0 = weglassen. Pure. */
+function fitVerlaufMax(blockChars, overflow) {
+  const cur = Number.isFinite(blockChars) ? blockChars : 0;
+  const next = Math.floor(cur - Math.max(0, overflow) - VERLAUF_HEAD_RESERVE);
+  return next >= VERLAUF_MIN_CHARS ? next : 0;
+}
+
 /** Prompt-Blöcke → { system (Blöcke ohne Vorspann), preamble (Text oder '') }. */
 function splitPromptBlocks(blocks) {
   const list = Array.isArray(blocks) ? blocks : [{ text: String(blocks || '') }];
@@ -147,8 +160,12 @@ function makeProposalChatJob(cfg) {
       const jobSignal = jobAbortControllers.get(jobId)?.signal;
       const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg), classic: true });
 
-      // `turn`: die aktuelle Frage, samt einer davor unbeantworteten (abgebrochener Lauf).
-      let { history, turn } = splitCurrentTurn(buildAgenticHistory(session.id), message);
+      // `turn`: die aktuelle Frage, davor gekennzeichnet die unbeantworteten der letzten
+      // Stunde (abgebrochener Lauf); `turnText` dieselben ohne Kennzeichnung für Suche und Titel.
+      const split = splitCurrentTurn(buildAgenticHistory(session.id), message,
+        { sessionId: session.id, formatTurn: p.buildPendingTurn });
+      let { history } = split;
+      const { turn, text: turnText } = split;
       let passages = [];
       // Stand der Suche fürs Modell (wie im agentischen Pfad): ausgefallene Suche und
       // unvollständiger Index sind etwas anderes als «nichts gefunden».
@@ -158,7 +175,7 @@ function makeProposalChatJob(cfg) {
         updateJob(jobId, { statusText: 'job.phase.selectingPages', progress: 20 });
         try {
           // Suchtext = Frage + letzte Runde: Folgefragen tragen ihr Subjekt nicht selbst.
-          pre = await preContextPassages(session.book_id, retrievalQuery(turn, history), { signal: jobSignal, userEmail });
+          pre = await preContextPassages(session.book_id, retrievalQuery(turnText, history), { signal: jobSignal, userEmail });
           passages = pre?.hits || [];
         } catch (e) {
           if (e.name === 'AbortError') throw e;
@@ -168,18 +185,42 @@ function makeProposalChatJob(cfg) {
       }
       const passageStatus = preContextStatus(pre, { enabled: embOnClassic });
 
+      let parts = cfg.promptParts(base);
       const build = (pass) => splitPromptBlocks(buildSystemPrompt(session.book_name || '', {
-        mode: 'classic', ...cfg.promptParts(base), passages: pass, passageStatus, erzaehlweise: erzaehlweise(p, session, userEmail),
+        mode: 'classic', ...parts, passages: pass, passageStatus, erzaehlweise: erzaehlweise(p, session, userEmail),
       }));
-      // Budget-Prüfung vor dem Call: erst die Textpassagen, dann der älteste Verlauf
+      // Budget-Prüfung vor dem Call: erst die Textpassagen, dann der Handlungsverlauf
+      // (Plot-Chat, eigener Deckel obendrauf), zuletzt der älteste Gesprächsverlauf
       // weichen — statt am Preflight des Providers zu scheitern. Board/Ideen sind
       // schon in loadContext aufs Budget gekürzt.
       let prompt = build(passages);
-      const total = () => _chars(prompt.system) + prompt.preamble.length + _msgChars(history) + turn.length + QUESTION_HEAD.length;
+      // Genau die Länge der gesendeten Nachricht (userContent unten: Vorspann, Kopf, Frage, Trenner).
+      const total = () => _chars(prompt.system) + _msgChars(history)
+        + (prompt.preamble ? prompt.preamble.length + QUESTION_HEAD.length + 4 : 0) + turn.length;
       if (total() > aiCfg.inputBudgetChars && passages.length) {
         logger.warn(`${label} (klassisch): Prompt über Budget (${total()}/${aiCfg.inputBudgetChars} Zeichen) – ohne Textpassagen.`);
         passages = [];
         prompt = build(passages);
+      }
+      if (total() > aiCfg.inputBudgetChars && parts.handlungsverlauf) {
+        // Tatsächliche Länge des Blocks = Prompt mit minus Prompt ohne ihn.
+        const over = total() - aiCfg.inputBudgetChars;
+        const withVerlauf = parts;
+        const withChars = _chars(prompt.system) + prompt.preamble.length;
+        parts = { ...withVerlauf, handlungsverlauf: null };
+        prompt = build(passages);
+        let shrunk = fitVerlaufMax(withChars - (_chars(prompt.system) + prompt.preamble.length), over);
+        // Der Deckel zählt nur die Angaben, nicht Kopf- und Kapitelzeilen: nachmessen,
+        // höchstens dreimal, dann weglassen.
+        for (let i = 0; shrunk && i < 3; i++) {
+          parts = { ...withVerlauf, verlaufMaxChars: shrunk };
+          prompt = build(passages);
+          const rest = total() - aiCfg.inputBudgetChars;
+          if (rest <= 0) break;
+          shrunk = fitVerlaufMax(shrunk, rest);
+        }
+        if (!shrunk || total() > aiCfg.inputBudgetChars) { parts = { ...withVerlauf, handlungsverlauf: null }; prompt = build(passages); }
+        logger.warn(`${label} (klassisch): Prompt über Budget (${over} Zeichen zu viel) – Handlungsverlauf ${parts.handlungsverlauf ? `auf ${shrunk} Zeichen gekürzt` : 'weggelassen'}.`);
       }
       let dropped = 0;
       while (total() > aiCfg.inputBudgetChars && history.length) { history = history.slice(1); dropped++; }
@@ -235,7 +276,7 @@ function makeProposalChatJob(cfg) {
       `).run(session.id, antwort, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn, usedProvider, model, tps, JSON.stringify(contextInfo), now);
       db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(now, session.id);
       recordChatLedgerForMessage(asst.lastInsertRowid);
-      const sessionTitle = await generateSessionTitle({ session, userMessage: message, assistantAnswer: antwort, provider, logger, signal: jobSignal });
+      const sessionTitle = await generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider, logger, signal: jobSignal });
       completeJob(jobId, {
         session_id: session.id, user_message_id: userMsgId, assistant_message_id: asst.lastInsertRowid,
         tokensIn, tokensOut, proposals: proposals.length,

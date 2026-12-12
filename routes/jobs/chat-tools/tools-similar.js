@@ -10,6 +10,10 @@ const embed = require('../../../lib/embed');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
 const { _truncateResult, resolveEntityTitle, semanticIndexStatus, indexIncompleteFields, relevanceFields, clampInt, assertScope, zeitraumFilter } = require('./shared');
 const { getPageWithChapter, listPageIdsInChapter } = require('../../../db/book-chat/text');
+const { summaryMap } = require('../../../db/page-summaries');
+
+// Markierung einer Inhaltsangabe, deren Abschnitt seither gespeichert wurde (wie list_chapters).
+const STALE_MARK = '(veraltet) ';
 
 // Snippet-Länge pro Treffer. Ein Chunk ist ~1500 Zeichen (lib/embed-chunk.js#CHUNK_CHARS).
 // Bewusst gross: ein zu kurzes Snippet ist nur ein Zeiger, nach dem das Modell die
@@ -128,6 +132,7 @@ async function tool_search_similar(input, ctx) {
   const snippetChars = clampInt(input.snippet_chars, SIMILAR_SNIPPET_CHARS, 120, SIMILAR_SNIPPET_MAX_CHARS);
 
   const pageTexts = new Map(); // page_id → Plaintext (eine Ladung pro Seite)
+  let summaries = null;        // page_id → { stale } — erst beim ersten summary-Treffer
   const results = [];
   for (const h of raw) {
     // User-Scope: Szenen/Figuren/Orte/Fakten anderer Mitautoren fallen weg.
@@ -139,9 +144,12 @@ async function tool_search_similar(input, ctx) {
     // und sähe als RRF-Wert irrelevant aus.
     const r = { kind: h.kind, entity_id: h.entity_id, title, snippet, ...relevanceFields(h, results.length + 1) };
     if (h.kind === 'summary') {
-      // Inhaltsangabe: kein Wortlaut des Buchs — nur Zeiger auf den Abschnitt.
+      // Inhaltsangabe: kein Wortlaut des Buchs — nur Zeiger auf den Abschnitt. Seit
+      // der Angabe gespeichert → «(veraltet)» wie in list_chapters.
       const row = getPageWithChapter(h.entity_id);
       if (!row || row.book_id !== ctx.bookId) continue;
+      summaries ??= summaryMap(ctx.bookId);
+      if (summaries.get(h.entity_id)?.stale) r.snippet = STALE_MARK + r.snippet;
       r.page_id = h.entity_id;
       if (row.chapter_name) r.chapter_name = row.chapter_name;
     }

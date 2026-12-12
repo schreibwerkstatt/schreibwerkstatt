@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "8884144bfc5eb3ae";
+self.__SHELL_BUILD = "cd04b48a8ae288ea";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -913,6 +913,7 @@ self.__SHELL_MANIFEST = [
   "/js/prompts/book-text-format.js",
   "/js/prompts/buchlandkarte.js",
   "/js/prompts/chat-anrede.js",
+  "/js/prompts/chat-pending-turn.js",
   "/js/prompts/chat-pre-context.js",
   "/js/prompts/chat-round-note.js",
   "/js/prompts/chat-tools/access.js",
@@ -1094,6 +1095,7 @@ self.__SHELL_MANIFEST = [
   "/js/utils/net.js",
   "/js/utils/same-data.js",
   "/js/utils/scroll-when-ready.js",
+  "/js/utils/semantic-feedback-target.js",
   "/js/utils/text-match.js",
   "/js/utils/textarea.js",
   "/js/utils/url-display.js",
