@@ -292,6 +292,7 @@ export const ACTIONS = [
     ['devices', ['geräte','devices','token','mac','macos','client','app','apps','android','erweiterung','extension','chrome','download']],
     ['ai',      ['ki','ai','api','api-key','schlüssel','key','claude','openai','zugang','kosten'], { requiresConfig: 'userAiAccessEnabled' }],
     ['dict',    ['wörterbuch','dictionary','rechtschreibung','spellcheck','languagetool','regeln','rules','ausgeschaltet'], { requiresConfig: 'languagetoolEnabled' }],
+    ['learning', ['lernstand','learning','active learning','semantik','semantic','bewertungen','ratings','feedback','daumen']],
     ['danger',  ['gefahrenzone','konto','account','löschen','loeschen','delete','danger']],
   ].map(([tab, aliases, extra]) => ({
     key: 'action.userSettings.' + tab, kind: 'action', group: 'app',

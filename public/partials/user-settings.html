@@ -32,7 +32,7 @@
   <div x-show="userSettingsLoading" x-skeleton="5" x-cloak></div>
 
   <div x-show="!userSettingsLoading"
-       x-data="tabs(['general','devices','ai','dict','danger'])"
+       x-data="tabs(['general','devices','ai','dict','learning','danger'])"
        x-modelable="value" x-model="userSettingsTab">
 
     <div class="tabs tabs--scrollable" x-bind="tablist">
@@ -46,6 +46,8 @@
       <button class="tabs-btn" x-bind="tabBtn('dict')"
               x-show="$store.config.languagetoolEnabled" x-cloak
               x-text="$app.t('profile.tab.dict')"></button>
+      <button class="tabs-btn" x-bind="tabBtn('learning')"
+              x-text="$app.t('profile.tab.learning')"></button>
       <button class="tabs-btn" x-bind="tabBtn('danger')"
               x-text="$app.t('profile.tab.danger')"></button>
     </div>
@@ -57,6 +59,8 @@
     <!-- @include user-settings-ai-access -->
 
     <!-- @include user-settings-dict -->
+
+    <!-- @include user-settings-learning -->
 
     <!-- @include user-settings-danger -->
 

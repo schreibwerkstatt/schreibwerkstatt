@@ -298,3 +298,21 @@ test('GET /search/summaries: Angaben des Buchs mit Frische, viewer-Guard', async
   assert.equal((await get(`/search/summaries?book_id=${OTHER_BOOK}`)).status, 403);
   assert.equal((await get('/search/summaries')).status, 400);
 });
+
+test('Zeit-Log: eine Zeile je sinngemässe Suche mit den Stufen, auch bei Abbruch nicht doppelt', async () => {
+  const logger = require('../../logger');
+  const orig = logger.info;
+  const lines = [];
+  logger.info = (msg, ...rest) => { if (String(msg).includes('[search] Sinngemäss')) lines.push(String(msg)); return orig.call(logger, msg, ...rest); };
+  try {
+    const r = await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
+    assert.equal(r.status, 200);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /Sinngemäss ähnlich zu figure \d+ ms: vektoren \d+.*auflösen \d+ · Pool \d+ sem · \d+ Treffer$/);
+    // 404 vor der Suche: keine Zeile (nichts gesucht).
+    await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_404`);
+    assert.equal(lines.length, 1);
+  } finally {
+    logger.info = orig;
+  }
+});

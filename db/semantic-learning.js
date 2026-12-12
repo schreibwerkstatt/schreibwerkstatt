@@ -162,6 +162,30 @@ function learningStatus(userEmail, modelKey) {
   }));
 }
 
+// Lernstand aller Konten mit Bewertungen unter dieser Modellversion — nur für
+// den Admin-Tab Semantik (routes/admin-semantic-learning.js). Gleiche Zeilenform
+// wie learningStatus, plus Konto und Anzeigename.
+function learningStatusAll(modelKey) {
+  return db.prepare(`
+    SELECT f.user_email, u.display_name, f.task, COUNT(f.id) AS labels,
+           SUM(CASE WHEN f.label = 1 THEN 1 ELSE 0 END) AS positives,
+           SUM(CASE WHEN f.label = -1 THEN 1 ELSE 0 END) AS negatives,
+           m.active, m.threshold, m.metrics_json, m.trained_at
+      FROM semantic_feedback f
+      LEFT JOIN app_users u ON u.email = f.user_email
+      LEFT JOIN semantic_learning_models m
+        ON m.user_email = f.user_email AND m.task = f.task AND m.model_key = f.model_key
+     WHERE f.model_key = ?
+     GROUP BY f.user_email, u.display_name, f.task, m.active, m.threshold, m.metrics_json, m.trained_at
+     ORDER BY f.user_email, f.task
+  `).all(modelKey).map(r => ({
+    userEmail: r.user_email, displayName: r.display_name || null,
+    task: r.task, labels: r.labels, positives: r.positives, negatives: r.negatives,
+    active: r.active === 1, threshold: r.threshold,
+    metrics: r.metrics_json ? JSON.parse(r.metrics_json) : null, trainedAt: r.trained_at,
+  }));
+}
+
 // Lernstand EINER Aufgabe fürs Feedback-Echo (PUT/DELETE /semantic-learning):
 // Labels, verschiedene Anfragen und ob ein aktives Modell greift.
 function taskProgress(userEmail, task, modelKey) {
@@ -178,5 +202,5 @@ module.exports = {
   taskProgress,
   MAX_TRAINING_LABELS,
   recordFeedback, deleteFeedback, clearFeedbackForBookTask, feedbackLabelMap, listTrainingRows,
-  listFeedbackModelKeys, saveModel, getModel, learningStatus, listStaleTrainingAccounts,
+  listFeedbackModelKeys, saveModel, getModel, learningStatus, learningStatusAll, listStaleTrainingAccounts,
 };

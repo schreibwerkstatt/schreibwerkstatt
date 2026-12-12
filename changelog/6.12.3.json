@@ -1,0 +1,26 @@
+{
+  "version": "6.12.3",
+  "date": "2026-12-12",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Profil & Einstellungen, Reiter «Lernstand»: Hier siehst du, wie weit dein Lernmodell aus deinen 👍/👎-Bewertungen ist. Unter Admin → «Semantik» steht der Stand aller Konten.",
+      "en": "Profile & settings, “Learning” tab: see how far your learning model from your 👍/👎 ratings has come. Admin → “Semantics” shows the status of all accounts."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche: Während gesucht wird, zeigt die Karte Platzhalter-Zeilen. Läuft eine neue Suche über alten Treffern, werden diese abgedunkelt, bis die neuen da sind.",
+      "en": "Search: while a search runs, the card shows placeholder rows. If a new search runs over earlier matches, those are dimmed until the new ones arrive."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche und Befehlspalette: Langsame oder unpassende Treffer lassen sich jetzt schneller finden und verbessern.",
+      "en": "Search and command palette: slow or unhelpful matches can now be tracked down and improved faster."
+    },
+    {
+      "kind": "behoben",
+      "de": "Suche: Die Daumen 👍/👎 sitzen wieder auf einer Höhe mit dem Treffertext. In der Plot-Werkstatt stehen die Fundstellen-Zeilen sauber auf einer Linie.",
+      "en": "Search: the 👍/👎 thumbs line up with the match text again. In the plot workshop, the occurrence rows align neatly."
+    }
+  ]
+}

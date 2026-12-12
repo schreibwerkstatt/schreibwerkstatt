@@ -1,0 +1,13 @@
+<!-- Reiter «Lernstand» von «Profil & Einstellungen»: Stand des semantischen
+     Active Learning des eigenen Kontos (docs/semantic-learning.md). Fragment
+     von user-settings.html im Scope von `userSettingsCard`; die Anzeige baut
+     die Direktive x-semantic-learning-status selbst (GET /semantic-learning/status). -->
+    <div class="card-form-grid" x-bind="panel('learning')" x-cloak>
+      <section class="settings-section">
+        <h3 class="card-section-title" x-text="$app.t('semanticLearning.statusTitle')"></h3>
+        <p class="muted-msg muted-msg--sm" x-text="$app.t('semanticLearning.statusHint')"></p>
+        <template x-if="userSettingsTab === 'learning'">
+          <div x-semantic-learning-status></div>
+        </template>
+      </section>
+    </div>

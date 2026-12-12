@@ -11,6 +11,14 @@
   gap: 0;
   vertical-align: middle;
 }
+/* Text-Grundlinie für Grundlinien-Zeilen (Suche: .search-hit-row): Knöpfe
+   ohne Text haben keine, der Browser setzt sonst ihre Unterkante auf die
+   Schrift-Grundlinie und die Daumen sitzen zu hoch. Das unsichtbare Zeichen
+   steht mittig neben den Icons und liefert dem Container seine Grundlinie. */
+.semantic-feedback::before {
+  content: "\200b";
+  font-size: var(--font-size-sm);
+}
 .semantic-feedback[hidden] { display: none; }
 .semantic-feedback .icon-btn--ghost {
   width: 20px;
@@ -31,7 +39,8 @@
   font-size: var(--font-size-micro);
 }
 
-/* Lernstand im Admin-Tab Semantik (x-semantic-learning-status). */
+/* Lernstand (x-semantic-learning-status): Profil-Reiter «Lernstand» (eigenes
+   Konto) und Admin-Tab Semantik (`.all`, ein Block je Konto). */
 .semantic-learning-status-list { display: flex; flex-direction: column; gap: var(--space-2xs); }
 .semantic-learning-status-row {
   display: grid;
@@ -45,6 +54,16 @@
 .semantic-learning-status-labels { color: var(--color-muted); }
 .semantic-learning-status-state { color: var(--color-accent-text); }
 .semantic-learning-status-refresh { margin-top: var(--space-sm); }
+.semantic-learning-status-body { display: flex; flex-direction: column; gap: var(--space-md); }
+.semantic-learning-status-account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-xs);
+  font-size: var(--font-size-sm);
+}
+.semantic-learning-status-account-name { font-weight: var(--fw-semibold); }
+.semantic-learning-status-account-email { color: var(--color-muted); font-size: var(--font-size-xs); }
 @media (max-width: 760px) {
   .semantic-learning-status-row { grid-template-columns: 1fr; gap: var(--space-2xs); }
 }

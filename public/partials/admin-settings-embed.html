@@ -62,7 +62,7 @@
         <button type="button" @click="adminSettingsTest('rerank')" x-text="$app.t('admin.settings.test.rerank')"></button>
       </div>
 
-      <h4 class="admin-settings-subheading"><span x-text="$app.t('semanticLearning.statusTitle')"></span></h4>
-      <p class="muted-msg muted-msg--sm" x-text="$app.t('semanticLearning.statusHint')"></p>
-      <div x-semantic-learning-status></div>
+      <h4 class="admin-settings-subheading"><span x-text="$app.t('semanticLearning.adminTitle')"></span></h4>
+      <p class="muted-msg muted-msg--sm" x-text="$app.t('semanticLearning.adminHint')"></p>
+      <div x-semantic-learning-status.all></div>
     </section>

@@ -100,7 +100,7 @@
     </div>
   </div>
 
-  <div class="search-status" x-show="loading" x-text="$app.t('search.loading')"></div>
+  <div class="search-status" x-show="loading && hits.length" x-text="$app.t('search.loading')"></div>
   <div class="card-status card-status--error" x-show="errorMessage && !loading" x-text="errorMessage"></div>
   <div class="search-status" x-show="fallback && !loading && hits.length" x-text="$app.t('search.fallback')"></div>
   <div class="search-status" x-show="offlineInfo && !loading && mode !== 'semantic'" x-text="offlineHint()"></div>
@@ -110,7 +110,9 @@
   <div class="search-status search-status--meta" x-show="!loading && hits.length"
        x-text="more ? $app.t('search.results.countMore', { n: hits.length }) : $app.tn('search.results.count', hits.length)"></div>
 
-  <ul class="search-results list-reset" x-show="hits.length">
+  <div x-show="loading && !hits.length" x-skeleton="5" x-cloak></div>
+  <ul class="search-results list-reset" x-show="hits.length"
+      :class="{ 'search-results--stale': loading }" :aria-busy="loading ? 'true' : 'false'">
     <template x-for="hit in hits" :key="hit.kind + ':' + hit.entity_id + ':' + (hit.chunk_ix ?? '')">
       <li><div class="search-hit internal-link"
           @click="activateHit(hit)">

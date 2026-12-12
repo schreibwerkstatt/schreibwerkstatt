@@ -27,6 +27,8 @@ Der **Freitext**-Query (`?q=…`, Such-Karte + Buch-Chat-Tool `search_similar`) 
 
 **Instruction-Präfixe** (`embed.query_prefix`/`embed.passage_prefix`, Default leer): für asymmetrische Modelle (e5: `query: `/`passage: `). Query-seitig via [lib/embed.js](../lib/embed.js)#`embedQuery` (alle Query-Aufrufer nutzen es), Passage-seitig im Index-Job — der `passage_prefix` fliesst in den Chunk-`content_hash` → Präfixwechsel invalidiert den Delta-Cache und erzwingt Reindex. **bge-m3 braucht die Präfixe NICHT** (leer lassen).
 
+**Zeit-Log je Suche:** `GET /search/semantic` schreibt pro Anfrage eine Info-Zeile `[search] Sinngemäss "<anfrage>" <ms> ms: embed …, vektoren …, fts …, füllen …, rerank … (<n> Kandidaten, Top 10 bis Rang <r>), auflösen … · Pool <sem>/<fts>/<fusioniert> · <n> Treffer` — auch bei Fehler und Abbruch (dann mit den Stufen bis dorthin). Die Stufen misst `semanticQuery`/`similarToEntity` über das optionale `timings`-Objekt; andere Aufrufer übergeben keins. «Top 10 bis Rang r» ist die tiefste Pool-Position unter den zehn besten Reranker-Treffern: liegt sie regelmässig nahe der Poolgrösse, holte ein grösserer Pool (`rerank.top_n`) weitere gute Stellen; liegt sie weit davor, kostet ein grösserer Pool nur Zeit (~0,3 s je 32 Passagen auf Prod).
+
 `/config` exponiert die Ableitungs-Flags `semanticSearch.hybrid`/`.rerank` für einen dezenten Hinweis in der Such-Karte (`semanticEnhancedLabel`); Host/Model/Key bleiben serverseitig. Admin-Test: `POST /admin/settings/test-embed` + `POST /admin/settings/test-rerank`.
 
 ## Einstiegspunkte

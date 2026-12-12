@@ -1,6 +1,7 @@
 'use strict';
 // Nutzerfeedback für alle semantischen Lernaufgaben + Lernstand des eigenen
-// Kontos. Buch-ACL wie bei den sichtbaren Treffern; Modelle bleiben privat.
+// Kontos (Profil-Reiter «Lernstand»; alle Konten: admin-semantic-learning.js).
+// Buch-ACL wie bei den sichtbaren Treffern; Modelle bleiben privat.
 
 const express = require('express');
 const { guardBook, sessionEmail } = require('../lib/acl');
@@ -10,7 +11,8 @@ const learningDb = require('../db/semantic-learning');
 const plotDb = require('../db/plot');
 const motifsDb = require('../db/motifs');
 const { validMetadata, sanitizeFeatures, currentModelKey, TASKS } = require('../lib/semantic-learning/shared');
-const { MIN_LABELS, MIN_PER_CLASS, MIN_PRECISION, MIN_QUERIES } = require('../lib/semantic-learning/train');
+const { MIN_LABELS, MIN_QUERIES } = require('../lib/semantic-learning/train');
+const { requirements, emptyTaskRow } = require('../lib/semantic-learning/status');
 const { scheduleSemanticLearning } = require('./jobs/semantic-learning');
 
 const router = express.Router();
@@ -80,10 +82,8 @@ router.get('/status', (req, res) => {
   const byTask = new Map(learningDb.learningStatus(userEmail, modelKey).map(r => [r.task, r]));
   res.json({
     modelKey,
-    requirements: { minLabels: MIN_LABELS, minPerClass: MIN_PER_CLASS, minPrecision: MIN_PRECISION, minQueries: MIN_QUERIES },
-    tasks: TASKS.map(task => byTask.get(task) || {
-      task, labels: 0, positives: 0, negatives: 0, active: false, threshold: null, metrics: null, trainedAt: null,
-    }),
+    requirements: requirements(),
+    tasks: TASKS.map(task => byTask.get(task) || emptyTaskRow(task)),
   });
 });
 

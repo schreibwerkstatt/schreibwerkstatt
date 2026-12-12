@@ -273,7 +273,7 @@
     min-width: 240px;
     max-width: min(360px, calc(100vw - var(--space-md)));
   }
-  .plot-occ-row { display: flex; align-items: flex-start; gap: var(--space-2xs); }
+  .plot-occ-row { display: flex; align-items: first baseline; gap: var(--space-2xs); }
   .plot-occ-row > .plot-occ-item { flex: 1 1 auto; min-width: 0; }
   .plot-occ-item {
     display: flex;

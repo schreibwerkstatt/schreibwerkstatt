@@ -9,6 +9,7 @@ const { bootstrap, waitForJob } = require('./_helpers/setup');
 
 const ME = 'semantic-learning@test.dev';
 const OTHER = 'semantic-other@test.dev';
+const ADMIN = 'semantic-admin@test.dev';
 const BOOK = 883101;
 let ctx, db, server, baseUrl, learningDb, shared;
 
@@ -20,11 +21,14 @@ test.before(async () => {
   db.prepare('INSERT INTO books (book_id, name, owner_email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
     .run(BOOK, 'Lernbuch', ME, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
   grantAccess(BOOK, ME, 'owner', ME);
+  db.prepare(`INSERT OR IGNORE INTO app_users (email, display_name, global_role, status) VALUES (?, 'Admin', 'admin', 'active')`).run(ADMIN);
+  db.prepare(`UPDATE app_users SET display_name = 'Ich', status = 'active' WHERE email = ?`).run(ME);
   learningDb = require('../../db/semantic-learning');
   shared = require('../../lib/semantic-learning/shared');
   const app = express();
   app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] || ME } }; next(); });
   app.use('/semantic-learning', require('../../routes/semantic-learning'));
+  app.use('/admin/semantic-learning', require('../../routes/admin-semantic-learning'));
   await new Promise(resolve => { server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); }); });
 });
 test.after(() => {
@@ -70,6 +74,38 @@ test('Feedback: PUT ist idempotent, Status zählt, DELETE löscht', async () => 
   assert.equal(r.status, 200);
   rows = learningDb.listTrainingRows(ME, 'search', key);
   assert.equal(rows.length, 0);
+});
+
+test('Admin-Status: zeigt jedes Konto mit Bewertungen, nicht den Admin selbst; nur für Admins', async () => {
+  const feedback = shared.makeMetadata('search', {
+    queryText: 'Admin-Frage', targetText: 'Admin-Antwort', features: { cos: 0.7, baseScore: 0.7 },
+  });
+  let r = await call('PUT', '/semantic-learning', { book_id: BOOK, feedback, label: 1 });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  try {
+    // Eigener Status des Admin-Logins bleibt leer: gelernt wird pro Konto.
+    r = await call('GET', '/semantic-learning/status', null, ADMIN);
+    assert.equal(r.json.tasks.find(t => t.task === 'search').labels, 0);
+
+    r = await call('GET', '/admin/semantic-learning/status', null, ADMIN);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(r.json.modelKey, shared.currentModelKey());
+    const acc = r.json.accounts.find(a => a.email === ME);
+    assert.ok(acc, 'bewertendes Konto fehlt');
+    assert.equal(acc.displayName, 'Ich');
+    assert.deepEqual(acc.tasks.map(t => t.task), shared.TASKS);
+    const search = acc.tasks.find(t => t.task === 'search');
+    assert.equal(search.labels, 1);
+    assert.equal(search.positives, 1);
+    assert.equal(acc.tasks.find(t => t.task === 'beat').labels, 0);
+    assert.equal(r.json.accounts.some(a => a.email === ADMIN), false);
+
+    r = await call('GET', '/admin/semantic-learning/status', null, ME);
+    assert.equal(r.status, 403);
+    assert.equal(r.json.error_code, 'ADMIN_REQUIRED');
+  } finally {
+    await call('DELETE', '/semantic-learning', { book_id: BOOK, feedback });
+  }
 });
 
 test('Feedback: Validierung und fremdes Buch werden abgelehnt', async () => {

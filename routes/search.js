@@ -21,6 +21,10 @@
 //   - nav_id:    ID, mit der die Oberflaeche den Treffer oeffnet — bei
 //                figure/location die TEXT-ID (fig_id/loc_id), sonst = entity_id.
 //                Siehe lib/search.js#attachNavIds.
+//
+// Logging: jede Volltextsuche schreibt eine Info-Zeile mit Suchtext
+// (`_logFulltext`, Herkunft `src=palette` vs. Suchkarte); den in der Palette
+// gewählten Treffer meldet POST /search/chosen (nur Log, keine Speicherung).
 
 const express = require('express');
 const { toIntId } = require('../lib/validate');
@@ -54,6 +58,18 @@ function _parseKinds(raw) {
   return filtered.length ? filtered : DEFAULT_KINDS;
 }
 
+// Eine Zeile je Volltextsuche mit dem Suchtext (Info-Level, Logging-Regel
+// «so viel wie möglich»). Palette und Suchkarte suchen beim Tippen (entprellt),
+// darum stehen auch Zwischenstände da; `via` trennt die Palette (`src=palette`)
+// von der Suchkarte. JSON.stringify hält Zeilenumbrüche im Suchtext aus dem Log.
+function _logFulltext(req, { q, bookId, kinds, sort, offset, result, ms }) {
+  const via = req.query.src === 'palette' ? 'palette' : 'suche';
+  const scope = bookId ? `buch ${bookId}` : 'alle Bücher';
+  const page = offset ? ` · ab ${offset}` : '';
+  const fb = result.fallback ? ' · Trigram-Fallback' : '';
+  logger.info(`[search] Volltext ${JSON.stringify(q)} via ${via} · ${scope} · ${kinds.join(',')} · ${sort}${page} → ${(result.hits || []).length} Treffer${result.more ? '+' : ''}${fb} (${ms} ms)`);
+}
+
 router.get('/', async (req, res) => {
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
@@ -81,11 +97,13 @@ router.get('/', async (req, res) => {
     if (!allowedBookIds.length) return res.json({ hits: [], fallback: false });
   }
 
+  const t0 = performance.now();
   try {
     const scope = { allowedBookIds, kinds, bookId, limit, offset, user: email };
     const result = sort === 'relevance'
       ? searchIndex.query(q, scope)
       : await searchSort.querySorted(q, { ...scope, sort, locale: String(req.query.locale || '') });
+    _logFulltext(req, { q, bookId, kinds, sort, offset, result, ms: Math.round(performance.now() - t0) });
     res.json({
       // nav_id = ID, mit der die Oberflaeche den Treffer oeffnet (siehe
       // lib/search.js#attachNavIds). Nur hier angehaengt, nicht in query():
@@ -97,9 +115,36 @@ router.get('/', async (req, res) => {
       more: !!result.more,
     });
   } catch (e) {
-    logger.error(`[search] GET /search failed: ${e.message}`);
+    logger.error(`[search] GET /search failed (${JSON.stringify(q)}): ${e.message}`);
     res.status(500).json({ error_code: 'SEARCH_FAILED' });
   }
+});
+
+// POST /search/chosen — die Command-Palette meldet den gewählten Volltext-
+// Treffer (Enter/Klick) mit dem endgültigen Suchtext; nur eine Log-Zeile, keine
+// Speicherung. Body: { q, kind ('all' = «Alle Treffer»), id, rank, shown, book_id }.
+const chosenBody = express.json({ limit: '4kb' });
+const _posInt = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : null; };
+router.post('/chosen', chosenBody, (req, res) => {
+  const email = sessionEmail(req);
+  if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
+  const b = req.body || {};
+  const q = (b.q || '').toString().trim().slice(0, 200);
+  const kind = b.kind === 'all' || searchIndex.VALID_KINDS.has(b.kind) ? b.kind : null;
+  if (!q || !kind) return res.status(400).json({ error_code: 'INVALID_VALUE' });
+  const bookId = b.book_id ? toIntId(b.book_id) : null;
+  if (b.book_id && !bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  if (bookId) {
+    if (!guardBook(req, res, bookId, 'viewer')) return;
+    setContext({ book: bookId });
+  }
+  const id = _posInt(b.id);
+  const rank = _posInt(b.rank);
+  const shown = _posInt(b.shown);
+  const target = kind === 'all' ? '«Alle Treffer» (Suchkarte)' : `${kind} ${id ?? '?'}`;
+  const pos = rank ? ` · Rang ${rank}${shown ? `/${shown}` : ''}` : (shown ? ` · ${shown} gezeigt` : '');
+  logger.info(`[search] Volltext gewählt ${JSON.stringify(q)} via palette → ${target}${pos} · ${bookId ? `buch ${bookId}` : 'alle Bücher'}`);
+  res.status(204).end();
 });
 
 // Semantische Suche (Embedding-basiert, buch-skopiert). Zwei Eingänge:
@@ -250,6 +295,23 @@ function _clientAbort(res) {
   return ac;
 }
 
+// Eine Zeile je sinngemässe Suche mit der Zeit jeder Stufe (ms): Anfrage-Embedding,
+// Vektor-Scan, Wortsuche, Auffüllen der Nur-Wort-Treffer, Reranker, Auflösen der
+// Treffer. Steht auch bei Fehler/Abbruch — dann mit den Stufen bis dorthin.
+// `Top 10 bis Rang N`: tiefste Pool-Position unter den zehn besten Reranker-
+// Treffern; liegt sie oft nahe der Poolgrösse, brächte ein grösserer Pool mehr.
+function _logSemanticTiming({ label, tm, total, hits, outcome }) {
+  const part = (name, key) => (tm[key] != null ? `${name} ${tm[key]}` : null);
+  const rr = tm.rerank != null
+    ? `rerank ${tm.rerank}` + (tm.reranked ? ` (${tm.reranked} Kandidaten${tm.rerankDeepest ? `, Top 10 bis Rang ${tm.rerankDeepest}` : ''})` : '')
+    : null;
+  const stages = [part('embed', 'embed'), part('vektoren', 'vectors'), part('fts', 'fts'),
+    part('füllen', 'fill'), rr, part('auflösen', 'resolve')].filter(Boolean).join(', ');
+  const pools = [tm.semHits != null ? `${tm.semHits} sem` : null, tm.ftsHits != null ? `${tm.ftsHits} fts` : null,
+    tm.fused != null ? `${tm.fused} fusioniert` : null].filter(Boolean).join('/');
+  logger.info(`[search] Sinngemäss ${label} ${total} ms: ${stages || '–'}${pools ? ` · Pool ${pools}` : ''} · ${outcome ?? `${hits} Treffer`}`);
+}
+
 router.get('/semantic', async (req, res) => {
   // Login prüft guardBook selbst (401 NOT_LOGGED_IN), EMBED_DISABLED erst nach
   // der ACL — ohne Buchzugriff verrät die Route nichts über die Konfiguration.
@@ -271,6 +333,12 @@ router.get('/semantic', async (req, res) => {
   const q = (req.query.q || '').toString().trim();
   const ac = _clientAbort(res);
   const signal = ac.signal;
+  const tm = {};
+  const t0 = performance.now();
+  let outcome = null;
+  let hitCount = 0;
+  let logIt = false;
+  const resolveTimed = (fn) => { const t = performance.now(); const r = fn(); tm.resolve = Math.round(performance.now() - t); hitCount = r.length; return r; };
 
   try {
     if (likeKind) {
@@ -285,13 +353,16 @@ router.get('/semantic', async (req, res) => {
       // Vektor, danach optionales Reranking gegen den Entitäts-Text (siehe
       // lib/semantic-retrieval#similarToEntity). Kein Hybrid — hier gibt es keinen
       // Anfragetext für die FTS-Seite.
-      const sim = await semanticRetrieval.similarToEntity(bookId, likeKind, likeId, { kinds, topK, user: email, signal });
+      logIt = true;
+      const sim = await semanticRetrieval.similarToEntity(bookId, likeKind, likeId, { kinds, topK, user: email, signal, timings: tm });
       const notIndexed = !!sim.notIndexed || !semanticRetrieval.indexReady(bookId);
       const likeQuery = semanticChunks.getEntityText(likeKind, likeId, embed.getConfig().model, 2000);
-      return res.json({ hits: sim.notIndexed ? [] : _resolveSemanticHits(sim.hits, bookId, email, likeQuery, { modeLike: true }), mode: 'semantic', notIndexed });
+      const hits = sim.notIndexed ? [] : resolveTimed(() => _resolveSemanticHits(sim.hits, bookId, email, likeQuery, { modeLike: true }));
+      return res.json({ hits, mode: 'semantic', notIndexed });
     }
     if (q.length < 2) return res.json({ hits: [], mode: 'semantic' });
     if (q.length > 500) return res.status(400).json({ error_code: 'QUERY_TOO_LONG' });
+    logIt = true;
     // Freitext: Retrieval → Hybrid-Fusion → Reranking (siehe lib/semantic-retrieval).
     // Mehrere getrennte Passagen je Entität: ein langer Abschnitt (ein Kapitel am
     // Stück) soll nicht nur seine eine beste Stelle zeigen. Jeder Treffer trägt
@@ -302,13 +373,15 @@ router.get('/semantic', async (req, res) => {
     const raw = await semanticRetrieval.semanticQuery(bookId, q, {
       kinds: queryKinds, topK, user: email, perEntity: semanticRetrieval.PASSAGES_PER_ENTITY, signal,
       rerankGate: false, // Liste zum Lesen: Reranker ordnet nur (lib/semantic-retrieval#semanticQuery)
+      timings: tm,
     });
     res.json({
-      hits: _resolveSemanticHits(raw, bookId, email, q), mode: 'semantic',
+      hits: resolveTimed(() => _resolveSemanticHits(raw, bookId, email, q)), mode: 'semantic',
       notIndexed: !semanticRetrieval.indexReady(bookId),
     });
   } catch (e) {
-    if (e.name === 'AbortError' || signal.aborted) return;
+    if (e.name === 'AbortError' || signal.aborted) { outcome = 'abgebrochen (neue Eingabe)'; return; }
+    outcome = `Fehler: ${e.message}`;
     logger.error(`[search] GET /search/semantic failed: ${e.message}`);
     // Freitext: Endpunkt weg (Ausfall, offener Breaker) → die Wortsuche liefert,
     // was sie kann, statt einer leeren Fehlerkarte. `lexicalFallback` sagt der
@@ -317,6 +390,11 @@ router.get('/semantic', async (req, res) => {
     const lexical = !likeKind && q.length >= 2 ? _lexicalFallback(q, { bookId, kinds, topK, email }) : null;
     if (lexical?.length) return res.json({ hits: lexical, mode: 'semantic', lexicalFallback: true });
     res.status(503).json({ error_code: 'EMBED_UNAVAILABLE' });
+  } finally {
+    if (logIt) {
+      const label = likeKind ? `ähnlich zu ${likeKind}` : JSON.stringify(q.length > 60 ? q.slice(0, 59) + '…' : q);
+      _logSemanticTiming({ label, tm, total: Math.round(performance.now() - t0), hits: hitCount, outcome });
+    }
   }
 });
 

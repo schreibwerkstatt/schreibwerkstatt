@@ -165,9 +165,23 @@ test('semantic feedback: vom Lernmodell ausgeblendete Beat-Fundstellen bleiben k
   }
 });
 
-test('semantic learning status: Semantik-Tab zeigt alle vier Lernaufgaben', async ({ page }) => {
+test('semantic learning status: Profil-Reiter «Lernstand» zeigt alle vier Lernaufgaben', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  await page.evaluate(() => window.__app.toggleUserSettingsCard());
+  const card = page.locator('[x-show="$app.showUserSettingsCard"]').first();
+  await expect(card).toBeVisible();
+  await card.locator('.tabs-btn', { hasText: /^(Lernstand|Learning)$/ }).click();
+  const status = card.locator('.semantic-learning-status');
+  await expect(status).toBeVisible();
+  await expect(status.locator('.semantic-learning-status-row')).toHaveCount(4);
+  await expect(status).not.toContainText('semanticLearning.');
+});
+
+test('semantic learning status: Semantik-Tab zeigt den Stand aller Konten', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__app && window.Alpine.store('nav').selectedBookId);
+  const all = await page.evaluate(() => fetch('/admin/semantic-learning/status').then(r => r.json()));
   await page.evaluate(async () => { await window.__app.toggleAdminSettingsCard(); });
   const card = page.locator('[x-show="$app.showAdminSettingsCard"]').first();
   await expect(card).toBeVisible();
@@ -176,6 +190,11 @@ test('semantic learning status: Semantik-Tab zeigt alle vier Lernaufgaben', asyn
   await expect(section).toBeVisible();
   const status = section.locator('.semantic-learning-status');
   await expect(status).toBeVisible();
-  await expect(status.locator('.semantic-learning-status-row')).toHaveCount(4);
+  if (all.accounts.length) {
+    await expect(status.locator('.semantic-learning-status-account')).toHaveCount(all.accounts.length);
+    await expect(status.locator('.semantic-learning-status-row')).toHaveCount(all.accounts.length * 4);
+  } else {
+    await expect(status.locator('.muted-msg')).toBeVisible();
+  }
   await expect(status).not.toContainText('semanticLearning.');
 });

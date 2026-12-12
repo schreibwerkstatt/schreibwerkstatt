@@ -54,6 +54,7 @@ Browser → NGINX (HTTPS) → Express (Port 3737)
   /songs/*         → Songs-Feature (Buch-Soundtrack)
   /redundancy/:book_id → Redundanz-Radar: letztes Ergebnis lesen + Paare ignorieren/wieder anzeigen (gerechnet wird in /jobs/redundancy, kein KI-Call)
   /semantic-learning → Explizites Treffer-Feedback (PUT/DELETE) + eigener Lernstand (GET /status), buchbezogene Identität und viewer-ACL
+  /admin/semantic-learning/status → Lernstand aller Konten mit Bewertungen (requireAdmin, Admin-Tab Semantik)
   /jobs/semantic-learning-train → Kontobezogene logistische Kalibrierung aus Treffer-Feedback (kein KI-Call; autoentprellt nach Bewertungen und nach .swbook-Import)
   /booksettings/*  → Per-Buch-Settings (Buchtyp, Freitext, Zitierstil/Verzeichnis)
   /me/*            → User-Settings (Sprache, Modell-Override), Device-Tokens, Konto-Selbstloeschung

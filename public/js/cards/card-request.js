@@ -70,7 +70,7 @@ export const URL_TABS = Object.freeze({
   adminSettings: { request: CARD_REQUEST.ADMIN_SETTINGS_TAB, default: 'auth',
     tabs: ADMIN_SETTINGS_TABS },
   userSettings:  { request: CARD_REQUEST.USER_SETTINGS_TAB, default: 'general',
-    tabs: ['general', 'devices', 'ai', 'dict', 'danger'] },
+    tabs: ['general', 'devices', 'ai', 'dict', 'learning', 'danger'] },
   help:          { request: CARD_REQUEST.HELP_TAB, default: 'features',
     tabs: ['features', 'changelog'] },
 });

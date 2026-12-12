@@ -200,6 +200,14 @@
   flex-direction: column;
   gap: var(--space-6);
 }
+/* Neue Suche läuft über alten Treffern: die alten deutlich zurücknehmen (0.75 war
+   im Dark-Theme nicht wahrnehmbar), erst nach derselben Frist wie das Skelett —
+   die schnelle Wortsuche beim Tippen ist vorher fertig und flackert nicht. Ohne
+   Übergang zurück: die neuen Treffer stehen sofort voll da. */
+.search-results--stale {
+  opacity: var(--opacity-muted);
+  transition: opacity var(--duration-base) ease-out var(--duration-slow);
+}
 .search-hit {
   padding: var(--space-sm) var(--space-10);
   border: var(--border-thin) solid var(--color-border);

@@ -518,6 +518,7 @@ app.use('/admin/usage', require('./routes/admin-usage'));
 app.use('/admin/logs', require('./routes/admin-logs'));
 app.use('/admin/parse-fails', require('./routes/admin-parse-fails'));
 app.use('/admin/js-errors', require('./routes/admin-js-errors'));
+app.use('/admin/semantic-learning', require('./routes/admin-semantic-learning'));
 app.use('/admin/registration-requests', require('./routes/admin-registration-requests'));
 app.use('/admin/api-tokens',            require('./routes/admin-api-tokens'));
 app.use('/admin/devices',               require('./routes/admin-devices'));

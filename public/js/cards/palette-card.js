@@ -376,6 +376,7 @@ export function registerPaletteCard() {
       }
       const root = window.__app;
       if (!root) return;
+      if (item.searchLog) this._logSearchChoice(item.searchLog);
 
       // Karten-Toggle
       // Palette-Semantik = "zur Karte gehen", nie zumachen. Manche
@@ -407,6 +408,21 @@ export function registerPaletteCard() {
       try {
         Promise.resolve(run(root)).catch(e => console.error(label, e));
       } catch (e) { console.error(label, e); }
+    },
+
+    // Gewählter Volltext-Treffer (Enter oder Klick) ins Server-Log: die Suche
+    // selbst loggt jeden entprellten Zwischenstand, erst diese Zeile sagt, mit
+    // welchem Suchtext der User fündig wurde. Best-Effort, Fehler fallen still.
+    _logSearchChoice(log) {
+      try {
+        fetch('/search/chosen', {
+          method: 'POST',
+          credentials: 'same-origin',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(log),
+        }).catch(() => {});
+      } catch { /* Logging ist Best-Effort */ }
     },
 
     onOverlayClick(event) {

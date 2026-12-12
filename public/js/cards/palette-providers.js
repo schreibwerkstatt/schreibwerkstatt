@@ -368,7 +368,7 @@ export const PROVIDERS = [
         const ctrl = new AbortController();
         this._abort = ctrl;
         const get = (kinds) => {
-          const url = new URLSearchParams({ q, kind: kinds.join(','), limit: String(PER_PROVIDER_LIMIT) });
+          const url = new URLSearchParams({ q, kind: kinds.join(','), limit: String(PER_PROVIDER_LIMIT), src: 'palette' });
           if (bookId) url.set('book_id', String(bookId));
           return fetch('/search?' + url.toString(), { credentials: 'same-origin', signal: ctrl.signal })
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
@@ -421,8 +421,12 @@ export const PROVIDERS = [
       const bookId = Alpine.store('nav').selectedBookId || '';
       this.request(query, bookId);
       if (this._cache.key !== query + '|' + bookId) return [];
-      const items = this._cache.items.slice(0, PER_PROVIDER_LIMIT).map(h => ({
+      const shown = Math.min(this._cache.items.length, PER_PROVIDER_LIMIT);
+      // searchLog: die Palette meldet den gewählten Treffer samt endgültigem
+      // Suchtext ans Server-Log (palette-card.js#activateItem → POST /search/chosen).
+      const items = this._cache.items.slice(0, PER_PROVIDER_LIMIT).map((h, i) => ({
         key: 'fts:' + h.kind + ':' + h.entity_id,
+        searchLog: { q: query, kind: h.kind, id: h.entity_id, rank: i + 1, shown, book_id: bookId || null },
         providerKey: 'fulltext',
         label: h.title || (t('search.untitled') || ''),
         sub: t('search.kind.' + h.kind) || h.kind,
@@ -438,6 +442,7 @@ export const PROVIDERS = [
         items.push({
           key: 'fts:all',
           providerKey: 'fulltext',
+          searchLog: { q: query, kind: 'all', shown, book_id: bookId || null },
           labelKey: 'palette.fulltextAll',
           sub: '',
           score: 0,
