@@ -50,7 +50,25 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Zuschalten ueber „Spalten", 
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(2);
     expect(await gridColumnCount(board)).toBe(3);
     const probe = card.locator(`[data-idee-card-id="${idee.id}"]`);
-    await expect(probe.locator('.idee-board-step:visible')).toHaveText(['Erledigt']);
+    // Stufen-Ziele der Karte = Stufen-Eintraege ihres Aktionsmenues.
+    const cardMenu = page.locator('.context-menu:visible');
+    const stageItems = cardMenu.getByRole('menuitem').filter({ hasText: /Auf «/, visible: true });
+    const openCardMenu = async () => {
+      await probe.hover();
+      await probe.getByRole('button', { name: 'Aktionen' }).click();
+      await expect(cardMenu).toBeVisible();
+    };
+    const expectStageTargets = async (labels) => {
+      await openCardMenu();
+      await expect(stageItems).toHaveText(labels.map(l => `Auf «${l}» setzen`));
+      await page.keyboard.press('Escape');
+      await expect(cardMenu).toBeHidden();
+    };
+    const setStage = async (label) => {
+      await openCardMenu();
+      await stageItems.filter({ hasText: `«${label}»` }).click();
+    };
+    await expectStageTargets(['Erledigt']);
 
     // Zuschalten ueber das Ansichts-Menue der Filterleiste. Ohne die Stufe
     // `verworfen` bietet es auch das Einblenden der Verworfenen nicht an.
@@ -66,11 +84,13 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Zuschalten ueber „Spalten", 
     await expect(stagesMenu).toBeVisible();
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(3);
     expect(await gridColumnCount(board)).toBe(4);
-    await expect(probe.locator('.idee-board-step:visible')).toHaveText(['In Arbeit', 'Erledigt']);
+    await page.keyboard.press('Escape');
+    await expect(stagesMenu).toBeHidden();
+    await expectStageTargets(['In Arbeit', 'Erledigt']);
 
     // Idee in „In Arbeit", dann Stufe wieder abschalten: die Spalte bleibt,
     // markiert, und bietet sich nicht mehr als Ziel an.
-    await probe.locator('.idee-board-step', { hasText: 'In Arbeit' }).click();
+    await setStage('In Arbeit');
     await expect(card.locator(`[data-idee-status-cell="in_arbeit"] [data-idee-card-id="${idee.id}"]`)).toHaveCount(1);
     if (!(await stagesMenu.isVisible())) await toggle.click();
     await stageItem('In Arbeit').click();
@@ -79,10 +99,10 @@ test('ideen-stages: zwei Stufen → zwei Spalten, Zuschalten ueber „Spalten", 
     await expect(stagesMenu).toBeHidden();
     await expect(card.locator('.ideen-board-head-col--inactive')).toHaveCount(1);
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(3);
-    await expect(probe.locator('.idee-board-step:visible')).toHaveText(['Offen', 'Erledigt']);
+    await expectStageTargets(['Offen', 'Erledigt']);
 
     // Herausziehen geht: danach ist die Spalte leer und verschwindet.
-    await probe.locator('.idee-board-step', { hasText: 'Erledigt' }).click();
+    await setStage('Erledigt');
     await expect(card.locator('.ideen-board-head-col')).toHaveCount(2);
     await expect(card.locator('.ideen-board-head-col--inactive')).toHaveCount(0);
   } finally {

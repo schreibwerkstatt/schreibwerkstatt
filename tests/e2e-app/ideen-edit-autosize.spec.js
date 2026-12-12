@@ -49,12 +49,10 @@ test('ideen: Edit-Feld waechst mit langer Idee — Board und Karte', async ({ pa
   const boardCard = page.locator(`#ideen-board-card [data-idee-card-id="${made.ideeId}"]`);
   await expect(boardCard).toBeVisible();
   const boardRead = await boardCard.locator('.idee-board-text').evaluate(el => el.getBoundingClientRect().height);
-  await boardCard.hover();
-  await boardCard.locator('.idee-board-card-actions button').first().click();
+  await boardCard.locator('.idee-board-text').click();
   await expectGrownAndFocused(boardCard.locator('.idee-edit-input'), boardRead);
-  // Waehrend des Bearbeitens weichen die schwebenden Aktionen und Stufen-Knoepfe.
-  await expect(boardCard.locator('.idee-board-card-actions')).toBeHidden();
-  await expect(boardCard.locator('.idee-board-steps')).toBeHidden();
+  // Waehrend des Bearbeitens weicht der Menue-Knopf neben dem Feld.
+  await expect(boardCard.locator('.idee-board-card-menu')).toBeHidden();
   await page.keyboard.press('Escape');
 
   // ── Ideen-Karte neben dem Editor ────────────────────────────────────────

@@ -1,0 +1,31 @@
+{
+  "version": "6.12.4",
+  "date": "2026-12-12",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Ideen-Board, Filterleiste: Der Filter «Potenziell veraltet» zeigt offene Ideen, die seit über 60 Tagen liegen oder deren Abschnitt seither stark umgeschrieben wurde. Die Karte nennt den Grund.",
+      "en": "Ideas board, filter bar: the “Possibly outdated” filter shows open ideas that have been sitting for over 60 days or whose section has been heavily rewritten since. The card names the reason."
+    },
+    {
+      "kind": "neu",
+      "de": "Ideen-Board, Filterleiste: Der Filter «Scheint eingelöst» zeigt nur die Ideen, die der Erledigt-Check im Text eingelöst sieht. So arbeitest du die Hinweise in einem Zug ab.",
+      "en": "Ideas board, filter bar: the “Seems resolved” filter shows only the ideas the done check finds fulfilled in the text. That way you can work through the hints in one go."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Board: Der Erledigt-Check prüft jetzt auch Ideen an Abschnitten, die seit dem Notieren nicht mehr gespeichert wurden. Längst eingelöste Pendenzen bekommen so ebenfalls einen Hinweis.",
+      "en": "Ideas board: the done check now also checks ideas on sections that haven’t been saved since the idea was noted. Long-fulfilled to-dos get a hint too."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Board: Die Karten zeigen beim Überfahren nur noch das ⋯-Menü statt einer Reihe Knöpfe. Das Board flackert nicht mehr, und der Text bekommt die ganze Zeile.",
+      "en": "Ideas board: on hover, cards now show only the ⋯ menu instead of a row of buttons. The board no longer flickers, and the text gets the full line."
+    },
+    {
+      "kind": "behoben",
+      "de": "Suche: Die Daumen 👍/👎 stehen jetzt mittig neben jedem Treffer, auch bei mehrzeiligem Text.",
+      "en": "Search: the 👍/👎 thumbs now sit centred next to each match, even with multi-line text."
+    }
+  ]
+}

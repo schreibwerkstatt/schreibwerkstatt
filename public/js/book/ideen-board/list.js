@@ -53,7 +53,8 @@ export const ideenBoardList = {
   // Zeilen der Liste, nach demselben Filter wie das Raster (memoisiert wie board()).
   listRows() {
     return this._memo('listRows',
-      [this.ideen, this.laneOrder, this.filterChapterId, this.showErledigt, this.showVerworfen, this.query],
+      [this.ideen, this.laneOrder, this.filterChapterId, this.showErledigt, this.showVerworfen, this.query, this.onlyHints,
+        this.onlyStale, this.rewrittenIds],
       () => buildIdeenList({
         ideen: this.ideen,
         laneOrder: this.laneOrder,
@@ -61,6 +62,9 @@ export const ideenBoardList = {
         showErledigt: this.showErledigt,
         showVerworfen: this.showVerworfen,
         query: this.query,
+        onlyHints: this.onlyHints,
+        onlyStale: this.onlyStale,
+        isStale: (i) => this.isOutdatedIdee(i),
       }).map(r => ({
         ...r,
         id: r.idee.id,
@@ -96,7 +100,9 @@ export const ideenBoardList = {
   ideeAgeLabel(idee) {
     const d = this.ideeAgeDays(idee);
     if (d == null) return '';
-    return window.__app.t('ideenBoard.age', { rel: relativeDay(d, Alpine.store('shell').uiLocale) });
+    const age = window.__app.t('ideenBoard.age', { rel: relativeDay(d, Alpine.store('shell').uiLocale) });
+    // Sichtbar ohne Hover (Touch): der Grund, warum die Idee als veraltet gilt.
+    return this.isRewrittenIdee(idee) ? `${age} · ${window.__app.t('ideenBoard.rewrittenNote')}` : age;
   },
   isOpenIdeeRow(idee) { return isOpenIdee(idee); },
   // Liegengeblieben: offen und aelter als IDEE_STALE_DAYS. Nur offene — eine
@@ -105,7 +111,23 @@ export const ideenBoardList = {
     const d = this.ideeAgeDays(idee);
     return isOpenIdee(idee) && d != null && d >= IDEE_STALE_DAYS;
   },
-  staleTip() { return window.__app.t('ideenBoard.staleTip', { n: IDEE_STALE_DAYS }); },
+  // Tooltip der markierten Altersangabe: nennt jeden zutreffenden Grund.
+  staleTip(idee) {
+    const t = window.__app.t;
+    const parts = [];
+    if (this.isStaleIdee(idee)) parts.push(t('ideenBoard.staleTip', { n: IDEE_STALE_DAYS }));
+    if (this.isRewrittenIdee(idee)) parts.push(t('ideenBoard.rewrittenTip'));
+    return parts.length ? parts.join(' · ') : null;
+  },
+  // Abschnitt seit der Anlage stark umgeschrieben (Server-Signal `rewritten_ids`,
+  // lib/ideen-rewritten.js) — nur offene, wie das Alter.
+  isRewrittenIdee(idee) {
+    if (!isOpenIdee(idee)) return false;
+    return this._memo('rewrittenSet', [this.rewrittenIds], () => new Set(this.rewrittenIds || [])).has(idee.id);
+  },
+  staleChipTip() { return window.__app.t('ideenBoard.onlyStale.tip', { n: IDEE_STALE_DAYS }); },
+  // «Potenziell veraltet» (Filter-Chip): liegengeblieben ODER umgeschrieben.
+  isOutdatedIdee(idee) { return this.isStaleIdee(idee) || this.isRewrittenIdee(idee); },
   statusSinceLabel(idee) {
     const iso = idee?.status_at || idee?.created_at;
     const d = localDayDiff(iso);

@@ -76,7 +76,8 @@ export const ideenBoardActions = {
   // das Template fragt das Board mehrfach pro Render — Bahnen, Karten, Zaehler).
   board() {
     return this._memo('board',
-      [this.ideen, this.laneOrder, this.filterChapterId, this.showErledigt, this.showVerworfen, this.query,
+      [this.ideen, this.laneOrder, this.filterChapterId, this.showErledigt, this.showVerworfen, this.query, this.onlyHints,
+        this.onlyStale, this.rewrittenIds,
         this.collapsedLanes, this.collapsedChapters, this.columnSort, this.pinnedLaneKeys],
       () => buildBoard({
         ideen: this.ideen,
@@ -85,6 +86,9 @@ export const ideenBoardActions = {
         showErledigt: this.showErledigt,
         showVerworfen: this.showVerworfen,
         query: this.query,
+        onlyHints: this.onlyHints,
+        onlyStale: this.onlyStale,
+        isStale: (i) => this.isOutdatedIdee(i),
         collapsedLanes: this.collapsedLanes,
         collapsedChapters: this.collapsedChapters,
         columnSort: this.columnSort,
@@ -95,6 +99,23 @@ export const ideenBoardActions = {
   hiddenCount() { return this.board().hiddenByFilter; },
   visibleCount() { return this.board().visible; },
   totalCount() { return this.board().total; },
+  // Offene Ideen mit Hinweis des Auto-Erledigt-Checks — Zahl am Filter-Chip
+  // «Scheint eingelöst». Über den ganzen Bestand, nicht die gefilterte Sicht.
+  hintCount() {
+    return this._memo('hintCount', [this.ideen],
+      () => (this.ideen || []).filter(i => i.check_hint && isOpenIdee(i)).length);
+  },
+  // Der Chip bleibt stehen, solange er an ist — auch wenn das letzte Abhaken
+  // den Vorrat geleert hat, sonst liesse er sich nicht mehr ausschalten.
+  toggleOnlyHints() { this.onlyHints = !this.onlyHints; },
+  // Offene Ideen, die liegengeblieben sind oder deren Abschnitt seither stark
+  // umgeschrieben wurde — Zahl am Filter-Chip «Potenziell veraltet». Ganzer
+  // Bestand wie hintCount; gleiche Bleibe-Regel für den Chip.
+  staleCount() {
+    return this._memo('staleCount', [this.ideen, this.rewrittenIds],
+      () => (this.ideen || []).filter(i => this.isOutdatedIdee(i)).length);
+  },
+  toggleOnlyStale() { this.onlyStale = !this.onlyStale; },
   statusTotal(s) {
     return this._memo('statusTotals', [this.ideen], () => statusTotals(this.ideen))[s] || 0;
   },
@@ -209,8 +230,9 @@ export const ideenBoardActions = {
       // Offline vorgemerkte Writes darüberlegen (repo/ideen-queue.js).
       const ideen = await overlayPendingIdeen(Array.isArray(data?.ideen) ? data.ideen : [], (r) => String(r.book_id) === String(bookId));
       if (!isCurrent()) return;
+      const rewrittenIds = Array.isArray(data?.rewritten_ids) ? data.rewritten_ids : [];
       if (silent && sameData(ideen, this.ideen) && sameData(normalizeIdeeStages(data?.stages), this.stages)
-          && (data?.auto_check !== false) === this.autoCheckOn) return;
+          && (data?.auto_check !== false) === this.autoCheckOn && sameData(rewrittenIds, this.rewrittenIds)) return;
       changed = true;
       // Neuer Stand vom Server (fremde Änderung, Offline-Abgleich, Buchwechsel):
       // die Records zeigten auf einen Bestand, den es so nicht mehr gibt.
@@ -218,6 +240,7 @@ export const ideenBoardActions = {
       this.ideen = ideen;
       this.stages = normalizeIdeeStages(data?.stages);
       this.autoCheckOn = data?.auto_check !== false;
+      this.rewrittenIds = rewrittenIds;
       this.laneOrder = buildLaneOrder(Alpine.store('nav').tree);
       this.errorMessage = '';
       this._publishCounts();
@@ -238,6 +261,8 @@ export const ideenBoardActions = {
 
   resetBoard() {
     this.ideen = [];
+    this.rewrittenIds = [];
+    this.onlyStale = false;
     this.stages = [...IDEE_STATUSES];
     this.laneOrder = [];
     this.newContent = '';
@@ -345,6 +370,8 @@ export const ideenBoardActions = {
     const patch = ideeRevealPatch(idee, {
       laneOrder: this.laneOrder, filterChapterId: this.filterChapterId,
       showErledigt: this.showErledigt, showVerworfen: this.showVerworfen, query: this.query,
+      onlyHints: this.onlyHints,
+      onlyStale: this.onlyStale, isStale: (i) => this.isOutdatedIdee(i),
       collapsedLanes: this.collapsedLanes, collapsedChapters: this.collapsedChapters,
     });
     if (Object.keys(patch).length) { Object.assign(this, patch); this._memos = {}; }

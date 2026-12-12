@@ -2,7 +2,8 @@
 // Auto-Erledigt-Check der Ideen (routes/jobs/ideen-auto-check.js, db/ideen-check.js)
 // und Zusammenführen (db/ideen.js#mergeIdeen) gegen eine Wegwerf-DB, KI gemockt:
 //  - Mass «grössere Änderung» (Wort-Multimenge)
-//  - Auslöser: ohne Ausgangsstand nur Ausgangsstand, kleine Änderung nichts,
+//  - Auslöser: ohne Ausgangsstand ein Lauf (leerer Abschnitt: nur Ausgangsstand),
+//    kleine Änderung nichts,
 //    grosse Änderung startet den Job; Schalter aus → nichts
 //  - Job: nur wörtlich belegte, offene Abschnitts-Pendenzen werden Hinweis;
 //    erfundenes Zitat, fremde/geschlossene Idee fallen heraus; Ausgangsstand rückt nach
@@ -116,23 +117,37 @@ test('Auslöser: Ausgangsstand zuerst, dann nur grosse Änderung, Schalter aus �
   const before = count();
   const active = () => (count() > before ? 'lauf' : null);
 
+  // Ohne Ausgangsstand: leerer Abschnitt → nur Ausgangsstand; Text da → ein Lauf
+  // (Pendenzen an Abschnitten, die seit dem Anlegen der Idee keiner mehr anfasst,
+  // würden sonst nie geprüft).
+  const P_EMPTY = 8330103;
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'Leer', '', ?)`).run(P_EMPTY, BOOK, NOW);
+  ideenDb.createIdee({ bookId: BOOK, pageId: P_EMPTY, userEmail: USER, content: 'Szene planen' });
+  await _afterQuiet(P_EMPTY, BOOK, USER);
+  assert.equal(ideenCheck.getBaseline(P_EMPTY, USER), '');
+  assert.equal(active(), null, 'leerer Abschnitt ohne Ausgangsstand: kein Lauf');
+
+  nextAnswer = { eingeloest: [] };
   await _afterQuiet(PAGE2, BOOK, USER);
-  assert.equal(ideenCheck.getBaseline(PAGE2, USER), 'eins zwei drei');
-  assert.equal(active(), null, 'ohne Ausgangsstand kein Lauf');
+  assert.equal(count(), before + 1, 'Text ohne Ausgangsstand: genau ein Lauf');
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(ideenCheck.getBaseline(PAGE2, USER), 'eins zwei drei', 'der Lauf setzt den Ausgangsstand');
+  const afterFirst = count();
+  const activeSince = () => (count() > afterFirst ? 'lauf' : null);
 
   db.prepare('UPDATE pages SET body_html = ? WHERE page_id = ?').run('<p>eins zwei drei vier</p>', PAGE2);
   await _afterQuiet(PAGE2, BOOK, USER);
-  assert.equal(active(), null, 'kleine Änderung startet nichts');
+  assert.equal(activeSince(), null, 'kleine Änderung startet nichts');
 
   const many = Array.from({ length: MIN_CHANGED_WORDS + 5 }, (_, i) => `wort${i}`).join(' ');
   db.prepare('UPDATE pages SET body_html = ? WHERE page_id = ?').run(`<p>${many}</p>`, PAGE2);
   ideenCheck.setAutoCheck(USER, false);
   await _afterQuiet(PAGE2, BOOK, USER);
-  assert.equal(active(), null, 'Schalter aus');
+  assert.equal(activeSince(), null, 'Schalter aus');
   ideenCheck.setAutoCheck(USER, true);
   nextAnswer = { eingeloest: [] };
   await _afterQuiet(PAGE2, BOOK, USER);
-  assert.equal(count(), before + 1, 'grosse Änderung startet genau einen Job');
+  assert.equal(count(), afterFirst + 1, 'grosse Änderung startet genau einen Job');
 });
 
 test('mergeIdeen: Links wandern, Quellen fallen, abgeschlossenes Ziel nimmt keine offene Quelle', () => {
@@ -198,4 +213,27 @@ test('Neustart: geänderter Abschnitt mit offener Idee bekommt seinen Check neu 
   assert.ok(keys.includes(`${P_DUE}:${USER}`));
   assert.ok(!keys.includes(`${P_SAME}:${USER}`));
   assert.ok(!keys.includes(`${P_CLOSED}:${USER}`));
+});
+
+test('Neustart: Abschnitt mit offener Idee, aber ohne Ausgangsstand bekommt einen Check', () => {
+  const { resumeIdeenAutoChecks, _pendingCheckKeys } = require('../../routes/jobs/ideen-auto-check');
+  const P_NEW = 8330194, P_CLOSED = 8330195, P_OTHER = 8330196;
+  for (const id of [P_NEW, P_CLOSED, P_OTHER]) {
+    db.prepare(`INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'N', '<p>Text</p>', ?)`).run(id, BOOK, NOW);
+  }
+  ideenDb.createIdee({ bookId: BOOK, pageId: P_NEW, userEmail: USER, content: 'nie geprüft' });
+  const zu = ideenDb.createIdee({ bookId: BOOK, pageId: P_CLOSED, userEmail: USER, content: 'zu' });
+  ideenDb.updateIdee(zu, USER, { status: 'erledigt' });
+  ideenDb.createIdee({ bookId: BOOK, pageId: P_OTHER, userEmail: OTHER, content: 'Schalter aus' });
+  ideenCheck.setAutoCheck(OTHER, false);
+
+  const mine = ideenCheck.listChecksWithoutBaseline().filter(r => [P_NEW, P_CLOSED, P_OTHER].includes(r.page_id));
+  assert.deepEqual(mine.map(r => [r.page_id, r.user_email]).sort(),
+    [[P_NEW, USER], [P_OTHER, OTHER]].sort());
+
+  resumeIdeenAutoChecks();
+  const keys = _pendingCheckKeys();
+  assert.ok(keys.includes(`${P_NEW}:${USER}`));
+  assert.ok(!keys.includes(`${P_CLOSED}:${USER}`), 'nur offene Ideen');
+  assert.ok(!keys.includes(`${P_OTHER}:${OTHER}`), 'Schalter aus');
 });

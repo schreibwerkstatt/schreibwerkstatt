@@ -17,6 +17,23 @@
     </button>
   </span>
 
+  <!-- «Scheint eingelöst»: nur Ideen mit Hinweis des Auto-Erledigt-Checks
+       (docs/ideen-board.md § 3b) — der Vorrat zum Abhaken. Erscheint, sobald es
+       Hinweise gibt, und bleibt stehen, solange er an ist. -->
+  <button type="button" class="filter-chip ideen-board-hint-filter" x-show="hintCount() > 0 || onlyHints"
+          :aria-pressed="onlyHints" @click="toggleOnlyHints()"
+          :data-tip="$app.t('ideenBoard.onlyHints.tip')"
+          x-text="$app.t('ideenBoard.onlyHints.label', { n: hintCount() })"></button>
+
+  <!-- «Potenziell veraltet»: offene Ideen, die liegengeblieben sind (IDEE_STALE_DAYS)
+       ODER deren Abschnitt seit der Anlage stark umgeschrieben wurde
+       (rewritten_ids, lib/ideen-rewritten.js) — der Vorrat zum Durchsehen.
+       Gleiche Bleibe-Regel wie der Chip davor. -->
+  <button type="button" class="filter-chip ideen-board-stale-filter" x-show="staleCount() > 0 || onlyStale"
+          :aria-pressed="onlyStale" @click="toggleOnlyStale()"
+          :data-tip="staleChipTip()"
+          x-text="$app.t('ideenBoard.onlyStale.label', { n: staleCount() })"></button>
+
   <!-- Ansicht: Anzeige, Stufen des Buchs, Auto-Erledigt-Check
        (book/ideen-board/view-menu.js) -->
   <!-- @include view-menu -->

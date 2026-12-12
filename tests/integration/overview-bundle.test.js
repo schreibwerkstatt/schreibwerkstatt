@@ -84,6 +84,8 @@ test('Owner: jeder Teil = Antwort der Einzel-Route', async () => {
     const expected = structuredClone(single.json);
     // Den Embed-Index-Status hängt nur die Motiv-Karte an; die Übersicht braucht ihn nicht.
     if (key === 'motifs') delete expected.embedIndex;
+    // Das Veraltet-Signal (`rewritten_ids`) rechnet nur das Board selbst (lib/ideen-rewritten.js).
+    if (key === 'ideen') delete expected.rewritten_ids;
     assert.deepEqual(json.parts[key], { data: expected }, key);
   }
   const sessions = await get(`/chat/sessions/book/${BOOK}`, OWNER);

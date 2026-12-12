@@ -219,7 +219,7 @@
 .search-hit-row {
   display: flex;
   gap: var(--space-sm);
-  align-items: baseline;
+  align-items: center;
   margin-bottom: var(--space-3);
 }
 .search-hit-kind {

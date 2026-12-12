@@ -11,7 +11,7 @@
   gap: 0;
   vertical-align: middle;
 }
-/* Text-Grundlinie für Grundlinien-Zeilen (Suche: .search-hit-row): Knöpfe
+/* Text-Grundlinie für Zeilen mit align-items: baseline: Knöpfe
    ohne Text haben keine, der Browser setzt sonst ihre Unterkante auf die
    Schrift-Grundlinie und die Daumen sitzen zu hoch. Das unsichtbare Zeichen
    steht mittig neben den Icons und liefert dem Container seine Grundlinie. */

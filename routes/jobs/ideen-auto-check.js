@@ -10,8 +10,11 @@
 // weiteres Speichern wird gemessen, ob sich der Text seit dem letzten Check
 // grösser geändert hat (MIN_CHANGED_WORDS, Wort-Multimenge gegen den Ausgangs-
 // stand in idee_check_baselines). Nur dann läuft der KI-Job — über die Queue.
-// Gibt es noch keinen Ausgangsstand, wird der aktuelle Text zum Ausgangsstand
-// (kein Lauf): «grössere Änderung» braucht einen Vergleichspunkt.
+// Gibt es noch keinen Ausgangsstand, läuft der Check einmal gegen den ganzen
+// Text (der Lauf setzt dann den Ausgangsstand); ein leerer Abschnitt bekommt nur
+// den Ausgangsstand. Der Serverstart stellt denselben Erst-Check für jeden
+// Abschnitt mit offener Idee und ohne Ausgangsstand — Pendenzen an Abschnitten,
+// die nach dem Anlegen der Idee keiner mehr anfasst, würden sonst nie geprüft.
 //
 // Geprüft werden nur offene Pendenzen, die direkt am Abschnitt hängen. Was das
 // Modell für eingelöst hält, kommt mit wörtlichem Zitat; das Zitat wird gegen
@@ -39,6 +42,7 @@ const {
   bookTextOpts,
 } = require('./shared');
 const { pageQuoteHaystack } = require('./ideen-chat-tools');
+const { changedWordCount } = require('../../lib/word-diff');
 
 const router = express.Router();
 
@@ -46,21 +50,6 @@ const DEBOUNCE_MS = 15 * 60 * 1000;
 const MIN_CHANGED_WORDS = 40;
 const MAX_IDEEN = 40;
 const MAX_BELEG = 500;
-
-function _words(text) {
-  const m = new Map();
-  for (const w of String(text || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []) m.set(w, (m.get(w) || 0) + 1);
-  return m;
-}
-
-/** Wie viele Wörter sind dazugekommen oder weggefallen (Multimenge)? Pure. */
-function changedWordCount(before, after) {
-  const a = _words(before), b = _words(after);
-  let n = 0;
-  for (const [w, c] of a) n += Math.max(0, c - (b.get(w) || 0));
-  for (const [w, c] of b) n += Math.max(0, c - (a.get(w) || 0));
-  return n;
-}
 
 const _timers = new Map(); // `${pageId}:${email}` → Timeout
 
@@ -92,7 +81,11 @@ async function _afterQuiet(pageId, bookId, userEmail) {
   const page = await contentStore.loadPage(pageId);
   const text = htmlToText(page?.html || '');
   const base = ideenCheck.getBaseline(pageId, userEmail);
-  if (base == null) { ideenCheck.setBaseline(pageId, userEmail, text); return; }
+  if (base == null) {
+    if (!text.trim()) ideenCheck.setBaseline(pageId, userEmail, text);
+    else enqueueIdeenAutoCheck(pageId, bookId, userEmail);
+    return;
+  }
   if (changedWordCount(base, text) < MIN_CHANGED_WORDS) return;
   enqueueIdeenAutoCheck(pageId, bookId, userEmail);
 }
@@ -100,13 +93,15 @@ async function _afterQuiet(pageId, bookId, userEmail) {
 /**
  * Beim Serverstart: die Entprell-Timer leben nur im Prozess, ein Neustart
  * innerhalb von DEBOUNCE_MS nach einer Änderung verwarf den Check still. Stellt
- * ihn für jeden Abschnitt neu, der seit dem letzten Check geändert wurde; ob die
- * Änderung gross genug ist, misst _afterQuiet wie nach einem Save. Wirft nie.
+ * ihn für jeden Abschnitt neu, der seit dem letzten Check geändert wurde, und
+ * für jeden Abschnitt mit offener Idee, der noch nie geprüft wurde (kein
+ * Ausgangsstand); was davon läuft, entscheidet _afterQuiet wie nach einem Save.
+ * Wirft nie.
  * @returns {number} Anzahl gestellter Checks
  */
 function resumeIdeenAutoChecks() {
   try {
-    const due = ideenCheck.listChecksDueSinceBaseline();
+    const due = [...ideenCheck.listChecksDueSinceBaseline(), ...ideenCheck.listChecksWithoutBaseline()];
     for (const r of due) noteIdeenPageSave(r.page_id, r.book_id, r.user_email);
     if (due.length) logger.info(`[ideen-auto-check] Startup: ${due.length} Check(s) nach Neustart neu gestellt (Seiten ${due.map(r => r.page_id).join(',')}).`);
     return due.length;

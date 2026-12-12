@@ -142,8 +142,11 @@ test('ideen-board: Vollbild-Knopf und Verknuepfungs-Picker im Top-Layer', async 
     await expect(boardCard.getByRole('button', { name: 'Vollbild beenden' })).toHaveAttribute('aria-pressed', 'true');
 
     const card = boardCard.locator(`[data-idee-card-id="${ideeId}"]`);
+    // Verknüpfen sitzt im Aktionsmenü (⋯); im Vollbild hängt action-menu.js
+    // das Menü in den sichtbaren Host.
     await card.hover();
-    await card.getByRole('button', { name: 'Verknüpfen' }).click();
+    await card.getByRole('button', { name: 'Aktionen' }).click();
+    await page.locator('.context-menu:visible').getByRole('menuitem', { name: 'Verknüpfen' }).click();
     const popover = page.locator('.idee-link-popover');
     await expect(popover).toBeVisible();
 

@@ -659,3 +659,56 @@ test('ideeRevealPatch: passender Filter bleibt stehen, ausgeblendete Stufe geht 
   const i = idee(1, { page_id: 20, lane_chapter_id: 2, status: 'verworfen' });
   assert.deepEqual(ideeRevealPatch(i, { laneOrder, filterChapterId: 2, showVerworfen: false }), { showVerworfen: true });
 });
+
+// Filter-Chip «Scheint eingelöst»: nur Ideen mit Hinweis des Auto-Erledigt-Checks.
+test('Filter onlyHints: nur Ideen mit check_hint, Raster und Liste gleich', () => {
+  const laneOrder = buildLaneOrder(TREE);
+  const hint = { beleg: 'Zitat', page_id: 10, page_name: 'Am Bahnhof', begruendung: '', at: '2026-12-12' };
+  const ideen = [
+    { id: 1, page_id: 10, lane_chapter_id: 1, content: 'a', status: 'offen', check_hint: hint },
+    { id: 2, page_id: 10, lane_chapter_id: 1, content: 'b', status: 'offen', check_hint: null },
+    { id: 3, chapter_id: 2, lane_chapter_id: 2, content: 'c', status: 'offen' },
+  ];
+  assert.deepEqual(ideen.filter(makeIdeeFilter({ laneOrder, onlyHints: true })).map(i => i.id), [1]);
+  assert.deepEqual(buildIdeenList({ ideen, laneOrder, onlyHints: true }).map(r => r.idee.id), [1]);
+  const board = buildBoard({ ideen, laneOrder, onlyHints: true });
+  assert.equal(board.visible, 1);
+  assert.equal(board.hiddenByFilter, 2);
+  assert.equal(buildBoard({ ideen, laneOrder }).visible, 3);
+});
+
+test('ideeRevealPatch: onlyHints fällt für eine Idee ohne Hinweis', () => {
+  const laneOrder = buildLaneOrder(TREE);
+  const i = idee(1, { page_id: 10, lane_chapter_id: 1 });
+  assert.deepEqual(ideeRevealPatch(i, { laneOrder, onlyHints: true }), { onlyHints: false });
+  assert.deepEqual(ideeRevealPatch({ ...i, check_hint: { beleg: 'x' } }, { laneOrder, onlyHints: true }), {});
+});
+
+// Filter-Chip «Potenziell veraltet»: das Prädikat liefert die Karte
+// (isOutdatedIdee: liegengeblieben ODER Abschnitt umgeschrieben).
+test('Filter onlyStale: nur Ideen, die das Prädikat trifft, Raster und Liste gleich', () => {
+  const laneOrder = buildLaneOrder(TREE);
+  const ideen = [
+    { id: 1, page_id: 10, lane_chapter_id: 1, content: 'a', status: 'offen' },
+    { id: 2, page_id: 10, lane_chapter_id: 1, content: 'b', status: 'offen' },
+    { id: 3, chapter_id: 2, lane_chapter_id: 2, content: 'c', status: 'offen' },
+  ];
+  const isStale = (i) => i.id !== 2;
+  assert.deepEqual(ideen.filter(makeIdeeFilter({ laneOrder, onlyStale: true, isStale })).map(i => i.id), [1, 3]);
+  assert.deepEqual(buildIdeenList({ ideen, laneOrder, onlyStale: true, isStale }).map(r => r.idee.id), [1, 3]);
+  const board = buildBoard({ ideen, laneOrder, onlyStale: true, isStale });
+  assert.equal(board.visible, 2);
+  assert.equal(board.hiddenByFilter, 1);
+  // Aus: das Prädikat zählt nicht.
+  assert.equal(buildBoard({ ideen, laneOrder, isStale }).visible, 3);
+  // Beide Chips an: Schnittmenge.
+  const withHint = ideen.map(i => (i.id === 3 ? { ...i, check_hint: { beleg: 'x' } } : i));
+  assert.deepEqual(withHint.filter(makeIdeeFilter({ laneOrder, onlyStale: true, isStale, onlyHints: true })).map(i => i.id), [3]);
+});
+
+test('ideeRevealPatch: onlyStale fällt für eine Idee, die nicht veraltet ist', () => {
+  const laneOrder = buildLaneOrder(TREE);
+  const i = idee(1, { page_id: 10, lane_chapter_id: 1 });
+  assert.deepEqual(ideeRevealPatch(i, { laneOrder, onlyStale: true, isStale: () => false }), { onlyStale: false });
+  assert.deepEqual(ideeRevealPatch(i, { laneOrder, onlyStale: true, isStale: () => true }), {});
+});

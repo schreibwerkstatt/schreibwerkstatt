@@ -154,7 +154,7 @@ schreibt keine einzige Idee um. Daraus folgt:
   [ideen-board/model.js](../public/js/book/ideen-board/model.js)), gestrichelt
   markiert; sie geht, wenn sie leer ist — sonst verschwände eine Pendenz still,
   sobald ihr Buch die Stufe abschaltet;
-* Drag, Stufen-Knöpfe und das Menü der Ideen-Karte bieten nur **aktive** Ziele
+* Drag, das Aktionsmenü des Boards und das Menü der Ideen-Karte bieten nur **aktive** Ziele
   an; herausziehen geht immer;
 * der Server lehnt einen **Wechsel** in eine abgeschaltete Stufe ab
   (`400 IDEE_STATUS_INACTIVE`); derselbe Status noch einmal ist kein Wechsel,
@@ -404,9 +404,11 @@ neben dem Editor innerhalb jeder Stufe (`compareIdeeManual` in
 [ideen-shared.js](../public/js/book/ideen-shared.js)).
 Die ursprüngliche Position hat keine Richtung; der Reset-Knopf erscheint nur,
 solange die Spalte sortiert ist.
-Der tastaturerreichbare Weg sind die Stufen-Knöpfe auf der Karte — **derselbe
-Schreibpfad** (`setIdeeStatus`), vier Oberflächen (Board-Drag, Board-Knöpfe,
-Aktionsmenü des Boards, Menü der Ideen-Karte).
+Der tastaturerreichbare Weg ist das Aktionsmenü der Karte (Tab auf ⋯, Enter) —
+**derselbe Schreibpfad** (`setIdeeStatus`), drei Oberflächen (Board-Drag,
+Aktionsmenü des Boards, Menü der Ideen-Karte). Die Karte selbst trägt keine
+Stufen-Knöpfe und keine Einzel-Icons: auf einem dichten Board flackerten sie beim
+Überfahren und nahmen in der schmalen Spalte dem Text die erste Zeile.
 
 **Bearbeiten und Aktionsmenü.** Der Notiztext einer Karte (Raster) bzw. Zeile
 (Liste) ist ein Knopf, der den Inline-Edit öffnet ([inline-edit.js](../public/js/book/ideen-board/inline-edit.js):
@@ -416,8 +418,8 @@ Aktionsmenü ([ideen-board-menu.html](../public/partials/ideen-board-menu.html),
 [ideen-board/menu.js](../public/js/book/ideen-board/menu.js), Mechanik
 `action-menu.js`): ⋯-Knopf, Rechtsklick und Long-Press, eine teleportierte
 Instanz, Ziel `board:<id>` bzw. `list:<id>`. Reihenfolge: Bearbeiten, Stufen,
-Verschieben/Zuordnen (nur offen), Verknüpfen, Löschen. Die Hover-Knöpfe der
-Rasterkarte bleiben als Abkürzung. Löschen ist eine Definition für Board und
+Verschieben/Zuordnen (nur offen), Verknüpfen, Löschen. Auf der Rasterkarte ist
+⋯ die einzige Aktion (Hover-Reveal, rechts in der Textzeile). Löschen ist eine Definition für Board und
 Ideen-Karte ([ideen-methods-shared.js](../public/js/book/ideen-methods-shared.js)#`deleteIdee`,
 Hooks `_afterIdeenRemoved`/`_ideenErrorKey`).
 
@@ -676,12 +678,18 @@ Pendenzen, die **direkt an diesem Abschnitt** hängen, gegen seinen neuen Text
   offene Abschnitts-Idee existiert.
 * **«Grösser»** misst `changedWordCount` (Wort-Multimenge) gegen den Ausgangsstand
   in `idee_check_baselines`: ab `MIN_CHANGED_WORDS` (40) läuft der Job über die
-  Queue. Ohne Ausgangsstand wird der aktuelle Text zum Ausgangsstand, ohne Lauf;
-  nach jedem erfolgreichen Lauf rückt er nach. Der Timer lebt im Prozess; beim
-  Serverstart stellt `resumeIdeenAutoChecks` ihn für jeden Abschnitt mit offener
-  Abschnitts-Idee neu, dessen `updated_at` jünger ist als `checked_at` seines
-  Ausgangsstands — ein Deploy kurz nach einer grossen Änderung (etwa einer
-  Lektorat-Übernahme) verliert den Check so nicht.
+  Queue; nach jedem erfolgreichen Lauf rückt der Ausgangsstand nach.
+* **Erst-Check ohne Ausgangsstand:** fehlt er, prüft der Job einmal gegen den
+  ganzen Text und setzt ihn dabei; ein leerer Abschnitt (geplante Szene) bekommt
+  nur den leeren Ausgangsstand, sein erstes Schreiben ist dann die grosse Änderung.
+  **Why:** auf Prod hingen offene Pendenzen an fertigen Abschnitten, die seit dem
+  Anlegen der Idee keiner mehr gespeichert hatte — ohne Ausgangsstand liefen sie
+  nie durch den Check, obwohl der Text sie längst einlöste.
+* **Serverstart:** der Timer lebt im Prozess; `resumeIdeenAutoChecks` stellt ihn
+  für jeden Abschnitt mit offener Abschnitts-Idee neu, dessen `updated_at` jünger
+  ist als `checked_at` seines Ausgangsstands (ein Deploy kurz nach einer grossen
+  Änderung, etwa einer Lektorat-Übernahme, verliert den Check so nicht), und für
+  jeden, der noch **keinen** Ausgangsstand hat (`listChecksWithoutBaseline`).
 * **Ergebnis ist ein Hinweis, kein Schreiben.** Das Modell nennt eingelöste
   Pendenzen mit wörtlichem Zitat; das Zitat wird gegen denselben Text geprüft,
   den das Modell las (`pageQuoteHaystack`, wie im Ideen-Chat). Nur Verifiziertes
@@ -695,11 +703,56 @@ Pendenzen, die **direkt an diesem Abschnitt** hängen, gegen seinen neuen Text
   aus denselben `/ideen?page_id=`-Daten wie die Plakette, kein Extra-Request).
   **Why:** auf Prod lagen Hinweise wochenlang unbeachtet, weil sie nur in der
   geöffneten Ideen-Karte standen.
+* **Filter im Board:** sobald offene Ideen einen Hinweis tragen, bietet die
+  Filterleiste den Chip «Scheint eingelöst (n)» an (`onlyHints`, Prädikat in
+  `makeIdeeFilter`, Raster und Liste gleich). Er steht bewusst nicht im
+  gespeicherten Filter-Scope — der Vorrat leert sich durchs Abhaken, ein
+  gespeicherter Haken zeigte beim nächsten Öffnen ein leeres Board — und bleibt
+  sichtbar, solange er an ist, auch wenn der letzte Hinweis abgearbeitet ist.
 * **Schalter:** persönlich, für alle Bücher (`app_users.ideen_auto_check`,
   Default an), im Stufen-Menü des Boards; `GET /ideen/board` liefert ihn als
   `auto_check`, geschaltet über `PATCH /me/settings`.
 * **Von Hand:** «Gegen Text prüfen» in der Ideen-Karte (Abschnitt) startet
   denselben Job sofort, ohne Schwelle (`POST /jobs/ideen-auto-check`).
+
+## 3c · Potenziell veraltet
+
+Zweiter Prüf-Chip der Filterleiste neben «Scheint eingelöst»: **«Potenziell
+veraltet (n)»** (`onlyStale`). Er zeigt offene Ideen (offen / in Arbeit), auf die
+eines von zwei Signalen zutrifft (`isOutdatedIdee` in
+[ideen-board/list.js](../public/js/book/ideen-board/list.js)):
+
+* **liegengeblieben:** vor mehr als `IDEE_STALE_DAYS` (60) Tagen angelegt, also
+  dieselbe Regel wie die eingefärbte Altersangabe auf Karte und Listenzeile;
+* **Abschnitt seither umgeschrieben:** der Abschnitt der Idee hat sich seit ihrer
+  Anlage stark verändert ([lib/ideen-rewritten.js](../lib/ideen-rewritten.js)).
+  Verglichen wird der Stand bei der Anlage mit dem aktuellen Text. Der Stand bei
+  der Anlage ist die jüngste Revision bis zu diesem Zeitpunkt, ohne eine solche
+  die älteste danach (`bodyAt` in [db/page-revisions.js](../db/page-revisions.js)).
+  Gemessen wird mit dem Wortvergleich des Auto-Checks
+  ([lib/word-diff.js](../lib/word-diff.js)). «Stark» heisst: mindestens 40
+  geänderte Wörter **und** mindestens ein Fünftel des alten Umfangs. Ein leerer
+  Abschnitt, der seither geschrieben wurde, gilt immer als umgeschrieben.
+  Gilt nur für Ideen am Abschnitt. Kapitel- und Buch-Ideen erfasst nur das Alter.
+
+Das Server-Signal kommt als `rewritten_ids` mit `GET /ideen/board`. Es ist eine
+ID-Liste neben den Zeilen, kein Feld an der Zeile: das Board tauscht nach jedem
+Schreiben die Zeile aus der PATCH-Antwort ein, und die trägt es nicht. Es ist
+web-only (nicht im Client-Vertrag), die Buchübersicht rechnet es nicht. Das
+Ergebnis wird je (Revision, Stand des Abschnitts) im Prozess gemerkt.
+Die Karte nennt den Grund: die Altersangabe trägt «· Abschnitt seither
+umgeschrieben», der Tooltip jeden zutreffenden Grund.
+
+**Why:** auf Prod steht rund ein Drittel der offenen Abschnitts-Ideen als
+Szenenplan an einem Abschnitt, der beim Notieren leer war und inzwischen
+geschrieben ist. Dort ist die Pendenz eingelöst oder überholt, ohne dass jemand
+abgehakt hat. Der Anteil trennt sauber: bei allen übrigen lag die Änderung unter
+12 % des Umfangs, auch wo in einem langen Abschnitt Hunderte Wörter wechselten.
+
+Wie `onlyHints` steht der Chip nicht im gespeicherten Filter-Scope, erscheint nur
+bei einem Vorrat und bleibt stehen, solange er an ist. Beide Chips zusammen
+zeigen die Schnittmenge. `ideeRevealPatch` schaltet ihn ab, wenn eine
+angesprungene Idee nicht veraltet ist.
 
 ## 4 · Routen
 
@@ -707,7 +760,7 @@ Pendenzen, die **direkt an diesem Abschnitt** hängen, gegen seinen neuen Text
 |---|---|
 | `GET /ideen?page_id=` / `?chapter_id=` | Ideen eines Ankers (offen zuerst) |
 | `GET /ideen/counts?book_id=&kind=` | Map Anker → Zahl **offener** Ideen (Sidebar-Plakette) |
-| `GET /ideen/board?book_id=` | alle Ideen des Buchs + aktive Stufen — Datenquelle des Boards |
+| `GET /ideen/board?book_id=` | alle Ideen des Buchs + aktive Stufen + `rewritten_ids` (§ 3c) — Datenquelle des Boards |
 | `GET /ideen/stages?book_id=` · `PUT /ideen/stages` | aktive Stufen des Buchs lesen / setzen (buchweit) |
 | `GET /ideen/link-targets?book_id=` | verknüpfbare Ziele (Recherche / Beat / Motiv) |
 | `GET /ideen/links?book_id=&target_kind=` | Gegenrichtung: Map Ziel-ID → Ideen-Anrisse |
@@ -757,5 +810,6 @@ Buch). Fehlerformen: `INVALID_SCOPE`, `BOOK_MISMATCH`,
 13. **Der Auto-Erledigt-Check schreibt nie an der Idee** — er legt nur einen
     Hinweis mit verifiziertem Zitat ab; abgehakt wird vom User über den
     gewöhnlichen Stufen-Weg, und jeder Stufenwechsel räumt den Hinweis ab.
+    Dasselbe gilt fürs Veraltet-Signal (§ 3c): es filtert und markiert, es schreibt nichts.
 14. **Zusammenführen löscht die Quellen, verwirft sie nicht** — ihr Inhalt lebt
     im Ziel weiter; eine offene Pendenz geht nie in einer abgeschlossenen auf.

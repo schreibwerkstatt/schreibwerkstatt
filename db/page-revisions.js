@@ -379,6 +379,26 @@ function pruneTiered({ floor, now = null } = {}) {
   return db.prepare(sql).run(params).changes;
 }
 
+// Stand eines Abschnitts zu einem Zeitpunkt (Body + Meta): die jüngste Revision
+// bis `iso`; gibt es keine, die älteste danach — der früheste bekannte Stand.
+// Konsument: Veraltet-Signal des Ideen-Boards (lib/ideen-rewritten.js) — «wie
+// sah der Abschnitt aus, als die Idee notiert wurde?». Die Retention dünnt alte
+// Stände aus; das Ergebnis ist darum eine Näherung, nie genauer als der Bucket.
+const _atOrBeforeStmt = db.prepare(`
+  SELECT id, body_html, created_at FROM page_revisions
+   WHERE page_id = ? AND created_at <= ?
+   ORDER BY created_at DESC, id DESC LIMIT 1
+`);
+const _firstAfterStmt = db.prepare(`
+  SELECT id, body_html, created_at FROM page_revisions
+   WHERE page_id = ? AND created_at > ?
+   ORDER BY created_at ASC, id ASC LIMIT 1
+`);
+function bodyAt(pageId, iso) {
+  if (!pageId || typeof iso !== 'string' || !iso) return null;
+  return _atOrBeforeStmt.get(pageId, iso) || _firstAfterStmt.get(pageId, iso) || null;
+}
+
 module.exports = {
   insertOffline,
   insert,
@@ -387,6 +407,7 @@ module.exports = {
   get,
   prevOf,
   nextOf,
+  bodyAt,
   countForPage,
   hasAny,
   listPinned,

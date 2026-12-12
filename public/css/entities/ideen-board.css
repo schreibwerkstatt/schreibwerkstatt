@@ -366,49 +366,31 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
   --idee-edit-font: var(--font-size-xs);
   padding: var(--space-xs) var(--space-3);
 }
-/* Während des Bearbeitens zählt nur das Feld: Aktionen, Stufen-Knöpfe und
-   Alter weichen. Die schwebenden Aktionen lägen sonst über der ersten
-   Textzeile, die Stufen-Knöpfe stünden als zweite Knopfreihe unter Speichern. */
+/* Während des Bearbeitens zählt nur das Feld: Menü-Knopf und Alter weichen. */
 .idee-board-card--editing {
   border-color: var(--color-border-focus);
   border-left-color: var(--stage-accent, var(--color-border-focus));
   box-shadow: var(--shadow-sm);
 }
-.idee-board-card--editing .idee-board-card-actions,
-.idee-board-card--editing .idee-board-steps,
+.idee-board-card--editing .idee-board-card-menu,
 .idee-board-card--editing .idee-board-age { display: none; }
 
-/* Aktionen schweben in der oberen rechten Ecke und erscheinen erst auf
-   Zuwendung (`.hover-reveal`, components/hover-reveal.css) — eine Kanban-Notiz
-   mit vier dauerhaft sichtbaren Knoepfen liest sich als Werkzeugleiste. Absolut
-   statt in einer eigenen Zeile: eine Kopfzeile nur fuer sie waere im
-   Ruhezustand ein leerer Streifen, und neben den Stufen-Knoepfen nehmen sie so
-   viel Breite, dass deren drei Wortmarken in einer 13rem-Spalte dreizeilig
-   umbrechen. Der eigene Kartenhintergrund haelt sie beim Ueberfahren lesbar. */
-.idee-board-card-actions {
-  position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
-  display: flex;
-  gap: var(--space-3);
-  background: var(--color-card-bg);
-  border-radius: var(--radius-none);
-  box-shadow: var(--shadow-sm);
-}
-/* Touch zeigt die Aktionen immer — schwebend laegen sie dauerhaft ueber der
-   ersten Textzeile. Dort stehen sie darum als eigene Zeile oben rechts. */
-@media (hover: none) {
-  .idee-board-card-actions { position: static; align-self: flex-end; box-shadow: none; }
+/* Aktionsmenü-Knopf: einzige Kartenaktion, im Fluss der Textzeile rechts
+   (Gegenstück zum Griff links), erscheint auf Zuwendung (`.hover-reveal`).
+   Bewusst nicht schwebend: der Notiztext ist selbst ein Knopf, eine Leiste
+   darüber nähme ihm die erste Zeile und finge seine Klicks ab. Eine Reihe
+   Einzel-Icons oder Stufen-Knöpfe je Karte liesse das Board beim Überfahren
+   flackern — alles steht im Menü (auch per Rechtsklick/Long-Press). Negativer
+   Rand: das Icon sitzt optisch auf der ersten Textzeile, ohne die Zeile höher
+   zu machen. */
+.idee-board-card-menu {
+  flex: 0 0 auto;
+  margin-block: calc(-1 * var(--space-3));
+  margin-inline-end: calc(-1 * var(--space-3));
 }
 
-/* Stufen-Knoepfe: der tastaturerreichbare Weg neben dem Drag. Sie erscheinen mit
-   den Aktionen (`.hover-reveal`), damit die Karte im Ruhezustand nur ihren Text
-   zeigt; ihren Platz behalten sie auch unsichtbar. */
-.idee-board-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
+/* Stufen-Knopf: Wortmarke einer Stufe in der Auswahl-Leiste der Listenansicht
+   (ideen-board-list.html). */
 .idee-board-step {
   font-size: var(--font-size-micro);
   line-height: 1.4;

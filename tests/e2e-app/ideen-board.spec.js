@@ -108,9 +108,11 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
   const cellOfA = card.locator(`[data-idee-lane="page:${made.pageId}"][data-idee-status-cell="offen"]`);
   await expect(cellOfA.locator(`[data-idee-card-id="${made.a}"]`)).toHaveCount(1);
 
-  // ── Stufe setzen: derselbe Schreibpfad wie der Drag, nur mit der Tastatur ─
+  // ── Stufe setzen: derselbe Schreibpfad wie der Drag, über das Aktionsmenü ─
+  const cardMenu = page.locator('.context-menu:visible');
   await cardA.hover();
-  await cardA.locator('.idee-board-step--in_arbeit').click();
+  await cardA.getByRole('button', { name: 'Aktionen' }).click();
+  await cardMenu.getByRole('menuitem', { name: /In Arbeit/ }).click();
   await expect(
     card.locator(`[data-idee-lane="page:${made.pageId}"][data-idee-status-cell="in_arbeit"] [data-idee-card-id="${made.a}"]`)
   ).toHaveCount(1);
@@ -125,7 +127,8 @@ test('ideen-board: Bahnen aus dem Baum, Stufen-Spalten, Filter blendet aus und s
   // ── `verworfen` ist eine Stufe, kein Loeschen ───────────────────────────
   const cardB = card.locator(`[data-idee-card-id="${made.b}"]`);
   await cardB.hover();
-  await cardB.locator('.idee-board-step--verworfen').click();
+  await cardB.getByRole('button', { name: 'Aktionen' }).click();
+  await cardMenu.getByRole('menuitem', { name: /Verworfen/ }).click();
   // Per Default ausgeblendet — aber der Zaehler sagt, dass etwas fehlt.
   await expect(card.locator(`[data-idee-card-id="${made.b}"]`)).toHaveCount(0);
   await expect(card.locator('.filter-count')).toContainText('1');
@@ -224,8 +227,12 @@ test('ideen-board: Verknuepfungs-Picker oeffnet AM Knopf und schreibt die Kante'
 
   const card = boardCard.locator(`[data-idee-card-id="${made.ideeId}"]`);
   await expect(card).toBeVisible();
-  const trigger = card.getByRole('button', { name: 'Verknüpfen' });
+  // Verknüpfen sitzt im Aktionsmenü; das Popover verankert am ⋯-Knopf
+  // (actionMenuAnchor), der Menü-Eintrag verschwindet mit dem Menü.
+  const trigger = card.getByRole('button', { name: 'Aktionen' });
+  await card.hover();
   await trigger.click();
+  await page.locator('.context-menu:visible').getByRole('menuitem', { name: 'Verknüpfen' }).click();
 
   const popover = page.locator('.idee-link-popover');
   await expect(popover).toBeVisible();
@@ -501,8 +508,10 @@ test('ideen-board: Idee ohne Stelle festhalten und spaeter einem Kapitel zuordne
   await expect(ideeCard).toHaveCount(1);
   const ideeId = await ideeCard.getAttribute('data-idee-card-id');
 
+  const ideeMenu = page.locator('.context-menu:visible');
   await ideeCard.hover();
-  await ideeCard.getByRole('button', { name: 'Kapitel oder Abschnitt zuordnen' }).click();
+  await ideeCard.getByRole('button', { name: 'Aktionen' }).click();
+  await ideeMenu.getByRole('menuitem', { name: 'Kapitel oder Abschnitt zuordnen' }).click();
   // Zuordnen ist ein am Knopf verankertes Popover wie das Verknuepfen.
   const panel = page.locator('.idee-assign-popover');
   await expect(panel).toBeVisible();
@@ -518,7 +527,8 @@ test('ideen-board: Idee ohne Stelle festhalten und spaeter einem Kapitel zuordne
   // in einen Abschnitt.
   const anchored = card.locator(`[data-idee-lane="chapter:${chapter.id}"] [data-idee-card-id="${ideeId}"]`);
   await anchored.hover();
-  await anchored.getByRole('button', { name: 'Verschieben', exact: true }).click();
+  await anchored.getByRole('button', { name: 'Aktionen' }).click();
+  await ideeMenu.getByRole('menuitem', { name: 'Verschieben', exact: true }).click();
   await expect(panel).toBeVisible();
   await panel.locator('.combobox-trigger').click();
   await page.locator('.combobox-option:visible', { hasText: chapter.pageName }).first().click();
@@ -752,8 +762,7 @@ test('ideen-board: Edit-Tastatur — Esc verwirft, Ctrl+S und Klick daneben spei
     return data.ideen.find(i => i.id === Number(id))?.content;
   }, { b: bookId, id: ideeId });
   const openEdit = async () => {
-    await byId.hover();
-    await byId.getByRole('button', { name: 'Bearbeiten' }).click();
+    await byId.locator('.idee-board-text').click();
     await expect(input).toBeFocused();
   };
 
@@ -807,7 +816,6 @@ test('ideen-board: Text öffnet Bearbeiten, Menü löscht, Rückgängig holt zur
   const ideeCard = card.locator(`[data-idee-card-id="${undoId}"]`);
 
   // Klick auf den Text öffnet den Inline-Edit; Esc verwirft.
-  // Links in den Text klicken: oben rechts schweben beim Ueberfahren die Aktionen.
   await ideeCard.locator('.idee-board-text').click({ position: { x: 4, y: 4 } });
   await expect(ideeCard.locator('.idee-board-edit-input')).toBeFocused();
   await page.keyboard.press('Escape');

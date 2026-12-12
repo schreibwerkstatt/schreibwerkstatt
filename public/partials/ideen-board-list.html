@@ -95,8 +95,8 @@
           <td>
             <span class="stage-badge" :class="'stage--' + r.status" x-text="statusLabel(r.status)"></span>
           </td>
-          <td class="ideen-list-age" :class="{ 'idee-board-age--stale': isStaleIdee(r.idee) }"
-              :data-tip="isStaleIdee(r.idee) ? staleTip() : null"
+          <td class="ideen-list-age" :class="{ 'idee-board-age--stale': isOutdatedIdee(r.idee) }"
+              :data-tip="staleTip(r.idee)"
               x-text="ideeAgeLabel(r.idee)"></td>
           <td class="ideen-list-age" x-text="statusSinceLabel(r.idee)"></td>
           <td class="ideen-list-menu">

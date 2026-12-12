@@ -982,8 +982,8 @@ Ausblendbare **Karte**: `btn-card-close` im `.card-header` (gleiches Icon, gleic
 
 **Markup:**
 ```html
-<div class="idee-board-card hover-reveal-host">
-  <div class="idee-board-card-actions hover-reveal">
+<div class="research-status-card hover-reveal-host">
+  <div class="research-status-card-actions hover-reveal">
     <button type="button" class="icon-btn icon-btn--ghost" :data-tip="…" :aria-label="…">…</button>
   </div>
   …
@@ -994,19 +994,20 @@ Ausblendbare **Karte**: `btn-card-close` im `.card-header` (gleiches Icon, gleic
 
 **Regeln:**
 - **Nur Opacity, nie `visibility`/`display`.** Verborgene Knöpfe bleiben per Tab erreichbar, `:focus-within` blendet sie dann ein, und sie halten ihren Platz — das Einblenden verschiebt kein Layout.
-- **Nur auf Hover-Geräten** (`@media (hover: hover)`). Touch zeigt die Aktionen immer — sonst wären sie unsichtbar und trotzdem antippbar. Liegen sie schwebend über dem Inhalt, braucht das Feature unter `@media (hover: none)` einen Platz im Fluss (Beispiel: `.idee-board-card-actions` wird dort `position: static`).
+- **Nur auf Hover-Geräten** (`@media (hover: hover)`). Touch zeigt die Aktionen immer — sonst wären sie unsichtbar und trotzdem antippbar. Liegen sie schwebend über dem Inhalt, braucht das Feature unter `@media (hover: none)` einen Platz im Fluss.
+- **Auf Board-Karten genügt das ⋯.** Eine Reihe Einzel-Icons je Karte lässt ein dichtes Board beim Überfahren flackern und frisst in schmalen Spalten die Textzeile; das Aktionsmenü trägt alle Aktionen (auch per Rechtsklick/Long-Press), der Text selbst öffnet das Bearbeiten. Das ⋯ steht im Fluss der Textzeile (Ideen-Board: rechts gegenüber dem Griff, `.idee-board-card-menu`).
 - **Schwebende Aktionen dürfen nichts Interaktives verdecken.** Liegt die Gruppe absolut über dem Item, darf sie keine Badges, Chips oder Knöpfe des Items überdecken — der Klick aufs Ziel ginge sonst an das Action-Icon (in der Plot-Beat-Karte lag das Löschen-Icon auf dem Textstellen-Chip). Solche Gruppen stehen im Fluss der Zeile und belegen ihren Platz selbst. Deckt eine Karte mehrere Ziele ab (Beat-Karte: Titel + Badges), gehören die Aktionen in eine eigene Fläche — bei der Plot-Beat-Karte in den Beat-Edit.
 - **Eigener Auswahl-Zustand = Delta beim Konsumenten**, nicht im Kern: `.comment-rail__thread--selected .hover-reveal { opacity: 1; }` (in `@media (hover: hover)`). Ebenso eine Zeile im Bearbeiten-Modus (`.sources-row--active`).
 - **Offenes Menü hält die Gruppe sichtbar** — der Kern blendet `.hover-reveal:has([aria-expanded="true"])` ein. Ein Menü-Trigger in der Gruppe trägt darum `aria-haspopup="menu"` + `:aria-expanded` (Muster [recherche-item-menu.html](public/partials/recherche-item-menu.html)); sonst verschwindet das Dropdown, sobald der Zeiger die Zeile verlässt.
 - **Kein eigenes `opacity` auf dem Ziel.** Eine Feature-Regel mit `opacity` auf demselben Element überschreibt den Kern (gleiche Spezifität, spätere Datei) — das Ziel bleibt dann dauerhaft sichtbar oder gedimmt. Gedimmt-bis-Hover am Knopf selbst ist keine zweite Variante dieses Musters.
 - **Zustands-Umschalter bleiben sichtbar, solange sie aktiv sind.** Ein Knopf, der einen Zustand anzeigt (Anheften, Archivieren, Fertig in „Meine Bücher"), ist Information, keine Aktion — versteckt wäre der Zustand unsichtbar. Solche Zeilen bekommen kein Hover-Reveal, oder der aktive Knopf liegt ausserhalb der `.hover-reveal`-Gruppe.
-- **Inhalt aus der [Action-Icon-Library](#action-icon-library-verbindlich):** `icon-btn icon-btn--ghost` mit `data-tip` + `aria-label`; Text-Knöpfe nur, wo die Fläche sie schon führt (Stufen-Knöpfe am Ideen-Board, Self-Service im Share-Reader).
+- **Inhalt aus der [Action-Icon-Library](#action-icon-library-verbindlich):** `icon-btn icon-btn--ghost` mit `data-tip` + `aria-label`; Text-Knöpfe nur, wo die Fläche sie schon führt (Self-Service im Share-Reader).
 - **Nicht für:** Header-Cluster einer Karte (`.card-actions` bleibt sichtbar), Editor-Toolbars, die einzige oder primäre Aktion einer Fläche — was man tun *soll*, sucht man nicht.
 
 - **Nicht für Werkzeug-Zeilen**, in denen jede Zeile bearbeitet wird (Buchorganizer, Admin-Tabellen, Formular-Wiederholfelder), und nicht für Entfernen-Kreuze an Chips (`entity-ref-remove`, `export-chip-remove`) — dort ist die Entfernbarkeit selbst die Aussage.
 
 **Konsumenten:**
-- Boards: Ideen-Board (Kartenaktionen + Stufen-Knöpfe, [ideen-board.html](public/partials/ideen-board.html)), Recherche-Status-Board ([recherche-status-board.html](public/partials/recherche-status-board.html)).
+- Boards: Ideen-Board (⋯-Menü in der Textzeile, [ideen-board-grid.html](public/partials/ideen-board-grid.html)), Recherche-Status-Board ([recherche-status-board.html](public/partials/recherche-status-board.html)).
 - Listen: Recherche-Liste ([recherche-item.html](public/partials/recherche-item.html)), Quellen-Tabelle ([sources.html](public/partials/sources.html)), Motiv-Themen ([motiv-panel.html](public/partials/motiv-panel.html)), Titel-Varianten ([titelwerkstatt.html](public/partials/titelwerkstatt.html)).
 - Verläufe (`.history-item` + `.history-item-delete`): Prüf-Verlauf der Seite, Tagebuch-Rückblick, Motiv-Brainstorm/-Befunde, Plot-KI-Läufe, Figur-Werkstatt-Läufe, Buch-/Kapitelbewertung, Fine-Tuning-Sets ([Lauf-Verlauf](#lauf-verlauf)).
 - Sitzungslisten (`.chat-session-item` + `.chat-session-delete`) aller fünf Chats: Abschnitts-, Buch-, Plot-, Recherche- und Ideen-Chat.

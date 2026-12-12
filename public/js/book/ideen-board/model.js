@@ -221,7 +221,10 @@ function matchesQuery(idee, q) {
  * Ideen aus, sonst behauptete der Zaehler in der einen Ansicht etwas anderes
  * als in der anderen.
  */
-export function makeIdeeFilter({ laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '' }) {
+export function makeIdeeFilter({
+  laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
+  onlyStale = false, isStale = null,
+}) {
   const q = (query || '').trim().toLowerCase();
   const chapterFilter = filterChapterId === '' || filterChapterId == null ? null : Number(filterChapterId);
   const chapterLanes = chapterLaneMap(laneOrder);
@@ -237,6 +240,13 @@ export function makeIdeeFilter({ laneOrder, filterChapterId = '', showErledigt =
     if (chapterFilter != null && laneChapterId !== chapterFilter && !inFilter(laneChapterId)) return false;
     if (!showErledigt && status === 'erledigt') return false;
     if (!showVerworfen && status === 'verworfen') return false;
+    // «Scheint eingelöst»: nur Ideen mit Hinweis des Auto-Erledigt-Checks
+    // (`check_hint`, docs/ideen-board.md § 3b) — der Arbeitsvorrat zum Abhaken.
+    if (onlyHints && !idee.check_hint) return false;
+    // «Potenziell veraltet»: offen und liegengeblieben ODER Abschnitt seither
+    // stark umgeschrieben — das Prädikat liefert die Karte (`isOutdatedIdee`),
+    // weil Alter (App-Zeitzone) und Umschreib-Signal (Server) dort liegen.
+    if (onlyStale && !isStale?.(idee)) return false;
     return matchesQuery(idee, q);
   };
 }
@@ -250,12 +260,15 @@ export function makeIdeeFilter({ laneOrder, filterChapterId = '', showErledigt =
  * Listen, der Board-Memo vergleicht per Identität.
  */
 export function ideeRevealPatch(idee, {
-  laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '',
+  laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
+  onlyStale = false, isStale = null,
   collapsedLanes = [], collapsedChapters = [],
 }) {
   const patch = {};
   if (!idee) return patch;
-  const filter = { laneOrder, filterChapterId, showErledigt, showVerworfen, query };
+  const filter = { laneOrder, filterChapterId, showErledigt, showVerworfen, query, onlyHints, onlyStale, isStale };
+  if (onlyHints && !idee.check_hint) patch.onlyHints = filter.onlyHints = false;
+  if (onlyStale && !isStale?.(idee)) patch.onlyStale = filter.onlyStale = false;
   const status = ideeStatus(idee);
   if (!showErledigt && status === 'erledigt') patch.showErledigt = filter.showErledigt = true;
   if (!showVerworfen && status === 'verworfen') patch.showVerworfen = filter.showVerworfen = true;
@@ -330,11 +343,12 @@ export const IDEE_STALE_DAYS = 60;
  * unsichtbar, und der Klick auf «+ Kapitel» haette keine sichtbare Folge.
  */
 export function buildBoard({
-  ideen, laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '',
+  ideen, laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
+  onlyStale = false, isStale = null,
   collapsedLanes = [], collapsedChapters = [], columnSort = {}, pinnedLanes = [],
 }) {
   const pinned = new Set(pinnedLanes || []);
-  const keep = makeIdeeFilter({ laneOrder, filterChapterId, showErledigt, showVerworfen, query });
+  const keep = makeIdeeFilter({ laneOrder, filterChapterId, showErledigt, showVerworfen, query, onlyHints, onlyStale, isStale });
   const laneByKey = new Map((laneOrder || []).map(l => [l.key, l]));
   const laneKeyOf = laneKeyResolver(laneOrder);
   const chapterLanes = chapterLaneMap(laneOrder);

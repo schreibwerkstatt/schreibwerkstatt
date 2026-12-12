@@ -63,6 +63,18 @@ export function registerIdeenBoardCard() {
     autoCheckOn: true,
     showVerworfen: false,
     query: '',
+    // Nur Ideen mit Hinweis des Auto-Erledigt-Checks zeigen (Filter-Chip
+    // «Scheint eingelöst»). Bewusst NICHT im Filter-Scope: der Vorrat leert sich
+    // durchs Abhaken, ein gespeicherter Haken zeigte beim nächsten Öffnen ein
+    // leeres Board.
+    onlyHints: false,
+    // Filter-Chip «Potenziell veraltet»: liegengeblieben oder Abschnitt seither
+    // stark umgeschrieben (isOutdatedIdee in ideen-board/list.js). Aus demselben
+    // Grund wie `onlyHints` nicht im Filter-Scope.
+    onlyStale: false,
+    // IDs offener Abschnitts-Ideen, deren Abschnitt seit ihrer Anlage stark
+    // umgeschrieben wurde (GET /ideen/board → rewritten_ids). Neue Liste je Laden.
+    rewrittenIds: [],
     // Reihenfolge der Karten pro Spalte: Map Stufe → { by, dir }
     // (columnSortOf/nextColumnSort in ideen-board/model.js). Ohne Eintrag die
     // urspruengliche, per Drag gespeicherte Position (ideen.sort_order). Immer
@@ -190,7 +202,7 @@ export function registerIdeenBoardCard() {
       // Die Auswahl der Liste folgt dem Filter: eine Sammelaktion trifft nur,
       // was gerade zu sehen ist.
       this.$watch(
-        () => [this.filterChapterId, this.showErledigt, this.showVerworfen, this.query].join('|'),
+        () => [this.filterChapterId, this.showErledigt, this.showVerworfen, this.query, this.onlyHints, this.onlyStale].join('|'),
         () => this._pruneSelection(),
       );
 

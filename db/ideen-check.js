@@ -47,8 +47,8 @@ function setBaseline(pageId, userEmail, text) {
 
 /** (Abschnitt, User), deren Abschnitt seit dem letzten Check geändert wurde und
  *  noch offene Abschnitts-Ideen trägt — Kandidaten, deren entprellter Check ein
- *  Neustart verworfen haben kann. Ohne Ausgangsstand kein Kandidat (der nächste
- *  Save legt ihn an). Ob die Änderung «grösser» ist, misst der Aufrufer. */
+ *  Neustart verworfen haben kann. Ohne Ausgangsstand: listChecksWithoutBaseline.
+ *  Ob die Änderung «grösser» ist, misst der Aufrufer. */
 function listChecksDueSinceBaseline() {
   return db.prepare(`
     SELECT DISTINCT b.page_id, b.user_email, i.book_id
@@ -56,6 +56,19 @@ function listChecksDueSinceBaseline() {
       JOIN pages p ON p.page_id = b.page_id
       JOIN ideen i ON i.page_id = b.page_id AND i.user_email = b.user_email AND ${openStatusSql('i')}
      WHERE p.updated_at > b.checked_at
+  `).all();
+}
+
+/** (Abschnitt, User) mit offener Abschnitts-Idee, aber ohne Ausgangsstand — nie
+ *  geprüft. Ohne diesen Erst-Check blieben Pendenzen an Abschnitten, die nach dem
+ *  Anlegen der Idee keiner mehr speichert, für immer ungeprüft. Den Schalter
+ *  prüft der Aufrufer (noteIdeenPageSave). */
+function listChecksWithoutBaseline() {
+  return db.prepare(`
+    SELECT DISTINCT i.page_id, i.user_email, i.book_id
+      FROM ideen i
+      LEFT JOIN idee_check_baselines b ON b.page_id = i.page_id AND b.user_email = i.user_email
+     WHERE i.page_id IS NOT NULL AND b.page_id IS NULL AND ${openStatusSql('i')}
   `).all();
 }
 
@@ -91,6 +104,6 @@ function setAutoCheck(userEmail, on) {
 }
 
 module.exports = {
-  listOpenPageIdeen, hasOpenPageIdeen, getBaseline, setBaseline, listChecksDueSinceBaseline,
+  listOpenPageIdeen, hasOpenPageIdeen, getBaseline, setBaseline, listChecksDueSinceBaseline, listChecksWithoutBaseline,
   setHint, clearHint, isAutoCheckEnabled, setAutoCheck,
 };

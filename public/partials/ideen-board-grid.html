@@ -108,39 +108,6 @@
                      :class="'idee-board-card--' + st + (editingId === idee.id ? ' idee-board-card--editing' : '')"
                      :data-idee-card-id="idee.id"
                      @contextmenu="openIdeeMenu($event, 'board', idee)" x-long-press>
-                  <!-- Kartenaktionen schweben oben rechts und erscheinen erst auf
-                       Zuwendung: in der Zeile der Stufen-Knoepfe nehmen sie so viel
-                       Breite, dass deren drei Wortmarken dreizeilig umbrechen. -->
-                  <div class="idee-board-card-actions hover-reveal">
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            @click.stop="startEdit(idee)" :disabled="busy"
-                            :data-tip="$app.t('ideen.edit')" :aria-label="$app.t('ideen.edit')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn icon-btn--ghost" x-show="canMove(idee)"
-                            @click.stop="startAssign($event, idee)" :disabled="busy"
-                            :data-tip="moveTip(idee)" :aria-label="moveTip(idee)">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#move-horizontal"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            @click.stop="openLinkPicker($event, idee)" :disabled="busy"
-                            :data-tip="$app.t('ideen.link.add')" :aria-label="$app.t('ideen.link.add')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn icon-btn--ghost icon-btn--danger"
-                            @click.stop="deleteIdee(idee)" :disabled="busy"
-                            :data-tip="$app.t('ideen.delete')" :aria-label="$app.t('ideen.delete')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
-                    </button>
-                    <!-- Aktionsmenü (ideen-board-menu.html): alle Aktionen, auch per
-                         Rechtsklick/Long-Press auf die Karte. -->
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            @click.stop="openIdeeMenu($event, 'board', idee)" :disabled="busy"
-                            :aria-expanded="isActionMenuOpen('board:' + idee.id)" aria-haspopup="menu"
-                            :data-tip="$app.t('ideen.actions')" :aria-label="$app.t('ideen.actions')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
-                    </button>
-                  </div>
                   <!-- Griff neben dem Text statt in einer eigenen Kopfzeile: er ist
                        das Einzige, was auf der Karte dauerhaft sichtbar waere, und
                        stuende dort als leerer Streifen ueber jeder Notiz. Er bleibt
@@ -151,8 +118,7 @@
                       <svg class="icon" aria-hidden="true"><use href="/icons.svg#grip-vertical"/></svg>
                     </span>
                     <div class="idee-board-card-main">
-                      <!-- Text = Knopf, der das Bearbeiten öffnet (Stift oben bleibt
-                           als Abkürzung). -->
+                      <!-- Text = Knopf, der das Bearbeiten öffnet. -->
                       <template x-if="editingId !== idee.id">
                         <button type="button" class="idee-board-text text-link" @click="startEdit(idee)" :disabled="busy"
                                 x-text="idee.content"></button>
@@ -160,8 +126,8 @@
                       <!-- Alter nur an offenen Pendenzen: dort ist es eine Frage
                            („liegt das schon lange?"), an erledigten Geschichte. -->
                       <div class="idee-board-age" x-show="isOpenIdeeRow(idee)"
-                           :class="{ 'idee-board-age--stale': isStaleIdee(idee) }"
-                           :data-tip="isStaleIdee(idee) ? staleTip() : null"
+                           :class="{ 'idee-board-age--stale': isOutdatedIdee(idee) }"
+                           :data-tip="staleTip(idee)"
                            x-text="ideeAgeLabel(idee)"></div>
                       <template x-if="editingId === idee.id">
                         <div class="idee-board-edit"
@@ -180,6 +146,17 @@
                         </div>
                       </template>
                     </div>
+                    <!-- Einzige Kartenaktion: das Aktionsmenü (ideen-board-menu.html:
+                         Bearbeiten, Stufen, Verschieben, Verknüpfen, Löschen — auch per
+                         Rechtsklick/Long-Press). Im Fluss der Textzeile, gegenüber dem
+                         Griff: es belegt seinen Platz selbst und verdeckt nie den
+                         Text, der selbst ein Knopf ist. Erscheint erst auf Zuwendung. -->
+                    <button type="button" class="icon-btn icon-btn--ghost idee-board-card-menu hover-reveal"
+                            @click.stop="openIdeeMenu($event, 'board', idee)" :disabled="busy"
+                            :aria-expanded="isActionMenuOpen('board:' + idee.id)" aria-haspopup="menu"
+                            :data-tip="$app.t('ideen.actions')" :aria-label="$app.t('ideen.actions')">
+                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+                    </button>
                   </div>
 
                   <!-- Verknuepfungs-Chips unter Griff UND Text, buendig mit der
@@ -187,22 +164,6 @@
                        Fortsetzung des Textes statt als eigene Zeile. -->
                   <!-- @include ideen-link-chips -->
                   <!-- @include ideen-check-hint -->
-
-                  <!-- Stufen-Knoepfe: derselbe Schreibpfad wie der Drag, aber mit
-                       der Tastatur erreichbar. Sie stehen ueber die ganze Breite,
-                       weil drei Wortmarken in einer 13rem-Spalte sonst dreizeilig
-                       umbrechen. -->
-                  <div class="idee-board-steps hover-reveal" role="group" :aria-label="$app.t('ideenBoard.setStatus')">
-                    <template x-for="target in statuses()" :key="target">
-                      <button type="button" class="idee-board-step"
-                              :class="'idee-board-step--' + target"
-                              x-show="target !== st && isStageActive(target)"
-                              @click.stop="setIdeeStatus(idee, target)" :disabled="busy"
-                              :data-tip="$app.t('ideenBoard.moveTo', { status: statusLabel(target) })"
-                              :aria-label="$app.t('ideenBoard.moveTo', { status: statusLabel(target) })"
-                              x-text="statusLabel(target)"></button>
-                    </template>
-                  </div>
                 </div>
               </template>
               <!-- Was die Klappung in dieser Zelle verbirgt (eigene Karten und/oder

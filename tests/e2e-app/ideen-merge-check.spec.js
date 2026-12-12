@@ -135,3 +135,76 @@ test('Hinweis an der Board-Karte: «Noch offen» verwirft, «Erledigt» setzt di
   await expect.poll(() => boardData(page, 'return d.ideen.find(i => i.id === a)?.status;', b)).toBe('erledigt');
   expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
 });
+
+test('Filter-Chip «Scheint eingelöst»: zeigt nur Ideen mit Hinweis, bleibt an, bis man ihn ausschaltet', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { ids: [a, b], pageId } = await seed(page, bookId, ['Brief verbrennen', 'Uhr stellen']);
+  await openBoard(page, [a, b]);
+  const chip = page.locator(`${CARD} .ideen-board-hint-filter`);
+  const cardOf = (id) => page.locator(`${CARD} [data-idee-card-id="${id}"]`);
+  await boardData(page, `
+    d.query = a.prefix;
+    d.ideen = d.ideen.filter(i => !i.check_hint || a.ids.includes(i.id)).map(i => (i.id === a.ids[0]
+      ? { ...i, check_hint: { beleg: 'Er wirft den Brief ins Feuer.', page_id: a.pageId, page_name: 'Seite', begruendung: '', at: '' } }
+      : i));
+    d._memos = {};`, { ids: [a, b], pageId, prefix: PREFIX });
+
+  await expect(chip).toHaveText('Scheint eingelöst (1)');
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(cardOf(b)).toBeVisible();
+
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(cardOf(a)).toBeVisible();
+  await expect(cardOf(b)).toHaveCount(0);
+
+  // Letzten Hinweis verwerfen: der Vorrat ist leer, der Chip bleibt zum Ausschalten.
+  await cardOf(a).locator('.idee-check-hint').getByRole('button', { name: 'Noch offen' }).click();
+  await expect(cardOf(a)).toHaveCount(0);
+  await expect(chip).toHaveText('Scheint eingelöst (0)');
+  await chip.click();
+  await expect(chip).toBeHidden();
+  await expect(cardOf(a)).toBeVisible();
+  await expect(cardOf(b)).toBeVisible();
+  expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
+});
+
+test('Filter-Chip «Potenziell veraltet»: umgeschriebener Abschnitt (rewritten_ids) oder liegengeblieben', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const { ids: [a, b, c] } = await seed(page, bookId, ['Szene am Hafen', 'Wetter prüfen', 'Alte Notiz']);
+  await openBoard(page, [a, b, c]);
+  const chip = page.locator(`${CARD} .ideen-board-stale-filter`);
+  const cardOf = (id) => page.locator(`${CARD} [data-idee-card-id="${id}"]`);
+  // Nur die eigenen drei Ideen; a: Abschnitt umgeschrieben (Server-Signal),
+  // c: vor 90 Tagen angelegt (IDEE_STALE_DAYS), b: frisch und unberührt.
+  await boardData(page, `
+    d.query = a.prefix;
+    const old = new Date(Date.now() - 90 * 86400000).toISOString();
+    d.ideen = d.ideen.filter(i => a.ids.includes(i.id)).map(i => (i.id === a.ids[2] ? { ...i, created_at: old } : i));
+    d.rewrittenIds = [a.ids[0]];
+    d._memos = {};`, { ids: [a, b, c], prefix: PREFIX });
+
+  await expect(chip).toHaveText('Potenziell veraltet (2)');
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(cardOf(a).locator('.idee-board-age')).toContainText('Abschnitt seither umgeschrieben');
+  await expect(cardOf(a).locator('.idee-board-age')).toHaveClass(/idee-board-age--stale/);
+  await expect(cardOf(b).locator('.idee-board-age')).not.toHaveClass(/idee-board-age--stale/);
+
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(cardOf(a)).toBeVisible();
+  await expect(cardOf(c)).toBeVisible();
+  await expect(cardOf(b)).toHaveCount(0);
+
+  // Erledigt: fällt aus dem Vorrat, der Chip bleibt zum Ausschalten stehen.
+  await boardData(page, 'd.ideen = d.ideen.filter(i => i.id === a.ids[1]); d._memos = {};', { ids: [a, b, c] });
+  await expect(chip).toHaveText('Potenziell veraltet (0)');
+  await chip.click();
+  await expect(chip).toBeHidden();
+  await expect(cardOf(b)).toBeVisible();
+  expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
+});

@@ -28,6 +28,7 @@ const { IDEE_STATUSES, IDEE_OPEN_STATUSES, isIdeeStatus, isIdeaLinkKind } = requ
 const { getBookIdeenStages, setBookIdeenStages } = require('../db/book-settings');
 const { setContext } = require('../lib/log-context');
 const ideenDb = require('../db/ideen');
+const { rewrittenIdeenIds } = require('../lib/ideen-rewritten');
 const ideenCheck = require('../db/ideen-check');
 const searchIndex = require('../lib/search');
 const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
@@ -90,13 +91,21 @@ function buildIdeenBoard(bookId, userEmail) {
   };
 }
 
-router.get('/board', (req, res) => {
+router.get('/board', async (req, res) => {
   const userEmail = sessionEmail(req);
   const bookId = toIntId(req.query.book_id);
   if (!bookId)    return res.status(400).json({ error_code: 'INVALID_ID' });
   setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
-  res.json(buildIdeenBoard(bookId, userEmail));
+  const board = buildIdeenBoard(bookId, userEmail);
+  // Prüf-Filter «potenziell veraltet»: offene Abschnitts-Ideen, deren Abschnitt
+  // seit ihrer Anlage stark umgeschrieben wurde (lib/ideen-rewritten.js). Als
+  // ID-Liste neben den Zeilen, nicht an der Zeile: das Board tauscht nach jedem
+  // Schreiben die Zeile aus der PATCH-Antwort ein, die das Signal nicht trägt.
+  // Nur hier, nicht in der Buchübersicht (routes/overview.js): die braucht es
+  // nicht und lädt synchron. Web-only, nicht im Client-Vertrag.
+  board.rewritten_ids = await rewrittenIdeenIds(board.ideen, req);
+  res.json(board);
 });
 
 // Aktive Stufen des Buches (book_settings.ideen_stages) — fuer die Ideen-Karte,
