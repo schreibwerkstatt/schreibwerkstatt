@@ -236,18 +236,34 @@
   content: "—";
   margin-right: var(--space-1);
 }
+/* Der Ausschnitt ist das Ergebnis: Textfarbe. Die Inhaltsangabe darunter ist
+   Zusatz und muss sich davon abheben — gedämpft, mit Strich links und
+   Caps-Label, höchstens zwei Zeilen. */
 .search-hit-snippet {
   font-size: var(--font-size-sm);
-  color: var(--color-muted);
+  color: var(--color-text);
   line-height: 1.4;
 }
-/* Inhaltsangabe des Abschnitts unter dem Ausschnitt (routes/search.js, `inhalt`). */
+/* Inhaltsangabe des Abschnitts: als eigene Zeile unter dem Ausschnitt
+   (`inhalt`) oder als Ausschnitt selbst, wenn sie der Treffer ist
+   (`viaSummary`, routes/search.js). */
+.search-hit-summary,
+.search-hit-snippet--summary {
+  padding-left: var(--space-sm);
+  border-left: var(--border-thin) solid var(--color-border);
+  color: var(--color-muted);
+}
 .search-hit-summary {
   font-size: var(--font-size-xs);
-  color: var(--color-muted);
   line-height: var(--lh-tight);
-  margin-top: var(--space-2xs);
+  margin-top: var(--space-xs);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
+.search-hit-summary .card-section-title { margin-right: var(--space-xs); }
 .search-hit-snippet mark {
   background: var(--color-accent-soft);
   color: var(--color-accent-text);

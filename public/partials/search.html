@@ -121,8 +121,11 @@
           <span class="badge badge--sm badge-neutral" x-show="hit.viaSummary" x-text="$app.t('search.viaSummary')" :data-tip="$app.t('search.viaSummaryTip')"></span>
           <span x-semantic-feedback="hit.feedback"></span>
         </div>
-        <div class="search-hit-snippet" x-show="hit.snippet" x-html="hit.snippet"></div>
-        <div class="search-hit-summary" x-show="hit.inhalt" x-text="hit.inhalt ? $app.t(hit.inhaltStale ? 'search.hitSummaryStale' : 'search.hitSummary', { text: hit.inhalt }) : ''"></div>
+        <div class="search-hit-snippet" :class="{ 'search-hit-snippet--summary': hit.viaSummary }" x-show="hit.snippet" x-html="hit.snippet"></div>
+        <div class="search-hit-summary" x-show="hit.inhalt">
+          <span class="card-section-title card-section-title--inline" x-text="$app.t(hit.inhaltStale ? 'search.hitSummaryStale' : 'search.hitSummary')"></span>
+          <span x-text="hit.inhalt || ''"></span>
+        </div>
       </div></li>
     </template>
   </ul>

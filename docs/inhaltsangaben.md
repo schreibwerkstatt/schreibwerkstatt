@@ -21,7 +21,7 @@ Eine nüchterne Inhaltsangabe pro Abschnitt (≤ 60 Wörter: was geschieht, wer,
 | Gliederung (Sidebar) | Tooltip am Abschnittsnamen; Schalter in der Suchzeile (`tree.showSummaries`) zeigt sie stattdessen als zweizeilige Unterzeile |
 | Bucheditor | Tooltip an den Abschnitten der Navigation |
 | Buchorganizer | Unterzeile je Abschnittszeile |
-| Such-Karte «Bedeutung» | Angabe unter dem Schnipsel eines Abschnitts-Treffers; ein reiner `summary`-Treffer erscheint als Abschnitts-Treffer mit Plakette «über Inhaltsangabe» (ein Abschnitt, ein Treffer — ein Textchunk-Treffer desselben Abschnitts gewinnt) |
+| Such-Karte «Bedeutung» | Angabe unter dem Schnipsel eines Abschnitts-Treffers, gedämpft mit Strich links und Label «Inhaltsangabe», höchstens zwei Zeilen, nur beim ersten Treffer je Abschnitt (`firstSummaryPerPage`); ein reiner `summary`-Treffer erscheint als Abschnitts-Treffer mit Plakette «über Inhaltsangabe» (ein Abschnitt, ein Treffer — ein Textchunk-Treffer desselben Abschnitts gewinnt) |
 | Abschnitts-Chat | Block «Umfeld des Abschnitts»: Angaben der drei Abschnitte davor, zwei danach (Block 2, Deckel `KONTEXT_CAPS.nachbarn`) |
 | Buch-Chat | agentisch über `list_chapters`/`search_similar`; klassisch hängt die Gliederung je Abschnitt « — Inhalt: …» an, wenn es ins Budget passt, sonst die blosse Gliederung |
 | Recherche-Chat | Kapitel-Chip: Angaben aller Abschnitte des Teilbaums; Abschnitts-Chip: die Nachbarn. Wie der Textauszug nur, wenn `read_web_page` nicht angeboten wird |

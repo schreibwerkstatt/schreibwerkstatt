@@ -12,7 +12,7 @@ import { tRaw, tErrorRaw } from '../i18n.js';
 import { searchOfflineBook } from '../shared/offline-search.js';
 import { isOfflineRejection } from '../app/boot/net-required.js';
 import { isOffline } from '../app/boot/reachability.js';
-import { activateSearchHit } from './search-hit.js';
+import { activateSearchHit, firstSummaryPerPage } from './search-hit.js';
 import { EVT } from '../events.js';
 
 const DEBOUNCE_MS = 220;
@@ -426,7 +426,7 @@ export function registerSearchCard() {
           this.hits = []; this.notIndexed = false; return;
         }
         const data = await r.json();
-        this.hits = Array.isArray(data.hits) ? data.hits : [];
+        this.hits = firstSummaryPerPage(Array.isArray(data.hits) ? data.hits : []);
         this.notIndexed = !!data.notIndexed;
         this.lexicalFallback = !!data.lexicalFallback;
         this.fallback = false;

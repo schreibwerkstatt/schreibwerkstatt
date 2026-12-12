@@ -96,3 +96,18 @@ export async function activateSearchHit(root, hit) {
     }
   }
 }
+
+// Inhaltsangabe nur beim ersten Treffer eines Abschnitts: weitere Stellen
+// desselben Abschnitts trügen sonst dieselbe Angabe untereinander.
+export function firstSummaryPerPage(hits) {
+  const seen = new Set();
+  return hits.map(h => {
+    if (h.kind !== 'page' || !h.inhalt) return h;
+    if (seen.has(h.entity_id)) {
+      const { inhalt: _inhalt, inhaltStale: _stale, ...rest } = h;
+      return rest;
+    }
+    seen.add(h.entity_id);
+    return h;
+  });
+}

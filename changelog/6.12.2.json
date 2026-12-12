@@ -1,0 +1,16 @@
+{
+  "version": "6.12.2",
+  "date": "2026-12-12",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Suche, «Sinngemäss»: Die Inhaltsangabe steht abgesetzt unter der Fundstelle, höchstens zwei Zeilen lang und nur beim ersten Treffer eines Abschnitts. So bleibt die Fundstelle selbst gut lesbar.",
+      "en": "Search, “Meaning”: the summary now sits set apart below the match, at most two lines long and only on the first hit of a section. That keeps the match itself easy to read."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Daumen 👍/👎 an Treffern: Nach einer Bewertung erscheint kein Hinweistext mehr daneben, die Liste springt also nicht mehr. Wie weit dein Lernmodell ist, siehst du unter Admin → «Semantik».",
+      "en": "Thumbs 👍/👎 on matches: after a rating, no hint text appears next to it any more, so the list no longer jumps. You can see how far your learning model is under Admin → “Semantics”."
+    }
+  ]
+}
