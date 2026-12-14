@@ -4753,7 +4753,7 @@
   "admin.settings.stt.upstreamTimeoutMs.label": "Upstream-Timeout (ms)",
   "admin.settings.stt.upstreamTimeoutMs.help": "Maximale Wartezeit auf den Whisper-Endpunkt pro Segment. Grosszügig wählen, damit ein GPU-Cold-Start (Modell-Reload nach Pause) das Segment nicht als Timeout verliert. Range 5000–120000 ms, Default 30000.",
   "admin.settings.stt.vadSilenceMs.label": "VAD-Stille (ms)",
-  "admin.settings.stt.vadSilenceMs.help": "Dauer der Sprechpause, ab der ein Segment abgeschnitten und transkribiert wird. Range 200–5000 ms, Default 800.",
+  "admin.settings.stt.vadSilenceMs.help": "Dauer der Sprechpause, ab der ein Segment abgeschnitten und transkribiert wird. Range 200–5000 ms, Default 2000. Ein neuer Absatz entsteht ab dem 2,5-Fachen dieser Pause.",
   "admin.settings.stt.vadThreshold.label": "VAD-Schwelle",
   "admin.settings.stt.vadThreshold.help": "RMS-Lautstärkeschwelle für Sprache vs. Stille. Range 0–1, Default 0.015.",
   "admin.settings.stt.vadMaxSegmentS.label": "Max. Segmentlänge (s)",

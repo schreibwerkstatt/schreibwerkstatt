@@ -31,6 +31,13 @@
   50%      { box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-err-border) 0%, transparent); }
 }
 
+/* Aufnahmedauer in der Pille: gedaempft neben dem Zustand, Ziffern gleich
+   breit, damit die Pille beim Hochzaehlen nicht zittert. */
+.stt-dock .stt-status-time {
+  font-variant-numeric: tabular-nums;
+  opacity: var(--opacity-muted);
+}
+
 /* Punkt-Indikator der Status-Pille: grau (bereit — Ruhefarbe aus .dock-status),
    rot pulsierend (erkennt Sprache), akzentfarben pulsierend (transkribiert).
    Aufnahme laeuft: ruhiger langsamer Puls (signalisiert „aktiv", reagiert aber

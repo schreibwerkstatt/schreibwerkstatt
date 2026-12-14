@@ -487,8 +487,8 @@
     <div class="header-action-icons">
       <!-- Schreibsprint (Timer + Ziel, partials/header-sprint.html) — vor dem Heute-Ring. -->
       <div id="partial-header-sprint" class="header-sprint-slot" x-show="!isAdminOnly"></div>
-      <!-- Heute-Ring im Header: Donut links neben Avatar. Pulsiert bei aktivem
-           Schreibtag, fuellt sich gegen book_settings.daily_goal_chars (per Buch).
+      <!-- Heute-Ring im Header: Donut links neben Avatar. Pulsiert nur beim
+           Erreichen des Tagesziels (dreimal), fuellt sich gegen book_settings.daily_goal_chars (per Buch).
            Klick oeffnet das Tagesziel-Popover (Link darin fuehrt zu Meine Statistik). -->
       <template x-if="$store.session.currentUser && !isAdminOnly && $store.nav.selectedBookId && $store.progress.dailyProgressBookId == $store.nav.selectedBookId && !$store.progress.dailyProgressIsFinished && headerHasDailyGoal()">
         <span class="header-today-ring-wrap"

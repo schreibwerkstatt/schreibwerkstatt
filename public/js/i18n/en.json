@@ -4753,7 +4753,7 @@
   "admin.settings.stt.upstreamTimeoutMs.label": "Upstream timeout (ms)",
   "admin.settings.stt.upstreamTimeoutMs.help": "Maximum wait for the Whisper endpoint per segment. Choose generously so a GPU cold start (model reload after idle) does not lose the segment to a timeout. Range 5000–120000 ms, default 30000.",
   "admin.settings.stt.vadSilenceMs.label": "VAD silence (ms)",
-  "admin.settings.stt.vadSilenceMs.help": "Duration of the speech pause after which a segment is cut and transcribed. Range 200–5000 ms, default 800.",
+  "admin.settings.stt.vadSilenceMs.help": "Duration of the speech pause after which a segment is cut and transcribed. Range 200–5000 ms, default 2000. A new paragraph starts at 2.5 times this pause.",
   "admin.settings.stt.vadThreshold.label": "VAD threshold",
   "admin.settings.stt.vadThreshold.help": "RMS volume threshold for speech vs. silence. Range 0–1, default 0.015.",
   "admin.settings.stt.vadMaxSegmentS.label": "Max. segment length (s)",

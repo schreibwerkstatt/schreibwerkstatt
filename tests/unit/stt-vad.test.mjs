@@ -347,3 +347,25 @@ test('_isLikelyHallucination: Modell sicher -> nie verworfen, unsicher -> Liste 
   assert.equal(m._isLikelyHallucination('Tschüss.', null), true);
   assert.equal(m._isLikelyHallucination('Sie lachte.', true), false);
 });
+
+// --- _formatSttElapsed ------------------------------------------------------
+
+test('_formatSttElapsed: m:ss, Sekunden zweistellig', () => {
+  assert.equal(m._formatSttElapsed(0), '0:00');
+  assert.equal(m._formatSttElapsed(7), '0:07');
+  assert.equal(m._formatSttElapsed(42), '0:42');
+  assert.equal(m._formatSttElapsed(65), '1:05');
+  assert.equal(m._formatSttElapsed(600), '10:00');
+});
+
+test('_formatSttElapsed: ab einer Stunde h:mm:ss', () => {
+  assert.equal(m._formatSttElapsed(3600), '1:00:00');
+  assert.equal(m._formatSttElapsed(3725), '1:02:05');
+});
+
+test('_formatSttElapsed: unbrauchbare Werte -> 0:00, Bruchteile abgerundet', () => {
+  assert.equal(m._formatSttElapsed(-3), '0:00');
+  assert.equal(m._formatSttElapsed(NaN), '0:00');
+  assert.equal(m._formatSttElapsed(undefined), '0:00');
+  assert.equal(m._formatSttElapsed(59.9), '0:59');
+});

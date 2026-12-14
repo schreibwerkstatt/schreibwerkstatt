@@ -193,19 +193,18 @@
   color: var(--color-muted);
 }
 
-/* Heute-Ring: Pulse-Animation bei aktivem Schreibtag. */
-.overview-today-ring--active circle:nth-of-type(2) {
-  animation: overviewTodayPulse var(--duration-breathe) ease-in-out infinite;
-}
+/* Heute-Ring: steht still, beim Erreichen des Tagesziels drei Pulse.
+   Kein Dauerpuls — Begründung bei .header-today-ring (header-actions.css). */
 .overview-today-ring--reached circle:nth-of-type(2) {
   stroke: var(--color-success);
+  animation: overviewTodayPulse var(--duration-breathe) ease-in-out 3;
 }
 @keyframes overviewTodayPulse {
   0%, 100% { stroke-opacity: 1; }
   50% { stroke-opacity: 0.55; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .overview-today-ring--active circle:nth-of-type(2) { animation: none; }
+  .overview-today-ring--reached circle:nth-of-type(2) { animation: none; }
 }
 
 /* 0 %-Zustand: gestrichelte Spur statt voller grauer Vollring → liest als

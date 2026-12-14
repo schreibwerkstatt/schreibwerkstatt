@@ -140,6 +140,25 @@ const editText = (page) => page.evaluate((sel) => document.querySelector(sel).te
 // ── Diktat ─────────────────────────────────────────────────────────────────
 
 test.describe('Notebook: Diktat', () => {
+  test('Dock waehrend der Aufnahme: Stopp-Quadrat statt Mikrofon und laufende Dauer', async ({ page }) => {
+    await setup(page);
+    await openPage(page);
+    await startEdit(page);
+    const btn = page.locator('#editor-card .stt-dock-btn');
+    const iconHref = () => btn.locator('use').getAttribute('href');
+    await expect(btn).toBeVisible();
+    expect(await iconHref()).toBe('/icons.svg#mic');
+    await btn.click();
+    await page.waitForFunction(() => window.Alpine.store('stt').recording === true);
+    await expect.poll(iconHref).toBe('/icons.svg#square');
+    const time = page.locator('#editor-card .stt-status-time');
+    await expect(time).toHaveText('0:00');
+    await expect(time).toHaveText('0:01', { timeout: 3000 });
+    await btn.click();
+    await expect.poll(() => page.evaluate(() => window.Alpine.store('stt').recording)).toBe(false);
+    await expect.poll(iconHref).toBe('/icons.svg#mic');
+  });
+
   test('Wechsel in den Fokus-Modus beendet das Diktat und gibt das Mikrofon frei', async ({ page }) => {
     await setup(page);
     await openPage(page);

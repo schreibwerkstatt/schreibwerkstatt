@@ -45,18 +45,26 @@
     <div class="dock stt-dock" x-cloak>
       <!-- Live-Status links vom Mic: zwei ruhige Zustaende ohne Sub-Sekunden-
            Flackern — „Hört zu" (Aufnahme laeuft) bzw. „Transkribiert"
-           (Segment-Upload, mit Mindest-Standzeit ueber $store.stt.busy). -->
-      <span class="dock-status stt-status" aria-live="polite"
+           (Segment-Upload, mit Mindest-Standzeit ueber $store.stt.busy).
+           Waehrend der Aufnahme steht die Dauer daneben; sie liegt ausserhalb
+           der aria-live-Region, sonst saehe der Screenreader jede Sekunde vor. -->
+      <span class="dock-status stt-status"
             x-show="$store.stt.recording || $store.stt.busy"
-            :class="$store.stt.busy ? 'is-transcribing' : 'is-listening'"
-            x-text="$store.stt.busy ? t('stt.status.transcribing') : t('stt.status.hearing')"></span>
+            :class="$store.stt.busy ? 'is-transcribing' : 'is-listening'">
+        <span aria-live="polite" x-text="$store.stt.busy ? t('stt.status.transcribing') : t('stt.status.hearing')"></span>
+        <span class="stt-status-time" aria-hidden="true"
+              x-show="$store.stt.recording"
+              x-text="_formatSttElapsed($store.stt.elapsedS)"></span>
+      </span>
       <button type="button" class="dock-btn stt-dock-btn"
               :aria-pressed="$store.stt.recording"
               :class="{ 'is-recording': $store.stt.recording, 'is-pending': $store.stt.pending }"
               :data-tip="($store.stt.recording || $store.stt.pending) ? t('stt.stop') : t('stt.dictate')"
               :aria-label="($store.stt.recording || $store.stt.pending) ? t('stt.stop') : t('stt.dictate')"
               @click="toggleSttDictation()">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#mic"/></svg>
+        <!-- Aufnahme laeuft: Stopp-Quadrat statt Mikrofon — der Knopf beendet
+             jetzt, das zuletzt Gesagte wird noch eingefuegt. -->
+        <svg class="icon" aria-hidden="true"><use :href="`/icons.svg#${$store.stt.recording ? 'square' : 'mic'}`"/></svg>
       </button>
     </div>
   </template>

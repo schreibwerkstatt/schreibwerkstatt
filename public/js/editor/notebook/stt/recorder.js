@@ -292,6 +292,7 @@ export const sttRecorderMethods = {
       this._showJobToast?.({ message: this.t('stt.error.unavailable'), severity: 'err', jobType: 'stt', bookId: null });
       return;
     }
+    this.$store.stt.elapsedS = 0;
     this.$store.stt.recording = true;
     this.$store.stt.pending = false;
     trackUsageEvent('dictation.start');
@@ -336,6 +337,11 @@ export const sttRecorderMethods = {
     const rms = this._computeRms(rt.timeDomain);
     const now = this._sttNow();
     const voiced = rms >= rt.threshold;
+
+    // Aufnahmedauer fuer die Status-Pille: nur bei Sekundenwechsel schreiben,
+    // sonst rendert die Pille zehnmal pro Sekunde neu.
+    const elapsedS = Math.floor((now - rt.startedAt) / 1000);
+    if (elapsedS !== this.$store.stt.elapsedS) this.$store.stt.elapsedS = elapsedS;
 
     // Stumm-Mikrofon-Hinweis: kommt lange nach dem Start noch gar kein Signal
     // an (stummgeschaltet, falsches Geraet), einmal pro Session melden — sonst

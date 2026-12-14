@@ -1,0 +1,26 @@
+{
+  "version": "6.12.5",
+  "date": "2026-12-14",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Diktat im Abschnitt: Neben «Hört zu» läuft jetzt die Aufnahmedauer mit. Solange du diktierst, zeigt der Mikrofon-Knopf ein Stopp-Quadrat.",
+      "en": "Dictation in a section: the recording time now runs next to “Listening”. While you dictate, the microphone button shows a stop square."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Diktat: Kurze Denkpausen zerhacken deinen Text nicht mehr in Bruchstücke. Ein Satz wird erst nach einer längeren Pause übertragen und kommt dadurch genauer an.",
+      "en": "Dictation: short pauses to think no longer chop your text into fragments. A sentence is only transcribed after a longer pause and comes out more accurately."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitt bearbeiten: Auf langen Abschnitten tippt es sich spürbar flüssiger. Der Heute-Ring oben rechts pulsiert dafür nur noch dreimal, wenn du dein Tagesziel erreichst.",
+      "en": "Editing a section: typing in long sections feels noticeably smoother. In exchange, the today ring at the top right now pulses only three times when you reach your daily goal."
+    },
+    {
+      "kind": "behoben",
+      "de": "KI mit Fable 5.2: Lehnt das Modell eine Anfrage aus Sicherheitsgründen ab, antwortet jetzt automatisch ein anderes Modell, statt dass die Aktion leer ausgeht.",
+      "en": "AI with Fable 5.2: if the model declines a request for safety reasons, another model now answers automatically instead of the action coming back empty."
+    }
+  ]
+}

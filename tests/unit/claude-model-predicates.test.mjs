@@ -181,6 +181,29 @@ test('Kontextfenster/Output-Cap: aus dem Modell abgeleitet, Setting > 0 gewinnt'
 // Web-Suche mit dynamischer Filterung (Opus 4.6+, Sonnet 4.6+, Fable/Mythos — nicht
 // Haiku) und tool_removal (Opus 4.8+, Fable/Mythos, Sonnet/Haiku 5.5+ — NICHT Sonnet 5).
 // Ein Modell ausserhalb der Liste bekäme sonst einen 400 statt der alten Variante.
+test('Modell-Prädikat: serverseitiger Refusal-Fallback nur auf den freigegebenen Modellen', () => {
+  const { cfg, teardown } = _bootstrap();
+  try {
+    const rows = [
+      ['claude-opus-5-5',   true],
+      ['claude-opus-5',     true],
+      ['claude-opus-5[1m]', true],
+      ['claude-sonnet-5-5', true],
+      ['claude-fable-5-2',  true],
+      ['claude-fable-5-1',  true],
+      ['claude-fable-5',    false],
+      ['claude-fable-5-10', false],
+      ['claude-sonnet-5',   false],
+      ['claude-opus-4-8',   false],
+      ['claude-haiku-5-5',  false],
+      ['claude-mythos-5-2', false],
+    ];
+    for (const [m, want] of rows) {
+      assert.equal(cfg._claudeSupportsRefusalFallback(m), want, m);
+    }
+  } finally { teardown(); }
+});
+
 test('Modell-Prädikate: dynamische Web-Suche und tool_removal', () => {
   const { cfg, logCtx, teardown } = _bootstrap();
   try {

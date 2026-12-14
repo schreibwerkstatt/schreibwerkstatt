@@ -201,4 +201,15 @@ export const sttComputeMethods = {
     if (!t) return false;
     return /\s/.test(prevChar) && /^[,.;:!?…]/.test(t);
   },
+
+  // Aufnahmedauer fuer die Status-Pille: m:ss, ab einer Stunde h:mm:ss.
+  // Unbrauchbare Werte zaehlen als 0. Pure/testbar.
+  _formatSttElapsed(seconds) {
+    const n = Number(seconds);
+    const total = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = String(total % 60).padStart(2, '0');
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+  },
 };

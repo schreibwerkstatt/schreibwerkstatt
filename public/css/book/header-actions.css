@@ -308,8 +308,11 @@
   padding-top: var(--size-default-text-inset);
 }
 
-/* Heute-Ring im Header: kleiner Donut links neben Avatar. Pulsiert bei
-   aktivem Schreibtag; sat-Grün bei erreichtem Ziel. */
+/* Heute-Ring im Header: kleiner Donut links neben Avatar. Steht still;
+   sat-Grün bei erreichtem Ziel, beim Erreichen drei Pulse. Kein Dauerpuls:
+   eine stroke-opacity-Animation zeichnet jeden Frame das ganze Dokument neu
+   (mit dem offenen Abschnitt) und verdoppelte die Tipp-Latenz im
+   Notebook-Editor auf grossen Abschnitten. */
 .header-today-ring {
   display: inline-flex;
   align-items: center;
@@ -332,11 +335,9 @@
   height: 22px;
   display: block;
 }
-.header-today-ring--active circle:nth-of-type(2) {
-  animation: overviewTodayPulse var(--duration-breathe) ease-in-out infinite;
-}
 .header-today-ring--reached circle:nth-of-type(2) {
   stroke: var(--color-success);
+  animation: overviewTodayPulse var(--duration-breathe) ease-in-out 3;
 }
 /* 0 %-Zustand: gestrichelte Spur statt blassem Vollring (sah wie leerer
    Avatar/Spinner aus). Arc ist bei 0 % unsichtbar (dash = 0). */
@@ -345,7 +346,7 @@
   stroke-opacity: var(--opacity-strong);
 }
 @media (prefers-reduced-motion: reduce) {
-  .header-today-ring--active circle:nth-of-type(2) { animation: none; }
+  .header-today-ring--reached circle:nth-of-type(2) { animation: none; }
 }
 
 /* Mini-Popover des Header-Rings: heute · Serie · 7-Tage-Verlauf. Klappt unter
