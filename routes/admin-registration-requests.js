@@ -52,7 +52,7 @@ router.post('/:id/approve', express.json(), async (req, res) => {
 
   let invite;
   try {
-    invite = appUsers.createInvite({ email: reqRow.email, globalRole: role, invitedBy: actor });
+    invite = appUsers.createInvite({ email: reqRow.email, globalRole: role, invitedBy: actor, language: reqRow.language });
   } catch (e) {
     logger.error(`registration-request approve: createInvite failed: ${e.message}`, { user: actor });
     return res.status(500).json({ error_code: 'INVITE_FAILED' });
@@ -77,7 +77,7 @@ router.post('/:id/approve', express.json(), async (req, res) => {
     mailResult = await mailer.send({
       to: reqRow.email,
       template: 'registration-approved',
-      locale: 'de',
+      locale: mailer.localeFor(reqRow.email, reqRow.language),
       ctx: { inviteUrl, expiresAt: invite.expires_at },
     });
   } catch (e) {
@@ -105,7 +105,7 @@ router.post('/:id/deny', express.json(), async (req, res) => {
     mailResult = await mailer.send({
       to: reqRow.email,
       template: 'registration-denied',
-      locale: 'de',
+      locale: mailer.localeFor(reqRow.email, reqRow.language),
       ctx: { reason: reason || '' },
     });
   } catch (e) {

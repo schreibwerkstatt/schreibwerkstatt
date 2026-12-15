@@ -173,7 +173,7 @@ const _stmtListAudit = db.prepare(`
 const _stmtInviteFind = db.prepare(`
   SELECT id, email, global_role, invite_token, invited_by, invited_at,
          expires_at, accepted_at, revoked_at,
-         last_clicked_at, click_count, last_reminder_at, reminder_count
+         last_clicked_at, click_count, last_reminder_at, reminder_count, language
     FROM user_invites
    WHERE invite_token = ?
 `);
@@ -181,7 +181,7 @@ const _stmtInviteFind = db.prepare(`
 const _stmtInviteFindById = db.prepare(`
   SELECT id, email, global_role, invite_token, invited_by, invited_at,
          expires_at, accepted_at, revoked_at,
-         last_clicked_at, click_count, last_reminder_at, reminder_count
+         last_clicked_at, click_count, last_reminder_at, reminder_count, language
     FROM user_invites
    WHERE id = ?
 `);
@@ -206,8 +206,8 @@ const _stmtInviteFindActiveByEmail = db.prepare(`
 `);
 
 const _stmtInviteInsert = db.prepare(`
-  INSERT INTO user_invites (email, global_role, invite_token, invited_by, invited_at, expires_at)
-  VALUES (?, ?, ?, ?, ${NOW_ISO_SQL}, ?)
+  INSERT INTO user_invites (email, global_role, invite_token, invited_by, invited_at, expires_at, language)
+  VALUES (?, ?, ?, ?, ${NOW_ISO_SQL}, ?, ?)
 `);
 
 const _stmtInviteAccept = db.prepare(`
@@ -403,7 +403,9 @@ function _newToken() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-function createInvite({ email, globalRole = 'user', invitedBy, expiresInDays = 14 }) {
+// `language` (de|en): Mailsprache der Einladung + Startsprache des Kontos, das
+// sie beim Annehmen anlegt.
+function createInvite({ email, globalRole = 'user', invitedBy, expiresInDays = 14, language = 'de' }) {
   const e = _normEmail(email);
   if (!e) throw new Error('createInvite: email required');
   if (!invitedBy) throw new Error('createInvite: invitedBy required');
@@ -418,7 +420,8 @@ function createInvite({ email, globalRole = 'user', invitedBy, expiresInDays = 1
   }
   const token = _newToken();
   const expiresAt = new Date(Date.now() + Math.max(1, expiresInDays) * 86400_000).toISOString();
-  _stmtInviteInsert.run(e, globalRole, token, _normEmail(invitedBy), expiresAt);
+  const lang = language === 'en' ? 'en' : 'de';
+  _stmtInviteInsert.run(e, globalRole, token, _normEmail(invitedBy), expiresAt, lang);
   return findInviteByToken(token);
 }
 
@@ -448,7 +451,7 @@ function listActiveInvites() {
   return db.prepare(`
     SELECT id, email, global_role, invite_token, invited_by, invited_at,
            expires_at, last_clicked_at, click_count,
-           last_reminder_at, reminder_count
+           last_reminder_at, reminder_count, language
       FROM user_invites
      WHERE revoked_at IS NULL AND accepted_at IS NULL
      ORDER BY invited_at DESC

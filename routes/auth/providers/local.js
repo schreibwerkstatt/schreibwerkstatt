@@ -259,6 +259,7 @@ router.post('/auth/password', express.json({ limit: '8kb' }), asyncRoute('POST /
         displayName: String(displayName || '').trim().slice(0, 120) || email,
         globalRole: ticket.invite.global_role,
         status: 'active',
+        language: ticket.invite.language,
         invitedBy: ticket.invite.invited_by,
       });
       recordUsageEvent({ userEmail: email, event: 'account.created', meta: { method: 'local', via: 'invite' } });
@@ -362,7 +363,7 @@ router.post('/auth/forgot', express.json({ limit: '8kb' }), asyncRoute('POST /au
   if (user && user.status === 'active' && creds.hasPassword(email)) {
     try {
       const { mail } = await issuePasswordLink(email, {
-        purpose: 'reset', locale: user.language || 'de',
+        purpose: 'reset', locale: mailer.localeFor(user.email),
       });
       appUsers.recordAuditEvent(email, 'password-reset-requested', {
         ip, userAgent: req.headers['user-agent'] || null, meta: { mailSent: !!mail.sent },

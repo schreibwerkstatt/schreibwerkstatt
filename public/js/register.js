@@ -47,6 +47,8 @@
       // Vom Server beim Ausliefern ermittelt (lib/register-source.js) und hier
       // nur durchgereicht; der POST selbst kommt immer vom eigenen Host.
       source: cfg.source || null,
+      // Sprache der Seite → Sprache der Mails an den Anfragenden.
+      lang: document.documentElement.lang || null,
       altcha: altchaOn ? (data.get('altcha') || null) : null,
     };
 

@@ -49,6 +49,8 @@ const FOREIGN_OK = {
   'sources.year':      'Erscheinungsjahr eines zitierten Werks',
   'app_users.language': 'UI-Sprache des Kontos / Vorgabe fuer neue Buecher',
   'app_users.default_language': 'Vorgabe fuer neue Buecher',
+  'registration_requests.language': 'Mailsprache der anfragenden Person (noch ohne Konto), kein Buchthema',
+  'user_invites.language': 'Mailsprache der eingeladenen Person + Startsprache ihres Kontos, kein Buchthema',
   'book_lexicon.language': 'Cache: Sprache, mit der die Wortschatz-Analyse lief',
   'page_textsorte.textsorte': 'Abschnitts-Override, Buch-Default in book_settings',
   'page_structure_checks.textsorte': 'Cache: Textsorte, gegen die geprueft wurde',

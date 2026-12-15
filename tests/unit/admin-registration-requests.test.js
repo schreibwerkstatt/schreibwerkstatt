@@ -160,3 +160,30 @@ test('POST /:id/approve + /deny: Mail-Ergebnis wird abgewartet', async () => {
     mailer.send = orig;
   }
 });
+
+test('Sprache der Anfrage: Einladung erbt sie, Freigabe- und Ablehnungs-Mail gehen in ihr', async () => {
+  const mailer = require('../../lib/mailer');
+  const sent = [];
+  const orig = mailer.send;
+  mailer.send = async (opts) => { sent.push(opts); return { sent: true }; };
+  try {
+    const en = regRequests.createRequest({ email: 'en-approve@example.com', language: 'en' });
+    const enDeny = regRequests.createRequest({ email: 'en-deny@example.com', language: 'en' });
+    const de = regRequests.createRequest({ email: 'de-approve@example.com' });
+    assert.equal(en.language, 'en');
+    assert.equal(de.language, 'de', 'ohne Angabe Deutsch');
+
+    const r = await _req('POST', `/admin/registration-requests/${en.id}/approve`, { user: 'admin@example.com', role: 'admin', body: {} });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.invite.language, 'en', 'Einladung erbt die Sprache der Anfrage');
+    await _req('POST', `/admin/registration-requests/${enDeny.id}/deny`, { user: 'admin@example.com', role: 'admin', body: {} });
+    await _req('POST', `/admin/registration-requests/${de.id}/approve`, { user: 'admin@example.com', role: 'admin', body: {} });
+
+    const byTo = Object.fromEntries(sent.map(s => [s.to, s]));
+    assert.equal(byTo['en-approve@example.com'].locale, 'en');
+    assert.equal(byTo['en-deny@example.com'].locale, 'en');
+    assert.equal(byTo['de-approve@example.com'].locale, 'de');
+  } finally {
+    mailer.send = orig;
+  }
+});

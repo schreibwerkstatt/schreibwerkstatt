@@ -163,7 +163,7 @@ router.post('/:email/password-link', express.json(), async (req, res) => {
   let result;
   try {
     result = await local.issuePasswordLink(user.email, {
-      purpose, createdBy: actor, locale: user.language || 'de',
+      purpose, createdBy: actor, locale: mailer.localeFor(user.email),
     });
   } catch (e) {
     logger.error(`password-link: ${e.message}`, { user: actor });
@@ -212,7 +212,9 @@ router.post('/invite', express.json(), async (req, res) => {
   const invitedBy = sessionEmail(req);
   let invite;
   try {
-    invite = appUsers.createInvite({ email, globalRole: role, invitedBy });
+    // Ohne Anfrage kennt niemand die Sprache des Eingeladenen — die des
+    // Einladenden ist die beste Annahme (der User aendert sie nach dem Login).
+    invite = appUsers.createInvite({ email, globalRole: role, invitedBy, language: mailer.localeFor(invitedBy) });
     logger.info(`Admin-Invite ausgestellt: ${email} (${role})`, { user: invitedBy });
   } catch (e) {
     logger.error(`createInvite: ${e.message}`, { user: invitedBy });
@@ -226,7 +228,7 @@ router.post('/invite', express.json(), async (req, res) => {
     mail = await mailer.send({
       to: email,
       template: 'invite',
-      locale: 'de',
+      locale: mailer.localeFor(email, invite.language),
       ctx: { inviterName: invitedBy, inviteUrl, expiresAt: invite.expires_at, role },
     });
   } catch (e) {
@@ -270,7 +272,7 @@ router.post('/invites/:id/remind', express.json(), async (req, res) => {
     mail = await mailer.send({
       to: inv.email,
       template: 'invite-reminder',
-      locale: 'de',
+      locale: mailer.localeFor(inv.email, inv.language),
       ctx: { inviterName: inv.invited_by || actor, inviteUrl, expiresAt: inv.expires_at, role: inv.global_role },
     });
   } catch (e) {

@@ -156,6 +156,7 @@ router.get('/auth/callback', async (req, res) => {
           displayName: claims.name || email,
           globalRole: acceptedInvite.global_role,
           status: 'active',
+          language: acceptedInvite.language,
           invitedBy: acceptedInvite.invited_by,
         });
         appUsers.acceptInvite(acceptedInvite.id);

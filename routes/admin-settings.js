@@ -458,7 +458,7 @@ router.post('/smtp/test-send', express.json(), async (req, res) => {
     to,
     template: 'test',
     ctx: { mode: status.mode, fromEmail: status.fromEmail },
-    locale: 'de',
+    locale: mailer.localeFor(to, mailer.localeFor(sessionEmail(req))),
   });
   if (r.sent) {
     logger.info(`smtp/test-send: ok to=${to} latency=${r.latencyMs}ms`, { user: sessionEmail(req) });

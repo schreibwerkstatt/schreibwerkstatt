@@ -91,6 +91,11 @@ existiert und wer den Anstoss gibt.
 1. **Einladung.** Der Admin lädt ein (`POST /admin/users/invite`, unverändert).
    Der Einladungslink führt bei lokalem Verfahren direkt auf `/auth/password?invite=…`.
    Das Konto entsteht **erst beim Setzen des Passworts**, nicht beim Einladen.
+   Die Einladung trägt eine Sprache (`user_invites.language`): aus der
+   Zugangsanfrage (Sprache des Anmeldeformulars), sonst die des Einladenden. Sie
+   bestimmt die Sprache der Einladungs-Mails und ist die Startsprache des neuen
+   Kontos (lokal wie OIDC). Mailsprache allgemein: `mailer.localeFor(email,
+   ersatz)` — Kontosprache, ohne Konto die Ersatzsprache.
 2. **Setz-/Reset-Link.** `POST /admin/users/:email/password-link` stellt ein
    Einmal-Token aus und mailt es. Die URL kommt in der Antwort mit zurück, damit
    der Admin sie von Hand weitergeben kann, wenn kein Mailversand konfiguriert ist.

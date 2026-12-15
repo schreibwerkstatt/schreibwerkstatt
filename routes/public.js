@@ -27,9 +27,10 @@
 const express = require('express');
 const logger = require('../logger');
 const appSettings = require('../lib/app-settings');
-const appUsers = require('../db/app-users');
 const regRequests = require('../db/registration-requests');
-const mailer = require('../lib/mailer');
+const notify = require('../lib/notify');
+const { normMailLocale } = require('../lib/mailer');
+const { absoluteUrl } = require('../lib/public-url');
 const rateLimit = require('../lib/register-ratelimit');
 const { deriveSource, cleanSource } = require('../lib/register-source');
 const altcha = require('../lib/altcha');
@@ -297,7 +298,7 @@ router.post('/register', express.json({ limit: '8kb' }), async (req, res) => {
     return res.status(429).json({ error_code: 'RATE_LIMITED', retryAfter: limit.retryAfterSec });
   }
 
-  const { email, displayName, message, source, sourceNote, altcha: altchaSolution } = req.body || {};
+  const { email, displayName, message, source, sourceNote, lang, altcha: altchaSolution } = req.body || {};
   const e = String(email || '').trim().toLowerCase();
   if (!e || !_emailRegex.test(e) || e.length > 320) {
     rateLimit.record(ip); // Fehlversuch zaehlt — sonst freier Spam-Probe
@@ -314,12 +315,15 @@ router.post('/register', express.json({ limit: '8kb' }), async (req, res) => {
   const msgTrim  = String(message || '').trim().slice(0, 500) || null;
   const srcTrim  = cleanSource(source);
   const noteTrim = cleanSource(sourceNote, 200);
+  // Sprache der Formularseite (das Formular schickt sein <html lang>); ohne
+  // Angabe dieselbe Regel wie beim Ausliefern der Seite.
+  const language = normMailLocale(lang, _bodyLang(req));
 
   let created = null;
   try {
     created = regRequests.createRequest({
       email: e, displayName: nameTrim, message: msgTrim, ip, userAgent,
-      source: srcTrim, sourceNote: noteTrim,
+      source: srcTrim, sourceNote: noteTrim, language,
     });
   } catch (err) {
     // SQLITE_CONSTRAINT (Partial-UNIQUE pending): bestehende pending-Anfrage —
@@ -333,31 +337,19 @@ router.post('/register', express.json({ limit: '8kb' }), async (req, res) => {
 
   if (created) {
     logger.info(`registration-request eingegangen: ${e} (ip=${ip || '-'})`);
-    // Admin-Mail (best effort): an alle active admin-User. Mailer skipt
-    // selbst, wenn Gmail-Credentials fehlen.
-    try {
-      const admins = appUsers.listUsers().filter(u => u.global_role === 'admin' && u.status === 'active');
-      const adminUrl = (appSettings.get('app.public_url') || '').replace(/\/$/, '') + '/#admin-users';
-      for (const a of admins) {
-        mailer.send({
-          to: a.email,
-          template: 'registration-request-admin',
-          locale: a.language || 'de',
-          ctx: {
-            email: e,
-            displayName: nameTrim || '',
-            ip: ip || '',
-            createdAt: created.created_at,
-            adminUrl,
-            message: msgTrim || '',
-            source: srcTrim || '',
-            sourceNote: noteTrim || '',
-          },
-        }).catch(err => logger.warn(`admin-notify failed: ${err.message}`));
-      }
-    } catch (err) {
-      logger.warn(`admin-notify lookup failed: ${err.message}`);
-    }
+    // Admin-Mail (best effort) an die Admin-Empfaenger (Forward-Adresse oder
+    // alle aktiven Admins, lib/notify.js). Mailer skipt selbst ohne SMTP.
+    const adminUrl = absoluteUrl('/#admin-users');
+    notify.notifyRegistrationRequest({
+      email: e,
+      displayName: nameTrim || '',
+      ip: ip || '',
+      createdAt: created.created_at,
+      adminUrl,
+      message: msgTrim || '',
+      source: srcTrim || '',
+      sourceNote: noteTrim || '',
+    }).catch(err => logger.warn(`admin-notify failed: ${err.message}`));
   }
 
   return res.status(202).json({ ok: true });

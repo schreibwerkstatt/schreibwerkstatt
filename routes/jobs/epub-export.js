@@ -16,7 +16,7 @@ const {
 const { getBookSettings } = require('../../db/schema');
 const { getOwnerEmail } = require('../../db/book-access');
 const { getUser } = require('../../db/app-users');
-const appSettings = require('../../lib/app-settings');
+const { publicUrl } = require('../../lib/public-url');
 const bp = require('../../db/book-publication');
 const { loadContents } = require('../../lib/load-contents');
 const { getSnapshot } = require('../../db/book-snapshots');
@@ -82,7 +82,7 @@ async function runEpubExportJob(jobId, { scope, entityId, includeSubchapters, sn
     const opts = {
       lang,
       region: settings?.region || null,
-      instanceUrl: (appSettings.get('app.public_url') || '').replace(/\/$/, ''),
+      instanceUrl: publicUrl(),
       exportedBy: userEmail || '',
     };
     if (book?.id) {

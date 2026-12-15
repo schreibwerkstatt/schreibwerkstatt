@@ -14,7 +14,7 @@ const { db } = require('../db/connection');
 const { NOW_ISO_SQL } = require('../db/now');
 const logger = require('../logger');
 const mailer = require('../lib/mailer');
-const appSettings = require('../lib/app-settings');
+const { publicUrl } = require('../lib/public-url');
 
 const router = express.Router();
 const jsonBody = express.json({ limit: '64kb' });
@@ -36,12 +36,11 @@ function _revokeSharesIfBelowShareRole(bookId, email, newRole) {
 
 function _notifyBookShared({ target, granter, bookId, role }) {
   try {
-    const targetUser = appUsers.getUser(target);
     const granterUser = appUsers.getUser(granter);
-    const locale = targetUser?.language === 'en' ? 'en' : 'de';
+    const locale = mailer.localeFor(target);
     const inviterName = granterUser?.display_name || granter;
     const bookName = books.getBookName(bookId) || `Buch ${bookId}`;
-    const base = (appSettings.get('app.public_url') || '').replace(/\/$/, '');
+    const base = publicUrl();
     const bookUrl = base ? `${base}/#book/${bookId}` : '';
     mailer.send({
       to: target,

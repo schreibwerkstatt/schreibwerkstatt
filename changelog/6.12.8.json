@@ -1,0 +1,16 @@
+{
+  "version": "6.12.8",
+  "date": "2026-12-15",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Zugangsanfrage und Einladung: Freigabe-, Ablehnungs- und Einladungs-Mails kommen jetzt in der Sprache, in der das Anmeldeformular ausgefüllt wurde. Das neue Konto startet auch gleich in dieser Sprache.",
+      "en": "Access requests and invitations: approval, rejection and invitation emails now arrive in the language the sign-up form was filled in. The new account also starts in that language."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Verwaltung, Einstellungen, Mail: neue Zugangsanfragen gehen jetzt auch an die eingetragene Weiterleitungsadresse für Admin-Benachrichtigungen.",
+      "en": "Admin, settings, mail: new access requests now also go to the forwarding address set for admin notifications."
+    }
+  ]
+}

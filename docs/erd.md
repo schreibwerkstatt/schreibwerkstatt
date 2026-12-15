@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 388, 206 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 389, 206 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -2128,6 +2128,7 @@ erDiagram
     INTEGER click_count
     TEXT    last_reminder_at
     INTEGER reminder_count
+    TEXT    language        "de|en — Mailsprache + Startsprache des Kontos (Mig 389)"
   }
   user_credentials {
     TEXT    user_email    PK,FK "app_users(email) CASCADE — 1:1, nur bei auth.method='local'"
@@ -2257,6 +2258,7 @@ erDiagram
     TEXT    reviewed_by
     TEXT    review_reason
     INTEGER invite_id     FK "user_invites(id) SET NULL"
+    TEXT    language      "de|en — Sprache des Formulars, Mailsprache (Mig 389)"
   }
   user_activity {
     TEXT    user_email PK

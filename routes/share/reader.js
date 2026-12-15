@@ -9,7 +9,6 @@ const rateLimit = require('../../lib/share-ratelimit');
 const { setContext } = require('../../lib/log-context');
 const { emitBookMeta } = require('../../lib/book-events');
 const { tServer, tServerParams } = require('../../lib/i18n-server');
-const appSettings = require('../../lib/app-settings');
 const notify = require('../../lib/notify');
 const logger = require('../../logger');
 const H = require('../../lib/share-helpers');
@@ -17,6 +16,7 @@ const tts = require('../../lib/tts-synth');
 const { getBookLocale } = require('../../db/schema');
 const { renderGeneralCommentsHtml } = require('../../lib/share-comments-ssr');
 const { buildPromo } = require('../../lib/share-promo');
+const { absoluteUrl } = require('../../lib/public-url');
 
 const {
   commentBody, TEMPLATE_OK, articleStyleClass,
@@ -267,7 +267,7 @@ function register(router) {
       footer_app: promo.footerHtml,
       // Datenschutz-Link im Footer: sonst sieht der anonyme Leser nirgends, was
       // beim Lesen erfasst wird (Verweildauer, Lesetiefe, Reichweitenmessung).
-      privacy_url: escHtml(((appSettings.get('app.public_url') || '').replace(/\/$/, '')) + '/datenschutz'),
+      privacy_url: escHtml(absoluteUrl('/datenschutz')),
       t_privacy: escHtml(tServer('privacy.footerLink', lang)),
       // Umfang als Property; der Token im Pfad faellt in lib/analytics-url.js weg.
       analytics_kind: encodeURIComponent(link.kind || ''),
