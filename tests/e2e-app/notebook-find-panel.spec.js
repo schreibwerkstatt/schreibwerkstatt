@@ -103,3 +103,38 @@ test('Ersetzen springt zum nächsten Treffer, nicht an den Anfang', async ({ pag
   await expect.poll(async () => (await data()).n, { timeout: 5000 }).toBe(before.n + 2);
   expect((await data()).i).toBe(5);
 });
+
+// Langer Abschnitt, User steht unten, der erste Treffer steht in der ersten
+// Zeile eines Absatzes, der höher ist als die Editor-Box. Zentriert wird der
+// Treffer selbst, nicht sein Absatz — sonst landet er über der Oberkante.
+// Im Edit-Modus scrollt das contenteditable selbst, nicht das Fenster.
+test('Erster Treffer oben in langem Absatz wird sichtbar gescrollt', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await openEditor(page);
+  await page.evaluate(() => {
+    const el = document.querySelector('#editor-card .page-content-view--editing');
+    const long = 'Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor. '.repeat(36);
+    let h = '';
+    for (let i = 0; i < 6; i++) h += '<p>Kurz.</p>';
+    h += '<p>ZIELWORT am Anfang. ' + long + '</p>';
+    for (let i = 0; i < 30; i++) h += '<p>' + long + '</p>';
+    el.innerHTML = h;
+    el.scrollTop = el.scrollHeight;
+  });
+
+  await page.keyboard.press('Control+F');
+  await page.locator('.edit-find-input').first().fill('ZIELWORT');
+
+  const visible = () => page.evaluate(() => {
+    const d = window.Alpine.$data(document.querySelector('.edit-find'));
+    const m = d.findMatches[d.findIndex];
+    if (!m) return false;
+    const r = document.createRange();
+    r.setStart(m.startNode, m.startOffset);
+    r.setEnd(m.endNode, m.endOffset);
+    const t = r.getBoundingClientRect();
+    const box = document.querySelector('#editor-card .page-content-view--editing').getBoundingClientRect();
+    return t.top >= box.top && t.bottom <= box.bottom && t.top >= 0 && t.bottom <= window.innerHeight;
+  });
+  await expect.poll(visible, { timeout: 5000, message: 'Treffer liegt ausserhalb des sichtbaren Bereichs' }).toBe(true);
+});

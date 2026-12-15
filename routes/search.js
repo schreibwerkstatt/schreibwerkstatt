@@ -5,22 +5,27 @@
 //   - ACL strikt: JOIN gegen book_access via session.user.email.
 //   - book_id: viewer-Guard auf das Buch (Cross-Book-Suche unterbunden).
 //   - kind: Komma-Liste aus VALID_KINDS (book/chapter/page/figure/location/
-//           scene/idea); Default = page,chapter (Spec-Default).
+//           scene/idea/song/research/beat); Default = page,chapter (Spec-Default).
 //   - Trigram-Fallback automatisch bei Single-Word-Zero-Hit (nur offset=0).
 //   - sort: relevance (Default, bm25) | title_asc | title_desc | created |
 //           updated | book_order — alles ausser Relevanz ordnet die ganze
 //           Treffermenge (gedeckelt) in lib/search/sort.js; locale (de|en)
 //           bestimmt den Titelvergleich.
+//   - closed_last=1: abgeschlossene Treffer (CLOSED_STATUS in lib/search/sort.js) hinter
+//           alle uebrigen, vor dem Seitenschnitt (Command-Palette).
 //   - Daten pro User (Figuren, Schauplaetze, Szenen, Ideen, Songs) nur aus dem
 //     eigenen Bestand (lib/search.js#USER_KINDS).
 //
-// Response: { hits: [{ kind, entity_id, nav_id, book_id, title, snippet, rank }],
+// Response: { hits: [{ kind, entity_id, nav_id, book_id, title, snippet, rank, status? }],
 //             fallback: boolean, more: boolean }
 //   - more: hinter dieser Seite liegen weitere Treffer (offset + limit).
 //   - entity_id: INTEGER-PK der Tabelle (Index-Anker).
 //   - nav_id:    ID, mit der die Oberflaeche den Treffer oeffnet — bei
 //                figure/location die TEXT-ID (fig_id/loc_id), sonst = entity_id.
 //                Siehe lib/search.js#attachNavIds.
+//   - status:    Arbeitsstand bei Arten mit Stufe (Ideen, Recherche, Beats —
+//                lib/search/sort.js#attachStatus), sonst fehlt das Feld;
+//                archived: true bei archivierten Recherche-Fundstuecken.
 //
 // Logging: jede Volltextsuche schreibt eine Info-Zeile mit Suchtext
 // (`_logFulltext`, Herkunft `src=palette` vs. Suchkarte); den in der Palette
@@ -90,6 +95,7 @@ router.get('/', async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
   const sort = searchSort.parseSort(req.query.sort);
+  const closedLast = req.query.closed_last === '1';
 
   let allowedBookIds = null;
   if (!bookId) {
@@ -100,17 +106,17 @@ router.get('/', async (req, res) => {
   const t0 = performance.now();
   try {
     const scope = { allowedBookIds, kinds, bookId, limit, offset, user: email };
-    const result = sort === 'relevance'
+    const result = sort === 'relevance' && !closedLast
       ? searchIndex.query(q, scope)
-      : await searchSort.querySorted(q, { ...scope, sort, locale: String(req.query.locale || '') });
-    _logFulltext(req, { q, bookId, kinds, sort, offset, result, ms: Math.round(performance.now() - t0) });
+      : await searchSort.querySorted(q, { ...scope, sort, closedLast, locale: String(req.query.locale || '') });
+    _logFulltext(req, { q, bookId, kinds, sort: closedLast ? `${sort}+closed_last` : sort, offset, result, ms: Math.round(performance.now() - t0) });
     res.json({
       // nav_id = ID, mit der die Oberflaeche den Treffer oeffnet (siehe
       // lib/search.js#attachNavIds). Nur hier angehaengt, nicht in query():
       // die Server-Konsumenten des Index (Motiv-Scan, Beat-Verankerung,
       // semantische Fusion) navigieren nichts und sollen die Zusatz-Queries
       // nicht bezahlen.
-      hits: searchIndex.attachNavIds(result.hits || []),
+      hits: searchSort.attachStatus(searchIndex.attachNavIds(result.hits || [])),
       fallback: !!result.fallback,
       more: !!result.more,
     });
@@ -283,7 +289,8 @@ function _resolveSemanticHits(hits, bookId, email, query = '', { modeLike = fals
   }
   // Gleiche Aufloesung wie im FTS-Pfad: `semantic_chunks.entity_id` ist bei
   // `figure`/`location` der INTEGER-PK, die Karten kennen nur fig_id/loc_id.
-  return searchIndex.attachNavIds(out);
+  // Status-Plakette (Recherche) wie im FTS-Pfad.
+  return searchSort.attachStatus(searchIndex.attachNavIds(out));
 }
 
 // AbortController, der feuert, wenn der Client die Verbindung schliesst, bevor
@@ -407,7 +414,7 @@ function _lexicalFallback(q, { bookId, kinds, topK, email }) {
   if (!ftsKinds.length) return null;
   try {
     const r = searchIndex.query(q, { bookId, kinds: ftsKinds, limit: topK, anyTerms: true, user: email });
-    return searchIndex.attachNavIds(r.hits || []);
+    return searchSort.attachStatus(searchIndex.attachNavIds(r.hits || []));
   } catch (e) {
     logger.warn(`[search] Wortsuche als Ersatz fehlgeschlagen: ${e.message}`);
     return null;

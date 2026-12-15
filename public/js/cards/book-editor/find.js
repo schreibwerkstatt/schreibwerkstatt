@@ -7,7 +7,7 @@
 // nur die Bucheditor-Eigenheit: N Block-Roots statt einem, Replace über
 // Range-Mutation (statt execCommand) und die Anbindung an die Save-Queue.
 
-import { collectMatches, collectTextNodes, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, handleFindBarKeydown, handleReplaceKeydown } from '../../editor/shared/text-find.js';
+import { collectMatches, collectTextNodes, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from '../../editor/shared/text-find.js';
 import { clearRenderedDiagrams, RENDERED_DIAGRAM_SEL } from '../../diagram/mermaid-view.js';
 import { clearCaptionNumbers, XREF_NUM_SEL } from '../../xrefs/caption-preview.js';
 
@@ -218,10 +218,7 @@ export const bookEditorFindMethods = {
       const m = this.findMatches[i];
       if (!m?.startNode) return;
       try {
-        const rect = rangeOf(m).getBoundingClientRect();
-        if (rect && (rect.top < 120 || rect.bottom > window.innerHeight - 120)) {
-          (m.startNode.parentElement || m.container)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        }
+        revealRange(rangeOf(m), { marginRatio: 0 });
       } catch { /* noop */ }
     },
 

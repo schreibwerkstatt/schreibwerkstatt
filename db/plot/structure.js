@@ -6,6 +6,7 @@
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
 const { _codedError, _posInt } = require('./shared');
+const searchIndex = require('../../lib/search');
 
 // ── Akte ─────────────────────────────────────────────────────────────────────
 
@@ -80,11 +81,19 @@ function _renumberActScope(bookId, userEmail, threadId, firstIds = []) {
 
 // Akt löschen. plot_beats hängen via ON DELETE CASCADE dran — sie verschwinden mit
 // dem Akt. Danach den Scope des Akts neu nummerieren (Position bleibt lückenlos).
-const deleteAct = db.transaction((id) => {
+// Die kaskadierten Beats verlassen danach auch den Volltext-Index.
+const _stmtActBeatIds = db.prepare('SELECT id FROM plot_beats WHERE act_id = ?');
+const _deleteActTx = db.transaction((id) => {
   const act = _stmtGetAct.get(parseInt(id));
+  const beatIds = _stmtActBeatIds.all(parseInt(id)).map(r => r.id);
   _stmtDeleteAct.run(parseInt(id));
   if (act) _renumberActScope(act.book_id, act.user_email, act.thread_id);
+  return beatIds;
 });
+function deleteAct(id) {
+  const beatIds = _deleteActTx(id);
+  for (const beatId of beatIds) searchIndex.remove('beat', beatId);
+}
 
 // Akt-Reihenfolge neu setzen (Pfeil-Buttons, Undo). orderedIds = Akt-IDs EINES
 // Scopes in Zielreihenfolge. Alle IDs müssen zu (Buch, User) gehören (sonst

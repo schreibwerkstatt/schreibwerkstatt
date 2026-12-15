@@ -120,6 +120,10 @@
           <span class="search-hit-kind" :data-kind="hit.kind" x-text="hitKindLabel(hit.kind)"></span>
           <span class="search-hit-title" x-text="hit.title || $app.t('search.untitled')"></span>
           <span class="search-hit-chapter" x-show="hit.chapter" x-text="hit.chapter"></span>
+          <template x-if="hitStage(hit)">
+            <span class="stage-badge" :class="'stage--' + hitStage(hit).stage" x-text="$app.t(hitStage(hit).labelKey)"></span>
+          </template>
+          <span class="badge badge--sm badge-neutral" x-show="hit.archived" x-text="$app.t('search.archived')"></span>
           <span class="badge badge--sm badge-neutral" x-show="hit.viaSummary" x-text="$app.t('search.viaSummary')" :data-tip="$app.t('search.viaSummaryTip')"></span>
           <span x-semantic-feedback="hit.feedback"></span>
         </div>

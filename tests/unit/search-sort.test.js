@@ -124,3 +124,100 @@ test('Content-Store setzt created_at beim Anlegen von Kapitel und Abschnitt', as
     assert.match(pgRow.created_at || '', /^\d{4}-\d\d-\d\dT.*Z$/);
   } finally { teardown(); }
 });
+
+// Command-Palette: erledigte/verworfene Ideen hinter offene, vor dem Seitenschnitt;
+// jeder Ideen-Treffer traegt seinen Status.
+test('closedLast: abgeschlossene Ideen nach hinten, auch zur Relevanz; Status am Treffer', async () => {
+  const { db, search, sort, teardown } = _bootstrap();
+  try {
+    const bookId = _seedBook(db, 'Ideenbuch');
+    db.prepare(`INSERT OR IGNORE INTO app_users (email) VALUES ('a@b')`).run();
+    const now = new Date().toISOString();
+    const idea = (content, status) => {
+      const id = db.prepare(`INSERT INTO ideen (book_id, user_email, content, status, created_at, updated_at) VALUES (?, 'a@b', ?, ?, ?, ?)`)
+        .run(bookId, content, status, now, now).lastInsertRowid;
+      search.upsertIdea(id);
+      return id;
+    };
+    // Kurze erledigte Idee: bm25 setzt sie ohne closedLast vor die lange offene.
+    const done = idea('Urs', 'erledigt');
+    const dropped = idea('Urs Urs', 'verworfen');
+    const open = idea('Urs kommt spaeter noch einmal ausfuehrlich vor, mit viel Text drumherum', 'offen');
+    const plain = await sort.querySorted('urs', { bookId, kinds: ['idea'], sort: 'relevance', limit: 1 });
+    assert.notEqual(plain.hits[0].entity_id, open);
+    const r = await sort.querySorted('urs', { bookId, kinds: ['idea'], sort: 'relevance', closedLast: true, limit: 1 });
+    assert.deepEqual(r.hits.map(h => h.entity_id), [open]);
+    assert.equal(r.more, true);
+    const all = await sort.querySorted('urs', { bookId, kinds: ['idea'], sort: 'relevance', closedLast: true });
+    assert.equal(all.hits[0].entity_id, open);
+    assert.deepEqual(new Set(all.hits.slice(1).map(h => h.entity_id)), new Set([done, dropped]));
+    sort.attachStatus(all.hits);
+    assert.deepEqual(all.hits.map(h => h.status), ['offen', ...all.hits.slice(1).map(h => h.entity_id === done ? 'erledigt' : 'verworfen')]);
+  } finally { teardown(); }
+});
+
+// Recherche und Plot-Beats: Status (+ Archiv) am Treffer, Abgeschlossenes nach hinten.
+// Beats laufen ueber db/plot — der Index folgt Anlegen, Aendern, Loeschen und
+// dem Loeschen des Akts (CASCADE) ohne Zutun des Aufrufers.
+test('closedLast/attachStatus: Recherche (Stufe + Archiv) und Beats (Stufe + verworfen)', async () => {
+  const { db, search, sort, teardown } = _bootstrap();
+  try {
+    const bookId = _seedBook(db, 'Plotbuch');
+    db.prepare(`INSERT OR IGNORE INTO app_users (email) VALUES ('a@b')`).run();
+    const now = new Date().toISOString();
+    const research = (title, status, archived = 0) => {
+      const id = db.prepare(`INSERT INTO research_items (book_id, user_email, title, body, status, archived, created_at, updated_at) VALUES (?, 'a@b', ?, '', ?, ?, ?, ?)`)
+        .run(bookId, title, status, archived, now, now).lastInsertRowid;
+      search.upsertResearch(id);
+      return id;
+    };
+    const rDone = research('Urs', 'eingearbeitet');
+    const rArch = research('Urs Urs', 'offen', 1);
+    const rOpen = research('Urs und noch sehr viel mehr Text, damit bm25 ihn hinten sieht', 'in_arbeit');
+    const r = await sort.querySorted('urs', { bookId, kinds: ['research'], sort: 'relevance', closedLast: true });
+    assert.equal(r.hits[0].entity_id, rOpen);
+    sort.attachStatus(r.hits);
+    const byId = new Map(r.hits.map(h => [h.entity_id, h]));
+    assert.equal(byId.get(rDone).status, 'eingearbeitet');
+    assert.equal(byId.get(rArch).archived, true);
+    assert.equal(byId.get(rOpen).archived, undefined);
+
+    const plot = require('../../db/plot');
+    const act = plot.createAct(bookId, 'a@b', { name: 'Akt' });
+    const bIn = plot.createBeat(bookId, act.id, 'a@b', { titel: 'Urs', status: 'im_buch' });
+    const bOff = plot.createBeat(bookId, act.id, 'a@b', { titel: 'Urs Urs' });
+    const bOpen = plot.createBeat(bookId, act.id, 'a@b', { titel: 'Urs', beschreibung: 'kommt spaeter noch ausfuehrlich vor, mit viel Text drumherum' });
+    plot.updateBeat(bOff.id, { verworfen: 1 });
+    const scope = { bookId, kinds: ['beat'], user: 'a@b' };
+    const b = await sort.querySorted('urs', { ...scope, sort: 'relevance', closedLast: true });
+    assert.equal(b.hits.length, 3);
+    assert.equal(b.hits[0].entity_id, bOpen.id);
+    sort.attachStatus(b.hits);
+    const st = new Map(b.hits.map(h => [h.entity_id, h.status]));
+    assert.deepEqual([st.get(bIn.id), st.get(bOff.id), st.get(bOpen.id)], ['im_buch', 'verworfen', 'geplant']);
+    // Fremder User sieht die Beats nicht (Daten pro User).
+    assert.equal(search.query('urs', { bookId, kinds: ['beat'], user: 'x@y' }).hits.length, 0);
+    // Titel geaendert → neuer Begriff gefunden; geloescht → weg; Akt geloescht → alle weg.
+    plot.updateBeat(bOpen.id, { titel: 'Leuchtturm' });
+    assert.equal(search.query('leuchtturm', scope).hits.length, 1);
+    plot.deleteBeat(bIn.id);
+    assert.equal(search.query('urs', scope).hits.length, 1);
+    plot.deleteAct(act.id);
+    assert.equal(search.query('urs', scope).hits.length + search.query('leuchtturm', scope).hits.length, 0);
+  } finally { teardown(); }
+});
+
+test('rebuildKindForBook: Beats und Ideen eines Buchs aus der Quelltabelle neu', async () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    const bookId = _seedBook(db, 'Importbuch');
+    db.prepare(`INSERT OR IGNORE INTO app_users (email) VALUES ('a@b')`).run();
+    const plot = require('../../db/plot');
+    const act = plot.createAct(bookId, 'a@b', { name: 'Akt' });
+    // Sammel-INSERT wie der .swbook-Import: am Index vorbei.
+    db.prepare(`INSERT INTO plot_beats (book_id, act_id, user_email, titel) VALUES (?, ?, 'a@b', 'Leuchtturm')`).run(bookId, act.id);
+    assert.equal(search.query('leuchtturm', { bookId, kinds: ['beat'] }).hits.length, 0);
+    search.rebuildKindForBook('beat', bookId);
+    assert.equal(search.query('leuchtturm', { bookId, kinds: ['beat'] }).hits.length, 1);
+  } finally { teardown(); }
+});

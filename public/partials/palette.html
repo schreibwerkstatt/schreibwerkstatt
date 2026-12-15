@@ -74,6 +74,10 @@
                         <span x-text="$app.t('events.subtyp.' + item.subtyp)"></span>
                       </span>
                     </template>
+                    <template x-if="item.stage">
+                      <span class="stage-badge" :class="'stage--' + item.stage.stage" x-text="$app.t(item.stage.labelKey)"></span>
+                    </template>
+                    <span class="badge badge--sm badge-neutral" x-show="item.stage?.archived" x-text="$app.t('search.archived')"></span>
                     <span class="badge badge--sm badge-info" x-show="item.dependsOnKomplett" x-text="$app.t('palette.komplettDep')"></span>
                   </span>
                   <span class="palette-item-desc" x-text="renderSubText(item)"></span>

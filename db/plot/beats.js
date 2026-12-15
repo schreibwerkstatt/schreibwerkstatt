@@ -6,6 +6,10 @@ const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
 const { _codedError, _posInt } = require('./shared');
 const { getAct, _validThreadId, actFitsThread, _renumberCell } = require('./structure');
+// Volltext-Index (Art `beat`): jeder Schreibweg auf Titel/Beschreibung zieht ihn
+// hier nach, nicht im Aufrufer. Nach der Transaktion — ein Index-Fehler rollt
+// den Beat nicht zurueck (searchIndex wirft nie).
+const searchIndex = require('../../lib/search');
 
 // ── Beats ──────────────────────────────────────────────────────────────────
 
@@ -295,7 +299,7 @@ function listBeats(bookId, userEmail) {
     }));
 }
 
-const createBeat = db.transaction((bookId, actId, userEmail, { titel, beschreibung = null, status = 'geplant', verworfen = 0, chapterId = null, intensitaet = null, zeit = null, threadId = null, figureIds = [], draftFigureIds = [], motifIds = [], locationIds = [], sortOrder = null }) => {
+const _createBeatTx = db.transaction((bookId, actId, userEmail, { titel, beschreibung = null, status = 'geplant', verworfen = 0, chapterId = null, intensitaet = null, zeit = null, threadId = null, figureIds = [], draftFigureIds = [], motifIds = [], locationIds = [], sortOrder = null }) => {
   const tid = threadId != null ? parseInt(threadId) : null;
   const pos = sortOrder != null ? parseInt(sortOrder) : (_stmtMaxBeatOrder.get(parseInt(actId), tid).m + 1);
   const info = _stmtInsertBeat.run(
@@ -309,6 +313,11 @@ const createBeat = db.transaction((bookId, actId, userEmail, { titel, beschreibu
   _setBeatLocations(info.lastInsertRowid, locationIds);
   return _beatRow(info.lastInsertRowid);
 });
+function createBeat(...args) {
+  const beat = _createBeatTx(...args);
+  if (beat?.id != null) searchIndex.upsertBeat(beat.id);
+  return beat;
+}
 
 // Partielles Update: nur übergebene Felder ändern. `fields` enthält bereits
 // validierte Werte; `figureIds`/`draftFigureIds` (falls Array) ersetzen die
@@ -317,7 +326,7 @@ const createBeat = db.transaction((bookId, actId, userEmail, { titel, beschreibu
 // Zellwechsel (act_id und/oder thread_id ändern die Zelle): der Beat landet am
 // ENDE der Zielzelle, die Quellzelle wird lückenlos neu nummeriert.
 const _stmtClearOccRerank = db.prepare('UPDATE plot_beat_occurrences SET rerank_score = NULL WHERE beat_id = ?');
-const updateBeat = db.transaction((id, fields, figureIds, draftFigureIds, motifIds, locationIds) => {
+const _updateBeatTx = db.transaction((id, fields, figureIds, draftFigureIds, motifIds, locationIds) => {
   const before = _stmtGetBeat.get(parseInt(id));
   const sets = [];
   const vals = [];
@@ -357,6 +366,11 @@ const updateBeat = db.transaction((id, fields, figureIds, draftFigureIds, motifI
   if (Array.isArray(locationIds)) _setBeatLocations(id, locationIds);
   return _beatRow(id);
 });
+function updateBeat(id, ...rest) {
+  const beat = _updateBeatTx(id, ...rest);
+  searchIndex.upsertBeat(parseInt(id));
+  return beat;
+}
 
 function getBeat(id) {
   return _beatRow(id);
@@ -405,11 +419,15 @@ function chapterBeatCounts(bookId, userEmail) {
 }
 
 // Beat löschen + seine Zelle lückenlos nachziehen.
-const deleteBeat = db.transaction((id) => {
+const _deleteBeatTx = db.transaction((id) => {
   const b = _stmtGetBeat.get(parseInt(id));
   _stmtDeleteBeat.run(parseInt(id));
   if (b) _renumberCell(b.book_id, b.user_email, b.act_id, b.thread_id ?? null);
 });
+function deleteBeat(id) {
+  _deleteBeatTx(id);
+  searchIndex.remove('beat', parseInt(id));
+}
 
 // Beats neu einsortieren (Drag zwischen/innerhalb Zellen). order = [{ actId,
 // threadId, beatIds: [...] }] — pro Zelle (Akt × Strang) die Beat-IDs in

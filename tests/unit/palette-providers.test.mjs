@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PROVIDERS, PALETTE_LEGEND, parseQuery, ensureLoaded, mixFulltextHits, fulltextQuery,
+  PROVIDERS, PALETTE_LEGEND, parseQuery, ensureLoaded, mixFulltextHits, fulltextQuery, FULLTEXT_OTHER_KINDS,
 } from '../../public/js/cards/palette-providers.js';
 import { buildPaletteSections } from '../../public/js/cards/palette-sections.js';
 import { activateSearchHit, crossBookHash } from '../../public/js/cards/search-hit.js';
@@ -215,6 +215,46 @@ test('Volltext: «Alle Treffer» erscheint nur bei more und öffnet die Suche mi
   }
 });
 
+test('Volltext: Ideen, Recherche und Beats tragen ihre Stufen-Plakette, andere Arten nicht', () => {
+  const ft = provider('fulltext');
+  try {
+    ft._cache = { key: 'urs|1', items: [
+      { kind: 'idea', entity_id: 3, title: 'Urs', status: 'erledigt' },
+      { kind: 'research', entity_id: 5, title: 'Urs', status: 'offen', archived: true },
+      { kind: 'beat', entity_id: 6, title: 'Urs', status: 'im_buch' },
+      { kind: 'figure', entity_id: 4, title: 'Urs' },
+    ], more: false };
+    assert.deepEqual(ft.search({}, 'urs', t).map(i => i.stage), [
+      { stage: 'erledigt', labelKey: 'ideen.status.erledigt', archived: false },
+      { stage: 'offen', labelKey: 'recherche.status.offen', archived: true },
+      { stage: 'im_buch', labelKey: 'plot.status.im_buch', archived: false },
+      null,
+    ]);
+    assert.ok(FULLTEXT_OTHER_KINDS.includes('research') && FULLTEXT_OTHER_KINDS.includes('beat'));
+  } finally {
+    ft.cancel();
+  }
+});
+
+test('Volltext: übrige Arten fragen mit closed_last, Textstellen ohne', () => {
+  const ft = provider('fulltext');
+  const realFetch = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = (u) => { urls.push(String(u)); return new Promise(() => {}); };
+  return new Promise((resolve, reject) => {
+    ft.search({}, 'urs', t);
+    setTimeout(() => {
+      try {
+        const other = urls.find(u => u.includes('idea'));
+        const text = urls.find(u => u.includes('kind=page'));
+        assert.ok(other.includes('closed_last=1'));
+        assert.ok(!text.includes('closed_last'));
+        resolve();
+      } catch (e) { reject(e); } finally { ft.cancel(); globalThis.fetch = realFetch; }
+    }, 260);
+  });
+});
+
 test('crossBookHash: nur für Treffer aus einem anderen Buch, Figuren per nav_id', () => {
   assert.equal(crossBookHash({ kind: 'page', book_id: '1', entity_id: 5 }, 1), null);
   assert.equal(crossBookHash({ kind: 'page', book_id: '2', entity_id: 5 }, 1), '#book/2/page/5');
@@ -239,4 +279,17 @@ test('activateSearchHit: Kapitel → openChapterById, Idee → Ideen-Board ohne 
   assert.deepEqual(calls, [
     ['chapter', '4'], ['page', 8, 's'], ['toggleIdeen'], ['scroll', 'ideenBoard'],
   ]);
+});
+
+test('activateSearchHit: Beat → Plot-Permalink per Hash (auch im fremden Buch)', async () => {
+  const realLocation = globalThis.location;
+  globalThis.location = { hash: '' };
+  try {
+    await activateSearchHit({}, { kind: 'beat', book_id: '1', entity_id: 42 });
+    assert.equal(globalThis.location.hash, '#book/1/plot/42');
+    await activateSearchHit({}, { kind: 'beat', book_id: '7', entity_id: 9 });
+    assert.equal(globalThis.location.hash, '#book/7/plot/9');
+  } finally {
+    globalThis.location = realLocation;
+  }
 });

@@ -12,14 +12,14 @@ import { tRaw, tErrorRaw } from '../i18n.js';
 import { searchOfflineBook } from '../shared/offline-search.js';
 import { isOfflineRejection } from '../app/boot/net-required.js';
 import { isOffline } from '../app/boot/reachability.js';
-import { activateSearchHit, firstSummaryPerPage } from './search-hit.js';
+import { activateSearchHit, firstSummaryPerPage, hitStage } from './search-hit.js';
 import { EVT } from '../events.js';
 
 const DEBOUNCE_MS = 220;
 // Volltext-Treffer pro Seite; weitere über «Mehr laden» (Server meldet `more`).
 const FTS_PAGE_SIZE = 50;
 const DEFAULT_KINDS = ['page', 'chapter'];
-const ALL_KINDS = ['page', 'chapter', 'book', 'figure', 'location', 'scene', 'idea', 'research'];
+const ALL_KINDS = ['page', 'chapter', 'book', 'figure', 'location', 'scene', 'idea', 'research', 'beat'];
 // Semantische Suche kennt nur die indizierten Kinds (Embedding-Index).
 const SEMANTIC_KINDS = ['page', 'scene', 'figure', 'location', 'fact', 'research'];
 // Treffer-Sortierung der Volltextsuche (Server: lib/search/sort.js). Die
@@ -575,6 +575,9 @@ export function registerSearchCard() {
     hitKindLabel(kind) {
       return tRaw('search.kind.' + kind);
     },
+
+    // Stufen-Plakette (Ideen, Recherche, Beats) — geteilt mit der Palette.
+    hitStage,
 
     // Treffer-Aktivierung: geteilt mit der Command-Palette (search-hit.js).
     async activateHit(hit) {

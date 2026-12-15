@@ -1,0 +1,31 @@
+{
+  "version": "6.12.9",
+  "date": "2026-12-15",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Befehlspalette und Suche finden jetzt auch Beats aus der Plot-Werkstatt. Ein Klick öffnet den Beat direkt auf dem Board.",
+      "en": "The command palette and search now also find beats from the plot workshop. One click opens the beat right on the board."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Befehlspalette: Ideen, Recherche-Fundstücke und Beats zeigen ihren Stand als Plakette, etwa «Erledigt» oder «Archiviert». Offenes steht vor Erledigtem, Eingearbeitetem und Verworfenem.",
+      "en": "Command palette: ideas, research items and beats show their status as a badge, such as “Done” or “Archived”. Open items come before done, incorporated and discarded ones."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Befehlspalette: die Volltextsuche findet jetzt auch Recherche-Fundstücke. Ein Klick öffnet das Fundstück im Recherche-Board.",
+      "en": "Command palette: full-text search now also finds research items. One click opens the item on the research board."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche: Treffer bei Ideen, Recherche und Beats tragen dieselbe Stand-Plakette wie auf ihren Boards.",
+      "en": "Search: hits for ideas, research and beats carry the same status badge as on their boards."
+    },
+    {
+      "kind": "behoben",
+      "de": "Suchen im Abschnitt und im Bucheditor: ein Treffer am Anfang eines langen Absatzes blieb oberhalb des sichtbaren Bereichs. Jetzt scrollt der Treffer selbst in die Mitte.",
+      "en": "Find in a section and in the book editor: a match at the start of a long paragraph stayed above the visible area. Now the match itself scrolls to the middle."
+    }
+  ]
+}

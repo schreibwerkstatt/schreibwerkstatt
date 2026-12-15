@@ -590,6 +590,7 @@ function restoreExtras(bookId, extras, maps, importerEmail) {
   for (const id of (ctx.researchIds || [])) {
     try { searchIndex.upsertResearch(id); } catch { /* Index-Rebuild faengt es */ }
   }
+  for (const [kind, block] of [['idea', extras.analysis], ['beat', extras.werk]]) if (block) searchIndex.rebuildKindForBook(kind, bookId); // Sammel-INSERTs
   return result;
 }
 

@@ -4,26 +4,12 @@
 // auf die Sub-Komponente, Root-Zugriffe via window.__app.
 
 import { getEditEl, attachReflow } from './utils.js';
-import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, handleFindBarKeydown, handleReplaceKeydown } from './shared/text-find.js';
+import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from './shared/text-find.js';
 
 // Match-Suche + Offset-Rückmapping + Highlight-Registrierung liegen in
 // shared/text-find.js — geteilt mit dem Bucheditor (cards/book-editor/find.js).
 const findMatches = (root, term, caseSensitive, wholeWord) =>
   collectMatches(root, term, { caseSensitive, wholeWord });
-
-// Nächster scrollbarer Vorfahre — wichtig für Focus-Mode, wo das
-// Edit-Element selbst scrollt statt das Window.
-function findScrollContainer(node) {
-  let el = node;
-  while (el && el !== document.body) {
-    const st = getComputedStyle(el);
-    if (/(auto|scroll|overlay)/.test(st.overflowY) && el.scrollHeight > el.clientHeight) {
-      return el;
-    }
-    el = el.parentElement;
-  }
-  return null;
-}
 
 // CSS Custom Highlight API – Paar aus „alle Treffer" und „aktueller Treffer".
 // Die Highlights gehören zum Dokument, nicht zum DOM-Baum, landen also nicht
@@ -169,24 +155,10 @@ export const editorFindCardMethods = {
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
-      const rect = range.getBoundingClientRect();
-      if (rect) {
-        // Sichtbarkeitsprüfung gegen den tatsächlichen Scroll-Container
-        // (im Focus-Mode scrollt das Edit-Element selbst, sonst das Window).
-        // Grosszügige Margins (~25% oben/unten), damit Treffer am Rand
-        // beim Durchklicken nicht klemmen, sondern in die Mitte rutschen.
-        const editEl = getEditEl();
-        const scroller = findScrollContainer(m.startNode.parentElement) || editEl;
-        const cRect = scroller && scroller !== document.scrollingElement
-          ? scroller.getBoundingClientRect()
-          : { top: 0, bottom: window.innerHeight };
-        const margin = Math.max(120, (cRect.bottom - cRect.top) * 0.25);
-        const within = rect.top >= cRect.top + margin && rect.bottom <= cRect.bottom - margin;
-        if (!within) {
-          const el = m.startNode.parentElement;
-          el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-        }
-      }
+      // Treffer selbst zentrieren, nicht seinen Absatz — sonst rutscht ein
+      // Treffer in der ersten Zeile eines langen Absatzes über die Oberkante.
+      // Im Edit-Modus scrollt das contenteditable selbst, nicht das Fenster.
+      revealRange(range);
     } catch (e) { /* DOM hat sich geändert – nächster Tick fängt's */ }
     if (fromFind && prevActive.focus) prevActive.focus();
   },

@@ -147,6 +147,36 @@ export function matchStillValid(m, term, caseSensitive) {
   }
 }
 
+// Nächster vertikal scrollbarer Vorfahre; null = das Fenster scrollt.
+function scrollContainerOf(node) {
+  let el = node?.nodeType === 1 ? node : node?.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    if (/(auto|scroll|overlay)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+// Scrollt den Treffer selbst in die Mitte seines Scroll-Containers, falls er
+// ausserhalb des Bandes [Rand, Höhe − Rand] liegt. Rand = max(minMargin,
+// Höhe × marginRatio). Bewusst die Range, nicht ihr Absatz: `scrollIntoView`
+// auf einem Absatz, der fast so hoch ist wie der sichtbare Bereich oder höher,
+// zentriert dessen Mitte — ein Treffer in der ersten Zeile landet dann über
+// der Oberkante. Geteilt von Notebook-Finder (editor/find.js; dort scrollt
+// das contenteditable selbst) und Bucheditor (cards/book-editor/find.js; dort
+// das Fenster).
+export function revealRange(range, { minMargin = 120, marginRatio = 0.25 } = {}) {
+  const rect = range.getBoundingClientRect();
+  if (!rect || (rect.top === 0 && rect.bottom === 0 && rect.width === 0)) return;
+  const scroller = scrollContainerOf(range.startContainer);
+  const box = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const h = box.bottom - box.top;
+  const margin = Math.min(h / 2 - rect.height / 2, Math.max(minMargin, h * marginRatio));
+  if (rect.top >= box.top + margin && rect.bottom <= box.bottom - margin) return;
+  const delta = (rect.top + rect.bottom) / 2 - (box.top + box.bottom) / 2;
+  (scroller || window).scrollBy({ top: delta, behavior: 'smooth' });
+}
+
 // Index des ersten Treffers in `matches[from..to)`, der an oder hinter
 // `range` beginnt; -1, wenn keiner. Damit geht es nach einem Ersetzen beim
 // nächsten Treffer hinter der Ersetzung weiter — nicht am Anfang, und nicht im

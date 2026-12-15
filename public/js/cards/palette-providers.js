@@ -21,7 +21,7 @@
 import { fuzzyMatch } from './palette-fuzzy.js';
 import { EVT } from '../events.js';
 import { pluralKey } from '../i18n.js';
-import { activateSearchHit } from './search-hit.js';
+import { activateSearchHit, hitStage } from './search-hit.js';
 import { subtypIcon } from './ereignisse/subtyp.js';
 
 const PER_PROVIDER_LIMIT = 8;
@@ -33,7 +33,7 @@ const FULLTEXT_DEBOUNCE_MS = 200;
 // verdrängten sonst jeden Abschnitt aus den PER_PROVIDER_LIMIT Plätzen. Ein
 // unbesetzter Platz der einen Gruppe geht an die andere.
 export const FULLTEXT_TEXT_KINDS = ['page', 'chapter'];
-export const FULLTEXT_OTHER_KINDS = ['figure', 'location', 'scene', 'idea'];
+export const FULLTEXT_OTHER_KINDS = ['figure', 'location', 'scene', 'idea', 'research', 'beat'];
 const FULLTEXT_TEXT_SLOTS = 5;
 
 // Mischt die zwei Volltext-Listen (je bm25-sortiert) in die Palette-Plätze:
@@ -367,14 +367,18 @@ export const PROVIDERS = [
         this._timer = null;
         const ctrl = new AbortController();
         this._abort = ctrl;
-        const get = (kinds) => {
+        // closedLast: Abgeschlossenes (erledigte Ideen, eingearbeitete oder
+        // archivierte Recherche, Beats im Buch, Verworfenes) hinter die übrigen —
+        // serverseitig vor dem Schnitt auf PER_PROVIDER_LIMIT (routes/search.js).
+        const get = (kinds, closedLast = false) => {
           const url = new URLSearchParams({ q, kind: kinds.join(','), limit: String(PER_PROVIDER_LIMIT), src: 'palette' });
           if (bookId) url.set('book_id', String(bookId));
+          if (closedLast) url.set('closed_last', '1');
           return fetch('/search?' + url.toString(), { credentials: 'same-origin', signal: ctrl.signal })
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
             .then(d => ({ hits: Array.isArray(d?.hits) ? d.hits : [], more: !!d?.more }));
         };
-        Promise.all([get(FULLTEXT_TEXT_KINDS), get(FULLTEXT_OTHER_KINDS)])
+        Promise.all([get(FULLTEXT_TEXT_KINDS), get(FULLTEXT_OTHER_KINDS, true)])
           .catch(e => {
             if (e?.name === 'AbortError') return null;
             console.error('[palette fulltext]', e);
@@ -431,6 +435,8 @@ export const PROVIDERS = [
         label: h.title || (t('search.untitled') || ''),
         sub: t('search.kind.' + h.kind) || h.kind,
         snippet: h.snippet || '',
+        // Arbeitsstand (Ideen, Recherche, Beats) → Stufen-Plakette in der Zeile.
+        stage: hitStage(h),
         score: 0,
         indices: [],
         available: true,

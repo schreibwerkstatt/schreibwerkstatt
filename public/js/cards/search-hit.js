@@ -27,6 +27,21 @@ export function crossBookHash(hit, selectedBookId) {
   return `#book/${hitBook}/${seg.path}/${encodeURIComponent(id)}`;
 }
 
+// Stufen-Plakette eines Treffers (`status` aus GET /search, lib/search/sort.js#
+// attachStatus): `.stage-badge.stage--<stage>` mit dem Stufen-Label der Art,
+// dazu `archived` für archivierte Recherche-Fundstücke. null = Art ohne Stufe.
+// Einzige Zuordnung für Palette und Suchkarte.
+const STAGE_LABEL_PREFIX = {
+  idea: 'ideen.status.',
+  research: 'recherche.status.',
+  beat: 'plot.status.',
+};
+export function hitStage(hit) {
+  const prefix = STAGE_LABEL_PREFIX[hit?.kind];
+  if (!prefix || !hit.status) return null;
+  return { stage: hit.status, labelKey: prefix + hit.status, archived: !!hit.archived };
+}
+
 export async function activateSearchHit(root, hit) {
   if (!root || !hit) return;
   const nav = Alpine.store('nav');
@@ -78,6 +93,14 @@ export async function activateSearchHit(root, hit) {
       const bid = Number(hit.book_id) || nav.selectedBookId;
       if (!bid) return;
       location.hash = `#book/${bid}/recherche/${hit.entity_id}`;
+      return;
+    }
+    case 'beat': {
+      // Deep-Link-Hash wie Recherche: der Hash-Router öffnet die Plot-Werkstatt
+      // (auch im fremden Buch) und fokussiert den Beat (EVT.PLOT_FOCUS_BEAT).
+      const bid = Number(hit.book_id) || nav.selectedBookId;
+      if (!bid) return;
+      location.hash = `#book/${bid}/plot/${hit.entity_id}`;
       return;
     }
     case 'idea': {
