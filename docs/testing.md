@@ -74,6 +74,8 @@ const tmpDb = useTmpDb('sources-db');
 
 Der Helper setzt `DB_PATH` auf eine eindeutige Datei (bevorzugt `/dev/shm`, Override `TEST_TMPDIR`) und registriert einen `after()`-Hook, der die Connection schliesst und Datei + `-wal`/`-shm`/`-journal` löscht (zusätzlich ein `exit`-Handler als Netz). **Kein** eigenes `process.env.DB_PATH = path.join('/tmp', …)` — ohne Aufräumen bleibt pro Lauf und File eine DB samt WAL in `/tmp` liegen. Braucht ein Test pro Test eine frische, migrierte DB (Settings-Caches neu, Modul-Cache von `db/`+`lib/` geleert), nimmt er `freshTmpDb(label, { purge })` aus demselben Helper — `teardown()` schliesst die Connection und löscht das Verzeichnis. Schema-/Constraint-/Migrations-Tests ohne Modul-Graph nehmen `memoryDbFromSquashed()` (In-Memory, gesquashtes Produktionsschema) statt handgeschriebener `CREATE TABLE`.
 
+Ein Test ohne Helper landet ohne `DB_PATH` auf einer eigenen Wegwerf-DB je Prozess ([db/connection.js](../db/connection.js)). Ist `DB_PATH` gesetzt (CI: eine Datei auf `/dev/shm` für den ganzen Lauf), teilen sich alle Worker diese Datei. Darum legt [scripts/test-db-setup.js](../scripts/test-db-setup.js) sie vor `test:unit` und `test:integration` einmal an und migriert sie: die Worker starten auf einer fertigen DB, statt gleichzeitig Journal-Modus und Schema einer leeren Datei aufzusetzen. Der Schema-Squash in [db/migrations.js](../db/migrations.js) läuft zusätzlich unter dem Migrations-Lock (gegated: [migration-lock.test.mjs](../tests/unit/migration-lock.test.mjs)).
+
 ## Integration: Mock-AI
 
 [tests/integration/_helpers/mock-ai.js](../tests/integration/_helpers/mock-ai.js) stubt `lib/ai.callAI` via `require.cache`. **Pflicht: vor allen Modulen laden, die `lib/ai` requiren** (also vor `routes/jobs/...`).

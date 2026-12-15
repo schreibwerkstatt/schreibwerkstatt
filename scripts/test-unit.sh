@@ -22,6 +22,7 @@ else
   flock -n "$LOCK" true || echo "[test:unit] Unit-Suite laeuft bereits (andere Sitzung) — warte auf deren Ende." >&2
 fi
 
+# Gemeinsame DB (CI: DB_PATH) vorab anlegen + migrieren — scripts/test-db-setup.js.
 # shellcheck disable=SC2086
-exec flock $WAIT "$LOCK" env DB_FSYNC=off NODE_OPTIONS=--max-old-space-size=4096 \
+exec flock $WAIT "$LOCK" sh -c 'node scripts/test-db-setup.js && exec "$@"' setup env DB_FSYNC=off NODE_OPTIONS=--max-old-space-size=4096 \
   node --test --test-concurrency="${TEST_CONCURRENCY:-4}" "tests/unit/**/*.test.js" "tests/unit/**/*.test.mjs" "$@"

@@ -57,3 +57,49 @@ test('Fehler in fn gibt den Lock trotzdem frei', () => {
   assert.throws(() => _withMigrationLock(() => { throw new Error('boom'); }), /boom/);
   assert.equal(fs.existsSync(lockPath), false);
 });
+
+// Frische DB, mehrere Prozesse gleichzeitig (CI: alle Unit-Worker teilen ein
+// DB_PATH): nur einer darf das Squash-Schema anlegen. Die anderen warten am Lock
+// und sehen danach eine fertige DB — kein «table … already exists».
+test('parallele Prozesse auf frischer DB: Schema-Squash nur einmal, keiner bricht ab', async () => {
+  const { spawn } = await import('child_process');
+  const fresh = path.join(os.tmpdir(), `migration-race-${process.pid}-${Date.now()}.db`);
+  const go = `${fresh}.go`;
+  const migrations = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../db/migrations.js');
+  // Startschranke: alle Kinder laden vorher Node + better-sqlite3 und warten auf
+  // dieselbe Datei — so treffen sie die Frisch-Erkennung im selben Moment.
+  const script = `
+    const fs = require('fs');
+    require('better-sqlite3');
+    while (!fs.existsSync(${JSON.stringify(go)})) {}
+    require(${JSON.stringify(migrations)});
+  `;
+  const N = 8;
+  const ROUNDS = 4; // eine Runde trifft das Fenster nicht immer — vier ohne Fix praktisch immer
+  const env = { ...process.env, DB_PATH: fresh };
+  delete env.NODE_TEST_CONTEXT;
+  const clean = () => { for (const s of ['', '-wal', '-shm', '-journal', '.go', '.migration-lock']) { try { fs.unlinkSync(fresh + s); } catch {} } };
+  try {
+    for (let round = 0; round < ROUNDS; round++) {
+      clean();
+      // Leere Datei schon im WAL-Modus: geprueft wird die Schema-Erkennung, nicht
+      // das gleichzeitige Umschalten des Journal-Modus in db/connection.js.
+      const Database = require('better-sqlite3');
+      const pre = new Database(fresh); pre.pragma('journal_mode = WAL'); pre.close();
+      const runs = Array.from({ length: N }, () => new Promise(resolve => {
+        const c = spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+        let err = '';
+        c.stderr.on('data', d => { err += d; });
+        c.on('exit', code => resolve({ code, err }));
+      }));
+      await new Promise(r => setTimeout(r, 1200));
+      fs.writeFileSync(go, '');
+      const results = await Promise.all(runs);
+      for (const r of results) {
+        assert.equal(r.code, 0, `Runde ${round + 1}: ` + (r.err.split('\n').find(l => /Error/.test(l)) || r.err.slice(0, 400)));
+      }
+    }
+  } finally {
+    clean();
+  }
+});

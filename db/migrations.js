@@ -4,27 +4,6 @@ const { db, DB_FILE } = require('./connection');
 const logger = require('../logger');
 const { SQUASHED_SCHEMA, SQUASHED_VERSION } = require('./squashed-schema');
 
-// Fresh-DB fast path: skip 119-step legacy migration chain by installing the
-// squashed final schema as a single SQL batch. Detection: schema_version table
-// is missing iff this is a brand-new install (legacy initial block always
-// creates it). On legacy installs we fall through to the unchanged top-level
-// skeleton (idempotent IF NOT EXISTS) plus runMigrations() chain.
-//
-// Drift between SQUASHED_SCHEMA and the legacy chain is gated by
-// tests/unit/squash-drift.test.mjs.
-const _hasSchemaVersion = db.prepare(
-  "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_version'"
-).get();
-// FORCE_LEGACY_MIGRATIONS=1 makes the squash-drift test exercise the legacy
-// migration chain even on a fresh DB. Never set in production.
-const IS_FRESH_INSTALL =
-  !_hasSchemaVersion && process.env.FORCE_LEGACY_MIGRATIONS !== '1';
-
-if (IS_FRESH_INSTALL) {
-  db.exec(SQUASHED_SCHEMA);
-  logger.info(`DB frisch initialisiert via Schema-Squash (Version ${SQUASHED_VERSION}).`);
-}
-
 // Serialisiert parallele Migrations-Runner (z.B. node --test --test-concurrency
 // mit geteiltem DB_PATH). Ohne Lock racen mehrere Worker auf ALTER TABLE und
 // laufen in "duplicate column"-Fehler, weil Pragma-Reads vor dem Write
@@ -92,6 +71,34 @@ function _withMigrationLock(fn) {
     try { fs.unlinkSync(lockPath); } catch {}
   }
 }
+
+// Fresh-DB fast path: skip 119-step legacy migration chain by installing the
+// squashed final schema as a single SQL batch. Detection: schema_version table
+// is missing iff this is a brand-new install (legacy initial block always
+// creates it). On legacy installs we fall through to the unchanged top-level
+// skeleton (idempotent IF NOT EXISTS) plus runMigrations() chain.
+//
+// Drift between SQUASHED_SCHEMA and the legacy chain is gated by
+// tests/unit/squash-drift.test.mjs.
+//
+// Erkennung und Squash laufen unter dem Migrations-Lock, der Squash in einer
+// Transaktion: teilen sich mehrere Prozesse ein frisches DB_PATH (CI: alle
+// Unit-Worker), saehen sonst alle gleichzeitig «keine schema_version» und
+// legten das Schema mehrfach an («table … already exists»). Wer am Lock
+// gewartet hat, prueft neu und findet die fertige DB; wer erst danach kommt,
+// sieht schema_version erst, wenn das ganze Schema steht.
+const _hasSchemaVersion = () => !!db.prepare(
+  "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_version'"
+).get();
+// FORCE_LEGACY_MIGRATIONS=1 makes the squash-drift test exercise the legacy
+// migration chain even on a fresh DB. Never set in production.
+const IS_FRESH_INSTALL = process.env.FORCE_LEGACY_MIGRATIONS !== '1' && !_hasSchemaVersion()
+  && _withMigrationLock(() => {
+    if (_hasSchemaVersion()) return false;
+    db.transaction(() => db.exec(SQUASHED_SCHEMA))();
+    logger.info(`DB frisch initialisiert via Schema-Squash (Version ${SQUASHED_VERSION}).`);
+    return true;
+  });
 
 if (!IS_FRESH_INSTALL) db.exec(`
   CREATE TABLE IF NOT EXISTS page_checks (
