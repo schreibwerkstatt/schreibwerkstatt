@@ -279,3 +279,117 @@ test('Save im Fokus frischt den Wiederaufnahme-Snapshot auf', async ({ page }) =
   expect(await page.evaluate(() => sessionStorage.getItem('focus.snapshot'))).toBeNull();
   guard.assertClean();
 });
+
+// Akzeptanz #11, zweite Hälfte: Shift+Enter mitten im Absatz UND am Absatzende
+// erzeugt eine sichtbare neue Zeile — und die ist nach Escape und erneutem
+// Öffnen noch da. Der Harness prüft nur das DOM direkt nach dem Tastendruck;
+// verloren ginge der Umbruch aber erst auf dem Weg durch Save, Server-Cleaner
+// und Neu-Mount (ein rohes `\n` sähe im Fokus wie ein Umbruch aus und
+// kollabierte danach zum Leerzeichen, Invariante 11c). Am Absatzende setzt
+// insertSoftBreak `<br>` + Platzhalter-`<br>`; geprüft wird der Vers-Fall
+// (Zeile danach beschrieben), denn eine leer gebliebene Endzeile räumt
+// collapseEmptyBlocks beim Save bewusst weg.
+test('#11 Shift+Enter mitten im Absatz und am Absatzende: sichtbare neue Zeile, nach erneutem Öffnen noch da', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await enterFocusOnLastPage(page, { remember: true });
+
+  // Zwei Textabsätze, über ihre data-bid wiedererkennbar.
+  const ids = await page.evaluate((sel) => {
+    const ps = [...document.querySelectorAll(sel + ' > p')].filter(p => p.dataset.bid && p.textContent.trim().length > 30 && !p.querySelector('br'));
+    return ps.length >= 2 ? { a: ps[0].dataset.bid, b: ps[1].dataset.bid } : null;
+  }, FOCUS);
+  expect(ids, 'Testseite braucht zwei Textabsätze mit data-bid').not.toBeNull();
+
+  const measure = (bid) => page.evaluate(({ sel, bid }) => {
+    const p = document.querySelector(`${sel} > p[data-bid="${bid}"]`);
+    if (!p) return null;
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    return {
+      height: p.getBoundingClientRect().height,
+      lines: new Set([...r.getClientRects()].filter(x => x.height > 0).map(x => Math.round(x.top))).size,
+      br: p.querySelectorAll('br').length,
+      newlines: (p.textContent.match(/\n/g) || []).length,
+      html: p.innerHTML,
+      text: p.textContent,
+    };
+  }, { sel: FOCUS, bid });
+  const caretIn = (bid, where) => page.evaluate(({ sel, bid, where }) => {
+    const p = document.querySelector(`${sel} > p[data-bid="${bid}"]`);
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    let first = null, last = null;
+    while (walker.nextNode()) { if (!first) first = walker.currentNode; last = walker.currentNode; }
+    document.querySelector(sel).focus({ preventScroll: true });
+    const r = document.createRange();
+    // Mitten im Text: hinter dem zweiten Wort-Zwischenraum, nicht am Rand.
+    if (where === 'mid') r.setStart(first, first.nodeValue.indexOf(' ', first.nodeValue.indexOf(' ') + 1) + 1);
+    else r.setStart(last, last.nodeValue.length);
+    r.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+  }, { sel: FOCUS, bid, where });
+
+  const a0 = await measure(ids.a);
+  const b0 = await measure(ids.b);
+
+  await caretIn(ids.a, 'mid');
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForTimeout(100);
+  const a1 = await measure(ids.a);
+  expect(a1.br, 'mitten im Text: kein <br> gesetzt').toBeGreaterThanOrEqual(1);
+  expect(a1.newlines, 'mitten im Text: rohes \\n statt <br>').toBe(0);
+  expect(a1.lines, 'mitten im Text: keine sichtbare neue Zeile').toBeGreaterThan(a0.lines);
+  expect(a1.height).toBeGreaterThan(a0.height);
+
+  await caretIn(ids.b, 'end');
+  await page.waitForTimeout(100);
+  await page.keyboard.press('Shift+Enter');
+  await page.waitForTimeout(100);
+  const b1 = await measure(ids.b);
+  expect(b1.br, 'am Absatzende: kein <br> gesetzt').toBeGreaterThanOrEqual(1);
+  expect(b1.newlines, 'am Absatzende: rohes \\n statt <br>').toBe(0);
+  expect(b1.height, 'am Absatzende: keine sichtbare neue Zeile').toBeGreaterThan(b0.height);
+  await page.keyboard.type('Versende', { delay: 10 });
+  await page.waitForTimeout(100);
+  const b2 = await measure(ids.b);
+  expect(b2.text.endsWith('Versende'), 'getippte Zeile nicht im selben Absatz').toBe(true);
+  expect(b2.lines, 'Versende steht nicht auf eigener Zeile').toBeGreaterThan(b0.lines);
+
+  // Escape speichert und verlässt.
+  await page.keyboard.press('Escape');
+  await waitFocusState(page, 'idle');
+  await page.waitForFunction(() => window.__app.editMode === false, null, { timeout: 10000 });
+  const pid = restore.id;
+  const server = await page.evaluate(async (id) => (await (await fetch('/content/pages/' + id)).json()), pid);
+  const serverHtml = JSON.stringify(server);
+  expect(serverHtml, 'rohes \\n im gespeicherten Absatz').not.toMatch(/Versende\\n|\\nVersende/);
+
+  // Erneut öffnen: frischer Boot, Seite vom Server, wieder in den Fokusmodus.
+  await enterFocusOnLastPage(page);
+  const a2 = await measure(ids.a);
+  const b3 = await measure(ids.b);
+  expect(a2, 'Absatz A nach dem Öffnen verschwunden').not.toBeNull();
+  expect(b3, 'Absatz B nach dem Öffnen verschwunden').not.toBeNull();
+  expect(a2.br, 'Umbruch mitten im Text nach dem Öffnen weg').toBeGreaterThanOrEqual(1);
+  expect(a2.newlines).toBe(0);
+  expect(a2.lines, 'Umbruch mitten im Text nicht mehr sichtbar').toBe(a1.lines);
+  expect(a2.text).toBe(a1.text);
+  expect(b3.br, 'Umbruch am Absatzende nach dem Öffnen weg').toBeGreaterThanOrEqual(1);
+  expect(b3.newlines).toBe(0);
+  expect(b3.lines, 'Versende nach dem Öffnen nicht mehr auf eigener Zeile').toBe(b2.lines);
+  expect(b3.text).toBe(b2.text);
+  expect(b3.height).toBeGreaterThan(b0.height);
+
+  // Auch die Leseansicht zeigt beide Umbrüche (Exit ohne Änderung → Leseansicht).
+  await page.keyboard.press('Escape');
+  await waitFocusState(page, 'idle');
+  const view = await page.evaluate((bids) => {
+    const v = document.querySelector('#editor-card .page-content-view:not(.page-content-view--editing)');
+    const pick = (bid) => v?.querySelector(`p[data-bid="${bid}"]`)?.querySelectorAll('br').length ?? null;
+    return { a: pick(bids.a), b: pick(bids.b) };
+  }, ids);
+  expect(view.a, 'Leseansicht: Umbruch mitten im Text fehlt').toBeGreaterThanOrEqual(1);
+  expect(view.b, 'Leseansicht: Umbruch am Absatzende fehlt').toBeGreaterThanOrEqual(1);
+  guard.assertClean();
+});

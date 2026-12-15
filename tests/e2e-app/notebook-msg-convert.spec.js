@@ -9,24 +9,13 @@
 // Template (x-show auf `bubbleMsgOk`); ein Fixture-Harness lädt beides nicht.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { EDIT_SEL, enterNotebookEdit, readHtml } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const BTN_IN = '.edit-bubble-btn--msg >> nth=0';
 const BTN_OUT = '.edit-bubble-btn--msg >> nth=1';
 const BTN_UNWRAP = '.edit-bubble-btn--msg-unwrap';
 const THREAD = '<p>Vorher</p><div class="msg-thread"><p id="a" class="msg-name">Lena</p>'
   + '<p id="b" class="msg-in">eins</p><p id="c" class="msg-out">zwei</p><p id="d" class="msg-in">drei</p></div><p>Nachher</p>';
-
-async function enterNotebookEdit(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-  await page.waitForTimeout(300);
-}
 
 // Selektion von Anfang `from` bis Ende `to` (CSS-Selektoren im Editor).
 async function seedSelect(page, html, from, to) {
@@ -44,11 +33,6 @@ async function seedSelect(page, html, from, to) {
     sel.addRange(r);
   }, { html, from, to });
   await page.waitForTimeout(150);
-}
-
-function readHtml(page) {
-  return page.evaluate(() => document.querySelector('#editor-card .page-content-view--editing')
-    .innerHTML.replace(/ data-bid="[^"]*"/g, ''));
 }
 
 test.describe('Notebook — Absätze in Nachrichtenverlauf umwandeln', () => {

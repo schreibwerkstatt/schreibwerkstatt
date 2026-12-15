@@ -18,7 +18,6 @@ const { useTmpDb } = require('../unit/_helpers/tmp-db');
 useTmpDb('share-reader-hardening');
 process.env.LOG_LEVEL = process.env.LOG_LEVEL || 'error';
 
-const express = require('express');
 const { db } = require('../../db/connection');
 require('../../db/migrations').runMigrations();
 const appUsers = require('../../db/app-users');
@@ -26,6 +25,8 @@ const bookAccess = require('../../db/book-access');
 const sl = require('../../db/share-links');
 const rateLimit = require('../../lib/share-ratelimit');
 const contentStore = require('../../lib/content-store');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const OWNER = 'owner@hardening.test';
 const BOOK = 9901;
@@ -33,50 +34,24 @@ const PAGE = 99011;
 const NOW = '2026-01-01T00:00:00.000Z';
 const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 
-let sessionUser = null;
-let server;
-let baseUrl;
+let srv;
 
-function startServer() {
-  const app = express();
-  app.use((req, _res, next) => {
-    req.session = sessionUser ? { user: { email: sessionUser } } : {};
-    next();
-  });
-  app.use('/share', require('../../routes/share'));
-  return new Promise((resolve) => {
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-  });
-}
-
-async function call(method, p, { body, ua = BROWSER_UA, as = null } = {}) {
-  sessionUser = as;
-  const headers = {};
-  if (ua != null) headers['User-Agent'] = ua;
-  if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${baseUrl}${p}`, {
-    method, redirect: 'manual', headers, body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch (_) {}
-  return { status: res.status, headers: res.headers, json, text };
-}
+// Standard-UA = echter Browser (Bots zählen nicht); ohne `as` abgemeldet.
+const call = (method, p, { body, ua = BROWSER_UA, as = null } = {}) =>
+  srv.api(method, p, body, { as, headers: ua != null ? { 'User-Agent': ua } : {} });
 
 const viewCount = (token) => sl.getShareLinkByToken(token).view_count;
 const viewRows = (token) => db.prepare('SELECT COUNT(*) n FROM share_views WHERE share_token = ?').get(token).n;
 
 test.before(async () => {
   if (!appUsers.getUser(OWNER)) appUsers.createUser({ email: OWNER, displayName: 'Olga Owner' });
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(BOOK, 'Buch', NOW, NOW);
+  // Buchrolle setzt beforeEach (book_access wird je Test geleert).
+  seedBook({ id: BOOK, name: 'Buch', user: null, now: NOW });
   db.prepare(`INSERT INTO pages (page_id, book_id, page_name, position, updated_at, body_html)
               VALUES (?, ?, ?, 0, ?, ?)`).run(PAGE, BOOK, 'Abschnitt', NOW, '<p>Lesetext ohne Block-IDs.</p>');
-  await startServer();
+  srv = await startApp({ mount: (app) => { app.use('/share', require('../../routes/share')); } });
 });
-test.after(() => { server?.close(); });
+test.after(() => srv.close());
 
 test.beforeEach(() => {
   rateLimit._resetAll();

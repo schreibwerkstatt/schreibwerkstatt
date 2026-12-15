@@ -12,60 +12,34 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
-let sessionUser = 'autor@test.dev';
+let srv;
 const NOW = '2026-01-01T00:00:00.000Z';
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: sessionUser } }; next(); });
-    app.use('/research', require('../../routes/research'));
-    app.use('/capture', require('../../routes/capture'));
-    app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error_code: err.status === 413 ? 'TOO_LARGE' : 'INTERNAL' }));
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path, body, headers = {}) {
-  const opts = { method, headers: { ...headers } };
-  if (body !== undefined) {
-    if (Buffer.isBuffer(body)) opts.body = body;
-    else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-  }
-  const res = await fetch(`${baseUrl}${path}`, opts);
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  await startServer();
+  srv = await startApp({ user: 'autor@test.dev', mount: (app) => {
+    app.use('/research', require('../../routes/research'));
+    app.use('/capture', require('../../routes/capture'));
+    app.use((err, _req, res, _next) => res.status(err.status || 500).json({ error_code: err.status === 413 ? 'TOO_LARGE' : 'INTERNAL' }));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { if (srv) await srv.close(); ctx.cleanup(); });
 test.beforeEach(() => {
-  sessionUser = 'autor@test.dev';
+  srv.user = 'autor@test.dev';
   for (const t of ['research_item_tags', 'research_item_links', 'research_item_urls', 'research_items',
     'figures', 'pages', 'chapters', 'book_access', 'books']) {
     db.prepare(`DELETE FROM ${t}`).run();
   }
 });
 
-function seedBook(bookId, user = 'autor@test.dev') {
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(bookId, NOW, NOW);
-  grantAccess(bookId, user, 'editor', user);
-}
 function addChapter(bookId, name, position, parent = null) {
   return db.prepare(
     'INSERT INTO chapters (book_id, chapter_name, position, parent_chapter_id, updated_at) VALUES (?, ?, ?, ?, ?)'
@@ -77,7 +51,7 @@ function addPage(bookId, chapterId, name, position) {
   ).run(bookId, name, chapterId, position, NOW).lastInsertRowid;
 }
 async function createItem(bookId, fields = {}) {
-  const { status, json } = await api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
+  const { status, json } = await srv.api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
   assert.equal(status, 200, JSON.stringify(json));
   return json;
 }
@@ -85,19 +59,19 @@ async function createItem(bookId, fields = {}) {
 // ── Strikte Feldpruefung ─────────────────────────────────────────────────────
 
 test('POST: nicht-http- oder ueberlange URL → 400 INVALID_URL, nichts angelegt', async () => {
-  seedBook(9101);
-  let r = await api('POST', '/research', { book_id: 9101, title: 'X', urls: ['javascript:alert(1)'] });
+  seedBook({ id: 9101, now: NOW });
+  let r = await srv.api('POST', '/research', { book_id: 9101, title: 'X', urls: ['javascript:alert(1)'] });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'INVALID_URL');
-  r = await api('POST', '/research', { book_id: 9101, title: 'X', urls: [`https://a.example/${'x'.repeat(2001)}`] });
+  r = await srv.api('POST', '/research', { book_id: 9101, title: 'X', urls: [`https://a.example/${'x'.repeat(2001)}`] });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'INVALID_URL');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_items').get().n, 0);
 });
 
 test('POST: Textfeld mit falschem Typ → 400 INVALID_FIELD mit Feldname; kind image wird note', async () => {
-  seedBook(9102);
-  const r = await api('POST', '/research', { book_id: 9102, title: 'X', body: 42 });
+  seedBook({ id: 9102, now: NOW });
+  const r = await srv.api('POST', '/research', { book_id: 9102, title: 'X', body: 42 });
   assert.equal(r.status, 400);
   assert.deepEqual(r.json, { error_code: 'INVALID_FIELD', params: { field: 'body' } });
   const item = await createItem(9102, { kind: 'image', title: null, body: 'Text' });
@@ -105,43 +79,43 @@ test('POST: Textfeld mit falschem Typ → 400 INVALID_FIELD mit Feldname; kind i
 });
 
 test('PATCH: Typpruefung je Feld, ein Fehler schreibt auch die gueltigen nicht', async () => {
-  seedBook(9103);
+  seedBook({ id: 9103, now: NOW });
   const item = await createItem(9103, { title: 'Alt' });
   for (const [patch, field] of [[{ title: 7 }, 'title'], [{ source: {} }, 'source'], [{ pinned: 'ja' }, 'pinned'], [{ archived: 2 }, 'archived']]) {
-    const r = await api('PATCH', `/research/${item.id}`, patch);
+    const r = await srv.api('PATCH', `/research/${item.id}`, patch);
     assert.equal(r.status, 400, JSON.stringify(patch));
     assert.deepEqual(r.json, { error_code: 'INVALID_FIELD', params: { field } });
   }
-  let r = await api('PATCH', `/research/${item.id}`, { title: 'Neu', urls: ['ftp://a.example'] });
+  let r = await srv.api('PATCH', `/research/${item.id}`, { title: 'Neu', urls: ['ftp://a.example'] });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'INVALID_URL');
   assert.equal(db.prepare('SELECT title FROM research_items WHERE id = ?').get(item.id).title, 'Alt');
   // Schalter als Boolean oder 0/1; title null loescht.
-  r = await api('PATCH', `/research/${item.id}`, { pinned: true, archived: 0, title: null });
+  r = await srv.api('PATCH', `/research/${item.id}`, { pinned: true, archived: 0, title: null });
   assert.equal(r.status, 200);
   assert.equal(r.json.pinned, 1);
   assert.equal(r.json.title, null);
 });
 
 test('PATCH kind: image nicht setzbar, unveraendert mitgeschickte Upload-Art bleibt bearbeitbar', async () => {
-  seedBook(9104);
+  seedBook({ id: 9104, now: NOW });
   const item = await createItem(9104);
-  let r = await api('PATCH', `/research/${item.id}`, { kind: 'image' });
+  let r = await srv.api('PATCH', `/research/${item.id}`, { kind: 'image' });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'INVALID_KIND');
   db.prepare("UPDATE research_items SET kind = 'document' WHERE id = ?").run(item.id);
-  r = await api('PATCH', `/research/${item.id}`, { kind: 'document', title: 'Bearbeitet' });
+  r = await srv.api('PATCH', `/research/${item.id}`, { kind: 'document', title: 'Bearbeitet' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.kind, 'document');
   assert.equal(r.json.title, 'Bearbeitet');
 });
 
 test('POST /capture: ueberlange URL → 400 INVALID_URL statt Kuerzen; Textfeld-Typ geprueft', async () => {
-  seedBook(9105);
-  let r = await api('POST', '/capture', { book_id: 9105, url: `https://a.example/${'x'.repeat(2001)}` });
+  seedBook({ id: 9105, now: NOW });
+  let r = await srv.api('POST', '/capture', { book_id: 9105, url: `https://a.example/${'x'.repeat(2001)}` });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'INVALID_URL');
-  r = await api('POST', '/capture', { book_id: 9105, url: 'https://a.example/', title: ['x'] });
+  r = await srv.api('POST', '/capture', { book_id: 9105, url: 'https://a.example/', title: ['x'] });
   assert.equal(r.status, 400);
   assert.deepEqual(r.json, { error_code: 'INVALID_FIELD', params: { field: 'title' } });
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_items').get().n, 0);
@@ -150,18 +124,18 @@ test('POST /capture: ueberlange URL → 400 INVALID_URL statt Kuerzen; Textfeld-
 // ── Prototyp-Schluessel ──────────────────────────────────────────────────────
 
 test('Prototyp-Schluessel als Verknuepfungs-Art: 400 bzw. ignoriert, nie 500', async () => {
-  seedBook(9106);
+  seedBook({ id: 9106, now: NOW });
   const item = await createItem(9106);
   for (const q of ['linked=constructor:1', 'linked=__proto__:1', 'sort=link:constructor', 'sort=link:toString', 'sort=constructor']) {
-    const r = await api('GET', `/research?book_id=9106&${q}`);
+    const r = await srv.api('GET', `/research?book_id=9106&${q}`);
     assert.equal(r.status, 200, q);
     assert.equal(r.json.length, 1, q);
   }
   for (const kind of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
-    let r = await api('POST', `/research/${item.id}/links`, { target_kind: kind, target_id: 1 });
+    let r = await srv.api('POST', `/research/${item.id}/links`, { target_kind: kind, target_id: 1 });
     assert.equal(r.status, 400, kind);
     assert.equal(r.json.error_code, 'INVALID_TARGET');
-    r = await api('POST', '/research/bulk', { book_id: 9106, ids: [item.id], action: 'link', target_kind: kind, target_id: 1 });
+    r = await srv.api('POST', '/research/bulk', { book_id: 9106, ids: [item.id], action: 'link', target_kind: kind, target_id: 1 });
     assert.equal(r.status, 400, kind);
     assert.equal(r.json.error_code, 'INVALID_TARGET');
   }
@@ -172,12 +146,12 @@ test('Prototyp-Schluessel als Verknuepfungs-Art: 400 bzw. ignoriert, nie 500', a
 // ── PATCH als Transaktion ────────────────────────────────────────────────────
 
 test('PATCH: scheitert ein Teilschritt, bleibt das ganze Fundstueck unveraendert', async () => {
-  seedBook(9107);
+  seedBook({ id: 9107, now: NOW });
   const item = await createItem(9107, { title: 'Alt', urls: ['https://alt.example'] });
   db.exec(`CREATE TEMP TRIGGER research_tag_boom BEFORE INSERT ON research_item_tags
            BEGIN SELECT RAISE(ABORT, 'boom'); END`);
   try {
-    const r = await api('PATCH', `/research/${item.id}`, { title: 'Neu', urls: ['https://neu.example'], status: 'in_arbeit', tags: ['x'] });
+    const r = await srv.api('PATCH', `/research/${item.id}`, { title: 'Neu', urls: ['https://neu.example'], status: 'in_arbeit', tags: ['x'] });
     assert.equal(r.status, 500);
   } finally {
     db.exec('DROP TRIGGER IF EXISTS research_tag_boom');
@@ -190,13 +164,13 @@ test('PATCH: scheitert ein Teilschritt, bleibt das ganze Fundstueck unveraendert
 // ── Volltextsuche gescheitert ────────────────────────────────────────────────
 
 test('GET ?q=: Suchfehler → 503 SEARCH_FAILED statt ungefilterter Liste', async () => {
-  seedBook(9108);
+  seedBook({ id: 9108, now: NOW });
   await createItem(9108);
   const search = require('../../lib/search');
   const orig = search.query;
   search.query = () => { throw new Error('fts kaputt'); };
   try {
-    const r = await api('GET', '/research?book_id=9108&q=irgendwas');
+    const r = await srv.api('GET', '/research?book_id=9108&q=irgendwas');
     assert.equal(r.status, 503);
     assert.equal(r.json.error_code, 'SEARCH_FAILED');
   } finally {
@@ -207,12 +181,12 @@ test('GET ?q=: Suchfehler → 503 SEARCH_FAILED statt ungefilterter Liste', asyn
 // ── Bulk add_tag ─────────────────────────────────────────────────────────────
 
 test('POST /bulk add_tag: Fundstueck am Tag-Deckel wird uebersprungen und gemeldet', async () => {
-  seedBook(9109);
+  seedBook({ id: 9109, now: NOW });
   const { MAX_TAGS } = require('../../lib/research-validate');
   const full = await createItem(9109, { tags: Array.from({ length: MAX_TAGS }, (_, i) => `t${i}`) });
   const has = await createItem(9109, { tags: ['Rom'] });
   const free = await createItem(9109);
-  const r = await api('POST', '/research/bulk', { book_id: 9109, ids: [full.id, has.id, free.id], action: 'add_tag', tag: 'rom' });
+  const r = await srv.api('POST', '/research/bulk', { book_id: 9109, ids: [full.id, has.id, free.id], action: 'add_tag', tag: 'rom' });
   assert.equal(r.status, 200);
   assert.deepEqual(r.json, { ok: true, count: 2, skipped: 1 });
   const n = (id) => db.prepare('SELECT COUNT(*) n FROM research_item_tags WHERE item_id = ?').get(id).n;
@@ -229,25 +203,25 @@ async function pngBuffer() {
 }
 
 test('Bild-Upload: ACL vor dem Body-Parser — Unberechtigter bekommt 403, nicht 413', async () => {
-  seedBook(9110);
+  seedBook({ id: 9110, now: NOW });
   const item = await createItem(9110);
-  sessionUser = 'eindringling@test.dev';
+  srv.user = 'eindringling@test.dev';
   const big = Buffer.alloc(13 * 1024 * 1024, 1);
-  let r = await api('POST', `/research/${item.id}/image`, big, { 'Content-Type': 'image/png' });
+  let r = await srv.api('POST', `/research/${item.id}/image`, big, { headers: { 'Content-Type': 'image/png' } });
   assert.equal(r.status, 403);
-  r = await api('POST', `/research/${item.id}/doc?name=a.pdf`, big, { 'Content-Type': 'application/pdf' });
+  r = await srv.api('POST', `/research/${item.id}/doc?name=a.pdf`, big, { headers: { 'Content-Type': 'application/pdf' } });
   assert.equal(r.status, 403);
 });
 
 test('Audio-Upload: ACL vor dem Body-Parser — angekuendigte Ueberlaenge ergibt fuer Unberechtigte 403, nicht 413', async () => {
-  seedBook(9112);
+  seedBook({ id: 9112, now: NOW });
   const item = await createItem(9112);
-  sessionUser = 'eindringling@test.dev';
+  srv.user = 'eindringling@test.dev';
   // Content-Length ueber dem Audio-Deckel (200 MB): ein Body-Parser VOR der ACL
   // lehnt schon am Header mit 413 ab; die ACL davor antwortet 403, ohne zu lesen.
   const http = require('node:http');
   const status = await new Promise((resolve, reject) => {
-    const u = new URL(`${baseUrl}/research/${item.id}/audio`);
+    const u = new URL(`${srv.baseUrl}/research/${item.id}/audio`);
     const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST',
       headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(300 * 1024 * 1024) } }, (res) => {
       res.resume(); resolve(res.statusCode); req.destroy();
@@ -262,31 +236,31 @@ test('Audio-Upload: ACL vor dem Body-Parser — angekuendigte Ueberlaenge ergibt
 });
 
 test('Bild-Upload/-Loeschen: Art wechselt nur aus note/link, Dokument rueckt nach', async () => {
-  seedBook(9111);
+  seedBook({ id: 9111, now: NOW });
   const png = await pngBuffer();
   const note = await createItem(9111);
   const quote = await createItem(9111, { kind: 'quote' });
 
-  let r = await api('POST', `/research/${note.id}/image`, png, { 'Content-Type': 'image/png' });
+  let r = await srv.api('POST', `/research/${note.id}/image`, png, { headers: { 'Content-Type': 'image/png' } });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.kind, 'image');
-  r = await api('POST', `/research/${quote.id}/image`, png, { 'Content-Type': 'image/png' });
+  r = await srv.api('POST', `/research/${quote.id}/image`, png, { headers: { 'Content-Type': 'image/png' } });
   assert.equal(r.json.kind, 'quote', 'Zitat bleibt Zitat');
 
   // Bild weg, Dokument haengt an → document; ohne Dokument → note.
   db.prepare("UPDATE research_items SET doc = x'25504446', doc_mime = 'application/pdf' WHERE id = ?").run(note.id);
-  r = await api('DELETE', `/research/${note.id}/image`);
+  r = await srv.api('DELETE', `/research/${note.id}/image`);
   assert.equal(r.json.kind, 'document');
-  r = await api('DELETE', `/research/${note.id}/doc`);
+  r = await srv.api('DELETE', `/research/${note.id}/doc`);
   assert.equal(r.json.kind, 'note');
-  r = await api('DELETE', `/research/${quote.id}/image`);
+  r = await srv.api('DELETE', `/research/${quote.id}/image`);
   assert.equal(r.json.kind, 'quote');
 });
 
 // ── Kapitel-Stelle = Teilbaum ────────────────────────────────────────────────
 
 test('itemIdsAtPlace + placePageIds: ein Kapitel umfasst seine Unterkapitel', async () => {
-  seedBook(9112);
+  seedBook({ id: 9112, now: NOW });
   const teil = addChapter(9112, 'Erster Teil', 0);
   const unter = addChapter(9112, 'Unterkapitel', 1, teil);
   const andere = addChapter(9112, 'Zweiter Teil', 1);
@@ -299,7 +273,7 @@ test('itemIdsAtPlace + placePageIds: ein Kapitel umfasst seine Unterkapitel', as
   const atUnterChapter = await createItem(9112, { title: 'am Unterkapitel' });
   const atTeil = await createItem(9112, { title: 'am Teil' });
   const elsewhere = await createItem(9112, { title: 'anderswo' });
-  const link = (id, kind, tid) => api('POST', `/research/${id}/links`, { target_kind: kind, target_id: tid });
+  const link = (id, kind, tid) => srv.api('POST', `/research/${id}/links`, { target_kind: kind, target_id: tid });
   await link(atUnterPage.id, 'page', pUnter2);
   await link(atUnterChapter.id, 'chapter', unter);
   await link(atTeil.id, 'chapter', teil);
@@ -319,7 +293,7 @@ test('itemIdsAtPlace + placePageIds: ein Kapitel umfasst seine Unterkapitel', as
 // ── Welt-Uebersicht ──────────────────────────────────────────────────────────
 
 test('Welt-Entitaeten: Chat-Liste nur aktive Figuren mit fig_id, Link-Picker alle mit PK', () => {
-  seedBook(9113);
+  seedBook({ id: 9113, now: NOW });
   const ins = db.prepare(
     `INSERT INTO figures (book_id, user_email, fig_id, name, sort_order, stale, updated_at) VALUES (9113, 'autor@test.dev', ?, ?, ?, ?, ?)`
   );

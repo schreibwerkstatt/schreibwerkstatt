@@ -1,5 +1,6 @@
-// Ideen-Stufen pro Buch: SSoT-Gleichstand (Server ↔ Frontend), Normalisierung
-// und die Spalten des Boards (docs/ideen-board.md, „Stufen pro Buch").
+// Ideen-Stufen pro Buch: Normalisierung (Server und Frontend) und die Spalten
+// des Boards (docs/ideen-board.md, „Stufen pro Buch"). Der Gleichstand der
+// Stufen-Konstanten Server ↔ Frontend steht in ideen-status.test.mjs.
 //
 // Kernaussage: Abschalten heisst „nicht mehr anbieten", nicht „ausblenden" —
 // eine Idee in einer abgeschalteten Stufe behaelt ihre Spalte, bis sie leer ist.
@@ -16,16 +17,6 @@ const require = createRequire(import.meta.url);
 const server = require(path.join(ROOT, 'lib', 'ideen-status.js'));
 const shared = await import(path.join(ROOT, 'public', 'js', 'book', 'ideen-shared.js'));
 const { boardColumns } = await import(path.join(ROOT, 'public', 'js', 'book', 'ideen-board', 'model.js'));
-
-test('Stufen pro Buch: feste/schaltbare Stufen gleich in Server und Frontend', () => {
-  assert.deepEqual(shared.IDEE_FIXED_STATUSES, server.IDEE_FIXED_STATUSES);
-  assert.deepEqual(shared.IDEE_OPTIONAL_STATUSES, server.IDEE_OPTIONAL_STATUSES);
-  assert.deepEqual(server.IDEE_FIXED_STATUSES, ['offen', 'erledigt']);
-  assert.deepEqual(
-    [...server.IDEE_FIXED_STATUSES, ...server.IDEE_OPTIONAL_STATUSES].sort(),
-    [...server.IDEE_STATUSES].sort(),
-  );
-});
 
 test('normalizeIdeeStages: NULL = alle, feste immer drin, kanonische Reihenfolge, Unbekanntes weg', () => {
   const cases = [

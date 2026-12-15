@@ -473,6 +473,28 @@ test('buildAgenticHistory: Rollen alternieren ab user, Marker neutralisiert, Bel
   assert.doesNotMatch(joined, /erfunden/);
 });
 
+test('buildAgenticHistory: Antwort ohne Belege trägt die gelesenen Abschnitte, mit Belegen nur die Belege', () => {
+  const { buildAgenticHistory } = require('../../routes/jobs/agentic-chat');
+  const sid = newSession();
+  db.prepare(`DELETE FROM chat_messages WHERE session_id = ?`).run(sid);
+  const ins = db.prepare(`INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, ?, ?, ?, ?)`);
+  let t = 0;
+  const at = () => new Date(Date.UTC(2026, 0, 1, 0, 0, ++t)).toISOString();
+  const calls = [{ name: 'search_passages', ok: true, view: { hits: [{ t: 'ref', k: 'page', id: '42', v: 'Abschied' }] } }];
+  ins.run(sid, 'user', 'F1', null, at());
+  ins.run(sid, 'assistant', 'Prosa ohne Belege', JSON.stringify({ mode: 'agent', tool_calls: calls }), at());
+  ins.run(sid, 'user', 'F2', null, at());
+  ins.run(sid, 'assistant', 'Mit Belegen', JSON.stringify({
+    mode: 'agent', tool_calls: calls,
+    citations: [{ n: 1, page_id: 7, page_name: 'Kap 1', quote: 'Zitat.', valid: true }],
+  }), at());
+  ins.run(sid, 'user', 'F3', null, at());
+  const h = buildAgenticHistory(sid, 10);
+  assert.match(h[1].content, /Gelesene Abschnitte .*«Abschied» \(page_id 42\)/);
+  assert.match(h[3].content, /Belege der vorigen Antwort/);
+  assert.doesNotMatch(h[3].content, /Gelesene Abschnitte/);
+});
+
 test('buildAgenticHistory: das Fenster rückt in Sprüngen vor — der Präfix bleibt über mehrere Turns gleich', () => {
   const { buildAgenticHistory } = require('../../routes/jobs/agentic-chat');
   const sid = newSession();

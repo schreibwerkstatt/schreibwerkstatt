@@ -5,15 +5,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const Database = require('better-sqlite3');
-const { SQUASHED_SCHEMA } = require('../../db/squashed-schema');
+const { memoryDbFromSquashed } = require('./_helpers/tmp-db');
 const migration = require('../../db/migrations/0336-klappentext-konsolidieren');
 
 const NOW = '2026-10-25T10:00:00.000Z';
 
 function freshDb() {
-  const db = new Database(':memory:');
-  db.exec(SQUASHED_SCHEMA);
+  const db = memoryDbFromSquashed();
   // Stand vor 0342: books.description gab es noch (0336 liest sie).
   db.exec('ALTER TABLE books ADD COLUMN description TEXT');
   db.prepare(`INSERT INTO app_users (email) VALUES ('a@x.ch')`).run();

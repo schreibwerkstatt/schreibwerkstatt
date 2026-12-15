@@ -26,11 +26,24 @@ function line(prompt, titel) {
   return prompt.split('\n').find(l => l.includes(`] ${titel} [`)) || '';
 }
 
-test('im_buch + Textbeleg → Beleg mit Seite + Ausschnitt', () => {
+// Marker je Beat-Zeile. Die Drift-Klassifikation der Karte (classifyBeatAnchor)
+// prüft plot-beat-anchor.test.mjs; hier nur, was im Prompt landet — und der
+// Prompt verankert bewusst nur „im Buch"-Beats (geplant mit Fund: kein promote-Marker).
+test('Beleg-Marker je Beat-Zeile: Beleg mit Seite + Ausschnitt, Drift-Marker, sonst keiner', () => {
   const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
-  const l = line(p, 'Aufbruch');
-  assert.match(l, /Textbeleg S\. 12/);
-  assert.match(l, /Er schnürte sein Bündel/);
+  const rows = [
+    ['Aufbruch', 'im_buch + Textbeleg', [/Textbeleg S\. 12/, /Er schnürte sein Bündel/], []],
+    ['Verrat', 'im_buch ohne Textbeleg', [/KEIN Textbeleg/], []],
+    ['Finale', 'geplant mit Fundstelle', [], [/⟨/]],
+    ['Rest', 'geplant ohne Fundstelle', [], [/⟨/]],
+    ['Ausgemustert', 'verworfen mit Fundstellen', [], [/⟨/]],
+  ];
+  for (const [titel, fall, must, mustNot] of rows) {
+    const l = line(p, titel);
+    assert.ok(l, `${fall}: Zeile fehlt`);
+    for (const re of must) assert.match(l, re, fall);
+    for (const re of mustNot) assert.doesNotMatch(l, re, fall);
+  }
 });
 
 test('schwacher Textbeleg trägt SCHWACH-Marker und Prüfregel', () => {
@@ -38,26 +51,6 @@ test('schwacher Textbeleg trägt SCHWACH-Marker und Prüfregel', () => {
   const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], weak, {});
   assert.match(line(p, 'Aufbruch'), /Textbeleg \(SCHWACH/);
   assert.match(p, /Textbeleg \(SCHWACH/);
-});
-
-test('im_buch OHNE Textbeleg → Drift-Marker', () => {
-  const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
-  assert.match(line(p, 'Verrat'), /KEIN Textbeleg/);
-});
-
-test('geplant bekommt nie einen Beleg-Marker (nur „im Buch"-Beats werden verankert)', () => {
-  const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
-  assert.doesNotMatch(line(p, 'Finale'), /⟨/);
-});
-
-test('geplant ohne Beleg → kein Marker', () => {
-  const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
-  assert.doesNotMatch(line(p, 'Rest'), /⟨/);
-});
-
-test('verworfener Beat bekommt nie einen Beleg-Marker (auch mit Fundstellen)', () => {
-  const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
-  assert.doesNotMatch(line(p, 'Ausgemustert'), /⟨/);
 });
 
 test('mit Index: Textbeleg-Regelblock erscheint; stale-Hinweis nur bei stale', () => {

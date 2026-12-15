@@ -5,38 +5,35 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const ME = 'autor@test.dev';
 const STRANGER = 'fremd@test.dev';
 const BOOK = 9401;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx, server, baseUrl, currentUser = ME;
+let ctx, srv;
 
 test.before(async () => {
   ctx = bootstrap();
   const { db } = require('../../db/schema');
   for (const u of [ME, STRANGER]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(u);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(BOOK, 'Buch', NOW, NOW);
-  require('../../db/book-access').grantAccess(BOOK, ME, 'viewer', ME);
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: currentUser } }; next(); });
-  app.use('/jobs', require('../../routes/jobs/shared').sharedRouter);
-  await new Promise((resolve) => { server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); }); });
+  seedBook({ id: BOOK, name: 'Buch', user: ME, role: 'viewer', now: NOW });
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/jobs', require('../../routes/jobs/shared').sharedRouter);
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 test('embed-index: laufender System-Job wird für Buch-Leser gefunden', async () => {
   const { createJob } = require('../../routes/jobs/shared');
   const jobId = createJob('embed-index', BOOK, null, 'job.label.embedIndex', null, BOOK);
-  currentUser = ME;
-  const r = await fetch(`${baseUrl}/jobs/active?type=embed-index&book_id=${BOOK}`);
+  const r = await srv.api('GET', `/jobs/active?type=embed-index&book_id=${BOOK}`);
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).jobId, jobId);
+  assert.equal(r.json.jobId, jobId);
 
-  currentUser = STRANGER;
-  const denied = await fetch(`${baseUrl}/jobs/active?type=embed-index&book_id=${BOOK}`);
+  const denied = await srv.api('GET', `/jobs/active?type=embed-index&book_id=${BOOK}`, null, { as: STRANGER });
   assert.equal(denied.status, 403);
 });

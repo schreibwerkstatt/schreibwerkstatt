@@ -29,22 +29,21 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 const crypto = require('node:crypto');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
+let srv;
+let pageId;
 let merge; // ESM: public/js/editor/shared/block-merge.js
 let bookPlan; // ESM: public/js/cards/book-editor/conflict.js#planBlockMerge
 
 const ME = 'autorin@test.dev';
 const BOOK = 9401;
-const CHAPTER = 9411;
-const PAGE = 94011;
 const T0 = '2026-01-01T00:00:00.000Z';
 
 // Geräte: der Browser schreibt aus Notebook-Editor und Bucheditor mit derselben
@@ -74,39 +73,23 @@ function blockText(html, n) {
   return m ? m[1] : null;
 }
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    // Client-Identität je Request: Browser per Session, native Clients per
-    // Device-Token (wie lib/auth-guard.js sie in req.session.user ablegt).
-    app.use((req, _res, next) => {
-      const client = req.get('x-test-client') || 'browser';
-      const user = { email: ME };
-      if (client !== 'browser') { user.via = 'device_token'; user.tokenId = tokenIds[client]; }
-      req.session = { user };
-      next();
-    });
-    app.use('/content', require('../../routes/content'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
+// Client-Identität je Request: Browser per Session, native Clients per
+// Device-Token (wie lib/auth-guard.js sie in req.session.user ablegt).
+function clientSession(req, srv) {
+  const client = req.get('x-test-client') || 'browser';
+  const user = { email: srv.user };
+  if (client !== 'browser') { user.via = 'device_token'; user.tokenId = tokenIds[client]; }
+  return { user };
 }
 
-async function api(client, method, path, body) {
+function api(client, method, path, body) {
   const headers = { 'x-test-client': client };
   if (client === 'browser') headers['User-Agent'] = BROWSER_UA;
-  if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(`${baseUrl}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
+  return srv.api(method, path, body, { headers });
 }
 
-const getPage = (client) => api(client, 'GET', `/content/pages/${PAGE}`);
-const putPage = (client, body) => api(client, 'PUT', `/content/pages/${PAGE}`, body);
+const getPage = (client) => api(client, 'GET', `/content/pages/${pageId}`);
+const putPage = (client, body) => api(client, 'PUT', `/content/pages/${pageId}`, body);
 
 test.before(async () => {
   ctx = bootstrap();
@@ -120,10 +103,12 @@ test.before(async () => {
   } finally {
     delete globalThis.window;
   }
-  await startServer();
+  srv = await startApp({ user: ME, session: clientSession, mount: (app) => {
+    app.use('/content', require('../../routes/content'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
@@ -135,12 +120,8 @@ test.beforeEach(() => {
   db.prepare('DELETE FROM chapters').run();
   db.prepare('DELETE FROM books').run();
   db.prepare('INSERT OR IGNORE INTO app_users (email, created_at) VALUES (?, ?)').run(ME, T0);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(BOOK, 'Roman', T0, T0);
-  db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, 0, ?)')
-    .run(CHAPTER, BOOK, 'Kapitel 1', T0);
-  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at, body_html)
-              VALUES (?, ?, ?, ?, 0, ?, ?)`).run(PAGE, BOOK, 'Der Abschnitt', CHAPTER, T0, ORIGINAL);
-  require('../../db/book-access').grantAccess(BOOK, ME, 'owner', ME);
+  ({ pageId } = seedBook({ id: BOOK, name: 'Roman', user: ME, role: 'owner',
+    page: ORIGINAL, pageName: 'Der Abschnitt', now: T0 }));
   const tokens = require('../../db/device-tokens');
   tokenIds = {
     android: tokens.createDeviceToken({ userEmail: ME, deviceName: 'Pixel 9', platform: 'android' }).id,
@@ -298,7 +279,7 @@ test('Notebook → Bucheditor → Android → Mac auf demselben Abschnitt: jede 
   assert.equal(merge.parseBlocks(final.html).length, 5);
   assert.equal(new Set(merge.parseBlocks(final.html).map((b) => b.bid)).size, 5);
   // Letzter Body-Autor ist der Mac (Gerät für «Zuletzt bearbeitet»).
-  const row = db.prepare('SELECT last_editor_device_id, last_save_id FROM pages WHERE page_id = ?').get(PAGE);
+  const row = db.prepare('SELECT last_editor_device_id, last_save_id FROM pages WHERE page_id = ?').get(pageId);
   assert.equal(row.last_editor_device_id, MAC_DEVICE);
   assert.equal(row.last_save_id, null, 'nativer Push ohne save_id beendet die Eigen-Erkennung');
 });

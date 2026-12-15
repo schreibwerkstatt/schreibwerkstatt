@@ -5,15 +5,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const Database = require('better-sqlite3');
-const { SQUASHED_SCHEMA } = require('../../db/squashed-schema');
+const { memoryDbFromSquashed: freshDb } = require('./_helpers/tmp-db');
 const migration = require('../../db/migrations/0367-chat-temperature-per-provider');
 
-function freshDb() {
-  const db = new Database(':memory:');
-  db.exec(SQUASHED_SCHEMA);
-  return db;
-}
 const put = (db, key, v) => db.prepare(
   `INSERT INTO app_settings (key, value_json, updated_at, updated_by) VALUES (?, ?, '2026-11-01T00:00:00.000Z', 'admin@x')`
 ).run(key, JSON.stringify(v));

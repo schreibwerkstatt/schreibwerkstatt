@@ -25,9 +25,8 @@
 //   5. Über die Wrapper-Grenze verschwindet kein Block spurlos.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { enterNotebookEdit, readHtml } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 // 1x1-GIF als data-URI: der Test braucht kein echtes Asset, nur ein <img>.
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
@@ -37,16 +36,6 @@ const POEM = '<p>Vorher</p><div class="poem"><p>Zeile eins</p><p>Zeile zwei</p><
 const BQ = '<p>Vorher</p><blockquote><p>Zitat</p></blockquote><p>Nachher</p>';
 const PRE = '<p>Vorher</p><pre>code hier</pre><p>Nachher</p>';
 const UL = '<p>Vorher</p><ul><li>Eins</li><li>Zwei</li></ul><p>Nachher</p>';
-
-async function enterNotebookEdit(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-  await page.waitForTimeout(300);
-}
 
 // `target` ist ein CSS-Selector, oder '@firstP'/'@lastP' für den Top-Level-
 // Absatz vor/nach dem Wrapper (`:last-of-type` wäre falsch — das matcht auch
@@ -67,13 +56,6 @@ async function seed(page, html, target, pos) {
     sel.removeAllRanges();
     sel.addRange(r);
   }, { html, target, pos });
-}
-
-function readHtml(page) {
-  return page.evaluate(() => document
-    .querySelector('#editor-card .page-content-view--editing')
-    .innerHTML.replace(/ data-bid="[^"]*"/g, '')
-    .replace(/data:image\/gif;base64,[^"]*/g, 'PX'));
 }
 
 // Invarianten 1 + 2 — gelten nach JEDEM Tastendruck, fallunabhängig.
@@ -167,15 +149,18 @@ const CASES = [
     expected: '<p>VorherEins</p><ul><li>Zwei</li></ul><p>Nachher</p>' },
 ];
 
+// Vergleichs-HTML ohne GIF-URIs.
+const STRIP = { strip: ['px'] };
+
 test.describe('Notebook — Löschen an Blockgrenzen', () => {
   test('jede Grenze verhält sich definiert, ohne Inline-style und ohne Bildverlust', async ({ page }) => {
     await enterNotebookEdit(page);
     for (const c of CASES) {
       await seed(page, c.html, c.target, c.pos);
-      const before = await readHtml(page);
+      const before = await readHtml(page, STRIP);
       await page.keyboard.press(c.key);
       await expectStructureIntact(page, c.label);
-      const after = await readHtml(page);
+      const after = await readHtml(page, STRIP);
       if (c.expected === null) {
         expect(after, `${c.label} (No-Op)`).toBe(before);
       } else {

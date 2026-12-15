@@ -13,9 +13,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'autor@test.dev';
@@ -24,7 +25,7 @@ const OTHER = 'fremd@test.dev';
 const BOOK = 9512;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl; let appSettings;
+let ctx; let db; let srv; let appSettings;
 let mkSessionOf;
 let ideenSessionId; let plotSessionId; let msgId; let plotMsgId; let pageMsgId; let bookMsgId;
 
@@ -32,13 +33,12 @@ test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
   appSettings = require('../../lib/app-settings');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(BOOK, NOW, NOW);
   const appUsers = require('../../db/app-users');
   for (const email of [OWNER, LEKTOR, OTHER]) {
     if (!db.prepare('SELECT 1 FROM app_users WHERE email = ?').get(email)) appUsers.createUser({ email, displayName: email });
   }
+  seedBook({ id: BOOK, user: OWNER, now: NOW });
   const access = require('../../db/book-access');
-  access.grantAccess(BOOK, OWNER, 'editor', OWNER);
   access.grantAccess(BOOK, LEKTOR, 'lektor', OWNER);
   access.grantAccess(BOOK, OTHER, 'editor', OWNER);
   mkSessionOf = (kind) => db.prepare(
@@ -67,25 +67,16 @@ test.before(async () => {
   pageMsgId = mkMsg(pageSessionId);
   bookMsgId = mkMsg(mkSession('book'));
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.get('x-user') || OWNER } }; next(); });
-  app.use('/jobs', require('../../routes/jobs/chat').chatRouter);
-  app.use('/chat', require('../../routes/chat'));
-  app.use('/ideen', require('../../routes/ideen'));
-  app.use('/research', require('../../routes/research'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/jobs', require('../../routes/jobs/chat').chatRouter);
+    app.use('/chat', require('../../routes/chat'));
+    app.use('/ideen', require('../../routes/ideen'));
+    app.use('/research', require('../../routes/research'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-async function call(method, path, body, user = OWNER) {
-  const r = await fetch(`${baseUrl}${path}`, {
-    method, headers: { 'Content-Type': 'application/json', 'x-user': user },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+const call = (method, path, body, user = OWNER) => srv.api(method, path, body, { as: user });
 const userMsgCount = (sid) => db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE session_id = ? AND role = 'user'").get(sid).n;
 const proposalsOf = (id) => JSON.parse(db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(id).context_info).proposals;
 

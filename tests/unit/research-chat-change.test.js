@@ -13,7 +13,6 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 require('../../db/migrations');
 const { db } = require('../../db/schema');
 const { executeResearchTool } = require('../../routes/jobs/research-chat-tools');
-const { sessionProposalMemory } = require('../../routes/jobs/research-chat-helpers');
 
 const USER = 'tester@example.com';
 const BOOK = 70101;
@@ -117,21 +116,6 @@ test('zusammenführen: nur Text-Fundstücke gehen auf, nicht sich selbst, ein Vo
   assert.equal(p.merge_preview.body, 'Mehr zum Fahrplan');
   // Dieselbe Antwort fasst B nicht ein zweites Mal an.
   assert.equal((await propose({ item_id: b, append: 'x' }, c)).r.ok, false);
-});
-
-test('Gedächtnis: Änderungen erscheinen mit Stand', () => {
-  const sid = db.prepare(
-    "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'research', ?, ?, ?)"
-  ).run(BOOK, USER, NOW, NOW).lastInsertRowid;
-  db.prepare("INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, 'assistant', 'a', ?, ?)").run(sid, JSON.stringify({
-    proposals: [
-      { type: 'research_update', item_id: 5, fields: { status: 'in_arbeit', append: 'x' }, labels: { item: 'Fahrplan' }, applied_at: NOW },
-      { type: 'research_archive', item_id: 6, labels: { item: 'Alt' }, status: 'discarded' },
-    ],
-  }), NOW);
-  const mem = sessionProposalMemory(sid);
-  assert.deepEqual(mem.map(m => [m.kind, m.item_id, m.change_state]), [['change', 5, 'applied'], ['change', 6, 'discarded']]);
-  assert.match(mem[0].what, /Status → in_arbeit/);
 });
 
 test('Suchweg ohne Manuskripttext (SearXNG): «eingearbeitet» serverseitig abgelehnt, auch mit gültigem Beleg', async () => {

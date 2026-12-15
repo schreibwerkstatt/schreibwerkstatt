@@ -4,6 +4,7 @@
 
 import { formatPassage, passageStatusNote } from './chat-pre-context.js';
 import { _obj, _str, _num, _nullableEnum } from './schema-utils.js';
+import { CHAT_IDEEN_MAX, CHAT_IDEEN_AENDERUNGEN_MAX } from './chat-caps.js';
 
 const CLIP = 160;
 
@@ -55,7 +56,7 @@ export const PAGE_CHAT_IDEEN_RULES = [
   '- ideen sind Pendenzen, die der Autor an diesem Abschnitt oder an seinem Kapitel festhalten kann (er bestätigt jede einzeln). Nutze sie für einen Widerspruch (auch zu einer anderen Stelle des Buchs), einen inhaltlichen Fehler, eine Unstimmigkeit oder einen offenen Punkt, den du bemerkst und der sich nicht als vorschlaege-Ersetzung lösen lässt — z.B. weil er eine andere Stelle, eine Entscheidung des Autors oder eine Recherche braucht. Oder wenn der Autor ausdrücklich bittet, etwas zu notieren.',
   '- ort: "abschnitt", wenn die Korrektur in diesem Abschnitt ansetzt; "kapitel", wenn der Punkt das ganze Kapitel betrifft (z.B. Zeitlinie, Ablauf über mehrere Abschnitte).',
   '- inhalt ist ein knapper, eigenständig verständlicher Stichpunkt (keine Prosa, kein Bezug auf diesen Chat), z.B. «Augenfarbe von Lena: hier grün, in Kapitel 2 blau — vereinheitlichen».',
-  '- Keine Idee für etwas, das ein Eintrag in vorschlaege schon behebt, und keine, die inhaltlich schon bei den offenen Ideen des Autors steht. Höchstens 3. Sonst ein leeres Array.',
+  `- Keine Idee für etwas, das ein Eintrag in vorschlaege schon behebt, und keine, die inhaltlich schon bei den offenen Ideen des Autors steht. Höchstens ${CHAT_IDEEN_MAX}. Sonst ein leeres Array.`,
 ];
 
 // Block OFFENE IDEEN im seiten-stabilen Prompt-Teil (Block 2): offene Ideen des
@@ -89,7 +90,7 @@ export function pageChatIdeenAenderungRules(stages, { hatIdeen = true } = {}) {
   const list = (Array.isArray(stages) && stages.length ? stages : ['offen', 'erledigt']).join(', ');
   return [
     'IDEEN-ÄNDERUNGEN:',
-    '- ideen_aenderungen ändert bestehende OFFENE IDEEN (idee_id = die Zahl aus [#id]); der Autor übernimmt jede einzeln. Je Idee höchstens ein Eintrag, höchstens 5. Sonst ein leeres Array.',
+    `- ideen_aenderungen ändert bestehende OFFENE IDEEN (idee_id = die Zahl aus [#id]); der Autor übernimmt jede einzeln. Je Idee höchstens ein Eintrag, höchstens ${CHAT_IDEEN_AENDERUNGEN_MAX}. Sonst ein leeres Array.`,
     `- status: neue Stufe oder null (unverändert). Erlaubt: ${list}.`,
     '- «erledigt» schlägst du von dir aus vor, sobald der aktuelle Abschnitt die Pendenz vollständig einlöst — auch eine [Kapitel]-Idee, wenn die Einlösung in diesem Abschnitt steht. Dann ist beleg Pflicht: eine kurze, zusammenhängende Textstelle wörtlich aus dem aktuellen Abschnitt oben (<abschnitt aktuell="ja">; mindestens drei Wörter, höchstens zwei Auslassungen «…»), die die Einlösung zeigt. Ohne passende Stelle kein «erledigt» — nur teilweise eingelöst ist nicht erledigt; sag es dann in antwort.',
     '- «verworfen» nur, wenn der Autor sagt, dass er die Idee fallen lässt oder sie sich erübrigt hat. «in_arbeit»/«offen» nur auf seinen Wunsch.',

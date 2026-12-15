@@ -11,6 +11,7 @@ import { CHAT_TOOLS, toolMentions } from './chat-tools/index.js';
 import { buildWeltfaktenBlock } from './weltfakten-block.js';
 import { roundNoteRule } from './chat-round-note.js';
 import { chatAnredeRule } from './chat-anrede.js';
+import { CHAT_VORSCHLAEGE_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
 import { formatAbschnitt } from './book-text-format.js';
 import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines } from './page-chat-kontext.js';
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
@@ -216,9 +217,9 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
     '- ersatz ist Fliesstext ohne Markdown. Einzige Ausnahme: *kursiv* bzw. **fett**, wo die Stelle Hervorhebung braucht (z.B. Gedanken, die im Buch kursiv stehen) — das wird beim Übernehmen echte Auszeichnung.',
     '- Soll ein Absatz geteilt werden, steht im ersatz an der Teilungsstelle eine Leerzeile (im JSON: \\n\\n). Sonst keine Zeilenumbrüche im ersatz. Absätze zusammenlegen geht nicht.',
     '- typ: "korrektur" für Fehler (Rechtschreibung, Grammatik, Zeichensetzung, Logik-, Fakten- oder Anschlussfehler), "stil" für alles, was nur besser klingen soll.',
-    '- Höchstens 8 Vorschläge, die wichtigsten zuerst. Die 8 sind eine Obergrenze, kein Soll: wenige treffende Vorschläge sind besser als eine aufgefüllte Liste. Gäbe es mehr, sag in antwort, dass du auf Nachfrage weitere lieferst.',
+    `- Höchstens ${CHAT_VORSCHLAEGE_MAX} Vorschläge, die wichtigsten zuerst. Die ${CHAT_VORSCHLAEGE_MAX} sind eine Obergrenze, kein Soll: wenige treffende Vorschläge sind besser als eine aufgefüllte Liste. Gäbe es mehr, sag in antwort, dass du auf Nachfrage weitere lieferst.`,
     '- vorschlaege ist nur dann ein leeres Array, wenn die Frage rein inhaltlich/konzeptionell ist und keine Textstelle betrifft (z.B. Plotfragen, Figurenmotivation).',
-    '- titel_varianten nur, wenn der Autor nach einem Titel, einer Überschrift oder Headline fragt: dann 3 bis 5 kurze, unterschiedliche Varianten (nur der Titel, ohne Anführungszeichen oder Nummerierung). Sonst ein leeres Array.',
+    `- titel_varianten nur, wenn der Autor nach einem Titel, einer Überschrift oder Headline fragt: dann 3 bis ${CHAT_TITEL_VARIANTEN_MAX} kurze, unterschiedliche Varianten (nur der Titel, ohne Anführungszeichen oder Nummerierung). Sonst ein leeres Array.`,
     '',
     ...PAGE_CHAT_IDEEN_RULES,
     '',

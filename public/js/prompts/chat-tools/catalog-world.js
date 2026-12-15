@@ -9,19 +9,21 @@ export const CONTINUITY_SCHWEREN = ['kritisch', 'mittel', 'niedrig'];
 
 const FIGUR_ID   = { type: 'string', description: 'fig_id der Figur (z.B. "fig_3").' };
 const FIGUR_NAME = { type: 'string', description: 'Alternative: Name oder Kurzname der Figur.' };
+// Katalog-Listen blättern statt deckeln (Regel: ./CLAUDE.md, «Listen»).
+export const PAGE_OFFSET = { type: 'integer', description: 'Wert aus `next_offset`.' };
 
 export const WORLD_TOOLS = [
   {
     name: 'list_figures',
-    description: 'Figurenkatalog des Buchs: pro Figur fig_id, Name, Kurzname, Typ, Rolle, Präsenz und Erwähnungen. Leichter Einstieg für «wer kommt vor?», «wer sind die Hauptfiguren?» und die fig_ids.',
+    description: 'Alle Figuren, Spalten laut `figure_format` (fig_id, Name, Typ, Rolle als Kurzbeschreibung …). Für «wer kommt vor?», «welcher Name ist vergeben?», fig_ids. `next_offset` = es fehlen noch Figuren.',
     see: {
       get_figure_profile: 'Profil, Beziehungen und Lebensereignisse einer Figur → `get_figure_profile`.',
     },
     input_schema: {
       type: 'object',
       properties: {
-        sort:  { type: 'string', enum: ['mentions_desc', 'name', 'presence_desc'], description: 'Reihenfolge. Default: mentions_desc (häufigste zuerst).' },
-        limit: { type: 'integer', description: 'Maximale Anzahl (default 50, max 200).' },
+        sort:  { type: 'string', enum: ['mentions_desc', 'name', 'presence_desc'], description: 'Default: mentions_desc.' },
+        offset: PAGE_OFFSET,
       },
       required: [],
     },
@@ -87,7 +89,7 @@ export const WORLD_TOOLS = [
         figur_id:   { type: 'string', description: 'Optional: nur Ereignisse dieser Figur (fig_id).' },
         figur_name: FIGUR_NAME,
         typ:        { type: 'string', enum: TIMELINE_TYPEN, description: 'Optional: persoenlich = biografisch, extern = gesellschaftlich/historisch.' },
-        limit:      { type: 'integer', description: 'Maximale Anzahl (default 60, max 200).' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
@@ -103,14 +105,14 @@ export const WORLD_TOOLS = [
         figur_id:   { type: 'string',  description: 'Nur Szenen mit dieser Figur (fig_id).' },
         figur_name: FIGUR_NAME,
         loc_id:     { type: 'string',  description: 'Nur Szenen an diesem Ort (loc_id).' },
-        limit:      { type: 'integer', description: 'Maximale Anzahl (default 50, max 200).' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
   },
   {
     name: 'list_locations',
-    description: 'Schauplätze des Buchs: loc_id, Name, Typ, Beschreibung, Stimmung, erste Erwähnung, Kapitel mit Häufigkeit, last_chapter (wo der Ort zuletzt vorkommt) und zugehörige Figuren. Für «welche Orte gibt es?», «wo spielt Kapitel 3?».',
+    description: 'Schauplätze des Buchs: loc_id, Name, Typ, Beschreibung, Stimmung, erste Erwähnung, Kapitel mit Häufigkeit, last_chapter (zuletzt) und zugehörige Figuren. Für «welche Orte gibt es?», «wo spielt Kapitel 3?».',
     see: {
       get_location_profile: 'Alle Szenen und Details eines Orts → `get_location_profile`.',
     },
@@ -118,6 +120,7 @@ export const WORLD_TOOLS = [
       type: 'object',
       properties: {
         chapter_id: { type: 'integer', description: 'Nur Orte, die in diesem Kapitel vorkommen (inkl. Unterkapitel).' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
@@ -136,12 +139,13 @@ export const WORLD_TOOLS = [
   },
   {
     name: 'list_world_facts',
-    description: 'Etablierte Welt-Fakten des Buchs (aus der Komplettanalyse): Regeln, Geografie, Daten, feste Aussagen. Pro Fakt kategorie, subjekt, fakt, Kapitel und, wo bekannt, der Abschnitt (page_id, page_name); real_widerlegt=true = per Quelle als real falsch belegt, bleibt aber Buchaussage. Für «welche Regeln gelten?», «was ist über X etabliert?».',
+    description: 'Etablierte Welt-Fakten des Buchs (aus der Komplettanalyse): Regeln, Geografie, Daten, feste Aussagen. Pro Fakt kategorie, subjekt, fakt, Kapitel und, wo bekannt, der Abschnitt (seite, page_id); real_widerlegt=true = per Quelle als real falsch belegt, bleibt aber Buchaussage. Für «welche Regeln gelten?», «was ist über X etabliert?».',
     input_schema: {
       type: 'object',
       properties: {
         kategorie: { type: 'string', description: 'Nur Fakten dieser Kategorie. Gültige Werte: figur, ort, objekt, organisation, technik, regel, kultur, historie, zeit, soziolekt, ereignis, sonstiges.' },
         subjekt:   { type: 'string', description: 'Nur Fakten zu diesem Subjekt (Teilstring, Gross-/Kleinschreibung egal).' },
+        offset:    PAGE_OFFSET,
       },
       required: [],
     },
@@ -155,7 +159,7 @@ export const WORLD_TOOLS = [
         chapter_id: { type: 'integer', description: 'Nur Songs, die in diesem Kapitel verknüpft sind (inkl. Unterkapitel).' },
         figur_id:   { type: 'string',  description: 'Nur Songs zu dieser Figur (fig_id).' },
         figur_name: FIGUR_NAME,
-        limit:      { type: 'integer', description: 'Maximale Anzahl (default 50, max 200).' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
@@ -169,7 +173,7 @@ export const WORLD_TOOLS = [
         schwere:    { type: 'string', enum: CONTINUITY_SCHWEREN, description: 'Optional: kritisch = schwerste.' },
         typ:        { type: 'string', description: 'Optional, z.B. "zeitlinie", "figur", "ort", "objekt", "faktenfehler".' },
         chapter_id: { type: 'integer', description: 'Nur Befunde, die dieses Kapitel betreffen (inkl. Unterkapitel).' },
-        limit:      { type: 'integer', description: 'Maximale Anzahl (default 30, max 100).' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },

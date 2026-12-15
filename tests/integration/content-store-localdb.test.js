@@ -26,16 +26,13 @@ test.after(() => { ctx.cleanup(); });
 // Die Buchbeschreibung (= Klappentext) lebt in book_publication.description.
 function _seedBook({ name = 'Test-Buch', description = 'Beschreibung' } = {}) {
   const now = new Date().toISOString();
-  const r = ctx.connection.db.prepare(`
-    INSERT INTO books (name, created_at, updated_at, owner_email)
-    VALUES (?, ?, ?, NULL)
-  `).run(name, now, now);
+  const { bookId } = ctx.dbSeed.seedBook({ name, user: null, now });
   if (description) {
     ctx.connection.db.prepare(`
       INSERT INTO book_publication (book_id, description, created_at, updated_at) VALUES (?, ?, ?, ?)
-    `).run(r.lastInsertRowid, description, now, now);
+    `).run(bookId, description, now, now);
   }
-  return r.lastInsertRowid;
+  return bookId;
 }
 
 function _seedChapter(bookId, { name = 'Kapitel 1', position = 0 } = {}) {

@@ -13,16 +13,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'mr-owner@test.dev';
 const LEKTOR = 'mr-lektor@test.dev';
 const BOOK = 7401;
 
-let ctx; let server; let baseUrl; let motifsDb; let db;
+let ctx; let srv; let motifsDb; let db;
 
 test.before(async () => {
   ctx = bootstrap();
@@ -48,39 +49,27 @@ test.before(async () => {
   bookAccess.grantAccess(BOOK, OWNER, 'owner', OWNER);
   bookAccess.grantAccess(BOOK, LEKTOR, 'lektor', OWNER);
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/motifs', require('../../routes/motifs'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/motifs', require('../../routes/motifs'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
-
-async function call(method, path, user, body) {
-  const r = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers: { 'x-test-user': user, ...(body ? { 'content-type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 test('Lektor öffnet eigenen Konsistenz-Lauf und eigene Fundstellen (keine editor-Pflicht beim Lesen)', async () => {
   const runId = motifsDb.insertConsistencyRun({ bookId: BOOK, userEmail: LEKTOR, result: { konflikte: [], fazit: 'ok' } });
-  const run = await call('GET', `/motifs/consistency-runs/${runId}`, LEKTOR);
+  const run = await srv.api('GET', `/motifs/consistency-runs/${runId}`, null, { as: LEKTOR });
   assert.equal(run.status, 200);
   const m = motifsDb.createMotif(BOOK, LEKTOR, { name: 'Lektor-Motiv' });
-  const occ = await call('GET', `/motifs/${m.id}/occurrences`, LEKTOR);
+  const occ = await srv.api('GET', `/motifs/${m.id}/occurrences`, null, { as: LEKTOR });
   assert.equal(occ.status, 200);
   // Schreiben bleibt editor.
-  const del = await call('DELETE', `/motifs/consistency-runs/${runId}`, LEKTOR);
+  const del = await srv.api('DELETE', `/motifs/consistency-runs/${runId}`, null, { as: LEKTOR });
   assert.equal(del.status, 403);
 });
 
 test('PUT /:id/links setzt mehrere Brücken; fremde IDs fallen weg', async () => {
   const m = motifsDb.createMotif(BOOK, OWNER, { name: 'Brücke' });
-  const r = await call('PUT', `/motifs/${m.id}/links`, OWNER, { chapters: [74010, 999999], pages: [74121] });
+  const r = await srv.api('PUT', `/motifs/${m.id}/links`, { chapters: [74010, 999999], pages: [74121] });
   assert.equal(r.status, 200);
   const g = motifsDb.getGraph(BOOK, OWNER, 0).motifs.find(x => x.id === m.id);
   assert.deepEqual(g.chapters.map(c => c.id), [74010]);
@@ -88,26 +77,21 @@ test('PUT /:id/links setzt mehrere Brücken; fremde IDs fallen weg', async () =>
 });
 
 test('Farbe: nur Palette-Schlüssel, alles andere wird null', async () => {
-  const ok = await call('POST', '/motifs/themes', OWNER, { book_id: BOOK, name: 'T1', farbe: 'wine' });
+  const ok = await srv.api('POST', '/motifs/themes', { book_id: BOOK, name: 'T1', farbe: 'wine' });
   assert.equal(ok.json.farbe, 'wine');
-  const bad = await call('POST', '/motifs/themes', OWNER, { book_id: BOOK, name: 'T2', farbe: 'red;background:url(x)' });
+  const bad = await srv.api('POST', '/motifs/themes', { book_id: BOOK, name: 'T2', farbe: 'red;background:url(x)' });
   assert.equal(bad.json.farbe, null);
 });
 
 test('figure-usage: ungescannt ohne Belegzahl, danach unter dem Score-Floor', async () => {
-  const BOOK2 = 7402;
-  ctx.dbSeed.setBook({
-    books: [{ id: BOOK2, name: 'Figuren' }],
-    pages: [{ id: 74211, book_id: BOOK2, name: 'P' }],
-  });
-  require('../../db/book-access').grantAccess(BOOK2, OWNER, 'owner', OWNER);
+  const { bookId: BOOK2, pageId } = seedBook({ id: 7402, name: 'Figuren', user: OWNER, role: 'owner', page: true });
   const { createDraftFigure } = require('../../db/draft-figures');
   const draft = createDraftFigure(BOOK2, OWNER, { name: 'Anna', mindmap: {} });
   const draftId = draft.id ?? draft;
   const m = motifsDb.createMotif(BOOK2, OWNER, { name: 'Spiegel' });
   motifsDb.setMotifDraftFigures(m.id, [draftId]);
 
-  const before = await call('GET', `/motifs/figure-usage?book_id=${BOOK2}&draft_id=${draftId}`, OWNER);
+  const before = await srv.api('GET', `/motifs/figure-usage?book_id=${BOOK2}&draft_id=${draftId}`);
   assert.equal(before.status, 200);
   assert.equal(before.json.motifCount, 1);
   assert.equal(before.json.scanned, false);
@@ -116,9 +100,9 @@ test('figure-usage: ungescannt ohne Belegzahl, danach unter dem Score-Floor', as
 
   // Ein schwacher semantischer Treffer unter dem Default-Floor (0.45) zählt nicht.
   motifsDb.replaceOccurrences(m.id, BOOK2, [
-    { kind: 'page', pageId: 74211, score: 0.1, snippet: 'schwach', source: 'semantic' },
+    { kind: 'page', pageId, score: 0.1, snippet: 'schwach', source: 'semantic' },
   ]);
-  const after = await call('GET', `/motifs/figure-usage?book_id=${BOOK2}&draft_id=${draftId}`, OWNER);
+  const after = await srv.api('GET', `/motifs/figure-usage?book_id=${BOOK2}&draft_id=${draftId}`);
   assert.equal(after.json.scanned, true);
   assert.equal(after.json.motifs[0].occurrenceCount, 0);
   assert.equal(after.json.belegteCount, 0);
@@ -130,7 +114,7 @@ test('/consistency: Soll auf Oberkapitel deckt Fundstelle im Unterkapitel', asyn
   motifsDb.replaceOccurrences(m.id, BOOK, [
     { kind: 'page', pageId: 74111, score: null, snippet: 'Regen', source: 'trigger' },
   ]);
-  const r = await call('GET', `/motifs/consistency?book_id=${BOOK}`, OWNER);
+  const r = await srv.api('GET', `/motifs/consistency?book_id=${BOOK}`);
   assert.equal(r.status, 200);
   assert.equal(r.json.scanned, true);
   const own = r.json.befunde.filter(f => f.motiv_id === m.id);
@@ -138,7 +122,7 @@ test('/consistency: Soll auf Oberkapitel deckt Fundstelle im Unterkapitel', asyn
 
   // Gegenprobe: Soll auf Teil 2, Fund in 1.1 → Divergenz.
   motifsDb.setMotifChapters(m.id, [74020]);
-  const r2 = await call('GET', `/motifs/consistency?book_id=${BOOK}`, OWNER);
+  const r2 = await srv.api('GET', `/motifs/consistency?book_id=${BOOK}`);
   assert.ok(r2.json.befunde.some(f => f.motiv_id === m.id && f.code === 'sollIstDivergenz'));
 });
 

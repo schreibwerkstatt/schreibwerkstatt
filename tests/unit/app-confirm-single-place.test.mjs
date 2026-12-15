@@ -9,23 +9,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
 const PUBLIC = join(REPO_ROOT, 'public');
 const SKIP_DIRS = new Set(['vendor', 'fonts']);
-const rel = (p) => relative(REPO_ROOT, p);
-
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (SKIP_DIRS.has(entry)) continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (/\.(js|mjs|html)$/.test(entry)) out.push(full);
-  }
-  return out;
-}
 
 const isExempt = (p) => /^public\/js\/share-reader(\.js|\/)/.test(rel(p));
 
@@ -40,7 +29,7 @@ function stripComments(line) {
 
 test('kein natives confirm()/alert()/prompt() ausserhalb des Share-Readers', () => {
   const hits = [];
-  for (const file of walk(PUBLIC)) {
+  for (const file of walk(PUBLIC, { ext: /\.(js|mjs|html)$/, skipDirs: SKIP_DIRS })) {
     if (isExempt(file) || rel(file) === 'public/sw-manifest.js') continue;
     const lines = readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, i) => {

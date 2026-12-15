@@ -19,9 +19,8 @@
 //      zeigt das Bild statt des Leer-Zustands (shared/empty-content.js).
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { EDIT_SEL, enterNotebookEdit: enterEdit, readHtml } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -30,19 +29,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 let freshPageId = null;
 
 async function enterNotebookEdit(page) {
-  await bootApp(page);
-  const bookId = await selectSeededBook(page);
-  freshPageId = await page.evaluate(async (bid) => {
-    const { contentRepo } = await import('/js/repo/content.js');
-    const created = await contentRepo.createPage({ book_id: parseInt(bid, 10), name: 'Kantenfaelle', html: '<p>Start.</p>' });
-    await window.__app.loadPages();
-    await window.__app.selectPage(window.Alpine.store('nav').pages.find((x) => x.id === created.id));
-    return created.id;
-  }, bookId);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-  await page.waitForTimeout(300);
+  await enterEdit(page, { freshPage: 'Kantenfaelle', onCreated: (id) => { freshPageId = id; } });
 }
 
 test.afterEach(async ({ page }) => {
@@ -94,9 +81,6 @@ async function caret(page, q, off = -1, q2 = null, off2 = null) {
     s.addRange(r);
   }, { q, off, q2, off2, EDIT_SEL });
 }
-
-const readHtml = (page) => page.evaluate((s) => document.querySelector(s).innerHTML
-  .replace(/ data-bid="[^"]*"/g, ''), EDIT_SEL);
 
 test.describe('Notebook — Kantenfälle', () => {
   test('Alles markieren + Zeichen/Backspace/Delete: ein Absatz mit Caret-Slot', async ({ page }) => {

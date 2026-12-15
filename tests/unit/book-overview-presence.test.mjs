@@ -57,6 +57,9 @@ test('buildPresenceMatrix: leere Zelle bleibt bei 0 %', () => {
   assert.equal(out.rows[1].cells[0].pct, 0, 'kein Floor für echte Leerstellen');
 });
 
+// Die Spaltenauswahl selbst (Wiederkehrende vorn, Einmal-Treffer füllen auf,
+// Fallback) prüft book-overview-ranking.test.mjs; hier nur die Verdrahtung:
+// Kennzahl `total` und `maxCols` gehen an rankPreferRecurring.
 test('buildPresenceMatrix: Einmal-Treffer verdrängen wiederkehrende Entitäten nicht', () => {
   const out = buildPresenceMatrix([
     cand('einmal1', 'Einmal 1', [[1, 1]]),
@@ -64,23 +67,6 @@ test('buildPresenceMatrix: Einmal-Treffer verdrängen wiederkehrende Entitäten 
     cand('einmal2', 'Einmal 2', [[1, 1]]),
   ], CHAPTERS, { maxCols: 2 });
   assert.deepEqual(out.cols.map(c => c.id), ['wieder', 'einmal1'], 'Wiederkehrende vorn, Rest füllt auf');
-});
-
-test('buildPresenceMatrix: freie Spalten füllen Einmal-Treffer auf', () => {
-  const out = buildPresenceMatrix([
-    cand('wieder', 'Wiederkehrend', [[1, 1], [2, 1]]),
-    cand('einmal1', 'Einmal 1', [[1, 1]]),
-    cand('einmal2', 'Einmal 2', [[1, 1]]),
-  ], CHAPTERS);
-  assert.deepEqual(out.cols.map(c => c.id), ['wieder', 'einmal1', 'einmal2']);
-});
-
-test('buildPresenceMatrix: Fallback zeigt Einmal-Treffer, wenn nichts wiederkehrt', () => {
-  const out = buildPresenceMatrix([
-    cand('a', 'A', [[1, 1]]),
-    cand('b', 'B', [[2, 1]]),
-  ], CHAPTERS);
-  assert.deepEqual(out.cols.map(c => c.id), ['a', 'b']);
 });
 
 test('buildPresenceMatrix: Spaltenzahl bei PRESENCE_MAX_COLS gekappt', () => {

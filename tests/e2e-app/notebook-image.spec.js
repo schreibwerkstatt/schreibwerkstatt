@@ -19,32 +19,10 @@
 // Test arbeitet auf einer eigenen Seite — die Smoke-DB lebt über den ganzen Lauf.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootSeededBook, serverHtml } = require('./_helpers/app');
+const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const READ_SEL = '#editor-card .page-content-view:not(.page-content-view--editing)';
-
-async function boot(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-}
-
-async function openPageInEdit(page, pageIdx) {
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
-
-async function serverHtml(page) {
-  return page.evaluate(async () => {
-    const id = window.__app.currentPage.id;
-    const r = await fetch(`/content/pages/${id}`, { headers: { Accept: 'application/json' } });
-    return (await r.json()).html || '';
-  });
-}
 
 // Ein winziges, echtes Bild als data:-URL. Eine tote `src` hätte im Layout die
 // Grösse 0 und wäre nicht anklickbar — der Klick aufs Bild ist aber genau der
@@ -90,7 +68,7 @@ async function setFigureNumbering(page, on) {
 }
 
 test('Bild-Dialog schreibt Ersatztext und Bildnachweis ins Manuskript', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await appendFigure(page, 'Der Käfer');
 
@@ -143,7 +121,7 @@ test('Bild-Dialog schreibt Ersatztext und Bildnachweis ins Manuskript', async ({
 });
 
 test('Legenden-Nummer steht in der Leseansicht, nie in der Seite', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await setFigureNumbering(page, true);
   await openPageInEdit(page, 1);
   await appendFigure(page, 'Das Zimmer');
@@ -175,7 +153,7 @@ test('Legenden-Nummer steht in der Leseansicht, nie in der Seite', async ({ page
 });
 
 test('Öffnen und Speichern ohne Änderung erzeugt keine Scheinänderung', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await setFigureNumbering(page, true);
   await openPageInEdit(page, 2);
   await appendFigure(page, 'Die Wanze');
@@ -206,7 +184,7 @@ test('Öffnen und Speichern ohne Änderung erzeugt keine Scheinänderung', async
 });
 
 test('Leere Legende: im Edit-Modus Schreibplatz, in der Leseansicht keine Leerzeile', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await setFigureNumbering(page, false);
   await openPageInEdit(page, 3);
   await appendFigure(page, '<br>');

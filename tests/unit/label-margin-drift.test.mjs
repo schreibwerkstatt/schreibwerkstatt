@@ -16,25 +16,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
-const rel = (p) => relative(REPO_ROOT, p);
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-// Kommentare weg, damit erklaerende Prosa (die die verbotenen Properties nennt)
-// nicht als Deklaration zaehlt.
-const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+import { join } from 'node:path';
+import { cssSources, rel } from './_helpers/scan.mjs';
 
 // Alle Regelbloecke als { selector, body } — flach, At-Rules interessieren hier
 // nicht (ein `@media`-Block aendert die Invariante nicht).
@@ -64,17 +47,18 @@ const declValue = (body, prop) => {
 // Voreinstellung darf es nicht.
 test('globale label-Regel setzt keine vertikale Margin', () => {
   const offenders = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    const css = stripComments(readFileSync(file, 'utf8'));
+  // cssSources: Kommentare weg, damit erklaerende Prosa (die die verbotenen
+  // Properties nennt) nicht als Deklaration zaehlt.
+  for (const { rel: file, text: css } of cssSources()) {
     for (const { selector, body } of ruleBlocks(css)) {
       const isGlobalLabel = selector.split(',').some((s) => s.trim() === 'label');
       if (!isGlobalLabel) continue;
       for (const prop of ['margin-bottom', 'margin-top', 'margin-block-start', 'margin-block-end']) {
         const v = declValue(body, prop);
-        if (v && !/^0(\D|$)/.test(v)) offenders.push(`${rel(file)}: label { ${prop}: ${v} }`);
+        if (v && !/^0(\D|$)/.test(v)) offenders.push(`${file}: label { ${prop}: ${v} }`);
       }
       const margin = declValue(body, 'margin');
-      if (margin && !/^0(\D|$)/.test(margin)) offenders.push(`${rel(file)}: label { margin: ${margin} }`);
+      if (margin && !/^0(\D|$)/.test(margin)) offenders.push(`${file}: label { margin: ${margin} }`);
     }
   }
   assert.deepEqual(
@@ -97,8 +81,9 @@ const ROW_MEMBERS = ['.view-menu', '.filter-count', '.form-inline-field', '.filt
 
 test('Zeilen-Bausteine zentrierter Leisten tragen keine einseitige vertikale Margin', () => {
   const offenders = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    const css = stripComments(readFileSync(file, 'utf8'));
+  // cssSources: Kommentare weg, damit erklaerende Prosa (die die verbotenen
+  // Properties nennt) nicht als Deklaration zaehlt.
+  for (const { rel: file, text: css } of cssSources()) {
     for (const { selector, body } of ruleBlocks(css)) {
       // Nur Regeln, deren letztes Glied genau dieser Baustein ist (nicht
       // `.view-menu .icon`, das ist ein Kind).
@@ -108,9 +93,9 @@ test('Zeilen-Bausteine zentrierter Leisten tragen keine einseitige vertikale Mar
       const mb = declValue(body, 'margin-bottom');
       const num = (v) => (v == null ? null : parseFloat(v));
       if ((mt == null) !== (mb == null) && (num(mt) || num(mb))) {
-        offenders.push(`${rel(file)}: ${selector} { margin-top: ${mt}; margin-bottom: ${mb} }`);
+        offenders.push(`${file}: ${selector} { margin-top: ${mt}; margin-bottom: ${mb} }`);
       } else if (mt != null && mb != null && mt !== mb) {
-        offenders.push(`${rel(file)}: ${selector} { margin-top: ${mt}; margin-bottom: ${mb} }`);
+        offenders.push(`${file}: ${selector} { margin-top: ${mt}; margin-bottom: ${mb} }`);
       }
     }
   }

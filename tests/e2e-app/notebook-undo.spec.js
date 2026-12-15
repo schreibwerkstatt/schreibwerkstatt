@@ -6,22 +6,10 @@
 // auf `notebookCanUndo()` ist grün, während der Button grau bleibt.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const UNDO_BTN = '.page-editor-toolbar button:has(use[href="/icons.svg#undo"])';
 const REDO_BTN = '.page-editor-toolbar button:has(use[href="/icons.svg#redo"])';
-
-async function openPageInEdit(page, pageIdx) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
 
 // Caret ans Ende des ersten Absatzes. Geklickt wird der Absatz, nicht die
 // Editor-Mitte: andere Specs derselben Shard-DB hängen Diagramm/Bild an diesen
@@ -52,7 +40,7 @@ function caretOffset(page) {
 }
 
 test('Undo-/Redo-Buttons werden nach dem Tippen aktiv und wirken per Klick', async ({ page }) => {
-  await openPageInEdit(page, 0);
+  await openPageInEdit(page, 0, { boot: true });
   const ed = page.locator(EDIT_SEL);
   await expect(page.locator(UNDO_BTN)).toBeDisabled();
 
@@ -74,7 +62,7 @@ test('Undo-/Redo-Buttons werden nach dem Tippen aktiv und wirken per Klick', asy
 });
 
 test('Strg+Z nach dem Tippen setzt den Caret an die Einfügestelle, nicht an den Anfang', async ({ page }) => {
-  await openPageInEdit(page, 1);
+  await openPageInEdit(page, 1, { boot: true });
   await caretToEnd(page);
   const endOffset = await caretOffset(page);
   await page.keyboard.type(' CARETPROBE');
@@ -89,7 +77,7 @@ test('Strg+Z nach dem Tippen setzt den Caret an die Einfügestelle, nicht an den
 // Undo einer Eingabe am Absatzanfang muss den Caret in DEN Absatz setzen, in
 // dem getippt wurde — nicht ans Ende des vorigen.
 test('Undo am Absatzanfang lässt den Caret im eigenen Absatz', async ({ page }) => {
-  await openPageInEdit(page, 1);
+  await openPageInEdit(page, 1, { boot: true });
   await caretToEnd(page);
   await page.keyboard.press('Enter');
   await page.keyboard.type('GRENZPROBE');
@@ -115,7 +103,7 @@ test('Undo am Absatzanfang lässt den Caret im eigenen Absatz', async ({ page })
 // Reine Formatierung (Text unverändert): Undo lässt die Auswahl stehen, damit
 // man direkt anders formatieren kann — sie fällt nicht zum Caret zusammen.
 test('Undo von Fett lässt das markierte Wort markiert', async ({ page }) => {
-  await openPageInEdit(page, 1);
+  await openPageInEdit(page, 1, { boot: true });
   await caretToEnd(page);
   await page.keyboard.type(' FETTPROBE');
   await page.waitForTimeout(650);

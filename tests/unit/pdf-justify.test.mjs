@@ -1,18 +1,25 @@
-// Manueller Blocksatz-Layouter (lib/pdf-render/justify.js).
-// Kernregression: pdfkit justiert continued+justify-Zeilen mit mehreren
+// Layouter des PDF-Renderers (lib/pdf-render/justify.js + linebreak.js):
+// Blocksatz, Tokenisierung, Zeilenbruch, Witwen/Waisen, Notbruch überlanger Wörter.
+//
+// Kernregression Blocksatz: pdfkit justiert continued+justify-Zeilen mit mehreren
 // Fragmenten (Link/bold/italic) NICHT als Ganzes → riesige Lücken um die
 // Formatierung. Der eigene Layouter verteilt den Wortabstand pro Sichtzeile
 // gleichmässig über ALLE Fragmente. Wir rendern in ein PDF, lesen die TJ-
 // Wortabstände je Zeile aus und prüfen, dass sie über die Segmente konstant sind.
+//
+// Lauf: `node --test tests/unit/pdf-justify.test.mjs`
 
 import { test } from 'node:test';
-import assert from 'node:assert';
+import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const PDFDocument = require('pdfkit');
 const { _renderRuns } = require('../../lib/pdf-render/runs.js');
-const { _tokenize, _breakLines, _renderLine } = require('../../lib/pdf-render/justify.js');
+const { layoutRuns, drawLayout, _tokenize, _breakLines, _renderLine } = require('../../lib/pdf-render/justify.js');
+const { _tryHyphenate } = require('../../lib/pdf-render/linebreak.js');
+const { measureCacheSize } = require('../../lib/pdf-render/measure.js');
+const { createHyphenator } = require('../../lib/pdf-render/hyphenate.js');
 
 function renderToOps(runs, opts = {}) {
   const doc = new PDFDocument({ compress: false, size: 'A5', margin: 50 });
@@ -176,4 +183,168 @@ test('_breakLines: letzte Zeile ist forced (kein Blocksatz)', () => {
     totalWidth: 1000, firstIndent: 0, spaceWidth: doc.widthOfString(' '),
   });
   assert.equal(lines[lines.length - 1].forced, true);
+});
+
+// ── Grundlinie, Leerzeichen, Trennung, überlange Tokens ─────────────────────
+
+function mkDoc() {
+  const doc = new PDFDocument({ size: 'A5', margin: 50, compress: false });
+  for (const k of ['body', 'heading', 'footnote']) {
+    doc.registerFont(k, 'Helvetica');
+    doc.registerFont(`${k}-bold`, 'Helvetica-Bold');
+    doc.registerFont(`${k}-italic`, 'Helvetica-Oblique');
+    doc.registerFont(`${k}-bolditalic`, 'Helvetica-BoldOblique');
+  }
+  return doc;
+}
+
+const words = (items) => items.map(i => (i.br ? 'br' : i.space ? '_' : i.word));
+
+test('Absatz, der auf einer Notenziffer endet, verschiebt die Grundlinie der Folgezeilen nicht', () => {
+  const doc = mkDoc();
+  const o = { sizePt: 11, lineHeight: 1.4 };
+  doc.y = 100;
+  const plain = layoutRuns(doc, [{ text: 'Ein Satz.' }], o);
+  drawLayout(doc, plain, o);
+  const yPlain = doc.y;
+  doc.y = 100;
+  const withSup = layoutRuns(doc, [{ text: 'Ein Satz.' }, { text: '1', sup: true }], o);
+  drawLayout(doc, withSup, o);
+  assert.ok(Math.abs(doc.y - yPlain) < 1e-6, `doc.y nach Hochstellung ${doc.y} ≠ ${yPlain}`);
+});
+
+test('_renderLine stellt doc.y auf die Zeilen-Oberkante zurück', () => {
+  const doc = mkDoc();
+  const lines = _breakLines(doc, _tokenize([{ text: 'Wort' }, { text: '12', sup: true }]), {
+    sizePt: 11, hyphenate: null, totalWidth: 300, firstIndent: 0, spaceWidth: 3,
+  });
+  _renderLine(doc, lines[0], 50, 200, { sizePt: 11, ws: 0, textColor: '#000', linkColor: '#000' });
+  assert.equal(doc.y, 200);
+});
+
+test('Leerzeichen des Autors vor % / … bleibt stehen (fest, nicht gelöscht)', () => {
+  assert.deepEqual(words(_tokenize([{ text: 'Es sind 5 % mehr' }])), ['Es', '_', 'sind', '_', '5\u00a0%', '_', 'mehr']);
+  assert.deepEqual(words(_tokenize([{ text: 'Und dann …' }])), ['Und', '_', 'dann\u00a0…']);
+  // Ohne Leerzeichen über eine Run-Grenze: weiterhin direkt geklebt.
+  assert.deepEqual(words(_tokenize([{ text: '5' }, { text: '%', bold: true }])), ['5%']);
+});
+
+test('feste Leerzeichen sind keine Umbruchstelle', () => {
+  const items = _tokenize([{ text: 'Siehe S.\u00a012 und 5\u202f% sowie' }]);
+  assert.deepEqual(words(items), ['Siehe', '_', 'S.\u00a012', '_', 'und', '_', '5\u202f%', '_', 'sowie']);
+  // Als eigener Textknoten (linkedom teilt an der Entity) — derselbe Verbund.
+  const split = _tokenize([{ text: 'S.' }, { text: '\u00a0' }, { text: '12' }]);
+  assert.deepEqual(words(split), ['S.\u00a012']);
+});
+
+test('Blocksatz dehnt ein festes Leerzeichen nicht (pdfkit würde es im wordSpacing-Zweig trennen)', () => {
+  const doc = mkDoc();
+  const calls = [];
+  const orig = doc.text.bind(doc);
+  doc.text = (t, x, y, opts) => { calls.push({ t, x, opts }); return orig(t, x, y, opts); };
+  const lines = _breakLines(doc, _tokenize([{ text: 'aa S.\u00a012 bb' }]), {
+    sizePt: 11, hyphenate: null, totalWidth: 400, firstIndent: 0, spaceWidth: 3,
+  });
+  _renderLine(doc, lines[0], 50, 100, { sizePt: 11, ws: 20, textColor: '#000', linkColor: '#000' });
+  // Der Text mit dem festen Leerzeichen wird ohne wordSpacing gezeichnet.
+  const nb = calls.find(c => c.t.includes('\u00a0'));
+  assert.ok(nb, 'Gruppe mit festem Leerzeichen gezeichnet');
+  assert.equal(nb.opts.wordSpacing, 0);
+  // Und die Wortabstände drumherum sind gedehnt: "bb" steht um 2×(Space+20) weiter.
+  const bb = calls.find(c => c.t === 'bb');
+  const aa = calls.find(c => c.t === 'aa');
+  const space = doc.font('body').fontSize(11).widthOfString(' ');
+  const wAa = doc.widthOfString('aa');
+  const wNb = doc.widthOfString('S.\u00a012');
+  assert.ok(Math.abs(bb.x - (aa.x + wAa + wNb + 2 * (space + 20))) < 0.01, `bb.x=${bb.x}`);
+});
+
+test('Silbentrennung bevorzugt den vorhandenen Bindestrich (kein zusätzlicher Trennstrich)', () => {
+  const doc = mkDoc();
+  const hy = createHyphenator('de');
+  const o = { hyphenate: hy, sizePt: 11, fontKeyBase: 'body' };
+  const word = 'Nord-Süd-Verbindungsstrasse';
+  const full = doc.font('body').fontSize(11).widthOfString('Nord-Süd-Verbindungs');
+  const res = _tryHyphenate(doc, word, {}, full, o);
+  assert.equal(res.head, 'Nord-Süd-');
+  assert.equal(res.tail, 'Verbindungsstrasse');
+  // Passt kein Teil bis zum Bindestrich, greifen die Silbenfugen.
+  const narrow = doc.widthOfString('Nordse') + 0.5;
+  const soft = _tryHyphenate(doc, 'Nordsee-Ufer', {}, narrow, o);
+  assert.deepEqual(soft, { head: 'Nord-', tail: 'see-Ufer' });
+});
+
+test('überlanges Token: kein Stacküberlauf, kein Cache-Wachstum je Restlänge', () => {
+  const doc = mkDoc();
+  const o = { sizePt: 10, lineHeight: 1.3 };
+  const before = measureCacheSize(doc);
+  const lay = layoutRuns(doc, [{ text: 'A'.repeat(100000) }], o);
+  assert.ok(lay.lines.length > 100);
+  assert.equal(lay.lines.map(l => l.items.map(i => i.word).join('')).join(''), 'A'.repeat(100000));
+  assert.ok(measureCacheSize(doc) - before < 50, `Cache wuchs um ${measureCacheSize(doc) - before}`);
+  // Schmale Spalte (jedes Zeichen breiter als die Zeile): ein Zeichen pro Zeile.
+  const narrow = layoutRuns(doc, [{ text: 'B'.repeat(20000) }], { ...o, width: 3 });
+  assert.equal(narrow.lines.length, 20000);
+});
+
+const WORDS = 'Es war einmal ein Koenig der hatte drei Toechter und einen sehr grossen Garten hinter dem Schloss'.split(' ');
+const text = (n, seed = 1) => Array.from({ length: n }, (_, i) => WORDS[(i * 7 + seed) % WORDS.length]).join(' ') + '.';
+
+// ── Witwen/Waisen ────────────────────────────────────────────────────────────
+
+function stubDoc() {
+  const doc = new PDFDocument({ size: [300, 400], margin: 40, bufferPages: true });
+  doc.on('data', () => {});
+  for (const k of ['body', 'body-bold', 'body-italic', 'body-bolditalic']) doc.registerFont(k, 'Helvetica');
+  return doc;
+}
+
+test('Witwe: passt nur die Schlusszeile nicht mehr, wandern ZWEI Zeilen auf die Folgeseite', () => {
+  const doc = stubDoc();
+  const opts = { sizePt: 10, lineHeight: 1.2, align: 'justify', widowOrphan: true };
+  const lay = layoutRuns(doc, [{ text: text(120) }], opts);
+  const n = lay.lines.length;
+  assert.ok(n >= 5);
+  // Platz fuer genau n-1 Zeilen.
+  doc.y = doc.page.maxY() - ((n - 2) * lay.advance + lay.fitHeight) - 0.5;
+  drawLayout(doc, lay, opts);
+  assert.equal(doc.bufferedPageRange().count, 2);
+  const linesOnSecond = Math.round((doc.y - doc.page.margins.top) / lay.advance);
+  assert.equal(linesOnSecond, 2, 'zwei Zeilen auf der Folgeseite, keine einzelne');
+});
+
+test('Waise: passt nur die erste Zeile, beginnt der Absatz auf der Folgeseite', () => {
+  const doc = stubDoc();
+  const opts = { sizePt: 10, lineHeight: 1.2, align: 'justify', widowOrphan: true };
+  const lay = layoutRuns(doc, [{ text: text(60) }], opts);
+  doc.y = doc.page.maxY() - lay.fitHeight - 1;
+  drawLayout(doc, lay, opts);
+  const linesOnSecond = Math.round((doc.y - doc.page.margins.top) / lay.advance);
+  assert.equal(linesOnSecond, lay.lines.length, 'ganzer Absatz auf der Folgeseite');
+});
+
+// ── Notbruch überlanger Wörter ───────────────────────────────────────────────
+
+test('Notbruch: eine lange URL ragt nie ueber den Rand und bricht bevorzugt an / ? &', () => {
+  const doc = stubDoc();
+  doc.font('body').fontSize(10);
+  const url = 'https://example.com/ein/sehr/langer/pfad/der/nicht/umbrechen/will?param=wert&noch=einer&und=nochmehr';
+  const lines = _breakLines(doc, _tokenize([{ text: 'Siehe ' + url + ' danach' }]), {
+    sizePt: 10, hyphenate: null, totalWidth: 150, firstIndent: 0, spaceWidth: doc.widthOfString(' '),
+  });
+  assert.ok(lines.length >= 3);
+  for (const l of lines) assert.ok(l.width <= 150 + 0.01, `Zeile zu breit: ${l.width}`);
+  const joined = lines.map(l => l.items.filter(i => !i.space).map(i => i.word).join(' ')).join('|');
+  assert.ok(/[/?&]\|/.test(joined), `kein Bruch an einer Notbruch-Stelle: ${joined}`);
+  assert.equal(joined.replace(/\|/g, '').replace(/ /g, ''), ('Siehe' + url + 'danach'));
+});
+
+test('Notbruch: Zeichenkette ohne Bruchstelle wird hart nach Zeichen geteilt', () => {
+  const doc = stubDoc();
+  doc.font('body').fontSize(10);
+  const lines = _breakLines(doc, _tokenize([{ text: 'x'.repeat(200) }]), {
+    sizePt: 10, hyphenate: null, totalWidth: 100, firstIndent: 0, spaceWidth: doc.widthOfString(' '),
+  });
+  assert.ok(lines.length > 1);
+  for (const l of lines) assert.ok(l.width <= 100.01);
 });

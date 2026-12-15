@@ -6,28 +6,18 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { JS_DIR, REPO_ROOT, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
 const HOME = 'public/js/utils/keys.js';
 const EXEMPT_DIRS = ['public/js/editor/'];
-
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.js')) out.push(full);
-  }
-  return out;
-}
 
 const SAVE_KEY_RE = /\bkey\s*===?\s*['"][sS]['"]|toLowerCase\(\)\s*===?\s*['"]s['"]/;
 
 test('Cmd/Ctrl+S wird nur in utils/keys.js erkannt', () => {
   const offenders = [];
-  for (const file of walk(JS_DIR)) {
+  for (const file of walk(JS_DIR, '.js')) {
     const rel = relative(REPO_ROOT, file);
     if (rel === HOME || EXEMPT_DIRS.some(d => rel.startsWith(d))) continue;
     readFileSync(file, 'utf8').split('\n').forEach((line, i) => {

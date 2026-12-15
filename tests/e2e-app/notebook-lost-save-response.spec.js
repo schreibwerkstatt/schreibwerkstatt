@@ -5,8 +5,8 @@
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
-
-const EDIT_SEL = '#editor-card .page-content-view--editing';
+const { EDIT_SEL } = require('./_helpers/notebook');
+const { loseNextSaveResponse } = require('./_helpers/book-editor');
 
 // Eigener, frisch angelegter Abschnitt je Test: die geseedeten Abschnitte
 // teilen sich alle Specs eines Shards, und eine Vorgänger-Spec hinterlässt dort
@@ -53,22 +53,6 @@ async function caretToEnd(page) {
     s.removeAllRanges();
     s.addRange(r);
   }, EDIT_SEL);
-}
-
-// Nächsten Seiten-PUT zum Server durchlassen, die Antwort verwerfen.
-async function loseNextSaveResponse(page) {
-  let landed = null;
-  const done = new Promise((resolve) => {
-    page.route(/\/content\/pages\/\d+$/, async (route) => {
-      if (route.request().method() !== 'PUT') return route.fallback();
-      const res = await route.fetch();
-      landed = res.status();
-      await route.abort('timedout');
-      await page.unroute(/\/content\/pages\/\d+$/);
-      resolve();
-    });
-  });
-  return { done, status: () => landed };
 }
 
 test('Verlorene Save-Antwort + neue Absätze: kein Konflikt-Modal beim nächsten Save', async ({ page, consoleGuard }) => {

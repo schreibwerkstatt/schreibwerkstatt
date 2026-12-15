@@ -13,11 +13,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { assertStyledOnlyIn, htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (p) => relative(REPO_ROOT, p);
 const OWNER_CSS = 'public/css/components/card-form/card-blocks.css';
 
 // Balken ohne Job: Fortschritt eines Ziels oder einer Füllung, kein Lauf.
@@ -31,22 +29,7 @@ const NON_JOB_BARS = new Set([
   'public/partials/header-sprint.html',         // Schreibsprint: Zeit-/Zeichenziel
 ]);
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'vendor' || entry === 'node_modules') continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const markupFiles = [
-  ...walk(join(REPO_ROOT, 'public', 'partials'), '.html'),
-  join(REPO_ROOT, 'public', 'index.html'),
-];
-
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
+const markupFiles = htmlFiles();
 
 test('Job-Fortschritt nur ueber x-job-progress, kein handgebauter Balken', () => {
   const bad = [];
@@ -78,11 +61,8 @@ test('x-job-progress-Elemente sind leer', () => {
 });
 
 test('.job-progress wird nur in card-blocks.css gestylt', () => {
-  const bad = [];
-  for (const f of walk(join(REPO_ROOT, 'public', 'css'), '.css')) {
-    if (rel(f) === OWNER_CSS) continue;
-    const src = readFileSync(f, 'utf8');
-    for (const m of src.matchAll(/\.job-progress[\w-]*/g)) bad.push(`${rel(f)}:${lineOf(src, m.index)}`);
-  }
-  assert.deepEqual(bad, [], `eigenes Styling des Job-Fortschritts — gehoert nach ${OWNER_CSS}:\n  ${bad.join('\n  ')}`);
+  assertStyledOnlyIn({
+    pattern: /\.job-progress[\w-]*/, owners: [OWNER_CSS],
+    message: `eigenes Styling des Job-Fortschritts — gehoert nach ${OWNER_CSS}`,
+  });
 });

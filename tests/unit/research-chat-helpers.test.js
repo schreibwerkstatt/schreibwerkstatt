@@ -3,7 +3,7 @@
 //  - toolsForRound: Web-Such-Gesamtdeckel (max_uses = Rest, Werkzeug fällt weg)
 //  - validateAnswerSources: final_answer.quellen nur gegen echte Web-Treffer
 //  - proposalsOnlyFallback: leere Antwort + Vorschläge ≠ „Iterationen erschöpft"
-//  - sessionProposalMemory: frühere Vorschläge samt Gespeichert-Status (auch Ideen)
+//  - sessionProposalMemory: frühere Vorschläge samt Gespeichert-Status (auch Ideen, Änderungen)
 //  - researchChatGate: Kill-Switch / Suchweg / Claude-API-Key (vor dem Speichern der Frage)
 //  - findDuplicateItem: URL-/Titel-Abgleich mit dem Archiv
 
@@ -195,6 +195,21 @@ test('sessionProposalMemory: Vorschläge aller Antworten samt saved_item_id', ()
     { title: 'Datum prüfen', kind: 'idee', idee_state: 'applied' },
     { title: 'Ort prüfen', kind: 'idee', idee_state: 'discarded' },
   ]);
+});
+
+test('sessionProposalMemory: Änderungs-Vorschläge erscheinen mit Stand', () => {
+  const sid = db.prepare(
+    "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'research', ?, ?, ?)"
+  ).run(BOOK_ID, USER, NOW, NOW).lastInsertRowid;
+  db.prepare("INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, 'assistant', 'a', ?, ?)").run(sid, JSON.stringify({
+    proposals: [
+      { type: 'research_update', item_id: 5, fields: { status: 'in_arbeit', append: 'x' }, labels: { item: 'Fahrplan' }, applied_at: NOW },
+      { type: 'research_archive', item_id: 6, labels: { item: 'Alt' }, status: 'discarded' },
+    ],
+  }), NOW);
+  const mem = sessionProposalMemory(sid);
+  assert.deepEqual(mem.map(m => [m.kind, m.item_id, m.change_state]), [['change', 5, 'applied'], ['change', 6, 'discarded']]);
+  assert.match(mem[0].what, /Status → in_arbeit/);
 });
 
 test('validateAnswerSources: Register-Treffer (extra) sind zulässige Belege ohne doc_nums', () => {

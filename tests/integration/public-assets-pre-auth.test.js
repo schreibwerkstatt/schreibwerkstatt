@@ -22,6 +22,7 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 bootstrap();
 
@@ -36,8 +37,7 @@ function _listFromServer(re) {
 const PREFIXES = _listFromServer(/const PUBLIC_ASSET_PREFIXES = \[([^\]]*)\]/);
 const EXACT = new Set(_listFromServer(/const PUBLIC_ASSETS = new Set\(\[([\s\S]*?)\]\);/));
 
-let server;
-let port;
+let srv;
 let tmpRoot;
 
 test.before(async () => {
@@ -53,24 +53,22 @@ test.before(async () => {
   const { createEphemeralSession } = require('../../lib/token-session');
   const { makePublicAssetGate } = require('../../lib/public-asset-path');
   const serve = express.static(tmpRoot);
-  const app = express();
-  app.use((req, _res, next) => { req.session = createEphemeralSession(); next(); });
-  app.use(makePublicAssetGate({ exact: EXACT, prefixes: PREFIXES, serve }));
-  app.use(require('../../lib/auth-guard').makeAuthGuard({ localDevMode: false }));
-  app.use(serve);
-  await new Promise((resolve, reject) => {
-    server = app.listen(0, '127.0.0.1', () => { port = server.address().port; resolve(); });
-    server.on('error', reject);
-  });
+  // Session wie in server.js für einen anonymen Request (kein Test-Benutzer).
+  srv = await startApp({ session: () => createEphemeralSession(), mount: (app) => {
+    app.use(makePublicAssetGate({ exact: EXACT, prefixes: PREFIXES, serve }));
+    app.use(require('../../lib/auth-guard').makeAuthGuard({ localDevMode: false }));
+    app.use(serve);
+  } });
 });
 
-test.after(() => {
-  server?.close();
+test.after(async () => {
+  await srv?.close();
   if (tmpRoot) fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
-// Roher Request: fetch() normalisiert `..` im Client weg, ein Angreifer nicht.
+// Roher Request statt srv.api: fetch() normalisiert `..` im Client weg, ein Angreifer nicht.
 function rawGet(rawPath) {
+  const { port } = srv.server.address();
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, path: rawPath, method: 'GET', headers: { accept: '*/*' } }, (res) => {
       const chunks = [];

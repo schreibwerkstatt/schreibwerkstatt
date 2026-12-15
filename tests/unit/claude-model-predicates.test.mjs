@@ -119,6 +119,45 @@ test('Effort-Clamping: xhigh/max nur wo unterstützt, sonst auf high', () => {
   } finally { teardown(); }
 });
 
+// Ein Datums-Snapshot (-YYYYMMDD) oder ein Suffix ([1m]) ist dasselbe Modell und muss
+// in JEDEM Prädikat wie der nackte Name antworten. Falle: eine offene Unterversion
+// `4-(?:…|\d\d)` liest das Datum direkt hinter der Hauptversion als Unterversion 20 —
+// `claude-sonnet-5-20260101` bekäme tool_removal, `claude-opus-4-20250514` hiesse
+// «moderne Generation» (kein temperature, adaptive Thinking) — beides HTTP 400.
+test('Modell-Prädikate: Datums-Snapshot und Suffix antworten wie das Basismodell', () => {
+  const { cfg, logCtx, teardown } = _bootstrap();
+  try {
+    const effortFor = (model, effort) => logCtx.runWithContext({ aiJob: { provider: 'claude', effort } },
+      () => cfg._claudeOutputConfigParams(model).output_config?.effort ?? null);
+    const preds = {
+      modern: cfg._isModernClaudeGen,
+      maxOut: cfg._claudeModelMaxOut,
+      effort: cfg._claudeAcceptsEffort,
+      structured: cfg._claudeSupportsStructuredOutputs,
+      dynSearch: cfg._claudeSupportsDynamicWebSearch,
+      removal: cfg._claudeSupportsToolRemoval,
+      refusalFallback: cfg._claudeSupportsRefusalFallback,
+      charsPerToken: cfg._claudeCharsPerToken,
+      effortMax: (m) => effortFor(m, 'max'),
+      effortXhigh: (m) => effortFor(m, 'xhigh'),
+    };
+    const bases = [
+      'claude-opus-4', 'claude-opus-4-1', 'claude-opus-4-5', 'claude-opus-4-6', 'claude-opus-4-7',
+      'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5',
+      'claude-sonnet-4', 'claude-sonnet-4-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5',
+      'claude-haiku-4-5', 'claude-haiku-5', 'claude-haiku-5-5',
+      'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-1',
+    ];
+    for (const base of bases) {
+      for (const variant of [`${base}-20260101`, `${base}[1m]`]) {
+        for (const [name, fn] of Object.entries(preds)) {
+          assert.equal(fn(variant), fn(base), `${name}('${variant}') ≠ ${name}('${base}')`);
+        }
+      }
+    }
+  } finally { teardown(); }
+});
+
 test('Tokenizer-Rate: moderne Generation konservativer als der globale Default', () => {
   const { cfg, teardown } = _bootstrap();
   try {
@@ -178,9 +217,6 @@ test('Kontextfenster/Output-Cap: aus dem Modell abgeleitet, Setting > 0 gewinnt'
   } finally { teardown(); }
 });
 
-// Web-Suche mit dynamischer Filterung (Opus 4.6+, Sonnet 4.6+, Fable/Mythos — nicht
-// Haiku) und tool_removal (Opus 4.8+, Fable/Mythos, Sonnet/Haiku 5.5+ — NICHT Sonnet 5).
-// Ein Modell ausserhalb der Liste bekäme sonst einen 400 statt der alten Variante.
 test('Modell-Prädikat: serverseitiger Refusal-Fallback nur auf den freigegebenen Modellen', () => {
   const { cfg, teardown } = _bootstrap();
   try {
@@ -197,6 +233,31 @@ test('Modell-Prädikat: serverseitiger Refusal-Fallback nur auf den freigegebene
       ['claude-opus-4-8',   false],
       ['claude-haiku-5-5',  false],
       ['claude-mythos-5-2', false],
+      // Doppelgänger: Datums-Snapshot (-YYYYMMDD) und Suffixe gehören zum Modell,
+      // eine weitere Versionsziffer (5.5.1, 5.55, 5.12, 50) nicht — für alle drei
+      // Familien gleich, sonst bekommt ein Fremdmodell das Feld und stirbt an 400.
+      ['claude-opus-5-5-20261101',          true],
+      ['claude-opus-5-20260601',            true],
+      ['claude-opus-5-5[1m]',               true],
+      ['us.anthropic.claude-opus-5-5-v1:0', true],
+      ['claude-fable-5-2-20261201',         true],
+      ['claude-fable-5-2[1m]',              true],
+      ['claude-sonnet-5-5-20261001',        true],
+      ['claude-opus-5-1',                   false],
+      ['claude-opus-5-2',                   false],
+      ['claude-opus-5-55',                  false],
+      ['claude-opus-50',                    false],
+      ['claude-opus-5-5-1',                 false],
+      ['claude-fable-5-12',                 false],
+      ['claude-fable-5-21',                 false],
+      ['claude-fable-5-3',                  false],
+      ['claude-fable-5-2-1',                false],
+      ['claude-sonnet-5-55',                false],
+      ['claude-sonnet-5-50',                false],
+      ['claude-sonnet-5-6',                 false],
+      ['claude-sonnet-5-5-1',               false],
+      ['claude-sonnet-5-1',                 false],
+      ['',                                  false],
     ];
     for (const [m, want] of rows) {
       assert.equal(cfg._claudeSupportsRefusalFallback(m), want, m);
@@ -204,6 +265,9 @@ test('Modell-Prädikat: serverseitiger Refusal-Fallback nur auf den freigegebene
   } finally { teardown(); }
 });
 
+// Web-Suche mit dynamischer Filterung (Opus 4.6+, Sonnet 4.6+, Fable/Mythos — nicht
+// Haiku) und tool_removal (Opus 4.8+, Fable/Mythos, Sonnet/Haiku 5.5+ — NICHT Sonnet 5).
+// Ein Modell ausserhalb der Liste bekäme sonst einen 400 statt der alten Variante.
 test('Modell-Prädikate: dynamische Web-Suche und tool_removal', () => {
   const { cfg, logCtx, teardown } = _bootstrap();
   try {

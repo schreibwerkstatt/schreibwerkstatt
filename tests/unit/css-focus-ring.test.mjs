@@ -10,11 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(ROOT, 'public', 'css');
+import { assertNoStale, cssSources, lineOf, stripCssComments } from './_helpers/scan.mjs';
 
 // share/ hat ein eigenes Token-Universum (--share-*), ohne --focus-ring.
 const EXCLUDED = ['css/share/', 'css/share.css'];
@@ -35,22 +31,13 @@ const ALLOW = new Map([
 const SIGNAL_RE = /var\(--(focus-ring|color-border-focus)\b/;
 const OFF_RE = /(?<![\w-])outline\s*:\s*(none|0)\s*(!important)?\s*(;|$)/;
 
-function walk(dir, out = []) {
-  for (const e of readdirSync(dir)) {
-    const f = join(dir, e);
-    if (statSync(f).isDirectory()) walk(f, out);
-    else if (e.endsWith('.css')) out.push(f);
-  }
-  return out;
-}
-
 export function outlineOffBlocks(src) {
-  const css = src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  const css = stripCssComments(src);
   const out = [];
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!OFF_RE.test(m[2])) continue;
     const selector = m[1].trim().replace(/\s+/g, ' ');
-    out.push({ selector, ok: SIGNAL_RE.test(m[2]), line: css.slice(0, m.index + m[0].indexOf('{')).split('\n').length });
+    out.push({ selector, ok: SIGNAL_RE.test(m[2]), line: lineOf(css, m.index + m[0].indexOf('{')) });
   }
   return out;
 }
@@ -58,10 +45,10 @@ export function outlineOffBlocks(src) {
 test('outline: none nur mit Ersatz-Fokussignal (--focus-ring / --color-border-focus)', () => {
   const fails = [];
   const used = new Set();
-  for (const f of walk(CSS_DIR)) {
-    const r = relative(join(ROOT, 'public'), f).split('\\').join('/');
+  for (const { rel, raw } of cssSources()) {
+    const r = rel.slice('public/'.length);
     if (EXCLUDED.some((e) => r.startsWith(e))) continue;
-    for (const b of outlineOffBlocks(readFileSync(f, 'utf8'))) {
+    for (const b of outlineOffBlocks(raw)) {
       if (b.ok) continue;
       const key = `${r}|${b.selector}`;
       if (ALLOW.has(key)) { used.add(key); continue; }
@@ -70,6 +57,6 @@ test('outline: none nur mit Ersatz-Fokussignal (--focus-ring / --color-border-fo
         `bzw. Eingabefeld: border-color: var(--color-border-focus)`);
     }
   }
-  for (const k of ALLOW.keys()) if (!used.has(k)) fails.push(`ALLOW-Eintrag ohne Treffer (entfernen): ${k}`);
   assert.equal(fails.length, 0, `Fokus-Signal fehlt:\n  ${fails.join('\n  ')}`);
+  assertNoStale(ALLOW, used, 'ALLOW');
 });

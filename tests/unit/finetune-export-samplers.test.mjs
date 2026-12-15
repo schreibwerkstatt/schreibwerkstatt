@@ -1,5 +1,6 @@
-// Unit: Finetune-Export — Dialog-Erkennung, Typ-Balance und Holdout-Zuordnung
-// der Zitat-Samples.
+// Unit: Finetune-Export — Dialog-Erkennung, Typ-Balance, Holdout-Zuordnung
+// der Zitat-Samples und «Wer sagt das?» (nur lange, einmalige Zitate einer
+// eindeutig benannten Figur; Antwort mit Szene oder Kapitel).
 //
 // Jede dieser Stellen ist still kaputtgegangen, ohne dass ein Export
 // fehlschlug: die Dialog-Regexes fanden kein typografisches Zitat mehr, die
@@ -88,4 +89,53 @@ test('Zitat-Samples tragen den sourceKey ihres Kapitels; «Wer sagt das» nur f�
   assert.deepEqual(figVoice.map(s => s.sourceKey).sort(), ['ch:11', 'ch:12']);
   assert.equal(new Set(figVoice.map(s => s.q)).size, figVoice.length, 'keine identische Frage mit verschiedenen Antworten');
   assert.match(figVoice[0].a, /^„.+“/);
+});
+
+test('whoSays: nur lange, einmalige Zitate einer eindeutig benannten Figur', () => {
+  const text = [
+    'Anna sagte: «Ich werde morgen früh ganz allein zum alten Bahnhof gehen.»',
+    'Anna sagte: «Ich weiss nicht.»',
+    'Anna sagte: «Das wiederholte Zitat steht hier gleich zweimal im Buch.»',
+    'Ben rief: «Das wiederholte Zitat steht hier gleich zweimal im Buch.»',
+    'Meier meinte: «Wir müssen das Haus noch vor dem ersten Schnee verkaufen.»',
+  ].join('\n\n');
+  const figRows = [
+    { fig_id: 'a', name: 'Anna' }, { fig_id: 'b', name: 'Ben' },
+    { fig_id: 'm1', name: 'Hans Meier', kurzname: 'Meier' }, { fig_id: 'm2', name: 'Eva Meier', kurzname: 'Meier' },
+  ];
+  const ctx = {
+    samples: [], counts: { dialog: 0 }, langIsEn: false, unifiedSys: 'S',
+    opts: { types: { dialog: true }, valSeed: 0, whoSaysMinWords: 6, biasBoost: 1 },
+    pageContents: [{ id: 1, chapter: 'K1', chapter_id: 1, title: 'A1', text }],
+    figRows, figNamesSorted: ['Hans Meier', 'Eva Meier', 'Anna', 'Meier', 'Ben'], dialogsByFigure: new Map(),
+  };
+  buildDialogSamples(ctx);
+  const who = ctx.samples.filter(s => s.id.startsWith('dialogRev|')).map(s => [s.messages[1].content, s.messages[2].content]);
+  assert.equal(who.length, 1, JSON.stringify(who));
+  assert.match(who[0][0], /alten Bahnhof/);
+  assert.match(who[0][1], /^Das sagt Anna im Kapitel «K1»\.$/);
+});
+
+test('whoSays: Antwort nennt Szene und Kapitel, jede Antwort höchstens zweimal', () => {
+  const text = [
+    'Anna sagte: «Ich werde morgen früh ganz allein zum alten Bahnhof gehen.»',
+    'Anna sagte: «Wir müssen das Haus noch vor dem ersten Schnee verkaufen.»',
+    'Anna sagte: «Am Sonntag fahren wir alle zusammen an den grossen See.»',
+  ].join('\n\n');
+  const ctx = {
+    samples: [], counts: { dialog: 0 }, langIsEn: false, unifiedSys: 'S',
+    opts: { types: { dialog: true }, valSeed: 0, whoSaysMinWords: 6, biasBoost: 1 },
+    pageContents: [{ id: 7, chapter: 'Der Vater', chapter_id: 1, title: 'A1', text }],
+    figRows: [{ fig_id: 'a', name: 'Anna' }], figNamesSorted: ['Anna'], dialogsByFigure: new Map(),
+    sceneRows: [{ id: 11, page_id: 7, titel: 'Abschied am Bahnhof' }], figsByScene: new Map([[11, ['a']]]),
+  };
+  buildDialogSamples(ctx);
+  const who = ctx.samples.filter(s => s.id.startsWith('dialogRev|')).map(s => s.messages[2].content);
+  assert.deepEqual(who, Array(2).fill('Das sagt Anna in der Szene «Abschied am Bahnhof» (Kapitel «Der Vater»).'), 'drittes Zitat derselben Szene entfällt');
+  // Ohne Szene: Kapitel, dieselbe Antwort höchstens zweimal.
+  const many = Array.from({ length: 6 }, (_, i) => `Anna sagte: «Das ist der Satz Nummer ${i} in diesem langen Kapitel hier.»`).join('\n\n');
+  const ctx2 = { ...ctx, samples: [], dialogsByFigure: new Map(), sceneRows: [], pageContents: [{ ...ctx.pageContents[0], text: many }] };
+  buildDialogSamples(ctx2);
+  const who2 = ctx2.samples.filter(s => s.id.startsWith('dialogRev|'));
+  assert.equal(who2.length, 2, 'gleiche Kapitel-Antwort höchstens zweimal');
 });

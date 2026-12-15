@@ -17,14 +17,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
-const rel = (p) => relative(REPO_ROOT, p);
+import { readFileSync } from 'node:fs';
+import { assertLookOnlyIn, htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
 // Klassen, die „-empty" tragen, aber einen Zustand eines anderen Bausteins
 // markieren, keine Leer-Meldung sind.
@@ -46,22 +40,11 @@ const SKIP_CSS_DIRS = ['public/css/share/'];
 const GENERIC = new Set(['card-empty', 'muted-msg']);
 const LOOK_PROPS = /^(color|font-size|font-style|font-weight)$/;
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
 function isEmptyMarker(cls) {
   if (cls.startsWith('card-empty') || cls.includes('--') || cls === 'is-empty') return false;
   if (NOT_A_MESSAGE.has(cls) || OWN_COMPONENT.has(cls)) return false;
   return /(?:-|__)empty(?:-[a-z]+)*$/.test(cls);
 }
-
-const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
 
 test('Leer-Klassen stehen nur neben card-empty oder muted-msg', () => {
   const bad = [];
@@ -73,8 +56,7 @@ test('Leer-Klassen stehen nur neben card-empty oder muted-msg', () => {
       const markers = classes.filter(isEmptyMarker);
       if (!markers.length) continue;
       if (classes.some((c) => GENERIC.has(c))) continue;
-      const line = src.slice(0, m.index).split('\n').length;
-      bad.push(`${rel(file)}:${line}  class="${m[1]}"`);
+      bad.push(`${rel(file)}:${lineOf(src, m.index)}  class="${m[1]}"`);
     }
   }
   assert.deepEqual(bad, [],
@@ -83,30 +65,13 @@ test('Leer-Klassen stehen nur neben card-empty oder muted-msg', () => {
 });
 
 test('Feature-CSS einer Leer-Klasse traegt keine Schrift-/Farb-Optik', () => {
-  const bad = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    if (SKIP_CSS_DIRS.some((d) => rel(file).startsWith(d))) continue;
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const selector = m[1].trim();
-      const classes = [...selector.matchAll(/\.([\w-]+)/g)].map((x) => x[1]);
-      // Nur Regeln, deren letztes Glied (das gestylte Element) eine Leer-Klasse ist.
-      const last = selector.split(',').map((s) => s.trim().split(/[\s>+~]+/).pop());
-      if (!last.some((sel) => [...sel.matchAll(/\.([\w-]+)/g)].some((x) => isEmptyMarker(x[1])))) continue;
-      if (!classes.length) continue;
-      for (const decl of m[2].split(';')) {
-        const prop = decl.split(':')[0].trim();
-        if (LOOK_PROPS.test(prop)) {
-          const at = m.index + m[1].length - m[1].trimStart().length;
-          const line = src.slice(0, at).split('\n').length;
-          bad.push(`${rel(file)}:${line}  ${selector} { ${decl.trim()} }`);
-        }
-      }
-    }
-  }
-  assert.deepEqual(bad, [],
-    'Die Optik des Leerzustands kommt aus `.muted-msg`/`.card-empty*` — die Feature-Klasse ' +
-    'traegt nur Abstand/Ausrichtung:\n' + bad.join('\n'));
+  assertLookOnlyIn({
+    // Nur Regeln, deren letztes Glied (das gestylte Element) eine Leer-Klasse ist.
+    target: (compound) => [...compound.matchAll(/\.([\w-]+)/g)].some((x) => isEmptyMarker(x[1])),
+    props: LOOK_PROPS, exclude: SKIP_CSS_DIRS,
+    message: 'Die Optik des Leerzustands kommt aus `.muted-msg`/`.card-empty*` — die Feature-Klasse ' +
+      'traegt nur Abstand/Ausrichtung:',
+  });
 });
 
 test('card-empty-Teile nur zusammen mit einem card-empty-Container', () => {

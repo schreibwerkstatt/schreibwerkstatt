@@ -7,52 +7,34 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
+let srv;
 const USER = 'autor@test.dev';
-const NOW = '2026-01-01T00:00:00.000Z';
-
-async function api(method, urlPath, body) {
-  const opts = { method, headers: {} };
-  if (body !== undefined) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch(`${baseUrl}${urlPath}`, opts);
-  let json = null;
-  try { json = await res.json(); } catch (_) { /* leer */ }
-  return { status: res.status, json };
-}
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  await new Promise((resolve) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: USER } }; next(); });
+  srv = await startApp({ user: USER, mount: (app) => {
     app.use('/sources', require('../../routes/sources'));
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 test.beforeEach(() => {
   for (const t of ['source_citations', 'book_source_links', 'sources', 'book_access', 'books']) {
     db.prepare(`DELETE FROM ${t}`).run();
   }
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(9601, 'B', NOW, NOW);
-  grantAccess(9601, USER, 'editor', USER);
+  seedBook({ id: 9601, name: 'B', user: USER });
 });
 
 test('POST: Zeitungsartikel, Datum in Schweizer Schreibweise → ISO, Jahr abgeleitet', async () => {
-  const { status, json } = await api('POST', '/sources', {
+  const { status, json } = await srv.api('POST', '/sources', {
     book_id: 9601, csl_type: 'newspaper', title: 'Die Stadt wächst',
     container_title: 'NZZ', issued_date: '12.3.2024', year: '1999',
   });
@@ -63,18 +45,18 @@ test('POST: Zeitungsartikel, Datum in Schweizer Schreibweise → ISO, Jahr abgel
 });
 
 test('PUT: nur das Jahr geaendert — das gesetzte Datum gewinnt weiter', async () => {
-  const { json: src } = await api('POST', '/sources', {
+  const { json: src } = await srv.api('POST', '/sources', {
     book_id: 9601, csl_type: 'newspaper', title: 'T', issued_date: '2024-03-12',
   });
-  const { json } = await api('PUT', `/sources/${src.id}`, { year: '2020' });
+  const { json } = await srv.api('PUT', `/sources/${src.id}`, { year: '2020' });
   assert.equal(json.year, '2024');
-  const { json: cleared } = await api('PUT', `/sources/${src.id}`, { issued_date: null, year: '2020' });
+  const { json: cleared } = await srv.api('PUT', `/sources/${src.id}`, { issued_date: null, year: '2020' });
   assert.equal(cleared.issued_date, null);
   assert.equal(cleared.year, '2020');
 });
 
 test('Unlesbares Datum → 400 INVALID_VALUE, nichts angelegt', async () => {
-  const { status, json } = await api('POST', '/sources', {
+  const { status, json } = await srv.api('POST', '/sources', {
     book_id: 9601, csl_type: 'newspaper', title: 'T', issued_date: 'irgendwann im Frühling',
   });
   assert.equal(status, 400);

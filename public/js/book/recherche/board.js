@@ -9,6 +9,8 @@ import { KINDS, LINK_KINDS, emptyDraft as _emptyDraft } from './shared.js';
 import { rechercheBulkState } from './bulk.js';
 import { rechercheCrosscheckState } from './crosscheck.js';
 import { isChapterItem } from '../tree/chapter-items.js';
+import { trackUsageEvent } from '../../usage-event.js';
+import { markJumpFilter } from '../../filter-persist.js';
 
 export const rechercheBoardMethods = {
   // ── Lifecycle ──────────────────────────────────────────────────────────────
@@ -18,6 +20,10 @@ export const rechercheBoardMethods = {
     const app = window.__app;
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.items = []; return true; }
+    // Auslöser dieses Ladens fürs Diagnose-Event (_trackRechercheFilter): von
+    // Sprung/Öffnen/Buchwechsel vorgemerkt, sonst die Filterleiste.
+    const via = this._filterVia || 'bar';
+    this._filterVia = null;
     // Sequenz + Buch-Guard: Filter-/Such-Refetches laufen parallel (jeder
     // Tastendruck), und eine ältere Antwort — oder die des vorigen Buchs — darf
     // die jüngere nicht überschreiben.
@@ -67,12 +73,14 @@ export const rechercheBoardMethods = {
       // Ideen-Plaketten (eigene Pendenzen an einem Fundstueck) — non-fatal und
       // ohne await: eine fehlende Nebenlesung darf das Board nicht aufhalten.
       this.loadIdeaBacklinks('research');
+      if (!silent) this._trackRechercheFilter(via, next.length, 'ok');
     } catch (e) {
       if (!isCurrent() || silent) return false;
       changed = true;
       // 503 SEARCH_FAILED (Volltextsuche gescheitert) sagt mehr als „Laden fehlgeschlagen".
       this.errorMessage = this._rechercheErrorText(e, 'recherche.error.load');
       this.items = [];
+      this._trackRechercheFilter(via, 0, 'error');
     } finally {
       // Nur der jüngste Load räumt die Ladeanzeige; ein überholter liesse sie
       // sonst mitten im laufenden Refetch verschwinden.
@@ -83,6 +91,32 @@ export const rechercheBoardMethods = {
     // fokussieren — das Item existiert erst nach diesem Load in `items`.
     if (this._pendingFocusItemId != null) this._focusRechercheItemById(this._pendingFocusItemId);
     return changed;
+  },
+
+  // Nutzungs-Event `recherche.filter` (docs/usage-events.md): nur kategoriale
+  // Angaben, welche Filterfelder aktiv waren — nie Tag, Suchtext oder Ziel-ID.
+  // Ein in der Leiste gesetzter Filter mit Treffern ist gewollt und bleibt stumm.
+  _trackRechercheFilter(via, count, result) {
+    if (!this._rechercheFiltersActive()) return;
+    if (via === 'bar' && count > 0 && result === 'ok') return;
+    const yn = (v) => (v ? 'yes' : 'no');
+    const meta = {
+      via,
+      kind: yn(this.filterKind),
+      tag: yn(this.filterTag),
+      ...(this.filterLinked ? { linked: String(this.filterLinked).split(':')[0] } : {}),
+      text: yn((this.filterText || '').trim()),
+      archived: yn(this.showArchived),
+      count,
+      result,
+    };
+    // Das Öffnen der Karte lädt die Liste zweimal kurz hintereinander
+    // (Lifecycle-Load + Karten-Refresh) — ein gleiches Event binnen 2 s fällt weg.
+    const sig = JSON.stringify(meta);
+    const now = Date.now();
+    if (this._filterEventLast?.sig === sig && now - this._filterEventLast.at < 2000) return;
+    this._filterEventLast = { sig, at: now };
+    trackUsageEvent('recherche.filter', meta);
   },
 
   async _loadTags() {
@@ -219,6 +253,7 @@ export const rechercheBoardMethods = {
   // offene Zeile bleibt offen, solange sie im Filter liegt — sie trägt den Tag ja.
   filterByTag(tag) {
     this.filterTag = tag;
+    this._filterVia = 'tag-chip';
     return this.applyFilters();
   },
   clearFilters() {
@@ -326,6 +361,9 @@ export const rechercheBoardMethods = {
     this.filterLinkedKind = kind;
     this.filterLinkedTargetId = String(id);
     this.filterLinked = `${kind}:${id}`;
+    this._filterVia = kind === 'chapter' ? 'chapter-jump' : 'page-jump';
+    // Sprung-Filter: nicht speichern, beim Schliessen zurück (filter-persist.js).
+    markJumpFilter('recherche', this);
     if (window.__app?.showRechercheCard) this.loadRecherche();
   },
 

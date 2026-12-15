@@ -8,25 +8,24 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
 const { makeWpStub } = require('./_helpers/mock-wp');
+const { startApp } = require('./_helpers/http');
+const { seedWpBlog } = require('./_helpers/blog-fixture');
 
 const OWNER = 'owner@test.dev';
 const BOOK = 9421;
 const OTHER_BOOK = 9422; // verbunden, aber kein Blog-Buch mehr
-const NOW = '2026-01-01T00:00:00.000Z';
 
 let ctx;
 let db;
 let blogs;
 let contentStore;
-let server;
-let baseUrl;
+let srv;
 let realFetch;
 let wp;
 
@@ -35,29 +34,25 @@ test.before(async () => {
   db = require('../../db/schema').db;
   blogs = require('../../db/blogs');
   contentStore = require('../../lib/content-store');
+  // Requests an die Test-App gehen durch, alles andere an den Mock-WP.
   realFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts) => {
-    if (baseUrl && String(url).startsWith(baseUrl)) return realFetch(url, opts);
+    if (srv?.baseUrl && String(url).startsWith(srv.baseUrl)) return realFetch(url, opts);
     return wp.fetch(url, opts);
   };
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: OWNER } }; next(); });
-  app.use('/blog', require('../../routes/blog'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/blog', require('../../routes/blog'));
+  } });
 });
-test.after(() => {
+test.after(async () => {
   globalThis.fetch = realFetch;
-  if (server) server.close();
+  await srv?.close();
   ctx.cleanup();
 });
 
 function seedBook(bookId, buchtyp) {
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(bookId, `B${bookId}`, NOW, NOW);
+  seedWpBlog(bookId, { buchtyp });
   require('../../db/book-access').grantAccess(bookId, OWNER, 'owner', OWNER);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp, buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-  blogs.upsertConnection({ bookId, baseUrl: 'https://wp.test', username: 'owner', password: 'pw', defaultStatus: 'draft' });
 }
 
 async function seedLinkedPage(bookId, postId, wpStatus) {
@@ -86,12 +81,7 @@ test.beforeEach(() => {
   db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(OWNER);
 });
 
-async function refresh(bookId, pageId) {
-  const res = await realFetch(`${baseUrl}/blog/${bookId}/pages/${pageId}/refresh-status`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-  });
-  return { status: res.status, json: await res.json().catch(() => null) };
-}
+const refresh = (bookId, pageId) => srv.api('POST', `/blog/${bookId}/pages/${pageId}/refresh-status`, {});
 
 test('refresh-status: in WordPress veröffentlichter Entwurf → wp_status publish, changed', async () => {
   seedBook(BOOK, 'blog');

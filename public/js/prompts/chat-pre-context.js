@@ -38,6 +38,24 @@ export const PASSAGE_RELEVANCE_NOTE =
   'rang = Reihenfolge der Suche (1 = bester Treffer); aehnlichkeit = Kosinus 0–1, nur relativ zwischen den Treffern zu lesen.';
 
 /**
+ * Die seit dem Indexlauf geänderten Abschnitte mit Name + page_id
+ * (`status.stalePageRefs`, book-chat-retrieval.js#preContextPassages) und dem
+ * Auftrag, sie gezielt zu lesen, bevor die Antwort auf «steht nicht im Buch»
+ * hinausläuft. Ohne Lese-Werkzeuge '' — der klassische Pfad kann nicht nachlesen.
+ * Genannt wird nur, was angeboten ist (search_passages mit page_id, get_pages).
+ */
+function staleRefsLine(st, tools, toolNames) {
+  const refs = Array.isArray(st.stalePageRefs) ? st.stalePageRefs : [];
+  if (!tools || !refs.length) return '';
+  const ways = toolMentions(toolNames).list(['search_passages', 'get_pages'], ' oder ');
+  if (!ways) return '';
+  const rest = (st.stalePages || refs.length) - refs.length;
+  const names = refs.map(r => `«${r.name}» (page_id ${r.id})`).join(', ');
+  return `\n(Geändert seit dem Indexlauf: ${names}${rest > 0 ? ` und ${rest} weitere` : ''}. `
+    + `Betrifft die Frage etwas, das dort stehen könnte (Namen, Fakten, «kommt X vor?»), lies diese Abschnitte gezielt mit ${ways} (page_id), bevor du sagst, dass etwas fehlt oder unbekannt ist.)`;
+}
+
+/**
  * Hinweis zum Stand der Bedeutungssuche, damit das Modell «keine/zu wenige
  * Treffer» richtig liest. `status` (book-chat-retrieval.js#preContextStatus):
  *   disabled        — kein Embedding-Endpunkt
@@ -65,7 +83,7 @@ export function passageStatusNote(status, { tools = true, toolNames } = {}) {
     const why = changed
       ? `${changed} sind seit dem letzten Indexlauf neu oder geändert und fehlen hier ganz oder in neuer Fassung`
       : 'der Bedeutungs-Index dieses Buchs ist unvollständig (Indexlauf fehlt oder brach ab)';
-    return `(ACHTUNG: ${why}. Was hier fehlt, kann trotzdem im Buch stehen — schliesse NIE aus fehlenden Treffern, dass etwas nicht vorkommt.${fallback})`;
+    return `(ACHTUNG: ${why}. Was hier fehlt, kann trotzdem im Buch stehen — schliesse NIE aus fehlenden Treffern, dass etwas nicht vorkommt.${fallback})${staleRefsLine(st, tools, toolNames)}`;
   }
   return '';
 }

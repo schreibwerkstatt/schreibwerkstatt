@@ -18,22 +18,15 @@ import { createRequire } from 'node:module';
 import { rechercheStatusMethods as statusMethods } from '../../public/js/book/recherche/status.js';
 
 const require = createRequire(import.meta.url);
-const Database = require('better-sqlite3');
 const { RESEARCH_STATUSES, RESEARCH_STATUS_SET, DEFAULT_RESEARCH_STATUS } =
   require('../../lib/research-validate.js');
-const { SQUASHED_SCHEMA } = require('../../db/squashed-schema.js');
+const { memoryDbFromSquashed: freshDb } = require('./_helpers/tmp-db.js');
 
 const root = new URL('../../', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8');
 
 const T = '2026-01-01T00:00:00.000Z';
 
-function freshDb() {
-  const db = new Database(':memory:');
-  db.exec('PRAGMA foreign_keys = ON');
-  db.exec(SQUASHED_SCHEMA);
-  return db;
-}
 
 function seedItem(db) {
   const bookId = db.prepare('INSERT INTO books(name, created_at, updated_at) VALUES(?,?,?)')

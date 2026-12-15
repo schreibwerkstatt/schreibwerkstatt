@@ -1,32 +1,22 @@
-// page_revisions Retention via cache-cleanup-Policy `tiered`.
-// Floor aus app.page_revision_limit (jueng­ste N pro Seite garantiert behalten);
-// Bucket-Schema (Tag/Woche/Monat/Jahr) ist hardcoded in pruneTiered.
+// page_revisions Retention via cache-cleanup-Policy `tiered`: Verdrahtung der Policy
+// (Summary-Eintrag, Floor aus app.page_revision_limit, now-Durchreichung, Fehlerfall).
+// Das Bucket-Schema (Tag/Woche/Monat/Jahr, pro Seite) prüft page-revisions.test.js.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { makeTmpDir } from './_helpers/tmp-dir.js';
+import { freshTmpDb } from './_helpers/tmp-db.js';
 
 const require_ = createRequire(import.meta.url);
 
 function _bootstrap() {
-  const dir = makeTmpDir('page-revisions-cleanup-');
-  process.env.DB_PATH = join(dir, 'test.db');
-  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
-  for (const key of Object.keys(require_.cache)) {
-    if (key.includes('/db/') || key.includes('/lib/')) delete require_.cache[key];
-  }
-  require_('../../db/connection');
-  require_('../../db/migrations').runMigrations();
+  const { db, teardown } = freshTmpDb('page-revisions-cleanup');
   return {
-    dir,
-    db: require_('../../db/connection').db,
+    db,
     appSettings: require_('../../lib/app-settings'),
     pageRevisions: require_('../../db/page-revisions'),
     cleanup: require_('../../lib/cache-cleanup'),
-    teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },
+    teardown,
   };
 }
 
@@ -84,63 +74,24 @@ test('tiered policy: alle Revs <1 Tag → raw-Bucket, nichts geloescht', () => {
   } finally { ctx.teardown(); }
 });
 
-test('tiered policy: GFS-Buckets reduzieren backdated Revisions auf 1 pro Bucket', () => {
+// Nur die Verdrahtung: Floor kommt aus app.page_revision_limit, `now` reicht durch.
+// Die Bucket-Logik selbst (Tag/Woche/Monat/Jahr, pro Seite) prüft page-revisions.test.js
+// direkt an pruneTiered.
+test('tiered policy: Floor aus app.page_revision_limit, now reicht bis pruneTiered durch', () => {
   const ctx = _bootstrap();
   try {
     const { bookId, pageId } = _seedBookAndPage(ctx);
-    ctx.appSettings.set('app.page_revision_limit', 1, { updatedBy: 'test' });
-
-    // Anker = fixierter UTC-Mittag, damit Tag-Grenzen unabhaengig von der CI-
-    // Uhrzeit deterministisch zwischen den daysAgo-Werten verlaufen.
+    ctx.appSettings.set('app.page_revision_limit', 3, { updatedBy: 'test' });
+    // Ohne now-Durchreichung lägen die Revisionen relativ zur echten Uhr in einem
+    // anderen Bucket; 5 Revisionen ~100 Tage vor dem Anker = ein Monats-Bucket.
     const anchor = '2026-05-25T12:00:00.000Z';
     const anchorMs = Date.parse(anchor);
+    for (let i = 0; i < 5; i++) _seedBackdated(ctx, pageId, bookId, `<p>m${i}</p>`, 100 - i * 0.1, anchorMs);
 
-    // 3 Revs alle innerhalb eines UTC-Kalendertags (Tag-2-Bucket) → 1 behalten.
-    _seedBackdated(ctx, pageId, bookId, '<p>d2a</p>', 2.4, anchorMs);
-    _seedBackdated(ctx, pageId, bookId, '<p>d2b</p>', 2.2, anchorMs);
-    _seedBackdated(ctx, pageId, bookId, '<p>d2c</p>', 2.0, anchorMs);
-    // 2 Revs in derselben ISO-Woche → 1 behalten. Anker ist Mo 2026-05-25;
-    // 13d/14d zurueck = Di 05-12 / Mo 05-11 (beide %W=19). 15d zurueck waere So 05-10 (%W=18, Bucket-Split).
-    _seedBackdated(ctx, pageId, bookId, '<p>w14</p>', 14, anchorMs);
-    _seedBackdated(ctx, pageId, bookId, '<p>w13</p>', 13, anchorMs);
-    // 2 Revs im selben Monat → 1 behalten.
-    _seedBackdated(ctx, pageId, bookId, '<p>m100</p>', 101, anchorMs);
-    _seedBackdated(ctx, pageId, bookId, '<p>m101</p>', 100, anchorMs);
-
-    assert.equal(ctx.pageRevisions.countForPage(pageId), 7);
-
-    ctx.cleanup.runCacheCleanup({ now: anchor });
-    // Buckets: Tag (d2a aelteste), Woche (w14 aelteste), Monat (m100 aelteste) = 3.
-    // Floor 1 → juengste = d2c (kein Bucket-Pick, also +1). Total 4.
+    const summary = ctx.cleanup.runCacheCleanup({ now: anchor });
+    // Monats-Bucket behält die älteste, Floor 3 die jüngsten drei → 4, eine fällt.
     assert.equal(ctx.pageRevisions.countForPage(pageId), 4);
-  } finally { ctx.teardown(); }
-});
-
-test('tiered policy: pruning ist pro page_id getrennt', () => {
-  const ctx = _bootstrap();
-  try {
-    const { bookId, pageId: p1 } = _seedBookAndPage(ctx);
-    const now = new Date().toISOString();
-    const p2 = ctx.db.prepare(`
-      INSERT INTO pages (book_id, page_name, body_html, updated_at, local_updated_at)
-      VALUES (?, 'P2', '<p>y</p>', ?, ?)
-    `).run(bookId, now, now).lastInsertRowid;
-
-    ctx.appSettings.set('app.page_revision_limit', 1, { updatedBy: 'test' });
-    // Anker fixiert das UTC-Datum des Tag-Buckets — sonst splittet 5.0/5.1/5.2
-    // je nach CI-Uhrzeit auf 2 Tage und verfaelscht die Bucket-Anzahl.
-    const anchor = '2026-05-25T12:00:00.000Z';
-    const anchorMs = Date.parse(anchor);
-    // Beide Seiten: 3 Revs am selben Tag, alle backdated 5d → derselbe Tag-Bucket.
-    for (let i = 0; i < 3; i++) {
-      _seedBackdated(ctx, p1, bookId, `<p>p1_${i}</p>`, 5 + i * 0.1, anchorMs);
-      _seedBackdated(ctx, p2, bookId, `<p>p2_${i}</p>`, 5 + i * 0.1, anchorMs);
-    }
-
-    ctx.cleanup.runCacheCleanup({ now: anchor });
-    // Pro Seite: 1 Bucket-Pick (aelteste) + Floor 1 (juengste). Aelteste ≠ juengste → 2 pro Seite.
-    assert.equal(ctx.pageRevisions.countForPage(p1), 2);
-    assert.equal(ctx.pageRevisions.countForPage(p2), 2);
+    assert.equal(summary.tables.find(t => t.table === 'page_revisions').removed, 1);
   } finally { ctx.teardown(); }
 });
 

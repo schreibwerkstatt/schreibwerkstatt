@@ -85,6 +85,16 @@ test('normalizeKonflikte: mit Vorlauf seit_letztem_lauf neu|bestehend, sonst nul
   assert.equal(out[1].seit_letztem_lauf, null);
 });
 
+test('normalizeKonflikte/normalizeErledigt lösen Nummern in Problem, Vorschlag und Erledigt auf', () => {
+  const beats = [[33, 'Manuel entfremdet sich'], [101, 'Eifersucht akzentuiert sich'], [53, 'Stefan erwischt Renate'], [42, 'Neuer Job']]
+    .map(([id, titel]) => ({ id, titel }));
+  const [k] = normalizeKonflikte([{ beat: 'Neuer Job', beat_id: 42, schwere: 'mittel', typ: 'logik', problem: 'Widerspricht #33.', vorschlag: 'Vor [#101] stellen.' }],
+    { beats, typEnum: ['logik'], relTypes: [] });
+  assert.equal(k.problem, 'Widerspricht «Manuel entfremdet sich».');
+  assert.equal(k.vorschlag, 'Vor «Eifersucht akzentuiert sich» stellen.');
+  assert.deepEqual(normalizeErledigt(['#53 ist jetzt eingelöst'], true, beats), ['«Stefan erwischt Renate» ist jetzt eingelöst']);
+});
+
 test('normalizeErledigt: nur mit Vorlauf, getrimmte Strings', () => {
   assert.deepEqual(normalizeErledigt([' Kausalität repariert ', '', 3], true), ['Kausalität repariert']);
   assert.deepEqual(normalizeErledigt(['x'], false), []);

@@ -9,7 +9,7 @@ const MODERN_CLAUDE = 2.5;
 const GEN5_CLAUDE = 2.1;
 
 function isModernClaudeGen(m) {
-  return /claude-opus-4-(?:[789]|\d\d)/.test(m)
+  return /claude-opus-4-(?:[789]|\d\d(?!\d))/.test(m)
     || /claude-opus-(?:[5-9]|\d\d)/.test(m)
     || /claude-sonnet-(?:[5-9]|\d\d)\b/.test(m)
     || /claude-haiku-(?:[5-9]|\d\d)\b/.test(m)

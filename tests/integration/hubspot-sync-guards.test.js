@@ -20,6 +20,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
 const { makeMock } = require('./_helpers/mock-hubspot');
+const { seedHubspotBlog } = require('./_helpers/blog-fixture');
 
 const CTA = '<div class="hs-cta-wrapper"><a href="https://example.com/cta">Jetzt testen</a></div>';
 
@@ -37,12 +38,6 @@ test.after(() => { ctx.cleanup(); });
 test.beforeEach(() => { ctx.dbSeed.reset(); mock = makeMock(); });
 test.afterEach(() => { mock.restore(); });
 
-function seedBlogBook(bookId) {
-  ctx.dbSeed.setBook({ books: [{ id: bookId, name: `Guard-Book-${bookId}` }], chapters: [], pages: [], pageBodies: {} });
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: '', erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0, daily_goal_chars: 1500 });
-  hubspot.upsertConnection({ bookId, token: 'pat-x', blogId: '555', authorId: '111' });
-}
-
 async function runJob(type, bookId, run) {
   const jobId = ctx.shared.createJob(type, bookId, 'tester@test.dev', `job.label.${type}`);
   ctx.shared.enqueueJob(jobId, () => run(jobId));
@@ -56,7 +51,7 @@ const imagesJob = (bookId) => runJob('hubspot-images', bookId,
   (id) => hubspotSync.runHubspotImageRepairJob(id, bookId, 'tester@test.dev'));
 
 async function pushedPage(bookId, html = '<p>Inhalt</p>') {
-  seedBlogBook(bookId);
+  seedHubspotBlog(bookId);
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: bookId, name: 'Eintrag', html }, null);
   const first = await pushJob(bookId, [page.id]);
@@ -111,7 +106,7 @@ function foreignDraft(id, postBody) {
 
 test('Push: fremder Entwurf gleichen Titels mit anderem Text → Link + Konflikt, kein PATCH', async () => {
   const BOOK = 311;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   foreignDraft('5001', '<p>Von Hand in HubSpot geschrieben</p>');
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: BOOK, name: 'Eintrag', html: '<p>Aus der App</p>' }, null);
@@ -128,7 +123,7 @@ test('Push: fremder Entwurf gleichen Titels mit anderem Text → Link + Konflikt
 
 test('Push: unverknuepfter Entwurf mit gleichem Text (verlorene Create-Antwort) wird aktualisiert', async () => {
   const BOOK = 312;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   foreignDraft('5002', '<p>Aus der App</p>');
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: BOOK, name: 'Eintrag', html: '<p>Aus der App</p>' }, null);
@@ -146,7 +141,7 @@ test('Push: unverknuepfter Entwurf mit gleichem Text (verlorene Create-Antwort) 
 
 test('Push nach «veroeffentlichen» aus der App: kein Schein-Konflikt', async () => {
   const BOOK = 321;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: BOOK, name: 'Eintrag', html: '<p>Eins</p>' }, null);
   require('../../db/headline').setHeadline(page.id, BOOK, { teaser: 'Worum es geht.' });
@@ -161,7 +156,7 @@ test('Push nach «veroeffentlichen» aus der App: kein Schein-Konflikt', async (
 
 test('Push nach «planen» aus der App: kein Schein-Konflikt', async () => {
   const BOOK = 322;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: BOOK, name: 'Eintrag', html: '<p>Eins</p>' }, null);
   require('../../db/headline').setHeadline(page.id, BOOK, { teaser: 'Teaser.' });

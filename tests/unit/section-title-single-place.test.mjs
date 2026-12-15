@@ -10,58 +10,27 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { PUBLIC_DIR, assertLookOnlyIn, lineOf, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PUBLIC_DIR = join(REPO_ROOT, 'public');
-const CSS_DIR = join(PUBLIC_DIR, 'css');
 const OWNER_CSS = 'public/css/components/card-form/card-blocks.css';
-const rel = (p) => relative(REPO_ROOT, p);
 
 const BASE = 'card-section-title';
 const ALLOWED = new Set([BASE, `${BASE}--inline`]);
 const LOOK_PROPS = /^(color|font-size|font-style|font-weight|font-family|text-transform|letter-spacing)$/;
 
-function walk(dir, exts, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'vendor' || entry === 'fonts') continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, exts, out);
-    else if (exts.some((e) => entry.endsWith(e))) out.push(full);
-  }
-  return out;
-}
-
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
-
 test('Optik des Abschnitts-Titels nur in card-blocks.css', () => {
-  const bad = [];
-  for (const file of walk(CSS_DIR, ['.css'])) {
-    if (rel(file) === OWNER_CSS) continue;
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const selector = m[1].trim();
-      const last = selector.split(',').map((s) => s.trim().split(/[\s>+~]+/).pop());
-      // Pseudo-Elemente (::before-Tick) sind Deko, nicht die Titelschrift.
-      if (!last.some((sel) => sel.includes(`.${BASE}`) && !sel.includes('::'))) continue;
-      for (const decl of m[2].split(';')) {
-        const prop = decl.split(':')[0].trim();
-        if (LOOK_PROPS.test(prop)) {
-          const at = m.index + m[1].length - m[1].trimStart().length;
-          bad.push(`${rel(file)}:${lineOf(src, at)}  ${selector} { ${decl.trim()} }`);
-        }
-      }
-    }
-  }
-  assert.deepEqual(bad, [],
-    `Die Schrift des Abschnitts-Titels kommt aus ${OWNER_CSS} — Feature-CSS traegt nur ` +
-    'Abstand/Layout:\n' + bad.join('\n'));
+  assertLookOnlyIn({
+    target: BASE, props: LOOK_PROPS, owners: [OWNER_CSS],
+    // Pseudo-Elemente (::before-Tick) sind Deko, nicht die Titelschrift.
+    skipPseudo: true,
+    message: `Die Schrift des Abschnitts-Titels kommt aus ${OWNER_CSS} — Feature-CSS traegt nur Abstand/Layout:`,
+  });
 });
 
 test('Kein zweiter Abschnitts-Titel neben card-section-title', () => {
   const bad = [];
-  for (const file of walk(PUBLIC_DIR, ['.html', '.js', '.css'])) {
+  for (const file of walk(PUBLIC_DIR, { exts: ['.html', '.js', '.css'], skipDirs: ['vendor', 'fonts'] })) {
     if (rel(file) === 'public/sw-manifest.js') continue;
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/(?<![\w-])\.?([a-z][\w-]*-section-title[\w-]*)/g)) {

@@ -80,6 +80,25 @@ test('Erst-Kontext-Block: unvollständiger Index / ausgefallene Suche / echte Le
   assert.match(buildBookChatPreContext(PASSAGES, { indexIncomplete: true, stalePages: 1 }), /ACHTUNG/);
 });
 
+test('Erst-Kontext-Block: geänderte Abschnitte stehen mit Name + page_id da, mit Prüfauftrag', () => {
+  const refs = [{ id: 1005803, name: 'Die zerbrochene Familie' }];
+  const text = buildBookChatPreContext([], { indexIncomplete: true, stalePages: 1, stalePageRefs: refs });
+  assert.match(text, /«Die zerbrochene Familie» \(page_id 1005803\)/);
+  assert.match(text, /search_passages/);
+  // Mehr geänderte als gezeigte: der Rest wird gezählt, nicht verschwiegen.
+  const many = buildBookChatPreContext([], { indexIncomplete: true, stalePages: 9, stalePageRefs: refs });
+  assert.match(many, /8 weitere/);
+  // Ohne Lese-Werkzeuge (klassischer Pfad) kein Prüfauftrag mit Werkzeugnamen.
+  const lines = facade.buildPlotChatSystemPrompt('Buch', {
+    mode: 'classic', passages: [], passageStatus: { indexIncomplete: true, stalePages: 1, stalePageRefs: refs },
+  });
+  assert.doesNotMatch(lines[lines.length - 1].text, /page_id 1005803/);
+  // Werkzeug nicht angeboten → nicht genannt.
+  const noSearch = buildBookChatPreContext([], { indexIncomplete: true, stalePages: 1, stalePageRefs: refs }, { toolNames: ['get_pages'] });
+  assert.doesNotMatch(noSearch, /search_passages/);
+  assert.match(noSearch, /get_pages/);
+});
+
 test('Erst-Kontext-Block: stabile Relevanz (Rang, Ähnlichkeit) statt Pipeline-Score', () => {
   const text = buildBookChatPreContext([{ kind: 'page', entity_id: 9, title: 'A', chapter_path: 'Teil 1 › Kap 2', rank: 1, similarity: 0.62, text: 'x' }]);
   assert.match(text, /<abschnitt titel="A" entity_id="9" kapitel="Teil 1 › Kap 2" rang="1" aehnlichkeit="0\.62">/);

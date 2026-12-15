@@ -9,24 +9,12 @@
 // waere die Verdrahtung.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
 const { readDraftRecord } = require('./_helpers/drafts');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 // Fremdes Geraet: gueltige UUID, damit der Server sie als device_id annimmt
 // und der /changes-Feed den Save nicht als Echo dieses Browsers ausfiltert.
 const OTHER_DEVICE = '0b5e8c1e-1111-4222-8333-444455556666';
-
-async function openPageInEdit(page, pageIdx) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
 
 // Zweites Geraet speichert die Seite: erster Absatz bekommt einen Zusatz.
 async function remoteSaveFirstBlock(page, marker) {
@@ -74,7 +62,7 @@ async function caretToEnd(page) {
 }
 
 test('Clean-Edit: Remote-Stand erscheint nach dem Aufwachen im Editor, Folge-Save ohne Konflikt', async ({ page }) => {
-  await openPageInEdit(page, 2);
+  await openPageInEdit(page, 2, { boot: true });
   const res = await remoteSaveFirstBlock(page, 'WAKEPROBE_CLEAN');
   expect(res.status).toBe(200);
 
@@ -100,7 +88,7 @@ test('Clean-Edit: Remote-Stand erscheint nach dem Aufwachen im Editor, Folge-Sav
 // app-collab.js#_onCurrentPageRemoteEdit) — der Test sichert damit den
 // Collab-Zweig ab, der Clean-Test oben den Wake-Zweig.
 test('Dirty-Edit: Remote-Edit in anderem Block wird vor dem Speichern still gemergt', async ({ page }) => {
-  await openPageInEdit(page, 3);
+  await openPageInEdit(page, 3, { boot: true });
   await caretToEnd(page);
   await page.keyboard.type(' LOCALPROBE_DIRTY');
   await expect(page.locator(EDIT_SEL)).toContainText('LOCALPROBE_DIRTY');
@@ -144,7 +132,7 @@ test('Dirty-Edit: Remote-Edit in anderem Block wird vor dem Speichern still geme
 // der Save danach anstoesst, setzt seine Basis HINTER ihn. Die Probe muss die
 // offene Seite deshalb selbst bedienen (book/tree/catchup.js#_checkTreeDrift).
 test('Erster Save eines bisher abwesenden Geraets erreicht den offenen Editor', async ({ page }) => {
-  await openPageInEdit(page, 1);
+  await openPageInEdit(page, 1, { boot: true });
   const res = await remoteSaveFirstBlock(page, 'FIRSTSAVEPROBE');
   expect(res.status).toBe(200);
   await expect(page.locator(EDIT_SEL)).toContainText('FIRSTSAVEPROBE', { timeout: 15000 });

@@ -11,31 +11,18 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT, assertNoStale, lineOf, rel, stripHtmlComments, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
 const PUBLIC = join(REPO_ROOT, 'public');
 const SKIP_DIRS = new Set(['vendor', 'fonts']);
-const rel = (p) => relative(REPO_ROOT, p);
 
 // Datei + Klasse des Dialogs → Begruendung.
 const ALLOW = {
   'public/index.html offline-rescue-dialog':
     'Rettungsdialog gehoert zum stabilisierten Offline-Modul (docs/stabilisiert.md); Umstellung nur mit Prod-Beleg/Auftrag und test:offline',
 };
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (SKIP_DIRS.has(entry)) continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (ext.test(entry)) out.push(full);
-  }
-  return out;
-}
-
-const stripHtmlComments = (s) => s.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '));
 
 // Oeffnendes Tag ab `start` lesen, Anfuehrungszeichen-bewusst (Attribute
 // enthalten `=>` und `>`-Vergleiche).
@@ -52,14 +39,14 @@ function readTag(src, start) {
 
 function dialogTags() {
   const out = [];
-  for (const file of walk(PUBLIC, /\.html$/)) {
+  for (const file of walk(PUBLIC, { ext: /\.html$/, skipDirs: SKIP_DIRS })) {
     const src = stripHtmlComments(readFileSync(file, 'utf8'));
     const re = /<dialog\b/g;
     let m;
     while ((m = re.exec(src))) {
       const tag = readTag(src, m.index);
       const cls = (tag.match(/\bclass="([^"]*)"/) || [, ''])[1].split(/\s+/).pop();
-      const line = src.slice(0, m.index).split('\n').length;
+      const line = lineOf(src, m.index);
       out.push({ file: rel(file), cls, line, tag });
     }
   }
@@ -100,6 +87,5 @@ test("addEventListener('cancel') nur im Kern", () => {
 
 test('Allowlist ist nicht verwaist', () => {
   const tags = new Set(dialogTags().map((t) => `${t.file} ${t.cls}`));
-  const stale = Object.keys(ALLOW).filter((k) => !tags.has(k));
-  assert.deepEqual(stale, [], 'Allowlist-Eintrag ohne Dialog — entfernen:\n' + stale.join('\n'));
+  assertNoStale(ALLOW, tags, 'Allowlist-Eintrag ohne Dialog');
 });

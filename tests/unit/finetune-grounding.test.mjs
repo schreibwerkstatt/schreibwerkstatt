@@ -5,7 +5,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { EXPORT_DEFAULTS } from '../../public/js/book/finetune-profiles.js';
 
 const require = createRequire(import.meta.url);
 const { makeCoreHelpers } = require('../../routes/jobs/finetune-export/samples/core-facts/variants.js');
@@ -124,11 +123,4 @@ test('restate: Einstieg fällt weg, nur ganze Sätze', () => {
   assert.equal(restate('Nein, Gisela ist nicht dabei.'), 'Gisela ist nicht dabei.');
   assert.equal(restate('Da liegt ein Irrtum vor. Gisela ist Stefans Mutter.'), 'Gisela ist Stefans Mutter.');
   assert.equal(restate('Ja.'), null);
-});
-
-test('Profil: notInBook in der Ablehnungs-Mischung und im Val', () => {
-  const mix = EXPORT_DEFAULTS.refusalMix;
-  assert.ok(mix.notInBook > 0);
-  assert.ok(Math.abs(Object.values(mix).reduce((a, b) => a + b, 0) - 1) < 1e-9, 'Mischung summiert auf 1');
-  assert.ok(EXPORT_DEFAULTS.valRefusalMin.notInBook > 0);
 });

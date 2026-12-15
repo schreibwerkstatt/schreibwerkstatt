@@ -13,12 +13,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CSS_DIR, JS_DIR, INDEX_HTML, cssSources, lineOf, stripCssComments } from './_helpers/scan.mjs';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(ROOT, 'public', 'css');
-const COLORS = readFileSync(join(CSS_DIR, 'tokens', 'colors.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const COLORS = stripCssComments(readFileSync(join(CSS_DIR, 'tokens', 'colors.css'), 'utf8'));
 
 // --- Token-Parser --------------------------------------------------------------
 function block(selectorRe) {
@@ -130,29 +129,17 @@ const FILL_ONLY = {
   '--color-schwach': '--color-schwach-text',
 };
 // Ausgenommen: tokens/ definiert sie; share/ hat ein eigenes Token-Universum.
-const EXCLUDED = ['css/tokens/', 'css/share/', 'css/share.css'];
-// Begruendete Einzelfaelle: `datei|selektor-fragment`.
+const EXCLUDED = ['public/css/tokens/', 'public/css/share/', 'public/css/share.css'];
+// Begruendete Einzelfaelle: `datei:zeile`.
 const ALLOW = new Map([]);
-
-function walk(dir, out = []) {
-  for (const e of readdirSync(dir)) {
-    const f = join(dir, e);
-    if (statSync(f).isDirectory()) walk(f, out);
-    else if (e.endsWith('.css')) out.push(f);
-  }
-  return out;
-}
 
 test('Fuell-Tokens (Vollton) stehen nie direkt als color:-Wert', () => {
   const hits = [];
   const re = new RegExp(`(?<![\\w-])color\\s*:\\s*var\\((${Object.keys(FILL_ONLY).join('|')})\\)`, 'g');
-  for (const f of walk(CSS_DIR)) {
-    const r = relative(join(ROOT, 'public'), f).split('\\').join('/');
-    if (EXCLUDED.some((e) => r.startsWith(e))) continue;
-    const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  for (const { rel: r, text: src } of cssSources({ exclude: EXCLUDED })) {
     for (const m of src.matchAll(re)) {
-      const line = src.slice(0, m.index).split('\n').length;
-      if ([...ALLOW.keys()].some((k) => k === `${r}|${line}`)) continue;
+      const line = lineOf(src, m.index);
+      if (ALLOW.has(`${r}:${line}`)) continue;
       hits.push(`${r}:${line} color: var(${m[1]}) — als Schrift ${FILL_ONLY[m[1]]} nehmen`);
     }
   }
@@ -163,14 +150,11 @@ test('Fuell-Tokens (Vollton) stehen nie direkt als color:-Wert', () => {
 // Sekundaerschrift darauf ist --color-tag-text (im selben Regelblock geprueft).
 test('Schrift auf --color-tag-bg ist --color-tag-text, nie muted/subtle', () => {
   const hits = [];
-  for (const f of walk(CSS_DIR)) {
-    const r = relative(join(ROOT, 'public'), f).split('\\').join('/');
-    if (EXCLUDED.some((e) => r.startsWith(e))) continue;
-    const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  for (const { rel: r, text: src } of cssSources({ exclude: EXCLUDED })) {
     for (const m of src.matchAll(/\{([^{}]*)\}/g)) {
       if (!/(?<![\w-])background(?:-color)?\s*:\s*var\(--color-tag-bg\)/.test(m[1])) continue;
       const c = m[1].match(/(?<![\w-])color\s*:\s*var\((--color-(?:muted|subtle))\)/);
-      if (c) hits.push(`${r}:${src.slice(0, m.index).split('\n').length} color: var(${c[1]}) — --color-tag-text nehmen`);
+      if (c) hits.push(`${r}:${lineOf(src, m.index)} color: var(${c[1]}) — --color-tag-text nehmen`);
     }
   }
   assert.equal(hits.length, 0, `Sekundaerschrift auf Tag-Flaeche:\n  ${hits.join('\n  ')}`);
@@ -180,13 +164,13 @@ test('Schrift auf --color-tag-bg ist --color-tag-text, nie muted/subtle', () => 
 test('theme-color (index.html + theme-init.js) spiegelt --color-bg', () => {
   const light = resolve(LIGHT, '--color-bg').toLowerCase();
   const dark = resolve(DARK, '--color-bg').toLowerCase();
-  const html = readFileSync(join(ROOT, 'public', 'index.html'), 'utf8');
+  const html = readFileSync(INDEX_HTML, 'utf8');
   const metas = [...html.matchAll(/<meta name="theme-color" content="([^"]+)" media="\(prefers-color-scheme: (light|dark)\)">/g)];
   assert.equal(metas.length, 2, 'index.html: zwei theme-color-Metas (light + dark) erwartet');
   for (const [, color, scheme] of metas) {
     assert.equal(color.toLowerCase(), scheme === 'dark' ? dark : light, `theme-color ${scheme} ≠ --color-bg`);
   }
-  const init = readFileSync(join(ROOT, 'public', 'js', 'theme-init.js'), 'utf8');
+  const init = readFileSync(join(JS_DIR, 'theme-init.js'), 'utf8');
   const m = init.match(/THEME_COLOR = \{ light: '([^']+)', dark: '([^']+)' \}/);
   assert.ok(m, 'theme-init.js: THEME_COLOR-Konstante nicht gefunden');
   assert.deepEqual([m[1].toLowerCase(), m[2].toLowerCase()], [light, dark], 'theme-init.js THEME_COLOR ≠ --color-bg');

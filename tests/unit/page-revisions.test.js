@@ -257,6 +257,25 @@ test('page_revisions: pruneTiered GFS — Wochen-/Monats-/Jahres-Buckets', () =>
   void r_w_old; void r_w2; void r_m_old; void r_m2; void r_y_old;
 });
 
+test('page_revisions: pruneTiered ist pro page_id getrennt', () => {
+  db.prepare('DELETE FROM page_revisions').run();
+  upsertBookByName(918, 'Test-Buch GFS pro Seite');
+  _seedPage(918, 91801);
+  _seedPage(918, 91802);
+  // Fixer Anker: 5.0/5.1/5.2 Tage zurück liegen sicher im selben UTC-Tag.
+  const anchor = '2026-05-25T12:00:00.000Z';
+  const anchorMs = Date.parse(anchor);
+  for (let i = 0; i < 3; i++) {
+    _insertAt(91801, 918, `<p>p1_${i}</p>`, 5 + i * 0.1, anchorMs);
+    _insertAt(91802, 918, `<p>p2_${i}</p>`, 5 + i * 0.1, anchorMs);
+  }
+  pageRevisions.pruneTiered({ floor: 1, now: anchor });
+  // Pro Seite: 1 Bucket-Pick (älteste) + Floor 1 (jüngste). Ein gemeinsamer Bucket
+  // über beide Seiten liesse insgesamt nur 2 übrig.
+  assert.equal(pageRevisions.countForPage(91801), 2);
+  assert.equal(pageRevisions.countForPage(91802), 2);
+});
+
 test('page_revisions: pruneTiered — Floor schuetzt zusaetzlich zu Buckets', () => {
   db.prepare('DELETE FROM page_revisions').run();
   upsertBookByName(912, 'Test-Buch GFS Floor');

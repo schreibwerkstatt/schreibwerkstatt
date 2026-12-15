@@ -4,7 +4,8 @@
 // (shared.js#_truncateResult setzt den Default MAX_RESULT_CHARS).
 //
 // Reihenfolge, damit das Modell möglichst viel BRAUCHBARES behält:
-//   1. Array-Felder auf oberster Ebene halbieren — immer das gerade grösste —,
+//   1. Array-Felder auf oberster Ebene kürzen — immer das gerade grösste, auf den
+//      längsten Präfix, der noch passt (sonst halbieren und weiter) —,
 //      bis das Ergebnis passt oder jedes Array nur noch ein Element hat. Die
 //      Skalarfelder daneben (Summen, hint, total_*) bleiben unangetastet: genau die
 //      gingen beim harten String-Schnitt am Ende verloren.
@@ -80,13 +81,26 @@ function truncateToolResult(obj, maxChars) {
     return out;
   };
 
-  // Stufe 1: grösstes Array halbieren, bis es passt.
+  // Stufe 1: grösstes Array auf den längsten Präfix kürzen, der passt. Passt es
+  // selbst mit einem Element nicht (ein anderes Array ist noch zu gross), halbieren
+  // und mit dem nächstgrössten weiter.
   let candidate = withMeta(cur);
   while (_size(candidate) > maxChars) {
     const key = _largestArrayKey(cur);
     if (!key) break;
     if (!(key in totals)) totals[key] = obj[key].length;
-    cur = { ...cur, [key]: cur[key].slice(0, Math.max(1, Math.floor(cur[key].length / 2))) };
+    const arr = cur[key];
+    const fits = (k) => _size(withMeta({ ...cur, [key]: arr.slice(0, k) })) <= maxChars;
+    if (fits(1)) {
+      let lo = 1, hi = arr.length - 1;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (fits(mid)) lo = mid; else hi = mid - 1;
+      }
+      cur = { ...cur, [key]: arr.slice(0, lo) };
+    } else {
+      cur = { ...cur, [key]: arr.slice(0, Math.max(1, Math.floor(arr.length / 2))) };
+    }
     candidate = withMeta(cur);
   }
   if (_size(candidate) <= maxChars) return candidate;

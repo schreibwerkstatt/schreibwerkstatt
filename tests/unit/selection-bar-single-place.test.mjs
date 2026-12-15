@@ -12,37 +12,24 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { JS_DIR, assertStyledOnlyIn, htmlFiles, rel, walk } from './_helpers/scan.mjs';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (f) => relative(ROOT, f);
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) { if (entry !== 'vendor') walk(full, ext, out); }
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const CSS_OWNERS = new Set([
+const CSS_OWNERS = [
   'public/css/components/selection-bar.css',
   'public/css/components/card-form/card-blocks.css',
-]);
+];
 
 test('.selection-bar wird nur in selection-bar.css gestylt', () => {
-  const bad = walk(join(ROOT, 'public/css'), '.css')
-    .filter(f => !CSS_OWNERS.has(rel(f)))
-    .filter(f => /\.selection-bar\b/.test(readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')))
-    .map(rel);
-  assert.deepEqual(bad, [], 'eigenes Styling der Auswahl-Leiste — gehoert nach components/selection-bar.css');
+  assertStyledOnlyIn({
+    pattern: /\.selection-bar\b/, owners: CSS_OWNERS,
+    message: 'eigenes Styling der Auswahl-Leiste — gehoert nach components/selection-bar.css',
+  });
 });
 
 test('Auswahl-Methoden nur aus selection-bar.js', () => {
   const re = /^\s*(isSelected|toggleSelect|clearSelection|selectedVisibleIds|selectionCount|allVisibleSelected|toggleSelectAllVisible|_pruneSelection)\s*\(/m;
-  const bad = walk(join(ROOT, 'public/js'), '.js')
+  const bad = walk(JS_DIR, '.js')
     .filter(f => rel(f) !== 'public/js/selection-bar.js')
     .filter(f => re.test(readFileSync(f, 'utf8')))
     .map(rel);
@@ -50,7 +37,7 @@ test('Auswahl-Methoden nur aus selection-bar.js', () => {
 });
 
 test('jede .selection-bar ist Toolbar mit Namen und zaehlt ueber selectionCount()', () => {
-  const files = [...walk(join(ROOT, 'public/partials'), '.html'), join(ROOT, 'public/index.html')];
+  const files = htmlFiles();
   let seen = 0;
   const bad = [];
   for (const f of files) {

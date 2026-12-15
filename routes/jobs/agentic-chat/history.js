@@ -4,7 +4,7 @@
 // Prosa-Abschluss.
 
 const { buildChatMessageHistory } = require('../shared');
-const { formatCitationNote, formatSourceNote, stripHistoryNote } = require('../../../lib/chat-history-note');
+const { formatCitationNote, formatSourceNote, formatConsultedNote, stripHistoryNote } = require('../../../lib/chat-history-note');
 
 // Modell-Drift: schreibt Prosa-Antwort und hängt am Ende ```json\n{}\n``` als
 // Compliance-Theater an. extractBalancedJson greift dann das leere {} → antwort
@@ -62,12 +62,15 @@ function _stripResearchCites(text) {
 // sie sich stützte — und sucht sie neu. Gedeckelt, der Verlauf soll nicht wachsen.
 // Format und Zweck: lib/chat-history-note.js.
 // Recherche-Antworten: statt Buch-Belegen die geprüften Quellen (answer_sources).
+// Antwort ohne gültige Belege (Prosa-Abschluss, Plot-/Ideen-Chat): die Abschnitte,
+// die ihre Werkzeuge gelesen/gefunden haben (formatConsultedNote) — sonst sucht die
+// Folgefrage die page_ids neu.
 function _citationNote(row) {
   if (row.role !== 'assistant') return '';
   const ci = _ciOf(row);
   if (!ci) return '';
   if (ci.mode === 'research') return formatSourceNote(ci.answer_sources);
-  return formatCitationNote(ci.citations);
+  return formatCitationNote(ci.citations) || formatConsultedNote(ci.tool_calls);
 }
 
 // Rolling-Window: erste user+assistant-Runde als Kontext-Anker + höchstens

@@ -4,25 +4,7 @@
 // ein drittes Kind darf nicht allein in der Mitte landen.
 
 const { test, expect } = require('@playwright/test');
-
-const card = (page) => page.locator('.card--bookeditor');
-
-async function openBookEditor(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 },
-  );
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 },
-  );
-  await page.evaluate(() => window.__app.toggleBookEditorCard());
-  await expect(card(page).locator('.book-editor-page-body').first()).toBeVisible({ timeout: 15000 });
-}
+const { card, openBookEditor } = require('./_helpers/book-editor');
 
 test('Ideen-Zähler sitzt neben dem Namen, Status rechts', async ({ page }) => {
   await openBookEditor(page);

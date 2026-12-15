@@ -18,6 +18,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 const sharp = require('sharp');
 const { bootstrap, waitForJob } = require('./_helpers/setup');
 const { makeMock } = require('./_helpers/mock-hubspot');
+const { seedHubspotBlog } = require('./_helpers/blog-fixture');
 
 const IMG_HOST = 'https://cdn.hubspotusercontent-eu1.net';
 const IMG_URL = `${IMG_HOST}/hubfs/4242/Bilder/team.png`;
@@ -56,12 +57,6 @@ test.beforeEach(() => {
 });
 test.afterEach(() => { restoreImageFetch(); mock.restore(); });
 
-function seedBlogBook(bookId) {
-  ctx.dbSeed.setBook({ books: [{ id: bookId, name: `Img-Book-${bookId}` }], chapters: [], pages: [], pageBodies: {} });
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: '', erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0, daily_goal_chars: 1500 });
-  hubspot.upsertConnection({ bookId, token: 'pat-x', blogId: '555', authorId: '111' });
-}
-
 async function runJob(type, bookId, run, ...args) {
   const jobId = ctx.shared.createJob(type, bookId, 'tester@test.dev', `job.label.${type}`);
   ctx.shared.enqueueJob(jobId, () => run(jobId, bookId, 'tester@test.dev', ...args));
@@ -84,7 +79,7 @@ function pageHtml(pageId) {
 
 test('Import spiegelt Bilder als Abschnittsbild; Re-Push setzt die Original-Adresse ein, ohne Upload', async () => {
   const BOOK = 91;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   mock.state.posts = [post('2001', `<p>Text</p><p><img src="${IMG_URL}?width=600&amp;name=team.png" alt="Team"></p>`)];
   const job = await importJob(BOOK);
   assert.equal(job.status, 'done', job.error || '');
@@ -109,7 +104,7 @@ test('Import spiegelt Bilder als Abschnittsbild; Re-Push setzt die Original-Adre
 
 test('Push-Sperre: CTA/Formular/Modul im Entwurf → HUBSPOT_UNSUPPORTED_BLOCKS, kein PATCH', async () => {
   const BOOK = 92;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   mock.state.posts = [
     // CTA mitten im Text — am Ende bliebe er beim Push stehen und sperrte nicht.
     post('2101', '<p>Mit CTA</p><span class="hs-cta-wrapper"><a href="https://x.test">Jetzt</a></span><p>Nachsatz</p>'),
@@ -136,7 +131,7 @@ test('Push-Sperre: CTA/Formular/Modul im Entwurf → HUBSPOT_UNSUPPORTED_BLOCKS,
 
 test('Vor dem Bild-Spiegel importiert: fehlendes Bild sperrt; Nachzug holt es, bearbeitete bleiben gesperrt', async () => {
   const BOOK = 93;
-  seedBlogBook(BOOK);
+  seedHubspotBlog(BOOK);
   const conn = hubspot.getConnection(BOOK);
   const contentStore = require('../../lib/content-store');
   // Zwei „alte" Importe: Abschnitt ohne Bild, Entwurf mit Bild.

@@ -4,9 +4,7 @@
 
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { makeTmpDir } from './tmp-dir.js';
+import { freshTmpDb } from './tmp-db.js';
 
 const require_ = createRequire(import.meta.url);
 
@@ -35,20 +33,13 @@ export function sse(res, events) {
 
 /** Frische DB + Settings mit dem Fake-Host; `settings` setzt weitere App-Settings. */
 export function bootstrap(host, settings = {}) {
-  const dir = makeTmpDir('oai-fake-');
-  process.env.DB_PATH = join(dir, 'test.db');
-  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
-  for (const key of Object.keys(require_.cache)) {
-    if (key.includes('/db/') || key.includes('/lib/')) delete require_.cache[key];
-  }
-  require_('../../../db/connection');
-  require_('../../../db/migrations').runMigrations();
+  const { teardown } = freshTmpDb('oai-fake');
   const appSettings = require_('../../../lib/app-settings');
   appSettings.set('ai.openai-compat.host', host, 'test@example.com');
   appSettings.set('ai.openai-compat.retry_max', 1, 'test@example.com');
   for (const [k, v] of Object.entries(settings)) appSettings.set(k, v, 'test@example.com');
   return {
     ai: require_('../../../lib/ai'),
-    teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },
+    teardown,
   };
 }

@@ -1,11 +1,14 @@
 'use strict';
 // Finetune-Export, Ereignisse im Autor-Chat: Datumswahl trotz Zitat-Labels,
 // Buchstelle aus dem verknüpften Abschnitt, Szenen-Verknüpfung, keine Antwort
-// unter der pushQA-Mindestlänge, Abschnitt-Suche nicht im Leser-Modell.
+// unter der pushQA-Mindestlänge, Abschnitt-Suche nicht im Leser-Modell;
+// Orte im Ausland mit weniger als zwei Szenen sind nur erwähnt, Ortsnamen in
+// Titeln und wörtlicher Rede zählen in der Buchstelle nicht.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { eventWhen, eventExcerpt } = require('../../routes/jobs/finetune-export/samples/author-chat/event-data');
+const { eventWhen, eventExcerpt, withoutQuotes } = require('../../routes/jobs/finetune-export/samples/author-chat/event-data');
+const { mentionOnly } = require('../../routes/jobs/finetune-export/samples/author-chat/locations');
 const { buildEventLinkSamples } = require('../../routes/jobs/finetune-export/samples/author-chat/event-links');
 
 test('eventWhen: «unbekannt» und Zitat-Labels sind keine Zeitangabe', () => {
@@ -70,4 +73,18 @@ test('Ereignis-Verknüpfungen: Buchstelle mit sourceKey, Szene, Strang, Tag, Tod
   assert.equal(kind('evtSec').length, 0, 'keine Abschnitt-Suche');
   // pushQA verwirft Antworten unter 20 Zeichen — kurze Fakten stehen als Satz.
   for (const s of out) assert.ok(s.a.trim().length >= 20, `${s.id}: «${s.a}»`);
+});
+
+test('Schauplatz: Ort im Ausland mit < 2 Szenen ist nur erwähnt', () => {
+  const ctx = { homeLand: 'ch', scenesByLocPk: new Map([[1, [1, 2]], [2, [3]]]) };
+  assert.equal(mentionOnly(ctx, { pk: 2, land: 'us' }), true, 'Columbine: Ausland, eine Szene');
+  assert.equal(mentionOnly(ctx, { pk: 9, land: 'eg' }), true, 'Ägypten: keine Szene');
+  assert.equal(mentionOnly(ctx, { pk: 1, land: 'us' }), false, 'zwei Szenen: Schauplatz');
+  assert.equal(mentionOnly(ctx, { pk: 9, land: 'ch' }), false, 'im Schauplatz-Land');
+  assert.equal(mentionOnly({ homeLand: '', scenesByLocPk: new Map() }, { pk: 9, land: 'us' }), false, 'ohne Schauplatz-Land nichts unterdrücken');
+  // Ortsnamen in Titeln und wörtlicher Rede zählen in der Buchstelle nicht.
+  const t = withoutQuotes('Beim Song «Big In Japan» packte Robert das Benzin aus. «Woher kommst du?» «Aus Olten.» Im Kantiwald brannte es.');
+  assert.doesNotMatch(t, /Japan|Olten/);
+  assert.match(t, /Kantiwald/);
+  assert.doesNotMatch(withoutQuotes('«Er sagte ‹Ascona› und ging.» Danach Ruhe.'), /Ascona/, 'verschachtelt');
 });

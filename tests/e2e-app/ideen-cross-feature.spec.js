@@ -11,17 +11,10 @@
 //   3. Figuren-Werkstatt: eine Idee an der Werkstatt-Figur erscheint in der Titelzeile.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, postJson } = require('./_helpers/app');
 
 const IDEE_STRANG = 'Strang-Pendenz: Wendepunkt fehlt';
 const IDEE_FIGUR = 'Figur-Pendenz: Bogen klären';
-
-async function postJson(page, url, body) {
-  return page.evaluate(async ({ u, b }) => {
-    const res = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    return res.json();
-  }, { u: url, b: body });
-}
 
 test('Ideen erscheinen in Buchübersicht, Strang-Kopf und Werkstatt-Figur', async ({ page }) => {
   await bootApp(page);

@@ -21,23 +21,8 @@
 // arbeitet auf einer eigenen Seite — die Smoke-DB lebt ueber den ganzen Lauf.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, reboot, selectSeededBook } = require('./_helpers/app');
-
-const EDIT_SEL = '#editor-card .page-content-view--editing';
-
-async function boot(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-}
-
-async function openPageInEdit(page, pageIdx) {
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
+const { reboot, selectSeededBook, bootSeededBook, serverHtml } = require('./_helpers/app');
+const { openPageInEdit } = require('./_helpers/notebook');
 
 async function appendAndSave(page, html) {
   await page.evaluate((h) => {
@@ -50,14 +35,6 @@ async function appendAndSave(page, html) {
   }, html);
   await page.evaluate(async () => { await window.__app.saveEdit(); });
   await page.waitForFunction(() => window.__app.editMode === false, null, { timeout: 15000 });
-}
-
-async function serverHtml(page) {
-  return page.evaluate(async () => {
-    const id = window.__app.currentPage.id;
-    const r = await fetch(`/content/pages/${id}`, { headers: { Accept: 'application/json' } });
-    return (await r.json()).html || '';
-  });
 }
 
 async function targets(page) {
@@ -94,7 +71,7 @@ async function appendParagraphAndFocus(page, id, text) {
 }
 
 test('Verweis ueberlebt Speichern und Wieder-Oeffnen, ohne Editor-Attribut zu persistieren', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const { chapters } = await targets(page);
   expect(chapters.length).toBeGreaterThan(0);
   const chId = chapters[0].target;
@@ -137,7 +114,7 @@ test('Verweis ueberlebt Speichern und Wieder-Oeffnen, ohne Editor-Attribut zu pe
 });
 
 test('Index folgt dem Save (Full-Replace)', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const { chapters } = await targets(page);
   const chId = chapters[0].target;
 
@@ -166,7 +143,7 @@ test('Index folgt dem Save (Full-Replace)', async ({ page }) => {
 });
 
 test('Ziel-Picker fuegt einen Verweis am Caret ein', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 2);
   await appendParagraphAndFocus(page, 'xref-picker-target', 'Ein Satz');
 
@@ -209,7 +186,7 @@ test('Paste behaelt den Verweis und wirft fremde Span-Huellen weg', async ({ pag
   // Chromium es durchreicht. Der Paste-Pfad bekommt in Firefox also gar keine
   // Daten — die Invariante bleibt durch den Chromium-Lauf abgedeckt.
   test.skip(browserName === 'firefox', 'ClipboardEvent traegt in Gecko kein synthetisches DataTransfer');
-  await boot(page);
+  await bootSeededBook(page);
   const { chapters } = await targets(page);
   const chId = chapters[0].target;
 
@@ -248,7 +225,7 @@ test('Paste behaelt den Verweis und wirft fremde Span-Huellen weg', async ({ pag
 });
 
 test('Abbildung wird als Ziel indiziert und im Picker angeboten', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 4);
 
   // `data-bid` vergibt der Server am Schreib-Chokepoint (ensureBlockIds) — die
@@ -279,7 +256,7 @@ test('Abbildung wird als Ziel indiziert und im Picker angeboten', async ({ page 
 });
 
 test('Verweis erscheint in der Leseansicht', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const { chapters } = await targets(page);
   const chId = chapters[0].target;
 

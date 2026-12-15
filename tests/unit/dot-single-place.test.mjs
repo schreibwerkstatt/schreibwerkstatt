@@ -10,44 +10,28 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { assertLookOnlyIn, assertNoStale, cssSources } from './_helpers/scan.mjs';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (f) => relative(ROOT, f);
+const OWNER_CSS = 'public/css/components/dot.css';
+// Share-Reader (eigene Tokenwelt) und die Token-Definitionen.
+const EXCLUDE = [/\/share\/|share\.css|tokens/];
 
 const ALLOW = {
   'plot-tension-dot': 'Datenpunkt auf der Spannungskurve der Plot-Werkstatt (Diagramm, Hit-Fläche via ::before)',
 };
 
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.css')) out.push(full);
-  }
-  return out;
-}
+const dotClasses = (sel) => [...sel.matchAll(/\.([\w-]+-dot)(?![\w-]*[a-z]-)\b/g)].map((x) => x[1]);
 
 test('Farbpunkte nur aus dot.css geformt', () => {
-  const bad = [];
-  for (const f of walk(join(ROOT, 'public/css'))) {
-    const r = rel(f);
-    if (r === 'public/css/components/dot.css' || /\/share\/|share\.css|tokens/.test(r)) continue;
-    const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
-      const sel = m[1].trim();
-      const dots = [...sel.matchAll(/\.([\w-]+-dot)(?![\w-]*[a-z]-)\b/g)].map((x) => x[1]).filter((c) => !ALLOW[c]);
-      if (!dots.length) continue;
-      if (/(?:^|;|\s)(?:width|height|border-radius|background)\s*:/.test(m[2])) bad.push(`${r}: ${sel.replace(/\s+/g, ' ')}`);
-    }
-  }
-  assert.deepEqual(bad, [],
-    'eigener Farbpunkt — `.dot` (+ --sm/--lg/--outline/--empty) setzen, die Feature-Klasse traegt nur --dot-color:\n' + bad.join('\n'));
+  assertLookOnlyIn({
+    target: (sel) => dotClasses(sel).some((c) => !ALLOW[c]),
+    props: /^(width|height|border-radius|background)$/,
+    scope: 'any', owners: [OWNER_CSS], exclude: EXCLUDE,
+    message: 'eigener Farbpunkt — `.dot` (+ --sm/--lg/--outline/--empty) setzen, die Feature-Klasse traegt nur --dot-color:',
+  });
 });
 
 test('Allowlist ist nicht verwaist', () => {
-  const css = walk(join(ROOT, 'public/css')).map((f) => readFileSync(f, 'utf8')).join('\n');
-  const stale = Object.keys(ALLOW).filter((c) => !css.includes(`.${c}`));
-  assert.deepEqual(stale, []);
+  const css = cssSources().map((s) => s.raw).join('\n');
+  assertNoStale(ALLOW, (c) => css.includes(`.${c}`));
 });

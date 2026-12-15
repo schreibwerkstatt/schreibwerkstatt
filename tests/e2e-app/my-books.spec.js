@@ -8,7 +8,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, ensureSecondBook } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -25,28 +25,6 @@ async function openShelf(page) {
 // Buchwahl) brauchen zwei Zeilen. Wird am Ende der Spec wieder geloescht, damit
 // die geteilte smoke.db fuer die uebrigen Specs unveraendert bleibt.
 const TEMP_BOOK = 'zz-Regal-Testbuch';
-
-async function ensureSecondBook(page) {
-  const id = await page.evaluate(async (name) => {
-    const existing = window.Alpine.store('nav').books.find(b => b.name === name);
-    if (existing) return existing.id;
-    const r = await fetch('/content/books', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ name }),
-    });
-    if (!r.ok) throw new Error('Buch anlegen fehlgeschlagen: HTTP ' + r.status);
-    return (await r.json()).id;
-  }, TEMP_BOOK);
-  await page.evaluate(() => window.__app.loadBooks({ fresh: true, skipPages: true }));
-  await page.waitForFunction(
-    (name) => (window.Alpine.store('nav').books || []).some(b => b.name === name),
-    TEMP_BOOK,
-    { timeout: 20000 },
-  );
-  return id;
-}
 
 async function removeSecondBook(page) {
   await page.evaluate(async (name) => {
@@ -92,7 +70,7 @@ test('Anheften ueberlebt den Reload und sortiert die Zeile nach oben', async ({ 
   const guard = attachConsoleGuard(page);
   await bootApp(page);
   await selectSeededBook(page);
-  await ensureSecondBook(page);
+  await ensureSecondBook(page, TEMP_BOOK);
   await resetShelf(page);
   await openShelf(page);
 
@@ -125,7 +103,7 @@ test('Archivieren nimmt das Buch aus Reiter „In Arbeit" und aus der Buchwahl',
   const guard = attachConsoleGuard(page);
   await bootApp(page);
   await selectSeededBook(page);
-  await ensureSecondBook(page);
+  await ensureSecondBook(page, TEMP_BOOK);
   await resetShelf(page);
   await openShelf(page);
 

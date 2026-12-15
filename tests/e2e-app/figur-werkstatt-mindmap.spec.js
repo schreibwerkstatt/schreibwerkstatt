@@ -5,7 +5,7 @@
 // von jsMind gegen das Theme-Token und die Kopplung Namensfeld ↔ Wurzel-Knoten
 // ueber den echten Alpine-Scope. Der Smoke oeffnet die Karte nur leer.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, deleteDraftFigure } = require('./_helpers/app');
 
 const CARD = '.card--werkstatt';
 const RUN = String(Date.now()).slice(-6);
@@ -26,10 +26,6 @@ async function openWerkstattWithDraft(page, name) {
   await page.evaluate((id) => window.dispatchEvent(new CustomEvent('figur-werkstatt:select', { detail: { draftId: id } })), draft.id);
   await expect(page.locator(`${CARD} jmnode.root`)).toHaveText(name);
   return draft;
-}
-
-async function deleteDraft(page, id) {
-  await page.evaluate((id) => fetch(`/draft-figures/${id}`, { method: 'DELETE' }), id);
 }
 
 test('Vendor-CSS laedt mit der Werkstatt und steht vor dem App-CSS', async ({ page }) => {
@@ -54,7 +50,7 @@ test('Vendor-CSS laedt mit der Werkstatt und steht vor dem App-CSS', async ({ pa
     ]);
     expect(bg).toBe(primary);
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -75,7 +71,7 @@ test('Linienfarbe folgt dem Theme-Wechsel', async ({ page }) => {
     expect(token, 'Theme-Token muss sich ueberhaupt unterscheiden').not.toBe(before);
     await expect.poll(strokeNow).toBe(token);
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -113,7 +109,7 @@ test('Namensfeld und Wurzel-Knoten bleiben gekoppelt, der Server haelt es fest',
     }).then(r => r.json()), draft.id);
     expect(d2.mindmap.data.topic).toBe('Nur-Name');
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -153,7 +149,7 @@ test('Long-Press auf einen Knoten oeffnet das Knoten-Menue', async ({ browser })
       await expect(menu).toBeVisible();
       expect(await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--werkstatt')).actionMenuTarget)).toBe('root');
     } finally {
-      await deleteDraft(page, draft.id);
+      await deleteDraftFigure(page, draft.id);
     }
   } finally {
     await ctx.close();
@@ -189,7 +185,7 @@ test('Vollbild zeigt nur die Mindmap, Knoten-Menue bleibt sichtbar', async ({ pa
     await page.evaluate(() => document.exitFullscreen());
     await expect(page.locator(`${CARD} .werkstatt-mindmap-controls button[aria-pressed]`)).toHaveAttribute('aria-pressed', 'false');
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -230,7 +226,7 @@ test('Knoten waechst beim Bearbeiten mit, Nachbarn ruecken mit', async ({ page }
     await expect(page.locator(`${CARD} jmnode.is-editing`)).toHaveCount(0);
     await expect(page.locator(`${CARD} jmnode`, { hasText: 'Eine deutlich längere Beschriftung' })).toHaveCount(1);
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -272,7 +268,7 @@ test('Startansicht: Ebene 2 offen, tiefer eingeklappt; Aufklappen-Knopf zeigt al
     }, CARD);
     expect(inside).toBe(true);
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -313,6 +309,6 @@ test('Knoten per Ziehen umhaengen, Rueckgaengig stellt zurueck', async ({ page }
     await page.locator(`${CARD} .werkstatt-mindmap-controls button`, { has: page.locator('use[href$="#undo"]') }).click();
     await expect.poll(() => parentOf('aussehen')).toBe('steckbrief');
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });

@@ -9,31 +9,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { cssSources, lineOf } from './_helpers/scan.mjs';
 
-const ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(ROOT, 'public', 'css');
 // share/ hat ein eigenes Token-Universum (--share-*) mit eigener Theme-Aufloesung.
-const EXCLUDED = ['css/tokens/', 'css/share/', 'css/share.css'];
+const EXCLUDED = ['public/css/tokens/', 'public/css/share/', 'public/css/share.css'];
 
-function walk(dir, out = []) {
-  for (const e of readdirSync(dir)) {
-    if (e === 'vendor') continue;
-    const f = join(dir, e);
-    if (statSync(f).isDirectory()) walk(f, out);
-    else if (e.endsWith('.css')) out.push(f);
-  }
-  return out;
-}
-
-function files() {
-  return walk(CSS_DIR)
-    .map((f) => [relative(join(ROOT, 'public'), f).split('\\').join('/'), f])
-    .filter(([r]) => !EXCLUDED.some((e) => r.startsWith(e)))
-    .map(([r, f]) => [r, readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))]);
-}
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
+const files = () => cssSources({ exclude: EXCLUDED }).map((s) => [s.rel, s.text]);
 
 test('kein [data-theme]-Selektor ausserhalb von tokens/ und share/', () => {
   const hits = [];

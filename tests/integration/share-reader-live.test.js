@@ -11,7 +11,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const path = require('node:path');
 
 const tmp = path.join('/tmp', `share-reader-live-${process.pid}-${Date.now()}.db`);
@@ -24,8 +23,9 @@ const appUsers = require('../../db/app-users');
 const sl = require('../../db/share-links');
 const contentStore = require('../../lib/content-store');
 
-const express = require('express');
 const shareRouter = require('../../routes/share');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const OWNER = 'autor@live.test';
 const BOOK_ID = 7001;
@@ -36,10 +36,8 @@ const PAGE_B = 7202;
 function seed() {
   const now = new Date().toISOString();
   if (!appUsers.getUser(OWNER)) appUsers.createUser({ email: OWNER, displayName: 'Autor Anna' });
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
-    .run(BOOK_ID, 'Live-Buch', now, now);
   // Share-Links leben nur, solange ihr Ersteller die Buchrolle hat (isExpired).
-  require('../../db/book-access').grantAccess(BOOK_ID, OWNER, 'owner', OWNER);
+  seedBook({ id: BOOK_ID, name: 'Live-Buch', user: OWNER, role: 'owner', now });
   db.prepare(`INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at)
               VALUES (?, ?, ?, 0, ?)`).run(CHAPTER_ID, BOOK_ID, 'Kapitel Eins', now);
   db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at, body_html)
@@ -50,56 +48,43 @@ function seed() {
     .run(PAGE_B, BOOK_ID, 'Seite B', CHAPTER_ID, now, '<p>URSPRUNG_BETA</p>');
 }
 
-let server, baseUrl;
+let srv;
 test.before(async () => {
   seed();
-  const app = express();
-  app.use('/share', shareRouter);
-  await new Promise((res) => { server = app.listen(0, res); });
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  srv = await startApp({ mount: (app) => { app.use('/share', shareRouter); } });
 });
-test.after(() => { server?.close(); });
-
-function get(pathname) {
-  return new Promise((resolve, reject) => {
-    http.get(baseUrl + pathname, (r) => {
-      let body = '';
-      r.on('data', (c) => (body += c));
-      r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body }));
-    }).on('error', reject);
-  });
-}
+test.after(() => srv.close());
 
 test('Page-Share: Edit der Seite ist nach erneutem GET sofort sichtbar', async () => {
   const link = sl.createShareLink({ kind: 'page', pageId: PAGE_A, bookId: BOOK_ID, ownerEmail: OWNER });
 
-  const before = await get(`/share/${link.token}`);
+  const before = await srv.api('GET', `/share/${link.token}`);
   assert.equal(before.status, 200);
-  assert.match(before.body, /URSPRUNG_ALPHA/, 'Ausgangstext muss im ersten Render stehen');
-  assert.equal(before.headers['cache-control'], 'no-store', 'Reader-Response muss no-store sein');
+  assert.match(before.text, /URSPRUNG_ALPHA/, 'Ausgangstext muss im ersten Render stehen');
+  assert.equal(before.headers.get('cache-control'), 'no-store', 'Reader-Response muss no-store sein');
 
   // Autor editiert die Seite (kanonischer Schreibpfad ueber die Content-Store-Facade).
   await contentStore.savePage(PAGE_A, { html: '<p>EDITIERT_ALPHA</p>' }, { session: { user: { email: OWNER } } });
 
-  const after = await get(`/share/${link.token}`);
+  const after = await srv.api('GET', `/share/${link.token}`);
   assert.equal(after.status, 200);
-  assert.match(after.body, /EDITIERT_ALPHA/, 'Reload MUSS den editierten Text zeigen (live, kein Snapshot)');
-  assert.doesNotMatch(after.body, /URSPRUNG_ALPHA/, 'Alter Text darf nicht mehr erscheinen');
+  assert.match(after.text, /EDITIERT_ALPHA/, 'Reload MUSS den editierten Text zeigen (live, kein Snapshot)');
+  assert.doesNotMatch(after.text, /URSPRUNG_ALPHA/, 'Alter Text darf nicht mehr erscheinen');
 });
 
 test('Buch-Share: Edit einer enthaltenen Seite ist nach erneutem GET sichtbar', async () => {
   const link = sl.createShareLink({ kind: 'book', bookId: BOOK_ID, ownerEmail: OWNER, showToc: true });
 
-  const before = await get(`/share/${link.token}`);
+  const before = await srv.api('GET', `/share/${link.token}`);
   assert.equal(before.status, 200);
-  assert.match(before.body, /URSPRUNG_BETA/, 'Ausgangstext der Seite B muss im Buch-Stream stehen');
+  assert.match(before.text, /URSPRUNG_BETA/, 'Ausgangstext der Seite B muss im Buch-Stream stehen');
 
   await contentStore.savePage(PAGE_B, { html: '<p>EDITIERT_BETA</p>' }, { session: { user: { email: OWNER } } });
 
-  const after = await get(`/share/${link.token}`);
+  const after = await srv.api('GET', `/share/${link.token}`);
   assert.equal(after.status, 200);
-  assert.match(after.body, /EDITIERT_BETA/, 'Reload des Buch-Shares MUSS die Seiten-Edit zeigen');
-  assert.doesNotMatch(after.body, /URSPRUNG_BETA/, 'Alter Seitentext darf nicht mehr erscheinen');
+  assert.match(after.text, /EDITIERT_BETA/, 'Reload des Buch-Shares MUSS die Seiten-Edit zeigen');
+  assert.doesNotMatch(after.text, /URSPRUNG_BETA/, 'Alter Seitentext darf nicht mehr erscheinen');
 });
 
 // ── Aktive Inhalte erreichen die oeffentliche View nicht ─────────────────────
@@ -121,13 +106,13 @@ test('Share-Reader: Alt-Bestand mit aktivem Markup wird beim Ausliefern entschae
       + '<p><a href="javascript:window.__pwn=3">Link</a></p>');
 
   const link = sl.createShareLink({ kind: 'page', pageId: PAGE_LEGACY, bookId: BOOK_ID, ownerEmail: OWNER });
-  const r = await get(`/share/${link.token}`);
+  const r = await srv.api('GET', `/share/${link.token}`);
   assert.equal(r.status, 200);
-  assert.match(r.body, /SICHTBARER_TEXT/, 'der Text selbst muss erhalten bleiben');
-  assert.match(r.body, /Klick/, 'Absatz bleibt, nur der Handler faellt');
-  assert.doesNotMatch(r.body, /window\.__pwn/, 'kein ausfuehrbares Fragment in der Antwort');
-  assert.doesNotMatch(r.body, /onclick/, 'kein Event-Handler-Attribut in der Antwort');
-  assert.doesNotMatch(r.body, /javascript:/, 'keine Script-URL in der Antwort');
+  assert.match(r.text, /SICHTBARER_TEXT/, 'der Text selbst muss erhalten bleiben');
+  assert.match(r.text, /Klick/, 'Absatz bleibt, nur der Handler faellt');
+  assert.doesNotMatch(r.text, /window\.__pwn/, 'kein ausfuehrbares Fragment in der Antwort');
+  assert.doesNotMatch(r.text, /onclick/, 'kein Event-Handler-Attribut in der Antwort');
+  assert.doesNotMatch(r.text, /javascript:/, 'keine Script-URL in der Antwort');
 });
 
 // ── Kapitel-Share = ganzer Teilbaum ──────────────────────────────────────────
@@ -142,9 +127,9 @@ test('Kapitel-Share: Teil ohne eigenen Abschnitt zeigt Unterkapitel samt Text', 
   db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at, body_html)
               VALUES (7204, ?, 'Tiefe Seite', 7103, 0, ?, '<p>TEXT_IM_UNTERKAPITEL</p>')`).run(BOOK_ID, now);
   const link = sl.createShareLink({ kind: 'chapter', chapterId: 7102, bookId: BOOK_ID, ownerEmail: OWNER, showToc: true });
-  const res = await get(`/share/${link.token}`);
+  const res = await srv.api('GET', `/share/${link.token}`);
   assert.equal(res.status, 200);
-  assert.match(res.body, /TEXT_IM_UNTERKAPITEL/, 'Text des Unterkapitels gehoert zum Kapitel-Share');
-  assert.match(res.body, /class="ms-chapter">Unterkapitel Drei</, 'Unterkapitel traegt seine Ueberschrift (oberste Ebene des Shares)');
-  assert.doesNotMatch(res.body, /URSPRUNG_ALPHA|EDITIERT_ALPHA/, 'fremdes Kapitel bleibt draussen');
+  assert.match(res.text, /TEXT_IM_UNTERKAPITEL/, 'Text des Unterkapitels gehoert zum Kapitel-Share');
+  assert.match(res.text, /class="ms-chapter">Unterkapitel Drei</, 'Unterkapitel traegt seine Ueberschrift (oberste Ebene des Shares)');
+  assert.doesNotMatch(res.text, /URSPRUNG_ALPHA|EDITIERT_ALPHA/, 'fremdes Kapitel bleibt draussen');
 });

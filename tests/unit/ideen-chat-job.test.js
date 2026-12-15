@@ -20,6 +20,7 @@ const appSettings = require('../../lib/app-settings');
 const ai = require('../../lib/ai');
 const { createJob, jobs } = require('../../routes/jobs/shared');
 const { runIdeenChatJob, runIdeenChatJobDispatch } = require('../../routes/jobs/ideen-chat');
+const { proposalChatJobContract } = require('./_helpers/proposal-chat-contract');
 
 const USER = 'ideenjob@example.com';
 const BOOK = 81201;
@@ -46,121 +47,43 @@ const res = (over) => ({
 });
 const statusOf = (id) => db.prepare('SELECT status FROM ideen WHERE id = ?').get(id).status;
 
-test('Erledigt-Vorschlag mit Beleg landet in context_info.proposals, Idee unverändert', async () => {
-  const calls = [];
-  ai.callAIWithTools = async (messages, system, tools) => {
-    calls.push({ system, messages: [...messages], tools: tools.map(t => t.name) });
-    if (calls.length === 1) {
-      return res({
-        stopReason: 'tool_use',
-        toolUses: [{ id: 't1', name: 'propose_idee', input: {
-          idee_id: idee, status: 'erledigt', beleg: 'Sie schliesst die Tür ab.', beleg_page_id: PAGE, begruendung: 'steht im Text',
-        } }],
-        rawContentBlocks: [{ type: 'tool_use', id: 't1', name: 'propose_idee', input: {} }],
-      });
-    }
-    return res({ stopReason: 'tool_use', toolUses: [{ id: 't2', name: 'final_answer', input: { antwort: 'Eine Pendenz ist erledigt.' } }] });
-  };
-  const sid = newSession();
-  const jobId = createJob('ideen-chat', BOOK, USER, 'x');
-  await runIdeenChatJob(jobId, sid, 1, 'Erledigt?', USER);
-  const j = jobs.get(jobId);
-  assert.equal(j.status, 'done', `Job nicht done: ${j.error}`);
-  assert.equal(j.result.proposals, 1);
-
-  // System-Prompt = nur der stabile Block; Board/Ideen stehen als Vorspann in der
-  // aktuellen User-Nachricht (Cache-Präfix: Werkzeuge + System + Verlauf).
-  const sysOnly = calls[0].system.map(b => b.text).join('\n');
-  const lastUser = calls[0].messages.at(-1);
-  const sysText = lastUser.content.map(b => b.text).join('');
-  assert.equal(calls[0].system.length, 1, 'nur der stabile Block im System-Prompt');
-  assert.doesNotMatch(sysOnly, /=== FRAGE ===/);
-  assert.match(sysText, /=== FRAGE ===/);
-  assert.match(sysText, new RegExp(`\\[#${idee}\\] \\(offen\\) · «Tür abschliessen lassen»`));
-  assert.match(sysText, new RegExp(`\\[#${bookIdee}\\]`));
-  assert.match(sysText, new RegExp(`Abschnitt \\[page#${PAGE}\\] «Szene eins»`));
-  assert.match(sysText, /AKTIVE STUFEN DIESES BUCHES/);
-  assert.ok(calls[0].tools.includes('get_pages'));
-  assert.ok(calls[0].tools.includes('propose_idee_link'));
-  assert.ok(!calls[0].tools.includes('list_ideen'), 'Ideen stehen im Prompt, kein Werkzeug dafür');
-  assert.ok(!calls[0].tools.includes('generate_image'));
-  // Doppelungen sind eine Pendenz-Quelle des Ideen-Chats, aber nur mit Redundanz-Lauf:
-  // ohne Daten im Buch wird das Werkzeug nicht angeboten (chat-tools AVAILABILITY).
-  assert.ok(!calls[0].tools.includes('list_redundancies'), 'ohne Redundanz-Lauf nicht angeboten');
-
-  const msg = db.prepare('SELECT content, context_info FROM chat_messages WHERE id = ?').get(j.result.assistant_message_id);
-  const ci = JSON.parse(msg.context_info);
-  assert.equal(msg.content, 'Eine Pendenz ist erledigt.');
-  assert.equal(ci.mode, 'ideen');
-  assert.equal(ci.proposals[0].type, 'idee_update');
-  assert.equal(ci.proposals[0].beleg.page_id, PAGE);
-  assert.equal(statusOf(idee), 'offen', 'Vorschlag schreibt nicht');
-});
-
-test('Nur Vorschläge, leere Antwort → eigener Hinweis-Marker', async () => {
-  ai.callAIWithTools = async () => res({
-    stopReason: 'tool_use',
-    toolUses: [
-      { id: 'p', name: 'propose_idee', input: { idee_id: bookIdee, chapter_id: ch, begruendung: 'passt' } },
-      { id: 'f', name: 'final_answer', input: { antwort: '' } },
-    ],
-  });
-  const sid = newSession();
-  const jobId = createJob('ideen-chat', BOOK, USER, 'x');
-  await runIdeenChatJob(jobId, sid, 1, 'Orte?', USER);
-  const j = jobs.get(jobId);
-  assert.equal(j.status, 'done', `Job nicht done: ${j.error}`);
-  const msg = db.prepare('SELECT content FROM chat_messages WHERE id = ?').get(j.result.assistant_message_id);
-  assert.equal(msg.content, '__i18n:ideenBoard.chat.proposalsOnly__');
-});
-
-test('Klassischer Pfad (Ollama): JSON-Vorschläge durch dieselben Handler, ungültige fallen heraus', async () => {
-  appSettings.set('ai.provider', 'ollama');
-  let sawSchema = null;
-  ai.callAIWithTools = async () => { throw new Error('agentischer Pfad darf nicht laufen'); };
-  ai.callAIChat = async (messages, system, onProgress, max, signal, provider, schema) => {
-    sawSchema = schema;
-    return {
-      text: JSON.stringify({
-        antwort: 'Zwei Vorschläge.',
-        vorschlaege: [
-          { werkzeug: 'propose_idee', content: 'Klassisch neu', page_id: PAGE, begruendung: 'Lücke' },
-          { werkzeug: 'propose_idee', idee_id: idee, status: 'erledigt', beleg: 'erfunden', beleg_page_id: PAGE, begruendung: 'x' },
-        ],
-      }),
-      truncated: false, tokensIn: 50, tokensOut: 20, provider: 'ollama', model: 'llama3.2',
-    };
-  };
-  const sid = newSession();
-  const jobId = createJob('ideen-chat', BOOK, USER, 'x');
-  try {
-    await runIdeenChatJobDispatch(jobId, sid, 1, 'Ideen?', USER);
-  } finally {
-    appSettings.set('ai.provider', 'claude');
-  }
-  const j = jobs.get(jobId);
-  assert.equal(j.status, 'done', `Job nicht done: ${j.error}`);
-  assert.ok(sawSchema?.properties?.vorschlaege, 'Schema für Constrained Decoding übergeben');
-  const ci = JSON.parse(db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(j.result.assistant_message_id).context_info);
-  assert.equal(ci.mode, 'ideen-classic');
-  assert.equal(ci.proposals.length, 1);
-  assert.equal(ci.proposals[0].fields.content, 'Klassisch neu');
-  assert.equal(ci.rejected, 1, 'erfundener Beleg fällt heraus');
-});
-
-test('Endpunkt lehnt Werkzeuge zur Laufzeit ab → derselbe Job klassisch', async () => {
-  ai.callAIWithTools = async () => { const e = new Error('tools unsupported'); e.code = 'AI_TOOLS_UNSUPPORTED'; throw e; };
-  ai.callAIChat = async () => ({
-    text: JSON.stringify({ antwort: 'Klassisch beantwortet.', vorschlaege: [] }),
-    truncated: false, tokensIn: 5, tokensOut: 5, provider: 'claude', model: 'claude-sonnet-4-6',
-  });
-  const sid = newSession();
-  const jobId = createJob('ideen-chat', BOOK, USER, 'x');
-  await runIdeenChatJob(jobId, sid, 1, 'Frage?', USER);
-  const j = jobs.get(jobId);
-  assert.equal(j.status, 'done', `Job nicht done: ${j.error}`);
-  const msg = db.prepare('SELECT content FROM chat_messages WHERE id = ?').get(j.result.assistant_message_id);
-  assert.equal(msg.content, 'Klassisch beantwortet.');
+// Gemeinsamer Vertrag mit dem Plot-Chat (agentisch, Nur-Vorschläge, klassisch,
+// Laufzeit-Rückfall) — hier mit Ideen-Fixtures und Ideen-Erwartungen.
+proposalChatJobContract({
+  name: 'Ideen-Chat', jobType: 'ideen-chat', mode: 'ideen', i18nChat: 'ideenBoard.chat',
+  ai, appSettings, db, createJob, jobs, bookId: BOOK, user: USER, newSession, frage: 'Erledigt?',
+  run: runIdeenChatJob, dispatch: runIdeenChatJobDispatch,
+  agent: {
+    // Erledigt-Vorschlag mit Beleg aus dem Abschnittstext.
+    toolUse: { name: 'propose_idee', input: {
+      idee_id: idee, status: 'erledigt', beleg: 'Sie schliesst die Tür ab.', beleg_page_id: PAGE, begruendung: 'steht im Text',
+    } },
+    antwort: 'Eine Pendenz ist erledigt.',
+    type: 'idee_update',
+    snapshot: () => statusOf(idee),
+    assertUnchanged: (st) => assert.equal(statusOf(idee), st, 'Vorschlag schreibt nicht'),
+    checkPrompt: ({ preface, tools }) => {
+      assert.match(preface, new RegExp(`\\[#${idee}\\] \\(offen\\) · «Tür abschliessen lassen»`));
+      assert.match(preface, new RegExp(`\\[#${bookIdee}\\]`));
+      assert.match(preface, new RegExp(`Abschnitt \\[page#${PAGE}\\] «Szene eins»`));
+      assert.match(preface, /AKTIVE STUFEN DIESES BUCHES/);
+      assert.ok(tools.includes('get_pages'));
+      assert.ok(tools.includes('propose_idee_link'));
+      assert.ok(!tools.includes('list_ideen'), 'Ideen stehen im Prompt, kein Werkzeug dafür');
+      // Doppelungen sind eine Pendenz-Quelle des Ideen-Chats, aber nur mit Redundanz-Lauf:
+      // ohne Daten im Buch wird das Werkzeug nicht angeboten (chat-tools AVAILABILITY).
+      assert.ok(!tools.includes('list_redundancies'), 'ohne Redundanz-Lauf nicht angeboten');
+    },
+    checkProposal: (p) => assert.equal(p.beleg.page_id, PAGE),
+  },
+  proposalsOnly: { toolUse: { name: 'propose_idee', input: { idee_id: bookIdee, chapter_id: ch, begruendung: 'passt' } } },
+  classic: {
+    antwort: 'Zwei Vorschläge.',
+    valid: { werkzeug: 'propose_idee', content: 'Klassisch neu', page_id: PAGE, begruendung: 'Lücke' },
+    // Erfundener Beleg: steht nicht im Abschnitt.
+    invalid: { werkzeug: 'propose_idee', idee_id: idee, status: 'erledigt', beleg: 'erfunden', beleg_page_id: PAGE, begruendung: 'x' },
+    checkProposal: (p) => assert.equal(p.fields.content, 'Klassisch neu'),
+  },
 });
 
 test('Gekürzte Ideenliste → list_ideen nur in diesem Lauf angeboten, Vorspann nennt es', async () => {

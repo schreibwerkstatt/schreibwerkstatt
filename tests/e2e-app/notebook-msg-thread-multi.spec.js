@@ -7,19 +7,7 @@
 // Pipeline und Zeilenleiste hängen an der gebooteten Karte.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
-
-const EDIT_SEL = '#editor-card .page-content-view--editing';
-
-async function enterNotebookEdit(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-  await page.waitForTimeout(300);
-}
+const { enterNotebookEdit } = require('./_helpers/notebook');
 
 // Seed + Auswahl vom Anfang der Zeile `from` bis zum Ende der Zeile `to`
 // (kollabiert, wenn `to` fehlt: Caret am Ende von `from`).

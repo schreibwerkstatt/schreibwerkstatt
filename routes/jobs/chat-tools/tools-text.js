@@ -23,6 +23,18 @@ const {
   clampInt,
   zeitraumFilter,
 } = require('./shared');
+
+// Kein Treffer für eine Wortfolge (Literal mit mehreren Wörtern, Regex mit
+// Leerzeichen/Platzhaltern) sagt nur, dass DIESE Formulierung fehlt. Das Modell
+// las das als «kommt nicht vor» und antwortete falsch, obwohl der Gegenstand im
+// Text stand — anders formuliert. Der Hinweis hängt am Ergebnis, nicht in der
+// Beschreibung: er kostet nur dann Tokens, wenn der Fehlschluss droht.
+function _emptyResultHint(pattern, ctx) {
+  if (!/\s/.test(pattern)) return '';
+  const alt = toolHint(ctx, 'search_similar', ' oder nach Bedeutung mit `search_similar`');
+  return 'Keine Treffer für diese WORTFOLGE — das heisst nicht, dass der Gegenstand fehlt, nur diese Formulierung. '
+    + `Bevor du schliesst, dass etwas nicht vorkommt: breiter suchen, mit einzelnen Kernwörtern als Alternativen (regex, z.B. «Chef|Vorgesetzt»)${alt}.`;
+}
 const { tolerantLiteralSource } = require('../../../lib/quote-verify');
 const { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN } = require('./regex-scan');
 const {
@@ -156,9 +168,12 @@ async function tool_search_passages(input, ctx) {
     }
   }
 
+  const emptyHint = !results.length && !regexTimeout && !(zf && !zf.pageIds.size) ? _emptyResultHint(pattern, ctx) : '';
+
   return _truncateResult({
     pattern,
     regex: isRegex,
+    ...(emptyHint ? { hint: emptyHint } : {}),
     ...(ftsUsed ? { fts: true } : {}),
     ...(Number.isInteger(input.chapter_id) ? { chapter_id: input.chapter_id } : {}),
     ...(Number.isInteger(input.page_id)    ? { page_id:    input.page_id    } : {}),

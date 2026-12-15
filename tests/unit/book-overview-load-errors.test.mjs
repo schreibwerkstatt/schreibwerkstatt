@@ -8,6 +8,7 @@
 //     `?skip=` ausgelassen; `fresh` fragt trotzdem den Server.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { installOverviewAlpine, setOverviewNav, makeOverviewCtx } from './_helpers/book-overview-ctx.mjs';
 
 let fetchCalls = [];
 // Teil-Zustand je Key: 'ok' (Default) | 'forbidden' | 'error'.
@@ -33,16 +34,14 @@ globalThis.fetch = async (url) => {
 };
 
 const catalog = { figuren: [], orte: [], szenen: [] };
-globalThis.window = { __app: { pages: [], tree: [] } };
-globalThis.Alpine = {
-  store: (n) => (n === 'nav' ? globalThis.window.__app : n === 'catalog' ? catalog : {}),
-};
+setOverviewNav({ pages: [], tree: [] });
+installOverviewAlpine({ catalog });
 
 const { bookOverviewMethods } = await import('../../public/js/book-overview.js');
 const { treeBelongsTo, RECENT_SHOW_LIMIT, OVERVIEW_PARTS, readOverviewBundle } = await import('../../public/js/book-overview/load.js');
 
 function makeCtx() {
-  return { overviewLoadErrors: [], _memos: {}, ...bookOverviewMethods };
+  return makeOverviewCtx(bookOverviewMethods, { overviewLoadErrors: [] });
 }
 
 test('forbidden auf Figuren/Szenen/Orte/Songs → kein Fehler-Banner', async () => {

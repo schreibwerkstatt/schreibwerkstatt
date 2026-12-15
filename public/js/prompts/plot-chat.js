@@ -316,8 +316,13 @@ function _finish(stable, ctx, { classic }) {
   }
   const fig = String(ctx.figurenOutline || '').trim();
   if (fig) volatile.push('', '=== FIGUREN (Name · fig_id bzw. draft#id = Kennung für figuren/figur) ===', fig);
+  // Gekürzte Listen: wo die ganze steht (Katalog-Werkzeug blättert), sonst per Name.
+  const fullFig = ctx.figurenTrimmed ? m.fullList('list_figures', 'Katalog-Figuren mit Rolle') : '';
+  if (fullFig) volatile.push(`HINWEIS: Figurenliste gekürzt. ${fullFig}`);
   const kat = String(ctx.katalogOutline || '').trim();
   if (kat) volatile.push('', kat);
+  const fullKat = ctx.katalogTrimmed ? m.fullList('list_locations', 'Schauplätze') : '';
+  if (fullKat) volatile.push(`HINWEIS: Schauplatzliste gekürzt. ${fullKat}`);
   const mem = String(ctx.proposalMemory || '').trim();
   if (mem) volatile.push('', mem);
   // Klassisch: Handlungsverlauf aus den Inhaltsangaben (agentisch liefert ihn

@@ -8,43 +8,34 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const USER = 'autor@test.dev';
 const BOOK = 9411;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl; let appSettings; let sessionId;
+let ctx; let db; let srv; let appSettings; let sessionId;
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
   appSettings = require('../../lib/app-settings');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(BOOK, NOW, NOW);
-  require('../../db/book-access').grantAccess(BOOK, USER, 'editor', USER);
+  seedBook({ id: BOOK, user: USER, now: NOW });
   sessionId = db.prepare(
     "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'research', ?, ?, ?)"
   ).run(BOOK, USER, NOW, NOW).lastInsertRowid;
 
-  const { chatRouter } = require('../../routes/jobs/chat');
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: USER } }; next(); });
-  app.use('/jobs', chatRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: USER, mount: (app) => {
+    app.use('/jobs', require('../../routes/jobs/chat').chatRouter);
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { if (srv) await srv.close(); ctx.cleanup(); });
 
-async function post(body) {
-  const r = await fetch(`${baseUrl}/jobs/research-chat`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+const post = (body) => srv.api('POST', '/jobs/research-chat', body);
 const msgCount = () => db.prepare('SELECT COUNT(*) AS n FROM chat_messages WHERE session_id = ?').get(sessionId).n;
 
 test('Kill-Switch aus → 403 RESEARCH_CHAT_DISABLED, keine verwaiste Nachricht', async () => {

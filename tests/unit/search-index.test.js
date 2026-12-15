@@ -1,30 +1,13 @@
 'use strict';
-// End-to-End-Test fuer den FTS5-Search-Index.
+// Test fuer den FTS5-Search-Index gegen eine echte SQLite (ohne HTTP).
 // Indexiert Pages/Chapters/Books/Figures via lib/search Upserts, fragt zurueck
 // und prueft ACL-Filter, BM25-Reihenfolge, Trigram-Fallback.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, rmSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { bootstrapSearchDb } = require('./_helpers/search-db');
 
-function _bootstrap() {
-  const dir = mkdtempSync(join(tmpdir(), 'search-index-'));
-  process.env.DB_PATH = join(dir, 'test.db');
-  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
-  for (const key of Object.keys(require.cache)) {
-    if (key.includes('/db/') || key.includes('/lib/')) delete require.cache[key];
-  }
-  require('../../db/connection');
-  require('../../db/migrations').runMigrations();
-  return {
-    dir,
-    db: require('../../db/connection').db,
-    search: require('../../lib/search'),
-    teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch (_e) {} },
-  };
-}
+const _bootstrap = () => bootstrapSearchDb('search-index-');
 
 function _seedBook(db, name) {
   const now = new Date().toISOString();
@@ -132,8 +115,9 @@ test('ACL-Filter: allowedBookIds=[bookA] blendet bookB aus', () => {
     const both = search.query('geheimwort', { allowedBookIds: [bookA, bookB] });
     assert.equal(both.hits.length, 2);
 
+    // Leere Allowlist (kein Buch-Zugang): keine Treffer, obwohl der Index sie hat.
     const none = search.query('geheimwort', { allowedBookIds: [] });
-    assert.equal(none.hits.length, 0);
+    assert.deepEqual(none, { hits: [], fallback: false, more: false });
   } finally { teardown(); }
 });
 

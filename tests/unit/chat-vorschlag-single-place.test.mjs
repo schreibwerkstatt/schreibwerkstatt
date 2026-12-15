@@ -15,37 +15,23 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (f) => relative(ROOT, f);
-const stripCss = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) { if (entry !== 'vendor') walk(full, ext, out); }
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
+import { readFileSync } from 'node:fs';
+import { PARTIALS_DIR, assertStyledOnlyIn, rel, walk } from './_helpers/scan.mjs';
 
 const OWNER = 'public/css/components/chat-vorschlag.css';
-const cssFiles = walk(join(ROOT, 'public/css'), '.css');
 
 test('.chat-vorschlag* wird nur in chat-vorschlag.css gestylt', () => {
-  const bad = cssFiles
-    .filter(f => rel(f) !== OWNER)
-    .filter(f => /\.chat-vorschlag/.test(stripCss(readFileSync(f, 'utf8'))))
-    .map(rel);
-  assert.deepEqual(bad, [], 'eigenes Styling der Vorschlagskarte — gehoert nach components/chat-vorschlag.css');
+  assertStyledOnlyIn({
+    pattern: /\.chat-vorschlag/, owners: [OWNER],
+    message: 'eigenes Styling der Vorschlagskarte — gehoert nach components/chat-vorschlag.css',
+  });
 });
 
 test('kein Chat baut Feldzeile/Meta/Hinweis unter eigenem Namen nach', () => {
-  const re = /\.[a-z-]*chat-(?:proposal|change)-(?:row|field|meta|note|text)\b/;
-  const bad = cssFiles.filter(f => re.test(stripCss(readFileSync(f, 'utf8')))).map(rel);
-  assert.deepEqual(bad, [], 'Innenteil der Vorschlagskarte nachgebaut — .chat-vorschlag-row/-field/-meta/-note/-text nehmen');
+  assertStyledOnlyIn({
+    pattern: /\.[a-z-]*chat-(?:proposal|change)-(?:row|field|meta|note|text)\b/,
+    message: 'Innenteil der Vorschlagskarte nachgebaut — .chat-vorschlag-row/-field/-meta/-note/-text nehmen',
+  });
 });
 
 const PILL_ALLOW = new Set([
@@ -54,7 +40,7 @@ const PILL_ALLOW = new Set([
 ]);
 
 test('Feldwechsel in Vorschlagskarten nur ueber .chat-vorschlag-change', () => {
-  const partials = walk(join(ROOT, 'public/partials'), '.html')
+  const partials = walk(PARTIALS_DIR, '.html')
     .filter(f => /class="chat-vorschlag"/.test(readFileSync(f, 'utf8')));
   assert.ok(partials.length >= 4, 'Konsumenten nicht gefunden — Gate pruefen');
   const bad = partials

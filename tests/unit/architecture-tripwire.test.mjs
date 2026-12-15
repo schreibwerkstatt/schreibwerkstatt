@@ -24,11 +24,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JS_DIR, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
 const CARDS_DIR = join(JS_DIR, 'cards');
 const EVENTS_FILE = join(JS_DIR, 'events.js');
 const NAV_STORE = join(JS_DIR, 'cards', 'nav-store.js');
@@ -50,16 +49,6 @@ for (const entry of readdirSync(CARDS_DIR)) {
   if (!entry.endsWith('-store.js')) continue;
   const src = readFileSync(join(CARDS_DIR, entry), 'utf8');
   for (const m of src.matchAll(/Alpine\.store\(\s*'([a-zA-Z]+)'\s*,/g)) storeNames.add(m[1]);
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
 }
 
 // ── Registry parsen ──────────────────────────────────────────────────────────

@@ -3,7 +3,7 @@
 // defined in public/js/i18n/de.json. A missing key is silent — `tRaw` returns
 // the key string itself, so a typo'd `t('lektorat.savng')` renders the literal
 // "lektorat.savng" in the UI instead of throwing. This test makes that class of
-// typo fail loudly, and additionally enforces de↔en parity.
+// typo fail loudly. de↔en parity is gated in i18n-locale-parity.test.mjs.
 //
 // Scope / known limits (mirrors css-tokens-defined.test.mjs):
 //   - Only LITERAL single-quoted keys containing a dot are checked. Dynamically
@@ -18,26 +18,15 @@
 
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walk } from './_helpers/scan.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const PUBLIC = join(ROOT, 'public');
 
 const de = JSON.parse(readFileSync(join(PUBLIC, 'js/i18n/de.json'), 'utf8'));
-const en = JSON.parse(readFileSync(join(PUBLIC, 'js/i18n/en.json'), 'utf8'));
-
-function walk(dir, exts) {
-  const out = [];
-  for (const entry of readdirSync(dir)) {
-    const p = join(dir, entry);
-    const s = statSync(p);
-    if (s.isDirectory()) out.push(...walk(p, exts));
-    else if (exts.some((e) => p.endsWith(e))) out.push(p);
-  }
-  return out;
-}
 
 // Matches t('a.b') / tRaw('a.b') / $app.t('a.b') / app.t('a.b').
 // Requires at least one dot — the project's key convention (no dotless keys
@@ -73,18 +62,5 @@ test('every static t()/tRaw() key is defined in de.json', () => {
     0,
     `i18n keys referenced via t()/tRaw() but not defined in public/js/i18n/de.json ` +
       `(add the key to both de.json and en.json, or fix the typo):\n${detail}`,
-  );
-});
-
-test('de.json and en.json have identical key sets (parity)', () => {
-  const deOnly = Object.keys(de).filter((k) => !(k in en)).sort();
-  const enOnly = Object.keys(en).filter((k) => !(k in de)).sort();
-
-  assert.equal(
-    deOnly.length + enOnly.length,
-    0,
-    `Locale key sets drifted:\n` +
-      (deOnly.length ? `  missing in en.json: ${deOnly.join(', ')}\n` : '') +
-      (enOnly.length ? `  missing in de.json: ${enOnly.join(', ')}\n` : ''),
   );
 });

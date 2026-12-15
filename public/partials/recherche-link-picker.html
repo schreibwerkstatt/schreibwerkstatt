@@ -28,7 +28,7 @@
          x-modelable="value" x-model="linkPickerTargetId"></div>
 
     <div class="picker-popover__actions">
-      <button type="button" class="btn-compact recherche-primary" @click="confirmLinkPicker()"
+      <button type="button" class="btn-compact" @click="confirmLinkPicker()"
               :disabled="!linkPickerTargetId" x-text="$app.t('recherche.link.confirm')"></button>
       <button type="button" class="btn-compact" @click="cancelLinkPicker()"
               x-text="$app.t('recherche.cancel')"></button>

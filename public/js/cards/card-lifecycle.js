@@ -1,6 +1,6 @@
 import { EVT } from '../events.js';
 import { takeCardRequest, isKnownTab } from './card-request.js';
-import { ownedFilterKeys, resetFilterScopes, restoreFilterScopes, watchFilterScopes } from '../filter-persist.js';
+import { dropJumpFiltersOf, ownedFilterKeys, resetFilterScopes, restoreFilterScopes, watchFilterScopes } from '../filter-persist.js';
 
 // Lade-Promises der Karten, die gerade eingeblendet wurden (Show-Watcher unten).
 // `_withCardTransition` (app/app-view/_shared.js) wartet darauf, bevor der
@@ -94,7 +94,10 @@ export function settleShowLoads(maxMs) {
 //                              NICHT an — `resetState` wird um sie bereinigt,
 //                              eigene Reset-Methoden duerfen sie nicht setzen
 //                              (sonst gewinnt der Default gegen den
-//                              restaurierten Stand).
+//                              restaurierten Stand). Ein Sprung-Filter
+//                              (markJumpFilter) wird nicht gespeichert und
+//                              beim Ausblenden bzw. erneuten Anklicken der
+//                              Karte zurueckgenommen.
 //
 // `ctx.cardLoading` (vom Helper gesetzt, nicht deklarieren): true, solange ein
 // Lade-Hook dieser Karte laeuft — Einblenden (load/onShow), Buchwechsel
@@ -230,7 +233,14 @@ export function setupCardLifecycle(ctx, cfg) {
     window.addEventListener(EVT.VIEW_RESET, () => {
       resetFilterScopes(ctx, filterSpecs);
     }, { signal });
-    watchFilterScopes(ctx, ctx, filterSpecs, { email, bookId });
+    watchFilterScopes(ctx, ctx, filterSpecs, { email, bookId, flag: cfg.showFlag || null });
+    // Karte zu: ein Sprung-Filter (markJumpFilter) gilt nur bis hier, danach
+    // steht wieder der gespeicherte Stand der Filterleiste.
+    if (cfg.showFlag) {
+      ctx.$watch(() => root()[cfg.showFlag], (visible) => {
+        if (!visible) dropJumpFiltersOf(cfg.showFlag);
+      });
+    }
   }
 
   window.addEventListener(EVT.BOOK_CHANGED, onBookChanged, { signal });

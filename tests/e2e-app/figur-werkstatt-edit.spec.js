@@ -7,7 +7,7 @@
 // echten appConfirm-Dialog und der Undo-Stapel über die Edit-Events von jsMind —
 // nichts davon existiert in einem Fixture-Harness.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, deleteDraftFigure } = require('./_helpers/app');
 
 const CARD = '.card--werkstatt';
 const RUN = String(Date.now()).slice(-6);
@@ -29,10 +29,6 @@ async function openWerkstattWithDraft(page, name) {
   await page.evaluate((id) => window.dispatchEvent(new CustomEvent('figur-werkstatt:select', { detail: { draftId: id } })), draft.id);
   await expect(page.locator(`${CARD} jmnode.root`)).toHaveText(name);
   return draft;
-}
-
-async function deleteDraft(page, id) {
-  await page.evaluate((id) => fetch(`/draft-figures/${id}`, { method: 'DELETE' }), id);
 }
 
 const card = (page, fn, arg) => page.evaluate(([src, a]) => {
@@ -74,7 +70,7 @@ test('Entf: Kern-Knoten bleibt, Blatt geht, Rückgängig/Wiederholen tragen', as
     await page.keyboard.press('Control+Shift+z');
     expect(await hasNode(page, 'musikgeschmack')).toBe(false);
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -102,7 +98,7 @@ test('Teilbaum löschen fragt nach; Abbrechen lässt ihn stehen', async ({ page 
     await page.locator(`${CARD} jmnode[nodeid="want"]`).click({ button: 'right' });
     await expect(page.locator(`${CARD} .werkstatt-context-menu .context-menu-item--danger`)).toBeDisabled();
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -122,7 +118,7 @@ test('Zwei Saves gleichzeitig: kein Konflikt gegen sich selbst', async ({ page }
     const server = await page.evaluate((id) => fetch(`/draft-figures/by-id/${id}`).then(r => r.json()), draft.id);
     expect(server.notes).toBe('zweite');
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -147,7 +143,7 @@ test('409 DRAFT_CONFLICT: „Meine Version speichern" überschreibt den neueren 
     expect(server.notes).toBe('meine Notiz');
     expect(await card(page, 'return c.isDirty();')).toBe(false);
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });
 
@@ -172,6 +168,6 @@ test('409 DRAFT_CONFLICT: Esc auf beiden Rückfragen verliert nichts', async ({ 
     const server = await page.evaluate((id) => fetch(`/draft-figures/by-id/${id}`).then(r => r.json()), draft.id);
     expect(server.notes).toBe('fremd');
   } finally {
-    await deleteDraft(page, draft.id);
+    await deleteDraftFigure(page, draft.id);
   }
 });

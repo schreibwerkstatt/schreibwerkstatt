@@ -4,7 +4,7 @@
 // Das Fenster liegt auf einer Ordinalskala mit 31 Tagen je Monat und 372 je Jahr;
 // diese Datei kehrt sie um. Die Skala ist Server-Vertrag: ändert lib/time-key.js
 // sie, muss DAYS_PER_YEAR hier mitziehen — gegated durch
-// tests/unit/plot-zeit-format.test.mjs, der Server-Fenster durch diesen
+// tests/unit/time-key.test.mjs (Abschnitt «Anzeige»), der Server-Fenster durch diesen
 // Formatierer schickt.
 //
 // Ausgabe numerisch wie im Ereignis-Zeitstrahl (cards/ereignisse/date.js:

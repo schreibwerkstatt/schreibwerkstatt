@@ -16,10 +16,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
 const JOBS_DIR = join(REPO_ROOT, 'routes', 'jobs');
 
 // Definition + Re-Export duerfen die Konstanten nennen — sie SIND die Konstanten.
@@ -27,17 +27,6 @@ const ALLOWLIST = new Set([
   'routes/jobs/shared/loader.js',   // Definition (Boot-Konstanten, rueckwaertskompatibel exportiert)
   'routes/jobs/shared/index.js',    // Facade-Re-Export
 ]);
-
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.js')) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
 
 // Greift die Destrukturierung aus einem require('./shared')- bzw.
 // require('./shared/loader')-Aufruf. Mehrzeilig, weil die Job-Module ihre
@@ -49,7 +38,7 @@ const FROZEN = ['SINGLE_PASS_LIMIT', 'PER_CHUNK_LIMIT'];
 
 test('kein Job-Modul importiert die eingefrorenen Chunk-Limits', () => {
   const violations = [];
-  for (const file of walk(JOBS_DIR)) {
+  for (const file of walk(JOBS_DIR, '.js')) {
     const relPath = rel(file);
     if (ALLOWLIST.has(relPath)) continue;
     const src = readFileSync(file, 'utf8');
@@ -73,7 +62,7 @@ test('kein Job-Modul importiert die eingefrorenen Chunk-Limits', () => {
 // dieser Test verhindern soll — nur schwerer zu sehen.
 test('chunkLimitsFor wird nie ohne Provider-Argument aufgerufen', () => {
   const violations = [];
-  for (const file of walk(JOBS_DIR)) {
+  for (const file of walk(JOBS_DIR, '.js')) {
     const relPath = rel(file);
     if (ALLOWLIST.has(relPath)) continue;
     const src = readFileSync(file, 'utf8');

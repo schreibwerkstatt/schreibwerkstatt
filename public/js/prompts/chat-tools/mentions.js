@@ -24,5 +24,11 @@ export function toolMentions(toolNames) {
     },
     /** Zeile nur, wenn ALLE genannten Werkzeuge angeboten werden. */
     ifAll: (names, line) => (names.every(has) ? [line] : []),
+    /** Satz für einen gekürzten Vorspann-Block: wo die GANZE Liste steht — das
+     *  Katalog-Werkzeug blättert über next_offset (chat-tools/shared.js#pagedList).
+     *  `fallback`, wenn das Werkzeug im Lauf fehlt. Ein Ort für alle Chats. */
+    fullList: (name, what, fallback = '') => (has(name)
+      ? `Alle ${what} liefert \`${name}\` (bei next_offset mit offset weiterblättern).`
+      : fallback),
   };
 }

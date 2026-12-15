@@ -6,11 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookOverviewMethods } from '../../public/js/book-overview.js';
+import { installOverviewAlpine, setOverviewNav, makeOverviewCtx } from './_helpers/book-overview-ctx.mjs';
 
-// Nav-State (tree/pages) lebt in Alpine.store('nav') (kein Root-Proxy mehr). Die
-// Tests setzen weiterhin globalThis.window.__app.{tree,pages}; dieser Shim
-// aliassiert store('nav') darauf, sodass die Methoden ihre Nav-Daten finden.
-globalThis.Alpine = { store: (n) => (n === 'nav' ? (globalThis.window?.__app || {}) : {}) };
+installOverviewAlpine();
 
 // Tree-Shape spiegelt tree.js#loadPages: flach, depth-annotiert, parent_id.
 // Buch hat:
@@ -37,9 +35,9 @@ function makeTree() {
   ];
 }
 
-function makeCtx(tree) {
-  globalThis.window = { __app: { tree, tokEsts: {}, pages: [] } };
-  return { _memos: {}, ...bookOverviewMethods };
+function makeCtx(tree, nav = {}, state = {}) {
+  setOverviewNav({ tree, tokEsts: {}, pages: [], ...nav });
+  return makeOverviewCtx(bookOverviewMethods, state);
 }
 
 test('_chapterRollup: rootOf folgt parent_id-Kette bis depth=1', () => {
@@ -63,8 +61,7 @@ test('overviewChapterDistribution: Sub-Kapitel-Chars summieren zum Root', () => 
     130: { chars: 100, words: 20 },
     200: { chars: 2000, words: 400 },
   };
-  globalThis.window = { __app: { tree, tokEsts, pages: [] } };
-  const ctx = { _memos: {}, ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { tokEsts });
   const dist = ctx.overviewChapterDistribution();
   assert.equal(dist.length, 2);
   const a = dist.find(r => r.id === 1);
@@ -77,8 +74,7 @@ test('overviewChapterDistribution: Sub-Kapitel-Chars summieren zum Root', () => 
 });
 
 test('overviewChapterFindings: heat.matrix-rows auf Root gemerged', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
+  const ctx = makeCtx(makeTree());
   ctx.overviewHeat = {
     chapters: [
       { chapter_id: 1, chapter_name: 'Root A', words: 300, words_checked: 300, pages_total: 2, pages_checked: 2 },
@@ -110,8 +106,7 @@ test('overviewChapterFindings: heat.matrix-rows auf Root gemerged', () => {
 });
 
 test('overviewChapterLektoratTime: per_chapter-rows auf Root summiert', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
+  const ctx = makeCtx(makeTree());
   ctx.overviewLektoratTime = {
     per_chapter: [
       { chapter_id: 1, seconds: 100, pages_count: 2 },
@@ -131,8 +126,7 @@ test('overviewChapterLektoratTime: per_chapter-rows auf Root summiert', () => {
 });
 
 test('overviewLektoratTime: Name-Fallback für rows ohne chapter_id', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
+  const ctx = makeCtx(makeTree());
   ctx.overviewLektoratTime = {
     per_chapter: [
       { chapter_name: 'Sub A2', seconds: 60, pages_count: 1 },
@@ -145,8 +139,7 @@ test('overviewLektoratTime: Name-Fallback für rows ohne chapter_id', () => {
 });
 
 test('overviewFigurePresence: Szenen aus Sub-Kapiteln in Root-Spalte', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
+  const ctx = makeCtx(makeTree());
   ctx.overviewFiguren = [
     { id: 'f1', name: 'Anna', kurzname: 'Anna' },
     { id: 'f2', name: 'Bert', kurzname: 'Bert' },
@@ -169,40 +162,8 @@ test('overviewFigurePresence: Szenen aus Sub-Kapiteln in Root-Spalte', () => {
   assert.equal(cellBertA.value, 1);
 });
 
-test('overviewFigurePresence: Hauptfiguren vorn, Einmal-Statisten füllen auf', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
-  ctx.overviewFiguren = [
-    { id: 'haupt', name: 'Anna', kurzname: 'Anna' },
-    { id: 'statist', name: 'Kellner', kurzname: 'Kellner' },
-  ];
-  ctx.overviewSzenen = [
-    { chapter_id: 1, fig_ids: ['haupt'] },
-    { chapter_id: 5, fig_ids: ['haupt'] },
-    { chapter_id: 1, fig_ids: ['statist'] },
-  ];
-  const out = ctx.overviewFigurePresence();
-  assert.deepEqual(out.cols.map(f => f.id), ['haupt', 'statist'], 'mehrfach auftretende Figur zuerst');
-});
-
-test('overviewTopFiguren: Figuren mit mehreren Szenen stehen vorn', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
-  ctx.overviewFiguren = [
-    { id: 'haupt', name: 'Anna', kurzname: 'Anna' },
-    { id: 'statist', name: 'Kellner', kurzname: 'Kellner' },
-  ];
-  ctx.overviewSzenen = [
-    { chapter_id: 1, fig_ids: ['haupt'] },
-    { chapter_id: 5, fig_ids: ['haupt'] },
-    { chapter_id: 1, fig_ids: ['statist'] },
-  ];
-  assert.deepEqual(ctx.overviewTopFiguren().map(f => f.id), ['haupt', 'statist']);
-});
-
 test('overviewOrtPresence: location-Kapitel-rows aggregiert', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
+  const ctx = makeCtx(makeTree());
   ctx.overviewOrte = [
     {
       id: 'o1', name: 'Wald', typ: 'natur',
@@ -222,48 +183,38 @@ test('overviewOrtPresence: location-Kapitel-rows aggregiert', () => {
   assert.equal(rowB.cells[0].value, 4);
 });
 
-test('overviewOrtPresence: wiederkehrende Orte vorn, Einmal-Nennungen füllen auf', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
-  // Ein wiederkehrender Ort (2 Kapitel) + zwei Einmal-Nennungen aus demselben Kapitel.
-  ctx.overviewOrte = [
-    { id: 'wieder', name: 'Marktplatz', typ: 'andere', kapitel: [
-      { chapter_id: 1, name: 'Root A', haeufigkeit: 1 },
-      { chapter_id: 5, name: 'Root B', haeufigkeit: 1 },
-    ] },
-    { id: 'einmal1', name: 'Gasse', typ: 'andere', kapitel: [
-      { chapter_id: 1, name: 'Root A', haeufigkeit: 1 },
-    ] },
-    { id: 'einmal2', name: 'Brunnen', typ: 'andere', kapitel: [
-      { chapter_id: 1, name: 'Root A', haeufigkeit: 1 },
-    ] },
+// Die Auswahlregel selbst (Wiederkehrende vorn, Einmal-Treffer füllen auf,
+// Fallback) prüft book-overview-ranking.test.mjs, die Spaltenauswahl der
+// Präsenz-Matrizen book-overview-presence.test.mjs. Hier nur die Verdrahtung
+// der Top-Listen: jede zählt ihre eigene Kennzahl über den Rollup.
+test('Top-Listen: mehrfach belegte Einträge stehen vorn (Figuren nach Szenen, Orte nach Kapiteln)', () => {
+  const rows = [
+    ['overviewTopFiguren', (ctx) => {
+      ctx.overviewFiguren = [
+        { id: 'haupt', name: 'Anna', kurzname: 'Anna' },
+        { id: 'statist', name: 'Kellner', kurzname: 'Kellner' },
+      ];
+      ctx.overviewSzenen = [
+        { chapter_id: 1, fig_ids: ['haupt'] },
+        { chapter_id: 5, fig_ids: ['haupt'] },
+        { chapter_id: 1, fig_ids: ['statist'] },
+      ];
+      return ctx.overviewTopFiguren();
+    }, ['haupt', 'statist']],
+    ['overviewTopOrte', (ctx) => {
+      ctx.overviewOrte = [
+        { id: 'wieder', name: 'Marktplatz', kapitel: [
+          { chapter_id: 1, name: 'Root A', haeufigkeit: 1 },
+          { chapter_id: 5, name: 'Root B', haeufigkeit: 1 },
+        ] },
+        { id: 'einmal', name: 'Gasse', kapitel: [{ chapter_id: 1, name: 'Root A', haeufigkeit: 1 }] },
+      ];
+      return ctx.overviewTopOrte();
+    }, ['wieder', 'einmal']],
   ];
-  const out = ctx.overviewOrtPresence();
-  assert.deepEqual(out.cols.map(p => p.id), ['wieder', 'einmal1', 'einmal2'], 'mehrfach erwähnter Ort zuerst');
-});
-
-test('overviewOrtPresence: Fallback zeigt Einmal-Nennungen, wenn kein Ort wiederkehrt', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
-  ctx.overviewOrte = [
-    { id: 'a', name: 'Gasse', typ: 'andere', kapitel: [{ chapter_id: 1, name: 'Root A', haeufigkeit: 1 }] },
-    { id: 'b', name: 'Brunnen', typ: 'andere', kapitel: [{ chapter_id: 5, name: 'Root B', haeufigkeit: 1 }] },
-  ];
-  const out = ctx.overviewOrtPresence();
-  assert.equal(out.cols.length, 2, 'Fallback: beide Einmal-Orte sichtbar');
-});
-
-test('overviewTopOrte: mehrfach erwähnte Schauplätze stehen vorn', () => {
-  const tree = makeTree();
-  const ctx = makeCtx(tree);
-  ctx.overviewOrte = [
-    { id: 'wieder', name: 'Marktplatz', kapitel: [
-      { chapter_id: 1, name: 'Root A', haeufigkeit: 1 },
-      { chapter_id: 5, name: 'Root B', haeufigkeit: 1 },
-    ] },
-    { id: 'einmal', name: 'Gasse', kapitel: [{ chapter_id: 1, name: 'Root A', haeufigkeit: 1 }] },
-  ];
-  assert.deepEqual(ctx.overviewTopOrte().map(o => o.id), ['wieder', 'einmal']);
+  for (const [name, run, expected] of rows) {
+    assert.deepEqual(run(makeCtx(makeTree())).map(x => x.id), expected, name);
+  }
 });
 
 test('overviewLatest.chapter_count: Sub-Kapitel zählen nicht eigenständig', () => {
@@ -277,8 +228,7 @@ test('overviewLatest.chapter_count: Sub-Kapitel zählen nicht eigenständig', ()
     { id: 200, chapter_id: 5 },
   ];
   const tokEsts = Object.fromEntries(pages.map(p => [p.id, { chars: 100, words: 20 }]));
-  globalThis.window = { __app: { tree, tokEsts, pages } };
-  const ctx = { _memos: {}, overviewStats: [], ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { tokEsts, pages }, { overviewStats: [] });
   const latest = ctx.overviewLatest();
   assert.equal(latest.chapter_count, 2, 'zwei Roots — nicht fünf');
 });
@@ -287,8 +237,7 @@ test('overviewLatest: Buch ohne Abschnitte zeigt Live-Null statt eines älteren 
   // Frisch angelegt: ein leeres Kapitel, kein Abschnitt; der Cron-Snapshot ist
   // von gestern und kennt das Kapitel noch nicht.
   const tree = [{ type: 'chapter', id: 7, depth: 1, parent_id: null, solo: false, pages: [] }];
-  globalThis.window = { __app: { tree, tokEsts: {}, pages: [], treeLoading: false } };
-  const ctx = { _memos: {}, overviewStats: [{ recorded_at: '2026-10-17', chars: 0, chapter_count: 0 }], ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { treeLoading: false }, { overviewStats: [{ recorded_at: '2026-10-17', chars: 0, chapter_count: 0 }] });
   const latest = ctx.overviewLatest();
   assert.equal(latest.fromSnapshot, false, 'kein «Stand: gestern»');
   assert.equal(latest.chars, 0);
@@ -310,8 +259,7 @@ function distTokEsts() {
 test('ausgeschlossenes Unterkapitel: Zeichen fehlen in der Verteilung (inkl. Unter-Unterkapitel)', () => {
   const tree = makeTree();
   tree.find(c => c.id === 3).excluded = true; // Sub A2 + darunter Sub A2a
-  globalThis.window = { __app: { tree, tokEsts: distTokEsts(), pages: [] } };
-  const ctx = { _memos: {}, ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { tokEsts: distTokEsts() });
   const a = ctx.overviewChapterDistribution().find(r => r.id === 1);
   assert.equal(a.chars, 1000 + 500 + 300 + 200, 'Sub A2 (800) und Sub A2a (100) fehlen');
   assert.equal(a.pages, 4);
@@ -320,8 +268,7 @@ test('ausgeschlossenes Unterkapitel: Zeichen fehlen in der Verteilung (inkl. Unt
 test('ausgeschlossenes Wurzel-Kapitel: fehlt als Zeile in Verteilung und Präsenz-Matrix', () => {
   const tree = makeTree();
   tree.find(c => c.id === 5).excluded = true;
-  globalThis.window = { __app: { tree, tokEsts: distTokEsts(), pages: [] } };
-  const ctx = { _memos: {}, ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { tokEsts: distTokEsts() });
   assert.deepEqual(ctx.overviewChapterDistribution().map(r => r.id), [1]);
   ctx.overviewOrte = [
     { id: 'o', name: 'Markt', kapitel: [
@@ -336,8 +283,7 @@ test('ausgeschlossenes Wurzel-Kapitel: fehlt als Zeile in Verteilung und Präsen
 
 test('Ausschluss in place umgeschaltet → Rollup rechnet neu (Signatur in den Deps)', () => {
   const tree = makeTree();
-  globalThis.window = { __app: { tree, tokEsts: distTokEsts(), pages: [] } };
-  const ctx = { _memos: {}, ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { tokEsts: distTokEsts() });
   assert.equal(ctx.overviewChapterDistribution().length, 2);
   tree.find(c => c.id === 5).excluded = true; // gleiche tree-Referenz
   assert.equal(ctx.overviewChapterDistribution().length, 1);
@@ -348,8 +294,7 @@ test('overviewLatest.chapter_count zählt ausgeschlossene Kapitel mit', () => {
   tree.find(c => c.id === 5).excluded = true;
   const pages = [{ id: 100, chapter_id: 1 }, { id: 200, chapter_id: 5 }];
   const tokEsts = { 100: { chars: 10 }, 200: { chars: 20 } };
-  globalThis.window = { __app: { tree, tokEsts, pages } };
-  const ctx = { _memos: {}, overviewStats: [], ...bookOverviewMethods };
+  const ctx = makeCtx(tree, { tokEsts, pages }, { overviewStats: [] });
   assert.equal(ctx.overviewLatest().chapter_count, 2);
 });
 

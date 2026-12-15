@@ -9,22 +9,10 @@
 // Option (Boolean-Attr wird bei undefined nicht entfernt) — ein Bug, der ohne
 // echten Klick unsichtbar bleibt.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-
-async function bootApp(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 });
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 });
-}
+const { bootSeededBook } = require('./_helpers/app');
 
 test('book-settings: Region-Gruppe reagiert reaktiv auf Sprachwechsel', async ({ page }) => {
-  await bootApp(page);
+  await bootSeededBook(page);
   await page.evaluate(() => window.__app.toggleBookSettingsCard());
   await page.waitForTimeout(600);
 
@@ -53,7 +41,7 @@ test('book-settings: Region-Gruppe reagiert reaktiv auf Sprachwechsel', async ({
 });
 
 test('folder-import: Merge-Option disabled reagiert reaktiv auf selectedBookId', async ({ page }) => {
-  await bootApp(page);
+  await bootSeededBook(page);
   await page.evaluate(() => window.__app.toggleFolderImportCard());
   await page.waitForTimeout(600);
 

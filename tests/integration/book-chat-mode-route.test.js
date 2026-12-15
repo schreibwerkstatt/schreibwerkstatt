@@ -9,16 +9,17 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'bcmode-owner@test.dev';
 const BOOK = 9621;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl; let sid;
+let ctx; let db; let srv; let sid;
 const runs = [];
 
 test.before(async () => {
@@ -36,31 +37,25 @@ test.before(async () => {
 
   const appUsers = require('../../db/app-users');
   if (!appUsers.getUser(OWNER)) appUsers.createUser({ email: OWNER });
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Modusbuch', ?, ?)").run(BOOK, NOW, NOW);
-  require('../../db/book-access').grantAccess(BOOK, OWNER, 'editor', OWNER);
+  seedBook({ id: BOOK, name: 'Modusbuch', user: OWNER, now: NOW });
   sid = db.prepare(
     "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'book', ?, ?, ?)",
   ).run(BOOK, OWNER, NOW, NOW).lastInsertRowid;
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: OWNER } }; next(); });
-  app.use('/jobs', chatRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/jobs', chatRouter);
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-const post = (body) => fetch(`${baseUrl}/jobs/book-chat`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-});
+const post = (body) => srv.api('POST', '/jobs/book-chat', body);
 const msgCount = () => db.prepare('SELECT COUNT(*) AS n FROM chat_messages WHERE session_id = ?').get(sid).n;
 
 test('unbekannter Modus → 400, keine Nachricht gespeichert', async () => {
   const before = msgCount();
   const r = await post({ session_id: sid, message: 'Wer ist Anna?', mode: 'turbo' });
   assert.equal(r.status, 400);
-  assert.equal((await r.json()).error_code, 'BOOK_CHAT_MODE_INVALID');
+  assert.equal(r.json.error_code, 'BOOK_CHAT_MODE_INVALID');
   assert.equal(msgCount(), before);
 });
 

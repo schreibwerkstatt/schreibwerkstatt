@@ -15,20 +15,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { PUBLIC_DIR, REPO_ROOT, lineOf, stripHtmlComments, stripJsComments, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PUBLIC_DIR = join(REPO_ROOT, 'public');
 const CARDS_DIR = join(PUBLIC_DIR, 'js', 'cards');
 const APP_STATE = join(PUBLIC_DIR, 'js', 'app', 'app-state.js');
-
-// Kommentare raus, Zeilenumbrueche bleiben (Zeilennummern der Treffer stimmen).
-function stripJsComments(src) {
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ''))
-    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
-}
 
 // Top-Level-Keys des Objekt-Literals in `Alpine.store('<name>', { … })`.
 function storeFields(src) {
@@ -73,16 +65,6 @@ const rootKeys = new Set(
 );
 const forbidden = [...stores.keys()].filter(k => !rootKeys.has(k));
 
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'vendor' || entry === 'node_modules') continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (/\.(js|html)$/.test(entry)) out.push(full);
-  }
-  return out;
-}
-
 test('Store-Feldliste ist nicht leer (Parser greift)', () => {
   for (const k of ['selectedBookId', 'uiLocale', 'currentUser', 'figuren', 'appTimezone']) {
     assert.ok(forbidden.includes(k), `Store-Feld ${k} fehlt in der abgeleiteten Liste`);
@@ -93,11 +75,11 @@ test('kein window.__app.<storeFeld> / $app.<storeFeld>', () => {
   const alt = forbidden.map(k => k.replace(/\$/g, '\\$')).join('|');
   const re = new RegExp(`(?:window\\.__app\\??\\.|\\$app\\.)(${alt})\\b`, 'g');
   const hits = [];
-  for (const file of walk(PUBLIC_DIR)) {
+  for (const file of walk(PUBLIC_DIR, { ext: /\.(js|html)$/, skipDirs: ['vendor', 'node_modules'] })) {
     const raw = readFileSync(file, 'utf8');
-    const src = file.endsWith('.html') ? raw.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, '')) : stripJsComments(raw);
+    const src = file.endsWith('.html') ? stripHtmlComments(raw) : stripJsComments(raw);
     for (const m of src.matchAll(re)) {
-      const line = src.slice(0, m.index).split('\n').length;
+      const line = lineOf(src, m.index);
       hits.push(`${relative(REPO_ROOT, file)}:${line} ${m[0]} → Alpine.store('${stores.get(m[1])}').${m[1]}`);
     }
   }

@@ -16,23 +16,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JS_DIR, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
 const REQUEST_FILE = join(JS_DIR, 'cards', 'card-request.js');
-
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.js')) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
 
 function requestKeys() {
   const src = readFileSync(REQUEST_FILE, 'utf8');
@@ -41,7 +29,7 @@ function requestKeys() {
   return [...block[1].matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*:/gm)].map(m => m[1]);
 }
 
-const files = walk(JS_DIR).map(f => ({ path: rel(f), src: readFileSync(f, 'utf8') }));
+const files = walk(JS_DIR, '.js').map(f => ({ path: rel(f), src: readFileSync(f, 'utf8') }));
 const keys = requestKeys();
 const tabKeys = keys.filter(k => k.endsWith('_TAB'));
 

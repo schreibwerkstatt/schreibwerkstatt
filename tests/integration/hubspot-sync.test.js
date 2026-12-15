@@ -9,6 +9,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret-12345678
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
 const { makeMock } = require('./_helpers/mock-hubspot');
+const { seedBlogBook, seedHubspotBlog } = require('./_helpers/blog-fixture');
 
 let ctx;
 let mock;
@@ -28,18 +29,9 @@ test.beforeEach(() => {
 });
 test.afterEach(() => { mock.restore(); });
 
-function seedBlogBook(bookId) {
-  ctx.dbSeed.setBook({
-    books: [{ id: bookId, name: `Test-Book-${bookId}` }],
-    chapters: [], pages: [], pageBodies: {},
-  });
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: '', erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0, daily_goal_chars: 1500 });
-}
-
 test('hubspot-import: zwei PUBLISHED-Posts → Pages + Jahres-Kapitel + Link-Eintraege', async () => {
   const BOOK_ID = 70;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
   // Newest-first geliefert (HubSpot-Default) — Import muss aufsteigend sortieren.
   mock.state.posts = [
     {
@@ -109,8 +101,7 @@ test('hubspot-import: zwei PUBLISHED-Posts → Pages + Jahres-Kapitel + Link-Ein
 
 test('hubspot-import: zweiter Import holt nur neue Posts nach, keine Dubletten', async () => {
   const BOOK_ID = 71;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
   const post = (id, name, day) => ({
     id, name, htmlTitle: name, publishDate: `${day}T10:00:00.000Z`, state: 'PUBLISHED',
     blogAuthorId: '111', postBody: `<p>${name}</p>`,
@@ -133,8 +124,7 @@ test('hubspot-import: zweiter Import holt nur neue Posts nach, keine Dubletten',
 
 test('hubspot-push: Erst-Push erstellt Draft + Link; Re-Push aktualisiert den Buffer (PATCH /draft)', async () => {
   const BOOK_ID = 72;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
 
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage(
@@ -185,11 +175,7 @@ test('hubspot-push: Erst-Push erstellt Draft + Link; Re-Push aktualisiert den Bu
 
 test('hubspot-push: Buchtyp != blog → HUBSPOT_REQUIRES_BLOG_TYPE', async () => {
   const BOOK_ID = 73;
-  ctx.dbSeed.setBook({
-    books: [{ id: BOOK_ID, name: `Test-Book-${BOOK_ID}` }],
-    chapters: [], pages: [], pageBodies: {},
-  });
-  ctx.dbSchema.saveBookSettings(BOOK_ID, { language: 'de', region: 'CH', buchtyp: 'roman', buch_kontext: '', erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0, daily_goal_chars: 1500 });
+  seedBlogBook(BOOK_ID, { buchtyp: 'roman' });
 
   const jobId = ctx.shared.createJob('hubspot-push', BOOK_ID, 'tester@test.dev', 'job.label.hubspotPushCount', { count: 1 });
   ctx.shared.enqueueJob(jobId, () => hubspotSync.runHubspotPushJob(jobId, BOOK_ID, 'tester@test.dev', [1]));
@@ -200,8 +186,7 @@ test('hubspot-push: Buchtyp != blog → HUBSPOT_REQUIRES_BLOG_TYPE', async () =>
 
 test('hubspot-push: Titel ohne Datums-Praefix, Titel-Werkstatt gewinnt, Lead + Teaser gehen mit', async () => {
   const BOOK_ID = 74;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
   const contentStore = require('../../lib/content-store');
   const headline = require('../../db/headline');
 
@@ -235,8 +220,7 @@ async function pushJob(bookId, pageIds) {
 }
 
 async function pushedPage(bookId, html = '<p>Inhalt</p>') {
-  seedBlogBook(bookId);
-  hubspot.upsertConnection({ bookId, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(bookId);
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: bookId, name: 'Eintrag', html }, null);
   const first = await pushJob(bookId, [page.id]);
@@ -326,8 +310,7 @@ test('hubspot-push: Bilder gehen in den File-Manager, Tabelle bleibt Tabelle', a
 
 test('hubspot-push: nicht hochladbares Bild fehlt im Post und kommt als Toast-Warnung zurueck', async () => {
   const BOOK_ID = 80;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
   const contentStore = require('../../lib/content-store');
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64');
   const page = await contentStore.createPage({
@@ -351,8 +334,7 @@ test('hubspot-push: nicht hochladbares Bild fehlt im Post und kommt als Toast-Wa
 
 test('hubspot-push: ohne verworfene Bilder keine Toast-Warnung', async () => {
   const BOOK_ID = 81;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: BOOK_ID, name: 'Ohne Bild', html: '<p>Text</p>' }, null);
   const job = await pushJob(BOOK_ID, [page.id]);
@@ -363,8 +345,7 @@ test('hubspot-push: ohne verworfene Bilder keine Toast-Warnung', async () => {
 
 test('hubspot-import: zwei parallele Laeufe legen jeden Post genau einmal an (keine verwaiste Seite)', async () => {
   const BOOK_ID = 79;
-  seedBlogBook(BOOK_ID);
-  hubspot.upsertConnection({ bookId: BOOK_ID, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(BOOK_ID);
   const conn = hubspot.getConnection(BOOK_ID);
   const { createLinkedPageFromHubspotPost } = require('../../lib/sync/providers/hubspot');
   const post = { id: '3001', name: 'Doppelt', publishDate: '2025-05-05T00:00:00Z', postBody: '<p>x</p>', state: 'PUBLISHED' };
@@ -388,8 +369,7 @@ async function pushJobWith(bookId, pageIds, publish) {
 }
 
 async function pageWithTeaser(bookId, teaser) {
-  seedBlogBook(bookId);
-  hubspot.upsertConnection({ bookId, token: 'pat-x', blogId: '555', authorId: '111' });
+  seedHubspotBlog(bookId);
   const contentStore = require('../../lib/content-store');
   const page = await contentStore.createPage({ book_id: bookId, name: 'Beitrag', html: '<p>Text</p>' }, null);
   if (teaser) require('../../db/headline').setHeadline(page.id, bookId, { teaser });

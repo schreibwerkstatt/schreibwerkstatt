@@ -16,6 +16,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap } = require('./_helpers/setup');
 const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
+const { seedWpBlog, runJob, wpPost: post, linkedPage, resetBlogTables } = require('./_helpers/blog-fixture');
 
 let ctx;
 let blogSync;
@@ -32,48 +33,8 @@ test.after(() => { ctx.cleanup(); });
 
 test.beforeEach(() => {
   ctx.dbSeed.reset();
-  const { db } = require('../../db/connection');
-  db.prepare('DELETE FROM sync_media_cache').run();
-  db.prepare('DELETE FROM blog_page_links').run();
-  db.prepare('DELETE FROM blog_connections').run();
+  resetBlogTables();
 });
-
-function seedBlogBook(bookId) {
-  const { db } = require('../../db/connection');
-  db.prepare(`
-    INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))
-    ON CONFLICT(book_id) DO UPDATE SET name=excluded.name
-  `).run(bookId, `Blog-Safety-${bookId}`);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-  blogs.upsertConnection({ bookId, baseUrl: 'https://wp.test', username: 'editor', password: 'pw', defaultStatus: 'draft' });
-  return blogs.getConnection(bookId).id;
-}
-
-function runJob(type, bookId, fn) {
-  const jobId = `test-${type}-${Date.now()}-${Math.random()}`;
-  const { jobs, runningJobs } = ctx.shared;
-  jobs.set(jobId, { id: jobId, type, bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-  runningJobs.set(jobId, { type, bookId });
-  return fn(jobId).then(() => jobs.get(jobId));
-}
-
-const STAMP = '2026-04-01T10:00:00';
-function post(id) {
-  return {
-    id, title: { rendered: `Post ${id}`, raw: `Post ${id}` },
-    content: { rendered: '<p>Text.</p>', raw: '<p>Text.</p>' },
-    status: 'publish', slug: `post-${id}`, modified_gmt: STAMP, date_gmt: STAMP,
-  };
-}
-
-async function linkedPage(bookId, connId, wpPostId) {
-  const page = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: `Seite ${wpPostId}`, html: '<p>Text.</p>' }, null);
-  blogs.upsertLink({
-    pageId: page.id, blogId: connId, wpPostId, wpModifiedAt: STAMP,
-    wpStatus: 'publish', lastPulledAt: STAMP, lastPushedAt: STAMP,
-  });
-  return page;
-}
 
 /** REST-Route weg: jede Anfrage auf einen Beitrag antwortet 404 `rest_no_route`
  *  (so antwortet WordPress, wenn die Route fehlt). */
@@ -95,7 +56,7 @@ function routeGone(wp) {
 
 test('Abgleich: 404 ohne rest_post_invalid_id entfernt keinen Link', async () => {
   const bookId = 9301;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const a = await linkedPage(bookId, connId, 41);
   const b = await linkedPage(bookId, connId, 42);
@@ -115,7 +76,7 @@ test('Abgleich: 404 ohne rest_post_invalid_id entfernt keinen Link', async () =>
 
 test('Abgleich: echter 404 (rest_post_invalid_id) entfernt den Link weiterhin', async () => {
   const bookId = 9302;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const gone = await linkedPage(bookId, connId, 43);
   const wp = makeWpStub({ posts: [] });
@@ -132,7 +93,7 @@ test('Abgleich: echter 404 (rest_post_invalid_id) entfernt den Link weiterhin', 
 
 test('Push: Vorabpruefung mit 404 ohne rest_post_invalid_id behaelt den Link', async () => {
   const bookId = 9303;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await linkedPage(bookId, connId, 44);
   await contentStore.savePage(page.id, { html: '<p>Neu.</p>' }, null);
@@ -151,7 +112,7 @@ test('Push: Vorabpruefung mit 404 ohne rest_post_invalid_id behaelt den Link', a
 
 test('Push und Pull desselben Buchs laufen nacheinander: kein zweiter Abschnitt, Link haelt', async () => {
   const bookId = 9304;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   blogs.touchPull(connId, '2000-01-01T00:00:00.000Z');
   const page = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: 'Entwurf', html: '<p>Neu.</p>' }, null);
@@ -198,7 +159,7 @@ test('Push und Pull desselben Buchs laufen nacheinander: kein zweiter Abschnitt,
 
 test('Push: geloeschter Teaser leert den Auszug, den die App gesetzt hatte', async () => {
   const bookId = 9305;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await linkedPage(bookId, connId, 45);
   const { setHeadline } = require('../../db/headline');
@@ -223,7 +184,7 @@ test('Push: geloeschter Teaser leert den Auszug, den die App gesetzt hatte', asy
 
 test('Push: ohne Teaser bleibt ein in WordPress gepflegter Auszug stehen', async () => {
   const bookId = 9306;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await linkedPage(bookId, connId, 46);
   await contentStore.savePage(page.id, { html: '<p>Neu.</p>' }, null);
@@ -252,7 +213,7 @@ async function trashAndReconcile(wp, bookId, id) {
 
 test('Push nach Wiederherstellung: alter Link zurueck, kein zweiter Beitrag, Konflikt zur Pruefung', async () => {
   const bookId = 9307;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await linkedPage(bookId, connId, 47);
   const wp = makeWpStub({ posts: [post(47)] });
@@ -278,7 +239,7 @@ test('Push nach Wiederherstellung: alter Link zurueck, kein zweiter Beitrag, Kon
 
 test('Push nach endgueltigem Loeschen: neuer Beitrag, Grabstein weg', async () => {
   const bookId = 9308;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await linkedPage(bookId, connId, 48);
   const wp = makeWpStub({ posts: [post(48)] });
@@ -298,7 +259,7 @@ test('Push nach endgueltigem Loeschen: neuer Beitrag, Grabstein weg', async () =
 
 test('Pull nach Wiederherstellung: Beitrag knuepft an seinen alten Abschnitt an, keine neue Seite', async () => {
   const bookId = 9309;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   blogs.touchPull(connId, '2000-01-01T00:00:00.000Z');
   const page = await linkedPage(bookId, connId, 49);

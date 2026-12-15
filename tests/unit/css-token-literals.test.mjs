@@ -13,35 +13,20 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const CSS = join(ROOT, 'public/css');
-const rel = (f) => relative(ROOT, f);
-
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.css')) out.push(full);
-  }
-  return out;
-}
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CSS_DIR as CSS, cssSources } from './_helpers/scan.mjs';
 
 const isTokens = (r) => r === 'public/css/tokens.css' || r.startsWith('public/css/tokens/')
   // Kommentarleiste laeuft auch im Share-Reader (ohne App-Tokens): Werte stehen
   // dort als var(--x, Rueckfall) mit literalem Rueckfall.
   || r === 'public/css/components/comment-rail.css';
 const isShare = (r) => r.startsWith('public/css/share/') || r === 'public/css/share.css';
-const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
-
 function scan(check) {
   const hits = [];
-  for (const f of walk(CSS)) {
-    const r = rel(f);
+  for (const { rel: r, text } of cssSources()) {
     if (isTokens(r)) continue;
-    const lines = stripComments(readFileSync(f, 'utf8')).split('\n');
+    const lines = text.split('\n');
     lines.forEach((line, i) => { const why = check(line, r); if (why) hits.push(`${r}:${i + 1}  ${line.trim()}  (${why})`); });
   }
   return hits;

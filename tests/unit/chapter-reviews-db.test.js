@@ -10,6 +10,7 @@ useTmpDb('chapter-reviews-db');
 
 require('../../db/migrations').runMigrations();
 const { db } = require('../../db/connection');
+const { seedBook } = require('./_helpers/seed');
 const cr = require('../../db/chapter-reviews');
 
 const USER = 'cr@example.com';
@@ -18,12 +19,7 @@ const NOW = '2026-10-04T10:00:00.000Z';
 let seq = 0;
 
 function newBookWithChapters(n) {
-  const bookId = 7100 + (++seq);
-  for (const u of [USER, OTHER]) {
-    db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(u, u);
-  }
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(bookId, 'Buch ' + bookId, NOW, NOW, USER);
+  const bookId = seedBook(db, { owner: USER, users: [OTHER] });
   const chapters = [];
   for (let i = 0; i < n; i++) {
     const id = 72000 + (++seq);

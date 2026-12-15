@@ -174,7 +174,9 @@ function makeToolRunner({ executeTool, ctx, offered, caps, toolLog, toolView, lo
       const cap = (skipped || isError)
         ? capFor(tu.name)
         : Math.max(MIN_RESULT_CHARS, Math.min(capFor(tu.name), remaining));
-      const truncated = resultBytes > cap || !!(out && typeof out === 'object' && out.truncated);
+      // Eine Seite mit `next_offset` (pageToCap) gilt in Log und Anzeige als gekürzt —
+      // das Modell sah nicht alles, auch wenn es weiterblättern kann.
+      const truncated = resultBytes > cap || !!(out && typeof out === 'object' && (out.truncated || out.next_offset != null));
       if (isError && ok) errMsg = String(out.error);
       const sent = resultBytes > cap ? _fitResult(out, content, cap) : content;
       roundChars += sent.length;

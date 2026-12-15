@@ -33,14 +33,8 @@
 //     lebt über den ganzen Lauf, sonst stapeln sich die Belege übereinander.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, reboot, selectSeededBook } = require('./_helpers/app');
-
-const EDIT_SEL = '#editor-card .page-content-view--editing';
-
-async function boot(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-}
+const { reboot, selectSeededBook, bootSeededBook, serverHtml } = require('./_helpers/app');
+const { openPageInEdit } = require('./_helpers/notebook');
 
 // Quelle im Testbuch anlegen und ihre id zurückgeben.
 async function createSource(page, title) {
@@ -58,15 +52,6 @@ async function createSource(page, title) {
   }, title);
 }
 
-async function openPageInEdit(page, pageIdx) {
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
-
 // Markup ans Seitenende anhängen (Chips atomar machen wie der Mount-Pfad) und
 // speichern. Wartet, bis der Editor die Session verlassen hat.
 async function appendAndSave(page, html) {
@@ -82,14 +67,6 @@ async function appendAndSave(page, html) {
   await page.waitForFunction(() => window.__app.editMode === false, null, { timeout: 15000 });
 }
 
-async function serverHtml(page) {
-  return page.evaluate(async () => {
-    const id = window.__app.currentPage.id;
-    const r = await fetch(`/content/pages/${id}`, { headers: { Accept: 'application/json' } });
-    return (await r.json()).html || '';
-  });
-}
-
 async function citationsOf(page, srcId) {
   return page.evaluate(async (id) => {
     const r = await fetch(`/sources/${id}/citations`, { headers: { Accept: 'application/json' } });
@@ -98,7 +75,7 @@ async function citationsOf(page, srcId) {
 }
 
 test('Chip überlebt Speichern und Wieder-Öffnen, ohne Editor-Attribut zu persistieren', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Die Verwandlung');
   await openPageInEdit(page, 0);
 
@@ -145,7 +122,7 @@ test('Chip überlebt Speichern und Wieder-Öffnen, ohne Editor-Attribut zu persi
 });
 
 test('Backspace hinter dem Chip löscht ihn vollständig', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Loeschprobe');
   await openPageInEdit(page, 1);
 
@@ -185,7 +162,7 @@ test('Paste behält den eigenen Chip und wirft fremde Span-Hüllen weg', async (
   // Chromium es durchreicht. Der Paste-Pfad bekommt in Firefox also gar keine
   // Daten — die Invariante bleibt durch den Chromium-Lauf abgedeckt.
   test.skip(browserName === 'firefox', 'ClipboardEvent traegt in Gecko kein synthetisches DataTransfer');
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Paste-Probe');
   await openPageInEdit(page, 2);
 
@@ -237,7 +214,7 @@ test('Paste behält den eigenen Chip und wirft fremde Span-Hüllen weg', async (
 });
 
 test('Fund-Index folgt dem Save', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Index-Probe');
   await openPageInEdit(page, 3);
 
@@ -264,7 +241,7 @@ test('Fund-Index folgt dem Save', async ({ page }) => {
 });
 
 test('Beleg-Picker fügt einen Chip am Caret ein', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await createSource(page, 'Picker-Probe');
   await openPageInEdit(page, 4);
 
@@ -315,7 +292,7 @@ test('Beleg-Picker fügt einen Chip am Caret ein', async ({ page }) => {
 });
 
 test('Beleg-Picker ersetzt eine Selektion nicht, sondern belegt sie', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await createSource(page, 'Selektions-Probe');
   await openPageInEdit(page, 0);
 
@@ -355,7 +332,7 @@ test('Beleg-Picker ersetzt eine Selektion nicht, sondern belegt sie', async ({ p
 });
 
 test('Klick auf einen Chip öffnet den Picker auf ihm; Entfernen räumt ihn weg', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Klick-Probe');
   await openPageInEdit(page, 1);
 
@@ -400,7 +377,7 @@ test('Klick auf einen Chip öffnet den Picker auf ihm; Entfernen räumt ihn weg'
 });
 
 test('Chip erscheint in der Leseansicht', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Leseansicht-Probe');
   await openPageInEdit(page, 4);
   await appendAndSave(page,
@@ -420,7 +397,7 @@ test('Klick auf einen Chip in der Leseansicht schlägt die Quelle nach (und schl
   // der Chip trägt bewusst einen veralteten Kurzbeleg („Alt, 1900"), das Popover
   // muss trotzdem den aktuellen Stand zeigen (Text ist Cache, `data-src` ist die
   // Wahrheit).
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Popover-Probe');
   await openPageInEdit(page, 2);
   await appendAndSave(page,
@@ -457,7 +434,7 @@ test('Klick auf einen Chip in der Leseansicht schlägt die Quelle nach (und schl
 });
 
 test('Leseansicht: Chip einer aus dem Buch entfernten Quelle sagt es statt leer aufzugehen', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   const srcId = await createSource(page, 'Verwaiste Probe');
   await openPageInEdit(page, 3);
   await appendAndSave(page,

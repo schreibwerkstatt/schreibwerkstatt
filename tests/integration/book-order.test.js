@@ -23,13 +23,7 @@ test.before(() => {
 });
 test.after(() => { ctx.cleanup(); });
 
-function seedBook(name = 'BO-Test') {
-  const now = new Date().toISOString();
-  return db.prepare(`
-    INSERT INTO books (name, created_at, updated_at, owner_email)
-    VALUES (?, ?, ?, NULL)
-  `).run(name, now, now).lastInsertRowid;
-}
+const seedBook = (name = 'BO-Test') => ctx.dbSeed.seedBook({ name, user: null }).bookId;
 function seedChapter(bookId, name, position = 0) {
   const now = new Date().toISOString();
   return db.prepare(`

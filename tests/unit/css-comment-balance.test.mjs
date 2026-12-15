@@ -10,22 +10,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CSS_DIR, rel, walk } from './_helpers/scan.mjs';
 
 function findCommentImbalance(file) {
   const src = readFileSync(file, 'utf8');

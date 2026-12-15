@@ -17,8 +17,8 @@
 // pruefte der Test die Listener nicht.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
+const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 
 // 60 Absaetze mit je einem Soft-Break: 2 Marken je Absatz (Pfeil + Absatzmarke).
 const PARAS = 60;
@@ -26,24 +26,6 @@ const HTML = Array.from(
   { length: PARAS },
   (_, i) => `<p>Absatz ${i + 1} mit Soft-Break<br>zweite Zeile</p>`,
 ).join('');
-
-async function bootAndEnterEditor(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 });
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 });
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForTimeout(300);
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 10000 });
-  await page.waitForTimeout(200);
-}
 
 // Overlay einschalten und den Abschnitt fuellen. Der Toggle persistiert die Pref
 // (localStorage) — die Pref startet je Browser-Kontext auf "aus".
@@ -114,7 +96,7 @@ const layerState = (page) => page.evaluate(([sel, tol, far]) => {
 }, [EDIT_SEL, OUTSIDE_TOLERANCE_PX, FAR_OUTSIDE_TOLERANCE_PX]);
 
 test('Steuerzeichen: nur der sichtbare Bereich wird vermessen', async ({ page }) => {
-  await bootAndEnterEditor(page);
+  await enterNotebookEdit(page);
   await setupMarks(page);
 
   const st = await layerState(page);
@@ -162,7 +144,7 @@ test('Steuerzeichen: nur der sichtbare Bereich wird vermessen', async ({ page })
 
 test('Steuerzeichen im Vollbild: Karten-Scroll und Fenster-Resize zeichnen neu', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 });
-  await bootAndEnterEditor(page);
+  await enterNotebookEdit(page);
   await setupMarks(page);
   await page.evaluate(() => window.__notebookCard.togglePageEditorFullscreen());
   await page.waitForSelector('#editor-card.editor-card--fullscreen');

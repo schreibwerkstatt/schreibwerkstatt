@@ -7,17 +7,10 @@ import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const Database = require('better-sqlite3');
-const { SQUASHED_SCHEMA } = require('../../db/squashed-schema.js');
+const { memoryDbFromSquashed: freshDb } = require('./_helpers/tmp-db.js');
 
 const T = '2026-01-01T00:00:00.000Z';
 
-function freshDb() {
-  const db = new Database(':memory:');
-  db.exec('PRAGMA foreign_keys = ON');
-  db.exec(SQUASHED_SCHEMA);
-  return db;
-}
 
 function seedBook(db) {
   const bookId = db.prepare('INSERT INTO books(name, created_at, updated_at) VALUES(?,?,?)')

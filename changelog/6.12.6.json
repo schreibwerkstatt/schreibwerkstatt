@@ -1,0 +1,36 @@
+{
+  "version": "6.12.6",
+  "date": "2026-12-15",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Buch-, Recherche-, Plot- und Ideen-Chat sehen jetzt alle Figuren, Schauplätze, Szenen, Ideen und Recherche-Einträge deines Buchs. Bisher kannten sie bei grossen Büchern nur die ersten 50.",
+      "en": "Book, research, plot and ideas chat now see all characters, locations, scenes, ideas and research items in your book. Before, in large books they only knew the first 50."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats behaupten seltener, etwas komme im Buch nicht vor, obwohl es dasteht. Sie suchen breiter und lesen kürzlich geänderte Abschnitte gezielt nach.",
+      "en": "Chats less often claim something isn’t in the book when it is. They search more broadly and specifically reread sections you changed recently."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Chats: Bei einer Folgefrage wie «leg dazu Ideen an» weiss der Chat noch, welche Abschnitte er für die vorige Antwort gelesen hat.",
+      "en": "Chats: with a follow-up like “create ideas for that”, the chat still knows which sections it read for its previous answer."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-, Buch- und Recherche-Chat schlagen dir jetzt bis zu fünf Ideen pro Antwort vor statt drei.",
+      "en": "Section, book and research chat now suggest up to five ideas per answer instead of three."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche, Figuren, Schauplätze und andere Karten: Springst du von einem Abschnitt aus hinein, bleibt dieser Filter nicht mehr hängen. Schliesst du die Karte oder klickst sie erneut an, siehst du wieder alle Einträge.",
+      "en": "Research, characters, locations and other cards: if you jump in from a section, that filter no longer sticks. Close the card or click it again and you see all entries again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche: Fälle, in denen die Liste unerwartet leer bleibt, lassen sich jetzt schneller finden und beheben.",
+      "en": "Research: cases where the list unexpectedly stays empty can now be found and fixed faster."
+    }
+  ]
+}

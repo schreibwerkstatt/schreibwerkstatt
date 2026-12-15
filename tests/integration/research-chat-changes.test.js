@@ -7,61 +7,42 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
-let sessionUser = 'autor@test.dev';
+let srv;
 const NOW = '2026-01-01T00:00:00.000Z';
-
-async function api(method, path, body) {
-  const opts = { method, headers: {} };
-  if (body !== undefined) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch(`${baseUrl}${path}`, opts);
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  const researchRouter = require('../../routes/research');
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: sessionUser } }; next(); });
-  app.use('/research', researchRouter);
-  await new Promise((resolve) => { server = app.listen(0, resolve); });
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  srv = await startApp({ user: 'autor@test.dev', mount: (app) => {
+    app.use('/research', require('../../routes/research'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  if (srv) await srv.close();
   ctx.cleanup();
 });
 test.beforeEach(() => {
-  sessionUser = 'autor@test.dev';
+  srv.user = 'autor@test.dev';
   for (const t of ['chat_messages', 'chat_sessions', 'idea_links', 'ideen', 'research_item_findings', 'research_item_links',
     'research_item_tags', 'research_item_urls', 'research_items', 'pages', 'chapters', 'book_access', 'books']) {
     db.prepare(`DELETE FROM ${t}`).run();
   }
 });
 
-function seedBook(bookId, user = 'autor@test.dev') {
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(bookId, NOW, NOW);
-  require('../../db/book-access').grantAccess(bookId, user, 'editor', user);
-  return db.prepare(
-    "INSERT INTO pages (book_id, page_name, body_html, position, updated_at) VALUES (?, 'Ankunft', ?, 0, ?)"
-  ).run(bookId, '<p>Der Zug fuhr um 7 Uhr in Olten ein.</p>', NOW).lastInsertRowid;
-}
+// Buch mit einem Abschnitt, gegen dessen Text die Belege geprüft werden; liefert die page_id.
+const seedBookPage = (bookId) => seedBook({
+  id: bookId, page: '<p>Der Zug fuhr um 7 Uhr in Olten ein.</p>', pageName: 'Ankunft', now: NOW,
+}).pageId;
 
 async function item(bookId, fields) {
-  const { status, json } = await api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
+  const { status, json } = await srv.api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
   assert.equal(status, 200, JSON.stringify(json));
   return json;
 }
@@ -75,11 +56,11 @@ function message(bookId, proposals, user = 'autor@test.dev') {
   ).run(sid, JSON.stringify({ mode: 'research', proposals }), NOW).lastInsertRowid;
 }
 const stored = (mid) => JSON.parse(db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(mid).context_info).proposals;
-const apply = (mid, index, extra = {}) => api('POST', '/research/chat-proposal/apply', { message_id: mid, index, ...extra });
+const apply = (mid, index, extra = {}) => srv.api('POST', '/research/chat-proposal/apply', { message_id: mid, index, ...extra });
 
 test('ergänzen: Text angehängt, nur neue URLs/Tags, Status festgehalten; zweiter Klick → 409', async () => {
   const BOOK = 9101;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   const it = await item(BOOK, { body: 'Erster Zug 7 Uhr', urls: ['https://example.org/a'], tags: ['Bahn'] });
   const mid = message(BOOK, [
     { kind: 'note', title: 'neues Fundstück davor' },
@@ -106,10 +87,10 @@ test('ergänzen: Text angehängt, nur neue URLs/Tags, Status festgehalten; zweit
 
 test('umschreiben: bearbeiteter Eintrag → 409 PROPOSAL_STALE, nichts geschrieben', async () => {
   const BOOK = 9102;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   const it = await item(BOOK, { body: 'alt' });
   const mid = message(BOOK, [{ type: 'research_update', item_id: it.id, fields: { body: 'neu' }, before: { title: 'Notiz', body: 'alt' } }]);
-  await api('PATCH', `/research/${it.id}`, { body: 'vom User geändert' });
+  await srv.api('PATCH', `/research/${it.id}`, { body: 'vom User geändert' });
   const r = await apply(mid, 0);
   assert.equal(r.status, 409);
   assert.equal(r.json.error_code, 'PROPOSAL_STALE');
@@ -119,7 +100,7 @@ test('umschreiben: bearbeiteter Eintrag → 409 PROPOSAL_STALE, nichts geschrieb
 
 test('eingearbeitet: Beleg neu geprüft, Stelle wird verknüpft; fehlender Beleg nur mit ignore_beleg', async () => {
   const BOOK = 9103;
-  const pageId = seedBook(BOOK);
+  const pageId = seedBookPage(BOOK);
   const it = await item(BOOK, { body: 'Zug' });
   const proposal = {
     type: 'research_update', item_id: it.id, fields: { status: 'eingearbeitet' },
@@ -143,7 +124,7 @@ test('eingearbeitet: Beleg neu geprüft, Stelle wird verknüpft; fehlender Beleg
 
 test('archivieren', async () => {
   const BOOK = 9104;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   const it = await item(BOOK, {});
   const mid = message(BOOK, [{ type: 'research_archive', item_id: it.id }]);
   const r = await apply(mid, 0);
@@ -153,10 +134,10 @@ test('archivieren', async () => {
 
 test('zusammenführen: URLs/Tags/Verknüpfungen/Ideen ziehen um, B ist gelöscht', async () => {
   const BOOK = 9105;
-  const pageId = seedBook(BOOK);
+  const pageId = seedBookPage(BOOK);
   const a = await item(BOOK, { title: 'A', body: 'Text A', urls: ['https://example.org/a'], tags: ['x'] });
   const b = await item(BOOK, { allow_duplicate: true, title: 'B', body: 'Text B', source: 'Archiv', urls: ['https://www.example.org/a', 'https://example.org/b'], tags: ['X', 'y'] });
-  await api('POST', `/research/${b.id}/links`, { target_kind: 'page', target_id: pageId });
+  await srv.api('POST', `/research/${b.id}/links`, { target_kind: 'page', target_id: pageId });
   const ideaId = db.prepare("INSERT INTO ideen (book_id, user_email, content, created_at, updated_at) VALUES (?, 'autor@test.dev', 'I', ?, ?)")
     .run(BOOK, NOW, NOW).lastInsertRowid;
   db.prepare("INSERT INTO idea_links (idea_id, target_kind, research_id, created_at) VALUES (?, 'research', ?, ?)").run(ideaId, b.id, NOW);
@@ -175,7 +156,7 @@ test('zusammenführen: URLs/Tags/Verknüpfungen/Ideen ziehen um, B ist gelöscht
 
 test('zusammenführen: Medien-Eintrag als B abgelehnt, fehlendes B → 404', async () => {
   const BOOK = 9106;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   const a = await item(BOOK, {});
   const img = db.prepare("INSERT INTO research_items (book_id, user_email, kind, title, created_at, updated_at) VALUES (?, 'autor@test.dev', 'image', 'Bild', ?, ?)")
     .run(BOOK, NOW, NOW).lastInsertRowid;
@@ -191,42 +172,42 @@ test('zusammenführen: Medien-Eintrag als B abgelehnt, fehlendes B → 404', asy
 
 test('verwerfen + wieder öffnen über PATCH /research/chat-proposal; verworfen nicht übernehmbar', async () => {
   const BOOK = 9107;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   const it = await item(BOOK, {});
   const mid = message(BOOK, [{ type: 'research_archive', item_id: it.id }, { kind: 'note', title: 'neu' }]);
-  const d = await api('PATCH', '/research/chat-proposal', { message_id: mid, index: 0, action: 'discarded' });
+  const d = await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 0, action: 'discarded' });
   assert.equal(d.status, 200, JSON.stringify(d.json));
   assert.equal(stored(mid)[0].status, 'discarded');
   assert.equal((await apply(mid, 0)).json.error_code, 'PROPOSAL_DISCARDED');
-  await api('PATCH', '/research/chat-proposal', { message_id: mid, index: 0, action: 'reopen' });
+  await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 0, action: 'reopen' });
   assert.equal((await apply(mid, 0)).status, 200);
   // Neue Fundstücke kennen kein Verwerfen.
-  assert.equal((await api('PATCH', '/research/chat-proposal', { message_id: mid, index: 1, action: 'discarded' })).status, 404);
+  assert.equal((await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 1, action: 'discarded' })).status, 404);
 });
 
 test('fremde Session → 404, ohne Schreibrecht → 403', async () => {
   const BOOK = 9108;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   db.prepare("INSERT OR IGNORE INTO app_users (email) VALUES ('leser@test.dev')").run();
   require('../../db/book-access').grantAccess(BOOK, 'leser@test.dev', 'viewer', 'autor@test.dev');
   const it = await item(BOOK, {});
   const mid = message(BOOK, [{ type: 'research_archive', item_id: it.id }]);
-  sessionUser = 'fremd@test.dev';
+  srv.user = 'fremd@test.dev';
   assert.equal((await apply(mid, 0)).status, 404);
-  sessionUser = 'leser@test.dev';
+  srv.user = 'leser@test.dev';
   const own = message(BOOK, [{ type: 'research_archive', item_id: it.id }], 'leser@test.dev');
   assert.equal((await apply(own, 0)).status, 403);
 });
 
 test('POST /research/chat-proposal (neu anlegen) weist Änderungsvorschläge ab — keine Dubletten-Notiz', async () => {
   const BOOK = 9120;
-  seedBook(BOOK);
+  seedBookPage(BOOK);
   const it = await item(BOOK, {});
   const mid = message(BOOK, [
     { type: 'research_update', item_id: it.id, urls: [{ url: 'https://neu.example/a', label: '' }], fields: { body: 'mehr' }, before: {} },
   ]);
   const before = db.prepare('SELECT COUNT(*) AS n FROM research_items WHERE book_id = ?').get(BOOK).n;
-  const r = await api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
+  const r = await srv.api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
   assert.equal(r.status, 404, JSON.stringify(r.json));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM research_items WHERE book_id = ?').get(BOOK).n, before);
   assert.equal(stored(mid)[0].saved_item_id, undefined);

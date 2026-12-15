@@ -13,6 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 let ctx;
 const AUTOR = 'autor@integration.test';
@@ -80,33 +81,26 @@ test('Lauf verdichtet Stilprofile + Messung und legt das Ergebnis am Konto ab', 
   assert.equal(job.result.basisSig, getAuthorProfile(AUTOR).basisSig);
 
   // Übernehmen über die Route: am Konto, nicht an einem Buch, als Lauf (edited = 0).
-  const express = require('express');
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: AUTOR } }; next(); });
-  app.use('/me/author-profile', require('../../routes/author-profile'));
-  app.use('/ai-proposals', require('../../routes/ai-proposals'));
-  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
-  const base = () => `http://127.0.0.1:${server.address().port}`;
+  const srv = await startApp({ user: AUTOR, mount: (app) => {
+    app.use('/me/author-profile', require('../../routes/author-profile'));
+    app.use('/ai-proposals', require('../../routes/ai-proposals'));
+  } });
   try {
-    const g = await (await fetch(`${base()}/ai-proposals/autorenprofil`)).json();
+    const g = (await srv.api('GET', '/ai-proposals/autorenprofil')).json;
     assert.equal(g.proposal?.payload?.profilText, ANTWORT.autorenprofil, 'GET liefert den offenen Vorschlag');
-    const r = await fetch(`${base()}/me/author-profile`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ run: {
-        profil_text: job.result.profilText, konstanten: job.result.konstanten,
-        entwicklung: job.result.entwicklung, basis: job.result.basis, basis_sig: job.result.basisSig,
-      } }),
-    });
+    const r = await srv.api('PUT', '/me/author-profile', { run: {
+      profil_text: job.result.profilText, konstanten: job.result.konstanten,
+      entwicklung: job.result.entwicklung, basis: job.result.basis, basis_sig: job.result.basisSig,
+    } });
     assert.equal(r.status, 200);
     assert.equal(getProposal('autorenprofil', AUTOR, null), null, 'Übernehmen erledigt den Vorschlag');
 
     // Verwerfen: ein neuer offener Vorschlag verschwindet per DELETE.
     require('../../db/ai-proposals').saveProposal('autorenprofil', AUTOR, null, { profilText: 'x' });
-    const d = await fetch(`${base()}/ai-proposals/autorenprofil`, { method: 'DELETE' });
+    const d = await srv.api('DELETE', '/ai-proposals/autorenprofil');
     assert.equal(d.status, 200);
     assert.equal(getProposal('autorenprofil', AUTOR, null), null, 'Verwerfen erledigt den Vorschlag');
-  } finally { await new Promise((resolve) => server.close(resolve)); }
+  } finally { await srv.close(); }
   const row = getAuthorProfileRow(AUTOR);
   assert.equal(row.profil_text, ANTWORT.autorenprofil);
   assert.equal(row.konstanten.length, 1);

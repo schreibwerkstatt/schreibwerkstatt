@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { formatCitationNote, formatProposalNote, formatIdeenNote, stripHistoryNote } =
+const { formatCitationNote, formatProposalNote, formatIdeenNote, formatConsultedNote, stripHistoryNote } =
   require('../../lib/chat-history-note.js');
 
 const CITES = [
@@ -118,4 +118,34 @@ test('mehrere Anhänge hintereinander werden zusammen entfernt', () => {
   const v = formatProposalNote(VORSCHLAEGE);
   const i = formatIdeenNote([{ type: 'idee_create', fields: { content: 'Idee' } }]);
   assert.equal(stripHistoryNote(`Antwort.\n\n${v}\n\n${i}`), 'Antwort.');
+});
+
+// Antwort ohne Belege (Prosa-Abschluss): die Abschnitte, die die Werkzeuge gelesen
+// bzw. gefunden haben, gehen als Notiz in den Verlauf — sonst sucht eine Folgefrage
+// («leg dazu Ideen an») die page_ids neu.
+const TOOL_CALLS = [
+  { name: 'search_passages', ok: true, view: { subject: [{ t: 'q', v: 'Chef' }], hits: [
+    { t: 'ref', k: 'page', id: '1005659', v: 'Das nächste Drama' },
+    { t: 'ref', k: 'page', id: '1005730', v: 'Der verlorene Sohn' },
+  ] } },
+  { name: 'quote_passage', ok: true, view: { subject: [{ t: 'ref', k: 'page', id: '1005803', v: 'Die zerbrochene Familie' }] } },
+  { name: 'search_passages', ok: true, view: { subject: [], hits: [{ t: 'ref', k: 'page', id: '1005659', v: 'Das nächste Drama' }] } },
+  { name: 'get_figure_profile', ok: true, view: { subject: [{ t: 'ref', k: 'figure', v: 'X' }] } },
+  { name: 'search_passages', ok: false, view: { hits: [{ t: 'ref', k: 'page', id: '1', v: 'Fehlschlag' }] } },
+];
+
+test('Notiz «gelesene Abschnitte»: page-Refs aus Treffern und Betreff, dedupliziert, nur erfolgreiche Aufrufe', () => {
+  const note = formatConsultedNote(TOOL_CALLS);
+  assert.match(note, /^\[Gelesene Abschnitte/);
+  assert.match(note, /Verlauf — nicht in der Antwort wiedergeben/);
+  assert.match(note, /«Das nächste Drama» \(page_id 1005659\), «Der verlorene Sohn» \(page_id 1005730\), «Die zerbrochene Familie» \(page_id 1005803\)\]$/);
+  assert.equal(note.match(/1005659/g).length, 1);
+  assert.doesNotMatch(note, /Fehlschlag|figure/);
+  assert.equal(formatConsultedNote([]), '');
+  assert.equal(formatConsultedNote(null), '');
+});
+
+test('Notiz «gelesene Abschnitte»: Echo in der Antwort wird entfernt', () => {
+  const note = formatConsultedNote(TOOL_CALLS);
+  assert.equal(stripHistoryNote(`Antwort.\n\n${note}`), 'Antwort.');
 });

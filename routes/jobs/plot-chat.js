@@ -17,7 +17,7 @@ const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { splitOutlineBudget } = require('./proposal-chat-shared');
 const { executePlotChatTool, PROPOSE_TOOLS } = require('./plot-chat-tools');
 const {
-  loadBoardState, fitBoardOutline, figurenOutline, katalogOutline, sessionPlotProposalMemory,
+  loadBoardState, fitBoardOutline, figurenOutline, katalogOutline, katalogTrimmed, sessionPlotProposalMemory,
 } = require('./plot-chat-context');
 
 /**
@@ -46,7 +46,9 @@ async function plotChatContext(session, userEmail, { outlineBudgetChars = Infini
     }),
     board,
     figurenOutline: figuren,
+    figurenTrimmed: figuren !== figurenOutline(state),
     katalogOutline: katalogOutline(state),
+    katalogTrimmed: katalogTrimmed(state),
     proposalMemory: buildPlotProposalMemoryBlock(sessionPlotProposalMemory(session.id, state)),
     // Klassisch (ohne list_chapters): der Handlungsverlauf aus den Inhaltsangaben
     // ist die einzige Gesamtsicht aufs Manuskript neben den Textpassagen.
@@ -83,7 +85,9 @@ const plotChat = makeProposalChatJob({
     // Akte (nur thread_id) für die Reihenfolge-Regel (prompts/plot/board.js#_reihenfolgeRegel).
     boardActs: base.state.acts.map(a => ({ thread_id: a.thread_id ?? null })),
     figurenOutline: base.figurenOutline,
+    figurenTrimmed: base.figurenTrimmed,
     katalogOutline: base.katalogOutline,
+    katalogTrimmed: base.katalogTrimmed,
     proposalMemory: base.proposalMemory,
     handlungsverlauf: base.handlungsverlauf || null,
     verlaufMaxChars: base.verlaufMaxChars,

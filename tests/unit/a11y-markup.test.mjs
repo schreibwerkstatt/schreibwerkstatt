@@ -16,15 +16,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
+import { htmlFiles, lineOf } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const FILES = [
-  ...readdirSync(PARTIALS_DIR).filter((f) => f.endsWith('.html')).map((f) => join(PARTIALS_DIR, f)),
-  join(REPO_ROOT, 'public', 'index.html'),
-];
+const FILES = htmlFiles();
 
 // Vorlaeufige Ausnahmen: Datei-Praefix → Begruendung.
 const ALLOW = [
@@ -53,7 +49,6 @@ const attr = (tag, name) => {
   const m = tag.match(new RegExp(`\\s${name.replace(/[$:]/g, '\\$&')}="([^"]*)"`));
   return m ? m[1] : null;
 };
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
 
 export function sortThViolations(src) {
   const out = [];

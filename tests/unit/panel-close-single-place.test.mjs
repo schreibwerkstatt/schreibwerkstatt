@@ -14,13 +14,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const rel = (p) => relative(REPO_ROOT, p);
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
 // `datei|key` → Begruendung.
 const ALLOWED = new Map([
@@ -37,17 +33,6 @@ const ALLOWED = new Map([
 
 const CLOSE_KEY = /(?:^|\.)(?:dismiss|close|closePanel|hide)$/;
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
-
 function findTextCloseButtons() {
   const hits = [];
   for (const file of htmlFiles()) {
@@ -57,7 +42,7 @@ function findTextCloseButtons() {
       if (!xText) continue;
       for (const k of xText[1].matchAll(/'(\w+(?:\.\w+)+)'/g)) {
         if (!CLOSE_KEY.test(k[1])) continue;
-        const line = src.slice(0, m.index).split('\n').length;
+        const line = lineOf(src, m.index);
         hits.push({ id: `${rel(file)}|${k[1]}`, where: `${rel(file)}:${line}` });
       }
     }

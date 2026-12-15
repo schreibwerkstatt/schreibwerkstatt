@@ -22,6 +22,7 @@ if (!globalThis.localStorage) {
 const {
   applyFilterScope, ownedFilterKeys, persistFilterScope,
   readFilterScope, resetFilterScopes, restoreFilterScopes,
+  watchFilterScopes, markJumpFilter, dropJumpFiltersOf,
 } = await import('../../public/js/filter-persist.js');
 
 const OBJ_SPEC = { scope: 'plotFilters', key: 'plotFilters', defaults: { kapitel: '', status: '', text: '' } };
@@ -98,4 +99,42 @@ test('ownedFilterKeys: Objekt-Scope → Objektname, flacher Scope → Feldnamen'
   assert.deepEqual([...ownedFilterKeys([FLAT_SPEC])], ['filterKind', 'sortBy', 'showArchived']);
   assert.equal(ownedFilterKeys([]).size, 0);
   assert.equal(ownedFilterKeys(undefined).size, 0);
+});
+
+// Sprung-Filter (Indikator-Sprung, Sprung auf einen Eintrag): gilt nur, solange
+// die Karte offen ist — nie gespeichert, beim Schliessen zurück auf den Stand
+// der Filterleiste. Erst eine Änderung in der Leiste macht ihn wieder normal.
+const JUMP_SPEC = { scope: 'jumpTest', defaults: { filterLinked: '', filterTag: '' } };
+const noWatch = { $watch: () => {} };
+
+test('Sprung-Filter wird nicht gespeichert und beim Schliessen zurückgenommen', () => {
+  const host = { filterLinked: '', filterTag: 'burg' };
+  watchFilterScopes(noWatch, host, [JUMP_SPEC], { email: () => EMAIL, bookId: () => 3, flag: 'showJumpCard' });
+  persistFilterScope(host, JUMP_SPEC, EMAIL, 3);             // Leiste: Tag «burg»
+
+  host.filterTag = ''; host.filterLinked = 'page:56';        // Sprung vom Abschnitt
+  markJumpFilter('jumpTest', host);
+  persistFilterScope(host, JUMP_SPEC, EMAIL, 3);             // der Watch feuert
+  restoreFilterScopes(host, [JUMP_SPEC], EMAIL, 3);
+  assert.deepEqual(readFilterScope(host, JUMP_SPEC), { filterLinked: '', filterTag: 'burg' },
+    'gespeichert bleibt der Stand der Leiste');
+
+  host.filterTag = ''; host.filterLinked = 'page:56';
+  markJumpFilter('jumpTest', host);
+  assert.equal(dropJumpFiltersOf('showOtherCard'), false, 'fremde Karte nimmt nichts zurück');
+  assert.equal(dropJumpFiltersOf('showJumpCard'), true);     // Karte zu / erneut angeklickt
+  assert.deepEqual(readFilterScope(host, JUMP_SPEC), { filterLinked: '', filterTag: 'burg' });
+});
+
+test('Sprung-Filter, danach in der Leiste geändert: wird normal gespeichert', () => {
+  const host = { filterLinked: '', filterTag: '' };
+  watchFilterScopes(noWatch, host, [JUMP_SPEC], { email: () => EMAIL, bookId: () => 4, flag: 'showJumpCard' });
+  host.filterLinked = 'chapter:9';
+  markJumpFilter('jumpTest', host);
+  host.filterTag = 'quelle';                                 // User ändert in der Leiste
+  persistFilterScope(host, JUMP_SPEC, EMAIL, 4);
+  assert.equal(dropJumpFiltersOf('showJumpCard'), false);    // keine Marke mehr → nichts
+  assert.deepEqual(readFilterScope(host, JUMP_SPEC), { filterLinked: 'chapter:9', filterTag: 'quelle' });
+  restoreFilterScopes(host, [JUMP_SPEC], EMAIL, 4);
+  assert.deepEqual(readFilterScope(host, JUMP_SPEC), { filterLinked: 'chapter:9', filterTag: 'quelle' });
 });

@@ -11,13 +11,10 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, json } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
-const json = (body) => (route) => route.fulfill({
-  status: 200, contentType: 'application/json', body: JSON.stringify(body),
-});
 
 // Reihenfolge im Array = sort_order des Servers = Abfolge im Text.
 function mockSzenen(ch1, ch2) {

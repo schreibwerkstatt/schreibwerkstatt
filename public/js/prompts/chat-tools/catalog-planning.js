@@ -2,6 +2,8 @@
 // Figuren-Werkstatt, Ideen, Recherche-Archiv, Literatur-Register, Bild.
 // Format und Regeln: ./CLAUDE.md (gilt für jeden Eintrag).
 
+import { PAGE_OFFSET } from './catalog-world.js';
+
 export const PLANNING_TOOLS = [
   {
     name: 'get_plot_board',
@@ -48,7 +50,7 @@ export const PLANNING_TOOLS = [
   },
   {
     name: 'list_ideen',
-    description: 'Ideen und Pendenzen des Autors mit Kapitel-/Abschnittskontext. scope: "page" (Abschnitt), "chapter" oder "book" (noch ohne Ort); status: offen → in_arbeit → erledigt, daneben verworfen — VERWORFEN heisst geprüft und abgelehnt: nicht erneut vorschlagen. Offene zuerst. `verknuepft` nennt, woran eine Idee planerisch hängt (art beat/motif/research/…, mit id und label). Für «was wollte ich an Kapitel X noch ändern?», «welche Pendenzen hängen an Beat Y?». Der Kapitel-Filter umfasst Ideen am Kapitel und an seinen Abschnitten.',
+    description: 'Ideen und Pendenzen des Autors mit Kapitel-/Abschnittskontext. scope: "page" (Abschnitt), "chapter" oder "book" (noch ohne Ort); status: offen → in_arbeit → erledigt, daneben verworfen — VERWORFEN heisst geprüft und abgelehnt: nicht erneut vorschlagen. Offene zuerst. `verknuepft` nennt, woran eine Idee planerisch hängt (art beat/motif/research/…, mit id und label). Für «was wollte ich an Kapitel X noch ändern?», «welche Pendenzen hängen an Beat Y?».',
     input_schema: {
       type: 'object',
       properties: {
@@ -56,14 +58,14 @@ export const PLANNING_TOOLS = [
         offen_only: { type: 'boolean', description: 'true = nur noch offene (offen ODER in_arbeit).' },
         page_id:    { type: 'integer', description: 'Nur Ideen zu diesem Abschnitt.' },
         chapter_id: { type: 'integer', description: 'Nur Ideen zu diesem Kapitel inkl. Unterkapitel (am Kapitel + an Abschnitten).' },
-        limit:      { type: 'integer', description: 'Maximale Anzahl (default 50, max 200).' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
   },
   {
     name: 'list_research_items',
-    description: 'Recherche-Archiv des Buchs: vom Autor gesammelte Notizen, Links, Zitate, Fakten, Bilder, PDFs und Interviews — id, kind, status, Titel, Kurztext, Tags, ob ein Dokument angehängt ist; `stellen` = verknüpfte Kapitel/Abschnitte, `bezug` = Figuren/Orte/Szenen. status: offen → in_arbeit → eingearbeitet, daneben verworfen (geprüft, bewusst nicht verwendet). Für «was habe ich zu X gesammelt?», «was ist noch nicht eingearbeitet?». Material des Autors, KEIN Manuskripttext — nie als Buchstelle zitieren.',
+    description: 'Recherche-Archiv des Buchs (Notizen, Links, Zitate, Fakten, Bilder, PDFs, Interviews des Autors): id, kind, status, Titel, Kurztext, Tags, ob ein Dokument angehängt ist; `stellen` = verknüpfte Kapitel/Abschnitte, `bezug` = Figuren/Orte/Szenen. status: offen → in_arbeit → eingearbeitet, daneben verworfen (geprüft, bewusst nicht verwendet). Für «was habe ich zu X gesammelt?», «was ist noch nicht eingearbeitet?». Material des Autors, KEIN Manuskripttext — nie als Buchstelle zitieren.',
     see: {
       read_research_item: 'Volltext eines Eintrags → `read_research_item`.',
     },
@@ -75,6 +77,7 @@ export const PLANNING_TOOLS = [
         status:     { type: 'string', enum: ['offen', 'in_arbeit', 'eingearbeitet', 'verworfen'], description: 'Nur Einträge dieser Stufe.' },
         chapter_id: { type: 'integer', description: 'Nur Einträge an diesem Kapitel oder einem seiner Abschnitte.' },
         page_id:    { type: 'integer', description: 'Nur Einträge an diesem Abschnitt.' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
@@ -124,11 +127,12 @@ export const PLANNING_TOOLS = [
   },
   {
     name: 'list_book_entities',
-    description: 'Kompakte Übersicht der erzählten Welt in einem Aufruf: Figuren, Schauplätze, Szenen, Plot-Beats und Handlungsstränge, je mit id, Name und Kurzbeschreibung. Für Recherche FÜR die Geschichte (Beruf einer Figur, Land eines Schauplatzes), nicht für Detailfragen zum Text.',
+    description: 'Übersicht der erzählten Welt: Figuren, Schauplätze, Szenen, Plot-Beats, Stränge mit id, Name, Kurzbeschreibung. Für Recherche FÜR die Geschichte (Beruf einer Figur, Land eines Schauplatzes), nicht für Textdetails.',
     input_schema: {
       type: 'object',
       properties: {
-        art: { type: 'string', enum: ['figur', 'ort', 'szene', 'beat', 'strang', 'alle'], description: "Welche Kategorie. Default 'alle'." },
+        art: { type: 'string', enum: ['figur', 'ort', 'szene', 'beat', 'strang', 'alle'], description: "Default 'alle'." },
+        offset: PAGE_OFFSET,
       },
       required: [],
     },

@@ -13,39 +13,30 @@ const calls = [];
 autoCheck.noteIdeenPageSave = (pageId) => { calls.push(pageId); };
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const ME = 'autorin@test.dev';
 const BOOK = 9411;
-const PAGE = 94111;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx, db, server, baseUrl;
+let ctx, db, srv, pageId;
 
-async function put(body) {
-  const res = await fetch(`${baseUrl}/content/pages/${PAGE}`, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  return res.status;
-}
+const put = async (body) => (await srv.api('PUT', `/content/pages/${pageId}`, body)).status;
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  const app = express();
-  app.use(express.json());
-  app.use((req, _res, next) => { req.session = { user: { email: ME } }; next(); });
-  app.use('/content', require('../../routes/content'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use(express.json());
+    app.use('/content', require('../../routes/content'));
+  } });
   db.prepare('INSERT OR IGNORE INTO app_users (email, created_at) VALUES (?, ?)').run(ME, NOW);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(BOOK, 'Roman', NOW, NOW);
-  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, position, updated_at, body_html)
-              VALUES (?, ?, 'Abschnitt', 0, ?, '<p>alt</p>')`).run(PAGE, BOOK, NOW);
-  require('../../db/book-access').grantAccess(BOOK, ME, 'owner', ME);
+  ({ pageId } = seedBook({ id: BOOK, name: 'Roman', user: ME, role: 'owner',
+    page: '<p>alt</p>', pageName: 'Abschnitt', now: NOW }));
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
@@ -58,5 +49,5 @@ test('Umbenennen stellt keinen Ideen-Auto-Check', async () => {
 test('Text-Write stellt den Ideen-Auto-Check', async () => {
   calls.length = 0;
   assert.equal(await put({ html: '<p>neu</p>' }), 200);
-  assert.deepEqual(calls, [PAGE]);
+  assert.deepEqual(calls, [pageId]);
 });

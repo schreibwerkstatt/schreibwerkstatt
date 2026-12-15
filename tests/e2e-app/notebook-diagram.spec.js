@@ -20,33 +20,11 @@
 // arbeitet auf einer eigenen Seite — die Smoke-DB lebt ueber den ganzen Lauf.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootSeededBook, serverHtml } = require('./_helpers/app');
+const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const READ_SEL = '#editor-card .page-content-view:not(.page-content-view--editing)';
 const CODE = 'flowchart TD\n  A[Ausgangslage] --> B[Folge]';
-
-async function boot(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-}
-
-async function openPageInEdit(page, pageIdx) {
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
-
-async function serverHtml(page) {
-  return page.evaluate(async () => {
-    const id = window.__app.currentPage.id;
-    const r = await fetch(`/content/pages/${id}`, { headers: { Accept: 'application/json' } });
-    return (await r.json()).html || '';
-  });
-}
 
 // Diagramm ueber den echten Dialog einfuegen: leeren Absatz anhaengen, Dialog
 // darauf oeffnen, Quelltext setzen, uebernehmen. Genau der Weg, den das
@@ -64,7 +42,7 @@ async function insertDiagramViaDialog(page, code) {
 }
 
 test('Diagramm: Dialog setzt den Block, gespeichert wird nur der Quelltext', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await insertDiagramViaDialog(page, CODE);
 
@@ -94,7 +72,7 @@ test('Diagramm: Dialog setzt den Block, gespeichert wird nur der Quelltext', asy
 });
 
 test('Diagramm: Leseansicht rendert daneben und blendet den Quelltext aus', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 1);
   await insertDiagramViaDialog(page, CODE);
   await page.evaluate(async () => { await window.__app.saveEdit(); });
@@ -154,7 +132,7 @@ test('Diagramm: Leseansicht rendert daneben und blendet den Quelltext aus', asyn
 });
 
 test('Diagramm: der Quelltext zaehlt nicht als Prosa', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 2);
 
   const before = await page.evaluate(() => {

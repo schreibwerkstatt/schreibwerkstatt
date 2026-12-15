@@ -142,14 +142,6 @@ test('propose_research_item: neuer Fund → kein exists_item_id', async () => {
   assert.equal(ctx.proposals[0].exists_item_id, undefined);
 });
 
-test('propose_research_item: gleicher Titel zweimal in einer Antwort → zweiter abgelehnt', async () => {
-  const ctx = mkCtx();
-  await executeResearchTool('propose_research_item', { kind: 'note', title: 'Schmiedetechnik', body: 'a' }, ctx);
-  const out = await executeResearchTool('propose_research_item', { kind: 'note', title: ' schmiedetechnik ', body: 'b' }, ctx);
-  assert.equal(out.ok, false);
-  assert.equal(ctx.proposals.length, 1);
-});
-
 // ── lookup_literature (Register-Suche) ──────────────────────────────────────
 // Kein Netz: globalThis.fetch wird pro Test ersetzt. Geprueft wird die Form fuers
 // Modell, das Merken der Treffer als zulaessige Belege und dass ein
@@ -200,8 +192,6 @@ test('propose_research_item: Fehler tragen errorKey', async () => {
   const bad = await executeResearchTool('propose_research_item', { kind: 'link', title: 'X', urls: [{ url: 'javascript:alert(1)' }] }, ctx);
   assert.equal(bad.errorKey, 'chat.toolError.invalidParam');
   assert.deepEqual(bad.errorParams, { param: 'urls' });
-  await executeResearchTool('propose_research_item', { kind: 'note', title: 'Hafen Genua' }, ctx);
-  assert.equal((await executeResearchTool('propose_research_item', { kind: 'note', title: 'hafen genua' }, ctx)).errorKey, 'chat.toolError.proposalDuplicate');
   const full = mkCtx();
   for (let i = 0; i < 12; i++) await executeResearchTool('propose_research_item', { kind: 'note', title: `Fund ${i}` }, full);
   const cap = await executeResearchTool('propose_research_item', { kind: 'note', title: 'Fund 99' }, full);
@@ -209,15 +199,24 @@ test('propose_research_item: Fehler tragen errorKey', async () => {
   assert.deepEqual(cap.errorParams, { max: 12 });
 });
 
-test('propose_research_item: dieselbe URL (normalisiert) in einer Antwort nur einmal', async () => {
-  const ctx = mkCtx();
-  const a = await executeResearchTool('propose_research_item', { kind: 'link', title: 'Eins', urls: [{ url: 'https://www.ex.org/artikel?utm_source=x' }] }, ctx);
-  assert.equal(a.ok, true);
-  const b = await executeResearchTool('propose_research_item', { kind: 'fact', title: 'Ganz anderer Titel', urls: [{ url: 'http://ex.org/artikel/' }] }, ctx);
-  assert.equal(b.ok, false);
-  assert.equal(b.errorKey, 'chat.toolError.proposalDuplicate');
-  assert.equal(ctx.proposals.length, 1);
-});
+// Dublette innerhalb EINER Antwort (der Abgleich mit dem Archiv steht oben).
+for (const [label, first, second] of [
+  ['Titel (Gross-/Kleinschreibung, Leerraum)',
+    { kind: 'note', title: 'Schmiedetechnik', body: 'a' },
+    { kind: 'note', title: ' schmiedetechnik ', body: 'b' }],
+  ['URL (normalisiert), anderer Titel',
+    { kind: 'link', title: 'Eins', urls: [{ url: 'https://www.ex.org/artikel?utm_source=x' }] },
+    { kind: 'fact', title: 'Ganz anderer Titel', urls: [{ url: 'http://ex.org/artikel/' }] }],
+]) {
+  test(`propose_research_item: dieselbe ${label} zweimal in einer Antwort → zweiter abgelehnt`, async () => {
+    const ctx = mkCtx();
+    assert.equal((await executeResearchTool('propose_research_item', first, ctx)).ok, true);
+    const b = await executeResearchTool('propose_research_item', second, ctx);
+    assert.equal(b.ok, false);
+    assert.equal(b.errorKey, 'chat.toolError.proposalDuplicate');
+    assert.equal(ctx.proposals.length, 1);
+  });
+}
 
 test('mergeProposal: edits.urls nur als Teilmenge der eigenen URLs, nie neue', () => {
   const { mergeProposal } = require('../../routes/research-chat-proposals');

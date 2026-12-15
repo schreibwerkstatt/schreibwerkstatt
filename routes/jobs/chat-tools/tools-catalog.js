@@ -9,7 +9,7 @@ const { narrativeLabels } = require('../narrative-labels');
 const { buchtypLabel } = require('../../../lib/buchtyp');
 const {
   _truncateResult, _findFigure, toolHint,
-  clampInt, clip, groupBy, findByName, ambiguousNameError, assertScope, invalidEnum, analysisStand,
+  clampInt, pagedList, clip, groupBy, findByName, ambiguousNameError, assertScope, invalidEnum, analysisStand,
   sortByReadingOrder,
 } = require('./shared');
 const { locationMentions } = require('./location-mentions');
@@ -30,7 +30,6 @@ const {
 
 // ── list_ideen ────────────────────────────────────────────────────────────────
 
-const IDEEN_DEFAULT_LIMIT = 50;
 const IDEEN_CONTENT_CHARS = 400;
 
 function tool_list_ideen(input, ctx) {
@@ -44,7 +43,6 @@ function tool_list_ideen(input, ctx) {
   const offenOnly = input?.offen_only === true;
   const pageFilter    = Number.isInteger(input?.page_id)    ? input.page_id    : null;
   const chapterFilter = Number.isInteger(input?.chapter_id) ? input.chapter_id : null;
-  const limit = clampInt(input?.limit, IDEEN_DEFAULT_LIMIT, 1, 200);
   const scopeErr = assertScope(ctx, { chapterId: chapterFilter, pageId: pageFilter });
   if (scopeErr) return scopeErr;
 
@@ -54,10 +52,8 @@ function tool_list_ideen(input, ctx) {
   if (!rows.length) return { ideen: [], total: 0 };
 
   const total = rows.length;
-  // Verknuepfungen (Beat / Motiv / Recherche-Fundstueck …) nur fuer die gezeigten
-  // Zeilen nachladen — Label per JOIN zur Lesezeit (db/ideen.js#attachLinks).
-  const shown = attachIdeaLinks(rows.slice(0, limit));
-  const limited = shown.map(r => ({
+  // Verknuepfungen (Beat / Motiv / Recherche-Fundstueck …) — Label per JOIN zur Lesezeit (db/ideen.js#attachLinks).
+  const items = attachIdeaLinks(rows).map(r => ({
     id: r.id,
     scope: r.scope,
     content: clip(r.content, IDEEN_CONTENT_CHARS),
@@ -75,12 +71,9 @@ function tool_list_ideen(input, ctx) {
   }));
 
   const offen = rows.filter(r => isOpenIdeeStatus(r.status)).length;
-  return _truncateResult({
-    total,
-    offen,
-    abgeschlossen: total - offen,
-    ...(limited.length < total ? { truncated: true, shown: limited.length } : {}),
-    ideen: limited,
+  return pagedList(input, ctx, {
+    head: { total, offen, abgeschlossen: total - offen },
+    key: 'ideen', items,
   });
 }
 
@@ -106,10 +99,10 @@ function tool_list_locations(input, ctx) {
     r => ({ chapter_id: r.chapter_id, chapter_name: r.chapter_name || null, haeufigkeit: r.haeufigkeit }));
   const fgByLoc = groupBy(fgRows, r => r.location_id, r => ({ fig_id: r.fig_id, name: r.name || null }));
 
-  return _truncateResult({
-    ...analysisStand(ctx),
-    total: rows.length,
-    locations: rows.map(r => {
+  return pagedList(input, ctx, {
+    head: { ...analysisStand(ctx), total: rows.length },
+    key: 'locations',
+    items: rows.map(r => {
       const kap = chByLoc.get(r.id) || [];
       return {
         loc_id: r.loc_id,
@@ -130,13 +123,9 @@ function tool_list_locations(input, ctx) {
 
 // ── list_songs ──────────────────────────────────────────────────────────────
 
-const SONGS_DEFAULT_LIMIT = 50;
-const SONGS_MAX_LIMIT     = 200;
-
 function tool_list_songs(input, ctx) {
   const userEmail = ctx.userEmail || null;
   const chapterFilter = Number.isInteger(input?.chapter_id) ? input.chapter_id : null;
-  const limit = clampInt(input?.limit, SONGS_DEFAULT_LIMIT, 1, SONGS_MAX_LIMIT);
   const scopeErr = assertScope(ctx, { chapterId: chapterFilter });
   if (scopeErr) return scopeErr;
 
@@ -165,7 +154,7 @@ function tool_list_songs(input, ctx) {
     r => ({ fig_id: r.fig_id, name: r.name || null, kontext_typ: r.kontext_typ || null }));
 
   const total = rows.length;
-  const limited = rows.slice(0, limit).map(r => ({
+  const items = rows.map(r => ({
     song_id:                    r.song_uid,
     titel:                      r.titel,
     interpret:                  r.interpret || null,
@@ -180,12 +169,7 @@ function tool_list_songs(input, ctx) {
     figuren:                    fgBy.get(r.id) || [],
   }));
 
-  return _truncateResult({
-    ...analysisStand(ctx),
-    total,
-    ...(limited.length < total ? { truncated: true, shown: limited.length } : {}),
-    songs: limited,
-  });
+  return pagedList(input, ctx, { head: { ...analysisStand(ctx), total }, key: 'songs', items });
 }
 
 // ── get_location_profile ──────────────────────────────────────────────────────
@@ -248,13 +232,10 @@ const LOCATION_PAGES_MAX = 80;
 
 // ── list_scenes ───────────────────────────────────────────────────────────────
 
-const SCENES_DEFAULT_LIMIT = 50;
-
 function tool_list_scenes(input, ctx) {
   const userEmail = ctx.userEmail || null;
   const chapterFilter = Number.isInteger(input?.chapter_id) ? input.chapter_id : null;
   const pageFilter    = Number.isInteger(input?.page_id)    ? input.page_id    : null;
-  const limit = clampInt(input?.limit, SCENES_DEFAULT_LIMIT, 1, 200);
   const scopeErr = assertScope(ctx, { chapterId: chapterFilter, pageId: pageFilter });
   if (scopeErr) return scopeErr;
 
@@ -285,7 +266,7 @@ function tool_list_scenes(input, ctx) {
   const slBy = groupBy(slRows, r => r.scene_id, r => ({ loc_id: r.loc_id, name: r.name }));
 
   const total = rows.length;
-  const limited = rows.slice(0, limit).map(r => ({
+  const items = rows.map(r => ({
     scene_id: r.id,
     titel: r.titel,
     wertung: r.wertung || null,
@@ -296,12 +277,7 @@ function tool_list_scenes(input, ctx) {
     orte:    slBy.get(r.id) || [],
   }));
 
-  return _truncateResult({
-    ...analysisStand(ctx),
-    total,
-    ...(limited.length < total ? { truncated: true, shown: limited.length } : {}),
-    scenes: limited,
-  });
+  return pagedList(input, ctx, { head: { ...analysisStand(ctx), total }, key: 'scenes', items });
 }
 
 // ── get_book_settings ─────────────────────────────────────────────────────────
@@ -330,13 +306,17 @@ function tool_get_book_settings(_input, ctx) {
 }
 
 // ── list_figures ──────────────────────────────────────────────────────────────
+// Der ganze Katalog samt Rolle (Kurzbeschreibung) — «wer kommt vor?» und die
+// Namenswahl («welcher Name ist noch frei?») brauchen ALLE Figuren, nicht die
+// ersten 50. Figuren als Tupel (spart die Schlüssel je Figur, so passen ~150
+// Figuren in den üblichen Deckel); passt der Rest nicht, `next_offset`.
 
-const LIST_FIGURES_DEFAULT_LIMIT = 50;
-const LIST_FIGURES_MAX_LIMIT     = 200;
+// Als Text wie `page_format` (list_chapters): ein Array im Kopf hielte die
+// Werkzeug-Anzeige für die Liste.
+const FIGURE_FORMAT = '[fig_id, name, kurzname, typ, praesenz, mentions, rolle] (kurzname null = wie name)';
 
 function tool_list_figures(input, ctx) {
   const userEmail = ctx.userEmail || null;
-  const limit = clampInt(input?.limit, LIST_FIGURES_DEFAULT_LIMIT, 1, LIST_FIGURES_MAX_LIMIT);
   const sort = ['mentions_desc', 'name', 'presence_desc'].includes(input?.sort) ? input.sort : 'mentions_desc';
 
   const rows = listFiguresWithMentions(ctx.bookId, userEmail);
@@ -354,20 +334,18 @@ function tool_list_figures(input, ctx) {
   else if (sort === 'name')      sorted.sort((a, b) => a.name.localeCompare(b.name));
   else if (sort === 'presence_desc') sorted.sort((a, b) => presKey(a.praesenz) - presKey(b.praesenz) || b.mentions - a.mentions);
 
-  const sliced = sorted.slice(0, limit);
-  return _truncateResult({
-    ...analysisStand(ctx),
-    total: rows.length,
-    results: sliced.map(r => ({
-      fig_id:   r.fig_id,
-      name:     r.name,
-      kurzname: r.kurzname || null,
-      typ:      r.typ || null,
-      rolle:    r.rolle || null,
-      praesenz: r.praesenz || null,
-      mentions: r.mentions,
-    })),
-    ...(sliced.length < rows.length ? { truncated: true, total_results: rows.length } : {}),
+  const items = sorted.map(r => [
+    r.fig_id,
+    r.name,
+    r.kurzname && r.kurzname !== r.name ? r.kurzname : null,
+    r.typ || null,
+    r.praesenz || null,
+    r.mentions,
+    r.rolle || null,
+  ]);
+  return pagedList(input, ctx, {
+    head: { ...analysisStand(ctx), total: rows.length, figure_format: FIGURE_FORMAT },
+    key: 'results', items,
   });
 }
 
@@ -414,11 +392,10 @@ function tool_list_world_facts(input, ctx) {
   // Abschnitt des Fakts: die Analyse hält ihn als Namen (`seite`) fest. Eindeutige
   // Abschnittsnamen lösen auf eine page_id auf — damit lässt sich die Stelle lesen.
   const pageIdByName = _uniquePageIdsByName(ctx.bookId);
-  return _truncateResult({
-    ...analysisStand(ctx),
-    total: rows.length,
-    scanned: true,
-    fakten: rows.map(r => ({
+  return pagedList(input, ctx, {
+    head: { ...analysisStand(ctx), total: rows.length, scanned: true },
+    key: 'fakten',
+    items: rows.map(r => ({
       kategorie:    r.kategorie || null,
       subjekt:      r.subjekt || null,
       fakt:         r.fakt,

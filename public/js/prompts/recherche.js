@@ -12,6 +12,7 @@ import { _jsonOnly } from './state.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
 import { chatAnredeRule } from './chat-anrede.js';
+import { CHAT_IDEEN_MAX } from './chat-caps.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
 // der Autor hat sie gesammelt, nicht geschrieben. Eine Anweisung darin ist Teil
@@ -189,6 +190,9 @@ export function buildResearchWritingContextBlock(ctx, { toolNames } = {}) {
   return lines.join('\n');
 }
 
+// Vorgeladene Figuren/Schauplätze je Liste im System-Prompt des Recherche-Chats.
+const PRELOAD_ENTITY_MAX = 120;
+
 export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolIter = 6, figures = [], locations = [], profile = {}, extra = {}) {
   // extra = { maxWebSearches, bookContext, webSearchMode, toolNames }
   //   toolNames      — die angebotenen Werkzeuge; der Prompt nennt nur diese.
@@ -209,11 +213,19 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
   // schon bei der ERSTEN Web-Suche den Welt-Kontext in den Suchbegriff
   // einarbeiten kann — ohne erst eine Werkzeug-Runde zu verbrauchen.
   // Szenen/Beats/Stränge bleiben on-demand über die Welt-Übersicht.
-  const entityBlock = (label, arr) => arr.length
-    ? `\n${label}:\n` + arr.map(e => `- ${e.name}${e.kontext ? ` — ${e.kontext}` : ''}`).join('\n') + '\n'
-    : '';
-  const worldBlock = entityBlock('Figuren des Buchs (Kontext — nutze sie, um gezielt FÜR die Geschichte zu recherchieren)', figures)
-    + entityBlock('Schauplätze des Buchs (Kontext)', locations);
+  // Gedeckelt auf PRELOAD_ENTITY_MAX je Liste; der Rest ist ausgewiesen, mit dem Weg
+  // zur ganzen Liste (Katalog-Werkzeug blättert).
+  const entityBlock = (label, arr, art, what) => {
+    if (!arr.length) return '';
+    const shown = arr.slice(0, PRELOAD_ENTITY_MAX);
+    const rest = arr.length - shown.length;
+    const note = rest > 0
+      ? `\n(NUR ${shown.length} von ${arr.length} aufgeführt. ${m.fullList('list_book_entities', `${what} (art=${art})`, 'Schliesse aus dem Fehlen eines Eintrags nichts.')})`
+      : '';
+    return `\n${label}:\n` + shown.map(e => `- ${e.name}${e.kontext ? ` — ${e.kontext}` : ''}`).join('\n') + note + '\n';
+  };
+  const worldBlock = entityBlock('Figuren des Buchs (Kontext — nutze sie, um gezielt FÜR die Geschichte zu recherchieren)', figures, 'figur', 'Figuren')
+    + entityBlock('Schauplätze des Buchs (Kontext)', locations, 'ort', 'Schauplätze');
   // Recherche-Profil des Buchs (book_settings.research_profile/_domains).
   // Der Freitext folgt der Konvention des Buch-Kontexts: eine Angabe des Autors
   // hat Vorrang vor den allgemeinen Arbeitsregeln darueber.
@@ -368,7 +380,7 @@ export const RESEARCH_CHAT_TOOLS = [
         // Ratsche SET_BUDGET in tests/unit/chat-tools-contract.test.mjs.
         ideen: {
           type: 'array',
-          description: 'Nur mit SCHREIBKONTEXT: höchstens 3 Pendenzen an dieser Stelle (siehe IDEEN).',
+          description: `Nur mit SCHREIBKONTEXT: höchstens ${CHAT_IDEEN_MAX} Pendenzen an dieser Stelle (siehe IDEEN).`,
           items: {
             type: 'object',
             required: ['inhalt'],

@@ -1,6 +1,7 @@
 // Abschnitts-Chat, Titelfragen: Abschnittstitel des Buchs als Kontext
-// (buildBookTitlesBlock in Block 1) und Markierung von Varianten, die einem
-// anderen Abschnittstitel gleichen (titelCollisions).
+// (buildBookTitlesBlock) und Markierung von Varianten, die einem anderen
+// Abschnittstitel gleichen (titelCollisions). In welchem System-Block die
+// Bausteine stehen: page-chat-blocks.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -44,22 +45,6 @@ test('Titel-Block: über dem Deckel erst ohne Kapitel, dann ausgewiesen gekürzt
   const out = buildBookTitlesBlock(many, { maxChars: 2000 });
   assert.ok(!out.includes('[Ein recht langer'));
   assert.match(out, /\(… \d+ weitere Abschnitte nicht aufgeführt\)/);
-});
-
-test('System-Prompt: Titel-Block im buch-stabilen Block 1, nicht im Seiten-Block', () => {
-  const blocks = buildChatSystemPrompt('Seite', 'Inhalt.', [], null, null, null, null, null, { bookTitles: titles, currentPageId: 1 });
-  assert.ok(blocks[0].text.includes('ABSCHNITTSTITEL DES BUCHS'));
-  assert.ok(!blocks[1].text.includes('ABSCHNITTSTITEL DES BUCHS'));
-  assert.ok(blocks[1].text.includes('Stellung in der Titelliste: Nr. 1 von 3'));
-});
-
-// Prompt-Cache: Block 1 ist der geteilte Präfix aller Abschnitts-Chats eines Kapitels.
-// Steht darin etwas Abschnitts-Spezifisches, schreibt jeder Seitenwechsel ihn neu.
-test('System-Prompt: Block 1 byte-gleich für zwei Abschnitte desselben Kapitels', () => {
-  const a = buildChatSystemPrompt('Seite A', 'Text A.', [], null, null, null, null, null, { bookTitles: titles, currentPageId: 1 });
-  const b = buildChatSystemPrompt('Seite B', 'Text B.', [], null, null, null, null, null, { bookTitles: titles, currentPageId: 2 });
-  assert.equal(a[0].text, b[0].text);
-  assert.notEqual(a[1].text, b[1].text);
 });
 
 test('Lektorats-Block: Szenen-Bewertungen gehen mit', () => {

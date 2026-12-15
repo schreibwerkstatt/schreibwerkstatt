@@ -4,9 +4,10 @@
 // (oder fest auf 'de') und ohne Zahlen-Sortierung («Kapitel 10» vor «Kapitel 2»).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walk } from './_helpers/scan.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const { compareText } = await import('../../public/js/i18n.js');
@@ -28,17 +29,9 @@ const ALLOW = {
   'public/js/book/diary-calendar.js': 'ISO-Tages-Keys',
 };
 
-function* walk(dir) {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) { if (name !== 'vendor') yield* walk(p); }
-    else if (name.endsWith('.js')) yield p;
-  }
-}
-
 test('kein localeCompare/Intl.Collator für Anzeige-Texte ausserhalb von compareText', () => {
   const treffer = [];
-  for (const file of walk(join(ROOT, 'public', 'js'))) {
+  for (const file of walk(join(ROOT, 'public', 'js'), '.js')) {
     const rel = file.slice(ROOT.length + 1);
     // sources/format/: Literaturverzeichnis sortiert in der Zitiersprache des Buchs, nicht der UI.
     if (rel === 'public/js/i18n.js' || rel.startsWith('public/js/sources/format/') || ALLOW[rel]) continue;

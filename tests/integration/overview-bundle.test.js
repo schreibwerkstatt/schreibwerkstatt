@@ -10,9 +10,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 const dummy = require('./_helpers/dummy-book');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
@@ -21,7 +21,7 @@ const VIEWER = 'ov-viewer@test.dev';
 const STRANGER = 'ov-stranger@test.dev';
 const BOOK = 131;
 
-let ctx; let server; let baseUrl;
+let ctx; let srv;
 
 test.before(async () => {
   ctx = bootstrap();
@@ -34,29 +34,21 @@ test.before(async () => {
   bookAccess.grantAccess(BOOK, OWNER, 'owner', OWNER);
   bookAccess.grantAccess(BOOK, VIEWER, 'viewer', OWNER);
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/overview', require('../../routes/overview'));
-  app.use('/history', require('../../routes/history'));
-  app.use('/usage', require('../../routes/usage'));
-  app.use('/figures', require('../../routes/figures'));
-  app.use('/locations', require('../../routes/locations'));
-  app.use('/songs', require('../../routes/songs'));
-  app.use('/plot', require('../../routes/plot'));
-  app.use('/motifs', require('../../routes/motifs'));
-  app.use('/lexicon', require('../../routes/lexicon'));
-  app.use('/ideen', require('../../routes/ideen'));
-  app.use('/chat', require('../../routes/chat'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/overview', require('../../routes/overview'));
+    app.use('/history', require('../../routes/history'));
+    app.use('/usage', require('../../routes/usage'));
+    app.use('/figures', require('../../routes/figures'));
+    app.use('/locations', require('../../routes/locations'));
+    app.use('/songs', require('../../routes/songs'));
+    app.use('/plot', require('../../routes/plot'));
+    app.use('/motifs', require('../../routes/motifs'));
+    app.use('/lexicon', require('../../routes/lexicon'));
+    app.use('/ideen', require('../../routes/ideen'));
+    app.use('/chat', require('../../routes/chat'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
-
-async function get(path, user) {
-  const r = await fetch(`${baseUrl}${path}`, { headers: { 'x-test-user': user } });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 // Einzel-Route je Teil (so, wie die Übersicht sie vor der Bündelung abfragte).
 const SINGLE = {
@@ -76,10 +68,10 @@ const SINGLE = {
 };
 
 test('Owner: jeder Teil = Antwort der Einzel-Route', async () => {
-  const { status, json } = await get(`/overview/${BOOK}`, OWNER);
+  const { status, json } = await srv.api('GET', `/overview/${BOOK}`);
   assert.equal(status, 200);
   for (const [key, path] of Object.entries(SINGLE)) {
-    const single = await get(path, OWNER);
+    const single = await srv.api('GET', path);
     assert.equal(single.status, 200, `${key}: Einzel-Route`);
     const expected = structuredClone(single.json);
     // Den Embed-Index-Status hängt nur die Motiv-Karte an; die Übersicht braucht ihn nicht.
@@ -88,13 +80,13 @@ test('Owner: jeder Teil = Antwort der Einzel-Route', async () => {
     if (key === 'ideen') delete expected.rewritten_ids;
     assert.deepEqual(json.parts[key], { data: expected }, key);
   }
-  const sessions = await get(`/chat/sessions/book/${BOOK}`, OWNER);
+  const sessions = await srv.api('GET', `/chat/sessions/book/${BOOK}`);
   assert.deepEqual(json.parts.bookChat, { data: { count: sessions.json.length } });
   assert.equal(json.parts.rueckblick, undefined, 'kein Tagebuch → kein Rückblick-Teil');
 });
 
 test('Betrachter: editor-Teile forbidden, übrige als Daten', async () => {
-  const { status, json } = await get(`/overview/${BOOK}`, VIEWER);
+  const { status, json } = await srv.api('GET', `/overview/${BOOK}`, null, { as: VIEWER });
   assert.equal(status, 200);
   for (const key of ['figuren', 'szenen', 'orte', 'songs', 'plot', 'ideen']) {
     assert.deepEqual(json.parts[key], { forbidden: true }, key);
@@ -106,13 +98,13 @@ test('Betrachter: editor-Teile forbidden, übrige als Daten', async () => {
 });
 
 test('ohne Buchzugang: 403 der Route selbst', async () => {
-  const { status, json } = await get(`/overview/${BOOK}`, STRANGER);
+  const { status, json } = await srv.api('GET', `/overview/${BOOK}`, null, { as: STRANGER });
   assert.equal(status, 403);
   assert.equal(json.error_code, 'NO_BOOK_ACCESS');
 });
 
 test('skip lässt Teile aus', async () => {
-  const { json } = await get(`/overview/${BOOK}?skip=figuren,orte,szenen`, OWNER);
+  const { json } = await srv.api('GET', `/overview/${BOOK}?skip=figuren,orte,szenen`);
   assert.equal(json.parts.figuren, undefined);
   assert.equal(json.parts.orte, undefined);
   assert.equal(json.parts.szenen, undefined);
@@ -124,8 +116,8 @@ test('Tagebuch: Rückblick-Coverage = Einzel-Route', async () => {
   const prev = getBookSettings(BOOK) || {};
   saveBookSettings(BOOK, { ...prev, buchtyp: 'tagebuch' });
   try {
-    const { json } = await get(`/overview/${BOOK}`, OWNER);
-    const single = await get(`/history/rueckblick-coverage/${BOOK}`, OWNER);
+    const { json } = await srv.api('GET', `/overview/${BOOK}`);
+    const single = await srv.api('GET', `/history/rueckblick-coverage/${BOOK}`);
     assert.deepEqual(json.parts.rueckblick, { data: single.json });
   } finally {
     saveBookSettings(BOOK, { ...prev, buchtyp: prev.buchtyp ?? null });

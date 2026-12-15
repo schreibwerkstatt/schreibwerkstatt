@@ -8,21 +8,9 @@
 // im falschen Block; nur der Block-Anker (shared/block-caret.js) haelt.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const OTHER_DEVICE = '0b5e8c1e-1111-4222-8333-444455556667';
-
-async function openPageInEdit(page, pageIdx) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
 
 // Caret in den letzten Absatz, 3 Zeichen nach dessen Anfang.
 async function caretIntoLastBlock(page) {
@@ -59,7 +47,7 @@ async function caretPos(page) {
 }
 
 test('Stiller Auto-Merge im Autosave: Caret bleibt im eigenen Absatz an derselben Stelle', async ({ page }) => {
-  await openPageInEdit(page, 2);
+  await openPageInEdit(page, 2, { boot: true });
   await caretIntoLastBlock(page);
   await page.keyboard.type('XY');
   const before = await caretPos(page);
@@ -100,7 +88,7 @@ test('Stiller Auto-Merge im Autosave: Caret bleibt im eigenen Absatz an derselbe
 // (shared/history-rebase.js), statt ihn zu verwerfen: Strg+Z nimmt danach das
 // eigene Getippte zurück, den Remote-Absatz aber nie.
 test('Stiller Auto-Merge: Strg+Z nimmt nur das eigene Getippte zurück, der Remote-Absatz bleibt', async ({ page }) => {
-  await openPageInEdit(page, 2);
+  await openPageInEdit(page, 2, { boot: true });
   await caretIntoLastBlock(page);
   await page.keyboard.type('UNDOPROBE');
 

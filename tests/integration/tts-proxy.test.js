@@ -6,29 +6,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
-
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
-let server;
-let baseUrl;
+let srv;
 let originalFetch;
 let fetchHandler = null;
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const ttsRouter = require('../../routes/tts');
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: 'tester@test.dev' } }; next(); });
-    app.use('/tts', ttsRouter);
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
 
 test.before(async () => {
   // Encrypted-Key (tts.api_key) braucht SESSION_SECRET fuer crypto.
@@ -41,7 +26,9 @@ test.before(async () => {
     }
     return originalFetch(url, opts);
   };
-  await startServer();
+  srv = await startApp({ user: 'tester@test.dev', mount: (app) => {
+    app.use('/tts', require('../../routes/tts'));
+  } });
 });
 
 // Der Synthese-Kern cacht erfolgreiches Audio; jeder Test startet ohne Cache,
@@ -50,7 +37,7 @@ test.beforeEach(() => { require('../../lib/tts-synth').clearAudioCache(); });
 
 test.after(async () => {
   global.fetch = originalFetch;
-  if (server) await new Promise(r => server.close(r));
+  await srv?.close();
   ctx.cleanup();
 });
 
@@ -68,12 +55,9 @@ function setTts({ enabled, host, model = 'tts-1', voice = '', voiceDe = '', voic
   appSettings.clearCache();
 }
 
+// Der fetch-Stub oben reicht alles ausser dem Speech-Pfad durch.
 function postSpeak(body, { query = '' } = {}) {
-  return originalFetch(`${baseUrl}/tts/speak${query}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
-  });
+  return srv.api('POST', `/tts/speak${query}`, body, { headers: { 'Content-Type': 'application/json' } });
 }
 
 test('disabled -> 404 tts_disabled', async () => {
@@ -81,7 +65,7 @@ test('disabled -> 404 tts_disabled', async () => {
   fetchHandler = null;
   const r = await postSpeak({ text: 'Hallo.' });
   assert.equal(r.status, 404);
-  assert.equal((await r.json()).error, 'tts_disabled');
+  assert.equal(r.json.error, 'tts_disabled');
 });
 
 test('enabled but no host -> 404 disabled', async () => {
@@ -94,7 +78,7 @@ test('empty text -> 400 tts_no_text', async () => {
   setTts({ enabled: true, host: 'http://tts.lan:8880' });
   const r = await postSpeak({ text: '   ' });
   assert.equal(r.status, 400);
-  assert.equal((await r.json()).error, 'tts_no_text');
+  assert.equal(r.json.error, 'tts_no_text');
 });
 
 test('upstream OK -> Audio-Bytes durchgereicht, voice/speed geforwarded, Secret server-seitig', async () => {
@@ -113,8 +97,7 @@ test('upstream OK -> Audio-Bytes durchgereicht, voice/speed geforwarded, Secret 
   const r = await postSpeak({ text: 'Hallo Welt.' });
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'audio/mpeg');
-  const buf = Buffer.from(await r.arrayBuffer());
-  assert.equal(buf.length, 4);
+  assert.equal(r.buf.length, 4);
   assert.equal(sawUrl, 'http://tts.lan:8880/v1/audio/speech');
   assert.equal(sawAuth, 'Bearer sk-secret-123');
   assert.equal(sawBody.input, 'Hallo Welt.');
@@ -127,11 +110,9 @@ test('Buch-Locale waehlt die Stimme (de-CH -> tts.voice.de schlaegt Default)', a
   setTts({ enabled: true, host: 'http://tts.lan:8880', voice: 'default_voice', voiceDe: 'de_voice', voiceEn: 'en_voice' });
   const { db } = require('../../db/connection');
   const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ${now}, ${now})`)
-    .run(920001, 'tts-voice-book');
+  seedBook({ id: 920001, name: 'tts-voice-book', user: 'tester@test.dev', role: 'viewer' });
   db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at) VALUES (?, ?, ?, ${now})`)
     .run(920001, 'de', 'CH');
-  db.prepare('INSERT INTO book_access (book_id, user_email, role) VALUES (?, ?, ?)').run(920001, 'tester@test.dev', 'viewer');
   let sawVoice = null;
   fetchHandler = async (_url, opts) => {
     sawVoice = JSON.parse(opts.body).voice;
@@ -149,11 +130,9 @@ test('ohne Locale-Stimme faellt es auf die Standard-Stimme zurueck', async () =>
   setTts({ enabled: true, host: 'http://tts.lan:8880', voice: 'default_voice', voiceDe: '', voiceEn: '' });
   const { db } = require('../../db/connection');
   const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ${now}, ${now})`)
-    .run(920002, 'tts-voice-book2');
+  seedBook({ id: 920002, name: 'tts-voice-book2', user: 'tester@test.dev', role: 'viewer' });
   db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at) VALUES (?, ?, ?, ${now})`)
     .run(920002, 'de', 'CH');
-  db.prepare('INSERT INTO book_access (book_id, user_email, role) VALUES (?, ?, ?)').run(920002, 'tester@test.dev', 'viewer');
   let sawVoice = null;
   fetchHandler = async (_url, opts) => {
     sawVoice = JSON.parse(opts.body).voice;
@@ -184,7 +163,7 @@ test('upstream 500 -> 502 tts_upstream', async () => {
   fetchHandler = async () => new Response('boom', { status: 500 });
   const r = await postSpeak({ text: 'x' });
   assert.equal(r.status, 502);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(j.error, 'tts_upstream');
   assert.equal(j.upstream_status, 500);
 });
@@ -200,15 +179,13 @@ test('upstream abort -> 408 tts_timeout', async () => {
   });
   const r = await postSpeak({ text: 'x' });
   assert.equal(r.status, 408);
-  assert.equal((await r.json()).error, 'tts_timeout');
+  assert.equal(r.json.error, 'tts_timeout');
 });
 
 test('fremdes Buch -> 403, kein Upstream-Call (Buch-ID waehlt die Stimme)', async () => {
   setTts({ enabled: true, host: 'http://tts.lan:8880' });
   const { db } = require('../../db/connection');
-  const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ${now}, ${now})`)
-    .run(920003, 'tts-foreign-book');
+  seedBook({ id: 920003, name: 'tts-foreign-book', user: null });
   let called = false;
   fetchHandler = async () => { called = true; return new Response(Buffer.from([1]), { status: 200 }); };
   const r = await postSpeak({ text: 'Hallo.' }, { query: '?bookId=920003' });
@@ -224,7 +201,7 @@ test('gleicher Text + gleiche Einstellungen -> zweiter Aufruf aus dem Audio-Cach
   assert.equal((await postSpeak({ text: 'Noch einmal.' })).status, 200);
   const r = await postSpeak({ text: 'Noch einmal.' });
   assert.equal(r.status, 200);
-  assert.equal(Buffer.from(await r.arrayBuffer()).length, 2);
+  assert.equal(r.buf.length, 2);
   assert.equal(calls, 1);
   // Andere Stimme → anderes Audio, kein Cache-Treffer.
   setTts({ enabled: true, host: 'http://tts.lan:8880', voice: 'v2' });

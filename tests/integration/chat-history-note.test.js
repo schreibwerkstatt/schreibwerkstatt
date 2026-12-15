@@ -10,9 +10,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'cite-owner@test.dev';
@@ -20,16 +21,14 @@ const BOOK = 9711;
 const NOW = '2026-01-01T00:00:00.000Z';
 const ECHO = '[Belege dieser Antwort: (1) Abschnitt «Kap 1» (page_id 7): «Stefan war achtundzwanzig.»]';
 
-let ctx; let db; let server; let baseUrl; let sessionId; let pageSessionId;
+let ctx; let db; let srv; let sessionId; let pageSessionId;
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  const bookAccess = require('../../db/book-access');
   const appUsers = require('../../db/app-users');
   if (!appUsers.getUser(OWNER)) appUsers.createUser({ email: OWNER });
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Citebuch', ?, ?)").run(BOOK, NOW, NOW);
-  bookAccess.grantAccess(BOOK, OWNER, 'editor', OWNER);
+  seedBook({ id: BOOK, name: 'Citebuch', user: OWNER, now: NOW });
   sessionId = db.prepare(
     "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'book', ?, ?, ?)"
   ).run(BOOK, OWNER, NOW, NOW).lastInsertRowid;
@@ -45,29 +44,24 @@ test.before(async () => {
   ins.run(pageSessionId, 'user', 'Wie klingt der Hund?', NOW);
   ins.run(pageSessionId, 'assistant', 'Der Hund bellt laut.\n\n[Deine Änderungsvorschläge in dieser Antwort, Status beim Autor:\n1. [offen] «Der Hund bellt laut.» → «Der Hund bellt leise.»\n]', NOW);
 
-  const chatRouter = require('../../routes/chat');
-  const app = express();
-  // Test-Login: E-Mail aus dem Header.
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/chat', chatRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/chat', require('../../routes/chat'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 test('GET /chat/session/:id (Abschnitts-Chat): Assistant-Antwort ohne Vorschlags-Echo', async () => {
-  const r = await fetch(`${baseUrl}/chat/session/${pageSessionId}`, { headers: { 'x-test-user': OWNER } });
+  const r = await srv.api('GET', `/chat/session/${pageSessionId}`);
   assert.equal(r.status, 200);
-  const data = await r.json();
+  const data = r.json;
   const answer = data.messages.find(m => m.role === 'assistant');
   assert.equal(answer.content, 'Der Hund bellt laut.');
 });
 
 test('GET /chat/session/:id: Assistant-Antwort ohne Beleg-Echo, User-Nachricht unveraendert', async () => {
-  const r = await fetch(`${baseUrl}/chat/session/${sessionId}`, { headers: { 'x-test-user': OWNER } });
+  const r = await srv.api('GET', `/chat/session/${sessionId}`);
   assert.equal(r.status, 200);
-  const data = await r.json();
+  const data = r.json;
   const user = data.messages.find(m => m.role === 'user');
   const answer = data.messages.find(m => m.role === 'assistant');
   assert.equal(user.content, 'Frage mit [Belege] im Text?', 'User-Nachricht bleibt unangetastet');

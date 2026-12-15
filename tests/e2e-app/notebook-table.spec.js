@@ -31,24 +31,10 @@
 // arbeitet auf einer eigenen Seite — die Smoke-DB lebt ueber den ganzen Lauf.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootSeededBook, serverHtml } = require('./_helpers/app');
+const { EDIT_SEL, openPageInEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const DLG_SEL = 'dialog.table-dialog';
-
-async function boot(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-}
-
-async function openPageInEdit(page, pageIdx) {
-  await page.evaluate(async (i) => {
-    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
-  }, pageIdx);
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-}
 
 // Dialog ueber den Karten-Scope oeffnen (der Slash-Weg braucht echte Tastatur —
 // den prueft Test 1 separat).
@@ -61,16 +47,8 @@ async function openTableDialog(page) {
   await page.waitForSelector(`${DLG_SEL}[open]`, { timeout: 5000 });
 }
 
-async function serverHtml(page) {
-  return page.evaluate(async () => {
-    const id = window.__app.currentPage.id;
-    const r = await fetch(`/content/pages/${id}`, { headers: { Accept: 'application/json' } });
-    return (await r.json()).html || '';
-  });
-}
-
 test('Slash-Menue bietet „Tabelle" an', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   const keys = await page.evaluate(() => {
     const el = document.querySelector('[x-data="editorToolbarCard"]');
@@ -80,7 +58,7 @@ test('Slash-Menue bietet „Tabelle" an', async ({ page }) => {
 });
 
 test('Dialog rendert ein befuelltes Gitter (verschachteltes x-for)', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await openTableDialog(page);
 
@@ -94,7 +72,7 @@ test('Dialog rendert ein befuelltes Gitter (verschachteltes x-for)', async ({ pa
 });
 
 test('Zeile/Spalte hinzufuegen und entfernen wirkt aufs Gitter', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await openTableDialog(page);
 
@@ -108,7 +86,7 @@ test('Zeile/Spalte hinzufuegen und entfernen wirkt aufs Gitter', async ({ page }
 });
 
 test('Uebernehmen schreibt Markup nach dem Vertrag und ueberlebt den Save', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 1);
   await openTableDialog(page);
 
@@ -150,7 +128,7 @@ test('Uebernehmen schreibt Markup nach dem Vertrag und ueberlebt den Save', asyn
 });
 
 test('Abschnitt mit Tabelle oeffnen und speichern laesst sie unberuehrt', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 1);
   const before = await serverHtml(page);
   expect(before).toContain('<table');
@@ -162,7 +140,7 @@ test('Abschnitt mit Tabelle oeffnen und speichern laesst sie unberuehrt', async 
 });
 
 test('Klick auf eine gesetzte Tabelle oeffnet den Dialog zum Bearbeiten', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 1);
   await page.locator(`${EDIT_SEL} table`).first().click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { timeout: 5000 });
@@ -179,7 +157,7 @@ test('Klick auf eine gesetzte Tabelle oeffnet den Dialog zum Bearbeiten', async 
 });
 
 test('Bearbeiten behaelt die Block-ID der Tabelle (Querverweis-Anker)', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 1);
   const before = await serverHtml(page);
   const bid = (before.match(/<table[^>]*data-bid="([0-9a-f]+)"/) || [])[1];
@@ -199,7 +177,7 @@ test('Bearbeiten behaelt die Block-ID der Tabelle (Querverweis-Anker)', async ({
 });
 
 test('Kopfzeile ab- und wieder einschalten bringt ihren Inhalt zurueck', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await openTableDialog(page);
 
@@ -230,7 +208,7 @@ async function injectTable(page, html) {
 }
 
 test('Speichern im Dialog ohne Aenderung planiert keine verbundenen Zellen', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 2);
   await injectTable(page, '<table><tbody><tr><td colspan="2">Gesamt</td></tr><tr><td>a</td><td>b</td></tr></tbody></table>');
 
@@ -244,7 +222,7 @@ test('Speichern im Dialog ohne Aenderung planiert keine verbundenen Zellen', asy
 });
 
 test('Gitter: Enter und Tab wandern und legen Zeilen an', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await openTableDialog(page);
   const cell = (r, c) => page.locator(`${DLG_SEL} [data-cell="${r}:${c}"]`);
@@ -267,7 +245,7 @@ test('Gitter: Enter und Tab wandern und legen Zeilen an', async ({ page }) => {
 // `DataTransfer` (Muster notebook-cite.spec.js) — Paste nur in Chromium.
 test('Gitter: Einfuegen aus einer Tabellenkalkulation verteilt sich', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox', 'ClipboardEvent traegt in Gecko kein synthetisches DataTransfer');
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await openTableDialog(page);
   const cell = (r, c) => page.locator(`${DLG_SEL} [data-cell="${r}:${c}"]`);
@@ -288,7 +266,7 @@ test('Gitter: Einfuegen aus einer Tabellenkalkulation verteilt sich', async ({ p
 });
 
 test('Gitter: Aktionsmenue am Zeilenkopf verschiebt und fuegt ein', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 0);
   await openTableDialog(page);
   const cell = (r, c) => page.locator(`${DLG_SEL} [data-cell="${r}:${c}"]`);
@@ -314,7 +292,7 @@ test('Gitter: Aktionsmenue am Zeilenkopf verschiebt und fuegt ein', async ({ pag
 
 test('Tabelle aus der Zwischenablage kommt als atomare Tabelle an', async ({ page, browserName }) => {
   test.skip(browserName === 'firefox', 'ClipboardEvent traegt in Gecko kein synthetisches DataTransfer');
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 3);
   await page.evaluate((sel) => {
     const edit = document.querySelector(sel);
@@ -355,7 +333,7 @@ test('Tabelle aus der Zwischenablage kommt als atomare Tabelle an', async ({ pag
 });
 
 test('Alt+Enter neben einer Tabelle oeffnet den Dialog, Entfernen fragt nach', async ({ page }) => {
-  await boot(page);
+  await bootSeededBook(page);
   await openPageInEdit(page, 2);
   await injectTable(page, '<table><tbody><tr><td>x</td><td>y</td></tr></tbody></table>');
   // Caret an den Anfang des Absatzes hinter der Tabelle.

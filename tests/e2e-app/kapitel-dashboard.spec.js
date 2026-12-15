@@ -12,13 +12,10 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, json } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
-const json = (body) => (route) => route.fulfill({
-  status: 200, contentType: 'application/json', body: JSON.stringify(body),
-});
 
 // Mocks mit den echten Kapitel-/Seiten-IDs des Seed-Buchs bauen.
 function mockPayloads({ c1, c2, pagesC1 }) {

@@ -15,6 +15,7 @@ useTmpDb('songs-save');
 
 require('../../db/migrations');
 const { db } = require('../../db/connection');
+const { seedBook } = require('./_helpers/seed');
 const { saveSongsToDb, listSongsForBook, songKey, SONG_FIG_ROLLEN } = require('../../db/songs');
 const { dedupeSongsWithinRun, buildFallbackSongs, remapSongFiguren } = require('../../routes/jobs/komplett/phases/orte');
 
@@ -23,10 +24,7 @@ const NOW = new Date().toISOString();
 let seq = 0;
 
 function newBook() {
-  const bookId = 8800 + (++seq);
-  db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(USER, 'A');
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(bookId, 'Buch ' + bookId, NOW, NOW, USER);
+  const bookId = seedBook(db, { owner: USER });
   const chapterId = 88000 + (++seq);
   db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, ?, ?)')
     .run(chapterId, bookId, 'Kapitel 1', 0, NOW);

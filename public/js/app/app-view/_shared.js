@@ -5,7 +5,7 @@ import { EXCLUSIVE_CARDS, hiddenForBuchtyp, matchesRequiredBuchtyp } from '../..
 import { contentRepo } from '../../repo/content.js';
 import { readDraft, clearDraft } from '../../editor/draft-storage.js';
 import { setLastPageId, getLastPageId } from '../../local-prefs.js';
-import { resetFilterScopes, restoreFilterScopes } from '../../filter-persist.js';
+import { dropJumpFiltersOf, resetFilterScopes, restoreFilterScopes } from '../../filter-persist.js';
 import { getDeviceId } from '../../device-id.js';
 import { EVT } from '../../events.js';
 import { settleShowLoads } from '../../cards/card-lifecycle.js';
@@ -20,12 +20,14 @@ import { KONTINUITAET_FILTER_DEFAULTS, KONTINUITAET_VIEW_DEFAULTS } from '../../
 // Die Filterleisten der uebrigen Karten (Plot, Weltfakten, Recherche, Quellen,
 // Titel-Werkstatt) liegen im Karten-State und laufen ueber `filterScopes` in
 // `setupCardLifecycle` — gleiche Mechanik, anderer Host.
+// `flag`: Karte, deren Ausblenden oder erneutes Anklicken einen Sprung-Filter
+// zurücknimmt (filter-persist.js#dropJumpFiltersOf).
 export const FILTER_SCOPES = [
-  { scope: 'figurenFilters',      key: 'figurenFilters',      defaults: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '' } },
-  { scope: 'ereignisseFilters',   key: 'ereignisseFilters',   defaults: { figurId: '', kapitelId: '', seiteId: '', subtyp: '', suche: '' } },
-  { scope: 'szenenFilters',       key: 'szenenFilters',       defaults: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '' } },
-  { scope: 'orteFilters',         key: 'orteFilters',         defaults: { figurId: '', kapitelId: '', szeneId: '', suche: '' } },
-  { scope: 'songsFilters',        key: 'songsFilters',        defaults: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', suche: '' } },
+  { scope: 'figurenFilters',      key: 'figurenFilters',      flag: 'showFiguresCard',      defaults: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '' } },
+  { scope: 'ereignisseFilters',   key: 'ereignisseFilters',   flag: 'showEreignisseCard',   defaults: { figurId: '', kapitelId: '', seiteId: '', subtyp: '', suche: '' } },
+  { scope: 'szenenFilters',       key: 'szenenFilters',       flag: 'showSzenenCard',       defaults: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '' } },
+  { scope: 'orteFilters',         key: 'orteFilters',         flag: 'showOrteCard',         defaults: { figurId: '', kapitelId: '', szeneId: '', suche: '' } },
+  { scope: 'songsFilters',        key: 'songsFilters',        flag: 'showSongsCard',        defaults: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', suche: '' } },
   { scope: 'kontinuitaetFilters', key: 'kontinuitaetFilters', defaults: KONTINUITAET_FILTER_DEFAULTS },
   // Ansicht-Menü der Kontinuität (welche Triage-Stände die Liste führt) — eigener
   // Scope, damit «Filter zurücksetzen» die Ansicht nicht anfasst.
@@ -95,6 +97,9 @@ export async function _withCardTransition(ctx, apply, { switchToken = null } = {
 export async function _toggleCardGeneric(entry, opts = {}) {
   if (this[entry.flag]) {
     if (entry.onReclick === 'refresh') {
+      // Erneuter Klick heisst «zeig mir die Karte»: ein Sprung-Filter fällt
+      // vor dem Neuladen zurück auf den Stand der Filterleiste (filter-persist.js).
+      dropJumpFiltersOf(entry.flag);
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: entry.refreshName || entry.key } }));
       if (!opts.skipCardScroll) this._scrollToCardByKey(entry.key);
     } else {

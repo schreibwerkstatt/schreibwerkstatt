@@ -12,25 +12,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CSS_DIR, JS_DIR, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
 
 // ───────────────────────────────────────────────────────────
 // REGEL 1: Doppeltes HTML-Attribut am selben Tag
@@ -57,7 +41,7 @@ function findDuplicateAttrs(file) {
     }
     for (const [name, count] of seen) {
       if (count > 1) {
-        const line = src.slice(0, m.index).split('\n').length;
+        const line = lineOf(src, m.index);
         out.push(`${rel(file)}:${line}: <${tag}> hat "${name}" ${count}x`);
       }
     }
@@ -66,7 +50,7 @@ function findDuplicateAttrs(file) {
 }
 
 test('no duplicate HTML attribute on same tag (Ein Attribut, eine Deklaration)', () => {
-  const files = [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
+  const files = htmlFiles();
   const violations = files.flatMap(findDuplicateAttrs);
   assert.equal(
     violations.length,

@@ -12,14 +12,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
+let srv;
 let semanticRetrieval;
 let origIndexReady;
 let indexReadyValue = true;
@@ -36,23 +36,6 @@ const NEAR = Float32Array.from([0.9, 0.44, 0]);
 
 const ids = {};
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: ME } }; next(); });
-    app.use('/search', require('../../routes/search'));
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-    server.on('error', reject);
-  });
-}
-
-async function get(path) {
-  const res = await fetch(`${baseUrl}${path}`);
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
-
 const row = (vector, text) => ({ chunk_ix: 0, content_hash: 'h' + text, vector, text });
 
 test.before(async () => {
@@ -66,11 +49,13 @@ test.before(async () => {
   semanticRetrieval = require('../../lib/semantic-retrieval');
   origIndexReady = semanticRetrieval.indexReady;
   semanticRetrieval.indexReady = () => indexReadyValue;
-  await startServer();
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/search', require('../../routes/search'));
+  } });
 });
-test.after(() => {
+test.after(async () => {
   if (semanticRetrieval) semanticRetrieval.indexReady = origIndexReady;
-  if (server) server.close();
+  await srv.close();
   ctx.cleanup();
 });
 
@@ -82,12 +67,9 @@ test.beforeEach(() => {
   db.prepare('DELETE FROM books').run();
   const { grantAccess } = require('../../db/book-access');
   for (const u of [ME, COAUTHOR]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(u);
-  const insBook = db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
-  insBook.run(BOOK, 'Buch', NOW, NOW);
-  insBook.run(OTHER_BOOK, 'Anderes Buch', NOW, NOW);
-  grantAccess(BOOK, ME, 'owner', ME);
+  seedBook({ id: BOOK, name: 'Buch', user: ME, role: 'owner', now: NOW });
+  seedBook({ id: OTHER_BOOK, name: 'Anderes Buch', user: COAUTHOR, role: 'owner', now: NOW });
   grantAccess(BOOK, COAUTHOR, 'editor', ME);
-  grantAccess(OTHER_BOOK, COAUTHOR, 'owner', COAUTHOR);
 
   const insFig = db.prepare('INSERT INTO figures (book_id, fig_id, name, user_email, updated_at) VALUES (?, ?, ?, ?, ?)');
   ids.myFig = insFig.run(BOOK, 'fig_1', 'Anna', ME, NOW).lastInsertRowid;
@@ -119,7 +101,7 @@ test.beforeEach(() => {
 function keys(hits) { return hits.map(h => `${h.kind}:${h.entity_id}`).sort(); }
 
 test('like_kind=figure mit fig_id: Treffer, ohne Co-Autor-Figur und ohne verschobene Seite', async () => {
-  const r = await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
+  const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
   assert.equal(r.status, 200);
   assert.deepEqual(keys(r.json.hits), [`figure:${ids.myFig2}`, `location:${ids.myLoc}`, 'page:930111'].sort());
   assert.equal(r.json.notIndexed, false);
@@ -130,14 +112,14 @@ test('like_kind=figure mit fig_id: Treffer, ohne Co-Autor-Figur und ohne verscho
 });
 
 test('like_kind=figure mit INTEGER-PK funktioniert weiterhin', async () => {
-  const r = await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=${ids.myFig}`);
+  const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=${ids.myFig}`);
   assert.equal(r.status, 200);
   assert.ok(r.json.hits.length > 0);
   assert.ok(!r.json.hits.some(h => h.kind === 'figure' && h.entity_id === ids.myFig), 'Quelle ausgeschlossen');
 });
 
 test('like_kind=location mit loc_id', async () => {
-  const r = await get(`/search/semantic?book_id=${BOOK}&like_kind=location&like_id=loc_1`);
+  const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&like_kind=location&like_id=loc_1`);
   assert.equal(r.status, 200);
   assert.ok(r.json.hits.some(h => h.kind === 'figure' && h.entity_id === ids.myFig));
 });
@@ -151,7 +133,7 @@ test('fremde Quellen → 404, gleich wie nicht vorhanden', async () => {
     'like_kind=figure&like_id=999999',
     'like_kind=figure&like_id=fig_404',
   ]) {
-    const r = await get(`/search/semantic?book_id=${BOOK}&${q}`);
+    const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&${q}`);
     assert.equal(r.status, 404, q);
     assert.equal(r.json.error_code, 'LIKE_ENTITY_NOT_FOUND', q);
   }
@@ -159,7 +141,7 @@ test('fremde Quellen → 404, gleich wie nicht vorhanden', async () => {
 
 test('notIndexed wird durchgereicht', async () => {
   indexReadyValue = false;
-  const r = await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
+  const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
   assert.equal(r.status, 200);
   assert.equal(r.json.notIndexed, true);
 });
@@ -172,7 +154,7 @@ test('Backend-Fehler: 503 ohne interne Details (Embedding-Host bleibt verborgen)
   semanticRetrieval.semanticSourceQuery = boom;
   try {
     for (const path of [`/search/semantic?book_id=${BOOK}&q=Leuchtturm`, '/search/sources-semantic?q=Leuchtturm']) {
-      const r = await get(path);
+      const r = await srv.api('GET', path);
       assert.equal(r.status, 503, path);
       assert.equal(r.json.error_code, 'EMBED_UNAVAILABLE', path);
       assert.equal(r.json.detail, undefined, path);
@@ -200,7 +182,7 @@ test('Client bricht ab → Signal an semanticQuery feuert', async () => {
   };
   try {
     const ac = new AbortController();
-    const p = fetch(`${baseUrl}/search/semantic?book_id=${BOOK}&q=Leuchtturm`, { signal: ac.signal }).catch(e => e);
+    const p = srv.api('GET', `/search/semantic?book_id=${BOOK}&q=Leuchtturm`, null, { signal: ac.signal }).catch(e => e);
     await reached;
     ac.abort();
     await p;
@@ -217,7 +199,7 @@ test('Freitext, Endpunkt weg: Wortsuche-Treffer mit lexicalFallback statt 503', 
   db.prepare("UPDATE pages SET body_html = '<p>Der Leuchtturm stand am Kap.</p>' WHERE page_id = 930111").run();
   require('../../lib/search').upsertPage(930111);
   try {
-    const r = await get(`/search/semantic?book_id=${BOOK}&q=${encodeURIComponent('wo steht der Leuchtturm')}&kind=page`);
+    const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&q=${encodeURIComponent('wo steht der Leuchtturm')}&kind=page`);
     assert.equal(r.status, 200);
     assert.equal(r.json.lexicalFallback, true);
     assert.deepEqual(r.json.hits.map(h => h.entity_id), [930111]);
@@ -234,7 +216,7 @@ test('Freitext-Treffer: Ausschnitt um die passende Stelle, `jump` als Klartext o
   const text = `${filler}Am Leuchtturm sagte Anna: "Komm & sieh." ${filler}`;
   semanticRetrieval.semanticQuery = async () => ([{ kind: 'page', entity_id: 930111, chunk_ix: 0, text, score: 0.5, semScore: 0.5 }]);
   try {
-    const r = await get(`/search/semantic?book_id=${BOOK}&q=Leuchtturm`);
+    const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&q=Leuchtturm`);
     assert.equal(r.status, 200);
     const h = r.json.hits[0];
     assert.match(h.snippet, /Leuchtturm/, 'Fenster um die Fundstelle, nicht der Passagen-Anfang');
@@ -265,7 +247,7 @@ test('Inhaltsangaben: mitgesucht, als Abschnitt zusammengeführt, `inhalt` am Te
     ];
   };
   try {
-    const r = await get(`/search/semantic?book_id=${BOOK}&q=Abschied&kind=page`);
+    const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&q=Abschied&kind=page`);
     assert.equal(r.status, 200);
     assert.deepEqual(seenKinds, ['page', 'summary']);
     assert.deepEqual(r.json.hits.map(h => `${h.kind}:${h.entity_id}`), ['page:930111', 'page:930113'], 'Angabe desselben Abschnitts fällt weg');
@@ -279,7 +261,7 @@ test('Inhaltsangaben: mitgesucht, als Abschnitt zusammengeführt, `inhalt` am Te
     assert.equal(viaSum.inhalt, undefined, 'Angabe nicht doppelt');
 
     // Ohne Abschnitte im Filter keine Inhaltsangaben.
-    await get(`/search/semantic?book_id=${BOOK}&q=Abschied&kind=figure`);
+    await srv.api('GET', `/search/semantic?book_id=${BOOK}&q=Abschied&kind=figure`);
     assert.deepEqual(seenKinds, ['figure']);
   } finally {
     semanticRetrieval.semanticQuery = origQ;
@@ -290,13 +272,13 @@ test('GET /search/summaries: Angaben des Buchs mit Frische, viewer-Guard', async
   const LATER = '2026-02-01T00:00:00.000Z';
   db.prepare(`INSERT INTO page_summaries (page_id, book_id, content_sig, inhalt, model, created_at, updated_at)
               VALUES (930111, ?, 's', 'Anna geht.', 'm', ?, ?)`).run(BOOK, LATER, LATER);
-  const r = await get(`/search/summaries?book_id=${BOOK}`);
+  const r = await srv.api('GET', `/search/summaries?book_id=${BOOK}`);
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.summaries, { 930111: { inhalt: 'Anna geht.', stale: false } });
   db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = 930111').run('2026-03-01T00:00:00.000Z');
-  assert.equal((await get(`/search/summaries?book_id=${BOOK}`)).json.summaries[930111].stale, true);
-  assert.equal((await get(`/search/summaries?book_id=${OTHER_BOOK}`)).status, 403);
-  assert.equal((await get('/search/summaries')).status, 400);
+  assert.equal((await srv.api('GET', `/search/summaries?book_id=${BOOK}`)).json.summaries[930111].stale, true);
+  assert.equal((await srv.api('GET', `/search/summaries?book_id=${OTHER_BOOK}`)).status, 403);
+  assert.equal((await srv.api('GET', '/search/summaries')).status, 400);
 });
 
 test('Zeit-Log: eine Zeile je sinngemässe Suche mit den Stufen, auch bei Abbruch nicht doppelt', async () => {
@@ -305,12 +287,12 @@ test('Zeit-Log: eine Zeile je sinngemässe Suche mit den Stufen, auch bei Abbruc
   const lines = [];
   logger.info = (msg, ...rest) => { if (String(msg).includes('[search] Sinngemäss')) lines.push(String(msg)); return orig.call(logger, msg, ...rest); };
   try {
-    const r = await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
+    const r = await srv.api('GET', `/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_1`);
     assert.equal(r.status, 200);
     assert.equal(lines.length, 1);
     assert.match(lines[0], /Sinngemäss ähnlich zu figure \d+ ms: vektoren \d+.*auflösen \d+ · Pool \d+ sem · \d+ Treffer$/);
     // 404 vor der Suche: keine Zeile (nichts gesucht).
-    await get(`/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_404`);
+    await srv.api('GET', `/search/semantic?book_id=${BOOK}&like_kind=figure&like_id=fig_404`);
     assert.equal(lines.length, 1);
   } finally {
     logger.info = orig;

@@ -13,28 +13,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { JS_DIR, htmlFiles, lineOf, lookViolations, rel, styledOutside, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
 const GRIP_CSS = 'public/css/components/drag-grip.css';
 
 const ALLOWED_PROPS = new Set(['font-size']);
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
 
 function handleClasses() {
   const out = new Map(); // class → [fundstelle]
@@ -42,7 +26,7 @@ function handleClasses() {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(/\bhandle:\s*['"]\.([\w-]+)['"]/g)) {
       if (!out.has(m[1])) out.set(m[1], []);
-      out.get(m[1]).push(`${rel(file)}:${src.slice(0, m.index).split('\n').length}`);
+      out.get(m[1]).push(`${rel(file)}:${lineOf(src, m.index)}`);
     }
   }
   return out;
@@ -53,14 +37,14 @@ function handleClasses() {
 function gripElements(cls) {
   const out = [];
   const re = new RegExp(`<(\\w+)\\b[^>]*\\bclass="([^"]*)"[^>]*>`, 'g');
-  for (const file of [...walk(PARTIALS_DIR, '.html'), INDEX_HTML]) {
+  for (const file of htmlFiles()) {
     const src = readFileSync(file, 'utf8');
     for (const m of src.matchAll(re)) {
       const classes = m[2].split(/\s+/);
       if (!classes.includes(cls)) continue;
       const close = src.indexOf(`</${m[1]}>`, m.index);
       out.push({
-        where: `${rel(file)}:${src.slice(0, m.index).split('\n').length}`,
+        where: `${rel(file)}:${lineOf(src, m.index)}`,
         tag: m[0],
         classes,
         inner: src.slice(m.index + m[0].length, close),
@@ -69,21 +53,6 @@ function gripElements(cls) {
   }
   return out;
 }
-
-function cssRules() {
-  const rules = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      rules.push({ file: rel(file), selectors: m[1].split(',').map(s => s.trim()), body: m[2] });
-    }
-  }
-  return rules;
-}
-
-const props = (body) => body.split(';')
-  .map(d => d.slice(0, d.indexOf(':')).trim())
-  .filter(Boolean);
 
 test('jeder SortableJS-Griff ist ein .drag-grip mit Icon und Beschriftung', () => {
   const handles = handleClasses();
@@ -108,19 +77,15 @@ test('jeder SortableJS-Griff ist ein .drag-grip mit Icon und Beschriftung', () =
 
 test('Griff-Optik nur in drag-grip.css — Feature-CSS setzt hoechstens font-size', () => {
   const handles = [...handleClasses().keys()];
-  const problems = [];
-  for (const r of cssRules()) {
-    for (const s of r.selectors) {
-      if (r.file !== GRIP_CSS && /\.drag-grip(?![\w-])/.test(s)) {
-        problems.push(`${r.file}: „${s}" — .drag-grip wird nur in ${GRIP_CSS} gestylt`);
-      }
-      for (const cls of handles) {
-        if (!new RegExp(`\\.${cls}(?![\\w-])`).test(s)) continue;
-        const bad = props(r.body).filter(p => !ALLOWED_PROPS.has(p));
-        if (bad.length) problems.push(`${r.file}: „${s}" setzt ${bad.join(', ')}`);
-      }
-    }
-  }
+  const problems = [
+    ...styledOutside({ pattern: /\.drag-grip(?![\w-])/, owners: [GRIP_CSS] })
+      .map(hit => `${hit} — .drag-grip wird nur in ${GRIP_CSS} gestylt`),
+    ...lookViolations({
+      target: (sel) => handles.some(cls => new RegExp(`\\.${cls}(?![\\w-])`).test(sel)),
+      props: (p) => !ALLOWED_PROPS.has(p),
+      scope: 'any',
+    }),
+  ];
   assert.equal(problems.length, 0,
     'Griff-Styling ausserhalb der Komponente (DESIGN.md „Drag-Griff"):\n  ' + problems.join('\n  '));
 });

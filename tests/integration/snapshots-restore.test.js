@@ -13,70 +13,41 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
 let cs;
-let server;
-let baseUrl;
-let sessionUser = 'autor@test.dev';
+let srv;
 
 const OWNER = 'autor@test.dev';
 const EDITOR = 'mit@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
 const reqCtx = () => ({ session: { user: { email: OWNER } } });
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const router = require('../../routes/snapshots');
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: sessionUser } }; next(); });
-    app.use('/snapshots', router);
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path, body) {
-  const opts = { method, headers: {} };
-  if (body !== undefined) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch(`${baseUrl}${path}`, opts);
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
-
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
   cs = require('../../lib/content-store');
-  await startServer();
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/snapshots', require('../../routes/snapshots'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
 let BOOK = 500;
 // Buch: Vorwort (Top) · Kapitel A [Seite A1] · Kapitel B (excluded) [Seite B1] · Nachwort (Top).
 // Seite A1 verweist auf Kapitel B.
-async function seedBook() {
-  const bookId = ++BOOK;
-  const { grantAccess } = require('../../db/book-access');
+async function seedFixture() {
   for (const e of [OWNER, EDITOR]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(e);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
-    .run(bookId, 'Original', NOW, NOW);
-  grantAccess(bookId, OWNER, 'owner', OWNER);
-  grantAccess(bookId, EDITOR, 'editor', OWNER);
+  const { bookId } = seedBook({ id: ++BOOK, name: 'Original', user: OWNER, role: 'owner', now: NOW });
+  require('../../db/book-access').grantAccess(bookId, EDITOR, 'editor', OWNER);
 
   const c = reqCtx();
   const chA = await cs.createChapter({ book_id: bookId, name: 'Kapitel A' }, c);
@@ -101,8 +72,8 @@ async function seedBook() {
 }
 
 async function capture(bookId) {
-  sessionUser = OWNER;
-  const r = await api('POST', `/snapshots/${bookId}`, { label: 'Stand' });
+  srv.user = OWNER;
+  const r = await srv.api('POST', `/snapshots/${bookId}`, { label: 'Stand' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   return r.json.snapshot;
 }
@@ -112,7 +83,7 @@ function orderOf(bookId) {
 }
 
 test('Restore schreibt an Ort und Stelle: IDs, FK-Daten, Settings, ACL bleiben', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
 
   // Nach der Fassung: Text ändern, Seite neu, Idee + Share-Link an A1, Settings + ACL-Freigabe ändern.
@@ -128,8 +99,8 @@ test('Restore schreibt an Ort und Stelle: IDs, FK-Daten, Settings, ACL bleiben',
   await cs.updateBook(s.bookId, { name: 'Umbenannt' }, c);
   await cs.updateChapter(s.chB.id, { excluded: false }, c);
 
-  sessionUser = EDITOR;
-  const r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
+  srv.user = EDITOR;
+  const r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.failed, 0);
   assert.equal(r.json.pagesCreated, 0);
@@ -168,58 +139,58 @@ test('Restore schreibt an Ort und Stelle: IDs, FK-Daten, Settings, ACL bleiben',
   ]);
 
   // Auto-Sicherung angelegt (kind), Ziel-Fassung als wiederhergestellt markiert.
-  const list = (await api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
+  const list = (await srv.api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
   assert.equal(list.length, 2);
   assert.equal(list.find(x => x.id !== snap.id).kind, 'auto_backup');
   assert.ok(list.find(x => x.id === snap.id).restored_at);
 });
 
 test('Drift-Baseline nach Restore ist die wiederhergestellte Fassung, nicht die Sicherung', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
   await cs.savePage(s.a1.id, { html: '<p>ganz anderer Text ohne Bezug</p>' }, reqCtx());
   await capture(s.bookId); // juengere Fassung mit dem geaenderten Stand
-  const r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
+  const r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  const dr = (await api('GET', `/snapshots/${s.bookId}/drift`)).json;
+  const dr = (await srv.api('GET', `/snapshots/${s.bookId}/drift`)).json;
   assert.equal(dr.baseline.id, snap.id);
   assert.equal(dr.drift.text.changePct, 0);
   assert.equal(dr.drift.worthwhile, false);
 });
 
 test('Restore legt keine Sicherung an, wenn der Stand schon als Fassung existiert', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap1 = await capture(s.bookId);
   await cs.savePage(s.a1.id, { html: '<p>Zweiter Stand</p>' }, reqCtx());
   const snap2 = await capture(s.bookId);
   // Aktueller Stand == Fassung 2 → keine Sicherung; danach == Fassung 1 → wieder keine.
-  assert.equal((await api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
-  assert.equal((await api('POST', `/snapshots/${s.bookId}/${snap2.id}/restore`)).status, 200);
-  assert.equal((await api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
-  const list = (await api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap2.id}/restore`)).status, 200);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
+  const list = (await srv.api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
   assert.equal(list.length, 2, JSON.stringify(list.map(x => x.kind)));
 });
 
 test('Kapitel-Restore legt vorher eine Sicherung an', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
   await cs.updateChapter(s.chA.id, { name: 'Umbenannt' }, reqCtx());
-  const r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'chapter', srcId: s.chA.id });
+  const r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'chapter', srcId: s.chA.id });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal((await cs.loadChapter(s.chA.id, reqCtx())).name, 'Kapitel A');
-  const list = (await api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
+  const list = (await srv.api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
   assert.deepEqual(list.map(x => x.kind).sort(), ['auto_backup', 'manual']);
 });
 
 test('Drift direkt nach einem Restore matcht weiter über srcId', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
   await cs.savePage(s.a1.id, { html: '<p>Anders</p>' }, reqCtx());
-  const r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
+  const r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
   assert.equal(r.status, 200, JSON.stringify(r.json));
   // Neue Fassung = Restore-Stand → Drift 0, keine Seite „entfernt/neu".
   await capture(s.bookId);
-  const d = (await api('GET', `/snapshots/${s.bookId}/drift`)).json.drift;
+  const d = (await srv.api('GET', `/snapshots/${s.bookId}/drift`)).json.drift;
   assert.equal(d.text.changePct, 0);
   assert.equal(d.text.addedPages, 0);
   assert.equal(d.text.removedPages, 0);
@@ -227,13 +198,13 @@ test('Drift direkt nach einem Restore matcht weiter über srcId', async () => {
 });
 
 test('Restore legt gelöschtes Kapitel neu an und schreibt Querverweise darauf um', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
   const c = reqCtx();
   await cs.deletePage(s.b1.id, c);
   await cs.deleteChapter(s.chB.id, c);
 
-  const r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
+  const r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore`);
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.chaptersCreated, 1);
   const newB = (await cs.listChapters(s.bookId, c)).find(ch => ch.name === 'Kapitel B');
@@ -244,49 +215,49 @@ test('Restore legt gelöschtes Kapitel neu an und schreibt Querverweise darauf u
 });
 
 test('restore-node holt eine einzelne Seite zurück, ohne Rest anzufassen', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
   const c = reqCtx();
   await cs.savePage(s.vorwort.id, { html: '<p>Vorwort neu</p>' }, c);
   await cs.savePage(s.nachwort.id, { html: '<p>Nachwort neu</p>' }, c);
   await cs.deletePage(s.b1.id, c);
 
-  let r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'page', srcId: s.vorwort.id });
+  let r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'page', srcId: s.vorwort.id });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.pageId, s.vorwort.id);
   assert.match((await cs.loadPage(s.vorwort.id, c)).html, /Vorwort Text/);
   assert.match((await cs.loadPage(s.nachwort.id, c)).html, /Nachwort neu/);
 
   // Gelöschte Seite entsteht neu im noch existierenden Kapitel.
-  r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'page', srcId: s.b1.id });
+  r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'page', srcId: s.b1.id });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.pagesCreated, 1);
   const recreated = await cs.loadPage(r.json.pageId, c);
   assert.equal(recreated.chapter_id, s.chB.id);
 
-  r = await api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'page', srcId: 999999 });
+  r = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/restore-node`, { kind: 'page', srcId: 999999 });
   assert.equal(r.status, 404);
 });
 
 test('Veröffentlichte Fassung: Löschen braucht force UND Owner', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
-  const first = await api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: true });
+  const first = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: true });
   assert.equal(first.status, 200);
   // Erneutes Markieren behaelt das Auflagen-Datum.
   db.prepare('UPDATE book_snapshots SET published_at = ? WHERE id = ?').run(NOW, snap.id);
-  const again = await api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: true });
+  const again = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: true });
   assert.equal(again.json.published_at, NOW);
 
-  sessionUser = EDITOR;
-  assert.equal((await api('DELETE', `/snapshots/${s.bookId}/${snap.id}`)).status, 409);
-  assert.equal((await api('DELETE', `/snapshots/${s.bookId}/${snap.id}?force=1`)).status, 403);
-  sessionUser = OWNER;
-  assert.equal((await api('DELETE', `/snapshots/${s.bookId}/${snap.id}?force=1`)).status, 200);
+  srv.user = EDITOR;
+  assert.equal((await srv.api('DELETE', `/snapshots/${s.bookId}/${snap.id}`)).status, 409);
+  assert.equal((await srv.api('DELETE', `/snapshots/${s.bookId}/${snap.id}?force=1`)).status, 403);
+  srv.user = OWNER;
+  assert.equal((await srv.api('DELETE', `/snapshots/${s.bookId}/${snap.id}?force=1`)).status, 200);
 });
 
 test('Auto-Capture-Dedup vergleicht den Inhalt, nicht nur Zähler', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   await capture(s.bookId);
   const { captureSnapshot } = require('../../routes/snapshots');
   const c = reqCtx();
@@ -297,12 +268,12 @@ test('Auto-Capture-Dedup vergleicht den Inhalt, nicht nur Zähler', async () => 
 });
 
 test('GET Fassung: defektes JSON → 422, Extras-Übersicht ohne Rohblob', async () => {
-  const s = await seedBook();
+  const s = await seedFixture();
   const snap = await capture(s.bookId);
-  const r = await api('GET', `/snapshots/${s.bookId}/${snap.id}`);
+  const r = await srv.api('GET', `/snapshots/${s.bookId}/${snap.id}`);
   assert.equal(r.status, 200);
   assert.equal(r.json.snapshot.kind, 'manual');
   assert.equal(r.json.snapshot.extras_json, undefined);
   db.prepare("UPDATE book_snapshots SET content_json = '{kaputt' WHERE id = ?").run(snap.id);
-  assert.equal((await api('GET', `/snapshots/${s.bookId}/${snap.id}`)).status, 422);
+  assert.equal((await srv.api('GET', `/snapshots/${s.bookId}/${snap.id}`)).status, 422);
 });

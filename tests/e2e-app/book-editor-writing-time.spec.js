@@ -7,26 +7,14 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
+const { openBookEditor } = require('./_helpers/book-editor');
 
 const bodies = (page) => page.locator('.card--bookeditor .book-editor-page-body');
 const root = (page, fn) => page.evaluate(`(${fn.toString()})(window.__app)`);
 
 test('Bucheditor: Schreibzeit läuft nur mit aktiviertem Abschnitt, Scrollen ist keine Eingabe', async ({ page }) => {
   const guard = attachConsoleGuard(page);
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 },
-  );
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && (window.Alpine.store('nav').pages || []).length > 0,
-    bookId, { timeout: 20000 },
-  );
-  await page.evaluate(() => window.__app.toggleBookEditorCard());
-  await expect(bodies(page).first()).toBeVisible({ timeout: 15000 });
+  await openBookEditor(page);
 
   // Karte offen, aber nichts aktiviert: Lesen zählt nicht.
   expect(await root(page, (a) => a.bookEditorWriting)).toBe(false);

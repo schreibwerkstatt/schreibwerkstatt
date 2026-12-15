@@ -1,58 +1,31 @@
 // Tripwire-Test: Storage-Zugriff im Frontend ausschliesslich ueber
-// public/js/repo/content.js (contentRepo). Direkte `/api/`-Fetches oder
-// `bs*`-Aufrufe in `public/js/**` sind ein Architektur-Verstoss gegen die
-// Repo-Indirektion und scheitern hier sofort.
+// public/js/repo/content.js (contentRepo). Direkte `/api/`-Fetches in
+// `public/js/**` sind ein Architektur-Verstoss gegen die Repo-Indirektion und
+// scheitern hier sofort. Das Verbot der `bs*`-Wrapper (auch im Frontend) steht
+// in content-store-tripwire.test.mjs.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { JS_DIR, rel, stripJsLineComment, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const ROOT = join(REPO_ROOT, 'public/js');
+// Dateien, in denen `/api/`-Aufrufe legitim sind: nach Schritt 3 + 3b + 3c
+// keine mehr. Die Allowlist ist leer. Jede neue Verletzung scheitert hier.
+const ALLOW_API = new Set([]);
 
-// Dateien, in denen `bs*`/`/api/`-Aufrufe legitim sind: nach Schritt 3 + 3b
-// + 3c keine mehr. Die Allowlist ist leer. Jede neue Verletzung scheitert hier.
-const ALLOW_API_OR_BS = new Set([]);
-
-const BS_RE = /\bbs(Get|GetAll|Put|Post|Delete)\b/;
 const API_RE = /['"`]\/api\//;
 
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    const stat = statSync(full);
-    if (stat.isDirectory()) walk(full, out);
-    else if (entry.endsWith('.js')) out.push(full);
-  }
-  return out;
-}
-
-function stripCommentsAndStrings(line) {
-  // Kommentare entfernen, damit `// bsPut`-Erwaehnungen in Doku nicht failen.
-  const trim = line.trim();
-  if (trim.startsWith('//')) return '';
-  // JSDoc-/Block-Kommentar-Zeilen (`* text` / `/* text` / `*/`) ignorieren.
-  if (trim.startsWith('*') || trim.startsWith('/*')) return '';
-  const idx = line.indexOf('//');
-  if (idx >= 0) line = line.slice(0, idx);
-  return line;
-}
-
-test('no /api/ fetch or bs* call outside the explicit allow-list', () => {
-  const files = walk(ROOT);
+test('no /api/ fetch outside the explicit allow-list', () => {
   const violations = [];
-  for (const file of files) {
-    const rel = relative(ROOT, file);
-    if (ALLOW_API_OR_BS.has(rel)) continue;
-    const src = readFileSync(file, 'utf8');
-    const lines = src.split('\n');
+  for (const file of walk(JS_DIR, '.js')) {
+    const r = rel(file);
+    if (ALLOW_API.has(r)) continue;
+    const lines = readFileSync(file, 'utf8').split('\n');
     for (let i = 0; i < lines.length; i++) {
-      const line = stripCommentsAndStrings(lines[i]);
-      if (BS_RE.test(line)) violations.push(`${rel}:${i + 1}: ${lines[i].trim()}`);
-      if (API_RE.test(line)) violations.push(`${rel}:${i + 1}: ${lines[i].trim()}`);
+      // Kommentare entfernen, damit Erwaehnungen in Doku nicht failen.
+      if (API_RE.test(stripJsLineComment(lines[i]))) violations.push(`${r}:${i + 1}: ${lines[i].trim()}`);
     }
   }
   assert.equal(violations.length, 0,
-    'Direkter /api/- oder bs*-Zugriff ausserhalb der Allowlist:\n  ' + violations.join('\n  '));
+    'Direkter /api/-Zugriff ausserhalb der Allowlist:\n  ' + violations.join('\n  '));
 });

@@ -15,6 +15,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap } = require('./_helpers/setup');
 const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
+const { WP_STAMP: STAMP, seedWpBlog, runJob, wpPost, linkedPage, resetBlogTables } = require('./_helpers/blog-fixture');
 
 let ctx;
 let blogSync;
@@ -31,55 +32,16 @@ test.after(() => { ctx.cleanup(); });
 
 test.beforeEach(() => {
   ctx.dbSeed.reset();
-  const { db } = require('../../db/connection');
-  db.prepare('DELETE FROM sync_media_cache').run();
-  db.prepare('DELETE FROM blog_page_links').run();
-  db.prepare('DELETE FROM blog_connections').run();
+  resetBlogTables();
 });
 
-function seedBlogBook(bookId) {
-  const { db } = require('../../db/connection');
-  db.prepare(`
-    INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))
-    ON CONFLICT(book_id) DO UPDATE SET name=excluded.name
-  `).run(bookId, `Blog-Haerte-${bookId}`);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-  blogs.upsertConnection({ bookId, baseUrl: 'https://wp.test', username: 'editor', password: 'pw', defaultStatus: 'draft' });
-  const connId = blogs.getConnection(bookId).id;
-  return connId;
-}
-
-function runJob(type, bookId, fn) {
-  const jobId = `test-${type}-${Date.now()}-${Math.random()}`;
-  const { jobs, runningJobs } = ctx.shared;
-  jobs.set(jobId, { id: jobId, type, bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-  runningJobs.set(jobId, { type, bookId });
-  return fn(jobId).then(() => jobs.get(jobId));
-}
-
-const STAMP = '2026-04-01T10:00:00';
-function post(id, content, extra = {}) {
-  return {
-    id, title: { rendered: `Post ${id}`, raw: `Post ${id}` },
-    content: { rendered: content, raw: content },
-    status: 'publish', slug: `post-${id}`, modified_gmt: STAMP, date_gmt: STAMP, ...extra,
-  };
-}
-
-async function linkedPage(bookId, connId, wpPostId, html) {
-  const page = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: 'Seite', html }, null);
-  blogs.upsertLink({
-    pageId: page.id, blogId: connId, wpPostId, wpModifiedAt: STAMP,
-    wpStatus: 'publish', lastPulledAt: STAMP, lastPushedAt: STAMP,
-  });
-  return page;
-}
+const post = (id, content) => wpPost(id, { content });
 
 test('Push: ein Save waehrend des Pushs bleibt eine offene lokale Aenderung', async () => {
   const bookId = 9101;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
-  const page = await linkedPage(bookId, connId, 31, '<p>Stand A.</p>');
+  const page = await linkedPage(bookId, connId, 31, { html: '<p>Stand A.</p>' });
   const wp = makeWpStub({ posts: [post(31, '<p>alt</p>')] });
   // Der User speichert, waehrend WordPress noch an der Antwort arbeitet.
   wp.beforeWrite = async () => {
@@ -105,9 +67,9 @@ const PNG_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYA
 
 test('Push: ein Bild wird einmal hochgeladen, nicht bei jedem Push', async () => {
   const bookId = 9102;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
-  const page = await linkedPage(bookId, connId, 32, `<p>Text.</p><figure><img src="${PNG_DATA_URI}" alt="Punkt"></figure>`);
+  const page = await linkedPage(bookId, connId, 32, { html: `<p>Text.</p><figure><img src="${PNG_DATA_URI}" alt="Punkt"></figure>` });
   const wp = makeWpStub({ posts: [post(32, '<p>alt</p>')] });
   const restore = installFetch(wp);
   try {
@@ -143,7 +105,7 @@ test('Push: ein Bild wird einmal hochgeladen, nicht bei jedem Push', async () =>
 
 test('Push (Create): scheitert die Umbenennung, steht der Link trotzdem', async () => {
   const bookId = 9103;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: 'Ohne Datum', html: '<p>Neu.</p>' }, null);
   const wp = makeWpStub({ posts: [] });
@@ -167,7 +129,7 @@ test('Push (Create): scheitert die Umbenennung, steht der Link trotzdem', async 
 
 test('Import: Beitrag mit Galerie ist gesperrt — Badge-Feld gesetzt, Push abgewiesen', async () => {
   const bookId = 9104;
-  seedBlogBook(bookId);
+  seedWpBlog(bookId);
   const gallery = '<!-- wp:gallery --><figure class="wp-block-gallery"><!-- wp:image {"id":1} --><figure class="wp-block-image"><img src="https://wp.test/a.jpg" class="wp-image-1"/></figure><!-- /wp:image --><!-- wp:image {"id":2} --><figure class="wp-block-image"><img src="https://wp.test/b.jpg" class="wp-image-2"/></figure><!-- /wp:image --></figure><!-- /wp:gallery -->';
   const wp = makeWpStub({ posts: [post(41, gallery), post(42, '<!-- wp:paragraph --><p>Schlicht.</p><!-- /wp:paragraph -->')] });
   const restore = installFetch(wp);
@@ -193,10 +155,10 @@ test('Import: Beitrag mit Galerie ist gesperrt — Badge-Feld gesetzt, Push abge
 
 test('Pull: unveraenderte Absaetze behalten ihre Block-ID', async () => {
   const bookId = 9105;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   blogs.touchPull(connId, STAMP);
-  const page = await linkedPage(bookId, connId, 51, '<p>Bleibt gleich.</p><p>Wird geaendert.</p>');
+  const page = await linkedPage(bookId, connId, 51, { html: '<p>Bleibt gleich.</p><p>Wird geaendert.</p>' });
   const before = (await contentStore.loadPage(page.id)).html;
   const keepBid = /<p data-bid="([0-9a-f]+)">Bleibt gleich\.<\/p>/.exec(before)?.[1];
   assert.ok(keepBid, `Seite traegt Block-IDs: ${before}`);

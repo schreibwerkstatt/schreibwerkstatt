@@ -9,21 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(ROOT, 'public', 'css');
-
-function walk(dir, out = []) {
-  for (const e of readdirSync(dir)) {
-    if (e === 'vendor') continue;
-    const f = join(dir, e);
-    if (statSync(f).isDirectory()) walk(f, out);
-    else if (e.endsWith('.css')) out.push(f);
-  }
-  return out;
-}
+import { cssSources } from './_helpers/scan.mjs';
 
 // Wurzel-Element direkt vor `:has(` — auch mit Klassen/Attributen dazwischen
 // (`html.foo:has(…)`, `:root[data-x]:has(…)`).
@@ -31,10 +17,9 @@ const ROOT_HAS = /(?:^|[\s,{>~+(])(?::root|html|body)(?:[.#\[:][\w\-\]="'.:]*?)?
 
 test('keine CSS-Regel hängt :has() an :root, html oder body', () => {
   const hits = [];
-  for (const f of walk(CSS_DIR)) {
-    const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    src.split('\n').forEach((line, i) => {
-      if (ROOT_HAS.test(line)) hits.push(`${relative(ROOT, f)}:${i + 1}  ${line.trim()}`);
+  for (const { rel, text } of cssSources()) {
+    text.split('\n').forEach((line, i) => {
+      if (ROOT_HAS.test(line)) hits.push(`${rel}:${i + 1}  ${line.trim()}`);
     });
   }
   assert.deepEqual(hits, [], 'Wurzel-:has() gefunden — Zustand als Klasse setzen:\n' + hits.join('\n'));

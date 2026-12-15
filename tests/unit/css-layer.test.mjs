@@ -8,11 +8,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(ROOT, 'public', 'css');
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { PUBLIC_DIR, cssSources, stripCssComments } from './_helpers/scan.mjs';
 
 // Die dokumentierten Ausnahmen (DESIGN.md, Tabelle „Unlayered") — Pfad-Praefixe.
 const UNLAYERED = [
@@ -27,21 +25,11 @@ const UNLAYERED = [
   'css/landing-features.css', // Funktionsuebersicht /funktionen, Standalone wie landing.css
 ];
 
-function walk(dir, out = []) {
-  for (const e of readdirSync(dir)) {
-    if (e === 'vendor') continue;
-    const f = join(dir, e);
-    if (statSync(f).isDirectory()) walk(f, out);
-    else if (e.endsWith('.css')) out.push(f);
-  }
-  return out;
-}
-
 // Jede Regel muss innerhalb eines `@layer <name> { … }` stehen. Geprueft wird
 // auf oberster Ebene: ausserhalb eines Layer-Blocks darf nur Kommentar/Whitespace
 // stehen.
 export function topLevelOutsideLayer(src) {
-  const css = src.replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = stripCssComments(src);
   const stray = [];
   let i = 0;
   while (i < css.length) {
@@ -58,14 +46,14 @@ export function topLevelOutsideLayer(src) {
 
 test('jede CSS-Datei liegt in einem @layer (ausser den dokumentierten Ausnahmen)', () => {
   const fails = [];
-  for (const f of walk(CSS_DIR)) {
-    const r = relative(join(ROOT, 'public'), f).split('\\').join('/');
+  for (const { rel, raw } of cssSources()) {
+    const r = rel.slice('public/'.length);
     if (UNLAYERED.some((u) => r.startsWith(u))) continue;
-    const stray = topLevelOutsideLayer(readFileSync(f, 'utf8'));
+    const stray = topLevelOutsideLayer(raw);
     if (stray.length) fails.push(`${r}: Regel ausserhalb von @layer — „${stray[0]}"`);
   }
   for (const u of UNLAYERED) {
-    if (!existsSync(join(ROOT, 'public', u))) fails.push(`Ausnahme verweist auf geloeschten Pfad: ${u}`);
+    if (!existsSync(join(PUBLIC_DIR, u))) fails.push(`Ausnahme verweist auf geloeschten Pfad: ${u}`);
   }
   assert.equal(fails.length, 0, `Unlayerte CSS-Regeln:\n  ${fails.join('\n  ')}`);
 });

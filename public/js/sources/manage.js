@@ -16,6 +16,7 @@ import { tFetchError } from '../i18n.js';
 import { isSelectedBook, loadToken } from '../cards/book-guard.js';
 import { sameData } from '../utils/same-data.js';
 import { EVT } from '../events.js';
+import { markJumpFilter } from '../filter-persist.js';
 import { formatFull } from './format.js';
 import { filterSources, primaryPersonLabel } from './search.js';
 import {
@@ -96,6 +97,7 @@ export const sourcesMethods = {
     this.srcFilterType = '';
     this.srcFilterTag = '';
     if (s.archived) this.srcShowArchived = true;
+    markJumpFilter('sources', this);
     if (s.cite_count > 0 && this.srcCitationsId !== s.id) this.openSourceCitations(s);
 
     this.$nextTick(() => {

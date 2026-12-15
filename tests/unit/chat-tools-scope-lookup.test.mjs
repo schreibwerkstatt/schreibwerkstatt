@@ -175,7 +175,7 @@ test('get_motifs: mehrdeutiger Name → ambiguousName', async () => {
 const figId = db.prepare('INSERT INTO figures (book_id, fig_id, name, user_email, updated_at) VALUES (?, ?, ?, ?, ?)')
   .run(BOOK, 'fig_1', 'Anna', USER, NOW).lastInsertRowid;
 
-test('list_figures: limit:"viele" → Default statt leerer Liste', async () => {
+test('list_figures: limit:"viele" → Default (alle) statt leerer Liste', async () => {
   const r = await run('list_figures', { limit: 'viele' });
   assert.equal(r.results.length, 1);
 });
@@ -187,7 +187,7 @@ test('list_figures: mentions nur aus Abschnitten desselben Buchs', async () => {
   ins.run(P_TOP, figId, 3);
   ins.run(P_FOREIGN, figId, 5);
   const r = await run('list_figures', {});
-  assert.equal(r.results[0].mentions, 3);
+  assert.equal(r.results[0][5], 3);
 });
 
 // ── FTS-Fehler ───────────────────────────────────────────────────────────────

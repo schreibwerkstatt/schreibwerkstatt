@@ -15,6 +15,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap } = require('./_helpers/setup');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
@@ -45,10 +46,7 @@ test.beforeEach(() => {
 });
 
 function seed(bookId, user = 'autor@test.dev') {
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)")
-    .run(bookId, NOW, NOW);
-  grantAccess(bookId, user, 'editor', user);
+  seedBook({ id: bookId, user, now: NOW });
   const itemId = db.prepare(
     `INSERT INTO research_items (book_id, user_email, kind, title, doc_text, created_at, updated_at)
      VALUES (?, ?, 'document', 'Gutachten', 'langer PDF-Text', ?, ?)`

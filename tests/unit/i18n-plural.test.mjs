@@ -4,9 +4,10 @@
 // beide Formen in beiden Locales — sonst stünde bei n = 1 der rohe Key im UI.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PUBLIC_DIR, rel, walk } from './_helpers/scan.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const LOCALES = {
@@ -40,23 +41,15 @@ test('tnRaw: Variante nach Anzahl, {n} locale-formatiert, weitere Platzhalter bl
   assert.equal(tnRaw('mystats.bookGoals.pace', 3, { chars: 'X' }).includes('X'), true);
 });
 
-function* walk(dir) {
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) { if (name !== 'vendor' && name !== 'i18n') yield* walk(p); }
-    else if (/\.(js|html)$/.test(name)) yield p;
-  }
-}
-
 test('jeder Literal-Key an tn/pluralKey hat <key> und <key>One in de und en', () => {
   const re = /\b(?:tn|tnRaw|pluralKey)\(\s*'([\w.]+)'/g;
   const missing = [];
   let seen = 0;
-  for (const file of walk(join(ROOT, 'public'))) {
+  for (const file of walk(PUBLIC_DIR, { ext: /\.(js|html)$/, skipDirs: ['vendor', 'i18n'] })) {
     for (const [, key] of readFileSync(file, 'utf8').matchAll(re)) {
       seen++;
       for (const [loc, msgs] of Object.entries(LOCALES)) {
-        for (const k of [key, key + 'One']) if (!(k in msgs)) missing.push(`${loc}: ${k} (${file.slice(ROOT.length + 1)})`);
+        for (const k of [key, key + 'One']) if (!(k in msgs)) missing.push(`${loc}: ${k} (${rel(file)})`);
       }
     }
   }

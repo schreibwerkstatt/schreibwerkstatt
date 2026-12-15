@@ -331,6 +331,25 @@ test('list_chapters/search_passages mit zeitraum: nur datierte Abschnitte im Ber
   assert.equal(undated.errorKey, 'chat.toolError.noDatedPages');
 });
 
+test('search_passages: 0 Treffer einer Wortfolge → Hinweis, breiter zu suchen; Einzelwort ohne Hinweis', async () => {
+  // Zu enges Muster (Wortfolge mit Platzhaltern): nichts gefunden heisst nicht «kommt nicht vor».
+  const narrow = await call('search_passages', { pattern: '(Mara|Lena) (kommt|kam)[^.]{0,20}(Zug|Bahn)', regex: true });
+  assert.equal(narrow.results.length, 0);
+  assert.match(narrow.hint, /breiter/);
+  assert.match(narrow.hint, /search_similar/);
+  const lit = await call('search_passages', { pattern: 'Mara reist nach Rom' });
+  assert.equal(lit.results.length, 0);
+  assert.match(lit.hint, /breiter/);
+  // Einzelwort ohne Treffer: kein Hinweis — da gibt es nichts Breiteres.
+  const single = await call('search_passages', { pattern: 'Zeppelin' });
+  assert.equal(single.results.length, 0);
+  assert.equal(single.hint, undefined);
+  // Werkzeug nicht angeboten → nicht genannt.
+  const off = await TOOLS.search_passages({ pattern: 'Mara reist nach Rom' },
+    { bookId: BOOK, userEmail: U, inputBudgetChars: 100000, offeredTools: new Set(['search_passages']) });
+  assert.doesNotMatch(off.hint, /search_similar/);
+});
+
 test('get_location_profile: Abschnitte per Namensscan; list_world_facts: page_id aus seite', async () => {
   db.prepare(`INSERT INTO locations (book_id, loc_id, name, user_email, updated_at) VALUES (?, 'loc_genua', 'Genua (Italien)', ?, '2026-01-01T00:00:00.000Z')`).run(BOOK, U);
   const r = await call('get_location_profile', { loc_id: 'loc_genua' });

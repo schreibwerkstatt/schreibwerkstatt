@@ -9,11 +9,10 @@
 // Bruchstellen, Wiederherstellen aus dem Sitzungs-Cache ohne zweiten Lauf — und
 // der Fall, dass der Index-Status nicht abfragbar ist.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, jsonResponse } = require('./_helpers/app');
 
 const CARD = '#buchlandkarte-panel-map';
 
-const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
 // Matrix im Job-Format (oberes Dreieck als Bytes, base64): Abschnitte desselben
 // Kapitels ähnlich, verschiedene unähnlich.
@@ -53,13 +52,13 @@ test('buchlandkarte: Ergebnis rendert, Ausreisser absteigend, Teilung, Hervorheb
   const half = Math.ceil(idsA.length / 2);
   const splitA = idsA.length >= 2 ? [idsA.slice(0, half), idsA.slice(half)] : null;
 
-  await page.route('**/search/semantic/status*', (route) => route.fulfill(json({
+  await page.route('**/search/semantic/status*', (route) => route.fulfill(jsonResponse({
     enabled: true, indexed: true, lastIndexedAt: '2026-02-01T00:00:00.000Z', staleCount: 0,
     byKind: [{ kind: 'page', chunks: 40 }],
   })));
   let posts = 0;
-  await page.route('**/jobs/book-map', (route) => { posts++; return route.fulfill(json({ jobId: 'bm-e2e' })); });
-  await page.route('**/jobs/bm-e2e', (route) => route.fulfill(json({
+  await page.route('**/jobs/book-map', (route) => { posts++; return route.fulfill(jsonResponse({ jobId: 'bm-e2e' })); });
+  await page.route('**/jobs/bm-e2e', (route) => route.fulfill(jsonResponse({
     id: 'bm-e2e', type: 'book-map', status: 'done', progress: 100,
     result: {
       model: 'bge-m3',
@@ -185,7 +184,7 @@ test('buchlandkarte: Index-Status nicht abfragbar → kein „kein Index", Lauf 
   consoleGuard.ignore(/500|Failed to load resource/);
   await bootApp(page);
   await selectSeededBook(page);
-  await page.route('**/search/semantic/status*', (route) => route.fulfill(json({ error_code: 'STATUS_FAILED' }, 500)));
+  await page.route('**/search/semantic/status*', (route) => route.fulfill(jsonResponse({ error_code: 'STATUS_FAILED' }, 500)));
 
   await page.evaluate(() => {
     window.Alpine.store('config').semanticSearchEnabled = true;
@@ -233,7 +232,7 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
   const ids = [...navIds, ...Array.from({ length: Math.max(0, 10 - navIds.length) }, (_, i) => 900001 + i)];
   const chapterOf = () => null;
 
-  await page.route('**/search/semantic/status*', (route) => route.fulfill(json({
+  await page.route('**/search/semantic/status*', (route) => route.fulfill(jsonResponse({
     enabled: true, indexed: true, byKind: [{ kind: 'page', chunks: 40 }],
   })));
   const mapBodies = [];
@@ -241,11 +240,11 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
   await page.route('**/jobs/book-map', (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     mapBodies.push(body);
-    return route.fulfill(json({ jobId: body.poles ? 'bm-poles' : 'bm-pca' }));
+    return route.fulfill(jsonResponse({ jobId: body.poles ? 'bm-poles' : 'bm-pca' }));
   });
   await page.route('**/jobs/book-map-label', (route) => {
     labelBody = JSON.parse(route.request().postData() || '{}');
-    return route.fulfill(json({ jobId: 'bm-label' }));
+    return route.fulfill(jsonResponse({ jobId: 'bm-label' }));
   });
   const base = (mode, axes, poles) => ({
     model: 'bge-m3',
@@ -260,11 +259,11 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
     chapters: [], outliers: [], explainedVariance: mode === 'pca' ? 0.2 : null,
     truncatedPages: 0, totalPages: ids.length, missingPages: 0, stalePages: 0, lastIndexedAt: null, computedAt: '2026-02-02T00:00:00.000Z',
   });
-  await page.route('**/jobs/bm-pca', (route) => route.fulfill(json({
+  await page.route('**/jobs/bm-pca', (route) => route.fulfill(jsonResponse({
     id: 'bm-pca', type: 'book-map', status: 'done', progress: 100,
     result: base('pca', [{ kind: 'pc', variance: 0.12 }, { kind: 'pc', variance: 0.08 }, { kind: 'pc', variance: 0.05 }], null),
   })));
-  await page.route('**/jobs/bm-label', (route) => route.fulfill(json({
+  await page.route('**/jobs/bm-label', (route) => route.fulfill(jsonResponse({
     id: 'bm-label', type: 'book-map-label', status: 'done', progress: 100,
     result: { axes: [
       { neg: 'Kontor', pos: 'Salon', diff: 'Geschäft gegen Familie.' },
@@ -272,7 +271,7 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
       { neg: 'Stadt', pos: 'Land', diff: 'Ort.' },
     ] },
   })));
-  await page.route('**/jobs/bm-poles', (route) => route.fulfill(json({
+  await page.route('**/jobs/bm-poles', (route) => route.fulfill(jsonResponse({
     id: 'bm-poles', type: 'book-map', status: 'done', progress: 100,
     result: base('poles', [{ kind: 'pole', variance: 0.04, poles: ['Tony', 'Geschäft'] }],
       { x: [{ kind: 'figure', id: 7 }, { kind: 'text', text: 'Geschäft' }], y: null }),

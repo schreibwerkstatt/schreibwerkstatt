@@ -72,7 +72,7 @@ const { useTmpDb } = require('./_helpers/tmp-db');   // ESM: import { useTmpDb }
 const tmpDb = useTmpDb('sources-db');
 ```
 
-Der Helper setzt `DB_PATH` auf eine eindeutige Datei (bevorzugt `/dev/shm`, Override `TEST_TMPDIR`) und registriert einen `after()`-Hook, der die Connection schliesst und Datei + `-wal`/`-shm`/`-journal` löscht (zusätzlich ein `exit`-Handler als Netz). **Kein** eigenes `process.env.DB_PATH = path.join('/tmp', …)` — ohne Aufräumen bleibt pro Lauf und File eine DB samt WAL in `/tmp` liegen. Ausnahme: Files, die pro Test eine frische DB in einer Factory aufsetzen (`mkdtempSync` + `teardown`), räumen selbst ab.
+Der Helper setzt `DB_PATH` auf eine eindeutige Datei (bevorzugt `/dev/shm`, Override `TEST_TMPDIR`) und registriert einen `after()`-Hook, der die Connection schliesst und Datei + `-wal`/`-shm`/`-journal` löscht (zusätzlich ein `exit`-Handler als Netz). **Kein** eigenes `process.env.DB_PATH = path.join('/tmp', …)` — ohne Aufräumen bleibt pro Lauf und File eine DB samt WAL in `/tmp` liegen. Braucht ein Test pro Test eine frische, migrierte DB (Settings-Caches neu, Modul-Cache von `db/`+`lib/` geleert), nimmt er `freshTmpDb(label, { purge })` aus demselben Helper — `teardown()` schliesst die Connection und löscht das Verzeichnis. Schema-/Constraint-/Migrations-Tests ohne Modul-Graph nehmen `memoryDbFromSquashed()` (In-Memory, gesquashtes Produktionsschema) statt handgeschriebener `CREATE TABLE`.
 
 ## Integration: Mock-AI
 

@@ -27,6 +27,16 @@ test('Stufen: Server-SSoT und Frontend-Spiegel sind gleich — gleiche Keys, gle
   assert.deepEqual(shared.IDEE_STATUSES, server.IDEE_STATUSES);
   assert.deepEqual(shared.IDEE_OPEN_STATUSES, server.IDEE_OPEN_STATUSES);
   assert.deepEqual(shared.IDEA_LINK_KINDS, server.IDEA_LINK_KINDS);
+  assert.deepEqual(shared.IDEE_FIXED_STATUSES, server.IDEE_FIXED_STATUSES);
+  assert.deepEqual(shared.IDEE_OPTIONAL_STATUSES, server.IDEE_OPTIONAL_STATUSES);
+});
+
+test('Stufen pro Buch: «offen» und «erledigt» fest, die übrigen schaltbar — zusammen genau alle Stufen', () => {
+  assert.deepEqual(server.IDEE_FIXED_STATUSES, ['offen', 'erledigt']);
+  assert.deepEqual(
+    [...server.IDEE_FIXED_STATUSES, ...server.IDEE_OPTIONAL_STATUSES].sort(),
+    [...server.IDEE_STATUSES].sort(),
+  );
 });
 
 test('Stufen: „offen" schliesst verworfen aus', () => {

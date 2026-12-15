@@ -6,40 +6,15 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const dbSeed = require('./_helpers/db-seed');
 
 let ctx;
-let server;
-let baseUrl;
+let srv;
 let originalFetch;
 let fetchHandler = null;
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const appSettings = require('../../lib/app-settings');
-    const ltRouter = require('../../routes/languagetool');
-    const app = express();
-    // Fake-Session-Middleware: liefert immer einen User, damit Session-Guard
-    // in der Route durchgeht (Route hat selbst keinen Guard — Express-Mount in
-    // server.js bringt ihn, hier mocken wir einen User-Eintrag fuer Logging).
-    // Header `x-test-user` schaltet den User um (Mehrbenutzer-Faelle).
-    app.use((req, _res, next) => {
-      req.session = { user: { email: req.get('x-test-user') || 'tester@test.dev' } };
-      next();
-    });
-    app.use('/languagetool', ltRouter);
-    server = app.listen(0, () => {
-      const port = server.address().port;
-      baseUrl = `http://127.0.0.1:${port}`;
-      resolve();
-    });
-    server.on('error', reject);
-    // Sanity export
-    void appSettings;
-  });
-}
 
 test.before(async () => {
   ctx = bootstrap();
@@ -52,14 +27,20 @@ test.before(async () => {
     }
     return originalFetch(url, opts);
   };
-  await startServer();
+  // Die Route hat selbst keinen Guard (den bringt der Mount in server.js); die
+  // Session liefert immer einen User, `{ as }` schaltet ihn um (Mehrbenutzer-Faelle).
+  srv = await startApp({ user: 'tester@test.dev', mount: (app) => {
+    app.use('/languagetool', require('../../routes/languagetool'));
+  } });
 });
 
 test.after(async () => {
   global.fetch = originalFetch;
-  if (server) await new Promise(r => server.close(r));
+  await srv?.close();
   ctx.cleanup();
 });
+
+const check = (body, user) => srv.api('POST', '/languagetool/check', body, user ? { as: user } : undefined);
 
 function setLT({ enabled, url, picky = false }) {
   const { db } = require('../../db/connection');
@@ -84,23 +65,15 @@ test.beforeEach(() => {
 test('disabled -> 404 languagetool_disabled', async () => {
   setLT({ enabled: false, url: 'http://lt.lan:8010' });
   fetchHandler = null;
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'hallo' }),
-  });
+  const r = await check({ text: 'hallo' });
   assert.equal(r.status, 404);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(j.error, 'languagetool_disabled');
 });
 
 test('enabled but no URL -> 404 disabled', async () => {
   setLT({ enabled: true, url: '' });
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'hallo' }),
-  });
+  const r = await check({ text: 'hallo' });
   assert.equal(r.status, 404);
 });
 
@@ -113,13 +86,9 @@ test('upstream OK -> matches passed through', async () => {
     ],
     software: { name: 'LanguageTool', version: '6.0' },
   }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'hallo welt', language: 'de-CH' }),
-  });
+  const r = await check({ text: 'hallo welt', language: 'de-CH' });
   assert.equal(r.status, 200);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(Array.isArray(j.matches), true);
   assert.equal(j.matches.length, 1);
   assert.equal(j.matches[0].rule.id, 'GERMAN_SPELLER');
@@ -128,13 +97,9 @@ test('upstream OK -> matches passed through', async () => {
 test('upstream 500 -> 502 languagetool_upstream', async () => {
   setLT({ enabled: true, url: 'http://lt.lan:8010' });
   fetchHandler = async () => new Response('boom', { status: 500 });
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'hallo' }),
-  });
+  const r = await check({ text: 'hallo' });
   assert.equal(r.status, 502);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(j.error, 'languagetool_upstream');
   assert.equal(j.upstream_status, 500);
 });
@@ -155,11 +120,7 @@ test('upstream abort -> 408 timeout', async () => {
       setTimeout(() => reject(err), 5);
     });
   };
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'hallo' }),
-  });
+  const r = await check({ text: 'hallo' });
   assert.equal(r.status, 408);
 });
 
@@ -167,13 +128,9 @@ test('empty text -> empty matches without upstream call', async () => {
   setLT({ enabled: true, url: 'http://lt.lan:8010' });
   let called = false;
   fetchHandler = async () => { called = true; return new Response('{}', { status: 200 }); };
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: '' }),
-  });
+  const r = await check({ text: '' });
   assert.equal(r.status, 200);
-  const j = await r.json();
+  const j = r.json;
   assert.deepEqual(j, { matches: [] });
   assert.equal(called, false);
 });
@@ -185,11 +142,7 @@ test('URL with /v2 suffix is stripped before forwarding', async () => {
     capturedUrl = String(url);
     return new Response(JSON.stringify({ matches: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: 'hi' }),
-  });
+  const r = await check({ text: 'hi' });
   assert.equal(r.status, 200);
   assert.equal(capturedUrl, 'http://lt.lan:8010/v2/check');
 });
@@ -214,13 +167,9 @@ test('chunking: >50KB text is split, matches merged with absolute offsets', asyn
       ],
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, language: 'de-DE' }),
-  });
+  const r = await check({ text, language: 'de-DE' });
   assert.equal(r.status, 200);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(callCount, 2);
   assert.equal(j.chunks, 2);
   assert.equal(j.matches.length, 2);
@@ -238,23 +187,16 @@ function seedUser(email) {
 }
 
 function seedBook(bookId, members = []) {
-  const { db } = require('../../db/connection');
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ${NOW}, ${NOW})`).run(bookId, `lt-book-${bookId}`);
+  dbSeed.seedBook({ id: bookId, name: `lt-book-${bookId}`, user: null });
   for (const [email, role] of members) {
     seedUser(email);
-    db.prepare('INSERT INTO book_access (book_id, user_email, role) VALUES (?, ?, ?)').run(bookId, email, role);
+    require('../../db/book-access').grantAccess(bookId, email, role, email);
   }
 }
 
 function dropBook(bookId) {
   const { db } = require('../../db/connection');
   db.prepare('DELETE FROM books WHERE book_id = ?').run(bookId);
-}
-
-function check(body, user) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (user) headers['x-test-user'] = user;
-  return originalFetch(`${baseUrl}/languagetool/check`, { method: 'POST', headers, body: JSON.stringify(body) });
 }
 
 // Upstream-Stub: meldet jedes Vorkommen der Woerter in `words` als Tippfehler
@@ -288,7 +230,7 @@ test('para-cache: unveraenderte Absaetze gehen nicht erneut an LT, Offsets bleib
 
   const a = 'Erster Absatz mit Fehlr.';
   const b = 'Zweiter Absatz ohne.';
-  const r1 = await (await check({ text: `${a}\n\n${b}`, language: 'de-DE' })).json();
+  const r1 = (await check({ text: `${a}\n\n${b}`, language: 'de-DE' })).json;
   assert.equal(counter.calls, 1);
   assert.equal(r1.cached, 0);
   assert.equal(r1.matches.length, 1);
@@ -298,7 +240,7 @@ test('para-cache: unveraenderte Absaetze gehen nicht erneut an LT, Offsets bleib
   // sich mit, weil davor ein neuer Absatz steht.
   const pre = 'Neuer Anfang mit Fehlr.';
   const text2 = `${pre}\n\n${a}\n\n${b} Ergaenzt.`;
-  const r2 = await (await check({ text: text2, language: 'de-DE' })).json();
+  const r2 = (await check({ text: text2, language: 'de-DE' })).json;
   assert.equal(counter.calls, 2);
   assert.equal(r2.cached, 1, 'Absatz a aus dem Cache');
   assert.ok(!counter.texts[1].includes(a), 'Absatz a nicht erneut gesendet');
@@ -308,7 +250,7 @@ test('para-cache: unveraenderte Absaetze gehen nicht erneut an LT, Offsets bleib
   ]);
 
   // Identischer Text: alles aus dem Cache.
-  const r3 = await (await check({ text: text2, language: 'de-DE' })).json();
+  const r3 = (await check({ text: text2, language: 'de-DE' })).json;
   assert.equal(counter.calls, 2, 'kein Upstream-Call');
   assert.equal(r3.cached, 3);
   assert.equal(r3.matches.length, 2);
@@ -322,20 +264,20 @@ test('Woerterbuch eines Users wirkt nicht fuer einen anderen (geteilter Cache, F
   fetchHandler = spellerStub(['Kantifest'], counter);
   const body = { text: 'Wir feiern Kantifest am Wochenende.', bookId: 900002 };
 
-  const r1 = await (await check(body)).json();
+  const r1 = (await check(body)).json;
   assert.equal(r1.matches.length, 1);
 
   dict.add('tester@test.dev', { word: 'Kantifest', bookId: 0, lang: '*' });
-  const r2 = await (await check(body)).json();
+  const r2 = (await check(body)).json;
   assert.equal(r2.cached, 1);
   assert.equal(r2.matches.length, 0, 'eigenes Woerterbuch greift sofort, auch auf Cache-Hit');
 
-  const r3 = await (await check(body, 'kollege@test.dev')).json();
+  const r3 = (await check(body, 'kollege@test.dev')).json;
   assert.equal(r3.cached, 1);
   assert.equal(r3.matches.length, 1, 'Kollege sieht den Treffer weiterhin');
 
   dict.remove('tester@test.dev', { word: 'Kantifest', bookId: 0, lang: '*' });
-  const r4 = await (await check(body)).json();
+  const r4 = (await check(body)).json;
   assert.equal(r4.matches.length, 1, 'Entfernen greift sofort');
   assert.equal(counter.calls, 1);
 
@@ -352,7 +294,7 @@ test('Figuren- und Ortsnamen des Buchs gelten als richtig geschrieben (inkl. Gen
     .run(900003, 'tester@test.dev');
   const counter = { calls: 0, texts: [] };
   fetchHandler = spellerStub(['Ilvanas', 'Ilvi', 'Kaltwasserau', 'Quatschwort'], counter);
-  const r = await (await check({ text: 'Ilvanas Hund lief mit Ilvi nach Kaltwasserau. Quatschwort.', bookId: 900003 })).json();
+  const r = (await check({ text: 'Ilvanas Hund lief mit Ilvi nach Kaltwasserau. Quatschwort.', bookId: 900003 })).json;
   assert.deepEqual(r.matches.map(m => m.context.text.substr(m.context.offset, m.context.length)), ['Quatschwort']);
   dropBook(900003);
 });
@@ -365,10 +307,10 @@ test('abgeschaltete Regel faellt raus — pro Buch und global', async () => {
   fetchHandler = spellerStub(['Fehlr'], { calls: 0, texts: [] });
   const text = 'Ein Fehlr.';
   ltRules.add('tester@test.dev', { ruleId: 'GERMAN_SPELLER_RULE', bookId: 900004 });
-  assert.equal((await (await check({ text, bookId: 900004 })).json()).matches.length, 0);
-  assert.equal((await (await check({ text, bookId: 900005 })).json()).matches.length, 1, 'anderes Buch unberuehrt');
+  assert.equal((await check({ text, bookId: 900004 })).json.matches.length, 0);
+  assert.equal((await check({ text, bookId: 900005 })).json.matches.length, 1, 'anderes Buch unberuehrt');
   ltRules.add('tester@test.dev', { ruleId: 'GERMAN_SPELLER_RULE', bookId: 0 });
-  assert.equal((await (await check({ text, bookId: 900005 })).json()).matches.length, 0);
+  assert.equal((await check({ text, bookId: 900005 })).json.matches.length, 0);
   ltRules.remove('tester@test.dev', { ruleId: 'GERMAN_SPELLER_RULE', bookId: 0 });
   dropBook(900004);
   dropBook(900005);
@@ -411,12 +353,8 @@ test('text >TEXT_MAX (500KB) -> 413', async () => {
   fetchHandler = async () => new Response('{}', { status: 200 });
   // 600KB text.
   const text = 'x'.repeat(600_000);
-  const r = await originalFetch(`${baseUrl}/languagetool/check`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  });
+  const r = await check({ text });
   assert.equal(r.status, 413);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(j.error, 'text_too_large');
 });

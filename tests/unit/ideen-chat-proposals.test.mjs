@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ideenProposalStatus, refAppliedIdeeId, ideeUpdateRows } from '../../public/js/chat/ideen-chat-proposals.js';
+import { proposalStatusContract } from './_helpers/proposal-chat-contract.js';
 import {
   buildIdeenChatSystemPrompt, IDEEN_CHAT_PROPOSE_TOOLS, SCHEMA_IDEEN_CHAT_CLASSIC,
   chatToolNames, CHAT_TOOLS,
@@ -18,13 +19,15 @@ const ideen = [
 ];
 const STAGES = ['offen', 'in_arbeit', 'erledigt', 'verworfen'];
 
-test('neue Idee: offen → übernommen; Angelegtes weg → wieder offen (removed)', () => {
-  const p = { type: 'idee_create', fields: { content: 'Neu' } };
-  assert.equal(ideenProposalStatus(p, [p], ideen, STAGES).state, 'open');
-  assert.equal(ideenProposalStatus({ ...p, applied_at: 'x', applied_id: 1 }, [], ideen, STAGES).state, 'applied');
-  const st = ideenProposalStatus({ ...p, applied_at: 'x', applied_id: 404 }, [], ideen, STAGES);
-  assert.equal(st.state, 'open');
-  assert.equal(st.removed, true);
+// Gemeinsamer Status-Vertrag mit dem Plot-Chat.
+proposalStatusContract({
+  name: 'Ideen-Chat',
+  status: (p, all, items) => ideenProposalStatus(p, all, items, STAGES),
+  items: ideen,
+  create: { type: 'idee_create', fields: { content: 'Neu' } },
+  existingId: 1, missingId: 404,
+  update: { type: 'idee_update', idee_id: 1, fields: { content: 'X' }, before: { content: 'Alt' } },
+  changedItems: ideen.map(i => (i.id === 1 ? { ...i, content: 'Anders' } : i)),
 });
 
 test('Änderung: Idee weg, Stufe abgeschaltet, abgeschlossen beim Umzug → blockiert', () => {
@@ -34,13 +37,6 @@ test('Änderung: Idee weg, Stufe abgeschaltet, abgeschlossen beim Umzug → bloc
   assert.equal(inactive.blocked.key, 'ideenBoard.chat.block.stageInactive');
   const closed = ideenProposalStatus({ type: 'idee_update', idee_id: 2, fields: { page_id: 6 }, before: { page_id: 5, chapter_id: null } }, [], ideen, STAGES);
   assert.equal(closed.blocked.key, 'ideenBoard.chat.block.closed');
-});
-
-test('Stale: Idee seit dem Vorschlag geändert → Hinweis, kein Block', () => {
-  const st = ideenProposalStatus({ type: 'idee_update', idee_id: 1, fields: { content: 'X' }, before: { content: 'Anders' } }, [], ideen, STAGES);
-  assert.equal(st.blocked, null);
-  assert.equal(st.stale, true);
-  assert.equal(ideenProposalStatus({ type: 'idee_update', idee_id: 1, fields: { content: 'X' }, before: { content: 'Alt' } }, [], ideen, STAGES).stale, false);
 });
 
 test('Verknüpfung: idee_ref erst nach Übernahme, bestehende Kante blockiert', () => {

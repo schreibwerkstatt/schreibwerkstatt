@@ -13,16 +13,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JS_DIR, assertLookOnlyIn, cssSources, htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
 const OWNER_CSS = 'public/css/components/card-form/form-elements.css';
-const DE = JSON.parse(readFileSync(join(REPO_ROOT, 'public', 'js', 'i18n', 'de.json'), 'utf8'));
-const rel = (p) => relative(REPO_ROOT, p);
+const DE = JSON.parse(readFileSync(join(JS_DIR, 'i18n', 'de.json'), 'utf8'));
 
 const BASE = 'card-form-section-divider';
 const NOTE = `${BASE}--note`;
@@ -30,18 +26,6 @@ const LOOK_PROPS = /^(color|font-size|font-style|font-weight|font-family|text-tr
 // Ein Titel ist kurz und endet nicht wie ein Satz.
 const TITLE_MAX = 40;
 const isSentence = (s) => s.length > TITLE_MAX || /[.!?:]$/.test(s.trim());
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
 
 test('Trenner: Titel ohne --note, erklaerender Satz mit --note', () => {
   const bad = [];
@@ -64,26 +48,10 @@ test('Trenner: Titel ohne --note, erklaerender Satz mit --note', () => {
 });
 
 test('Optik des Trenners nur in form-elements.css', () => {
-  const bad = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    if (rel(file) === OWNER_CSS) continue;
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const selector = m[1].trim();
-      const last = selector.split(',').map((s) => s.trim().split(/[\s>+~]+/).pop());
-      if (!last.some((sel) => sel.includes(`.${BASE}`))) continue;
-      for (const decl of m[2].split(';')) {
-        const prop = decl.split(':')[0].trim();
-        if (LOOK_PROPS.test(prop)) {
-          const at = m.index + m[1].length - m[1].trimStart().length;
-          bad.push(`${rel(file)}:${lineOf(src, at)}  ${selector} { ${decl.trim()} }`);
-        }
-      }
-    }
-  }
-  assert.deepEqual(bad, [],
-    `Die Schrift des Section-Trenners kommt aus ${OWNER_CSS} — Feature-CSS traegt nur ` +
-    'Abstand/Linie:\n' + bad.join('\n'));
+  assertLookOnlyIn({
+    target: BASE, props: LOOK_PROPS, owners: [OWNER_CSS],
+    message: `Die Schrift des Section-Trenners kommt aus ${OWNER_CSS} — Feature-CSS traegt nur Abstand/Linie:`,
+  });
 });
 
 test('Kein zweiter Gruppen-Titel neben card-form-section-divider', () => {
@@ -96,10 +64,9 @@ test('Kein zweiter Gruppen-Titel neben card-form-section-divider', () => {
       for (const c of m[1].split(/\s+/).filter(isRival)) bad.push(`${rel(file)}:${lineOf(src, m.index)}  ${c}`);
     }
   }
-  for (const file of walk(CSS_DIR, '.css')) {
-    const src = readFileSync(file, 'utf8');
-    for (const m of src.matchAll(/\.(card-form-[\w-]+)/g)) {
-      if (isRival(m[1])) bad.push(`${rel(file)}:${lineOf(src, m.index)}  .${m[1]}`);
+  for (const { rel: r, text } of cssSources()) {
+    for (const m of text.matchAll(/\.(card-form-[\w-]+)/g)) {
+      if (isRival(m[1])) bad.push(`${r}:${lineOf(text, m.index)}  .${m[1]}`);
     }
   }
   assert.deepEqual(bad, [], `Gruppen-Titel im Formular nur als \`${BASE}\`:\n` + bad.join('\n'));

@@ -22,7 +22,8 @@ function countActiveResearchItems(bookId) {
  *   ids = Vorauswahl (FTS-Treffer, Einträge an einer Stelle); null = keine
  * @returns {{ total: number, rows: Array }}
  */
-function listResearchItemsFiltered(bookId, { kind = null, status = null, ids = null, limit }) {
+/** `limit` weglassen = alle (das Werkzeug blättert selbst, chat-tools/shared.js#pageToCap). */
+function listResearchItemsFiltered(bookId, { kind = null, status = null, ids = null, limit = null }) {
   const where = ['ri.book_id = ?', 'ri.archived = 0'];
   const vals = [bookId];
   if (kind) { where.push('ri.kind = ?'); vals.push(kind); }
@@ -39,8 +40,8 @@ function listResearchItemsFiltered(bookId, { kind = null, status = null, ids = n
             (ri.doc_mime IS NOT NULL) AS has_doc
        FROM research_items ri
       WHERE ${sqlWhere}
-      ORDER BY ri.pinned DESC, ri.updated_at DESC
-      LIMIT ${Number(limit) | 0}`
+      ORDER BY ri.pinned DESC, ri.updated_at DESC${limit != null ? `
+      LIMIT ${Number(limit) | 0}` : ''}`
   ).all(...vals);
   return { total, rows };
 }

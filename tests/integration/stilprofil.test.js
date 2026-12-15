@@ -15,47 +15,30 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
-let ctx, db, server, baseUrl, sessionUser;
+let ctx, db, srv;
 const USER = 'autor@test.dev';
 const VIEWER = 'mitarbeit@test.dev';
 const BOOK = 9601;
 const NOW = '2026-01-01T00:00:00.000Z';
 const PROFIL = 'Knappe Hauptsätze, Präsens, kaum Adjektive.';
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: sessionUser } }; next(); });
-    app.use('/jobs', ctx.stilprofil.stilprofilRouter);
-    app.use('/ai-proposals', require('../../routes/ai-proposals'));
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-    server.on('error', reject);
-  });
-}
-
-async function post(path, body, method = 'POST') {
-  const res = await fetch(`${baseUrl}${path}`, {
-    method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
-
 test.before(async () => {
   ctx = bootstrap();
   db = ctx.dbSchema.db;
-  await startServer();
+  srv = await startApp({ user: USER, mount: (app) => {
+    app.use('/jobs', ctx.stilprofil.stilprofilRouter);
+    app.use('/ai-proposals', require('../../routes/ai-proposals'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 test.beforeEach(() => {
   ctx.mockAi.reset();
   ctx.dbSeed.reset();
-  sessionUser = USER;
+  srv.user = USER;
   db.prepare('DELETE FROM book_settings').run();
   db.prepare('DELETE FROM book_access').run();
   db.prepare('DELETE FROM ai_proposals').run();
@@ -104,19 +87,19 @@ test('offener Vorschlag: nur der Starter mit Editor-Rolle sieht ihn, DELETE erle
   require('../../db/book-access').grantAccess(BOOK, VIEWER, 'viewer', USER);
   require('../../db/ai-proposals').saveProposal('stilprofil', USER, BOOK, { stilprofil: PROFIL });
 
-  const got = await post(`/ai-proposals/stilprofil?book_id=${BOOK}`, null, 'GET');
+  const got = await srv.api('GET', `/ai-proposals/stilprofil?book_id=${BOOK}`);
   assert.equal(got.status, 200);
   assert.equal(got.json.proposal.payload.stilprofil, PROFIL);
 
-  sessionUser = VIEWER;
-  assert.equal((await post(`/ai-proposals/stilprofil?book_id=${BOOK}`, null, 'GET')).status, 403);
-  assert.equal((await post(`/ai-proposals/stilprofil?book_id=${BOOK}`, null, 'DELETE')).status, 403);
+  srv.user = VIEWER;
+  assert.equal((await srv.api('GET', `/ai-proposals/stilprofil?book_id=${BOOK}`)).status, 403);
+  assert.equal((await srv.api('DELETE', `/ai-proposals/stilprofil?book_id=${BOOK}`)).status, 403);
 
-  sessionUser = USER;
-  assert.equal((await post(`/ai-proposals/stilprofil?book_id=${BOOK}`, null, 'DELETE')).status, 200);
-  const after = await post(`/ai-proposals/stilprofil?book_id=${BOOK}`, null, 'GET');
+  srv.user = USER;
+  assert.equal((await srv.api('DELETE', `/ai-proposals/stilprofil?book_id=${BOOK}`)).status, 200);
+  const after = await srv.api('GET', `/ai-proposals/stilprofil?book_id=${BOOK}`);
   assert.equal(after.json.proposal, null);
-  assert.equal((await post('/ai-proposals/quatsch', null, 'GET')).status, 404);
+  assert.equal((await srv.api('GET', '/ai-proposals/quatsch')).status, 404);
 });
 
 test('Buch über dem Budget: Leseprobe gestreut über Anfang, Mitte und Ende', async () => {
@@ -166,12 +149,12 @@ test('Route: Editor startet den Lauf, Viewer bekommt 403', async () => {
   require('../../db/book-access').grantAccess(BOOK, VIEWER, 'viewer', USER);
   ctx.mockAi.on({ schemaHas: 'stilprofil' }, { stilprofil: PROFIL });
 
-  sessionUser = VIEWER;
-  const denied = await post('/jobs/stilprofil', { book_id: BOOK });
+  srv.user = VIEWER;
+  const denied = await srv.api('POST', '/jobs/stilprofil', { book_id: BOOK });
   assert.equal(denied.status, 403);
 
-  sessionUser = USER;
-  const ok = await post('/jobs/stilprofil', { book_id: BOOK });
+  srv.user = USER;
+  const ok = await srv.api('POST', '/jobs/stilprofil', { book_id: BOOK });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.ok(ok.json.jobId);
   const job = await waitForJob(ctx.shared, ok.json.jobId, { timeoutMs: 15000 });

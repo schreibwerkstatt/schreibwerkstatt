@@ -6,12 +6,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const OWNER = 'owner@test.dev';
 const EDITOR = 'editor@test.dev';
@@ -21,8 +22,7 @@ const NOW = '2026-01-01T00:00:00.000Z';
 let ctx;
 let db;
 let blogs;
-let server;
-let baseUrl;
+let srv;
 let realFetch;
 const outbound = [];
 
@@ -33,20 +33,17 @@ test.before(async () => {
   realFetch = globalThis.fetch;
   // Lokale Requests an den Test-Server durchreichen, alles andere mitschreiben.
   globalThis.fetch = async (url, opts) => {
-    if (String(url).startsWith(baseUrl)) return realFetch(url, opts);
+    if (srv?.baseUrl && String(url).startsWith(srv.baseUrl)) return realFetch(url, opts);
     outbound.push({ url: String(url), auth: opts?.headers?.Authorization });
     return { ok: false, status: 401, headers: { get: () => null }, text: async () => '', json: async () => ({}) };
   };
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: EDITOR } }; next(); });
-  app.use('/blog', require('../../routes/blog'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: EDITOR, mount: (app) => {
+    app.use('/blog', require('../../routes/blog'));
+  } });
 });
-test.after(() => {
+test.after(async () => {
   globalThis.fetch = realFetch;
-  if (server) server.close();
+  await srv?.close();
   ctx.cleanup();
 });
 
@@ -55,22 +52,14 @@ test.beforeEach(() => {
   db.prepare('DELETE FROM blog_connections').run();
   db.prepare('DELETE FROM books').run();
   for (const u of [OWNER, EDITOR]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(u);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)').run(BOOK, 'Blog', NOW, NOW);
-  const { grantAccess } = require('../../db/book-access');
-  grantAccess(BOOK, OWNER, 'owner', OWNER);
-  grantAccess(BOOK, EDITOR, 'editor', OWNER);
-  ctx.dbSchema.saveBookSettings(BOOK, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
+  seedBook({ id: BOOK, name: 'Blog', user: OWNER, role: 'owner', buchtyp: 'blog', now: NOW });
+  require('../../db/book-access').grantAccess(BOOK, EDITOR, 'editor', OWNER);
   blogs.upsertConnection({
     bookId: BOOK, baseUrl: 'https://wp.test', username: 'owner', password: 'geheim', defaultStatus: 'draft',
   });
 });
 
-async function connect(body) {
-  const res = await realFetch(`${baseUrl}/blog/${BOOK}/connect`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  });
-  return { status: res.status, json: await res.json().catch(() => null) };
-}
+const connect = (body) => srv.api('POST', `/blog/${BOOK}/connect`, body);
 
 for (const password of ['__keep__', '', undefined]) {
   test(`connect: neue URL mit Passwort ${JSON.stringify(password)} → 400, kein Request ans neue Ziel`, async () => {

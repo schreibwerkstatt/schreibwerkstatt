@@ -5,6 +5,7 @@ import { loadToken } from '../cards/book-guard.js';
 import { assignCatalogList } from '../cards/catalog-store.js';
 import { compareText } from '../i18n.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
+import { markJumpFilter } from '../filter-persist.js';
 
 // Reihenfolge der Figuren-Rollen in der Detailansicht (aktiv vor passiv);
 // Werte = lib/song-fig-rollen.js (gegated in tests/unit/songs-prompt.test.mjs).
@@ -75,6 +76,7 @@ export const songsMethods = {
       // In-Place wie applyFilterScope: Bindings auf das Objekt bleiben gültig.
       const f = this.$store.catalogUi.songsFilters;
       for (const k of Object.keys(f)) f[k] = '';
+      markJumpFilter('songsFilters', this.$store.catalogUi);
       if (!this.showSongsCard) await this.toggleSongsCard({ skipCardScroll: true });
       this.$store.catalogUi.selectedSongId = id;
       await this.$nextTick();

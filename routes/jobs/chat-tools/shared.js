@@ -185,6 +185,50 @@ function clampInt(v, def, min, max = Infinity) {
   return Math.min(max, Math.max(min, x));
 }
 
+/**
+ * Eine Seite einer Liste, die in den Ergebnis-Deckel passt: ab `offset` so viele
+ * Einträge wie möglich (längster passender Präfix, mindestens einer), dahinter
+ * `next_offset` + `paging_hint`, wenn noch etwas fehlt. Der Kopf (Summen, Format)
+ * steht vor der Liste. Kein Eintrag wird angeschnitten — die strukturierte Kürzung
+ * greift danach nur noch, wenn schon ein einzelner Eintrag den Deckel sprengt.
+ *
+ * @param {object} p { head, key, items, offset, limit?, cap }
+ */
+function pageToCap({ head, key, items, offset, limit = Infinity, cap }) {
+  const end = Math.min(items.length, offset + limit);
+  const build = (n) => {
+    const out = { ...head, offset, [key]: items.slice(offset, offset + n) };
+    if (offset + n < items.length) {
+      out.next_offset = offset + n;
+      out.paging_hint = `Weitere Einträge: erneut mit offset=${offset + n} (gleiche Parameter) aufrufen.`;
+    }
+    return out;
+  };
+  const fits = (n) => JSON.stringify(build(n)).length <= cap;
+  let n = Math.max(0, end - offset);
+  if (n > 1 && !fits(n)) {
+    let lo = 1, hi = n - 1;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (fits(mid)) lo = mid; else hi = mid - 1;
+    }
+    n = lo;
+  }
+  return build(n);
+}
+
+/**
+ * Listen-Ergebnis eines Katalog-Werkzeugs: `input.offset` lesen, den Deckel des Laufs
+ * nehmen, eine Seite bilden (pageToCap) und strukturiert absichern. Muster für jedes
+ * Werkzeug, das einen Katalog liefert (Figuren, Szenen, Orte, Ereignisse, Fakten,
+ * Ideen …): ALLE Einträge erreichbar, kein festes Limit — Regel in ./CLAUDE.md.
+ */
+function pagedList(input, ctx, { head, key, items }) {
+  const cap = resultCapFor(ctx);
+  const offset = clampInt(input?.offset, 0, 0);
+  return _truncateResult(pageToCap({ head, key, items, offset, cap }), cap);
+}
+
 /** Text auf `max` Zeichen, mit «…» am Schnitt; null/undefined → ''. Schneidet nie
  *  ein Surrogatpaar entzwei (halbes Emoji → ungültiges JSON beim Provider). */
 function clip(text, max) {
@@ -419,6 +463,8 @@ async function sortByReadingOrder(bookId, rows) {
 
 module.exports = {
   clampInt,
+  pageToCap,
+  pagedList,
   clip,
   groupBy,
   filterValue,

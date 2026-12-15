@@ -18,56 +18,33 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { cssRules, cssSources } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
-const rel = (p) => relative(join(REPO_ROOT, 'public'), p).split('\\').join('/');
-
-const HOME = 'css/layout/aside-split.css';
-const STICKY_COLUMN_OWNERS = new Set([HOME, 'css/layout/twocolumn.css']);
+const HOME = 'public/css/layout/aside-split.css';
+const STICKY_COLUMN_OWNERS = new Set([HOME, 'public/css/layout/twocolumn.css']);
 // Bucheditor: Dreispalten-Raster Inhaltsverzeichnis | Stream | Kommentarschiene
 // (docs/book-editor.md) — eine Vollbild-Arbeitsfläche mit eigener Geometrie,
 // keine Leiste neben einem Hauptinhalt.
-const STICKY_COLUMN_EXCEPTIONS = new Set(['css/editor/book/book-editor.css|.book-editor-outline']);
+const STICKY_COLUMN_EXCEPTIONS = new Set(['public/css/editor/book/book-editor.css|.book-editor-outline']);
 // Share-Reader: eigenes Token-Set, pre-auth, ohne App-Layout (docs/share-link.md).
-const EXCLUDED = ['css/share/', 'css/share.css'];
+const EXCLUDED = ['public/css/share/', 'public/css/share.css'];
 
-function cssFiles(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    const p = join(dir, name);
-    if (statSync(p).isDirectory()) out.push(...cssFiles(p));
-    else if (name.endsWith('.css')) out.push(p);
-  }
-  return out;
-}
-
-// Innerste `selektor { deklarationen }`-Blöcke (Kommentare entfernt).
-function blocks(src) {
-  const clean = src.replace(/\/\*[\s\S]*?\*\//g, '');
-  return [...clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .map(m => ({ selector: m[1].trim(), body: m[2] }));
-}
-
-const FILES = cssFiles(CSS_DIR)
-  .map(p => ({ file: rel(p), src: readFileSync(p, 'utf8') }))
-  .filter(f => !EXCLUDED.some(x => f.file.startsWith(x)));
+// Innerste `selektor { deklarationen }`-Blöcke je Datei (Kommentare entfernt).
+const FILES = cssSources({ exclude: EXCLUDED }).map(s => ({ file: s.rel, rules: cssRules(s.text) }));
 
 test('aside-split.css existiert und trägt die Leisten-Geometrie', () => {
   const home = FILES.find(f => f.file === HOME);
   assert.ok(home, `${HOME} fehlt`);
-  const b = blocks(home.src);
+  const b = home.rules;
   assert.ok(b.some(x => /\.aside-split--on\b/.test(x.selector) && /grid-template-columns/.test(x.body)));
   assert.ok(b.some(x => /\.aside-split-aside\b/.test(x.selector) && /position:\s*sticky/.test(x.body)));
 });
 
 test('Klebende Spalte mit Viewport-Deckel nur in aside-split.css / twocolumn.css', () => {
   const hits = [];
-  for (const { file, src } of FILES) {
+  for (const { file, rules } of FILES) {
     if (STICKY_COLUMN_OWNERS.has(file)) continue;
-    for (const { selector, body } of blocks(src)) {
+    for (const { selector, body } of rules) {
       if (STICKY_COLUMN_EXCEPTIONS.has(`${file}|${selector}`)) continue;
       if (/position:\s*sticky/.test(body) && /max-height:[^;]*\d+d?vh/.test(body)) {
         hits.push(`${file}: ${selector}`);
@@ -82,9 +59,9 @@ test('Klebende Spalte mit Viewport-Deckel nur in aside-split.css / twocolumn.css
 test('.aside-split*-Geometrie nur in aside-split.css', () => {
   const GEOMETRY = /(grid-template-columns|position:\s*sticky|max-height|overflow-y)/;
   const hits = [];
-  for (const { file, src } of FILES) {
+  for (const { file, rules } of FILES) {
     if (file === HOME) continue;
-    for (const { selector, body } of blocks(src)) {
+    for (const { selector, body } of rules) {
       if (/\.aside-split/.test(selector) && GEOMETRY.test(body)) hits.push(`${file}: ${selector}`);
     }
   }
@@ -95,9 +72,9 @@ test('.aside-split*-Geometrie nur in aside-split.css', () => {
 
 test('Layout-Dateien kennen keine Karten-IDs', () => {
   const hits = [];
-  for (const { file, src } of FILES) {
-    if (!file.startsWith('css/layout/')) continue;
-    for (const { selector } of blocks(src)) {
+  for (const { file, rules } of FILES) {
+    if (!file.startsWith('public/css/layout/')) continue;
+    for (const { selector } of rules) {
       if (/#[\w-]+-card\b/.test(selector)) hits.push(`${file}: ${selector}`);
     }
   }

@@ -19,13 +19,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import {
+  INDEX_HTML, JS_DIR, PARTIALS_DIR, cssSources, lineOf, rel, stripHtmlComments, styledOutside, walk,
+} from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
 const CORE = 'public/js/sortable-dnd.js';
 const BOARD_CSS = 'public/css/components/board-dnd.css';
 
@@ -46,15 +44,6 @@ const ZONES = [
   { attr: 'data-research-status-cell', cls: 'research-status-cell' },
 ];
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-const rel = (p) => relative(REPO_ROOT, p);
 const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 test('jede Karten-Board-Sortable laeuft ueber boardSortableOpts', () => {
@@ -75,13 +64,13 @@ test('jede Karten-Board-Sortable laeuft ueber boardSortableOpts', () => {
 
 test('Board-Drag-Optik nur in board-dnd.css, keine fremde *-dnd-active-Klasse', () => {
   const bad = [];
-  for (const f of walk(CSS_DIR, '.css')) {
-    const r = rel(f);
+  for (const hit of styledOutside({ pattern: /\.board-dnd-(ghost|chosen|dragging|zone)\b/, owners: [BOARD_CSS] })) {
+    bad.push(`${hit}: Regel auf .board-dnd-*`);
+  }
+  for (const { rel: r, text } of cssSources()) {
     if (r === BOARD_CSS) continue;
-    const src = stripComments(readFileSync(f, 'utf8'));
-    if (/\.board-dnd-(ghost|chosen|dragging|zone)\b/.test(src)) bad.push(`${r}: Regel auf .board-dnd-*`);
-    for (const m of src.matchAll(/\.([\w-]*dnd-active)\b/g)) {
-      if (m[1] !== 'board-dnd-active') bad.push(`${r}: .${m[1]}`);
+    for (const m of text.matchAll(/\.([\w-]*dnd-active)\b/g)) {
+      if (m[1] !== 'board-dnd-active') bad.push(`${r}:${lineOf(text, m.index)}: .${m[1]}`);
     }
   }
   assert.deepEqual(bad, [], `Board-Drag-Optik ausserhalb von ${BOARD_CSS}:\n  ${bad.join('\n  ')}`);
@@ -109,12 +98,12 @@ test('kein natives HTML5-Drag an Elementen', () => {
   const files = [
     ...walk(JS_DIR, '.js'),
     ...walk(PARTIALS_DIR, '.html'),
-    join(REPO_ROOT, 'public', 'index.html'),
+    INDEX_HTML,
   ];
   const bad = [];
   for (const f of files) {
     const r = rel(f);
-    const src = r.endsWith('.js') ? stripComments(readFileSync(f, 'utf8')) : readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const src = r.endsWith('.js') ? stripComments(readFileSync(f, 'utf8')) : stripHtmlComments(readFileSync(f, 'utf8'));
     if (/\s:?draggable=["']?(true|\{)/.test(src)) bad.push(`${r}: draggable-Attribut`);
     if (/\.draggable\s*=\s*true/.test(src)) bad.push(`${r}: el.draggable = true`);
     if (/@dragstart\b|x-on:dragstart\b|['"]dragstart['"]/.test(src)) bad.push(`${r}: dragstart-Listener`);

@@ -14,8 +14,9 @@
 // ergaenzen ja, umbenennen nein — sonst verlieren Alt-Laeufe ihre Plakette.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { cssSources } from './_helpers/scan.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 
@@ -45,17 +46,7 @@ test('Fallback der Server-Validierung liegt in der Skala', () => {
 
 test('jede Stufe hat eine .severity-tag--Klasse im CSS', async () => {
   const prompts = await import('../../public/js/prompts/figur-werkstatt.js');
-  const cssDir = join(ROOT, 'public/css');
-  const files = [];
-  const walk = (d) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) {
-      const p = join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith('.css')) files.push(p);
-    }
-  };
-  walk(cssDir);
-  const css = files.map(f => readFileSync(f, 'utf8')).join('\n');
+  const css = cssSources().map(s => s.raw).join('\n');
   for (const stufe of prompts.WERKSTATT_SEVERITY_ENUM) {
     assert.ok(css.includes(`.severity-tag--${stufe}`),
       `.severity-tag--${stufe} fehlt im CSS`);

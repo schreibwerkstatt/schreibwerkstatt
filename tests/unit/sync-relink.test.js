@@ -10,19 +10,16 @@ const { useTmpDb } = require('./_helpers/tmp-db');
 useTmpDb('sync-relink');
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret-1234567890abcdef';
 
-const schema = require('../../db/schema');
+require('../../db/schema'); // migriert, bevor die DB-Module ihre Statements vorbereiten
+const { db } = require('../../db/connection');
+const { seedBook } = require('./_helpers/seed');
 const contentStore = require('../../lib/content-store');
 const blogs = require('../../db/blogs');
 const hubspot = require('../../db/hubspot');
 const { setHeadline } = require('../../db/headline');
 const { buildRelinkIndex, relinkPage, plainText } = require('../../lib/sync/relink');
 
-let nextBook = 9600;
-function newBook() {
-  const bookId = nextBook++;
-  schema.upsertBookByName(bookId, `Relink-${bookId}`);
-  return bookId;
-}
+const newBook = () => seedBook(db);
 const page = (bookId, name, html = '<p>x</p>') => contentStore.createPage({ book_id: bookId, name, html }, null);
 
 test('Stufe 1–3: Import-Name, Titel ohne Datum, Titel-Werkstatt', async () => {

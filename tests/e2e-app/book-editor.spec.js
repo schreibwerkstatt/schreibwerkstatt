@@ -12,35 +12,16 @@
 //     nur `applySaveOutcome`.
 
 const { test, expect } = require('@playwright/test');
-const { settleActivation } = require('./_helpers/book-editor');
+const { card, openBookEditor, settleActivation } = require('./_helpers/book-editor');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 test.describe.configure({ mode: 'serial' });
-
-const card = (page) => page.locator('.card--bookeditor');
 
 // Karten-State lesen (dirtyCount/savingCount sind abgeleitete Getter).
 const state = (page) => page.evaluate(() => {
   const d = window.Alpine.$data(document.querySelector('.card--bookeditor'));
   return { dirty: d.dirtyCount, saving: d.savingCount, blocks: d.blocks.length, active: d.activePageId };
 });
-
-async function openBookEditor(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 },
-  );
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 },
-  );
-  await page.evaluate(() => window.__app.toggleBookEditorCard());
-  await expect(card(page).locator('.book-editor-page-body').first()).toBeVisible({ timeout: 15000 });
-}
 
 test('Klick aktiviert den Block, Tippen macht dirty, Save-All persistiert', async ({ page }) => {
   const guard = attachConsoleGuard(page);

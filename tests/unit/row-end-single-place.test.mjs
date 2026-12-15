@@ -16,31 +16,20 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  PARTIALS_DIR, assertStyledOnlyIn, cssRules, cssSources, htmlFiles, lineOf, rel, stripHtmlComments,
+} from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
 const OWNER_CSS = 'public/css/components/row-expand.css';
 const ROW_HEADS = ['entity-row', 'research-item-head', 'weltfakten-row-line'];
 const VOID = new Set(['input', 'img', 'br', 'hr', 'meta', 'link', 'use', 'source', 'col', 'wbr', 'area', 'base', 'embed', 'param', 'track']);
 
-const rel = (p) => relative(REPO_ROOT, p);
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
 // Mini-Elementbaum: reicht fuer die Partials (Attribute in Anfuehrungszeichen
 // duerfen `>` enthalten, Kommentare werden zeilentreu ausgeblendet).
 function parse(src) {
-  const clean = src.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+  const clean = stripHtmlComments(src);
   const root = { tag: '#root', classes: [], children: [], attrs: '' };
   const stack = [root];
   const re = /<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>"'\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"']+))?)*)\s*(\/?)>/g;
@@ -57,7 +46,7 @@ function parse(src) {
     const node = {
       tag, attrs, children: [], parent: stack[stack.length - 1],
       classes: cls ? cls[1].split(/\s+/).filter(Boolean) : [],
-      line: clean.slice(0, m.index).split('\n').length,
+      line: lineOf(clean, m.index),
     };
     node.parent.children.push(node);
     if (!selfClose && !VOID.has(tag)) stack.push(node);
@@ -72,7 +61,7 @@ function ancestor(n, pred) { for (let p = n.parent; p; p = p.parent) if (pred(p)
 function elementChildren(n) { return n.children.flatMap(c => c.tag === 'template' ? elementChildren(c) : [c]); }
 function elementParent(n) { let p = n.parent; while (p && p.tag === 'template') p = p.parent; return p; }
 
-const files = [...walk(PARTIALS_DIR, '.html'), INDEX_HTML].map(f => [rel(f), parse(readFileSync(f, 'utf8'))]);
+const files = htmlFiles().map(f => [rel(f), parse(readFileSync(f, 'utf8'))]);
 const all = files.flatMap(([file, root]) => [...nodes(root)].map(n => ({ file, n })));
 const at = ({ file, n }) => `${file}:${n.line}`;
 
@@ -115,28 +104,7 @@ test('row-end: ⋯ ist .icon-btn--ghost, kein Stift daneben', () => {
   assert.deepEqual(bad, [], `\n  ${bad.join('\n  ')}`);
 });
 
-// Selektorliste an Kommas der obersten Ebene trennen (`:not(.a, .b)` bleibt ganz).
-function splitTop(list) {
-  const out = []; let depth = 0, cur = '';
-  for (const ch of list) {
-    if (ch === '(') depth++;
-    if (ch === ')') depth--;
-    if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
-  }
-  out.push(cur.trim());
-  return out;
-}
-function cssRules() {
-  const rules = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      rules.push({ file: rel(file), selectors: splitTop(m[1]), body: m[2] });
-    }
-  }
-  return rules;
-}
-const rules = cssRules();
+const rules = cssSources().flatMap(({ rel: file, text }) => cssRules(text).map(r => ({ file, ...r })));
 
 test('row-end: Zeilenkopf mit .row-end richtet mittig aus', () => {
   const heads = new Set();
@@ -156,8 +124,8 @@ test('row-end: Zeilenkopf mit .row-end richtet mittig aus', () => {
 });
 
 test('row-end: Optik nur in components/row-expand.css', () => {
-  const bad = rules
-    .filter(r => r.file !== OWNER_CSS && r.selectors.some(s => /\.row-(end|expand)\b/.test(s.replace(/:not\([^)]*\)/g, ''))))
-    .map(r => `${r.file}: ${r.selectors.join(', ')}`);
-  assert.deepEqual(bad, [], `\n  ${bad.join('\n  ')}`);
+  assertStyledOnlyIn({
+    pattern: /\.row-(end|expand)\b/, owners: [OWNER_CSS], ignoreNot: true,
+    message: `Regel auf .row-end/.row-expand ausserhalb von ${OWNER_CSS}`,
+  });
 });

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { proposalStatus, refAppliedId, beatUpdateRows, relationBeatId } from '../../public/js/chat/plot-chat-proposals.js';
+import { proposalStatusContract } from './_helpers/proposal-chat-contract.js';
 
 const board = {
   acts: [{ id: 1, thread_id: null }, { id: 2, thread_id: null }],
@@ -13,15 +14,15 @@ const board = {
   beats: [{ id: 10, act_id: 1, thread_id: null, titel: 'Alt', beschreibung: '', fig_ids: ['a'], draft_fig_ids: [], verworfen: 0 }],
 };
 
-test('neuer Beat: offen → übernommen; Angelegtes weg → wieder offen (removed)', () => {
-  const p = { type: 'beat_create', act_id: 1, thread_id: null, fields: { titel: 'Neu' } };
-  assert.equal(proposalStatus(p, [p], board).state, 'open');
-  const applied = { ...p, applied_at: 'x', applied_id: 10 };
-  assert.equal(proposalStatus(applied, [applied], board).state, 'applied');
-  const gone = { ...p, applied_at: 'x', applied_id: 999 };
-  const st = proposalStatus(gone, [gone], board);
-  assert.equal(st.state, 'open');
-  assert.equal(st.removed, true);
+// Gemeinsamer Status-Vertrag mit dem Ideen-Chat.
+proposalStatusContract({
+  name: 'Plot-Chat',
+  status: proposalStatus,
+  items: board,
+  create: { type: 'beat_create', act_id: 1, thread_id: null, fields: { titel: 'Neu' } },
+  existingId: 10, missingId: 999,
+  update: { type: 'beat_update', beat_id: 10, fields: { titel: 'Neu' }, before: { titel: 'Alt' } },
+  changedItems: { ...board, beats: [{ ...board.beats[0], titel: 'Anders' }] },
 });
 
 test('verworfen bleibt verworfen; Änderung an gelöschtem Beat ist blockiert', () => {
@@ -46,11 +47,7 @@ test('act_ref: blockiert, bis der Akt-Vorschlag übernommen ist und der Akt exis
   assert.equal(refAppliedId([{ type: 'thread_create', applied_at: 'x', applied_id: 7 }], 1, 'act', board), null);
 });
 
-test('stale: Beat seit dem Vorschlag geändert (Feld oder Figuren)', () => {
-  const p = { type: 'beat_update', beat_id: 10, fields: { titel: 'Neu' }, before: { titel: 'Alt' } };
-  assert.equal(proposalStatus(p, [p], board).stale, false);
-  const changed = { ...board, beats: [{ ...board.beats[0], titel: 'Anders' }] };
-  assert.equal(proposalStatus(p, [p], changed).stale, true);
+test('stale: Figuren des Beats seit dem Vorschlag geändert', () => {
   const fp = { type: 'beat_update', beat_id: 10, fields: { figure_ids: [] }, before: { figure_ids: ['a'] } };
   assert.equal(proposalStatus(fp, [fp], board).stale, false);
   const otherFigs = { ...board, beats: [{ ...board.beats[0], fig_ids: ['b'] }] };

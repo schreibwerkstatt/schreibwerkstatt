@@ -13,7 +13,7 @@ const server = require('../../lib/ai/chars-per-token.js');
 const MODELS = [
   'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-opus-5',
   'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-8[1m]', 'claude-sonnet-4-6', 'claude-opus-4-1',
-  'claude-3-5-haiku', '',
+  'claude-opus-4-20250514', 'claude-sonnet-5-20260101', 'claude-3-5-haiku', '',
 ];
 
 test('Claude-Rate je Modell = Server', () => {

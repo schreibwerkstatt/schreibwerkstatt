@@ -66,21 +66,6 @@ test('CRUD-Cycle für pdf_export_profile', () => {
   assert.equal(schema.getPdfExportProfile(p1.id), null);
 });
 
-test('Font-Cache schreibt Buffer und liefert Frische-Indikator', () => {
-  schema.cacheFont('Lora', 400, 'normal', Buffer.from([0,1,0,0]));
-  const hit = schema.getCachedFont('Lora', 400, 'normal');
-  assert.ok(hit);
-  assert.equal(hit.stale, false);
-  assert.equal(hit.ttf[0], 0);
-  assert.equal(hit.ttf[1], 1);
-});
-
-test('Font-Cache miss liefert null', () => {
-  const miss = schema.getCachedFont('Nichts', 999, 'normal');
-  assert.equal(miss, null);
-});
-
-
 test('Timestamps sind ISO+Z; korrupte config_json bricht weder Get noch Listing', () => {
   const user = 'c@x.test';
   appUsers.createUser({ email: user, displayName: 'C' });

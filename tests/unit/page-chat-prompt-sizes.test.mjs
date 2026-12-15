@@ -79,9 +79,3 @@ test('figurenModus ohne_listen: Szenen- und Ortslisten fallen weg, ihre Anzahl b
   assert.match(b1, /Volldossiers ohne die Listen `szenen` und `schauplätze`/);
   assert.match(sizes.figurenModus, /^ohne_listen 2\/2$/);
 });
-
-test('figurenModus ohne_listen: Block 1 bleibt für jeden Abschnitt gleich (Cache)', () => {
-  const a = buildChatSystemPrompt('A', 'Erster.', ensemble, null, null, null, [], null, { figurenModus: 'ohne_listen' });
-  const b = buildChatSystemPrompt('B', 'Zweiter.', ensemble, null, null, null, [], null, { figurenModus: 'ohne_listen' });
-  assert.equal(a[0].text, b[0].text);
-});

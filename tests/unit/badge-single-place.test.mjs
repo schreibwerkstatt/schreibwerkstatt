@@ -10,11 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (f) => relative(ROOT, f);
+import { assertLookOnlyIn, assertNoStale, cssRules, cssSources, lastCompounds } from './_helpers/scan.mjs';
 
 const HOMES = new Set([
   'public/css/components/buttons-badges.css',
@@ -40,39 +36,29 @@ const ALLOW = {
   'lt-dict-count': 'Woerterbuch-Zaehler und Versions-Kaestchen im Profil (gerahmt)',
 };
 
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.css')) out.push(full);
-  }
-  return out;
-}
+// Share-Reader (eigene Tokenwelt) und die Token-Definitionen.
+const EXCLUDE = [/\/share\/|share\.css|tokens/];
 
 function rules() {
   const out = [];
-  for (const f of walk(join(ROOT, 'public/css'))) {
-    const r = rel(f);
-    if (HOMES.has(r) || /\/share\/|share\.css|tokens/.test(r)) continue;
-    const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) out.push({ file: r, sel: m[1].trim(), body: m[2] });
+  for (const { rel: file, text } of cssSources({ exclude: EXCLUDE })) {
+    if (HOMES.has(file)) continue;
+    for (const r of cssRules(text)) out.push({ file, sel: r.selector, body: r.body });
   }
   return out;
 }
 
-const lastClasses = (sel) => sel.split(',').flatMap((part) => {
-  const compound = part.trim().split(/[\s>+~]+/).pop() || '';
-  return [...compound.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
-});
+const classesOf = (compound) => [...compound.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+const lastClasses = (sel) => lastCompounds(sel).flatMap(classesOf);
+const isFeatureBadge = (c) => /badge/.test(c) && !ALLOW[c] && !ALLOW[c.replace(/--.*$/, '')];
 
 test('Feature-Badges ohne eigene Geometrie', () => {
-  const bad = [];
-  for (const { file, sel, body } of rules()) {
-    const cls = lastClasses(sel).filter((c) => /badge/.test(c) && !ALLOW[c] && !ALLOW[c.replace(/--.*$/, '')]);
-    if (cls.length && /(?:^|;|\s)(?:padding|font-size|border-radius)\s*:/.test(body)) bad.push(`${file}: ${sel.replace(/\s+/g, ' ')}`);
-  }
-  assert.deepEqual(bad, [],
-    'Plakette mit eigener Geometrie — `.badge` (+ --sm/--dashed) + Status-Variante, Feature-Klasse nur Layout:\n' + bad.join('\n'));
+  assertLookOnlyIn({
+    target: (compound) => classesOf(compound).some(isFeatureBadge),
+    props: /^(padding|font-size|border-radius)$/,
+    owners: [...HOMES], exclude: EXCLUDE,
+    message: 'Plakette mit eigener Geometrie — `.badge` (+ --sm/--dashed) + Status-Variante, Feature-Klasse nur Layout:',
+  });
 });
 
 test('Zaehler nur als .count-badge', () => {
@@ -109,7 +95,6 @@ test('Stufen-Farben nur ueber stage.css', () => {
 });
 
 test('Allowlist ist nicht verwaist', () => {
-  const css = walk(join(ROOT, 'public/css')).map((f) => readFileSync(f, 'utf8')).join('\n');
-  const stale = Object.keys(ALLOW).filter((c) => !css.includes(`.${c}`));
-  assert.deepEqual(stale, []);
+  const css = cssSources().map((s) => s.raw).join('\n');
+  assertNoStale(ALLOW, (c) => css.includes(`.${c}`));
 });

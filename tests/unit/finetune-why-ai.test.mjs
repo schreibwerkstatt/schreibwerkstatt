@@ -2,7 +2,8 @@
 // Leserfragen per KI, Antworten sind geprüfte Fassungen der Karte, die noch
 // keine Vorlagen-Frage trägt; Fragen ohne
 // alle Namen, mit fremdem Namen oder mit zitiertem Titel fallen weg; der
-// zweite Lauf trifft den Cache.
+// zweite Lauf trifft den Cache. Dieselbe Namensprüfung gilt für jede
+// KI-Fragevariante (keepsQuestion).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -22,7 +23,7 @@ shared.getPrompts = async () => prompts;
 
 const { makeCoreHelpers } = require('../../routes/jobs/finetune-export/samples/core-facts/variants.js');
 const { buildEventWhy } = require('../../routes/jobs/finetune-export/samples/core-facts/why.js');
-const { buildAiWhyQuestions } = require('../../routes/jobs/finetune-export/samples/core-facts/ai-paraphrase.js');
+const { buildAiWhyQuestions, keepsQuestion } = require('../../routes/jobs/finetune-export/samples/core-facts/ai-paraphrase.js');
 
 const BOOK = 742;
 const USER = 'ftwhy@test.dev';
@@ -86,4 +87,11 @@ test('KI-Warum-Fragen: Leserfragen übernommen, Antworten aus der Karte, Prüfun
   const n = calls.length;
   await buildAiWhyQuestions(makeCtx());
   assert.equal(calls.length, n);
+});
+
+test('KI-Fragevarianten: alle Namen der Vorlage, keine fremden', () => {
+  const names = ['Stefan', 'Renate', 'Gisela'];
+  assert.ok(keepsQuestion('Mit wem ist Stefan verheiratet?', 'Wer ist Stefans Ehefrau?', names));
+  assert.ok(!keepsQuestion('Wer ist Giselas Schwiegertochter?', 'Wer ist Stefans Ehefrau?', names), 'Name fehlt, fremder Name');
+  assert.ok(!keepsQuestion('Stefan', 'Wer ist Stefans Ehefrau?', names), 'zu kurz');
 });

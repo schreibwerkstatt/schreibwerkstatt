@@ -14,6 +14,7 @@ import { EVT } from '../events.js';
 import { emptyDraft as _emptyDraft } from '../book/recherche/shared.js';
 import { rechercheInterviewMethods, rechercheInterviewState } from '../book/recherche/interview.js';
 import { lsGet, lsSet } from '../safe-storage.js';
+import { markJumpFilter } from '../filter-persist.js';
 import { pickerPopoverState, pickerPopoverMethods } from '../picker-popover.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { boardHistoryState } from './board-history.js';
@@ -147,6 +148,12 @@ export function registerRechercheCard() {
     // Deep-Link-Ziel (#book/X/recherche/<itemId>): gemerkt, bis die Liste geladen
     // ist. loadRecherche fokussiert es danach; _focusRechercheItemById in recherche.js.
     _pendingFocusItemId: null,
+    // Auslöser des nächsten loadRecherche fürs Diagnose-Event `recherche.filter`
+    // ('open' | 'book' | 'page-jump' | 'chapter-jump' | 'tag-chip'); null = Filterleiste.
+    // loadRecherche liest und nullt ihn (board.js#_trackRechercheFilter).
+    _filterVia: null,
+    // Zuletzt gesendetes Event `{ sig, at }` — unterdrückt das Doppel beim Öffnen.
+    _filterEventLast: null,
     // Buch, für das `items` zuletzt erfolgreich geladen wurde (board.js#_rechercheListSettled).
     _rechercheLoadedBookId: null,
 
@@ -198,7 +205,11 @@ export function registerRechercheCard() {
         // der Karten-Reset liegt vollstaendig in resetRecherche (board.js).
         timerKeys: ['_researchChatPollTimer', '_ivPollTimer', '_linkCheckTimer', '_crosscheckTimer'],
         filterScopes: RECHERCHE_FILTER_SCOPES,
-        load: async () => { await this.loadRecherche(); await this._ensureStatusBoard(); },
+        // Ein Indikator-Sprung hat seinen Auslöser schon vorgemerkt (filterToLinked).
+        load: async () => {
+          if (!this._filterVia) this._filterVia = 'open';
+          await this.loadRecherche(); await this._ensureStatusBoard();
+        },
         // Tab-Rueckkehr: still; das Status-Board (Sortables) nur bei neuen Daten neu binden.
         wake: async () => { if (await this.loadRecherche({ silent: true })) await this._ensureStatusBoard(); },
         extraListeners: [
@@ -215,7 +226,10 @@ export function registerRechercheCard() {
           this.resetRecherche();
           this.resetResearchChat();
           this.researchChatOpen = false;
-          if (root.showRechercheCard && Alpine.store('nav').selectedBookId) this.loadRecherche();
+          if (root.showRechercheCard && Alpine.store('nav').selectedBookId) {
+            this._filterVia = 'book';
+            this.loadRecherche();
+          }
         },
         onViewReset: () => {
           this.resetRecherche(); this.resetResearchChat(); this.researchChatOpen = false;
@@ -303,7 +317,12 @@ export function registerRechercheCard() {
       const item = (this.items || []).find(i => i.id === id);
       if (!item) {
         if (!this._rechercheListSettled()) { this._pendingFocusItemId = id; return; }
-        if (this._rechercheFiltersActive()) { this._pendingFocusItemId = id; this.clearFilters(); return; }
+        if (this._rechercheFiltersActive()) {
+          this._pendingFocusItemId = id;
+          this.clearFilters();
+          markJumpFilter('recherche', this);
+          return;
+        }
         // Letzte Stufe: archivierte Fundstücke blendet die Liste ohne Archiv aus.
         // Danach ist der Wunsch entweder auflösbar oder wird verworfen (kein Loop:
         // mit Archiv und ohne Filter greift keine der Stufen mehr).

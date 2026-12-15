@@ -13,13 +13,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 bootstrap();
 
-const { db } = require('../../db/connection');
 const appUsers = require('../../db/app-users');
 const bookAccess = require('../../db/book-access');
 
@@ -30,40 +30,17 @@ const GESPERRT = 'gesperrt@test.dev';
 const GELOESCHT = 'geloescht@test.dev';
 const MY_BOOK = 9201;
 
-let baseUrl;
-let server;
-let sessionUser = ME;
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => {
-      req.session = sessionUser ? { user: { email: sessionUser } } : {};
-      next();
-    });
-    app.use('/me', require('../../routes/usersettings'));
-    app.use('/books', require('../../routes/book-access'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
+let srv;
 
 async function usersLight() {
-  const res = await fetch(`${baseUrl}/me/users-light`);
-  assert.equal(res.status, 200);
-  return (await res.json()).users;
+  const r = await srv.api('GET', '/me/users-light');
+  assert.equal(r.status, 200);
+  return r.json.users;
 }
 
 async function share(email) {
-  const res = await fetch(`${baseUrl}/books/${MY_BOOK}/share`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, role: 'viewer' }),
-  });
-  return { status: res.status, body: await res.json() };
+  const r = await srv.api('POST', `/books/${MY_BOOK}/share`, { email, role: 'viewer' });
+  return { status: r.status, json: r.json };
 }
 
 const emailsOf = (rows) => rows.map(r => r.email).sort();
@@ -77,54 +54,54 @@ test.before(async () => {
   appUsers.setStatus(GESPERRT, 'suspended');
   appUsers.setStatus(GELOESCHT, 'deleted');
 
-  const now = new Date().toISOString();
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at, owner_email)
-              VALUES (?, 'Mein Buch', ?, ?, ?)`).run(MY_BOOK, now, now, ME);
-  bookAccess.grantAccess(MY_BOOK, ME, 'owner', ME);
+  seedBook({ id: MY_BOOK, name: 'Mein Buch', user: ME, role: 'owner', owner: ME });
   bookAccess.grantAccess(MY_BOOK, CO, 'viewer', ME);
 
-  await startServer();
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/me', require('../../routes/usersettings'));
+    app.use('/books', require('../../routes/book-access'));
+  } });
 });
 
-test.after(() => { if (server) server.close(); });
+test.after(() => srv?.close());
 
 test('sieht sich selbst und das Co-Mitglied, nicht den Dritten', async () => {
-  sessionUser = ME;
+  srv.user = ME;
   assert.deepEqual(emailsOf(await usersLight()), [CO, ME]);
 });
 
 test('der Co-Mitglieder sieht umgekehrt dich, aber nicht den Dritten', async () => {
-  sessionUser = CO;
+  srv.user = CO;
   assert.deepEqual(emailsOf(await usersLight()), [CO, ME]);
 });
 
 test('ohne Buchkontakte bleibt nur der eigene Account', async () => {
-  sessionUser = OUTSIDER;
+  srv.user = OUTSIDER;
   assert.deepEqual(emailsOf(await usersLight()), [OUTSIDER]);
 });
 
 test('ohne Session ist die Liste leer — kein Fallback auf alle Konten', async () => {
-  sessionUser = null;
+  srv.user = null;
   assert.deepEqual(await usersLight(), []);
 });
 
 test('Share-Orakel: gesperrt und geloescht antworten wie eine unbekannte Adresse', async () => {
-  sessionUser = ME;
+  srv.user = ME;
   const unbekannt = await share('nie@registriert.test.dev');
 
   for (const adresse of [GESPERRT, GELOESCHT]) {
     const res = await share(adresse);
     assert.deepEqual(res, unbekannt,
       `${adresse} darf sich nicht von einer unbekannten Adresse unterscheiden`);
-    assert.equal(JSON.stringify(res.body).includes('suspended'), false);
-    assert.equal(JSON.stringify(res.body).includes('deleted'), false);
+    assert.equal(JSON.stringify(res.json).includes('suspended'), false);
+    assert.equal(JSON.stringify(res.json).includes('deleted'), false);
   }
   assert.equal(unbekannt.status, 404);
-  assert.equal(unbekannt.body.error_code, 'USER_NOT_FOUND');
+  assert.equal(unbekannt.json.error_code, 'USER_NOT_FOUND');
 });
 
 test('ein aktives Konto laesst sich weiterhin teilen', async () => {
-  sessionUser = ME;
+  srv.user = ME;
   const res = await share(OUTSIDER);
   assert.equal(res.status, 200);
   assert.equal(bookAccess.getBookRole(MY_BOOK, OUTSIDER), 'viewer');

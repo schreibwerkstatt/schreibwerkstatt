@@ -39,6 +39,11 @@ const PRE_CONTEXT_KINDS = ['page', 'scene', 'figure', 'location', 'fact'];
 // Mindestlänge eines Ausschnitts — darunter trägt er keine Aussage.
 const MIN_PASSAGE_CHARS = 50;
 
+// So viele seit dem Indexlauf geänderte Abschnitte nennt der Status-Hinweis mit
+// Name + page_id (passageStatusNote); der Rest wird nur gezählt. Das Modell soll
+// gezielt nachlesen können statt die Unsicherheit an den User weiterzureichen.
+const STALE_REFS_MAX = 5;
+
 /**
  * Suchtext für das Retrieval: aktuelle Frage plus die letzte Runde. Folgefragen
  * («und wie alt war sie da?») tragen ihr Subjekt nicht selbst — ohne die Vorfrage
@@ -241,7 +246,8 @@ function _livePassage(live, { wide, core }, remaining) {
  *   topK, chars — Default `jobs.book_chat.pre_rag_top_k` / `…pre_rag_chars`; 0 = aus.
  *   excludePageIds — Seiten, die schon vollständig im Prompt stehen (Seiten-Chat).
  * Rückgabe: { hits:[{ kind, entity_id, title, chapter_path?, rank, similarity?, text }],
- * chars, indexIncomplete, stalePages, staleOther, staleDropped? } — `hits` kann leer sein;
+ * chars, indexIncomplete, stalePages, staleOther, stalePageRefs, staleDropped? } — `hits` kann leer sein;
+ * `stalePageRefs` = die ersten STALE_REFS_MAX geänderten Abschnitte als { id, name };
  * `staleDropped` zählt Abschnitts-Treffer, deren Stelle im Live-Text fehlt; `indexIncomplete` sagt,
  * ob der Index nur einen Teil des Buchs abdeckt (Lauf fehlt/brach ab, `stalePages`
  * Abschnitte bzw. `staleOther` Analyse-Einträge seit dem Lauf neu/geändert, oder `stalePages`
@@ -260,8 +266,15 @@ async function preContextPassages(bookId, query, {
   // Index-Stand mitgeben: ein unvollständiger/veralteter Index liefert nur einen Teil
   // des Buchs — der Prompt sagt das dem Modell, damit «kein Treffer» nicht als «steht
   // nicht im Buch» gelesen wird.
-  const index = await semanticIndexStatus(bookId, { kinds: PRE_CONTEXT_KINDS, userEmail });
-  const status = { indexIncomplete: index.incomplete, stalePages: index.changedPageIds.length, staleOther: index.changedOther };
+  const pages = await contentStore.listPages(bookId);
+  const index = await semanticIndexStatus(bookId, { pages, kinds: PRE_CONTEXT_KINDS, userEmail });
+  const nameById = new Map(pages.map(p => [p.id, p.name]));
+  const status = {
+    indexIncomplete: index.incomplete,
+    stalePages: index.changedPageIds.length,
+    staleOther: index.changedOther,
+    stalePageRefs: index.changedPageIds.slice(0, STALE_REFS_MAX).map(id => ({ id, name: nameById.get(id) || '' })),
+  };
 
   // Ausgeschlossene Seiten belegen sonst Plätze im topK — darum um ihre Zahl grösser
   // ziehen. User-Scope greift in der Pipeline VOR dem topK-Schnitt.
@@ -333,7 +346,7 @@ async function agentPreContext(bookId, query, { signal, logger, userEmail = null
     const pre = await preContextPassages(bookId, query, { signal, userEmail });
     if (pre) {
       logger?.info?.(`Erst-Kontext: ${pre.hits.length} Passagen, ${pre.chars} Zeichen`
-        + `${pre.indexIncomplete ? `, Index unvollständig (${pre.stalePages} Abschnitte, ${pre.staleOther || 0} weitere Einträge seit Lauf geändert)` : ''}`
+        + `${pre.indexIncomplete ? `, Index unvollständig (${pre.stalePages} Abschnitte${pre.stalePageRefs?.length ? ` [${pre.stalePageRefs.map(r => r.id).join(',')}]` : ''}, ${pre.staleOther || 0} weitere Einträge seit Lauf geändert)` : ''}`
         + `${pre.staleDropped ? `, ${pre.staleDropped} veraltete Index-Stellen verworfen` : ''}.`);
     }
     return pre;
@@ -345,13 +358,17 @@ async function agentPreContext(bookId, query, { signal, logger, userEmail = null
 }
 
 /** Status-Teil eines Erst-Kontexts für die Prompt-Bausteine (buildBookChatPreContext,
- *  Plot-/Ideen-Chat `passageStatus`): disabled / error / indexIncomplete + stalePages. */
+ *  Plot-/Ideen-Chat `passageStatus`): disabled / error / indexIncomplete + stalePages
+ *  (+ stalePageRefs zum gezielten Nachlesen). */
 function preContextStatus(pre, { enabled = embed.isEnabled() } = {}) {
   if (!enabled) return { disabled: true };
   if (!pre) return {};
   return {
     ...(pre.error ? { error: true } : {}),
-    ...(pre.indexIncomplete ? { indexIncomplete: true, stalePages: pre.stalePages || 0, staleOther: pre.staleOther || 0 } : {}),
+    ...(pre.indexIncomplete ? {
+      indexIncomplete: true, stalePages: pre.stalePages || 0, staleOther: pre.staleOther || 0,
+      stalePageRefs: pre.stalePageRefs || [],
+    } : {}),
   };
 }
 

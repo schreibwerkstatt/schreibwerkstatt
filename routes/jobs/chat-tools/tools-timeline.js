@@ -26,11 +26,9 @@ const { getSchoolPath, listFiguresForSchoolPath } = require('../../../db/figure-
 const { schoolPath, ageAtModule, figureStationen } = require('../../../lib/esm-bridge');
 const { listStationenForFigure } = require('../../../db/figure-stationen');
 const { schoolLabel } = require('../../../lib/school-labels');
-const { _truncateResult, _findFigure, offeredList, toolHint, clampInt, groupBy, assertScope, filterValue, filterMiss, analysisStand } = require('./shared');
+const { _truncateResult, _findFigure, offeredList, toolHint, clampInt, pagedList, groupBy, assertScope, filterValue, filterMiss, analysisStand } = require('./shared');
 
 // ── list_continuity_issues ────────────────────────────────────────────────────
-
-const CONTINUITY_DEFAULT_LIMIT = 30;
 
 function tool_list_continuity_issues(input, ctx) {
   const userEmail = ctx.userEmail || null;
@@ -47,7 +45,6 @@ function tool_list_continuity_issues(input, ctx) {
 
   const schwereFilter = filterValue(input?.schwere);
   const typFilter     = filterValue(input?.typ);
-  const limit = clampInt(input?.limit, CONTINUITY_DEFAULT_LIMIT, 1, 100);
 
   let issues = listContinuityIssuesForCheck(check.id);
 
@@ -92,23 +89,19 @@ function tool_list_continuity_issues(input, ctx) {
     enriched = enriched.filter(i => i.kapitel.some(c => scope.has(c.chapter_id)));
   }
 
-  const total = enriched.length;
-  const limited = enriched.slice(0, limit);
-
-  return _truncateResult({
-    check_id: check.id,
-    checked_at: check.checked_at,
-    summary: check.summary || null,
-    model: check.model || null,
-    total,
-    ...(limited.length < total ? { truncated: true, shown: limited.length } : {}),
-    issues: limited,
+  return pagedList(input, ctx, {
+    head: {
+      check_id: check.id,
+      checked_at: check.checked_at,
+      summary: check.summary || null,
+      model: check.model || null,
+      total: enriched.length,
+    },
+    key: 'issues', items: enriched,
   });
 }
 
 // ── get_timeline ──────────────────────────────────────────────────────────────
-
-const TIMELINE_DEFAULT_LIMIT = 60;
 
 function tool_get_timeline(input, ctx) {
   const userEmail = ctx.userEmail || '';
@@ -118,7 +111,6 @@ function tool_get_timeline(input, ctx) {
     if (!focusFig) return { error: 'Figur nicht gefunden', errorKey: 'chat.toolError.figureNotFound', hint: 'Prüfe die Figurenliste im System-Prompt.' };
   }
   const typFilter = filterValue(input?.typ);
-  const limit = clampInt(input?.limit, TIMELINE_DEFAULT_LIMIT, 1, 200);
 
   const events = listTimelineEvents(ctx.bookId, userEmail);
 
@@ -159,15 +151,13 @@ function tool_get_timeline(input, ctx) {
     enriched = enriched.filter(e => e.figuren.some(f => f.fig_id === focusFig.fig_id));
   }
 
-  const total = enriched.length;
-  const limited = enriched.slice(0, limit);
-
-  return _truncateResult({
-    ...analysisStand(ctx),
-    ...(focusFig ? { focus: { fig_id: focusFig.fig_id, name: focusFig.name } } : {}),
-    total,
-    ...(limited.length < total ? { truncated: true, shown: limited.length } : {}),
-    events: limited,
+  return pagedList(input, ctx, {
+    head: {
+      ...analysisStand(ctx),
+      ...(focusFig ? { focus: { fig_id: focusFig.fig_id, name: focusFig.name } } : {}),
+      total: enriched.length,
+    },
+    key: 'events', items: enriched,
   });
 }
 

@@ -1,48 +1,16 @@
 'use strict';
-// Buch-Chat: Cache-Breakpoints im Tool-Pfad (lib/ai/claude.js) und Neu-Verankerung
-// von final_answer-Zitaten mit verzählter Position (book-chat-tools/citations.js).
+// final_answer-Zitate der agentischen Chats (routes/jobs/chat-tools/citations.js):
+// Neu-Verankerung mit verzählter Position (_relocate) und Deckel der Validierung.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { useTmpDb } = require('./_helpers/tmp-db');
-useTmpDb('book-chat-cache-relocate');
+useTmpDb('chat-tools-citations');
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 require('../../db/migrations');
 
-const { _withMessageCacheBreakpoints } = require('../../lib/ai/claude');
-const { _relocate } = require('../../routes/jobs/chat-tools/citations');
-
-const hasCc = (m) => Array.isArray(m.content) && m.content.some(b => b.cache_control);
-
-test('Breakpoints: letzte Nachricht + markiertes Historien-Ende, Markierung nie im Request', () => {
-  const msgs = [
-    { role: 'user', content: 'a' },
-    { role: 'assistant', content: 'b', cacheBreakpoint: true },
-    { role: 'user', content: [{ type: 'text', text: 'ctx' }, { type: 'text', text: 'frage' }] },
-  ];
-  const out = _withMessageCacheBreakpoints(msgs, 3);
-  assert.equal(out.some(m => 'cacheBreakpoint' in m), false);
-  assert.equal(hasCc(out[0]), false);
-  assert.equal(hasCc(out[1]), true);
-  assert.equal(out[2].content[1].cache_control?.type, 'ephemeral');
-  assert.equal(out[2].content[0].cache_control, undefined);
-  // Original unangetastet (der Loop verwendet das Array weiter).
-  assert.equal(msgs[1].cacheBreakpoint, true);
-  assert.equal(typeof msgs[1].content, 'string');
-});
-
-test('Breakpoints: Budget erschöpft → nur die letzte Nachricht, Markierung trotzdem entfernt', () => {
-  const msgs = [
-    { role: 'user', content: 'a' },
-    { role: 'assistant', content: 'b', cacheBreakpoint: true },
-    { role: 'user', content: 'c' },
-  ];
-  const out = _withMessageCacheBreakpoints(msgs, 1);
-  assert.equal(hasCc(out[1]), false);
-  assert.equal('cacheBreakpoint' in out[1], false);
-  assert.equal(hasCc(out[2]), true);
-});
+const { _relocate, validateFinalAnswerCitations, MAX_FINAL_CITATIONS } = require('../../routes/jobs/chat-tools/citations');
 
 test('Zitat neu verankern: exakt an verzählter Position, nächste Fundstelle gewinnt', () => {
   const text = 'Anna kam spät. Später sagte Anna: Ich bleibe hier. Und Anna: Ich bleibe hier.';
@@ -76,7 +44,6 @@ test('Zitat neu verankern: tolerant mit Whitespace-/Anführungsvarianten, nächs
 });
 
 test('final_answer.zitate: höchstens MAX_FINAL_CITATIONS werden validiert', async () => {
-  const { validateFinalAnswerCitations, MAX_FINAL_CITATIONS } = require('../../routes/jobs/chat-tools/citations');
   const zitate = Array.from({ length: MAX_FINAL_CITATIONS + 15 }, () => ({ page_id: 'x' }));
   const out = await validateFinalAnswerCitations(zitate, { bookId: 1 });
   assert.equal(out.length, MAX_FINAL_CITATIONS);

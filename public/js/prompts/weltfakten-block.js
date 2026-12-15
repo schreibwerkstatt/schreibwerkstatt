@@ -82,7 +82,7 @@ export function buildWeltfaktenBlock(welt, opts = {}) {
     if (rest > 0) {
       parts.push(`(NUR ${shown.length} von ${rows.length} Fakten aufgeführt — ${rest} weitere fehlen hier. `
         + (toolMentions(opts.toolNames).has('list_world_facts')
-          ? 'Die Liste ist NICHT der vollständige Kanon; fehlt ein Fakt, frage `list_world_facts` mit kategorie/subjekt.)'
+          ? `Die Liste ist NICHT der vollständige Kanon. ${toolMentions(opts.toolNames).fullList('list_world_facts', 'Fakten')} Gezielt mit kategorie/subjekt.)`
           : 'Die Liste ist NICHT der vollständige Kanon — schliesse aus dem Fehlen eines Fakts nichts.)'));
     }
     return [...parts, ...shown].join('\n');

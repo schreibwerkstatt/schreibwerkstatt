@@ -9,13 +9,13 @@
 
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 const JSZip = require('jszip');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 const OWNER = 'autor@test.dev';
-let ctxBoot, shared, bookImport, bookAccess, db, server, baseUrl;
+let ctxBoot, shared, bookImport, bookAccess, db, srv;
 
 before(async () => {
   ctxBoot = bootstrap();
@@ -23,16 +23,13 @@ before(async () => {
   bookImport = require('../../routes/jobs/book-import');
   bookAccess = require('../../db/book-access');
   db = require('../../db/connection').db;
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: OWNER } }; next(); });
-  app.use('/content', require('../../routes/content'));
-  app.use('/jobs', bookImport.bookImportRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/content', require('../../routes/content'));
+    app.use('/jobs', bookImport.bookImportRouter);
+  } });
 });
 
-after(() => { server?.close(); ctxBoot.cleanup(); });
+after(async () => { await srv?.close(); ctxBoot.cleanup(); });
 beforeEach(() => { ctxBoot.dbSeed.reset(); bookImport.importBuffers.clear(); });
 
 const bookCount = () => db.prepare('SELECT COUNT(*) c FROM books').get().c;
@@ -105,21 +102,17 @@ test('POST /content/books: Owner-Grant scheitert → 500 CREATE_FAILED, kein Buc
   bookAccess.grantAccess = () => { throw new Error('SQLITE_BUSY'); };
   const before = bookCount();
   try {
-    const res = await fetch(`${baseUrl}/content/books`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Neu' }),
-    });
+    const res = await srv.api('POST', '/content/books', { name: 'Neu' });
     assert.equal(res.status, 500);
-    assert.equal((await res.json()).error_code, 'CREATE_FAILED');
+    assert.equal(res.json.error_code, 'CREATE_FAILED');
   } finally {
     bookAccess.grantAccess = orig;
   }
   assert.equal(bookCount(), before);
 
-  const ok = await fetch(`${baseUrl}/content/books`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Neu' }),
-  });
+  const ok = await srv.api('POST', '/content/books', { name: 'Neu' });
   assert.equal(ok.status, 200);
-  const created = await ok.json();
+  const created = ok.json;
   assert.equal(created.role, 'owner');
   assert.equal(bookAccess.getBookRole(created.id, OWNER), 'owner');
   assert.equal(db.prepare('SELECT owner_email FROM books WHERE book_id = ?').get(created.id).owner_email, OWNER);
@@ -129,9 +122,8 @@ test('POST /jobs/book-import: zweiter offener Upload desselben Users → 429 IMP
   // Ein echter wartender Job: Puffer ohne aktiven Job raeumt admissionError weg.
   const pendingId = shared.createJob('book-import', 0, OWNER, 'job.label.bookImport', {}, `pending:${Math.random()}`);
   bookImport.importBuffers.put(pendingId, { buffer: Buffer.alloc(10), userEmail: OWNER });
-  const res = await fetch(`${baseUrl}/jobs/book-import`, {
-    method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: await bundle({ name: 'Anderes' }),
-  });
+  const res = await srv.api('POST', '/jobs/book-import', await bundle({ name: 'Anderes' }),
+    { headers: { 'Content-Type': 'application/zip' } });
   assert.equal(res.status, 429);
-  assert.equal((await res.json()).error_code, 'IMPORT_PENDING');
+  assert.equal(res.json.error_code, 'IMPORT_PENDING');
 });

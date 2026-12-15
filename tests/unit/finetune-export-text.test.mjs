@@ -1,5 +1,6 @@
-// Unit: Finetune-Export — Schnitte an Satzgrenzen, Unicode-Namensgrenzen,
-// all.jsonl, Testprompts, Modelfile-Gleichstand und Antworten im Buchton.
+// Unit: Finetune-Export — Satzgrenzen (Schnitte, Ordnungszahlen, Antwortlängen-
+// Deckel je Aufgabe), Unicode-Namensgrenzen, all.jsonl, Testprompts,
+// Modelfile-Gleichstand und Antworten im Buchton.
 //
 // Jede dieser Stellen ging still kaputt, ohne dass ein Export fehlschlug:
 // harte Zeichen-Schnitte liessen Antworten mitten im Wort enden (und den Rest
@@ -16,7 +17,8 @@ const require = createRequire(import.meta.url);
 useTmpDb('ft-text');
 const schema = require('../../db/schema');
 const shared = require('../../routes/jobs/shared');
-const { clipAtSentence, tailFromSentence, chunkAtSentence } = require('../../routes/jobs/finetune-export/lib/text.js');
+const { clipAtSentence, tailFromSentence, chunkAtSentence, splitSentences } = require('../../routes/jobs/finetune-export/lib/text.js');
+const { capAnswerLengths } = require('../../routes/jobs/finetune-export/lib/answer-length.js');
 const { nameRegex, findSpeaker } = require('../../routes/jobs/finetune-export/lib/names.js');
 const { buildSceneSamples } = require('../../routes/jobs/finetune-export/samples/scene.js');
 const { finalizeFinetuneSamples } = require('../../routes/jobs/finetune-export/finalize.js');
@@ -47,6 +49,26 @@ test('chunkAtSentence: deckt den ganzen Text ab, jedes Stück unter dem Deckel',
   assert.ok(chunks.length > 1);
   for (const c of chunks) assert.ok(c.length <= 300 && endsClean(c));
   assert.equal(chunks.join(' '), text);
+});
+
+test('Satzgrenzen: Ordnungszahlen sind kein Satzende, Jahreszahlen schon', () => {
+  assert.deepEqual(splitSentences('Sie hatten beide die 1. Klasse besucht. Am 11. September war es still. Er kam 1999. Dann ging er.'),
+    ['Sie hatten beide die 1. Klasse besucht.', 'Am 11. September war es still.', 'Er kam 1999.', 'Dann ging er.']);
+});
+
+test('maxAnswerChars: an der Satzgrenze gekürzt, «Teil N von M» verworfen statt gekappt', () => {
+  const sample = (id, user, answer) => ({ id, type: 'authorChat', messages: [{ role: 'system', content: 'S' }, { role: 'user', content: user }, { role: 'assistant', content: answer }] });
+  const long = 'Erster Satz steht hier. Zweiter Satz folgt sogleich. Dritter Satz ist deutlich länger als die anderen beiden zusammen.';
+  const e1 = { s: { ...sample('pageCont|1|10', 'Setze fort', long), task: 'continue' }, tokens: 0 };
+  const e2 = { s: { ...sample('chapFullChunk|1|0', 'Teil 1', long), task: 'sceneWrite', noTruncate: true }, tokens: 0 };
+  const e3 = { s: { ...sample('authorChat|evt|1|0', 'Frage', long), task: 'factEvent' }, tokens: 0 };
+  const r = capAnswerLengths([e1, e2, e3], { continue: 60, sceneWrite: 60 }, () => 1);
+  assert.equal(r.clipped, 1);
+  assert.equal(r.dropped, 1);
+  assert.equal(e1.s.messages[2].content, 'Erster Satz steht hier. Zweiter Satz folgt sogleich.');
+  assert.ok(/[.!?»]$/.test(e1.s.messages[2].content), 'endet am Satzende');
+  assert.equal(e3.s.messages[2].content, long, 'Typ ohne Deckel bleibt');
+  assert.ok(!r.kept.includes(e2));
 });
 
 test('nameRegex: Namen mit Umlaut/Akzent am Rand, keine Teilwörter', () => {

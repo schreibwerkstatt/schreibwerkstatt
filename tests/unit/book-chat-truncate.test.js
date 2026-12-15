@@ -91,3 +91,17 @@ test('String-Kürzung halbiert kein Emoji', () => {
   // JSON.stringify escapt ein einsames Surrogat zu ASCII `\udXXX` — geprüft wird der String selbst.
   assert.equal(out.text.isWellFormed(), true);
 });
+
+test('Listen behalten den grössten Präfix, der passt — nicht die Hälfte', () => {
+  // 146 Figuren, ~30K Zeichen, Deckel 24,5K: die Halbierung lieferte 73 (A–K bei
+  // sort=name), obwohl ~120 Platz hatten.
+  const o = { total: 146, results: Array.from({ length: 146 }, (_, i) => ({ fig_id: `fig_${i}`, rolle: big(180) })) };
+  const cap = 24558;
+  const out = truncateToolResult(o, cap);
+  const n = out.results.length;
+  assert.ok(JSON.stringify(out).length <= cap);
+  assert.equal(out.total_results, 146);
+  // Ein Eintrag mehr hätte nicht gepasst.
+  const more = { ...out, results: o.results.slice(0, n + 1) };
+  assert.ok(JSON.stringify(more).length > cap, `nur ${n} von 146 behalten, obwohl mehr passt`);
+});

@@ -12,71 +12,41 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const dbSeed = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
-let sessionUser = 'autor@test.dev';
-// Zusatzfelder am Session-User. Ein Geräte-Token setzt hier `via`/`scopes` —
-// genau die zwei Felder, aus denen server.js seine Entscheidung zieht
-// (lib/device-auth#tryDeviceAuth füllt sie im Betrieb).
-let sessionExtra = null;
+// srv.sessionExtra: Zusatzfelder am Session-User. Ein Geräte-Token setzt dort
+// `via`/`scopes` — genau die zwei Felder, aus denen server.js seine Entscheidung
+// zieht (lib/device-auth#tryDeviceAuth füllt sie im Betrieb).
+let srv;
 // Bücher, für die ein Bedeutungs-Index-Lauf angestossen wurde.
 const autoIndexed = [];
 
 const NOW = '2026-01-01T00:00:00.000Z';
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    // Spion VOR dem Laden des Routers: research.js destrukturiert die Funktion.
-    require('../../routes/jobs/embed-index').scheduleAutoIndex = (bookId) => autoIndexed.push(bookId);
-    const researchRouter = require('../../routes/research');
-    const { deviceScopeGate } = require('../../lib/device-scopes');
-    const app = express();
-    app.use((req, _res, next) => {
-      req.session = { user: { email: sessionUser, ...(sessionExtra || {}) } };
-      next();
-    });
-    // Wie in server.js: direkt hinter dem Auth-Guard, vor jedem Route-Mount.
-    app.use(deviceScopeGate);
-    app.use('/research', researchRouter);
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path, body) {
-  const opts = { method, headers: {} };
-  if (body !== undefined) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch(`${baseUrl}${path}`, opts);
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
-
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  await startServer();
+  srv = await startApp({ user: 'autor@test.dev', mount: (app) => {
+    // Spion VOR dem Laden des Routers: research.js destrukturiert die Funktion.
+    require('../../routes/jobs/embed-index').scheduleAutoIndex = (bookId) => autoIndexed.push(bookId);
+    // Wie in server.js: direkt hinter dem Auth-Guard, vor jedem Route-Mount.
+    app.use(require('../../lib/device-scopes').deviceScopeGate);
+    app.use('/research', require('../../routes/research'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  if (srv) await srv.close();
   ctx.cleanup();
 });
 
 test.beforeEach(() => {
-  sessionUser = 'autor@test.dev';
-  sessionExtra = null;
+  srv.user = 'autor@test.dev';
+  srv.sessionExtra = null;
   autoIndexed.length = 0;
   for (const t of ['chat_messages', 'chat_sessions', 'research_item_links', 'research_item_urls', 'research_items',
     'figure_scenes', 'locations', 'figures', 'pages', 'chapters', 'book_access', 'books']) {
@@ -86,15 +56,7 @@ test.beforeEach(() => {
 
 // Buch + ACL + Kapitel/Seite/Figur/Ort. Gibt ids zurück.
 function seedBook(bookId, user = 'autor@test.dev') {
-  const grantAccess = require('../../db/book-access').grantAccess;
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(bookId, NOW, NOW);
-  grantAccess(bookId, user, 'editor', user);
-  const chapterId = db.prepare(
-    `INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, 'Kapitel 1', 0, ?)`
-  ).run(bookId, NOW).lastInsertRowid;
-  const pageId = db.prepare(
-    `INSERT INTO pages (book_id, page_name, chapter_id, position, updated_at) VALUES (?, 'Seite 1', ?, 0, ?)`
-  ).run(bookId, chapterId, NOW).lastInsertRowid;
+  const { chapterId, pageId } = dbSeed.seedBook({ id: bookId, user, page: true, now: NOW });
   const figureId = db.prepare(
     `INSERT INTO figures (book_id, user_email, fig_id, name, sort_order, updated_at) VALUES (?, ?, 'f1', 'Anna', 0, ?)`
   ).run(bookId, user, NOW).lastInsertRowid;
@@ -105,7 +67,7 @@ function seedBook(bookId, user = 'autor@test.dev') {
 }
 
 async function createItem(bookId, fields = {}) {
-  const { status, json } = await api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
+  const { status, json } = await srv.api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
   assert.equal(status, 200, JSON.stringify(json));
   return json;
 }
@@ -117,7 +79,7 @@ test('POST /:id/links: gültige Figur-Verknüpfung landet am Item', async () => 
   const { figureId } = seedBook(BOOK);
   const item = await createItem(BOOK);
 
-  const { status, json } = await api('POST', `/research/${item.id}/links`,
+  const { status, json } = await srv.api('POST', `/research/${item.id}/links`,
     { target_kind: 'figure', target_id: figureId });
   assert.equal(status, 200);
   assert.equal(json.links.length, 1);
@@ -130,8 +92,8 @@ test('POST /:id/links: erneut → idempotent (keine Dublette)', async () => {
   const BOOK = 8302;
   const { figureId } = seedBook(BOOK);
   const item = await createItem(BOOK);
-  await api('POST', `/research/${item.id}/links`, { target_kind: 'figure', target_id: figureId });
-  const second = await api('POST', `/research/${item.id}/links`, { target_kind: 'figure', target_id: figureId });
+  await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'figure', target_id: figureId });
+  const second = await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'figure', target_id: figureId });
   assert.equal(second.status, 200);
   assert.equal(second.json.links.length, 1);
 });
@@ -142,12 +104,12 @@ test('POST /:id/links: Ziel aus anderem Buch → BOOK_MISMATCH', async () => {
   const item = await createItem(BOOK);
   // Figur in einem zweiten Buch.
   const OTHER = 8399;
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Fremd', ?, ?)").run(OTHER, NOW, NOW);
+  dbSeed.seedBook({ id: OTHER, name: 'Fremd', user: null, now: NOW });
   const foreignFig = db.prepare(
     `INSERT INTO figures (book_id, user_email, fig_id, name, sort_order, updated_at) VALUES (?, ?, 'x', 'Fremd', 0, ?)`
   ).run(OTHER, 'autor@test.dev', NOW).lastInsertRowid;
 
-  const { status, json } = await api('POST', `/research/${item.id}/links`,
+  const { status, json } = await srv.api('POST', `/research/${item.id}/links`,
     { target_kind: 'figure', target_id: foreignFig });
   assert.equal(status, 400);
   assert.equal(json.error_code, 'BOOK_MISMATCH');
@@ -157,7 +119,7 @@ test('POST /:id/links: unbekannter target_kind → INVALID_TARGET', async () => 
   const BOOK = 8304;
   seedBook(BOOK);
   const item = await createItem(BOOK);
-  const { status, json } = await api('POST', `/research/${item.id}/links`,
+  const { status, json } = await srv.api('POST', `/research/${item.id}/links`,
     { target_kind: 'banana', target_id: 1 });
   assert.equal(status, 400);
   assert.equal(json.error_code, 'INVALID_TARGET');
@@ -167,10 +129,10 @@ test('DELETE /:id/links/:linkId: entfernt die Verknüpfung', async () => {
   const BOOK = 8305;
   const { figureId } = seedBook(BOOK);
   const item = await createItem(BOOK);
-  const linked = await api('POST', `/research/${item.id}/links`, { target_kind: 'figure', target_id: figureId });
+  const linked = await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'figure', target_id: figureId });
   const linkId = linked.json.links[0].link_id;
 
-  const { status, json } = await api('DELETE', `/research/${item.id}/links/${linkId}`);
+  const { status, json } = await srv.api('DELETE', `/research/${item.id}/links/${linkId}`);
   assert.equal(status, 200);
   assert.equal(json.links.length, 0);
 });
@@ -182,9 +144,9 @@ test('GET ?linked=figure:<id>: nur verknüpfte Items', async () => {
   const { figureId } = seedBook(BOOK);
   const linkedItem = await createItem(BOOK, { title: 'Verknüpft' });
   await createItem(BOOK, { title: 'Lose' });
-  await api('POST', `/research/${linkedItem.id}/links`, { target_kind: 'figure', target_id: figureId });
+  await srv.api('POST', `/research/${linkedItem.id}/links`, { target_kind: 'figure', target_id: figureId });
 
-  const { status, json } = await api('GET', `/research?book_id=${BOOK}&linked=figure:${figureId}`);
+  const { status, json } = await srv.api('GET', `/research?book_id=${BOOK}&linked=figure:${figureId}`);
   assert.equal(status, 200);
   assert.equal(json.length, 1);
   assert.equal(json[0].title, 'Verknüpft');
@@ -195,9 +157,9 @@ test('GET ?sort=link:figure: Verknüpfte vor Unverknüpften', async () => {
   const { figureId } = seedBook(BOOK);
   await createItem(BOOK, { title: 'Lose' });
   const linkedItem = await createItem(BOOK, { title: 'Verknüpft' });
-  await api('POST', `/research/${linkedItem.id}/links`, { target_kind: 'figure', target_id: figureId });
+  await srv.api('POST', `/research/${linkedItem.id}/links`, { target_kind: 'figure', target_id: figureId });
 
-  const { json } = await api('GET', `/research?book_id=${BOOK}&sort=link:figure`);
+  const { json } = await srv.api('GET', `/research?book_id=${BOOK}&sort=link:figure`);
   assert.equal(json.length, 2);
   assert.equal(json[0].title, 'Verknüpft');   // link_rank gesetzt → vor NULL
   assert.equal(json[1].title, 'Lose');
@@ -208,32 +170,32 @@ test('GET /page-counts + /chapter-counts: zählen verknüpfte, nicht-archivierte
   const { pageId, chapterId } = seedBook(BOOK);
   const a = await createItem(BOOK);
   const b = await createItem(BOOK);
-  await api('POST', `/research/${a.id}/links`, { target_kind: 'page', target_id: pageId });
-  await api('POST', `/research/${b.id}/links`, { target_kind: 'page', target_id: pageId });
-  await api('POST', `/research/${a.id}/links`, { target_kind: 'chapter', target_id: chapterId });
+  await srv.api('POST', `/research/${a.id}/links`, { target_kind: 'page', target_id: pageId });
+  await srv.api('POST', `/research/${b.id}/links`, { target_kind: 'page', target_id: pageId });
+  await srv.api('POST', `/research/${a.id}/links`, { target_kind: 'chapter', target_id: chapterId });
 
-  const pc = await api('GET', `/research/page-counts?book_id=${BOOK}`);
+  const pc = await srv.api('GET', `/research/page-counts?book_id=${BOOK}`);
   assert.equal(pc.json[pageId], 2);
-  const cc = await api('GET', `/research/chapter-counts?book_id=${BOOK}`);
+  const cc = await srv.api('GET', `/research/chapter-counts?book_id=${BOOK}`);
   assert.equal(cc.json[chapterId], 1);
 
   // Archivieren → fällt aus den Counts.
-  await api('PATCH', `/research/${a.id}`, { archived: true });
-  const pc2 = await api('GET', `/research/page-counts?book_id=${BOOK}`);
+  await srv.api('PATCH', `/research/${a.id}`, { archived: true });
+  const pc2 = await srv.api('GET', `/research/page-counts?book_id=${BOOK}`);
   assert.equal(pc2.json[pageId], 1);
 });
 
 test('GET /count: Bestand ohne Filter, aktiv und archiviert getrennt', async () => {
   const BOOK = 8319;
   seedBook(BOOK);
-  const empty = await api('GET', `/research/count?book_id=${BOOK}`);
+  const empty = await srv.api('GET', `/research/count?book_id=${BOOK}`);
   assert.deepEqual(empty.json, { active: 0, archived: 0 });
   const a = await createItem(BOOK);
   await createItem(BOOK);
-  await api('PATCH', `/research/${a.id}`, { archived: true });
-  const r = await api('GET', `/research/count?book_id=${BOOK}`);
+  await srv.api('PATCH', `/research/${a.id}`, { archived: true });
+  const r = await srv.api('GET', `/research/count?book_id=${BOOK}`);
   assert.deepEqual(r.json, { active: 1, archived: 1 });
-  const bad = await api('GET', '/research/count');
+  const bad = await srv.api('GET', '/research/count');
   assert.equal(bad.status, 400);
 });
 
@@ -260,7 +222,7 @@ test('PATCH /:id: urls werden komplett ersetzt', async () => {
   const BOOK = 8310;
   seedBook(BOOK);
   const item = await createItem(BOOK, { kind: 'link', urls: ['https://old.example'] });
-  const { status, json } = await api('PATCH', `/research/${item.id}`, { urls: ['https://new.example'] });
+  const { status, json } = await srv.api('PATCH', `/research/${item.id}`, { urls: ['https://new.example'] });
   assert.equal(status, 200);
   assert.equal(json.urls.length, 1);
   assert.equal(json.urls[0].url, 'https://new.example');
@@ -269,7 +231,7 @@ test('PATCH /:id: urls werden komplett ersetzt', async () => {
 test('POST /: leeres Item (kein Titel/Body/URL) → EMPTY', async () => {
   const BOOK = 8311;
   seedBook(BOOK);
-  const { status, json } = await api('POST', '/research', { book_id: BOOK, title: '', body: '' });
+  const { status, json } = await srv.api('POST', '/research', { book_id: BOOK, title: '', body: '' });
   assert.equal(status, 400);
   assert.equal(json.error_code, 'EMPTY');
 });
@@ -279,8 +241,8 @@ test('POST /: leeres Item (kein Titel/Body/URL) → EMPTY', async () => {
 test('GET /: ohne Buchzugriff → 403', async () => {
   const BOOK = 8312;
   seedBook(BOOK);               // Zugriff nur für autor@test.dev
-  sessionUser = 'eindringling@test.dev';
-  const { status } = await api('GET', `/research?book_id=${BOOK}`);
+  srv.user = 'eindringling@test.dev';
+  const { status } = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(status, 403);
 });
 
@@ -294,7 +256,7 @@ const { TOKEN_KINDS, READ_SCOPE, CAPTURE_SCOPE } = require('../../lib/device-sco
 
 /** Session-User, wie tryDeviceAuth ihn für ein Token dieser Art aufsetzt. */
 function asDevice(scopes = TOKEN_KINDS.capture) {
-  sessionExtra = { via: 'device_token', scopes, tokenId: 1 };
+  srv.sessionExtra = { via: 'device_token', scopes, tokenId: 1 };
 }
 
 test('Device-Token: GET / liefert die reduzierte Client-Form ohne body', async () => {
@@ -308,7 +270,7 @@ test('Device-Token: GET / liefert die reduzierte Client-Form ohne body', async (
   });
 
   asDevice();
-  const { status, json } = await api('GET', `/research?book_id=${BOOK}`);
+  const { status, json } = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(status, 200);
   assert.equal(json.length, 1);
   const it = json[0];
@@ -329,7 +291,7 @@ test('Session: GET / bleibt unverändert (voller body, kein Deckel)', async () =
   seedBook(BOOK);
   for (let i = 0; i < 60; i++) await createItem(BOOK, { title: `Notiz ${i}`, body: 'Volltext' });
 
-  const { status, json } = await api('GET', `/research?book_id=${BOOK}`);
+  const { status, json } = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(status, 200);
   assert.equal(json.length, 60, 'die SPA lädt das Board ungedeckelt');
   assert.equal(json[0].body, 'Volltext');
@@ -342,18 +304,18 @@ test('Device-Token: Default-Limit 50, limit-Parameter greift, Max 200', async ()
   for (let i = 0; i < 60; i++) await createItem(BOOK, { title: `Notiz ${i}` });
 
   asDevice();
-  const dflt = await api('GET', `/research?book_id=${BOOK}`);
+  const dflt = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(dflt.json.length, 50);
 
-  const small = await api('GET', `/research?book_id=${BOOK}&limit=5`);
+  const small = await srv.api('GET', `/research?book_id=${BOOK}&limit=5`);
   assert.equal(small.json.length, 5);
 
   // Über dem Maximum → auf 200 geklemmt (hier: alle 60 vorhandenen).
-  const big = await api('GET', `/research?book_id=${BOOK}&limit=9999`);
+  const big = await srv.api('GET', `/research?book_id=${BOOK}&limit=9999`);
   assert.equal(big.json.length, 60);
 
   // Unsinniger Wert → Default, kein 400.
-  const junk = await api('GET', `/research?book_id=${BOOK}&limit=abc`);
+  const junk = await srv.api('GET', `/research?book_id=${BOOK}&limit=abc`);
   assert.equal(junk.status, 200);
   assert.equal(junk.json.length, 50);
 });
@@ -365,22 +327,22 @@ test('Device-Token: q sucht im FTS-Index, kind filtert', async () => {
   await createItem(BOOK, { kind: 'link', title: 'Nashorn', body: 'Zoologie' });
 
   asDevice();
-  const hit = await api('GET', `/research?book_id=${BOOK}&q=Hummelflug`);
+  const hit = await srv.api('GET', `/research?book_id=${BOOK}&q=Hummelflug`);
   assert.equal(hit.status, 200);
   assert.equal(hit.json.length, 1);
   assert.equal(hit.json[0].title, 'Hummelflug');
 
-  const miss = await api('GET', `/research?book_id=${BOOK}&q=Nichtvorhanden`);
+  const miss = await srv.api('GET', `/research?book_id=${BOOK}&q=Nichtvorhanden`);
   assert.deepEqual(miss.json, []);
 
-  const byKind = await api('GET', `/research?book_id=${BOOK}&kind=link`);
+  const byKind = await srv.api('GET', `/research?book_id=${BOOK}&kind=link`);
   assert.equal(byKind.json.length, 1);
   assert.equal(byKind.json[0].kind, 'link');
 });
 
 test('Device-Token: fehlendes book_id → INVALID_ID', async () => {
   asDevice();
-  const { status, json } = await api('GET', '/research');
+  const { status, json } = await srv.api('GET', '/research');
   assert.equal(status, 400);
   assert.equal(json.error_code, 'INVALID_ID');
 });
@@ -388,9 +350,9 @@ test('Device-Token: fehlendes book_id → INVALID_ID', async () => {
 test('Device-Token: Buch-ACL greift wie bei einer Session → 403', async () => {
   const BOOK = 8324;
   seedBook(BOOK);                       // Zugriff nur für autor@test.dev
-  sessionUser = 'fremder@test.dev';
+  srv.user = 'fremder@test.dev';
   asDevice();
-  const { status } = await api('GET', `/research?book_id=${BOOK}`);
+  const { status } = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(status, 403);
 });
 
@@ -398,7 +360,7 @@ test('Token ohne Lese-Scope → DEVICE_SCOPE_FORBIDDEN, Route läuft gar nicht a
   const BOOK = 8325;
   seedBook(BOOK);
   asDevice(CAPTURE_SCOPE);              // schreiben ja, lesen nein
-  const { status, json } = await api('GET', `/research?book_id=${BOOK}`);
+  const { status, json } = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(status, 403);
   assert.equal(json.error_code, 'DEVICE_SCOPE_FORBIDDEN');
 });
@@ -409,15 +371,15 @@ test('Nur-Lese-Token: liest, darf aber nicht schreiben', async () => {
   await createItem(BOOK, { title: 'Bestand' });
 
   asDevice(READ_SCOPE);
-  const read = await api('GET', `/research?book_id=${BOOK}`);
+  const read = await srv.api('GET', `/research?book_id=${BOOK}`);
   assert.equal(read.status, 200);
   assert.equal(read.json.length, 1);
 
-  const write = await api('POST', '/research', { book_id: BOOK, title: 'Neu' });
+  const write = await srv.api('POST', '/research', { book_id: BOOK, title: 'Neu' });
   assert.equal(write.status, 403);
   assert.equal(write.json.error_code, 'DEVICE_SCOPE_FORBIDDEN');
 
-  const del = await api('DELETE', `/research/${read.json[0].id}`);
+  const del = await srv.api('DELETE', `/research/${read.json[0].id}`);
   assert.equal(del.status, 403);
 });
 
@@ -426,7 +388,7 @@ test('Nur-Lese-Token: liest, darf aber nicht schreiben', async () => {
 // Die Extraktion selbst deckt tests/unit/url-scrape.test.mjs; hier steht die
 // UEBERNAHME-Regel: was wird gefuellt, was bleibt stehen, was meldet die Antwort.
 //
-// `globalThis.fetch` wird nur fuer den Ziel-Host ersetzt — die api()-Requests
+// `globalThis.fetch` wird nur fuer den Ziel-Host ersetzt — die srv.api()-Requests
 // dieses Tests laufen selbst ueber fetch gegen 127.0.0.1 und muessen durch.
 
 const SCRAPE_HOST = 'https://zeitung.test';
@@ -471,7 +433,7 @@ test('POST /:id/scrape: leeres Fundstueck bekommt Titel, Text, Herkunft und Link
   const restore = installScrapeStub();
   try {
     const item = await createItem(BOOK, { kind: 'link', title: '', urls: [{ url: `${SCRAPE_HOST}/a` }] });
-    const { status, json } = await api('POST', `/research/${item.id}/scrape`, {});
+    const { status, json } = await srv.api('POST', `/research/${item.id}/scrape`, {});
     assert.equal(status, 200, JSON.stringify(json));
     assert.deepEqual(json.filled.slice().sort(), ['body', 'source', 'title', 'url_label']);
     assert.deepEqual(json.skipped, []);
@@ -495,7 +457,7 @@ test('POST /:id/scrape: vorhandener Text bleibt stehen und wird gemeldet', async
       kind: 'link', title: 'Meine eigene Ueberschrift', body: 'Handgeschriebene Notiz.',
       urls: [{ url: `${SCRAPE_HOST}/a` }],
     });
-    const { status, json } = await api('POST', `/research/${item.id}/scrape`, {});
+    const { status, json } = await srv.api('POST', `/research/${item.id}/scrape`, {});
     assert.equal(status, 200);
     assert.deepEqual(json.skipped.slice().sort(), ['body', 'title']);
     assert.equal(json.item.title, 'Meine eigene Ueberschrift');
@@ -513,7 +475,7 @@ test('POST /:id/scrape: overwrite ersetzt, aber nur auf ausdrueckliche Ansage', 
     const item = await createItem(BOOK, {
       kind: 'link', title: 'Alt', body: 'Alter Text.', urls: [{ url: `${SCRAPE_HOST}/a` }],
     });
-    const { status, json } = await api('POST', `/research/${item.id}/scrape`, { overwrite: true });
+    const { status, json } = await srv.api('POST', `/research/${item.id}/scrape`, { overwrite: true });
     assert.equal(status, 200);
     assert.equal(json.item.title, 'Die Prozessakten von 1892');
     assert.match(json.item.body, /Im Keller lagen sie/);
@@ -530,7 +492,7 @@ test('POST /:id/scrape: url_id waehlt den Link — nicht den ersten', async () =
       kind: 'link', title: '',
       urls: [{ url: 'https://ignoriert.test/x' }, { url: `${SCRAPE_HOST}/gewuenscht` }],
     });
-    const { status } = await api('POST', `/research/${item.id}/scrape`,
+    const { status } = await srv.api('POST', `/research/${item.id}/scrape`,
       { url_id: item.urls[1].url_id });
     assert.equal(status, 200);
     assert.deepEqual(scrapeCalls, [`${SCRAPE_HOST}/gewuenscht`]);
@@ -543,7 +505,7 @@ test('POST /:id/scrape: Fundstueck ohne Link → NO_URL, kein Request', async ()
   const restore = installScrapeStub();
   try {
     const item = await createItem(BOOK, { title: 'Reine Notiz' });
-    const { status, json } = await api('POST', `/research/${item.id}/scrape`, {});
+    const { status, json } = await srv.api('POST', `/research/${item.id}/scrape`, {});
     assert.equal(status, 400);
     assert.equal(json.error_code, 'NO_URL');
     assert.deepEqual(scrapeCalls, []);
@@ -562,10 +524,10 @@ test('POST /:id/scrape: Seite ohne Inhalt → 422 SCRAPE_EMPTY, Fundstueck unber
       arrayBuffer: async () => Buffer.from('<html><body><div id="app"></div></body></html>', 'utf8'),
     });
     const item = await createItem(BOOK, { kind: 'link', title: '', urls: [{ url: `${SCRAPE_HOST}/spa` }] });
-    const { status, json } = await api('POST', `/research/${item.id}/scrape`, {});
+    const { status, json } = await srv.api('POST', `/research/${item.id}/scrape`, {});
     assert.equal(status, 422);
     assert.equal(json.error_code, 'SCRAPE_EMPTY');
-    const after = await api('GET', `/research?book_id=${BOOK}`);
+    const after = await srv.api('GET', `/research?book_id=${BOOK}`);
     assert.equal(after.json[0].body, null);
   } finally { restore(); }
 });
@@ -577,7 +539,7 @@ test('POST /:id/scrape: HTTP-Fehler des Ziels ist 502, kein 500', async () => {
   try {
     scrapeReply = () => ({ ok: false, status: 503, headers: { get: () => null } });
     const item = await createItem(BOOK, { kind: 'link', title: '', urls: [{ url: `${SCRAPE_HOST}/weg` }] });
-    const { status, json } = await api('POST', `/research/${item.id}/scrape`, {});
+    const { status, json } = await srv.api('POST', `/research/${item.id}/scrape`, {});
     assert.equal(status, 502);
     assert.equal(json.error_code, 'SCRAPE_HTTP_ERROR');
   } finally { restore(); }
@@ -589,8 +551,8 @@ test('POST /:id/scrape: fremdes Buch → ACL greift vor dem Request', async () =
   const restore = installScrapeStub();
   try {
     const item = await createItem(BOOK, { kind: 'link', title: '', urls: [{ url: `${SCRAPE_HOST}/a` }] });
-    sessionUser = 'owner@test.dev';
-    const { status } = await api('POST', `/research/${item.id}/scrape`, {});
+    srv.user = 'owner@test.dev';
+    const { status } = await srv.api('POST', `/research/${item.id}/scrape`, {});
     assert.equal(status, 403);
     assert.deepEqual(scrapeCalls, [], 'ohne Recht geht kein Request raus');
   } finally { restore(); }
@@ -603,7 +565,7 @@ test('POST /: gleiche URL im selben Buch → 409 DUPLICATE_URL mit existing_id',
   seedBook(BOOK);
   const first = await createItem(BOOK, { kind: 'link', urls: ['https://www.example.org/artikel/?utm_source=x'] });
   // Normalisiert gleich (www., Trailing-Slash, Tracking-Parameter, http/https).
-  const { status, json } = await api('POST', '/research', {
+  const { status, json } = await srv.api('POST', '/research', {
     book_id: BOOK, kind: 'link', title: 'Nochmal', urls: ['http://example.org/artikel'],
   });
   assert.equal(status, 409);
@@ -618,7 +580,7 @@ test('POST /: allow_duplicate übersteuert den 409 (zwei Zitate derselben Seite)
   const BOOK = 8331;
   seedBook(BOOK);
   await createItem(BOOK, { kind: 'quote', body: 'Zitat A', urls: ['https://example.org/a'] });
-  const { status, json } = await api('POST', '/research', {
+  const { status, json } = await srv.api('POST', '/research', {
     book_id: BOOK, kind: 'quote', body: 'Zitat B', urls: ['https://example.org/a'], allow_duplicate: true,
   });
   assert.equal(status, 200, JSON.stringify(json));
@@ -652,7 +614,7 @@ test('POST /chat-proposal: speichert mit Bearbeitung + Kontext-Link und persisti
   const mid = seedResearchMessage(BOOK, [
     { kind: 'fact', title: 'Roh', body: 'Inhalt', urls: [{ url: 'https://example.org/f', label: 'F' }], tags: ['alt'] },
   ]);
-  const { status, json } = await api('POST', '/research/chat-proposal', {
+  const { status, json } = await srv.api('POST', '/research/chat-proposal', {
     message_id: mid, index: 0,
     edits: { title: 'Bearbeitet', kind: 'note', tags: ['neu'] },
     link: { target_kind: 'page', target_id: pageId },
@@ -667,7 +629,7 @@ test('POST /chat-proposal: speichert mit Bearbeitung + Kontext-Link und persisti
   assert.equal(ci.proposals[0].saved_item_id, json.item.id);
 
   // Zweiter Klick: kein zweites Fundstück.
-  const again = await api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
+  const again = await srv.api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
   assert.equal(again.status, 409);
   assert.equal(again.json.error_code, 'ALREADY_SAVED');
   assert.equal(again.json.item_id, json.item.id);
@@ -678,10 +640,10 @@ test('POST /chat-proposal: URL schon im Board → 409 DUPLICATE_URL, allow_dupli
   seedBook(BOOK);
   const existing = await createItem(BOOK, { kind: 'link', urls: ['https://example.org/d'] });
   const mid = seedResearchMessage(BOOK, [{ kind: 'link', title: 'D', urls: [{ url: 'https://example.org/d' }] }]);
-  const r1 = await api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
+  const r1 = await srv.api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
   assert.equal(r1.status, 409);
   assert.equal(r1.json.existing_id, existing.id);
-  const r2 = await api('POST', '/research/chat-proposal', { message_id: mid, index: 0, allow_duplicate: true });
+  const r2 = await srv.api('POST', '/research/chat-proposal', { message_id: mid, index: 0, allow_duplicate: true });
   assert.equal(r2.status, 200);
   assert.notEqual(r2.json.item.id, existing.id);
 });
@@ -691,11 +653,11 @@ test('POST /chat-proposal: fremde Session → 404, ungültiger Index → 404', a
   seedBook(BOOK);
   grantAccessFor(BOOK, 'owner@test.dev');
   const mid = seedResearchMessage(BOOK, [{ kind: 'note', title: 'X', body: 'y' }], 'owner@test.dev');
-  const r1 = await api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
+  const r1 = await srv.api('POST', '/research/chat-proposal', { message_id: mid, index: 0 });
   assert.equal(r1.status, 404);
   assert.equal(r1.json.error_code, 'PROPOSAL_NOT_FOUND');
   const own = seedResearchMessage(BOOK, [{ kind: 'note', title: 'X', body: 'y' }]);
-  const r2 = await api('POST', '/research/chat-proposal', { message_id: own, index: 3 });
+  const r2 = await srv.api('POST', '/research/chat-proposal', { message_id: own, index: 3 });
   assert.equal(r2.status, 404);
 });
 
@@ -710,13 +672,13 @@ test('PATCH status: hält fest, wer und wann (status_by nur für existierende Ko
   db.prepare("INSERT OR IGNORE INTO app_users (email) VALUES ('autor@test.dev')").run();
   db.prepare("UPDATE app_users SET display_name = 'Autorin' WHERE email = 'autor@test.dev'").run();
   const it = await createItem(4401);
-  const { status, json } = await api('PATCH', `/research/${it.id}`, { status: 'eingearbeitet' });
+  const { status, json } = await srv.api('PATCH', `/research/${it.id}`, { status: 'eingearbeitet' });
   assert.equal(status, 200);
   assert.equal(json.status, 'eingearbeitet');
   assert.equal(json.status_by, 'autor@test.dev');
   assert.equal(json.status_by_name, 'Autorin');
   assert.match(json.status_at, /Z$/);
-  assert.equal((await api('PATCH', `/research/${it.id}`, { status: 'quatsch' })).status, 400);
+  assert.equal((await srv.api('PATCH', `/research/${it.id}`, { status: 'quatsch' })).status, 400);
 });
 
 test('POST /bulk: Status, Tag, Archiv, Verknüpfung, Löschen — nur Fundstücke des Buchs', async () => {
@@ -727,48 +689,48 @@ test('POST /bulk: Status, Tag, Archiv, Verknüpfung, Löschen — nur Fundstück
   const foreign = await createItem(4403, { title: 'Fremd' });
   const all = [a.id, b.id, foreign.id];
 
-  let r = await api('POST', '/research/bulk', { book_id: 4402, ids: all, action: 'status', status: 'in_arbeit' });
+  let r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: all, action: 'status', status: 'in_arbeit' });
   assert.deepEqual(r.json, { ok: true, count: 2 });
   assert.equal(db.prepare('SELECT status FROM research_items WHERE id = ?').get(foreign.id).status, 'offen', 'fremdes Buch unberührt');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_items WHERE book_id = 4402 AND status = ?').get('in_arbeit').n, 2);
 
-  r = await api('POST', '/research/bulk', { book_id: 4402, ids: all, action: 'add_tag', tag: 'Rom' });
+  r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: all, action: 'add_tag', tag: 'Rom' });
   assert.equal(r.json.count, 2);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM research_item_tags WHERE tag = 'rom' OR tag = 'Rom'").get().n, 2);
 
-  r = await api('POST', '/research/bulk', { book_id: 4402, ids: [a.id, b.id], action: 'link', target_kind: 'page', target_id: ids.pageId });
+  r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [a.id, b.id], action: 'link', target_kind: 'page', target_id: ids.pageId });
   assert.equal(r.json.count, 2);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM research_item_links WHERE target_kind = 'page' AND page_id = ?").get(ids.pageId).n, 2);
 
   // unlink: Gegenstück zu link (Rückgängig der Karte) — löst nur diese Kante.
-  r = await api('POST', '/research/bulk', { book_id: 4402, ids: [a.id], action: 'unlink', target_kind: 'page', target_id: ids.pageId });
+  r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [a.id], action: 'unlink', target_kind: 'page', target_id: ids.pageId });
   assert.equal(r.status, 200);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM research_item_links WHERE target_kind = 'page' AND page_id = ?").get(ids.pageId).n, 1);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM research_item_links WHERE item_id = ?").get(b.id).n, 1, 'b bleibt verknüpft');
-  assert.equal((await api('POST', '/research/bulk', { book_id: 4402, ids: [a.id], action: 'unlink', target_kind: 'nope', target_id: 1 })).status, 400);
+  assert.equal((await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [a.id], action: 'unlink', target_kind: 'nope', target_id: 1 })).status, 400);
 
   // Ziel aus fremdem Buch → ganze Aktion zurück, nichts verknüpft.
   const other = db.prepare('SELECT page_id FROM pages WHERE book_id = 4403').get().page_id;
-  r = await api('POST', '/research/bulk', { book_id: 4402, ids: [a.id, b.id], action: 'link', target_kind: 'page', target_id: other });
+  r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [a.id, b.id], action: 'link', target_kind: 'page', target_id: other });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'BOOK_MISMATCH');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_item_links WHERE page_id = ?').get(other).n, 0);
 
-  r = await api('POST', '/research/bulk', { book_id: 4402, ids: [a.id], action: 'archive' });
+  r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [a.id], action: 'archive' });
   assert.equal(db.prepare('SELECT archived FROM research_items WHERE id = ?').get(a.id).archived, 1);
 
-  r = await api('POST', '/research/bulk', { book_id: 4402, ids: all, action: 'delete' });
+  r = await srv.api('POST', '/research/bulk', { book_id: 4402, ids: all, action: 'delete' });
   assert.equal(r.json.count, 2);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM research_items').get().n, 1, 'nur das fremde bleibt');
 
-  assert.equal((await api('POST', '/research/bulk', { book_id: 4402, ids: [1], action: 'nope' })).status, 400);
-  assert.equal((await api('POST', '/research/bulk', { book_id: 4402, ids: [1], action: 'status', status: 'x' })).status, 400);
+  assert.equal((await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [1], action: 'nope' })).status, 400);
+  assert.equal((await srv.api('POST', '/research/bulk', { book_id: 4402, ids: [1], action: 'status', status: 'x' })).status, 400);
 });
 
 test('POST /bulk: ohne Buchzugriff → 403', async () => {
   seedBook(4404);
-  sessionUser = 'eindringling@test.dev';
-  const r = await api('POST', '/research/bulk', { book_id: 4404, ids: [1], action: 'archive' });
+  srv.user = 'eindringling@test.dev';
+  const r = await srv.api('POST', '/research/bulk', { book_id: 4404, ids: [1], action: 'archive' });
   assert.equal(r.status, 403);
 });
 
@@ -777,8 +739,8 @@ test('Bedeutungs-Index: Anlegen und Textänderung stossen ihn an, Anheften nicht
   const item = await createItem(7301, { body: 'Erste Fassung' });
   assert.deepEqual(autoIndexed, [7301]);
   autoIndexed.length = 0;
-  assert.equal((await api('PATCH', `/research/${item.id}`, { pinned: true })).status, 200);
+  assert.equal((await srv.api('PATCH', `/research/${item.id}`, { pinned: true })).status, 200);
   assert.deepEqual(autoIndexed, [], 'Schalter stehen nicht im Index');
-  assert.equal((await api('PATCH', `/research/${item.id}`, { body: 'Zweite Fassung' })).status, 200);
+  assert.equal((await srv.api('PATCH', `/research/${item.id}`, { body: 'Zweite Fassung' })).status, 200);
   assert.deepEqual(autoIndexed, [7301]);
 });

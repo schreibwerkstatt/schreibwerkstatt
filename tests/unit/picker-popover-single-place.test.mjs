@@ -19,31 +19,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JS_DIR, cssRules, cssSources, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
 const PICKER_JS = 'public/js/picker-popover.js';
 const PICKER_CSS = 'public/css/components/picker-popover.css';
 
 const ALLOWED_CONSUMER_PROPS = new Set(['--picker-popover-w']);
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
-const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
 
 // Oeffnungstag (mehrzeilig) eines Elements mit Klasse `picker-popover`; Inhalt
 // bis zum `</template>` des Teleports (das Popover ist dessen einziges Kind).
@@ -87,16 +70,8 @@ function openCalls() {
   return out;
 }
 
-function cssRules() {
-  const rules = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      rules.push({ file: rel(file), selectors: m[1].split(',').map(s => s.trim()), body: m[2] });
-    }
-  }
-  return rules;
-}
+const allRules = () => cssSources().flatMap(({ rel: file, text }) =>
+  cssRules(text).map(r => ({ file, selectors: r.selectors, body: r.body })));
 
 const decls = (body) => body.split(';')
   .map(d => [d.slice(0, d.indexOf(':')).trim(), d.slice(d.indexOf(':') + 1).trim()])
@@ -181,7 +156,7 @@ test('Picker-Optik nur in picker-popover.css — Konsumenten setzen hoechstens d
     for (const c of p.classes) if (c && c !== 'picker-popover') consumers.set(c, p.ref);
   }
   const problems = [];
-  for (const r of cssRules()) {
+  for (const r of allRules()) {
     for (const s of r.selectors) {
       if (r.file !== PICKER_CSS && /\.picker-popover(?![a-z0-9])/.test(s)) {
         problems.push(`${r.file}: „${s}" — .picker-popover* wird nur in ${PICKER_CSS} gestylt`);

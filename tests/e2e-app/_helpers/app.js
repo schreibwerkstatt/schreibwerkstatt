@@ -81,4 +81,87 @@ async function focusUntilItSticks(locator, { timeout = 10000 } = {}) {
   }).toPass({ timeout });
 }
 
-module.exports = { bootApp, waitBooted, reboot, selectSeededBook, focusUntilItSticks };
+// Booten und das Seed-Buch waehlen — der Vorspann fast jeder buchgebundenen Spec.
+async function bootSeededBook(page) {
+  await bootApp(page);
+  return selectSeededBook(page);
+}
+
+// Antwort-Attrappen fuer `page.route`: `json(body)` ist der Route-Handler,
+// `jsonResponse(body)` nur die Optionen fuer `route.fulfill` (fuer Handler,
+// die erst entscheiden, ob sie antworten).
+function jsonResponse(body, status = 200) {
+  return { status, contentType: 'application/json', body: JSON.stringify(body) };
+}
+function json(body, status = 200) {
+  return (route) => route.fulfill(jsonResponse(body, status));
+}
+
+// POST mit JSON-Body aus der Seite heraus (Session-Cookie inklusive); liefert
+// die geparste Antwort.
+function postJson(page, url, body) {
+  return page.evaluate(async ({ u, b }) => {
+    const res = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    return res.json();
+  }, { u: url, b: body });
+}
+
+// Buchtyp des gewaehlten Buchs setzen. Der Buchtyp haengt am Buch-Objekt im
+// nav-Store (currentBuchtyp liest von dort) — nach dem PUT die Buecherliste neu
+// ziehen, sonst greift ein buchtyp-gegatetes Template erst nach einem Reload.
+async function setBuchtyp(page, buchtyp) {
+  await page.evaluate(async (bt) => {
+    const bookId = window.Alpine.store('nav').selectedBookId;
+    const res = await fetch(`/booksettings/${bookId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ language: 'de', region: 'CH', buchtyp: bt }),
+    });
+    if (!res.ok) throw new Error('booksettings PUT ' + res.status);
+    await window.__app.loadBooks();
+  }, buchtyp);
+}
+
+// Zweites Buch namens `name` sicherstellen (anlegen, falls es fehlt) und warten,
+// bis es in der Buecherliste steht. Liefert seine id.
+async function ensureSecondBook(page, name) {
+  const id = await page.evaluate(async (n) => {
+    const existing = window.Alpine.store('nav').books.find(b => b.name === n);
+    if (existing) return existing.id;
+    const r = await fetch('/content/books', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ name: n }),
+    });
+    if (!r.ok) throw new Error('Buch anlegen fehlgeschlagen: HTTP ' + r.status);
+    return (await r.json()).id;
+  }, name);
+  await page.evaluate(() => window.__app.loadBooks({ fresh: true, skipPages: true }));
+  await page.waitForFunction(
+    (n) => (window.Alpine.store('nav').books || []).some(b => b.name === n),
+    name,
+    { timeout: 20000 },
+  );
+  return id;
+}
+
+// Gespeicherter Stand eines Abschnitts auf dem Server (am SW-Cache vorbei);
+// ohne `id` der gerade im Notebook-Editor offene Abschnitt.
+function serverHtml(page, id = null) {
+  return page.evaluate(async (pid) => {
+    const pageId = pid ?? window.__app.currentPage.id;
+    const r = await fetch(`/content/pages/${pageId}?__fresh=1`, { headers: { Accept: 'application/json' } });
+    return (await r.json()).html || '';
+  }, id);
+}
+
+// Figuren-Entwurf (Figur-Werkstatt) wieder loeschen.
+async function deleteDraftFigure(page, id) {
+  await page.evaluate((did) => fetch(`/draft-figures/${did}`, { method: 'DELETE' }), id);
+}
+
+module.exports = {
+  bootApp, waitBooted, reboot, selectSeededBook, bootSeededBook, focusUntilItSticks,
+  json, jsonResponse, postJson, serverHtml, setBuchtyp, ensureSecondBook, deleteDraftFigure,
+};

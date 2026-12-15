@@ -14,16 +14,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'autor@test.dev';
 const COLLAB = 'mitarbeit@test.dev';
 const BOOK = 9631;
 
-let ctx; let db; let server; let baseUrl; let draftDb; let occDb; let access;
+let ctx; let db; let srv; let draftDb; let occDb; let access;
 
 test.before(async () => {
   ctx = bootstrap();
@@ -32,34 +33,21 @@ test.before(async () => {
   occDb = require('../../db/draft-figure-occurrences');
   access = require('../../db/book-access');
   const NOW = new Date().toISOString();
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Werkstattbuch', ?, ?)").run(BOOK, NOW, NOW);
+  seedBook({ id: BOOK, name: 'Werkstattbuch', user: OWNER, now: NOW });
   db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, slug, position, updated_at) VALUES (?,?,?,?,?,?)')
     .run(96310, BOOK, 'Kapitel A', 'kap-a', 0, NOW);
   db.prepare('INSERT INTO pages (page_id, book_id, chapter_id, page_name, slug, position, updated_at) VALUES (?,?,?,?,?,?,?)')
     .run(963100, BOOK, 96310, 'Seite 1', 's1', 0, NOW);
-  access.grantAccess(BOOK, OWNER, 'editor', OWNER);
 
-  const app = express();
-  // Session nur mit x-user — so laesst sich der anonyme Fall pruefen.
-  app.use((req, _res, next) => {
-    const u = req.get('x-user');
-    req.session = u ? { user: { email: u } } : {};
-    next();
-  });
-  app.use('/draft-figures', require('../../routes/draft-figures').router);
-  app.use((err, _req, res, _next) => { res.status(500).json({ error_code: 'INTERNAL', message: err.message }); });
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/draft-figures', require('../../routes/draft-figures').router);
+    app.use((err, _req, res, _next) => { res.status(500).json({ error_code: 'INTERNAL', message: err.message }); });
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-async function call(method, path, body, user = OWNER) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (user) headers['x-user'] = user;
-  const res = await fetch(baseUrl + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  return { status: res.status, body: await res.json() };
-}
+// user null = abgemeldet (der anonyme Fall).
+const call = (method, path, body, user = OWNER) => srv.api(method, path, body, { as: user });
 
 function mm(name, children = []) {
   return { meta: {}, format: 'node_tree', data: { id: 'root', topic: name, children } };
@@ -81,7 +69,7 @@ test('Ohne Session: der Guard antwortet 401 NOT_LOGGED_IN (kein LOGIN_REQ)', asy
   ]) {
     const r = await call(method, path, method === 'PUT' ? { name: 'X' } : null, null);
     assert.equal(r.status, 401, `${method} ${path}`);
-    assert.equal(r.body.error_code, 'NOT_LOGGED_IN');
+    assert.equal(r.json.error_code, 'NOT_LOGGED_IN');
   }
 });
 
@@ -101,7 +89,7 @@ test('Buch entzogen: Lesewege mit Buchinhalt liefern 403, fremde Drafts bleiben 
   // Der Buch-Owner sieht den fremden Draft trotzdem nicht (Besitz-Achse).
   const foreign = await call('GET', `/draft-figures/by-id/${d.id}`, null, OWNER);
   assert.equal(foreign.status, 403);
-  assert.equal(foreign.body.error_code, 'FORBIDDEN');
+  assert.equal(foreign.json.error_code, 'FORBIDDEN');
 
   access.revokeAccess(BOOK, COLLAB);
   for (const path of [
@@ -112,7 +100,7 @@ test('Buch entzogen: Lesewege mit Buchinhalt liefern 403, fremde Drafts bleiben 
   ]) {
     const r = await call('GET', path, null, COLLAB);
     assert.equal(r.status, 403, path);
-    assert.equal(r.body.error_code, 'NO_BOOK_ACCESS', path);
+    assert.equal(r.json.error_code, 'NO_BOOK_ACCESS', path);
   }
 });
 
@@ -120,13 +108,13 @@ test('PUT mit veraltetem expectedUpdatedAt → 409 DRAFT_CONFLICT, nichts geschr
   const d = draftDb.createDraftFigure(BOOK, OWNER, { name: 'Konflikt', mindmap: mm('Konflikt') });
   const first = await call('PUT', `/draft-figures/${d.id}`, { notes: 'Tab A', expectedUpdatedAt: d.updated_at });
   assert.equal(first.status, 200);
-  assert.equal(first.body.notes, 'Tab A');
+  assert.equal(first.json.notes, 'Tab A');
 
   // Zweiter Tab editiert noch auf dem alten Stand.
   const stale = await call('PUT', `/draft-figures/${d.id}`, { notes: 'Tab B', expectedUpdatedAt: d.updated_at });
   assert.equal(stale.status, 409);
-  assert.equal(stale.body.error_code, 'DRAFT_CONFLICT');
-  assert.equal(stale.body.current.notes, 'Tab A');
+  assert.equal(stale.json.error_code, 'DRAFT_CONFLICT');
+  assert.equal(stale.json.current.notes, 'Tab A');
   assert.equal(draftDb.getDraftFigure(d.id).notes, 'Tab A');
 
   // Ohne das Feld (Fremd-Client): Last-Write-Wins bleibt.
@@ -148,7 +136,7 @@ test('Mindmap-Validierung prüft den ganzen Baum', async () => {
   for (const mindmap of bad) {
     const r = await call('PUT', `/draft-figures/${d.id}`, { mindmap });
     assert.equal(r.status, 400, JSON.stringify(mindmap).slice(0, 80));
-    assert.equal(r.body.error_code, 'MINDMAP_INVALID');
+    assert.equal(r.json.error_code, 'MINDMAP_INVALID');
   }
   const ok = await call('PUT', `/draft-figures/${d.id}`, { mindmap: mm('Valid', [{ id: 'a', topic: 'A', children: [] }]) });
   assert.equal(ok.status, 200);
@@ -158,7 +146,7 @@ test('Import: gleichnamige Merge-Kollision einer importierten Figur ist kein zwe
   const rich = insertFigure('Lena', 'fig_lena');
   const twin = insertFigure('Lena', 'fig_lena__2');
   // Picker bietet genau eine Lena an.
-  let picker = (await call('GET', `/draft-figures/${BOOK}/importable`)).body;
+  let picker = (await call('GET', `/draft-figures/${BOOK}/importable`)).json;
   assert.equal(picker.filter(f => f.name === 'Lena').length, 1);
   const offered = picker.find(f => f.name === 'Lena').id;
 
@@ -166,14 +154,14 @@ test('Import: gleichnamige Merge-Kollision einer importierten Figur ist kein zwe
   assert.equal(imp.status, 200);
 
   // Danach rückt die Schwester NICHT nach …
-  picker = (await call('GET', `/draft-figures/${BOOK}/importable`)).body;
+  picker = (await call('GET', `/draft-figures/${BOOK}/importable`)).json;
   assert.equal(picker.filter(f => f.name === 'Lena').length, 0);
   // … und auch ein direkter POST auf sie landet beim bestehenden Draft.
   const other = offered === rich ? twin : rich;
   const dup = await call('POST', `/draft-figures/${BOOK}/import`, { figureId: other });
   assert.equal(dup.status, 409);
-  assert.equal(dup.body.error_code, 'ALREADY_IMPORTED');
-  assert.equal(dup.body.existingDraftId, imp.body.id);
+  assert.equal(dup.json.error_code, 'ALREADY_IMPORTED');
+  assert.equal(dup.json.existingDraftId, imp.json.id);
   assert.equal(draftDb.listDraftFigures(BOOK, OWNER).filter(d => d.name === 'Lena').length, 1);
 });
 
@@ -193,7 +181,7 @@ test('Bogen: geänderter Draft meldet keine Null-Befunde über ungesuchte Kerne'
   });
 
   // Nie verankert → ungeprüft.
-  let arc = (await call('GET', `/draft-figures/${B2}/arc`)).body;
+  let arc = (await call('GET', `/draft-figures/${B2}/arc`)).json;
   assert.equal(arc.scanned, false);
 
   // Verankert: want hat eine Fundstelle.
@@ -209,7 +197,7 @@ test('Bogen: geänderter Draft meldet keine Null-Befunde über ungesuchte Kerne'
       { id: 'lie', topic: '__i18n:werkstatt.tree.lie__', children: [{ id: 'l1', topic: 'nur Leistung zählt' }] },
     ]),
   });
-  arc = (await call('GET', `/draft-figures/${B2}/arc`)).body;
+  arc = (await call('GET', `/draft-figures/${B2}/arc`)).json;
   assert.equal(arc.scanned, true);
   const row = arc.drafts.find(x => x.id === d.id);
   assert.equal(row.geplant.lie, true);
@@ -266,8 +254,7 @@ test('Anchor-Stand: massgeblich ist der Laufstart, nicht die letzte Fundstelle',
 test('Verknüpfen: ohne figureId 400, Namens-Schwester 409, Zeiger bewegt updated_at nicht', async () => {
   const B5 = 9635;
   const NOW = new Date().toISOString();
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Linkbuch', ?, ?)").run(B5, NOW, NOW);
-  access.grantAccess(B5, OWNER, 'editor', OWNER);
+  seedBook({ id: B5, name: 'Linkbuch', user: OWNER, now: NOW });
   const fig = (name, figId) => db.prepare(`
     INSERT INTO figures (book_id, fig_id, name, typ, beschreibung, sort_order, user_email, updated_at)
     VALUES (?, ?, ?, 'nebenfigur', '', 0, ?, ?)
@@ -280,24 +267,24 @@ test('Verknüpfen: ohne figureId 400, Namens-Schwester 409, Zeiger bewegt update
   // Body ohne das Feld löst NICHT still.
   const missing = await call('POST', `/draft-figures/by-id/${a.id}/link-figure`, { figure_id: tom });
   assert.equal(missing.status, 400);
-  assert.equal(missing.body.error_code, 'FIGURE_ID_REQ');
+  assert.equal(missing.json.error_code, 'FIGURE_ID_REQ');
 
   const linked = await call('POST', `/draft-figures/by-id/${a.id}/link-figure`, { figureId: tom });
   assert.equal(linked.status, 200);
-  assert.equal(linked.body.source_figure_id, tom);
-  assert.equal(linked.body.updated_at, a.updated_at);
+  assert.equal(linked.json.source_figure_id, tom);
+  assert.equal(linked.json.updated_at, a.updated_at);
 
   // Die Schwester wird nicht mehr angeboten und lässt sich nicht an B hängen.
-  const cands = (await call('GET', `/draft-figures/${B5}/link-candidates`)).body;
+  const cands = (await call('GET', `/draft-figures/${B5}/link-candidates`)).json;
   assert.equal(cands.filter(f => f.name === 'Tom').length, 0);
   const twin = await call('POST', `/draft-figures/by-id/${b.id}/link-figure`, { figureId: tomTwin });
   assert.equal(twin.status, 409);
-  assert.equal(twin.body.existingDraftId, a.id);
+  assert.equal(twin.json.existingDraftId, a.id);
 
   // Ausdrückliches null löst.
   const unlinked = await call('POST', `/draft-figures/by-id/${a.id}/link-figure`, { figureId: null });
   assert.equal(unlinked.status, 200);
-  assert.equal(unlinked.body.source_figure_id, null);
+  assert.equal(unlinked.json.source_figure_id, null);
 });
 
 test('Schema: eine Katalog-Figur hängt an höchstens einem Draft je User', () => {
@@ -322,5 +309,5 @@ test('Mindmap-Grenze zählt UTF-8-Bytes, nicht Zeichen', async () => {
   for (let i = 0; i < 70; i++) kids.push({ id: `b${i}`, topic: 'ä'.repeat(2000) });
   const r = await call('PUT', `/draft-figures/${d.id}`, { mindmap: mm('Bytes', kids) });
   assert.equal(r.status, 400);
-  assert.equal(r.body.error_code, 'MINDMAP_INVALID');
+  assert.equal(r.json.error_code, 'MINDMAP_INVALID');
 });

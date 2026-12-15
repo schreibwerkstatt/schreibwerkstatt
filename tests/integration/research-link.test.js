@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
@@ -35,10 +36,10 @@ test.beforeEach(() => {
 const USER = 'autor@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
 
-// Buch + ein Recherche-Item + die fünf Kandidaten-Typen. Gibt die ids zurück.
+// Buch (ohne ACL, der Job läuft direkt) + ein Recherche-Item + die fünf
+// Kandidaten-Typen. Gibt die ids zurück.
 function seedWorld(bookId, { withBeat = true } = {}) {
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)")
-    .run(bookId, NOW, NOW);
+  seedBook({ id: bookId, user: null, now: NOW });
   const itemId = db.prepare(
     `INSERT INTO research_items (book_id, user_email, kind, title, body, source, created_at, updated_at)
      VALUES (?, ?, 'note', 'Bronzezeit', 'Notiz über Grabungen', 'Wikipedia', ?, ?)`
@@ -179,7 +180,7 @@ test('grund wird auf 200 Zeichen gekürzt', async () => {
 test('keine Kandidaten → empty:true, kein KI-Call', async () => {
   const BOOK_ID = 7207;
   // Buch + Item, aber KEINE Welt-Entitäten.
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Leer', ?, ?)").run(BOOK_ID, NOW, NOW);
+  seedBook({ id: BOOK_ID, name: 'Leer', user: null, now: NOW });
   const itemId = db.prepare(
     `INSERT INTO research_items (book_id, user_email, kind, title, created_at, updated_at) VALUES (?, ?, 'note', 'T', ?, ?)`
   ).run(BOOK_ID, USER, NOW, NOW).lastInsertRowid;
@@ -216,7 +217,7 @@ test('unbekanntes Item → failJob (researchItemMissing), kein KI-Call', async (
 test('Seiten-Vorschläge aus den Embeddings: eigene Seiten mit Live-Auszug, fremde, schon verknüpfte und umgeschriebene fallen weg', async () => {
   const BOOK_ID = 7210;
   const ids = seedWorld(BOOK_ID);
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (7211, 'Fremd', ?, ?)").run(NOW, NOW);
+  seedBook({ id: 7211, name: 'Fremd', user: null, now: NOW });
   db.prepare("INSERT INTO pages (page_id, book_id, page_name, position, body_html, updated_at) VALUES (721001, ?, 'Grabung', 1, '<p>Sie gruben in Olten.</p>', ?)").run(BOOK_ID, NOW);
   // Index-Chunk veraltet: die Stelle steht so nicht mehr auf der Seite → kein Vorschlag.
   db.prepare("INSERT INTO pages (page_id, book_id, page_name, position, body_html, updated_at) VALUES (721003, ?, 'Umgeschrieben', 3, '<p>Ganz anderer Text über Maschinen.</p>', ?)").run(BOOK_ID, NOW);

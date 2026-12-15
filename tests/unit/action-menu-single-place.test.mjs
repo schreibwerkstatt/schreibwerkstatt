@@ -17,14 +17,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const JS_DIR = join(REPO_ROOT, 'public', 'js');
-const rel = (p) => relative(REPO_ROOT, p);
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JS_DIR, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
 
 // Content-Popover in `.context-menu`-Huelle (reicher Inhalt statt Aktionen,
 // eigene Mechanik) — DESIGN.md „Content-Popover-Ausnahme".
@@ -39,17 +34,6 @@ const NOT_A_MENU_TRIGGER = new Map([
 // Vorschlaege zum markierten Text, kein Element-Menue.
 const NATIVE_CONTEXTMENU = ['_onEditContextMenu('];
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
 const openTags = (src) => src.matchAll(/<(\w+)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g);
 
 test('jedes .context-menu bindet menu() oder action-menu', () => {

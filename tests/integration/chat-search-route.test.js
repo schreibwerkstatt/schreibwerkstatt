@@ -6,9 +6,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'cs-owner@test.dev';
@@ -17,7 +18,7 @@ const STRANGER = 'cs-stranger@test.dev';
 const BOOK = 9521;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl;
+let ctx; let db; let srv;
 let ownSession;
 const otherSessions = {};
 
@@ -29,8 +30,7 @@ test.before(async () => {
   for (const email of [OWNER, COAUTHOR, STRANGER]) {
     if (!appUsers.getUser(email)) appUsers.createUser({ email });
   }
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Suchbuch', ?, ?)").run(BOOK, NOW, NOW);
-  bookAccess.grantAccess(BOOK, OWNER, 'editor', OWNER);
+  seedBook({ id: BOOK, name: 'Suchbuch', user: OWNER, now: NOW });
   bookAccess.grantAccess(BOOK, COAUTHOR, 'editor', OWNER);
   const ses = db.prepare("INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'book', ?, ?, ?)");
   const ins = db.prepare('INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)');
@@ -48,20 +48,13 @@ test.before(async () => {
   ins.run(coSession, 'user', 'Leuchtturmwärter — Motiv?', NOW);
   ins.run(coSession, 'assistant', 'Einsamkeit.', NOW);
 
-  const chatRouter = require('../../routes/chat');
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/chat', chatRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/chat', require('../../routes/chat'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-async function search(qs, user = OWNER) {
-  const r = await fetch(`${baseUrl}/chat/search/${BOOK}?${qs}`, { headers: { 'x-test-user': user } });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+const search = (qs, user = OWNER) => srv.api('GET', `/chat/search/${BOOK}?${qs}`, null, { as: user });
 
 test('Eigene Gespräche, Präfix-Wortlaut, ohne Embedding-Endpunkt', async () => {
   const r = await search('q=Leuchtturm&kind=book');

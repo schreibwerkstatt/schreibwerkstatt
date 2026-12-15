@@ -15,11 +15,12 @@ const {
   listResearchItemsFiltered, researchTagsByItem, researchUrlsByItem, getResearchItemForRead,
   getResearchItemTitleInBook, researchItemMeta, listBookEntityRows,
 } = require('../../../db/book-chat/research');
-const { toolHint, clampInt, assertScope, invalidEnum, relevanceFields, semanticIndexStatus, indexIncompleteFields } = require('./shared');
+const { _truncateResult, resultCapFor, toolHint, clampInt, pagedList, assertScope, invalidEnum, relevanceFields, semanticIndexStatus, indexIncompleteFields } = require('./shared');
 
-// FTS-Vorfilter weit fassen (wie das Board), dann auf ITEM_LIST_MAX kappen.
+// FTS-Vorfilter weit fassen (wie das Board); die Liste blättert (pagedList).
 const FTS_LIMIT = 500;
-const ITEM_LIST_MAX = 60;
+// Platz für den Kürzungs-Hinweis der Gesamtübersicht (list_book_entities, art=alle).
+const ENTITY_HINT_RESERVE = 200;
 const SNIPPET_MAX = 220;
 const DOC_TEXT_MAX = 8000;
 
@@ -76,13 +77,10 @@ function tool_list_research_items(input, ctx) {
     }
   }
 
-  // Gesamtzahl passender Einträge — damit das Modell weiss, ob die auf ITEM_LIST_MAX
-  // gedeckelte Liste gekürzt ist (statt still „nur diese existieren" anzunehmen).
   const { total, rows } = listResearchItemsFiltered(ctx.bookId, {
     kind: input.kind || null,
     status: input.status || null,
     ids,
-    limit: ITEM_LIST_MAX,
   });
   const rowIds = rows.map(r => r.id);
   const tagsBy = researchTagsByItem(rowIds);
@@ -104,7 +102,7 @@ function tool_list_research_items(input, ctx) {
       ...(r.doc_name ? { doc_name: r.doc_name } : {}),
     };
   });
-  return { items, count: items.length, total, truncated: total > items.length };
+  return pagedList(input, ctx, { head: { total }, key: 'items', items });
 }
 
 // ── read_research_item ───────────────────────────────────────────────────────
@@ -214,11 +212,10 @@ async function tool_search_research_passages(input, ctx) {
 
 // ── list_book_entities ───────────────────────────────────────────────────────
 const ENTITY_ARTEN = ['figur', 'ort', 'szene', 'beat', 'strang'];
-const ENTITY_LIMIT = 120;
 
 /** Kompakte Einträge einer Welt-Kategorie (auch für den Prompt des Recherche-Chats). */
 function entityList(art, ctx) {
-  return listBookEntityRows(art, ctx.bookId, ctx.userEmail).slice(0, ENTITY_LIMIT).map(r => {
+  return listBookEntityRows(art, ctx.bookId, ctx.userEmail).map(r => {
     const meta = [_snip(r.typ, 40), _snip(r.rolle || r.land, 40), _snip(r.beschreibung || r.kommentar, 140)]
       .filter(Boolean).join(' · ');
     return { id: r.id, name: r.label, ...(meta ? { kontext: meta } : {}) };
@@ -227,14 +224,23 @@ function entityList(art, ctx) {
 
 function tool_list_book_entities(input, ctx) {
   const art = ENTITY_ARTEN.includes(input.art) ? input.art : 'alle';
-  if (art !== 'alle') return { art, entities: entityList(art, ctx) };
-  return {
+  if (art !== 'alle') {
+    const entities = entityList(art, ctx);
+    return pagedList(input, ctx, { head: { art, total: entities.length }, key: 'entities', items: entities });
+  }
+  // Fünf Listen blättern nicht gemeinsam: passt die Übersicht nicht, weist der
+  // Hinweis vorn den Weg zur vollständigen Kategorie (art + offset).
+  const cap = resultCapFor(ctx);
+  const all = _truncateResult({
     figuren:           entityList('figur', ctx),
     schauplaetze:      entityList('ort', ctx),
     szenen:            entityList('szene', ctx),
     plot_abschnitte:   entityList('beat', ctx),
     handlungsstraenge: entityList('strang', ctx),
-  };
+  }, cap - ENTITY_HINT_RESERVE);
+  return all.truncated
+    ? { hint: 'Gekürzt (siehe truncated_fields). Eine Kategorie vollständig: art setzen und bei next_offset mit offset weiterblättern.', ...all }
+    : all;
 }
 
 // ── lookup_literature ────────────────────────────────────────────────────────

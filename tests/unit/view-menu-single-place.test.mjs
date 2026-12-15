@@ -16,28 +16,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
-import { join, relative, basename } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
+import { join, basename } from 'node:path';
 import { viewMenuChangeCount } from '../../public/js/view-menu.js';
+import { PARTIALS_DIR, htmlFiles, rel, stripHtmlComments, styledOutside } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
 const VIEW_MENU_HTML = 'public/partials/view-menu.html';
 const VIEW_MENU_CSS = 'public/css/components/view-menu.css';
 
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-const rel = (p) => relative(REPO_ROOT, p);
-const stripComments = (html) => html.replace(/<!--(?!\s*@include)[\s\S]*?-->/g, '');
+const stripComments = (html) => stripHtmlComments(html, { keepIncludes: true });
 const INCLUDE_RE = /<!--\s*@include\s+([\w-]+)\s*-->/g;
 
 // Fragment-Includes textuell aufloesen; `view-menu` bleibt als Marker stehen.
@@ -74,8 +61,6 @@ function filterBars(html) {
   }
   return out;
 }
-
-const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
 
 test('Filterleisten tragen keine eigenen Ansichts-Schalter — nur @include view-menu', () => {
   const offenders = [];
@@ -116,11 +101,7 @@ test('.view-menu* nur im eigenen Partial und im eigenen CSS', () => {
     const src = stripComments(readFileSync(file, 'utf8'));
     if (/class="[^"]*\bview-menu/.test(src)) offenders.push(`${rel(file)}: Markup`);
   }
-  for (const file of walk(CSS_DIR, '.css')) {
-    if (rel(file) === VIEW_MENU_CSS) continue;
-    const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    if (/\.view-menu[\w-]*/.test(css)) offenders.push(`${rel(file)}: CSS`);
-  }
+  for (const hit of styledOutside({ pattern: /\.view-menu[\w-]*/, owners: [VIEW_MENU_CSS] })) offenders.push(`${hit}: CSS`);
   assert.deepEqual(offenders, [], `.view-menu* ausserhalb von ${basename(VIEW_MENU_HTML)}/${basename(VIEW_MENU_CSS)}:\n  ${offenders.join('\n  ')}`);
 });
 

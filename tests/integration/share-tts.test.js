@@ -7,7 +7,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
 const path = require('node:path');
 
 const tmp = path.join('/tmp', `share-tts-${process.pid}-${Date.now()}.db`);
@@ -21,14 +20,15 @@ const appUsers = require('../../db/app-users');
 const sl = require('../../db/share-links');
 const appSettings = require('../../lib/app-settings');
 
-const express = require('express');
 const shareRouter = require('../../routes/share');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const OWNER = 'autor@tts.test';
 const BOOK_ID = 93001;
 const PAGE_ID = 93201;
 
-let server, baseUrl, originalFetch, fetchHandler = null;
+let srv, originalFetch, fetchHandler = null;
 
 function setTts({ enabled, host = 'http://tts.lan:8880', voice = 'default_voice', voiceDe = '', apiKey = '' }) {
   appSettings.set('tts.enabled', enabled, { updatedBy: 'test' });
@@ -45,10 +45,8 @@ function setTts({ enabled, host = 'http://tts.lan:8880', voice = 'default_voice'
 function seed() {
   const now = new Date().toISOString();
   if (!appUsers.getUser(OWNER)) appUsers.createUser({ email: OWNER, displayName: 'Autor' });
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
-    .run(BOOK_ID, 'TTS-Buch', now, now);
   // Share-Links leben nur, solange ihr Ersteller die Buchrolle hat (isExpired).
-  require('../../db/book-access').grantAccess(BOOK_ID, OWNER, 'owner', OWNER);
+  seedBook({ id: BOOK_ID, name: 'TTS-Buch', user: OWNER, role: 'owner', now });
   db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at) VALUES (?, ?, ?, ?)`)
     .run(BOOK_ID, 'de', 'CH', now);
   db.prepare(`INSERT INTO pages (page_id, book_id, page_name, position, updated_at, body_html)
@@ -63,10 +61,7 @@ test.before(async () => {
     if (fetchHandler && String(url).includes('/v1/audio/speech')) return fetchHandler(url, opts);
     return originalFetch(url, opts);
   };
-  const app = express();
-  app.use('/share', shareRouter);
-  await new Promise((res) => { server = app.listen(0, res); });
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  srv = await startApp({ mount: (app) => { app.use('/share', shareRouter); } });
 });
 
 // Audio-Cache, Wortmengen-Cache und Ratenlimit sind Prozess-Zustand — pro Test frisch.
@@ -78,16 +73,12 @@ test.beforeEach(() => {
 
 test.after(async () => {
   global.fetch = originalFetch;
-  if (server) await new Promise(r => server.close(r));
+  await srv.close();
 });
 
-function postTts(token, body) {
-  return originalFetch(`${baseUrl}/share/${token}/tts`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
-  });
-}
+// srv.api ruft das globale fetch: der Stub oben reicht alles ausser
+// /v1/audio/speech an das echte fetch durch.
+const postTts = (token, body) => srv.api('POST', `/share/${token}/tts`, body);
 
 test('disabled -> 404 tts_disabled', async () => {
   setTts({ enabled: false });
@@ -95,7 +86,7 @@ test('disabled -> 404 tts_disabled', async () => {
   fetchHandler = null;
   const r = await postTts(link.token, { text: 'Hallo.' });
   assert.equal(r.status, 404);
-  assert.equal((await r.json()).error, 'tts_disabled');
+  assert.equal(r.json.error, 'tts_disabled');
 });
 
 test('unbekannter Token -> 404', async () => {
@@ -109,7 +100,7 @@ test('leerer Text -> 400 tts_no_text', async () => {
   const link = sl.createShareLink({ kind: 'page', pageId: PAGE_ID, bookId: BOOK_ID, ownerEmail: OWNER });
   const r = await postTts(link.token, { text: '   ' });
   assert.equal(r.status, 400);
-  assert.equal((await r.json()).error, 'tts_no_text');
+  assert.equal(r.json.error, 'tts_no_text');
 });
 
 test('enabled + OK -> Audio durchgereicht, Voice aus Buch-Locale, Secret server-seitig', async () => {
@@ -126,8 +117,7 @@ test('enabled + OK -> Audio durchgereicht, Voice aus Buch-Locale, Secret server-
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'audio/mpeg');
   assert.equal(r.headers.get('cache-control'), 'no-store');
-  const buf = Buffer.from(await r.arrayBuffer());
-  assert.equal(buf.length, 4);
+  assert.equal(r.buf.length, 4);
   assert.equal(sawUrl, 'http://tts.lan:8880/v1/audio/speech');
   assert.equal(sawAuth, 'Bearer sk-secret-xyz'); // Key nur upstream, nie im Response
   assert.equal(sawBody.input, 'Hallo Welt.');
@@ -148,7 +138,7 @@ test('upstream 500 -> 502 tts_upstream', async () => {
   fetchHandler = async () => new Response('boom', { status: 500 });
   const r = await postTts(link.token, { text: 'Hallo.' });
   assert.equal(r.status, 502);
-  assert.equal((await r.json()).error, 'tts_upstream');
+  assert.equal(r.json.error, 'tts_upstream');
 });
 
 test('Text, der nicht aus dem geteilten Inhalt stammt -> 422, kein Upstream-Call', async () => {
@@ -158,7 +148,7 @@ test('Text, der nicht aus dem geteilten Inhalt stammt -> 422, kein Upstream-Call
   fetchHandler = async () => { called = true; return new Response(Buffer.from([1]), { status: 200 }); };
   const r = await postTts(link.token, { text: 'Kaufen Sie jetzt guenstige Uhren im Angebot.' });
   assert.equal(r.status, 422);
-  assert.equal((await r.json()).error, 'tts_text_not_shared');
+  assert.equal(r.json.error, 'tts_text_not_shared');
   assert.equal(called, false);
 });
 
@@ -175,12 +165,13 @@ test('Ratenlimit pro Token + IP -> 429 mit Retry-After', async () => {
   setTts({ enabled: true });
   const link = sl.createShareLink({ kind: 'page', pageId: PAGE_ID, bookId: BOOK_ID, ownerEmail: OWNER });
   const rl = require('../../lib/share-ratelimit');
-  // Kontingent bis auf den letzten Platz verbrauchen (gleiche IP wie der Test-Client).
-  const ipHash = rl.hashIp('::ffff:127.0.0.1');
+  // Kontingent bis auf den letzten Platz verbrauchen (gleiche IP wie der Test-Client;
+  // startApp lauscht nur auf IPv4 127.0.0.1, req.ip ist also nicht IPv6-gemappt).
+  const ipHash = rl.hashIp('127.0.0.1');
   for (let i = 0; i < rl.TTS_MAX_PER_WINDOW; i++) rl.checkTts(link.token, ipHash);
   fetchHandler = async () => new Response(Buffer.from([1]), { status: 200 });
   const r = await postTts(link.token, { text: 'Hallo.' });
   assert.equal(r.status, 429);
   assert.ok(Number(r.headers.get('retry-after')) > 0);
-  assert.equal((await r.json()).error, 'tts_rate_limited');
+  assert.equal(r.json.error, 'tts_rate_limited');
 });

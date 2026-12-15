@@ -170,7 +170,7 @@ test('list_scenes: Kapitel-/Seitenname per JOIN, Figurenfilter', () => {
 
 test('list_figures: Erwähnungssumme aus page_figure_mentions', () => {
   const r = call('list_figures');
-  assert.deepEqual(r.results.map(f => [f.fig_id, f.mentions]), [['fig_anna', 4], ['fig_bert', 1]]);
+  assert.deepEqual(r.results.map(f => [f[0], f[5]]), [['fig_anna', 4], ['fig_bert', 1]]);
 });
 
 test('list_revisions: chapter_id aus der Seite, chapter_name nur aus demselben Buch', () => {
@@ -253,10 +253,10 @@ test('listPageStilMetric lehnt eine Spalte ausserhalb STIL_METRIC_COLS ab', () =
 
 // ── Text ────────────────────────────────────────────────────────────────────
 
-test('get_chapter_text: Seiten eines Kapitels in Leserichtung, fremdes Kapitel abgewiesen', async () => {
+// Fremdes Kapitel → Fehler: book-chat-scope.test.js (alle Seiten-/Kapitel-Werkzeuge).
+test('get_chapter_text: Seiten eines Kapitels in Leserichtung', async () => {
   const r = await call('get_chapter_text', { chapter_id: 91012 });
   assert.deepEqual(r.pages.map(p => p.page_name), ['P-Eins-a', 'P-Eins-b']);
-  assert.match((await call('get_chapter_text', { chapter_id: 91021 })).error, /nicht im aktuellen Buch/);
 });
 
 test('get_pages / quote_passage (pattern): Kapitelname nur aus demselben Buch', async () => {

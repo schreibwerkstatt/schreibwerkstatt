@@ -12,45 +12,26 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const USER = 'autor@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
 const ANALYSE = { matchBy: 'name', onMissing: 'stale', preserveExistingCoords: true };
-let ctx, db, dbSchema, server, baseUrl, seq = 0;
+let ctx, db, dbSchema, srv, seq = 0;
 
 test.before(async () => {
   ctx = bootstrap();
   dbSchema = require('../../db/schema');
   db = dbSchema.db;
-  await new Promise((resolve) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: USER } }; next(); });
+  srv = await startApp({ user: USER, mount: (app) => {
     app.use('/locations', require('../../routes/locations'));
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  } });
 });
-test.after(() => { server?.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-function newBook() {
-  const bookId = 9600 + (++seq);
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(bookId, NOW, NOW);
-  grantAccess(bookId, USER, 'editor', USER);
-  return bookId;
-}
-
-async function api(method, path, body) {
-  const res = await fetch(baseUrl + path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
+const newBook = () => seedBook({ id: 9600 + (++seq), user: USER, now: NOW }).bookId;
 
 const row = (bookId, where, ...args) =>
   db.prepare(`SELECT * FROM locations WHERE book_id = ? AND ${where}`).get(bookId, ...args);
@@ -80,7 +61,7 @@ test('Vom Autor korrigierte Felder überleben die Analyse, Umbenennung matcht ü
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Burg Falkenstein', typ: 'gebaeude', beschreibung: 'KI-Text' }], USER, {}, {}, ANALYSE);
   const id = row(book, "loc_id = 'ort_1'").id;
 
-  const p = await api('PATCH', `/locations/${book}/ort_1`, { name: 'Die Feste', beschreibung: 'Meine Beschreibung', typ: 'region' });
+  const p = await srv.api('PATCH', `/locations/${book}/ort_1`, { name: 'Die Feste', beschreibung: 'Meine Beschreibung', typ: 'region' });
   assert.equal(p.status, 200);
 
   dbSchema.saveOrteToDb(book, [{ id: 'ort_3', name: 'Burg Falkenstein', typ: 'gebaeude', beschreibung: 'neuer KI-Text' }], USER, {}, {}, ANALYSE);
@@ -97,7 +78,7 @@ test('Vom Autor korrigierte Felder überleben die Analyse, Umbenennung matcht ü
 
 test('Selbst angelegter Ort wird nie stale und räumt den ort_N-Namespace', async () => {
   const book = newBook();
-  const c = await api('POST', `/locations/${book}`, { name: 'Café Mira', typ: 'gebaeude', land: 'CH' });
+  const c = await srv.api('POST', `/locations/${book}`, { name: 'Café Mira', typ: 'gebaeude', land: 'CH' });
   assert.equal(c.status, 200);
   assert.match(c.json.id, /^man_\d+$/);
 
@@ -132,39 +113,39 @@ test('Haeufigkeit je Kapitel kommt aus den Szenen (MAX, nie absenken)', () => {
 
 test('Hierarchie: Elternort setzen, GET liefert parent, Zyklus → 409', async () => {
   const book = newBook();
-  const stadt = (await api('POST', `/locations/${book}`, { name: 'Olten' })).json.id;
-  const hotel = (await api('POST', `/locations/${book}`, { name: 'Hotel Krone', parent: stadt })).json.id;
-  const zimmer = (await api('POST', `/locations/${book}`, { name: 'Zimmer 12', parent: hotel })).json.id;
+  const stadt = (await srv.api('POST', `/locations/${book}`, { name: 'Olten' })).json.id;
+  const hotel = (await srv.api('POST', `/locations/${book}`, { name: 'Hotel Krone', parent: stadt })).json.id;
+  const zimmer = (await srv.api('POST', `/locations/${book}`, { name: 'Zimmer 12', parent: hotel })).json.id;
 
-  const list = (await api('GET', `/locations/${book}`)).json.orte;
+  const list = (await srv.api('GET', `/locations/${book}`)).json.orte;
   assert.equal(list.find(o => o.id === zimmer).parent, hotel);
   assert.equal(list.find(o => o.id === stadt).parent, null);
 
-  const cyc = await api('PATCH', `/locations/${book}/${stadt}`, { parent: zimmer });
+  const cyc = await srv.api('PATCH', `/locations/${book}/${stadt}`, { parent: zimmer });
   assert.equal(cyc.status, 409);
   assert.equal(cyc.json.error_code, 'PARENT_CYCLE');
-  const self = await api('PATCH', `/locations/${book}/${hotel}`, { parent: hotel });
+  const self = await srv.api('PATCH', `/locations/${book}/${hotel}`, { parent: hotel });
   assert.equal(self.json.error_code, 'PARENT_CYCLE');
 
   // Elternort löschen → Kind fällt auf die Wurzel zurück (SET NULL).
-  assert.equal((await api('DELETE', `/locations/${book}/${hotel}`)).status, 200);
+  assert.equal((await srv.api('DELETE', `/locations/${book}/${hotel}`)).status, 200);
   assert.equal(row(book, 'loc_id = ?', zimmer).parent_id, null);
 });
 
 test('PATCH validiert: leerer Name, ungültiges Land, fremder Ort', async () => {
   const book = newBook();
-  const id = (await api('POST', `/locations/${book}`, { name: 'Bahnhof' })).json.id;
-  assert.equal((await api('PATCH', `/locations/${book}/${id}`, { name: '  ' })).json.error_code, 'NAME_REQUIRED');
-  assert.equal((await api('PATCH', `/locations/${book}/${id}`, { land: 'Schweiz' })).json.error_code, 'INVALID_LAND');
-  assert.equal((await api('PATCH', `/locations/${book}/nope`, { name: 'x' })).status, 404);
-  assert.equal((await api('POST', `/locations/${book}`, {})).json.error_code, 'NAME_REQUIRED');
+  const id = (await srv.api('POST', `/locations/${book}`, { name: 'Bahnhof' })).json.id;
+  assert.equal((await srv.api('PATCH', `/locations/${book}/${id}`, { name: '  ' })).json.error_code, 'NAME_REQUIRED');
+  assert.equal((await srv.api('PATCH', `/locations/${book}/${id}`, { land: 'Schweiz' })).json.error_code, 'INVALID_LAND');
+  assert.equal((await srv.api('PATCH', `/locations/${book}/nope`, { name: 'x' })).status, 404);
+  assert.equal((await srv.api('POST', `/locations/${book}`, {})).json.error_code, 'NAME_REQUIRED');
 });
 
 test('Umbenennen nullt den Geocode-Cache, Koordinaten bleiben', async () => {
   const book = newBook();
-  const id = (await api('POST', `/locations/${book}`, { name: 'Badi' })).json.id;
+  const id = (await srv.api('POST', `/locations/${book}`, { name: 'Badi' })).json.id;
   db.prepare("UPDATE locations SET lat = 1, lng = 2, geo_query = 'Olten' WHERE loc_id = ?").run(id);
-  await api('PATCH', `/locations/${book}/${id}`, { name: 'Badi Olten' });
+  await srv.api('PATCH', `/locations/${book}/${id}`, { name: 'Badi Olten' });
   const r = row(book, 'loc_id = ?', id);
   assert.equal(r.geo_query, null);
   assert.equal(r.lat, 1);
@@ -172,7 +153,7 @@ test('Umbenennen nullt den Geocode-Cache, Koordinaten bleiben', async () => {
 
 test('Ganzer Katalog lässt sich nicht mehr per PUT ersetzen', async () => {
   const book = newBook();
-  const r = await api('PUT', `/locations/${book}`, { orte: [] });
+  const r = await srv.api('PUT', `/locations/${book}`, { orte: [] });
   assert.equal(r.status, 404);
 });
 
@@ -187,14 +168,14 @@ test('Feld-Schutz: nur geänderte Felder; ein gesetzter Elternort schützt nur d
 
   // Elternort + unverändert mitgeschickte Felder → nur die Hierarchie ist geschützt
   // (die Analyse setzt Elternorte selbst, die Entscheidung des Autors gewinnt).
-  const p1 = await api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1', name: 'Hotel Krone', typ: 'gebaeude' });
+  const p1 = await srv.api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1', name: 'Hotel Krone', typ: 'gebaeude' });
   assert.equal(p1.json.changed, true);
   let r = row(book, "name = 'Hotel Krone'");
   assert.equal(r.manually_edited, 1);
   assert.deepEqual(JSON.parse(r.manual_fields), ['parent']);
 
   // Beschreibung geändert → sie kommt dazu.
-  await api('PATCH', `/locations/${book}/ort_2`, { beschreibung: 'Meine Krone' });
+  await srv.api('PATCH', `/locations/${book}/ort_2`, { beschreibung: 'Meine Krone' });
   r = row(book, 'id = ?', r.id);
   assert.deepEqual(JSON.parse(r.manual_fields), ['beschreibung', 'parent']);
   assert.equal(r.manually_edited, 1);
@@ -211,19 +192,19 @@ test('Feld-Schutz: nur geänderte Felder; ein gesetzter Elternort schützt nur d
   assert.ok(r.parent_id, 'Hierarchie bleibt');
 
   // Gleicher Wert erneut → nichts geändert.
-  const p3 = await api('PATCH', `/locations/${book}/${r.loc_id}`, { beschreibung: 'Meine Krone' });
+  const p3 = await srv.api('PATCH', `/locations/${book}/${r.loc_id}`, { beschreibung: 'Meine Krone' });
   assert.equal(p3.json.changed, false);
 });
 
 test('Analyse-Werte übernehmen: Schutz weg, Analysewert zurück; selbst angelegt → 409', async () => {
   const book = newBook();
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Burg', typ: 'gebaeude', beschreibung: 'KI-Text' }], USER, {}, {}, ANALYSE);
-  await api('PATCH', `/locations/${book}/ort_1`, { name: 'Die Feste', beschreibung: 'Meins' });
-  const list = (await api('GET', `/locations/${book}`)).json.orte;
+  await srv.api('PATCH', `/locations/${book}/ort_1`, { name: 'Die Feste', beschreibung: 'Meins' });
+  const list = (await srv.api('GET', `/locations/${book}`)).json.orte;
   assert.deepEqual(list[0].manual_fields, ['name', 'beschreibung']);
   assert.equal(list[0].analysis_known, true);
 
-  const res = await api('POST', `/locations/${book}/ort_1/restore-analysis`, {});
+  const res = await srv.api('POST', `/locations/${book}/ort_1/restore-analysis`, {});
   assert.equal(res.status, 200);
   assert.deepEqual(res.json.restored.sort(), ['beschreibung', 'name']);
   const r = row(book, "loc_id = 'ort_1'");
@@ -232,15 +213,15 @@ test('Analyse-Werte übernehmen: Schutz weg, Analysewert zurück; selbst angeleg
   assert.equal(r.manual_fields, null);
   assert.equal(r.manually_edited, 0);
 
-  const man = (await api('POST', `/locations/${book}`, { name: 'Café' })).json.id;
-  const no = await api('POST', `/locations/${book}/${man}/restore-analysis`, {});
+  const man = (await srv.api('POST', `/locations/${book}`, { name: 'Café' })).json.id;
+  const no = await srv.api('POST', `/locations/${book}/${man}/restore-analysis`, {});
   assert.equal(no.status, 409);
   assert.equal(no.json.error_code, 'NO_ANALYSIS');
 });
 
 test('Selbst angelegter Ort, den die Analyse findet: Flag weg, Stammdaten bleiben', async () => {
   const book = newBook();
-  const id = (await api('POST', `/locations/${book}`, { name: 'Café Mira', beschreibung: 'Meins' })).json.id;
+  const id = (await srv.api('POST', `/locations/${book}`, { name: 'Café Mira', beschreibung: 'Meins' })).json.id;
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Café Mira', beschreibung: 'KI' }], USER, {}, {}, ANALYSE);
   const r = row(book, "name = 'Café Mira'");
   assert.equal(r.loc_id, 'ort_1');
@@ -254,7 +235,7 @@ test('Selbst angelegter Ort, den die Analyse findet: Flag weg, Stammdaten bleibe
 
 test('Selbst angelegte Orte reihen sich hinter die Analyse-Orte', async () => {
   const book = newBook();
-  await api('POST', `/locations/${book}`, { name: 'Café' });
+  await srv.api('POST', `/locations/${book}`, { name: 'Café' });
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'A' }, { id: 'ort_2', name: 'B' }], USER, {}, {}, ANALYSE);
   const names = db.prepare('SELECT name FROM locations WHERE book_id = ? ORDER BY sort_order, id').all(book).map(r => r.name);
   assert.deepEqual(names, ['A', 'B', 'Café']);
@@ -267,11 +248,11 @@ test('Merge: verwaistes Ziel → 409; Quellname wird Alias, nächste Analyse leg
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Schulhaus Frohheim' }, { id: 'ort_9', name: 'Bahnhof' }], USER, {}, {}, ANALYSE);
   const stale = row(book, "name = 'Frohheimschule'");
   assert.equal(stale.stale, 1);
-  const bad = await api('POST', `/locations/${book}/merge`, { source: 'ort_1', target: stale.loc_id });
+  const bad = await srv.api('POST', `/locations/${book}/merge`, { source: 'ort_1', target: stale.loc_id });
   assert.equal(bad.status, 409);
   assert.equal(bad.json.error_code, 'TARGET_STALE');
 
-  const ok = await api('POST', `/locations/${book}/merge`, { source: stale.loc_id, target: 'ort_1' });
+  const ok = await srv.api('POST', `/locations/${book}/merge`, { source: stale.loc_id, target: 'ort_1' });
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.json.aliasesAdded, ['Frohheimschule']);
 
@@ -286,7 +267,7 @@ test('Merge: verwaistes Ziel → 409; Quellname wird Alias, nächste Analyse leg
 test('Kollaps-Zählung ignoriert nie gefundene, selbst angelegte Orte', async () => {
   const { countActiveLocations } = require('../../db/katalog-anker');
   const book = newBook();
-  for (const n of ['A', 'B', 'C']) await api('POST', `/locations/${book}`, { name: n });
+  for (const n of ['A', 'B', 'C']) await srv.api('POST', `/locations/${book}`, { name: n });
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Hafen' }, { id: 'ort_2', name: 'A' }], USER, {}, {}, ANALYSE);
   assert.equal(countActiveLocations(book, USER), 2, 'Hafen + der gefundene «A»');
 });
@@ -298,7 +279,7 @@ test('locationParentMap ist pro User: gleiche loc_id zweier Analysen kollidiert 
   db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(OTHER, 'Z');
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Olten' }, { id: 'ort_2', name: 'Krone' }], USER, {}, {}, ANALYSE);
   dbSchema.saveOrteToDb(book, [{ id: 'ort_1', name: 'Bern' }, { id: 'ort_2', name: 'Bär' }], OTHER, {}, {}, ANALYSE);
-  await api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1' });
+  await srv.api('PATCH', `/locations/${book}/ort_2`, { parent: 'ort_1' });
   assert.equal(locationParentMap(book, USER).get('ort_2'), 'ort_1');
   assert.equal(locationParentMap(book, OTHER).size, 0);
 });
@@ -362,8 +343,8 @@ test('Vom Autor gesetzter (oder entfernter) Elternort bleibt — Analyse schreib
   const mission = row(bookId, "name = 'Bahnhofsmission am Zoo'");
   // Autor: Mission direkt unter Berlin, Zoo ohne Elternort.
   const berlin = row(bookId, "name = 'Berlin'");
-  assert.equal((await api('PATCH', `/locations/${bookId}/${mission.loc_id}`, { parent: berlin.loc_id })).status, 200);
-  assert.equal((await api('PATCH', `/locations/${bookId}/${zoo.loc_id}`, { parent: null })).status, 200);
+  assert.equal((await srv.api('PATCH', `/locations/${bookId}/${mission.loc_id}`, { parent: berlin.loc_id })).status, 200);
+  assert.equal((await srv.api('PATCH', `/locations/${bookId}/${zoo.loc_id}`, { parent: null })).status, 200);
   assert.ok(JSON.parse(row(bookId, "name = 'Bahnhof Zoo'").manual_fields).includes('parent'));
 
   analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: 'ort_1' }, { locId: 'ort_3', parentLocId: 'ort_2' }]);
@@ -373,7 +354,7 @@ test('Vom Autor gesetzter (oder entfernter) Elternort bleibt — Analyse schreib
 
   // «Analyse-Werte übernehmen» für den Elternort: Schutz weg, Analysewert gesetzt.
   const z = row(bookId, "name = 'Bahnhof Zoo'");
-  assert.equal((await api('POST', `/locations/${bookId}/${z.loc_id}/restore-analysis`, { fields: ['parent'] })).status, 200);
+  assert.equal((await srv.api('POST', `/locations/${bookId}/${z.loc_id}/restore-analysis`, { fields: ['parent'] })).status, 200);
   assert.equal(parentName(bookId, 'Bahnhof Zoo'), 'Berlin');
   assert.ok(!JSON.parse(row(bookId, "name = 'Bahnhof Zoo'").manual_fields || '[]').includes('parent'));
 });
@@ -383,6 +364,6 @@ test('PATCH mit unverändertem Elternort schützt nichts', async () => {
   analyse(bookId, ORTE, [{ locId: 'ort_2', parentLocId: 'ort_1' }]);
   const zoo = row(bookId, "name = 'Bahnhof Zoo'");
   const berlin = row(bookId, "name = 'Berlin'");
-  assert.equal((await api('PATCH', `/locations/${bookId}/${zoo.loc_id}`, { parent: berlin.loc_id })).status, 200);
+  assert.equal((await srv.api('PATCH', `/locations/${bookId}/${zoo.loc_id}`, { parent: berlin.loc_id })).status, 200);
   assert.ok(!(row(bookId, "name = 'Bahnhof Zoo'").manual_fields || '').includes('parent'));
 });

@@ -16,6 +16,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap } = require('./_helpers/setup');
 const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
+const { seedWpBlog, registerJob, runJob, resetBlogTables } = require('./_helpers/blog-fixture');
 
 let ctx;
 let blogSync;
@@ -32,34 +33,16 @@ test.before(() => {
 });
 test.after(() => { ctx.cleanup(); });
 
-function seedBlogBook(bookId) {
-  const { db } = require('../../db/connection');
-  db.prepare(`
-    INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))
-    ON CONFLICT(book_id) DO UPDATE SET name=excluded.name
-  `).run(bookId, `Blog-Concurrency-${bookId}`);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-  blogs.upsertConnection({ bookId, baseUrl: 'https://wp.test', username: 'editor', password: 'pw', defaultStatus: 'draft' });
-  return blogs.getConnection(bookId);
-}
-
-function runningJob(type, bookId, userEmail) {
-  const jobId = `test-${type}-${Date.now()}-${Math.random()}`;
-  ctx.shared.jobs.set(jobId, { id: jobId, type, bookId: String(bookId), userEmail, status: 'running', progress: 0 });
-  return jobId;
-}
-
 test.beforeEach(() => {
   ctx.dbSeed.reset();
-  const { db } = require('../../db/connection');
-  db.prepare('DELETE FROM blog_page_links').run();
-  db.prepare('DELETE FROM blog_connections').run();
+  resetBlogTables();
   ctx.shared.jobs.clear();
 });
 
 test('Pull: lokaler Save zwischen Klassifizierung und Schreiben → Konflikt statt Überschreiben', async () => {
   const bookId = 9101;
-  const conn = seedBlogBook(bookId);
+  seedWpBlog(bookId);
+  const conn = blogs.getConnection(bookId);
   blogs.markInitialImportDone(conn.id);
   const page = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: 'Post', html: '<p>Alt.</p>' }, null);
   // Zuletzt gepullt „in der Zukunft" → keine lokale Änderung seither; WP ist neuer → 'update'.
@@ -87,9 +70,7 @@ test('Pull: lokaler Save zwischen Klassifizierung und Schreiben → Konflikt sta
     return origSave(id, body, c);
   };
   try {
-    const jobId = runningJob('blog-pull', bookId, null);
-    await blogSync.runBlogPullJob(jobId, bookId, null);
-    const job = ctx.shared.jobs.get(jobId);
+    const job = await runJob('blog-pull', bookId, (id) => blogSync.runBlogPullJob(id, bookId, null));
     assert.equal(job.status, 'done', JSON.stringify(job.error));
     assert.ok(guarded, 'Pull muss expected_updated_at mitschicken');
     assert.equal(job.result.conflicts, 1);
@@ -105,7 +86,8 @@ test('Pull: lokaler Save zwischen Klassifizierung und Schreiben → Konflikt sta
 
 test('Pull: ohne Zwischen-Save wird aktualisiert (Guard blockiert den Normalfall nicht)', async () => {
   const bookId = 9102;
-  const conn = seedBlogBook(bookId);
+  seedWpBlog(bookId);
+  const conn = blogs.getConnection(bookId);
   blogs.markInitialImportDone(conn.id);
   const page = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: 'Post', html: '<p>Alt.</p>' }, null);
   blogs.upsertLink({
@@ -120,9 +102,7 @@ test('Pull: ohne Zwischen-Save wird aktualisiert (Guard blockiert den Normalfall
     }],
   }));
   try {
-    const jobId = runningJob('blog-pull', bookId, null);
-    await blogSync.runBlogPullJob(jobId, bookId, null);
-    const job = ctx.shared.jobs.get(jobId);
+    const job = await runJob('blog-pull', bookId, (id) => blogSync.runBlogPullJob(id, bookId, null));
     assert.equal(job.status, 'done', JSON.stringify(job.error));
     assert.equal(job.result.updated, 1);
     assert.match((await contentStore.loadPage(page.id)).html, /WP-Stand/);
@@ -131,7 +111,8 @@ test('Pull: ohne Zwischen-Save wird aktualisiert (Guard blockiert den Normalfall
 
 test('createLinkedPageFromPost: verlorenes UNIQUE-Rennen → Seite wieder entfernt, null', async () => {
   const bookId = 9103;
-  const conn = seedBlogBook(bookId);
+  seedWpBlog(bookId);
+  const conn = blogs.getConnection(bookId);
   // Ein anderer Lauf hat den Post schon verlinkt …
   const other = await contentStore.createPage({ book_id: bookId, chapter_id: null, name: 'Erster', html: '<p>x</p>' }, null);
   blogs.upsertLink({ pageId: other.id, blogId: conn.id, wpPostId: 41, wpModifiedAt: '2026-04-01T00:00:00' });
@@ -157,13 +138,13 @@ test('createLinkedPageFromPost: verlorenes UNIQUE-Rennen → Seite wieder entfer
 });
 
 test('_activeBookSyncJob: Import/Pull pro Buch exklusiv, unabhängig vom User', () => {
-  runningJob('blog-pull', 9104, 'alice@x');
+  registerJob('blog-pull', 9104, { userEmail: 'alice@x' });
   assert.equal(blogSync._activeBookSyncJob(9104)?.userEmail, 'alice@x');
   assert.equal(blogSync._activeBookSyncJob(9105), null);
   // Push zählt nicht (eigene Dedup pro User).
-  runningJob('blog-push', 9105, 'bob@x');
+  registerJob('blog-push', 9105, { userEmail: 'bob@x' });
   assert.equal(blogSync._activeBookSyncJob(9105), null);
-  const done = runningJob('blog-import', 9106, 'bob@x');
+  const done = registerJob('blog-import', 9106, { userEmail: 'bob@x' });
   ctx.shared.jobs.get(done).status = 'done';
   assert.equal(blogSync._activeBookSyncJob(9106), null);
 });

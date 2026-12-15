@@ -1,30 +1,11 @@
 // Unit-Tests fuer lib/search.js Query-Parser +
-// HTML-Text-Normalisierung. Voller Index-Flow wird in der Integration getestet.
+// HTML-Text-Normalisierung. Voller Index-Flow (auch leere Allowlist): search-index.test.js.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { makeTmpDir } from './_helpers/tmp-dir.js';
+import { bootstrapSearchDb } from './_helpers/search-db.js';
 
-const require_ = createRequire(import.meta.url);
-
-function _bootstrap() {
-  const dir = makeTmpDir('search-query-');
-  process.env.DB_PATH = join(dir, 'test.db');
-  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
-  for (const key of Object.keys(require_.cache)) {
-    if (key.includes('/db/') || key.includes('/lib/')) delete require_.cache[key];
-  }
-  require_('../../db/connection');
-  require_('../../db/migrations').runMigrations();
-  return {
-    dir,
-    search: require_('../../lib/search'),
-    teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch (_e) {} },
-  };
-}
+const _bootstrap = () => bootstrapSearchDb('search-query-');
 
 test('buildMatchQuery: Single-Token sanitized + quoted', () => {
   const { search, teardown } = _bootstrap();
@@ -112,24 +93,14 @@ test('query: Empty-Input liefert leere Hits', () => {
   } finally { teardown(); }
 });
 
-test('query: book_id-Filter geht durch + Empty-allowedBookIds short-circuits', () => {
-  const { search, teardown } = _bootstrap();
-  try {
-    // Bei leerer Allowlist (kein Buch-Zugang) keine Treffer.
-    const r = search.query('hallo', { allowedBookIds: [] });
-    assert.deepEqual(r, { hits: [], fallback: false, more: false });
-  } finally { teardown(); }
-});
-
 // nav_id = ID, mit der die Oberflaeche einen Treffer oeffnet. Fuer Figuren und
 // Schauplaetze ist das NICHT der PK, den der Index fuehrt, sondern die TEXT-ID
 // (fig_id/loc_id) — nur die kennen die Katalog-Listen und der Deep-Link-Hash.
 // Ohne die Aufloesung oeffnet ein Klick auf einen Volltext-Treffer die Karte,
 // ohne dass die Zeile darin je aufgeht.
 test('attachNavIds: figure/location bekommen ihre TEXT-ID, der Rest den PK', () => {
-  const { search, teardown } = _bootstrap();
+  const { db, search, teardown } = _bootstrap();
   try {
-    const { db } = require_('../../db/connection');
     db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (7, 'Buch', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')").run();
     db.prepare("INSERT INTO figures (id, book_id, fig_id, name, updated_at) VALUES (11, 7, 'fig_abc', 'Gerold', '2026-01-01T00:00:00.000Z')").run();
     db.prepare("INSERT INTO locations (id, book_id, loc_id, name, updated_at) VALUES (22, 7, 'loc_xyz', 'Schloss', '2026-01-01T00:00:00.000Z')").run();
@@ -201,9 +172,8 @@ function _seed(db) {
 }
 
 test('query: Ausschluss, Prefix, Bindestrich-Teilwort, ß/ss gegen echten Index', () => {
-  const { search, teardown } = _bootstrap();
+  const { db, search, teardown } = _bootstrap();
   try {
-    const { db } = require_('../../db/connection');
     _seed(db);
     search.reindexAll();
     const ids = (q) => search.query(q, { bookId: 7, kinds: ['page'] }).hits.map(h => h.entity_id).sort();
@@ -217,9 +187,8 @@ test('query: Ausschluss, Prefix, Bindestrich-Teilwort, ß/ss gegen echten Index'
 });
 
 test('query: Daten pro User nur aus dem eigenen Bestand (Option user)', () => {
-  const { search, teardown } = _bootstrap();
+  const { db, search, teardown } = _bootstrap();
   try {
-    const { db } = require_('../../db/connection');
     _seed(db);
     search.reindexAll();
     const figs = (opts) => search.query('Anna', { bookId: 7, kinds: ['figure', 'page'], ...opts })
@@ -234,9 +203,8 @@ test('query: Daten pro User nur aus dem eigenen Bestand (Option user)', () => {
 });
 
 test('query: more-Flag, leere Folgeseite ohne Trigram-Fallback', () => {
-  const { search, teardown } = _bootstrap();
+  const { db, search, teardown } = _bootstrap();
   try {
-    const { db } = require_('../../db/connection');
     _seed(db);
     search.reindexAll();
     const first = search.query('Anna', { bookId: 7, kinds: ['page'], limit: 1 });
@@ -250,9 +218,8 @@ test('query: more-Flag, leere Folgeseite ohne Trigram-Fallback', () => {
 });
 
 test('upsert/remove per rowid: Aktualisieren ersetzt, Entfernen loescht genau die Zeile', () => {
-  const { search, teardown } = _bootstrap();
+  const { db, search, teardown } = _bootstrap();
   try {
-    const { db } = require_('../../db/connection');
     _seed(db);
     search.reindexAll();
     db.prepare("UPDATE pages SET body_html = '<p>Bruno allein.</p>' WHERE page_id = 2").run();

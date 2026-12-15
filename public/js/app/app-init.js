@@ -5,7 +5,7 @@
 import { fetchJson, configureTokenEstimate, configureAppTimezone, configureLocaleRegion, effectiveRegion, localeTag } from '../utils.js';
 import { pendingPrefs, flushPendingPrefs } from './pending-prefs.js';
 import { configurePrompts } from '../prompts.js';
-import { watchFilterScopes } from '../filter-persist.js';
+import { dropJumpFiltersOf, watchFilterScopes } from '../filter-persist.js';
 import { configureI18n, getSupportedLocales, setUnitTerm } from '../i18n.js';
 import { unitTermFor } from '../i18n-unit-term.js';
 import { setupSpellcheckDispatch } from '../cards/editor-spellcheck/dispatch.js';
@@ -422,6 +422,12 @@ export const appInitMethods = {
         email: () => this.$store.session.currentUser?.email,
         bookId: () => this.$store.nav.selectedBookId,
       });
+      // Katalog-Karte zu: Sprung-Filter zurücknehmen (filter-persist.js#markJumpFilter).
+      for (const spec of FILTER_SCOPES.filter(s => s.flag)) {
+        this.$watch(() => this[spec.flag], (visible) => {
+          if (!visible) dropJumpFiltersOf(spec.flag);
+        });
+      }
 
       this.$watch('entityPanelOpen', (val) => {
         try { localStorage.setItem('sw:entityPanelOpen', val ? '1' : '0'); } catch (_) {}

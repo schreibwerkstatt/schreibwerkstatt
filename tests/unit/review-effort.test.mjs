@@ -8,27 +8,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { makeTmpDir } from './_helpers/tmp-dir.js';
+import { freshTmpDb } from './_helpers/tmp-db.js';
 
 const require_ = createRequire(import.meta.url);
 
 function _bootstrap() {
-  const dir = makeTmpDir('review-effort-');
-  process.env.DB_PATH = join(dir, 'test.db');
-  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
-  for (const key of Object.keys(require_.cache)) {
-    if (key.includes('/db/') || key.includes('/lib/') || key.includes('/routes/')) delete require_.cache[key];
-  }
-  require_('../../db/connection');
-  require_('../../db/migrations').runMigrations();
+  const { teardown } = freshTmpDb('review-effort', { purge: ['db', 'lib', 'routes'] });
   return {
     appSettings: require_('../../lib/app-settings'),
     cfg: require_('../../lib/ai/config'),
     logCtx: require_('../../lib/log-context'),
     model: require_('../../routes/jobs/shared/model'),
-    teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },
+    teardown,
   };
 }
 

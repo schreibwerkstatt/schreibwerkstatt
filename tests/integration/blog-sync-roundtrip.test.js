@@ -13,6 +13,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap } = require('./_helpers/setup');
 const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
+const { seedWpBlog, runJob, resetBlogTables } = require('./_helpers/blog-fixture');
 
 let ctx;
 let blogSync;
@@ -31,31 +32,11 @@ test.after(() => { ctx.cleanup(); });
 
 test.beforeEach(() => {
   ctx.dbSeed.reset();
-  const { db } = require('../../db/connection');
-  db.prepare('DELETE FROM blog_page_links').run();
-  db.prepare('DELETE FROM blog_connections').run();
+  resetBlogTables();
 });
 
-function seedBlogBook(bookId) {
-  const { db } = require('../../db/connection');
-  db.prepare(`
-    INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))
-    ON CONFLICT(book_id) DO UPDATE SET name=excluded.name
-  `).run(bookId, `Blog-Test-${bookId}`);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-  blogs.upsertConnection({
-    bookId, baseUrl: 'https://wp.test', username: 'editor', password: 'pw', defaultStatus: 'draft',
-  });
-  return blogs.getConnection(bookId).id;
-}
-
 async function run(type, fn, bookId) {
-  const jobId = `test-${type}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const { jobs, runningJobs } = ctx.shared;
-  jobs.set(jobId, { id: jobId, type, bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-  runningJobs.set(jobId, { type, bookId });
-  await fn(jobId);
-  const job = jobs.get(jobId);
+  const job = await runJob(type, bookId, fn);
   assert.equal(job.status, 'done', JSON.stringify(job.error));
   return job.result;
 }
@@ -64,12 +45,7 @@ const push = (bookId, ids) => run('blog-push', id => blogSync.runBlogPushJob(id,
 // Push, bei dem kein Abschnitt durchgeht: der Job endet als Fehler (nicht als
 // «abgeschlossen»), job.error ist der i18n-Key des ersten Grunds.
 async function pushFailing(bookId, ids) {
-  const jobId = `test-blog-push-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const { jobs, runningJobs } = ctx.shared;
-  jobs.set(jobId, { id: jobId, type: 'blog-push', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-  runningJobs.set(jobId, { type: 'blog-push', bookId });
-  await blogSync.runBlogPushJob(jobId, bookId, null, ids);
-  const job = jobs.get(jobId);
+  const job = await runJob('blog-push', bookId, id => blogSync.runBlogPushJob(id, bookId, null, ids));
   assert.equal(job.status, 'error');
   return job;
 }
@@ -78,7 +54,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
 
 test('Push-Create → Edit in WordPress → Pull: Update statt Konflikt, Datums-Praefix bleibt', async () => {
   const bookId = 9101;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: 'Neuer Beitrag', html: '<p>Erste Fassung.</p>',
@@ -112,7 +88,7 @@ test('Push-Create → Edit in WordPress → Pull: Update statt Konflikt, Datums-
 
 test('Lokaler Edit → Push → Edit in WordPress → Pull: Update statt Konflikt', async () => {
   const bookId = 9102;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: '2026-01-01: Beitrag', html: '<p>alt</p>',
@@ -144,7 +120,7 @@ test('Lokaler Edit → Push → Edit in WordPress → Pull: Update statt Konflik
 
 test('Push-Pre-Check: ungesehene Aenderung in WordPress → Konflikt, WP bleibt unangetastet', async () => {
   const bookId = 9103;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: 'Beitrag', html: '<p>App-Stand</p>',
@@ -183,7 +159,7 @@ test('Push-Pre-Check: ungesehene Aenderung in WordPress → Konflikt, WP bleibt 
 
 test('Push-Sperre: Post mit Embed/dynamischem Block wird nicht ueberschrieben', async () => {
   const bookId = 9108;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: 'Video-Beitrag', html: '<p>Tippfehler korrigiert</p>',
@@ -214,7 +190,7 @@ test('Push-Sperre: Post mit Embed/dynamischem Block wird nicht ueberschrieben', 
 
 test('Initial-Import nach Abbruch: bereits verlinkte Posts werden uebersprungen', async () => {
   const bookId = 9104;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   const early = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: '2026-01-01: Eins', html: '<p>1</p>',
   }, null);
@@ -239,7 +215,7 @@ test('Initial-Import nach Abbruch: bereits verlinkte Posts werden uebersprungen'
 
 test('Import: Titel nur als `rendered` → Entities dekodiert im Seitennamen', async () => {
   const bookId = 9105;
-  seedBlogBook(bookId);
+  seedWpBlog(bookId);
   const wp = makeWpStub({
     posts: [{
       id: 61, title: { rendered: 'Kafka&#8217;s Briefe &amp; Tageb&uuml;cher &#8211; neu' },
@@ -257,7 +233,7 @@ test('Import: Titel nur als `rendered` → Entities dekodiert im Seitennamen', a
 
 test('Titel-Werkstatt: Titel/Lead/Teaser gehen raus und kommen beim Pull in die Werkstatt zurueck', async () => {
   const bookId = 9106;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: 'Arbeitstitel', html: '<p>Fliesstext.</p>',
@@ -306,7 +282,7 @@ test('Titel-Werkstatt: Titel/Lead/Teaser gehen raus und kommen beim Pull in die 
 
 test('Titel-Werkstatt komplett geleert → push-needed, Push traegt wieder den Seitennamen', async () => {
   const bookId = 9107;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: 'Arbeitstitel', html: '<p>Text.</p>',

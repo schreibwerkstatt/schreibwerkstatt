@@ -7,22 +7,9 @@
 // wird nur im nav-Store gesetzt, nicht in der DB (die Smoke-DB lebt über den Lauf).
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, setBuchtyp } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
-
-async function setBuchtyp(page, buchtyp) {
-  await page.evaluate(async (bt) => {
-    const bookId = window.Alpine.store('nav').selectedBookId;
-    const res = await fetch(`/booksettings/${bookId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language: 'de', region: 'CH', buchtyp: bt }),
-    });
-    if (!res.ok) throw new Error('booksettings PUT ' + res.status);
-    await window.__app.loadBooks();
-  }, buchtyp);
-}
 
 test.afterEach(async ({ page }) => {
   await setBuchtyp(page, 'roman').catch(() => {});

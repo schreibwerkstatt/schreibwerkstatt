@@ -20,28 +20,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PARTIALS_DIR, htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
 // Anerkannte Action-Icon-Button-Klassen in `.card-actions`. `btn-card-close` ist
 // die bewusste Schwester-Variante fuer Karten-Schliessen-Buttons (gleiche
 // Struktur, eigene Optik). Neue Variante hier ergaenzen statt Test aufweichen.
 const ALLOWED_CLASSES = ['icon-btn', 'btn-card-close'];
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
 
 // Balancierte `<div class="... card-actions ...">…</div>`-Regionen finden.
 function cardActionsRegions(src) {
@@ -100,14 +86,14 @@ function scan(file) {
     if (!/<svg\b[^>]*\baria-hidden="true"/.test(body)) probs.push('svg aria-hidden="true" fehlt');
 
     if (probs.length) {
-      const line = src.slice(0, start).split('\n').length;
+      const line = lineOf(src, start);
       violations.push(`${rel(file)}:${line}: ${probs.join(', ')}`);
     }
   }
   return { found, violations };
 }
 
-const FILES = [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
+const FILES = htmlFiles();
 
 test('card-actions icon buttons follow the notebook-pageview format', () => {
   const results = FILES.map(scan);

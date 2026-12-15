@@ -14,19 +14,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-
-function walk(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else if (entry.endsWith('.js')) out.push(full);
-  }
-  return out;
-}
+import { REPO_ROOT, walk } from './_helpers/scan.mjs';
 
 function codeLines(file) {
   return readFileSync(file, 'utf8').split('\n')
@@ -37,7 +27,7 @@ function codeLines(file) {
 function scan(dirs, re, { skip = new Set() } = {}) {
   const hits = [];
   for (const d of dirs) {
-    for (const file of walk(join(REPO_ROOT, d))) {
+    for (const file of walk(join(REPO_ROOT, d), '.js')) {
       const rel = relative(REPO_ROOT, file);
       for (const { text, line } of codeLines(file)) {
         if (!re.test(text)) continue;

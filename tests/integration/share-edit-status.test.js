@@ -6,7 +6,6 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const http = require('node:http');
 const path = require('node:path');
 
 const tmp = path.join('/tmp', `share-edit-status-${process.pid}-${Date.now()}.db`);
@@ -20,8 +19,9 @@ const sl = require('../../db/share-links');
 const redaktion = require('../../db/redaktion');
 const H = require('../../lib/share-helpers');
 
-const express = require('express');
 const shareRouter = require('../../routes/share');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const OWNER = 'autor@status.test';
 const BOOK_ID = 7301;
@@ -35,10 +35,8 @@ const PAGE_D = 7324; // Stufe der anderen Kette
 function seed() {
   const now = new Date().toISOString();
   if (!appUsers.getUser(OWNER)) appUsers.createUser({ email: OWNER, displayName: 'Autor' });
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
-    .run(BOOK_ID, 'Stand-Buch', now, now);
   // Share-Links leben nur, solange ihr Ersteller die Buchrolle hat (isExpired).
-  require('../../db/book-access').grantAccess(BOOK_ID, OWNER, 'owner', OWNER);
+  seedBook({ id: BOOK_ID, name: 'Stand-Buch', user: OWNER, role: 'owner', now });
   const ch = db.prepare(`INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, ?, ?)`);
   ch.run(CH_A, BOOK_ID, 'Kapitel Eins', 0, now);
   ch.run(CH_B, BOOK_ID, 'Kapitel Zwei', 1, now);
@@ -53,31 +51,20 @@ function seed() {
   redaktion.setPageStatus(PAGE_D, BOOK_ID, { status: 'gegengelesen' }); // Redaktions-Kette, Buch ist Roman
 }
 
-let server, baseUrl;
+let srv;
 test.before(async () => {
   seed();
-  const app = express();
-  app.use('/share', shareRouter);
-  await new Promise((res) => { server = app.listen(0, res); });
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
+  srv = await startApp({ mount: (app) => { app.use('/share', shareRouter); } });
 });
-test.after(() => { server?.close(); });
+test.after(() => srv.close());
 
-function get(pathname) {
-  return new Promise((resolve, reject) => {
-    http.get(baseUrl + pathname, { headers: { 'accept-language': 'de-CH' } }, (r) => {
-      let body = '';
-      r.on('data', (c) => (body += c));
-      r.on('end', () => resolve({ status: r.statusCode, body }));
-    }).on('error', reject);
-  });
-}
+const get = (pathname) => srv.api('GET', pathname, null, { headers: { 'accept-language': 'de-CH' } });
 
 const statusBlocks = (html) => html.match(/<p class="share-status[^"]*">[^<]*<\/p>/g) || [];
 
 test('Buch-Share: Stand je Abschnitt unter der Ueberschrift, nur Stufen der Buch-Kette', async () => {
   const link = sl.createShareLink({ kind: 'book', bookId: BOOK_ID, ownerEmail: OWNER });
-  const { status, body } = await get(`/share/${link.token}`);
+  const { status, text: body } = await get(`/share/${link.token}`);
   assert.equal(status, 200);
   const blocks = statusBlocks(body);
   assert.equal(blocks.length, 2, `genau A und C tragen einen Stand: ${blocks.join(' | ')}`);
@@ -93,7 +80,7 @@ test('Buch-Share: Stand je Abschnitt unter der Ueberschrift, nur Stufen der Buch
 
 test('Abschnitts-Share: Stand im Masthead, nicht im Text', async () => {
   const link = sl.createShareLink({ kind: 'page', pageId: PAGE_A, bookId: BOOK_ID, ownerEmail: OWNER });
-  const { body } = await get(`/share/${link.token}`);
+  const { text: body } = await get(`/share/${link.token}`);
   assert.match(body, /<span class="share-header__meta-item">Stand: überarbeitet<\/span>/);
   assert.equal(statusBlocks(body).length, 0);
 });

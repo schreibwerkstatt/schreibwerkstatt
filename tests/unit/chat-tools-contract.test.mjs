@@ -150,6 +150,36 @@ test('Werkzeugsatz je Chat: Anzahl und Grösse unter der Ratsche', () => {
   }
 });
 
+// ── Katalog-Listen blättern ──────────────────────────────────────────────────
+// Ein Katalog (Figuren, Szenen, Orte, Ereignisse, Fakten, Ideen, Recherche …) muss
+// GANZ erreichbar sein: kein festes Limit, sondern so viel, wie in den Deckel passt,
+// und `next_offset` für den Rest (chat-tools/shared.js#pagedList). Ausnahmen sind
+// Ranglisten und Listen, bei denen Vollständigkeit nicht die Frage ist — begründet,
+// und die Liste schrumpft nur (ein umgestelltes Werkzeug fliegt hier raus).
+const PAGING_EXEMPT = {
+  list_redundancies:     'Rangliste nach Ähnlichkeit: die besten Paare sind die Antwort.',
+  list_revisions:        'Verlauf EINES Abschnitts, neueste zuerst; ältere Stände über das Diff.',
+  list_werkstatt_drafts: 'Wenige Entwürfe; das Detail holt draft_id.',
+};
+// Eigene Blätter-Logik (Kapitel teilen sich in Folge-Einträge): tools-outline.js.
+const OWN_PAGING = new Set(['list_chapters']);
+const isCatalogList = (name) => name.startsWith('list_') || name === 'get_timeline';
+
+test('Katalog-Listen: offset im Schema, pagedList im Handler, kein festes limit', () => {
+  for (const t of CATALOG.filter(x => isCatalogList(x.name))) {
+    const props = t.input_schema.properties || {};
+    if (PAGING_EXEMPT[t.name]) {
+      assert.ok(!props.offset, `${t.name} blättert schon — aus PAGING_EXEMPT streichen`);
+      continue;
+    }
+    assert.ok(props.offset, `${t.name}: Katalog-Liste ohne offset — pagedList nutzen oder begründet in PAGING_EXEMPT`);
+    if (OWN_PAGING.has(t.name)) continue;
+    assert.ok(!props.limit, `${t.name}: festes limit neben offset — der Deckel bestimmt die Seite`);
+    assert.match(TOOLS[t.name].toString(), /pagedList\(/, `${t.name}: Handler blättert nicht über pagedList`);
+  }
+  for (const name of Object.keys(PAGING_EXEMPT)) assert.ok(NAMES.includes(name), `PAGING_EXEMPT: ${name} gibt es nicht mehr`);
+});
+
 // ── Querverweise ─────────────────────────────────────────────────────────────
 
 test('Katalog-Fliesstext nennt keine Werkzeuge — Querverweise nur über see', () => {

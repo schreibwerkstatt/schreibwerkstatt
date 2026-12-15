@@ -15,6 +15,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
 
 require('../../db/migrations').runMigrations();
 const { db } = require('../../db/connection');
+const { seedBook } = require('./_helpers/seed');
 const semanticChunks = require('../../db/semantic-chunks');
 const { saveFaktenToDb } = require('../../db/world-facts');
 const embed = require('../../lib/embed');
@@ -23,16 +24,8 @@ const MODEL = 'test-embed';
 const DIM = 3;
 const A = 'a@example.com';
 const B = 'b@example.com';
-const NOW = '2026-01-01T00:00:00.000Z';
-let seq = 0;
 
-function newBook() {
-  const bookId = 7000 + (++seq);
-  for (const u of [A, B]) db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(u, u);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(bookId, 'Buch ' + bookId, NOW, NOW, A);
-  return bookId;
-}
+const newBook = () => seedBook(db, { owner: A, users: [B] });
 function factIds(bookId, user) {
   return db.prepare('SELECT id FROM world_facts WHERE book_id = ? AND user_email IS ? ORDER BY sort_order').all(bookId, user).map(r => r.id);
 }

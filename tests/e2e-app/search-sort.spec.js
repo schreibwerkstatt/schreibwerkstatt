@@ -1,7 +1,7 @@
 // Suchkarte: Sortierung der Volltext-Treffer. Die Wahl in der Combobox schickt
 // `sort` (+ `locale` für den Titelvergleich) an GET /search, «Mehr laden» blättert
 // in derselben Ordnung weiter, «Relevanz» lässt den Parameter weg. Die Ordnung
-// selbst testet tests/integration/search-sort.test.js; hier nur die Verdrahtung
+// selbst testet tests/unit/search-sort.test.js; hier nur die Verdrahtung
 // in der echten Karte, darum mit abgefangenen /search-Antworten.
 
 const { test, expect } = require('@playwright/test');

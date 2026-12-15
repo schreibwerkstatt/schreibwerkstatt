@@ -7,31 +7,10 @@
 //    Fassungen, der Rest bleibt gemergt.
 
 const { test, expect } = require('@playwright/test');
-const { settleActivation } = require('./_helpers/book-editor');
+const { bootSeededBook } = require('./_helpers/app');
+const { card, data, settleActivation } = require('./_helpers/book-editor');
 
 test.describe.configure({ mode: 'serial' });
-
-const card = (page) => page.locator('.card--bookeditor');
-const data = (page, fn, arg) => page.evaluate(([src, a]) => {
-  // eslint-disable-next-line no-new-func
-  const f = new Function('d', 'a', `return (${src})(d, a);`);
-  return f(window.Alpine.$data(document.querySelector('.card--bookeditor')), a);
-}, [fn.toString(), arg]);
-
-async function openApp(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 },
-  );
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 },
-  );
-}
 
 const readPage = (page, id) => page.evaluate(
   async (pid) => (await fetch(`/content/pages/${pid}?__fresh=1`)).json(), id);
@@ -53,7 +32,7 @@ const remoteWrite = (page, id, edit) => page.evaluate(async ([pid, src]) => {
 // Laufs den Inhalt des ersten Abschnitts erwarten; afterEach räumt ihn ab.
 let createdPageId = null;
 async function seedAndOpen(page, tag) {
-  await openApp(page);
+  await bootSeededBook(page);
   const html = `<p>Eins ${tag}.</p><p>Zwei ${tag}.</p><p>Drei ${tag}.</p>`;
   const created = await page.evaluate(async ([h, name]) => {
     const r = await fetch('/content/pages', {

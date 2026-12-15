@@ -17,30 +17,14 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'integration-test-sec
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 const USER = 'sync@x.test';
-let ctx, server, baseUrl, contentStore, bookId, chapterId;
+let ctx, srv, contentStore, bookId, chapterId;
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: USER } }; next(); });
-    app.use('/content', require('../../routes/content'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function sync(params = '') {
-  const res = await fetch(`${baseUrl}/content/books/${bookId}/sync${params}`);
-  return { status: res.status, json: await res.json() };
-}
+const sync = (params = '') => srv.api('GET', `/content/books/${bookId}/sync${params}`);
 
 test.before(async () => {
   ctx = bootstrap();
@@ -54,11 +38,13 @@ test.before(async () => {
   require('../../db/book-access').grantAccess(bookId, USER, 'owner', USER);
   const chapter = await contentStore.createChapter({ book_id: bookId, name: 'K1' }, null);
   chapterId = chapter.id;
-  await startServer();
+  srv = await startApp({ user: USER, mount: (app) => {
+    app.use('/content', require('../../routes/content'));
+  } });
 });
 
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 

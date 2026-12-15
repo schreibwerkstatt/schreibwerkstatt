@@ -8,8 +8,8 @@
 // public/css/page/page-view.css + public/js/editor/notebook/format-marks.js.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
+const { EDIT_SEL, enterNotebookEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 
 const HTML =
   '<p>Klartext-Absatz</p>' +
@@ -21,26 +21,8 @@ const HTML =
     '<p><br></p>' +
   '</div>';
 
-async function bootAndEnterEditor(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 });
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 });
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForTimeout(300);
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 10000 });
-  await page.waitForTimeout(200);
-}
-
 test('Fix: leerer Absatz im Gedicht ist einzeilig, markiert + klickbar', async ({ page }) => {
-  await bootAndEnterEditor(page);
+  await enterNotebookEdit(page);
 
   await page.evaluate(({ sel, html }) => {
     const root = document.querySelector(sel);

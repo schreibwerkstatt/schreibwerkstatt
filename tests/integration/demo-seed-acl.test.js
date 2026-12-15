@@ -14,54 +14,20 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 let ctx;
-let server;
-let baseUrl;
-// Zusatzfelder am Session-User: `via`/`scopes` sind die zwei Felder, aus denen
-// deviceScopeGate seine Entscheidung zieht (lib/device-auth#tryDeviceAuth
-// fuellt sie im Betrieb).
-let sessionExtra = null;
+// srv.sessionExtra: Zusatzfelder am Session-User — `via`/`scopes` sind die zwei
+// Felder, aus denen deviceScopeGate seine Entscheidung zieht
+// (lib/device-auth#tryDeviceAuth fuellt sie im Betrieb).
+let srv;
 
 const DEMO = 'demo@x.test';
 let ownBookId = 0;
 let foreignBookId = 0;
 let FOREIGN_OWNER = '';
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const { deviceScopeGate } = require('../../lib/device-scopes');
-    const app = express();
-    app.use((req, _res, next) => {
-      req.session = { user: { email: DEMO, ...(sessionExtra || {}) } };
-      next();
-    });
-    app.use(deviceScopeGate);
-    app.use('/content', require('../../routes/content'));
-    app.use('/sources', require('../../routes/sources'));
-    app.use('/capture', require('../../routes/capture'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path, body) {
-  const opts = { method, headers: {} };
-  if (body !== undefined) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch(`${baseUrl}${path}`, opts);
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
 
 test.before(async () => {
   ctx = bootstrap();
@@ -75,22 +41,27 @@ test.before(async () => {
   ownBookId = (await demoBook.createDemoBook(DEMO)).bookId;
   foreignBookId = (await demoBook.createForeignDemoBook(DEMO)).bookId;
 
-  await startServer();
+  srv = await startApp({ user: DEMO, mount: (app) => {
+    app.use(require('../../lib/device-scopes').deviceScopeGate);
+    app.use('/content', require('../../routes/content'));
+    app.use('/sources', require('../../routes/sources'));
+    app.use('/capture', require('../../routes/capture'));
+  } });
 });
 
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
 test.beforeEach(() => {
   // Standardfall dieser Datei: die Browser-Erweiterung, also ein capture-Token.
   const { TOKEN_KINDS } = require('../../lib/device-scopes');
-  sessionExtra = { via: 'device_token', scopes: TOKEN_KINDS.capture, tokenId: 1 };
+  srv.sessionExtra = { via: 'device_token', scopes: TOKEN_KINDS.capture, tokenId: 1 };
 });
 
 test('GET /content/books: beide Buecher, mit Rolle und Besitzer', async () => {
-  const { status, json } = await api('GET', '/content/books');
+  const { status, json } = await srv.api('GET', '/content/books');
   assert.equal(status, 200);
 
   const own = json.find(b => b.id === ownBookId);
@@ -108,7 +79,7 @@ test('GET /content/books: beide Buecher, mit Rolle und Besitzer', async () => {
 });
 
 test('POST /capture ins eigene Buch: erfasst', async () => {
-  const { status, json } = await api('POST', '/capture', {
+  const { status, json } = await srv.api('POST', '/capture', {
     book_id: ownBookId,
     mode: 'research',
     url: 'https://example.com/artikel',
@@ -120,7 +91,7 @@ test('POST /capture ins eigene Buch: erfasst', async () => {
 });
 
 test('POST /capture ins Fremdbuch: 403 INSUFFICIENT_ROLE mit Begruendung', async () => {
-  const { status, json } = await api('POST', '/capture', {
+  const { status, json } = await srv.api('POST', '/capture', {
     book_id: foreignBookId,
     mode: 'research',
     url: 'https://example.com/artikel',
@@ -136,7 +107,7 @@ test('POST /capture ins Fremdbuch: 403 INSUFFICIENT_ROLE mit Begruendung', async
 test('POST /capture ins Fremdbuch schreibt nichts', async () => {
   const { db } = require('../../db/schema');
   const before = db.prepare('SELECT COUNT(*) AS n FROM research_items WHERE book_id = ?').get(foreignBookId).n;
-  await api('POST', '/capture', {
+  await srv.api('POST', '/capture', {
     book_id: foreignBookId, mode: 'both', url: 'https://example.com/x', title: 'Nope',
   });
   const after = db.prepare('SELECT COUNT(*) AS n FROM research_items WHERE book_id = ?').get(foreignBookId).n;
@@ -149,7 +120,7 @@ test('POST /capture ins Fremdbuch schreibt nichts', async () => {
 test('Fremdbuch bleibt lesbar: GET /sources reicht mit viewer', async () => {
   // Der Gegenbeweis zum 403 oben: dieselbe Rolle, aber ein Lesepfad, dem
   // `viewer` genuegt — das Buch ist nicht gesperrt, nur schreibgeschuetzt.
-  const { status, json } = await api('GET', `/sources?book_id=${foreignBookId}`);
+  const { status, json } = await srv.api('GET', `/sources?book_id=${foreignBookId}`);
   assert.equal(status, 200, JSON.stringify(json));
   assert.ok(Array.isArray(json));
 });
@@ -158,7 +129,7 @@ test('Buch-Detail ist fuer ein capture-Token nicht freigegeben (nur die Liste)',
   // GET /content/books/:id steht bewusst NICHT in READ_ALLOW — die Erweiterung
   // braucht die Buchwahl, nicht das Buch. Das Gate greift vor der ACL, die
   // Antwort ist darum DEVICE_SCOPE_FORBIDDEN und nicht die Buch-Rolle.
-  const own = await api('GET', `/content/books/${ownBookId}`);
+  const own = await srv.api('GET', `/content/books/${ownBookId}`);
   assert.equal(own.status, 403);
   assert.equal(own.json.error_code, 'DEVICE_SCOPE_FORBIDDEN');
 });

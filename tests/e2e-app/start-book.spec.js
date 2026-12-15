@@ -15,35 +15,13 @@
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
-const { bootApp, reboot } = require('./_helpers/app');
+const { bootApp, reboot, ensureSecondBook } = require('./_helpers/app');
 
 test.describe.configure({ mode: 'serial' });
 
 // Der Dev-Seed liefert nur ein Buch; „welches von beiden" braucht zwei.
 // Wird am Ende wieder geloescht, damit die geteilte smoke.db unveraendert bleibt.
 const TEMP_BOOK = 'zz-Startbuch-Testbuch';
-
-async function ensureSecondBook(page) {
-  const id = await page.evaluate(async (name) => {
-    const existing = window.Alpine.store('nav').books.find(b => b.name === name);
-    if (existing) return existing.id;
-    const r = await fetch('/content/books', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({ name }),
-    });
-    if (!r.ok) throw new Error('Buch anlegen fehlgeschlagen: HTTP ' + r.status);
-    return (await r.json()).id;
-  }, TEMP_BOOK);
-  await page.evaluate(() => window.__app.loadBooks({ fresh: true, skipPages: true }));
-  await page.waitForFunction(
-    (name) => (window.Alpine.store('nav').books || []).some(b => b.name === name),
-    TEMP_BOOK,
-    { timeout: 20000 },
-  );
-  return id;
-}
 
 // Stempel setzen wie die App es tut (`PUT /me/books/:id/opened`), in fester
 // Reihenfolge. Zwischen den Aufrufen liegt eine Server-Roundtrip-Latenz, und
@@ -90,7 +68,7 @@ test('Stamm-URL startet mit dem Buch des juengsten Server-Stempels', async ({ pa
   await bootApp(page);
   await settled(page);
   const seedId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  const tempId = await ensureSecondBook(page);
+  const tempId = await ensureSecondBook(page, TEMP_BOOK);
   expect(String(tempId)).not.toBe(String(seedId));
 
   // Zuletzt das Temp-Buch offen gehabt, lokaler Merker zeigt aufs Seed-Buch.
@@ -113,7 +91,7 @@ test('ein archiviertes Buch wird nicht zum Startbuch', async ({ page }) => {
   await bootApp(page);
   await settled(page);
   const seedId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  const tempId = await ensureSecondBook(page);
+  const tempId = await ensureSecondBook(page, TEMP_BOOK);
 
   // Juengster Stempel auf dem Temp-Buch — aber archiviert. Es ist aus der
   // eigenen Liste geraeumt (und aus der Buchwahl-Combobox), also darf die App

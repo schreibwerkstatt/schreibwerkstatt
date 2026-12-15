@@ -16,26 +16,13 @@
 //      für einen Beitrag mit verfehlter Form.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, setBuchtyp } = require('./_helpers/app');
+const { card } = require('./_helpers/book-editor');
 
-const card = (page) => page.locator('.card--bookeditor');
 const cardData = (page) => page.evaluate(() => {
   const d = window.Alpine.$data(document.querySelector('.card--bookeditor'));
   return { dirty: d.dirtyCount, active: d.activePageId };
 });
-
-async function setBuchtyp(page, buchtyp) {
-  await page.evaluate(async (bt) => {
-    const bookId = window.Alpine.store('nav').selectedBookId;
-    const res = await fetch(`/booksettings/${bookId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language: 'de', region: 'CH', buchtyp: bt }),
-    });
-    if (!res.ok) throw new Error('booksettings PUT ' + res.status);
-    await window.__app.loadBooks();
-  }, buchtyp);
-}
 
 const putHead = (page, pageId, body) => page.evaluate(async ([id, b]) => {
   const res = await fetch(`/headline/page/${id}`, {

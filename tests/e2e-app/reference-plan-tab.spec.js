@@ -14,18 +14,11 @@
 //   5. Nichts davon erzeugt einen unbehandelten Alpine-/Library-Fehler.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, postJson } = require('./_helpers/app');
 
 const REF = '#reference-card';
 const TITLE_A = 'Referenz-Plan Beat A';
 const TITLE_B = 'Referenz-Plan Beat B';
-
-async function postJson(page, url, body) {
-  return page.evaluate(async ({ u, b }) => {
-    const res = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    return res.json();
-  }, { u: url, b: body });
-}
 
 async function openPlanTab(page, pageIdx) {
   await page.evaluate(async (i) => {

@@ -2,11 +2,11 @@
 // Kapitels in Block 1 (kapitel-stabil), offene Ideen im übrigen Buch in Block 2
 // (nach Lage zum Abschnitt). Jeder Block hat einen Deckel aus dem Kontextfenster —
 // ein kleines lokales Modell bekommt weniger, und was fehlt, steht im Prompt.
+// Die Block-Platzierung prüft page-chat-blocks.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { buildChatSystemPrompt } = await import('../../public/js/prompts.js');
 const {
   buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines,
 } = await import('../../public/js/prompts/page-chat-kontext.js');
@@ -67,18 +67,6 @@ test('Buch-Ideen: nach Lage gruppiert, beim Kappen die nächstgelegenen', () => 
   assert.match(capped, /NUR \d+ von 4 Ideen/);
 });
 
-test('System-Prompt: Zeitstrahl/Kontinuität in Block 1, Buch-Ideen in Block 2', () => {
-  const blocks = buildChatSystemPrompt('A', 'Text', [], null, null, null, null, null, {
-    zeitstrahl: [ev(1)],
-    kontinuitaet: [{ schwere: 'mittel', beschreibung: 'Wochentag passt nicht' }],
-    buchIdeen: [{ content: 'Sarah im Möbelhaus', ort: 'Kapitel 6', lage: 'frueher', abstand: 1, index: 1 }],
-    kontextMaxChars: { zeitstrahl: 5000, kontinuitaet: 5000, ideen: 5000 },
-  });
-  assert.match(blocks[0].text, /ZEITSTRAHL DES BUCHS[\s\S]*KONTINUITÄTS-BEFUNDE/);
-  assert.ok(!blocks[0].text.includes('Sarah im Möbelhaus'));
-  assert.match(blocks[1].text, /OFFENE IDEEN IM ÜBRIGEN BUCH[\s\S]*Sarah im Möbelhaus/);
-});
-
 test('Deckel: Anteil am Budget mit Boden und Decke', () => {
   const klein = pageChatKontextCaps({ inputBudgetChars: 40000 });
   assert.equal(klein.zeitstrahl, 2000);
@@ -90,7 +78,7 @@ test('Deckel: Anteil am Budget mit Boden und Decke', () => {
   assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, nachbarn: 6000 });
 });
 
-test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen, in Block 2', () => {
+test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen', () => {
   const szenen = [
     { titel: 'Pizzaabend: Lilli beichtet die Nacht', ort: 'Kapitel 1', figuren: ['Lilli', 'Marie'], abstand: 9, index: 1 },
     { titel: 'Sarah im Möbelhaus', ort: 'Kapitel 6', figuren: ['Lilli', 'Sarah'], abstand: 3, index: 7 },
@@ -101,7 +89,4 @@ test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen, in Block 2', ()
   const capped = buildPageChatSzenenLines(szenen, { maxChars: 50 }).join('\n');
   assert.ok(capped.includes('Sarah im Möbelhaus') && !capped.includes('Pizzaabend'));
   assert.match(capped, /NUR 1 von 2 Szenen/);
-  const blocks = buildChatSystemPrompt('A', 'Text', [], null, null, null, null, null, { szenen, kontextMaxChars: { szenen: 5000 } });
-  assert.ok(!blocks[0].text.includes('FRÜHERE SZENEN'));
-  assert.match(blocks[1].text, /FRÜHERE SZENEN MIT FIGUREN DIESES ABSCHNITTS/);
 });

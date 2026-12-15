@@ -9,60 +9,35 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
+let srv;
 
 const ME = 'struktur@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
 let BOOK = 9700;
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: ME } }; next(); });
-    app.use('/content', require('../../routes/content'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path, body) {
-  const res = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
-
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
   db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(ME);
-  await startServer();
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/content', require('../../routes/content'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
 // Teil (L1) › Kapitel (L2) › Szene (L3), dazu ein zweites Top-Kapitel.
 function seed() {
-  const bookId = ++BOOK;
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
-    .run(bookId, 'Struktur', NOW, NOW);
-  require('../../db/book-access').grantAccess(bookId, ME, 'owner', ME);
+  const { bookId } = seedBook({ id: ++BOOK, name: 'Struktur', user: ME, role: 'owner', now: NOW });
   const ch = (name, parent) => db.prepare(`
     INSERT INTO chapters (book_id, chapter_name, position, parent_chapter_id, updated_at) VALUES (?, ?, 0, ?, ?)
   `).run(bookId, name, parent, NOW).lastInsertRowid;
@@ -89,17 +64,17 @@ function seed() {
 
 test('tree trägt order_updated_at, changes trägt dieselbe structure_at', async () => {
   const s = seed();
-  const tree = await api('GET', `/content/books/${s.bookId}/tree`);
+  const tree = await srv.api('GET', `/content/books/${s.bookId}/tree`);
   assert.equal(tree.status, 200);
   assert.match(tree.json.order_updated_at, /^\d{4}-\d\d-\d\dT/);
-  const ch = await api('GET', `/content/books/${s.bookId}/changes?since=${encodeURIComponent(NOW)}`);
+  const ch = await srv.api('GET', `/content/books/${s.bookId}/changes?since=${encodeURIComponent(NOW)}`);
   assert.equal(ch.status, 200);
   assert.equal(ch.json.structure_at, tree.json.order_updated_at);
 });
 
 test('PUT order: veralteter Stempel → 409 ORDER_CONFLICT, aktueller → 200', async () => {
   const s = seed();
-  const base = (await api('GET', `/content/books/${s.bookId}/tree`)).json.order_updated_at;
+  const base = (await srv.api('GET', `/content/books/${s.bookId}/tree`)).json.order_updated_at;
   const swapped = [
     { type: 'chapter', id: s.z, children: [{ type: 'page', id: s.pZ }] },
     { type: 'chapter', id: s.teil, children: [
@@ -109,26 +84,26 @@ test('PUT order: veralteter Stempel → 409 ORDER_CONFLICT, aktueller → 200', 
   ];
   // Fremde Änderung dazwischen: Umbenennen rückt die Strukturversion vor.
   db.prepare('UPDATE book_order SET updated_at = ? WHERE book_id = ?').run('2000-01-01T00:00:00.000Z', s.bookId);
-  const rn = await api('PUT', `/content/chapters/${s.z}`, { name: 'Zwei neu' });
+  const rn = await srv.api('PUT', `/content/chapters/${s.z}`, { name: 'Zwei neu' });
   assert.equal(rn.status, 200);
-  const stale = await api('PUT', `/content/books/${s.bookId}/order`, { order_json: swapped, expected_updated_at: base });
+  const stale = await srv.api('PUT', `/content/books/${s.bookId}/order`, { order_json: swapped, expected_updated_at: base });
   assert.equal(stale.status, 409);
   assert.equal(stale.json.error_code, 'ORDER_CONFLICT');
   assert.ok(stale.json.updated_at);
-  const ok = await api('PUT', `/content/books/${s.bookId}/order`, { order_json: swapped, expected_updated_at: stale.json.updated_at });
+  const ok = await srv.api('PUT', `/content/books/${s.bookId}/order`, { order_json: swapped, expected_updated_at: stale.json.updated_at });
   assert.equal(ok.status, 200);
   assert.equal(ok.json.tree[0].id, s.z);
   // Ohne Stempel bleibt der Weg offen (ältere Clients).
-  const legacy = await api('PUT', `/content/books/${s.bookId}/order`, { order_json: swapped });
+  const legacy = await srv.api('PUT', `/content/books/${s.bookId}/order`, { order_json: swapped });
   assert.equal(legacy.status, 200);
 });
 
 test('POST chapters: Elternkapitel auf Ebene 3 → 400 CHAPTER_MAX_DEPTH', async () => {
   const s = seed();
-  const deep = await api('POST', '/content/chapters', { book_id: s.bookId, name: 'Zu tief', parent_chapter_id: s.szene });
+  const deep = await srv.api('POST', '/content/chapters', { book_id: s.bookId, name: 'Zu tief', parent_chapter_id: s.szene });
   assert.equal(deep.status, 400);
   assert.equal(deep.json.error_code, 'CHAPTER_MAX_DEPTH');
-  const ok = await api('POST', '/content/chapters', { book_id: s.bookId, name: 'Szene 2', parent_chapter_id: s.kap });
+  const ok = await srv.api('POST', '/content/chapters', { book_id: s.bookId, name: 'Szene 2', parent_chapter_id: s.kap });
   assert.equal(ok.status, 200);
   const t = require('../../db/book-order').getOrder(s.bookId).tree;
   const kapNode = t[0].children.find(n => n.id === s.kap);
@@ -137,7 +112,7 @@ test('POST chapters: Elternkapitel auf Ebene 3 → 400 CHAPTER_MAX_DEPTH', async
 
 test('PUT chapters ohne Name/Ausschluss (nur position) → 400 EMPTY_BODY', async () => {
   const s = seed();
-  const r = await api('PUT', `/content/chapters/${s.z}`, { position: 0 });
+  const r = await srv.api('PUT', `/content/chapters/${s.z}`, { position: 0 });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'EMPTY_BODY');
 });

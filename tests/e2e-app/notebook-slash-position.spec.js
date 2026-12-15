@@ -15,20 +15,9 @@
 // still umdreht.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { enterNotebookEdit } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const GAP_TOL = 12;   // Abstand Menü↔Block: 4 px Soll + Sub-Pixel/Zeilenrundung
-
-async function enterNotebookEdit(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-  await page.waitForTimeout(300);
-}
 
 // Genug Absätze für echten Scroll + leerer Ziel-Absatz als Slash-Trigger.
 // `after` ist wichtig: nur mit Text UNTER dem Trigger lässt er sich überhaupt an

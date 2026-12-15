@@ -8,26 +8,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { handleEnterKey } from '../../public/js/utils/keys.js';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
+import { JS_DIR, PARTIALS_DIR, REPO_ROOT, lineOf, walk } from './_helpers/scan.mjs';
 
 // Alle Templates: index.html + jedes Partial, auch in Unterordnern.
 // Bewusst KEINE Ausnahmeliste ganzer Dateien: eine Datei-Ausnahme («wird
 // parallel umgebaut») liess genau die rohen Enter-Handler durch, die sie
 // decken sollte — und blieb stehen, als der Umbau kam. Ein Feld, das Enter
 // wirklich anders braucht, nimmt `$enter` mit einer eigenen Aktion.
-function walkHtml(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walkHtml(full, out);
-    else if (entry.endsWith('.html')) out.push(relative(REPO_ROOT, full));
-  }
-  return out;
-}
-const FILES = ['public/index.html', ...walkHtml(join(REPO_ROOT, 'public', 'partials'))];
+const FILES = ['public/index.html', ...walk(PARTIALS_DIR, { ext: '.html', rel: true })];
 
 const FIELD_RE = /<(input|textarea)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
 // keydown/keyup/keypress: auch ein Enter auf keyup sendet mitten in der Komposition.
@@ -40,7 +31,7 @@ export function findOffenders(files, read) {
     for (const m of src.matchAll(FIELD_RE)) {
       for (const e of m[2].matchAll(ENTER_RE)) {
         const mods = e[1].split('.').filter(Boolean);
-        const line = src.slice(0, m.index).split('\n').length;
+        const line = lineOf(src, m.index);
         if (!/^\s*\$enter\(\$event,/.test(e[2])) out.push(`${file}:${line} ohne $enter`);
         else if (mods.includes('prevent')) out.push(`${file}:${line} .prevent neben $enter`);
       }
@@ -121,18 +112,9 @@ const JS_ENTER_EXEMPT = {
 const IME_AWARE_RE = /isImeComposing|isComposing|handleEnterKey|handleFindBarKeydown|handleReplaceKeydown/;
 const RAW_ENTER_RE = /\.key\s*===?\s*['"]Enter['"]/;
 
-function walkJs(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walkJs(full, out);
-    else if (entry.endsWith('.js')) out.push(relative(REPO_ROOT, full));
-  }
-  return out;
-}
-
 test('JS-Handler mit rohem Enter-Vergleich prüfen die IME-Komposition', () => {
   const offenders = [];
-  for (const file of walkJs(join(REPO_ROOT, 'public', 'js'))) {
+  for (const file of walk(JS_DIR, { ext: '.js', rel: true })) {
     const src = read(file);
     if (!RAW_ENTER_RE.test(src) || IME_AWARE_RE.test(src)) continue;
     if (!JS_ENTER_EXEMPT[file]) offenders.push(file);

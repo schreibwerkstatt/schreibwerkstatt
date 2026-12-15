@@ -1,37 +1,28 @@
 'use strict';
 // ideen-Tabelle: CRUD + User-Isolation + Anker-CHECK (hoechstens page_id ODER
-// chapter_id; keins = Buch-Idee)
-// gegen frische In-Memory-DB. Wir replizieren das Migrations-DDL hier, damit
-// der Test ohne schreibwerkstatt.db läuft.
+// chapter_id; keins = Buch-Idee) gegen eine In-Memory-DB mit dem gesquashten
+// Produktionsschema — so prueft der Test die CHECKs und FKs, die wirklich gelten.
 //
-// Gegenstand sind hier die reinen Tabellen-Zusagen (Anker-CHECK, Stufen-CHECK,
-// Ownership im WHERE). Die Datenschicht darüber (db/ideen.js: Board-Abfrage,
-// Verknüpfungen, Rückwärts-Lesung) prüft tests/unit/ideen-db.test.js gegen das
-// ECHTE migrierte Schema — dort, wo FK-Kanten und Indexe mitwirken.
+// Gegenstand sind hier die reinen Tabellen-Zusagen (Anker-CHECK, Default-Stufe,
+// Ownership im WHERE). Dass der Stufen-CHECK genau die Server-Stufen nennt,
+// gated tests/unit/ideen-status.test.mjs. Die Datenschicht darueber
+// (db/ideen.js: Board-Abfrage, Verknuepfungen, Rueckwaerts-Lesung) prueft
+// tests/unit/ideen-db.test.js.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Database = require('better-sqlite3');
+const { memoryDbFromSquashed } = require('./_helpers/tmp-db');
 
+// Buch 1 mit Kapitel 5 und Abschnitt 10 — die IDs, auf die die Tests ankern.
 function freshDb() {
-  const db = new Database(':memory:');
-  db.pragma('foreign_keys = ON');
-  db.prepare(`
-    CREATE TABLE ideen (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      book_id     INTEGER NOT NULL,
-      page_id     INTEGER,
-      chapter_id  INTEGER,
-      user_email  TEXT NOT NULL,
-      content     TEXT NOT NULL,
-      status      TEXT NOT NULL DEFAULT 'offen'
-                    CHECK(status IN ('offen','in_arbeit','erledigt','verworfen')),
-      status_at   TEXT,
-      created_at  TEXT NOT NULL,
-      updated_at  TEXT NOT NULL,
-      CHECK (page_id IS NULL OR chapter_id IS NULL)
-    )
-  `).run();
+  const db = memoryDbFromSquashed();
+  const T = '2026-01-01T00:00:00.000Z';
+  for (const email of ['a@x.de', 'b@x.de', 'u@x.de']) {
+    db.prepare('INSERT INTO app_users (email) VALUES (?)').run(email);
+  }
+  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (1, ?, ?, ?)').run('Buch', T, T);
+  db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name) VALUES (5, 1, ?)').run('Kapitel');
+  db.prepare('INSERT INTO pages (page_id, book_id, chapter_id, page_name) VALUES (10, 1, 5, ?)').run('Abschnitt');
   return db;
 }
 
@@ -75,15 +66,6 @@ test('ideen: Default-Stufe ist `offen`', () => {
   const row = db.prepare('SELECT status, status_at FROM ideen WHERE id = ?').get(ins.lastInsertRowid);
   assert.equal(row.status, 'offen');
   assert.equal(row.status_at, null);
-});
-
-test('ideen: eine Stufe ausserhalb des CHECK kommt nicht in die Tabelle', () => {
-  const db = freshDb();
-  const now = new Date().toISOString();
-  assert.throws(() => {
-    db.prepare(`INSERT INTO ideen (book_id, page_id, user_email, content, status, created_at, updated_at)
-                VALUES (1, 10, 'u@x.de', 'X', 'quatsch', ?, ?)`).run(now, now);
-  }, /CHECK constraint failed/);
 });
 
 test('ideen: DELETE nur eigene Zeilen (Ownership-Pattern)', () => {

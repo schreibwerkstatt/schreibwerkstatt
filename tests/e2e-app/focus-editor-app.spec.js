@@ -761,3 +761,83 @@ test('Fokusmodus: Cmd/Ctrl+Z wird im Editor konsumiert (kein zweiter Stack)', as
     .not.toContain('TIPPSTRECKE');
   guard.assertClean('Fokus-Undo-Taste');
 });
+
+// --- Seitenflaeche neben der Spalte (Invariante 11a) ------------------------
+//
+// Gegenstueck zum Harness-Test „Klick in die Seitenflaeche …" gegen die echte
+// Spaltenbreite (`padding-inline`-Formel mit dem Shell-CSS), in Chromium und
+// Firefox. Geprueft wird das Ergebnis fuer den User: es GIBT eine Seitenflaeche,
+// sie gehoert zur Schreibflaeche, und der Klick landet am Rand derselben Zeile.
+// Mutationsgeprueft (2026-12-15): Spalte per `max-width: 60ch` + `margin-inline:
+// auto` statt Padding zentriert → rot. NICHT empfindlich fuer den Handler
+// listeners.js#onGutterMousedown: Chromium und Gecko setzen den Caret beim Klick
+// ins Padding hier von sich aus an den Zeilenrand (mit ausgehaengtem Handler in
+// beiden Engines gruen, auch der Harness-Test) — den Handler-Pfad deckt der
+// Kopf-Puffer-Test in focus-geometry-app.spec.js.
+async function gutterGeometry(page) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const box = el.getBoundingClientRect();
+    const overlay = document.querySelector('.focus-editor').getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    for (const p of el.querySelectorAll('p')) {
+      const rng = document.createRange();
+      rng.selectNodeContents(p);
+      const rects = [...rng.getClientRects()].filter(r => r.height > 0);
+      if (new Set(rects.map(r => Math.round(r.top))).size < 2) continue;
+      const line = rects[0];
+      if (line.top < box.top + 80) continue;
+      if (line.bottom > box.top + box.height - 80) continue;
+      return {
+        contentLeft: box.left + parseFloat(cs.paddingLeft),
+        contentRight: box.right - parseFloat(cs.paddingRight),
+        // Bezug ist das Overlay (Bildschirmbreite), nicht die Box: eine auf 60ch
+        // geschrumpfte Box haette ihre „Seitenflaeche" sonst immer bei sich.
+        gutterLeftX: overlay.left + 8,
+        gutterRightX: overlay.right - 8,
+        line: { top: line.top, bottom: line.bottom, left: line.left, right: line.right },
+      };
+    }
+    return null;
+  }, FOCUS);
+}
+
+test('Klick in die Seitenflaeche landet am Anfang bzw. Ende derselben Zeile', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await enterFocus(page);
+  await seedParagraphs(page, 30);
+  // Mitte der Seite, damit die Zeile weder im Kopf- noch im Tail-Puffer liegt.
+  await page.evaluate((sel) => { const el = document.querySelector(sel); el.scrollTop = el.scrollHeight / 2; }, FOCUS);
+  await page.waitForTimeout(250);
+  const geo = await gutterGeometry(page);
+  expect(geo, 'keine voll sichtbare, mehrzeilige Absatzzeile').not.toBeNull();
+  // Ohne Seitenflaeche neben der Spalte testet der Rest nichts.
+  expect(geo.gutterLeftX).toBeLessThan(geo.contentLeft - 4);
+  expect(geo.gutterRightX).toBeGreaterThan(geo.contentRight + 4);
+  const midY = (geo.line.top + geo.line.bottom) / 2;
+  const caret = () => page.evaluate((sel) => {
+    const s = getSelection();
+    if (!s || !s.rangeCount) return null;
+    const r = s.getRangeAt(0);
+    const rect = r.getClientRects()[0] || r.getBoundingClientRect();
+    return { inEditor: document.querySelector(sel).contains(r.startContainer), collapsed: r.collapsed, offset: r.startOffset, top: rect.top, bottom: rect.bottom, left: rect.left };
+  }, FOCUS);
+
+  await page.mouse.click(geo.gutterLeftX, midY);
+  const left = await caret();
+  expect(left.inEditor).toBe(true);
+  expect(left.collapsed).toBe(true);
+  expect(left.offset, 'links: Caret nicht am Zeilenanfang').toBe(0);
+  expect(left.top, `links: andere Zeile (${Math.round(left.top)} gegen ${Math.round(geo.line.top)})`).toBeGreaterThan(geo.line.top - 2);
+  expect(left.bottom, 'links: andere Zeile').toBeLessThan(geo.line.bottom + 2);
+
+  await page.mouse.click(geo.gutterRightX, midY);
+  const right = await caret();
+  expect(right.inEditor).toBe(true);
+  expect(right.collapsed).toBe(true);
+  expect(right.offset).toBeGreaterThan(10);
+  expect(right.top, `rechts: andere Zeile (${Math.round(right.top)} gegen ${Math.round(geo.line.top)})`).toBeGreaterThan(geo.line.top - 2);
+  expect(right.bottom, 'rechts: andere Zeile').toBeLessThan(geo.line.bottom + 2);
+  expect(right.left, 'rechts: nicht am Zeilenende').toBeGreaterThan(geo.line.right - 40);
+  guard.assertClean('Seitenflaeche Klick');
+});

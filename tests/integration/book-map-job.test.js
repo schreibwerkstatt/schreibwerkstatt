@@ -41,11 +41,8 @@ test.before(() => {
   appSettings.set('embed.model', MODEL);
   appSettings.set('embed.dim', DIM);
 
-  const { grantAccess } = require('../../db/book-access');
   for (const u of [ME, OTHER]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(u);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(BOOK, 'Buch', NOW, NOW, ME);
-  grantAccess(BOOK, ME, 'owner', ME);
+  ctx.dbSeed.seedBook({ id: BOOK, name: 'Buch', user: ME, role: 'owner', owner: ME, now: NOW });
   const insChap = db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, ?, ?)');
   insChap.run(95011, BOOK, 'K1', 0, NOW);
   insChap.run(95012, BOOK, 'K2', 1, NOW);

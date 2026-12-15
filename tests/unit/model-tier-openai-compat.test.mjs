@@ -11,21 +11,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { makeTmpDir } from './_helpers/tmp-dir.js';
+import { freshTmpDb } from './_helpers/tmp-db.js';
 
 const require_ = createRequire(import.meta.url);
 
 function _bootstrap() {
-  const dir = makeTmpDir('model-tier-oc-');
-  process.env.DB_PATH = join(dir, 'test.db');
-  process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
-  for (const key of Object.keys(require_.cache)) {
-    if (key.includes('/db/') || key.includes('/lib/') || key.includes('/routes/')) delete require_.cache[key];
-  }
-  require_('../../db/connection');
-  require_('../../db/migrations').runMigrations();
+  const { teardown } = freshTmpDb('model-tier-oc', { purge: ['db', 'lib', 'routes'] });
   const appSettings = require_('../../lib/app-settings');
   const set = (k, v) => appSettings.set(k, v, { updatedBy: 'test' });
   set('ai.openai-compat.model', 'qwen-alltag');
@@ -40,7 +31,7 @@ function _bootstrap() {
     model: require_('../../routes/jobs/shared/model'),
     profiles: require_('../../db/ai-profiles'),
     users: require_('../../db/app-users'),
-    teardown: () => { try { rmSync(dir, { recursive: true, force: true }); } catch {} },
+    teardown,
   };
 }
 
@@ -70,8 +61,6 @@ test('Vorbelegung: Komplett-Familie auf «max» ohne Thinking, Chats und Lektora
       assert.equal(env.config.openaiCompatThink(), true, 'globales Thinking');
       assert.equal(env.logCtx.getContext().aiJob, undefined, 'stark bindet keinen Bag');
     });
-    // Claude behält seine eigene Vorbelegung (Komplett stark).
-    assert.equal(env.tier.jobTier('komplett-analyse', 'claude'), 'strong');
   } finally { env.teardown(); }
 });
 
@@ -114,13 +103,19 @@ test('Globales Denkbudget gilt für starke Jobs, nur mit Thinking', () => {
   } finally { env.teardown(); }
 });
 
-test('Ein Claude-Job bekommt nie eine openai-compat-Stufe und umgekehrt', () => {
+// Einziger Ort für die Provider-Trennung der Stufen (Claude-Seite: model-tier.test.mjs).
+test('Ein Claude-Job bekommt nie eine openai-compat-Stufe und umgekehrt; Ollama hat keine Stufen', () => {
   const env = _bootstrap();
   try {
     env.set('ai.openai-compat.model.tier.max', 'qwen-gross');
     env.logCtx.runWithContext({ job: 'komplett-analyse' }, () => {
       env.tier.bindJobTier('komplett-analyse', 'claude');
       assert.equal(env.config.jobOverride('openai-compat', 'model'), undefined);
+    });
+    // Claude-Stufe (rueckblick = standard) für einen openai-compat-Lauf: kein Bag.
+    env.logCtx.runWithContext({ job: 'rueckblick' }, () => {
+      assert.equal(env.tier.bindJobTier('rueckblick', 'openai-compat'), false);
+      assert.equal(env.logCtx.getContext().aiJob, undefined);
     });
     assert.equal(env.tier.jobTierSpec('komplett-analyse', 'ollama'), null);
   } finally { env.teardown(); }

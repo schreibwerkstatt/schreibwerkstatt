@@ -14,9 +14,10 @@
 
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walk } from './_helpers/scan.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const PUBLIC = join(ROOT, 'public');
@@ -24,17 +25,6 @@ const PUBLIC = join(ROOT, 'public');
 // CSS custom-property names may contain letters, digits, hyphens AND underscores
 // (e.g. --card-accent-event-extern_politisch). Underscore in the class is load-bearing.
 const NAME = '--[a-zA-Z0-9_-]+';
-
-function walk(dir, exts) {
-  const out = [];
-  for (const entry of readdirSync(dir)) {
-    const p = join(dir, entry);
-    const s = statSync(p);
-    if (s.isDirectory()) out.push(...walk(p, exts));
-    else if (exts.some((e) => p.endsWith(e))) out.push(p);
-  }
-  return out;
-}
 
 // Tokens set at runtime live in JS/HTML, never in CSS — collect every literal
 // `--x` token that appears there so component-local vars don't read as undefined.

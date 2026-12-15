@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap } = require('./_helpers/setup');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const USER = 'autor@test.dev';
@@ -30,8 +31,7 @@ test.before(() => {
   ({ createJob, jobs } = require('../../routes/jobs/shared'));
   realCall = ai.callAIWithTools; realSearch = searxng.search; realScrape = urlScrape.scrapeUrl;
 
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Gotthard', ?, ?)").run(BOOK, NOW, NOW);
-  require('../../db/book-access').grantAccess(BOOK, USER, 'owner', USER);
+  seedBook({ id: BOOK, name: 'Gotthard', user: USER, role: 'owner', now: NOW });
 });
 test.after(() => {
   ai.callAIWithTools = realCall; searxng.search = realSearch; urlScrape.scrapeUrl = realScrape;

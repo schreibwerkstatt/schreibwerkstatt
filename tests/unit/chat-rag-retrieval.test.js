@@ -142,6 +142,8 @@ test('preContextPassages: Seiten nach dem Indexlauf geändert → indexIncomplet
   assert.deepEqual(pre.hits, []);
   assert.equal(pre.indexIncomplete, true);
   assert.equal(pre.stalePages, 3);
+  assert.deepEqual(pre.stalePageRefs.map(r => r.name), ['Seite 92011', 'Seite 92012', 'Seite 92013']);
+  assert.equal(pre.stalePageRefs[0].id, 92011);
   const f = indexIncompleteFields({ ready: true, incomplete: true, changedPageIds: [1, 2] });
   assert.equal(f.index_incomplete, true);
   assert.match(f.index_hint, /2 Abschnitt/);

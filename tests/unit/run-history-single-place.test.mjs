@@ -18,11 +18,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CSS_DIR, JS_DIR, REPO_ROOT, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (p) => relative(REPO_ROOT, p);
 const ROW = 'public/partials/run-history-row.html';
 const CORE = 'public/js/run-history.js';
 
@@ -38,21 +37,7 @@ const ALLOW = {
     '«Weitere laden»-Zeile am Ende der Revisionsliste, keine Lauf-Zeile.',
 };
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'vendor' || entry === 'node_modules') continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const partials = [
-  ...walk(join(REPO_ROOT, 'public', 'partials'), '.html'),
-  join(REPO_ROOT, 'public', 'index.html'),
-];
-const lineOf = (src, idx) => src.slice(0, idx).split('\n').length;
+const partials = htmlFiles();
 
 test('history-item-Zeile nur im Fragment run-history-row', () => {
   const bad = [];
@@ -74,7 +59,7 @@ test('Allowlist ist aktuell (jede Ausnahme baut noch eine history-item-Zeile)', 
 
 test('keine lokale formatRunDate-Implementierung', () => {
   const bad = [];
-  for (const f of walk(join(REPO_ROOT, 'public', 'js'), '.js')) {
+  for (const f of walk(JS_DIR, '.js')) {
     if (rel(f) === CORE) continue;
     const src = readFileSync(f, 'utf8');
     for (const m of src.matchAll(/(?:^\s*(?:async\s+)?formatRunDate\s*\([^)]*\)\s*\{|function\s+formatRunDate\b|formatRunDate\s*[:=]\s*(?:function|\())/gm)) {
@@ -105,7 +90,7 @@ test('Fragment traegt offen-Zustand, Chevron und Loeschen in der Zeile', () => {
 
 test('kein Loeschknopf im aufgeklappten Detail (btn-delete-history)', () => {
   const bad = [];
-  const files = [...partials, ...walk(join(REPO_ROOT, 'public', 'js'), '.js'), ...walk(join(REPO_ROOT, 'public', 'css'), '.css')];
+  const files = [...partials, ...walk(JS_DIR, '.js'), ...walk(CSS_DIR, '.css')];
   for (const f of files) {
     const src = readFileSync(f, 'utf8');
     if (src.includes('btn-delete-history')) bad.push(rel(f));

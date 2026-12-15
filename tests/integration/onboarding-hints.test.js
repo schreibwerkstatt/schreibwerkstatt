@@ -5,43 +5,33 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const A = 'hints-a@test.dev';
 const B = 'hints-b@test.dev';
 
-let ctx; let server; let baseUrl;
+let ctx; let srv;
 
 test.before(async () => {
   ctx = bootstrap();
   const appUsers = require('../../db/app-users');
   for (const email of [A, B]) if (!appUsers.getUser(email)) appUsers.createUser({ email });
-  const router = require('../../routes/usersettings');
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/me', router);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: A, mount: (app) => {
+    app.use('/me', require('../../routes/usersettings'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-async function call(method, body, user = A) {
-  const res = await fetch(`${baseUrl}/me/onboarding`, {
-    method,
-    headers: { 'Content-Type': 'application/json', 'x-test-user': user },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: res.status, body: await res.json() };
-}
+const call = (method, body, user = A) => srv.api(method, '/me/onboarding', body, { as: user });
 
 test('ohne weggeklickte Tipps: leere Liste', async () => {
   const r = await call('GET');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.state.hints, []);
+  assert.deepEqual(r.json.state.hints, []);
 });
 
 test('Tipp wegklicken: persistiert, idempotent, andere Felder bleiben', async () => {
@@ -51,13 +41,13 @@ test('Tipp wegklicken: persistiert, idempotent, andere Felder bleiben', async ()
   r = await call('PATCH', { dismissHint: 'overview.bookChat.42' });
   r = await call('PATCH', { dismissHint: 'ideenBoard.erledigtCheck' });
   const g = await call('GET');
-  assert.deepEqual(g.body.state.hints, ['overview.bookChat.42', 'ideenBoard.erledigtCheck']);
-  assert.equal(g.body.state.welcomeDismissed, true);
+  assert.deepEqual(g.json.state.hints, ['overview.bookChat.42', 'ideenBoard.erledigtCheck']);
+  assert.equal(g.json.state.welcomeDismissed, true);
 });
 
 test('Tipps sind pro User', async () => {
   const r = await call('GET', null, B);
-  assert.deepEqual(r.body.state.hints, []);
+  assert.deepEqual(r.json.state.hints, []);
 });
 
 test('ungültiger Key → 400, nichts gespeichert', async () => {
@@ -66,7 +56,7 @@ test('ungültiger Key → 400, nichts gespeichert', async () => {
     assert.equal(r.status, 400, String(bad));
   }
   const g = await call('GET', null, B);
-  assert.deepEqual(g.body.state.hints, []);
+  assert.deepEqual(g.json.state.hints, []);
 });
 
 // Etappe «Ersten Abschnitt lektorieren»: erledigt, sobald der User einen
@@ -76,17 +66,15 @@ test('ungültiger Key → 400, nichts gespeichert', async () => {
 test('Schritt lektorat folgt page_checks des Users, nicht fremden Läufen', async () => {
   const { db } = require('../../db/connection');
   let r = await call('GET', null, B);
-  assert.equal(r.body.steps.lektorat, false);
-  assert.equal('analysis' in r.body.steps, false);
+  assert.equal(r.json.steps.lektorat, false);
+  assert.equal('analysis' in r.json.steps, false);
   const now = new Date().toISOString();
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(7101, 'Onboarding-Buch', now, now, A);
-  db.prepare('INSERT INTO pages (page_id, book_id, page_name, updated_at) VALUES (?, ?, ?, ?)')
-    .run(7201, 7101, 'Abschnitt 1', now);
+  const { bookId, pageId } = seedBook({ id: 7101, name: 'Onboarding-Buch', user: null, owner: A,
+    page: true, pageName: 'Abschnitt 1', now });
   db.prepare(`INSERT INTO page_checks (page_id, book_id, checked_at, error_count, errors_json, user_email)
-              VALUES (?, ?, ?, 0, '[]', ?)`).run(7201, 7101, now, A);
+              VALUES (?, ?, ?, 0, '[]', ?)`).run(pageId, bookId, now, A);
   r = await call('GET', null, B);
-  assert.equal(r.body.steps.lektorat, false, 'Lauf eines anderen Users zählt nicht');
+  assert.equal(r.json.steps.lektorat, false, 'Lauf eines anderen Users zählt nicht');
   r = await call('GET', null, A);
-  assert.equal(r.body.steps.lektorat, true);
+  assert.equal(r.json.steps.lektorat, true);
 });

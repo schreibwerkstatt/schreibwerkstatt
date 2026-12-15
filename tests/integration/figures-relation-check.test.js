@@ -7,9 +7,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const ME = 'relcheck-autor@test.dev';
@@ -18,21 +19,14 @@ const BOOK = 9511;
 const NOW = '2026-01-01T00:00:00.000Z';
 const VATER = 'Ein distanzierter, lesender Vater, der ihm bei der Stellensuche hilft.';
 
-let server; let baseUrl;
-
-async function call(path, user = ME) {
-  const r = await fetch(baseUrl + path, { headers: { 'x-test-user': user } });
-  return { status: r.status, body: await r.json().catch(() => null) };
-}
+let srv;
 
 test.before(async () => {
   bootstrap();
   const { db } = require('../../db/schema');
   const { grantAccess } = require('../../db/book-access');
   for (const u of [ME, VIEWER]) db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(u);
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(BOOK, 'Buch', NOW, NOW, ME);
-  grantAccess(BOOK, ME, 'owner', ME);
+  seedBook({ id: BOOK, name: 'Buch', user: ME, role: 'owner', owner: ME, now: NOW });
   grantAccess(BOOK, VIEWER, 'viewer', ME);
 
   const { saveFigurenToDb } = require('../../db/figures');
@@ -47,33 +41,30 @@ test.before(async () => {
     { id: 'fig_4', name: 'Gisela', typ: 'nebenfigur', geschlecht: 'weiblich' },
   ], ME, {}, { reconcile: true, onMissing: 'stale' });
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] || ME } }; next(); });
-  app.use('/figures', require('../../routes/figures'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/figures', require('../../routes/figures'));
+  } });
 });
 
-test.after(() => new Promise((resolve) => server.close(resolve)));
+test.after(() => srv.close());
 
 test('zwei Väter mit kopierter Beschreibung: gemeldet, Quellen lösen auf ihre Kanten auf', async () => {
-  const r = await call(`/figures/${BOOK}/relation-check`);
+  const r = await srv.api('GET', `/figures/${BOOK}/relation-check`);
   assert.equal(r.status, 200);
-  const rules = r.body.conflicts.map(c => c.rule).sort();
+  const rules = r.json.conflicts.map(c => c.rule).sort();
   assert.deepEqual(rules, ['duplicateDescription', 'maxParents']);
-  assert.ok(r.body.mainCount >= 1, 'Stefan ist Hauptfigur');
-  const maxParents = r.body.conflicts.find(c => c.rule === 'maxParents');
+  assert.ok(r.json.mainCount >= 1, 'Stefan ist Hauptfigur');
+  const maxParents = r.json.conflicts.find(c => c.rule === 'maxParents');
   assert.deepEqual([...maxParents.figIds].sort(), ['fig_1', 'fig_2', 'fig_3']);
   assert.equal(maxParents.pairs, undefined, 'interne Sperr-Paare bleiben serverseitig');
-  const edges = r.body.edges.map(e => `${e.from}>${e.to}:${e.typ}`).sort();
+  const edges = r.json.edges.map(e => `${e.from}>${e.to}:${e.typ}`).sort();
   assert.deepEqual(edges, ['fig_1>fig_2:elternteil', 'fig_1>fig_3:elternteil']);
   for (const s of maxParents.sources) {
-    assert.ok(r.body.edges.some(e => s === `relation:${e.id}`), `Quelle ${s} hat eine Kante`);
+    assert.ok(r.json.edges.some(e => s === `relation:${e.id}`), `Quelle ${s} hat eine Kante`);
   }
 });
 
 test('Viewer: 403 (die Figuren-Karte ist editor+)', async () => {
-  const r = await call(`/figures/${BOOK}/relation-check`, VIEWER);
+  const r = await srv.api('GET', `/figures/${BOOK}/relation-check`, null, { as: VIEWER });
   assert.equal(r.status, 403);
 });

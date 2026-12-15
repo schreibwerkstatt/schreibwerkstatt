@@ -133,6 +133,26 @@ test('right-page: Kapitel nach manuellem Umbruch auf frischer Verso-Seite → Le
   assert.deepEqual(pages.map((it, i) => [i, it]).filter(([, it]) => onlyFooter(it)).map(([i]) => i), []);
 });
 
+test('blankpage-Block und right-page-Leerseite tragen keine Seitenzahl/Kopfzeile', async () => {
+  const cfg = cfgBase();
+  cfg.layout.headerCenter = 'KOPFZEILE';
+  cfg.layout.footerCenter = '{page}';
+  cfg.layout.showHeaderOnChapterStart = true;
+  cfg.chapter.breakBefore = 'right-page';
+  const groups = [
+    { chapter: { id: 1, name: 'A', parent_chapter_id: null }, pages: [{ p: { id: 1, name: 'A' }, pd: { html: '<p>Vorher.</p><hr class="blankpage"><p>Nachher.</p>' } }] },
+    { chapter: { id: 2, name: 'B', parent_chapter_id: null }, pages: [{ p: { id: 2, name: 'B' }, pd: { html: '<p>Zweites Kapitel.</p>' } }] },
+    // C faellt auf eine Verso-Seite → right-page schiebt eine Leerseite ein.
+    { chapter: { id: 3, name: 'C', parent_chapter_id: null }, pages: [{ p: { id: 3, name: 'C' }, pd: { html: '<p>Drittes Kapitel.</p>' } }] },
+  ];
+  const pages = await pageItems(await render(cfg, groups));
+  const empties = pages.map((items, i) => [i, items]).filter(([i, items]) => i > 0 && !items.some(it => /Vorher|Nachher|Zweites|Drittes|^[ABC]$|Satzbuch/.test(it.s)));
+  assert.ok(empties.length >= 2, `erwartet: Leerseite des Blocks + right-page-Leerseite (${empties.length})`);
+  for (const [i, items] of empties) {
+    assert.deepEqual(items.map(it => it.s), [], `Seite ${i} muss ganz leer sein`);
+  }
+});
+
 // ── 3./4. Backmatter mit Geometrie, jede Seite leer markiert ─────────────────
 
 test('Backmatter: Autorenseite + Impressum hinten mit TrimBox und gespiegeltem Rand, alle Seiten ohne Nummer', async () => {

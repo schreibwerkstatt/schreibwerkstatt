@@ -8,7 +8,7 @@
 // die App, landet „heute" auf dem Vor- oder Folgetag der Server-Buckets.
 //
 // Pure Funktionen (Alpine-/DOM-frei, keine Imports) → unit-testbar, siehe
-// tests/unit/book-overview-iso-day.test.mjs.
+// tests/unit/iso-day-label.test.mjs.
 
 const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})/;
 

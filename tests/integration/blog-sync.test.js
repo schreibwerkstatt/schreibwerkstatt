@@ -13,7 +13,9 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 // (wp.test) — DNS-Aufloesung im SSRF-Guard ueberspringen (Literal-Block bleibt).
 process.env.SSRF_SKIP_DNS_CHECK = '1';
 
-const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { bootstrap } = require('./_helpers/setup');
+const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
+const { seedWpBlog, runJob, resetBlogTables } = require('./_helpers/blog-fixture');
 
 let ctx;
 let blogSync;
@@ -28,42 +30,14 @@ test.before(() => {
 });
 test.after(() => { ctx.cleanup(); });
 
-const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
-
-// ── Test-Buch + Blog-Settings ─────────────────────────────────────────────
-
-function seedBlogBook(bookId) {
-  const { db } = require('../../db/connection');
-  db.prepare(`
-    INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))
-    ON CONFLICT(book_id) DO UPDATE SET name=excluded.name
-  `).run(bookId, `Blog-Test-${bookId}`);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-}
-
-function seedConnection(bookId) {
-  blogs.upsertConnection({
-    bookId,
-    baseUrl: 'https://wp.test',
-    username: 'editor',
-    password: 'pw',
-    defaultStatus: 'draft',
-  });
-}
-
-// ── Tests ─────────────────────────────────────────────────────────────────
-
 test.beforeEach(() => {
   ctx.dbSeed.reset();
-  const { db } = require('../../db/connection');
-  db.prepare('DELETE FROM blog_page_links').run();
-  db.prepare('DELETE FROM blog_connections').run();
+  resetBlogTables();
 });
 
 test('Initial-Import: holt alle Posts und legt Pages an', async () => {
   const bookId = 9001;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
+  seedWpBlog(bookId);
 
   const wp = makeWpStub({
     posts: [
@@ -86,17 +60,8 @@ test('Initial-Import: holt alle Posts und legt Pages an', async () => {
   });
   const restore = installFetch(wp);
   try {
-    const jobId = `test-import-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, {
-      id: jobId, type: 'blog-import', bookId, userEmail: 'tester@test.dev',
-      status: 'running', progress: 0, createdAt: Date.now(), result: null, error: null,
-    });
-    runningJobs.set(jobId, { type: 'blog-import', bookId, userEmail: 'tester@test.dev' });
-
-    await blogSync.runBlogImportJob(jobId, bookId, 'tester@test.dev');
-
-    const job = jobs.get(jobId);
+    const job = await runJob('blog-import', bookId,
+      (id) => blogSync.runBlogImportJob(id, bookId, 'tester@test.dev'), { userEmail: 'tester@test.dev' });
     assert.equal(job.status, 'done', job.error || '');
     assert.equal(job.result.imported, 2);
 
@@ -129,20 +94,11 @@ test('Initial-Import: holt alle Posts und legt Pages an', async () => {
 
 test('Initial-Import: zweiter Lauf failed mit BLOG_ALREADY_IMPORTED', async () => {
   const bookId = 9002;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  blogs.markInitialImportDone(blogs.getConnection(bookId).id);
+  blogs.markInitialImportDone(seedWpBlog(bookId));
 
-  const wp = makeWpStub({ posts: [] });
-  const restore = installFetch(wp);
+  const restore = installFetch(makeWpStub({ posts: [] }));
   try {
-    const jobId = `test-import-2-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-import', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-import', bookId });
-
-    await blogSync.runBlogImportJob(jobId, bookId, null);
-    const job = jobs.get(jobId);
+    const job = await runJob('blog-import', bookId, (id) => blogSync.runBlogImportJob(id, bookId, null));
     assert.equal(job.status, 'error');
     assert.match(JSON.stringify(job.error || ''), /BLOG_ALREADY_IMPORTED/);
   } finally {
@@ -152,9 +108,7 @@ test('Initial-Import: zweiter Lauf failed mit BLOG_ALREADY_IMPORTED', async () =
 
 test('Push: lokal editierte Seite wird zu WP gepusht (Update)', async () => {
   const bookId = 9003;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
 
   // Seed-Page + Link. Page-Name in App weicht vom WP-Titel ab: eine
@@ -181,13 +135,7 @@ test('Push: lokal editierte Seite wird zu WP gepusht (Update)', async () => {
   });
   const restore = installFetch(wp);
   try {
-    const jobId = `test-push-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-push', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-push', bookId });
-
-    await blogSync.runBlogPushJob(jobId, bookId, null, [page.id]);
-    const job = jobs.get(jobId);
+    const job = await runJob('blog-push', bookId, (id) => blogSync.runBlogPushJob(id, bookId, null, [page.id]));
     assert.equal(job.status, 'done', JSON.stringify(job.error));
     assert.equal(job.result.pushed, 1);
 
@@ -200,165 +148,54 @@ test('Push: lokal editierte Seite wird zu WP gepusht (Update)', async () => {
   }
 });
 
-test('Push (Create): praegt Page-Name mit YYYY-MM-DD-Prefix von heute', async () => {
-  const bookId = 9005;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
-  blogs.markInitialImportDone(connId);
-
-  // Page ohne Link → noch nicht in WP
-  const page = await contentStore.createPage({
-    book_id: bookId, chapter_id: null, name: 'Neuer App-Titel',
-    html: '<p>Frischer Eintrag.</p>',
-  }, null);
-
-  const { localIsoDate } = require('../../lib/local-date');
-  const expected = `${localIsoDate()}: Neuer App-Titel`;
-
-  const wp = makeWpStub({ posts: [] });
-  const restore = installFetch(wp);
-  try {
-    const jobId = `test-push-new-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-push', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-push', bookId });
-
-    await blogSync.runBlogPushJob(jobId, bookId, null, [page.id]);
-    const job = jobs.get(jobId);
-    assert.equal(job.status, 'done', JSON.stringify(job.error));
-    assert.equal(job.result.createdRemote, 1);
-
-    const created = wp.posts[0];
-    assert.ok(created, 'WP-Post wurde nicht angelegt');
-    // WP bekommt den Titel OHNE Datum-Prefix (app-intern).
-    assert.equal(created.title.raw, 'Neuer App-Titel');
-    // Lokaler page_name behält den Datum-Prefix.
-    const reloaded = await contentStore.loadPage(page.id);
-    assert.equal(reloaded.name, expected);
-    // Job-Result liefert die lokale Umbenennung für den Frontend-Refresh.
-    assert.deepEqual(job.result.renamed, [{ pageId: page.id, name: expected }]);
-  } finally {
-    restore();
-  }
-});
-
-test('Push (Create): leerer Titel wird zu YYYY-MM-DD von heute', async () => {
-  const bookId = 9008;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
-  blogs.markInitialImportDone(connId);
-
-  const page = await contentStore.createPage({
-    book_id: bookId, chapter_id: null, name: '   ',
-    html: '<p>Ohne Titel.</p>',
-  }, null);
-
-  const { localIsoDate } = require('../../lib/local-date');
-  const expected = localIsoDate();
-
-  const wp = makeWpStub({ posts: [] });
-  const restore = installFetch(wp);
-  try {
-    const jobId = `test-push-empty-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-push', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-push', bookId });
-
-    await blogSync.runBlogPushJob(jobId, bookId, null, [page.id]);
-    const job = jobs.get(jobId);
-    assert.equal(job.status, 'done', JSON.stringify(job.error));
-
-    // Leerer Rest → WP bekommt leeren Titel, lokal nur das Datum.
-    assert.equal(wp.posts[0].title.raw, '');
-    const reloaded = await contentStore.loadPage(page.id);
-    assert.equal(reloaded.name, expected);
-  } finally {
-    restore();
-  }
-});
-
-test('Push (Create): bumpt YYYY-MM-DD im Titel auf heute, lokal + WP synchron', async () => {
-  const bookId = 9006;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
-  blogs.markInitialImportDone(connId);
-
-  const page = await contentStore.createPage({
-    book_id: bookId, chapter_id: null,
-    name: '2020-01-01: Mein Eintrag',
-    html: '<p>Inhalt.</p>',
-  }, null);
-
+// Push (Create) einer noch unverlinkten Seite: WordPress bekommt den Titel
+// OHNE Datums-Praefix (der ist app-intern), lokal wird der Praefix auf heute
+// gesetzt bzw. gebumpt. `renamed` liefert die lokale Umbenennung fuer den
+// Frontend-Refresh.
+test('Push (Create): Datums-Praefix lokal auf heute, WP-Titel ohne Datum', async (t) => {
   const { localIsoDate } = require('../../lib/local-date');
   const today = localIsoDate();
-  const expected = `${today}: Mein Eintrag`;
+  const cases = [
+    { label: 'neuer Titel bekommt Prefix', bookId: 9005, name: 'Neuer App-Titel',
+      wpTitle: 'Neuer App-Titel', local: `${today}: Neuer App-Titel`, checkRenamed: true },
+    { label: 'leerer Titel wird zum Datum', bookId: 9008, name: '   ',
+      wpTitle: '', local: today },
+    { label: 'altes Datum wird auf heute gebumpt', bookId: 9006, name: '2020-01-01: Mein Eintrag',
+      wpTitle: 'Mein Eintrag', local: `${today}: Mein Eintrag` },
+    { label: 'Titel ohne Datum bekommt Prefix', bookId: 9007, name: 'Kein Datum hier',
+      wpTitle: 'Kein Datum hier', local: `${today}: Kein Datum hier` },
+  ];
+  for (const c of cases) {
+    await t.test(c.label, async () => {
+      blogs.markInitialImportDone(seedWpBlog(c.bookId));
+      // Page ohne Link → noch nicht in WP
+      const page = await contentStore.createPage({
+        book_id: c.bookId, chapter_id: null, name: c.name, html: '<p>Inhalt.</p>',
+      }, null);
 
-  const wp = makeWpStub({ posts: [] });
-  const restore = installFetch(wp);
-  try {
-    const jobId = `test-push-bump-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-push', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-push', bookId });
-
-    await blogSync.runBlogPushJob(jobId, bookId, null, [page.id]);
-    const job = jobs.get(jobId);
-    assert.equal(job.status, 'done', JSON.stringify(job.error));
-    assert.equal(job.result.createdRemote, 1);
-
-    // WP bekommt nur den Rest ohne Datum, lokal wird der Prefix auf heute gebumpt.
-    assert.equal(wp.posts[0].title.raw, 'Mein Eintrag', 'WP-Titel sollte ohne Datum sein');
-
-    const reloaded = await contentStore.loadPage(page.id);
-    assert.equal(reloaded.name, expected, 'Lokaler page_name sollte heute-bumpt sein');
-  } finally {
-    restore();
-  }
-});
-
-test('Push (Create): Titel ohne YYYY-MM-DD bekommt heute als Prefix', async () => {
-  const bookId = 9007;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
-  blogs.markInitialImportDone(connId);
-
-  const page = await contentStore.createPage({
-    book_id: bookId, chapter_id: null,
-    name: 'Kein Datum hier',
-    html: '<p>Inhalt.</p>',
-  }, null);
-
-  const { localIsoDate } = require('../../lib/local-date');
-  const expected = `${localIsoDate()}: Kein Datum hier`;
-
-  const wp = makeWpStub({ posts: [] });
-  const restore = installFetch(wp);
-  try {
-    const jobId = `test-push-nobump-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-push', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-push', bookId });
-
-    await blogSync.runBlogPushJob(jobId, bookId, null, [page.id]);
-    // WP bekommt den Titel ohne Datum, lokal mit Prefix.
-    assert.equal(wp.posts[0].title.raw, 'Kein Datum hier');
-
-    const reloaded = await contentStore.loadPage(page.id);
-    assert.equal(reloaded.name, expected);
-  } finally {
-    restore();
+      const wp = makeWpStub({ posts: [] });
+      const restore = installFetch(wp);
+      try {
+        const job = await runJob('blog-push', c.bookId, (id) => blogSync.runBlogPushJob(id, c.bookId, null, [page.id]));
+        assert.equal(job.status, 'done', `${c.label}: ${JSON.stringify(job.error)}`);
+        assert.equal(job.result.createdRemote, 1, c.label);
+        assert.equal(wp.posts.length, 1, `${c.label}: WP-Post angelegt`);
+        assert.equal(wp.posts[0].title.raw, c.wpTitle, `${c.label}: WP-Titel ohne Datum`);
+        const reloaded = await contentStore.loadPage(page.id);
+        assert.equal(reloaded.name, c.local, `${c.label}: lokaler page_name`);
+        if (c.checkRenamed) {
+          assert.deepEqual(job.result.renamed, [{ pageId: page.id, name: c.local }], `${c.label}: renamed`);
+        }
+      } finally {
+        restore();
+      }
+    });
   }
 });
 
 test('Pull: erkennt Konflikt wenn beide Seiten nach last_pulled_at neu', async () => {
   const bookId = 9004;
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
 
   const page = await contentStore.createPage({
@@ -384,13 +221,7 @@ test('Pull: erkennt Konflikt wenn beide Seiten nach last_pulled_at neu', async (
   });
   const restore = installFetch(wp);
   try {
-    const jobId = `test-pull-${Date.now()}`;
-    const { jobs, runningJobs } = ctx.shared;
-    jobs.set(jobId, { id: jobId, type: 'blog-pull', bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-    runningJobs.set(jobId, { type: 'blog-pull', bookId });
-
-    await blogSync.runBlogPullJob(jobId, bookId, null);
-    const job = jobs.get(jobId);
+    const job = await runJob('blog-pull', bookId, (id) => blogSync.runBlogPullJob(id, bookId, null));
     assert.equal(job.status, 'done', JSON.stringify(job.error));
     assert.equal(job.result.conflicts, 1);
 
@@ -404,9 +235,7 @@ test('Pull: erkennt Konflikt wenn beide Seiten nach last_pulled_at neu', async (
 // ── Papierkorb: WordPress liefert den Post mit context=edit weiter aus ───────
 
 async function trashedSetup(bookId) {
-  seedBlogBook(bookId);
-  seedConnection(bookId);
-  const connId = blogs.getConnection(bookId).id;
+  const connId = seedWpBlog(bookId);
   blogs.markInitialImportDone(connId);
   const page = await contentStore.createPage({
     book_id: bookId, chapter_id: null, name: 'Weg', html: '<p>Text.</p>',
@@ -425,14 +254,6 @@ async function trashedSetup(bookId) {
     }],
   });
   return { page, wp };
-}
-
-function runJob(type, bookId, fn) {
-  const jobId = `test-${type}-${Date.now()}-${Math.random()}`;
-  const { jobs, runningJobs } = ctx.shared;
-  jobs.set(jobId, { id: jobId, type, bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-  runningJobs.set(jobId, { type, bookId });
-  return fn(jobId).then(() => jobs.get(jobId));
 }
 
 test('Push: Post im Papierkorb → Link weg, BLOG_REMOTE_GONE, kein Update auf den Papierkorb-Post', async () => {

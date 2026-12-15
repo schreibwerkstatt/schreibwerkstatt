@@ -16,6 +16,7 @@ process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test';
 
 require('../../db/migrations').runMigrations();
 const { db } = require('../../db/connection');
+const { seedBook } = require('./_helpers/seed');
 const {
   buildAttributeContradictions, runAttributeContradictionCheck, ATTR_SOURCE,
 } = require('../../routes/jobs/komplett/attribute-check');
@@ -27,13 +28,7 @@ const USER = 'attr@example.com';
 const NOW = '2026-10-04T10:00:00.000Z';
 let seq = 0;
 
-function newBook() {
-  const bookId = 7000 + (++seq);
-  db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(USER, 'A');
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(bookId, 'Buch ' + bookId, NOW, NOW, USER);
-  return bookId;
-}
+const newBook = () => seedBook(db, { owner: USER });
 function addChapter(bookId, name, pos) {
   const id = 71000 + (++seq);
   db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, ?, ?)')

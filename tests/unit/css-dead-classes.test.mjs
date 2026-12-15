@@ -25,9 +25,10 @@
 
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { walk } from './_helpers/scan.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 const PUBLIC = join(ROOT, 'public');
@@ -51,17 +52,6 @@ const ALLOW_CLASSES = new Set([
   'pullquote',       // .callout.pullquote — Manuskript-Inhaltsstil, vom Autor im Buchtext gesetzt (DESIGN.md).
   'stilbox--spaced', // dokumentierte Stilbox-Variante (DESIGN.md), Geschwister von .stilbox--review-summary.
 ]);
-
-function walk(dir, exts) {
-  const out = [];
-  for (const entry of readdirSync(dir)) {
-    const p = join(dir, entry);
-    const s = statSync(p);
-    if (s.isDirectory()) out.push(...walk(p, exts));
-    else if (exts.some((e) => p.endsWith(e))) out.push(p);
-  }
-  return out;
-}
 
 // --- 1. Collect every class selector defined in public/css ---------------------
 // Class names: [a-zA-Z0-9_-], may start with a leading hyphen. We only scan the

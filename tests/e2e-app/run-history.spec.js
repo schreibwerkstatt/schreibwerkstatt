@@ -11,12 +11,9 @@
 //     Kartenmethode läuft über den Adapter mit dem `$root` der Karte, nicht
 //     dem der Verlaufsleiste (verschachteltes x-data).
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, json } = require('./_helpers/app');
 
 const DIALOG = '#app-confirm-dialog';
-const json = (body) => (route) => route.fulfill({
-  status: 200, contentType: 'application/json', body: JSON.stringify(body),
-});
 
 test('Buchbewertung: Löschen in der Zeile, Aufklappen, Rückfrage', async ({ page }) => {
   await bootApp(page);

@@ -6,9 +6,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'fb-owner@test.dev';
@@ -16,7 +17,7 @@ const OTHER = 'fb-other@test.dev';
 const BOOK = 9511;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl; let bookAccess;
+let ctx; let db; let srv; let bookAccess;
 let sessionId; let userMsgId; let answerId;
 
 test.before(async () => {
@@ -27,8 +28,7 @@ test.before(async () => {
   for (const email of [OWNER, OTHER]) {
     if (!appUsers.getUser(email)) appUsers.createUser({ email });
   }
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Feedbackbuch', ?, ?)").run(BOOK, NOW, NOW);
-  bookAccess.grantAccess(BOOK, OWNER, 'editor', OWNER);
+  seedBook({ id: BOOK, name: 'Feedbackbuch', user: OWNER, now: NOW });
   sessionId = db.prepare(
     "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'book', ?, ?, ?)"
   ).run(BOOK, OWNER, NOW, NOW).lastInsertRowid;
@@ -36,25 +36,13 @@ test.before(async () => {
   userMsgId = ins.run(sessionId, 'user', 'Wer ist Anna?', NOW).lastInsertRowid;
   answerId = ins.run(sessionId, 'assistant', 'Anna ist die Erzählerin.', NOW).lastInsertRowid;
 
-  const chatRouter = require('../../routes/chat');
-  const app = express();
-  // Test-Login: E-Mail aus dem Header, damit beide User dieselbe App nutzen.
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/chat', chatRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/chat', require('../../routes/chat'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-async function patch(id, body, user = OWNER) {
-  const r = await fetch(`${baseUrl}/chat/message/${id}/feedback`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', 'x-test-user': user },
-    body: JSON.stringify(body),
-  });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+const patch = (id, body, user = OWNER) => srv.api('PATCH', `/chat/message/${id}/feedback`, body, { as: user });
 const feedbackOf = (id) => db.prepare('SELECT feedback, feedback_at FROM chat_messages WHERE id = ?').get(id);
 
 test('Besitzer setzt 👍, Wert landet in der DB und in GET /chat/session/:id', async () => {
@@ -65,8 +53,7 @@ test('Besitzer setzt 👍, Wert landet in der DB und in GET /chat/session/:id', 
   assert.equal(row.feedback, 1);
   assert.match(row.feedback_at, /^\d{4}-\d{2}-\d{2}T.*Z$/);
 
-  const s = await fetch(`${baseUrl}/chat/session/${sessionId}`, { headers: { 'x-test-user': OWNER } });
-  const data = await s.json();
+  const data = (await srv.api('GET', `/chat/session/${sessionId}`)).json;
   assert.equal(data.messages.find(m => m.id === answerId).feedback, 1);
 });
 

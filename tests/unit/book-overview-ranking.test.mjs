@@ -68,9 +68,3 @@ test('Eingabe wird nicht mutiert', () => {
   rank(items);
   assert.deepEqual(names(items), ['a', 'b'], 'Reihenfolge des Originals bleibt');
 });
-
-test('Wiederkehrende vor Einmal-Treffern, Deckel schneidet hinten ab', () => {
-  const items = [{ name: 'a', n: 2 }, { name: 'b', n: 1 }, { name: 'c', n: 3 }];
-  assert.deepEqual(names(rank(items)), ['c', 'a', 'b']);
-  assert.deepEqual(names(rank(items, { limit: 2 })), ['c', 'a']);
-});

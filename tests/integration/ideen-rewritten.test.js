@@ -5,9 +5,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'rewritten-owner@test.dev';
@@ -21,7 +21,7 @@ const T2 = '2026-03-01T00:00:00.000Z';
 
 const words = (n, w = 'wort') => Array.from({ length: n }, (_, i) => `${w}${i}`).join(' ');
 
-let ctx; let db; let server; let baseUrl; let ideenDb;
+let ctx; let db; let srv; let ideenDb;
 
 test.before(async () => {
   ctx = bootstrap();
@@ -40,14 +40,11 @@ test.before(async () => {
   if (!db.prepare('SELECT 1 FROM app_users WHERE email = ?').get(OWNER)) appUsers.createUser({ email: OWNER, displayName: OWNER });
   require('../../db/book-access').grantAccess(BOOK, OWNER, 'editor', OWNER);
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: OWNER } }; next(); });
-  app.use('/ideen', require('../../routes/ideen'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/ideen', require('../../routes/ideen'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 const mk = (pageId, status = 'offen') => {
   const id = ideenDb.createIdee({ bookId: BOOK, pageId, userEmail: OWNER, content: `Idee ${pageId}` });
@@ -60,9 +57,9 @@ test('board: rewritten_ids nennt nur offene Ideen an stark umgeschriebenen Absch
   const emptyDone = mk(P_EMPTY, 'erledigt');
   const long = mk(P_LONG);
   const norev = mk(P_NOREV);
-  const r = await fetch(`${baseUrl}/ideen/board?book_id=${BOOK}`);
+  const r = await srv.api('GET', `/ideen/board?book_id=${BOOK}`);
   assert.equal(r.status, 200);
-  const json = await r.json();
+  const { json } = r;
   assert.ok(Array.isArray(json.rewritten_ids));
   assert.ok(json.rewritten_ids.includes(empty), 'leerer Abschnitt, seither geschrieben');
   assert.ok(!json.rewritten_ids.includes(emptyDone), 'erledigte Idee zählt nicht');

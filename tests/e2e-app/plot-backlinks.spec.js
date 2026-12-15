@@ -8,17 +8,10 @@
 // Figuren- und Szenen-Detail binden dasselbe Fragment + dieselben Methoden ein.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, postJson } = require('./_helpers/app');
 
 const ORT = 'Rückverweis-Bahnhof';
 const BEAT = 'Ankunft am Rückverweis-Bahnhof';
-
-async function postJson(page, url, body) {
-  return page.evaluate(async ({ u, b }) => {
-    const res = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
-    return res.json();
-  }, { u: url, b: body });
-}
 
 test('Orte-Detail: „Im Plot" listet den verknüpften Beat und springt aufs Board', async ({ page }) => {
   await bootApp(page);

@@ -242,8 +242,7 @@ function _finish(stable, ctx, { classic }) {
     String(ctx.ideenOutline || '').trim() || '(noch keine Ideen angelegt)',
   ];
   if (ctx.ideenTrimmed) {
-    const read = m.list(['list_ideen']);
-    volatile.push('', `HINWEIS: Die Ideenliste ist für den Prompt gekürzt (Texte verkürzt, abgeschlossene Ideen nur gezählt).${read ? ` Volltext und abgeschlossene Ideen liefert \`${read}\`.` : ' Frag den User, wenn dir ein Detail fehlt.'}`);
+    volatile.push('', `HINWEIS: Die Ideenliste ist für den Prompt gekürzt (Texte verkürzt, abgeschlossene Ideen nur gezählt). ${m.fullList('list_ideen', 'Ideen samt Volltext und abgeschlossenen', 'Frag den User, wenn dir ein Detail fehlt.')}`);
   }
   const glied = String(ctx.gliederungOutline || '').trim();
   if (glied) volatile.push('', '=== GLIEDERUNG (chapter#id / page#id = chapter_id / page_id; «Inhalt:» = Inhaltsangabe des Abschnitts, eine Verdichtung, kein Beleg) ===', glied);

@@ -15,6 +15,7 @@ process.env.SSRF_SKIP_DNS_CHECK = '1';
 
 const { bootstrap } = require('./_helpers/setup');
 const { makeWpStub, installFetch } = require('./_helpers/mock-wp');
+const { seedWpBlog, runJob, resetBlogTables } = require('./_helpers/blog-fixture');
 
 let ctx;
 let blogSync;
@@ -31,37 +32,15 @@ test.after(() => { ctx.cleanup(); });
 
 test.beforeEach(() => {
   ctx.dbSeed.reset();
-  const { db } = require('../../db/connection');
-  db.prepare('DELETE FROM sync_media_cache').run();
-  db.prepare('DELETE FROM blog_page_links').run();
-  db.prepare('DELETE FROM blog_connections').run();
+  resetBlogTables();
 });
-
-function seedBlogBook(bookId) {
-  const { db } = require('../../db/connection');
-  db.prepare(`
-    INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, datetime('now'), datetime('now'))
-    ON CONFLICT(book_id) DO UPDATE SET name=excluded.name
-  `).run(bookId, `Blog-Publish-${bookId}`);
-  ctx.dbSchema.saveBookSettings(bookId, { language: 'de', region: 'CH', buchtyp: 'blog', buch_kontext: null, erzaehlperspektive: null, erzaehlzeit: null, is_finished: 0, allow_lektor_book_chat: 0 });
-  blogs.upsertConnection({ bookId, baseUrl: 'https://wp.test', username: 'editor', password: 'pw', defaultStatus: 'draft' });
-  return blogs.getConnection(bookId).id;
-}
-
-function runJob(type, bookId, fn) {
-  const jobId = `test-${type}-${Date.now()}-${Math.random()}`;
-  const { jobs, runningJobs } = ctx.shared;
-  jobs.set(jobId, { id: jobId, type, bookId, userEmail: null, status: 'running', progress: 0, createdAt: Date.now() });
-  runningJobs.set(jobId, { type, bookId });
-  return fn(jobId).then(() => jobs.get(jobId));
-}
 
 const push = (bookId, pageIds, publish = null) =>
   runJob('blog-push', bookId, (jobId) => blogSync.runBlogPushJob(jobId, bookId, null, pageIds, publish));
 
 test('veroeffentlichen: Push legt an, schaltet live, Slug aus dem Titel; naechster Push ohne Konflikt', async () => {
   const bookId = 9301;
-  seedBlogBook(bookId);
+  seedWpBlog(bookId);
   const wp = makeWpStub();
   const restore = installFetch(wp);
   try {
@@ -85,7 +64,7 @@ test('veroeffentlichen: Push legt an, schaltet live, Slug aus dem Titel; naechst
 
 test('planen: status=future mit date_gmt in UTC', async () => {
   const bookId = 9302;
-  seedBlogBook(bookId);
+  seedWpBlog(bookId);
   const wp = makeWpStub();
   const restore = installFetch(wp);
   try {
@@ -102,7 +81,7 @@ test('planen: status=future mit date_gmt in UTC', async () => {
 
 test('Bild-Upload: Alt-Text landet in der Mediathek; Abgleich verwirft nur geloeschte Medien', async () => {
   const bookId = 9303;
-  seedBlogBook(bookId);
+  seedWpBlog(bookId);
   const wp = makeWpStub();
   const restore = installFetch(wp);
   try {
@@ -128,7 +107,7 @@ test('Bild-Upload: Alt-Text landet in der Mediathek; Abgleich verwirft nur geloe
 
 test('Reparatur «Unbearbeitete neu einlesen»: Classic-Textwand bekommt ihre Absaetze zurueck, lokal Bearbeitetes bleibt', async () => {
   const bookId = 9304;
-  const connId = seedBlogBook(bookId);
+  const connId = seedWpBlog(bookId);
   const STAMP = '2026-04-01T10:00:00';
   const classic = 'Erster Absatz.\n\nZweiter Absatz.';
   const wp = makeWpStub({

@@ -14,6 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap } = require('./_helpers/setup');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 test.before(() => {
@@ -26,20 +27,8 @@ test.after(() => { ctx.cleanup(); });
 
 const db = () => ctx.connection.db;
 
-function _seedBook(name = 'Papierkorb-Buch') {
-  const now = new Date().toISOString();
-  return db().prepare(`
-    INSERT INTO books (name, created_at, updated_at, owner_email) VALUES (?, ?, ?, NULL)
-  `).run(name, now, now).lastInsertRowid;
-}
-
-function _seedChapter(bookId, name = 'Kapitel 1') {
-  const now = new Date().toISOString();
-  return db().prepare(`
-    INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 0, ?)
-  `).run(bookId, name, now).lastInsertRowid;
-}
-
+// Bücher ohne Zugriffszeile (`user: null`): der Papierkorb wird hier direkt über
+// den Content-Store geprüft, nicht über die Routen.
 function _seedPage(bookId, chapterId, name, html) {
   const now = new Date().toISOString();
   return db().prepare(`
@@ -51,8 +40,7 @@ function _seedPage(bookId, chapterId, name, html) {
 const _trashEntry = (pageId) => db().prepare('SELECT * FROM page_deletions WHERE page_id = ?').get(pageId);
 
 test('deletePage sichert Inhalt, Kapitel und Bilder; Restore legt die Seite mit Bildern neu an', async () => {
-  const bookId = _seedBook();
-  const chapterId = _seedChapter(bookId);
+  const { bookId, chapterId } = seedBook({ name: 'Papierkorb-Buch', user: null, chapter: true });
   const pageId = _seedPage(bookId, chapterId, 'Verlorene Szene', '<p>Erster Absatz</p>');
   const bytes = Buffer.from('fake-jpeg-bytes');
   const imgId = ctx.pageImages.insertPageImage({ pageId, mime: 'image/jpeg', width: 10, height: 10, image: bytes });
@@ -90,8 +78,8 @@ test('deletePage sichert Inhalt, Kapitel und Bilder; Restore legt die Seite mit 
 });
 
 test('Restore eines Eintrags aus einem anderen Buch → TRASH_NOT_FOUND', async () => {
-  const bookA = _seedBook('A');
-  const bookB = _seedBook('B');
+  const { bookId: bookA } = seedBook({ name: 'A', user: null });
+  const { bookId: bookB } = seedBook({ name: 'B', user: null });
   const pageId = _seedPage(bookA, null, 'Seite A', '<p>A</p>');
   await ctx.contentStore.deletePage(pageId, null);
   const entry = _trashEntry(pageId);
@@ -100,7 +88,7 @@ test('Restore eines Eintrags aus einem anderen Buch → TRASH_NOT_FOUND', async 
 });
 
 test('Alt-Eintrag ohne gesicherten Inhalt (vor Mig 299) → nicht in der Liste, nicht wiederherstellbar', async () => {
-  const bookId = _seedBook();
+  const { bookId } = seedBook({ name: 'Papierkorb-Buch', user: null });
   const pageId = _seedPage(bookId, null, 'Alt', '<p>weg</p>');
   await ctx.contentStore.deletePage(pageId, null);
   db().prepare('UPDATE page_deletions SET body_html = NULL, images_json = NULL WHERE page_id = ?').run(pageId);
@@ -110,8 +98,7 @@ test('Alt-Eintrag ohne gesicherten Inhalt (vor Mig 299) → nicht in der Liste, 
 });
 
 test('Kapitel inzwischen geloescht → Wiederherstellung auf Buch-Ebene', async () => {
-  const bookId = _seedBook();
-  const chapterId = _seedChapter(bookId, 'Faellt weg');
+  const { bookId, chapterId } = seedBook({ name: 'Papierkorb-Buch', user: null, chapter: true, chapterName: 'Faellt weg' });
   const pageId = _seedPage(bookId, chapterId, 'Waise', '<p>Text</p>');
   await ctx.contentStore.deletePage(pageId, null);
   await ctx.contentStore.deleteChapter(chapterId, null);
@@ -125,7 +112,7 @@ test('Kapitel inzwischen geloescht → Wiederherstellung auf Buch-Ebene', async 
 // Bundle-Apply (Fassungs-Restore, Buch-Import) loescht mit ctx, ohne
 // opts.deletedBy: der Papierkorb nennt trotzdem den Loeschenden aus der Session.
 test('deletePage ohne opts.deletedBy traegt den Session-User in den Papierkorb ein', async () => {
-  const bookId = _seedBook('Papierkorb-Session');
+  const { bookId } = seedBook({ name: 'Papierkorb-Session', user: null });
   const pageId = _seedPage(bookId, null, 'Per Import geloescht', '<p>Text</p>');
   db().prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run('trash@x.ch');
   await ctx.contentStore.deletePage(pageId, { session: { user: { email: 'trash@x.ch' } } });

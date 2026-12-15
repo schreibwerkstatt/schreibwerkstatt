@@ -18,7 +18,7 @@
 //      gespeichert).
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, reboot, selectSeededBook } = require('./_helpers/app');
+const { bootApp, reboot, selectSeededBook, setBuchtyp } = require('./_helpers/app');
 
 const HEAD = '#editor-card .page-head';
 // Das Lese-Blatt. Ohne .page-view-wrap trifft der Selektor auch das
@@ -39,22 +39,6 @@ async function viewItem(page, label) {
   const trigger = page.locator(`${VIEW_MENU} button[aria-haspopup="menu"]`);
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
   return page.locator(`${VIEW_MENU} [role="menuitemcheckbox"]`, { hasText: label });
-}
-
-async function setBuchtyp(page, buchtyp) {
-  await page.evaluate(async (bt) => {
-    const bookId = window.Alpine.store('nav').selectedBookId;
-    const res = await fetch(`/booksettings/${bookId}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ language: 'de', region: 'CH', buchtyp: bt }),
-    });
-    if (!res.ok) throw new Error('booksettings PUT ' + res.status);
-    // Der Buchtyp hängt am Buch-Objekt im nav-Store (currentBuchtyp liest von
-    // dort) — nach dem PUT die Bücherliste neu ziehen, sonst greift das Gate
-    // erst nach einem Reload.
-    await window.__app.loadBooks();
-  }, buchtyp);
 }
 
 // Seite per Index öffnen (jeder Test auf eigener Seite — die Smoke-DB lebt über

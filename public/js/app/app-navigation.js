@@ -3,6 +3,7 @@ import { highlightOccurrenceOnPage } from '../book/passage-highlight.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { firstPageInChapter } from '../book/tree/first-page.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
+import { markJumpFilter } from '../filter-persist.js';
 
 // Figuren/Orte/Szenen-IDs sind INTEGER-PKs; aus Volltext-Treffern (FTS5
 // liefert entity_id als String) und aus Deep-Link-Hashes kommen sie als
@@ -44,6 +45,7 @@ export const appNavigationMethods = {
       filters.typ = '';
       filters.kapitelId = kapitelId;
       filters.seiteId = '';
+      markJumpFilter('figurenFilters', this.$store.catalogUi);
       await openCardWith(CARD_REQUEST.FIGUREN_TAB, 'liste',
         () => (this.showFiguresCard ? null : this.toggleFiguresCard({ skipCardScroll: true })));
       this.$store.catalogUi.selectedFigurId = fid;
@@ -67,6 +69,7 @@ export const appNavigationMethods = {
       this.$store.catalogUi.orteFilters.figurId = '';
       this.$store.catalogUi.orteFilters.kapitelId = '';
       this.$store.catalogUi.orteFilters.szeneId = '';
+      markJumpFilter('orteFilters', this.$store.catalogUi);
       if (!this.showOrteCard) {
         await this.toggleOrteCard({ skipCardScroll: true });
       }
@@ -86,6 +89,7 @@ export const appNavigationMethods = {
       this.$store.catalogUi.orteFilters.figurId = '';
       this.$store.catalogUi.orteFilters.kapitelId = chapterId ?? '';
       this.$store.catalogUi.orteFilters.szeneId = '';
+      markJumpFilter('orteFilters', this.$store.catalogUi);
       if (!this.showOrteCard) {
         await this.toggleOrteCard({ skipCardScroll: true });
       }
@@ -159,6 +163,7 @@ export const appNavigationMethods = {
       this.$store.catalogUi.szenenFilters.kapitelId = '';
       this.$store.catalogUi.szenenFilters.seiteId = '';
       this.$store.catalogUi.szenenFilters.ortId = '';
+      markJumpFilter('szenenFilters', this.$store.catalogUi);
       if (!this.showSzenenCard) {
         await this.toggleSzenenCard({ skipCardScroll: true });
       }
@@ -181,6 +186,7 @@ export const appNavigationMethods = {
     const f = this.$store.catalogUi.ereignisseFilters;
     f.figurId = ''; f.kapitelId = ''; f.seiteId = ''; f.subtyp = ''; f.suche = '';
     Object.assign(f, patch);
+    markJumpFilter('ereignisseFilters', this.$store.catalogUi);
   },
 
   // Einzelnes Ereignis oeffnen (Palette-Treffer, Deep-Link `#…/ereignis/<id>`).

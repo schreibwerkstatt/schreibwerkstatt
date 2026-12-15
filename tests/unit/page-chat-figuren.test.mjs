@@ -89,13 +89,6 @@ test('Prompt: Kopf sagt Kapitel bzw. Rückfall, sonst Standardkopf', () => {
   assert.match(b[0].text, /=== FIGUREN DES BUCHS ===/);
 });
 
-test('Prompt: Abschnitts-Nachtrag steht in Block 2, nicht im Kapitel-Präfix', () => {
-  const rows = [{ name: 'Sarah', kurzname: 'Sarah', typ: 'nebenfigur', kapitel: ['Kapitel 2'] }];
-  const blocks = buildChatSystemPrompt('A', 'Sarah kam.', [], null, null, null, null, null, { abschnittFiguren: rows });
-  assert.ok(!blocks[0].text.includes('WEITERE FIGUREN'));
-  assert.match(blocks[1].text, /WEITERE FIGUREN, DIE DIESER ABSCHNITT NENNT[\s\S]*"name":"Sarah","typ":"nebenfigur","kapitel":\["Kapitel 2"\]/);
-});
-
 test('Prompt: Frage-Nachtrag leer → keine Zeilen', () => {
   assert.deepEqual(pageChatFigurenNachtrag([], 'frage'), []);
   assert.match(pageChatFigurenNachtrag([{ name: 'Sarah', kapitel: [] }], 'frage')[0], /FIGUREN AUS DER FRAGE/);

@@ -13,60 +13,33 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
-let sessionUser = 'autor@test.dev';
+let srv;
 
 const NOW = '2026-01-01T00:00:00.000Z';
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: sessionUser } }; next(); });
-    app.use('/locations', require('../../routes/locations'));
-    app.use('/figures', require('../../routes/figures'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path) {
-  const res = await fetch(`${baseUrl}${path}`, { method });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  await startServer();
+  srv = await startApp({ user: 'autor@test.dev', mount: (app) => {
+    app.use('/locations', require('../../routes/locations'));
+    app.use('/figures', require('../../routes/figures'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
 test.beforeEach(() => {
-  sessionUser = 'autor@test.dev';
   for (const t of ['locations', 'figures', 'book_access', 'books']) db.prepare(`DELETE FROM ${t}`).run();
 });
-
-function seedBook(bookId, user = 'autor@test.dev') {
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)")
-    .run(bookId, NOW, NOW);
-  grantAccess(bookId, user, 'editor', user);
-}
 
 function seedLocation(bookId, { locId, stale }, user = 'autor@test.dev') {
   return db.prepare(
@@ -89,20 +62,20 @@ const figExists = (id) => !!db.prepare('SELECT 1 FROM figures WHERE id = ?').get
 
 test('Ort: stale-Eintrag mit orphan_-loc_id wird geloescht', async () => {
   const BOOK = 9401;
-  seedBook(BOOK);
+  seedBook({ id: BOOK });
   const rowId = seedLocation(BOOK, { locId: 'orphan_1', stale: true });
 
-  const { status, json } = await api('DELETE', `/locations/${BOOK}/orphan_1`);
+  const { status, json } = await srv.api('DELETE', `/locations/${BOOK}/orphan_1`);
   assert.equal(status, 200, JSON.stringify(json));
   assert.equal(locExists(rowId), false, 'Ort muss aus der DB verschwinden');
 });
 
 test('Ort: aktiver Analyse-Eintrag bleibt (409 NOT_DELETABLE)', async () => {
   const BOOK = 9402;
-  seedBook(BOOK);
+  seedBook({ id: BOOK });
   const rowId = seedLocation(BOOK, { locId: 'ort_1', stale: false });
 
-  const { status, json } = await api('DELETE', `/locations/${BOOK}/ort_1`);
+  const { status, json } = await srv.api('DELETE', `/locations/${BOOK}/ort_1`);
   assert.equal(status, 409);
   assert.equal(json.error_code, 'NOT_DELETABLE');
   assert.equal(locExists(rowId), true);
@@ -110,22 +83,22 @@ test('Ort: aktiver Analyse-Eintrag bleibt (409 NOT_DELETABLE)', async () => {
 
 test('Ort: unbekannte loc_id → 404', async () => {
   const BOOK = 9403;
-  seedBook(BOOK);
+  seedBook({ id: BOOK });
   seedLocation(BOOK, { locId: 'orphan_1', stale: true });
 
-  const { status, json } = await api('DELETE', `/locations/${BOOK}/orphan_999`);
+  const { status, json } = await srv.api('DELETE', `/locations/${BOOK}/orphan_999`);
   assert.equal(status, 404);
   assert.equal(json.error_code, 'NOT_FOUND');
 });
 
 test('Ort: /stale-Bulk-Route wird nicht als loc_id missverstanden', async () => {
   const BOOK = 9404;
-  seedBook(BOOK);
+  seedBook({ id: BOOK });
   seedLocation(BOOK, { locId: 'orphan_1', stale: true });
   seedLocation(BOOK, { locId: 'orphan_2', stale: true });
   const keep = seedLocation(BOOK, { locId: 'ort_1', stale: false });
 
-  const { status, json } = await api('DELETE', `/locations/${BOOK}/stale`);
+  const { status, json } = await srv.api('DELETE', `/locations/${BOOK}/stale`);
   assert.equal(status, 200);
   assert.equal(json.deleted.locations, 2);
   assert.equal(locExists(keep), true, 'aktiver Ort bleibt');
@@ -135,20 +108,20 @@ test('Ort: /stale-Bulk-Route wird nicht als loc_id missverstanden', async () => 
 
 test('Figur: stale-Eintrag mit orphan_-fig_id wird geloescht', async () => {
   const BOOK = 9411;
-  seedBook(BOOK);
+  seedBook({ id: BOOK });
   const rowId = seedFigure(BOOK, { figId: 'orphan_1', stale: true });
 
-  const { status, json } = await api('DELETE', `/figures/${BOOK}/orphan_1`);
+  const { status, json } = await srv.api('DELETE', `/figures/${BOOK}/orphan_1`);
   assert.equal(status, 200, JSON.stringify(json));
   assert.equal(figExists(rowId), false, 'Figur muss aus der DB verschwinden');
 });
 
 test('Figur: aktiver Eintrag bleibt (409 NOT_STALE)', async () => {
   const BOOK = 9412;
-  seedBook(BOOK);
+  seedBook({ id: BOOK });
   const rowId = seedFigure(BOOK, { figId: 'fig_1', stale: false });
 
-  const { status, json } = await api('DELETE', `/figures/${BOOK}/fig_1`);
+  const { status, json } = await srv.api('DELETE', `/figures/${BOOK}/fig_1`);
   assert.equal(status, 409);
   assert.equal(json.error_code, 'NOT_STALE');
   assert.equal(figExists(rowId), true);
@@ -157,13 +130,8 @@ test('Figur: aktiver Eintrag bleibt (409 NOT_STALE)', async () => {
 // PUT /figures/:book_id prüft den Body, bevor saveFigurenToDb an NOT NULL/UNIQUE
 // scheitert (sonst 500 INTERNAL statt einer verwertbaren 400).
 test('PUT /figures/:book_id: ungültiger Body → 400 mit error_code', async () => {
-  seedBook(77);
-  const put = async (body) => {
-    const res = await fetch(`${baseUrl}/figures/77`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
-    return { status: res.status, json: await res.json().catch(() => null) };
-  };
+  seedBook({ id: 77 });
+  const put = (body) => srv.api('PUT', '/figures/77', body);
   assert.deepEqual((await put({ figuren: 'x' })).json?.error_code, 'INVALID_VALUE');
   assert.equal((await put({ figuren: [{ name: 'Anna' }] })).json?.error_code, 'ID_REQUIRED');
   assert.equal((await put({ figuren: [{ id: 'fig_1', name: ' ' }] })).json?.error_code, 'NAME_REQUIRED');

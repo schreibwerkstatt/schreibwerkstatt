@@ -10,9 +10,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'bcctx-owner@test.dev';
@@ -20,7 +20,7 @@ const BOOK = 9611;
 const OTHER_BOOK = 9612;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl;
+let ctx; let db; let srv;
 
 test.before(async () => {
   ctx = bootstrap();
@@ -45,14 +45,11 @@ test.before(async () => {
   // Nur Abschnitt «Eins» hat Stats; «Zwei» (der lange) hat keine Zeile.
   db.prepare('INSERT INTO page_stats (page_id, book_id, words, chars) VALUES (?, ?, ?, ?)').run(961101, BOOK, 2, 12);
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: OWNER } }; next(); });
-  app.use('/chat', require('../../routes/chat'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/chat', require('../../routes/chat'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 test('Seiten-Cache: Speichern über den Content-Store leert genau das betroffene Buch', async () => {
   const { bookPageCache } = require('../../routes/jobs/chat/shared');
@@ -112,7 +109,7 @@ test('DELETE /chat/session/:id bricht den laufenden Job der Session ab', async (
   ).run(BOOK, OWNER, NOW, NOW).lastInsertRowid;
   const jobId = createJob('book-chat', BOOK, OWNER, 'job.label.bookChat', null, sid);
   assert.equal(jobs.get(jobId).status, 'queued');
-  const r = await fetch(`${baseUrl}/chat/session/${sid}`, { method: 'DELETE' });
+  const r = await srv.api('DELETE', `/chat/session/${sid}`);
   assert.equal(r.status, 200);
   assert.equal(jobs.get(jobId).status, 'cancelled');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_sessions WHERE id = ?').get(sid).n, 0);

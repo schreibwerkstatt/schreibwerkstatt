@@ -14,30 +14,15 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { normalizeTags, tagSuggestions } from '../../public/js/tag-input.js';
-
-const ROOT = new URL('../../', import.meta.url).pathname;
-const rel = (f) => relative(ROOT, f);
-
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) { if (entry !== 'vendor') walk(full, ext, out); }
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const partials = () => [...walk(join(ROOT, 'public/partials'), '.html'), join(ROOT, 'public/index.html')];
+import { assertStyledOnlyIn, htmlFiles as partials, rel } from './_helpers/scan.mjs';
 
 test('.tag-input wird nur in tag-input.css gestylt', () => {
-  const bad = walk(join(ROOT, 'public/css'), '.css')
-    .filter(f => rel(f) !== 'public/css/components/tag-input.css')
-    .filter(f => /\.tag-input\b/.test(readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')))
-    .map(rel);
-  assert.deepEqual(bad, [], 'eigenes Styling der Schlagwort-Eingabe — gehoert nach components/tag-input.css');
+  assertStyledOnlyIn({
+    pattern: /\.tag-input\b/, owners: ['public/css/components/tag-input.css'],
+    message: 'eigenes Styling der Schlagwort-Eingabe — gehoert nach components/tag-input.css',
+  });
 });
 
 test('keine nachgebaute Schlagwort-Eingabe im Markup', () => {

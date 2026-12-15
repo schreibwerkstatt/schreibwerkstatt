@@ -48,7 +48,7 @@ function _sanitizeVorschlaege(arr) {
 // zuerst). Mehr überfordert: von 26 Vorschlägen auf eine Frage bleibt der
 // Grossteil unberührt. Der Rest wird nicht gespeichert, nur gezählt — die Karte
 // zeigt «n weitere auf Nachfrage».
-const VORSCHLAEGE_MAX = 8;
+const VORSCHLAEGE_MAX = 8; // = Prompt-Zahl public/js/prompts/chat-caps.js
 function capVorschlaege(list) {
   return { vorschlaege: list.slice(0, VORSCHLAEGE_MAX), dropped: Math.max(0, list.length - VORSCHLAEGE_MAX) };
 }
@@ -56,7 +56,7 @@ function capVorschlaege(list) {
 // Titelvarianten (Seiten-Chat, optional): reine Strings, getrimmt, ein
 // umschliessendes Anführungszeichen-Paar entfernt, Dubletten (case-insensitiv)
 // raus, höchstens TITEL_VARIANTEN_MAX. Überlange Einträge sind kein Titel.
-const TITEL_VARIANTEN_MAX = 5;
+const TITEL_VARIANTEN_MAX = 5; // = Prompt-Zahl public/js/prompts/chat-caps.js
 const TITEL_MAX_CHARS = 200;
 const _QUOTE_CHARS = '"\'«»„“”‚‘’‹›';
 function _unquoteTitel(t) {
@@ -347,6 +347,6 @@ function weltfaktenBlockChars(aiCfg) {
 }
 
 module.exports = {
-  _sanitizeVorschlaege, capVorschlaege, VORSCHLAEGE_MAX, _sanitizeTitelVarianten, _parseChatResponse, classicRefusalAnswer, _handleChatPost, figurenBlockChars, weltfaktenBlockChars,
+  _sanitizeVorschlaege, capVorschlaege, VORSCHLAEGE_MAX, TITEL_VARIANTEN_MAX, _sanitizeTitelVarianten, _parseChatResponse, classicRefusalAnswer, _handleChatPost, figurenBlockChars, weltfaktenBlockChars,
   bookPageCache, BOOK_PAGE_CACHE_TTL_MS, BOOK_PAGE_CACHE_MAX, invalidateBookPageCache,
 };

@@ -8,24 +8,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT, assertNoStale, cssRules, cssSources, rel, walk } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
 const PUBLIC = join(REPO_ROOT, 'public');
-const rel = (p) => relative(REPO_ROOT, p);
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    if (entry === 'vendor' || entry === 'fonts') continue;
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (ext.test(entry)) out.push(full);
-  }
-  return out;
-}
-
-const htmlFiles = () => walk(PUBLIC, /\.html$/).filter((f) => !/landing|share/.test(rel(f)));
+const htmlFiles = () => walk(PUBLIC, { ext: /\.html$/, skipDirs: ['vendor', 'fonts'] }).filter((f) => !/landing|share/.test(rel(f)));
 
 test('keine Eigenbau-Rueckmeldeklassen im Markup', () => {
   const BAD = [
@@ -51,14 +40,11 @@ const BANNER_ALLOW = {
 
 test('Banner-Flaechen nur aus status-banner.css', () => {
   const hits = [];
-  for (const f of walk(join(PUBLIC, 'css'), /\.css$/)) {
-    const r = rel(f);
-    if (r === 'public/css/components/status-banner.css' || BANNER_ALLOW[r] || /\/share\/|share\.css|tokens/.test(r)) continue;
-    const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const sel = m[1].trim();
+  for (const { rel: r, text } of cssSources({ exclude: [/\/share\/|share\.css|tokens/] })) {
+    if (r === 'public/css/components/status-banner.css' || BANNER_ALLOW[r]) continue;
+    for (const { selector: sel, body, line } of cssRules(text)) {
       if (!/-banner(?![\w-]*__)/.test(sel)) continue;
-      if (/(?:^|;|\s)(?:background|border|border-color|border-left)\s*:/.test(m[2])) hits.push(`${r}: ${sel.replace(/\s+/g, ' ')}`);
+      if (/(?:^|;|\s)(?:background|border|border-color|border-left)\s*:/.test(body)) hits.push(`${r}:${line}: ${sel.replace(/\s+/g, ' ')}`);
     }
   }
   assert.deepEqual(hits, [],
@@ -66,8 +52,6 @@ test('Banner-Flaechen nur aus status-banner.css', () => {
 });
 
 test('Banner-Allowlist ist nicht verwaist', () => {
-  const stale = Object.keys(BANNER_ALLOW).filter((p) => {
-    try { return !/-banner/.test(readFileSync(join(REPO_ROOT, p), 'utf8')); } catch { return true; }
-  });
-  assert.deepEqual(stale, []);
+  const css = new Map(cssSources().map((s) => [s.rel, s.raw]));
+  assertNoStale(BANNER_ALLOW, (p) => /-banner/.test(css.get(p) ?? ''));
 });

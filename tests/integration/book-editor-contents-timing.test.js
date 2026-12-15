@@ -6,14 +6,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
+let srv;
 let logger;
 const lines = [];
 let origInfo;
@@ -28,28 +28,19 @@ test.before(async () => {
   origInfo = logger.info.bind(logger);
   logger.info = (msg, ...rest) => { lines.push(String(msg)); return origInfo(msg, ...rest); };
   db.prepare('INSERT OR IGNORE INTO app_users (email) VALUES (?)').run(ME);
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: ME } }; next(); });
-  app.use('/book-editor', require('../../routes/book-editor'));
-  await new Promise((resolve, reject) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-    server.on('error', reject);
-  });
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/book-editor', require('../../routes/book-editor'));
+  } });
 });
 
-test.after(() => {
+test.after(async () => {
   logger.info = origInfo;
-  if (server) server.close();
+  await srv?.close();
   ctx.cleanup();
 });
 
 function seed(bookId) {
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)')
-    .run(bookId, 'Timing', NOW, NOW);
-  require('../../db/book-access').grantAccess(bookId, ME, 'owner', ME);
-  const ch = db.prepare(`
-    INSERT INTO chapters (book_id, chapter_name, position, parent_chapter_id, updated_at) VALUES (?, 'Eins', 0, NULL, ?)
-  `).run(bookId, NOW).lastInsertRowid;
+  const { chapterId: ch } = seedBook({ id: bookId, name: 'Timing', user: ME, role: 'owner', chapter: true, chapterName: 'Eins', now: NOW });
   const pg = (name, html) => db.prepare(`
     INSERT INTO pages (book_id, chapter_id, page_name, body_html, position, updated_at, local_updated_at)
     VALUES (?, ?, ?, ?, 0, ?, ?)
@@ -67,10 +58,10 @@ test('contents: Antwort unverändert, eine Messzeile mit Server- und Übertragun
   const s = seed(bookId);
   lines.length = 0;
 
-  const res = await fetch(`${baseUrl}/book-editor/${bookId}/contents`);
+  const res = await srv.api('GET', `/book-editor/${bookId}/contents`);
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /^application\/json/);
-  const json = await res.json();
+  const json = res.json;
   assert.equal(json.bookId, bookId);
   assert.equal(json.missing, 0);
   assert.deepEqual(json.chapters, [{ id: s.ch, name: 'Eins', parentId: null }]);

@@ -1,18 +1,18 @@
-// Satz-Invarianten des PDF-Renderers, die nur geometrisch (am gerenderten PDF)
-// oder am Layouter selbst pruefbar sind: gespiegelte Raender ueber Seitenwechsel,
-// Kapitelanfang vs. Sub-Kapitel, Leerseiten, Witwen/Waisen, Notbruch, Noten in
-// Ueberschrift und Tabelle, Bild-Hoehenklemme, Listenmarker, Probedruck, Abbruch.
+// Satz-Invarianten des PDF-Renderers, die nur geometrisch am gerenderten PDF
+// pruefbar sind: gespiegelte Raender ueber Seitenwechsel, Kapitelanfang vs.
+// Sub-Kapitel, Noten in Ueberschrift und Tabelle, Bild-Hoehenklemme,
+// Listenmarker, Probedruck, Abbruch. Witwen/Waisen und Notbruch prueft der
+// Layouter selbst (pdf-justify.test.mjs), Leerseiten das Seitenmodell
+// (pdf-pagemodel.test.mjs).
 
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const PDFDocument = require('pdfkit');
 const sharp = require('sharp');
 const { renderPdfBuffer } = require('../../lib/pdf-render/index.js');
 const { defaultConfig } = require('../../lib/pdf-export-defaults.js');
-const { layoutRuns, drawLayout, _tokenize, _breakLines } = require('../../lib/pdf-render/justify.js');
 const { computeChapterEndSet } = require('../../lib/pdf-render/page-numbers.js');
 const { MM_TO_PT } = require('../../lib/pdf-render/layout.js');
 
@@ -137,90 +137,7 @@ test('Sub-Kapitel mitten auf der Seite unterdrueckt dort NICHT die Kopfzeile', a
   assert.ok(items.some(it => it.s === 'LAUFKOPF'), 'Kopfzeile darf auf der Seite eines Sub-Kapitels mitten im Text nicht fehlen');
 });
 
-// ── 3. Leerseiten ohne Kopf-/Fusszeile ───────────────────────────────────────
-
-test('blankpage-Block und right-page-Leerseite tragen keine Seitenzahl/Kopfzeile', async () => {
-  const cfg = cfgBase();
-  cfg.layout.headerCenter = 'KOPFZEILE';
-  cfg.layout.footerCenter = '{page}';
-  cfg.layout.showHeaderOnChapterStart = true;
-  cfg.layout.showFooterOnChapterStart = true;
-  cfg.chapter.breakBefore = 'right-page';
-  const groups = [
-    { chapter: { id: 1, name: 'A', parent_chapter_id: null }, pages: [{ p: { id: 1, name: 'A' }, pd: { html: '<p>Vorher.</p><hr class="blankpage"><p>Nachher.</p>' } }] },
-    { chapter: { id: 2, name: 'B', parent_chapter_id: null }, pages: [{ p: { id: 2, name: 'B' }, pd: { html: '<p>Zweites Kapitel.</p>' } }] },
-    // C faellt auf eine Verso-Seite → right-page schiebt eine Leerseite ein.
-    { chapter: { id: 3, name: 'C', parent_chapter_id: null }, pages: [{ p: { id: 3, name: 'C' }, pd: { html: '<p>Drittes Kapitel.</p>' } }] },
-  ];
-  const buf = await renderPdfBuffer({ book, groups, profile: { config: cfg }, coverBuf: null, scope: 'book', meta: {} });
-  const pages = await pageItems(buf);
-  const empties = pages.map((items, i) => [i, items]).filter(([i, items]) => i > 0 && !items.some(it => /Vorher|Nachher|Zweites|Drittes|^[ABC]$|Satzbuch/.test(it.s)));
-  assert.ok(empties.length >= 2, `erwartet: Leerseite des Blocks + right-page-Leerseite (${empties.length})`);
-  for (const [i, items] of empties) {
-    assert.deepEqual(items.map(it => it.s), [], `Seite ${i} muss ganz leer sein`);
-  }
-});
-
-// ── 4. Witwen/Waisen im Layouter ─────────────────────────────────────────────
-
-function stubDoc() {
-  const doc = new PDFDocument({ size: [300, 400], margin: 40, bufferPages: true });
-  doc.on('data', () => {});
-  for (const k of ['body', 'body-bold', 'body-italic', 'body-bolditalic']) doc.registerFont(k, 'Helvetica');
-  return doc;
-}
-
-test('Witwe: passt nur die Schlusszeile nicht mehr, wandern ZWEI Zeilen auf die Folgeseite', () => {
-  const doc = stubDoc();
-  const opts = { sizePt: 10, lineHeight: 1.2, align: 'justify', widowOrphan: true };
-  const lay = layoutRuns(doc, [{ text: text(120) }], opts);
-  const n = lay.lines.length;
-  assert.ok(n >= 5);
-  // Platz fuer genau n-1 Zeilen.
-  doc.y = doc.page.maxY() - ((n - 2) * lay.advance + lay.fitHeight) - 0.5;
-  drawLayout(doc, lay, opts);
-  assert.equal(doc.bufferedPageRange().count, 2);
-  const linesOnSecond = Math.round((doc.y - doc.page.margins.top) / lay.advance);
-  assert.equal(linesOnSecond, 2, 'zwei Zeilen auf der Folgeseite, keine einzelne');
-});
-
-test('Waise: passt nur die erste Zeile, beginnt der Absatz auf der Folgeseite', () => {
-  const doc = stubDoc();
-  const opts = { sizePt: 10, lineHeight: 1.2, align: 'justify', widowOrphan: true };
-  const lay = layoutRuns(doc, [{ text: text(60) }], opts);
-  doc.y = doc.page.maxY() - lay.fitHeight - 1;
-  drawLayout(doc, lay, opts);
-  const linesOnSecond = Math.round((doc.y - doc.page.margins.top) / lay.advance);
-  assert.equal(linesOnSecond, lay.lines.length, 'ganzer Absatz auf der Folgeseite');
-});
-
-// ── 5. Ueberlange Woerter ────────────────────────────────────────────────────
-
-test('Notbruch: eine lange URL ragt nie ueber den Rand und bricht bevorzugt an / ? &', () => {
-  const doc = stubDoc();
-  doc.font('body').fontSize(10);
-  const url = 'https://example.com/ein/sehr/langer/pfad/der/nicht/umbrechen/will?param=wert&noch=einer&und=nochmehr';
-  const lines = _breakLines(doc, _tokenize([{ text: 'Siehe ' + url + ' danach' }]), {
-    sizePt: 10, hyphenate: null, totalWidth: 150, firstIndent: 0, spaceWidth: doc.widthOfString(' '),
-  });
-  assert.ok(lines.length >= 3);
-  for (const l of lines) assert.ok(l.width <= 150 + 0.01, `Zeile zu breit: ${l.width}`);
-  const joined = lines.map(l => l.items.filter(i => !i.space).map(i => i.word).join(' ')).join('|');
-  assert.ok(/[/?&]\|/.test(joined), `kein Bruch an einer Notbruch-Stelle: ${joined}`);
-  assert.equal(joined.replace(/\|/g, '').replace(/ /g, ''), ('Siehe' + url + 'danach'));
-});
-
-test('Notbruch: Zeichenkette ohne Bruchstelle wird hart nach Zeichen geteilt', () => {
-  const doc = stubDoc();
-  doc.font('body').fontSize(10);
-  const lines = _breakLines(doc, _tokenize([{ text: 'x'.repeat(200) }]), {
-    sizePt: 10, hyphenate: null, totalWidth: 100, firstIndent: 0, spaceWidth: doc.widthOfString(' '),
-  });
-  assert.ok(lines.length > 1);
-  for (const l of lines) assert.ok(l.width <= 100.01);
-});
-
-// ── 6. Noten in Ueberschrift und Tabelle ─────────────────────────────────────
+// ── 3. Noten in Ueberschrift und Tabelle ─────────────────────────────────────
 
 const SRC = { id: 7, csl_type: 'book', title: 'Die Verwandlung', year: '1915', authors: [{ family: 'Kafka', given: 'Franz' }], editors: [], publisher: 'Kurt Wolff', place: 'Leipzig' };
 const fnBib = () => ({
@@ -244,7 +161,7 @@ test('Fussnote in Ueberschrift und Tabellenzelle geht nicht verloren', async () 
   assert.ok(marker && marker.h < heading.h, 'Notenziffer in der Ueberschrift steht hochgestellt');
 });
 
-// ── 7. Bild hoeher als der Satzspiegel ───────────────────────────────────────
+// ── 4. Bild hoeher als der Satzspiegel ───────────────────────────────────────
 
 test('Bild hoeher als der Satzspiegel wird geklemmt und gezaehlt, kein Leerumbruch', async () => {
   const png = await sharp({ create: { width: 400, height: 4000, channels: 3, background: '#4477aa' } }).png().toBuffer();
@@ -259,7 +176,7 @@ test('Bild hoeher als der Satzspiegel wird geklemmt und gezaehlt, kein Leerumbru
   assert.ok(pages.length <= imgPage + 2, `zu viele Seiten (${pages.length})`);
 });
 
-// ── 8. Listenmarker im haengenden Einzug ─────────────────────────────────────
+// ── 5. Listenmarker im haengenden Einzug ─────────────────────────────────────
 
 test('Listenmarker steht im Einzug links vom Text; Folgezeilen buendig mit dem Text', async () => {
   const html = `<p>Davor.</p><ul><li>${text(50)}${chip('3')}</li><li>Kurz<ul><li>Verschachtelt</li></ul></li></ul>`;
@@ -278,7 +195,7 @@ test('Listenmarker steht im Einzug links vom Text; Folgezeilen buendig mit dem T
   assert.ok(nested.x > firstLine.x + 10, 'verschachtelte Liste rueckt weiter ein');
 });
 
-// ── 9. Probedruck + Abbruch + Tagging ────────────────────────────────────────
+// ── 6. Probedruck + Abbruch + Tagging ────────────────────────────────────────
 
 test('sample: kein Inhaltsverzeichnis, kein Cover', async () => {
   const cfg = cfgBase();

@@ -5,64 +5,10 @@
 // Stempel an. Gegenprobe: ein fremder Write dazwischen bleibt ein Konflikt.
 
 const { test, expect } = require('@playwright/test');
-const { settleActivation } = require('./_helpers/book-editor');
+const { serverHtml } = require('./_helpers/app');
+const { data, openBookEditor, typeInFirstBlock, loseNextSaveResponse } = require('./_helpers/book-editor');
 
 test.describe.configure({ mode: 'serial' });
-
-const card = (page) => page.locator('.card--bookeditor');
-const data = (page, fn, arg) => page.evaluate(([src, a]) => {
-  // eslint-disable-next-line no-new-func
-  const f = new Function('d', 'a', `return (${src})(d, a);`);
-  return f(window.Alpine.$data(document.querySelector('.card--bookeditor')), a);
-}, [fn.toString(), arg]);
-
-async function openBookEditor(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 },
-  );
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 },
-  );
-  await page.evaluate(() => window.__app.toggleBookEditorCard());
-  await expect(card(page).locator('.book-editor-page-body').first()).toBeVisible({ timeout: 15000 });
-}
-
-async function typeInFirstBlock(page, text) {
-  const body = card(page).locator('.book-editor-page-body').first();
-  await body.click();
-  await expect.poll(
-    () => page.evaluate(() => document.activeElement?.classList?.contains('book-editor-page-body') === true),
-    { timeout: 5000 },
-  ).toBe(true);
-  await settleActivation(page);
-  await page.keyboard.press('End');
-  await page.keyboard.type(text);
-}
-
-// Nächsten Seiten-PUT zum Server durchlassen, die Antwort verwerfen.
-async function loseNextSaveResponse(page) {
-  let landed = null;
-  const done = new Promise((resolve) => {
-    page.route(/\/content\/pages\/\d+$/, async (route) => {
-      if (route.request().method() !== 'PUT') return route.fallback();
-      const res = await route.fetch();
-      landed = res.status();
-      await route.abort('timedout');
-      await page.unroute(/\/content\/pages\/\d+$/);
-      resolve();
-    });
-  });
-  return { done, status: () => landed };
-}
-
-const serverHtml = (page, pageId) => page.evaluate(
-  async (id) => (await (await fetch(`/content/pages/${id}?__fresh=1`)).json()).html, pageId);
 
 const saveAll = (page) => data(page, (d) => d.saveAllDirty());
 const firstBlock = (page) => data(page, (d) => {

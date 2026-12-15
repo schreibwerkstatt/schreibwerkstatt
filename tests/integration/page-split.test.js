@@ -15,15 +15,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
-let server;
-let baseUrl;
-let sessionUser = 'autorin@test.dev';
+let srv;
 
 const ME = 'autorin@test.dev';
 const VIEWER = 'leser@test.dev';
@@ -38,40 +37,15 @@ const PAGE_B = 93013;
 const FOREIGN_PAGE = 93021;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const app = express();
-    app.use((req, _res, next) => {
-      req.session = sessionUser ? { user: { email: sessionUser } } : {};
-      next();
-    });
-    app.use('/content', require('../../routes/content'));
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
-
-async function api(method, path, body) {
-  const res = await fetch(`${baseUrl}${path}`, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
-}
-
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
-  await startServer();
+  srv = await startApp({ user: ME, mount: (app) => {
+    app.use('/content', require('../../routes/content'));
+  } });
 });
-test.after(() => {
-  if (server) server.close();
+test.after(async () => {
+  await srv?.close();
   ctx.cleanup();
 });
 
@@ -81,7 +55,6 @@ const ORIGINAL = '<h2 data-bid="aaaa0001">Kapitelanfang</h2>'
   + '<p data-bid="aaaa0004">Zweiter Teil.</p>';
 
 test.beforeEach(() => {
-  sessionUser = ME;
   for (const t of ['share_comments', 'share_links', 'page_revisions', 'page_images', 'book_access', 'book_order']) {
     db.prepare(`DELETE FROM ${t}`).run();
   }
@@ -90,9 +63,10 @@ test.beforeEach(() => {
   db.prepare('DELETE FROM books').run();
   const insUser = db.prepare('INSERT OR IGNORE INTO app_users (email, created_at) VALUES (?, ?)');
   for (const e of [ME, VIEWER, OTHER]) insUser.run(e, NOW);
-  const insBook = db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)');
-  insBook.run(BOOK, 'Roman', NOW, NOW);
-  insBook.run(FOREIGN_BOOK, 'Fremd', NOW, NOW);
+  seedBook({ id: BOOK, name: 'Roman', user: ME, role: 'editor', now: NOW });
+  seedBook({ id: FOREIGN_BOOK, name: 'Fremd', user: OTHER, role: 'owner', now: NOW });
+  // Drei Abschnitte mit festen IDs + Positionen in einem Kapitel: die Reihenfolge
+  // nach dem Split ist der Prüfgegenstand.
   const insChap = db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, 0, ?)');
   insChap.run(CHAPTER, BOOK, 'Kapitel 1', NOW);
   insChap.run(FOREIGN_CHAPTER, FOREIGN_BOOK, 'Fremdes Kapitel', NOW);
@@ -102,10 +76,7 @@ test.beforeEach(() => {
   insPage.run(PAGE, BOOK, 'Langer Abschnitt', CHAPTER, 1, NOW, ORIGINAL);
   insPage.run(PAGE_B, BOOK, 'Nachher', CHAPTER, 2, NOW, '<p>Danach.</p>');
   insPage.run(FOREIGN_PAGE, FOREIGN_BOOK, 'Geheim', FOREIGN_CHAPTER, 0, NOW, '<p>Geheim.</p>');
-  const { grantAccess } = require('../../db/book-access');
-  grantAccess(BOOK, ME, 'editor', ME);
-  grantAccess(BOOK, VIEWER, 'viewer', ME);
-  grantAccess(FOREIGN_BOOK, OTHER, 'owner', OTHER);
+  require('../../db/book-access').grantAccess(BOOK, VIEWER, 'viewer', ME);
 });
 
 // Kopf/Schwanz so, wie der Client sie liefert: Absatz aaaa0003 am Caret
@@ -136,7 +107,7 @@ test('Split: Kopf bleibt, Schwanz wird neue Seite direkt dahinter im selben Kapi
   const tail = TAIL + `<figure><img src="/content/page-image/${imgTail}" alt=""></figure>`
     + `<figure><img src="/content/page-image/${imgBoth}" alt=""></figure>`;
 
-  const r = await api('POST', `/content/pages/${PAGE}/split`, {
+  const r = await srv.api('POST', `/content/pages/${PAGE}/split`, {
     head_html: head, tail_html: tail, new_name: 'Langer Abschnitt (2)', expected_updated_at: NOW,
   });
   assert.equal(r.status, 200, JSON.stringify(r.json));
@@ -197,7 +168,7 @@ test('Split: Kopf bleibt, Schwanz wird neue Seite direkt dahinter im selben Kapi
 });
 
 test('Split: veralteter Stempel → 409, nichts geschrieben', async () => {
-  const r = await api('POST', `/content/pages/${PAGE}/split`, {
+  const r = await srv.api('POST', `/content/pages/${PAGE}/split`, {
     head_html: HEAD, tail_html: TAIL, new_name: 'Teil 2', expected_updated_at: '2025-01-01T00:00:00.000Z',
   });
   assert.equal(r.status, 409);
@@ -208,38 +179,36 @@ test('Split: veralteter Stempel → 409, nichts geschrieben', async () => {
 });
 
 test('Split: leere Haelfte / fehlender Name → 400', async () => {
-  const empty = await api('POST', `/content/pages/${PAGE}/split`, {
+  const empty = await srv.api('POST', `/content/pages/${PAGE}/split`, {
     head_html: HEAD, tail_html: '<p><br></p>', new_name: 'Teil 2',
   });
   assert.equal(empty.status, 400);
   assert.equal(empty.json.error_code, 'SPLIT_EMPTY_PART');
-  const noName = await api('POST', `/content/pages/${PAGE}/split`, {
+  const noName = await srv.api('POST', `/content/pages/${PAGE}/split`, {
     head_html: HEAD, tail_html: TAIL, new_name: '   ',
   });
   assert.equal(noName.status, 400);
   assert.equal(noName.json.error_code, 'NAME_REQUIRED');
-  const noHtml = await api('POST', `/content/pages/${PAGE}/split`, { head_html: HEAD, new_name: 'x' });
+  const noHtml = await srv.api('POST', `/content/pages/${PAGE}/split`, { head_html: HEAD, new_name: 'x' });
   assert.equal(noHtml.json.error_code, 'HTML_REQUIRED');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pages WHERE book_id = ?').get(BOOK).n, 3);
 });
 
 test('Split: viewer und fremdes Buch → 403; unbekannte Seite → 404', async () => {
-  sessionUser = VIEWER;
-  const v = await api('POST', `/content/pages/${PAGE}/split`, { head_html: HEAD, tail_html: TAIL, new_name: 'x' });
+  const v = await srv.api('POST', `/content/pages/${PAGE}/split`, { head_html: HEAD, tail_html: TAIL, new_name: 'x' }, { as: VIEWER });
   assert.equal(v.status, 403);
-  sessionUser = ME;
-  const f = await api('POST', `/content/pages/${FOREIGN_PAGE}/split`, {
+  const f = await srv.api('POST', `/content/pages/${FOREIGN_PAGE}/split`, {
     head_html: '<p>a</p>', tail_html: '<p>b</p>', new_name: 'x',
   });
   assert.equal(f.status, 403);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM pages WHERE book_id = ?').get(FOREIGN_BOOK).n, 1);
-  const nf = await api('POST', '/content/pages/999999/split', { head_html: '<p>a</p>', tail_html: '<p>b</p>', new_name: 'x' });
+  const nf = await srv.api('POST', '/content/pages/999999/split', { head_html: '<p>a</p>', tail_html: '<p>b</p>', new_name: 'x' });
   assert.equal(nf.status, 404);
 });
 
 test('Split: Top-Level-Seite (ohne Kapitel) landet direkt dahinter auf Buchebene', async () => {
   db.prepare('UPDATE pages SET chapter_id = NULL WHERE page_id = ?').run(PAGE_B);
-  const r = await api('POST', `/content/pages/${PAGE_B}/split`, {
+  const r = await srv.api('POST', `/content/pages/${PAGE_B}/split`, {
     head_html: '<p>Danach eins.</p>', tail_html: '<p>Danach zwei.</p>', new_name: 'Nachher (2)',
   });
   assert.equal(r.status, 200, JSON.stringify(r.json));
@@ -271,7 +240,7 @@ test('Split: Fundstellen, Belege und erste Erwaehnung mit Stelle im Schwanz zieh
               VALUES (?, ?, 'final', ?, ?, ?)`).run(PAGE, BOOK, NOW, ME, NOW);
   db.prepare('INSERT INTO page_textsorte (page_id, book_id, textsorte) VALUES (?, ?, ?)').run(PAGE, BOOK, 'reportage');
 
-  const r = await api('POST', `/content/pages/${PAGE}/split`, {
+  const r = await srv.api('POST', `/content/pages/${PAGE}/split`, {
     head_html: '<p data-bid="bbbb0001">Anna trank Kaffee am Fenster und schwieg lange.</p>',
     tail_html: '<p data-bid="bbbb0002">Bruno kam spaet nach Hause, Anna wartete schon im Flur.</p>',
     new_name: 'Bruno kommt', expected_updated_at: NOW,
@@ -308,7 +277,7 @@ test('Split: ein vor dem Teilen veralteter Bearbeitungsstand bleibt auf beiden H
   db.prepare('DELETE FROM page_editorial_status').run();
   db.prepare(`INSERT INTO page_editorial_status (page_id, book_id, status, content_updated_at, updated_by, updated_at)
               VALUES (?, ?, 'final', '2025-06-01T00:00:00.000Z', ?, ?)`).run(PAGE, BOOK, ME, NOW);
-  const r = await api('POST', `/content/pages/${PAGE}/split`, {
+  const r = await srv.api('POST', `/content/pages/${PAGE}/split`, {
     head_html: HEAD, tail_html: TAIL, new_name: 'Teil 2', expected_updated_at: NOW,
   });
   assert.equal(r.status, 200, JSON.stringify(r.json));

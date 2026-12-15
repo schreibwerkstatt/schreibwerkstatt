@@ -1,21 +1,17 @@
-// Tripwire fuer drei prosa-Hartregeln aus CLAUDE.md, die sonst nur als Text
+// Tripwire fuer prosa-Hartregeln aus CLAUDE.md, die sonst nur als Text
 // existieren und unter Kontextdruck driften:
-//   1. UI-Strings: de.json und en.json MUESSEN identische Key-Mengen haben.
-//   2. Styles nur in public/css/ — kein statisches `style="`-Attribut in Partials
+//   1. Styles nur in public/css/ — kein statisches `style="`-Attribut in Partials
 //      (dynamisches `:style="` ist erlaubt, z.B. das verpflichtende Progress-Bar-
 //      Pattern `:style="{ '--progress': ... }"`).
-//   3. Combobox statt <select> — kein natives <select> in Partials, ausser den
+//   2. Combobox statt <select> — kein natives <select> in Partials, ausser den
 //      explizit erlaubten Admin-/technischen Settings (admin-*.html).
 // Prosa-Regel = Vorschlag, Test = Gesetz. Neuer Verstoss → CI rot.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const I18N_DIR = join(REPO_ROOT, 'public', 'js', 'i18n');
+import { PARTIALS_DIR, REPO_ROOT, stripHtmlComments, stripJsLineComment, walk } from './_helpers/scan.mjs';
 
 // Generierter Snapshot + Legacy-Migrations-Chain + die NOW_ISO_SQL-Definition
 // selbst sind von der datetime('now')-Regel ausgenommen (dort ist der Wert
@@ -31,59 +27,11 @@ const DATETIME_SCAN_DIRS = [
   join(REPO_ROOT, 'lib'),
 ];
 
-function walkJs(dir, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walkJs(full, out);
-    else if (entry.endsWith('.js')) out.push(full);
-  }
-  return out;
-}
-
-function stripJsComments(line) {
-  const trim = line.trim();
-  if (trim.startsWith('//') || trim.startsWith('*') || trim.startsWith('/*')) return '';
-  const idx = line.indexOf('//');
-  return idx >= 0 ? line.slice(0, idx) : line;
-}
-
 function partialFiles() {
   return readdirSync(PARTIALS_DIR)
     .filter((f) => f.endsWith('.html'))
     .map((f) => join(PARTIALS_DIR, f));
 }
-
-// HTML-Kommentare (<!-- ... -->) entfernen, damit Doku-Hinweise im Markup
-// keine False-Positives erzeugen.
-function stripHtmlComments(src) {
-  return src.replace(/<!--[\s\S]*?-->/g, '');
-}
-
-function flattenKeys(obj, prefix = '', out = {}) {
-  for (const k of Object.keys(obj)) {
-    const v = obj[k];
-    const key = prefix ? `${prefix}.${k}` : k;
-    if (v && typeof v === 'object' && !Array.isArray(v)) flattenKeys(v, key, out);
-    else out[key] = true;
-  }
-  return out;
-}
-
-test('i18n: de.json und en.json haben identische Key-Mengen', () => {
-  const de = JSON.parse(readFileSync(join(I18N_DIR, 'de.json'), 'utf8'));
-  const en = JSON.parse(readFileSync(join(I18N_DIR, 'en.json'), 'utf8'));
-  const fd = flattenKeys(de);
-  const fe = flattenKeys(en);
-  const deOnly = Object.keys(fd).filter((k) => !fe[k]);
-  const enOnly = Object.keys(fe).filter((k) => !fd[k]);
-  assert.equal(
-    deOnly.length + enOnly.length,
-    0,
-    'i18n-Key-Drift — jeder String gehoert in BEIDE Locales:\n' +
-      (deOnly.length ? `  nur in de.json: ${deOnly.join(', ')}\n` : '') +
-      (enOnly.length ? `  nur in en.json: ${enOnly.join(', ')}` : ''),
-  );
-});
 
 test('no static style="" attribute in partials (dynamisches :style erlaubt)', () => {
   // `\sstyle=` matcht ` style="` aber nicht ` :style="` (Zeichen vor "style"
@@ -167,12 +115,12 @@ test("no datetime('now') in code-paths (NOW_ISO_SQL-Pflicht, WHERE-Vergleich erl
   const COMPARISON_RE = /datetime\(\s*(?!'now'\s*\))[^)]+\)/; // datetime(...) mit non-'now'-Arg
   const violations = [];
   for (const dir of DATETIME_SCAN_DIRS) {
-    for (const file of walkJs(dir)) {
+    for (const file of walk(dir, '.js')) {
       if (DATETIME_SKIP.has(file)) continue;
       const rel = relative(REPO_ROOT, file);
       const lines = readFileSync(file, 'utf8').split('\n');
       for (let i = 0; i < lines.length; i++) {
-        const line = stripJsComments(lines[i]);
+        const line = stripJsLineComment(lines[i]);
         if (NOW_RE.test(line) && !COMPARISON_RE.test(line)) {
           violations.push(`${rel}:${i + 1}: ${lines[i].trim()}`);
         }

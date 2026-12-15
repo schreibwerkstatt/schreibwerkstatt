@@ -8,9 +8,8 @@
 // Methoden laufen echt. Server-Seite der Suche: tests/unit/chat-search.test.js +
 // tests/integration/chat-search-route.test.js.
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { bootApp, selectSeededBook, jsonResponse } = require('./_helpers/app');
 
-const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 const NOW = new Date().toISOString();
 
 // Langes Gespräch, damit der Sprung zur Treffer-Nachricht messbar ist.
@@ -28,17 +27,17 @@ test('Buch-Chat: Suche zeigt Treffer statt Liste, Klick springt zur Nachricht', 
   const bookId = await selectSeededBook(page);
   const NEWEST = 880001; const OLD = 880002; const HIT = 990050;
 
-  await page.route(`**/chat/sessions/book/${bookId}`, (route) => route.fulfill(json([
+  await page.route(`**/chat/sessions/book/${bookId}`, (route) => route.fulfill(jsonResponse([
     { id: NEWEST, title: 'Neuestes', last_message_at: NOW },
     { id: OLD, title: 'Altes Gespräch', last_message_at: NOW },
   ])));
-  await page.route(`**/chat/session/${NEWEST}`, (route) => route.fulfill(json({ id: NEWEST, kind: 'book', messages: [] })));
-  await page.route(`**/chat/session/${OLD}`, (route) => route.fulfill(json(longSession(OLD, HIT))));
-  await page.route('**/jobs/active?type=book-chat*', (route) => route.fulfill(json({ jobId: null })));
+  await page.route(`**/chat/session/${NEWEST}`, (route) => route.fulfill(jsonResponse({ id: NEWEST, kind: 'book', messages: [] })));
+  await page.route(`**/chat/session/${OLD}`, (route) => route.fulfill(jsonResponse(longSession(OLD, HIT))));
+  await page.route('**/jobs/active?type=book-chat*', (route) => route.fulfill(jsonResponse({ jobId: null })));
   const searches = [];
   await page.route(`**/chat/search/${bookId}?*`, (route) => {
     searches.push(new URL(route.request().url()).searchParams);
-    return route.fulfill(json({
+    return route.fulfill(jsonResponse({
       semantic: true, semanticError: false, pending: 3, indexing: true,
       hits: [{ message_id: HIT, round_id: HIT + 1, session_id: OLD, kind: 'book', page_id: null, page_name: null,
         title: 'Altes Gespräch', created_at: NOW, snippet: 'Der <mark>Leuchtturm</mark> steht &lt;b&gt;', match: 'both' }],
@@ -88,13 +87,13 @@ test('Abschnitts-Chat: Umschalter Abschnitt/Buch steuert page_id', async ({ page
     await window.__app.selectPage(p);
     return p.id;
   });
-  await page.route(`**/chat/sessions/${pageId}`, (route) => route.fulfill(json([{ id: 880101, title: 'Hier', last_message_at: NOW }])));
-  await page.route('**/chat/session/880101', (route) => route.fulfill(json({ id: 880101, kind: 'page', page_id: pageId, messages: [] })));
-  await page.route('**/jobs/active?type=chat*', (route) => route.fulfill(json({ jobId: null })));
+  await page.route(`**/chat/sessions/${pageId}`, (route) => route.fulfill(jsonResponse([{ id: 880101, title: 'Hier', last_message_at: NOW }])));
+  await page.route('**/chat/session/880101', (route) => route.fulfill(jsonResponse({ id: 880101, kind: 'page', page_id: pageId, messages: [] })));
+  await page.route('**/jobs/active?type=chat*', (route) => route.fulfill(jsonResponse({ jobId: null })));
   const searches = [];
   await page.route(`**/chat/search/${bookId}?*`, (route) => {
     searches.push(new URL(route.request().url()).searchParams);
-    return route.fulfill(json({ semantic: false, semanticError: false, pending: 0, indexing: false, hits: [] }));
+    return route.fulfill(jsonResponse({ semantic: false, semanticError: false, pending: 0, indexing: false, hits: [] }));
   });
 
   await page.evaluate(() => window.__app.toggleChatCard());

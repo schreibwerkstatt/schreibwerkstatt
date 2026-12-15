@@ -6,12 +6,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
-const http = require('node:http');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
-let ctx, expose, server, port;
+let ctx, expose, srv;
 const USER = 'tester@test.dev';
 const VIEWER = 'mitarbeit@test.dev';
 const NOW = '2026-10-25T10:00:00.000Z';
@@ -19,15 +18,12 @@ const NOW = '2026-10-25T10:00:00.000Z';
 test.before(async () => {
   ctx = bootstrap();
   expose = require('../../routes/jobs/expose');
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-user'] || USER } }; next(); });
-  app.use('/expose', require('../../routes/expose'));
-  app.use((err, _req, res, _next) => res.status(500).json({ error: err.message }));
-  server = http.createServer(app);
-  await new Promise(r => server.listen(0, r));
-  port = server.address().port;
+  srv = await startApp({ user: USER, mount: (app) => {
+    app.use('/expose', require('../../routes/expose'));
+    app.use((err, _req, res, _next) => res.status(500).json({ error: err.message }));
+  } });
 });
-test.after(() => { server?.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 test.beforeEach(() => { ctx.mockAi.reset(); ctx.dbSeed.reset(); });
 
 const db = () => ctx.dbSchema.db;
@@ -156,12 +152,7 @@ test('Routen: lesen, Autorfassung (nur Wortlaut), zurücksetzen, viewer 403, lö
   seed(306);
   ctx.mockAi.on(isExpose, () => romanResponse());
   await run(306);
-  const req = async (method, path, body, user = USER) => {
-    const r = await fetch(`http://127.0.0.1:${port}${path}`, {
-      method, headers: { 'content-type': 'application/json', 'x-user': user }, body: body ? JSON.stringify(body) : undefined,
-    });
-    return { status: r.status, json: await r.json().catch(() => null) };
-  };
+  const req = (method, path, body, user = USER) => srv.api(method, path, body, { as: user });
   const list = await req('GET', '/expose/306');
   assert.equal(list.status, 200);
   const id = list.json.latest.id;
@@ -183,12 +174,11 @@ test('Routen: lesen, Autorfassung (nur Wortlaut), zurücksetzen, viewer 403, lö
   assert.equal(reset.json.edited, null);
 
   // Word: Eckdaten/Namen live, Download als .docx.
-  const doc = await fetch(`http://127.0.0.1:${port}/expose/306/${id}/docx`, { headers: { 'x-user': USER } });
+  const doc = await req('GET', `/expose/306/${id}/docx`);
   assert.equal(doc.status, 200);
   assert.match(doc.headers.get('content-type'), /wordprocessingml/);
   assert.match(doc.headers.get('content-disposition'), /-expose\.docx"/);
-  const buf = Buffer.from(await doc.arrayBuffer());
-  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  assert.equal(doc.buf.subarray(0, 2).toString(), 'PK');
 
   assert.equal((await req('DELETE', `/expose/306/${id}`)).status, 200);
   assert.equal((await req('GET', `/expose/306/${id}`)).status, 404);

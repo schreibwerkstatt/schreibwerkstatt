@@ -11,51 +11,34 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 const USER = 'reihe@test.dev';
 const OTHER = 'fremd@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
-let ctx, db, dbSchema, server, baseUrl, seq = 0;
-let currentUser = USER;
+let ctx, db, dbSchema, srv, seq = 0;
 
 test.before(async () => {
   ctx = bootstrap();
   dbSchema = require('../../db/schema');
   db = dbSchema.db;
   for (const e of [USER, OTHER]) db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(e, e);
-  await new Promise((resolve) => {
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: currentUser } }; next(); });
+  srv = await startApp({ user: USER, mount: (app) => {
     app.use('/book-series', require('../../routes/book-series'));
     app.use('/world-facts', require('../../routes/world-facts'));
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  } });
 });
-test.after(() => { server?.close(); ctx.cleanup(); });
-test.beforeEach(() => { currentUser = USER; });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
+test.beforeEach(() => { srv.user = USER; });
 
 function newBook(name = 'Band', owner = USER) {
   const bookId = 9700 + (++seq);
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
-    .run(bookId, `${name} ${bookId}`, NOW, NOW, owner);
-  grantAccess(bookId, owner, 'owner', owner);
+  seedBook({ id: bookId, name: `${name} ${bookId}`, user: owner, role: 'owner', owner, now: NOW });
   db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (?, ?, ?, 0, ?)')
     .run(bookId * 10, bookId, 'Kapitel 1', NOW);
   return bookId;
-}
-
-async function api(method, path, body) {
-  const res = await fetch(baseUrl + path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let json = null;
-  try { json = await res.json(); } catch (_) {}
-  return { status: res.status, json };
 }
 
 const facts = (bookId) => db.prepare(
@@ -70,11 +53,11 @@ const idMaps = (bookId) => ({ chNameToId: { 'Kapitel 1': bookId * 10 }, pageName
 test('Full-Replace lässt gepflegte Fakten stehen und hängt gleichlautende Funde an', async () => {
   const book = newBook();
   dbSchema.saveFaktenToDb(book, [{ kapitel: 'Kapitel 1', fakten: [{ subjekt: 'Stab', fakt: 'leuchtet blau' }, { fakt: 'alt' }] }], USER);
-  const r = await api('POST', `/world-facts/${book}`, { kategorie: 'objekt', subjekt: 'Ring', fakt: 'macht unsichtbar' });
+  const r = await srv.api('POST', `/world-facts/${book}`, { kategorie: 'objekt', subjekt: 'Ring', fakt: 'macht unsichtbar' });
   assert.equal(r.status, 200);
   // KI-Fakt bearbeiten → wird gepflegt.
   const stab = facts(book).find(f => f.subjekt === 'Stab');
-  assert.equal((await api('PATCH', `/world-facts/${book}/${stab.id}`, { fakt: 'leuchtet grün' })).status, 200);
+  assert.equal((await srv.api('PATCH', `/world-facts/${book}/${stab.id}`, { fakt: 'leuchtet grün' })).status, 200);
 
   // Neuer Analyse-Lauf: findet «Ring: macht unsichtbar» wieder, «alt» nicht mehr.
   dbSchema.saveFaktenToDb(book, [{ kapitel: 'Kapitel 1', fakten: [{ subjekt: 'Ring', fakt: 'macht unsichtbar' }, { fakt: 'neu' }] }], USER);
@@ -86,15 +69,15 @@ test('Full-Replace lässt gepflegte Fakten stehen und hängt gleichlautende Fund
   assert.deepEqual(bridge.map(b => b.chapter_id), [book * 10]);
 
   // GET liefert die Markierung, DELETE entfernt.
-  const list = await api('GET', `/world-facts/${book}`);
+  const list = await srv.api('GET', `/world-facts/${book}`);
   assert.equal(list.json.fakten.find(f => f.id === ring.id).manuell, true);
-  assert.equal((await api('DELETE', `/world-facts/${book}/${ring.id}`)).status, 200);
+  assert.equal((await srv.api('DELETE', `/world-facts/${book}/${ring.id}`)).status, 200);
   assert.equal(facts(book).some(f => f.id === ring.id), false);
 });
 
 test('Welt-Fakt ohne Aussage → 400 FAKT_REQUIRED', async () => {
   const book = newBook();
-  const r = await api('POST', `/world-facts/${book}`, { fakt: '  ' });
+  const r = await srv.api('POST', `/world-facts/${book}`, { fakt: '  ' });
   assert.equal(r.status, 400);
   assert.equal(r.json.error_code, 'FAKT_REQUIRED');
 });
@@ -120,13 +103,13 @@ test('Reihe anlegen, beitreten, umordnen, verlassen; EPUB-Felder folgen', async 
   const b2 = newBook('Zwei');
   const { seriesMetaForBook } = require('../../db/book-series');
 
-  let r = await api('POST', `/book-series/${b1}`, { name: 'Die Saga' });
+  let r = await srv.api('POST', `/book-series/${b1}`, { name: 'Die Saga' });
   assert.equal(r.status, 200);
   assert.equal(r.json.series.position, 1);
 
-  r = await api('GET', `/book-series/${b2}`);
+  r = await srv.api('GET', `/book-series/${b2}`);
   assert.ok(r.json.joinable.some(s => s.id === r.json.joinable[0].id && s.name === 'Die Saga'));
-  r = await api('POST', `/book-series/${b2}/join`, { series_id: r.json.joinable[0].id });
+  r = await srv.api('POST', `/book-series/${b2}/join`, { series_id: r.json.joinable[0].id });
   assert.equal(r.status, 200);
   assert.equal(r.json.series.position, 2);
   assert.deepEqual(r.json.prequels.map(p => p.book_id), [b1]);
@@ -136,25 +119,25 @@ test('Reihe anlegen, beitreten, umordnen, verlassen; EPUB-Felder folgen', async 
   assert.equal(pubMeta.series, 'Die Saga');
   assert.equal(pubMeta.series_index, '2');
 
-  r = await api('PUT', `/book-series/${b2}/order`, { book_ids: [b2, b1] });
+  r = await srv.api('PUT', `/book-series/${b2}/order`, { book_ids: [b2, b1] });
   assert.equal(r.status, 200);
   assert.equal(r.json.series.position, 1);
-  assert.equal((await api('PUT', `/book-series/${b2}/order`, { book_ids: [b2] })).json.error_code, 'INVALID_ORDER');
+  assert.equal((await srv.api('PUT', `/book-series/${b2}/order`, { book_ids: [b2] })).json.error_code, 'INVALID_ORDER');
 
-  r = await api('POST', `/book-series/${b2}/leave`);
+  r = await srv.api('POST', `/book-series/${b2}/leave`);
   assert.equal(r.json.series, null);
   assert.deepEqual(seriesMetaForBook(b1), { series: 'Die Saga', series_index: '1' });
-  await api('POST', `/book-series/${b1}/leave`);
+  await srv.api('POST', `/book-series/${b1}/leave`);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM book_series WHERE name = 'Die Saga'").get().n, 0, 'leere Reihe fällt weg');
 });
 
 test('Beitreten verlangt owner auf jedem Band der Reihe', async () => {
   const fremd = newBook('Fremd', OTHER);
-  currentUser = OTHER;
-  const r0 = await api('POST', `/book-series/${fremd}`, { name: 'Fremde Reihe' });
-  currentUser = USER;
+  srv.user = OTHER;
+  const r0 = await srv.api('POST', `/book-series/${fremd}`, { name: 'Fremde Reihe' });
+  srv.user = USER;
   const own = newBook('Eigen');
-  const r = await api('POST', `/book-series/${own}/join`, { series_id: r0.json.series.id });
+  const r = await srv.api('POST', `/book-series/${own}/join`, { series_id: r0.json.series.id });
   assert.equal(r.status, 403);
 });
 
@@ -163,8 +146,8 @@ test('Beitreten verlangt owner auf jedem Band der Reihe', async () => {
 test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die Kopien stehen', async () => {
   const b1 = newBook('Eins');
   const b2 = newBook('Zwei');
-  const s = await api('POST', `/book-series/${b1}`, { name: 'Zyklus' });
-  await api('POST', `/book-series/${b2}/join`, { series_id: s.json.series.id });
+  const s = await srv.api('POST', `/book-series/${b1}`, { name: 'Zyklus' });
+  await srv.api('POST', `/book-series/${b2}/join`, { series_id: s.json.series.id });
 
   dbSchema.saveFigurenToDb(b1, [
     { id: 'fig_1', name: 'Anna', beziehungen: [{ figur_id: 'fig_2', typ: 'freund' }] },
@@ -185,7 +168,7 @@ test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die 
   // Im Zielband gibt es Bruno schon.
   dbSchema.saveFigurenToDb(b2, [{ id: 'fig_1', name: 'Bruno' }], USER, idMaps(b2), FIG_ANALYSE);
 
-  const cand = await api('GET', `/book-series/${b2}/carryover/${b1}`);
+  const cand = await srv.api('GET', `/book-series/${b2}/carryover/${b1}`);
   assert.equal(cand.status, 200);
   assert.equal(cand.json.figuren.find(f => f.name === 'Bruno').vorhanden, true);
 
@@ -195,7 +178,7 @@ test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die 
     orte: cand.json.orte.map(o => o.id),
     fakten: cand.json.fakten.map(f => f.id),
   };
-  const r = await api('POST', `/book-series/${b2}/carryover`, sel);
+  const r = await srv.api('POST', `/book-series/${b2}/carryover`, sel);
   assert.equal(r.status, 200);
   assert.deepEqual([r.json.figuren, r.json.orte, r.json.fakten], [1, 1, 1]);
 
@@ -215,7 +198,7 @@ test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die 
   assert.ok(burg.origin_location_id);
 
   // Zweite Übernahme: nichts doppelt.
-  const again = await api('POST', `/book-series/${b2}/carryover`, sel);
+  const again = await srv.api('POST', `/book-series/${b2}/carryover`, sel);
   assert.deepEqual([again.json.figuren, again.json.orte, again.json.fakten], [0, 0, 0]);
 
   // Analyse des Bandes 2 findet nur Bruno: Anna bleibt aktiv, der Fakt bleibt.
@@ -225,5 +208,5 @@ test('Übernahme kopiert gepflegt, überspringt Vorhandenes, Analyse lässt die 
   assert.ok(facts(b2).some(f => f.fakt === 'hat drei Türme'));
 
   // Band 2 ist kein Vorband von Band 1.
-  assert.equal((await api('GET', `/book-series/${b1}/carryover/${b2}`)).json.error_code, 'NOT_A_PREQUEL');
+  assert.equal((await srv.api('GET', `/book-series/${b1}/carryover/${b2}`)).json.error_code, 'NOT_A_PREQUEL');
 });

@@ -228,6 +228,8 @@ function katalogOutline(state) {
   cap(state.motifs || [], m => `- ${m.name} · motiv_id ${m.id}`, '=== MOTIVE (Name · motiv_id = Kennung für motive) ===');
   return out.join('\n');
 }
+/** Ob katalogOutline Schauplätze weglässt (für den Hinweis aufs Katalog-Werkzeug). */
+const katalogTrimmed = (state) => (state.locations || []).length > KATALOG_MAX;
 
 const PROPOSAL_TYPE_LABEL = {
   beat_create: 'neuer Beat', beat_update: 'Beat ändern', beat_move: 'Beat verschieben',
@@ -278,6 +280,6 @@ function sessionPlotProposalMemory(sessionId, state = null) {
 }
 
 module.exports = {
-  loadBoardState, boardOutline, fitBoardOutline, figurenOutline, katalogOutline, readingBlocks, threadHasOwnActs,
+  loadBoardState, boardOutline, fitBoardOutline, figurenOutline, katalogOutline, katalogTrimmed, readingBlocks, threadHasOwnActs,
   sessionPlotProposalMemory, proposalLabel, proposalState, PROPOSAL_TYPE_LABEL,
 };

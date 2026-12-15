@@ -15,9 +15,9 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 
 const { bootstrap } = require('./_helpers/setup');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
-let db;
 const OWNER = 'autor@test.dev';
 const NOW = '2026-01-01T00:00:00.000Z';
 
@@ -34,7 +34,6 @@ let shared;
 
 test.before(() => {
   ctx = bootstrap();
-  db = require('../../db/schema').db;
   stubModule('lib/pdf-cover-render', { renderCoverBuffer: (args) => stub.cover(args) });
   stubModule('lib/pdf-render', { renderPdfBuffer: (args) => stub.interior(args) });
   stubModule('lib/pdfa-validate', { validatePdfa: (buf, opts) => stub.validate(buf, opts) });
@@ -47,25 +46,11 @@ test.after(() => {
 });
 
 let bookSeq = 9300;
-function seedBook() {
-  const bookId = ++bookSeq;
-  const { grantAccess } = require('../../db/book-access');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Testbuch', ?, ?)").run(bookId, NOW, NOW);
-  grantAccess(bookId, OWNER, 'editor', OWNER);
-  const chapterId = db.prepare(
-    `INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, 'Kapitel 1', 0, ?)`
-  ).run(bookId, NOW).lastInsertRowid;
-  const contentStore = require('../../lib/content-store');
-  return { bookId, chapterId, contentStore };
-}
-
 async function seedWithText() {
-  const s = seedBook();
-  const pageId = db.prepare(
-    `INSERT INTO pages (book_id, page_name, chapter_id, position, updated_at) VALUES (?, 'Seite 1', ?, 0, ?)`
-  ).run(s.bookId, s.chapterId, NOW).lastInsertRowid;
-  await s.contentStore.savePage(pageId, { html: '<p>Ein Satz mit Inhalt.</p>' }, { userEmail: OWNER }).catch(() => {});
-  return { ...s, pageId };
+  const s = seedBook({ id: ++bookSeq, user: OWNER, role: 'editor', page: true, now: NOW });
+  const contentStore = require('../../lib/content-store');
+  await contentStore.savePage(s.pageId, { html: '<p>Ein Satz mit Inhalt.</p>' }, { userEmail: OWNER }).catch(() => {});
+  return { ...s, contentStore };
 }
 
 function makeProfile(configPatch = {}) {

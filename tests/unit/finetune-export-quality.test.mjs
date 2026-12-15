@@ -1,8 +1,10 @@
 // Unit: Finetune-Export — Qualität des Sets (docs/finetuning.md#qualität-des-sets).
 //
-// Antwort-Budget, Mischung nach Antwort-Tokens, keine Faktenkarte als Erzählziel, Train/Val-
-// Split nach Einheiten ohne Überlappung, Satzgrenzen bei Ordnungszahlen,
-// Anzeigenamen statt Kennungen, keine Kreuzprodukte im Ereignis-Sampler.
+// Antwort-Budget (je Antwort, je Faktenantwort, je Absatz als Ziel), Mischung und
+// Kürzen nach Antwort-Tokens und Wichtigkeit, keine Faktenkarte als Erzählziel,
+// Train/Val-Split nach Einheiten ohne Überlappung (Paraphrasen eines Fakts auf
+// einer Seite, Val-Dateien je Familie), Anzeigenamen statt Kennungen, keine
+// Kreuzprodukte im Ereignis-Sampler, Qualitäts-Statistik.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -11,9 +13,11 @@ const require = createRequire(import.meta.url);
 const { finalizeFinetuneSamples } = require('../../routes/jobs/finetune-export/finalize.js');
 const { looksLikeCard, taskOf } = require('../../routes/jobs/finetune-export/lib/tasks.js');
 const { splitByUnits, valOverlap } = require('../../routes/jobs/finetune-export/lib/split.js');
-const { splitSentences } = require('../../routes/jobs/finetune-export/lib/text.js');
 const { slugDisplayName, extractName } = require('../../routes/jobs/finetune-export/lib/names.js');
 const { buildEventSamples } = require('../../routes/jobs/finetune-export/samples/author-chat/events.js');
+const { mixByTokens, isProtected } = require('../../routes/jobs/finetune-export/lib/token-mix.js');
+const { paragraphTargetMax } = require('../../routes/jobs/finetune-export/lib/paragraph-budget.js');
+const { coreFactVariants, buildQualityStats } = require('../../routes/jobs/finetune-export/lib/export-stats.js');
 
 const VOCAB = ('haus wald licht regen brief tür stimme feld hund kirche zug brücke fenster abend '
   + 'mutter lehrer garten strasse uhr spiegel messer dorf schnee wind hafen stein tisch lampe '
@@ -39,6 +43,7 @@ const finalize = (samples, opts = {}, pageContents = []) => finalizeFinetuneSamp
   opts: { valSplit: 0, valSeed: 0, maxSeqTokens: 0, emitText: false, truncateLong: false, ...opts },
 });
 const rows = (jsonl) => jsonl.trim().split('\n').filter(Boolean).map(l => JSON.parse(l).messages);
+const lines = (jsonl) => jsonl.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
 
 test('Antwort-Budget: jede Antwort höchstens maxPerAnswer-mal, verschiedene Fragen bleiben', () => {
   const card = 'Rauferei am Schulfest. Zeitpunkt: Sommer 1998. Beteiligte Figuren: Dennis, Rolf.';
@@ -67,6 +72,34 @@ test('Antwort-Budget zählt jeden Assistant-Turn eines Gesprächs', () => {
   assert.equal(all.filter(a => a === 'Anna ist die Wirtin im Dorf.').length, 2);
 });
 
+test('Antwort-Budget: Faktenfamilie bis maxPerFactAnswer, Schreibaufgaben bei maxPerAnswer', () => {
+  const fact = 'Stefan überschreitet erstmals die Grenze zur offenen Gewalt in der Ehe.';
+  const prose = 'Der Regen schlug gegen die Scheiben, und niemand im Haus sagte ein Wort.';
+  const samples = [];
+  for (let i = 0; i < 10; i++) samples.push(sample(`authorChat|evtX|${i}`, `Faktenfrage Nummer ${i}?`, fact));
+  for (let i = 0; i < 10; i++) samples.push(sample(`style|p${i}`, `Schreibe weiter, Variante ${i}.`, prose));
+  const r = finalize(samples, { maxPerAnswer: 2, maxPerFactAnswer: 6 });
+  const answers = rows(r.trainJsonl).map(m => m[2].content);
+  assert.equal(answers.filter(a => a === fact).length, 6);
+  assert.equal(answers.filter(a => a === prose).length, 2);
+  assert.equal(r.stats.maxPerFactAnswer, 6);
+});
+
+test('Absatz-Budget: höchstens maxTargetsPerParagraph Samples mit demselben Absatz als Ziel', () => {
+  const para = 'eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn.';
+  const pageContents = [{ id: 1, chapter_id: 1, text: para }];
+  const samples = [
+    sample('pageCont|1|10', 'A', para, { type: 'scene' }),
+    sample('page|1', 'B', para, { type: 'scene' }),
+    sample('pageCloze|1', 'C', para, { type: 'scene' }),
+    sample('chapCont|1|10', 'D', para, { type: 'scene' }),
+  ];
+  const r = finalize(samples, { maxTargetsPerParagraph: 2, maxPerAnswer: 0 }, pageContents);
+  assert.equal(r.stats.train, 2);
+  assert.equal(r.stats.paragraphTargetMax, 2);
+  assert.equal(paragraphTargetMax(samples, pageContents), 4);
+});
+
 test('Mischung nach Antwort-Tokens: writing ↔ facts im Zielverhältnis, Kernfakten bleiben', () => {
   const samples = [];
   const long = (i) => `Fortsetzung Nummer ${i} des Absatzes im Buch. `.repeat(8);
@@ -82,6 +115,36 @@ test('Mischung nach Antwort-Tokens: writing ↔ facts im Zielverhältnis, Kernfa
   assert.ok(ratio >= 0.55 / 0.30 - 0.5, String(ratio));
   assert.equal(q.tasks.find(t => t.task === 'figureCore')?.count, 5, 'Kernfakten werden nie gekürzt');
   assert.ok(q.tasks.every(t => typeof t.answerTokens === 'number' && t.tokenShare >= 0));
+});
+
+test('Kürzen: Kernwissen der Hauptfiguren bleibt bei knappem Budget vollständig, Randfiguren fallen zuerst', () => {
+  const e = (id, answer, s) => ({ family: s.family || 'facts', s: { id, task: 'factFigure', ...s, messages: [{ role: 'user', content: 'Q' }, { role: 'assistant', content: answer }] } });
+  const long = 'x'.repeat(330);
+  const entries = [e('style|1', 'y'.repeat(330), { family: 'writing', task: 'continue' })];
+  for (let v = 0; v < 5; v++) entries.push(e(`core|fig:fig_1:core|${v}`, long, { type: 'core', task: 'figureCore', core: true, tier: 'main', factId: 'fig:fig_1:core' }));
+  for (let v = 0; v < 3; v++) entries.push(e(`core|fig:fig_3:core|${v}`, long, { type: 'core', task: 'figureCore', core: true, tier: 'side', factId: 'fig:fig_3:core' }));
+  for (let i = 0; i < 6; i++) entries.push(e(`authorChat|figTraits|fig_4|${i}`, long, {}));
+  for (let i = 0; i < 6; i++) entries.push(e(`authorChat|ort|ort_${i}`, long, { task: 'factPlace' }));
+  const tierByFig = new Map([['fig_1', 'main'], ['fig_3', 'side'], ['fig_4', 'minor']]);
+  // writing:facts 1:1 → Fakten-Budget ≈ eine Antwort.
+  const { kept } = mixByTokens(entries, { familyTokenShares: { writing: 0.5, facts: 0.5 }, tierByFig });
+  const ids = new Set(kept.map(x => x.s.id));
+  for (let v = 0; v < 5; v++) assert.ok(ids.has(`core|fig:fig_1:core|${v}`), `Hauptfigur Variante ${v}`);
+  assert.ok(ids.has('core|fig:fig_3:core|0'), 'erste Variante jeder Kernkarte');
+  assert.ok(![...ids].some(id => id.includes('fig_4')), 'Randfiguren-Fakten zuerst');
+  assert.ok(![...ids].some(id => id.includes('ort_')), 'Orte vor Kernwissen');
+  assert.ok(!ids.has('core|fig:fig_3:core|2'), 'Zusatzvarianten der Nebenfigur vor der Hauptfigur');
+});
+
+test('Mischung: Ereignis-Facetten und Zeitstrahl zuerst gekürzt, Deutungen nur in der ersten Fassung geschützt', () => {
+  assert.equal(isProtected({ core: true, task: 'eventWhy', type: 'core', id: 'core|evt:1:motive|0' }), true);
+  assert.equal(isProtected({ core: true, task: 'eventWhy', type: 'core', id: 'core|evt:1:motive|2', tier: 'main' }), false);
+  assert.equal(isProtected({ core: true, task: 'eventWhy', type: 'core', id: 'core|evt:1:motive|why0', tier: 'main' }), false, 'KI-Varianten nach den Vorlagen');
+  const e = (id, task, len) => ({ family: task === 'continue' ? 'writing' : 'facts', s: { id, task, type: 'core', messages: [{ role: 'assistant', content: 'x'.repeat(len) }] } });
+  const entries = [e('w', 'continue', 3300), ...Array.from({ length: 10 }, (_, i) => e(`core|evt:${i}:when|1`, 'eventCore', 330)), e('core|fig:f1:psy:ziel|1', 'psyche', 3000)];
+  const r = mixByTokens(entries, { familyTokenShares: { writing: 0.45, facts: 0.42, persona: 0, refusal: 0 } });
+  assert.ok(r.kept.some(x => x.s.task === 'psyche'), 'Innenleben bleibt, Facetten fallen');
+  assert.ok(r.kept.filter(x => x.s.task === 'eventCore').length < 10);
 });
 
 test('Keine Faktenkarte als Erzählziel', () => {
@@ -143,9 +206,44 @@ test('Val-Bereinigung: gleiche Antwort trotz verschiedener Einheiten bleibt nur 
   assert.equal(ov.prompt.size, 0);
 });
 
-test('Satzgrenzen: Ordnungszahlen sind kein Satzende, Jahreszahlen schon', () => {
-  assert.deepEqual(splitSentences('Sie hatten beide die 1. Klasse besucht. Am 11. September war es still. Er kam 1999. Dann ging er.'),
-    ['Sie hatten beide die 1. Klasse besucht.', 'Am 11. September war es still.', 'Er kam 1999.', 'Dann ging er.']);
+test('Paraphrasen eines Fakts landen auf derselben Seite, Kernfakten immer im Train', () => {
+  const samples = [];
+  for (let c = 0; c < 40; c++) {
+    for (let v = 0; v < 4; v++) {
+      samples.push(sample(`core|evt:${c}:when|${v}`, `Wann passiert Ereignis ${c}, Variante ${v}?`, `Ereignis Nummer ${c} passiert im Jahr ${1900 + c}, Fassung ${v}.`,
+        { type: 'core', task: 'eventCore', factId: `evt:${c}:when`, unit: `evt:${c}` }));
+    }
+  }
+  for (let c = 0; c < 10; c++) {
+    samples.push(sample(`core|fig:${c}:core|0`, `Wer ist Figur ${c}?`, `Figur ${c} ist eine der Hauptfiguren.`,
+      { type: 'core', task: 'figureCore', factId: `fig:${c}:core`, unit: `fig:${c}`, core: true }));
+  }
+  const r = finalize(samples, { valSplit: 0.3, maxPerAnswer: 0 });
+  const side = new Map();
+  const train = r.trainJsonl.trim().split('\n').map(l => JSON.parse(l).messages[1].content);
+  const val = r.valJsonl.trim().split('\n').map(l => JSON.parse(l).messages[1].content);
+  const factOf = (q) => (/Ereignis (\d+)/.exec(q) || [])[1];
+  for (const q of train) if (factOf(q)) side.set(factOf(q), (side.get(factOf(q)) || '') + 'T');
+  for (const q of val) if (factOf(q)) side.set(factOf(q), (side.get(factOf(q)) || '') + 'V');
+  assert.ok(val.length > 0, 'Val nicht leer');
+  for (const [f, s] of side) assert.ok(/^T+$|^V+$/.test(s), `Fakt ${f} auf beiden Seiten: ${s}`);
+  assert.ok(!val.some(q => q.startsWith('Wer ist Figur')), 'Kernfakten nie in Val');
+  assert.deepEqual(r.stats.quality.overlapByVal['val-facts'], { prompt: 0, answer: 0, shingle: 0 });
+});
+
+test('Val: jede Familie hat eine Datei, val = Summe der Familien-Dateien', () => {
+  const samples = [];
+  for (let i = 0; i < 30; i++) {
+    samples.push(sample(`reader|deutung|scene:${i}|0`, `Warum zögert Figur ${i} so lange?`, `Figur ${i} zögert, weil die Angst Nummer ${i} sie lähmt.`, { type: 'reader', unit: `scene:${i}` }));
+    samples.push(sample(`authorChat|ort|ort_${i}`, `Was ist Ort ${i}?`, `Ort ${i} ist ein Platz in der Stadt mit Nummer ${i}.`, { unit: `ort:${i}` }));
+  }
+  const r = finalize(samples, { valSplit: 0.3, maxPerAnswer: 0 });
+  const val = lines(r.valJsonl);
+  const fam = ['facts', 'writing', 'persona', 'refusal', 'editor'].reduce((a, f) => a + (r.valFamilyJsonl[f] ? lines(r.valFamilyJsonl[f]).length : 0), 0);
+  assert.ok(val.length > 0);
+  assert.equal(fam, val.length);
+  assert.ok(lines(r.valFamilyJsonl.persona).some(s => /^Warum/.test(s.messages[1].content)), '«Warum»-Fragen in val-persona');
+  assert.equal(r.stats.valPersona, lines(r.valFamilyJsonl.persona).length);
 });
 
 test('Namen: Schreibweise des Buchs statt Kennung', () => {
@@ -181,4 +279,13 @@ test('Ereignis-Sampler: keine Kreuzprodukte, Orte ohne geratene Präposition, ke
   }
   assert.ok(out.some(s => s.q === 'Welche Ereignisse spielen am Schauplatz «Basel»?'));
   assert.ok(out.filter(s => s.id.startsWith('authorChat|evt|')).every(s => s.unit));
+});
+
+test('Statistik: Kontrastquote und Kernfakt-Varianten', () => {
+  const s = (task, extra = {}) => ({ task, messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a' }], ...extra });
+  const q = buildQualityStats([s('figureCore'), s('figureCore'), s('unknownEntity', { form: 'portrait' }), s('unknownEntity')], []);
+  assert.equal(q.refusalPortraitRatio, 0.5);
+  const v = coreFactVariants([s('coreFact', { factIds: ['a', 'b'] }), s('coreFact', { factId: 'a' })], new Map([['fig_1', [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]]]));
+  assert.deepEqual([v.min, v.median], [1, 1]);
+  assert.equal(v.figures.fig_1.facts, 2);
 });

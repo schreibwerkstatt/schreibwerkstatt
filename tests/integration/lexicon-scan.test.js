@@ -10,9 +10,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 const dummy = require('./_helpers/dummy-book');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
@@ -21,7 +21,7 @@ const LEKTOR = 'lex-lektor@test.dev';
 const BOOK = 103;
 const OTHER_BOOK = 104;
 
-let ctx; let db; let server; let baseUrl; let scan; let lexiconDb;
+let ctx; let db; let srv; let scan; let lexiconDb;
 
 test.before(async () => {
   ctx = bootstrap();
@@ -36,14 +36,12 @@ test.before(async () => {
   scan = require('../../routes/jobs/lexicon-scan');
   lexiconDb = require('../../db/lexicon');
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.headers['x-test-user'] } }; next(); });
-  app.use('/lexicon', require('../../routes/lexicon'));
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  // Ohne srv.user: jeder Request nennt seinen User, ohne `as` ist er abgemeldet.
+  srv = await startApp({ mount: (app) => {
+    app.use('/lexicon', require('../../routes/lexicon'));
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
 async function runScan(bookId, force = false) {
   const jobId = ctx.shared.createJob('lexicon-scan', bookId, OWNER, 'job.label.lexiconScan');
@@ -53,10 +51,7 @@ async function runScan(bookId, force = false) {
   return job;
 }
 
-async function get(bookId, user) {
-  const r = await fetch(`${baseUrl}/lexicon/${bookId}`, { headers: { 'x-test-user': user } });
-  return { status: r.status, json: await r.json().catch(() => null) };
-}
+const get = (bookId, user) => srv.api('GET', `/lexicon/${bookId}`, null, { as: user });
 
 test('Scan schreibt Kennzahlen, Kapitel-Band und stempelt den Tagesverlauf', async () => {
   const { localIsoDate } = require('../../lib/local-date');
@@ -138,13 +133,13 @@ test('GET /lexicon: Besitzer sieht Vergleiche, Lektor nicht', async () => {
 
 test('GET /lexicon: ohne Zugriff 403, ohne Login 401, ungültige ID 400', async () => {
   assert.equal((await get(BOOK, 'fremd@test.dev')).status, 403);
-  assert.equal((await fetch(`${baseUrl}/lexicon/${BOOK}`)).status, 401);
+  assert.equal((await srv.api('GET', `/lexicon/${BOOK}`)).status, 401);
   assert.equal((await get('abc', OWNER)).status, 400);
 });
 
 test('GET /lexicon?summary=1: nur Kennzahlen und Vergleich, keine Ranglisten', async () => {
-  const r = await fetch(`${baseUrl}/lexicon/${BOOK}?summary=1`, { headers: { 'x-test-user': OWNER } });
-  const json = await r.json();
+  const r = await srv.api('GET', `/lexicon/${BOOK}?summary=1`, null, { as: OWNER });
+  const { json } = r;
   assert.equal(r.status, 200);
   assert.ok(json.stats && json.peers);
   assert.equal(json.terms, undefined);

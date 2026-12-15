@@ -4,6 +4,7 @@
 
 import { normTitle } from '../constants.js';
 import { activeFilterId, sameId } from '../../../chapter-filter.js';
+import { markJumpFilter } from '../../../filter-persist.js';
 
 // Schwere-Rangfolge (höher = gravierender) für die Badge-Farbwahl am Beat.
 const SEV_RANK = { kritisch: 5, stark: 4, mittel: 3, schwach: 2, niedrig: 1 };
@@ -200,6 +201,7 @@ export const coverageMethods = {
   applyDraftFigureFilter(draftId) {
     if (draftId == null) return;
     this.plotFilters = { kapitelId: '', figurId: '', draftFigurId: draftId, status: '', text: '' };
+    markJumpFilter('plotFilters', this);
   },
 
   // Gefilterte Beats pro Akt — nur fürs Rendering. Ohne aktiven Filter wird der

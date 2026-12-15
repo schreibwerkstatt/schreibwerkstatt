@@ -68,4 +68,41 @@ function setBook({ chapters = [], pages = [], pageBodies = {}, books = [] } = {}
 
 function reset() { _wipeDb(); }
 
-module.exports = { setBook, reset };
+// Ein Buch mit Zugriff für eine Route-Test-Identität — das Gerüst, das fast jeder
+// Route-Test braucht. Optional ein Kapitel + Abschnitt darin und ein Buchtyp.
+//
+//   const { bookId, chapterId, pageId } = seedBook({ id: 9101, user: ME, role: 'owner',
+//     chapter: true, page: '<p>Text</p>' });
+//
+// `id` weglassen → Autoincrement. `user: null` → kein book_access (Fremd-/ACL-Fälle).
+// `owner` setzt books.owner_email. `page` true = leerer Abschnitt, String = body_html.
+function seedBook({
+  id, name = 'Testbuch', user = 'autor@test.dev', role = 'editor', grantor,
+  owner = null, buchtyp = null, chapter = false, page = false,
+  chapterName = 'Kapitel 1', pageName = 'Seite 1', now = new Date().toISOString(),
+} = {}) {
+  const { db } = require('../../../db/connection');
+  const bookId = db.prepare(
+    'INSERT INTO books (book_id, name, owner_email, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(id ?? null, name, owner, now, now).lastInsertRowid;
+  if (user) require('../../../db/book-access').grantAccess(bookId, user, role, grantor || user);
+  if (buchtyp) {
+    db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at, buchtyp)
+                VALUES (?, 'de', 'CH', ?, ?)`).run(bookId, now, buchtyp);
+  }
+  let chapterId = null;
+  let pageId = null;
+  if (chapter || page) {
+    chapterId = db.prepare(
+      'INSERT INTO chapters (book_id, chapter_name, position, updated_at) VALUES (?, ?, 0, ?)'
+    ).run(bookId, chapterName, now).lastInsertRowid;
+  }
+  if (page) {
+    pageId = db.prepare(
+      'INSERT INTO pages (book_id, page_name, chapter_id, position, updated_at, body_html) VALUES (?, ?, ?, 0, ?, ?)'
+    ).run(bookId, pageName, chapterId, now, typeof page === 'string' ? page : null).lastInsertRowid;
+  }
+  return { bookId: Number(bookId), chapterId: chapterId && Number(chapterId), pageId: pageId && Number(pageId) };
+}
+
+module.exports = { setBook, reset, seedBook };

@@ -18,29 +18,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { htmlFiles, lineOf, lookViolations, rel } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
-const CSS_DIR = join(REPO_ROOT, 'public', 'css');
 const OWNER_CSS = 'public/css/components/card-form/card-blocks.css';
 
 const LAYOUT_PROPS = new Set(['width', 'min-width', 'max-width', 'flex', 'flex-grow', 'flex-shrink', 'flex-basis']);
 const SEARCH_TYPE_ALLOWED = new Set(['search-q']);
 const VOID = new Set(['input', 'img', 'br', 'hr', 'meta', 'link', 'source', 'wbr', 'col', 'area', 'base', 'embed', 'param', 'track']);
 
-function walk(dir, ext, out = []) {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, ext, out);
-    else if (entry.endsWith(ext)) out.push(full);
-  }
-  return out;
-}
-
-const rel = (p) => relative(REPO_ROOT, p);
 const classesOf = (attrs) => (attrs.match(/(?:^|\s)class="([^"]*)"/)?.[1] || '').split(/\s+/).filter(Boolean);
 
 // Baut einen flachen Elementbaum: jedes Element kennt Tag, Klassen, Attribute,
@@ -61,7 +48,7 @@ function parse(src) {
     }
     const parent = stack[stack.length - 1];
     const el = { tag, classes: classesOf(attrs), attrs, children: [], parent,
-      line: src.slice(0, m.index).split('\n').length };
+      line: lineOf(src, m.index) };
     parent.children.push(el);
     if (!VOID.has(tag) && !/\/\s*$/.test(attrs)) stack.push(el);
   }
@@ -74,7 +61,7 @@ function* elements(node) {
 const ancestors = function* (el) { for (let p = el.parent; p; p = p.parent) yield p; };
 
 function markupFiles() {
-  return [...walk(PARTIALS_DIR, '.html'), INDEX_HTML].map(f => ({ file: rel(f), tree: parse(readFileSync(f, 'utf8')) }));
+  return htmlFiles().map(f => ({ file: rel(f), tree: parse(readFileSync(f, 'utf8')) }));
 }
 
 test('filter-search-input steht nur in einer .filter-bar oder .selection-bar', () => {
@@ -125,18 +112,11 @@ test('Suchfelder sind type="text"; type="search" nur fuer die globale Suche', ()
 });
 
 test('Feature-CSS setzt am Suchfeld nur Breite/Flex, nie Optik', () => {
-  const bad = [];
-  for (const file of walk(CSS_DIR, '.css')) {
-    const r = rel(file);
-    if (r === OWNER_CSS) continue;
-    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const sel = m[1].split(',').map(s => s.trim()).filter(s => /\.filter-search-input(?![\w-])\s*(:[\w-]+)?$/.test(s));
-      if (!sel.length) continue;
-      const props = m[2].split(';').map(d => d.split(':')[0].trim()).filter(Boolean);
-      const off = props.filter(p => !LAYOUT_PROPS.has(p));
-      if (off.length) bad.push(`${r}: ${sel.join(', ')} { ${off.join(', ')} }`);
-    }
-  }
+  // Nur Regeln auf das Feld selbst (auch mit Pseudo-Klasse), nicht auf Kinder.
+  const bad = lookViolations({
+    target: (s) => /\.filter-search-input(?![\w-])\s*(:[\w-]+)?$/.test(s),
+    props: (p) => !LAYOUT_PROPS.has(p),
+    scope: 'any', owners: [OWNER_CSS],
+  });
   assert.deepEqual(bad, [], `Optik des Suchfelds gehoert nach ${OWNER_CSS}:\n  ${bad.join('\n  ')}`);
 });

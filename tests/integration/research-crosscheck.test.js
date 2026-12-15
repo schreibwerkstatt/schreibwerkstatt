@@ -9,6 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
 let db;
@@ -27,7 +28,7 @@ const BOOK = 7301;
 
 function seed() {
   for (const t of ['research_item_findings', 'research_item_links', 'research_items', 'pages', 'books']) db.prepare(`DELETE FROM ${t}`).run();
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Abgleich', ?, ?)").run(BOOK, NOW, NOW);
+  seedBook({ id: BOOK, name: 'Abgleich', user: null, now: NOW });   // Job direkt, ohne ACL
   db.prepare(`INSERT INTO pages (page_id, book_id, page_name, position, updated_at, body_html)
               VALUES (730101, ?, 'Landung', 1, ?, '<p>Am 21. Juli 1968 betrat Armstrong den Mond. „Ein kleiner Schritt für einen Menschen", sagte er.</p>')`).run(BOOK, NOW);
   const ins = db.prepare("INSERT INTO research_items (book_id, user_email, kind, title, body, status) VALUES (?, ?, ?, ?, ?, ?)");

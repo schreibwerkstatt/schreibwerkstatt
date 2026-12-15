@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertStyledOnlyIn } from './_helpers/scan.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
@@ -32,15 +33,8 @@ test('Semantisches Treffer-Feedback: alle Flächen nutzen die eine Direktive', (
 });
 
 test('Semantisches Treffer-Feedback: Optik liegt nur im Komponenten-CSS', () => {
-  const cssDir = path.join(root, 'public/css');
-  const offenders = [];
-  for (const dir of [cssDir, ...fs.readdirSync(cssDir).map(d => path.join(cssDir, d)).filter(d => fs.statSync(d).isDirectory())]) {
-    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.css'))) {
-      const full = path.join(dir, file);
-      if (full.endsWith(path.join('components', 'semantic-feedback.css'))) continue;
-      const text = fs.readFileSync(full, 'utf8');
-      if (/\.semantic-feedback(?:\s|[.{:,-])/.test(text)) offenders.push(path.relative(root, full));
-    }
-  }
-  assert.deepEqual(offenders, []);
+  assertStyledOnlyIn({
+    pattern: /\.semantic-feedback(?:\s|[.{:,-])/, owners: ['public/css/components/semantic-feedback.css'],
+    message: 'eigene Optik des Treffer-Feedbacks — gehoert nach components/semantic-feedback.css',
+  });
 });

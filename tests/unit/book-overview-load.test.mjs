@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bookOverviewMethods } from '../../public/js/book-overview.js';
+import { installOverviewAlpine, makeOverviewCtx } from './_helpers/book-overview-ctx.mjs';
 
 // fetch-Stub: Promise.all bekommt alles auf einmal — kontrolliert resolved.
 let fetchCalls = [];
@@ -16,13 +17,10 @@ globalThis.fetch = async (url) => {
   return { ok: true, json: async () => [] };
 };
 
-// Nav-State (tree/pages) lebt in Alpine.store('nav') (kein Root-Proxy mehr). Die
-// Tests setzen weiterhin globalThis.window.__app.{tree,pages}; dieser Shim
-// aliassiert store('nav') darauf, sodass die Methoden ihre Nav-Daten finden.
-globalThis.Alpine = { store: (n) => (n === 'nav' ? (globalThis.window?.__app || {}) : {}) };
+installOverviewAlpine();
 
 function makeCtx() {
-  const ctx = {
+  return makeOverviewCtx(bookOverviewMethods, {
     overviewLoading: false,
     overviewBookId: null,
     overviewStats: [],
@@ -35,10 +33,7 @@ function makeCtx() {
     overviewSzenen: [],
     overviewOrte: [],
     overviewLektoratTime: null,
-    _memos: {},
-    ...bookOverviewMethods,
-  };
-  return ctx;
+  });
 }
 
 test('loadBookOverview dedupes parallele Calls für gleiches Buch', async () => {

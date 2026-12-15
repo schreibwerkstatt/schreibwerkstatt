@@ -3,6 +3,7 @@
 // Katalog (./chat-tools/), Format und Regeln dort (./chat-tools/CLAUDE.md).
 
 import { toolMentions } from './chat-tools/mentions.js';
+import { CHAT_IDEEN_MAX } from './chat-caps.js';
 
 const _BOOK_CHAT_OUTPUT_TOOLS = [
   {
@@ -33,7 +34,7 @@ const _BOOK_CHAT_OUTPUT_TOOLS = [
         recherche_frage:   { type: 'string',  description: 'Mit recherche_hinweis: die Frage, eigenständig formuliert, wie sie der Recherche-Chat bekommen soll.' },
         ideen: {
           type: 'array',
-          description: 'Höchstens 3 Pendenzen, die der Autor als Idee festhalten kann (er bestätigt jede einzeln): ein bemerkter Widerspruch, Fehler, offener Punkt — oder etwas, das er notieren lassen will. Anker GENAU EINER: page_id des Abschnitts, an dem die Korrektur ansetzt, ODER chapter_id für einen kapitelweiten Punkt. Nichts, was schon offen in der Ideenliste steht.',
+          description: `Höchstens ${CHAT_IDEEN_MAX} Pendenzen, die der Autor als Idee festhalten kann (er bestätigt jede einzeln): ein bemerkter Widerspruch, Fehler, offener Punkt — oder etwas, das er notieren lassen will. Anker GENAU EINER: page_id des Abschnitts, an dem die Korrektur ansetzt, ODER chapter_id für einen kapitelweiten Punkt. Nichts, was schon offen in der Ideenliste steht.`,
           items: {
             type: 'object',
             required: ['inhalt'],

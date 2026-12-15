@@ -9,29 +9,14 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
-
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 let ctx;
-let server;
-let baseUrl;
+let srv;
 let originalFetch;
 let fetchHandler = null;
-
-function startServer() {
-  return new Promise((resolve, reject) => {
-    const sttRouter = require('../../routes/stt');
-    const app = express();
-    app.use((req, _res, next) => { req.session = { user: { email: 'tester@test.dev' } }; next(); });
-    app.use('/stt', sttRouter);
-    server = app.listen(0, () => {
-      baseUrl = `http://127.0.0.1:${server.address().port}`;
-      resolve();
-    });
-    server.on('error', reject);
-  });
-}
 
 test.before(async () => {
   // Encrypted-Key (stt.api_key) braucht SESSION_SECRET fuer crypto.
@@ -44,12 +29,14 @@ test.before(async () => {
     }
     return originalFetch(url, opts);
   };
-  await startServer();
+  srv = await startApp({ user: 'tester@test.dev', mount: (app) => {
+    app.use('/stt', require('../../routes/stt'));
+  } });
 });
 
 test.after(async () => {
   global.fetch = originalFetch;
-  if (server) await new Promise(r => server.close(r));
+  await srv?.close();
   ctx.cleanup();
 });
 
@@ -63,12 +50,9 @@ function setStt({ enabled, host, model = 'whisper-1', apiKey = '', language = 'd
   appSettings.clearCache();
 }
 
+// Roher Audio-Body; der fetch-Stub oben reicht alles ausser dem Whisper-Pfad durch.
 function postAudio(body, { contentType = 'audio/webm;codecs=opus', query = '', headers = {} } = {}) {
-  return originalFetch(`${baseUrl}/stt/transcribe${query}`, {
-    method: 'POST',
-    headers: { 'Content-Type': contentType, ...headers },
-    body,
-  });
+  return srv.api('POST', `/stt/transcribe${query}`, body, { headers: { 'Content-Type': contentType, ...headers } });
 }
 
 test('disabled -> 404 stt_disabled', async () => {
@@ -76,7 +60,7 @@ test('disabled -> 404 stt_disabled', async () => {
   fetchHandler = null;
   const r = await postAudio(Buffer.from('AAAA'));
   assert.equal(r.status, 404);
-  assert.equal((await r.json()).error, 'stt_disabled');
+  assert.equal(r.json.error, 'stt_disabled');
 });
 
 test('enabled but no host -> 404 disabled', async () => {
@@ -89,14 +73,14 @@ test('empty body -> 400 stt_no_audio', async () => {
   setStt({ enabled: true, host: 'http://whisper.lan:8000' });
   const r = await postAudio(Buffer.alloc(0));
   assert.equal(r.status, 400);
-  assert.equal((await r.json()).error, 'stt_no_audio');
+  assert.equal(r.json.error, 'stt_no_audio');
 });
 
 test('unsupported mime -> 415', async () => {
   setStt({ enabled: true, host: 'http://whisper.lan:8000' });
   const r = await postAudio(Buffer.from('xxxx'), { contentType: 'audio/flac' });
   assert.equal(r.status, 415);
-  assert.equal((await r.json()).error, 'stt_unsupported_audio');
+  assert.equal(r.json.error, 'stt_unsupported_audio');
 });
 
 test('upstream OK -> { text } passed through, secret bleibt server-seitig', async () => {
@@ -112,7 +96,7 @@ test('upstream OK -> { text } passed through, secret bleibt server-seitig', asyn
   };
   const r = await postAudio(Buffer.from('webmdata'));
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).text, 'Hallo Welt.');
+  assert.equal(r.json.text, 'Hallo Welt.');
   assert.equal(sawUrl, 'http://whisper.lan:8000/v1/audio/transcriptions');
   assert.equal(sawAuth, 'Bearer sk-secret-123');
 });
@@ -131,35 +115,25 @@ test('host mit /v1-Suffix wird gestrippt', async () => {
 
 test('Buch-Locale gewinnt als Sprache (de-CH -> de)', async () => {
   setStt({ enabled: true, host: 'http://whisper.lan:8000', language: 'en' });
-  const { db } = require('../../db/connection');
-  const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ${now}, ${now})`)
-    .run(910001, 'stt-locale-book');
-  db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at) VALUES (?, ?, ?, ${now})`)
-    .run(910001, 'de', 'CH');
-  require('../../db/book-access').grantAccess(910001, 'tester@test.dev', 'viewer');
   let sawLang = null;
   fetchHandler = async (_url, opts) => {
     const form = opts.body;
     sawLang = form.get('language');
     return new Response(JSON.stringify({ text: 'x' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
-  const r = await postAudio(Buffer.from('d'), { query: '?bookId=910001' });
-  assert.equal(r.status, 200);
-  assert.equal(sawLang, 'de');
-  db.prepare('DELETE FROM book_access WHERE book_id = ?').run(910001);
-  db.prepare('DELETE FROM book_settings WHERE book_id = ?').run(910001);
-  db.prepare('DELETE FROM books WHERE book_id = ?').run(910001);
+  await withBook(910001, 'CH', async () => {
+    const r = await postAudio(Buffer.from('d'), { query: '?bookId=910001' });
+    assert.equal(r.status, 200);
+    assert.equal(sawLang, 'de');
+  });
 });
 
 function withBook(bookId, region, fn, { access = true } = {}) {
   const { db } = require('../../db/connection');
   const now = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, ?, ${now}, ${now})`)
-    .run(bookId, `stt-book-${bookId}`);
+  seedBook({ id: bookId, name: `stt-book-${bookId}`, user: access ? 'tester@test.dev' : null, role: 'viewer' });
   db.prepare(`INSERT INTO book_settings (book_id, language, region, updated_at) VALUES (?, ?, ?, ${now})`)
     .run(bookId, 'de', region);
-  if (access) require('../../db/book-access').grantAccess(bookId, 'tester@test.dev', 'viewer');
   return Promise.resolve(fn()).finally(() => {
     db.prepare('DELETE FROM book_access WHERE book_id = ?').run(bookId);
     db.prepare('DELETE FROM book_settings WHERE book_id = ?').run(bookId);
@@ -179,11 +153,11 @@ test('Schweizer Buch: ß -> ss im Transkript, deutsches Buch unveraendert', asyn
   fetchHandler = whisperReplies('Ich heiße David und gehe die Straße entlang.');
   await withBook(910002, 'CH', async () => {
     const r = await postAudio(Buffer.from('d'), { query: '?bookId=910002' });
-    assert.equal((await r.json()).text, 'Ich heisse David und gehe die Strasse entlang.');
+    assert.equal(r.json.text, 'Ich heisse David und gehe die Strasse entlang.');
   });
   await withBook(910003, 'DE', async () => {
     const r = await postAudio(Buffer.from('d'), { query: '?bookId=910003' });
-    assert.equal((await r.json()).text, 'Ich heiße David und gehe die Straße entlang.');
+    assert.equal(r.json.text, 'Ich heiße David und gehe die Straße entlang.');
   });
 });
 
@@ -208,15 +182,15 @@ test('Prompt-Echo wird verworfen, kurze Wiederholung nicht', async () => {
   const prompt = encodeURIComponent('Gestern war ich am See. Das Wasser war kalt und klar.');
   fetchHandler = whisperReplies('Das Wasser war kalt und klar.');
   let r = await postAudio(Buffer.from('d'), { headers: { 'X-Stt-Prompt': prompt } });
-  assert.equal((await r.json()).text, '');
+  assert.equal(r.json.text, '');
 
   fetchHandler = whisperReplies('am See');
   r = await postAudio(Buffer.from('d'), { headers: { 'X-Stt-Prompt': prompt } });
-  assert.equal((await r.json()).text, 'am See');
+  assert.equal(r.json.text, 'am See');
 
   fetchHandler = whisperReplies('Danach ging ich nach Hause.');
   r = await postAudio(Buffer.from('d'), { headers: { 'X-Stt-Prompt': prompt } });
-  assert.equal((await r.json()).text, 'Danach ging ich nach Hause.');
+  assert.equal(r.json.text, 'Danach ging ich nach Hause.');
 });
 
 test('Schweizer Buch: Prompt ebenfalls mit ss, Echo greift trotz ß-Umschrift', async () => {
@@ -229,7 +203,7 @@ test('Schweizer Buch: Prompt ebenfalls mit ss, Echo greift trotz ß-Umschrift', 
       headers: { 'X-Stt-Prompt': encodeURIComponent('Die Straße war nass und leer.') },
     });
     assert.equal(seen.prompt, 'Die Strasse war nass und leer.');
-    assert.equal((await r.json()).text, '');
+    assert.equal(r.json.text, '');
   });
 });
 
@@ -259,7 +233,7 @@ test('upstream 500 -> 502 stt_upstream', async () => {
   fetchHandler = async () => new Response('boom', { status: 500 });
   const r = await postAudio(Buffer.from('d'));
   assert.equal(r.status, 502);
-  const j = await r.json();
+  const j = r.json;
   assert.equal(j.error, 'stt_upstream');
   assert.equal(j.upstream_status, 500);
 });
@@ -276,7 +250,7 @@ test('upstream 400 (unbekanntes Modell) -> 424 stt_upstream_rejected, Fehlertext
   try {
     const r = await postAudio(Buffer.from('d'));
     assert.equal(r.status, 424);
-    const j = await r.json();
+    const j = r.json;
     assert.equal(j.error_code, 'STT_UPSTREAM_REJECTED');
     assert.equal(j.upstream_status, 400);
     await new Promise(res => setImmediate(res));
@@ -294,7 +268,7 @@ test('upstream 429 -> 502 (transient, Client wiederholt)', async () => {
   fetchHandler = async () => new Response('slow down', { status: 429 });
   const r = await postAudio(Buffer.from('d'));
   assert.equal(r.status, 502);
-  assert.equal((await r.json()).upstream_status, 429);
+  assert.equal(r.json.upstream_status, 429);
 });
 
 test('upstream abort -> 408 stt_timeout', async () => {
@@ -308,7 +282,7 @@ test('upstream abort -> 408 stt_timeout', async () => {
   });
   const r = await postAudio(Buffer.from('d'));
   assert.equal(r.status, 408);
-  assert.equal((await r.json()).error, 'stt_timeout');
+  assert.equal(r.json.error, 'stt_timeout');
 });
 
 test('fremdes Buch -> 403, kein Upstream-Call', async () => {
@@ -318,7 +292,7 @@ test('fremdes Buch -> 403, kein Upstream-Call', async () => {
   await withBook(910010, 'DE', async () => {
     const r = await postAudio(Buffer.from('d'), { query: '?bookId=910010' });
     assert.equal(r.status, 403);
-    assert.equal((await r.json()).error_code, 'NO_BOOK_ACCESS');
+    assert.equal(r.json.error_code, 'NO_BOOK_ACCESS');
   }, { access: false });
   assert.equal(called, false);
 });
@@ -328,7 +302,7 @@ test('kaputter 200-Body des Upstreams -> 502 (Client wiederholt), nicht stille L
   fetchHandler = async () => new Response('NICHT JSON', { status: 200 });
   const r = await postAudio(Buffer.from('d'));
   assert.equal(r.status, 502);
-  assert.equal((await r.json()).error_code, 'STT_UPSTREAM');
+  assert.equal(r.json.error_code, 'STT_UPSTREAM');
 });
 
 // verbose_json-Antwort mit einem Segment der gegebenen Konfidenz.
@@ -347,18 +321,18 @@ test('verbose_json: sichere Sprache -> uncertain:false, unsichere -> uncertain:t
   fetchHandler = whisperVerbose('Tschüss.', { ns: 0.05, lp: -0.2 }, seen);
   let r = await postAudio(Buffer.from('d'));
   assert.equal(seen.format, 'verbose_json');
-  assert.deepEqual(await r.json(), { text: 'Tschüss.', uncertain: false });
+  assert.deepEqual(r.json, { text: 'Tschüss.', uncertain: false });
 
   fetchHandler = whisperVerbose('Vielen Dank.', { ns: 0.5, lp: -0.6 });
   r = await postAudio(Buffer.from('d'));
-  assert.deepEqual(await r.json(), { text: 'Vielen Dank.', uncertain: true });
+  assert.deepEqual(r.json, { text: 'Vielen Dank.', uncertain: true });
 });
 
 test('verbose_json: klar keine Sprache -> leeres Transkript', async () => {
   setStt({ enabled: true, host: 'http://verbose.lan:8000' });
   fetchHandler = whisperVerbose('Untertitel im Auftrag des ZDF.', { ns: 0.9, lp: -1.4 });
   const r = await postAudio(Buffer.from('d'));
-  assert.equal((await r.json()).text, '');
+  assert.equal(r.json.text, '');
 });
 
 test('Echo-Filter nur bei Unsicherheit: sicher wiederholter Satz bleibt', async () => {
@@ -366,11 +340,11 @@ test('Echo-Filter nur bei Unsicherheit: sicher wiederholter Satz bleibt', async 
   const prompt = encodeURIComponent('Ich weiss es nicht. Ich weiss es wirklich nicht.');
   fetchHandler = whisperVerbose('Ich weiss es wirklich nicht.', { ns: 0.02, lp: -0.15 });
   let r = await postAudio(Buffer.from('d'), { headers: { 'X-Stt-Prompt': prompt } });
-  assert.equal((await r.json()).text, 'Ich weiss es wirklich nicht.');
+  assert.equal(r.json.text, 'Ich weiss es wirklich nicht.');
 
   fetchHandler = whisperVerbose('Ich weiss es wirklich nicht.', { ns: 0.45, lp: -0.9 });
   r = await postAudio(Buffer.from('d'), { headers: { 'X-Stt-Prompt': prompt } });
-  assert.equal((await r.json()).text, '');
+  assert.equal(r.json.text, '');
 });
 
 test('Backend ohne verbose_json: einmal mit json wiederholen und Host merken', async () => {
@@ -383,8 +357,8 @@ test('Backend ohne verbose_json: einmal mit json wiederholen und Host merken', a
     return new Response(JSON.stringify({ text: 'Hallo.' }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
   let r = await postAudio(Buffer.from('d'));
-  assert.deepEqual(await r.json(), { text: 'Hallo.' });
+  assert.deepEqual(r.json, { text: 'Hallo.' });
   r = await postAudio(Buffer.from('d'));
-  assert.deepEqual(await r.json(), { text: 'Hallo.' });
+  assert.deepEqual(r.json, { text: 'Hallo.' });
   assert.deepEqual(formats, ['verbose_json', 'json', 'json']);
 });

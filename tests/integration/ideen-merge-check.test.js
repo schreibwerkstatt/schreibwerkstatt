@@ -9,9 +9,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
 
 const { bootstrap } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
+const { seedBook } = require('./_helpers/db-seed');
 
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const OWNER = 'merge-owner@test.dev';
@@ -21,14 +22,14 @@ const BOOK = 9533;
 const PAGE = 953301;
 const NOW = '2026-01-01T00:00:00.000Z';
 
-let ctx; let db; let server; let baseUrl; let ideenDb; let ideenCheck;
+let ctx; let db; let srv; let ideenDb; let ideenCheck;
 
 test.before(async () => {
   ctx = bootstrap();
   db = require('../../db/schema').db;
   ideenDb = require('../../db/ideen');
   ideenCheck = require('../../db/ideen-check');
-  db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Mergebuch', ?, ?)").run(BOOK, NOW, NOW);
+  seedBook({ id: BOOK, name: 'Mergebuch', user: null, now: NOW });
   db.prepare("INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'Abschnitt', '<p>Text</p>', ?)").run(PAGE, BOOK, NOW);
   const appUsers = require('../../db/app-users');
   for (const email of [OWNER, LEKTOR, OTHER]) {
@@ -39,25 +40,15 @@ test.before(async () => {
   access.grantAccess(BOOK, LEKTOR, 'lektor', OWNER);
   access.grantAccess(BOOK, OTHER, 'editor', OWNER);
 
-  const app = express();
-  app.use((req, _res, next) => { req.session = { user: { email: req.get('x-user') || OWNER } }; next(); });
-  app.use('/ideen', require('../../routes/ideen'));
-  app.use('/me', require('../../routes/usersettings'));
-  app.use('/jobs', require('../../routes/jobs/ideen-auto-check').ideenAutoCheckRouter);
-  await new Promise((resolve) => {
-    server = app.listen(0, () => { baseUrl = `http://127.0.0.1:${server.address().port}`; resolve(); });
-  });
+  srv = await startApp({ user: OWNER, mount: (app) => {
+    app.use('/ideen', require('../../routes/ideen'));
+    app.use('/me', require('../../routes/usersettings'));
+    app.use('/jobs', require('../../routes/jobs/ideen-auto-check').ideenAutoCheckRouter);
+  } });
 });
-test.after(() => { if (server) server.close(); ctx.cleanup(); });
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 
-async function call(method, path, body, user = OWNER) {
-  const r = await fetch(baseUrl + path, {
-    method, headers: { 'Content-Type': 'application/json', 'x-user': user },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let json = null; try { json = await r.json(); } catch { /* leer */ }
-  return { status: r.status, json };
-}
+const call = (method, path, body, user = OWNER) => srv.api(method, path, body, { as: user });
 
 const mk = (content, email = OWNER) => ideenDb.createIdee({ bookId: BOOK, pageId: PAGE, userEmail: email, content });
 

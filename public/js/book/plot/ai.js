@@ -11,6 +11,7 @@ import { attachDismiss, detachDismiss } from '../../cards/dismiss.js';
 import { computePopoverPos, refinePopoverPos } from '../../popover-anchor.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { makeRunHistoryMethods, formatRunDate } from '../../run-history.js';
+import { markJumpFilter } from '../../filter-persist.js';
 
 export const aiMethods = {
   // ── KI: Brainstorm ──────────────────────────────────────────────────────
@@ -319,6 +320,7 @@ export const aiMethods = {
     if (!beat) return;
     if (this.plotFilterActive() && !this._beatMatchesFilter(beat)) {
       this.plotFilters = { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: '' };
+      markJumpFilter('plotFilters', this);
       this.plotHideImBuch = false;
     }
     if (beat.act_id != null) {

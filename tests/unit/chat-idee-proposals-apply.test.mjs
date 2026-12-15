@@ -154,3 +154,30 @@ test('Prompt: Vorspann-Block statt volatiler System-Block; Reihenfolge-Regel; K�
   assert.match(ideen[1].text, /Ideenliste ist für den Prompt gekürzt/);
   assert.doesNotMatch(ideen[1].text, /list_ideen/);
 });
+
+test('Prompt: gekürzte Figuren-/Schauplatz-/Ideenliste verweist aufs blätternde Katalog-Werkzeug — nur wenn angeboten', () => {
+  const base = { mode: 'agent', boardOutline: 'AKT [#1] «A»', passages: null, figurenOutline: '- Anna · fig_id fig_1\n(+ 9 weitere Figuren — per Name angeben)', katalogOutline: '=== SCHAUPLÄTZE ===\n- Wald · loc_id loc_1' };
+  const full = buildPlotChatSystemPrompt('Buch', { ...base, figurenTrimmed: true, katalogTrimmed: true, toolNames: ['list_figures', 'list_locations'] })[1].text;
+  assert.match(full, /Figurenliste gekürzt\. Alle .*`list_figures` \(bei next_offset/);
+  assert.match(full, /Schauplatzliste gekürzt\. Alle .*`list_locations`/);
+  const slim = buildPlotChatSystemPrompt('Buch', { ...base, figurenTrimmed: true, katalogTrimmed: true, toolNames: [] })[1].text;
+  assert.doesNotMatch(slim, /list_figures|list_locations/);
+  const ungekuerzt = buildPlotChatSystemPrompt('Buch', { ...base, toolNames: ['list_figures', 'list_locations'] })[1].text;
+  assert.doesNotMatch(ungekuerzt, /gekürzt\. Alle/);
+
+  const ideen = buildIdeenChatSystemPrompt('Buch', { mode: 'agent', ideenOutline: 'x', ideenTrimmed: true, toolNames: ['list_ideen'] });
+  assert.match(ideen[1].text, /`list_ideen` \(bei next_offset/);
+});
+
+test('Recherche-Prompt: vorgeladene Figuren über dem Deckel — ausgewiesen, Weg zur ganzen Liste nur mit Werkzeug', async () => {
+  const { buildResearchChatAgentSystemPrompt } = await import('../../public/js/prompts.js');
+  const figs = Array.from({ length: 146 }, (_, i) => ({ id: `fig_${i}`, name: `Figur ${i}` }));
+  const withTool = buildResearchChatAgentSystemPrompt('Buch', null, 6, figs, [], {}, { toolNames: ['list_book_entities'] });
+  assert.match(withTool, /NUR 120 von 146 aufgeführt\. Alle Figuren \(art=figur\) liefert `list_book_entities`/);
+  assert.doesNotMatch(withTool, /- Figur 120\n/);
+  const without = buildResearchChatAgentSystemPrompt('Buch', null, 6, figs, [], {}, { toolNames: [] });
+  assert.match(without, /NUR 120 von 146 aufgeführt\. Schliesse aus dem Fehlen/);
+  assert.doesNotMatch(without, /list_book_entities/);
+  const few = buildResearchChatAgentSystemPrompt('Buch', null, 6, figs.slice(0, 5), [], {}, { toolNames: ['list_book_entities'] });
+  assert.doesNotMatch(few, /NUR \d+ von/);
+});

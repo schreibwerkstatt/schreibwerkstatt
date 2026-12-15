@@ -115,7 +115,7 @@ export function buildFigurenBlock(figuren, opts = {}) {
     ...lead,
     `(NUR ${shownRows.length} von ${list.length} Figuren aufgeführt — ${rest} weitere fehlen in diesem Block. `
     + (withTools
-      ? 'Frage nach einer hier fehlenden Figur gezielt via `get_figure_profile`.)'
+      ? [m.fullList('list_figures', 'Figuren mit Rolle'), 'Eine fehlende Figur gezielt via `get_figure_profile`.)'].filter(Boolean).join(' ')
       : 'Behandle die Liste NICHT als vollständiges Ensemble.)'),
   ];
   const text = wrap(capped, shownRows);

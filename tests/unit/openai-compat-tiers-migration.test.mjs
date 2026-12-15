@@ -11,12 +11,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require_ = createRequire(import.meta.url);
-const Database = require_('better-sqlite3');
-const { SQUASHED_SCHEMA } = require_('../../db/squashed-schema');
+const { memoryDbFromSquashed } = require_('./_helpers/tmp-db.js');
 
 function freshDb() {
-  const db = new Database(':memory:');
-  db.exec(SQUASHED_SCHEMA);
+  const db = memoryDbFromSquashed();
   const cols = db.prepare('PRAGMA table_info(ai_profiles)').all().map(c => c.name);
   if (cols.includes('tiers_json')) db.exec('ALTER TABLE ai_profiles DROP COLUMN tiers_json');
   return db;

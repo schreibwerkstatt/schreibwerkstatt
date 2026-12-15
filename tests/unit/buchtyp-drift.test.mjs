@@ -9,10 +9,11 @@
 
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { walk } from './_helpers/scan.mjs';
 
 const ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..');
 
@@ -24,17 +25,6 @@ function loadConfigKeys() {
 }
 
 // Rekursiv .js/.mjs/.html sammeln (vendor/node_modules ausgenommen).
-function walk(dir, exts, out = []) {
-  for (const name of readdirSync(dir)) {
-    if (name === 'node_modules' || name === 'vendor' || name.startsWith('.')) continue;
-    const full = join(dir, name);
-    const st = statSync(full);
-    if (st.isDirectory()) walk(full, exts, out);
-    else if (exts.some((e) => name.endsWith(e))) out.push(full);
-  }
-  return out;
-}
-
 // Buchtyp-Literale aus Vergleichs-/Gate-Kontexten ziehen.
 // `typeof x.buchtyp === 'function'`-Guards sind keine Buchtyp-Wertvergleiche.
 const TYPEOF_LITERALS = new Set([

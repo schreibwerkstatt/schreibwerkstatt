@@ -18,14 +18,11 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO_ROOT, htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
-const PARTIALS_DIR = join(REPO_ROOT, 'public', 'partials');
-const INDEX_HTML = join(REPO_ROOT, 'public', 'index.html');
 const MAPPING_CSS = join(REPO_ROOT, 'public', 'css', 'entities', 'ereignisse-subtyp.css');
-const rel = (p) => relative(REPO_ROOT, p);
 
 // Wie weit ueber der Label-Zeile das umschliessende Badge stehen darf
 // (Badge-Oeffnung → Icon → Label).
@@ -35,17 +32,9 @@ const LABEL_RE = /events\.subtyp\.|SubtypLabel\(/;
 // Combobox-Optionen: Labels als Auswahl, kein angezeigter Typ eines Ereignisses.
 const OPTIONS_RE = /\boptions\s*=/;
 
-function templateFiles() {
-  const files = readdirSync(PARTIALS_DIR)
-    .filter(f => f.endsWith('.html'))
-    .map(f => join(PARTIALS_DIR, f));
-  files.push(INDEX_HTML);
-  return files;
-}
-
 test('Subtyp-Label erscheint nur in einem .gz-subtyp-badge', () => {
   const offenders = [];
-  for (const file of templateFiles()) {
+  for (const file of htmlFiles()) {
     const lines = readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, i) => {
       if (!LABEL_RE.test(line) || OPTIONS_RE.test(line)) return;
@@ -75,13 +64,13 @@ test('Jedes .gz-subtyp-badge traegt eine Farb-Variante aus dem Mapping', () => {
   const prefixes = colorVariantPrefixes();
   assert.ok(prefixes.includes('gz-subtyp-badge--'), 'Mapping ohne gz-subtyp-badge-- — Parser kaputt?');
   const offenders = [];
-  for (const file of templateFiles()) {
+  for (const file of htmlFiles()) {
     const src = readFileSync(file, 'utf8');
     // Oeffnende Tags, deren class-Attribut das Badge (nicht nur Icon) traegt.
     const tagRe = /<[a-z][^>]*\bclass="[^"]*\bgz-subtyp-badge\b(?!--)[^"]*"[^>]*>/g;
     for (const m of src.matchAll(tagRe)) {
       if (!prefixes.some(p => m[0].includes(`'${p}`) || m[0].includes(` ${p}`) || m[0].includes(`"${p}`))) {
-        const lineNo = src.slice(0, m.index).split('\n').length;
+        const lineNo = lineOf(src, m.index);
         offenders.push(`${rel(file)}:${lineNo}  ${m[0].trim()}`);
       }
     }

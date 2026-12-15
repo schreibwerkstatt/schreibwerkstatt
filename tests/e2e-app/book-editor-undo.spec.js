@@ -6,35 +6,12 @@
 // Range-Replace, das am Browser-Stack vorbeiläuft. Beides sieht kein Unit-Test.
 
 const { test, expect } = require('@playwright/test');
-const { settleActivation } = require('./_helpers/book-editor');
+const { card, data, openBookEditor, settleActivation } = require('./_helpers/book-editor');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 test.describe.configure({ mode: 'serial' });
 
-const card = (page) => page.locator('.card--bookeditor');
 const bodies = (page) => card(page).locator('.book-editor-page-body');
-const data = (page, fn, arg) => page.evaluate(
-  ([src, a]) => new Function('d', 'a', `return (${src})(d, a)`)(
-    window.Alpine.$data(document.querySelector('.card--bookeditor')), a),
-  [fn.toString(), arg],
-);
-
-async function openBookEditor(page) {
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(
-    () => window.__app && Array.isArray(window.Alpine.store('nav').books) && window.Alpine.store('nav').books.length > 0,
-    null, { timeout: 30000 },
-  );
-  const bookId = await page.evaluate(() => window.Alpine.store('nav').books[0].id);
-  await page.evaluate((id) => { location.hash = '#book/' + id; }, bookId);
-  await page.waitForFunction(
-    (id) => String(window.Alpine.store('nav').selectedBookId) === String(id)
-            && Array.isArray(window.Alpine.store('nav').pages) && window.Alpine.store('nav').pages.length > 0,
-    bookId, { timeout: 20000 },
-  );
-  await page.evaluate(() => window.__app.toggleBookEditorCard());
-  await expect(bodies(page).first()).toBeVisible({ timeout: 15000 });
-}
 
 // Block aktivieren und warten, bis er fokussiert ist (Fokus kommt im $nextTick).
 async function activate(page, i) {

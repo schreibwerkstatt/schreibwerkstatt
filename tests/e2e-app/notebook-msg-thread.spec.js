@@ -9,20 +9,9 @@
 // (manuscript-content.css), das ein Fixture-Harness nicht lädt.
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
-const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { enterNotebookEdit, readHtml, expectNoStyle } = require('./_helpers/notebook');
 
-const EDIT_SEL = '#editor-card .page-content-view--editing';
 const THREAD = '<p>Vorher</p><div class="msg-thread"><p class="msg-in">Hallo</p><p class="msg-out">Hi</p></div><p>Nachher</p>';
-
-async function enterNotebookEdit(page) {
-  await bootApp(page);
-  await selectSeededBook(page);
-  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-  await page.waitForFunction(() => window.__app.showEditorCard === true, null, { timeout: 15000 });
-  await page.evaluate(() => window.__app.startEdit());
-  await page.waitForSelector(EDIT_SEL, { timeout: 15000 });
-  await page.waitForTimeout(300);
-}
 
 async function seed(page, html, target, pos) {
   await page.evaluate(({ html, target, pos }) => {
@@ -37,17 +26,6 @@ async function seed(page, html, target, pos) {
     sel.removeAllRanges();
     sel.addRange(r);
   }, { html, target, pos });
-}
-
-function readHtml(page) {
-  return page.evaluate(() => document.querySelector('#editor-card .page-content-view--editing')
-    .innerHTML.replace(/ data-bid="[^"]*"/g, ''));
-}
-
-async function expectNoInlineStyle(page, label) {
-  const n = await page.evaluate(() => document
-    .querySelectorAll('#editor-card .page-content-view--editing [style]').length);
-  expect(n, `${label}: kein Inline-style`).toBe(0);
 }
 
 test.describe('Notebook — Nachrichtenverlauf', () => {
@@ -69,7 +47,7 @@ test.describe('Notebook — Nachrichtenverlauf', () => {
     await page.keyboard.type('Danach');
     expect(await readHtml(page)).toBe('<p>Vorher</p><div class="msg-thread"><p class="msg-in">bist du da?</p>'
       + '<p class="msg-out">gleich</p></div><p>Danach</p>');
-    await expectNoInlineStyle(page, 'nach dem Tippen');
+    await expectNoStyle(page, 'nach dem Tippen');
   });
 
   test('Tab wechselt nur die Seite, nie zu Absender oder Zeit', async ({ page }) => {
@@ -140,18 +118,18 @@ test.describe('Notebook — Nachrichtenverlauf', () => {
     await seed(page, THREAD, '.msg-out', 'start');
     await page.keyboard.press('Backspace');
     expect(await readHtml(page)).toBe('<p>Vorher</p><div class="msg-thread"><p class="msg-in">HalloHi</p></div><p>Nachher</p>');
-    await expectNoInlineStyle(page, 'Backspace');
+    await expectNoStyle(page, 'Backspace');
 
     await seed(page, THREAD, '.msg-in', 'end');
     await page.keyboard.press('Delete');
     expect(await readHtml(page)).toBe('<p>Vorher</p><div class="msg-thread"><p class="msg-in">HalloHi</p></div><p>Nachher</p>');
-    await expectNoInlineStyle(page, 'Delete');
+    await expectNoStyle(page, 'Delete');
 
     // Grenze: Backspace am Anfang der ersten Zeile verlässt den Verlauf.
     await seed(page, THREAD, '.msg-in', 'start');
     await page.keyboard.press('Backspace');
     expect(await readHtml(page)).toBe('<p>Vorher</p><p>Hallo</p><div class="msg-thread"><p class="msg-out">Hi</p></div><p>Nachher</p>');
-    await expectNoInlineStyle(page, 'Grenze');
+    await expectNoStyle(page, 'Grenze');
   });
 
   test('Zeilenleiste: erscheint im Verlauf, setzt die Art, verschwindet ausserhalb', async ({ page }) => {
