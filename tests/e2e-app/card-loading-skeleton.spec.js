@@ -81,26 +81,33 @@ const LIST_CARDS = [
   { name: 'Kontinuität', card: '.card--kontinuitaet', toggle: 'toggleKontinuitaetCard', route: (id) => `**/jobs/kontinuitaet/${id}`, body: null },
 ];
 
-for (const c of LIST_CARDS) {
-  test(`${c.name}: Skelett statt Leerzustand, solange die Liste lädt`, async ({ page }) => {
-    await bootApp(page);
-    const bookId = await selectSeededBook(page);
-    const release = await holdRoute(page, c.route(bookId), c.body);
-    if (c.clear) await page.evaluate((k) => { window.Alpine.store('catalog')[k] = []; }, c.clear);
+// Ein Boot für alle vier: jede Karte öffnet hier zum ersten Mal, ihr erster
+// Fetch hängt an einer eigenen Route — die Karten berühren sich nicht.
+test('Listen-Karten: Skelett statt Leerzustand, solange die Liste lädt', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  for (const c of LIST_CARDS) {
+    await test.step(c.name, async () => {
+      await page.evaluate(() => window.__app._closeOtherMainCards?.(null));
+      const pattern = c.route(bookId);
+      const release = await holdRoute(page, pattern, c.body);
+      if (c.clear) await page.evaluate((k) => { window.Alpine.store('catalog')[k] = []; }, c.clear);
 
-    await page.evaluate((t) => { window.__app[t](); }, c.toggle);
-    const card = page.locator(c.card);
-    const skeleton = card.locator('.entity-skeleton');
+      await page.evaluate((t) => { window.__app[t](); }, c.toggle);
+      const card = page.locator(c.card);
+      const skeleton = card.locator('.entity-skeleton');
 
-    await expect(skeleton).toBeVisible({ timeout: 10000 });
-    await expect(card.locator('.card-empty:visible')).toHaveCount(0);
+      await expect(skeleton).toBeVisible({ timeout: 10000 });
+      await expect(card.locator('.card-empty:visible')).toHaveCount(0);
 
-    release();
-    await expect(skeleton).toBeHidden({ timeout: 10000 });
-    // Nach der (leeren) Antwort steht der Leerzustand.
-    await expect(card.locator('.card-empty:visible')).toHaveCount(1);
-  });
-}
+      release();
+      await expect(skeleton).toBeHidden({ timeout: 10000 });
+      // Nach der (leeren) Antwort steht der Leerzustand.
+      await expect(card.locator('.card-empty:visible')).toHaveCount(1);
+      await page.unroute(pattern);
+    });
+  }
+});
 
 // Schnelle Ladevorgänge (localhost, Cache) sollen kein Skelett aufblitzen
 // lassen: die Platzhalter blenden erst nach ~150 ms ein. Der Platz steht ab

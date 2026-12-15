@@ -34,6 +34,14 @@ async function chapterByName(page, name) {
   }, name);
 }
 
+// Zwischen Schritten desselben Boots: Suche leer, Baum-Modus, alle Kapitel offen.
+async function resetTree(page) {
+  await page.fill('#partial-sidebar .page-search', '');
+  // Das Suchfeld ist entprellt: erst weiter, wenn die Suche wirklich leer ist.
+  await page.waitForFunction(() => window.__app.pageSearch === '');
+  await page.evaluate(() => { window.__app.sidebarMode = 'tree'; window.__app.setAllChaptersOpen(true); });
+}
+
 test.describe('Seitenbaum', () => {
   test.beforeEach(async ({ page }) => {
     await bootApp(page);
@@ -41,86 +49,113 @@ test.describe('Seitenbaum', () => {
     await page.waitForSelector(`${TREE} a.page-item`);
   });
 
-  test('Seiten sind Links, Klick öffnet in der App', async ({ page }) => {
-    const ch = await chapterByName(page, 'Kapitel 2');
-    expect(ch).not.toBeNull();
-    const pid = ch.pageIds[0];
-    const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
-    const link = page.locator(`${TREE} a.page-item[data-page-id="${pid}"]`);
-    await expect(link).toHaveAttribute('href', `#book/${bookId}/page/${pid}`);
-    await expect(link).toHaveAttribute('role', 'treeitem');
-    await link.click();
-    await page.waitForFunction((id) => window.__app.currentPage?.id === id, pid);
-    await expect(link).toHaveAttribute('aria-current', 'page');
-  });
 
-  test('ein Tab-Stopp, Pfeiltasten wandern und klappen', async ({ page }) => {
-    await expect(page.locator(`${TREE} [data-tree-key][tabindex="0"]`)).toHaveCount(1);
-    const ch = await chapterByName(page, 'Kapitel 1');
-    const header = page.locator(`${TREE} [data-tree-key="c${ch.id}"]`);
-    const firstPage = page.locator(`${TREE} [data-tree-key="p${ch.pageIds[0]}"]`);
-    await page.evaluate(() => window.__app.setAllChaptersOpen(true));
 
-    await header.focus();
-    await page.keyboard.press('ArrowDown');
-    await expect(firstPage).toBeFocused();
-    await expect(page.locator(`${TREE} [data-tree-key][tabindex="0"]`)).toHaveCount(1);
-    await expect(firstPage).toHaveAttribute('tabindex', '0');
 
-    // ← auf einer Seite → Kapitelkopf; ← auf offenem Kapitel → zu; → → auf.
-    await page.keyboard.press('ArrowLeft');
-    await expect(header).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
-    await expect(header).toHaveAttribute('aria-expanded', 'false');
-    await expect(firstPage).toBeHidden();
-    await page.keyboard.press('ArrowRight');
-    await expect(header).toHaveAttribute('aria-expanded', 'true');
-    await expect(firstPage).toBeVisible();
-  });
 
-  test('Suche findet Kapitelnamen', async ({ page }) => {
-    const ch = await chapterByName(page, 'Kapitel 2');
-    await page.fill('#partial-sidebar .page-search', 'Kapitel 2');
-    for (const pid of ch.pageIds) {
-      await expect(page.locator(`${TREE} a.page-item[data-page-id="${pid}"]`)).toBeVisible();
-    }
-    const other = await chapterByName(page, 'Kapitel 1');
-    await expect(page.locator(`${TREE} a.page-item[data-page-id="${other.pageIds[0]}"]`)).toHaveCount(0);
-  });
 
-  test('von aussen geöffnete Seite deckt ihr Kapitel auf', async ({ page }) => {
-    const ch = await chapterByName(page, 'Kapitel 2');
-    const pid = ch.pageIds[ch.pageIds.length - 1];
-    await page.evaluate((id) => {
-      const it = window.Alpine.store('nav').tree.find(i => i.id === id);
-      window.__app.setChapterOpen(it, false);
-    }, ch.id);
-    const link = page.locator(`${TREE} a.page-item[data-page-id="${pid}"]`);
-    await expect(link).toBeHidden();
-    const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
-    await page.evaluate(([b, p]) => { location.hash = `#book/${b}/page/${p}`; }, [bookId, pid]);
-    await page.waitForFunction((id) => window.__app.currentPage?.id === id, pid);
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute('tabindex', '0');
-  });
+  // Zusagen 1, 2, 3, 4, 6, 9 in einem Boot: sie lesen und klicken nur, zwischen
+  // den Schritten setzt resetTree Suche, Modus und Kapitel zurück. Die Schritte
+  // mit Routen, Buchwechsel oder Seed-Änderung bleiben eigene Tests.
+  test('Links, Tastatur, Suche, Aufklappen, Plaketten', async ({ page }) => {
+    await test.step('ein Tab-Stopp, Pfeiltasten wandern und klappen', async () => {
+      await expect(page.locator(`${TREE} [data-tree-key][tabindex="0"]`)).toHaveCount(1);
+      const ch = await chapterByName(page, 'Kapitel 1');
+      const header = page.locator(`${TREE} [data-tree-key="c${ch.id}"]`);
+      const firstPage = page.locator(`${TREE} [data-tree-key="p${ch.pageIds[0]}"]`);
+      await page.evaluate(() => window.__app.setAllChaptersOpen(true));
 
-  // Zugeklappt heisst nicht gerendert: ein Grossbuch (Tagebuch, tausende
-  // Abschnitte) baute sonst jede Zeile samt Bindings auf, nur um sie zu verstecken.
-  test('zugeklapptes Kapitel und Kalendermodus rendern keine Abschnittszeilen', async ({ page }) => {
-    const ch = await chapterByName(page, 'Kapitel 2');
-    const rows = page.locator(ch.pageIds.map(id => `${TREE} a.page-item[data-page-id="${id}"]`).join(', '));
-    await page.evaluate(() => window.__app.setAllChaptersOpen(true));
-    await expect(rows).toHaveCount(ch.pageIds.length);
-    await page.evaluate((id) => {
-      window.__app.setChapterOpen(window.Alpine.store('nav').tree.find(i => i.id === id), false);
-    }, ch.id);
-    await expect(rows).toHaveCount(0);
-    await page.evaluate(() => window.__app.setAllChaptersOpen(true));
+      await header.focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(firstPage).toBeFocused();
+      await expect(page.locator(`${TREE} [data-tree-key][tabindex="0"]`)).toHaveCount(1);
+      await expect(firstPage).toHaveAttribute('tabindex', '0');
 
-    await page.evaluate(() => { window.__app.sidebarMode = 'calendar'; });
-    await expect(page.locator(TREE)).toHaveCount(0);
-    await page.evaluate(() => { window.__app.sidebarMode = 'tree'; });
-    await expect(rows).toHaveCount(ch.pageIds.length);
+      // ← auf einer Seite → Kapitelkopf; ← auf offenem Kapitel → zu; → → auf.
+      await page.keyboard.press('ArrowLeft');
+      await expect(header).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(header).toHaveAttribute('aria-expanded', 'false');
+      await expect(firstPage).toBeHidden();
+      await page.keyboard.press('ArrowRight');
+      await expect(header).toHaveAttribute('aria-expanded', 'true');
+      await expect(firstPage).toBeVisible();
+    });
+    await resetTree(page);
+    await test.step('Suche findet Kapitelnamen', async () => {
+      const ch = await chapterByName(page, 'Kapitel 2');
+      await page.fill('#partial-sidebar .page-search', 'Kapitel 2');
+      for (const pid of ch.pageIds) {
+        await expect(page.locator(`${TREE} a.page-item[data-page-id="${pid}"]`)).toBeVisible();
+      }
+      const other = await chapterByName(page, 'Kapitel 1');
+      await expect(page.locator(`${TREE} a.page-item[data-page-id="${other.pageIds[0]}"]`)).toHaveCount(0);
+    });
+    await resetTree(page);
+    // Zugeklappt heisst nicht gerendert: ein Grossbuch (Tagebuch, tausende
+    // Abschnitte) baute sonst jede Zeile samt Bindings auf, nur um sie zu verstecken.
+    await test.step('zugeklapptes Kapitel und Kalendermodus rendern keine Abschnittszeilen', async () => {
+      const ch = await chapterByName(page, 'Kapitel 2');
+      const rows = page.locator(ch.pageIds.map(id => `${TREE} a.page-item[data-page-id="${id}"]`).join(', '));
+      await page.evaluate(() => window.__app.setAllChaptersOpen(true));
+      await expect(rows).toHaveCount(ch.pageIds.length);
+      await page.evaluate((id) => {
+        window.__app.setChapterOpen(window.Alpine.store('nav').tree.find(i => i.id === id), false);
+      }, ch.id);
+      await expect(rows).toHaveCount(0);
+      await page.evaluate(() => window.__app.setAllChaptersOpen(true));
+
+      await page.evaluate(() => { window.__app.sidebarMode = 'calendar'; });
+      await expect(page.locator(TREE)).toHaveCount(0);
+      await page.evaluate(() => { window.__app.sidebarMode = 'tree'; });
+      await expect(rows).toHaveCount(ch.pageIds.length);
+    });
+    await resetTree(page);
+    await test.step('Kapitel-Plaketten am Kapitelkopf aus dem Fragment', async () => {
+      const ch = await chapterByName(page, 'Kapitel 2');
+      await page.evaluate((id) => {
+        const b = window.Alpine.store('badges');
+        b.chapterIdeenCounts = { ...b.chapterIdeenCounts, [id]: 3 };
+        b.chapterRechercheCounts = { ...b.chapterRechercheCounts, [id]: 2 };
+        window.__app.setAllChaptersOpen(true);
+      }, ch.id);
+      const header = page.locator(`${TREE} [data-tree-key="c${ch.id}"]`);
+      await expect(header.locator('.ideen-count-badge')).toHaveText('3');
+      await expect(header.locator('.recherche-count-badge')).toHaveText('2');
+      // Ein-Abschnitt-Zeilen und Solo-Abschnitte rendern keinen (versteckten) Kopf.
+      const hidden = await page.evaluate(() => [...document.querySelectorAll('#partial-sidebar .tree-chapter-header')]
+        .filter(el => el.offsetParent === null).length);
+      expect(hidden).toBe(0);
+    });
+    await resetTree(page);
+    await test.step('von aussen geöffnete Seite deckt ihr Kapitel auf', async () => {
+      const ch = await chapterByName(page, 'Kapitel 2');
+      const pid = ch.pageIds[ch.pageIds.length - 1];
+      await page.evaluate((id) => {
+        const it = window.Alpine.store('nav').tree.find(i => i.id === id);
+        window.__app.setChapterOpen(it, false);
+      }, ch.id);
+      const link = page.locator(`${TREE} a.page-item[data-page-id="${pid}"]`);
+      await expect(link).toBeHidden();
+      const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+      await page.evaluate(([b, p]) => { location.hash = `#book/${b}/page/${p}`; }, [bookId, pid]);
+      await page.waitForFunction((id) => window.__app.currentPage?.id === id, pid);
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('tabindex', '0');
+    });
+    await resetTree(page);
+    await test.step('Seiten sind Links, Klick öffnet in der App', async () => {
+      const ch = await chapterByName(page, 'Kapitel 2');
+      expect(ch).not.toBeNull();
+      const pid = ch.pageIds[0];
+      const bookId = await page.evaluate(() => window.Alpine.store('nav').selectedBookId);
+      const link = page.locator(`${TREE} a.page-item[data-page-id="${pid}"]`);
+      await expect(link).toHaveAttribute('href', `#book/${bookId}/page/${pid}`);
+      await expect(link).toHaveAttribute('role', 'treeitem');
+      await link.click();
+      await page.waitForFunction((id) => window.__app.currentPage?.id === id, pid);
+      await expect(link).toHaveAttribute('aria-current', 'page');
+    });
   });
 
   test('Reload desselben Buchs behält Suche und Baum, auch bei Fehler', async ({ page, consoleGuard }) => {
@@ -206,21 +241,5 @@ test.describe('Seitenbaum', () => {
         await window.__app.loadPages({ source: 'job' });
       }, made);
     }
-  });
-  test('Kapitel-Plaketten am Kapitelkopf aus dem Fragment', async ({ page }) => {
-    const ch = await chapterByName(page, 'Kapitel 2');
-    await page.evaluate((id) => {
-      const b = window.Alpine.store('badges');
-      b.chapterIdeenCounts = { ...b.chapterIdeenCounts, [id]: 3 };
-      b.chapterRechercheCounts = { ...b.chapterRechercheCounts, [id]: 2 };
-      window.__app.setAllChaptersOpen(true);
-    }, ch.id);
-    const header = page.locator(`${TREE} [data-tree-key="c${ch.id}"]`);
-    await expect(header.locator('.ideen-count-badge')).toHaveText('3');
-    await expect(header.locator('.recherche-count-badge')).toHaveText('2');
-    // Ein-Abschnitt-Zeilen und Solo-Abschnitte rendern keinen (versteckten) Kopf.
-    const hidden = await page.evaluate(() => [...document.querySelectorAll('#partial-sidebar .tree-chapter-header')]
-      .filter(el => el.offsetParent === null).length);
-    expect(hidden).toBe(0);
   });
 });

@@ -10,7 +10,7 @@
      dazu — der Browser tut das nicht. Auf der Karten-Wurzel klappten die
      Filter-Comboboxen darum um den Karten-Offset verschoben auf. In diesem
      Wrapper geht kein Popover auf.
-     Gegated: tests/e2e-app/combobox-anchoring.spec.js */
+     Gegated: tests/e2e-app/_helpers/combobox-anchoring.js */
   .log-list-wrap { container-type: inline-size; }
 
   .admin-logs-filter {

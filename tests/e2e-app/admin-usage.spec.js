@@ -17,38 +17,35 @@ async function openBillingTab(page) {
   return pane;
 }
 
-test('Abrechnung ohne Admin-Key: Hinweis statt Tabellen', async ({ page }) => {
+// Deep-Links auf jeden Tab, in einem Boot: vor jedem Sprung ist die Karte zu,
+// der Hash-Router oeffnet sie also neu. Er oeffnet die Karte ZUERST und setzt
+// den Tab danach — es laedt also zuerst ein anderer Tab, und der Tab-Watcher
+// muss den richtigen trotzdem selbst laden, sonst bleibt das Pane leer.
+test('Deep-Link #admin/usage/<tab> laedt jeden Tab (Abrechnung ohne Admin-Key: Hinweis statt Tabellen)', async ({ page }) => {
   await bootApp(page);
-  const pane = await openBillingTab(page);
-  await expect(pane.locator('p.muted-msg').first()).toContainText(/Admin-Key|admin key/);
-  await expect(pane.locator('table')).toHaveCount(0);
+  for (const [tab, path] of [
+    ['billing', '/admin/usage/billing'],
+    ['jobs', '/admin/usage/jobs'], ['chat', '/admin/usage/chat'], ['summary', '/admin/usage/summary'],
+    ['features', '/admin/usage/features'], ['time', '/admin/usage/time'], ['behavior', '/admin/usage/behavior'],
+  ]) {
+    await test.step(tab, async () => {
+      await page.evaluate(async () => {
+        if (window.__app.showAdminUsageCard) await window.__app.toggleAdminUsageCard();
+      });
+      await expect.poll(() => page.evaluate(() => window.__app.showAdminUsageCard)).toBe(false);
+      const req = page.waitForRequest(r => new URL(r.url()).pathname === path);
+      await page.evaluate(h => { location.hash = h; }, `#admin/usage/${tab}`);
+      await req;
+      if (tab === 'billing') {
+        const pane = page.locator('[x-show="adminUsageTab === \'billing\'"]');
+        await expect(pane).toBeVisible();
+        // Ohne Admin-Key: Hinweis statt Tabellen.
+        await expect(pane.locator('p.muted-msg').first()).toContainText(/Admin-Key|admin key/);
+        await expect(pane.locator('table')).toHaveCount(0);
+      }
+    });
+  }
 });
-
-test('Deep-Link #admin/usage/billing laedt den Abrechnungs-Tab', async ({ page }) => {
-  // Der Hash-Router oeffnet die Karte ZUERST und setzt den Tab danach —
-  // der Tab-Watcher muss dann selbst laden, sonst bleibt das Pane leer.
-  await bootApp(page);
-  const billingReq = page.waitForRequest(r => new URL(r.url()).pathname === '/admin/usage/billing');
-  await page.evaluate(() => { location.hash = '#admin/usage/billing'; });
-  await billingReq;
-  const pane = page.locator('[x-show="adminUsageTab === \'billing\'"]');
-  await expect(pane).toBeVisible();
-  await expect(pane.locator('p.muted-msg').first()).toContainText(/Admin-Key|admin key/);
-});
-
-// Jeder Tab einzeln: laedt beim Oeffnen zuerst ein anderer Tab, darf der
-// Load des richtigen nicht verpuffen.
-for (const [tab, path] of [
-  ['jobs', '/admin/usage/jobs'], ['chat', '/admin/usage/chat'], ['summary', '/admin/usage/summary'],
-  ['features', '/admin/usage/features'], ['time', '/admin/usage/time'], ['behavior', '/admin/usage/behavior'],
-]) {
-  test(`Deep-Link #admin/usage/${tab} laedt den Tab`, async ({ page }) => {
-    await bootApp(page);
-    const req = page.waitForRequest(r => new URL(r.url()).pathname === path);
-    await page.evaluate(h => { location.hash = h; }, `#admin/usage/${tab}`);
-    await req;
-  });
-}
 
 test('Schneller Tab-Wechsel: neuer Tab laedt, waehrend der vorige noch laeuft', async ({ page }) => {
   await bootApp(page);

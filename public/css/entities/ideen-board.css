@@ -25,7 +25,7 @@
    Popovers relativ dazu — der Browser tut das nicht. Eine Combobox irgendwo in
    der Karte klappte dann um den Karten-Offset verschoben auf. Im Wrapper geht
    kein Popover auf, deshalb ist die Frage dort erledigt.
-   Gegated: tests/e2e-app/combobox-anchoring.spec.js */
+   Gegated: tests/e2e-app/_helpers/combobox-anchoring.js */
 .ideen-board-wrap { container-type: inline-size; }
 
 /* ── Toolbar + Anlegen ──────────────────────────────────────────────────── */

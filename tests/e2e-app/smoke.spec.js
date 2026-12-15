@@ -11,10 +11,16 @@
 // Die Karten-Liste wird zur Laufzeit aus dem Root-Alpine-Proxy abgeleitet
 // (alle `toggleXxxCard`-Methoden) — kein Drift gegen feature-registry.js:
 // neue Karte ⇒ automatisch im Smoke.
+//
+// Dieselbe Karten-Schleife prüft in Chromium auch, dass jede Combobox-Liste am
+// Trigger aufklappt (_helpers/combobox-anchoring.js) — ein Boot und ein
+// Karten-Rundgang statt zwei. Nicht im Bündel-Smoke (BUNDLE_DIR): der prüft,
+// dass das Bündel läuft, die Geometrie deckt der normale Lauf.
 
 const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
+const { checkComboboxAnchoring } = require('./_helpers/combobox-anchoring');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -26,7 +32,9 @@ test('SPA bootet ohne Konsolenfehler', async ({ page }) => {
   guard.assertClean('Boot + Buchauswahl');
 });
 
-test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page }) => {
+test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page, browserName }) => {
+  test.setTimeout(180_000);
+  const anchoring = browserName === 'chromium' && !process.env.BUNDLE_DIR;
   const guard = attachConsoleGuard(page);
   await bootApp(page);
   await selectSeededBook(page);
@@ -56,6 +64,8 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page }) => {
   ).toBeGreaterThan(0);
 
   const failures = [];
+  const anchorFailures = [];
+  let anchorChecked = 0;
   for (const { toggle: name, buchtyp } of toggles) {
     // Vorherige Karte schliessen, damit Exklusivitaet sauber durchlaeuft.
     await page.evaluate(() => window.__app._closeOtherMainCards?.(null));
@@ -79,6 +89,16 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page }) => {
     if (fresh.length) {
       failures.push(`${name}:\n    ${fresh.map((f) => `[${f.channel}] ${f.text}`).join('\n    ')}`);
     }
+    if (anchoring) {
+      const mark = guard.unmatched().length;
+      const res = await checkComboboxAnchoring(page);
+      anchorChecked += res.checked;
+      for (const b of res.bad) anchorFailures.push(`${name}: ${b}`);
+      const fromCombobox = guard.unmatched().slice(mark);
+      if (fromCombobox.length) {
+        failures.push(`${name} (Combobox aufklappen):\n    ${fromCombobox.map((f) => `[${f.channel}] ${f.text}`).join('\n    ')}`);
+      }
+    }
     await page.evaluate(() => {
       const nav = window.Alpine.store('nav');
       const book = (nav.books || []).find((b) => String(b.id) === String(nav.selectedBookId));
@@ -87,6 +107,11 @@ test('jede Hauptkarte oeffnet ohne Konsolenfehler', async ({ page }) => {
   }
 
   expect(failures, `Karten mit Fehlern:\n${failures.join('\n')}`).toEqual([]);
+  if (anchoring) {
+    // Schutz gegen einen Lauf, der still nichts misst (Selektor-Drift).
+    expect(anchorChecked, 'geprüfte Comboboxen').toBeGreaterThan(10);
+    expect(anchorFailures, `Comboboxen, deren Liste nicht am Trigger hängt:\n${anchorFailures.join('\n')}`).toEqual([]);
+  }
 });
 
 test('alle drei Editoren oeffnen ohne Konsolenfehler', async ({ page }) => {

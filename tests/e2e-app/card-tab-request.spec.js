@@ -56,55 +56,57 @@ test('figuren: Reiter-Wunsch greift beim Einblenden, nicht erst nach dem Event',
 
 // Bucheinstellungen und PDF-Export: Karte auf Reiter A lassen, schliessen, per
 // Wunsch auf Reiter B öffnen — gemessen wie oben im `open`-Callback.
-for (const c of [
-  { name: 'bucheinstellungen', sel: '.card--settings', key: 'BOOK_SETTINGS_TAB', field: 'bookSettingsTab',
-    flag: 'showBookSettingsCard', toggle: 'toggleBookSettingsCard', from: 'publication', to: 'expose' },
-  { name: 'pdf-export', sel: '.card--pdfexport', key: 'PDF_EXPORT_TAB', field: 'activeTab',
-    flag: 'showPdfExportCard', toggle: 'togglePdfExportCard', from: 'chapter', to: 'pagination' },
-]) {
-  test(`${c.name}: Reiter-Wunsch greift beim Einblenden, nicht erst nach dem Event`, async ({ page }) => {
-    await bootApp(page);
-    await selectSeededBook(page);
-    const result = await page.evaluate(async (c) => {
-      const app = window.__app;
-      await app[c.toggle]();
-      const el = document.querySelector(c.sel);
-      if (!el) throw new Error('Karte fehlt: ' + c.sel);
-      const ctx = window.Alpine.$data(el);
-      ctx[c.field] = c.from;
-      await app.toggleOrteCard();
-      if (app[c.flag]) throw new Error('Karte nicht geschlossen');
-      const { openCardWith, CARD_REQUEST } = await import('/js/cards/card-request.js');
-      let atShow = null;
-      await openCardWith(CARD_REQUEST[c.key], c.to, async () => {
-        await app[c.toggle]({ skipCardScroll: true });
-        await window.Alpine.nextTick();
-        atShow = ctx[c.field];
-      });
-      return { atShow, final: ctx[c.field] };
-    }, c);
-    expect(result.atShow).toBe(c.to);
-    expect(result.final).toBe(c.to);
-  });
-}
-
 // Import-Karte: «Manuskript importieren» der Welcome-Karte
 // (app-onboarding.js#openManuscriptImport) wählt die Import-Art vor — auch
 // wenn die Karte zuletzt auf einer anderen Art stand.
-test('import: Art-Wunsch «manuscript» greift beim Einblenden', async ({ page }) => {
+// Ein Boot: jeder Schritt öffnet und schliesst seine eigene Karte.
+test('bucheinstellungen, pdf-export, import: Reiter-Wunsch greift beim Einblenden', async ({ page }) => {
   await bootApp(page);
-  const result = await page.evaluate(async () => {
-    const app = window.__app;
-    if (!app.showFolderImportCard) await app.toggleFolderImportCard();
-    const el = document.querySelector('#folder-import-card');
-    if (!el) throw new Error('Import-Karte fehlt');
-    const ctx = window.Alpine.$data(el);
-    ctx.importKind = 'swbook';
-    await app.toggleFolderImportCard();
-    if (app.showFolderImportCard) throw new Error('Karte nicht geschlossen');
-    await app.openManuscriptImport();
-    await window.Alpine.nextTick();
-    return { open: app.showFolderImportCard, kind: ctx.importKind };
+  await selectSeededBook(page);
+  for (const c of [
+    { name: 'bucheinstellungen', sel: '.card--settings', key: 'BOOK_SETTINGS_TAB', field: 'bookSettingsTab',
+      flag: 'showBookSettingsCard', toggle: 'toggleBookSettingsCard', from: 'publication', to: 'expose' },
+    { name: 'pdf-export', sel: '.card--pdfexport', key: 'PDF_EXPORT_TAB', field: 'activeTab',
+      flag: 'showPdfExportCard', toggle: 'togglePdfExportCard', from: 'chapter', to: 'pagination' },
+  ]) {
+    await test.step(c.name, async () => {
+      const result = await page.evaluate(async (c) => {
+        const app = window.__app;
+        await app[c.toggle]();
+        const el = document.querySelector(c.sel);
+        if (!el) throw new Error('Karte fehlt: ' + c.sel);
+        const ctx = window.Alpine.$data(el);
+        ctx[c.field] = c.from;
+        await app.toggleOrteCard();
+        if (app[c.flag]) throw new Error('Karte nicht geschlossen');
+        const { openCardWith, CARD_REQUEST } = await import('/js/cards/card-request.js');
+        let atShow = null;
+        await openCardWith(CARD_REQUEST[c.key], c.to, async () => {
+          await app[c.toggle]({ skipCardScroll: true });
+          await window.Alpine.nextTick();
+          atShow = ctx[c.field];
+        });
+        return { atShow, final: ctx[c.field] };
+      }, c);
+      expect(result.atShow).toBe(c.to);
+      expect(result.final).toBe(c.to);
+    });
+  }
+
+  await test.step('import: Art-Wunsch «manuscript»', async () => {
+    const result = await page.evaluate(async () => {
+      const app = window.__app;
+      if (!app.showFolderImportCard) await app.toggleFolderImportCard();
+      const el = document.querySelector('#folder-import-card');
+      if (!el) throw new Error('Import-Karte fehlt');
+      const ctx = window.Alpine.$data(el);
+      ctx.importKind = 'swbook';
+      await app.toggleFolderImportCard();
+      if (app.showFolderImportCard) throw new Error('Karte nicht geschlossen');
+      await app.openManuscriptImport();
+      await window.Alpine.nextTick();
+      return { open: app.showFolderImportCard, kind: ctx.importKind };
+    });
+    expect(result).toEqual({ open: true, kind: 'manuscript' });
   });
-  expect(result).toEqual({ open: true, kind: 'manuscript' });
 });

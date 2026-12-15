@@ -16,29 +16,35 @@ const CARDS = [
   ['reference-card', 'toggleReferenceCard'],
 ];
 
+// Je Viewport ein Boot; die Karten nacheinander öffnen, messen, schliessen.
 for (const [label, opts] of VIEWPORTS) test.describe(label, () => {
 test.use(opts);
-for (const [id, toggle] of CARDS) {
-  test(`#${id}: Close-Button im Aktions-Abstand, ohne Ueberlappung`, async ({ page }) => {
-    await bootApp(page);
-    await selectSeededBook(page);
-    await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
-    await page.evaluate((n) => window.__app[n](), toggle);
-    const close = page.locator(`#${id} > .card-header > .btn-card-close`);
-    await expect(close).toBeVisible();
+test('Close-Button im Aktions-Abstand, ohne Ueberlappung', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => { await window.__app.selectPage(window.Alpine.store('nav').pages[0]); });
+  for (const [id, toggle] of CARDS) {
+    await test.step(`#${id}`, async () => {
+      await page.evaluate((n) => window.__app[n](), toggle);
+      const close = page.locator(`#${id} > .card-header > .btn-card-close`);
+      await expect(close).toBeVisible();
 
-    const geo = await page.evaluate((cardId) => {
-      const h = document.querySelector(`#${cardId} > .card-header`);
-      const c = h.querySelector(':scope > .btn-card-close').getBoundingClientRect();
-      const actions = h.querySelector('.card-actions');
-      const btns = [...actions.querySelectorAll('button')]
-        .map((b) => b.getBoundingClientRect()).filter((r) => r.width);
-      return { closeLeft: c.left, actionsRight: Math.max(...btns.map((r) => r.right)), headerRight: h.getBoundingClientRect().right, closeRight: c.right, actionGap: parseFloat(getComputedStyle(actions).columnGap) };
-    }, id);
+      const geo = await page.evaluate((cardId) => {
+        const h = document.querySelector(`#${cardId} > .card-header`);
+        const c = h.querySelector(':scope > .btn-card-close').getBoundingClientRect();
+        const actions = h.querySelector('.card-actions');
+        const btns = [...actions.querySelectorAll('button')]
+          .map((b) => b.getBoundingClientRect()).filter((r) => r.width);
+        return { closeLeft: c.left, actionsRight: Math.max(...btns.map((r) => r.right)), headerRight: h.getBoundingClientRect().right, closeRight: c.right, actionGap: parseFloat(getComputedStyle(actions).columnGap) };
+      }, id);
 
-    // Close steht im selben Abstand wie die Aktions-Icons untereinander.
-    expect(geo.closeLeft - geo.actionsRight, 'Abstand Aktionen → Close').toBeCloseTo(geo.actionGap, 0);
-    expect(geo.closeRight).toBeLessThanOrEqual(geo.headerRight + 1);
-  });
-}
+      // Close steht im selben Abstand wie die Aktions-Icons untereinander.
+      expect(geo.closeLeft - geo.actionsRight, 'Abstand Aktionen → Close').toBeCloseTo(geo.actionGap, 0);
+      expect(geo.closeRight).toBeLessThanOrEqual(geo.headerRight + 1);
+
+      await close.click();
+      await expect(close).toBeHidden();
+    });
+  }
+});
 });
