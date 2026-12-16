@@ -33,7 +33,7 @@ let routes = new Map();
 let calls = [];
 globalThis.fetch = async (url, opts) => {
   const key = String(url);
-  calls.push({ url: key, method: opts?.method || 'GET' });
+  calls.push({ url: key, method: opts?.method || 'GET', body: opts?.body });
   // Der Active-Job-Check läuft bei jedem Session-Load mit; ohne Stub wäre er
   // nur 404-Rauschen im Testlauf.
   // Methodenspezifische Route (`'DELETE /chat/session/55'`) vor der URL-Route;
@@ -433,4 +433,59 @@ test('Lauf verschwunden (404 beim Poll): Verlauf nachgeladen, neutrale Statuszei
   assert.equal(c.chatMessages.length, 1);
   assert.match(c.chatStatus, /muted-msg/);
   assert.match(c.chatStatus, /chat\.runLost/);
+});
+
+// ── Nachtrag während des Laufs ───────────────────────────────────────────────
+
+test('Senden-Knopf: eigener Lauf mit leerem Feld = Stopp, mit Text = Nachtrag', async () => {
+  reset();
+  const c = makeCard();
+  await startRun(c);
+  const btn = c.chatSendButton();
+  assert.equal(btn.mode(), 'stop');
+  assert.equal(btn.labelKey(), 'chat.cancelRun');
+  assert.equal(btn.inputDisabled(), false, 'Eingabefeld bleibt während des eigenen Laufs frei');
+  c.chatInput = 'ich meinte Kapitel 2';
+  assert.equal(btn.mode(), 'nachtrag');
+  assert.equal(btn.disabled(), false);
+  assert.equal(btn.tipKey(), 'chat.sendNachtragTip');
+});
+
+test('Nachtrag: POST mit nachtrag, neuer Lauf übernimmt, kein «abgebrochen» vom alten', async () => {
+  reset();
+  const c = makeCard();
+  await startRun(c);
+  c.chatInput = 'ich meinte Kapitel 2';
+  routes.set('/jobs/chat', { jobId: 'job-2' });
+  routes.set('/jobs/job-1', { id: 'job-1', status: 'cancelled', error: 'job.cancelled' });
+  await c.chatSendButton().click();
+
+  const post = calls.filter((x) => x.url === '/jobs/chat' && x.method === 'POST').at(-1);
+  assert.equal(JSON.parse(post.body).nachtrag, true);
+  assert.equal(c.chatInput, '');
+  assert.equal(c.isChatSessionRunning(100), true);
+  assert.equal(c.chatMessages.at(-1).content, 'ich meinte Kapitel 2');
+
+  routes.set('/jobs/job-2', { id: 'job-2', status: 'done', result: {} });
+  routes.set('/chat/session/100', { id: 100, messages: [
+    { role: 'user', content: 'Frage' }, { role: 'user', content: 'ich meinte Kapitel 2' }, { role: 'assistant', content: 'Antwort' },
+  ] });
+  await pollTick();
+  assert.ok(calls.some((x) => x.url === '/jobs/job-2'), 'der neue Lauf wird gepollt');
+  assert.ok(!calls.some((x) => x.url === '/jobs/job-1'), 'der alte Poller ist abgehängt');
+  assert.doesNotMatch(c.chatStatus, /job\.cancelled/);
+  assert.equal(c.chatLoading, false);
+});
+
+test('Nachtrag abgelehnt (409): Text zurück ins Feld, Nachricht nicht stehen gelassen', async () => {
+  reset();
+  const c = makeCard();
+  await startRun(c);
+  const before = c.chatMessages.length;
+  c.chatInput = 'Nachtrag';
+  routes.set('/jobs/chat', { __status: 409, __body: { error_code: 'CHAT_JOB_RUNNING', jobId: 'job-1' } });
+  routes.set('/chat/session/100', { id: 100, messages: [{ role: 'user', content: 'Frage' }] });
+  await c.sendChatMessage();
+  assert.equal(c.chatInput, 'Nachtrag');
+  assert.equal(c.chatMessages.length <= before, true);
 });

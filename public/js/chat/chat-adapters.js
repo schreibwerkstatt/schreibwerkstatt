@@ -41,15 +41,17 @@ export function addChatAdapters(m, cfg) {
     }
   };
   // Adapter für das Fragment chat-send-btn.html: `x-data="{ sendBtn: chatSendButton() }"`
-  // an der `.chat-input-row`. Ein Knopf, drei Zustände (wie ChatGPT/Claude):
+  // an der `.chat-input-row`. Ein Knopf, vier Zustände (wie ChatGPT/Claude):
   //   'stop' — die offene Session läuft und die Karte pollt den Job → Klick bricht ab;
+  //   'nachtrag' — wie 'stop', aber im Eingabefeld steht Text → Klick schickt ihn als
+  //            Nachtrag (der Lauf wird ersetzt, beide Fragen werden beantwortet);
   //   'busy' — Job läuft woanders (andere Session dieser Karte, anderer Tab,
   //            Warteschlange) oder Senden ist noch nicht beim Job angekommen → Spinner, gesperrt;
   //   'send' — Pfeil, gesperrt bei leerem Eingabefeld.
   m[`${L[0].toLowerCase()}${L.slice(1)}SendButton`] = function () {
     const mode = () => {
       const sid = this[p.sessionId];
-      if (m[`is${L}SessionRunning`].call(this, sid)) return 'stop';
+      if (m[`is${L}SessionRunning`].call(this, sid)) return String(this[p.input] || '').trim() ? 'nachtrag' : 'stop';
       if (this[p.loading] || m[`is${L}SessionActive`].call(this, sid)) return 'busy';
       return 'send';
     };
@@ -60,6 +62,12 @@ export function addChatAdapters(m, cfg) {
         return md === 'busy' || (md === 'send' && !String(this[p.input] || '').trim());
       },
       click: () => (mode() === 'stop' ? this[`cancel${L}Run`]() : this[`send${L}Message`]()),
+      // Eingabefeld: während des eigenen Laufs frei (Nachtrag tippen), gesperrt
+      // nur bei 'busy' (Lauf anderswo, Senden noch unterwegs).
+      inputDisabled: () => mode() === 'busy',
+      // Tooltip/Name je Zustand (i18n-Key); 'busy' und 'send' tragen keinen Tipp.
+      labelKey: () => ({ stop: 'chat.cancelRun', nachtrag: 'chat.sendNachtrag' })[mode()] || 'chat.send',
+      tipKey: () => ({ stop: 'chat.cancelRunTip', nachtrag: 'chat.sendNachtragTip' })[mode()] || null,
     };
   };
 }

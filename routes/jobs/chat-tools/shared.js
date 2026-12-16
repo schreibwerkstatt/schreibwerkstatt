@@ -200,7 +200,7 @@ function pageToCap({ head, key, items, offset, limit = Infinity, cap }) {
     const out = { ...head, offset, [key]: items.slice(offset, offset + n) };
     if (offset + n < items.length) {
       out.next_offset = offset + n;
-      out.paging_hint = `Weitere Einträge: erneut mit offset=${offset + n} (gleiche Parameter) aufrufen.`;
+      out.paging_hint = `Liste unvollständig (${n} von ${items.length - offset} ab offset ${offset}). Weitere Einträge: erneut mit offset=${offset + n} (gleiche Parameter) aufrufen — vorher keine Aussage über die ganze Liste.`;
     }
     return out;
   };

@@ -560,6 +560,64 @@ test('_handleChatPost: laufender Job derselben Session → 409, Nachricht wird n
   assert.equal(after, before);
 });
 
+// Nachtrag während eines Laufs (alle fünf Chats teilen _handleChatPost).
+function postChat(body) {
+  const { _handleChatPost } = require('../../routes/jobs/chat/shared');
+  require('../../db/book-access').grantAccess(BOOK, USER, 'editor', USER);
+  let status = 200, out = null;
+  const resStub = { status(c) { status = c; return this; }, json(b) { out = b; return this; } };
+  const started = [];
+  return _handleChatPost({ body, session: { user: { email: USER } } }, resStub, {
+    jobType: 'book-chat', kind: 'book', labelFn: () => ({ key: 'x' }), runFn: (...a) => { started.push(a); },
+  }).then(() => ({ status, body: out, started }));
+}
+const lastUserMsg = (sid) => db.prepare(`SELECT content, context_info FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1`).get(sid);
+
+test('_handleChatPost nachtrag: laufender Job wird beendet, die Nachricht startet einen neuen Lauf mit Nachtrag-Kennzeichen', async () => {
+  const sid = newSession();
+  const running = createJob('book-chat', BOOK, USER, 'x', null, sid);
+  jobs.get(running).status = 'running';
+  // Der Job reagiert auf den Abbruch wie ein echter: kurz danach terminal.
+  setTimeout(() => { jobs.get(running).status = 'cancelled'; }, 80);
+  const r = await postChat({ session_id: sid, message: 'ich meinte Kapitel 2', nachtrag: true });
+  assert.equal(r.status, 200);
+  assert.ok(jobs.get(running).cancelled, 'Abbruch signalisiert');
+  assert.notEqual(r.body.jobId, running);
+  const msg = lastUserMsg(sid);
+  assert.equal(msg.content, 'ich meinte Kapitel 2');
+  assert.equal(JSON.parse(msg.context_info).nachtrag, true);
+});
+
+test('_handleChatPost nachtrag ohne laufenden Job: normale Nachricht, ohne Kennzeichen', async () => {
+  const sid = newSession();
+  const r = await postChat({ session_id: sid, message: 'Frage', nachtrag: true });
+  assert.equal(r.status, 200);
+  assert.equal(lastUserMsg(sid).context_info, null);
+});
+
+test('splitCurrentTurn: Nachtrag-Kennzeichen der aktuellen Nachricht erreicht formatTurn', () => {
+  const { splitCurrentTurn } = require('../../routes/jobs/shared/queries');
+  const sid = newSession();
+  const ins = db.prepare(`INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, 'user', ?, ?, ?)`);
+  const t0 = Date.now();
+  ins.run(sid, 'Erste Frage', null, new Date(t0).toISOString());
+  ins.run(sid, 'Nachtrag', JSON.stringify({ nachtrag: true }), new Date(t0 + 1000).toISOString());
+  let seen = null;
+  splitCurrentTurn([{ role: 'user', content: 'x' }], 'Nachtrag', { sessionId: sid, formatTurn: (pending, msg, opts) => { seen = { pending, opts }; return msg; } });
+  assert.equal(seen.pending.at(-1), 'Erste Frage');
+  assert.deepEqual(seen.opts, { nachtrag: true });
+});
+
+test('buildPendingTurn nachtrag: beide Nachrichten beantworten, die frühere fällt nicht weg', async () => {
+  const { buildPendingTurn } = await import('../../public/js/prompts/chat-pending-turn.js');
+  const normal = buildPendingTurn(['A'], 'B');
+  const nt = buildPendingTurn(['A'], 'B', { nachtrag: true });
+  assert.match(normal, /sonst beantworte die aktuelle Nachricht/);
+  assert.match(nt, /als Nachtrag geschickt/);
+  assert.match(nt, /beantworte auch die frühere/);
+  assert.doesNotMatch(nt, /sonst beantworte die aktuelle Nachricht/);
+});
+
 test('toolResultCaps: reicht das Rundenbudget nicht mehr für den eigenen Deckel → nicht ausgeführt statt hart geschnitten', async () => {
   const calls = mockCalls([
     res({ stopReason: 'tool_use', toolUses: [tu('lookup', {}, 'l1'), tu('lookup', {}, 'l2'), tu('lookup', {}, 'l3')] }),

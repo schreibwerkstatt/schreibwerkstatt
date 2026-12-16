@@ -5529,6 +5529,8 @@
   "chat.retrieval.historyTrimmed": "Verlauf gekürzt",
   "chat.cancelRun": "Abbrechen",
   "chat.cancelRunTip": "Laufende Antwort abbrechen",
+  "chat.sendNachtrag": "Als Nachtrag senden",
+  "chat.sendNachtragTip": "Als Nachtrag senden: bricht die laufende Antwort ab und beantwortet beide Nachrichten zusammen",
   "admin.users.role.admin": "Admin",
   "admin.users.role.user": "Benutzer",
   "admin.users.status.active": "Aktiv",

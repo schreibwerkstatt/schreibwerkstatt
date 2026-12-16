@@ -309,3 +309,18 @@ test('Zwischenstand-Regel: alle vier agentischen Prompts (Cloud), keiner lokal, 
     state._setIsLocal(false);
   }
 });
+
+test('Vollständigkeits-Regel: alle vier agentischen Prompts, auch lokal; klassisch nie', async () => {
+  const state = await import('../../public/js/prompts/state.js');
+  const has = (txt) => txt.includes('VOLLSTÄNDIGKEIT:');
+  const all = () => P.CHAT_KINDS.map(chat => promptsFor(chat, undefined)[0]);
+  assert.deepEqual(all().map(has), P.CHAT_KINDS.map(() => true));
+  assert.ok(!has(textOf(P.buildPlotChatSystemPrompt('B', { mode: 'classic' }))), 'klassischer Pfad: keine Listen-Werkzeuge');
+  assert.ok(!has(textOf(P.buildIdeenChatSystemPrompt('B', { mode: 'classic' }))));
+  state._setIsLocal(true);
+  try {
+    assert.deepEqual(all().map(has), P.CHAT_KINDS.map(() => true));
+  } finally {
+    state._setIsLocal(false);
+  }
+});

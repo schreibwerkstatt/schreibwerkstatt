@@ -34,7 +34,7 @@ const _BOOK_CHAT_OUTPUT_TOOLS = [
         recherche_frage:   { type: 'string',  description: 'Mit recherche_hinweis: die Frage, eigenständig formuliert, wie sie der Recherche-Chat bekommen soll.' },
         ideen: {
           type: 'array',
-          description: `Höchstens ${CHAT_IDEEN_MAX} Pendenzen, die der Autor als Idee festhalten kann (er bestätigt jede einzeln): ein bemerkter Widerspruch, Fehler, offener Punkt — oder etwas, das er notieren lassen will. Anker GENAU EINER: page_id des Abschnitts, an dem die Korrektur ansetzt, ODER chapter_id für einen kapitelweiten Punkt. Nichts, was schon offen in der Ideenliste steht.`,
+          description: `Höchstens ${CHAT_IDEEN_MAX} Pendenzen, die der Autor als Idee festhalten kann (er bestätigt jede einzeln): Widerspruch, Fehler, offener Punkt oder Notizwunsch. Anker GENAU EINER: page_id (wo die Korrektur ansetzt) ODER chapter_id (kapitelweit). Nichts, was schon offen in der Ideenliste steht. Fragt er, wo er ändern muss: je Stelle eine Pendenz.`,
           items: {
             type: 'object',
             required: ['inhalt'],

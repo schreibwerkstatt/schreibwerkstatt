@@ -350,13 +350,16 @@ export function makeChatMethods(cfg) {
   m[`send${L}Message`] = async function (opts) {
     const retryOf = (opts && typeof opts === 'object' && !(opts instanceof Event)) ? opts.retryOf : null;
     const root = window.__app;
-    if (this[p.loading] || !this[p.sessionId]) return;
+    // Nachtrag: ersetzt den Lauf, den die Karte für DIESES Gespräch pollt
+    // (chat/shared.js#_handleChatPost). Lauf anderswo → Sperre unten.
+    const nachtrag = !retryOf && m[`is${L}SessionRunning`].call(this, this[p.sessionId]);
+    if ((this[p.loading] && !nachtrag) || !this[p.sessionId]) return;
     const msg = (this[p.input] || '').trim();
     if (!msg) return;
     // In diesem Gespräch läuft schon ein Lauf (anderer Tab/Gerät, früherer Besuch):
     // kein zweiter parallel — der Server lehnte ihn ohnehin mit 409 ab. Hinweis
     // zeigen und den laufenden Job über den Active-Check sichtbar machen.
-    if (runningInQueue(this[p.sessionId])) {
+    if (!nachtrag && runningInQueue(this[p.sessionId])) {
       this[p.status] = statusHtml('muted', root.t('error.CHAT_JOB_RUNNING'));
       if (!this[p.pollTimer]) await loadSession.call(this, this[p.sessionId]);
       return;
@@ -370,6 +373,12 @@ export function makeChatMethods(cfg) {
     const clientMsgId = isRetry ? lastMsg.clientMsgId : uuid();
 
     this[p.input] = '';
+    if (nachtrag) {
+      // Alten Poller still abhängen (ohne Timer-Besitz steigt er aus,
+      // job-helpers.js#startPoll) — sein «abgebrochen» kommt nie an.
+      if (this[p.pollTimer]) { clearInterval(this[p.pollTimer]); this[p.pollTimer] = null; }
+      this._liveToolLog = null;
+    }
     this[p.loading] = true;
     this[p.status] = '';
     this._hitMsgId = null;
@@ -392,6 +401,7 @@ export function makeChatMethods(cfg) {
         session_id: sessionId, message: msg, client_msg_id: clientMsgId,
         ...(cfg.sendExtra ? cfg.sendExtra(this) : {}),
         ...(retryOf ? { retry_of: retryOf } : {}),
+        ...(nachtrag ? { nachtrag: true } : {}),
       });
       // Reset während des POST: die Karte zeigt ein anderes Buch/eine andere
       // Seite (oder nichts). Der Job läuft serverseitig weiter und erscheint
@@ -417,6 +427,8 @@ export function makeChatMethods(cfg) {
         if (tail && tail.clientMsgId === clientMsgId) msgs.pop();
         this[p.input] = msg;
         this[p.loading] = false;
+        // Nachtrag abgelehnt: loadSession hängt den Job per Active-Check wieder an.
+        if (nachtrag) this[p.runningSessionId] = null;
         const hint = statusHtml('muted', root.t('error.CHAT_JOB_RUNNING'));
         if (this[p.sessionId] === sessionId) {
           try { await loadSession.call(this, sessionId); }
@@ -436,6 +448,7 @@ export function makeChatMethods(cfg) {
       this[p.input] = msg;
       this[p.status] = statusHtml('error', root.t('common.errorColon') + tFetchError(e));
       this[p.loading] = false;
+      if (nachtrag) this[p.runningSessionId] = null;
       this.$nextTick(() => scrollToBottom.call(this));
     }
   };

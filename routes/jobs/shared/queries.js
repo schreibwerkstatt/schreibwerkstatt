@@ -4,6 +4,7 @@ const { activeFigureSql } = require('../../../db/figures');
 const { openStatusSql } = require('../../../lib/ideen-status');
 const { listFigureAges } = require('../../../db/figure-ages');
 const { birthCandidates, resolveBirth } = require('../../../lib/figure-birth');
+const { pageFindings } = require('../../../lib/lektorat-findings');
 
 /**
  * Offene Ideen einer Seite + des umliegenden Kapitels (user-spezifisch).
@@ -74,18 +75,29 @@ function getSzenenMitFiguren(bookId, userEmail) {
  * Letztes Lektorat einer Seite (user-spezifisch). Wird im Seiten-Chat als
  * Kontext eingespielt, damit die KI auf bereits gefundene Beanstandungen Bezug
  * nehmen kann ohne sie neu zu erfinden.
+ *
+ * `fehler` sind nur die OFFENEN Befunde (lib/lektorat-findings.js#pageFindings,
+ * dieselbe Regel wie Heatmap und Fassungs-Kennzahl); übernommene stehen schon im
+ * Text und fallen weg, `fehler_uebernommen` zählt sie. Auf Prod waren über 80 %
+ * der Befunde übernommen — der Chat las sonst fast nur erledigte Fehler, oft mehr
+ * Zeichen als den Abschnitt selbst.
  */
 function getLatestPageCheck(pageId, userEmail) {
   if (!pageId || !userEmail) return null;
   const row = db.prepare(`
-    SELECT checked_at, error_count, errors_json, szenen_json, stilanalyse, fazit, model
+    SELECT id, checked_at, error_count, errors_json, applied_errors_json, szenen_json, stilanalyse, fazit, model
     FROM page_checks
     WHERE page_id = ? AND user_email = ?
-    ORDER BY checked_at DESC LIMIT 1
+    ORDER BY checked_at DESC, id DESC LIMIT 1
   `).get(pageId, userEmail);
   if (!row) return null;
-  let fehler = [];
-  try { fehler = JSON.parse(row.errors_json || '[]'); } catch { fehler = []; }
+  const appliedRows = db.prepare(`
+    SELECT id, checked_at, saved_at, applied_errors_json
+    FROM page_checks
+    WHERE page_id = ? AND user_email = ? AND applied_errors_json IS NOT NULL
+    ORDER BY checked_at ASC, id ASC
+  `).all(pageId, userEmail);
+  const { open: fehler, all } = pageFindings(row, appliedRows);
   // Szenen-Bewertungen (titel/wertung/kommentar): die Kritik, über die der Autor
   // im Abschnitts-Chat am häufigsten spricht.
   let szenen = [];
@@ -95,6 +107,7 @@ function getLatestPageCheck(pageId, userEmail) {
     checked_at: row.checked_at,
     error_count: row.error_count,
     fehler,
+    fehler_uebernommen: all.length - fehler.length,
     szenen,
     stilanalyse: row.stilanalyse || null,
     fazit: row.fazit || null,
@@ -372,13 +385,17 @@ function openQuestions(sessionId, { maxAgeMs = OPEN_QUESTION_MAX_AGE_MS } = {}) 
  * (prompts/chat-pending-turn.js#buildPendingTurn) gekennzeichnet vor die aktuelle
  * gestellt. Eine wortgleich erneut getippte Frage steht nur einmal drin.
  *
- * @param {{ sessionId?: number, open?: string[], formatTurn?: (pending: string[], message: string) => string }} opts
- *   `open` statt `sessionId`: die offenen Fragen direkt (Tests).
+ * Hat der Autor die aktuelle Nachricht ausdrücklich als Nachtrag in einen laufenden
+ * Lauf geschickt (`context_info.nachtrag`, chat/shared.js#_handleChatPost), bekommt
+ * `formatTurn` `{ nachtrag: true }` — dann sind beide Fragen zu beantworten.
+ *
+ * @param {{ sessionId?: number, open?: string[], nachtrag?: boolean, formatTurn?: (pending: string[], message: string, opts: { nachtrag: boolean }) => string }} opts
+ *   `open`/`nachtrag` statt `sessionId`: die offenen Fragen direkt (Tests).
  * @returns {{ history: Array, turn: string, text: string }}
  *   `turn` geht ans Modell; `text` ist der Klartext ohne Kennzeichnung (Suche,
  *   Figurenabgleich, Sitzungstitel).
  */
-function splitCurrentTurn(history, message, { sessionId = null, open = null, formatTurn = null } = {}) {
+function splitCurrentTurn(history, message, { sessionId = null, open = null, nachtrag = null, formatTurn = null } = {}) {
   const rest = history.at(-1)?.role === 'user' ? history.slice(0, -1) : history;
   const msg = String(message ?? '');
   const list = open ?? (sessionId != null ? openQuestions(sessionId) : []);
@@ -389,7 +406,19 @@ function splitCurrentTurn(history, message, { sessionId = null, open = null, for
   }
   if (!pending.length) return { history: rest, turn: msg, text: msg };
   const text = [...pending, msg].join('\n\n');
-  return { history: rest, turn: formatTurn ? formatTurn(pending, msg) : text, text };
+  const isNachtrag = nachtrag ?? (sessionId != null ? currentIsNachtrag(sessionId) : false);
+  return { history: rest, turn: formatTurn ? formatTurn(pending, msg, { nachtrag: isNachtrag }) : text, text };
+}
+
+/** Wurde die letzte Nachricht der Session als Nachtrag in einen laufenden Lauf
+ *  geschickt? (`context_info.nachtrag`, gesetzt in chat/shared.js#_handleChatPost) */
+function currentIsNachtrag(sessionId) {
+  const row = db.prepare(`
+    SELECT role, context_info FROM chat_messages
+    WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
+  `).get(sessionId);
+  if (!row || row.role !== 'user' || !row.context_info) return false;
+  try { return JSON.parse(row.context_info)?.nachtrag === true; } catch { return false; }
 }
 
 module.exports = { getOpenIdeen, getOpenBookIdeen, getSzenenMitFiguren, getLatestReview, getLatestPageCheck, getFiguren, getFigurenNamen, buildChatMessageHistory, splitCurrentTurn, openQuestions };

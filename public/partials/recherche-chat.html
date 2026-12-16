@@ -204,7 +204,7 @@
   <div class="chat-input-row" x-data="{ sendBtn: researchChatSendButton() }">
     <textarea class="chat-input research-chat-input" data-spellcheck="spelling" x-model="researchChatInput" rows="2"
               :placeholder="$app.t('recherche.chat.placeholder')" :aria-label="$app.t('recherche.chat.placeholder')"
-              :disabled="researchChatLoading"
+              :disabled="sendBtn.inputDisabled()"
               @keydown.enter="$enter($event, () => sendResearchChatMessage(), { multiline: true })"></textarea>
     <!-- @include chat-send-btn -->
   </div>

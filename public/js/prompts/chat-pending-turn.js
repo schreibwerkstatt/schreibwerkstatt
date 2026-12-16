@@ -15,15 +15,21 @@
 /**
  * @param {string[]} pending  frühere Nachrichten ohne Antwort, älteste zuerst
  * @param {string} message    die aktuelle Nachricht
+ * @param {{ nachtrag?: boolean }} [opts]  nachtrag: der Autor hat die aktuelle
+ *   Nachricht ausdrücklich als Nachtrag in den laufenden Lauf geschickt — dann
+ *   gehört die frühere Frage zur Antwort, sie darf nicht wegfallen.
  * @returns {string}
  */
-export function buildPendingTurn(pending, message) {
+export function buildPendingTurn(pending, message, { nachtrag = false } = {}) {
   const list = (Array.isArray(pending) ? pending : []).map(s => String(s ?? '').trim()).filter(Boolean);
   const msg = String(message ?? '');
   if (!list.length) return msg;
   const one = list.length === 1;
+  const hint = nachtrag
+    ? `[Hinweis: Der Autor hat die aktuelle Nachricht als Nachtrag geschickt, während ${one ? 'die folgende frühere Nachricht' : 'die folgenden früheren Nachrichten'} noch in Arbeit ${one ? 'war' : 'waren'}; der Lauf dazu wurde dafür abgebrochen. Beantworte beides zusammen: ist die aktuelle Nachricht eine Ergänzung oder Korrektur, lies beide als eine Frage; ist sie eine weitere Frage, beantworte auch die frühere.]`
+    : `[Hinweis: Auf ${one ? 'die folgende frühere Nachricht' : 'die folgenden früheren Nachrichten'} des Autors kam keine Antwort (Lauf abgebrochen oder gescheitert). Ist die aktuelle Nachricht ein Nachtrag oder eine Korrektur dazu, lies beide als eine Frage; sonst beantworte die aktuelle Nachricht.]`;
   return [
-    `[Hinweis: Auf ${one ? 'die folgende frühere Nachricht' : 'die folgenden früheren Nachrichten'} des Autors kam keine Antwort (Lauf abgebrochen oder gescheitert). Ist die aktuelle Nachricht ein Nachtrag oder eine Korrektur dazu, lies beide als eine Frage; sonst beantworte die aktuelle Nachricht.]`,
+    hint,
     ...list.flatMap(p => ['=== FRÜHERE NACHRICHT OHNE ANTWORT ===', p]),
     '=== AKTUELLE NACHRICHT ===',
     msg,

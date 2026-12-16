@@ -591,3 +591,25 @@ test('runChatJob: Figur, die nur die offene Frage nennt, steht im Figuren-Nachtr
   const last = String(aiCalls.at(-1).messages.at(-1).content);
   assert.match(last, /FIGUREN AUS DER FRAGE[\s\S]*Konrad Weissbach/);
 });
+
+test('runChatJob: übernommene Lektorat-Befunde fehlen im Prompt, offene, Szenen und Fazit bleiben', async () => {
+  const P = 82061;
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'L', '<p>Er kam morgen. Er ging plözlich.</p>', datetime('now'))`).run(P, BOOK);
+  const fehler = [
+    { typ: 'rechtschreibung', original: 'Morgen kam er', korrektur: 'morgen kam er', erklaerung: 'UEBERNOMMEN-A' },
+    { typ: 'rechtschreibung', original: 'plözlich', korrektur: 'plötzlich', erklaerung: 'OFFEN-B' },
+  ];
+  db.prepare(`INSERT INTO page_checks (page_id, book_id, checked_at, error_count, errors_json, applied_errors_json, szenen_json, fazit, user_email, saved, saved_at)
+              VALUES (?, ?, '2026-01-01T10:00:00.000Z', 2, ?, ?, ?, 'FAZIT-C', ?, 1, '2026-01-01T10:05:00.000Z')`)
+    .run(P, BOOK, JSON.stringify(fehler), JSON.stringify([fehler[0]]),
+      JSON.stringify([{ titel: 'Szene X', wertung: 'mittel', kommentar: 'SZENE-D' }]), USER);
+  const sid = newSession({ pageId: P });
+  const job = await runJob(sid, 'Was sagt das Lektorat?');
+  assert.equal(job.status, 'done', job.error);
+  const sys = sysText(aiCalls.at(-1).system);
+  assert.doesNotMatch(sys, /UEBERNOMMEN-A/, 'übernommener Befund steht nicht mehr im Prompt');
+  assert.match(sys, /OFFEN-B/);
+  assert.match(sys, /SZENE-D/);
+  assert.match(sys, /FAZIT-C/);
+  assert.match(sys, /1 Befund bereits übernommen/);
+});

@@ -319,7 +319,13 @@ function tool_list_figures(input, ctx) {
   const userEmail = ctx.userEmail || null;
   const sort = ['mentions_desc', 'name', 'presence_desc'].includes(input?.sort) ? input.sort : 'mentions_desc';
 
-  const rows = listFiguresWithMentions(ctx.bookId, userEmail);
+  const all = listFiguresWithMentions(ctx.bookId, userEmail);
+  // name: Teilstring über Name + Kurzname — «ist der Name vergeben?» ohne durch
+  // eine gekürzte Liste zu blättern (Prod: Antwort aus 73 von 146 Figuren).
+  const nameQ = typeof input?.name === 'string' && input.name.trim() ? input.name.trim().toLocaleLowerCase('de') : null;
+  const rows = nameQ
+    ? all.filter(r => [r.name, r.kurzname].some(n => typeof n === 'string' && n.toLocaleLowerCase('de').includes(nameQ)))
+    : all;
 
   const PRES_ORDER = { 'haupt': 0, 'protagonist': 0, 'haupt-': 0, 'wichtig': 1, 'neben': 2, 'rand': 3, 'statist': 4 };
   const presKey = (p) => {
@@ -343,10 +349,13 @@ function tool_list_figures(input, ctx) {
     r.mentions,
     r.rolle || null,
   ]);
-  return pagedList(input, ctx, {
-    head: { ...analysisStand(ctx), total: rows.length, figure_format: FIGURE_FORMAT },
-    key: 'results', items,
-  });
+  const head = nameQ
+    ? {
+      ...analysisStand(ctx), total: all.length, matched: rows.length, figure_format: FIGURE_FORMAT,
+      ...(rows.length ? {} : { hint: `Keine Figur im Katalog, deren Name oder Kurzname «${input.name.trim()}» enthält. Randfiguren ohne Analyse-Eintrag findet nur die Textsuche.` }),
+    }
+    : { ...analysisStand(ctx), total: rows.length, figure_format: FIGURE_FORMAT };
+  return pagedList(input, ctx, { head, key: 'results', items });
 }
 
 // ── list_world_facts ────────────────────────────────────────────────────────

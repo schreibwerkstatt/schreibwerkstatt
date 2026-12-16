@@ -149,7 +149,7 @@
   <div class="chat-input-row" x-data="{ sendBtn: ideenChatSendButton() }">
     <textarea class="chat-input ideen-chat-input" x-model="ideenChatInput" rows="2"
               :placeholder="$app.t('ideenBoard.chat.placeholder')" :aria-label="$app.t('ideenBoard.chat.placeholder')"
-              :disabled="ideenChatLoading" data-spellcheck="spelling"
+              :disabled="sendBtn.inputDisabled()" data-spellcheck="spelling"
               @keydown.enter="$enter($event, () => sendIdeenChatMessage(), { multiline: true })"></textarea>
     <!-- @include chat-send-btn -->
   </div>

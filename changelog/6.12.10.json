@@ -1,0 +1,26 @@
+{
+  "version": "6.12.10",
+  "date": "2026-12-16",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Alle Chats: während eine Antwort läuft, kannst du weiterschreiben und mit «Als Nachtrag senden» ergänzen. Die Antwort startet neu und geht auf beide Nachrichten ein.",
+      "en": "All chats: while an answer is running, you can keep typing and add to it with “Send as follow-up”. The answer restarts and covers both messages."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-Chat: Lektorat-Befunde, die du schon übernommen hast, bringt der Chat nicht mehr zur Sprache. Er hält sich an das, was im Text noch offen ist.",
+      "en": "Section chat: lektorat findings you have already applied are no longer brought up. The chat sticks to what is still open in the text."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: fragst du, wo du etwas ändern musst, schlägt er jede Stelle gleich als Idee vor. Du übernimmst sie mit einem Klick.",
+      "en": "Book chat: when you ask where to change something, it proposes each spot right away as an idea. You add them with one click."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-, Recherche-, Plot- und Ideen-Chat: Fragen wie «ist dieser Name schon vergeben?» prüft der Chat selbst über alle Figuren, statt dich nachsehen zu lassen.",
+      "en": "Book, research, plot and ideas chat: questions like “is this name already taken?” are checked by the chat itself across all characters instead of leaving it to you."
+    }
+  ]
+}

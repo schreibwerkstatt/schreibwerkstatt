@@ -60,7 +60,7 @@
       :placeholder="$app.t('chat.placeholder')"
       :aria-label="$app.t('chat.placeholder')"
       rows="2"
-      :disabled="chatLoading"
+      :disabled="sendBtn.inputDisabled()"
       @keydown.enter="$enter($event, () => sendChatMessage(), { multiline: true })"
       @keydown.escape="$app.returnFromAside($event)"
     ></textarea>
@@ -174,7 +174,7 @@
       :placeholder="$app.t('chat.placeholderBook')"
       :aria-label="$app.t('chat.placeholderBook')"
       rows="2"
-      :disabled="bookChatLoading"
+      :disabled="sendBtn.inputDisabled()"
       @keydown.enter="$enter($event, () => sendBookChatMessage(), { multiline: true })"
     ></textarea>
     <!-- @include chat-send-btn -->

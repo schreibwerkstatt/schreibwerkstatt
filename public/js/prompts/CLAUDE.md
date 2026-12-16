@@ -29,6 +29,7 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../../../CLAUDE.md).
   - `book-chat-output.js` — `final_answer` + Aussenwelt-Regel des Buch-Chats
   - `chat-anrede.js` — Anrede-Regel aller fünf Chats («du», auch gegen abweichende Antworten im Verlauf)
   - `chat-round-note.js` — Zwischenstand-Regel der vier agentischen Chats (ein Satz neben den Werkzeug-Aufrufen, nur Cloud)
+  - `chat-completeness.js` — Vollständigkeits-Regel der vier agentischen Chats (bei `next_offset` weiterblättern statt über die ganze Liste zu urteilen; selbst prüfen statt dem Autor auftragen)
   - `chat-pre-context.js` — Erst-Kontext-/Textpassagen-Bausteine (Passagen-Tag `formatPassage`, Index-Status-Hinweis), geteilt von Buch-, Plot-, Ideen- und Abschnitts-Chat
   - `book-text-format.js` — Abschnittstext im Prompt als `<abschnitt titel …>` / `<kapitel pfad …>` / `<treffer art …>`; ESM-Zwilling von [routes/jobs/shared/book-text-format.js](../../../routes/jobs/shared/book-text-format.js) (Form und Begründung dort), gegated durch [book-text-format-drift.test.mjs](../../../tests/unit/book-text-format-drift.test.mjs). Jeder Prompt-Baustein, der Abschnittstext einbettet, nimmt diese Funktionen — kein eigenes `--- Abschnitt ---`/`=== … ===` um Buchtext
   - `handlungsverlauf.js` — Inhaltsangaben je Abschnitt in Lesereihenfolge (Daten: [lib/handlungsverlauf.js](../../../lib/handlungsverlauf.js)), gekürzt nach Nähe zum Fokus bzw. gleichmässig ausgedünnt; Nachbar-Block. Geteilt von allen fünf Chats und dem Exposé — keine eigene Zeilenform für Inhaltsangaben daneben

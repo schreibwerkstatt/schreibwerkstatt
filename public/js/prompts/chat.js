@@ -10,6 +10,7 @@ import { PAGE_CHAT_IDEEN_RULES, pageChatIdeenLines, pageChatFigurenHead, pageCha
 import { CHAT_TOOLS, toolMentions } from './chat-tools/index.js';
 import { buildWeltfaktenBlock } from './weltfakten-block.js';
 import { roundNoteRule } from './chat-round-note.js';
+import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_VORSCHLAEGE_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
 import { formatAbschnitt } from './book-text-format.js';
@@ -174,9 +175,17 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
   sizes.welt = weltLines.join('\n').length;
   sizes.lektorat = 0;
   const lekSzenen = Array.isArray(lektorat?.szenen) ? lektorat.szenen : [];
-  if (lektorat && ((Array.isArray(lektorat.fehler) && lektorat.fehler.length > 0) || lekSzenen.length > 0 || lektorat.stilanalyse || lektorat.fazit)) {
+  if (lektorat && ((Array.isArray(lektorat.fehler) && lektorat.fehler.length > 0) || lekSzenen.length > 0 || lektorat.stilanalyse || lektorat.fazit || lektorat.fehler_uebernommen > 0)) {
     const datum = lektorat.checked_at ? lektorat.checked_at.slice(0, 16).replace('T', ' ') : null;
     page.push(`=== LETZTES LEKTORAT DIESES ABSCHNITTS${datum ? ` (Stand ${datum})` : ''} ===`);
+    // Übernommene Befunde liefert der Loader nicht mit (routes/jobs/shared/queries.js
+    // #getLatestPageCheck) — die Zahl sagt dem Modell, dass sie erledigt sind.
+    const uebernommen = Number(lektorat.fehler_uebernommen) || 0;
+    if (uebernommen > 0) {
+      page.push(uebernommen === 1
+        ? '1 Befund bereits übernommen (steht im Text, hier ausgelassen); unten nur die übrigen.'
+        : `${uebernommen} Befunde bereits übernommen (stehen im Text, hier ausgelassen); unten nur die übrigen.`);
+    }
     const lektoratJson = JSON.stringify({
       ...(Array.isArray(lektorat.fehler) && lektorat.fehler.length > 0 ? { fehler: lektorat.fehler } : {}),
       ...(lekSzenen.length > 0 ? { szenen: lekSzenen } : {}),
@@ -366,6 +375,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
   parts.push(
     'Liefere deine finale Antwort IMMER über das Werkzeug `final_answer` (Pflicht-Endpunkt). Kein Freitext-Output ohne Tool-Call — auch wenn keine Recherche-Tools nötig sind, muss die Antwort via final_answer kommen. Sprache der Antwort: passe dich der Sprache der Userfrage an, nicht der Sprache dieses Prompts.',
     ...roundNoteRule(),
+    ...completenessRule(),
     ...chatAnredeRule(),
     'ZITATE UND BELEGE: Das System zeigt die geprüften Belege unter deiner Antwort an. Gib sie deshalb nicht in die Antwort aus — kein «Belege»- oder «Quellen»-Abschnitt am Fuss, keine Zitatliste, keine Beleg-Nummern im Fliesstext. Wörtliche Zitate gehören in das Feld `zitate` von `final_answer`.',
   );

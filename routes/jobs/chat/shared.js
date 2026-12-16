@@ -14,7 +14,7 @@ const { resolvePageBookId } = require('../../../lib/content-ownership');
 const { bus: bookEvents } = require('../../../lib/book-events');
 const { guardBook, sessionEmail } = require('../../../lib/acl');
 const {
-  jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId,
+  jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId, cancelJob, isJobActive,
 } = require('../shared');
 
 // Nur die Modell-Felder (`original`, `ersatz`, `begruendung`, `typ`) überleben: `applied`/`applied_at`/`status` setzt
@@ -207,6 +207,25 @@ function retriedQuestionContext(raw) {
   return Object.keys(ci).length ? ci : null;
 }
 
+// Nachtrag während eines Laufs (`nachtrag: true`, alle fünf Chats): der laufende
+// Job derselben Session wird abgebrochen, und erst wenn er wirklich beendet ist,
+// startet der neue — sonst könnte die späte Antwort des alten Laufs nach der neuen
+// Frage gespeichert werden und quer im Verlauf stehen. Der Abbruch reisst den
+// KI-Request ab, das Ende kommt im Normalfall nach Millisekunden; der Deckel fängt
+// einen hängenden Job ab (dann 409 wie ohne Nachtrag). Die abgebrochene Frage nimmt
+// der neue Lauf als offene Frage mit (shared/queries.js#splitCurrentTurn).
+const NACHTRAG_WAIT_MS = 10000;
+const NACHTRAG_POLL_MS = 50;
+async function _endRunForNachtrag(jobId, userEmail) {
+  if (!cancelJob(jobId, userEmail)) return !isJobActive(jobId);
+  const deadline = Date.now() + NACHTRAG_WAIT_MS;
+  while (isJobActive(jobId)) {
+    if (Date.now() > deadline) return false;
+    await new Promise(r => setTimeout(r, NACHTRAG_POLL_MS));
+  }
+  return true;
+}
+
 // ── Gemeinsamer Route-Handler ────────────────────────────────────────────────
 // `kind` bindet den Job-Typ an die Session-Art: eine Session läuft nur unter
 // dem Chat, für den sie angelegt wurde.
@@ -227,6 +246,7 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
     ? req.body.client_msg_id
     : null;
   if (!session_id || !message?.trim()) return res.status(400).json({ error_code: 'SESSION_ID_MSG_REQUIRED' });
+  const nachtrag = req.body?.nachtrag === true;
   const userEmail = sessionEmail(req);
   // Derselbe Code wie der Buch-Guard — nur früher, weil die Session unten
   // über die E-Mail geladen wird und ohne Login sonst als 404 erschiene.
@@ -240,13 +260,16 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
   // nimmt die Nachricht zurück, behält den Text im Eingabefeld und kann den
   // laufenden Job verfolgen. (Wiederholung DERSELBEN Nachricht fängt die
   // client_msg_id-Idempotenz ab.) true = Antwort ist raus.
-  const answeredByDedup = () => {
+  // `allowRunning`: beim Nachtrag darf ein laufender Job da sein — er wird danach
+  // beendet; die letzte Prüfung vor dem Insert läuft wieder ohne.
+  const answeredByDedup = ({ allowRunning = false } = {}) => {
     if (clientMsgId) {
       const dup = db.prepare(
         `SELECT job_id FROM chat_messages WHERE session_id = ? AND client_msg_id = ?`
       ).get(session_id, clientMsgId);
       if (dup) { res.json({ jobId: dup.job_id || null, existing: true }); return true; }
     }
+    if (allowRunning) return false;
     const existing = findActiveJobId(jobType, session_id, userEmail);
     if (existing) { res.status(409).json({ error_code: 'CHAT_JOB_RUNNING', jobId: existing }); return true; }
     return false;
@@ -276,9 +299,22 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
     minRole = 'editor';
   }
   if (!guardBook(req, res, session.book_id, minRole)) return;
-  if (answeredByDedup()) return;
+  if (answeredByDedup({ allowRunning: nachtrag })) return;
   if (preflight) {
     if (!(await preflight(req, res, { session, userEmail }))) return;
+    if (answeredByDedup({ allowRunning: nachtrag })) return;
+  }
+  let replacedRun = false;
+  if (nachtrag) {
+    const running = findActiveJobId(jobType, session_id, userEmail);
+    if (running) {
+      if (!(await _endRunForNachtrag(running, userEmail))) {
+        return res.status(409).json({ error_code: 'CHAT_JOB_RUNNING', jobId: running });
+      }
+      replacedRun = true;
+      logger.info(`[chat] Nachtrag: Lauf ${running} abgebrochen (session=${session_id}).`);
+    }
+    // Ein zweiter POST kann während des Wartens durchgekommen sein.
     if (answeredByDedup()) return;
   }
   // `retry_of` («Erneut fragen», alle Chats): die unbeantwortete Frage dieser
@@ -295,9 +331,12 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
   // Job-Signatur aller Chats zu erweitern. Ungueltiges faellt still weg.
   // Eine Wiederholung behält den Kontext, mit dem die Frage gestellt wurde —
   // nicht den, den der Chip inzwischen zeigt.
-  const msgContext = replaced
+  const baseContext = replaced
     ? retriedQuestionContext(replaced.context_info)
     : (contextFn ? contextFn(req, session) : null);
+  // `nachtrag` an der User-Nachricht: der Turn-Baustein bittet dann, die
+  // abgebrochene Frage mitzubeantworten statt sie fallen zu lassen.
+  const msgContext = replacedRun ? { ...(baseContext || {}), nachtrag: true } : baseContext;
 
   const now = new Date().toISOString();
   const userMsgResult = db.prepare(

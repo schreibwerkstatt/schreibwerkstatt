@@ -11,6 +11,7 @@ import { buildHandlungsverlaufLines, buildNachbarVerlaufLines } from './handlung
 import { _jsonOnly } from './state.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
+import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
 
@@ -297,6 +298,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ]),
     'Liefere die finale Antwort IMMER über `final_answer`. Sprache: passe dich der Userfrage an, nicht diesem Prompt.',
     ...roundNoteRule(),
+    ...completenessRule(),
     ...chatAnredeRule(),
     ...(bookContext ? ['', bookContext] : []),
   ].join('\n');

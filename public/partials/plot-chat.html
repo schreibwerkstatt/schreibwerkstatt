@@ -150,7 +150,7 @@
   <div class="chat-input-row" x-data="{ sendBtn: plotChatSendButton() }">
     <textarea class="chat-input plot-chat-input" x-model="plotChatInput" rows="2"
               :placeholder="$app.t('plot.chat.placeholder')" :aria-label="$app.t('plot.chat.placeholder')"
-              :disabled="plotChatLoading" data-spellcheck="spelling"
+              :disabled="sendBtn.inputDisabled()" data-spellcheck="spelling"
               @keydown.enter="$enter($event, () => sendPlotChatMessage(), { multiline: true })"></textarea>
     <!-- @include chat-send-btn -->
   </div>

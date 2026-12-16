@@ -5529,6 +5529,8 @@
   "chat.retrieval.historyTrimmed": "history shortened",
   "chat.cancelRun": "Cancel",
   "chat.cancelRunTip": "Cancel the running answer",
+  "chat.sendNachtrag": "Send as follow-up",
+  "chat.sendNachtragTip": "Send as follow-up: cancels the running answer and answers both messages together",
   "admin.users.role.admin": "Admin",
   "admin.users.role.user": "User",
   "admin.users.status.active": "Active",

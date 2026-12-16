@@ -15,7 +15,7 @@ export const PAGE_OFFSET = { type: 'integer', description: 'Wert aus `next_offse
 export const WORLD_TOOLS = [
   {
     name: 'list_figures',
-    description: 'Alle Figuren, Spalten laut `figure_format` (fig_id, Name, Typ, Rolle als Kurzbeschreibung …). Für «wer kommt vor?», «welcher Name ist vergeben?», fig_ids. `next_offset` = es fehlen noch Figuren.',
+    description: 'Alle Figuren, Spalten laut `figure_format` (fig_id, Name, Typ, Rolle). Für «wer kommt vor?», fig_ids; «ist X vergeben?» → name=X. `next_offset` = unvollständig.',
     see: {
       get_figure_profile: 'Profil, Beziehungen und Lebensereignisse einer Figur → `get_figure_profile`.',
     },
@@ -23,6 +23,7 @@ export const WORLD_TOOLS = [
       type: 'object',
       properties: {
         sort:  { type: 'string', enum: ['mentions_desc', 'name', 'presence_desc'], description: 'Default: mentions_desc.' },
+        name:  { type: 'string', description: 'Teil von Name/Kurzname.' },
         offset: PAGE_OFFSET,
       },
       required: [],

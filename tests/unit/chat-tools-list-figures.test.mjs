@@ -90,3 +90,19 @@ test('offset setzt hinter dem letzten gezeigten Eintrag fort', async () => {
   assert.equal(r.offset, 140);
   assert.deepEqual(r.results, all.results.slice(140));
 });
+
+test('name filtert über Name und Kurzname, Gross-/Kleinschreibung egal', async () => {
+  const r = await run(BOOK_400, { name: 'figur 012' });
+  assert.equal(r.total, 400);
+  assert.equal(r.matched, 1);
+  assert.equal(r.results[0][col(r, 'fig_id')], 'fig_12');
+  const k = await run(BOOK_400, { name: 'F3' });
+  assert.ok(k.results.some(f => f[col(k, 'fig_id')] === 'fig_3'), 'Kurzname F3 trifft');
+});
+
+test('name ohne Treffer: leere Liste mit Hinweis, nicht still', async () => {
+  const r = await run(BOOK_146, { name: 'Kamber' });
+  assert.equal(r.matched, 0);
+  assert.deepEqual(r.results, []);
+  assert.match(r.hint, /Kamber/);
+});

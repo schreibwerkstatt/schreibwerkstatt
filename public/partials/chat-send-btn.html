@@ -3,13 +3,15 @@
      plot-chat.html und recherche-chat.html eingebunden). Der Einbinder legt an
      der `.chat-input-row` `x-data="{ sendBtn: <label>SendButton() }"` an
      (Adapter aus makeChatMethods, chat-base.js):
-       mode()     → 'send' (Pfeil) | 'stop' (Quadrat, bricht den Lauf ab) | 'busy' (Spinner)
+       mode()     → 'send' (Pfeil) | 'stop' (Quadrat, bricht den Lauf ab) |
+                    'nachtrag' (Pfeil, ersetzt den Lauf durch Frage + Nachtrag) | 'busy' (Spinner)
        disabled() → gesperrt (busy, oder leeres Eingabefeld)
-       click()    → senden bzw. abbrechen -->
+       click()    → senden, Nachtrag senden bzw. abbrechen
+       labelKey()/tipKey() → i18n-Keys für Name und Tooltip -->
 <button type="button" class="chat-send-btn" @click="sendBtn.click()" :disabled="sendBtn.disabled()"
-        :aria-label="$app.t(sendBtn.mode() === 'stop' ? 'chat.cancelRun' : 'chat.send')"
-        :data-tip="sendBtn.mode() === 'stop' ? $app.t('chat.cancelRunTip') : null">
+        :aria-label="$app.t(sendBtn.labelKey())"
+        :data-tip="sendBtn.tipKey() ? $app.t(sendBtn.tipKey()) : null">
   <span x-show="sendBtn.mode() === 'busy'" class="spinner"></span>
   <svg x-show="sendBtn.mode() === 'stop'" class="icon" aria-hidden="true"><use href="/icons.svg#square"/></svg>
-  <svg x-show="sendBtn.mode() === 'send'" class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up"/></svg>
+  <svg x-show="sendBtn.mode() === 'send' || sendBtn.mode() === 'nachtrag'" class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up"/></svg>
 </button>
