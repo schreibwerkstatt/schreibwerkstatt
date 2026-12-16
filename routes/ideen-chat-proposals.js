@@ -33,12 +33,13 @@ function ideenAppliedExists(p, { bookId, userEmail }) {
 const BELEG_KINDS = new Set(['ideen', 'page']);
 
 const router = express.Router();
-// Recherche-Sessions tragen in `proposals` auch Fundstücke (POST /research/chat-proposal) —
-// über diese Route nur ihre Ideen.
+// Recherche- und Plot-Sessions tragen in `proposals` auch Fundstücke bzw.
+// Board-Vorschläge (eigene Routen) — über diese Route nur ihre Ideen.
+const IDEEN_ONLY_KINDS = new Set(['research', 'plot']);
 router.use('/', makeChatProposalStatusRouter({
-  kinds: ['ideen', 'page', 'book', 'research'],
+  kinds: ['ideen', 'page', 'book', 'research', 'plot'],
   appliedExists: ideenAppliedExists,
-  accepts: (p, session) => session.kind !== 'research' || p?.type === 'idee_create',
+  accepts: (p, session) => !IDEEN_ONLY_KINDS.has(session.kind) || p?.type === 'idee_create',
 }));
 
 router.post('/chat-proposal/beleg-check', express.json(), async (req, res) => {

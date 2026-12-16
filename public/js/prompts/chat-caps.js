@@ -4,7 +4,7 @@
 // **Why:** nennt der Prompt weniger, verschenkt er Vorschläge; nennt er mehr,
 // bezahlt der User Output-Tokens für Einträge, die der Server verwirft.
 
-// Ideen (Abschnitts-, Buch-, Recherche-Chat) —
+// Ideen (Abschnitts-, Buch-, Recherche-, Plot-Chat) —
 // lib/chat-idee-proposals.js MAX_CHAT_IDEE_PROPOSALS / MAX_CHAT_IDEE_UPDATES.
 export const CHAT_IDEEN_MAX = 5;
 export const CHAT_IDEEN_AENDERUNGEN_MAX = 5;

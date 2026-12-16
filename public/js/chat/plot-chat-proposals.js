@@ -49,6 +49,50 @@ export function refAppliedId(proposals, ref, kind, board) {
   return _exists(board, kind, r.applied_id) ? r.applied_id : null;
 }
 
+// Bezüge, ohne die ein Vorschlag sinnlos ist — Spiegel von DEPENDENT_REF_KEYS in
+// routes/jobs/proposal-chat-shared.js. Positions-Bezüge (after_beat_ref,
+// after_move_ref) zählen nicht: fällt der Bezug weg, landet der Beat am Ende.
+const DEPENDENT_REF_KEYS = ['act_ref', 'thread_ref', 'from_beat_ref', 'to_beat_ref'];
+
+/** Verworfener Vorschlag derselben Antwort, an dem `p` (auch über eine Kette)
+ *  hängt — dann entfällt `p`. null = keiner. Pure. */
+export function discardedDependency(p, proposals, depth = 0) {
+  if (!p || !Array.isArray(proposals) || depth > proposals.length) return null;
+  for (const k of DEPENDENT_REF_KEYS) {
+    const r = Number.isInteger(p[k]) ? proposals[p[k] - 1] : null;
+    if (!r || r.applied_at) continue;
+    if (r.status === 'discarded') return r;
+    const deeper = discardedDependency(r, proposals, depth + 1);
+    if (deeper) return deeper;
+  }
+  return null;
+}
+
+function _proposalName(r) {
+  return r?.fields?.titel || r?.name || r?.labels?.beat || '';
+}
+
+/** Beat, hinter den ein neuer bzw. verschobener Beat kommt: bestehender Beat oder
+ *  der per after_beat_ref übernommene neue Beat derselben Antwort. null = ans
+ *  Ende (Bezug fehlt, verworfen oder noch nicht übernommen). */
+export function afterBeatId(p, proposals, board) {
+  if (p?.after_beat_ref) return refAppliedId(proposals, p.after_beat_ref, 'beat', board);
+  return p?.after_beat_id ?? null;
+}
+
+// Positions-Bezug, der noch offen ist: der Bezugs-Beat entsteht erst durch einen
+// anderen Vorschlag dieser Antwort (after_beat_ref) bzw. kommt erst durch eine
+// Verschiebung in die Zielzelle (after_move_ref). Übernimmt der User vorher,
+// landete der Beat am Ende statt an seinem Platz → blockiert, bis der Bezug
+// übernommen oder verworfen ist.
+function _positionBlock(p, proposals) {
+  for (const [k, key] of [['after_beat_ref', 'plot.chat.block.refBeat'], ['after_move_ref', 'plot.chat.block.refMove']]) {
+    const r = Number.isInteger(p[k]) ? proposals[p[k] - 1] : null;
+    if (r && proposalBaseState(r) === 'open') return { key, params: { name: _proposalName(r) } };
+  }
+  return null;
+}
+
 // Felder, die ein Beat-Vorschlag mit dem aktuellen Board vergleicht (Stale-Check).
 function _beatValue(beat, k) {
   if (k === 'figure_ids') return [...(beat.fig_ids || [])].sort();
@@ -86,6 +130,12 @@ export function proposalStatus(p, proposals, board) {
     out.state = 'discarded';
     return out;
   }
+  // Hängt an einem verworfenen Vorschlag: entfällt (Grund statt «übernimm zuerst»).
+  const gone = discardedDependency(p, proposals);
+  if (gone) {
+    out.blocked = { key: 'plot.chat.block.refDiscarded', params: { name: _proposalName(gone) } };
+    return out;
+  }
   const tgt = _target(p);
   if (tgt && !_exists(board, tgt.kind, tgt.id)) {
     out.blocked = { key: `plot.chat.block.${tgt.kind}Gone` };
@@ -121,6 +171,11 @@ export function proposalStatus(p, proposals, board) {
   if (p.thread_id != null && (p.type === 'beat_create' || p.type === 'beat_move' || p.type === 'act_create')
       && !_exists(board, 'thread', p.thread_id)) {
     out.blocked = { key: 'plot.chat.block.threadGone' };
+    return out;
+  }
+  const pos = (p.type === 'beat_create' || p.type === 'beat_move') ? _positionBlock(p, proposals) : null;
+  if (pos) {
+    out.blocked = pos;
     return out;
   }
   if (p.type === 'beat_update' && p.before) {
@@ -181,8 +236,14 @@ function _placeInCell(ctx, beatId, actId, threadId, { afterBeatId = null, atStar
 }
 
 export const plotProposalMethods = {
+  // Alle Vorschläge der Nachricht (Index = Index für PATCH /plot/chat-proposal);
+  // Ideen (idee_create) rendert das geteilte Fragment chat-idee-vorschlaege.html.
   plotProposals(msg) {
     return Array.isArray(msg?.context_info?.proposals) ? msg.context_info.proposals : [];
+  },
+
+  plotHasBoardProposals(msg) {
+    return this.plotProposals(msg).some(p => p?.type !== 'idee_create');
   },
 
   _plotBoardRef() {
@@ -280,8 +341,9 @@ export const plotProposalMethods = {
       this.beats = [...this.beats, beat];
       this._memos = {};
       this._recordCreate('beat', beat.id);
-      if (p.after_beat_id || p.at_start) {
-        _placeInCell(this, beat.id, actId, threadId, { afterBeatId: p.after_beat_id, atStart: p.at_start });
+      const afterId = afterBeatId(p, list, board);
+      if (afterId || p.at_start) {
+        _placeInCell(this, beat.id, actId, threadId, { afterBeatId: afterId, atStart: p.at_start });
         this.beats = [...this.beats];
         this._memos = {};
         await this._persistCells([{ actId, threadId }]);
@@ -313,7 +375,7 @@ export const plotProposalMethods = {
       const fromCell = { actId: beat.act_id, threadId: beat.thread_id ?? null };
       beat.act_id = actId;
       beat.thread_id = threadId;
-      _placeInCell(this, beat.id, actId, threadId, { afterBeatId: p.after_beat_id, atStart: p.at_start });
+      _placeInCell(this, beat.id, actId, threadId, { afterBeatId: afterBeatId(p, list, board), atStart: p.at_start });
       this.beats
         .filter(b => b.act_id === fromCell.actId && (b.thread_id ?? null) === fromCell.threadId && b.id !== beat.id)
         .sort((a, b) => a.sort_order - b.sort_order)

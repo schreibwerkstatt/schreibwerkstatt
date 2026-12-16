@@ -92,7 +92,9 @@ export function ideenProposalStatus(p, proposals, ideen, stages = null) {
       ideeId = refAppliedIdeeId(proposals, p.idee_ref, ideen);
       if (!ideeId) {
         const ref = proposals?.[p.idee_ref - 1];
-        out.blocked = { key: 'ideenBoard.chat.block.refIdee', params: { text: String(ref?.fields?.content || '').slice(0, 60) } };
+        // Neue Idee verworfen: die Verknüpfung entfällt (statt «übernimm zuerst»).
+        const key = ref?.status === 'discarded' && !ref.applied_at ? 'ideenBoard.chat.block.refDiscarded' : 'ideenBoard.chat.block.refIdee';
+        out.blocked = { key, params: { text: String(ref?.fields?.content || '').slice(0, 60) } };
         return out;
       }
     }

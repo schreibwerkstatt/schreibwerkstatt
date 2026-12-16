@@ -7,6 +7,8 @@
 //    tests/unit/plot-chat-job.test.js).
 //  - PATCH /plot/chat-proposal: Status übernommen/verworfen/wieder offen,
 //    Besitz über die Session, nur kind='plot'.
+//  - Ideen-Vorschläge des Plot-Chats (idee_create): Status nur über
+//    PATCH /ideen/chat-proposal, die Board-Route weist sie ab und umgekehrt.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -56,6 +58,7 @@ test.before(async () => {
     app.use('/jobs', require('../../routes/jobs/chat').chatRouter);
     app.use('/chat', require('../../routes/chat'));
     app.use('/plot', require('../../routes/plot'));
+    app.use('/ideen', require('../../routes/ideen'));
   } });
 });
 test.after(async () => { await srv?.close(); ctx.cleanup(); });
@@ -190,4 +193,23 @@ test('PATCH /plot/chat-proposal: unclaim gibt eine Reservierung frei', async () 
   assert.equal((await srv.api('PATCH', '/plot/chat-proposal', { message_id: m, index: 0, action: 'claim' })).status, 200);
   assert.equal((await srv.api('PATCH', '/plot/chat-proposal', { message_id: m, index: 0, action: 'unclaim' })).status, 200);
   assert.equal((await srv.api('PATCH', '/plot/chat-proposal', { message_id: m, index: 0, action: 'claim' })).status, 200);
+});
+
+test('Plot-Chat-Ideen: Status über PATCH /ideen/chat-proposal, nicht über die Board-Route — und umgekehrt', async () => {
+  const proposals = [
+    { type: 'beat_create', ref: 1, act_id: 1, thread_id: null, fields: { titel: 'A' } },
+    { type: 'idee_create', ref: 2, fields: { content: 'Scheidungsfrist 2004 prüfen' }, labels: {} },
+  ];
+  const id = db.prepare(
+    "INSERT INTO chat_messages (session_id, role, content, context_info, created_at) VALUES (?, 'assistant', 'x', ?, ?)"
+  ).run(plotSessionId, JSON.stringify({ mode: 'plot', proposals }), NOW).lastInsertRowid;
+  const viaPlot = await srv.api('PATCH', '/plot/chat-proposal', { message_id: id, index: 1, action: 'discarded' });
+  assert.equal(viaPlot.status, 404);
+  const boardViaIdeen = await srv.api('PATCH', '/ideen/chat-proposal', { message_id: id, index: 0, action: 'discarded' });
+  assert.equal(boardViaIdeen.status, 404);
+  const ok = await srv.api('PATCH', '/ideen/chat-proposal', { message_id: id, index: 1, action: 'applied', applied_id: 4711 });
+  assert.equal(ok.status, 200);
+  const after = proposalsOf(id);
+  assert.equal(after[1].applied_id, 4711);
+  assert.equal(after[0].applied_at, undefined);
 });

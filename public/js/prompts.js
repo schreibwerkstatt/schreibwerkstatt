@@ -341,7 +341,7 @@ export { buildPendingTurn } from './prompts/chat-pending-turn.js';
 
 // Buch-Chat-only: Gliederungs-Block (klassisch) + Aussenwelt-Regel.
 export { buildGliederungBlock } from './prompts/book-outline.js';
-export { BOOK_CHAT_OUTPUT_TOOLS, bookChatOutputTools, buildBookChatOutsideWorldRule } from './prompts/book-chat-output.js';
+export { BOOK_CHAT_OUTPUT_TOOLS, bookChatOutputTools, buildBookChatOutsideWorldRule, BOOK_CHAT_IDEEN_CHAT_RULE } from './prompts/book-chat-output.js';
 
 // Gemeinsamer Werkzeug-Katalog der agentischen Chats (Buch, Plot, Ideen, Recherche).
 export {

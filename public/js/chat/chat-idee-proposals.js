@@ -1,9 +1,9 @@
-// Ideen-Vorschläge im Abschnitts-, Buch- und Recherche-Chat (context_info.proposals
+// Ideen-Vorschläge im Abschnitts-, Buch-, Recherche- und Plot-Chat (context_info.proposals
 // einer Assistant-Nachricht, Typ `idee_create`, Format: lib/chat-idee-proposals.js;
 // nur Abschnitts-Chat zusätzlich `idee_update` — Text/Stufe einer offenen Idee,
 // «erledigt» mit geprüftem Beleg, normalizeChatIdeeUpdates).
-// Gespreadet in chatMethods (chat.js), bookChatMethods (book-chat.js) und
-// researchChatMethods (research-chat.js) — `this` ist die jeweilige Chat-Karte;
+// Gespreadet in chatMethods (chat.js), bookChatMethods (book-chat.js),
+// researchChatMethods (research-chat.js) und plotChatMethods (plot-chat.js) — `this` ist die jeweilige Chat-Karte;
 // das Fragment chat-idee-vorschlaege.html ruft nur die Methoden hier.
 //
 // Erfassen läuft über DIESELBE Route wie die Ideen-Karte (POST /ideen: Buch-ACL,
@@ -69,6 +69,7 @@ function _inList(list, msg) {
 }
 function _chatKind(host, msg) {
   if (_inList(host.researchChatMessages, msg)) return 'research';
+  if (_inList(host.plotChatMessages, msg)) return 'plot';
   return _inList(host.bookChatMessages, msg) ? 'book' : 'page';
 }
 
@@ -102,10 +103,11 @@ export const chatIdeeProposalMethods = {
     // Ist die Idee schon angelegt und nur der Status-PATCH gescheitert, legt ein
     // zweiter Klick keine Dublette an, sondern holt nur den Status nach.
     const r = await applyProposalOnce('/ideen/chat-proposal', msg, idx, async () => {
-      // Anker: Abschnitt ODER Kapitel — genau eins steht in fields.
+      // Anker: Abschnitt ODER Kapitel — höchstens eins steht in fields; keins
+      // (nur Plot-Chat) = Idee am Buch.
       const row = await sendJson('/ideen', 'POST', {
         book_id: bookId, content,
-        ...(p.fields.page_id != null ? { page_id: p.fields.page_id } : { chapter_id: p.fields.chapter_id }),
+        ...(p.fields.page_id != null ? { page_id: p.fields.page_id } : p.fields.chapter_id != null ? { chapter_id: p.fields.chapter_id } : {}),
       });
       // Der Server legt sie ggf. an einen anderen Anker (Einabschnitts-Kapitel →
       // Abschnitt, lib/idee-anchor.js) — gezählt wird, wo sie wirklich hängt.

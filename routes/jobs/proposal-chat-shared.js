@@ -104,12 +104,34 @@ function refProposal(ctx, n, type, what) {
     if (!ref) {
       return err(n <= (ctx.proposalSeq || 0)
         ? `${what} ${n}: dieser Vorschlag wurde abgelehnt und gibt es nicht — korrigiere ihn zuerst oder verweise auf einen bestehenden Eintrag.`
-        : `${what} ${n}: einen Vorschlag mit dieser Nummer gibt es in dieser Antwort nicht.`, 'unknown');
+        : `${what} ${n}: einen Vorschlag mit dieser Nummer gibt es in dieser Antwort nicht. ${_refCandidatesText(ctx, type)}`, 'unknown');
     }
   }
   const p = ctx.proposals[ref - 1];
-  if (!p || p.type !== type) return err(`${what} ${n} zeigt auf keinen passenden Vorschlag dieser Antwort.`, 'unknown');
+  if (!p || p.type !== type) {
+    return err(`${what} ${n} zeigt auf keinen passenden Vorschlag dieser Antwort${p ? ` (Nr. ${n} ist ${p.type})` : ''}. ${_refCandidatesText(ctx, type)}`, 'unknown');
+  }
   return { ref, p };
+}
+
+// Kurzer Titel eines gesammelten Vorschlags für Fehlermeldungen ans Modell.
+function _proposalTitle(p) {
+  return oneLine(p?.fields?.titel || p?.name || p?.fields?.name || p?.fields?.content || p?.labels?.beat || '', 60);
+}
+
+/** Die Nummern (Aufrufnummern des Modells), die für `type` passen, mit Titel —
+ *  damit ein verzählter Bezug in EINER Korrektur sitzt statt geraten wird. */
+function _refCandidatesText(ctx, type) {
+  const pairs = ctx.seqToRef
+    ? Object.entries(ctx.seqToRef).map(([seq, ref]) => [Number(seq), ref])
+    : ctx.proposals.map((_, i) => [i + 1, i + 1]);
+  const hits = pairs
+    .filter(([, ref]) => ctx.proposals[ref - 1]?.type === type)
+    .sort((a, b) => a[0] - b[0])
+    .map(([seq, ref]) => `${seq} «${_proposalTitle(ctx.proposals[ref - 1])}»`);
+  return hits.length
+    ? `Passende Nummern (${type}): ${hits.join(', ')}.`
+    : `In dieser Antwort gibt es noch keinen ${type}-Vorschlag — lege ihn zuerst an.`;
 }
 
 /** Vorschlag an ctx.proposals hängen (ref = Index + 1) und dem Modell quittieren. */
@@ -138,6 +160,29 @@ function proposalState(p, createdExists = null) {
   return 'open';
 }
 
+// Bezüge, ohne die ein Vorschlag sinnlos ist (Beat im neuen Akt, Kante am neuen
+// Beat, Verknüpfung der neuen Idee). Positions-Bezüge (after_beat_ref,
+// after_move_ref) gehören nicht dazu: fällt der Bezug weg, landet der Vorschlag
+// einfach am Ende der Zelle.
+const DEPENDENT_REF_KEYS = ['act_ref', 'thread_ref', 'from_beat_ref', 'to_beat_ref', 'idee_ref'];
+
+/**
+ * Hängt ein offener Vorschlag an einem verworfenen Vorschlag derselben Antwort
+ * (auch über eine Kette)? Dann entfällt er — übernehmen lässt er sich nicht.
+ * `list` = proposals der Nachricht (ref = Index + 1). Pure.
+ */
+function dependsOnDiscarded(p, list, depth = 0) {
+  if (!p || depth > list.length) return false;
+  for (const k of DEPENDENT_REF_KEYS) {
+    const ref = p[k];
+    if (!Number.isInteger(ref)) continue;
+    const r = list[ref - 1];
+    if (!r || r.applied_at) continue;
+    if (r.status === 'discarded' || dependsOnDiscarded(r, list, depth + 1)) return true;
+  }
+  return false;
+}
+
 /**
  * Frühere Vorschläge einer Session, kompakt — für den Gedächtnis-Block im Prompt
  * („nimm den dritten", „nicht nochmal vorschlagen").
@@ -154,13 +199,15 @@ function sessionProposalMemory(sessionId, { label, typeLabels, createdExists = n
   for (const r of rows) {
     let ci;
     try { ci = JSON.parse(r.context_info); } catch { continue; }
-    for (const p of Array.isArray(ci?.proposals) ? ci.proposals : []) {
+    const list = Array.isArray(ci?.proposals) ? ci.proposals : [];
+    for (const p of list) {
       const l = label(p);
       if (!l) continue;
+      const st = proposalState(p, createdExists);
       out.push({
         type: typeLabels[p.type] || p.type,
         label: String(l).slice(0, MEMORY_LABEL_MAX),
-        state: proposalState(p, createdExists),
+        state: st === 'open' && dependsOnDiscarded(p, list) ? 'obsolete' : st,
       });
     }
   }
@@ -177,4 +224,5 @@ module.exports = {
   nextProposalSeq, refProposal,
   MAX_BEGRUENDUNG, MEMORY_LABEL_MAX,
   err, PROPOSAL_REJECT_KINDS, cleanProposalInput, pushProposal, proposalState, sessionProposalMemory, oneLine,
+  dependsOnDiscarded, DEPENDENT_REF_KEYS,
 };

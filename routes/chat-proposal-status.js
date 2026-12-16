@@ -28,7 +28,7 @@
 //               verloren); erst mit `force: true` wird neu reserviert.
 //   unclaim   → claimed_at weg (Schreiben gescheitert)
 // Konsumenten: Plot-Chat (PATCH /plot/chat-proposal), Ideen-Chat und die
-// Ideen-Vorschläge aus Abschnitts-, Buch- und Recherche-Chat (PATCH /ideen/chat-proposal).
+// Ideen-Vorschläge aus Abschnitts-, Buch-, Recherche- und Plot-Chat (PATCH /ideen/chat-proposal).
 //   reopen    → hebt „verworfen" auf
 // Besitz über die Session (pro User) und deren `kind` — ein Plot-Vorschlag
 // lässt sich nicht über die Ideen-Route setzen und umgekehrt.

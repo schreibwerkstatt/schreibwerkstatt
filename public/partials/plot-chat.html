@@ -33,9 +33,10 @@
           <!-- @include chat-tool-log -->
 
           <!-- Vorschläge ans Board: jeder einzeln übernehmen/verwerfen -->
-          <template x-if="msg.role === 'assistant' && plotProposals(msg).length">
+          <template x-if="msg.role === 'assistant' && plotHasBoardProposals(msg)">
             <div class="chat-vorschlaege chat-vorschlaege--wide plot-chat-proposals">
               <template x-for="(p, pi) in plotProposals(msg)" :key="pi">
+                <template x-if="p.type !== 'idee_create'">
                 <div class="chat-vorschlag"
                      x-data="{ get pv() { return plotProposalView(msg, pi); } }" :class="pv.cls">
                   <!-- @include chat-vorschlag-board-head -->
@@ -122,9 +123,12 @@
 
                   <!-- @include chat-vorschlag-board-foot -->
                 </div>
+                </template>
               </template>
             </div>
           </template>
+          <!-- Prüfpunkte als Ideen (propose_idee): Index in derselben proposals-Liste -->
+          <!-- @include chat-idee-vorschlaege -->
 
           <!-- @include chat-msg-foot -->
         </div>

@@ -67,7 +67,7 @@ function loadKontinuitaet(bookId, userEmail, scope) {
   if (!scope.size) return [];
   const check = getLatestContinuityCheck(bookId, userEmail || null);
   if (!check) return [];
-  const issues = listContinuityIssuesForCheck(check.id).filter(i => !i.resolved);
+  const issues = listContinuityIssuesForCheck(check.id, check.checked_at).filter(i => !i.resolved);
   if (!issues.length) return [];
   const chBy = _groupBy(listContinuityIssueChapters(issues.map(i => i.id)), 'issue_id');
   return issues

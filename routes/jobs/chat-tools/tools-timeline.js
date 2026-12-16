@@ -46,7 +46,7 @@ function tool_list_continuity_issues(input, ctx) {
   const schwereFilter = filterValue(input?.schwere);
   const typFilter     = filterValue(input?.typ);
 
-  let issues = listContinuityIssuesForCheck(check.id);
+  let issues = listContinuityIssuesForCheck(check.id, check.checked_at);
 
   const miss = filterMiss('schwere', input?.schwere, issues.map(i => i.schwere))
     || filterMiss('typ', input?.typ, issues.map(i => i.typ));
@@ -71,6 +71,7 @@ function tool_list_continuity_issues(input, ctx) {
   const chByIssue = groupBy(chRows, r => r.issue_id,
     r => ({ chapter_id: r.chapter_id, chapter_name: r.chapter_name || null }));
 
+  const abschnitt = (id, name) => (id != null ? { page_id: id, page_name: name || null } : null);
   let enriched = issues.map(i => ({
     issue_id: i.id,
     schwere: i.schwere || null,
@@ -81,12 +82,34 @@ function tool_list_continuity_issues(input, ctx) {
     empfehlung: i.empfehlung || null,
     figuren: figByIssue.get(i.id) || [],
     kapitel: chByIssue.get(i.id) || [],
+    ...(i.page_a_id != null ? { abschnitt_a: abschnitt(i.page_a_id, i.page_a_name) } : {}),
+    ...(i.page_b_id != null ? { abschnitt_b: abschnitt(i.page_b_id, i.page_b_name) } : {}),
+    ...(i.resolved ? { erledigt: true } : {}),
+    ...(i.changed ? { changed_since_check: true } : {}),
+    ...(i.missing_since ? { nicht_mehr_gemeldet_seit: i.missing_since } : {}),
+    ...(i.recheck_verdict ? { nachpruefung: {
+      urteil: i.recheck_verdict, begruendung: i.recheck_reason || null,
+      beleg: i.recheck_beleg || null, am: i.recheck_at || null,
+    } } : {}),
   }));
 
   if (chapterFilter != null) {
     // Kapitel = Teilbaum: ein Befund im Unterkapitel gehoert auch zum Teil.
     const scope = new Set(getDescendantChapterIds(chapterFilter, { includeSelf: true }));
     enriched = enriched.filter(i => i.kapitel.some(c => scope.has(c.chapter_id)));
+  }
+
+  // Offene zuerst (stabil): eine gekürzte Seite zeigt sonst Erledigtes statt Offenem.
+  enriched = [...enriched.filter(i => !i.erledigt), ...enriched.filter(i => i.erledigt)];
+  const erledigt = enriched.filter(i => i.erledigt).length;
+  const changed = enriched.filter(i => i.changed_since_check).length;
+  const missing = enriched.filter(i => i.nicht_mehr_gemeldet_seit).length;
+  const hints = [];
+  if (erledigt) hints.push('`erledigt`: vom Autor als behoben markiert — nicht als offenes Problem nennen.');
+  if (changed || missing) {
+    const check = toolHint(ctx, 'quote_passage', ' (`quote_passage` mit `abschnitt_a`/`abschnitt_b`.page_id)');
+    if (changed) hints.push(`\`changed_since_check\`: eine betroffene Stelle wurde nach der Prüfung bearbeitet — der Befund ist evtl. schon behoben; vor dem Nennen am Text prüfen${check}.`);
+    if (missing) hints.push(`\`nicht_mehr_gemeldet_seit\`: spätere Prüfläufe haben den Befund nicht wiedergefunden — unsicher, am Text prüfen${check}.`);
   }
 
   return pagedList(input, ctx, {
@@ -96,6 +119,9 @@ function tool_list_continuity_issues(input, ctx) {
       summary: check.summary || null,
       model: check.model || null,
       total: enriched.length,
+      offen: enriched.length - erledigt,
+      ...(changed ? { changed_since_check: changed } : {}),
+      ...(hints.length ? { hint: hints.join(' ') } : {}),
     },
     key: 'issues', items: enriched,
   });

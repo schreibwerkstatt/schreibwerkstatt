@@ -39,7 +39,7 @@ const MAX_PARAMS = 8;
 const MAX_SCHEMA_DEPTH = 3;
 const SET_BUDGET = {   // [Werkzeuge inkl. Ausgabe, Zeichen JSON]
   'book/full': [37, 38000], 'book/slim': [21, 22000],
-  'plot/full': [28, 27400], 'plot/slim': [15, 16000],
+  'plot/full': [29, 28500], 'plot/slim': [16, 17050],
   'ideen/full': [26, 25900], 'ideen/slim': [10, 11700],
   'research/full': [13, 13700], 'research/slim': [10, 11000],
 };

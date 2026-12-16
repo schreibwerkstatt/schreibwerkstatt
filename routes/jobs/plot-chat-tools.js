@@ -23,6 +23,12 @@
 //   relation_create { from_beat_id|from_beat_ref, to_beat_id|to_beat_ref, typ }
 //                 — gerichtete Beat-Kante (Setup/Payoff, Kausalität); *_ref
 //                 zeigt auf einen beat_create derselben Antwort
+//   idee_create   { fields: { content, page_id?|chapter_id? }, labels }   — Idee (Pendenz)
+//                 wie im Ideen-Chat (idee-create-proposal.js); Status über
+//                 PATCH /ideen/chat-proposal, nicht /plot/chat-proposal
+// Position (beat_create/beat_move): after_beat_id (bestehender Beat; liegt er
+// erst durch eine Verschiebung dieser Antwort in der Zelle, steht deren ref als
+// after_move_ref daneben), after_beat_ref (neuer Beat dieser Antwort), at_start.
 // Beat-Felder (fields): titel, beschreibung, status, intensitaet, zeit,
 // chapter_id, figure_ids/draft_figure_ids, location_ids (loc_id), motif_ids,
 // verworfen — dieselben Namen wie POST/PATCH /plot/beats.
@@ -35,6 +41,8 @@ const { executeTool: executeCatalogTool } = require('./chat-tools');
 const { loadBoardState, threadHasOwnActs } = require('./plot-chat-context');
 const { str: _str, posInt: _int } = require('../../lib/proposal-input');
 const { err: _err, pushProposal: _push, refProposal } = require('./proposal-chat-shared');
+const { proposeIdeeCreate } = require('./idee-create-proposal');
+const { validAfter: _validAfter, posFields: _posFields, inferThread: _inferThread } = require('./plot/proposal-position');
 
 const MAX_PROPOSALS = 30;
 const MAX_TITEL = 200;
@@ -42,7 +50,10 @@ const MAX_BESCHREIBUNG = 4000;
 const MAX_ZEIT = 120;
 const MAX_NAME = 120;
 
-const PROPOSE_TOOLS = new Set(['propose_beat', 'propose_beat_move', 'propose_act', 'propose_thread', 'propose_beat_relation']);
+const PROPOSE_TOOLS = new Set(['propose_beat', 'propose_beat_move', 'propose_act', 'propose_thread', 'propose_beat_relation', 'propose_idee']);
+// Neue Ideen pro Antwort — gleicher Deckel wie in Abschnitts-, Buch- und Recherche-Chat
+// (lib/chat-idee-proposals.js, Prompt-Zahl CHAT_IDEEN_MAX).
+const { MAX_CHAT_IDEE_PROPOSALS: MAX_IDEEN } = require('../../lib/chat-idee-proposals');
 // Felder, die ein Änderungs-Vorschlag ausdrücklich leeren darf (`leeren`).
 const CLEARABLE = new Set(['beschreibung', 'zeit', 'kapitel', 'intensitaet', 'figuren', 'orte', 'motive']);
 // `leeren`-Schlüssel → Feld in `fields` (Listen-Felder: leere Liste).
@@ -188,20 +199,6 @@ function _validChapter(raw, state) {
   return { id, label: state.chapterNames.get(id) };
 }
 
-// after_beat_id muss in der Zielzelle liegen (bei neuen Akten/Strängen gibt es
-// dort noch keine Beats → nur „ans Ende"/„an den Anfang").
-function _validAfter(input, cell, state, movingId = null) {
-  const after = _int(input.after_beat_id);
-  if (!after) return { after_beat_id: null, at_start: input.at_start === true };
-  if (after === movingId) return _err('after_beat_id darf nicht der verschobene Beat selbst sein.', 'conflict');
-  const b = state.beatById.get(after);
-  if (!b) return _err(`Beat #${after} gibt es nicht.`, 'unknown');
-  if (cell.act_id == null || b.act_id !== cell.act_id || (b.thread_id ?? null) !== (cell.thread_id ?? null)) {
-    return _err(`Beat #${after} liegt nicht in der Zielzelle (Akt/Strang) — wähle einen Beat derselben Zelle oder lass after_beat_id weg.`, 'wrongCell');
-  }
-  return { after_beat_id: after, at_start: false, label: b.titel };
-}
-
 // Leere Strings heissen «nicht angegeben» (beide Pfade, proposal-chat-shared.js);
 // geleert wird nur über `leeren` (nur bei Änderungen).
 function _beatFieldsFromInput(input, state, { isUpdate }) {
@@ -336,37 +333,33 @@ function _proposeBeat(input, ctx) {
   const actRes = _resolveAct(input, ctx, state);
   if (!actRes) return _err('Neuer Beat braucht act_id (oder act_ref auf einen neuen Akt dieser Antwort).', 'missing');
   if (actRes.error) return actRes;
-  let threadRes = _resolveThread(input, ctx, state);
-  if (threadRes?.error) return threadRes;
-  // Ohne Strangangabe gilt die Zelle des Bezugs-Beats: after_beat_id heisst «hinter
-  // diesem Beat derselben Zelle». Nur im selben, bestehenden Akt — sonst bleibt der
-  // Zielzellen-Fehler, statt still einen anderen Ort zu wählen.
-  if (threadRes === undefined && actRes.act_id != null) {
-    const ref = state.beatById.get(_int(input.after_beat_id));
-    if (ref && ref.act_id === actRes.act_id && ref.thread_id != null) {
-      threadRes = { thread_id: ref.thread_id, label: state.threadById.get(ref.thread_id)?.name };
-    }
-  }
-  if (!_actFits(actRes, threadRes, ctx, state)) {
-    return _err('Akt und Strang passen nicht: ein Strang mit eigener Aktstruktur liegt nur auf seinen eigenen Akten, alle anderen Beats auf geteilten Akten. Wähle einen passenden Akt bzw. thread_id.', 'wrongCell');
-  }
   // `verworfen: false` ist bei einem neuen Beat der Normalfall (Constrained Decoding
   // schickt den Boolean im klassischen Pfad mit) — nur `true` widerspricht.
   if (input.verworfen === true) return _err('verworfen gibt es nur bei Änderungen bestehender Beats.', 'conflict');
   const r = _beatFieldsFromInput(input, state, { isUpdate: false });
   if (r.error) return r;
   if (!r.fields.titel) return _err('Neuer Beat braucht einen titel.', 'missing');
-  const cell = { act_id: actRes.act_id ?? null, thread_id: threadRes?.thread_id ?? null };
-  const pos = (actRes.act_ref || threadRes?.thread_ref)
-    ? { after_beat_id: null, at_start: input.at_start === true }
-    : _validAfter(input, cell, state);
+  if (input.ohne_strang === true && (input.thread_id != null || input.thread_ref != null)) {
+    return _err('ohne_strang und thread_id/thread_ref schliessen sich aus.', 'conflict');
+  }
+  let threadRes = input.ohne_strang === true ? null : _resolveThread(input, ctx, state);
+  if (threadRes?.error) return threadRes;
+  if (threadRes === undefined) threadRes = _inferThread(input, actRes, ctx, state);
+  if (threadRes?.error) return threadRes;
+  if (!_actFits(actRes, threadRes, ctx, state)) {
+    return _err('Akt und Strang passen nicht: ein Strang mit eigener Aktstruktur liegt nur auf seinen eigenen Akten, alle anderen Beats auf geteilten Akten. Wähle einen passenden Akt bzw. thread_id.', 'wrongCell');
+  }
+  const cell = {
+    act_id: actRes.act_id ?? null, act_ref: actRes.act_ref ?? null,
+    thread_id: threadRes?.thread_id ?? null, thread_ref: threadRes?.thread_ref ?? null,
+  };
+  const pos = _validAfter(input, cell, ctx, state);
   if (pos.error) return pos;
   return _push(ctx, {
     type: 'beat_create',
     ...(actRes.act_ref ? { act_ref: actRes.act_ref } : { act_id: actRes.act_id }),
     ...(threadRes?.thread_ref ? { thread_ref: threadRes.thread_ref } : { thread_id: threadRes?.thread_id ?? null }),
-    ...(pos.after_beat_id ? { after_beat_id: pos.after_beat_id } : {}),
-    ...(pos.at_start ? { at_start: true } : {}),
+    ..._posFields(pos),
     fields: r.fields,
     labels: { act: actRes.label, ...(threadRes ? { thread: threadRes.label } : {}), ...(pos.label ? { after: pos.label } : {}), ...r.labels },
   }, input);
@@ -394,20 +387,20 @@ function _proposeBeatMove(input, ctx) {
   if (!_actFits(actRes, threadRes, ctx, state)) {
     return _err('Ziel-Akt und Ziel-Strang passen nicht: ein Strang mit eigener Aktstruktur liegt nur auf seinen eigenen Akten, alle anderen Beats auf geteilten Akten.', 'wrongCell');
   }
-  const cell = { act_id: actRes.act_id ?? null, thread_id: threadRes?.thread_id ?? null };
-  const pos = (actRes.act_ref || threadRes?.thread_ref)
-    ? { after_beat_id: null, at_start: input.at_start === true }
-    : _validAfter(input, cell, state, beatId);
+  const cell = {
+    act_id: actRes.act_id ?? null, act_ref: actRes.act_ref ?? null,
+    thread_id: threadRes?.thread_id ?? null, thread_ref: threadRes?.thread_ref ?? null,
+  };
+  const pos = _validAfter(input, cell, ctx, state, beatId);
   if (pos.error) return pos;
   const sameCell = !actRes.act_ref && !threadRes?.thread_ref
     && cell.act_id === beat.act_id && cell.thread_id === (beat.thread_id ?? null);
-  if (sameCell && !pos.after_beat_id && !pos.at_start) return _err(`Der Vorschlag verschiebt Beat #${beatId} nicht.`, 'noChange');
+  if (sameCell && !pos.after_beat_id && !pos.after_beat_ref && !pos.at_start) return _err(`Der Vorschlag verschiebt Beat #${beatId} nicht.`, 'noChange');
   return _push(ctx, {
     type: 'beat_move', beat_id: beatId,
     ...(actRes.act_ref ? { act_ref: actRes.act_ref } : { act_id: actRes.act_id }),
     ...(threadRes?.thread_ref ? { thread_ref: threadRes.thread_ref } : { thread_id: threadRes?.thread_id ?? null }),
-    ...(pos.after_beat_id ? { after_beat_id: pos.after_beat_id } : {}),
-    ...(pos.at_start ? { at_start: true } : {}),
+    ..._posFields(pos),
     before: { act_id: beat.act_id, thread_id: beat.thread_id ?? null },
     labels: {
       beat: beat.titel,
@@ -559,12 +552,27 @@ function _withBeatRefsResolved(input, state) {
   return out;
 }
 
+// Offener Punkt, den das Board nicht trägt (Fakt nachprüfen, Widerspruch im
+// Text, ausstehende Entscheidung) → Idee am Abschnitt/Kapitel oder am Buch.
+// Abschnitte kommen über die Content-Store-Facade (plotChatContext reicht sie als
+// ctx.pageById herein; sonst einmal je Antwort nachgeladen).
+async function _proposeIdee(input, ctx) {
+  const state = _state(ctx);
+  if (!ctx.pageById) {
+    const { loadOrderedBookContents } = require('./shared');
+    const { pages } = await loadOrderedBookContents(ctx.bookId, { includeExcluded: true });
+    ctx.pageById = new Map((pages || []).map(p => [p.id, { name: p.name || p.page_name || '' }]));
+  }
+  return proposeIdeeCreate(input, ctx, { pageById: ctx.pageById, chapterNames: state.chapterNames }, { maxPerAnswer: MAX_IDEEN });
+}
+
 const PROPOSE_HANDLERS = {
   propose_beat: _proposeBeat,
   propose_beat_move: _proposeBeatMove,
   propose_act: _proposeAct,
   propose_thread: _proposeThread,
   propose_beat_relation: _proposeBeatRelation,
+  propose_idee: _proposeIdee,
 };
 
 async function executePlotChatTool(name, input, ctx) {

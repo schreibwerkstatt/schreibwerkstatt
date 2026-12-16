@@ -335,3 +335,23 @@ test('offener Befund, den der neue Lauf nicht meldet, wird mitgeführt — bis z
   const r5 = continuity.saveContinuityCheck(bookId, USER, 's5', 'm', [tod], figMap, chMap);
   assert.equal(r5.missingCount, 0);
 });
+
+test('«geändert»: Faktencheck-Befund misst am eigenen Schreibzeitpunkt, nicht am älteren Check', () => {
+  const bookId = newBook();
+  const c = addChapter(bookId, 'Kap', 1);
+  const p = addPage(bookId, c, 'Abschnitt');
+  const CHECK_AT = '2026-10-05T10:00:00.000Z';
+  const EDIT_AT = '2026-10-06T10:00:00.000Z';   // nach dem Check, vor dem Faktencheck
+  const FAKT_AT = '2026-10-07T10:00:00.000Z';
+  db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = ?').run(EDIT_AT, p);
+  const cid = db.prepare('INSERT INTO continuity_checks (book_id, user_email, checked_at, summary) VALUES (?, ?, ?, ?)')
+    .run(bookId, USER, CHECK_AT, 's').lastInsertRowid;
+  const ins = db.prepare(`INSERT INTO continuity_issues
+    (check_id, book_id, user_email, schwere, typ, beschreibung, page_a_id, sort_order, updated_at)
+    VALUES (?, ?, ?, 'mittel', ?, ?, ?, ?, ?)`);
+  ins.run(cid, bookId, USER, 'zeitlinie', 'kont', p, 0, CHECK_AT);
+  ins.run(cid, bookId, USER, 'faktenfehler', 'fakt', p, 1, FAKT_AT);
+  const by = Object.fromEntries(continuity.getLatestContinuityCheck(bookId, USER).issues.map(i => [i.beschreibung, i]));
+  assert.equal(by.kont.changed, true, 'Kontinuitäts-Befund: Abschnitt nach dem Check bearbeitet');
+  assert.equal(by.fakt.changed, false, 'Faktencheck lief nach der Bearbeitung — nicht «geändert»');
+});

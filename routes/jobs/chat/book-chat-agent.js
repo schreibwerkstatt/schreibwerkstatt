@@ -177,7 +177,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     const prompts = await getPrompts(userEmail);
     const {
       buildBookChatAgentSystemPrompt, buildBookChatPreContext, bookChatOutputTools, buildErzaehlweiseLine,
-      BOOK_CHAT_FORCE_FINAL_INSTRUCTION, buildBookChatOutsideWorldRule, BOOK_CHAT_BUDGET_FINAL_INSTRUCTION,
+      BOOK_CHAT_FORCE_FINAL_INSTRUCTION, buildBookChatOutsideWorldRule, BOOK_CHAT_IDEEN_CHAT_RULE, BOOK_CHAT_BUDGET_FINAL_INSTRUCTION,
     } = prompts;
     const figuren = getFiguren(session.book_id, userEmail);
     const review  = getLatestReview(session.book_id, userEmail);
@@ -233,9 +233,10 @@ const runBookChatJobAgent = makeAgenticChatJob({
     // Werkzeuge + System + Historie ein stabiler Cache-Präfix über die Turns.
     const userPreamble = `${buildBookChatPreContext(preContext?.hits || [], preContextStatus(preContext, { enabled: embOn }), { toolNames })}\n\n=== FRAGE ===`;
     // Aussenwelt-Regel an den stabilen Block 1 (gecacht): der Buch-Chat hat keine
-    // Web-Suche und verweist auf den Recherche-Chat.
+    // Web-Suche und verweist auf den Recherche-Chat; mit Schreibrecht zusätzlich der
+    // Verweis auf den Ideen-Chat für Änderungen an bestehenden Ideen.
     if (systemPrompt[0]?.text) {
-      systemPrompt[0] = { ...systemPrompt[0], text: `${systemPrompt[0].text}\n\n${buildBookChatOutsideWorldRule(toolNames)}` };
+      systemPrompt[0] = { ...systemPrompt[0], text: `${systemPrompt[0].text}\n\n${buildBookChatOutsideWorldRule(toolNames)}${ideenAllowed ? `\n${BOOK_CHAT_IDEEN_CHAT_RULE}` : ''}` };
     }
     logger.info(`Werkzeugsatz: ${toolSet} (${tools.length} Werkzeuge${unavailable.length ? `, ohne Daten/Endpunkt: ${unavailable.join(', ')}` : ''}), max ${maxToolIter} Iterationen, Provider=${provider}/${providerClass(provider, { userEmail })}.`);
     logger.info(`System-Prompt: ${systemPrompt.reduce((n, b) => n + (b.text?.length || 0), 0)} Zeichen `

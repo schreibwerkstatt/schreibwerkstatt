@@ -10,6 +10,7 @@ const { db } = require('../connection');
 require('../migrations');
 const { inClause } = require('../../lib/validate');
 const { likeContains } = require('../like-escape');
+const { issueBaselineSql, issuePagesChangedSql } = require('../continuity');
 
 // ── list_continuity_issues ──────────────────────────────────────────────────
 
@@ -26,17 +27,36 @@ function getLatestContinuityCheck(bookId, userEmail) {
   return _stmtLatestContinuityCheck.get(bookId, userEmail);
 }
 
+// Bezugspunkt für «seit der Prüfung bearbeitet» — derselbe wie in der Kontinuitäts-Karte.
+const _ISSUE_BASELINE = issueBaselineSql('@checkedAt');
+
 const _stmtContinuityIssues = db.prepare(`
-    SELECT id, schwere, typ, beschreibung, stelle_a, stelle_b, empfehlung, sort_order, resolved
-    FROM continuity_issues
-    WHERE check_id = ? AND dismissed = 0
-    ORDER BY sort_order, id
+    SELECT ci.id, ci.schwere, ci.typ, ci.beschreibung, ci.stelle_a, ci.stelle_b, ci.empfehlung,
+           ci.sort_order, ci.resolved, ci.missing_since,
+           ci.recheck_verdict, ci.recheck_reason, ci.recheck_beleg, ci.recheck_at,
+           ci.page_a_id, pa.page_name AS page_a_name, ci.page_b_id, pb.page_name AS page_b_name,
+           CASE
+             WHEN ci.page_a_id IS NULL AND ci.page_b_id IS NULL THEN EXISTS (
+               SELECT 1 FROM continuity_issue_chapters cic
+               JOIN pages p ON p.chapter_id = cic.chapter_id AND p.book_id = ci.book_id
+               WHERE cic.issue_id = ci.id
+                 AND COALESCE(p.local_updated_at, p.updated_at) > ${_ISSUE_BASELINE})
+             ELSE ${issuePagesChangedSql(_ISSUE_BASELINE)}
+           END AS changed
+    FROM continuity_issues ci
+    LEFT JOIN pages pa ON pa.page_id = ci.page_a_id
+    LEFT JOIN pages pb ON pb.page_id = ci.page_b_id
+    WHERE ci.check_id = @checkId AND ci.dismissed = 0
+    ORDER BY ci.sort_order, ci.id
   `);
 
 /** Issues eines Checks in Anzeige-Reihenfolge — ohne die vom Autor als „kein Fehler"
- *  verworfenen: der Buch-Chat soll einen bekannten Fehlalarm nicht als Problem nennen. */
-function listContinuityIssuesForCheck(checkId) {
-  return _stmtContinuityIssues.all(checkId);
+ *  verworfenen und ohne Pipeline-Verwürfe (beide `dismissed = 1`): der Chat soll einen
+ *  bekannten Fehlalarm nicht als Problem nennen. `changed` = eine verankerte Stelle
+ *  (ohne Anker: ein Abschnitt eines verknüpften Kapitels) wurde nach dem Bezugspunkt
+ *  gespeichert. `checkedAt` = `continuity_checks.checked_at` des Checks. */
+function listContinuityIssuesForCheck(checkId, checkedAt) {
+  return _stmtContinuityIssues.all({ checkId, checkedAt });
 }
 
 /** Figuren-Bezüge von Kontinuitäts-Issues; Name aus figures, sonst Freitext. */

@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { proposalStatus, refAppliedId, beatUpdateRows, relationBeatId } from '../../public/js/chat/plot-chat-proposals.js';
+import { proposalStatus, refAppliedId, beatUpdateRows, relationBeatId, afterBeatId, discardedDependency } from '../../public/js/chat/plot-chat-proposals.js';
 import { proposalStatusContract } from './_helpers/proposal-chat-contract.js';
 
 const board = {
@@ -119,4 +119,46 @@ test('stale: Orte des Beats seit dem Vorschlag geändert', () => {
   const p = { type: 'beat_update', beat_id: 10, fields: { location_ids: ['loc_a'] }, before: { location_ids: [] } };
   assert.equal(proposalStatus(p, [p], b).stale, true);
   assert.equal(proposalStatus(p, [p], board).stale, false);
+});
+
+test('Bezug verworfen: der abhängige Vorschlag entfällt mit Grund (auch über eine Kette)', () => {
+  const beatP = { type: 'beat_create', act_id: 1, thread_id: null, fields: { titel: 'Armeewaffe' }, status: 'discarded' };
+  const rel = { type: 'relation_create', from_beat_ref: 1, to_beat_id: 10, typ: 'bereitet-vor' };
+  const list = [beatP, rel];
+  const st = proposalStatus(rel, list, board);
+  assert.deepEqual(st.blocked, { key: 'plot.chat.block.refDiscarded', params: { name: 'Armeewaffe' } });
+  // Kette: Akt verworfen → Beat im Akt → Kante am Beat.
+  const act = { type: 'act_create', name: 'Epilog', status: 'discarded' };
+  const inAct = { type: 'beat_create', act_ref: 1, thread_id: null, fields: { titel: 'Nachgang' } };
+  const edge = { type: 'relation_create', from_beat_ref: 2, to_beat_id: 10, typ: 'fuehrt-zu' };
+  assert.equal(discardedDependency(edge, [act, inAct, edge]), act);
+  assert.equal(proposalStatus(edge, [act, inAct, edge], board).blocked.key, 'plot.chat.block.refDiscarded');
+  // Wieder geöffnet: wieder «übernimm zuerst».
+  assert.equal(proposalStatus(rel, [{ ...beatP, status: undefined }, rel], board).blocked.key, 'plot.chat.block.refBeat');
+});
+
+test('Position: Verschiebung hinter einen erst noch verschobenen Beat ist blockiert, bis die Verschiebung übernommen ist', () => {
+  const b2 = { id: 11, act_id: 2, thread_id: null, titel: 'Entdeckung' };
+  const b3 = { id: 12, act_id: 2, thread_id: null, titel: 'Hose' };
+  const bd = { ...board, beats: [...board.beats, b2, b3] };
+  const move1 = { type: 'beat_move', beat_id: 11, act_id: 1, thread_id: null, after_beat_id: 10, before: { act_id: 2, thread_id: null }, labels: { beat: 'Entdeckung' } };
+  const move2 = { type: 'beat_move', beat_id: 12, act_id: 1, thread_id: null, after_beat_id: 11, after_move_ref: 1, before: { act_id: 2, thread_id: null } };
+  let st = proposalStatus(move2, [move1, move2], bd);
+  assert.deepEqual(st.blocked, { key: 'plot.chat.block.refMove', params: { name: 'Entdeckung' } });
+  st = proposalStatus(move2, [{ ...move1, applied_at: 'x', applied_id: 11 }, move2], bd);
+  assert.equal(st.blocked, null);
+  // Verschiebung verworfen: kein Block — der Beat landet am Ende der Zelle.
+  st = proposalStatus(move2, [{ ...move1, status: 'discarded' }, move2], bd);
+  assert.equal(st.blocked, null);
+});
+
+test('Position: neuer Beat hinter neuem Beat (after_beat_ref) — blockiert bis übernommen, dann dessen id', () => {
+  const first = { type: 'beat_create', act_id: 1, thread_id: null, at_start: true, fields: { titel: 'Frist' } };
+  const second = { type: 'beat_create', act_id: 1, thread_id: null, after_beat_ref: 1, fields: { titel: 'Kontrollverlust' } };
+  assert.equal(proposalStatus(second, [first, second], board).blocked.key, 'plot.chat.block.refBeat');
+  assert.equal(afterBeatId(second, [first, second], board), null);
+  const applied = { ...first, applied_at: 'x', applied_id: 10 };
+  assert.equal(proposalStatus(second, [applied, second], board).blocked, null);
+  assert.equal(afterBeatId(second, [applied, second], board), 10);
+  assert.equal(afterBeatId({ after_beat_id: 10 }, [], board), 10);
 });

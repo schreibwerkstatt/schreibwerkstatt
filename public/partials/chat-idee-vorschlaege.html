@@ -1,8 +1,8 @@
 <!-- @expects msg -->
 <!--
   Fragment (per String-Include in chat.html, in der Nachrichten-Schleife von
-  Abschnitts- UND Buch-Chat, und in recherche-chat.html; Scope: `msg`): Ideen-Vorschläge einer Antwort —
-  ein bemerkter Widerspruch/Fehler als Idee (Pendenz) an einem Abschnitt oder Kapitel
+  Abschnitts- UND Buch-Chat, in recherche-chat.html und plot-chat.html; Scope: `msg`): Ideen-Vorschläge einer Antwort —
+  ein bemerkter Widerspruch/Fehler als Idee (Pendenz) an einem Abschnitt oder Kapitel (Plot-Chat auch am Buch)
   (idee_create), im Abschnitts-Chat dazu Änderungen an offenen Ideen (idee_update:
   Stufe/Text vorher → nachher, «erledigt» mit geprüftem Beleg).
   Methoden: chat/chat-idee-proposals.js. Erfassen/Übernehmen/Verwerfen nur mit
@@ -58,7 +58,10 @@
             x-model="e.p._draft" :aria-label="$app.t('chat.ideeEditLabel')"></textarea>
         </template>
         <div x-show="e.p.type !== 'idee_update' && !e.p._editing" class="chat-vorschlag-text chat-idee-text" x-text="e.p._draft ?? e.p.fields.content"></div>
-        <template x-if="e.p.type !== 'idee_update'">
+        <template x-if="e.p.type !== 'idee_update' && e.p.fields.page_id == null && e.p.fields.chapter_id == null">
+          <div class="chat-vorschlag-meta chat-idee-anchor" x-text="$app.t('chat.ideeAtBook')"></div>
+        </template>
+        <template x-if="e.p.type !== 'idee_update' && (e.p.fields.page_id != null || e.p.fields.chapter_id != null)">
           <div class="chat-vorschlag-meta chat-idee-anchor">
             <span x-text="$app.t(e.p.fields.chapter_id != null ? 'chat.ideeAtChapter' : 'chat.ideeAt')"></span>
             <button type="button" class="entity-ref"

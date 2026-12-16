@@ -8,6 +8,7 @@ const STATE = {
   removed: 'übernommen, danach rückgängig gemacht bzw. gelöscht — steht NICHT mehr im Bestand',
   discarded: 'vom User verworfen',
   open: 'noch offen',
+  obsolete: 'entfällt — hängt an einem verworfenen Vorschlag; nicht erneut vorschlagen, ausser der User bittet darum',
 };
 
 /**

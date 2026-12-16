@@ -154,7 +154,8 @@ test('PATCH /ideen/chat-proposal: Recherche-Chat nur für idee_create, Fundstüc
 
 test('PATCH /ideen/chat-proposal: fremde Session, Plot-Nachricht, Unsinn → 404/400', async () => {
   assert.equal((await call('PATCH', '/ideen/chat-proposal', { message_id: msgId, index: 1, action: 'discarded' }, OTHER)).status, 404);
-  assert.equal((await call('PATCH', '/ideen/chat-proposal', { message_id: plotMsgId, index: 0, action: 'applied' })).status, 404);
+  // Plot-Chat: nur seine neuen Ideen (idee_create) laufen über diese Route.
+  assert.equal((await call('PATCH', '/ideen/chat-proposal', { message_id: plotMsgId, index: 1, action: 'applied' })).status, 404);
   assert.equal((await call('PATCH', '/ideen/chat-proposal', { message_id: msgId, index: 9, action: 'applied' })).status, 404);
   assert.equal((await call('PATCH', '/ideen/chat-proposal', { message_id: msgId, index: 0, action: 'kaputt' })).status, 400);
 });

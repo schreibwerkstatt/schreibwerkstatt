@@ -236,6 +236,7 @@ const PROPOSAL_TYPE_LABEL = {
   act_create: 'neuer Akt', act_update: 'Akt umbenennen',
   thread_create: 'neuer Strang', thread_update: 'Strang ändern',
   relation_create: 'Beat-Beziehung',
+  idee_create: 'Idee (Pendenz)',
 };
 
 /** Anzeige-Titel eines gespeicherten Vorschlags (für Gedächtnis-Block + Logs). */
@@ -248,6 +249,7 @@ function proposalLabel(p) {
   if (p.type === 'thread_create') return p.name || '';
   if (p.type === 'thread_update') return p.fields?.name || p.labels?.thread || '';
   if (p.type === 'relation_create') return `${p.labels?.from || '?'} ${p.typ} ${p.labels?.to || '?'}`;
+  if (p.type === 'idee_create') return `${p.fields?.content || ''}${p.labels?.anchor ? ` (an «${p.labels.anchor}»)` : ''}`;
   return '';
 }
 

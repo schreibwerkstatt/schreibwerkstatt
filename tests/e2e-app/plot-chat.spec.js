@@ -193,3 +193,50 @@ test('Plot-Chat: Beat-Beziehung — blockiert bis der neue Beat übernommen ist,
 
   expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
 });
+
+test('Plot-Chat: Prüfpunkt als Idee — eigene Karte neben den Board-Vorschlägen, Erfassen über POST /ideen am Buch', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  await selectSeededBook(page);
+  await openPlot(page);
+  await addAct(page, 'Ideen-Akt');
+  const actId = await plotData(page, 'return d.acts.find(x => x.name === a).id;', 'Ideen-Akt');
+
+  const posted = [];
+  await page.route('**/ideen', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    posted.push(route.request().postDataJSON());
+    await route.fulfill({ json: { id: 4711, book_id: 1, page_id: null, chapter_id: null, content: 'x', status: 'offen' } });
+  });
+  const patched = [];
+  await page.route('**/ideen/chat-proposal', async (route) => {
+    const body = route.request().postDataJSON();
+    patched.push(body);
+    await route.fulfill({ json: { proposal: body.action === 'applied' ? { applied_at: new Date().toISOString(), applied_id: body.applied_id } : {} } });
+  });
+  await page.locator('.card--plot .card-actions button[aria-pressed]').last().click();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--plot')).plotChatSessionId != null);
+  await plotData(page, `
+    d.plotChatMessages = [{ id: 987656, role: 'assistant', content: 'Tat 2006.', context_info: { mode: 'plot', proposals: [
+      { type: 'beat_create', ref: 1, act_id: a, thread_id: null, fields: { titel: 'Die Frist ist um' }, labels: { act: 'Ideen-Akt' } },
+      { type: 'idee_create', ref: 2, fields: { content: 'Scheidungsfrist 2004 prüfen' }, labels: {}, begruendung: 'Datum trägt den Plot' },
+    ] } }];`, actId);
+
+  const boardCards = page.locator('#plot-chat-card .plot-chat-proposals .chat-vorschlag');
+  await expect(boardCards).toHaveCount(1);
+  const idee = page.locator('#plot-chat-card .chat-idee-vorschlaege .chat-vorschlag');
+  await expect(idee).toHaveCount(1);
+  await expect(idee.locator('.chat-idee-text')).toHaveText('Scheidungsfrist 2004 prüfen');
+  await expect(idee.locator('.chat-idee-anchor')).toHaveText('Idee am Buch (ohne Ort)');
+
+  await idee.locator('.chat-vorschlag-btn').first().click();
+  await expect(idee.locator('.chat-vorschlag-label')).toHaveText('✓ Als Idee erfasst');
+  expect(posted).toHaveLength(1);
+  expect(posted[0].content).toBe('Scheidungsfrist 2004 prüfen');
+  expect(posted[0].page_id ?? null).toBeNull();
+  expect(posted[0].chapter_id ?? null).toBeNull();
+  // Status über die Ideen-Route mit dem Index in derselben proposals-Liste.
+  expect(patched.filter(b => b.action === 'applied').map(b => b.index)).toEqual([1]);
+
+  expect(guard.unmatched().map((f) => `[${f.channel}] ${f.text}`)).toEqual([]);
+});

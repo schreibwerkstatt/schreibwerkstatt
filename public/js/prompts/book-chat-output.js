@@ -5,10 +5,12 @@
 import { toolMentions } from './chat-tools/mentions.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
 
+const IDEEN_SENTENCE = ' Bemerkst du einen Widerspruch, Fehler oder offenen Punkt an einer konkreten Stelle, biete ihn in `ideen` an.';
+
 const _BOOK_CHAT_OUTPUT_TOOLS = [
   {
     name: 'final_answer',
-    description: 'Liefert die Antwort an den User — Pflicht-Endpunkt und ALLERLETZTER Aufruf einer Runde; Freitext ohne final_answer gilt nicht als Antwort. Sprache: die der Userfrage. Jedes wörtliche Zitat der antwort gehört mit {page_id, offset, length, quote} in `zitate`; der Server prüft sie und zeigt sie als Fussnoten. Reale Fakten AUSSERHALB des Manuskripts kannst du nicht prüfen (keine Web-Suche): sag das, beantworte, was das Buch hergibt, und setze recherche_hinweis mit einer präzisen recherche_frage. Bemerkst du einen Widerspruch, Fehler oder offenen Punkt an einer konkreten Stelle, biete ihn in `ideen` an.',
+    description: 'Liefert die Antwort an den User — Pflicht-Endpunkt und ALLERLETZTER Aufruf einer Runde; Freitext ohne final_answer gilt nicht als Antwort. Sprache: die der Userfrage. Jedes wörtliche Zitat der antwort gehört mit {page_id, offset, length, quote} in `zitate`; der Server prüft sie und zeigt sie als Fussnoten. Reale Fakten AUSSERHALB des Manuskripts kannst du nicht prüfen (keine Web-Suche): sag das, beantworte, was das Buch hergibt, und setze recherche_hinweis mit einer präzisen recherche_frage.' + IDEEN_SENTENCE,
     see: {
       quote_passage: 'Die Zitat-Koordinaten liefert `quote_passage`.',
     },
@@ -52,7 +54,6 @@ const _BOOK_CHAT_OUTPUT_TOOLS = [
   },
 ];
 
-const IDEEN_SENTENCE = ' Bemerkst du einen Widerspruch, Fehler oder offenen Punkt an einer konkreten Stelle, biete ihn in `ideen` an.';
 
 /**
  * Ausgabe-Werkzeuge des Buch-Chats. `ideen: false` (Rolle ohne Schreibrecht, z.B.
@@ -73,6 +74,14 @@ export function bookChatOutputTools({ ideen = true } = {}) {
 }
 
 export const BOOK_CHAT_OUTPUT_TOOLS = bookChatOutputTools();
+
+/**
+ * Verweis auf den Ideen-Chat: bestehende Ideen ändert nur er (Ort, Text, Stufe,
+ * Zusammenführen). Ohne den Satz sagte der Buch-Chat auf «häng die Ideen um» nur
+ * «kann ich nicht». Steht im System-Block statt in der final_answer-Beschreibung
+ * (Werkzeug-Budget). Nur für User mit Schreibrecht — wie das Feld `ideen`.
+ */
+export const BOOK_CHAT_IDEEN_CHAT_RULE = 'IDEEN ÄNDERN: Bestehende Ideen umhängen, umformulieren, zusammenführen oder abhaken kannst du nicht. Will der Autor das, sag es kurz und verweise auf den Ideen-Chat beim Ideen-Board, der solche Änderungen als einzeln übernehmbare Vorschläge macht. Deine inhaltliche Einschätzung (welche Idee wohin, welche doppelt) gibst du trotzdem.';
 
 /**
  * Regel für Fragen zur Aussenwelt — hängt der Job (routes/jobs/chat/book-chat-agent.js)

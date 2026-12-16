@@ -37,12 +37,11 @@ const contentStore = require('../../lib/content-store');
 const { htmlToText } = require('./shared');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../lib/quote-verify');
 const { str: _str, posInt: _int } = require('../../lib/proposal-input');
-const { ideeProposalKey } = require('../../lib/chat-idee-proposals');
-const { canonicalIdeeAnchor } = require('../../lib/idee-anchor');
+const { resolveIdeeAnchor, ideeAnchorLabel, proposeIdeeCreate, MAX_IDEE_CONTENT } = require('./idee-create-proposal');
 const { err: _err, pushProposal: _push, oneLine, refProposal } = require('./proposal-chat-shared');
 
 const MAX_PROPOSALS = 40;
-const MAX_CONTENT = 4000; // = routes/ideen.js MAX_LEN
+const MAX_CONTENT = MAX_IDEE_CONTENT;
 const MAX_BELEG = 500;
 
 const PROPOSE_TOOLS = new Set(['propose_idee', 'propose_idee_link']);
@@ -56,31 +55,10 @@ function _state(ctx) {
 
 function _preview(s, n = 120) { return oneLine(s, n); }
 
-// Anzeige-Name eines Ankers (Abschnitt bzw. Kapitel) oder null = Buch.
-function _anchorLabel(state, { page_id, chapter_id }) {
-  if (page_id) return state.pageById.get(page_id)?.name || `#${page_id}`;
-  if (chapter_id) return state.chapterNames.get(chapter_id) || `#${chapter_id}`;
-  return null;
-}
-
-// Anker aus page_id/chapter_id. → { page_id?, chapter_id? } | {} (keiner) | { error }
-function _resolveAnchor(input, state) {
-  const pageId = _int(input.page_id);
-  const chapterId = _int(input.chapter_id);
-  if (pageId && chapterId) return _err('Entweder page_id ODER chapter_id — eine Idee hängt an höchstens einem Anker.', 'conflict');
-  if (pageId) {
-    if (!state.pageById.has(pageId)) return _err(`Abschnitt #${pageId} gehört nicht zu diesem Buch. Nutze eine page#-id aus der Gliederung.`, 'notInBook');
-    return { page_id: pageId };
-  }
-  if (chapterId) {
-    if (!state.chapterNames.has(chapterId)) return _err(`Kapitel #${chapterId} gehört nicht zu diesem Buch. Nutze eine chapter#-id aus der Gliederung.`, 'notInBook');
-    // Einabschnitts-Kapitel: derselbe Ort wie sein Abschnitt, die Idee hängt am Abschnitt.
-    const c = canonicalIdeeAnchor({ kind: 'chapter', id: chapterId });
-    if (c.kind === 'page' && state.pageById.has(c.id)) return { page_id: c.id };
-    return { chapter_id: chapterId };
-  }
-  return {};
-}
+// Anker prüfen + benennen: geteilt mit dem Plot-Chat (idee-create-proposal.js).
+// Der Ideen-Stand trägt pageById/chapterNames selbst.
+const _anchorLabel = (state, a) => ideeAnchorLabel(state, a);
+const _resolveAnchor = (input, state) => resolveIdeeAnchor(input, state);
 
 /**
  * Vergleichsform eines Abschnittstexts für die Beleg-Prüfung — derselbe
@@ -106,21 +84,8 @@ async function belegInPage(pageId, beleg, bookId = null) {
 
 function _proposeCreate(input, ctx, state) {
   if (input.status != null) return _err('Eine neue Idee beginnt immer als «offen» — status nur bei Änderungen (mit idee_id).', 'conflict');
-  const content = _str(input.content, MAX_CONTENT);
-  if (!content) return _err('Neue Idee braucht content (Stichpunkt, keine Prosa).', 'missing');
   if (input.anker_loesen === true) return _err('anker_loesen nur bei Änderungen (mit idee_id) — eine neue Idee ohne Ort ist schon eine Buch-Idee.', 'conflict');
-  const anchor = _resolveAnchor(input, state);
-  if (anchor.error) return anchor;
-  // Dieselbe neue Idee zweimal in einer Antwort: nicht doppelt sammeln.
-  const key = ideeProposalKey({ content, ...anchor });
-  const dup = ctx.proposals.find(p => p.type === 'idee_create' && ideeProposalKey(p.fields) === key);
-  if (dup) return { ok: true, ref: dup.ref, hinweis: `Dieselbe Idee ist schon als Vorschlag ref ${dup.ref} gesammelt — nicht doppelt.` };
-  const label = _anchorLabel(state, anchor);
-  return _push(ctx, {
-    type: 'idee_create',
-    fields: { content, ...anchor },
-    labels: label ? { anchor: label, anchor_kind: anchor.page_id ? 'page' : 'chapter' } : {},
-  }, input);
+  return proposeIdeeCreate(input, ctx, state);
 }
 
 // Normalisierter Klartext eines Abschnitts, pro Antwort einmal geladen.

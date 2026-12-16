@@ -1,0 +1,41 @@
+{
+  "version": "6.12.11",
+  "date": "2026-12-16",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Plot-Chat: was du vor dem Weiterschreiben nachprüfen oder entscheiden musst, schlägt der Chat als Idee vor. Du übernimmst sie mit einem Klick, statt dass sie im Gespräch untergeht.",
+      "en": "Plot chat: things you need to check or decide before writing on are proposed as ideas. You add them with one click instead of losing them in the conversation."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Chat: Vorschläge, die aufeinander aufbauen («Beat A hierhin, dann B dahinter»), funktionieren jetzt. Neue Beats landen im richtigen Strang statt in «ohne Strang».",
+      "en": "Plot chat: proposals that build on each other (“move beat A here, then B after it”) now work. New beats land in the right thread instead of “no thread”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot- und Ideen-Chat: verwirfst du einen Vorschlag, zeigen die Vorschläge, die darauf aufbauen, «Entfällt». So übernimmst du nichts, was nicht mehr passt.",
+      "en": "Plot and ideas chat: when you discard a proposal, the ones that build on it show “No longer applies”. That way you don't apply anything that no longer fits."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Chat: Ideen am Kapitel, die eine bestimmte Stelle meinen, hängt er an den passenden Abschnitt. Was eine Idee über den Text behauptet, prüft er zuerst am aktuellen Text.",
+      "en": "Ideas chat: chapter ideas that refer to a specific spot are moved to the matching section. What an idea claims about the text is checked against the current text first."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-, Plot- und Ideen-Chat: bei Widersprüchen aus dem Kontinuitätscheck sehen die Chats auch Faktencheck-Befunde, was du schon erledigt hast und welche Stellen du seither bearbeitet hast.",
+      "en": "Book, plot and ideas chat: for contradictions from the continuity check, the chats also see fact-check findings, what you have already fixed and which passages you have edited since."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: bittest du ihn, bestehende Ideen zu ändern oder abzuhaken, verweist er dich an den Ideen-Chat und gibt dir trotzdem seine Einschätzung.",
+      "en": "Book chat: if you ask it to change or check off existing ideas, it points you to the ideas chat and still gives you its view."
+    },
+    {
+      "kind": "behoben",
+      "de": "Kontinuität: Faktencheck-Befunde zeigten «Stelle geändert», obwohl du die Stelle seit dem Faktencheck nicht bearbeitet hattest.",
+      "en": "Continuity: fact-check findings showed “Passage changed” even though you had not edited the passage since the fact check."
+    }
+  ]
+}

@@ -51,7 +51,7 @@ test('propose_beat: neuer Beat wird gesammelt, nicht geschrieben', async () => {
   const ctx = mkCtx();
   const before = beatCount();
   const out = await executePlotChatTool('propose_beat', {
-    act_id: act2.id, titel: 'Der Verrat', beschreibung: '- Ben verrät Anna', intensitaet: 4,
+    act_id: act2.id, ohne_strang: true, titel: 'Der Verrat', beschreibung: '- Ben verrät Anna', intensitaet: 4,
     chapter_id: CHAPTER_ID, figuren: ['Anna', 'Der Fremde'], after_beat_id: null, begruendung: 'Wendepunkt',
   }, ctx);
   assert.equal(out.ok, true);
@@ -71,19 +71,23 @@ test('propose_beat: neuer Beat wird gesammelt, nicht geschrieben', async () => {
 
 test('propose_beat: unbekannte Figur, fremdes Kapitel, fehlender Akt → error', async () => {
   const ctx = mkCtx();
-  assert.match((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'X', figuren: ['Niemand'], begruendung: 'b' }, ctx)).error, /Niemand/);
-  assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'X', chapter_id: 1, begruendung: 'b' }, ctx)).error);
+  assert.match((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'X', figuren: ['Niemand'], begruendung: 'b' }, ctx)).error, /Niemand/);
+  assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'X', chapter_id: 1, begruendung: 'b' }, ctx)).error);
   assert.ok((await executePlotChatTool('propose_beat', { titel: 'X', begruendung: 'b' }, ctx)).error);
   assert.ok((await executePlotChatTool('propose_beat', { act_id: 999999, titel: 'X', begruendung: 'b' }, ctx)).error);
   assert.equal(ctx.proposals.length, 0);
 });
 
-test('propose_beat: Hybrid-Akt verlangt den eigenen Strang', async () => {
+test('propose_beat: Hybrid-Akt verlangt den eigenen Strang — ohne Angabe gilt er', async () => {
   const ctx = mkCtx();
-  const bad = await executePlotChatTool('propose_beat', { act_id: ownAct.id, titel: 'X', begruendung: 'b' }, ctx);
+  const bad = await executePlotChatTool('propose_beat', { act_id: ownAct.id, ohne_strang: true, titel: 'X', begruendung: 'b' }, ctx);
   assert.ok(bad.error);
   const ok = await executePlotChatTool('propose_beat', { act_id: ownAct.id, thread_id: thread.id, titel: 'X', begruendung: 'b' }, ctx);
   assert.equal(ok.ok, true);
+  // Ein strang-eigener Akt nennt seinen Strang selbst.
+  const implied = await executePlotChatTool('propose_beat', { act_id: ownAct.id, titel: 'Y', begruendung: 'b' }, ctx);
+  assert.equal(implied.ok, true, implied.error);
+  assert.equal(ctx.proposals.at(-1).thread_id, thread.id);
 });
 
 test('propose_beat: after_beat_id muss in der Zielzelle liegen', async () => {
@@ -192,9 +196,9 @@ test('propose_act/propose_thread: Umbenennung mit Vorher-Wert, gleicher Name →
 test('Deckel: höchstens MAX_PROPOSALS Vorschläge pro Antwort', async () => {
   const ctx = mkCtx();
   for (let i = 0; i < MAX_PROPOSALS; i++) {
-    assert.equal((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: `B${i}`, begruendung: 'b' }, ctx)).ok, true);
+    assert.equal((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: `B${i}`, begruendung: 'b' }, ctx)).ok, true);
   }
-  assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'zu viel', begruendung: 'b' }, ctx)).error);
+  assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'zu viel', begruendung: 'b' }, ctx)).error);
 });
 
 test('Lese-Werkzeug ausserhalb der angebotenen Liste wirft', async () => {
@@ -251,7 +255,7 @@ test('leeren: Kapitel vom Beat lösen und andere Felder leeren; leere Strings ä
   // Leerer String = nicht angegeben (nicht «leeren»): No-Op.
   assert.match((await executePlotChatTool('propose_beat', { beat_id: beatK.id, beschreibung: '', zeit: '', begruendung: 'b' }, ctx)).error, /ändert/);
   // Leeren nur bei Änderungen, nur bekannte Felder, nicht zugleich setzen.
-  assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'X', leeren: ['zeit'], begruendung: 'b' }, ctx)).error);
+  assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'X', leeren: ['zeit'], begruendung: 'b' }, ctx)).error);
   assert.ok((await executePlotChatTool('propose_beat', { beat_id: beatK.id, leeren: ['titel'], begruendung: 'b' }, ctx)).error);
   assert.ok((await executePlotChatTool('propose_beat', { beat_id: beatK.id, zeit: 'Winter', leeren: ['zeit'], begruendung: 'b' }, ctx)).error);
   // Bereits leere Felder leeren = No-Op.
@@ -298,7 +302,7 @@ test('Strang-eigener Akt nur für Strang mit eigener Aktstruktur — sonst Fehle
   const shared = await executePlotChatTool('propose_act', { name: 'Geteilt neu', begruendung: 'b' }, ctx);
   assert.equal((await executePlotChatTool('propose_beat', { act_ref: shared.ref, thread_ref: t.ref, titel: 'Start', begruendung: 'b' }, ctx)).ok, true);
   // Beat auf dem strang-eigenen Akt nur in genau diesem Strang.
-  assert.ok((await executePlotChatTool('propose_beat', { act_ref: pa.ref, titel: 'X', begruendung: 'b' }, ctx)).error);
+  assert.ok((await executePlotChatTool('propose_beat', { act_ref: pa.ref, ohne_strang: true, titel: 'X', begruendung: 'b' }, ctx)).error);
   assert.equal((await executePlotChatTool('propose_beat', { act_ref: pa.ref, thread_id: thread.id, titel: 'X', begruendung: 'b' }, ctx)).ok, true);
   // Hybrid-Regel: Strang mit eigener Aktstruktur nicht auf einem geteilten Akt.
   assert.ok((await executePlotChatTool('propose_beat', { act_id: act1.id, thread_id: thread.id, titel: 'X', begruendung: 'b' }, ctx)).error);
@@ -369,10 +373,10 @@ test('Gedächtnis: übernommener, danach rückgängig gemachter Beat steht als �
 // Zuletzt: legt eine zweite Figur namens «Der Fremde» an (Katalog) — danach ist der Name mehrdeutig.
 test('Figuren: Kennungen fig_id/draft#id, mehrdeutiger Name → Fehler statt erster Treffer', async () => {
   const ctx = mkCtx();
-  assert.equal((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'Mit Kennung', figuren: [`draft#${draft.id}`, 'fig_anna'], begruendung: 'b' }, ctx)).ok, true);
+  assert.equal((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'Mit Kennung', figuren: [`draft#${draft.id}`, 'fig_anna'], begruendung: 'b' }, ctx)).ok, true);
   assert.deepEqual(ctx.proposals[0].fields.draft_figure_ids, [draft.id]);
   assert.deepEqual(ctx.proposals[0].fields.figure_ids, ['fig_anna']);
-  assert.match((await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'X', figuren: ['draft#99999'], begruendung: 'b' }, ctx)).error, /Unbekannte/);
+  assert.match((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'X', figuren: ['draft#99999'], begruendung: 'b' }, ctx)).error, /Unbekannte/);
   const figs = figurenOutline(loadBoardState(BOOK, USER, chapterNames));
   assert.match(figs, new RegExp(`Der Fremde · Werkstatt-Figur draft#${draft.id}`));
 
@@ -381,7 +385,7 @@ test('Figuren: Kennungen fig_id/draft#id, mehrdeutiger Name → Fehler statt ers
      VALUES (?, ?, 'fig_fremd', 'Der Fremde', NULL, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
   ).run(BOOK, USER);
   const ctx2 = mkCtx();
-  const amb = await executePlotChatTool('propose_beat', { act_id: act1.id, titel: 'X', figuren: ['Der Fremde'], begruendung: 'b' }, ctx2);
+  const amb = await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'X', figuren: ['Der Fremde'], begruendung: 'b' }, ctx2);
   assert.match(amb.error, /Mehrdeutig/);
   assert.match(amb.error, /fig_id fig_fremd/);
   assert.match(amb.error, new RegExp(`draft#${draft.id}`));
@@ -430,7 +434,7 @@ test('propose_beat_relation: bestehende Beats, gesammelt statt geschrieben; Typ,
 test('propose_beat_relation: neuer Beat derselben Antwort per beat_ref, nur auf beat_create', async () => {
   const ctx = mkCtx();
   await executePlotChatTool('propose_act', { name: 'Finale', begruendung: 'b' }, ctx);
-  await executePlotChatTool('propose_beat', { act_id: act2.id, titel: 'Brief wird verbrannt', begruendung: 'Payoff' }, ctx);
+  await executePlotChatTool('propose_beat', { act_id: act2.id, ohne_strang: true, titel: 'Brief wird verbrannt', begruendung: 'Payoff' }, ctx);
   const out = await executePlotChatTool('propose_beat_relation', {
     from_beat_id: beatA.id, to_beat_ref: 2, typ: 'bereitet-vor', begruendung: 'Setup → Payoff',
   }, ctx);
@@ -453,7 +457,7 @@ test('propose_beat_relation: verworfener Beat bekommt keine neue Kante', async (
 test('propose_beat: Status, Schauplätze und Motive — Kennung oder Name, mehrdeutig → Fehler', async () => {
   const ctx = mkCtx();
   const out = await executePlotChatTool('propose_beat', {
-    act_id: act2.id, titel: 'Treffen am Hafen', status: 'im_buch', orte: ['Hafen', 'loc_turm'], motive: ['Spiegel'], begruendung: 'steht in Kapitel 3',
+    act_id: act2.id, ohne_strang: true, titel: 'Treffen am Hafen', status: 'im_buch', orte: ['Hafen', 'loc_turm'], motive: ['Spiegel'], begruendung: 'steht in Kapitel 3',
   }, ctx);
   assert.equal(out.ok, true);
   const p = ctx.proposals[0];
@@ -463,9 +467,9 @@ test('propose_beat: Status, Schauplätze und Motive — Kennung oder Name, mehrd
   assert.deepEqual(p.labels.orte, ['Hafen', 'Turm']);
   assert.deepEqual(p.labels.motive, ['Spiegel']);
 
-  assert.match((await executePlotChatTool('propose_beat', { act_id: act2.id, titel: 'X', orte: ['Turm'], begruendung: 'b' }, ctx)).error, /Mehrdeutige.*loc_turm2/);
-  assert.match((await executePlotChatTool('propose_beat', { act_id: act2.id, titel: 'X', motive: ['Nebel'], begruendung: 'b' }, ctx)).error, /Nebel/);
-  assert.match((await executePlotChatTool('propose_beat', { act_id: act2.id, titel: 'X', status: 'fertig', begruendung: 'b' }, ctx)).error, /status/);
+  assert.match((await executePlotChatTool('propose_beat', { act_id: act2.id, ohne_strang: true, titel: 'X', orte: ['Turm'], begruendung: 'b' }, ctx)).error, /Mehrdeutige.*loc_turm2/);
+  assert.match((await executePlotChatTool('propose_beat', { act_id: act2.id, ohne_strang: true, titel: 'X', motive: ['Nebel'], begruendung: 'b' }, ctx)).error, /Nebel/);
+  assert.match((await executePlotChatTool('propose_beat', { act_id: act2.id, ohne_strang: true, titel: 'X', status: 'fertig', begruendung: 'b' }, ctx)).error, /status/);
 });
 
 test('propose_beat mit beat_id: Orte/Motive setzen mit Vorher-Werten, leeren, No-Op fällt weg', async () => {

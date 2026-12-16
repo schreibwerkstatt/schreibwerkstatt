@@ -1,6 +1,6 @@
 // Plot-Chat (Panel in der Plot-Werkstatt). Entwickelt das Beat-Board im
 // Gespräch und schlägt Änderungen am Board vor (propose_beat / propose_beat_move /
-// propose_act / propose_thread / propose_beat_relation). Ein Vorschlag schreibt NICHTS — der User
+// propose_act / propose_thread / propose_beat_relation / propose_idee). Ein Vorschlag schreibt NICHTS — der User
 // übernimmt jeden einzeln. Nie generativ in den Buchtext: Beats sind
 // Struktur-Stichpunkte, keine Prosa.
 // Zwei Pfade, ein Prompt-Kern: agentisch (Provider mit Werkzeug-Protokoll, liest
@@ -19,6 +19,7 @@ import { chatAnredeRule } from './chat-anrede.js';
 import { _reihenfolgeRegel, BEAT_REF_REGEL } from './plot/board.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 import { BEAT_REL_TYPES, STATUSES } from '../book/plot/constants.js';
+import { CHAT_IDEEN_MAX } from './chat-caps.js';
 
 export const PLOT_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -48,9 +49,11 @@ export const PLOT_CHAT_PROPOSE_TOOLS = [
         beat_id: { type: 'integer', description: 'Nur bei ÄNDERUNG: id des Beats.' },
         act_id: { type: 'integer', description: `${_NEU}: Ziel-Akt (id).` },
         act_ref: _REF('act'),
-        thread_id: { type: 'integer', description: `${_NEU}, optional: Strang (id). Ohne = Strang des Beats aus after_beat_id, sonst „ohne Strang".` },
+        thread_id: { type: 'integer', description: `${_NEU}: Strang (id). Ohne = Strang des Bezugs-Beats bzw. strang-eigenen Akts, sonst Pflicht (oder ohne_strang).` },
         thread_ref: _REF('thread'),
-        after_beat_id: { type: 'integer', description: `${_NEU}, optional: hinter diesem Beat derselben Zelle. Ohne = ans Ende.` },
+        ohne_strang: { type: 'boolean', description: `${_NEU}: true = in keinen Strang.` },
+        after_beat_id: { type: 'integer', description: `${_NEU}, optional: hinter diesem Beat der Zelle (auch einem eben dorthin verschobenen). Ohne = ans Ende.` },
+        after_beat_ref: { type: 'integer', description: `${_NEU}, optional: hinter einem neuen Beat dieser Antwort (ref).` },
         at_start: { type: 'boolean', description: `${_NEU}, optional: an den Anfang der Zelle.` },
         titel: { type: 'string', description: 'Pflicht bei neuem Beat.' },
         beschreibung: { type: 'string', description: 'Stichpunkte: Konflikt, Wendung, Ziel.' },
@@ -80,7 +83,8 @@ export const PLOT_CHAT_PROPOSE_TOOLS = [
         thread_id: { type: 'integer', description: 'Ziel-Strang (id). Ohne = bisheriger Strang.' },
         thread_ref: _REF('thread'),
         ohne_strang: { type: 'boolean', description: 'true = aus dem Strang lösen.' },
-        after_beat_id: { type: 'integer', description: 'Hinter diesem Beat der Zielzelle. Ohne = ans Ende.' },
+        after_beat_id: { type: 'integer', description: 'Hinter diesem Beat der Zielzelle (auch einem eben dorthin verschobenen). Ohne = ans Ende.' },
+        after_beat_ref: { type: 'integer', description: 'Hinter einem neuen Beat dieser Antwort (ref).' },
         at_start: { type: 'boolean', description: 'An den Anfang der Zielzelle.' },
         begruendung: _BEGRUENDUNG,
       },
@@ -131,6 +135,20 @@ export const PLOT_CHAT_PROPOSE_TOOLS = [
         begruendung: _BEGRUENDUNG,
       },
       required: ['typ', 'begruendung'],
+    },
+  },
+  {
+    name: 'propose_idee',
+    description: `EIN offener Punkt als Idee (Pendenz), den das Board nicht trägt: nachzuprüfende Tatsache, Widerspruch Text/Board, ausstehende Entscheidung. Höchstens ${CHAT_IDEEN_MAX} pro Antwort.`,
+    input_schema: {
+      type: 'object',
+      properties: {
+        content: { type: 'string', description: 'Stichpunkt: was zu prüfen bzw. zu entscheiden ist.' },
+        page_id: { type: 'integer', description: 'Optional: Abschnitt, an dem es zu tun gibt.' },
+        chapter_id: { type: 'integer', description: 'Optional, statt page_id: betroffenes Kapitel. Ohne beides = am Buch.' },
+        begruendung: _BEGRUENDUNG,
+      },
+      required: ['content', 'begruendung'],
     },
   },
   {
@@ -248,11 +266,15 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
       '- `propose_act` — neuer Akt oder Umbenennung.',
       '- `propose_thread` — neuer Strang (optional mit Hauptfigur) oder Änderung.',
       '- `propose_beat_relation` — Beziehung zwischen zwei Beats (Setup/Payoff, Kausalität).',
+      '- `propose_idee` — offener Punkt als Idee (Pendenz): Fakt nachprüfen, Widerspruch im Text, ausstehende Entscheidung.',
       'Ein Vorschlag pro Aufruf; mehrere Vorschläge = mehrere Aufrufe, gebündelt in einer Runde. Baust du etwas Neues auf (z.B. neue Aktstruktur mit Beats darin), schlage zuerst die Akte/Stränge vor und verweise in den Beats per act_ref/thread_ref auf deren `ref`; Beziehungen zu neuen Beats kommen nach den Beats (from_beat_ref/to_beat_ref).',
       'Meldet ein Vorschlags-Werkzeug einen Fehler (unbekannte id, falscher Akt, mehrdeutige Figur), korrigiere den Aufruf — rate keine ids, sie stehen im Board im Vorspann der Frage.',
       'Ein leerer Wert heisst «nicht ändern». Ein Feld leeren (z.B. das Kapitel eines Beats entfernen) nur über `leeren`.',
     ]),
     BEAT_REF_REGEL,
+    'Strang: hat das Buch Stränge, sag bei jedem neuen Beat, wohin er gehört — thread_id (bzw. thread_ref) oder ohne_strang: true. Ohne Angabe gilt nur der Strang des Bezugs-Beats bzw. eines strang-eigenen Akts.',
+    'Reihenfolge: Baust du in einer Zelle eine Kette (mehrere Beats verschieben oder neu anlegen), lege sie in Lesereihenfolge an — jeder folgende Vorschlag hinter dem vorigen (after_beat_id auf den eben verschobenen Beat, after_beat_ref auf den eben angelegten). Ohne Position landet ein Beat am Ende der Zelle, und die Reihenfolge hängt dann davon ab, in welcher Folge der User übernimmt.',
+    'Prüfpunkte: Was der Autor vor dem Schreiben nachprüfen oder entscheiden muss (eine Tatsache, bei der du dir nicht sicher bist, ein Datum im Text, das dem Board widerspricht), nennst du in der Antwort UND hältst es mit `propose_idee` fest — am Abschnitt bzw. Kapitel, wo es zu tun gibt, sonst am Buch. Sonst geht es mit dem Gespräch verloren.',
     'Löschen kannst du nicht vorschlagen. Statt einen Beat zu löschen, schlage vor, ihn zu verwerfen (`propose_beat` mit beat_id und verworfen: true).',
     'Schlage nicht ungefragt das ganze Board um. Bei offenen Fragen („was meinst du?") antworte erst inhaltlich und biete Vorschläge an; bei klaren Aufträgen („mach mir drei Beats für …") schlage direkt vor.',
     '',

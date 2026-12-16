@@ -21,6 +21,9 @@ function plotAppliedExists(p, { bookId, userEmail }) {
 }
 
 module.exports = {
-  plotChatProposalsRouter: makeChatProposalStatusRouter({ kinds: ['plot'], appliedExists: plotAppliedExists }),
+  // Ideen-Vorschläge des Plot-Chats (idee_create) laufen über PATCH /ideen/chat-proposal.
+  plotChatProposalsRouter: makeChatProposalStatusRouter({
+    kinds: ['plot'], appliedExists: plotAppliedExists, accepts: (p) => p?.type !== 'idee_create',
+  }),
   plotAppliedExists,
 };

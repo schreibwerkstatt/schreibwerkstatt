@@ -27,6 +27,25 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { toRefString: _toRefString } = require('./write-helpers');
 const { carryOverStatus, unmatchedPrior } = require('../lib/continuity-carryover');
+
+/** SQL-Ausdruck: Bezugspunkt für «seit der Prüfung bearbeitet» eines Befunds (Alias
+ *  `ci`): das letzte Nachprüf-Urteil, sonst der Check (`checkedAt` = SQL-Platzhalter für
+ *  `continuity_checks.checked_at`) — ausser bei Faktencheck-Befunden, die später an den
+ *  Check angehängt werden (saveFaktencheckIssues): für sie zählt ihr eigener
+ *  Schreibzeitpunkt, sonst gälte jede Bearbeitung zwischen Check und Faktencheck als
+ *  Änderung nach dem Befund. */
+function issueBaselineSql(checkedAt) {
+  return `COALESCE(ci.recheck_at, CASE WHEN ci.typ = 'faktenfehler' THEN ci.updated_at ELSE ${checkedAt} END)`;
+}
+
+/** SQL-Ausdruck: wurde eine der beiden verankerten Stellen (Aliase `pa`/`pb` auf
+ *  `pages`) nach `baseline` (issueBaselineSql) gespeichert? Geteilt von der
+ *  Kontinuitäts-Karte (getLatestContinuityCheck) und dem Chat-Werkzeug
+ *  list_continuity_issues (db/book-chat/timeline.js) — ein Vergleich, eine Stelle. */
+function issuePagesChangedSql(baseline) {
+  return `(COALESCE(pa.local_updated_at, pa.updated_at) > ${baseline}
+             OR COALESCE(pb.local_updated_at, pb.updated_at) > ${baseline})`;
+}
 const { pageChapters } = require('./content-names');
 
 const _insContinuityCheck = db.prepare(
@@ -359,20 +378,19 @@ function getLatestContinuityCheck(bookId, userEmail) {
     ORDER BY checked_at DESC, id DESC LIMIT 1
   `).get(bookIdInt, email);
   if (!row) return null;
-  // `changed`: eine der beiden Stellen wurde nach dem Prüflauf gespeichert — Anlass,
+  // `changed`: eine der beiden Stellen wurde nach dem Bezugspunkt (issueBaselineSql) gespeichert — Anlass,
   // den Befund nachzuprüfen (Job kontinuitaet-recheck). Reiner Zeitvergleich, kein KI-Call.
   const issueRows = db.prepare(`
     SELECT ci.id, ci.schwere, ci.typ, ci.beschreibung, ci.stelle_a, ci.stelle_b, ci.empfehlung, ci.quelle,
            ci.resolved, ci.dismissed, ci.page_a_id, ci.page_b_id, ci.discard_reason, ci.discard_detail,
            ci.recheck_verdict, ci.recheck_reason, ci.recheck_beleg, ci.recheck_at, ci.missing_since,
-           (COALESCE(pa.local_updated_at, pa.updated_at) > COALESCE(ci.recheck_at, ?)
-             OR COALESCE(pb.local_updated_at, pb.updated_at) > COALESCE(ci.recheck_at, ?)) AS changed
+           ${issuePagesChangedSql(issueBaselineSql('@checkedAt'))} AS changed
     FROM continuity_issues ci
     LEFT JOIN pages pa ON pa.page_id = ci.page_a_id
     LEFT JOIN pages pb ON pb.page_id = ci.page_b_id
-    WHERE ci.check_id = ?
+    WHERE ci.check_id = @checkId
     ORDER BY ci.sort_order, ci.id
-  `).all(row.checked_at, row.checked_at, row.id);
+  `).all({ checkedAt: row.checked_at, checkId: row.id });
   const figRows = db.prepare(`
     SELECT cif.issue_id, f.fig_id, cif.figur_name
     FROM continuity_issue_figures cif
@@ -521,4 +539,6 @@ module.exports = {
   setContinuityIssueResolved,
   setContinuityIssueDismissed,
   DISCARD_REASONS,
+  issueBaselineSql,
+  issuePagesChangedSql,
 };

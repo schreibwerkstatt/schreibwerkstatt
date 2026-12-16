@@ -29,7 +29,7 @@ const {
  */
 async function plotChatContext(session, userEmail, { outlineBudgetChars = Infinity, classic = false } = {}) {
   const { buildPlotProposalMemoryBlock, getResearchPromptContext, ideenMarker } = await getPrompts(userEmail);
-  const { chaptersFlat } = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
+  const { chaptersFlat, pages } = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
   const chapterNames = new Map((chaptersFlat || []).map(c => [c.id, c.path || c.name]));
   const state = loadBoardState(session.book_id, userEmail, chapterNames);
   const settings = getBookSettings(session.book_id, userEmail);
@@ -60,6 +60,8 @@ async function plotChatContext(session, userEmail, { outlineBudgetChars = Infini
     toolCtx: {
       bookId: session.book_id, sessionId: session.id, userEmail,
       chapterNames, _board: state,
+      // Anker für propose_idee (Abschnitte des Buchs, Content-Store-Facade).
+      pageById: new Map((pages || []).map(p => [p.id, { name: p.name || p.page_name || '' }])),
     },
   };
 }
