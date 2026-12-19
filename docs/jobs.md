@@ -131,6 +131,6 @@ Frontend rendert `t(job.error, job.errorParams)`. Sentinel-Key `'job.cancelled'`
 
 ## Job-Typen (Inventar)
 
-`check`, `batch-check`, `komplett-analyse`, `review`, `chapter-review`, `book-chat`, `chat`, `synonym`, `finetune-export`, `pdf-export`, `kontinuitaet`. Map in `JOB_TYPE_LABELS` ([shared/jobs.js](../routes/jobs/shared/jobs.js)).
+`check`, `batch-check`, `komplett-analyse`, `review`, `chapter-review`, `book-chat`, `chat`, `synonym`, `finetune-export`, `pdf-export`, `kontinuitaet`. Label-Keys in `JOB_TYPE_LABELS` ([public/js/job-type-labels.js](../public/js/job-type-labels.js)) — eine Tabelle für Job-Statistik, Admin-Nutzung und «Eigener KI-Zugang».
 
 `STATS_EXCLUDED_TYPES` listet Sub-Jobs der Komplettanalyse, die nicht in der Statistik erscheinen.

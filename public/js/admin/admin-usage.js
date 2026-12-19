@@ -8,6 +8,7 @@ import { barDataset, categoryAxis, chartOptions, chartPalette, seriesColor, valu
 import { localIsoDate, localeTag, fmtDateTime, formatIsoDay, fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { featureByKey } from '../cards/feature-registry.js';
+import { usageTypeLabelKey } from '../job-type-labels.js';
 import { findingKind } from '../book/page-view.js';
 
 // Seitengroesse der Server-paginierten Listen (Jobs, Chat-Antworten).
@@ -101,13 +102,15 @@ export const adminUsageMethods = {
     }
     return fallback ?? '—';
   },
-  // Job-Typ-String (DB-Wert aus job_runs.type) → übersetztes Label. Fallback: roher Typ.
+  // Typ aus job_runs.type bzw. ai_cost_ledger.type (Job-Typ oder Chat-Art) →
+  // übersetztes Label aus job-type-labels.js. Fallback: roher Typ.
   _adminUsageTypeLabel(type) {
-    return this._adminUsageLabel([`admin.usage.jobType.${type}`], type);
+    const key = usageTypeLabelKey(type);
+    return key ? this._adminUsageLabel([key], type) : (type ?? '—');
   },
   // Chat-Art (chat_sessions.kind: page/book/research/plot/ideen).
   adminUsageChatKindLabel(kind) {
-    return this._adminUsageLabel([`admin.usage.behavior.chat.${kind}`, `admin.usage.jobType.${kind}`], kind);
+    return this._adminUsageTypeLabel(kind);
   },
   // Vorschlagstyp eines Chat-Vorschlags (usage_events chat.proposal `kind`).
   adminUsageProposalKindLabel(kind) {
@@ -277,7 +280,7 @@ export const adminUsageMethods = {
     return rows.map(r => ({
       ...r,
       key: `${r.source}:${r.type}`,
-      // Chat-Arten (page/book/research) haben eigene jobType-Keys („Seiten-Chat" …).
+      // Chat-Arten (page/book/research/plot/ideen) beschriftet dieselbe Tabelle.
       label: this._adminUsageTypeLabel(r.type),
       share: total > 0 ? r.usd / total : null,
     }));

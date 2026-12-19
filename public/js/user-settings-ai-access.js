@@ -4,6 +4,7 @@
 
 import { fetchJson, sendJson, numberFormat, localeTag, tzOpts } from './utils.js';
 import { tFetchError } from './i18n.js';
+import { usageTypeLabelKey } from './job-type-labels.js';
 
 // Protokollwert: „gespeicherten Key behalten" (wie bei den Admin-KI-Profilen).
 const KEY_UNCHANGED = '__unchanged__';
@@ -81,10 +82,10 @@ export const aiAccessMethods = {
     return numberFormat(this.$store.shell?.uiLocale, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd || 0);
   },
 
-  // Job-Typ bzw. Chat-Art → Label; dieselben Keys wie die Admin-Auswertung.
+  // Job-Typ bzw. Chat-Art → Label; dieselbe Tabelle wie Job-Statistik und Admin-Auswertung.
   aiAccessUsageType(type) {
-    const key = `admin.usage.jobType.${type}`;
-    const label = window.__app.t(key);
+    const key = usageTypeLabelKey(type);
+    const label = key && window.__app.t(key);
     return label && label !== key ? label : type;
   },
 
