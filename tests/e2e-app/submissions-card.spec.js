@@ -69,8 +69,16 @@ test('schreibsprint: starten, beenden, Bilanz und Speicherung', async ({ page })
   await page.locator('.header-sprint-popover button.primary').click();
   await page.waitForFunction(() => !!window.Alpine.store('sprint').running);
 
+  // Start schliesst das Popover (header-sprint.js#start). Unter der falschen Uhr
+  // laeuft dessen Ausblend-Transition erst mit fastForward zu Ende — darum danach
+  // pruefen und ueber den Header-Knopf wieder oeffnen, statt in die Transition
+  // hineinzuklicken.
+  expect(await page.evaluate(() => window.Alpine.store('sprint').popoverOpen)).toBe(false);
+
   // Zwei Minuten spaeter beenden: Bilanz erscheint, Server hat den Sprint.
   await page.clock.fastForward('02:00');
+  await expect(page.locator('.header-sprint-popover')).toBeHidden();
+  await btn.click();
   await page.locator('.header-sprint-popover button.primary').click();
   await page.waitForFunction(() => !!window.Alpine.store('sprint').result);
   await expect(page.locator('.header-sprint-popover')).toContainText(/Ziel nicht erreicht|Goal not reached/);
