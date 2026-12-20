@@ -24,7 +24,7 @@ const { guardBook, sessionEmail } = require('../lib/acl');
 const { resolvePageBookId, resolveChapterBookId } = require('../lib/content-ownership');
 const { canonicalIdeeAnchor } = require('../lib/idee-anchor');
 const { recordUsageEvent } = require('../lib/usage-events');
-const { IDEE_STATUSES, IDEE_OPEN_STATUSES, isIdeeStatus, isIdeaLinkKind } = require('../lib/ideen-status');
+const { IDEE_STATUSES, IDEE_OPEN_STATUSES, IDEE_SOURCES_MAX, isIdeeStatus, isIdeaLinkKind, normalizeIdeeSource } = require('../lib/ideen-status');
 const { getBookIdeenStages, setBookIdeenStages } = require('../db/book-settings');
 const { setContext } = require('../lib/log-context');
 const ideenDb = require('../db/ideen');
@@ -32,7 +32,7 @@ const { rewrittenIdeenIds } = require('../lib/ideen-rewritten');
 const ideenCheck = require('../db/ideen-check');
 const searchIndex = require('../lib/search');
 const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
-const { parseRestoreFields } = require('../lib/restore-fields');
+const { parseRestoreFields, parseStamp } = require('../lib/restore-fields');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -203,6 +203,25 @@ router.get('/', (req, res) => {
   res.json(ideenDb.listIdeenForScope(kind, scopeId, userEmail));
 });
 
+// Herkunft aus dem POST-Body: `[{ kind, ref, createdAt? }]`, leer = von Hand.
+// Was nicht passt, fällt einzeln weg (Warnung im Log), die Idee wird trotzdem
+// angelegt — ein Client mit einer neueren Herkunfts-Art verliert sonst seine
+// Idee, beim Nachspielen aus einer Offline-Warteschlange sogar still.
+function _parseSources(body, restore) {
+  const raw = restore && Array.isArray(body?.restore?.sources)
+    ? body.restore.sources.slice(0, IDEE_SOURCES_MAX)
+    : (body?.source != null ? [body.source] : []);
+  const out = [];
+  for (const entry of raw) {
+    const { value, dropped } = normalizeIdeeSource(entry);
+    if (dropped) logger.warn(`[ideen] Herkunft ignoriert (${dropped}): ${JSON.stringify(entry).slice(0, 120)}`);
+    if (!value) continue;
+    const createdAt = restore ? parseStamp(entry.created_at) : null;
+    out.push({ ...value, createdAt });
+  }
+  return out;
+}
+
 // Idee anlegen: page_id ODER chapter_id ODER keins von beiden (Buch-Idee).
 router.post('/', jsonBody, async (req, res) => {
   const userEmail = sessionEmail(req);
@@ -226,6 +245,11 @@ router.post('/', jsonBody, async (req, res) => {
     }
     restore = { ...restore, sortOrder: so || 0 };
   }
+  // Herkunft (Chat bzw. Analyse-Befund, lib/ideen-status.js#IDEE_SOURCE_KINDS):
+  // optional, tolerant gelesen — eine unbekannte Art lässt nur die Herkunft
+  // fallen, nie die Idee. Neu angelegt: `source` (eine). Undo eines Löschens:
+  // `restore.sources` (alle, samt Zeitpunkt — auch die zusammengeführter Ideen).
+  const sources = _parseSources(req.body, restore);
   setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
 
@@ -242,10 +266,26 @@ router.post('/', jsonBody, async (req, res) => {
   // Nachgespielt aus der Offline-Warteschlange (lib/idempotency.js): derselbe
   // Schlüssel legt nicht doppelt an.
   if (await replayIdempotent(req, res, 'POST /ideen', userEmail)) return;
-  const id = ideenDb.createIdee({ bookId, pageId, chapterId, userEmail, content, restore });
+  // Denselben Befund hält dieselbe Person nur einmal fest: die vorhandene Idee
+  // zurück, markiert mit `duplicate`. Beim Undo eines Löschens gibt es die
+  // Zeile nicht mehr; steht inzwischen doch eine da, verliert die
+  // wiederhergestellte nur den Schlüssel, nicht die Herkunft.
+  if (!restore) {
+    const s = sources[0];
+    const existingId = s?.ref ? ideenDb.findIdeeBySource(bookId, userEmail, s.kind, s.ref) : null;
+    if (existingId) {
+      logger.info(`[ideen] create dedup id=${existingId} source=${s.kind}`);
+      return res.json({ ...ideenDb.getIdee(existingId), duplicate: true });
+    }
+  } else {
+    for (const s of sources) {
+      if (s.ref && ideenDb.findIdeeBySource(bookId, userEmail, s.kind, s.ref)) s.ref = null;
+    }
+  }
+  const id = ideenDb.createIdee({ bookId, pageId, chapterId, userEmail, content, restore, sources });
   const row = ideenDb.getIdee(id);
   searchIndex.upsertIdea(id);
-  logger.info(`[ideen] ${restore ? 'restore' : 'create'} id=${id} ${pageId ? 'page=' + pageId : chapterId ? 'chapter=' + chapterId : 'book=' + bookId}`);
+  logger.info(`[ideen] ${restore ? 'restore' : 'create'} id=${id} ${pageId ? 'page=' + pageId : chapterId ? 'chapter=' + chapterId : 'book=' + bookId}${sources.length ? ' source=' + sources.map(s => s.kind).join(',') : ''}`);
   rememberIdempotent(req, 'POST /ideen', userEmail, row);
   // Wiederherstellen ist kein neuer Inhalt.
   if (!restore) recordUsageEvent({ userEmail, event: 'content.created', bookId, meta: { kind: 'idea' } });

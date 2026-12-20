@@ -6,8 +6,9 @@
  * scrollt nativ mit, kein DOM-Overlay, kein JS-Reposition.
  *
  * Popover wird vom Controller ins Scroll-Layer eingehaengt (Scroll-Container
- * bei Notebook/Focus, body bei Bucheditor mit Window-Scroll). `position:
- * absolute`, Koordinaten relativ zum Host — scrollt nativ mit dem Anker.
+ * bei Notebook/Focus, body bei Bucheditor mit Window-Scroll, das Top-Layer-
+ * Element bei offenem Dialog/Vollbild). `position: absolute`, Koordinaten
+ * relativ zum Host — scrollt nativ mit dem Anker.
  *
  * Pro-Editor-Tweaks via [data-editor="focus"]/[data-editor="book"] auf dem
  * Popover. */
@@ -164,7 +165,8 @@
 }
 
 .lt-popover__replacement:hover,
-.lt-popover__replacement:focus-visible {
+.lt-popover__replacement:focus-visible,
+.lt-popover__replacement.is-active {
   background: var(--color-accent-bg);
   border-color: var(--color-accent);
   color: var(--color-accent-text);
@@ -204,7 +206,8 @@
 .lt-popover__ignore-all:hover,
 .lt-popover__dict:hover,
 .lt-popover__rule:hover,
-.lt-popover__info:hover {
+.lt-popover__info:hover,
+.lt-popover__footer .is-active {
   color: var(--color-text);
   text-decoration: underline;
 }
@@ -473,7 +476,8 @@ textarea[data-spellcheck="spelling"]:not(.card-title--input, .page-head__input) 
   opacity: var(--opacity-soft);
 }
 
-/* Form-Popover liegt im body, absolute via JS positioniert. */
+/* Form-Popover haengt am body bzw. im offenen Dialog/Vollbild (position.js),
+   absolute via JS positioniert. */
 .lt-popover--form {
   max-width: 320px;
   min-width: 220px;

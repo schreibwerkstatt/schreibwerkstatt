@@ -1,6 +1,7 @@
 'use strict';
 // Regex-Suche über Abschnittstexte in einem Worker mit Zeitdeckel — für
-// search_passages (tools-text.js) mit regex=true.
+// search_passages (tools-text.js) mit regex=true, dazu das Zählen aller Treffer
+// für die Verteilung am Trefferdeckel (hit-distribution.js).
 
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
@@ -40,4 +41,32 @@ function regexScan(source, texts, maxResults, signal) {
   });
 }
 
-module.exports = { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN };
+/** Zählt die Treffer je Text ohne Deckel → `{ counts: Map<t, n>, timeout? }`.
+ *  Bei Zeitüberschreitung fehlen die Texte ab dem hängenden. */
+function regexCount(source, texts, signal) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(path.join(__dirname, 'regex-worker.js'), {
+      workerData: { source, flags: 'gi', texts, count: true },
+    });
+    const counts = new Map();
+    let settled = false;
+    const finish = (fn, v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', onAbort);
+      worker.terminate();
+      fn(v);
+    };
+    const timer = setTimeout(() => finish(resolve, { timeout: true, counts }), REGEX_TIMEOUT_MS);
+    const onAbort = () => finish(reject, new DOMException('Aborted', 'AbortError'));
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+    worker.on('message', (msg) => {
+      if (Array.isArray(msg?.counts)) for (const [t, n] of msg.counts) counts.set(t, n);
+      if (msg?.done) finish(resolve, { counts });
+    });
+    worker.once('error', (e) => finish(reject, e));
+  });
+}
+
+module.exports = { regexScan, regexCount, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN };

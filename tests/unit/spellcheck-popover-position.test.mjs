@@ -65,3 +65,32 @@ test('Remount setzt eine alte Kappung zurueck', () => {
   placeVertical(el, anchor(100), 0, 800);
   assert.equal(el.style.maxHeight, '');
 });
+
+// Absolut positionierte Kinder messen ab der Innenkante (Padding-Box) des
+// Hosts, getBoundingClientRect liefert die Aussenkante. Der Notebook-Scroller
+// hat links 5px Rahmen: ohne clientLeft/clientTop sass der Popover um die
+// Rahmenbreite neben dem Wort.
+test('Scroll-Host mit Rahmen: Popover sitzt buendig unter dem Wort', async () => {
+  const { positionPopover } = await import('../../public/js/cards/editor-spellcheck/position.js');
+  const saved = { window: globalThis.window, document: globalThis.document };
+  globalThis.window = { innerHeight: 800, innerWidth: 1200 };
+  globalThis.document = { body: {} };
+  try {
+    const host = {
+      clientLeft: 5, clientTop: 2, clientWidth: 600, scrollLeft: 0, scrollTop: 40,
+      getBoundingClientRect: () => ({ left: 100, top: 50, right: 707, bottom: 600, width: 607, height: 550 }),
+    };
+    const el = {
+      style: { maxHeight: '', left: '', top: '' },
+      getBoundingClientRect: () => ({ width: 200, height: 100 }),
+    };
+    const a = { left: 300, top: 200, bottom: 220, right: 350 };
+    positionPopover(el, a, host);
+    // Viewport-Lage des Popovers = Host-Innenkante + style + -scroll.
+    assert.equal(100 + 5 + parseFloat(el.style.left) - host.scrollLeft, a.left);
+    assert.equal(50 + 2 + parseFloat(el.style.top) - host.scrollTop, a.bottom + 4);
+  } finally {
+    globalThis.window = saved.window;
+    globalThis.document = saved.document;
+  }
+});

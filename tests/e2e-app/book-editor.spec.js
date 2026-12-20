@@ -12,7 +12,7 @@
 //     nur `applySaveOutcome`.
 
 const { test, expect } = require('@playwright/test');
-const { card, openBookEditor, settleActivation } = require('./_helpers/book-editor');
+const { card, openBookEditor, settleActivation, typeInFirstBlock } = require('./_helpers/book-editor');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard');
 
 test.describe.configure({ mode: 'serial' });
@@ -210,9 +210,63 @@ test('Find/Replace läuft über den ganzen Stream', async ({ page }) => {
   await card(page).locator('.book-editor-find-input--replace').fill('DEEER');
   // .book-editor-find .find-btn--text: [0] = Ersetzen, [1] = Alle ersetzen (locale-frei).
   await card(page).locator('.book-editor-find .find-btn--text').nth(1).click();
+  // «Alle ersetzen» zeigt zuerst die Vorschau: jede Stelle, alle markiert.
+  const items = card(page).locator('.book-editor-replace-item');
+  const total = await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).findMatches.length);
+  await expect(items).toHaveCount(Math.min(total, 150));
+  expect((await state(page)).dirty, 'Vorschau schreibt nichts').toBe(0);
+  await card(page).locator('.book-editor-replace .selection-bar__actions .btn-compact').click();
   await expect.poll(async () => (await state(page)).dirty, { timeout: 5000 }).toBeGreaterThan(0);
   await expect(card(page).locator('.book-editor-page-body').first()).toContainText('DEEER');
+  await expect(card(page).locator('.book-editor-replace')).toBeHidden();
   guard.assertClean('Bucheditor: Find/Replace');
+});
+
+test('Vorschau: abgewählte Stelle bleibt stehen, Namensformen passen die Endung an', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openBookEditor(page);
+  const body = card(page).locator('.book-editor-page-body').first();
+  await typeInFirstBlock(page, ' Zora kam. Zoras Hand. Zorabel blieb. Zora ging.');
+
+  // Einstieg wie aus der Figurenkarte: Event mit vorbelegten Optionen.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('book-editor:find-replace', {
+    detail: { term: 'Zora', replace: 'Hans', caseSensitive: true, wholeWord: false, nameForms: true, preview: true },
+  })));
+  const items = card(page).locator('.book-editor-replace-item');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(1).locator('del')).toHaveText('Zoras');
+  await expect(items.nth(1).locator('ins')).toHaveText('Hans’');
+
+  // Letzte Stelle abwählen, dann ersetzen.
+  await items.nth(2).locator('.book-editor-replace-check').uncheck();
+  await card(page).locator('.book-editor-replace .selection-bar__actions .btn-compact').click();
+  await expect(body).toContainText('Hans kam. Hans’ Hand. Zorabel blieb. Zora ging.');
+  guard.assertClean('Bucheditor: Vorschau + Namensformen');
+});
+
+test('Vorschau: geändertes Ersetzen-Feld zieht die Liste nach, geschrieben wird, was sie zeigt', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await openBookEditor(page);
+  const body = card(page).locator('.book-editor-page-body').first();
+  await typeInFirstBlock(page, ' Quirin rief. Quirins Ruf.');
+
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('book-editor:find-replace', {
+    detail: { term: 'Quirin', replace: 'Lena', caseSensitive: true, wholeWord: false, nameForms: true, preview: true },
+  })));
+  const items = card(page).locator('.book-editor-replace-item');
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(1).locator('ins')).toHaveText('Lenas');
+
+  // Tippfehler im Ersatz korrigieren, während die Vorschau offen ist.
+  await card(page).locator('.book-editor-find-input--replace').fill('Lina');
+  await expect(items.nth(0).locator('ins')).toHaveText('Lina');
+  await expect(items.nth(1).locator('ins')).toHaveText('Linas');
+
+  // Enter im Ersetzen-Feld übernimmt die Vorschau (kein Einzel-Ersetzen daneben).
+  await card(page).locator('.book-editor-find-input--replace').press('Enter');
+  await expect(body).toContainText('Lina rief. Linas Ruf.');
+  await expect(card(page).locator('.book-editor-replace')).toBeHidden();
+  guard.assertClean('Bucheditor: Vorschau folgt dem Ersetzen-Feld');
 });
 
 test('Find: Ersetzen und Neuladen springen nicht an den Buchanfang', async ({ page }) => {

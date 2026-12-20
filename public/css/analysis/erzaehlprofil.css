@@ -339,6 +339,9 @@
   color: var(--color-muted);
 }
 
+/* «Als Pendenz festhalten» ans Zeilenende (components/idee-capture.css). */
+.erzaehlprofil-befund-capture { margin-left: auto; }
+
 .erzaehlprofil-befund-row {
   display: flex;
   align-items: center;

@@ -117,3 +117,12 @@ test('Plot-/Ideen-Chat: Textpassagen tragen kind, entity_id und Kapitelpfad', ()
     }
   }
 });
+
+test('Tagebuch: Phasen-Fragen lesen die Einträge um eine Häufung (get_pages), nur wenn angeboten', () => {
+  const diary = buildBookChatAgentSystemPrompt('Buch', null, null, null, 12, { tagebuch: true })[0].text;
+  assert.match(diary, /ein Treffer ist ein Satz, keine Phase → get_pages/);
+  const novel = buildBookChatAgentSystemPrompt('Buch', null, null, null, 12, {})[0].text;
+  assert.doesNotMatch(novel, /keine Phase/);
+  const noPages = buildBookChatAgentSystemPrompt('Buch', null, null, null, 12, { tagebuch: true, toolNames: ['search_passages'] })[0].text;
+  assert.doesNotMatch(noPages, /keine Phase/);
+});

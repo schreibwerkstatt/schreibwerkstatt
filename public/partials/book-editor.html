@@ -172,7 +172,7 @@
                  :contenteditable="activePageId === block.pageId"
                  :tabindex="activePageId === block.pageId ? null : 0"
                  :aria-label="activePageId === block.pageId ? (block.name || null) : $app.t('bookEditor.blockLabel', { name: block.name || '' })"
-                 :spellcheck="!$store.config.languagetoolEnabled"
+                 :spellcheck="$store.config.languagetoolEnabled ? 'false' : 'true'"
                  x-init="_mountBlockEl($el, block)"
                  x-effect="_maybeRehydrate($el, block)"
                  @mousedown="_onBlockMousedown(block, $event)"

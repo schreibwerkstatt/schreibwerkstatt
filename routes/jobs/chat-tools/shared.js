@@ -475,6 +475,7 @@ module.exports = {
   ambiguousNameError,
   assertScope,
   zeitraumFilter,
+  datedPages: _datedPages,
   MAX_RESULT_CHARS,
   MAX_CHARS_PER_PAGE,
   DEFAULT_CHARS_PER_PAGE,

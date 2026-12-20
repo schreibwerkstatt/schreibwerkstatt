@@ -7,7 +7,7 @@
 //   - `bookReviewHistory` (tree.js/loadPages schreibt, user-settings liest)
 //   - `loadBookReviewHistory` (history.js), `_closeOtherMainCards`, `t`
 
-import { renderReviewHtml, bookReviewAxesFor } from '../book/review.js';
+import { renderReviewHtml, bookReviewAxesFor, reviewIdeeCaptureMethods } from '../book/review.js';
 import { escHtml, noteTip } from '../utils.js';
 import { createCardJobFeature } from './job-feature-card.js';
 import { runRowAdapter } from '../run-history.js';
@@ -72,8 +72,9 @@ export function registerBookReviewCard() {
       this.bookReviewStatus = spinner ? `<span class="spinner"></span>${safe}` : safe;
     },
 
+    ...reviewIdeeCaptureMethods,
     _renderReviewHtml(r) {
-      return renderReviewHtml(r, bookReviewAxesFor(r), (k, p) => window.__app.t(k, p));
+      return renderReviewHtml(r, bookReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: true });
     },
 
     // Adapter für run-history-row.html (Buchbewertungs-Verlauf).

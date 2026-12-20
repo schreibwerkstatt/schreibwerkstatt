@@ -314,6 +314,9 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
     ...m.route('Aufbau, Reihenfolge, was steht vor/nach X, in welchem Teil/Unterkapitel (Gliederung in Lesereihenfolge)', ['list_chapters']),
     ...m.route('Überblick ohne Volltext: worum geht es in Kapitel X, wo im Buch geschieht Y, Handlung über viele Abschnitte', ['list_chapters'], ' mit inhalt=true (Inhaltsangabe je Abschnitt; für Details danach den Text lesen)'),
     ...(opts.tagebuch ? m.route('Tagebuch — die Abschnittsnamen sind Daten. Fragen zu einem Zeitraum («was war im März 2005?», «wann zuletzt Ferien?»)', ['list_chapters'], ' mit zeitraum (Inhaltsangaben und Rückblicke des Zeitraums); Suchen mit zeitraum eingrenzen') : []),
+    // Ein Treffer ist ein Satz, keine Phase: Dauer und Ausgang («eine Woche nüchtern,
+    // dann Rückfall») stehen in den Nachbareinträgen, nicht im Snippet.
+    ...(opts.tagebuch ? m.route('Tagebuch — Phasen über die Zeit («wann hörte ich auf mit X?», «wie lange hielt der Vorsatz?»): ein Treffer ist ein Satz, keine Phase', ['get_pages'], ' für die Einträge rund um eine Häufung, bevor du über Dauer oder Ausgang urteilst; am Trefferdeckel die Zeiträume aus der Verteilung mit zeitraum einzeln nachsuchen') : []),
     ...m.route('Figurenverteilung, erstes und letztes Auftreten', ['get_figure_mentions']),
     ...m.route('Konkrete Textstellen oder Zitate', ['search_passages', 'quote_passage']),
     ...m.route('Alle Stellen zu einem Gegenstand mit bekanntem Wortfeld (Telefon, Auto, Schule, Heirat)', ['search_passages'], ' mit regex und Alternativen'),

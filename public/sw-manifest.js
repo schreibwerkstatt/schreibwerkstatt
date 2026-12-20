@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "239783aafb66ce53";
+self.__SHELL_BUILD = "dcb8f52bacf76f29";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -103,6 +103,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/hover-reveal.css",
   "/css/components/icon-btn.css",
   "/css/components/icons.css",
+  "/css/components/idee-capture.css",
   "/css/components/job-queue.css",
   "/css/components/job-toast.css",
   "/css/components/manuscript-content.css",
@@ -136,6 +137,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/year-month-heatmap.css",
   "/css/editor/book/book-editor-head.css",
   "/css/editor/book/book-editor-render.css",
+  "/css/editor/book/book-editor-replace.css",
   "/css/editor/book/book-editor.css",
   "/css/editor/figur-lookup.css",
   "/css/editor/focus/focus-content.css",
@@ -365,6 +367,7 @@ self.__SHELL_MANIFEST = [
   "/js/book/heartbeat-tracker.js",
   "/js/book/heartbeat.js",
   "/js/book/history.js",
+  "/js/book/idee-capture.js",
   "/js/book/ideen-backlinks.js",
   "/js/book/ideen-board.js",
   "/js/book/ideen-board/actions.js",
@@ -381,6 +384,7 @@ self.__SHELL_MANIFEST = [
   "/js/book/ideen-check.js",
   "/js/book/ideen-links.js",
   "/js/book/ideen-methods-shared.js",
+  "/js/book/ideen-notify.js",
   "/js/book/ideen-shared.js",
   "/js/book/ideen.js",
   "/js/book/kapitel-review.js",
@@ -509,6 +513,7 @@ self.__SHELL_MANIFEST = [
   "/js/cards/book-editor/history.js",
   "/js/cards/book-editor/outline.js",
   "/js/cards/book-editor/remote.js",
+  "/js/cards/book-editor/replace-preview.js",
   "/js/cards/book-editor/save.js",
   "/js/cards/book-editor/structure.js",
   "/js/cards/book-guard.js",
@@ -545,8 +550,10 @@ self.__SHELL_MANIFEST = [
   "/js/cards/editor-spellcheck/extension-guard.js",
   "/js/cards/editor-spellcheck/form-controller.js",
   "/js/cards/editor-spellcheck/mapping.js",
+  "/js/cards/editor-spellcheck/popover-parts.js",
   "/js/cards/editor-spellcheck/popover.js",
   "/js/cards/editor-spellcheck/position.js",
+  "/js/cards/editor-spellcheck/requests.js",
   "/js/cards/editor-synonyme-card.js",
   "/js/cards/editor-synonyme/controller.js",
   "/js/cards/editor-toolbar-card.js",
@@ -1306,6 +1313,7 @@ self.__SHELL_MANIFEST = [
   "/partials/ideen-check-hint.html",
   "/partials/ideen-link-chips.html",
   "/partials/ideen-link-picker.html",
+  "/partials/ideen-source.html",
   "/partials/ideen.html",
   "/partials/job-toast.html",
   "/partials/kapitel-page-row.html",

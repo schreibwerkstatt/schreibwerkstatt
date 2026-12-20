@@ -114,9 +114,9 @@ module.exports = {
   Revision: obj({
     id: int(), page_id: int(), book_id: int(),
     chars: nul(int()), words: nul(int()), tok: nul(int()),
-    source: nul(str('focus | main | book | chat-apply | lektorat-apply | review | import | conflict | macapp | split | restore | offline. Unbekannter Wert → roh anzeigen.')),
+    source: nul(str('focus | main | book | chat-apply | lektorat-apply | review | import | conflict | macapp | split | restore | offline | merge. Unbekannter Wert → roh anzeigen.')),
     user_email: nul(str()), client: nul(str('Client-Label (Browser/OS bzw. nativer Client).')),
-    created_at: ts(), summary: nul(str('`baseline` = Stand vor dem ersten Save, `restored from #<id>`, `split → #<id>` / `split from #<id>`, `before split`.')),
+    created_at: ts(), summary: nul(str('`baseline` = Stand vor dem ersten Save, `restored from #<id>`, `split → #<id>` / `split from #<id>`, `before split`, `merge from #<id>`, `before merge`.')),
     pinned: int('0/1: angeheftet, von der Retention ausgenommen.'), label: nul(str('Name einer angehefteten Revision.')),
     body_html: str('Nur in der Detail-Antwort.'),
   }, ['id', 'page_id', 'created_at']),
@@ -197,6 +197,11 @@ module.exports = {
     target_id: int(),
     label: str('Name des Ziels zur Lesezeit; leer, wenn keiner.'),
   }, ['link_id', 'target_kind', 'target_id', 'label']),
+  IdeeSource: obj({
+    kind: str('Herkunft (lib/ideen-status.js#IDEE_SOURCE_KINDS): vorschlagender Chat (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`). Unbekannter Wert → Eintrag ignorieren.'),
+    ref: nul(str('Schlüssel des Befunds innerhalb seiner Herkunft (nur Dubletten-Sperre, nicht zur Anzeige).')),
+    created_at: ts('Wann diese Herkunft entstand (bei einer zusammengeführten Idee: wann der aufgegangene Teil angelegt wurde).'),
+  }, ['kind', 'ref', 'created_at']),
   Idee: obj({
     id: int(), book_id: int(),
     page_id: nul(int('Abschnitts-Anker; null bei Kapitel- oder Buch-Idee.')),
@@ -212,7 +217,9 @@ module.exports = {
     created_at: ts(), updated_at: ts(),
     check_hint: { ...nul(ref('IdeeCheckHint')), description: 'Hinweis des Auto-Erledigt-Checks; null, wenn keiner vorliegt. Fällt mit jedem Stufenwechsel weg.' },
     links: arr(ref('IdeeLink'), 'Verknüpfungen in Katalog-Reihenfolge; leer, wenn keine.'),
-  }, ['id', 'book_id', 'page_id', 'chapter_id', 'content', 'status', 'created_at', 'updated_at', 'check_hint', 'links']),
+    sources: arr(ref('IdeeSource'), 'Herkunft, älteste zuerst; leer = von Hand angelegt. Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden.'),
+    duplicate: bool('Nur in der Antwort von `POST /ideen`: dieselbe Herkunft (`source.kind` + `source.ref`) war schon festgehalten; geliefert wird die vorhandene Idee, nichts neu angelegt.'),
+  }, ['id', 'book_id', 'page_id', 'chapter_id', 'content', 'status', 'created_at', 'updated_at', 'check_hint', 'links', 'sources']),
   IdeenBoard: obj({
     statuses: arr(ref('IdeeStatus'), 'Alle Stufen in Spaltenfolge.'),
     stages: arr(ref('IdeeStatus'), 'Im Buch aktive Stufen (immer mit `offen` und `erledigt`). In eine inaktive Stufe lässt sich nicht wechseln; wer schon dort steht, bleibt sichtbar.'),
@@ -224,6 +231,10 @@ module.exports = {
     page_id: nul(int('Abschnitts-Anker. Höchstens einer von `page_id`/`chapter_id`; keiner = Buch-Idee.')),
     chapter_id: nul(int('Kapitel-Anker. Ein Kapitel mit genau einem Abschnitt wird zu diesem Abschnitt.')),
     content: str('Getrimmt 1–4000 Zeichen.', { maxLength: 4000 }),
+    source: obj({
+      kind: str('Herkunft, ein Wert aus lib/ideen-status.js#IDEE_SOURCE_KINDS. Unbekannter Wert → die Idee wird trotzdem angelegt, nur ohne Herkunft.'),
+      ref: nul(str('Schlüssel des Befunds, höchstens 200 Zeichen (länger → ohne Schlüssel gespeichert). Gesetzt: dieselbe Person legt denselben Befund im Buch nur einmal an.')),
+    }, ['kind'], { description: 'Optional. Fehlt = von Hand angelegt. Eine ungültige Herkunft verhindert nie das Anlegen.' }),
   }, ['book_id', 'content']),
   IdeeUpdateRequest: obj({
     content: str('Getrimmt 1–4000 Zeichen.', { maxLength: 4000 }),

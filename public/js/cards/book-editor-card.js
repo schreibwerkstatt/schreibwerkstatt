@@ -5,6 +5,7 @@
 // die Block-Interaktion; die Fachteile in cards/book-editor/:
 //   save.js    — Save-Queue, Konflikte, Status-Ableitung
 //   find.js    — Find/Replace über den ganzen Stream
+//   replace-preview.js — «Alle ersetzen» mit Vorschau, Einstieg von aussen
 //   outline.js — Inhaltsverzeichnis + IntersectionObserver
 //   history.js — Undo/Redo pro Seite (eigener Verlauf statt Browser-Stack)
 //   head.js    — Titel-Kopf je Beitrag (publizistische Bücher)
@@ -20,6 +21,7 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { attachFullscreenSync, toggleWrapFullscreen } from '../fullscreen.js';
 import { bookEditorCommentsMethods } from '../editor/book-editor-comments.js';
 import { bookEditorFindMethods, clearHighlights } from './book-editor/find.js';
+import { bookEditorReplacePreviewMethods, replacePreviewState } from './book-editor/replace-preview.js';
 import { bookEditorOutlineMethods, buildOutlineNodes } from './book-editor/outline.js';
 import { bookEditorSaveMethods } from './book-editor/save.js';
 import { bookEditorConflictMethods } from './book-editor/conflict.js';
@@ -67,6 +69,8 @@ const sessionState = () => ({
   findReplace: '',
   findMatches: [],
   findIndex: -1,
+  // Vorschau vor «Alle ersetzen» samt Auswahl und Listenfenster.
+  ...replacePreviewState(),
 
   // Outline (Inhaltsverzeichnis): aktuell sichtbarer Page-Block via
   // IntersectionObserver. collapsedChapters: Set<chapterId> für eingeklappte
@@ -124,6 +128,7 @@ export function registerBookEditorCard() {
     outlineOpen: true,
     findCaseSensitive: false,
     findWholeWord: false,
+    findNameForms: false,     // Ganzwort + Genitiv (Annas, Hans’), Ersetzen passt die Endung an
     // Native-Fullscreen-Status (gespiegelt vom fullscreenchange-Listener) — mehr
     // Platz für den Manuskript-Stream. Toggle in toggleBookEditorFullscreen.
     bookEditorFullscreen: false,
@@ -209,6 +214,22 @@ export function registerBookEditorCard() {
       // Karte sichtbar ist.
       window.addEventListener(EVT.BOOK_EDITOR_OPEN_FIND, () => {
         if (window.__app?.showBookEditorCard) this.openFind();
+      }, { signal: this._lifecycle.signal });
+
+      // Vorbelegtes Suchen/Ersetzen von aussen (Figurenkarte nach dem
+      // Umbenennen): öffnet die Vorschau, sobald der Stream steht.
+      window.addEventListener(EVT.BOOK_EDITOR_FIND_REPLACE, (e) => {
+        this.startFindReplace(e.detail || {});
+      }, { signal: this._lifecycle.signal });
+
+      // Seitenbaum vor dem Zusammenführen (tree-context-menu.js): trägt ein
+      // Block der beiden Abschnitte ungespeicherte Änderungen, nähme der
+      // Server-Merge die alte Fassung — der Block stünde danach als «anderswo
+      // gelöscht» bzw. im Konflikt. Auch bei ausgeblendeter Karte.
+      window.addEventListener(EVT.PAGES_UNSAVED_QUERY, (e) => {
+        const ids = new Set((e.detail?.ids || []).map(Number));
+        if (this.blocks.some(b => b.kind === 'page' && ids.has(Number(b.pageId)) && !b.deleted
+          && (b.dirty || b.saving || b.conflict || b.offline))) e.detail.held = true;
       }, { signal: this._lifecycle.signal });
 
       // Sprung aus der „Geteilte Links"-Karte (Buch-/Kapitel-Share): zur
@@ -364,6 +385,7 @@ export function registerBookEditorCard() {
       // Treffer zeigen auf die alten Block-Knoten — nach dem Neuaufbau neu
       // suchen und beim gemerkten Treffer weitermachen.
       this._captureFindResume();
+      this.closeReplacePreview();
       this.findMatches = [];
       this.findIndex = -1;
       this._findAnchor = null;
@@ -394,6 +416,7 @@ export function registerBookEditorCard() {
           this._initOutlineObserver();
           window.__app?._bindScrollFade?.(this.$root.querySelector('.book-editor-outline'));
           if (this.findOpen) this._resumeFind();
+          this._consumePendingReplacePreview();
           this._checkStructure();
         });
         // Verankerte Leser-Kommentare des Buchs laden + über den Stream auflösen.
@@ -410,6 +433,7 @@ export function registerBookEditorCard() {
     ...bookEditorSaveMethods,
     ...bookEditorConflictMethods,
     ...bookEditorFindMethods,
+    ...bookEditorReplacePreviewMethods,
     ...bookEditorOutlineMethods,
     ...bookEditorHistoryMethods,
     ...bookEditorHeadMethods,

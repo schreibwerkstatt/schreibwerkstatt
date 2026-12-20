@@ -8,7 +8,8 @@
 //
 // Absatz-Cache: der Text wird in Absatz-Segmente zerlegt
 // (lib/languagetool-chunk.js); nur Segmente ohne Cache-Eintrag gehen an LT,
-// gepackt zu Anfragen <= CHUNK_MAX, parallel mit Pool 4. Der Cache haelt
+// auf bis zu PARALLEL Anfragen verteilt (packTarget, <= CHUNK_MAX), parallel
+// mit Pool 4 — LT rechnet eine Anfrage auf einem Thread. Der Cache haelt
 // UNGEFILTERTE Treffer — Woerterbuch, Buchnamen und abgeschaltete Regeln des
 // Users filtert lib/languagetool-filter.js beim Ausliefern.
 //
@@ -17,6 +18,10 @@
 // oder trennt der Client die Verbindung, bricht der ganze Request ab — keine
 // Worker rufen danach noch LT auf.
 //
+// Jeder beantwortete Check schreibt eine INFO-Zeile `check …ms` mit Zeichen,
+// Segmenten, Cache-Treffern, Upstream-Anfragen und der laengsten LT-Antwort —
+// so ist die Latenz auch unter der Langsam-Schwelle des Request-Logs messbar.
+//
 // Daneben: GET/POST/DELETE /languagetool/rules — abgeschaltete Regeln des Users.
 
 const express = require('express');
@@ -24,7 +29,7 @@ const logger = require('../logger');
 const appSettings = require('../lib/app-settings');
 const { toIntId } = require('../lib/validate');
 const { getBookLocale } = require('../db/schema');
-const { splitSegments, packSegments, assignMatches, CHUNK_MAX } = require('../lib/languagetool-chunk');
+const { splitSegments, packSegments, packTarget, assignMatches, CHUNK_MAX } = require('../lib/languagetool-chunk');
 const { filterMatches, buildNameSet } = require('../lib/languagetool-filter');
 const ltCache = require('../db/languagetool-cache');
 const dict = require('../db/user-dictionary');
@@ -130,17 +135,23 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
   });
   let languageMeta = null;
   let chunkCount = 0;
+  let missChars = 0;
+  let upstreamMaxMs = 0;
 
   try {
     if (missing.length) {
-      const batches = packSegments(missing.map(i => segments[i]), CHUNK_MAX);
+      const missSegs = missing.map(i => segments[i]);
+      missChars = missSegs.reduce((n, sg) => n + sg.text.length, 0);
+      const batches = packSegments(missSegs, packTarget(missChars, PARALLEL));
       chunkCount = batches.length;
       const fresh = [];
       let cursor = 0;
       async function worker() {
         while (cursor < batches.length && !ctrl.signal.aborted) {
           const b = batches[cursor++];
+          const tCall = Date.now();
           const r = await _callLT(url, b.text, language, picky, preferredVariants, ctrl.signal);
+          upstreamMaxMs = Math.max(upstreamMaxMs, Date.now() - tCall);
           if (!languageMeta && r.language) languageMeta = r.language;
           for (const [localIdx, ms] of assignMatches(b, r.matches)) {
             const segIdx = missing[localIdx];
@@ -176,6 +187,10 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
     } catch (e) { log.warn(`filter failed: ${e.message}`); }
 
     if (clientGone) return;
+    log.info(`check ${Date.now() - t0}ms chars=${text.length} segmente=${segments.length} `
+      + `cached=${segments.length - missing.length} offen=${missing.length} offenChars=${missChars} `
+      + `anfragen=${chunkCount} ltMax=${upstreamMaxMs}ms treffer=${filtered.length}/${all.length} `
+      + `lang=${language}${picky ? ' picky' : ''}`);
     res.json({
       matches: filtered,
       language: languageMeta,

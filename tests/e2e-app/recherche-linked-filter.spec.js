@@ -31,8 +31,15 @@ test('recherche: vom Kapitel gefiltert, „Alle Einträge" hebt den Filter auf',
 
   // Ziel-Picker (zweite Combobox der Verknüpfungs-Gruppe) → „Alle Einträge".
   const picker = card.locator('.filter-bar [x-data^="entityPicker"]');
-  await picker.locator('.combobox-trigger, button').first().click();
-  await page.locator('.combobox-option', { hasText: 'Alle Einträge' }).first().click();
+  // Der Sprung scrollt die Seite weich zur Karte; ein Scroll schliesst eine
+  // offene Combobox (wie ein natives <select>). Fällt der Klick in den
+  // Scroll, öffnen, bis die Liste stehen bleibt.
+  const allOpt = page.locator('.combobox-option', { hasText: 'Alle Einträge' }).first();
+  await expect(async () => {
+    if (!(await allOpt.isVisible())) await picker.locator('.combobox-trigger, button').first().click();
+    await expect(allOpt).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10000 });
+  await allOpt.click();
 
   await expect(row(made.other)).toBeVisible();
   await expect(row(made.linked)).toBeVisible();

@@ -98,6 +98,13 @@ function _newOp(fields) {
 
 const _nowIso = () => new Date().toISOString();
 
+// Herkunft der vorgemerkten Idee, wie der Server sie anlegen wird: beim Undo
+// eines Löschens alle aus dem Snapshot, sonst die eine aus `source`.
+function _pendingSources(b, at) {
+  const list = Array.isArray(b.restore?.sources) ? b.restore.sources : (b.source ? [b.source] : []);
+  return list.filter(s => s?.kind).map(s => ({ kind: s.kind, ref: s.ref ?? null, created_at: s.created_at || at }));
+}
+
 // Antwortform wie POST /ideen, mit `pending: true`.
 function _syntheticRow(op) {
   const b = op.body;
@@ -106,7 +113,8 @@ function _syntheticRow(op) {
     id: op.tempId, book_id: b.book_id, page_id: b.page_id ?? null, page_name: null,
     chapter_id: b.chapter_id ?? null, chapter_name: null, content: b.content,
     status: r?.status || b.status || 'offen', status_at: r?.status_at ?? null, sort_order: r?.sort_order || 0,
-    created_at: r?.created_at || op.createdAt, updated_at: op.createdAt, links: [], pending: true,
+    created_at: r?.created_at || op.createdAt, updated_at: op.createdAt, links: [],
+    sources: _pendingSources(b, op.createdAt), pending: true,
   };
 }
 

@@ -56,7 +56,7 @@
   font-weight: var(--fw-bold);
   cursor: pointer;
 }
-.session-banner-btn:hover { background: var(--color-session-banner-btn-hover); }
+.session-banner-btn:hover { background: var(--color-err-btn-hover); }
 
 .session-banner--offline,
 .session-banner--rescue {

@@ -95,6 +95,7 @@
               <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"
                       :data-tip="$app.t('redundanz.dismissTip')"
                       @click="dismissRedundanzPair('page', pair)" x-text="$app.t('redundanz.dismiss')"></button>
+              <button type="button" x-idee-capture="redundanzIdeeSpec(pair)"></button>
               <span x-semantic-feedback="pair.feedback"></span>
             </div>
             <div class="redundanz-pair-sides">

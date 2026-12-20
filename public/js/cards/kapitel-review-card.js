@@ -6,7 +6,7 @@
 // laufenden Reviews.
 
 import { fetchJson, escHtml, renderStars, noteTip } from '../utils.js';
-import { renderReviewHtml, chapterReviewAxesFor } from '../book/review.js';
+import { renderReviewHtml, chapterReviewAxesFor, reviewIdeeCaptureMethods } from '../book/review.js';
 import { startPoll, runningJobStatus, isCancelledJob } from './job-helpers.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { contentRepo } from '../repo/content.js';
@@ -168,8 +168,9 @@ export function registerKapitelReviewCard() {
     renderStars(note) { return renderStars(note); },
     noteTip(note) { return noteTip(note); },
 
+    ...reviewIdeeCaptureMethods,
     _renderKapitelReviewHtml(r) {
-      return renderReviewHtml(r, chapterReviewAxesFor(r), (k, p) => window.__app.t(k, p));
+      return renderReviewHtml(r, chapterReviewAxesFor(r), (k, p) => window.__app.t(k, p), { capture: true });
     },
 
     startKapitelReviewPoll(jobId, chapterId) {

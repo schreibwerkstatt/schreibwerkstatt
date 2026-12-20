@@ -62,6 +62,29 @@
 
     ctl.attach();
 
+    // ?form=1: Formularfeld (Badge + Listen-Popover) in einem <dialog>, das der
+    // Test per showModal() oeffnet — wie die Zellenfelder des Tabellen-Dialogs.
+    if (params.get('form')) {
+      const { createFormFieldSpellcheck } = await import('/public/js/cards/editor-spellcheck/form-controller.js');
+      const dlg = document.createElement('dialog');
+      dlg.id = 'dlg';
+      const field = document.createElement('input');
+      field.id = 'field';
+      field.type = 'text';
+      field.setAttribute('data-spellcheck', 'spelling');
+      field.value = 'Ein Walld hier';
+      dlg.appendChild(field);
+      document.body.appendChild(dlg);
+      const formCtl = createFormFieldSpellcheck({
+        el: field,
+        getBookLocale: () => 'de-DE',
+        getBookId: () => 1,
+        isEnabled: () => true,
+        i18n: params.get('i18n') ? (key) => `T:${key}` : (key) => key,
+      });
+      window.__formCtl = formCtl;
+    }
+
     window.__spellcheckCtl = ctl;
     window.__applySpellcheckReplacement = applySpellcheckReplacement;
     // Save-Pfad-Stellvertreter: beide Editoren serialisieren via

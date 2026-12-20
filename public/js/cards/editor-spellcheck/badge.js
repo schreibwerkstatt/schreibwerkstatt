@@ -7,7 +7,7 @@
 const NS = 'http://www.w3.org/2000/svg';
 const XLINK = 'http://www.w3.org/1999/xlink';
 
-function makeIcon(name) {
+export function makeIcon(name) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'icon');
   const use = document.createElementNS(NS, 'use');
@@ -18,14 +18,56 @@ function makeIcon(name) {
 }
 
 // Zustand → Icon + i18n-Key des Tooltips. `matches` traegt zusaetzlich die Zahl.
+// `fallback`: Key, wenn der Host den eigentlichen nicht kennt (macOS-Bridge
+// liefert dann den rohen Key).
 const STATES = {
   extension: { icon: 'alert-triangle', key: 'spellcheck.extension_conflict.title' },
   error:     { icon: 'alert-triangle', key: 'spellcheck.status.error' },
+  too_large: { icon: 'alert-triangle', key: 'spellcheck.status.too_large', fallback: 'spellcheck.status.error' },
   loading:   { icon: 'loader',         key: 'spellcheck.status.active' },
   matches:   { icon: 'alert-triangle', key: 'spellcheck.status.matches' },
   clean:     { icon: 'check',          key: 'spellcheck.status.no_matches' },
   disabled:  { icon: 'x',              key: 'spellcheck.status.disabled' },
+  idle:      { icon: 'check',          key: null },
 };
+
+/**
+ * Inhalt + Beschriftung einer Plakette fuer `state` setzen — geteilt von der
+ * Editor-Plakette und dem Formularfeld-Badge (form-controller.js).
+ */
+export function renderBadge(el, state, { count = 0, i18n }) {
+  el.setAttribute('data-state', state);
+  const spec = STATES[state] || STATES.clean;
+  let title = '';
+  if (spec.key) {
+    title = i18n(spec.key);
+    if (title === spec.key && spec.fallback) title = i18n(spec.fallback);
+  }
+  let label = '';
+  if (state === 'matches') {
+    const n = Number(count || 0);
+    label = String(n);
+    title = title.replace('{n}', String(n));
+  }
+  if (title) {
+    el.setAttribute('data-tip', title);
+    el.setAttribute('aria-label', title);
+  } else {
+    el.removeAttribute('data-tip');
+    el.removeAttribute('aria-label');
+  }
+  el.replaceChildren();
+  const iconWrap = document.createElement('span');
+  iconWrap.className = 'lt-badge__icon';
+  iconWrap.appendChild(makeIcon(spec.icon));
+  el.appendChild(iconWrap);
+  if (label) {
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'lt-badge__label';
+    labelSpan.textContent = label;
+    el.appendChild(labelSpan);
+  }
+}
 
 /**
  * @param {object} deps
@@ -66,28 +108,7 @@ export function createBadge({ root, editorKind, i18n }) {
     update(state, opts = {}) {
       ensure();
       syncPosition();
-      el.setAttribute('data-state', state);
-      const spec = STATES[state] || STATES.clean;
-      let title = i18n(spec.key);
-      let label = '';
-      if (state === 'matches') {
-        const n = Number(opts.count || 0);
-        label = String(n);
-        title = title.replace('{n}', String(n));
-      }
-      el.setAttribute('data-tip', title);
-      el.setAttribute('aria-label', title);
-      el.replaceChildren();
-      const iconWrap = document.createElement('span');
-      iconWrap.className = 'lt-badge__icon';
-      iconWrap.appendChild(makeIcon(spec.icon));
-      el.appendChild(iconWrap);
-      if (label) {
-        const labelSpan = document.createElement('span');
-        labelSpan.className = 'lt-badge__label';
-        labelSpan.textContent = label;
-        el.appendChild(labelSpan);
-      }
+      renderBadge(el, state, { count: opts.count, i18n });
     },
 
     remove() {

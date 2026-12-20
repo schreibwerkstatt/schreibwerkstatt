@@ -115,6 +115,7 @@ import { registerModal } from '../modal.js';
 import { registerEntityRef } from '../entity-ref.js';
 import { registerUserChip } from '../user-chip.js';
 import { registerJobProgress } from '../job-progress.js';
+import { registerIdeeCapture } from '../book/idee-capture.js';
 import { registerSemanticFeedback } from '../semantic-feedback.js';
 import { registerSemanticLearningStatus } from '../semantic-learning-status.js';
 import { registerSkeleton } from '../skeleton.js';
@@ -274,6 +275,7 @@ export function registerAllCards() {
   registerEntityRef();
   registerUserChip();
   registerJobProgress();
+  registerIdeeCapture();
   registerSemanticFeedback();
   registerSemanticLearningStatus();
   registerSkeleton();

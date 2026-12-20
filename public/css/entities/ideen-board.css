@@ -439,6 +439,13 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
    kein Fehler. */
 .idee-board-age--stale { color: var(--color-warn-text); font-weight: var(--fw-semibold); }
 
+/* ── Herkunft (Chat bzw. Analyse-Befund, partials/ideen-source.html) ──────── */
+.idee-source {
+  margin-top: var(--space-2xs);
+  font-size: var(--font-size-micro);
+  color: var(--color-muted);
+}
+
 /* ── Listenansicht ───────────────────────────────────────────────────────── */
 .ideen-list-wrap { overflow-x: auto; }
 .ideen-list .ideen-list-check { width: 2rem; }

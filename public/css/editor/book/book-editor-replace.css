@@ -1,0 +1,56 @@
+/* Bucheditor — Vorschau vor «Alle ersetzen» in der Find-Leiste.
+   Markup: public/partials/book-editor-find.html (.book-editor-replace), Logik:
+   public/js/cards/book-editor/replace-preview.js. Breite gibt die Find-Leiste
+   vor (book-editor.css). Auswahl-Leiste und alt → neu
+   kommen aus ihren geteilten Optiken (components/selection-bar.css,
+   components/diff-marks.css); hier stehen nur Breite, Liste und Zeilen. */
+
+@layer components {
+  .book-editor-replace {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-xs);
+  }
+  .book-editor-replace-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: min(50vh, 28rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .book-editor-replace-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    padding: var(--space-2xs) 0;
+  }
+  .book-editor-replace-item + .book-editor-replace-item {
+    border-top: 1px solid var(--color-border);
+  }
+  .book-editor-replace-check { margin-top: var(--space-2xs); }
+  .book-editor-replace-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  /* Abschnittsname = Knopf (springt zur Stelle); Link-Optik über `.text-link`,
+     hier nur der Knopf-Reset auf Fliesstext. */
+  .book-editor-replace-page {
+    align-self: flex-start;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: var(--font-size-xs);
+    color: var(--color-muted);
+    text-align: left;
+  }
+  .book-editor-replace-context {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+  }
+}

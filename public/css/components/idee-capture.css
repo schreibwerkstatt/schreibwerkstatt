@@ -1,0 +1,15 @@
+@layer components {
+/* «Als Pendenz festhalten» (book/idee-capture.js): ein Ghost-Icon-Knopf an
+   jedem festhaltbaren Analyse-Befund — Kapitel-/Buchbewertung, Kontinuität,
+   Redundanz, Erzählprofil. Optik nur hier; die Karten liefern höchstens die
+   Position im eigenen Zeilenlayout. */
+
+/* Festgehalten (diese Sitzung): Haken-Farbe statt Glühbirnen-Grau. */
+.idee-capture-btn--done { color: var(--color-ok-text); }
+
+/* Bewertungs-Listen (book/review.js, per x-html): bei Schwächen am Zeilenende
+   im Fluss, bei Empfehlungen als dritte Spalte der Kopfzeile. */
+.bullet-list li > .idee-capture-btn { margin-left: var(--space-xs); vertical-align: middle; }
+.rec-item:has(> .idee-capture-btn) { grid-template-columns: auto 1fr auto; }
+.rec-item > .idee-capture-btn { grid-column: 3; grid-row: 1; align-self: center; }
+}

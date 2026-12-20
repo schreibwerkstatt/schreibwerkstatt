@@ -2,6 +2,23 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 13 · editorApi 1
+
+Abschnitts-Revisionen, nur additiv:
+
+- **`GET /content/pages/{id}/revisions`:** `source` kann neu `merge` sein: Die Web-App hat den folgenden Abschnitt in diesen aufgehen lassen («Mit nächstem Abschnitt zusammenführen» im Kapitelbaum). `summary` ist dann `merge from #<id>` (der aufgegangene Abschnitt, jetzt im Papierkorb); davor steht eine Revision mit `summary` `before merge`, sofern sich der Stand von der jüngsten Revision unterscheidet (sonst ist diese der Stand davor). Die Route dafür (`POST /content/pages/{id}/merge-next`) ist kein Vertrag.
+
+**Clients dürfen:** `merge` beschriften (Web-App: «Zusammengeführt»); unbekannte Werte weiter roh anzeigen.
+
+## api 12 · editorApi 1
+
+Ideen, nur additiv:
+
+- **`Idee` trägt `sources`** (Liste von `IdeeSource { kind, ref, created_at }`, älteste zuerst): woher die Idee stammt — ein Chat-Vorschlag (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder ein festgehaltener Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`). Leer = von Hand angelegt, so stehen auch alle bestehenden Ideen da. Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden (deren Herkunft zieht mit). `ref` ist nur die Dubletten-Sperre und nicht zur Anzeige gedacht.
+- **`POST /ideen` liest `source: { kind, ref? }`** (optional). Mit `ref` legt dieselbe Person denselben Befund im Buch nur einmal an — auch wenn er inzwischen in einer zusammengeführten Idee steckt: die Antwort ist dann `200` mit der vorhandenen Idee und `duplicate: true`. Eine ungültige Herkunft verhindert nie das Anlegen: unbekanntes `kind` → Idee ohne Herkunft, `ref` über 200 Zeichen → ohne Schlüssel.
+
+**Clients dürfen:** die Herkunft im eigenen Board beschriften (`ideen.source.<kind>`, unbekannte Werte überspringen). Eine von Hand angelegte Idee schickt kein `source` — so bleibt alles wie bisher.
+
 ## api 11 · editorApi 1
 
 Abschnitts-Revisionen, nur additiv:

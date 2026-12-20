@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { splitSegments, packSegments, assignMatches, CHUNK_MAX } = require('../../lib/languagetool-chunk.js');
+const { splitSegments, packSegments, assignMatches, packTarget, CHUNK_MAX, PACK_MIN } = require('../../lib/languagetool-chunk.js');
 
 test('splitSegments: leer -> []', () => {
   assert.deepEqual(splitSegments(''), []);
@@ -69,4 +69,24 @@ test('assignMatches: Segment ohne Treffer bekommt leeres Array (cachebar)', () =
   const batch = packSegments([{ text: 'eins' }, { text: 'zwei' }])[0];
   const out = assignMatches(batch, []);
   assert.deepEqual([...out.entries()], [[0, []], [1, []]]);
+});
+
+test('packTarget: kleine Aenderung bleibt eine Anfrage', () => {
+  assert.equal(packTarget(300, 4), PACK_MIN);
+  const segs = splitSegments('Ein Absatz.\n\nNoch einer.');
+  assert.equal(packSegments(segs, packTarget(30, 4)).length, 1);
+});
+
+test('packTarget: grosse Seite verteilt sich auf die Worker statt eine Anfrage', () => {
+  // 30 Absaetze à ~1000 Zeichen = ~30K: frueher eine 50K-Anfrage, jetzt ~4.
+  const para = 'Wort '.repeat(200).trim();
+  const text = Array.from({ length: 30 }, () => para).join('\n\n');
+  const segs = splitSegments(text);
+  const total = segs.reduce((n, s) => n + s.text.length, 0);
+  const batches = packSegments(segs, packTarget(total, 4));
+  assert.ok(batches.length >= 4 && batches.length <= 5, `batches=${batches.length}`);
+});
+
+test('packTarget: nie ueber CHUNK_MAX', () => {
+  assert.equal(packTarget(1_000_000, 4), CHUNK_MAX);
 });

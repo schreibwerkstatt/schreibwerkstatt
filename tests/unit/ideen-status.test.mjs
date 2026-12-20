@@ -112,3 +112,50 @@ test('SQL-Fragment: openStatusSql setzt das Alias vor die Spalte', () => {
   assert.equal(server.openStatusSql('i'), "i.status IN ('offen','in_arbeit')");
   assert.equal(server.openStatusSql(), "status IN ('offen','in_arbeit')");
 });
+
+test('Herkunft: Server-SSoT, Frontend-Spiegel und i18n-Labels stimmen überein', async () => {
+  assert.deepEqual(shared.IDEE_SOURCE_KINDS, server.IDEE_SOURCE_KINDS);
+  for (const kind of server.IDEE_SOURCE_KINDS) {
+    for (const l of ['de', 'en']) assert.ok(locales[l][`ideen.source.${kind}`], `${l}: ideen.source.${kind} fehlt`);
+  }
+  assert.ok(server.isIdeeSourceKind('continuity'));
+  assert.equal(server.isIdeeSourceKind('quatsch'), false);
+  // Die Spalte hat bewusst keinen CHECK: die Prüfung steht im Server, ein
+  // neuer Key braucht so keine Migration (Tabellen-Neuaufbau).
+  const { SQUASHED_SCHEMA } = require(path.join(ROOT, 'db', 'squashed-schema.js'));
+  const table = /CREATE TABLE idea_sources \(([^;]*?)\n\s*\)/.exec(SQUASHED_SCHEMA);
+  assert.ok(table, 'Tabelle idea_sources fehlt');
+  assert.equal(/CHECK/.test(table[1]), false, 'idea_sources.kind trägt wieder einen CHECK');
+});
+
+test('Herkunft: normalizeIdeeSource lässt nur die Herkunft fallen, nie die Idee', () => {
+  const n = server.normalizeIdeeSource;
+  assert.deepEqual(n(null), { value: null, dropped: null });
+  assert.deepEqual(n({ kind: 'continuity', ref: ' issue:7 ' }), { value: { kind: 'continuity', ref: 'issue:7' }, dropped: null });
+  assert.deepEqual(n({ kind: 'continuity' }), { value: { kind: 'continuity', ref: null }, dropped: null });
+  assert.deepEqual(n({ kind: 'quatsch', ref: 'x' }), { value: null, dropped: 'kind' });
+  assert.deepEqual(n('continuity'), { value: null, dropped: 'kind' });
+  assert.deepEqual(n({ kind: 'continuity', ref: 'x'.repeat(server.IDEE_SOURCE_REF_MAX + 1) }),
+    { value: { kind: 'continuity', ref: null }, dropped: 'ref' });
+  assert.deepEqual(n({ kind: 'continuity', ref: { x: 1 } }), { value: { kind: 'continuity', ref: null }, dropped: 'ref' });
+});
+
+test('Herkunft: Anzeige nennt jede bekannte Art einmal, älteste zuerst', () => {
+  const k = shared.ideeSourceKinds;
+  assert.deepEqual(k({}), []);
+  assert.deepEqual(k({ sources: [] }), []);
+  assert.deepEqual(k({ sources: [{ kind: 'chat_book' }, { kind: 'continuity' }, { kind: 'chat_book' }, { kind: 'kommt_noch' }] }),
+    ['chat_book', 'continuity']);
+});
+
+// Ideen-Karte (neben dem Editor): die Plakette steht nur, wo sie mehr sagt als
+// der Abschnitt der Liste. Oben (offen) unterscheidet nur «In Arbeit», unten
+// (abgeschlossen) nur «Verworfen» — `offen` und `erledigt` sagt die Liste selbst.
+test('Ideen-Karte: Plakette nur bei in_arbeit und verworfen', async () => {
+  const { ideeStatusBadgeShown } = await import(path.join(ROOT, 'public', 'js', 'book', 'ideen-shared.js'));
+  assert.equal(ideeStatusBadgeShown({ status: 'offen' }), false);
+  assert.equal(ideeStatusBadgeShown({ status: 'erledigt' }), false);
+  assert.equal(ideeStatusBadgeShown({ status: 'in_arbeit' }), true);
+  assert.equal(ideeStatusBadgeShown({ status: 'verworfen' }), true);
+  assert.equal(ideeStatusBadgeShown({ status: 'kaputt' }), false, 'unbekannt zaehlt als offen');
+});

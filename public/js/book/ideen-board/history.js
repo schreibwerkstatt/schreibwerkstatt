@@ -205,11 +205,18 @@ export const ideenBoardHistory = {
     const body = { book_id: bookId, content: row.content };
     if (row.page_id != null) body.page_id = row.page_id;
     else if (row.chapter_id != null) body.chapter_id = row.chapter_id;
+    // Herkunft samt Befund-Schlüssel und Zeitpunkt kommt mit zurück — alle
+    // Einträge, auch die zusammengeführter Ideen.
+    const sources = (Array.isArray(row.sources) ? row.sources : [])
+      .map(x => ({ kind: x.kind, ref: x.ref ?? null, created_at: x.created_at ?? null }));
     if (row.created_at) {
       body.restore = {
         created_at: row.created_at, status: ideeStatus(row),
         status_at: row.status_at || null, sort_order: row.sort_order || 0,
+        ...(sources.length ? { sources } : {}),
       };
+    } else if (sources.length) {
+      body.source = { kind: sources[0].kind, ref: sources[0].ref };
     }
     let created = await createIdee(body);
     this.ideen = [created, ...this.ideen];

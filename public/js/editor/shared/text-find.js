@@ -102,7 +102,15 @@ function textRuns(root) {
 // Liefert `[{ startNode, startOffset, endNode, endOffset }]` — leeres Array
 // bei leerem Term oder fehlendem Root. Treffer bleiben innerhalb eines Absatzes
 // (siehe textRuns).
-export function collectMatches(root, term, { caseSensitive = false, wholeWord = false } = {}) {
+//
+// `nameForms` (nur Bucheditor, Ersetzen beim Umbenennen einer Figur): Ganzwort
+// plus Genitiv-/Possessivendung («Annas», «Anna’s», «Hans’»). Der Treffer deckt
+// die Endung mit ab und trägt sie als `suffix` — das Ersetzen bildet daraus die
+// Form des neuen Namens (nameFormReplacement). Dieselbe Endung wie der
+// Erwähnungs-Index auf dem Server (lib/figure-name-patterns.js#NAME_AFTER).
+// `withContext`: jeder Treffer trägt `before`/`text`/`after` aus seinem Absatz
+// (für die Vorschau vor dem Ersetzen).
+export function collectMatches(root, term, { caseSensitive = false, wholeWord = false, nameForms = false, withContext = false } = {}) {
   if (!root || !term) return [];
   const { nodes, starts, full } = textRuns(root);
   const hay = caseSensitive ? full : full.toLowerCase();
@@ -113,15 +121,67 @@ export function collectMatches(root, term, { caseSensitive = false, wholeWord = 
   while (from <= hay.length - needle.length) {
     const idx = hay.indexOf(needle, from);
     if (idx === -1) break;
-    if (wholeWord) {
-      const before = idx > 0 ? hay[idx - 1] : '';
-      const after = hay[idx + needle.length] || '';
-      if (isFindWordChar(before) || isFindWordChar(after)) { from = idx + 1; continue; }
+    let len = needle.length;
+    let suffix = '';
+    if (nameForms) {
+      const end = idx + needle.length;
+      suffix = full.slice(end).match(NAME_SUFFIX_RE)?.[0] || '';
+      // Endung nur, wenn das Wort danach endet; sonst die nackte Form prüfen.
+      if (suffix && isFindWordChar(full[end + suffix.length] || '')) suffix = '';
+      // Apostroph allein ist nur hinter s/ß/x/z ein Genitiv («Hans’»); sonst
+      // schliesst er ein Zitat («‘Komm, Anna’») und gehört nicht zum Namen.
+      if (APOSTROPHE_RE.test(suffix) && !/[sßxz]$/i.test(full.slice(idx, end))) suffix = '';
+      len = needle.length + suffix.length;
     }
-    matches.push(mapOffset(nodes, starts, idx, needle.length));
-    from = idx + Math.max(1, needle.length);
+    if (wholeWord || nameForms) {
+      const before = idx > 0 ? hay[idx - 1] : '';
+      const after = hay[idx + len] || '';
+      // Mit Namensformen begrenzt ein gerades Hochkomma das Wort wie ein
+      // Anführungszeichen ('Anna'); als Endung hat es die Suffix-Regel schon.
+      const bound = (ch) => isFindWordChar(ch) && !(nameForms && ch === "'");
+      if (bound(before) || bound(after)) { from = idx + 1; continue; }
+    }
+    const m = mapOffset(nodes, starts, idx, len);
+    if (nameForms) m.suffix = suffix;
+    if (withContext) Object.assign(m, contextAt(full, idx, len));
+    matches.push(m);
+    from = idx + Math.max(1, len);
   }
   return matches;
+}
+
+// Genitiv-/Possessivendung hinter einem Namen: s, 's/’s, ' bzw. ’ allein.
+const NAME_SUFFIX_RE = /^(?:s|['’]s?)/;
+const APOSTROPHE_RE = /^['’]$/;
+
+// Umfeld eines Treffers im Gesamttext: bis zur Absatzgrenze (`\n`), höchstens
+// CONTEXT_CHARS je Seite, an einer Wortgrenze gekappt.
+const CONTEXT_CHARS = 60;
+function contextAt(full, idx, len) {
+  const paraStart = full.lastIndexOf('\n', idx - 1) + 1;
+  let paraEnd = full.indexOf('\n', idx + len);
+  if (paraEnd === -1) paraEnd = full.length;
+  let a = Math.max(paraStart, idx - CONTEXT_CHARS);
+  let b = Math.min(paraEnd, idx + len + CONTEXT_CHARS);
+  if (a > paraStart) { const sp = full.indexOf(' ', a); if (sp !== -1 && sp < idx) a = sp + 1; }
+  if (b < paraEnd) { const sp = full.lastIndexOf(' ', b); if (sp > idx + len) b = sp; }
+  return {
+    before: (a > paraStart ? '…' : '') + full.slice(a, idx),
+    text: full.slice(idx, idx + len),
+    after: full.slice(idx + len, b) + (b < paraEnd ? '…' : ''),
+  };
+}
+
+// Ersatz für einen Namensform-Treffer: neuer Name in der Form des alten.
+// Possessiv mit 's bleibt 's («Anna's» → «Lena's»). Der deutsche Genitiv folgt
+// dem NEUEN Namen: auf s/ß/x/z endend mit Apostroph («Hans’»), sonst mit s
+// («Lenas») — egal, wie der alte Name ihn bildete. Der Apostroph des Originals
+// bleibt (gerade oder typografisch), ohne Vorbild typografisch.
+export function nameFormReplacement(suffix, replacement) {
+  if (!suffix) return replacement;
+  if (/^['’]s$/.test(suffix)) return replacement + suffix;
+  if (/[sßxz]$/i.test(replacement)) return replacement + (/^['’]$/.test(suffix) ? suffix : '’');
+  return replacement + 's';
 }
 
 // Range aus einem Match. Wirft, wenn sich das DOM zwischenzeitlich geändert
@@ -141,7 +201,9 @@ export function matchStillValid(m, term, caseSensitive) {
   if (!m?.startNode?.isConnected || !m?.endNode?.isConnected) return false;
   try {
     const text = rangeOf(m).toString();
-    return caseSensitive ? text === term : text.toLowerCase() === String(term).toLowerCase();
+    // Namensform-Treffer decken die Endung mit ab (collectMatches#nameForms).
+    const want = String(term) + (m.suffix || '');
+    return caseSensitive ? text === want : text.toLowerCase() === want.toLowerCase();
   } catch {
     return false;
   }

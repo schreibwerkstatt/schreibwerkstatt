@@ -6,7 +6,7 @@ import {
 } from './research-chat-render.js';
 import { researchProposalMethods } from './research-chat-proposals.js';
 import { researchChangeMethods } from './research-chat-changes.js';
-import { chatIdeeProposalMethods } from './chat-idee-proposals.js';
+import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
 import { takePendingResearchAsk } from './research-chat-ask.js';
 
 // Für rechercheCard: Zusatz-State der Vorschläge + die Frage-Brücke (Buch-Chat →
@@ -78,7 +78,7 @@ export const researchChatMethods = {
 
   ...researchProposalMethods,
   ...researchChangeMethods,
-  ...chatIdeeProposalMethods,
+  ...makeChatIdeeProposalMethods('research'),
 
   ...makeChatMethods({
     untitledKey: 'recherche.chat.untitled',

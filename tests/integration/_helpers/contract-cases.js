@@ -124,6 +124,15 @@ const CASES = [
       if (res.headers.get('idempotent-replayed') !== 'true') throw new Error('Header Idempotent-Replayed fehlt');
       if (b.id !== st.ideeId) throw new Error(`Replay legte neu an: ${b.id} statt ${st.ideeId}`);
     } },
+  { name: 'idee-create-source', op: 'POST /ideen', method: 'POST', path: '/ideen', status: 200,
+    body: () => ({ book_id: C.BOOK, chapter_id: C.CH_PART, content: 'Zeitangabe prüfen.', source: { kind: 'continuity', ref: 'issue:1' } }),
+    after: (b, st) => { st.ideeSourceId = b.id; if (b.sources?.[0]?.kind !== 'continuity' || b.duplicate) throw new Error('Herkunft fehlt'); } },
+  { name: 'idee-create-source-duplicate', op: 'POST /ideen', method: 'POST', path: '/ideen', status: 200,
+    body: () => ({ book_id: C.BOOK, chapter_id: C.CH_PART, content: 'Zeitangabe prüfen.', source: { kind: 'continuity', ref: 'issue:1' } }),
+    after: (b, st) => { if (b.id !== st.ideeSourceId || b.duplicate !== true) throw new Error('Dublette neu angelegt'); } },
+  { name: 'idee-create-source-invalid', op: 'POST /ideen', method: 'POST', path: '/ideen', status: 200,
+    body: () => ({ book_id: C.BOOK, content: 'x', source: { kind: 'quatsch' } }),
+    after: (b) => { if (!b.id || b.sources?.length !== 0) throw new Error('Unbekannte Herkunft: Idee fehlt oder trägt Herkunft'); } },
   { name: 'idee-content-too-long', op: 'POST /ideen', method: 'POST', path: '/ideen', status: 400,
     body: () => ({ book_id: C.BOOK, content: 'x'.repeat(4001) }) },
   { name: 'idee-update', op: 'PATCH /ideen/{id}', method: 'PATCH', path: (st) => `/ideen/${st.ideeId}`, status: 200,

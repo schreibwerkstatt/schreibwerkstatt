@@ -31,7 +31,7 @@ const ps = await import('../../public/js/chat/proposal-status.js');
 const ideenMod = await import('../../public/js/chat/ideen-chat-proposals.js');
 const { ideenChatMethods } = await import('../../public/js/chat/ideen-chat.js');
 const { plotChatMethods } = await import('../../public/js/chat/plot-chat.js');
-const { chatIdeeProposalMethods } = await import('../../public/js/chat/chat-idee-proposals.js');
+const { makeChatIdeeProposalMethods } = await import('../../public/js/chat/chat-idee-proposals.js');
 const { bookChatMethods } = await import('../../public/js/chat/book-chat.js');
 
 const realFetch = globalThis.fetch;
@@ -141,7 +141,7 @@ test('captureChatIdee: Idee angelegt, Status-PATCH scheitert → Status-Hinweis'
     if (b.action === 'claim') return { body: { proposal: { type: 'idee_create', claimed_at: 'C' } } };
     return { status: 500, body: { error_code: 'INTERNAL' } };
   });
-  const card = { ...chatIdeeProposalMethods, chatMessages: [msg] };
+  const card = { ...makeChatIdeeProposalMethods('page'), chatMessages: [msg] };
   await card.captureChatIdee(msg, 0);
   const p = msg.context_info.proposals[0];
   assert.equal(p._written, true);

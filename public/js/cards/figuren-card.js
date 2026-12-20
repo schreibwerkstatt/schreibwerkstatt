@@ -158,6 +158,8 @@ export function registerFigurenCard() {
     figurEditError: '',
     ...entityMergePickerState(),
     figurPflegeMessage: '',
+    // Nach dem Umbenennen: [{ old, new }] für «Auch im Text ersetzen».
+    figurRenameOffers: [],
     // Sammel-Löschen der verwaisten Figuren läuft (sperrt den Knopf).
     figurStaleDeleting: false,
     // Aktionsmenü je Figurenzeile (action-menu.js); Ziel = fig_id.

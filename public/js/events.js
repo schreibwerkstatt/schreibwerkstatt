@@ -155,6 +155,11 @@ export const EVT = {
 
   // ── Bucheditor / Kommentar-Rail ──────────────────────────────────────────
   BOOK_EDITOR_OPEN_FIND: 'book-editor:open-find',     // kein detail
+  BOOK_EDITOR_FIND_REPLACE: 'book-editor:find-replace', // detail: { term, replace, caseSensitive?, wholeWord?, nameForms?, preview? }
+  // Synchrone Abfrage: hält ein Editor ungespeicherte Stände an diesen
+  // Abschnitten? Empfänger setzen `detail.held = true` (Bucheditor auch
+  // ausgeblendet). Fragt der Seitenbaum vor dem Zusammenführen.
+  PAGES_UNSAVED_QUERY: 'pages:unsaved-query',   // detail: { ids: number[], held: boolean }
   BOOK_EDITOR_GOTO_COMMENT: 'book-editor:goto-comment', // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen
   COMMENTS_RAIL_GOTO: 'comments-rail:goto',     // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen
   COMMENTS_RAIL_TOGGLE: 'comments-rail:toggle', // kein detail

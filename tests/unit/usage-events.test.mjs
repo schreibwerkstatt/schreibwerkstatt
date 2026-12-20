@@ -288,7 +288,7 @@ test('jeder trackChatProposal-Aufruf nennt eine Chat-Art aus dem Katalog', () =>
     ...calls(['public/js'], /\bmakeProposalApplyMethods\(\{[^]*?\bchat:\s*'(\w+)'/g),
   ];
   assert.deepEqual(found.filter(c => !kinds.includes(c.name)), []);
-  // Alle fuenf Chats sind instrumentiert (Abschnitts- und Buch-Chat ueber _chatKind / Wirt).
+  // Alle fuenf Chats sind instrumentiert (Abschnitts- und Buch-Chat ueber makeChatIdeeProposalMethods('<art>') / Wirt).
   for (const k of ['research', 'plot', 'ideen', 'page']) {
     assert.ok(found.some(c => c.name === k), `Chat ${k} ohne Vorschlags-Event`);
   }

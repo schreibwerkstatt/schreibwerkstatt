@@ -30,6 +30,11 @@ export function setupSpellcheckDispatch(app) {
 
   let current = null;        // { kind, root, ctl }
   let bookBlockObserver = null;  // MutationObserver fuer Bucheditor (Block-Wechsel) — lebt unabhaengig vom Controller
+  // «Ignorieren» gilt fuer die Sitzung: jeder Edit-Modus-Eintritt und jeder
+  // Blockwechsel im Bucheditor baut einen neuen Controller, die Liste lebt
+  // darum hier und geht an alle Controller (Editoren + Formularfelder). Die
+  // Schluessel tragen Regel, Wort und Satz — sie gelten ueber Abschnitte hinweg.
+  const sessionIgnored = new Set();
 
   function _locale() { return 'auto'; }
   function _bookId() {
@@ -111,6 +116,7 @@ export function setupSpellcheckDispatch(app) {
       isEnabled: _isEnabled,
       getDebounceMs: _debounceMs,
       i18n: (k) => (typeof app.t === 'function' ? app.t(k) : k),
+      ignored: sessionIgnored,
     });
     ctl.attach();
     current = { kind, root, ctl };
@@ -182,6 +188,7 @@ export function setupSpellcheckDispatch(app) {
       getBookId: _bookId,
       isEnabled: _isEnabled,
       i18n: (k) => (typeof app.t === 'function' ? app.t(k) : k),
+      ignored: sessionIgnored,
     });
     formCtls.set(el, ctl);
     formCtlSet.add(ctl);

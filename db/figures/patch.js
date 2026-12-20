@@ -12,9 +12,17 @@
 // aus dem bisherigen Stand gesichert, falls sie fehlen: solange die Figur
 // ungepflegt war, IST ihr Katalogwert der Analysewert — nach dem Umschalten misst
 // der Cross-Run-Abgleich gegen genau diesen Wert, nicht gegen die Korrektur.
+//
+// Umbenennen (Name oder Kurzname) haengt den alten Wert als Alias an
+// (figure_aliases, db/figures/aliases.js): der Text sagt bis zum Nachziehen noch
+// «Anna». Der Erwaehnungs-Scan zaehlt den Alias weiter, und der Cross-Run-Abgleich
+// der naechsten Komplettanalyse ordnet «Anna» im Text dieser Figur zu. Kein Alias,
+// wenn eine andere Figur des Buchs so heisst — der Name gehoert dann ihr.
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
+const { normName } = require('../../lib/name-normalize');
+const { addFigureAliases } = require('./aliases');
 require('../migrations');
 
 // Feld → Maximallaenge. Bewusst nur Stammdaten des Steckbriefs (Teilmenge von
@@ -84,8 +92,27 @@ function patchFigure(bookId, userEmail, figId, fields) {
         manually_edited = 1,
         updated_at = ${NOW_ISO_SQL}
       WHERE id = @id`).run({ ...Object.fromEntries(changed.map(k => [k, fields[k]])), id: prev.id });
-    return { id: prev.id, changed, nameChanged: changed.includes('name') || changed.includes('kurzname') };
+    const oldNames = ['name', 'kurzname'].filter(k => changed.includes(k)).map(k => prev[k]);
+    const aliasesAdded = oldNames.length ? _aliasOldNames(prev, oldNames) : [];
+    return {
+      id: prev.id, changed, aliasesAdded,
+      nameChanged: changed.includes('name') || changed.includes('kurzname'),
+    };
   })();
+}
+
+/** Alte Namen der Figur `prev` als Alias anhaengen — ausser eine andere Figur
+ *  desselben Buchs/Users traegt den Namen als Name oder Kurzname. Laeuft in der
+ *  Transaktion von patchFigure, NACH dem Update (addFigureAliases uebergeht Namen,
+ *  die der neuen Name/Kurzname schon sind). */
+function _aliasOldNames(prev, oldNames) {
+  const taken = new Set();
+  const others = db.prepare(
+    'SELECT name, kurzname FROM figures WHERE book_id = ? AND user_email IS ? AND id != ?'
+  ).all(prev.book_id, prev.user_email ?? null, prev.id);
+  for (const o of others) for (const n of [o.name, o.kurzname]) if (n) taken.add(normName(n));
+  const free = oldNames.filter(n => n && !taken.has(normName(n)));
+  return free.length ? addFigureAliases(prev.id, prev.book_id, free) : [];
 }
 
 /** Bulk-Cleanup (Danger-Zone, DELETE /figures/:book_id/stale): alle STALE Figuren

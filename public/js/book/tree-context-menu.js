@@ -4,9 +4,11 @@ import { localIsoDate } from '../utils.js';
 import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
 import { tFetchError } from '../i18n.js';
 import { isChapterItem, findChapterItem } from './tree/chapter-items.js';
+import { isTempId } from '../repo/structure-queue.js';
+import { clearDraft } from '../editor/draft-storage.js';
 // Pagetree-Rechtsklick-Menü. Aktionen pro Node-Typ:
 //   page    → Öffnen, Editieren (Notebook), Teilen, Exportieren, Neues Kapitel,
-//             Löschen (danger)
+//             Mit nächstem Abschnitt zusammenführen, Löschen (danger)
 //   chapter → Öffnen (Header-Activate = Toggle + ggf. Kapitel-Review), Kapitel
 //             lektorieren, Kapitel bewerten, Teilen, Exportieren, Neues Kapitel, Neue Seite,
 //             Neues Unterkapitel (bis Tiefe 3), Aus-/Einschliessen
@@ -282,6 +284,95 @@ export const treeContextMenuMethods = {
       return;
     }
     await this.deletePageById(page.id, { name: page.name });
+  },
+
+  // Direkt folgender Abschnitt derselben Geschwisterliste (gleiches Kapitel
+  // bzw. beide ohne Kapitel), sonst null. `nav.pages` steht in Lesereihenfolge,
+  // die eigenen Abschnitte eines Kapitels darin am Stueck (tree/build.js) —
+  // der Nachbar in der Liste mit gleichem `chapter_id` ist also der Geschwister.
+  // Der Server prueft dieselbe Nachbarschaft am Baum noch einmal
+  // (MERGE_NOT_ADJACENT). Noch nicht ausgelieferte Offline-Abschnitte zaehlen nicht.
+  _pagetreeCtxNextPage(target = this.actionMenuTarget) {
+    if (!target || target.kind !== 'page' || target.single) return null;
+    const pages = this.$store.nav.pages || [];
+    const i = pages.findIndex(p => String(p.id) === String(target.id));
+    const a = pages[i];
+    const b = i >= 0 ? pages[i + 1] : null;
+    if (!a || !b || (a.chapter_id ?? null) !== (b.chapter_id ?? null)) return null;
+    if (isTempId(a.id) || isTempId(b.id)) return null;
+    return b;
+  },
+
+  // Folgeabschnitt in diesen aufgehen lassen (Modell: lib/content-store/backends/
+  // localdb-merge-anchors.js).
+  // Laeuft auf A oder B gerade eine Bearbeitung, erst beenden lassen — sonst
+  // schriebe der naechste Autosave den alten Text von A zurueck bzw. liefe auf
+  // einen geloeschten Abschnitt.
+  async pagetreeCtxMergeNext() {
+    const target = this.actionMenuTarget;
+    if (!target || target.kind !== 'page' || !this.canEdit()) return;
+    const a = this._findTreePage(target.id);
+    const b = this._pagetreeCtxNextPage(target);
+    if (!a || !b) return;
+    const open = this.currentPage && [a.id, b.id].includes(this.currentPage.id);
+    const query = { ids: [a.id, b.id], held: false };
+    window.dispatchEvent(new CustomEvent(EVT.PAGES_UNSAVED_QUERY, { detail: query }));
+    if ((open && (this.editMode || this.editDirty || this.focusActive)) || query.held) {
+      this.setStatus(this.t('pagetreeCtx.mergeEditing'), false, 6000);
+      return;
+    }
+    const ok = await this.appConfirm({
+      message: this.t('pagetreeCtx.mergeConfirm', { a: a.name, b: b.name }),
+      confirmLabel: this.t('pagetreeCtx.mergeConfirmLabel'),
+      cancelLabel: this.t('common.cancel'),
+    });
+    if (!ok) return;
+    const bookId = this.$store.nav.selectedBookId;
+    let out;
+    try {
+      out = await contentRepo.mergePageWithNext(a.id, {
+        next_page_id: b.id,
+        expected_updated_at: a.updated_at || null,
+        next_expected_updated_at: b.updated_at || null,
+      }, { bookId });
+    } catch (e) {
+      const code = e?.code || e?.body?.error_code;
+      const key = {
+        PAGE_CONFLICT: 'pagetreeCtx.mergeConflict',
+        MERGE_NOT_ADJACENT: 'pagetreeCtx.mergeNotAdjacent',
+        MERGE_BLOG_LINKED: 'pagetreeCtx.mergeBlogLinked',
+        PAGE_LOCKED: 'pagetreeCtx.mergeLocked',
+      }[code];
+      this.setStatus(key ? this.t(key) : this.t('pagetreeCtx.mergeFailed', { detail: tFetchError(e) }), false, 8000);
+      return;
+    }
+    try { clearDraft(b.id); } catch {}
+    // page_stats schreibt nur das Frontend nach einem Save (tree/stats.js); B's
+    // Zeile fiel per CASCADE, A traegt noch seinen alten Umfang. Vorher A auf
+    // A + B setzen: das Zusammenfuehren ist fuer den Schreibsprint netto null.
+    if (out?.page) {
+      const prevA = this.tokEsts?.[a.id];
+      const prevB = this.tokEsts?.[b.id];
+      const next = { ...this.tokEsts };
+      delete next[b.id];
+      if (prevA && prevB) {
+        next[a.id] = {
+          tok: (prevA.tok || 0) + (prevB.tok || 0),
+          words: (prevA.words || 0) + (prevB.words || 0),
+          chars: (prevA.chars || 0) + (prevB.chars || 0),
+        };
+      } else {
+        delete next[a.id];
+      }
+      this.tokEsts = next;
+      this._syncPageStatsAfterSave?.(out.page, out.page.html || '');
+    }
+    if (this.currentPage?.id === b.id) this.resetPage();
+    await this.loadPages?.({ fresh: true });
+    const merged = this._findTreePage(a.id);
+    if (open && merged) await this.selectPage(merged);
+    window.dispatchEvent(new CustomEvent(EVT.XREFS_CHANGED, { detail: { bookId: bookId ?? null } }));
+    this.setStatus(this.t('pagetreeCtx.mergeDone', { name: a.name }), false, 5000);
   },
 
   // Kapitel loeschen: am Kapitelkopf nur ein LEERES (wie im Buchorganizer,

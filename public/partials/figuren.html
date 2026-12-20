@@ -117,6 +117,11 @@
   <!-- Figurenliste (Reiter «Liste») -->
   <div x-show="$store.catalog.figuren.length > 0 && figurenGraphModus === 'liste'" class="figur-list-section">
     <p class="card-form-saved" x-show="figurPflegeMessage" x-cloak x-text="figurPflegeMessage"></p>
+    <template x-for="o in figurRenameOffers" :key="o.old">
+      <button type="button" class="btn-compact figur-rename-offer" x-show="$app.canEdit()" @click="replaceRenameInText(o)"
+              :data-tip="$app.t('figuren.edit.replaceInTextTip')"
+              x-text="$app.t('figuren.edit.replaceInText', { old: o.old, new: o.new })"></button>
+    </template>
     <p class="card-form-saved" x-show="mergePickMessage" x-cloak x-text="mergePickMessage"></p>
     <!-- @include figuren-relcheck -->
 

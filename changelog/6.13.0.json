@@ -1,0 +1,71 @@
+{
+  "version": "6.13.0",
+  "date": "2026-12-20",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Kapitelbaum, Rechtsklick auf einen Abschnitt: «Mit nächstem Abschnitt zusammenführen» hängt den folgenden Abschnitt an. Ideen, Chats, Recherche-Verknüpfungen und Share-Links ziehen mit, der alte Abschnitt bleibt wiederherstellbar.",
+      "en": "Chapter tree, right-click a section: “Merge with next section” appends the following section. Ideas, chats, research links and share links move along, and the old section stays restorable."
+    },
+    {
+      "kind": "neu",
+      "de": "Kapitel-Übersicht, Buchbewertung, Kontinuität, Redundanz-Radar und Erzählprofil: mit «Als Pendenz festhalten» landet ein Befund per Klick als Idee im Ideen-Board.",
+      "en": "Chapter overview, book review, continuity, redundancy radar and narrative profile: “Keep as to-do” turns a finding into an idea on the ideas board with one click."
+    },
+    {
+      "kind": "neu",
+      "de": "Ideen-Board: jede Idee zeigt, woher sie stammt – etwa «Aus dem Buch-Chat» oder «Aus der Kontinuitätsprüfung». Derselbe Befund wird nicht zweimal als Pendenz angelegt.",
+      "en": "Ideas board: each idea shows where it came from, such as “From the book chat” or “From the continuity check”. The same finding is never added twice as a to-do."
+    },
+    {
+      "kind": "neu",
+      "de": "Bucheditor, Suchen und Ersetzen: «Alle ersetzen» zeigt zuerst eine Vorschau jeder Stelle im Buch mit Satzumfeld. Einzelne Stellen kannst du abwählen, bevor ersetzt wird.",
+      "en": "Book editor, find and replace: “Replace all” first shows a preview of every spot in the book with its sentence. You can untick single spots before anything is replaced."
+    },
+    {
+      "kind": "neu",
+      "de": "Figuren-Karte: benennst du eine Figur um, bietet die Karte «Auch im Text ersetzen» an. Der Bucheditor öffnet dann die Vorschau und passt Formen wie «Annas» oder «Hans’» an den neuen Namen an.",
+      "en": "Characters card: when you rename a character, the card offers “Also replace in text”. The book editor then opens the preview and adapts forms like “Anna's” to the new name."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren: nach dem Umbenennen zählen Stellen mit dem alten Namen weiter zur Figur, bis der Text angepasst ist. Auch «Annas» oder «Anna’s» gelten jetzt als Erwähnung.",
+      "en": "Characters: after a rename, passages with the old name still count for the character until the text is updated. Forms like “Anna's” now count as a mention too."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Rechtschreibprüfung: ein zweiter Klick ins markierte Wort setzt nur den Cursor, und Tippen schliesst die Vorschläge. Mit Alt+Enter öffnest du einen Befund per Tastatur.",
+      "en": "Spell check: a second click into a marked word only places the cursor, and typing closes the suggestions. Press Alt+Enter to open a finding from the keyboard."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Rechtschreibprüfung: lange Abschnitte sind schneller geprüft. Ist ein Abschnitt zu lang, sagt dir die Plakette das, statt ständig neu zu prüfen.",
+      "en": "Spell check: long sections are checked faster. If a section is too long, the badge tells you so instead of checking again and again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: findet eine Suche in einem Tagebuch sehr viele Treffer, sieht der Chat, in welchen Jahren oder Monaten sie liegen, und schliesst nicht mehr aus einem Ausschnitt aufs ganze Buch.",
+      "en": "Book chat: when a search in a diary finds very many hits, the chat sees which years or months they fall in and no longer judges the whole book from a slice."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Inhaltsangaben im Tagebuch: die Zusammenfassungen sprechen durchgehend von «der schreibenden Person», statt zwischen «Schreiberin» und «Schreiber» zu wechseln.",
+      "en": "Summaries in diaries: summaries now consistently say “the writer” instead of switching between female and male forms."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Hilfe: ein neuer Eintrag «Markierungen im Text» erklärt, was Wellen, Unterstreichungen und Farben in den Editoren bedeuten.",
+      "en": "Help: a new entry “Marks in the text” explains what waves, underlines and colours in the editors mean."
+    },
+    {
+      "kind": "behoben",
+      "de": "Rechtschreibprüfung: bei laufender Prüfung trugen Wörter manchmal zwei Linien, weil auch der Browser markierte. Ignorierte Wörter bleiben jetzt auch beim Wechsel zwischen Absätzen im Bucheditor ignoriert.",
+      "en": "Spell check: words sometimes showed two lines because the browser marked them as well. Ignored words now stay ignored when you move between paragraphs in the book editor."
+    },
+    {
+      "kind": "behoben",
+      "de": "Rechtschreibprüfung: in Dialogen und im Vollbild des Bucheditors lagen die Vorschläge hinter dem Fenster und liessen sich nicht anklicken.",
+      "en": "Spell check: in dialogs and in book editor full screen, the suggestions sat behind the window and could not be clicked."
+    }
+  ]
+}

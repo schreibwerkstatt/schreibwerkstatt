@@ -144,7 +144,7 @@
     <!-- Aktuelle Bewertung = jüngster Verlaufseintrag (bleibt nach Reload
          stehen). `kapitelReviewOut` ist nur der Rückfall, wenn der Verlauf
          nach einem Lauf nicht lud. -->
-    <div x-show="kapitelReviewOut" x-html="kapitelReviewOut"></div>
+    <div x-show="kapitelReviewOut" x-html="kapitelReviewOut" @click="captureReviewIdee($event, 'chapter_review', $app.kapitelReviewChapterId)"></div>
     <template x-if="!kapitelReviewOut && kapitelReviewLatest()">
       <div>
         <div class="kapitel-review-latest-meta">
@@ -157,7 +157,7 @@
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
           </button>
         </div>
-        <div x-html="_renderKapitelReviewHtml(kapitelReviewLatest().review_json)"></div>
+        <div x-html="_renderKapitelReviewHtml(kapitelReviewLatest().review_json)" @click="captureReviewIdee($event, 'chapter_review', $app.kapitelReviewChapterId)"></div>
       </div>
     </template>
 
@@ -171,7 +171,7 @@
           <div>
             <!-- @include run-history-row -->
             <div x-show="selectedKapitelReviewId === r.id" class="history-detail">
-              <div x-html="r.review_json ? _renderKapitelReviewHtml(r.review_json) : ''"></div>
+              <div x-html="r.review_json ? _renderKapitelReviewHtml(r.review_json) : ''" @click="captureReviewIdee($event, 'chapter_review', $app.kapitelReviewChapterId)"></div>
             </div>
           </div>
         </template>

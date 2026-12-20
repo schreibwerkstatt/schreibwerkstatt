@@ -13,7 +13,7 @@
 //     Präambel der User-Nachricht; beides hängt am Text, nicht am Kapitel, und
 //     gehört deshalb nicht in den Kapitel-Präfix.
 
-const { escapeRegex, FIGURE_TOKEN_BLOCKLIST } = require('../../../lib/figure-name-patterns');
+const { escapeRegex, FIGURE_TOKEN_BLOCKLIST, NAME_BEFORE, NAME_AFTER } = require('../../../lib/figure-name-patterns');
 
 function _weitere(raw) {
   let arr = raw;
@@ -47,8 +47,8 @@ function mentionedFigureIds(text, figs) {
   if (!text) return ids;
   for (const f of figs || []) {
     for (const p of chatNamePatterns(f)) {
-      // Wortgrenzen umlaut-sicher, wie der Erwähnungs-Index.
-      if (new RegExp(`(?<![A-Za-zÄÖÜäöüß])${escapeRegex(p)}(?![A-Za-zÄÖÜäöüß])`, 'i').test(text)) { ids.add(f.id); break; }
+      // Dieselbe Klammerung wie der Erwähnungs-Index (Genitiv zählt mit).
+      if (new RegExp(`${NAME_BEFORE}${escapeRegex(p)}${NAME_AFTER}`, 'i').test(text)) { ids.add(f.id); break; }
     }
   }
   return ids;

@@ -14,7 +14,7 @@
 import { fetchJson, autosizeTextarea, mountAutosizeTextarea } from '../utils.js';
 import { createIdee, patchIdee, overlayPendingIdeen } from '../repo/ideen-queue.js';
 import { ideenSharedMethods } from './ideen-methods-shared.js';
-import { IDEE_STATUSES, ideeStatus, isOpenIdee, normalizeIdeeStages, compareIdeeManual, IDEE_MAX_LEN, ideenPlace } from './ideen-shared.js';
+import { IDEE_STATUSES, ideeStatus, isOpenIdee, ideeStatusBadgeShown, normalizeIdeeStages, compareIdeeManual, IDEE_MAX_LEN, ideenPlace } from './ideen-shared.js';
 import { isTempId as isTempPageId, resolveTempId } from '../repo/structure-queue.js';
 import { loadToken, isSelectedBook } from '../cards/book-guard.js';
 
@@ -288,6 +288,7 @@ export const ideenMethods = {
   // weiter den echten Status, auch wenn dessen Stufe abgeschaltet ist.
   statuses() { return this.stages || IDEE_STATUSES; },
   isOpenIdee(idee) { return isOpenIdee(idee); },
+  ideeStatusBadgeShown(idee) { return ideeStatusBadgeShown(idee); },
 
   // ── Move ─────────────────────────────────────────────────────────────────
   // Popover am Trigger (Picker-Popover: public/js/picker-popover.js).

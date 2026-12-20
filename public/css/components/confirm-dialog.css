@@ -79,7 +79,7 @@
   color: var(--color-surface);
   border-color: var(--color-err-text);
 }
-.confirm-dialog-btn--danger:hover { background: var(--color-session-banner-btn-hover); }
+.confirm-dialog-btn--danger:hover:not(:disabled) { background: var(--color-err-btn-hover); }
 
 /* ── Tastenkürzel-Overlay (natives <dialog>) ──────────────────────────── */
 .shortcuts-panel {

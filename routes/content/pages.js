@@ -372,6 +372,67 @@ function register(router) {
     }
   });
 
+  // POST /content/pages/:page_id/merge-next — den direkt folgenden Abschnitt
+  // (gleiche Geschwisterliste im Baum) in diesen aufgehen lassen (Kapitelbaum).
+  // Body: { next_page_id, expected_updated_at?, next_expected_updated_at?,
+  // device_id? }. B landet im Papierkorb, was an B haengt, zieht auf A
+  // (lib/content-store/backends/localdb-merge-anchors.js). Schranken wie beim
+  // Teilen, fuer BEIDE Seiten: editor-Rolle, fremder Page-Lock → 423,
+  // Stempel-Abweichung → 409 PAGE_CONFLICT. Folgt B nicht mehr direkt →
+  // 409 MERGE_NOT_ADJACENT; B mit Blog-Beitrag verknuepft → 409 MERGE_BLOG_LINKED.
+  router.post('/pages/:page_id/merge-next', jsonBody, async (req, res) => {
+    const pageId = toIntId(req.params.page_id);
+    if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+    const b = req.body || {};
+    const nextId = toIntId(b.next_page_id);
+    if (!nextId || nextId === pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+    if (_guardPage(req, res, pageId, 'editor') == null) return;
+    if (_guardPage(req, res, nextId, 'editor') == null) return;
+    const email = sessionEmail(req);
+    for (const id of [pageId, nextId]) {
+      const blocking = bookAccess.getBlockingLockFor(id, email);
+      if (blocking) return res.status(423).json({
+        error_code: 'PAGE_LOCKED',
+        page_id: id,
+        locked_by_email: blocking.locked_by_email,
+        expires_at: blocking.expires_at,
+      });
+    }
+    // Wie beim Teilen: das Geraet erst registrieren — pages.last_editor_device_id
+    // ist ein FK auf app_users_devices, ein unbekanntes Geraet liesse den Merge
+    // sonst mit 500 scheitern.
+    let deviceId = null;
+    if (_validDeviceId(b.device_id)) {
+      try { appUsersDevices.upsertDevice(b.device_id, email, req.get('user-agent') || '', _deviceTokenLabel(req)); deviceId = b.device_id; }
+      catch { /* nicht-fatal: Seite traegt dann kein Geraet */ }
+    }
+    try {
+      const out = await contentStore.mergePageWithNext(pageId, {
+        nextPageId: nextId,
+        expectedUpdatedAt: b.expected_updated_at || null,
+        nextExpectedUpdatedAt: b.next_expected_updated_at || null,
+        deviceId,
+      }, req);
+      res.json(out);
+    } catch (e) {
+      if (e.code === 'PAGE_CONFLICT') {
+        return res.status(409).json({
+          error_code: 'PAGE_CONFLICT',
+          page_id: e.pageId ?? null,
+          server_updated_at: e.serverUpdatedAt || null,
+          server_editor_email: e.serverEditorEmail || null,
+          server_is_self: !!email && e.serverEditorEmail === email,
+        });
+      }
+      if (e.code === 'MERGE_NOT_ADJACENT' || e.code === 'MERGE_BLOG_LINKED') {
+        return res.status(409).json({ error_code: e.code });
+      }
+      if (e.code === 'NOT_FOUND') return res.status(404).json({ error_code: 'PAGE_NOT_FOUND' });
+      if (_sendSanitizeFailed(res, e)) return;
+      _fail(res, e, 'POST /content/pages/:id/merge-next');
+    }
+  });
+
   // DELETE /content/pages/:page_id — Seite hart löschen; Inhalt geht in den
   // Papierkorb (content/trash.js). minRole editor.
   router.delete('/pages/:page_id', async (req, res) => {

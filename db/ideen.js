@@ -75,7 +75,7 @@ function _shapeHint(row) {
 
 // ── Verknuepfungen ──────────────────────────────────────────────────────────
 
-// Links einer Ideen-Menge nachladen, ein Pass je Ziel-Art (Muster
+// Links (und Herkunft, attachSources) einer Ideen-Menge nachladen, ein Pass je Ziel-Art (Muster
 // db/research-items.js#attachRelations). Label kommt per JOIN zur Lesezeit —
 // keine Snapshot-Spalte, ein umbenanntes Motiv heisst sofort ueberall neu.
 function attachLinks(rows) {
@@ -100,7 +100,35 @@ function attachLinks(rows) {
     }
   }
   for (const row of rows) row.links = byIdea.get(row.id) || [];
+  attachSources(rows, ids, ph);
   return rows;
+}
+
+// ── Herkunft ────────────────────────────────────────────────────────────────
+
+// Herkunft je Idee (`idea_sources`, lib/ideen-status.js#IDEE_SOURCE_KINDS) als
+// `sources: [{ kind, ref, created_at }]`, älteste zuerst; leer = von Hand.
+// Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden.
+function attachSources(rows, ids = rows.map(r => r.id), ph = ids.map(() => '?').join(',')) {
+  if (!rows.length) return rows;
+  const byIdea = new Map();
+  const srcRows = db.prepare(`
+    SELECT idea_id, kind, ref, created_at FROM idea_sources
+     WHERE idea_id IN (${ph}) ORDER BY created_at, id
+  `).all(...ids);
+  for (const r of srcRows) {
+    if (!byIdea.has(r.idea_id)) byIdea.set(r.idea_id, []);
+    byIdea.get(r.idea_id).push({ kind: r.kind, ref: r.ref, created_at: r.created_at });
+  }
+  for (const row of rows) row.sources = byIdea.get(row.id) || [];
+  return rows;
+}
+
+function _insertSources(ideaId, sources) {
+  if (!sources?.length) return;
+  const ins = db.prepare(`INSERT INTO idea_sources (idea_id, kind, ref, created_at)
+                          VALUES (?, ?, ?, COALESCE(?, ${NOW_ISO_SQL}))`);
+  for (const s of sources) ins.run(ideaId, s.kind, s.ref || null, s.createdAt || null);
 }
 
 /** Ausgabeform einer Idee (Namen per JOIN, Links angehaengt). */
@@ -293,24 +321,47 @@ function listBoardIdeen(bookId, userEmail) {
 
 // ── Schreibpfade ────────────────────────────────────────────────────────────
 
-function createIdee({ bookId, pageId, chapterId, userEmail, content, restore = null }) {
+/**
+ * Idee anlegen. `sources`: Herkunft als `[{ kind, ref?, createdAt? }]`, schon
+ * geprüft (lib/ideen-status.js#normalizeIdeeSource); leer = von Hand.
+ * Zeile und Herkunft in einer Transaktion.
+ */
+const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, content, restore = null, sources = [] }) => {
+  let id;
   if (restore) {
     // Undo eines Löschens (lib/restore-fields.js): Anlege-/Status-Zeitpunkt und
     // Rang aus dem Snapshot, sonst käme die Idee als «heute angelegt» zurück.
-    const res = db.prepare(`
+    id = db.prepare(`
       INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
                          status, status_at, sort_order, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
     `).run(bookId, pageId || null, chapterId || null, userEmail, content,
-      restore.status || 'offen', restore.statusAt, restore.sortOrder || 0, restore.createdAt);
-    return res.lastInsertRowid;
+      restore.status || 'offen', restore.statusAt, restore.sortOrder || 0, restore.createdAt).lastInsertRowid;
+  } else {
+    id = db.prepare(`
+      INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
+                         status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'offen', ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
+    `).run(bookId, pageId || null, chapterId || null, userEmail, content).lastInsertRowid;
   }
-  const res = db.prepare(`
-    INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
-                       status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'offen', ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
-  `).run(bookId, pageId || null, chapterId || null, userEmail, content);
-  return res.lastInsertRowid;
+  _insertSources(id, sources);
+  return id;
+});
+
+/**
+ * Schon festgehaltene Idee desselben Befunds (Dubletten-Sperre je Person, Buch
+ * und Herkunft): ID oder null. Nur mit `ref` — ohne Schlüssel gibt es nichts
+ * zu vergleichen. Findet auch einen Befund, der per Zusammenführen in eine
+ * andere Idee gewandert ist.
+ */
+function findIdeeBySource(bookId, userEmail, kind, ref) {
+  if (!kind || !ref) return null;
+  const row = db.prepare(`
+    SELECT i.id FROM idea_sources s JOIN ideen i ON i.id = s.idea_id
+     WHERE s.kind = ? AND s.ref = ? AND i.user_email = ? AND i.book_id = ?
+     LIMIT 1
+  `).get(kind, ref, userEmail, bookId);
+  return row ? row.id : null;
 }
 
 /**
@@ -381,7 +432,7 @@ const reorderIdeen = db.transaction((bookId, userEmail, ids) => {
 /**
  * Dubletten zusammenführen: `sourceIds` gehen in `targetId` auf. Verknüpfungen
  * der Quellen wandern an das Ziel (eine schon vorhandene Kante bleibt einmal),
- * `content` ersetzt den Text des Ziels (ohne: Text bleibt), danach fallen die
+ * ebenso ihre Herkunft (`idea_sources`), `content` ersetzt den Text des Ziels (ohne: Text bleibt), danach fallen die
  * Quellen. Ort und Stufe des Ziels bleiben — wer anderes will, ändert danach.
  * Ganz oder gar nicht; → { ok } | { error_code }.
  *
@@ -392,14 +443,14 @@ const mergeIdeen = db.transaction((targetId, sourceIds, userEmail, content = nul
   const own = db.prepare('SELECT id, book_id, status FROM ideen WHERE id = ? AND user_email = ?');
   const target = own.get(targetId, userEmail);
   if (!target) return { error_code: 'IDEE_NOT_FOUND' };
-  const sources = [];
+  const merged = [];
   for (const sid of sourceIds) {
     const r = own.get(sid, userEmail);
     if (!r) return { error_code: 'IDEE_NOT_FOUND' };
     if (r.book_id !== target.book_id) return { error_code: 'BOOK_MISMATCH' };
-    sources.push(r);
+    merged.push(r);
   }
-  if (!isOpenStatus(target.status) && sources.some(r => isOpenStatus(r.status))) {
+  if (!isOpenStatus(target.status) && merged.some(r => isOpenStatus(r.status))) {
     return { error_code: 'MERGE_TARGET_CLOSED' };
   }
   const ph = sourceIds.map(() => '?').join(',');
@@ -410,6 +461,10 @@ const mergeIdeen = db.transaction((targetId, sourceIds, userEmail, content = nul
       SELECT ?, target_kind, ${col} FROM idea_links WHERE target_kind = ? AND idea_id IN (${ph})
     `).run(targetId, kind, ...sourceIds);
   }
+  // Herkunft zieht ganz ins Ziel um (Art, Befund-Schlüssel, Zeitpunkt): die
+  // Idee trägt danach jede Herkunft ihrer Teile, und die Dubletten-Sperre
+  // findet einen aufgegangenen Befund weiter (findIdeeBySource).
+  db.prepare(`UPDATE idea_sources SET idea_id = ? WHERE idea_id IN (${ph})`).run(targetId, ...sourceIds);
   if (typeof content === 'string') {
     db.prepare(`UPDATE ideen SET content = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ? AND user_email = ?`)
       .run(content, targetId, userEmail);
@@ -433,6 +488,7 @@ module.exports = {
   listBoardIdeen,
   openIdeenCounts,
   createIdee,
+  findIdeeBySource,
   updateIdee,
   reorderIdeen,
   mergeIdeen,

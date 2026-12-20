@@ -35,6 +35,25 @@ export function normalizeIdeeStages(v) {
 // Anzeige in Picker und Chips.
 export const IDEA_LINK_KINDS = ['research', 'beat', 'thread', 'motif', 'draft'];
 
+// Herkunft einer Idee (`idee.sources`, leer = von Hand) — Spiegel von
+// lib/ideen-status.js#IDEE_SOURCE_KINDS, Label `ideen.source.<key>`.
+export const IDEE_SOURCE_KINDS = [
+  'chat_page', 'chat_book', 'chat_research', 'chat_plot', 'chat_ideen',
+  'chapter_review', 'book_review', 'continuity', 'redundancy', 'narrative_profile',
+];
+
+// Herkunfts-Arten einer Idee zur Anzeige: jede bekannte Art einmal, in der
+// Reihenfolge ihres ersten Auftretens (älteste zuerst). Mehrere hat eine Idee,
+// in die andere zusammengeführt wurden; eine unbekannte Art (neuerer Server)
+// zeigt nichts statt eines rohen Keys.
+export function ideeSourceKinds(idee) {
+  const out = [];
+  for (const s of (Array.isArray(idee?.sources) ? idee.sources : [])) {
+    if (IDEE_SOURCE_KINDS.includes(s?.kind) && !out.includes(s.kind)) out.push(s.kind);
+  }
+  return out;
+}
+
 // Unbekannter/leerer Wert zaehlt als erste Stufe — dieselbe Regel wie
 // `itemStatus` im Recherche-Board: eine Idee faellt nie aus dem Board, nur weil
 // ihr Status nicht in der Liste steht.
@@ -45,6 +64,14 @@ export function ideeStatus(idee) {
 
 export function isOpenIdee(idee) {
   return IDEE_OPEN_STATUSES.includes(ideeStatus(idee));
+}
+
+// Stufen-Plakette in der Ideen-Karte: die Liste teilt schon in «offen» und
+// «abgeschlossen», also sagt die Plakette nur bei den zuschaltbaren Stufen
+// etwas — «In Arbeit» oben, «Verworfen» unten. `offen`/`erledigt` (die festen
+// Stufen) liest man am Abschnitt ab; dort waere sie an jeder Zeile Rauschen.
+export function ideeStatusBadgeShown(idee) {
+  return !IDEE_FIXED_STATUSES.includes(ideeStatus(idee));
 }
 
 // Ab so vielen offenen Ideen mit Ort (Abschnitt oder Kapitel) lohnt der

@@ -1,39 +1,26 @@
 // Der Befund-Popover: Kategorie, Meldung, Ersetzungsvorschlaege, Ignorieren
 // (diese Stelle / alle gleichen), „ins Woerterbuch" (Buch / alle Buecher),
-// Regel abschalten, Regel-Info.
+// Regel abschalten, Regel-Info. Knoepfe, Schliessen und Dismiss kommen aus
+// popover-parts.js (geteilt mit dem Listen-Popover der Formularfelder).
 //
-// Kapselt die vier Zustaende, die zusammengehoeren (Element, Host, Anker-Range,
-// Tastatur-Controller) — der Controller sieht davon nur `open/close/remount/
-// contains/isOpen/el`.
+// Kapselt die Zustaende, die zusammengehoeren (Element, Host, Anker-Range,
+// Listener-Signal, Tastatur-Auswahl) — der Controller sieht davon nur
+// `open/close/remount/contains/isOpen/el`.
 //
-// Zwei Eigenheiten, die kein Zufall sind:
-//   • JEDER `mousedown` im Popover ruft `preventDefault`. Die Buttons sitzen bei
-//     Notebook/Focus INNERHALB des contenteditable-Subtrees; ohne das naehme der
-//     Klick dem Editor die Selection weg, und die Ersetzung liefe ins Leere.
-//   • Der Schliessen-Knopf zeigt das Glyph „×", nicht den uebersetzten Text. Der
-//     macOS-Client speist die Popover-Strings aus seiner eigenen Bridge-i18n-Map
-//     und faellt bei unbekannten Keys auf den rohen Key zurueck — dort stuende
-//     sonst bis zum naechsten Client-Release „spellcheck.popover.close" im Button.
-//     Die Uebersetzung traegt darum nur aria-label/Tooltip.
+// Tastatur-Modus (`open(…, { keyboard: true })`, ausgeloest per Alt+Enter im
+// markierten Wort): der Fokus BLEIBT im Editor — ein fokussierter Knopf in der
+// contenteditable-Insel naehme dem Editor Caret und Fokus (Focus-Editor:
+// Spotlight, Cursor-Ausblendung). Stattdessen fuehrt der Popover eine aktive
+// Wahl (`.is-active`, `aria-current`): Pfeile/Tab wechseln, Enter/Leertaste
+// loesen aus, Esc schliesst, jede andere Taste schliesst und geht in den Text.
 
-import { badgeClassFor, extractMatchedWord, isSpellerRuleId, isSpellingMatch } from './categories.js';
-import { resolvePopoverHost, positionPopover } from './position.js';
+import { badgeClassFor, extractMatchedWord } from './categories.js';
+import { resolvePopoverHost, ensurePositioned, positionPopover } from './position.js';
+import {
+  keepSelection, closeButton, replacementList, actionButtons, installDismiss,
+} from './popover-parts.js';
 
-const MAX_REPLACEMENTS = 5;
-
-// Klick auf einen Popover-Knopf darf die Editor-Selection nicht verschieben.
-function keepSelection(el) {
-  el.addEventListener('mousedown', (ev) => ev.preventDefault());
-  return el;
-}
-
-function button(className, text) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = className;
-  btn.textContent = text;
-  return keepSelection(btn);
-}
+const MODIFIER_KEYS = new Set(['Shift', 'Alt', 'Control', 'Meta', 'AltGraph', 'CapsLock']);
 
 /**
  * @param {object} deps
@@ -49,14 +36,21 @@ export function createPopover({ editorKind, i18n, getScrollEl, addWord, getLang,
   let el = null;
   let host = null;
   let anchorRange = null;
-  let keyCtrl = null;
+  let ctrl = null;           // Signal aller Listener dieses Popovers
+  let restoreHost = () => {};
+  let items = [];            // Tastatur-Modus: waehlbare Knoepfe in Reihenfolge
+  let active = -1;
 
   function close() {
-    if (keyCtrl) { keyCtrl.abort(); keyCtrl = null; }
+    if (ctrl) { ctrl.abort(); ctrl = null; }
     if (el && el.parentNode) el.parentNode.removeChild(el);
+    restoreHost();
+    restoreHost = () => {};
     el = null;
     host = null;
     anchorRange = null;
+    items = [];
+    active = -1;
   }
 
   function buildHeader(m) {
@@ -72,114 +66,25 @@ export function createPopover({ editorKind, i18n, getScrollEl, addWord, getLang,
       title.textContent = m.shortMessage;
       header.appendChild(title);
     }
-    const closeLabel = i18n('spellcheck.popover.close');
-    const closeBtn = button('lt-popover__close', '×');
-    closeBtn.setAttribute('aria-label', closeLabel);
-    closeBtn.setAttribute('data-tip', closeLabel);
-    closeBtn.addEventListener('click', () => close());
-    header.appendChild(closeBtn);
+    header.appendChild(closeButton(i18n, close));
     return header;
   }
 
-  function buildReplacements(m, onApply) {
-    const list = Array.isArray(m.replacements) ? m.replacements.slice(0, MAX_REPLACEMENTS) : [];
-    if (list.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'lt-popover__empty';
-      empty.textContent = i18n('spellcheck.popover.no_suggestions');
-      return empty;
-    }
-    const wrap = document.createElement('div');
-    wrap.className = 'lt-popover__replacements';
-    for (const r of list) {
-      const btn = button('lt-popover__replacement', r.value || '');
-      btn.addEventListener('click', () => onApply(r.value || ''));
-      wrap.appendChild(btn);
-    }
-    return wrap;
-  }
-
-  // Optionaler Text: liefert die Uebersetzung oder null, wenn der Host den Key
-  // nicht kennt (macOS-Client mit eigener i18n-Map faellt auf den rohen Key
-  // zurueck). Knoepfe mit optionalem Text erscheinen dort erst nach einem
-  // Client-Release, statt mit „spellcheck.popover.…" beschriftet zu sein.
-  function optText(key) {
-    const v = i18n(key);
-    return v && v !== key ? v : null;
-  }
-
-  // Knopf, der eine async Aktion ausloest: waehrend des Requests gesperrt,
-  // bei Erfolg `onDone` + schliessen, sonst wieder freigeben.
-  function actionButton(className, text, run, onDone) {
-    const btn = button(className, text);
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      try {
-        if (await run()) { onDone(); close(); }
-        else btn.disabled = false;
-      } catch { btn.disabled = false; }
-    });
-    return btn;
-  }
-
-  function buildFooter(m, { onIgnore, onIgnoreAll, onDictAdded, onRuleDisabled }) {
+  function buildFooter(m, handlers) {
     const footer = document.createElement('div');
     footer.className = 'lt-popover__footer';
     const bookId = getBookId ? getBookId() : null;
-    const word = extractMatchedWord(m);
-
-    const ignoreBtn = button('lt-popover__ignore', i18n('spellcheck.popover.ignore'));
-    ignoreBtn.addEventListener('click', () => { onIgnore(); close(); });
-    footer.appendChild(ignoreBtn);
-
-    const ignoreAllText = word && onIgnoreAll ? optText('spellcheck.popover.ignore_all') : null;
-    if (ignoreAllText) {
-      const btn = button('lt-popover__ignore-all', ignoreAllText);
-      btn.addEventListener('click', () => { onIgnoreAll(); close(); });
-      footer.appendChild(btn);
-    }
-
-    // „Ins Woerterbuch" nur bei Rechtschreibung und nur mit erkanntem Einzelwort.
-    // Mit Buch zwei Varianten: nur dieses Buch (Fantasie-Begriffe) oder alle.
-    if (word && isSpellingMatch(m)) {
-      const bookText = bookId ? optText('spellcheck.popover.add_to_dict_book') : null;
-      const globalText = bookText
-        ? (optText('spellcheck.popover.add_to_dict_global') || i18n('spellcheck.popover.add_to_dict'))
-        : i18n('spellcheck.popover.add_to_dict');
-      if (bookText) {
-        footer.appendChild(actionButton('lt-popover__dict', bookText,
-          () => addWord({ word, bookId, lang: getLang() }), onDictAdded));
-      }
-      footer.appendChild(actionButton('lt-popover__dict', globalText,
-        () => addWord({ word, bookId: 0, lang: getLang() }), onDictAdded));
-    }
-
-    // Regel abschalten: mit Buch nur fuer dieses Buch, sonst ueberall. Ist die
-    // Regel die Rechtschreibpruefung selbst, sagt der Knopf das — ein Klick
-    // schaltet sonst unbemerkt jede Tippfehler-Markierung ab. Kennt der Host
-    // den Speller-Key noch nicht (Client mit eigener i18n), gilt der normale.
-    const ruleId = m.rule?.id;
-    const scope = bookId ? '_book' : '';
-    const ruleText = ruleId && disableRule && onRuleDisabled
-      ? ((isSpellerRuleId(ruleId) && optText('spellcheck.popover.disable_speller' + scope))
-        || optText('spellcheck.popover.disable_rule' + scope))
-      : null;
-    if (ruleText) {
-      footer.appendChild(actionButton('lt-popover__rule', ruleText,
-        () => disableRule({ ruleId, bookId: bookId || 0, label: m.rule?.description || m.shortMessage || '' }),
-        () => onRuleDisabled(ruleId)));
-    }
-
-    const urlInfo = Array.isArray(m.rule?.urls) && m.rule.urls[0]?.value;
-    if (urlInfo) {
-      const link = document.createElement('a');
-      link.href = urlInfo;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.className = 'lt-popover__info';
-      link.textContent = i18n('spellcheck.popover.rule_info');
-      footer.appendChild(link);
-    }
+    // Jede Aktion schliesst den Popover; der Handler laeuft vorher.
+    const then = (fn) => (fn ? (...a) => { fn(...a); close(); } : null);
+    const buttons = actionButtons(m, {
+      i18n, bookId, word: extractMatchedWord(m), lang: getLang(), addWord, disableRule,
+    }, {
+      ignore: then(handlers.onIgnore),
+      ignoreAll: then(handlers.onIgnoreAll),
+      dictAdded: then(handlers.onDictAdded),
+      ruleDisabled: then(handlers.onRuleDisabled),
+    });
+    for (const b of buttons) footer.appendChild(b);
     return footer;
   }
 
@@ -189,40 +94,52 @@ export function createPopover({ editorKind, i18n, getScrollEl, addWord, getLang,
     // Host-Wahl + Geometrie in position.js. Beim Scroller-Host wird der Popover
     // Kind des contenteditable; der MutationObserver des Controllers filtert
     // popover-eigene Mutationen heraus (sonst triggert das Anhaengen einen
-    // Re-Check, der die Squiggles wegnimmt bevor der User klicken kann).
-    host = resolvePopoverHost(getScrollEl());
+    // Re-Check, der die Squiggles wegnimmt bevor der User klicken kann). In
+    // einem offenen Dialog/Vollbild wird das Top-Layer-Element Host.
+    const node = anchorRange.startContainer;
+    host = resolvePopoverHost(getScrollEl(), node.nodeType === 1 ? node : node.parentElement);
+    restoreHost = ensurePositioned(host);
     host.appendChild(el);
     positionPopover(el, anchorRect, host);
   }
 
-  function installDismissHandlers() {
-    // Escape schliesst. Capture auf document, damit der Handler VOR den
-    // Editor-eigenen Escape-Handlern laeuft — der Focus-Editor haengt seinen an
-    // `window` in der Bubble-Phase (editor/focus/card.js) und wuerde sonst
-    // gleichzeitig den Fokus-Modus verlassen. stopPropagation neutralisiert ihn
-    // fuer genau diesen Tastendruck: erstes Escape schliesst nur den Popover,
-    // zweites verhaelt sich wieder normal. Bewusst nicht ueber ein `app`-Flag wie
-    // beim Synonym-/Figur-Overlay — der Controller ist host-agnostisch und kennt
-    // keinen Alpine-Root.
-    keyCtrl = new AbortController();
-    document.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Escape') return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      close();
-    }, { capture: true, signal: keyCtrl.signal });
+  function setActive(i) {
+    if (!items.length) return;
+    if (active >= 0) {
+      items[active].classList.remove('is-active');
+      items[active].removeAttribute('aria-current');
+    }
+    active = (i + items.length) % items.length;
+    items[active].classList.add('is-active');
+    items[active].setAttribute('aria-current', 'true');
+  }
 
-    // Outside-Click schliesst. setTimeout: der aktuelle mousedown soll nicht
-    // gleich wieder schliessen.
-    setTimeout(() => {
-      const onDocClick = (ev) => {
-        if (!el) { document.removeEventListener('mousedown', onDocClick, true); return; }
-        if (el.contains(ev.target)) return;
-        close();
-        document.removeEventListener('mousedown', onDocClick, true);
-      };
-      document.addEventListener('mousedown', onDocClick, true);
-    }, 0);
+  // Capture auf document: laeuft vor den Editor-Handlern (Enter teilt sonst
+  // den Absatz, Pfeile bewegen den Caret). Esc behandelt installDismiss.
+  function installKeyboard() {
+    items = Array.from(el.querySelectorAll(
+      '.lt-popover__replacement, .lt-popover__footer button, .lt-popover__footer a',
+    ));
+    setActive(0);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' || MODIFIER_KEYS.has(ev.key) || ev.isComposing) return;
+      const next = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' || (ev.key === 'Tab' && !ev.shiftKey);
+      const prev = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || (ev.key === 'Tab' && ev.shiftKey);
+      if (next || prev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setActive(active + (next ? 1 : -1));
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        items[active]?.click();
+        return;
+      }
+      // Jede andere Taste: Popover zu, die Taste geht normal in den Text.
+      close();
+    }, { capture: true, signal: ctrl.signal });
   }
 
   return {
@@ -241,8 +158,9 @@ export function createPopover({ editorKind, i18n, getScrollEl, addWord, getLang,
      * @param {{match: object, range: Range}} entry
      * @param {{onApply:(text:string)=>void, onIgnore:()=>void, onIgnoreAll?:()=>void,
      *          onDictAdded:()=>void, onRuleDisabled?:(ruleId:string)=>void}} handlers
+     * @param {{keyboard?: boolean}} [opts]
      */
-    open(entry, handlers) {
+    open(entry, handlers, opts = {}) {
       close();
       const m = entry.match;
       anchorRange = entry.range;
@@ -261,11 +179,13 @@ export function createPopover({ editorKind, i18n, getScrollEl, addWord, getLang,
         msg.textContent = m.message;
         el.appendChild(msg);
       }
-      el.appendChild(buildReplacements(m, handlers.onApply));
+      el.appendChild(replacementList(m, (text) => { close(); handlers.onApply(text); }, i18n));
       el.appendChild(buildFooter(m, handlers));
 
       mount();
-      installDismissHandlers();
+      ctrl = new AbortController();
+      installDismiss({ signal: ctrl.signal, isInside: (n) => !!el && el.contains(n), onClose: close });
+      if (opts.keyboard) installKeyboard();
     },
   };
 }

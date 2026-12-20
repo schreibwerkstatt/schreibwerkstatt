@@ -62,10 +62,35 @@ test('book: escape und close-button schliessen den body-gemounteten popover', as
   await page.keyboard.press('Escape');
   await expect.poll(() => page.locator('.lt-popover').count()).toBe(0);
 
+  // Cursor aus dem Wort nehmen: ein Klick in das Wort, in dem der Cursor
+  // schon steht, setzt nur den Cursor und oeffnet keinen Popover.
+  await page.evaluate(() => getSelection().removeAllRanges());
   await clickFirstSquiggle(page);
   await page.waitForSelector('.lt-popover');
   await page.locator('.lt-popover__close').click();
   await expect.poll(() => page.locator('.lt-popover').count()).toBe(0);
+});
+
+// Nach dem Tippen steht der Cursor am Ende des frisch markierten Worts. Der
+// erste Klick auf die Markierung ist dann eine Frage nach Vorschlaegen, kein
+// "zweiter Klick ins selbe Wort" — der Popover muss aufgehen.
+test('book: klick auf markierung oeffnet popover, auch wenn der cursor am wortende steht', async ({ page }) => {
+  await page.goto(HARNESS, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__harnessReady === true);
+  await waitForSquiggles(page);
+  await page.evaluate(() => {
+    for (const k of ['lt-typo', 'lt-grammar', 'lt-style']) {
+      const h = CSS.highlights.get(k);
+      if (!h || !h.size) continue;
+      const range = h.values().next().value;
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.collapse(range.endContainer, range.endOffset);
+      return;
+    }
+  });
+  await clickFirstSquiggle(page);
+  await page.waitForSelector('.lt-popover', { timeout: 2000 });
 });
 
 test('book: status-badge erscheint', async ({ page }) => {

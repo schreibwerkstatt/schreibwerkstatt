@@ -54,6 +54,7 @@
                 <span class="tag" x-show="b.kategorie" x-text="erzaehlprofilBefundKatLabel(b.kategorie)"></span>
                 <span class="erzaehlprofil-befund-prio" x-text="erzaehlprofilBefundPrioLabel(b.prio)"></span>
                 <span class="erzaehlprofil-befund-titel" x-show="b.titel" x-text="b.titel"></span>
+                <button type="button" class="erzaehlprofil-befund-capture" x-idee-capture="erzaehlprofilIdeeSpec('autor', b)"></button>
               </div>
               <p class="erzaehlprofil-befund-text" x-text="b.text"></p>
               <p class="erzaehlprofil-befund-beleg" x-show="b.beleg"
@@ -124,6 +125,7 @@
                 <div class="erzaehlprofil-befund-row internal-link" @click="s.fromChapterId != null && $app.openChapterById(s.fromChapterId)">
                   <span class="erzaehlprofil-befund-detail"
                         x-text="$app.t('erzaehlprofil.pacingSag', { from: s.fromKap, to: s.toKap, n: s.len })"></span>
+                  <button type="button" class="erzaehlprofil-befund-capture" x-idee-capture="erzaehlprofilIdeeSpec('sag', s)"></button>
                 </div>
               </template>
             </div>
@@ -151,6 +153,7 @@
                 <div class="erzaehlprofil-befund-row internal-link" @click="d.fromChapterId != null && $app.openChapterById(d.fromChapterId)">
                   <span class="erzaehlprofil-befund-detail"
                         x-text="$app.t('erzaehlprofil.eventDesert', { from: d.fromKap, to: d.toKap, n: d.len })"></span>
+                  <button type="button" class="erzaehlprofil-befund-capture" x-idee-capture="erzaehlprofilIdeeSpec('desert', d)"></button>
                 </div>
               </template>
             </div>
@@ -164,6 +167,7 @@
                 <div class="erzaehlprofil-befund-row internal-link" @click="p.fromChapterId != null && $app.openChapterById(p.fromChapterId)">
                   <span class="erzaehlprofil-befund-detail"
                         x-text="$app.t('erzaehlprofil.povRun', { from: p.fromKap, to: p.toKap, n: p.len })"></span>
+                  <button type="button" class="erzaehlprofil-befund-capture" x-idee-capture="erzaehlprofilIdeeSpec('pov', p)"></button>
                 </div>
               </template>
             </div>

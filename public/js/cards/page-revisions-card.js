@@ -333,7 +333,14 @@ export function registerPageRevisionsCard() {
     // Verweis auf die andere Haelfte ins Summary (lib/content-store#splitPage):
     // `split → #<id>` (hintere Haelfte ging dorthin) bzw. `split from #<id>`.
     // Name/Sprung/geloeschte Seite erledigt x-entity-ref.
+    // «Mit naechstem Abschnitt zusammenfuehren» schreibt `merge from #<id>`
+    // (lib/content-store/merge-page.js); der Verweis zeigt auf den
+    // aufgenommenen Abschnitt im Papierkorb.
     splitLink(rev) {
+      if (rev?.source === 'merge') {
+        const mm = /^merge from #(\d+)$/.exec(String(rev.summary || ''));
+        return mm ? { dir: 'mergedFrom', pageId: Number(mm[1]) } : null;
+      }
       if (rev?.source !== 'split') return null;
       const m = /^split (→|from) #(\d+)$/.exec(String(rev.summary || ''));
       return m ? { dir: m[1] === '→' ? 'to' : 'from', pageId: Number(m[2]) } : null;

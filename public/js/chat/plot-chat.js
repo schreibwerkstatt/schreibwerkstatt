@@ -1,6 +1,6 @@
 import { makeChatMethods } from './chat-base.js';
 import { plotProposalMethods } from './plot-chat-proposals.js';
-import { chatIdeeProposalMethods } from './chat-idee-proposals.js';
+import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
 
 // Plot-Chat-Methoden (gespreadet in die plotCard). Agentischer Chat NEBEN dem
 // Beat-Board: liest Board, Figuren, Szenen und Text und schlägt Änderungen am
@@ -29,7 +29,7 @@ export const plotChatMethods = {
   // togglePlotChat kommt aus makeChatMethods (openProp).
   ...plotProposalMethods,
   // Ideen-Vorschläge (propose_idee → idee_create), Fragment chat-idee-vorschlaege.html.
-  ...chatIdeeProposalMethods,
+  ...makeChatIdeeProposalMethods('plot'),
 
   ...makeChatMethods({
     untitledKey: 'plot.chat.untitled',

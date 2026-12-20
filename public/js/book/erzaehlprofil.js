@@ -169,6 +169,28 @@ export const erzaehlprofilMethods = {
       || (b.pov?.lowConfidenceRuns || []).length > 0;
   },
 
+  // «Als Pendenz festhalten» (book/idee-capture.js). `group`:
+  //   autor  — KI-Dach-Befund (Titel, Text, Beleg) → Buch-Idee
+  //   sag | desert | pov — Struktur-Befund über eine Kapitelstrecke → Idee am
+  //   ersten Kapitel der Strecke; Text = Gruppentitel + Zeile wie angezeigt.
+  // Schlüssel: Hash aus Anker und Text (Kern), ein neuer Lauf mit gleicher
+  // Aussage bleibt damit dieselbe Pendenz.
+  erzaehlprofilIdeeSpec(group, item) {
+    const t = (k, p) => window.__app.t(k, p);
+    if (group === 'autor') {
+      const beleg = item?.beleg ? `${t('erzaehlprofil.befundEvidence')}: ${item.beleg}` : '';
+      return { kind: 'narrative_profile', text: [item?.titel, item?.text, beleg].filter(Boolean).join('\n') };
+    }
+    const keys = {
+      sag:    ['erzaehlprofil.pacingBefundTitle', 'erzaehlprofil.pacingSag'],
+      desert: ['erzaehlprofil.eventDesertsTitle', 'erzaehlprofil.eventDesert'],
+      pov:    ['erzaehlprofil.povRunsTitle', 'erzaehlprofil.povRun'],
+    }[group];
+    if (!keys) return null;
+    const line = t(keys[1], { from: item?.fromKap, to: item?.toKap, n: item?.len });
+    return { kind: 'narrative_profile', text: `${t(keys[0])}: ${line}`, chapterId: item?.fromChapterId ?? null };
+  },
+
   // Label-Helfer für die Flags (i18n mit Fallback auf den Rohschlüssel).
   erzaehlprofilFlagLabel(flag) {
     const t = window.__app.t('erzaehlprofil.flag.' + flag);

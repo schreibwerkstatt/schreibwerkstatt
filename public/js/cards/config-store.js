@@ -18,7 +18,9 @@
 //             Hard-Refresh ab, bevor /config geladen ist.
 //   languagetoolEnabled — LT-Spellcheck-Master-Switch (/config `languagetool.enabled`,
 //             true wenn Admin enabled + URL gesetzt). Editor-Templates lesen ihn
-//             via `:spellcheck="!$app.languagetoolEnabled"`.
+//             via `:spellcheck="$store.config.languagetoolEnabled ? 'false' : 'true'"`
+//             — als String: Alpine entfernt ein mit `false` gebundenes Attribut,
+//             und ohne `spellcheck` prüft der Browser am contenteditable doch.
 //   languagetoolDebounceMs — Debounce (ms) zwischen Eingabe und LT-Check im
 //             Editor-Controller (/config `languagetool.debounce_ms`). Form-Felder
 //             nutzen eigene Defaults und ignorieren den Wert.

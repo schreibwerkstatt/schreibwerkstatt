@@ -294,3 +294,26 @@ test('Online-Write nimmt einer älteren vorgemerkten Änderung dieselben Felder 
   await Q.patchIdee({ id: 9, book_id: 5 }, { status: 'offen' });
   assert.equal(store.db.size, 0);
 });
+
+// Herkunft (idee.sources, docs/ideen-board.md «Herkunft»): die angenommene
+// Zeile zeigt sie wie die Server-Antwort — beim Anlegen die eine aus `source`,
+// beim Undo eines Löschens alle aus `restore.sources`, auch nach dem Neuladen.
+test('offline angelegt: angenommene Zeile trägt die Herkunft wie der Server', async () => {
+  setup();
+  const plain = await Q.createIdee({ book_id: 5, content: 'von Hand' });
+  assert.deepEqual(plain.sources, []);
+  const fromChat = await Q.createIdee({ book_id: 5, content: 'aus dem Chat', source: { kind: 'chat_book', ref: 'msg:3:0' } });
+  assert.deepEqual(fromChat.sources.map((s) => [s.kind, s.ref]), [['chat_book', 'msg:3:0']]);
+  assert.ok(fromChat.sources[0].created_at);
+  const restored = await Q.createIdee({
+    book_id: 5, content: 'zurück',
+    restore: { created_at: '2026-01-01T00:00:00.000Z', sources: [
+      { kind: 'continuity', ref: 'issue:7', created_at: '2026-01-01T00:00:00.000Z' },
+      { kind: 'chat_plot', ref: null, created_at: '2026-01-02T00:00:00.000Z' },
+    ] },
+  });
+  assert.deepEqual(restored.sources.map((s) => [s.kind, s.created_at]),
+    [['continuity', '2026-01-01T00:00:00.000Z'], ['chat_plot', '2026-01-02T00:00:00.000Z']]);
+  const out = await Q.overlayPendingIdeen([], () => true);
+  assert.deepEqual(out.find((r) => r.id === fromChat.id).sources.map((s) => s.kind), ['chat_book']);
+});

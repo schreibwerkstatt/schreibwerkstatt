@@ -13,7 +13,7 @@
 import { localDayDiff, relativeDay, fetchJson } from '../../utils.js';
 import { tFetchError } from '../../i18n.js';
 import { deleteIdee as removeIdee, isTempIdeeId } from '../../repo/ideen-queue.js';
-import { ideeStatus, isOpenIdee } from '../ideen-shared.js';
+import { ideeStatus, isOpenIdee, ideeSourceKinds } from '../ideen-shared.js';
 import { buildIdeenList, IDEE_STALE_DAYS, IDEE_MERGE_MAX_SOURCES } from './model.js';
 
 /**
@@ -45,6 +45,12 @@ export function mergedContentOf(target, sources) {
 
 export const ideenBoardList = {
   isListView() { return this.view === 'list'; },
+
+  // Herkunft einer Idee als eine Zeile (Raster + Liste, Fragment ideen-source.html):
+  // «Buch-Chat · Kontinuität» — leer bei einer von Hand angelegten Idee.
+  ideeSourceLabel(idee) {
+    return ideeSourceKinds(idee).map(k => window.__app.t('ideen.source.' + k)).join(' · ');
+  },
   setView(v) {
     this.view = v === 'list' ? 'list' : 'board';
     this.clearSelection();

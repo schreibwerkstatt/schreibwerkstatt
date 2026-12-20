@@ -125,6 +125,7 @@ export function summaryInfo(summary) {
   const s = String(summary || '');
   if (s === 'baseline') return { kind: 'baseline', revId: null };
   if (s === 'before split') return { kind: 'beforeSplit', revId: null };
+  if (s === 'before merge') return { kind: 'beforeMerge', revId: null };
   // Gespeicherter Stand, nachgezogen hinter juengere Offline-Zwischenstaende
   // (lib/content-store/offline-revisions.js#_anchorCurrent).
   if (s === 'after offline') return { kind: 'afterOffline', revId: null };

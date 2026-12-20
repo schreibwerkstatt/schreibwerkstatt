@@ -1,13 +1,13 @@
 import { makeChatMethods } from './chat-base.js';
 import { EVT } from '../events.js';
-import { chatIdeeProposalMethods } from './chat-idee-proposals.js';
+import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
 
 // Buch-Chat-Methoden (werden in Alpine.data('bookChatCard') gespreadet).
 // Keine Textvorschläge – freie Konversation über das gesamte Buch (Agent-Flow);
 // einzig Ideen-Vorschläge an einem Abschnitt (chat-idee-proposals.js).
 
 export const bookChatMethods = {
-  ...chatIdeeProposalMethods,
+  ...makeChatIdeeProposalMethods('book'),
 
   // Validierte Zitate aus final_answer (context_info.citations) als Fussnoten.
   bookChatCitations(msg) {

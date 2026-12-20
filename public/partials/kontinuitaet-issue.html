@@ -104,6 +104,9 @@
               :data-tip="$app.t('kontinuitaet.recheckTip')"
               @click.stop="kontinuitaetRecheck(issue)"
               x-text="kontinuitaetIsRechecking(issue) ? $app.t('kontinuitaet.recheckRunning') : $app.t('kontinuitaet.recheck')"></button>
+      <!-- Offener Befund → Pendenz an Stelle A (book/idee-capture.js). Der
+           Status hier und die Stufe der Idee bleiben getrennt. -->
+      <button type="button" x-show="!issue.resolved && !issue.dismissed" x-idee-capture="kontinuitaetIdeeSpec(issue)"></button>
     </div>
   </div>
 </div>

@@ -18,7 +18,7 @@
        role="textbox"
        aria-multiline="true"
        :aria-label="t('editor.ariaEditRegion')"
-       :spellcheck="!$store.config.languagetoolEnabled"
+       :spellcheck="$store.config.languagetoolEnabled ? 'false' : 'true'"
        autocorrect="off"
        autocapitalize="off"
        @input="_markEditDirty(); _sttReanchorFromUser(); _onEditInput($event)"

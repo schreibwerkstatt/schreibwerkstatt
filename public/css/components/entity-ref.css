@@ -25,7 +25,7 @@
 .entity-ref {
   display: inline-flex;
   align-items: baseline;
-  gap: var(--space-2xs);
+  gap: var(--space-xs);
   max-width: 100%;
   /* Als Flex-Item (Beleg-Zeile, Begegnung, Meta-Zeile) darf der Chip unter
      seine nowrap-Inhaltsbreite schrumpfen; das Label kürzt dann mit Ellipsis. */

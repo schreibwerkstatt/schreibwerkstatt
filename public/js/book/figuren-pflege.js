@@ -7,6 +7,10 @@
 //   * Zeilen-Mechanik (Titel öffnet das Bearbeiten, Chevron/Zeilenkörper klappen
 //     auf), Inline-Edit-Commit bei Klick daneben, Aktionsmenü und Sammel-Löschen
 //     der verwaisten Figuren.
+//   * Umbenennen (Name/Kurzname): danach bietet die Karte «Auch im Text ersetzen»
+//     an — öffnet den Bucheditor mit vorbelegtem Suchen/Ersetzen (Namensformen,
+//     Gross/Klein) und der Vorschau aller Stellen (book-editor/replace-preview.js).
+//     Den alten Namen hält der Server zugleich als Alias (db/figures/patch.js).
 //   * «Zusammenführen mit …» (aktive und verwaiste Figuren) ist der geteilte
 //     Merge-Picker aller Katalog-Listen (book/entity-merge-picker.js); hier nur
 //     dessen Reset beim Buchwechsel.
@@ -20,6 +24,7 @@ import { FIGUR_TYPEN } from './figur-typen.js';
 import { SCHICHT_LEVEL } from '../graph/constants.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { isRowBodyClick, isFloatingLayerClick } from '../row-click.js';
+import { EVT } from '../events.js';
 
 // Präsenz-Stufen — Persistenz-Konstante, deckungsgleich mit dem Prompt-Enum
 // (prompts/komplett/schemas.js) und den i18n-Keys figuren.praesenz.<key>.
@@ -53,6 +58,20 @@ export const FIGUR_EDIT_FIELDS = [
 ];
 
 const _norm = (v) => (v == null ? '' : String(v).trim());
+
+// Angebote «Auch im Text ersetzen» nach einem Speichern: je geändertem Name/
+// Kurzname ein Paar alt → neu, längster alter Name zuerst (sonst ersetzte
+// «Anna» → «Lena» schon das «Anna» in «Anna Berg», bevor dessen Paar läuft).
+export function figurRenameOffers(fig, fields) {
+  const out = [];
+  for (const k of ['name', 'kurzname']) {
+    if (!(k in fields)) continue;
+    const alt = _norm(fig?.[k]);
+    const neu = _norm(fields[k]);
+    if (alt && neu && alt !== neu && !out.some(o => o.old === alt)) out.push({ old: alt, new: neu });
+  }
+  return out.sort((a, b) => b.old.length - a.old.length);
+}
 
 /** Pure: geänderte Felder zwischen Figur und Formular-Entwurf ({ key: wert|null }). */
 export function figurEditDiff(fig, draft) {
@@ -184,6 +203,7 @@ export const figurPflegeMethods = {
       if (!isSelectedBook(bookId)) return;
       this.cancelFigurEdit();
       this.figurPflegeMessage = _t('figuren.edit.saved', { name: fields.name || f.name });
+      this.figurRenameOffers = figurRenameOffers(f, fields);
       await window.__app.loadFiguren(bookId);
       // Die Geburt für die Schullaufbahn rechnet der Server — nach einem neuen
       // Geburtsdatum neu holen, sonst rechnet der Steckbrief mit dem alten.
@@ -204,5 +224,19 @@ export const figurPflegeMethods = {
     this.closeActionMenu?.();
     this._resetMergePick();
     this.figurPflegeMessage = '';
+    this.figurRenameOffers = [];
+  },
+
+  // «Auch im Text ersetzen»: Bucheditor öffnen (ganzes Buch), Suchen/Ersetzen
+  // mit Namensformen und Gross/Klein vorbelegen, Vorschau offen. Ersetzt wird
+  // erst dort, nach Durchsicht.
+  async replaceRenameInText(offer) {
+    const app = window.__app;
+    if (!app || !offer) return;
+    this.figurRenameOffers = this.figurRenameOffers.filter(o => o !== offer);
+    if (!app.showBookEditorCard) await app.toggleBookEditorCard?.();
+    window.dispatchEvent(new CustomEvent(EVT.BOOK_EDITOR_FIND_REPLACE, {
+      detail: { term: offer.old, replace: offer.new, caseSensitive: true, wholeWord: false, nameForms: true, preview: true },
+    }));
   },
 };

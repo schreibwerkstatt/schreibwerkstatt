@@ -37,6 +37,7 @@ function _emptyResultHint(pattern, ctx) {
 }
 const { tolerantLiteralSource } = require('../../../lib/quote-verify');
 const { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN } = require('./regex-scan');
+const { hitDistribution, cappedFields } = require('./hit-distribution');
 const {
   listPagesForPassageSearch,
   getPageWithChapter,
@@ -139,8 +140,9 @@ async function tool_search_passages(input, ctx) {
   // Regex-Lauf am Zeitdeckel: mit Treffern davor ein Teilergebnis samt Hinweis
   // (die restlichen Abschnitte sind ungeprüft), ohne Treffer ein Fehler.
   let regexTimeout = false;
+  let regexTexts = null;
   if (isRegex) {
-    const texts = orderedPages.map(p => htmlToPlainText(p.body_html || ''));
+    const texts = regexTexts = orderedPages.map(p => htmlToPlainText(p.body_html || ''));
     const scan = await regexScan(re.source, texts, maxResults, ctx.jobSignal);
     if (scan.timeout && !scan.matches.length) {
       return {
@@ -168,6 +170,8 @@ async function tool_search_passages(input, ctx) {
     }
   }
 
+  const capped = results.length >= maxResults;
+  const dist = capped ? await hitDistribution(ctx, re.source, orderedPages, regexTexts) : null;
   const emptyHint = !results.length && !regexTimeout && !(zf && !zf.pageIds.size) ? _emptyResultHint(pattern, ctx) : '';
 
   return _truncateResult({
@@ -182,10 +186,7 @@ async function tool_search_passages(input, ctx) {
     // Am Trefferdeckel bricht der Scan ab: dahinter liegende Abschnitte sind
     // ungeprüft. Ohne das Signal hält das Modell die Liste für alle Fundstellen und
     // stützt eine Negativaussage («kommt nirgends vor») darauf.
-    ...(results.length >= maxResults ? {
-      capped: true,
-      hint: `Trefferdeckel (max_results=${maxResults}) erreicht — weitere Treffer möglich, die Abschnitte nach dem letzten Treffer sind UNGEPRÜFT. Für eine Aussage «kommt nicht vor» das Muster enger fassen, per chapter_id/page_id eingrenzen${maxResults < MAX_SEARCH_RESULTS ? ` oder max_results erhöhen (max. ${MAX_SEARCH_RESULTS})` : ''}.`,
-    } : {}),
+    ...(capped ? cappedFields(maxResults, dist) : {}),
     ...(regexTimeout ? {
       incomplete: true,
       hint: `Regex-Suche nach ${REGEX_TIMEOUT_MS / 1000} s abgebrochen — nur die Treffer bis dahin; spätere Abschnitte sind UNGEPRÜFT (nicht «ohne Treffer»). Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.`,

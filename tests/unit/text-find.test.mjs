@@ -15,7 +15,7 @@ const { document } = parseHTML('<body></body>');
 globalThis.document = document;
 globalThis.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4 };
 
-const { collectMatches, collectTextNodes } = await import('../../public/js/editor/shared/text-find.js');
+const { collectMatches, collectTextNodes, nameFormReplacement } = await import('../../public/js/editor/shared/text-find.js');
 
 // Baut einen Root aus HTML und liefert zusätzlich den konkatenierten Text,
 // damit die Erwartungen als Offsets im Gesamttext lesbar bleiben.
@@ -135,4 +135,44 @@ test('collectMatches: Treffer am Absatzanfang beginnt im eigenen Absatz', () => 
   assert.equal(ms[1].startOffset, 0);
   assert.equal(ms[2].startNode.nodeValue, ' ein Haus');
   assert.equal(ms[2].startOffset, 5);
+});
+
+// ── Namensformen (nur Bucheditor: Ersetzen beim Umbenennen einer Figur) ──────
+
+test('collectMatches nameForms: Ganzwort plus Genitiv/Possessiv, Treffer deckt die Endung', () => {
+  const el = root('<p>Anna, Annas Hand, Anna’s Hut, Anna\'s Tasche, Annabel, Anna-Lena.</p>');
+  const ms = collectMatches(el, 'Anna', { nameForms: true, caseSensitive: true });
+  assert.deepEqual(ms.map(textOf), ['Anna', 'Annas', 'Anna’s', 'Anna\'s']);
+  assert.deepEqual(ms.map(m => m.suffix), ['', 's', '’s', '\'s']);
+});
+
+test('collectMatches nameForms: Name auf -s mit Apostroph-Genitiv', () => {
+  const ms = collectMatches(root('<p>Hans’ Mantel und Hans\' Schuh, Hansi.</p>'), 'Hans', { nameForms: true });
+  assert.deepEqual(ms.map(textOf), ['Hans’', 'Hans\'']);
+});
+
+test('collectMatches nameForms: schliessendes Anführungszeichen ist keine Genitiv-Endung', () => {
+  const ms = collectMatches(root('<p>‘Komm, Anna’ und ging. Sie rief \'Anna\' laut.</p>'), 'Anna', { nameForms: true, caseSensitive: true });
+  assert.deepEqual(ms.map(textOf), ['Anna', 'Anna']);
+  assert.deepEqual(ms.map(m => m.suffix), ['', '']);
+});
+
+test('collectMatches withContext: Satzumfeld innerhalb des Absatzes', () => {
+  const el = root('<p>Vorher.</p><p>Dann kam <b>Anna</b> herein.</p>');
+  const [m] = collectMatches(el, 'Anna', { withContext: true });
+  assert.equal(m.before, 'Dann kam ');
+  assert.equal(m.text, 'Anna');
+  assert.equal(m.after, ' herein.');
+});
+
+test('nameFormReplacement: Endung passt sich dem neuen Namen an', () => {
+  assert.equal(nameFormReplacement('', 'Lena'), 'Lena');
+  assert.equal(nameFormReplacement('s', 'Lena'), 'Lenas');
+  assert.equal(nameFormReplacement('’s', 'Lena'), 'Lena’s');
+  assert.equal(nameFormReplacement('\'s', 'Lena'), 'Lena\'s');
+  // Deutscher Genitiv: Name auf s/ß/x/z bekommt den Apostroph, sonst das s.
+  assert.equal(nameFormReplacement('s', 'Hans'), 'Hans’');
+  assert.equal(nameFormReplacement('’', 'Lena'), 'Lenas');
+  assert.equal(nameFormReplacement('\'', 'Max'), 'Max\'');
+  assert.equal(nameFormReplacement('’', 'Fritz'), 'Fritz’');
 });

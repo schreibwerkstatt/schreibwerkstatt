@@ -22,7 +22,7 @@
     </div>
   </div>
   <div x-job-progress="{ active: bookReviewLoading, progress: bookReviewProgress, status: bookReviewStatus, timer: '_reviewPollTimer' }"></div>
-  <div x-html="bookReviewOut"></div>
+  <div x-html="bookReviewOut" @click="captureReviewIdee($event, 'book_review')"></div>
 
   <!-- Buchbewertungs-Verlauf -->
   <div x-show="$app.bookReviewHistory.length > 0"
@@ -34,7 +34,7 @@
       <div>
         <!-- @include run-history-row -->
         <div x-show="selectedBookReviewId === r.id" class="history-detail">
-          <div x-html="r.review_json ? _renderReviewHtml(r.review_json) : ''"></div>
+          <div x-html="r.review_json ? _renderReviewHtml(r.review_json) : ''" @click="captureReviewIdee($event, 'book_review')"></div>
         </div>
       </div>
     </template>

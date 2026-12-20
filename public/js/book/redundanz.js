@@ -264,6 +264,19 @@ export const redundanzMethods = {
     return tRaw('redundanz.pageFallback', { id: pageId });
   },
 
+  // «Als Pendenz festhalten» (book/idee-capture.js) für ein Abschnittspaar:
+  // Idee an Abschnitt A, Text nennt B und zitiert den Anfang von A.
+  redundanzIdeeSpec(pair) {
+    const snippet = String(pair?.a_text || pair?.a_snippet || '').trim();
+    const head = tRaw('ideen.capture.redundancyText', { other: this.redundanzPageName(pair?.b_id) });
+    return {
+      kind: 'redundancy',
+      ref: `pages:${pair?.a_id}:${pair?.b_id}`,
+      text: [head, snippet.length > 300 ? snippet.slice(0, 299).trimEnd() + '…' : snippet].filter(Boolean).join('\n'),
+      pageId: pair?.a_id ?? null,
+    };
+  },
+
   // Score-Band für die Badge-Färbung, an denselben (modellabhängigen) Schwellen
   // wie die Bänder der Karte: ab „streng" kräftig, ab „mittel" mittel.
   redundanzScoreClass(score) {

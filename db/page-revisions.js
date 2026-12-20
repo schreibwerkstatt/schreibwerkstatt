@@ -32,7 +32,7 @@ const { htmlToPlainText } = require('../lib/html-text');
 
 const VALID_SOURCES = new Set([
   'focus', 'main', 'book', 'chat-apply', 'lektorat-apply', 'review',
-  'import', 'conflict', 'macapp', 'split', 'restore', 'offline',
+  'import', 'conflict', 'macapp', 'split', 'restore', 'offline', 'merge',
 ]);
 
 // Deckel fuer den Namen einer angehefteten Revision.

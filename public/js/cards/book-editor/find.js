@@ -80,6 +80,7 @@ export const bookEditorFindMethods = {
     },
 
     closeFind() {
+      this.closeReplacePreview();
       this.findOpen = false;
       this.findMatches = [];
       this.findIndex = -1;
@@ -93,11 +94,20 @@ export const bookEditorFindMethods = {
     },
 
     // Ersetzen-Feld: Enter ersetzt, Cmd/Ctrl+Enter ersetzt alle.
+    // Bei offener Vorschau übernehmen Enter und Cmd/Ctrl+Enter deren Auswahl:
+    // ein Einzel-Ersetzen daneben verschöbe die Text-Nodes unter den übrigen
+    // Vorschau-Treffern.
     onReplaceKeydown(event) {
+      if (this.replacePreview) {
+        handleReplaceKeydown(event, { replace: () => this.applyReplacePreview(), replaceAll: () => this.applyReplacePreview() });
+        return;
+      }
       handleReplaceKeydown(event, { replace: () => this.replaceCurrent(), replaceAll: () => this.replaceAll() });
     },
 
     onFindInput() {
+      // Eine offene Vorschau gilt für den alten Suchbegriff.
+      this.closeReplacePreview();
       if (this._findRecomputeTimer) clearTimeout(this._findRecomputeTimer);
       this._findRecomputeTimer = setTimeout(() => {
         this._findRecomputeTimer = null;
@@ -176,10 +186,22 @@ export const bookEditorFindMethods = {
       return Array.from(this.$root.querySelectorAll('[data-book-editor-page]'));
     },
 
+    // Schalter der Suchleiste (Aa, W, Namensformen): eine offene Vorschau
+    // gilt für die alten Optionen und schliesst.
+    toggleFindOption(key) {
+      this[key] = !this[key];
+      this.closeReplacePreview();
+      this.recomputeFindMatches();
+    },
+
     // Treffer aller Blöcke in Stream-Reihenfolge; jeder Match trägt seine
     // Herkunft (pageId + Container) mit, damit Replace den Block wiederfindet.
-    recomputeFindMatches() {
-      const opts = { caseSensitive: this.findCaseSensitive, wholeWord: this.findWholeWord };
+    // `withContext`: Satzumfeld je Treffer für die Vorschau (replace-preview.js).
+    recomputeFindMatches({ withContext = false } = {}) {
+      const opts = {
+        caseSensitive: this.findCaseSensitive, wholeWord: this.findWholeWord,
+        nameForms: this.findNameForms, withContext,
+      };
       const matches = [];
       if (this.findTerm) {
         for (const el of this._allBlockEls()) {
@@ -224,6 +246,9 @@ export const bookEditorFindMethods = {
 
     replaceCurrent() {
       if (!this._canEdit() || this.findMatches.length === 0) return;
+      // Die Vorschau hält Ranges in den Text-Nodes, die das Einzel-Ersetzen
+      // gleich teilt — danach gälten ihre Treffer als veraltet.
+      this.closeReplacePreview();
       const m = this.findMatches[this.findIndex];
       if (!m?.startNode || !m?.endNode) return;
       // Treffer veraltet (seit der Suche im aktiven Block getippt): die Offsets
@@ -265,41 +290,47 @@ export const bookEditorFindMethods = {
       return matchStillValid(m, this.findTerm, this.findCaseSensitive);
     },
 
+    // «Alle ersetzen» (Knopf und Cmd/Ctrl+Enter) öffnet die Vorschau; erst
+    // deren Bestätigen schreibt (book-editor/replace-preview.js).
     replaceAll() {
-      if (!this._canEdit() || !this.findTerm) return;
-      this.recomputeFindMatches();
-      if (this.findMatches.length === 0) return;
-      // Von hinten nach vorne: Ersetzungen weiter hinten lassen die Ranges der
-      // früheren Treffer intakt (sonst verschieben sich deren Offsets).
-      const matches = this.findMatches.slice().reverse();
+      this.openReplacePreview();
+    },
+
+    // Ersetzt `matches` (Stream-Reihenfolge). Von hinten nach vorne: Ersetzungen
+    // weiter hinten lassen die Ranges der früheren Treffer intakt (sonst
+    // verschieben sich deren Offsets). Ein veralteter Treffer (seit der Suche
+    // im aktiven Block getippt, fremder Save nachgezogen) wird übersprungen,
+    // nicht an falscher Stelle ersetzt. Liefert `{ count, skipped }`.
+    _replaceMatches(matches, textFor = (m) => this._replacementFor(m)) {
+      const rev = matches.slice().reverse();
       // EIN Undo-Schritt je Abschnitt, nicht je Treffer: sonst bräuchte das
       // Zurücknehmen so viele Strg+Z wie Treffer, und ein grosses Ersetzen
       // verdrängte den ganzen Verlauf (Deckel im Kern).
-      if (matches.some(m => m.pageId === this.activePageId)) this._historyPushNow(this.activePageId);
+      if (rev.some(m => m.pageId === this.activePageId)) this._historyPushNow(this.activePageId);
       let count = 0;
+      let skipped = 0;
       const touched = new Set();
-      for (const m of matches) {
-        const done = this._doReplaceAt(m);
+      for (const m of rev) {
+        if (!this._matchStillValid(m)) { skipped++; continue; }
+        const done = this._doReplaceAt(m, textFor(m));
         if (done) { touched.add(done.container); count++; }
       }
       this._commitReplaced(touched);
-      const app = window.__app;
-      app?.setStatus?.(app.t('bookEditor.find.replacedAll', { n: count }), false, 3000);
-      this.$nextTick(() => this.recomputeFindMatches());
+      return { count, skipped };
     },
 
     // Nur die DOM-Ersetzung; liefert `{ container, node }` (Block-Container +
     // eingefügter Text-Node) oder null. Was daraus
     // folgt (block.html, dirty, Undo, Anzeige), erledigt _commitReplaced —
     // einmal je Abschnitt nach ALLEN Ersetzungen.
-    _doReplaceAt(m) {
+    _doReplaceAt(m, text = this._replacementFor(m)) {
       if (!m.startNode || !m.endNode) return null;
       const container = m.container || m.startNode.parentElement?.closest('[data-book-editor-page]');
       if (!container) return null;
       try {
         const range = rangeOf(m);
         range.deleteContents();
-        const node = document.createTextNode(this.findReplace);
+        const node = document.createTextNode(text);
         range.insertNode(node);
         return { container, node };
       } catch {

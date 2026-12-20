@@ -89,6 +89,14 @@
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
               <span x-text="t('pagetreeCtx.alignTitles')"></span>
             </button>
+            <!-- Folgeabschnitt derselben Geschwisterliste aufnehmen (Gegenstueck
+                 zum Teilen im Notebook-Editor); ohne Nachbarn ausgeblendet. -->
+            <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                    x-show="_pagetreeCtxNextPage()"
+                    @click="pagetreeCtxMergeNext()">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevrons-down-up"/></svg>
+              <span x-text="t('pagetreeCtx.mergeNext')"></span>
+            </button>
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                     @click="pagetreeCtxNewChapter()">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder-plus"/></svg>

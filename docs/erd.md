@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 390, 206 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 392, 207 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -46,6 +46,7 @@ erDiagram
   books ||--o{ chat_sessions         : has
   books ||--o{ ideen                 : has
   ideen ||--o{ idea_links            : links
+  ideen ||--o{ idea_sources          : "stammt aus"
   ideen ||--o| idee_check_hints      : hint
   pages ||--o{ idee_check_hints      : beleg
   pages ||--o{ idee_check_baselines  : baseline
@@ -426,7 +427,7 @@ erDiagram
     INTEGER chars
     INTEGER words
     INTEGER tok
-    TEXT    source        "focus|main|book|chat-apply|lektorat-apply|import|conflict|macapp|split|restore|review|offline"
+    TEXT    source        "focus|main|book|chat-apply|lektorat-apply|import|conflict|macapp|split|restore|review|offline|merge"
     TEXT    user_email
     TEXT    client        "Browser·OS bzw. nativer Client"
     TEXT    created_at
@@ -532,6 +533,13 @@ erDiagram
     INTEGER sort_order  "manuelle Reihenfolge in der Board-Zelle (Bahn × Stufe), 0 = nie einsortiert"
     TEXT    created_at
     TEXT    updated_at
+  }
+  idea_sources {
+    INTEGER id          PK
+    INTEGER idea_id     FK "ON DELETE CASCADE — keine Zeile = von Hand; mehrere nach dem Zusammenfuehren"
+    TEXT    kind        "chat_*|chapter_review|book_review|continuity|redundancy|narrative_profile — geprueft im Server, kein CHECK"
+    TEXT    ref         "Befund-Schluessel, nur Dubletten-Sperre (je Person, Buch, kind; per JOIN auf ideen)"
+    TEXT    created_at
   }
   idea_links {
     INTEGER id          PK

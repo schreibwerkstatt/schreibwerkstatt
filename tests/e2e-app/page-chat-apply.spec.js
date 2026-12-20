@@ -49,9 +49,12 @@ async function serverHtml(page, id) {
 
 // Netz-Mocks für genau EINEN Chat-Turn. Liefert das PATCH-Protokoll.
 // `contextInfo` ersetzt das context_info der Antwort (Ideen-Vorschläge),
-// `vorschlaege` die Änderungsvorschläge.
+// `vorschlaege` die Änderungsvorschläge. `msgId` ist die ID der Assistenten-
+// Nachricht: Ideen-Vorschläge tragen `msg:<id>:<index>` als Herkunfts-Schlüssel,
+// und derselbe Schlüssel legt im selben Buch keine zweite Idee an — Tests, die
+// Ideen erfassen, brauchen darum je eine eigene ID.
 const DEFAULT_VORSCHLAEGE = [{ original: 'bellt laut', ersatz: 'bellt leise', begruendung: 'ruhiger' }];
-async function mockChatTurn(page, pageId, contextInfo = { titel_varianten: ['Hofgeflüster', 'Stille im Hof'] }, vorschlaege = DEFAULT_VORSCHLAEGE) {
+async function mockChatTurn(page, pageId, contextInfo = { titel_varianten: ['Hofgeflüster', 'Stille im Hof'] }, vorschlaege = DEFAULT_VORSCHLAEGE, msgId = 900002) {
   const patches = [];
   let answered = false;
   await page.route('**/jobs/chat', async (route) => {
@@ -60,7 +63,7 @@ async function mockChatTurn(page, pageId, contextInfo = { titel_varianten: ['Hof
     await route.fulfill({ json: { jobId: 'e2e-page-chat-job' } });
   });
   await page.route('**/jobs/e2e-page-chat-job', (route) => route.fulfill({
-    json: { id: 'e2e-page-chat-job', type: 'chat', status: 'done', progress: 100, result: { assistant_message_id: 900002 } },
+    json: { id: 'e2e-page-chat-job', type: 'chat', status: 'done', progress: 100, result: { assistant_message_id: msgId } },
   }));
   await page.route(/\/chat\/session\/\d+$/, async (route) => {
     if (route.request().method() !== 'GET' || !answered) return route.continue();
@@ -69,9 +72,9 @@ async function mockChatTurn(page, pageId, contextInfo = { titel_varianten: ['Hof
       json: {
         id: sid, kind: 'page', page_id: pageId, title: null,
         messages: [
-          { id: 900001, role: 'user', content: 'Mach es leiser', vorschlaege: [], context_info: null },
+          { id: msgId - 1, role: 'user', content: 'Mach es leiser', vorschlaege: [], context_info: null },
           {
-            id: 900002, role: 'assistant', content: 'Hier ein Vorschlag.',
+            id: msgId, role: 'assistant', content: 'Hier ein Vorschlag.',
             vorschlaege,
             context_info: typeof contextInfo === 'function' ? contextInfo() : contextInfo,
           },
@@ -291,6 +294,10 @@ test('Seiten-Chat: Ideen-Vorschlag bearbeiten und als Idee am Abschnitt erfassen
     expect(applied?.body).toMatchObject({ message_id: 900002, index: 0, action: 'applied', applied_id: ideen[0].id });
     expect(await page.evaluate((pid) => window.Alpine.store('badges').ideenCounts[pid], pageId)).toBe(1);
   } finally {
+    // Die erfasste Idee wieder entfernen: ihr Herkunfts-Schlüssel sperrte sonst
+    // jeden späteren Test mit derselben Nachrichten-ID als Dublette.
+    const left = await page.evaluate(async (pid) => (await (await fetch('/ideen?page_id=' + pid)).json()), pageId);
+    for (const i of left) await page.evaluate(async (id) => { await fetch('/ideen/' + id, { method: 'DELETE' }); }, i.id);
     await deletePage(page, pageId);
   }
 });
@@ -365,7 +372,7 @@ test('Seiten-Chat: Ideen-Vorschlag am Kapitel erfassen', async ({ page }) => {
         type: 'idee_create', fields: { content: 'Zeitlinie des Kapitels prüfen', chapter_id: chapterId },
         labels: { anchor: 'Seed-Kapitel', anchor_kind: 'chapter' },
       }],
-    }));
+    }), DEFAULT_VORSCHLAEGE, 900012);
     await openChatAndSend(page);
 
     const idee = page.locator('#chat-card .chat-idee-vorschlaege .chat-vorschlag');

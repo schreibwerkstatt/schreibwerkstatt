@@ -4,6 +4,7 @@
 // Empfehlungen/Zitate/Fazit) – nur die Achsen-Liste unterscheidet sich.
 
 import { escHtml, escMd, renderStars, noteTip } from '../utils.js';
+import { ideeCaptureButtonHtml, captureFromReviewClick } from './idee-capture.js';
 import {
   bookAxesByProfil, chapterAxesByProfil, ALLE_BOOK_AXES, ALLE_CHAPTER_AXES,
 } from '../prompts/review-typen.js';
@@ -41,9 +42,9 @@ export function chapterReviewAxesFor(r) {
   return _axesFor(chapterAxesByProfil(r?.profil), ALLE_CHAPTER_AXES, 'kapitelReview.section', r);
 }
 
-function renderEmpfehlungItem(item, translate) {
+function renderEmpfehlungItem(item, translate, capture = '') {
   // Backward-Compat: alte Reviews speichern empfehlungen als string[].
-  if (typeof item === 'string') return `<li>${escMd(item)}</li>`;
+  if (typeof item === 'string') return `<li>${escMd(item)}${capture}</li>`;
   const prio      = (item?.prio || '').toLowerCase();
   const kategorie = (item?.kategorie || '').toLowerCase();
   const text      = item?.text || '';
@@ -53,7 +54,7 @@ function renderEmpfehlungItem(item, translate) {
     : '';
   const catLabel  = kategorie ? translate('review.cat.' + kategorie) : '';
   const catSpan   = catLabel ? `<span class="rec-kategorie">${escHtml(catLabel)}</span>` : '';
-  return `<li class="rec-item">${prioBadge}${catSpan}<span class="rec-text">${escMd(text)}</span></li>`;
+  return `<li class="rec-item">${prioBadge}${catSpan}<span class="rec-text">${escMd(text)}</span>${capture}</li>`;
 }
 
 function renderZitatItem(z, translate) {
@@ -67,7 +68,11 @@ function renderZitatItem(z, translate) {
         </li>`;
 }
 
-export function renderReviewHtml(r, axes, translate) {
+// `opts.capture`: Schwächen und Empfehlungen tragen den Knopf «Als Pendenz
+// festhalten» (book/idee-capture.js); geklickt wird per Delegation am
+// x-html-Container der Karte (captureFromReviewClick).
+export function renderReviewHtml(r, axes, translate, opts = {}) {
+  const cap = opts.capture ? ideeCaptureButtonHtml(translate) : '';
   const stars = renderStars(r.gesamtnote);
   const tip = noteTip(r.gesamtnote);
   const tipAttr = tip ? ` data-tip="${escHtml(tip)}"` : '';
@@ -99,12 +104,12 @@ export function renderReviewHtml(r, axes, translate) {
   if (r.schwaechen?.length) html += `
       <div class="bewertung-section">
         <div class="card-section-title">${escHtml(translate('review.weaknesses'))}</div>
-        <ul class="bullet-list neg">${r.schwaechen.map(s => `<li>${escMd(s)}</li>`).join('')}</ul>
+        <ul class="bullet-list neg">${r.schwaechen.map(s => `<li>${escMd(s)}${cap}</li>`).join('')}</ul>
       </div>`;
   if (r.empfehlungen?.length) html += `
       <div class="bewertung-section">
         <div class="card-section-title">${escHtml(translate('review.section.empfehlungen'))}</div>
-        <ul class="rec-list list-reset">${r.empfehlungen.map(e => renderEmpfehlungItem(e, translate)).join('')}</ul>
+        <ul class="rec-list list-reset">${r.empfehlungen.map(e => renderEmpfehlungItem(e, translate, cap)).join('')}</ul>
       </div>`;
   if (r.beispielzitate?.length) html += `
       <div class="bewertung-section">
@@ -114,3 +119,12 @@ export function renderReviewHtml(r, axes, translate) {
   if (r.fazit) html += `<div class="fazit fazit--review">${escMd(r.fazit)}</div>`;
   return html;
 }
+
+// Klick auf «Als Pendenz festhalten» in einer gerenderten Bewertung: Delegation
+// am x-html-Container (`@click="captureReviewIdee($event, kind, chapterId?)"`),
+// gespreadet in Buch- und Kapitelbewertung. Ohne Kapitel = Buch-Idee.
+export const reviewIdeeCaptureMethods = {
+  captureReviewIdee(ev, kind, chapterId = null) {
+    captureFromReviewClick(ev, { kind, chapterId: parseInt(chapterId, 10) || null });
+  },
+};

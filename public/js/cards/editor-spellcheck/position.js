@@ -1,44 +1,83 @@
 // Popover-Geometrie fuer den Spellcheck-Controller — pure DOM-Mathematik ohne
-// Controller-State. Zwei Host-Varianten, weil der Popover ins Scroll-Layer
-// eingehaengt wird, damit Scroll ihn physisch mitnimmt (kein JS-Reposition, kein
-// 1-Frame-Trail):
+// Controller-State. Der Popover wird ins Scroll-Layer eingehaengt, damit Scroll
+// ihn physisch mitnimmt (kein JS-Reposition, kein 1-Frame-Trail):
 //
 //   - scrollEl == window/scrollingElement: Popover an <body>, position absolute
 //     in Dokument-Koordinaten (anchorRect + window.scrollX/Y). Window-Scroll
-//     bewegt body-Kinder nativ. Gilt fuer den Bucheditor.
+//     bewegt body-Kinder nativ. Gilt fuer den Bucheditor und die Formularfelder.
 //   - scrollEl interner Container (Notebook=.page-content-view--editing,
 //     Focus=.focus-editor__content, beide gleichzeitig contenteditable):
 //     Popover als Kind dort einhaengen, position absolute in
 //     Scroll-Content-Koordinaten. Er ist contenteditable="false" und damit eine
 //     nicht-editbare Insel; Caret/Selection greift nicht hinein.
+//   - Liegt der Anker in einem offenen <dialog> oder im Element-Vollbild, ist
+//     <body> unsichtbar (hinter dem Top-Layer). Dann wird das Top-Layer-Element
+//     selbst Host — Wahl ueber fullscreen.js#topLayerHost, dieselbe SSoT wie
+//     Tooltip und Aktionsmenue. Im Dialog `position: fixed` (siehe
+//     _positionFixed), im Vollbild absolut wie im Scroll-Container.
+
+import { topLayerHost } from '../../fullscreen.js';
 
 const PADDING = 8;
 const GAP = 4;
 // Kleinste sinnvolle gekappte Hoehe (Header + eine Vorschlagszeile).
 const MIN_CAPPED = 96;
 
-// Waehlt das Host-Element und stellt sicher, dass es Offset-Parent fuer ein
-// absolut positioniertes Kind ist.
-export function resolvePopoverHost(scrollEl) {
+// Waehlt das Host-Element. `anchorNode` = Knoten des beanstandeten Worts bzw.
+// das Formularfeld (fuer die Top-Layer-Wahl). Der Host muss Offset-Parent eines
+// absolut positionierten Kindes sein — das stellt der Aufrufer per
+// `ensurePositioned` sicher (und setzt es beim Schliessen zurueck).
+export function resolvePopoverHost(scrollEl, anchorNode) {
+  const top = topLayerHost(anchorNode);
   const useScroller = scrollEl
     && scrollEl !== window
     && scrollEl !== document.scrollingElement
     && scrollEl !== document.documentElement
-    && scrollEl !== document.body;
-  if (!useScroller) return document.body;
-  if (getComputedStyle(scrollEl).position === 'static') {
-    scrollEl.style.position = 'relative';
-  }
-  return scrollEl;
+    && scrollEl !== document.body
+    && (top === document.body || top.contains(scrollEl));
+  return useScroller ? scrollEl : top;
+}
+
+// `position: static` -> `relative`, damit der Host Offset-Parent wird. Liefert
+// die Ruecknahme (No-Op, wenn nichts gesetzt wurde): das Inline-Style soll den
+// Popover nicht ueberleben.
+export function ensurePositioned(host) {
+  if (host === document.body || getComputedStyle(host).position !== 'static') return () => {};
+  host.style.position = 'relative';
+  return () => { if (host.style.position === 'relative') host.style.position = ''; };
 }
 
 export function positionPopover(el, anchorRect, host) {
   if (host === document.body) _positionInBodyAbsolute(el, anchorRect);
+  else if (host.matches?.('dialog[open]')) _positionFixed(el, anchorRect);
   else _positionInsideScroller(el, anchorRect, host);
+}
+
+// Im offenen <dialog>: `position: fixed` in Viewport-Koordinaten. Der Dialog
+// clippt mit `overflow: auto` jedes absolut positionierte Kind auf seine oft
+// knappe Hoehe (Tabellen-Zellenfeld: Popover abgeschnitten, Vorschlaege nicht
+// klickbar); ein fixed-Kind entkommt dem, weil sein Containing-Block der
+// Viewport ist, nicht der Dialog.
+function _positionFixed(el, anchorRect) {
+  el.style.position = 'fixed';
+  const vw = window.innerWidth;
+  const viewportTop = placeVertical(el, anchorRect, 0, window.innerHeight);
+  const pr = el.getBoundingClientRect();
+  let viewportLeft = anchorRect.left;
+  if (viewportLeft + pr.width + PADDING > vw) {
+    viewportLeft = Math.max(PADDING, vw - pr.width - PADDING);
+  }
+  el.style.left = `${viewportLeft}px`;
+  el.style.top  = `${viewportTop}px`;
 }
 
 function _positionInsideScroller(el, anchorRect, host) {
   const hostRect = host.getBoundingClientRect();
+  // Absolut positionierte Kinder messen ab der Innenkante (Padding-Box) des
+  // Hosts, getBoundingClientRect liefert die Aussenkante: der Rahmen (Notebook:
+  // 5px links) wird abgezogen, sonst sitzt der Popover um ihn versetzt.
+  const innerLeft = hostRect.left + (host.clientLeft || 0);
+  const innerTop = hostRect.top + (host.clientTop || 0);
   // Vertical: clamp/flip gegen den SICHTBAREN Host-Bereich, nicht gegen das
   // Window. Der Notebook-Scroller hat max-height:70vh + overflow-y:auto; sein
   // sichtbarer Boden liegt darum meist deutlich oberhalb von innerHeight.
@@ -51,13 +90,13 @@ function _positionInsideScroller(el, anchorRect, host) {
   // Horizontal: clamp gegen Host-Sichtbereich (Popover bleibt im Scroll-Slot).
   const pr = el.getBoundingClientRect();
   let viewportLeft = anchorRect.left;
-  const hostRight = hostRect.left + host.clientWidth;
+  const hostRight = innerLeft + host.clientWidth;
   if (viewportLeft + pr.width + PADDING > hostRight) {
-    viewportLeft = Math.max(hostRect.left + PADDING, hostRight - pr.width - PADDING);
+    viewportLeft = Math.max(innerLeft + PADDING, hostRight - pr.width - PADDING);
   }
-  if (viewportLeft < hostRect.left + PADDING) viewportLeft = hostRect.left + PADDING;
-  el.style.left = `${viewportLeft - hostRect.left + host.scrollLeft}px`;
-  el.style.top  = `${viewportTop  - hostRect.top  + host.scrollTop}px`;
+  if (viewportLeft < innerLeft + PADDING) viewportLeft = innerLeft + PADDING;
+  el.style.left = `${viewportLeft - innerLeft + host.scrollLeft}px`;
+  el.style.top  = `${viewportTop  - innerTop  + host.scrollTop}px`;
 }
 
 function _positionInBodyAbsolute(el, anchorRect) {

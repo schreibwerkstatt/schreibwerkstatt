@@ -230,6 +230,9 @@ export const ideenProposalMethods = {
           book_id: bookId, content: f.content,
           ...(f.page_id ? { page_id: f.page_id } : {}),
           ...(f.chapter_id ? { chapter_id: f.chapter_id } : {}),
+          // Herkunft für die Board-Anzeige; die Dublette sperrt hier schon
+          // applyProposalOnce (Status am Vorschlag), darum ohne Schlüssel.
+          source: { kind: 'chat_ideen' },
         });
       this.ideen = [row, ...(this.ideen || [])];
       return row.id;

@@ -32,14 +32,19 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg></button>
       <button type="button" class="find-btn"
               :class="{ 'find-btn--active': findCaseSensitive }"
-              @click="findCaseSensitive = !findCaseSensitive; recomputeFindMatches()"
+              @click="toggleFindOption('findCaseSensitive')"
               :data-tip="$app.t('find.caseSensitive')" :aria-label="$app.t('find.caseSensitive')"
               :aria-pressed="findCaseSensitive">Aa</button>
       <button type="button" class="find-btn"
               :class="{ 'find-btn--active': findWholeWord }"
-              @click="findWholeWord = !findWholeWord; recomputeFindMatches()"
+              @click="toggleFindOption('findWholeWord')"
               :data-tip="$app.t('find.wholeWord')" :aria-label="$app.t('find.wholeWord')"
               :aria-pressed="findWholeWord">W</button>
+      <button type="button" class="find-btn"
+              :class="{ 'find-btn--active': findNameForms }"
+              @click="toggleFindOption('findNameForms')"
+              :data-tip="$app.t('bookEditor.find.nameForms')" :aria-label="$app.t('bookEditor.find.nameForms')"
+              :aria-pressed="findNameForms">’s</button>
       <button type="button" class="btn-close book-editor-find-close" @click="closeFind()"
               :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
@@ -48,6 +53,7 @@
       <input type="text"
              class="book-editor-find-input book-editor-find-input--replace"
              x-model="findReplace"
+             @input="onReplaceInput()"
              @keydown="onReplaceKeydown($event)"
              @keydown.escape.stop="closeFind()"
              :placeholder="$app.t('find.replacePlaceholder')"
@@ -62,6 +68,42 @@
               :disabled="findMatches.length === 0"
               :data-tip="$app.withHotkey($app.t('find.replaceAll'), 'replaceAll')"
               x-text="$app.t('find.replaceAll')"></button>
+    </div>
+    <!-- Vorschau vor «Alle ersetzen» (book-editor/replace-preview.js): jede Stelle
+         mit Abschnitt und Satzumfeld, alle markiert; erst «N ersetzen» schreibt. -->
+    <div class="book-editor-replace" x-show="replacePreview && _canEdit()" x-cloak>
+      <div class="selection-bar" role="toolbar" :aria-label="$app.t('bookEditor.replace.label')">
+        <label class="selection-bar__all">
+          <input type="checkbox" :checked="allVisibleSelected()" @change="toggleSelectAllVisible()"
+                 :aria-label="$app.t('selection.selectAll')">
+          <span x-text="$app.tn('selection.count', selectionCount())"></span>
+        </label>
+        <div class="selection-bar__actions">
+          <button type="button" class="btn-compact primary" @click="applyReplacePreview()"
+                  :disabled="selectionCount() === 0"
+                  x-text="$app.tn('bookEditor.replace.apply', selectionCount())"></button>
+        </div>
+        <button type="button" class="icon-btn icon-btn--ghost selection-bar__close" @click="closeReplacePreview()"
+                :data-tip="$app.t('bookEditor.replace.close')" :aria-label="$app.t('bookEditor.replace.close')">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      </div>
+      <ul class="book-editor-replace-list">
+        <template x-for="it in listWindowed(replacePreview)" :key="it.id">
+          <li class="book-editor-replace-item">
+            <input type="checkbox" class="book-editor-replace-check" :checked="isSelected(it.id)" @change="toggleSelect(it.id)"
+                   :aria-label="it.before + it.text + it.after">
+            <div class="book-editor-replace-body">
+              <button type="button" class="book-editor-replace-page text-link" x-show="it.pageName" @click="revealPreviewItem(it)"
+                      :data-tip="$app.t('bookEditor.replace.reveal')" x-text="it.pageName"></button>
+              <p class="book-editor-replace-context"><span x-text="it.before"></span><del class="diff-del" x-text="it.text"></del><ins class="diff-add" x-text="it.newText"></ins><span x-text="it.after"></span></p>
+            </div>
+          </li>
+        </template>
+      </ul>
+      <button type="button" class="btn-compact list-window-more"
+              x-show="listWindowRest(replacePreview) > 0" x-cloak
+              x-list-more="listWindowMore()" @click="listWindowMore()"
+              x-text="$app.t('common.showMore', { n: listWindowRest(replacePreview) })"></button>
     </div>
   </div>
 </template>

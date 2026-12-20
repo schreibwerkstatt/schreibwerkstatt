@@ -445,6 +445,24 @@ export const contentRepo = {
     return out;
   },
 
+  // POST /content/pages/:id/merge-next — den direkt folgenden Abschnitt in
+  // diesen aufgehen lassen (Kapitelbaum). body: { next_page_id,
+  // expected_updated_at?, next_expected_updated_at? }. Liefert { page, merged }.
+  // Bustet beide Seiten, die Revisionen von A, den Baum und den Papierkorb
+  // (B liegt danach dort).
+  async mergePageWithNext(id, body, { bookId } = {}) {
+    const nextId = body?.next_page_id;
+    const inv = ['pages', 'pages/' + id, 'pages/' + id + '/revisions', 'pages/' + nextId];
+    if (bookId != null) inv.push('books/' + bookId + '/tree', 'books/' + bookId + '/trash');
+    const out = await _write('POST', 'pages/' + id + '/merge-next', { ...body, device_id: getDeviceId() }, inv);
+    _noteStructureWrite(bookId);
+    _notePageSaved(id, out?.page);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(EVT.PAGE_REVISIONS_CHANGED, { detail: { pageId: id } }));
+    }
+    return out;
+  },
+
   // POST /content/chapters mit `{ book_id, name, position?, description? }`.
   async createChapter(body) {
     const inv = ['chapters'];

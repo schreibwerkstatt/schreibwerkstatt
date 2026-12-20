@@ -1,0 +1,8 @@
+<!-- @expects idee -->
+<!-- Herkunft einer Idee (idee.sources, SSoT lib/ideen-status.js): welcher Chat
+     sie vorgeschlagen bzw. aus welchem Analyse-Befund sie festgehalten wurde —
+     nach dem Zusammenführen jede Herkunft ihrer Teile. Von Hand angelegt =
+     nichts. Fragment (string-seitiger @include) NUR im Ideen-Board, Raster und
+     Liste — die Ideen-Karte neben dem Editor bleibt eine reine Notizliste. -->
+<div class="idee-source" x-show="editingId !== idee.id && ideeSourceLabel(idee)" x-cloak
+     x-text="ideeSourceLabel(idee)"></div>

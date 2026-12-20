@@ -29,6 +29,60 @@ Abschnitts- und Buch-Chat können eine Idee an einem Abschnitt oder Kapitel **vo
 User sie dort erfasst — über dieselbe Route wie die Ideen-Karte
 ([chats.md](chats.md#ideen-vorschläge-abschnitts--buch--und-recherche-chat)).
 
+**Befunde als Pendenz festhalten.** Kapitel-Übersicht und Buchbewertung
+(Schwächen, Empfehlungen), Kontinuität (offene Befunde), Redundanz-Radar
+(Abschnittspaare) und Erzählprofil (KI-Dach-Befund, Spannungsdellen,
+Ereignis-Wüsten, wacklige Erzählhaltung) tragen am Befund den Knopf «Als
+Pendenz festhalten». Ein Klick legt die Idee mit dem Befundtext an, ohne
+Dialog — bearbeitet wird sie im Board; Rückmeldung über den Toast. Anker: der
+Ort des Befunds (Abschnitt, sonst Kapitel; Kontinuität: Stelle A, bei nur
+ungefährer Auflösung deren Kapitel; Buchbewertung und KI-Dach-Befund: Buch).
+Ein Kern für alle: [book/idee-capture.js](../public/js/book/idee-capture.js)
+(Direktive `x-idee-capture` für Alpine-Templates, Delegation
+`captureReviewIdee` für die per `x-html` gerenderten Bewertungen), Optik
+[components/idee-capture.css](../public/css/components/idee-capture.css),
+Schreibweg `createIdee` wie die Ideen-Karte. Ausgelassen: Lektorat
+(stabilisiert, Zeilenkorrekturen sind keine Pendenzen), Stil-Karte (Messwerte,
+kein Befundtext), Figuren-Dubletten (eigenes Zusammenführen). Der Status eines
+Kontinuitäts-Befunds und die Stufe der Pendenz bleiben getrennt.
+Gegated: [tests/unit/idee-capture.test.mjs](../tests/unit/idee-capture.test.mjs).
+
+**Herkunft.** Tabelle `idea_sources` hält fest, woher eine Idee kommt: aus
+einem der fünf Chats (`chat_page`, `chat_book`, `chat_research`, `chat_plot`,
+`chat_ideen`) oder aus einem festgehaltenen Befund (`chapter_review`,
+`book_review`, `continuity`, `redundancy`, `narrative_profile`); keine Zeile =
+von Hand. Die API liefert sie als `sources: [{ kind, ref, created_at }]`, älteste
+zuerst. **Mehrere Einträge** trägt eine Idee, in die andere zusammengeführt
+wurden — beim Zusammenführen zieht die Herkunft ins Ziel um (§ 3a). SSoT
+[lib/ideen-status.js](../lib/ideen-status.js)#`IDEE_SOURCE_KINDS`, Spiegel in
+[ideen-shared.js](../public/js/book/ideen-shared.js), Label
+`ideen.source.<key>` — Drift gegated in
+[ideen-status.test.mjs](../tests/unit/ideen-status.test.mjs). Die Spalte hat
+**keinen CHECK**: geprüft wird im Server, ein neuer Key braucht keine Migration.
+
+Eine ungültige Herkunft verhindert **nie** das Anlegen
+(`normalizeIdeeSource`): unbekannte Art → die Idee entsteht ohne Herkunft,
+Schlüssel über 200 Zeichen → ohne Schlüssel; beides mit Warnung im Log. Grund:
+ein Client mit einer neueren Art verlöre sonst seine Idee, beim Nachspielen aus
+einer Offline-Warteschlange sogar still.
+
+**Angezeigt nur im Board** (Raster und Liste, Fragment
+[ideen-source.html](../public/partials/ideen-source.html), eine Zeile wie
+«Buch-Chat · Kontinuität»); die Ideen-Karte neben dem Editor bleibt eine reine
+Notizliste. Jeder Chat nennt seine Art selbst
+(`makeChatIdeeProposalMethods('<art>')` in
+[chat-idee-proposals.js](../public/js/chat/chat-idee-proposals.js)). `ref` ist
+der Schlüssel des Befunds (Issue-ID, Abschnittspaar, Chat-Nachricht + Index,
+sonst Hash aus Anker und Text) und trägt nur die Dubletten-Sperre: derselbe
+Befund derselben Person im selben Buch wird nicht zweimal angelegt — auch nicht,
+wenn er inzwischen in einer zusammengeführten Idee steckt —, `POST /ideen`
+antwortet mit der vorhandenen Idee und `duplicate: true`
+(`db/ideen.js#findIdeeBySource`). Undo eines Löschens bringt alle Einträge samt
+Schlüssel und Zeitpunkt zurück (`restore.sources`); steht ein Schlüssel
+inzwischen an einer anderen Idee, kommt der Eintrag ohne ihn zurück. Ohne Netz
+zeigt die vorgemerkte Zeile die Herkunft schon an. Das `.swbook` nimmt Art und
+Zeitpunkt mit, den Schlüssel nicht (er zeigt auf IDs der Quellinstanz).
+
 Zwei Oberflächen, dieselben Zeilen (ein Kapitel mit genau einem Abschnitt ist für
 beide **ein** Ort, siehe „Einabschnitts-Kapitel" in § 2):
 
@@ -49,6 +103,12 @@ Request (`statusPendingIds`), nicht die Karte. Scheitert das Speichern, kehrt di
 Idee in ihre alte Stufe zurück und die Karte zeigt den Fehler.
 **Why:** die Karte dient auf Prod als Szenenplan, abgehakt wird in Schüben (bis 15
 Ideen in zwei Minuten), und ⋯ → «Erledigt» kostete dafür jedes Mal zwei Klicks.
+
+**Stufen-Plakette in der Ideen-Karte nur, wo sie etwas unterscheidet:** die Liste
+teilt in «offen» und «abgeschlossen», also steht die Plakette nur bei den
+zuschaltbaren Stufen — «In Arbeit» oben, «Verworfen» unten (`ideeStatusBadgeShown`
+in [ideen-shared.js](../public/js/book/ideen-shared.js)). Das Board zeigt die
+Stufe über Spalte bzw. Bahn und ist davon nicht berührt.
 
 Geteilt: die Stufen-SSoT ([ideen-shared.js](../public/js/book/ideen-shared.js) /
 [lib/ideen-status.js](../lib/ideen-status.js)), die Verknüpfungs-Methoden
@@ -649,7 +709,9 @@ Gegated durch [tests/unit/ideen-queue.test.mjs](../tests/unit/ideen-queue.test.m
 Dubletten (zwei oder mehr Ideen, ein Gedanke) gehen in **einer** auf:
 `POST /ideen/:id/merge { source_ids, content? }` ([db/ideen.js](../db/ideen.js)#`mergeIdeen`,
 eine Transaktion). Die Verknüpfungen der Quellen wandern ans Ziel (eine Kante,
-die das Ziel schon hat, bleibt einmal), `content` ersetzt den Zieltext, danach
+die das Ziel schon hat, bleibt einmal), ebenso ihre ganze Herkunft
+(`idea_sources`: Art, Befund-Schlüssel, Zeitpunkt — die Dubletten-Sperre greift
+danach weiter), `content` ersetzt den Zieltext, danach
 werden die Quellen **gelöscht** — nicht verworfen: ihr Inhalt lebt im Ziel
 weiter, «verworfen» hiesse «bewusst fallengelassen». Ort und Stufe des Ziels
 bleiben; wer anderes will, ändert danach. Ein abgeschlossenes Ziel nimmt keine
@@ -769,7 +831,7 @@ angesprungene Idee nicht veraltet ist.
 | `GET /ideen/stages?book_id=` · `PUT /ideen/stages` | aktive Stufen des Buchs lesen / setzen (buchweit) |
 | `GET /ideen/link-targets?book_id=` | verknüpfbare Ziele (Recherche / Beat / Motiv) |
 | `GET /ideen/links?book_id=&target_kind=` | Gegenrichtung: Map Ziel-ID → Ideen-Anrisse |
-| `POST /ideen` | anlegen (XOR `page_id`/`chapter_id`) |
+| `POST /ideen` | anlegen (XOR `page_id`/`chapter_id`; optional `source: { kind, ref? }`, Dublette → vorhandene Idee mit `duplicate: true`) |
 | `PATCH /ideen/:id` | `content`, `status`, Move |
 | `PUT /ideen/order` | manuelle Reihenfolge einer Board-Zelle (`ids` → `sort_order` 1..n) |
 | `POST /ideen/:id/links` · `DELETE /ideen/:id/links/:linkId` | Kante setzen / lösen |

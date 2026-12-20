@@ -85,7 +85,8 @@ test('Ersetzen im aktiven Block ist ein eigener Undo-Schritt', async ({ page }) 
 
   await data(page, (d) => { d.openFind(); d.findTerm = 'ERSETZMICH'; d.findReplace = 'ERSETZT'; d.recomputeFindMatches(); });
   await expect.poll(() => data(page, (d) => d.findMatches.length), { timeout: 5000 }).toBeGreaterThan(0);
-  await data(page, (d) => d.replaceAll());
+  // «Alle ersetzen» öffnet die Vorschau, erst deren Bestätigen ersetzt.
+  await data(page, (d) => { d.replaceAll(); d.applyReplacePreview(); });
   await expect(body).toContainText('ERSETZT');
 
   await data(page, (d) => d.bookEditorUndo());
@@ -104,7 +105,8 @@ test('«Alle ersetzen» mit mehreren Treffern ist EIN Undo-Schritt', async ({ pa
 
   await data(page, (d) => { d.openFind(); d.findTerm = 'VIELFACH'; d.findReplace = 'EINMAL'; d.recomputeFindMatches(); });
   await expect.poll(() => data(page, (d) => d.findMatches.length), { timeout: 5000 }).toBe(3);
-  await data(page, (d) => d.replaceAll());
+  // «Alle ersetzen» öffnet die Vorschau, erst deren Bestätigen ersetzt.
+  await data(page, (d) => { d.replaceAll(); d.applyReplacePreview(); });
   await expect(body).not.toContainText('VIELFACH');
 
   // Ein Strg+Z nimmt das ganze Ersetzen zurück, nicht nur den letzten Treffer.

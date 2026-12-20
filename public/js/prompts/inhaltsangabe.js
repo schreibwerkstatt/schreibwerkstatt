@@ -27,7 +27,7 @@ Regeln (verbindlich):
 - Nur, was im Abschnitt steht. Nichts ergänzen, nichts aus anderen Abschnitten, keine Vermutungen.
 - Keine Wertung, keine Deutung, keine Stilbeschreibung, keine Sätze über den Text («Der Abschnitt beschreibt …») — direkt den Inhalt.
 - Eigennamen (Personen, Orte, Gegenstände) so, wie sie im Text stehen; konkret statt allgemein («Lea kündigt bei der Bank» statt «eine Figur trifft eine Entscheidung»).
-- Höchstens ${INHALTSANGABE_MAX_WORDS} Wörter je Abschnitt, im Präsens, in der Sprache des Abschnitts.${tagebuch ? '\n- Tagebuch: aus der Sicht des Schreibenden in der dritten Person («die Schreiberin», «der Schreiber»), keine Ich-Form.' : ''}
+- Höchstens ${INHALTSANGABE_MAX_WORDS} Wörter je Abschnitt, im Präsens, in der Sprache des Abschnitts.${tagebuch ? '\n- Tagebuch: in der dritten Person, keine Ich-Form. Die schreibende Person heisst immer «die schreibende Person» (Pronomen «sie», bezogen auf «Person»; englisch «the writer», «they») — nie «der Schreiber»/«die Schreiberin»: das Geschlecht steht kaum je im Abschnitt, geraten wechselt es von Angabe zu Angabe.' : ''}
 - Genau eine Angabe je Abschnitt; "nr" ist die Nummer aus dem Attribut nr.
 
 <output_format>

@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 11 · editorApi 1",
+    "version": "api 13 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 11,
+    "x-api": 13,
     "x-editor-api": 1
   },
   "components": {
@@ -689,7 +689,7 @@
               "string",
               "null"
             ],
-            "description": "focus | main | book | chat-apply | lektorat-apply | review | import | conflict | macapp | split | restore | offline. Unbekannter Wert → roh anzeigen."
+            "description": "focus | main | book | chat-apply | lektorat-apply | review | import | conflict | macapp | split | restore | offline | merge. Unbekannter Wert → roh anzeigen."
           },
           "user_email": {
             "type": [
@@ -714,7 +714,7 @@
               "string",
               "null"
             ],
-            "description": "`baseline` = Stand vor dem ersten Save, `restored from #<id>`, `split → #<id>` / `split from #<id>`, `before split`."
+            "description": "`baseline` = Stand vor dem ersten Save, `restored from #<id>`, `split → #<id>` / `split from #<id>`, `before split`, `merge from #<id>`, `before merge`."
           },
           "pinned": {
             "type": "integer",
@@ -1296,6 +1296,32 @@
           "label"
         ]
       },
+      "IdeeSource": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Herkunft (lib/ideen-status.js#IDEE_SOURCE_KINDS): vorschlagender Chat (`chat_page`, `chat_book`, `chat_research`, `chat_plot`, `chat_ideen`) oder Analyse-Befund (`chapter_review`, `book_review`, `continuity`, `redundancy`, `narrative_profile`). Unbekannter Wert → Eintrag ignorieren."
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Schlüssel des Befunds innerhalb seiner Herkunft (nur Dubletten-Sperre, nicht zur Anzeige)."
+          },
+          "created_at": {
+            "type": "string",
+            "description": "Wann diese Herkunft entstand (bei einer zusammengeführten Idee: wann der aufgegangene Teil angelegt wurde).",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "created_at"
+        ]
+      },
       "Idee": {
         "type": "object",
         "properties": {
@@ -1390,6 +1416,17 @@
               "$ref": "#/components/schemas/IdeeLink"
             },
             "description": "Verknüpfungen in Katalog-Reihenfolge; leer, wenn keine."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdeeSource"
+            },
+            "description": "Herkunft, älteste zuerst; leer = von Hand angelegt. Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden."
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "Nur in der Antwort von `POST /ideen`: dieselbe Herkunft (`source.kind` + `source.ref`) war schon festgehalten; geliefert wird die vorhandene Idee, nichts neu angelegt."
           }
         },
         "required": [
@@ -1402,7 +1439,8 @@
           "created_at",
           "updated_at",
           "check_hint",
-          "links"
+          "links",
+          "sources"
         ]
       },
       "IdeenBoard": {
@@ -1464,6 +1502,26 @@
             "type": "string",
             "description": "Getrimmt 1–4000 Zeichen.",
             "maxLength": 4000
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "Herkunft, ein Wert aus lib/ideen-status.js#IDEE_SOURCE_KINDS. Unbekannter Wert → die Idee wird trotzdem angelegt, nur ohne Herkunft."
+              },
+              "ref": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Schlüssel des Befunds, höchstens 200 Zeichen (länger → ohne Schlüssel gespeichert). Gesetzt: dieselbe Person legt denselben Befund im Buch nur einmal an."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "description": "Optional. Fehlt = von Hand angelegt. Eine ungültige Herkunft verhindert nie das Anlegen."
           }
         },
         "required": [

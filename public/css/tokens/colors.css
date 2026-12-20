@@ -158,7 +158,7 @@
   /* Dev-Banner + Session-Banner */
   --color-dev-banner-bg: #f59e0b;
   --color-dev-banner-text: #1a1a1a;
-  --color-session-banner-btn-hover: #7a1f1f;
+  --color-err-btn-hover: #7a1f1f;
 
   /* Skeleton-Shimmer */
   --color-shimmer-from: #ccc;
@@ -472,7 +472,7 @@
   --color-book-editor-bg: #1f1d1a;
   --color-book-editor-text: #d8d3c8;
 
-  --color-session-banner-btn-hover: #c44040;
+  --color-err-btn-hover: #ffb4b4;
 
   --color-shimmer-from: #3a3a3a;
 

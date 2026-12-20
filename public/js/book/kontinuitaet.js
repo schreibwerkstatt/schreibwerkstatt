@@ -448,6 +448,27 @@ export const kontinuitaetMethods = {
     return { type: 'seite', id: hit.page.id, label };
   },
 
+  // «Als Pendenz festhalten» (book/idee-capture.js): Idee an Stelle A — am
+  // Abschnitt, wenn er sicher aufgelöst ist, sonst an dessen Kapitel bzw. am
+  // referenzierten Kapitel; ohne Treffer am Buch. Text: Beschreibung, beide
+  // Stellen, Empfehlung. Schlüssel = Issue-ID (stabil bis zum nächsten Lauf).
+  kontinuitaetIdeeSpec(issue) {
+    const hit = issue?.stelle_a ? this._kontinuitaetResolveStelleDetail(issue.stelle_a, issue, 'a') : null;
+    let pageId = null, chapterId = null;
+    if (hit) {
+      const ch = this._kontinuitaetChapters().list.find(c => (c.pages || []).includes(hit.page));
+      if (hit.chapterRef || hit.approx) chapterId = ch?.id ?? null;
+      else pageId = hit.page.id;
+    }
+    const stellen = issue?.stelle_b ? `${issue.stelle_a || ''} ↔ ${issue.stelle_b}` : '';
+    return {
+      kind: 'continuity',
+      ref: issue?.id != null ? `issue:${issue.id}` : null,
+      text: [issue?.beschreibung, stellen, issue?.empfehlung].filter(Boolean).join('\n'),
+      pageId, chapterId,
+    };
+  },
+
   // true = die Stelle verlinkt nur den Kapitelanfang, weil kein Abschnitt passt.
   kontinuitaetStelleApprox(stelle, issue, side) {
     if (!stelle) return false;
