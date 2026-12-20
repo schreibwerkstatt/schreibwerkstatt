@@ -7,7 +7,7 @@
 //   1. Import-Gate, Prompt-Config, Boot-Smoke
 //   2. Unit, Integration
 //   3. gleichzeitig: E2E-Harness (Port E2E_PORT, Default 8765), App-Specs Chromium in
-//      TEST_CI_SHARDS Shards (Default 6 wie auf der CI-VM, ~3 Kerne + ~1,3 GB je
+//      TEST_CI_SHARDS Shards (Default 6; die CI-VM setzt 4 nach dem CPU-Budget, ~3 Kerne + ~1,3 GB je
 //      Shard; SMOKE_SHARD ab TEST_CI_SHARD_BASE → Ports 8786/8788/…) und der
 //      Buendel-Smoke (naechster Shard, eigenes Bündel unter tests/.tmp/bundle).
 //

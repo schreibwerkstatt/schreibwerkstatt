@@ -41,6 +41,10 @@ jobs:
       # Wegwerf-DB auf tmpfs (RAM) statt Ceph-RBD-Storage: eliminiert alle
       # SQLite-Writes der Integration-Job-Pipelines vom langsamen Netz-Storage.
       DB_PATH: /dev/shm/lektorat-ci-${{ github.run_id }}.db
+      # Einheiten des CPU-Budgets der CI-VM (ci-slot, Schritt «CPU-Budget der
+      # CI-VM holen»). Auf der CI-VM richtet sich auch die Parallelitaet danach,
+      # nicht nach nproc – sonst belegt der Lauf mehr Kerne, als er holt.
+      CI_SLOT_EINHEITEN: 12
 
     steps:
       # clean: false — der Default (`git clean -ffdx`) loescht node_modules, was
@@ -75,19 +79,24 @@ jobs:
           fi
 
       # Kerne → Parallelitaet. Ein App-Shard ist latenzgebunden und belegt ~3
-      # Kerne (gemessen auf der CI-VM: 20 Kerne, ein Shard allein ~15 % Last);
-      # ab sechs Shards plus E2E ist die VM satt, mehr Shards werden nur noch
-      # langsamer. Auf der CI-VM ergibt das 6 Shards + 10 Test-Worker, auf
-      # einem GitHub-Runner (4 Kerne, Fork-PRs) 2 + 4.
+      # Kerne (gemessen auf der CI-VM: 20 Kerne, ein Shard allein ~15 % Last).
+      # Auf der CI-VM zaehlen die Budget-Einheiten statt nproc: mit 20 Kernen
+      # (6 Shards + 10 Test-Worker + Syntax-Check mit -P 20) wartete der Lauf
+      # auch ohne andere Repos 24 % der Zeit auf CPU, Last 25 (homelab,
+      # 20.12.2026). Mit 12 Einheiten: 4 Shards + 6 Test-Worker; auf einem
+      # GitHub-Runner (4 Kerne, Fork-PRs) unveraendert 2 + 4.
       # TEST_CI_SHARDS liest scripts/test-ci.js, TEST_CONCURRENCY Unit +
-      # Integration (scripts/test-unit.sh, package.json).
+      # Integration (scripts/test-unit.sh, package.json), CI_KERNE den
+      # Syntax-Check.
       - name: Parallelitaet nach Kernzahl
         run: |
           cores=$(nproc)
+          if command -v ci-slot >/dev/null; then cores=$CI_SLOT_EINHEITEN; fi
           shards=$(( cores / 3 )); [ "$shards" -lt 2 ] && shards=2; [ "$shards" -gt 6 ] && shards=6
           conc=$(( cores / 2 )); [ "$conc" -lt 4 ] && conc=4; [ "$conc" -gt 10 ] && conc=10
           echo "TEST_CI_SHARDS=$shards" >> "$GITHUB_ENV"
           echo "TEST_CONCURRENCY=$conc" >> "$GITHUB_ENV"
+          echo "CI_KERNE=$cores" >> "$GITHUB_ENV"
           echo "$cores Kerne → $shards App-Shards, $conc Unit-/Integration-Worker"
 
       # Kein actions/cache: ~/.cache/ms-playwright liegt ausserhalb des
@@ -133,15 +142,16 @@ jobs:
       # § CPU-Budget): sechs Repos teilen sich ihre 20 vCPU, und GitHub-
       # Concurrency gilt nur je Repo — liefen fremde Testphasen gleichzeitig,
       # stieg die Last auf 60–120 und die App-Specs scheiterten an Timeouts.
-      # Ab hier belegt der Job die VM (6 App-Shards à ~3 Kerne, dazu E2E und
-      # Gates): 18 Einheiten, gehalten bis «CPU-Budget freigeben» bzw. Jobende.
+      # Ab hier belegt der Job CI_SLOT_EINHEITEN (oben, 12) Einheiten ≈ Kerne
+      # (4 App-Shards, E2E und Gates, Parallelitaet im Schritt «Parallelitaet
+      # nach Kernzahl»), gehalten bis «CPU-Budget freigeben» bzw. Jobende.
       # Auf einem GitHub-Runner (Fork-PRs) gibt es ci-slot nicht → ohne Budget.
       - name: CPU-Budget der CI-VM holen
         timeout-minutes: 25
         run: |
           if command -v ci-slot >/dev/null; then
             ci-slot status
-            ci-slot hold 18
+            ci-slot hold "$CI_SLOT_EINHEITEN"
           else
             echo "kein ci-slot (GitHub-Runner) — ohne Budget"
           fi
@@ -157,7 +167,7 @@ jobs:
       - name: Syntax-Check (node --check auf allen JS-/MJS-Dateien)
         run: |
           find server.js logger.js lib routes db public/js scripts tools -type f \( -name '*.js' -o -name '*.mjs' \) -print0 2>/dev/null \
-            | xargs -0 -n 50 -P "$(nproc)" sh -c '
+            | xargs -0 -n 50 -P "${CI_KERNE:-$(nproc)}" sh -c '
                 fail=0
                 for f; do
                   node --check "$f" 2>&1 || { echo "::error file=$f::Syntaxfehler"; fail=1; }
