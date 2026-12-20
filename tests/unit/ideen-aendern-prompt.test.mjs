@@ -26,3 +26,28 @@ test('Buch-Chat: Verweis auf den Ideen-Chat als eigene Regel, nicht in der final
   const [fa] = P.bookChatOutputTools();
   assert.doesNotMatch(fa.description, /Ideen-Chat/, 'Werkzeug-Budget: Regel gehört in den System-Block');
 });
+
+// Prod (Amoklauf, Session 274): der Chat sah eine 624-Zeichen-Idee nur angeschnitten
+// und verzichtete deshalb aufs Zusammenführen; eine teilweise eingelöste Pendenz
+// blieb unverändert, eine verwandte Idee am selben Abschnitt «nicht geprüft».
+test('Ideen-Chat: teilweise eingelöst → Ideentext auf den Rest kürzen (beide Modi)', () => {
+  for (const mode of ['agent', 'classic']) {
+    const txt = textOf(P.buildIdeenChatSystemPrompt('B', { mode }));
+    assert.match(txt, /teilweise eingelöst.*Ideentext auf den verbleibenden Rest zu kürzen/, mode);
+  }
+});
+
+test('Ideen-Chat agentisch: verwandte offene Ideen mitprüfen, solange Iterationen übrig sind', () => {
+  assert.match(textOf(P.buildIdeenChatSystemPrompt('B', { mode: 'agent' })), /zum selben Gedanken oder am selben Ort.*prüfe sie in derselben Antwort mit/);
+  assert.doesNotMatch(textOf(P.buildIdeenChatSystemPrompt('B', { mode: 'classic' })), /prüfe sie in derselben Antwort mit/, 'klassisch: keine Iterationen');
+});
+
+test('Ideen-Chat: angeschnittene Idee → Volltext über list_ideen, ohne Werkzeug kein Zusammenführen', () => {
+  const agent = textOf(P.buildIdeenChatSystemPrompt('B', { mode: 'agent', ideenClipped: true, toolNames: ['list_ideen', 'get_pages'] }));
+  assert.match(agent, /\[gekürzt, N Zeichen\].*`list_ideen` mit `idee_ids`/);
+  const classic = textOf(P.buildIdeenChatSystemPrompt('B', { mode: 'classic', ideenClipped: true }));
+  assert.doesNotMatch(classic, /list_ideen/);
+  assert.match(classic, /\[gekürzt, N Zeichen\].*kein Zusammenführen und keine Textänderung/);
+  const none = textOf(P.buildIdeenChatSystemPrompt('B', { mode: 'agent', toolNames: ['get_pages'] }));
+  assert.doesNotMatch(none, /\[gekürzt, N Zeichen\]/, 'nichts angeschnitten → kein Hinweis');
+});

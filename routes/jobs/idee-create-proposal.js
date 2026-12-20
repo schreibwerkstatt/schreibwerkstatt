@@ -1,7 +1,8 @@
 'use strict';
-// Vorschlag «neue Idee» (idee_create) der agentischen Vorschlags-Chats — eine
-// Quelle für Ideen-Chat (propose_idee ohne idee_id) und Plot-Chat (propose_idee:
-// Prüfpunkte und offene Entscheidungen, die das Board nicht trägt). Validiert den
+// Vorschlag «neue Idee» (idee_create) der agentischen Chats mit Werkzeug
+// propose_idee — eine Quelle für Ideen-Chat (ohne idee_id), Plot-Chat (Prüfpunkte
+// und offene Entscheidungen, die das Board nicht trägt) und Buch-Chat (Widerspruch,
+// Fehler, offener Punkt; Anker über dbIdeeAnchors). Validiert den
 // Anker gegen das Buch und sammelt EINEN Vorschlag in ctx.proposals; geschrieben
 // wird nichts — der User erfasst ihn über POST /ideen.
 //
@@ -40,6 +41,34 @@ function resolveIdeeAnchor(input, anchors) {
   return {};
 }
 
+/**
+ * Anker-Quelle für einen Chat ohne geladene Gliederung (Buch-Chat): prüft jede ID
+ * einzeln gegen die DB (nur Orte im Buch `bookId`), gecacht je Lauf. Gleiche Form
+ * wie die Maps von Plot-/Ideen-Chat: `pageById.has/get(id) → { name }`,
+ * `chapterNames.has/get(id) → Name`.
+ */
+function dbIdeeAnchors(bookId) {
+  const { getPageWithChapter, getChapterRow } = require('../../db/book-chat/text');
+  const memo = (load) => {
+    const cache = new Map();
+    const get = (id) => {
+      if (!cache.has(id)) cache.set(id, load(id));
+      return cache.get(id);
+    };
+    return { has: (id) => get(id) != null, get: (id) => get(id) ?? undefined };
+  };
+  return {
+    pageById: memo((id) => {
+      const r = getPageWithChapter(id);
+      return r && r.book_id === bookId ? { name: r.page_name || '' } : null;
+    }),
+    chapterNames: memo((id) => {
+      const r = getChapterRow(id);
+      return r && r.book_id === bookId ? (r.chapter_name || '') : null;
+    }),
+  };
+}
+
 /** Anzeige-Name eines Ankers (Abschnitt bzw. Kapitel) oder null = Buch. */
 function ideeAnchorLabel(anchors, { page_id, chapter_id }) {
   if (page_id) return anchors.pageById.get(page_id)?.name || `#${page_id}`;
@@ -74,4 +103,4 @@ function proposeIdeeCreate(input, ctx, anchors, { maxPerAnswer = Infinity } = {}
   }, input);
 }
 
-module.exports = { resolveIdeeAnchor, ideeAnchorLabel, proposeIdeeCreate, MAX_IDEE_CONTENT: MAX_CONTENT };
+module.exports = { resolveIdeeAnchor, ideeAnchorLabel, proposeIdeeCreate, dbIdeeAnchors, MAX_IDEE_CONTENT: MAX_CONTENT };

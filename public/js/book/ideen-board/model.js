@@ -317,6 +317,11 @@ export function buildIdeenList({ ideen, laneOrder, ...filter }) {
 // Doppelte davon ist kein Arbeitsrhythmus mehr, sondern Vergessen.
 export const IDEE_STALE_DAYS = 60;
 
+// Höchstzahl Quellen je Zusammenführung — muss MAX_MERGE in routes/ideen.js
+// entsprechen (gegated: tests/unit/ideen-board-bulk.test.mjs). Die Liste weist
+// eine grössere Auswahl schon vor der Rückfrage ab, statt erst nach dem Tippen.
+export const IDEE_MERGE_MAX_SOURCES = 20;
+
 /**
  * Das ganze Board in einem Pass.
  *

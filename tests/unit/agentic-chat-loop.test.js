@@ -976,6 +976,19 @@ test('final_answer-Runde: reine Lese-Werkzeuge laufen nicht mehr, Seiteneffekte 
   assert.equal(out.content, 'fertig');
 });
 
+// Darauf baut der Buch-Chat (propose_idee statt final_answer.ideen): endet die
+// Antwort in Prosa, bleibt ein früher gesammelter Vorschlag erhalten.
+test('Vorschlag (collectTools) in Runde 1, Prosa-Abschluss in Runde 2: Vorschlag bleibt', async () => {
+  mockCalls([
+    res({ stopReason: 'tool_use', toolUses: [tu('side_effect', { v: 'idee' }), tu('lookup')] }),
+    res({ stopReason: 'end_turn', text: 'Antwort in Prosa' }),
+  ]);
+  const out = await runJob(makeJob({ prep: { collectTools: ['side_effect'] } }), newSession());
+  assert.equal(out.ci.stop, 'prose');
+  assert.equal(out.content, 'Antwort in Prosa');
+  assert.deepEqual(out.ci.effects, ['idee']);
+});
+
 test('collectTools zählen nicht gegen maxToolsPerRound, Lese-Werkzeuge schon', async () => {
   mockCalls([
     res({ stopReason: 'tool_use', toolUses: [

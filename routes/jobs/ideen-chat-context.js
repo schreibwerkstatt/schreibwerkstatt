@@ -89,9 +89,31 @@ function _ageNote(i, now) {
   return bits.join(', ') + (age >= IDEE_STALE_DAYS ? ' — LANGE OFFEN' : '');
 }
 
+// Länge des Ideentexts so, wie _oneLine ihn misst (Whitespace zusammengefasst).
+function _ideeLen(i) {
+  return String(i.content || '').replace(/\s+/g, ' ').trim().length;
+}
+
+// « [gekürzt, 624 Zeichen]» an einer gekürzten Idee — sonst hält das Modell den
+// Anfang für den ganzen Text und verzichtet z.B. auf ein Zusammenführen.
+function _clipNote(i, max) {
+  const len = _ideeLen(i);
+  return len > max ? ` [gekürzt, ${len} Zeichen]` : '';
+}
+
+// Steht auf dieser Stufe mindestens ein Ideentext gekürzt im Vorspann?
+function _anyClipped(state, lvl) {
+  return state.ideen.some(i => {
+    const open = isOpenIdeeStatus(i.status);
+    if (!open && !lvl.closed) return false; // nur gezählt, nicht als Zeile
+    return _ideeLen(i) > (open ? lvl.open : lvl.closed);
+  });
+}
+
 function _ideeLine(i, lvl = PREVIEW_LEVELS[0], now = null) {
   const open = isOpenIdeeStatus(i.status);
-  const parts = [`[#${i.id}] (${i.status})`, `«${_oneLine(i.content, open ? lvl.open : (lvl.closed || 140))}»`];
+  const max = open ? lvl.open : (lvl.closed || 140);
+  const parts = [`[#${i.id}] (${i.status})`, `«${_oneLine(i.content, max)}»${_clipNote(i, max)}`];
   const age = _ageNote(i, now);
   if (age) parts.push(age);
   const links = (i.links || []).map(l => `${LINK_KIND_LABEL[l.target_kind] || l.target_kind} «${_oneLine(l.label, 60)}» [${l.target_kind}#${l.target_id}]`);
@@ -168,17 +190,22 @@ function ideenOutline(state, { level = 0 } = {}) {
 /**
  * Ideenliste aufs Zeichenbudget: Stufe für Stufe kürzere Vorschau, ab Stufe 2
  * abgeschlossene Ideen nur gezählt; reicht auch das nicht, harter Schnitt mit
- * Hinweis. → { text, trimmed } — `trimmed` steuert den Hinweis im Prompt.
+ * Hinweis. → { text, trimmed, clipped } — `trimmed`: die Liste als Ganzes ist
+ * gekürzt; `clipped`: mindestens ein Ideentext steht nur angeschnitten da (auch
+ * auf der vollen Stufe, eine Idee über der Vorschau-Länge). Beide steuern den
+ * Hinweis im Prompt und ob der Job `list_ideen` anbietet.
  */
 function fitIdeenOutline(state, { budgetChars = Infinity } = {}) {
   let text = '';
   for (let level = 0; level < PREVIEW_LEVELS.length; level++) {
     text = ideenOutline(state, { level });
-    if (text.length <= budgetChars) return { text, trimmed: level > 0 };
+    if (text.length <= budgetChars) {
+      return { text, trimmed: level > 0, clipped: _anyClipped(state, PREVIEW_LEVELS[level]) };
+    }
   }
   const cut = text.slice(0, Math.max(0, budgetChars));
   const nl = cut.lastIndexOf('\n');
-  return { text: `${nl > 0 ? cut.slice(0, nl) : cut}\n… (Ideenliste gekürzt — weitere Ideen nicht aufgeführt)`, trimmed: true };
+  return { text: `${nl > 0 ? cut.slice(0, nl) : cut}\n… (Ideenliste gekürzt — weitere Ideen nicht aufgeführt)`, trimmed: true, clipped: true };
 }
 
 /**

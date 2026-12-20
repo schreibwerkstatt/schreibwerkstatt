@@ -94,6 +94,20 @@ function getSoleChapterPage(chapterId) {
   return _stmtSoleChapterPage.get(chapterId);
 }
 
+const _stmtPageSoleChapter = db.prepare(`
+    SELECT p.chapter_id
+    FROM pages p
+    WHERE p.page_id = ? AND p.chapter_id IS NOT NULL
+      AND (SELECT COUNT(*) FROM pages q WHERE q.chapter_id = p.chapter_id) = 1
+      AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.parent_chapter_id = p.chapter_id)
+  `);
+
+/** Gegenrichtung zu getSoleChapterPage: Kapitel-ID, wenn der Abschnitt der
+ *  einzige seines Kapitels ohne Unterkapitel ist, sonst null. */
+function getPageSoleChapter(pageId) {
+  return _stmtPageSoleChapter.get(pageId)?.chapter_id ?? null;
+}
+
 /** Seiten mit body_html für get_dialogue in Leserichtung, optional auf
  *  `chapterId` und/oder `pageId` begrenzt. */
 function listPagesForDialogue(bookId, { chapterId = null, pageId = null } = {}) {
@@ -144,6 +158,7 @@ module.exports = {
   getPageWithChapter,
   getChapterRow,
   getSoleChapterPage,
+  getPageSoleChapter,
   listPagesForDialogue,
   getLatestPageCheck,
   listLocationChaptersWithNames,

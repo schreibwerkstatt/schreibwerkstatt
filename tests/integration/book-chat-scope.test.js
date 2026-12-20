@@ -273,16 +273,39 @@ test('getFiguren: Geburtsjahr nach derselben Vorrangregel wie get_figure_age, Wi
   assert.equal(all.figuren.find(f => f.fig_id === 'fig_anna').geburtsjahr_widerspruch, undefined);
 });
 
-test('final_answer.ideen: ohne Schreibrecht (ideenAllowed=false) fallen sie weg, sonst normalisiert', async () => {
+// Prod (Dez 2026): die Hälfte der Buch-Chat-Antworten endete in Prosa statt über
+// final_answer — ein Feld `ideen` darin ging dann mit. propose_idee sammelt sofort.
+test('propose_idee: sammelt idee_create sofort, nur Orte im eigenen Buch, ohne Schreibrecht abgelehnt', async () => {
+  const { _executeBookChatTool } = require('../../routes/jobs/chat/book-chat-agent');
+  const ctx = { bookId: BOOK, userEmail: U, ideenAllowed: true, proposals: [] };
+  const ok = await _executeBookChatTool('propose_idee', { page_id: 930101, content: 'Augenfarbe prüfen', begruendung: 'grün vs. blau' }, ctx);
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.equal(ctx.proposals.length, 1);
+  assert.deepEqual(ctx.proposals[0].fields, { content: 'Augenfarbe prüfen', page_id: 930101 });
+  assert.deepEqual(ctx.proposals[0].labels, { anchor: 'Eigene Seite', anchor_kind: 'page' });
+  assert.equal(ctx.proposals[0].type, 'idee_create');
+  assert.equal(ctx.proposals[0].begruendung, 'grün vs. blau');
+  // Fremder Abschnitt: Fehler ans Modell statt stiller Wegfall.
+  const foreign = await _executeBookChatTool('propose_idee', { page_id: 930201, content: 'X' }, ctx);
+  assert.equal(foreign.errorKey, 'chat.toolError.proposalNotInBook');
+  // Dieselbe Idee am selben Ort: nicht doppelt.
+  await _executeBookChatTool('propose_idee', { page_id: 930101, content: 'augenfarbe prüfen' }, ctx);
+  assert.equal(ctx.proposals.length, 1);
+  // Ohne Ort = Buch-Idee.
+  await _executeBookChatTool('propose_idee', { content: 'Titel überdenken' }, ctx);
+  assert.deepEqual(ctx.proposals[1].fields, { content: 'Titel überdenken' });
+  const denied = { bookId: BOOK, userEmail: U, ideenAllowed: false, proposals: [] };
+  const r = await _executeBookChatTool('propose_idee', { page_id: 930101, content: 'Y' }, denied);
+  assert.equal(r.errorKey, 'chat.toolError.proposalNotAllowed');
+  assert.equal(denied.proposals.length, 0);
+});
+
+test('final_answer trägt keine Ideen mehr: ein Feld `ideen` wird ignoriert', async () => {
   const { _consumeFinalAnswer } = require('../../routes/jobs/chat/book-chat-agent');
-  const logger = { info() {}, warn() {} };
-  const finalUse = { input: { antwort: 'A', ideen: [{ page_id: 930101, inhalt: 'Augenfarbe prüfen' }] } };
-  const denied = { bookId: BOOK, userEmail: U, ideenAllowed: false };
-  await _consumeFinalAnswer(finalUse, denied, [], 1, logger);
-  assert.deepEqual(denied.ideenProposals, []);
-  const allowed = { bookId: BOOK, userEmail: U, ideenAllowed: true };
-  await _consumeFinalAnswer(finalUse, allowed, [], 1, logger);
-  assert.equal(allowed.ideenProposals.length, 1);
+  const ctx = { bookId: BOOK, userEmail: U, ideenAllowed: true, proposals: [] };
+  await _consumeFinalAnswer({ input: { antwort: 'A', ideen: [{ page_id: 930101, inhalt: 'Z' }] } }, ctx, [], 1, { info() {}, warn() {} });
+  assert.equal(ctx.proposals.length, 0);
+  assert.equal(ctx.ideenProposals, undefined);
 });
 
 test('Wortlaut-Suche toleriert Leerraum vor Satzzeichen (get_pages-Sicht «da?» vs. Index-Sicht «da ?»)', async () => {
@@ -296,6 +319,22 @@ test('Wortlaut-Suche toleriert Leerraum vor Satzzeichen (get_pages-Sicht «da?»
   assert.equal(s.results.length, 1, JSON.stringify(s));
   const nan = await call('search_passages', { pattern: 'Anna', max_results: 'viele' });
   assert.ok(nan.results.length >= 1 && nan.results.length <= 30, 'nicht-numerisches max_results → Default');
+});
+
+test('search_passages: am Trefferdeckel capped + Hinweis «ungeprüft», darunter nicht', async () => {
+  const { db: cdb } = require('../../db/connection');
+  cdb.prepare('UPDATE pages SET body_html = ? WHERE page_id = ?')
+    .run('<p>Anna sah Anna, dann wieder Anna.</p>', 930101);
+  for (const regex of [false, true]) {
+    const cut = await call('search_passages', { pattern: 'Anna', regex, max_results: 2, page_id: 930101 });
+    assert.equal(cut.results.length, 2, JSON.stringify(cut));
+    assert.equal(cut.capped, true, `regex=${regex}`);
+    assert.match(cut.hint, /UNGEPRÜFT/);
+    assert.match(cut.hint, /max_results erhöhen/);
+    const all = await call('search_passages', { pattern: 'Anna', regex, max_results: 5, page_id: 930101 });
+    assert.equal(all.results.length, 3);
+    assert.equal(all.capped, undefined, `regex=${regex}: alle Treffer → kein capped`);
+  }
 });
 
 test('search_passages regex: katastrophales Backtracking blockiert den Prozess nicht (Zeitdeckel, Fehler statt Hänger)', async () => {

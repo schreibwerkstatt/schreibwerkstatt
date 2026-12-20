@@ -69,7 +69,9 @@ const BUILDERS = {
     const tree = _store('nav').tree || [];
     return {
       deps: [tree],
-      build: () => tree.filter(it => it.type === 'chapter').map(c => ({ value: c.id, label: c.name })),
+      // Kapitellose Abschnitte stehen im Baum als Solo-Items (type 'chapter',
+      // solo, id 'solo-<pageId>') — sie sind kein Kapitel und kein Ziel.
+      build: () => tree.filter(it => it.type === 'chapter' && !it.solo).map(c => ({ value: c.id, label: c.name })),
     };
   },
 
@@ -99,7 +101,7 @@ const BUILDERS = {
       deps: [figs, tree],
       build: () => {
         const order = new Map();
-        tree.filter(it => it.type === 'chapter').forEach((c, i) => order.set(c.name, i));
+        tree.filter(it => it.type === 'chapter' && !it.solo).forEach((c, i) => order.set(c.name, i));
         const rows = [];
         for (const f of figs) {
           const label = _figLabel(f);

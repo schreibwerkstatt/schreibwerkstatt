@@ -6629,6 +6629,7 @@
   "ideenBoard.bulk.merge": "Merge",
   "ideenBoard.bulk.mergeTip": "Merge duplicates into one idea — links carry over, the others are deleted",
   "ideenBoard.bulk.mergePrompt": "The selected ideas merge into one (an open one, otherwise the oldest; place and stage stay). Shared text:",
+  "ideenBoard.bulk.mergePending": "Ideas that haven’t synced yet can only be merged once they’re saved — wait until you’re back online.",
   "ideenBoard.autoCheck.label": "Check after saving",
   "ideenBoard.autoCheck.hint": "After larger changes to a section, the AI checks its open items against the text and shows a hint when one seems resolved. Applies only to you, in all books.",
   "ideenBoard.bulk.label": "Bulk actions",

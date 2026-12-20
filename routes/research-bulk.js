@@ -21,7 +21,7 @@ const { guardBook, sessionEmail } = require('../lib/acl');
 const { NOW_ISO_SQL } = require('../db/now');
 const searchIndex = require('../lib/search');
 const { RESEARCH_STATUS_SET, MAX_TAGS, normalizeTags } = require('../lib/research-validate');
-const { linkTarget, setItemsStatus, addItemLink } = require('../db/research-items');
+const { linkTarget, canonicalLinkTarget, hasItemLink, setItemsStatus, addItemLink } = require('../db/research-items');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -64,6 +64,10 @@ router.post('/bulk', jsonBody, (req, res) => {
   // traegt es den Tag schon (gleich bis auf Gross-/Kleinschreibung), ist das kein
   // Ueberspringen, sondern schon erledigt.
   let skipped = 0;
+  // link: die Fundstuecke, die wirklich neu verknuepft wurden — das Rueckgaengig
+  // loest nur diese (ein schon verknuepftes, auch ueber den kanonischen Anker
+  // eines Einabschnitts-Kapitels, bleibt).
+  const addedIds = [];
   const run = db.transaction(() => {
     if (action === 'status') {
       setItemsStatus(ids, b.status, sessionEmail(req));
@@ -81,16 +85,19 @@ router.post('/bulk', jsonBody, (req, res) => {
         .run(action === 'archive' ? 1 : 0, ...ids);
     } else if (action === 'link') {
       for (const id of ids) {
+        const had = hasItemLink(id, b.target_kind, toIntId(b.target_id));
         linkError = addItemLink(id, bookId, b.target_kind, b.target_id);
         // Das Ziel ist fuer alle dasselbe — scheitert es einmal (fremdes Buch),
         // scheitert es fuer alle: ganze Transaktion zurueck.
         if (linkError) throw new Error(linkError);
+        if (!had) addedIds.push(id);
       }
     } else if (action === 'unlink') {
+      // Derselbe Anker wie beim Anlegen (Einabschnitts-Kapitel → Abschnitt);
       // Spalte aus dem Deskriptor (feste Whitelist, nie aus dem Body).
-      const col = linkTarget(b.target_kind).col;
-      db.prepare(`DELETE FROM research_item_links WHERE target_kind = ? AND ${col} = ? AND item_id IN (${ph})`)
-        .run(b.target_kind, toIntId(b.target_id), ...ids);
+      const c = canonicalLinkTarget(b.target_kind, toIntId(b.target_id));
+      db.prepare(`DELETE FROM research_item_links WHERE target_kind = ? AND ${c.t.col} = ? AND item_id IN (${ph})`)
+        .run(c.kind, c.id, ...ids);
     } else if (action === 'delete') {
       db.prepare(`DELETE FROM research_items WHERE id IN (${ph})`).run(...ids);
     }
@@ -112,7 +119,11 @@ router.post('/bulk', jsonBody, (req, res) => {
     }
   }
   logger.info(`[research] bulk ${action}${action === 'status' ? `=${b.status}` : ''} count=${ids.length} ids=${ids.join(',')}${skipped ? ` skipped=${skipped}` : ''}`);
-  res.json({ ok: true, count: ids.length - skipped, ...(action === 'add_tag' ? { skipped } : {}) });
+  res.json({
+    ok: true, count: ids.length - skipped,
+    ...(action === 'add_tag' ? { skipped } : {}),
+    ...(action === 'link' ? { added_ids: addedIds } : {}),
+  });
 });
 
 module.exports = { researchBulkRouter: router };

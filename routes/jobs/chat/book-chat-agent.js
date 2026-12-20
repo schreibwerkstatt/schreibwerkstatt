@@ -25,7 +25,9 @@ const { getPageWithChapter } = require('../../../db/book-chat/text');
 const { resolvePageBookId } = require('../../../lib/content-ownership');
 const { figurenBlockChars, weltfaktenBlockChars, _parseChatResponse } = require('./shared');
 const { runBookChatJob, _applyBookChatAiOverrides, fullBookPossible } = require('./book-chat');
-const { normalizeChatIdeeProposals } = require('../../../lib/chat-idee-proposals');
+const { MAX_CHAT_IDEE_PROPOSALS } = require('../../../lib/chat-idee-proposals');
+const { proposeIdeeCreate, dbIdeeAnchors } = require('../idee-create-proposal');
+const { err: proposalErr } = require('../proposal-chat-shared');
 const { getBookRole, hasMinRole } = require('../../../db/book-access');
 
 // ── Agentic Buch-Chat (Tool-Use) ───────────────────────────────────────────────
@@ -89,11 +91,6 @@ async function _consumeFinalAnswer(finalUse, ctx, toolLog, iterNum, logger) {
   if (zitate && zitate.length) ctx.citations = _buildCitations(zitate, citationValidation, ctx.bookId);
   const hint = _rechercheHint(finalUse.input);
   if (hint) ctx.recherche = hint;
-  // Ideen-Vorschläge: nur Abschnitte dieses Buchs, nichts wird angelegt — der
-  // User erfasst jeden einzeln (POST /ideen, lib/chat-idee-proposals.js).
-  // Ohne Schreibrecht (ctx.ideenAllowed === false) bietet der Lauf das Feld gar nicht
-  // an; was ein Modell trotzdem schickt, fällt hier weg.
-  ctx.ideenProposals = ctx.ideenAllowed === false ? [] : normalizeChatIdeeProposals(finalUse.input?.ideen, { bookId: ctx.bookId });
   return JSON.stringify({ antwort });
 }
 
@@ -121,6 +118,22 @@ function _buildCitations(zitate, validation, bookId) {
       ...(v && !v.valid && v.reason ? { reason: String(v.reason).split(':')[0] } : {}),
     };
   });
+}
+
+// Ideen-Vorschläge (Werkzeug propose_idee): sammeln in ctx.proposals, sobald das
+// Modell sie macht — sie überstehen so auch einen Prosa-Abschluss ohne final_answer.
+// Anker nur im eigenen Buch (dbIdeeAnchors), nichts wird angelegt; der User erfasst
+// jeden einzeln (POST /ideen). Ohne Schreibrecht bietet der Lauf das Werkzeug gar
+// nicht an; ein trotzdem geschickter Aufruf wird abgelehnt.
+function _proposeIdee(input, ctx) {
+  if (ctx.ideenAllowed === false) return proposalErr('Ideen-Vorschläge sind für diese Rolle nicht freigegeben.', 'notAllowed');
+  if (!ctx.ideeAnchors) ctx.ideeAnchors = dbIdeeAnchors(ctx.bookId);
+  return proposeIdeeCreate(input || {}, ctx, ctx.ideeAnchors, { maxPerAnswer: MAX_CHAT_IDEE_PROPOSALS });
+}
+
+function _executeBookChatTool(name, input, ctx) {
+  if (name === 'propose_idee') return _proposeIdee(input, ctx);
+  return executeTool(name, input, ctx);
 }
 
 // Recherche-Hinweis aus final_answer (Fragen zur Aussenwelt, siehe
@@ -203,7 +216,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     // angeboten wird (ctx.offeredTools).
     const toolCtx = { bookId: session.book_id, sessionId: session.id, userEmail, logger };
     // Ideen übernehmen darf nur, wer schreiben darf (POST /ideen: editor). Ein Lektor,
-    // dem das Buch den Buch-Chat freigibt, bekommt das Feld gar nicht angeboten.
+    // dem das Buch den Buch-Chat freigibt, bekommt propose_idee gar nicht angeboten.
     // Ohne book_access-Zeile (Admin) bleibt es beim Standard.
     const role = getBookRole(session.book_id, userEmail);
     const ideenAllowed = !role || hasMinRole(role, 'editor');
@@ -256,6 +269,9 @@ const runBookChatJobAgent = makeAgenticChatJob({
       cacheHistory: true,
       forceFinalInstruction: BOOK_CHAT_FORCE_FINAL_INSTRUCTION,
       inputCapInstruction: BOOK_CHAT_BUDGET_FINAL_INSTRUCTION,
+      // propose_idee sammelt nur: kein Runden-Deckel, läuft auch neben final_answer
+      // und im Synthese-Turn.
+      ...(ideenAllowed ? { collectTools: ['propose_idee'] } : {}),
       ctx: {
         ...toolCtx,
         jobSignal,
@@ -263,10 +279,11 @@ const runBookChatJobAgent = makeAgenticChatJob({
         // Strukturierte Kürzung in executeTool auf denselben Deckel wie der harte
         // Schnitt im Loop — sonst schneidet der Loop mitten in ein JSON-Ergebnis.
         resultCapChars: limits.toolResultCap,
-        // final_answer: validierte Zitate (Fussnoten), Recherche-Hinweis, Ideen-Vorschläge.
+        // final_answer: validierte Zitate (Fussnoten), Recherche-Hinweis.
         citations: null,
         recherche: null,
-        ideenProposals: [],
+        // propose_idee sammelt hier (idee_create, routes/jobs/idee-create-proposal.js).
+        proposals: [],
         ideenAllowed,
         // Welcher Werkzeugsatz lief — landet in context_info (Kosten-Diagnose:
         // ein Slim-Lauf beantwortet manche Frage nicht, das muss sichtbar sein).
@@ -289,7 +306,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     };
   },
 
-  executeTool: (name, input, ctx) => executeTool(name, input, ctx),
+  executeTool: (name, input, ctx) => _executeBookChatTool(name, input, ctx),
 
   // final_answer mit Zitat-Validierung (Beweisspur, nicht blockierend).
   consumeFinalAnswer: ({ finalUse, ctx, toolLog, iterNum, logger }) =>
@@ -309,7 +326,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     ...(costUsd > 0 ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
     ...(ctx.citations?.length ? { citations: ctx.citations } : {}),
     ...(ctx.recherche ? { recherche_hinweis: true, recherche_frage: ctx.recherche.frage } : {}),
-    ...(ctx.ideenProposals?.length ? { proposals: ctx.ideenProposals } : {}),
+    ...(ctx.proposals?.length ? { proposals: ctx.proposals } : {}),
     ...(ctx.toolSet ? { tool_set: ctx.toolSet, tools_offered: ctx.toolsOffered } : {}),
     ...(ctx.komplettMissing ? { komplett_missing: true } : {}),
     ...(ctx.preContext ? { pre_context: ctx.preContext } : {}),
@@ -329,4 +346,4 @@ const runBookChatJobAgent = makeAgenticChatJob({
   fallbackJob: runBookChatJob,
 });
 
-module.exports = { runBookChatJobAgent, _retrievalQuery: retrievalQuery, _buildCitations, _consumeFinalAnswer, _bookChatTokenBudget };
+module.exports = { runBookChatJobAgent, _retrievalQuery: retrievalQuery, _buildCitations, _consumeFinalAnswer, _bookChatTokenBudget, _executeBookChatTool };

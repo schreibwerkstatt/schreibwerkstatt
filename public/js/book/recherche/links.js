@@ -43,18 +43,24 @@ export const rechercheLinkMethods = {
     const app = window.__app;
     if (!targetKind || !targetId) return false;
     const tid = parseInt(targetId, 10);
-    const had = ((this.items || []).find(i => i.id === itemId)?.links || [])
-      .some(l => l.target_kind === targetKind && Number(l.target_id) === tid);
+    const beforeIds = new Set(((this.items || []).find(i => i.id === itemId)?.links || []).map(l => l.link_id));
     try {
       const row = await fetchJson(`/research/${itemId}/links`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target_kind: targetKind, target_id: parseInt(targetId, 10) }),
+        body: JSON.stringify({ target_kind: targetKind, target_id: tid }),
       });
       this._replaceItem(row);
-      if (!had) this._recordResearch?.({ kind: 'item-link', id: itemId, op: 'add', target_kind: targetKind, target_id: tid });
+      // Der Server legt die Verknuepfung am kanonischen Anker an (Einabschnitts-
+      // Kapitel → Abschnitt): neu ist, was vorher nicht da war, und das
+      // Rueckgaengig loest genau diesen Anker. Stand er schon, kein Schritt.
+      const added = (row?.links || []).find(l => !beforeIds.has(l.link_id));
+      if (added) {
+        this._recordResearch?.({ kind: 'item-link', id: itemId, op: 'add', target_kind: added.target_kind, target_id: Number(added.target_id) });
+      }
       this.cancelLinkPicker();
-      if (targetKind === 'page') this._refreshRechercheCounts('page');
-      if (targetKind === 'chapter') this._refreshRechercheCounts('chapter');
+      const kind = added?.target_kind || targetKind;
+      if (kind === 'page') this._refreshRechercheCounts('page');
+      if (kind === 'chapter') this._refreshRechercheCounts('chapter');
       return true;
     } catch {
       this.errorMessage = app.t('recherche.error.link');

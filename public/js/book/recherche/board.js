@@ -61,6 +61,9 @@ export const rechercheBoardMethods = {
       this._memos = {};
       this.items = next;
       this._rechercheLoadedBookId = bookId;
+      // Markierungen, die die Liste nicht mehr zeigt (Filter, geloescht), fallen
+      // aus der Auswahl — sonst tauchten sie beim Zuruecknehmen des Filters wieder auf.
+      this._pruneSelection?.();
       // Offene Zeile nicht mehr in der Liste (Filter, von anderswo gelöscht):
       // zuklappen, damit der Permalink nicht auf eine unsichtbare Zeile zeigt.
       // Ein offenes Bearbeiten bleibt — dessen Entwurf verwirft kein Reload.

@@ -12,9 +12,9 @@
 
 import { localDayDiff, relativeDay, fetchJson } from '../../utils.js';
 import { tFetchError } from '../../i18n.js';
-import { deleteIdee as removeIdee } from '../../repo/ideen-queue.js';
+import { deleteIdee as removeIdee, isTempIdeeId } from '../../repo/ideen-queue.js';
 import { ideeStatus, isOpenIdee } from '../ideen-shared.js';
-import { buildIdeenList, IDEE_STALE_DAYS } from './model.js';
+import { buildIdeenList, IDEE_STALE_DAYS, IDEE_MERGE_MAX_SOURCES } from './model.js';
 
 /**
  * Welche der markierten Ideen beim Zusammenführen bleibt: eine offene vor einer
@@ -151,16 +151,18 @@ export const ideenBoardList = {
     if (!this.isStageActive(status)) return;
     const todo = this.selectedIdeen().filter(i => ideeStatus(i) !== status);
     let failed = 0;
+    const done = [];
     // EIN Undo-Schritt fuer die ganze Sammelaktion.
     this._beginHistoryGroup();
     try {
       for (const idee of todo) {
-        if (!await this.setIdeeStatus(idee, status)) failed++;
+        if (await this.setIdeeStatus(idee, status)) done.push(idee.id);
+        else failed++;
       }
     } finally {
       this._endHistoryGroup();
     }
-    this._afterBulk(failed);
+    this._afterBulk(failed, done);
   },
 
   async bulkDelete() {
@@ -201,6 +203,16 @@ export const ideenBoardList = {
     const app = window.__app;
     const todo = this.selectedIdeen();
     if (todo.length < 2 || this.busy) return;
+    // Vor der Rueckfrage abweisen, was der Server ohnehin ablehnt: eine offline
+    // angelegte Idee hat noch keine Server-Id, und die Route deckelt die Quellen.
+    if (todo.some(i => isTempIdeeId(i.id))) {
+      this.errorMessage = app.t('ideenBoard.bulk.mergePending');
+      return;
+    }
+    if (todo.length - 1 > IDEE_MERGE_MAX_SOURCES) {
+      this.errorMessage = app.t('error.MERGE_TOO_MANY');
+      return;
+    }
     const target = mergeTargetOf(todo);
     const sources = todo.filter(i => i.id !== target.id);
     const content = await app.appPrompt({
@@ -231,10 +243,16 @@ export const ideenBoardList = {
     }
   },
 
-  _afterBulk(failed) {
+  // `done`: Ids, die gelungen sind und noch sichtbar sein koennen (Stufe gesetzt);
+  // Geloeschte fallen ueber _pruneSelection heraus.
+  _afterBulk(failed, done = []) {
     if (failed) this.errorMessage = window.__app.t('ideenBoard.bulk.failed', { n: failed });
     else this.errorMessage = '';
     // Gelungenes faellt aus der Auswahl, Gescheitertes bleibt zum Wiederholen.
+    if (done.length) {
+      const ok = new Set(done);
+      this.selectedIds = this.selectedIds.filter(id => !ok.has(id));
+    }
     this._pruneSelection();
     if (!failed) this.clearSelection();
   },

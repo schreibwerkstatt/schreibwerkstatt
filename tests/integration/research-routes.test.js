@@ -66,6 +66,12 @@ function seedBook(bookId, user = 'autor@test.dev') {
   return { chapterId, pageId, figureId, locationId };
 }
 
+function addPage(bookId, chapterId, name) {
+  return Number(db.prepare(
+    'INSERT INTO pages (book_id, page_name, chapter_id, position, updated_at) VALUES (?, ?, ?, 1, ?)'
+  ).run(bookId, name, chapterId, NOW).lastInsertRowid);
+}
+
 async function createItem(bookId, fields = {}) {
   const { status, json } = await srv.api('POST', '/research', { book_id: bookId, title: 'Notiz', ...fields });
   assert.equal(status, 200, JSON.stringify(json));
@@ -137,6 +143,50 @@ test('DELETE /:id/links/:linkId: entfernt die Verknüpfung', async () => {
   assert.equal(json.links.length, 0);
 });
 
+// Einabschnitts-Kapitel = ein Ort, kanonischer Anker ist der Abschnitt
+// (db/research-items.js#addItemLink, wie lib/idee-anchor.js bei den Ideen).
+test('POST /:id/links: Kapitel mit genau einem Abschnitt → Verknüpfung am Abschnitt', async () => {
+  const BOOK = 8330;
+  const { chapterId, pageId } = seedBook(BOOK);
+  const item = await createItem(BOOK);
+  const { status, json } = await srv.api('POST', `/research/${item.id}/links`,
+    { target_kind: 'chapter', target_id: chapterId });
+  assert.equal(status, 200);
+  assert.equal(json.links.length, 1);
+  assert.equal(json.links[0].target_kind, 'page');
+  assert.equal(json.links[0].target_id, pageId);
+  // Derselbe Ort über den Abschnitt: keine zweite Verknüpfung.
+  const again = await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'page', target_id: pageId });
+  assert.equal(again.json.links.length, 1);
+});
+
+test('POST /:id/links: Kapitel mit zwei Abschnitten bleibt Kapitel-Verknüpfung', async () => {
+  const BOOK = 8331;
+  const { chapterId } = seedBook(BOOK);
+  addPage(BOOK, chapterId, 'Seite 2');
+  const item = await createItem(BOOK);
+  const { json } = await srv.api('POST', `/research/${item.id}/links`, { target_kind: 'chapter', target_id: chapterId });
+  assert.equal(json.links[0].target_kind, 'chapter');
+  assert.equal(json.links[0].target_id, chapterId);
+});
+
+test('GET ?linked=: Einabschnitts-Kapitel und sein Abschnitt filtern denselben Ort', async () => {
+  const BOOK = 8332;
+  const { chapterId, pageId } = seedBook(BOOK);
+  const neu = await createItem(BOOK, { title: 'Am Abschnitt' });
+  await srv.api('POST', `/research/${neu.id}/links`, { target_kind: 'chapter', target_id: chapterId });
+  // Älterer Link direkt am Kapitel (vor der Regel angelegt).
+  const alt = await createItem(BOOK, { title: 'Am Kapitel' });
+  db.prepare(`INSERT INTO research_item_links (item_id, target_kind, chapter_id, created_at) VALUES (?, 'chapter', ?, ?)`)
+    .run(alt.id, chapterId, NOW);
+  await createItem(BOOK, { title: 'Lose' });
+
+  for (const linked of [`chapter:${chapterId}`, `page:${pageId}`]) {
+    const { json } = await srv.api('GET', `/research?book_id=${BOOK}&linked=${linked}`);
+    assert.deepEqual(json.map(r => r.title).sort(), ['Am Abschnitt', 'Am Kapitel'], linked);
+  }
+});
+
 // ── Filter + Sortierung nach Verknüpfung ─────────────────────────────────────
 
 test('GET ?linked=figure:<id>: nur verknüpfte Items', async () => {
@@ -168,6 +218,7 @@ test('GET ?sort=link:figure: Verknüpfte vor Unverknüpften', async () => {
 test('GET /page-counts + /chapter-counts: zählen verknüpfte, nicht-archivierte Items', async () => {
   const BOOK = 8308;
   const { pageId, chapterId } = seedBook(BOOK);
+  addPage(BOOK, chapterId, 'Seite 2');   // zwei Abschnitte: Kapitel ist ein eigener Ort
   const a = await createItem(BOOK);
   const b = await createItem(BOOK);
   await srv.api('POST', `/research/${a.id}/links`, { target_kind: 'page', target_id: pageId });

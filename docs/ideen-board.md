@@ -124,7 +124,9 @@ zusammengeführter Umzug trägt nur den letzten Anker (`_withFields` in
 Ideen-Karte (`ideenMovePickerOptions` in [app.js](../public/js/app.js)) bietet
 darum alle Kapitel und Abschnitte des Buches an, je Kapitel eine Gruppe mit dem
 Kapitelpfad als Kopf — erst das Kapitel selbst («ganzes Kapitel»), dann seine
-Abschnitte. **Zurück ins Buch** geht nur im Board (Picker-Eintrag «Ganzes Buch»
+Abschnitte. Ein Einabschnitts-Kapitel steht dort nur **einmal** (Kapitelname,
+Ziel `page:<id>`, in der Gruppe seines Elternkapitels, oben unter «Kapitel») —
+dieselbe Regel wie die Bahnen des Boards. **Zurück ins Buch** geht nur im Board (Picker-Eintrag «Ganzes Buch»
 oder Drag in die Buch-Bahn, sofern sie belegt ist): der PATCH trägt dann `page_id` **und** `chapter_id`,
 beide `null` — jede andere Kombination beider Felder bleibt `400 INVALID_SCOPE`.
 Die Ideen-Karte bietet das Ziel nicht an, weil sie an genau den Anker gebunden ist,
@@ -463,7 +465,7 @@ darüber ab der ersten Markierung die Auswahl-Leiste (DESIGN.md „Auswahl-Leist
 Sammelaktionen setzen die Stufe (nur aktive) oder löschen. Jede Idee läuft
 einzeln über denselben Schreibpfad wie Knopf und Drag (`setIdeeStatus` → `_patchIdee` /
 `repo/ideen-queue.js`), damit Offline-Warteschlange und Stufen-Prüfung je Idee
-greifen; Gescheitertes bleibt ausgewählt. Die Auswahl folgt dem Filter — eine
+greifen; Gelungenes fällt aus der Auswahl, Gescheitertes bleibt ausgewählt. Die Auswahl folgt dem Filter — eine
 Sammelaktion trifft nie, was gerade ausgeblendet ist. Im Raster gibt es keinen
 Haken: er konkurrierte mit dem Drag-Griff um dieselbe Geste.
 
@@ -661,6 +663,9 @@ Zwei Einstiege, ein Schreibweg:
   ist eine offene Idee, sonst die älteste (`mergeTargetOf`); der gemeinsame Text
   (jede Fassung einmal, `mergedContentOf`) wird in der Rückfrage bestätigt oder
   gekürzt. Nur online — die Offline-Warteschlange kennt nur Einzel-Schreibwege.
+  Schon vor der Rückfrage abgewiesen: eine noch nicht synchronisierte Idee
+  (temporäre Id, `ideenBoard.bulk.mergePending`) und mehr als
+  `IDEE_MERGE_MAX_SOURCES` Quellen (= `MAX_MERGE` der Route, gegated).
 * **Ideen-Chat:** Vorschlag `idee_merge`, einzeln übernommen ([ideen-chat.md](ideen-chat.md)).
 
 ## 3b · Erledigt-Check nach dem Speichern

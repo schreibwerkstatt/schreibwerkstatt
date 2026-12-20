@@ -18,7 +18,7 @@ import { writingTimeMethods } from './book/writing-time.js';
 import { sttTimeMethods } from './book/stt-time.js';
 import { lektoratTimeMethods } from './book/lektorat-time.js';
 import { szenenMethods } from './book/szenen.js';
-import { ideenPlace } from './book/ideen-shared.js';
+import { ideenPlace, soleChapterPages } from './book/ideen-shared.js';
 import { orteMethods } from './book/orte.js';
 import { songsMethods } from './book/songs.js';
 import { i18nMethods } from './i18n.js';
@@ -141,6 +141,11 @@ document.addEventListener('alpine:init', () => {
     // 'page:<id>' — die Idee darf die Ankerart wechseln. Je Kapitel eine Gruppe
     // (Kopf = Kapitelpfad, damit gleichnamige Unterkapitel unterscheidbar
     // bleiben), darin zuerst das Kapitel selbst, dann seine Abschnitte.
+    // Ein Einabschnitts-Kapitel ist EIN Ort (docs/ideen-board.md
+    // „Einabschnitts-Kapitel") und steht darum einmal da: Kapitelname, Ziel ist
+    // der kanonische Anker, der Abschnitt — wie im Ideen-Board. Es steht in der
+    // Gruppe seines Elternkapitels, auf oberster Ebene unter «Kapitel»; eine
+    // eigene Gruppe wiederholte den Namen als Kopfzeile.
     // Liegt am Root, weil x-effect der Combobox-Sub-x-data nur $app/Magics,
     // nicht Karten-Methoden sieht.
     ideenMovePickerOptions() {
@@ -160,11 +165,21 @@ document.addEventListener('alpine:init', () => {
         return names.join(' › ');
       };
       const noChapter = this.t('ideen.moveNoChapter');
+      const sole = soleChapterPages(tree);
       const out = tree
         .filter(it => it.solo && it.pages[0] && it.pages[0].id !== curPageId)
         .map(it => pageOpt(it.pages[0], noChapter));
       for (const ch of tree) {
         if (ch.solo) continue;
+        const solePageId = sole.get(ch.id);
+        if (solePageId != null) {
+          if (solePageId !== curPageId && ch.id !== curChapterId) {
+            const parent = ch.parent_id ? byId.get(ch.parent_id) : null;
+            out.push({ value: 'page:' + solePageId, label: ch.name,
+              group: parent ? pathOf(parent) : this.t('ideenBoard.groupChapters') });
+          }
+          continue;
+        }
         const group = pathOf(ch);
         if (ch.id !== curChapterId) {
           out.push({ value: 'chapter:' + ch.id, label: ch.name, sublabel: this.t('ideen.moveWholeChapter'), group });

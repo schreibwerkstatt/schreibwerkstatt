@@ -25,9 +25,6 @@ export const rechercheBulkMethods = {
   // schon gefiltert): ein Filterwechsel darf keine unsichtbare Auswahl
   // mitschleppen, die dann still mitgeloescht wird.
   selectionVisibleIds() { return this.items.map(i => i.id); },
-  bulkClear() {
-    Object.assign(this, rechercheBulkState());
-  },
   bulkStatusOptions() { return STATUSES.map(s => ({ value: s, label: this.statusLabel(s) })); },
 
   async bulkApply(action, extra = {}) {
@@ -48,6 +45,9 @@ export const rechercheBulkMethods = {
         body: JSON.stringify({ book_id: bookId, ids, action, ...extra }),
       });
       this.errorMessage = '';
+      // link: nur die wirklich neu verknuepften loest das Rueckgaengig wieder
+      // (Server-Antwort `added_ids`, kennt den kanonischen Anker).
+      if (rec && action === 'link' && Array.isArray(r?.added_ids)) rec.added = [...r.added_ids];
       if (rec) this._recordResearch?.(rec);
       if (action === 'delete' && ids.includes(this.detailItemId)) this.closeDetail();
       this.selectedIds = [];
@@ -68,7 +68,13 @@ export const rechercheBulkMethods = {
     }
   },
   // Wert aus $event.detail: x-modelable synct `bulkStatus` erst nach dem Event.
-  bulkSetStatus(status) { if (status) this.bulkApply('status', { status }); },
+  // Danach leer: sonst stuende nach einem Fehlschlag (oder waehrend busy) der
+  // Wert in der Combobox, und dieselbe Stufe liesse sich nicht erneut waehlen.
+  async bulkSetStatus(status) {
+    if (!status) return;
+    await this.bulkApply('status', { status });
+    this.bulkStatus = '';
+  },
   bulkAddTag() {
     const tag = (this.bulkTag || '').trim();
     if (tag) this.bulkApply('add_tag', { tag });

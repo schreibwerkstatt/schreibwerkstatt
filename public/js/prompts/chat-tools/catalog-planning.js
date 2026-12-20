@@ -50,14 +50,15 @@ export const PLANNING_TOOLS = [
   },
   {
     name: 'list_ideen',
-    description: 'Ideen und Pendenzen des Autors mit Kapitel-/Abschnittskontext. scope: "page" (Abschnitt), "chapter" oder "book" (noch ohne Ort); status: offen → in_arbeit → erledigt, daneben verworfen — VERWORFEN heisst geprüft und abgelehnt: nicht erneut vorschlagen. Offene zuerst. `verknuepft` nennt, woran eine Idee planerisch hängt (art beat/motif/research/…, mit id und label). Für «was wollte ich an Kapitel X noch ändern?», «welche Pendenzen hängen an Beat Y?».',
+    description: 'Ideen und Pendenzen des Autors mit Kapitel-/Abschnittskontext. scope: "page", "chapter" oder "book" (ohne Ort); status: offen → in_arbeit → erledigt, daneben verworfen (abgelehnt: nicht erneut vorschlagen). Offene zuerst. `verknuepft`: woran eine Idee planerisch hängt (art, id, label). Für «was wollte ich an Kapitel X noch ändern?», «was hängt an Beat Y?».',
     input_schema: {
       type: 'object',
       properties: {
         status:     { type: 'string', enum: ['offen', 'in_arbeit', 'erledigt', 'verworfen'], description: 'Nur Ideen dieser Stufe.' },
-        offen_only: { type: 'boolean', description: 'true = nur noch offene (offen ODER in_arbeit).' },
+        offen_only: { type: 'boolean', description: 'true = nur offen + in_arbeit.' },
         page_id:    { type: 'integer', description: 'Nur Ideen zu diesem Abschnitt.' },
-        chapter_id: { type: 'integer', description: 'Nur Ideen zu diesem Kapitel inkl. Unterkapitel (am Kapitel + an Abschnitten).' },
+        chapter_id: { type: 'integer', description: 'Nur Ideen zu diesem Kapitel inkl. Unterkapitel und Abschnitten.' },
+        idee_ids:   { type: 'array', items: { type: 'integer' }, description: 'Nur diese Ideen, Text ungekürzt (sonst ab 400 Zeichen gekürzt; max. 20).' },
         offset:     PAGE_OFFSET,
       },
       required: [],

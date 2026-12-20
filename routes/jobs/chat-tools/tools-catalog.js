@@ -31,6 +31,8 @@ const {
 // ── list_ideen ────────────────────────────────────────────────────────────────
 
 const IDEEN_CONTENT_CHARS = 400;
+// Volltext-Abruf per idee_ids: so viele Ideen ungekürzt in einem Aufruf.
+const IDEEN_FULL_MAX = 20;
 
 function tool_list_ideen(input, ctx) {
   const userEmail = ctx.userEmail || '';
@@ -45,18 +47,35 @@ function tool_list_ideen(input, ctx) {
   const chapterFilter = Number.isInteger(input?.chapter_id) ? input.chapter_id : null;
   const scopeErr = assertScope(ctx, { chapterId: chapterFilter, pageId: pageFilter });
   if (scopeErr) return scopeErr;
+  // idee_ids: gezielter Abruf mit ungekürztem Text (Zusammenführen/Umschreiben
+  // braucht den ganzen Text). Unbekannte ids melden statt still weglassen.
+  const ideeIds = Array.isArray(input?.idee_ids)
+    ? [...new Set(input.idee_ids.filter(Number.isInteger))].slice(0, IDEEN_FULL_MAX)
+    : null;
 
-  const rows = listIdeenWithPlaces(ctx.bookId, userEmail, {
+  let rows = listIdeenWithPlaces(ctx.bookId, userEmail, {
     status: statusFilter, offenOnly, pageId: pageFilter, chapterId: chapterFilter,
   });
-  if (!rows.length) return { ideen: [], total: 0 };
+  let missing = [];
+  if (ideeIds?.length) {
+    const want = new Set(ideeIds);
+    rows = rows.filter(r => want.has(r.id));
+    const found = new Set(rows.map(r => r.id));
+    missing = ideeIds.filter(id => !found.has(id));
+  }
+  const full = !!ideeIds?.length;
+  const missHint = missing.length
+    ? { hint: `Nicht gefunden (andere Ideen-ID, anderer Filter oder keine Idee des Autors): ${missing.join(', ')}.` }
+    : {};
+  if (!rows.length) return { ...missHint, ideen: [], total: 0 };
 
   const total = rows.length;
   // Verknuepfungen (Beat / Motiv / Recherche-Fundstueck …) — Label per JOIN zur Lesezeit (db/ideen.js#attachLinks).
   const items = attachIdeaLinks(rows).map(r => ({
     id: r.id,
     scope: r.scope,
-    content: clip(r.content, IDEEN_CONTENT_CHARS),
+    content: full ? String(r.content || '') : clip(r.content, IDEEN_CONTENT_CHARS),
+    ...(!full && String(r.content || '').length > IDEEN_CONTENT_CHARS ? { content_chars: String(r.content).length } : {}),
     status: normalizeIdeeStatus(r.status),
     status_at: r.status_at || null,
     created_at: r.created_at,
@@ -72,7 +91,7 @@ function tool_list_ideen(input, ctx) {
 
   const offen = rows.filter(r => isOpenIdeeStatus(r.status)).length;
   return pagedList(input, ctx, {
-    head: { total, offen, abgeschlossen: total - offen },
+    head: { ...missHint, total, offen, abgeschlossen: total - offen },
     key: 'ideen', items,
   });
 }

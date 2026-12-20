@@ -6629,6 +6629,7 @@
   "ideenBoard.bulk.merge": "Zusammenführen",
   "ideenBoard.bulk.mergeTip": "Dubletten zu einer Idee zusammenführen — Verknüpfungen wandern mit, die übrigen werden gelöscht",
   "ideenBoard.bulk.mergePrompt": "Die markierten Ideen gehen in einer auf (eine offene, sonst die älteste; Ort und Stufe bleiben). Gemeinsamer Text:",
+  "ideenBoard.bulk.mergePending": "Noch nicht synchronisierte Ideen lassen sich erst zusammenführen, wenn sie gespeichert sind — warte, bis du wieder online bist.",
   "ideenBoard.autoCheck.label": "Nach dem Speichern prüfen",
   "ideenBoard.autoCheck.hint": "Nach grösseren Änderungen an einem Abschnitt prüft die KI seine offenen Pendenzen gegen den Text und zeigt einen Hinweis, wenn eine eingelöst scheint. Gilt nur für dich, in allen Büchern.",
   "ideenBoard.bulk.label": "Sammelaktionen",

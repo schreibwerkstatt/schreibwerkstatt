@@ -122,3 +122,25 @@ test('Gekürzte Ideenliste → list_ideen nur in diesem Lauf angeboten, Vorspann
   const call = ci.tool_calls.find(t => t.name === 'list_ideen');
   assert.ok(call?.ok, 'list_ideen lief');
 });
+
+test('Eine angeschnittene Idee (Liste ungekürzt) → list_ideen angeboten, Vorspann verweist auf idee_ids', async () => {
+  const BOOK3 = 81203;
+  db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Lange Idee', ?, ?)`).run(BOOK3, NOW, NOW);
+  ideenDb.createIdee({ bookId: BOOK3, userEmail: USER, content: 'Absatzentwurf ' + 'y'.repeat(600) });
+  const sid = db.prepare(`INSERT INTO chat_sessions (book_id, kind, user_email, title, created_at, last_message_at)
+                          VALUES (?, 'ideen', ?, 'T', ?, ?)`).run(BOOK3, USER, NOW, NOW).lastInsertRowid;
+  db.prepare(`INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, 'user', 'Zusammenführen?', ?)`).run(sid, NOW);
+  const calls = [];
+  ai.callAIWithTools = async (messages, system, tools) => {
+    calls.push({ messages: [...messages], tools: tools.map(t => t.name) });
+    return res({ stopReason: 'tool_use', toolUses: [{ id: 'f', name: 'final_answer', input: { antwort: 'Ok.' } }] });
+  };
+  const jobId = createJob('ideen-chat', BOOK3, USER, 'x');
+  await runIdeenChatJob(jobId, sid, 1, 'Zusammenführen?', USER);
+  assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+  assert.ok(calls[0].tools.includes('list_ideen'), 'list_ideen angeboten');
+  const pre = calls[0].messages.at(-1).content.map(b => b.text).join('');
+  assert.match(pre, /\[gekürzt, \d+ Zeichen\]/);
+  assert.match(pre, /`list_ideen` mit `idee_ids`/);
+  assert.doesNotMatch(pre, /Ideenliste ist für den Prompt gekürzt/, 'Liste selbst ist vollständig');
+});

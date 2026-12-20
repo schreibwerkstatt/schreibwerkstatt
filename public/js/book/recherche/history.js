@@ -10,8 +10,9 @@
 //   { kind: 'item-link', id, op: 'add'|'remove', target_kind, target_id }
 //   { kind: 'create-item', id }                       — Undo = loeschen, kein Redo
 //   { kind: 'delete-items', snaps: [{ id, row }] }    — Undo legt neu an
-//   { kind: 'bulk', action, ids, extra, before: { [id]: snap } }
+//   { kind: 'bulk', action, ids, extra, before: { [id]: snap }, added? }
 //        EIN Schritt fuer eine Sammelaktion (Stufe, Tag, Archiv, Verknuepfen).
+//        `added` (nur link): die Ids, die der Server wirklich neu verknuepft hat.
 //
 // Loeschen ist nur rueckgaengig zu machen, wenn das Fundstueck ohne Anhang
 // wieder entstehen kann: Bild, PDF und Interview-Aufnahme liegen nicht im
@@ -54,6 +55,7 @@ export function remapResearchRecord(rec, from, to) {
   if (!rec) return;
   if (rec.id === from) rec.id = to;
   if (Array.isArray(rec.ids)) rec.ids = rec.ids.map(id => (id === from ? to : id));
+  if (Array.isArray(rec.added)) rec.added = rec.added.map(id => (id === from ? to : id));
   if (rec.before && typeof rec.before === 'object' && from in rec.before && rec.kind === 'bulk') {
     rec.before[to] = rec.before[from];
     delete rec.before[from];
@@ -204,8 +206,11 @@ export const rechercheHistoryMethods = {
       return true;
     }
     if (action === 'link') {
+      // `added` vom Server (kanonischer Anker: Einabschnitts-Kapitel → Abschnitt);
+      // der Schluessel-Vergleich ist nur der Rueckfall fuer aeltere Records.
       const key = `${extra.target_kind}:${extra.target_id}`;
-      const list = ids.filter(id => before[id] && !before[id].links.includes(key));
+      const list = Array.isArray(rec.added) ? rec.added
+        : ids.filter(id => before[id] && !before[id].links.includes(key));
       if (list.length) await this._researchBulk('unlink', list, { target_kind: extra.target_kind, target_id: extra.target_id });
       return true;
     }

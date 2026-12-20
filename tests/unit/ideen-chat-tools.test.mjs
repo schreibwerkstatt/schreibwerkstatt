@@ -306,6 +306,45 @@ test('fitIdeenOutline: knappes Budget kürzt Texte und zählt abgeschlossene nur
   assert.match(tiny.text, /gekürzt/);
 });
 
+test('Lange Idee: Vorspann markiert den Schnitt, clipped auch ohne gekürzte Liste', () => {
+  const { fitIdeenOutline } = require('../../routes/jobs/ideen-chat-context');
+  const long = 'Absatzentwurf: ' + 'Renate holt den Abschluss nach. '.repeat(20);
+  const id = ideenDb.createIdee({ bookId: BOOK, pageId: P2, userEmail: USER, content: long });
+  try {
+    const state = loadIdeenState(BOOK, USER, tree);
+    const r = fitIdeenOutline(state);
+    assert.equal(r.trimmed, false, 'Liste als Ganzes passt');
+    assert.equal(r.clipped, true, 'ein Ideentext steht angeschnitten da');
+    const len = long.replace(/\s+/g, ' ').trim().length;
+    assert.match(r.text, new RegExp(`\\[#${id}\\][^\\n]*\\[gekürzt, ${len} Zeichen\\]`));
+  } finally {
+    db.prepare('DELETE FROM ideen WHERE id = ?').run(id);
+  }
+  const short = fitIdeenOutline(loadIdeenState(BOOK, USER, tree));
+  assert.equal(short.clipped, false, 'kurze Ideen: nichts angeschnitten');
+  assert.doesNotMatch(short.text, /\[gekürzt,/);
+});
+
+test('list_ideen: idee_ids liefert den ungekürzten Text, Liste meldet content_chars, unbekannte id als Hinweis', async () => {
+  const { executeTool } = require('../../routes/jobs/chat-tools');
+  const long = 'Nachholbildung: ' + 'x'.repeat(600);
+  const id = ideenDb.createIdee({ bookId: BOOK, pageId: P1, userEmail: USER, content: long });
+  try {
+    const c = { bookId: BOOK, userEmail: USER, inputBudgetChars: 100000 };
+    const list = await executeTool('list_ideen', {}, c);
+    const inList = list.ideen.find(i => i.id === id);
+    assert.ok(inList.content.length <= 400, 'Liste kürzt');
+    assert.equal(inList.content_chars, long.length);
+    const full = await executeTool('list_ideen', { idee_ids: [id, iPage, 99999999, iForeign] }, c);
+    assert.equal(full.ideen.find(i => i.id === id).content, long, 'Volltext');
+    assert.equal(full.ideen.find(i => i.id === id).content_chars, undefined);
+    assert.deepEqual(full.ideen.map(i => i.id).sort(), [id, iPage].sort(), 'nur die gewünschten, keine fremden');
+    assert.match(full.hint, new RegExp(`99999999, ${iForeign}`));
+  } finally {
+    db.prepare('DELETE FROM ideen WHERE id = ?').run(id);
+  }
+});
+
 test('Gedächtnis: übernommene, danach gelöschte neue Idee steht als «removed»', () => {
   const sid = db.prepare(`INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'ideen', ?, ?, ?)`)
     .run(BOOK, USER, NOW, NOW).lastInsertRowid;

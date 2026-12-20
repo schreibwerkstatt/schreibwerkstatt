@@ -21,6 +21,7 @@ const searchIndex = require('../lib/search');
 const logger = require('../logger');
 const { findingsByItem, chapterPlace } = require('./research-findings');
 const { activeFigureSql } = require('./figures/active');
+const { getSoleChapterPage, getPageSoleChapter } = require('./book-chat/text');
 
 // target_kind → { col, table, pk, nameCol, orderCol, refCol } für Validierung,
 // Display-JOIN und Sortierung „nach verknüpfter Entität". orderCol ist die Spalte,
@@ -277,26 +278,68 @@ function urlDuplicateConflict(bookId, urls) {
   };
 }
 
+/** Der Anker, an dem eine Verknüpfung auf `kind:id` gespeichert wird: ein
+ *  Einabschnitts-Kapitel wird zu seinem Abschnitt (siehe addItemLink), alles
+ *  andere bleibt. Geteilt von Anlegen und Lösen (`unlink` der Sammelaktion,
+ *  Rückgängig) — beide müssen denselben Anker treffen.
+ *  @returns {{ kind: string, t: object, id: number }} */
+function canonicalLinkTarget(kind, id) {
+  if (kind === 'chapter') {
+    const sole = getSoleChapterPage(id);
+    if (sole) return { kind: 'page', t: linkTarget('page'), id: sole.page_id };
+  }
+  return { kind, t: linkTarget(kind), id };
+}
+
+/** Steht die Verknüpfung `kind:id` (kanonischer Anker) am Fundstück schon? */
+function hasItemLink(itemId, kind, id) {
+  const c = canonicalLinkTarget(kind, id);
+  return !!db.prepare(
+    `SELECT 1 FROM research_item_links WHERE item_id = ? AND target_kind = ? AND ${c.t.col} = ?`
+  ).get(itemId, c.kind, c.id);
+}
+
 /** Verknuepfung Fundstueck → Buch-Entitaet anlegen (idempotent). Das Ziel muss
  *  zum Buch des Fundstuecks gehoeren. Geteilt von POST /research/:id/links und
  *  dem Speichern eines Chat-Vorschlags mit Seiten-/Kapitel-Kontext.
  *  @returns {null | 'INVALID_TARGET' | 'BOOK_MISMATCH'} null = ok */
+// Ein Einabschnitts-Kapitel (genau ein Abschnitt, keine Unterkapitel) ist EIN
+// Ort mit dem Abschnitt als kanonischem Anker — wie bei den Ideen
+// (lib/idee-anchor.js, docs/ideen-board.md „Einabschnitts-Kapitel"). Eine
+// Verknüpfung aufs Kapitel landet darum am Abschnitt, egal über welchen Weg
+// (Picker, Sammelaktion, Recherche-Chat-Vorschlag).
 function addItemLink(itemId, bookId, targetKind, targetId) {
-  const t = linkTarget(targetKind);
-  const tid = parseInt(targetId, 10);
-  if (!t || !Number.isInteger(tid) || tid <= 0) return 'INVALID_TARGET';
-  const owner = db.prepare(`SELECT book_id FROM ${t.table} WHERE ${t.pk} = ?`).get(tid);
+  const t0 = linkTarget(targetKind);
+  const tid0 = parseInt(targetId, 10);
+  if (!t0 || !Number.isInteger(tid0) || tid0 <= 0) return 'INVALID_TARGET';
+  const owner = db.prepare(`SELECT book_id FROM ${t0.table} WHERE ${t0.pk} = ?`).get(tid0);
   if (!owner || owner.book_id !== bookId) return 'BOOK_MISMATCH';
+  const { kind, t, id: tid } = canonicalLinkTarget(targetKind, tid0);
   try {
     db.prepare(
       `INSERT INTO research_item_links (item_id, target_kind, ${t.col}, created_at)
        VALUES (?, ?, ?, ${NOW_ISO_SQL})`
-    ).run(itemId, targetKind, tid);
+    ).run(itemId, kind, tid);
   } catch (e) {
     // UNIQUE-Verstoss = Verknuepfung existiert bereits → idempotent.
     if (!/UNIQUE/.test(e.message)) throw e;
   }
   return null;
+}
+
+/** Filter «verknüpft mit kind:id» als Subquery `{ sql, params }` (liefert
+ *  item_id). Einabschnitts-Kapitel = ein Ort (addItemLink legt Kapitel-Links dort
+ *  am Abschnitt an): der Kapitel-Filter trifft auch den Abschnitt, der
+ *  Abschnitts-Filter auch ältere Kapitel-Links. */
+function linkedFilterSql(kind, id) {
+  const t = linkTarget(kind);
+  let sql = `SELECT item_id FROM research_item_links WHERE (target_kind = ? AND ${t.col} = ?)`;
+  const params = [kind, id];
+  const solePage = kind === 'chapter' ? getSoleChapterPage(id)?.page_id : null;
+  const soleChapter = kind === 'page' ? getPageSoleChapter(id) : null;
+  if (solePage) { sql += ' OR (target_kind = ? AND page_id = ?)'; params.push('page', solePage); }
+  if (soleChapter) { sql += ' OR (target_kind = ? AND chapter_id = ?)'; params.push('chapter', soleChapter); }
+  return { sql, params };
 }
 
 /** Buch-ID eines Items (oder null) — Lookup statt padden: ACL-/Media-Wege
@@ -418,11 +461,14 @@ function setUrlLabel(itemId, urlId, label) {
 // weil die Stelle Buchstruktur liest — Handler fragen das Modul, nicht `pages`.
 function itemIdsAtPlace(bookId, { pageId = null, chapterId = null } = {}) {
   if (pageId) {
+    // Einzelner Abschnitt eines Einabschnitts-Kapitels: ältere Links am
+    // Kapitel gehören zum selben Ort (linkedFilterSql).
+    const f = linkedFilterSql('page', pageId);
     return db.prepare(
       `SELECT DISTINCT l.item_id AS id FROM research_item_links l
          JOIN research_items ri ON ri.id = l.item_id
-        WHERE ri.book_id = ? AND l.target_kind = 'page' AND l.page_id = ?`
-    ).all(bookId, pageId).map(r => r.id);
+        WHERE ri.book_id = ? AND l.item_id IN (${f.sql})`
+    ).all(bookId, ...f.params).map(r => r.id);
   }
   if (chapterId) {
     const { chapterIds, pageIds } = chapterPlace(chapterId);
@@ -466,6 +512,9 @@ module.exports = {
   findDuplicateItem,
   urlDuplicateConflict,
   addItemLink,
+  canonicalLinkTarget,
+  hasItemLink,
+  linkedFilterSql,
   itemBookId,
   itemTitle,
   listEntityLinkTargets,

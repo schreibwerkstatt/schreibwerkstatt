@@ -87,3 +87,57 @@ test('ideen-karte: Einabschnitts-Kapitel zeigt Abschnitt + Kapitel als einen Ort
     }, made);
   }
 });
+
+// Verschieben-Picker von ANDERSWO: ein Einabschnitts-Kapitel ist ein Ziel, nicht
+// zwei — Kapitelname, ohne «ganzes Kapitel», kein gleichnamiger Abschnitt
+// daneben (Bücher aus lauter Einabschnitts-Kapiteln sahen sonst jeden Namen
+// doppelt). Das Ziel ist der Abschnitt, wie im Ideen-Board.
+test('ideen-karte: Einabschnitts-Kapitel steht im Verschieben-Picker einmal', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const made = await page.evaluate(async (id) => {
+    const post = (url, payload) => fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }).then(r => r.json());
+    const chapter = await post('/content/chapters', { book_id: id, name: 'Solokapitel' });
+    const p = await post('/content/pages', { chapter_id: chapter.id, name: 'Solokapitel', html: '<p>Text.</p>' });
+    await window.__app.loadPages({ source: 'job' });
+    const other = window.Alpine.store('nav').pages.find(x => x.id !== p.id);
+    const idee = await post('/ideen', { book_id: id, page_id: other.id, content: 'Wandert ins Solokapitel' });
+    return { chapterId: chapter.id, pageId: p.id, otherId: other.id, ideeId: idee.id };
+  }, bookId);
+
+  try {
+    await page.evaluate(async (pid) => {
+      await window.__app.selectPage(window.Alpine.store('nav').pages.find(p => p.id === pid));
+    }, made.otherId);
+    await page.evaluate(() => window.__app.toggleIdeenCard());
+    const card = page.locator('#ideen-card');
+    const item = card.locator(`[data-idee-id="${made.ideeId}"]`);
+    await expect(item).toBeVisible();
+    await item.locator('.idee-menu button[aria-haspopup="menu"]').click();
+    await page.getByRole('menuitem', { name: 'Verschieben' }).click();
+    const panel = page.locator('.idee-move-popover');
+    await panel.locator('.combobox-trigger').click();
+    const options = panel.locator('.combobox-option', { hasText: 'Solokapitel' });
+    await expect(options).toHaveCount(1);
+    await expect(options).not.toContainText('ganzes Kapitel');
+    await options.click();
+    await panel.getByRole('button', { name: 'Verschieben' }).click();
+    await expect(item).toHaveCount(0);
+
+    const moved = await page.evaluate(async ({ pid, iid }) => {
+      const rows = await fetch(`/ideen?page_id=${pid}`).then(r => r.json());
+      return rows.find(r => r.id === iid) || null;
+    }, { pid: made.pageId, iid: made.ideeId });
+    expect(moved?.page_id).toBe(made.pageId);
+    expect(moved?.chapter_id).toBeNull();
+  } finally {
+    await page.evaluate(async (m) => {
+      await fetch(`/ideen/${m.ideeId}`, { method: 'DELETE' });
+      await fetch(`/content/pages/${m.pageId}`, { method: 'DELETE' });
+      await fetch(`/content/chapters/${m.chapterId}`, { method: 'DELETE' });
+      await window.__app.loadPages({ source: 'job' });
+    }, made);
+  }
+});

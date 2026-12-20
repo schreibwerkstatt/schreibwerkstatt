@@ -73,16 +73,16 @@ const ideenChat = makeProposalChatJob({
     bookContext: base.bookContext,
     ideenOutline: base.ideen.text,
     ideenTrimmed: base.ideen.trimmed,
+    ideenClipped: base.ideen.clipped,
     gliederungOutline: base.gliederungOutline,
     targetsOutline: base.targetsOutline,
     stages: base.stages,
     proposalMemory: base.proposalMemory,
   }),
   stateSummary: (s) => `${s.ideen.length} Ideen, ${s.pages.length} Abschnitte`,
-  // Gekürzte Ideenliste: der Rest bleibt über `list_ideen` lesbar — nur in diesem
-  // Lauf angeboten (sonst fehlt das Werkzeug bewusst, die Ideen stehen im Vorspann).
-  // Die Ideen stehen im Vorspann; list_ideen nur, wenn die Liste dort gekürzt ist.
-  withholdReadTools: (base) => (base.ideen.trimmed ? [] : ['list_ideen']),
+  // Die Ideen stehen im Vorspann; `list_ideen` nur, wenn dort etwas fehlt — die
+  // Liste gekürzt oder ein einzelner Ideentext angeschnitten (Volltext per idee_ids).
+  withholdReadTools: (base) => (base.ideen.trimmed || base.ideen.clipped ? [] : ['list_ideen']),
   executeTool: executeIdeenChatTool,
   proposeToolNames: PROPOSE_TOOLS,
   classicFallbackNote: 'nur Ideen/Gliederung',

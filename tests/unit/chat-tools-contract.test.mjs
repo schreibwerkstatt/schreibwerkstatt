@@ -38,7 +38,7 @@ const MAX_SEE_SENTENCE = 160;
 const MAX_PARAMS = 8;
 const MAX_SCHEMA_DEPTH = 3;
 const SET_BUDGET = {   // [Werkzeuge inkl. Ausgabe, Zeichen JSON]
-  'book/full': [37, 38000], 'book/slim': [21, 22000],
+  'book/full': [38, 38000], 'book/slim': [22, 22000],   // +1: propose_idee statt final_answer.ideen (Zeichen unverändert)
   'plot/full': [29, 28500], 'plot/slim': [16, 17050],
   'ideen/full': [26, 25900], 'ideen/slim': [10, 11700],
   'research/full': [13, 13700], 'research/slim': [10, 11000],
@@ -285,12 +285,16 @@ test('Handler nennen andere Werkzeuge nur über toolHint/offeredList', () => {
   assert.deepEqual(offenders, [], 'Werkzeugname im Ergebnistext ohne toolHint/offeredList');
 });
 
-test('Buch-Chat ohne Schreibrecht: final_answer ohne `ideen` (Feld und Satz)', () => {
-  const [fa] = P.bookChatOutputTools({ ideen: false });
-  assert.equal('ideen' in fa.input_schema.properties, false);
-  assert.doesNotMatch(fa.description, /`ideen`/);
-  const [full] = P.bookChatOutputTools();
-  assert.equal('ideen' in full.input_schema.properties, true, 'Standard unverändert');
+// Ideen-Vorschläge des Buch-Chats reisen als Werkzeug, nicht als final_answer-Feld:
+// ein Prosa-Abschluss ohne final_answer (Prod Dez 2026: jede zweite Antwort) nahm
+// das Feld mit. Ohne Schreibrecht fehlt das Werkzeug ganz.
+test('Buch-Chat: propose_idee als Werkzeug, final_answer ohne `ideen`; ohne Schreibrecht ohne Werkzeug', () => {
+  const names = (ts) => ts.map(t => t.name);
+  const full = P.bookChatOutputTools();
+  assert.deepEqual(names(full), ['final_answer', 'propose_idee']);
+  assert.equal('ideen' in full[0].input_schema.properties, false);
+  assert.doesNotMatch(full[0].description, /`ideen`/);
+  assert.deepEqual(names(P.bookChatOutputTools({ ideen: false })), ['final_answer']);
   assert.equal(P.BOOK_CHAT_OUTPUT_TOOLS, P.bookChatOutputTools());
 });
 

@@ -1,0 +1,46 @@
+{
+  "version": "6.12.13",
+  "date": "2026-12-20",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: Ideen, die der Chat dir als Pendenz vorschlägt, kommen jetzt zuverlässig an. Vorher fehlten sie oft, wenn die Antwort als freier Text endete.",
+      "en": "Book chat: ideas the chat suggests as to-dos now reliably reach you. Before, they were often missing when the answer ended as plain text."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Chat: lange Ideen liest der Chat jetzt ganz, bevor er Zusammenführen oder Umformulieren vorschlägt. Ist eine Pendenz nur teilweise erledigt, schlägt er vor, ihren Text auf den Rest zu kürzen.",
+      "en": "Idea chat: the chat now reads long ideas in full before it suggests merging or rewording them. If a to-do is only partly done, it suggests trimming its text to what is left."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Chat: verwandte offene Ideen am selben Ort prüft der Chat in derselben Antwort mit, statt sie als «nicht geprüft» liegen zu lassen.",
+      "en": "Idea chat: related open ideas at the same place are now checked in the same answer instead of being left as “not checked”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat und andere Chats: sucht der Chat nach einer Stelle und findet sehr viele Treffer, behauptet er nicht mehr vorschnell, etwas komme «nirgends» vor.",
+      "en": "Book chat and other chats: when a search for a passage finds very many hits, the chat no longer rashly claims something appears “nowhere”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Board, Auswahl-Leiste: erledigte Ideen fallen nach einer Sammelaktion aus der Auswahl, nur Gescheiterte bleiben markiert. Noch nicht gespeicherte Ideen lassen sich offline nicht mehr zusammenführen – du bekommst einen Hinweis.",
+      "en": "Ideas board, selection bar: after a bulk action, done ideas leave the selection and only failed ones stay marked. Ideas not yet saved can no longer be merged offline – you get a notice instead."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche: verknüpfst du ein Fundstück mit einem Kapitel, das nur einen Abschnitt hat, landet es beim Abschnitt und taucht im Filter «verknüpft mit» zuverlässig auf. «Rückgängig» löst nur die neu gesetzten Verknüpfungen.",
+      "en": "Research: linking an item to a chapter with only one section now attaches it to that section, and it reliably shows up in the “linked to” filter. “Undo” only removes the links you just added."
+    },
+    {
+      "kind": "behoben",
+      "de": "Recherche-Liste, Auswahl-Leiste: Markierungen von Fundstücken, die nach dem Neuladen nicht mehr in der Liste stehen, verschwinden aus der Auswahl. Nach einem Fehlschlag lässt sich dieselbe Stufe erneut wählen.",
+      "en": "Research list, selection bar: marks on items no longer shown after a reload are removed from the selection. After a failure you can pick the same stage again."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ort-Auswahl an Ideen und Fundstücken: ein Kapitel mit nur einem Abschnitt steht dort nur noch einmal, und Abschnitte ohne Kapitel erscheinen nicht mehr in der Kapitel-Liste.",
+      "en": "Place picker for ideas and research items: a chapter with only one section is now listed once, and sections without a chapter no longer appear in the chapter list."
+    }
+  ]
+}

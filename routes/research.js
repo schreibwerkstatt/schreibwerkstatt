@@ -12,7 +12,7 @@
 const express = require('express');
 const { db } = require('../db/schema');
 const {
-  linkTarget, attachRelations, emitItem, replaceUrls, replaceTags, createItem,
+  linkTarget, linkedFilterSql, attachRelations, emitItem, replaceUrls, replaceTags, createItem,
   listEntityLinkTargets, urlDuplicateConflict, addItemLink, STATUS_SELECT_SQL, setItemsStatus,
 } = require('../db/research-items');
 const { toIntId } = require('../lib/validate');
@@ -147,8 +147,9 @@ router.get('/', (req, res) => {
     const t = linkTarget(lk);
     const lid = toIntId(lidRaw);
     if (t && lid) {
-      where.push(`ri.id IN (SELECT item_id FROM research_item_links WHERE target_kind = ? AND ${t.col} = ?)`);
-      vals.push(lk, lid);
+      const f = linkedFilterSql(lk, lid);
+      where.push(`ri.id IN (${f.sql})`);
+      vals.push(...f.params);
     }
   }
 

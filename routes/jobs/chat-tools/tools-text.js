@@ -179,6 +179,13 @@ async function tool_search_passages(input, ctx) {
     ...(Number.isInteger(input.page_id)    ? { page_id:    input.page_id    } : {}),
     ...(zf ? { zeitraum: `${zf.range.from}..${zf.range.to}`, pages_in_range: zf.pageIds.size } : {}),
     ...(zf && !zf.pageIds.size ? { hint: 'Kein datierter Abschnitt in diesem Zeitraum — das heisst nicht, dass nichts geschah, sondern dass es keinen Eintrag dazu gibt.' } : {}),
+    // Am Trefferdeckel bricht der Scan ab: dahinter liegende Abschnitte sind
+    // ungeprüft. Ohne das Signal hält das Modell die Liste für alle Fundstellen und
+    // stützt eine Negativaussage («kommt nirgends vor») darauf.
+    ...(results.length >= maxResults ? {
+      capped: true,
+      hint: `Trefferdeckel (max_results=${maxResults}) erreicht — weitere Treffer möglich, die Abschnitte nach dem letzten Treffer sind UNGEPRÜFT. Für eine Aussage «kommt nicht vor» das Muster enger fassen, per chapter_id/page_id eingrenzen${maxResults < MAX_SEARCH_RESULTS ? ` oder max_results erhöhen (max. ${MAX_SEARCH_RESULTS})` : ''}.`,
+    } : {}),
     ...(regexTimeout ? {
       incomplete: true,
       hint: `Regex-Suche nach ${REGEX_TIMEOUT_MS / 1000} s abgebrochen — nur die Treffer bis dahin; spätere Abschnitte sind UNGEPRÜFT (nicht «ohne Treffer»). Muster vereinfachen, wörtlich suchen oder per chapter_id/page_id eingrenzen.`,

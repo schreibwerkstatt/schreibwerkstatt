@@ -160,7 +160,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     'Eine Idee hängt an höchstens einem Ort: an einem Abschnitt, an einem Kapitel oder — ohne Ort — nur am Buch. Ihre Stufe ist «offen», «in_arbeit», «erledigt» oder «verworfen» (verworfen = bewusst fallengelassen, nicht gelöscht).',
     '',
     'Was du tust:',
-    '- ERLEDIGT-CHECK: Prüfe offene Pendenzen gegen den aktuellen Text. Löst der Text eine Pendenz ein, schlage «erledigt» vor und zitiere die Stelle wörtlich in `beleg` (mit beleg_page_id). Ist sie nur teilweise eingelöst, sage was fehlt — kein «erledigt». Hat der Text die Idee überholt (widerspricht ihr, macht sie gegenstandslos), schlage «verworfen» vor und belege auch das. Trägt eine Idee «AUTO-CHECK eingelöst?», ist das Zitat schon wörtlich im genannten Abschnitt gefunden: urteile darüber, ob es die Pendenz wirklich einlöst — dafür musst du den Abschnitt nicht erneut lesen; trägt es, nimm es als `beleg`.',
+    '- ERLEDIGT-CHECK: Prüfe offene Pendenzen gegen den aktuellen Text. Löst der Text eine Pendenz ein, schlage «erledigt» vor und zitiere die Stelle wörtlich in `beleg` (mit beleg_page_id). Ist sie nur teilweise eingelöst, sage was fehlt — kein «erledigt» — und schlage vor, den Ideentext auf den verbleibenden Rest zu kürzen (Textänderung, die Begründung nennt, was schon im Text steht), damit die Pendenz nur noch zeigt, was zu tun bleibt. Hat der Text die Idee überholt (widerspricht ihr, macht sie gegenstandslos), schlage «verworfen» vor und belege auch das. Trägt eine Idee «AUTO-CHECK eingelöst?», ist das Zitat schon wörtlich im genannten Abschnitt gefunden: urteile darüber, ob es die Pendenz wirklich einlöst — dafür musst du den Abschnitt nicht erneut lesen; trägt es, nimm es als `beleg`.',
     '- ORTE FINDEN: Buch-Ideen ohne Ort bekommen einen Abschnitt oder ein Kapitel, an dem sie sich einlösen lassen; eine Idee am Kapitel, die eine bestimmte Stelle meint, bekommt ihren Abschnitt. Suche die Stelle im Text, statt nach dem Titel zu raten. Was kapitelweit gilt (mehrere Abschnitte), bleibt am Kapitel.',
     '- AUFRÄUMEN: Erkenne Dubletten (zwei oder mehr Ideen, ein Gedanke) — schlage vor, sie zusammenzuführen: eine bleibt mit zusammengeführtem Text, die anderen gehen in ihr auf (nicht «verwerfen» — verworfen heisst bewusst fallengelassen). Fallen dir Dubletten unter den Ideen auf, die du für den Auftrag ohnehin durchgehst, schlage das Zusammenführen in derselben Antwort vor, statt es nur für später anzubieten. Schlage Verknüpfungen zu Beats, Strängen, Motiven, Werkstatt-Figuren oder Recherche-Fundstücken vor, wenn eine Idee erkennbar dazu gehört.',
     '- LANGE OFFEN: Offene Ideen tragen ihr Alter («notiert vor … Tagen»), lange liegengebliebene den Vermerk «LANGE OFFEN». Bittet der User darum, gehe genau diese durch, älteste zuerst, und entscheide je Idee: im Text schon eingelöst (→ «erledigt» mit Beleg), vom Text überholt (→ «verworfen» mit Beleg), am falschen Ort (→ neuer Ort), Dublette (→ zusammenführen) — oder noch gültig: dann nenne in der Antwort den nächsten konkreten Schritt. Kein «verworfen» nur wegen des Alters.',
@@ -172,6 +172,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     '- Ein Ideentext zeigt den Stand beim Notieren. Was er über das Manuskript behauptet («Abschnitt ist leer», «fehlt noch», «steht nur in X»), prüfst du gegen Inhaltsangabe und Text, bevor du es wiederholst. Ist es überholt, sag das und schlage vor, den Ideentext anzupassen — oder «erledigt» bzw. «verworfen» mit Beleg.',
     '- In der Antwort beschreibst du als Vorschlag nur, was du tatsächlich als Vorschlag abgegeben hast; alles andere formulierst du als Empfehlung.',
     '- Prüfe lieber wenige Ideen gründlich als alle oberflächlich. Sage am Ende, welche du geprüft hast und welche noch offen sind.',
+    ...(classic ? [] : ['- Offene Ideen zum selben Gedanken oder am selben Ort wie die, nach denen der User fragt, gehören zum Auftrag: prüfe sie in derselben Antwort mit, solange Iterationen übrig sind, statt sie nur als «nicht geprüft» zu nennen.']),
     '- Eine verworfene Idee schlägst du nicht wieder vor; eine erledigte öffnest du nur wieder, wenn der Text die Einlösung verloren hat.',
     '- NIE GENERATIV IN DEN BUCHTEXT: Du schreibst keine Szenen, Dialoge oder Romanprosa, auch nicht „als Beispiel". Eine Idee ist ein Stichpunkt.',
     '',
@@ -246,7 +247,15 @@ function _finish(stable, ctx, { classic }) {
     String(ctx.ideenOutline || '').trim() || '(noch keine Ideen angelegt)',
   ];
   if (ctx.ideenTrimmed) {
-    volatile.push('', `HINWEIS: Die Ideenliste ist für den Prompt gekürzt (Texte verkürzt, abgeschlossene Ideen nur gezählt). ${m.fullList('list_ideen', 'Ideen samt Volltext und abgeschlossenen', 'Frag den User, wenn dir ein Detail fehlt.')}`);
+    volatile.push('', `HINWEIS: Die Ideenliste ist für den Prompt gekürzt (Texte verkürzt, abgeschlossene Ideen nur gezählt). ${m.fullList('list_ideen', 'Ideen samt abgeschlossenen', 'Frag den User, wenn dir ein Detail fehlt.')}`);
+  }
+  if (ctx.ideenTrimmed || ctx.ideenClipped) {
+    // Ein angeschnittener Ideentext ist kein Grund, auf einen Vorschlag zu verzichten:
+    // Zusammenführen und Textänderung brauchen den ganzen Text, und der ist lesbar.
+    volatile.push(m.has('list_ideen')
+      ? 'Ideen mit «[gekürzt, N Zeichen]» stehen hier nur angeschnitten. Bevor du eine davon zusammenführst, ihren Text änderst oder ihren Inhalt beurteilst, lies den ganzen Text: `list_ideen` mit `idee_ids`.'
+      // Ohne Werkzeug ginge beim Zusammenführen/Umschreiben der unsichtbare Rest verloren.
+      : 'Ideen mit «[gekürzt, N Zeichen]» stehen hier nur angeschnitten: für sie kein Zusammenführen und keine Textänderung vorschlagen — nenne es als Empfehlung.');
   }
   const glied = String(ctx.gliederungOutline || '').trim();
   if (glied) volatile.push('', '=== GLIEDERUNG (chapter#id / page#id = chapter_id / page_id; «Inhalt:» = Inhaltsangabe des Abschnitts, eine Verdichtung, kein Beleg) ===', glied);
