@@ -121,10 +121,11 @@ test('jeder Loader geht ueber _loadGlobal — kein blankes _loadScript daneben',
   assert.ok(loaders.length >= 8, `erwartet mindestens 8 Loader, gefunden: ${loaders.length}`);
 
   // Ausnahme ESM-Builds per dynamic import(): sie haben kein Global, das
-  // `_loadGlobal` pruefen koennte — sie pruefen ihren Default-Export selbst.
+  // `_loadGlobal` pruefen koennte — sie pruefen ihren (Default- oder benannten)
+  // Export selbst.
   const esmImports = [...src.matchAll(/\bimport\(\s*['"]/g)].length;
-  const esmChecks = [...src.matchAll(/typeof m\.default !== 'function'\) throw/g)].length;
-  assert.equal(esmChecks, esmImports, `${esmImports} ESM-Loader, aber ${esmChecks} Default-Export-Pruefungen`);
+  const esmChecks = [...src.matchAll(/typeof m\.\w+ !== 'function'\) throw/g)].length;
+  assert.equal(esmChecks, esmImports, `${esmImports} ESM-Loader, aber ${esmChecks} Export-Pruefungen`);
 
   const calls = [...src.matchAll(/(?<!function\s)_loadGlobal\(/g)].length;
   assert.equal(calls, loaders.length - esmImports,

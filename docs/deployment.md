@@ -72,6 +72,22 @@ Das Profil (`/me`) zeigt eingeloggten Usern Installationsweg + Version der Clien
 
 Die **macOS-App** braucht das Token nicht: sie kommt aus dem [Mac App Store](https://apps.apple.com/app/id6797073919?mt=12), und ihre Version liest der Server aus der öffentlichen iTunes-Lookup-API ([lib/appstore-lookup.js](lib/lib/appstore-lookup.js)).
 
+### Optional: Fehler-Tracking (SENTRY_DSN)
+
+Server- und Browser-Fehler gehen an einen Sentry-kompatiblen Dienst (Sentry oder ein self-hosted GlitchTip), sobald `SENTRY_DSN` in der `.env` steht; danach den Dienst neu starten. Ohne den Wert ist das Tracking ganz aus: der Server lädt das SDK nicht, `/config` meldet `errorTracking: null`, die CSP bleibt unverändert, und der Browser lädt nichts nach.
+
+| Variable | Default | Wirkung |
+|---|---|---|
+| `SENTRY_DSN` | leer = aus | DSN des Projekts. Gilt für Server **und** Web-App; der Public Key im DSN ist kein Secret. |
+| `SENTRY_ENVIRONMENT` | `production` | Umgebung im Event (z. B. `demo` für die Demo-Instanz). |
+
+Release ist die App-Version (`VERSION`). Code: [lib/sentry.js](../lib/sentry.js) (Server, CSP-Origin, Scrubber), [public/js/error-tracking.js](../public/js/error-tracking.js) (Browser).
+
+- **Server** meldet unbehandelte Exceptions und Rejections, 5xx aus dem finalen Fehler-Handler ([lib/async-routes.js](../lib/async-routes.js)) und jedes `logger.error`. Ein Log-Aufruf mit `{ sentry: false }` ist schon als Exception gemeldet und geht nicht ein zweites Mal raus. 4xx sind keine Fehler. Log-Meldungen werden ohne IDs und Zahlen gruppiert. Kein Tracing, kein Profiling, keine Release-Health-Sessions.
+- **Web-App** lädt das SDK (`public/vendor/sentry-browser-*.esm.min.js`, per `lazy-libs.js`) erst nach `/config` und nur mit DSN. Gemeldet werden unbehandelte Fehler und Rejections; Netz-Aussetzer, Offline, Abbrüche und `fetchJson`-Fehler unter 500 fallen weg. Die CSP bekommt die DSN-Origin in `connect-src`. Das Fehler-Log der Admin-Konsole (`client-error.js` → `/telemetry/js-error`) läuft unabhängig davon weiter.
+- **Datenschutz:** `dataCollection` mit jedem Schalter aus (SDK 11 kennt `sendDefaultPii` nicht mehr und sammelt ohne Angabe alles: Bodies, Header, Cookies, Query, KI-Ein-/Ausgaben, lokale Variablen); zusätzlich kein Request-Body, keine Cookies, keine Query, von den Headern höchstens der User-Agent, keine lokalen Variablen, keine Console-Breadcrumbs. Share-Tokens im Pfad und E-Mail-Adressen in Meldungen werden maskiert. Manuskripte, Prompts und KI-Antworten verlassen den Server so nie.
+- **Vendor-Update:** die Browser-Datei ist ein esbuild-ESM-Build aus `@sentry/browser` (devDependency) mit nur `init`, `breadcrumbsIntegration` und `captureException` als Exporten und den Build-Flags `__SENTRY_DEBUG__=false`, `__SENTRY_TRACING__=false`, `__SENTRY_BROWSER_BUNDLE__=true`, `__SENTRY_RELEASE__=undefined`, `EdgeRuntime=undefined` (sonst meldet das Import-Gate die Globals). Neue Version = neue Datei, alte löschen, Pfad in `lazy-libs.js#loadSentryBrowser` nachziehen.
+
 ### Update
 
 ```bash

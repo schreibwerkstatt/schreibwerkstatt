@@ -1,6 +1,6 @@
 {
   "name": "schreibwerkstatt",
-  "version": "6.13.0",
+  "version": "6.13.1",
   "description": "Schreibwerkstatt — Schreiben, Lektorat und Buchanalyse mit KI",
   "license": "AGPL-3.0-or-later",
   "main": "server.js",
@@ -44,11 +44,13 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
+    "@sentry/browser": "^11.28.0",
     "fake-indexeddb": "^6.2.7",
     "typescript": "~5.9.3"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "@sentry/node": "^11.28.0",
     "altcha-lib": "^2.8.0",
     "better-sqlite3": "^13.0.3",
     "better-sqlite3-session-store": "^0.1.0",
@@ -76,6 +78,7 @@
     "sharp": "^0.35.5",
     "unpdf": "^2.1.0",
     "winston": "^3.19.0",
+    "winston-transport": "^4.9.0",
     "word-extractor": "^1.0.4"
   },
   "allowScripts": {

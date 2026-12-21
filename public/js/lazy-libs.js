@@ -204,3 +204,19 @@ export function loadMarkdownIt() {
   }
   return _markdownItPromise;
 }
+
+// Sentry-Browser-SDK (Fehler-Tracking, public/js/error-tracking.js) als
+// eigenständiger ESM-Build per dynamic import wie markdown-it. Lädt nur, wenn
+// der Server einen DSN meldet (`/config` → `errorTracking`); sonst nie.
+let _sentryPromise = null;
+export function loadSentryBrowser() {
+  if (!_sentryPromise) {
+    _sentryPromise = import('../vendor/sentry-browser-11.28.0.esm.min.js')
+      .then(m => {
+        if (typeof m.init !== 'function') throw new Error('Sentry geladen, aber init-Export fehlt');
+        return m;
+      })
+      .catch(err => { _sentryPromise = null; throw err; });
+  }
+  return _sentryPromise;
+}

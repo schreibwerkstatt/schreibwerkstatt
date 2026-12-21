@@ -24,6 +24,7 @@ import { sweepStaleJobKeys } from '../storage-sweep.js';
 import { SHELL_PROTOCOL } from '../shell-protocol.js';
 import { isUpdateRequired, isBuildStale } from './boot/update-policy.js';
 import { detectMac } from '../kbd-format.js';
+import { initErrorTracking } from '../error-tracking.js';
 
 export const appInitMethods = {
   // AbortController `_abortCtrl` (initialisiert via app-state.js) hält alle
@@ -204,6 +205,8 @@ export const appInitMethods = {
       this.$store.session.serverOffline = true;
       return;
     }
+    // Fehler-Tracking (GlitchTip/Sentry) nur bei DSN vom Server, nicht awaitet.
+    initErrorTracking(cfg.errorTracking);
 
     try {
       // Ausstehende Theme-/Sprachwahl (PATCH gescheitert) gewinnt gegen den

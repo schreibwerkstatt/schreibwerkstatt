@@ -1,4 +1,6 @@
 require('dotenv').config();
+// Fehler-Tracking vor express laden (Instrumentierung), aus ohne SENTRY_DSN: lib/sentry.js.
+require('./lib/sentry').initSentry();
 const crypto = require('crypto');
 const express = require('express');
 const compression = require('compression');
@@ -561,16 +563,22 @@ require('./lib/http-client-error').install(server);
 
 // ── Graceful Shutdown ────────────────────────────────────────────────────────
 // SIGTERM/SIGINT, Ablauf und Exit-Codes: lib/shutdown.js.
-require('./lib/shutdown').install({ server, db });
+// Exit erst, wenn ausstehende Fehler-Events raus sind (gedeckelt; ohne
+// SENTRY_DSN sofort).
+require('./lib/shutdown').install({
+  server, db,
+  exit: (code) => { require('./lib/sentry').flush(2000).finally(() => process.exit(code)); },
+});
 
 process.on('unhandledRejection', (reason) => {
   // Das Log-Format (logger.js) gibt nur `message` und `stack` aus — Details in
   // einem eigenen Feld fielen stumm weg. Darum Meldung in den Text, Stack daneben.
   const msg = reason instanceof Error ? reason.message : String(reason);
-  logger.error(`unhandledRejection: ${msg}`, { stack: reason instanceof Error ? reason.stack : undefined });
+  // `sentry: false`: die SDK-Integration meldet sie bereits als Exception.
+  logger.error(`unhandledRejection: ${msg}`, { stack: reason instanceof Error ? reason.stack : undefined, sentry: false });
 });
 process.on('uncaughtException', (err) => {
-  logger.error(`uncaughtException: ${err.message}`, { stack: err.stack });
+  logger.error(`uncaughtException: ${err.message}`, { stack: err.stack, sentry: false });
   require('./lib/shutdown').requestShutdown('uncaughtException', { exitCode: 1 });
 });
 

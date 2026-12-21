@@ -38,4 +38,9 @@ const logger = winston.createLogger({
   ],
 });
 
+// Fehler-Tracking (GlitchTip/Sentry): nur bei gesetztem SENTRY_DSN, nur Level
+// error. Ein Aufruf mit `{ sentry: false }` ist schon als Exception gemeldet.
+const sentry = require('./lib/sentry');
+if (sentry.isEnabled()) logger.add(sentry.makeWinstonTransport());
+
 module.exports = logger;

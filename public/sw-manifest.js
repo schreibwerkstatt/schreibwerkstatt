@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "dcb8f52bacf76f29";
+self.__SHELL_BUILD = "859854d37982b4ce";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -843,6 +843,7 @@ self.__SHELL_MANIFEST = [
   "/js/entity-ref-popover.js",
   "/js/entity-ref-preview.js",
   "/js/entity-ref.js",
+  "/js/error-tracking.js",
   "/js/event-stream.js",
   "/js/events.js",
   "/js/failsafe-reveal.js",
@@ -1505,6 +1506,7 @@ self.__VENDOR_SET = [
   "/vendor/LICENSES/leaflet-LICENSE.txt",
   "/vendor/LICENSES/markdown-it-LICENSE.txt",
   "/vendor/LICENSES/mermaid-LICENSE.txt",
+  "/vendor/LICENSES/sentry-browser-LICENSE.txt",
   "/vendor/LICENSES/sortablejs-LICENSE.txt",
   "/vendor/LICENSES/visnetwork-LICENSE.txt",
   "/vendor/alpine-3.17.6.min.js",
@@ -1528,6 +1530,7 @@ self.__VENDOR_SET = [
   "/vendor/leaflet-1.9.4/leaflet.js",
   "/vendor/markdown-it-15.0.3.esm.min.js",
   "/vendor/mermaid-12.4.1.min.js",
+  "/vendor/sentry-browser-11.28.0.esm.min.js",
   "/vendor/sortable-1.15.7.min.js",
   "/vendor/vis-network-10.1.5.min.js",
 ];

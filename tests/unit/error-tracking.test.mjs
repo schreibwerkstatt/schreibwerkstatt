@@ -1,0 +1,133 @@
+// Unit-Tests für das Fehler-Tracking (lib/sentry.js, public/js/error-tracking.js).
+//
+// Getestet wird, was ohne Netz prüfbar ist und was schiefgehen darf, ohne dass
+// es jemand merkt: (1) ohne SENTRY_DSN ist alles aus — kein /config-Feld, kein
+// CSP-Eintrag; (2) mit DSN steht seine Origin in connect-src; (3) der Scrubber
+// lässt keinen Body, keine Cookies, keinen Share-Token und keine E-Mail durch;
+// (4) der Browser-Filter wirft Netz-Aussetzer und 4xx weg, 5xx nicht.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { isNoise, DATA_COLLECTION as BROWSER_DATA_COLLECTION } from '../../public/js/error-tracking.js';
+
+const require = createRequire(import.meta.url);
+const SENTRY_PATH = require.resolve('../../lib/sentry.js');
+const CSP_PATH = require.resolve('../../lib/csp.js');
+
+// lib/sentry.js liest die ENV beim Modul-Load — darum je Fall frisch laden.
+function loadWithEnv(env) {
+  const saved = { SENTRY_DSN: process.env.SENTRY_DSN, SENTRY_ENVIRONMENT: process.env.SENTRY_ENVIRONMENT };
+  for (const k of Object.keys(saved)) {
+    if (env[k] === undefined) delete process.env[k]; else process.env[k] = env[k];
+  }
+  delete require.cache[SENTRY_PATH];
+  delete require.cache[CSP_PATH];
+  try {
+    return { sentry: require(SENTRY_PATH), csp: require(CSP_PATH) };
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    delete require.cache[SENTRY_PATH];
+    delete require.cache[CSP_PATH];
+  }
+}
+
+test('ohne SENTRY_DSN: kein Browser-Config, keine CSP-Origin, nicht aktiv', () => {
+  const { sentry, csp } = loadWithEnv({ SENTRY_DSN: '' });
+  assert.equal(sentry.browserConfig(), null);
+  assert.equal(sentry.dsnOrigin(), '');
+  sentry.initSentry(); // no-op
+  assert.equal(sentry.isEnabled(), false);
+  const connect = csp.buildCspHeader().split('; ').find(d => d.startsWith('connect-src'));
+  assert.equal(connect, "connect-src 'self'");
+});
+
+test('mit SENTRY_DSN: Browser-Config mit Default-Umgebung, DSN-Origin in connect-src', () => {
+  const { sentry, csp } = loadWithEnv({ SENTRY_DSN: 'https://abc@errors.example.org/7' });
+  const cfg = sentry.browserConfig();
+  assert.equal(cfg.dsn, 'https://abc@errors.example.org/7');
+  assert.equal(cfg.environment, 'production');
+  assert.match(cfg.release, /^\d+\.\d+\.\d+/);
+  const connect = csp.buildCspHeader().split('; ').find(d => d.startsWith('connect-src'));
+  assert.equal(connect, "connect-src 'self' https://errors.example.org");
+  const script = csp.buildCspHeader().split('; ').find(d => d.startsWith('script-src'));
+  assert.ok(!script.includes('errors.example.org'), 'script-src bleibt unberührt (SDK liegt unter vendor/)');
+});
+
+test('SENTRY_ENVIRONMENT überschreibt die Umgebung', () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: 'https://abc@errors.example.org/7', SENTRY_ENVIRONMENT: 'demo' });
+  assert.equal(sentry.browserConfig().environment, 'demo');
+});
+
+test('scrubEvent: kein Body, keine Cookies/Query, nur User-Agent, Share-Token und E-Mails maskiert', () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: '' });
+  const ev = sentry.scrubEvent({
+    message: 'Fehler für autorin@example.com',
+    request: {
+      url: 'https://app.example.org/share/abcDEF123/comment?x=1',
+      data: '{"html":"Manuskript"}',
+      cookies: { sid: 's' },
+      query_string: 'token=geheim',
+      headers: { 'user-agent': 'UA', authorization: 'Bearer swd_x', cookie: 'sid=s' },
+    },
+    user: { id: '7', email: 'autorin@example.com', ip_address: '1.2.3.4' },
+    exception: { values: [{ value: 'kaputt bei autorin@example.com' }] },
+    breadcrumbs: [{ message: 'x', data: { url: '/share/api/tok/x?y=1' } }],
+  });
+  assert.equal(ev.request.data, undefined);
+  assert.equal(ev.request.cookies, undefined);
+  assert.equal(ev.request.query_string, undefined);
+  assert.deepEqual(ev.request.headers, { 'user-agent': 'UA' });
+  assert.equal(ev.request.url, 'https://app.example.org/share/[token]/comment');
+  assert.deepEqual(ev.user, { id: '7' });
+  assert.equal(ev.message, 'Fehler für [email]');
+  assert.equal(ev.exception.values[0].value, 'kaputt bei [email]');
+  assert.equal(ev.breadcrumbs[0].data.url, '/share/api/[token]/x');
+});
+
+test('messageFingerprint: IDs und Zahlen variieren nicht die Gruppe', () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: '' });
+  assert.equal(
+    sentry.messageFingerprint('pdf-export job 1a2b3c4d5e: Buch 42 kaputt'),
+    sentry.messageFingerprint('pdf-export job 9f8e7d6c5b: Buch 7 kaputt'),
+  );
+});
+
+test('isNoise (Browser): offline, Abbruch, Netzfehler und 4xx fallen weg, 5xx und echte Fehler nicht', () => {
+  assert.equal(isNoise({}, {}, false), true);
+  assert.equal(isNoise({}, { originalException: Object.assign(new Error('x'), { name: 'AbortError' }) }), true);
+  assert.equal(isNoise({}, { originalException: Object.assign(new Error('HTTP 404'), { status: 404 }) }), true);
+  assert.equal(isNoise({}, { originalException: Object.assign(new TypeError('Failed to fetch'), { status: 0 }) }), true);
+  assert.equal(isNoise({}, { originalException: Object.assign(new Error('HTTP 502'), { status: 502 }) }), false);
+  assert.equal(isNoise({}, { originalException: new TypeError('x is undefined') }), false);
+});
+
+// SDK 11 sammelt ohne `dataCollection` ALLES (Bodies, Header, Cookies, Query,
+// KI-Ein-/Ausgaben, lokale Variablen); `sendDefaultPii` ist dort wirkungslos.
+const ALL_OFF = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: false,
+  httpBodies: [],
+  urlQueryParams: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+  databaseQueryData: false,
+  queues: false,
+  stackFrameVariables: false,
+};
+
+test('dataCollection: Server und Browser schalten jede Sammlung ab', async () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: '' });
+  assert.deepEqual({ ...sentry.DATA_COLLECTION }, ALL_OFF);
+  assert.deepEqual({ ...BROWSER_DATA_COLLECTION }, ALL_OFF);
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['../../lib/sentry.js', '../../public/js/error-tracking.js']) {
+    const src = await readFile(new URL(f, import.meta.url), 'utf8');
+    assert.match(src, /dataCollection: DATA_COLLECTION,/, `${f}: init ohne dataCollection`);
+    assert.doesNotMatch(src, /sendDefaultPii:/, `${f}: sendDefaultPii ist in SDK 11 wirkungslos`);
+  }
+});
