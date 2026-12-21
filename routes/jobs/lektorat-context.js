@@ -81,7 +81,24 @@ function dropNeighbourFindings(fehler, pageText, excerpts) {
   });
 }
 
+// «Bisher im Buch»: die Einträge des Handlungsverlaufs (lib/handlungsverlauf.js)
+// VOR dem geprüften Abschnitt, nur die mit Angabe; `missing` zählt die davor ohne.
+// Nur Abschnitte davor: die Bewertung fragt, ob etwas schon eingeführt ist oder
+// wiederholt wird — was danach kommt, braucht sie dafür nicht. null = nichts zu zeigen
+// (erster Abschnitt, unbekannter Abschnitt, Buch ohne Angaben davor).
+function verlaufVorher(verlauf, pageId) {
+  const items = verlauf?.items;
+  if (!Array.isArray(items)) return null;
+  const idx = items.findIndex(it => String(it.page_id) === String(pageId));
+  if (idx <= 0) return null;
+  const vorher = items.slice(0, idx);
+  const mit = vorher.filter(it => it.inhalt);
+  if (!mit.length) return null;
+  return { items: mit, missing: vorher.length - mit.length };
+}
+
 module.exports = {
   NEIGHBOUR_EXCERPT_CHARS, lastParagraph, firstParagraph,
   neighbourPages, findPreviousPage, findNextPage, isChapterChange, dropNeighbourFindings,
+  verlaufVorher,
 };

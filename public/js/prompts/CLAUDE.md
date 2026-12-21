@@ -19,6 +19,7 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../../../CLAUDE.md).
   - `lektorat.js` — Abschnitts-Lektorat (Einzel + Batch) + Stil-Pass + `buildLektoratSchema` / `SCHEMA_LEKTORAT` (rebuild-pflichtig)
   - `lektorat-objektiv.js` — fokussierter Objektiv-Pass des Claude-Splits + `buildObjektivLektoratSchema`
   - `lektorat-nachbar.js` — Lesekontext des Abschnitts-Lektorats: Nachbarauszüge (inkl. Kapitelwechsel) + Schreibstelle
+  - `lektorat-kontext.js` — Buchkontext des Lektorats: Stammdaten-Blöcke (Figuren, Beziehungen, Schauplätze, Motive; geteilt von Kombi-/Stil- und Bewertungs-Pass) + «Bisher im Buch» samt Cache-Signatur-Eingabe
   - `review-typen.js` — Bewertungsprofile pro Buchtyp: Achsen, Notenanker, Empfehlungs-Kategorien (SSoT, siehe unten)
   - `review.js` + `review/` — Buch-/Kapitel-Bewertung: Facade über `review/{format,context,builders,schemas}.js` (Prompts + Schema-Builder aus dem Profil)
   - `komplett.js` — Komplettanalyse-Pipeline (Extraktion, Soziogramm, Orte, Kontinuität, Zeitstrahl) + alle dynamischen Schemas

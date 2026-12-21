@@ -8,6 +8,7 @@
 //  - Job: nur wörtlich belegte, offene Abschnitts-Pendenzen werden Hinweis;
 //    erfundenes Zitat, fremde/geschlossene Idee fallen heraus; Ausgangsstand rückt nach
 //  - Hinweis in der Ausgabeform (check_hint), Stufenwechsel räumt ihn ab
+//  - ohne KI-Zugang (Claude ohne Key) kein automatischer Lauf, kein Timer
 //  - Zusammenführen: Links wandern, Quellen fallen, abgeschlossenes Ziel lehnt offene Quelle ab
 
 const test = require('node:test');
@@ -45,6 +46,7 @@ const NOW = '2026-01-01T00:00:00.000Z';
 appUsers.createUser({ email: USER });
 appUsers.createUser({ email: OTHER });
 appSettings.set('ai.provider', 'claude');
+appSettings.set('ai.claude.api_key', 'sk-test'); // sonst gilt die KI als nicht eingerichtet
 db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Prüfbuch', ?, ?)`).run(BOOK, NOW, NOW);
 const PAGE = 8330101;
 const TEXT = '<p>Am Abend schliesst Lea die Tür zum Keller ab und versteckt den Schlüssel unter dem Stein.</p>';
@@ -236,4 +238,23 @@ test('Neustart: Abschnitt mit offener Idee, aber ohne Ausgangsstand bekommt eine
   assert.ok(keys.includes(`${P_NEW}:${USER}`));
   assert.ok(!keys.includes(`${P_CLOSED}:${USER}`), 'nur offene Ideen');
   assert.ok(!keys.includes(`${P_OTHER}:${OTHER}`), 'Schalter aus');
+});
+
+test('ohne KI-Zugang: weder automatischer Lauf noch Timer nach Save oder Neustart', async () => {
+  const { resumeIdeenAutoChecks, noteIdeenPageSave, _pendingCheckKeys } = require('../../routes/jobs/ideen-auto-check');
+  const P_NOAI = 8330197;
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'K', '<p>Text da</p>', ?)`).run(P_NOAI, BOOK, NOW);
+  ideenDb.createIdee({ bookId: BOOK, pageId: P_NOAI, userEmail: USER, content: 'nie geprüft' });
+  const count = () => [...jobs.values()].filter(j => j.type === 'ideen-auto-check').length;
+  const before = count();
+  appSettings.set('ai.claude.api_key', '');
+  try {
+    noteIdeenPageSave(P_NOAI, BOOK, USER);
+    resumeIdeenAutoChecks();
+    assert.ok(!_pendingCheckKeys().includes(`${P_NOAI}:${USER}`), 'kein Timer');
+    await _afterQuiet(P_NOAI, BOOK, USER);
+    assert.equal(count(), before, 'kein Lauf');
+  } finally {
+    appSettings.set('ai.claude.api_key', 'sk-test');
+  }
 });

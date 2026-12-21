@@ -176,6 +176,9 @@ export {
   buildBewertungLektoratSchema,
 } from './prompts/lektorat-bewertung.js';
 
+// «Bisher im Buch» des Lektorats: Signatur-Eingabe für den Lektorat-Cache (Server).
+export { bisherSignatur } from './prompts/lektorat-kontext.js';
+
 // Fehlertyp-Profile pro Buchtyp – SSoT auch für die Server-Seite (Validierung des
 // AI-Outputs in routes/jobs/lektorat-page.js).
 export {

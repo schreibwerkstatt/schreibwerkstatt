@@ -1,0 +1,26 @@
+{
+  "version": "6.13.2",
+  "date": "2026-12-21",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Im Lektorat weiss die Bewertung jetzt, was in den Abschnitten davor geschehen ist. So erkennt sie, ob eine Figur oder ein Ort schon eingeführt ist und ob eine Szene etwas Bekanntes wiederholt.",
+      "en": "In the proofreading, the assessment now knows what happened in the sections before. It can tell whether a character or place has already been introduced and whether a scene repeats something known."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat und Komplettanalyse messen jede Szene an ihrem eigenen Ziel. Eine ruhige, komische oder zärtliche Szene gilt nicht mehr als schwächer, nur weil ihr Spannung oder Konflikt fehlt.",
+      "en": "Proofreading and the full analysis now judge each scene by its own aim. A quiet, funny or tender scene no longer counts as weaker just because it lacks tension or conflict."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ohne eingerichteten KI-Zugang starten der automatische Erledigt-Check im Ideen-Board und die nächtlichen Inhaltsangaben nicht mehr. Fehlermeldungen kommen dadurch lesbarer bei uns an.",
+      "en": "Without an AI access set up, the automatic done-check on the ideas board and the nightly summaries no longer start. Error reports also reach us in a more readable form."
+    },
+    {
+      "kind": "behoben",
+      "de": "Im Lektorat langer Abschnitte fragte die Szenenbewertung manchmal, wer eine Figur sei, obwohl sie unter Figuren beschrieben ist. Die Bewertung kennt jetzt Figuren, Schauplätze und Motive des Kapitels.",
+      "en": "When proofreading long sections, the scene assessment sometimes asked who a character was, even though they are described under Characters. The assessment now knows the chapter's characters, places and motifs."
+    }
+  ]
+}

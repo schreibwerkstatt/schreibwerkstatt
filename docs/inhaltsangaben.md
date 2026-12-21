@@ -27,6 +27,7 @@ Eine nüchterne Inhaltsangabe pro Abschnitt (≤ 60 Wörter: was geschieht, wer,
 | Recherche-Chat | Kapitel-Chip: Angaben aller Abschnitte des Teilbaums; Abschnitts-Chip: die Nachbarn. Wie der Textauszug nur, wenn `read_web_page` nicht angeboten wird |
 | Plot-Chat | klassisch: Block «Handlungsverlauf» (⅔ des Gliederungsbudgets); agentisch über `list_chapters` |
 | Ideen-Chat | Gliederung mit « — Inhalt: …» je Abschnitt, Fallback ohne |
+| Lektorat | Block «Bisher im Buch» in den bewertenden Pässen (`szenen`/`stilanalyse`/`fazit`): Angaben der Abschnitte davor, nächste zuerst, Deckel 10'000 Zeichen ([lektorat.md](lektorat.md#pflicht-invarianten)) |
 | Exposé | erzählendes Profil, wenn der Volltext nicht in einen Call passt **und** jeder Abschnitt eine frische Angabe hat: Pitch aus den Angaben statt aus Kapitel-Synopsen ([expose.md](expose.md)) |
 | Finetune-Export | Kapitelinhalt als Faktenkarte für Kapitel ohne Ereigniskarte, «Bisher:»-Rückblick beim Kapitelanfang, Szenen ohne Ereignis ([finetuning.md](finetuning.md)) |
 
@@ -45,7 +46,7 @@ Die Angabe gibt nur den Text wieder, wie der Embedding-Index — kein Analyse-Ur
 
 ## Auslöser und Modell
 
-- **Nacht-Cron** ([lib/cron.js](../lib/cron.js)#`_nightlySync`): je Buch mit Kandidaten ein Lauf als Buch-Owner (Kosten und KI-Zugang des Owners, wie Wortschatz- und Motiv-Scan).
+- **Nacht-Cron** ([lib/cron.js](../lib/cron.js)#`_nightlySync`): je Buch mit Kandidaten ein Lauf als Buch-Owner (Kosten und KI-Zugang des Owners, wie Wortschatz- und Motiv-Scan). Hat der Owner keinen KI-Zugang (`aiConfigured`, [lib/ai/availability.js](../lib/ai/availability.js)), überspringt der Cron das Buch.
 - **Knopf** in der Such-Karte, Rolle `lektor`.
 - **Ein Lauf je Buch**, egal wer ihn startete (`activeSummariesJobId` über `findActiveBookJobId`): die Angaben hängen am Buch, ein zweiter Lauf arbeitete dieselben Abschnitte ab. Der Cron überspringt ein Buch mit laufendem Lauf; der Knopf hängt sich an den eigenen Lauf an und antwortet beim Lauf eines anderen (Nachtlauf, Mitautor) mit `409 SUMMARIES_RUNNING` — den fremden Job darf er nicht pollen.
 - **Stand in der Karte** (`summaryCoverage`): `total` = Abschnitte mit Text, `done` = mit Angabe, `pending` = ohne Zeile oder seither gespeichert. Ein Abschnitt mit Marker `truncated` zählt in `total`, aber weder als erledigt noch als fällig.

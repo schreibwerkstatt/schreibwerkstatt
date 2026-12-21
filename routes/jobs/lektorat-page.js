@@ -18,7 +18,8 @@ const { resolveProvider, effectiveProviderClass } = require('../../lib/ai');
 const { narrativeLabels } = require('./narrative-labels');
 const { effectiveTextsorte } = require('../../db/textsorte');
 const { lektoratAnalyze, applyLektoratAiOverrides } = require('./lektorat-split');
-const { lastParagraph, firstParagraph, neighbourPages, isChapterChange } = require('./lektorat-context');
+const { lastParagraph, firstParagraph, neighbourPages, isChapterChange, verlaufVorher } = require('./lektorat-context');
+const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { finalizeFehler, effectiveStylisticCap, _runSig } = require('./lektorat-filter');
 const userDictionary = require('../../db/user-dictionary');
 const { MAX_PROMPT_WORDS, dictionaryWordsOnPage, dropDictionaryFindings } = require('./lektorat-dictionary');
@@ -89,6 +90,17 @@ async function prepareLektoratRun(bookId, userEmail, logger) {
   const effectiveProvider = resolveProvider({ userEmail });
   const { model, cacheSuffix } = applyLektoratAiOverrides(effectiveProvider, logger);
   const locale = bookId ? getBookLocale(bookId, userEmail) : 'de-CH';
+  const local = _isLocalProvider(userEmail);
+  // Handlungsverlauf (Inhaltsangaben je Abschnitt, docs/inhaltsangaben.md) einmal
+  // je Lauf: Grundlage von «Bisher im Buch» in den bewertenden Pässen. Lokal ohne
+  // Bewertungsfelder, also ungeladen. Fehlschlag = kein Verlauf, kein Abbruch.
+  let verlauf = null;
+  if (!local && bookId) {
+    verlauf = await loadHandlungsverlauf(bookId).catch((e) => {
+      logger?.warn?.(`Handlungsverlauf für das Lektorat nicht ladbar: ${e.message}`);
+      return null;
+    });
+  }
   return {
     bookId, userEmail, prompts, effectiveProvider, model, locale, logger,
     langCode: (locale || 'de-CH').split('-')[0],
@@ -102,7 +114,8 @@ async function prepareLektoratRun(bookId, userEmail, logger) {
     // Benutzer-Wörterbuch des prüfenden Users (Buch- + globale Einträge, passende
     // Locale) — dieselbe Menge, die den LanguageTool-Spellcheck filtert.
     dict: userDictionary.getCheckDict(userEmail, bookId, locale),
-    local: _isLocalProvider(userEmail),
+    local,
+    verlauf,
     // Welt-Fakten-Index (lazy, einmal je Lauf): Grundlage der Typen «weltfakt»/«soziolekt».
     _worldFacts: null,
   };
@@ -263,6 +276,9 @@ async function checkOnePage(run, {
     schreibfront = !bookSettings?.is_finished && !nextExcerpt;
   }
   const neighbour = { text, excerpts: [previousExcerpt, nextExcerpt] };
+  // «Bisher im Buch»: Inhaltsangaben der Abschnitte davor (nur Cloud, siehe prepareLektoratRun).
+  const bisher = verlaufVorher(run.verlauf, pageId);
+  const bisherSig = bisher ? run.prompts.bisherSignatur(bisher) : null;
 
   // Geltende Textsorte der Seite (Override vor Buch-Default). Ausserhalb des
   // journalistischen Profils bleibt sie null und aendert nichts.
@@ -296,6 +312,9 @@ async function checkOnePage(run, {
     sw: run.stopwords, er: run.erklaerungRule, kr: run.korrekturRegeln,
     stp: bookSettings?.stilprofil || '',
     pe: previousExcerpt, ne: nextExcerpt, cn: chapterName, pn: pd.name, cv: run.cacheVersion, lc: langCode,
+    // Verlauf: genau die Angaben, die der Prompt zeigt (bisherSignatur); nur wenn
+    // vorhanden — Bücher ohne Angaben behalten ihre Signaturform.
+    ...(bisherSig ? { hv: bisherSig } : {}),
     // System-Prompt als Ganzes: trägt Buch-Kontext («Vorrangige Angaben»),
     // Hauptland, reale Zeitlinie, «Werk abgeschlossen», Stilprofil und die
     // Regeln der vollen Locale (de-CH ≠ de-DE) — nichts davon steht sonst
@@ -359,6 +378,7 @@ async function checkOnePage(run, {
         ...narrativeLabels(bookSettings),
         textsorte,
         previousExcerpt, nextExcerpt, previousChapter, nextChapter, schreibfront,
+        bisher,
         langCode, locale,
       },
     });

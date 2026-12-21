@@ -431,3 +431,27 @@ test('Objektiv-Pass trägt die Korrektur-Sprache der Locale', () => {
   assert.ok(p.indexOf(regel) < p.indexOf('<originaltext'));
   assert.ok(!prompts.buildObjektivLektoratPrompt(SAMPLE, { langCode: 'en' }).includes('KORREKTUR-SPRACHE'));
 });
+
+// ── Roman: Szenen am eigenen Ziel messen, nicht an Spannung/Konflikt ──────────
+// Prod-Beleg (Alltags-/Beziehungsroman, 102 Szenenkommentare): jeder vierte nannte
+// Spannung oder Konflikt, 14 davon als Begruendung fuer «mittel» («hat keinen inneren
+// Konflikt», «verliert an Spannung»). Die Kriterienliste stellte beides als festen
+// Massstab voran. Jetzt fragt die Wertung, was die Szene will und ob sich etwas
+// bewegt; Spannung/Konflikt sind moegliche Ziele, ihr Fehlen allein kein Mangel.
+// Den Genre-Massstab (Krimi: Spannungsbogen) traegt weiterhin der Buchkontext.
+test('Roman-Szenenwertung: Spannung/Konflikt sind Ziele, kein Pflichtmassstab', () => {
+  prompts.configurePrompts(cfg, 'claude');
+  const builds = {
+    lektorat: prompts.buildLektoratPrompt(SAMPLE, { langCode: 'de', buchtyp: 'roman' }),
+    stil: prompts.buildStilLektoratPrompt(SAMPLE, { langCode: 'de', buchtyp: 'roman' }),
+  };
+  for (const [name, p] of Object.entries(builds)) {
+    if (!p.includes('Szenen-Regeln:')) continue;
+    assert.ok(!p.includes('was fehlt (Spannung, Tempo'), `${name}: Spannung als fester Massstab im kommentar-Feld`);
+    assert.ok(p.includes('was die Szene will'), `${name}: kommentar fragt nicht nach dem Ziel der Szene`);
+    assert.ok(p.includes('kein Pflichtmassstab'), `${name}: Spannung/Konflikt nicht als optionales Ziel markiert`);
+    assert.ok(p.includes('ohne Konflikt oder Spannung ist KEIN Mangel'), `${name}: ruhige Szene nicht freigegeben`);
+  }
+  assert.ok(builds.lektorat.includes('Szenen-Regeln:') || builds.stil.includes('Szenen-Regeln:'),
+    'kein Roman-Prompt traegt die Szenen-Regeln');
+});

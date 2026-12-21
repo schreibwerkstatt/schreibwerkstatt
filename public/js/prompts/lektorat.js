@@ -65,6 +65,7 @@ import {
 } from './blocks-welt.js';
 import { textsorteLabel } from './textsorten.js';
 import { _buildNachbarBlocks } from './lektorat-nachbar.js';
+import { _buildStammdatenBlocks, _buildBisherBlock } from './lektorat-kontext.js';
 import { STOPWORDS, ERKLAERUNG_RULE, KORREKTUR_REGELN } from './core.js';
 import { SZENEN_FELD, stilanalyseFeld, fazitFeld, bewertungSchemaFelder } from './lektorat-bewertung.js';
 
@@ -113,6 +114,9 @@ function _buildLektoratPromptBody(text, textLabel, {
   // Abschnitt (lektorat-bewertung.js). `stueckDavor`/`stueckDanach`: der Auszug
   // stammt aus demselben Abschnitt, nicht aus dem Nachbarabschnitt.
   ohneBewertung = false, stueckDavor = false, stueckDanach = false,
+  // «Bisher im Buch»: Inhaltsangaben der Abschnitte VOR diesem ({ items, missing },
+  // routes/jobs/lektorat-context.js#verlaufVorher). Nur in Pässen mit Bewertung.
+  bisher = null,
 } = {}) {
   // Stil-Modus (Claude-Split): objektive/mechanische Typen werden in einem
   // separaten Objektiv-Pass geprüft (buildObjektivLektoratPrompt) und hier
@@ -149,62 +153,13 @@ function _buildLektoratPromptBody(text, textLabel, {
     ? ''
     : _buildErzaehlformBlock(erzaehlperspektive, erzaehlzeit, buchtyp, 'lektorat');
 
-  // Lokal: nur Namen (+ Kurzname) als Erkennungshilfe – Geschlecht/Beruf/Typ/Beschreibung
-  // werden für Rechtschreibung/Grammatik/Stil nicht gebraucht und kosten nur Tokens.
-  const figurenBlock = figuren.length > 0
-    ? (_isLocal
-      ? `\nBekannte Figuren in diesem Kapitel (Namen sind KEINE Rechtschreibfehler):\n${figuren.map(f => {
-          const parts = [f.name];
-          if (f.kurzname && f.kurzname !== f.name) parts.push(f.kurzname);
-          return '- ' + parts.join(' / ');
-        }).join('\n')}\n`
-      // Zweck-Angabe muss zum Lauf passen: im Stil-Pass ist «namenskonsistenz»
-      // nicht im Enum, der Block dient dort nur der Perspektiv-/Anreden-Prüfung.
-      : `\nBekannte Figuren in diesem Kapitel (Kontext für ${aktiv('namenskonsistenz') ? 'Namenskonsistenz und Perspektivprüfung' : 'Perspektivprüfung – Namens- und Anredekonsistenz prüft ein separater Pass'}):\n${figuren.map(f => {
-          const parts = [f.name];
-          if (f.kurzname) parts.push(`Kurzname: ${f.kurzname}`);
-          if (f.geschlecht) parts.push(f.geschlecht);
-          if (f.beruf) parts.push(f.beruf);
-          if (f.typ) parts.push(`Typ: ${f.typ}`);
-          if (f.beschreibung) parts.push(f.beschreibung);
-          return '- ' + parts.join(' | ');
-        }).join('\n')}\nHinweis: Figurennamen und deren Varianten sind KEINE Rechtschreibfehler.\n`)
-    : '';
-
-  // Beziehungen dienen v.a. Anreden/Pronomen/Perspektiv-Prüfung – lokal nicht relevant.
-  const beziehungenBlock = (_isLocal || figurenBeziehungen.length === 0)
-    ? ''
-    : `\nBeziehungen zwischen diesen Figuren (Kontext für Anreden, Pronomen, Rollen):\n${figurenBeziehungen.map(b => {
-        const head = `${b.von} → ${b.zu}: ${b.typ}`;
-        return b.beschreibung ? `- ${head} – ${b.beschreibung}` : `- ${head}`;
-      }).join('\n')}\n`;
-
-  // Lokal: nur Ortsnamen als Erkennungshilfe – Typ/Stimmung/Beschreibung sind für Lektorat irrelevant.
-  const orteBlock = orte.length > 0
-    ? (_isLocal
-      ? `\nSchauplätze in diesem Kapitel (Ortsnamen sind KEINE Rechtschreibfehler):\n${orte.map(o => '- ' + o.name).join('\n')}\n`
-      : `\nSchauplätze in diesem Kapitel (Kontext – Ortsnamen und deren Varianten sind KEINE Rechtschreibfehler):\n${orte.map(o => {
-          const parts = [o.name];
-          if (o.typ) parts.push(`Typ: ${o.typ}`);
-          if (o.stimmung) parts.push(`Stimmung: ${o.stimmung}`);
-          if (o.beschreibung) parts.push(o.beschreibung);
-          return '- ' + parts.join(' | ');
-        }).join('\n')}\n`)
-    : '';
-
-  // Geplante Motive (Soll aus der Motiv-Werkstatt) als PASSIVER Kontext. Zweck:
-  // motivtragende Formulierungen nicht gegen ein Motiv wegkorrigieren – kein
-  // Drift-Urteil, keine eigenen Findings. Lokal weggelassen (kleine Modelle
-  // ziehen daraus keinen Nutzen, nur Token-Kosten). Für den Objektiv-Pass irrelevant.
-  const motivBlock = (_isLocal || motive.length === 0)
-    ? ''
-    : `\nGeplante Motive/Themen für diese Stelle (Soll laut Motiv-Werkstatt – reiner HINTERGRUNDKONTEXT, NICHT bewerten und NICHT als «fehler» melden):\n${motive.map(m => {
-        const parts = [m.name];
-        if (m.theme_name) parts.push(`Thema: ${m.theme_name}`);
-        if (m.beschreibung) parts.push(m.beschreibung);
-        if (m.trigger_terms?.length) parts.push(`Schlüsselbegriffe: ${m.trigger_terms.join(', ')}`);
-        return '- ' + parts.join(' | ');
-      }).join('\n')}\nHinweis: Formulierungen, wiederkehrende Bilder, Symbole oder Schlüsselbegriffe, die bewusst eines dieser Motive tragen, NICHT als Wiederholung, Klischee, Füllwort oder Stilschwäche anstreichen – motivische Wiederholung ist gewollt. Bewerte weiterhin echte handwerkliche Schwächen; nur den bewussten Motiv-Bezug nicht wegkorrigieren.\n`;
+  // Stammdaten des Kapitels (prompts/lektorat-kontext.js, geteilt mit dem Bewertungs-Pass).
+  // Zweck-Angabe muss zum Lauf passen: im Stil-Pass ist «namenskonsistenz»
+  // nicht im Enum, der Block dient dort nur der Perspektiv-/Anreden-Prüfung.
+  const { figurenBlock, beziehungenBlock, orteBlock, motivBlock } = _buildStammdatenBlocks({
+    figuren, figurenBeziehungen, orte, motive, local: _isLocal,
+    figurenZweck: `Kontext für ${aktiv('namenskonsistenz') ? 'Namenskonsistenz und Perspektivprüfung' : 'Perspektivprüfung – Namens- und Anredekonsistenz prüft ein separater Pass'}`,
+  });
 
   // Quellennachweis-Schutz: nur wenn die Seite tatsächlich Belege trägt. Anders
   // als die übrigen Kontextblöcke AUCH lokal — kleine Modelle korrigieren
@@ -222,6 +177,11 @@ function _buildLektoratPromptBody(text, textLabel, {
     previousExcerpt, nextExcerpt, previousChapter, nextChapter, schreibfront, stueckDavor, stueckDanach,
     fach, eintrag: einheit === EINHEIT_EINTRAG, local: _isLocal,
   });
+  // Verlauf nur, wo bewertet wird: die Befund-Pässe (Stück, Objektiv) sollen
+  // Inhaltsangaben weder prüfen noch dafür bezahlen.
+  const bisherBlock = bewertung
+    ? _buildBisherBlock(bisher, { fach, eintrag: einheit === EINHEIT_EINTRAG, local: _isLocal })
+    : '';
 
   // Typ-Enum des Laufs. Der lokale Modus reduziert zusätzlich (kein show_vs_tell,
   // passiv, perspektivbruch, tempuswechsel – diese Typen verlangen nuanciertes
@@ -478,7 +438,7 @@ ${journal ? _buildJournalStilBlock(typen) : fach ? _buildFachStilBlock(typen) : 
 ${fach ? _buildFachWiederholungBlock(stopwords) : _buildWiederholungBlock(stopwords)}
 ${aktiv('schwaches_verb') ? _buildSchwacheVerbenBlock() : ''}
 ${_buildFuellwortBlock()}
-${spezialBlocks}${figurenBlock}${beziehungenBlock}${orteBlock}${weltBlock}${motivBlock}${belegBlock}${woerterbuchBlock}${nachrichtenBlock}${capBlock}${nachbarBlock}${schreibfrontBlock}
+${spezialBlocks}${figurenBlock}${beziehungenBlock}${orteBlock}${weltBlock}${motivBlock}${belegBlock}${woerterbuchBlock}${nachrichtenBlock}${capBlock}${bisherBlock}${nachbarBlock}${schreibfrontBlock}
 ${selbstkontrollBlock}
 ${langCode === 'en' ? `${ERKLAERUNG_SPRACHE_EN}\n` : ''}<originaltext label="${textLabel.replace(/:\s*$/, '')}">
 ${text}

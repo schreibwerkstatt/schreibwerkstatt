@@ -24,6 +24,10 @@
 //
 // Manuell: POST /jobs/ideen-auto-check { page_id } (Knopf in der Ideen-Karte)
 // prüft sofort, ohne Schwelle.
+//
+// Ohne eingerichteten KI-Zugang (lib/ai/availability.js) läuft der automatische
+// Check nicht: er scheiterte im Hintergrund, ohne dass jemand die Meldung sieht.
+// Der manuelle Knopf läuft trotzdem — dort ist die Fehlermeldung die Auskunft.
 
 const express = require('express');
 const contentStore = require('../../lib/content-store');
@@ -31,7 +35,7 @@ const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolvePageBookId } = require('../../lib/content-ownership');
 const { setContext } = require('../../lib/log-context');
-const { resolveProvider } = require('../../lib/ai');
+const { resolveProvider, aiConfigured } = require('../../lib/ai');
 const { quoteFoundIn } = require('../../lib/quote-verify');
 const ideenCheck = require('../../db/ideen-check');
 const logger = require('../../logger');
@@ -61,6 +65,7 @@ function noteIdeenPageSave(pageId, bookId, userEmail) {
   try {
     if (!pageId || !bookId || !userEmail) return;
     if (!ideenCheck.isAutoCheckEnabled(userEmail)) return;
+    if (!aiConfigured({ userEmail })) return;
     if (!ideenCheck.hasOpenPageIdeen(pageId, userEmail)) return;
     const key = `${pageId}:${userEmail}`;
     clearTimeout(_timers.get(key));
@@ -77,7 +82,8 @@ function noteIdeenPageSave(pageId, bookId, userEmail) {
 }
 
 async function _afterQuiet(pageId, bookId, userEmail) {
-  if (!ideenCheck.isAutoCheckEnabled(userEmail) || !ideenCheck.hasOpenPageIdeen(pageId, userEmail)) return;
+  if (!ideenCheck.isAutoCheckEnabled(userEmail) || !aiConfigured({ userEmail })) return;
+  if (!ideenCheck.hasOpenPageIdeen(pageId, userEmail)) return;
   const page = await contentStore.loadPage(pageId);
   const text = htmlToText(page?.html || '');
   const base = ideenCheck.getBaseline(pageId, userEmail);

@@ -114,7 +114,7 @@ Szenen-Regeln:
 - kapitel: NUR der Kapitelname aus dem «pfad» des <kapitel>-Tags, wortgleich.
 - figuren_namen: aktiv beteiligte Figuren – Namen exakt wie im Text (vollständiger Name oder Spitzname); leeres Array wenn keine Figur beteiligt
 ${SZENEN_ORTE_REFS_RULE}
-- wertung: «stark» = überzeugend/spannend, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen
+- wertung: «stark» = überzeugend, erreicht ihre Wirkung, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen
 ${SZENE_TITEL_RULE}
 ${SZENE_KOMMENTAR_RULE}
 - Kein Cap auf Anzahl Szenen – vollständige Erfassung aller Handlungsabschnitte wichtiger als Kürze. Pro Kapitel mit Handlung mindestens eine Szene.
@@ -258,7 +258,7 @@ Szenen-Regeln:
 - seite: NUR der «titel» des <abschnitt>-Tags im aktuellen Kapitel, wortgleich. NIEMALS den Kapitelnamen. Bei Unklarheit: leer.
 - figuren_namen: Klarnamen exakt wie im Text; leeres Array wenn keine Figur beteiligt.
 ${SZENEN_ORTE_REFS_RULE}
-- wertung: «stark» = überzeugend/spannend, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen.
+- wertung: «stark» = überzeugend, erreicht ihre Wirkung, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen.
 ${SZENE_TITEL_RULE}
 ${SZENE_KOMMENTAR_RULE}`;
 }

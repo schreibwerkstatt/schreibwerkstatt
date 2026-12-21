@@ -26,6 +26,7 @@ const { getBookSettings } = require('../../db/book-settings');
 const contentStore = require('../../lib/content-store');
 const appSettings = require('../../lib/app-settings');
 const logger = require('../../logger');
+const { aiConfigured } = require('../../lib/ai');
 
 const pageSummariesRouter = express.Router();
 
@@ -261,18 +262,20 @@ async function summarizeAllBooks() {
   }
   const { getOwnerEmail } = require('../../db/book-access');
   const books = await contentStore.listBooks(null);
-  let enqueued = 0, current = 0, running = 0;
+  let enqueued = 0, current = 0, running = 0, noAi = 0;
   for (const { id: bookId } of books) {
     const owner = getOwnerEmail(bookId);
     if (!owner) continue;
+    // Ohne KI-Zugang des Besitzers scheiterte der Lauf nachts, ohne dass es jemand sieht.
+    if (!aiConfigured({ userEmail: owner })) { noAi++; continue; }
     if (activeSummariesJobId(bookId)) { running++; continue; }
     if (!summariesDb.listSummaryCandidates(bookId).length) { current++; continue; }
     const jobId = createJob('page-summaries', bookId, owner, 'job.label.pageSummaries', null, String(bookId));
     enqueueJob(jobId, () => runPageSummariesJob(jobId, bookId, owner));
     enqueued++;
   }
-  logger.info(`Inhaltsangaben (Cron): ${enqueued} Buch/Bücher eingereiht, ${current} aktuell, ${running} laufen bereits.`);
-  return { enqueued, current, running };
+  logger.info(`Inhaltsangaben (Cron): ${enqueued} Buch/Bücher eingereiht, ${current} aktuell, ${running} laufen bereits, ${noAi} ohne KI-Zugang übersprungen.`);
+  return { enqueued, current, running, noAi };
 }
 
 pageSummariesRouter.post('/page-summaries', jsonBody, (req, res) => startBookJob(req, res, {

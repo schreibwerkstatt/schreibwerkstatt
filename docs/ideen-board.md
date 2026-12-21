@@ -741,8 +741,11 @@ Pendenzen, die **direkt an diesem Abschnitt** hängen, gegen seinen neuen Text
   gemergte Konflikt-Write) — der Speicherweg aller drei Editoren und der nativen
   Clients; kein Editor-Code ist beteiligt. Ein PUT ohne `html` (Umbenennen,
   Verschieben) zählt nicht. `noteIdeenPageSave` entprellt je (Abschnitt, User) um
-  `DEBOUNCE_MS` (15 min) und tut nichts, wenn der Schalter aus ist oder keine
-  offene Abschnitts-Idee existiert.
+  `DEBOUNCE_MS` (15 min) und tut nichts, wenn der Schalter aus ist, keine
+  offene Abschnitts-Idee existiert oder für den User kein KI-Zugang eingerichtet
+  ist (`aiConfigured`, [lib/ai/availability.js](../lib/ai/availability.js): Claude
+  ohne Key). **Why:** ohne Zugang scheiterte jeder automatische Lauf im
+  Hintergrund, ungesehen; der manuelle Knopf läuft trotzdem und zeigt den Fehler.
 * **«Grösser»** misst `changedWordCount` (Wort-Multimenge) gegen den Ausgangsstand
   in `idee_check_baselines`: ab `MIN_CHANGED_WORDS` (40) läuft der Job über die
   Queue; nach jedem erfolgreichen Lauf rückt der Ausgangsstand nach.

@@ -131,3 +131,22 @@ test('dataCollection: Server und Browser schalten jede Sammlung ab', async () =>
     assert.doesNotMatch(src, /sendDefaultPii:/, `${f}: sendDefaultPii ist in SDK 11 wirkungslos`);
   }
 });
+
+test('Log-Meldung wird reine Message, ohne künstliche Exception (sonst Titel «?» in GlitchTip)', async () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: 'https://abc@errors.example.invalid/7' });
+  sentry.initSentry();
+  const Sentry = require('@sentry/node');
+  const client = Sentry.getClient();
+  const events = [];
+  client.on('beforeSendEvent', (ev) => events.push(ev));
+  try {
+    const transport = sentry.makeWinstonTransport();
+    await new Promise((r) => transport.log({ level: 'error', message: 'Fehler Auto-Check Seite 7: job.error.x', job: 'ideen-auto-check' }, r));
+    await Sentry.flush(500);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].message, 'Fehler Auto-Check Seite 7: job.error.x');
+    assert.equal(events[0].exception, undefined, 'synthetische Exception ohne Typ → GlitchTip-Titel «?»');
+  } finally {
+    await Sentry.close(100);
+  }
+});

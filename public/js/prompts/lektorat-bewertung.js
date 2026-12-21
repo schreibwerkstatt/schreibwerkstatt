@@ -12,6 +12,7 @@ import { lektoratProfil, lektoratEinheit, EINHEIT_EINTRAG } from './lektorat-typ
 import { _buildFachAbschnittRegelnBlock } from './blocks-fach.js';
 import { _buildErzaehlformBlock } from './blocks.js';
 import { _buildNachbarBlocks } from './lektorat-nachbar.js';
+import { _buildStammdatenBlocks, _buildBisherBlock } from './lektorat-kontext.js';
 import { textsorteLabel } from './textsorten.js';
 
 // Titelform aller Einheiten: Stichwort statt Inhaltssatz, damit Listen und Übersichten
@@ -33,12 +34,17 @@ export const SZENEN_FELD = {
   szene: {
     nomen: 'Szenen',
     titel: `"Knapper Szenentitel ${TITEL_FORM} (z.B. «Blutschwur im Wald»)"`,
-    kommentar: '"1-2 Sätze: was funktioniert, was fehlt (Spannung, Tempo, Figurenentwicklung). KEINE konkreten Fehler aus dem «fehler»-Array wiederholen (keine Wortwahl-, Stil-, Grammatik-, Wiederholungs-, Füllwort-Hinweise zu Einzelstellen). Nur szenen-übergreifende Beobachtungen (Spannungsbogen, Tempo, Konflikt, Figurenentwicklung, Schauplatzwirkung)."',
+    kommentar: '"1-2 Sätze: was die Szene will (z.B. Spannung, Komik, Nähe, Atmosphäre, Information) und ob sie es erreicht; ob sich etwas bewegt (Figur, Beziehung, Wissen, Stimmung). KEINE konkreten Fehler aus dem «fehler»-Array wiederholen (keine Wortwahl-, Stil-, Grammatik-, Wiederholungs-, Füllwort-Hinweise zu Einzelstellen). Nur szenen-übergreifende Beobachtungen (Wirkung, Tempo, Figurenentwicklung, Schauplatzwirkung)."',
+    // Spannung und Konflikt sind Ziele mancher Szenen, kein Massstab jeder Szene:
+    // als feste Kriterien vorangestellt, begründeten sie an einem Alltagsroman jedes
+    // vierte «mittel» («hat keinen inneren Konflikt»). Den Genre-Massstab (Krimi:
+    // Spannungsbogen) trägt der Buchtyp-Zusatz in prompt-config.json.
     regeln: () => `
 Szenen-Regeln:
 - Eine Szene ist ein abgegrenzter Handlungsabschnitt mit eigenem Anfang und Ende
 - Wenn der Abschnitt keine erkennbaren Szenen enthält (z.B. rein beschreibender Text, Exposition): «szenen» als leeres Array zurückgeben
-- wertung: «stark» = funktioniert gut, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen`,
+- wertung: «stark» = funktioniert gut, «mittel» = verbesserungswürdig, «schwach» = klare Schwächen
+- Gemessen wird jede Szene an ihrem eigenen Ziel. Spannung und Konflikt sind mögliche Ziele, kein Pflichtmassstab: eine ruhige, komische, zärtliche oder atmosphärische Szene ohne Konflikt oder Spannung ist KEIN Mangel, solange sie ihre Wirkung erzielt. Fehlender Konflikt oder fehlende Spannung allein begründet nie «mittel» oder «schwach» – ausser der Buchkontext nennt Spannung ausdrücklich als Schwerpunkt des Genres.`,
   },
   teilschritt: {
     nomen: 'Teilabschnitte',
@@ -103,13 +109,19 @@ export function buildBewertungLektoratSchema() {
  * Bewertungs-Pass über den ganzen Abschnitt, wenn die Befunde stückweise
  * geprüft werden. Nur Cloud (lokal wird nie in Stücken geprüft). Nimmt dieselben
  * Optionen wie buildStilLektoratPrompt; genutzt werden Verortung, Erzählform,
- * Buchtyp/Textsorte und der Nachbarkontext.
+ * Buchtyp/Textsorte, die Stammdaten des Kapitels (Figuren, Beziehungen,
+ * Schauplätze, Motive — derselbe Block wie im Stil-Pass), «Bisher im Buch» und
+ * der Nachbarkontext. Why Stammdaten: die Bewertung eines Abschnitts darf nicht
+ * davon abhängen, ob er über der Stück-Schwelle liegt — auf Prod sind das die
+ * meisten Abschnitte langer Romane.
  */
 export function buildBewertungLektoratPrompt(text, {
   buchtyp = null, textsorte = null, pageName = null, chapterName = null,
   erzaehlperspektive = null, erzaehlzeit = null,
   previousExcerpt = null, nextExcerpt = null, previousChapter = null, nextChapter = null,
   schreibfront = false,
+  figuren = [], figurenBeziehungen = [], orte = [], motive = [],
+  bisher = null,
 } = {}) {
   const profil = lektoratProfil(buchtyp);
   const fach = profil !== 'narrativ';
@@ -126,6 +138,11 @@ export function buildBewertungLektoratPrompt(text, {
     previousExcerpt, nextExcerpt, previousChapter, nextChapter, schreibfront,
     fach, eintrag: einheit === EINHEIT_EINTRAG, local: false,
   });
+  const { figurenBlock, beziehungenBlock, orteBlock, motivBlock } = _buildStammdatenBlocks({
+    figuren, figurenBeziehungen, orte, motive, local: false,
+    figurenZweck: 'Kontext für die Bewertung: wer die Figuren sind und was sie verbindet',
+  });
+  const bisherBlock = _buildBisherBlock(bisher, { fach, eintrag: einheit === EINHEIT_EINTRAG, local: false });
   return `<aufgabe>
 Bewerte den Abschnitt als Ganzes, von Anfang bis Ende: die ${szenen.nomen} (Feld «szenen»), die Sprache über den ganzen Abschnitt («stilanalyse») und die Gesamtwirkung («fazit»).
 Einzelbefunde an bestimmten Stellen – Rechtschreibung, Grammatik, Zeichensetzung, Wortwahl, Satzbau, Wiederholungen, Füllwörter und alle übrigen Fehlertypen – liefern SEPARATE Pässe, die den Abschnitt stückweise prüfen. Sie gehören weder einzeln noch als Sammelbefund («viele Füllwörter», «passivlastig» o.Ä.) in diese Antwort. Wo die Feldbeschreibungen unten vom «fehler»-Array sprechen, sind genau diese Einzelbefunde der anderen Pässe gemeint.
@@ -146,7 +163,7 @@ Antworte mit diesem JSON-Schema:
 }
 </output_format>
 ${szenen.regeln(profil)}
-${nachbarBlock}${schreibfrontBlock}
+${figurenBlock}${beziehungenBlock}${orteBlock}${motivBlock}${bisherBlock}${nachbarBlock}${schreibfrontBlock}
 <originaltext label="Text">
 ${text}
 </originaltext>`;

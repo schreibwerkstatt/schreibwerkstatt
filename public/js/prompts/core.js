@@ -24,7 +24,7 @@ import {
 // invalidiert jede Wortlaut- oder Schema-Änderung der SYSTEM_*-Prompts/Schemas den
 // Cache von selbst. Änderungen am dynamisch gebauten Lektorat-USER-Prompt (blocks.js,
 // buildLektoratPrompt) fliessen NICHT in den Hash → bei solchen Edits den Prefix manuell bumpen.
-const PROMPTS_VERSION_BASE = '20';
+const PROMPTS_VERSION_BASE = '21';
 export let PROMPTS_VERSION = PROMPTS_VERSION_BASE;
 
 /** Setzt den Content-Hash-Suffix an PROMPTS_VERSION (von der Facade aufgerufen,
