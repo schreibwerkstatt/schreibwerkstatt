@@ -426,6 +426,7 @@ const recordUserActivity = makeActivityCounter({ add: addUserActivity });
 app.use((req, res, next) => {
   const email = req.session?.user?.email;
   if (!email) return next();
+  require('./lib/sentry').setRequestUser(email); // pseudonyme ID, aus ohne SENTRY_DSN
   const now  = Date.now();
   if (requestSignalsActivity(req)) {
     try { recordUserActivity(email, now); }

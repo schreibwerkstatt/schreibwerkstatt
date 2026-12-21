@@ -227,6 +227,36 @@ else
   echo "⚠ Bündel-Build gescheitert – der Server liefert die Einzeldateien aus."
   rm -rf dist
 fi
+# Source Maps + Release ans Fehler-Tracking (GlitchTip/Sentry, docs/deployment.md
+# "Fehler-Tracking"). Das Bündel traegt Debug-IDs (scripts/bundle-debug-ids.js);
+# erst mit den hochgeladenen Maps zeigt GlitchTip Stacks auf die Quelldateien.
+# Nur, wenn die .env Token, Organisation und Projekt nennt; nicht fatal und
+# gedeckelt — ein nicht erreichbares GlitchTip darf keinen Deploy verlieren.
+# sentry-cli auf 2.x gepinnt (Artifact-Bundle-Upload, den GlitchTip ab 4.2 kann).
+SENTRY_CLI_VERSION=2.58.6
+env_val() { { grep -E "^$1=" "$INSTALL_DIR/.env" 2>/dev/null || true; } | tail -1 | cut -d= -f2- | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'; }
+SENTRY_DSN_VAL="$(env_val SENTRY_DSN)"
+SENTRY_AUTH_TOKEN_VAL="$(env_val SENTRY_AUTH_TOKEN)"
+SENTRY_ORG_VAL="$(env_val SENTRY_ORG)"
+SENTRY_PROJECT_VAL="$(env_val SENTRY_PROJECT)"
+if [ -d dist ] && [ -n "$SENTRY_DSN_VAL" ] && [ -n "$SENTRY_AUTH_TOKEN_VAL" ] && [ -n "$SENTRY_ORG_VAL" ] && [ -n "$SENTRY_PROJECT_VAL" ]; then
+  SENTRY_RELEASE="$(tr -d '[:space:]' < VERSION)"
+  if (
+    export SENTRY_URL="$(node -p 'new URL(process.argv[1]).origin' "$SENTRY_DSN_VAL")"
+    export SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN_VAL" SENTRY_ORG="$SENTRY_ORG_VAL" SENTRY_PROJECT="$SENTRY_PROJECT_VAL"
+    cli() { timeout 180 npx --yes "@sentry/cli@${SENTRY_CLI_VERSION}" "$@"; }
+    cli releases new "$SENTRY_RELEASE" \
+      && cli sourcemaps upload --release "$SENTRY_RELEASE" --ext js --ext map dist \
+      && cli releases finalize "$SENTRY_RELEASE"
+  ); then
+    echo "→ Source Maps + Release $SENTRY_RELEASE ans Fehler-Tracking gemeldet"
+  else
+    echo "⚠ Source-Map-Upload gescheitert – Stacks in GlitchTip bleiben auf dem Bündel."
+  fi
+else
+  echo "→ Source-Map-Upload uebersprungen (SENTRY_AUTH_TOKEN/SENTRY_ORG/SENTRY_PROJECT nicht in .env)"
+fi
+
 # sw-manifest.js laeuft als root und schreibt public/sw-manifest.js neu, also
 # NACH dem find-Pass oben. Ohne diese Zeile ist genau eine Datei im Baum
 # root-owned, bis der naechste Deploy sie einsammelt — die Invariante "nach dem

@@ -342,6 +342,11 @@ function failJob(id, err) {
   emitJobChange(job, true);
   _recordJobFinished(job);
   if (!isCancelled) {
+    // Fehler-Tracking (aus ohne SENTRY_DSN): als Warnung, gruppiert nach Job-Typ + Fehler-Key.
+    require('../../../lib/sentry').captureJobFailure({
+      type: job.type, provider: job.provider, model: job.model, bookId: job.bookId,
+      userEmail: job.userEmail, errorKey: errorMsg, params: errorParams, stack: job._errorStack,
+    });
     const notify = require('../../../lib/notify');
     const httpStatus = (err && typeof err.status === 'number') ? err.status : null;
     if (errorMsg === 'job.error.aiTruncated') {

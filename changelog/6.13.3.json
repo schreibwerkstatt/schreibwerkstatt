@@ -1,0 +1,11 @@
+{
+  "version": "6.13.3",
+  "date": "2026-12-21",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Fehler beim Start, beim Speichern und in Hintergrund-Aufgaben kommen jetzt genauer bei uns an. So lassen sie sich schneller finden und beheben, ohne dass dein Name oder deine E-Mail weitergegeben wird.",
+      "en": "Errors at startup, when saving and in background tasks now reach us in more detail. That way they can be found and fixed faster, without your name or email being passed on."
+    }
+  ]
+}

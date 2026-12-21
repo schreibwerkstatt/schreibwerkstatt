@@ -64,6 +64,8 @@ export async function initErrorTracking(cfg) {
       dsn: cfg.dsn,
       environment: cfg.environment || 'production',
       release: cfg.release || undefined,
+      // Pseudonyme app_users.id (lib/sentry.js#browserConfig), nie die E-Mail.
+      initialScope: cfg.userId ? { user: { id: String(cfg.userId) } } : undefined,
       dataCollection: DATA_COLLECTION,
       ignoreErrors: NETWORK_NOISE,
       denyUrls: [/^(?:chrome|moz|safari-web)-extension:\/\//],

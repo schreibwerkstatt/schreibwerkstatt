@@ -150,3 +150,105 @@ test('Log-Meldung wird reine Message, ohne künstliche Exception (sonst Titel «
     await Sentry.close(100);
   }
 });
+
+// ── Job-Fehlschläge, Client-Reports, User-Bezug ─────────────────────────────
+// Echter Client mit unerreichbarem DSN: geprüft wird das Event vor dem Versand.
+async function withClient(fn) {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: 'https://abc@errors.example.invalid/7' });
+  sentry.initSentry();
+  sentry._setUserIdLookup((email) => (email === 'autorin@example.org' ? 42 : null));
+  const Sentry = require('@sentry/node');
+  const events = [];
+  Sentry.getClient().on('beforeSendEvent', (ev) => events.push(ev));
+  try {
+    await fn(sentry, events);
+    await Sentry.flush(500);
+  } finally {
+    await Sentry.close(100);
+  }
+  return events;
+}
+
+test('numericParams: nur Zahlen/Booleans (Titel/Namen sind User-Inhalt)', () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: '' });
+  assert.deepEqual(sentry.numericParams({ max: 8000, title: 'Kapitel Drei', partial: true }), { max: 8000, partial: true });
+  assert.equal(sentry.numericParams({ title: 'x' }), null);
+  assert.equal(sentry.numericParams(null), null);
+});
+
+test('ohne DSN: Job-/Client-Capture und Request-User sind No-ops', () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: '' });
+  sentry.captureJobFailure({ type: 'lektorat', errorKey: 'job.error.x' });
+  sentry.captureClientReport({ kind: 'boot', message: 'x' });
+  sentry.setRequestUser('autorin@example.org');
+  assert.equal(sentry.browserConfig('autorin@example.org'), null);
+});
+
+test('captureJobFailure: Warnung, gruppiert nach Typ + Key, Tags, nur numerische Params, User als ID', async () => {
+  const events = await withClient(async (sentry) => {
+    sentry.captureJobFailure({
+      type: 'page-summaries', provider: 'claude', model: 'claude-opus-5-5', bookId: 12,
+      userEmail: 'autorin@example.org', errorKey: 'job.error.aiTruncated',
+      params: { max: 8000, chapter: 'Geheimer Titel' }, stack: 'Error: x\n    at y',
+    });
+  });
+  assert.equal(events.length, 1);
+  const ev = events[0];
+  assert.equal(ev.level, 'warning');
+  assert.equal(ev.message, 'Job page-summaries fehlgeschlagen: job.error.aiTruncated');
+  assert.deepEqual(ev.fingerprint, ['job-failed', 'page-summaries', 'job.error.aiTruncated']);
+  assert.equal(ev.tags.scope, 'page-summaries');
+  assert.equal(ev.tags.provider, 'claude');
+  assert.equal(ev.tags.model, 'claude-opus-5-5');
+  assert.equal(ev.tags.book, '12');
+  assert.deepEqual(ev.user, { id: '42' });
+  assert.deepEqual(ev.extra.params, { max: 8000 });
+  assert.ok(!JSON.stringify(ev).includes('Geheimer Titel'));
+  assert.ok(!JSON.stringify(ev).includes('autorin@example.org'));
+});
+
+test('captureClientReport: Boot-/SW-Ausfall als Fehler, Build-Hash variiert die Gruppe nicht', async () => {
+  const events = await withClient(async (sentry) => {
+    sentry.captureClientReport({ kind: 'boot', level: 'error', message: 'SW-Install gescheitert: x [build=093fcb94f8156e1e]', source: '/share/abcdef/x', email: 'autorin@example.org' });
+    sentry.captureClientReport({ kind: 'save', level: 'warning', message: 'Save-Ausfall', email: 'unbekannt@example.org' });
+  });
+  assert.equal(events.length, 2);
+  assert.equal(events[0].level, 'error');
+  assert.deepEqual(events[0].fingerprint, ['client', 'boot', 'SW-Install gescheitert: x [build=<hex>]']);
+  assert.equal(events[0].tags.origin, 'client');
+  assert.equal(events[0].extra.source, '/share/[token]/x');
+  assert.deepEqual(events[0].user, { id: '42' });
+  assert.equal(events[1].level, 'warning');
+  assert.equal(events[1].user, undefined, 'unbekannter User: keine ID');
+});
+
+test('Log-Meldung trägt die User-ID aus dem Log-Kontext, nie die E-Mail', async () => {
+  const events = await withClient(async (sentry) => {
+    const transport = sentry.makeWinstonTransport();
+    await new Promise((r) => transport.log({ level: 'error', message: 'kaputt', user: 'autorin@example.org' }, r));
+    await new Promise((r) => transport.log({ level: 'error', message: 'cron kaputt', user: 'system' }, r));
+  });
+  assert.deepEqual(events[0].user, { id: '42' });
+  assert.equal(events[1].user, undefined);
+});
+
+test('browserConfig: userId nur für bekannte User', () => {
+  const { sentry } = loadWithEnv({ SENTRY_DSN: 'https://abc@errors.example.org/7' });
+  sentry._setUserIdLookup((email) => (email === 'autorin@example.org' ? 42 : null));
+  assert.equal(sentry.browserConfig('autorin@example.org').userId, '42');
+  assert.equal('userId' in sentry.browserConfig('x@example.org'), false);
+  assert.equal('userId' in sentry.browserConfig(), false);
+});
+
+test('setRequestUser: Events im selben Isolations-Scope (Request) tragen die ID, andere nicht', async () => {
+  const Sentry = require('@sentry/node');
+  const events = await withClient(async (sentry) => {
+    Sentry.withIsolationScope(() => {
+      sentry.setRequestUser('autorin@example.org');
+      Sentry.captureMessage('im Request');
+    });
+    Sentry.withIsolationScope(() => Sentry.captureMessage('anderer Request'));
+  });
+  assert.deepEqual(events.find(e => e.message === 'im Request').user, { id: '42' });
+  assert.equal(events.find(e => e.message === 'anderer Request').user, undefined);
+});

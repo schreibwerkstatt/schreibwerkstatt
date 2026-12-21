@@ -8,6 +8,7 @@ const { bumpMergeCounter } = require('../db/merge-telemetry');
 const { insertJsError } = require('../db/js-errors');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { captureClientReport } = require('../lib/sentry');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -18,6 +19,11 @@ const jsonBody = express.json();
 // Save danach (public/js/editor/notebook/save-outage.js) — ein Ausfall, der den
 // Server nie erreicht, hinterlaesst sonst keine Spur.
 const JS_ERROR_KINDS = new Set(['error', 'unhandledrejection', 'resource', 'boot', 'save', 'conflict']);
+// Diese Arten sieht das Browser-SDK nicht (Boot vor `/config` und im Service
+// Worker, Save-Ausfall als eigene Meldung) — sie gehen zusätzlich ans
+// Fehler-Tracking (lib/sentry.js, aus ohne SENTRY_DSN). 'error'/'unhandledrejection'
+// meldet das SDK selbst, 'resource' ist überwiegend Netz-Rauschen.
+const FORWARD_LEVEL = { boot: 'error', save: 'warning' };
 function _toInt(v) { const n = parseInt(v, 10); return Number.isInteger(n) ? n : null; }
 
 // Erlaubte Basis-Events. 'conflict_resolved' fuehrt zusaetzlich einen
@@ -74,6 +80,12 @@ router.post('/js-error', jsonBody, (req, res) => {
       page_url: req.body?.pageUrl ?? null,
       user_agent: req.headers['user-agent'] || null,
     });
+    if (FORWARD_LEVEL[kind]) {
+      captureClientReport({
+        kind, level: FORWARD_LEVEL[kind], message,
+        source: req.body?.source ?? null, stack: req.body?.stack ?? null, email: sessionEmail(req),
+      });
+    }
     res.json({ ok: true });
   } catch (e) {
     logger.error('[telemetry/js-error] DB-Fehler: ' + e.message);

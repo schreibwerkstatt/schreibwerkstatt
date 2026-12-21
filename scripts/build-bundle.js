@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const esbuild = require('esbuild');
+const { injectDebugIds } = require('./bundle-debug-ids');
 const { BUNDLE_URL_PREFIX, BUILD_FILE, SW_MANIFEST_FILE, sourceHash } = require('../lib/bundle');
 const { renderManifest } = require('./sw-manifest');
 
@@ -75,6 +76,10 @@ async function build() {
     entryNames: '[name]-[hash]',
     chunkNames: 'chunk-[hash]',
   });
+
+  // Debug-IDs (scripts/bundle-debug-ids.js) vor dem SW-Manifest, damit es die
+  // endgültigen Dateien beschreibt. Der Upload der Maps läuft in deploy/deploy.sh.
+  injectDebugIds(Object.keys(js.metafile.outputs).filter(o => o.endsWith('.js')).map(o => path.join(ROOT, o)));
 
   // Schriften liegen unter public/fonts und werden dort weiter ausgeliefert
   // (generationsunabhängiger Vendor-Cache des SW) — nicht ins Bündel kopieren.

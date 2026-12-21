@@ -109,9 +109,9 @@ router.get('/config', (req, res) => {
     // Feature-Erkennung der REST-Flaeche, `editorApi` = Major des Editor-Bundles.
     clientContract: clientContract(),
     // Fehler-Tracking der Web-App (public/js/error-tracking.js): { dsn,
-    // environment, release } oder null, solange SENTRY_DSN leer ist. Der
+    // environment, release, userId? } oder null, solange SENTRY_DSN leer ist. Der
     // DSN-Public-Key ist kein Secret (lib/sentry.js). Kein Vertragsfeld.
-    errorTracking: sentryBrowserConfig(),
+    errorTracking: sentryBrowserConfig(sessionEmail(req)),
     // Neuigkeiten-Punkt am Hilfe-Knopf: nur die beiden Versionen, nie die Liste
     // selbst (die holt der Reiter lazy ueber GET /changelog). `changelogSeen`
     // ist der quittierte Stand des Users; null = noch nie geoeffnet.
