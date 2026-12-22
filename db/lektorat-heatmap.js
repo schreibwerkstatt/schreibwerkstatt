@@ -61,12 +61,20 @@ const _stmtApplied = db.prepare(`
   ORDER BY checked_at ASC, id ASC
 `);
 
-/** Rohzeilen fuer buildFehlerHeatmap: { pages, checks, appliedRows } — buchweit. */
+// Gliederung des Buchs: ein Oberkapitel verdichtet seinen Teilbaum, auch ohne
+// eigene Abschnitte (lib/chapter-rollup.js).
+const _stmtChapters = db.prepare(`
+  SELECT chapter_id, chapter_name, parent_chapter_id, position
+  FROM chapters WHERE book_id = ?
+`);
+
+/** Rohzeilen fuer buildFehlerHeatmap: { pages, checks, appliedRows, chapters } — buchweit. */
 function loadHeatmapRows(bookId) {
   return {
     pages: _stmtPages.all(bookId),
     checks: _stmtLatestChecks.all(bookId),
     appliedRows: _stmtApplied.all(bookId),
+    chapters: _stmtChapters.all(bookId),
   };
 }
 

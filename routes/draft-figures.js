@@ -52,7 +52,8 @@ const MAX_MINDMAP_BYTES = 256 * 1024;
 const MAX_MINDMAP_DEPTH = 64;
 const MAX_MINDMAP_NODES = 5000;
 const MAX_NODE_ID_LEN = 200;
-const MAX_TOPIC_LEN = 2000;
+// Topic-Grenze teilt die Route mit den KI-Jobs (die kappen ihre Vorschläge darauf).
+const { MAX_TOPIC_LEN } = require('../lib/draft-mindmap-limits');
 
 function _validateMindmap(obj) {
   if (!obj || typeof obj !== 'object') return false;

@@ -1,0 +1,106 @@
+{
+  "version": "7.3.0",
+  "date": "2026-12-22",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Blog-Bücher: über «Blog-Daten» im Abschnitt legst du Beitragsbild, Alternativtext, Schlagworte, SEO-Titel, Meta-Description und Slug fest. Der nächste Push nimmt sie zu WordPress oder HubSpot mit.",
+      "en": "Blog books: use “Blog data” on a section to set the featured image, alt text, tags, SEO title, meta description and slug. The next push carries them to WordPress or HubSpot."
+    },
+    {
+      "kind": "neu",
+      "de": "HubSpot-Sync: «Änderungen holen» übernimmt in HubSpot bearbeitete Entwürfe, auch nachts automatisch. Dazu kommen Aufrufzahlen je Beitrag, Zurückziehen und Archivieren aus dem Abschnitt und eine Standard-CTA für neue Posts.",
+      "en": "HubSpot sync: “Fetch changes” brings in drafts edited in HubSpot, also automatically at night. Plus view counts per post, unpublish and archive from the section, and a default CTA for new posts."
+    },
+    {
+      "kind": "neu",
+      "de": "Journalismus- und Blog-Bücher: mit /bildplatzhalter markierst du eine Stelle, an die später ein Bild kommt. Im Blog-Entwurf erscheint sie als Hinweis, veröffentlicht wird erst ohne Platzhalter.",
+      "en": "Journalism and blog books: use /bildplatzhalter to mark a spot where an image will go later. It shows up as a note in the blog draft, and publishing waits until the placeholder is gone."
+    },
+    {
+      "kind": "neu",
+      "de": "Wortschatz-Karte: neben den Wortformen zählt sie jetzt Grundformen – «ging» und «gegangen» zählen bei «gehen». Die häufigsten Wörter zeigen ihre Formen im Text, und ein Vergleich mit deinen übrigen Büchern ordnet die Werte ein.",
+      "en": "Vocabulary card: besides word forms it now counts base forms, so “went” and “gone” count under “go”. Frequent words list their forms in the text, and a comparison with your other books puts the values in context."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Bilder: im Bild-Dialog wählst du Grösse (volle Breite bis ein Drittel) und Ausrichtung links, mittig oder rechts. PDF, Word und E-Book übernehmen beides.",
+      "en": "Notebook editor, images: in the image dialog choose a size (full width down to a third) and alignment left, centre or right. PDF, Word and e-book keep both."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor, Slash-Menü: es findet Einträge auch über Stichwörter wie «sms» oder «foto» und zeigt zuletzt Benutzte oben. Ein «/» am Anfang einer Textzeile wandelt den Block um.",
+      "en": "Notebook editor, slash menu: it also finds items by keywords like “sms” or “photo” and shows recently used ones first. A “/” at the start of a line of text converts that block."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor, Listen und Checklisten: Tab rückt Aufzählungspunkte ein und aus, Enter auf leerem Unterpunkt rückt aus. Ein Kürzel setzt oder entfernt Haken, auch für mehrere markierte Zeilen.",
+      "en": "Notebook editor, lists and checklists: Tab indents and outdents bullet points, Enter on an empty sub-item outdents. A shortcut ticks or unticks boxes, also across several selected lines."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tabellen: du kannst Zellen aus einer Tabellenkalkulation direkt ins Raster einfügen, und Fett oder Kursiv in einer Zelle bleibt beim Bearbeiten erhalten. Leere Zeilen am Ende fallen beim Speichern weg.",
+      "en": "Tables: paste cells from a spreadsheet straight into the grid, and bold or italic in a cell survives editing. Empty rows at the end are dropped when saving."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schauplätze, Karte: mehrere Orte an derselben Stelle stehen als Zahl-Pin, ein Klick fächert sie auf. Fand die KI nur die Gemeinde, ist der Pin hell markiert, und unter der Karte stehen Vorschläge für übergeordnete Orte.",
+      "en": "Locations, map: several places at the same spot show as a numbered pin that fans out on click. If the AI only found the town, the pin is shown pale, and suggestions for parent places appear below the map."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stil-Heatmap und Fehler-Heatmap: Oberkapitel zeigen die Summe ihrer Unterkapitel und lassen sich aufklappen. In der Fehler-Heatmap blendest du leere Spalten und ungeprüfte Kapitel über «Ansicht» aus.",
+      "en": "Style heatmap and error heatmap: parent chapters show the total of their subchapters and can be expanded. In the error heatmap, hide empty columns and unchecked chapters via “View”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Redundanz-Radar: die Prüfung rechnet nachts nur geänderte Abschnitte neu und ist so schneller. Zwischen «streng», «mittel» und «locker» wechselst du ohne neuen Lauf.",
+      "en": "Redundancy radar: the nightly check only recalculates changed sections and is faster. Switch between “strict”, “medium” and “loose” without a new run."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Quellen: beim Speichern prüft die App ISBN und DOI und lehnt eine Webadresse als Titel des übergeordneten Werks ab. Bestehende ungültige Kennungen sind geleert, zerlegte Körperschaftsnamen wieder zusammengesetzt.",
+      "en": "Sources: when saving, the app checks ISBN and DOI and rejects a web address as the container title. Existing invalid identifiers have been cleared, and split corporate author names rejoined."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Songs-Karte: die Komplettanalyse unterscheidet jetzt Song, Album und Interpret, und du kannst danach filtern.",
+      "en": "Songs card: the full analysis now tells songs, albums and artists apart, and you can filter by type."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figur-Werkstatt: eine Figur mit gleichnamigem Eintrag im Figuren-Katalog bietet dir die Verknüpfung an. Vor einem Buchwechsel wird gespeichert, und klappt das nicht, fragt die App nach.",
+      "en": "Character workshop: a character with a same-named entry in the character catalogue offers to link to it. Changes are saved before switching books, and if that fails the app asks you."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Recherche-Chat: Vorschläge zu Fundstücken lassen sich vor dem Speichern bearbeiten, und mit Schreibkontext schlägt er auch Ideen an dieser Stelle vor.",
+      "en": "Research chat: suggestions for findings can be edited before saving, and with writing context it also suggests ideas for that spot."
+    },
+    {
+      "kind": "behoben",
+      "de": "Figuren-Karte: lief die Komplettanalyse, während ein Formular offen war, konnten Änderungen bei einer anderen Figur landen. Die App schliesst das Formular jetzt und speichert nichts Falsches.",
+      "en": "Characters card: if the full analysis ran while a form was open, changes could land on a different character. The app now closes the form and saves nothing to the wrong place."
+    },
+    {
+      "kind": "behoben",
+      "de": "Komplettanalyse: Szenen, Lebensereignisse und Zeitstrahl fanden einen Abschnitt nicht, wenn er gleich hiess wie sein Kapitel. Ich-Erzähler werden in Szenen jetzt zuverlässig erkannt.",
+      "en": "Full analysis: scenes, life events and the timeline missed a section named like its chapter. First-person narrators are now reliably recognised in scenes."
+    },
+    {
+      "kind": "behoben",
+      "de": "Wortschatz-Verlauf: die Quote der Einmalwörter sank, nur weil das Buch wuchs. Sie wird jetzt längenunabhängig gemessen, der Verlauf beginnt dafür neu.",
+      "en": "Vocabulary history: the share of words used once dropped merely because the book grew. It is now measured independently of length, so its history starts afresh."
+    },
+    {
+      "kind": "behoben",
+      "de": "Blog-Push: Bilder, die sich nicht hochladen liessen, bleiben jetzt mit ihrer bisherigen Adresse im Beitrag, und ein Hinweis nennt die betroffenen Abschnitte.",
+      "en": "Blog push: images that could not be uploaded now stay linked in the post at their previous address, and a note names the affected sections."
+    },
+    {
+      "kind": "behoben",
+      "de": "Heute-Ring und Wortzahlen in der Seitenleiste aktualisieren sich jetzt auch, wenn jemand anderes oder ein anderes Gerät im Buch schreibt.",
+      "en": "The today ring and word counts in the sidebar now also update when someone else or another device writes in the book."
+    }
+  ]
+}

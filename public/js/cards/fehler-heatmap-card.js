@@ -7,6 +7,7 @@
 
 import {
   fehlerHeatmapMethods,
+  fehlerInitialView,
   _destroyFehlerTrendChart,
   _disconnectFehlerTrendThemeObserver,
 } from '../book/fehler-heatmap.js';
@@ -21,6 +22,10 @@ export function registerFehlerHeatmapCard() {
     fehlerHeatmapMode: 'open',
     activeFehlerDetailKey: null,
     fehlerTrendData: [],
+    // Aufgeklappte Oberkapitel: { [key]: true }. Zugeklappt ist der Grundzustand.
+    fehlerExpanded: {},
+    // Ansichts-Schalter (view-menu), im Browser gemerkt: { hideEmptyCols, hideUnchecked }.
+    fehlerView: fehlerInitialView(),
     // Memo-Speicher fuer fehlerHeatmapRows/-Totals (siehe book/fehler-heatmap.js#_memo).
     // Explizit deklariert statt lazy — CLAUDE.md "State explizit deklariert".
     // Reset ueber this._memos = {} im Lade-Pfad und bei jedem State-Reset.
@@ -47,6 +52,7 @@ export function registerFehlerHeatmapCard() {
           fehlerHeatmapLoading: false,
           activeFehlerDetailKey: null,
           fehlerTrendData: [],
+          fehlerExpanded: {},
           _memos: {},
         }),
         onViewReset: (e, ctx) => {
@@ -55,6 +61,7 @@ export function registerFehlerHeatmapCard() {
           ctx.fehlerHeatmapLoading = false;
           ctx.activeFehlerDetailKey = null;
           ctx.fehlerTrendData = [];
+          ctx.fehlerExpanded = {};
           ctx._memos = {};
           ctx._applyFehlerColumns(null);
           _destroyFehlerTrendChart();

@@ -8,6 +8,8 @@
 <template x-if="wortschatzTab === 'hapax'">
 <div role="tabpanel">
   <p class="wortschatz-list-hint" x-text="$app.t('wortschatz.hapax.hint')"></p>
+  <p class="wortschatz-list-hint" x-show="wortschatzData.stats.lemma_types != null"
+     x-text="$app.t('wortschatz.hapax.lemmaHint')"></p>
   <p class="wortschatz-list-hint" x-show="wsHapaxCapped()" x-text="wsHapaxCapped()"></p>
   <div x-show="!wortschatzHapax.length" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.hapax.empty')"></div>
   <div class="table-scroll" x-show="wortschatzHapax.length">
@@ -39,7 +41,7 @@
             <td class="wortschatz-num" x-text="wsNum(h.len)"></td>
             <td>
               <button type="button" class="entity-ref" x-show="h.first_page_id"
-                      x-entity-ref="{ type: 'seite', id: h.first_page_id, label: h.first_page_name || undefined, snippet: h.term }"></button>
+                      x-entity-ref="{ type: 'seite', id: h.first_page_id, label: h.first_page_name || undefined, snippet: h.first_form || h.term }"></button>
             </td>
           </tr>
         </template>

@@ -138,7 +138,7 @@ test('lebenslauf: Phasen-Matrix richtet nach Alter aus, Spalten sind waehlbar', 
     await fetch(`/figures/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ figuren: before }),
+      body: JSON.stringify({ figuren: before, allow_empty: true }),
     });
   }, { id: bookId, before: await page.evaluate(() => window.__cvSpecBefore) });
 });
@@ -238,7 +238,7 @@ test('lebenslauf: Klassenstufe in den Zellen, wenn das Buch ein Schulsystem hat'
     await fetch(`/figures/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ figuren: before }),
+      body: JSON.stringify({ figuren: before, allow_empty: true }),
     });
   }, { id: bookId, before: await page.evaluate(() => window.__cvSpecBefore) });
 });
@@ -271,7 +271,7 @@ test('lebenslauf: Vorschlags-Knöpfe bleiben rechts, wenn die Einleitung umbrich
     await fetch(`/figures/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ figuren: before }),
+      body: JSON.stringify({ figuren: before, allow_empty: true }),
     });
   }, { id: bookId, before: await page.evaluate(() => window.__cvSpecBefore) });
 });

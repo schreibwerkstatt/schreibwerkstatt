@@ -17,6 +17,7 @@ import { shortUrl } from '../utils/url-display.js';
 // PUA-Chars manchmal literal fallen lässt — so sind sie robust.
 const CITE_OPEN = String.fromCharCode(0xE010);
 const CITE_CLOSE = String.fromCharCode(0xE011);
+const SENTINEL_RE = new RegExp(`[${CITE_OPEN}${CITE_CLOSE}]`, 'g');
 // `<cite index="4-4,4-5">…</cite>` — das Modell schreibt diese Marker als
 // Klartext in die final_answer-Antwort (claude.ai-Zitatformat). Die erste Zahl
 // jedes Komma-Teils ist der Dokument-Index, die zweite ein Satz-Index (ignoriert).
@@ -172,7 +173,9 @@ export function effectiveAnswerText(text, proposalCount) {
  * @returns {string} HTML-String.
  */
 export function renderResearchAnswer({ text, sources, answerSources, proposalCount = 0, renderChatMarkdown, escHtml, t }) {
-  const txt = effectiveAnswerText(text, proposalCount);
+  // Die Marker-Sentinels gehören der App: stehen sie schon im Modelltext (etwa aus
+  // einer gelesenen Seite übernommen), würden sie zu Beleg-Links.
+  const txt = effectiveAnswerText(text, proposalCount).replace(SENTINEL_RE, '');
   const srcs = linkableSources(sources);
   const ans = linkableSources(answerSources).filter(a => a && a.url);
   const i18nMatch = /^__i18n:([a-zA-Z0-9_.-]+)__$/.exec(txt);

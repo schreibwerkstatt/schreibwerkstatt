@@ -136,3 +136,19 @@ test('Der Fokus landet im Eingabefeld, der Cursor am Ende', async () => {
 
   assert.equal(c._inputEl.focused, true);
 });
+
+test('Anlegen scheitert: die Frage landet NICHT im offenen Gespräch, Fehler sichtbar', async () => {
+  reset();
+  const c = makeCard();
+  c.chatSessionId = 100;
+  c.chatMessages = [{ role: 'user', content: 'Alte Frage' }];
+  // POST /chat/session ohne Route → 404: das neue Gespräch entsteht nicht.
+  routes.set(SESSIONS_URL, [{ id: 100, preview: 'Alte Frage' }]);
+
+  await c.prepareChatDraft('Neue Frage');
+
+  assert.equal(c.chatSessionId, 100, 'kein Wechsel');
+  assert.equal(c.chatInput, '', 'die Frage steht nicht im alten Gespräch');
+  assert.match(c.chatStatus, /chat\.draftNoSession/, 'der User sieht, warum nichts passiert');
+  assert.equal(c._inputEl.focused, false);
+});

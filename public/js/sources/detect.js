@@ -24,6 +24,7 @@ import { isSelectedBook } from '../cards/book-guard.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { draftToPayload, draftFromSource } from './fields.js';
 import { lsSet } from '../safe-storage.js';
+import { dedupeByWork, workIdentityKey } from './work-identity.js';
 
 // Reconnect-Anker: ueberlebt den Reload, damit ein laufender Buch-Lauf nach
 // F5 weiterverfolgt wird (app-jobs-core.js#checkPendingJobs liest denselben Key).
@@ -89,15 +90,21 @@ export const sourcesDetectMethods = {
    *  Reconnect nach einem Reload (app-jobs-core.js#checkPendingJobs). */
   _pollSourceDetect(jobId) {
     const bookId = window.Alpine?.store('nav')?.selectedBookId;
+    // Zweiter Riegel neben timerKeys (sources-card.js): ein Ergebnis gehoert
+    // zum Buch, fuer das der Lauf gestartet wurde — nach einem Buchwechsel
+    // landet es nicht in der Karte des neuen Buchs.
+    const stale = () => !isSelectedBook(bookId);
     startPoll(this, {
       timerProp: '_srcDetectPollTimer',
       jobId,
       lsKey: DETECT_LS_KEY(bookId),
       progressProp: 'srcDetectProgress',
       onProgress: (job) => {
+        if (stale()) return;
         this.srcDetectStatus = window.__app.t(job.statusText, job.statusParams);
       },
       onDone: (job) => {
+        if (stale()) return;
         this._srcDetectIdle();
         this.srcDetected = Array.isArray(job.result?.vorschlaege) ? job.result.vorschlaege : [];
         this.srcDetectRan = true;
@@ -111,10 +118,12 @@ export const sourcesDetectMethods = {
         this.loadDetectRuns();
       },
       onNotFound: () => {
+        if (stale()) return;
         this._srcDetectIdle();
         this.srcDetectError = window.__app.t('sources.detect.interrupted');
       },
       onError: (job) => {
+        if (stale()) return;
         this._srcDetectIdle();
         // Abgebrochen ist kein Fehler: neutrale Statuszeile.
         if (isCancelledJob(job)) { this.srcDetectStatus = window.__app.t('job.cancelled'); return; }
@@ -145,7 +154,9 @@ export const sourcesDetectMethods = {
     const persons = (v?.authors || [])
       .map(p => p.family || p.literal || '')
       .filter(Boolean);
-    const names = persons.length > 3 ? `${persons.slice(0, 3).join(', ')} u. a.` : persons.join(', ');
+    const names = persons.length > 3
+      ? window.__app.t('sources.detect.bylineEtAl', { names: persons.slice(0, 3).join(', ') })
+      : persons.join(', ');
     return [names, v?.year].filter(Boolean).join(', ');
   },
 
@@ -155,6 +166,14 @@ export const sourcesDetectMethods = {
   detectedAdoptable() {
     return this._memo('detectAdoptable', [this.srcDetected],
       () => (this.srcDetected || []).filter(v => !v.existing_source_id));
+  },
+
+  /** Zahl der Werke, die «Alle übernehmen» anlegt — nach Werk-Identität
+   *  zusammengefasst wie in adoptAllDetected, damit Knopf und Rückfrage
+   *  dieselbe Zahl nennen. */
+  detectedAdoptableWorks() {
+    return this._memo('detectAdoptableWorks', [this.srcDetected],
+      () => dedupeByWork(this.detectedAdoptable()).unique.length);
   },
 
   dismissDetected(v) {
@@ -195,8 +214,9 @@ export const sourcesDetectMethods = {
     this.sourcesBusy = true;
     this.srcDetectError = '';
     try {
-      await this._postDetected(v, bookId);
+      const created = await this._postDetected(v, bookId);
       this.dismissDetected(v);
+      this._markSameWorkAdopted(v, created);
       await this.loadSources();
       this._sourcesChanged();
       this._flashSourcesSaved();
@@ -207,23 +227,35 @@ export const sourcesDetectMethods = {
     }
   },
 
+  /** Weitere Funde desselben Werks (work-identity.js) gelten nach der
+   *  Uebernahme als erfasst — sonst legte ein zweiter Klick eine Dublette an. */
+  _markSameWorkAdopted(v, created) {
+    const key = workIdentityKey(v);
+    if (!key || !created?.id) return;
+    this.srcDetected = this.srcDetected.map(x => (workIdentityKey(x) === key
+      ? { ...x, existing_source_id: created.id, existing_linked: true } : x));
+  },
+
   /** Alle offenen Funde uebernehmen. Ein Fehler stoppt den Lauf NICHT — sonst
    *  bliebe bei einem kollidierenden Zitierschluessel der halbe Stapel liegen,
    *  ohne dass erkennbar waere, was durchging. Was scheitert, bleibt in der
-   *  Liste stehen und wird am Ende gezaehlt. */
+   *  Liste stehen und wird am Ende gezaehlt. Dasselbe Werk zweimal gemeldet
+   *  (mit und ohne Jahr) wird einmal angelegt: der Rest faellt als Dublette weg,
+   *  nachdem sein erstes Exemplar durchging. */
   async adoptAllDetected() {
     const bookId = window.Alpine?.store('nav')?.selectedBookId;
     const offen = this.detectedAdoptable();
     if (!bookId || !offen.length || this.sourcesBusy) return;
+    const { unique, duplicates } = dedupeByWork(offen);
     if (!await window.__app.appConfirm({
-      message: window.__app.t('sources.detect.confirmAdoptAll', { n: offen.length }),
+      message: window.__app.t('sources.detect.confirmAdoptAll', { n: unique.length }),
     })) return;
 
     this.sourcesBusy = true;
     this.srcDetectError = '';
     let ok = 0;
     const failed = [];
-    for (const v of offen) {
+    for (const v of unique) {
       try {
         await this._postDetected(v, bookId);
         ok++;
@@ -231,6 +263,9 @@ export const sourcesDetectMethods = {
         failed.push(v);
       }
     }
+    // Eine Dublette bleibt nur stehen, wenn ihr Werk nicht angelegt wurde.
+    const failedKeys = new Set(failed.map(workIdentityKey));
+    for (const d of duplicates) if (failedKeys.has(workIdentityKey(d))) failed.push(d);
     this.srcDetected = this.srcDetected.filter(v => v.existing_source_id || failed.includes(v));
     this.sourcesBusy = false;
     if (failed.length) this.srcDetectError = window.__app.t('sources.detect.adoptPartial', { ok, failed: failed.length });
@@ -249,6 +284,7 @@ export const sourcesDetectMethods = {
       publisher: v.publisher,
       place: v.place,
       year: v.year,
+      issued_date: v.issued_date,
       edition: v.edition,
       volume: v.volume,
       issue: v.issue,

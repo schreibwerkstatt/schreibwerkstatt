@@ -17,7 +17,8 @@ export const songsMethods = {
         return {
           id: s.id,
           titel: s.titel || '',
-          interpret: s.interpret || '',
+          interpret: s.art === 'interpret' ? '' : (s.interpret || ''),
+          art: s.art || '',
           genre: s.genre || '',
           kontext_typ: s.kontext_typ || '',
           total,

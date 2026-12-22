@@ -57,7 +57,12 @@
 
   <template x-if="fehlerHeatmapData?.chapters?.length > 0">
     <div class="heatmap-wrap">
+      <div class="filter-bar">
+        <!-- @include view-menu -->
+      </div>
       <div class="heatmap-legend" x-text="$app.t('fehlerHeatmap.legend', { n: fehlerHeatmapMinWords })"></div>
+      <div class="muted-msg muted-msg--spaced" x-show="fehlerHeatmapAllHidden()"
+           x-text="$app.t('fehlerHeatmap.noVisibleRows')"></div>
 
       <div class="heatmap-scroll">
         <table class="heatmap-table">
@@ -84,12 +89,17 @@
           <tbody>
             <template x-for="row in fehlerHeatmapRows()" :key="row.key">
               <tr>
-                <th class="heatmap-rowhead fehler-heatmap-rowhead" scope="row" :style="row.indentVars">
-                  <span class="heatmap-rowhead-main"
-                        :class="{ 'internal-link text-link': row.chapter.chapter_id != null }"
-                        @click="row.chapter.chapter_id != null && fehlerHeatmapJumpToChapter(row.chapter)"
-                        x-text="fehlerHeatmapChapterName(row.chapter)"></span>
-                  <span class="heatmap-rowhead-sub" x-text="$app.t('fehlerHeatmap.words', { n: row.wordsLabel })"></span>
+                <th class="heatmap-rowhead heatmap-tree-rowhead" scope="row" :style="row.indentVars">
+                  <div class="heatmap-tree-head">
+                    <!-- @include heatmap-tree-toggle -->
+                    <div class="heatmap-tree-label">
+                      <span class="heatmap-rowhead-main"
+                            :class="{ 'internal-link text-link': row.chapter.chapter_id != null }"
+                            @click="row.chapter.chapter_id != null && fehlerHeatmapJumpToChapter(row.chapter)"
+                            x-text="fehlerHeatmapChapterName(row.chapter)"></span>
+                      <span class="heatmap-rowhead-sub" x-text="$app.t('fehlerHeatmap.words', { n: row.wordsLabel })"></span>
+                    </div>
+                  </div>
                 </th>
                 <td class="heatmap-numcol">
                   <span x-text="$app.t('fehlerHeatmap.coverageLabel', { checked: row.chapter.pages_checked, total: row.chapter.pages_total })"></span>

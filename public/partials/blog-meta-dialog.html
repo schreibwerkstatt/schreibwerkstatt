@@ -1,0 +1,113 @@
+<!--
+  Blog-Daten eines Abschnitts (cards/sync/blog-meta-dialog.js): Beitragsbild,
+  Schlagworte, SEO-Titel, Meta-Description, Slug. Anbieterneutral, liegt im
+  Root wie die Sync-Dialoge (aus Abschnittskopf und Push-Dialog geöffnet).
+  Natives <dialog> über modal() (DESIGN.md «Modal-Shell»).
+-->
+<div class="display-contents" x-data="blogMetaDialog">
+  <dialog class="sync-dialog blog-meta-dialog" x-data="modal()" x-modelable="open" x-model="visible"
+          aria-labelledby="blog-meta-title"
+          @keydown="$editKeys($event, { save: () => !saving && save() })">
+    <div class="sync-dialog-inner">
+      <div class="sync-dialog-header">
+        <div class="sync-dialog-titlebar">
+          <span class="card-eyebrow" x-text="pageName"></span>
+          <span class="card-title" id="blog-meta-title" x-text="$app.t('blogMeta.title')"></span>
+        </div>
+        <button type="button" class="organizer-delete-btn" @click="close()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      </div>
+
+      <div class="sync-dialog-body">
+        <template x-if="loading"><div x-skeleton="4"></div></template>
+        <template x-if="!loading">
+          <div class="card-form">
+            <p class="card-form-section-divider" x-text="$app.t('blogMeta.section.image')"></p>
+            <template x-if="!images.length">
+              <p class="muted-msg muted-msg--sm" x-text="$app.t('blogMeta.image.none')"></p>
+            </template>
+            <div class="blog-meta-images" role="group" :aria-label="$app.t('blogMeta.image.pick')" x-show="images.length">
+              <template x-for="img in images" :key="img.id">
+                <button type="button" class="blog-meta-image" :class="{ 'is-selected': draft.featuredImageId === img.id }"
+                        :aria-pressed="draft.featuredImageId === img.id" @click="pickImage(img.id)"
+                        :aria-label="$app.t('blogMeta.image.pickOne', { index: images.indexOf(img) + 1 })">
+                  <img :src="img.url" alt="" loading="lazy">
+                </button>
+              </template>
+            </div>
+            <div class="card-form-row">
+              <input type="file" accept="image/*" hidden x-ref="imageInput" @change="uploadImage($event)">
+              <button type="button" class="btn-compact" :disabled="uploading" @click="$refs.imageInput.click()"
+                      x-text="$app.t(uploading ? 'blogMeta.image.uploading' : 'blogMeta.image.upload')"></button>
+            </div>
+            <div class="card-form-row" x-id="['fld']" x-show="draft.featuredImageId">
+              <label class="card-form-label" :for="$id('fld')" x-text="$app.t('blogMeta.field.alt')"></label>
+              <input type="text" class="card-form-input" :id="$id('fld')" data-spellcheck="spelling"
+                     x-model="draft.featuredImageAlt" maxlength="500">
+            </div>
+            <div class="card-form-row">
+              <label class="form-check">
+                <input type="checkbox" x-model="draft.featuredImageOff"
+                       @change="draft.featuredImageOff && (draft.featuredImageId = null)">
+                <span>
+                  <span class="form-check-title" x-text="$app.t('blogMeta.image.off')"></span>
+                  <span class="form-check-desc" x-text="$app.t('blogMeta.image.offDesc')"></span>
+                </span>
+              </label>
+            </div>
+
+            <p class="card-form-section-divider" x-text="$app.t('blogMeta.section.tags')"></p>
+            <div x-id="['fld']" class="card-form-row card-form-row--top">
+              <span :id="$id('fld')" class="card-form-label" x-text="$app.t('blogMeta.field.tags')"></span>
+              <div class="card-form-field">
+                <div :aria-labelledby="$id('fld')"
+                     x-data="tagInput({ max: 30, maxLen: 100, placeholder: $app.t('blogMeta.field.tags.ph'), label: $app.t('blogMeta.field.tags') })"
+                     x-modelable="tags" x-model="draft.tags"
+                     x-effect="pool = tagPool"></div>
+              </div>
+            </div>
+
+            <p class="card-form-section-divider" x-text="$app.t('blogMeta.section.seo')"></p>
+            <template x-if="hubspotConnected()">
+              <div class="display-contents">
+                <div class="card-form-row" x-id="['fld']">
+                  <label class="card-form-label" :for="$id('fld')" x-text="$app.t('blogMeta.field.seoTitle')"></label>
+                  <input type="text" class="card-form-input" :id="$id('fld')" data-spellcheck="spelling"
+                         x-model="draft.seoTitle" maxlength="300" :placeholder="$app.t('blogMeta.field.seoTitle.ph')">
+                </div>
+                <div class="card-form-row card-form-row--top" x-id="['fld']">
+                  <label class="card-form-label" :for="$id('fld')" x-text="$app.t('blogMeta.field.metaDescription')"></label>
+                  <div class="card-form-field">
+                    <textarea class="card-form-input" rows="3" :id="$id('fld')" data-spellcheck="spelling"
+                              x-model="draft.metaDescription" maxlength="1000" :placeholder="$app.t('blogMeta.field.metaDescription.ph')"></textarea>
+                    <p class="card-form-field-note" x-text="$app.t('blogMeta.field.metaDescription.hint', { chars: draft.metaDescription.length })"></p>
+                  </div>
+                </div>
+              </div>
+            </template>
+            <div class="card-form-row card-form-row--top" x-id="['fld']">
+              <label class="card-form-label" :for="$id('fld')" x-text="$app.t('blogMeta.field.slug')"></label>
+              <div class="card-form-field">
+                <input type="text" class="card-form-input" :id="$id('fld')" x-model="draft.slug" maxlength="300"
+                       :placeholder="$app.t('blogMeta.field.slug.ph')">
+                <p class="card-form-field-note" x-text="$app.t('blogMeta.field.slug.hint')"></p>
+                <template x-if="slugLive()">
+                  <p class="sync-dialog-note sync-dialog-note--warn" x-text="$app.t('blogMeta.field.slug.live')"></p>
+                </template>
+              </div>
+            </div>
+            <p class="card-form-section-divider card-form-section-divider--note" x-text="$app.t('blogMeta.note')"></p>
+          </div>
+        </template>
+        <template x-if="error">
+          <p class="card-status card-status--error" x-text="error"></p>
+        </template>
+      </div>
+
+      <div class="sync-dialog-actions">
+        <button type="button" class="btn-compact" @click="close()" x-text="$app.t('common.cancel')"></button>
+        <button type="button" class="primary" @click="save()" :disabled="saving || loading"
+                x-text="$app.t(saving ? 'common.saving' : 'common.save')"></button>
+      </div>
+    </div>
+  </dialog>
+</div>

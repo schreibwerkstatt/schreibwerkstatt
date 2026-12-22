@@ -30,6 +30,9 @@ export const sourcesDocMethods = {
   // ── Quellen-Dokument (Upload/Download/Löschen) ───────────────────────────
   async uploadSourceDoc(evt) {
     if (this.srcDocBusy || this.srcEditingId == null || this.srcEditingId === 'new') return;
+    // Ein grosses PDF braucht Zeit; der User kann derweil eine andere Quelle oeffnen.
+    // Die Antwort gehoert der Quelle, fuer die der Upload startete.
+    const sourceId = this.srcEditingId;
     const file = evt?.target?.files?.[0];
     const input = evt?.target || null;
     if (!file) return;
@@ -42,13 +45,13 @@ export const sourcesDocMethods = {
     this.srcDocBusy = true;
     this.srcDocError = '';
     try {
-      const updated = await uploadPdf(`/sources/${this.srcEditingId}/doc`, file);
-      this._applySourceDoc(updated);
+      const updated = await uploadPdf(`/sources/${sourceId}/doc`, file);
+      this._applySourceDoc(updated, sourceId);
       this.sourcesNotice = window.__app.t(
         updated.doc_unchanged ? 'sources.doc.unchanged' : 'sources.doc.uploaded'
       );
       this._flashSourcesNotice();
-      if (updated.index_job_id) this._pollSourceIndexJob(updated.index_job_id);
+      if (updated.index_job_id && this.srcEditingId === sourceId) this._pollSourceIndexJob(updated.index_job_id);
     } catch (e) {
       this.srcDocError = tFetchError(e);
     } finally {
@@ -72,10 +75,11 @@ export const sourcesDocMethods = {
       danger: true,
     });
     if (!ok) return;
+    const sourceId = this.srcEditingId;
     this.srcDocBusy = true;
     this.srcDocError = '';
     try {
-      this._applySourceDoc(await sendJson(`/sources/${this.srcEditingId}/doc`, 'DELETE'));
+      this._applySourceDoc(await sendJson(`/sources/${sourceId}/doc`, 'DELETE'), sourceId);
       this._stopSourceIndexPoll();
     } catch (e) {
       this.srcDocError = tFetchError(e);
@@ -84,9 +88,11 @@ export const sourcesDocMethods = {
     }
   },
 
-  /** Server-Antwort in Form-State UND Tabellenzeile spiegeln — sonst zeigt die
-   *  Liste beim Zuklappen noch den alten Stand (Flackern beim nächsten Öffnen). */
-  _applySourceDoc(src) {
+  /** Server-Antwort in Tabellenzeile UND — nur wenn noch dieselbe Quelle offen
+   *  ist — Form-State spiegeln. Ohne die Zeile zeigt die Liste beim Zuklappen
+   *  den alten Stand; ohne den Id-Vergleich bekaeme nach einem langsamen Upload
+   *  das Formular einer inzwischen geoeffneten anderen Quelle die Felder. */
+  _applySourceDoc(src, sourceId) {
     const fields = {
       has_doc: !!src?.has_doc,
       doc_name: src?.doc_name || '',
@@ -95,8 +101,8 @@ export const sourcesDocMethods = {
       doc_truncated: !!src?.doc_truncated,
       doc_indexed_at: src?.doc_indexed_at || null,
     };
-    Object.assign(this.srcDraft, fields);
-    const row = this.sources.find(s => s.id === this.srcEditingId);
+    if (this.srcEditingId === sourceId) Object.assign(this.srcDraft, fields);
+    const row = this.sources.find(s => s.id === sourceId);
     if (row) Object.assign(row, fields, { doc_name: fields.doc_name || null });
   },
 
@@ -130,8 +136,9 @@ export const sourcesDocMethods = {
 
   /** `doc_indexed_at` nachladen, wenn der Job fertig ist (Form ggf. schon zu). */
   async _refreshSourceDocMeta() {
-    if (this.srcEditingId == null || this.srcEditingId === 'new') return;
-    try { this._applySourceDoc(await fetchJson(`/sources/${this.srcEditingId}`)); }
+    const sourceId = this.srcEditingId;
+    if (sourceId == null || sourceId === 'new') return;
+    try { this._applySourceDoc(await fetchJson(`/sources/${sourceId}`), sourceId); }
     catch { /* Anzeige-Detail — ein Fehlschlag darf das Formular nicht stören */ }
   },
 

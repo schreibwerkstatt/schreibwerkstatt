@@ -36,7 +36,7 @@ Kapitelwerte brauchen einen eigenen Pass pro Kapitel (Phase 2).
 |---|---|---|
 | **MATTR** (Fenster 1000, Schritt 1) | Mittel der TTR über ein gleitendes Fenster | höher = reicher |
 | **MTLD** (bidirektional, Schwelle 0,72) | mittlere Sequenzlänge, über der die TTR die Schwelle hält | höher = reicher |
-| **Hapax-Quote** | Anteil der Types, die genau einmal vorkommen | höher = reicher |
+| **Hapax-Quote** (Fenster 1000, Schritt 1) | Mittel über ein gleitendes Fenster: Anteil der Types im Fenster, die dort genau einmal vorkommen | höher = reicher |
 | **Yule's K** | Konzentration auf wenige Wörter (frequenzverteilungsbasiert) | **niedriger** = reicher |
 | **Heaps β** | Wachstumsexponent des Wortschatzes (V = K·N^β) | ~0,5 normal, gegen 0 = gesättigt |
 | **Lexikalische Dichte** | Inhaltswörter / Gesamttoken (Ure/Halliday) | kontextabhängig |
@@ -50,15 +50,27 @@ Die Formeln in [lib/lexicon/measures.js](../lib/lexicon/measures.js) folgen den
 Originaldefinitionen; Abweichungen von publizierten Werten kommen aus der
 Tokenisierung (Wortformen statt Lemmata, siehe unten), nicht aus der Formel.
 
+**Hapax-Quote im Fenster, nicht über den ganzen Text.** Über den ganzen Text
+gerechnet fällt sie mit jedem weiteren Wort, weil aus Einmalwörtern Zweimalwörter
+werden: auf Prod 0,72 bei 1 700 Wörtern und 0,57 bei 42 000 im selben Buch, bei
+gleichbleibendem MATTR. Darum dasselbe Fenster wie MATTR
+([measures.js](../lib/lexicon/measures.js)#`hapaxRatio`), auch je Kapitel.
+`hapax`/`dislegomena` bleiben Rohzahlen über das ganze Buch.
+
 **Ehrliche Nullwerte statt Scheingenauigkeit.** MTLD ist unter 100 Token `NULL`,
-Heaps β unter 200 Token. Ist der Text kürzer als das MATTR-Fenster, liefert MATTR
-die einfache TTR — und `book_lexicon.mattr_window` hält fest, wie gross das Fenster
-tatsächlich war. Die Karte muss diesen Fall **sichtbar machen** (Warnzeile), sonst
+Heaps β unter 200 Token. Ist der Text kürzer als das Fenster, liefern MATTR die
+einfache TTR und die Hapax-Quote die Quote über den ganzen Text — und
+`book_lexicon.mattr_window` hält fest, wie gross das Fenster beider tatsächlich war. Die Karte muss diesen Fall **sichtbar machen** (Warnzeile), sonst
 hält der Autor einen nicht vergleichbaren Wert für vergleichbar.
 
 **Einordnung statt nackter Zahl.** `loadPeerStats` liefert den Median jeder Kennzahl
-über die übrigen Bücher desselben Besitzers. „MTLD 78" sagt niemandem etwas, „78,
-dein Median ist 71" schon. Der MATTR-Median zählt nur Bücher mit vollem Fenster.
+über die übrigen Bücher desselben Besitzers, derselben Sprache und desselben
+**Buchtyps** (`book_settings.buchtyp`, ohne eigene Zeile der Default des Besitzers;
+`db/lexicon.js#bookType`). „MTLD 78" sagt niemandem etwas, „78, dein Median ist 71"
+schon. Der Buchtyp, weil ein Konto Tagebuch, Blogs und Romane mischt: ein Roman
+gegen den Median aus Blogbeiträgen zeigt die Textsorte, nicht den Wortschatz. Ohne
+gleichartiges Buch gibt es keinen Vergleich (`peers: null`). MATTR- und
+Hapax-Median zählen nur Bücher mit vollem Fenster.
 
 ## Sprache
 
@@ -90,13 +102,28 @@ Sync die Stoppwörter der seitenlokalen Wiederholungs-Metrik
 SSoT: [lib/lexicon/tokenize.js](../lib/lexicon/tokenize.js).
 
 - Token = Buchstabenfolge (`\p{L}` plus Kombinationszeichen `\p{M}`), innere
-  Apostrophe erlaubt („geht's" bleibt **ein** Token). Einzelbuchstaben und Zahlen
-  fallen weg — Zahlen sind kein Wortschatz.
+  Apostrophe und **innere Bindestriche** erlaubt („geht's", „E-Mail",
+  „Max-Planck-Institut" bleiben **ein** Token; `WORD_RE`). Ein Ergänzungsstrich
+  („Ein- und Ausgang") hat kein Folgezeichen und beendet das Wort, Gedankenstriche
+  trennen immer. `TOKEN_RE` (ohne Bindestrich) bleibt für die Satzlängen-Zählung
+  in [lib/sentence-split.js](../lib/sentence-split.js). Zahlen fallen weg — Zahlen
+  sind kein Wortschatz. Einzelbuchstaben auch, **ausser** den echten
+  einbuchstabigen Wörtern der Buchsprache (`SINGLE_LETTER_WORDS`: Englisch „I"
+  und „a", Deutsch keine). Ohne sie fehlte einer englischen Ich-Erzählung ihr
+  häufigstes Wort, die Dichte stiege und das Kapitel-Delta verlöre seine stärksten
+  Merkmale.
 - **Vor dem Match:** NFC-Normalisierung (ein zerlegt importiertes „é" ist sonst ein
   abgeschnittenes Wort) und Entfernen unsichtbarer Zeichen (weiches Trennzeichen,
   Zero-Width-Zeichen, BOM) — sie stehen mitten in Wörtern aus Word-/WordPress-
   Importen und würden sie teilen.
-- **Apostroph-Faltung:** `’` und `ʼ` → `'`. Dieselbe Begründung wie ß → ss.
+- **Apostroph-Faltung:** `’` und `ʼ` → `'`, ebenso typografische und geschützte
+  Bindestriche → `-`. Dieselbe Begründung wie ß → ss.
+- **Kein Fliesstext** (`NON_PROSE_RE`, in `prepareText`): Web-Adressen, Mail-Adressen,
+  Dateinamen (`.jpg`, `.pdf`, `.html` …), Domains mit bekannter Endung und
+  Auszeichnung, die als Text im Abschnitt steht (maskiertes HTML aus Importen),
+  werden vor dem Match zu einem Leerzeichen. Sonst stehen „http", „href", „jpg" in
+  den Lieblingswörtern. Domains nur mit Endungsliste, damit ein fehlendes Leerzeichen
+  nach dem Punkt („ging.Dann") kein Wort verschluckt.
 - **Benannte HTML-Entities** dekodiert [lib/html-text.js](../lib/html-text.js) über die
   vollständige Tabelle [public/js/html-entities.js](../public/js/html-entities.js) (eine
   Datei für Server und Frontend) — sonst wird `f&uuml;r` zu „uuml".
@@ -106,18 +133,80 @@ SSoT: [lib/lexicon/tokenize.js](../lib/lexicon/tokenize.js).
   `prompt-config.json`), importiertes Material bringt beide Formen mit; ohne Faltung
   sind „Strasse"/„Straße" zwei Types und jedes Diversitätsmass ist verzerrt. In der
   Schweizer Norm sind die gefalteten Paare ohnehin Homographen.
-- **Keine Lemmatisierung** (Phase 1). „geht"/„ging" sind zwei Types, die Werte sind
-  im Deutschen systematisch nach oben verzerrt. Die Verzerrung ist über Kapitel und
-  über die Zeit konstant, Vergleiche *innerhalb* der App bleiben also gültig; der
-  absolute Wert ist nicht sprachübergreifend interpretierbar. UI-Label darum
-  **„Wortformen"**, nicht „Wortschatz"/„Lemmata". `book_lexicon.lemma_types` liegt
-  nullable bereit.
+- **Wortformen, nicht Lemmata**, in Token, Types und allen Massen, die in Verlauf,
+  Kapitel-Band und Peer-Medianen stehen. „geht"/„ging" sind dort zwei Types; die
+  Verzerrung ist über Kapitel und Zeit konstant, Vergleiche *innerhalb* der App
+  bleiben gültig. Die Grundformen laufen **zusätzlich** mit (→ [Grundformen](#grundformen)).
 - **Segmente** (`tokenizeSegments`) begrenzen n-Gramme auf Satz/Block. Der
   Orchestrator schneidet zusätzlich an den **HTML-Blockgrenzen** — ohne das klebt
   eine Überschrift ohne Satzzeichen am Folgeabsatz und erzeugt eine Phantom-Wendung
-  über die Grenze hinweg. Eigene Implementierung statt `_sentenceRanges` aus
+  über die Grenze hinweg. Getrennt wird nur an Block-Tags, **nicht** an einem
+  Zeilenumbruch im HTML-Quelltext: der ist gerendert ein Leerzeichen, als Grenze
+  zerschnitt er Sätze und trennte Rede vom Inquit (Figuren-Idiolekt).
+- **Silbentrennung am Zeilenende** („Silben-↵trennung") wird nicht zusammengezogen:
+  auf Prod kommt sie nicht vor (Messung 22.12.), und die Regel kollidierte mit dem
+  Ergänzungsstrich am Zeilenende.
+
+### Anzeigeform
+
+Token und alle Tabellen (Frequenzen, Referenz `freq_json`, Masse) sind
+kleingeschrieben — ein Wort am Satzanfang ist dasselbe Wort wie mitten im Satz.
+**Angezeigt** werden Wortlisten, Wendungen, Kapitel-Merkmale und Figuren-Wörter in
+der Schreibweise aus dem Text („Haus", „E-Mail", englisch „I"):
+`makeSurfaceCounter` zählt je Token die Schreibweisen **mitten im Satz** (nicht das
+erste Wort eines Satzes/Blocks, nicht nach öffnendem Anführungszeichen, Klammer,
+Doppelpunkt, Gedankenstrich; ALLCAPS zählt nicht). Die häufigste Schreibweise
+gewinnt, wenn sie die kleingeschriebene schlägt. Umgeschrieben wird erst am Ende von
+`analyzeBook` (`_applyDisplayForms`), nach aller Auswahl. Der Sprung zur Fundstelle
+sucht ohne Gross/Klein.
+
+**Gross/klein bleibt ein Type.** Getrennte Types („Liebe"/„liebe") hätten auf Prod
+die Wortformen eines Buchs um bis zu 12 % erhöht — überwiegend Substantivierungen
+und uneinheitliche Schreibung („Blog"/„blog", „Team"/„team"), kaum echte
+Homographen („Weg"/„weg"). Die Unterscheidung nutzt erst die
+[Lemmatisierung](#grundformen) (dort trennt sie „Sucht" von „suchen"), nicht die Wortformen. Eigene Implementierung statt `_sentenceRanges` aus
   [lib/page-index.js](../lib/page-index.js): die liefert Zeichen-Ranges für die
   Beispielsatz-Suche und verwirft unpunktierte Enden.
+
+## Grundformen
+
+Nur Deutsch. Wörterbuch: das Vollformen-Lexikon von LanguageTool
+([assets/lexicon/german.dict](../assets/lexicon/german.dict), `de.danielnaber:german-pos-dict`,
+CC BY-SA 4.0, Herkunft und Update-Weg in [assets/lexicon/README.md](../assets/lexicon/README.md)),
+unverändert als Morfologik-FSA eingelesen von [lib/lexicon/morfologik.js](../lib/lexicon/morfologik.js)
+(Laden ~65 ms, ~20 µs je Nachschlag). Die Regeln stehen in
+[lib/lexicon/lemma.js](../lib/lexicon/lemma.js); fehlt die Datei, läuft die Analyse
+ohne Grundformen (`lemma_*` bleiben `NULL`).
+
+- **Gross/Klein als Wortart-Hinweis.** Die Schreibweise mitten im Satz
+  (`makeSurfaceCounter.hint`) wählt die Lesart: „Sucht" → Sucht, „sucht" → suchen.
+  Klein geschriebenes Nomen ohne kleine Lesart („frau") fällt aufs Nomen zurück.
+- **Lemma-Schlüssel sind gross/klein-sensitiv** in der Schreibung des Lexikons:
+  „Leben" und „leben" sind zwei Grundformen.
+- **Partizipien** (PA1/PA2) gehen aufs Verb.
+- **ss → ß-Varianten** beim Nachschlagen (Schweizer Norm), Schlüssel wieder gefaltet.
+- **Bindestrich-Wörter** über das letzte Glied, Präfix in der Schreibung des Texts;
+  **Komposita** ohne Eintrag über das längste bekannte Endglied (≥ 4 Zeichen).
+  Unbekanntes bleibt Wortform.
+- **Mehrdeutigkeit** („weiss" → wissen/weiss) entscheidet die Evidenz des Buchs:
+  die eindeutigen Vorkommen der Kandidaten. Gleichstand → die Form selbst, dann
+  alphabetisch.
+- **Funktionswörter und Eigennamen** bleiben Wortform — sie fallen ohnehin aus den
+  Listen, und Namen sind nicht im Lexikon.
+
+**Was die Grundformen tragen:** die Ranglisten (Lieblingswörter, auffällige Wörter,
+Einmalwörter) und die Keyness zählen nach Grundform; `freq_json` (Referenz für
+andere Bücher) ist darum die Grundform-Tabelle (`termFreq`). Jede Zeile trägt die
+häufigsten Formen (`forms_json`, nur bei mehr als einer) und die Form der ersten
+Fundstelle (`first_form`, Sprungziel und Beispielsatz). Dazu kommen
+`lemma_types`/`lemma_mattr`/`lemma_mtld` als **Zusatzwerte** auf der Karte — nicht
+im Verlauf, nicht in den Peer-Medianen, damit alte Snapshots vergleichbar bleiben.
+
+Prod-Messung 22.12. über alle deutschen Bücher: 78–91 % der Inhaltswort-Token direkt
+im Lexikon, 2–11 % über den Kompositum-Rückfall, 4–12 % unbekannt (Namen, Mundart,
+Anglizismen), ~1,5 % mehrdeutig. Grundformen liegen 24–32 % unter den Wortformen
+(grösstes Buch: 85 102 → ~56 500, Einmalwörter 39 843 → ~26 900); Laufzeit +20 %
+(12,0 → 14,6 s bei 1,74 Mio Token).
 
 ## Ranglisten
 
@@ -133,9 +222,21 @@ Eigenname dagegen **mit**: dort ist er ein Inhaltswort.
   Modalverben inkl. Konjunktiv, Partikeln). Die Basisliste bleibt knapp, weil sie
   auch die seitenlokale Wiederholungs-Metrik speist; für die Dichte (Ure/Halliday)
   zählt jedes fehlende Funktionswort als Inhaltswort und hebt den Wert systematisch.
-- **Eigennamen** ([lib/lexicon/names.js](../lib/lexicon/names.js)): Zerlegung wie
-  `tokenizeNamesForStopwords`, danach dieselbe Normalisierung wie der Text, dazu die
-  **Genitivform** („Annas") und Apostroph-Namen als ein Token („o'brien").
+- **Eigennamen**: welche Einträge der Figuren- und Ortsliste Namen sind, entscheidet
+  [lib/proper-names.js](../lib/proper-names.js) — dieselbe Quelle wie die
+  Wiederholungs-Metrik des Stil-Index. Die Listen stammen grossteils aus der
+  KI-Analyse und enthalten Beschreibungen; jedes Wort daraus fiel sonst als „Name"
+  aus der Wortliste (auf Prod couch, küche, zimmer, mutter, familie, schule …).
+  Darum: **keine Szenentitel** (ganze Sätze); Figuren ohne Beschreibung im Namen
+  („Kumpel aus der Bar", „Der Alte") und ohne Genitiv eines anderen Namens
+  („Lillis Mutter" — dann fällt auch der Kurzname „Mama"); Orte **nur** vom Typ
+  Stadt, Region, Landschaft und ohne beschreibenden Zusatz („Stein am Rhein" bleibt
+  ein Name). Gebäude und Räume sind fast immer Gattungswörter („Bar",
+  „Krankenhaus"). Lieber ein echter Name zu viel in der Liste als ein Allerweltswort
+  zu wenig. Danach ([lib/lexicon/names.js](../lib/lexicon/names.js)): Zerlegung wie
+  `tokenizeNamesForStopwords`, dieselbe Normalisierung wie der Text, dazu die
+  **Genitivform** („Annas", auch bei dreibuchstabigen Namen: „Toms") und
+  Apostroph-Namen als ein Token („o'brien").
 
 **`kind='freq'` — Lieblingswörter** (Top 200 nach Häufigkeit, ab 3 Vorkommen).
 Jede Zeile trägt `chapter_spread` (in wie vielen Kapiteln) — der eigentliche
@@ -166,10 +267,17 @@ passiert haben — die Karte stellt „300 von 4812" darüber. Ohne diese Zahl l
 sich der Ausschnitt als Vollständigkeit. **Nicht** dasselbe wie `hapax`: dort
 zählen Stoppwörter, Eigennamen und kurze Wörter mit.
 
-**Wendungen** (`lexicon_ngrams`, Top 60 **pro Länge** n=2…5, ab 3 Vorkommen).
-Stoppwörter werden hier **nicht** gefiltert — „mit einem Ruck" besteht zu zwei
-Dritteln aus Funktionswörtern. Gegen die Flut aus blossen Funktionswort-Ketten
-wirkt nicht ein Filter, sondern **log-Dice**: häufige Bestandteile drücken den Wert.
+**Wendungen** (`lexicon_ngrams`, Top 60 **pro Länge** n=2…5, ab 3 Vorkommen, nach
+Häufigkeit). Ab drei Wörtern werden Stoppwörter **nicht** gefiltert — „mit einem
+Ruck" besteht zu zwei Dritteln aus Funktionswörtern, und „hie und da", „dann und
+wann", „und vor allem" sind gerade als reine Funktionswort-Fügungen Tics. **Ein
+Bigramm braucht dagegen ein Inhaltswort** (`selectTop`, `isContentWord`): zwei
+Funktionswörter sind Grammatik („in der", „nicht mehr", „er war") und belegten
+sonst alle Plätze — auf Prod standen sie ausnahmslos oben. log-Dice hilft dagegen
+nicht (es ist eine Anzeigespalte, keine Auswahl): „in der" kommt auf 11,6, weil
+beide Teile fast nur gemeinsam auftreten. Eine strengere Rand-Regel (kein
+Funktionswort am Anfang **und** Ende) gemessen und verworfen: sie nimmt „hie und da"
+mit und verbessert die Dreiwort-Liste nicht.
 
 Der Deckel wirkt pro Länge, sonst verdrängen die zwangsläufig häufigeren kurzen
 Wendungen die langen.
@@ -233,7 +341,7 @@ Payload, Hinweiszeile in der Karte).
 Nur ein Buch im Bestand ⇒ keine Referenz ⇒ Spalte bleibt leer und die Karte blendet
 sie aus. Das ist der korrekte Zustand, kein Fehler.
 
-## Datenmodell (Migration 261, `kind` + `hapax_listed` in 262, Ausbau in 308, `language` in 317)
+## Datenmodell (Migration 261, `kind` + `hapax_listed` in 262, Ausbau in 308, `language` in 317, Hapax-Verlauf geleert in 402)
 
 Alle Tabellen sind **abgeleitet** und werden pro Scan als Ganzes ersetzt
 (`replaceBookLexicon`, eine Transaktion). Kein Delta: die Ranglisten sind gedeckelt
@@ -288,11 +396,17 @@ wie `motif-scan`/`beat-anchor`).
 **Der manuelle Knopf setzt `force`**, sonst quittiert er mit „unverändert" und der
 Autor sieht nichts passieren.
 
+Die Signatur rechnet [lib/lexicon-scan-inputs.js](../lib/lexicon-scan-inputs.js) —
+**eine** Rechnung für Job, Nacht-Cron und Lesepfad. Der Lesepfad liefert daraus
+`outdated` (Text, Namen, Sprache oder Referenz seit dem Scan geändert).
+
 **Tagesverlauf:** `book_stats_history` trägt `mattr`/`mtld`/`lex_density`/
 `hapax_ratio` und `unique_words` (= `types`). Der Sync stempelt seine Tageszeile mit dem Stand des letzten Scans
 (`stampLexiconHistory`), der Scan überschreibt sie danach mit dem frischen Stand.
-MATTR nur mit vollem Fenster — der Sprung von TTR zu MATTR sähe im Verlauf sonst wie
-eine Stiländerung aus. Die Buchstatistik bietet die vier Werte als Kurven an.
+MATTR und Hapax-Quote nur mit vollem Fenster — der Sprung vom Ganztext- zum
+Fensterwert sähe im Verlauf sonst wie eine Stiländerung aus. Die Hapax-Werte aus der
+Zeit vor dem Fenster (Quote über den ganzen Text) hat Migration 0402 geleert: leer
+statt falsch, wie 0353. Die Buchstatistik bietet die vier Werte als Kurven an.
 
 **Cron:** hinter `syncAllBooks()` im nächtlichen 00:05-Block, **nicht** in der
 `reindexAllBooks`-Kette — der Scan liest reinen Seitentext, keine Vektoren.
@@ -368,6 +482,18 @@ Die Einmalwort-Zeilen bekommen im Frontend die Wortlänge als eigenes Feld (`len
 per Definition überall 1. Der Getter ist memoisiert (Vergleich auf die Array-
 Referenz), sonst baut er bei jedem Render ein neues Array und `sortableTable`
 sortiert jedes Mal neu.
+
+**Selbst auffrischen.** Meldet der Lesepfad `outdated` oder `stale`, misst die Karte
+selbst neu (`_wsMaybeAutoScan`, Status `wortschatz.autoRefresh`) — nur mit
+Scan-Recht (`canScan`, ab `lektor`), höchstens einmal je gespeichertem Stand und
+nicht öfter als einmal pro Minute. Ohne Scan-Recht steht stattdessen der Hinweis
+`wortschatz.outdated` im Kopf. **Why:** auf Prod klickte die Hauptnutzerin in jedem
+zweiten Aufruf sofort „Neu analysieren" (6 von 12) — die Karte sagte nicht, ob die
+Zahlen zum Text passen; ein Scan dauert im Mittel 1,4 s. Die Übersichts-Kachel
+rechnet `outdated` nicht (`?summary=1`), sie lädt bei jedem Buchwechsel.
+
+Welcher Reiter angezeigt wird, meldet das Nutzungs-Event `wortschatz.tab`
+([usage-events.md](usage-events.md)).
 
 **Die Analyse-Version kommt vom Server** (`thresholds.version` + `stale`-Flag), das
 Frontend hält **keine Kopie**. Dieselbe Regel gilt in der Stil-Karte: dort liefert
@@ -493,10 +619,17 @@ einer Figur gegen die Rede **aller anderen** Figuren (nicht gegen das Buch).
     `novel`, Mediane).
 14. **Referenz und Mediane nur gleicher Sprache.** Gefiltert über
     `book_lexicon.language` (Sprache des Scans), nie über die aktuelle Einstellung.
+    Die Mediane zusätzlich nur gleichen Buchtyps.
+15. **Fenstermasse nur mit vollem Fenster vergleichen.** MATTR und Hapax-Quote
+    gehen in Mediane, Verlauf und Autorenprofil nur mit `mattr_window` ≥ Fenster ein.
+16. **Namensliste nur aus Eigennamen** ([lib/proper-names.js](../lib/proper-names.js)),
+    gemeinsam mit dem Stil-Index — nie Szenentitel, nie Beschreibungen.
+17. **Lexikon-Update = `LEXICON_VERSION` erhöhen.** Ein neues `german.dict` ändert
+    Grundformen und `freq_json`, ohne dass sich Text oder Namen ändern.
+18. **Verlauf und Mediane nur aus Wortform-Massen.** `lemma_*` sind Zusatzwerte;
+    ein Wechsel der Basis machte alte Snapshots unvergleichbar.
 
 ## Später (nicht gebaut)
 
 - Frequenzband-Abdeckung (Lexical Frequency Profile) + Keyness gegen ein externes
   Referenzkorpus — braucht eine Frequenzliste als Asset (Lizenz klären).
-- Lemmatisierung; erst damit wird „Wortschatz" statt „Wortformen" korrekt. Braucht
-  ein Lemma-Lexikon als Asset (Lizenz klären).

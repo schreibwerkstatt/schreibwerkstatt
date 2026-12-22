@@ -49,6 +49,20 @@ function getBookPageImage(id, bookId) {
 }
 
 
+// Kopie eines Bilds fuer einen anderen Abschnitt (Kopieren/Einfuegen zwischen
+// Abschnitten, Route POST /content/pages/:id/images/adopt). `canRead(bookId)`
+// entscheidet, ob der User das Quellbild lesen darf. Liefert die neue ID, oder
+// null: Bild fehlt, gehoert schon `targetPageId`, oder nicht lesbar.
+function copyPageImage(id, targetPageId, canRead) {
+  const row = _get.get(id);
+  if (!row || !row.image) return null;
+  if (Number(row.page_id) === Number(targetPageId)) return null;
+  if (typeof canRead !== 'function' || !canRead(row.book_id)) return null;
+  return insertPageImage({
+    pageId: targetPageId, mime: row.mime, width: row.width, height: row.height,
+    size: row.size, image: row.image,
+  });
+}
 
 // ── Snapshot-/Migrations-Serialisierung ──────────────────────────────────────
 // Die BLOBs muessen bei Fassungs-Restore und .swbook-Migration mitwandern, sonst
@@ -61,14 +75,17 @@ const PAGE_IMG_REF = /\/content\/page-image\/(\d+)/g;
 // Pro Seite die im HTML referenzierten Bild-BLOBs als base64 sammeln.
 // Map pageId -> [{ oldId, mime, width, height, b64 }]. Nur tatsaechlich
 // referenzierte IDs (keine verwaisten Rows nach HTML-Loeschung) und nur Bilder
-// aus `bookId` (siehe getBookPageImage).
-function collectReferencedImages(htmlById, bookId) {
+// aus `bookId` (siehe getBookPageImage). `extraIds` (Map pageId → [id]) nimmt
+// Bilder mit, die nicht im Text stehen, aber referenziert sind (Beitragsbild
+// der Blog-Daten, page_blog_meta.featured_image_id).
+function collectReferencedImages(htmlById, bookId, extraIds = null) {
   const byPage = new Map();
   for (const [pageId, html] of htmlById.entries()) {
-    if (!html || html.indexOf('/content/page-image/') === -1) continue;
-    const ids = new Set();
+    const extra = extraIds?.get(pageId) || [];
+    if ((!html || html.indexOf('/content/page-image/') === -1) && !extra.length) continue;
+    const ids = new Set(extra.map(x => parseInt(x, 10)).filter(Number.isInteger));
     let m; PAGE_IMG_REF.lastIndex = 0;
-    while ((m = PAGE_IMG_REF.exec(html))) ids.add(parseInt(m[1], 10));
+    while (html && (m = PAGE_IMG_REF.exec(html))) ids.add(parseInt(m[1], 10));
     const list = [];
     for (const id of ids) {
       const row = getBookPageImage(id, bookId);
@@ -84,8 +101,10 @@ function collectReferencedImages(htmlById, bookId) {
 // Nach dem Neu-Anlegen einer Seite (Restore/Import): mitgefuehrte Bild-BLOBs
 // unter der neuen page_id neu einfuegen und die /content/page-image/<oldId>-Refs
 // im HTML auf die neuen IDs umschreiben. Gibt das umgeschriebene HTML zurueck,
-// oder null wenn nichts zu tun/umzuschreiben war.
-function restorePageImages(newPageId, html, images) {
+// oder null wenn nichts zu tun/umzuschreiben war. `idMapOut` (optional, Map)
+// bekommt alt → neu je Bild (der Werk-Block schluesselt damit das Beitragsbild
+// der Blog-Daten um).
+function restorePageImages(newPageId, html, images, idMapOut = null) {
   if (!Array.isArray(images) || !images.length) return null;
   const idMap = new Map();
   for (const im of images) {
@@ -96,7 +115,10 @@ function restorePageImages(newPageId, html, images) {
         pageId: newPageId, mime: im.mime, width: im.width, height: im.height,
         size: buf.length, image: buf,
       });
-      if (im.oldId != null) idMap.set(String(im.oldId), newId);
+      if (im.oldId != null) {
+        idMap.set(String(im.oldId), newId);
+        idMapOut?.set(Number(im.oldId), Number(newId));
+      }
     } catch { /* einzelnes Bild non-fatal ueberspringen */ }
   }
   if (!idMap.size || !html) return null;
@@ -107,6 +129,12 @@ function restorePageImages(newPageId, html, images) {
   return out === html ? null : out;
 }
 
+// Bilder eines Abschnitts ohne Bytes (Auswahl des Beitragsbilds, Blog-Daten).
+const _listForPage = db.prepare('SELECT id, width, height, mime FROM page_images WHERE page_id = ? ORDER BY id');
+function listPageImages(pageId) {
+  return _listForPage.all(parseInt(pageId, 10));
+}
+
 module.exports = {
-  insertPageImage, getPageImage, getBookPageImage, collectReferencedImages, restorePageImages,
+  insertPageImage, getPageImage, getBookPageImage, copyPageImage, listPageImages, collectReferencedImages, restorePageImages,
 };

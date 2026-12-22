@@ -33,7 +33,7 @@ test.afterEach(async ({ page }) => {
     await fetch(`/figures/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ figuren: before }),
+      body: JSON.stringify({ figuren: before, allow_empty: true }),
     });
   }, { id: bookId, before });
 });

@@ -21,6 +21,8 @@ export function applySongsFilters(songs, filters, figNames = null) {
     if (filters.kapitelId && !(s.kapitel || []).some(k => sameId(k.chapter_id, filters.kapitelId))) return false;
     if (filters.genre && s.genre !== filters.genre) return false;
     if (filters.kontextTyp && s.kontext_typ !== filters.kontextTyp) return false;
+    // Bestand ohne art (vor Mig 400) zählt als Song.
+    if (filters.art && (s.art || 'song') !== filters.art) return false;
     return true;
   });
 }

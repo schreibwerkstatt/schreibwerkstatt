@@ -268,11 +268,13 @@ Jede Fehlerantwort ist JSON mit dem Feld `error_code` (Ausnahmen unten). **Diese
 |---|---|---|
 | `NOT_LOGGED_IN` | 401 | keine Session/kein gültiges Token |
 | `BOOKID_REQ` | 400 | `book_id` fehlt oder ist keine positive Ganzzahl |
-| `INVALID_VALUE` | 400 | Feldwert nicht in der Whitelist. Trägt `params: { field, allowed }` — `field: 'mode'` (`research\|source\|both`), `field: 'csl_type'`, `field: 'authors'\|'editors'` (`allowed: 'array'`) |
+| `INVALID_VALUE` | 400 | Feldwert nicht in der Whitelist. Trägt `params: { field, allowed }` — `field: 'mode'` (`research\|source\|both`), `field: 'csl_type'`, `field: 'authors'\|'editors'` (kein Array, oder ein Element weder String noch Objekt mit String-Namensteilen `family`/`given`/`literal`) |
 | `INVALID_URL` | 400 | `url` ist nicht normalisierbar, kein `http(s)` oder länger als 2000 Zeichen (dann mit `params: { max }`) — wird abgewiesen, nie gekürzt |
 | `INVALID_FIELD` | 400 | ein Textfeld (`title`, `body`, `source`, …) ist weder String noch `null`. Trägt `params: { field }` |
 | `EMPTY` | 400 | Fundstück ohne Titel **und** ohne Text **und** ohne URL (`mode` ≠ `source`) |
-| `SOURCE_IDENTITY_REQ` | 400 | Quellen-Entwurf ohne Titel und ohne Person (`mode` ∈ `source\|both`) |
+| `SOURCE_IDENTITY_REQ` | 400 | Quellen-Entwurf ohne Titel und ohne Person (`mode` ∈ `source\|both`); eine Person aus Leerzeichen zählt nicht |
+
+Eine Person in `authors`/`editors`, deren «`given` `family`» eine Organisation bezeichnet (z. B. `{given: 'Contributors to Wikimedia', family: 'projects'}`), speichert der Server als `{literal: 'Contributors to Wikimedia projects'}`. `isbn`, `doi` und `container_title` werden auf diesem Weg **nie abgewiesen**: eine ISBN mit falscher Prüfziffer, eine DOI ausserhalb der Form `10.NNNN/…` oder ein Werktitel, der nur eine Webadresse ist, fällt still weg (die Quelle trägt dort `null`), der Rest wird angelegt. Regel: [docs/quellen.md](quellen.md#feldprüfung-der-schreibwege).
 | `CITEKEY_TAKEN` | 409 | `UNIQUE(owner_email, citekey)` verletzt. Der Entwurf trägt bewusst keinen `citekey`, der Fall ist praktisch ein Wettlauf |
 
 **Recherche-Board** ([routes/research.js](../routes/research.js), Rolle `editor`) — `GET /research`, `GET /research/tags`, `POST /research`, `POST /research/:id/{image,doc,scrape}`:
@@ -315,7 +317,10 @@ Bei den Upload-Wegen (`/research/:id/{image,doc,audio}`) laufen Id-Prüfung und 
 |---|---|---|---|
 | `NOT_LOGGED_IN` | 401 | keine Session/kein gültiges Token | `GET /sources/{pool,by-url}`, `POST /sources`, `POST /sources/:id/doc` |
 | `INVALID_ID` | 400 | `book_id`/`exclude_book_id`/`:id` fehlt oder ist keine positive Ganzzahl | `GET /sources`, `GET /sources/{pool,stats}`, `GET /sources/by-url`, `POST /sources`, `POST /sources/:id/{link,doc}` |
-| `INVALID_VALUE` | 400 | `csl_type` nicht in `CSL_TYPES`, oder `authors`/`editors` kein Array. Trägt `params: { field, allowed }` | `POST /sources` |
+| `INVALID_VALUE` | 400 | `csl_type` nicht in `CSL_TYPES`, `authors`/`editors` kein Array bzw. ein Element ohne String-Namensteile, `archived` nicht `true\|false\|0\|1`. Trägt `params: { field, allowed }` | `POST /sources` |
+| `INVALID_ISBN` | 400 | `isbn` ist keine ISBN-10/13 mit gültiger Prüfziffer. Trägt `params: { field }` | `POST /sources` |
+| `INVALID_DOI` | 400 | `doi` nicht in der Form `10.NNNN/…` (doi.org-Link und `doi:`-Präfix sind gültig). Trägt `params: { field }` | `POST /sources` |
+| `CONTAINER_TITLE_URL` | 400 | `container_title` ist nur eine Webadresse. Trägt `params: { field }` | `POST /sources` |
 | `INVALID_URL` | 400 | `url` ist kein `http(s)` bzw. nicht normalisierbar | `POST /sources`, `GET /sources/by-url` |
 | `SOURCE_IDENTITY_REQ` | 400 | weder Titel noch Person — ein Verzeichniseintrag, der nichts benennt | `POST /sources` |
 | `URL_REQ` | 400 | `?url=` fehlt | `GET /sources/by-url` |

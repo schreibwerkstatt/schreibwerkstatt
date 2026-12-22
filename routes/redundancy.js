@@ -11,6 +11,7 @@ const { validMetadata, sanitizeFeatures, currentModelKey } = require('../lib/sem
 const { scheduleSemanticLearning } = require('./jobs/semantic-learning');
 const { decorateRedundancyPairs } = require('../lib/semantic-learning/redundancy');
 const { redundancyPageOrder } = require('../lib/redundancy-order');
+const { currentRunView } = require('../lib/redundancy-view');
 
 function _recordFeedback(bookId, userEmail, meta, label, origin) {
   // Historische Treffer dürfen weiterhin ignoriert werden, erzeugen aber kein
@@ -58,14 +59,16 @@ async function _pairFeedback(bookId, userEmail, kind, aId, bId) {
 const router = express.Router();
 router.param('book_id', aclParamGuard('lektor'));
 
-// Letzter Lauf (oder null) + Zahl der ignorierten Paare.
+// Letzter Lauf (oder null) + Zahl der ignorierten Paare. Was seit dem Lauf
+// nicht mehr gilt (ignoriert, Abschnitt nicht mehr im Buch, Figur weg), filtert
+// lib/redundancy-view.js heraus — derselbe Filter wie list_redundancies.
 router.get('/:book_id', async (req, res) => {
   const email = sessionEmail(req);
-  const result = redundancyDb.getLastRun(req.bookId, email);
+  const stored = redundancyDb.getLastRun(req.bookId, email);
+  const { run: result, order } = await currentRunView(req.bookId, email, stored);
   if (result) {
     // Dieselbe Buchreihenfolge wie Ignorieren und Backfill: sonst bekommen Läufe
     // ohne gespeicherte Metadaten hier id-, dort pos-basierte Paar-Identitäten.
-    const order = await redundancyPageOrder(req.bookId, email);
     const page = { kind: 'page', bookId: req.bookId, userEmail: email, order };
     const figure = { kind: 'figure', bookId: req.bookId, userEmail: email };
     result.pairs = decorateRedundancyPairs(result.pairs || [], page);
@@ -78,7 +81,7 @@ router.get('/:book_id', async (req, res) => {
   const model = embed.isEnabled() ? embed.getConfig().model : null;
   res.json({
     result,
-    changedSinceRun: await isRunStale(req.bookId, email, result, model),
+    changedSinceRun: await isRunStale(req.bookId, email, stored, model),
     dismissedCount: redundancyDb.countDismissals(req.bookId, email),
   });
 });

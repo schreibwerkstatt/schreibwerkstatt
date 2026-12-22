@@ -114,10 +114,15 @@ test.describe('Notebook — Einfügeort und verschachtelte Grenzen', () => {
 
   test('Unterlisten-Zeile: Backspace löscht kein Bild und keine Linie darüber', async ({ page }) => {
     await enterNotebookEdit(page);
+    // Erstes Backspace rückt die erste Unterzeile aus (toolbar/keydown-list.js),
+    // das zweite verschmilzt sie mit «A» — keins von beiden greift über die Liste.
     await seed(page, `<figure><img src="${PX}" alt=""><figcaption>L</figcaption></figure><ul><li>A<ul><li>A1</li></ul></li></ul>`, 'li li', 'start');
+    await page.keyboard.press('Backspace');
+    expect(await readHtml(page, STRIP)).toBe('<figure><img src="PX" alt=""><figcaption>L</figcaption></figure><ul><li>A</li><li>A1</li></ul>');
     await page.keyboard.press('Backspace');
     expect(await readHtml(page, STRIP)).toBe('<figure><img src="PX" alt=""><figcaption>L</figcaption></figure><ul><li>AA1</li></ul>');
     await seed(page, '<hr><ul><li>A<ul><li>A1</li></ul></li></ul>', 'li li', 'start');
+    await page.keyboard.press('Backspace');
     await page.keyboard.press('Backspace');
     expect(await readHtml(page, STRIP)).toBe('<hr><ul><li>AA1</li></ul>');
   });

@@ -33,6 +33,7 @@ export const wortschatzMethods = {
       if (silent && sameData(data, this.wortschatzData)) return;
       this.wortschatzData = data;
       this.wortschatzLoadError = false;
+      this._wsMaybeAutoScan(bookId);
     } catch {
       if (silent || !isSelectedBook(bookId)) return;
       this.wortschatzData = null;
@@ -40,13 +41,33 @@ export const wortschatzMethods = {
     }
   },
 
+  // Passt der gespeicherte Stand nicht mehr zum Text (`outdated`: Text, Namen oder
+  // Referenz geändert) oder zur Rechenregel (`stale`), misst die Karte selbst neu.
+  // Ohne das klickte die Hauptnutzerin auf Prod in jedem zweiten Aufruf sofort
+  // „Neu analysieren" — die Karte sagte nicht, ob die Zahlen zum Text passen.
+  // Ein Scan dauert im Mittel 1,4 s. Nur mit Scan-Recht (`canScan`), höchstens
+  // einmal je gespeichertem Stand und nicht öfter als einmal pro Minute: bleibt
+  // der Stand nach dem Scan veraltet, darf daraus keine Schleife werden.
+  _wsMaybeAutoScan(bookId) {
+    const d = this.wortschatzData;
+    if (!d?.stats || !d.canScan || this.wortschatzLoading) return;
+    if (!d.outdated && !d.stale) return;
+    const key = bookId + ':' + (d.stats.scanned_at || '');
+    const now = Date.now();
+    if (this._wsAutoScanKey === key || now - (this._wsAutoScanAt || 0) < 60000) return;
+    this._wsAutoScanKey = key;
+    this._wsAutoScanAt = now;
+    this.runWortschatzScan({ auto: true });
+  },
+
   // Scan anstossen. Manuell ausgelöst heisst „ich will jetzt eine Zahl sehen" —
-  // der Server überspringt in diesem Pfad seinen Delta-Skip.
-  async runWortschatzScan() {
+  // der Server überspringt in diesem Pfad seinen Delta-Skip. `auto`: von
+  // `_wsMaybeAutoScan` angestossen — der Status sagt dann, warum gemessen wird.
+  async runWortschatzScan({ auto = false } = {}) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId || this.wortschatzLoading) return;
     this.wortschatzLoading = true;
-    this.wortschatzStatus = window.__app?.t?.('wortschatz.running') || '';
+    this.wortschatzStatus = window.__app?.t?.(auto ? 'wortschatz.autoRefresh' : 'wortschatz.running') || '';
     try {
       const j = await sendJson('/jobs/lexicon-scan', 'POST', { book_id: bookId });
       if (!isSelectedBook(bookId)) { this.wortschatzLoading = false; this.wortschatzStatus = ''; return; }
@@ -89,6 +110,12 @@ export const wortschatzMethods = {
   // MTLD/Heaps). Zahlen über die geteilte SSoT, nicht handgerollt.
   wsNum(v, decimals = 0) {
     return formatNumber(v == null ? null : Number(v), Alpine.store('shell').uiLocale, decimals);
+  },
+
+  // Wortformen einer Grundform („geht 40 · ging 30 · gegangen 12").
+  wsForms(forms) {
+    if (!Array.isArray(forms) || forms.length < 2) return '';
+    return forms.map(([f, n]) => f + ' ' + this.wsNum(n)).join(' · ');
   },
 
   wsPercent(v, decimals = 1) {

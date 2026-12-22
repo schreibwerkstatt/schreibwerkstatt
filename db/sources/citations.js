@@ -8,6 +8,7 @@
 const { db } = require('../connection');
 const { globalPageOrderSql } = require('../book-order');
 const { OTON_AUTH_BLOCKING } = require('./shared');
+const { excludedChapterIds } = require('../../lib/chapter-exclusion');
 
 // ── Fund-Index source_citations ──────────────────────────────────────────────
 // Wahrheit ist der Quellen-Marker im Seiten-HTML; diese Tabelle ist reine
@@ -56,19 +57,34 @@ const replacePageCitations = db.transaction((pageId, entries = []) => {
 });
 
 const _stmtCitesForBook = db.prepare(`
-  SELECT sc.source_id, sc.page_id, sc.count, sc.first_offset
+  SELECT sc.source_id, sc.page_id, sc.count, sc.first_offset, p.chapter_id
     FROM source_citations sc
     JOIN pages p ON p.page_id = sc.page_id
     LEFT JOIN chapters c ON c.chapter_id = p.chapter_id
    WHERE p.book_id = ?
    ORDER BY ${globalPageOrderSql()}, sc.first_offset
 `);
+const _stmtChaptersForExclusion = db.prepare(
+  'SELECT chapter_id AS id, parent_chapter_id, excluded FROM chapters WHERE book_id = ?'
+);
 
 /** Alle Fundstellen eines Buchs in Buch-Leserichtung (Seitenposition, dann
  *  Offset). Der numerische Zitierstil vergibt seine Nummern nach Erstzitat —
- *  dafuer ist genau diese Reihenfolge die Grundlage. */
-function listBookCitations(bookId) {
-  return _stmtCitesForBook.all(parseInt(bookId));
+ *  dafuer ist genau diese Reihenfolge die Grundlage.
+ *
+ *  Ohne Abschnitte ausgeschlossener Kapitel (samt Unterkapiteln, Regel in
+ *  lib/chapter-exclusion.js): der Buch-Export rendert sie nicht, also duerfen
+ *  sie weder Nummern belegen noch eine Quelle ins Verzeichnis bringen.
+ *  `includeExcluded` fuer die Arbeitsansicht (Quellen-Tab neben dem Editor),
+ *  die auch im ausgeschlossenen Kapitel zeigt, was dort belegt ist. */
+function listBookCitations(bookId, { includeExcluded = false } = {}) {
+  const bid = parseInt(bookId);
+  const rows = _stmtCitesForBook.all(bid);
+  const strip = ({ chapter_id, ...r }) => r;   // eslint-disable-line no-unused-vars
+  if (includeExcluded) return rows.map(strip);
+  const excluded = excludedChapterIds(_stmtChaptersForExclusion.all(bid));
+  if (!excluded.size) return rows.map(strip);
+  return rows.filter(r => r.chapter_id == null || !excluded.has(r.chapter_id)).map(strip);
 }
 
 // Fundstellen EINER Quelle, mit Seiten-/Kapitelnamen zur Lesezeit (der Index

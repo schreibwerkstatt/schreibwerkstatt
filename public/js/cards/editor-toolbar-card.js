@@ -2,7 +2,8 @@
 // (Inline-Formate auf Selektion) und Slash-Menü (Block-Transforms).
 //
 // Eigener State: bubbleShow, bubbleX/Y, slashShow, slashX/Y/slashMaxH, slashIdx,
-//   _slashBlock, _slashLabels (Label-Cache), _slashFilterCache (Filter-Memo).
+//   _slashBlock, _slashConvert, _slashRev (Öffnungs-Zähler; die Caches der
+//   Trefferliste liegen nicht-reaktiv in toolbar/slash.js).
 // Root behält: editMode, focusActive, _markEditDirty (→ $app / window.__app).
 //
 // Die Sub installiert globale Listener (selectionchange, scroll) und
@@ -11,12 +12,14 @@
 
 import { toolbarCardMethods } from '../editor/notebook/toolbar.js';
 import { TODO_LIST_SEL } from '../editor/shared/todo-html.js';
+import { toggleTodoBox } from '../editor/notebook/toolbar/todo-toggle.js';
 import { invalidateSourceCache } from '../sources/source-cache.js';
 import { closestCiteEl } from '../sources/cite-html.js';
 import { closestXrefEl } from '../xrefs/xref-html.js';
 import { closestTableEl } from '../table/table-html.js';
 import { closestDiagramEl } from '../diagram/mermaid-html.js';
 import { closestFigureEl } from '../figure/figure-html.js';
+import { closestImgPlaceholderEl } from '../figure/img-placeholder-html.js';
 import { invalidateXrefTargetCache } from '../editor/notebook/toolbar/xref.js';
 import { EVT } from '../events.js';
 import { actionMenuState } from '../action-menu.js';
@@ -37,11 +40,10 @@ export function registerEditorToolbarCard() {
     slashIdx: 0,
     slashQuery: '',
     _slashBlock: null,
-    _slashLabels: null,
-    _slashFilterCache: null,
-    // Gruppierte Sicht der gefilterten Slash-Treffer (panel-methods.js#slashGroups),
-    // gemerkt pro Treffer-Array.
-    _slashGroupsCache: null,
+    _slashConvert: false,
+    // Beim Öffnen hochgezählt: reaktive Abhängigkeit der Trefferliste, deren
+    // Caches ausserhalb des States liegen (toolbar/slash.js#slashCache).
+    _slashRev: 0,
     // Caret-verankerte Panels (Link, Beleg, Querverweis): `xX`/`xY` sind die
     // fertige linke obere Ecke, `xMaxH` die Höhe, die im sichtbaren Band bleibt
     // (Rechnung in editor/notebook/toolbar/panel-methods.js).
@@ -117,8 +119,11 @@ export function registerEditorToolbarCard() {
     // darstellen kann. `_tableHeaderStash` haelt eine abgeschaltete Kopfzeile
     // bis zum Schliessen, damit Wiedereinschalten ihren Inhalt zurueckbringt.
     // `tableRowIds`/`tableColIds` sind die stabilen `x-for`-Schluessel des
-    // Gitters (table-grid.js), parallel zum Modell gefuehrt.
+    // Gitters (table-grid.js), parallel zum Modell gefuehrt. `_tableDlgEl` ist
+    // der Dialog selbst, beim Oeffnen gemerkt: das Aktionsmenue des Gitters ist
+    // teleportiert, und aus seinem Scope liefert `$refs` den Dialog nicht.
     tableModelState: null,
+    _tableDlgEl: null,
     tableRowIds: [],
     tableColIds: [],
     tableEditing: false,
@@ -131,9 +136,11 @@ export function registerEditorToolbarCard() {
     // haengt sich im offenen Dialog selbst in dessen Top-Layer.
     ...actionMenuState(),
     // Bild-Dialog (siehe editor/notebook/toolbar/image.js). `imageSrc` ist nur
-    // die Vorschau-Quelle im Dialog, `imageAlt`/`imageCredit` die beiden
-    // bearbeitbaren Felder, `_imageEl` die angeklickte `<figure>`. Eingefügt
-    // werden Abbildungen über Slash-Menü und Seiten-Toolbar, nicht hier.
+    // die Vorschau-Quelle im Dialog, `imageAlt`/`imageCredit`/`imageSize`/
+    // `imageAlign` die bearbeitbaren Felder, `_imageEl` die angeklickte
+    // `<figure>` (oder ein freistehendes `<img>`, dann `imageBare`),
+    // `_imageFresh` = eben eingefügt. Eingefügt werden Abbildungen über
+    // Slash-Menü, Seiten-Toolbar, Einfügen und Ablegen, nicht hier.
     // Zeilenleiste des Nachrichtenverlaufs (siehe editor/notebook/toolbar/
     // msg-thread.js). `msgBarKind` ist die Art der Caret-Zeile, `_msgLine` die
     // Zeile selbst — Ziel der Leistenknöpfe.
@@ -145,7 +152,11 @@ export function registerEditorToolbarCard() {
     imageSrc: '',
     imageAlt: '',
     imageCredit: '',
+    imageSize: 'full',
+    imageAlign: 'center',
+    imageBare: false,
     _imageEl: null,
+    _imageFresh: false,
     // Gemeinsam für die drei Block-Dialoge (panel-methods.js): Caret beim
     // Öffnen, eingefügter Block (Caret danach dahinter), Ausgangsstand für die
     // Verwerfen-Rückfrage (Esc/Klick daneben über x-dialog-dismiss).
@@ -202,7 +213,10 @@ export function registerEditorToolbarCard() {
       // wird, muss es nach jedem Query-Wechsel neu gemessen werden — sonst löst
       // es sich beim Schrumpfen vom Trigger-Block.
       this.$watch('slashQuery', () => {
-        if (this.slashShow) this._schedSlashPosition();
+        if (!this.slashShow) return;
+        // Neue Trefferliste beginnt oben (Eintrag 0 ist markiert).
+        if (this.$refs?.slashMenu) this.$refs.slashMenu.scrollTop = 0;
+        this._schedSlashPosition();
       });
 
       // Quellen-Picker: Trefferliste einmal pro Query neu berechnen statt bei
@@ -236,7 +250,7 @@ export function registerEditorToolbarCard() {
       window.addEventListener(EVT.EDITOR_CITE_OPEN, () => this.openCiteInput(), { signal });
       // «Einfügen»-Gruppe der Seiten-Toolbar (Bild, Tabelle, Diagramm,
       // Querverweis, Trennlinie) — derselbe Trampoline-Weg.
-      window.addEventListener(EVT.EDITOR_INSERT, (e) => this.insertFromPageToolbar(e?.detail?.kind), { signal });
+      window.addEventListener(EVT.EDITOR_INSERT, (e) => this.insertFromPageToolbar(e?.detail?.kind, e?.detail), { signal });
       // O-Ton aus dem Referenz-Panel: der Markup-Weg liegt hier (cite.js ist
       // die SSoT fuer Quellen-Markup im Editor), der Ausloeser drueben.
       window.addEventListener(EVT.EDITOR_OTON_INSERT, (e) => {
@@ -273,16 +287,14 @@ export function registerEditorToolbarCard() {
         this._onEditCompositionStart(e);
       }, { signal });
 
-      // Checkbox-Toggle in todo-Listen: contenteditable schluckt den nativen
-      // Toggle. Attribut (nicht nur Property) setzen, damit Serialisierung
-      // den State persistiert.
+      // Checkbox-Toggle in todo-Listen (Notebook + Fokus): contenteditable
+      // schluckt den nativen Toggle — Attribut, Undo-Schritt und Dirty-Mark
+      // setzt editor/notebook/toolbar/todo-toggle.js.
       document.addEventListener('click', (e) => {
         const t = e.target;
         if (!t || t.tagName !== 'INPUT' || t.type !== 'checkbox') return;
         if (!t.closest(`.page-content-view--editing ${TODO_LIST_SEL}, .focus-editor__content ${TODO_LIST_SEL}`)) return;
-        if (t.hasAttribute('checked')) t.removeAttribute('checked');
-        else t.setAttribute('checked', '');
-        window.__app?._markEditDirty?.();
+        toggleTodoBox(t, window.__app);
       }, { signal });
 
       // Klick auf einen Quellen-Chip öffnet den Beleg-Picker auf diesem Chip
@@ -337,6 +349,20 @@ export function registerEditorToolbarCard() {
         this.openDiagramForEl(pre);
       }, { signal });
 
+      // Klick auf einen Bildplatzhalter öffnet die Rückfrage zur Beschreibung
+      // (leer = entfernen). Atomar wie das Diagramm (markImgPlaceholdersAtomic);
+      // Platzhalter sind notebook-only. Deferred wie beim Beleg-Chip, damit der
+      // auslösende Klick das Modal nicht gleich wieder trifft.
+      document.addEventListener('click', (e) => {
+        const app = window.__app;
+        if (!app?.editMode || app.focusActive) return;
+        const editEl = e.target?.closest?.('.page-content-view--editing');
+        if (!editEl) return;
+        const ph = closestImgPlaceholderEl(e.target, editEl);
+        if (!ph) return;
+        setTimeout(() => this.editImgPlaceholder(ph), 0);
+      }, { signal });
+
       // Klick auf eine Tabelle öffnet den Gitter-Dialog — dieselbe Begründung
       // wie beim Diagramm: der Block ist `contenteditable="false"`
       // (markTablesAtomic), ohne diesen Weg gäbe es keine Möglichkeit, eine
@@ -348,6 +374,10 @@ export function registerEditorToolbarCard() {
         if (!editEl) return;
         const table = closestTableEl(e.target, editEl);
         if (!table) return;
+        // Ein Link in einer Zelle ist im atomaren Block klickbar wie in der
+        // Leseansicht; im Edit-Modus heisst der Klick aber «Tabelle bearbeiten»,
+        // nicht «Seite verlassen».
+        e.preventDefault();
         this.openTableForEl(table);
       }, { signal });
 
@@ -357,16 +387,17 @@ export function registerEditorToolbarCard() {
       // Löschziel für Backspace, und der Ersatztext hat im Satzspiegel
       // überhaupt keine Darstellung — ohne diesen Weg wäre beides unerreichbar.
       // Die `<figcaption>` daneben bleibt frei tippbar, ein Klick auf die
-      // Legende öffnet also nichts. Ebenfalls notebook-only.
+      // Legende öffnet also nichts. Ein Bild ohne `<figure>` (Import) öffnet
+      // den Dialog ebenso — Ersatztext, Entfernen, und erst mit Nachweis oder
+      // Darstellung wird es zur Abbildung. Ohne Maus: Alt+Enter in der Legende
+      // (toolbar/image.js#_kbImageEdit). Ebenfalls notebook-only.
       document.addEventListener('click', (e) => {
         const app = window.__app;
         if (!app?.editMode || app.focusActive) return;
         const editEl = e.target?.closest?.('.page-content-view--editing');
         if (!editEl) return;
         if (e.target?.tagName !== 'IMG') return;
-        const fig = closestFigureEl(e.target, editEl);
-        if (!fig) return;
-        this.openImageForEl(fig);
+        this.openImageForEl(closestFigureEl(e.target, editEl) || e.target);
       }, { signal });
 
       // <hr> ist ein void-Element ohne Caret-Slot — per Klick als

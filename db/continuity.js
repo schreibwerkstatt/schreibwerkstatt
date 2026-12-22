@@ -25,7 +25,7 @@ const { db } = require('./connection');
 // Migrationen muessen vor dem Anlegen gelaufen sein.
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-const { toRefString: _toRefString } = require('./write-helpers');
+const { toRefString: _toRefString, chapterIdByName } = require('./write-helpers');
 const { carryOverStatus, unmatchedPrior } = require('../lib/continuity-carryover');
 
 /** SQL-Ausdruck: Bezugspunkt für «seit der Prüfung bearbeitet» eines Befunds (Alias
@@ -126,7 +126,7 @@ function _resolveRefs(it, figNameToId, figIdToRowId, chNameToId, anchorChapters 
     .every(([st, pid]) => !_toRefString(st) || anchorChapters?.has(pid));
   const kiNames = allAnchored ? [] : (Array.isArray(it.kapitel) ? it.kapitel.map(_toRefString).filter(Boolean) : []);
   for (const name of kiNames) {
-    const cid = chNameToId?.[name] ?? null;
+    const cid = chapterIdByName(chNameToId, name);
     const key = (cid ?? '') + '|' + name;
     if (seenCh.has(key)) continue;
     seenCh.add(key);

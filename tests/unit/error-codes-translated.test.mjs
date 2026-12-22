@@ -29,6 +29,8 @@ const FILE_NAMESPACES = {
   'routes/jobs/pdf-export.js': ['pdfExport.error'],
   'routes/blog.js': ['blog.error'],
   'routes/hubspot.js': ['hubspot.error'],
+  'routes/blog-meta.js': ['blogMeta.error'],
+  'routes/research-chat-changes.js': ['recherche.chat.change.error'],
   'routes/share/api.js': ['share.error'],
   'routes/admin-backup.js': ['admin.backup.err'],
   'routes/interview.js': ['interview.error'],

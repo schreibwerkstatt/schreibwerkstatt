@@ -25,7 +25,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId,
+  createJob, enqueueJob, findActiveJobId, jobAbortControllers,
   aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, tps,
   applyTierAiOverrides,
 } = require('./shared');
@@ -163,7 +163,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
       if (!registerSkipped) {
         updateJob(jobId, { statusText: 'job.phase.sourcePdfSearch', progress: 88 });
         try {
-          const hit = await searchWork(cand);
+          const hit = await searchWork(cand, { signal: jobAbortControllers.get(jobId)?.signal });
           if (hit) {
             // Registerdaten gewinnen, aber ein leeres Registerfeld loescht die
             // Lesart der Titelseite nicht (dieselbe Regel wie source-detect).
@@ -175,6 +175,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
             verified = true;
           }
         } catch (e) {
+          if (e?.name === 'AbortError') throw e;
           logger.warn(`Register-Suche fehlgeschlagen (${cand.title || '?'}): ${e.message}`);
         }
       }
@@ -210,6 +211,11 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
   }
 }
 
+/** Dedup-Schluessel eines Laufs: Buch + Inhalts-Hash (siehe POST unten). */
+function pdfDraftDedupId(bookId, hash) {
+  return `${bookId}:${hash}`;
+}
+
 const sourcePdfDraftRouter = express.Router();
 
 // POST /jobs/source-pdf-draft?book_id=…&name=Datei.pdf   body: raw PDF bytes
@@ -228,16 +234,19 @@ sourcePdfDraftRouter.post('/source-pdf-draft', rawPdfBody(), async (req, res) =>
   if (!up.ok) return res.status(up.status).json({ error_code: up.error_code });
   const { doc } = up;
 
-  // Dedup ueber den Inhalts-Hash: dasselbe PDF zweimal gewaehlt → derselbe
-  // Lauf. Ein anderes PDF darf parallel laufen, sein Ergebnis ist ein anderes.
-  const existing = findActiveJobId('source-pdf-draft', doc.hash, userEmail);
+  // Dedup ueber Buch + Inhalts-Hash: dasselbe PDF zweimal gewaehlt → derselbe
+  // Lauf. Ein anderes PDF darf parallel laufen, sein Ergebnis ist ein anderes —
+  // und dasselbe PDF in einem anderen Buch auch: `existing_linked` gilt fuer
+  // das Buch des Laufs, ein geteilter Lauf meldete in Buch B „schon zugeordnet".
+  const dedupId = pdfDraftDedupId(bookId, doc.hash);
+  const existing = findActiveJobId('source-pdf-draft', dedupId, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
 
-  const jobId = createJob('source-pdf-draft', bookId, userEmail, 'job.label.sourcePdfDraft', null, doc.hash);
+  const jobId = createJob('source-pdf-draft', bookId, userEmail, 'job.label.sourcePdfDraft', null, dedupId);
   enqueueJob(jobId, () => runSourcePdfDraftJob(jobId, bookId, userEmail, {
     text: doc.text, buffer: doc.buffer, name: doc.name,
   }));
   res.json({ jobId });
 });
 
-module.exports = { sourcePdfDraftRouter, runSourcePdfDraftJob, findExisting };
+module.exports = { sourcePdfDraftRouter, runSourcePdfDraftJob, findExisting, pdfDraftDedupId };

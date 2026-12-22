@@ -72,13 +72,18 @@ function validateFigurePatch(body) {
 const _txt = (x) => (x == null || x === '' ? null : String(x));
 
 /** Schreibt die validierten `fields` auf die Figur (fig_id, Buch, User).
- *  Rueckgabe: null (nicht gefunden) oder `{ id, changed: [feld], nameChanged }`. */
-function patchFigure(bookId, userEmail, figId, fields) {
+ *  `expectId` (optional, figures.id): Vorbedingung «noch dieselbe Figur» — die
+ *  fig_id vergibt jede Komplettanalyse neu; zeigt sie jetzt auf eine andere Zeile,
+ *  wird nichts geschrieben (routes/figure-expect.js).
+ *  Rueckgabe: null (nicht gefunden), `{ conflict: true }` (andere Zeile) oder
+ *  `{ id, changed: [feld], nameChanged }`. */
+function patchFigure(bookId, userEmail, figId, fields, { expectId = null } = {}) {
   return db.transaction(() => {
     const prev = db.prepare(
       'SELECT * FROM figures WHERE fig_id = ? AND book_id = ? AND user_email IS ?'
     ).get(figId, bookId, userEmail || null);
     if (!prev) return null;
+    if (expectId != null && prev.id !== expectId) return { conflict: true };
     const changed = Object.keys(fields).filter(k => _txt(prev[k]) !== _txt(fields[k]));
     if (!changed.length) return { id: prev.id, changed, nameChanged: false };
     const sets = changed.map(k => `${k} = @${k}`);

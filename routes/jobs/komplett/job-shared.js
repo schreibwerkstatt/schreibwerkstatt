@@ -338,12 +338,12 @@ function buildAnachronismusData(bookIdInt, email) {
   };
 
   const songRows = db.prepare(`
-    SELECT s.id, s.titel, s.interpret, sc.chapter_id
+    SELECT s.id, s.titel, s.interpret, s.art, sc.chapter_id
       FROM songs s LEFT JOIN song_chapters sc ON sc.song_id = s.id
      WHERE s.book_id = ? AND s.user_email IS ? ORDER BY s.sort_order
   `).all(bookIdInt, email);
-  const songs = groupByEntity(songRows, s => ({ titel: s.titel, interpret: s.interpret || '' }))
-    .map(s => ({ titel: s.titel, interpret: s.interpret, jahr: jahrFor(s.chapterIds) }));
+  const songs = groupByEntity(songRows, s => ({ titel: s.titel, interpret: s.interpret || '', art: s.art || null }))
+    .map(s => ({ titel: s.titel, interpret: s.interpret, art: s.art, jahr: jahrFor(s.chapterIds) }));
 
   const factRows = db.prepare(`
     SELECT wf.id, wf.kategorie, wf.subjekt, wf.fakt, wfc.chapter_id

@@ -104,8 +104,9 @@ export const figurenRelCheckMethods = {
     try {
       await sendJson(`/figures/${encodeURIComponent(bookId)}/relations/${encodeURIComponent(relId)}`, method, body);
       if (!isSelectedBook(bookId)) return;
+      // Die geänderte Kante ändert den Katalog — der Katalog-Watcher der Karte
+      // lädt die Beziehungsprüfung dann neu (ein Ladeweg).
       await window.__app.loadFiguren(bookId);
-      this.loadFigurenRelCheck();
     } catch (e) {
       console.error('[figuren] Beziehung ändern:', e);
       window.__app.appAlert?.({ message: e?.body || e?.status === 0 ? tFetchError(e) : window.__app.t('figuren.relcheck.editError') });

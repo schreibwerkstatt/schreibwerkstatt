@@ -41,6 +41,7 @@ export function registerEditorNotebookCard() {
       this._setupNotebookRestore();
       this._setupNotebookDiagrams();
       this._setupNotebookCaptionNumbers();
+      this._setupNotebookTodoLabels();
       this._setupNotebookPageHeight();
       this._setupNotebookTipReset();
       // Schreibsprint endet: ungespeicherten Text jetzt speichern statt im

@@ -23,14 +23,14 @@
 
 import { labelsFor } from './format/labels.js';
 import { runsToText, runsToHtml, pageLabel } from './format/runs.js';
-import { shortNames } from './format/persons.js';
+import { shortNames, headEtAl } from './format/persons.js';
 import { STYLE_BUILDERS } from './format/styles.js';
 import { parseIssuedDate } from './issued-date.js';
 
 export { LANGS, labelsFor } from './format/labels.js';
 export { runsToText, runsToHtml } from './format/runs.js';
 export { sortEntries, assignNumbers, assignYearSuffixes, sortKeyOf } from './format/sort.js';
-export { noteForm, noteRuns, locatorRuns } from './format/notes.js';
+export { noteForm, noteRuns, locatorRuns, shortNameAmbiguous } from './format/notes.js';
 
 /** Unterstuetzte Zitierstile. Deckungsgleich mit VALID_CITATION_STYLES in
  *  db/schema.js und dem CHECK-freien Enum in book_settings.citation_style —
@@ -129,7 +129,7 @@ export function formatShort(src, { style = DEFAULT_STYLE, lang = 'de', loc = '',
   }
 
   const persons = (Array.isArray(src.authors) && src.authors.length) ? src.authors : src.editors;
-  const names = shortNames(persons, st === 'numeric' ? DEFAULT_STYLE : st, labels);
+  const names = shortNames(persons, st === 'numeric' ? DEFAULT_STYLE : st, labels, { etAl: headEtAl(src) });
   const year = src.year ? String(src.year).trim() : labels.noYear;
   // Ohne Urheber traegt der Kurztitel den Beleg (APA/Chicago: title-first).
   const head = names || String(src.title || '').trim() || labels.noTitle;

@@ -9,6 +9,7 @@
 
 import { fetchJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
+import { notifySourcesChanged } from './source-cache.js';
 
 // Deckel wie der Server (routes/sources.js#IMPORT_MAX_CHARS): vorab prüfen,
 // statt 4 MB hochzuladen und dann abgewiesen zu werden.
@@ -103,6 +104,7 @@ export const sourcesImportMethods = {
         body: JSON.stringify({ book_id: bookId, format: this.srcImportFormat, text: this.srcImportText }),
       });
       this.srcImportResult = res;
+      notifySourcesChanged(bookId);
       await this.loadSources();
       this.loadSourceTags();
     } catch (e) {

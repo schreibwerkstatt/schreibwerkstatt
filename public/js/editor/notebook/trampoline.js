@@ -62,6 +62,9 @@ export const notebookTrampoline = {
   // Half-public — von Templates/anderen Modulen (synonyme, find, focus, toolbar,
   // app-view, book-editor-card) erwartet.
   _onEditPaste(e) { card()?._onEditPaste(e); },
+  _onEditDragStart() { card()?._onEditDragStart(); },
+  _onEditDragEnd() { card()?._onEditDragEnd(); },
+  _onEditDrop(e) { card()?._onEditDrop(e); },
   _onEditCopy(e) { card()?._onEditCopy(e); },
   _onEditCut(e) { card()?._onEditCut(e); },
   _onEditInput(e) { card()?._onEditInput(e); },

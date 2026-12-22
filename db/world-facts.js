@@ -8,7 +8,7 @@ const { db } = require('./connection');
 // Migrationen muessen vor dem Anlegen gelaufen sein.
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-const { toRefString: _toRefString, chapterNameMap } = require('./write-helpers');
+const { toRefString: _toRefString, chapterNameMap, chapterIdByName, normPageRef } = require('./write-helpers');
 
 // Whitelist für Welt-Fakten-Kategorien (harte Gruppierung analog EVENT_SUBTYP_WL).
 // KI liefert die Kategorie im Komplettanalyse-Output; unbekannte/leere Werte
@@ -44,8 +44,9 @@ function _emailCond(userEmail) {
 //   Karte, Buch-Chat-Block und Faktencheck mehrere Plätze.
 // - **Kapitel-Link:** primär über den Kapitelnamen (chNameToId). Liefert das (z.B. im
 //   Single-Pass mit kapitel='Gesamtbuch') kein Kapitel, greift der Fallback über den
-//   Abschnittsnamen des Fakts (f.seite → pages.page_name → chapter_id) — nur bei
-//   EINDEUTIGER Auflösung innerhalb der analysierten Kapitel, sonst bleibt der Fakt
+//   Abschnittsnamen des Fakts (f.seite → pages.page_name → chapter_id, beide in der
+//   Normalform von write-helpers.js#normPageRef) — nur bei EINDEUTIGER Auflösung
+//   innerhalb der analysierten Kapitel, sonst bleibt der Fakt
 //   book-level ohne Brücke (kein Sentinel).
 // - **Teil-Ersatz (`keepChapterIds`):** Kapitel, deren Extraktion in diesem Lauf
 //   ausfiel, behalten ihre bisherigen Fakten. Ein abgeschnittener Chunk hiesse sonst:
@@ -75,7 +76,8 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
   for (const r of db.prepare('SELECT page_name, chapter_id FROM pages WHERE book_id = ?').all(bookId)) {
     if (r.chapter_id == null || !r.page_name) continue;
     if (analysed.size && !analysed.has(r.chapter_id)) continue;
-    const name = r.page_name.trim();
+    const name = normPageRef(r.page_name);
+    if (!name) continue;
     if (pageNameToChapter.has(name)) {
       if (pageNameToChapter.get(name) !== r.chapter_id) ambigPageName.add(name);
     } else {
@@ -95,7 +97,8 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
     const key = factKey(subjekt, fakt);
     const seite = (_toRefString(f?.seite) || '').trim() || null;
     let factChap = chapId;
-    if (factChap == null && seite && !ambigPageName.has(seite)) factChap = pageNameToChapter.get(seite) ?? null;
+    const seiteKey = seite ? normPageRef(seite) : '';
+    if (factChap == null && seiteKey && !ambigPageName.has(seiteKey)) factChap = pageNameToChapter.get(seiteKey) ?? null;
     let e = byKey.get(key);
     if (!e) {
       e = { kategorie: normFaktKategorie(f?.kategorie), subjekt, fakt, seite, chapters: new Set() };
@@ -119,8 +122,7 @@ function saveFaktenToDb(bookId, chapterFakten, userEmail, chNameToId = null, { k
       }
     }
     for (const cf of (chapterFakten || [])) {
-      const chName = _toRefString(cf?.kapitel);
-      const chapId = chName ? (chNameToId?.[chName] ?? null) : null;
+      const chapId = chapterIdByName(chNameToId, cf?.kapitel);
       if (keep && chapId != null && keep.has(chapId)) continue;
       for (const f of (cf?.fakten || [])) add(f, chapId);
     }

@@ -2,7 +2,7 @@
 // Korrekturen des Autors an einzelnen Figuren-Beziehungen: löschen und umhängen
 // (Routen in routes/figures.js, Knöpfe an gemeldeten Kanten der Figuren-Karte).
 //
-// Verworfene KI-Kanten bekommen eine Löschmarke (`figure_relation_suppressions`,
+// Gelöschte Kanten (KI oder manuell) und umgehängte KI-Kanten bekommen eine Löschmarke (`figure_relation_suppressions`,
 // Migration 0358), damit der nächste Analyselauf sie nicht wieder anlegt; eine
 // umgehängte Kante wird `origin = 'manual'` und sperrt damit ihr neues Paar für
 // KI-Kanten (db/figures/save.js#_writeRelations).
@@ -38,13 +38,15 @@ function _relRow(bookId, em, relId) {
   ).get(relId, bookId, em ?? null) || null;
 }
 
-/** Löscht eine Beziehung; eine KI-Kante bekommt dabei ihre Löschmarke.
+/** Löscht eine Beziehung und setzt ihre Löschmarke — auch für eine 'manual'-Kante
+ *  (umgehängt oder vom Autor gesetzt): wer sie löscht, verwirft die Aussage, und der
+ *  nächste Lauf soll sie nicht als KI-Kante zurückbringen.
  *  false = keine solche Kante in diesem Buch/Scope. */
 function deleteFigureRelation(bookId, em, relId) {
   return db.transaction(() => {
     const r = _relRow(bookId, em, relId);
     if (!r) return false;
-    if (r.origin === 'ki') suppressRelation(bookId, em, r.from_fig_id, r.to_fig_id, r.typ);
+    suppressRelation(bookId, em, r.from_fig_id, r.to_fig_id, r.typ);
     db.prepare('DELETE FROM figure_relations WHERE id = ?').run(r.id);
     return true;
   })();

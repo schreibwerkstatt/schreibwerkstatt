@@ -76,6 +76,20 @@ test('PUT-Round-Trip behält erste_erwaehnung_page_id und Beleg-IDs', async () =
   assert.equal(anna.beziehungen[0].belege[0].chapter_id, CH);
 });
 
+test('PUT ohne figuren-Liste oder mit leerer Liste → 400, Katalog bleibt', async () => {
+  const vorher = (await call('GET', `/figures/${BOOK}`)).body.figuren.length;
+  assert.ok(vorher > 0);
+  const ohne = await call('PUT', `/figures/${BOOK}`, {});
+  assert.equal(ohne.status, 400);
+  assert.equal(ohne.body.error_code, 'INVALID_VALUE');
+  const leer = await call('PUT', `/figures/${BOOK}`, { figuren: [] });
+  assert.equal(leer.status, 400);
+  assert.equal(leer.body.reason, 'empty');
+  assert.equal((await call('GET', `/figures/${BOOK}`)).body.figuren.length, vorher);
+  // `allow_empty: true` ohne Array bleibt 400 — der Schalter ersetzt die Liste nicht.
+  assert.equal((await call('PUT', `/figures/${BOOK}`, { allow_empty: true })).status, 400);
+});
+
 test('PATCH pflegt eine Figur und markiert sie als vom Autor gepflegt', async () => {
   const r = await call('PATCH', `/figures/${BOOK}/fig_2`, { fields: { beruf: 'Schmied', kurzname: 'Paul' } });
   assert.equal(r.status, 200);

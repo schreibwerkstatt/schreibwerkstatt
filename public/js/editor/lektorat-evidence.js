@@ -36,7 +36,7 @@ import { savePage } from './shared/page-api.js';
 import { buildCiteHtml } from '../sources/cite-html.js';
 import { formatShort } from '../sources/format.js';
 import { sourceLine } from '../sources/search.js';
-import { EVT } from '../events.js';
+import { notifySourcesChanged } from '../sources/source-cache.js';
 import { tFetchError } from '../i18n.js';
 
 // Befundtypen, fuer die ein Kurzbeleg die richtige Reparatur ist. Ein Typ-Key ist
@@ -181,7 +181,7 @@ export const lektoratEvidenceMethods = {
         await sendJson(`/sources/${hit.source_id}/link`, 'POST', { book_id: bookId });
         // Der Beleg-Picker haelt die Quellenliste des Buchs modulweit gecacht —
         // ohne dieses Event kennt er die neu zugeordnete Quelle nicht.
-        window.dispatchEvent(new CustomEvent(EVT.SOURCES_CHANGED, { detail: { bookId } }));
+        notifySourcesChanged(bookId);
       }
 
       const page = await contentRepo.loadPage(pageId, { fresh: true });

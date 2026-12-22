@@ -39,6 +39,7 @@ Wirkung:
 - Liste: Unterorte eingerückt direkt unter ihrem Elternort, sofern der im Filter steht (`orte-card.js#_nestByParent`, Tiefe gedeckelt auf 3). Die Suche trifft auch über die Elternkette («Olten» findet die Zimmer im Hotel in Olten).
 - Plot-Werkstatt (Zeit-Messung): `locationParentMap(bookId, userEmail)` — pro Analyse, weil die `loc_id` nur je Analyse eindeutig ist.
 - Geo-Karte: ein unverorteter Unterort sitzt mit gestricheltem Pin beim nächsten verorteten Vorfahren (`orte-map.js#inheritedLatLng`); Ziehen setzt eigene Koordinaten.
+- Geo-Karte, Vorschläge: unter der Karte schlägt [orte-parent-suggest.js](../public/js/book/orte-parent-suggest.js) Elternorte aus Name und Verortung vor; Übernehmen setzt `parent` über die Pflege-Route (= Hand-Entscheidung, `manual_fields` «parent»). Regeln: [geocode.md](geocode.md) («Elternort-Vorschläge»).
 - Verortung: der Geocode-Job gibt der KI die Elternkette mit («liegt in: Hotel Krone › Olten»), siehe [geocode.md](geocode.md).
 - Merge: Unterorte der Quelle wandern ans Ziel ([db/entity-merge.js](../db/entity-merge.js)).
 

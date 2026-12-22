@@ -131,6 +131,22 @@ test('GET /lexicon: Besitzer sieht Vergleiche, Lektor nicht', async () => {
   assert.equal(lektor.json.stats.tokens, owner.json.stats.tokens, 'die Kennzahlen DIESES Buchs sieht er');
 });
 
+test('GET /lexicon: outdated nach Änderung einer Eingabe, frisch nach dem Scan; canScan ab Lektor', async () => {
+  await runScan(BOOK);
+  const fresh = await get(BOOK, OWNER);
+  assert.equal(fresh.json.outdated, false);
+  assert.equal(fresh.json.canScan, true);
+  assert.equal((await get(BOOK, LEKTOR)).json.canScan, true, 'Scan-Route verlangt lektor');
+
+  db.prepare(`INSERT INTO figures (book_id, fig_id, name, updated_at, user_email)
+              VALUES (?, 'fig_outd', 'Nora Vogt', '2026-01-01T00:00:00Z', ?)`).run(BOOK, OWNER);
+  assert.equal((await get(BOOK, OWNER)).json.outdated, true, 'dieselbe Signatur wie der Delta-Skip');
+  await runScan(BOOK);
+  assert.equal((await get(BOOK, OWNER)).json.outdated, false);
+  // Die Übersichts-Kachel rechnet das nicht (lädt bei jedem Buchwechsel).
+  assert.equal((await srv.api('GET', `/lexicon/${BOOK}?summary=1`, null, { as: OWNER })).json.outdated, undefined);
+});
+
 test('GET /lexicon: ohne Zugriff 403, ohne Login 401, ungültige ID 400', async () => {
   assert.equal((await get(BOOK, 'fremd@test.dev')).status, 403);
   assert.equal((await srv.api('GET', `/lexicon/${BOOK}`)).status, 401);

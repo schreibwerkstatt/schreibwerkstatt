@@ -318,7 +318,8 @@ test('Entwurf traegt alle Spalten von sources und nur CSL-Personenformen', () =>
   const expected = [
     'csl_type', 'citekey', 'authors', 'editors', 'title', 'container_title',
     'publisher', 'place', 'year', 'issued_date', 'edition', 'volume', 'issue', 'pages',
-    'doi', 'isbn', 'issn', 'url', 'accessed_at', 'note',
+    'doi', 'isbn', 'issn', 'url', 'accessed_at', 'note', 'tags',
+    'authors_et_al', 'editors_et_al',
   ].sort();
   for (const entry of [...parseBibtex(BIBTEX), ...parseRis(RIS)]) {
     assert.deepEqual(Object.keys(entry).sort(), expected);
@@ -367,4 +368,64 @@ test('BibTeX: `"` innerhalb von Klammern ist ein Zeichen, kein Zitat — keine v
 test('decodeLatex: babel-Kurzform nur nach einem Buchstaben', () => {
   assert.equal(decodeLatex('Gr"o"se Stra"se'), 'Größe Straße');
   assert.equal(decodeLatex('He said "Over the top"'), 'He said "Over the top"');
+});
+
+// ── Datum, Container, Schlagworte, «and others», dotless i ──────────────────
+
+test('RIS: Y2 im ISO-Format behaelt das volle Abrufdatum, auch als Zeitstempel', () => {
+  const [a, b, c] = parseRis([
+    'TY  - ELEC', 'TI  - A', 'Y2  - 2024-03-12', 'ER  - ',
+    'TY  - ELEC', 'TI  - B', 'Y2  - 2024-03-12T10:15:00Z', 'ER  - ',
+    'TY  - ELEC', 'TI  - C', 'Y2  - 2024/3/2/', 'ER  - ',
+  ].join('\n'));
+  assert.equal(a.accessed_at, '2024-03-12');
+  assert.equal(b.accessed_at, '2024-03-12');
+  assert.equal(c.accessed_at, '2024-03-02');
+});
+
+test('RIS: T2 ist bei Website und Sonstigem das uebergeordnete Werk', () => {
+  const [w, o, b] = parseRis([
+    'TY  - ELEC', 'TI  - Seite', 'T2  - Blog X', 'ER  - ',
+    'TY  - GEN', 'TI  - Ding', 'T2  - Sammlung Y', 'ER  - ',
+    'TY  - BOOK', 'TI  - Buch', 'T2  - Reihe Z', 'ER  - ',
+  ].join('\n'));
+  assert.equal(w.container_title, 'Blog X');
+  assert.equal(o.container_title, 'Sammlung Y');
+  // Beim Buch ist T2 die Reihe — kein uebergeordnetes Werk.
+  assert.equal(b.container_title, null);
+});
+
+test('Schlagworte: RIS KW und BibTeX keywords werden zu tags', () => {
+  const [r] = parseRis('TY  - BOOK\nTI  - T\nKW  - Agil\nKW  - Führung\nER  - ');
+  assert.deepEqual(r.tags, ['Agil', 'Führung']);
+  const [b] = parseBibtex('@book{k, title={T}, keywords={Agil, F{\\"u}hrung; Scrum}}');
+  assert.deepEqual(b.tags, ['Agil', 'Führung', 'Scrum']);
+  assert.deepEqual(parseBibtex('@book{k, title={T}}')[0].tags, []);
+});
+
+test('BibTeX: «and others» geht nicht still verloren — Flag am Entwurf', () => {
+  const [e] = parseBibtex('@book{k, title={T}, author={Meier, Anna and others}, editor={Wolff, Kurt}}');
+  assert.deepEqual(e.authors, [{ family: 'Meier', given: 'Anna' }]);
+  assert.equal(e.authors_et_al, true);
+  assert.equal(e.editors_et_al, false);
+  const [r] = parseRis('TY  - BOOK\nTI  - T\nAU  - Meier, Anna\nAU  - et al.\nER  - ');
+  assert.equal(r.authors_et_al, true);
+});
+
+test('decodeLatex: Akzent auf punktlosem i/j', () => {
+  assert.equal(decodeLatex("Mar{\\'\\i}a"), 'María');
+  assert.equal(decodeLatex("Mar\\'{\\i}a"), 'María');
+  assert.equal(decodeLatex('Ha\\"{\\i}ti'), 'Haïti');
+  // Das freistehende \i bleibt das punktlose i.
+  assert.equal(decodeLatex('{\\i}'), 'ı');
+});
+
+test('decodeLatex: escapte Sonderzeichen ueberleben, auch Klammern, Tilde, Zirkumflex, Backslash', () => {
+  assert.equal(decodeLatex('A \\& B 50\\% \\$5 \\#1 a\\_b \\{x\\}'), 'A & B 50% $5 #1 a_b {x}');
+  assert.equal(decodeLatex('a\\textasciitilde{}b\\textasciicircum{}c\\textbackslash{}d'), 'a~b^c\\d');
+});
+
+test('RIS: Koerperschaft mit Komma in Klammern bleibt literal', () => {
+  const [r] = parseRis('TY  - RPRT\nTI  - T\nAU  - {University of California, Berkeley}\nER  - ');
+  assert.deepEqual(r.authors, [{ literal: 'University of California, Berkeley' }]);
 });

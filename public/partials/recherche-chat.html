@@ -68,8 +68,10 @@
           <template x-if="msg.role === 'assistant' && researchProposals(msg).length">
             <div class="chat-vorschlaege chat-vorschlaege--wide research-chat-proposals">
               <div class="chat-vorschlaege-actions" x-show="researchSavableProposals(msg).length > 1">
-                <button type="button" class="chat-vorschlag-btn" @click="saveAllResearchProposals(msg)"
-                        x-text="$app.tn('recherche.chat.proposalSaveAll', researchSavableProposals(msg).length)"></button>
+                <button type="button" class="chat-vorschlag-btn" @click="saveAllResearchProposals(msg)" :disabled="_proposalSavingAll">
+                  <span x-show="_proposalSavingAll" class="spinner"></span>
+                  <span x-text="$app.tn('recherche.chat.proposalSaveAll', researchSavableProposals(msg).length)"></span>
+                </button>
               </div>
               <template x-for="(prop, pi) in researchProposals(msg)" :key="pi">
                 <div class="chat-vorschlag chat-vorschlag--stacked research-chat-proposal" :class="{ 'chat-vorschlag--applied': isProposalSaved(msg, pi) }">
@@ -120,6 +122,8 @@
                              :placeholder="$app.t('recherche.chat.proposalTagsPlaceholder')" :aria-label="$app.t('recherche.chat.proposalTagsPlaceholder')">
                     </div>
                   </template>
+
+                  <div x-show="prop._error" class="chat-vorschlag-error" x-text="prop._error"></div>
 
                   <div class="chat-vorschlag-diff" x-show="!proposalEdit(msg, pi)">
                     <div class="chat-vorschlag-title" x-show="prop.title" x-text="prop.title"></div>

@@ -11,6 +11,7 @@ const ai = require('../../lib/ai');
 const { getPromptsForProvider } = require('../../lib/prompts-loader');
 const { recordChatLedgerEntry } = require('../../db/cost-ledger');
 const { tierModel } = require('./shared/model-tier');
+const { runWithContext, getContext } = require('../../lib/log-context');
 
 const MAX_TITLE_LEN = 80;
 // Hartes Zeitlimit des Titel-Calls: ein Einzeiler aus ~4000 Zeichen. Er läuft
@@ -24,6 +25,12 @@ const TITLE_TIMEOUT_MS = 60_000;
 // denken ebenso. Bei längeren Gesprächen denkt das Modell vor dem Einzeiler und
 // läuft sonst ins Limit, bevor der Titel kommt (truncated → kein Titel).
 const TITLE_MAX_TOKENS = 1024;
+// Lokale Provider haben keine eigene Titel-Stufe (Per-Call-Modell nur Claude) und
+// erben die Stufe des Chats — samt Thinking. Für sechs Wörter ist das reine Wartezeit:
+// gemessen qwen3.8-27b 200–570 Denk-Tokens / 4–10 s (Ausreisser über TITLE_TIMEOUT_MS)
+// gegen 15 Tokens / 0,8 s ohne. Darum denkt der Titel lokal nie; Modell bleibt gleich
+// (ein anderes Modell erzwänge auf einem seriellen Backend einen Modellwechsel).
+const LOCAL_PROVIDERS = new Set(['openai-compat', 'ollama']);
 
 /**
  * @param {object}  args
@@ -67,7 +74,8 @@ async function generateSessionTitle({ session, userMessage, assistantAnswer, pro
     // (lib/ai/job-tiers.js).
     const titleModel = tierModel('chat-title', provider);
     const tier = provider === 'claude' && titleModel ? titleModel : undefined;
-    const res = await ai.callAI(convo, systemPrompt, null, TITLE_MAX_TOKENS, callSignal, provider, SCHEMA_CHAT_TITLE, tier);
+    const res = await _withoutLocalThinking(provider, () =>
+      ai.callAI(convo, systemPrompt, null, TITLE_MAX_TOKENS, callSignal, provider, SCHEMA_CHAT_TITLE, tier));
     _recordTitleCost(session, provider, res);
     const { text, truncated } = res;
     if (truncated) throw new Error('Titel-Antwort truncated');
@@ -84,6 +92,16 @@ async function generateSessionTitle({ session, userMessage, assistantAnswer, pro
     logger?.warn?.(`Session-Titel-Generierung fehlgeschlagen: ${e.message}`);
     return null;
   }
+}
+
+// Titel-Call lokaler Provider in einem eigenen ALS-Kontext mit `think: false` im
+// Job-Bag (lib/ai/config.js#jobOverride). Kopie statt bindJobOverride: der Bag des
+// Chat-Jobs bleibt für dessen übrige Calls unverändert.
+function _withoutLocalThinking(provider, fn) {
+  if (!LOCAL_PROVIDERS.has(provider)) return fn();
+  const ctx = getContext();
+  const bag = ctx.aiJob && ctx.aiJob.provider === provider ? ctx.aiJob : { provider };
+  return runWithContext({ ...ctx, aiJob: { ...bag, think: false } }, fn);
 }
 
 // Erste User-Frage der Session und ihre Antwort (die nächste Assistant-Nachricht

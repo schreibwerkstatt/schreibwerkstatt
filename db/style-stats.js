@@ -23,43 +23,57 @@ const { db } = require('./connection');
 // sobald im Buchorganizer umsortiert wurde — der Rhythmus beschriebe dann eine
 // Satzfolge, die so nicht im Buch steht. Wie die Fehler-Heatmap
 // (lib/fehler-heatmap.js): Kapitel ohne position hinten nach ID, Seiten ohne
-// Kapitel ganz am Ende.
+// Kapitel ganz am Ende. `c.chapter_id` statt `p.chapter_id`: zeigt ein Abschnitt
+// auf ein Kapitel, das es nicht (mehr) gibt, faellt er unter „ohne Kapitel" statt
+// eine namenlose Zeile zu bilden (wie db/lektorat-heatmap.js).
+// `page_updated_at` + `metrics_src`: veraltet ist ein Abschnitt, dessen Stil-Werte
+// einen anderen Stand gemessen haben (lib/page-style-index.js).
 const _stmtRows = db.prepare(`
-  SELECT ps.page_id, p.chapter_id, c.chapter_name,
+  SELECT ps.page_id, c.chapter_id, c.chapter_name,
          ps.words, ps.chars, ps.dialog_chars,
          ps.filler_count, ps.passive_count, ps.adverb_count,
          ps.avg_sentence_len, ps.sentence_len_p90, ps.repetition_data,
-         ps.lix, ps.flesch_de, ps.metrics_version, ps.cached_at,
+         ps.lix, ps.flesch_de, ps.metrics_version, ps.metrics_at, ps.metrics_src,
+         COALESCE(p.local_updated_at, p.updated_at) AS page_updated_at,
          ps.sentence_lens, ps.opener_counts, ps.pronoun_counts
   FROM page_stats ps
   JOIN pages p ON p.page_id = ps.page_id
   LEFT JOIN chapters c ON c.chapter_id = p.chapter_id AND c.book_id = p.book_id
   WHERE ps.book_id = ?
-  ORDER BY (p.chapter_id IS NULL), (c.position IS NULL), c.position, p.chapter_id,
+  ORDER BY (c.chapter_id IS NULL), (c.position IS NULL), c.position, c.chapter_id,
            p.position, p.page_id
 `);
 
-// Drilldown eines Kapitels: nur die Spalten, die das Detail-Panel braucht.
-const _stmtSamplesChapter = db.prepare(`
+// Drilldown einer Zeile: nur die Spalten, die das Detail-Panel braucht. Eine
+// Zeile ist ein Kapitel samt Unterkapiteln (lib/chapter-rollup.js), darum eine
+// Liste von Kapitel-IDs.
+const _stmtSamplesChapters = db.prepare(`
   SELECT ps.page_id, p.page_name,
          ps.filler_count, ps.passive_count, ps.adverb_count,
          ps.repetition_data, ps.style_samples
   FROM page_stats ps
   JOIN pages p ON p.page_id = ps.page_id
-  WHERE ps.book_id = ? AND p.chapter_id = ?
+  WHERE ps.book_id = ? AND p.chapter_id IN (SELECT value FROM json_each(?))
   ORDER BY p.position, p.page_id
 `);
 
-// Gegenstueck fuer Seiten ohne Kapitel. Eigenes Statement statt eines
-// `IS ?`-Tricks, damit der Index auf p.chapter_id in beiden Faellen greift.
+// Gegenstueck fuer Seiten ohne (existierendes) Kapitel — dieselbe Zuordnung wie
+// die Zeile „ohne Kapitel" in _stmtRows.
 const _stmtSamplesUncat = db.prepare(`
   SELECT ps.page_id, p.page_name,
          ps.filler_count, ps.passive_count, ps.adverb_count,
          ps.repetition_data, ps.style_samples
   FROM page_stats ps
   JOIN pages p ON p.page_id = ps.page_id
-  WHERE ps.book_id = ? AND p.chapter_id IS NULL
+  LEFT JOIN chapters c ON c.chapter_id = p.chapter_id AND c.book_id = p.book_id
+  WHERE ps.book_id = ? AND c.chapter_id IS NULL
   ORDER BY p.position, p.page_id
+`);
+
+// Gliederung des Buchs fuer die Baum-Zeilen (lib/chapter-rollup.js).
+const _stmtChapters = db.prepare(`
+  SELECT chapter_id, chapter_name, parent_chapter_id, position
+  FROM chapters WHERE book_id = ?
 `);
 
 /** Alle Stil-Zeilen eines Buchs — ohne Beispielsaetze. */
@@ -67,11 +81,17 @@ function loadStyleRows(bookId) {
   return _stmtRows.all(bookId);
 }
 
-/** Beispielsaetze der Seiten EINES Kapitels. `chapterId === null` = ohne Kapitel. */
-function loadStyleSamples(bookId, chapterId) {
-  return chapterId == null
-    ? _stmtSamplesUncat.all(bookId)
-    : _stmtSamplesChapter.all(bookId, chapterId);
+/** Beispielsaetze der Seiten einer Kapitelmenge (Kapitel samt Unterkapiteln;
+ *  eine einzelne ID meint nur dieses Kapitel). `null` = ohne Kapitel. */
+function loadStyleSamples(bookId, chapterIds) {
+  if (chapterIds == null) return _stmtSamplesUncat.all(bookId);
+  const ids = (Array.isArray(chapterIds) ? chapterIds : [chapterIds]).map(Number);
+  return _stmtSamplesChapters.all(bookId, JSON.stringify(ids));
+}
+
+/** Alle Kapitel des Buchs mit Elternkapitel und Position. */
+function loadChapterList(bookId) {
+  return _stmtChapters.all(bookId);
 }
 
 /** Kapitelname fuer die Ueberschrift des Detail-Panels (null = ohne Kapitel). */
@@ -82,4 +102,4 @@ function chapterNameOf(bookId, chapterId) {
   return row?.chapter_name || null;
 }
 
-module.exports = { loadStyleRows, loadStyleSamples, chapterNameOf };
+module.exports = { loadStyleRows, loadStyleSamples, loadChapterList, chapterNameOf };

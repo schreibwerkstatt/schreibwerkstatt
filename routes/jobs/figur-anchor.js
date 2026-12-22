@@ -202,7 +202,11 @@ async function runFigurAnchorJob(jobId, bookId, userEmail) {
 
 // Nacht-Cron: hält den Ist-Index aller Bücher/User frisch (nach dem embed-
 // Reindex, wie motif-scan und beat-anchor). Ein Anchor pro (Buch, User) mit
-// Drafts; Dedup gegen laufende Jobs.
+// Drafts; Dedup gegen laufende Jobs. Unverändert seit dem letzten erfolgreichen
+// Lauf (kein Draft gespeichert, kein Abschnitts-/Szenen-Chunk neu indiziert —
+// db/draft-figure-occurrences.js#figurAnchorUpToDate) → kein Lauf: derselbe Scan
+// käme zum selben Ergebnis, und bei wenigen Drafts liefe sonst Nacht für Nacht
+// dieselbe Arbeit.
 //
 // Dieselbe Mindestrolle wie der Knopf (`editor`, POST unten): Drafts darf auch
 // ein Viewer anlegen, und ein entzogener Zugang laesst seine Drafts stehen. Ohne
@@ -216,18 +220,24 @@ async function anchorAllDraftFigures() {
     return { enqueued: 0, skipped: 0 };
   }
   const scopes = db.prepare('SELECT DISTINCT book_id, user_email FROM draft_figures').all();
-  let enqueued = 0, skipped = 0;
+  const model = embed.getConfig().model;
+  let enqueued = 0, skipped = 0, unchanged = 0;
   for (const { book_id, user_email } of scopes) {
     if (!hasBookRole(book_id, user_email, 'editor')) { skipped++; continue; }
     // Ohne fertigen Index würde der Lauf nur mit anchorNoIndex scheitern.
     if (!retrieval.indexReady(book_id)) { skipped++; continue; }
     if (findActiveJobId('figur-anchor', book_id, user_email)) { skipped++; continue; }
+    if (occDb.figurAnchorUpToDate(book_id, user_email, model)) {
+      logger.info(`Figur-Anchor (Cron): book=${book_id} user=${user_email} uebersprungen (seit dem letzten Lauf weder Draft noch Index geaendert).`);
+      unchanged++;
+      continue;
+    }
     const jobId = createJob('figur-anchor', book_id, user_email, 'job.label.figurAnchor', null, book_id);
     enqueueJob(jobId, () => runFigurAnchorJob(jobId, book_id, user_email));
     enqueued++;
   }
-  logger.info(`Figur-Anchor (Cron): ${enqueued} Scope(s) eingereiht, ${skipped} uebersprungen (laeuft bereits, kein Index oder keine Editor-Rolle).`);
-  return { enqueued, skipped };
+  logger.info(`Figur-Anchor (Cron): ${enqueued} Scope(s) eingereiht, ${unchanged} unveraendert, ${skipped} uebersprungen (laeuft bereits, kein Index oder keine Editor-Rolle).`);
+  return { enqueued, skipped, unchanged };
 }
 
 figurAnchorRouter.post('/figur-anchor', jsonBody, (req, res) => startBookJob(req, res, {

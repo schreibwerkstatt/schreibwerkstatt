@@ -10,8 +10,12 @@
 // darin die Min/Max-Skala ueber alle Kapitel steckt, wird daraus O(Kapitel^2).
 // Das Template liest darum ausschliesslich fertige Eigenschaften.
 
-import { escHtml, fetchJson, formatNumber, heatmapCellVars, HEATMAP_MIN_WORDS, localeTag, minMaxBy, tzOpts } from '../utils.js';
+import { escHtml, fetchJson, formatNumber, heatmapCellVars, HEATMAP_MIN_WORDS, localeTag, tzOpts } from '../utils.js';
 import { isSelectedBook, loadToken } from '../cards/book-guard.js';
+import {
+  HEATMAP_UNCAT, heatmapChapterLabel, heatmapJumpToChapter, heatmapJumpToPage,
+  rangesByDepth, scaleByDepth, treeRowHead, visibleTreeRows,
+} from './heatmap-tree.js';
 import { memoMethods } from '../cards/card-memo.js';
 import { tFetchError } from '../i18n.js';
 
@@ -61,31 +65,30 @@ function _cellVars(value, def, range) {
   return heatmapCellVars(t);
 }
 
-/** Baut die render-fertigen Zeilen aus dem Kapitel-Raster des Servers.
- *  Ein Durchlauf für die Min/Max-Skala je Metrik, einer für die Zellen — statt
- *  einer Skala-Berechnung pro Zelle. Pure Funktion (kein `this`), damit sie ohne
- *  Alpine testbar ist. */
-export function buildStilRows(chapters, uiLocale) {
+/** Baut die render-fertigen Zeilen aus den Kapitel-Zeilen des Servers (Baum
+ *  `tree`, ältere Antworten: flaches `chapters`). Skala je Gliederungsebene
+ *  (heatmap-tree.js#scaleByDepth), einmal pro Datenstand, nicht pro Zelle.
+ *  Pure Funktion (kein `this`), damit sie ohne Alpine testbar ist.
+ *  `expanded` ({ [key]: true }) liefert nur den Klapp-Zustand des Zeilenkopfs;
+ *  welche Zeilen sichtbar sind, entscheidet visibleTreeRows. */
+export function buildStilRows(chapters, uiLocale, expanded = {}) {
   const rows = [];
   if (!Array.isArray(chapters) || !chapters.length) return rows;
 
-  // Kapitel unter HEATMAP_MIN_WORDS gehen nicht in die Skala ein und bleiben
-  // ungefärbt ('lowdata') — eine Rate auf 80 Wörtern ist Zufall und drückte sonst
-  // jedes andere Kapitel ans grüne Ende. Erreichen weniger als zwei Kapitel die
-  // Schwelle (kurzes Buch), gilt sie nicht, sonst hätte die Karte keine Farbe.
-  const enough = chapters.filter(c => (c.words || 0) >= HEATMAP_MIN_WORDS);
-  const scaleSet = enough.length >= 2 ? enough : chapters;
-  const inScale = new Set(scaleSet);
-
-  const ranges = new Map();
-  for (const m of STIL_METRICS) ranges.set(m.key, minMaxBy(scaleSet, (c) => c[m.key]));
+  // Kapitel unter HEATMAP_MIN_WORDS PROSA-Wörtern gehen nicht in die Skala ein und
+  // bleiben ungefärbt ('lowdata') — eine Rate auf 80 Wörtern ist Zufall und drückte
+  // sonst jedes andere Kapitel ans grüne Ende. Gemessen wird am Nenner der Raten
+  // (`prose_words`, ohne Nachrichtenverlauf und Tabellen): ein reines Chat-Kapitel
+  // hat 0 Füllwörter auf 0 Prosa, nicht auf 1200 Wörter.
+  const scale = scaleByDepth(chapters, { weight: c => c.prose_words ?? c.words });
+  const rangeOf = rangesByDepth(scale, chapters, STIL_METRICS.map(m => m.key), (c, k) => c[k]);
 
   for (const c of chapters) {
-    const lowData = !inScale.has(c);
+    const lowData = !scale.inScale.has(c);
     const cells = {};
     for (const m of STIL_METRICS) {
       const value = c[m.key];
-      const range = ranges.get(m.key);
+      const range = rangeOf(c, m.key);
       const clickable = !!m.sampleBucket && (value || 0) > 0;
       // „≈": der Kapitel-P90 ist teilweise aus Seiten ohne Satzlängen-Sequenz
       // geschätzt (ältere Metrik-Version, siehe lib/stil-heatmap.js#_sentenceP90).
@@ -99,7 +102,7 @@ export function buildStilRows(chapters, uiLocale) {
         detailKey: `${c.key}:${m.key}`,
       };
     }
-    rows.push({ ...c, cells, wordsLabel: formatNumber(c.words || 0, uiLocale, 0) });
+    rows.push({ ...c, ...treeRowHead(c, expanded), cells, wordsLabel: formatNumber(c.words || 0, uiLocale, 0) });
   }
   return rows;
 }
@@ -145,16 +148,32 @@ export const stilMethods = {
   // Mit `key` (Kapitel-ID der Zeile) steht die Kapitelnummer davor
   // (app-ui.js#_kapitelLabel), wie in allen Auswertungs-Labels.
   stilChapterName(name, key) {
-    if (!name) return window.__app.t('stil.unassigned');
-    return (key != null && key !== '__uncat__' && window.__app._kapitelLabel?.(key)) || name;
+    return heatmapChapterLabel(name, key, 'stil.unassigned');
   },
 
-  // Render-fertige Zeilen inkl. Zell-Klassen und -Variablen. Memoized über den
-  // Datenstand und die Anzeigesprache (beide gehen in die Zahlen ein).
+  // Render-fertige Zeilen inkl. Zell-Klassen und -Variablen, nur die sichtbaren
+  // (Oberkapitel zugeklappt, bis man sie aufklappt). Memoized über Datenstand,
+  // Anzeigesprache und Klapp-Zustand. Quelle ist der Kapitelbaum (`tree`);
+  // eine Antwort ohne ihn (älterer Server) zeigt die flachen `chapters`.
   stilRows() {
-    const chapters = this.stilData?.chapters || [];
+    const source = this.stilData?.tree || this.stilData?.chapters || [];
     const locale = Alpine.store('shell').uiLocale;
-    return this._memo('rows', [chapters, locale], () => buildStilRows(chapters, locale));
+    const expanded = this.stilExpanded;
+    return this._memo('rows', [source, locale, expanded], () =>
+      visibleTreeRows(buildStilRows(source, locale, expanded), expanded));
+  },
+
+  // Oberkapitel auf-/zuklappen (Fragment heatmap-tree-toggle.html). Neues Objekt
+  // statt Mutation: der Memo vergleicht Referenzen.
+  heatmapToggleRow(key) {
+    const next = { ...this.stilExpanded };
+    if (next[key]) delete next[key]; else next[key] = true;
+    this.stilExpanded = next;
+  },
+
+  // Hat das Buch Unterkapitel? Dann halten Zeilen ohne Klapp-Knopf seine Breite frei.
+  heatmapHasTree() {
+    return (this.stilData?.tree || []).some(r => r.has_children);
   },
 
   async loadStilStats(bookId) {
@@ -182,13 +201,16 @@ export const stilMethods = {
     }
   },
 
-  async runStilSync() {
+  // `full`: «Neu berechnen» rechnet das ganze Buch (Voll-Sync). Ohne: nur die
+  // Abschnitte, deren Stil-Werte nicht zum heutigen Text passen (`needsSync` beim
+  // Öffnen) — nach einem Schreibtag eine Handvoll statt aller.
+  async runStilSync({ full = true } = {}) {
     if (this.stilSyncing) return;
     this.stilSyncing = true;
     this.stilStatus = `<span class="spinner"></span>${window.__app.t('stil.computing')}`;
     const bookId = Alpine.store('nav').selectedBookId;
     try {
-      const result = await fetchJson('/sync/book/' + bookId, { method: 'POST' });
+      const result = await fetchJson((full ? '/sync/book/' : '/sync/style/') + bookId, { method: 'POST' });
       if (result.error) throw new Error(result.error);
       if (!isSelectedBook(bookId)) { this.stilStatus = ''; return; }
       await this.loadStilStats(bookId);
@@ -266,28 +288,14 @@ export const stilMethods = {
   },
 
   async stilJumpToPage(pageId) {
-    const page = (Alpine.store('nav').pages || []).find(p => p.id === pageId);
-    if (!page) return;
-    window.__app.showStilCard = false;
     this.closeStilDetail();
-    await window.__app.selectPage(page);
+    await heatmapJumpToPage(pageId, 'showStilCard');
   },
 
+  // Gleiches Sprungziel wie jede Kapitel-Referenz (heatmap-tree.js).
   async stilJumpToChapter(chapterKey) {
-    if (!chapterKey || chapterKey === '__uncat__') return;
-    const root = window.__app;
-    const opts = root.kapitelReviewChapterOptions ? root.kapitelReviewChapterOptions() : [];
+    if (!chapterKey || chapterKey === HEATMAP_UNCAT) return;
     this.closeStilDetail();
-    if (opts.some(c => String(c.id) === String(chapterKey))) {
-      root.showStilCard = false;
-      await root.openKapitelReviewForChapter(chapterKey);
-      return;
-    }
-    const chapterNode = (Alpine.store('nav').tree || []).find(i => i.type === 'chapter' && String(i.id) === String(chapterKey));
-    const firstPage = chapterNode?.pages?.[0];
-    if (firstPage) {
-      root.showStilCard = false;
-      await root.selectPage(firstPage);
-    }
+    await heatmapJumpToChapter(chapterKey, 'showStilCard');
   },
 };

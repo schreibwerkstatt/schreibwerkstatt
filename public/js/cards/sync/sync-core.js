@@ -28,7 +28,8 @@ function stopPushPoller(holder) {
 //   jobTypes      — { push: 'blog-push', refresh: ['blog-import','blog-pull'],
 //                     reconcile: 'blog-reconcile' }
 //                   (refresh-Liste: nach diesen Jobs `loadPages()` triggern;
-//                   nach push-/reconcile-Jobs reicht `loadLinks()`)
+//                   nach push-/reconcile-Jobs und der optionalen Liste
+//                   `links` reicht `loadLinks()`)
 //   viewUrl(page, providerMeta, link) → URL-String oder '' (optional)
 //   onBookChange  — optional, wird in book:changed nach Core-Reset gerufen
 //   pushErrorCode — Fallback-Error-Code-String
@@ -38,6 +39,7 @@ function stopPushPoller(holder) {
 //   pushNote      — optional, i18n-Key: Hinweis im Push-Dialog bei
 //                   verknüpften Beiträgen (HubSpot: Module/CTAs gehen verloren)
 //   publishNote   — optional, i18n-Key: Voraussetzung fürs Veröffentlichen
+//   methods       — optional, weitere Karten-Methoden des Anbieters (gespreadet)
 //   lockedTip     — optional, i18n-Key des Sperr-Tooltips mit `{blocks}`
 //                   (Default `sync.status.lockedTip`, nennt WordPress)
 //
@@ -99,7 +101,7 @@ const LOCKED_KEYS = new Set([
   'format:align', 'format:image-size', 'format:block-style', 'format:list-start', 'format:anchor',
   // HubSpot (lib/hubspot-html.js#hubspotLossyParts, lib/sync/providers/hubspot.js)
   'hs-cta', 'hs-form', 'hs-embed', 'hs-module', 'hs-graphic', 'hs-script', 'hs-style',
-  'image-missing', 'image-unsupported', 'link-relative', 'table-span',
+  'image-missing', 'cta-missing', 'image-unsupported', 'link-relative', 'table-span',
 ]);
 export function lockedPartKey(id) {
   const s = String(id || '').trim();
@@ -122,15 +124,16 @@ export const SYNC_STATUS_LABELS = {
 };
 const CAN_PUSH_STATUSES = ['new', 'push-needed'];
 
-/** Badge-Status einer Seite (siehe Status-Modell oben). Titel-Werkstatt-Edits
- *  (Titel/Lead/Teaser gehen mit dem Push raus) bewegen pages.updated_at nicht —
- *  darum zählt headline_updated_at mit. */
+/** Badge-Status einer Seite (siehe Status-Modell oben). Titel-Werkstatt- und
+ *  Blog-Daten-Edits gehen mit dem Push raus, bewegen pages.updated_at aber
+ *  nicht — darum zählen headline_updated_at und blog_meta_updated_at mit
+ *  (Server-Pendant: lib/sync/local-stamp.js). */
 export function computeSyncStatus(page, link) {
   if (!link) return 'new';
   if (link.conflict_state === 'detected') return 'conflict';
   if (link.locked_blocks) return 'locked';
   const lastSync = latestStamp(link.last_pushed_at, link.last_pulled_at);
-  const localUpdated = latestStamp(page?.updated_at, link.headline_updated_at);
+  const localUpdated = latestStamp(page?.updated_at, link.headline_updated_at, link.blog_meta_updated_at);
   if (localUpdated && lastSync && stampNewer(localUpdated, lastSync)) return 'push-needed';
   return 'synced';
 }
@@ -141,7 +144,7 @@ export function createSyncCard(spec) {
   ]);
   const pushType = spec.jobTypes?.push || `${spec.key}-push`;
   const reconcileType = spec.jobTypes?.reconcile || null;
-  const linkRefreshTypes = new Set([pushType, ...(reconcileType ? [reconcileType] : [])]);
+  const linkRefreshTypes = new Set([pushType, ...(reconcileType ? [reconcileType] : []), ...(spec.jobTypes?.links || [])]);
   const globalWindowKey = `__${spec.key}Card`;
   // Fehler-Praefix des Anbieters ('BLOG' | 'HUBSPOT'), aus dem Push-Fallback.
   const P = (spec.pushErrorCode || `${spec.key.toUpperCase()}_PUSH_FAILED`).replace(/_PUSH_FAILED$/, '');
@@ -163,6 +166,8 @@ export function createSyncCard(spec) {
       conflictData: null,
 
       ...pushDialogMethods(spec),
+      // Anbieter-eigene Methoden (HubSpot: Zurückziehen/Archivieren, Aufrufe).
+      ...(spec.methods || {}),
 
       // x-model der beiden <dialog> (partials/sync-dialogs.html): ESC/Backdrop
       // schliessen. Accessoren gehören hierher, nicht in ein gespreadetes

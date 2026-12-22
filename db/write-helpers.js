@@ -72,7 +72,100 @@ function onlyInChapters(rows, keepIds) {
   };
 }
 
+// Abschnittsname aus einer KI-Antwort → page_id. Die Namen kommen aus dem Prompt-Text
+// zurück, aber nicht immer zeichengleich: typografische Anführungszeichen/Apostrophe
+// werden gerade (Prod: «I’d dance …» kam als «I'd dance …»), Leerraum und Gross-
+// schreibung variieren, mitunter hängt der Markdown-Header davor. Darum erst exakt, dann
+// über die Normalform — dort nur bei eindeutigem Treffer.
+function normPageRef(v) {
+  return String(v ?? '')
+    .normalize('NFKC')
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/[’‘‚‛`´]/g, "'")
+    .replace(/[“”„‟«»‹›]/g, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+// Normalform-Index je Kapitel-Map (Name → page_id, mehrdeutig → null). Gecacht am
+// Map-Objekt; wächst die Map danach, wird neu gebaut.
+const _normIdx = new WeakMap();
+function _normIndex(m) {
+  const n = Object.keys(m).length;
+  const hit = _normIdx.get(m);
+  if (hit && hit.n === n) return hit.idx;
+  const idx = new Map();
+  for (const [name, id] of Object.entries(m)) {
+    const k = normPageRef(name);
+    if (!k) continue;
+    idx.set(k, idx.has(k) && idx.get(k) !== id ? null : id);
+  }
+  _normIdx.set(m, { n, idx });
+  return idx;
+}
+
+// page_id eines Abschnitts namens `name` im Kapitel `chapterId` (null = ohne Kapitel,
+// Schlüssel 0 der Map aus routes/jobs/shared/loader.js#idMapsFromContents).
+function pageIdInChapter(pageNameToIdByChapter, chapterId, name) {
+  const m = pageNameToIdByChapter?.[chapterId ?? 0];
+  if (!m || !name) return null;
+  if (Object.hasOwn(m, name)) return m[name];
+  return _normIndex(m).get(normPageRef(name)) ?? null;
+}
+
+// page_id eines Abschnitts namens `name` irgendwo im Buch — nur wenn eindeutig. Ein
+// exakter Treffer geht der Normalform vor; ist der exakte Name mehrdeutig, bleibt es dabei.
+function pageIdAnywhere(pageNameToIdByChapter, name) {
+  if (!pageNameToIdByChapter || !name) return null;
+  const maps = Object.values(pageNameToIdByChapter);
+  const exact = maps.filter(m => Object.hasOwn(m, name)).map(m => m[name]);
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  const k = normPageRef(name);
+  const norm = [];
+  for (const m of maps) {
+    const idx = _normIndex(m);
+    if (!idx.has(k)) continue;
+    const id = idx.get(k);
+    if (id == null) return null;
+    norm.push(id);
+  }
+  return norm.length === 1 ? norm[0] : null;
+}
+
+// chapter_id eines Kapitelnamens aus einer KI-Antwort (`name`: String oder { name }).
+// Ein exakter Treffer geht vor, sonst die Normalform von normPageRef (Apostroph-/
+// Anführungszeichen-Varianten, ##-Präfix, Leerraum, Gross/Klein). Zwei Kapitel mit
+// derselben Normalform lösen nicht auf — ein geratenes Kapitel wäre still falsch.
+function chapterIdByName(chNameToId, name) {
+  if (!chNameToId) return null;
+  const s = toRefString(name);
+  if (!s) return null;
+  if (Object.hasOwn(chNameToId, s)) return chNameToId[s] ?? null;
+  return _normIndex(chNameToId).get(normPageRef(s)) ?? null;
+}
+
+// «Erste Erwähnung» (Songs, Schauplätze, Figuren) → page_id: erst in den Kapiteln des
+// Eintrags (`kapitelRefs`: Namen oder { name }, gegen gleichnamige Abschnitte in
+// anderen Kapiteln), sonst ein buchweit eindeutiger Abschnitt dieses Namens.
+function resolveFirstMentionPageId(name, kapitelRefs, chNameToId, pageNameToIdByChapter) {
+  const n = toRefString(name)?.replace(/^#{1,6}\s+/, '').trim();
+  if (!n || !pageNameToIdByChapter) return null;
+  for (const k of (kapitelRefs || [])) {
+    const chapId = chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k);
+    if (chapId == null) continue;
+    const pid = pageIdInChapter(pageNameToIdByChapter, chapId, n);
+    if (pid) return pid;
+  }
+  return pageIdAnywhere(pageNameToIdByChapter, n);
+}
+
 module.exports = {
+  normPageRef,
+  pageIdInChapter,
+  pageIdAnywhere,
+  resolveFirstMentionPageId,
+  chapterIdByName,
   onlyInChapters,
   requireUserEmail,
   toRefString,

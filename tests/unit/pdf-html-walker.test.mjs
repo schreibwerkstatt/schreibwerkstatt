@@ -193,7 +193,7 @@ test('figure mit img + figcaption → Bild-Block bleibt erhalten, Caption als ku
     '<figure data-bid="f1"><img src="/bild.png" alt="Ein Bild"><figcaption>Bildunterschrift.</figcaption></figure>'
   );
   assert.equal(blocks.length, 2);
-  assert.deepEqual(blocks[0], { kind: 'image', src: '/bild.png', alt: 'Ein Bild' });
+  assert.deepEqual(blocks[0], { kind: 'image', src: '/bild.png', alt: 'Ein Bild', widthFrac: 1, align: 'center' });
   assert.equal(blocks[1].kind, 'paragraph');
   assert.equal(blocks[1].runs[0].text, 'Bildunterschrift.');
   assert.equal(blocks[1].runs[0].italic, true);
@@ -202,7 +202,7 @@ test('figure mit img + figcaption → Bild-Block bleibt erhalten, Caption als ku
 test('figure ohne figcaption → nur Bild-Block, kein leerer Paragraph', () => {
   const blocks = parseHtmlToBlocks('<figure data-bid="f1"><img src="/bild.png"></figure>');
   assert.equal(blocks.length, 1);
-  assert.deepEqual(blocks[0], { kind: 'image', src: '/bild.png', alt: '' });
+  assert.deepEqual(blocks[0], { kind: 'image', src: '/bild.png', alt: '', widthFrac: 1, align: 'center' });
 });
 
 test('reale Tabelle (thead/tbody, mehrere Zellen) behaelt Struktur UND Inhalt', () => {

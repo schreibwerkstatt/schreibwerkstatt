@@ -6,6 +6,7 @@ import { deleteRangeClean } from '../line-merge.js';
 import { TABLE_SEL, markTablesAtomic } from '../../../table/table-html.js';
 import { DIAGRAM_SEL, markDiagramsAtomic } from '../../../diagram/mermaid-html.js';
 import { markFiguresAtomic } from '../../../figure/figure-html.js';
+import { markImgPlaceholdersAtomic } from '../../../figure/img-placeholder-html.js';
 import { markCitesAtomic } from '../../../sources/cite-html.js';
 import { markXrefsAtomic } from '../../../xrefs/xref-html.js';
 import { closestMsgLine, createMsgLine, msgKind, setMsgKind, msgLinesIn, isEmptyMsgLine } from '../../../messages/msg-html.js';
@@ -15,6 +16,9 @@ import { patchEditorHtml } from './patch-html.js';
 import { captureBlockCaret, restoreBlockCaret } from '../../shared/block-caret.js';
 import { mapCaretOffset } from '../../shared/edit-history.js';
 import { EDITOR_CLIP_TYPE } from '../../shared/paste.js';
+import { imageFilesOf, adoptForeignImages, pageImageIdsIn } from '../toolbar/image.js';
+import { blockInsertTarget } from '../toolbar/caret-panel.js';
+import { EVT } from '../../../events.js';
 
 // Blöcke, die ein Ablegen in einen Absatz/Titel hineinsetzen kann.
 const DROPPED_BLOCK_SEL = 'p, h1, h2, h3, h4, h5, h6, div';
@@ -25,6 +29,25 @@ function caretBlockOf(root, caret) {
   let block = caret.bid ? [...root.children].find((c) => c.getAttribute('data-bid') === caret.bid) || null : root.firstElementChild;
   for (let i = 0; i < caret.steps && block?.nextElementSibling; i++) block = block.nextElementSibling;
   return block;
+}
+
+// Trägt die Zwischenablage etwas, das das Einfügen als Text oder Markup setzt?
+// Eine Datei allein (Screenshot, PDF) zählt nicht — sonst löschte das Einfügen
+// die Auswahl und setzte nichts an ihre Stelle.
+function hasPasteText(cd) {
+  return !!(cd && (cd.getData('text/plain') || cd.getData('text/html') || cd.getData(EDITOR_CLIP_TYPE)));
+}
+
+// Caret an einen Bildschirmpunkt (Ablegen). Chromium/WebKit: caretRangeFromPoint,
+// Firefox: caretPositionFromPoint.
+function rangeFromPoint(x, y) {
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
+  const pos = document.caretPositionFromPoint?.(x, y);
+  if (!pos) return null;
+  const r = document.createRange();
+  r.setStart(pos.offsetNode, pos.offset);
+  r.collapse(true);
+  return r;
 }
 
 // Verlaufszeilen aus dem Clipboard (eigene Fassung bevorzugt, sonst text/html).
@@ -136,18 +159,85 @@ export const inputMethods = {
   // Randblöcke und büke dabei die berechneten Werte des Zitats als
   // Inline-`style` ein. Gilt im Notebook und im Fokusmodus; innerhalb eines
   // Blocks bleibt es beim nativen Ersetzen.
+  //
+  // Eine Bilddatei ohne Text daneben (Screenshot, kopiertes Bild) lädt das
+  // Notebook hoch und setzt sie als Abbildung (toolbar/image.js#uploadImagesAt);
+  // eine Auswahl bleibt dabei stehen. Steht daneben Text (Word legt zu Text
+  // gern ein Vorschaubild dazu), gewinnt der Text.
   _onEditPaste(e) {
     this._historyPushNow?.();
     const tables = !editorHost()?.focusActive;
+    if (tables && this._insertImageFiles(e.clipboardData, e)) return;
+    const imageIds = tables ? pageImageIdsIn(e.clipboardData?.getData(EDITOR_CLIP_TYPE)) : [];
     let done = tables && this._pasteLinesIntoLineBlock(e);
     if (!done) {
       const cd = e.clipboardData;
-      const hasData = !!cd && (cd.types?.length > 0);
+      // Fokusmodus: unverändert (stabilisiert, docs/stabilisiert.md).
+      const hasData = tables ? hasPasteText(cd) : !!cd && (cd.types?.length > 0);
       const cleared = hasData && deleteRangeClean(this._getEditEl());
       done = handleEditorPaste(e, { tables }) || cleared;
     }
     if (done) {
-      if (tables) this._adoptPastedBlocks();
+      if (tables) {
+        this._adoptPastedBlocks();
+        // Bilder aus einem anderen Abschnitt: eigene Kopie (toolbar/image.js).
+        // Nur die eigene Fassung trägt Bilder herein (utils/html/paste.js).
+        adoptForeignImages(imageIds);
+      }
+      this._markEditDirty();
+      this._historyPushNow?.();
+    }
+  },
+
+  // Bilddateien aus Zwischenablage oder Ablegen an den Caret (bzw. die
+  // gesetzte Stelle) geben. true = übernommen (Default unterdrückt).
+  _insertImageFiles(dt, e) {
+    const files = imageFilesOf(dt);
+    if (!files.length || (e.type === 'paste' && hasPasteText(dt))) return false;
+    e.preventDefault();
+    const editEl = this._getEditEl();
+    const sel = document.getSelection();
+    const range = editEl && sel?.rangeCount && editEl.contains(sel.getRangeAt(0).startContainer) ? sel.getRangeAt(0) : null;
+    const target = editEl ? blockInsertTarget(editEl, range) : {};
+    // Die Upload-Methoden leben in editorToolbarCard — gleicher Event-Weg wie die
+    // Seiten-Toolbar (toolbar/panel-methods.js#insertFromPageToolbar).
+    window.dispatchEvent(new CustomEvent(EVT.EDITOR_INSERT, { detail: { kind: 'image', files, target } }));
+    return true;
+  },
+
+  // Ablegen von AUSSEN (Datei, Bild/Text aus einer anderen App oder Webseite):
+  // eine Bilddatei wird hochgeladen; fremdes Markup geht durch denselben Filter
+  // wie das Einfügen, statt roh (mit Inline-`style` und fremd gehosteten Bildern)
+  // im Text zu landen. Ein Verschieben im Editor selbst (`_editDragInside`)
+  // bleibt beim Browser-Default samt Aufräumen in `_onEditInput`. Notebook-only.
+  _onEditDragStart() { this._editDragInside = true; },
+  _onEditDragEnd() { this._editDragInside = false; },
+  _onEditDrop(e) {
+    if (editorHost()?.focusActive || this._editDragInside) return;
+    const dt = e.dataTransfer;
+    const editEl = this._getEditEl();
+    if (!dt || !editEl) return;
+    const range = rangeFromPoint(e.clientX, e.clientY);
+    const at = range && editEl.contains(range.startContainer) ? range : null;
+    const files = imageFilesOf(dt);
+    if (!files.length && !hasPasteText(dt)) {
+      // Nur Dateien, keine Bilder (PDF, Word-Datei): nichts einsetzen — der
+      // Browser öffnete die Datei sonst im Tab und verliesse den Editor.
+      if (dt.types?.includes?.('Files')) e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if (at) {
+      const sel = document.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(at);
+    }
+    editEl.focus({ preventScroll: true });
+    if (files.length && this._insertImageFiles(dt, e)) return;
+    this._historyPushNow?.();
+    if (handleEditorPaste({ clipboardData: dt, preventDefault() {} }, { tables: true })) {
+      this._adoptPastedBlocks();
+      adoptForeignImages(pageImageIdsIn(dt.getData(EDITOR_CLIP_TYPE)));
       this._markEditDirty();
       this._historyPushNow?.();
     }
@@ -222,6 +312,7 @@ export const inputMethods = {
     markTablesAtomic(editEl);
     markDiagramsAtomic(editEl);
     markFiguresAtomic(editEl);
+    markImgPlaceholdersAtomic(editEl);
     markCitesAtomic(editEl);
     markXrefsAtomic(editEl);
     for (const t of fresh) if (t.parentNode === editEl) ensureSlotAfter(t);

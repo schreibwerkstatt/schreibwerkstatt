@@ -200,6 +200,45 @@ test('Job-Ende im selben Gespräch lädt den Server-Stand nach', async () => {
   assert.equal(c.isChatSessionRunning(100), false);
 });
 
+// Abschnitts-Chat: der Titel entsteht erst nach completeJob (`titlePending`). Die
+// Historie lädt nach, bis die Session einen Titel trägt — und hört dann auf.
+test('titlePending: Historie lädt nach, bis der Titel da ist', async () => {
+  reset();
+  const c = makeCard();
+  c.chatSessionId = 100;
+  c.chatInput = 'Frage';
+  routes.set('/jobs/chat', { jobId: 'job-1' });
+  routes.set(SESSIONS_URL, [{ id: 100, preview: 'Frage', last_message_at: 'b' }]);
+  await c.sendChatMessage();
+
+  const timers = [];
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
+  try {
+    routes.set('/jobs/job-1', { id: 'job-1', status: 'done', result: { titlePending: true } });
+    routes.set('/chat/session/100', {
+      id: 100, messages: [{ role: 'user', content: 'Frage' }, { role: 'assistant', content: 'Antwort' }],
+    });
+    await pollTick();
+    const pending = timers.filter((t) => t.ms >= 1000);
+    assert.equal(pending.length, 1, 'Nachladen ist geplant');
+
+    // Erster Versuch: noch kein Titel → nächster Versuch geplant.
+    await pending[0].fn();
+    const second = timers.filter((t) => t.ms >= 1000);
+    assert.equal(second.length, 2, 'ohne Titel folgt ein weiterer Versuch');
+    assert.ok(second[1].ms > second[0].ms, 'Abstand wächst');
+
+    // Zweiter Versuch: Titel da → in der Historie, kein weiterer Versuch.
+    routes.set(SESSIONS_URL, [{ id: 100, title: 'Lenas Alter', preview: 'Frage', last_message_at: 'b' }]);
+    await second[1].fn();
+    assert.equal(c.chatSessions[0].title, 'Lenas Alter');
+    assert.equal(timers.filter((t) => t.ms >= 1000).length, 2, 'mit Titel endet das Nachladen');
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+});
+
 test('Abgebrochener Lauf: neutraler Hinweis statt Fehlerzeile, Eingabe frei', async () => {
   reset();
   const c = makeCard();
@@ -525,4 +564,29 @@ test('Wirft der Vorlauf (onBeforeSend), bleibt die Karte bedienbar und der Text 
   assert.equal(c.chatInput, 'Frage', 'Text zurück im Eingabefeld');
   assert.equal(c.chatMessages.at(-1)?.sendError, true, 'Nachricht als nicht gesendet markiert');
   assert.ok(!calls.some((x) => x.url === '/jobs/chat'), 'nichts gesendet');
+});
+
+test('Senden scheitert nach Wechsel in ein anderes Gespräch: Text und Fehler bleiben beim eigenen', async () => {
+  reset();
+  const c = makeCard();
+  c.chatSessionId = 100;
+  c.chatMessages = [];
+  c.chatInput = 'Frage an 100';
+  let release;
+  routes.set('/jobs/chat', { __wait: new Promise((r) => { release = r; }), __then: { __status: 500 } });
+  routes.set('/chat/session/55', { id: 55, messages: [{ role: 'user', content: 'Alt' }] });
+  routes.set('/chat/session/100', { id: 100, messages: [] });
+  const pending = c.sendChatMessage();
+  await new Promise((r) => setImmediate(r));
+  await c.loadChatSession(55);
+  release();
+  await pending;
+
+  assert.equal(c.chatSessionId, 55);
+  assert.equal(c.chatInput, '', 'der Text steht nicht im fremden Gespräch');
+  assert.doesNotMatch(c.chatStatus, /error-msg/, 'kein Fehler im fremden Gespräch');
+  assert.equal(c.chatLoading, false, 'Eingabe frei');
+
+  await c.loadChatSession(100);
+  assert.equal(c.chatInput, 'Frage an 100', 'zurück im eigenen Gespräch ist der Text wieder da');
 });

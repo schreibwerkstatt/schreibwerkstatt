@@ -231,7 +231,10 @@ test('publishDraft und schedule treffen die v3-Endpunkte', async () => {
   await assert.rejects(client.schedule('42', 'kein Datum'), /HUBSPOT_SCHEDULE_INVALID/);
 });
 
-test('create/update schicken metaDescription und slug (slug nur beim Anlegen)', async () => {
+// Slug-Regel (welcher Slug beim Update mitgeht) trifft der Push-Kern
+// (routes/jobs/sync/push.js: nur aus den Blog-Daten); der Adapter schickt, was
+// er bekommt.
+test('create/update schicken metaDescription und slug (Update ohne Slug: keiner)', async () => {
   const sent = [];
   const client = {
     createPost: async (p) => { sent.push(['create', p]); return { id: '1' }; },
@@ -239,7 +242,7 @@ test('create/update schicken metaDescription und slug (slug nur beim Anlegen)', 
   };
   const conn = { blogId: '555', authorId: '111' };
   await provider.create({ client, conn, state: {}, title: 'T', body: '<p>b</p>', teaser: '', metaDescription: ' Meta ', slug: 'mein-post' });
-  await provider.update({ client, link: { hubspot_post_id: '1' }, title: 'T', body: '<p>b</p>', teaser: 'A & B', metaDescription: '', slug: 'ignoriert' });
+  await provider.update({ client, link: { hubspot_post_id: '1' }, title: 'T', body: '<p>b</p>', teaser: 'A & B', metaDescription: '' });
   assert.equal(sent[0][1].metaDescription, 'Meta');
   assert.equal(sent[0][1].slug, 'mein-post');
   assert.equal(sent[1][1].metaDescription, undefined, 'leeres Feld ueberschreibt nichts');

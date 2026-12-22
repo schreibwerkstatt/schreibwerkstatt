@@ -184,6 +184,21 @@ test('list_world_facts: Kapitelnamen je Fakt in Leserichtung', () => {
   assert.deepEqual(call('list_world_facts').fakten[0].kapitel, ['Eins', 'Zwei']);
 });
 
+test('list_world_facts: Abschnittsname löst typografisch tolerant auf page_id auf', () => {
+  // Der Abschnitt trägt den typografischen Apostroph, die Analyse hielt den geraden fest.
+  db.prepare(`INSERT INTO pages (page_id, book_id, page_name, chapter_id, position, updated_at)
+              VALUES (910106, ?, 'Marie’s Lied', 91012, 4, ?)`).run(BOOK, T);
+  const fid = db.prepare(`INSERT INTO world_facts (book_id, kategorie, subjekt, fakt, seite_label, sort_order, user_email)
+              VALUES (?, 'regel', 'Marie', 'singt', ?, 9, ?)`).run(BOOK, "marie's  Lied", U).lastInsertRowid;
+  try {
+    const f = call('list_world_facts').fakten.find(x => x.fakt === 'singt');
+    assert.equal(f.page_id, 910106);
+  } finally {
+    db.prepare('DELETE FROM world_facts WHERE id = ?').run(fid);
+    db.prepare('DELETE FROM pages WHERE page_id = 910106').run();
+  }
+});
+
 // ── Figuren ─────────────────────────────────────────────────────────────────
 
 test('get_stil_metrics pronouns (scope=chapter): Seiten ohne Kapitel unter „(ohne Kapitel)"', () => {

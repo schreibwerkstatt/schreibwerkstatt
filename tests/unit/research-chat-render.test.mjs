@@ -328,3 +328,10 @@ test('Leer-Marker: Frontend-Spiegel deckt jeden Server-Marker (proposal-chat-sha
   const { effectiveAnswerText, PROPOSALS_ONLY_MARKER } = await import('../../public/js/chat/research-chat-render.js');
   for (const m of EMPTY_MARKERS) assert.equal(effectiveAnswerText(m, 1), PROPOSALS_ONLY_MARKER, m);
 });
+
+test('Sentinel-Zeichen im Modelltext werden nicht zu Beleg-Links', () => {
+  const sources = [{ url: 'https://a.example/', title: 'A' }];
+  const html = render(`Eingeschleust ${String.fromCharCode(0xE010)}1${String.fromCharCode(0xE011)} Ende`, sources);
+  assert.doesNotMatch(html, /chat-cite/);
+  assert.match(html, /Eingeschleust 1 Ende/);
+});

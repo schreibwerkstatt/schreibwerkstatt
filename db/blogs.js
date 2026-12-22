@@ -187,15 +187,16 @@ function getLinkByPost(blogId, wpPostId) {
   return _stmtGetLinkByPost.get(parseInt(blogId, 10), parseInt(wpPostId, 10)) || null;
 }
 
-// `headline_updated_at`: ein Titel-Werkstatt-Edit ist ein lokaler Edit des
-// Beitrags (Titel/Lead/Teaser gehen mit dem Push raus), bewegt aber
-// `pages.updated_at` nicht — der Badge braucht beide Stamps.
+// `headline_updated_at`/`blog_meta_updated_at`: ein Titel-Werkstatt- oder
+// Blog-Daten-Edit ist ein lokaler Edit des Beitrags (geht mit dem Push raus),
+// bewegt aber `pages.updated_at` nicht — der Badge braucht alle drei Stamps.
 const _stmtListLinksForBlog = db.prepare(`
   SELECT l.page_id, l.blog_id, l.wp_post_id, l.wp_modified_at, l.wp_status, l.wp_slug,
          l.last_pulled_at, l.last_pushed_at, l.conflict_state, l.locked_blocks, l.excerpt_from_app,
-         l.wp_content_hash, h.updated_at AS headline_updated_at
+         l.wp_content_hash, h.updated_at AS headline_updated_at, bm.updated_at AS blog_meta_updated_at
     FROM blog_page_links l
     LEFT JOIN page_headline h ON h.page_id = l.page_id
+    LEFT JOIN page_blog_meta bm ON bm.page_id = l.page_id
    WHERE l.blog_id = ?
 `);
 function listLinksForBlog(blogId) {
@@ -318,6 +319,28 @@ function refreshLinkMeta(pageId, { wpStatus = null, wpSlug = null } = {}) {
   return _stmtRefreshMeta.run(wpStatus, wpSlug, parseInt(pageId, 10)).changes > 0;
 }
 
+/** Abgleich: den eben gelesenen Remote-Stand gegen den gesehenen halten.
+ *  - Link ohne Hash, Stempel gleich dem gesehenen → der Inhalt ist der gesehene
+ *    Stand, sein Hash wird nachgetragen.
+ *  - Hash gleich, Stempel drueben juenger → drueben wurde nur veroeffentlicht
+ *    oder der Status gewechselt: Stempel als gesehen (wie `markRemoteSeen`).
+ *  Sonst nichts — ein ungesehener Stand bekommt nie einen Hash. Beide CASE lesen
+ *  die alten Zeilenwerte; die Faelle schliessen sich aus. Sync-Punkt bleibt. */
+const _stmtRemoteChecked = db.prepare(`
+  UPDATE blog_page_links
+     SET wp_content_hash = CASE WHEN wp_content_hash IS NULL AND wp_modified_at = @stamp
+                                THEN @hash ELSE wp_content_hash END,
+         wp_modified_at  = CASE WHEN wp_content_hash = @hash AND @stamp > wp_modified_at
+                                THEN @stamp ELSE wp_modified_at END
+   WHERE page_id = @pageId
+`);
+function markRemoteChecked(pageId, { wpModifiedAt, wpContentHash }) {
+  if (!wpModifiedAt || !wpContentHash) return false;
+  return _stmtRemoteChecked.run({
+    stamp: String(wpModifiedAt), hash: String(wpContentHash), pageId: parseInt(pageId, 10),
+  }).changes > 0;
+}
+
 // Push-Sperre merken (lib/wp-html.js#wpLossyBlocks): was der Beitrag in
 // WordPress enthaelt und der Import nicht uebernimmt. Leere Liste = frei.
 // Das Badge im Buchorganizer zeigt sie, bevor jemand in der App bearbeitet.
@@ -436,6 +459,7 @@ module.exports = {
   markConflictResolvedApp,
   setConflictState,
   refreshLinkMeta,
+  markRemoteChecked,
   markLinkPublished,
   maxLinkModifiedAt,
   linkedPageIds,

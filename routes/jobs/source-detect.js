@@ -34,6 +34,7 @@ const {
 const { getBookSettings } = require('../../db/schema');
 const { normalizeModelWerk } = require('../../lib/source-werk');
 const { sleep } = require('../../lib/http-util');
+const { abortError } = require('../../lib/abort');
 const { searchWork } = require('../../lib/source-lookup');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
@@ -207,18 +208,14 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
     const { groupOrder, groups } = groupByChapter(pageContents);
     const AI_TO = 85;
 
-    if (totalChars <= SINGLE_PASS_LIMIT) {
-      logger.info(`Quellen-Erkennung Single-Pass: book=${bookId} text=${totalChars} Zeichen, Bibliothek=${lib.pool.length}`);
-      updateJob(jobId, { statusText: 'job.phase.sourceDetectScan', progress: 12 });
-      await detectChunk(buildSinglePassBookText(groups, groupOrder), 12, AI_TO);
-    } else {
-      const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, PER_CHUNK_LIMIT);
+    async function multiPass(limit, fromPct) {
+      const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, limit);
       logger.info(`Quellen-Erkennung Multi-Pass: book=${bookId} text=${totalChars} Zeichen, ${chunkOrder.length} Chunks`);
       for (let i = 0; i < chunkOrder.length; i++) {
         if (signal()?.aborted) break;
         const key = chunkOrder[i];
-        const from = 12 + Math.floor((i / chunkOrder.length) * (AI_TO - 12));
-        const to = 12 + Math.floor(((i + 1) / chunkOrder.length) * (AI_TO - 12));
+        const from = fromPct + Math.floor((i / chunkOrder.length) * (AI_TO - fromPct));
+        const to = fromPct + Math.floor(((i + 1) / chunkOrder.length) * (AI_TO - fromPct));
         updateJob(jobId, {
           statusText: 'job.phase.sourceDetectChunk',
           statusParams: { done: i + 1, total: chunkOrder.length },
@@ -226,6 +223,27 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
         });
         await detectChunk(buildSinglePassBookText(new Map([[key, chunks.get(key)]]), [key]), from, to);
       }
+    }
+
+    if (totalChars <= SINGLE_PASS_LIMIT) {
+      logger.info(`Quellen-Erkennung Single-Pass: book=${bookId} text=${totalChars} Zeichen, Bibliothek=${lib.pool.length}`);
+      updateJob(jobId, { statusText: 'job.phase.sourceDetectScan', progress: 12 });
+      try {
+        await detectChunk(buildSinglePassBookText(groups, groupOrder), 12, AI_TO);
+      } catch (e) {
+        // Das Eingabefenster reicht, die Ausgabe nicht: ein Buch mit sehr vielen
+        // erwaehnten Werken sprengt SHORT_ANSWER_MAX_TOKENS. Statt den Lauf zu
+        // verlieren, in kleineren Stuecken neu: je Kapitel, ein Text aus nur
+        // einem Kapitel in zwei Haelften. Die Funde des abgeschnittenen Calls
+        // sind nicht gezaehlt (`consume` lief nicht). Reisst auch ein Stueck,
+        // scheitert der Lauf wie bisher.
+        if (e?.message !== 'job.error.aiTruncated') throw e;
+        logger.warn(`Quellen-Erkennung Single-Pass abgeschnitten book=${bookId} — weiter als Multi-Pass`);
+        const limit = groupOrder.length > 1 ? PER_CHUNK_LIMIT : Math.max(1, Math.ceil(totalChars / 2));
+        await multiPass(limit, 12);
+      }
+    } else {
+      await multiPass(PER_CHUNK_LIMIT, 12);
     }
 
     // ── Anreicherung: Fundstelle + Register ──────────────────────────────────
@@ -256,7 +274,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
             progress: AI_TO + Math.floor(((i + 1) / Math.max(1, kandidaten.length)) * (98 - AI_TO)),
           });
           try {
-            const hit = await searchWork(c);
+            const hit = await searchWork(c, { signal: signal() });
             if (hit) {
               // Registerdaten gewinnen ueber die Textlesart — aber nur, wo sie
               // etwas liefern: ein leeres Registerfeld darf die Angabe aus dem
@@ -269,6 +287,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
               verified++;
             }
           } catch (e) {
+            if (e?.name === 'AbortError') throw e;
             // Register nicht erreichbar → unbestaetigt weiterreichen. Non-fatal,
             // dieselbe Haltung wie beim Geocoding und bei veraPDF.
             logger.warn(`Register-Lookup fehlgeschlagen (${c.title || '?'}): ${e.message}`);
@@ -278,6 +297,11 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
       }
       vorschlaege.push(item);
     }
+
+    // Abgebrochen: kein Lauf in die Historie und kein Ergebnis — eine halbe
+    // Fundliste sahe dort aus wie ein vollstaendiger Lauf. failJob setzt den
+    // Status bei AbortError auf 'cancelled'.
+    if (signal()?.aborted) throw abortError('Quellen-Erkennung abgebrochen');
 
     const scopeName = chapterId != null ? (chMap[chapterId] || null) : null;
 
@@ -320,6 +344,11 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
   }
 }
 
+/** Dedup-Schluessel eines Laufs: Buch + Umfang (Kapitel-ID bzw. ganzes Buch). */
+function sourceDetectDedupId(bookId, chapterId) {
+  return chapterId != null ? `${bookId}:c${chapterId}` : `${bookId}:book`;
+}
+
 const sourceDetectRouter = express.Router();
 
 sourceDetectRouter.post('/source-detect', jsonBody, (req, res) => {
@@ -337,10 +366,13 @@ sourceDetectRouter.post('/source-detect', jsonBody, (req, res) => {
     return res.status(400).json({ error_code: 'CHAPTER_NOT_IN_BOOK' });
   }
 
-  const existing = findActiveJobId('source-detect', book_id, userEmail);
+  // Dedup je Umfang: ein Kapitel-Lauf ist nicht der laufende Buch-Lauf (und
+  // umgekehrt) — sonst bekaeme der Kapitel-Wunsch das Ergebnis des ganzen Buchs.
+  const dedupId = sourceDetectDedupId(book_id, chapterId);
+  const existing = findActiveJobId('source-detect', dedupId, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
 
-  const jobId = createJob('source-detect', book_id, userEmail, 'job.label.sourceDetect', null, book_id);
+  const jobId = createJob('source-detect', book_id, userEmail, 'job.label.sourceDetect', null, dedupId);
   enqueueJob(jobId, () => runSourceDetectJob(jobId, book_id, userEmail, { chapterId }));
   res.json({ jobId });
 });
@@ -394,4 +426,4 @@ sourceDetectRouter.delete('/source-detect/runs/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { sourceDetectRouter, runSourceDetectJob, annotateExisting };
+module.exports = { sourceDetectRouter, runSourceDetectJob, annotateExisting, sourceDetectDedupId };

@@ -117,11 +117,14 @@ const _ortSchemaWith = (arr) => _obj({
 // Rolle einer Figur am Song — Werte = lib/song-fig-rollen.js (gegated in
 // tests/unit/songs-prompt.test.mjs).
 const _songFigRolle = { type: 'string', enum: ['spielt', 'singt', 'komponiert', 'hört', 'erwähnt'] };
+// Art des Eintrags — Werte = lib/song-arten.js (gegated in tests/unit/songs-prompt.test.mjs).
+const _songArt = { type: 'string', enum: ['song', 'album', 'interpret'] };
 
 const _songSchemaWith = (arr) => _obj({
   id: _str,
   titel: _str,
   interpret: _str,
+  art: _songArt,
   genre: _str,
   kontext_typ: _str,
   beschreibung: _str,

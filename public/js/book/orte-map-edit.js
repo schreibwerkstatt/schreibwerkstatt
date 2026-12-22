@@ -6,16 +6,20 @@
 // hoch, an dem die memoisierten Listen (orteMapped, unlocatedOrte, Erb-Positionen)
 // hängen; die Orte selbst werden in place geändert, die Array-Referenz bleibt.
 //
-// Verlauf: ein Eintrag ist eine LISTE von Snapshots [{ id, lat, lng }] (lat/lng
-// null = unverortet) — Einzel-Drag, Georeferenz löschen, «Alle löschen» und eine
-// KI-Verortung sind je ein Schritt. Manuelle Änderungen persistiert der
-// Koordinaten-Patch (app.patchOrtCoords) optimistisch; der Server nullt dabei die
-// KI-Herkunft (geo_query/geo_land), der Browser spiegelt das.
+// Verlauf: ein Eintrag ist eine LISTE von Snapshots [{ id, lat, lng, geo }] (lat/lng
+// null = unverortet, geo = KI-Herkunft { query, land, fallback } des Stands) —
+// Einzel-Drag, Georeferenz löschen, «Alle löschen» und eine KI-Verortung sind je
+// ein Schritt. Manuelle Änderungen persistiert der Koordinaten-Patch
+// (app.patchOrtCoords) optimistisch; der Server nullt dabei die KI-Herkunft
+// (geo_query/geo_land/geo_fallback), der Browser spiegelt das. Rückgängig und
+// Wiederholen schicken den Snapshot samt `geo` — sie stellen einen früheren Stand
+// her, keine neue Hand-Entscheidung, und lassen den Resolve-Cache stehen.
 
 import { fetchJson } from '../utils.js';
 import { loadLeaflet } from '../lazy-libs.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { trackUsageEvent } from '../usage-event.js';
 
 const GEO_HISTORY_MAX = 10;
 // = MAX_ITEMS in routes/jobs/geocode.js: mehr Orte nimmt ein Job nicht an.
@@ -33,12 +37,12 @@ export const orteMapEditMethods = {
   _setOrtCoords(t, lat, lng, { manual = true } = {}) {
     t.lat = lat;
     t.lng = lng;
-    if (manual) { t.geo_query = null; t.geo_land = null; }
+    if (manual) { t.geo_query = null; t.geo_land = null; t.geo_fallback = null; }
     this._geoRev++;
   },
 
   _coordState(t) {
-    return { lat: t.lat, lng: t.lng, geo_query: t.geo_query ?? null, geo_land: t.geo_land ?? null };
+    return { lat: t.lat, lng: t.lng, geo_query: t.geo_query ?? null, geo_land: t.geo_land ?? null, geo_fallback: t.geo_fallback ?? null };
   },
 
   _restoreCoordState(t, s) {
@@ -46,7 +50,16 @@ export const orteMapEditMethods = {
     t.lng = s.lng;
     t.geo_query = s.geo_query;
     t.geo_land = s.geo_land;
+    t.geo_fallback = s.geo_fallback ?? null;
     this._geoRev++;
+  },
+
+  // Verlaufs-Snapshot eines Orts: Position + KI-Herkunft (für Rückgängig/Wiederholen).
+  _geoSnapshot(t) {
+    return {
+      id: t.id, lat: t.lat ?? null, lng: t.lng ?? null,
+      geo: { query: t.geo_query ?? null, land: t.geo_land ?? null, fallback: t.geo_fallback ?? null },
+    };
   },
 
   async _rerenderMarkers(fit = false) {
@@ -56,15 +69,29 @@ export const orteMapEditMethods = {
   },
 
   // Patches optimistisch anwenden: In-Memory setzen, speichern, bei Fehler den
-  // vollständigen Vorzustand (inkl. KI-Herkunft) zurück. Liefert true/false.
+  // vollständigen Vorzustand (inkl. KI-Herkunft) zurück. Ein Patch mit `geo`
+  // (Verlaufs-Snapshot) stellt auch die KI-Herkunft her. Liefert true/false.
   async _patchCoordsOptimistic(patches) {
     const app = window.__app;
     const byId = new Map(app.$store.catalog.orte.map(o => [o.id, o]));
     const live = patches.filter(p => byId.has(p.id));
     if (!live.length) return true;
     const before = live.map(p => [byId.get(p.id), this._coordState(byId.get(p.id))]);
-    for (const p of live) this._setOrtCoords(byId.get(p.id), p.lat, p.lng);
-    const ok = await app.patchOrtCoords(live.map(p => ({ id: p.id, lat: p.lat, lng: p.lng })));
+    for (const p of live) {
+      const t = byId.get(p.id);
+      if (p.geo) {
+        const located = p.lat != null && p.lng != null;
+        this._restoreCoordState(t, {
+          lat: p.lat, lng: p.lng, geo_query: p.geo.query ?? null, geo_land: p.geo.land ?? null,
+          geo_fallback: located ? (p.geo.fallback ?? null) : null,
+        });
+      } else {
+        this._setOrtCoords(t, p.lat, p.lng);
+      }
+    }
+    const ok = await app.patchOrtCoords(live.map(p => (p.geo
+      ? { id: p.id, lat: p.lat, lng: p.lng, geo: p.geo }
+      : { id: p.id, lat: p.lat, lng: p.lng })));
     if (!ok) {
       for (const [t, s] of before) this._restoreCoordState(t, s);
       this.setOrteMapStatus(app.t('orte.map.saveFailed'));
@@ -74,7 +101,8 @@ export const orteMapEditMethods = {
 
   // --- Verlauf ---------------------------------------------------------------
 
-  // Vorzustand vor einer Änderung sichern. Neuer Schritt verwirft den Redo-Stack.
+  // Vorzustand vor einer Änderung sichern (Liste von _geoSnapshot). Neuer Schritt
+  // verwirft den Redo-Stack.
   _pushGeoHistory(items) {
     if (!items?.length) return;
     this._geoUndoStack.push(items);
@@ -88,10 +116,7 @@ export const orteMapEditMethods = {
     const orte = window.__app.$store.catalog.orte;
     const live = items.filter(s => orte.some(o => o.id === s.id));
     if (!live.length) return true;
-    const cur = live.map(s => {
-      const t = orte.find(o => o.id === s.id);
-      return { id: s.id, lat: t.lat, lng: t.lng };
-    });
+    const cur = live.map(s => this._geoSnapshot(orte.find(o => o.id === s.id)));
     if (!await this._patchCoordsOptimistic(live)) return false;
     counterStack.push(cur);
     await this._rerenderMarkers(false);
@@ -112,8 +137,14 @@ export const orteMapEditMethods = {
     }
   },
 
-  undoGeoMove() { return this._stepGeoHistory(this._geoUndoStack, this._geoRedoStack); },
-  redoGeoMove() { return this._stepGeoHistory(this._geoRedoStack, this._geoUndoStack); },
+  undoGeoMove() {
+    if (this._geoUndoStack.length) trackUsageEvent('orte.map', { action: 'undo' });
+    return this._stepGeoHistory(this._geoUndoStack, this._geoRedoStack);
+  },
+  redoGeoMove() {
+    if (this._geoRedoStack.length) trackUsageEvent('orte.map', { action: 'redo' });
+    return this._stepGeoHistory(this._geoRedoStack, this._geoUndoStack);
+  },
 
   _resetGeoHistory() {
     this._geoUndoStack = [];
@@ -124,7 +155,7 @@ export const orteMapEditMethods = {
   async _onMarkerDropped(id, lat, lng) {
     const t = window.__app.$store.catalog.orte.find(x => x.id === id);
     if (!t) return;
-    const prev = { id, lat: t.lat, lng: t.lng };
+    const prev = this._geoSnapshot(t);
     if (await this._patchCoordsOptimistic([{ id, lat, lng }])) this._pushGeoHistory([prev]);
     await this._rerenderMarkers(false);
   },
@@ -168,22 +199,29 @@ export const orteMapEditMethods = {
     if (!isSelectedBook(bookId)) throw abortError();
 
     for (const r of results) {
-      if (!r || r.lat == null || r.lng == null) continue;
+      // `skipped`: der Ort bekam während des Laufs eine Hand-Position — der Job
+      // hat ihn nicht überschrieben, der Browser auch nicht.
+      if (!r || r.lat == null || r.lng == null || r.skipped) continue;
       const t = app.$store.catalog.orte.find(x => x.id === r.id);
-      if (t) {
-        this._setOrtCoords(t, r.lat, r.lng, { manual: false });
-        t.geo_query = r.ort || null;
-        t.geo_land = r.land || null;
-      }
+      if (!t || (t.lat != null && t.lng != null)) continue;
+      this._setOrtCoords(t, r.lat, r.lng, { manual: false });
+      t.geo_query = r.ort || null;
+      t.geo_land = r.land || null;
+      t.geo_fallback = r.fallback || null;
       hitIds.add(r.id);
     }
     return hitIds;
   },
 
   // Verortete Treffer als einen Verlaufsschritt sichern (Rückgängig = wieder
-  // unverortet). Vorher waren alle angefragten Orte ohne Koordinaten.
-  _pushGeocodeHistory(hitIds) {
-    this._pushGeoHistory([...hitIds].map(id => ({ id, lat: null, lng: null })));
+  // unverortet, mit der KI-Herkunft von vor dem Lauf). `before`: Map id →
+  // _geoSnapshot, aufgenommen vor dem Job.
+  _pushGeocodeHistory(hitIds, before) {
+    this._pushGeoHistory([...hitIds].map(id => before.get(id)).filter(Boolean));
+  },
+
+  _snapshotsOf(items) {
+    return new Map(items.map(o => [o.id, this._geoSnapshot(o)]));
   },
 
   _reportGeocodeError(e) {
@@ -199,11 +237,15 @@ export const orteMapEditMethods = {
     const app = window.__app;
     this.geocodingId = o.id;
     this.setOrteMapStatus(app.t('orte.map.aiResolving', { name: o.name }), true);
+    trackUsageEvent('orte.map', { action: 'geocode' });
+    const before = this._snapshotsOf([o]);
     try {
       const hits = await this._geocodeViaAI([o]);
       const hit = hits.has(o.id);
-      this._pushGeocodeHistory(hits);
-      this.setOrteMapStatus(app.t(hit ? 'orte.map.geocoded' : 'orte.map.unresolved', { name: o.name }));
+      this._pushGeocodeHistory(hits, before);
+      const t0 = app.$store.catalog.orte.find(x => x.id === o.id);
+      const key = !hit ? 'orte.map.unresolved' : (t0?.geo_fallback ? 'orte.map.geocodedApprox' : 'orte.map.geocoded');
+      this.setOrteMapStatus(app.t(key, { name: o.name, town: t0?.geo_fallback || '' }));
       await this._rerenderMarkers(false);
       const t = app.$store.catalog.orte.find(x => x.id === o.id);
       if (hit && t && this._map) this._map.setView([t.lat, t.lng], Math.max(this._map.getZoom(), 6));
@@ -224,6 +266,8 @@ export const orteMapEditMethods = {
     if (!todo.length) return;
     this.geocodingAll = true;
     this.setOrteMapStatus(app.t('orte.map.batchAi', { n: todo.length }), true);
+    trackUsageEvent('orte.map', { action: 'geocode-all' });
+    const before = this._snapshotsOf(todo);
     const hits = new Set();
     let failure = null;
     try {
@@ -234,7 +278,7 @@ export const orteMapEditMethods = {
         } catch (e) { failure = e; break; }
       }
       if (failure?.name === 'AbortError') { this.setOrteMapStatus(''); return; }
-      this._pushGeocodeHistory(hits);
+      this._pushGeocodeHistory(hits, before);
       // fit=true zeigt bewusst den ganzen frisch verorteten Satz.
       await this._rerenderMarkers(true);
       if (failure) this._reportGeocodeError(failure);
@@ -251,7 +295,8 @@ export const orteMapEditMethods = {
     const app = window.__app;
     const t = app.$store.catalog.orte.find(x => x.id === o.id);
     if (!t || (t.lat == null && t.lng == null)) return;
-    const prev = { id: t.id, lat: t.lat, lng: t.lng };
+    const prev = this._geoSnapshot(t);
+    trackUsageEvent('orte.map', { action: 'clear' });
     if (!await this._patchCoordsOptimistic([{ id: t.id, lat: null, lng: null }])) return;
     this._pushGeoHistory([prev]);
     this.setOrteMapStatus(app.t('orte.map.georefCleared', { name: o.name }));
@@ -271,7 +316,8 @@ export const orteMapEditMethods = {
       danger: true,
     });
     if (!ok) return;
-    const prev = located.map(o => ({ id: o.id, lat: o.lat, lng: o.lng }));
+    trackUsageEvent('orte.map', { action: 'clear-all' });
+    const prev = located.map(o => this._geoSnapshot(o));
     if (!await this._patchCoordsOptimistic(located.map(o => ({ id: o.id, lat: null, lng: null })))) return;
     this._pushGeoHistory(prev);
     this.setOrteMapStatus(app.t('orte.map.allGeorefsCleared', { n: located.length }));

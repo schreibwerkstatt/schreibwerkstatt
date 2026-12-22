@@ -1,5 +1,6 @@
-<!-- Bild-Dialog des Notebook-Editors: Ersatztext (alt) und Bildnachweis einer
-     eingefügten Abbildung. Lebt im Scope von editorToolbarCard (Methoden in
+<!-- Bild-Dialog des Notebook-Editors: Ersatztext (alt), Bildnachweis und
+     Darstellung (Grösse, Ausrichtung; Klassen aus figure-html.js) einer
+     eingefügten Abbildung — oder eines freistehenden Import-Bilds (`imageBare`). Lebt im Scope von editorToolbarCard (Methoden in
      public/js/editor/notebook/toolbar/image.js) — darum `x-ref` + showModal()
      statt des modal()-Primitivs, und `@close` ist der einzige Aufräumpunkt
      (ESC, Backdrop und Abbrechen laufen alle durch dlg.close()). Backdrop
@@ -13,7 +14,8 @@
      Beide Felder tragen `data-spellcheck="spelling"` — Prosatext, den sonst
      keine Schicht prüft (harte Regel „LanguageTool auf Prosatextfeldern"). -->
 <dialog class="editor-dialog image-dialog" x-ref="imageDlg" @close="onImageDialogClose()"
-        x-dialog-dismiss="requestDialogClose('image')">
+        x-dialog-dismiss="requestDialogClose('image')"
+        @keydown="$editKeys($event, { save: () => applyImageMeta() })">
   <div class="editor-dialog__inner">
     <div class="editor-dialog__head">
       <span class="editor-dialog__title" x-text="$app.t('editor.image.title')"></span>
@@ -44,6 +46,41 @@
                data-spellcheck="spelling" autocomplete="off"
                :placeholder="$app.t('editor.image.creditPlaceholder')">
         <p class="card-hint card-hint--sm" x-text="$app.t('editor.image.creditHint')"></p>
+
+        <span class="card-form-label" id="image-size-label" x-text="$app.t('editor.image.size')"></span>
+        <div class="seg-toggle" role="group" aria-labelledby="image-size-label">
+          <button type="button" :class="{ 'seg-toggle--active': imageSize === 'full' }"
+                  :aria-pressed="imageSize === 'full' ? 'true' : 'false'"
+                  @click="setImageSize('full')" x-text="$app.t('editor.image.sizeOpt.full')"></button>
+          <button type="button" :class="{ 'seg-toggle--active': imageSize === 'large' }"
+                  :aria-pressed="imageSize === 'large' ? 'true' : 'false'"
+                  @click="setImageSize('large')" x-text="$app.t('editor.image.sizeOpt.large')"></button>
+          <button type="button" :class="{ 'seg-toggle--active': imageSize === 'medium' }"
+                  :aria-pressed="imageSize === 'medium' ? 'true' : 'false'"
+                  @click="setImageSize('medium')" x-text="$app.t('editor.image.sizeOpt.medium')"></button>
+          <button type="button" :class="{ 'seg-toggle--active': imageSize === 'small' }"
+                  :aria-pressed="imageSize === 'small' ? 'true' : 'false'"
+                  @click="setImageSize('small')" x-text="$app.t('editor.image.sizeOpt.small')"></button>
+        </div>
+
+        <span class="card-form-label" id="image-align-label" x-text="$app.t('editor.image.align')"></span>
+        <div class="seg-toggle" role="group" aria-labelledby="image-align-label">
+          <button type="button" :class="{ 'seg-toggle--active': imageAlign === 'center' }"
+                  :aria-pressed="imageAlign === 'center' ? 'true' : 'false'"
+                  @click="imageAlign = 'center'" x-text="$app.t('editor.image.alignOpt.center')"></button>
+          <button type="button" :class="{ 'seg-toggle--active': imageAlign === 'left' }"
+                  :aria-pressed="imageAlign === 'left' ? 'true' : 'false'"
+                  :disabled="imageSize === 'full'"
+                  :data-tip="imageSize === 'full' ? $app.t('editor.image.alignNeedsSize') : null"
+                  @click="imageAlign = 'left'" x-text="$app.t('editor.image.alignOpt.left')"></button>
+          <button type="button" :class="{ 'seg-toggle--active': imageAlign === 'right' }"
+                  :aria-pressed="imageAlign === 'right' ? 'true' : 'false'"
+                  :disabled="imageSize === 'full'"
+                  :data-tip="imageSize === 'full' ? $app.t('editor.image.alignNeedsSize') : null"
+                  @click="imageAlign = 'right'" x-text="$app.t('editor.image.alignOpt.right')"></button>
+        </div>
+        <p class="card-hint card-hint--sm" x-text="$app.t('editor.image.layoutHint')"></p>
+        <p class="card-hint card-hint--sm" x-show="imageBare" x-text="$app.t('editor.image.bareHint')"></p>
       </div>
     </div>
 

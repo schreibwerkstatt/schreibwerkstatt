@@ -2,7 +2,11 @@
 // Naechtlicher Abgleich beider Blog-Syncs (lib/cron.js). Reiht fuer jedes Buch
 // mit Verbindung einen Abgleich-Job ein (routes/jobs/sync/reconcile.js): ein
 // drueben veroeffentlichter, geplanter oder geloeschter Beitrag kommt so auch
-// ohne manuellen Pull/Abgleich in der App an. Der Job laeuft unter dem
+// ohne manuellen Pull/Abgleich in der App an. HubSpot bekommt danach den
+// Delta-Pull (`followUp`, routes/jobs/hubspot-sync.js#runHubspotPullJob): ein
+// in HubSpot bearbeiteter Entwurf landet so ueber Nacht im Abschnitt, solange
+// dort niemand weitergeschrieben hat (sonst Konflikt). Beide laufen in der
+// Sync-Kette des Buchs nacheinander. Der Job laeuft unter dem
 // Buch-Owner (job_runs braucht einen User; die Verbindung gehoert dem Buch).
 // Uebersprungen: Buecher, die nicht (mehr) vom Typ Blog sind, und Buecher, fuer
 // die beim Anbieter schon ein Sync laeuft oder wartet (routes.js#syncBusy).
@@ -20,12 +24,16 @@ function _providers() {
   const blogs = require('../../../db/blogs');
   const hubspot = require('../../../db/hubspot');
   const { runBlogReconcileJob } = require('../blog-sync');
-  const { runHubspotReconcileJob } = require('../hubspot-sync');
+  const { runHubspotReconcileJob, runHubspotPullJob } = require('../hubspot-sync');
   const wordpress = require('../../../lib/sync/providers/wordpress');
   const hubspotProvider = require('../../../lib/sync/providers/hubspot');
   return [
     { provider: wordpress, type: 'blog-reconcile', label: 'job.label.blogReconcile', listBookIds: blogs.listConnectedBookIds, run: runBlogReconcileJob },
-    { provider: hubspotProvider, type: 'hubspot-reconcile', label: 'job.label.hubspotReconcile', listBookIds: hubspot.listConnectedBookIds, run: runHubspotReconcileJob },
+    {
+      provider: hubspotProvider, type: 'hubspot-reconcile', label: 'job.label.hubspotReconcile', listBookIds: hubspot.listConnectedBookIds, run: runHubspotReconcileJob,
+      // Pull nur nach einem Import: vorher gibt es nichts zu vergleichen.
+      followUp: { type: 'hubspot-pull', label: 'job.label.hubspotPull', run: runHubspotPullJob, when: (bookId) => !!hubspot.getConnectionPublic(bookId)?.initialImportDoneAt },
+    },
   ];
 }
 
@@ -42,6 +50,11 @@ function reconcileAllConnections() {
       const jobId = createJob(p.type, bookId, owner, p.label, null, bookId);
       enqueueJob(jobId, () => p.run(jobId, bookId, owner));
       enqueued++;
+      if (p.followUp && p.followUp.when(bookId)) {
+        const pullId = createJob(p.followUp.type, bookId, owner, p.followUp.label, null, bookId);
+        enqueueJob(pullId, () => p.followUp.run(pullId, bookId, owner));
+        enqueued++;
+      }
     }
   }
   logger.info(`Blog-Abgleich (Cron): ${enqueued} Lauf/Läufe eingereiht, ${skipped} übersprungen (kein Owner / kein Blog-Buch / Sync läuft).`);

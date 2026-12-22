@@ -12,6 +12,7 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { activeFigureSql } = require('./figures/active');
 require('./migrations');
 
 const _parse = (s, fallback) => {
@@ -53,10 +54,14 @@ function getSchoolPath(figureId) {
   return _row(_get.get(figureId));
 }
 
+// Nur aktive Figuren: die Lesepfade (Stationen-Liste, Schulweg-Geburten, Job)
+// sehen ausgemusterte nicht — ein Schreibweg darf sie dann auch nicht treffen,
+// sonst landet eine Eingabe auf einer Figur, die die Karte nie mehr zeigt.
 const _figByFigId = db.prepare(`
-  SELECT id, fig_id, name, geburtstag FROM figures WHERE book_id = ? AND fig_id = ? AND user_email IS ?
+  SELECT id, fig_id, name, geburtstag FROM figures f
+  WHERE f.book_id = ? AND f.fig_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}
 `);
-/** figures-Zeile zur Katalog-Kennung (fig_id) — Scope Buch + User. */
+/** Aktive figures-Zeile zur Katalog-Kennung (fig_id) — Scope Buch + User. */
 function findFigureForSchoolPath(bookId, figId, userEmail) {
   return _figByFigId.get(bookId, String(figId), userEmail || null) || null;
 }

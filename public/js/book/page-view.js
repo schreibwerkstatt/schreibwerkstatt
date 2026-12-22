@@ -11,7 +11,7 @@ import { contentRepo } from '../repo/content.js';
 import { tRaw, findingErklaerungRaw, tFetchError } from '../i18n.js';
 import { _sanitizeFigur } from './figuren.js';
 import { isSelectedBook } from '../cards/book-guard.js';
-import { READ_VIEW_SEL, notebookReadView, markLeadingEmptyParas } from '../editor/notebook/read-view.js';
+import { READ_VIEW_SEL, notebookReadView, markLeadingEmptyParas, withoutTodoLabels } from '../editor/notebook/read-view.js';
 import { placeLektoratTip, hideLektoratTip, activeLektoratMark, setActiveLektoratMark, lektoratTipContains } from './lektorat-tip.js';
 
 // Pauschale Diagrammhöhe, solange nichts zu messen ist (mermaid rendert
@@ -444,7 +444,24 @@ export const pageViewMethods = {
       if (this._todoPending?.pageId === this.currentPage?.id && this._todoPending?.boxes.size) {
         this._flushViewTodos();
       }
+      // Wartende (`_todoIdle`) erst wecken, wenn wirklich nichts mehr läuft —
+      // der Folge-Flush oben setzt `_todoSaving` synchron wieder.
+      if (!this._todoSaving) {
+        const waiters = this._todoIdleWaiters || [];
+        this._todoIdleWaiters = null;
+        for (const resolve of waiters) resolve();
+      }
     }
+  },
+
+  /** Promise, das auflöst, sobald kein Haken der Leseansicht mehr gespeichert
+   *  wird (sofort, wenn keiner läuft). Der Edit-Start wartet darauf
+   *  (editor/notebook/edit/lifecycle.js#startEdit): mitten im PUT mountete der
+   *  Editor den Stand ohne den Haken, die Antwort rückte danach `updated_at`
+   *  vor, und der nächste Save nähme den Haken ohne Konflikt still zurück. */
+  _todoIdle() {
+    if (!this._todoSaving) return Promise.resolve();
+    return new Promise((resolve) => { (this._todoIdleWaiters ||= []).push(resolve); });
   },
 
   /** Live-Kästen auf den gespeicherten Stand (`originalHtml`) zurückstellen.
@@ -537,5 +554,6 @@ export const pageViewMethods = {
   // Editoren). Browser-Default würde text/html mitsenden, was in Outlook
   // & Co. zusätzliche Absatzabstände, Inline-Styles und Lektorat-Marks
   // rendert. `sel.toString()` liefert den Block-getrennten Plain-Text.
-  handleViewCopy(e) { handleEditorCopy(e); },
+  // Die Laufzeit-Labels der Checkboxen reisen nicht mit (read-view.js).
+  handleViewCopy(e) { withoutTodoLabels(notebookReadView(), () => handleEditorCopy(e)); },
 };

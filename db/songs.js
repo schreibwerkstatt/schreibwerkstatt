@@ -7,11 +7,13 @@ const { db } = require('./connection');
 // Migrationen muessen vor dem Anlegen gelaufen sein.
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-const { toRefString: _toRefString, chapterNameMap } = require('./write-helpers');
+const { toRefString: _toRefString, chapterNameMap, resolveFirstMentionPageId, chapterIdByName } = require('./write-helpers');
 const { inClause: _inClause } = require('../lib/validate');
 const { listSongChaptersWithNames, firstMentionChapterResolver } = require('./content-names');
 
 const { SONG_FIG_ROLLEN } = require('../lib/song-fig-rollen');
+const { SONG_ARTEN } = require('../lib/song-arten');
+const _art = v => (SONG_ARTEN.includes(v) ? v : null);
 
 const _norm = v => String(v ?? '')
   .normalize('NFKC')
@@ -56,22 +58,8 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
       (pageNameToIdByChapter[k] ??= {})[r.page_name] = r.page_id;
     }
   }
-  const resolveErstePageIdForSong = (ersteErwaehnung, kapitel) => {
-    if (!ersteErwaehnung) return null;
-    for (const k of (kapitel || [])) {
-      const chName = _toRefString(typeof k === 'object' && k ? (k.name ?? k) : k);
-      const chapId = chName ? chNameToId?.[chName] : null;
-      if (chapId != null) {
-        const pid = pageNameToIdByChapter[chapId]?.[ersteErwaehnung];
-        if (pid) return pid;
-      }
-    }
-    const cand = [];
-    for (const m of Object.values(pageNameToIdByChapter)) {
-      if (m[ersteErwaehnung]) cand.push(m[ersteErwaehnung]);
-    }
-    return cand.length === 1 ? cand[0] : null;
-  };
+  const resolveErstePageIdForSong = (ersteErwaehnung, kapitel) =>
+    resolveFirstMentionPageId(ersteErwaehnung, kapitel, chNameToId, pageNameToIdByChapter);
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal  = userEmail ? [userEmail] : [];
 
@@ -97,14 +85,14 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
     };
 
     const upd = db.prepare(`
-      UPDATE songs SET titel=?, interpret=COALESCE(?, interpret), genre=?, beschreibung=?, stimmung=?,
+      UPDATE songs SET titel=?, interpret=COALESCE(?, interpret), art=COALESCE(?, art), genre=?, beschreibung=?, stimmung=?,
         kontext_typ=?, erste_erwaehnung=?, erste_erwaehnung_page_id=?,
         sort_order=?, updated_at=${NOW_ISO_SQL}
       WHERE id=?`);
     const ins = db.prepare(`
-      INSERT INTO songs (book_id, song_uid, titel, interpret, genre, beschreibung, stimmung,
+      INSERT INTO songs (book_id, song_uid, titel, interpret, art, genre, beschreibung, stimmung,
         kontext_typ, erste_erwaehnung, erste_erwaehnung_page_id, sort_order, user_email, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`);
     const delSf = db.prepare('DELETE FROM song_figures WHERE song_id = ?');
     const delSc = db.prepare('DELETE FROM song_chapters WHERE song_id = ?');
     const figRows = db.prepare(
@@ -152,7 +140,7 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
 
     plan.forEach(({ s, titel, match }, i) => {
       const erstPageId = resolveErstePageIdForSong(s.erste_erwaehnung, s.kapitel);
-      const vals = [titel, s.interpret || null, s.genre || null, s.beschreibung || null,
+      const vals = [titel, s.interpret || null, _art(s.art), s.genre || null, s.beschreibung || null,
         s.stimmung || null, s.kontext_typ || null, s.erste_erwaehnung || null, erstPageId, i];
       let songDbId;
       if (match) {
@@ -173,9 +161,7 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
         if (rowId != null) insSf.run(songDbId, rowId, fKtx);
       }
       for (const k of (s.kapitel || [])) {
-        const chName = _toRefString(typeof k === 'object' && k ? (k.name ?? k) : k);
-        if (!chName) continue;
-        const chapId = chNameToId?.[chName] ?? null;
+        const chapId = chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k);
         const haeufigkeit = (k && typeof k === 'object' && k.haeufigkeit) || 1;
         if (chapId != null) insSc.run(songDbId, chapId, haeufigkeit);
       }
@@ -187,7 +173,7 @@ function saveSongsToDb(bookId, songs, userEmail, chNameToId = null, pageNameToId
 // Musikbibliothek eines Buchs fuer die Musik-Karte. `null`, wenn es keine gibt.
 function listSongsForBook(bookId, userEmail) {
   const rows = db.prepare(`
-    SELECT id, song_uid, titel, interpret, genre, kontext_typ, beschreibung,
+    SELECT id, song_uid, titel, interpret, art, genre, kontext_typ, beschreibung,
            stimmung, erste_erwaehnung, erste_erwaehnung_page_id, updated_at
     FROM songs
     WHERE book_id = ? AND user_email IS ?
@@ -219,6 +205,7 @@ function listSongsForBook(bookId, userEmail) {
     id:                       r.song_uid,
     titel:                    r.titel,
     interpret:                r.interpret,
+    art:                      r.art || null,
     genre:                    r.genre,
     kontext_typ:              r.kontext_typ,
     beschreibung:             r.beschreibung,

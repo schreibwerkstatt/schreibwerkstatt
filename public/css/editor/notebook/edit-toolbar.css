@@ -199,7 +199,9 @@
   box-shadow: var(--shadow-md);
   padding: var(--space-xs);
   min-width: 240px;
-  max-width: 360px;
+  /* Breit genug für «Datum + Zeit einfügen» + Datum + Kürzel in einer Zeile;
+     schmaler als das sichtbare Band bleibt es auf Mobile ohnehin. */
+  max-width: min(420px, calc(100vw - 2 * var(--space-sm)));
   /* Deckel; das JS setzt beim Öffnen einen kleineren Inline-Wert, wenn im
      sichtbaren Band weniger Platz ist (Mobile-Tastatur) — Konstante
      SLASH_MAX_H in js/editor/notebook/toolbar/slash.js muss dazu passen. */
@@ -264,7 +266,30 @@
   background: var(--color-hover);
   border-left-color: var(--color-accent, var(--color-text));
 }
-.edit-slash-label { min-width: 0; }
+.edit-slash-label { flex: 1 1 auto; min-width: 0; }
+/* Rechte Spalte: Vorschau (Datum) und Kürzel nebeneinander, hinter einer
+   Linien-Vorschau (Trennlinie, Seitenumbruch: `::after`). */
+.edit-slash-meta {
+  order: 1;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+/* Kürzel als leiser Text, ohne die Tasten-Box des globalen <kbd>: das Menü ist
+   eine Liste, keine Legende. Auf Touch-Geräten ohne Tastatur nur Platzverlust. */
+.edit-slash-kbd {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-weight: var(--fw-regular);
+  color: var(--color-muted);
+}
+@media (pointer: coarse) {
+  .edit-slash-kbd { display: none; }
+}
 .edit-slash-prev {
   flex: none;
   font-size: var(--font-size-xs);

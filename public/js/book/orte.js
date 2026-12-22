@@ -49,6 +49,24 @@ export const orteMethods = {
     await this.loadOrte(bookId);
   },
 
+  // Elternorte setzen (Vorschläge der Geo-Karte): pairs [{ id, parentId }],
+  // nacheinander, danach EIN Neuladen statt einem je Ort. Liefert die Zahl der
+  // gesetzten; der erste Fehler wird nach dem Neuladen geworfen.
+  async setOrtParents(pairs) {
+    const bookId = this.$store.nav.selectedBookId;
+    let ok = 0;
+    let firstErr = null;
+    for (const p of pairs || []) {
+      try {
+        await _send('PATCH', `/locations/${bookId}/${encodeURIComponent(p.id)}`, { parent: p.parentId });
+        ok++;
+      } catch (e) { firstErr ||= e; }
+    }
+    await this.loadOrte(bookId);
+    if (firstErr) throw firstErr;
+    return ok;
+  },
+
   // «Analyse-Werte übernehmen»: Schutz aller Felder aufheben, bekannte Analysewerte
   // sofort zurückschreiben. Wirft bei Fehler.
   async restoreOrtAnalysis(o) {

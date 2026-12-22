@@ -19,6 +19,7 @@
 //                         Abschnitt; mit `ignore_beleg: true` trotzdem
 //   404 ITEM_NOT_FOUND  — Eintrag (oder beim Zusammenführen einer der beiden) fehlt
 //   400 BODY_TOO_LONG / TOO_MANY_URLS / TOO_MANY_TAGS / MERGE_MEDIA / MERGE_SELF
+//   400 NOTHING_TO_APPLY — der User hat alle Teile der Änderung geleert/weggelassen
 //
 // PATCH /research/chat-proposal — Verwerfen/Wieder öffnen (geteilte Fabrik
 // routes/chat-proposal-status.js), nur für diese drei Typen.
@@ -54,7 +55,9 @@ function _readProposals(messageId) {
 }
 
 /** Vorgeschlagener Text nach den Bearbeitungen des Users: nur Felder, die der
- *  Vorschlag trägt; ein leerer Titel/Text ist keine Bearbeitung. */
+ *  Vorschlag trägt. Ein geleertes Feld fällt weg — der User will diesen Teil der
+ *  Änderung nicht (kein Anhang, Titel/Text bleiben wie im Eintrag; beim
+ *  Zusammenführen der Standard: A behält seinen Titel, B kommt unter A). */
 function _editedFields(fields, edits) {
   const out = { ...fields };
   const e = edits && typeof edits === 'object' ? edits : {};
@@ -63,6 +66,7 @@ function _editedFields(fields, edits) {
     if (fields[k] === undefined || typeof e[k] !== 'string') continue;
     const v = cleanStr(e[k], max);
     if (v) out[k] = v;
+    else delete out[k];
   }
   return out;
 }
@@ -106,6 +110,11 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
   if (p.status === 'discarded') return res.status(409).json({ error_code: 'PROPOSAL_DISCARDED' });
 
   const fields = _editedFields(p.fields || {}, req.body?.edits);
+  // Alles geleert bzw. weggelassen: nichts zu schreiben — nicht still als
+  // «übernommen» markieren.
+  if (p.type === 'research_update' && !Object.keys(fields).length && !keptUrls(p.urls, req.body?.edits?.urls).length) {
+    return res.status(400).json({ error_code: 'NOTHING_TO_APPLY' });
+  }
   // Beleg erneut gegen den heutigen Text: zwischen Vorschlag und Klick kann die
   // Stelle umgeschrieben worden sein.
   if (p.type === 'research_update' && fields.status && p.beleg && req.body?.ignore_beleg !== true) {

@@ -215,3 +215,41 @@ test('noteRuns: eine bereits qualifizierte Stellenangabe bleibt unveraendert', (
   const runs = noteRuns({ form: 'ibid', loc: 'Kap. 3', prevLoc: '44', labels });
   assert.equal(runsToText(runs), 'Ebd., Kap. 3.');
 });
+
+// ── Paraphrase und mehrdeutige Kurzform ──────────────────────────────────────
+
+const pchip = (id, loc = '') =>
+  `<span class="cite" data-src="${id}" data-mode="paraphrase"${loc ? ` data-loc="${loc}"` : ''}>(Cache-Text)</span>`;
+
+test('Paraphrase-Chip behaelt im Anmerkungsmodus sein «Vgl.» — in jeder Form', async () => {
+  const groups = [group(1, 'K1', [
+    `<p>A ${pchip(7, '44')} B ${pchip(7, '51')} C ${chip(8, '1')} D ${pchip(7, '60')} E ${chip(7, '61')}</p>`,
+  ])];
+  const notes = (await buildEndnotes(groups, ctx())).groups[0].notes;
+  assert.match(notes[0].text, /^Vgl\. Müller, A\. \(2020\)\. .*S\. 44\.$/);
+  assert.equal(notes[1].text, 'Vgl. ebd., S. 51.');
+  assert.equal(notes[3].text, 'Vgl. Müller, a. a. O., S. 60.');
+  // Woertliches Zitat bleibt ohne Praefix.
+  assert.equal(notes[4].text, 'Ebd., S. 61.');
+});
+
+test('Paraphrase im englischen Buch: «Cf.»', async () => {
+  const groups = [group(1, 'K1', [`<p>A ${pchip(7, '44')} B ${pchip(7, '44')}</p>`])];
+  const notes = (await buildEndnotes(groups, ctx({ lang: 'en' }))).groups[0].notes;
+  assert.match(notes[0].text, /^Cf\. Müller/);
+  assert.equal(notes[1].text, 'Cf. ibid.');
+});
+
+test('Kurzform unterscheidet zwei Werke desselben Nachnamens per Kurztitel', async () => {
+  const c = ctx();
+  c.sourcesById.set(9, SRC(9, { title: 'Anderes Werk: Ein Untertitel' }));
+  const groups = [group(1, 'K1', [
+    `<p>A ${chip(7, '44')} B ${chip(9, '10')} C ${chip(7, '99')} D ${chip(8, '1')} E ${chip(9, '11')}</p>`,
+  ])];
+  const notes = (await buildEndnotes(groups, c)).groups[0].notes;
+  assert.equal(notes[2].form, 'opCit');
+  assert.equal(notes[2].text, 'Müller, Titel 7, S. 99.');
+  // Kurztitel ohne Untertitel, kursiv wie im Eintrag.
+  assert.equal(notes[4].text, 'Müller, Anderes Werk, S. 11.');
+  assert.match(notes[4].html, /<em>Anderes Werk<\/em>/);
+});

@@ -101,6 +101,21 @@ test('ohne Autoren-Treffer muss der Titel praktisch stehen', () => {
   assert.equal(acceptMatch({ ...teil, authors: ['Thomas Kuhn'] }, hit).ok, true);
 });
 
+test('beide Seiten nennen Autoren, keiner passt → abgelehnt, auch bei gleichem Titel', () => {
+  // Gleichlautende Titel verschiedener Autoren sind der Normalfall („Einfuehrung
+  // in die Soziologie"); die Fast-Deckung ersetzt nur einen FEHLENDEN Autor.
+  const v = acceptMatch(
+    { title: 'Einfuehrung in die Soziologie', authors: ['Norbert Elias'] },
+    { title: 'Einfuehrung in die Soziologie', authors: [{ family: 'Adorno', given: 'Theodor W.' }] },
+  );
+  assert.equal(v.ok, false);
+  // Ohne Autor im Text traegt die Fast-Deckung weiter.
+  assert.equal(acceptMatch(
+    { title: 'Einfuehrung in die Soziologie', authors: [] },
+    { title: 'Einfuehrung in die Soziologie', authors: [{ family: 'Adorno' }] },
+  ).ok, true);
+});
+
 test('fehlendes Jahr auf einer Seite blockiert nicht', () => {
   assert.equal(acceptMatch({ ...KUHN, year: null }, {
     title: 'Die Struktur wissenschaftlicher Revolutionen',
@@ -119,8 +134,26 @@ test('search.json-Doc wird zum Entwurf, Untertitel angehaengt', () => {
   assert.equal(d.title, 'Der Prozess: Roman');
   assert.deepEqual(d.authors, [{ family: 'Kafka', given: 'Franz' }]);
   assert.equal(d.year, '1925');
-  assert.equal(d.publisher, 'Verlag Die Schmiede');
   assert.ok(CSL_TYPES.includes(d.csl_type));
+});
+
+test('search.json-Doc traegt keine Ausgaben-Daten (ISBN, Verlag, Ort)', () => {
+  // `isbn`/`publisher`/`place` sind in search.json Listen ueber ALLE Ausgaben,
+  // das Jahr ist die Erstausgabe — zusammengesetzt ergaebe das eine Ausgabe,
+  // die es nie gab, mit dem Anschein von Registerdaten.
+  const d = mapOpenLibrarySearchDoc({
+    title: 'Faust', author_name: ['Johann Wolfgang von Goethe'], first_publish_year: 1808,
+    publisher: ['Reclam', 'Insel'], place: ['Stuttgart', 'Leipzig'], isbn: ['9783150000014', '3458'],
+  });
+  assert.equal(d.year, '1808');
+  assert.equal(d.isbn, null);
+  assert.equal(d.publisher, null);
+  assert.equal(d.place, null);
+});
+
+test('Koerperschaft als OpenLibrary-Autor bleibt literal', () => {
+  const d = mapOpenLibrarySearchDoc({ title: 'Statistisches Jahrbuch', author_name: ['Bundesamt für Statistik'] });
+  assert.deepEqual(d.authors, [{ literal: 'Bundesamt für Statistik' }]);
 });
 
 test('Doc ohne Titel und Person ist kein Entwurf', () => {
@@ -192,4 +225,18 @@ test('ausgefallenes Register reisst das andere nicht mit', async () => {
 
   assert.equal(hit.register, 'crossref');
   assert.equal(hit.draft.doi, '10.7208/chicago/9780226458144.001.0001');
+});
+
+test('Abbruch des Aufrufers reisst die Suche ab, statt als Ausfall weiterzulaufen', async () => {
+  const ctrl = new AbortController();
+  ctrl.abort();
+  let seen = null;
+  await withFetch(async (_url, init) => {
+    seen = init?.signal;
+    if (init?.signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+    return json({ docs: [] });
+  }, async () => {
+    await assert.rejects(searchWork(KUHN, { signal: ctrl.signal }), { name: 'AbortError' });
+  });
+  assert.ok(seen, 'signal erreicht fetch');
 });

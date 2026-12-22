@@ -58,8 +58,15 @@ lückenlos und überschneidungsfrei — gegated.
 - **Das Geburtsjahr folgt derselben Vorrangordnung wie die Alters-Analyse**
   (`figurGeburtsjahr`): Alters-Index → Katalog (`geburtsjahr` aus dem
   konsolidierten Zeitstrahl) → Stammfeld `geburtstag`. Der Reiter zieht den Index
-  beim Öffnen über `ensureFigurenAlter()` mit — **non-fatal**: ohne Lauf trägt der
+  über `ensureFigurenAlter()` mit — beim Reiterwechsel, beim Öffnen der Karte auf
+  diesem Reiter (Permalink) und beim Buchwechsel, danach die Spalten-Vorauswahl
+  (`_ensureFigurenTabDaten` in der Karte) — **non-fatal**: ohne Lauf trägt der
   Katalog die Matrix allein. Er **schaltet nichts frei**, er verbessert nur.
+- **Die Spaltenwahl folgt der Figur, nicht ihrer `fig_id`.** Die Komplettanalyse
+  vergibt `fig_id`s neu; nach einem Katalog-Reload mit verschobener Zuordnung zieht
+  die Karte die gewählten Spalten über `row_id` auf die neuen `fig_id`s und lässt
+  verschwundene Figuren fallen (`_figurIdentitaetAbgleich` in
+  [book/figuren-pflege.js](../public/js/book/figuren-pflege.js)).
 - **`jahrAusDatum` ist wortgleich mit
   [lib/figure-years.js](../lib/figure-years.js)#`yearFromString`** (erste
   vierstellige Zahl). Eine grosszügigere Variante hier liesse Lebenslauf und
@@ -117,7 +124,13 @@ Stufenübertritte zuverlässig falsch genug, dass die Antwort nicht mehr belegt 
   `GET /figures/:book_id/schulwege` (ab `viewer`, nur eigene Figuren). Gespeichert
   wird an `figures.id`, nach aussen geschlüsselt nach `fig_id` — die `fig_id` wird
   bei jeder Komplettanalyse neu nummeriert, die Zeile bleibt (Reconcile matcht in
-  place). Figuren-Merge übernimmt den Schulweg der Quelle, wenn das Ziel keinen
+  place). Darum nimmt jede Schreibroute die Vorbedingung `expect_id` (Query, =
+  `row_id` aus dem Katalog-GET): bezeichnet die `fig_id` inzwischen eine andere
+  Zeile, `409 FIGURE_CHANGED`, nichts geschrieben
+  ([routes/figure-expect.js](../routes/figure-expect.js)); die Figurenkarte schickt
+  sie immer mit, schliesst danach das Formular mit Hinweis und lädt den Katalog
+  neu. Ausgemusterte Figuren (`stale`) sind wie im Lesepfad kein Schreibziel
+  (`404 FIGURE_NOT_FOUND`). Figuren-Merge übernimmt den Schulweg der Quelle, wenn das Ziel keinen
   eigenen hat (`source IS NULL` — eine Zeile, die nur einen KI-Lauf trägt, zählt
   nicht). Der Job legt für Figuren ohne Ergebnis keine Zeile an, Verwerfen auch nicht.
 
@@ -241,7 +254,8 @@ aus dem Text oder vom Autor, darum Daten statt Regelwerk.
 `notiz` und Beleg (`zitat`, `page_id`, `begruendung`). Ein Schreib-/Lesepfad für
 beide: [db/figure-stationen.js](../db/figure-stationen.js) (`kind` = `berufe` |
 `hobbys` wählt Tabelle und Pflichtfeld). Gespeichert an `figures.id` (CASCADE),
-nach aussen nach `fig_id` geschlüsselt — wie der Schulweg.
+nach aussen nach `fig_id` geschlüsselt — wie der Schulweg, mit derselben
+Vorbedingung `expect_id` und ohne ausgemusterte Figuren als Schreibziel.
 
 **Zeitraum beidseitig offen.** `bis` leer heisst „läuft noch oder Ende
 unbekannt" — am Stichtag aktiv, sobald begonnen. Ohne Beginn ist der Start

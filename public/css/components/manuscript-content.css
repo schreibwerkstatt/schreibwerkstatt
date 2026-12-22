@@ -271,6 +271,24 @@
     border-top: 3px double var(--mc-accent);
     margin: 1.6em 0;
   }
+  /* Blog-Platzhalter (lib/blog-embed.js, Klasse dort): ein Blog-Element, das
+     die App nicht darstellt — der Push schreibt es an diese Stelle zurück.
+     Exporte und Share-Reader entfernen ihn serverseitig. Die Beschriftung ist
+     Produktname + Fachbegriff, in jeder Sprache gleich. */
+  :is(.page-content-view, .book-editor-page-body) hr.blog-embed {
+    border: 1px dashed var(--mc-border);
+    border-radius: var(--mc-radius);
+    height: auto;
+    overflow: visible;
+    margin: 1em 0;
+    padding: var(--space-6, 6px) 12px;
+    text-align: center;
+  }
+  :is(.page-content-view, .book-editor-page-body) hr.blog-embed[data-embed-kind="hs-cta"]::after {
+    content: "HubSpot · CTA";
+    color: var(--mc-muted);
+    font-size: var(--font-size-sm, 13px);
+  }
 
   /* --- Code --- */
   :is(.page-content-view, .book-editor-page-body, .share-content) pre {

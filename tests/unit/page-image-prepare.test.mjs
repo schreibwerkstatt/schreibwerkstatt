@@ -37,3 +37,29 @@ test('leerer/nicht-Buffer wird abgewiesen', async () => {
   await assert.rejects(() => preparePageImage(Buffer.alloc(0)), /image-empty/);
   await assert.rejects(() => preparePageImage('nope'), /image-not-buffer/);
 });
+
+test('GIF wird angenommen und als Standbild gespeichert (animated=false)', async () => {
+  const gif = await sharp({ create: { width: 12, height: 8, channels: 3, background: { r: 200, g: 0, b: 0 } } }).gif().toBuffer();
+  const out = await preparePageImage(gif);
+  assert.match(out.mime, /^image\/(png|jpeg)$/);
+  assert.equal(out.width, 12);
+  assert.equal(out.height, 8);
+  assert.equal(out.animated, false);
+});
+
+test('animiertes GIF: erstes Bild, animated=true (UI zeigt Hinweis)', async () => {
+  const frame = { width: 20, height: 10, channels: 3, background: { r: 0, g: 0, b: 255 } };
+  const anim = await sharp([
+    await sharp({ create: frame }).png().toBuffer(),
+    await sharp({ create: { ...frame, background: { r: 0, g: 255, b: 0 } } }).png().toBuffer(),
+  ], { join: { animated: true } }).gif({ delay: [100, 100] }).toBuffer();
+  const out = await preparePageImage(anim);
+  assert.equal(out.animated, true);
+  assert.equal(out.width, 20);
+  assert.equal(out.height, 10);
+});
+
+test('statisches PNG meldet animated=false', async () => {
+  const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: { r: 1, g: 2, b: 3 } } }).png().toBuffer();
+  assert.equal((await preparePageImage(png)).animated, false);
+});

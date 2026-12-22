@@ -508,6 +508,21 @@ function lastIndexedAt(bookId, model) {
 function markIndexed(bookId, model, at = null) {
   _upsertState.run(bookId, model, at);
 }
+// Jüngster Chunk-Schreibzeitpunkt (ISO) der Kinds `kinds` unter `model`. Der
+// Index-Job schreibt eine Entität nur neu, wenn sich ihr Text geändert hat (sonst
+// `samePlace` → kein Write), und stempelt die Zeile dann mit created_at — anders als
+// semantic_index_state.indexed_at, das jeder Lauf setzt, sagt das „der Index hat sich
+// inhaltlich bewegt". Gelöschte Entitäten zählen nicht (ihre Chunks sind weg).
+// Konsument: der Nacht-Skip der Figuren-Verankerung (db/draft-figure-occurrences.js).
+function lastChunkWriteAt(bookId, kinds, model) {
+  const ks = (kinds || []).filter(k => /^[a-z]+$/.test(k));
+  if (!ks.length) return null;
+  const row = db.prepare(`
+    SELECT MAX(created_at) AS t FROM semantic_chunks
+     WHERE book_id = ? AND model = ? AND kind IN (${ks.map(() => '?').join(',')})
+  `).get(bookId, model, ...ks);
+  return row?.t || null;
+}
 // Gibt es einen brauchbaren Index? Ein Buch ohne indizierbaren Text hat nach
 // einem vollständigen Lauf zwar keinen Chunk, ist aber „indiziert".
 function isIndexed(bookId, model) {
@@ -572,6 +587,6 @@ const {
 module.exports = {
   getEntityChunks, reusableVectors, dropRecycled, ownedEntityFilter, replaceEntity, remove, searchSimilar, searchInEntity, getEntityVector, getEntityText,
   bookStats, clearForeignModels, pruneMissing, indexStatus, countChangedSince,
-  entityExists, neighborText, mergeOverlap, lastIndexedAt, markIndexed, isIndexed,
+  entityExists, neighborText, mergeOverlap, lastIndexedAt, markIndexed, isIndexed, lastChunkWriteAt,
   loadChunksForPairing, loadFigureVectorsForPairing, loadPageChunksWithChapter, listPoleCandidates, loadPoleVector,
 };

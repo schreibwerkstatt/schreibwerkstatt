@@ -2,8 +2,10 @@
 // Mechanik der Figuren-Beleg-Jobs (Alters-Analyse routes/jobs/figur-alter.js,
 // Schulweg-Vorschlag routes/jobs/schulweg-vorschlag.js, Berufsweg-/Hobby-Vorschlag
 // routes/jobs/stationen-vorschlag.js): Buchtext je Abschnitt, Name → Figur für
-// die Modell-Antwort, und die Bündel-Schleife über die KI-Aufrufe. Fachlich
-// (welche Stellen, welcher Prompt, welche Prüfung) bleibt jeder Job für sich.
+// die Modell-Antwort, und die Bündel-Schleife über die KI-Aufrufe. Die Bündel-
+// Schleife nutzt zusätzlich die Nähe-Einschätzung (routes/jobs/figuren-naehe.js,
+// Bündel aus Beziehungen statt Figuren). Fachlich (welche Stellen, welcher
+// Prompt, welche Prüfung) bleibt jeder Job für sich.
 
 const { foldWord } = require('../../../lib/figure-age');
 const { updateJob } = require('./jobs');
@@ -53,8 +55,8 @@ function figureNameLookup(figuren) {
  * Bündel nacheinander ans Modell geben. Arbeitsliste statt fester Schleife: reisst
  * ein Bündel am Output-Cap (viele Funde in einem Bündel), wird es halbiert und beide
  * Hälften laufen einzeln — statt den ganzen Lauf mit `aiTruncated` zu verwerfen.
- * Eine einzelne Figur, die allein nicht passt, bleibt ein Fehler (dann ist das Cap
- * schlicht zu klein).
+ * Ein einzelner Eintrag (Figur, Beziehung), der allein nicht passt, bleibt ein
+ * Fehler (dann ist das Cap schlicht zu klein).
  *
  * @param {object[][]} queue  Bündel (werden verbraucht)
  * @param {object} o
@@ -83,7 +85,7 @@ async function askInBundles(queue, { jobId, statusText, logLabel, logger, throwI
       if (e?.message === 'job.error.aiTruncated' && bundle.length > 1) {
         const mid = Math.ceil(bundle.length / 2);
         queue.unshift(bundle.slice(0, mid), bundle.slice(mid));
-        logger.warn(`${logLabel}: Bündel mit ${bundle.length} Figuren am Output-Cap abgeschnitten – wird geteilt.`);
+        logger.warn(`${logLabel}: Bündel mit ${bundle.length} Einträgen am Output-Cap abgeschnitten – wird geteilt.`);
         continue;
       }
       throw e;

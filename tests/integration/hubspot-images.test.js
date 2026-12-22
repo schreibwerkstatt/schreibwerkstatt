@@ -2,8 +2,8 @@
 // Integration: Bilder und Push-Sperre im HubSpot-Sync gegen Mock-HubSpot.
 //   - Import spiegelt Bilder als Abschnittsbilder; ein Push setzt die
 //     Original-Adresse wieder ein (Bild-Cache), ohne erneuten Upload.
-//   - Push-Sperre: CTA/Formular/Modul im Entwurf oder ein im Abschnitt
-//     fehlendes Bild → HUBSPOT_UNSUPPORTED_BLOCKS, kein PATCH.
+//   - Push-Sperre: Formular/Modul im Entwurf, eine im Abschnitt fehlende CTA
+//     oder ein fehlendes Bild → HUBSPOT_UNSUPPORTED_BLOCKS, kein PATCH.
 //   - Bilder-Nachzug (Job hubspot-images): unveraenderte Abschnitte bekommen
 //     ihre Bilder, bearbeitete bleiben unangetastet und gesperrt.
 
@@ -114,7 +114,8 @@ test('Push-Sperre: CTA/Formular/Modul im Entwurf → HUBSPOT_UNSUPPORTED_BLOCKS,
   assert.equal((await importJob(BOOK)).status, 'done');
   const links = hubspot.listLinksForConnection(hubspot.getConnection(BOOK).id);
   const byPost = Object.fromEntries(links.map(l => [l.hubspot_post_id, l]));
-  assert.equal(byPost['2101'].locked_blocks, 'hs-cta', 'Sperre schon beim Import gemerkt');
+  // Die CTA reist als Platzhalter im Abschnitt (lib/hubspot-html/cta.js).
+  assert.equal(byPost['2101'].locked_blocks, null, 'CTA-Block mitten im Post sperrt beim Import nicht');
   assert.equal(byPost['2102'].locked_blocks, 'hs-module');
   assert.equal(byPost['2103'].locked_blocks, null);
 
@@ -123,7 +124,9 @@ test('Push-Sperre: CTA/Formular/Modul im Entwurf → HUBSPOT_UNSUPPORTED_BLOCKS,
   for (const l of links) await contentStore.savePage(l.page_id, { html: '<p>Lokal geaendert</p>' }, null);
   const job = await pushJob(BOOK, links.map(l => l.page_id));
   assert.equal(job.status, 'done', job.error || '');
+  // 2101: der lokale Stand hat den CTA-Platzhalter verloren → cta-missing.
   assert.equal(job.result.pushed, 1, 'nur der schlichte Post geht durch');
+  assert.match(String(hubspot.getLinkByPage(byPost['2101'].page_id).locked_blocks), /cta-missing/);
   const blocked = job.result.errors.filter(e => e.code === 'HUBSPOT_UNSUPPORTED_BLOCKS');
   assert.equal(blocked.length, 2);
   assert.deepEqual(mock.state.updated.map(u => u.id), ['2103']);
@@ -181,4 +184,42 @@ test('Vor dem Bild-Spiegel importiert: fehlendes Bild sperrt; Nachzug holt es, b
   assert.equal(ok.status, 'done', ok.error || '');
   assert.match(mock.state.updated[0].postBody, /team\.png" alt="Team"/);
   assert.equal(mock.state.files.length, 0);
+});
+
+test('CTA mitten im Post: Import setzt Platzhalter, Push schreibt die CTA an dieselbe Stelle, der Rand steht nicht doppelt; Nachzug holt sie in alte Abschnitte', async () => {
+  const BOOK = 94;
+  seedHubspotBlog(BOOK);
+  const CTA_MID = "<p>{{ cta('11111111-2222-3333-4444-555555555555') }}</p>";
+  const CTA_END = "<p>{{ cta('99999999-8888-7777-6666-555555555555') }}</p>";
+  const body = `<p>Eins</p>${CTA_MID}<p>Zwei</p>${CTA_END}`;
+  mock.state.posts = [post('2301', body)];
+  assert.equal((await importJob(BOOK)).status, 'done');
+  const conn = hubspot.getConnection(BOOK);
+  const link = hubspot.listLinksForConnection(conn.id)[0];
+  assert.equal(link.locked_blocks, null);
+  const html = pageHtml(link.page_id);
+  assert.equal((html.match(/class="blog-embed"/g) || []).length, 2, 'Mitte und Ende als Platzhalter');
+
+  const contentStore = require('../../lib/content-store');
+  await new Promise(r => setTimeout(r, 20));
+  await contentStore.savePage(link.page_id, { html: html.replace('Zwei', 'Zwei neu') }, null);
+  const pushed = await pushJob(BOOK, [link.page_id]);
+  assert.equal(pushed.status, 'done', pushed.error || '');
+  assert.equal(mock.state.updated.length, 1);
+  assert.equal(mock.state.updated[0].postBody, `<p>Eins</p>${CTA_MID}<p>Zwei neu</p>${CTA_END}`,
+    'CTA an alter Stelle, die End-CTA genau einmal');
+
+  // Alter Abschnitt (vor den Platzhaltern importiert): ohne Platzhalter.
+  const page = await contentStore.createPage({ book_id: BOOK, name: 'Alt 2302', html: '<p>Eins</p><p>Zwei</p>' }, null);
+  mock.state.posts.push(post('2302', `<p>Eins</p>${CTA_MID}<p>Zwei</p>`));
+  mock.state.drafts['2302'] = { ...mock.state.posts[1] };
+  hubspot.upsertLink({
+    pageId: page.id, hubId: conn.id, hubspotPostId: '2302', hubspotState: 'PUBLISHED',
+    hubspotUpdatedAt: '2025-05-02T10:00:00.000Z', lastPushedAt: new Date(Date.now() + 1000).toISOString(),
+  });
+  const repair = await imagesJob(BOOK);
+  assert.equal(repair.status, 'done', repair.error || '');
+  assert.equal(repair.result.ctas, 1);
+  assert.match(pageHtml(page.id), /<p[^>]*>Eins<\/p><hr [^>]*class="blog-embed" data-embed-kind="hs-cta" data-embed-raw="[^"]*11111111[^"]*"><p[^>]*>Zwei<\/p>/);
+  assert.equal(hubspot.getLinkByPage(page.id).locked_blocks, null);
 });

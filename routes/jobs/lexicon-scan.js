@@ -14,7 +14,6 @@
 // Pro-Seiten-Zahlen ist keines davon rekonstruierbar.
 
 const express = require('express');
-const crypto = require('crypto');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
   createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
@@ -22,11 +21,12 @@ const {
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
 const lexiconDb = require('../../db/lexicon');
-const { analyzeBook, buildNameStopwords, LEXICON_VERSION, MATTR_WINDOW } = require('../../lib/lexicon');
+const { analyzeBook, LEXICON_VERSION, MATTR_WINDOW } = require('../../lib/lexicon');
+const { findDialogRanges, buildFigureNamePatterns } = require('../../lib/page-index');
+// Signatur + Eingaben teilen Job, Cron und Lesepfad (GET /lexicon → `outdated`).
 const {
-  tokenizeNamesForStopwords, findDialogRanges, buildFigureNamePatterns,
-} = require('../../lib/page-index');
-const { db } = require('../../db/schema');
+  computeContentSig, computeInputSig, scanInputs, isUnchanged,
+} = require('../../lib/lexicon-scan-inputs');
 const logger = require('../../logger');
 const { throwIfAborted } = require('../../lib/abort.js');
 const { setImmediate: yieldToLoop } = require('timers/promises');
@@ -53,46 +53,6 @@ const REF_TERM_LIMIT = 40000;
 // Nach jedem Yield-Punkt prüfen, ob der User abgebrochen hat.
 const _checkAbort = (signal) => throwIfAborted(signal, 'Abgebrochen');
 
-// Text-Signatur des Buchstands: Seiten-IDs + ihre `updated_at` in Leserichtung,
-// plus die Analyse-Version. Die Reihenfolge gehört mit hinein — eine Umsortierung
-// der Kapitel verschiebt die MATTR-Fenster. Sie geht in die Referenz-Fingerabdrücke
-// der ANDEREN Bücher ein (siehe computeInputSig).
-function computeContentSig(orderedPages) {
-  const h = crypto.createHash('sha1');
-  h.update(`v${LEXICON_VERSION}`);
-  for (const p of orderedPages) h.update(`|${p.page_id}:${p.updated_at || ''}`);
-  return h.digest('hex');
-}
-
-// Eingangs-Signatur: ALLES, wovon das Ergebnis abhängt. Neben dem Text sind das
-// die Namensliste (eine neue Figur muss aus den Lieblingswörtern verschwinden, auch
-// wenn keine Seite geändert wurde) und der Stand der Referenzbücher (Keyness,
-// auffällige Wörter, Einmalwort-Reihenfolge). Ohne die Referenz bliebe ein Buch,
-// das in einer frischen Installation vor allen anderen gescannt wurde, für immer
-// ohne Keyness — jede folgende Nacht hätte es als „unverändert" übersprungen.
-function computeInputSig(contentSig, nameWords, figureNames, refFingerprint) {
-  const h = crypto.createHash('sha1');
-  h.update(contentSig);
-  h.update('|names:' + [...nameWords].sort().join(','));
-  h.update('|figs:' + [...figureNames].sort().join(','));
-  h.update('|ref:' + refFingerprint);
-  return h.digest('hex');
-}
-
-// Figuren-, Orts- und Szenennamen als Zusatz-Stoppwörter. Ohne sie führt die Figur,
-// die auf jeder Seite vorkommt, die Lieblingswort-Liste an — kein Stilbefund.
-// Gleiche Zerlegung wie routes/sync.js, danach dieselbe Normalisierung wie der
-// Buchtext plus Genitivformen (lib/lexicon/names.js).
-function _loadNames(bookId) {
-  const figures = db.prepare('SELECT id, name, kurzname FROM figures WHERE book_id = ? AND COALESCE(stale, 0) = 0').all(bookId);
-  const names = [
-    ...figures.flatMap(r => [r.name, r.kurzname]),
-    ...db.prepare('SELECT name FROM locations WHERE book_id = ?').all(bookId).map(r => r.name),
-    ...db.prepare('SELECT titel FROM figure_scenes WHERE book_id = ?').all(bookId).map(r => r.titel),
-  ];
-  return { figures, stopwords: buildNameStopwords(names, tokenizeNamesForStopwords(names)) };
-}
-
 // Referenztabelle dieses Buchs: alle Terme ab der Mindesthäufigkeit, absteigend
 // sortiert (damit ein greifender Notbremsen-Deckel die seltensten trifft).
 function _buildFreqJson(freq) {
@@ -103,27 +63,6 @@ function _buildFreqJson(freq) {
   const obj = {};
   for (const [term, count] of rows) obj[term] = count;
   return JSON.stringify(obj);
-}
-
-// Eingaben des Scans und ihre Signatur: Seitenstände, Namens-Stoppwörter,
-// Figuren, Sprache, Referenzkorpus. Job und Nacht-Cron rechnen sie gleich.
-function _scanInputs(bookId, flat) {
-  const metas = flat.map(f => ({ id: f.page.id, chapterId: f.chapterId, updated_at: f.page.updated_at }));
-  const sig = computeContentSig(metas.map(m => ({ page_id: m.id, updated_at: m.updated_at })));
-  const names = _loadNames(bookId);
-  // Die Sprache wählt Funktionswörter, Referenz und Vergleichs-Mediane — und geht
-  // in die Signatur, sonst bliebe ein umgestelltes Buch als „unverändert" stehen.
-  const language = lexiconDb.bookLanguage(bookId);
-  const inputSig = computeInputSig(
-    sig, names.stopwords, names.figures.map(f => `${f.id}:${f.name}:${f.kurzname || ''}`),
-    `${language}:${lexiconDb.referenceFingerprint(bookId, LEXICON_VERSION, language)}`,
-  );
-  return { metas, sig, names, language, inputSig };
-}
-
-function _isUnchanged(bookId, inputSig) {
-  const prev = lexiconDb.getLexiconSignature(bookId);
-  return !!prev && prev.input_sig === inputSig && prev.lexicon_version === LEXICON_VERSION;
 }
 
 async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
@@ -145,8 +84,8 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
       return;
     }
 
-    const { metas, sig, names, language, inputSig } = _scanInputs(bookId, flat);
-    if (!opts.force && _isUnchanged(bookId, inputSig)) {
+    const { metas, sig, names, language, inputSig } = scanInputs(bookId, flat);
+    if (!opts.force && isUnchanged(bookId, inputSig)) {
       log.info(`Wortschatz-Scan übersprungen (unverändert, sig ${inputSig.slice(0, 8)}).`);
       completeJob(jobId, { skipped: true }, null, 'unverändert');
       return;
@@ -184,7 +123,9 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
 
     result.stats.content_sig = sig;
     result.stats.input_sig = inputSig;
-    result.stats.freq_json = _buildFreqJson(result.freq);
+    // Referenz in der Einheit der Wortlisten (Grundformen bei Deutsch), sonst
+    // verglichen die anderen Bücher „gehen" mit „ging".
+    result.stats.freq_json = _buildFreqJson(result.termFreq || result.freq);
     lexiconDb.replaceBookLexicon(bookId, result);
     // Jüngste Tageszeile des Verlaufs auf den frischen Stand ziehen — nach dem
     // Nachtlauf ist das der Vortag (db/lexicon.js#stampLexiconLatest).
@@ -229,7 +170,7 @@ async function scanAllBooks() {
     if (findActiveJobId('lexicon-scan', bookId, owner)) { running++; continue; }
     try {
       const flat = contentStore.flattenTree(await contentStore.bookTree(bookId, { userEmail: owner }));
-      if (flat.length && _isUnchanged(bookId, _scanInputs(bookId, flat).inputSig)) { unchanged++; continue; }
+      if (flat.length && isUnchanged(bookId, scanInputs(bookId, flat).inputSig)) { unchanged++; continue; }
     } catch (e) {
       // Vorprüfung gescheitert → im Zweifel scannen; der Job meldet den Fehler selbst.
       logger.warn(`Wortschatz-Scan (Cron): Vorprüfung Buch ${bookId} gescheitert: ${e.message}`);

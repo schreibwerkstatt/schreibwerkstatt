@@ -146,3 +146,41 @@ test('buildStilRows: kurzes Buch — unter zwei Kapiteln ueber der Schwelle gilt
   ], 'de');
   assert.ok(rows[0].cells.filler_per1k.cls.startsWith('heatmap-cell--tinted'));
 });
+
+test('buildStilRows: Mindestmenge zaehlt Prosa-Woerter — ein reines Chat-Kapitel faerbt nicht', () => {
+  // 1200 Woerter, alles Nachrichtenverlauf: alle Raten 0, aber ohne Prosa gemessen.
+  const chat = chapter({ key: 'chat', words: 1200, prose_words: 0, filler_per1k: 0 });
+  const rows = buildStilRows([
+    chapter({ key: 'a', prose_words: 1000, filler_per1k: 4 }),
+    chapter({ key: 'b', prose_words: 1000, filler_per1k: 8 }),
+    chat,
+  ], 'de');
+  const byKey = Object.fromEntries(rows.map(r => [r.key, r]));
+  assert.match(byKey.chat.cells.filler_per1k.cls, /heatmap-cell--lowdata/);
+  // Die Skala geht von 4 bis 8, nicht von 0 bis 8: «a» ist das gruene Ende.
+  assert.match(byKey.a.cells.filler_per1k.cls, /heatmap-cell--tinted/);
+  const tA = JSON.stringify(byKey.a.cells.filler_per1k.vars);
+  const tAlone = JSON.stringify(buildStilRows([
+    chapter({ key: 'a', prose_words: 1000, filler_per1k: 4 }),
+    chapter({ key: 'b', prose_words: 1000, filler_per1k: 8 }),
+  ], 'de')[0].cells.filler_per1k.vars);
+  assert.equal(tA, tAlone, 'das Chat-Kapitel verschiebt die Skala nicht');
+});
+
+test('buildStilRows: Farbskala je Gliederungsebene', () => {
+  // Ein Oberkapitel (Summe) neben seinen Unterkapiteln: verglichen wird nur mit
+  // Zeilen derselben Tiefe.
+  const rows = buildStilRows([
+    chapter({ key: 'T1', depth: 1, has_children: true, filler_per1k: 6 }),
+    chapter({ key: 'a', depth: 2, parent_key: 'T1', filler_per1k: 2 }),
+    chapter({ key: 'b', depth: 2, parent_key: 'T1', filler_per1k: 10 }),
+    chapter({ key: 'T2', depth: 1, filler_per1k: 7 }),
+  ], 'de');
+  const byKey = Object.fromEntries(rows.map(r => [r.key, r]));
+  // Ebene 1: 6..7 → T1 ist das gruene Ende (t = 0), obwohl 6 in Ebene 2 mittig laege.
+  assert.deepEqual(byKey.T1.cells.filler_per1k.vars, buildStilRows([
+    chapter({ key: 'x', filler_per1k: 6 }), chapter({ key: 'y', filler_per1k: 7 }),
+  ], 'de')[0].cells.filler_per1k.vars);
+  assert.equal(byKey.a.indentVars['--heatmap-depth'], '1');
+  assert.equal(byKey.T1.hasChildren, true);
+});

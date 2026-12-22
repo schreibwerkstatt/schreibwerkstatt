@@ -205,7 +205,7 @@ function listLocationScenesWithPlaces(locationId, bookId, userEmail) {
  *  `chapterId`, `figureId` (figures.id). */
 function listSongsWithFirstPage(bookId, userEmail, { chapterId = null, figureId = null } = {}) {
   let sql = `
-    SELECT s.id, s.song_uid, s.titel, s.interpret, s.genre, s.kontext_typ,
+    SELECT s.id, s.song_uid, s.titel, s.interpret, s.art, s.genre, s.kontext_typ,
            s.beschreibung, s.stimmung, s.erste_erwaehnung,
            s.erste_erwaehnung_page_id, p.page_name AS erste_erwaehnung_page_name
     FROM songs s

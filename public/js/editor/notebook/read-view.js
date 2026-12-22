@@ -8,10 +8,42 @@
 // Ausschluss-Liste hält nur so lange, wie jemand jeden neuen Träger der Klasse
 // in jede Liste nachträgt.
 
+import { TODO_BOX_SEL, TODO_TEXT_SEL } from '../shared/todo-html.js';
+
 export const READ_VIEW_SEL = '.page-view-wrap .page-content-view';
 
 export function notebookReadView() {
   return document.querySelector(READ_VIEW_SEL);
+}
+
+// Zugänglicher Name der Checkboxen einer Checkliste: der Text ihrer Zeile —
+// ohne ihn liest ein Screenreader nur «Kontrollkästchen». Gesetzt nur in der
+// Leseansicht (Laufzeit-Attribut, nie persistiert): der Editor mountet
+// `originalHtml`, und `withoutTodoLabels` nimmt die Labels beim Kopieren aus
+// der Leseansicht wieder ab, damit sie nicht über die Zwischenablage ins
+// Manuskript wandern. Die Index-Zuordnung der Haken (TODO_BOX_SEL) bleibt
+// unberührt — es kommt kein Element hinzu.
+const TODO_LABEL_ATTR = 'aria-label';
+const TODO_LABEL_MAX = 200;
+
+export function labelTodoBoxes(view) {
+  for (const box of view.querySelectorAll(TODO_BOX_SEL)) {
+    const text = (box.parentElement?.querySelector(TODO_TEXT_SEL)?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) box.setAttribute(TODO_LABEL_ATTR, text.slice(0, TODO_LABEL_MAX));
+    else box.removeAttribute(TODO_LABEL_ATTR);
+  }
+}
+
+// `fn` läuft ohne die Laufzeit-Labels (synchron), danach stehen sie wieder.
+export function withoutTodoLabels(view, fn) {
+  const labelled = view ? [...view.querySelectorAll(`${TODO_BOX_SEL}[${TODO_LABEL_ATTR}]`)] : [];
+  const saved = labelled.map((box) => box.getAttribute(TODO_LABEL_ATTR));
+  labelled.forEach((box) => box.removeAttribute(TODO_LABEL_ATTR));
+  try {
+    return fn();
+  } finally {
+    labelled.forEach((box, i) => box.setAttribute(TODO_LABEL_ATTR, saved[i]));
+  }
 }
 
 // Leerabsätze vor dem ersten Inhalt (`<p><br></p>`, z.B. aus Import oder Enter

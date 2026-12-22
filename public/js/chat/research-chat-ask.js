@@ -27,10 +27,13 @@ const QUESTION_MAX = 4000;
 
 let _pending = null;
 
-/** Wartende Frage abholen (einmalig). */
-export function takePendingResearchAsk() {
+/** Wartende Frage abholen (einmalig). Sie gehört zu dem Buch, das beim Fragen
+ *  offen war: ist inzwischen ein anderes offen, verfällt sie, statt im Chat eines
+ *  fremden Buchs zu landen. */
+export function takePendingResearchAsk(bookId) {
   const p = _pending;
   _pending = null;
+  if (!p || String(p.bookId) !== String(bookId)) return null;
   return p;
 }
 
@@ -42,7 +45,7 @@ function _onAsk(e) {
   const bookId = e.detail?.bookId;
   if (bookId != null && String(bookId) !== String(nav.selectedBookId)) return;
   if (!window.Alpine.store('config')?.researchChatEnabled) return;
-  _pending = { question };
+  _pending = { question, bookId: nav.selectedBookId };
   // Karte öffnen, falls zu (der Registry-Toggle lädt das Partial nach). Ist sie
   // offen, kein Toggle — `onReclick: 'refresh'` würde das Board neu laden.
   if (!app.showRechercheCard && typeof app.toggleRechercheCard === 'function') app.toggleRechercheCard();

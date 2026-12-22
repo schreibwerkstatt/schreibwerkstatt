@@ -45,18 +45,20 @@ const _stmtInsertStats = db.prepare(`
     book_id, scanned_at, lexicon_version, language, content_sig, input_sig,
     pages, segments, tokens, types, lemma_types, hapax, hapax_listed, dislegomena, hapax_ratio,
     mattr, mattr_window, mattr_windows, mtld, yule_k, heaps_beta, heaps_k, lex_density,
-    idiolect_coverage, freq_json
+    lemma_mattr, lemma_mtld, idiolect_coverage, freq_json
   ) VALUES (
     @book_id, ${NOW_ISO_SQL}, @lexicon_version, @language, @content_sig, @input_sig,
     @pages, @segments, @tokens, @types, @lemma_types, @hapax, @hapax_listed, @dislegomena, @hapax_ratio,
     @mattr, @mattr_window, @mattr_windows, @mtld, @yule_k, @heaps_beta, @heaps_k, @lex_density,
-    @idiolect_coverage, @freq_json
+    @lemma_mattr, @lemma_mtld, @idiolect_coverage, @freq_json
   )
 `);
 
 const _stmtInsertTerm = db.prepare(`
-  INSERT INTO lexicon_terms (book_id, term, kind, count, chapter_spread, keyness, first_page_id, novel, sort_rank)
-  VALUES (@book_id, @term, @kind, @count, @chapter_spread, @keyness, @first_page_id, @novel, @sort_rank)
+  INSERT INTO lexicon_terms (book_id, term, kind, count, chapter_spread, keyness, first_page_id, novel, sort_rank,
+    forms_json, first_form)
+  VALUES (@book_id, @term, @kind, @count, @chapter_spread, @keyness, @first_page_id, @novel, @sort_rank,
+    @forms_json, @first_form)
 `);
 
 const _stmtInsertNgram = db.prepare(`
@@ -109,6 +111,8 @@ const _replace = db.transaction((bookId, { stats, terms, phrases, chapters, idio
     heaps_beta: stats.heaps_beta ?? null,
     heaps_k: stats.heaps_k ?? null,
     lex_density: stats.lex_density ?? null,
+    lemma_mattr: stats.lemma_mattr ?? null,
+    lemma_mtld: stats.lemma_mtld ?? null,
     idiolect_coverage: stats.idiolect_coverage ?? null,
     freq_json: stats.freq_json ?? null,
   });
@@ -126,6 +130,9 @@ const _replace = db.transaction((bookId, { stats, terms, phrases, chapters, idio
       first_page_id: _safePageId(t.first_page_id),
       novel: t.novel ?? null,
       sort_rank: t.sort_rank ?? null,
+      // Formen nur, wenn die Grundform mehr als eine hat — „Haus: Haus" sagt nichts.
+      forms_json: t.forms && t.forms.length > 1 ? JSON.stringify(t.forms) : null,
+      first_form: t.first_form ?? null,
     });
   }
   for (const p of phrases || []) {
@@ -187,7 +194,7 @@ const _stmtGetStats = db.prepare(`
   SELECT book_id, scanned_at, lexicon_version, language, content_sig,
          pages, segments, tokens, types, lemma_types, hapax, hapax_listed, dislegomena, hapax_ratio,
          mattr, mattr_window, mattr_windows, mtld, yule_k, heaps_beta, heaps_k, lex_density,
-         idiolect_coverage
+         lemma_mattr, lemma_mtld, idiolect_coverage
     FROM book_lexicon WHERE book_id = ?
 `);
 
@@ -199,7 +206,7 @@ const _stmtGetStats = db.prepare(`
 // derselben Tabelle gemischt würde sie die Lieblingswörter erschlagen.
 const _stmtListTerms = db.prepare(`
   SELECT lt.term, lt.kind, lt.count, lt.chapter_spread, lt.keyness, lt.first_page_id,
-         p.page_name AS first_page_name
+         lt.forms_json, lt.first_form, p.page_name AS first_page_name
     FROM lexicon_terms lt
     LEFT JOIN pages p ON p.page_id = lt.first_page_id
    WHERE lt.book_id = ? AND lt.kind != 'hapax'
@@ -212,7 +219,7 @@ const _stmtListTerms = db.prepare(`
 // in SQL nachgebaut: `novel` hängt an der Referenz zum Scanzeitpunkt, und SQLites
 // binäre Sortierung ist nicht die `localeCompare` der Auswahl.
 const _stmtListHapax = db.prepare(`
-  SELECT lt.term, lt.novel, lt.sort_rank, lt.first_page_id, p.page_name AS first_page_name
+  SELECT lt.term, lt.novel, lt.sort_rank, lt.first_page_id, lt.first_form, p.page_name AS first_page_name
     FROM lexicon_terms lt
     LEFT JOIN pages p ON p.page_id = lt.first_page_id
    WHERE lt.book_id = ? AND lt.kind = 'hapax'
@@ -233,7 +240,9 @@ function getBookLexicon(bookId) {
 }
 
 function listLexiconTerms(bookId) {
-  return _stmtListTerms.all(bookId);
+  return _stmtListTerms.all(bookId).map(({ forms_json, ...r }) => ({
+    ...r, forms: forms_json ? JSON.parse(forms_json) : null,
+  }));
 }
 
 function listLexiconHapax(bookId) {
@@ -301,15 +310,16 @@ function listFigureIdiolect(bookId, viewerEmail, ownerEmail) {
 // frischen Stand der jüngsten Tageszeile, `stampLexiconLatest`). Ohne Tageszeile tut der
 // Aufruf nichts — die Zeile gehört dem Sync.
 //
-// MATTR nur mit vollem Fenster: ein kurzes Buch liefert dort die einfache TTR, und
-// im Verlauf sähe der Sprung vom TTR- zum MATTR-Wert wie eine Stiländerung aus.
+// MATTR und Hapax-Quote nur mit vollem Fenster (beide rechnen im selben Fenster,
+// `mattr_window`): ein kurzes Buch liefert dort die Quote über den ganzen Text, und
+// im Verlauf sähe der Sprung zum Fensterwert wie eine Stiländerung aus.
 // NULL statt eines nicht vergleichbaren Werts.
 const _stmtStampHistory = db.prepare(`
   UPDATE book_stats_history SET
     mattr       = (SELECT CASE WHEN mattr_window >= @window THEN mattr END FROM book_lexicon WHERE book_id = @book_id),
     mtld        = (SELECT mtld        FROM book_lexicon WHERE book_id = @book_id),
     lex_density = (SELECT lex_density FROM book_lexicon WHERE book_id = @book_id),
-    hapax_ratio = (SELECT hapax_ratio FROM book_lexicon WHERE book_id = @book_id),
+    hapax_ratio = (SELECT CASE WHEN mattr_window >= @window THEN hapax_ratio END FROM book_lexicon WHERE book_id = @book_id),
     unique_words = (SELECT types      FROM book_lexicon WHERE book_id = @book_id)
    WHERE book_id = @book_id AND recorded_at = @date
 `);
@@ -332,6 +342,15 @@ function bookLanguage(bookId) {
   const { getBookSettings } = require('./book-settings');
   const { getOwnerEmail } = require('./book-access');
   return getBookSettings(bookId, getOwnerEmail(bookId)).language === 'en' ? 'en' : 'de';
+}
+
+// Buchtyp für den Vergleich (`loadPeerStats`) — wie die Sprache aus den
+// Bucheinstellungen, ohne eigene Zeile der Default des Besitzers. `null` = keiner
+// gesetzt; zwei Bücher ohne Buchtyp gelten als gleich.
+function bookType(bookId) {
+  const { getBookSettings } = require('./book-settings');
+  const { getOwnerEmail } = require('./book-access');
+  return getBookSettings(bookId, getOwnerEmail(bookId)).buchtyp || null;
 }
 
 // Für den Delta-Skip im Job: nur die Signatur, ohne die ganze Zeile zu laden.
@@ -432,7 +451,7 @@ function referenceFingerprint(bookId, version, language) {
 // Nur Bücher mit MTLD-Wert zählen für den MTLD-Median usw. — sonst würde ein zu
 // kurzes Buch (dort ist der Wert bewusst NULL) als 0 in den Vergleich eingehen.
 const _stmtPeerRows = db.prepare(`
-  SELECT bl.mattr, bl.mattr_window, bl.mtld, bl.hapax_ratio, bl.yule_k,
+  SELECT bl.book_id, bl.mattr, bl.mattr_window, bl.mtld, bl.hapax_ratio, bl.yule_k,
          bl.heaps_beta, bl.lex_density
     FROM book_lexicon bl
     JOIN books b ON b.book_id = bl.book_id
@@ -443,6 +462,8 @@ const _stmtPeerRows = db.prepare(`
      AND b.owner_email = (SELECT owner_email FROM books WHERE book_id = ?)
 `);
 const PEER_KEYS = ['mattr', 'mtld', 'hapax_ratio', 'yule_k', 'heaps_beta', 'lex_density'];
+// Im Fenster gerechnet (lib/lexicon/measures.js) — nur mit vollem Fenster vergleichbar.
+const WINDOWED_KEYS = new Set(['mattr', 'hapax_ratio']);
 function _median(nums) {
   if (!nums.length) return null;
   const s = [...nums].sort((a, b) => a - b);
@@ -451,17 +472,23 @@ function _median(nums) {
 }
 // Nur Bücher derselben Analyse-Version: nach einer Regeländerung (z.B. einer
 // vollständigeren Funktionswortliste) sind alte und neue Werte nicht vergleichbar.
-// Und nur Bücher derselben Sprache: Englisch hat systematisch andere Werte
+// Nur Bücher derselben Sprache: Englisch hat systematisch andere Werte
 // (weniger Flexion → niedrigere MATTR/MTLD), der Median wäre kein Massstab.
-function loadPeerStats(bookId, version, language) {
-  const rows = _stmtPeerRows.all(bookId, version, language, bookId);
+// Und nur Bücher desselben Buchtyps: ein Konto mit Tagebuch, Blogs und Romanen
+// (Prod) verglich einen Roman sonst mit dem Median aus Blogbeiträgen — der
+// Unterschied ist Textsorte, nicht Wortschatz. Ohne gleichartiges Buch: kein
+// Vergleich (`null`), statt eines irreführenden.
+function loadPeerStats(bookId, version, language, mattrWindow = 1000) {
+  const ownType = bookType(bookId);
+  const rows = _stmtPeerRows.all(bookId, version, language, bookId)
+    .filter(r => bookType(r.book_id) === ownType);
   if (!rows.length) return null;
-  const out = { books: rows.length };
+  const out = { books: rows.length, buchtyp: ownType };
   for (const key of PEER_KEYS) {
-    // MATTR nur aus Büchern, die lang genug für ein echtes Fenster waren —
-    // ein Kurzbuch liefert dort die einfache TTR und ist nicht vergleichbar.
+    // Fensterwerte nur aus Büchern, die lang genug für ein echtes Fenster waren —
+    // ein Kurzbuch liefert dort die Quote über den ganzen Text.
     const vals = rows
-      .filter(r => (key !== 'mattr' || (r.mattr_window || 0) >= 1000))
+      .filter(r => (!WINDOWED_KEYS.has(key) || (r.mattr_window || 0) >= mattrWindow))
       .map(r => r[key])
       .filter(v => typeof v === 'number' && Number.isFinite(v));
     out[key] = _median(vals);
@@ -484,5 +511,5 @@ function listScanScopes() {
 module.exports = {
   replaceBookLexicon, getBookLexicon, listLexiconTerms, listLexiconHapax, listLexiconNgrams,
   listChapterLexicon, listFigureIdiolect, stampLexiconHistory, stampLexiconLatest,
-  getLexiconSignature, bookLanguage, loadReferenceCorpus, referenceFingerprint, loadPeerStats, listScanScopes,
+  getLexiconSignature, bookLanguage, bookType, loadReferenceCorpus, referenceFingerprint, loadPeerStats, listScanScopes,
 };

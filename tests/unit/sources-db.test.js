@@ -59,6 +59,25 @@ test('createSource normalisiert Personen in CSL-Form', () => {
   assert.equal(s.cite_pages, 0);
 });
 
+test('authors_et_al: als Marker im Personen-JSON, API-Form als Flag, PATCH ohne Flag behaelt es', () => {
+  const s = makeSource(BOOK, {
+    title: 'Viele Autoren', authors: [{ family: 'Kafka', given: 'Franz' }], authors_et_al: true,
+  });
+  assert.deepEqual(s.authors, [{ family: 'Kafka', given: 'Franz' }]);
+  assert.equal(s.authors_et_al, true);
+  assert.equal(s.editors_et_al, false);
+  const raw = JSON.parse(db.prepare('SELECT authors FROM sources WHERE id = ?').get(s.id).authors);
+  assert.deepEqual(raw[raw.length - 1], { others: true });
+
+  // Formular schickt das Flag nicht mit → bleibt stehen.
+  const upd = schema.updateSource(s.id, { authors: [{ family: 'Kafka', given: 'F.' }] });
+  assert.equal(upd.authors_et_al, true);
+  // Ohne Personen kein «und andere».
+  const cleared = schema.updateSource(s.id, { authors: [] });
+  assert.deepEqual(cleared.authors, []);
+  assert.equal(cleared.authors_et_al, false);
+});
+
 test('csl_type faellt bei Fremdwert auf book zurueck', () => {
   const s = makeSource(BOOK, { title: 'X', csl_type: 'bogus' });
   assert.equal(s.csl_type, 'book');
@@ -241,6 +260,31 @@ test('listBookCitations liefert Buch-Leserichtung (Seitenposition, dann Offset)'
   assert.deepEqual(
     schema.listBookCitations(bookId).map(r => r.source_id),
     [s2.id, s3.id, s1.id]
+  );
+});
+
+test('listBookCitations laesst ausgeschlossene Kapitel samt Unterkapiteln weg (ausser auf Wunsch)', () => {
+  const bookId = 4010;
+  schema.upsertBookByName(bookId, 'Ausschluss');
+  const ch = (name, pos, parent = null, excluded = 0) => db.prepare(
+    'INSERT INTO chapters (book_id, chapter_name, position, parent_chapter_id, excluded, updated_at) VALUES (?,?,?,?,?,?)'
+  ).run(bookId, name, pos, parent, excluded, NOW).lastInsertRowid;
+  const drin = ch('Drin', 0);
+  const raus = ch('Raus', 1, null, 1);
+  const unterRaus = ch('Unter Raus', 0, raus);
+  const page = (id, chapterId) => db.prepare(
+    'INSERT INTO pages (page_id, book_id, chapter_id, page_name, position, updated_at) VALUES (?,?,?,?,?,?)'
+  ).run(id, bookId, chapterId, `S${id}`, 0, NOW);
+  page(49101, drin); page(49102, raus); page(49103, unterRaus); page(49104, null);
+  const s = makeSource(bookId, { title: 'Ueberall' });
+  for (const pid of [49101, 49102, 49103, 49104]) {
+    schema.replacePageCitations(pid, [{ sourceId: s.id, count: 1, firstOffset: 0 }]);
+  }
+  assert.deepEqual(schema.listBookCitations(bookId).map(r => r.page_id).sort(), [49101, 49104]);
+  // Arbeitsansicht (Quellen-Tab neben dem Editor): alle Abschnitte.
+  assert.deepEqual(
+    schema.listBookCitations(bookId, { includeExcluded: true }).map(r => r.page_id).sort(),
+    [49101, 49102, 49103, 49104],
   );
 });
 

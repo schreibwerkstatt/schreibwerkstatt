@@ -7,6 +7,7 @@ import { wortschatzMethods } from '../book/wortschatz.js';
 import { wortschatzCloudMethods } from '../book/wortschatz-cloud.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
+import { trackUsageEvent } from '../usage-event.js';
 
 // Stabile Leer-Referenz: ein frisch gebautes `[]` bei jedem Getter-Aufruf würde
 // den Memo-Vergleich unten immer verfehlen.
@@ -36,6 +37,10 @@ export function registerWortschatzCard() {
     // Lauf-Nummer: verwirft Ergebnisse überholter bzw. abgebrochener Läufe.
     _wsCloudRun: 0,
     _wortschatzPollTimer: null,
+    // Selbst-Auffrischen (book/wortschatz.js#_wsMaybeAutoScan): Stand und Zeit des
+    // letzten automatischen Scans, gegen Wiederholung.
+    _wsAutoScanKey: null,
+    _wsAutoScanAt: 0,
     // Memo der Einmalwort-Zeilen (Wortlänge angereichert). Der Getter läuft pro
     // Render mehrfach — ohne Cache baut er bei jedem Aufruf ein neues Array und
     // die sortableTable sortiert jedes Mal neu.
@@ -102,7 +107,11 @@ export function registerWortschatzCard() {
       // Die Wolke wird nur gebaut, wenn ihr Reiter offen ist — der Layout-Lauf
       // misst jedes Wort einzeln auf einem Canvas und ist zu teuer, um ihn bei
       // jedem Kartenöffnen mitlaufen zu lassen.
-      this.$watch('wortschatzTab', (tab) => { if (tab === 'cloud') this.wsBuildCloud(); });
+      this.$watch('wortschatzTab', (tab) => {
+        // Welche Reiter genutzt werden (docs/usage-events.md, `wortschatz.tab`).
+        trackUsageEvent('wortschatz.tab', { tab });
+        if (tab === 'cloud') this.wsBuildCloud();
+      });
       // Nach einem Scan/Reload zeigt die offene Wolke sonst den alten Stand.
       this.$watch('wortschatzData', () => { if (this.wortschatzTab === 'cloud') this.wsBuildCloud(); });
 

@@ -170,9 +170,10 @@ export function registerSourcesCard() {
       this._lifecycle = setupCardLifecycle(this, {
         name: 'sources',
         showFlag: 'showSourcesCard',
-        // Buchwechsel/View-Reset stoppen den Index-Poll mit — sonst tickt er
-        // gegen ein Formular weiter, das es nicht mehr gibt.
-        timerKeys: ['_srcIndexTimer', '_srcPdfPollTimer'],
+        // Buchwechsel/View-Reset stoppen die Poller mit — sonst tickt der
+        // Index-Poll gegen ein Formular weiter, das es nicht mehr gibt, und die
+        // Quellen-Erkennung schreibt die Funde von Buch A in die Karte von Buch B.
+        timerKeys: ['_srcIndexTimer', '_srcPdfPollTimer', '_srcDetectPollTimer'],
         filterScopes: SRC_FILTER_SCOPES,
         load: () => { this.loadSources(); this.loadSourceTags(); },
         wake: () => { this.loadSources({ silent: true }); this.loadSourceTags(); },

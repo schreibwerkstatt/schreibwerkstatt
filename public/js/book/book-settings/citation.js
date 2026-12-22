@@ -12,6 +12,7 @@
 import { EVT, sendJson } from './_shared.js';
 import { tFetchError } from '../../i18n.js';
 import { CITATION_STYLES, DEFAULT_STYLE, formatFull } from '../../sources/format.js';
+import { notifySourcesChanged } from '../../sources/source-cache.js';
 
 // Beispielquelle der Live-Vorschau. Bewusst ein bekanntes Werk mit allen
 // relevanten Feldern (Urheber, Jahr, Titel, Ort, Verlag) — so unterscheiden sich
@@ -144,7 +145,7 @@ export const citationMethods = {
       if (this._isSelectedBook(bookId)) window.__app.citationStyleForCurrentBook = data.citation_style || DEFAULT_STYLE;
       // Der Beleg-Picker cacht die Quellenliste je Buch; sein Label hängt am
       // Stil. Cache verwerfen, damit die Trefferliste neu formatiert.
-      window.dispatchEvent(new CustomEvent(EVT.SOURCES_CHANGED, { detail: { bookId } }));
+      notifySourcesChanged(bookId);
       return true;
     } catch (e) {
       this.citationError = tFetchError(e);

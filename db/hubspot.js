@@ -15,6 +15,7 @@ const { clearCachedMedia } = require('./sync-media-cache');
 const _stmtGetByBook = db.prepare(`
   SELECT id, book_id, token_enc, blog_id, author_id, portal_id,
          initial_import_done_at, last_import_at, last_push_at,
+         default_cta, last_pull_at, last_stats_at,
          created_at, updated_at
     FROM hubspot_connections
    WHERE book_id = ?
@@ -34,6 +35,9 @@ function _decryptRow(row) {
     initialImportDoneAt: row.initial_import_done_at,
     lastImportAt: row.last_import_at,
     lastPushAt: row.last_push_at,
+    defaultCta: row.default_cta || '',
+    lastPullAt: row.last_pull_at,
+    lastStatsAt: row.last_stats_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -50,6 +54,9 @@ function _publicRow(row) {
     initialImportDoneAt: row.initial_import_done_at,
     lastImportAt: row.last_import_at,
     lastPushAt: row.last_push_at,
+    defaultCta: row.default_cta || '',
+    lastPullAt: row.last_pull_at,
+    lastStatsAt: row.last_stats_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -147,6 +154,31 @@ function touchPush(connId) {
   _stmtTouchPush.run(parseInt(connId, 10));
 }
 
+const _stmtTouchPull = db.prepare(`
+  UPDATE hubspot_connections SET last_pull_at = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?
+`);
+/** Letzter Delta-Pull (`at` = Start des Laufs, App-Uhr). */
+function touchPull(connId, at) {
+  _stmtTouchPull.run(String(at || new Date().toISOString()), parseInt(connId, 10));
+}
+
+const _stmtTouchStats = db.prepare(`
+  UPDATE hubspot_connections SET last_stats_at = ${NOW_ISO_SQL}, updated_at = ${NOW_ISO_SQL} WHERE id = ?
+`);
+function touchStats(connId) {
+  _stmtTouchStats.run(parseInt(connId, 10));
+}
+
+const _stmtSetCta = db.prepare(`
+  UPDATE hubspot_connections SET default_cta = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?
+`);
+/** Standard-CTA neuer Posts ('' = keine). Geprueft wird in der Route
+ *  (lib/hubspot-html/cta.js#isCtaOnlyHtml). */
+function setDefaultCta(connId, cta) {
+  const v = String(cta || '').trim();
+  _stmtSetCta.run(v || null, parseInt(connId, 10));
+}
+
 const _stmtDelete = db.prepare('DELETE FROM hubspot_connections WHERE book_id = ?');
 function deleteConnection(bookId) {
   return _stmtDelete.run(parseInt(bookId, 10)).changes > 0;
@@ -155,7 +187,8 @@ function deleteConnection(bookId) {
 // ── hubspot_page_links ──────────────────────────────────────────────────────
 
 const LINK_COLS = `page_id, hub_id, hubspot_post_id, hubspot_state, hubspot_created_at,
-         hubspot_updated_at, last_pushed_at, last_pulled_at, hubspot_url, conflict_state, locked_blocks`;
+         hubspot_updated_at, last_pushed_at, last_pulled_at, hubspot_url, conflict_state, locked_blocks,
+         content_hash, preview_key, views, views_at`;
 const CONFLICT_STATES = ['detected', 'resolved-app', 'resolved-remote'];
 
 const _stmtGetLinkByPage = db.prepare(`SELECT ${LINK_COLS} FROM hubspot_page_links WHERE page_id = ?`);
@@ -170,14 +203,17 @@ function getLinkByPost(hubId, hubspotPostId) {
   return _stmtGetLinkByPost.get(parseInt(hubId, 10), String(hubspotPostId)) || null;
 }
 
-// `headline_updated_at`: Titel-Werkstatt-Edits (Titel/Lead/Teaser gehen mit
-// dem Push raus) bewegen `pages.updated_at` nicht — der Badge braucht beide.
+// `headline_updated_at`/`blog_meta_updated_at`: Titel-Werkstatt- und
+// Blog-Daten-Edits gehen mit dem Push raus, bewegen `pages.updated_at` aber
+// nicht — der Badge braucht alle drei.
 const _stmtListLinksForConn = db.prepare(`
   SELECT l.page_id, l.hub_id, l.hubspot_post_id, l.hubspot_state, l.hubspot_created_at,
          l.hubspot_updated_at, l.last_pushed_at, l.last_pulled_at, l.hubspot_url,
-         l.conflict_state, l.locked_blocks, h.updated_at AS headline_updated_at
+         l.conflict_state, l.locked_blocks, l.content_hash, l.preview_key, l.views, l.views_at,
+         h.updated_at AS headline_updated_at, bm.updated_at AS blog_meta_updated_at
     FROM hubspot_page_links l
     LEFT JOIN page_headline h ON h.page_id = l.page_id
+    LEFT JOIN page_blog_meta bm ON bm.page_id = l.page_id
    WHERE l.hub_id = ?
 `);
 function listLinksForConnection(hubId) {
@@ -194,8 +230,8 @@ function linkedPageIds(hubId) {
 const _stmtUpsertLink = db.prepare(`
   INSERT INTO hubspot_page_links
     (page_id, hub_id, hubspot_post_id, hubspot_state, hubspot_created_at,
-     hubspot_updated_at, last_pushed_at, hubspot_url, conflict_state)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+     hubspot_updated_at, last_pushed_at, hubspot_url, conflict_state, content_hash, preview_key)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
   ON CONFLICT(page_id) DO UPDATE SET
     hub_id             = excluded.hub_id,
     hubspot_post_id    = excluded.hubspot_post_id,
@@ -204,12 +240,17 @@ const _stmtUpsertLink = db.prepare(`
     hubspot_updated_at = COALESCE(excluded.hubspot_updated_at, hubspot_page_links.hubspot_updated_at),
     last_pushed_at     = COALESCE(excluded.last_pushed_at, hubspot_page_links.last_pushed_at),
     hubspot_url        = COALESCE(excluded.hubspot_url, hubspot_page_links.hubspot_url),
-    conflict_state     = NULL
+    conflict_state     = NULL,
+    -- Fingerabdruck gehoert zum Stempel: kommt ein neuer Stempel ohne
+    -- Fingerabdruck, ist der alte nicht mehr der gesehene Stand.
+    content_hash       = CASE WHEN excluded.hubspot_updated_at IS NOT NULL THEN excluded.content_hash
+                              ELSE COALESCE(excluded.content_hash, hubspot_page_links.content_hash) END,
+    preview_key        = COALESCE(excluded.preview_key, hubspot_page_links.preview_key)
 `);
 
 function upsertLink({
   pageId, hubId, hubspotPostId, hubspotState = null, hubspotCreatedAt = null,
-  hubspotUpdatedAt = null, lastPushedAt = null, hubspotUrl = null,
+  hubspotUpdatedAt = null, lastPushedAt = null, hubspotUrl = null, contentHash = null, previewKey = null,
 }) {
   _stmtUpsertLink.run(
     parseInt(pageId, 10),
@@ -220,6 +261,8 @@ function upsertLink({
     hubspotUpdatedAt || null,
     lastPushedAt,
     hubspotUrl,
+    contentHash || null,
+    previewKey ? String(previewKey) : null,
   );
   return getLinkByPage(pageId);
 }
@@ -233,10 +276,10 @@ function setConflictState(pageId, state) {
 // Konflikt zugunsten der App: der gesehene Draft-Stand gilt als bekannt, sonst
 // meldete die naechste Vorab-Pruefung denselben HubSpot-Edit wieder.
 const _stmtResolveApp = db.prepare(`
-  UPDATE hubspot_page_links SET hubspot_updated_at = ?, conflict_state = 'resolved-app' WHERE page_id = ?
+  UPDATE hubspot_page_links SET hubspot_updated_at = ?, content_hash = ?, conflict_state = 'resolved-app' WHERE page_id = ?
 `);
-function markConflictResolvedApp(pageId, remoteUpdatedAt) {
-  _stmtResolveApp.run(String(remoteUpdatedAt || '') || null, parseInt(pageId, 10));
+function markConflictResolvedApp(pageId, remoteUpdatedAt, contentHash = null) {
+  _stmtResolveApp.run(String(remoteUpdatedAt || '') || null, contentHash || null, parseInt(pageId, 10));
 }
 
 // „HubSpot uebernehmen": der Draft-Stand ist jetzt der gemeinsame Stand.
@@ -244,32 +287,60 @@ function markConflictResolvedApp(pageId, remoteUpdatedAt) {
 // dazwischen gilt so nicht als schon abgeglichen; ohne ihn „jetzt".
 const _stmtMarkPulled = db.prepare(`
   UPDATE hubspot_page_links
-     SET hubspot_updated_at = ?, last_pulled_at = COALESCE(?, ${NOW_ISO_SQL}), conflict_state = NULL
+     SET hubspot_updated_at = ?, last_pulled_at = COALESCE(?, ${NOW_ISO_SQL}), conflict_state = NULL,
+         content_hash = ?, preview_key = COALESCE(?, preview_key)
    WHERE page_id = ?
 `);
-function markLinkPulled(pageId, { remoteUpdatedAt, pulledAt = null }) {
-  _stmtMarkPulled.run(String(remoteUpdatedAt || '') || null, pulledAt || null, parseInt(pageId, 10));
+function markLinkPulled(pageId, { remoteUpdatedAt, pulledAt = null, contentHash = null, previewKey = null }) {
+  _stmtMarkPulled.run(String(remoteUpdatedAt || '') || null, pulledAt || null, contentHash || null,
+    previewKey ? String(previewKey) : null, parseInt(pageId, 10));
+}
+
+// Drueben hat sich nur der Stempel bewegt (gleicher Fingerabdruck, z.B. in
+// HubSpot veroeffentlicht): Stempel als gesehen, Sync-Punkt bleibt.
+const _stmtMarkSeen = db.prepare(`
+  UPDATE hubspot_page_links
+     SET hubspot_updated_at = ?, hubspot_state = COALESCE(?, hubspot_state), preview_key = COALESCE(?, preview_key)
+   WHERE page_id = ?
+`);
+function markRemoteSeen(pageId, { remoteUpdatedAt, hubspotState = null, previewKey = null }) {
+  _stmtMarkSeen.run(String(remoteUpdatedAt || '') || null, hubspotState, previewKey ? String(previewKey) : null, parseInt(pageId, 10));
 }
 
 // Abgleich: Status und URL des Remote nachziehen (in HubSpot publiziert → die
 // „Ansehen"-Aktion zeigt den Live-Post statt den Editor-Link des Entwurfs).
 const _stmtRefreshMeta = db.prepare(`
   UPDATE hubspot_page_links
-     SET hubspot_state = COALESCE(?, hubspot_state), hubspot_url = COALESCE(?, hubspot_url)
+     SET hubspot_state = COALESCE(?, hubspot_state), hubspot_url = COALESCE(?, hubspot_url),
+         preview_key = COALESCE(?, preview_key)
    WHERE page_id = ?
 `);
-function refreshLinkMeta(pageId, { hubspotState = null, hubspotUrl = null } = {}) {
-  return _stmtRefreshMeta.run(hubspotState, hubspotUrl, parseInt(pageId, 10)).changes > 0;
+function refreshLinkMeta(pageId, { hubspotState = null, hubspotUrl = null, previewKey = null } = {}) {
+  return _stmtRefreshMeta.run(hubspotState, hubspotUrl, previewKey ? String(previewKey) : null, parseInt(pageId, 10)).changes > 0;
 }
 
 // Zuletzt gesehener Entwurfs-Stempel nach einem eigenen Schreibvorgang, der
 // keinen Inhalt aendert (Veroeffentlichen/Planen aus der App: HubSpot setzt
 // `updated` neu — ohne Nachziehen meldete der naechste Push einen Konflikt).
-const _stmtSetStamp = db.prepare('UPDATE hubspot_page_links SET hubspot_updated_at = ? WHERE page_id = ?');
-function setRemoteStamp(pageId, remoteUpdatedAt) {
+const _stmtSetStamp = db.prepare('UPDATE hubspot_page_links SET hubspot_updated_at = ?, content_hash = COALESCE(?, content_hash) WHERE page_id = ?');
+function setRemoteStamp(pageId, remoteUpdatedAt, contentHash = null) {
   const v = String(remoteUpdatedAt || '');
   if (!v) return false;
-  return _stmtSetStamp.run(v, parseInt(pageId, 10)).changes > 0;
+  return _stmtSetStamp.run(v, contentHash || null, parseInt(pageId, 10)).changes > 0;
+}
+
+// Aufrufzahlen (Job hubspot-stats): `views` = Map Post-ID → Aufrufe. Links,
+// deren Post im Bericht fehlt, bekommen 0 (nie aufgerufen bzw. Entwurf).
+function setViews(hubId, views) {
+  const hid = parseInt(hubId, 10);
+  const stmt = db.prepare(`UPDATE hubspot_page_links SET views = ?, views_at = ${NOW_ISO_SQL} WHERE hub_id = ? AND hubspot_post_id = ?`);
+  let n = 0;
+  db.transaction(() => {
+    for (const { hubspot_post_id: pid } of db.prepare('SELECT hubspot_post_id FROM hubspot_page_links WHERE hub_id = ?').all(hid)) {
+      n += stmt.run(views.get(String(pid)) ?? 0, hid, pid).changes;
+    }
+  })();
+  return n;
 }
 
 // Push-Sperre (lib/hubspot-html.js#hubspotLossyParts + fehlende Bilder): Liste
@@ -309,7 +380,12 @@ module.exports = {
   setConflictState,
   markConflictResolvedApp,
   markLinkPulled,
+  markRemoteSeen,
   refreshLinkMeta,
   setRemoteStamp,
+  setViews,
+  touchPull,
+  touchStats,
+  setDefaultCta,
   deleteLink,
 };

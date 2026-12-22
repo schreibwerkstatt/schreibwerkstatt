@@ -148,7 +148,9 @@ test('Titelseite + Registertreffer → verified, Registerfelder gewinnen', async
   assert.equal(r.method, 'register');
   assert.equal(r.verified, true);
   assert.equal(r.register, 'openlibrary');
-  assert.equal(r.draft.isbn, '9783518281451');
+  // Suchtreffer = Werk, nicht Ausgabe: die ISBN irgendeiner Ausgabe wird nicht
+  // uebernommen, das Jahr ist das der Erstausgabe (lib/source-lookup.js).
+  assert.equal(r.draft.isbn, null);
   assert.equal(r.draft.year, '1962');
 });
 
@@ -218,4 +220,12 @@ test('Registertreffer mit Adresse: die Druck-Adresse ueberschreibt sie nicht', a
   const job = await runJob(`Paradigmen und ihre Revolutionen\n10.1234/paradigma.1${foot}x${foot}`);
   assert.equal(job.result.draft.url, 'https://doi.org/10.1234/paradigma.1');
   assert.equal(job.result.url_from_print, false);
+});
+
+test('Dedup-Schluessel trennt dasselbe PDF in zwei Buechern', () => {
+  // `existing_linked` gilt fuer das Buch des Laufs — ein in Buch A laufender
+  // Lauf darf Buch B nicht als «schon zugeordnet» bedienen.
+  const { pdfDraftDedupId } = ctx.sourcePdfDraft;
+  assert.notEqual(pdfDraftDedupId(1, 'abc'), pdfDraftDedupId(2, 'abc'));
+  assert.equal(pdfDraftDedupId(1, 'abc'), pdfDraftDedupId(1, 'abc'));
 });

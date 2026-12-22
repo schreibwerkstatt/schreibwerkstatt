@@ -517,3 +517,125 @@ test('ohne suffix bleibt alles wie bisher (Default-Pfad unveraendert)', () => {
   assert.equal(formatShort(s, { style: 'apa7' }), formatShort(s, { style: 'apa7', suffix: '' }));
   assert.equal(formatFull(s, { style: 'apa7' }), formatFull(s, { style: 'apa7', suffix: '' }));
 });
+
+// ── Felder, die das Formular anbietet, stehen auch im Eintrag ────────────────
+// Ein Feld, das der Autor ausfuellt und das in keinem Stil erscheint, ist eine
+// stille Falle: die Angabe fehlt im Verzeichnis, ohne dass es jemand merkt.
+
+test('Band (volume) erscheint bei Buch, Bericht und Datensatz in allen drei Stilen', () => {
+  const b = src({ ...KAFKA, edition: '2', volume: '2' });
+  assert.equal(formatFull(b, { style: 'apa7' }), 'Kafka, F. (1915). Die Verwandlung (2. Aufl., Bd. 2). Kurt Wolff.');
+  assert.equal(formatFull(b, { style: 'apa7', lang: 'en' }), 'Kafka, F. (1915). Die Verwandlung (2nd ed., Vol. 2). Kurt Wolff.');
+  assert.equal(formatFull(b, { style: 'chicago-ad' }), 'Kafka, Franz. 1915. Die Verwandlung. 2. Aufl. Bd. 2. Leipzig: Kurt Wolff.');
+  assert.equal(formatFull(b, { style: 'numeric' }), 'Kafka, Franz: Die Verwandlung. 2. Aufl. Bd. 2. Leipzig: Kurt Wolff, 1915.');
+  // Ohne Auflage steht der Band allein in der Klammer.
+  assert.equal(formatFull(src({ ...KAFKA, volume: '3' }), { style: 'apa7' }), 'Kafka, F. (1915). Die Verwandlung (Bd. 3). Kurt Wolff.');
+  // Schon qualifiziert → unveraendert, kein „Bd. Bd. 2".
+  assert.match(formatFull(src({ ...KAFKA, volume: 'Teilband 2' }), { style: 'apa7' }), /\(Teilband 2\)/);
+  for (const t of ['report', 'dataset']) {
+    for (const style of CITATION_STYLES) {
+      assert.match(formatFull(src({ ...KAFKA, csl_type: t, volume: '4' }), { style }), /Bd\. 4/, `${t}/${style}`);
+    }
+  }
+});
+
+test('Rechtsquelle und Sonstiges: übergeordnetes Werk und Seiten erscheinen', () => {
+  const l = src({
+    csl_type: 'legal', authors: [{ literal: 'Bundesrat' }], title: 'Verordnung über X',
+    container_title: 'Amtliche Sammlung', pages: '45-47', year: '2020', place: 'Bern',
+  });
+  assert.equal(formatFull(l, { style: 'apa7' }), 'Bundesrat. (2020). Verordnung über X. Amtliche Sammlung, 45–47.');
+  assert.equal(formatFull(l, { style: 'chicago-ad' }), 'Bundesrat. 2020. „Verordnung über X.“ Amtliche Sammlung, 45–47. Bern.');
+  assert.equal(formatFull(l, { style: 'numeric' }), 'Bundesrat: Verordnung über X. In: Amtliche Sammlung, S. 45–47. Bern, 2020.');
+  // Das übergeordnete Werk ist kursiv, der Titel nicht.
+  assert.match(formatFullHtml(l, { style: 'apa7' }), /Verordnung über X\. <em>Amtliche Sammlung<\/em>/);
+  for (const style of CITATION_STYLES) {
+    const o = formatFull(src({ ...l, csl_type: 'other' }), { style });
+    assert.match(o, /Amtliche Sammlung/, style);
+    assert.match(o, /45–47/, style);
+  }
+  // Ein Buch mit (importiertem) übergeordnetem Werk bleibt unveraendert —
+  // dort ist container_title ein Reihen-/Gesamttitel, den das Formular nicht zeigt.
+  assert.equal(formatFull(src({ ...KAFKA, container_title: 'Gesammelte Werke' }), { style: 'apa7' }), formatFull(KAFKA, { style: 'apa7' }));
+});
+
+test('Website: Herausgeber/Betreiber erscheint, wenn er nicht der Seitenname ist', () => {
+  const w = src({
+    csl_type: 'website', authors: [{ family: 'Meier', given: 'Eva' }],
+    title: 'Ein Beitrag', container_title: 'Blog X', publisher: 'Verlag Y', year: '2024',
+  });
+  assert.equal(formatFull(w, { style: 'apa7' }), 'Meier, E. (2024). Ein Beitrag. Blog X. Verlag Y.');
+  assert.equal(formatFull(w, { style: 'chicago-ad' }), 'Meier, Eva. 2024. „Ein Beitrag.“ Blog X, Verlag Y.');
+  assert.equal(formatFull(w, { style: 'numeric' }), 'Meier, Eva: Ein Beitrag. Blog X, Verlag Y, 2024.');
+  // Gleich wie der Seitenname → nicht doppelt.
+  assert.equal(
+    formatFull({ ...w, publisher: 'Blog X' }, { style: 'apa7' }),
+    'Meier, E. (2024). Ein Beitrag. Blog X.'
+  );
+});
+
+test('Bericht und Sonstiges: das Erscheinungsdatum erscheint', () => {
+  const r = src({
+    csl_type: 'report', authors: [{ literal: 'BFS' }], title: 'Lagebericht',
+    publisher: 'BFS', place: 'Neuchâtel', year: '2024', issued_date: '2024-03-12',
+  });
+  assert.equal(formatFull(r, { style: 'apa7' }), 'BFS. (2024, 12. März). Lagebericht. BFS.');
+  assert.equal(formatFull(r, { style: 'chicago-ad' }), 'BFS. 2024. Lagebericht. Neuchâtel: BFS, 12. März 2024.');
+  assert.equal(formatFull(r, { style: 'numeric' }), 'BFS: Lagebericht. Neuchâtel: BFS, 12. März 2024.');
+  for (const style of CITATION_STYLES) {
+    assert.match(formatFull({ ...r, csl_type: 'other' }, { style }), /12\. März 2024|2024, 12\. März/, style);
+  }
+  // Ein Buch bleibt beim Jahr, auch wenn ein Import ein Datum mitgebracht hat.
+  assert.ok(!formatFull({ ...r, csl_type: 'book' }, { style: 'apa7' }).includes('März'));
+});
+
+// ── Jahres-Buchstaben und Reihenfolge bei mehreren Urhebern ──────────────────
+
+test('assignYearSuffixes: Buchstaben nur bei identischer VOLLER Urheberliste', () => {
+  const list = [
+    src({ id: 1, authors: [{ family: 'Müller' }], year: '2020', title: 'A' }),
+    src({ id: 2, authors: [{ family: 'Müller' }, { family: 'Schmidt' }], year: '2020', title: 'B' }),
+    src({ id: 3, authors: [{ family: 'Müller' }, { family: 'Weber' }], year: '2020', title: 'C' }),
+    src({ id: 4, authors: [{ family: 'Müller' }, { family: 'Schmidt' }], year: '2020', title: 'D' }),
+  ];
+  const m = assignYearSuffixes(list, {});
+  // „Müller (2020)", „Müller & Schmidt (2020)" und „Müller & Weber (2020)"
+  // sind schon unterscheidbar; nur 2 und 4 teilen die ganze Liste.
+  assert.equal(m.has(1), false);
+  assert.equal(m.has(3), false);
+  assert.equal(m.get(2), 'a');
+  assert.equal(m.get(4), 'b');
+});
+
+test('sortEntries: gleicher Erstautor — Einzelwerk vor Mehrautorenwerk, dann weitere Autoren, dann Jahr', () => {
+  const list = [
+    src({ id: 1, authors: [{ family: 'Müller' }, { family: 'Zeller' }], year: '2001', title: 'A' }),
+    src({ id: 2, authors: [{ family: 'Müller' }, { family: 'Becker' }], year: '2010', title: 'B' }),
+    src({ id: 3, authors: [{ family: 'Müller' }], year: '2015', title: 'C' }),
+    src({ id: 4, authors: [{ family: 'Müller' }, { family: 'Becker' }, { family: 'Arndt' }], year: '1999', title: 'D' }),
+    src({ id: 5, authors: [{ family: 'Müller' }], year: '2005', title: 'E' }),
+  ];
+  for (const style of ['apa7', 'chicago-ad']) {
+    assert.deepEqual(sortEntries(list, { style }).map(s => s.id), [5, 3, 2, 4, 1], style);
+  }
+  // Numerisch bleibt bei der Nummer.
+  const numbers = new Map([[1, 1], [3, 2], [2, 3], [4, 4], [5, 5]]);
+  assert.deepEqual(sortEntries(list, { style: 'numeric', numbers }).map(s => s.id), [1, 3, 2, 4, 5]);
+});
+
+test('«und andere» (authors_et_al): Liste und Kurzbeleg enden mit et al. / u. a.', () => {
+  const L = labelsFor('de');
+  const two = [{ family: 'Kafka', given: 'Franz' }, { family: 'Wolff', given: 'Kurt' }];
+  assert.equal(apaAuthorList(two, L, { etAl: true }), 'Kafka, F., Wolff, K., et al.');
+  assert.equal(chicagoAuthorList(two, L, { etAl: true }), 'Kafka, Franz, Kurt Wolff, u. a.');
+  assert.equal(numericAuthorList(two, L, { etAl: true }), 'Kafka, Franz u. a.');
+  // Ohne Flag unveraendert.
+  assert.equal(apaAuthorList(two, L), 'Kafka, F., & Wolff, K.');
+
+  const s = src({ title: 'Werk', year: '2020', authors: two, authors_et_al: true });
+  assert.equal(formatShort(s, { style: 'apa7', lang: 'de' }), '(Kafka et al., 2020)');
+  assert.ok(formatFull(s, { style: 'apa7', lang: 'de' }).startsWith('Kafka, F., Wolff, K., et al.'));
+  // Flag an den Herausgebern greift, wenn sie den Kopf tragen.
+  const ed = src({ title: 'Band', year: '2020', editors: [two[0]], editors_et_al: true });
+  assert.ok(formatFull(ed, { style: 'chicago-ad', lang: 'de' }).startsWith('Kafka, Franz, u. a.'));
+});

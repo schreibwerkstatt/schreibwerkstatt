@@ -12,7 +12,8 @@
      hier — wo man den Fehler auch beheben kann (harte Regel „LanguageTool auf
      Prosatextfeldern Pflicht"). -->
 <dialog class="editor-dialog table-dialog" x-ref="tableDlg" @close="onTableDialogClose()"
-        x-dialog-dismiss="requestDialogClose('table')">
+        x-dialog-dismiss="requestDialogClose('table')"
+        @keydown="$editKeys($event, { save: () => tableSaveShortcut() })">
   <div class="editor-dialog__inner">
     <div class="editor-dialog__head">
       <span class="editor-dialog__title"
@@ -32,6 +33,7 @@
                  :class="{ 'is-rich': tableCaptionRich() }"
                  :data-tip="tableCaptionRich() ? $app.t('editor.table.richCell') : null"
                  x-ref="tableCaptionInput" x-model="tableModelState.caption"
+                 @keydown.enter="$enter($event, () => tableCaptionEnter())"
                  data-spellcheck="spelling" autocomplete="off"
                  :placeholder="$app.t('editor.table.captionPlaceholder')">
         </div>

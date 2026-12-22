@@ -246,3 +246,62 @@ test('lookup_literature: Job-Signal geht an die Register, Abbruch wird weitergew
     globalThis.fetch = orig;
   }
 });
+
+// ── propose_idee (geteiltes Werkzeug mit dem Buch-Chat) ─────────────────────
+// Prod 2.11.: «kannst du eine idee erstellen?» ohne Kontext-Chip → der Chat legte
+// eine Recherche-Notiz an, die Idee entstand von Hand ohne Abschnitt.
+db.prepare("INSERT INTO chapters (chapter_id, book_id, chapter_name, position, updated_at) VALUES (7101, ?, 'Der Vater', 1, ?)").run(BOOK_ID, NOW);
+db.prepare("INSERT INTO pages (page_id, book_id, chapter_id, page_name, position, updated_at, body_html) VALUES (710101, ?, 7101, 'Lehrbeginn', 1, ?, '<p>Stefan beginnt die Lehre als Polymechaniker.</p>')").run(BOOK_ID, NOW);
+db.prepare("INSERT INTO pages (page_id, book_id, chapter_id, page_name, position, updated_at, body_html) VALUES (710102, ?, 7101, 'Abschluss', 2, ?, '<p>x</p>')").run(BOOK_ID, NOW);
+db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (70002, 'Fremdbuch', ?, ?)").run(NOW, NOW);
+db.prepare("INSERT INTO pages (page_id, book_id, page_name, position, updated_at, body_html) VALUES (720101, 70002, 'Fremd', 1, ?, '<p>y</p>')").run(NOW);
+
+test('propose_idee: sammelt in ctx.ideenProposals (nicht bei den Fundstücken), Anker am Abschnitt', async () => {
+  const ctx = { ...mkCtx(), ideenProposals: [] };
+  const out = await executeResearchTool('propose_idee', { content: '«Polymechaniker» gibt es erst seit 1997 — Berufsbezeichnung anpassen', page_id: 710101, begruendung: 'Fund' }, ctx);
+  assert.equal(out.ok, true);
+  assert.equal(ctx.proposals.length, 0, 'Fundstück-Indizes bleiben unberührt');
+  assert.equal(ctx.ideenProposals.length, 1);
+  const p = ctx.ideenProposals[0];
+  assert.equal(p.type, 'idee_create');
+  assert.deepEqual(p.fields, { content: '«Polymechaniker» gibt es erst seit 1997 — Berufsbezeichnung anpassen', page_id: 710101 });
+  assert.equal(p.labels.anchor, 'Lehrbeginn');
+  assert.equal(p.begruendung, 'Fund');
+});
+
+test('propose_idee: Kapitel und Buch als Ort, fremder Abschnitt abgelehnt, doppelt nur einmal', async () => {
+  const ctx = { ...mkCtx(), ideenProposals: [] };
+  assert.equal((await executeResearchTool('propose_idee', { content: 'Kapitelweit prüfen', chapter_id: 7101 }, ctx)).ok, true);
+  assert.deepEqual(ctx.ideenProposals[0].fields, { content: 'Kapitelweit prüfen', chapter_id: 7101 });
+  assert.equal((await executeResearchTool('propose_idee', { content: 'Am Buch' }, ctx)).ok, true);
+  assert.deepEqual(ctx.ideenProposals[1].fields, { content: 'Am Buch' });
+  const fremd = await executeResearchTool('propose_idee', { content: 'x', page_id: 720101 }, ctx);
+  assert.ok(fremd.error);
+  assert.match(fremd.errorKey, /^chat\.toolError\.proposal/);
+  await executeResearchTool('propose_idee', { content: 'Am Buch' }, ctx);
+  assert.equal(ctx.ideenProposals.length, 2);
+});
+
+test('mergeIdeenProposals: Werkzeug-Ideen zuerst, dieselbe Idee am selben Ort einmal', () => {
+  const { mergeIdeenProposals } = require('../../routes/jobs/research-chat-helpers');
+  const a = { type: 'idee_create', fields: { content: 'Datum prüfen', page_id: 710101 } };
+  const b = { type: 'idee_create', fields: { content: 'datum prüfen ', page_id: 710101 } };
+  const c = { type: 'idee_create', fields: { content: 'Datum prüfen', chapter_id: 7101 } };
+  assert.deepEqual(mergeIdeenProposals([a], [b, c]), [a, c]);
+  assert.deepEqual(mergeIdeenProposals(undefined, [c]), [c]);
+  assert.deepEqual(mergeIdeenProposals([a], []), [a]);
+});
+
+test('System-Prompt: mit propose_idee Ideen auch ohne Schreibkontext, nie als Recherche-Eintrag', async () => {
+  const P = await import('../../public/js/prompts/recherche.js');
+  const base = ['web_search', 'propose_research_item', 'final_answer'];
+  const mit = P.buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: [...base, 'propose_idee', 'search_passages'] });
+  assert.match(mit, /rufe `propose_idee` auf: mit der `page_id` des Abschnitts, den du mit `search_passages` gefunden hast/);
+  assert.match(mit, /lege sie nie mit `propose_research_item` an/);
+  assert.doesNotMatch(mit, /Ohne SCHREIBKONTEXT keine Ideen/);
+  const ohneSuche = P.buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: [...base, 'propose_idee'] });
+  assert.doesNotMatch(ohneSuche, /search_passages/);
+  const ohne = P.buildResearchChatAgentSystemPrompt('B', null, 6, [], [], {}, { toolNames: base });
+  assert.match(ohne, /Ohne SCHREIBKONTEXT keine Ideen/);
+  assert.doesNotMatch(ohne, /propose_idee/);
+});

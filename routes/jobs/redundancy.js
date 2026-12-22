@@ -31,6 +31,7 @@ const { contentSig: _contentSig, isRunStale } = require('../../lib/redundancy-st
 const { decorateRedundancyPairs } = require('../../lib/semantic-learning/redundancy');
 const {
   FIGURE_DUPE_THRESHOLD, prepare, scanBlock, pairsBefore, nextBlockEnd, finalizePairs, findFigureDuplicates,
+  pageStamps, changedPages, poolFromBest, seedFromPool, scanChangedBlock, splitLearnedPairs,
 } = require('../../lib/redundancy');
 const { throwIfAborted } = require('../../lib/abort.js');
 const { setImmediate: yieldToLoop } = require('timers/promises');
@@ -47,23 +48,59 @@ const MAX_THRESHOLD = 0.97;
 // Obergrenze verglichener Chunks. Schützt vor pathologisch grossen Büchern; wird
 // sie überschritten, verarbeiten wir die ersten MAX_CHUNKS in Buchreihenfolge und
 // melden es ehrlich (result.truncatedChunks), statt still Befunde zu verschlucken.
-// Gemessen auf Prod: 6000 Chunks ≈ 47 s; die Laufzeit wächst quadratisch, 15000
-// also ≈ 5 min — genug für ein täglich wachsendes Blog-Buch mit >12000 Chunks.
-const MAX_CHUNKS = 15000;
-const TOP_K = 60;
+// Gemessen auf Prod (Dez. 2026): 12500 Chunks ≈ 55 s; die Laufzeit wächst
+// quadratisch, 30000 also ≈ 5 min Vollscan, Speicher-Spitze ≈ 250 MB. Der
+// Nacht-Lauf rechnet meist inkrementell und bleibt weit darunter.
+const MAX_CHUNKS = 30000;
+// Gerechnet wird immer mit der untersten Schwelle (Band «locker»); die Karte
+// filtert die Bänder darüber selbst. Gespeichert werden die TOP_K ähnlichsten
+// sichtbaren Paare.
+const TOP_K = 200;
+// So viele Paare durchlaufen das Lernmodell, bevor auf TOP_K gekürzt wird: ein
+// abgelehntes Paar macht Platz für das nächste, statt die Liste zu verkürzen.
+const LEARNING_CANDIDATES = 3 * TOP_K;
+// Kompakter Pool aller Paare über der Schwelle für den inkrementellen Nacht-Lauf.
+// Läuft er über, rechnet der nächste Lauf voll.
+const POOL_MAX = 5000;
+// Spätestens nach so vielen Tagen rechnet der Nacht-Lauf wieder voll — begrenzt,
+// was sich an Rundungs- oder Sonderfällen über inkrementelle Läufe ansammeln kann.
+const FULL_EVERY_MS = 7 * 24 * 3600 * 1000;
 // Paare pro Scan-Block, danach einmal an den Event-Loop zurückgeben. Bei
 // ~1000 Dimensionen sind das einige zehn Millisekunden pro Block.
 const PAIR_BUDGET = 40000;
 const FIGURE_TOP_K = 40;
 
+// Darf dieser Lauf inkrementell rechnen? null = nein, voll rechnen. Inkrementell
+// nur, wenn der letzte Lauf unter identischen Bedingungen entstand und nichts
+// verloren gehen kann: gleiches Modell, gleiche Schwelle, gleicher Nachbar-
+// Schalter, nichts gekappt, kein seither zurückgenommenes Ignorieren (diese Paare
+// stehen nicht im Pool), höchstens die Hälfte der Chunks geändert (darüber ist
+// der Vollscan billiger) und der letzte Vollscan jünger als FULL_EVERY_MS.
+function _incrementalPlan(last, { model, threshold, skipAdjacent, truncatedChunks, stamps, dismissed, metas }) {
+  const scan = last?._scan;
+  if (!scan?.pool || !scan.pageStamps || scan.poolTruncated) return null;
+  if (last.model !== model || Number(last.threshold) !== threshold) return null;
+  if ((last.skipAdjacent !== false) !== skipAdjacent) return null;
+  if (last.truncatedChunks || truncatedChunks) return null;
+  const fullAt = Date.parse(scan.fullAt || '');
+  if (!Number.isFinite(fullAt) || Date.now() - fullAt > FULL_EVERY_MS) return null;
+  for (const k of scan.dismissed || []) if (!dismissed.page.has(k)) return null;
+  const drop = changedPages(scan.pageStamps, stamps);
+  const isChanged = new Uint8Array(metas.length);
+  const changedIdx = [];
+  metas.forEach((m, i) => { if (drop.has(Number(m.entity_id))) { isChanged[i] = 1; changedIdx.push(i); } });
+  if (changedIdx.length * 2 > metas.length) return null;
+  return { drop, isChanged, changedIdx, fullAt: scan.fullAt };
+}
 
 // Seiten des Buchs in Lesereihenfolge (Content-Store, book_order-SSoT):
 // page_id → { pos, chapterId }. Nur was hier steht, nimmt am Vergleich teil —
 // Chunks gelöschter oder in ein anderes Buch verschobener Seiten halten ihre
 // Vektoren bis zum nächsten Reindex und dürfen nicht als Befund auftauchen.
-
+// opts.incremental (nur Nacht-Lauf): wenn möglich nur geänderte Abschnitte
+// gegen alle vergleichen (_incrementalPlan), sonst voll.
 async function runRedundancyJob(jobId, bookId, opts, userEmail) {
-  const { threshold, skipAdjacent } = opts;
+  const { threshold, skipAdjacent, incremental = false } = opts;
   const logger = makeJobLogger(jobId);
   try {
     if (!embed.isEnabled()) throw i18nError('job.error.embedDisabled');
@@ -89,7 +126,6 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       logger.warn(`Redundanz ${bookId}: ${truncatedChunks + MAX_CHUNKS} Chunks > Cap ${MAX_CHUNKS} → ${truncatedChunks} übersprungen.`);
     }
     const n = vecs.length;
-    logger.info(`Redundanz ${bookId}: ${n} vergleichbare Seiten-Chunks, Schwelle ${threshold}, Nachbarn ${skipAdjacent ? 'aus' : 'an'}.`);
 
     const dismissed = redundancyDb.dismissalSets(bookId, userEmail);
     // Direkt aufeinanderfolgende Seiten im selben Kapitel (eine Szene über zwei
@@ -103,32 +139,59 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       return Math.abs(pa.pos - pb.pos) === 1 && pa.chapterId === pb.chapterId;
     };
 
+    const stamps = pageStamps(metas, order);
+    const last = incremental ? redundancyDb.getLastRun(bookId, userEmail) : null;
+    const plan = last
+      ? _incrementalPlan(last, { model, threshold, skipAdjacent, truncatedChunks, stamps, dismissed, metas })
+      : null;
+
     const best = new Map();
     let comparedPairs = 0;
-    const totalPairs = Math.max(pairsBefore(n, n), 1);
     const signal = () => jobAbortControllers.get(jobId)?.signal;
-    for (let i = 0; i < n;) {
-      throwIfAborted(signal());
-      const end = nextBlockEnd(n, i, PAIR_BUDGET);
-      comparedPairs += scanBlock(vecs, metas, i, end, threshold, best, { skipPair });
-      updateJob(jobId, {
-        statusText: 'job.phase.redundancyScan',
-        statusParams: { done: end, total: n },
-        progress: 10 + Math.round((pairsBefore(n, end) / totalPairs) * 85),
-      });
-      i = end;
-      await yieldToLoop();
+    if (plan) {
+      const seeded = seedFromPool(last._scan.pool, metas, plan.drop, best, { skipPair });
+      const rows = plan.changedIdx.length;
+      logger.info(`Redundanz ${bookId}: inkrementell, ${plan.drop.size} Abschnitt(e) / ${rows} von ${n} Chunks neu, ${seeded} Paar(e) übernommen, Schwelle ${threshold}, Nachbarn ${skipAdjacent ? 'aus' : 'an'}.`);
+      const perBlock = Math.max(1, Math.floor(PAIR_BUDGET / Math.max(n, 1)));
+      for (let c = 0; c < rows;) {
+        throwIfAborted(signal());
+        const end = Math.min(rows, c + perBlock);
+        comparedPairs += scanChangedBlock(vecs, metas, plan.changedIdx, plan.isChanged, c, end, threshold, best, { skipPair });
+        updateJob(jobId, {
+          statusText: 'job.phase.redundancyScan',
+          statusParams: { done: end, total: rows },
+          progress: 10 + Math.round((end / rows) * 85),
+        });
+        c = end;
+        await yieldToLoop();
+      }
+    } else {
+      logger.info(`Redundanz ${bookId}: Vollscan, ${n} vergleichbare Seiten-Chunks, Schwelle ${threshold}, Nachbarn ${skipAdjacent ? 'aus' : 'an'}.`);
+      const totalPairs = Math.max(pairsBefore(n, n), 1);
+      for (let i = 0; i < n;) {
+        throwIfAborted(signal());
+        const end = nextBlockEnd(n, i, PAIR_BUDGET);
+        comparedPairs += scanBlock(vecs, metas, i, end, threshold, best, { skipPair });
+        updateJob(jobId, {
+          statusText: 'job.phase.redundancyScan',
+          statusParams: { done: end, total: n },
+          progress: 10 + Math.round((pairsBefore(n, end) / totalPairs) * 85),
+        });
+        i = end;
+        await yieldToLoop();
+      }
     }
+    const { pool, truncated: poolTruncated } = poolFromBest(best, POOL_MAX);
 
-    const { pairs: basePairs, totalFound, truncated } = finalizePairs(best, metas, { topK: TOP_K });
-    const learnedPages = decorateRedundancyPairs(basePairs, { kind: 'page', bookId, userEmail, order });
-    // Vom Lernmodell abgelehnte Paare fallen aus der Hauptliste, bleiben aber als
-    // hiddenPairs im Ergebnis: die Karte zeigt sie auf Wunsch, damit der User
-    // falsch Negative des Modells mit 👍 korrigieren kann.
-    const keep = p => p.learningAccepted !== false || p.feedback?.label === 1;
-    const pairs = learnedPages.filter(keep);
-    const hiddenPairs = learnedPages.filter(p => !keep(p));
-    const learningFiltered = hiddenPairs.length;
+    // Das Lernmodell sieht mehr Kandidaten, als die Liste zeigt: abgelehnte Paare
+    // fallen heraus, das nächste rückt nach. Abgelehnte bleiben als hiddenPairs
+    // im Ergebnis: die Karte zeigt sie auf Wunsch, damit der User falsch Negative
+    // des Modells mit 👍 korrigieren kann.
+    const { pairs: candidates, totalFound } = finalizePairs(best, metas, { topK: LEARNING_CANDIDATES });
+    const learnedPages = decorateRedundancyPairs(candidates, { kind: 'page', bookId, userEmail, order });
+    const { pairs, hiddenPairs, hiddenCount: learningFiltered } = splitLearnedPairs(learnedPages, TOP_K);
+    // totalFound zählt, was die Liste zeigen könnte; das Ausgeblendete steht daneben.
+    const visibleFound = Math.max(0, totalFound - learningFiltered);
 
     // Figuren-Dubletten (billiger Zusatz-Abschnitt: ein Vektor pro Figur). Rein
     // rückwärtsgewandt — Signal an den Autor, kein Auto-Merge. Non-fatal: ein
@@ -144,9 +207,10 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
         })
         : { pairs: [], totalFound: 0, truncated: false };
       const learnedFigures = decorateRedundancyPairs(figRes.pairs || [], { kind: 'figure', bookId, userEmail });
-      const acceptedFigures = learnedFigures.filter(keep);
-      const hiddenFigures = learnedFigures.filter(p => !keep(p));
-      learningFilteredFigures = hiddenFigures.length;
+      const split = splitLearnedPairs(learnedFigures, FIGURE_TOP_K);
+      const acceptedFigures = split.pairs;
+      const hiddenFigures = split.hiddenPairs;
+      learningFilteredFigures = split.hiddenCount;
       figures = {
         ...figRes, pairs: acceptedFigures, hiddenPairs: hiddenFigures,
         totalFound: Math.max(0, (figRes.totalFound || 0) - learningFilteredFigures),
@@ -156,60 +220,73 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
       logger.warn(`Figuren-Dubletten übersprungen (${bookId}): ${e.message}`);
     }
 
+    const now = new Date().toISOString();
     const result = {
       model, threshold, skipAdjacent, comparedChunks: n, comparedPairs,
-      // totalFound zählt, was die Liste zeigt; das Ausgeblendete steht daneben.
-      totalFound: Math.max(0, totalFound - learningFiltered), truncated, truncatedChunks,
+      mode: plan ? 'incremental' : 'full',
+      totalFound: visibleFound, truncated: visibleFound > pairs.length, truncatedChunks,
       pairs, hiddenPairs, figures, learningFiltered, learningFilteredFigures,
       // Index-Stand, gegen den gerechnet wurde: die Karte vergleicht ihn mit
       // dem aktuellen und weist auf ein veraltetes Ergebnis hin.
       indexedAt: semanticChunks.lastIndexedAt(bookId, model),
       contentSig,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     };
     // Letztes Ergebnis behalten, damit die Karte beim nächsten Öffnen nicht leer
-    // steht. Non-fatal: das Ergebnis geht trotzdem an den wartenden Poller.
+    // steht. `_scan` trägt die Grundlage des nächsten inkrementellen Laufs; es
+    // bleibt in der DB und geht weder an den Poller noch über GET hinaus.
+    // Non-fatal: das Ergebnis geht trotzdem an den wartenden Poller.
     try {
-      redundancyDb.saveRun(bookId, userEmail, threshold, result);
+      redundancyDb.saveRun(bookId, userEmail, threshold, {
+        ...result,
+        _scan: { pageStamps: stamps, pool, poolTruncated, dismissed: [...dismissed.page], fullAt: plan ? plan.fullAt : now },
+      });
     } catch (e) {
       logger.warn(`Redundanz-Ergebnis nicht gespeichert (${bookId}): ${e.message}`);
     }
 
     updateJob(jobId, { progress: 98 });
-    completeJob(jobId, result, null, `${result.totalFound} Passagen-Paar(e) · ${figures.totalFound} Figuren-Paar(e)`);
+    completeJob(jobId, result, null, `${result.mode}, ${result.totalFound} Passagen-Paar(e) · ${figures.totalFound} Figuren-Paar(e)`);
   } catch (e) {
     if (e.name !== 'AbortError') logger.error(`Redundanz-Radar Fehler: ${e.message}`, { stack: e.stack });
     failJob(jobId, e);
   }
 }
 
-function _clampThreshold(raw) {
-  const t = Number(raw);
-  const fallback = Number(appSettings.get('redundancy.threshold_medium'));
-  const v = Number.isFinite(t) ? t : (Number.isFinite(fallback) ? fallback : 0.82);
+// Unterste Schwelle eines Laufs. Ohne Angabe die Schwelle des Bands «locker»
+// (redundancy.threshold_loose): die Karte filtert die strengeren Bänder selbst.
+function _scanFloor(raw) {
+  const t = raw == null || raw === '' ? NaN : Number(raw);
+  const fallback = Number(appSettings.get('redundancy.threshold_loose'));
+  const v = Number.isFinite(t) ? t : (Number.isFinite(fallback) ? fallback : 0.76);
   return Math.min(MAX_THRESHOLD, Math.max(MIN_THRESHOLD, v));
 }
 
 // Nacht-Lauf (lib/cron.js, hinter dem Embedding-Reindex): hält den gespeicherten
 // Lauf aktuell, damit Karte und Buch-/Ideen-Chat (list_redundancies) nicht auf
-// einem alten Stand sitzen. Scopes: jeder bestehende Lauf (mit dessen Schwelle und
-// Nachbar-Schalter) + der Besitzer jedes Buchs (Erstlauf mit der mittleren
-// Schwelle). Übersprungen wird, was sich seit dem letzten Lauf nicht geändert hat
+// einem alten Stand sitzen. Scopes: jeder bestehende Lauf (mit dessen Nachbar-
+// Schalter) + der Besitzer jedes Buchs (Erstlauf). Gerechnet wird mit der
+// Schwelle des Bands «locker»; ein Lauf mit anderer Schwelle gilt als veraltet.
+// Übersprungen wird, was sich seit dem letzten Lauf nicht geändert hat
 // (lib/redundancy-staleness.js) oder keinen vollständigen Index hat — der Job bräche
-// dann ohnehin ab. Kein KI- und kein Embedding-Call, nur CPU.
+// dann ohnehin ab. Wo möglich inkrementell (_incrementalPlan). Kein KI- und kein
+// Embedding-Call, nur CPU.
 async function scanAllBooks() {
   if (!embed.isEnabled()) return { enqueued: 0, skipped: 0, disabled: true };
   const { model } = embed.getConfig();
+  const floor = _scanFloor();
   let enqueued = 0, unchanged = 0, skipped = 0;
   for (const { book_id: bookId, user_email: userEmail } of redundancyDb.listNightlyScopes()) {
     // Zugriff entzogen → kein Lauf (gleiche Mindestrolle wie der manuelle Start).
     if (!hasBookRole(bookId, userEmail, 'lektor')) { skipped++; continue; }
     if (!retrieval.indexReady(bookId) || findActiveJobId('redundancy', bookId, userEmail)) { skipped++; continue; }
     const last = redundancyDb.getLastRun(bookId, userEmail);
-    if (last?.contentSig && !await isRunStale(bookId, userEmail, last, model)) { unchanged++; continue; }
+    const sameFloor = !!last && Number(last.threshold) === floor;
+    if (last?.contentSig && sameFloor && !await isRunStale(bookId, userEmail, last, model)) { unchanged++; continue; }
     const opts = {
-      threshold: _clampThreshold(last?.threshold),
+      threshold: floor,
       skipAdjacent: last ? last.skipAdjacent !== false : true,
+      incremental: true,
     };
     const jobId = createJob('redundancy', bookId, userEmail, 'job.label.redundancy', null, bookId);
     enqueueJob(jobId, () => runRedundancyJob(jobId, bookId, opts, userEmail));
@@ -223,7 +300,7 @@ redundancyRouter.post('/redundancy', jsonBody, (req, res) => startBookJob(req, r
   type: 'redundancy', minRole: 'lektor', label: 'job.label.redundancy',
   precheck: () => (embed.isEnabled() ? null : 'EMBED_DISABLED'),
   run: (jobId, { bookId, userEmail }) => runRedundancyJob(jobId, bookId, {
-    threshold: _clampThreshold(req.body?.threshold),
+    threshold: _scanFloor(req.body?.threshold),
     skipAdjacent: req.body?.skip_adjacent !== false,
   }, userEmail),
 }));

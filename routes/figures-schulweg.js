@@ -8,7 +8,10 @@
 // EIGENER ROUTER neben routes/figures.js (Muster figures-alter.js): der Schulweg
 // gehört nicht in den heissen Katalog-Fetch. Schlüssel nach aussen ist die
 // Katalog-Kennung `fig_id`; gespeichert wird an `figures.id`, weil fig_id bei
-// jeder Komplettanalyse neu nummeriert wird.
+// jeder Komplettanalyse neu nummeriert wird. Jede Schreibroute nimmt darum die
+// Vorbedingung `expect_id` (= figures.id beim Öffnen) an: zeigt die fig_id
+// inzwischen auf eine andere Zeile, 409 FIGURE_CHANGED (routes/figure-expect.js).
+// Ausgemusterte Figuren (stale) sind wie im GET kein Schreibziel.
 //
 // Validierung gegen das Schulsystem des Buchs über die Rechenschicht
 // (public/js/book/school-path.js via ESM-Bridge) — ein Weg-Key, den das System
@@ -31,6 +34,7 @@ const {
   listSchoolPaths, getSchoolPath, findFigureForSchoolPath, listFiguresForSchoolPath,
   setSchoolPath, clearSchoolPathVorschlag,
 } = require('../db/figure-school-paths');
+const { checkExpectedFigure } = require('./figure-expect');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -66,6 +70,7 @@ router.get('/:book_id/schulwege', aclParamGuard('viewer'), async (req, res) => {
 async function _scope(req, res) {
   const fig = findFigureForSchoolPath(req.bookId, req.params.fig_id, sessionEmail(req));
   if (!fig) { res.status(404).json({ error_code: 'FIGURE_NOT_FOUND' }); return null; }
+  if (!checkExpectedFigure(req, res, fig.id)) return null;
   const sp = await schoolPath();
   const system = sp.resolveSchulsystem(await activeBookSchulsystem(req.bookId));
   if (!system) { res.status(400).json({ error_code: 'SCHULSYSTEM_MISSING' }); return null; }
@@ -137,6 +142,7 @@ router.post('/:book_id/schulwege/:fig_id/uebernehmen', aclParamGuard('editor'), 
 router.delete('/:book_id/schulwege/:fig_id/vorschlag', aclParamGuard('editor'), (req, res) => {
   const fig = findFigureForSchoolPath(req.bookId, req.params.fig_id, sessionEmail(req));
   if (!fig) return res.status(404).json({ error_code: 'FIGURE_NOT_FOUND' });
+  if (!checkExpectedFigure(req, res, fig.id)) return;
   clearSchoolPathVorschlag(fig.id);
   res.json({ ok: true, schulweg: _out(getSchoolPath(fig.id)) });
 });

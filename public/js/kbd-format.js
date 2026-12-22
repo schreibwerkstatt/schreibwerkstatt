@@ -67,9 +67,18 @@ export function parseCombo(text) {
 // Key-Token → Anzeige. Ein Buchstabe/Ziffer/Zeichen steht wörtlich; ein
 // kleingeschriebener Name (`enter`, `esc`, `space`, `click`, `tab`, `up` …)
 // wird übersetzt.
-function keyText(key, isMac, tr) {
+// `short`: knapper Name aus `shortcuts.keyShort.<name>`, falls vorhanden
+// (Slash-Menü: «⌘Ö» statt «⌘ö (DE/CH) / ; (US)»), sonst der volle.
+function keyText(key, isMac, tr, short) {
   if (!key) return '';
-  if (key.length > 1 && key === key.toLowerCase()) return keyLabel(key, isMac, tr) ?? key;
+  if (key.length > 1 && key === key.toLowerCase()) {
+    if (short) {
+      const k = 'shortcuts.keyShort.' + key;
+      const v = tr(k);
+      if (v && v !== k) return v;
+    }
+    return keyLabel(key, isMac, tr) ?? key;
+  }
   return key;
 }
 
@@ -77,8 +86,8 @@ function keyText(key, isMac, tr) {
  * Anzeigetext eines Kürzels. Mac: `⇧⌘E`; mehrzeichige Keys mit Leerzeichen
  * (`⌃ Enter`), damit sie nicht als ein Wort gelesen werden. Sonst `Strg+Shift+E`.
  */
-export function formatCombo(spec, isMac, tr) {
-  const key = keyText(spec.key, isMac, tr);
+export function formatCombo(spec, isMac, tr, { short = false } = {}) {
+  const key = keyText(spec.key, isMac, tr, short);
   if (isMac) {
     let mods = '';
     if (spec.ctrl) mods += '⌃';

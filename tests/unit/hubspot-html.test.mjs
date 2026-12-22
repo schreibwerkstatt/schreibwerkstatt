@@ -79,7 +79,9 @@ test('hubspotToAppHtml preserves ul/ol/li structure', () => {
 
 test('hubspotToAppHtml strips CMS-Wrapper classes', () => {
   const out = hubspotToAppHtml('<div class="hs-cta-wrapper">CTA</div><p>real</p>');
-  assert.doesNotMatch(out, /CTA/);
+  // Die CTA reist als Platzhalter (Rohmarkup im Attribut), nie als Text.
+  assert.doesNotMatch(out.replace(/<hr class="blog-embed"[^>]*>/, ''), /CTA/);
+  assert.match(out, /^<hr class="blog-embed" data-embed-kind="hs-cta" data-embed-raw="[^"]*CTA[^"]*">/);
   assert.match(out, /<p>real<\/p>/);
 });
 

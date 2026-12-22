@@ -15,7 +15,7 @@ const { manualFieldSet } = require('./location-fields');
 function listLocationsForBook(bookId, userEmail) {
   const rows = db.prepare(`
     SELECT l.id, l.loc_id, l.name, l.typ, l.beschreibung, l.erste_erwaehnung, l.erste_erwaehnung_page_id,
-           l.stimmung, l.land, l.lat, l.lng, l.geo_query, l.geo_land, l.stale, l.updated_at,
+           l.stimmung, l.land, l.lat, l.lng, l.geo_query, l.geo_land, l.geo_fallback, l.stale, l.updated_at,
            l.manually_edited, l.manually_created, l.manual_fields, l.ki_name, p.loc_id AS parent_loc_id
     FROM locations l
     LEFT JOIN locations p ON p.id = l.parent_id
@@ -74,6 +74,8 @@ function listLocationsForBook(bookId, userEmail) {
     lng:                      r.lng != null ? r.lng : null,
     geo_query:                r.geo_query || null,
     geo_land:                 r.geo_land || null,
+    // Nur mit Koordinaten aussagekräftig: Pin liegt bloss auf dieser Gemeinde.
+    geo_fallback:             (r.lat != null && r.geo_fallback) || null,
     parent:                   r.parent_loc_id || null,
     manually_edited:          !!r.manually_edited,
     manually_created:         !!r.manually_created,

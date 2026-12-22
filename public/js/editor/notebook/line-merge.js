@@ -39,11 +39,31 @@ export function promoteSubLists(li) {
 // letzte Zeile darin): shared/block-edge.js, auch vom Fokus-Merge genutzt.
 export { deepestLastLine };
 
+// Import-/Paste-Markup trägt Unterlisten auch direkt in der Liste (`ul > ul`,
+// ohne Elternpunkt). Als Nachbar einer Zeile zählt dann deren erste bzw.
+// tiefste letzte Zeile — sonst hinge ein Merge Text lose ins `<ul>`.
+function lineOfSibling(el, last) {
+  let cur = el;
+  for (let guard = 16; guard > 0 && isListEl(cur); guard--) {
+    cur = last ? cur.lastElementChild : cur.firstElementChild;
+  }
+  if (cur?.tagName !== 'LI') return null;
+  return last ? deepestLastLine(cur) : cur;
+}
+
 // Zeile vor einer Listenzeile in Leserichtung (über Ebenen hinweg), sonst null.
 export function prevListLine(li) {
-  if (li.previousElementSibling) return deepestLastLine(li.previousElementSibling);
+  const prev = li.previousElementSibling;
+  if (prev) {
+    const line = lineOfSibling(prev, true);
+    if (line) return line;
+  }
   const up = li.parentNode?.parentNode;
-  return up?.tagName === 'LI' ? up : null;
+  if (up?.tagName === 'LI') return up;
+  // Erste Zeile einer verwaisten Unterliste (`ul > ul`): Vorgänger ist die Zeile
+  // vor dieser Liste.
+  return isListEl(up) && li.parentNode.previousElementSibling
+    ? lineOfSibling(li.parentNode.previousElementSibling, true) : null;
 }
 
 // Zeile nach einer Listenzeile in Leserichtung (über Ebenen hinweg), sonst null.
@@ -53,7 +73,8 @@ export function nextListLine(li) {
   let n = li;
   let guard = 16;
   while (guard-- > 0 && n?.tagName === 'LI') {
-    if (n.nextElementSibling) return n.nextElementSibling;
+    const line = n.nextElementSibling && lineOfSibling(n.nextElementSibling, false);
+    if (line) return line;
     const up = n.parentNode?.parentNode;
     if (up?.tagName !== 'LI') break;
     n = up;

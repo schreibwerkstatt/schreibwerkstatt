@@ -103,11 +103,33 @@
   text-align: left;
   font-weight: var(--fw-medium);
 }
-/* Fehler-Heatmap: Unterkapitel nach Gliederungstiefe eingerückt
-   (--heatmap-depth = Tiefe - 1, gesetzt in buildFehlerRows). */
-.heatmap-table tbody th.fehler-heatmap-rowhead {
+/* Kapitelbaum (Stil- und Fehler-Heatmap, public/js/book/heatmap-tree.js):
+   Unterkapitel nach Gliederungstiefe eingerückt (--heatmap-depth = Tiefe - 1),
+   davor der Klapp-Knopf (Fragment heatmap-tree-toggle.html). Blatt-Zeilen halten
+   seine Breite frei, damit die Namen einer Ebene bündig stehen. */
+.heatmap-table tbody th.heatmap-tree-rowhead {
   padding-left: calc(var(--space-10) + var(--heatmap-depth, 0) * var(--space-md));
 }
+.heatmap-tree-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+}
+.heatmap-tree-label { min-width: 0; }
+.heatmap-tree-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-subtle);
+  cursor: pointer;
+}
+.heatmap-tree-toggle--leaf { cursor: default; }
 /* Erste Spalte bleibt beim horizontalen Scrollen sichtbar */
 .heatmap-table tbody th.heatmap-rowhead,
 .heatmap-table tfoot th.heatmap-rowhead {

@@ -26,17 +26,22 @@ Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&
 | `comments` | explizit, `routes/share/*` | `refreshShareCommentCounts` + `SHARE_COMMENTS_CHANGED` | Geteilte Links, beide Kommentar-Leisten |
 | `chat` | `/chat` | Abschnittskopf | — |
 | `submissions` | `/submissions` | — | Einreichungen (neue Fassung beim Einfrieren meldet die Route zusätzlich als `fassungen`) |
-| `figuren`, `orte`, `motiv`, `songs`, `weltfakten`, `quellen`, `fassungen` | `/figures` + `/draft-figures`, `/locations`, `/motifs`, `/songs`, `/world-facts`, `/sources`, `/snapshots` | — | jeweilige Katalog-Karte |
+| `figuren`, `orte`, `motiv`, `songs`, `weltfakten`, `quellen`, `fassungen` | `/figures` + `/draft-figures`, `/locations`, `/motifs`, `/songs`, `/world-facts`, `/sources`, `/snapshots` | — | jeweilige Katalog-Karte; `quellen` verwirft zusätzlich den Quellen-Cache von Beleg-Picker und Quellen-Popover (`notifySourcesChanged`) |
+| `recherche` + `quellen` | `/capture` (Browser-Erweiterung, ein Pfad mit zwei Bereichen) | wie `recherche` | Recherche, Quellen |
 
 **Strukturänderungen am Manuskript** (Abschnitt zusammenführen, teilen, löschen) laufen unter `/content/…` und treffen keinen Pfad. Was dabei an anderen Bereichen mitwandert oder per FK mitgeht (Ideen, Recherche, Share-Links, Bearbeitungsstand …), meldet die Facade selbst über [lib/content-store/anchor-meta.js](../lib/content-store/anchor-meta.js) (`emitAnchorKinds`): beim Zusammenführen und Teilen die Bereiche aus dem `moved`-Protokoll des Backends (Tabelle → Bereich in `KIND_BY_TABLE`), beim Löschen die feste Liste `DELETE_KINDS`. Neue Tabelle mit Abschnitts-Bezug, die einem Bereich gehört → Zeile in `KIND_BY_TABLE`.
 
 Der Empfänger ist **eine** Stelle: [app-collab-stream.js](../public/js/app/app-collab-stream.js) (`KIND_BADGES`, `KIND_CARDS`). Er sammelt Meldungen 300 ms, ruft die Nachlader des Bereichs und schickt sichtbaren Karten `card:refresh` mit `source: 'wake'` — derselbe stille Abgleich wie bei der Tab-Rückkehr ([card-lifecycle.js](../public/js/cards/card-lifecycle.js): nichts dimmen, keine Auswahl und kein Formular zurücksetzen). Danach `EVT.BOOK_META_CHANGED` für weitere Konsumenten.
 
-**Neuer Bereich:** Zeile in `LIVE_KINDS` (Server), Zeile in `KIND_CARDS` und ggf. `KIND_BADGES` (Client). Nicht live sind Einstellungs-Formulare (`/booksettings`, `/publication`) — ein stiller Abgleich mitten im Bearbeiten wäre dort schädlicher als ein veralteter Stand — und Job-Ergebnisse, die ohne Request schreiben.
+**Neuer Bereich:** Zeile in `LIVE_KINDS` (Server; schreibt ein Pfad mehrere Bereiche, trägt die Zeile eine Liste), Zeile in `KIND_CARDS` und ggf. `KIND_BADGES` (Client). Nicht live sind Einstellungs-Formulare (`/booksettings`, `/publication`) — ein stiller Abgleich mitten im Bearbeiten wäre dort schädlicher als ein veralteter Stand — und Job-Ergebnisse, die ohne Request schreiben.
 
 ## Manuskript im Bucheditor
 
 Fremde Saves meldet die Collab-Schicht als `EVT.PAGE_REMOTE_CHANGED` (aus `_applyCollabChanges` und der Drift-Probe `_checkTreeDrift`). Der Bucheditor ([book-editor/remote.js](../public/js/cards/book-editor/remote.js)) zieht einen Block nur nach, wenn er **keine eigene Änderung** trägt (nicht dirty, kein laufender Save, kein Konflikt): frischer Read, `_applyBlockHtml` (aktiver Block: Caret bleibt; Undo-Verlauf fällt), neue Basis. Sonst greift beim nächsten Save der Block-Merge ([book-editor.md](book-editor.md)).
+
+## Umfang nach fremden Saves
+
+Heute-Ring (samt Wochenbalken und Serie), Sidebar-Plaketten und Σ-Zeile rechnen den Live-Stand aus `tokEsts`. Jeder fremde Save, der durch `_applyCollabChanges` läuft (voller Poll, Event-Stream, Tab-Kanal), zieht die Werte der geänderten Abschnitte über `_refreshTokEstsFor` nach ([tree/token-estimates.js](../public/js/book/tree/token-estimates.js)): gebündelt je Sekunde, ein `POST /sync/page-stats/:id` mit `ids` (der Server rechnet veraltete Werte dabei nach), alter Wert bleibt bis zur Antwort stehen. Die Drift-Probe deckt denselben Fall über den Baum-Nachzug (`_dropStaleTokEsts`). Der Schreibsprint zählt unabhängig davon über den Server (`/me/sprints/progress`).
 
 ## Kosten und wacklige Verbindungen
 

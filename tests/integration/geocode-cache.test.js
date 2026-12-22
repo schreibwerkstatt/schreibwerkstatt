@@ -126,3 +126,17 @@ test('Full-Replace mit coord-losem Array wuerde Coords+Cache nullen (darum spieg
   assert.equal(r.lat, null);
   assert.equal(r.geo_query, null);
 });
+
+test('_persistCoords überschreibt keine inzwischen von Hand gesetzte Position', () => {
+  dbSchema.saveOrteToDb(BOOK, [{ id: 'a', name: 'Olten' }, { id: 'b', name: 'Badi' }], null);
+  // Während des Laufs zieht der User «b» von Hand.
+  db.prepare("UPDATE locations SET lat = 1, lng = 2 WHERE book_id = ? AND loc_id = 'b'").run(BOOK);
+  const written = persistCoords([
+    { id: 'a', lat: 47.35, lng: 7.9, fallback: 'Olten' },
+    { id: 'b', lat: 47.36, lng: 7.91 },
+  ], BOOK, null);
+  assert.deepEqual([...written], ['a']);
+  assert.equal(getLoc('b').lat, 1);
+  const a = db.prepare("SELECT geo_fallback FROM locations WHERE book_id = ? AND loc_id = 'a'").get(BOOK);
+  assert.equal(a.geo_fallback, 'Olten');
+});

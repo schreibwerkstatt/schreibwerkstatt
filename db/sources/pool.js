@@ -115,9 +115,15 @@ const _stmtFindByTitleYear = db.prepare(`
 `);
 
 /** Vorhandene Quelle zu einem Import-Eintrag (oder null). Nur eine Abkuerzung —
- *  die Wahrheit ist der UNIQUE-Index, den der Aufrufer abfangen muss. */
+ *  die Wahrheit ist der UNIQUE-Index, den der Aufrufer abfangen muss.
+ *  Ein Zitierschluessel, den die Bibliothek nicht kennt, beendet die Suche NICHT:
+ *  dasselbe Werk kann von Hand (ohne Schluessel) oder aus einem anderen Export
+ *  (anderer Schluessel) schon drinliegen — dann entscheiden Gattung + Titel + Jahr. */
 function findImportDuplicate(ownerEmail, entry) {
-  if (entry.citekey) return _stmtFindByCitekey.get(ownerEmail, entry.citekey) || null;
+  if (entry.citekey) {
+    const hit = _stmtFindByCitekey.get(ownerEmail, entry.citekey);
+    if (hit) return hit;
+  }
   if (!entry.title) return null;
   return _stmtFindByTitleYear.get(ownerEmail, entry.csl_type, entry.title, entry.year) || null;
 }

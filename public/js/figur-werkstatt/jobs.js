@@ -55,7 +55,8 @@ export const jobsMethods = {
     }
     // Ein eingeklappter Vorfahr liesse den neuen Knoten unsichtbar entstehen.
     this._revealNode(parentId);
-    const ok = this._mutateMindmap(jm => jm.add_node(parentId, _newNodeId(), v.label));
+    // Eigener Undo-Schritt mit Karten-Bezug (vorschlaege.js#_applyVorschlagStep).
+    const ok = this._applyVorschlagStep('brainstorm', idx, jm => jm.add_node(parentId, _newNodeId(), v.label));
     if (ok) {
       this._setVorschlagState('brainstorm', idx, 'applied');
     } else {

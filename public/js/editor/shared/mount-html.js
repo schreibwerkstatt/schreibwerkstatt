@@ -20,6 +20,7 @@ import { markXrefsAtomic } from '../../xrefs/xref-html.js';
 import { markDiagramsAtomic } from '../../diagram/mermaid-html.js';
 import { markTablesAtomic } from '../../table/table-html.js';
 import { markFiguresAtomic } from '../../figure/figure-html.js';
+import { markImgPlaceholdersAtomic } from '../../figure/img-placeholder-html.js';
 
 // Setzt `html` in `el` und stellt Block-Konsistenz + Caret-Slot her.
 // Liefert `{ repaired }` — true, wenn `normalizeEditorBlocks` am gelieferten
@@ -60,6 +61,8 @@ export function mountEditorHtml(el, html) {
   // Bildnachweise ebenso — ein Feld mit fester Rolle, bearbeitet im Bild-Dialog.
   // Die `<figcaption>` daneben bleibt frei tippbar: sie ist Manuskripttext.
   markFiguresAtomic(el);
+  // Bildplatzhalter ebenso — bearbeitet per Klick (notebook/toolbar/img-placeholder.js).
+  markImgPlaceholdersAtomic(el);
   return { repaired };
 }
 

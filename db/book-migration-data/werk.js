@@ -16,6 +16,7 @@
 //   books → neues Buch · pages/chapters → Import-Maps · app_users → Importer
 //   figures/locations/figure_scenes/world_facts → Maps des Analyse-Blocks · research_items →
 //   Recherche-Block · chat_sessions → Chat-Block · sources → Quellen-Abgleich
+//   · page_images → Bild-Map des Text-Imports (Beitragsbild der Blog-Daten)
 //   · eine Tabelle dieser Liste → ihre eigene Map aus diesem Lauf.
 // Fehlt die Ziel-ID (Block nicht im Bundle, Zeile verworfen): nullbare Spalte →
 // NULL, Pflichtspalte → Zeile fällt weg und wird gezählt.
@@ -39,7 +40,7 @@ const WERK_TABLES = [
   'themes', 'motifs', 'motif_relations', 'motif_figures', 'motif_draft_figures',
   'motif_beats', 'motif_chapters', 'motif_pages',
   // Abschnitts-Metadaten
-  'page_editorial_status', 'page_textsorte', 'page_headline', 'page_headline_variants',
+  'page_editorial_status', 'page_textsorte', 'page_headline', 'page_headline_variants', 'page_blog_meta',
   // Quellen am Buch (die Quellen selbst: SOURCES, Abgleich in restoreSources)
   'book_source_links',
   // Share-Links mit neuen Tokens, Kommentare, Fazits
@@ -187,6 +188,7 @@ function restoreWerk(bookId, data, ctx) {
       case 'research_items': return ctx.researchItemMap?.get(v) ?? null;
       case 'chat_sessions': return ctx.sessionMap?.get(v) ?? null;
       case 'sources': return ctx.sourceMap?.get(v) ?? null;
+      case 'page_images': return ctx.pageImageMap?.get(v) ?? null;
       default:
         if (_ENTITY[fk.table]) return ent[_ENTITY[fk.table]]?.get(v) ?? null;
         return maps.get(fk.table)?.get(v) ?? null;

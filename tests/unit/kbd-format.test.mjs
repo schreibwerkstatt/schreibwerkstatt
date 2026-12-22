@@ -96,3 +96,12 @@ test('{kbd:…}-Platzhalter: gleiche Kürzel in de und en, nur bekannte Tokens',
     }
   }
 });
+
+test('formatCombo short: knapper Tastenname aus shortcuts.keyShort.*, sonst der volle', () => {
+  const spec = parseCombo('mod+shift+semicolon');
+  assert.equal(formatCombo(spec, true, tr, { short: true }), '⇧⌘Ö');
+  assert.equal(formatCombo(spec, false, tr, { short: true }), 'Strg+Shift+Ö');
+  // Ohne `short` der volle Name; ohne Kurzform fällt `short` auf ihn zurück.
+  assert.equal(formatCombo(spec, true, tr), '⇧⌘ ' + DE['shortcuts.key.semicolon']);
+  assert.equal(formatCombo(parseCombo('mod+enter'), false, tr, { short: true }), formatCombo(parseCombo('mod+enter'), false, tr));
+});

@@ -1,7 +1,8 @@
 // Schullaufbahn in der Figuren-Karte (docs/figur-lebenslauf.md «Schullaufbahn»),
 // gespreadet in cards/figuren-card.js:
 //   * Steckbrief: Schulweg der Figur pflegen (Weg, Einschulungsjahr, Repetitionen)
-//     über PUT /figures/:book_id/schulwege/:fig_id; KI-Vorschlag mit Beleg
+//     über PUT /figures/:book_id/schulwege/:fig_id (Vorbedingung `expect_id`,
+//     book/figuren-pflege.js «Kennungswechsel»); KI-Vorschlag mit Beleg
 //     übernehmen / verwerfen; Klassenangaben aus dem Text gegen die Rechnung;
 //     Klassenstufe im Handlungsjahr des Buchs.
 //   * Lebenslauf: Klassenstufe in den Zellen, Jahr-Abfrage über die gewählten
@@ -16,6 +17,7 @@ import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { figurExpectQuery } from './figuren-pflege.js';
 import {
   resolveSchulsystem, aktivesSchulsystem, figurWeg, wegGueltig, schoolStageAt, schoolStagesForYear,
   einschulungsJahre, repetitionsKlassen, pruefeKlassenangabe, SCHUL_GRENZEN,
@@ -250,6 +252,7 @@ export const figurenSchulwegMethods = {
     };
     this.figurSchulError = '';
     this.figurSchulMessage = '';
+    this.figurIdentityNotice = '';
   },
 
   cancelFigurSchulEdit() {
@@ -269,14 +272,16 @@ export const figurenSchulwegMethods = {
     this.figurSchulBusy = true;
     this.figurSchulError = '';
     try {
-      const r = await this._figurSchulRequest(bookId, f.id, '', 'PUT', {
+      const r = await this._figurSchulRequest(bookId, f, '', 'PUT', {
         weg: d.weg || null,
         einschulung_jahr: d.einschulung_jahr ?? null,
         repetitionen: d.repetitionen || [],
       });
+      if (!isSelectedBook(bookId)) return;
       this._applyFigurSchulweg(f.id, r.schulweg);
       this.cancelFigurSchulEdit();
     } catch (e) {
+      if (this._figurChangedHandled(e, bookId) || !isSelectedBook(bookId)) return;
       this.figurSchulError = tFetchError(e);
     } finally {
       this.figurSchulBusy = false;
@@ -301,10 +306,12 @@ export const figurenSchulwegMethods = {
     this.figurSchulError = '';
     this.figurSchulMessage = '';
     try {
-      const r = await this._figurSchulRequest(bookId, f.id, suffix, method);
+      const r = await this._figurSchulRequest(bookId, f, suffix, method);
+      if (!isSelectedBook(bookId)) return null;
       this._applyFigurSchulweg(f.id, r.schulweg);
       return r;
     } catch (e) {
+      if (this._figurChangedHandled(e, bookId) || !isSelectedBook(bookId)) return null;
       this.figurSchulError = tFetchError(e);
       return null;
     } finally {
@@ -312,9 +319,10 @@ export const figurenSchulwegMethods = {
     }
   },
 
-  async _figurSchulRequest(bookId, figId, suffix, method, body = null) {
-    const data = await sendJson(`/figures/${encodeURIComponent(bookId)}/schulwege/${encodeURIComponent(figId)}${suffix}`, method, body);
-    return data;
+  // `expect_id` = Zeilen-ID der Figur (routes/figure-expect.js): hat die Analyse
+  // die fig_id inzwischen neu vergeben, antwortet der Server 409 statt zu schreiben.
+  _figurSchulRequest(bookId, f, suffix, method, body = null) {
+    return sendJson(`/figures/${encodeURIComponent(bookId)}/schulwege/${encodeURIComponent(f.id)}${suffix}${figurExpectQuery(f)}`, method, body);
   },
 
   // Neues Objekt statt Mutation: die Memos hängen an der Identität von figurSchulData.

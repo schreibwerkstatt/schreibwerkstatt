@@ -7,6 +7,8 @@
      Die Page-Editor-Toolbar (Zoom/FitWidth/Fullscreen/HR) lebt im Card-
      Topbar (editor-notebook.html), damit sie an der sticky Topbar haftet
      und permanent sichtbar bleibt — besonders im Vollbild beim Scrollen.
+     @drop: Ablegen von aussen (Bilddatei → Upload, fremdes Markup → Paste-
+     Filter), edit/input.js#_onEditDrop. Verschieben im Editor bleibt Default.
      @beforeinput: natives Undo/Redo (Bearbeiten-Menü, Kontextmenü, Strg+Z mit
      Fokus ausserhalb) auf die eigene Historie umleiten — der Browser-Stack
      liefe sonst an ihr vorbei und würde dort als neuer Schritt aufgezeichnet. -->
@@ -24,6 +26,9 @@
        @input="_markEditDirty(); _sttReanchorFromUser(); _onEditInput($event)"
        @beforeinput="if ($event.inputType === 'historyUndo' || $event.inputType === 'historyRedo') { $event.preventDefault(); $event.inputType === 'historyUndo' ? notebookUndo() : notebookRedo(); }"
        @paste="_onEditPaste($event)"
+       @dragstart="_onEditDragStart()"
+       @dragend="_onEditDragEnd()"
+       @drop="_onEditDrop($event)"
        @copy="_onEditCopy($event)"
        @cut="_onEditCut($event)"
        @contextmenu="_onEditContextMenu($event)"

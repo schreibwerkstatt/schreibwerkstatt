@@ -53,11 +53,21 @@
 }
 
 /* Listen-Rolle am Wrapper: Auswahl-Knopf füllt die Zeile, ⋯ (Aktionsmenü,
-   Hover-Reveal) steht rechts daneben. */
+   Hover-Reveal) steht rechts daneben; der Verknüpfen-Hinweis bricht darunter um. */
 .werkstatt-list-entry {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2xs);
+}
+/* „Mit Katalog-Figur verknüpfen?" — eigene Zeile unter dem Namen, eingerückt
+   auf die Textkante des Auswahl-Knopfs. Link-Optik kommt von .text-link. */
+.werkstatt-list-link-hint {
+  flex-basis: 100%;
+  padding: 0 var(--space-md) var(--space-2xs);
+  text-align: left;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
 }
 
 .werkstatt-list-item {

@@ -9,6 +9,8 @@
 // `kind` = berufe | hobbys. EIGENER ROUTER neben routes/figures.js (Muster
 // figures-schulweg.js): gehört nicht in den heissen Katalog-Fetch. Schlüssel nach
 // aussen ist die Katalog-Kennung `fig_id`; gespeichert wird an `figures.id`.
+// Vorbedingung `expect_id` (Query) wie beim Schulweg: 409 FIGURE_CHANGED, wenn die
+// fig_id seit dem Öffnen eine andere Figur bezeichnet (routes/figure-expect.js).
 // Validierung über die Rechenschicht public/js/book/figure-stationen.js (ESM-Bridge),
 // dieselbe Normalisierung wie im Browser-Formular.
 
@@ -20,6 +22,7 @@ const { findFigureForSchoolPath } = require('../db/figure-school-paths');
 const {
   STATION_KINDS, listStationen, getStation, createStation, updateStation, deleteStation, acceptStation,
 } = require('../db/figure-stationen');
+const { checkExpectedFigure } = require('./figure-expect');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -56,6 +59,7 @@ function _scope(req, res, { withId = false } = {}) {
   }
   const fig = findFigureForSchoolPath(req.bookId, req.params.fig_id, sessionEmail(req));
   if (!fig) { res.status(404).json({ error_code: 'FIGURE_NOT_FOUND' }); return null; }
+  if (!checkExpectedFigure(req, res, fig.id)) return null;
   let id = null;
   if (withId) {
     id = Number(req.params.id);

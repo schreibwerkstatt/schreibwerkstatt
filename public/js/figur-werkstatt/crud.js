@@ -90,6 +90,8 @@ export const crudMethods = {
       this.errorMessage = '';
       // Ideen-Plaketten je Werkstatt-Figur — non-fatal, ohne await.
       this.loadIdeaBacklinks?.('draft');
+      // „Mit Katalog-Figur verknüpfen?" in der Liste (import.js) — ebenso.
+      this.loadLinkHints?.();
       if (this.selectedDraftId && !this.drafts.find(d => d.id === this.selectedDraftId)) {
         this.selectedDraftId = null;
       }
@@ -149,6 +151,7 @@ export const crudMethods = {
     this.importables = [];
     this.selectedImportFigureId = '';
     this.linking = false;
+    this.linkHintCandidates = [];
     this.linkCandidates = [];
     this.linkCandidatesLoading = false;
     this.selectedLinkFigureId = '';
@@ -174,6 +177,29 @@ export const crudMethods = {
     this.activeArcDetailKey = null;
     this.arcDetailLoading = false;
     this._memos = {};
+  },
+
+  // Buchwechsel mit ungespeicherter Figur: dasselbe Auto-Save wie beim
+  // Figurwechsel (selectDraft), bevor resetDrafts den Stand abräumt. Läuft aus
+  // onBookChanged, also NACH dem Wechsel des Nav-Stores — das trägt, weil der
+  // PUT an der Draft-ID hängt (`/draft-figures/:id`), nicht am gewählten Buch,
+  // und `this.drafts` bis zum Reset noch die Zeilen des alten Buchs hält.
+  // Scheitert der Save, lässt sich der Wechsel nicht mehr aufhalten — also
+  // fragen: nochmal versuchen (Netz weg, Konflikt-Rückfrage abgelehnt) oder
+  // bewusst verwerfen. Ein stilles Verwerfen wäre Datenverlust, ein Zurück-
+  // schalten des Buchs ein zweiter Wechsel, den der User nicht ausgelöst hat.
+  async _saveBeforeBookSwitch() {
+    if (!this.selectedDraftId || !this.isDirty()) return;
+    const app = window.__app;
+    const name = (this.editName || this.selectedDraft()?.name || '').trim();
+    while (!(await this.saveDraft())) {
+      const retry = await app.appConfirm({
+        message: app.t('werkstatt.bookSwitch.saveFailed', { name }),
+        confirmLabel: app.t('werkstatt.bookSwitch.retry'),
+        cancelLabel: app.t('edit.discardEdit'),
+      });
+      if (!retry) return;
+    }
   },
 
   async selectDraft(id) {
@@ -337,6 +363,7 @@ export const crudMethods = {
       this.creating = false;
       this.newName = '';
       this.selectDraft(row.id);
+      this.loadLinkHints?.();
       this.errorMessage = '';
     } catch (e) {
       this.errorMessage = werkstattErrorText(e, 'werkstatt.error.create');
@@ -481,9 +508,14 @@ export const crudMethods = {
     this.busy = true;
     try {
       await fetchJson(`/draft-figures/${id}`, { method: 'DELETE' });
-      this._destroyMindmap();
+      const wasSelected = this.selectedDraftId === id;
+      // Nur die Mindmap der GELÖSCHTEN Figur abräumen. Eine andere Figur aus der
+      // Liste (⋯-Menü) zu löschen, darf die offene Mindmap nicht anfassen: ohne
+      // Canvas (_jmDraftId null) schriebe der nächste Save den alten Server-Stand
+      // und die ungespeicherten Änderungen wären weg.
+      if (wasSelected) this._destroyMindmap();
       this.drafts = this.drafts.filter(d => d.id !== id);
-      if (this.selectedDraftId === id) {
+      if (wasSelected) {
         this.selectedDraftId = null;
         this.editName = '';
         this.editArchetype = '';

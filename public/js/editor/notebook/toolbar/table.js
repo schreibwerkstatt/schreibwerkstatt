@@ -25,7 +25,9 @@ import {
   caretAtBlockStart, caretAtBlockEnd, historyStep,
 } from './_shared.js';
 import { htmlToElement, liveEditTarget, placeBlockNode } from './caret-panel.js';
-import { buildTableHtml, tableModel, emptyTableModel, isTableEl } from '../../../table/table-html.js';
+import {
+  buildTableHtml, tableModel, emptyTableModel, isTableEl, isBlankCell, trimTableModel,
+} from '../../../table/table-html.js';
 
 // Startgroesse einer neuen Tabelle. Drei Spalten, weil zwei nach Liste aussehen
 // und vier auf dem Handy nicht mehr lesbar sind; zwei Datenzeilen, damit die
@@ -81,6 +83,7 @@ export const tableMethods = {
   _openTableDlg() {
     const dlg = this.$refs?.tableDlg;
     if (!dlg) return;
+    this._tableDlgEl = dlg;
     this._beginDialog('table');
     if (!dlg.open) dlg.showModal();
     // Fokus in die erste Zelle: der Inhalt ist das, was man hier tippt; die
@@ -106,6 +109,19 @@ export const tableMethods = {
     this._endDialog();
   },
 
+  /** Strg/Cmd+S im Dialog: wie «Speichern»/«Einfuegen» — gleiche Bedingung wie
+   *  `:disabled` am Knopf. Ohne den Griff speicherte der globale Kuerzel des
+   *  Notebooks den Abschnitt ohne die Aenderung aus dem Dialog. */
+  tableSaveShortcut() {
+    if (!this.tableEditing && this.tableIsEmpty()) return;
+    this.applyTable();
+  },
+
+  /** Enter in der Beschriftung: weiter in die erste Zelle. */
+  tableCaptionEnter() {
+    this.tableFocusFirstCell();
+  },
+
   /** Klartext-Gruende fuer die Verlust-Warnung. */
   tableLossyLabels() {
     const app = window.__app;
@@ -117,8 +133,7 @@ export const tableMethods = {
   tableIsEmpty() {
     const m = this.tableModelState;
     if (!m) return true;
-    const cells = [...(m.header || []), ...m.rows.flat()];
-    return !cells.some(c => String(c?.text || '').trim() || (c?.rich && c?.html));
+    return [...(m.header || []), ...m.rows.flat()].every(isBlankCell);
   },
 
   // ── Uebernehmen / Entfernen ───────────────────────────────────────────────
@@ -153,7 +168,9 @@ export const tableMethods = {
       if (!edited) { this._staleTargetToast('table'); this.closeTableDialog(); return; }
     }
 
-    const node = htmlToElement(buildTableHtml(this.tableModelState));
+    // Leere Kopfzeile und leere Zeilen am Ende speichert der Dialog nicht
+    // (trimTableModel) — das Modell im Dialog bleibt dabei unangetastet.
+    const node = htmlToElement(buildTableHtml(trimTableModel(this.tableModelState)));
     if (!node) { this.closeTableDialog(); return; }
     node.setAttribute('contenteditable', 'false');
     // Block-ID mitnehmen: an ihr haengen Querverweise (`data-xref="table"`)

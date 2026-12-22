@@ -192,8 +192,11 @@ test('Registertreffer fuellt die Metadaten und setzt verified', async () => {
   const [v] = job.result.vorschlaege;
   assert.equal(v.verified, true);
   assert.equal(v.register, 'openlibrary');
-  assert.equal(v.publisher, 'Die Schmiede');
-  assert.equal(v.isbn, '9783150094440');
+  assert.equal(v.title, 'Der Prozess: Roman');
+  // Ein Suchtreffer ist ein Werk, keine Ausgabe: Verlag/ISBN gehoeren zu
+  // irgendeiner der Ausgaben und werden nicht uebernommen (lib/source-lookup.js).
+  assert.equal(v.publisher, null);
+  assert.equal(v.isbn, null);
   assert.equal(job.result.verified, 1);
 });
 
@@ -394,4 +397,69 @@ test('Kapitel-Scope durchsucht nur dieses Kapitel', async () => {
   const prompt = ctx.mockAi.log.at(-1).prompt;
   assert.ok(prompt.includes('Nur in Kapitel A'));
   assert.ok(!prompt.includes('Nur in Kapitel B'));
+});
+
+// ── Abbruch, Kappung, Dedup ──────────────────────────────────────────────────
+
+test('Abbruch waehrend des Register-Abgleichs historisiert keinen halben Lauf', async () => {
+  const BOOK_ID = 920;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9200, book_id: BOOK_ID, name: 'K' }],
+    pages: [{ id: 9201, book_id: BOOK_ID, chapter_id: 9200, name: 'S', updated_at: '' }],
+    pageBodies: { 9201: '<p>' + 'Text. '.repeat(60) + '</p>' },
+  });
+  const { listDetectRuns } = require('../../db/sources');
+  onDetect({ werke: [
+    { typ: 'buch', titel: 'Das Kapital', autoren: ['Karl Marx'], jahr: '1867', container: '', erwaehnung: 'x' },
+    { typ: 'buch', titel: 'Der Prozess', autoren: ['Franz Kafka'], jahr: '1925', container: '', erwaehnung: 'y' },
+  ] });
+  const jobId = ctx.shared.createJob('source-detect', BOOK_ID, USER, 'job.label.sourceDetect', null, BOOK_ID);
+  let seenSignal = null;
+  globalThis.fetch = async (_url, init) => {
+    seenSignal = init?.signal || null;
+    ctx.shared.cancelJob(jobId, USER);   // User bricht mitten im ersten Lookup ab
+    throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+  };
+  ctx.shared.enqueueJob(jobId, () => ctx.sourceDetect.runSourceDetectJob(jobId, BOOK_ID, USER, {}));
+  const job = await waitForJob(ctx.shared, jobId, { timeoutMs: 15000 });
+  assert.equal(job.status, 'cancelled');
+  assert.ok(seenSignal, 'Job-Signal erreicht den Register-Request');
+  assert.equal(listDetectRuns(BOOK_ID, USER).length, 0, 'kein abgeschnittener Lauf in der Historie');
+});
+
+test('abgeschnittene Antwort im Single-Pass faellt auf Kapitel-Chunks zurueck', async () => {
+  const BOOK_ID = 921;
+  ctx.dbSeed.setBook({
+    chapters: [
+      { id: 9210, book_id: BOOK_ID, name: 'Kap 1', position: 1 },
+      { id: 9211, book_id: BOOK_ID, name: 'Kap 2', position: 2 },
+    ],
+    pages: [
+      { id: 9212, book_id: BOOK_ID, chapter_id: 9210, name: 'S1', position: 1, updated_at: '' },
+      { id: 9213, book_id: BOOK_ID, chapter_id: 9211, name: 'S2', position: 2, updated_at: '' },
+    ],
+    pageBodies: { 9212: '<p>' + 'Erster Teil. '.repeat(30) + '</p>', 9213: '<p>' + 'Zweiter Teil. '.repeat(30) + '</p>' },
+  });
+  let calls = 0;
+  onDetect((entry) => {
+    calls++;
+    // Der Buch-Prompt traegt beide Kapitel → abgeschnitten; je Kapitel passt es.
+    if (entry.prompt.includes('Erster Teil') && entry.prompt.includes('Zweiter Teil')) {
+      return { __raw: { text: '{"werke":[{"typ":"buch","titel":"Das Ka', truncated: true } };
+    }
+    return entry.prompt.includes('Erster Teil')
+      ? { werke: [{ typ: 'buch', titel: 'Das Kapital', autoren: ['Karl Marx'], jahr: '1867', container: '', erwaehnung: 'a' }] }
+      : { werke: [{ typ: 'buch', titel: 'Der Prozess', autoren: ['Franz Kafka'], jahr: '1925', container: '', erwaehnung: 'b' }] };
+  });
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(calls, 3, 'ein abgeschnittener Buch-Call + zwei Kapitel-Calls');
+  assert.deepEqual(job.result.vorschlaege.map(v => v.title).sort(), ['Das Kapital', 'Der Prozess']);
+});
+
+test('Dedup-Schluessel trennt Buch- und Kapitel-Lauf', () => {
+  const { sourceDetectDedupId } = ctx.sourceDetect;
+  assert.notEqual(sourceDetectDedupId(5, null), sourceDetectDedupId(5, 7));
+  assert.notEqual(sourceDetectDedupId(5, 7), sourceDetectDedupId(5, 8));
+  assert.equal(sourceDetectDedupId(5, null), sourceDetectDedupId(5, undefined));
 });

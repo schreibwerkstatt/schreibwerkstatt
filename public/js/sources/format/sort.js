@@ -10,6 +10,15 @@ export function sortKeyOf(src) {
   return familyOf(a[0]) || familyOf(e[0]) || String(src.title || '').trim();
 }
 
+// Familiennamen der Urheber (sonst Herausgeber) in Reihenfolge, klein
+// geschrieben. Leer bei einem title-first-Eintrag.
+function _personKeys(src) {
+  const a = Array.isArray(src.authors) ? src.authors : [];
+  const e = Array.isArray(src.editors) ? src.editors : [];
+  const list = (a.some(familyOf) ? a : e).map(familyOf).filter(Boolean);
+  return list.map(f => f.trim().toLowerCase());
+}
+
 // Erste vierstellige Jahreszahl im Feld. `year` ist TEXT ("1915", "2019/2021",
 // "o. J.") — ohne Zahl sortiert der Eintrag VOR den datierten, wie es APA und
 // Chicago fuer undatierte Werke desselben Urhebers vorsehen.
@@ -56,6 +65,11 @@ export function assignNumbers(citations) {
  *  gibt es nichts zu disambiguieren, was ein Buchstabe loesen wuerde („o. J.a"
  *  waere eine eigene Konvention und ist bewusst nicht drin).
  *
+ *  GLEICHE URHEBER heisst die GANZE Liste (alle Familiennamen, in Reihenfolge)
+ *  — nicht nur der erste Name: „Müller & Schmidt (2020)" und „Müller & Weber
+ *  (2020)" sind im Verzeichnis schon verschieden (APA 7, Chicago). Ohne
+ *  Urheber zaehlt der Titel (title-first-Eintrag).
+ *
  *  Gruppen aus genau einem Werk bleiben leer — ein einzelnes „Müller 2020a" ohne
  *  ein „2020b" daneben waere eine Falschmeldung an den Leser.
  *
@@ -71,7 +85,9 @@ export function assignYearSuffixes(sources, { lang = 'de' } = {}) {
     if (!s || s.id == null) continue;
     const y = _yearNum(s);
     if (y < 0) continue;
-    const key = `${sortKeyOf(s).trim().toLowerCase()}|${y}`;
+    const persons = _personKeys(s);
+    const who = persons.length ? persons.join('\u0001') : sortKeyOf(s).trim().toLowerCase();
+    const key = `${who}|${y}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }
@@ -100,7 +116,9 @@ function _letter(i) {
  *
  *  apa7/chicago-ad: alphabetisch nach Sortierschluessel (Collator der
  *  Buchsprache — im Deutschen sortiert 'ä' damit unter 'a', wie es das
- *  Verzeichnis verlangt), dann Jahr, dann Titel.
+ *  Verzeichnis verlangt). Bei gleichem Erstautor (APA 7): Einzelwerk vor
+ *  Mehrautorenwerk, Mehrautorenwerke nach dem zweiten, dritten … Namen
+ *  (kuerzere Liste zuerst), erst dann Jahr, dann Titel.
  *
  *  numeric: nach vergebener Nummer. Eintraege ohne Nummer (unzitiert, nur bei
  *  bibliography_scope='all' im Verzeichnis) haengen alphabetisch hinten an. */
@@ -120,6 +138,14 @@ export function sortEntries(sources, { style = 'apa7', lang = 'de', numbers = nu
   return list.sort((a, b) => {
     const k = collator.compare(sortKeyOf(a), sortKeyOf(b));
     if (k !== 0) return k;
+    const pa = _personKeys(a);
+    const pb = _personKeys(b);
+    for (let i = 1; i < Math.max(pa.length, pb.length); i++) {
+      if (i >= pa.length) return -1;
+      if (i >= pb.length) return 1;
+      const c = collator.compare(pa[i], pb[i]);
+      if (c !== 0) return c;
+    }
     const y = _yearNum(a) - _yearNum(b);
     if (y !== 0) return y;
     return collator.compare(String(a.title || ''), String(b.title || ''));

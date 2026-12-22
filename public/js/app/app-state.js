@@ -201,6 +201,7 @@ const notebookState = () => ({
   // 'network'|'server'|'auth'|'locked'|'forbidden'|'notFound'|'rejected'),
   // null nach Erfolg. Steuert Auto-Retry und Wortlaut der Statuszeile.
   saveFailKind: null,
+  imageUploads: 0, // laufende Bild-Uploads (toolbar/image.js) → Spinner am Bild-Knopf
   pageEditorFullscreen: false,
   pageEditorZoom: 1,
   pageEditorFitWidth: false,

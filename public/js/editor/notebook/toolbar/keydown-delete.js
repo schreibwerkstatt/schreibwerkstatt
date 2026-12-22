@@ -129,7 +129,8 @@ export const keydownDeleteMethods = {
   // vor generisch. Keydown und beforeinput rufen dieselbe Kette.
   _kbNotebookDelete(e, app) {
     return this._kbRangeDelete(e, app) || this._kbDeleteBlock(e, app) || this._kbMsgThread(e, app)
-      || this._kbTodoDelete(e, app) || this._kbFigureCaption(e, app) || this._kbBlockBoundary(e, app);
+      || this._kbTodoDelete(e, app) || this._kbFigureCaption(e, app) || this._kbListBackspace(e, app)
+      || this._kbBlockBoundary(e, app);
   },
 
   // Auswahl über eine Blockgrenze hinweg (Absatz ↔ Zitat, Absatz ↔ Verlaufs-

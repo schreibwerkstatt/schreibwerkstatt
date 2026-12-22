@@ -389,3 +389,68 @@ test('Klick auf einen Beleg/Verweis IN einer Tabelle oeffnet nur den Tabellen-Di
     await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
   }
 });
+
+test('Strg/Cmd+S im Dialog uebernimmt die Tabelle, statt den Abschnitt ohne sie zu speichern', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 0);
+  const before = await page.locator(`${EDIT_SEL} table`).count();
+  await openTableDialog(page);
+  await page.locator(`${DLG_SEL} [data-cell="0:0"]`).fill('per Kuerzel');
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
+  await expect(page.locator(`${EDIT_SEL} table`)).toHaveCount(before + 1);
+  await expect(page.locator(`${EDIT_SEL} table`).last()).toContainText('per Kuerzel');
+});
+
+test('Strg/Cmd+S in einem leeren neuen Dialog tut nichts (wie der gesperrte Knopf)', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 0);
+  await openTableDialog(page);
+  await page.locator(`${DLG_SEL} [data-cell="0:0"]`).focus();
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForTimeout(150);
+  await expect(page.locator(`${DLG_SEL}[open]`)).toHaveCount(1);
+});
+
+test('Speichern laesst eine leere Kopfzeile und leere Zeilen am Ende weg', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 2);
+  await openTableDialog(page);
+  await page.locator(`${DLG_SEL} [data-cell="0:0"]`).fill('nur Daten');
+  await page.locator(`${DLG_SEL} .editor-dialog__actions button.primary`).click();
+  await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
+  const t = page.locator(`${EDIT_SEL} table`).last();
+  await expect(t.locator('thead')).toHaveCount(0);
+  await expect(t.locator('tbody tr')).toHaveCount(1);
+});
+
+test('Enter in der Beschriftung springt in die erste Zelle', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 0);
+  await openTableDialog(page);
+  await page.locator(`${DLG_SEL} .table-caption-input`).fill('Titel');
+  await page.locator(`${DLG_SEL} .table-caption-input`).press('Enter');
+  await expect(page.locator(`${DLG_SEL} [data-cell="-1:0"]`)).toBeFocused();
+});
+
+test('Aktionsmenue: nach dem Einfuegen steht der Fokus in der neuen Zeile', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 0);
+  await openTableDialog(page);
+  await page.locator(`${DLG_SEL} tbody tr:not(.table-grid-headrow)`).nth(0).locator('.table-grid-menu-btn').click();
+  const menu = page.locator('.context-menu[role="menu"]:visible');
+  await menu.locator('.context-menu-item').nth(1).click(); // darunter einfuegen
+  await expect(page.locator(`${DLG_SEL} [data-cell="1:0"]`)).toBeFocused();
+});
+
+test('Klick auf einen Link IN einer Tabelle oeffnet den Dialog und verlaesst die Seite nicht', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 3);
+  await page.route('https://example.invalid/**', r => r.fulfill({ status: 200, body: 'weg' }));
+  await injectTable(page, '<table><tbody><tr><td><a href="https://example.invalid/ziel">Link</a></td></tr></tbody></table>');
+  const url = page.url();
+  await page.locator(`${EDIT_SEL} table a`).last().click();
+  await page.waitForSelector(`${DLG_SEL}[open]`, { timeout: 5000 });
+  await page.waitForTimeout(200);
+  expect(page.url()).toBe(url);
+});

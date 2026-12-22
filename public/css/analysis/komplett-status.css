@@ -16,19 +16,14 @@
   color: var(--color-muted);
   margin-bottom: var(--space-sm);
 }
+/* Lage, Rahmen und Mobile-Fenster: header-actions.css (Kopf-Popovers, ein Ort). */
 .komplett-status-panel {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 6px);
-  background: var(--color-surface);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-md) var(--space-lg);
   /* Feste Breite: Status-Text und Token-Zähler ändern sich im Sekundentakt —
-     eine inhaltsabhängige Breite liesse das Panel bei jedem Poll springen. */
-  width: 340px;
-  z-index: var(--z-header);
-  box-shadow: var(--shadow-md);
+     eine inhaltsabhängige Breite liesse das Panel bei jedem Poll springen.
+     17rem trägt die Token-Zeile (~25ch) und die längste Phase; der Status-Text
+     kürzt mit Ellipse. */
+  width: 17rem;
+  padding: var(--space-md);
   animation: cardFadeIn var(--transition-base) both;
 }
 .komplett-progress-label {
@@ -40,13 +35,19 @@
   color: var(--color-muted);
   margin-bottom: var(--space-10);
 }
-/* Eine Zeile: ein umbrechender Status änderte die Panel-Höhe bei jedem Poll. */
+/* Genau zwei Zeilen Höhe, ob der Status eine oder zwei braucht: ein frei
+   umbrechender Status änderte die Panel-Höhe bei jedem Poll. Zwei statt einer,
+   weil neben «Abbrechen» in 17rem nur ~26 Zeichen passen, die Status-Texte
+   aber im Median 32 lang sind; was über zwei Zeilen geht, kürzt die Ellipse. */
 .komplett-status-progress .card-status {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  height: 2lh;
+  white-space: normal;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .komplett-tokens {
   font-size: var(--font-size-xs);
@@ -189,20 +190,6 @@
 .komplett-status-action-btn:disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
-}
-
-@media (max-width: 600px) {
-  .komplett-status-panel {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    top: auto;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    width: auto;
-    max-height: 80vh;
-    overflow-y: auto;
-  }
 }
 
 }

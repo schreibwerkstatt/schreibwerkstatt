@@ -1,6 +1,7 @@
 const { db } = require('../connection');
 const { figIdMaps, _cleanRefName } = require('./refs');
 const { computeFigureYears } = require('../../lib/figure-years');
+const { chapterIdByName } = require('../write-helpers');
 require('../migrations');
 
 /** Figuren eines Kapitels laden — gleiche Quelle wie die Figurenliste
@@ -109,7 +110,7 @@ function rebuildFigureAppearances(bookId, userEmail, figuren, idMaps) {
         // Die KI liefert das Feld als [{ name, haeufigkeit }] oder als blosse
         // Namensliste — dieselben zwei Formen, die der Match-Kandidat akzeptiert.
         const name = typeof app === 'string' ? app : app?.name;
-        const chapId = idMaps?.chNameToId?.[_cleanRefName(name)] ?? null;
+        const chapId = chapterIdByName(idMaps?.chNameToId, _cleanRefName(name));
         const h = (app && typeof app === 'object' && app.haeufigkeit) || 1;
         if (chapId != null) paare += insApp.run(fid, chapId, h).changes;
       }
@@ -371,6 +372,10 @@ function listFigurenWithDetails(bookId, userEmail) {
     const fy = yearMap?.get(f.id) || null;
     return {
       id: f.fig_id,
+      // Zeilen-ID (figures.id): bleibt über Komplettanalysen stabil, während die
+      // fig_id neu vergeben wird. Die Karte merkt sie sich beim Öffnen eines
+      // Formulars und schickt sie als Vorbedingung `expect_id` mit.
+      row_id: f.id,
       stale: !!f.stale,
       manually_edited: !!f.manually_edited,
       name: f.name,

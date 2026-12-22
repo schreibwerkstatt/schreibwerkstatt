@@ -31,6 +31,7 @@ const {
 } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { db } = require('../../db/connection');
+const { activeFigureSql } = require('../../db/figures/active');
 const { getBookSettings } = require('../../db/book-settings');
 const { replaceFigureAges, getFigureAgeScan } = require('../../db/figure-ages');
 const { computeFigureYears, bookYearSpan } = require('../../lib/figure-years');
@@ -181,10 +182,10 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     updateJob(jobId, { statusText: 'job.phase.figurAlterCollect', progress: 4 });
 
     const figuren = db.prepare(`
-      SELECT id, fig_id, name, kurzname, weitere_namen, ist_erzaehler, typ, geburtstag
-      FROM figures
-      WHERE book_id = ? AND user_email IS ? AND stale = 0
-      ORDER BY sort_order, id
+      SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.ist_erzaehler, f.typ, f.geburtstag
+      FROM figures f
+      WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}
+      ORDER BY f.sort_order, f.id
     `).all(bookId, userEmail || null);
     if (!figuren.length) throw i18nError('job.error.figurAlterNoFiguren');
 

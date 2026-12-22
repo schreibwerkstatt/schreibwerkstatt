@@ -1,8 +1,9 @@
 'use strict';
 // Vorschlag «neue Idee» (idee_create) der agentischen Chats mit Werkzeug
 // propose_idee — eine Quelle für Ideen-Chat (ohne idee_id), Plot-Chat (Prüfpunkte
-// und offene Entscheidungen, die das Board nicht trägt) und Buch-Chat (Widerspruch,
-// Fehler, offener Punkt; Anker über dbIdeeAnchors). Validiert den
+// und offene Entscheidungen, die das Board nicht trägt), Buch-Chat (Widerspruch,
+// Fehler, offener Punkt; Anker über dbIdeeAnchors) und Recherche-Chat (Suchweg
+// Anthropic, sammelt in ctx.ideenProposals, research-chat-tools.js). Validiert den
 // Anker gegen das Buch und sammelt EINEN Vorschlag in ctx.proposals; geschrieben
 // wird nichts — der User erfasst ihn über POST /ideen.
 //

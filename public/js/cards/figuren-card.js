@@ -150,14 +150,25 @@ export function registerFigurenCard() {
     figurenLebenslaufIds: [],
     figurenLebenslaufFilters: { suche: '', typ: '' },
     // Katalog-Pflege (book/figuren-pflege.js): Steckbrief-Formular einer Figur
-    // (`figurEditId` = fig_id der Figur in Bearbeitung); «zusammenführen mit…»
+    // (`figurEditId` = fig_id der Figur in Bearbeitung, `figurEditRowId` ihre
+    // Zeilen-ID beim Öffnen = Vorbedingung `expect_id`, `figurEditOrig` der Stand
+    // beim Öffnen = Vergleichsbasis des Speicherns); «zusammenführen mit…»
     // einer ausgemusterten Figur über den geteilten Zeilen-Picker (mergePick).
     figurEditId: null,
+    figurEditRowId: null,
+    figurEditOrig: {},
     figurEditDraft: {},
     figurEditBusy: false,
     figurEditError: '',
     ...entityMergePickerState(),
     figurPflegeMessage: '',
+    // Hinweis, wenn ein Formular schliessen musste, weil die Komplettanalyse die
+    // fig_id der Figur neu vergeben hat (book/figuren-pflege.js «Kennungswechsel»).
+    figurIdentityNotice: '',
+    // Zuordnung fig_id → row_id des zuletzt gesehenen Katalogs und ihr Buch;
+    // null = noch kein Katalog gesehen (_figurIdentitaetAbgleich).
+    _figurRowIds: null,
+    _figurRowIdsBookId: null,
     // Nach dem Umbenennen: [{ old, new }] für «Auch im Text ersetzen».
     figurRenameOffers: [],
     // Sammel-Löschen der verwaisten Figuren läuft (sperrt den Knopf).
@@ -226,12 +237,16 @@ export function registerFigurenCard() {
         showFlag: 'showFiguresCard',
         load: async (root) => {
           this._memos = {};
-          if (this.figurenGraphModus === 'alter') this.ensureFigurenAlter();
           this.loadPlotBacklinks('figure');
           this.loadFigurenSchulwege();
           this.loadFigurenStationen();
+          // Beziehungsprüfung: ändert der Reload den Katalog, lädt der Katalog-
+          // Watcher sie; bleibt er gleich (schon geladen), feuert der nicht.
+          const vorher = Alpine.store('catalog').figuren;
           await root.loadFiguren(Alpine.store('nav').selectedBookId);
-          this.loadFigurenRelCheck();
+          if (Alpine.store('catalog').figuren === vorher) this.loadFigurenRelCheck();
+          // Reiter-Daten nach dem Katalog: die Lebenslauf-Vorauswahl liest ihn.
+          this._ensureFigurenTabDaten();
           await this.$nextTick();
           this.renderFigurGraph();
         },
@@ -266,10 +281,7 @@ export function registerFigurenCard() {
           if (String(Alpine.store('nav').selectedBookId) !== String(bookId)) return;
           // Buchwechsel ohne resetView (Hash-Navigation, Browser-Zurück): die Karte
           // bleibt offen, der Reiter auch — dessen Daten fürs neue Buch nachladen.
-          if (ctx.figurenGraphModus === 'alter') ctx.ensureFigurenAlter();
-          else if (ctx.figurenGraphModus === 'lebenslauf') {
-            ctx.ensureFigurenAlter().then(() => ctx.figurenLebenslaufEnsureAuswahl());
-          }
+          ctx._ensureFigurenTabDaten();
           await ctx.$nextTick();
           ctx.renderFigurGraph();
         },
@@ -318,15 +330,11 @@ export function registerFigurenCard() {
       }, (idx) => this.listWindowReveal(idx));
       this.$watch('figurenGraphModus', (mode) => {
         Alpine.store('catalogUi').figurenTab = mode;
-        if (mode === 'alter') this.ensureFigurenAlter();
-        if (mode === 'lebenslauf') {
-          // Derselbe Index wie der Alter-Reiter, aus demselben einen GET: er
-          // kennt auch ein NUR im Text gefundenes Geburtsjahr und macht damit
-          // Figuren einsortierbar, die der Katalog allein nicht platzieren kann.
-          // Non-fatal — ohne Lauf traegt der Katalog die Matrix allein.
-          this.ensureFigurenAlter().then(() => this.figurenLebenslaufEnsureAuswahl());
-        }
+        this._ensureFigurenTabDaten();
       });
+
+      // Stichtag geleert (× oder leeres Jahresfeld): Filter «am Stichtag» fällt mit.
+      this.$watch(() => this.figurenAlterStichtagAktiv(), () => this._figurenAlterNurOhneStichtag());
 
       // Sprachwechsel → Graph-Labels neu rendern (uiLocale Teil des Hash).
       this.$watch(() => Alpine.store('shell').uiLocale, () => {
@@ -348,10 +356,17 @@ export function registerFigurenCard() {
       // das Partial den ganzen Graph-Block ohnehin aus (figuren.length > 0).
       // Dieselbe Änderung kann Beziehungen betreffen (Katalog-PUT, Analyse-Lauf,
       // Merge) — die Beziehungsprüfung rechnet ohne KI und lädt darum mit.
+      // Kennungswechsel (Komplettanalyse vergibt fig_ids neu): auch bei verborgener
+      // Karte — sie bleibt warm, ein offenes Formular mit ihr.
       this.$watch(() => Alpine.store('catalog').figuren, (figuren) => {
+        this._figurIdentitaetAbgleich(figuren);
         if (!window.__app.showFiguresCard) return;
-        this.loadFigurenRelCheck();
-        if (figuren?.length) this.renderFigurGraph();
+        if (figuren?.length) {
+          this.loadFigurenRelCheck();
+          this.renderFigurGraph();
+        } else {
+          this._resetFigurenRelCheck();
+        }
       });
 
       // Kapitel umsortiert/umbenannt (tree/build.js setzt beide Maps neu) → Achse
@@ -463,6 +478,22 @@ export function registerFigurenCard() {
     // Reiter-Module (alter/lebenslauf/presence) nutzen ihn.
     _t(key, params) {
       return window.__app?.t?.(key, params) ?? '';
+    },
+
+    // Daten des aktiven Reiters nachladen (Öffnen, Buchwechsel, Reiterwechsel).
+    // «Alter» und «Lebenslauf» brauchen den Alters-Index — er gehoert nicht in den
+    // heissen Katalog-Fetch. Der Lebenslauf liest denselben Index aus demselben
+    // einen GET: er kennt auch ein NUR im Text gefundenes Geburtsjahr und macht
+    // damit Figuren einsortierbar, die der Katalog allein nicht platzieren kann.
+    // Non-fatal — ohne Lauf traegt der Katalog die Matrix allein. Danach die
+    // Vorauswahl der Spalten.
+    async _ensureFigurenTabDaten() {
+      const mode = this.figurenGraphModus;
+      if (mode === 'alter') return this.ensureFigurenAlter();
+      if (mode === 'lebenslauf') {
+        await this.ensureFigurenAlter();
+        this.figurenLebenslaufEnsureAuswahl();
+      }
     },
 
     // Buchwechsel/View-Reset: geladener Index gehoert zum alten Buch, ein

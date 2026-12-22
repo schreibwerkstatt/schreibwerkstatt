@@ -48,6 +48,9 @@ export function registerFigurWerkstattCard() {
     // Als Picker-Popover am Menue-Knopf (werkstatt-link-picker.html).
     ...pickerPopoverState(),
     linking: false,
+    // Freie Katalog-Figuren fürs „Mit Katalog-Figur verknüpfen?" in der Liste
+    // (import.js#loadLinkHints) — nur gelesen, verknüpft wird von Hand im Picker.
+    linkHintCandidates: [],
     linkCandidates: [],
     linkCandidatesLoading: false,
     selectedLinkFigureId: '',
@@ -83,12 +86,14 @@ export function registerFigurWerkstattCard() {
     _mindmapSavedGen: 0,
     // Laufender PUT (crud.js#saveDraft): ein Save zur Zeit.
     _savePromise: null,
-    // Rückgängig/Wiederholen der Mindmap (history.js): Snapshot-Stapel,
-    // zuletzt gemerkter Stand, Sperre während eines Restores.
+    // Rückgängig/Wiederholen der Mindmap (history.js): Schritt-Stapel
+    // ({ snap, tag }), zuletzt gemerkter Stand, Sperre während eines Restores,
+    // Karten-Schlüssel des gerade übernommenen Vorschlags (vorschlaege.js).
     _mmUndo: [],
     _mmRedo: [],
     _mmLast: null,
     _mmRestoring: false,
+    _mmStepTag: null,
     // Mount-Retry bis das Canvas sichtbar ist + Auto-Center-Sperre bei
     // programmatischer Auswahl (mindmap.js).
     _mountTries: 0,
@@ -170,6 +175,8 @@ export function registerFigurWerkstattCard() {
         // desselben Resets driften. onBookChanged uebernimmt darum auch das
         // Nachladen, das der Default-Pfad sonst anhaengt.
         onBookChanged: async () => {
+          // Ungespeicherte Figur des alten Buchs zuerst sichern (crud.js).
+          await this._saveBeforeBookSwitch();
           this.resetDrafts();
           if (!window.__app?.showFigurWerkstattCard) return;
           if (!window.Alpine?.store('nav').selectedBookId) return;

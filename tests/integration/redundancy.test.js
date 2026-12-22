@@ -222,31 +222,99 @@ test('Paar mit Seite aus fremdem Buch → 400; Viewer → 403', async () => {
   assert.equal(viewer.status, 403);
 });
 
-test('Nacht-Lauf: unverändert → kein Lauf; Änderung → Lauf mit der Schwelle des letzten; ohne Lauf → Erstlauf für den Besitzer', async () => {
+const waitNightly = async () => {
+  const id = ctx.shared.findActiveJobId('redundancy', BOOK, ME);
+  assert.ok(id, 'Nacht-Lauf eingereiht');
+  const done = await waitForJob(ctx.shared, id, { timeoutMs: 10000 });
+  assert.equal(done.status, 'done', done.error || '');
+  assert.equal(done.result._scan, undefined, 'Pool geht nicht an den Poller');
+  return require('../../db/redundancy').getLastRun(BOOK, ME);
+};
+// Index-Inhalt eines Abschnitts ändern, wie es der Nacht-Reindex täte.
+function reindexPage(pageId, vector, text, stamp) {
+  const sc = require('../../db/semantic-chunks');
+  sc.replaceEntity('page', pageId, BOOK, MODEL, DIM, [{ chunk_ix: 0, content_hash: text, vector, text }]);
+  sc.markIndexed(BOOK, MODEL);
+  db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = ?').run(stamp, pageId);
+}
+
+test('Nacht-Lauf: Schwelle «locker»; unverändert → kein Lauf; geänderter Abschnitt → inkrementell wie voll; ohne Lauf → Erstlauf', async () => {
   await runScan({ skipAdjacent: true });
+  assert.equal((await job.scanAllBooks()).enqueued, 1, 'Lauf mit anderer Schwelle gilt als veraltet');
+  const refloored = await waitNightly();
+  assert.equal(refloored.threshold, 0.76, 'Schwelle des Bands «locker»');
+  assert.equal(refloored.mode, 'full', 'andere Schwelle → voll');
+  assert.equal(refloored.skipAdjacent, true, 'Nachbar-Schalter des letzten Laufs bleibt');
+
   const first = await job.scanAllBooks();
   assert.equal(first.enqueued, 0, 'nichts geändert seit dem letzten Lauf');
   assert.ok(first.unchanged >= 1);
   assert.ok(first.skipped >= 1, 'anderes Buch ohne vollständigen Index');
 
-  const waitNightly = async () => {
-    const id = ctx.shared.findActiveJobId('redundancy', BOOK, ME);
-    assert.ok(id, 'Nacht-Lauf eingereiht');
-    const done = await waitForJob(ctx.shared, id, { timeoutMs: 10000 });
-    assert.equal(done.status, 'done', done.error || '');
-    return require('../../db/redundancy').getLastRun(BOOK, ME);
-  };
-
-  db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = ?').run('2026-06-01T00:00:00.000Z', P.p3);
-  assert.equal((await job.scanAllBooks()).enqueued, 1);
-  const rerun = await waitNightly();
-  assert.equal(rerun.threshold, 0.9, 'Schwelle des letzten Laufs bleibt');
-  assert.equal(rerun.skipAdjacent, true);
+  try {
+    reindexPage(P.p3, SAME, TEXT + ' Jetzt gleich wie die anderen.', '2026-06-01T00:00:00.000Z');
+    assert.equal((await job.scanAllBooks()).enqueued, 1);
+    const inc = await waitNightly();
+    assert.equal(inc.mode, 'incremental');
+    assert.ok(keys(inc).includes(`${P.p1}:${P.p3}`), 'neues Paar mit dem geänderten Abschnitt');
+    const full = await runScan({ threshold: 0.76, skipAdjacent: true });
+    assert.equal(full.mode, 'full');
+    assert.deepEqual(keys(inc), keys(full), 'inkrementell == voll');
+    assert.deepEqual(inc.pairs.map(p => p.score), full.pairs.map(p => p.score));
+  } finally {
+    reindexPage(P.p3, ORTHO, TEXT, '2026-06-02T00:00:00.000Z');
+  }
 
   db.prepare('DELETE FROM redundancy_runs WHERE book_id = ?').run(BOOK);
   assert.equal((await job.scanAllBooks()).enqueued, 1);
   const initial = await waitNightly();
-  assert.equal(initial.threshold, 0.82, 'Erstlauf mit der mittleren Schwelle');
+  assert.equal(initial.threshold, 0.76, 'Erstlauf mit dem Band «locker»');
+  assert.equal(initial.mode, 'full');
+});
+
+test('Nacht-Lauf: zurückgenommenes Ignorieren → voll (das Paar steht nicht im Pool)', async () => {
+  const redundancyDb = require('../../db/redundancy');
+  const scan = await runScan({ threshold: 0.76, skipAdjacent: true });
+  const pair = scan.pairs[0];
+  assert.ok(redundancyDb.addDismissal(BOOK, ME, 'page', pair.a_id, pair.b_id));
+  const withDismissal = await runScan({ threshold: 0.76, skipAdjacent: true });
+  assert.ok(!keys(withDismissal).includes(`${pair.a_id}:${pair.b_id}`));
+  redundancyDb.clearDismissals(BOOK, ME);
+  db.prepare('UPDATE pages SET updated_at = ? WHERE page_id = ?').run('2026-06-03T00:00:00.000Z', P.p2);
+  assert.equal((await job.scanAllBooks()).enqueued, 1);
+  const rerun = await waitNightly();
+  assert.equal(rerun.mode, 'full');
+  assert.ok(keys(rerun).includes(`${pair.a_id}:${pair.b_id}`), 'Paar ist wieder da');
+});
+
+test('GET blendet seither ignorierte Paare und verschwundene Figuren aus; _scan bleibt in der DB', async () => {
+  const redundancyDb = require('../../db/redundancy');
+  const scan = await runScan({ skipAdjacent: true });
+  assert.equal(scan._scan, undefined, 'Pool geht nicht an den Poller');
+  const stored = redundancyDb.getLastRun(BOOK, ME);
+  assert.ok(stored._scan?.pool?.length, 'Pool für den nächsten inkrementellen Lauf gespeichert');
+  const pair = scan.pairs[0];
+  const dis = await srv.api('POST', `/redundancy/${BOOK}/dismissals`, { kind: 'page', a_id: pair.a_id, b_id: pair.b_id });
+  assert.equal(dis.status, 200);
+  try {
+    const got = await srv.api('GET', `/redundancy/${BOOK}`);
+    assert.equal(got.json.result._scan, undefined);
+    assert.ok(!keys(got.json.result).includes(`${pair.a_id}:${pair.b_id}`), 'ignoriertes Paar bleibt nach dem Neuladen weg');
+    assert.equal(got.json.result.totalFound, scan.totalFound - 1);
+
+    redundancyDb.saveRun(BOOK, ME, 0.9, {
+      ...stored,
+      figures: {
+        pairs: [{ a_id: 999998, b_id: 999999, score: 0.9, dupeKind: 'alias', a_name: 'Weg', b_name: 'Auch weg' }],
+        hiddenPairs: [], totalFound: 1, figuresCompared: 2,
+      },
+    });
+    const got2 = await srv.api('GET', `/redundancy/${BOOK}`);
+    assert.deepEqual(got2.json.result.figures.pairs, [], 'Figur zusammengeführt oder neu angelegt → Paar weg');
+    assert.equal(got2.json.result.figures.totalFound, 0);
+  } finally {
+    redundancyDb.clearDismissals(BOOK, ME);
+  }
 });
 
 test('Nacht-Lauf: entzogener Zugriff → kein Lauf für diesen User', async () => {

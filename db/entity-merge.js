@@ -63,7 +63,19 @@ const { suppressRelation } = require('./figures/relation-edits');
 const FIG_FILL = ['kurzname', 'typ', 'geburtstag', 'geschlecht', 'beruf', 'beschreibung',
   'sozialschicht', 'praesenz', 'rolle', 'motivation', 'konflikt', 'entwicklung',
   'erste_erwaehnung', 'erste_erwaehnung_page_id', 'schluesselzitate', 'wohnadresse',
-  'aeusseres', 'stimme', 'hintergrund', 'arc'];
+  'aeusseres', 'stimme', 'hintergrund', 'arc', 'origin_figure_id'];
+// Merge-Regel je figures-Spalte — vollständig, gegated durch
+// tests/unit/entity-merge.test.js («jede figures-Spalte hat genau eine Merge-Regel»):
+//   fill    — aus der Quelle nachgefüllt, wenn beim Ziel leer (FIG_FILL)
+//   union   — beide Werte vereinigt (weitere_namen: Rufnamen; ist_erzaehler und
+//             manually_edited: gesetzt, wenn eine Seite es trägt)
+//   target  — Identität/Laufstand des Ziels, bleibt (Name, fig_id, ki_*, stale …)
+const FIG_MERGE_RULES = {
+  fill: FIG_FILL,
+  union: ['weitere_namen', 'ist_erzaehler', 'manually_edited'],
+  target: ['id', 'book_id', 'fig_id', 'name', 'user_email', 'sort_order', 'updated_at', 'stale',
+    'ki_name', 'ki_geschlecht', 'ki_geburtstag', 'meta'],
+};
 // `figures.meta` fehlt hier bewusst: die Spalte wird nirgends gelesen oder
 // geschrieben (Altlast) — ein unbekannter Blob soll nicht mitwandern.
 const LOC_FILL = ['typ', 'beschreibung', 'erste_erwaehnung', 'erste_erwaehnung_page_id',
@@ -121,6 +133,29 @@ function _fillEmpty(table, fields, source, target, extra = {}) {
   db.prepare(`UPDATE ${table} SET ${sets.join(', ')}, updated_at = ${NOW_ISO_SQL} WHERE id = ?`)
     .run(...vals, target.id);
   return filled;
+}
+
+// weitere_namen (JSON-Array) von Ziel und Quelle vereinigen, case-insensitiv
+// dedupliziert, Schreibweise des Ziels zuerst; Name/Kurzname des Ziels zählen nicht
+// als Rufname (wie db/figures/save.js#normWeitereNamen). Liefert den neuen JSON-Wert
+// oder null, wenn sich nichts ändert.
+function _parseNamen(raw) {
+  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v.filter(n => typeof n === 'string' && n.trim()) : []; }
+  catch { return []; }
+}
+function _unionWeitereNamen(target, source, neuerKurzname) {
+  const eigen = _parseNamen(target.weitere_namen);
+  const fremd = _parseNamen(source.weitere_namen);
+  if (!fremd.length) return null;
+  const skip = new Set([target.name, target.kurzname, neuerKurzname].filter(Boolean).map(n => normName(n)));
+  const out = new Map();
+  for (const n of [...eigen, ...fremd]) {
+    const k = normName(n.trim());
+    if (!k || skip.has(k) || out.has(k)) continue;
+    out.set(k, n.trim());
+  }
+  const merged = [...out.values()];
+  return merged.length === eigen.length ? null : JSON.stringify(merged);
 }
 
 // ── Figuren ───────────────────────────────────────────────────────────────────
@@ -372,6 +407,18 @@ function mergeFigures(bookId, userEmail, sourceId, targetId) {
     if (source.manually_edited && !target.manually_edited) {
       db.prepare('UPDATE figures SET manually_edited = 1 WHERE id = ?').run(targetId);
     }
+    // Erzählstimme: trägt die Quelle sie, ist das Ziel nach dem Merge der Ich-Erzähler
+    // (wie der Varianten-Merge der Komplettanalyse, figuren-merge/dedup.js).
+    if (source.ist_erzaehler && !target.ist_erzaehler) {
+      db.prepare('UPDATE figures SET ist_erzaehler = 1 WHERE id = ?').run(targetId);
+      filled.push('ist_erzaehler');
+    }
+    // Rufnamen beider Seiten — sie speisen Erwähnungs-Scan und Altersanalyse.
+    const rufnamen = _unionWeitereNamen(target, source, filled.includes('kurzname') ? aliasName || source.kurzname : null);
+    if (rufnamen) {
+      db.prepare('UPDATE figures SET weitere_namen = ? WHERE id = ?').run(rufnamen, targetId);
+      filled.push('weitere_namen');
+    }
     db.prepare('DELETE FROM figures WHERE id = ?').run(sourceId);
 
     return {
@@ -433,6 +480,11 @@ function mergeLocations(bookId, userEmail, sourceId, targetId) {
     if (source.parent_id != null && _isAncestorOrSelf(targetId, source.parent_id)) parentExtra.parent_id = null;
 
     const filled = _fillEmpty('locations', LOC_FILL, source, target, parentExtra);
+    // Genauigkeit gehört zur Position: nur mitnehmen, wenn das Ziel die Koordinaten
+    // der Quelle übernommen hat (eigene Koordinaten des Ziels behalten ihre).
+    if (filled.includes('lat') && source.geo_fallback) {
+      db.prepare('UPDATE locations SET geo_fallback = ? WHERE id = ?').run(source.geo_fallback, targetId);
+    }
     // Dauerhafter Alias: Name, letzter Analysename und Aliasse der Quelle — sonst legt
     // die nächste Komplettanalyse die Quelle unter ihrem Textnamen wieder an.
     const sourceAliases = db.prepare('SELECT alias FROM location_aliases WHERE location_id = ?').all(sourceId).map(r => r.alias);
@@ -480,4 +532,5 @@ function mergeScenes(bookId, userEmail, sourceId, targetId) {
   })();
 }
 
-module.exports = { mergeFigures, mergeLocations, mergeScenes };
+module.exports = {
+  FIG_MERGE_RULES, mergeFigures, mergeLocations, mergeScenes };

@@ -9,7 +9,8 @@ const { toIntId } = require('../../lib/validate');
 const { ACLError, requireBookAccess } = require('../../lib/acl');
 const logger = require('../../logger');
 const { jsonBodyLarge } = require('./shared');
-const { loadStyleRows, loadStyleSamples, chapterNameOf } = require('../../db/style-stats');
+const { loadStyleRows, loadStyleSamples, loadChapterList, chapterNameOf } = require('../../db/style-stats');
+const { getDescendantChapterIds } = require('../../db/book-order');
 const { buildStilHeatmap, buildStilDetail, isSampleBucket, UNCAT } = require('../../lib/stil-heatmap');
 const { METRICS_VERSION } = require('../../lib/page-index');
 const { chapterGrowthRows } = require('../../db/chapter-growth');
@@ -200,7 +201,8 @@ function register(router) {
   // die Beispielsaetze holt /style-samples pro aufgeklappter Zelle nach.
   router.get('/style-stats/:book_id', (req, res) => {
     const rows = loadStyleRows(req.bookId);
-    res.json(buildStilHeatmap({ rows, metricsVersion: METRICS_VERSION }));
+    const chapters = loadChapterList(req.bookId);
+    res.json(buildStilHeatmap({ rows, chapters, metricsVersion: METRICS_VERSION }));
   });
 
   // Drilldown einer Heatmap-Zelle: die Treffer-Beispiele EINES Kapitels fuer EINEN
@@ -216,7 +218,10 @@ function register(router) {
     if (raw && raw !== UNCAT && !chapterId) {
       return res.status(400).json({ error_code: 'INVALID_CHAPTER_ID' });
     }
-    const rows = loadStyleSamples(req.bookId, chapterId);
+    // Eine Heatmap-Zeile ist das Kapitel samt Unterkapiteln (lib/chapter-rollup.js);
+    // fremde Kapitel liefern nichts, loadStyleSamples filtert aufs Buch.
+    const rows = loadStyleSamples(req.bookId,
+      chapterId == null ? null : getDescendantChapterIds(chapterId, { includeSelf: true }));
     res.json({
       chapterKey: chapterId == null ? UNCAT : String(chapterId),
       chapterName: chapterNameOf(req.bookId, chapterId),

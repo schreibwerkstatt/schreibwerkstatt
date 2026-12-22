@@ -11,31 +11,21 @@
 // Anzahl gefärbt wäre jedes lange Kapitel in jeder Spalte rot — die Farbe zeigte
 // dann den Kapitelumfang, nicht die Fehlerlage.
 
-import { escHtml, fetchJson, formatNumber, heatmapCellVars, HEATMAP_MIN_WORDS, localeTag, minMaxBy, tzOpts } from '../utils.js';
-import { loadChart } from '../lazy-libs.js';
+import { escHtml, fetchJson, formatNumber, heatmapCellVars, HEATMAP_MIN_WORDS } from '../utils.js';
 import { loadToken } from '../cards/book-guard.js';
 import { tFetchError } from '../i18n.js';
 import { highlightOccurrenceOnPage } from './passage-highlight.js';
-import { createChartHolder } from '../cards/chart-holder.js';
-import { chartPalette, crosshairPlugin, lineDataset, timeSeriesOptions, withAlpha } from '../cards/chart-style.js';
 import { memoMethods } from '../cards/card-memo.js';
-import { isChapterItem } from './tree/chapter-items.js';
+import { fehlerTrendMethods } from './fehler-heatmap/trend.js';
+import {
+  heatmapChapterLabel, heatmapJumpToChapter, heatmapJumpToPage,
+  rangesByDepth, scaleByDepth, treeRowHead, visibleTreeRows,
+} from './heatmap-tree.js';
 
 
-// Chart.js-Instanz + Theme-Observer als Modul-State (ausserhalb Alpines Proxy,
-// der die Chart-Instanz sonst beschädigt) — analog bookstats.js.
-const _trend = createChartHolder();
-
-function _ensureTrendThemeObserver(component) {
-  _trend.ensureThemeRedraw(() => {
-    if (!window.__app.showFehlerHeatmapCard) return;
-    component.renderFehlerTrendChart();
-  });
-}
-
-export function _disconnectFehlerTrendThemeObserver() { _trend.disconnect(); }
-
-export function _destroyFehlerTrendChart() { _trend.destroy(); }
+// Fehlerdichte-Trend (Chart.js) liegt in fehler-heatmap/trend.js; die Karte
+// importiert Aufräumen und Nenner über diese Facade.
+export { _destroyFehlerTrendChart, _disconnectFehlerTrendThemeObserver, fehlerTrendDenominator } from './fehler-heatmap/trend.js';
 
 // Cluster-Gruppierung der Typen-Spalten. Reihenfolge in den Cluster-Arrays = Spalten-Reihenfolge.
 // Muss alle Typen aus ALLE_LEKTORAT_TYPEN (public/js/prompts/lektorat-typen.js) abdecken —
@@ -58,19 +48,54 @@ const FEHLER_TYPEN = FEHLER_CLUSTERS.flatMap(c => c.typen);
 // sonst verschwänden sie still, während Trend und Summen sie mitzählen.
 export const FEHLER_OTHER = 'sonstige';
 const FEHLER_CLUSTERS_WITH_OTHER = [...FEHLER_CLUSTERS, { key: 'other', typen: [FEHLER_OTHER] }];
-const FEHLER_TYPEN_WITH_OTHER = [...FEHLER_TYPEN, FEHLER_OTHER];
 const KNOWN_TYPEN = new Set(FEHLER_TYPEN);
 
 // Spalten-Indizes der jeweils ersten Spalte eines Clusters (fuer Trennlinien).
 // Das erste Cluster startet bei 0 und faellt raus — links aussen keine Linie.
-// Modul-Konstante, kein Getter: das Template fragt sie einmal PRO ZELLE ab
-// (26 Typen x N Kapiteln), und ein Getter haette dabei jedes Mal zwei Arrays
-// gebaut. Set statt Array, weil der Zugriff ein Enthaltensein-Test ist.
-// Enthält auch den Start der «Sonstige»-Spalte; ohne sie gibt es den Index nicht.
-const FEHLER_CLUSTER_STARTS = new Set(FEHLER_CLUSTERS_WITH_OTHER.reduce((acc, c) => {
-  acc.push(acc.at(-1) + c.typen.length);
-  return acc;
-}, [0]).slice(0, -1).slice(1));
+// Set statt Array, weil das Template einmal PRO ZELLE fragt.
+function _clusterStarts(clusters) {
+  return new Set(clusters.reduce((acc, c) => {
+    acc.push(acc.at(-1) + c.typen.length);
+    return acc;
+  }, [0]).slice(0, -1).slice(1));
+}
+
+/** Sichtbare Spalten aus den Buch-Summen der geladenen Antwort. Pure.
+ *  - «Sonstige» nur, wenn es solche Befunde gibt (withOtherBucket).
+ *  - `hideEmpty`: Typen ohne einen Befund im Buch (im gewählten Modus) fallen
+ *    weg — ein Roman zeigt sonst die leeren Fach- und Journalismus-Spalten. Hat
+ *    das Buch gar keinen Befund, bleiben alle stehen (sonst eine Tabelle ohne Spalten).
+ *  Liefert die Spalten (`typen`), ihre Cluster und die Cluster-Starts (Trennlinien). */
+export function fehlerColumns(data, { hideEmpty = false } = {}) {
+  const totals = data?.totals || {};
+  const base = (totals[FEHLER_OTHER] || 0) > 0 ? FEHLER_CLUSTERS_WITH_OTHER : FEHLER_CLUSTERS;
+  let clusters = base;
+  if (hideEmpty) {
+    const filtered = base
+      .map(c => ({ ...c, typen: c.typen.filter(t => (totals[t] || 0) > 0) }))
+      .filter(c => c.typen.length);
+    if (filtered.length) clusters = filtered;
+  }
+  return { typen: clusters.flatMap(c => c.typen), clusters, starts: _clusterStarts(clusters) };
+}
+
+/** Sichtbare Zeilen: Unterkapitel nur unter aufgeklappten Oberkapiteln,
+ *  ungeprüfte Kapitel nur, wenn sie nicht ausgeblendet sind. Pure. */
+export function fehlerVisibleRows(rows, expanded, hideUnchecked) {
+  const shown = visibleTreeRows(rows, expanded);
+  return hideUnchecked ? shown.filter(r => r.chapter.pages_checked > 0) : shown;
+}
+
+// Ansichts-Schalter (view-menu), im Browser gemerkt. Grundansicht: Typen ohne
+// Befund aus, ungeprüfte Kapitel sichtbar (Abdeckung bleibt erkennbar).
+const VIEW_KEY = 'fehlerHeatmap.view';
+export const FEHLER_VIEW_DEFAULTS = Object.freeze({ hideEmptyCols: true, hideUnchecked: false });
+function _loadView() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
+    return { ...FEHLER_VIEW_DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) };
+  } catch { return { ...FEHLER_VIEW_DEFAULTS }; }
+}
 
 /** Faltet Typen ohne eigene Spalte in den Bucket `FEHLER_OTHER` (Matrix, Summen,
  *  Detail-Liste). Pure; liefert die Antwort unverändert zurück, wenn es keine
@@ -119,6 +144,9 @@ export function withOtherBucket(data, known = KNOWN_TYPEN) {
 const MODES = ['open', 'applied', 'all'];
 const UNCAT = '__uncat__';
 
+/** Anfangszustand der Ansicht (gemerkt im Browser), für den Karten-State. */
+export function fehlerInitialView() { return _loadView(); }
+
 /** Zeilen-Schlüssel eines Kapitels — derselbe wie in `matrix`/`details` der Antwort. */
 export function fehlerChapterKey(ch) {
   return ch.chapter_id == null ? UNCAT : String(ch.chapter_id);
@@ -150,24 +178,34 @@ function _coverageWords(ch) {
  *   - Teilweise geprüft → Farbe blasser (`--heatmap-opacity`, wirkt nur auf den
  *     Hintergrund, nicht auf die Zahl), nach Anteil der geprüften WÖRTER.
  *
- *  `depthOf(chapter_id)` liefert die Gliederungstiefe (1 = Kapitel, 2 =
- *  Unterkapitel …) für die Einrückung; ohne Funktion bleibt alles auf 1. */
-export function buildFehlerRows(data, typen, uiLocale, depthOf = null) {
+ *  Gliederung: die Zeilen sind ein Kapitelbaum (lib/fehler-heatmap.js —
+ *  ein Oberkapitel verdichtet seinen Teilbaum). Die Tiefe kommt aus der Antwort
+ *  (`depth`), sonst aus `depthOf(chapter_id)`, sonst 1; die Skala gilt je
+ *  Gliederungsebene (heatmap-tree.js#scaleByDepth) — Mindestmenge und
+ *  «weniger als zwei Kapitel» ebenso je Ebene. `expanded` liefert nur den
+ *  Klapp-Zustand des Zeilenkopfs; welche Zeilen sichtbar sind, entscheidet
+ *  fehlerVisibleRows. */
+export function buildFehlerRows(data, typen, uiLocale, depthOf = null, expanded = {}) {
   const chapters = data?.chapters || [];
   if (!chapters.length) return [];
   const matrix = data.matrix || {};
 
-  const checked = chapters.filter(ch => ch.pages_checked > 0);
-  const enough = checked.filter(ch => (ch.words_checked || 0) >= HEATMAP_MIN_WORDS);
-  const scaleSet = enough.length >= 2 ? enough : checked;
-  const inScale = new Set(scaleSet);
+  const withDepth = chapters.map(ch => {
+    const depth = ch.depth != null ? ch.depth
+      : (ch.chapter_id != null && depthOf ? Math.max(1, Number(depthOf(ch.chapter_id)) || 1) : 1);
+    return { ch, depth };
+  });
+  const scaleRows = withDepth.map(({ ch, depth }) => ({ ...ch, depth, _ch: ch }));
+  const scale = scaleByDepth(scaleRows, {
+    eligible: r => r.pages_checked > 0,
+    weight: r => r.words_checked,
+  });
+  const inScale = new Set([...scale.inScale].map(r => r._ch));
+  const rangeOf = rangesByDepth(scale, scaleRows, typen,
+    (r, typ) => matrix[fehlerChapterKey(r)]?.[typ]?.per1k ?? 0);
 
-  const ranges = new Map();
-  for (const typ of typen) {
-    ranges.set(typ, minMaxBy(scaleSet, ch => matrix[fehlerChapterKey(ch)]?.[typ]?.per1k ?? 0));
-  }
-
-  return chapters.map((ch) => {
+  return scaleRows.map((sr) => {
+    const ch = sr._ch;
     const key = fehlerChapterKey(ch);
     const coveragePct = _coveragePct(ch);
     const isChecked = ch.pages_checked > 0;
@@ -182,7 +220,7 @@ export function buildFehlerRows(data, typen, uiLocale, depthOf = null) {
       let kind = 'empty';
       let vars = {};
       if (isChecked) {
-        const range = ranges.get(typ);
+        const range = rangeOf(sr, typ);
         if (lowData) kind = 'lowdata';
         else if (range.max === range.min) kind = 'neutral';
         else {
@@ -207,13 +245,13 @@ export function buildFehlerRows(data, typen, uiLocale, depthOf = null) {
         },
       };
     }
-    const depth = ch.chapter_id != null && depthOf ? Math.max(1, Number(depthOf(ch.chapter_id)) || 1) : 1;
+    // Kopf: Tiefe, Einrückung als CSS-Variable (keine Inline-Styles), Klapp-Zustand.
+    const head = treeRowHead({ key, depth: sr.depth, has_children: ch.has_children }, expanded);
     return {
       key,
+      parent_key: ch.parent_key ?? null,
       chapter: ch,
-      depth,
-      // Einrückung als CSS-Variable (keine Inline-Styles im Markup).
-      indentVars: { '--heatmap-depth': String(depth - 1) },
+      ...head,
       coveragePct,
       wordsLabel: formatNumber(ch.words || 0, uiLocale, 0),
       cells,
@@ -223,7 +261,11 @@ export function buildFehlerRows(data, typen, uiLocale, depthOf = null) {
 
 /** Summenzeile „ganzes Buch" je Typ: Anzahl + Dichte gegen alle geprüften Wörter. */
 export function buildFehlerTotals(data, typen, uiLocale) {
-  const wordsChecked = (data?.chapters || []).reduce((s, ch) => s + (ch.words_checked || 0), 0);
+  // Nur die Wurzeln des Kapitelbaums: ein Oberkapitel trägt die Wörter seiner
+  // Unterkapitel schon, über alle Ebenen summiert zählten sie doppelt.
+  const wordsChecked = (data?.chapters || [])
+    .filter(ch => ch.parent_key == null)
+    .reduce((s, ch) => s + (ch.words_checked || 0), 0);
   const out = {};
   for (const typ of typen) {
     const count = data?.totals?.[typ] || 0;
@@ -237,17 +279,6 @@ export function buildFehlerTotals(data, typen, uiLocale) {
   return { cells: out, wordsChecked, wordsCheckedLabel: formatNumber(wordsChecked, uiLocale, 0) };
 }
 
-/** Nenner der Fehlerdichte einer Fassung: geprüfte Wörter, sofern die Fassung
- *  sie trägt (lib/lektorat-metrics.js#words_checked). Ältere Fassungen kennen nur
- *  den Buchumfang — ihr Punkt ist dann eine Näherung (`approx`) und wird im Chart
- *  so gezeichnet. Gegen den Buchumfang sänke die Dichte mit jeder ungeprüft
- *  dazugeschriebenen Seite, ohne dass der Text besser geworden wäre. */
-export function fehlerTrendDenominator(v) {
-  const wc = v?.metrics?.words_checked;
-  if (typeof wc === 'number') return { words: wc, approx: false };
-  return { words: v?.words || 0, approx: true };
-}
-
 export const fehlerHeatmapMethods = {
   // Spalten + Cluster als STATE, kein Getter: die Methoden werden per Spread in
   // Alpine.data kopiert, und der Spread wertet Getter einmal aus — ein
@@ -256,15 +287,56 @@ export const fehlerHeatmapMethods = {
   // (_applyFehlerColumns im Lade-Pfad). Konstante Arrays, keine Kopie pro Render.
   fehlerHeatmapTypen: FEHLER_TYPEN,
   fehlerHeatmapClusters: FEHLER_CLUSTERS,
+  fehlerHeatmapClusterStarts: _clusterStarts(FEHLER_CLUSTERS),
   get fehlerHeatmapOther() { return FEHLER_OTHER; },
+  // Sichtbare Spalten aus der geladenen Antwort und dem Ansichts-Schalter
+  // «Fehlertypen ohne Befund ausblenden» (fehlerColumns).
   _applyFehlerColumns(data) {
-    const other = (data?.totals?.[FEHLER_OTHER] || 0) > 0;
-    this.fehlerHeatmapTypen = other ? FEHLER_TYPEN_WITH_OTHER : FEHLER_TYPEN;
-    this.fehlerHeatmapClusters = other ? FEHLER_CLUSTERS_WITH_OTHER : FEHLER_CLUSTERS;
+    const cols = fehlerColumns(data, { hideEmpty: !!this.fehlerView?.hideEmptyCols });
+    this.fehlerHeatmapTypen = cols.typen;
+    this.fehlerHeatmapClusters = cols.clusters;
+    this.fehlerHeatmapClusterStarts = cols.starts;
   },
   get fehlerHeatmapMinWords() { return HEATMAP_MIN_WORDS; },
   // Beginnt an dieser Spalte ein neues Cluster? (→ Trennlinie)
-  fehlerHeatmapIsClusterStart(idx) { return FEHLER_CLUSTER_STARTS.has(idx); },
+  fehlerHeatmapIsClusterStart(idx) { return this.fehlerHeatmapClusterStarts.has(idx); },
+
+  // Ansichts-Menü (view-menu.html, Vertrag in public/js/view-menu.js).
+  viewMenuSpec() {
+    const t = (k, p) => window.__app.t(k, p);
+    const v = this.fehlerView;
+    return {
+      tip: t('fehlerHeatmap.view.tip'),
+      items: [
+        { kind: 'toggle', key: 'hideEmptyCols', base: FEHLER_VIEW_DEFAULTS.hideEmptyCols, on: v.hideEmptyCols,
+          label: t('fehlerHeatmap.view.hideEmptyCols'), toggle: () => this.fehlerToggleView('hideEmptyCols') },
+        { kind: 'toggle', key: 'hideUnchecked', base: FEHLER_VIEW_DEFAULTS.hideUnchecked, on: v.hideUnchecked,
+          label: t('fehlerHeatmap.view.hideUnchecked'), toggle: () => this.fehlerToggleView('hideUnchecked') },
+      ],
+    };
+  },
+
+  fehlerToggleView(key) {
+    this.fehlerView = { ...this.fehlerView, [key]: !this.fehlerView[key] };
+    try { localStorage.setItem(VIEW_KEY, JSON.stringify(this.fehlerView)); } catch { /* privater Modus */ }
+    if (key === 'hideEmptyCols') {
+      this.activeFehlerDetailKey = null;
+      this._applyFehlerColumns(this.fehlerHeatmapData);
+    }
+  },
+
+  // Oberkapitel auf-/zuklappen (Fragment heatmap-tree-toggle.html). Neues Objekt
+  // statt Mutation: der Memo vergleicht Referenzen.
+  heatmapToggleRow(key) {
+    const next = { ...this.fehlerExpanded };
+    if (next[key]) delete next[key]; else next[key] = true;
+    this.fehlerExpanded = next;
+  },
+
+  // Hat das Buch Unterkapitel? Dann halten Zeilen ohne Klapp-Knopf seine Breite frei.
+  heatmapHasTree() {
+    return (this.fehlerHeatmapData?.chapters || []).some(c => c.has_children);
+  },
 
   // Memo-Helper (cards/card-memo.js); Reset über this._memos = {} im Lade-Pfad.
   ...memoMethods,
@@ -304,141 +376,37 @@ export const fehlerHeatmapMethods = {
     this.renderFehlerTrendChart();
   },
 
-  // ── Fehlerdichte-Trend über die Fassungen ─────────────────────────────────
-  async loadFehlerTrend() {
-    const bookId = Alpine.store('nav').selectedBookId;
-    if (!bookId) return;
-    // Wie loadFehlerHeatmap: nur die jüngste Anfrage schreibt (schneller Buchwechsel).
-    const current = loadToken(this, '_fehlerTrendSeq', bookId);
-    try {
-      const data = await fetchJson(`/history/fehler-trend/${bookId}`);
-      if (!current()) return;
-      this.fehlerTrendData = data?.versions || [];
-    } catch (e) {
-      if (!current()) return;
-      console.error('[loadFehlerTrend]', e);
-      this.fehlerTrendData = [];
-    }
-    this.$nextTick(() => requestAnimationFrame(() => this.renderFehlerTrendChart()));
-  },
+  // Fehlerdichte-Trend über die Fassungen (fehler-heatmap/trend.js).
+  ...fehlerTrendMethods,
 
-  // Fassungen mit Lektorat-Kennzahl + gültigem Nenner — nur diese tragen einen
-  // Dichte-Punkt. Reihenfolge aus dem Backend (seq aufsteigend).
-  _fehlerTrendPoints() {
-    return (this.fehlerTrendData || []).filter(v => v.metrics && fehlerTrendDenominator(v).words > 0);
-  },
-
-  // Trägt mindestens ein Punkt nur den Buchumfang als Nenner? → Hinweis unter dem Chart.
-  fehlerTrendHasApprox() {
-    return this._fehlerTrendPoints().some(v => fehlerTrendDenominator(v).approx);
-  },
-
-  // Genug Datenpunkte für einen sichtbaren Verlauf? Sonst Hinweis statt Chart.
-  fehlerTrendHasData() {
-    return this._fehlerTrendPoints().length >= 2;
-  },
-
-  // Fehler pro 1000 geprüfte Wörter für eine Fassung im aktuellen Modus.
-  _fehlerTrendPer1k(v) {
-    const total = v.metrics?.[this.fehlerHeatmapMode]?.total;
-    const { words } = fehlerTrendDenominator(v);
-    if (total == null || !(words > 0)) return null;
-    return Math.round((total / words) * 1000 * 10) / 10;
-  },
-
-  async renderFehlerTrendChart() {
-    const canvas = document.getElementById('fehler-trend-chart');
-    if (!canvas) return;
-    if (!this.fehlerTrendHasData()) { _destroyFehlerTrendChart(); return; }
-
-    if (typeof window.Chart === 'undefined') {
-      try { await loadChart(); }
-      catch (e) {
-        const ph = document.createElement('div');
-        ph.className = 'muted-msg muted-msg--block';
-        ph.textContent = e.message;
-        canvas.replaceWith(ph);
-        return;
-      }
-    }
-
-    // Immer frisch aufbauen (Update-Pfad liest keine neuen Canvas-Dimensionen
-    // nach einem display:none↔block-Wechsel — bliebe sonst leer).
-    _destroyFehlerTrendChart();
-
-    const points = this._fehlerTrendPoints();
-    const tag = localeTag(Alpine.store('shell').uiLocale);
-    const labels = points.map(v => v.label || window.__app.t('fehlerHeatmap.trend.versionLabel', { n: v.seq }));
-    const data = points.map(v => this._fehlerTrendPer1k(v));
-    const approx = points.map(v => fehlerTrendDenominator(v).approx);
-
-    const pal = chartPalette();
-    const color = pal.primary;
-
-    _ensureTrendThemeObserver(this);
-
-    const options = timeSeriesOptions(pal);
-    options.plugins.tooltip.callbacks = {
-      title: (items) => {
-        const v = points[items[0]?.dataIndex];
-        if (!v) return '';
-        const when = v.created_at ? new Date(v.created_at).toLocaleDateString(tag, tzOpts({ day: 'numeric', month: 'short', year: 'numeric' })) : '';
-        return when ? `${items[0].label} · ${when}` : items[0].label;
-      },
-      label: (ctx) => {
-        const y = ctx.parsed.y;
-        if (y == null) return '';
-        return ` ${formatNumber(y, Alpine.store('shell').uiLocale, 1)} ${window.__app.t('fehlerHeatmap.trend.per1kUnit')}`;
-      },
-      afterLabel: (ctx) => (approx[ctx.dataIndex] ? ` ${window.__app.t('fehlerHeatmap.trend.approxPoint')}` : ''),
-    };
-    options.scales.y.beginAtZero = true;
-    options.scales.y.ticks.callback = (v) => formatNumber(v, Alpine.store('shell').uiLocale, 1);
-
-    // Fassungen sind wenige, jede zählt → Punkte immer sichtbar.
-    _trend.set(new window.Chart(canvas, {
-      type: 'line',
-      data: {
-        labels,
-        datasets: [lineDataset(pal, color, {
-          label: window.__app.t('fehlerHeatmap.trend.yLabel'),
-          data,
-          area: true,
-          sparse: true,
-          // Näherungs-Punkte (Nenner = Buchumfang) hohl, ihre Strecken gestrichelt.
-          pointBackgroundColor: approx.map(a => (a ? pal.surface : color)),
-          pointBorderColor: approx.map(a => (a ? color : pal.surface)),
-          segment: {
-            borderDash: (ctx) => (approx[ctx.p0DataIndex] || approx[ctx.p1DataIndex] ? [4, 4] : undefined),
-          },
-          spanGaps: true,
-        })],
-      },
-      options,
-      plugins: [crosshairPlugin(withAlpha(pal.muted, 0.5))],
-    }));
-  },
-
+  // Kapitelnummer vor dem Namen wie in allen Auswertungen (heatmap-tree.js).
   fehlerHeatmapChapterName(ch) {
-    return ch.chapter_name || window.__app.t('fehlerHeatmap.unassigned');
+    return heatmapChapterLabel(ch.chapter_name, ch.chapter_id == null ? null : String(ch.chapter_id), 'fehlerHeatmap.unassigned');
   },
 
-  // Render-fertige Zeilen (buildFehlerRows). Memoized über den Datenstand und die
-  // Anzeigesprache — ein neuer Ladevorgang tauscht die Datenreferenz.
+  // Render-fertige, sichtbare Zeilen (buildFehlerRows + fehlerVisibleRows).
+  // Memoized über Datenstand, Anzeigesprache, Spalten, Klapp-Zustand und
+  // Ansicht — ein neuer Ladevorgang tauscht die Datenreferenz.
   fehlerHeatmapRows() {
     const data = this.fehlerHeatmapData;
     const locale = Alpine.store('shell').uiLocale;
-    const tree = Alpine.store('nav').tree;
-    return this._memo('rows', [data, locale, tree], () => {
-      const depth = new Map((tree || []).filter(i => isChapterItem(i)).map(i => [String(i.id), i.depth]));
-      return buildFehlerRows(data, this.fehlerHeatmapTypen, locale, (id) => depth.get(String(id)));
-    });
+    const typen = this.fehlerHeatmapTypen;
+    const expanded = this.fehlerExpanded;
+    const hideUnchecked = !!this.fehlerView?.hideUnchecked;
+    return this._memo('rows', [data, locale, typen, expanded, hideUnchecked], () =>
+      fehlerVisibleRows(buildFehlerRows(data, typen, locale, null, expanded), expanded, hideUnchecked));
+  },
+
+  // Alle Kapitel ausgeblendet (nur ungeprüfte, Schalter an)? → Hinweis statt leerer Tabelle.
+  fehlerHeatmapAllHidden() {
+    return (this.fehlerHeatmapData?.chapters?.length || 0) > 0 && this.fehlerHeatmapRows().length === 0;
   },
 
   fehlerHeatmapTotals() {
     const data = this.fehlerHeatmapData;
     const locale = Alpine.store('shell').uiLocale;
-    return this._memo('totals', [data, locale], () => buildFehlerTotals(data, this.fehlerHeatmapTypen, locale));
+    const typen = this.fehlerHeatmapTypen;
+    return this._memo('totals', [data, locale, typen], () => buildFehlerTotals(data, typen, locale));
   },
 
   // Tooltip einer Zelle aus den vorbereiteten Parametern (Text = UI-String).
@@ -485,25 +453,19 @@ export const fehlerHeatmapMethods = {
   // Verlauf des vorigen Abschnitts stehen.
   async fehlerHeatmapJumpToPage(pageId, snippet = '') {
     const root = window.__app;
-    const page = (Alpine.store('nav').pages || []).find(p => String(p.id) === String(pageId));
-    if (!page) return;
-    root.showFehlerHeatmapCard = false;
     this.activeFehlerDetailKey = null;
-    await root.selectPage(page);
-    if (String(root.currentPage?.id) !== String(page.id)) return;
+    if (!(await heatmapJumpToPage(pageId, 'showFehlerHeatmapCard'))) return;
     const latest = (root.pageHistory || [])[0];
     if (latest && root.activeHistoryEntryId !== latest.id) {
       await root.loadHistoryEntry(latest);
     }
-    if (snippet) highlightOccurrenceOnPage(snippet, { pageId: page.id });
+    if (snippet) highlightOccurrenceOnPage(snippet, { pageId: Number(pageId) });
   },
 
-  // Gleiches Sprungziel wie jede Kapitel-Referenz (kapitel-review.js#openChapterById):
-  // Kapitelbewertung, sonst erster Abschnitt — auch in Unterkapiteln.
+  // Gleiches Sprungziel wie jede Kapitel-Referenz (heatmap-tree.js).
   async fehlerHeatmapJumpToChapter(ch) {
     if (!ch || ch.chapter_id == null) return;
     this.activeFehlerDetailKey = null;
-    window.__app.showFehlerHeatmapCard = false;
-    await window.__app.openChapterById(ch.chapter_id);
+    await heatmapJumpToChapter(ch.chapter_id, 'showFehlerHeatmapCard');
   },
 };

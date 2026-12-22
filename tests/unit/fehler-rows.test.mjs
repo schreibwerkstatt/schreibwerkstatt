@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildFehlerRows, buildFehlerTotals, fehlerTrendDenominator, withOtherBucket, FEHLER_OTHER,
+  fehlerColumns, fehlerVisibleRows,
 } from '../../public/js/book/fehler-heatmap.js';
 import { HEATMAP_MIN_WORDS } from '../../public/js/utils.js';
 
@@ -160,4 +161,82 @@ test('Blaesse folgt dem Anteil gepruefter Woerter, nicht der Abschnitte', () => 
   ), TYPEN, 'de');
   assert.equal(rows[0].coveragePct, 50, 'Balken/Label bleiben bei Abschnitten');
   assert.equal(rows[0].cells.stil.vars['--heatmap-opacity'], String(0.5 + 0.95 / 2));
+});
+
+// ── Gliederung (Auftrag 22.12.: Oberkapitel als Summenzeile, zugeklappt) ───
+
+test('Gliederung: Tiefe aus der Antwort, Farbskala je Ebene', () => {
+  // Teil (Summe) neben seinen Unterkapiteln: verglichen wird nur auf derselben Ebene.
+  const rows = buildFehlerRows(data(
+    [
+      chapter(1, { depth: 1, has_children: true, words: 4000, words_checked: 4000 }),
+      chapter(11, { depth: 2, parent_key: '1' }),
+      chapter(12, { depth: 2, parent_key: '1' }),
+      chapter(2, { depth: 1 }),
+    ],
+    {
+      1: { stil: { count: 12, per1k: 3, pages: 4 } },
+      11: { stil: { count: 2, per1k: 1, pages: 2 } },
+      12: { stil: { count: 10, per1k: 5, pages: 2 } },
+      2: { stil: { count: 8, per1k: 4, pages: 2 } },
+    },
+  ), TYPEN, 'de');
+  const byId = Object.fromEntries(rows.map(r => [r.key, r]));
+  // Ebene 1: 3..4 → Teil ist das grüne Ende, auch wenn 3 auf Ebene 2 mittig läge.
+  assert.equal(byId['1'].cells.stil.vars['--heatmap-t'], '0%');
+  assert.equal(byId['2'].cells.stil.vars['--heatmap-t'], '100%');
+  assert.equal(byId['11'].cells.stil.vars['--heatmap-t'], '0%');
+  assert.equal(byId['11'].depth, 2);
+  assert.equal(byId['1'].hasChildren, true);
+});
+
+test('Gliederung: zugeklappt sind Unterkapitel unsichtbar, ungeprüfte Kapitel lassen sich ausblenden', () => {
+  const rows = buildFehlerRows(data(
+    [
+      chapter(1, { depth: 1, has_children: true }),
+      chapter(11, { depth: 2, parent_key: '1' }),
+      chapter(2, { depth: 1, pages_checked: 0, words_checked: 0 }),
+    ],
+    { 1: {}, 11: {}, 2: {} },
+  ), TYPEN, 'de');
+  assert.deepEqual(fehlerVisibleRows(rows, {}, false).map(r => r.key), ['1', '2']);
+  assert.deepEqual(fehlerVisibleRows(rows, { 1: true }, false).map(r => r.key), ['1', '11', '2']);
+  assert.deepEqual(fehlerVisibleRows(rows, { 1: true }, true).map(r => r.key), ['1', '11']);
+});
+
+// ── Ansicht: Typen ohne Befund ausblenden ──────────────────────────────────
+
+test('fehlerColumns: leere Spalten ausgeblendet, Cluster und Trennlinien folgen', () => {
+  const cols = fehlerColumns({ totals: { stil: 2, grammatik: 1 } }, { hideEmpty: true });
+  assert.deepEqual(cols.typen, ['grammatik', 'stil']);
+  assert.deepEqual(cols.clusters.map(c => [c.key, c.typen]), [['sprache', ['grammatik']], ['stil', ['stil']]]);
+  assert.ok(cols.starts.has(1), 'Trennlinie vor der ersten Spalte des zweiten Clusters');
+  assert.ok(!cols.starts.has(0));
+});
+
+test('fehlerColumns: ohne Ausblenden alle Spalten, «Sonstige» nur mit Befunden', () => {
+  const all = fehlerColumns({ totals: { stil: 2 } }, { hideEmpty: false });
+  assert.ok(all.typen.length > 20);
+  assert.ok(!all.typen.includes(FEHLER_OTHER));
+  const other = fehlerColumns({ totals: { [FEHLER_OTHER]: 1 } }, { hideEmpty: true });
+  assert.deepEqual(other.typen, [FEHLER_OTHER]);
+});
+
+test('fehlerColumns: gar kein Befund — alle Spalten statt einer leeren Tabelle', () => {
+  const cols = fehlerColumns({ totals: {} }, { hideEmpty: true });
+  assert.ok(cols.typen.length > 20);
+});
+
+test('Summenzeile im Baum: geprüfte Wörter nur über die Oberkapitel, nicht je Ebene', () => {
+  const t = buildFehlerTotals(data(
+    [
+      chapter(1, { depth: 1, has_children: true, words_checked: 3000 }),
+      chapter(11, { depth: 2, parent_key: '1', words_checked: 1000 }),
+      chapter(12, { depth: 2, parent_key: '1', words_checked: 2000 }),
+      chapter(2, { depth: 1, words_checked: 1000 }),
+    ],
+    {}, { stil: 8 },
+  ), TYPEN, 'de');
+  assert.equal(t.wordsChecked, 4000);
+  assert.match(t.cells.stil.per1k, /^2[.,]0$/);
 });

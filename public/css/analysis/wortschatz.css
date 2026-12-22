@@ -79,6 +79,14 @@
   /* Das Wort bzw. die Wendung ist der Gegenstand der Zeile — kraeftiger als die
      Zahlen daneben. */
   .wortschatz-term { font-weight: var(--fw-semibold); color: var(--color-text); }
+  /* Wortformen unter der Grundform: Beleg, was gezählt wurde — leiser als das Wort. */
+  .wortschatz-forms {
+    display: block;
+    margin-top: var(--space-2xs);
+    color: var(--color-muted);
+    font-size: var(--font-size-xs);
+    font-weight: var(--fw-regular);
+  }
   .wortschatz-phrase { font-weight: var(--fw-medium); color: var(--color-text); }
 
   /* Keyness-Baender: positiv = in diesem Buch auffaellig haeufig, negativ =

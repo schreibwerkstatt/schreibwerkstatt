@@ -74,7 +74,7 @@ test('Referenz-Slot: Figurenzeile springt in die Figurenkarte', async ({ page })
     await page.evaluate(async ({ id, before }) => {
       await fetch(`/figures/${id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ figuren: before }),
+        body: JSON.stringify({ figuren: before, allow_empty: true }),
       });
     }, { id: bookId, before });
   }
@@ -192,7 +192,7 @@ test('Referenz-Slot im Bearbeitungsmodus: Live-Namenstreffer + Speichern vor dem
       await fetch('/content/pages/' + pid, { method: 'DELETE' });
       await fetch(`/figures/${id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ figuren: before }),
+        body: JSON.stringify({ figuren: before, allow_empty: true }),
       });
     }, { id: bookId, before, pid: pageId });
   }

@@ -30,13 +30,15 @@ test('Fehler-Heatmap rendert Dichte-Farbe, Mindestmenge, Summenzeile und Naeheru
       { chapter_id: 903, chapter_name: 'Prolog', pages_total: 1, pages_checked: 1, words: 80, words_checked: 80 },
       { chapter_id: 904, chapter_name: 'Neu', pages_total: 2, pages_checked: 0, words: 3000, words_checked: 0 },
     ],
+    // `grammatik` hat einen Befund in K2: Typen ganz ohne Befund blendet die
+    // Grundansicht aus, «geprüft ohne Befund» zeigt sich darum in K1 dieser Spalte.
     matrix: {
       901: { stil: { count: 20, per1k: 1, pages: 3 } },
-      902: { stil: { count: 5, per1k: 5, pages: 1 } },
+      902: { stil: { count: 5, per1k: 5, pages: 1 }, grammatik: { count: 1, per1k: 1, pages: 1 } },
       903: { stil: { count: 4, per1k: 50, pages: 1 } },
     },
     details: { '901:stil': [{ page_id: 1, page_name: 'S1', count: 20, samples: [] }] },
-    totals: { stil: 29 },
+    totals: { stil: 29, grammatik: 1 },
   };
   const trend = { versions: [
     { seq: 1, label: 'v1', words: 9000, created_at: '2026-01-01T00:00:00.000Z', published: false, metrics: { open: { total: 9, byTyp: {} }, applied: { total: 0, byTyp: {} }, all: { total: 9, byTyp: {} } } },
@@ -150,6 +152,68 @@ test('Fehler-Heatmap: Spalte «Sonstige» und Sprung an die Textstelle', async (
   await detail.locator('button.heatmap-detail-original--link').click();
   await expect(card).toBeHidden();
   await expect.poll(() => page.evaluate(() => window.__app.currentPage?.id)).toBe(target.id);
+
+  guard.assertClean();
+});
+
+// Gliederung (Oberkapitel = Summe des Teilbaums, zugeklappt) und Ansichts-Menü
+// (Typen ohne Befund aus, ungeprüfte Kapitel ausblendbar) am echten Template.
+test('Fehler-Heatmap: Oberkapitel klappen auf, Ansicht blendet leere Spalten und ungeprüfte Kapitel aus', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  await selectSeededBook(page);
+
+  const heat = {
+    mode: 'open',
+    chapters: [
+      { chapter_id: 900, chapter_name: 'Teil', depth: 1, parent_key: null, has_children: true,
+        pages_total: 2, pages_checked: 2, words: 4000, words_checked: 4000, words_covered: 4000 },
+      { chapter_id: 901, chapter_name: 'Eins', depth: 2, parent_key: '900', has_children: false,
+        pages_total: 1, pages_checked: 1, words: 2000, words_checked: 2000, words_covered: 2000 },
+      { chapter_id: 902, chapter_name: 'Zwei', depth: 2, parent_key: '900', has_children: false,
+        pages_total: 1, pages_checked: 1, words: 2000, words_checked: 2000, words_covered: 2000 },
+      { chapter_id: 903, chapter_name: 'Offen', depth: 1, parent_key: null, has_children: false,
+        pages_total: 1, pages_checked: 0, words: 1000, words_checked: 0, words_covered: 0 },
+    ],
+    matrix: {
+      900: { stil: { count: 3, per1k: 0.75, pages: 2 } },
+      901: { stil: { count: 1, per1k: 0.5, pages: 1 } },
+      902: { stil: { count: 2, per1k: 1, pages: 1 } },
+    },
+    details: {},
+    totals: { stil: 3 },
+  };
+  await page.route('**/history/fehler-heatmap/**', json(heat));
+  await page.route('**/history/fehler-trend/**', json({ versions: [] }));
+
+  await page.evaluate(() => window.__app.toggleFehlerHeatmapCard());
+  const card = page.locator('.card--heatmap');
+  const rows = card.locator('.heatmap-table tbody tr');
+
+  // Zugeklappt: Teil + Offen; nur die Spalte mit Befunden.
+  await expect(rows).toHaveCount(2, { timeout: 20000 });
+  await expect(card.locator('.heatmap-table thead tr:nth-child(2) th')).toHaveCount(3);
+  await expect(rows.first().locator('td.heatmap-cell')).toHaveText(['3']);
+
+  // Aufklappen zeigt die Unterkapitel, eingerückt.
+  const toggle = rows.first().locator('button.heatmap-tree-toggle');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(rows).toHaveCount(4);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(await rows.nth(1).locator('th').evaluate(el => el.style.getPropertyValue('--heatmap-depth'))).toBe('1');
+  const pad = await rows.nth(1).locator('th').evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+  const padTop = await rows.first().locator('th').evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+  expect(pad).toBeGreaterThan(padTop);
+
+  // Ansicht: ungeprüfte Kapitel aus → «Offen» fällt weg; leere Spalten ein → alle Typen.
+  await card.locator('.view-menu-toggle').click();
+  const items = card.locator('.view-menu-panel [role="menuitemcheckbox"]');
+  await items.nth(1).click();
+  await expect(rows).toHaveCount(3);
+  await items.nth(0).click();
+  await expect.poll(() => card.locator('.heatmap-table thead tr:nth-child(2) th').count()).toBeGreaterThan(20);
+  await expect(card.locator('.view-menu-toggle .count-badge')).toHaveText('2');
 
   guard.assertClean();
 });

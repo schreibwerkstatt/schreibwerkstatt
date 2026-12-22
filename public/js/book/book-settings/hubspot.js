@@ -9,7 +9,8 @@ export const hubspotMethods = {
   // ─── HubSpot-Sync ────────────────────────────────────────────────────────
   // Sichtbar nur bei buchtyp === 'blog'. State im Card-Init: hubspotConnection,
   // hubspotForm, hubspotBusy/Action/Message/Error, hubspotBlogs, hubspotAuthors,
-  // hubspotImportJobId, hubspotReconcileJobId, hubspotImagesJobId. Was WordPress genauso macht,
+  // hubspotImportJobId, hubspotReconcileJobId, hubspotImagesJobId, hubspotPullJobId,
+  // hubspotStatsJobId, hubspotCtaDraft. Was WordPress genauso macht,
   // steht in ./sync-shared.js.
 
   async loadHubspotStatus(bookId = this._selectedBookId()) {
@@ -25,9 +26,10 @@ export const hubspotMethods = {
         // den aktuellen Wert als Label zeigen können.
         this.loadHubspotLists();
       }
-      const jobs = await rehydrateSyncJobs(bookId, ['hubspot-import', 'hubspot-reconcile', 'hubspot-images']);
+      this.hubspotCtaDraft = this.hubspotConnection?.defaultCta || '';
+      const jobs = await rehydrateSyncJobs(bookId, ['hubspot-import', 'hubspot-reconcile', 'hubspot-images', 'hubspot-pull', 'hubspot-stats']);
       if (!this._isFormBook(bookId)) return;
-      [this.hubspotImportJobId, this.hubspotReconcileJobId, this.hubspotImagesJobId] = jobs;
+      [this.hubspotImportJobId, this.hubspotReconcileJobId, this.hubspotImagesJobId, this.hubspotPullJobId, this.hubspotStatsJobId] = jobs;
     } catch (e) {
       console.error('[hubspot] Status laden fehlgeschlagen:', e);
     }
@@ -177,6 +179,44 @@ export const hubspotMethods = {
   async startHubspotImages() {
     if (!await window.__app.appConfirm({ message: window.__app.t('hubspot.action.imagesConfirm') })) return;
     return this._startHubspotJob('hubspot-images', 'HUBSPOT_IMAGES_FAILED', 'hubspotImagesJobId');
+  },
+
+
+  // Delta-Pull: in HubSpot bearbeitete Entwürfe übernehmen (unveränderte
+  // Abschnitte; beidseitig geändert → Konflikt) und neue Posts holen.
+  startHubspotPull() {
+    return this._startHubspotJob('hubspot-pull', 'HUBSPOT_PULL_FAILED', 'hubspotPullJobId');
+  },
+
+
+  // Aufrufzahlen je Post aus dem HubSpot-Reporting.
+  startHubspotStats() {
+    return this._startHubspotJob('hubspot-stats', 'HUBSPOT_STATS_FAILED', 'hubspotStatsJobId');
+  },
+
+
+  // Standard-CTA neuer Posts (leer = keine). Der Server prüft, dass es nur
+  // CTA-Markup ist (lib/sync/providers/hubspot/cta-default.js).
+  async saveHubspotDefaultCta() {
+    const bookId = this._selectedBookId();
+    if (!bookId || this.hubspotBusy) return;
+    this._setHubspotBusy('cta');
+    try {
+      const res = await fetch(`/hubspot/${bookId}/default-cta`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cta: this.hubspotCtaDraft || '' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error_code || 'HUBSPOT_SAVE_FAILED');
+      if (!this._isFormBook(bookId)) return;
+      this.hubspotConnection = { ...this.hubspotConnection, defaultCta: data.defaultCta || '' };
+      this.hubspotCtaDraft = data.defaultCta || '';
+      this.hubspotMessage = window.__app.t('hubspot.cta.saved');
+    } catch (e) {
+      this.hubspotError = syncErrorText('hubspot', e.message);
+    } finally {
+      this._setHubspotBusy(null);
+    }
   },
 
 

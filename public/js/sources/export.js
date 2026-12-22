@@ -64,15 +64,22 @@ function _extraUrl(src) {
   return url && url !== locatorUrl(src) ? url : '';
 }
 
+function _isHttp(u) {
+  return /^https?:\/\//i.test(String(u || ''));
+}
+
+// Adresse als Link, wenn sie http(s) ist, sonst als escapter Text.
+function _linkOrText(u) {
+  const e = escHtml(u);
+  return _isHttp(u) ? `<a href="${e}">${e}</a>` : e;
+}
+
 // Run → HTML mit klickbarer Adresse. format.js#runsToHtml setzt Adressen als
 // Text (das Buch-Verzeichnis verlinkt nicht); fuer die Zwischenablage ist der
 // Link der halbe Nutzen.
 function _runsToLinkedHtml(runs) {
   return runs.map(r => {
-    if (r.url && /^https?:\/\//i.test(r.text)) {
-      const u = escHtml(r.text);
-      return `<a href="${u}">${u}</a>`;
-    }
+    if (r.url && _isHttp(r.text)) return _linkOrText(r.text);
     return runsToHtml([r]);
   }).join('');
 }
@@ -129,13 +136,17 @@ function _links(sources, opts) {
     const extra = _extraUrl(e.src);
     return `- ${label(e.src)}${ctx ? ` (${ctx})` : ''}: ${locatorUrl(e.src)}${extra ? ` · ${extra}` : ''}`;
   }).join('\n');
+  // Nur http(s) wird zum Link — eine importierte oder getippte Adresse kann
+  // `javascript:` oder schemalos sein und steht dann als Text da.
   const html = entries.length
     ? `<ul>${entries.map(e => {
-      const u = escHtml(locatorUrl(e.src));
+      const url = locatorUrl(e.src);
       const ctx = context(e.src);
-      const extra = escHtml(_extraUrl(e.src));
-      return `<li><a href="${u}">${escHtml(label(e.src))}</a>${ctx ? ` (${escHtml(ctx)})` : ''}`
-        + `${extra ? ` · <a href="${extra}">${extra}</a>` : ''}</li>`;
+      const extra = _extraUrl(e.src);
+      const head = _isHttp(url)
+        ? `<a href="${escHtml(url)}">${escHtml(label(e.src))}</a>${ctx ? ` (${escHtml(ctx)})` : ''}`
+        : `${escHtml(label(e.src))}${ctx ? ` (${escHtml(ctx)})` : ''}: ${escHtml(url)}`;
+      return `<li>${head}${extra ? ` · ${_linkOrText(extra)}` : ''}</li>`;
     }).join('')}</ul>`
     : '';
   return { text, html, skipped: sources.length - entries.length };
@@ -163,14 +174,37 @@ const CSL_JSON_TYPE = {
   film: 'motion_picture', dataset: 'dataset', other: 'document',
 };
 
-function _personBib(p) {
-  if (p.literal) return `{${p.literal}}`;
-  return p.given ? `${p.family}, ${p.given}` : p.family;
+// LaTeX-Sonderzeichen eines Textfelds. Ein Durchgang, damit der Backslash
+// eines Ersatzes nicht selbst noch einmal escapt wird. Der Import
+// (lib/bib-parse.js#decodeLatex) loest jede dieser Formen wieder auf.
+const TEX_ESCAPES = {
+  '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}',
+  '&': '\\&', '%': '\\%', '$': '\\$', '#': '\\#', '_': '\\_',
+  '~': '\\textasciitilde{}', '^': '\\textasciicircum{}',
+};
+function _tex(v) {
+  return String(v).replace(/[\r\n]+/g, ' ').trim().replace(/[\\{}&%$#_~^]/g, ch => TEX_ESCAPES[ch]);
 }
 
-// BibTeX-Wert in Klammern. Klammern im Text muessen balanciert bleiben — eine
-// einzelne `}` beendete das Feld vorzeitig; sie wird darum entfernt statt
-// escapet (`\}` versteht nicht jeder Parser).
+// Personen fuer `author`/`editor`. Was BibTeX nach seiner Namens-Grammatik
+// zerlegen wuerde, steht in Klammern: Koerperschaften („University of
+// California, Berkeley", „Meier and Sons") und Nachnamen ohne Vornamen
+// („De la Cruz" waere sonst Vorname „De" + Nachname „la Cruz"). Der Import
+// liest eine Klammergruppe als `literal` — gleiche Darstellung in jedem Stil.
+function _personBib(p) {
+  if (p.literal) return `{${_tex(p.literal)}}`;
+  if (!p.given) return `{${_tex(p.family)}}`;
+  const family = /\sand\s/i.test(p.family) ? `{${_tex(p.family)}}` : _tex(p.family);
+  return `${family}, ${_tex(p.given)}`;
+}
+
+// Felder, die BibTeX/biblatex woertlich nimmt (`~`, `_`, `%` sind dort Teil
+// des Werts) — kein LaTeX-Escaping.
+const BIB_VERBATIM = new Set(['doi', 'url', 'isbn', 'issn']);
+
+// BibTeX-Wert in Klammern, woertlich (BIB_VERBATIM). Klammern im Text muessen
+// balanciert bleiben — eine einzelne `}` beendete das Feld vorzeitig; sie wird
+// darum entfernt statt escapet (`\}` versteht nicht jeder Parser).
 function _bibValue(v) {
   const s = String(v).replace(/[\r\n]+/g, ' ').trim();
   let depth = 0;
@@ -214,9 +248,18 @@ function _bibtex(sources) {
   const keys = _citekeys(sources);
   const blocks = sources.map(s => {
     const f = [];
-    const add = (name, v) => { if (v != null && String(v).trim() !== '') f.push([name, v]); };
-    if (s.authors?.length) add('author', s.authors.map(_personBib).join(' and '));
-    if (s.editors?.length) add('editor', s.editors.map(_personBib).join(' and '));
+    // Textfelder werden LaTeX-escapt, BIB_VERBATIM nicht; Personenfelder
+    // setzt _personBib je Name selbst.
+    const add = (name, v) => {
+      if (v == null || String(v).trim() === '') return;
+      f.push([name, BIB_VERBATIM.has(name) ? _bibValue(v) : `{${_tex(v)}}`]);
+    };
+    // `and others` ist BibTeX fuer «und andere» (authors_et_al) — der Import
+    // (lib/bib-parse.js) liest es als dasselbe Flag zurueck. RIS kennt dafuer
+    // nichts: dort stehen nur die genannten Personen.
+    const names = (list, etAl) => `{${[...list.map(_personBib), ...(etAl ? ['others'] : [])].join(' and ')}}`;
+    if (s.authors?.length) f.push(['author', names(s.authors, s.authors_et_al)]);
+    if (s.editors?.length) f.push(['editor', names(s.editors, s.editors_et_al)]);
     if (s.csl_type === 'newspaper') add('entrysubtype', 'newspaper');
     add('title', s.title);
     add(s.csl_type === 'article' || s.csl_type === 'newspaper' ? 'journal' : 'booktitle', s.container_title);
@@ -235,14 +278,19 @@ function _bibtex(sources) {
     add('urldate', s.accessed_at);
     add('note', s.note);
     add('keywords', (s.tags || []).join(', '));
-    const body = f.map(([k, v]) => `  ${k} = ${_bibValue(v)}`).join(',\n');
+    const body = f.map(([k, v]) => `  ${k} = ${v}`).join(',\n');
     return `@${BIBTEX_TYPE[s.csl_type] || 'misc'}{${keys.get(s.id)},\n${body}\n}`;
   });
   return blocks.join('\n\n');
 }
 
+// RIS kennt keine Markierung fuer Einfeldnamen: „Name, Vorname" ist eine
+// Person, ein Wert ohne Komma eine Koerperschaft (so schreibt es Zotero). Eine
+// Koerperschaft MIT Komma („University of California, Berkeley") waere damit
+// nicht von einer Person zu unterscheiden; sie reist darum in Klammern — die
+// Form, die der Import (lib/bib-parse.js#parsePersonName) als `literal` liest.
 function _personRis(p) {
-  if (p.literal) return p.literal;
+  if (p.literal) return p.literal.includes(',') ? `{${p.literal}}` : p.literal;
   return p.given ? `${p.family}, ${p.given}` : p.family;
 }
 

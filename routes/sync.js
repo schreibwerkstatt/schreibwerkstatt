@@ -3,15 +3,15 @@ const { db, reconcilePageIds, upsertBook } = require('../db/schema');
 const logger = require('../logger');
 const { runWithContext, getContext } = require('../lib/log-context');
 const { aclParamGuard } = require('../lib/acl');
-const { CHARS_PER_TOKEN } = require('../lib/ai');
 const { toIntId } = require('../lib/validate');
 const contentStore = require('../lib/content-store');
-const { computePageIndex, writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions, tokenizeNamesForStopwords } = require('../lib/page-index');
+const { writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../lib/page-index');
+const { PAGE_BATCH, computeStats, upsertPageStatsMany, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
 const { invalidateBookPageCache } = require('./jobs/chat');
 const { localIsoDate } = require('../lib/local-date');
 const searchIndex = require('../lib/search');
-const { pageWordCount, htmlToPlainText, htmlToPlainTextWithMsgRanges, stripMsgThreads, stripTableBlocks } = require('../lib/html-text');
-const { stampLexiconHistory, bookLanguage } = require('../db/lexicon');
+const { htmlToPlainText } = require('../lib/html-text');
+const { stampLexiconHistory } = require('../db/lexicon');
 const { MATTR_WINDOW } = require('../lib/lexicon/measures');
 const { listChaptersForBook, listPageNamesForBook } = require('../db/content-names');
 const { setImmediate: yieldToLoop } = require('timers/promises');
@@ -66,12 +66,8 @@ function _coalesce(map, key, fn) {
   return p;
 }
 
-// Token-Schätzung: Text-Tokens (chars / CHARS_PER_TOKEN), gleiche Quelle wie
-// chars. Hero und Sidebar-Σ zeigen damit ein konstantes Verhältnis. Nur
-// Seiten-HTML zählt — Seiten- und Kapitelnamen fliessen nicht in den Umfang
-// ein. Frontend nutzt dieselbe Formel in public/js/book/tree.js:_syncPageStatsAfterSave.
-// Satzmetriken stehen nicht hier: sie kommen aus dem Stil-Index (computePageIndex
-// auf dem Prosatext), Wortformen aus dem Wortschatz-Scan (stampLexiconHistory).
+// Umfang (`computeStats`) und Stil-Index-Textformen liegen in
+// lib/page-style-index.js — dieselbe Rechnung für Voll-Sync und gezieltes Nachrechnen.
 // Prosa-Wörter aus `repetition_data` (JSON-String aus lib/page-index.js); null,
 // wenn das Feld fehlt (Zeile vor metrics_version 15) oder kaputt ist.
 function _proseWords(raw) {
@@ -80,27 +76,6 @@ function _proseWords(raw) {
     return Number.isFinite(w) ? w : null;
   } catch { return null; }
 }
-
-function computeStats(html) {
-  const text = htmlToText(html || '');
-  const words = pageWordCount(html);
-  const chars = text.length;
-  const tok = Math.round(chars / CHARS_PER_TOKEN);
-  return { words, chars, tok };
-}
-
-const upsertPageStats = db.prepare(`
-  INSERT INTO page_stats (page_id, book_id, tok, words, chars, updated_at, cached_at)
-  VALUES (@page_id, @book_id, @tok, @words, @chars, @updated_at, @cached_at)
-  ON CONFLICT(page_id) DO UPDATE SET
-    book_id=excluded.book_id,
-    tok=excluded.tok, words=excluded.words, chars=excluded.chars,
-    updated_at=excluded.updated_at, cached_at=excluded.cached_at
-`);
-
-const upsertPageStatsMany = db.transaction((items) => {
-  for (const item of items) upsertPageStats.run(item);
-});
 
 // Mig 75: chapter_extract_cache.chapter_id INTEGER FK; Rename invalidiert alle phases.
 const _delChapterCacheByChapterId = db.prepare(
@@ -136,8 +111,6 @@ function _upsertPagesCache(bookId, pages, chapters) {
 }
 
 const PREVIEW_CHARS = 800;
-// Seiten je Batch-Query (contentStore.loadPagesBatch) zwischen zwei yieldToLoop().
-const PAGE_BATCH = 20;
 
 // Seiten-Bodies eines Slices in EINER Abfrage. Im Sync-Fenster geloeschte
 // Seiten fallen still heraus (wie zuvor der einzelne loadPage-Fehler).
@@ -232,35 +205,17 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
       .all(bookId).map(r => [r.page_id, r.updated_at])
   );
 
-  // Eigennamen aus Figuren + Schauplätzen + Szenen-Titeln dieses Buchs
-  // (user-übergreifend, weil page_stats shared ist) → werden aus der
-  // Wiederholungs-Metrik ausgeschlossen, damit "Anna" oder "Zürich" nicht als
-  // Stil-Befund auftauchen.
-  const nameSource = [
-    ...db.prepare('SELECT name, kurzname FROM figures WHERE book_id = ?').all(bookId).flatMap(r => [r.name, r.kurzname]),
-    ...db.prepare('SELECT name FROM locations WHERE book_id = ?').all(bookId).map(r => r.name),
-    ...db.prepare('SELECT titel FROM figure_scenes WHERE book_id = ?').all(bookId).map(r => r.titel),
-  ];
-  const extraStopwords = tokenizeNamesForStopwords(nameSource);
-  // Buchsprache wählt die Stoppwörter der Wiederholungs-Metrik (de/en).
-  const language = bookLanguage(bookId);
+  // Buch-Kontext des Stil-Index (Eigennamen, Sprache): lib/page-style-index.js.
+  const styleCtx = styleIndexContext(bookId);
 
   const previewItems = [];
   const indexItems = [];
   const computePage = (p, pd) => {
-    const text = htmlToText(pd.html || '');
+    const forms = pageTextForms(pd.html || '');
     const { words, chars, tok } = computeStats(pd.html || '');
-    const preview = text.trim().slice(0, PREVIEW_CHARS);
-    // Zwei Textformen mit Absicht: `text` ist der Umfang (Tabellenzellen sind
-    // geschriebener Inhalt und zaehlen in page_stats + Volltextindex),
-    // `styleText` ist der Prosatext fuer die satzbasierten Stil-Metriken —
-    // dort ist „1.2 Mio" kein Satz und verzerrt Satzlaenge, Satzanfaenge und
-    // Flesch/LIX. Begruendung in lib/html-text.js#stripTableBlocks.
-    // Nachrichten eines Verlaufs zaehlen als Dialog (`msgRanges`), die
-    // Satzmetriken laufen ohne Verlauf (`proseText`, lib/html-text.js#stripMsgThreads).
-    const { text: styleText, msgRanges } = htmlToPlainTextWithMsgRanges(stripTableBlocks(pd.html || ''));
-    const proseText = htmlToText(stripMsgThreads(stripTableBlocks(pd.html || '')));
-    return { page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now, preview, fullText: text, styleText, msgRanges, proseText };
+    const preview = forms.text.trim().slice(0, PREVIEW_CHARS);
+    // `updated_at` des geladenen Texts: daran misst der Stil-Stempel (metrics_src).
+    return { page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now, preview, forms, srcStamp: pd.updated_at || p.updated_at || null };
   };
   for (let i = 0; i < pages.length; i += PAGE_BATCH) {
     if (i > 0) await yieldToLoop();
@@ -273,7 +228,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
       let value;
       try { value = computePage(metaById.get(pd.id) || pd, pd); }
       catch (e) { logger.warn(`Sync Buch ${bookId}: Seite ${pd.id} übersprungen: ${e.message}`); continue; }
-      const { preview, fullText, styleText, msgRanges, proseText, ...statsItem } = value;
+      const { preview, forms, srcStamp, ...statsItem } = value;
       statsItems.push(statsItem);
       previewItems.push({ page_id: value.page_id, preview_text: preview || '' });
       totalWords += value.words;
@@ -282,8 +237,8 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
 
       // Stil-Index auf dem Prosatext, Figuren-Erwaehnungen auf dem Volltext:
       // eine in einer Tabellenzelle genannte Figur ist genannt.
-      const indexResult = computePageIndex(styleText, { extraStopwords, language, msgRanges, proseText });
-      indexItems.push({ page_id: value.page_id, index: indexResult, fullText });
+      const indexResult = computePageStyle(forms, styleCtx);
+      indexItems.push({ page_id: value.page_id, index: indexResult, fullText: forms.text, stamp: { at: now, src: srcStamp } });
     }
   }
   // Buch-Satzlänge = Σ Wörter in Sätzen / Σ Sätze aus dem Stil-Index — dieselbe
@@ -324,7 +279,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
   // Index-Felder (Pronomen, Dialog, Sätze, Content-Sig) schreiben —
   // muss nach upsertPageStatsMany laufen, weil es UPDATE auf existierende Rows nutzt.
   if (liveIndexItems.length) {
-    db.transaction(() => { for (const item of liveIndexItems) writePageIndex(item.page_id, item.index); })();
+    db.transaction(() => { for (const item of liveIndexItems) writePageIndex(item.page_id, item.index, item.stamp); })();
   }
 
   // Figuren-Mentions mit Volltext neu berechnen (präziser als preview_text-Hook in saveFigurenToDb).
@@ -553,6 +508,22 @@ router.post('/book/:book_id', async (req, res) => {
     res.json({ ok: true, ...result });
   } catch (e) {
     logger.error('Sync-Route Fehler: ' + _errDetail(e));
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// POST /sync/style/:book_id – Stil-Index nur der veralteten Abschnitte
+// nachrechnen (Stil-Karte beim Öffnen, wenn `needsSync`). Pro Buch coalesced:
+// zwei Tabs, die die Karte gleichzeitig öffnen, rechnen einmal.
+const _inflightStyle = new Map(); // bookId -> Promise
+router.post('/style/:book_id', async (req, res) => {
+  const bookId = req.bookId;
+  try {
+    const result = await _coalesce(_inflightStyle, bookId, () => reindexStaleStyle(bookId, null));
+    if (result.computed) logger.info(`Stil-Index Buch ${bookId}: ${result.computed} Abschnitt(e) nachgerechnet.`);
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    logger.error('Stil-Index Fehler: ' + _errDetail(e));
     res.status(500).json({ error: e.message });
   }
 });

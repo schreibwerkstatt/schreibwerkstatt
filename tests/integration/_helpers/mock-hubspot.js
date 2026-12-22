@@ -20,6 +20,11 @@
 // `ignorePublish` laesst ihn still DRAFT, `failGetAfterPublish` laesst GET
 // …/posts/{id} nach einem Veroeffentlichen scheitern (Nachlesen unmoeglich); `onBeforeDraftPatch(id)` laeuft
 // direkt vor einem PATCH (Race-Tests: drueben aendert jemand waehrend des Pushs).
+// PATCH state=DRAFT zieht einen Live-Post zurueck (`ignoreUnpublish`: bleibt
+// live), `archivedInDashboard` wird am Post gesetzt. Tags: GET/POST
+// /cms/v3/blogs/tags (`state.tags`). Aufrufe: GET
+// /analytics/v2/reports/blog-posts/total liefert `state.views` ({ postId: n }),
+// `state.statsForbidden` antwortet 403.
 
 const { HUBSPOT_BASE, _resetRateLimitForTests } = require('../../../lib/hubspot-client');
 
@@ -55,6 +60,10 @@ function makeMock() {
     failOnCreate: false,
     routeGone: false,
     onBeforeDraftPatch: null,
+    ignoreUnpublish: false,
+    tags: [],           // { id, name }
+    views: {},          // postId → Aufrufe
+    statsForbidden: false,
   };
 
   const findPost = (id) => state.created.find(p => p.id === id) || state.posts.find(p => p.id === id);
@@ -89,6 +98,20 @@ function makeMock() {
       state.created.push(created);
       state.drafts[id] = { ...created };
       return jsonResponse(created);
+    }
+    if (path === '/cms/v3/blogs/tags' && method === 'GET') {
+      return jsonResponse({ results: state.tags, paging: {} });
+    }
+    if (path === '/cms/v3/blogs/tags' && method === 'POST') {
+      const body = JSON.parse(opts.body || '{}');
+      const tag = { id: String(3000 + state.tags.length + 1), name: body.name };
+      state.tags.push(tag);
+      return jsonResponse(tag, 201);
+    }
+    if (path === '/analytics/v2/reports/blog-posts/total' && method === 'GET') {
+      if (state.statsForbidden) return jsonResponse({ status: 'error', category: 'MISSING_SCOPES' }, 403);
+      const breakdowns = Object.entries(state.views).map(([id, n]) => ({ breakdown: id, rawViews: n }));
+      return jsonResponse({ breakdowns, total: breakdowns.length, offset: breakdowns.length });
     }
     if (path === '/files/v3/files' && method === 'POST') {
       const id = String(7000 + state.files.length + 1);
@@ -156,6 +179,7 @@ function makeMock() {
       const at = tick();
       const { state: wanted, ...rest } = body;
       Object.assign(p, rest, { updated: at });
+      if (wanted === 'DRAFT' && !state.ignoreUnpublish) p.state = 'DRAFT';
       if (wanted === 'PUBLISHED' && !state.ignorePublish) {
         Object.assign(p, { state: 'PUBLISHED', url: `https://blog.example.com/p/${id}` });
         state.published.push(id);

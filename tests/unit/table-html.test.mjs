@@ -12,7 +12,7 @@ import { parseHTML } from 'linkedom';
 import {
   TABLE_SEL, TABLE_ALIGNS, TABLE_MAX_COLS, TABLE_MAX_ROWS,
   isTableEl, closestTableEl, tableModel, buildTableHtml, collectTables,
-  emptyTableModel, markTablesAtomic,
+  emptyTableModel, markTablesAtomic, trimTableModel,
 } from '../../public/js/table/table-html.js';
 
 function root(html) {
@@ -307,4 +307,76 @@ test('robuste Rueckfaelle statt Ausnahmen', () => {
   assert.equal(closestTableEl(null), null);
   assert.doesNotThrow(() => markTablesAtomic(null));
   assert.ok(buildTableHtml(null).startsWith('<table>'));
+});
+
+// ── Befunde Tabellen-Review 2026-12 ─────────────────────────────────────────
+
+test('Zelltext, der wie ein on*-Attribut aussieht, bleibt Inhalt (Zelle + Beschriftung)', () => {
+  const src = '<table><caption><i>Modus</i> x = javascript: Kurs</caption>'
+    + '<tr><td><b>Status</b> online = ja</td></tr></table>';
+  const out = buildTableHtml(tableModel(tableEl(src)));
+  assert.ok(out.includes('online = ja'), `Zelltext verschluckt: ${out}`);
+  assert.ok(out.includes('x = javascript: Kurs'), `Beschriftung verschluckt: ${out}`);
+});
+
+test('Script-URL im href faellt auch mit eingestreutem Steuerzeichen', () => {
+  for (const href of [' javascript:alert(1)', 'java&#9;script:alert(1)', 'JaVaScRiPt:alert(1)', 'vbscript:x', 'data:text/html,x']) {
+    const out = buildTableHtml(tableModel(tableEl(`<table><tr><td><a href="${href}">x</a></td></tr></table>`)));
+    assert.ok(!/href=/i.test(out), `${href} → ${out}`);
+    assert.ok(out.includes('<a>x</a>'), 'der Link-Text bleibt');
+  }
+  const ok = buildTableHtml(tableModel(tableEl('<table><tr><td><a href="https://example.org/a">x</a></td></tr></table>')));
+  assert.ok(ok.includes('href="https://example.org/a"'));
+});
+
+test('Leerraum im Import-Markup macht eine Klartext-Zelle nicht zur ausgezeichneten', () => {
+  const m = tableModel(tableEl('<table><tr><th>\n  Jahr\n</th></tr><tr><td>\n  2023&nbsp;\n</td></tr></table>'));
+  assert.equal(m.header[0].rich, false);
+  assert.equal(m.rows[0][0].rich, false);
+  assert.ok(!/\n/.test(buildTableHtml(m)), 'Einrueckung des Imports wandert nicht in die Persistenz');
+  const r = tableModel(tableEl('<table><tr><td>\n  <b>fett</b>  und\n mehr </td></tr></table>'));
+  assert.equal(r.rows[0][0].rich, true);
+  assert.equal(r.rows[0][0].html, '<b>fett</b> und mehr');
+});
+
+test('verschachtelte Tabelle: Zeilen und Beschriftung der inneren werden nicht uebernommen', () => {
+  const m = tableModel(tableEl('<table><tr><td>A<table><caption>inner</caption><tr><td>X</td></tr></table></td><td>B</td></tr></table>'));
+  assert.equal(m.caption, '', 'die Beschriftung der inneren Tabelle ist nicht die der aeusseren');
+  assert.equal(m.rows.length, 1, 'Zeilen der inneren Tabelle stehen nicht ein zweites Mal da');
+  assert.deepEqual(m.lossyReasons, ['block']);
+});
+
+test('Kopfzeile aus <td> in <thead> gilt als Kopf', () => {
+  const m = tableModel(tableEl('<table><thead><tr><td>Jahr</td><td>Umsatz</td></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>'));
+  assert.deepEqual(m.header.map(c => c.text), ['Jahr', 'Umsatz']);
+  assert.equal(m.rows.length, 1);
+  assert.equal(m.lossy, false);
+  assert.ok(buildTableHtml(m).includes('<th scope="col">Jahr</th>'));
+});
+
+test('zweite Kopfzeile in <thead> ist ein Verlust (rowHeader), auch aus <td>', () => {
+  const m = tableModel(tableEl('<table><thead><tr><th>A</th></tr><tr><td>B</td></tr></thead><tbody><tr><td>1</td></tr></tbody></table>'));
+  assert.deepEqual(m.lossyReasons, ['rowHeader']);
+});
+
+test('<tfoot> vor <tbody> steht trotzdem am Ende', () => {
+  const m = tableModel(tableEl('<table><thead><tr><th>H</th></tr></thead><tfoot><tr><td>Summe</td></tr></tfoot><tbody><tr><td>1</td></tr><tr><td>2</td></tr></tbody></table>'));
+  assert.deepEqual(m.rows.map(r => r[0].text), ['1', '2', 'Summe']);
+});
+
+test('trimTableModel: leere Kopfzeile und leere Zeilen am Ende fallen weg, Luecken in der Mitte bleiben', () => {
+  const m = emptyTableModel(2, 4);
+  m.rows[0][0].text = 'a';
+  m.rows[2][1].text = 'c';
+  const t = trimTableModel(m);
+  assert.equal(t.header, null);
+  assert.equal(t.rows.length, 3);
+  assert.equal(m.rows.length, 4, 'das Dialog-Modell bleibt unangetastet');
+  const h = emptyTableModel(2, 2);
+  h.header[1].text = 'Kopf';
+  assert.equal(trimTableModel(h).header.length, 2, 'eine Kopfzeile mit Inhalt bleibt');
+  assert.equal(trimTableModel(h).rows.length, 0);
+  const rich = emptyTableModel(1, 1);
+  rich.rows[0][0] = { html: '<span class="cite" data-src="7">(M.)</span>', text: '', align: null, rich: true };
+  assert.equal(trimTableModel(rich).rows.length, 1, 'eine Zelle mit Quellen-Chip ohne Text ist nicht leer');
 });

@@ -6,18 +6,18 @@
 // Quelle belegt wird, entscheidet allein der Quellen-Marker im Seiten-HTML —
 // `source_citations` ist dessen Ableitung und hier nur Lesestoff („n× zitiert").
 //
-// Nach JEDER Mutation geht `EVT.SOURCES_CHANGED` raus: der Beleg-Picker im
-// Notebook-Editor cacht die Quellenliste je Buch und verwirft sie darauf
-// (editor/notebook/toolbar/cite.js#invalidateSourceCache). Ohne das Event zeigt
-// er die alte Liste bis zum Buchwechsel.
+// Nach JEDER Mutation geht `EVT.SOURCES_CHANGED` raus (`_sourcesChanged` →
+// source-cache.js#notifySourcesChanged): Beleg-Picker und Quellen-Popover cachen
+// die Quellenliste je Buch und verwerfen sie darauf. Ohne das Event zeigen sie
+// die alte Liste bis zum Buchwechsel.
 
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { isSelectedBook, loadToken } from '../cards/book-guard.js';
 import { sameData } from '../utils/same-data.js';
-import { EVT } from '../events.js';
 import { markJumpFilter } from '../filter-persist.js';
 import { formatFull } from './format.js';
+import { notifySourcesChanged } from './source-cache.js';
 import { filterSources, primaryPersonLabel } from './search.js';
 import {
   SOURCE_TYPES, DEFAULT_SOURCE_TYPE,
@@ -560,8 +560,7 @@ export const sourcesMethods = {
 
   // ── Intern ─────────────────────────────────────────────────────────────────
   _sourcesChanged() {
-    const bookId = _bookId();
-    window.dispatchEvent(new CustomEvent(EVT.SOURCES_CHANGED, { detail: { bookId } }));
+    notifySourcesChanged(_bookId());
   },
 
   _flashSourcesSaved() {

@@ -13,7 +13,7 @@
 // statt den sichtbaren Text zu zerlegen — steht im Text noch ein veralteter
 // Kurzbeleg, zeigt das Popover trotzdem den aktuellen Stand.
 
-import { formatFullHtml, labelsFor, runsToText, locatorRuns } from './format.js';
+import { formatFullHtml, labelsFor, runsToText, locatorRuns, assignYearSuffixes } from './format.js';
 import { primaryPersonLabel } from './fields.js';
 import { CITE_MODE_DEFAULT } from './cite-html.js';
 
@@ -74,8 +74,13 @@ export function buildCitePopoverModel({
   // Kopfzeile: Urheber, sonst der Titel. Der Voll-Eintrag darunter wiederholt
   // beides — der Kopf ist der Wiedererkennungs-Anker, nicht der Nachweis.
   model.name = primaryPersonLabel(src) || String(src.title || '').trim();
+  // Jahres-Buchstabe („2020a") wie im Export: Bezugsmenge sind die Quellen des
+  // Buchs (lib/bibliography.js#buildBibliography), nicht der Abschnitt — sonst
+  // sagte das Popover „2020", waehrend Verzeichnis und PDF „2020a" setzen. Der
+  // Chip-Text bleibt davon unberuehrt (er ist ein Cache).
+  const suffix = assignYearSuffixes(sources, { lang }).get(src.id) || '';
   // Escapet in runsToHtml; der einzige erzeugte Tag ist <em> (Titel-Kursive).
-  model.entryHtml = formatFullHtml(src, { style, lang });
+  model.entryHtml = formatFullHtml(src, { style, lang, suffix });
   model.citeCount = Math.max(0, parseInt(src.cite_count, 10) || 0);
   model.url = sourceExternalUrl(src);
   return model;

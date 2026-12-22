@@ -41,7 +41,7 @@
           x-text="$app.t('sources.detect.summarySkipped', { n: srcDetectMeta?.lookupSkipped })"></span>
     <button type="button" class="btn-compact" @click="adoptAllDetected()"
             :disabled="sourcesBusy || detectedAdoptable().length === 0"
-            x-text="$app.t('sources.detect.adoptAll', { n: detectedAdoptable().length })"></button>
+            x-text="$app.t('sources.detect.adoptAll', { n: detectedAdoptableWorks() })"></button>
   </div>
 
   <ul class="sources-detect-list list-reset" x-show="srcDetected.length > 0" x-cloak>

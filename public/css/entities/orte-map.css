@@ -87,6 +87,38 @@
 
 .ort-map-located--inherited { font-style: italic; }
 
+/* KI-Treffer nur auf der Gemeinde (geo_fallback): Standard-Pin, aber blass —
+   «ungefähr», lohnt Nachschieben. Leaflet setzt die Klasse auf Icon und Schatten. */
+.ort-map .ort-marker--approx {
+  opacity: var(--opacity-muted);
+  filter: grayscale(1);
+}
+
+.ort-map-located--approx { font-style: italic; }
+
+/* Stapel: mehrere verortete Orte an derselben Stelle (orte-map.js#_addStackMarker).
+   Zahl-Pin; aufgefächert bleibt er als Mittelpunkt stehen (Klick klappt zu). */
+.ort-marker-stack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--card-accent);
+  color: var(--color-on-accent);
+  border: 2px solid var(--color-surface);
+  box-shadow: var(--shadow-md);
+  font-size: var(--font-size-xs);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.ort-marker-stack--open {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--card-accent);
+}
+
 .ort-marker-pin--unlocated {
   width: 18px;
   height: 18px;
@@ -146,6 +178,8 @@
   color: var(--color-muted);
 }
 
+.ort-popup__resolved--approx { font-style: italic; }
+
 .ort-popup__desc {
   margin: 0;
   font-size: var(--font-size-xs);
@@ -165,6 +199,30 @@
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Elternort-Vorschläge (orte-map-parents.js). */
+.ort-map-parents-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.ort-map-parent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) var(--space-xs);
+  border-left: 3px solid var(--card-accent);
+}
+
+.ort-map-parent-arrow,
+.ort-map-parent-via {
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+
+.ort-map-parent-via { margin-right: auto; }
 
 @media (max-width: 600px) {
   .ort-map { height: 440px; }

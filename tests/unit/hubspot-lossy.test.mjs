@@ -52,17 +52,23 @@ test('remoteImageKey: CDN, Blog-Domain und Skalier-Adresse sind dieselbe Datei',
 
 const html = (await import('../../lib/hubspot-html.js')).default;
 
-test('hubspotLockedParts: CTA am Ende sperrt nicht, mitten im Text schon', () => {
+test('hubspotLockedParts: CTA-Block sperrt nirgends (Platzhalter), CTA im Satz schon', () => {
   const tail = '<p>Text</p><h2>Mehr</h2><p>Schluss</p><p>{{ cta(\'abc-1\') }}</p><p>&nbsp;</p>';
   assert.deepEqual(html.hubspotLockedParts(tail), []);
   assert.deepEqual(html.hubspotLossyParts(tail), ['hs-cta'], 'der Verlust selbst bleibt sichtbar');
+  // Mitten im Post: reist als Platzhalter im Abschnitt; ob der ihn traegt,
+  // prueft der Adapter (cta-missing).
   const middle = '<p>Text</p><p>{{ cta(\'abc-1\') }}</p><p>Schluss</p>';
-  assert.deepEqual(html.hubspotLockedParts(middle), ['hs-cta']);
+  assert.deepEqual(html.hubspotLockedParts(middle), []);
+  assert.deepEqual(html.hubspotEmbeddableCtaKeys(middle), ['cta:abc-1']);
+  assert.deepEqual(html.hubspotEmbeddableCtaKeys(tail), [], 'der Rand am Ende zaehlt nicht');
+  // Neben Text im selben Absatz: bleibt ein Verlust.
+  assert.deepEqual(html.hubspotLockedParts('<p>Text {{ cta(\'abc-1\') }} mehr</p><p>Schluss</p>'), ['hs-cta']);
   // Gemischt: Ende frei, Mitte sperrt.
   assert.deepEqual(html.hubspotLockedParts('<p>A</p><div class="hs-embed-wrapper"><iframe src="https://y"></iframe></div><p>B</p><p>{{ cta(\'x\') }}</p>').sort(),
     ['hs-embed', 'iframe']);
-  // Bild nach dem CTA: das Bild ist App-Inhalt, der CTA steht dann mitten.
-  assert.deepEqual(html.hubspotLockedParts('<p>A</p><p>{{ cta(\'x\') }}</p><p><img src="https://x.hubspotusercontent-eu1.net/hubfs/1/a.png"></p>'), ['hs-cta']);
+  // Bild nach dem CTA: der CTA steht mitten — als Platzhalter kein Verlust.
+  assert.deepEqual(html.hubspotLockedParts('<p>A</p><p>{{ cta(\'x\') }}</p><p><img src="https://x.hubspotusercontent-eu1.net/hubfs/1/a.png"></p>'), []);
 });
 
 test('hubspotPreservedTail: liefert den Rand wörtlich, sonst leer', () => {
@@ -77,8 +83,12 @@ test('hubspotPreservedTail: liefert den Rand wörtlich, sonst leer', () => {
 });
 
 test('hubspotToAppHtml: CTA-Text (auch generische hs-cta-Klasse) wandert nicht in den Abschnitt', () => {
-  assert.equal(hubspotToAppHtml('<p>Text</p><span class="hs-cta-node hs-cta-9"><a href="https://x">Jetzt testen</a></span>'), '<p>Text</p>');
-  assert.equal(hubspotToAppHtml('<p>Text</p><p>{{ cta(\'abc\') }}</p>'), '<p>Text</p>');
+  const embed = (raw) => `<hr class="blog-embed" data-embed-kind="hs-cta" data-embed-raw="${raw}">`;
+  assert.equal(hubspotToAppHtml('<p>Text</p><span class="hs-cta-node hs-cta-9"><a href="https://x">Jetzt testen</a></span>'),
+    '<p>Text</p>' + embed('&lt;span class=&quot;hs-cta-node hs-cta-9&quot;&gt;&lt;a href=&quot;https://x&quot;&gt;Jetzt testen&lt;/a&gt;&lt;/span&gt;'));
+  assert.equal(hubspotToAppHtml('<p>Text</p><p>{{ cta(\'abc\') }}</p>'), '<p>Text</p>' + embed('&lt;p&gt;{{ cta(\'abc\') }}&lt;/p&gt;'));
+  // CTA im Satz: der Text bleibt, die CTA faellt (und sperrt, s.o.).
+  assert.equal(hubspotToAppHtml('<p>Text {{ cta(\'abc\') }} mehr</p>'), '<p>Text mehr</p>');
 });
 
 test('hubspotLossyParts: relative Links, Zell-Verbund, Meta-Feld mit Text, unsichere Ueberschrift-ID', () => {

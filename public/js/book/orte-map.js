@@ -13,18 +13,38 @@ import { loadLeaflet } from '../lazy-libs.js';
 import { countryLabel, countryView } from '../country-codes.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { lsSet } from '../safe-storage.js';
+import { trackUsageEvent } from '../usage-event.js';
 import { orteMapEditMethods } from './orte-map-edit.js';
 import { orteMapPlaceMethods } from './orte-map-place.js';
+import { orteMapParentMethods } from './orte-map-parents.js';
 
 // Fallback-Tile-URL, falls /config noch nicht geladen ist ($store.config.mapTiles
 // liefert die konfigurierte URL — self-hosted Tile-Server via app_settings
 // geocode.tiles.url).
-const OSM_TILES_DEFAULT = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+// Ohne {s}-Subdomain: OSM empfiehlt die a/b/c-Mirrors nicht mehr.
+const OSM_TILES_DEFAULT = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 // Pixel-Versatz eines erbenden Unterort-Pins zu seinem Elternort (je weiteres
 // Kind am selben Elternort eine Stufe weiter, vier pro Reihe).
 export function inheritedPinOffset(slot) {
   return [14 + (slot % 4) * 10, 14 + Math.floor(slot / 4) * 10];
+}
+
+// Schlüssel für «gleiche Stelle»: fünf Nachkommastellen (~1 m). Verortete Orte
+// mit demselben Schlüssel liegen als Stapel übereinander (KI-Auflösung auf die
+// Gemeinde: auf Prod 77 Orte genau auf der Ortsmitte von Olten).
+export function stackKey(lat, lng) {
+  return `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+}
+
+// Pixel-Versatz des i-ten Pins eines aufgefächerten Stapels: Fermat-Spirale um
+// die gemeinsame Stelle — gleichmässig dicht, auch bei Dutzenden Pins, und
+// zoomfest (Pixel, nicht Koordinaten).
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+export function stackPinOffset(i) {
+  const r = 22 + 16 * Math.sqrt(i);
+  const a = i * GOLDEN_ANGLE;
+  return [Math.round(r * Math.cos(a)), Math.round(r * Math.sin(a))];
 }
 
 export const orteMapMethods = {
@@ -128,6 +148,7 @@ export const orteMapMethods = {
     if (!isSelectedBook(bookId) || !this.orteRealEnabled || this.viewMode !== 'map') return;
     const el = this.$refs.orteMapEl;
     if (!el) return;
+    trackUsageEvent('orte.map', { action: 'open', located: this.orteMapped().length, total: this.orteFiltered.length });
     if (!this._map) {
       // zoomAnimation aus: der Karten-Tab lebt in einem x-show-Container, der
       // beim Tab-/Buchwechsel auf display:none geht. Eine laufende Zoom-Anim
@@ -136,6 +157,8 @@ export const orteMapMethods = {
       this._map = L.map(el, { scrollWheelZoom: true, zoomAnimation: false }).setView([20, 0], 2);
       this._markers = L.layerGroup().addTo(this._map);
       this._installZoomAnchor();
+      // Vor dem Platzier-Klick registriert: sieht den Platzier-Modus noch.
+      this._installStackCollapse();
       this._installMapPlace();
     }
     this._syncTileLayer(L);
@@ -170,9 +193,11 @@ export const orteMapMethods = {
   // gesetzt), darum kein loadLeaflet-await noetig. Gekoppelt via $watch in
   // orte-card.js — ohne diesen Pfad bleiben die Marker nach Such-/Filter-Reset
   // stehen, waehrend die Locate-Liste (x-for orteFiltered) schon gefiltert ist.
-  refreshOrteMarkersForFilter() {
+  // `fit=false`, wenn nur der Katalog neu geladen wurde (Live-Abgleich, Pflege,
+  // Komplettanalyse) und die Orts-Menge gleich blieb: Marker frisch, Ausschnitt bleibt.
+  refreshOrteMarkersForFilter(fit = true) {
     if (this.viewMode !== 'map' || !this._map) return;
-    this._renderOrteMarkers(window.L);
+    this._renderOrteMarkers(window.L, fit);
   },
 
   // Ausschnitt einpassen: auf die verorteten Marker, sonst aufs Schauplatz-Land
@@ -235,10 +260,29 @@ export const orteMapMethods = {
     if (!this._map || !this._markers) return;
     this._markers.clearLayers();
     this._markerById = {};
+    this._stackOf = {};
     const pts = [];
+    // Verortete Orte an derselben Stelle als Stapel: ein Zahl-Pin, Klick fächert
+    // die Pins spiralförmig auf (Pixel-Versatz wie bei erbenden Pins). Ohne das
+    // ist nur der oberste Pin klickbar und — gesperrt — auch nicht wegziehbar.
+    const groups = new Map();
     for (const o of this.orteMapped()) {
-      this._addOrtMarker(L, o, [o.lat, o.lng], 'located');
-      pts.push([o.lat, o.lng]);
+      const key = stackKey(o.lat, o.lng);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(o);
+    }
+    if (!this._expandedStacks) this._expandedStacks = new Set();
+    for (const key of [...this._expandedStacks]) {
+      if ((groups.get(key)?.length || 0) < 2) this._expandedStacks.delete(key);
+    }
+    for (const [key, arr] of groups) {
+      const ll = [arr[0].lat, arr[0].lng];
+      pts.push(ll);
+      if (arr.length === 1) { this._addOrtMarker(L, arr[0], ll, 'located'); continue; }
+      const open = this._expandedStacks.has(key);
+      if (open) arr.forEach((o, i) => this._addOrtMarker(L, o, ll, 'located', stackPinOffset(i)));
+      else for (const o of arr) this._stackOf[o.id] = key;
+      this._addStackMarker(L, key, ll, arr.length, open);
     }
     // Erst einpassen → die Pixel-Mitte liefert danach den Ankerpunkt für die
     // Orte ohne Georeferenz.
@@ -292,7 +336,11 @@ export const orteMapMethods = {
   _addOrtMarker(L, o, latlng, kind, offset = null) {
     // autoPan: zieht man einen Pin an den Kartenrand, schiebt die Karte mit.
     const opts = { draggable: true, autoPan: true };
-    if (kind !== 'located') {
+    if (kind === 'located') {
+      // Eigenes Icon nur, wenn nötig (Stapel-Versatz, «nur Gemeinde»); sonst der
+      // Leaflet-Standard-Pin.
+      if (offset || o.geo_fallback) opts.icon = this._locatedIcon(L, offset, !!o.geo_fallback);
+    } else {
       const [dx, dy] = offset || [0, 0];
       opts.icon = L.divIcon({
         className: `ort-marker-pin ort-marker-pin--${kind}`,
@@ -317,6 +365,7 @@ export const orteMapMethods = {
       // Zoom-Anker vor wrap(): die sichtbare Stelle in der aktuellen Welt-Kopie.
       this._zoomAnchor = L.latLng(ll.lat, ll.lng);
       ll = ll.wrap();
+      trackUsageEvent('orte.map', { action: 'drag' });
       this._onMarkerDropped(o.id, ll.lat, ll.lng);
     });
     marker.addTo(this._markers);
@@ -327,6 +376,57 @@ export const orteMapMethods = {
     // immer mit draggable:true erzeugt, damit der Drag-Handler existiert und
     // sich später per disable()/enable() umschalten lässt.
     if (kind === 'located' && this.geoLocked) marker.dragging?.disable();
+  },
+
+  // Standard-Pin (L.Icon.Default), um `offset` Pixel versetzt und/oder als
+  // «nur Gemeinde» gekennzeichnet (CSS .ort-marker--approx).
+  _locatedIcon(L, offset, approx) {
+    const [dx, dy] = offset || [0, 0];
+    return new L.Icon.Default({
+      iconAnchor: [12 - dx, 41 - dy],
+      shadowAnchor: [12 - dx, 41 - dy],
+      popupAnchor: [1 + dx, -34 + dy],
+      className: approx ? 'ort-marker--approx' : '',
+    });
+  },
+
+  // Zahl-Pin eines Stapels. Klick fächert auf bzw. klappt wieder zusammen. Die
+  // Zahl ist ein Integer (kein User-Text), der Tooltip ein Attribut (Leaflet
+  // setzt `title` per setAttribute).
+  _addStackMarker(L, key, latlng, n, open) {
+    const marker = L.marker(latlng, {
+      icon: L.divIcon({
+        className: `ort-marker-stack${open ? ' ort-marker-stack--open' : ''}`,
+        html: `<span>${Number(n)}</span>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+      }),
+      title: window.__app.t(open ? 'orte.map.stackCollapse' : 'orte.map.stackTip', { n }),
+      keyboard: true,
+      zIndexOffset: open ? -1000 : 1000,
+    });
+    marker.on('click', () => this.toggleMapStack(key));
+    marker.addTo(this._markers);
+  },
+
+  toggleMapStack(key) {
+    if (!this._expandedStacks) this._expandedStacks = new Set();
+    if (this._expandedStacks.has(key)) this._expandedStacks.delete(key);
+    else {
+      this._expandedStacks.add(key);
+      trackUsageEvent('orte.map', { action: 'stack-expand' });
+    }
+    this._renderOrteMarkers(window.L, false);
+  },
+
+  // Klick in die leere Karte klappt aufgefächerte Stapel zu (nicht im Platzier-
+  // Modus: dort setzt derselbe Klick einen Ort).
+  _installStackCollapse() {
+    this._map.on('click', () => {
+      if (this.placingOrtId != null || !this._expandedStacks?.size) return;
+      this._expandedStacks.clear();
+      this._renderOrteMarkers(window.L, false);
+    });
   },
 
   // Lock-Sperre umschalten: schützt verortete Marker vor versehentlichem
@@ -360,10 +460,15 @@ export const orteMapMethods = {
     if (sub) h += `<div class="ort-popup__sub">${sub}</div>`;
     // Match-Konfidenz: als was hat der Geocoder den Ort verortet (Toponym + Land)?
     // Nur bei KI-verorteten Orten gesetzt; deckt Fehltreffer auf (z.B. falsches Land).
+    // Musste der Geocoder auf die Gemeinde ausweichen (geo_fallback), sagt das
+    // Popup das — sonst stünde «Säliwald, Olten» über einem Pin auf der Ortsmitte.
     if (o.geo_query) {
       const landLbl = o.geo_land ? countryLabel(o.geo_land, this._geoLang || 'de') : '';
-      const resolvedTxt = landLbl ? `${o.geo_query} (${landLbl})` : o.geo_query;
-      h += `<div class="ort-popup__resolved">${esc(app.t('orte.map.resolvedAs', { ort: resolvedTxt }))}</div>`;
+      const withLand = (txt) => (landLbl ? `${txt} (${landLbl})` : txt);
+      const line = o.geo_fallback
+        ? app.t('orte.map.resolvedApprox', { town: withLand(o.geo_fallback), ort: o.geo_query })
+        : app.t('orte.map.resolvedAs', { ort: withLand(o.geo_query) });
+      h += `<div class="ort-popup__resolved${o.geo_fallback ? ' ort-popup__resolved--approx' : ''}">${esc(line)}</div>`;
     }
     if (o.beschreibung) {
       const t = o.beschreibung.length > 160 ? o.beschreibung.slice(0, 160) + '…' : o.beschreibung;
@@ -411,6 +516,12 @@ export const orteMapMethods = {
   // Karte bei jeder Zeile.
   focusMapMarker(id) {
     this.highlightOrtId = id;
+    // Liegt der Ort in einem zugeklappten Stapel, erst auffächern.
+    const stack = this._stackOf?.[id];
+    if (stack && this._map) {
+      this._expandedStacks.add(stack);
+      this._renderOrteMarkers(window.L, false);
+    }
     const marker = this._markerById?.[id];
     if (!marker || !this._map) return;
     this._map.panTo(marker.getLatLng(), { animate: true });
@@ -423,6 +534,8 @@ export const orteMapMethods = {
     this._teardownMapPlace();
     this._resetGeoHistory();
     this._unlocatedLatLng = {};
+    this._expandedStacks = new Set();
+    this._stackOf = {};
     this._zoomAnchor = null;
     this._gridRowsCache = null;
     clearTimeout(this._orteMapStatusTimer);
@@ -442,4 +555,5 @@ export const orteMapMethods = {
 
   ...orteMapEditMethods,
   ...orteMapPlaceMethods,
+  ...orteMapParentMethods,
 };

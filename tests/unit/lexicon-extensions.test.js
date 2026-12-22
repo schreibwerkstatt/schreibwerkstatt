@@ -57,8 +57,8 @@ test('analyzeBook: Genitiv eines Namens ist kein Lieblingswort', async () => {
   const html = '<p>' + Array(5).fill('Annas Blick traf die Wand.').join(' ') + '</p>';
   const names = buildNameStopwords(['Anna'], ['anna']);
   const { terms } = await analyzeBook([page(1, 1, html)], { nameStopwords: names });
-  assert.equal(terms.some(t => t.term === 'annas'), false);
-  assert.ok(terms.some(t => t.term === 'blick'));
+  assert.equal(terms.some(t => t.term.toLowerCase() === 'annas'), false);
+  assert.ok(terms.some(t => t.term === 'Blick'));
 });
 
 // ── Funktionswörter ──────────────────────────────────────────────────────────
@@ -70,7 +70,7 @@ test('analyzeBook: Funktionswörter führen die Lieblingswörter nicht an', asyn
   for (const fw of ['diese', 'konnte', 'sich', 'wieder', 'etwas']) {
     assert.equal(words.includes(fw), false, `${fw} ist ein Funktionswort`);
   }
-  assert.ok(words.includes('frau') && words.includes('erinnern'));
+  assert.ok(words.includes('Frau') && words.includes('erinnern'));
   // Inhaltswörter: frau, erinnern → 2 von 7 Token je Satz.
   assert.equal(stats.lex_density, Math.round((2 / 7) * 10000) / 10000);
 });

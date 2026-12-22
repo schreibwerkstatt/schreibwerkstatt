@@ -293,6 +293,10 @@ export const appCollabMethods = {
     // Map-Mutation: neue Reference triggert Alpine-Reaktivitaet.
     this.$store.collab.recentRemoteEdits = new Map(this.$store.collab.recentRemoteEdits);
     if (sawUnknownPage) this._scheduleTreeCatchUp('collab-new-page');
+    // Umfang der geaenderten Abschnitte nachziehen — Heute-Ring, Σ-Zeile und
+    // Plaketten rechnen daraus (book/tree/token-estimates.js).
+    const updatedIds = changes.filter(ch => ch?.page_id && ch.kind !== 'delete').map(ch => ch.page_id);
+    if (updatedIds.length) this._refreshTokEstsFor?.(updatedIds);
 
     if (touchedCurrent) this._onCurrentPageRemoteEdit(touchedCurrent);
     if (others.length === 1) {

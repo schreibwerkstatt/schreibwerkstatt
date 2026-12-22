@@ -28,6 +28,7 @@ const { db } = require('./connection');
 // beim Import bereinigen, sonst wandert der Defekt mit dem Buch mit.
 const { normalizeDatumFields } = require('../lib/datum-parse');
 const { normNaehe } = require('../lib/relation-naehe');
+const { SONG_ARTEN } = require('../lib/song-arten');
 const { suppressRelation } = require('./figures/relation-edits');
 const { manualFieldSet, serializeManualFields } = require('./location-fields');
 const { normFaktKategorie, markWorldFactsScanned } = require('./world-facts');
@@ -316,11 +317,11 @@ function restoreAnalysis(bookId, data, ctx) {
   const usedLoc = new Set();
   const insLoc = db.prepare(`INSERT INTO locations
     (book_id,loc_id,name,typ,beschreibung,erste_erwaehnung,erste_erwaehnung_page_id,stimmung,sort_order,user_email,
-     updated_at,lat,lng,land,geo_query,geo_land,manually_edited,manually_created,ki_name,manual_fields,ki_typ,ki_beschreibung,ki_stimmung,ki_land) VALUES (${Array(24).fill('?').join(',')})`);
+     updated_at,lat,lng,land,geo_query,geo_land,geo_fallback,manually_edited,manually_created,ki_name,manual_fields,ki_typ,ki_beschreibung,ki_stimmung,ki_land) VALUES (${Array(25).fill('?').join(',')})`);
   for (const r of arr('locations')) {
     const res = insLoc.run(bookId, _uniqueKey(usedLoc, r.loc_id), r.name, r.typ ?? null, r.beschreibung ?? null,
       r.erste_erwaehnung ?? null, pageOf(r.erste_erwaehnung_page_id), r.stimmung ?? null, r.sort_order ?? 0, email,
-      r.updated_at || _now(), r.lat ?? null, r.lng ?? null, r.land ?? null, r.geo_query ?? null, r.geo_land ?? null,
+      r.updated_at || _now(), r.lat ?? null, r.lng ?? null, r.land ?? null, r.geo_query ?? null, r.geo_land ?? null, r.geo_fallback ?? null,
       r.manually_edited ? 1 : 0, r.manually_created ? 1 : 0, r.ki_name ?? null, serializeManualFields(manualFieldSet(r)), r.ki_typ ?? null, r.ki_beschreibung ?? null, r.ki_stimmung ?? null, r.ki_land ?? null);
     locMap.set(r.id, res.lastInsertRowid);
   }
@@ -364,12 +365,12 @@ function restoreAnalysis(bookId, data, ctx) {
   // 5) songs
   const usedSong = new Set();
   const insSong = db.prepare(`INSERT INTO songs
-    (book_id,song_uid,titel,interpret,genre,kontext_typ,beschreibung,stimmung,erste_erwaehnung,erste_erwaehnung_page_id,
+    (book_id,song_uid,titel,interpret,art,genre,kontext_typ,beschreibung,stimmung,erste_erwaehnung,erste_erwaehnung_page_id,
      sort_order,user_email,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   for (const r of arr('songs')) {
-    const res = insSong.run(bookId, _uniqueKey(usedSong, r.song_uid), r.titel, r.interpret ?? null, r.genre ?? null,
-      r.kontext_typ ?? null, r.beschreibung ?? null, r.stimmung ?? null, r.erste_erwaehnung ?? null,
+    const res = insSong.run(bookId, _uniqueKey(usedSong, r.song_uid), r.titel, r.interpret ?? null,
+      SONG_ARTEN.includes(r.art) ? r.art : null, r.genre ?? null, r.kontext_typ ?? null, r.beschreibung ?? null, r.stimmung ?? null, r.erste_erwaehnung ?? null,
       pageOf(r.erste_erwaehnung_page_id), r.sort_order ?? 0, email, r.updated_at || _now());
     songMap.set(r.id, res.lastInsertRowid);
   }
@@ -550,6 +551,7 @@ function restoreExtras(bookId, extras, maps, importerEmail) {
     pageOf: (src) => (src == null ? null : (pageIdMap.get(src) ?? null)),
     chapterOf: (src) => (src == null ? null : (chapterIdMap.get(src) ?? null)),
     sourceMap: maps?.sourceIdMap instanceof Map ? maps.sourceIdMap : new Map(),
+    pageImageMap: maps?.pageImageIdMap instanceof Map ? maps.pageImageIdMap : new Map(),
   };
   const result = {};
   const run = db.transaction(() => {

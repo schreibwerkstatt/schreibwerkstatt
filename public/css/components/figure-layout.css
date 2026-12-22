@@ -1,0 +1,47 @@
+/* Darstellung einer Abbildung: Grösse + Ausrichtung (Bild-Dialog im
+   Notebook-Editor). Markup-SSoT public/js/figure/figure-html.js:
+
+     <figure class="figure--medium figure--left">
+
+   Ohne Klasse: volle Breite, zentriert (manuscript-content.css). Grössen sind
+   Bruchteile der Textbreite (FIGURE_SIZE_FRACTION), links/rechts lassen den
+   Text daneben fliessen. Dieselben drei Leseflächen wie manuscript-content.css
+   (Notebook, Bucheditor, Share-Reader); eigene Datei wegen des LOC-Deckels.
+   Klassennamen-Kopien: tests/unit/figure-drift.test.mjs. */
+@layer components {
+  :is(.page-content-view, .book-editor-page-body, .share-content) figure.figure--large { width: 75%; margin-inline: auto; }
+  :is(.page-content-view, .book-editor-page-body, .share-content) figure.figure--medium { width: 50%; margin-inline: auto; }
+  :is(.page-content-view, .book-editor-page-body, .share-content) figure.figure--small { width: 33%; margin-inline: auto; }
+  /* Umfluss. Der Abstand zum Text steht nur auf der Textseite. */
+  :is(.page-content-view, .book-editor-page-body, .share-content) figure.figure--left {
+    float: left;
+    margin: var(--space-xs) var(--space-lg) var(--space-md) 0;
+  }
+  :is(.page-content-view, .book-editor-page-body, .share-content) figure.figure--right {
+    float: right;
+    margin: var(--space-xs) 0 var(--space-md) var(--space-lg);
+  }
+  /* Was die Abbildung trägt, steht linksbündig unter einem seitlichen Bild —
+     zentriert unter einem schmalen Bild neben Fliesstext wirkt es verloren. */
+  :is(.page-content-view, .book-editor-page-body, .share-content)
+    figure:is(.figure--left, .figure--right) :is(figcaption, .figure-credit) {
+    text-align: start;
+  }
+  /* Ein Umfluss endet mit dem Abschnitt, nicht mitten im nächsten. */
+  :is(.page-content-view, .book-editor-page-body, .share-content)::after {
+    content: '';
+    display: block;
+    clear: both;
+  }
+
+  /* Schmaler Bildschirm: neben einem Drittel bliebe kaum Platz für Text — das
+     Bild steht dann allein, die Grösse bleibt erkennbar. Media- statt
+     Container-Query: ein `container-type` am Editor-Container verschöbe jedes
+     verankerte Popover darin (css/CLAUDE.md). */
+  @media (max-width: 600px) {
+    :is(.page-content-view, .book-editor-page-body, .share-content) figure:is(.figure--left, .figure--right) {
+      float: none;
+      margin-inline: auto;
+    }
+  }
+}

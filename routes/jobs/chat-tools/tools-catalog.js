@@ -15,6 +15,7 @@ const {
 const { locationMentions } = require('./location-mentions');
 const { listLocationAliasesByLocation } = require('../../../db/location-aliases');
 const { listPageNamesForBook } = require('../../../db/content-names');
+const { pageIdAnywhere } = require('../../../db/write-helpers');
 const { IDEE_STATUSES, isOpenIdeeStatus, normalizeIdeeStatus } = require('../../../lib/ideen-status');
 const { listLocationChaptersWithNames } = require('../../../db/book-chat/text');
 const { attachLinks: attachIdeaLinks } = require('../../../db/ideen');
@@ -177,6 +178,7 @@ function tool_list_songs(input, ctx) {
     song_id:                    r.song_uid,
     titel:                      r.titel,
     interpret:                  r.interpret || null,
+    art:                        r.art || null,
     genre:                      r.genre || null,
     kontext_typ:                r.kontext_typ || null,
     beschreibung:               r.beschreibung || null,
@@ -386,17 +388,18 @@ function tool_list_figures(input, ctx) {
 // Leerer Index heisst „nie analysiert", nicht „das Buch hat keine Weltregeln":
 // `scanned` trennt beides, damit der Agent aus einer leeren Antwort nicht
 // schliesst, es gebe nichts, und die Aussage als Fakt weitergibt.
-/** Abschnittsname → page_id, nur für Namen, die im Buch genau einmal vorkommen. */
-function _uniquePageIdsByName(bookId) {
-  const map = new Map();
-  const dup = new Set();
+/** Abschnittsname → page_id, nur für Namen, die im Buch eindeutig sind — typografisch
+ *  tolerant wie die Schreibpfade (db/write-helpers.js#pageIdAnywhere). */
+function _pageIdResolver(bookId) {
+  const byChapter = {};
   for (const p of listPageNamesForBook(bookId)) {
     const n = String(p.page_name || '').trim();
     if (!n) continue;
-    if (map.has(n)) dup.add(n); else map.set(n, p.page_id);
+    const m = (byChapter[p.chapter_id ?? 0] ??= {});
+    // Zwei gleichnamige Abschnitte im selben Kapitel: der Name löst nicht auf.
+    m[n] = Object.hasOwn(m, n) && m[n] !== p.page_id ? null : p.page_id;
   }
-  for (const n of dup) map.delete(n);
-  return map;
+  return seite => (seite ? pageIdAnywhere(byChapter, String(seite).trim()) : null);
 }
 
 function tool_list_world_facts(input, ctx) {
@@ -419,20 +422,23 @@ function tool_list_world_facts(input, ctx) {
 
   // Abschnitt des Fakts: die Analyse hält ihn als Namen (`seite`) fest. Eindeutige
   // Abschnittsnamen lösen auf eine page_id auf — damit lässt sich die Stelle lesen.
-  const pageIdByName = _uniquePageIdsByName(ctx.bookId);
+  const pageIdOf = _pageIdResolver(ctx.bookId);
   return pagedList(input, ctx, {
     head: { ...analysisStand(ctx), total: rows.length, scanned: true },
     key: 'fakten',
-    items: rows.map(r => ({
-      kategorie:    r.kategorie || null,
-      subjekt:      r.subjekt || null,
-      fakt:         r.fakt,
-      seite:        r.seite || null,
-      ...(r.seite && pageIdByName.has(r.seite.trim()) ? { page_id: pageIdByName.get(r.seite.trim()) } : {}),
-      kapitel:      r.kapitel,
-      // Faktencheck: per Quelle als real falsch belegt — Buchaussage, keine reale Tatsache.
-      ...(r.widerlegt ? { real_widerlegt: true } : {}),
-    })),
+    items: rows.map(r => {
+      const pageId = pageIdOf(r.seite);
+      return {
+        kategorie:    r.kategorie || null,
+        subjekt:      r.subjekt || null,
+        fakt:         r.fakt,
+        seite:        r.seite || null,
+        ...(pageId != null ? { page_id: pageId } : {}),
+        kapitel:      r.kapitel,
+        // Faktencheck: per Quelle als real falsch belegt — Buchaussage, keine reale Tatsache.
+        ...(r.widerlegt ? { real_widerlegt: true } : {}),
+      };
+    }),
   });
 }
 

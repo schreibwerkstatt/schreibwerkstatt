@@ -4,12 +4,14 @@ const { validateFigurePatch, patchFigure, deleteStaleFigures, deleteFigureRelati
 const { mergeFigures } = require('../db/entity-merge');
 const { loadOrderedBookContents, idMapsFromContents } = require('./jobs/shared/loader');
 const { recomputeBookFigureMentions } = require('../lib/page-index');
+const { refreshFigureMentions } = require('../lib/figure-mentions');
 const { toIntId } = require('../lib/validate');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const searchIndex = require('../lib/search');
 const { enqueueEmbedIndexJob } = require('./jobs/embed-index');
 const { runBookRelationCheck } = require('./jobs/finetune-export/lib/relation-check-book');
+const { expectedFigureRowId } = require('./figure-expect');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -63,8 +65,14 @@ router.get('/:book_id/relation-check', async (req, res) => {
 
 // Body des Katalog-PUT prüfen: ohne diese Prüfung enden ein fehlender Name
 // oder eine doppelte fig_id erst an NOT NULL/UNIQUE als 500 INTERNAL.
-function _validateFigurenBody(figuren) {
+// Der PUT ist Ganz-Ersatz mit `onMissing: 'delete'`: eine fehlende oder leere Liste
+// löschte jede Figur samt CASCADE (Plot-Beats, Recherche-Links, Ereignisse,
+// Schulweg, Stationen). Darum leert er den Katalog nur auf ausdrücklichen Wunsch
+// (`allow_empty: true`, z. B. Testaufräumen auf einen leeren Ausgangsstand) — ein
+// vergessener Body oder ein Client-Fehler mit `[]` endet als 400.
+function _validateFigurenBody(figuren, allowEmpty = false) {
   if (!Array.isArray(figuren)) return { error_code: 'INVALID_VALUE', field: 'figuren' };
+  if (!figuren.length && !allowEmpty) return { error_code: 'INVALID_VALUE', field: 'figuren', reason: 'empty' };
   const seen = new Set();
   for (const f of figuren) {
     if (!f || typeof f !== 'object') return { error_code: 'INVALID_VALUE', field: 'figuren' };
@@ -81,8 +89,8 @@ function _validateFigurenBody(figuren) {
 router.put('/:book_id', jsonBody, async (req, res) => {
   const userEmail = sessionEmail(req);
   const bookId = req.bookId;
-  const figuren = req.body?.figuren ?? [];
-  const invalid = _validateFigurenBody(figuren);
+  const figuren = req.body?.figuren;
+  const invalid = _validateFigurenBody(figuren, req.body?.allow_empty === true);
   if (invalid) return res.status(400).json(invalid);
   // Namens→ID-Maps über den Content-Store (derselbe Bau wie in der Komplettanalyse,
   // inkl. ausgeschlossener Kapitel — der Katalog kennt auch deren Seiten). Ohne sie
@@ -116,6 +124,16 @@ router.put('/:book_id', jsonBody, async (req, res) => {
     }
   });
 });
+
+// Erwähnungs-Index nach Umbenennen/Zusammenführen auf Volltext neu aufbauen, im
+// Hintergrund und je (Buch, User) gebündelt (lib/figure-mentions.js). Die
+// Antwort ist dann schon raus; ein Fehler wird nur geloggt.
+function _refreshMentionsInBackground(bookId, userEmail, anlass) {
+  refreshFigureMentions(bookId, userEmail)
+    .then(({ figures, pagesProcessed, runs }) => logger.info(
+      `Figuren-Mentions nach ${anlass} aktualisiert: Buch ${bookId}, ${figures} Figuren × ${pagesProcessed} Abschnitte (${runs} Lauf/Läufe).`))
+    .catch(e => logger.warn(`Figuren-Mentions nach ${anlass} (Buch ${bookId}) fehlgeschlagen: ${e.message}`));
+}
 
 // Zwei Figuren zusammenführen: alle Referenzen der Quelle wandern aufs Ziel, die
 // Quelle wird gelöscht (Merge-Kern db/entity-merge.js). Gedacht für verwaiste
@@ -168,41 +186,33 @@ router.post('/:book_id/merge', jsonBody, (req, res) => {
   res.json({ ok: true, ...result });
   // page_figure_mentions ist abgeleitet: die Summe aus dem Merge hält den Stand
   // brauchbar, korrekt wird er erst mit dem Neu-Scan (der auch den kurzname des
-  // Ziels berücksichtigt). Wie im PUT-Pfad im Hintergrund.
-  setImmediate(() => {
-    try {
-      recomputeBookFigureMentions(bookId, userEmail);
-    } catch (e) {
-      logger.warn(`Figuren-Mentions nach Merge (Buch ${bookId}) fehlgeschlagen: ${e.message}`);
-    }
-  });
+  // Ziels berücksichtigt).
+  _refreshMentionsInBackground(bookId, userEmail, 'Merge');
 });
 
 // Einzelne Figur im Katalog pflegen (Steckbrief der Figurenkarte). Nur die
 // übergebenen Felder dieser Figur; setzt manually_edited (Autorenpflege schlägt
 // Analyse). Schreibkern + Validierung: db/figures/patch.js. `:fig_id` ist die
-// öffentliche Kennung (figures.fig_id), wie GET sie als `id` liefert.
+// öffentliche Kennung (figures.fig_id), wie GET sie als `id` liefert. Body
+// `expect_id` (optional) = `row_id` aus GET: Vorbedingung «noch dieselbe Figur»,
+// sonst 409 FIGURE_CHANGED (routes/figure-expect.js) — die Komplettanalyse
+// vergibt fig_ids neu, ein offenes Formular sähe sonst eine andere Figur.
 router.patch('/:book_id/:fig_id', jsonBody, (req, res) => {
   const figId = String(req.params.fig_id || '').trim();
   if (!figId) return res.status(400).json({ error_code: 'INVALID_ID' });
   const { fields, error } = validateFigurePatch(req.body);
   if (error) return res.status(400).json(error);
+  const expectId = expectedFigureRowId(req);
+  if (Number.isNaN(expectId)) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'expect_id' } });
   const bookId = req.bookId;
   const userEmail = sessionEmail(req);
-  const r = patchFigure(bookId, userEmail, figId, fields);
+  const r = patchFigure(bookId, userEmail, figId, fields, { expectId });
   if (!r) return res.status(404).json({ error_code: 'NOT_FOUND' });
+  if (r.conflict) return res.status(409).json({ error_code: 'FIGURE_CHANGED' });
   if (r.changed.length) searchIndex.upsertFigure(r.id);
   res.json({ ok: true, changed: r.changed });
-  // Name/Kurzname speisen den Erwähnungs-Scan — wie beim PUT im Hintergrund.
-  if (r.nameChanged) {
-    setImmediate(() => {
-      try {
-        recomputeBookFigureMentions(bookId, userEmail);
-      } catch (e) {
-        logger.warn(`Figuren-Mentions nach Steckbrief-Änderung (Buch ${bookId}) fehlgeschlagen: ${e.message}`);
-      }
-    });
-  }
+  // Name/Kurzname speisen den Erwähnungs-Scan.
+  if (r.nameChanged) _refreshMentionsInBackground(bookId, userEmail, 'Steckbrief-Änderung');
 });
 
 // Einzelne Beziehung löschen bzw. umhängen (Knöpfe an gemeldeten Kanten der

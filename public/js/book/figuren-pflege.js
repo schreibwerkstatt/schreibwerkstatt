@@ -14,6 +14,18 @@
 //   * «Zusammenführen mit …» (aktive und verwaiste Figuren) ist der geteilte
 //     Merge-Picker aller Katalog-Listen (book/entity-merge-picker.js); hier nur
 //     dessen Reset beim Buchwechsel.
+//   * Kennungswechsel: die Komplettanalyse vergibt `fig_id` neu, die Zeile
+//     (`row_id` = figures.id) bleibt. Jede Schreibanfrage der Karte (Steckbrief,
+//     Schulweg, Berufsweg/Hobbys) schickt die gesehene Zeilen-ID als `expect_id`
+//     mit; der Server antwortet 409 FIGURE_CHANGED, wenn die fig_id inzwischen
+//     eine andere Figur bezeichnet (routes/figure-expect.js). Ein Katalog-Reload
+//     mit verschobener Zuordnung schliesst offene Formulare mit Hinweis und zieht
+//     Auswahl, Lebenslauf-Spalten und Permalink auf die neuen fig_ids
+//     (`_figurIdentitaetAbgleich`).
+//   * Der Steckbrief vergleicht beim Speichern mit dem Stand beim Öffnen
+//     (`figurEditOrig`), nicht mit dem Live-Katalog: ein Feld, das ein anderer
+//     Tab inzwischen gepflegt hat, wird nicht zurückgesetzt; hat der User selbst
+//     dasselbe Feld geändert, meldet die Karte den Konflikt, statt zu überschreiben.
 //
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 
@@ -73,7 +85,8 @@ export function figurRenameOffers(fig, fields) {
   return out.sort((a, b) => b.old.length - a.old.length);
 }
 
-/** Pure: geänderte Felder zwischen Figur und Formular-Entwurf ({ key: wert|null }). */
+/** Pure: geänderte Felder zwischen Ausgangsstand (Figur oder Snapshot beim Öffnen)
+ *  und Formular-Entwurf ({ key: wert|null }). */
 export function figurEditDiff(fig, draft) {
   const out = {};
   for (const d of FIGUR_EDIT_FIELDS) {
@@ -85,6 +98,52 @@ export function figurEditDiff(fig, draft) {
     if (next !== _norm(fig?.[d.key])) out[d.key] = next || null;
   }
   return out;
+}
+
+const _feldWert = (d, obj) => (d.flag ? !!obj?.[d.key] : _norm(obj?.[d.key]));
+
+/** Pure: Felder des Entwurfs (`fields` aus figurEditDiff), die seit dem Öffnen
+ *  (`orig`) auch im Katalog (`live`) geändert wurden — auf einen anderen Wert als
+ *  den eigenen. Diese würde ein Speichern still überschreiben. */
+export function figurEditKonflikte(orig, fields, live) {
+  const out = [];
+  for (const d of FIGUR_EDIT_FIELDS) {
+    if (!(d.key in fields)) continue;
+    const jetzt = _feldWert(d, live);
+    if (jetzt !== _feldWert(d, orig) && jetzt !== _feldWert(d, fields)) out.push(d.key);
+  }
+  return out;
+}
+
+/** Pure: Query-Teil der Vorbedingung «noch dieselbe Figur» ('' ohne row_id). */
+export function figurExpectQuery(f) {
+  return f?.row_id != null ? `?expect_id=${encodeURIComponent(f.row_id)}` : '';
+}
+
+/** Pure: Zuordnung fig_id → row_id eines Katalogs. */
+export function figurRowIdMap(figuren) {
+  const out = {};
+  for (const f of figuren || []) if (f?.id != null && f.row_id != null) out[f.id] = f.row_id;
+  return out;
+}
+
+/** Pure: Wohin ist jede bisherige fig_id gewandert? `prev`/`next` = figurRowIdMap.
+ *  Liefert null, wenn jede bisherige fig_id dieselbe Zeile bezeichnet, sonst
+ *  `{ remap: Map(alteFigId → neueFigId|null), moved }` — `moved` = mindestens eine
+ *  Zeile trägt jetzt eine andere fig_id bzw. eine fig_id eine andere Zeile (Analyse-
+ *  Lauf); bloss gelöschte Figuren zählen nicht dazu. */
+export function figurIdRemap(prev, next) {
+  const figByRow = new Map(Object.entries(next || {}).map(([fid, row]) => [row, fid]));
+  const remap = new Map();
+  let changed = false, moved = false;
+  for (const [fid, row] of Object.entries(prev || {})) {
+    const neu = figByRow.get(row) ?? null;
+    remap.set(fid, neu);
+    if (neu === fid) continue;
+    changed = true;
+    if (neu !== null || fid in (next || {})) moved = true;
+  }
+  return changed ? { remap, moved } : null;
 }
 
 export const figurPflegeMethods = {
@@ -179,13 +238,19 @@ export const figurPflegeMethods = {
   },
 
   startFigurEdit(f) {
+    const werte = () => Object.fromEntries(FIGUR_EDIT_FIELDS.map(d => [d.key, d.flag ? !!f[d.key] : (f[d.key] ?? '')]));
     this.figurEditId = f.id;
-    this.figurEditDraft = Object.fromEntries(FIGUR_EDIT_FIELDS.map(d => [d.key, d.flag ? !!f[d.key] : (f[d.key] ?? '')]));
+    this.figurEditRowId = f.row_id ?? null;
+    this.figurEditOrig = werte();
+    this.figurEditDraft = werte();
     this.figurEditError = '';
+    this.figurIdentityNotice = '';
   },
 
   cancelFigurEdit() {
     this.figurEditId = null;
+    this.figurEditRowId = null;
+    this.figurEditOrig = {};
     this.figurEditDraft = {};
     this.figurEditError = '';
   },
@@ -193,32 +258,108 @@ export const figurPflegeMethods = {
   async saveFigurEdit(f) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId || this.figurEditBusy || this.figurEditId !== f.id) return;
-    const fields = figurEditDiff(f, this.figurEditDraft);
+    const orig = this.figurEditOrig || {};
+    const fields = figurEditDiff(orig, this.figurEditDraft);
     if (!Object.keys(fields).length) { this.cancelFigurEdit(); return; }
     if ('name' in fields && !fields.name) { this.figurEditError = _t('figuren.edit.nameRequired'); return; }
+    // Ein selbst geändertes Feld lautet im Katalog inzwischen anders (anderer Tab,
+    // Analyse-Lauf): melden statt überschreiben. Der neue Katalogwert wird die
+    // Vergleichsbasis — ein zweites Speichern ist die bewusste Entscheidung.
+    const konflikte = figurEditKonflikte(orig, fields, f);
+    if (konflikte.length) {
+      const flags = new Set(FIGUR_EDIT_FIELDS.filter(d => d.flag).map(d => d.key));
+      this.figurEditOrig = { ...orig, ...Object.fromEntries(konflikte.map(k => [k, flags.has(k) ? !!f[k] : (f[k] ?? '')])) };
+      this.figurEditError = _t('figuren.edit.conflict', { felder: konflikte.map(k => _t('figuren.field.' + k)).join(', ') });
+      return;
+    }
     this.figurEditBusy = true;
     this.figurEditError = '';
     try {
-      await sendJson(`/figures/${encodeURIComponent(bookId)}/${encodeURIComponent(f.id)}`, 'PATCH', { fields });
+      await sendJson(`/figures/${encodeURIComponent(bookId)}/${encodeURIComponent(f.id)}`, 'PATCH', {
+        fields, expect_id: this.figurEditRowId ?? f.row_id ?? undefined,
+      });
       if (!isSelectedBook(bookId)) return;
       this.cancelFigurEdit();
       this.figurPflegeMessage = _t('figuren.edit.saved', { name: fields.name || f.name });
-      this.figurRenameOffers = figurRenameOffers(f, fields);
+      this.figurRenameOffers = figurRenameOffers(orig, fields);
       await window.__app.loadFiguren(bookId);
       // Die Geburt für die Schullaufbahn rechnet der Server — nach einem neuen
       // Geburtsdatum neu holen, sonst rechnet der Steckbrief mit dem alten.
       if ('geburtstag' in fields) this.loadFigurenSchulwege?.();
     } catch (e) {
+      if (this._figurChangedHandled(e, bookId)) return;
       console.error('[saveFigurEdit]', e);
-      this.figurEditError = tFetchError(e) || _t('figuren.edit.saveError');
+      if (isSelectedBook(bookId)) this.figurEditError = tFetchError(e) || _t('figuren.edit.saveError');
     } finally {
       this.figurEditBusy = false;
     }
   },
 
+  // 409 FIGURE_CHANGED einer Figuren-Schreibanfrage: die fig_id bezeichnet seit
+  // dem Öffnen eine andere Figur (Komplettanalyse). Offene Formulare schliessen,
+  // Hinweis zeigen, Katalog neu laden (der Watcher zieht dann Auswahl und Listen
+  // nach). true = behandelt.
+  _figurChangedHandled(e, bookId) {
+    if (e?.code !== 'FIGURE_CHANGED' || !isSelectedBook(bookId)) return false;
+    this._figurFormulareSchliessen();
+    this.figurIdentityNotice = tFetchError(e);
+    window.__app.loadFiguren(bookId);
+    return true;
+  },
+
+  _figurFormulareSchliessen() {
+    this.cancelFigurEdit();
+    this.cancelFigurSchulEdit?.();
+    this.cancelFigurStationEdit?.();
+  },
+
+  // Katalog geladen (Watcher in cards/figuren-card.js): hat sich die Zuordnung
+  // fig_id → Zeile verschoben (Komplettanalyse), zeigen offene Formulare, Auswahl
+  // und die nach fig_id geschlüsselten Nebendaten auf andere Figuren. Ein Formular
+  // der betroffenen Figur wird geschlossen (nie auf eine andere Figur committet),
+  // Auswahl und Lebenslauf-Spalten folgen ihrer Zeile, Schulwege/Stationen/Plot-
+  // Rückverweise laden neu. Leerer Katalog (Buchwechsel) setzt nur neu auf.
+  _figurIdentitaetAbgleich(figuren) {
+    const book = String(Alpine.store('nav').selectedBookId ?? '');
+    const prev = this._figurRowIds;
+    const next = figurRowIdMap(figuren);
+    const sameBook = this._figurRowIdsBookId === book;
+    this._figurRowIds = next;
+    this._figurRowIdsBookId = book;
+    if (!prev || !sameBook || !figuren?.length) return;
+    const diff = figurIdRemap(prev, next);
+    if (!diff) return;
+    const { remap, moved } = diff;
+    const betroffen = (id) => id != null && remap.has(id) && remap.get(id) !== id;
+    const neu = (id) => (id != null && remap.has(id) ? remap.get(id) : id);
+    let geschlossen = false;
+    if (betroffen(this.figurEditId)) { this.cancelFigurEdit(); geschlossen = true; }
+    if (betroffen(this.figurSchulEditId)) { this.cancelFigurSchulEdit?.(); geschlossen = true; }
+    if (betroffen(this.figurStationEdit?.figId)) { this.cancelFigurStationEdit?.(); geschlossen = true; }
+    if (geschlossen) this.figurIdentityNotice = _t('figuren.identityChanged');
+    if (betroffen(this.actionMenuTarget)) this.closeActionMenu?.();
+    const ids = [];
+    for (const id of this.figurenLebenslaufIds || []) {
+      const n = neu(id);
+      if (n != null && !ids.includes(n)) ids.push(n);
+    }
+    if (ids.join('|') !== (this.figurenLebenslaufIds || []).join('|')) this.figurenLebenslaufIds = ids;
+    const ui = Alpine.store('catalogUi');
+    if (betroffen(ui.selectedFigurId)) ui.selectedFigurId = neu(ui.selectedFigurId);
+    if (betroffen(this.figurenAlterOpenId)) this.figurenAlterOpenId = neu(this.figurenAlterOpenId);
+    if (!moved) return;
+    this._resetMergePick?.();
+    this.loadFigurenSchulwege?.();
+    this.loadFigurenStationen?.();
+    this.loadPlotBacklinks?.('figure');
+  },
+
   // Buchwechsel/View-Reset: Formular, Merge-Auswahl und Meldung gehören zum alten Buch.
   _resetFigurPflege() {
     this.cancelFigurEdit();
+    this.figurIdentityNotice = '';
+    this._figurRowIds = null;
+    this._figurRowIdsBookId = null;
     this.figurEditBusy = false;
     this.figurStaleDeleting = false;
     this.closeActionMenu?.();

@@ -16,7 +16,7 @@ require('./migrations');
 // (db/figures/refs.js), nicht als eigene Kopie hier.
 const { figIdMaps } = require('./figures/refs');
 const { NOW_ISO_SQL } = require('./now');
-const { toRefString: _toRefString, chapterNameMap, onlyInChapters } = require('./write-helpers');
+const { toRefString: _toRefString, chapterNameMap, onlyInChapters, resolveFirstMentionPageId, chapterIdByName } = require('./write-helpers');
 const logger = require('../logger');
 const { matchLocations, normLocName, locationHintKey } = require('../lib/entity-match');
 const { manualFieldSet } = require('./location-fields');
@@ -90,7 +90,7 @@ function planOrteMatch(bookId, orte, userEmail, chNameToId = null, hint = null) 
   const incoming = orte.map(o => ({
     id: o.id, name: o.name, typ: o.typ, land: o.land, lat: o.lat, lng: o.lng,
     chapters: (o.kapitel || [])
-      .map(k => chNameToId?.[_toRefString(typeof k === 'object' && k ? (k.name ?? k) : k)])
+      .map(k => chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k))
       .filter(v => v != null),
     figures: (o.figuren || []).map(fid => byFigId[fid]).filter(v => v != null),
   }));
@@ -150,22 +150,8 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
   }
   // Löst erste_erwaehnung einer Location auf eine konkrete page_id auf.
   // Scope: Kapitel aus location_chapters (o.kapitel). Fallback: Unambiguous-Match.
-  const resolveErstePageIdForOrt = (ersteErwaehnung, kapitel) => {
-    if (!ersteErwaehnung) return null;
-    for (const k of (kapitel || [])) {
-      const chName = _toRefString(typeof k === 'object' && k ? (k.name ?? k) : k);
-      const chapId = chName ? chNameToId?.[chName] : null;
-      if (chapId != null) {
-        const pid = pageNameToIdByChapter[chapId]?.[ersteErwaehnung];
-        if (pid) return pid;
-      }
-    }
-    const cand = [];
-    for (const m of Object.values(pageNameToIdByChapter)) {
-      if (m[ersteErwaehnung]) cand.push(m[ersteErwaehnung]);
-    }
-    return cand.length === 1 ? cand[0] : null;
-  };
+  const resolveErstePageIdForOrt = (ersteErwaehnung, kapitel) =>
+    resolveFirstMentionPageId(ersteErwaehnung, kapitel, chNameToId, pageNameToIdByChapter);
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal  = userEmail ? [userEmail] : [];
   // Reconcile-Modus (siehe figures.js): matchBy 'name' (Komplettanalyse) matcht per
@@ -201,7 +187,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
     if (opts.preserveExistingCoords) {
       coordByName = new Map();
       const cr = db.prepare(
-        `SELECT name, lat, lng, land FROM locations WHERE book_id = ? AND ${emailCond} AND lat IS NOT NULL AND lng IS NOT NULL`
+        `SELECT name, lat, lng, land, geo_fallback FROM locations WHERE book_id = ? AND ${emailCond} AND lat IS NOT NULL AND lng IS NOT NULL`
       ).all(bookId, ...emailVal);
       for (const r of cr) {
         const key = String(r.name || '').trim().toLowerCase();
@@ -292,8 +278,9 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
     const delLc = db.prepare('DELETE FROM location_chapters WHERE location_id = ?');
     // Geocode-Resolve-Cache: bei Umbenennung nullen (Toponym-Aufloesung ist dann
     // stale), bei Komplett-Reextraktion per Name reattachen (geoByName).
-    const resetGeo = db.prepare('UPDATE locations SET geo_query = NULL, geo_land = NULL WHERE id = ?');
+    const resetGeo = db.prepare('UPDATE locations SET geo_query = NULL, geo_land = NULL, geo_fallback = NULL WHERE id = ?');
     const setGeo = db.prepare('UPDATE locations SET geo_query = ?, geo_land = ? WHERE id = ?');
+    const setFallback = db.prepare('UPDATE locations SET geo_fallback = ? WHERE id = ?');
     // location_figures.figure_id ist INTEGER (figures.id) seit Mig 73 — Lookup TEXT → INT.
     const { byFigId: figIdToRowId } = figIdMaps(bookId, userEmail);
     const insLf = db.prepare('INSERT OR IGNORE INTO location_figures (location_id, figure_id) VALUES (?, ?)');
@@ -318,7 +305,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
         const m = (prev && prev.lat != null && prev.lng != null)
           ? prev
           : coordByName.get(String(o.name || '').trim().toLowerCase());
-        if (m) { o.lat = m.lat; o.lng = m.lng; }
+        if (m) { o.lat = m.lat; o.lng = m.lng; if (m !== prev) o._geoFallback = m.geo_fallback || null; }
         if (!o.land && (prev?.land || m?.land)) o.land = prev?.land || m.land;
       }
       const lat = _lat(o.lat);
@@ -343,6 +330,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
         upd.run(o.id, name, typ || null, beschreibung || null,
           o.erste_erwaehnung || null, erstPageId, stimmung || null,
           land, lat, lng, i, kiName, locDbId);
+        if (o._geoFallback && lat != null) setFallback.run(o._geoFallback, locDbId);
         delLf.run(locDbId);
         delLc.run(locDbId);
         // Resolve-Cache fallen lassen, wenn das Label sich aendert ODER der User
@@ -368,6 +356,8 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
           const g = geoByName.get(String(o.name || '').trim().toLowerCase());
           if (g) setGeo.run(g.geo_query, g.geo_land || null, locDbId);
         }
+        // Genauigkeit gehört zu den übernommenen Koordinaten (coordByName).
+        if (o._geoFallback && lat != null) setFallback.run(o._geoFallback, locDbId);
       }
       if (matchByName) setKi.run(o.typ || null, o.beschreibung || null, o.stimmung || null, kiLand, locDbId);
       for (const fid of (o.figuren || [])) {
@@ -377,9 +367,7 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
         else if (ref) droppedFigRefs++;
       }
       for (const k of (o.kapitel || [])) {
-        const chName = _toRefString(typeof k === 'object' && k ? (k.name ?? k) : k);
-        if (!chName) continue;
-        const chapId = chNameToId?.[chName] ?? null;
+        const chapId = chapterIdByName(chNameToId, typeof k === 'object' && k ? (k.name ?? k) : k);
         const haeufigkeit = (k && typeof k === 'object' && k.haeufigkeit) || 1;
         if (chapId != null) insLc.run(locDbId, chapId, haeufigkeit);
       }
@@ -394,19 +382,33 @@ function saveOrteToDb(bookId, orte, userEmail, chNameToId = null, pageNameToIdBy
 // löschen). Bewusst KEIN Full-Replace via saveOrteToDb: dort hängen Match-/
 // Reconcile-Heuristiken (clearedCoords, loc_id-Tausch) am ganzen Array — bei
 // nebenläufigen Einzel-Edits race-anfällig. Hier wird streng pro loc_id nur
-// lat/lng gesetzt und der Geocode-Resolve-Cache (geo_query/geo_land) genullt:
-// jeder Patch ist eine Hand-Entscheidung des Users (Ziehen, Löschen, Undo), die
-// Position stammt danach nicht mehr aus dem KI-Treffer, und ein gelöschter Ort
-// soll wieder von vorn geocodierbar sein. Andere Felder/Relationen unberührt.
-// patches: [{ id (=loc_id), lat, lng }]. Liefert die Zahl geänderter Rows.
+// lat/lng gesetzt und die KI-Herkunft (geo_query/geo_land/geo_fallback) genullt:
+// ein Patch ist eine Hand-Entscheidung des Users (Ziehen, Löschen), die Position
+// stammt danach nicht mehr aus dem KI-Treffer, und ein gelöschter Ort soll wieder
+// von vorn geocodierbar sein. Ausnahme Rückgängig/Wiederholen: ein Patch mit
+// `geo` stellt einen früheren Stand samt KI-Herkunft wieder her — sonst löschte
+// «Alle Georeferenzen löschen» + Rückgängig den ganzen Resolve-Cache.
+// Andere Felder/Relationen unberührt.
+// patches: [{ id (=loc_id), lat, lng, geo?: { query, land, fallback } }].
+// Liefert die Zahl geänderter Rows.
+function _geoText(v) {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s.length > 200 ? s.slice(0, 200) : s;
+}
+function _geoRestore(geo) {
+  if (!geo || typeof geo !== 'object') return null;
+  const land = /^[A-Za-z]{2}$/.test(String(geo.land || '').trim()) ? String(geo.land).trim().toLowerCase() : null;
+  // query '' ist gültig (fiktiv, kein Anker); fallback '' bedeutet nichts.
+  return { query: _geoText(geo.query), land, fallback: _geoText(geo.fallback) || null };
+}
+
 function patchOrtCoords(bookId, patches, userEmail) {
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal  = userEmail ? [userEmail] : [];
   const upd = db.prepare(
-    `UPDATE locations SET lat=?, lng=?, updated_at=${NOW_ISO_SQL} WHERE book_id=? AND loc_id=? AND ${emailCond}`
-  );
-  const clearGeo = db.prepare(
-    `UPDATE locations SET geo_query=NULL, geo_land=NULL WHERE book_id=? AND loc_id=? AND ${emailCond}`
+    `UPDATE locations SET lat=?, lng=?, geo_query=?, geo_land=?, geo_fallback=?, updated_at=${NOW_ISO_SQL}
+      WHERE book_id=? AND loc_id=? AND ${emailCond}`
   );
   let changed = 0;
   db.transaction(() => {
@@ -414,12 +416,11 @@ function patchOrtCoords(bookId, patches, userEmail) {
       if (!p || p.id == null) continue;
       const lat = _lat(p.lat);
       const lng = _lng(p.lng);
-      const locId = String(p.id);
-      const info = upd.run(lat, lng, bookId, locId, ...emailVal);
-      if (info.changes) {
-        changed += info.changes;
-        clearGeo.run(bookId, locId, ...emailVal);
-      }
+      const g = _geoRestore(p.geo);
+      // Ohne Koordinaten gibt es keine Treffer-Genauigkeit.
+      const fallback = g && lat != null && lng != null ? g.fallback : null;
+      const info = upd.run(lat, lng, g ? g.query : null, g ? g.land : null, fallback, bookId, String(p.id), ...emailVal);
+      changed += info.changes;
     }
   })();
   return changed;

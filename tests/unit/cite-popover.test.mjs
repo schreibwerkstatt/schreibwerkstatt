@@ -82,3 +82,18 @@ test('ungueltiger data-src-Wert ist kein Treffer', () => {
     assert.equal(m.missing, true);
   }
 });
+
+test('Jahres-Buchstabe wie im Export: Bezugsmenge sind die Quellen des Buchs', () => {
+  const zweites = { ...MUELLER, id: 8, title: 'Alles über Dinge' };
+  // Buchstabe folgt dem Titel-Alphabet der Gruppe: „Alles …" = a, „Die …" = b.
+  const m = buildCitePopoverModel({ srcId: 7, sources: [MUELLER, zweites], style: 'apa7', lang: 'de' });
+  assert.match(m.entryHtml, /\(2020b\)/);
+  const n = buildCitePopoverModel({ srcId: 8, sources: [MUELLER, zweites], style: 'chicago-ad', lang: 'de' });
+  assert.match(n.entryHtml, /2020a/);
+  // Eindeutig → kein Buchstabe; numerisch → nie einer.
+  assert.match(buildCitePopoverModel({ srcId: 7, sources: [MUELLER] }).entryHtml, /\(2020\)/);
+  assert.equal(
+    buildCitePopoverModel({ srcId: 7, sources: [MUELLER, zweites], style: 'numeric' }).entryHtml.includes('2020b'),
+    false,
+  );
+});

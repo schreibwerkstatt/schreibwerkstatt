@@ -12,9 +12,9 @@ const { NOW_ISO_SQL } = require('../now');
 // ── Quellen-PDF (User-Pool) ─────────────────────────────────────────────────
 // Original-PDF als BLOB an der Quelle + extrahierter Plain-Text (`doc_text`)
 // für FTS + semantische Suche. Anlegen/Aendern/Loeschen darf nur der Besitzer
-// (Pool-Hoheit) — s. _isOwner in routes/sources.js. Lesen (Download) ab
+// (Pool-Hoheit) — s. isOwner in routes/sources-acl.js. Lesen (Download) ab
 // Buch-Viewer, sobald die Quelle einem Buch des Users zugeordnet ist, dessen
-// Chip im Text dann aufloesbar bleibt (vgl. _canRead).
+// Chip im Text dann aufloesbar bleibt (vgl. canReadById ebenda).
 //
 // Drei Lesepfade, bewusst getrennt nach Kosten:
 //   getSourceDocMeta  Metadaten OHNE BLOB — fuer ACL-Entscheidung und Anzeige

@@ -8,9 +8,17 @@ import { fetchJson, sendJson } from '../utils.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 
 // Normalisierung fuer den Namensvergleich: getrimmt, kleingeschrieben. Bewusst
-// stumpf — er entscheidet nur die VORAUSWAHL im Verknuepfen-Dialog, nie die
-// Verknuepfung selbst (die bestaetigt der Autor).
+// stumpf — er entscheidet nur die VORAUSWAHL im Verknuepfen-Dialog und den
+// Hinweis in der Liste, nie die Verknuepfung selbst (die bestaetigt der Autor).
 function _norm(s) { return String(s || '').trim().toLowerCase(); }
+
+// Katalog-Figur aus `candidates`, die wie `name` heisst (Name oder Kurzname).
+// Eine Regel fuer Vorauswahl im Picker und Hinweis in der Liste.
+function _sameNamed(candidates, name) {
+  const me = _norm(name);
+  if (!me) return null;
+  return (candidates || []).find(f => _norm(f.name) === me || _norm(f.kurzname) === me) || null;
+}
 
 export const importMethods = {
   async startImport() {
@@ -57,8 +65,7 @@ export const importMethods = {
       this.linkCandidates = Array.isArray(rows) ? rows : [];
       // Vorauswahl bei Namensgleichheit — der haeufigste Fall ist genau der,
       // und er soll ein Klick sein, keine Suche.
-      const me = _norm(this.editName || this.selectedDraft()?.name);
-      const hit = this.linkCandidates.find(f => _norm(f.name) === me || _norm(f.kurzname) === me);
+      const hit = _sameNamed(this.linkCandidates, this.editName || this.selectedDraft()?.name);
       if (hit) this.selectedLinkFigureId = String(hit.id);
     } catch {
       this.linkCandidates = [];
@@ -67,6 +74,38 @@ export const importMethods = {
       this.linkCandidatesLoading = false;
       this._refinePickerPopover('werkstattLinkPopover');
     }
+  },
+
+  // ── Hinweis in der Liste: „Mit Katalog-Figur verknüpfen?" ────────────────
+  // Ein Draft ohne Zeiger, zu dem eine gleichnamige FREIE Katalog-Figur existiert
+  // (link-candidates liefert nur Figuren ohne Draft), ist meist dieselbe Figur
+  // zweimal. Der Hinweis öffnet nur den bestehenden Picker mit Vorauswahl —
+  // verknüpft wird weiterhin von Hand. Non-fatal: ohne Kandidaten kein Hinweis.
+  async loadLinkHints() {
+    const bookId = Alpine.store('nav').selectedBookId;
+    if (!bookId || !this.drafts.some(d => !d.source_figure_id)) { this.linkHintCandidates = []; return; }
+    try {
+      const rows = await fetchJson(`/draft-figures/${bookId}/link-candidates`);
+      if (!isSelectedBook(bookId)) return;
+      this.linkHintCandidates = Array.isArray(rows) ? rows : [];
+    } catch {
+      this.linkHintCandidates = [];
+    }
+  },
+
+  linkHintFor(d) {
+    if (!d || d.source_figure_id) return null;
+    return _sameNamed(this.linkHintCandidates, d.name);
+  },
+
+  // Klick auf den Hinweis: auf die Figur wechseln (mit Auto-Save wie beim Klick
+  // in die Liste), dann den Picker am Hinweis selbst öffnen.
+  async startLinkHint(ev, d) {
+    const anchor = ev?.currentTarget;
+    if (!d) return;
+    if (this.selectedDraftId !== d.id) await this.selectDraft(d.id);
+    if (this.selectedDraftId !== d.id) return;
+    await this.startLinkFigure(anchor);
   },
 
   cancelLinkFigure() {
@@ -105,6 +144,8 @@ export const importMethods = {
       if (idx >= 0) this.drafts.splice(idx, 1, body);
       this.cancelLinkFigure();
       this.errorMessage = '';
+      // Freie Kandidaten haben sich verschoben (verknüpft bzw. wieder frei).
+      this.loadLinkHints();
       this.loadPlotUsage?.();
       this.loadMotifUsage?.();
     } catch {
@@ -145,6 +186,7 @@ export const importMethods = {
       this.importables = [];
       this.selectedImportFigureId = '';
       this.selectDraft(body.id);
+      this.loadLinkHints();
       this.errorMessage = '';
     } catch (e) {
       this.errorMessage = app.t('werkstatt.error.import');

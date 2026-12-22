@@ -1,0 +1,18 @@
+<!-- @expects row -->
+<!-- Klapp-Knopf im Zeilenkopf einer Kapitel-Heatmap (Stil- und Fehler-Heatmap):
+     ein Oberkapitel verdichtet seinen Teilbaum und klappt seine Unterkapitel auf
+     (public/js/book/heatmap-tree.js). Erwartet `row` aus dem umschliessenden x-for
+     (Felder `key`, `hasChildren`, `open`) und im Karten-Scope `heatmapToggleRow(key)`
+     und `heatmapHasTree()`. Zeilen ohne Unterkapitel halten in einem Baum die
+     Breite frei, damit die Namen einer Ebene bündig stehen. -->
+<template x-if="row.hasChildren">
+  <button type="button" class="heatmap-tree-toggle" @click="heatmapToggleRow(row.key)"
+          :aria-expanded="row.open ? 'true' : 'false'"
+          :data-tip="$app.t(row.open ? 'heatmap.collapseRow' : 'heatmap.expandRow')"
+          :aria-label="$app.t(row.open ? 'heatmap.collapseRow' : 'heatmap.expandRow')">
+    <span class="history-chevron" :class="{ open: row.open }" aria-hidden="true"></span>
+  </button>
+</template>
+<template x-if="!row.hasChildren && heatmapHasTree()">
+  <span class="heatmap-tree-toggle heatmap-tree-toggle--leaf" aria-hidden="true"></span>
+</template>

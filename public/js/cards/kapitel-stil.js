@@ -8,15 +8,17 @@
 // traegt; jedes fehlende oder `null`-Feld faellt still aus der Rechnung
 // (Zeile weg), statt als 0 zu erscheinen.
 //
-// Aggregation (Scope mit Sub-Kapiteln und Buchschnitt): wortgewichteter
-// Mittelwert der Kapitelzeilen — dieselbe Gewichtung, mit der der Server die
-// Seiten zu Kapiteln verdichtet. Fuer `dialog_ratio` (dort zeichengewichtet)
+// Aggregation (Scope mit Sub-Kapiteln und Buchschnitt): nach Prosa-Woertern
+// (`prose_words`, ohne Nachrichtenverlaeufe und Tabellen; Fallback `words`)
+// gewichteter Mittelwert der Kapitelzeilen — dieselbe Gewichtung, mit der der
+// Server die Seiten zu Kapiteln verdichtet. Fuer `dialog_ratio` (dort zeichengewichtet)
 // ist das eine Naeherung; die Kapitelzeile traegt keine Zeichenzahl.
 //
 // Abweichungs-Regel (deutlich anders als das Buch): ein Wert gilt als
 // auffaellig, wenn er um mindestens 25 % des Buchwerts UND um mindestens die
 // metrikeigene Mindestdifferenz `minAbs` vom Buchschnitt abweicht — und der
-// Scope mindestens STIL_MIN_WORDS Woerter hat. Die relative Schwelle traegt
+// Scope mindestens STIL_MIN_WORDS Prosa-Woerter hat (wie die Stil-Heatmap:
+// ein Chat-Kapitel hat viele Woerter, aber seine Raten haengen an wenigen Saetzen). Die relative Schwelle traegt
 // grosse Werte, die absolute verhindert, dass bei kleinen Buchwerten (0,8
 // Fuellwoerter/1k) schon Rauschen anschlaegt; der Wortsockel haelt kurze
 // Kapitel stumm, deren Werte an zwei Saetzen haengen. Bewertet wird nur die
@@ -39,17 +41,19 @@ export const STIL_MIN_WORDS = 300;
 
 const _num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-/** Wortgewichteter Schnitt je Metrik ueber die Kapitelzeilen.
- *  `ids === null` = ganzes Buch. Kapitel ohne Woerter zaehlen nicht (ihre
- *  0-Werte sind „kein Text", keine Messung). */
+/** Nach Prosa-Woertern gewichteter Schnitt je Metrik ueber die Kapitelzeilen.
+ *  `ids === null` = ganzes Buch. Kapitel ohne Prosa zaehlen nicht (ihre
+ *  0-Werte sind „kein Text", keine Messung). `words` = Gesamtumfang,
+ *  `proseWords` = Gewicht und Mindestmenge. */
 export function aggregateStil(chapters, ids) {
-  let words = 0;
+  let words = 0, proseWords = 0;
   const num = {}, den = {};
   for (const ch of Array.isArray(chapters) ? chapters : []) {
     if (!ch || (ids && !ids.has(String(ch.key)))) continue;
-    const w = Number(ch.words) || 0;
+    words += Number(ch.words) || 0;
+    const w = Number(ch.prose_words ?? ch.words) || 0;
     if (w <= 0) continue;
-    words += w;
+    proseWords += w;
     for (const m of STIL_METRICS) {
       const v = _num(ch[m.key]);
       if (v == null) continue;
@@ -61,7 +65,7 @@ export function aggregateStil(chapters, ids) {
   for (const m of STIL_METRICS) {
     values[m.key] = den[m.key] > 0 ? Math.round((num[m.key] / den[m.key]) * 10) / 10 : null;
   }
-  return { words, values };
+  return { words, proseWords, values };
 }
 
 /** 'up' | 'down' | null — Abweichungs-Regel siehe Dateikopf. */
@@ -78,7 +82,7 @@ export function computeKapitelStil(data, ids) {
   const chapters = data?.chapters;
   if (!Array.isArray(chapters) || !ids || ids.size === 0) return null;
   const scope = aggregateStil(chapters, ids);
-  if (scope.words <= 0) return null;
+  if (scope.proseWords <= 0) return null;
   const book = aggregateStil(chapters, null);
   const rows = [];
   for (const m of STIL_METRICS) {
@@ -91,7 +95,7 @@ export function computeKapitelStil(data, ids) {
       tipKey: 'stil.tip.' + m.key,
       value,
       book: bookVal,
-      dev: stilDeviation(value, bookVal, m.minAbs, scope.words),
+      dev: stilDeviation(value, bookVal, m.minAbs, scope.proseWords),
     });
   }
   if (!rows.length) return null;

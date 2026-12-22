@@ -34,6 +34,11 @@ export { brLeftOfCaret as _brLeftOfCaret, softBreakNoop };
 // `split: true` teilt den Abschnitt am (leeren) Trigger-Block in zwei
 // Abschnitte (edit/split.js#splitSectionHere).
 // `xref: true` oeffnet den Querverweis-Picker am Caret (toolbar/xref.js).
+// `imgPlaceholder: true` fragt nach der Bildbeschreibung und setzt einen
+// Bildplatzhalter (toolbar/img-placeholder.js). `journalistic: true`: nur in
+// Buechern vom Typ journalismus/blog im Menue (feature-registry.js).
+// `hotkey`: ID in hotkeys.js#HOTKEYS — das Menü zeigt das Kürzel derselben
+// Aktion neben dem Eintrag.
 // `diagram: true` oeffnet den Diagramm-Dialog (Quelltext + Live-Vorschau) und
 // setzt danach einen `<pre class="mermaid">`. Bewusst kein Tag-Swap wie die
 // uebrigen Bloecke: Diagramm-Code ist mehrzeilig, und Enter in einem `<pre>`
@@ -48,15 +53,16 @@ export const SLASH_ITEMS = [
   { key: 'list',       tag: 'ul', list: true,                           group: 'block' },
   { key: 'olist',      tag: 'ol', list: true,                           group: 'block' },
   { key: 'todo',       tag: 'ul', className: TODO_LIST_CLASS, todoList: true, group: 'block' },
-  { key: 'hr',         tag: 'hr',                          group: 'break' },
+  { key: 'hr',         tag: 'hr', hotkey: 'hr',            group: 'break' },
   { key: 'pagebreak',  tag: 'hr', className: 'pagebreak',  group: 'break' },
   { key: 'blankpage',  tag: 'hr', className: 'blankpage',  group: 'break' },
   { key: 'bild',       upload: 'image',        group: 'insert' },
+  { key: 'bildplatzhalter', imgPlaceholder: true, journalistic: true, group: 'insert' },
   { key: 'diagramm',   diagram: true,          group: 'insert' },
   { key: 'tabelle',    table: true,            group: 'insert' },
   { key: 'querverweis', xref: true,            group: 'insert' },
-  { key: 'heute',      insertText: 'date',     group: 'insert' },
-  { key: 'jetzt',      insertText: 'datetime', group: 'insert' },
+  { key: 'heute',      insertText: 'date',     hotkey: 'dateStamp',     group: 'insert' },
+  { key: 'jetzt',      insertText: 'datetime', hotkey: 'dateTimeStamp', group: 'insert' },
   { key: 'zeit',       insertText: 'time',     group: 'insert' },
   { key: 'teilen',     split: true,            group: 'section' },
 ];

@@ -3,7 +3,8 @@ const { figIdMaps, _cleanRefName, enrichBelegWithIds, relationKey } = require('.
 const { loadSuppressedRelationKeys } = require('./relation-edits');
 const { normNaehe } = require('../../lib/relation-naehe');
 require('../migrations');
-const { isUngroupedChapterName } = require('../../lib/ungrouped-chapter');
+const { usablePageRef } = require('../../lib/ungrouped-chapter');
+const { pageIdInChapter, chapterIdByName } = require('../write-helpers');
 
 // Ersetzt alle Lebensereignisse für ein Buch/User anhand von fig_id-basierten Assignments.
 // assignments: [{ fig_id: "fig_1", lebensereignisse: [...] }]
@@ -38,13 +39,13 @@ function updateFigurenEvents(bookId, assignments, userEmail, idMaps) {
         const ev = assignment.lebensereignisse[j];
         const evKapitel = _cleanRefName(ev.kapitel);
         const evSeite = _cleanRefName(ev.seite);
-        const chId = (evKapitel && idMaps?.chNameToId?.[evKapitel]) ?? null;
-        // LLM-Halluzination: seite === kapitel (Kapitelname statt Seitentitel)
-        // oder Ersatzname für Abschnitte ohne Kapitel → seite nullen.
-        const effSeite = (evSeite && evSeite !== evKapitel && !isUngroupedChapterName(evSeite))
-          ? evSeite : null;
+        const chId = chapterIdByName(idMaps?.chNameToId, evKapitel);
+        // LLM-Halluzination: seite === kapitel (Kapitelname statt Seitentitel, ausser
+        // das Kapitel hat einen gleichnamigen Abschnitt) oder Ersatzname für
+        // Abschnitte ohne Kapitel → seite nullen.
+        const effSeite = usablePageRef(evSeite, evKapitel, chId, idMaps?.pageNameToIdByChapter);
         const pageId = effSeite
-          ? (idMaps?.pageNameToIdByChapter?.[chId ?? 0]?.[effSeite] ?? null)
+          ? pageIdInChapter(idMaps?.pageNameToIdByChapter, chId, effSeite)
           : null;
         const sd = structuredDatum(ev);
         insEvt.run(

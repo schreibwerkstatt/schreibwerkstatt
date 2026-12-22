@@ -10,10 +10,10 @@ require('./migrations');
 // TEXT-fig_id → INTEGER figures.id: der Lookup liegt bei den Figuren
 // (db/figures/refs.js), nicht als eigene Kopie hier.
 const { figIdMaps } = require('./figures/refs');
-const { isUngroupedChapterName } = require('../lib/ungrouped-chapter');
+const { usablePageRef } = require('../lib/ungrouped-chapter');
 const { inClause } = require('../lib/validate');
 const { NOW_ISO_SQL } = require('./now');
-const { requireUserEmail: _requireUserEmail } = require('./write-helpers');
+const { requireUserEmail: _requireUserEmail, pageIdInChapter, pageIdAnywhere, chapterIdByName } = require('./write-helpers');
 const { toRefString: _toRefString } = require('./write-helpers');
 // Strukturierte Datums-Felder aus AI-Output extrahieren — SSoT in
 // db/event-datum.js, geteilt mit dem figure_events-Schreibpfad.
@@ -85,7 +85,7 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
 
       const rawKapitel = Array.isArray(ev.kapitel) ? ev.kapitel : (ev.kapitel ? [ev.kapitel] : []);
       const kapitelArr = rawKapitel.map(_toRefString).filter(Boolean);
-      const chapIds = [..._ids(ev.chapter_ids), ...kapitelArr.map(n => chNameToId?.[n] ?? null).filter(id => id != null)];
+      const chapIds = [..._ids(ev.chapter_ids), ...kapitelArr.map(n => chapterIdByName(chNameToId, n)).filter(id => id != null)];
       const seenChap = new Set();
       let j = 0;
       for (const cid of chapIds) {
@@ -97,7 +97,8 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
       const rawSeiten = Array.isArray(ev.seiten) ? ev.seiten : [];
       const seitenArr = rawSeiten.map(_toRefString).filter(Boolean);
       // Seiten auflösen: erst kapitel-scoped, dann Unambiguous-Match.
-      // Halluzinations-Check: seite === kapitel → skip.
+      // Halluzinations-Check: seite === kapitel → skip, ausser eines der Kapitel hat
+      // einen gleichnamigen Abschnitt (lib/ungrouped-chapter.js#usablePageRef).
       const seenPage = new Set();
       j = 0;
       for (const pid of _ids(ev.page_ids)) {
@@ -107,19 +108,13 @@ function saveZeitstrahlEvents(bookId, userEmail, ereignisse, chNameToId = {}, pa
       }
       if (pageNameToIdByChapter) {
         for (const seite of seitenArr) {
-          if (!seite || kapitelArr.includes(seite) || isUngroupedChapterName(seite)) continue;
+          if (!usablePageRef(seite, kapitelArr, chapIds, pageNameToIdByChapter)) continue;
           let pid = null;
           for (const chId of chapIds) {
-            pid = pageNameToIdByChapter[chId]?.[seite] ?? null;
+            pid = pageIdInChapter(pageNameToIdByChapter, chId, seite);
             if (pid) break;
           }
-          if (pid == null) {
-            const cand = [];
-            for (const m of Object.values(pageNameToIdByChapter)) {
-              if (m[seite]) cand.push(m[seite]);
-            }
-            if (cand.length === 1) pid = cand[0];
-          }
+          if (pid == null) pid = pageIdAnywhere(pageNameToIdByChapter, seite);
           if (pid != null && !seenPage.has(pid)) {
             seenPage.add(pid);
             insZep.run(eventId, pid, j++);

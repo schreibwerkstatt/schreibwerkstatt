@@ -17,7 +17,9 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FIGURE_CREDIT_CLASS, FIGURE_CREDIT_SEL } from '../../public/js/figure/figure-html.js';
+import {
+  FIGURE_CREDIT_CLASS, FIGURE_CREDIT_SEL, FIGURE_CLASS_PREFIX, FIGURE_SIZES, FIGURE_ALIGNS, FIGURE_SIZE_FRACTION,
+} from '../../public/js/figure/figure-html.js';
 import { XREF_NUM_CLASS, XREF_NUM_SEL } from '../../public/js/xrefs/caption-preview.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -76,4 +78,44 @@ test('beide Strip-Schichten prüfen den Klassennamen auch im Vorab-Test', () => 
     assert.ok(src.includes(`indexOf('${XREF_NUM_CLASS}')`),
       `${file}: ${XREF_NUM_CLASS} fehlt im Vorab-Test (indexOf) — der Filter bliebe wirkungslos`);
   }
+});
+
+// ── Darstellung (figure--large|medium|small|left|right) ────────────────────
+//
+// Die Klassen und die Breitenanteile stehen in den Server-Renderern und im CSS
+// als Literale. Fehlt eine Klasse irgendwo, faellt die Abbildung auf diesem Weg
+// still auf volle Breite zurueck.
+
+const LAYOUT_CLASSES = [
+  ...FIGURE_SIZES.filter((v) => v !== 'full'),
+  ...FIGURE_ALIGNS.filter((v) => v !== 'center'),
+].map((v) => FIGURE_CLASS_PREFIX + v);
+
+const LAYOUT_CONSUMERS = [
+  'public/css/components/figure-layout.css',
+  'lib/export-builders/epub/css.js',
+  'lib/export-builders/html.js',
+];
+
+for (const file of LAYOUT_CONSUMERS) {
+  test(`${file} kennt jede Darstellungs-Klasse`, () => {
+    const src = read(file);
+    for (const cls of LAYOUT_CLASSES) assert.ok(src.includes(`figure.${cls}`), `${file}: figure.${cls} fehlt`);
+  });
+}
+
+test('PDF-/DOCX-Walker: Breitenanteile wie in der SSoT', () => {
+  const src = read('lib/pdf-render/html-walker/walk.js');
+  const m = /const FIGURE_SIZE_FRACTION = (\{[^}]*\});/.exec(src);
+  assert.ok(m, 'walk.js: FIGURE_SIZE_FRACTION nicht gefunden');
+  const copy = Function(`return (${m[1]});`)();
+  assert.deepEqual(copy, FIGURE_SIZE_FRACTION);
+  assert.ok(src.includes('`figure--${k}`') && src.includes('`figure--${a}`'), 'walk.js liest die Klassen nicht mit dem Präfix figure--');
+  assert.equal(FIGURE_CLASS_PREFIX, 'figure--');
+});
+
+test('HubSpot reicht genau die Darstellungs-Klassen durch', () => {
+  const m = /figure--\(([a-z|]+)\)/.exec(read('lib/hubspot-html.js'));
+  assert.ok(m, 'hubspot-html.js: Klassenfilter nicht gefunden');
+  assert.deepEqual(m[1].split('|').sort(), LAYOUT_CLASSES.map((c) => c.slice(FIGURE_CLASS_PREFIX.length)).sort());
 });

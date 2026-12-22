@@ -52,6 +52,13 @@
             <template x-if="prov.card.pushDialogProviderNote()">
               <p class="sync-dialog-note sync-dialog-note--warn" x-text="prov.card.pushDialogProviderNote()"></p>
             </template>
+            <div class="sync-push-blogmeta">
+              <button type="button" class="btn-compact" @click="$blogMeta(prov.card.pushDialog.pageId)">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#tag"/></svg>
+                <span x-text="t('blogMeta.open')"></span>
+              </button>
+              <span class="sync-dialog-note" x-text="t('blogMeta.pushHint')"></span>
+            </div>
             <template x-if="prov.card.pushDialogCanPublish() && prov.card.pushDialogPublishNote()">
               <p class="sync-dialog-note" x-text="prov.card.pushDialogPublishNote()"></p>
             </template>

@@ -97,5 +97,31 @@ test('Wortschatz: Scan laeuft, alle Reiter rendern mit Daten', async ({ page }) 
   );
   expect(second).toEqual(first);
 
+  // Reiterwechsel melden das Nutzungs-Event `wortschatz.tab` (Katalog-Allowlist:
+  // ein unbekanntes Event verwürfe der Server still).
+  const tabEvent = page.waitForRequest((r) => r.url().endsWith('/usage/event')
+    && r.method() === 'POST' && (r.postData() || '').includes('"wortschatz.tab"'));
+  await card.getByRole('tab', { name: /Wendungen/ }).click();
+  expect(JSON.parse((await tabEvent).postData()).meta).toEqual({ tab: 'phrases' });
+
+  // Selbst auffrischen: meldet der Lesepfad, dass der Text seit dem Scan geändert
+  // wurde (`outdated`), misst die Karte ohne Klick neu — und nur einmal.
+  let scans = 0;
+  page.on('request', (r) => { if (r.url().endsWith('/jobs/lexicon-scan') && r.method() === 'POST') scans++; });
+  await page.route(/\/lexicon\/\d+$/, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    await route.fulfill({ response: res, json: { ...json, outdated: true } });
+  }, { times: 1 });
+  await page.evaluate(() => window.Alpine.$data(document.querySelector('.card--wortschatz')).loadWortschatz());
+  await expect.poll(() => scans, { timeout: 10000 }).toBe(1);
+  await page.waitForFunction(
+    () => !window.Alpine.$data(document.querySelector('.card--wortschatz')).wortschatzLoading,
+    null,
+    { timeout: 60000 },
+  );
+  await expect(card.locator('.tag:visible')).toHaveCount(0);
+  expect(scans).toBe(1);
+
   guard.assertClean('Wortschatz-Karte mit Analyse');
 });

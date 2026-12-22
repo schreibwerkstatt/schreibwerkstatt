@@ -41,7 +41,17 @@ async function buildBundleBuffer(bookId, includes = null, opts = {}) {
   const details = await contentStore.loadPagesBatch(metas, reqCtx, { batchSize: 15, onError: () => null });
   const htmlById = new Map();
   for (const d of details) if (d && d.id) htmlById.set(d.id, d.html || '');
-  const nodes = bookBundle.treeToNodes(tree, htmlById);
+  // `withImages`: Bild-BLOBs wie die Export-Route (routes/book-migration.js),
+  // samt Beitragsbild der Blog-Daten.
+  let imagesByPage;
+  if (opts.withImages) {
+    const featured = new Map();
+    for (const [pid, m] of require('../../db/blog-meta').listBlogMetaForBook(bookId)) {
+      if (m.featuredImageId) featured.set(pid, [m.featuredImageId]);
+    }
+    imagesByPage = require('../../db/page-images').collectReferencedImages(htmlById, bookId, featured);
+  }
+  const nodes = bookBundle.treeToNodes(tree, htmlById, imagesByPage);
   const norm = bookBundle.normalizeIncludes(includes);
   const manifest = bookBundle.buildManifest({ sourceBookId: bookId, exportedAt: '2026-05-30T00:00:00Z', includes: norm });
   const settings = { language: 'de', region: 'CH', buchtyp: 'roman', ...(opts.settings || {}) };
@@ -648,4 +658,29 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
     assert.equal(one('SELECT label FROM semantic_feedback WHERE book_id = ? AND query_hash = ? AND target_hash = ?', bookId, meta.queryHash, meta.targetHash).label, 1);
   }
   assert.equal(one('SELECT COUNT(*) AS n FROM semantic_feedback WHERE query_hash = ? AND target_hash = ?', meta.queryHash, meta.targetHash).n, 3);
+});
+
+test('Blog-Daten-Round-Trip: Beitragsbild (nicht im Text) reist mit und zeigt auf das neue Bild', async () => {
+  const { db } = require('../../db/connection');
+  ctxBoot.dbSeed.setBook({
+    books: [{ id: 971, name: 'BlogQuelle' }],
+    pages: [{ id: 97101, book_id: 971, name: 'Beitrag', position: 0 }],
+    pageBodies: { 97101: '<p>Text ohne Bild</p>' },
+  });
+  const { insertPageImage } = require('../../db/page-images');
+  const img = insertPageImage({ pageId: 97101, mime: 'image/png', width: 2, height: 2, image: Buffer.from([7, 7, 7]) });
+  require('../../db/blog-meta').setBlogMeta(97101, 971, { featuredImageId: img, featuredImageAlt: 'Alt', tags: ['Agil'] }, OWNER);
+
+  const buffer = await buildBundleBuffer(971, { werk: true }, { scopeEmail: OWNER, withImages: true });
+  const job = await runImport(buffer);
+  assert.equal(job.status, 'done', job.error || '');
+  const nb = job.result.bookId;
+  const newPage = db.prepare('SELECT page_id FROM pages WHERE book_id = ?').get(nb).page_id;
+  const meta = require('../../db/blog-meta').getBlogMeta(newPage);
+  assert.ok(meta, 'Blog-Daten reisen mit');
+  assert.deepEqual(meta.tags, ['Agil']);
+  assert.ok(meta.featuredImageId && meta.featuredImageId !== img, 'Beitragsbild umgeschlüsselt');
+  const row = db.prepare('SELECT page_id, image FROM page_images WHERE id = ?').get(meta.featuredImageId);
+  assert.equal(row.page_id, newPage);
+  assert.deepEqual([...row.image], [7, 7, 7]);
 });

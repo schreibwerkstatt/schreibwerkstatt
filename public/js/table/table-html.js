@@ -97,6 +97,24 @@ function _normText(s) {
   return String(s || '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Leerraum im Zell-HTML wie im Klartext zusammenfassen. Import-Markup ist oft
+// eingerueckt (`<td>\n  2023\n</td>`); ohne das galt eine solche Zelle als
+// ausgezeichnet (`html !== escHtml(text)`), und die Einrueckung wanderte beim
+// Speichern in die Persistenz. Zellen tragen nur Inline-Inhalt, dort ist
+// Leerraum ohnehin nicht signifikant.
+function _collapseWs(html) {
+  return String(html || '').replace(/\s+/g, ' ').trim();
+}
+
+// Script-URLs im `href`. Browser entfernen Tab und Zeilenumbruch aus URLs und
+// ignorieren fuehrende Steuerzeichen — `java&#9;script:` ist darum dieselbe
+// URL. Erst normalisieren, dann pruefen; gleiche Liste wie stripActiveContent
+// (lib/html-clean.js).
+function _isActiveUrl(v) {
+  const norm = String(v || '').replace(/[\u0000-\u0020\u007f]/g, '').toLowerCase();
+  return norm.startsWith('javascript:') || norm.startsWith('vbscript:') || norm.startsWith('data:text/html');
+}
+
 /** Inline-HTML einer Zelle auf die erlaubte Auszeichnung reduzieren.
  *  Rekursiv: ein nicht erlaubtes Element verschwindet, sein Inhalt bleibt. */
 function _inlineHtml(node) {
@@ -118,7 +136,9 @@ function _inlineHtml(node) {
     if (cls) attrs.push(`class="${escHtml(cls)}"`);
     for (const name of INLINE_KEEP_ATTRS) {
       const v = child.getAttribute?.(name);
-      if (v != null && v !== '') attrs.push(`${name}="${escHtml(String(v))}"`);
+      if (v == null || v === '') continue;
+      if (name === 'href' && _isActiveUrl(v)) continue;
+      attrs.push(`${name}="${escHtml(String(v))}"`);
     }
     const open = attrs.length ? `<${tag.toLowerCase()} ${attrs.join(' ')}>` : `<${tag.toLowerCase()}>`;
     out += `${open}${_inlineHtml(child)}</${tag.toLowerCase()}>`;
@@ -129,27 +149,49 @@ function _inlineHtml(node) {
 /** Eine Zelle als Modell: `html` ist die erlaubte Auszeichnung, `text` die
  *  Klartextform fuer den Dialog und fuer die Spaltenbreiten-Schaetzung. */
 function _cellModel(td) {
-  const html = _inlineHtml(td);
+  const html = _collapseWs(_inlineHtml(td));
   const text = _normText(td.textContent);
   const align = String(td.getAttribute?.(TABLE_ATTR_ALIGN) || '').toLowerCase();
   return {
     html,
     text,
+    // Klartext beim Auslesen. Der Dialog bindet `text`; solange `text` gleich
+    // `origText` ist, gilt `html` (dieselbe Regel wie bei der Beschriftung mit
+    // `captionText`) — wer tippt und zuruecknimmt, behaelt seine Auszeichnung.
+    origText: text,
     align: TABLE_ALIGNS.includes(align) ? align : null,
-    // Nur wahr, wenn die Zelle mehr traegt als ihren Klartext. Der Dialog
-    // bindet `text`; eine unangetastete Zelle behaelt darum ihr `html`.
+    // Nur wahr, wenn die Zelle mehr traegt als ihren Klartext.
     rich: html !== escHtml(text),
   };
+}
+
+/** Traegt die Zelle nichts — weder Text noch Auszeichnung (ein Quellen-Chip
+ *  ohne Text zaehlt als Inhalt)? */
+export function isBlankCell(cell) {
+  if (cell == null) return true;
+  if (typeof cell === 'string') return !cell.trim();
+  return !String(cell.text || '').trim() && !(cell.rich && cell.html);
 }
 
 function _rowCells(tr) {
   return Array.from(tr.children || []).filter(c => c.tagName === 'TD' || c.tagName === 'TH');
 }
 
+function _section(tr) {
+  return tr.parentNode?.tagName || '';
+}
+
+/** Kopfzeile: ganz aus `<th>`, oder in `<thead>` — Import-Markup legt dort
+ *  gern `<td>` ab, gemeint ist trotzdem der Spaltenkopf. */
 function _isHeaderRow(tr) {
   const cells = _rowCells(tr);
-  return cells.length > 0 && cells.every(c => c.tagName === 'TH');
+  if (!cells.length) return false;
+  return _section(tr) === 'THEAD' || cells.every(c => c.tagName === 'TH');
 }
+
+// Lesereihenfolge der Zeilengruppen: HTML4 erlaubt `<tfoot>` vor `<tbody>`, die
+// Summenzeile gehoert trotzdem ans Ende.
+const _SECTION_RANK = { THEAD: 0, TFOOT: 2 };
 
 /** Gruende, aus denen `tableModel` eine Tabelle als verlustbehaftet meldet.
  *  Der Dialog nennt sie einzeln (i18n `editor.table.lossyReason.<code>`). */
@@ -186,15 +228,22 @@ export function tableModel(el) {
   };
   if (!isTableEl(el)) return empty;
 
-  const capEl = el.querySelector?.('caption');
+  // Nur die eigene Beschriftung und die eigenen Zeilen — `querySelector` fände
+  // auch die einer verschachtelten Tabelle (Import-Markup), und deren Zeilen
+  // stuenden dann ein zweites Mal im Gitter.
+  const capEl = Array.from(el.children || []).find(c => c.tagName === 'CAPTION') || null;
   const caption = capEl ? _normText(capEl.textContent) : '';
-  const capHtml = capEl ? _inlineHtml(capEl).trim() : '';
+  const capHtml = capEl ? _collapseWs(_inlineHtml(capEl)) : '';
   // Nur wenn die Beschriftung mehr traegt als ihren Klartext — sonst gilt
   // `caption` allein, wie bei einer Zelle mit `rich: false`.
   const captionHtml = capHtml && capHtml !== escHtml(caption) && /</.test(capHtml) ? capHtml : '';
   const capFields = { caption, captionText: caption, captionHtml };
 
-  const trs = Array.from(el.querySelectorAll?.('tr') || []);
+  const trs = Array.from(el.querySelectorAll?.('tr') || [])
+    .filter(tr => tr.closest?.(TABLE_SEL) === el)
+    .map((tr, i) => ({ tr, i, rank: _SECTION_RANK[_section(tr)] ?? 1 }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map(x => x.tr);
   if (!trs.length) return { ...empty, ...capFields };
 
   const reasons = new Set();
@@ -209,7 +258,9 @@ export function tableModel(el) {
     }
     rowsRaw.push({
       header: _isHeaderRow(tr),
-      hasTh: cells.some(c => c.tagName === 'TH'),
+      // Kopf-Semantik, die beim Schreiben verloren geht, wenn die Zeile nicht
+      // die erste ist: `<th>` oder eine weitere Zeile in `<thead>`.
+      hasTh: _section(tr) === 'THEAD' || cells.some(c => c.tagName === 'TH'),
       cells: cells.map(_cellModel),
     });
   }
@@ -234,7 +285,7 @@ export function tableModel(el) {
 
   const pad = (cells) => {
     const out = cells.slice(0, cols);
-    while (out.length < cols) out.push({ html: '', text: '', align: null, rich: false });
+    while (out.length < cols) out.push({ html: '', text: '', origText: '', align: null, rich: false });
     return out;
   };
 
@@ -275,12 +326,19 @@ export function collectTables(root) {
 // tragende Schicht ist stripActiveContent am Schreib-Chokepoint
 // (lib/html-clean.js) — hier steht sie, weil `buildTableHtml` auch im Browser
 // laeuft und der Dialog `html` aus dem DOM uebernimmt.
+//
+// Gearbeitet wird NUR innerhalb von Tags: Zelltext ist escaped (`<` steht dort
+// als `&lt;`), ein Muster ueber den ganzen String traefe sonst Inhalt —
+// „online = ja" sah aus wie ein `on*`-Attribut und verschwand.
 function _stripDanger(html) {
   return String(html || '')
     .replace(/<\s*\/?\s*script[^>]*>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    // Nur in Attributwerten: im Zelltext ist „javascript: Grundlagen" Inhalt.
-    .replace(/(=\s*["']?)\s*(?:javascript|vbscript)\s*:/gi, '$1');
+    .replace(/<[a-z][^>]*>/gi, tag => tag
+      .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s([a-z-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m, name, raw) => {
+        const v = raw.replace(/^["']|["']$/g, '').replace(/&#0*9;|&#x0*9;|&tab;/gi, '');
+        return _isActiveUrl(v) ? '' : m;
+      }));
 }
 
 /** Zellinhalt einer Modell-Zelle zu HTML.
@@ -347,7 +405,7 @@ export function buildTableHtml(model) {
 export function emptyTableModel(cols = 3, rows = 2) {
   const c = Math.max(1, Math.min(TABLE_MAX_COLS, parseInt(cols, 10) || 3));
   const r = Math.max(1, Math.min(TABLE_MAX_ROWS, parseInt(rows, 10) || 2));
-  const blank = () => ({ html: '', text: '', align: null, rich: false });
+  const blank = () => ({ html: '', text: '', origText: '', align: null, rich: false });
   return {
     caption: '',
     captionText: '',
@@ -358,6 +416,19 @@ export function emptyTableModel(cols = 3, rows = 2) {
     lossy: false,
     lossyReasons: [],
   };
+}
+
+/** Kopie des Modells ohne leere Kopfzeile und ohne leere Zeilen am Ende —
+ *  so speichert der Gitter-Dialog. Eine leere Kopfzeile druckte das PDF auf
+ *  jeder Seite als leeren Kopf; eine per Enter angehaengte, nie befuellte
+ *  Zeile ist kein Inhalt. Leere Zeilen in der Mitte bleiben (Absicht moeglich).
+ *  Das uebergebene Modell bleibt unangetastet (der Dialog vergleicht dagegen). */
+export function trimTableModel(model) {
+  const m = model || {};
+  const rows = Array.isArray(m.rows) ? m.rows.slice() : [];
+  while (rows.length && (Array.isArray(rows.at(-1)) ? rows.at(-1) : []).every(isBlankCell)) rows.pop();
+  const header = Array.isArray(m.header) && !m.header.every(isBlankCell) ? m.header : null;
+  return { ...m, header, rows };
 }
 
 // ── Editor-Laufzeit ─────────────────────────────────────────────────────────

@@ -11,12 +11,16 @@ const { matchScenes, dedupeScenesWithinRun } = require('../../../lib/entity-matc
 const searchIndex = require('../../../lib/search');
 const { buildPageIndex, buildFactIndex, locateStelle, quotesFabricated } = require('../../../lib/continuity-evidence');
 const { ATTR_SOURCE } = require('./attribute-check');
-const { isUngroupedChapterName } = require('../../../lib/ungrouped-chapter');
+const { usablePageRef } = require('../../../lib/ungrouped-chapter');
+const { getBookSettings } = require('../../../db/book-settings');
+const { pageIdInChapter, chapterIdByName } = require('../../../db/write-helpers');
 
 /** Mappt Szenen-Klarnamen (aus Phase 1) auf konsolidierte Figuren-/Ort-IDs.
  *  Nicht auflösbare Namen (KI-Halluzination, Tippfehler, in Phase 2/3 wegkonsolidiert)
- *  werden gedroppt und – wenn `log` übergeben – aggregiert geloggt (sonst still). */
-function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNameToIdLower, chNameToId, log = null) {
+ *  werden gedroppt und – wenn `log` übergeben – aggregiert geloggt (sonst still).
+ *  `pageNameToIdByChapter` (idMaps): entscheidet, ob ein Kapitelname als `seite` ein
+ *  gleichnamiger Abschnitt ist (lib/ungrouped-chapter.js#usablePageRef). */
+function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNameToIdLower, chNameToId, log = null, pageNameToIdByChapter = null) {
   const szenen = [];
   const droppedFig = new Set();
   const droppedOrt = new Set();
@@ -24,17 +28,14 @@ function remapSzenen(chSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNa
     for (const s of (chSz || [])) {
       // Wie bei `seite` kann die KI auch beim Kapitel den ##-Präfix mitliefern.
       const rawKapitel = (s.kapitel || '').replace(/^#{1,6}\s+/, '').trim();
-      const effKapitel = (rawKapitel && chNameToId[rawKapitel] != null) ? rawKapitel : kapitel;
+      const effKapitel = (rawKapitel && chapterIdByName(chNameToId, rawKapitel) != null) ? rawKapitel : kapitel;
       // LLM-Halluzination 1: Markdown-Header-Präfix («### Seitentitel» statt
       // «Seitentitel») – wortwörtlich aus der User-Message kopiert.
       // LLM-Halluzination 2: Kapitelname als Seitentitel zurückgegeben, weil der
-      // echte Titel nicht erkannt wurde. Oder der Ersatzname für Abschnitte ohne Kapitel.
-      // In beiden Fällen `seite` nullen / strippen, damit der page_id-Lookup
-      // unten trifft.
-      let effSeite = (s.seite || '').replace(/^#{1,6}\s+/, '').trim() || null;
-      if (effSeite && (effSeite === effKapitel || isUngroupedChapterName(effSeite))) {
-        effSeite = null;
-      }
+      // echte Titel nicht erkannt wurde — ausser das Kapitel hat einen gleichnamigen
+      // Abschnitt. Oder der Ersatzname für Abschnitte ohne Kapitel. Dann `seite` nullen.
+      const rawSeite = (s.seite || '').replace(/^#{1,6}\s+/, '').trim() || null;
+      const effSeite = usablePageRef(rawSeite, effKapitel, chapterIdByName(chNameToId, effKapitel), pageNameToIdByChapter);
       szenen.push({
         kapitel: effKapitel,
         seite: effSeite,
@@ -89,7 +90,7 @@ function remapAssignments(chAssignments, figNameToId, figNameToIdLower, chNameTo
         const evSeite = (ev.seite || '').replace(/^#{1,6}\s+/, '').trim();
         mergedEvtMap.get(figId).push({
           ...ev,
-          kapitel: (evKap && chNameToId[evKap] != null) ? evKap : kapitel,
+          kapitel: (evKap && chapterIdByName(chNameToId, evKap) != null) ? evKap : kapitel,
           seite: evSeite || null,
         });
       }
@@ -108,6 +109,19 @@ function remapAssignments(chAssignments, figNameToId, figNameToIdLower, chNameTo
     allAssignments.push({ fig_id, lebensereignisse: deduped });
   }
   return allAssignments;
+}
+
+/** figures.id der Ich-Erzählstimme, die an jede Szene gehört — oder null. Nur bei
+ *  Ich-Perspektive des Buchs (`book_settings.erzaehlperspektive`, nicht «gemischt»:
+ *  dort trägt eine Ich-Stimme oft nur einzelne Kapitel) und genau einer aktiven Figur
+ *  mit `ist_erzaehler`. Die Ich-Stimme erlebt jede Szene ihrer Erzählung, das Modell
+ *  trägt sie aber oft nicht in `figuren_namen` ein, weil ihr Name im Text kaum steht. */
+function ichErzaehlerFigureId(bookIdInt, email) {
+  if (getBookSettings(bookIdInt)?.erzaehlperspektive !== 'ich') return null;
+  const rows = db.prepare(
+    'SELECT id FROM figures WHERE book_id = ? AND user_email IS ? AND ist_erzaehler = 1 AND stale = 0'
+  ).all(bookIdInt, email);
+  return rows.length === 1 ? rows[0].id : null;
 }
 
 /** Match-Planung Szenen (NUR LESEND) — SSoT fuer beide Seiten: `saveSzenenAndEvents`
@@ -136,7 +150,11 @@ function planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, hint = null) {
     if (!exBridges.has(sid)) exBridges.set(sid, { figures: [], locations: [] });
     return exBridges.get(sid);
   };
-  for (const r of exFigRows) bucket(r.sid).figures.push(r.fid);
+  // Die Ich-Erzählstimme steht in jeder Szene (ichErzaehlerFigureId) und ist darum
+  // kein Indiz: zählte sie, teilten alle Szenen eine Figur, und der Widerspruch
+  // «anderer Abschnitt + disjunkte Figuren» griffe nie.
+  const erzaehlerId = ichErzaehlerFigureId(bookIdInt, email);
+  for (const r of exFigRows) if (r.fid !== erzaehlerId) bucket(r.sid).figures.push(r.fid);
   for (const r of exLocRows) bucket(r.sid).locations.push(r.lid);
   const exCands = existing.map(ex => {
     const b = exBridges.get(ex.id) || { figures: [], locations: [] };
@@ -148,7 +166,7 @@ function planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, hint = null) {
   const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
   const incoming = resolved.map(s => ({
     titel: s.titel, chapterId: s.chapterId, pageId: s.pageId,
-    figures: (s.fig_ids || []).map(f => figIdToRowId[f]).filter(v => v != null),
+    figures: (s.fig_ids || []).map(f => figIdToRowId[f]).filter(v => v != null && v !== erzaehlerId),
     locations: (s.ort_ids || []).map(l => locIdToDbId[l]).filter(Boolean),
   }));
   const plan = matchScenes(exCands, incoming, { hint });
@@ -160,9 +178,9 @@ function planSzenenMatch(bookIdInt, email, resolved, locIdToDbId, hint = null) {
  *  Szenenliste arbeiten, sonst zeigen die geplanten Indizes ins Leere. */
 function resolveSzenenForSave(szenen, idMaps) {
   const resolvedRaw = szenen.map(s => {
-    const chapterId = idMaps.chNameToId[s.kapitel] ?? null;
+    const chapterId = chapterIdByName(idMaps.chNameToId, s.kapitel);
     const pageId = s.seite
-      ? (idMaps.pageNameToIdByChapter[chapterId ?? 0]?.[s.seite] ?? null)
+      ? pageIdInChapter(idMaps.pageNameToIdByChapter, chapterId, s.seite)
       : null;
     return { ...s, chapterId, pageId };
   });
@@ -235,6 +253,8 @@ function saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId,
     const figIdToRowId = Object.fromEntries(figRows.map(r => [r.fig_id, r.id]));
     const insSf = db.prepare('INSERT OR IGNORE INTO scene_figures (scene_id, figure_id) VALUES (?, ?)');
     const insSl = db.prepare('INSERT OR IGNORE INTO scene_locations (scene_id, location_id) VALUES (?, ?)');
+    const erzaehlerId = ichErzaehlerFigureId(bookIdInt, email);
+    let erzaehlerErgaenzt = 0;
     for (let i = 0; i < resolved.length; i++) {
       const s = resolved[i];
       const existingId = matchOf.get(i);
@@ -258,10 +278,14 @@ function saveSzenenAndEvents(bookIdInt, email, szenen, assignments, locIdToDbId,
         const rowId = figIdToRowId[fid];
         if (rowId != null) insSf.run(sceneId, rowId);
       }
+      if (erzaehlerId != null && insSf.run(sceneId, erzaehlerId).changes) erzaehlerErgaenzt++;
       for (const locIdStr of s.ort_ids) {
         const dbLocId = locIdToDbId[locIdStr];
         if (dbLocId) insSl.run(sceneId, dbLocId);
       }
+    }
+    if (erzaehlerErgaenzt) {
+      log.info(`Szenen: Ich-Erzählstimme (figures.id ${erzaehlerId}) in ${erzaehlerErgaenzt} von ${resolved.length} Szene(n) ergänzt.`);
     }
   })();
 

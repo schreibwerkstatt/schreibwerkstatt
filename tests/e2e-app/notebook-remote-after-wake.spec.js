@@ -45,15 +45,18 @@ async function hideAndWake(page) {
   });
 }
 
-// Caret ans Ende des LETZTEN Absatzes — nicht der Wurzel: Firefox setzt den
-// Text bei einem Range auf der Wurzel hinter das letzte </p>, wo ihn kein
-// Block (und damit kein Block-Merge) mehr traegt.
+// Caret ans Ende des LETZTEN editierbaren Absatzes — nicht der Wurzel: Firefox
+// setzt den Text bei einem Range auf der Wurzel hinter das letzte </p>, wo ihn
+// kein Block (und damit kein Block-Merge) mehr traegt. Atomare Bloecke
+// (Abbildung, Tabelle, Bildplatzhalter: contenteditable="false") nehmen keinen
+// getippten Text an; andere Specs koennen solche am Abschnittsende hinterlassen.
 async function caretToEnd(page) {
   await page.locator(EDIT_SEL).click();
   await page.evaluate((sel) => {
     const el = document.querySelector(sel);
+    const blocks = [...el.children].filter(b => b.tagName === 'P' && b.isContentEditable);
     const r = document.createRange();
-    r.selectNodeContents(el.lastElementChild || el);
+    r.selectNodeContents(blocks.at(-1) || el.lastElementChild || el);
     r.collapse(false);
     const s = getSelection();
     s.removeAllRanges();

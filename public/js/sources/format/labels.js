@@ -23,11 +23,15 @@ const DE = {
   pageAbbrev1: 'S.',
   pageAbbrevN: 'S.',
   editionSuffix: 'Aufl.',
+  // Bandangabe eines mehrbaendigen Werks („Bd. 2").
+  volumeAbbrev: 'Bd.',
   inWord: 'In',
   editedBy: 'herausgegeben von',
   accessed: 'Abgerufen am',
   // Paraphrase-Praefix im Kurzbeleg (data-mode="paraphrase" am Chip).
   cfWord: 'vgl.',
+  // Dasselbe am Anfang einer Anmerkung (Satzanfang, darum gross).
+  cfNoteWord: 'Vgl.',
   // Wiederholungs-Kurzformen im Anmerkungsapparat (format/notes.js).
   // `ibid` = unmittelbar davor dieselbe Quelle, `opCit` = im selben Kapitel schon
   // belegt, aber nicht direkt davor.
@@ -56,10 +60,12 @@ const EN = {
   pageAbbrev1: 'p.',
   pageAbbrevN: 'pp.',
   editionSuffix: 'ed.',
+  volumeAbbrev: 'Vol.',
   inWord: 'In',
   editedBy: 'edited by',
   accessed: 'Accessed',
   cfWord: 'cf.',
+  cfNoteWord: 'Cf.',
   ibidWord: 'Ibid.',
   opCitWord: 'op. cit.',
   notesTitle: 'Notes',

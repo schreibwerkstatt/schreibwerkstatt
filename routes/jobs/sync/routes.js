@@ -70,8 +70,11 @@ function _pageIds(body) {
 }
 
 /**
- * spec: { type, label, run(jobId, bookId, userEmail, pageIds?), withPages?,
- *         bookExclusive?: string[] }
+ * spec: { type, label, run(jobId, bookId, userEmail, pageIds?, opts?), withPages?,
+ *         bookExclusive?: string[], parseOpts?(body), optsInvalidCode? }
+ * `parseOpts` (nur mit withPages) ersetzt die Veroeffentlichen-Optionen:
+ * liefert den 5. run-Parameter, false = 400 `optsInvalidCode`. Er gehoert wie
+ * `publish` zum Dedup (`opts.mode`).
  */
 function mountSyncJobRoute(router, provider, spec) {
   const P = provider.prefix;
@@ -92,8 +95,8 @@ function mountSyncJobRoute(router, provider, spec) {
     if (spec.withPages) {
       pageIds = _pageIds(req.body);
       if (!pageIds.length) return res.status(400).json({ error_code: `${P}_PAGE_IDS_REQUIRED` });
-      publish = _publishOpts(req.body);
-      if (publish === false) return res.status(400).json({ error_code: `${P}_PUBLISH_INVALID` });
+      publish = (spec.parseOpts || _publishOpts)(req.body);
+      if (publish === false) return res.status(400).json({ error_code: spec.optsInvalidCode || `${P}_PUBLISH_INVALID` });
       // Der Modus gehoert zum Dedup: ein „veroeffentlichen" waehrend eines
       // laufenden reinen Pushs derselben Abschnitte ist ein eigener Auftrag.
       dedupId = `${bookId}:${pageIds.join(',')}${publish ? `:${publish.mode}` : ''}`;

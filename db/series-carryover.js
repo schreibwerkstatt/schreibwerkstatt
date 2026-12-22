@@ -25,7 +25,7 @@ const FIG_COPY_COLS = [
   'aeusseres', 'stimme', 'hintergrund', 'sort_order', 'weitere_namen',
 ];
 const LOC_COPY_COLS = [
-  'name', 'typ', 'beschreibung', 'stimmung', 'sort_order', 'lat', 'lng', 'land', 'geo_query', 'geo_land',
+  'name', 'typ', 'beschreibung', 'stimmung', 'sort_order', 'lat', 'lng', 'land', 'geo_query', 'geo_land', 'geo_fallback',
 ];
 
 const _norm = s => String(s || '').trim().toLocaleLowerCase('de');

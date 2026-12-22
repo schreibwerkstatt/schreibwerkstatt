@@ -57,6 +57,12 @@ function _str(v, max = MAX_FIELD_LEN) {
   return s.slice(0, max);
 }
 
+// Namensteil nur als String — ein Objekt wuerde sonst als „[object Object]" zur
+// Person (und zum Verzeichniseintrag).
+function _nameStr(v) {
+  return typeof v === 'string' ? _str(v, 200) : null;
+}
+
 // Ein Personen-Array in CSL-Form bringen. Akzeptiert {family,given}, {literal}
 // und blosse Strings ("Hans Müller" → literal, weil eine Heuristik auf
 // Namensteile bei Doppelnamen und Adelspraefixen zu oft falsch raet).
@@ -70,13 +76,13 @@ function normalizePersons(v) {
       continue;
     }
     if (!raw || typeof raw !== 'object') continue;
-    const family = _str(raw.family, 200);
-    const given = _str(raw.given, 200);
+    const family = _nameStr(raw.family);
+    const given = _nameStr(raw.given);
     if (family) {
       out.push(given ? { family, given } : { family });
       continue;
     }
-    const literal = _str(raw.literal, 200);
+    const literal = _nameStr(raw.literal);
     if (literal) out.push({ literal });
   }
   return out;
@@ -112,11 +118,32 @@ function _tags(json) {
   } catch { return []; }
 }
 
+// «und andere» (BibTeX `and others`, gekuerzte Registerlisten): die Liste ist
+// unvollstaendig. Gespeichert als Marker-Element am Ende des Personen-JSON — kein
+// Schema-Feld, das jeder Schreibpfad mitpflegen muesste, und eine .swbook-Kopie
+// traegt es ohne Zutun mit. Nach aussen (API, Formatierer, Export) ist es das
+// Flag `authors_et_al`/`editors_et_al`; der Marker verlaesst die DB-Schicht nie.
+const PERSONS_OTHERS = Object.freeze({ others: true });
+const _isOthers = p => !!(p && typeof p === 'object' && p.others === true);
+
 function _persons(json) {
   try {
     const v = JSON.parse(json);
-    return Array.isArray(v) ? v : [];
+    return Array.isArray(v) ? v.filter(p => !_isOthers(p)) : [];
   } catch { return []; }
+}
+
+function _hasOthers(json) {
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) && v.some(_isOthers);
+  } catch { return false; }
+}
+
+/** Personen-JSON fuer die Spalte: normalisiert, Marker nur bei Personen. */
+function _personsJson(list, etAl) {
+  const persons = normalizePersons(list || []);
+  return JSON.stringify(etAl && persons.length ? [...persons, PERSONS_OTHERS] : persons);
 }
 
 // Zitier-Kennzahlen kommen mit der Liste (wie oft / auf wie vielen Seiten
@@ -125,7 +152,8 @@ function _persons(json) {
 //
 // Sie sind BUCH-skopiert: dieselbe Pool-Quelle ist in Arbeit A zwanzigmal und in
 // Arbeit B gar nicht belegt. Eine globale Zahl waere in der Buchansicht falsch —
-// die globale Sicht liefert getSourceTotals fuer die Loesch-Warnung.
+// die globale Sicht (Pool, inkl. `book_count` fuer die Loesch-Warnung) liefert
+// _POOL_COUNT_SQL darunter.
 const _BOOK_COUNT_SQL = `
   (SELECT COALESCE(SUM(sc.count), 0) FROM source_citations sc
      JOIN pages p ON p.page_id = sc.page_id
@@ -174,6 +202,8 @@ function _row(r) {
     csl_type: r.csl_type,
     authors: _persons(r.authors),
     editors: _persons(r.editors),
+    authors_et_al: _hasOthers(r.authors),
+    editors_et_al: _hasOthers(r.editors),
     tags: _tags(r.tags_json),
     archived: r.archived ? 1 : 0,
     created_at: r.created_at,
@@ -207,8 +237,10 @@ function _values(src, base = null) {
   const cslType = _str(pick('csl_type', base?.csl_type)) || 'book';
   return {
     csl_type: CSL_TYPES.includes(cslType) ? cslType : 'book',
-    authors: JSON.stringify(normalizePersons(pick('authors', base?.authors) || [])),
-    editors: JSON.stringify(normalizePersons(pick('editors', base?.editors) || [])),
+    // `*_et_al` PATCH-artig wie jedes Feld: das Formular kennt es nicht und
+    // schickt es nicht mit — ein Speichern dort darf es nicht loeschen.
+    authors: _personsJson(pick('authors', base?.authors), !!pick('authors_et_al', base?.authors_et_al)),
+    editors: _personsJson(pick('editors', base?.editors), !!pick('editors_et_al', base?.editors_et_al)),
     archived: pick('archived', base?.archived) ? 1 : 0,
     text: TEXT_FIELDS.map(f => {
       const v = _str(pick(f, base?.[f]), f === 'note' ? MAX_NOTE_LEN : MAX_FIELD_LEN);

@@ -5,6 +5,8 @@
 //   POST /hubspot/:book_id/authors  — Combobox-Quelle Autoren
 //   POST /hubspot/:book_id/connect  — Token + Blog + Autor speichern;
 //                                     409 HUBSPOT_SYNC_RUNNING, solange ein Sync laeuft
+//   PUT  /hubspot/:book_id/default-cta — Standard-CTA, die jeder neu angelegte
+//                                     Post am Ende bekommt (leer = keine)
 // Status, Trennen, Links, Konflikt-Diff und -Aufloesung teilen sich beide
 // Blog-Syncs: routes/sync-router.js (Adapter lib/sync/providers/hubspot.js).
 //
@@ -21,6 +23,7 @@ const { requireBlogTypeRoute } = require('../lib/buchtyp');
 const hubspot = require('../db/hubspot');
 const { createHubspotClient } = require('../lib/hubspot-client');
 const hubspotProvider = require('../lib/sync/providers/hubspot');
+const { normalizeDefaultCta } = require('../lib/sync/providers/hubspot/cta-default');
 const { mountSyncRoutes, sendRemoteError } = require('./sync-router');
 const { syncBusy } = require('./jobs/sync/routes');
 const logger = require('../logger');
@@ -123,6 +126,18 @@ router.post('/:book_id/connect', aclParamGuard('editor'), jsonBody, async (req, 
     bookId, token, blogId: String(blogId), authorId: String(authorId), portalId,
   });
   return res.json({ ok: true, connection: conn, targetChanged: !!conn.targetChanged });
+});
+
+// Standard-CTA: nur CTA-Markup (HubL `{{ cta('…') }}` oder ein CTA-Embed),
+// sonst 400 — sie landet ungeprueft am Ende jedes neuen Posts.
+router.put('/:book_id/default-cta', aclParamGuard('editor'), jsonBody, (req, res) => {
+  if (!_requireBlogType(req, res)) return;
+  const conn = hubspot.getConnectionPublic(req.bookId);
+  if (!conn) return res.status(400).json({ error_code: 'HUBSPOT_NOT_CONNECTED' });
+  const cta = normalizeDefaultCta(req.body?.cta);
+  if (cta == null) return res.status(400).json({ error_code: 'HUBSPOT_DEFAULT_CTA_INVALID' });
+  hubspot.setDefaultCta(conn.id, cta);
+  return res.json({ ok: true, defaultCta: cta });
 });
 
 async function _linksMeta(conn) {

@@ -100,13 +100,18 @@ test('kein natives HTML5-Drag an Elementen', () => {
     ...walk(PARTIALS_DIR, '.html'),
     INDEX_HTML,
   ];
+  // Text-Verschieben im contenteditable ist kein Element-Drag: der Editor merkt
+  // sich per dragstart/dragend nur, dass ein Drop von innen kommt, damit
+  // `_onEditDrop` ihn nicht als Ablegen von aussen (Bilddatei, fremdes Markup)
+  // behandelt (edit/input.js).
+  const DRAGSTART_EXEMPT = new Set(['public/partials/editor-body-edit.html']);
   const bad = [];
   for (const f of files) {
     const r = rel(f);
     const src = r.endsWith('.js') ? stripComments(readFileSync(f, 'utf8')) : stripHtmlComments(readFileSync(f, 'utf8'));
     if (/\s:?draggable=["']?(true|\{)/.test(src)) bad.push(`${r}: draggable-Attribut`);
     if (/\.draggable\s*=\s*true/.test(src)) bad.push(`${r}: el.draggable = true`);
-    if (/@dragstart\b|x-on:dragstart\b|['"]dragstart['"]/.test(src)) bad.push(`${r}: dragstart-Listener`);
+    if (!DRAGSTART_EXEMPT.has(r) && /@dragstart\b|x-on:dragstart\b|['"]dragstart['"]/.test(src)) bad.push(`${r}: dragstart-Listener`);
   }
   assert.deepEqual(bad, [], `Natives Drag statt SortableJS-Kern (sortable-dnd.js):\n  ${bad.join('\n  ')}`);
 });

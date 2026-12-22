@@ -9,10 +9,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { bootstrap, waitForJob } = require('./_helpers/setup');
+const { startApp } = require('./_helpers/http');
 
-let ctx;
-test.before(() => { ctx = bootstrap(); });
-test.after(() => { ctx.cleanup(); });
+let ctx; let srv;
+test.before(async () => {
+  ctx = bootstrap();
+  srv = await startApp({ user: 'tester@test.dev', mount: (app) => {
+    app.use('/jobs', require('../../routes/jobs/figuren-naehe').figurenNaeheRouter);
+    app.use((err, _req, res, _next) => res.status(500).json({ error: err.message }));
+  } });
+});
+test.after(async () => { await srv?.close(); ctx.cleanup(); });
 test.beforeEach(() => { ctx.mockAi.reset(); ctx.dbSeed.reset(); });
 
 const USER = 'tester@test.dev';
@@ -98,4 +105,37 @@ test('Analyse-Neulauf ohne Nähe behält die bekannte Nähe; ein neuer Wert erse
   neu[0].beziehungen[0].naehe = -2;
   ctx.dbSchema.saveFigurenToDb(BOOK_ID, neu, USER, null, { reconcile: true });
   assert.equal(naeheByPair(BOOK_ID)['f_stefan>f_renate'], -2);
+});
+
+// Gleiche Vorbedingung wie die Alters-Analyse: während einer Komplettanalyse
+// ersetzt diese die Beziehungen — eine parallel geschätzte Nähe hinge danach an
+// Zeilen, die es nicht mehr gibt.
+test('POST während laufender Komplettanalyse → 409 KOMPLETT_ANALYSIS_RUNNING', async () => {
+  const BOOK_ID = 983;
+  seed(BOOK_ID);
+  ctx.dbSchema.db.prepare(`INSERT OR IGNORE INTO book_access (book_id, user_email, role) VALUES (?, ?, 'owner')`).run(BOOK_ID, USER);
+  const komplett = ctx.shared.createJob('komplett-analyse', BOOK_ID, USER, 'job.label.komplett', null, BOOK_ID);
+  try {
+    const r = await srv.api('POST', '/jobs/figuren-naehe', { book_id: BOOK_ID });
+    assert.equal(r.status, 409, JSON.stringify(r.json));
+    assert.equal(r.json.error_code, 'KOMPLETT_ANALYSIS_RUNNING');
+  } finally {
+    ctx.shared.failJob(komplett, new Error('test'));
+  }
+});
+
+// Am Output-Cap abgeschnittenes Bündel wird geteilt (shared/figure-bundles.js#askInBundles).
+test('abgeschnittenes Bündel wird halbiert, beide Hälften laufen', async () => {
+  const BOOK_ID = 984;
+  seed(BOOK_ID);
+  let calls = 0;
+  ctx.mockAi.on((e) => e.schemaKeys.includes('bewertungen'), () => {
+    calls++;
+    if (calls === 1) return { __raw: { text: '{"bewertungen":[', truncated: true } };
+    return { bewertungen: [{ key: 'r1', naehe: 1 }] };
+  });
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(calls, 3, 'ein abgeschnittener Aufruf + zwei Hälften');
+  assert.equal(job.result.geschrieben, 2);
 });

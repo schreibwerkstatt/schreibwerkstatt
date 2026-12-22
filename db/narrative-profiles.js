@@ -11,6 +11,7 @@ require('./migrations');
 // gemessene Profil abweicht — sie kommt aus den Buch-Einstellungen.
 const { getBookSettings } = require('./book-settings');
 const { NOW_ISO_SQL } = require('./now');
+const { chapterIdByName } = require('./write-helpers');
 
 // Full-Replace pro (Buch, User): die Phase regeneriert das gesamte Profil bei jedem
 // Lauf (nur wenn der Konsolidierungs-Checkpoint nicht greift). Themen als CASCADE-Kind.
@@ -65,7 +66,7 @@ function saveChapterNarrativeProfiles(bookId, userEmail, profiles, chNameToId, f
     for (const p of list) {
       const chId = p?.chapter_id != null
         ? p.chapter_id
-        : ((p?.kapitel != null && chNameToId?.[p.kapitel] != null) ? chNameToId[p.kapitel] : null);
+        : chapterIdByName(chNameToId, p?.kapitel);
       if (chId == null || seen.has(Number(chId))) continue;
       seen.add(Number(chId));
       const figName = p.erzaehler_figur ? String(p.erzaehler_figur).trim() : '';

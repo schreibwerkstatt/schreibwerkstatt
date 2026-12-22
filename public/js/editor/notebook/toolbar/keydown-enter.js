@@ -11,9 +11,10 @@
 
 import {
   getEditEl, placeCaretIn, placeCaretAtEnd, findTodoLi, findPoemP, findFigcaption, findAncestor, caretAtBlockStart,
-  _brLeftOfCaret, historyStep, isBlankLine, emptyParagraph,
+  _brLeftOfCaret, historyStep, isBlankLine, emptyParagraph, caretRangeIn,
 } from './_shared.js';
-import { createTodoItem, TODO_TEXT_SEL } from '../../shared/todo-html.js';
+import { createTodoItem, TODO_TEXT_SEL, TODO_ITEM_SEL } from '../../shared/todo-html.js';
+import { setTodoBoxes } from './todo-toggle.js';
 import { dropEmptyInline } from '../split-html.js';
 import { splitWrapperAtLine } from '../line-merge.js';
 
@@ -63,6 +64,31 @@ function blankNewlineLine(range, pre) {
 // historyStep): Cmd+Z nimmt genau diese Umwandlung zurück — weder das Getippte
 // davor noch das danach.
 export const keydownEnterMethods = {
+  // Cmd/Strg+Umschalt+Enter in Checkbox-Zeilen (nur Notebook): Haken setzen
+  // bzw. entfernen — die Checkbox im contenteditable ist nicht fokussierbar,
+  // ohne Kürzel ginge es nur mit der Maus. Eine Auswahl über mehrere Zeilen
+  // schaltet alle gemeinsam: ist eine offen, werden alle abgehakt, sonst alle
+  // geöffnet. Läuft vor `_kbSoftBreak` (der nimmt sonst jedes Umschalt+Enter)
+  // und stoppt die Propagation: das globale Strg+Enter («Lektorat starten»,
+  // index.html) feuert über Alpines `.ctrl`-Modifier auch mit Umschalt.
+  // Ausserhalb einer Checkbox-Zeile bleibt die Taste, was sie war.
+  _kbTodoToggle(e, app) {
+    if (!(e.key === 'Enter' && e.shiftKey && (e.metaKey || e.ctrlKey) && !e.altKey)) return false;
+    if (app.focusActive) return false;
+    const editEl = getEditEl();
+    const range = editEl ? caretRangeIn(editEl) : null;
+    if (!range) return false;
+    const boxes = [...editEl.querySelectorAll(TODO_ITEM_SEL)]
+      .filter((li) => li.contains(range.startContainer) || range.intersectsNode(li))
+      .map((li) => li.querySelector(':scope > input[type="checkbox"]'))
+      .filter(Boolean);
+    if (!boxes.length) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    setTodoBoxes(boxes, boxes.some((b) => !b.hasAttribute('checked')), app);
+    return true;
+  },
+
   // Enter in einer Checkbox-Zeile.
   //   • Eine Auswahl hat im Notebook schon `_kbCollapseForInsert` (läuft vorher
   //     im Dispatcher) zum Caret gelöscht; im Fokusmodus bleibt sie stehen.

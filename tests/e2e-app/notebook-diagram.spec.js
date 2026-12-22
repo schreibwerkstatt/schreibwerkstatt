@@ -159,3 +159,18 @@ test('Diagramm: der Quelltext zaehlt nicht als Prosa', async ({ page }) => {
   expect(text).not.toContain('Ausgangslage');
   expect(before.length > 0 ? text.length : 1).toBeGreaterThan(0);
 });
+
+test('Diagramm: Strg/Cmd+S im Dialog uebernimmt den Quelltext', async ({ page }) => {
+  await bootSeededBook(page);
+  await openPageInEdit(page, 0);
+  await page.evaluate(() => {
+    const editEl = document.querySelector('#editor-card .page-content-view--editing');
+    editEl.insertAdjacentHTML('beforeend', '<p><br></p>');
+    window.Alpine.$data(document.querySelector('[x-data="editorToolbarCard"]')).openDiagramDialog(editEl.lastElementChild);
+  });
+  await page.waitForSelector('dialog.diagram-dialog[open]', { timeout: 5000 });
+  await page.locator('dialog.diagram-dialog .diagram-source-input').fill(CODE);
+  await page.keyboard.press('ControlOrMeta+s');
+  await page.waitForSelector('dialog.diagram-dialog[open]', { state: 'detached', timeout: 5000 });
+  await expect(page.locator(`${EDIT_SEL} pre.mermaid`).last()).toHaveText(CODE);
+});

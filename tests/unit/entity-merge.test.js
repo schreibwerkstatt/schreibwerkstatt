@@ -343,6 +343,54 @@ test('Figuren-Merge: nullable Einzel-Referenzen wandern mit', () => {
   assert.ok(fkClean());
 });
 
+test('Figuren-Merge: Rufnamen vereinigt, Erzählstimme und Vorband-Herkunft der Quelle bleiben', () => {
+  const b = newBook();
+  const vorband = newBook();
+  const ahn = addFigur(vorband, 'fig_1', 'Anna Berg');
+  const src = addFigur(b, 'fig_1', 'Anni', {
+    weitere_namen: JSON.stringify(['Annchen', 'Bergi']), ist_erzaehler: 1, origin_figure_id: ahn,
+  });
+  const tgt = addFigur(b, 'fig_2', 'Anna Berg', { weitere_namen: JSON.stringify(['bergi', 'Frau Berg']) });
+  mergeFigures(b, USER, src, tgt);
+  const row = db.prepare('SELECT weitere_namen, ist_erzaehler, origin_figure_id FROM figures WHERE id = ?').get(tgt);
+  assert.deepEqual(JSON.parse(row.weitere_namen).sort(), ['Annchen', 'Frau Berg', 'bergi'].sort());
+  assert.equal(row.ist_erzaehler, 1);
+  assert.equal(row.origin_figure_id, ahn);
+  assert.ok(fkClean());
+});
+
+test('Figuren-Merge: eigene Vorband-Herkunft und Rufnamen des Ziels bleiben, Quelle ohne Rufnamen ändert nichts', () => {
+  const b = newBook();
+  const vorband = newBook();
+  const a1 = addFigur(vorband, 'fig_1', 'Anna');
+  const a2 = addFigur(vorband, 'fig_2', 'Anni');
+  const src = addFigur(b, 'fig_1', 'Anni', { origin_figure_id: a2 });
+  const tgt = addFigur(b, 'fig_2', 'Anna', { origin_figure_id: a1, weitere_namen: JSON.stringify(['Annchen']) });
+  mergeFigures(b, USER, src, tgt);
+  const row = db.prepare('SELECT weitere_namen, ist_erzaehler, origin_figure_id FROM figures WHERE id = ?').get(tgt);
+  assert.equal(row.origin_figure_id, a1);
+  assert.deepEqual(JSON.parse(row.weitere_namen), ['Annchen']);
+  assert.equal(row.ist_erzaehler, 0);
+});
+
+test('Figuren-Merge: jede figures-Spalte hat genau eine Merge-Regel', () => {
+  // Drift-Gate: eine neue Spalte muss bewusst einer Regel zugeordnet werden, sonst
+  // fällt sie beim Zusammenführen still weg (so geschehen mit weitere_namen).
+  const { FIG_MERGE_RULES } = require('../../db/entity-merge');
+  const cols = db.prepare("SELECT name FROM pragma_table_info('figures')").all().map(r => r.name);
+  const seen = new Map();
+  for (const [rule, list] of Object.entries(FIG_MERGE_RULES)) {
+    for (const c of list) {
+      assert.ok(!seen.has(c), `Spalte ${c} in zwei Regeln (${seen.get(c)}, ${rule})`);
+      seen.set(c, rule);
+    }
+  }
+  const missing = cols.filter(c => !seen.has(c));
+  assert.deepEqual(missing, [], 'figures-Spalten ohne Merge-Regel in db/entity-merge.js#FIG_MERGE_RULES');
+  const stale = [...seen.keys()].filter(c => !cols.includes(c));
+  assert.deepEqual(stale, [], 'Merge-Regel für eine Spalte, die es nicht gibt');
+});
+
 test('Figuren-Merge: Guards — fremdes Buch, fremder User, identische ids', () => {
   const bookA = newBook();
   const bookB = newBook();

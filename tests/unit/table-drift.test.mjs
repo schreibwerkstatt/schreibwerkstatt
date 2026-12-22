@@ -89,11 +89,14 @@ test('Wortschatz-Analyse laeuft ueber stripTableBlocks', () => {
 });
 
 test('Stil-Metriken laufen auf dem Prosatext, Figuren-Erwaehnungen auf dem Volltext', () => {
-  const src = read('routes/sync.js');
-  assert.match(src, /text: styleText[^}]*\}\s*=\s*htmlToPlainTextWithMsgRanges\(stripTableBlocks\(/,
+  // Textformen + Stil-Index: lib/page-style-index.js (Voll-Sync und Nachrechnen).
+  const lib = read('lib/page-style-index.js');
+  assert.match(lib, /text: styleText[^}]*\}\s*=\s*htmlToPlainTextWithMsgRanges\(stripTableBlocks\(/,
     'computePageIndex braucht den Text ohne Tabellen');
-  assert.match(src, /computePageIndex\(styleText/);
-  assert.match(src, /indexItems\.push\(\{[^}]*fullText/,
+  assert.match(lib, /computePageIndex\(forms\.styleText/);
+  assert.match(lib, /const text = htmlToPlainText\(html \|\| ''\)/, 'Volltext ohne Tabellen-Schnitt');
+  const src = read('routes/sync.js');
+  assert.match(src, /indexItems\.push\(\{[^}]*fullText: forms\.text/,
     'Figuren-Erwaehnungen bleiben auf dem Volltext — eine in einer Zelle genannte Figur ist genannt');
 });
 

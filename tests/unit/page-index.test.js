@@ -181,22 +181,21 @@ test('computeFigureMentions: Vollname-Match + Token-Match gewichtet', () => {
   const mentions = computeFigureMentions(text, figures);
   assert.equal(mentions.length, 1);
   assert.equal(mentions[0].figure_id, 1);
-  // Vollname (1.0) + 2× "Anna" (0.5 für Token-Match + 1.0 fürs kurzname-Vollname-Match)
-  // Das genaue Gewicht muss nicht ein exakter Integer sein – wir erwarten ≥ 2.
-  assert.ok(mentions[0].count >= 2, `count ≥ 2, gemessen ${mentions[0].count}`);
+  // Vollname (1.0) + freistehendes "Anna" als Kurzname (1.0); die Stelle "Anna" im
+  // Vollnamen zählt nicht zusätzlich.
+  assert.equal(mentions[0].count, 2);
   assert.equal(mentions[0].first_offset, 0, 'erste Erwähnung am Textanfang');
 });
 
 test('computeFigureMentions: Token-Blocklist verhindert "Herr"-Matches', () => {
-  // Vollname "Herr Müller" (1.0) + "Müller" Token (0.5) = 1.5 → round → 2.
-  // "Herr" allein zählt nicht (Blocklist) – ohne Blocklist käme jedes "Herr"-Vorkommen mit dazu.
+  // Vollname "Herr Müller" zählt einmal (das Token "Müller" in derselben Stelle nicht
+  // zusätzlich). "Herr" allein zählt nicht (Blocklist) – ohne Blocklist käme jedes
+  // "Herr"-Vorkommen mit dazu.
   const text = 'Herr Müller kam herein. Später tauchte noch ein anderer Herr auf.';
   const figures = [{ id: 1, name: 'Herr Müller', kurzname: null }];
   const mentions = computeFigureMentions(text, figures);
   assert.equal(mentions.length, 1);
-  // Der zweite "Herr" (allein) darf NICHT mitgezählt werden.
-  // Vollname(1) + Müller-Token(0.5) = 1.5 → round → 2.
-  assert.equal(mentions[0].count, 2, 'Vollname + Müller-Token, aber kein freistehendes "Herr"');
+  assert.equal(mentions[0].count, 1, 'Vollname einmal, kein freistehendes "Herr"');
 });
 
 test('tokenizeNamesForStopwords: strippt Namen in lowercase-Tokens, filtert Blocklist/Kurzwörter', () => {

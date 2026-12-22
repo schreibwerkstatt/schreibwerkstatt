@@ -16,6 +16,7 @@ import { startPoll } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { stationenAm, stationZeitraum, stationTitel, normalizeStation, JOB_ARTEN } from './figure-stationen.js';
 import { stichtagAus } from './figuren-alter.js';
+import { figurExpectQuery } from './figuren-pflege.js';
 
 const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 
@@ -91,6 +92,7 @@ export const figurenStationenMethods = {
     this.figurStationEdit = { figId: f.id, kind, id: null };
     this.figurStationDraft = _leererEntwurf(kind);
     this.figurStationError = '';
+    this.figurIdentityNotice = '';
   },
 
   startFigurStationEdit(f, kind, s) {
@@ -99,6 +101,7 @@ export const figurenStationenMethods = {
     this.figurStationEdit = { figId: f.id, kind, id: s.id };
     this.figurStationDraft = d;
     this.figurStationError = '';
+    this.figurIdentityNotice = '';
   },
 
   cancelFigurStationEdit() {
@@ -140,17 +143,21 @@ export const figurenStationenMethods = {
   },
 
   // Nach jeder Änderung die Listen neu laden: Sortierung und Vorschlags-Status
-  // kommen vom Server, ein lokales Nachbauen liefe ihm davon.
+  // kommen vom Server, ein lokales Nachbauen liefe ihm davon. `expect_id` = Zeilen-
+  // ID der Figur (routes/figure-expect.js): 409, wenn die fig_id inzwischen eine
+  // andere Figur bezeichnet.
   async _figurStationRequest(f, kind, suffix, method, body = null) {
     if (this.figurStationBusy) return null;
     const bookId = Alpine.store('nav').selectedBookId;
     this.figurStationBusy = true;
     this.figurStationError = '';
     try {
-      const data = await sendJson(`/figures/${encodeURIComponent(bookId)}/stationen/${kind}/${encodeURIComponent(f.id)}${suffix}`, method, body);
+      const data = await sendJson(`/figures/${encodeURIComponent(bookId)}/stationen/${kind}/${encodeURIComponent(f.id)}${suffix}${figurExpectQuery(f)}`, method, body);
+      if (!isSelectedBook(bookId)) return null;
       await this.loadFigurenStationen();
       return data;
     } catch (e) {
+      if (this._figurChangedHandled(e, bookId) || !isSelectedBook(bookId)) return null;
       this.figurStationError = tFetchError(e);
       return null;
     } finally {

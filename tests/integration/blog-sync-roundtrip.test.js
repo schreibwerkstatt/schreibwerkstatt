@@ -435,3 +435,79 @@ test('Nur Titel drueben geaendert + lokaler Edit: Konflikt (Titel zaehlt zum Inh
     assert.equal(r.conflicts, 1);
   } finally { restore(); }
 });
+
+// Nachtraeglicher Abgleich: der naechtliche `blog-reconcile` liest jeden
+// Beitrag ganz und traegt den Inhalts-Hash nach bzw. uebernimmt einen nur
+// bewegten Stempel als gesehen. Altbestand (Links von vor dem Hash) sonst nie.
+const reconcile = bookId => run('blog-reconcile', id => blogSync.runBlogReconcileJob(id, bookId, null), bookId);
+function dropHash(pageId) {
+  const { db } = require('../../db/connection');
+  db.prepare('UPDATE blog_page_links SET wp_content_hash = NULL WHERE page_id = ?').run(pageId);
+}
+
+test('Abgleich traegt fehlenden Inhalts-Hash nach → Status drueben + lokaler Edit: Push ohne Konflikt', async () => {
+  const bookId = 9113;
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const { page, postId } = await pushedPage(bookId, wp);
+    dropHash(page.id);
+    const seenStamp = blogs.getLinkByPage(page.id).wp_modified_at;
+
+    await reconcile(bookId);
+    const link = blogs.getLinkByPage(page.id);
+    assert.ok(link.wp_content_hash, 'Hash nachgetragen');
+    assert.equal(link.wp_modified_at, seenStamp, 'Stempel unveraendert');
+
+    wp.edit(postId, { status: 'publish' });
+    await tick();
+    await contentStore.savePage(page.id, { html: '<p>Lokal weiter.</p>' }, null);
+    const r = await push(bookId, [page.id]);
+    assert.equal(r.pushed, 1);
+    assert.match(wp.posts[0].content.raw, /Lokal weiter/);
+  } finally { restore(); }
+});
+
+test('Abgleich: nur Status drueben → Stempel als gesehen, Sync-Punkt bleibt', async () => {
+  const bookId = 9114;
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const { page, postId } = await pushedPage(bookId, wp);
+    const before = blogs.getLinkByPage(page.id);
+    wp.edit(postId, { status: 'publish' });
+
+    await reconcile(bookId);
+    const link = blogs.getLinkByPage(page.id);
+    assert.equal(link.wp_modified_at, wp.posts[0].modified_gmt, 'Stempel uebernommen');
+    assert.equal(link.wp_status, 'publish');
+    assert.equal(link.wp_content_hash, before.wp_content_hash);
+    assert.equal(link.last_pushed_at, before.last_pushed_at, 'Sync-Punkt unveraendert');
+    assert.equal(link.last_pulled_at, before.last_pulled_at);
+  } finally { restore(); }
+});
+
+test('Abgleich: Text drueben geaendert → weder Hash noch Stempel, Push meldet Konflikt', async () => {
+  const bookId = 9115;
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const { page, postId } = await pushedPage(bookId, wp);
+    const withHash = blogs.getLinkByPage(page.id);
+    wp.edit(postId, { content: { raw: '<p>In WP geaendert.</p>', rendered: '<p>In WP geaendert.</p>' } });
+    await reconcile(bookId);
+    assert.equal(blogs.getLinkByPage(page.id).wp_modified_at, withHash.wp_modified_at, 'mit Hash: Stempel bleibt');
+
+    // Altbestand ohne Hash, Stempel drueben juenger: nichts nachtragen.
+    dropHash(page.id);
+    await reconcile(bookId);
+    const link = blogs.getLinkByPage(page.id);
+    assert.equal(link.wp_content_hash, null, 'kein Hash auf ungesehenem Stand');
+    assert.equal(link.wp_modified_at, withHash.wp_modified_at);
+
+    await tick();
+    await contentStore.savePage(page.id, { html: '<p>Lokal weiter.</p>' }, null);
+    const failed = await pushFailing(bookId, [page.id]);
+    assert.equal(failed.error, 'blog.error.BLOG_CONFLICT');
+  } finally { restore(); }
+});

@@ -14,10 +14,16 @@
 //   bookish  → alles uebrige (place/publisher); thesis/report/legal/interview/
 //              film/dataset laufen bewusst hier mit. Typspezifische Zusaetze
 //              (APA-Klammern wie "[Doctoral dissertation]") sind v1 nicht drin.
+//              Band (`volume`) steht hinter der Auflage; `legal`/`other` tragen
+//              zusaetzlich ein uebergeordnetes Werk samt Seiten (CONTAINED_TYPES).
 //
-// Das volle Erscheinungsdatum (`issued_date`) setzen nur `newspaper` und
-// `website` — beim Fachaufsatz nennen alle drei Stile nur das Jahr, auch wenn
-// ein Import ein Datum mitgebracht hat.
+// Jedes Feld, das das Formular fuer einen Typ anbietet (public/js/sources/
+// fields.js#TYPE_FIELDS), erscheint in jedem Stil — sonst fehlt eine Angabe im
+// Verzeichnis, ohne dass der Autor es merkt.
+//
+// Das volle Erscheinungsdatum (`issued_date`) setzen nur die Typen in
+// DATED_TYPES — beim Fachaufsatz und beim Buch nennen alle drei Stile nur das
+// Jahr, auch wenn ein Import ein Datum mitgebracht hat.
 
 import {
   txt, it, urlRun, joinParts, terminate, quoted, pageLabel, enDashRange, locatorUrl,
@@ -35,6 +41,19 @@ function family(cslType) {
   if (cslType === 'chapter') return 'chapter';
   if (cslType === 'website') return 'website';
   return 'bookish';
+}
+
+/** Typen, bei denen ein gesetztes Erscheinungsdatum im Eintrag erscheint. */
+const DATED_TYPES = new Set(['newspaper', 'website', 'report', 'other']);
+
+/** bookish-Typen, deren Formular ein uebergeordnetes Werk anbietet. Beim Buch
+ *  ist `container_title` (aus Importen) ein Reihen-/Gesamttitel und bleibt
+ *  aussen vor. */
+const CONTAINED_TYPES = new Set(['legal', 'other']);
+
+function _container(src) {
+  if (!CONTAINED_TYPES.has(src.csl_type)) return '';
+  return src.container_title ? String(src.container_title).trim() : '';
 }
 
 function _title(src, labels) {
@@ -67,6 +86,21 @@ function _edition(src, labels) {
     : `${n}. ${labels.editionSuffix}`;
 }
 
+// Bandangabe: „2" → „Bd. 2" / „Vol. 2"; schon qualifiziert („Teilband 2")
+// bleibt wie getippt. Roemische Zahl zaehlt wie eine Ziffer.
+function _volume(src, labels) {
+  const raw = src.volume ? String(src.volume).trim() : '';
+  if (!raw) return '';
+  return /^(\d|[IVXLC]+\b)/.test(raw) ? `${labels.volumeAbbrev} ${raw}` : raw;
+}
+
+// Verlag/Betreiber einer Website, wenn er nicht schon als Seitenname dasteht.
+function _sitePublisher(src) {
+  const p = src.publisher ? String(src.publisher).trim() : '';
+  const c = src.container_title ? String(src.container_title).trim() : '';
+  return p && p.toLowerCase() !== c.toLowerCase() ? p : '';
+}
+
 // "Leipzig: Kurt Wolff" — fehlt eines von beiden, bleibt das andere allein.
 function _placePublisher(src) {
   const place = src.place ? String(src.place).trim() : '';
@@ -77,8 +111,8 @@ function _placePublisher(src) {
 
 // Erscheinungsdatum mit Monat (ein blosses Jahr steckt schon in `year`).
 // Die Eingabe kann aus der Live-Vorschau noch roh sein („12.3.2024").
-function _issued(src, fam) {
-  if (fam !== 'newspaper' && fam !== 'website') return null;
+function _issued(src) {
+  if (!DATED_TYPES.has(src.csl_type)) return null;
   const p = issuedParts(parseIssuedDate(src.issued_date));
   return p?.month ? p : null;
 }
@@ -110,9 +144,9 @@ function _accessed(src, labels) {
 // Verlagsort abgeschafft.
 function apa7(src, labels) {
   const fam = family(src.csl_type);
-  const authors = apaAuthorList(src.authors, labels);
-  const head = authors || apaEditorHead(src.editors, labels);
-  const md = _apaMonthDay(_issued(src, fam), labels);
+  const authors = apaAuthorList(src.authors, labels, { etAl: !!src.authors_et_al });
+  const head = authors || apaEditorHead(src.editors, labels, { etAl: !!src.editors_et_al });
+  const md = _apaMonthDay(_issued(src), labels);
   const year = `(${_year(src, labels)}${md ? `, ${md}` : ''})`;
   const title = _title(src, labels);
   const edition = _edition(src, labels);
@@ -146,12 +180,25 @@ function apa7(src, labels) {
     ], ' ');
     parts.push(joinParts([txt(`${labels.inWord}${eds ? ` ${eds},` : ''}`), container], ' '));
     parts.push(txt(src.publisher));
+  } else if (_container(src)) {
+    // legal/other in einem uebergeordneten Werk: Titel aufrecht, Werk kursiv
+    // mit Seiten — Form wie beim Zeitungsartikel.
+    if (!head) { parts.push(txt(title)); parts.push(txt(year)); }
+    else parts.push(txt(title));
+    parts.push(joinParts([it(_container(src)), txt(enDashRange(src.pages))], ', '));
+    parts.push(txt(src.publisher));
   } else {
-    // bookish + website: Titel kursiv, Auflage in Klammern dahinter.
-    const titled = joinParts([it(title), txt(edition ? `(${edition})` : '')], ' ');
+    // bookish + website: Titel kursiv, Auflage und Band in Klammern dahinter.
+    const extra = [edition, _volume(src, labels)].filter(Boolean).join(', ');
+    const titled = joinParts([it(title), txt(extra ? `(${extra})` : '')], ' ');
     if (!head) { parts.push(titled); parts.push(txt(year)); }
     else parts.push(titled);
-    parts.push(fam === 'website' ? txt(src.container_title) : txt(src.publisher));
+    if (fam === 'website') {
+      parts.push(txt(src.container_title));
+      parts.push(txt(_sitePublisher(src)));
+    } else {
+      parts.push(txt(src.publisher));
+    }
   }
 
   parts.push(txt(_accessed(src, labels)));
@@ -164,15 +211,15 @@ function apa7(src, labels) {
 // Anfuehrungszeichen der Buchsprache, Werk-/Zeitschriftentitel kursiv.
 function chicagoAd(src, labels) {
   const fam = family(src.csl_type);
-  const authors = chicagoAuthorList(src.authors, labels);
-  const head = authors || chicagoEditorHead(src.editors, labels);
+  const authors = chicagoAuthorList(src.authors, labels, { etAl: !!src.authors_et_al });
+  const head = authors || chicagoEditorHead(src.editors, labels, { etAl: !!src.editors_et_al });
   const year = _year(src, labels);
   const title = _title(src, labels);
   const edition = _edition(src, labels);
   const url = locatorUrl(src);
   // CMOS Author-Date: Jahr hinter dem Urheber, volles Datum hinter der Zeitung
   // bzw. Website („New York Times, March 8, 2017").
-  const longDate = _longDate(_issued(src, fam), labels);
+  const longDate = _longDate(_issued(src), labels);
   const parts = [];
 
   if (head) { parts.push(txt(head)); parts.push(txt(year)); }
@@ -200,12 +247,17 @@ function chicagoAd(src, labels) {
   } else if (fam === 'website') {
     if (!head) { parts.push(quoted(title, labels)); parts.push(txt(year)); }
     else parts.push(quoted(title, labels));
-    parts.push(joinParts([it(src.container_title), txt(longDate)], ', '));
+    parts.push(joinParts([it(src.container_title), txt(_sitePublisher(src)), txt(longDate)], ', '));
+  } else if (_container(src)) {
+    if (!head) { parts.push(quoted(title, labels)); parts.push(txt(year)); }
+    else parts.push(quoted(title, labels));
+    parts.push(joinParts([it(_container(src)), txt(enDashRange(src.pages))], ', '));
+    parts.push(joinParts([txt(_placePublisher(src)), txt(longDate)], ', '));
   } else {
-    const titled = joinParts([it(title), txt(edition)], '. ');
+    const titled = joinParts([it(title), txt(edition), txt(_volume(src, labels))], '. ');
     if (!head) { parts.push(titled); parts.push(txt(year)); }
     else parts.push(titled);
-    parts.push(txt(_placePublisher(src)));
+    parts.push(joinParts([txt(_placePublisher(src)), txt(longDate)], ', '));
   }
 
   parts.push(txt(_accessed(src, labels)));
@@ -219,14 +271,14 @@ function chicagoAd(src, labels) {
 // Erstzitat-Reihenfolge und wird vom Renderer als eigene Spalte gesetzt.
 function numeric(src, labels) {
   const fam = family(src.csl_type);
-  const authors = numericAuthorList(src.authors, labels);
-  const head = authors || numericEditorHead(src.editors, labels);
+  const authors = numericAuthorList(src.authors, labels, { etAl: !!src.authors_et_al });
+  const head = authors || numericEditorHead(src.editors, labels, { etAl: !!src.editors_et_al });
   const year = _year(src, labels);
   const title = _title(src, labels);
   const edition = _edition(src, labels);
   const url = locatorUrl(src);
   // Zeitung/Web: das volle Datum ersetzt das Jahr („In: NZZ, 12. März 2024, S. 5").
-  const dated = _longDate(_issued(src, fam), labels) || year;
+  const dated = _longDate(_issued(src), labels) || year;
   const parts = [];
 
   if (fam === 'newspaper') {
@@ -255,11 +307,19 @@ function numeric(src, labels) {
     parts.push(joinParts([txt(_placePublisher(src)), txt(year)], ', '));
   } else if (fam === 'website') {
     parts.push(joinParts([txt(head ? `${head}:` : ''), it(title)], ' '));
-    parts.push(joinParts([txt(src.container_title), txt(dated)], ', '));
+    parts.push(joinParts([txt(src.container_title), txt(_sitePublisher(src)), txt(dated)], ', '));
+  } else if (_container(src)) {
+    parts.push(joinParts([txt(head ? `${head}:` : ''), txt(title)], ' '));
+    parts.push(joinParts([
+      joinParts([txt(`${labels.inWord}:`), it(_container(src))], ' '),
+      txt(pageLabel(src.pages, labels)),
+    ], ', '));
+    parts.push(joinParts([txt(_placePublisher(src)), txt(dated)], ', '));
   } else {
     parts.push(joinParts([txt(head ? `${head}:` : ''), it(title)], ' '));
     parts.push(txt(edition));
-    parts.push(joinParts([txt(_placePublisher(src)), txt(year)], ', '));
+    parts.push(txt(_volume(src, labels)));
+    parts.push(joinParts([txt(_placePublisher(src)), txt(dated)], ', '));
   }
 
   parts.push(txt(_accessed(src, labels)));

@@ -30,6 +30,8 @@ const { normalizeUrl } = require('../../lib/url-normalize');
 const { WEB_TOOLS } = require('./research-web-tools');
 const { snipText: _snip } = require('./chat-tools/tools-research');
 const { proposeResearchChange } = require('./research-chat-change');
+const { proposeIdeeCreate, dbIdeeAnchors } = require('./idee-create-proposal');
+const { MAX_CHAT_IDEE_PROPOSALS } = require('../../lib/chat-idee-proposals');
 
 const MAX_PROPOSALS = 12;
 
@@ -96,9 +98,23 @@ function tool_propose_research_item(input, ctx) {
   };
 }
 
+// ── propose_idee ─────────────────────────────────────────────────────────────
+// Dasselbe Werkzeug und derselbe Handler wie im Buch-Chat (idee-create-proposal.js):
+// eine Idee am Abschnitt (page_id aus search_passages), am Kapitel oder am Buch.
+// Gesammelt in ctx.ideenProposals, NICHT in ctx.proposals — dort stehen die
+// Fundstücke, deren Index POST /research/chat-proposal adressiert. Angeboten nur
+// auf dem Suchweg Anthropic (buildResearchChatTools); final_answer.ideen am
+// Schreibkontext kommt in consumeFinalAnswer dazu.
+function tool_propose_idee(input, ctx) {
+  if (!ctx.ideeAnchors) ctx.ideeAnchors = dbIdeeAnchors(ctx.bookId);
+  if (!ctx.ideenProposals) ctx.ideenProposals = [];
+  return proposeIdeeCreate(input, { proposals: ctx.ideenProposals }, ctx.ideeAnchors, { maxPerAnswer: MAX_CHAT_IDEE_PROPOSALS });
+}
+
 // ── Dispatcher ───────────────────────────────────────────────────────────────
 const OWN_TOOLS = {
   propose_research_item: tool_propose_research_item,
+  propose_idee: tool_propose_idee,
   ...WEB_TOOLS,
 };
 

@@ -18,6 +18,7 @@ import {
   TABLE_ALIGNS, TABLE_MAX_COLS, TABLE_MAX_ROWS,
 } from '../../../table/table-html.js';
 import { isImeComposing } from '../../../utils/keys.js';
+import { escHtml } from '../../../utils/escape.js';
 
 let _seq = 0;
 const nextId = () => `t${++_seq}`;
@@ -26,7 +27,9 @@ const nextId = () => `t${++_seq}`;
 // nur statische Namen.
 const ALIGN_ICONS = { left: 'align-left', center: 'align-center', right: 'align-right' };
 
-const blankCell = () => ({ html: '', text: '', align: null, rich: false });
+const blankCell = () => ({ html: '', text: '', origText: '', align: null, rich: false });
+
+const normWs = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 /** Element `i` um `dir` (−1/+1) verschieben; false, wenn es am Rand steht. */
 function moveIn(arr, i, dir) {
@@ -179,16 +182,20 @@ export const tableGridMethods = {
 
   // ── Zellen + Ausrichtung ──────────────────────────────────────────────────
 
-  /** Zelltext setzen. `rich` faellt dabei auf false: wer den Text aendert,
-   *  ersetzt die Auszeichnung der Zelle (SSoT-Regel in table-html.js). Eine
-   *  unangetastete Zelle behaelt ihr `html`. */
+  /** Zelltext setzen. Wer den Text aendert, ersetzt die Auszeichnung der Zelle
+   *  (`rich` faellt auf false, SSoT-Regel in table-html.js). `html` bleibt aber
+   *  liegen: steht der Text wieder wie beim Oeffnen da (Tippfehler, im Feld
+   *  zurueckgenommen), gilt die Auszeichnung wieder — sonst verschwaende ein
+   *  Quellen-Chip still, obwohl die Zelle sichtbar unveraendert ist. Gleiche
+   *  Regel wie bei der Beschriftung (`tableCaptionRich`). */
   tableSetCell(cell, value) {
     if (!cell) return;
     const next = String(value ?? '');
     if (next === cell.text) return;
     cell.text = next;
-    cell.rich = false;
-    cell.html = '';
+    const orig = cell.origText ?? '';
+    const wasRich = !!cell.html && cell.html !== escHtml(normWs(orig));
+    cell.rich = wasRich && normWs(next) === normWs(orig);
   },
 
   tableSetAlign(i, align) {
@@ -223,8 +230,12 @@ export const tableGridMethods = {
 
   // ── Fokus + Tastatur ──────────────────────────────────────────────────────
 
+  /** Zellenfeld `r:c`. Der Dialog kommt aus `_tableDlgEl` (beim Oeffnen
+   *  gemerkt): aus dem teleportierten Aktionsmenue heraus liefert `$refs` ihn
+   *  nicht. */
   _tableCellInput(r, c) {
-    return this.$refs?.tableDlg?.querySelector(`[data-cell="${r}:${c}"]`) || null;
+    const dlg = this._tableDlgEl || this.$refs?.tableDlg;
+    return dlg?.querySelector(`[data-cell="${r}:${c}"]`) || null;
   },
 
   /** Zelle fokussieren. `now`: die Zelle steht schon im DOM (reiner
@@ -303,6 +314,8 @@ export const tableGridMethods = {
     const m = this.tableModelState;
     const [r0, c0] = addr.split(':').map(Number);
     const widest = Math.max(...grid.map(row => row.length));
+    // Ueber dem Deckel faellt der Rest weg — das sagen, statt still zu kuerzen.
+    if (c0 + widest > TABLE_MAX_COLS || r0 + grid.length > TABLE_MAX_ROWS) this._tablePasteTruncatedToast();
     while (this.tableCols() < c0 + widest && this.tableCanAddCol()) this.tableInsertCol();
     const lastRow = r0 + grid.length - 1;
     while (m.rows.length - 1 < lastRow && this.tableCanAddRow()) this.tableInsertRow();
@@ -315,6 +328,14 @@ export const tableGridMethods = {
     // Eingabefelder binden `:value` — das Feld mit dem Fokus zeigt den neuen
     // Wert erst nach dem Render.
     this.tableFocusCell(r0, c0);
+  },
+
+  _tablePasteTruncatedToast() {
+    const app = window.__app;
+    app?._showJobToast?.({
+      message: app?.t?.('editor.table.pasteTruncated', { maxCols: TABLE_MAX_COLS, maxRows: TABLE_MAX_ROWS }),
+      severity: 'warn', jobType: 'table', bookId: null,
+    });
   },
 
   // ── Aktionsmenue an Zeilen-/Spaltenkopf ───────────────────────────────────
@@ -351,6 +372,15 @@ export const tableGridMethods = {
       : { insertBefore: () => this.tableInsertCol(i), insertAfter: () => this.tableInsertCol(i + 1),
           moveBack: () => this.tableMoveCol(i, -1), moveFwd: () => this.tableMoveCol(i, 1),
           remove: () => this.tableRemoveCol(i) };
-    ops[op]?.();
+    if (!ops[op]) return;
+    ops[op]();
+    // Der Menue-Eintrag verschwindet mit dem Menue und nimmt den Fokus mit;
+    // weiter geht es in der betroffenen Zeile/Spalte, damit die Tastatur im
+    // Gitter bleibt.
+    const target = { insertBefore: i, insertAfter: i + 1, moveBack: i - 1, moveFwd: i + 1, remove: i }[op];
+    const n = row ? (this.tableModelState?.rows?.length || 0) : this.tableCols();
+    const at = Math.max(0, Math.min(target, n - 1));
+    if (row) this.tableFocusCell(at, 0);
+    else this.tableFocusCell(this.tableHasHeader() ? -1 : 0, at);
   },
 };

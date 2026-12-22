@@ -29,20 +29,33 @@ function _mergeSong(ex, s, opts) {
   _mergeSongFiguren(ex.figuren, s.figuren);
   unionKapitel(ex, s.kapitel, opts);
   if (_kontextRang(s.kontext_typ) > _kontextRang(ex.kontext_typ)) ex.kontext_typ = s.kontext_typ;
-  fillEmpty(ex, s, ['interpret', 'genre', 'beschreibung', 'stimmung', 'erste_erwaehnung']);
+  fillEmpty(ex, s, ['interpret', 'art', 'genre', 'beschreibung', 'stimmung', 'erste_erwaehnung']);
 }
 
-/** Platzhalter-Songs verwerfen: kein Interpret und ein Titel, der nur aus einer Klammer
- *  besteht («(Reggae-Musik)», «(Absinth)») oder leer ist. Die Prompt-Regel verlangt einen
- *  konkreten Titel oder Interpreten; lokale Modelle füllen das Feld sonst mit Musikstilen,
- *  Drogen und Buchtiteln. Liefert { kept, dropped }, die Eingabe bleibt unverändert. */
+// Klammer-Zusatz, der einen Stil-/Genre-Namen als «kein konkretes Stück» markiert
+// («Kizomba (unnamed track)», «90s music (unnamed playlist)», «Regen (unbenannt)»).
+const PLATZHALTER_KLAMMER = /\((?:[^()]*\b)?(?:unnamed|untitled|unknown|unbenannt|unbekannt|ohne titel|namenlos|playlist|audio)\b[^()]*\)\s*$/i;
+
+/** Platzhalter-Songs verwerfen und reine Interpreten-Erwähnungen retten. Verworfen wird
+ *  ohne Interpret ein Titel, der leer ist, nur aus einer Klammer besteht («(Reggae-Musik)»,
+ *  «(Absinth)») oder mit einem Platzhalter-Zusatz endet («Kizomba (unnamed track)») — die
+ *  Prompt-Regel verlangt ein konkretes Stück; Modelle füllen das Feld sonst mit Musikstilen,
+ *  Drogen und Buchtiteln. Ein Eintrag ohne Titel, aber mit Interpret («er hörte Radiohead»)
+ *  wird zum Interpreten-Eintrag (titel = Interpret, art «interpret», wie es die Prompt-Regel
+ *  verlangt) — ohne Titel fiele er sonst still aus dedupeSongsWithinRun (songKey).
+ *  Liefert { kept, dropped }, die Eingabe bleibt unverändert. */
 function dropPlaceholderSongs(songs) {
   const kept = [];
   let dropped = 0;
   for (const s of (songs || [])) {
     const titel = String(s?.titel || '').trim();
-    const placeholder = !titel || /^\(.*\)$/.test(titel);
-    if (placeholder && !normInterpret(s?.interpret)) { dropped++; continue; }
+    const interpret = String(s?.interpret || '').trim();
+    if (!normInterpret(interpret)) {
+      if (!titel || /^\(.*\)$/.test(titel) || PLATZHALTER_KLAMMER.test(titel)) { dropped++; continue; }
+    } else if (!titel) {
+      kept.push({ ...s, titel: interpret, interpret, art: 'interpret' });
+      continue;
+    }
     kept.push(s);
   }
   return { kept, dropped };

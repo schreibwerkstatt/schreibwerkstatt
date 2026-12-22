@@ -224,3 +224,28 @@ test('saveSongsToDb + listSongsForBook: Figuren-Rolle und erste Erwaehnung als K
   assert.equal(r.songs.find(s => s.titel === 'Imagine').figuren[0].kontext_typ, null);
   assert.ok(SONG_FIG_ROLLEN.includes('singt'));
 });
+
+// songs.art (Mig 400): Album, Song oder reine Interpreten-Erwähnung. Prod Buch 1 führte
+// Alben («Meddle», «Kid A», «Moon Safari») als Songs. Unbekannte Werte werden NULL
+// (CHECK-Constraint), ein Lauf ohne art löscht einen belegten Wert nicht.
+test('saveSongsToDb + listSongsForBook: art wird gespeichert, ungültig → null, leer überschreibt nicht', () => {
+  const { bookId } = newBook();
+  saveSongsToDb(bookId, [
+    { titel: 'Meddle', interpret: 'Pink Floyd', art: 'album' },
+    { titel: 'Radiohead', interpret: 'Radiohead', art: 'interpret' },
+    { titel: 'Heroes', interpret: 'David Bowie', art: 'single' },
+  ], USER);
+  const art = () => Object.fromEntries(listSongsForBook(bookId, USER).songs.map(s => [s.titel, s.art]));
+  assert.deepEqual(art(), { Meddle: 'album', Radiohead: 'interpret', Heroes: null });
+  saveSongsToDb(bookId, [{ titel: 'Meddle', interpret: 'Pink Floyd' }], USER);
+  assert.equal(art().Meddle, 'album');
+});
+
+test('dedupeSongsWithinRun: art aus späterem Vorkommen füllt ein leeres', () => {
+  const out = dedupeSongsWithinRun([
+    { titel: 'Kid A', interpret: 'Radiohead' },
+    { titel: 'Kid A', interpret: 'Radiohead', art: 'album' },
+  ]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].art, 'album');
+});

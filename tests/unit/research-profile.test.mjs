@@ -97,8 +97,11 @@ test('Werkzeugsatz SearXNG: Function-Tools statt Server-Tool, Rest unverändert'
   assert.equal(web[0].allowed_domains, undefined, 'Eingrenzung erzwingt der Handler');
   assert.ok(web[0].input_schema.required.includes('query'));
   assert.ok(tools.find(t => t.name === 'read_web_page'));
-  assert.equal(tools.length, prompts.RESEARCH_CHAT_TOOLS.length + 1);
-  for (const t of prompts.RESEARCH_CHAT_TOOLS.filter(x => x.name !== 'web_search' && x.name !== 'final_answer')) {
+  // +read_web_page, −propose_idee (Anker aus search_passages, das dieser Suchweg zurückhält).
+  assert.equal(tools.length, prompts.RESEARCH_CHAT_TOOLS.length);
+  assert.ok(!tools.find(t => t.name === 'propose_idee'), 'propose_idee nur auf dem Suchweg Anthropic');
+  assert.ok(prompts.RESEARCH_CHAT_TOOLS.find(t => t.name === 'propose_idee'), 'propose_idee im Anthropic-Satz');
+  for (const t of prompts.RESEARCH_CHAT_TOOLS.filter(x => !['web_search', 'final_answer', 'propose_idee'].includes(x.name))) {
     assert.ok(tools.includes(t), `${t.name} bleibt dasselbe Objekt`);
   }
   // final_answer: [nr]-Belege statt eigener Nummerierung nach der Quellenliste.

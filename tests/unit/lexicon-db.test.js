@@ -105,8 +105,9 @@ test('stampLexiconHistory: Tageszeile bekommt die Kennzahlen, MATTR nur mit voll
 
   db.prepare('UPDATE book_lexicon SET mattr_window = 400 WHERE book_id = 2').run();
   lexiconDb.stampLexiconHistory(2, '2026-10-04', 1000);
-  row = db.prepare('SELECT mattr FROM book_stats_history WHERE book_id = 2').get();
+  row = db.prepare('SELECT mattr, hapax_ratio FROM book_stats_history WHERE book_id = 2').get();
   assert.equal(row.mattr, null, 'einfache TTR gehört nicht in den Verlauf');
+  assert.equal(row.hapax_ratio, null, 'Hapax-Quote über den ganzen Text gehört nicht in den Verlauf');
 
   // Ohne Tageszeile: nichts — die Zeile gehört dem Sync.
   assert.equal(lexiconDb.stampLexiconHistory(2, '2026-10-05', 1000), 0);
@@ -160,4 +161,29 @@ test('listLexiconHapax: Reihenfolge der Auswahl (sort_rank), nicht der Länge', 
   });
   const rows = lexiconDb.listLexiconHapax(1);
   assert.deepEqual(rows.map(r => [r.term, r.novel]), [['kurz', 1], ['sehrlangeswort', 0]]);
+});
+
+test('loadPeerStats: nur Bücher desselben Buchtyps, Fensterwerte nur mit vollem Fenster', () => {
+  const settings = require('../../db/book-settings');
+  for (const id of [10, 11, 12, 13]) {
+    seedBook(id, AUTOR);
+    db.prepare("INSERT OR IGNORE INTO book_access (book_id, user_email, role) VALUES (?, ?, 'owner')").run(id, AUTOR);
+  }
+  const typ = (id, buchtyp) => settings.saveBookSettings(id, { language: 'de', region: 'CH', buchtyp, buch_kontext: null });
+  typ(10, 'roman'); typ(11, 'roman'); typ(12, 'blog'); typ(13, 'roman');
+  seedLexicon(11, { freq: {}, version: 8, mtld: 100 });
+  seedLexicon(12, { freq: {}, version: 8, mtld: 300 });
+  seedLexicon(13, { freq: {}, version: 8, mtld: 120 });
+  // Buch 13 zu kurz für das Fenster: MTLD zählt, MATTR und Hapax-Quote nicht.
+  db.prepare('UPDATE book_lexicon SET mattr_window = 400, mattr = 0.9, hapax_ratio = 0.9 WHERE book_id = 13').run();
+
+  const peers = lexiconDb.loadPeerStats(10, 8, 'de', 1000);
+  assert.equal(peers.books, 2, 'der Blog ist kein Vergleich für den Roman');
+  assert.equal(peers.buchtyp, 'roman');
+  assert.equal(peers.mtld, 110);
+  assert.equal(peers.mattr, 0.7);
+  assert.equal(peers.hapax_ratio, 0.5);
+
+  typ(10, 'lyrik');
+  assert.equal(lexiconDb.loadPeerStats(10, 8, 'de', 1000), null, 'ohne gleichartiges Buch kein Vergleich');
 });

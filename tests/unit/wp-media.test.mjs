@@ -69,7 +69,12 @@ test('resolver: external image fetched then uploaded', async () => {
   assert.match(r.src, /wp-content\/uploads\/pic-[0-9a-f]{10}\.jpg$/);
 });
 
-test('resolver: disallowed MIME -> null, no upload', async () => {
+// Fremde Adresse, die sich nicht hochladen laesst: bleibt verlinkt stehen
+// (`linked: true`), statt still aus dem Beitrag zu fallen. Der Server holt dabei
+// nichts — die Sicherheitszusage (kein Upload, kein Fetch ins interne Netz) bleibt.
+const linkedTo = (src) => ({ src, id: null, linked: true });
+
+test('resolver: disallowed MIME -> bleibt verlinkt, no upload', async () => {
   const wp = fakeWp();
   const fetchImpl = async () => ({
     ok: true,
@@ -79,7 +84,7 @@ test('resolver: disallowed MIME -> null, no upload', async () => {
   });
   const resolve = makeImageResolver({ wp, blogOrigin: 'https://blog.test', fetchImpl });
   const r = await resolve('https://cdn.example.com/notimage.html');
-  assert.equal(r, null);
+  assert.deepEqual(r, linkedTo('https://cdn.example.com/notimage.html'));
   assert.equal(wp.uploads.length, 0);
 });
 
@@ -106,7 +111,7 @@ test('resolver: follows 3xx redirect to allowed host, then uploads', async () =>
   assert.match(r.src, /final-[0-9a-f]{10}\.jpg$/);
 });
 
-test('resolver: rejects redirect to internal IP (SSRF bypass) -> null, no upload', async () => {
+test('resolver: rejects redirect to internal IP (SSRF bypass) -> Originaladresse verlinkt, no upload', async () => {
   const wp = fakeWp();
   const fetchImpl = async () => ({
     ok: false, status: 302,
@@ -114,11 +119,12 @@ test('resolver: rejects redirect to internal IP (SSRF bypass) -> null, no upload
   });
   const resolve = makeImageResolver({ wp, blogOrigin: 'https://blog.test', fetchImpl });
   const r = await resolve('https://cdn.example.com/pic.jpg');
-  assert.equal(r, null);
+  // Verlinkt bleibt die Adresse aus dem Abschnitt, nie das interne Redirect-Ziel.
+  assert.deepEqual(r, linkedTo('https://cdn.example.com/pic.jpg'));
   assert.equal(wp.uploads.length, 0);
 });
 
-test('resolver: redirect loop halts at hop limit -> null', async () => {
+test('resolver: redirect loop halts at hop limit -> bleibt verlinkt', async () => {
   const wp = fakeWp();
   const fetchImpl = async () => ({
     ok: false, status: 302,
@@ -126,16 +132,16 @@ test('resolver: redirect loop halts at hop limit -> null', async () => {
   });
   const resolve = makeImageResolver({ wp, blogOrigin: 'https://blog.test', fetchImpl });
   const r = await resolve('https://cdn.example.com/pic.jpg');
-  assert.equal(r, null);
+  assert.deepEqual(r, linkedTo('https://cdn.example.com/pic.jpg'));
   assert.equal(wp.uploads.length, 0);
 });
 
-test('resolver: fetch failure -> null (never throws)', async () => {
+test('resolver: fetch failure -> bleibt verlinkt (never throws)', async () => {
   const wp = fakeWp();
   const fetchImpl = async () => { throw new Error('ECONNREFUSED'); };
   const resolve = makeImageResolver({ wp, blogOrigin: 'https://blog.test', fetchImpl });
   const r = await resolve('https://cdn.example.com/pic.jpg');
-  assert.equal(r, null);
+  assert.deepEqual(r, linkedTo('https://cdn.example.com/pic.jpg'));
 });
 
 test('resolver: empty/relative src -> null', async () => {

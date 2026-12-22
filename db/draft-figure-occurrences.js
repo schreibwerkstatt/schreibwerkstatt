@@ -15,6 +15,7 @@ const { db } = require('./connection');
 // einer noch nicht migrierten DB die Tabelle und der Require wirft.
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { lastChunkWriteAt } = require('./semantic-chunks');
 
 // ── Schreibpfad (Full-Replace pro Draft+Kern) ──────────────────────────────
 
@@ -215,7 +216,29 @@ function draftAnchorStale(bookId, userEmail) {
   return draftMs > lastRunMs;
 }
 
+// Nacht-Skip der Verankerung: hat sich seit dem letzten ERFOLGREICHEN Lauf
+// (job_runs, Laufstart — nicht der Fundstellen-Fallback: ohne Job-Spur lieber
+// einmal neu verankern) weder ein Draft noch der Abschnitts-/Szenen-Index des
+// Buchs bewegt, käme dasselbe Ergebnis heraus. Der Index zählt über den
+// Chunk-Schreibzeitpunkt (semantic-chunks.js#lastChunkWriteAt), nicht über
+// pages.updated_at: der Anchor sucht im Index, ein noch nicht neu indizierter
+// Abschnitt änderte sein Ergebnis nicht — der nächste Index-Lauf schreibt die
+// Chunks neu und hebt den Skip dann auf. Eine geänderte Fundstellen-Schwelle
+// (`werkstatt.anchor.min_score`) erkennt der Skip nicht; der Knopf verankert
+// immer. `model` = aktives Embedding-Modell (ein Modellwechsel schreibt alle
+// Chunks neu und zählt damit als Änderung).
+function figurAnchorUpToDate(bookId, userEmail, model) {
+  const bid = parseInt(bookId);
+  const runMs = _tsMs(_stmtLastRun.get(bid, userEmail)?.t);
+  if (runMs == null) return false;
+  const draftMs = _tsMs(_stmtDraftMax.get(bid, userEmail)?.t);
+  if (draftMs != null && draftMs > runMs) return false;
+  const chunkMs = _tsMs(lastChunkWriteAt(bid, ['page', 'scene'], model));
+  return !(chunkMs != null && chunkMs > runMs);
+}
+
 module.exports = {
+  figurAnchorUpToDate,
   replaceKernOccurrences, clearDraftOccurrences,
   listDraftOccurrences, hasDraftOccurrences,
   occCounts, occChapters, draftAnchorStale,

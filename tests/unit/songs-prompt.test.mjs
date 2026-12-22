@@ -108,3 +108,16 @@ test('Songs-Schema: figuren_namen tragen Name + Rolle, Rollen = lib/song-fig-rol
   }
   assert.match(m.SYSTEM_KOMPLETT_EXTRAKTION, /"rolle": "spielt\|singt\|komponiert\|hört\|erwähnt"/);
 });
+
+test('Songs-Schema: art (song|album|interpret) = lib/song-arten.js, Regel für reine Interpreten-Erwähnung', async () => {
+  const m = await freshPrompts('claude');
+  const { createRequire } = await import('node:module');
+  const { SONG_ARTEN } = createRequire(import.meta.url)('../../lib/song-arten.js');
+  assert.deepEqual([...SONG_ARTEN].sort(), ['album', 'interpret', 'song']);
+  for (const s of [m.SCHEMA_SONGS_KONSOL, m.SCHEMA_KOMPLETT_EXTRAKTION]) {
+    assert.deepEqual([...s.properties.songs.items.properties.art.enum].sort(), [...SONG_ARTEN].sort());
+  }
+  assert.match(m.SYSTEM_KOMPLETT_EXTRAKTION, /"art": "song\|album\|interpret"/);
+  assert.match(m.SYSTEM_KOMPLETT_EXTRAKTION, /titel = Name des Interpreten/);
+  assert.doesNotMatch(m.SYSTEM_KOMPLETT_EXTRAKTION, /mindestens titel ODER interpret/);
+});

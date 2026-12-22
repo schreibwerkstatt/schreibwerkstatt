@@ -67,17 +67,57 @@ export function createTodoList() {
   return { list, item, text: item.querySelector(TODO_TEXT_SEL) };
 }
 
+// `<input …>`-Tags im Quelltext, Kommentare übersprungen; ein `>` in einem
+// gequoteten Attributwert beendet das Tag nicht.
+const INPUT_TAG_RE = /<!--[\s\S]*?-->|<input\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+// Ein Attribut im Tag: führender Whitespace, Name, optional `= Wert`.
+const TAG_ATTR_RE = /(\s+)([^\s"'>/=]+)(\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+
+function withCheckedAttr(tag, checked) {
+  const bare = tag.replace(TAG_ATTR_RE, (m, _ws, name) => (name.toLowerCase() === 'checked' ? '' : m));
+  return checked ? bare.replace(/\s*\/?>$/, (end) => ` checked=""${end}`) : bare;
+}
+
+const todoFlags = (root) => [...root.querySelectorAll(TODO_BOX_SEL)].map((b) => b.hasAttribute('checked'));
+
+function parseRoot(html) {
+  return new DOMParser().parseFromString(`<div id="r">${html}</div>`, 'text/html').getElementById('r');
+}
+
 // Setzt den Haken am `index`-ten Todo-Kasten. Liefert das neue HTML oder
 // `null`, wenn es diesen Kasten nicht gibt (Aufrufer bricht dann ab, statt
 // einen fremden Haken zu verschieben).
+//
+// Geändert wird nur das `<input>`-Tag dieses Kastens im Quelltext, der Rest
+// bleibt Byte für Byte — ein Haken darf keinen anderen Inhalt umschreiben (ein
+// Parse + Serialize des ganzen Abschnitts normalisiert Quoting und Entities und
+// baut fehlerhaft verschachteltes Import-Markup um). Zugeordnet wird über die
+// Reihenfolge aller `<input>` in Quelltext und Parse; der Patch gilt erst, wenn
+// ein Re-Parse genau diesen Haken anders zeigt. Hält die Zuordnung nicht
+// (`<input` in einem `<style>`-Text o.ä.), setzt der Parse-Weg das Attribut.
 export function setTodoCheckedAt(html, index, checked) {
   if (typeof html !== 'string' || !html) return null;
   if (!Number.isInteger(index) || index < 0) return null;
-  const doc = new DOMParser().parseFromString(`<div id="r">${html}</div>`, 'text/html');
-  const root = doc.getElementById('r');
+  const root = parseRoot(html);
   if (!root) return null;
   const box = root.querySelectorAll(TODO_BOX_SEL)[index];
   if (!box) return null;
+
+  const inputs = [...root.querySelectorAll('input')];
+  const tags = [...html.matchAll(INPUT_TAG_RE)].filter((m) => /^<input/i.test(m[0]));
+  if (tags.length === inputs.length) {
+    const m = tags[inputs.indexOf(box)];
+    const patched = html.slice(0, m.index) + withCheckedAttr(m[0], checked) + html.slice(m.index + m[0].length);
+    const want = todoFlags(root);
+    want[index] = !!checked;
+    const check = parseRoot(patched);
+    const got = check ? todoFlags(check) : [];
+    if (check && check.querySelectorAll('input').length === inputs.length
+        && got.length === want.length && got.every((f, i) => f === want[i])) {
+      return patched;
+    }
+  }
+
   if (checked) box.setAttribute('checked', '');
   else box.removeAttribute('checked');
   return root.innerHTML;

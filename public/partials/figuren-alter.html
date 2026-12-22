@@ -61,7 +61,7 @@
          x-modelable="value" x-model="figurenAlterStichtag.monat"
          x-effect="options = figurenAlterMonatOptionen()"></div>
     <button type="button" class="search-clear--icon" x-show="figurenAlterStichtag.jahr != null"
-            @click="figurenAlterStichtag = { jahr: null, monat: '' }"
+            @click="clearFigurenAlterStichtag()"
             :aria-label="$app.t('figuren.alter.stichtag.clear')"
             :data-tip="$app.t('figuren.alter.stichtag.clear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>

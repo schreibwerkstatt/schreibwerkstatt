@@ -66,7 +66,7 @@ test('soziogramm: eigenes Band ohne Schicht, Nähe als Abstand, Toolbar', async 
     await page.evaluate(async ({ id, before }) => {
       await fetch(`/figures/${id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ figuren: before }),
+        body: JSON.stringify({ figuren: before, allow_empty: true }),
       });
     }, { id: bookId, before });
   }

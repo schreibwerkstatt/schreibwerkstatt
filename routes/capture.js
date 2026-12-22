@@ -20,12 +20,15 @@
 // mitbringt.
 
 const express = require('express');
-const { getSource, createSource, linkSource, isSourceLinked, findSourceByUrl } = require('../db/schema');
+const { getSource, createSource, isSourceLinked, findSourceByUrl } = require('../db/schema');
 const { db } = require('../db/connection');
 const { createItem, emitItem } = require('../db/research-items');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
-const { validateSourceBody, hasSourceIdentity } = require('../lib/source-validate');
+const {
+  validateSourceBody, dropInvalidIdentifiers, hasSourceIdentity, literalizeCorporatePersons,
+} = require('../lib/source-validate');
+const { createBookLinker } = require('../lib/source-link');
 const { normalizeUrl } = require('../lib/url-normalize');
 const { localIsoDate } = require('../lib/local-date');
 const {
@@ -82,7 +85,7 @@ function _recentTwin(bookId, { kind, title, body, url }) {
 //            source_linked } — jeder Teil sagt einzeln, ob er neu entstanden
 // ist. Ein Client, der nur „ok" braucht, ignoriert die Flags; einer, der dem
 // User „war schon drin" zeigen will, hat die Information ohne zweiten Request.
-router.post('/', jsonBody, (req, res) => {
+router.post('/', jsonBody, async (req, res) => {
   const bookId = toIntId(req.body?.book_id);
   if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
   // 'editor' wie POST /research: Erfassen ist eine Aenderung am Buch. Die 401
@@ -123,13 +126,20 @@ router.post('/', jsonBody, (req, res) => {
 
   // Der Quellen-Entwurf traegt dieselben Regeln wie ueber POST /sources: der
   // Client soll nicht ueber diesen Weg an der Feldpruefung vorbeikommen.
+  // Ausnahme Kennungen: eine ISBN/DOI mit falscher Form oder ein Werktitel, der
+  // nur eine Webadresse ist, faellt WEG statt 400 — die Erweiterung erntet sie
+  // aus fremden Metadaten, der User sieht sie vor dem Klick nicht, und ein
+  // Fehler nach dem Klick hinterliesse gar nichts (Client-Vertrag: additiv).
+  // Die `url` bleibt streng (INVALID_URL oben), sie ist der Kern des Fundes.
   let srcDraft = null;
   if (wantsSource) {
-    srcDraft = {
+    const rawDraft = {
       csl_type: req.body?.csl_type || 'website',
       title: req.body?.title ?? null,
-      authors: req.body?.authors ?? [],
-      editors: req.body?.editors ?? [],
+      // Die Erweiterung zerlegt Namen aus Seiten-Metadaten selbst; eine
+      // Organisation darunter wird hier wieder ganz (`{literal}`).
+      authors: literalizeCorporatePersons(req.body?.authors ?? []),
+      editors: literalizeCorporatePersons(req.body?.editors ?? []),
       container_title: req.body?.container_title ?? null,
       publisher: req.body?.publisher ?? null,
       place: req.body?.place ?? null,
@@ -144,6 +154,9 @@ router.post('/', jsonBody, (req, res) => {
       accessed_at: req.body?.accessed_at || localIsoDate(),
       note: req.body?.note ?? null,
     };
+    const { body: cleaned, dropped } = dropInvalidIdentifiers(rawDraft);
+    if (dropped.length) logger.info(`[capture] book=${bookId} unbrauchbar verworfen: ${dropped.join(', ')}`);
+    srcDraft = cleaned;
     const bad = validateSourceBody(srcDraft);
     if (bad) return res.status(400).json(bad);
     if (!hasSourceIdentity(srcDraft)) return res.status(400).json({ error_code: 'SOURCE_IDENTITY_REQ' });
@@ -154,6 +167,7 @@ router.post('/', jsonBody, (req, res) => {
     source: null, source_created: false, source_linked: false,
   };
 
+  const linker = createBookLinker(bookId, userEmail);
   // Beides in EINER Transaktion: bei einem Fehler in der zweiten Haelfte darf
   // nicht die erste stehen bleiben — sonst ist genau der Zustand da, den dieser
   // Endpunkt verhindern soll (Quelle ohne Buch, Fund ohne Quelle).
@@ -180,14 +194,13 @@ router.post('/', jsonBody, (req, res) => {
       if (existing) {
         out.source = existing;
         if (!isSourceLinked(bookId, existing.id)) {
-          linkSource(bookId, existing.id, userEmail);
+          linker.link(existing.id);
           out.source_linked = true;
-          out.source = getSource(existing.id, bookId);
         }
       } else {
         const created = createSource(userEmail, srcDraft);
-        linkSource(bookId, created.id, userEmail);
-        out.source = getSource(created.id, bookId);
+        linker.link(created.id);
+        out.source = created;
         out.source_created = true;
         out.source_linked = true;
       }
@@ -204,6 +217,11 @@ router.post('/', jsonBody, (req, res) => {
     if (/UNIQUE/i.test(e.message || '')) return res.status(409).json({ error_code: 'CITEKEY_TAKEN' });
     throw e;
   }
+  // Nach dem Commit: Marker einer neu zugeordneten Quelle, die schon im Text
+  // stehen, in den Fund-Index (lib/source-link.js); die Antwort traegt danach
+  // die buch-skopierten Kennzahlen.
+  await linker.flush();
+  if (out.source_linked) out.source = getSource(out.source.id, bookId);
 
   logger.info(
     `[capture] mode=${mode} fund=${out.research_created ? 'neu' : (out.research_item ? 'bekannt' : '-')} `

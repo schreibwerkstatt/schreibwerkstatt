@@ -1,18 +1,21 @@
 # Stil-Heatmap
 
 Kapitel × Stil-Metrik, dazu Satzrhythmus-Band und Satzanfänge. Kein KI-Call: alle Werte
-stammen aus `page_stats`, das [lib/page-index.js](../lib/page-index.js) beim Sync pro Seite
-füllt (`METRICS_VERSION`).
+stammen aus `page_stats`, das [lib/page-index.js](../lib/page-index.js) pro Abschnitt
+füllt (`METRICS_VERSION`) — beim Voll-Sync und beim Nachrechnen veralteter Abschnitte (siehe
+«Aktualität»).
 
 | Teil | Ort |
 |---|---|
 | Sprachprofile (Füllwörter, Adverbien, Passiv, Silben + Flesch, Pronomen) | [lib/style-lang.js](../lib/style-lang.js) |
-| Lesepfad (Namens-JOIN, ohne `style_samples`) | [db/style-stats.js](../db/style-stats.js) |
+| Textformen + Buch-Kontext des Stil-Index, Nachrechnen veralteter Abschnitte | [lib/page-style-index.js](../lib/page-style-index.js) |
+| Lesepfad (Namens-JOIN, ohne `style_samples`), Kapitelliste | [db/style-stats.js](../db/style-stats.js) |
+| Oberkapitel als Summe des Teilbaums (geteilt mit der Fehler-Heatmap) | [lib/chapter-rollup.js](../lib/chapter-rollup.js) |
 | Verdichtung Kapitel-Raster, P90, Ich-Anteil | [lib/stil-heatmap.js](../lib/stil-heatmap.js) |
 | Rhythmus-Band, Satzanfänge (Buch + pro Kapitel) | [lib/stil-rhythmus.js](../lib/stil-rhythmus.js) |
 | Perzentil-Definition (Seite = Kapitel = Buch) | [lib/percentile.js](../lib/percentile.js) |
-| Route | `GET /history/style-stats/:book_id`, Drilldown `GET /history/style-samples/:book_id` ([routes/history/stats.js](../routes/history/stats.js)) |
-| Anzeige | [public/js/book/stil-heatmap.js](../public/js/book/stil-heatmap.js), [public/js/book/stil-rhythmus.js](../public/js/book/stil-rhythmus.js), [public/partials/stil-heatmap.html](../public/partials/stil-heatmap.html) |
+| Route | `GET /history/style-stats/:book_id`, Drilldown `GET /history/style-samples/:book_id` ([routes/history/stats.js](../routes/history/stats.js)), Nachrechnen `POST /sync/style/:book_id` ([routes/sync.js](../routes/sync.js)) |
+| Anzeige | [public/js/book/stil-heatmap.js](../public/js/book/stil-heatmap.js), Baumzeilen + Skala je Ebene + Sprünge (geteilt mit der Fehler-Heatmap) [public/js/book/heatmap-tree.js](../public/js/book/heatmap-tree.js), [public/partials/heatmap-tree-toggle.html](../public/partials/heatmap-tree-toggle.html), [public/js/book/stil-rhythmus.js](../public/js/book/stil-rhythmus.js), [public/partials/stil-heatmap.html](../public/partials/stil-heatmap.html) |
 
 ## Pflicht-Invarianten
 
@@ -20,16 +23,51 @@ füllt (`METRICS_VERSION`).
   Satzlängen) ist um Grössenordnungen grösser als das Raster; der Client bekommt nur das
   Raster, die Band-Polygone und die Ranglisten.
 - **Kein Metrik-Versions-Wissen im Frontend.** `needsSync` rechnet der Server gegen
-  `METRICS_VERSION`.
+  `METRICS_VERSION` und den Stempel (siehe «Aktualität»).
 - **Zeilen in Leserichtung.** `db/style-stats.js` sortiert nach `chapters.position` und
   `pages.position` (Kapitel ohne position hinten, Seiten ohne Kapitel am Ende), nie nach
   den IDs: die Reihenfolge der Seiten trägt zusammen mit `sentence_lens` den Rhythmus.
   Gegated: [tests/integration/heatmap-loaders.test.js](../tests/integration/heatmap-loaders.test.js).
-- **`needsSync` hängt nur an `metrics_version`.** Ein fehlender LIX-Wert ist auf einer
-  Seite ohne zählbaren Satz das Ergebnis, kein Rechenrückstand — als Auslöser rechnete die
-  Karte sonst bei jedem Öffnen das ganze Buch neu.
-- **Mindestmenge für die Farbskala:** Kapitel unter `HEATMAP_MIN_WORDS` färben nicht und
-  bestimmen die Skala nicht mit (Regel wie bei der Fehler-Heatmap, [lektorat.md](lektorat.md#auswertung-fehler-heatmap--fehlerdichte-trend)).
+- **`needsSync` hängt an Version und Stempel, nie an einzelnen Werten.** Ein fehlender
+  LIX-Wert ist auf einer Seite ohne zählbaren Satz das Ergebnis, kein Rechenrückstand — als
+  Auslöser rechnete die Karte sonst bei jedem Öffnen neu.
+- **Mindestmenge für die Farbskala zählt Prosa-Wörter:** Kapitel unter `HEATMAP_MIN_WORDS`
+  Prosa-Wörtern (`prose_words`, ohne Nachrichtenverläufe und Tabellen) färben nicht und
+  bestimmen die Skala nicht mit (Regel wie bei der Fehler-Heatmap,
+  [lektorat.md](lektorat.md#auswertung-fehler-heatmap--fehlerdichte-trend)). **Why:** ein
+  Kapitel aus lauter Chat hat viele Wörter, aber keine Prosa; seine Raten sind Rauschen und
+  spannten sonst die Skala des ganzen Buchs auf.
+  Dieselbe Regel gilt für die Stil-Kachel im Kapitel-Dashboard
+  ([public/js/cards/kapitel-stil.js](../public/js/cards/kapitel-stil.js)): Schnitt nach
+  Prosa-Wörtern gewichtet, «deutlich anders» erst ab `STIL_MIN_WORDS` Prosa-Wörtern im Scope.
+  Gegated: [tests/unit/stats-tiles.test.mjs](../tests/unit/stats-tiles.test.mjs).
+
+## Aktualität
+
+`page_stats` trägt zwei Stempel des Stil-Index: `metrics_at` (wann gerechnet) und
+`metrics_src` (`COALESCE(pages.local_updated_at, pages.updated_at)` des gemessenen Texts).
+Saves schreiben nur Umfang (`words`/`chars`/`tok`, Frontend-Batch und Lazy-Pfad), den
+Stil-Index nicht. Ein Abschnitt ist **veraltet**, wenn `metrics_src` vom heutigen Stand
+abweicht, die Version unter `METRICS_VERSION` liegt oder noch keine Zeile existiert
+(`stalePageIds`). Die Antwort trägt `stalePages`; `needsSync` ist wahr, wenn das Buch keine
+Zeilen hat oder ein Abschnitt veraltet ist. Die Karte ruft dann `POST /sync/style/:book_id`
+(`reindexStaleStyle`), das **nur** die veralteten Abschnitte neu rechnet; «Neu berechnen»
+bleibt der Voll-Sync. Beide Wege teilen Textformen und Buch-Kontext aus
+[lib/page-style-index.js](../lib/page-style-index.js) und stempeln gleich. «Stand» ist das
+jüngste `metrics_at`, nicht `cached_at` — ein Save rückt ihn nicht vor. Gegated:
+[tests/integration/stil-stale-reindex.test.js](../tests/integration/stil-stale-reindex.test.js),
+[tests/unit/stil-heatmap.test.js](../tests/unit/stil-heatmap.test.js).
+
+## Gliederung
+
+Oberkapitel stehen als eigene Zeile über ihren Unterkapiteln und tragen die Summe ihres
+Teilbaums (`tree` in der Antwort, `buildChapterRollup`; der Drilldown einer Oberkapitel-Zeile
+holt Beispiele aus dem ganzen Teilbaum). Die Tabelle öffnet zugeklappt. Die Farbskala gilt
+**je Ebene** (`scaleByDepth`, Mindestmenge je Ebene): ein Oberkapitel aus fünf Kapiteln
+vergleicht sich mit seinesgleichen, nicht mit einem Unterkapitel. Abschnitte, deren Kapitel
+es nicht mehr gibt, stehen unter «nicht zugeordnet» am Ende. Die flache Liste `chapters`
+bleibt für Kapitel-Stil und Satzanfänge. Gegated:
+[tests/unit/stil-rows.test.mjs](../tests/unit/stil-rows.test.mjs).
 - **Eine Perzentil-Definition.** Seiten-, Kapitel- und Buch-P90 sowie der P90 im
   Rhythmus-Band nutzen `percentileSorted` aus `lib/percentile.js` (Index
   `floor((n-1)·p)`, kein Interpolieren). Ein Kapitel aus einer Seite zeigt damit exakt den
@@ -38,11 +76,12 @@ füllt (`METRICS_VERSION`).
 ## Buchsprache
 
 Die wortbasierten Metriken rechnen nach `book_settings.language` (`bookLanguage` in
-[db/lexicon.js](../db/lexicon.js), `en` → Englisch, alles andere → Deutsch). Der einzige
-Rechenpfad ist `syncBook` ([routes/sync.js](../routes/sync.js)) — Nacht-Sync, «Neu berechnen»,
-Snapshot-Restore, Import-Baseline —, er reicht die Sprache an `computePageIndex` weiter. Ein
-Sprachwechsel in den Bucheinstellungen wirkt ab dem nächsten Sync; `syncBook` rechnet jede
-Seite neu.
+[db/lexicon.js](../db/lexicon.js), `en` → Englisch, alles andere → Deutsch). Beide Rechenwege
+— `syncBook` ([routes/sync.js](../routes/sync.js): Nacht-Sync, «Neu berechnen»,
+Snapshot-Restore, Import-Baseline) und `reindexStaleStyle` — holen Sprache und Eigennamen aus
+`styleIndexContext` ([lib/page-style-index.js](../lib/page-style-index.js)). Ein
+Sprachwechsel in den Bucheinstellungen wirkt ab dem nächsten Voll-Sync; `syncBook` rechnet
+jede Seite neu.
 
 | Metrik | Deutsch | Englisch |
 |---|---|---|

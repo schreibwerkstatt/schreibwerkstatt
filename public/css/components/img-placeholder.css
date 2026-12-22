@@ -1,0 +1,38 @@
+/* Bildplatzhalter (Slash `/bildplatzhalter`, nur Buchtyp journalismus/blog).
+   Markup-SSoT: <p class="img-placeholder">Beschreibung</p>
+   public/js/figure/img-placeholder-html.js
+
+   Ein Hinweis an den Autor, kein Manuskripttext: gestrichelter Kasten mit
+   Bild-Symbol, Beschreibung gedämpft und kursiv. Notebook-Editor (Lese- und
+   Edit-Modus) und Bucheditor zeigen ihn gleich; im Share-Reader steht er als
+   gewöhnlicher Absatz. Eigene Datei statt manuscript-content.css (LOC-Deckel),
+   gleiche Layer- und Token-Brücke (--mc-*). */
+@layer components {
+  :is(.page-content-view, .book-editor-page-body) p.img-placeholder {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin: 1.2em 0;
+    padding: var(--space-md) var(--space-lg);
+    border: 1px dashed var(--mc-border);
+    border-radius: var(--radius-md);
+    color: var(--mc-subtle);
+    font-style: italic;
+  }
+  :is(.page-content-view, .book-editor-page-body) p.img-placeholder::before {
+    content: '';
+    flex: none;
+    width: 1.4em;
+    height: 1.4em;
+    background: currentColor;
+    -webkit-mask: var(--icon-image) center / contain no-repeat;
+            mask: var(--icon-image) center / contain no-repeat;
+  }
+  /* Im Edit-Modus klickbar (öffnet die Beschreibung). */
+  .page-content-view--editing p.img-placeholder {
+    cursor: pointer;
+  }
+  .page-content-view--editing p.img-placeholder:hover {
+    border-color: var(--mc-accent);
+  }
+}

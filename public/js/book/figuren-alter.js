@@ -243,6 +243,20 @@ export const figurenAlterMethods = {
     return !!stichtagAus(this.figurenAlterStichtag?.jahr ?? null, this.figurenAlterStichtag?.monat);
   },
 
+  // × in der Stichtag-Leiste. Der Filter «am Stichtag» fällt mit: ohne Stichtag
+  // steht er nicht mehr in der Auswahl, liesse die Tabelle aber leer. Ein geleertes
+  // Jahresfeld läuft über denselben Reset (Watcher in cards/figuren-card.js).
+  clearFigurenAlterStichtag() {
+    this.figurenAlterStichtag = { jahr: null, monat: '' };
+    this._figurenAlterNurOhneStichtag();
+  },
+
+  _figurenAlterNurOhneStichtag() {
+    if (this.figurenAlterFilters?.nur === 'amStichtag' && !this.figurenAlterStichtagAktiv()) {
+      this.figurenAlterFilters.nur = '';
+    }
+  },
+
   // Monatsnamen in der UI-Sprache; Mitte des Monats, damit keine Zeitzone den
   // Monat kippt.
   figurenAlterMonatOptionen() {

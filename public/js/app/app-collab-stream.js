@@ -34,6 +34,7 @@ import { setEventStreamBook, bookStreamOpen, onBookStream } from '../event-strea
 import { onTabEvent } from '../tab-bus.js';
 import { EVT } from '../events.js';
 import { EXCLUSIVE_CARDS } from '../cards/feature-registry.js';
+import { notifySourcesChanged } from '../sources/source-cache.js';
 
 // Bereich (Server lib/live-writes.js#LIVE_KINDS) → sichtbare Karten, die still
 // nachladen. Bereiche mit Plaketten im Baum/Abschnittskopf stehen in
@@ -156,6 +157,9 @@ export const appCollabStreamMethods = {
     for (const k of kinds) for (const m of KIND_BADGES[k] || []) loaders.add(m);
     for (const m of loaders) this[m]?.();
     if (kinds.includes('comments')) window.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENTS_CHANGED));
+    // Quellen von anderswo (Tab, Gerät, Browser-Erweiterung): Beleg-Picker und
+    // Quellen-Popover cachen die Liste modulweit, auch ohne offene Quellen-Karte.
+    if (kinds.includes('quellen')) notifySourcesChanged(bookId);
     for (const c of cardsForKinds(kinds, (card) => !!this[card.flag])) {
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: c.refreshName || c.key, source: 'wake' } }));
     }

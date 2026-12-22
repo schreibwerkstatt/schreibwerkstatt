@@ -107,7 +107,7 @@ export const EVT = {
   // Toolbar-Karte — anders als `editorNotebookCard` — keinen Selbst-Ref auslegt.
   EDITOR_CITE_OPEN: 'editor:cite:open',         // kein detail
   // «Einfügen»-Gruppe der Seiten-Toolbar → editorToolbarCard (gleicher Grund).
-  EDITOR_INSERT: 'editor:insert',               // detail: { kind: 'image'|'table'|'diagram'|'xref'|'hr' }
+  EDITOR_INSERT: 'editor:insert',               // detail: { kind: 'image'|'table'|'diagram'|'xref'|'hr', files?, target? } (files: Einfügen/Ablegen von Bilddateien)
   // Text programmatisch ins Notebook-Edit-Feld eingefuegt (Diktat) — ohne
   // `input`-Event. Konsument: Entity-Highlights (cards/editor-entities-card.js).
   EDITOR_TEXT_INSERTED: 'editor:text-inserted', // detail: { source: 'stt' }

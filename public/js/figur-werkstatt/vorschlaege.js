@@ -35,7 +35,25 @@ export const vorschlaegeMethods = {
   },
 
   _setVorschlagState(kind, idx, state) {
-    this.vorschlagStates = { ...this.vorschlagStates, [_key(this, kind, idx)]: state };
+    this._setVorschlagStateByKey(_key(this, kind, idx), state);
+  },
+
+  // Mit vollem Schlüssel (Lauf + Index): Rückgängig/Wiederholen (history.js)
+  // trifft so die Karte des Laufs, in dem übernommen wurde, auch wenn inzwischen
+  // ein anderer Lauf offen ist.
+  _setVorschlagStateByKey(key, state) {
+    this.vorschlagStates = { ...this.vorschlagStates, [key]: state };
+  },
+
+  // Übernehmen als EIN Undo-Schritt, der seine Karte kennt (history.js):
+  // Rückgängig setzt sie auf offen zurück, Wiederholen wieder auf übernommen.
+  _applyVorschlagStep(kind, idx, fn) {
+    this._mmStepTag = _key(this, kind, idx);
+    try {
+      return this._mutateMindmap(fn);
+    } finally {
+      this._mmStepTag = null;
+    }
   },
 
   // Verwerfen schaltet um (Wiederherstellen), ein übernommener Eintrag bleibt.
@@ -80,12 +98,12 @@ export const vorschlaegeMethods = {
     if (k.aktion === 'umbenennen') {
       const node = _findNodeByTopic(this._jm, k.feld);
       this._revealNode(node.id);
-      ok = this._mutateMindmap(jm => jm.update_node(node.id, k.neu));
+      ok = this._applyVorschlagStep('consistency', idx, jm => jm.update_node(node.id, k.neu));
     } else {
       const parent = _findNodeByTopic(this._jm, k.feld) || this._jm.get_root?.();
       if (!parent) { ok = false; } else {
         this._revealNode(parent.id);
-        ok = this._mutateMindmap(jm => jm.add_node(parent.id, _newNodeId(), k.neu));
+        ok = this._applyVorschlagStep('consistency', idx, jm => jm.add_node(parent.id, _newNodeId(), k.neu));
       }
     }
     if (ok) this._setVorschlagState('consistency', idx, 'applied');

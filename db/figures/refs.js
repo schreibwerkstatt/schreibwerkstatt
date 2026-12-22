@@ -1,6 +1,7 @@
 const { db } = require('../connection');
 require('../migrations');
-const { isUngroupedChapterName } = require('../../lib/ungrouped-chapter');
+const { usablePageRef } = require('../../lib/ungrouped-chapter');
+const { resolveFirstMentionPageId, pageIdInChapter, chapterIdByName } = require('../write-helpers');
 
 // Gerichtete Beziehungstypen und ihre Inverse. A→B elternteil ≡ B→A kind,
 // A→B mentor ≡ B→A schuetzling. Für Dedup-Zwecke als identisch betrachtet.
@@ -73,20 +74,10 @@ function _cleanRefName(v) {
 //    (kapitel-scoped, gegen Namenskollisionen gleichnamiger Seiten).
 // 2. Fallback: Unambiguous-Match über alle Kapitel (nur wenn der Seitenname
 //    genau einmal vorkommt).
+// Geteilt mit Songs und Schauplätzen (db/write-helpers.js#resolveFirstMentionPageId,
+// typografisch tolerant).
 function resolveErstePageId(ersteErwaehnung, appearances, idMaps) {
-  if (!ersteErwaehnung || !idMaps?.pageNameToIdByChapter) return null;
-  for (const app of (appearances || [])) {
-    const chapId = idMaps.chNameToId?.[_cleanRefName(app.name)];
-    if (chapId != null) {
-      const pid = idMaps.pageNameToIdByChapter[chapId]?.[ersteErwaehnung];
-      if (pid) return pid;
-    }
-  }
-  const candidates = [];
-  for (const m of Object.values(idMaps.pageNameToIdByChapter)) {
-    if (m[ersteErwaehnung]) candidates.push(m[ersteErwaehnung]);
-  }
-  return candidates.length === 1 ? candidates[0] : null;
+  return resolveFirstMentionPageId(ersteErwaehnung, appearances, idMaps?.chNameToId, idMaps?.pageNameToIdByChapter);
 }
 
 // Reichert einen Beziehungs-Beleg ({kapitel, seite}) um chapter_id / page_id an,
@@ -99,9 +90,11 @@ function enrichBelegWithIds(beleg, idMaps) {
   // Kapitel bestimmen: bevorzugt das kapitel-Feld; sonst das seite-Feld, falls
   // die KI dort einen echten Kapitelnamen abgelegt hat (häufige Feld-Verwechslung
   // im A2-Beziehungs-Call). So bleibt der Beleg klickbar statt als toter Name zu enden.
-  let kapitel = (a && chMap[a] != null) ? a : null;
+  // Kapitelnamen typografisch tolerant (write-helpers.js#chapterIdByName), wie alle
+  // anderen Schreibpfade der Komplettanalyse.
+  let kapitel = (a && chapterIdByName(chMap, a) != null) ? a : null;
   let seite = b;
-  if (!kapitel && b && chMap[b] != null) {
+  if (!kapitel && b && chapterIdByName(chMap, b) != null) {
     kapitel = b;   // «seite» war in Wahrheit der Kapitelname
     seite = null;
   } else if (!kapitel) {
@@ -111,11 +104,10 @@ function enrichBelegWithIds(beleg, idMaps) {
   // sich nicht aufloesen laesst — aber nur, wenn sie zu DIESEM Buch gehoeren
   // (idMaps.validChapterIds/validPageIds; ohne die Sets wird nichts uebernommen).
   const keepId = (v, set) => (Number.isInteger(v) && set?.has(v) ? v : null);
-  const chId = ((kapitel && chMap[kapitel]) ?? null) ?? keepId(beleg.chapter_id, idMaps?.validChapterIds);
-  const effSeite = (seite && seite !== kapitel && !isUngroupedChapterName(seite))
-    ? seite : null;
+  const chId = (kapitel ? chapterIdByName(chMap, kapitel) : null) ?? keepId(beleg.chapter_id, idMaps?.validChapterIds);
+  const effSeite = usablePageRef(seite, kapitel, chId, idMaps?.pageNameToIdByChapter);
   const pId = effSeite
-    ? ((idMaps?.pageNameToIdByChapter?.[chId ?? 0]?.[effSeite] ?? null) ?? keepId(beleg.page_id, idMaps?.validPageIds))
+    ? (pageIdInChapter(idMaps?.pageNameToIdByChapter, chId, effSeite) ?? keepId(beleg.page_id, idMaps?.validPageIds))
     : null;
   return {
     kapitel: kapitel || null,

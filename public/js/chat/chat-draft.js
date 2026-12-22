@@ -16,14 +16,22 @@
  * @param {object} cfg.props            Prop-Namen des Chats (`input` u. a.)
  * @param {Function} cfg.loadSessions    Sessions-Liste laden (Basis)
  * @param {Function} cfg.startNewSession neue Session anlegen (Basis)
+ * @param {Function} cfg.gen             Generationszähler der Basis (Reset erkennen)
+ * @param {Function} cfg.failStatus      Statuszeile (HTML), wenn kein neues Gespräch offen ist
  * @param {string} [cfg.inputSelector]   Selektor des Eingabefelds (Default `.chat-input`)
  */
-export function makeDraftMethod({ props, loadSessions, startNewSession, inputSelector = '.chat-input' }) {
+export function makeDraftMethod({ props, loadSessions, startNewSession, gen, failStatus, inputSelector = '.chat-input' }) {
   return async function (text) {
     const draft = String(text || '').trim();
     if (!draft) return;
+    const g = gen(this);
     await loadSessions.call(this);
     await startNewSession.call(this);
+    if (gen(this) !== g) return;
+    if (this[props.sessionId] == null || (this[props.messages] || []).length) {
+      this[props.status] = failStatus();
+      return;
+    }
     this[props.input] = draft;
     this.$nextTick(() => {
       const ta = this.$root?.querySelector(inputSelector);

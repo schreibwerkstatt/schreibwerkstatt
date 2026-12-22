@@ -58,51 +58,7 @@
           <span class="focus-live-counter--today"
                 x-text="t('editor.focus.counterToday', { wordsDelta: focusCountWordsDelta, charsDelta: focusCountCharsDelta })"></span>
         </span>
-        <template x-for="prov in $syncProviders" :key="prov.key">
-          <span class="editor-sync-status sync-provider" :class="'sync-provider--' + prov.key"
-                x-show="currentPage && prov.card.statusFor(currentPage)">
-            <template x-if="prov.card.statusFor(currentPage)">
-              <span class="badge" :class="'badge--sync-' + prov.card.statusFor(currentPage)"
-                    :data-tip="prov.card.statusTip(currentPage)"
-                    x-text="prov.card.statusLabel(prov.card.statusFor(currentPage))"></span>
-            </template>
-            <template x-if="prov.card.remoteState(currentPage)">
-              <span class="badge" :class="'badge--remote-' + prov.card.remoteState(currentPage)"
-                    x-text="prov.card.remoteStateLabel(currentPage)"></span>
-            </template>
-            <template x-if="prov.card.canPush(currentPage) || prov.card.pushBusy[currentPage?.id]">
-              <button type="button" class="btn-compact editor-sync-push"
-                      @click="prov.card.push(currentPage.id)"
-                      :disabled="!!prov.card.pushBusy[currentPage?.id]"
-                      :data-tip="prov.card.pushTip(currentPage)"
-                      :aria-label="prov.card.pushTip(currentPage)">
-                <template x-if="!prov.card.pushBusy[currentPage?.id]">
-                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up"/></svg>
-                </template>
-                <template x-if="prov.card.pushBusy[currentPage?.id]">
-                  <span class="display-contents">
-                    <span class="spinner" aria-hidden="true"></span>
-                    <span class="editor-sync-push-pct" x-text="(prov.card.pushProgress[currentPage?.id] || 0) + '%'"></span>
-                  </span>
-                </template>
-              </button>
-            </template>
-            <template x-if="prov.card.hasConflict && prov.card.statusFor(currentPage) === 'conflict'">
-              <button type="button" class="btn-compact editor-sync-conflict"
-                      @click="prov.card.openConflict(currentPage.id)"
-                      :data-tip="t(prov.key + '.action.resolveConflict')"
-                      x-text="t(prov.key + '.action.resolveConflict')"></button>
-            </template>
-            <template x-if="prov.card.viewUrl(currentPage)">
-              <button type="button" class="btn-compact editor-sync-view"
-                      @click="window.open(prov.card.viewUrl(currentPage), '_blank', 'noopener')"
-                      :data-tip="t(prov.key + '.action.view')"
-                      :aria-label="t(prov.key + '.action.view')">
-                <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
-              </button>
-            </template>
-          </span>
-        </template>
+        <!-- @include editor-sync-status -->
         <span x-show="currentPage && tokEsts[currentPage.id]" class="tok-stats">
           <template x-if="tokEsts[currentPage?.id]?.words > 0">
             <span class="display-contents">

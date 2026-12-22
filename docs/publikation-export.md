@@ -130,6 +130,10 @@ Datenquelle ist [lib/bibliography.js](../lib/bibliography.js)#`buildBibliography
 
 **Fassungs-Export liest die Fundstellen aus dem eingefrorenen HTML** (`citationsFromGroups(groups)` in [routes/snapshots.js](../routes/snapshots.js), übersteuert `pageIds`): `source_citations` beschreibt den heutigen Seitenstand, die Fassung aber einen alten — sonst trägt ein Chip im numerischen Stil eine Nummer, die zum Verzeichnis dieser Fassung nicht passt. Die Quellen-Stammdaten bleiben bewusst live (eine korrigierte ISBN soll auch dort stimmen).
 
+## Abbildungsgrösse und -ausrichtung
+
+Die Klassen `figure--large|medium|small` (¾/½/⅓ der Satzbreite) und `figure--left|right` (Markup-SSoT [figure-html.js](../public/js/figure/figure-html.js), Editor: [notebook-editor.md](notebook-editor.md#abbildung-legende-ersatztext-bildnachweis)) übersetzt jeder Ausgabeweg selbst: HTML und EPUB per CSS mit Textumfluss (Überschriften und Trennlinien räumen ihn ab), PDF über Breitenanteil und Ausrichtung am Bild-Block ohne Umfluss (schmalere Bilder stehen zentriert), DOCX über Absatzausrichtung und skalierte Bildbreite. Die Klassen-Kopien gatet [tests/unit/figure-drift.test.mjs](../tests/unit/figure-drift.test.mjs).
+
 ## Abbildungs- und Tabellenverzeichnis
 
 Zweites Verzeichnis neben dem Quellenverzeichnis, mit denselben zwei Invarianten (Render-Artefakt, nie persistiert) und derselben Sichtbarkeitsregel (**nur `scope='book'`**). Der dritte Schalter ist die Nummerierung des Buchs selbst — `book_settings.figure_numbering` / `table_numbering`; ohne Nummern gäbe es nichts, worauf ein Eintrag zeigen könnte. Einen eigenen Schalter im Exportprofil gibt es bewusst **nicht**.

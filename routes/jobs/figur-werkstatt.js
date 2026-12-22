@@ -17,6 +17,7 @@ const { activeFigureSql } = require('../../db/figures');
 const { listWorldFacts, worldFactsScanState } = require('../../db/world-facts');
 const { getDraftFigure, insertWerkstattRun } = require('../../db/draft-figures');
 const { scopedDraft } = require('../draft-figures-acl');
+const { clampTopic } = require('../../lib/draft-mindmap-limits');
 const plotDb = require('../../db/plot');
 const motifsDb = require('../../db/motifs');
 const { motifScoreFloor } = require('../../lib/motif-floor');
@@ -308,9 +309,11 @@ async function runBrainstormJob(jobId, draftId, knotenId, userEmail) {
     if (!Array.isArray(result?.vorschlaege)) throw i18nError('job.error.werkstatt.vorschlaegeMissing');
     const vorschlaege = result.vorschlaege
       .filter(v => v && typeof v.label === 'string' && v.label.trim())
+      // Gekappt auf die Topic-Grenze der Draft-Route: das Label wird beim
+      // Übernehmen zum Knoten, ein überlanges machte die Figur unspeicherbar.
       .map(v => ({
-        label: v.label.trim(),
-        begruendung: typeof v.begruendung === 'string' ? v.begruendung.trim() : '',
+        label: clampTopic(v.label),
+        begruendung: typeof v.begruendung === 'string' ? clampTopic(v.begruendung) : '',
       }));
     // Kein brauchbarer Vorschlag: Fehler statt eines leeren Laufs in der Historie.
     if (!vorschlaege.length) throw i18nError('job.error.werkstatt.vorschlaegeMissing');
@@ -356,7 +359,7 @@ function _loadWeltgesetze(bookId, userEmail, logger) {
 // ── Consistency-Job ─────────────────────────────────────────────────────────
 
 function _konfliktAktion(k, aktionEnum) {
-  const neu = typeof k.neu === 'string' ? k.neu.trim() : '';
+  const neu = typeof k.neu === 'string' ? clampTopic(k.neu) : '';
   const aktion = aktionEnum.includes(k.aktion) && k.aktion !== 'keine' && neu ? k.aktion : 'keine';
   return { aktion, neu: aktion === 'keine' ? null : neu };
 }
@@ -405,11 +408,13 @@ async function runConsistencyJob(jobId, draftId, userEmail) {
 
     const konflikte = result.konflikte
       .filter(k => k && typeof k.feld === 'string' && typeof k.problem === 'string')
+      // Texte gekappt wie beim Brainstorm: `neu` wird beim Übernehmen zum
+      // Topic (lib/draft-mindmap-limits.js), die übrigen bleiben im selben Rahmen.
       .map(k => ({
-        feld: k.feld.trim(),
+        feld: clampTopic(k.feld),
         schwere: SEVERITY_ENUM.includes(k.schwere) ? k.schwere : SEVERITY_FALLBACK,
-        problem: k.problem.trim(),
-        vorschlag: typeof k.vorschlag === 'string' ? k.vorschlag.trim() : '',
+        problem: clampTopic(k.problem),
+        vorschlag: typeof k.vorschlag === 'string' ? clampTopic(k.vorschlag) : '',
         // Übernehmbare Mindmap-Änderung: nur mit bekannter Aktion UND Text,
         // sonst 'keine' (die Vorschlagskarte bietet dann kein Übernehmen an).
         ..._konfliktAktion(k, CONSISTENCY_AKTION_ENUM),

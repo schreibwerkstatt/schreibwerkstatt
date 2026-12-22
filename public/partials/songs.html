@@ -46,6 +46,11 @@
          x-modelable="value" x-model="$store.catalogUi.songsFilters.genre"
          x-effect="options = $app.songsGenreListe().map(g => ({value: g, label: g}))">
     </div>
+    <div x-show="$app.songsArtListe().length > 0"
+         x-data="combobox($app.t('songs.filter.art'), $app.t('songs.filter.allArten'))"
+         x-modelable="value" x-model="$store.catalogUi.songsFilters.art"
+         x-effect="options = $app.songsArtListe().map(a => ({value: a, label: $app.t('songs.art.' + a)}))">
+    </div>
     <div x-data="combobox($app.t('songs.filter.kontextTyp'), $app.t('songs.filter.allKontextTypen'))"
          x-modelable="value" x-model="$store.catalogUi.songsFilters.kontextTyp"
          x-effect="options = $app.songsKontextTypListe().map(k => ({value: k, label: $app.t('songs.kontextTyp.' + k, { _default: k })}))">
@@ -62,8 +67,9 @@
           <span x-show="s.kontext_typ" class="tag entity-typ-tag truncate" x-text="$app.t('songs.kontextTyp.' + s.kontext_typ, { _default: s.kontext_typ })"></span>
           <span class="entity-row-title">
             <span x-text="s.titel"></span>
-            <span x-show="s.interpret" class="song-interpret"><span class="song-sep">:</span> <span x-text="s.interpret"></span></span>
+            <span x-show="s.interpret && s.art !== 'interpret'" class="song-interpret"><span class="song-sep">:</span> <span x-text="s.interpret"></span></span>
           </span>
+          <span x-show="s.art === 'album' || s.art === 'interpret'" class="badge badge-neutral badge--sm" x-text="$app.t('songs.art.' + s.art)"></span>
           <span x-show="s.genre" class="song-genre truncate" x-text="s.genre"></span>
           <template x-if="s.kapitel?.length">
             <span class="entity-refs entity-refs--collapse-mobile">

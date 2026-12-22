@@ -52,7 +52,7 @@ test('buildFigureHtml: escapt alle drei Felder', () => {
 test('figureModel liest die Felder zurück — ohne die Legende', () => {
   const root = dom(buildFigureHtml({ src: '/x.png', alt: 'A', caption: 'Legende', credit: 'Foto: K' }));
   const m = figureModel(root.querySelector('figure'));
-  assert.deepEqual(m, { src: '/x.png', alt: 'A', credit: 'Foto: K' });
+  assert.deepEqual(m, { src: '/x.png', alt: 'A', credit: 'Foto: K', size: 'full', align: 'center', bare: false });
   assert.ok(!('caption' in m), 'die Legende wird im Manuskript getippt, nicht im Dialog');
 });
 

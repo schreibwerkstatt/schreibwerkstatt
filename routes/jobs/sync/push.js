@@ -12,16 +12,23 @@
 //     `html` = aktueller Abschnitt, damit HubSpot fehlende Bilder erkennt)
 //   preparePush({ conn, client, bookId, signal, logger }) → state (u.a. resolveImage)
 //   render({ appHtml, bib, hl, state }) → Post-Body
-//   create({ client, conn, state, title, body, teaser, slug }) → Remote
-//   update({ client, link, state, title, body, teaser, current }) → Remote
-//     `teaser` geht als Meta-Description/Excerpt mit, `slug` nur beim Anlegen;
+//   create({ client, conn, state, title, body, teaser, metaDescription, slug, meta, prepared }) → Remote
+//   update({ client, link, state, title, body, teaser, metaDescription, slug, meta, prepared, current }) → Remote
+//     `teaser` geht als Excerpt/Summary mit, `metaDescription` = Meta-Description
+//     der Blog-Daten oder sonst der Teaser; `slug` beim Anlegen (Blog-Daten oder
+//     aus dem Titel), beim Update nur, wenn die Blog-Daten einen tragen;
+//     `meta` = Blog-Daten des Abschnitts (db/blog-meta.js, null = keine),
+//     `prepared` = Ergebnis von `prepareMeta` (Beitragsbild hochgeladen, Tags
+//     aufgeloest);
 //     `current` = der in der Vorab-Pruefung gelesene Stand (HubSpot haengt
 //     daraus den Rand am Ende wieder an, lib/hubspot-html.js)
 //   linkAfterPush({ pageId, conn, remote, link, pushedAt, teaser }) · touchPush(conn)
+//   prepareMeta({ client, conn, state, meta, logger }) → prepared (optional):
+//     Blog-Daten anbieterspezifisch vorbereiten, vor dem Remote-Write
 //   reclaimLink({ client, conn, pageId, logger }) → Link | null (optional):
 //     Abschnitt ohne Link, dessen frueherer Beitrag drueben wiederhergestellt
 //     ist, bekommt den alten Link zurueck statt eines zweiten Beitrags
-//   findExistingRemote({ client, conn, title, logger }) → Remote | null,
+//   findExistingRemote({ client, conn, title, slug, logger }) → Remote | null,
 //     linkFromRemote(remote) → Link-Form fuer `update`,
 //     remoteDiffers(remote, { appHtml, hl, bookId, pageId, userEmail }) → bool
 //     und adoptRemote({ pageId, conn, remote, pageRow, conflict }) — optional,
@@ -66,11 +73,14 @@ const { buildBibliography, resolveCitesInHtml } = require('../../../lib/bibliogr
 const { newer } = require('../../../lib/blog-merge');
 const { splitDatePrefix, outgoingTitle } = require('../../../lib/blog-title');
 const { getHeadline } = require('../../../db/headline');
+const { getBlogMeta } = require('../../../db/blog-meta');
 const { localIsoDate } = require('../../../lib/local-date');
 const { isNotFound, codedError } = require('../../../lib/sync/request');
 const { slugify } = require('../../../lib/slug');
 const { pushErrorKey, pushErrorI18n, errorKey, errorI18n, syncErrorI18n } = require('../../../lib/sync/error-keys');
 const { throwIfAborted: throwIfSignalAborted } = require('../../../lib/abort.js');
+const { labelImgPlaceholders, imgPlaceholderBlocksPublish } = require('../../../lib/sync/img-placeholder');
+const { getBookLocale } = require('../../../db/book-settings');
 
 function abortSignal(jobId) {
   return jobAbortControllers.get(jobId)?.signal || null;
@@ -277,17 +287,23 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
     // als Toast-Warnung zum User; sonst faellt das Loch erst im Blog auf.
     let imagesUploaded = 0;
     let pageImagesDropped = 0;
+    // Fremd gehostete Bilder, die sich nicht hochladen liessen, bleiben verlinkt
+    // stehen (`linked`, lib/sync/image-resolver.js) — kein Loch, aber ein Hinweis.
+    let pageImagesLinked = 0;
     if (typeof state.resolveImage === 'function') {
       const inner = state.resolveImage;
       state.resolveImage = async (src, opts) => {
         const r = await inner(src, opts);
         if (r && r.src && r.src !== src && !r.cached) imagesUploaded++;
         if (!r || !r.src) pageImagesDropped++;
+        if (r && r.linked) pageImagesLinked++;
         return r;
       };
     }
     let imagesDropped = 0;
     const imagesDroppedPages = [];
+    let imagesLinked = 0;
+    const imagesLinkedPages = [];
 
     let pushed = 0;
     let createdRemote = 0;
@@ -379,13 +395,24 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
         const hl = getHeadline(pageId);
         const title = outgoingTitle(pageRow.name, hl) || String(pageRow.name || `Page ${pageId}`).trim();
         const teaser = String(hl?.teaser || '').trim();
-        if (publish && provider.publishNeedsTeaser && !teaser) {
+        // Blog-Daten (Beitragsbild, Tags, SEO-Titel, Meta-Description, Slug):
+        // leeres Feld = drueben bleibt, was dort steht.
+        const meta = getBlogMeta(pageId);
+        const metaDescription = String(meta?.metaDescription || '').trim() || teaser;
+        if (publish && provider.publishNeedsTeaser && !metaDescription) {
           logger.info(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" ohne Teaser, Veroeffentlichen abgewiesen`);
           errors.push({ pageId, code: `${P}_PUBLISH_NEEDS_TEASER` });
           continue;
         }
+        // Bildplatzhalter sind ein Arbeitsauftrag fuer den Entwurf, nie live.
+        if (imgPlaceholderBlocksPublish({ publish, html: appHtml })) {
+          logger.info(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" mit Bildplatzhalter, Veroeffentlichen abgewiesen`);
+          errors.push({ pageId, code: `${P}_PUBLISH_IMG_PLACEHOLDER` });
+          continue;
+        }
         pageImagesDropped = 0;
-        const body = await provider.render({ appHtml, bib, hl, state });
+        pageImagesLinked = 0;
+        const body = await provider.render({ appHtml: labelImgPlaceholders(appHtml, getBookLocale(bookId)), bib, hl, state });
 
         if (link && await changedSincePrecheck(provider, { client, link, stamp: seen.stamp })) {
           provider.db.setConflictState(pageId, 'detected');
@@ -394,17 +421,23 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
           errors.push({ pageId, code: `${P}_CONFLICT` });
           continue;
         }
-        // Slug nur beim Anlegen, aus dem Titel; danach nie mehr — ein geaenderter
-        // Slug braeche jeden Link auf den Beitrag. Teaser = Meta-Description
-        // (HubSpot) bzw. Excerpt (WordPress), das setzt der Anbieter.
-        const slug = link ? undefined : (slugify(title) || undefined);
-        const args = { client, conn, link, state, title, body, teaser, metaDescription: teaser, slug };
+        // Slug beim Anlegen aus den Blog-Daten, sonst aus dem Titel. Danach nur,
+        // wenn die Blog-Daten einen tragen (der User hat ihn bewusst gesetzt
+        // oder er kam beim Import vom Beitrag) — nie neu aus einem geaenderten
+        // Titel, das braeche jeden Link auf den Beitrag.
+        const slug = (meta?.slug || '') || (link ? undefined : (slugify(title) || undefined));
+        // Beitragsbild hochladen, Tags aufloesen. Ein Fehler hier (Tag nicht
+        // anlegbar) trifft nur diesen Abschnitt.
+        const prepared = typeof provider.prepareMeta === 'function'
+          ? await provider.prepareMeta({ client, conn, state, meta, logger })
+          : null;
+        const args = { client, conn, link, state, title, body, teaser, metaDescription, slug, meta, prepared };
         // Vor einem Create: liegt drueben schon ein passender, unverknuepfter
         // Entwurf (Antwort eines frueheren Creates verloren, Link mit dem
         // Trennen weg)? Dann den aktualisieren statt einen zweiten anzulegen.
         let remote;
         const existing = !link && typeof provider.findExistingRemote === 'function'
-          ? await provider.findExistingRemote({ client, conn, title, logger })
+          ? await provider.findExistingRemote({ client, conn, title, slug, logger })
           : null;
         // Link-Form des Ziels: bestehender Link oder der gefundene Beitrag.
         const target = link || (existing ? provider.linkFromRemote(existing) : null);
@@ -427,6 +460,11 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
           imagesDropped += pageImagesDropped;
           imagesDroppedPages.push(title);
           logger.warn(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" ohne ${pageImagesDropped} Bild(er) gepusht`);
+        }
+        if (pageImagesLinked) {
+          imagesLinked += pageImagesLinked;
+          imagesLinkedPages.push(title);
+          logger.warn(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" mit ${pageImagesLinked} verlinktem Bild(ern) gepusht (nicht hochladbar)`);
         }
         if (!link && localName !== pageRow.name) {
           const r = await _renameAfterCreate({ pageId, pageRow, localName, logger, tag: provider.logTag });
@@ -470,7 +508,7 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
 
     // „Letzter Push" in den Einstellungen: nur, wenn auch etwas ankam.
     if (pushed + createdRemote > 0) provider.touchPush(conn);
-    logger.info(`${provider.logTag}-Push: ${pushed} aktualisiert, ${createdRemote} neu, ${conflictSkipped} Konflikt, ${imagesUploaded} Bilder hochgeladen, ${imagesDropped} verworfen, ${errors.length} Fehler.`);
+    logger.info(`${provider.logTag}-Push: ${pushed} aktualisiert, ${createdRemote} neu, ${conflictSkipped} Konflikt, ${imagesUploaded} Bilder hochgeladen, ${imagesDropped} verworfen, ${imagesLinked} verlinkt, ${errors.length} Fehler.`);
     if (errors.length && pushed + createdRemote === 0) {
       const first = errors[0];
       // Weiterleitung mit bekanntem Ziel: der Toast nennt die vermutlich
@@ -483,10 +521,11 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
     const toastWarnings = imagesDropped
       ? [{ key: 'sync.push.imagesDropped', n: imagesDropped, params: { pages: imagesDroppedPages.join(', ') } }]
       : [];
+    if (imagesLinked) toastWarnings.push({ key: 'sync.push.imagesLinked', n: imagesLinked, params: { pages: imagesLinkedPages.join(', ') } });
     if (publishFailed.length) toastWarnings.push({ key: 'sync.publish.failed', params: { pages: publishFailed.join(', ') } });
     for (const { key, params } of publishReasons.values()) toastWarnings.push(params ? { key, params } : { key });
     completeJob(jobId, {
-      pushed, createdRemote, conflictSkipped, published, imagesUploaded, imagesDropped, errors, renamed, toastWarnings,
+      pushed, createdRemote, conflictSkipped, published, imagesUploaded, imagesDropped, imagesLinked, errors, renamed, toastWarnings,
     }, null,
       `${pushed + createdRemote} gepusht / ${published} veroeffentlicht / ${errors.length} Fehler`);
   } catch (e) {

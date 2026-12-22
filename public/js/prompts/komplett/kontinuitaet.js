@@ -67,7 +67,9 @@ function _buildAnachronismusBlock(anachronismus) {
   const szeneSuffix = (jahr) => jahr ? ` (Szene ~${jahr})` : '';
   const parts = [`\n\n## Zeitliche Verortung (Anachronismus-Prüfung)
 Dieses Buch hat eine reale, kalendarische Chronologie. Die datierte Handlung spielt etwa im Zeitraum ${spanne}. Trägt ein Eintrag «(Szene ~JAHR)», ist das die aus der datierten Handlung abgeleitete Erzählzeit genau dieser Erwähnung – prüfe gegen DIESES Jahr; ohne Markierung gilt die Gesamtspanne.`];
-  if (songs.length) parts.push('\n### Erwähnte Songs/Musik\n' + songs.slice(0, 80).map(s => `- «${s.titel}»${s.interpret ? ` – ${s.interpret}` : ''}${szeneSuffix(s.jahr)}`).join('\n'));
+  if (songs.length) parts.push('\n### Erwähnte Songs/Musik\n' + songs.slice(0, 80).map(s => s.art === 'interpret'
+    ? `- Interpret: ${s.titel}${szeneSuffix(s.jahr)}`
+    : `- «${s.titel}»${s.interpret ? ` – ${s.interpret}` : ''}${s.art === 'album' ? ' (Album)' : ''}${szeneSuffix(s.jahr)}`).join('\n'));
   if (technik.length) parts.push('\n### Erwähnte Technik/Wissenschaft\n' + technik.slice(0, 60).map(t => `- ${t.text}${szeneSuffix(t.jahr)}`).join('\n'));
   if (ereignisse.length) parts.push('\n### Erwähnte historische/welt-bezogene Ereignisse\n' + ereignisse.slice(0, 60).map(e => `- ${e.text}${szeneSuffix(e.jahr)}`).join('\n'));
   return parts.join('\n');

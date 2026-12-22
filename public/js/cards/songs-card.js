@@ -31,7 +31,7 @@ export function registerSongsCard() {
       const root = window.__app;
       const f = Alpine.store('catalogUi').songsFilters;
       return this._memo('songsFiltered',
-        [root.$store.catalog.songs, root.$store.catalog.figuren, f.suche, f.kapitelId, f.figurId, f.kontextTyp, f.genre, root._chapterIdOrderMap],
+        [root.$store.catalog.songs, root.$store.catalog.figuren, f.suche, f.kapitelId, f.figurId, f.kontextTyp, f.genre, f.art, root._chapterIdOrderMap],
         () => this._computeSongsFiltered());
     },
     _computeSongsFiltered() {

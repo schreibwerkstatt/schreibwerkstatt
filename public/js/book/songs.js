@@ -39,6 +39,14 @@ export const songsMethods = {
     return [...seen].sort(compareText);
   },
 
+  // Arten, die im Katalog vorkommen (Bestand ohne art zählt als Song), in fester
+  // Reihenfolge; erst ab zwei Arten lohnt der Filter.
+  songsArtListe() {
+    const seen = new Set((this.$store.catalog.songs || []).map(s => s.art || 'song'));
+    const arten = ['song', 'album', 'interpret'].filter(a => seen.has(a));
+    return arten.length > 1 ? arten : [];
+  },
+
   // Schlüssel, sortiert nach ihrer Anzeige (die Combobox zeigt die Übersetzung).
   songsKontextTypListe() {
     const seen = new Set();

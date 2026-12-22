@@ -39,6 +39,11 @@ export function makeChatMethods(cfg) {
   // Alle anderen Wege, die die sichtbare Session setzen (Neu, Reset), entwerten
   // ein noch laufendes Laden.
   const supersedeLoads = (ctx) => { ctx[LOAD_SEQ] = (ctx[LOAD_SEQ] || 0) + 1; ctx[LOAD_TARGET] = null; };
+  // Text eines Sendens, das fehlschlug, während der User schon ein anderes
+  // Gespräch offen hatte: `{ sessionId, text }`. Er gehört seinem Gespräch und
+  // kommt erst beim Zurückkehren dorthin ins Eingabefeld (loadSession) — im
+  // fremden Gespräch ginge er beim nächsten Senden an die falsche Stelle.
+  const FAILED_DRAFT = `_${L[0].toLowerCase()}${L.slice(1)}FailedDraft`;
 
   // Laeuft für Session `id` ein Job dieses Chats? Aus dem globalen Job-Snapshot
   // (Alpine.store('jobs').jobQueueItems, Dedup-ID = Session-ID) — kennt auch Läufe
@@ -67,6 +72,23 @@ export function makeChatMethods(cfg) {
     }
   }
 
+  // Titel, der nach dem Job-Ende entsteht: Historie mit wachsendem Abstand neu laden,
+  // bis die Session einen Titel trägt. Die Summe deckt das Zeitlimit des Titel-Calls
+  // (60 s, routes/jobs/chat-title.js#TITLE_TIMEOUT_MS); scheitert er, bleibt die
+  // Vorschau stehen. Buch-/Kontextwechsel (gen) beendet das Nachladen.
+  const TITLE_RETRY_MS = [2000, 4000, 8000, 16000, 32000];
+  function awaitPendingTitle(sessionId, attempt = 0) {
+    if (attempt >= TITLE_RETRY_MS.length) return;
+    const g = gen(this);
+    setTimeout(async () => {
+      if (gen(this) !== g) return;
+      await loadSessions.call(this);
+      const row = (this[p.sessions] || []).find(s => s.id === sessionId);
+      if (gen(this) !== g || !row || row.title) return;
+      awaitPendingTitle.call(this, sessionId, attempt + 1);
+    }, TITLE_RETRY_MS[attempt]);
+  }
+
   // `jumpToMsgId`: Treffer der Verlaufssuche (chat-history-search.js) — statt ans
   // Ende scrollt die Karte zu dieser Nachricht und hebt sie hervor (`_hitMsgId`).
   async function loadSession(sessionId, { jumpToMsgId = null } = {}) {
@@ -91,6 +113,11 @@ export function makeChatMethods(cfg) {
       this[p.messages] = data.messages || [];
       this[p.status] = '';
       this._hitMsgId = jumpToMsgId;
+      const failed = this[FAILED_DRAFT];
+      if (failed && failed.sessionId === data.id) {
+        this[FAILED_DRAFT] = null;
+        if (!String(this[p.input] || '').trim()) this[p.input] = failed.text;
+      }
       if (cfg.onAfterSessionLoad) cfg.onAfterSessionLoad.call(this);
       this.$nextTick(() => scrollToBottom.call(this));
 
@@ -264,6 +291,9 @@ export function makeChatMethods(cfg) {
           const row = this[p.sessions].find(s => s.id === sessionId);
           if (row) row.title = newTitle;
         }
+        // Erzeugt der Job den Titel erst nach seinem Ende (Abschnitts-Chat,
+        // `titlePending`), die Historie nachladen, bis er da ist.
+        if (!newTitle && job?.result?.titlePending) awaitPendingTitle.call(this, sessionId);
       },
     });
   }
@@ -310,7 +340,10 @@ export function makeChatMethods(cfg) {
 
   // Vorbereitete Nachricht in einer NEUEN Session — das Muster ALLER Übergaben
   // zwischen Oberflächen (chat-draft.js; docs/chats.md).
-  m[`prepare${L}Draft`] = makeDraftMethod({ props: p, loadSessions, startNewSession, inputSelector: cfg.inputSelector });
+  m[`prepare${L}Draft`] = makeDraftMethod({
+    props: p, loadSessions, startNewSession, gen, inputSelector: cfg.inputSelector,
+    failStatus: () => statusHtml('error', window.__app.t('chat.draftNoSession')),
+  });
   // Panel neben einer Werkstatt auf-/zuklappen (`cfg.openProp`: Plot, Ideen, Recherche).
   if (cfg.openProp) m[`toggle${L}`] = makeToggleMethod({ openProp: cfg.openProp, onVisible, inputSelector: cfg.inputSelector });
 
@@ -426,6 +459,15 @@ export function makeChatMethods(cfg) {
       await loadSessions.call(this);
     } catch (e) {
       if (gen(this) !== g) return;
+      // Inzwischen ein anderes Gespräch offen: Text, Fehler und Hinweis gehören
+      // nicht dorthin. Text für die Rückkehr merken, Eingabe freigeben.
+      if (shownSession(this) !== sessionId) {
+        console.error(`[send${L}Message] (anderes Gespräch offen)`, e);
+        this[FAILED_DRAFT] = { sessionId, text: msg };
+        this[p.loading] = false;
+        if (nachtrag) this[p.runningSessionId] = null;
+        return;
+      }
       // Für dieses Gespräch läuft schon ein Lauf (zweiter Tab/zweites Gerät): der
       // Server hat die Nachricht NICHT gespeichert. Optimistische Nachricht zurück-
       // nehmen, Text im Eingabefeld lassen, Hinweis zeigen und den laufenden Job
@@ -537,6 +579,7 @@ export function makeChatMethods(cfg) {
     this[p.sessionId] = null;
     this[p.runningSessionId] = null;
     this[p.input] = '';
+    this[FAILED_DRAFT] = null;
     this[p.loading] = false;
     if (p.progress) this[p.progress] = 0;
     this[p.status] = '';

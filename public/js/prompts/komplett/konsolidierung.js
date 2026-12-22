@@ -57,7 +57,7 @@ const _songFigLabel = f => (typeof f === 'object' && f
 export function buildSongsConsolidationPrompt(bookName, chapterSongs, figurenKompakt) {
   const synthInput = chapterSongs.map(cs =>
     `## Kapitel: ${cs.kapitel}\n` + (cs.songs || []).map(s =>
-      `- «${s.titel || ''}»${s.interpret ? ` — ${s.interpret}` : ''} (${s.genre || 'andere'} / ${s.kontext_typ || '?'}): ${s.beschreibung || ''}` +
+      `- «${s.titel || ''}»${s.interpret ? ` — ${s.interpret}` : ''} (${s.art ? s.art + ' / ' : ''}${s.genre || 'andere'} / ${s.kontext_typ || '?'}): ${s.beschreibung || ''}` +
       (s.stimmung ? ` | Stimmung: ${s.stimmung}` : '') +
       (s.figuren_namen?.length ? ` | Figuren: ${s.figuren_namen.map(_songFigLabel).join(', ')}` : '') +
       (s.kapitel?.length ? ` | Kapitel: ` + s.kapitel.map(k => k.name + (k.haeufigkeit > 1 ? ' ×' + k.haeufigkeit : '')).join(', ') : '')

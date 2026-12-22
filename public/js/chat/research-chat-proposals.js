@@ -20,6 +20,7 @@
 // zuverlässig ins Template durch.
 import { sendJson, urlHost } from '../utils.js';
 import { trackChatProposal } from '../features-usage.js';
+import { notifySourcesChanged } from '../sources/source-cache.js';
 
 const PROPOSAL_KINDS = ['note', 'link', 'quote', 'fact'];
 const _key = (msg, pi) => `${msg?.id ?? 'x'}:${pi}`;
@@ -169,7 +170,12 @@ export const researchProposalMethods = {
         ...(allowDuplicate ? { allow_duplicate: true } : {}),
       });
       const savedId = res?.item?.id || null;
-      this._patchProposal(msg, pi, { saved_item_id: savedId });
+      // Gespeichert, aber die Stelle gibt es nicht mehr (Seite/Kapitel gelöscht):
+      // das Fundstück liegt unverknüpft im Board — sagen, statt still zu schlucken.
+      this._patchProposal(msg, pi, {
+        saved_item_id: savedId,
+        _error: res?.link_error ? app.t('recherche.chat.proposalLinkError') : undefined,
+      });
       // Nur eine frische Speicherung zaehlt; die 409-Pfade unten sind keine.
       // Verwerfen gibt es im Recherche-Chat nicht — offen ist, was liegen bleibt.
       if (savedId) trackChatProposal('research', 'applied', p.kind);
@@ -188,7 +194,9 @@ export const researchProposalMethods = {
         this._patchProposal(msg, pi, { saved_item_id: e.body.item_id });
         return e.body.item_id || null;
       }
-      this.errorMessage = app.t('recherche.chat.saveError');
+      // Am Vorschlag, nicht in errorMessage: das zeigt die Board-Karte, und das
+      // Neuladen des Boards nach «Alle speichern» setzte es sofort wieder zurück.
+      this._patchProposal(msg, pi, { _error: app.t('recherche.chat.saveError') });
       return null;
     } finally {
       const next = { ...this._proposalSaving };
@@ -199,13 +207,21 @@ export const researchProposalMethods = {
 
   // „Alle speichern": nur die eindeutig neuen Vorschläge, nacheinander (der
   // Dubletten-Abgleich des Servers sieht so auch die eben gespeicherten).
+  // Gesperrt, solange ein Durchgang läuft: ein zweiter Klick startete eine zweite
+  // Schleife, die dieselben Indizes noch einmal schickte.
   async saveAllResearchProposals(msg) {
+    if (this._proposalSavingAll) return;
     const todo = this.researchSavableProposals(msg);
     if (!todo.length) return;
-    for (const { pi } of todo) {
-      await this.saveResearchProposal(msg, pi, { reload: false });
+    this._proposalSavingAll = true;
+    try {
+      for (const { pi } of todo) {
+        await this.saveResearchProposal(msg, pi, { reload: false });
+      }
+      await this.loadRecherche();
+    } finally {
+      this._proposalSavingAll = false;
     }
-    await this.loadRecherche();
   },
 
   // Gespeicherten/vorhandenen Eintrag im Board öffnen.
@@ -226,6 +242,7 @@ export const researchProposalMethods = {
     this._proposalSaving = { ...this._proposalSaving, [k]: true };
     try {
       const src = await sendJson('/sources/from-research', 'POST', { item_id: itemId });
+      notifySourcesChanged();
       app?._showJobToast?.({
         message: app.t('recherche.toSource.done', { title: src?.title || p.title || '' }),
         severity: 'ok',
@@ -292,5 +309,7 @@ export function researchProposalState() {
     _proposalBodyOpen: {},
     // Kontext-Chip an: gespeicherte Vorschläge mit Seite/Kapitel verknüpfen.
     researchChatUseContext: false,
+    // «Alle speichern» läuft (saveAllResearchProposals).
+    _proposalSavingAll: false,
   };
 }

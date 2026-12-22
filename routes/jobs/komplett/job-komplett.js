@@ -371,7 +371,7 @@ async function runKomplettAnalyseJob(jobId, bookId, bookName, userEmail, provide
           : 0,
       ]);
       const szenen = writeSzenen
-        ? remapSzenen(chapterSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNameToIdLower, idMaps.chNameToId, log)
+        ? remapSzenen(chapterSzenen, figNameToId, figNameToIdLower, ortNameToId, ortNameToIdLower, idMaps.chNameToId, log, idMaps.pageNameToIdByChapter)
         : [];
       const assignments = writeEvents
         ? remapAssignments(chapterAssignments, figNameToId, figNameToIdLower, idMaps.chNameToId, log, jobId)

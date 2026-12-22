@@ -6,6 +6,10 @@
 // Nachreich-Abruf der Umfang-Plaketten (_setupStatsObserver): Wiederholungen
 // nach einem Fehlschlag, bevor die Zeilen bis zum naechsten Buch-Load warten.
 const STATS_RETRY_MAX = 5;
+// Buendelung der Nachzuege nach fremden Saves (_refreshTokEstsFor): der volle
+// Collab-Poll tickt alle 5 s, Tab-Kanal und Event-Stream dazwischen — ein
+// Request je Fenster reicht.
+export const TOK_EST_REFRESH_DEBOUNCE_MS = 1000;
 
 export const treeTokenEstimateMethods = {
   // Token-Estimates befüllen die Sidebar-Badges + Σ-Totals. Strategie:
@@ -115,6 +119,41 @@ export const treeTokenEstimateMethods = {
     this._statsObserver = io;
     this._statsObserverMutation = mo;
     this._statsObserverState = state;
+  },
+
+  // Schaetzwerte einzelner Abschnitte nach einem fremden Save frisch holen
+  // (Mac-Client, zweites Geraet, anderer Tab). Aufrufer: app-collab.js#
+  // _applyCollabChanges — dort landen voller Poll, Event-Stream und Tab-Kanal.
+  // Der Server rechnet veraltete page_stats dabei nach (routes/sync.js,
+  // Lazy-Pfad). Die alten Werte bleiben bis zur Antwort stehen: ein geloeschter
+  // Eintrag liesse Heute-Ring und Σ-Zeile kurz auf den Snapshot zurueckfallen.
+  _refreshTokEstsFor(pageIds) {
+    const ids = (pageIds || []).map(Number).filter(Boolean);
+    if (!ids.length) return;
+    if (!this._tokEstRefreshIds) this._tokEstRefreshIds = new Set();
+    for (const id of ids) this._tokEstRefreshIds.add(id);
+    if (this._tokEstRefreshTimer) return;
+    this._tokEstRefreshTimer = setTimeout(async () => {
+      this._tokEstRefreshTimer = null;
+      const batch = [...(this._tokEstRefreshIds || [])];
+      this._tokEstRefreshIds = new Set();
+      const bookId = this.$store.nav.selectedBookId;
+      const gen = this._tokenEstGen;
+      if (!bookId || !batch.length) return;
+      try {
+        const r = await fetch('/sync/page-stats/' + bookId, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: batch }),
+        });
+        if (!r.ok) return;
+        const data = await r.json();
+        if (this._tokenEstGen !== gen) return;
+        // Reassign, nicht Index-Assign: Memos mit der tokEsts-Referenz als
+        // Quelle (Buch-Uebersicht) muessen invalidieren.
+        if (data?.stats) this.tokEsts = { ...this.tokEsts, ...data.stats };
+      } catch { /* naechster fremder Save oder Nachzug holt es */ }
+    }, TOK_EST_REFRESH_DEBOUNCE_MS);
   },
 
   _teardownStatsObserver() {

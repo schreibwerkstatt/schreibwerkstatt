@@ -129,7 +129,7 @@ export const researchChangeMethods = {
       }
       // Codes mit eigenem Satz für diese Karte (BODY_TOO_LONG/ITEM_NOT_FOUND tragen
       // unter error.* den Wortlaut anderer Karten); der Rest über error.<CODE>.
-      const own = ['PROPOSAL_STALE', 'ITEM_NOT_FOUND', 'BODY_TOO_LONG', 'TOO_MANY_URLS', 'TOO_MANY_TAGS', 'MERGE_MEDIA'];
+      const own = ['PROPOSAL_STALE', 'ITEM_NOT_FOUND', 'BODY_TOO_LONG', 'TOO_MANY_URLS', 'TOO_MANY_TAGS', 'MERGE_MEDIA', 'MERGE_SELF', 'NOTHING_TO_APPLY'];
       const key = own.includes(code) ? `recherche.chat.change.error.${code}`
         : (code === 'PROPOSAL_DISCARDED' ? 'error.PROPOSAL_DISCARDED' : 'recherche.chat.change.error.generic');
       this._setChangeError(msg, idx, app.t(key, e?.body?.params || {}));
@@ -149,7 +149,8 @@ export const researchChangeMethods = {
     this._proposalSaving = { ...this._proposalSaving, [k]: true };
     try {
       const saved = await persistProposalStatus(STATUS_URL, msg, idx, discard ? 'discarded' : 'reopen');
-      const { status: _drop, ...rest } = p;
+      // Ein Fehler des letzten Übernehmen-Versuchs gilt nach dem Verwerfen nicht mehr.
+      const { status: _drop, _error: _oldError, ...rest } = p;
       this._replaceResearchProposal(msg, idx, saved ? { ...rest, ...saved } : rest);
       trackChatProposal('research', discard ? 'discarded' : 'reopened', p.type.replace('research_', ''));
     } catch {

@@ -121,6 +121,17 @@ export const lifecycleMethods = {
     // laufende Arbeit anfassen.
     if (app.editMode) return;
     if (app.checkLoading || app.saveApplying != null) return;
+    // Ein Haken aus der Leseansicht wird gerade gespeichert: erst danach
+    // öffnen, sonst mountet der Editor den Stand ohne ihn, und der nächste
+    // Save nähme ihn still zurück (book/page-view.js#_todoIdle). Nur auf
+    // derselben Seite — wer inzwischen weitergeklickt hat, wollte nicht mehr.
+    if (app._todoSaving) {
+      const pageId = app.currentPage.id;
+      app._todoIdle().then(() => {
+        if (app.currentPage?.id === pageId) this.startEdit();
+      });
+      return;
+    }
     // Prüfmodus darf offen bleiben: die Befunde stehen dann neben dem Editor und
     // sind im Live-Text als Highlights markiert (editor/lektorat-live.js) — nie
     // als Markup im contenteditable.

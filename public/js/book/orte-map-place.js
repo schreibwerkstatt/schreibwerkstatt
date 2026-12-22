@@ -17,6 +17,7 @@
 
 import { fetchJson } from '../utils.js';
 import { lsSet } from '../safe-storage.js';
+import { trackUsageEvent } from '../usage-event.js';
 import { matchHistoryCommand } from '../editor/shared/shortcuts.js';
 
 // Zoomstufe nach einem Suchtreffer: Strassenebene, fein genug zum Platzieren.
@@ -35,6 +36,7 @@ export const orteMapPlaceMethods = {
       this._zoomAnchor = window.L.latLng(ll.lat, ll.lng);
       this.highlightOrtId = id;
       const w = ll.wrap();
+      trackUsageEvent('orte.map', { action: 'place' });
       this._onMarkerDropped(id, w.lat, w.lng);
     });
     // «Platzieren»-Knopf im Marker-Popup (Popup ist ein HTML-String → Delegation).

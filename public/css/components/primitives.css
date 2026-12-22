@@ -30,6 +30,13 @@
   vertical-align: middle;
   margin-right: var(--space-6);
 }
+/* Anstelle eines Icons in einem Icon-Knopf (laufender Bild-Upload): gleiche
+   Fläche wie `.icon`, ohne den Abstand zum Knopf-Label. */
+.spinner--icon {
+  width: 1em;
+  height: 1em;
+  margin-right: 0;
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* === History-Zeile (Verlauf, Revisionen, Läufe) === */

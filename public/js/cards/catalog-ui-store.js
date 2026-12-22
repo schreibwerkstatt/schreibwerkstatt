@@ -41,7 +41,7 @@ export function registerCatalogUiStore() {
 
     songsUpdatedAt: null,
     selectedSongId: null,
-    songsFilters: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', suche: '' },
+    songsFilters: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', art: '', suche: '' },
 
     kontinuitaetFilters: { ...KONTINUITAET_FILTER_DEFAULTS },
     kontinuitaetView: { ...KONTINUITAET_VIEW_DEFAULTS },

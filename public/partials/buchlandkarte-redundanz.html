@@ -12,17 +12,14 @@
     <div class="tabs redundanz-threshold">
       <button :aria-pressed="redundanzThreshold === 'strict'" type="button" class="tabs-btn"
               :class="{ 'tabs-btn--active': redundanzThreshold === 'strict' }"
-              :disabled="redundanzLoading"
               @click="setRedundanzThreshold('strict')"
               x-text="$app.t('redundanz.threshold.strict')"></button>
       <button :aria-pressed="redundanzThreshold === 'medium'" type="button" class="tabs-btn"
               :class="{ 'tabs-btn--active': redundanzThreshold === 'medium' }"
-              :disabled="redundanzLoading"
               @click="setRedundanzThreshold('medium')"
               x-text="$app.t('redundanz.threshold.medium')"></button>
       <button :aria-pressed="redundanzThreshold === 'loose'" type="button" class="tabs-btn"
               :class="{ 'tabs-btn--active': redundanzThreshold === 'loose' }"
-              :disabled="redundanzLoading"
               @click="setRedundanzThreshold('loose')"
               x-text="$app.t('redundanz.threshold.loose')"></button>
     </div>
@@ -66,11 +63,13 @@
   <template x-if="redundanzResult">
     <div class="redundanz-result">
       <div class="redundanz-meta">
-        <span x-text="$app.t('redundanz.meta.summary', { found: redundanzResult.totalFound, chunks: redundanzResult.comparedChunks })"></span>
+        <span x-text="$app.t('redundanz.meta.summary', { found: redundanzFoundCount(), chunks: redundanzResult.comparedChunks })"></span>
         <span x-text="redundanzRunInfo()"></span>
         <span x-show="redundanzResult.truncated" class="card-hint--warn" x-text="$app.t('redundanz.meta.truncated', { shown: redundanzResult.pairs.length })"></span>
         <span x-show="redundanzResult.truncatedChunks > 0" class="card-hint--warn" x-text="$app.t('redundanz.meta.cappedChunks', { n: redundanzResult.truncatedChunks })"></span>
         <span x-show="redundanzResultOutdated()" class="card-hint--warn" x-text="$app.t('redundanz.meta.outdated')"></span>
+        <span x-show="redundanzBandBelowRun()" class="card-hint--warn"
+              x-text="$app.t('redundanz.meta.bandBelowRun', { threshold: Number(redundanzResult.threshold).toFixed(2), band: $app.t('redundanz.threshold.' + redundanzThreshold) })"></span>
         <span x-show="redundanzDismissedCount > 0" class="redundanz-dismissed">
           <span x-text="$app.t('redundanz.dismissed.count', { n: redundanzDismissedCount })"></span>
           <button type="button" class="redundanz-link" @click="resetRedundanzDismissals()" x-text="$app.t('redundanz.dismissed.reset')"></button>
@@ -126,7 +125,7 @@
             <template x-for="pair in redundanzVisibleFigurePairs()" :key="'f' + pair.a_id + ':' + pair.b_id">
               <li class="redundanz-pair">
                 <div class="redundanz-pair-head">
-                  <span class="badge redundanz-score" :class="redundanzScoreClass(pair.score)"
+                  <span class="badge badge-neutral redundanz-score"
                         x-text="Math.round(pair.score * 100) + '%'"></span>
                   <span x-show="redundanzIsHidden(pair)" class="badge badge-neutral" x-text="$app.t('redundanz.learningHidden.badge')"></span>
                   <button type="button" class="redundanz-link" :disabled="!!redundanzBusyKey"

@@ -97,3 +97,17 @@ test('applySongsFilters: Suche matcht Figurennamen (Katalog vor mitgeliefertem N
   const figNames = { fig_3: 'Clara Kurz Clärli' };
   assert.deepEqual(applySongsFilters(SONGS, { ...EMPTY, suche: 'clärli' }, figNames).map(s => s.id), ['song_2']);
 });
+
+test('Art-Filter: album/interpret exakt, «song» schliesst Bestand ohne art (NULL) ein', () => {
+  const songs = [
+    { id: 'a', titel: 'Meddle', art: 'album' },
+    { id: 'b', titel: 'Radiohead', art: 'interpret' },
+    { id: 'c', titel: 'Heroes', art: 'song' },
+    { id: 'd', titel: 'Imagine', art: null },
+  ];
+  const ids = art => applySongsFilters(songs, { ...EMPTY, art }).map(s => s.id);
+  assert.deepEqual(ids('album'), ['a']);
+  assert.deepEqual(ids('interpret'), ['b']);
+  assert.deepEqual(ids('song'), ['c', 'd']);
+  assert.deepEqual(ids(''), ['a', 'b', 'c', 'd']);
+});

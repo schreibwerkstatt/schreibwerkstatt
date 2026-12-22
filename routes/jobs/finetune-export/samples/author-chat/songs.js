@@ -41,11 +41,23 @@ function buildSongSamples(ctx) {
   const songs = (lib?.songs || []).filter(s => (s.titel || '').trim());
   if (!songs.length) return;
 
-  const songQuestions = langIsEn
-    ? ['What is the song «{titel}»?', 'Tell me about the song «{titel}».',
-       'Describe «{titel}».', 'What role does «{titel}» play in the book?']
-    : ['Was ist der Song «{titel}»?', 'Erzähl mir über das Lied «{titel}».',
-       'Beschreibe «{titel}».', 'Welche Rolle spielt «{titel}» im Buch?'];
+  // Fragen je Art (songs.art): ein Album oder eine reine Interpreten-Erwähnung ist
+  // kein «Lied»; Bestand ohne art gilt als Song.
+  const QUESTIONS = langIsEn ? {
+    song: ['What is the song «{titel}»?', 'Tell me about the song «{titel}».',
+      'Describe «{titel}».', 'What role does «{titel}» play in the book?'],
+    album: ['What is the album «{titel}»?', 'Tell me about the album «{titel}».',
+      'Describe «{titel}».', 'What role does «{titel}» play in the book?'],
+    interpret: ['Who is {titel}?', 'Tell me about the music of {titel} in the book.',
+      'What role does {titel} play in the book?', 'Where does {titel} come up in the book?'],
+  } : {
+    song: ['Was ist der Song «{titel}»?', 'Erzähl mir über das Lied «{titel}».',
+      'Beschreibe «{titel}».', 'Welche Rolle spielt «{titel}» im Buch?'],
+    album: ['Was ist das Album «{titel}»?', 'Erzähl mir über das Album «{titel}».',
+      'Beschreibe «{titel}».', 'Welche Rolle spielt «{titel}» im Buch?'],
+    interpret: ['Wer ist {titel}?', 'Erzähl mir über die Musik von {titel} im Buch.',
+      'Welche Rolle spielt {titel} im Buch?', 'Wo kommt {titel} im Buch vor?'],
+  };
 
   const songsByFig = new Map(); // fig_id → { name, titles[] }
 
@@ -62,8 +74,14 @@ function buildSongSamples(ctx) {
     }
 
     // Vollantwort
+    const art = QUESTIONS[s.art] ? s.art : 'song';
+    const songQuestions = QUESTIONS[art];
     const parts = [];
-    if (s.interpret)    parts.push(langIsEn ? `«${titel}» by ${s.interpret}.` : `«${titel}» von ${s.interpret}.`);
+    if (art === 'interpret') parts.push(langIsEn ? `${titel} (artist).` : `${titel} (Band/Interpret).`);
+    else if (art === 'album') parts.push(langIsEn
+      ? `«${titel}» is an album${s.interpret ? ` by ${s.interpret}` : ''}.`
+      : `«${titel}» ist ein Album${s.interpret ? ` von ${s.interpret}` : ''}.`);
+    else if (s.interpret) parts.push(langIsEn ? `«${titel}» by ${s.interpret}.` : `«${titel}» von ${s.interpret}.`);
     else                parts.push(`«${titel}».`);
     if (s.genre)        parts.push(`Genre: ${s.genre}.`);
     if (s.stimmung)     parts.push(langIsEn ? `Mood: ${s.stimmung}.` : `Stimmung: ${s.stimmung}.`);
@@ -83,7 +101,7 @@ function buildSongSamples(ctx) {
     }
 
     // Facetten
-    if (s.interpret) {
+    if (s.interpret && art !== 'interpret') {
       pushQA('authorChat|songArtist|' + s.id,
         langIsEn ? `Who performs «${titel}»?` : `Von wem ist «${titel}»?`,
         s.interpret, { unit });
@@ -120,7 +138,7 @@ function buildSongSamples(ctx) {
   // Globaler Soundtrack
   if (songs.length >= 2) {
     const all = songs.slice(0, 30)
-      .map(s => s.interpret ? `«${s.titel}» (${s.interpret})` : `«${s.titel}»`)
+      .map(s => (s.art === 'interpret' ? s.titel : s.interpret ? `«${s.titel}» (${s.interpret})` : `«${s.titel}»`))
       .join(', ');
     const allQuestions = langIsEn
       ? ["What's the soundtrack of this book?", 'List the songs that appear in the book.']

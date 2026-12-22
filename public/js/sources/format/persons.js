@@ -57,6 +57,19 @@ function _clean(persons) {
 
 // Ab hier die Listenformen. Die Schwellen (2 / 3 / 20 / 21 …) sind die
 // Stilregeln selbst, darum stehen sie als benannte Konstanten nah am Code.
+//
+// `etAl`: die gespeicherte Liste ist unvollstaendig («und andere», Quelle:
+// `authors_et_al`/`editors_et_al`, siehe db/sources/shared.js). Dann folgt den
+// genannten Personen das Kuerzel des Stils statt eines «&»/«und» vor der
+// letzten — die letzte genannte ist nicht die letzte Person des Werks.
+
+/** Das passende «und andere»-Flag zur Personenliste, die den Kopf traegt
+ *  (Autoren, sonst Herausgeber). */
+export function headEtAl(src) {
+  return (Array.isArray(src?.authors) && src.authors.length)
+    ? !!src.authors_et_al
+    : !!src?.editors_et_al;
+}
 
 const APA_MAX_LISTED = 20;   // ab 21 Personen: erste 19, Auslassung, letzte
 const APA_HEAD = 19;
@@ -66,10 +79,11 @@ const NUMERIC_MAX_LISTED = 3;  // ab 4: erste + u. a.
 
 /** APA 7: "Kafka, F.", "Kafka, F., & Wolff, K.", 3–20 mit "&" vor der letzten,
  *  ab 21 erste 19 + Auslassung + letzte. */
-export function apaAuthorList(persons, labels) {
+export function apaAuthorList(persons, labels, { etAl = false } = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
   const fmt = p => personInverted(p, { initials: true });
+  if (etAl && list.length < APA_MAX_LISTED) return `${list.map(fmt).join(', ')}, ${labels.etAlApa}`;
   if (list.length === 1) return fmt(list[0]);
   if (list.length === 2) return `${fmt(list[0])}, ${labels.andApa} ${fmt(list[1])}`;
   if (list.length <= APA_MAX_LISTED) {
@@ -82,13 +96,16 @@ export function apaAuthorList(persons, labels) {
 
 /** Chicago Author-Date (Verzeichnisform): erste Person invertiert, alle weiteren
  *  in natuerlicher Reihenfolge; ab 11 Personen erste 7 + et al. */
-export function chicagoAuthorList(persons, labels) {
+export function chicagoAuthorList(persons, labels, { etAl = false } = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
   const first = personInverted(list[0]);
+  const rest = list.slice(1).map(p => personNormal(p));
+  if (etAl && list.length <= CHICAGO_MAX_LISTED) {
+    return `${[first, ...rest].join(', ')}, ${labels.etAlChicago}`;
+  }
   if (list.length === 1) return first;
 
-  const rest = list.slice(1).map(p => personNormal(p));
   if (list.length > CHICAGO_MAX_LISTED) {
     return `${[first, ...rest.slice(0, CHICAGO_HEAD - 1)].join(', ')} ${labels.etAlChicago}`;
   }
@@ -99,20 +116,23 @@ export function chicagoAuthorList(persons, labels) {
 
 /** Numerischer Stil: alle Namen invertiert mit Semikolon getrennt (deutsche
  *  Verzeichniskonvention), ab 4 Personen die erste + "u. a.". */
-export function numericAuthorList(persons, labels) {
+export function numericAuthorList(persons, labels, { etAl = false } = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
   const fmt = p => personInverted(p);
-  if (list.length > NUMERIC_MAX_LISTED) return `${fmt(list[0])} ${labels.etAlNumeric}`;
+  if (etAl || list.length > NUMERIC_MAX_LISTED) return `${fmt(list[0])} ${labels.etAlNumeric}`;
   return list.map(fmt).join('; ');
 }
 
 /** Namensteil des Kurzbelegs im Text. Schwellen sind stilabhaengig: APA kuerzt
  *  ab 3 Personen, Chicago erst ab 4. */
-export function shortNames(persons, style, labels) {
+export function shortNames(persons, style, labels, { etAl = false } = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
   const f = list.map(familyOf);
+  // Unvollstaendige Liste: mindestens eine Person mehr als genannt — der
+  // Kurzbeleg kuerzt dann auf die erste (APA ab 3, Chicago ab 4 ohnehin).
+  if (etAl) return `${f[0]} ${style === 'chicago-ad' ? labels.etAlChicago : labels.etAlApa}`;
   if (style === 'chicago-ad') {
     if (f.length === 1) return f[0];
     if (f.length === 2) return `${f[0]} ${labels.andChicago} ${f[1]}`;
@@ -141,25 +161,25 @@ export function apaEditorList(persons, labels) {
 // und wird darum invertiert — "Wolff, K. (Hrsg.)", nicht "K. Wolff (Hrsg.)".
 
 /** APA 7: "Wolff, K. (Hrsg.)" / "Wolff, K., & Brod, M. (Hrsg.)" */
-export function apaEditorHead(persons, labels) {
+export function apaEditorHead(persons, labels, opts = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
-  const names = apaAuthorList(list, labels);
+  const names = apaAuthorList(list, labels, opts);
   return `${names} (${list.length === 1 ? labels.editorSuffix1 : labels.editorSuffixN})`;
 }
 
 /** Chicago: "Wolff, Kurt, Hrsg." */
-export function chicagoEditorHead(persons, labels) {
+export function chicagoEditorHead(persons, labels, opts = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
-  return `${chicagoAuthorList(list, labels)}, ${list.length === 1 ? labels.editorSuffix1 : labels.editorSuffixN}`;
+  return `${chicagoAuthorList(list, labels, opts)}, ${list.length === 1 ? labels.editorSuffix1 : labels.editorSuffixN}`;
 }
 
 /** Numerisch: "Wolff, Kurt (Hrsg.)" */
-export function numericEditorHead(persons, labels) {
+export function numericEditorHead(persons, labels, opts = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
-  return `${numericAuthorList(list, labels)} (${list.length === 1 ? labels.editorSuffix1 : labels.editorSuffixN})`;
+  return `${numericAuthorList(list, labels, opts)} (${list.length === 1 ? labels.editorSuffix1 : labels.editorSuffixN})`;
 }
 
 /** Herausgeber-Angabe fuer Chicago/numerisch: "herausgegeben von Kurt Wolff" */

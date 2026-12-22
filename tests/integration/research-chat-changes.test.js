@@ -212,3 +212,22 @@ test('POST /research/chat-proposal (neu anlegen) weist Änderungsvorschläge ab 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM research_items WHERE book_id = ?').get(BOOK).n, before);
   assert.equal(stored(mid)[0].saved_item_id, undefined);
 });
+
+test('geleertes Feld fällt weg: kein Anhang, Rest wird übernommen; alles geleert → 400 NOTHING_TO_APPLY', async () => {
+  const BOOK = 9110;
+  seedBookPage(BOOK);
+  const it = await item(BOOK, { body: 'Erster Zug 7 Uhr' });
+  const before = { title: 'Notiz', body: 'Erster Zug 7 Uhr', source: '', status: 'offen' };
+  const mid = message(BOOK, [
+    { type: 'research_update', item_id: it.id, fields: { append: 'Vom Modell.', tags: ['Olten'] }, before },
+    { type: 'research_update', item_id: it.id, fields: { append: 'Nur Anhang.' }, before },
+  ]);
+  const r = await apply(mid, 0, { edits: { append: '   ' } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.item.body, 'Erster Zug 7 Uhr', 'geleerter Anhang wird nicht angehängt');
+  assert.deepEqual(r.json.item.tags, ['Olten']);
+  const leer = await apply(mid, 1, { edits: { append: '' } });
+  assert.equal(leer.status, 400);
+  assert.equal(leer.json.error_code, 'NOTHING_TO_APPLY');
+  assert.equal(stored(mid)[1].applied_at, undefined, 'nicht als übernommen markiert');
+});

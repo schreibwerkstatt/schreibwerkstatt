@@ -11,7 +11,7 @@ import { readDraft } from '../draft-storage.js';
 import { isNoChange } from '../shared/save-pipeline.js';
 import { DIAGRAMS_REDRAWN, renderDiagramsIn } from '../../diagram/mermaid-view.js';
 import { stampCaptionNumbers } from '../../xrefs/caption-preview.js';
-import { READ_VIEW_SEL, notebookReadView } from './read-view.js';
+import { READ_VIEW_SEL, notebookReadView, labelTodoBoxes } from './read-view.js';
 import { hideLektoratTip } from '../../book/lektorat-tip.js';
 
 // Restore nur, wenn für die Seite ein lokaler Draft (ungespeicherter Inhalt)
@@ -160,5 +160,19 @@ export const notebookCardMethods = {
     this.$watch(() => window.__app?.renderedPageHtml, stamp);
     this.$watch(() => window.__app?.editMode, stamp);
     queueMicrotask(stamp);
+  },
+
+  // Checkboxen der Leseansicht mit dem Text ihrer Zeile beschriften
+  // (read-view.js#labelTodoBoxes) — nur dort, nie im Edit-Container.
+  _setupNotebookTodoLabels() {
+    const label = () => this.$nextTick(() => {
+      const app = window.__app;
+      if (!app || app.editMode || app.focusActive) return;
+      const view = notebookReadView();
+      if (view) labelTodoBoxes(view);
+    });
+    this.$watch(() => window.__app?.renderedPageHtml, label);
+    this.$watch(() => window.__app?.editMode, label);
+    queueMicrotask(label);
   },
 };

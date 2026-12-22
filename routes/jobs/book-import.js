@@ -175,7 +175,7 @@ async function importSwbookBuffer(buffer, userEmail, {
         if (includes.chats)    extras.chats = await _readJsonEntry(zip, 'chats.json');
         if (includes.research) extras.research = await _readJsonEntry(zip, 'research.json');
         if (werkData)          extras.werk = werkData;
-        extrasResult = restoreExtras(bookId, extras, { pageIdMap, chapterIdMap, sourceIdMap }, userEmail);
+        extrasResult = restoreExtras(bookId, extras, { pageIdMap, chapterIdMap, sourceIdMap, pageImageIdMap: applied.pageImageIdBySrc }, userEmail);
         log.info(`book-import Extras wiederhergestellt: ${JSON.stringify(extrasResult)}`);
       } catch (e) {
         log.warn(`book-import: Extra-Wiederherstellung fehlgeschlagen: ${e.message}`);

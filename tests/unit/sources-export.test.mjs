@@ -157,3 +157,81 @@ test('Zeitungsartikel: CSL-JSON article-newspaper mit vollem Datum', () => {
   assert.equal(item.type, 'article-newspaper');
   assert.deepEqual(item.issued, { 'date-parts': [[2024, 3, 12]] });
 });
+
+// ── Austausch: LaTeX-Sonderzeichen, Namensformen, Koerperschaften ────────────
+
+const TRICKY = {
+  id: 20, csl_type: 'book', title: 'R&D: 50% mehr #Ertrag für $5 mit a_b {x} ~ ^ \\ Ende',
+  year: '2020', publisher: 'Müller & Söhne',
+  authors: [
+    { family: 'De la Cruz' },
+    { family: 'van Beethoven', given: 'Ludwig' },
+    { literal: 'University of California, Berkeley' },
+    { literal: 'Meier and Sons' },
+  ],
+  tags: ['F&E', 'Zukunft'],
+};
+
+test('BibTeX: LaTeX-Sonderzeichen escapt, Rundlauf ergibt denselben Text', () => {
+  const text = exportSources([TRICKY], { format: 'bibtex' }).text;
+  assert.match(text, /title = \{R\\&D: 50\\% mehr \\#Ertrag für \\\$5 mit a\\_b \\\{x\\\} \\textasciitilde\{\} \\textasciicircum\{\} \\textbackslash\{\} Ende\}/);
+  assert.match(text, /publisher = \{Müller \\& Söhne\}/);
+  const [back] = parseBib('bibtex', text);
+  assert.equal(back.title, TRICKY.title);
+  assert.equal(back.publisher, TRICKY.publisher);
+  assert.deepEqual(back.tags, ['F&E', 'Zukunft']);
+});
+
+test('BibTeX: Namen ohne Vornamen und Koerperschaften werden nicht zerteilt', () => {
+  const text = exportSources([TRICKY], { format: 'bibtex' }).text;
+  assert.match(text, /author = \{\{De la Cruz\} and van Beethoven, Ludwig and \{University of California, Berkeley\} and \{Meier and Sons\}\}/);
+  const [back] = parseBib('bibtex', text);
+  assert.deepEqual(back.authors.map(p => p.family || p.literal), [
+    'De la Cruz', 'van Beethoven', 'University of California, Berkeley', 'Meier and Sons',
+  ]);
+  assert.equal(back.authors[1].given, 'Ludwig');
+});
+
+test('RIS: Koerperschaft mit Komma reist in Klammern und bleibt literal', () => {
+  const text = exportSources([TRICKY], { format: 'ris' }).text;
+  assert.ok(text.includes('AU  - {University of California, Berkeley}'));
+  // Ohne Komma bleibt die Zotero-Form (Einfeldname ohne Klammern).
+  assert.ok(text.includes('AU  - Meier and Sons'));
+  const [back] = parseBib('ris', text);
+  assert.deepEqual(back.authors[2], { literal: 'University of California, Berkeley' });
+  assert.deepEqual(back.authors[1], { family: 'van Beethoven', given: 'Ludwig' });
+  assert.deepEqual(back.tags, ['F&E', 'Zukunft']);
+});
+
+test('Linksammlung: nur http(s)-Adressen werden zum Link', () => {
+  const list = [
+    { id: 30, csl_type: 'website', title: 'Sicher', year: '2020', url: 'https://ok.example' },
+    { id: 31, csl_type: 'website', title: 'Boese', year: '2020', url: 'javascript:alert(1)' },
+    { id: 32, csl_type: 'website', title: 'Ohne Schema', year: '2020', doi: '10.1/x', url: 'www.example.org' },
+  ];
+  const r = exportSources(list, { format: 'links' });
+  assert.match(r.html, /<a href="https:\/\/ok\.example">Sicher<\/a>/);
+  assert.equal(r.html.includes('href="javascript:'), false);
+  assert.match(r.html, /<li>Boese \(2020\): javascript:alert\(1\)<\/li>/);
+  // Die zweite Adresse ohne Schema steht als Text, nicht als Link.
+  assert.equal(r.html.includes('href="www.example.org"'), false);
+  assert.match(r.html, /· www\.example\.org/);
+});
+
+test('BibTeX: «and others» reist mit und kommt im Import als authors_et_al zurueck', () => {
+  const s = {
+    id: 9, csl_type: 'book', title: 'Viele', year: '2020',
+    authors: [{ family: 'Kafka', given: 'Franz' }], authors_et_al: true,
+    editors: [{ family: 'Wolff', given: 'Kurt' }], editors_et_al: true,
+  };
+  const r = exportSources([s], { format: 'bibtex' });
+  assert.ok(r.text.includes('author = {Kafka, Franz and others}'), r.text);
+  assert.ok(r.text.includes('editor = {Wolff, Kurt and others}'), r.text);
+  const [back] = parseBib('bibtex', r.text);
+  assert.equal(back.authors_et_al, true);
+  assert.equal(back.editors_et_al, true);
+  assert.deepEqual(back.authors, [{ family: 'Kafka', given: 'Franz' }]);
+  // RIS kennt kein «und andere»: nur die genannten Personen, kein Platzhalter-AU.
+  const ris = exportSources([s], { format: 'ris' }).text;
+  assert.equal((ris.match(/^AU {2}- /gm) || []).length, 1, ris);
+});

@@ -252,3 +252,58 @@ test('Seite auf ein geloeschtes Kapitel faellt unter __uncat__ (Zeile kommt aus 
   assert.equal(r.chapters[0].chapter_id, null);
   assert.equal(r.matrix.__uncat__.stil.count, 1);
 });
+
+// ── Gliederung: ein Oberkapitel deckt seinen Teilbaum ─────────────────────
+// Prod-Anlass (22.12.): das Tagebuch hat 18 Oberkapitel ohne eigene Abschnitte
+// über 183 Unterkapiteln — die Oberkapitel fehlten in der Heatmap ganz.
+
+const outline = [
+  { chapter_id: 1, chapter_name: 'Teil', parent_chapter_id: null, position: 0 },
+  { chapter_id: 11, chapter_name: 'A', parent_chapter_id: 1, position: 1 },
+  { chapter_id: 12, chapter_name: 'B', parent_chapter_id: 1, position: 2 },
+  { chapter_id: 2, chapter_name: 'Solo', parent_chapter_id: null, position: 3 },
+];
+
+test('Gliederung: Oberkapitel ohne eigene Abschnitte bekommt eine Zeile mit der Summe seines Teilbaums', () => {
+  const r = buildFehlerHeatmap({
+    pages: [page(1, 11, 1000), page(2, 12, 3000), page(3, 2, 500)],
+    checks: [
+      check(1, [finding('stil', 'A'), finding('grammatik', 'X')], { words: 1000 }),
+      check(2, [finding('stil', 'B'), finding('stil', 'C')], { words: 3000 }),
+    ],
+    appliedRows: [],
+    chapters: outline,
+  });
+  assert.deepEqual(r.chapters.map(c => [c.chapter_id, c.depth, c.parent_key, c.has_children]), [
+    [1, 1, null, true], [11, 2, '1', false], [12, 2, '1', false], [2, 1, null, false],
+  ]);
+  const teil = r.chapters[0];
+  assert.equal(teil.chapter_name, 'Teil');
+  assert.equal(teil.pages_total, 2);
+  assert.equal(teil.pages_checked, 2);
+  assert.equal(teil.words_checked, 4000);
+  assert.equal(r.matrix[1].stil.count, 3);
+  assert.equal(r.matrix[1].stil.pages, 2);
+  assert.equal(r.matrix[1].stil.per1k, 3 / 4000 * 1000);
+  // Detail des Oberkapitels: die Abschnitte seines Teilbaums.
+  assert.deepEqual(r.details['1:stil'].map(d => d.page_id), [2, 1]);
+});
+
+test('Gliederung: die Summen des Buchs zählen jeden Befund einmal, nicht je Ebene', () => {
+  const r = buildFehlerHeatmap({
+    pages: [page(1, 11, 1000), page(2, 12, 3000)],
+    checks: [check(1, [finding('stil', 'A')]), check(2, [finding('stil', 'B')])],
+    appliedRows: [],
+    chapters: outline,
+  });
+  assert.deepEqual(r.totals, { stil: 2 });
+});
+
+test('Gliederung: ohne Kapitelliste bleibt die Heatmap flach (Tiefe 1)', () => {
+  const r = buildFehlerHeatmap({
+    pages: [page(1, 10, 1000), page(2, null, 100)],
+    checks: [check(1, [finding('stil', 'A')])],
+    appliedRows: [],
+  });
+  assert.deepEqual(r.chapters.map(c => [c.chapter_id, c.depth, c.has_children]), [[10, 1, false], [null, 1, false]]);
+});

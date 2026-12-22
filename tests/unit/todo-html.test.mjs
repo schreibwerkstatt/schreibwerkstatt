@@ -116,3 +116,38 @@ test('todoBoxIndex: Fremdknoten -> -1', () => {
   assert.equal(todoBoxIndex(view, null), -1);
   assert.equal(todoBoxIndex(null, view.querySelector(TODO_BOX_SEL)), -1);
 });
+
+// Gezielter Patch: nur das `<input>`-Tag des getroffenen Kastens ändert sich,
+// der Rest des Seiten-HTML bleibt Byte für Byte. Ein Haken-Klick in der
+// Leseansicht darf keinen anderen Inhalt umschreiben (Attribut-Quoting,
+// Entities, Void-Schreibweise, Alt-/Import-Markup) — vorher lief das ganze HTML
+// durch Parse + Serialize.
+test('gezielt: Rest des HTML bleibt byte-gleich (Quoting, Entities, Void-Tags)', () => {
+  const before = `<p class=lead>A&#39;s &amp; B<br/>C</p><ul class="todo">`;
+  const after = `<span class="todo-text">Eins</span></li></ul><p data-x='1'>Ende</p>`;
+  const html = `${before}<li class="todo-item"><input type="checkbox">${after}`;
+  assert.equal(setTodoCheckedAt(html, 0, true),
+    `${before}<li class="todo-item"><input type="checkbox" checked="">${after}`);
+});
+
+test('gezielt: Entfernen trifft jede Schreibweise des Attributs, sonst nichts', () => {
+  const tail = `<span class="todo-text">Eins</span></li></ul>`;
+  for (const tag of ['<input type="checkbox" checked>', '<input checked type="checkbox">',
+    `<input type="checkbox" checked='checked'>`, '<input type="checkbox" CHECKED="">']) {
+    const out = setTodoCheckedAt(`<ul class="todo"><li class="todo-item">${tag}${tail}</ul>`.replace('</ul></ul>', '</ul>'), 0, false);
+    assert.deepEqual(checkedFlags(out), [false], tag);
+    assert.match(out, /<input [^>]*type="checkbox"[^>]*>/, tag);
+  }
+});
+
+test('gezielt: "checked" in einem fremden Attributwert bleibt stehen', () => {
+  const html = `<ul class="todo"><li class="todo-item"><input type="checkbox" checked="" data-note="checked"><span class="todo-text">x</span></li></ul>`;
+  const out = setTodoCheckedAt(html, 0, false);
+  assert.equal(out, `<ul class="todo"><li class="todo-item"><input type="checkbox" data-note="checked"><span class="todo-text">x</span></li></ul>`);
+});
+
+test('gezielt: lose Checkbox davor verschiebt die Tag-Zuordnung nicht', () => {
+  const html = `<p><input type="checkbox" id="loose"></p><!-- <input type="checkbox"> -->${list(item('Eins'), item('Zwei'))}`;
+  const out = setTodoCheckedAt(html, 1, true);
+  assert.equal(out, html.replace(`<input type="checkbox"><span class="todo-text">Zwei`, `<input type="checkbox" checked=""><span class="todo-text">Zwei`));
+});

@@ -7,12 +7,16 @@
 //
 // Der Cache ist bewusst modulweit (nicht an einer Karte), weil er den Wechsel
 // zwischen Lese- und Edit-Modus ueberleben soll. Invalidiert wird er von aussen:
-// die Quellen-Karte dispatcht `sources:changed`, wenn sie eine Quelle anlegt,
-// aendert, zuordnet oder loescht — beide Konsumenten haengen `invalidateSourceCache`
-// an dieses Event (und an `book:changed`).
+// jeder Schreibweg auf die Quellen eines Buchs ruft `notifySourcesChanged` —
+// Quellen-Karte (anlegen, aendern, zuordnen, loeschen, Import, Erkennung,
+// PDF-Entwurf), Recherche → Quelle (Board und Recherche-Chat), Zitierstil,
+// Lektorat-Beleg und der Live-Abgleich (Bereich `quellen`: anderer Tab, anderes
+// Geraet, Browser-Erweiterung). Beide Konsumenten haengen `invalidateSourceCache`
+// an das Event (und an `book:changed`).
 
 import { makeBookCache } from '../repo/book-cache.js';
 import { fetchJson } from '../utils/net.js';
+import { EVT } from '../events.js';
 
 // Dedup laufender Fetches + Schutz gegen `sources:changed` waehrend eines
 // Fetches (dessen Antwort traegt den alten Stand) liegen in makeBookCache.
@@ -32,4 +36,10 @@ export function invalidateSourceCache(bookId = null) {
  *  stiller Leerzustand ist. */
 export function loadBookSources(bookId) {
   return _sources.load(bookId);
+}
+
+/** Quellen dieses Buchs haben sich geaendert → `EVT.SOURCES_CHANGED`. Der eine
+ *  Weg, das Event zu senden; ohne `bookId` das gewaehlte Buch. */
+export function notifySourcesChanged(bookId = window.Alpine?.store('nav')?.selectedBookId ?? null) {
+  window.dispatchEvent(new CustomEvent(EVT.SOURCES_CHANGED, { detail: { bookId } }));
 }

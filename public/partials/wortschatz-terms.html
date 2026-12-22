@@ -14,6 +14,8 @@
     <button type="button" class="text-link wortschatz-stil-link" @click="wsOpenStil()"
             :data-tip="$app.t('wortschatz.stilLinkTip')" x-text="$app.t('wortschatz.stilLink')"></button>
   </p>
+  <p class="wortschatz-list-hint" x-show="wortschatzData.stats.lemma_types != null"
+     x-text="$app.t('wortschatz.terms.lemmaHint')"></p>
   <p class="wortschatz-list-hint" x-show="wortschatzHasKeyness"
      x-text="$app.t('wortschatz.terms.keyHint')"></p>
   <div x-show="!wortschatzTerms.length" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.terms.empty')"></div>
@@ -41,6 +43,8 @@
               <span class="tag wortschatz-kind" x-show="t.kind === 'key'"
                     :data-tip="$app.t('wortschatz.terms.kindKeyTitle')"
                     x-text="$app.t('wortschatz.terms.kindKey')"></span>
+              <span class="wortschatz-forms" x-show="t.forms" :data-tip="$app.t('wortschatz.terms.formsTip')"
+                    x-text="wsForms(t.forms)"></span>
             </td>
             <td class="wortschatz-num" x-text="wsNum(t.count)"></td>
             <td class="wortschatz-num" x-text="wsNum(t.chapter_spread)"></td>
@@ -49,7 +53,7 @@
             </td>
             <td>
               <button type="button" class="entity-ref" x-show="t.first_page_id"
-                      x-entity-ref="{ type: 'seite', id: t.first_page_id, label: t.first_page_name || undefined, snippet: t.term }"></button>
+                      x-entity-ref="{ type: 'seite', id: t.first_page_id, label: t.first_page_name || undefined, snippet: t.first_form || t.term }"></button>
             </td>
           </tr>
         </template>

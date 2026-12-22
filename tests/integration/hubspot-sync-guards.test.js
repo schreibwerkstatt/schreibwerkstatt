@@ -78,13 +78,14 @@ test('Abgleich: CTA nur im Live-Post, Entwurf sauber → nicht gesperrt', async 
   assert.equal(hubspot.getLinkByPage(page.id).locked_blocks, null);
 });
 
-test('Abgleich: CTA nur im Entwurf → gesperrt (der Push loeschte ihn)', async () => {
+test('Abgleich: CTA nur im Entwurf, Abschnitt ohne Platzhalter → gesperrt (der Push loeschte ihn)', async () => {
   const BOOK = 303;
   const { page, postId } = await pushedPage(BOOK);
-  // Mitten im Text — am Ende bliebe er beim Push stehen (siehe unten).
+  // Mitten im Text — am Ende bliebe er beim Push stehen (siehe unten). Der
+  // Abschnitt traegt keinen CTA-Platzhalter (lib/hubspot-html/cta.js).
   mock.editDraft(postId, { postBody: `<p>Inhalt</p>${CTA}<p>Nachsatz</p>` });
   await reconcileJob(BOOK);
-  assert.equal(hubspot.getLinkByPage(page.id).locked_blocks, 'hs-cta');
+  assert.equal(hubspot.getLinkByPage(page.id).locked_blocks, 'cta-missing');
 });
 
 test('Bilder-Nachzug: Abschnitt ohne fehlende Bilder verliert eine alte Bildsperre', async () => {

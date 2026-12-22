@@ -27,7 +27,7 @@ const { getPrompts, i18nError, bookResearchContext } = require('./shared');
 const { researchChatGate } = require('../../lib/research-chat-gate');
 const {
   toolsForRound, validateAnswerSources, sessionProposalMemory, sessionPriorSources, proposalsOnlyFallback,
-  readMessageContext, loadResearchContext, markProposalUrls, researchIdeeProposals,
+  readMessageContext, loadResearchContext, markProposalUrls, researchIdeeProposals, mergeIdeenProposals,
 } = require('./research-chat-helpers');
 const { executeResearchTool } = require('./research-chat-tools');
 const { entityList } = require('./chat-tools/tools-research');
@@ -191,7 +191,7 @@ const runResearchChatJob = makeAgenticChatJob({
       // Vorschläge sammeln nur (kein Runden-Deckel, auch in der Synthese erlaubt);
       // Suchen und Seitenabrufe einer Runde laufen gleichzeitig und sind reine Lese-
       // Werkzeuge (in der final_answer-Runde nicht mehr ausgeführt).
-      collectTools: ['propose_research_item'],
+      collectTools: ['propose_research_item', 'propose_idee'],
       ...(searxng ? { parallelTools: WEB_TOOLS, readOnlyTools: new Set(WEB_TOOLS) } : {}),
       forceFinalInstruction: searxng ? RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG : RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION,
       ctx: {
@@ -202,7 +202,8 @@ const runResearchChatJob = makeAgenticChatJob({
         manuscriptWithheld: searxng,
         proposals: [], // propose_research_item sammelt hier; nach dem Loop in context_info
         changeProposals: [], // propose_research_item mit item_id (research-chat-change.js)
-        // final_answer.ideen, am Schreibkontext verankert (researchIdeeProposals).
+        // propose_idee (Suchweg Anthropic) und final_answer.ideen am Schreibkontext
+        // (researchIdeeProposals), zusammengeführt in consumeFinalAnswer.
         researchContext,
         ideenProposals: [],
         answerSourcesRaw: null, // final_answer.quellen (ungeprüft) → buildContextInfo validiert
@@ -228,7 +229,7 @@ const runResearchChatJob = makeAgenticChatJob({
   // Recherche kennt keine Zitat-Validierung — antwort schlicht extrahieren.
   consumeFinalAnswer: ({ finalUse, ctx, toolLog, iterNum, logger }) => {
     const raw = typeof finalUse.input?.antwort === 'string' ? finalUse.input.antwort : '';
-    if (ctx) ctx.ideenProposals = researchIdeeProposals(finalUse.input?.ideen, ctx.researchContext, ctx.bookId);
+    if (ctx) ctx.ideenProposals = mergeIdeenProposals(ctx.ideenProposals, researchIdeeProposals(finalUse.input?.ideen, ctx.researchContext, ctx.bookId));
     // Leere Antwort trotz Vorschlägen ist kein Abbruch: eigener Hinweis statt
     // „Iterationen erschöpft".
     const antwort = proposalsOnlyFallback(raw, _proposalCount(ctx));

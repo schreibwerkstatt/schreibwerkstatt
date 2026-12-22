@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { parseNominatimResults, parsePhotonResults } = require('../../routes/geocode.js');
-const { geocode, parseToponym, onlyCountry, splitAnchor, inTown } = require('../../lib/geocode.js');
+const { geocode, geocodeAnchored, parseToponym, onlyCountry, splitAnchor, inTown } = require('../../lib/geocode.js');
 
 test('geocode: leere Query → leeres Array (kein Netzwerk-Call)', async () => {
   assert.deepEqual(await geocode(''), []);
@@ -126,4 +126,37 @@ test('parsePhotonResults: keine FeatureCollection → leeres Array', () => {
   assert.deepEqual(parsePhotonResults(null), []);
   assert.deepEqual(parsePhotonResults({}), []);
   assert.deepEqual(parsePhotonResults({ features: 'x' }), []);
+});
+
+// Ausweichen auf die Gemeinde muss am Treffer sichtbar sein — sonst behauptet das
+// Popup «Verortet als: Säliwald, Olten» für die Ortsmitte.
+test('geocodeAnchored: Treffer ausserhalb der Gemeinde → Gemeinde, markiert mit fallback', async () => {
+  const orig = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    const q = new URL(String(url)).searchParams.get('q');
+    seen.push(q);
+    const body = q === 'Olten'
+      ? [{ lat: '47.35', lon: '7.90', display_name: 'Olten, Solothurn, Schweiz' }]
+      : [{ lat: '52.1', lon: '9.9', display_name: 'Säliwald, Niedersachsen, Deutschland' }];
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const res = await geocodeAnchored('Säliwald, Olten');
+    assert.deepEqual(seen, ['Säliwald, Olten', 'Olten']);
+    assert.equal(res[0].lat, 47.35);
+    assert.equal(res[0].fallback, 'Olten');
+  } finally { globalThis.fetch = orig; }
+});
+
+test('geocodeAnchored: Treffer in der Gemeinde → ohne fallback', async () => {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(
+    [{ lat: '47.34', lon: '7.89', display_name: 'Säliwald, Olten, Solothurn, Schweiz' }]),
+  { status: 200, headers: { 'content-type': 'application/json' } });
+  try {
+    const res = await geocodeAnchored('Säliwald, Olten');
+    assert.equal(res.length, 1);
+    assert.equal(res[0].fallback, undefined);
+  } finally { globalThis.fetch = orig; }
 });

@@ -13,6 +13,7 @@
 // Karte merkt sich nur den laufenden Klick.
 import { sendJson } from '../utils.js';
 import { urlRowKey } from '../book/recherche/shared.js';
+import { notifySourcesChanged } from './source-cache.js';
 
 export const rechercheToSourceMethods = {
   // Busy-Flag je Link-Zeile (Schluessel urlRowKey). `_toSourceBusy` ist in
@@ -31,6 +32,7 @@ export const rechercheToSourceMethods = {
         item_id: item.id,
         url_id: u.url_id,
       });
+      notifySourcesChanged();
       // Kein Ansichtswechsel: der User arbeitet im Board weiter, die Quelle
       // liegt als Entwurf in der Quellen-Karte und wird dort nachgeschaerft.
       app?._showJobToast?.({

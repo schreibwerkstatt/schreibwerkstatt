@@ -132,7 +132,7 @@ test('merge-panel: Kandidaten laden, Figuren zusammenfuehren, Quelle verschwinde
     await fetch(`/figures/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ figuren: before }),
+      body: JSON.stringify({ figuren: before, allow_empty: true }),
     });
   }, { id: bookId, before: await page.evaluate(() => window.__mergeSpecBefore) });
   const after = await figurenNames(page, bookId);

@@ -138,11 +138,24 @@ test('_applySlashItem: markiert dirty', () => {
 
 // ── slashItems(): Filter ─────────────────────────────────────────────────────
 
-test('slashItems: leere Query → alle Einträge', () => {
-  const ctx = { ...toolbarCardMethods, slashQuery: '', _slashLabels: null, _slashFilterCache: null };
+test('slashItems: leere Query → alle Einträge (journalistische nur bei journalismus/blog)', () => {
   // Aus der SSoT abgeleitet, nicht als Zahl hingeschrieben: sonst bricht dieser
   // Test bei jedem neuen Slash-Item, ohne dass etwas kaputt ist.
-  assert.equal(ctx.slashItems().length, SLASH_ITEMS.length);
+  const items = (buchtyp) => {
+    window.__app.currentBuchtyp = () => buchtyp;
+    const ctx = { ...toolbarCardMethods, slashQuery: '', _slashLabels: null, _slashFilterCache: null };
+    return ctx.slashItems().map(it => it.key);
+  };
+  try {
+    const general = SLASH_ITEMS.filter(it => !it.journalistic).map(it => it.key);
+    assert.ok(general.length < SLASH_ITEMS.length, 'mindestens ein journalistischer Eintrag (Bildplatzhalter)');
+    assert.deepEqual(items('roman'), general);
+    assert.deepEqual(items(''), general);
+    assert.deepEqual(items('blog'), SLASH_ITEMS.map(it => it.key));
+    assert.deepEqual(items('journalismus'), SLASH_ITEMS.map(it => it.key));
+  } finally {
+    delete window.__app.currentBuchtyp;
+  }
 });
 
 test('slashItems: Query filtert per Substring auf Label + Key', () => {

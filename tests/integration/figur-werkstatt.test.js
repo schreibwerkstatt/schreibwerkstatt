@@ -436,3 +436,38 @@ test('Prompt: Mindmap als eingerueckte Liste statt Roh-JSON', async () => {
   assert.match(prompt, /\n- Anna\n {2}- Steckbrief\n {4}- Aussehen/);
   assert.ok(!prompt.includes('"expanded"') && !prompt.includes('"id":"root"'));
 });
+
+// Ein übernommener Vorschlag wird zum Mindmap-Topic; der Draft-PUT lehnt jedes
+// Topic über MAX_TOPIC_LEN mit MINDMAP_INVALID ab. Ein überlanger KI-Text machte
+// die Figur nach dem Übernehmen unspeicherbar — der Job kappt darum auf die Grenze.
+test('Brainstorm + Consistency: KI-Texte werden auf die Topic-Grenze gekappt', async () => {
+  const { MAX_TOPIC_LEN } = require('../../lib/draft-mindmap-limits');
+  const BOOK_ID = 6130;
+  const userEmail = 'autor@test.dev';
+  ctx.dbSeed.setBook({ chapters: [], pages: [], pageBodies: {} });
+  ctx.dbSchema.upsertBookByName(BOOK_ID, 'Lang');
+  const draft = draftFigDb.createDraftFigure(BOOK_ID, userEmail, { name: 'Anna', mindmap: sampleMindmap() });
+  const lang = 'x'.repeat(MAX_TOPIC_LEN + 500);
+
+  ctx.mockAi.on((e) => e.schemaKeys.includes('vorschlaege'),
+    { vorschlaege: [{ label: lang, begruendung: lang }] });
+  const b = ctx.shared.createJob('werkstatt-brainstorm', BOOK_ID, userEmail, 'l', null, `${draft.id}|aussehen`);
+  ctx.shared.enqueueJob(b, () => werkstatt.runBrainstormJob(b, draft.id, 'aussehen', userEmail));
+  const bj = await waitForJob(ctx.shared, b);
+  assert.equal(bj.status, 'done', bj.error || '');
+  assert.ok(bj.result.vorschlaege[0].label.length <= MAX_TOPIC_LEN);
+  assert.ok(bj.result.vorschlaege[0].begruendung.length <= MAX_TOPIC_LEN);
+
+  ctx.mockAi.reset();
+  ctx.mockAi.on((e) => e.schemaKeys.includes('konflikte'), {
+    konflikte: [{ feld: lang, schwere: 'stark', problem: lang, vorschlag: lang, aktion: 'ergaenzen', neu: lang }],
+    fazit: 'ok',
+  });
+  const c = ctx.shared.createJob('werkstatt-consistency', BOOK_ID, userEmail, 'l', null, draft.id);
+  ctx.shared.enqueueJob(c, () => werkstatt.runConsistencyJob(c, draft.id, userEmail));
+  const cj = await waitForJob(ctx.shared, c);
+  assert.equal(cj.status, 'done', cj.error || '');
+  const k = cj.result.konflikte[0];
+  assert.equal(k.aktion, 'ergaenzen');
+  for (const f of ['feld', 'problem', 'vorschlag', 'neu']) assert.ok(k[f].length <= MAX_TOPIC_LEN, f);
+});

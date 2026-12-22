@@ -32,7 +32,7 @@ export const researchChatMethods = {
   // heisst prepare<L>Draft (chat-draft.js): die Frage beginnt ein eigenes
   // Gespräch statt im laufenden zu landen.
   async _consumeResearchChatAsk() {
-    const ask = takePendingResearchAsk();
+    const ask = takePendingResearchAsk(window.Alpine?.store('nav')?.selectedBookId);
     if (!ask) return;
     if (!this.researchChatOpen) await this.toggleResearchChat();
     await this.prepareResearchChatDraft(ask.question);

@@ -94,6 +94,7 @@ import { registerPaletteCard } from '../cards/palette-card.js';
 import { registerBlogSyncCard } from '../cards/blog-sync-card.js';
 import { registerBookCreateCard } from '../cards/book-create-card.js';
 import { registerHubspotSyncCard } from '../cards/hubspot-sync-card.js';
+import { registerBlogMetaDialog, openBlogMetaDialog } from '../cards/sync/blog-meta-dialog.js';
 import { registerNumInput } from '../num-input.js';
 import { registerCombobox } from '../combobox.js';
 import { registerCopyButton } from '../copy-button.js';
@@ -150,6 +151,9 @@ export function registerAppMagics() {
   // nach Registrierungsreihenfolge (blog, hubspot, …). Templates iterieren
   // hierüber statt copy-paste pro Provider; jeder Eintrag hat `{ key, card }`.
   // Reaktiv via `.connected`-Lesen am Card-Proxy.
+  // Magic `$blogMeta(pageId)` — öffnet den Blog-Daten-Dialog eines Abschnitts
+  // (cards/sync/blog-meta-dialog.js; Partial lädt beim ersten Mal nach).
+  Alpine.magic('blogMeta', () => openBlogMetaDialog);
   Alpine.magic('syncProviders', () => {
     const candidates = [
       { key: 'blog', card: window.__blogCard },
@@ -253,6 +257,7 @@ export function registerAllCards() {
   registerPaletteCard();
   registerBlogSyncCard();
   registerHubspotSyncCard();
+  registerBlogMetaDialog();
   registerBookCreateCard();
   registerNumInput();
   registerCombobox();

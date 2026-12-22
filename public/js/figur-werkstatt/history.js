@@ -8,6 +8,14 @@
 // eigenen Vorher-Snapshot. Der Text-Undo der Editoren (editor/shared/
 // edit-history.js) passt nicht: er arbeitet auf contenteditable-HTML.
 //
+// Ein Schritt ist `{ snap, tag }`: `snap` der Stand auf der anderen Seite des
+// Schritts, `tag` der Schlüssel einer Vorschlagskarte, wenn der Schritt ihr
+// Übernehmen war (vorschlaege.js#_applyVorschlagStep setzt `_mmStepTag` für die
+// Dauer der Mutation). Rückgängig setzt die Karte damit wieder auf offen —
+// übernehmbar wie vorher —, Wiederholen markiert sie erneut als übernommen.
+// Ohne das stünde nach Cmd+Z eine Karte als „übernommen" da, deren Änderung
+// gar nicht mehr in der Mindmap ist, und liesse sich nicht erneut übernehmen.
+//
 // Löschen geht über _requestDeleteNode (Entf-Taste und Kontextmenü): die
 // psychologischen Kerne und ihre Container sind gesperrt, ein Teilbaum fragt
 // vorher nach. Warum gesperrt: Bogen-Band, Verankerung, Plot-Kontext und die
@@ -64,7 +72,7 @@ export const historyMethods = {
     const now = _snapshot(this._jm);
     if (!now || now === this._mmLast) return;
     if (this._mmLast) {
-      this._mmUndo.push(this._mmLast);
+      this._mmUndo.push({ snap: this._mmLast, tag: this._mmStepTag || null });
       if (this._mmUndo.length > MAX_STEPS) this._mmUndo.shift();
     }
     this._mmRedo = [];
@@ -76,14 +84,18 @@ export const historyMethods = {
 
   undoMindmap() {
     if (!this.canUndoMindmap()) return;
-    this._mmRedo.push(this._mmLast);
-    this._restoreMindmap(this._mmUndo.pop());
+    const step = this._mmUndo.pop();
+    this._mmRedo.push({ snap: this._mmLast, tag: step.tag });
+    this._restoreMindmap(step.snap);
+    if (step.tag) this._setVorschlagStateByKey(step.tag, null);
   },
 
   redoMindmap() {
     if (!this.canRedoMindmap()) return;
-    this._mmUndo.push(this._mmLast);
-    this._restoreMindmap(this._mmRedo.pop());
+    const step = this._mmRedo.pop();
+    this._mmUndo.push({ snap: this._mmLast, tag: step.tag });
+    this._restoreMindmap(step.snap);
+    if (step.tag) this._setVorschlagStateByKey(step.tag, 'applied');
   },
 
   // Stand neu zeigen. Zählt als Änderung (Generation hoch → dirty), aber nicht

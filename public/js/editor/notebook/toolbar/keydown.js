@@ -50,9 +50,11 @@ export const keydownMethods = {
     // Auswahl vor Enter/Shift+Enter/Datumsstempel selbst löschen (toolbar/
     // keydown-delete.js) — konsumiert nicht, die Kette läuft danach weiter.
     if (!app.focusActive) this._kbCollapseForInsert(e, app);
-    // Alt+Enter neben einer Tabelle → Gitter-Dialog (toolbar/table.js).
+    // Alt+Enter neben einer Tabelle → Gitter-Dialog (toolbar/table.js), in der
+    // Legende einer Abbildung oder neben ihr → Bild-Dialog (toolbar/image.js).
     // Vor allen Enter-Handlern, die sonst den Absatz teilen würden.
-    if (!app.focusActive && this._kbTableEdit(e)) return;
+    if (!app.focusActive && (this._kbTableEdit(e) || this._kbImageEdit(e))) return;
+    if (this._kbTodoToggle(e, app)) return;
     if (this._kbSoftBreak(e, app)) return;
     if (this._kbTodoEnter(e, app)) return;
     if (this._kbPoemEnter(e, app)) return;
@@ -97,6 +99,10 @@ export const keydownMethods = {
     // Nachrichtenverlauf vor den Struktur-Enter-Handlern: Enter/Tab für
     // Zeilenarten (toolbar/msg-thread.js).
     if (this._kbMsgThread(e, app)) return;
+    // Aufzählungen: Tab/Shift+Tab rücken ein/aus, Enter teilt die Zeile selbst
+    // (toolbar/keydown-list.js).
+    if (this._kbListIndent(e, app)) return;
+    if (this._kbListEnter(e, app)) return;
     if (this._kbFigureEnter(e, app)) return;
     if (this._kbQuoteEnter(e, app)) return;
     if (this._kbPreEnter(e, app)) return;
@@ -205,9 +211,13 @@ export const keydownMethods = {
   // konsumiert (druckbare Zeichen filtern die Liste statt das Menü zu schliessen;
   // Modifier-Combos durchlaufen die Filter-Zeile nicht, konsumieren aber).
   // Caret-Bewegungen (← → Pos1 Ende Bild↑ Bild↓) schliessen das Menü und
-  // wirken danach normal.
+  // wirken danach normal. Schliessen lässt «/» + Getipptes als Text stehen
+  // (slash.js#_closeSlash), ausser Backspace auf leerem Filter.
   _kbSlashNav(e) {
     if (!this.slashShow) return false;
+    // Trigger-Block inzwischen ersetzt (Abgleich, Remount): Menü zu, die Taste
+    // wirkt normal im Text.
+    if (!this._slashBlock?.isConnected) { this._closeSlash(); return false; }
     if (e.key === 'Escape') { e.preventDefault(); this._closeSlash({ literal: true }); return true; }
     if (SLASH_CLOSE_KEYS.has(e.key)) { this._closeSlash({ literal: true }); return true; }
     // Konsumiert, aber nie zum Browser durchlassen: dessen Undo-Stack liefe an
@@ -217,11 +227,13 @@ export const keydownMethods = {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (filtered.length) this.slashIdx = (this.slashIdx + 1) % filtered.length;
+      this._scrollSlashActive();
       return true;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (filtered.length) this.slashIdx = (this.slashIdx - 1 + filtered.length) % filtered.length;
+      this._scrollSlashActive();
       return true;
     }
     if (e.key === 'Enter') {
@@ -241,9 +253,10 @@ export const keydownMethods = {
       e.preventDefault();
       this.slashQuery += e.key;
       this.slashIdx = 0;
-      // Am Absatzanfang war der Schrägstrich vielleicht gemeint («/usr»): passt
-      // kein Eintrag mehr, wird das Getippte als Text gesetzt.
-      if (this._slashConvert && !this.slashItems().length) this._closeSlash({ literal: true });
+      // Der Schrägstrich war vielleicht Text («/usr», «/ »): passt kein Eintrag
+      // mehr, wird das Getippte als Text gesetzt — im leeren Block wie am
+      // Absatzanfang.
+      if (!this.slashItems().length) this._closeSlash({ literal: true });
       return true;
     }
     // Kürzel (Einfügen, Ausschneiden, Fett …): Menü schliessen, das Kürzel

@@ -127,3 +127,41 @@ test('Upload-Dateiname traegt einen Inhalts-Hash: verschiedene Bilder nie gleich
   await makeImageResolver({ upload: second.upload })(a);
   assert.equal(second.uploads[0].filename, uploads[0].filename);
 });
+
+// Fremd gehostetes Bild, das nicht hochgeladen werden kann (SVG, nicht
+// erreichbar): es bleibt verlinkt stehen (`linked: true`) statt still aus dem
+// Post zu fallen. Nicht gecacht — der naechste Push versucht es erneut.
+// Oeffentliche IP-Literal-Adresse: die SSRF-Pruefung braucht dann kein DNS.
+const SVG_URL = 'https://93.184.216.34/wp-content/uploads/grafik.svg';
+
+test('fremde URL mit nicht erlaubtem Format (SVG) → bleibt verlinkt, kein Upload, kein Cache', async () => {
+  const { uploads, upload } = uploader();
+  const puts = [];
+  const cache = { get: () => null, put: (k, v) => puts.push([k, v]) };
+  const fetchImpl = async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+    status: 200, headers: { 'content-type': 'image/svg+xml' },
+  });
+  const resolve = makeImageResolver({ upload, cache, fetchImpl });
+  const r = await resolve(SVG_URL);
+  assert.deepEqual(r, { src: SVG_URL, id: null, linked: true });
+  assert.equal(uploads.length, 0);
+  assert.equal(puts.length, 0);
+});
+
+test('fremde URL nicht erreichbar / HTTP-Fehler / Upload scheitert → bleibt verlinkt', async () => {
+  const { upload } = uploader();
+  const down = makeImageResolver({ upload, fetchImpl: async () => { throw new Error('ECONNREFUSED'); } });
+  assert.deepEqual(await down(SVG_URL), { src: SVG_URL, id: null, linked: true });
+  const notFound = makeImageResolver({ upload, fetchImpl: async () => new Response('x', { status: 404 }) });
+  assert.deepEqual(await notFound(SVG_URL), { src: SVG_URL, id: null, linked: true });
+  const png = async () => new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
+  const failing = makeImageResolver({ upload: async () => { throw new Error('quota'); }, fetchImpl: png });
+  assert.deepEqual(await failing(SVG_URL), { src: SVG_URL, id: null, linked: true });
+});
+
+test('resolveImagesInTree: verlinktes Bild bleibt mit Originaladresse stehen, zaehlt nicht als Upload', async () => {
+  const { document } = parseHTML(`<!doctype html><html><body><figure><img src="${SVG_URL}" alt="Grafik"></figure></body></html>`);
+  const n = await resolveImagesInTree(document.body, async (src) => ({ src, id: null, linked: true }));
+  assert.equal(n, 0);
+  assert.equal(document.body.querySelector('img')?.getAttribute('src'), SVG_URL);
+});

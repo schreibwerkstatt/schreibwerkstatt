@@ -183,6 +183,7 @@ const NO_AI_JOB_TYPES = new Set([
   'pdf-export', 'epub-export', 'docx-export', 'manuscript-import', 'book-import',
   'blog-import', 'blog-pull', 'blog-push', 'blog-reconcile', 'blog-repull',
   'hubspot-import', 'hubspot-images', 'hubspot-push', 'hubspot-reconcile',
+  'hubspot-pull', 'hubspot-stats', 'hubspot-state',
 ]);
 
 function createJob(type, bookId, userEmail, label, labelParams = null, dedupId = null) {

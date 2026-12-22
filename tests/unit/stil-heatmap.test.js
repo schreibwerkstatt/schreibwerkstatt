@@ -92,10 +92,10 @@ test('buildStilHeatmap: ohne Zeilen ist nichts berechnet, also needsSync', () =>
   assert.equal(r.lastUpdated, null);
 });
 
-test('buildStilHeatmap: lastUpdated ist der juengste Stand', () => {
+test('buildStilHeatmap: lastUpdated ist die juengste Stil-Berechnung (metrics_at)', () => {
   const rows = [
-    row({ page_id: 1, cached_at: '2026-01-01T10:00:00.000Z' }),
-    row({ page_id: 2, cached_at: '2026-03-05T08:00:00.000Z' }),
+    row({ page_id: 1, metrics_at: '2026-01-01T10:00:00.000Z' }),
+    row({ page_id: 2, metrics_at: '2026-03-05T08:00:00.000Z' }),
   ];
   assert.equal(buildStilHeatmap({ rows, metricsVersion: 7 }).lastUpdated, '2026-03-05T08:00:00.000Z');
 });
@@ -286,4 +286,73 @@ test('buildStilHeatmap: Satzlaenge, LIX und Flesch gewichten nach Prosa-Woertern
   assert.equal(c.lix, 40);
   assert.equal(c.flesch_de, 60);
   assert.equal(c.avg_sentence_len, 20);
+});
+
+// ── Stand der Stil-Werte (lib/page-style-index.js) ─────────────────────────
+
+test('buildStilHeatmap: ein Save (cached_at) verschiebt den Stand der Stil-Werte nicht', () => {
+  // Saves schreiben words/chars/tok und cached_at, die Stil-Spalten nicht.
+  const rows = [row({ metrics_at: '2026-01-01T10:00:00.000Z', cached_at: '2026-06-01T18:00:00.000Z' })];
+  assert.equal(buildStilHeatmap({ rows, metricsVersion: 7 }).lastUpdated, '2026-01-01T10:00:00.000Z');
+});
+
+test('buildStilHeatmap: needsSync, wenn der Abschnitt seit der Stil-Berechnung geaendert ist', () => {
+  const fresh = row({ page_updated_at: 'T1', metrics_src: 'T1' });
+  const edited = row({ page_id: 2, page_updated_at: 'T2', metrics_src: 'T1' });
+  assert.equal(buildStilHeatmap({ rows: [fresh], metricsVersion: 7 }).needsSync, false);
+  assert.equal(buildStilHeatmap({ rows: [fresh, edited], metricsVersion: 7 }).needsSync, true);
+  assert.equal(buildStilHeatmap({ rows: [fresh, edited], metricsVersion: 7 }).stalePages, 1);
+  // Ein leerer Abschnitt hat nichts zu messen.
+  assert.equal(buildStilHeatmap({ rows: [fresh, { ...edited, words: 0 }], metricsVersion: 7 }).needsSync, false);
+});
+
+// ── Prosa-Woerter je Kapitel (Mindestmenge der Farbskala) ──────────────────
+
+test('buildStilHeatmap: Kapitelzeile traegt die Prosa-Woerter neben dem Gesamtumfang', () => {
+  // Ein Kapitel nur aus Nachrichtenverlauf: 1200 Woerter, keine Prosa.
+  const r = buildStilHeatmap({
+    rows: [row({ words: 1200, repetition_data: JSON.stringify({ score: 0, top: [], words: 0 }) })],
+    metricsVersion: 7,
+  });
+  assert.equal(r.chapters[0].words, 1200);
+  assert.equal(r.chapters[0].prose_words, 0);
+  assert.equal(r.tree[0].prose_words, 0);
+});
+
+// ── Gliederung: Oberkapitel deckt seinen Teilbaum ─────────────────────────
+
+test('buildStilHeatmap: tree — Oberkapitel ohne eigene Abschnitte verdichtet seine Unterkapitel', () => {
+  const chapters = [
+    { chapter_id: 10, chapter_name: 'Teil', parent_chapter_id: null, position: 0 },
+    { chapter_id: 11, chapter_name: 'A', parent_chapter_id: 10, position: 1 },
+    { chapter_id: 12, chapter_name: 'B', parent_chapter_id: 10, position: 2 },
+    { chapter_id: 20, chapter_name: 'Solo', parent_chapter_id: null, position: 3 },
+  ];
+  const rows = [
+    row({ page_id: 1, chapter_id: 11, chapter_name: 'A', words: 100, filler_count: 1, sentence_lens: JSON.stringify([1, 2, 3]) }),
+    row({ page_id: 2, chapter_id: 12, chapter_name: 'B', words: 300, filler_count: 9, sentence_lens: JSON.stringify([40, 50]) }),
+    row({ page_id: 3, chapter_id: 20, chapter_name: 'Solo', words: 100, filler_count: 0 }),
+  ];
+  const r = buildStilHeatmap({ rows, chapters, metricsVersion: 7 });
+  // `chapters` bleibt je Kapitel mit eigenen Abschnitten (Kapitel-Stil liest es so).
+  assert.deepEqual(r.chapters.map(c => c.key), ['11', '12', '20']);
+  assert.deepEqual(r.tree.map(t => [t.key, t.depth, t.parent_key, t.has_children]), [
+    ['10', 1, null, true], ['11', 2, '10', false], ['12', 2, '10', false], ['20', 1, null, false],
+  ]);
+  const teil = r.tree[0];
+  assert.equal(teil.name, 'Teil');
+  assert.equal(teil.words, 400);
+  assert.equal(teil.pageCount, 2);
+  assert.equal(teil.filler_per1k, 25);  // 10 / 400 Woerter
+  // Satz-P90 ueber den gepoolten Teilbaum, nicht als Mittel der Kinder.
+  assert.equal(teil.sentence_len_p90, percentileSorted([1, 2, 3, 40, 50], 0.9));
+});
+
+test('buildStilHeatmap: tree — Abschnitte ohne Kapitel stehen als letzte Zeile', () => {
+  const r = buildStilHeatmap({
+    rows: [row({ page_id: 1 }), row({ page_id: 2, chapter_id: null, chapter_name: null })],
+    chapters: [{ chapter_id: 1, chapter_name: 'K1', parent_chapter_id: null, position: 0 }],
+    metricsVersion: 7,
+  });
+  assert.deepEqual(r.tree.map(t => [t.key, t.depth]), [['1', 1], ['__uncat__', 1]]);
 });

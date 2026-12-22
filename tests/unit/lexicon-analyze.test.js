@@ -36,8 +36,10 @@ test('analyzeBook: Überschrift ohne Satzzeichen klebt nicht am Folgeabsatz', as
   const { phrases } = await analyzeBook(pages);
   assert.equal(phrases.some(p => p.phrase === 'wald wald'), false);
   // Die echten Wendungen innerhalb der Blöcke sind da.
-  assert.ok(phrases.some(p => p.phrase === 'der dunkle wald'));
-  assert.ok(phrases.some(p => p.phrase === 'wald war still'));
+  // Angezeigt in der Schreibweise aus dem Text: „Wald" steht in der Überschrift
+  // mitten im Satz gross, also auch am Satzanfang des Folgeabsatzes.
+  assert.ok(phrases.some(p => p.phrase === 'der dunkle Wald'));
+  assert.ok(phrases.some(p => p.phrase === 'Wald war still'));
 });
 
 test('analyzeBook: Kennzahlen + Version, Token-Zahl aus der Token-Sequenz', async () => {
@@ -64,12 +66,13 @@ test('analyzeBook: Stoppwörter und Eigennamen stehen nicht in der Wortliste', a
   const names = new Set(['kassandra']);
   const { terms } = await analyzeBook(pages, { nameStopwords: names });
   const words = terms.map(t => t.term);
-  assert.ok(words.includes('nebel'), 'Inhaltswort muss drin sein');
-  assert.equal(words.includes('kassandra'), false, 'Eigenname muss raus');
+  assert.ok(words.includes('Nebel'), 'Inhaltswort muss drin sein');
+  assert.equal(words.some(w => w.toLowerCase() === 'kassandra'), false, 'Eigenname muss raus');
   assert.equal(words.includes('dass'), false, 'Stoppwort muss raus');
   assert.equal(words.includes('und'), false, 'Stoppwort muss raus');
-  // "sagte" ist ein Inhaltswort ≥4 Zeichen und darf NICHT stillschweigend fehlen.
-  assert.ok(words.includes('sagte'));
+  // "sagte" ist ein Inhaltswort und darf NICHT stillschweigend fehlen — gezählt
+  // unter seiner Grundform.
+  assert.ok(words.includes('sagen'));
 });
 
 test('analyzeBook: lexikalische Dichte zählt Eigennamen mit (anders als die Wortliste)', async () => {
@@ -88,7 +91,7 @@ test('analyzeBook: Streuung über Kapitel + erste Fundstelle', async () => {
     page(21, 2, '<p>Nebel im zweiten Kapitel.</p>'),
   ];
   const { terms } = await analyzeBook(pages);
-  const nebel = terms.find(t => t.term === 'nebel');
+  const nebel = terms.find(t => t.term === 'Nebel');
   assert.equal(nebel.count, 4);
   assert.equal(nebel.chapter_spread, 2);   // Kapitel 1 und 2
   assert.equal(nebel.first_page_id, 11);   // Sprungziel = erste Fundstelle
@@ -101,7 +104,7 @@ test('analyzeBook: Seite ohne Kapitel zählt als eigene Streuungs-Einheit', asyn
     page(3, 7, '<p>Nebel drei.</p>'),
   ];
   const { terms } = await analyzeBook(pages);
-  const nebel = terms.find(t => t.term === 'nebel');
+  const nebel = terms.find(t => t.term === 'Nebel');
   // kapitellos (null) + Kapitel 7 = 2 Einheiten, nicht 3 und nicht 1.
   assert.equal(nebel.chapter_spread, 2);
 });
@@ -113,7 +116,7 @@ test('analyzeBook: Wendung trägt Streuung, Sprungziel und log-Dice', async () =
     page(3, 2, '<p>Der Wagen hielt mit einem Ruck.</p>'),
   ];
   const { phrases } = await analyzeBook(pages);
-  const ruck = phrases.find(p => p.phrase === 'mit einem ruck');
+  const ruck = phrases.find(p => p.phrase === 'mit einem Ruck');
   assert.ok(ruck, 'die dreifach vorkommende Wendung muss gefunden werden');
   assert.equal(ruck.n, 3);
   assert.equal(ruck.count, 3);
@@ -125,14 +128,15 @@ test('analyzeBook: Wendung trägt Streuung, Sprungziel und log-Dice', async () =
 test('analyzeBook: Keyness leer ohne Referenz, gesetzt mit Referenz', async () => {
   const pages = [page(1, 1, '<p>Nebel Nebel Nebel überall.</p>')];
   const solo = await analyzeBook(pages);
-  assert.equal(solo.terms.find(t => t.term === 'nebel').keyness, null);
+  assert.equal(solo.terms.find(t => t.term === 'Nebel').keyness, null);
 
   // Referenzkorpus, in dem "nebel" nicht vorkommt → deutlich überrepräsentiert.
   const refTokens = tokenize('Sonne Sonne Wiese Wiese Himmel Himmel Wolke Wolke'.repeat(20));
   const withRef = await analyzeBook(pages, {
     reference: { freq: frequencies(refTokens), total: refTokens.length },
   });
-  const k = withRef.terms.find(t => t.term === 'nebel').keyness;
+  // Die Referenz trägt Vergleichsformen (klein), die Liste die Anzeigeform.
+  const k = withRef.terms.find(t => t.term === 'Nebel').keyness;
   assert.ok(k > 0, `im Zielbuch überrepräsentiert → positiv, war ${k}`);
 });
 
@@ -219,19 +223,19 @@ test('analyzeBook: Einmalwörter als eigene Zeilensorte, mit Sprungziel', async 
   const hapax = terms.filter(t => t.kind === 'hapax');
   const byTerm = new Map(hapax.map(h => [h.term, h]));
 
-  assert.ok(byTerm.has('morgennebelschleier'));
-  assert.ok(byTerm.has('firnfeld'));
-  assert.equal(byTerm.get('morgennebelschleier').count, 1);
-  assert.equal(byTerm.get('morgennebelschleier').first_page_id, 1);
-  assert.equal(byTerm.get('firnfeld').first_page_id, 2);
+  assert.ok(byTerm.has('Morgennebelschleier'));
+  assert.ok(byTerm.has('Firnfeld'));
+  assert.equal(byTerm.get('Morgennebelschleier').count, 1);
+  assert.equal(byTerm.get('Morgennebelschleier').first_page_id, 1);
+  assert.equal(byTerm.get('Firnfeld').first_page_id, 2);
   // Dreimal benutzt heisst: kein Einmalwort, sondern ein Lieblingswort.
-  assert.equal(byTerm.has('nebel'), false);
-  assert.equal(terms.find(t => t.term === 'nebel').kind, 'freq');
+  assert.equal(byTerm.has('Nebel'), false);
+  assert.equal(terms.find(t => t.term === 'Nebel').kind, 'freq');
   // Keyness bleibt leer: bei einem einzigen Vorkommen schlägt Log-Likelihood
   // schon bei Zufallsschwankungen an.
-  assert.equal(byTerm.get('firnfeld').keyness, null);
+  assert.equal(byTerm.get('Firnfeld').keyness, null);
   // Die längsten zuerst — so trifft der Deckel die richtigen.
-  assert.equal(hapax[0].term, 'morgennebelschleier');
+  assert.equal(hapax[0].term, 'Morgennebelschleier');
   // hapax_listed zählt ALLE Einmalwörter nach den Listenfiltern, nicht nur die
   // gezeigten; `stats.hapax` zählt zusätzlich Stoppwörter und kurze Wörter.
   assert.equal(stats.hapax_listed, hapax.length);
@@ -242,7 +246,8 @@ test('analyzeBook: Stoppwörter, Eigennamen und kurze Wörter sind keine Einmalw
   const pages = [page(1, 1, '<p>Kassandra sah aber nur Eis und ein Alpenglühen.</p>')];
   const { terms } = await analyzeBook(pages, { nameStopwords: new Set(['kassandra']) });
   const hapax = terms.filter(t => t.kind === 'hapax').map(t => t.term);
-  assert.deepEqual(hapax, ['alpenglühen']);
+  // „sah" zählt als „sehen" und erreicht damit die Mindestlänge der Liste.
+  assert.deepEqual(hapax, ['Alpenglühen', 'sehen']);
   assert.equal(hapax.includes('kassandra'), false); // Eigenname
   assert.equal(hapax.includes('eis'), false);       // unter der Mindestlänge
   assert.equal(hapax.includes('aber'), false);      // Stoppwort

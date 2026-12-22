@@ -17,9 +17,9 @@ import { submitSemanticFeedback } from '../semantic-feedback.js';
 // Fallback-Bänder (bge-m3-Cosinus), falls /config noch nicht geladen ist. Die
 // massgeblichen Werte stehen in Alpine.store('config').redundancyThresholds
 // (App-Settings redundancy.*, im Admin-Semantik-Tab modellabhängig justierbar).
-// Server clamped zusätzlich auf 0.70–0.97.
+// Der Server rechnet immer mit dem Band «locker»; die strengeren Bänder sind
+// ein Filter hier in der Karte, ohne neuen Lauf.
 const THRESHOLDS = { strict: 0.88, medium: 0.82, loose: 0.76 };
-const BANDS = ['strict', 'medium', 'loose'];
 
 const pairKey = (kind, pair) => `${kind}:${pair.a_id}:${pair.b_id}`;
 
@@ -36,23 +36,24 @@ export const redundanzMethods = {
     return t[this.redundanzThreshold] ?? t.medium ?? THRESHOLDS.medium;
   },
 
+  // Band wählen = Filter über dem gespeicherten Ergebnis, kein neuer Lauf.
   setRedundanzThreshold(band) {
     if (!THRESHOLDS[band] || band === this.redundanzThreshold) return;
     this.redundanzThreshold = band;
+    this.redundanzOpen = {};
   },
 
-  // Band, das zu einer Schwelle eines Ergebnisses gehört (nächstliegender Wert):
-  // ein gespeichertes oder wieder angehängtes Ergebnis zeigt sein eigenes Band
-  // an, nicht das zuletzt angeklickte.
-  _redundanzBandFor(value) {
-    const t = this._redundanzBands();
-    let best = this.redundanzThreshold;
-    let dist = Infinity;
-    for (const b of BANDS) {
-      const d = Math.abs(Number(t[b]) - Number(value));
-      if (d < dist) { dist = d; best = b; }
-    }
-    return best;
+  // Paar liegt im gewählten Band.
+  _redundanzInBand(pair) {
+    return Number(pair?.score) >= Number(this.redundanzThresholdValue()) - 1e-9;
+  },
+
+  // Gewähltes Band liegt unter der Schwelle des Laufs (Lauf von früher oder mit
+  // einer inzwischen gesenkten Band-Schwelle): die Liste kann nicht zeigen, was
+  // das Band verspricht → Hinweis «neu prüfen».
+  redundanzBandBelowRun() {
+    const r = this.redundanzResult;
+    return !!r && r.threshold != null && Number(this.redundanzThresholdValue()) < Number(r.threshold) - 1e-9;
   },
 
   _redundanzApplyResult(result) {
@@ -60,7 +61,6 @@ export const redundanzMethods = {
     this.redundanzChangedSinceRun = false;
     this.redundanzOpen = {};
     this.redundanzShowHidden = false;
-    if (result?.threshold != null) this.redundanzThreshold = this._redundanzBandFor(result.threshold);
     if (typeof result?.skipAdjacent === 'boolean') this.redundanzSkipAdjacent = result.skipAdjacent;
   },
 
@@ -136,9 +136,9 @@ export const redundanzMethods = {
     this.redundanzProgress = 0;
     this.redundanzStatus = tRaw('redundanz.running');
     try {
+      // Ohne Schwelle: der Server rechnet mit dem Band «locker», die Karte filtert.
       const j = await sendJson('/jobs/redundancy', 'POST', {
         book_id: bookId,
-        threshold: this.redundanzThresholdValue(),
         skip_adjacent: !!this.redundanzSkipAdjacent,
       });
       // Buch während des POST gewechselt: den Job des alten Buches nicht in der
@@ -150,8 +150,7 @@ export const redundanzMethods = {
         this.redundanzStatus = tRaw('redundanz.error');
         return;
       }
-      // Ein Lauf pro Buch: läuft schon einer (evtl. mit anderer Schwelle), kommt
-      // dessen Job zurück — das Ergebnis zeigt dann sein eigenes Band.
+      // Ein Lauf pro Buch: läuft schon einer, kommt dessen Job zurück.
       if (j.existing) this.redundanzStatus = tRaw('redundanz.alreadyRunning');
       this._pollRedundanz(j.jobId);
     } catch (e) {
@@ -236,10 +235,14 @@ export const redundanzMethods = {
     return !pages.length || pages.some(p => String(p.id) === String(pageId));
   },
 
+  // Abschnittspaare im gewählten Band. Ignorierte Paare und Figuren, die es
+  // nicht mehr gibt, filtert schon der Server (lib/redundancy-view.js); hier
+  // bleibt der Abgleich mit der Navigationsliste für Änderungen seit dem Laden.
   redundanzVisiblePairs() {
     const r = this.redundanzResult;
     const list = this.redundanzShowHidden ? [...(r?.pairs || []), ...(r?.hiddenPairs || [])] : (r?.pairs || []);
-    return list.filter(p => this._redundanzPageKnown(p.a_id) && this._redundanzPageKnown(p.b_id));
+    return list.filter(p => this._redundanzInBand(p)
+      && this._redundanzPageKnown(p.a_id) && this._redundanzPageKnown(p.b_id));
   },
   redundanzVisibleFigurePairs() {
     const f = this.redundanzResult?.figures;
@@ -249,7 +252,12 @@ export const redundanzMethods = {
   // das Modell eigene falsch Negative korrigieren kann.
   redundanzHiddenCount() {
     const r = this.redundanzResult;
-    return (r?.hiddenPairs || []).length + (r?.figures?.hiddenPairs || []).length;
+    return (r?.hiddenPairs || []).filter(p => this._redundanzInBand(p)).length + (r?.figures?.hiddenPairs || []).length;
+  },
+  // Sichtbare Abschnittspaare im Band (ohne die ausgeblendeten) — Zahl der Kopfzeile.
+  redundanzFoundCount() {
+    return (this.redundanzResult?.pairs || []).filter(p => this._redundanzInBand(p)
+      && this._redundanzPageKnown(p.a_id) && this._redundanzPageKnown(p.b_id)).length;
   },
   redundanzIsHidden(pair) {
     const r = this.redundanzResult;
@@ -292,14 +300,15 @@ export const redundanzMethods = {
     this.redundanzOpen = { ...this.redundanzOpen, [key]: !this.redundanzOpen[key] };
   },
 
-  // Lauf-Zeile: Schwelle + Zeitpunkt.
+  // Lauf-Zeile: wirksame Schwelle (Band, nie unter der des Laufs) + Zeitpunkt.
   redundanzRunInfo() {
     const r = this.redundanzResult;
     if (!r) return '';
     const date = r.createdAt
       ? fmtDateTime(r.createdAt, Alpine.store('shell').uiLocale)
       : '';
-    return tRaw('redundanz.meta.run', { threshold: Number(r.threshold).toFixed(2), date });
+    const shown = Math.max(Number(this.redundanzThresholdValue()), Number(r.threshold) || 0);
+    return tRaw('redundanz.meta.run', { threshold: shown.toFixed(2), date });
   },
 
   // Text oder Figuren haben sich seit dem gespeicherten Lauf geändert → neu prüfen.

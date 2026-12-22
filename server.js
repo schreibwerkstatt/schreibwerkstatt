@@ -531,6 +531,7 @@ app.use('/admin/backup',                require('./routes/admin-backup'));
 app.use('/local/categories', require('./routes/categories'));
 app.use('/blog', require('./routes/blog'));
 app.use('/hubspot', require('./routes/hubspot'));
+app.use('/blog-meta', require('./routes/blog-meta'));
 
 // Logout: usage-Tabelle behält Einträge (User-Wiederkehr → Top-3 sofort wieder da).
 // Wenn Datenschutz erforderlich, Cleanup über Job/Cron auf Last-Seen-Basis.

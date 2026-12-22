@@ -24,6 +24,7 @@ const { NOW_ISO_SQL } = require('../../db/now');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { throwIfAborted } = require('../../lib/abort.js');
+const { emitBookMeta } = require('../../lib/book-events');
 
 const geocodeRouter = express.Router();
 const MAX_ITEMS = 200;
@@ -84,25 +85,29 @@ function _persistResolved(entries, bookId, userEmail) {
 
 // Gefundene Koordinaten direkt persistieren — der Job ist die SSoT der Verortung,
 // NICHT der Client. Analog _persistResolved (gleiches user_email/loc_id-Scope).
-// Why: lat/lng nur als Job-Result zurueckzugeben und auf einen Frontend-saveOrte
-// zu vertrauen ist fragil — ein fehlender/fehlgeschlagener Save (ACL: Geocoden
-// braucht 'lektor', saveOrte 'editor'; Wegnavigieren bei langem Batch; still
-// geschluckter PUT-Fehler) liesse die gefundene Verortung verschwinden, obwohl
-// der teure KI- + Geocoder-Lauf schon gelaufen ist. Das Frontend spiegelt die
-// Werte nur noch in-memory und darf KEIN saveOrte mehr ausloesen (ein Full-Replace
-// mit dem alten coord-losen Array wuerde diese Coords via clearedCoords-Heuristik
-// in saveOrteToDb sofort wieder nullen).
+// Why: lat/lng nur als Job-Result zurueckzugeben und auf einen Client-Save zu
+// vertrauen ist fragil — ein fehlender/fehlgeschlagener Save (ACL: Geocoden
+// braucht 'lektor', der Koordinaten-Patch 'editor'; Wegnavigieren bei langem
+// Batch) liesse die gefundene Verortung verschwinden, obwohl der teure KI- +
+// Geocoder-Lauf schon gelaufen ist. Das Frontend spiegelt die Werte nur.
+// Nur auf noch leere Koordinaten: setzt der User waehrend des Laufs einen Pin von
+// Hand (Ziehen, Platzieren), gewinnt seine Position. Liefert das Set der loc_ids,
+// die tatsaechlich geschrieben wurden.
 function _persistCoords(entries, bookId, userEmail) {
-  if (!entries.length || !bookId) return;
+  const written = new Set();
+  if (!entries.length || !bookId) return written;
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal = userEmail ? [userEmail] : [];
   const stmt = db.prepare(
-    `UPDATE locations SET lat = ?, lng = ?, updated_at = ${NOW_ISO_SQL}
-      WHERE book_id = ? AND ${emailCond} AND loc_id = ?`
+    `UPDATE locations SET lat = ?, lng = ?, geo_fallback = ?, updated_at = ${NOW_ISO_SQL}
+      WHERE book_id = ? AND ${emailCond} AND loc_id = ? AND lat IS NULL AND lng IS NULL`
   );
   db.transaction(() => {
-    for (const { id, lat, lng } of entries) stmt.run(lat, lng, bookId, ...emailVal, String(id));
+    for (const { id, lat, lng, fallback } of entries) {
+      if (stmt.run(lat, lng, fallback || null, bookId, ...emailVal, String(id)).changes) written.add(String(id));
+    }
   })();
+  return written;
 }
 
 // Wohnadressen der mit den Orten verknuepften Figuren → Map(loc_id → [adr]).
@@ -250,21 +255,27 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
         const bias = center && String(effRegion).toLowerCase() === region.toLowerCase() ? center : null;
         const cands = await geocodeAnchored(r.ort, { lang: language, region: effRegion, bias });
         const c = cands[0];
-        lookupCache.set(key, c ? { lat: c.lat, lng: c.lng, displayName: c.displayName } : null);
+        lookupCache.set(key, c ? { lat: c.lat, lng: c.lng, displayName: c.displayName, fallback: c.fallback || null } : null);
       }
       const c = lookupCache.get(key);
       results.push(c
-        ? { id: it.id, lat: c.lat, lng: c.lng, displayName: c.displayName, ort: r.ort, land: r.land || null }
+        ? { id: it.id, lat: c.lat, lng: c.lng, displayName: c.displayName, ort: r.ort, land: r.land || null, fallback: c.fallback }
         : { id: it.id, lat: null, lng: null, ort: r.ort, land: r.land || null });
     }
 
-    // Treffer serverseitig persistieren (SSoT) — Frontend spiegelt nur noch.
-    _persistCoords(
-      results.filter(r => r.lat != null && r.lng != null).map(r => ({ id: r.id, lat: r.lat, lng: r.lng })),
+    // Treffer serverseitig persistieren (SSoT) — Frontend spiegelt nur noch. Ein
+    // inzwischen von Hand gesetzter Ort bleibt unangetastet; sein Treffer geht als
+    // `skipped` zurück, damit der Browser ihn nicht über die Hand-Position legt.
+    const written = _persistCoords(
+      results.filter(r => r.lat != null && r.lng != null),
       bookId, userEmail,
     );
+    for (const r of results) {
+      if (r.lat != null && !written.has(String(r.id))) r.skipped = true;
+    }
+    if (written.size) emitBookMeta(bookId, 'orte');
 
-    const hits = results.filter(r => r.lat != null).length;
+    const hits = written.size;
     const cached = items.length - toResolve.length;
     completeJob(jobId, { results, tokensIn: tok.in, tokensOut: tok.out },
       tps(tok), `${hits}/${items.length} verortet${cached ? `, ${cached} aus Cache` : ''}`);

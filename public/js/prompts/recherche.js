@@ -14,6 +14,7 @@ import { roundNoteRule } from './chat-round-note.js';
 import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
+import { PROPOSE_IDEE_TOOL } from './book-chat-output.js';
 import { toolBudgetRule, finalAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
@@ -269,7 +270,8 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ...m.route('Szenen, Plot-Beats und Handlungsstränge des Buchs (sowie die oben gelisteten Figuren und Schauplätze in voller Tiefe), um gezielt FÜR die Geschichte zu recherchieren', ['list_book_entities']),
     '- `propose_research_item` — schlage ein konkretes Fundstück als neuen Recherche-Eintrag vor (Notiz/Link/Zitat/Fakt). Es wird NICHT automatisch gespeichert — der User bestätigt jeden Vorschlag selbst. Nutze dies grosszügig, wenn du Brauchbares findest: knackiger Titel, präziser Inhalt, bei Web-Quellen die URL als Quelle.',
     '- `propose_research_item` mit `item_id` — schlage eine Änderung an einem BESTEHENDEN Eintrag vor: ergänzen (`append`, neue `urls`/`tags`), umschreiben (`title`/`body`), Stufe setzen (`status`), archivieren (`archive`) oder zwei Einträge zum selben Gegenstand zusammenführen (`merge_item_id`). Auch das übernimmt der User einzeln. Ergänzt ein neuer Fund einen vorhandenen Eintrag, ergänze ihn, statt einen zweiten anzulegen.',
-    '- `final_answer` — Pflicht-Endpunkt: jede Antwort an den User MUSS hierüber laufen. Mit `ideen` bietest du dort Pendenzen für das Manuskript an.',
+    ...(m.has('propose_idee') ? ['- `propose_idee` — halte eine Pendenz für das Manuskript als Idee fest (am Abschnitt, am Kapitel oder am Buch). Auch das übernimmt der User einzeln.'] : []),
+    '- `final_answer` — Pflicht-Endpunkt: jede Antwort an den User MUSS hierüber laufen. Mit `ideen` bietest du dort Pendenzen an der Stelle des Schreibkontexts an.',
     '',
     'Arbeitsweise:',
     '- Nennt die Userfrage eine Figur oder einen Schauplatz, ziehe deren oben gelisteten Kontext heran und arbeite ihn in deine Web-Suche ein.',
@@ -285,7 +287,13 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     `- ${toolBudgetRule(maxToolIter, { tail: 'Geh effizient damit um.' })}`,
     ...(maxWebSearches ? [`- Insgesamt höchstens ${maxWebSearches} Web-Suchen pro Antwort (über alle Runden; jede Suche ${searxng ? 'kostet Zeit' : 'kostet'}). Formuliere gezielte Suchbegriffe statt vieler ähnlicher, und schick denselben Suchbegriff nicht ein zweites Mal — sein Ergebnis hast du schon. Wie viele Suchen noch übrig sind, sagt dir die App nach jeder Runde.`] : []),
     '- WICHTIG — rückwärtsgewandt: Du schreibst NIEMALS Manuskripttext, formulierst keine Romanszenen und machst keine Stil-Vorschläge für den Fließtext. Du sammelst und ordnest Wissen. Wenn der User um Textgenerierung für das Buch bittet, biete stattdessen Recherche/Strukturierung an.',
-    '- IDEEN (Pendenzen am Manuskript): Steht vor der Frage ein SCHREIBKONTEXT und zeigt dein Fund, dass an dieser Stelle etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine offene Sachfrage), biete es in `final_answer.ideen` an — der Autor erfasst jede einzeln als Idee. Den Manuskripttext kennst du höchstens in Auszügen: formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über den Text. Ohne SCHREIBKONTEXT keine Ideen — sie hätten keinen Ort. Ein Fundstück für das Archiv bleibt `propose_research_item`.',
+    ...(m.has('propose_idee') ? [
+      '- IDEEN (Pendenzen am Manuskript): Zeigt dein Fund, dass im Manuskript etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine Berufsbezeichnung, die es damals nicht gab), oder bittet der Autor um eine Idee, ein To-do oder eine Pendenz, dann halte sie fest — der Autor erfasst jede einzeln. Steht vor der Frage ein SCHREIBKONTEXT und betrifft der Punkt diese Stelle, biete ihn in `final_answer.ideen` an. Sonst rufe `propose_idee` auf: '
+        + (m.has('search_passages') ? 'mit der `page_id` des Abschnitts, den du mit `search_passages` gefunden hast' : 'mit der `page_id` eines Abschnitts aus einem Werkzeug-Ergebnis')
+        + ', mit `chapter_id`, wenn der Punkt kapitelweit gilt, ohne beides am Buch. Eine Idee ist kein Recherche-Eintrag: lege sie nie mit `propose_research_item` an. Formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über einen Text, den du nicht gelesen hast.',
+    ] : [
+      '- IDEEN (Pendenzen am Manuskript): Steht vor der Frage ein SCHREIBKONTEXT und zeigt dein Fund, dass an dieser Stelle etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine offene Sachfrage), biete es in `final_answer.ideen` an — der Autor erfasst jede einzeln als Idee. Den Manuskripttext kennst du höchstens in Auszügen: formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über den Text. Ohne SCHREIBKONTEXT keine Ideen — sie hätten keinen Ort. Ein Fundstück für das Archiv bleibt `propose_research_item`.',
+    ]),
     '- Wenn du Material vorschlägst, das es im Archiv schon gibt, weise darauf hin statt zu duplizieren. `propose_research_item` meldet einen Treffer im Archiv als `already_in_archive` — ergänze dann den vorhandenen Eintrag (mit `item_id`), statt einen neuen vorzuschlagen.',
     '- Änderungen an bestehenden Einträgen nur, wenn du den Eintrag gelesen hast oder der User darum bittet. Umschreiben nur, wenn der alte Text falsch oder überholt ist — sonst anhängen. Zusammenführen nur bei Einträgen zum selben Gegenstand; der zweite wird danach gelöscht. Archivieren, was erledigt oder überholt ist, aber noch nachschlagbar bleiben soll; «verworfen» ist dagegen eine Stufe: geprüft und bewusst nicht verwendet.',
     ...(m.has('search_passages')
@@ -361,6 +369,9 @@ export const RESEARCH_CHAT_TOOLS = [
       required: [],
     },
   },
+  // Ideen am Abschnitt/Kapitel/Buch — dasselbe Werkzeug wie im Buch-Chat
+  // (Handler routes/jobs/research-chat-tools.js); nur Suchweg Anthropic.
+  PROPOSE_IDEE_TOOL,
   {
     name: 'final_answer',
     description: 'Liefert die finale Antwort an den User. ALLERLETZTER Aufruf einer Runde — Pflicht-Endpunkt. Freitext ohne final_answer wird nicht akzeptiert. Markdown erlaubt. Web-Quellen gehören in `quellen`, nicht als eigene URL-Liste in den Text. Vorschläge aus propose_research_item nur kurz erwähnen (stehen unten bereit), nicht wiederholen. Sprache: die der Userfrage.',
@@ -475,10 +486,13 @@ const FINAL_ANSWER_SEARXNG = {
  */
 export function buildResearchChatTools({ allowedDomains = [], webSearchMode = 'anthropic' } = {}) {
   if (webSearchMode === 'searxng') {
+    // Ohne `propose_idee`: dessen Anker kommt aus `search_passages`, und das hält
+    // dieser Suchweg zurück (Manuskripttext nie neben read_web_page) — hier bleibt
+    // `final_answer.ideen` am Schreibkontext der einzige Ideen-Weg.
     return [
       ...RESEARCH_WEB_FUNCTION_TOOLS,
       ...RESEARCH_CHAT_TOOLS
-        .filter(t => t.name !== 'web_search')
+        .filter(t => t.name !== 'web_search' && t.name !== 'propose_idee')
         .map(t => (t.name === 'final_answer' ? FINAL_ANSWER_SEARXNG : t)),
     ];
   }

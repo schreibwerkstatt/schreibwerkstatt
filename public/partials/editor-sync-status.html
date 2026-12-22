@@ -1,0 +1,81 @@
+<!--
+  Sync-Status im Abschnittskopf des Notebook-Editors (Fragment, eingebunden in
+  editor-notebook.html): je verbundenem Blog-Sync Badges, Push, Konflikt,
+  Ansehen, Aufrufzahl und das Aktionsmenü des Beitrags (HubSpot: zurückziehen,
+  archivieren); danach einmal «Blog-Daten» (anbieterneutral,
+  cards/sync/blog-meta-dialog.js).
+-->
+<template x-for="prov in $syncProviders" :key="prov.key">
+  <span class="editor-sync-status sync-provider" :class="'sync-provider--' + prov.key"
+        x-show="currentPage && prov.card.statusFor(currentPage)">
+    <template x-if="prov.card.statusFor(currentPage)">
+      <span class="badge" :class="'badge--sync-' + prov.card.statusFor(currentPage)"
+            :data-tip="prov.card.statusTip(currentPage)"
+            x-text="prov.card.statusLabel(prov.card.statusFor(currentPage))"></span>
+    </template>
+    <template x-if="prov.card.remoteState(currentPage)">
+      <span class="badge" :class="'badge--remote-' + prov.card.remoteState(currentPage)"
+            x-text="prov.card.remoteStateLabel(currentPage)"></span>
+    </template>
+    <template x-if="prov.card.canPush(currentPage) || prov.card.pushBusy[currentPage?.id]">
+      <button type="button" class="btn-compact editor-sync-push"
+              @click="prov.card.push(currentPage.id)"
+              :disabled="!!prov.card.pushBusy[currentPage?.id]"
+              :data-tip="prov.card.pushTip(currentPage)"
+              :aria-label="prov.card.pushTip(currentPage)">
+        <template x-if="!prov.card.pushBusy[currentPage?.id]">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up"/></svg>
+        </template>
+        <template x-if="prov.card.pushBusy[currentPage?.id]">
+          <span class="display-contents">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="editor-sync-push-pct" x-text="(prov.card.pushProgress[currentPage?.id] || 0) + '%'"></span>
+          </span>
+        </template>
+      </button>
+    </template>
+    <template x-if="prov.card.hasConflict && prov.card.statusFor(currentPage) === 'conflict'">
+      <button type="button" class="btn-compact editor-sync-conflict"
+              @click="prov.card.openConflict(currentPage.id)"
+              :data-tip="t(prov.key + '.action.resolveConflict')"
+              x-text="t(prov.key + '.action.resolveConflict')"></button>
+    </template>
+    <template x-if="prov.card.viewsFor?.(currentPage) != null">
+      <span class="badge badge-neutral" :data-tip="prov.card.viewsTip(currentPage)"
+            x-text="prov.card.viewsLabel(currentPage)"></span>
+    </template>
+    <template x-if="prov.card.viewUrl(currentPage)">
+      <button type="button" class="btn-compact editor-sync-view"
+              @click="window.open(prov.card.viewUrl(currentPage), '_blank', 'noopener')"
+              :data-tip="t(prov.key + '.action.view')"
+              :aria-label="t(prov.key + '.action.view')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+      </button>
+    </template>
+    <template x-if="prov.card.remoteActions?.(currentPage).length">
+      <span class="action-overflow" x-data="menu()">
+        <button type="button" class="btn-compact" x-bind="trigger" aria-haspopup="menu"
+                :data-tip="t(prov.key + '.action.more')" :aria-label="t(prov.key + '.action.more')">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+        </button>
+        <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
+          <template x-for="act in prov.card.remoteActions(currentPage)" :key="act">
+            <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
+                    :class="{ 'context-menu-item--danger': act === 'archive' }"
+                    @click="prov.card.changeRemoteState(currentPage.id, act)">
+              <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (act === 'archive' ? 'archive' : 'rotate-ccw')"/></svg>
+              <span x-text="t(prov.key + '.action.' + act)"></span>
+            </button>
+          </template>
+        </div>
+      </span>
+    </template>
+  </span>
+</template>
+<template x-if="currentPage && $syncProviders.length">
+  <button type="button" class="btn-compact editor-blog-meta"
+          @click="$blogMeta(currentPage.id)"
+          :data-tip="t('blogMeta.open')" :aria-label="t('blogMeta.open')">
+    <svg class="icon" aria-hidden="true"><use href="/icons.svg#tag"/></svg>
+  </button>
+</template>

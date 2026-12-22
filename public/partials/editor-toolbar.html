@@ -96,7 +96,7 @@
          class="edit-slash-menu"
          x-ref="slashMenu"
          :style="{ left: slashX + 'px', top: slashY + 'px', maxHeight: slashMaxH + 'px' }"
-         @click.outside="_closeSlash()">
+         @click.outside="_closeSlash({ literal: true, quiet: true })">
       <div class="edit-slash-hint" :class="{ 'edit-slash-hint--query': slashQuery }">
         <span x-show="!slashQuery" x-text="$app.t('editor.slash.hint')"></span>
         <span x-show="slashQuery" class="edit-slash-query"><span class="edit-slash-query-slash">/</span><span x-text="slashQuery"></span></span>
@@ -114,9 +114,12 @@
                       :class="it.modClass + (slashIdx === it.idx ? ' edit-slash-item--active' : '')"
                       @mousedown.prevent
                       @click="_applySlashByKey(it.key)"
-                      @mouseenter="slashIdx = it.idx">
+                      @mousemove="_slashHover($event, it.idx)">
                 <span class="edit-slash-label" x-text="it.label"></span>
-                <span x-show="it.preview" class="edit-slash-prev" x-text="it.preview"></span>
+                <span x-show="it.preview || it.kbd" class="edit-slash-meta">
+                  <span x-show="it.preview" class="edit-slash-prev" x-text="it.preview"></span>
+                  <kbd x-show="it.kbd" class="edit-slash-kbd" x-text="it.kbd"></kbd>
+                </span>
               </button>
             </template>
           </div>

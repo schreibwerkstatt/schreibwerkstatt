@@ -4,7 +4,9 @@
 // dokumentiert alle Kürzel vollständig; hier stehen nur die, die zusätzlich an
 // einem Icon hängen — der Hinweis soll neben der Aktion stehen, statt im Overlay
 // gesucht werden zu müssen. Kürzel ohne Icon (F9-Chef-Taste, Tab-Einrückung im
-// Organizer, `?`/`/`) gehören deshalb bewusst NICHT in diese Tabelle.
+// Organizer, `?`/`/`) gehören deshalb bewusst NICHT in diese Tabelle. Zweiter
+// Anzeigeort neben Icons: Einträge des Slash-Menüs (`hotkey` in
+// editor/notebook/toolbar/_shared.js#SLASH_ITEMS).
 //
 // Die Bindings selbst leben weiterhin dort, wo sie gebraucht werden (index.html,
 // editor/notebook/toolbar/keydown.js, cards/*-card.js). Diese Tabelle ist reine
@@ -31,6 +33,10 @@ export const HOTKEYS = {
   bold:          { mod: true, key: 'B' },
   italic:        { mod: true, key: 'I' },
   hr:            { mod: true, shift: true, key: 'H' },
+  // Datumsstempel (keydown.js#_kbDateStamp, an `e.code === 'Semicolon'`):
+  // angezeigt nur im Slash-Menü neben «Datum» / «Datum + Zeit».
+  dateStamp:     { mod: true, key: 'semicolon' },
+  dateTimeStamp: { mod: true, shift: true, key: 'semicolon' },
   // Bubble-Link-Knopf: die Bubble steht nur über einer Markierung, und dort ist
   // Cmd/Ctrl+K «Link» (sonst Palette). Cmd/Ctrl+Shift+K steht im Overlay.
   link:          { mod: true, key: 'K' },
@@ -63,11 +69,12 @@ export function hotkeyTokens(spec) {
  * Anzeigetext eines Kürzels je Plattform (`⇧⌘E` bzw. `Strg+Shift+E`),
  * Formatierung: kbd-format.js#formatCombo.
  */
-export function hotkeyText(id, isMac) {
+export function hotkeyText(id, isMac, opts) {
   const spec = HOTKEYS[id];
   if (!spec) return '';
   // `also` = gleichwertige Alternativ-Kürzel, im Tooltip mit ` / ` angehängt.
-  return [spec, ...(spec.also || [])].map(s => formatCombo(s, isMac, tRaw)).join(' / ');
+  // `opts.short`: knappe Tastennamen (kbd-format.js#formatCombo) für enge Orte.
+  return [spec, ...(spec.also || [])].map(s => formatCombo(s, isMac, tRaw, opts)).join(' / ');
 }
 
 /** `label` + Kürzel in Klammern. Unbekannte ID → Label unverändert. */

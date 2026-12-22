@@ -20,6 +20,8 @@ export function registerStilCard() {
     stilDetailLoading: false,
     // Kapitel-Key der Satzanfänge-Rangliste; '' = ganzes Buch.
     stilOpenerChapter: '',
+    // Aufgeklappte Oberkapitel: { [key]: true }. Zugeklappt ist der Grundzustand.
+    stilExpanded: {},
     // Re-Entry-Guard für den Drilldown-Fetch: bei schnellen Klicks darf nur die
     // zuletzt geöffnete Zelle ihr Ergebnis setzen.
     _stilDetailSeq: 0,
@@ -33,7 +35,8 @@ export function registerStilCard() {
         showFlag: 'showStilCard',
         load: async (root) => {
           await this.loadStilStats(Alpine.store('nav').selectedBookId);
-          if (this._stilNeedsSync()) await this.runStilSync();
+          // Veraltete Abschnitte gezielt nachrechnen (lib/page-style-index.js).
+          if (this._stilNeedsSync()) await this.runStilSync({ full: false });
         },
         onBookChanged: (e, ctx, root) => {
           if (!root.showStilCard) return;
@@ -49,6 +52,7 @@ export function registerStilCard() {
           stilDetail: null,
           stilDetailLoading: false,
           stilOpenerChapter: '',
+          stilExpanded: {},
           _memos: {},
         },
       });

@@ -50,6 +50,10 @@
 .image-dialog-field {
   width: 100%;
 }
+/* Grösse/Ausrichtung: der Umschalter so breit wie seine Segmente. */
+.image-dialog-fields .seg-toggle {
+  align-self: flex-start;
+}
 /* Der Hinweis unter einem Feld gehört zu diesem Feld — der Abstand zum
    NÄCHSTEN Label ist deshalb grösser als der zum Feld darüber. */
 .image-dialog-fields .card-hint {

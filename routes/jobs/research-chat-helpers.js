@@ -20,7 +20,7 @@ const {
 } = require('../../db/research-jobs');
 const { syncUrlIndex } = require('./research-url-index');
 const { htmlToTextForPrompt, bookTextOpts } = require('./shared');
-const { normalizeChatIdeeProposals } = require('../../lib/chat-idee-proposals');
+const { normalizeChatIdeeProposals, ideeProposalKey } = require('../../lib/chat-idee-proposals');
 const { CHANGE_TYPES } = require('../../db/research-changes');
 const { buildHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { summaryMap } = require('../../db/page-summaries');
@@ -305,6 +305,23 @@ function researchIdeeProposals(raw, rc, bookId) {
 }
 
 /**
+ * Ideen einer Antwort aus beiden Wegen: `propose_idee` (gesammelt während des Laufs)
+ * und `final_answer.ideen` am Schreibkontext. Dieselbe Idee am selben Ort steht
+ * einmal (ideeProposalKey, wie innerhalb eines Wegs).
+ */
+function mergeIdeenProposals(fromTool, fromAnswer) {
+  const out = [];
+  const seen = new Set();
+  for (const p of [...(Array.isArray(fromTool) ? fromTool : []), ...(Array.isArray(fromAnswer) ? fromAnswer : [])]) {
+    const key = ideeProposalKey(p?.fields);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out;
+}
+
+/**
  * Jede Vorschlags-URL bekommt `verified: true|false` — ob sie in DIESEM Lauf
  * tatsächlich abgerufen bzw. geliefert wurde: Web-Treffer (Server-Tool wie
  * SearXNG), gelesene Seiten samt Redirect-Ziel, Literatur-Treffer, Links aus der
@@ -329,7 +346,7 @@ function markProposalUrls(proposals, { ctx = null, webResults = [], pages = [], 
 }
 
 module.exports = {
-  markProposalUrls, researchIdeeProposals,
+  markProposalUrls, researchIdeeProposals, mergeIdeenProposals,
   toolsForRound, validateAnswerSources, sessionProposalMemory, sessionPriorSources, proposalsOnlyFallback,
   researchMessageContext, readMessageContext, loadResearchContext,
 };

@@ -164,3 +164,17 @@ test('.swbook: Löschmarken reisen mit und wirken im Zielbuch', () => {
     WHERE r.book_id = ? AND ft.name = 'Adrian'`).get(TARGET).n;
   assert.equal(back, 0);
 });
+
+test('DELETE einer manuellen Kante: die nächste Analyse legt dieselbe Aussage nicht als KI-Kante wieder an', async () => {
+  // Eine umgehängte oder vom Autor gesetzte Kante ist 'manual'. Löscht der Autor sie,
+  // sagt er «diese Beziehung gibt es nicht» — dieselbe Aussage darf der Lauf danach
+  // nicht als KI-Kante zurückbringen.
+  const ids = Object.fromEntries(db.prepare('SELECT name, id FROM figures WHERE book_id = ?').all(BOOK).map(f => [f.name, f.id]));
+  db.prepare("UPDATE figure_relations SET typ = 'elternteil', origin = 'manual' WHERE book_id = ? AND from_fig_id = ? AND to_fig_id = ?")
+    .run(BOOK, ids.Stefan, ids.Peter);
+  const id = relId('Stefan', 'Peter');
+  assert.equal(rels().find(r => r.id === id)?.origin, 'manual');
+  assert.equal((await call('DELETE', `/figures/${BOOK}/relations/${id}`)).status, 200);
+  analyse();
+  assert.ok(!has('Stefan', 'Peter'), 'gelöschte manuelle Kante bleibt weg');
+});

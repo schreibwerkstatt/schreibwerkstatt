@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 397, 207 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 404, 208 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -183,6 +183,8 @@ erDiagram
   pages ||--o{ page_editorial_status_events : has
   pages ||--|| page_headline        : has
   pages ||--o{ page_headline_variants : has
+  pages ||--o| page_blog_meta       : "blog data"
+  page_images ||--o{ page_blog_meta : "featured image"
   pages ||--|| page_stats            : has
   pages ||--o{ chat_sessions         : has
   pages ||--o{ page_figure_mentions  : has
@@ -415,6 +417,8 @@ erDiagram
     TEXT    sentence_lens    "JSON, Satzlaengen in Leserichtung"
     TEXT    opener_counts    "JSON, erstes Wort je Satz + Nachbar-Wiederholungen"
     INTEGER metrics_version
+    TEXT    metrics_at       "Zeitpunkt der letzten Stil-Berechnung"
+    TEXT    metrics_src      "pages.updated_at des gemessenen Texts (veraltet, wenn abweichend)"
     TEXT    content_sig
     TEXT    updated_at
     TEXT    cached_at
@@ -494,6 +498,19 @@ erDiagram
     TEXT    lead       "Vorspann"
     TEXT    teaser     "Anreisser — Quelle fuer WP-excerpt"
     TEXT    updated_by FK "app_users(email), ON DELETE SET NULL"
+    TEXT    updated_at
+  }
+  page_blog_meta {
+    INTEGER page_id            PK,FK "ON DELETE CASCADE"
+    INTEGER book_id            FK "ON DELETE CASCADE"
+    TEXT    seo_title          "Seitentitel (HubSpot htmlTitle), leer = Titel"
+    TEXT    meta_description   "Meta-Description, leer = Teaser"
+    TEXT    slug               "Adresse des Beitrags"
+    TEXT    tags               "JSON-Array der Tag-Namen"
+    INTEGER featured_image_id  FK "page_images(id), ON DELETE SET NULL — Beitragsbild"
+    TEXT    featured_image_alt
+    INTEGER featured_image_off "1 = Beitrag bewusst ohne Beitragsbild"
+    TEXT    updated_by         FK "app_users(email), ON DELETE SET NULL"
     TEXT    updated_at
   }
   page_headline_variants {
@@ -1136,6 +1153,7 @@ erDiagram
     REAL    lng          "Geo-Länge (nur bei orte_real, nullbar)"
     TEXT    geo_query    "Geocode-Resolve-Cache: KI-aufgelöster Toponym (''=fiktiv, NULL=nie aufgelöst)"
     TEXT    geo_land     "Geocode-Resolve-Cache: ISO-2-Land für den Geocoder-Bias"
+    TEXT    geo_fallback "Gemeinde, auf die der Geocoder ausweichen musste (lat/lng nur Gemeinde); NULL = genau/von Hand"
     INTEGER sort_order
     TEXT    user_email
     INTEGER stale        "1 = im letzten Komplettanalyse-Lauf nicht mehr erkannt (statt Löschen → FK-Refs überleben)"
@@ -1174,6 +1192,7 @@ erDiagram
     TEXT    song_uid
     TEXT    titel
     TEXT    interpret
+    TEXT    art          "song|album|interpret (NULL = vor Mig 400, gilt als song)"
     TEXT    genre
     TEXT    kontext_typ  "hört|spielt|erwähnt|leitmotiv|diegetisch"
     TEXT    beschreibung
@@ -2690,6 +2709,9 @@ erDiagram
     TEXT    last_push_at
     TEXT    created_at
     TEXT    updated_at
+    TEXT    default_cta            "HubL-CTA, die jeder neu angelegte Post am Ende bekommt"
+    TEXT    last_pull_at           "letzter Delta-Pull"
+    TEXT    last_stats_at          "letzter Abruf der Aufrufzahlen"
   }
   hubspot_page_links {
     INTEGER page_id            PK "FK pages(page_id) ON DELETE CASCADE"
@@ -2703,6 +2725,10 @@ erDiagram
     TEXT    last_pulled_at     "Sync-Punkt nach Konflikt-Aufloesung 'HubSpot uebernehmen'"
     TEXT    conflict_state     "NULL|detected|resolved-app|resolved-remote (CHECK)"
     TEXT    locked_blocks      "Push-Sperre: nicht uebernehmbare Entwurfs-Elemente / fehlende Bilder, NULL=pushbar"
+    TEXT    content_hash       "Fingerabdruck des gesehenen Entwurfs (Text + Blog-Daten)"
+    TEXT    preview_key        "Vorschau-Schluessel (Entwurfs-Link ohne Login)"
+    INTEGER views              "Aufrufe laut HubSpot-Analytics"
+    TEXT    views_at           "Stand der Aufrufzahl"
   }
   sync_media_cache {
     INTEGER id         PK
@@ -2862,7 +2888,7 @@ erDiagram
     INTEGER segments
     INTEGER tokens
     INTEGER types
-    INTEGER lemma_types         "nullable — Phase 1 ohne Lemmatisierung"
+    INTEGER lemma_types         "nullable — Grundformen (nur de), NULL ohne Formenlexikon"
     INTEGER hapax
     INTEGER hapax_listed        "nullable — Einmalwoerter NACH den Listenfiltern (Deckel offenlegen)"
     INTEGER dislegomena
@@ -2871,6 +2897,8 @@ erDiagram
     INTEGER mattr_window        "< 1000 ⇒ Wert ist einfache TTR, nicht laengenrobust"
     INTEGER mattr_windows
     REAL    mtld                "nullable — erst ab 100 Token"
+    REAL    lemma_mattr         "nullable — MATTR ueber die Grundformen (nur de)"
+    REAL    lemma_mtld          "nullable — MTLD ueber die Grundformen (nur de)"
     REAL    yule_k
     REAL    heaps_beta          "nullable — erst ab 200 Token"
     REAL    heaps_k
@@ -2889,6 +2917,8 @@ erDiagram
     INTEGER first_page_id  FK "SET NULL — Sprungziel"
     INTEGER novel              "nullable 0|1 — Einmalwort, in anderen Buechern nie"
     INTEGER sort_rank          "nullable — Rang der Einmalwort-Auswahl"
+    TEXT    forms_json         "nullable — haeufigste Wortformen der Grundform [[form,count]]"
+    TEXT    first_form         "nullable — Wortform der ersten Fundstelle (Sprungziel-Snippet)"
   }
   lexicon_ngrams {
     INTEGER id             PK

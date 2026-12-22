@@ -27,7 +27,7 @@ export const FILTER_SCOPES = [
   { scope: 'ereignisseFilters',   key: 'ereignisseFilters',   flag: 'showEreignisseCard',   defaults: { figurId: '', kapitelId: '', seiteId: '', subtyp: '', suche: '' } },
   { scope: 'szenenFilters',       key: 'szenenFilters',       flag: 'showSzenenCard',       defaults: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '' } },
   { scope: 'orteFilters',         key: 'orteFilters',         flag: 'showOrteCard',         defaults: { figurId: '', kapitelId: '', szeneId: '', suche: '' } },
-  { scope: 'songsFilters',        key: 'songsFilters',        flag: 'showSongsCard',        defaults: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', suche: '' } },
+  { scope: 'songsFilters',        key: 'songsFilters',        flag: 'showSongsCard',        defaults: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', art: '', suche: '' } },
   { scope: 'kontinuitaetFilters', key: 'kontinuitaetFilters', defaults: KONTINUITAET_FILTER_DEFAULTS },
   // Ansicht-Menü der Kontinuität (welche Triage-Stände die Liste führt) — eigener
   // Scope, damit «Filter zurücksetzen» die Ansicht nicht anfasst.

@@ -19,7 +19,7 @@ const {
 } = require('../../lib/blog-pull');
 const { buildRelinkIndex, relinkToastWarnings } = require('../../lib/sync/relink');
 const { seedImportBaseline } = require('../../lib/import-baseline');
-const { headlineUpdatedAt } = require('../../db/headline');
+const { metaUpdatedAt } = require('../../lib/sync/local-stamp');
 const { wpLossyBlocks } = require('../../lib/wp-html');
 const wordpress = require('../../lib/sync/providers/wordpress');
 const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted, failSyncJob } = require('./sync/push');
@@ -273,7 +273,7 @@ async function _runBlogPullJob(jobId, bookId, userEmail) {
           wpModifiedAt: wpModified,
           linkModifiedAt: link.wp_modified_at,
           pageUpdatedAt: pageRow.updated_at,
-          headlineUpdatedAt: headlineUpdatedAt(link.page_id),
+          headlineUpdatedAt: metaUpdatedAt(link.page_id),
           lastPulledAt: link.last_pulled_at,
           lastPushedAt: link.last_pushed_at,
           // Gleicher Inhalt trotz neuerem Stempel (nur veroeffentlicht/Status

@@ -23,15 +23,15 @@ const express = require('express');
 const {
   db, CSL_TYPES,
   listSources, listPoolSources, getSource, createSource, updateSource, deleteSource,
-  findSourceByUrl, findImportDuplicate, findSimilarSource,
-  linkSource, unlinkSource, isSourceLinked, listSourceBooks, getBookQuoteStats,
+  findSourceByUrl, findSimilarSource,
+  unlinkSource, isSourceLinked, listSourceBooks, getBookQuoteStats,
   listPoolTags,
   listBookCitations, listSourceCitations,
 } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
-const { BIB_FORMATS, parseBib } = require('../lib/bib-parse');
 const { validateSourceBody, hasSourceIdentity } = require('../lib/source-validate');
+const { createBookLinker } = require('../lib/source-link');
 const { normalizeUrl } = require('../lib/url-normalize');
 const { lookupDoi, lookupIsbn, normalizeDoi, normalizeIsbn } = require('../lib/source-lookup');
 const { localIsoDate } = require('../lib/local-date');
@@ -39,6 +39,7 @@ const { canRead, isOwner } = require('./sources-acl');
 const { recordUsageEvent } = require('../lib/usage-events');
 const sourcesDocRouter = require('./sources-doc');
 const sourcesEvidenceRouter = require('./sources-evidence');
+const sourcesImportRouter = require('./sources-import');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -50,13 +51,9 @@ router.use('/', sourcesDocRouter);
 // Belegvorschlag (`/evidence`): ebenfalls frueh, sonst faengt der `/:id`-Handler
 // den Pfad als Id ab. Eigener Router aus demselben Grund wie der Dokument-Teil.
 router.use('/', sourcesEvidenceRouter);
-// Import-Text ist eine hochgeladene Datei im JSON-Feld — eine Zotero-Bibliothek
-// sprengt das CRUD-Limit muehelos. Eigener Parser mit eigenem Limit statt das
-// CRUD-Limit fuer alle Routen anzuheben.
-const importBody = express.json({ limit: '4mb' });
-
-const IMPORT_MAX_CHARS = 2_000_000;
-const IMPORT_MAX_ENTRIES = 500;
+// BibTeX/RIS-Import (`/import`): eigener Router mit eigenem Body-Limit, frueh
+// aus demselben Grund.
+router.use('/', sourcesImportRouter);
 
 // Die zwei Zugriffsachsen liegen in routes/sources-acl.js — der Dokument-Router
 // (routes/sources-doc.js) braucht dieselbe Entscheidung, und eine kopierte
@@ -142,101 +139,15 @@ router.get('/stats', (req, res) => {
 // selben Namen. Ein Buch, ein Roundtrip — die Scope-Umschaltung des Slots
 // (Seite/Kapitel/Buch) filtert danach clientseitig ohne Nachladen.
 //
+// Mit den Abschnitten ausgeschlossener Kapitel: der Slot ist Arbeitsansicht, kein
+// Export — wer im ausgeschlossenen Kapitel schreibt, sieht dort seine Belege.
+//
 // Steht VOR /:id, sonst faengt der Id-Handler 'citations' ab.
 router.get('/citations', (req, res) => {
   const bookId = toIntId(req.query.book_id);
   if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
   if (!guardBook(req, res, bookId, 'viewer')) return;
-  res.json(listBookCitations(bookId));
-});
-
-// ── Import aus BibTeX/RIS ────────────────────────────────────────────────────
-// POST /sources/import  Body: { book_id, format: 'bibtex'|'ris', text }
-// Legt je Eintrag eine Quelle im Pool des Users an und ordnet sie dem Buch zu.
-// Parser: lib/bib-parse.js (pure, kein Netz, kein KI-Call).
-//
-// Antwort: { total, imported, skipped, linked, errors: [{ index, error_code }] }
-//   total     geparste Eintraege (Grundlage der `index`-Werte in `errors`)
-//   imported  neu angelegte Quellen
-//   skipped   Eintraege, die es in der Bibliothek schon gibt (Zitierschluessel
-//             belegt) — davon `linked` neu diesem Buch zugeordnet
-//   errors    Eintraege, die nicht importierbar waren
-//
-// EIN kaputter Eintrag bricht den Import NICHT ab: ein Fremd-Export ist entweder
-// ganz oder gar nicht brauchbar, und ein Abbruch bei Eintrag 37 von 200 hinterlaesst
-// einen halb gefuellten Pool, dessen Rest der User nicht nachladen kann, ohne die
-// ersten 36 als Duplikate zu riskieren.
-//
-// Der Zitierschluessel ist in der BIBLIOTHEK eindeutig (UNIQUE(owner_email,
-// citekey)), nicht pro Buch. Ein Treffer wird darum nicht dupliziert, sondern —
-// falls noch nicht vorhanden — dem Zielbuch zugeordnet: dieselbe .bib zweimal in
-// zwei Arbeiten importiert soll in der zweiten Arbeit die Quellen sichtbar machen,
-// nicht 200 Zeilen „uebersprungen" melden.
-//
-// Eintraege OHNE Zitierschluessel (RIS-Exporte haben oft keinen) werden ueber
-// Gattung + Titel + Jahr erkannt. Sonst wuerde derselbe Import zweimal
-// ausgefuehrt die Bibliothek verdoppeln, und der einzige Weg zurueck waere
-// Loeschen von Hand. Zwei Werke gleicher Gattung mit identischem Titel UND
-// identischem Jahr in einer Bibliothek sind praktisch immer dasselbe Werk.
-//
-// Steht VOR /:id, sonst faengt der Id-Handler 'import' ab.
-router.post('/import', importBody, (req, res) => {
-  const body = req.body || {};
-  const bookId = toIntId(body.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'editor')) return;   // antwortet selbst mit 401/403
-  const email = sessionEmail(req);
-
-  const format = String(body.format || '').toLowerCase();
-  if (!BIB_FORMATS.includes(format)) {
-    return res.status(400).json({ error_code: 'IMPORT_FORMAT_INVALID', params: { allowed: BIB_FORMATS.join(', ') } });
-  }
-  const text = typeof body.text === 'string' ? body.text : '';
-  if (!text.trim()) return res.status(400).json({ error_code: 'IMPORT_TEXT_REQUIRED' });
-  if (text.length > IMPORT_MAX_CHARS) return res.status(400).json({ error_code: 'IMPORT_TOO_LARGE' });
-
-  const parsed = parseBib(format, text);
-  if (!parsed.length) return res.status(400).json({ error_code: 'IMPORT_EMPTY' });
-
-  const errors = [];
-  const entries = parsed.slice(0, IMPORT_MAX_ENTRIES);
-  if (parsed.length > entries.length) {
-    // Kein stiller Cap: der Rest wird als Fehler-Zeile gemeldet, damit die Karte
-    // „Eintrag 500 und folgende nicht importiert" anzeigen kann.
-    errors.push({ index: entries.length, error_code: 'IMPORT_TOO_MANY', params: { max: IMPORT_MAX_ENTRIES } });
-  }
-
-  let imported = 0, skipped = 0, linked = 0;
-
-  // `label` macht eine Fehlerzeile in der Datei auffindbar: der laufende Index
-  // zaehlt nur die lesbaren Eintraege (@comment/@string zaehlen nicht mit).
-  const labelOf = (e) => e?.citekey || e?.title || null;
-  entries.forEach((entry, index) => {
-    try {
-      if (!hasSourceIdentity(entry)) { errors.push({ index, label: labelOf(entry), error_code: 'SOURCE_IDENTITY_REQ' }); return; }
-      const existing = findImportDuplicate(email, entry);
-      if (existing) {
-        skipped++;
-        if (linkSource(bookId, existing.id, email)) linked++;
-        return;
-      }
-      const created = createSource(email, entry);
-      linkSource(bookId, created.id, email);
-      imported++;
-    } catch (e) {
-      // Wettlauf gegen einen parallelen Import derselben Datei: der UNIQUE-Index
-      // ist die Wahrheit, die Vorab-Abfrage nur die Abkuerzung.
-      if (/UNIQUE/i.test(e.message || '')) { skipped++; return; }
-      logger.warn(`[quellen] import eintrag ${index} fehlgeschlagen: ${e.message}`);
-      errors.push({ index, label: labelOf(entry), error_code: 'IMPORT_ENTRY_FAILED' });
-    }
-  });
-
-  logger.info(
-    `[quellen] import format=${format} book=${bookId} eintraege=${parsed.length} `
-    + `neu=${imported} vorhanden=${skipped} (davon zugeordnet=${linked}) fehler=${errors.length}`
-  );
-  res.json({ total: parsed.length, imported, skipped, linked, errors });
+  res.json(listBookCitations(bookId, { includeExcluded: true }));
 });
 
 // ── DOI-/ISBN-Lookup ─────────────────────────────────────────────────────────
@@ -318,7 +229,7 @@ router.get('/by-url', (req, res) => {
 // bereits vorhandenen Treffer mit gleicher URL/gleichem Titel.
 //
 // Steht VOR /:id, sonst faengt der Id-Handler 'from-research' ab.
-router.post('/from-research', jsonBody, (req, res) => {
+router.post('/from-research', jsonBody, async (req, res) => {
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
 
@@ -370,8 +281,13 @@ router.post('/from-research', jsonBody, (req, res) => {
     logger.info(`[quellen] from-research doppelt? item=${itemId} aehnlich zu quelle id=${dupe.id}`);
   }
 
-  const created = createSource(email, draft);
-  linkSource(item.book_id, created.id, email);
+  const linker = createBookLinker(item.book_id, email);
+  const created = db.transaction(() => {
+    const c = createSource(email, draft);
+    linker.link(c.id);
+    return c;
+  })();
+  await linker.flush();
   logger.info(`[quellen] from-research item=${itemId} url=${urlId ?? 'erste'} book=${item.book_id} quelle=${created.id}`);
   res.json(getSource(created.id, item.book_id));
 });
@@ -392,6 +308,12 @@ router.get('/', (req, res) => {
 // `canRead` prueft die QUELLE, nicht das Buch: die buch-skopierten Kennzahlen
 // (cite_count/cite_pages/quote_chars) verraten etwas ueber das genannte Buch und
 // brauchen darum zusaetzlich Leserecht dort — gleiche Schranke wie /:id/citations.
+//
+// OHNE `book_id` sind die Kennzahlen buch-UEBERGREIFEND (Pool-Sicht, dazu
+// `book_count`) und darum nur fuer den Besitzer — ein Co-Autor laese sonst ab,
+// in wie vielen weiteren Arbeiten und wie oft die Quelle belegt ist (gleiche
+// Begruendung wie bei /:id/books). Er bekommt die Quelle ohne diese Felder.
+const POOL_AGGREGATE_FIELDS = ['book_count', 'cite_count', 'cite_pages', 'quote_chars', 'paraphrase_count'];
 router.get('/:id', (req, res) => {
   const id = toIntId(req.params.id);
   if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
@@ -400,6 +322,9 @@ router.get('/:id', (req, res) => {
   if (!src) return res.status(404).json({ error_code: 'NOT_FOUND' });
   if (!canRead(req, src)) return res.status(403).json({ error_code: 'NO_BOOK_ACCESS' });
   if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
+  if (!bookId && !isOwner(req, src)) {
+    for (const f of POOL_AGGREGATE_FIELDS) delete src[f];
+  }
   res.json(src);
 });
 
@@ -447,7 +372,7 @@ router.get('/:id/books', (req, res) => {
 // POST /sources  Body: { book_id?, csl_type?, title?, authors?, … }
 // Legt im Pool des Users an. `book_id` ordnet gleich zu — der Normalfall aus der
 // Quellen-Karte heraus. Ohne `book_id` entsteht ein reiner Bibliothekseintrag.
-router.post('/', jsonBody, (req, res) => {
+router.post('/', jsonBody, async (req, res) => {
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
 
@@ -464,18 +389,24 @@ router.post('/', jsonBody, (req, res) => {
   if (bad) return res.status(400).json(bad);
   if (!hasSourceIdentity(body)) return res.status(400).json({ error_code: 'SOURCE_IDENTITY_REQ' });
 
+  let created;
+  const linker = bookId ? createBookLinker(bookId, email) : null;
   try {
-    const created = createSource(email, body);
-    if (bookId) linkSource(bookId, created.id, email);
-    logger.info(`[quellen] create id=${created.id} book=${bookId || '-'} typ=${created.csl_type}`);
-    recordUsageEvent({ userEmail: email, event: 'content.created', bookId: bookId || null, meta: { kind: 'source' } });
-    res.json(bookId ? getSource(created.id, bookId) : created);
+    created = db.transaction(() => {
+      const c = createSource(email, body);
+      linker?.link(c.id);
+      return c;
+    })();
   } catch (e) {
     // UNIQUE(owner_email, citekey) — der Zitierschluessel muss in der Bibliothek
     // eindeutig sein, sonst zeigen zwei Eintraege denselben Kurzbeleg.
     if (/UNIQUE/i.test(e.message || '')) return res.status(409).json({ error_code: 'CITEKEY_TAKEN' });
     throw e;
   }
+  await linker?.flush();
+  logger.info(`[quellen] create id=${created.id} book=${bookId || '-'} typ=${created.csl_type}`);
+  recordUsageEvent({ userEmail: email, event: 'content.created', bookId: bookId || null, meta: { kind: 'source' } });
+  res.json(bookId ? getSource(created.id, bookId) : created);
 });
 
 // ── Aktualisieren ────────────────────────────────────────────────────────────
@@ -507,7 +438,11 @@ router.put('/:id', jsonBody, (req, res) => {
 // POST /sources/:id/link  Body: { book_id }
 // Zwei Rechte gleichzeitig: Editor des Buchs (man aendert das Buch) UND
 // Besitzer der Quelle (man verteilt nicht fremde Bibliothekseintraege).
-router.post('/:id/link', jsonBody, (req, res) => {
+//
+// Eine NEUE Zuordnung zieht den Fund-Index der Abschnitte nach, die schon Marker
+// dieser Quelle tragen (lib/source-link.js) — `source` kommt danach mit den
+// richtigen Kennzahlen zurueck.
+router.post('/:id/link', jsonBody, async (req, res) => {
   const id = toIntId(req.params.id);
   const bookId = toIntId(req.body?.book_id);
   if (!id || !bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
@@ -516,8 +451,10 @@ router.post('/:id/link', jsonBody, (req, res) => {
   if (!guardBook(req, res, bookId, 'editor')) return;
   if (!isOwner(req, src)) return res.status(403).json({ error_code: 'NOT_SOURCE_OWNER' });
 
-  const added = linkSource(bookId, id, sessionEmail(req));
-  if (added) logger.info(`[quellen] link id=${id} book=${bookId}`);
+  const linker = createBookLinker(bookId, sessionEmail(req));
+  const added = linker.link(id);
+  const reindexed = await linker.flush();
+  if (added) logger.info(`[quellen] link id=${id} book=${bookId} reindex_abschnitte=${reindexed}`);
   res.json({ ok: true, added, source: getSource(id, bookId) });
 });
 

@@ -65,3 +65,28 @@ test('patchOrtCoords: Löschen nullt Koordinaten und KI-Herkunft', () => {
   patchOrtCoords(bookId, [{ id: 'ort_1', lat: null, lng: null }], USER);
   assert.deepEqual({ ...row(bookId) }, { lat: null, lng: null, geo_query: null, geo_land: null });
 });
+
+const rowFull = (bookId) => db.prepare(
+  "SELECT lat, lng, geo_query, geo_land, geo_fallback FROM locations WHERE book_id = ? AND loc_id = 'ort_1'"
+).get(bookId);
+
+test('patchOrtCoords: Verschieben nullt auch die Ausweich-Gemeinde', () => {
+  const bookId = seed();
+  db.prepare("UPDATE locations SET geo_fallback = 'Olten' WHERE book_id = ?").run(bookId);
+  patchOrtCoords(bookId, [{ id: 'ort_1', lat: 47.4, lng: 8.0 }], USER);
+  assert.equal(rowFull(bookId).geo_fallback, null);
+});
+
+test('patchOrtCoords: Rückgängig mit `geo` stellt die KI-Herkunft wieder her', () => {
+  const bookId = seed();
+  patchOrtCoords(bookId, [{ id: 'ort_1', lat: null, lng: null }], USER);
+  patchOrtCoords(bookId, [{ id: 'ort_1', lat: 47.35, lng: 7.9, geo: { query: 'Säliwald, Olten', land: 'CH', fallback: 'Olten' } }], USER);
+  assert.deepEqual({ ...rowFull(bookId) },
+    { lat: 47.35, lng: 7.9, geo_query: 'Säliwald, Olten', geo_land: 'ch', geo_fallback: 'Olten' });
+});
+
+test('patchOrtCoords: `geo` ohne Koordinaten behält den Cache, aber keine Ausweich-Gemeinde', () => {
+  const bookId = seed();
+  patchOrtCoords(bookId, [{ id: 'ort_1', lat: null, lng: null, geo: { query: '', land: 'xx1', fallback: 'Olten' } }], USER);
+  assert.deepEqual({ ...rowFull(bookId) }, { lat: null, lng: null, geo_query: '', geo_land: null, geo_fallback: null });
+});

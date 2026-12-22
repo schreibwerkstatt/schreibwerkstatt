@@ -238,3 +238,42 @@ test('resolveCitesInGroups laesst unveraenderte Seiten als Original stehen', asy
   assert.equal(withCite.pd.html.includes('[2]'), false);   // Eingabe unberuehrt
   assert.deepEqual(pageIdsFromGroups(groups), [P1, P2]);
 });
+
+// ── Fassungs-Export: buchfremde Fundstellen zaehlen nicht ────────────────────
+
+test('citations mit nicht (mehr) zugeordneter Quelle reissen keine Nummernluecke', async () => {
+  // Fassungs-Export: der eingefrorene Text traegt noch einen Chip auf eine
+  // Quelle, die dem Buch nicht mehr zugeordnet ist (987654). Ohne Filter
+  // bekaeme sie Nummer 2 und Zweig stuende als [3] im Verzeichnis.
+  const citations = [
+    { source_id: KAFKA.id, page_id: P1 },
+    { source_id: 987654, page_id: P1 },
+    { source_id: ZWEIG.id, page_id: P2 },
+  ];
+  const bib = await buildBibliography({ bookId: BOOK, citations });
+  assert.equal(bib.numbers.get(KAFKA.id), 1);
+  assert.equal(bib.numbers.get(ZWEIG.id), 2);
+  assert.equal(bib.numbers.has(987654), false);
+  assert.deepEqual(bib.entries.map(e => e.num), [1, 2]);
+});
+
+// ── Belegtes Blockzitat ohne Chip im Kurzbeleg-Modus ─────────────────────────
+
+test('resolveCitesInGroups haengt dem belegten Blockzitat ohne Chip den Kurzbeleg an', async () => {
+  const bib = await buildBibliography({ bookId: BOOK });
+  const quote = { p: { id: P1, name: 'A' }, pd: { html: `<blockquote data-src="${ZWEIG.id}"><p>Woertlich</p></blockquote>` } };
+  const withChip = { p: { id: P2, name: 'B' }, pd: { html: `<blockquote data-src="${KAFKA.id}"><p>Zitat ${CHIP(KAFKA.id, '3', 'alt')}</p></blockquote>` } };
+  const out = await resolveCitesInGroups([{ chapter: { id: 1, name: 'Eins' }, pages: [quote, withChip] }], bib);
+  // Im letzten Absatz des Zitats, als Chip (Zeiger bleibt die Quelle).
+  assert.match(out[0].pages[0].pd.html, new RegExp(`Woertlich <span class="cite" data-src="${ZWEIG.id}">\\[2\\]</span></p></blockquote>`));
+  // Mit eigenem Chip kein zweiter Kurzbeleg.
+  assert.equal((out[0].pages[1].pd.html.match(/class="cite"/g) || []).length, 1);
+});
+
+test('resolveCitesInHtml (Blog-Push) haengt ohne Option nichts an', async () => {
+  // Der Push schreibt in einen bidirektional gesyncten Post; ein angehaengter
+  // Chip kaeme beim Pull als neuer Seitentext zurueck.
+  const bib = await buildBibliography({ bookId: BOOK });
+  const html = `<blockquote data-src="${ZWEIG.id}"><p>Woertlich</p></blockquote>`;
+  assert.equal(await resolveCitesInHtml(html, bib), html);
+});

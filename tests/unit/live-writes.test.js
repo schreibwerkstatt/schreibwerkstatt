@@ -78,3 +78,18 @@ test('ohne gültige Tab-ID: Herkunft leer (alle Tabs bekommen die Meldung)', () 
   const seen = run(fakeReq('DELETE', '/plot/beats/3', { 'x-tab-id': 'nope' }), fakeRes(200), (res) => { setContext({ book: 7 }); res.end(); });
   assert.deepEqual(seen, [{ bookId: 7, kind: 'plot', origin: { tabId: null } }]);
 });
+
+test('Erfassen über die Browser-Erweiterung meldet Recherche und Quellen', () => {
+  // POST /capture legt Fundstück und/oder Quelle an — Beleg-Picker und
+  // Quellen-Karte offener Tabs sollen die neue Quelle ohne Neuladen sehen.
+  assert.deepEqual(kindForPath('/capture'), ['recherche', 'quellen']);
+  const seen = run(fakeReq('POST', '/capture'), fakeRes(200), (res) => { setContext({ book: 9 }); res.end(); });
+  assert.deepEqual(seen.map(s => s.kind), ['recherche', 'quellen']);
+});
+
+test('Quellen-Meldung verwirft den Quellen-Cache im Client', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '../../public/js/app/app-collab-stream.js'), 'utf8');
+  assert.match(src, /kinds\.includes\('quellen'\)\)\s*notifySourcesChanged\(/);
+});

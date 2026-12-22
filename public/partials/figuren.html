@@ -114,6 +114,9 @@
 
 
 
+  <!-- Formular geschlossen, weil die Komplettanalyse fig_ids neu vergab (book/figuren-pflege.js) -->
+  <p class="status-banner status-banner--warn" role="status" x-show="figurIdentityNotice" x-cloak x-text="figurIdentityNotice"></p>
+
   <!-- Figurenliste (Reiter «Liste») -->
   <div x-show="$store.catalog.figuren.length > 0 && figurenGraphModus === 'liste'" class="figur-list-section">
     <p class="card-form-saved" x-show="figurPflegeMessage" x-cloak x-text="figurPflegeMessage"></p>

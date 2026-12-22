@@ -62,6 +62,13 @@
                     :data-tip="$app.t('editor.btn.moreActions')" :aria-label="$app.t('editor.btn.moreActions')">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
             </button>
+            <!-- Gleichnamige freie Katalog-Figur: Hinweis öffnet den Verknüpfen-
+                 Picker mit Vorauswahl (import.js#startLinkHint) — kein Auto-Link. -->
+            <button type="button" class="werkstatt-list-link-hint text-link"
+                    x-show="linkHintFor(d)" x-cloak :disabled="busy"
+                    @click="startLinkHint($event, d)"
+                    :data-tip="$app.t('werkstatt.linkHint.tip', { name: linkHintFor(d)?.name || '' })"
+                    x-text="$app.t('werkstatt.linkHint.action')"></button>
           </div>
         </template>
       </div>

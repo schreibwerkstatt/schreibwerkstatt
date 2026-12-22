@@ -145,8 +145,9 @@ export const SONGS_SCHEMA = `{
   "songs": [
     {
       "id": "song_1",
-      "titel": "Exakter Titel des Songs/Stücks wie im Text genannt",
+      "titel": "Exakter Titel des Songs/Stücks/Albums wie im Text genannt",
       "interpret": "Interpret, Band, Komponist oder Soundtrack (leer wenn nicht belegt)",
+      "art": "song|album|interpret",
       "genre": "Hip-Hop|Rock|Pop|Klassik|Jazz|Electronic|Volksmusik|Soundtrack|Schlager|Punk|Metal|Country|Blues|Folk|R&B|Reggae|Chanson|Lied|Hymne|andere – leer wenn unklar",
       "kontext_typ": "hört|spielt|erwähnt|leitmotiv|diegetisch",
       "beschreibung": "1-2 Sätze: in welcher Szene/Situation der Song auftaucht, welche Funktion er hat",
@@ -161,7 +162,8 @@ export const SONGS_SCHEMA = `{
 export const SONGS_RULES = `Regeln:
 - Eindeutige IDs (song_1, song_2, …)
 - SEHR GROSSZÜGIG erfassen: jeden namentlich genannten Song, Track, Klassik-Stück, Hymne, Soundtrack, jede konkrete Band/Interpret-Erwähnung als eigenen Eintrag, auch bei einmaliger Erwähnung.
-- KEINE generischen Genre-Erwähnungen ohne konkreten Titel/Interpret («Klassische Musik im Hintergrund» reicht nicht). Pflicht: mindestens titel ODER interpret.
+- KEINE generischen Genre-Erwähnungen ohne konkreten Titel/Interpret («Klassische Musik im Hintergrund», «Kizomba (unnamed track)», «90er-Playlist» reichen nicht). titel ist Pflicht.
+- art: «song» = einzelnes Stück; «album» = Album, Compilation, Soundtrack-Album («Dark Side of the Moon», «Bravo-Hits»); «interpret» = Band/Interpret wird ohne konkretes Stück erwähnt («sie hörte Radiohead») – dann titel = Name des Interpreten und interpret = derselbe Name.
 - kontext_typ: «hört» = Figur konsumiert (Radio, Kopfhörer, Konzert); «spielt» = Figur produziert aktiv (Instrument, Gesang); «erwähnt» = Song wird im Dialog/Erzähltext genannt, ohne dass jemand ihn hört oder spielt; «leitmotiv» = Song zieht sich als wiederkehrendes Motiv durchs Buch; «diegetisch» = Musik im Hintergrund einer Szene (Bar, Auto, Party) ohne aktive Figur-Bindung.
 - figuren_namen: je Figur, die den Song hört, spielt, singt, komponiert oder erwähnt, ein Eintrag – name = Klarname exakt wie im Text (vollständiger Name oder Spitzname, KEINE ID); rolle = was GENAU diese Figur mit dem Song tut: «spielt» (Instrument), «singt», «komponiert» (hat ihn geschrieben), «hört», «erwähnt» (spricht nur darüber). Die rolle gilt pro Figur und kann vom kontext_typ des Songs abweichen. Leeres Array wenn keine Figur klar zuordenbar
 - kapitel: absteigend nach Häufigkeit; haeufigkeit = Anzahl Abschnitte mit aktivem Vorkommen

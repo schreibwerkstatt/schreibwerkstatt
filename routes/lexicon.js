@@ -10,12 +10,13 @@
 
 const express = require('express');
 const lexiconDb = require('../db/lexicon');
-const { getOwnerEmail } = require('../db/book-access');
+const { getOwnerEmail, hasMinRole } = require('../db/book-access');
 const {
   LEXICON_VERSION, MATTR_WINDOW, MTLD_MIN_TOKENS, HEAPS_MIN_TOKENS, HAPAX_LIMIT,
   DELTA_MIN_TOKENS, DELTA_MIN_CHAPTERS, IDIOLECT_MIN_TOKENS,
 } = require('../lib/lexicon');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
+const { lexiconOutdated } = require('../lib/lexicon-scan-inputs');
 
 const router = express.Router();
 // Login, Buch-ID, Rolle und Log-Kontext in einem — setzt `req.bookId`/`req.bookRole`.
@@ -73,24 +74,27 @@ function buildLexiconSummary(bookId, isOwner) {
   if (!stats) return { stats: null, peers: null, isOwner, stale: false, thresholds };
   return {
     stats,
-    peers: isOwner ? lexiconDb.loadPeerStats(bookId, LEXICON_VERSION, stats.language) : null,
+    peers: isOwner ? lexiconDb.loadPeerStats(bookId, LEXICON_VERSION, stats.language, MATTR_WINDOW) : null,
     isOwner,
     stale: _isStale(stats, bookId),
     thresholds,
   };
 }
 
-router.get('/:book_id', (req, res) => {
+router.get('/:book_id', async (req, res) => {
   const bookId = req.bookId;
   const isOwner = req.bookRole === 'owner';
   if (req.query.summary === '1') return res.json(buildLexiconSummary(bookId, isOwner));
+  // Darf der Betrachter den Scan anstossen (POST /jobs/lexicon-scan, minRole lektor)?
+  // Die Karte frischt nur dann von selbst auf, sonst zeigt sie „veraltet".
+  const canScan = hasMinRole(req.bookRole, 'lektor');
 
   const stats = lexiconDb.getBookLexicon(bookId);
   const thresholds = _thresholds();
   if (!stats) {
     return res.json({
       stats: null, terms: [], hapax: [], ngrams: [], chapters: [], idiolect: [],
-      peers: null, isOwner, stale: false, thresholds,
+      peers: null, isOwner, canScan, stale: false, outdated: false, thresholds,
     });
   }
 
@@ -105,9 +109,16 @@ router.get('/:book_id', (req, res) => {
     idiolect: lexiconDb.listFigureIdiolect(bookId, sessionEmail(req), getOwnerEmail(bookId)),
     // Vergleichs-Mediane der übrigen Bücher desselben Besitzers — eine nackte
     // Kennzahl ist für den Autor nicht interpretierbar. Nur für den Besitzer.
-    peers: isOwner ? lexiconDb.loadPeerStats(bookId, LEXICON_VERSION, stats.language) : null,
+    peers: isOwner ? lexiconDb.loadPeerStats(bookId, LEXICON_VERSION, stats.language, MATTR_WINDOW) : null,
     isOwner,
+    canScan,
     stale: _isStale(stats, bookId),
+    // Text, Namen oder Referenz haben sich seit dem Scan geändert. Die Karte frischt
+    // dann selbst auf (ein Scan dauert auf Prod im Mittel 1,4 s) — vorher klickte
+    // die Hauptnutzerin in jedem zweiten Aufruf sofort „Neu analysieren", weil
+    // nichts sagte, ob der angezeigte Stand zum Text passt. Nur im vollen Lesepfad,
+    // nicht in der Übersichts-Kachel: die lädt bei jedem Buchwechsel.
+    outdated: await lexiconOutdated(bookId, { userEmail: sessionEmail(req) }),
     thresholds,
   });
 });

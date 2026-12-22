@@ -27,6 +27,17 @@ import { EVT } from '../events.js';
 
 export function registerOrteCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
+  // Laufnummer je Katalog-Array (Referenz): macht «Katalog neu geladen» als
+  // primitiver Wert beobachtbar. WeakMap auf das rohe Array — kein reaktiver Schreibzugriff.
+  const catalogTicks = new WeakMap();
+  let catalogSeq = 0;
+  const catalogTick = (arr) => {
+    const raw = window.Alpine.raw(arr);
+    if (!raw || typeof raw !== 'object') return 0;
+    if (!catalogTicks.has(raw)) catalogTicks.set(raw, ++catalogSeq);
+    return catalogTicks.get(raw);
+  };
+
   window.Alpine.data('orteCard', () => ({
     orteError: '',
     staleDeleting: false,
@@ -62,6 +73,11 @@ export function registerOrteCard() {
     _geocodeCancel: null,     // bricht eine laufende KI-Verortung beim Teardown ab
     _markerById: {},          // ort-id → Leaflet-Marker (Cross-Highlight-Lookup)
     _unlocatedLatLng: {},     // ort-id → { lat, lng }: stabile Raster-Position unverorteter Pins
+    _expandedStacks: new Set(), // aufgefächerte Pin-Stapel (stackKey) — orte-map.js#_renderOrteMarkers
+    _stackOf: {},             // ort-id → stackKey, solange der Stapel zugeklappt ist
+    // Elternort-Vorschläge (book/orte-map-parents.js).
+    parentSuggestBusy: false,
+    _parentDismissRev: 0,     // zählt Verwerfen → Memo-Dep der Vorschlagsliste
     _gridRowsCache: null,     // Memo fuer orteGridRows() (Land-Label-Sort im Grid)
     // Memo für den orteFiltered-Getter: { sig, val }. Der Getter wird pro Render
     // mehrfach gelesen (Liste, Grid, Karte) und filtert + sortiert je voll —
@@ -100,15 +116,23 @@ export function registerOrteCard() {
         const id = Alpine.store('catalogUi').selectedOrtId;
         return id == null ? -1 : this.orteFiltered.findIndex(o => o.id === id);
       }, (idx) => this.listWindowReveal(idx));
+      // Neben der Orts-Menge zählt auch ein neu geladener Katalog (Live-Abgleich
+      // aus anderem Tab/Gerät, Pflege, Komplettanalyse): gleiche IDs, aber neue
+      // Positionen/Namen. Dann frisch zeichnen, ohne den Ausschnitt einzupassen.
+      // Signatur bleibt ein String: ein zurückgegebenes Array würde Alpine tief
+      // beobachten und bei jeder Koordinaten-Änderung in place feuern.
       this.$watch(
-        () => this.orteFiltered.map(o => o.id).join(','),
-        () => this.refreshOrteMarkersForFilter(),
+        () => `${catalogTick(this.$store.catalog.orte)}|${this.orteFiltered.map(o => o.id).join(',')}`,
+        (sig, prev) => {
+          const ids = (v) => String(v ?? '').slice(String(v ?? '').indexOf('|'));
+          this.refreshOrteMarkersForFilter(ids(sig) !== ids(prev));
+        },
       );
       this._lifecycle = setupCardLifecycle(this, {
         name: 'orte',
         showFlag: 'showOrteCard',
         timerKeys: ['_geocodeJobTimer', '_orteMapStatusTimer'],
-        resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geocodingId: null, geocodingAll: false, geoHistoryBusy: false, highlightOrtId: null, orteMapStatus: '', ...entityMergePickerResetState(), ...listWindowState() },
+        resetState: { plotBacklinks: {}, orteError: '', staleDeleting: false, orteRealEnabled: false, geocodingId: null, geocodingAll: false, geoHistoryBusy: false, parentSuggestBusy: false, highlightOrtId: null, orteMapStatus: '', ...entityMergePickerResetState(), ...listWindowState() },
         load: (root) => { this.loadPlotBacklinks('location'); return root.loadOrte(Alpine.store('nav').selectedBookId); },
         onShow: async (root) => {
           const tasks = [root.loadOrte(Alpine.store('nav').selectedBookId), this.loadOrteReal(), this.loadPlotBacklinks('location')];

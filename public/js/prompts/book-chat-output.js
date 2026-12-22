@@ -9,8 +9,9 @@ import { CHAT_IDEEN_MAX } from './chat-caps.js';
 
 // Ideen-Vorschläge als eigenes Werkzeug statt als Feld in final_answer: ein Aufruf
 // sammelt sofort (ctx.proposals), auch wenn das Modell danach in Prosa endet statt
-// über final_answer — als Feld gingen sie dann verloren.
-const PROPOSE_IDEE_TOOL = {
+// über final_answer — als Feld gingen sie dann verloren. Geteilt mit dem
+// Recherche-Chat (./recherche.js#buildResearchChatTools, Suchweg Anthropic).
+export const PROPOSE_IDEE_TOOL = {
   name: 'propose_idee',
   description: `EIN Punkt, den der Autor als Idee (Pendenz) festhalten kann; er übernimmt jeden einzeln. Für Widerspruch, Fehler, offenen Punkt, Notizwunsch oder einen im Gespräch gefundenen Plan-Schritt. Aufrufen, sobald du ihn nennst, nicht erst am Schluss. Nichts, was schon offen in der Ideenliste steht. Fragt der Autor, wo er ändern muss: je Stelle eine Idee. Höchstens ${CHAT_IDEEN_MAX} pro Antwort.`,
   input_schema: {

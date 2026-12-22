@@ -159,3 +159,38 @@ test('generateSessionTitle: spätere Runde titelt aus der ERSTEN Frage der Sessi
   assert.match(seenConvo, /Anna ist 34/);
   assert.doesNotMatch(seenConvo, /Bruder|Tom/);
 });
+
+test('generateSessionTitle: lokale Provider titeln ohne Thinking, der Job-Bag bleibt unberührt', async () => {
+  const { generateSessionTitle } = require('../../routes/jobs/chat-title');
+  const { runWithContext, getContext } = require('../../lib/log-context');
+  const config = require('../../lib/ai/config');
+  const appSettings = require('../../lib/app-settings');
+  db.prepare(`INSERT OR IGNORE INTO books (book_id, name, created_at, updated_at) VALUES (77, 'T', '2026-01-01', '2026-01-01')`).run();
+  appSettings.set('ai.ollama.think', true, { updatedBy: 'test' });
+  try {
+    for (const provider of ['openai-compat', 'ollama']) {
+      const sid = db.prepare(`INSERT INTO chat_sessions (book_id, user_email, kind, created_at, last_message_at)
+        VALUES (77, 'u@x', 'book', '2026-01-01', '2026-01-01')`).run().lastInsertRowid;
+      let seen = null;
+      mockCall = async () => {
+        seen = provider === 'ollama'
+          ? { think: config.ollamaThink() }
+          : { think: config.openaiCompatThink(), budget: config.openaiCompatReasoningBudget() };
+        return { text: '{"titel":"Lokal"}', truncated: false, tokensIn: 5, tokensOut: 3, provider, model: 'm' };
+      };
+      // Chat-Stufe «standard» mit Thinking, wie die Queue sie bindet.
+      await runWithContext({ aiJob: { provider, think: true, reasoningBudget: 4000 } }, async () => {
+        const session = { id: sid, title: null, user_email: 'u@x', kind: 'book', book_id: 77 };
+        const titel = await generateSessionTitle({ session, userMessage: 'Frage', assistantAnswer: 'Antwort', provider });
+        assert.equal(titel, 'Lokal');
+        assert.equal(seen.think, false, `${provider}: Titel-Call darf nicht denken`);
+        if (provider === 'openai-compat') assert.equal(seen.budget, 0);
+        // Der Chat-Job selbst behält seine Stufe.
+        assert.equal(getContext().aiJob.think, true);
+        assert.equal(getContext().aiJob.reasoningBudget, 4000);
+      });
+    }
+  } finally {
+    appSettings.set('ai.ollama.think', false, { updatedBy: 'test' });
+  }
+});

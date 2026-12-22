@@ -25,6 +25,10 @@ import { computePopoverPos, viewportBand } from '../../../popover-anchor.js';
 
 // Abstand Panel ↔ Bandrand für die Höhenrechnung und Untergrenze, unter der die
 // Liste unbrauchbar wird (dann darf das Panel den Anker überlappen und scrollt).
+// Gruppierte Sicht je Trefferliste (slashItems() liefert pro Query ein neues
+// Array) — ausserhalb des reaktiven Karten-States, siehe slash.js#slashCache.
+const slashGroupsCache = new WeakMap();
+
 const PANEL_EDGE = 12;
 const PANEL_MIN_H = 160;
 // Schätzung für den ersten Frame, solange das Panel noch `display:none` ist.
@@ -127,8 +131,7 @@ export const panelMethods = {
     this.slashShow = false;
     this.slashQuery = '';
     this._slashBlock = null;
-    this._slashLabels = null;
-    this._slashFilterCache = null;
+    this._slashConvert = false;
     if (this.linkShow || this._linkRange) this._closeLink({ restore: false });
     if (this.citeShow || this._citeRange) this._closeCite({ restore: false });
     if (this.xrefShow || this._xrefRange) this._closeXref({ restore: false });
@@ -172,11 +175,14 @@ export const panelMethods = {
   /** Einstieg der «Einfügen»-Gruppe der Seiten-Toolbar (Root-Scope →
    *  EVT.EDITOR_INSERT). Dieselben Wege wie das Slash-Menü, aber am Caret statt
    *  an einem leeren Trigger-Block. */
-  insertFromPageToolbar(kind) {
+  insertFromPageToolbar(kind, { files = null, target: given = null } = {}) {
     const app = window.__app;
     if (!app?.editMode || app.focusActive) return;
     const editEl = getEditEl();
     if (!editEl) return;
+    // Bilddateien aus Einfügen/Ablegen (edit/input.js#_insertImageFiles): Ziel
+    // schon dort bestimmt, kein Datei-Dialog.
+    if (kind === 'image' && files?.length) { this.uploadImagesAt(files, given || {}); return; }
     if (kind === 'cite') { this.openCiteInput(); return; }
     if (kind === 'xref') { this.openXrefInput(); return; }
     const range = this._editRangeForInsert(editEl);
@@ -240,7 +246,7 @@ export const panelMethods = {
   _dialogStateOf(kind) {
     if (kind === 'table') return JSON.stringify(this.tableModelState);
     if (kind === 'diagram') return this.diagramSource || '';
-    if (kind === 'image') return JSON.stringify([this.imageAlt, this.imageCredit]);
+    if (kind === 'image') return JSON.stringify([this.imageAlt, this.imageCredit, this.imageSize, this.imageAlign]);
     return '';
   },
 
@@ -269,7 +275,8 @@ export const panelMethods = {
    *  Optionen, keine losen Überschriften. `idx` ist der flache Index (slashIdx). */
   slashGroups() {
     const items = this.slashItems();
-    if (this._slashGroupsCache?.src === items) return this._slashGroupsCache.groups;
+    const hit = slashGroupsCache.get(items);
+    if (hit) return hit;
     const groups = [];
     items.forEach((it, idx) => {
       if (it.showGroup || !groups.length) {
@@ -277,7 +284,7 @@ export const panelMethods = {
       }
       groups[groups.length - 1].items.push({ ...it, idx });
     });
-    this._slashGroupsCache = { src: items, groups };
+    slashGroupsCache.set(items, groups);
     return groups;
   },
 

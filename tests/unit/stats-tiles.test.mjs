@@ -71,6 +71,34 @@ test('computeKapitelStil: Scope inkl. Sub-Kapitel gegen Buchschnitt', () => {
   assert.equal(scoped.rows.find(x => x.key === 'dialog_ratio').value, 35);
 });
 
+// Wie die Stil-Heatmap: gewichtet und Mindestmenge nach Prosa-Wörtern
+// (`prose_words`, ohne Nachrichtenverläufe/Tabellen). Ein Chat-Kapitel hat viele
+// Wörter, aber kaum Prosa — seine Raten hängen an wenigen Sätzen.
+test('aggregateStil: gewichtet nach Prosa-Wörtern, Fallback words', () => {
+  const agg = aggregateStil([
+    CH(1, 4000, { prose_words: 1000, avg_sentence_len: 10 }),
+    CH(2, 1000, { avg_sentence_len: 20 }),
+  ], null);
+  assert.equal(agg.words, 5000);
+  assert.equal(agg.proseWords, 2000);
+  assert.equal(agg.values.avg_sentence_len, 15);
+});
+
+test('computeKapitelStil: Chat-Kapitel unter der Prosa-Mindestmenge schlägt nicht an', () => {
+  const data = {
+    chapters: [
+      CH(1, 2000, { prose_words: 100, dialog_ratio: 90 }),
+      CH(2, 2000, { dialog_ratio: 10 }),
+      CH(3, 2000, { dialog_ratio: 10 }),
+    ],
+  };
+  const r = computeKapitelStil(data, new Set(['1']));
+  assert.equal(r.rows.find(x => x.key === 'dialog_ratio').dev, null);
+  assert.equal(r.words, 2000);
+  // Ganz ohne Prosa: nichts gemessen, Kachel aus.
+  assert.equal(computeKapitelStil({ chapters: [CH(1, 2000, { prose_words: 0 }), CH(2, 2000)] }, new Set(['1'])), null);
+});
+
 test('computeKapitelStil: ohne Antwort / ohne Text im Scope → null (Kachel aus)', () => {
   assert.equal(computeKapitelStil(null, new Set(['1'])), null);
   assert.equal(computeKapitelStil({ chapters: [CH(1, 0)] }, new Set(['1'])), null);

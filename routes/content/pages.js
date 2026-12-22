@@ -12,6 +12,7 @@ const bookAccess = require('../../db/book-access');
 const { toIntId } = require('../../lib/validate');
 const { resolveChapterBookId } = require('../../lib/content-ownership');
 const { guardBook, sessionEmail } = require('../../lib/acl');
+const { setContext } = require('../../lib/log-context');
 const { jsonBody, NAME_MAX, REVALIDATE_CACHE_CONTROL, _validDeviceId, _logToken, _logStamp, _saveSuffix, _deviceTokenLabel, _guardPage, _fail, _sendSanitizeFailed, _publicPayload } = require('./shared');
 const { htmlToPlainText } = require('../../lib/html-text');
 const { mergeAgainstServer } = require('../../lib/page-merge');
@@ -453,15 +454,27 @@ function register(router) {
   // im Page-HTML referenziert als <img src="/content/page-image/:id">.
 
   // Rohe Bild-Bytes (Browser sendet den File-Body mit Content-Type: image/*).
-  const rawImageBody = express.raw({ type: 'image/*', limit: '16mb' });
+  // `application/octet-stream` auch: eine Datei ohne vom System erkannten Typ
+  // (leeres `File.type`) kommt so an — das Format prueft preparePageImage ohnehin
+  // an den Magic Bytes, nicht am Header.
+  const rawImageBody = express.raw({ type: ['image/*', 'application/octet-stream'], limit: '16mb' });
+
+  // Fehler aus lib/page-image-prepare → error_code (der Client zeigt den Grund).
+  const _IMAGE_ERRORS = {
+    'image-too-large': ['IMAGE_TOO_LARGE', 413],
+    'image-unsupported-format': ['IMAGE_UNSUPPORTED', 415],
+  };
 
   // POST /content/pages/:page_id/images — Bild hochladen. minRole editor.
   // Body = rohe Bild-Bytes. sharp normalisiert (sRGB, EXIF-strip, max 2000px,
-  // JPEG/PNG). Liefert { id, url, width, height, mime }.
+  // JPEG/PNG). Liefert { id, url, width, height, mime, animated }; `animated`
+  // = die Quelle war animiert (GIF/WebP) und steht jetzt als Standbild da.
   router.post('/pages/:page_id/images', rawImageBody, async (req, res) => {
     const pageId = toIntId(req.params.page_id);
     if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
-    if (_guardPage(req, res, pageId, 'editor') == null) return;
+    const bookId = _guardPage(req, res, pageId, 'editor');
+    if (bookId == null) return;
+    setContext({ book: bookId });
     const raw = req.body;
     if (!Buffer.isBuffer(raw) || raw.length === 0) {
       return res.status(400).json({ error_code: 'EMPTY_IMAGE' });
@@ -484,14 +497,48 @@ function register(router) {
         width: prepared.width,
         height: prepared.height,
         mime: prepared.mime,
+        animated: !!prepared.animated,
       });
     } catch (e) {
       if (/^image-/.test(e.message || '')) {
         logger.warn(`POST /content/pages/:id/images: ${e.message}`);
-        return res.status(400).json({ error_code: 'INVALID_IMAGE' });
+        const [code, status] = _IMAGE_ERRORS[e.message] || ['INVALID_IMAGE', 400];
+        return res.status(status).json({ error_code: code });
       }
       _fail(res, e, 'POST /content/pages/:id/images');
     }
+  });
+
+  // POST /content/pages/:page_id/images/adopt — Bilder, die per Kopieren/
+  // Einfuegen aus einem ANDEREN Abschnitt hereinkamen, an diesen Abschnitt
+  // binden. Body { ids: [Bild-ID, …] }. Ein Bild gehoert dem Abschnitt, in dem
+  // es hochgeladen wurde (CASCADE): ohne eigene Kopie verschwaende es hier mit
+  // dem Loeschen des Quell-Abschnitts, und Export/Fassung/Migration eines
+  // anderen Buchs faenden es nicht (getBookPageImage prueft die Buch-ID).
+  // Kopiert wird nur, was der User lesen darf (viewer am Quellbuch). Liefert
+  // { map: { alteId: neueId } } — Bilder, die schon hierher gehoeren oder nicht
+  // lesbar sind, fehlen in der Map.
+  const ADOPT_MAX = 50;
+  router.post('/pages/:page_id/images/adopt', jsonBody, (req, res) => {
+    const pageId = toIntId(req.params.page_id);
+    if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
+    const bookId = _guardPage(req, res, pageId, 'editor');
+    if (bookId == null) return;
+    setContext({ book: bookId });
+    const ids = Array.isArray(req.body?.ids) ? [...new Set(req.body.ids.map(toIntId).filter(Boolean))] : null;
+    if (!ids) return res.status(400).json({ error_code: 'INVALID_IDS' });
+    try {
+      const { copyPageImage } = require('../../db/page-images');
+      const { resolveBookRole } = require('../../lib/acl');
+      const map = {};
+      for (const id of ids.slice(0, ADOPT_MAX)) {
+        const newId = copyPageImage(id, pageId, (srcBookId) => !!resolveBookRole(req, srcBookId));
+        if (newId) map[id] = newId;
+      }
+      const n = Object.keys(map).length;
+      if (n) logger.info(`Bilder in Seite ${pageId} uebernommen: ${n} (${Object.entries(map).map(([a, b]) => `${a}→${b}`).join(', ')}).`);
+      res.json({ map });
+    } catch (e) { _fail(res, e, 'POST /content/pages/:id/images/adopt'); }
   });
 
   // GET /content/page-image/:id — Bild streamen. ACL-Owner-Scope via JOIN
@@ -513,7 +560,9 @@ function register(router) {
     res.setHeader('Content-Type', safe || FALLBACK_MIME);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    // Unter einer ID aendern sich die Bytes nie (es gibt keine Update-Route):
+    // der Browser darf lange cachen, ohne nachzufragen.
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
     if (req.query.download || !safe) {
       res.setHeader('Content-Disposition', `attachment; filename="bild-${id}.${ext}"`);
     }
