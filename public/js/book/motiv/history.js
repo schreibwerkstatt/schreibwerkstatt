@@ -63,7 +63,7 @@ export const motivHistoryMethods = {
   ...boardHistoryMethods,
 
   // ── Kern-Hooks ─────────────────────────────────────────────────────────────
-  _historyBusy() { return !!this.busy || !!this._motifSaving; },
+  _historyBusy() { return !!this.busy || !!this._motifSaving || !!this._themeSaving; },
   _historySetBusy(flag) { this.busy = flag; },
   // Undo heisst zurückdrehen, nicht den Entwurf speichern: offene Puffer der
   // beiden Editoren verwerfen, bevor ein Record angewendet wird.

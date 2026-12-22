@@ -19,13 +19,10 @@ const mailer = require('../lib/mailer');
 const { buildInviteUrl } = require('../lib/invite-url');
 const { requireAdmin } = require('../lib/admin-mw');
 const { sessionEmail } = require('../lib/acl');
+const { clientIp } = require('../lib/client-ip.js');
 
 const router = express.Router();
 router.use(requireAdmin);
-
-function _clientIp(req) {
-  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null;
-}
 
 router.get('/', (req, res) => {
   const status = String(req.query.status || 'pending').toLowerCase();
@@ -47,7 +44,7 @@ router.post('/:id/approve', express.json(), async (req, res) => {
   if (role !== 'admin' && role !== 'user') return res.status(400).json({ error_code: 'ROLE_INVALID' });
 
   const actor = sessionEmail(req);
-  const ip = _clientIp(req);
+  const ip = clientIp(req);
   const userAgent = req.headers['user-agent'] || null;
 
   let invite;

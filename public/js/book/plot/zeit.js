@@ -22,15 +22,18 @@ import { fetchJson } from '../../utils.js';
 import { formatZeitKey } from './zeit-format.js';
 import { befundSeverityTone } from '../../utils/befund-severity.js';
 import { figurAnzeigeName } from '../figur-name.js';
-import { isSelectedBook } from '../../cards/book-guard.js';
+import { loadToken } from '../../cards/book-guard.js';
 
 export const zeitMethods = {
+  // Sequenz-Token wie loadBoard: zwei Mutationen kurz hintereinander lösen zwei
+  // Loads aus — eine langsame erste Antwort darf die jüngere nicht überschreiben.
   async loadZeitVorschlaege() {
     const bookId = Alpine.store('nav').selectedBookId;
+    const isCurrent = loadToken(this, '_zeitVorschlagSeq', bookId);
     if (!bookId) { this.zeitVorschlaege = []; return; }
     try {
       const data = await fetchJson(`/plot/zeit-vorschlaege?book_id=${bookId}`);
-      if (!isSelectedBook(bookId)) return;
+      if (!isCurrent()) return;
       this.zeitVorschlaege = Array.isArray(data.vorschlaege) ? data.vorschlaege : [];
       // Auswahl der Durchsicht: bestehende Entscheidungen bleiben, neue Vorschläge
       // starten vorausgewählt, wenn sie eindeutig sind.
@@ -39,6 +42,7 @@ export const zeitMethods = {
       for (const v of this.zeitVorschlaege) sel[v.beat_id] = v.beat_id in prev ? prev[v.beat_id] : !!v.eindeutig;
       this.zeitVorschlagSel = sel;
     } catch (e) {
+      if (!isCurrent()) return;
       // Non-fatal: Vorschläge sind eine Hilfe, kein Board-Blocker.
       this.zeitVorschlaege = [];
     }
@@ -205,13 +209,15 @@ export const zeitMethods = {
 
   async applyZeitReviewSelection() {
     const list = this.zeitReviewSelected();
-    if (!list.length || this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    if (!list.length) return;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const ids = await this._hPatchBeats(list.map(v => ({ id: v.beat_id, fields: { zeit: v.zeit } })));
+      if (!m.ok()) return;
       const done = new Set(ids);
       this._recordBeatFieldsBatch(list.filter(v => done.has(v.beat_id))
         .map(v => ({ id: v.beat_id, before: { zeit: null }, after: { zeit: v.zeit } })));
-    } finally { this.busy = false; }
+    } finally { m.end(); }
   },
 };

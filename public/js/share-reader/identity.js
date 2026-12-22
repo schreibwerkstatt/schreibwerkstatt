@@ -84,7 +84,7 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
   function renderChip() {
     chip.innerHTML = '';
     const name = savedName();
-    if (name) chip.appendChild(el('span', 'share-identity-bar__as', t('comment_as').replace('{name}', name)));
+    if (name) chip.appendChild(el('span', 'share-identity-bar__as', t('comment_as').replace('{name}', () => name)));
     if (savedEmail()) {
       const bell = el('span', 'share-identity-bar__bell', t('email_notice_on'));
       bell.title = t('email_notice_on');

@@ -15,10 +15,7 @@ const crypto = require('crypto');
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-
-function _norm(email) {
-  return (email || '').trim().toLowerCase();
-}
+const { normEmail } = require('../lib/email-norm.js');
 
 function _hashToken(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -47,7 +44,7 @@ const _stmtDelete = db.prepare('DELETE FROM user_credentials WHERE user_email = 
 
 /** Hash-Zeile oder null. Der Aufrufer prueft mit lib/password.verifyPassword. */
 function getCredential(email) {
-  const e = _norm(email);
+  const e = normEmail(email);
   if (!e) return null;
   return _stmtGet.get(e) || null;
 }
@@ -63,15 +60,15 @@ function hasPassword(email) {
  * `updatedBy` ist der handelnde Admin — NULL, wenn der User es selbst gesetzt hat.
  */
 function setPassword(email, passwordHash, { mustChange = 0, updatedBy = null } = {}) {
-  const e = _norm(email);
+  const e = normEmail(email);
   if (!e) throw new Error('setPassword: email required');
   if (!passwordHash) throw new Error('setPassword: passwordHash required');
-  _stmtUpsert.run(e, passwordHash, mustChange ? 1 : 0, _norm(updatedBy) || null);
+  _stmtUpsert.run(e, passwordHash, mustChange ? 1 : 0, normEmail(updatedBy) || null);
 }
 
 /** Hash entfernen — das Konto kann sich danach nicht mehr lokal anmelden. */
 function deleteCredential(email) {
-  const e = _norm(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtDelete.run(e);
 }
@@ -117,13 +114,13 @@ const _stmtTokenPurge = db.prepare(`
  * bis zu ihrem Ablauf gueltig.
  */
 function createToken(email, { purpose = 'set', ttlHours = 48, createdBy = null } = {}) {
-  const e = _norm(email);
+  const e = normEmail(email);
   if (!e) throw new Error('createToken: email required');
   if (purpose !== 'set' && purpose !== 'reset') throw new Error("createToken: purpose must be 'set'|'reset'");
   _stmtTokenRevokeOpen.run(e);
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + Math.max(1, ttlHours) * 3600_000).toISOString();
-  _stmtTokenInsert.run(e, _hashToken(token), purpose, _norm(createdBy) || null, expiresAt);
+  _stmtTokenInsert.run(e, _hashToken(token), purpose, normEmail(createdBy) || null, expiresAt);
   return { token, expiresAt };
 }
 
@@ -143,7 +140,7 @@ function consumeToken(id) {
 }
 
 function revokeOpenTokens(email) {
-  const e = _norm(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtTokenRevokeOpen.run(e);
 }

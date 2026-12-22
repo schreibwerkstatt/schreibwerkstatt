@@ -98,7 +98,7 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
     </button>
     <button type="button" class="export-profile-btn" x-show="activeProfile && !activeProfile.is_default"
-            :data-tip="$app.t('pdfExport.makeDefault')" :aria-label="$app.t('pdfExport.makeDefault')" @click="setDefault(activeProfileId)">
+            :data-tip="$app.t('pdfExport.makeDefault')" :aria-label="$app.t('pdfExport.makeDefault')" @click="setDefaultProfile(activeProfileId)">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
     </button>
     <button type="button" class="export-profile-btn" x-show="activeProfile"

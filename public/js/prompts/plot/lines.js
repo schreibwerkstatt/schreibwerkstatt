@@ -4,9 +4,17 @@
 // der Job (routes/jobs/plot/context.js) und weist sie über `kuerzungen` aus —
 // hier wird nur gerendert.
 //
-// Inhalte, die aus dem Buchprojekt stammen und Freitext tragen (Beschreibungen,
-// Recherche-Inhalte, frühere Befunde), stehen in «…»: der Prompt erklärt diese
-// Klammern als Daten, nicht als Anweisungen (DATEN_REGEL in board.js).
+// Inhalte, die aus dem Buchprojekt stammen und Freitext tragen (Titel von Akten,
+// Strängen, Beats und Szenen, Beschreibungen, Textbeleg-Ausschnitte, Kontinuitäts-
+// Befunde samt Empfehlung, Weltgesetze, Recherche-Inhalte, Pendenzen, frühere
+// Befunde), stehen in «…» — immer über `_q`: der Prompt erklärt diese Klammern
+// als Daten, nicht als Anweisungen (DATEN_REGEL in board.js). `_q` ersetzt «/»
+// im Inhalt durch ‹/›, damit ein Text den Rahmen nicht selbst schliessen kann.
+// Namen (Figuren, Kapitel, Orte) bleiben ungerahmt: kurz, aus Katalogen.
+
+export function _q(s) {
+  return `«${String(s ?? '').replace(/«/g, '‹').replace(/»/g, '›')}»`;
+}
 
 export function _trunc(s, max = 280) {
   const t = (s || '').trim().replace(/\s+/g, ' ');
@@ -47,7 +55,7 @@ export function _figurenLinesDetail(figuren) {
     .map(f => {
       const meta = [f.typ, f.beruf, f.geschlecht].filter(Boolean).join(', ');
       const head = `- ${f.name}${f.kurzname ? ` („${f.kurzname}")` : ''}${meta ? ` [${meta}]` : ''}`;
-      const besch = f.beschreibung ? `\n  ${_trunc(f.beschreibung)}` : '';
+      const besch = f.beschreibung ? `\n  ${_q(_trunc(f.beschreibung))}` : '';
       const tags = (f.tags || []).length ? `\n  Tags: ${f.tags.join(', ')}` : '';
       return `${head}${besch}${tags}${_relLine(f.beziehungen)}${_eventsLine(f.lebensereignisse)}`;
     })
@@ -59,7 +67,7 @@ export function _orteLines(orte) {
   return (orte || [])
     .map(o => {
       const meta = [o.typ, o.stimmung].filter(Boolean).join(', ');
-      const besch = o.beschreibung ? `: ${_trunc(o.beschreibung, 160)}` : '';
+      const besch = o.beschreibung ? `: ${_q(_trunc(o.beschreibung, 160))}` : '';
       return `- ${o.name}${meta ? ` [${meta}]` : ''}${besch}`;
     })
     .join('\n');
@@ -73,13 +81,14 @@ export function _zeitstrahlLines(zeitstrahl) {
       const d = e.datum ? `${e.datum} — ` : '';
       const fig = e.figur ? ` (${e.figur})` : '';
       const kap = e.kapitel ? ` [${e.kapitel}]` : '';
-      return `- ${d}${e.ereignis}${fig}${kap}`;
+      return `- ${d}${_q(_trunc(e.ereignis, 200))}${fig}${kap}`;
     })
     .join('\n');
 }
 
 // Bekannte (offene) Kontinuitäts-Befunde aus dem letzten Continuity-Check. Ein
-// Befund ohne Beschreibung trägt keine Aussage und fällt weg.
+// Befund ohne Beschreibung trägt keine Aussage und fällt weg. Freitext gekappt
+// (KI-erzeugt, kann lang sein).
 export function _kontinuitaetLines(issues) {
   return (issues || [])
     .filter(i => i && typeof i.beschreibung === 'string' && i.beschreibung.trim())
@@ -87,8 +96,8 @@ export function _kontinuitaetLines(issues) {
       const sev = i.schwere ? `[${i.schwere}] ` : '';
       const figs = (i.figuren || []).length ? ` (Figuren: ${i.figuren.join(', ')})` : '';
       const kap = (i.kapitel || []).length ? ` [${i.kapitel.join(', ')}]` : '';
-      const emp = i.empfehlung ? `\n  Empfehlung: ${i.empfehlung}` : '';
-      return `- ${sev}${i.beschreibung.trim()}${figs}${kap}${emp}`;
+      const emp = i.empfehlung ? `\n  Empfehlung: ${_q(_trunc(i.empfehlung, 240))}` : '';
+      return `- ${sev}${_q(_trunc(i.beschreibung, 400))}${figs}${kap}${emp}`;
     })
     .join('\n');
 }
@@ -100,9 +109,9 @@ export function _rechercheLines(recherche) {
   return (recherche || [])
     .map(r => {
       const anchor = [...(r.beats || []), ...(r.threads || [])];
-      const an = anchor.length ? ` {zu: ${anchor.join(', ')}}` : '';
-      const head = (r.title || '').trim() || '(ohne Titel)';
-      const body = r.body ? `: «${_trunc(r.body, 240)}»` : '';
+      const an = anchor.length ? ` {zu: ${anchor.map(_q).join(', ')}}` : '';
+      const head = (r.title || '').trim() ? _q(_trunc(r.title, 160)) : '(ohne Titel)';
+      const body = r.body ? `: ${_q(_trunc(r.body, 240))}` : '';
       const src = r.source ? ` (Quelle: ${_trunc(r.source, 80)})` : '';
       return `- ${head}${body}${src}${an}`;
     })
@@ -119,12 +128,12 @@ export function _werkstattFigurenLines(figuren) {
       const p = f.psychologie;
       if (!p) return head;
       const parts = [];
-      if ((p.want || []).length)     parts.push(`Will: ${_trunc(p.want.join('; '), 160)}`);
-      if ((p.need || []).length)     parts.push(`Braucht: ${_trunc(p.need.join('; '), 160)}`);
-      if ((p.wound || []).length)    parts.push(`Wunde: ${_trunc(p.wound.join('; '), 160)}`);
-      if ((p.lie || []).length)      parts.push(`Lüge: ${_trunc(p.lie.join('; '), 160)}`);
-      if ((p.bogen || []).length)    parts.push(`Bogen: ${_trunc(p.bogen.join(' → '), 200)}`);
-      if ((p.konflikt || []).length) parts.push(`Konflikt: ${_trunc(p.konflikt.join('; '), 160)}`);
+      if ((p.want || []).length)     parts.push(`Will: ${_q(_trunc(p.want.join('; '), 160))}`);
+      if ((p.need || []).length)     parts.push(`Braucht: ${_q(_trunc(p.need.join('; '), 160))}`);
+      if ((p.wound || []).length)    parts.push(`Wunde: ${_q(_trunc(p.wound.join('; '), 160))}`);
+      if ((p.lie || []).length)      parts.push(`Lüge: ${_q(_trunc(p.lie.join('; '), 160))}`);
+      if ((p.bogen || []).length)    parts.push(`Bogen: ${_q(_trunc(p.bogen.join(' → '), 200))}`);
+      if ((p.konflikt || []).length) parts.push(`Konflikt: ${_q(_trunc(p.konflikt.join('; '), 160))}`);
       return parts.length ? `${head}\n  ${parts.join(' · ')}` : head;
     })
     .join('\n');
@@ -159,7 +168,7 @@ export function _relationsLines(relations) {
     .map(r => {
       const fid = r.from_beat_id != null ? `[#${r.from_beat_id}] ` : '';
       const tid = r.to_beat_id != null ? `[#${r.to_beat_id}] ` : '';
-      return `- ${fid}«${r.from_titel}» ${REL_PHRASE[r.typ] || `${r.typ} →`} ${tid}«${r.to_titel}»`;
+      return `- ${fid}${_q(r.from_titel)} ${REL_PHRASE[r.typ] || `${r.typ} →`} ${tid}${_q(r.to_titel)}`;
     })
     .join('\n');
 }
@@ -170,7 +179,7 @@ export function _szenenLines(szenen) {
     .map(s => {
       const kap = s.kapitel ? ` — ${s.kapitel}` : '';
       const figs = (s.figuren || []).length ? ` (${s.figuren.join(', ')})` : '';
-      return `- ${s.titel}${kap}${figs}`;
+      return `- ${_q(s.titel)}${kap}${figs}`;
     })
     .join('\n');
 }
@@ -182,7 +191,7 @@ export function _weltgesetzeLines(weltgesetze) {
     .map(w => {
       const subj = w.subjekt ? `${w.subjekt}: ` : '';
       const kap = (w.kapitel || []).length ? ` (etabliert in ${w.kapitel.slice(0, 3).join(', ')})` : '';
-      return `- [${w.kategorie || 'regel'}] ${subj}${String(w.fakt).trim()}${kap}`;
+      return `- [${w.kategorie || 'regel'}] ${_q(_trunc(`${subj}${String(w.fakt).trim()}`, 280))}${kap}`;
     })
     .join('\n');
 }
@@ -193,8 +202,8 @@ export function _weltgesetzeLines(weltgesetze) {
 // (`ideenMarker`); die Daten liefert lib/idea-context.js#ideaNotesByTarget.
 export function _ideenMarker(ideen) {
   if (!ideen || !ideen.length) return '';
-  const offen = ideen.filter(i => i.status !== 'verworfen').map(i => `«${i.content}»`);
-  const verw = ideen.filter(i => i.status === 'verworfen').map(i => `«${i.content}»`);
+  const offen = ideen.filter(i => i.status !== 'verworfen').map(i => _q(_trunc(i.content, 200)));
+  const verw = ideen.filter(i => i.status === 'verworfen').map(i => _q(_trunc(i.content, 200)));
   const parts = [];
   if (offen.length) parts.push(`offene Pendenz des Autors (ihm bekannt, nicht als neuen Befund melden): ${offen.join('; ')}`);
   if (verw.length) parts.push(`vom Autor VERWORFEN (nicht erneut vorschlagen): ${verw.join('; ')}`);
@@ -209,7 +218,32 @@ export function _straengeLines(threads) {
       const fig = t.figur ? ` (Hauptfigur: ${t.figur})` : '';
       const kap = t.kapitel ? ` (Kapitel: ${t.kapitel})` : '';
       const ideen = _ideenMarker(t.ideen);
-      return `- ${t.name}${fig}${kap}${ideen ? ` ${ideen}` : ''}`;
+      return `- ${_q(t.name)}${fig}${kap}${ideen ? ` ${ideen}` : ''}`;
+    })
+    .join('\n');
+}
+
+// Zeit-Messung der App (lib/plot-time-consistency.js, `quelle: 'messung'`) als
+// Prompt-Zeilen: was die App schon gerechnet und der Autorin angezeigt hat. Der
+// Consistency-Prompt führt sie als «bereits gemessen, nicht erneut melden».
+// Ein Code ohne Text-Vorlage fällt auf den Code zurück (neuer Messpunkt).
+const ZEIT_MESSUNG_TEXT = {
+  beatVorGeburt: p => `spielt ${p.zeit}, vor der Geburt von ${p.figur} (${p.geburtsjahr})`,
+  alterAusserhalbAkt: p => `${p.figur} wäre ${p.alter} — der Akt ${_q(p.akt)} sieht ${p.von}–${p.bis} vor`,
+  vorStandImManuskript: p => `geplant für ${p.zeit}, der Text ist bei ${p.figur} schon im Jahr ${p.stand}`,
+  zeitAusserhalbBuch: p => `${p.zeit} liegt ausserhalb der datierten Buchspanne ${p.von}–${p.bis}`,
+  chronologieBruch: p => `${p.zeit} steht nach ${_q(p.vorBeat)} (${p.vorZeit}) — die Zeit läuft im Strang rückwärts`,
+  figurAnZweiOrten: p => `${p.figur} am ${p.zeit} in ${p.ort} und zugleich in ${_q(p.anderBeat)} in ${p.anderOrt}`,
+};
+
+export function _zeitMessungLines(findings) {
+  return (findings || [])
+    .filter(f => f && f.code)
+    .map(f => {
+      const fn = ZEIT_MESSUNG_TEXT[f.code];
+      const text = fn ? fn(f.params || {}) : f.code;
+      const ref = f.beat_id != null ? `[#${f.beat_id}] ` : '';
+      return `- ${ref}${f.beat ? _q(f.beat) : ''}: ${text}`;
     })
     .join('\n');
 }

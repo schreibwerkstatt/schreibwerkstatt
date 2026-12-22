@@ -1,5 +1,6 @@
-// Ausgabe des agentischen Buch-Chats: der Pflicht-Endpunkt `final_answer`, das
-// Sammel-Werkzeug `propose_idee` und die Regel für Fragen zur Aussenwelt. Die
+// Ausgabe des agentischen Buch-Chats: der Pflicht-Endpunkt `final_answer`, die
+// Sammel-Werkzeuge `propose_idee` und `propose_recherche` und die Regel für Fragen
+// zur Aussenwelt. Die
 // Lese-Werkzeuge kommen aus dem gemeinsamen Katalog (./chat-tools/), Format und
 // Regeln dort (./chat-tools/CLAUDE.md).
 
@@ -24,10 +25,25 @@ const PROPOSE_IDEE_TOOL = {
   },
 };
 
+// Übergabe an den Recherche-Chat als eigenes Werkzeug statt als Feld in final_answer
+// — aus demselben Grund wie propose_idee: ein Prosa-Abschluss ohne final_answer nahm
+// das Feld mit. Wann es dran ist, sagt die Aussenwelt-Regel im System-Block.
+const PROPOSE_RECHERCHE_TOOL = {
+  name: 'propose_recherche',
+  description: 'Bietet dem Autor an, eine Frage zu realen Fakten ausserhalb des Manuskripts an den Recherche-Chat (mit Web-Suche) zu übergeben. Höchstens ein Aufruf pro Antwort; die Antwort selbst gibst du trotzdem.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      frage: { type: 'string', description: 'Die Frage, eigenständig formuliert und ohne Bezug auf diesen Chat, wie sie der Recherche-Chat bekommen soll.' },
+    },
+    required: ['frage'],
+  },
+};
+
 const _BOOK_CHAT_OUTPUT_TOOLS = [
   {
     name: 'final_answer',
-    description: 'Liefert die Antwort an den User — Pflicht-Endpunkt und ALLERLETZTER Aufruf einer Runde; Freitext ohne final_answer gilt nicht als Antwort. Sprache: die der Userfrage. Jedes wörtliche Zitat der antwort gehört mit {page_id, offset, length, quote} in `zitate`; der Server prüft sie und zeigt sie als Fussnoten. Reale Fakten AUSSERHALB des Manuskripts kannst du nicht prüfen (keine Web-Suche): sag das, beantworte, was das Buch hergibt, und setze recherche_hinweis mit einer präzisen recherche_frage.',
+    description: 'Liefert die Antwort an den User — Pflicht-Endpunkt und ALLERLETZTER Aufruf einer Runde; Freitext ohne final_answer gilt nicht als Antwort. Sprache: die der Userfrage. Jedes wörtliche Zitat der antwort gehört mit {page_id, offset, length, quote} in `zitate`; der Server prüft sie und zeigt sie als Fussnoten.',
     see: {
       quote_passage: 'Die Zitat-Koordinaten liefert `quote_passage`.',
     },
@@ -49,8 +65,6 @@ const _BOOK_CHAT_OUTPUT_TOOLS = [
             required: ['page_id', 'offset', 'length', 'quote'],
           },
         },
-        recherche_hinweis: { type: 'boolean', description: 'true, wenn die Frage (auch) reale Fakten ausserhalb des Manuskripts betrifft, die nur eine Web-Recherche klären kann.' },
-        recherche_frage:   { type: 'string',  description: 'Mit recherche_hinweis: die Frage, eigenständig formuliert, wie sie der Recherche-Chat bekommen soll.' },
       },
       required: ['antwort'],
     },
@@ -61,13 +75,15 @@ const _BOOK_CHAT_OUTPUT_TOOLS = [
 /**
  * Ausgabe-Werkzeuge des Buch-Chats. `ideen: false` (Rolle ohne Schreibrecht, z.B.
  * Lektor mit allow_lektor_book_chat): ohne `propose_idee` — der User könnte die
- * Vorschläge nicht übernehmen (POST /ideen verlangt editor).
+ * Vorschläge nicht übernehmen (POST /ideen verlangt editor). `propose_recherche`
+ * gibt es für jede Rolle (die Karte zeigt den Knopf nur bei aktivem Recherche-Chat).
  */
 export function bookChatOutputTools({ ideen = true } = {}) {
-  return ideen ? _BOOK_CHAT_OUTPUT_TOOLS_IDEEN : _BOOK_CHAT_OUTPUT_TOOLS;
+  return ideen ? _BOOK_CHAT_OUTPUT_TOOLS_IDEEN : _BOOK_CHAT_OUTPUT_TOOLS_BASE;
 }
 
-const _BOOK_CHAT_OUTPUT_TOOLS_IDEEN = [..._BOOK_CHAT_OUTPUT_TOOLS, PROPOSE_IDEE_TOOL];
+const _BOOK_CHAT_OUTPUT_TOOLS_BASE = [..._BOOK_CHAT_OUTPUT_TOOLS, PROPOSE_RECHERCHE_TOOL];
+const _BOOK_CHAT_OUTPUT_TOOLS_IDEEN = [..._BOOK_CHAT_OUTPUT_TOOLS_BASE, PROPOSE_IDEE_TOOL];
 
 export const BOOK_CHAT_OUTPUT_TOOLS = bookChatOutputTools();
 
@@ -92,10 +108,12 @@ export function buildBookChatOutsideWorldRule(toolNames) {
   return [
     'AUSSENWELT: Du hast KEINE Web-Suche und kein Wissen ausser dem Manuskript und den Index-Werkzeugen.',
     'Betrifft eine Frage reale Ereignisse, Orte, Personen oder Fakten ausserhalb des Buchs (z.B. «stimmt das historisch?», «wann fiel die Mauer wirklich?»), sag klar, dass der Buch-Chat das nicht prüfen kann, und verweise auf den Recherche-Chat.',
-    'Setze dann in `final_answer` `recherche_hinweis: true` und `recherche_frage` (eigenständig formuliert, ohne Bezug auf diesen Chat). Was das Manuskript selbst dazu sagt, beantwortest du trotzdem.',
+    ...(m.has('propose_recherche')
+      ? ['Rufe dann `propose_recherche` mit der Frage auf (eigenständig formuliert, ohne Bezug auf diesen Chat) — der Autor bekommt so einen Knopf zur Übergabe. Was das Manuskript selbst dazu sagt, beantwortest du trotzdem in `final_answer`.']
+      : ['Was das Manuskript selbst dazu sagt, beantwortest du trotzdem.']),
     ...(research ? [`Ausnahme: was der Autor selbst recherchiert hat, steht im Recherche-Archiv (${research}). Das darfst du heranziehen — kennzeichne es als gesammeltes Material des Autors, nicht als geprüfte Tatsache und nicht als Buchstelle.`] : []),
     'Ausnahme: allgemeine Lebensnormen (Einschulung mit etwa 6 Jahren, Volljährigkeit mit 18, übliches Pensionsalter, Schwangerschaftsdauer u.ä.) darfst du als PRÜFMASSSTAB an die Daten des Buchs anlegen, z.B. «wann sollte X eingeschult werden?» oder «passt das Alter von X zu diesem Ereignis?». Kennzeichne die Norm als Allgemeinwissen (nicht als Buchstelle) und nenne, dass sie je nach Land und Epoche abweichen kann'
       + (m.has('get_figure_age') ? '; Alter rechnest du dabei mit `get_figure_age`.' : '.')
-      + ' Das ist kein Fall für den Recherche-Chat — setze `recherche_hinweis` nur, wenn die Antwort an einer konkreten historischen oder regionalen Tatsache hängt.',
+      + ` Das ist kein Fall für den Recherche-Chat${m.has('propose_recherche') ? ' — `propose_recherche` nur, wenn die Antwort an einer konkreten historischen oder regionalen Tatsache hängt' : ''}.`,
   ].join('\n');
 }

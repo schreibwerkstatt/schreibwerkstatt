@@ -15,10 +15,7 @@
 // Dies ist die einzige Stelle, die den Sichtkreis bestimmt; die Route delegiert nur.
 
 const { db } = require('./connection');
-
-function _normEmail(e) {
-  return (e || '').toString().trim().toLowerCase();
-}
+const { normEmail } = require('../lib/email-norm.js');
 
 // Status-Filter wie beim Teilen: gesperrte und geloeschte Konten sind keine
 // Adressen, die eine andere Rolle als 'inhaber' sehen sollte. `display_name`
@@ -41,7 +38,7 @@ const _stmtVisibleUsers = db.prepare(`
  * @returns {{email: string, display_name: string|null}[]}
  */
 function visibleUserDirectory(email) {
-  const self = _normEmail(email);
+  const self = normEmail(email);
   if (!self) return [];
   return _stmtVisibleUsers.all({ self });
 }

@@ -7,7 +7,7 @@ const { parseJSONLenient } = require('../../../lib/ai');
 const { stripTrailingEmptyJson, EMPTY_ANSWER_MARKER, REFUSAL_MARKER } = require('../agentic-chat');
 const { toIntId } = require('../../../lib/validate');
 const { db, getBookSettings } = require('../../../db/schema');
-const { getSessionForJob, deleteUnansweredQuestion } = require('../../../db/chat-sessions');
+const { getSessionForJob, deleteUnansweredQuestion, isAnswerOfSession } = require('../../../db/chat-sessions');
 const { recordRepeat } = require('../../../db/chat-quality');
 const logger = require('../../../logger');
 const { resolvePageBookId } = require('../../../lib/content-ownership');
@@ -188,6 +188,31 @@ function invalidateBookPageCache(bookId) {
   for (const key of bookPageCache.keys()) {
     if (key.startsWith(prefix)) bookPageCache.delete(key);
   }
+  _bookPageGen.set(String(bookId), bookPageCacheGeneration(bookId) + 1);
+}
+
+// Änderungszähler je Buch: jede Invalidierung zählt hoch. Ein Lader merkt sich den
+// Stand VOR dem Lesen und legt sein Ergebnis nur ab, wenn sich der Zähler nicht
+// bewegt hat — sonst landete ein Stand, der während des Lesens überholt wurde,
+// für die ganze TTL im Cache (die Invalidierung fand den Eintrag ja noch nicht vor).
+const _bookPageGen = new Map();
+function bookPageCacheGeneration(bookId) {
+  return _bookPageGen.get(String(bookId)) || 0;
+}
+
+/**
+ * Seiten eines Buchs ablegen (FIFO-Eviction bei vollem Cache; ein abgelaufener
+ * Eintrag desselben Schlüssels wird ersetzt und wandert ans Ende). `gen` = Stand
+ * von bookPageCacheGeneration vor dem Lesen. Rückgabe: true = abgelegt.
+ */
+function storeBookPageCache(cacheKey, bookId, pages, gen) {
+  if (bookPageCacheGeneration(bookId) !== gen) return false;
+  bookPageCache.delete(cacheKey);
+  if (bookPageCache.size >= BOOK_PAGE_CACHE_MAX) {
+    bookPageCache.delete(bookPageCache.keys().next().value);
+  }
+  bookPageCache.set(cacheKey, { pages, loadedAt: Date.now() });
+  return true;
 }
 
 // Jeder Schreibweg der Content-Store-Facade (savePage/createPage/deletePage/
@@ -334,9 +359,16 @@ async function _handleChatPost(req, res, { jobType, kind, labelFn, runFn, prefli
   const baseContext = replaced
     ? retriedQuestionContext(replaced.context_info)
     : (contextFn ? contextFn(req, session) : null);
+  // `supersedes` (alle Chats; heute sendet es der Buch-Chat bei «Frage erneut
+  // stellen» nach einem Deckel-Abbruch): ID einer Antwort dieser Session, deren
+  // Runde der Modell-Verlauf ab jetzt auslässt (shared/queries.js#buildChatMessageHistory).
+  // Fremde oder ungültige ID fällt still weg.
+  const supersedes = toIntId(req.body?.supersedes);
+  const withSupersede = supersedes && isAnswerOfSession(session.id, supersedes)
+    ? { ...(baseContext || {}), supersedes } : baseContext;
   // `nachtrag` an der User-Nachricht: der Turn-Baustein bittet dann, die
   // abgebrochene Frage mitzubeantworten statt sie fallen zu lassen.
-  const msgContext = replacedRun ? { ...(baseContext || {}), nachtrag: true } : baseContext;
+  const msgContext = replacedRun ? { ...(withSupersede || {}), nachtrag: true } : withSupersede;
 
   const now = new Date().toISOString();
   const userMsgResult = db.prepare(
@@ -388,4 +420,5 @@ function weltfaktenBlockChars(aiCfg) {
 module.exports = {
   _sanitizeVorschlaege, capVorschlaege, VORSCHLAEGE_MAX, TITEL_VARIANTEN_MAX, _sanitizeTitelVarianten, _parseChatResponse, classicRefusalAnswer, _handleChatPost, figurenBlockChars, weltfaktenBlockChars,
   bookPageCache, BOOK_PAGE_CACHE_TTL_MS, BOOK_PAGE_CACHE_MAX, invalidateBookPageCache,
+  bookPageCacheGeneration, storeBookPageCache,
 };

@@ -17,6 +17,7 @@
 
 import { EVT } from '../events.js';
 import { headingStyleSlice } from './export-heading-style.js';
+import { exportProfileSlice } from './export-profile-slice.js';
 import { exportScopeSlice, exportJobSlice, unnumberedChipsSlice, exportSnapshotSlice, exportSavedFlashSlice, profileTransferSlice, uniqueProfileName } from './export-card-base.js';
 import * as templates from './pdf-export-templates.js';
 import { pdfExportUiSlice } from './pdf-export-ui.js';
@@ -31,6 +32,11 @@ export function registerPdfExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('pdfExportCard', () => ({
     ...exportScopeSlice(),
+    ...exportProfileSlice({
+      base: '/pdf-export',
+      prefix: 'pdfExport',
+      errorText: (self, d, fallbackKey) => pdfErrorText(window.__app.t, d, fallbackKey),
+    }),
     ...exportSnapshotSlice(),
     ...exportSavedFlashSlice(),
     ...exportJobSlice({
@@ -202,88 +208,15 @@ export function registerPdfExportCard() {
       return this.fontList.filter(f => f.category === cat);
     },
 
-    async loadProfiles() {
-      try {
-        const r = await fetch('/pdf-export/profiles');
-        // 5xx/Netzfehler ≠ „noch keine Profile" — sonst legte jedes Öffnen ein
-        // weiteres Standard-Profil an.
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const d = await r.json();
-        this.profiles = d.profiles || [];
-        if (!this.profiles.length) {
-          // Erstes Öffnen: ein Standard-Profil anlegen (Server nutzt defaultConfig).
-          // Gleiches Verhalten wie die Word-Karte — kein leerer Zwischenzustand.
-          await this._createProfileNamed(window.__app.t('pdfExport.defaultProfileName'));
-          return;
-        }
-        const def = this.profiles.find(p => p.is_default) || this.profiles[0];
-        const target = this.profiles.some(p => p.id === this.activeProfileId) ? this.activeProfileId : def.id;
-        await this.selectProfile(target);
-      } catch (e) {
-        console.error('loadProfiles', e);
-      }
-    },
-
-    // Erst laden, dann Form unmounten, State wechseln und neu mounten. Der
-    // Wechsel läuft so ohne Netzwerk-Runde dazwischen in Microtasks — kein
-    // Frame ohne Formular, die Karte fällt nicht zusammen und der Scroll bleibt.
-    async selectProfile(id) {
-      const seq = ++this._selectSeq;
-      let profile = null;
-      try {
-        const r = await fetch(`/pdf-export/profiles/${id}`);
-        if (r.ok) profile = await r.json();
-      } catch {}
-      if (seq !== this._selectSeq) return; // ein späterer Wechsel hat übernommen
-      await this._unmountFormThen(() => { this.activeProfileId = id; });
-      if (!profile) { this.activeProfile = null; this._savedSnapshot = ''; return; }
-      this.activeProfile = profile;
+    // Hooks des Profil-Slices (export-profile-slice.js).
+    async _onProfileSelected() {
       this.coverPreviewVersion++;
-      this._formMounted = true;
       // Vergleichsbasis erst nach dem Mount: Felder, die beim Einhängen ihren
       // Wert normalisieren, sollen nicht als „ungespeichert" zählen.
       await this.$nextTick();
       this._takeSnapshot();
     },
-
-    // Profil anlegen (optional als Klon). Profile sind user-scoped — kein
-    // book_id im Payload. Nach dem Anlegen wird genau einmal selectProfile
-    // gerufen (ein Form-Mount-Zyklus, keine Race mit laufenden Klicks).
-    // `config` (optional) legt das Profil auf einer mitgegebenen Konfiguration
-    // an — Weg der Gestaltungs-Vorlagen. Sie ist eine Teilkonfiguration; der
-    // Server füllt sie über validateConfig aus den Defaults auf.
-    async _createProfileNamed(name, cloneFromId, config) {
-      const body = { name: String(name || '').trim() };
-      if (!body.name) return;
-      if (cloneFromId) body.clone_from = cloneFromId;
-      else if (config) body.config = config;
-      this.creating = true;
-      try {
-        const r = await fetch('/pdf-export/profiles', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        if (!r.ok) {
-          const d = await r.json().catch(() => ({}));
-          this.exportError = pdfErrorText(window.__app.t, d, 'pdfExport.error.createFailed');
-          return;
-        }
-        const profile = await r.json();
-        this.profiles.push(profile);
-        this.newProfileName = '';
-        this.cloneFromId = null;
-        this._profileRow = null;
-        await this.selectProfile(profile.id);
-      } finally {
-        this.creating = false;
-      }
-    },
-
-    async createProfile() {
-      if (!(await this._confirmDiscard())) return;
-      await this._createProfileNamed(this.newProfileName, this.cloneFromId);
-    },
+    _onProfileCleared() { this._savedSnapshot = ''; },
 
     // ── Gestaltungs-Vorlagen ──────────────────────────────────────────────
     templateOptions() { return templates.templateOptions(window.__app.t); },
@@ -303,32 +236,6 @@ export function registerPdfExportCard() {
       if (this.exportError) return;
       this._profileRow = null;
       this.templateSel = '';
-    },
-
-    async deleteProfile(id) {
-      if (this.profiles.length <= 1) return; // letztes Profil nicht löschen
-      const app = window.__app;
-      const ok = await app.appConfirm({ message: app.t('pdfExport.confirmDelete'), confirmLabel: app.t('pdfExport.deleteProfile'), danger: true });
-      if (!ok) return;
-      const wasDefault = !!this.profiles.find(p => p.id === id)?.is_default;
-      const r = await fetch(`/pdf-export/profiles/${id}`, { method: 'DELETE' });
-      if (!r.ok) return;
-      this.profiles = this.profiles.filter(p => p.id !== id);
-      // Ohne Standard fiele das nächste Öffnen auf ein beliebiges Profil —
-      // das erste verbleibende übernimmt die Rolle.
-      if (wasDefault && this.profiles.length && !this.profiles.some(p => p.is_default)) {
-        await this.setDefault(this.profiles[0].id);
-      }
-      if (this.activeProfileId === id) await this.selectProfile(this.profiles[0].id);
-    },
-
-    async setDefault(id) {
-      const r = await fetch(`/pdf-export/profiles/${id}/default`, { method: 'POST' });
-      if (!r.ok) return;
-      this.profiles.forEach(p => { p.is_default = p.id === id; });
-      // Aktives (separat geladenes) Profil mitziehen, sonst bleibt der
-      // „Als Standard"-Icon-Button sichtbar, obwohl es schon Standard ist.
-      if (this.activeProfile && this.activeProfile.id === id) this.activeProfile.is_default = true;
     },
 
     // Profil + (falls offen) Umschlag-Rücken des Buchs speichern. Die Antwort

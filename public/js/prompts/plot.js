@@ -10,6 +10,13 @@
 // Darstellung (Lesereihenfolge, Spannungsverlauf, Vorlauf, Sprache) in
 // plot/board.js; hier die beiden Prompts + Schemas.
 //
+// Reihenfolge im User-Prompt: erst der feste Auftrag samt Daten-Regeln, dann der
+// buchbezogene Kontext, der sich zwischen zwei Läufen selten ändert (Buch-Kontext,
+// Kapitel, Szenen, Figuren, Orte, Zeitstrahl, Weltgesetze, Kontinuität), danach
+// das Board und alles, was an ihm hängt (Stränge, Textbelege, Beziehungen,
+// Spannung, Zeit-Messung, Vorlauf), zuletzt Prüfliste + Schema. So bleibt der
+// vordere Teil über Läufe hinweg gleich (Präfix-Cache lokaler Server).
+//
 // Severity-Vokabular: kritisch/stark/mittel/schwach/niedrig — matcht
 // .severity-tag--* in DESIGN.md (gleiche Skala wie die Figuren-Werkstatt).
 
@@ -19,7 +26,7 @@ import { BEAT_REL_TYPES } from '../book/plot/constants.js';
 import {
   _figurenLinesDetail, _orteLines, _zeitstrahlLines, _kontinuitaetLines, _rechercheLines,
   _werkstattFigurenLines, _kapitelLines, _relationsLines, _szenenLines, _weltgesetzeLines,
-  _straengeLines,
+  _straengeLines, _zeitMessungLines, _q,
 } from './plot/lines.js';
 import {
   DATEN_REGEL, BEAT_REF_REGEL, _boardOutline, _hasArchivedActs, _hasOwnActs, _hasThreadInheritance,
@@ -83,10 +90,12 @@ function _ctxSegments({ buchKontext, figuren, werkstattFiguren, kapitel, orte, z
 // als Akt-Objekt) bestimmt — Aktnamen sind nicht eindeutig (jeder Strang mit
 // eigener Aktstruktur kann einen eigenen „Akt 1" haben).
 //
-// opts: { locale, kuerzungen, descMax }
+// opts: { locale, kuerzungen, descMax, zielBeats }
+//   zielBeats = ALLE Beats der Zielzelle (ungekappt, auch verworfene) für die
+//               „nicht wiederholen"-Liste; ohne → aus `beats` gefiltert.
 
 export function buildPlotBrainstormPrompt(target, acts, beats, buchKontext, figuren = [], kapitel = [], werkstattFiguren = [], threads = [], threadInfo = null, orte = [], zeitstrahl = [], recherche = [], opts = {}) {
-  const { locale = 'de-CH', kuerzungen = {}, descMax = 200 } = opts || {};
+  const { locale = 'de-CH', kuerzungen = {}, descMax = 200, zielBeats = null } = opts || {};
   const act = (target && typeof target === 'object') ? target : (acts || []).find(a => a.id === target);
   if (!act) throw new Error('buildPlotBrainstormPrompt: Zielakt nicht im Board');
   const seg = _ctxSegments({
@@ -104,36 +113,40 @@ export function buildPlotBrainstormPrompt(target, acts, beats, buchKontext, figu
   const strSeg = strLines ? `\nHANDLUNGSSTRÄNGE (Swimlanes — parallele Erzähllinien, oft je Hauptfigur):\n${strLines}\n${inheritNote}` : '';
 
   // Zielzelle: bei gesetztem Strang sind „bereits vorhandene Beats" die der Zelle
-  // (Akt × Strang); sonst akt-weit.
-  const existing = (beats || [])
+  // (Akt × Strang); sonst akt-weit. Quelle ist die volle Zellen-Liste vom Job, nicht
+  // das gekappte Outline — sonst fehlten auf grossen Boards gerade die Beats, die
+  // nicht wiederholt werden sollen. Nur Titel; verworfene getrennt („vom Autor
+  // verworfen" heisst: auch nicht in neuer Form wieder vorschlagen).
+  const inCell = (zielBeats || (beats || [])
     .filter(b => b.act_id === act.id)
-    .filter(b => !threadInfo || (b.thread_id ?? null) === (threadInfo.id ?? null))
-    .map(b => `- ${b.titel}`);
-  const existSeg = existing.length
-    ? `\nBEREITS VORHANDENE BEATS ${threadInfo ? 'IN DIESER ZELLE' : 'IN DIESEM AKT'} (NICHT wiederholen):\n${existing.join('\n')}\n`
-    : '';
+    .filter(b => !threadInfo || (b.thread_id ?? null) === (threadInfo.id ?? null)));
+  const aktiv = inCell.filter(b => !b.verworfen).map(b => `- ${_q(b.titel)}`);
+  const verworfen = inCell.filter(b => b.verworfen).map(b => _q(b.titel));
+  const zelle = threadInfo ? 'IN DIESER ZELLE' : 'IN DIESEM AKT';
+  const existSeg = (aktiv.length ? `\nBEREITS VORHANDENE BEATS ${zelle} (NICHT wiederholen):\n${aktiv.join('\n')}\n` : '')
+    + (verworfen.length ? `\nVOM AUTOR VERWORFEN ${zelle} (nicht erneut vorschlagen, auch nicht umformuliert): ${verworfen.join(', ')}\n` : '');
 
   const threadGoal = threadInfo
-    ? `\nZIEL-STRANG: "${threadInfo.name}"${threadInfo.figur ? ` (Hauptfigur: ${threadInfo.figur})` : ''}${threadInfo.kapitel ? ` (Kapitel: ${threadInfo.kapitel})` : ''}\nDie Beats sollen GENAU diesen Erzählstrang vorantreiben${threadInfo.figur ? ` und ${threadInfo.figur} ins Zentrum stellen` : ''}${threadInfo.kapitel ? ` (sie spielen im Kapitel „${threadInfo.kapitel}", sofern nicht anders nötig)` : ''} — nicht die anderen Stränge.\n`
+    ? `\nZIEL-STRANG: ${_q(threadInfo.name)}${threadInfo.figur ? ` (Hauptfigur: ${threadInfo.figur})` : ''}${threadInfo.kapitel ? ` (Kapitel: ${threadInfo.kapitel})` : ''}\nDie Beats sollen GENAU diesen Erzählstrang vorantreiben${threadInfo.figur ? ` und ${threadInfo.figur} ins Zentrum stellen` : ''}${threadInfo.kapitel ? ` (sie spielen im Kapitel „${threadInfo.kapitel}", sofern nicht anders nötig)` : ''} — nicht die anderen Stränge.\n`
     : '';
 
   // Zielakt eindeutig: Name + Scope (geteilt / eigener Akt eines Strangs).
   const owner = act.thread_id != null ? (threads || []).find(t => t.id === act.thread_id) : null;
   const scope = act.thread_id != null
-    ? `eigener Akt von Strang „${owner ? owner.name : `#${act.thread_id}`}"`
+    ? `eigener Akt von Strang ${owner ? _q(owner.name) : `#${act.thread_id}`}`
     : 'geteilter Akt';
-  const aktLabel = `"${act.name}" (${scope})`;
+  const aktLabel = `${_q(act.name)} (${scope})`;
   const orderNote = _hasOwnActs(acts) ? `\nREIHENFOLGE: ${_reihenfolgeRegel(acts)}\n` : '';
 
-  return `Die Autorin skizziert die Handlung ihres Buches als Beat-Board und braucht 3–7 prägnante neue Beats (Handlungspunkte) für den Akt ${aktLabel}${threadInfo ? ` im Strang "${threadInfo.name}"` : ''}.
+  return `Die Autorin skizziert die Handlung ihres Buches als Beat-Board und braucht 3–7 prägnante neue Beats (Handlungspunkte) für einen Akt — welchen, steht weiter unten unter ZIEL-AKT.
 
 ${DATEN_REGEL}
 ${BEAT_REF_REGEL}
-
+${seg.ctxSeg}${seg.figSeg}${seg.wfSeg}${seg.kapSeg}${seg.orteSeg}${seg.zeitSeg}
 AKTUELLES BOARD${_cutNote(kuerzungen, 'beats')}:
 ${_boardOutline(acts, beats, threads, null, { descMax })}
-${orderNote}${seg.ctxSeg}${seg.figSeg}${seg.wfSeg}${seg.kapSeg}${seg.orteSeg}${seg.zeitSeg}${rechSeg}${strSeg}${_kuerzungsRegel(kuerzungen)}${threadGoal}${existSeg}
-ZIEL-AKT: ${aktLabel}
+${orderNote}${strSeg}${rechSeg}${_kuerzungsRegel(kuerzungen)}${threadGoal}${existSeg}
+ZIEL-AKT: ${aktLabel}${threadInfo ? ` im Strang ${_q(threadInfo.name)}` : ''}
 
 Liefere 3–7 konkrete, voneinander unterscheidbare Beat-Vorschläge für diesen Akt${threadInfo ? ' + Strang' : ''}. Jeder Beat:
 - 3–10 Wörter im Label (kurz, dramaturgisch konkret: Wendepunkt, Konflikt, Entscheidung, Enthüllung — kein vager Themen-Begriff)
@@ -164,13 +177,19 @@ export const SCHEMA_PLOT_BRAINSTORM = _obj({
 // Prüft den geplanten Plot gegen die Buchrealität: extrahierte Szenen + Kapitel +
 // Figuren. Findet Brüche, Lücken und „geplant vs. schon geschrieben"-Drift.
 //
-// opts: { locale, kuerzungen, descMax, delta }
+// opts: { locale, kuerzungen, descMax, delta, zeitMessung }
 //   delta = { datum, konflikte, konflikteTotal, geaendert } aus dem letzten Lauf
 //           (routes/jobs/plot/result.js#buildDeltaContext) oder null.
+//   zeitMessung = Befunde der deterministischen Zeit-Messung (lib/plot-time-
+//           consistency.js) — «bereits gemessen», nicht erneut zu melden.
 
 export function buildPlotConsistencyPrompt(acts, beats, kapitel = [], szenen = [], figuren = [], buchKontext = '', werkstattFiguren = [], threads = [], orte = [], zeitstrahl = [], kontinuitaet = [], recherche = [], anchorMap = null, anchorInfo = {}, relations = [], weltgesetze = [], opts = {}) {
-  const { locale = 'de-CH', kuerzungen = {}, descMax = 200, delta = null } = opts || {};
+  const { locale = 'de-CH', kuerzungen = {}, descMax = 200, delta = null, zeitMessung = [] } = opts || {};
   const k = kuerzungen;
+  const zmLines = _zeitMessungLines(zeitMessung);
+  const zmSeg = zmLines
+    ? `\nBEREITS GEMESSEN (Zeit-Messung der App — rechnerische Befunde, der Autorin schon angezeigt)${_cutNote(k, 'zeitMessung')}:\n${zmLines}\nMelde diese Punkte NICHT erneut, auch nicht umformuliert. Ein eigener Befund zum selben Beat nur, wenn er etwas anderes betrifft als die gemessene Zeitangabe.\n`
+    : '';
   const seg = _ctxSegments({
     buchKontext, figuren, werkstattFiguren, kapitel, orte, zeitstrahl, kuerzungen,
     werkstattHint: 'geplante/in Entwicklung befindliche Figuren — Beats dürfen sie referenzieren, ohne dass sie schon im Manuskript stehen müssen',
@@ -266,9 +285,10 @@ Der Marker ist Ähnlichkeit, kein Beweis — urteile am Beleg-Ausschnitt, nicht 
 ${DATEN_REGEL}
 ${BEAT_REF_REGEL}
 
+${seg.ctxSeg}${seg.kapSeg}${szSeg}${seg.figSeg}${seg.wfSeg}${seg.orteSeg}${seg.zeitSeg}${weltSeg}${kontiSeg}${rechSeg}
 GEPLANTES BEAT-BOARD${_cutNote(k, 'beats')}:
 ${_boardOutline(acts, beats, threads, anchorMap, { descMax })}
-${orderSeg}${anchorSeg}${seg.ctxSeg}${seg.kapSeg}${szSeg}${seg.figSeg}${seg.wfSeg}${seg.orteSeg}${seg.zeitSeg}${weltSeg}${kontiSeg}${rechSeg}${strSeg}${hybridNote}${archNote}${relSeg}${spannSeg}${_kuerzungsRegel(k)}${_deltaBlock(delta)}
+${orderSeg}${strSeg}${hybridNote}${archNote}${anchorSeg}${relSeg}${spannSeg}${zmSeg}${_kuerzungsRegel(k)}${_deltaBlock(delta)}
 Status-Legende der Beats: geplant (Idee, noch nicht eingearbeitet) · im Buch (laut Plan schon geschrieben). Zusätzlich kann ein Beat als "verworfen" markiert sein (ausgemustert, soll nicht mehr ins Buch).
 
 Prüfe auf:

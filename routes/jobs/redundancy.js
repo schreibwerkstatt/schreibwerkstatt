@@ -32,6 +32,8 @@ const { decorateRedundancyPairs } = require('../../lib/semantic-learning/redunda
 const {
   FIGURE_DUPE_THRESHOLD, prepare, scanBlock, pairsBefore, nextBlockEnd, finalizePairs, findFigureDuplicates,
 } = require('../../lib/redundancy');
+const { throwIfAborted } = require('../../lib/abort.js');
+const { setImmediate: yieldToLoop } = require('timers/promises');
 
 const redundancyRouter = express.Router();
 
@@ -54,7 +56,6 @@ const TOP_K = 60;
 const PAIR_BUDGET = 40000;
 const FIGURE_TOP_K = 40;
 
-const _yield = () => new Promise(r => setImmediate(r));
 
 // Seiten des Buchs in Lesereihenfolge (Content-Store, book_order-SSoT):
 // page_id → { pos, chapterId }. Nur was hier steht, nimmt am Vergleich teil —
@@ -107,7 +108,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
     const totalPairs = Math.max(pairsBefore(n, n), 1);
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     for (let i = 0; i < n;) {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfAborted(signal());
       const end = nextBlockEnd(n, i, PAIR_BUDGET);
       comparedPairs += scanBlock(vecs, metas, i, end, threshold, best, { skipPair });
       updateJob(jobId, {
@@ -116,7 +117,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
         progress: 10 + Math.round((pairsBefore(n, end) / totalPairs) * 85),
       });
       i = end;
-      await _yield();
+      await yieldToLoop();
     }
 
     const { pairs: basePairs, totalFound, truncated } = finalizePairs(best, metas, { topK: TOP_K });

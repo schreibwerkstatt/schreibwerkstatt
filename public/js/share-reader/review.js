@@ -14,10 +14,11 @@
 //      sonst das Sterne-Fazit steht) mit optionaler Schlussnotiz.
 
 import { el, makeModal } from './dom.js';
-import { errorText } from './api.js';
+import { errorText, sendJson } from './api.js';
 import {
   readerToken, rememberName, markNameDismissed, closeNameModal,
-  setNameModalOpener, registerNameModal, refreshIdentityChip,
+  setNameModalOpener, registerNameModal, refreshIdentityChip, forgetName,
+  savedEmail, rememberEmail, forgetEmail, isValidEmail, EMAIL_MAX,
 } from './identity.js';
 
 (function () {
@@ -30,7 +31,8 @@ import {
   const I18N = CFG.i18n || {};
   const t = (k, p) => {
     let s = I18N[k] || k;
-    if (p) for (const [key, v] of Object.entries(p)) s = s.replace(`{${key}}`, v);
+    // Ersetzer als Funktion: `$&`/`$'` in einem Namen bleiben Text.
+    if (p) for (const [key, v] of Object.entries(p)) s = s.replace(`{${key}}`, () => String(v));
     return s;
   };
   const base = `/share/${encodeURIComponent(CFG.token)}`;
@@ -40,15 +42,8 @@ import {
   let me = null;
   let ready = null; // Promise des ersten loadState — ensureIdentity wartet darauf
 
-  async function send(path, payload) {
-    const res = await fetch(`${base}${path}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, reader_token: RT }),
-    });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) { const e = new Error(j.error_code || 'ERR'); e.status = res.status; throw e; }
-    return j;
-  }
+  // 410 meldet sendJson selbst (share-reader.js blendet dann das Kommentieren aus).
+  const send = (path, payload) => sendJson(`${base}${path}`, 'POST', { ...payload, reader_token: RT });
 
   async function loadState() {
     try {
@@ -99,16 +94,64 @@ import {
     setTimeout(() => card.querySelector('.share-review__pick, .share-review__name')?.focus(), 30);
   }
 
-  // Namen der Liste als Knöpfe, darunter das Feld zum Selbst-Eintragen. Ein Name,
-  // den ein anderer Browser gewählt hat, trägt «vergeben» — wählbar bleibt er
-  // (Laptop → Telefon), aber niemand übernimmt einen Kollegen aus Versehen.
-  // onPick(r, status) → Promise<boolean> (true = erledigt).
-  function pickerList(onPick) {
+  // Optionale Mail für Antwort-Benachrichtigungen. Der Wähler ersetzt den
+  // Namens-Dialog samt dessen Mail-Feld — darum steht sie hier. Gespeichert über
+  // denselben Weg wie im Namens-Dialog (POST /reader-name); den Namen ändert der
+  // Server im Review nicht, er hängt am Anspruch.
+  // Lokal vor dem Anspruch merken (ein wartender Beitrag geht gleich danach mit
+  // savedEmail() raus), auf die bisherigen Kommentare erst nach dem Anspruch.
+  function keepMailLocal(email) {
+    if (email === savedEmail()) return false;
+    if (email) rememberEmail(email); else forgetEmail();
+    refreshIdentityChip();
+    return true;
+  }
+  async function syncMail(email, status) {
+    try { await send('/reader-name', { reader_name: me ? me.name : '', reader_email: email }); }
+    catch { if (status.isConnected) status.textContent = t('identity_sync_failed'); }
+  }
+
+  // Namen der Liste als Knöpfe, darunter das Feld zum Selbst-Eintragen und die
+  // optionale Mail. Ein Name, den ein anderer Browser gewählt hat, trägt
+  // «vergeben» — wählbar bleibt er (Laptop → Telefon), aber erst nach Rückfrage,
+  // damit niemand einen Kollegen aus Versehen übernimmt.
+  // onPick(r, status) → Promise<boolean> (true = erledigt). notice: Text, der
+  // beim Aufbau schon in der Statuszeile steht.
+  const takenName = (r) => (r.claimed && !r.mine ? r.name : null);
+  function pickerList(onPick, notice = '') {
     const wrap = el('div', 'share-review__picker');
     const status = el('span', 'share-comments__status');
     status.setAttribute('role', 'status');
+    if (notice) status.textContent = notice;
+    const emailInput = el('input', 'share-composer__name share-review__email');
+    emailInput.type = 'email';
+    emailInput.maxLength = EMAIL_MAX;
+    emailInput.autocomplete = 'email';
+    emailInput.placeholder = t('name_modal_email');
+    emailInput.setAttribute('aria-label', t('name_modal_email'));
+    emailInput.value = savedEmail();
+    const emailError = el('p', 'share-name-modal__error');
+    emailError.setAttribute('role', 'alert');
+    emailError.hidden = true;
+    emailInput.addEventListener('input', () => { emailError.hidden = true; emailInput.removeAttribute('aria-invalid'); });
     const setBusy = (on) => wrap.querySelectorAll('button, input').forEach(x => { x.disabled = on; });
-    const pick = async (r) => { setBusy(true); const ok = await onPick(r, status); setBusy(false); return ok; };
+    const pick = async (r) => {
+      const email = (emailInput.value || '').trim();
+      if (!isValidEmail(email)) {
+        emailError.textContent = t('email_invalid');
+        emailError.hidden = false;
+        emailInput.setAttribute('aria-invalid', 'true');
+        emailInput.focus();
+        return false;
+      }
+      if (r.taken && !window.confirm(t('review_take_over_confirm', { name: r.taken }))) return false;
+      setBusy(true);
+      const mailChanged = keepMailLocal(email);
+      const ok = await onPick(r.id != null ? { id: r.id } : { name: r.name }, status);
+      if (ok && mailChanged) await syncMail(email, status);
+      setBusy(false);
+      return ok;
+    };
 
     if (reviewers.length) {
       const list = el('div', 'share-review__picks');
@@ -117,7 +160,7 @@ import {
         b.type = 'button';
         if (r.done) b.appendChild(el('span', 'share-review__pick-done', t('review_done_badge')));
         else if (r.claimed && !r.mine) b.appendChild(el('span', 'share-review__pick-taken', t('review_taken_badge')));
-        b.addEventListener('click', () => pick({ id: r.id }));
+        b.addEventListener('click', () => pick({ id: r.id, taken: takenName(r) }));
         list.appendChild(b);
       }
       wrap.appendChild(list);
@@ -138,16 +181,31 @@ import {
       e.preventDefault();
       const name = input.value.trim();
       if (!name) { input.focus(); return; }
-      if (await pick({ name })) input.value = '';
+      // Gleicher Name wie ein vergebener Eintrag beansprucht diesen (Server) → auch hier nachfragen.
+      const same = reviewers.find(x => String(x.name || '').toLowerCase() === name.toLowerCase());
+      if (await pick({ name, taken: same ? takenName(same) : null })) input.value = '';
     });
     wrap.appendChild(row);
+    wrap.appendChild(emailInput);
+    wrap.appendChild(emailError);
+    wrap.appendChild(el('p', 'share-name-modal__hint', t('email_optional_hint')));
     wrap.appendChild(status);
     return wrap;
   }
 
   function clear() { while (host.firstChild) host.removeChild(host.firstChild); }
 
-  function render() {
+  // Der Anspruch gilt nicht mehr (ein anderer Browser hat den Namen gewählt):
+  // Stand neu laden und den Wähler mit Erklärung zeigen.
+  async function lostClaim(e) {
+    me = null;
+    forgetName();
+    refreshIdentityChip();
+    await loadState();
+    render(errorText(e, t));
+  }
+
+  function render(notice = '') {
     if (!host) return;
     host.hidden = false;
     host.classList.add('share-review');
@@ -157,7 +215,7 @@ import {
       host.appendChild(el('p', 'share-feedback__intro', t(reviewers.length ? 'review_pick_intro' : 'review_pick_intro_open')));
       host.appendChild(pickerList(async (r, status) => {
         try { await claim(r); return true; } catch (e) { status.textContent = errorText(e, t); return false; }
-      }));
+      }, notice));
       return;
     }
     const meRow = reviewers.find(r => r.id === me.id) || me;
@@ -178,7 +236,10 @@ import {
       reopen.addEventListener('click', async () => {
         reopen.disabled = true;
         try { await send('/review/done', { done: false }); await loadState(); render(); }
-        catch (e) { status.textContent = errorText(e, t); reopen.disabled = false; }
+        catch (e) {
+          if (e.message === 'REVIEWER_NOT_CLAIMED') { await lostClaim(e); return; }
+          status.textContent = errorText(e, t); reopen.disabled = false;
+        }
       });
       host.appendChild(reopen);
       host.appendChild(status);
@@ -201,6 +262,7 @@ import {
         await loadState();
         render();
       } catch (e) {
+        if (e.message === 'REVIEWER_NOT_CLAIMED') { await lostClaim(e); return; }
         status.textContent = errorText(e, t);
         finish.disabled = false;
       }

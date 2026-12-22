@@ -56,3 +56,23 @@ test('jeder Literal-Key an tn/pluralKey hat <key> und <key>One in de und en', ()
   assert.ok(seen > 10, 'Scanner findet keine Aufrufe mehr');
   assert.deepEqual(missing, []);
 });
+
+// Server-Toast-Warnungen (`result.toastWarnings`, app-jobs-core.js#_maybeShowJobToast):
+// ein Eintrag mit `n` läuft im Frontend über tn() — beide Formen Pflicht.
+test('jeder Server-toastWarnings-Key mit `n` hat <key> und <key>One in de und en', () => {
+  const re = /\{\s*key:\s*'([\w.]+)',\s*n:/g;
+  const missing = [];
+  let seen = 0;
+  for (const dir of ['routes', 'lib']) {
+    for (const file of walk(join(ROOT, dir), { ext: /\.js$/ })) {
+      for (const [, key] of readFileSync(file, 'utf8').matchAll(re)) {
+        seen++;
+        for (const [loc, msgs] of Object.entries(LOCALES)) {
+          for (const k of [key, key + 'One']) if (!(k in msgs)) missing.push(`${loc}: ${k} (${rel(file)})`);
+        }
+      }
+    }
+  }
+  assert.ok(seen >= 5, 'Scanner findet keine toastWarnings mehr');
+  assert.deepEqual(missing, []);
+});

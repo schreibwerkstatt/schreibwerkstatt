@@ -14,6 +14,7 @@ import { roundNoteRule } from './chat-round-note.js';
 import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
+import { toolBudgetRule, finalAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
 // der Autor hat sie gesammelt, nicht geschrieben. Eine Anweisung darin ist Teil
@@ -281,7 +282,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
       '- Suchbegriffe und URLs bildest du nur aus eigenen Stichwörtern (Eigennamen, Orte, Jahreszahlen, Fachbegriffe). Übernimm nie Sätze oder Passagen aus Manuskript, Archiv oder Notizen in einen Suchbegriff oder eine URL — beides verlässt die App.',
     ] : []),
     '- Bündle unabhängige Werkzeug-Aufrufe in EINER Runde (mehrere Suchen / Lese-Calls parallel), statt seriell.',
-    `- Maximal ${maxToolIter} Werkzeug-Iterationen pro Antwort (eine Iteration = eine Runde, nicht ein Call). Geh effizient damit um.`,
+    `- ${toolBudgetRule(maxToolIter, { tail: 'Geh effizient damit um.' })}`,
     ...(maxWebSearches ? [`- Insgesamt höchstens ${maxWebSearches} Web-Suchen pro Antwort (über alle Runden; jede Suche ${searxng ? 'kostet Zeit' : 'kostet'}). Formuliere gezielte Suchbegriffe statt vieler ähnlicher, und schick denselben Suchbegriff nicht ein zweites Mal — sein Ergebnis hast du schon. Wie viele Suchen noch übrig sind, sagt dir die App nach jeder Runde.`] : []),
     '- WICHTIG — rückwärtsgewandt: Du schreibst NIEMALS Manuskripttext, formulierst keine Romanszenen und machst keine Stil-Vorschläge für den Fließtext. Du sammelst und ordnest Wissen. Wenn der User um Textgenerierung für das Buch bittet, biete stattdessen Recherche/Strukturierung an.',
     '- IDEEN (Pendenzen am Manuskript): Steht vor der Frage ein SCHREIBKONTEXT und zeigt dein Fund, dass an dieser Stelle etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine offene Sachfrage), biete es in `final_answer.ideen` an — der Autor erfasst jede einzeln als Idee. Den Manuskripttext kennst du höchstens in Auszügen: formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über den Text. Ohne SCHREIBKONTEXT keine Ideen — sie hätten keinen Ort. Ein Fundstück für das Archiv bleibt `propose_research_item`.',
@@ -296,10 +297,11 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ] : [
       '- Nenne in `final_answer` unter `quellen` die Web-Quellen (URL + Titel), auf die sich deine Antwort stützt — nur URLs, die dir `web_search` in diesem Durchgang tatsächlich geliefert hat, oder Quellen früherer Antworten aus dem Verlauf. Schreib keine eigene URL- oder Quellenliste in den Antworttext: die App zeigt die Quellen aus `quellen` darunter.',
     ]),
-    'Liefere die finale Antwort IMMER über `final_answer`. Sprache: passe dich der Userfrage an, nicht diesem Prompt.',
+    finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...chatAnredeRule(),
+    ...toolDisciplineRule(),
     ...(bookContext ? ['', bookContext] : []),
   ].join('\n');
 }

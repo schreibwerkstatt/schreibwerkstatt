@@ -15,13 +15,13 @@ const { NOW_ISO_SQL } = require('../db/now');
 const logger = require('../logger');
 const mailer = require('../lib/mailer');
 const { publicUrl } = require('../lib/public-url');
+const { clientIp } = require('../lib/client-ip.js');
+const { normEmail } = require('../lib/email-norm.js');
 
 const router = express.Router();
 const jsonBody = express.json({ limit: '64kb' });
 
 const VALID_SHARE_ROLES = ['editor', 'lektor', 'viewer'];
-
-function _normEmail(e) { return (e || '').toString().trim().toLowerCase(); }
 
 // Share-Links leben nur, solange ihr Ersteller die Rolle hat, mit der er sie
 // anlegen durfte (db/share-links.js#SHARE_CREATE_MIN_ROLE). Faellt er darunter
@@ -68,7 +68,7 @@ router.get('/:book_id/access', aclParamGuard('viewer'), (req, res) => {
 // - Auto-Accept: book_access-Row sofort + book_share_invites mit accepted_at.
 
 router.post('/:book_id/share', aclParamGuard('owner'), jsonBody, (req, res) => {
-  const target = _normEmail(req.body?.email);
+  const target = normEmail(req.body?.email);
   const role = req.body?.role;
   if (!target) return res.status(400).json({ error_code: 'EMAIL_REQUIRED' });
   if (!VALID_SHARE_ROLES.includes(role)) {
@@ -107,7 +107,7 @@ router.post('/:book_id/share', aclParamGuard('owner'), jsonBody, (req, res) => {
       `).run(req.bookId, target, role, granter);
     })();
     appUsers.recordAuditEvent(target, 'role-changed', {
-      ip: req.ip || null,
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { event: 'book-shared', book_id: req.bookId, role, by: granter },
     });
@@ -123,7 +123,7 @@ router.post('/:book_id/share', aclParamGuard('owner'), jsonBody, (req, res) => {
 // PUT /books/:book_id/access/:email { role }
 // Owner kann Rolle aendern — nicht fuer sich selbst und nicht zu 'owner'.
 router.put('/:book_id/access/:email', aclParamGuard('owner'), jsonBody, (req, res) => {
-  const target = _normEmail(req.params.email);
+  const target = normEmail(req.params.email);
   const role = req.body?.role;
   if (!target) return res.status(400).json({ error_code: 'EMAIL_REQUIRED' });
   if (!VALID_SHARE_ROLES.includes(role)) {
@@ -145,7 +145,7 @@ router.put('/:book_id/access/:email', aclParamGuard('owner'), jsonBody, (req, re
 // DELETE /books/:book_id/access/:email
 // Owner darf revoken — nicht sich selbst (Transfer noetig).
 router.delete('/:book_id/access/:email', aclParamGuard('owner'), (req, res) => {
-  const target = _normEmail(req.params.email);
+  const target = normEmail(req.params.email);
   if (!target) return res.status(400).json({ error_code: 'EMAIL_REQUIRED' });
   const current = bookAccess.getBookRole(req.bookId, target);
   if (!current) return res.status(404).json({ error_code: 'NOT_SHARED' });
@@ -163,9 +163,9 @@ router.delete('/:book_id/access/:email', aclParamGuard('owner'), (req, res) => {
 // POST /books/:book_id/transfer-ownership { email }
 // Neuer Owner muss bereits in book_access sein (= sehen das Buch schon).
 router.post('/:book_id/transfer-ownership', aclParamGuard('owner'), jsonBody, (req, res) => {
-  const target = _normEmail(req.body?.email);
+  const target = normEmail(req.body?.email);
   if (!target) return res.status(400).json({ error_code: 'EMAIL_REQUIRED' });
-  if (target === _normEmail(sessionEmail(req))) {
+  if (target === normEmail(sessionEmail(req))) {
     return res.status(400).json({ error_code: 'CANNOT_TRANSFER_TO_SELF' });
   }
   try {
@@ -295,7 +295,7 @@ router.delete('/pages/:page_id/lock', (req, res) => {
     const released = bookAccess.releaseLock(pageId, email, { force: true });
     if (released && lock) {
       appUsers.recordAuditEvent(lock.locked_by_email, 'role-changed', {
-        ip: req.ip || null,
+        ip: clientIp(req),
         userAgent: req.headers['user-agent'] || null,
         meta: { event: 'lock-broken', book_id: bookId, page_id: pageId, broken_by: email },
       });

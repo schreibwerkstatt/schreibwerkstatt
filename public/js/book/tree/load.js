@@ -9,9 +9,8 @@ import { isSelectedBook } from '../../cards/book-guard.js';
 import { isPageUnloading } from '../../page-unload.js';
 import { isChapterItem, findChapterItem } from './chapter-items.js';
 
-// Buch-/Seiten-Laden + Tree-Build, Buchwahl-Combobox, Kapitel-Anlage,
-// Token-Estimate-Backfill (Server-Push + IntersectionObserver-Lazy).
-// `this` = die Alpine-Komponente.
+// Buch-/Seiten-Laden + Tree-Build, Buchwahl-Combobox, Kapitel-Anlage.
+// Umfang-Schaetzwerte: tree/token-estimates.js. `this` = die Alpine-Komponente.
 
 // Ordnungs-Invariante von nav.tree: flach, aber DEPTH-FIRST — Solo-Seiten
 // zuerst, dann Kapitel in Lese-Reihenfolge, Sub-Kapitel direkt hinter ihrem
@@ -62,17 +61,19 @@ export function insertChapterItem(tree, item, { afterChapterId = null, beforeCha
 // der Funktion auf; nach einem Import-/Pull-Job (der die Seiten SERVERSEITIG
 // anlegt, also ohne Cache-Bust im Browser) blieben die neuen Seiten unsichtbar.
 //
-// Der Cache bleibt trotzdem warm: der Kaltstart-Read ist SWR und revalidiert im
-// Hintergrund. `fresh` umgeht den SW-Cache und FUELLT ihn nicht — deshalb darf
-// nicht jeder Read fresh sein, sonst friert die Offline-Kopie auf dem Stand des
-// allerersten Loads ein.
-// `login` ist der vierte Fall und aus demselben Grund dabei: nach einer
+// Nicht jeder Read darf fresh sein: `fresh` wartet auf das Netz, und damit
+// waeren die sofortige Sidebar beim Kaltstart und das Lesen ohne Verbindung
+// beide weg. Die Offline-Kopie wandert trotzdem mit — der SW legt die Antwort
+// eines frischen Reads unter dem Pfad ohne Marker ab (public/sw.js, `__fresh`).
+// `manual` ist der Neuladen-Knopf der Seitenleiste: wer ihn klickt, zweifelt
+// genau den Stand an, den der Cache liefern wuerde.
+// `login` ist ein weiterer Fall und aus demselben Grund dabei: nach einer
 // Anmeldung kann der Cache einer beliebig alten (oder fremden) Sitzung
 // gehoeren, und im Browser KANN kein Bust gelaufen sein — der Logout-Griff, der
 // ihn leert, setzt einen Klick auf den Logout-Link voraus. Erste Wahl bleibt
 // dort, den Cache zu leeren (public/js/app/boot/session-change.js); dieser
 // Quellwert ist der Rueckfall, wenn kein SW erreichbar ist.
-const FRESH_SOURCES = new Set(['bookSwitch', 'wake', 'job', 'login']);
+const FRESH_SOURCES = new Set(['bookSwitch', 'wake', 'job', 'login', 'manual']);
 
 export function readsFresh(opts = {}) {
   return opts.fresh === true || FRESH_SOURCES.has(opts.source);
@@ -309,13 +310,19 @@ export const treeLoadMethods = {
       const qs = opts.source ? `?source=${encodeURIComponent(opts.source)}` : '';
       fetch('/sync/pages/' + bookId + qs, { method: 'POST', signal }).catch(() => {});
 
-      // Tree-Bau (nav.pages + nav.tree + Sortier-Indexe) liegt in tree/build.js.
-      this._buildTreeFromResponse(tree, bookId);
-      // Offline vorgemerkte Abschnitte/Namen über den Server-Baum legen (app-outbox.js).
-      // Die Warteschlange liegt in IndexedDB — beim Kaltstart erst geladen abwarten.
+      // Offline vorgemerkte Abschnitte/Namen kommen über den Server-Baum
+      // (app-outbox.js). Die Warteschlange liegt in IndexedDB — beim Kaltstart
+      // VOR dem Aufbau abwarten (wie tree/catchup.js): sonst gaebe es einen
+      // Render ohne die offline angelegten Abschnitte, und sie flackerten.
       await whenStructureQueueReady();
       if (!isSelectedBook(bookId)) return;
+      // Reload desselben Buchs: Stand vor dem Neubau merken, um die Umfang-
+      // Schaetzwerte serverseitig geaenderter Abschnitte zu verwerfen (unten).
+      const before = bookSwitch ? null : new Map(this.$store.nav.pages.map(p => [p.id, p.updated_at]));
+      // Tree-Bau (nav.pages + nav.tree + Sortier-Indexe) liegt in tree/build.js.
+      this._buildTreeFromResponse(tree, bookId);
       this._overlayPendingStructure?.(bookId);
+      if (before) this._dropStaleTokEsts(before); // tree/catchup.js
       this._treeBookId = bookId;
       // Der neue Baum steht — Dimmen + Klick-Sperre des Buchwechsels JETZT
       // aufheben, nicht erst im finally. Plaketten, Figuren, Bewertungen und
@@ -330,7 +337,7 @@ export const treeLoadMethods = {
       // aktiver Suche den kbd-Treffer auf den neuen Baum ziehen.
       if (this.pageSearch) this._recomputePageSearchActiveId?.();
 
-      // Gecachte Stats + Lektorats-Alter + die sechs Plaketten-Zaehler.
+      // Gecachte Stats, Lektorats-Alter, Bearbeitungsstand und Plaketten-Zaehler.
       try {
         await this._loadSidebarBadges(bookId, signal);
       } catch { /* Cache-Fehler ignorieren, Fallback auf Live-Berechnung */ }
@@ -457,26 +464,33 @@ export const treeLoadMethods = {
       this.newChapterTitle = '';
       if (!created?.id) return null;
       const localPriority = created.position ?? Number.MAX_SAFE_INTEGER;
-      const chapterItem = {
-        type: 'chapter',
-        id: created.id,
-        name: created.name,
-        priority: localPriority,
-        depth: parentItem ? (parentItem.depth || 1) + 1 : (afterItem?.depth || 1),
-        parent_id: parentId,
-        hasChildren: false,
-        open: true,
-        solo: false,
-        pages: [],
-      };
-      // Unterkapitel: hinter den ganzen Unterbaum des Parents = letztes Kind.
-      this.$store.nav.tree = insertChapterItem(this.$store.nav.tree, chapterItem, {
-        afterChapterId: parentItem?.id ?? afterItem?.id ?? null,
-      });
+      // Waehrend des Roundtrips kann der leise Nachzug (tree/catchup.js) den
+      // Baum ersetzt haben — Parent im LEBENDEN Baum aufloesen; bringt der
+      // neue Baum das Kapitel schon mit, nicht doppelt einfuegen.
+      const liveParent = parentItem ? (findCh(parentItem.id) || parentItem) : null;
+      let chapterItem = findCh(created.id);
+      if (!chapterItem) {
+        chapterItem = {
+          type: 'chapter',
+          id: created.id,
+          name: created.name,
+          priority: localPriority,
+          depth: parentItem ? (parentItem.depth || 1) + 1 : (afterItem?.depth || 1),
+          parent_id: parentId,
+          hasChildren: false,
+          open: true,
+          solo: false,
+          pages: [],
+        };
+        // Unterkapitel: hinter den ganzen Unterbaum des Parents = letztes Kind.
+        this.$store.nav.tree = insertChapterItem(this.$store.nav.tree, chapterItem, {
+          afterChapterId: parentItem?.id ?? afterItem?.id ?? null,
+        });
+      }
       // Parent-Kette aufklappen, sonst laege das neue Kapitel unsichtbar darunter.
-      for (let cur = parentItem; cur; cur = cur.parent_id != null ? findCh(cur.parent_id) : null) {
+      for (let cur = liveParent; cur; cur = cur.parent_id != null ? findCh(cur.parent_id) : null) {
         cur.open = true;
-        if (cur === parentItem) cur.hasChildren = true;
+        if (cur === liveParent) cur.hasChildren = true;
       }
       this._rebuildTreeOrderMaps();
       this._persistTreeOpenState();
@@ -493,108 +507,4 @@ export const treeLoadMethods = {
       this.newChapterCreating = false;
     }
   },
-
-  // Token-Estimates befüllen die Sidebar-Badges + Σ-Totals. Strategie:
-  //   1) Server-Backfill (`POST /sync/page-stats/:bookId`) — ein einzelner
-  //      Request, Server berechnet fehlende Stats aus den Seiten und
-  //      persistiert sie in `page_stats`. Erspart 429 Browser-Roundtrips bei
-  //      einem grossen Buch.
-  //   2) IntersectionObserver auf den Sidebar-Items — fehlende Stats für
-  //      sichtbare Seiten werden bevorzugt nachgereicht (ids-Lazy-Pfad
-  //      derselben Route), damit Badges ohne Warten auf den Vollabgleich
-  //      erscheinen, sobald der User scrollt.
-  // Beide Pfade sind idempotent; der Generations-Counter `_tokenEstGen`
-  // verwirft Resultate aus alten Buch-Läufen.
-  async loadTokenEstimates(gen, signal) {
-    if (this._tokenEstGen !== gen) return;
-    if (signal?.aborted) return;
-    const bookId = this.$store.nav.selectedBookId;
-    if (!bookId || !this.$store.nav.pages.length) return;
-    const missing = this.$store.nav.pages.some(p => !this.tokEsts[p.id]);
-    // Alles da: auch den Observer eines frueheren Laufs abbauen (Buchwechsel).
-    if (!missing) { this._teardownStatsObserver(); return; }
-
-    this._setupStatsObserver(bookId, gen);
-
-    try {
-      const r = await fetch('/sync/page-stats/' + bookId, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-        signal,
-      });
-      if (!r.ok) return;
-      const data = await r.json();
-      if (this._tokenEstGen !== gen) return;
-      if (data && data.stats) this.tokEsts = { ...this.tokEsts, ...data.stats };
-      // Bulk hat alles gefüllt → der Observer hat nichts mehr nachzureichen.
-      if (!this.$store.nav.pages.some(p => !this.tokEsts[p.id])) this._teardownStatsObserver();
-    } catch { /* Observer-Pfad übernimmt sukzessive */ }
-  },
-
-  _setupStatsObserver(bookId, gen) {
-    this._teardownStatsObserver();
-    if (typeof IntersectionObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
-
-    const state = { queue: new Set(), flushTimer: null };
-
-    const flush = async () => {
-      state.flushTimer = null;
-      if (this._tokenEstGen !== gen) return;
-      if (!state.queue.size) return;
-      const ids = [...state.queue];
-      state.queue.clear();
-      try {
-        const r = await fetch('/sync/page-stats/' + bookId, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids }),
-        });
-        if (!r.ok) return;
-        const data = await r.json();
-        if (this._tokenEstGen !== gen) return;
-        if (data && data.stats) this.tokEsts = { ...this.tokEsts, ...data.stats };
-      } catch { /* einzelner Batch-Fail ist nicht kritisch */ }
-    };
-
-    const io = new IntersectionObserver((entries) => {
-      if (this._tokenEstGen !== gen) return;
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const id = parseInt(e.target.dataset.pageId, 10);
-        if (!id || this.tokEsts[id]) { io.unobserve(e.target); continue; }
-        state.queue.add(id);
-        io.unobserve(e.target);
-      }
-      if (state.queue.size && !state.flushTimer) state.flushTimer = setTimeout(flush, 200);
-    }, { rootMargin: '200px 0px' });
-
-    const observe = (node) => {
-      if (!(node instanceof Element)) return;
-      if (node.matches?.('.page-item[data-page-id]')) io.observe(node);
-      node.querySelectorAll?.('.page-item[data-page-id]').forEach(n => io.observe(n));
-    };
-    // Auf `#partial-sidebar` einengen, damit der MutationObserver nicht auf
-    // Editor-/Karten-Renderings reagiert. Fallback document.body falls Mount
-    // (noch) nicht existiert.
-    const root = document.getElementById('partial-sidebar') || document.body;
-    observe(root);
-
-    const mo = new MutationObserver(muts => {
-      for (const m of muts) for (const node of m.addedNodes) observe(node);
-    });
-    mo.observe(root, { childList: true, subtree: true });
-
-    this._statsObserver = io;
-    this._statsObserverMutation = mo;
-    this._statsObserverState = state;
-  },
-
-  _teardownStatsObserver() {
-    if (this._statsObserver) { this._statsObserver.disconnect(); this._statsObserver = null; }
-    if (this._statsObserverMutation) { this._statsObserverMutation.disconnect(); this._statsObserverMutation = null; }
-    if (this._statsObserverState?.flushTimer) clearTimeout(this._statsObserverState.flushTimer);
-    this._statsObserverState = null;
-  },
-
 };

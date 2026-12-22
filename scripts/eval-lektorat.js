@@ -25,6 +25,10 @@
 //   • RECALL    – Anteil der gepflanzten Mängel, deren Stelle ein Befund trifft
 //                 (Typ egal; «Typ ✔» zählt zusätzlich, ob der Typ stimmt).
 //   • FALSE-POS – Befunde auf einem als gut markierten Satz.
+//   • KORREKTUR – bei Gold-Stellen mit `fixed`: steht nach dem Übernehmen des
+//                 treffenden Befunds (echter Ersetzungs-Kern + Anführungszeichen
+//                 im Buch-Stil, eval/lektorat/korrektur-check.mjs) der erwartete
+//                 Text da? Misst, ob der Vorschlag stimmt, nicht nur der Fund.
 // Dazu je Modus Tokens, Calls und Laufzeit — die Kosten-Seite der Entscheidung.
 // Eine Handvoll Fälle ist keine Statistik, aber ein verlässlicher Regress-Wecker;
 // streut ein Ergebnis, Fälle mit EVAL_ONLY mehrfach laufen lassen.
@@ -66,6 +70,7 @@ async function main() {
   const { OBJEKTIV_TYPEN } = await imp('public/js/prompts/lektorat-typen.js');
   const { GOLD_CASES } = await imp('eval/lektorat/gold.mjs');
   const { STIL_CASES } = await imp('eval/lektorat/gold-stil.mjs');
+  const { korrekturOk } = await imp('eval/lektorat/korrektur-check.mjs');
 
   const pool = set === 'objektiv' ? GOLD_CASES : set === 'stil' ? STIL_CASES : [...GOLD_CASES, ...STIL_CASES];
   const only = (process.env.EVAL_ONLY || '').split(',').filter(Boolean);
@@ -168,10 +173,10 @@ async function main() {
 
   if (summary.length > 1) {
     console.log('  ════ Vergleich ════════════════════════════════════════════════════════');
-    console.log('  Modus     Recall obj.   Recall stil   Typ ✔    FP   Befunde  Calls  Out-Tok  In-Tok(+Cache)  Ø s/Fall');
+    console.log('  Modus     Recall obj.   Recall stil   Typ ✔    Korr ✔   FP   Befunde  Calls  Out-Tok  In-Tok(+Cache)  Ø s/Fall');
     for (const s of summary) {
       const inTot = s.usage.tokIn + s.usage.cacheRead + s.usage.cacheWrite;
-      console.log(`  ${s.mode.padEnd(8)}  ${`${s.obj.found}/${s.obj.total}`.padEnd(12)}  ${`${s.stil.found}/${s.stil.total}`.padEnd(12)}  ${pct(s.typOk, s.obj.found + s.stil.found).padEnd(7)}  ${String(s.fp).padEnd(3)}  ${String(s.findings).padEnd(7)}  ${String(s.usage.calls).padEnd(5)}  ${String(s.usage.tokOut).padEnd(7)}  ${String(inTot).padEnd(14)}  ${(s.ms / 1000 / s.n).toFixed(1)}`);
+      console.log(`  ${s.mode.padEnd(8)}  ${`${s.obj.found}/${s.obj.total}`.padEnd(12)}  ${`${s.stil.found}/${s.stil.total}`.padEnd(12)}  ${pct(s.typOk, s.obj.found + s.stil.found).padEnd(7)}  ${`${s.korr.ok}/${s.korr.total}`.padEnd(7)}  ${String(s.fp).padEnd(3)}  ${String(s.findings).padEnd(7)}  ${String(s.usage.calls).padEnd(5)}  ${String(s.usage.tokOut).padEnd(7)}  ${String(inTot).padEnd(14)}  ${(s.ms / 1000 / s.n).toFixed(1)}`);
     }
     console.log('');
   }
@@ -184,7 +189,7 @@ async function main() {
 
     const agg = {
       mode, n: CASES.length, obj: { found: 0, total: 0 }, stil: { found: 0, total: 0 },
-      typOk: 0, fp: 0, findings: 0, ms: 0, usage: { calls: 0, tokIn: 0, tokOut: 0, cacheRead: 0, cacheWrite: 0 },
+      typOk: 0, korr: { ok: 0, total: 0 }, fp: 0, findings: 0, ms: 0, usage: { calls: 0, tokIn: 0, tokOut: 0, cacheRead: 0, cacheWrite: 0 },
     };
     const perTyp = new Map();   // typ → { found, total } über alle Fälle
 
@@ -197,6 +202,12 @@ async function main() {
       const hits = c.mustCatch.map(m => findings.find(f => hitsCatch(f, m, c.text)) || null);
       const fps = findings.filter(f => (c.cleanSpans || []).some(span => overlaps(f.original, span, c.text)));
       const found = hits.filter(Boolean).length;
+      // Korrektur nur an gefundenen Stellen mit `fixed` — eine verpasste Stelle
+      // zählt schon im Recall.
+      const korr = c.mustCatch.map((m, k) => (hits[k] && m.fixed
+        ? korrekturOk(c.text, hits[k], m.fixed, c.locale || 'de-CH')
+        : null));
+      for (const r of korr) if (r) { agg.korr.total++; if (r.ok) agg.korr.ok++; }
       c.mustCatch.forEach((m, k) => {
         const bucket = objektivSet.has(m.typ) ? agg.obj : agg.stil;
         bucket.total++;
@@ -216,6 +227,10 @@ async function main() {
         const hit = hits[k];
         const typNote = hit && hit.typ !== m.typ ? `  (als ${hit.typ})` : '';
         console.log(`       ${hit ? '✔' : '✗ VERPASST'}  [${m.typ}] «${oneLine(m.needle)}»${typNote}${hit?.regel ? '  [regel]' : ''}`);
+        const kr = korr[k];
+        if (kr && !kr.ok) {
+          console.log(`          ⚠ KORREKTUR  «${oneLine(hit.original)}» → «${oneLine(hit.korrektur)}» ergibt ${kr.result == null ? 'keine Übernahme' : `«${oneLine(kr.result)}»`}; erwartet «${oneLine(m.fixed)}»`);
+        }
       });
       // Weder gepflanzt noch auf einem sauberen Satz: zur Sichtung, nicht gewertet.
       findings
@@ -229,12 +244,12 @@ async function main() {
     const totCatch = agg.obj.total + agg.stil.total;
     const recallPct = totCatch ? Math.round((totFound / totCatch) * 100) : 100;
     console.log('  ────────────────────────────────────────');
-    console.log(`  GESAMT   Recall: ${totFound}/${totCatch} (${recallPct}%)   objektiv ${agg.obj.found}/${agg.obj.total} · stil ${agg.stil.found}/${agg.stil.total}   Typ ✔ ${pct(agg.typOk, totFound)}   False-Positives: ${agg.fp}   Findings: ${agg.findings}`);
+    console.log(`  GESAMT   Recall: ${totFound}/${totCatch} (${recallPct}%)   objektiv ${agg.obj.found}/${agg.obj.total} · stil ${agg.stil.found}/${agg.stil.total}   Typ ✔ ${pct(agg.typOk, totFound)}   Korrektur ✔ ${agg.korr.ok}/${agg.korr.total}   False-Positives: ${agg.fp}   Findings: ${agg.findings}`);
     console.log(`  Verbrauch: ${agg.usage.calls} Calls · Out ${agg.usage.tokOut} · In ${agg.usage.tokIn} + Cache-Read ${agg.usage.cacheRead} + Cache-Write ${agg.usage.cacheWrite}`);
     const missed = [...perTyp].filter(([, t]) => t.found < t.total).map(([typ, t]) => `${typ} ${t.found}/${t.total}`);
     if (missed.length) console.log(`  Verpasst je Typ: ${missed.join(' · ')}`);
-    const ok = recallPct >= 80 && agg.fp === 0;
-    console.log(`  Verdikt: ${ok ? '✔ gut' : '⚠ Aufmerksamkeit nötig'} (Ziel: Recall ≥ 80 %, 0 False-Positives)\n`);
+    const ok = recallPct >= 80 && agg.fp === 0 && agg.korr.ok === agg.korr.total;
+    console.log(`  Verdikt: ${ok ? '✔ gut' : '⚠ Aufmerksamkeit nötig'} (Ziel: Recall ≥ 80 %, 0 False-Positives, jede geprüfte Korrektur richtig)\n`);
     return agg;
   }
 }

@@ -325,7 +325,7 @@ test('hubspot-push: nicht hochladbares Bild fehlt im Post und kommt als Toast-Wa
   assert.equal(job.result.imagesUploaded, 1);
   assert.equal(job.result.imagesDropped, 1);
   assert.deepEqual(job.result.toastWarnings, [
-    { key: 'sync.push.imagesDropped', params: { count: 1, pages: 'Mit Fotos' } },
+    { key: 'sync.push.imagesDropped', n: 1, params: { pages: 'Mit Fotos' } },
   ]);
   const body = mock.state.created.at(-1).postBody;
   assert.doesNotMatch(body, /iPhone|heic/);
@@ -432,6 +432,85 @@ test('hubspot-push: Draft wird WAEHREND des Pushs drueben geaendert → Konflikt
     assert.match(String(job.error || ''), /HUBSPOT_CONFLICT/);
     assert.equal(mock.state.updated.length, 0, 'der fremde Edit wird nicht ueberschrieben');
     assert.equal(hubspot.getLinkByPage(page.id).conflict_state, 'detected');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+// ── Veroeffentlichen: neuer Entwurf vs. schon live, Nachlesen ────────────────
+
+test('hubspot-push: «veroeffentlichen» bei nie veroeffentlichtem Entwurf geht per PATCH state=PUBLISHED', async () => {
+  const BOOK_ID = 91;
+  const { page } = await pageWithTeaser(BOOK_ID, 'Teaser.');
+  const job = await pushJobWith(BOOK_ID, [page.id], { mode: 'now' });
+  assert.equal(job.status, 'done', `got ${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.published, 1);
+  const id = mock.state.created[0].id;
+  assert.deepEqual(mock.state.publishedVia, [{ id, via: 'patch' }]);
+  assert.equal(hubspot.getLinkByPage(page.id).hubspot_state, 'PUBLISHED');
+});
+
+test('hubspot-push: «veroeffentlichen» bei schon live geschaltetem Post geht ueber push-live', async () => {
+  const BOOK_ID = 92;
+  const { page, postId, contentStore } = await pushedPage(BOOK_ID);
+  require('../../db/headline').setHeadline(page.id, BOOK_ID, { teaser: 'Teaser.' });
+  mock.publish(postId);
+  await contentStore.savePage(page.id, { html: '<p>Neu</p>' }, null);
+  const job = await pushJobWith(BOOK_ID, [page.id], { mode: 'now' });
+  assert.equal(job.status, 'done', `got ${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.published, 1);
+  assert.deepEqual(mock.state.publishedVia, [{ id: postId, via: 'push-live' }]);
+  assert.equal(hubspot.getLinkByPage(page.id).hubspot_state, 'PUBLISHED');
+});
+
+test('hubspot-push: Post bleibt drueben Entwurf → Warnung, nichts als veroeffentlicht gezaehlt', async () => {
+  const BOOK_ID = 93;
+  const { page } = await pageWithTeaser(BOOK_ID, 'Teaser.');
+  mock.state.ignorePublish = true;
+  const job = await pushJobWith(BOOK_ID, [page.id], { mode: 'now' });
+  assert.equal(job.status, 'done', `got ${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.published, 0);
+  assert.ok(job.result.toastWarnings.some(w => w.key === 'sync.publish.failed'), JSON.stringify(job.result.toastWarnings));
+  assert.equal(hubspot.getLinkByPage(page.id).hubspot_state, 'DRAFT');
+});
+
+test('hubspot-push: HubSpot lehnt das Veroeffentlichen ab (Beitragsbild) → Warnung, Push gelungen', async () => {
+  const BOOK_ID = 94;
+  const { page } = await pageWithTeaser(BOOK_ID, 'Teaser.');
+  mock.state.rejectPublish = 'Featured image is required to publish';
+  const job = await pushJobWith(BOOK_ID, [page.id], { mode: 'now' });
+  assert.equal(job.status, 'done', `got ${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.createdRemote, 1);
+  assert.equal(job.result.published, 0);
+  assert.ok(job.result.toastWarnings.some(w => w.key === 'sync.publish.failed'));
+  assert.equal(hubspot.getLinkByPage(page.id).hubspot_state, 'DRAFT');
+});
+
+test('hubspot-push: Nachlesen nach dem Veroeffentlichen scheitert → Status bleibt, kein blindes PUBLISHED', async () => {
+  const BOOK_ID = 95;
+  const { page } = await pageWithTeaser(BOOK_ID, 'Teaser.');
+  mock.state.failGetAfterPublish = true;
+  const job = await pushJobWith(BOOK_ID, [page.id], { mode: 'now' });
+  assert.equal(job.status, 'done', `got ${job.status}: ${job.error || ''}`);
+  assert.equal(job.result.published, 0);
+  assert.ok(job.result.toastWarnings.some(w => w.key === 'sync.publish.failed'));
+  assert.equal(hubspot.getLinkByPage(page.id).hubspot_state, 'DRAFT');
+});
+
+test('hubspot-import: HTTP-Fehler endet als hubspot.error.HUBSPOT_HTTP mit Status (failSyncJob)', async () => {
+  const BOOK_ID = 96;
+  seedHubspotBlog(BOOK_ID);
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => (/\/cms\/v3\/blogs\/posts(\?|$)/.test(String(url))
+    ? new Response('{"message":"bad"}', { status: 400, headers: { 'Content-Type': 'application/json' } })
+    : origFetch(url, opts));
+  try {
+    const jobId = ctx.shared.createJob('hubspot-import', BOOK_ID, 'tester@test.dev', 'job.label.hubspotImport');
+    ctx.shared.enqueueJob(jobId, () => hubspotSync.runHubspotImportJob(jobId, BOOK_ID, 'tester@test.dev'));
+    const job = await waitForJob(ctx.shared, jobId, { timeoutMs: 6000 });
+    assert.equal(job.status, 'error');
+    assert.equal(job.error, 'hubspot.error.HUBSPOT_HTTP');
+    assert.deepEqual(job.errorParams, { status: '400' });
   } finally {
     globalThis.fetch = origFetch;
   }

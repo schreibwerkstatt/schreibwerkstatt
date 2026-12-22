@@ -105,7 +105,7 @@ function eventKindPhrase(typ, subtyp, langIsEn) {
   const sub = subtypLabel(subtyp, langIsEn);
   return sub ? `${base} (${langIsEn ? sub.toLowerCase() : sub})` : base;
 }
-const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const { capFirst } = require('../../lib/text');
 
 // Gemeinsame Detail-Teile für Zeitstrahl- und Figuren-Ereignisse.
 function eventDetailParts(ev, { langIsEn, chapterNames = [], storyline = '' }) {

@@ -1,0 +1,133 @@
+@layer components {
+/* Werkzeug-Kachel der Buch-Übersicht (partials/bookoverview-tools.html):
+   Kopf (Klapp-Knopf + Anzahl + Legende), «Zuletzt»-Zeile, Gruppen-Raster.
+   Eckig wie alles in der Übersicht: Einträge `--radius-none`, Markierung `.dot`. */
+
+.overview-tools {
+  gap: var(--space-sm);
+}
+
+.overview-tools-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+}
+
+.overview-tools-count {
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+}
+
+.overview-tools-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-inline-start: auto;
+  font-size: var(--font-size-mini);
+  color: var(--color-accent-text);
+}
+
+/* Die Markierung «braucht eine Buchanalyse» — Farbe nur über --dot-color. */
+.overview-tool-mark {
+  --dot-color: var(--color-accent);
+}
+
+.overview-tools-recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.overview-tools-recent-label {
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+  margin-inline-end: var(--space-xs);
+}
+
+.overview-tools-all {
+  margin-inline-start: auto;
+}
+
+/* Gruppen im Spaltensatz: so viele Spalten, wie in die Kachel passen, Höhen
+   ausgeglichen (eine lange Gruppe wie «Welt & Plot» reisst im Raster eine
+   Lücke unter die kurzen). Gruppen brechen nie über zwei Spalten. Das Kind
+   trägt das Layout, das Panel (collapsible) bleibt ungestylt. */
+.overview-tools-groups {
+  columns: 170px;
+  column-gap: var(--space-lg);
+  padding-top: var(--space-xs);
+}
+
+.overview-tools-group {
+  break-inside: avoid;
+  margin-bottom: var(--space-md);
+}
+
+.overview-tools-group-label {
+  font-size: var(--font-size-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+  color: var(--color-muted);
+  padding-bottom: var(--space-xs);
+  border-bottom: var(--border-thin) solid var(--color-border);
+  margin-bottom: var(--space-2xs);
+}
+
+.overview-tools-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Ein Werkzeug: Zeile in der Gruppe, kompakter Knopf in «Zuletzt». */
+.overview-tool {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: 100%;
+  min-height: 28px;
+  padding: var(--space-xs) var(--space-6);
+  border: none;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.overview-tool:hover {
+  background: var(--color-hover);
+}
+.overview-tool[aria-disabled="true"] {
+  color: var(--color-muted);
+  cursor: default;
+}
+.overview-tool[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+.overview-tool--recent {
+  width: auto;
+  border: var(--border-thin) solid var(--color-border);
+  background: var(--color-surface);
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.overview-tool-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-tool-status {
+  margin-inline-start: auto;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+}

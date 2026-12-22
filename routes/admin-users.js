@@ -32,6 +32,7 @@ const { requireAdmin } = require('../lib/admin-mw');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
 const { db } = require('../db/connection');
+const { clientIp } = require('../lib/client-ip.js');
 
 // Cooldown zwischen Reminder-Mails. Schuetzt den Empfaenger vor Spam, falls
 // der Admin ungeduldig wird. Klick-Tracking gibt dem Admin sonst keinen
@@ -55,10 +56,6 @@ function _profileConfigGap(prof) {
 
 const router = express.Router();
 router.use(requireAdmin);
-
-function _clientIp(req) {
-  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null;
-}
 
 // Listenzeilen der Admin-Konsole: Kontozeile (appUsers.listUsers-Form, inkl.
 // invited_by_name / own_ai_provider) plus Passwort-Zustand. EINE Funktion fuer
@@ -144,7 +141,7 @@ router.post('/:email/password', express.json(), async (req, res) => {
   // vergebenen Passwort noch ein aelterer Link, der es wieder aushebelt.
   creds.revokeOpenTokens(user.email);
   appUsers.recordAuditEvent(user.email, 'password-set', {
-    ip: _clientIp(req),
+    ip: clientIp(req),
     userAgent: req.headers['user-agent'] || null,
     meta: { by: actor, mustChange: !isSelf },
   });
@@ -170,7 +167,7 @@ router.post('/:email/password-link', express.json(), async (req, res) => {
     return res.status(500).json({ error_code: 'PASSWORD_LINK_FAILED' });
   }
   appUsers.recordAuditEvent(user.email, 'password-link-sent', {
-    ip: _clientIp(req),
+    ip: clientIp(req),
     userAgent: req.headers['user-agent'] || null,
     meta: { by: actor, purpose, mailSent: !!result.mail.sent },
   });
@@ -191,7 +188,7 @@ router.delete('/:email/password', (req, res) => {
   creds.deleteCredential(user.email);
   creds.revokeOpenTokens(user.email);
   appUsers.recordAuditEvent(user.email, 'password-removed', {
-    ip: _clientIp(req),
+    ip: clientIp(req),
     userAgent: req.headers['user-agent'] || null,
     meta: { by: actor },
   });
@@ -305,7 +302,7 @@ router.put('/:email', express.json(), (req, res) => {
   if (!user) return res.status(404).json({ error_code: 'USER_NOT_FOUND' });
 
   const { global_role, status, can_invite_users, monthly_budget_usd, budget_mode, ai_profile_id } = req.body || {};
-  const ip = _clientIp(req);
+  const ip = clientIp(req);
   const userAgent = req.headers['user-agent'] || null;
   const actor = sessionEmail(req);
   const isSelf = target === String(actor || '').toLowerCase();
@@ -414,7 +411,7 @@ router.delete('/:email', (req, res) => {
   }
   appUsers.softDeleteUser(target);
   appUsers.recordAuditEvent(target, 'deleted', {
-    ip: _clientIp(req),
+    ip: clientIp(req),
     userAgent: req.headers['user-agent'] || null,
     meta: { by: sessionEmail(req) },
   });

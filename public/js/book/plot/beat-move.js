@@ -4,7 +4,7 @@
 //
 // Alles läuft über die geprüfte Drop-Mechanik (beats.js#_dropBeat →
 // _persistCells → PUT /plot/beats/order, Undo-Record `beat-place`,
-// loadBoard-Rollback bei Fehler) — bewusst KEIN eigener PUT daneben, sonst gäbe
+// loadBoard-Rollback bei Fehler, Platz relativ zum sichtbaren Nachbarn) — bewusst KEIN eigener PUT daneben, sonst gäbe
 // es zwei Wege, die Zell-Reihenfolge zu schreiben.
 
 export const beatMoveMethods = {
@@ -45,11 +45,23 @@ export const beatMoveMethods = {
     return opts;
   },
 
-  // Position des Beats in seiner Zelle (ungefilterte Liste — dieselbe, die
-  // _dropBeat neu nummeriert).
+  // Position des Beats unter den SICHTBAREN Beats seiner Zelle (Filter,
+  // eingeklappte Verworfene im flachen Board): ↑/↓ tauscht mit dem nächsten
+  // sichtbaren Nachbarn und springt über ausgeblendete hinweg — sonst wäre der
+  // Klick ohne sichtbare Wirkung. Ist der Beat selbst nicht sichtbar (offener
+  // Edit gegen einen Filter), zählt die volle Zell-Liste.
   _beatCellPos(beat) {
-    const list = this.beatsForCell(beat.act_id, beat.thread_id ?? null);
-    return { list, idx: list.findIndex(b => b.id === beat.id) };
+    const tid = beat.thread_id ?? null;
+    const visible = (this.threads || []).length
+      ? this.filteredBeatsForCell(beat.act_id, tid)
+      : this.visibleBeatsForAct(beat.act_id);
+    let list = visible.filter(b => (b.thread_id ?? null) === tid);
+    let idx = list.findIndex(b => b.id === beat.id);
+    if (idx < 0) {
+      list = this.beatsForCell(beat.act_id, tid);
+      idx = list.findIndex(b => b.id === beat.id);
+    }
+    return { list, idx };
   },
 
   canMoveBeatStep(beat, dir) {
@@ -58,13 +70,15 @@ export const beatMoveMethods = {
     return idx >= 0 && idx + dir >= 0 && idx + dir < list.length;
   },
 
+  // Nach oben: vor den sichtbaren Vorgänger; nach unten: direkt hinter den
+  // sichtbaren Nachfolger (_dropBeat platziert relativ zu diesem Nachbarn).
   async moveBeatStep(beat, dir) {
     if (!this.canMoveBeatStep(beat, dir)) return;
     const { list, idx } = this._beatCellPos(beat);
-    const rest = list.filter(b => b.id !== beat.id);
-    // _dropBeat fügt VOR beforeBeatId ein; null = ans Zellen-Ende.
-    const before = rest[idx + dir]?.id ?? null;
-    await this._moveBeatVia(beat, beat.act_id, beat.thread_id ?? null, before, dir < 0 ? 'up' : 'down');
+    const neighbour = list[idx + dir];
+    const before = dir < 0 ? neighbour.id : null;
+    const after = dir > 0 ? neighbour.id : null;
+    await this._moveBeatVia(beat, beat.act_id, beat.thread_id ?? null, before, dir < 0 ? 'up' : 'down', after);
   },
 
   // Akt und/oder Strang wechseln. Passt der aktuelle Akt nicht zum Ziel-Strang
@@ -90,12 +104,12 @@ export const beatMoveMethods = {
   // Kurzlebiger Re-Entry-Guard (async, nicht im Initial-State — siehe
   // cards/CLAUDE.md „State explizit deklariert"): ein Doppelklick auf „nach
   // oben" darf nicht zwei Drops auf denselben Ausgangsstand absetzen.
-  async _moveBeatVia(beat, actId, threadId, beforeId, focusKey) {
-    if (this._beatMoveInFlight || this.busy) return;
+  async _moveBeatVia(beat, actId, threadId, beforeId, focusKey, afterId = null) {
+    if (this._beatMoveInFlight || this.busy || this._inHistoryFlight) return;
     this._beatMoveInFlight = true;
     try {
       this._dragBeatId = beat.id;
-      await this._dropBeat(actId, threadId, beforeId);
+      await this._dropBeat(actId, threadId, beforeId, { afterBeatId: afterId });
     } finally {
       this._beatMoveInFlight = false;
     }

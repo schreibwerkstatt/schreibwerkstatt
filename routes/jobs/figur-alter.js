@@ -44,6 +44,8 @@ const {
 const embed = require('../../lib/embed');
 const { semanticQuery, indexReady } = require('../../lib/semantic-retrieval');
 const { bestLivePassage } = require('../../lib/live-passage');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+const { figureNameLookup, askInBundles } = require('./shared/figure-bundles');
 
 // Deckel pro Figur. Mehr Stellen heisst nicht mehr Erkenntnis: das Alter einer
 // Figur haengt an einer Handvoll Saetzen, und die Auswahl verteilt sich bewusst
@@ -173,7 +175,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     // ersetzt den Index (Full-Replace) mit den bis dahin gesammelten Teilfunden und
     // meldet `done` — der vorige Stand waere weg und der Teilstand als aktuell markiert.
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     updateJob(jobId, { statusText: 'job.phase.figurAlterCollect', progress: 4 });
@@ -296,29 +298,8 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     // einer ID; der Prompt verlangt den Namen aus der Liste (= Vollname), der
     // Kurzname ist die Toleranz dafuer, dass es «Anna» statt «Anna Berg» schreibt.
     //
-    // Ein Kurzname wird nur eingetragen, wenn er EINDEUTIG ist: haben zwei Figuren
-    // dieselbe «Anna», ist die Zuordnung geraten — und eine falsch zugeordnete
-    // Altersangabe ist schlimmer als eine fehlende (sie steht mit Beleg in der
-    // Tabelle und sieht dadurch besonders glaubwuerdig aus).
-    // Dasselbe gilt fuer zwei Figuren mit gleichem Vollnamen: deren Funde werden
-    // verworfen (`verworfen.figur`), statt still der ersten zuzufallen.
-    const fullCount = new Map();
-    const shortCount = new Map();
-    for (const f of figuren) {
-      const full = foldWord(f.name);
-      if (full) fullCount.set(full, (fullCount.get(full) || 0) + 1);
-      const k = foldWord(f.kurzname);
-      if (k) shortCount.set(k, (shortCount.get(k) || 0) + 1);
-    }
-    const nameLookup = new Map();
-    for (const f of figuren) {
-      const full = foldWord(f.name);
-      if (full && fullCount.get(full) === 1) nameLookup.set(full, f);
-    }
-    for (const f of figuren) {
-      const k = foldWord(f.kurzname);
-      if (k && shortCount.get(k) === 1 && !fullCount.has(k)) nameLookup.set(k, f);
-    }
+    // Name → Figur (shared/figure-bundles.js): Kurz- und Vollname nur, wenn eindeutig.
+    const nameLookup = figureNameLookup(figuren);
 
     const fundeByFigur = new Map();
     let verworfenZitat = 0, verworfenZahl = 0, verworfenFigur = 0, verworfenWert = 0, verworfenBezugsjahr = 0;
@@ -398,51 +379,28 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
       + `buendel=${bundles.length} embedQueries=${embedQueries} stellenVerworfen=${stellenDropped}`,
     );
 
-    // Arbeitsliste statt fester Schleife: reisst ein Bündel am Output-Cap (viele
-    // Funde in einem Bündel), wird es halbiert und beide Hälften laufen einzeln —
-    // statt den ganzen Lauf mit `aiTruncated` zu verwerfen. Eine einzelne Figur, die
-    // allein nicht passt, bleibt ein Fehler (dann ist das Cap schlicht zu klein).
-    const queue = [...bundles];
-    let done = 0;
-    while (queue.length) {
-      throwIfAborted();
-      const bundle = queue.shift();
-      const total = done + queue.length + 1;
-      const from = AI_FROM + Math.floor((done / total) * (AI_TO - AI_FROM));
-      const to = AI_FROM + Math.floor(((done + 1) / total) * (AI_TO - AI_FROM));
-      updateJob(jobId, {
-        statusText: 'job.phase.figurAlterAsk',
-        statusParams: { done: done + 1, total },
-        progress: from,
-      });
-      const stellenOf = new Map(bundle.map(b => [b.fig.id, b.stellen]));
-      const labelOf = new Map();
-      bundle.forEach((b, i) => b.stellen.forEach((st, k) => labelOf.set(st, `${i + 1}.${k + 1}`)));
-      let result;
-      try {
-        result = await aiCall(jobId, tok,
-          buildFigurAlterPrompt(bundle.map(b => ({
-            name: b.fig.name, kurzname: b.fig.kurzname, typ: b.fig.typ,
-            geburtstag: b.fig.geburtstag,
-            stellen: b.stellen.map(s => ({ satz: s.satz, chapter: s.chapter, page_name: s.page_name, indirekt: s.indirekt, semantisch: !!s.semantisch, erzaehler: !!s.erzaehler })),
-          })), BUCH_KONTEXT, buchJahre),
-          systemPrompt, from, to, 4000, 0.25, MAX_OUT_TOKENS, undefined, SCHEMA_FIGUR_ALTER,
-        );
-      } catch (e) {
-        if (e?.message === 'job.error.aiTruncated' && bundle.length > 1) {
-          const mid = Math.ceil(bundle.length / 2);
-          queue.unshift(bundle.slice(0, mid), bundle.slice(mid));
-          logger.warn(`Alters-Analyse: Bündel mit ${bundle.length} Figuren am Output-Cap abgeschnitten – wird geteilt.`);
-          continue;
-        }
-        throw e;
-      }
-      // Pflichtfeld: fehlt `funde`, hat der Provider nicht geantwortet wie
-      // verlangt. Ein leeres ARRAY ist dagegen gueltig (Stellen ohne Aussage).
-      if (!Array.isArray(result?.funde)) throw i18nError('job.error.figurAlterMissing');
-      consume(result.funde, stellenOf, labelOf);
-      done++;
-    }
+    // Bündel-Schleife (Teilen am Output-Cap): shared/figure-bundles.js#askInBundles.
+    await askInBundles([...bundles], {
+      jobId, statusText: 'job.phase.figurAlterAsk', logLabel: 'Alters-Analyse', logger, throwIfAborted,
+      aiFrom: AI_FROM, aiTo: AI_TO,
+      ask: (bundle, from, to) => aiCall(jobId, tok,
+        buildFigurAlterPrompt(bundle.map(b => ({
+          name: b.fig.name, kurzname: b.fig.kurzname, typ: b.fig.typ,
+          geburtstag: b.fig.geburtstag,
+          stellen: b.stellen.map(s => ({ satz: s.satz, chapter: s.chapter, page_name: s.page_name, indirekt: s.indirekt, semantisch: !!s.semantisch, erzaehler: !!s.erzaehler })),
+        })), BUCH_KONTEXT, buchJahre),
+        systemPrompt, from, to, 4000, 0.25, MAX_OUT_TOKENS, undefined, SCHEMA_FIGUR_ALTER,
+      ),
+      consume: (result, bundle) => {
+        // Pflichtfeld: fehlt `funde`, hat der Provider nicht geantwortet wie
+        // verlangt. Ein leeres ARRAY ist dagegen gueltig (Stellen ohne Aussage).
+        if (!Array.isArray(result?.funde)) throw i18nError('job.error.figurAlterMissing');
+        const stellenOf = new Map(bundle.map(b => [b.fig.id, b.stellen]));
+        const labelOf = new Map();
+        bundle.forEach((b, i) => b.stellen.forEach((st, k) => labelOf.set(st, `${i + 1}.${k + 1}`)));
+        consume(result.funde, stellenOf, labelOf);
+      },
+    });
 
     // ── Schicht 3: Verdichtung ──────────────────────────────────────────────
     // Letzter Abbruch-Punkt VOR dem Full-Replace: was bis hier gesammelt ist, ist ein

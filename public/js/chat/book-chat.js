@@ -77,13 +77,17 @@ export const bookChatMethods = {
     return !!ci.retrievalMode && ci.retrievalMode !== 'full';
   },
   // `full`: dieselbe Frage mit `mode: 'full'` (sendExtra unten liest `_bookChatSendMode`).
-  // Der Entwurf im Eingabefeld bleibt (sendBookChatText, chat-base.js).
+  // `supersedes`: die abgebrochene Antwort — der Server lässt ihre Runde im
+  // Modell-Verlauf weg (shared/queries.js#buildChatMessageHistory), im Gespräch bleibt
+  // sie sichtbar. Der Entwurf im Eingabefeld bleibt (sendBookChatText, chat-base.js).
   async retryBookChatQuestion(msgIdx, { full = false } = {}) {
     const q = this._bookChatQuestionFor(msgIdx);
     if (!q || this.bookChatLoading || this.isBookChatSessionActive(this.bookChatSessionId)) return;
+    const answerId = this.bookChatMessages[msgIdx]?.id;
     this._bookChatSendMode = full ? 'full' : null;
+    this._bookChatSupersedes = Number.isInteger(answerId) ? answerId : null;
     try { await this.sendBookChatText(q); }
-    finally { this._bookChatSendMode = null; }
+    finally { this._bookChatSendMode = null; this._bookChatSupersedes = null; }
   },
 
   // Frage an den Recherche-Chat übergeben. Schnittstelle: Window-Event
@@ -122,7 +126,10 @@ export const bookChatMethods = {
     newSessionUrl: '/chat/session/book',
     newSessionBody: () => ({ book_id: parseInt(Alpine.store('nav').selectedBookId) }),
     sendUrl: '/jobs/book-chat',
-    sendExtra: (ctx) => (ctx._bookChatSendMode === 'full' ? { mode: 'full' } : {}),
+    sendExtra: (ctx) => ({
+      ...(ctx._bookChatSendMode === 'full' ? { mode: 'full' } : {}),
+      ...(ctx._bookChatSupersedes ? { supersedes: ctx._bookChatSupersedes } : {}),
+    }),
     // Cache-Wurf best effort: scheitert er (offline, Server), läuft das neue
     // Gespräch trotzdem an.
     onBeforeNewSession: async function () {

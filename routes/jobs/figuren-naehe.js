@@ -17,6 +17,7 @@ const {
 const { resolveProvider } = require('../../lib/ai');
 const { listRelationsForNaehe, setRelationNaehe } = require('../../db/figures/naehe');
 const { normNaehe } = require('../../lib/relation-naehe');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 // Beziehungen pro Call: ~200 Zeichen Eingabe und ~15 Ausgabe-Tokens je Zeile.
 const BATCH = 80;
@@ -30,7 +31,7 @@ async function runFigurenNaeheJob(jobId, bookId, userEmail, { alle = false } = {
     const { buildNaeheSystemPrompt, buildNaehePrompt, buildNaeheSchema } = await getPrompts(userEmail);
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     updateJob(jobId, { statusText: 'job.phase.naeheCollect', progress: 3 });

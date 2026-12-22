@@ -243,15 +243,14 @@ export const ACTIONS = [
     requiresBook: true, minRole: 'editor', hiddenForBuchtyp: ['lyrik', 'tagebuch', 'journalismus'],
     aliases: ['exposé','expose','synopse','synopsis','klappentext','blurb','logline','pitch','agentur','verlag','bewerbung'],
     run: async () => { (await import('../book/book-settings/open-tab.js')).openBookSettingsTab('expose'); } },
-  // Direktsprung auf einen Reiter der Bucheinstellungen. Der Exposé-Reiter hat
-  // mit `action.expose` schon seinen Eintrag; `sync` gibt es nur bei Blogs
-  // (bookSettingsIsBlog im Partial). `searchOnly`: erscheinen erst mit Query,
-  // die leere Palette listet sie nicht.
+  // Direktsprung auf einen Reiter der Bucheinstellungen (Exposé: `action.expose`;
+  // `sync` nur bei Blogs). `searchOnly`: erst mit Query, nicht in der leeren Palette.
   ...[
     ['book',        ['buch','titel','title','sprache','language','buchtyp']],
-    ['context',     ['kontext','stil','style','ziele','goals','zitierstil']],
+    ['goals',       ['status','ziele','goals','tagesziel','zielumfang','deadline','abgabe','abgeschlossen','fertig','statistik']],
+    ['context',     ['kontext','stil','style','stilprofil','zitierstil','handlungsjahr','gendern','gender','anrede','mundart','dialekt']],
     // Liste = SCHULWEG_OHNE_BUCHTYPEN (school-path.js), gegated in buchtyp-drift.test.mjs.
-    ['school',      ['schule','schulsystem','schulweg','schullaufbahn','klasse','handlungsjahr','school'], { hiddenForBuchtyp: ['sachbuch','wissenschaft','essay','lyrik','blog','journalismus'] }],
+    ['school',      ['schule','schulsystem','schulweg','schullaufbahn','klasse','school'], { hiddenForBuchtyp: ['sachbuch','wissenschaft','essay','lyrik','blog','journalismus'] }],
     ['sources',     ['quellen','literatur','bibliography','zitieren']],
     ['share',       ['teilen','share','link','freigabe','leser','reader']],
     ['publication', ['publikation','veröffentlichung','publish','klappentext','blurb','isbn','verlag','publisher','cover','vita','autorname']],
@@ -509,6 +508,27 @@ export function configFlags() {
   return Object.fromEntries(REQUIRED_CONFIG_FLAGS.map(k => [k, !!store[k]]));
 }
 
+/** Laufzeit-Kontext für isFeatureAvailable & Co. — eine Quelle für die
+ *  Command-Palette und die Werkzeug-Kachel der Buch-Übersicht, damit beide
+ *  dieselben Karten anbieten. */
+export function featureCtx() {
+  const root = window.__app || {};
+  const nav = window.Alpine.store('nav');
+  return {
+    selectedBookId: nav.selectedBookId,
+    hasBooks: (nav.books || []).length > 0,
+    pages: nav.pages,
+    bookRole: root.currentBookRole || null,
+    buchtyp: (typeof root.currentBuchtyp === 'function' ? root.currentBuchtyp() : null) || null,
+    cloudModelEffective: (window.Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
+    config: configFlags(),
+    // Leiste neben dem Notebook-Editor (action.pageChat/pageIdeen).
+    pageAside: {
+      chat: !!root.canOpenPageAside?.('chat'),
+      ideen: !!root.canOpenPageAside?.('ideen'),
+    },
+  };
+}
 export function configSatisfied(feature, config) {
   return !feature?.requiresConfig || !!config?.[feature.requiresConfig];
 }

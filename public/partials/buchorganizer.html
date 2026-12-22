@@ -39,12 +39,12 @@
     <div class="btn-group organizer-action-group">
       <button type="button" class="icon-btn"
               @click="historyUndo()"
-              :disabled="_undoStack.length === 0 || organizerSaving"
+              :disabled="!canUndo()"
               :data-tip="$app.withHotkey($app.t('bookOrganizer.undoTip'), 'undo')"
               :aria-label="$app.t('bookOrganizer.undo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#undo"/></svg></button>
       <button type="button" class="icon-btn"
               @click="historyRedo()"
-              :disabled="_redoStack.length === 0 || organizerSaving"
+              :disabled="!canRedo()"
               :data-tip="$app.withHotkey($app.t('bookOrganizer.redoTip'), 'redo')"
               :aria-label="$app.t('bookOrganizer.redo')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#redo"/></svg></button>
       <button type="button" class="icon-btn"

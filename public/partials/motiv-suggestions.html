@@ -35,6 +35,12 @@
             <span class="chat-vorschlag-field" x-text="$app.t('motiv.brainstorm.triggers')"></span>
             <span x-text="(s.trigger_terms || []).join(', ')"></span>
           </div>
+          <!-- Trigger gegen den Text geprüft (Job: _verifyTriggers). Fehlt das Feld
+               (Thema, ältere Läufe, Suche ausgefallen), ist nichts geprüft. -->
+          <div class="chat-vorschlag-row" x-show="s.textStellen != null">
+            <span class="chat-vorschlag-field" x-text="$app.t('motiv.brainstorm.textStellenLabel')"></span>
+            <span x-text="s.textStellen ? $app.tn('motiv.brainstorm.textStellen', s.textStellen) : $app.t('motiv.brainstorm.textStellenNone')"></span>
+          </div>
           <!-- Thema beim Übernehmen wählen (nur offene Motiv-Vorschläge). -->
           <div class="chat-vorschlag-row" x-show="!s._state && s.typ === 'motiv' && themes.length">
             <span class="chat-vorschlag-field" x-text="$app.t('motiv.brainstorm.theme')"></span>

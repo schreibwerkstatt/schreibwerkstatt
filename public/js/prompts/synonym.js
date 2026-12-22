@@ -3,6 +3,7 @@
 
 import { _obj, _str } from './schema-utils.js';
 import { windowSpan } from '../editor/shared/synonym-text.js';
+import { escapeRegex } from '../utils/escape.js';
 
 // Deckel für den Satz-Kontext. Der Editor schickt höchstens SENTENCE_MAX
 // (600) Zeichen; der Server deckelt zusätzlich, weil ältere oder fremde
@@ -34,7 +35,7 @@ export function prepareSynonymSatz(wort, satz, wortOffset = null) {
     idx = pre.length;
   } else {
     clean = norm(raw).trim();
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})(?=$|[^\\p{L}\\p{N}])`, 'u');
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${escapeRegex(w)})(?=$|[^\\p{L}\\p{N}])`, 'u');
     const m = w ? re.exec(clean) : null;
     if (m) idx = m.index + m[1].length;
   }

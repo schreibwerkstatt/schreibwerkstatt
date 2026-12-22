@@ -44,6 +44,7 @@ const {
   listPagesForDialogue,
   getLatestPageCheck,
 } = require('../../../db/book-chat/text');
+const { throwIfAborted } = require('../../../lib/abort.js');
 
 // ── search_passages ───────────────────────────────────────────────────────────
 
@@ -158,7 +159,7 @@ async function tool_search_passages(input, ctx) {
 
   outer: for (const p of (isRegex ? [] : orderedPages)) {
     if (Date.now() > deadline) break;
-    if (ctx.jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    throwIfAborted(ctx.jobSignal);
     const text = htmlToPlainText(p.body_html || '');
     if (!text) continue;
     re.lastIndex = 0;
@@ -374,7 +375,7 @@ async function _quoteByOffset(input, ctx) {
   if (!pageRow || pageRow.book_id !== ctx.bookId) {
     return { error: 'Abschnitt nicht im aktuellen Buch.', errorKey: 'chat.toolError.pageNotInBook' };
   }
-  if (ctx.jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  throwIfAborted(ctx.jobSignal);
   const pd = await contentStore.loadPage(pageId);
   const text = htmlToPlainText(pd.html || '');
   if (offset >= text.length) {
@@ -421,7 +422,7 @@ async function _quoteByPattern(input, ctx) {
   if (!pageRow || pageRow.book_id !== ctx.bookId) {
     return { error: 'Abschnitt nicht im aktuellen Buch.', errorKey: 'chat.toolError.pageNotInBook' };
   }
-  if (ctx.jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  throwIfAborted(ctx.jobSignal);
   const pd = await contentStore.loadPage(pageId);
   const text = htmlToPlainText(pd.html || '');
 

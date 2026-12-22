@@ -15,12 +15,18 @@
 import { EVT } from '../events.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
+import { exportProfileSlice } from './export-profile-slice.js';
 import { exportScopeSlice, exportJobSlice, unnumberedChipsSlice, exportSnapshotSlice, exportSavedFlashSlice, profileTransferSlice } from './export-card-base.js';
 
 export function registerDocxExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('docxExportCard', () => ({
     ...exportScopeSlice(),
+    ...exportProfileSlice({
+      base: '/docx-export',
+      prefix: 'docxExport',
+      errorText: (self, d, fallbackKey) => window.__app.tError(d) || window.__app.t(fallbackKey),
+    }),
     ...exportSnapshotSlice(),
     ...exportSavedFlashSlice(),
     ...exportJobSlice({
@@ -97,92 +103,7 @@ export function registerDocxExportCard() {
       return role === 'editor' || role === 'owner' || role == null;
     },
 
-    // ── Profile ───────────────────────────────────────────────────────────
-    async loadProfiles() {
-      try {
-        const r = await fetch('/docx-export/profiles');
-        // 5xx/Netzfehler ≠ „noch keine Profile" — sonst legte jedes Öffnen ein
-        // weiteres Standard-Profil an.
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const d = await r.json();
-        this.profiles = d.profiles || [];
-        if (!this.profiles.length) {
-          // Erstes Öffnen: ein Standard-Profil anlegen (Server nutzt defaultConfig).
-          await this._createProfileNamed(window.__app.t('docxExport.defaultProfileName'));
-          return;
-        }
-        const def = this.profiles.find(p => p.is_default) || this.profiles[0];
-        const target = this.profiles.some(p => p.id === this.activeProfileId) ? this.activeProfileId : def.id;
-        await this.selectProfile(target);
-      } catch (e) {
-        console.error('loadProfiles', e);
-      }
-    },
-
-    // Erst laden, dann umhängen — kein Frame ohne Formular (wie PDF-Karte).
-    async selectProfile(id) {
-      const seq = ++this._selectSeq;
-      let profile = null;
-      try {
-        const r = await fetch(`/docx-export/profiles/${id}`);
-        if (r.ok) profile = await r.json();
-      } catch {}
-      if (seq !== this._selectSeq) return;
-      await this._unmountFormThen(() => { this.activeProfileId = id; });
-      if (!profile) { this.activeProfile = null; return; }
-      this.activeProfile = profile;
-      this._formMounted = true;
-    },
-
-    async _createProfileNamed(name, cloneFromId) {
-      const body = { name: String(name || '').trim() };
-      if (!body.name) return;
-      if (cloneFromId) body.clone_from = cloneFromId;
-      this.creating = true;
-      try {
-        const r = await fetch('/docx-export/profiles', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-        });
-        if (!r.ok) {
-          const d = await r.json().catch(() => ({}));
-          this.exportError = window.__app.tError(d) || window.__app.t('docxExport.error.createFailed');
-          return;
-        }
-        const profile = await r.json();
-        this.profiles.push(profile);
-        this.newProfileName = '';
-        this.cloneFromId = null;
-        this._profileRow = null;
-        await this.selectProfile(profile.id);
-      } finally {
-        this.creating = false;
-      }
-    },
-
-    async createProfile() {
-      await this._createProfileNamed(this.newProfileName, this.cloneFromId);
-    },
-
-    async deleteProfile(id) {
-      if (this.profiles.length <= 1) return; // letztes Profil nicht löschen
-      if (!await window.__app.appConfirm({ message: window.__app.t('docxExport.confirmDelete'), danger: true })) return;
-      const r = await fetch(`/docx-export/profiles/${id}`, { method: 'DELETE' });
-      if (!r.ok) return;
-      this.profiles = this.profiles.filter(p => p.id !== id);
-      if (this.activeProfileId === id) {
-        await this.selectProfile(this.profiles[0].id);
-      }
-    },
-
-    async setDefaultProfile(id) {
-      const r = await fetch(`/docx-export/profiles/${id}/default`, { method: 'POST' });
-      if (!r.ok) return;
-      this.profiles.forEach(p => { p.is_default = p.id === id; });
-      // Auch das separat geladene aktive Profil mitziehen, sonst bleibt der
-      // „Als Standard"-Button sichtbar, obwohl das Profil schon Standard ist.
-      if (this.activeProfile && this.activeProfile.id === id) this.activeProfile.is_default = true;
-    },
-
+    // ── Profile (Laden/Wählen/Anlegen/Löschen: export-profile-slice.js) ───
     async saveProfile() {
       if (!this.activeProfile) return;
       this.saving = true;

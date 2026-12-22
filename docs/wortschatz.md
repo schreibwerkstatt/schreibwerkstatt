@@ -98,8 +98,8 @@ SSoT: [lib/lexicon/tokenize.js](../lib/lexicon/tokenize.js).
   Importen und würden sie teilen.
 - **Apostroph-Faltung:** `’` und `ʼ` → `'`. Dieselbe Begründung wie ß → ss.
 - **Benannte HTML-Entities** dekodiert [lib/html-text.js](../lib/html-text.js) über die
-  vollständige Tabelle [lib/html-entities.js](../lib/html-entities.js) (Spiegel im
-  Frontend, Parity gegated) — sonst wird `f&uuml;r` zu „uuml".
+  vollständige Tabelle [public/js/html-entities.js](../public/js/html-entities.js) (eine
+  Datei für Server und Frontend) — sonst wird `f&uuml;r` zu „uuml".
 - **`tokens` ist bewusst kleiner als `page_stats.words`.** Dort zählt jede
   whitespace-getrennte Einheit. Kein Drift, sondern zwei verschiedene Grössen.
 - **ß → ss.** Die App läuft auf Schweizer Schreibnorm (`baseRules` in

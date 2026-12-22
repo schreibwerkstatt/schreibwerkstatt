@@ -32,7 +32,8 @@ const {
   insertDetectRun, listDetectRuns, getDetectRun, deleteDetectRun,
 } = require('../../db/sources');
 const { getBookSettings } = require('../../db/schema');
-const { parsePersonName } = require('../../lib/bib-parse');
+const { normalizeModelWerk } = require('../../lib/source-werk');
+const { sleep } = require('../../lib/http-util');
 const { searchWork } = require('../../lib/source-lookup');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
@@ -50,36 +51,15 @@ const LOOKUP_GAP_MS = 120;
 // kleine Abweichungen des Modells nicht schaden, lang genug fuer Eindeutigkeit.
 const LOCATE_PROBE_CHARS = 48;
 
-const _sleep = ms => new Promise(r => setTimeout(r, ms));
-
 /** Vergleichsform fuer Titel-Dedup und Fundstellensuche. */
-function _norm(s) {
-  return String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
+const { textKey: _norm } = require('../../lib/esm-bridge').textKeyUtil();
 
-/** Ein Modell-Fund → Kandidat in `sources`-naher Form. null, wenn er nichts
- *  benennt (weder Titel noch Person) — das waere ein Verzeichniseintrag ohne
- *  Gegenstand, dieselbe Grenze wie _hasIdentity in routes/sources.js. */
+/** Ein Modell-Fund → Kandidat (lib/source-werk.js) samt wörtlicher Erwähnung. */
 function _normalizeWerk(v, typeMap) {
-  if (!v || typeof v !== 'object') return null;
-  const title = typeof v.titel === 'string' ? v.titel.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
-  const authors = (Array.isArray(v.autoren) ? v.autoren : [])
-    .filter(s => typeof s === 'string' && s.trim())
-    .slice(0, 20)
-    .map(s => parsePersonName(s.trim().slice(0, 200), { natural: true }))
-    .filter(Boolean);
-  if (!title && !authors.length) return null;
-
-  // Jahr nur als Jahreszahl uebernehmen — das Modell schreibt gelegentlich
-  // „1962/1970" oder „um 1962" in das Feld.
-  const yearHit = /\b(1[0-9]{3}|2[0-9]{3})\b/.exec(String(v.jahr ?? ''));
+  const werk = normalizeModelWerk(v, typeMap);
+  if (!werk) return null;
   return {
-    csl_type: typeMap[v.typ] || 'other',
-    title: title || null,
-    authors,
-    container_title: typeof v.container === 'string' && v.container.trim()
-      ? v.container.replace(/\s+/g, ' ').trim().slice(0, 500) : null,
-    year: yearHit ? yearHit[1] : null,
+    ...werk,
     erwaehnung: typeof v.erwaehnung === 'string'
       ? v.erwaehnung.replace(/\s+/g, ' ').trim().slice(0, 300) : '',
   };
@@ -293,7 +273,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
             // dieselbe Haltung wie beim Geocoding und bei veraPDF.
             logger.warn(`Register-Lookup fehlgeschlagen (${c.title || '?'}): ${e.message}`);
           }
-          await _sleep(LOOKUP_GAP_MS);
+          await sleep(LOOKUP_GAP_MS);
         }
       }
       vorschlaege.push(item);

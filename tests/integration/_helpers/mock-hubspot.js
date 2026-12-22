@@ -11,13 +11,22 @@
 // 404-Formen wie gemessen (2026-12): GET …/posts/{id} und …/files/{id} antworten
 // mit LEEREM Body, der Entwurfs-Endpunkt mit `"errorType":"NOT_FOUND"`.
 //   publish(id)     Post drueben publizieren (state + url)
-// Push-Dialog: POST …/draft/push-live und POST …/schedule landen in
-// `state.published` bzw. `state.scheduled`; `onBeforeDraftPatch(id)` laeuft
+// Push-Dialog, Semantik wie dokumentiert: POST …/draft/push-live uebernimmt den
+// Buffer in den Post, veroeffentlicht aber nur einen schon live gewesenen Post;
+// ein nie veroeffentlichter Entwurf geht per PATCH …/posts/{id} mit
+// `state: 'PUBLISHED'` live. Was live ging, landet in `state.published` (Weg in
+// `state.publishedVia`), Planen in `state.scheduled`. `rejectPublish` (Text)
+// laesst PATCH state=PUBLISHED mit 400 scheitern (fehlendes Beitragsbild …),
+// `ignorePublish` laesst ihn still DRAFT, `failGetAfterPublish` laesst GET
+// …/posts/{id} nach einem Veroeffentlichen scheitern (Nachlesen unmoeglich); `onBeforeDraftPatch(id)` laeuft
 // direkt vor einem PATCH (Race-Tests: drueben aendert jemand waehrend des Pushs).
 
-const { HUBSPOT_BASE } = require('../../../lib/hubspot-client');
+const { HUBSPOT_BASE, _resetRateLimitForTests } = require('../../../lib/hubspot-client');
 
 function makeMock() {
+  // Jeder Mock startet mit leerem Rate-Limit: alle Tests teilen das Token
+  // `pat-x`, und 100 Requests je 10 s liessen spaetere Tests sonst warten.
+  _resetRateLimitForTests();
   let clock = Date.parse('2026-01-01T00:00:00.000Z');
   const tick = () => new Date(clock += 1000).toISOString();
 
@@ -37,7 +46,11 @@ function makeMock() {
     deleted: new Set(),
     files: [],          // POST /files/v3/files
     calls: [],
-    published: [],      // POST …/draft/push-live
+    published: [],      // live gegangen (push-live auf Live-Post, PATCH state=PUBLISHED)
+    publishedVia: [],   // { id, via: 'push-live' | 'patch' }
+    rejectPublish: null,
+    ignorePublish: false,
+    failGetAfterPublish: false,
     scheduled: [],      // POST /cms/v3/blogs/posts/schedule
     failOnCreate: false,
     routeGone: false,
@@ -96,9 +109,15 @@ function makeMock() {
       // Live schalten ist ein Schreibvorgang: HubSpot setzt `updated` neu,
       // auch am Entwurf (der jetzt dem Live-Stand entspricht).
       const at = tick();
-      Object.assign(p, state.drafts[id] || {}, { state: 'PUBLISHED', url: `https://blog.example.com/p/${id}`, updated: at });
-      state.drafts[id] = { ...(state.drafts[id] || p), state: 'PUBLISHED', updated: at };
-      state.published.push(id);
+      const wasLive = p.state === 'PUBLISHED';
+      // Nie veroeffentlicht: der Buffer wandert in den Post, der bleibt Entwurf.
+      Object.assign(p, state.drafts[id] || {}, { state: p.state, updated: at });
+      state.drafts[id] = { ...(state.drafts[id] || p), state: p.state, updated: at };
+      if (wasLive) {
+        p.url = `https://blog.example.com/p/${id}`;
+        state.published.push(id);
+        state.publishedVia.push({ id, via: 'push-live' });
+      }
       return new Response(null, { status: 204 });
     }
     if (path === '/cms/v3/blogs/posts/schedule' && method === 'POST') {
@@ -126,8 +145,30 @@ function makeMock() {
       }
     }
     const getMatch = path.match(/^\/cms\/v3\/blogs\/posts\/([^/]+)$/);
+    if (getMatch && method === 'PATCH') {
+      const id = decodeURIComponent(getMatch[1]);
+      const p = findPost(id);
+      if (!p || state.deleted.has(id)) return modelNotFound(id);
+      const body = JSON.parse(opts.body || '{}');
+      if (body.state === 'PUBLISHED' && state.rejectPublish) {
+        return jsonResponse({ status: 'error', category: 'VALIDATION_ERROR', message: state.rejectPublish }, 400);
+      }
+      const at = tick();
+      const { state: wanted, ...rest } = body;
+      Object.assign(p, rest, { updated: at });
+      if (wanted === 'PUBLISHED' && !state.ignorePublish) {
+        Object.assign(p, { state: 'PUBLISHED', url: `https://blog.example.com/p/${id}` });
+        state.published.push(id);
+        state.publishedVia.push({ id, via: 'patch' });
+      }
+      state.drafts[id] = { ...(state.drafts[id] || p), state: p.state, updated: at };
+      return jsonResponse(p);
+    }
     if (getMatch && method === 'GET') {
       const id = decodeURIComponent(getMatch[1]);
+      if (state.failGetAfterPublish && (state.published.length || state.publishedVia.length || state.scheduled.length)) {
+        return jsonResponse({ status: 'error', message: 'kaputt' }, 400);
+      }
       const found = findPost(id);
       if (found && !state.deleted.has(id)) return jsonResponse(found);
       return emptyNotFound();

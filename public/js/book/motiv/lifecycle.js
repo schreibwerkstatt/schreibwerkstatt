@@ -91,7 +91,7 @@ export const lifecycleMethods = {
     this.bandExpanded = {};
     this.bandDetailLoading = false;
     this.checks = [];
-    this.checksScanned = true;
+    this.checksScanned = null;
     this.selectedCheckIdx = null;
     this.consistencyResult = null;
     this.consistencyRuns = [];
@@ -106,6 +106,15 @@ export const lifecycleMethods = {
     this.editTriggerTerms = [];
     this.newTriggerTerm = '';
     this.triggerRescanMotifId = null;
+    // Eingabe-Entwürfe gehören zum alten Buch: ein dort gewähltes Beziehungsziel
+    // zeigte sonst auf ein Motiv, das es hier nicht gibt (404 beim Anlegen).
+    this.newThemeName = '';
+    this.newMotifName = '';
+    this.newMotifThemeId = '';
+    this.newThemeMotifName = '';
+    this.newRelationTargetId = '';
+    this.newRelationTyp = '';
+    this.ideaBacklinks = {};
     this.occSourceFilter = '';
     this.motivQuery = '';
     this.editFigures = [];
@@ -176,7 +185,7 @@ export const lifecycleMethods = {
   // gescannt wurde (checksScanned aus GET /motifs/consistency): ungescannt ist
   // ungeprüft, nicht abwesend. Gleiche Regel wie Server-Messung und Buch-Chat.
   isGhost(m) {
-    return this.checksScanned && this.motifLinkCount(m) > 0 && (m.occurrenceCount || 0) === 0;
+    return this.checksScanned === true && this.motifLinkCount(m) > 0 && (m.occurrenceCount || 0) === 0;
   },
 
   // Kopfzeile «12 Motive · 3 Themen · 9 im Text · 2 fehlend» — je Zahl eine

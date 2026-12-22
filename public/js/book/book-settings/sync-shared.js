@@ -56,8 +56,12 @@ export async function startSyncJob(type, bookId, failCode) {
   return data.jobId;
 }
 
-/** Verbindung trennen (Links fallen per CASCADE mit). */
+/** Verbindung trennen (Links fallen per CASCADE mit). Wirft
+ *  `Error(error_code || failCode)` — z.B. `<P>_SYNC_RUNNING`, solange ein Sync läuft. */
 export async function deleteSyncConnection(endpointBase, bookId, failCode) {
   const res = await fetch(`${endpointBase}/${bookId}`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(failCode);
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error_code || failCode);
+  }
 }

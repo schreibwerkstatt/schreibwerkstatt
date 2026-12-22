@@ -18,6 +18,7 @@ const { createJob, enqueueJob, findActiveJobId, jobs, jsonBody } = require('../s
 const { guardBook, sessionEmail } = require('../../../lib/acl');
 const { toIntId } = require('../../../lib/validate');
 const { setContext } = require('../../../lib/log-context');
+const { syncChainBusy } = require('./push');
 
 /** Aktiver (queued/running) Job eines der `types` fuer dieses Buch, egal von wem. */
 function activeBookJob(bookId, types) {
@@ -28,6 +29,23 @@ function activeBookJob(bookId, types) {
     if (job.status === 'queued' || job.status === 'running') return job;
   }
   return null;
+}
+
+// Job-Typen je Anbieter (`provider.key`), gefuellt von mountSyncJobRoute —
+// Push, Import, Pull, Neu-Einlesen, Abgleich, Bilder-Nachzug.
+const _syncTypes = new Map();
+
+/**
+ * Ist fuer dieses Buch beim Anbieter gerade ein Sync im Gang? true, wenn ein
+ * Sync-Job des Anbieters (jeder Typ, egal von wem) wartet oder laeuft, oder
+ * wenn die Sync-Kette der Verbindung belegt ist (push.js#serializedSync, z.B.
+ * eine Konfliktloesung). Konsumenten: Trennen/Verbinden (409 `<P>_SYNC_RUNNING`)
+ * und der naechtliche Abgleich (ueberspringt das Buch).
+ */
+function syncBusy(provider, bookId) {
+  if (syncChainBusy(provider, bookId)) return true;
+  const types = _syncTypes.get(provider.key);
+  return !!(types && activeBookJob(bookId, [...types]));
 }
 
 // Veroeffentlichen nach dem Push: `publish: 'now'` oder `publish_at: <ISO>`
@@ -57,6 +75,8 @@ function _pageIds(body) {
  */
 function mountSyncJobRoute(router, provider, spec) {
   const P = provider.prefix;
+  if (!_syncTypes.has(provider.key)) _syncTypes.set(provider.key, new Set());
+  _syncTypes.get(provider.key).add(spec.type);
   router.post(`/${spec.type}`, jsonBody, (req, res) => {
     const bookId = toIntId(req.body?.book_id);
     if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
@@ -95,4 +115,4 @@ function mountSyncJobRoute(router, provider, spec) {
   });
 }
 
-module.exports = { mountSyncJobRoute, activeBookJob };
+module.exports = { mountSyncJobRoute, activeBookJob, syncBusy };

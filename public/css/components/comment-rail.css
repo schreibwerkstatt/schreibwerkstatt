@@ -148,8 +148,10 @@
   background: var(--cr-tag-bg, var(--color-tag-bg));
   border-radius: var(--cr-radius-sm, var(--radius-none, 0));
 }
-/* „bearbeitet"-Marker an einem nachträglich editierten Kommentar (#4). */
-.comment-rail__edited {
+/* „bearbeitet"-Marker an einem nachträglich editierten Kommentar (#4) und
+   Herkunft «Link von …» (Buch-Owner sieht Kommentare auf Links von Mitarbeitern). */
+.comment-rail__edited,
+.comment-rail__origin {
   font-size: 11px;
   color: var(--cr-muted, var(--color-muted));
   font-style: italic;

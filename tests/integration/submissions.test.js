@@ -140,7 +140,11 @@ test('Sprint: speichern, Server rechnet die Dauer, Statistik liefert ihn', async
   const hist = await srv.api('GET', '/me/profile-stats-history');
   assert.equal(hist.status, 200);
   assert.equal(hist.json.sprints.length, 1);
-  assert.equal(hist.json.sprints[0].chars_end - hist.json.sprints[0].chars_start, 1400);
+  // Die Zeichen zählt der Server aus den eigenen Revisionen im Sprint-Fenster
+  // (docs/my-stats.md#sprints); das `chars_end` des Clients zählt nicht. Die
+  // Fixture speichert im Fenster nichts → 0 netto, Bilanz = Server-Zahl.
+  assert.equal(ok.json.chars, 0, 'Client-chars_end zählt nicht');
+  assert.equal(hist.json.sprints[0].chars_end - hist.json.sprints[0].chars_start, ok.json.chars);
 });
 
 test('Sprint: Ablehnungen', async () => {
@@ -156,8 +160,8 @@ test('Sprint: Ablehnungen', async () => {
   assert.equal(noGoal.json.params.field, 'goal');
   const future = await srv.api('POST', '/me/sprints', { ...base, ended_at: new Date(Date.now() + 3600e3).toISOString() });
   assert.equal(future.json.params.field, 'ended_at');
-  const neg = await srv.api('POST', '/me/sprints', { ...base, chars_end: -1 });
-  assert.equal(neg.json.params.field, 'chars_end');
+  const neg = await srv.api('POST', '/me/sprints', { ...base, chars_start: -1 });
+  assert.equal(neg.json.params.field, 'chars_start');
   assert.equal((await srv.api('POST', '/me/sprints', { ...base, book_id: 'x' })).json.error_code, 'INVALID_BOOK_ID');
 });
 

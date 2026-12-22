@@ -10,13 +10,14 @@
 // semantisch nächsten Passagen).
 // Deep-Doc: docs/ideen-chat.md
 
-import { _isLocal, _jsonOnly } from './state.js';
+import { _jsonOnly } from './state.js';
 import { buildPassageBlockLines } from './chat-pre-context.js';
 import { toolMentions } from './chat-tools/mentions.js';
 import { roundNoteRule } from './chat-round-note.js';
 import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
+import { toolBudgetRule, finalAnswerRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const IDEEN_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -204,7 +205,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
   stable.push(
     'Lese-Werkzeuge:',
     '- Die Ideen, die Gliederung und die verknüpfbaren Ziele stehen vor jeder Frage im Vorspann.',
-    ...(m.has('search_similar') ? ['- Die TEXTPASSAGEN im Vorspann der Frage sind schon die semantisch nächsten Stellen zur aktuellen Frage — prüfe sie zuerst, bevor du liest.'] : []),
+    ...passagesFirstRule(m),
     ...m.route('Pendenz an einem Abschnitt prüfen (page_id, mehrere Abschnitte in EINEM Aufruf)', ['get_pages']),
     ...m.route('Pendenz an einem Kapitel prüfen', ['get_chapter_text']),
     ...m.route('Beleg für ein «erledigt» wörtlich absichern', ['quote_passage']),
@@ -214,23 +215,14 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Inhalt der Verknüpfungsziele', ['get_plot_board', 'get_motifs', 'list_werkstatt_drafts', 'list_research_items', 'read_research_item']),
     ...m.route('Figuren, Szenen, Zeitstrahl, Weltregeln', ['list_figures', 'list_scenes', 'get_timeline', 'list_world_facts']),
     '',
-    `Maximal ${maxToolIter} Werkzeug-Iterationen pro Antwort (eine Iteration = eine Runde, nicht ein Aufruf). Bündle unabhängige Aufrufe in EINER Runde. Vorschlags-Aufrufe zählen mit — gib alle Vorschläge möglichst in einer Runde ab.`,
-    'Liefere die Antwort IMMER über `final_answer`. Sprache: passe dich der Userfrage an, nicht diesem Prompt.',
+    toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
+    finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...(bookContext ? ['', bookContext] : []),
   );
 
-  if (_isLocal) {
-    stable.push(
-      '',
-      'WERKZEUG-DISZIPLIN (verbindlich):',
-      '- Rufe NUR Werkzeuge aus der bereitgestellten Liste; erfinde keine Namen oder Parameter.',
-      '- Rufe Werkzeuge über den Werkzeug-Mechanismus, nie als Text oder JSON in der Antwort.',
-      '- ids nur aus den Listen im Vorspann bzw. aus Werkzeug-Ergebnissen übernehmen.',
-      '- Höre auf zu lesen, sobald du antworten kannst, und rufe `final_answer`.',
-    );
-  }
+  stable.push(...toolDisciplineRule({ idSource: 'den Listen im Vorspann' }));
 
   return _finish(stable, ctx, { classic: false });
 }

@@ -11,6 +11,7 @@ import { notebookCardMethods } from '../editor/notebook/card.js';
 import { notebookEditMethods } from '../editor/notebook/edit.js';
 import { notebookHistoryMethods } from '../editor/notebook/history.js';
 import { formatMarksMethods } from '../editor/notebook/format-marks.js';
+import { EVT } from '../events.js';
 
 export function registerEditorNotebookCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -42,6 +43,12 @@ export function registerEditorNotebookCard() {
       this._setupNotebookCaptionNumbers();
       this._setupNotebookPageHeight();
       this._setupNotebookTipReset();
+      // Schreibsprint endet: ungespeicherten Text jetzt speichern statt im
+      // Autosave-Fenster (60–120 s) — der Server zählt die Bilanz aus Revisionen.
+      window.addEventListener(EVT.SPRINT_FLUSH, (e) => {
+        const app = window.__app;
+        if (app?.editMode && app.editDirty && !app.editSaving) e.detail?.waits?.push(this.quickSave('sprint'));
+      }, { signal: this._notebookAbort.signal });
     },
 
     destroy() {

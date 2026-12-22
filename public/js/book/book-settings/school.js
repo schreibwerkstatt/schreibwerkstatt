@@ -26,7 +26,6 @@ export const schoolMethods = {
     const n = normalizeSchulsystem(data?.schulsystem);
     this.bookSchulsystem = n;
     this.schulVorlage = n?.vorlage || '';
-    this.bookHandlungsjahr = Number.isInteger(data?.handlungsjahr) ? data.handlungsjahr : null;
     this.bookSchulsystemLoaded = true;
     this._markClean('school');
   },
@@ -34,7 +33,6 @@ export const schoolMethods = {
   _schoolSnapshot() {
     return {
       schulsystem: this.bookSchulsystem ? normalizeSchulsystem(this.bookSchulsystem) : null,
-      handlungsjahr: this.bookHandlungsjahr ?? null,
     };
   },
 

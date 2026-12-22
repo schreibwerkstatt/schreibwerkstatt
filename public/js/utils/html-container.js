@@ -1,3 +1,4 @@
+import { escapeRegex } from './escape.js';
 // Liegt eine Position im HTML-String innerhalb eines <div> mit Klasse `cls`?
 // Parserfrei (laeuft auf demselben String wie html-find.js). Das Ende eines
 // Containers zaehlt verschachtelte <div> mit: `div.poem` und `div.msg-thread`
@@ -11,7 +12,7 @@ const _DIV_TAG_RE = /<div\b[^>]*>|<\/div\s*>/gi;
 function _divOpenRe(cls) {
   let re = _openRe.get(cls);
   if (!re) {
-    const c = cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const c = escapeRegex(cls);
     re = new RegExp(`^<div\\b[^>]*\\bclass\\s*=\\s*(?:"(?:[^"]*\\s)?${c}(?:\\s[^"]*)?"|'(?:[^']*\\s)?${c}(?:\\s[^']*)?'|${c}(?=[\\s/>]))`, 'i');
     _openRe.set(cls, re);
   }

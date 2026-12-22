@@ -75,6 +75,7 @@ const layout = createCommentLayout({
 });
 
 const rail = createCommentRail({
+  id: 'bookeditor',
   scopeEl: streamEl,
   hlAll: 'book-editor-comment-anchor',
   hlActive: 'book-editor-comment-anchor-active',

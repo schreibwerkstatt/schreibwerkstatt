@@ -139,7 +139,11 @@ let _defaultLocale = 'de-CH';
  */
 // `leseContextStr`: Buchkontext ohne Extraktions-Feldanweisungen (siehe _bookContextParts),
 // für Lektorat + Chats; ohne Angabe gleich `bookContextStr`.
-function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '', autorenstilRule = '', localChatAddon = '', bookContextStr = '', stilprofil = '', leseContextStr = bookContextStr) {
+// `chatExtra`: nur für Abschnitts- und Buch-Chat (Erzählweise) — das Lektorat baut
+// Perspektive/Tempus selbst in seinen Prompt ein, die Analysen brauchen sie nicht.
+// `schreibCtx`: Schreib-Konventionen + Zielgruppe (_schreibContextParts) — Lektorat,
+// Reviews und die zwei Chats, nicht die Analyse-/Extraktions-Prompts.
+function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '', autorenstilRule = '', localChatAddon = '', bookContextStr = '', stilprofil = '', leseContextStr = bookContextStr, chatExtra = '', schreibCtx = '') {
   // `rules` = Sprachnorm der Locale (baseRules) — für jeden Prompt. Die Lektorat-
   // `commonRules` (GRUNDREGEL «nur zweifelsfrei Falsches melden» + Meldekatalog) hängen
   // ausschliesslich am Lektorat (`lektoratRules`, gesetzt von configurePrompts): an
@@ -209,8 +213,9 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
   const stilReference = stp
     ? `ETABLIERTES STILPROFIL DES AUTORS (Massstab für Stimmen-Treue: Passagen, die deutlich von diesem Stil abweichen oder generisch/fremd klingen, im Urteil benennen):\n${stp}`
     : '';
-  const lektoratCtx = [leseContextStr, stilImitate].filter(Boolean).join('\n\n');
-  const reviewCtx   = [bookContextStr, stilReference].filter(Boolean).join('\n\n');
+  const lektoratCtx = [leseContextStr, schreibCtx, stilImitate].filter(Boolean).join('\n\n');
+  const reviewCtx   = [bookContextStr, schreibCtx, stilReference].filter(Boolean).join('\n\n');
+  const chatCtx     = [lektoratCtx, (chatExtra || '').trim()].filter(Boolean).join('\n\n');
   // Wie _aug, aber mit explizitem Kontext-String (statt dem geteilten bookContextStr).
   const _augCtx = (core, ctx) => ctx ? `${core}\n\n${ctx}` : core;
 
@@ -246,8 +251,8 @@ function _buildLocalePrompts(localeConfig, globalErklaerungRule, buchKontext = '
     // Chat-Prompts bleiben String (chat-builder konkateniert weitere Sektionen).
     // lektoratCtx (= leseContextStr + Stilprofil-Imitate) wird hier inline
     // gemerged — kein Multi-Block-Split, weil der Builder darauf String erwartet.
-    SYSTEM_CHAT:                 _augCtx(buildSystemNoJson(sp.chat        || '', withAutorenstil(rules)), lektoratCtx) + chatAddonSuffix,
-    SYSTEM_BOOK_CHAT:            _augCtx(buildSystemNoJson(sp.buchchat    || '', rules), lektoratCtx) + chatAddonSuffix,
+    SYSTEM_CHAT:                 _augCtx(buildSystemNoJson(sp.chat        || '', withAutorenstil(rules)), chatCtx) + chatAddonSuffix,
+    SYSTEM_BOOK_CHAT:            _augCtx(buildSystemNoJson(sp.buchchat    || '', rules), chatCtx) + chatAddonSuffix,
     SYSTEM_ORTE:                 _aug(SYS_ORTE_CORE),
     SYSTEM_ORTE_BLOCKS:          _toCacheBlocks(SYS_ORTE_CORE, bookContextStr),
     SYSTEM_KONTINUITAET:         _aug(SYS_KONTINUITAET_CORE),
@@ -408,7 +413,9 @@ export function configureLocales(cfg) {
 // Prompts ohne solche Felder (Lektorat, Abschnitts- und Buch-Chat) bekommen dieselben
 // Fakten ohne Feld-Anweisung — sonst steht im Lektorat «verankere Lebensereignisse mit
 // datum_year», was dort nichts bedeutet.
-function _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, zeitlinieReal, { extraktion = true } = {}) {
+// `handlungsjahr`/`orteReal`: Fakten über die Buchwelt — gelten für jeden Prompt mit
+// Buchkontext, auch die Extraktion (Anker für Jahres- und Ortsangaben).
+function _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, zeitlinieReal, { extraktion = true, handlungsjahr = null, orteReal = false } = {}) {
   // Buchspezifische Sektion separat sammeln — KEIN Inline-Merge in baseRules mehr.
   // _buildLocalePrompts splittet sie via _toCacheBlocks in einen eigenen Cache-Block,
   // damit der stabile SYSTEM-Core (Persona + Regeln + Schema) buchübergreifend
@@ -435,11 +442,48 @@ function _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, z
   } else if (zeitlinieReal) {
     bookCtxParts.push(`REALE ZEITLINIE: Dieses Buch spielt auf einem realen, kalendarischen Zeitstrahl (echte Jahreszahlen, keine rein erfundene Story-Zeit). Verankere Lebensereignisse deshalb so konkret wie möglich mit echten Jahreszahlen (datum_year) und nutze die Jahres-Inferenz aus dem Kontext (verankerte Jahreszahlen, Lebensspannen, Epoche) besonders konsequent statt dich auf relative Angaben zu beschränken. story_tag (relative Story-Tage) nur, wenn der Text keinerlei kalendarischen Anhaltspunkt bietet.`);
   }
+  if (Number.isInteger(handlungsjahr)) {
+    bookCtxParts.push(`HANDLUNGSJAHR: Die Handlung spielt überwiegend im Jahr ${handlungsjahr} (Angabe des Autors). Sofern der Text kein anderes Jahr belegt, ist es das Bezugsjahr für Jahres-, Alters- und Zeitangaben.`);
+  }
+  if (orteReal) {
+    bookCtxParts.push('REALE SCHAUPLÄTZE: Die Schauplätze des Buchs sind reale, existierende Orte (keine erfundene Geografie).');
+  }
   if (isFinished) {
     const fertigRule = _werkAbgeschlossenByLang?.[langCode];
     if (fertigRule) bookCtxParts.push(fertigRule);
   }
   return bookCtxParts;
+}
+
+// Gender-Schreibweise und Anrede (Keys: lib/book-settings-values.js VALID_GENDER /
+// VALID_ANSPRACHE). Nur für deutsche Bücher — die Formen sind deutschsprachig.
+const GENDER_RULES = {
+  stern:       'den Genderstern (z. B. «Leser*innen»)',
+  doppelpunkt: 'den Gender-Doppelpunkt (z. B. «Leser:innen»)',
+  paarform:    'die Paarform (z. B. «Leserinnen und Leser»)',
+  neutral:     'geschlechtsneutrale Formen (z. B. «Lesende», «Lehrkräfte»)',
+  maskulinum:  'das generische Maskulinum (z. B. «die Leser» für alle)',
+};
+const ANSPRACHE_RULES = { du: '«du»', sie: '«Sie»' };
+const ZIELGRUPPE_MAX = 1000;
+
+// Schreib-Konventionen und Zielgruppe: betreffen Prompts, die Text beurteilen oder
+// vorschlagen (Lektorat, Reviews, Abschnitts- und Buch-Chat) — nicht die Extraktion,
+// dort ändern sie nichts und schrieben nur den gecachten Buchpräfix neu.
+function _schreibContextParts(langCode, { zielgruppe = null, genderSchreibweise = null, ansprache = null, mundartDialoge = false } = {}) {
+  const parts = [];
+  const zg = String(zielgruppe || '').trim().slice(0, ZIELGRUPPE_MAX);
+  if (zg) parts.push(`ZIELGRUPPE (Angabe des Autors): ${zg}`);
+  if (langCode === 'de' && GENDER_RULES[genderSchreibweise]) {
+    parts.push(`GENDER-SCHREIBWEISE: Das Buch verwendet bewusst ${GENDER_RULES[genderSchreibweise]}. Diese Form ist gewollt: nicht als Fehler oder Stilschwäche melden und nicht in eine andere Form umschreiben; eigene Text- und Korrekturvorschläge verwenden dieselbe Form.`);
+  }
+  if (langCode === 'de' && ANSPRACHE_RULES[ansprache]) {
+    parts.push(`ANSPRACHE: Der Text redet die Lesenden mit ${ANSPRACHE_RULES[ansprache]} an. Eigene Text- und Korrekturvorschläge halten diese Anrede durchgehend.`);
+  }
+  if (mundartDialoge) {
+    parts.push('MUNDART IN DIALOGEN: Wörtliche Rede steht teils bewusst in Mundart bzw. Dialekt (Figurenstimme). Dortige Schreibweisen, Wortformen und Grammatik nicht als Fehler melden und nicht in die Standardsprache übertragen. Erzähltext ausserhalb der wörtlichen Rede folgt der Standardsprache.');
+  }
+  return parts;
 }
 
 /**
@@ -450,21 +494,31 @@ function _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, z
  * @param {string|null} buchtyp     Key aus prompt-config.json buchtypen (z.B. 'roman')
  * @param {string|null} buchKontext Freitext des Users (Schauplatz, Epoche, …)
  * @param {boolean}     isFinished  Buch wurde vom Autor als abgeschlossen markiert
+ * @param {object} [more] weitere Buchangaben:
+ *   erzaehlweise   — Zeile für Abschnitts- und Buch-Chat (chat-pre-context.js#buildErzaehlweiseLine), nicht fürs Lektorat
+ *   handlungsjahr, orteReal — Fakten der Buchwelt, in jedem Buchkontext
+ *   zielgruppe, genderSchreibweise, ansprache, mundartDialoge — Schreib-Konventionen
+ *     (_schreibContextParts), nur für Lektorat, Reviews und die zwei Chats
  * @returns {{ SYSTEM_LEKTORAT, ..., BUCH_KONTEXT }}
  */
-export function getLocalePromptsForBook(localeKey, buchtyp, buchKontext, isFinished = false, hauptland = null, stilprofil = null, zeitlinieReal = false) {
+export function getLocalePromptsForBook(localeKey, buchtyp, buchKontext, isFinished = false, hauptland = null, stilprofil = null, zeitlinieReal = false, {
+  erzaehlweise = '', handlungsjahr = null, orteReal = false,
+  zielgruppe = null, genderSchreibweise = null, ansprache = null, mundartDialoge = false,
+} = {}) {
   const rawLocale = _rawLocales.get(localeKey) || _rawLocales.get(_defaultLocale) || {};
   const kontext   = (buchKontext || '').trim();
   const langCode  = (localeKey || _defaultLocale).split('-')[0];
-  const bookCtxParts = _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, zeitlinieReal);
+  const welt = { handlungsjahr, orteReal };
+  const bookCtxParts = _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, zeitlinieReal, welt);
   const bookContextStr = bookCtxParts.join('\n\n');
-  const leseContextStr = _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, zeitlinieReal, { extraktion: false }).join('\n\n');
+  const leseContextStr = _bookContextParts(localeKey, buchtyp, kontext, isFinished, hauptland, zeitlinieReal, { ...welt, extraktion: false }).join('\n\n');
+  const schreibCtx = _schreibContextParts(langCode, { zielgruppe, genderSchreibweise, ansprache, mundartDialoge }).join('\n\n');
 
   // buchKontext als soziogramm-Kontext weitergeben (figurenBasisRules / SYSTEM_KOMPLETT_EXTRAKTION).
   // autorenstilRule wird nur an Lektorat/Chat angehängt (siehe _buildLocalePrompts).
   const autorenstil = _autorenstilByLocale.get(localeKey) || _autorenstilByLocale.get(_defaultLocale) || '';
   const localChatAddon = _localChatAddonByLocale.get(localeKey) || _localChatAddonByLocale.get(_defaultLocale) || '';
-  return _buildLocalePrompts(rawLocale, _erklaerungRule, kontext, autorenstil, localChatAddon, bookContextStr, (stilprofil || '').trim(), leseContextStr);
+  return _buildLocalePrompts(rawLocale, _erklaerungRule, kontext, autorenstil, localChatAddon, bookContextStr, (stilprofil || '').trim(), leseContextStr, erzaehlweise, schreibCtx);
 }
 
 /**
@@ -476,9 +530,11 @@ export function getLocalePromptsForBook(localeKey, buchtyp, buchKontext, isFinis
  * die Buch-Chat-Persona („kritischer Lektor") würde genau das wieder erlauben.
  * @returns {string} Kontext-Block ('' wenn nichts gesetzt)
  */
-export function getResearchPromptContext(localeKey, { buchtyp = null, buchKontext = null, hauptland = null } = {}) {
+export function getResearchPromptContext(localeKey, { buchtyp = null, buchKontext = null, hauptland = null, handlungsjahr = null, orteReal = false } = {}) {
   const ortho = (_orthoRulesByLocale.get(localeKey) || _orthoRulesByLocale.get(_defaultLocale) || '').trim();
-  const parts = _bookContextParts(localeKey, buchtyp, (buchKontext || '').trim(), false, hauptland, false);
+  // Lese-Variante: Hauptland ohne «land»-Feld-Anweisung — keiner dieser Prompts
+  // (Recherche-, Plot-, Ideen-Chat, Exposé) hat ein solches Feld.
+  const parts = _bookContextParts(localeKey, buchtyp, (buchKontext || '').trim(), false, hauptland, false, { extraktion: false, handlungsjahr, orteReal });
   return [ortho, ...parts].filter(Boolean).join('\n\n');
 }
 

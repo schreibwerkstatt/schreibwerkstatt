@@ -19,8 +19,8 @@ export function registerEditorCommentsCard() {
     commentSelectedRootId: null,
     commentRailVisible: false, // Default verborgen; Sichtbarkeit über Toggle-Button in den Seiten-Actions
     commentReplyDrafts: {},
-    commentSavingReply: null,
-    commentSavingResolve: null,
+    commentSavingReply: {},
+    commentSavingResolve: {},
     // Triage-Filter (#5): 'all' | 'open' | 'resolved' + Reviewer-Name ('' = alle).
     commentFilterStatus: 'all',
     commentFilterReviewer: '',

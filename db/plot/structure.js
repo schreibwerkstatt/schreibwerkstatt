@@ -26,9 +26,6 @@ const _stmtGetAct = db.prepare('SELECT * FROM plot_acts WHERE id = ?');
 const _stmtUpdateAct = db.prepare(`
   UPDATE plot_acts SET name = ?, farbe = ?, archiviert = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?
 `);
-const _stmtSetActPosition = db.prepare(`
-  UPDATE plot_acts SET position = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ? AND book_id = ? AND user_email = ?
-`);
 const _stmtDeleteAct = db.prepare('DELETE FROM plot_acts WHERE id = ?');
 // position ist PRO SCOPE (thread_id IS ?) lückenlos: geteilte Akte und die Akte
 // jedes Strangs bilden je eine eigene 0..n-Sequenz. thread_id IS ? ist NULL-safe.
@@ -144,9 +141,10 @@ const _stmtInsertThread = db.prepare(`
 const _stmtUpdateThread = db.prepare(`
   UPDATE plot_threads SET name = ?, farbe = ?, figure_id = ?, draft_figure_id = ?, chapter_id = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?
 `);
-const _stmtSetThreadPosition = db.prepare(`
-  UPDATE plot_threads SET position = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ? AND book_id = ? AND user_email = ?
+const _stmtThreadsInScope = db.prepare(`
+  SELECT id, position FROM plot_threads WHERE book_id = ? AND user_email = ? ORDER BY position, id
 `);
+const _stmtSetThreadPosOnly = db.prepare(`UPDATE plot_threads SET position = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ?`);
 const _stmtDeleteThread = db.prepare('DELETE FROM plot_threads WHERE id = ?');
 const _stmtMaxThreadPos = db.prepare('SELECT COALESCE(MAX(position), -1) AS m FROM plot_threads WHERE book_id = ? AND user_email = ?');
 
@@ -211,13 +209,37 @@ const deleteThread = db.transaction((id) => {
   }
   _stmtDeleteThread.run(parseInt(id));
   for (const ids of plan) ids.forEach((beatId, i) => _stmtSetBeatSortOnly.run(i, beatId));
+  if (t) _renumberThreads(t.book_id, t.user_email);
 });
 
-// Strang-Reihenfolge neu setzen (Zeilen-Reorder). orderedIds in Zielreihenfolge.
+// Stränge eines (Buch, User) lückenlos 0..n durchnummerieren — Pendant zu
+// _renumberActScope. `firstIds` (optional) kommen in genau dieser Reihenfolge
+// zuerst, der Rest folgt in seiner bisherigen Ordnung. Schreibt nur Zeilen,
+// deren Position sich ändert. Plain Function — läuft in der Transaktion des Aufrufers.
+function _renumberThreads(bookId, userEmail, firstIds = []) {
+  const rows = _stmtThreadsInScope.all(parseInt(bookId), userEmail);
+  const byId = new Map(rows.map(r => [r.id, r]));
+  const head = firstIds.filter(id => byId.has(id));
+  const headSet = new Set(head);
+  const ordered = [...head.map(id => byId.get(id)), ...rows.filter(r => !headSet.has(r.id))];
+  ordered.forEach((r, i) => { if (r.position !== i) _stmtSetThreadPosOnly.run(i, r.id); });
+}
+
+// Strang-Reihenfolge neu setzen (Zeilen-Reorder, Undo). orderedIds = Strang-IDs
+// in Zielreihenfolge; dieselbe Prüfung wie reorderActs: positive Ganzzahlen ohne
+// Doppel, jede ID gehört zu (Buch, User) — jeder Verstoss ist ORDER_INVALID
+// (wie ein fremder Strang in reorderBeats). Nicht genannte Stränge rücken lückenlos dahinter. Wirft →
+// nichts geschrieben.
 const reorderThreads = db.transaction((bookId, userEmail, orderedIds) => {
-  orderedIds.forEach((threadId, idx) => {
-    _stmtSetThreadPosition.run(idx, parseInt(threadId), parseInt(bookId), userEmail);
-  });
+  if (!Array.isArray(orderedIds)) throw _codedError('ORDER_INVALID');
+  const ids = orderedIds.map(_posInt);
+  if (ids.some(id => id == null) || new Set(ids).size !== ids.length) throw _codedError('ORDER_INVALID');
+  if (!ids.length) return;
+  for (const id of ids) {
+    const t = _stmtGetThread.get(id);
+    if (!t || t.book_id !== parseInt(bookId) || t.user_email !== userEmail) throw _codedError('ORDER_INVALID');
+  }
+  _renumberThreads(bookId, userEmail, ids);
 });
 
 // threadId aufs (Buch, User)-Subset validieren; Fremd-/Unbekannt/leer → null.
@@ -334,7 +356,7 @@ const forkThreadActs = db.transaction((bookId, userEmail, threadId) => {
   const tid = parseInt(threadId);
   if (_stmtThreadActs.all(bid, userEmail, tid).length) return; // schon geforkt.
   const shared = _stmtSharedActsFull.all(bid, userEmail);
-  if (!shared.length) { const e = new Error('NO_SHARED_ACTS'); e.code = 'NO_SHARED_ACTS'; throw e; }
+  if (!shared.length) throw _codedError('NO_SHARED_ACTS');
   for (const a of shared) {
     // Der Klon erbt archiviert — sonst tauchte ein abgeschlossener Akt beim
     // Fork im Strang wieder als offene Spalte auf.

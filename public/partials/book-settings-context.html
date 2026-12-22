@@ -73,56 +73,6 @@
         </div>
       </div>
 
-      <p class="card-form-section-divider" x-text="$app.t('book.settings.group.statusGoals')"></p>
-
-      <div class="card-form-row">
-        <span class="card-form-label" id="bs-status-label" x-text="$app.t('book.settings.status')"></span>
-        <div class="form-stack" role="group" aria-labelledby="bs-status-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-finished" x-model="bookSettingsIsFinished">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.finished')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.finished.desc')"></span>
-            </span>
-          </label>
-          <label class="form-check">
-            <input type="checkbox" id="bs-exclude-stats" x-model="bookSettingsExcludeFromStats">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.excludeFromStats')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.excludeFromStats.desc')"></span>
-            </span>
-          </label>
-        </div>
-      </div>
-
-      <div class="card-form-row">
-        <label class="card-form-label" for="bs-daily-goal" x-text="$app.t('book.settings.dailyGoalChars')"></label>
-        <div class="card-form-field">
-          <input type="text" class="form-num" id="bs-daily-goal"
-                 x-data="numInput({ step: 100, min: 100, max: 50000 })"
-                 x-modelable="value" x-model="bookSettingsDailyGoalChars">
-          <p class="card-form-field-note" x-text="$app.t('book.settings.dailyGoalCharsHint')"></p>
-        </div>
-      </div>
-
-      <div class="card-form-row">
-        <label class="card-form-label" for="bs-goal-target" x-text="$app.t('book.settings.goalTargetChars')"></label>
-        <div class="card-form-field">
-          <input type="text" class="form-num" id="bs-goal-target"
-                 x-data="numInput({ step: 1000, min: 0, max: 20000000 })"
-                 x-modelable="value" x-model="bookSettingsGoalTargetChars">
-          <p class="card-form-field-note" x-text="$app.t('book.settings.goalTargetCharsHint')"></p>
-        </div>
-      </div>
-
-      <div class="card-form-row">
-        <label class="card-form-label" for="bs-goal-deadline" x-text="$app.t('book.settings.goalDeadline')"></label>
-        <div class="card-form-field">
-          <input type="date" class="card-form-input" id="bs-goal-deadline" x-model="bookSettingsGoalDeadline">
-          <p class="card-form-field-note" x-text="$app.t('book.settings.goalDeadlineHint')"></p>
-        </div>
-      </div>
-
       <p class="card-form-section-divider" x-text="$app.t('book.settings.group.realism')"></p>
 
       <div class="card-form-row">
@@ -163,6 +113,54 @@
             <span>
               <span class="form-check-title" x-text="$app.t('book.settings.weltfaktenRealPruefen')"></span>
               <span class="form-check-desc" x-text="$app.t('book.settings.weltfaktenRealPruefen.desc')"></span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="card-form-row">
+        <label class="card-form-label" for="bs-handlungsjahr" x-text="$app.t('book.settings.handlungsjahr')"></label>
+        <div class="card-form-field">
+          <input type="text" class="form-num" id="bs-handlungsjahr"
+                 x-data="numInput({ integer: true, min: 1000, max: 2999, grouping: false })"
+                 x-modelable="value" x-model="bookSettingsHandlungsjahr">
+          <p class="card-form-field-note" x-text="$app.t('book.settings.handlungsjahrHint')"></p>
+        </div>
+      </div>
+
+      <!-- Sprachkonventionen: gehen in Lektorat, Reviews und Chats
+           (prompts/core.js#_schreibContextParts). Gender und Anrede nur bei
+           deutschen Büchern — die Formen sind deutschsprachig. -->
+      <p class="card-form-section-divider" x-text="$app.t('book.settings.group.language')"></p>
+
+      <div class="card-form-row" x-show="bookSettingsLanguage === 'de'" x-cloak>
+        <span class="card-form-label" id="bs-gender-label" x-text="$app.t('book.settings.gender')"></span>
+        <div class="card-form-field">
+          <div aria-labelledby="bs-gender-label" x-data="combobox($app.t('book.settings.gender'), $app.t('book.settings.gender.none'))"
+               x-modelable="value" x-model="bookSettingsGenderSchreibweise"
+               x-effect="options = bookSettingsGenderOptions()"></div>
+          <p class="card-form-field-note" x-text="$app.t('book.settings.gender.hint')"></p>
+        </div>
+      </div>
+
+      <div class="card-form-row" x-show="bookSettingsLanguage === 'de'" x-cloak>
+        <span class="card-form-label" id="bs-ansprache-label" x-text="$app.t('book.settings.ansprache')"></span>
+        <div class="card-form-field">
+          <div aria-labelledby="bs-ansprache-label" x-data="combobox($app.t('book.settings.ansprache'), $app.t('book.settings.ansprache.none'))"
+               x-modelable="value" x-model="bookSettingsAnsprache"
+               x-effect="options = bookSettingsAnspracheOptions()"></div>
+          <p class="card-form-field-note" x-text="$app.t('book.settings.ansprache.hint')"></p>
+        </div>
+      </div>
+
+      <div class="card-form-row">
+        <span class="card-form-label" id="bs-mundart-label" x-text="$app.t('book.settings.mundart')"></span>
+        <div class="form-stack" role="group" aria-labelledby="bs-mundart-label">
+          <label class="form-check">
+            <input type="checkbox" id="bs-mundart-dialoge" x-model="bookSettingsMundartDialoge">
+            <span>
+              <span class="form-check-title" x-text="$app.t('book.settings.mundartDialoge')"></span>
+              <span class="form-check-desc" x-text="$app.t('book.settings.mundartDialoge.desc')"></span>
             </span>
           </label>
         </div>

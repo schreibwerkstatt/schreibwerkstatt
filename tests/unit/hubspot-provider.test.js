@@ -18,6 +18,7 @@ const contentStore = require('../../lib/content-store');
 const hubspot = require('../../db/hubspot');
 const headline = require('../../db/headline');
 const provider = require('../../lib/sync/providers/hubspot');
+const { errorI18n } = require('../../lib/sync/error-keys');
 const { createHubspotClient, postStatus, _resetRateLimitForTests } = require('../../lib/hubspot-client');
 
 function newBook() {
@@ -146,16 +147,17 @@ test('markInitialImportDone behaelt den ersten Lauf, last_import_at rueckt vor',
 
 // ── Fix 8: Import-Fehler als i18n-Key ─────────────────────────────────────────
 
-test('importErrorI18n: bekannte Codes, HTTP-Status, Rest', () => {
-  assert.deepEqual(provider.importErrorI18n('HUBSPOT_AUTH_FAILED'), { key: 'hubspot.error.HUBSPOT_AUTH_FAILED', params: null });
-  assert.deepEqual(provider.importErrorI18n('HUBSPOT_HTTP_400'), { key: 'hubspot.error.HUBSPOT_HTTP', params: { status: '400' } });
-  assert.deepEqual(provider.importErrorI18n('SQLITE_BUSY'), { key: 'hubspot.error.HUBSPOT_IMPORT_FAILED', params: null });
+test('Import-Fehler (errorI18n, Fallback HUBSPOT_IMPORT_FAILED): bekannte Codes, HTTP-Status, Rest', () => {
+  const importErrorI18n = (code) => errorI18n(provider, code, 'HUBSPOT_IMPORT_FAILED');
+  assert.deepEqual(importErrorI18n('HUBSPOT_AUTH_FAILED'), { key: 'hubspot.error.HUBSPOT_AUTH_FAILED', params: null });
+  assert.deepEqual(importErrorI18n('HUBSPOT_HTTP_400'), { key: 'hubspot.error.HUBSPOT_HTTP', params: { status: '400' } });
+  assert.deepEqual(importErrorI18n('SQLITE_BUSY'), { key: 'hubspot.error.HUBSPOT_IMPORT_FAILED', params: null });
   const de = require('../../public/js/i18n/de.json');
   const en = require('../../public/js/i18n/en.json');
   for (const code of ['HUBSPOT_AUTH_FAILED', 'HUBSPOT_FORBIDDEN', 'HUBSPOT_RATE_LIMIT', 'HUBSPOT_UPSTREAM', 'HUBSPOT_TIMEOUT',
     'HUBSPOT_FETCH_FAILED', 'HUBSPOT_INVALID_JSON', 'HUBSPOT_RESPONSE_TOO_LARGE', 'HUBSPOT_NOT_CONNECTED',
     'HUBSPOT_REQUIRES_BLOG_TYPE', 'HUBSPOT_TOKEN_REQUIRED', 'HUBSPOT_HTTP_500', 'X']) {
-    const { key } = provider.importErrorI18n(code);
+    const { key } = importErrorI18n(code);
     assert.ok(de[key] && en[key], `${key} in beiden Locales`);
   }
 });
@@ -251,4 +253,22 @@ test('postStatus liest state/currentState/publishDate/url', () => {
   assert.deepEqual(postStatus({ state: 'DRAFT', currentState: 'DRAFT', url: 'https://b/y' }),
     { state: 'DRAFT', currentState: 'DRAFT', publishDate: null, url: 'https://b/y' });
   assert.deepEqual(postStatus(null), { state: null, currentState: null, publishDate: null, url: null });
+});
+
+test('_bibTitle: Fehler beim Verzeichnisbau wird geloggt, Ergebnis leer', async () => {
+  const bibliography = require('../../lib/bibliography');
+  const logger = require('../../logger');
+  const origBuild = bibliography.buildBibliography;
+  const origWarn = logger.warn;
+  const warns = [];
+  bibliography.buildBibliography = async () => { throw new Error('kaputt'); };
+  logger.warn = (msg) => { warns.push(String(msg)); };
+  try {
+    const differs = await provider.remoteDiffers({ postBody: '<p>A</p>' }, { appHtml: '<p>A</p>', bookId: 1, pageId: 2 });
+    assert.equal(differs, false);
+  } finally {
+    bibliography.buildBibliography = origBuild;
+    logger.warn = origWarn;
+  }
+  assert.ok(warns.some(w => /kaputt/.test(w) && /2/.test(w)), warns.join('\n'));
 });

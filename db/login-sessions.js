@@ -5,6 +5,7 @@
 // eine Sitzung beim Loeschen des Kontos nicht von selbst weg.
 
 const { db } = require('./connection');
+const { normEmail } = require('../lib/email-norm.js');
 
 function _tableExists() {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get();
@@ -12,7 +13,7 @@ function _tableExists() {
 
 /** Alle gespeicherten Sitzungen eines Kontos entfernen. Liefert die Anzahl. */
 function deleteSessionsForUser(email) {
-  const e = String(email || '').trim().toLowerCase();
+  const e = normEmail(email);
   if (!e || !_tableExists()) return 0;
   return db.prepare(
     "DELETE FROM sessions WHERE json_valid(sess) AND lower(json_extract(sess, '$.user.email')) = ?"

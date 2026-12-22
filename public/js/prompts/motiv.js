@@ -21,6 +21,15 @@ export function buildMotivSystemPrompt() {
 WICHTIG: Du identifizierst nur, was IM TEXT bereits angelegt ist — du erfindest keine Motive und schreibst NIEMALS Prosa oder Fortsetzungen. Deine Vorschläge sind kurze Katalog-Einträge, keine ausformulierten Passagen.${_jsonOnly()}`;
 }
 
+// KI-Urteil des Consistency-Checks: eine andere Rolle als der Brainstorm. Das
+// Modell liest keinen Buchtext und schlägt keine Katalog-Einträge vor, sondern
+// beurteilt den Katalog gegen Messung + Belegstellen.
+export function buildMotivConsistencySystemPrompt() {
+  return `Du bist Lektorin und Literaturwissenschaftlerin. Du prüfst den Motiv- und Themenkatalog einer Autorin gegen die gemessene Buchrealität: Fundstellen-Zahlen, Kapitel-Verlauf und wörtliche Belegstellen aus dem Manuskript.
+
+WICHTIG: Du urteilst nur über das, was die mitgelieferten Belegstellen und Messwerte tragen — du erfindest keine Motive, Zitate oder Textstellen und schreibst NIEMALS Prosa für das Manuskript. Deine Befunde sind knappe Arbeitsanweisungen an die Autorin.${_jsonOnly()}`;
+}
+
 function _catalogLines(themes, motifs) {
   const t = (themes || []).map(x => `- Thema: ${x.name}`);
   const m = (motifs || []).map(x => `- Motiv: ${x.name}`);

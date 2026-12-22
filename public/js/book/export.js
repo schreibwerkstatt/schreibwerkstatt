@@ -1,7 +1,6 @@
 import { EVT } from '../events.js';
 import { downloadBlob } from '../utils.js';
 import { tFetchError } from '../i18n.js';
-import { isChapterItem } from './tree/chapter-items.js';
 
 // Download-Antworten laufen nicht über fetchJson (Blob statt JSON); ein Fehler
 // trägt dieselben Felder (status/code/body), damit tFetchError ihn übersetzt.
@@ -11,7 +10,8 @@ async function _responseError(r) {
   return Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, code: body?.error_code || null, body });
 }
 // Buch/Kapitel/Seite-Export. Methoden in Alpine.data('exportCard') gespreadet;
-// Root-Zugriffe via window.__app.
+// Root-Zugriffe via window.__app. Scope-Auswahl (_exportEntity, *Options):
+// cards/export-card-base.js#exportScopeSlice.
 
 export const exportMethods = {
   async bookExport(fmt) {
@@ -63,39 +63,6 @@ export const exportMethods = {
     const m = /filename="?([^";]+)"?/i.exec(cd);
     const filename = m ? m[1] : fallbackName;
     downloadBlob(await r.blob(), filename);
-  },
-
-  _exportEntity() {
-    const app = window.__app;
-    if (!app) return null;
-    const scope = this.exportScope || 'book';
-    if (scope === 'page' && this.exportPageId) return { scope: 'page', id: this.exportPageId };
-    if (scope === 'chapter' && this.exportChapterId) return { scope: 'chapter', id: this.exportChapterId };
-    const bid = Alpine.store('nav').selectedBookId;
-    if (bid) return { scope: 'book', id: parseInt(bid) };
-    return null;
-  },
-
-  exportScopeOptions() {
-    const app = window.__app;
-    const opts = [{ value: 'book', label: app.t('export.scope.book') }];
-    if (this.exportChapterOptions().length) opts.push({ value: 'chapter', label: app.t('export.scope.chapter') });
-    if (this.exportPageOptions().length)    opts.push({ value: 'page',    label: app.t('export.scope.page') });
-    return opts;
-  },
-
-  exportChapterOptions() {
-    const app = window.__app;
-    if (!app || !Array.isArray(Alpine.store('nav').tree)) return [];
-    return Alpine.store('nav').tree
-      .filter(c => isChapterItem(c))
-      .map(c => ({ value: c.id, label: c.name }));
-  },
-
-  exportPageOptions() {
-    const app = window.__app;
-    if (!app || !Array.isArray(Alpine.store('nav').pages)) return [];
-    return Alpine.store('nav').pages.map(p => ({ value: p.id, label: p.name, group: p.chapterName || '' }));
   },
 
   _handoffToPdfCustom() {

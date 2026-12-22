@@ -9,19 +9,24 @@
 
 import { fetchJson } from '../../utils.js';
 import { befundSeverityClass } from '../../utils/befund-severity.js';
-import { isSelectedBook } from '../../cards/book-guard.js';
+import { loadToken } from '../../cards/book-guard.js';
 
 export const timeCheckMethods = {
+  // Jede Beat-Mutation löst eine Messung aus; zwei kurz hintereinander dürfen
+  // sich nicht überholen (Sequenz-Token wie loadBoard) — sonst gewänne die
+  // langsamere, ältere Antwort mit Befunden zum vorigen Stand.
   async loadTimeChecks() {
     const bookId = Alpine.store('nav').selectedBookId;
+    const isCurrent = loadToken(this, '_timeCheckSeq', bookId);
     if (!bookId) { this.timeChecks = []; return; }
     // Zeitvorschläge hängen an denselben Auslösern (Zeit, Verworfen, Board-Load).
     this.loadZeitVorschlaege?.();
     try {
       const data = await fetchJson(`/plot/time-check?book_id=${bookId}`);
-      if (!isSelectedBook(bookId)) return;
+      if (!isCurrent()) return;
       this.timeChecks = Array.isArray(data.befunde) ? data.befunde : [];
     } catch (e) {
+      if (!isCurrent()) return;
       // Non-fatal: die Messung ist eine Zusatzsicht, kein Board-Blocker.
       this.timeChecks = [];
     }

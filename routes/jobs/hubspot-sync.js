@@ -12,17 +12,17 @@
 // Bilder-Nachzug (Posts, die vor dem Bild-Spiegel importiert wurden).
 
 const express = require('express');
-const { updateJob, completeJob, failJob, makeJobLogger, i18nError } = require('./shared');
+const { updateJob, completeJob, makeJobLogger } = require('./shared');
 const hubspot = require('../../db/hubspot');
 const { seedImportBaseline } = require('../../lib/import-baseline');
 const hubspotProvider = require('../../lib/sync/providers/hubspot');
 const { relinkToastWarnings } = require('../../lib/sync/relink');
-const { createLinkedPageFromHubspotPost, buildRelinkIndex, importErrorI18n, postDate, missingImageCount, structuralLocks, IMAGE_MISSING } = hubspotProvider;
+const { createLinkedPageFromHubspotPost, buildRelinkIndex, postDate, missingImageCount, structuralLocks, IMAGE_MISSING } = hubspotProvider;
 const contentStore = require('../../lib/content-store');
 const { headlineUpdatedAt } = require('../../db/headline');
 const { latest, newer, syncPoint } = require('../../lib/blog-merge');
 const { isHubspotGone } = require('../../lib/hubspot-client');
-const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted } = require('./sync/push');
+const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted, failSyncJob } = require('./sync/push');
 const { runSyncReconcileJob } = require('./sync/reconcile');
 const { mountSyncJobRoute } = require('./sync/routes');
 
@@ -109,13 +109,7 @@ async function _runHubspotImportJob(jobId, bookId, userEmail) {
   } catch (e) {
     if (e.name !== 'AbortError') makeJobLogger(jobId).error(`HubSpot-Import-Fehler: ${e.code || e.message}`);
     // Fehlertext als i18n-Key (hubspot.error.<CODE>), nicht als roher Code.
-    if (e.name === 'AbortError' || !e.code) failJob(jobId, e);
-    else {
-      const { key, params } = importErrorI18n(e.code);
-      const err = i18nError(key, params);
-      err.code = e.code;
-      failJob(jobId, err);
-    }
+    failSyncJob(hubspotProvider, jobId, e, 'HUBSPOT_IMPORT_FAILED');
   }
 }
 
@@ -223,13 +217,7 @@ async function _runHubspotImageRepairJob(jobId, bookId, userEmail) {
     }, null, `${repaired.length} Abschnitte nachgezogen`);
   } catch (e) {
     if (e.name !== 'AbortError') makeJobLogger(jobId).error(`HubSpot-Bilder-Nachzug-Fehler: ${e.code || e.message}`);
-    if (e.name === 'AbortError' || !e.code) failJob(jobId, e);
-    else {
-      const { key, params } = importErrorI18n(e.code);
-      const err = i18nError(key, params);
-      err.code = e.code;
-      failJob(jobId, err);
-    }
+    failSyncJob(hubspotProvider, jobId, e, 'HUBSPOT_IMPORT_FAILED');
   }
 }
 

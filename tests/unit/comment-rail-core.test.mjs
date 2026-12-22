@@ -261,12 +261,53 @@ test('Vorschlag ablehnen: ein vor dem PATCH gestartetes Laden setzt den Zustand 
   ctx.comments = [{ id: 6, suggestion_text: 'neu', suggestion_state: 'open' }];
   const thread = { root: ctx.comments[0], replies: [] };
   const load = deferred();
-  fetchImpl = (url) => (String(url).includes('/suggestion') ? Promise.resolve(okJson({ ok: true })) : load.p);
-  const pendingLoad = ctx._railLoad(7);   // startet vor dem Entscheid, Antwort kommt danach
+  let loads = 0;
+  // Erstes Laden: startet vor dem Entscheid, Antwort (alter Stand) kommt danach.
+  // Jedes spätere Laden startet nach dem PATCH und sieht den neuen Stand.
+  fetchImpl = (url) => {
+    if (String(url).includes('/suggestion')) return Promise.resolve(okJson({ ok: true }));
+    loads += 1;
+    return loads === 1 ? load.p : Promise.resolve(okJson([{ id: 6, suggestion_text: 'neu', suggestion_state: 'rejected' }]));
+  };
+  const pendingLoad = ctx._railLoad(7);
   await ctx._railDecideSuggestion(thread, 'reject');
   load.resolve(okJson([{ id: 6, suggestion_text: 'neu', suggestion_state: 'open' }]));
   await pendingLoad;
+  for (let i = 0; i < 10; i++) await Promise.resolve();
   assert.equal(ctx.comments[0].suggestion_state, 'rejected');
+  // Das verworfene Laden konnte Neues bringen → danach frisch geladen.
+  assert.equal(loads, 2);
+});
+
+test('Antwort: ein vor dem POST gestartetes Laden überschreibt sie nicht', async () => {
+  const ctx = makeCtx();
+  ctx.comments = [{ id: 20, share_token: 'tok', parent_id: null }];
+  ctx.drafts = { 20: 'Danke!' };
+  const thread = { root: ctx.comments[0], replies: [] };
+  const load = deferred();
+  let loads = 0;
+  const reply = { id: 21, share_token: 'tok', parent_id: 20, body: 'Danke!' };
+  fetchImpl = (url, opts) => {
+    if (opts?.method === 'POST') return Promise.resolve(okJson(reply));
+    loads += 1;
+    return loads === 1 ? load.p : Promise.resolve(okJson([ctx.comments[0], reply]));
+  };
+  const pendingLoad = ctx._railLoad(7);
+  await ctx._railReply(thread);
+  load.resolve(okJson([{ id: 20, share_token: 'tok', parent_id: null }]));
+  await pendingLoad;
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.ok(ctx.comments.some(c => c.id === 21), 'Antwort bleibt stehen');
+});
+
+test('Neuladen scheitert: bisheriger Stand des Buchs bleibt', async () => {
+  const ctx = makeCtx();
+  fetchImpl = () => Promise.resolve(okJson([{ id: 30, parent_id: null }]));
+  await ctx._railLoad(7);
+  assert.equal(ctx.comments.length, 1);
+  fetchImpl = () => Promise.reject(new Error('offline'));
+  await ctx._railLoad(7);
+  assert.equal(ctx.comments.length, 1, 'Fehler leert die Leiste nicht');
 });
 
 test('Erledigt: Neuladen während des PATCH verliert den Zustand nicht', async () => {

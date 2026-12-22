@@ -111,3 +111,19 @@ test('data:-URI mit kaputtem %-Escape → verworfen (null), kein Wurf', async ()
   assert.equal(r, null);
   assert.equal(uploads.length, 0);
 });
+
+test('Upload-Dateiname traegt einen Inhalts-Hash: verschiedene Bilder nie gleich benannt, gleiche Bytes gleich', async () => {
+  const { uploads, upload } = uploader();
+  const resolve = makeImageResolver({ upload });
+  const a = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]).toString('base64')}`;
+  const b = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 2]).toString('base64')}`;
+  await resolve(a);
+  await resolve(b);
+  assert.equal(uploads.length, 2);
+  assert.notEqual(uploads[0].filename, uploads[1].filename);
+  assert.match(uploads[0].filename, /^image-[0-9a-f]{10}\.png$/);
+  // Gleiche Bytes in neuem Resolver (ohne Cache): derselbe Name → RETURN_EXISTING trifft zu Recht.
+  const second = uploader();
+  await makeImageResolver({ upload: second.upload })(a);
+  assert.equal(second.uploads[0].filename, uploads[0].filename);
+});

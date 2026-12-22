@@ -9,6 +9,11 @@
 import { charOffset } from '../share-anchor.js';
 import { el, makeModal, submitOnModEnter } from './dom.js';
 import { errorText } from './api.js';
+import { createDraftStore } from './drafts.js';
+
+// Längste markierte Stelle, an der ein Änderungsvorschlag geht (Server:
+// BODY_MAX, sonst 400 SUGGESTION_ANCHOR_TOO_LONG). Kommentieren geht immer.
+export const SUGGESTION_QUOTE_MAX = 4000;
 
 // deps:
 //   t            → i18n-Lookup
@@ -18,10 +23,11 @@ import { errorText } from './api.js';
 //   savedName    → () => string|undefined (globaler Identitäts-Name)
 //   ensureIdentity → () => Promise<boolean> (fragt vor dem ersten Beitrag nach
 //                  dem Namen; false = Leser hat abgebrochen)
+//   token        → Link-Token (Entwürfe je Link in sessionStorage)
 //   review       → true: Review-Link — an einer markierten Stelle kann der
 //                  Leser statt eines Kommentars eine Aenderung vorschlagen
 //                  (Ersatztext + optionale Begruendung, docs/share-link.md)
-export function setupComposer({ t, article, postComment, onPosted, savedName, ensureIdentity, review = false }) {
+export function setupComposer({ t, article, postComment, onPosted, savedName, ensureIdentity, token = '', review = false }) {
   // {bid, start, end, quote} aus der aktuellen Selektion oder null.
   function anchorFromSelection() {
     const sel = window.getSelection();
@@ -105,15 +111,17 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
   selBtn.addEventListener('click', openFromSelection);
 
   let release = null;
-  // Entwurf: Esc, Abbrechen oder Klick daneben verwerfen den getippten Text
+  // Entwürfe: Esc, Abbrechen oder Klick daneben verwerfen den getippten Text
   // nicht — derselbe Anker (bzw. die allgemeine Anmerkung) bekommt ihn beim
-  // nächsten Öffnen zurück. Erfolgreiches Senden löscht ihn.
-  let draft = null;     // { key, text, sugg }
-  let current = null;   // { key, ta, sugg } des offenen Composers
+  // nächsten Öffnen zurück, auch nach einem Reload im selben Tab. Ein Entwurf
+  // je Anker (draftKey → { text, sugg }); erfolgreiches Senden löscht ihn.
+  const drafts = createDraftStore(token, 'composer');
+  let current = null;   // { key, ta, sugg, quote } des offenen Composers
   const draftKey = (anchor) => (anchor ? `${anchor.bid}:${anchor.start}:${anchor.end}` : 'general');
   function openComposer(anchor) {
     closeComposer();
     const key = draftKey(anchor);
+    const draft = drafts.get(key) || null;
     const overlay = el('div', 'share-composer');
     overlay.id = 'share-composer';
     const card = el('div', 'share-composer__card');
@@ -126,33 +134,36 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
       if (anchor.truncated) card.appendChild(el('p', 'share-composer__hint', t('anchor_truncated')));
     }
     // Review-Link: Umschalter Kommentar | Aenderung vorschlagen (nur verankert).
+    // Zwei Umschalt-Knöpfe (aria-pressed) in einer Gruppe: jeder ist per Tab
+    // erreichbar und mit Enter/Leertaste bedienbar, ohne Radio-Pfeiltasten.
     let suggest = false;
     let sugg = null;
     let setMode = null;
     if (review && anchor) {
       const seg = el('div', 'share-composer__modes');
-      seg.setAttribute('role', 'radiogroup');
+      seg.setAttribute('role', 'group');
       seg.setAttribute('aria-label', t('suggestion_mode_label'));
       const mk = (label, on) => {
         const b = el('button', 'share-composer__mode', label);
         b.type = 'button';
-        b.setAttribute('role', 'radio');
         b.addEventListener('click', () => setMode(on));
         seg.appendChild(b);
         return b;
       };
       const bComment = mk(t('suggestion_mode_comment'), false);
       const bSuggest = mk(t('suggestion_mode_suggest'), true);
+      // Zu lange Stelle: Vorschlag gesperrt, der Grund steht darunter.
+      const tooLong = anchor.quote.length > SUGGESTION_QUOTE_MAX;
       sugg = el('textarea', 'share-composer__body share-composer__suggestion');
       sugg.rows = 3;
       sugg.maxLength = 4000;
-      sugg.value = draft && draft.key === key && draft.sugg != null ? draft.sugg : anchor.quote;
+      sugg.value = draft && draft.sugg != null ? draft.sugg : anchor.quote;
       sugg.setAttribute('aria-label', t('suggestion_text_label'));
       sugg.hidden = true;
       setMode = (on) => {
         suggest = on;
-        bComment.setAttribute('aria-checked', on ? 'false' : 'true');
-        bSuggest.setAttribute('aria-checked', on ? 'true' : 'false');
+        bComment.setAttribute('aria-pressed', on ? 'false' : 'true');
+        bSuggest.setAttribute('aria-pressed', on ? 'true' : 'false');
         bComment.classList.toggle('share-composer__mode--on', !on);
         bSuggest.classList.toggle('share-composer__mode--on', on);
         sugg.hidden = !on;
@@ -160,6 +171,13 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
         if (on) setTimeout(() => sugg.focus(), 0);
       };
       card.appendChild(seg);
+      if (tooLong) {
+        bSuggest.disabled = true;
+        const why = el('p', 'share-composer__hint', t('suggestion_quote_too_long'));
+        why.id = 'share-composer-sugg-why';
+        bSuggest.setAttribute('aria-describedby', why.id);
+        card.appendChild(why);
+      }
       card.appendChild(sugg);
     }
     const ta = el('textarea', 'share-composer__body');
@@ -167,9 +185,13 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     ta.maxLength = 4000;
     ta.placeholder = t('comment_form_body');
     ta.setAttribute('aria-label', t('comment_form_body'));
-    if (draft && draft.key === key) ta.value = draft.text;
+    if (draft) ta.value = draft.text || '';
     current = { key, ta, sugg, quote: anchor ? anchor.quote : '' };
     if (sugg) setMode(false);
+    // Entwurf schon beim Tippen sichern (Reload, geschlossener Tab-Inhalt).
+    const remember = () => keepDraft(current);
+    ta.addEventListener('input', remember);
+    if (sugg) sugg.addEventListener('input', remember);
     const actions = el('div', 'share-composer__actions');
     const submit = el('button', 'share-composer__submit', t('send'));
     submit.type = 'button';
@@ -204,7 +226,7 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
       if (anchor) { payload.anchor_bid = anchor.bid; payload.anchor_quote = anchor.quote; payload.anchor_start = anchor.start; payload.anchor_end = anchor.end; }
       try {
         await postComment(payload);
-        draft = null;
+        drafts.delete(key);
         current = null;
         closeComposer();
         await onPosted();
@@ -216,14 +238,18 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
       }
     });
   }
+  // Stand des offenen Composers als Entwurf seines Ankers (leer → löschen).
+  function keepDraft(cur) {
+    if (!cur) return;
+    const text = cur.ta.value || '';
+    // Ein getippter Vorschlag (Ersatztext ≠ markierte Stelle) zählt als Entwurf.
+    const sugg = cur.sugg && cur.sugg.value !== cur.quote ? cur.sugg.value : null;
+    if (text.trim() || sugg != null) drafts.set(cur.key, { text, sugg });
+    else drafts.delete(cur.key);
+  }
   function closeComposer() {
     if (current) {
-      const text = current.ta.value || '';
-      // Ein getippter Vorschlag (Ersatztext ≠ markierte Stelle) zählt als Entwurf.
-      const sugg = current.sugg && current.sugg.value !== current.quote ? current.sugg.value : null;
-      draft = text.trim() || sugg != null
-        ? { key: current.key, text, sugg }
-        : (draft && draft.key === current.key ? null : draft);
+      keepDraft(current);
       current = null;
     }
     const ex = document.getElementById('share-composer');

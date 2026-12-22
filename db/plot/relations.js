@@ -4,6 +4,10 @@
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
 const { _beatBelongs } = require('./beats');
+const { _codedError } = require('./shared');
+
+// Validierungsfehler von createBeatRelation (Route → 400 mit diesem Code).
+const REL_ERROR_CODES = new Set(['BEAT_REQUIRED', 'SELF_RELATION', 'BEAT_MISMATCH', 'TYP_REQUIRED']);
 
 // ── Beat-zu-Beat-Beziehungen (Kausalitaet + Setup/Payoff) ────────────────────
 // Gerichtete Kante from_beat --typ--> to_beat. `typ` ist Freitext (kuratierte
@@ -40,13 +44,11 @@ function getBeatRelation(id) {
 function createBeatRelation(bookId, userEmail, { fromBeatId, toBeatId, typ }) {
   const fid = parseInt(fromBeatId);
   const tid = parseInt(toBeatId);
-  if (!Number.isInteger(fid) || !Number.isInteger(tid)) { const e = new Error('BEAT_REQUIRED'); e.code = 'BEAT_REQUIRED'; throw e; }
-  if (fid === tid) { const e = new Error('SELF_RELATION'); e.code = 'SELF_RELATION'; throw e; }
-  if (!_beatBelongs(bookId, userEmail, fid) || !_beatBelongs(bookId, userEmail, tid)) {
-    const e = new Error('BEAT_MISMATCH'); e.code = 'BEAT_MISMATCH'; throw e;
-  }
-  const cleanTyp = String(typ || '').trim().slice(0, 40);
-  if (!cleanTyp) { const e = new Error('TYP_REQUIRED'); e.code = 'TYP_REQUIRED'; throw e; }
+  if (!Number.isInteger(fid) || !Number.isInteger(tid)) throw _codedError('BEAT_REQUIRED');
+  if (fid === tid) throw _codedError('SELF_RELATION');
+  if (!_beatBelongs(bookId, userEmail, fid) || !_beatBelongs(bookId, userEmail, tid)) throw _codedError('BEAT_MISMATCH');
+  const cleanTyp = typeof typ === 'string' ? typ.trim().slice(0, 40) : '';
+  if (!cleanTyp) throw _codedError('TYP_REQUIRED');
   const info = _stmtInsertBeatRelation.run(parseInt(bookId), userEmail, fid, tid, cleanTyp);
   const id = info.changes ? info.lastInsertRowid : _stmtFindBeatRelation.get(fid, tid, cleanTyp)?.id;
   return id ? getBeatRelation(id) : null;
@@ -56,4 +58,4 @@ function deleteBeatRelation(id, userEmail) {
   return _stmtDeleteBeatRelation.run(parseInt(id), userEmail).changes;
 }
 
-module.exports = { listBeatRelations, getBeatRelation, createBeatRelation, deleteBeatRelation };
+module.exports = { listBeatRelations, getBeatRelation, createBeatRelation, deleteBeatRelation, REL_ERROR_CODES };

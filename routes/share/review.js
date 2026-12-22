@@ -8,7 +8,7 @@
 // Owner (Session):
 //   PUT   /share/api/links/:token/reviewers  { names: [] }
 //   GET   /share/api/links/:token/review     Stand (Reviewer, offene Threads/Vorschlaege)
-//   PATCH /share/api/comments/:id/suggestion { state: 'accepted'|'rejected'|'open' }
+//   PATCH /share/api/comments/:id/suggestion { state: 'accepted'|'rejected'|'open', expected_text? }
 //
 // Den Text uebernimmt NICHT der Server: die Owner-Leiste ersetzt die Stelle im
 // Browser (public/js/editor/comment-suggestion.js) und speichert den Abschnitt
@@ -23,10 +23,12 @@ const rateLimit = require('../../lib/share-ratelimit');
 const { emitBookMeta } = require('../../lib/book-events');
 const { sessionEmail } = require('../../lib/acl');
 const { recordUsageEvent } = require('../../lib/usage-events');
+const notify = require('../../lib/notify');
 const logger = require('../../logger');
 const H = require('../../lib/share-helpers');
 const { requireSession, ownLink, guardComment } = require('./api');
 const { publicLink } = require('../../lib/share-public');
+const { clientIp } = require('../../lib/client-ip.js');
 
 const { commentBody, jsonBody, READER_TOKEN_RE, serializeCommentForOwner } = H;
 
@@ -45,7 +47,7 @@ function readerTokenOf(v) {
 
 // Schreibende Public-Routen teilen das Ratenlimit der Kommentare (pro Token + IP).
 function rateLimited(req, res, token) {
-  const ipHash = rateLimit.hashIp(req.ip || req.connection?.remoteAddress || '');
+  const ipHash = rateLimit.hashIp(clientIp(req) || '');
   const rl = rateLimit.check(token, ipHash);
   if (rl.allowed) return false;
   res.setHeader('Retry-After', String(rl.retryAfterSec));
@@ -87,7 +89,8 @@ function register(router) {
         : shareReview.claimReviewer(link.token, reviewerId, rt);
       if (row?.full) return res.status(409).json({ error_code: 'REVIEWERS_FULL' });
       if (!row) return res.status(404).json({ error_code: 'NOT_FOUND' });
-      shareReview.renameReaderComments(link.token, rt, row.name);
+      // Umbenennen aendert, was die Owner-Leisten zeigen (Name, Reviewer-Filter).
+      if (shareReview.renameReaderComments(link.token, rt, row.name)) emitBookMeta(link.book_id, 'comments');
       logger.info(`[share/review] claim token=${link.token.slice(0, 8)} reviewer=${row.id}${byName ? ' (selbst eingetragen)' : ''}`);
       res.json({ ok: true, me: { id: row.id, name: row.name, done: !!row.done_at } });
     } catch (e) {
@@ -106,8 +109,12 @@ function register(router) {
     if (rateLimited(req, res, link.token)) return;
     const done = req.body?.done !== false;
     try {
-      if (!shareReview.reviewerForReader(link.token, rt)) return res.status(409).json({ error_code: 'REVIEWER_NOT_CLAIMED' });
+      const reviewer = shareReview.reviewerForReader(link.token, rt);
+      if (!reviewer) return res.status(409).json({ error_code: 'REVIEWER_NOT_CLAIMED' });
       shareReview.setReviewerDone(link.token, rt, done, note);
+      // Owner-Karte (Review-Stand) und Leisten nachziehen; beim Abschluss Mail.
+      emitBookMeta(link.book_id, 'comments');
+      if (done && !reviewer.done_at) notify.maybeNotifyReviewDone(link, reviewer, note).catch(() => {});
       logger.info(`[share/review] ${done ? 'done' : 'reopen'} token=${link.token.slice(0, 8)}`);
       res.json({ ok: true, done });
     } catch (e) {
@@ -144,12 +151,18 @@ function register(router) {
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
     const state = String(req.body?.state || '');
     if (!shareReview.SUGGESTION_STATES.includes(state)) return res.status(400).json({ error_code: 'INVALID_STATE' });
-    const bookId = guardComment(req, res, id);
-    if (!bookId) return;
+    const link = guardComment(req, res, id);
+    if (!link) return;
+    const bookId = link.book_id;
     const ownerEmail = sessionEmail(req);
+    // Beim Uebernehmen: der Ersatztext, den die Leiste eingesetzt hat. Weicht
+    // der gespeicherte ab (Leser hat inzwischen bearbeitet) → 409.
+    const expectedText = state === 'accepted' && typeof req.body?.expected_text === 'string'
+      ? req.body.expected_text : null;
     try {
-      const ok = shareReview.setSuggestionState(id, ownerEmail, state);
-      if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
+      const r = shareReview.setSuggestionState(id, link.token, state, { expectedText });
+      if (r.changed) return res.status(409).json({ error_code: 'SUGGESTION_CHANGED' });
+      if (!r.ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
       logger.info(`[share/comment] Vorschlag ${state} id=${id}`);
       emitBookMeta(bookId, 'comments');
       if (state !== 'open') {

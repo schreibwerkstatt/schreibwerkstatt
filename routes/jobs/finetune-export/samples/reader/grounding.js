@@ -39,7 +39,7 @@ const INSIST_SHARE = 0.35;
 const CHALLENGE_MAX = 300;
 
 const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
-const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const { capFirst } = require('../../lib/text');
 
 function namedFigures(ctx) {
   return (ctx.figRows || []).filter(f => {

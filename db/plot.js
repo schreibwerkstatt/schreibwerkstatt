@@ -49,6 +49,7 @@ module.exports = {
   resolveMotifIds: beats.resolveMotifIds, resolveLocationIds: beats.resolveLocationIds,
   listBeatRelations: relations.listBeatRelations, getBeatRelation: relations.getBeatRelation,
   createBeatRelation: relations.createBeatRelation, deleteBeatRelation: relations.deleteBeatRelation,
+  REL_ERROR_CODES: relations.REL_ERROR_CODES,
   figurePlotUsage, plotEntityLinks,
   insertPlotConsistencyRun: runs.insertPlotConsistencyRun, listPlotConsistencyRuns: runs.listPlotConsistencyRuns,
   getPlotConsistencyRun: runs.getPlotConsistencyRun, deletePlotConsistencyRun: runs.deletePlotConsistencyRun,
@@ -57,5 +58,6 @@ module.exports = {
   listBeatsForAnchor: anchor.listBeatsForAnchor, anchorFigureScope: anchor.anchorFigureScope, replaceBeatOccurrences: anchor.replaceBeatOccurrences,
   beatOccurrenceMap: anchor.beatOccurrenceMap, beatOccurrenceEntry: anchor.beatOccurrenceEntry,
   beatAnchorStale: anchor.beatAnchorStale, beatAnchorLastRun: anchor.beatAnchorLastRun,
+  beatAnchorState: anchor.beatAnchorState,
   unhideLearnedBeatOccurrences: anchor.unhideLearnedBeatOccurrences,
 };

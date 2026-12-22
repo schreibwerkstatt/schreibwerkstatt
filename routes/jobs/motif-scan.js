@@ -27,6 +27,7 @@ const logger = require('../../logger');
 const { toIntId } = require('../../lib/validate');
 const { hasBookRole } = require('../../db/book-access');
 const { decorateSemanticHits, learningPayload } = require('../../lib/semantic-learning/runtime');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const motifScanRouter = express.Router();
 
@@ -120,10 +121,12 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
   for (const term of motif.trigger_terms || []) {
     const q = _triggerQuery(term);
     if (!q) continue;
-    // Ein fehlgeschlagener Begriff wirft weiter: der Lauf überspringt dann das
-    // ganze Motiv und lässt seine bisherigen Fundstellen stehen — ein Full-Replace
-    // ohne diesen Begriff räumte dessen Treffer stillschweigend ab.
-    const r = searchIndex.query(q, { bookId, kinds: SCAN_KINDS, limit: topK, user: userEmail });
+    // Ein fehlgeschlagener Begriff wirft weiter (strict): der Lauf überspringt dann
+    // das ganze Motiv und lässt seine bisherigen Fundstellen stehen — ein Full-
+    // Replace ohne diesen Begriff räumte dessen Treffer stillschweigend ab. strict
+    // schaltet ausserdem den Titel-Trigram-Fallback ab: ein Teilwort im Abschnitts-
+    // oder Szenentitel («See» in «Seelenfrieden») ist kein wörtlicher Textbeleg.
+    const r = searchIndex.query(q, { bookId, kinds: SCAN_KINDS, limit: topK, user: userEmail, strict: true });
     for (const h of (r.hits || [])) {
       if (!own(h)) continue;
       const key = _occKey(h.kind, h.entity_id);
@@ -145,7 +148,7 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
   try {
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     const useSemantic = embed.isEnabled();
@@ -172,23 +175,27 @@ async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
     const snippetFor = makeLiveSnippets(bookId);
     for (let i = 0; i < motifs.length; i++) {
       throwIfAborted();
-      const motif = motifs[i];
+      // Frisch lesen: ändert der User während eines langen Laufs Trigger oder
+      // Beschreibung, sucht der Scan schon mit der neuen Definition. Gelöscht →
+      // nichts zu tun (replaceOccurrences meldete das ohnehin mit false).
+      const motif = motifsDb.getMotif(motifs[i].id);
+      if (!motif) continue;
       // Ein Fehler (Embedding-/Rerank-Endpunkt weg) kostet nur dieses Motiv:
       // seine bisherigen Fundstellen bleiben stehen — ein Full-Replace mit dem,
       // was ohne Semantik/Rerank-Tor übrig bliebe, wäre keine Aussage über den Text.
-      let rows;
+      // Auch der Schreibschritt gehört dazu: verschwindet eine Seite/Szene zwischen
+      // Suche und Write (FK-Fehler), kostet das nur dieses Motiv, nicht den Lauf.
       try {
-        rows = await _scanMotif(bookId, motif, useSemantic, signal, topK, userEmail, snippetFor);
+        const rows = await _scanMotif(bookId, motif, useSemantic, signal, topK, userEmail, snippetFor);
+        // false = Motiv während des Laufs gelöscht → nichts zu schreiben.
+        if (motifsDb.replaceOccurrences(motif.id, bookId, rows)) {
+          totalOcc += rows.filter(r => !r.hidden).length;
+          totalHidden += rows.filter(r => r.hidden).length;
+        }
       } catch (e) {
         if (e.name === 'AbortError') throw e;
         failed++;
         log.warn(`Motiv-Scan: Motiv ${motif.id} übersprungen: ${e.message}`);
-        continue;
-      }
-      // false = Motiv während des Laufs gelöscht → nichts zu schreiben.
-      if (motifsDb.replaceOccurrences(motif.id, bookId, rows)) {
-        totalOcc += rows.filter(r => !r.hidden).length;
-        totalHidden += rows.filter(r => r.hidden).length;
       }
       updateJob(jobId, {
         statusText: 'job.phase.motivScan', statusParams: { done: i + 1, total: motifs.length },
@@ -249,4 +256,4 @@ motifScanRouter.post('/motif-scan', jsonBody, (req, res) => {
   });
 });
 
-module.exports = { motifScanRouter, runMotifScanJob, scanAllBooks, _triggerQuery, _computeTopK, _scanMotif };
+module.exports = { motifScanRouter, runMotifScanJob, scanAllBooks, _triggerQuery, _computeTopK, _scanMotif, SCAN_KINDS };

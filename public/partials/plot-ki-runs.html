@@ -69,13 +69,20 @@
             <button type="button" class="entity-ref"
                     x-entity-ref="{ type: 'seite', id: k.fundstelle.page_id, name: k.fundstelle.page_name }"></button>
           </template>
+          <!-- Schwacher Beleg (nur thematisch ähnlich): Fundstelle als unsicher kennzeichnen. -->
+          <span class="badge badge-neutral" x-show="k.fundstelle && k.fundstelle.weak"
+                :data-tip="$app.t('plot.konflikt.fundstelleWeakTip')" x-text="$app.t('plot.konflikt.fundstelleWeak')"></span>
           <!-- Ein-Klick-Aktion des Befunds (Status / verwerfen / Beziehung) über die
                bestehenden Mutationspfade inkl. Undo. Verschwindet, sobald sie
-               erfüllt ist oder der Beat fehlt; danach „angewendet". -->
+               erfüllt ist, der Beat fehlt oder seit dem Lauf geändert wurde;
+               danach „angewendet". -->
           <button type="button" class="btn-compact plot-konflikt-action"
                   x-show="konfliktActionPending(k, idx)" :disabled="busy"
                   @click.stop="applyKonfliktAction(k, idx)"
                   x-text="konfliktActionLabel(k)"></button>
+          <!-- Beat seit dem Lauf geändert: Aktion ausgeblendet, Hinweis statt Knopf. -->
+          <span class="badge badge-neutral" x-show="konfliktActionStale(k, idx)"
+                :data-tip="$app.t('plot.konflikt.beatChangedTip')" x-text="$app.t('plot.konflikt.beatChanged')"></span>
           <span class="badge badge-ok" x-show="konfliktApplied(idx)" x-text="$app.t('plot.konflikt.applied')"></span>
           <span class="history-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>
         </div>

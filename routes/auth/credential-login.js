@@ -19,12 +19,8 @@ const rateLimit = require('../../lib/admin-login-ratelimit');
 const altcha = require('../../lib/altcha');
 const { setSessionFingerprintCookie } = require('../../lib/session-fingerprint');
 const { asyncRoute } = require('./async-route');
-
-function clientIp(req) {
-  // Nur req.ip (aufgeloest via `trust proxy`-Hop). Client-supplied X-Forwarded-For
-  // ist spoofbar und darf fuer Rate-Limit-/Anti-Abuse-Keys nicht verwendet werden.
-  return req.ip || null;
-}
+const { clientIp } = require('../../lib/client-ip.js');
+const { normEmail } = require('../../lib/email-norm.js');
 
 /**
  * Konstant-zeit-Vergleich gleichgrosser Buffer. Beide Seiten auf SHA-256
@@ -58,7 +54,7 @@ function establishSession(req, res, { email, name, picture = null, role }) {
  */
 function envAuthenticator({ envEmailKey, envPasswordKey, ensureUser }) {
   return async ({ email, password }) => {
-    const expectedEmail = (process.env[envEmailKey] || '').toLowerCase().trim();
+    const expectedEmail = normEmail(process.env[envEmailKey]);
     const emailMatch = email && expectedEmail && email === expectedEmail;
     const passwordMatch = secretsMatch(process.env[envPasswordKey], password);
     if (!emailMatch || !passwordMatch) return { ok: false };
@@ -96,7 +92,7 @@ function credentialLogin(cfg) {
     const captcha = await altcha.verify(altchaSolution);
     if (!captcha.ok) return res.status(400).json({ error_code: 'CAPTCHA_FAILED' });
 
-    const givenEmail = (email || '').toLowerCase().trim();
+    const givenEmail = normEmail(email);
     const userAgent = req.headers['user-agent'] || null;
     const result = await authenticate({ email: givenEmail, password, req });
 
@@ -148,4 +144,4 @@ function credentialLogin(cfg) {
   });
 }
 
-module.exports = { credentialLogin, envAuthenticator, establishSession, secretsMatch, clientIp };
+module.exports = { credentialLogin, envAuthenticator, establishSession, secretsMatch };

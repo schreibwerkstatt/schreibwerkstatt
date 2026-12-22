@@ -95,7 +95,7 @@ export const graphMethods = {
     // blosser CSS-Wechsel erreicht sie nicht.
     const theme = this._graphTheme?.dark ? 'dark' : 'light';
     // Gescannt-Zustand: ohne Ist-Index gibt es keine Geister (isGhost).
-    return [m, r, t, layers, this.$store.shell?.uiLocale, theme, this.checksScanned ? 's' : 'u'].join('##');
+    return [m, r, t, layers, this.$store.shell?.uiLocale, theme, String(this.checksScanned)].join('##');
   },
 
   async renderMotivGraph() {

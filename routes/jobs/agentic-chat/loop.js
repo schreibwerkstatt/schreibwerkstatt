@@ -67,7 +67,7 @@
 //   executeTool(name, input, ctx),
 //   consumeFinalAnswer({ finalUse, ctx, toolLog, iterNum, logger }) → finalText (JSON-String),
 //   parseFinal(finalText, logger, ctx) → antwort-String,
-//   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, ctx, stopReason, costUsd }) → object,
+//   buildContextInfo({ toolLog, iter, rounds, webSearches, webResults, webQueries, ctx, stopReason, costUsd }) → object (oder Promise),
 //     rounds: Provider-Calls dieser Antwort (Werkzeug-Runden + Synthese) — die Zahl für `iterations`.
 //     webSearches/webResults/webQueries: Server-Tool-Suchen + webStats zusammen.
 //     stopReason: 'final_answer' | 'prose' | 'max_iter' | 'input_cap' | 'context_budget'
@@ -114,12 +114,13 @@ const { stripHistoryNote } = require('../../../lib/chat-history-note');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, applyChatEffort,
-  _synthesisRequestMessages, synthesisToolPlan, makePhaseStatus, appendBeforeRemoval,
+  _synthesisRequestMessages, _roundAssistantTurn, synthesisToolPlan, makePhaseStatus, appendBeforeRemoval,
 } = require('./helpers');
 const { makeToolRunner } = require('./run-tools');
 const { READ_ONLY_TOOLS } = require('../chat-tools');
 const { makeToolViewer, serverToolDigest } = require('./tool-view');
 const { makeRunLog, persistFailedRun } = require('./run-log');
+const { throwIfAborted } = require('../../../lib/abort.js');
 
 function makeAgenticChatJob(config) {
   return async function runAgenticChatJob(jobId, sessionId, userMsgId, message, userEmail) {
@@ -304,7 +305,7 @@ function makeAgenticChatJob(config) {
       };
 
       for (iter = 0; iter < maxToolIter; iter++) {
-        if (jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        throwIfAborted(jobSignal);
         phaseStatus.set({
           statusText: 'job.phase.agentTools',
           statusParams: { current: iter + 1, total: maxToolIter },
@@ -403,7 +404,7 @@ function makeAgenticChatJob(config) {
         }
 
         // Tool-Use: alle tool_uses ausführen, als user-tool_result anhängen.
-        messages.push({ role: 'assistant', content: result.rawContentBlocks });
+        messages.push({ role: 'assistant', content: _roundAssistantTurn(result.rawContentBlocks, logger) });
         const toolResults = await runTools(toolUses, iter + 1);
         const status = prep.roundStatus ? prep.roundStatus({ iter: iter + 1, webSearches: allWeb().searches }) : null;
         messages.push({ role: 'user', content: status ? [...toolResults, { type: 'text', text: status }] : toolResults });
@@ -538,7 +539,8 @@ function makeAgenticChatJob(config) {
         cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
       });
       const web = allWeb();
-      const contextInfo = config.buildContextInfo({
+      // Darf async sein (Buch-Chat: Volltext-Prüfung nur nach einem Deckel-Abbruch).
+      const contextInfo = await config.buildContextInfo({
         toolLog, iter, rounds: state.rounds, webSearches: web.searches, webResults: web.results,
         webQueries: web.queries, ctx, stopReason, costUsd: answerUsd,
       });

@@ -1,4 +1,5 @@
-// Geteilte Basis der drei Export-Karten (PDF/EPUB/DOCX).
+// Geteilte Basis der Export-Karten (PDF/EPUB/DOCX; die Scope-Auswahl auch für
+// die Text-/Migrations-Export-Karte `exportCard`).
 //
 // Die drei Karten unterscheiden sich im Profil-/Publikations-Modell, in den
 // Konfig-Tabs und im Done-Handling — teilen aber den format-agnostischen Kern:
@@ -17,6 +18,7 @@
 import { startPoll, isCancelledJob } from './job-helpers.js';
 import { downloadHref, downloadBlob, fetchJson } from '../utils.js';
 import { loadToken } from './book-guard.js';
+import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // ── Scope-Auswahl (Buch/Kapitel/Seite) ───────────────────────────────────────
 // Vollständig format-unabhängig, keine Config. Liefert State + Methoden +
@@ -65,19 +67,19 @@ export function exportScopeSlice() {
       const app = window.__app;
       if (!app || !Array.isArray(Alpine.store('nav').tree)) return [];
       return Alpine.store('nav').tree
-        .filter(c => c.type === 'chapter' && !c.solo)
+        .filter(c => isChapterItem(c))
         .map(c => ({ value: c.id, label: c.name }));
     },
     selectedChapterHasSubs() {
       const app = window.__app;
       if (!app || !Array.isArray(Alpine.store('nav').tree) || !this.exportChapterId) return false;
-      const ch = Alpine.store('nav').tree.find(c => c.type === 'chapter' && c.id === this.exportChapterId);
+      const ch = Alpine.store('nav').tree.find(c => isChapterItem(c) && c.id === this.exportChapterId);
       return !!ch?.hasChildren;
     },
     exportPageOptions() {
       const app = window.__app;
       if (!app || !Array.isArray(Alpine.store('nav').pages)) return [];
-      return Alpine.store('nav').pages.map(p => ({ value: p.id, label: p.name }));
+      return Alpine.store('nav').pages.map(p => ({ value: p.id, label: p.name, group: p.chapterName || '' }));
     },
     _applyExportPreset({ kind, id } = {}) {
       if (kind === 'page' && id != null) {
@@ -529,7 +531,7 @@ export function unnumberedChipsSlice({ getIds, setIds }) {
       const app = window.__app;
       if (!app || !Array.isArray(Alpine.store('nav').tree)) return [];
       return Alpine.store('nav').tree
-        .filter(c => c.type === 'chapter' && !c.solo)
+        .filter(c => isChapterItem(c))
         .map(c => ({
           value: c.id,
           label: ((c.depth || 1) > 1 ? '— '.repeat((c.depth || 1) - 1) : '') + c.name,

@@ -89,6 +89,7 @@ function toResponse(u) {
     display_name:      u.display_name || null,
     display_name_editable: displayNameEditable(u.email),
     ideen_auto_check:  u.ideen_auto_check !== 0,
+    overview_tools_collapsed: u.overview_tools_collapsed === 1,
   };
 }
 
@@ -170,6 +171,12 @@ router.patch('/settings', jsonBody, (req, res) => {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'ideen_auto_check', allowed: 'true, false' } });
   }
 
+  // Werkzeug-Kachel der Buch-Übersicht eingeklappt — boolesch wie oben.
+  const otc = body.overview_tools_collapsed;
+  if (otc !== undefined && typeof otc !== 'boolean') {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'overview_tools_collapsed', allowed: 'true, false' } });
+  }
+
   // Sprache und Region müssen zusammenpassen (de: CH/DE, en: US/GB) — geprüft
   // am wirksamen Paar (Body-Wert, sonst gespeicherter), aber nur, wenn der
   // Request eines der beiden anfasst: ein Theme-PATCH scheitert nicht an
@@ -197,6 +204,7 @@ router.patch('/settings', jsonBody, (req, res) => {
 
   appUsers.updateUserSettings(email, merged);
   if (typeof iac === 'boolean') setIdeenAutoCheck(email, iac);
+  if (typeof otc === 'boolean') appUsers.setOverviewToolsCollapsed(email, otc);
   if (displayName !== undefined) {
     appUsers.setDisplayName(email, displayName);
     // Sitzung mitziehen: /config liefert den Namen aus req.session.user.

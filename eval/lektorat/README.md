@@ -19,6 +19,7 @@ Nutzt den in `app_settings` konfigurierten KI-Provider (Claude/Ollama/OpenAI-com
 Pro Fall in [gold.mjs](gold.mjs):
 
 - **Recall** — Anteil der gepflanzten, **objektiven** Fehler (Rechtschreibung, Grammatik/Komma, Dialogformat), die das Modell findet. Ziel: ≥ 80 %.
+- **Korrektur** — bei Gold-Stellen mit `fixed`: steht nach dem Übernehmen des treffenden Befunds genau dieser Text da? Gemessen an der echten Übernahme (Ersetzungs-Kern + Anführungszeichen im Buch-Stil, [korrektur-check.mjs](korrektur-check.mjs), gegated durch [tests/unit/eval-korrektur-check.test.mjs](../../tests/unit/eval-korrektur-check.test.mjs)). Ziel: jede geprüfte Korrektur richtig. Ein gefundener Fehler mit falschem Vorschlag (Komma vor statt nach dem Anführungszeichen) fällt nur hier auf.
 - **False-Positives** — Findings, die einen als **korrekt** markierten (Schweizer) Satz anstreichen. Ziel: 0. Anti-Pedanterie-Kontrolle (ss statt ß, Helvetismen, saubere Prosa).
 
 Das Stil-Gold-Set ([gold-stil.mjs](gold-stil.mjs)) misst dasselbe für Stil-, Handwerks- und Konsistenz-Typen — nur an Stellen, die jeder Lektor anstreichen würde. Die Fälle sind lang und mit vielen kleinen Schwächen durchsetzt: geprüft wird, ob seltene Typen (Perspektivbruch, Tempuswechsel, Welt-Fakt, Beleg) neben Füllwörtern und Passiv bestehen. Gewöhnliche Stil-Funde ausserhalb der Gold-Stellen stehen als «sonstig» im Report und zählen nicht.
@@ -35,4 +36,4 @@ Der Struktur-Drift-Schutz (dass die Invarianten-Blöcke überhaupt im Prompt lan
 
 ## Gold-Set erweitern
 
-Fälle in [gold.mjs](gold.mjs) ergänzen. `mustCatch.needle` und `cleanSpans[]` müssen **verbatim** Teilstrings des `text` sein (der Scorer matcht per Substring-Überlappung gegen `finding.original`). Mehr Fälle = aussagekräftiger.
+Fälle in [gold.mjs](gold.mjs) ergänzen. `mustCatch.needle` und `cleanSpans[]` müssen **verbatim** Teilstrings des `text` sein (der Scorer matcht per Substring-Überlappung gegen `finding.original`). `fixed` ist der korrigierte Ausschnitt, wie er nach dem Übernehmen dastehen muss — Anführungszeichen im Stil des Falls (Locale `locale`, Default de-CH; ein Fall mit nur einem Zitat hat keine Stil-Mehrheit und bekommt den Regionsstil). Mehr Fälle = aussagekräftiger.

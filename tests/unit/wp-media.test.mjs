@@ -65,7 +65,8 @@ test('resolver: external image fetched then uploaded', async () => {
   const r = await resolve('https://cdn.example.com/pic.jpg');
   assert.equal(wp.uploads.length, 1);
   assert.equal(wp.uploads[0].mimeType, 'image/jpeg');
-  assert.match(r.src, /wp-content\/uploads\/pic\.jpg/);
+  // Dateiname: URL-Basename + Inhalts-Hash (lib/sync/image-resolver.js#_hashedFilename).
+  assert.match(r.src, /wp-content\/uploads\/pic-[0-9a-f]{10}\.jpg$/);
 });
 
 test('resolver: disallowed MIME -> null, no upload', async () => {
@@ -102,7 +103,7 @@ test('resolver: follows 3xx redirect to allowed host, then uploads', async () =>
   const r = await resolve('https://cdn.example.com/pic.jpg');
   assert.equal(calls, 2);
   assert.equal(wp.uploads.length, 1);
-  assert.match(r.src, /final\.jpg/);
+  assert.match(r.src, /final-[0-9a-f]{10}\.jpg$/);
 });
 
 test('resolver: rejects redirect to internal IP (SSRF bypass) -> null, no upload', async () => {

@@ -20,10 +20,10 @@ const ANCHOR = {
   14: { count: 3, top: [{ page_name: 'S. 5' }] }, // verworfen → darf NICHT als Beleg erscheinen
 };
 
-// Board-Zeile eines Beats. Format: „  - [#<id>] <Titel> [<status>]…" (der
+// Board-Zeile eines Beats. Format: „  - [#<id>] «<Titel>» [<status>]…" (der
 // [#id]-Marker speist das stabile Beat-ID-Matching des Consistency-Checks).
 function line(prompt, titel) {
-  return prompt.split('\n').find(l => l.includes(`] ${titel} [`)) || '';
+  return prompt.split('\n').find(l => l.includes(`] «${titel}» [`)) || '';
 }
 
 // Marker je Beat-Zeile. Die Drift-Klassifikation der Karte (classifyBeatAnchor)
@@ -32,7 +32,7 @@ function line(prompt, titel) {
 test('Beleg-Marker je Beat-Zeile: Beleg mit Seite + Ausschnitt, Drift-Marker, sonst keiner', () => {
   const p = buildPlotConsistencyPrompt(ACTS, BEATS, [], [], [], '', [], [], [], [], [], [], ANCHOR, {});
   const rows = [
-    ['Aufbruch', 'im_buch + Textbeleg', [/Textbeleg S\. 12/, /Er schnürte sein Bündel/], []],
+    ['Aufbruch', 'im_buch + Textbeleg', [/Textbeleg «S\. 12»/, /: «Er schnürte sein Bündel»/], []],
     ['Verrat', 'im_buch ohne Textbeleg', [/KEIN Textbeleg/], []],
     ['Finale', 'geplant mit Fundstelle', [], [/⟨/]],
     ['Rest', 'geplant ohne Fundstelle', [], [/⟨/]],

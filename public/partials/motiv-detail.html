@@ -48,19 +48,20 @@
       </div>
 
       <!-- Details: Thema, Beschreibung, Trigger-Begriffe, Ideen an diesem Motiv -->
-      <div class="motiv-detail-panel" x-bind="panel('details')">
-        <label class="motiv-field-label" x-text="$app.t('motiv.motif.theme')"></label>
+      <div class="motiv-detail-panel" x-bind="panel('details')" x-id="['fld', 'fld2', 'fld3']">
+        <label class="motiv-field-label" :id="$id('fld')" x-text="$app.t('motiv.motif.theme')"></label>
         <div x-data="combobox($app.t('motiv.motif.themeOptional'), $app.t('motiv.noTheme'))"
+             :aria-labelledby="$id('fld')"
              x-modelable="value" x-model="editThemeId" x-effect="options = themeOptions()"></div>
 
-        <label class="motiv-field-label" x-text="$app.t('motiv.motif.beschreibung')"></label>
-        <textarea class="motiv-textarea" rows="3" data-spellcheck="spelling"
+        <label class="motiv-field-label" :for="$id('fld2')" x-text="$app.t('motiv.motif.beschreibung')"></label>
+        <textarea class="motiv-textarea" rows="3" data-spellcheck="spelling" :id="$id('fld2')"
                   :placeholder="$app.t('motiv.motif.beschreibungHint')"
                   x-model="editBeschreibung"></textarea>
 
         <!-- Trigger als Chips: Enter oder Komma übernimmt, × entfernt. Ein getippter,
              nicht übernommener Begriff zählt beim Speichern mit. -->
-        <label class="motiv-field-label" x-text="$app.t('motiv.motif.triggers')"></label>
+        <label class="motiv-field-label" :for="$id('fld3')" x-text="$app.t('motiv.motif.triggers')"></label>
         <div class="chip-row" x-show="editTriggerTerms.length">
           <template x-for="(term, i) in editTriggerTerms" :key="term">
             <span class="chip">
@@ -73,8 +74,8 @@
           </template>
         </div>
         <input type="text" class="motiv-inline-input motiv-trigger-input" x-model="newTriggerTerm"
+               :id="$id('fld3')"
                :placeholder="$app.t('motiv.motif.triggersHint')"
-               :aria-label="$app.t('motiv.motif.triggers')"
                @input="onTriggerInput()"
                @keydown.enter="$enter($event, () => newTriggerTerm.trim() ? addTriggerTerm() : saveMotifEdit())">
 
@@ -182,7 +183,7 @@
             </template>
           </div>
           <div x-data="combobox({ placeholder: $app.t('motiv.link.addChapter'), transient: true })"
-               x-effect="options = ($store.nav.tree||[]).filter(t=>t.type==='chapter' && !String(t.id).startsWith('solo-')).map(c=>({value:String(c.id),label:c.name}))"
+               x-effect="options = ($store.nav.tree||[]).filter(t=>t.type==='chapter' && !t.solo).map(c=>({value:String(c.id),label:c.name}))"
                @combobox-change="addLink('chapters', $event.detail)"></div>
         </div>
         <div class="motiv-link-group">

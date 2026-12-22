@@ -480,8 +480,8 @@ test('plot prompts: Board-Outline kennzeichnet geteilte vs. strang-eigene Akte +
   const beats = [{ id: 9, act_id: 2, thread_id: 7, titel: 'B', status: 'geplant', chapter_name: null }];
   const threads = [{ id: 7, name: 'Mara', figur: null }];
   const out = prompts.buildPlotConsistencyPrompt(acts, beats, [], [], [], '', [], threads);
-  assert.ok(out.includes('AKT (geteilt): Geteilt'));
-  assert.ok(out.includes('eigener Akt von Strang „Mara"'));
+  assert.ok(out.includes('AKT (geteilt): «Geteilt»'));
+  assert.ok(out.includes('eigener Akt von Strang «Mara»'));
   assert.ok(out.includes('HYBRID-AKTE'));
 });
 
@@ -548,7 +548,7 @@ test('plot prompts: archivierter Akt wird als abgeschlossen markiert + Regelbloc
   // … wird aber als erledigt gerahmt, ohne die Rueckwirkungs-Ausnahme zu verlieren.
   assert.ok(out.includes('ARCHIVIERTE AKTE'));
   assert.ok(/Rückwirkung/.test(out));
-  assert.ok(out.includes('AKT (geteilt): Akt 2'), 'nicht-archivierte Akte bleiben unmarkiert');
+  assert.ok(out.includes('AKT (geteilt): «Akt 2»'), 'nicht-archivierte Akte bleiben unmarkiert');
 });
 
 test('plot prompts: ohne archivierten Akt fehlt der Archiv-Regelblock', () => {
@@ -590,7 +590,7 @@ test('plot prompts: Brainstorm nennt Ziel-Akt + listet Board + Werkstatt-Figuren
   const out = prompts.buildPlotBrainstormPrompt(2, acts, beats, 'Krimi',
     [{ name: 'Anna', typ: 'Prot' }], ['Kap 1'], [{ name: 'Mara', archetype: 'mentor' }]);
   assert.ok(out.includes('Akt 2'));
-  assert.ok(out.includes('AKT (geteilt): Akt 1'));
+  assert.ok(out.includes('AKT (geteilt): «Akt 1»'));
   assert.ok(out.includes('Auftakt'));
   assert.ok(out.includes('FIGUREN-WERKSTATT'));
   assert.ok(out.includes('Mara'));
@@ -609,11 +609,11 @@ test('plot prompts: Werkstatt-Figur rendert Psychologie (Will/Braucht/Wunde/Lüg
     bogen: ['hart', 'verletzlich'], konflikt: ['Pflicht vs. Liebe'],
   } }];
   const out = prompts.buildPlotBrainstormPrompt(1, [{ id: 1, name: 'Akt 1' }], [], '', [], [], wf);
-  assert.ok(out.includes('Will: Macht'));
-  assert.ok(out.includes('Braucht: Vertrauen'));
-  assert.ok(out.includes('Wunde: Verrat'));
-  assert.ok(out.includes('Lüge: Niemand bleibt'));
-  assert.ok(out.includes('Bogen: hart → verletzlich'));
+  assert.ok(out.includes('Will: «Macht'));
+  assert.ok(out.includes('Braucht: «Vertrauen'));
+  assert.ok(out.includes('Wunde: «Verrat'));
+  assert.ok(out.includes('Lüge: «Niemand bleibt'));
+  assert.ok(out.includes('Bogen: «hart → verletzlich'));
   assert.ok(out.includes('inneren Konflikt'));
 });
 
@@ -664,9 +664,9 @@ test('plot prompts: Brainstorm mit Ziel-Strang nennt Strang + Hauptfigur + filte
   const threads = [{ id: 7, name: 'Mara', figur: 'Mara Stein' }, { id: 8, name: 'Luca', figur: null }];
   const out = prompts.buildPlotBrainstormPrompt(1, acts, beats, '', [], [], [], threads, threads[0]);
   assert.ok(out.includes('HANDLUNGSSTRÄNGE'));
-  assert.ok(out.includes('ZIEL-STRANG: "Mara"'));
+  assert.ok(out.includes('ZIEL-STRANG: «Mara»'));
   assert.ok(out.includes('Mara Stein'));            // gebundene Hauptfigur
-  assert.ok(out.includes('{Strang: Mara}'));        // Board-Annotation
+  assert.ok(out.includes('{Strang: «Mara»}'));        // Board-Annotation
   // Existierende Beats sind auf die Zelle (Strang 7) gefiltert: Maras Beat ja, Lucas nein
   assert.ok(out.includes('IN DIESER ZELLE'));
   assert.ok(out.includes('Maras Aufbruch'));
@@ -682,7 +682,7 @@ test('plot prompts: Consistency mit Strängen listet Stränge + Strang-Prüfpunk
   assert.ok(out.includes('HANDLUNGSSTRÄNGE'));
   assert.ok(out.includes('Mara'));
   assert.ok(/Strang-Balance|vollständiger Bogen|POV/i.test(out)); // Strang-spezifische Checks
-  assert.ok(out.includes('{Strang: Mara}'));
+  assert.ok(out.includes('{Strang: «Mara»}'));
 });
 
 test('plot prompts: ohne Stränge bleibt der Strang-Block weg (Abwärtskompat)', () => {
@@ -716,7 +716,7 @@ test('plot prompts: Brainstorm rendert Schauplätze + Zeitstrahl-Blöcke', () =>
   assert.ok(out.includes('Burg'));
   assert.ok(out.includes('düster'));
   assert.ok(out.includes('ZEITSTRAHL'));
-  assert.ok(out.includes('1991 — Brand (Anna) [Kap 2]'));
+  assert.ok(out.includes('1991 — «Brand» (Anna) [Kap 2]'));
 });
 
 test('plot prompts: Consistency rendert Schauplätze + Zeitstrahl + Kontinuitäts-Befunde + Chronologie-Check', () => {
@@ -729,10 +729,10 @@ test('plot prompts: Consistency rendert Schauplätze + Zeitstrahl + Kontinuität
   assert.ok(out.includes('SCHAUPLÄTZE'));
   assert.ok(out.includes('Burg'));
   assert.ok(out.includes('ZEITSTRAHL'));
-  assert.ok(out.includes('1991 — Brand (Anna)'));
+  assert.ok(out.includes('1991 — «Brand» (Anna)'));
   assert.ok(out.includes('BEKANNTE KONTINUITÄTS-BEFUNDE'));
-  assert.ok(out.includes('[stark] Augenfarbe wechselt'));
-  assert.ok(out.includes('Empfehlung: vereinheitlichen'));
+  assert.ok(out.includes('[stark] «Augenfarbe wechselt»'));
+  assert.ok(out.includes('Empfehlung: «vereinheitlichen»'));
   assert.ok(/Chronologie gegen Zeitstrahl/i.test(out));
 });
 
@@ -763,7 +763,7 @@ test('plot prompts: Brainstorm rendert verknüpfte Recherche (Titel/Inhalt/Quell
   assert.ok(out.includes('Münzprägung 1640'));
   assert.ok(out.includes('Taler wurden mit Wasserkraft geprägt.'));
   assert.ok(out.includes('Quelle: Stadtarchiv'));
-  assert.ok(out.includes('{zu: Der Raub}'));
+  assert.ok(out.includes('{zu: «Der Raub»}'));
 });
 
 test('plot prompts: Consistency rendert verknüpfte Recherche + Recherche-Abgleich-Prüfpunkt', () => {
@@ -773,7 +773,7 @@ test('plot prompts: Consistency rendert verknüpfte Recherche + Recherche-Abglei
   const out = prompts.buildPlotConsistencyPrompt(acts, beats, [], [], [], '', [], [], [], [], [], recherche);
   assert.ok(out.includes('VERKNÜPFTE RECHERCHE'));
   assert.ok(out.includes('Wachablösung'));
-  assert.ok(out.includes('{zu: Heist-Strang}'));
+  assert.ok(out.includes('{zu: «Heist-Strang»}'));
   assert.ok(/Recherche-Abgleich/i.test(out));
 });
 

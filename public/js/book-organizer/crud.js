@@ -6,7 +6,8 @@ import { MAX_CHAPTER_DEPTH } from './constants.js';
 import { sameStructureTitle } from '../structure-title.js';
 import { singleSectionOf } from './view.js';
 import { tFetchError } from '../i18n.js';
-import { isChapterItem, findChapterItem } from '../book/tree/chapter-items.js';
+import { isSelectedBook } from '../cards/book-guard.js';
+import { findChapterItem } from '../book/tree/chapter-items.js';
 
 export const crudMethods = {
   onRenameChapter(id, ev) {
@@ -44,8 +45,12 @@ export const crudMethods = {
     const root = window.__app;
     const twin = this._singleSectionTwin(id);
     const oldName = this._findChapter(id)?.node?.name;
+    const bookId = Alpine.store('nav').selectedBookId;
     try {
-      await contentRepo.updateChapter(id, { name: newName }, { bookId: Alpine.store('nav').selectedBookId });
+      await contentRepo.updateChapter(id, { name: newName }, { bookId });
+      // Buch inzwischen gewechselt: der Server hat den Namen, die Karte gehoert
+      // schon dem neuen Buch — nichts spiegeln, keinen Undo-Schritt dort anlegen.
+      if (!isSelectedBook(bookId)) return false;
       const ch = this._findChapter(id)?.node;
       if (ch) ch.name = newName;
       // In-place mirror ueber den Root-Helper (tree/structure.js), denselben
@@ -86,8 +91,10 @@ export const crudMethods = {
     const chapterId = this._findPage(id)?.chapter_id || 0;
     const twinOf = syncTwin && chapterId && this._singleSectionTwin(chapterId)?.id === id
       ? this._findChapter(chapterId)?.node : null;
+    const bookId = nav.selectedBookId;
     try {
       await contentRepo.updatePage(id, { name: newName });
+      if (!isSelectedBook(bookId)) return false; // wie _doRenameChapter
       const page = this._findPage(id);
       if (page) page.name = newName;
       // In-place mirror: Page in nav.pages + ggf. solo-Tree-Entry.
@@ -126,11 +133,12 @@ export const crudMethods = {
     const withFirstSection = window.__app._bookUsesSingleSectionChapters();
     let createdId = null;
     let pageId = null;
-    const ok = await this._runMutation(async () => {
+    const ok = await this._runMutation(async (assertBook) => {
       const created = await contentRepo.createChapter({
         book_id: parseInt(Alpine.store('nav').selectedBookId, 10),
         name,
       });
+      assertBook();
       if (!created?.id) return;
       createdId = created.id;
       this._mirrorCreatedChapter(created, name);
@@ -139,17 +147,24 @@ export const crudMethods = {
       this.chapterOpen = { ...this.chapterOpen, [created.id]: true };
       await this._rerender();
     }, 'bookOrganizer.createFailed');
-    if (ok && createdId != null && withFirstSection) {
-      // Scheitert nur dieser Teil, bleibt das leere Kapitel stehen — derselbe
-      // Zustand wie nach dem Anlegen in einem Mehr-Abschnitt-Buch.
-      await this._runMutation(async () => {
-        pageId = (await this._createPageRaw({ name, chapterId: createdId }))?.id ?? null;
-        // Eine Zeile wie jedes Ein-Abschnitt-Kapitel (view.js#isSingleSectionChapter).
-        this.chapterOpen = { ...this.chapterOpen, [createdId]: false };
-        await this._rerender();
-      }, 'bookOrganizer.createFailed');
-    }
+    if (ok && createdId != null && withFirstSection) pageId = await this._createTwinSection(createdId, name);
     if (ok && createdId != null) this._recordCreateChapter(createdId, name, pageId);
+  },
+
+  // Buch aus lauter Ein-Abschnitt-Kapiteln: der erste Abschnitt eines neuen
+  // (Unter-)Kapitels entsteht gleichnamig mit, wie in der Sidebar
+  // (tree/load.js#createChapter, auch mit `parentChapterId`). Scheitert nur
+  // dieser Teil, bleibt das leere Kapitel stehen — derselbe Zustand wie nach dem
+  // Anlegen in einem Mehr-Abschnitt-Buch. Liefert die ID des Abschnitts oder null.
+  async _createTwinSection(chapterId, name) {
+    let pageId = null;
+    await this._runMutation(async (assertBook) => {
+      pageId = (await this._createPageRaw({ name, chapterId }, assertBook))?.id ?? null;
+      // Eine Zeile wie jedes Ein-Abschnitt-Kapitel (view.js#isSingleSectionChapter).
+      this.chapterOpen = { ...this.chapterOpen, [chapterId]: false };
+      await this._rerender();
+    }, 'bookOrganizer.createFailed');
+    return pageId;
   },
 
   // Der einzige Abschnitt eines Kapitels ohne Unterkapitel, sonst null.
@@ -168,8 +183,8 @@ export const crudMethods = {
     });
     if (!name) return;
     let createdId = null;
-    const ok = await this._runMutation(async () => {
-      const created = await this._createPageRaw({ name, chapterId });
+    const ok = await this._runMutation(async (assertBook) => {
+      const created = await this._createPageRaw({ name, chapterId }, assertBook);
       if (!created?.id) return;
       createdId = created.id;
     }, 'bookOrganizer.createFailed');
@@ -177,7 +192,8 @@ export const crudMethods = {
   },
 
   // Reine Create-Operation ohne Prompt — auch von History-Redo nutzbar.
-  async _createPageRaw({ name, chapterId }) {
+  // `assertBook` aus `_runMutation`: bricht nach einem Buchwechsel vor dem Spiegeln ab.
+  async _createPageRaw({ name, chapterId }, assertBook = () => {}) {
     const body = {
       book_id: parseInt(Alpine.store('nav').selectedBookId, 10),
       name,
@@ -188,6 +204,7 @@ export const crudMethods = {
     };
     if (chapterId) body.chapter_id = chapterId;
     const created = await contentRepo.createPage(body);
+    assertBook();
     if (!created?.id) return null;
     this._mirrorCreatedPage(created, chapterId);
     // Kapitel aufklappen, damit die neue Seite sichtbar ist (frisch erstellte
@@ -305,23 +322,28 @@ export const crudMethods = {
 
   // Loescht ein LEERES Kapitel (Vorbedingung beider Aufrufer: deleteChapter
   // prueft pages/subchapters, Create-Undo betrifft ein frisch erstelltes).
+  //
+  // Der Loeschvorgang selbst liegt beim Root (`deleteChapterById`, tree/
+  // structure.js): EINE Methode fuer Sidebar-Kontextmenue und diese Karte, inkl.
+  // Server-Call, Fehlermeldung und Store-Pflege (Eltern-`hasChildren`, Indexe,
+  // Aufklapp-Zustand, Kapitel-Review-Auswahl, `chapter:removed`). Wie bei
+  // `_deletePageRaw` bleibt hier nur der Saving-Flag; der Workstate zieht ueber
+  // den `chapter:removed`-Listener nach.
   async _deleteChapterRaw(id) {
-    const nav = Alpine.store('nav');
-    const found = this._findChapter(id);
-    if (!found) return false;
-    return await this._runMutation(async () => {
-      await contentRepo.deleteChapter(id, { bookId: nav.selectedBookId });
-      for (let i = nav.tree.length - 1; i >= 0; i--) {
-        const it = nav.tree[i];
-        if (isChapterItem(it) && it.id === id) nav.tree.splice(i, 1);
-      }
-      found.parentList.splice(found.index, 1);
-      // Struktur-Mirror zieht priority/depth/parent_id/hasChildren der
-      // verbleibenden Kapitel nach (der Parent verliert ggf. sein letztes Kind).
-      this._mirrorChapterOrderInRoot();
-      this._invalidateDiaryCache();
-      await this._reattachSortables();
-    }, 'bookOrganizer.deleteFailed');
+    if (!this._findChapter(id)) return false;
+    this.organizerSaving = true;
+    let ok = false;
+    try {
+      ok = await window.__app.deleteChapterById(id);
+    } finally {
+      this.organizerSaving = false;
+      this.organizerStatus = '';
+      // Der `chapter:removed`-Neuaufbau kam waehrend `organizerSaving` und wurde
+      // nur vorgemerkt (persist.js#_requestRerender) — jetzt nachholen.
+      await this._flushRerender();
+    }
+    if (ok) this._signalXrefsChanged();
+    return ok;
   },
 
   // Neues Sub-Kapitel unter einem bestehenden Kapitel anlegen.
@@ -339,13 +361,17 @@ export const crudMethods = {
       confirmLabel: root.t('bookOrganizer.create'),
     });
     if (!name) return;
+    // Vor dem Anlegen messen, solange der Workstate noch der alte ist (wie createChapter).
+    const withFirstSection = root._bookUsesSingleSectionChapters();
     let createdId = null;
-    const ok = await this._runMutation(async () => {
+    let pageId = null;
+    const ok = await this._runMutation(async (assertBook) => {
       const created = await contentRepo.createChapter({
         book_id: parseInt(Alpine.store('nav').selectedBookId, 10),
         name,
         parent_chapter_id: parentChapterId,
       });
+      assertBook();
       if (!created?.id) return;
       createdId = created.id;
       this.chapterOpen = { ...this.chapterOpen, [parentChapterId]: true, [created.id]: true };
@@ -370,7 +396,8 @@ export const crudMethods = {
       this._mirrorChapterOrderInRoot();
       await this._reattachSortables();
     }, 'bookOrganizer.createFailed');
-    if (ok && createdId != null) this._recordCreateChapter(createdId, name);
+    if (ok && createdId != null && withFirstSection) pageId = await this._createTwinSection(createdId, name);
+    if (ok && createdId != null) this._recordCreateChapter(createdId, name, pageId);
   },
 
   // Gelöschte Seiten landen im Papierkorb (page_deletions) — darum ist das
@@ -472,8 +499,9 @@ export const crudMethods = {
     const bookName = book?.name || ('#' + targetBookId);
     const sourceBookId = parseInt(nav.selectedBookId, 10);
     const pageName = page.name;
-    const done = await this._runMutation(async () => {
+    const done = await this._runMutation(async (assertBook) => {
       await contentRepo.movePage(pageId, { target_book_id: targetBookId }, { sourceBookId });
+      assertBook();
       this._forgetPageLocally(pageId);
       await this._reattachSortables();
     }, 'bookOrganizer.moveToBookFailed');

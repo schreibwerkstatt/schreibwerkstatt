@@ -69,3 +69,27 @@ test('quoteWindow: kurzer Einschub davor → Fenster folgt dem überlebenden Ker
   assert.ok(w.includes('Am Abend regnete es heftig über der Stadt.'), w);
   assert.ok(!w.includes('eingefügt'), w);
 });
+
+// Mehrfach vorkommende Stelle: der Kommentar gehört zum Vorkommen an seiner
+// (alten) Position, nicht zum ersten im Block.
+const { nearestIndexOf } = await import('../../public/js/share-anchor.js');
+
+test('nearestIndexOf: nächstes Vorkommen zum alten Start, ohne Hinweis das erste', () => {
+  const txt = 'ja, ja, ja und nochmals ja';
+  assert.equal(nearestIndexOf(txt, 'ja', 0), 0);
+  assert.equal(nearestIndexOf(txt, 'ja', 9), 8);
+  assert.equal(nearestIndexOf(txt, 'ja', 30), 24);
+  assert.equal(nearestIndexOf(txt, 'ja', undefined), 0);
+  assert.equal(nearestIndexOf(txt, 'nein', 5), -1);
+  assert.equal(nearestIndexOf(txt, '', 5), -1);
+});
+
+test('quoteWindow: überlebender Kern zweimal im Fenster → der an der alten Position', () => {
+  const erst = 'Der Hund bellt laut. ';
+  const zweit = 'Der Hund bellt leise.';
+  const txt = erst + zweit + ' Danach ein langer Rest, der mit der Stelle nichts zu tun hat, wirklich gar nichts.';
+  const quote = 'Der Hund bellt sehr.';
+  const w = quoteWindow(txt, { quote, start: erst.length, end: erst.length + quote.length });
+  assert.ok(w.includes('leise'), w);
+  assert.ok(!w.includes('laut'), w);
+});

@@ -126,6 +126,9 @@ const _stmtSaveBrainstormCache = db.prepare(`
 const _stmtDeleteBrainstormCache = db.prepare(
   'DELETE FROM motif_brainstorm_cache WHERE book_id = ? AND user_email = ?'
 );
+const _stmtDeleteBrainstormCacheProvider = db.prepare(
+  'DELETE FROM motif_brainstorm_cache WHERE book_id = ? AND user_email = ? AND provider = ?'
+);
 
 function loadBrainstormCache(bookId, userEmail, chunkKey, pagesSig, provider = '') {
   const row = _stmtLoadBrainstormCache.get(parseInt(bookId), userEmail || '', provider || '', chunkKey, pagesSig);
@@ -137,7 +140,12 @@ function saveBrainstormCache(bookId, userEmail, chunkKey, pagesSig, result, prov
     parseInt(bookId), userEmail || '', provider || '', chunkKey, pagesSig, JSON.stringify(result),
   );
 }
-function deleteBrainstormCache(bookId, userEmail) {
+// provider gesetzt: nur dessen Zeilen (ein frischer Lauf mit Claude räumt den
+// Cache eines lokalen Modells nicht mit ab — der Provider steckt im PK).
+function deleteBrainstormCache(bookId, userEmail, provider = null) {
+  if (provider != null) {
+    return _stmtDeleteBrainstormCacheProvider.run(parseInt(bookId), userEmail || '', provider || '').changes;
+  }
   return _stmtDeleteBrainstormCache.run(parseInt(bookId), userEmail || '').changes;
 }
 // Nach einem VOLLSTÄNDIGEN Lauf: Chunk-Zeilen dieses Providers löschen, die der

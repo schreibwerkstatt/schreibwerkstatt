@@ -121,12 +121,13 @@
               <span class="share-row__stars" aria-hidden="true" x-text="ratingStars(link.avg_rating)"></span>
               <span x-text="$app.t('share.feedback.summary', { avg: link.avg_rating, count: link.feedback_count })"></span>
             </span>
+            <!-- Kommentare auch an fremden Links (Buch-Owner liest und beantwortet sie
+                 in den Leisten); «ungelesen» zählt nur für den Ersteller. -->
             <button type="button" class="share-row__comments-btn"
-                    x-show="link.mine !== false"
                     @click="showCommentsForLink(link)"
                     :data-tip="$app.t('share.comments.show')">
               <span x-text="$app.tn('share.comments.countLabel', link.comment_count || 0)"></span>
-              <span x-show="link.unread_count > 0" class="share-row__unread"
+              <span x-show="link.mine !== false && link.unread_count > 0" class="share-row__unread"
                     x-text="$app.t('share.unread.badge', { count: link.unread_count })"></span>
             </button>
             <button type="button" class="share-row__stats-btn"

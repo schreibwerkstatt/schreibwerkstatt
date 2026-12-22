@@ -390,3 +390,31 @@ test('Zitat-Prüfung: length ≤ 0 ohne Zitattext ist ein Formfehler, keine gül
   assert.deepEqual(out.map(o => o.valid), [false, false, false]);
   assert.deepEqual(out.map(o => o.reason), ['bad_shape', 'bad_shape', 'bad_shape']);
 });
+
+// Recherche-Übergabe reist wie propose_idee als Sammel-Werkzeug: ein Prosa-Abschluss
+// ohne final_answer nahm die früheren final_answer-Felder mit.
+test('propose_recherche: sammelt sofort in ctx.recherche, ohne Frage abgelehnt; final_answer ignoriert Alt-Felder', async () => {
+  const { _executeBookChatTool, _consumeFinalAnswer } = require('../../routes/jobs/chat/book-chat-agent');
+  const ctx = { bookId: BOOK, userEmail: U, proposals: [] };
+  const ok = await _executeBookChatTool('propose_recherche', { frage: '  Wann fiel die Berliner Mauer?  ' }, ctx);
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ctx.recherche, { frage: 'Wann fiel die Berliner Mauer?' });
+  const bad = await _executeBookChatTool('propose_recherche', { frage: '' }, { bookId: BOOK });
+  assert.equal(bad.errorKey, 'chat.toolError.proposalMissing');
+  const fresh = { bookId: BOOK, userEmail: U, proposals: [] };
+  await _consumeFinalAnswer({ input: { antwort: 'A', recherche_hinweis: true, recherche_frage: 'X' } }, fresh, [], 1, { info() {}, warn() {} });
+  assert.equal(fresh.recherche, undefined);
+});
+
+test('context_info: «ganzes Buch» nur nach Deckel-Abbruch geprüft, Recherche-Frage übernommen', async () => {
+  const { _bookChatContextInfo } = require('../../routes/jobs/chat/book-chat-agent');
+  const fullCheck = { bookId: BOOK, userEmail: U, aiCfg: { inputBudgetChars: 400000 }, messageLen: 5 };
+  const base = { toolLog: [], rounds: 1, costUsd: 0 };
+  const ctx = { images: [], fullCheck, recherche: { frage: 'F?' } };
+  const capped = await _bookChatContextInfo({ ...base, ctx, stopReason: 'max_iter' });
+  assert.equal(capped.fullPossible, true);
+  assert.equal(capped.recherche_hinweis, true);
+  assert.equal(capped.recherche_frage, 'F?');
+  const done = await _bookChatContextInfo({ ...base, ctx, stopReason: 'final_answer' });
+  assert.equal(done.fullPossible, false, 'reguläre Antwort: keine Messung, kein Knopf');
+});

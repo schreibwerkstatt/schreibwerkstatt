@@ -419,7 +419,60 @@ function revisionIdAt(pageId, iso) {
   return _idAtOrBeforeStmt.get(pageId, iso) || _idFirstAfterStmt.get(pageId, iso) || null;
 }
 
+// Quellen, die als Schreiben zaehlen (Schreibsprint). Nicht: `import` (ganzer
+// Text auf einmal), `restore` (Sprung auf einen alten Stand), `review`, und
+// `split`/`merge` — Umbauten verschieben Text, sie schreiben keinen (beim
+// Zusammenfuehren wuchse der Kopf um den ganzen Folgeabschnitt, dessen
+// Papierkorb-Gang keine Revision schreibt).
+const _WRITING_SOURCES = ['focus', 'main', 'book', 'macapp', 'offline', 'chat-apply',
+  'lektorat-apply', 'conflict'];
+// Stand vor einem Umbau (Quelle `main`, mit Autor): kein Schreiben. Ohne
+// Vorgaengerin zaehlte er sonst den ganzen Abschnitt als neu.
+const _NOT_WRITING_SUMMARIES = ['before split', 'before merge'];
+
+// Aeussere Abfrage: eigene Revisionen im Fenster (idx_page_revisions_book).
+// Je Revision die unmittelbare Vorgaengerin desselben Abschnitts, egal von wem
+// (idx_page_revisions_page) — so rechnet ein eigener Save gegen den Stand
+// eines Mitautors, und die Abfrage liest nur das Fenster plus eine Zeile je
+// Revision, nicht die ganze Geschichte des Abschnitts.
+const _PREV_OF_R = `
+  FROM page_revisions p
+ WHERE p.page_id = r.page_id
+   AND (p.created_at < r.created_at OR (p.created_at = r.created_at AND p.id < r.id))
+ ORDER BY p.created_at DESC, p.id DESC
+ LIMIT 1`;
+const _ownCharsStmt = db.prepare(`
+  SELECT COALESCE(SUM(r.chars - COALESCE((SELECT p.chars ${_PREV_OF_R}), 0)), 0) AS chars
+    FROM page_revisions r
+   WHERE r.book_id = @book_id
+     AND r.created_at >= @start AND r.created_at <= @end
+     AND (
+       (r.user_email = @email
+         AND r.source IN (${_WRITING_SOURCES.map(s => `'${s}'`).join(',')})
+         AND (r.summary IS NULL OR r.summary NOT IN (${_NOT_WRITING_SUMMARIES.map(s => `'${s}'`).join(',')})))
+       -- Nachzug nach Offline-Zwischenständen (offline-revisions.js#_anchorCurrent,
+       -- ohne Autor): nimmt verworfenen Offline-Text zurück. Zählt fürs Konto,
+       -- dessen Revision er ablöst — sonst blieben dessen Zwischenstände im Plus.
+       OR (r.user_email IS NULL AND r.summary = 'after offline'
+         AND (SELECT p.user_email ${_PREV_OF_R}) = @email)
+     )
+`);
+
+// Netto-Zeichen, die ein Konto zwischen `startIso` und `endIso` in einem Buch
+// geschrieben hat (Schreibsprint, docs/my-stats.md#sprints): Summe der
+// Zeichen-Deltas seiner Revisionen gegen die jeweilige Vorgaengerin des
+// Abschnitts. Zaehlt jeden Client gleich (Web-Editoren, Mac-App), Text anderer
+// Konten nicht. Die Revisionen im Fenster (hoechstens 12 h) haelt die Retention
+// vollstaendig; die Vorgaengerin der ersten kann sie ausduennen — dann rechnet
+// das erste Delta gegen einen aelteren Stand. Erste Revision eines Abschnitts
+// zaehlt gegen den leeren Stand.
+function ownCharsBetween(userEmail, bookId, startIso, endIso) {
+  if (!userEmail || !Number.isInteger(bookId) || !startIso || !endIso) return 0;
+  return Number(_ownCharsStmt.get({ email: userEmail, book_id: bookId, start: startIso, end: endIso })?.chars) || 0;
+}
+
 module.exports = {
+  ownCharsBetween,
   insertOffline,
   insert,
   listForPage,

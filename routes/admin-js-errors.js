@@ -11,6 +11,7 @@ const { listJsErrors, deleteJsError, clearJsErrors } = require('../db/js-errors'
 const appUsers = require('../db/app-users');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { clientIp } = require('../lib/client-ip.js');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -18,10 +19,6 @@ router.use((req, _res, next) => {
   setContext({ book: null });
   next();
 });
-
-function _clientIp(req) {
-  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null;
-}
 
 // ── GET /admin/js-errors/list ─────────────────────────────────────────────────
 router.get('/list', (_req, res) => {
@@ -39,7 +36,7 @@ router.delete('/:id', (req, res) => {
   if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
   try {
     appUsers.recordAuditEvent(sessionEmail(req), 'admin.js_errors.delete', {
-      ip: _clientIp(req),
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { id: parseInt(req.params.id, 10) },
     });
@@ -60,7 +57,7 @@ router.delete('/', (req, res) => {
   }
   try {
     appUsers.recordAuditEvent(sessionEmail(req), 'admin.js_errors.clear', {
-      ip: _clientIp(req),
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { deleted },
     });

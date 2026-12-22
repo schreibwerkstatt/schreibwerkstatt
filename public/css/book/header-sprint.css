@@ -1,8 +1,8 @@
 @layer components {
 /* ── Header: Schreibsprint (partials/header-sprint.html) ─────────────────────
    Knopf neben dem Heute-Ring: Timer-Icon, laufend zusätzlich Restzeit bzw.
-   Zeichen-Zuwachs. Popover klappt wie das Ring-Popover unter dem Knopf auf und
-   teilt dessen Kopf-Label (.today-ring-pop-label, header-actions.css). */
+   Zeichen-Zuwachs. Das Popover teilt Lage und Rahmen mit dem Ring-Popover und
+   dessen Kopf-Label (.today-ring-pop-label, header-actions.css). */
 .header-sprint-slot { display: contents; }
 .header-sprint {
   position: relative;
@@ -41,20 +41,8 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Lage, Rahmen und Breite: header-actions.css (Kopf-Popovers, ein Ort). */
 .header-sprint-popover {
-  position: absolute;
-  top: calc(100% + var(--space-sm));
-  right: 0;
-  z-index: var(--z-popover);
-  width: 16rem;
-  padding: var(--space-md);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  background: var(--color-surface);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
   white-space: normal;
   color: var(--color-text);
 }
@@ -94,6 +82,75 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-xs);
+}
+.header-sprint-dial-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+/* Timer-Rad: ziehen dreht, Mausrad/Tasten rasten (header-sprint.js#dial*). */
+.header-sprint-dial {
+  position: relative;
+  width: 8.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.header-sprint-dial--dragging { cursor: grabbing; }
+.header-sprint-dial:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.header-sprint-dial svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.header-sprint-dial-track {
+  fill: none;
+  stroke: var(--color-border);
+  stroke-width: 8;
+}
+/* Ab einer Stunde: voller Ring gedämpft, der Bogen zeigt die Minuten darüber. */
+.header-sprint-dial--full .header-sprint-dial-track {
+  stroke: var(--color-accent);
+  stroke-opacity: var(--opacity-faint);
+}
+.header-sprint-dial-arc {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 8;
+}
+.header-sprint-dial-ticks {
+  stroke: var(--color-muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.header-sprint-dial-knob {
+  fill: var(--color-surface);
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+.header-sprint-dial-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-size: var(--font-size-xs);
+  color: var(--color-muted);
+}
+.header-sprint-dial-value strong {
+  font-size: var(--font-size-xl);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--color-text);
 }
 .header-sprint-actions {
   display: flex;

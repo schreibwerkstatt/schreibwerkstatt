@@ -37,7 +37,7 @@ const {
   setJobModel, EMBED_PROVIDER,
 } = require('./shared');
 const embed = require('../../lib/embed');
-const { chunkText, contentHash } = require('../../lib/embed-chunk');
+const { chunkText, planChunkDelta } = require('../../lib/embed-chunk');
 const semanticChunks = require('../../db/semantic-chunks');
 const pageSummaries = require('../../db/page-summaries');
 const contentStore = require('../../lib/content-store');
@@ -47,6 +47,7 @@ const { guardBook, sessionEmail } = require('../../lib/acl');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const embedIndexRouter = express.Router();
 
@@ -131,7 +132,7 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
     setJobModel(jobId, EMBED_PROVIDER, model);
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     // Startzeitpunkt für das Räumen des Recycling-Puffers am Ende: was erst
@@ -168,36 +169,11 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
         presentIds[kind].push(ent.id);
         const key = `${kind}:${ent.id}`;
         const existing = semanticChunks.getEntityChunks(kind, ent.id, model);
-        // Delta-Cache über den Hash statt über die Position: verschiebt eine
-        // Einfügung vorne die Chunk-Grenzen, behalten die unveränderten Chunks
-        // dahinter trotzdem ihren Vektor.
-        const byHash = new Map();
-        for (const prev of existing.values()) {
-          if (prev.vector.length === dim) byHash.set(prev.content_hash, prev.vector);
-        }
-        const rows = [];
-        let samePlace = existing.size === chunks.length;
-        chunks.forEach((text, ix) => {
-          totalChunks++;
-          // Was tatsächlich embeddet wird (inkl. passage_prefix für asymmetrische
-          // Modelle). Der Hash deckt den Präfix ab → Präfixwechsel invalidiert den
-          // Delta-Cache und erzwingt Reindex. Der gespeicherte text bleibt roh
-          // (Snippet-Quelle).
-          const embedInput = passagePrefix ? passagePrefix + text : text;
-          const hash = contentHash(embedInput);
-          let vec = byHash.get(hash);
-          if (existing.get(ix)?.content_hash !== hash) samePlace = false;
-          if (!vec) {
-            vec = crossEntity(hash);
-            if (vec) rehomed++;
-          }
-          if (vec) {
-            rows.push({ chunk_ix: ix, content_hash: hash, vector: vec, text });
-          } else {
-            samePlace = false;
-            pending.push({ kind, id: ent.id, ix, text, embedInput, hash });
-          }
-        });
+        const plan = planChunkDelta(chunks, existing, { dim, passagePrefix, fallback: crossEntity });
+        totalChunks += chunks.length;
+        rehomed += plan.rehomed;
+        for (const m of plan.missing) pending.push({ kind, id: ent.id, ...m });
+        const { rows, samePlace } = plan;
         // Nichts geändert → kein Schreiben. Sonst schriebe jeder Lauf alle BLOBs
         // des Buchs neu und verwürfe dabei den Vektor-Cache jedes Buchs.
         if (samePlace) { unchanged++; continue; }

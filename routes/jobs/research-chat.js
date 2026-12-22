@@ -23,7 +23,7 @@
 
 const { getBookSettings } = require('../../db/schema');
 const { countActiveResearchItems } = require('../../db/book-chat/research');
-const { getPrompts, i18nError } = require('./shared');
+const { getPrompts, i18nError, bookResearchContext } = require('./shared');
 const { researchChatGate } = require('../../lib/research-chat-gate');
 const {
   toolsForRound, validateAnswerSources, sessionProposalMemory, sessionPriorSources, proposalsOnlyFallback,
@@ -84,7 +84,7 @@ const runResearchChatJob = makeAgenticChatJob({
     const prompts = await getPrompts(userEmail);
     const {
       buildResearchChatAgentSystemPrompt, buildResearchChatTools, buildResearchProposalMemoryBlock,
-      getResearchPromptContext, RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION, RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG, buildResearchWritingContextBlock,
+      RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION, RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG, buildResearchWritingContextBlock,
       researchSearchStatusNote,
     } = prompts;
     const itemCount = countActiveResearchItems(session.book_id);
@@ -111,11 +111,7 @@ const runResearchChatJob = makeAgenticChatJob({
     // Buch-Kontext: NUR Sprachnorm + Buchtyp/Autoren-Angaben/Hauptland — nicht der
     // ganze Buch-Chat-Prompt. Dessen Persona („kritischer Lektor, Feedback zu Stil")
     // überstimmte sonst das Verbot von Stil-Vorschlägen weiter oben.
-    const bookContext = getResearchPromptContext(`${bookSettings.language || 'de'}-${bookSettings.region || 'CH'}`, {
-      buchtyp: bookSettings.buchtyp || null,
-      buchKontext: bookSettings.buch_kontext || null,
-      hauptland: bookSettings.schauplatz_land || null,
-    });
+    const bookContext = bookResearchContext(prompts, bookSettings);
     // Werkzeugsatz wie in allen agentischen Chats (chat-tools/select.js): Lese-Werkzeuge
     // der Spalte `research`, ohne Daten/Endpunkt (leeres Archiv, keine Embeddings)
     // weggelassen, plus Web- und Ausgabe-Werkzeuge des Suchwegs. Anthropic:

@@ -328,16 +328,27 @@ export const plotProposalMethods = {
     // Ein offenes Beat-Edit-Panel committet sonst per click.outside über die Übernahme.
     beforeApply() { if (this.editingBeatId != null) this.cancelEditBeat(); },
     write(p, list) { return this._applyPlotProposalByType(p, list); },
+    // Der Kern leert `errorMessage` nach dem Schreiben; ein Platzierungsfehler
+    // (Vorschlag übernommen, Reihenfolge nicht) soll trotzdem sichtbar bleiben.
+    afterWrite(p) {
+      if (p._placeError) { this.errorMessage = p._placeError; p._placeError = ''; }
+    },
   }),
 
+  // Nach jedem await prüft `g.ok()` (book/plot/mutation.js), ob das Board noch
+  // dasselbe ist (Buchwechsel, Reload). Wenn nicht: das Geschriebene gilt als
+  // übernommen (ID zurück, sonst legte ein zweiter Klick es doppelt an), aber
+  // nichts landet im jetzt gezeigten Board oder dessen Historie.
   async _applyPlotProposalByType(p, list) {
     const board = this._plotBoardRef();
-    const bookId = Alpine.store('nav').selectedBookId;
+    const g = this._mutationScope();
+    const bookId = g.bookId;
     const actId = p.act_ref ? refAppliedId(list, p.act_ref, 'act', board) : p.act_id;
     const threadId = p.thread_ref ? refAppliedId(list, p.thread_ref, 'thread', board) : (p.thread_id ?? null);
 
     if (p.type === 'beat_create') {
       const beat = await sendJson('/plot/beats', 'POST', { book_id: bookId, act_id: actId, thread_id: threadId, ...p.fields });
+      if (!g.ok()) return beat.id;
       this.beats = [...this.beats, beat];
       this._memos = {};
       this._recordCreate('beat', beat.id);
@@ -346,7 +357,8 @@ export const plotProposalMethods = {
         _placeInCell(this, beat.id, actId, threadId, { afterBeatId: afterId, atStart: p.at_start });
         this.beats = [...this.beats];
         this._memos = {};
-        await this._persistCells([{ actId, threadId }]);
+        if (!await this._persistCells([{ actId, threadId }])) p._placeError = this.errorMessage;
+        if (!g.ok()) return beat.id;
       }
       window.__app.refreshPlotBeatCounts?.();
       this.loadTimeChecks();
@@ -362,6 +374,7 @@ export const plotProposalMethods = {
         before[k] = k === 'verworfen' ? (beat.verworfen ? 1 : 0) : snap[k];
       }
       const updated = await sendJson(`/plot/beats/${p.beat_id}`, 'PATCH', p.fields);
+      if (!g.ok()) return p.beat_id;
       this._replaceBeat({ ...updated, occ_count: beat.occ_count, occ_top: beat.occ_top });
       this._recordBeatFields(p.beat_id, before, { ...p.fields });
       window.__app.refreshPlotBeatCounts?.();
@@ -384,6 +397,7 @@ export const plotProposalMethods = {
       this._memos = {};
       const same = fromCell.actId === actId && fromCell.threadId === threadId;
       const ok = await this._persistCells(same ? [{ actId, threadId }] : [fromCell, { actId, threadId }]);
+      if (!g.ok()) return beat.id;
       if (!ok) throw new Error('persist');
       this._recordBeatPlace(placeBefore);
       this._revealBeat(beat);
@@ -392,6 +406,7 @@ export const plotProposalMethods = {
 
     if (p.type === 'act_create') {
       const act = await sendJson('/plot/acts', 'POST', { book_id: bookId, name: p.name, thread_id: threadId });
+      if (!g.ok()) return act.id;
       this.acts = [...this.acts, act];
       this._memos = {};
       this._recordCreate('act', act.id);
@@ -400,7 +415,16 @@ export const plotProposalMethods = {
       // zweiten Akt an). Die lokal umnummerierten Positionen wären dann nicht
       // persistiert: Board neu laden (leert auch die Historie).
       if (p.after_act_id || p.at_start) {
-        try { await this._placePlotAct(act, p); } catch { await this.loadBoard(); }
+        try {
+          await this._placePlotAct(act, p);
+        } catch (e) {
+          if (!g.ok()) return act.id;
+          // Meldung über den Reload retten (loadBoard leert sie sonst) und über
+          // afterWrite nach dem Kern-Reset wieder zeigen.
+          p._placeError = this._plotErrorText(e);
+          await this.loadBoard({ keepError: true });
+        }
+        if (!g.ok()) return act.id;
       }
       this._revealAct(act.id, { scroll: true });
       return act.id;
@@ -409,6 +433,7 @@ export const plotProposalMethods = {
     if (p.type === 'act_update') {
       const act = this.acts.find(a => a.id === p.act_id);
       const updated = await sendJson(`/plot/acts/${p.act_id}`, 'PATCH', { name: p.name });
+      if (!g.ok()) return p.act_id;
       this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
       this._memos = {};
       this._recordActFields(p.act_id, { name: act.name }, { name: p.name });
@@ -422,6 +447,7 @@ export const plotProposalMethods = {
           ...(p.figure_id ? { figure_id: p.figure_id } : {}),
           ...(p.draft_figure_id ? { draft_figure_id: p.draft_figure_id } : {}),
         });
+      if (!g.ok()) return thread.id;
       this.threads = [...this.threads, thread];
       this._memos = {};
       this._recordCreate('thread', thread.id);
@@ -436,6 +462,7 @@ export const plotProposalMethods = {
         before[k] = k === 'figure_id' ? (t.fig_id || null) : (t[k] ?? null);
       }
       const updated = await sendJson(`/plot/threads/${p.thread_id}`, 'PATCH', p.fields);
+      if (!g.ok()) return p.thread_id;
       this.threads = this.threads.map(x => (x.id === updated.id ? updated : x));
       this._memos = {};
       this._recordThreadFields(p.thread_id, before, { ...p.fields });
@@ -451,6 +478,7 @@ export const plotProposalMethods = {
         { from: r.from_beat_id, to: r.to_beat_id, typ: r.typ }, { from: fromId, to: toId, typ: p.typ }));
       if (had) return had.id;
       const rel = await sendJson('/plot/beat-relations', 'POST', { book_id: bookId, from_beat_id: fromId, to_beat_id: toId, typ: p.typ });
+      if (!g.ok()) return rel.id;
       if (!(this.relations || []).some(r => r.id === rel.id)) {
         this.relations = [...(this.relations || []), rel];
         this._recordCreate('relation', rel.id);

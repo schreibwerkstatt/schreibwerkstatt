@@ -36,7 +36,7 @@ const PATH = Object.fromEntries(SAVE_PATHS.map(p => [p.key, p]));
 // Reiter, deren Felder über den Kopf-Knopf gespeichert werden. Die übrigen
 // (Teilen, Reihe, Sync, Gefahrenzone) speichern je Aktion sofort — dort wäre
 // ein Kopf-Knopf ein Knopf ohne Wirkung.
-const HEADER_SAVE_TABS = new Set(['book', 'context', 'school', 'sources', 'publication', 'expose']);
+const HEADER_SAVE_TABS = new Set(['book', 'goals', 'context', 'school', 'sources', 'publication', 'expose']);
 
 // Normalform für den Vergleich: Formularfelder wechseln je nach Komponente
 // zwischen Zahl und String (numInput, x-model), Checkboxen zwischen Boolean

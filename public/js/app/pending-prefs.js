@@ -1,4 +1,4 @@
-// Theme + UI-Sprache: lokal sofort wirksam, auf dem Server per PATCH /me/settings
+// Theme, UI-Sprache und Werkzeug-Kachel der Buch-Übersicht: lokal sofort wirksam, auf dem Server per PATCH /me/settings
 // gemerkt. Scheitert der PATCH (offline, 5xx, Netz weg), bleibt der Wert als
 // «ausstehend» in localStorage stehen — der nächste Boot (und das nächste
 // `online`) schickt ihn erneut, und bis dahin gewinnt er beim Boot gegen den
@@ -8,13 +8,16 @@
 import { lsGetJSON, lsSetJSON, lsRemove } from '../safe-storage.js';
 
 const KEY = 'sw:pendingPrefs';
-const FIELDS = ['theme', 'locale'];
+// Feld → erwarteter Typ (Strings nur nicht-leer).
+const FIELDS = { theme: 'string', locale: 'string', overview_tools_collapsed: 'boolean' };
 
 function read(email) {
   const raw = lsGetJSON(KEY, null);
   if (!raw || typeof raw !== 'object' || !email || raw.user !== email) return {};
   const out = {};
-  for (const f of FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f];
+  for (const [f, type] of Object.entries(FIELDS)) {
+    if (typeof raw[f] === type && (type !== 'string' || raw[f])) out[f] = raw[f];
+  }
   return out;
 }
 
@@ -49,7 +52,7 @@ async function send(email, patch) {
 
 /** Wert merken + an den Server schicken. true = angekommen. */
 export function persistPref(email, field, value) {
-  if (!FIELDS.includes(field)) return Promise.resolve(false);
+  if (!Object.hasOwn(FIELDS, field)) return Promise.resolve(false);
   write(email, { ...read(email), [field]: value });
   return send(email, { [field]: value });
 }

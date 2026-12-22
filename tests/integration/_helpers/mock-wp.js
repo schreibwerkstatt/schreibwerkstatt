@@ -6,6 +6,12 @@
 // Post-Create/-Update, bevor WordPress antwortet — so laesst sich ein lokaler
 // Save WAEHREND des Pushs nachstellen. `media` zaehlt die Uploads;
 // POST/GET /media/:id aendert bzw. liest ein Medium (Alt-Text, Cache-Pruefung).
+// `loseNextCreateResponse = true`: der naechste Create legt den Post an, die
+// Antwort geht aber verloren (Netzfehler) — der verlorene Create-Response.
+// `afterListPage` (optional) laeuft nach jeder ausgelieferten Listen-Seite
+// (`{ page }`), z.B. um waehrend eines Imports einen Post zu loeschen.
+// Die Liste versteht `slug`, `status` (Komma-Liste), `include`, `orderby=id`
+// und `_fields`.
 
 function makeWpStub({ posts = [], me = { id: 1, name: 'Editor', capabilities: { edit_posts: true } } } = {}) {
   const state = {
@@ -15,6 +21,8 @@ function makeWpStub({ posts = [], me = { id: 1, name: 'Editor', capabilities: { 
     calls: [],
     media: [],
     beforeWrite: null,
+    loseNextCreateResponse: false,
+    afterListPage: null,
   };
 
   function respond(status, body, headers = {}) {
@@ -61,10 +69,29 @@ function makeWpStub({ posts = [], me = { id: 1, name: 'Editor', capabilities: { 
       const modifiedAfter = u.searchParams.get('modified_after');
       let pool = state.posts.slice();
       if (modifiedAfter) pool = pool.filter(p => (p.modified_gmt || '') > modifiedAfter);
-      pool.sort((a, b) => (a.modified_gmt || '').localeCompare(b.modified_gmt || ''));
+      const slug = u.searchParams.get('slug');
+      if (slug) pool = pool.filter(p => p.slug === slug);
+      const status = u.searchParams.get('status');
+      if (status && status !== 'any') {
+        const allowed = status.split(',');
+        pool = pool.filter(p => allowed.includes(p.status || 'draft'));
+      } else {
+        pool = pool.filter(p => p.status !== 'trash');
+      }
+      const include = u.searchParams.get('include');
+      if (include) {
+        const ids = include.split(',').map(Number);
+        pool = pool.filter(p => ids.includes(p.id));
+      }
+      if (u.searchParams.get('orderby') === 'id') pool.sort((a, b) => a.id - b.id);
+      else pool.sort((a, b) => (a.modified_gmt || '').localeCompare(b.modified_gmt || ''));
       const total = pool.length;
       const totalPages = Math.max(1, Math.ceil(total / perPage));
-      const slice = pool.slice((page - 1) * perPage, page * perPage);
+      if (page > totalPages && page > 1) return respond(400, { code: 'rest_post_invalid_page_number' });
+      let slice = pool.slice((page - 1) * perPage, page * perPage);
+      const fields = u.searchParams.get('_fields');
+      if (fields === 'id') slice = slice.map(p => ({ id: p.id }));
+      if (state.afterListPage) await state.afterListPage({ page, fields });
       return respond(200, slice, {
         'X-WP-Total': String(total),
         'X-WP-TotalPages': String(totalPages),
@@ -105,6 +132,10 @@ function makeWpStub({ posts = [], me = { id: 1, name: 'Editor', capabilities: { 
         date_gmt: new Date().toISOString().replace('Z', ''),
       };
       state.posts.push(newPost);
+      if (state.loseNextCreateResponse) {
+        state.loseNextCreateResponse = false;
+        throw new TypeError('fetch failed');
+      }
       return respond(201, newPost);
     }
 

@@ -17,6 +17,7 @@ const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { checkUrl } = require('../../lib/url-check');
 const { NOW_ISO_SQL } = require('../../db/now');
+const { throwIfAborted } = require('../../lib/abort.js');
 
 const router = express.Router();
 // Parallel offene Requests. Klein: die Ziele sind fremde Server, und ein Buch
@@ -69,7 +70,7 @@ async function runResearchLinkCheckJob(jobId, bookId, itemId) {
       }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, rows.length) }, worker));
-    if (signal?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+    throwIfAborted(signal);
     logger.info(`Link-Check: ${done} geprueft, ${dead} nicht erreichbar`);
     completeJob(jobId, { checked: done, dead }, null, `${done} Links, ${dead} tot`);
   } catch (e) {

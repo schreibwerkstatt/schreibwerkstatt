@@ -14,6 +14,7 @@ const { pageWordCount, htmlToPlainText, htmlToPlainTextWithMsgRanges, stripMsgTh
 const { stampLexiconHistory, bookLanguage } = require('../db/lexicon');
 const { MATTR_WINDOW } = require('../lib/lexicon/measures');
 const { listChaptersForBook, listPageNamesForBook } = require('../db/content-names');
+const { setImmediate: yieldToLoop } = require('timers/promises');
 
 const router = express.Router();
 // Sync ist Write-Pfad (Pages-Upsert, Stats-Recompute) → editor+.
@@ -46,7 +47,6 @@ function _errDetail(e) {
 // interaktiver Seiten-GET beim Buchwechsel bis zum 30s-Client-Timeout hinter dem
 // Backfill ansteht. setImmediate gibt den Loop frei — ein blosses `await` yieldet
 // nur Microtasks, lässt aber keine gequeueten HTTP-Requests durch (nur Macrotasks).
-const _yield = () => new Promise((resolve) => setImmediate(resolve));
 
 // Concurrent-Backfill-Coalescing: mehrere Tabs feuern beim Buchwechsel denselben
 // Full-Backfill (/sync/pages + /sync/page-stats ohne ids) gleichzeitig → N-fache
@@ -111,7 +111,7 @@ const _delChapterCacheByChapterId = db.prepare(
 // Wird sowohl von syncBook() als auch vom /sync/pages/:book_id-Endpunkt genutzt.
 // In `pages`/`chapters` schreibt der Sync nichts: die Tabellen SIND der
 // Content-Store, `pages`/`chapters` aus dem Aufrufer sind ein Snapshot, und
-// syncBook braucht fuer ein grosses Buch Sekunden (Batch-Loop mit _yield), in
+// syncBook braucht fuer ein grosses Buch Sekunden (Batch-Loop mit yieldToLoop), in
 // denen Saves, Renames, Neuanlagen und Loeschungen weiterlaufen. Ein Upsert aus
 // dem Snapshot setzte updated_at einer frisch gespeicherten Seite zurueck
 // (Folge-Save → PAGE_CONFLICT), ein Abgleich gegen ihn hielte eine im Fenster
@@ -136,7 +136,7 @@ function _upsertPagesCache(bookId, pages, chapters) {
 }
 
 const PREVIEW_CHARS = 800;
-// Seiten je Batch-Query (contentStore.loadPagesBatch) zwischen zwei _yield().
+// Seiten je Batch-Query (contentStore.loadPagesBatch) zwischen zwei yieldToLoop().
 const PAGE_BATCH = 20;
 
 // Seiten-Bodies eines Slices in EINER Abfrage. Im Sync-Fenster geloeschte
@@ -173,7 +173,7 @@ async function syncPagesCache(bookId, ctx, { source = 'ohne' } = {}) {
   const toFetch = pages.filter(p => p.preview_text == null);
   if (toFetch.length) {
     for (let i = 0; i < toFetch.length; i += PAGE_BATCH) {
-      if (i > 0) await _yield();
+      if (i > 0) await yieldToLoop();
       let loaded;
       try { loaded = await _loadSlice(toFetch.slice(i, i + PAGE_BATCH), ctx); }
       catch { continue; /* Batch überspringen */ }
@@ -263,7 +263,7 @@ async function syncBook(bookId, ctx, { day = null } = {}) {
     return { page_id: p.id, book_id: bookId, tok, words, chars, updated_at: p.updated_at || null, cached_at: now, preview, fullText: text, styleText, msgRanges, proseText };
   };
   for (let i = 0; i < pages.length; i += PAGE_BATCH) {
-    if (i > 0) await _yield();
+    if (i > 0) await yieldToLoop();
     const batch = pages.slice(i, i + PAGE_BATCH);
     const metaById = new Map(batch.map(p => [p.id, p]));
     let loaded = [];
@@ -466,7 +466,7 @@ async function _recomputeStalePageStats(bookId, pages, requestedSet, ctx) {
   const now = new Date().toISOString();
   const newItems = [];
   for (let i = 0; i < stale.length; i += PAGE_BATCH) {
-    if (i > 0) await _yield();
+    if (i > 0) await yieldToLoop();
     const slice = stale.slice(i, i + PAGE_BATCH);
     const metaById = new Map(slice.map(p => [p.id, p]));
     let loaded = [];

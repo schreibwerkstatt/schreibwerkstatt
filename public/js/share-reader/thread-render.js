@@ -13,9 +13,11 @@ import { avatarHue, avatarInitials } from '../avatar.js';
 import { el, timeEl, submitOnModEnter, singleFlight } from './dom.js';
 import { errorText } from './api.js';
 import { suggestionDiffParts } from '../diff/suggestion-diff.js';
+import { createDraftStore } from './drafts.js';
 
 // deps:
 //   t, article, api, savedName
+//   token                    → Link-Token (Antwort-Entwürfe je Link in sessionStorage)
 //   ensureIdentity()         → Promise<boolean>, vor dem ersten Beitrag (Name)
 //   reload()                 → Threads neu laden + rendern
 //   setActive(id)            → Thread auswählen (Highlight + Pin)
@@ -27,8 +29,10 @@ export function createThreadRenderer(deps) {
   const { t, article, api, savedName, reload, setActive, scrollToAnchor,
     isAnchorLocated, unseenReplies, markThreadSeen, onResize } = deps;
   const ensureIdentity = deps.ensureIdentity || (() => Promise.resolve(true));
-  const openReplies = new Set();
-  const drafts = new Map();
+  // Antwort-Entwürfe überleben auch einen Reload im selben Tab; eine Karte mit
+  // Entwurf kommt mit offener Antwort-Box zurück.
+  const drafts = createDraftStore(deps.token || '', 'reply');
+  const openReplies = new Set(drafts.keys().map(Number).filter(Boolean));
   // Offene Inline-Bearbeitungen (id → { body, sugg }): überleben das Re-Render
   // wie offene Antwort-Boxen — eine Aktion an einer anderen Karte lädt neu.
   const editing = new Map();
@@ -100,6 +104,7 @@ export function createThreadRenderer(deps) {
     if (!openReplies.has(root.id)) {
       const toggle = el('button', 'share-thread__action share-thread__reply-toggle', t('reply'));
       toggle.type = 'button';
+      toggle.dataset.role = 'reply';
       toggle.addEventListener('click', () => {
         openReplies.add(root.id);
         if (isAnchorLocated(root)) setActive(root.id);
@@ -122,8 +127,11 @@ export function createThreadRenderer(deps) {
     ta.maxLength = 4000;
     ta.placeholder = t('reply_placeholder');
     ta.setAttribute('aria-label', t('reply_placeholder'));
+    ta.dataset.role = 'reply-text';
     ta.value = drafts.get(root.id) || '';
-    ta.addEventListener('input', () => drafts.set(root.id, ta.value));
+    ta.addEventListener('input', () => {
+      if (ta.value) drafts.set(root.id, ta.value); else drafts.delete(root.id);
+    });
     const actions = el('div', 'share-thread__reply-actions');
     const btn = el('button', null, t('send'));
     btn.type = 'submit';
@@ -225,16 +233,21 @@ export function createThreadRenderer(deps) {
     if (isRoot && !(c.suggestion?.state === 'open' && !c.resolved)) {
       const toggle = el('button', 'share-thread__action', c.resolved ? t('reopen') : t('mark_done'));
       toggle.type = 'button';
-      toggle.addEventListener('click', async () => {
-        toggle.disabled = true;
+      // Stabile Rolle: die Beschriftung kippt beim Erledigen, der Fokus soll bleiben.
+      toggle.dataset.role = 'resolve';
+      // Nicht `disabled` während des Requests: ein deaktivierter Knopf verliert
+      // den Fokus, und der Neuaufbau fände nichts mehr zum Zurücksetzen.
+      toggle.addEventListener('click', singleFlight(async () => {
+        toggle.setAttribute('aria-disabled', 'true');
         try { await api.resolveOwnComment(c.id, !c.resolved); await reload(); }
-        catch (e) { status.textContent = errorText(e, t); toggle.disabled = false; }
-      });
+        catch (e) { status.textContent = errorText(e, t); toggle.removeAttribute('aria-disabled'); }
+      }));
       actions.appendChild(toggle);
     }
 
     const edit = el('button', 'share-thread__action', t('edit'));
     edit.type = 'button';
+    edit.dataset.role = 'edit';
     edit.addEventListener('click', () => startEditInline(c, bodyEl, status));
     actions.appendChild(edit);
 
@@ -243,6 +256,7 @@ export function createThreadRenderer(deps) {
     if (!isRoot || !hasReplies) {
       const del = el('button', 'share-thread__action share-thread__action--danger', t('delete'));
       del.type = 'button';
+      del.dataset.role = 'delete';
       del.addEventListener('click', async () => {
         if (!window.confirm(t('delete_confirm'))) return;
         del.disabled = true;

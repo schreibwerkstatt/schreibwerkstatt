@@ -15,6 +15,7 @@
 
 const urlScrape = require('../../lib/url-scrape');
 const { normalizeUrl } = require('../../lib/url-normalize');
+const { escapeRegex } = require('../../lib/regex-escape.js');
 
 const MAX_HITS = 10;
 const HIT_CONTEXT = 120;
@@ -61,9 +62,7 @@ function _joinHyphens(s, keep) {
 function _flatten(s) {
   return s.replace(/\s+/g, ' ').trim();
 }
-function _escRe(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+const _escRe = escapeRegex;
 
 /**
  * Seiten mit dem Suchbegriff (case-insensitiv, Leerraum und Zeilenend-Trennung

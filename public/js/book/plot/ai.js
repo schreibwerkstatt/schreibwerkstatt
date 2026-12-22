@@ -70,23 +70,27 @@ export const aiMethods = {
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       this.brainstormLoading = false;
-      this.errorMessage = app.t('plot.error.brainstorm');
+      // Archivierter Akt: im Archiv wird nicht geplant (Route 409 ACT_ARCHIVED).
+      this.errorMessage = app.t(e?.code === 'ACT_ARCHIVED' ? 'error.ACT_ARCHIVED' : 'plot.error.brainstorm');
     }
   },
 
   async applyBrainstorm(idx) {
-    const app = window.__app;
     if (!this.brainstormResult) return;
     const v = this.brainstormResult.vorschlaege[idx];
     const actId = this.brainstormResult.actId;
-    if (!v || v._state || !actId || this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    if (!v || v._state || !actId) return;
+    // Mutations-Guard (mutation.js): gesperrt während Undo/Redo/anderer Mutation;
+    // nach Buchwechsel landet der Beat nicht im neuen Board.
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const beat = await fetchJson('/plot/beats', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, act_id: actId, thread_id: this.brainstormResult.threadId ?? null, titel: v.label, beschreibung: v.begruendung || '' }),
+        body: JSON.stringify({ book_id: m.bookId, act_id: actId, thread_id: this.brainstormResult.threadId ?? null, titel: v.label, beschreibung: v.begruendung || '' }),
       });
+      if (!m.ok()) return;
       this.beats = [...this.beats, beat];
       this._memos = {};
       // Übernommener Vorschlag ist ein normaler Beat-Create → per Undo entfernbar.
@@ -95,8 +99,8 @@ export const aiMethods = {
       v._state = 'applied';
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // Vorschlag verwerfen bzw. (discard=false) wieder anbieten. Rein lokal — der
@@ -227,7 +231,9 @@ export const aiMethods = {
           this.consistencyLoading = false;
           this.consistencyStatus = '';
           this._consistencyJobId = null;
-          this.consistencyResult = { konflikte: job.result.konflikte || [], fazit: job.result.fazit || '', erledigt: Array.isArray(job.result.erledigt) ? job.result.erledigt : [] };
+          // createdAt = Stichtag des Laufs (Kontext-Laden) — Bezug für veraltete
+          // Aktionen bei Befunden ohne beat_updated_at (konflikt-actions.js).
+          this.consistencyResult = { konflikte: job.result.konflikte || [], fazit: job.result.fazit || '', erledigt: Array.isArray(job.result.erledigt) ? job.result.erledigt : [], createdAt: job.result.contextAt || null };
           this.selectedKonfliktIdx = null;
           // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
           this.selectedRunId = job.result.runId || null;
@@ -355,7 +361,7 @@ export const aiMethods = {
     runUrl: (id) => `/plot/consistency-runs/${id}`,
     busy: (ctx) => ctx.consistencyLoading,
     apply: (ctx, run) => {
-      ctx.consistencyResult = { konflikte: run.result.konflikte || [], fazit: run.result.fazit || '', erledigt: Array.isArray(run.result.erledigt) ? run.result.erledigt : [] };
+      ctx.consistencyResult = { konflikte: run.result.konflikte || [], fazit: run.result.fazit || '', erledigt: Array.isArray(run.result.erledigt) ? run.result.erledigt : [], createdAt: run.result.context_at || run.created_at || null };
       ctx.selectedKonfliktIdx = null;
     },
     clear: (ctx) => ctx._clearConsistencyPanel(),
@@ -504,14 +510,16 @@ export const aiMethods = {
   // die Fundstellen im Popover davor gesehen und bestätigt so bewusst.
   async promoteBeat(beat) {
     const app = window.__app;
-    if (!beat || beat.status === 'im_buch' || this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    if (!beat || beat.status === 'im_buch') return;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/beats/${beat.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'im_buch' }),
       });
+      if (!m.ok()) return;
       // _replaceBeat merged über _mergeBeatRow: fehlen occ_count/occ_top in der
       // Antwort, bleiben die bisherigen stehen → Badge wechselt von 'promote' auf
       // 'confirmed' statt fälschlich auf 'drift'.
@@ -521,8 +529,8 @@ export const aiMethods = {
       app.refreshPlotBeatCounts?.();
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // Ganze Plot-Karte ins Native-Vollbild — mehr horizontaler Platz fürs Akt-Board.

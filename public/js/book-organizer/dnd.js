@@ -259,11 +259,19 @@ export const dndMethods = {
     const bucket = this._pagesBucket(targetChId);
     if (!bucket) { this._pagesBucket(fromChapId)?.push(removed); return; } // Rollback
     bucket.push(removed);
+    // Ziel samt Vorfahren aufklappen: in einem zugeklappten Kapitel
+    // verschwaende der Abschnitt kommentarlos aus der Liste.
+    if (targetChId) this._openChapterChain(targetChId);
     const ok = await this._persistOrder({
       mirror: 'pages',
       affectedChapters: [fromChapId, targetChId],
     });
     if (ok) this._recordReorder(before);
+    if (targetChId) {
+      await this._reattachSortables();
+      this._cardRoot()?.querySelector?.(`.organizer-page[data-page-id="${pageId}"]`)
+        ?.scrollIntoView?.({ block: 'nearest' });
+    }
   },
 
   // Kapitel unter seinen Geschwistern um `delta` (-1/+1) verschieben —
@@ -307,7 +315,7 @@ export const dndMethods = {
   // Promote: Kapitel ein Level hoeher (rueckt aus dem Eltern-Kapitel raus,
   // wird Geschwister des bisherigen Elternteils). Top-Level: no-op.
   async promoteChapter(id) {
-    if (this.organizerSaving) return;
+    if (this.organizerSaving || !this.canPromoteChapter(id)) return;
     const found = this._findChapter(id);
     if (!found || found.node.depth <= 1) return;
     const before = this._snapshotWorkstate();

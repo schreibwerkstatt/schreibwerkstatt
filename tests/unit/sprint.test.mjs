@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import {
   sprintProgress, sprintResult, formatSprintClock, computeSprintStats, SPRINT_MIN_SECONDS,
   SPRINT_MAX_SECONDS, sprintEndMs, parseStoredSprint, addSprintChars,
+  clampSprintMinutes, nudgeSprintMinutes, dialAngleDelta, sprintDialGeometry,
+  SPRINT_DEFAULT_MINUTES, SPRINT_MAX_MINUTES,
 } from '../../public/js/sprint.js';
 import { readFileSync } from 'node:fs';
 
@@ -139,4 +141,33 @@ test('Zeit-Ziel im Text über tn(): «1 Minute» statt «1 Minuten»', () => {
     assert.ok(msgs['sprint.goalTimeOne'], `${loc}: sprint.goalTimeOne`);
     assert.match(msgs['sprint.goalTime'], /\{n\}/, `${loc}: Platzhalter {n} für tn()`);
   }
+});
+
+test('Timer-Rad: Default 30, Rast auf 5er, Grenzen 1…Max', () => {
+  assert.equal(SPRINT_DEFAULT_MINUTES, 30);
+  assert.equal(nudgeSprintMinutes(30, 1), 35);
+  assert.equal(nudgeSprintMinutes(32, 1), 35);
+  assert.equal(nudgeSprintMinutes(32, -1), 30);
+  assert.equal(nudgeSprintMinutes(5, -1), 1, 'nie unter eine Minute');
+  assert.equal(nudgeSprintMinutes(1, 1), 5);
+  assert.equal(nudgeSprintMinutes(SPRINT_MAX_MINUTES, 1), SPRINT_MAX_MINUTES);
+  assert.equal(clampSprintMinutes('abc'), SPRINT_DEFAULT_MINUTES);
+  assert.equal(clampSprintMinutes(0), 1);
+  assert.equal(clampSprintMinutes(24.6), 25);
+});
+
+test('Timer-Rad: Drehen über 12 Uhr nimmt den kurzen Weg', () => {
+  const d = dialAngleDelta(Math.PI * 0.95, -Math.PI * 0.95);
+  assert.ok(Math.abs(d - Math.PI * 0.1) < 1e-9, 'im Uhrzeigersinn über 6 Uhr: +0,1π, nicht −1,9π');
+  const back = dialAngleDelta(0.1, -0.1);
+  assert.ok(Math.abs(back + 0.2) < 1e-9);
+});
+
+test('Timer-Rad: Bogen und Zeiger, ab einer Stunde voller Ring', () => {
+  assert.deepEqual(sprintDialGeometry(15), { frac: 0.25, full: false, angle: Math.PI / 2 });
+  const g = sprintDialGeometry(90);
+  assert.equal(g.full, true);
+  assert.equal(g.frac, 0.5);
+  assert.equal(sprintDialGeometry(60).frac, 0);
+  assert.equal(sprintDialGeometry(60).full, true);
 });

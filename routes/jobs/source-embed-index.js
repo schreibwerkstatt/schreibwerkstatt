@@ -28,12 +28,13 @@ const {
   setJobModel, EMBED_PROVIDER,
 } = require('./shared');
 const embed = require('../../lib/embed');
-const { chunkText, contentHash } = require('../../lib/embed-chunk');
+const { chunkText, planChunkDelta } = require('../../lib/embed-chunk');
 const sourceSemanticChunks = require('../../db/source-semantic-chunks');
 const { markSourceIndexed, getSourceDocText, getSourceDocMeta } = require('../../db/schema');
 const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
 const { sessionEmail } = require('../../lib/acl');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const sourceEmbedIndexRouter = express.Router();
 
@@ -61,7 +62,7 @@ async function runSourceEmbedIndexJob(jobId, userEmail) {
     setJobModel(jobId, EMBED_PROVIDER, model);
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     updateJob(jobId, { statusText: 'job.phase.sourceEmbedCollect', progress: 5 });
@@ -95,28 +96,10 @@ async function runSourceEmbedIndexJob(jobId, userEmail) {
         continue;
       }
       const existing = sourceSemanticChunks.getSourceChunks(sourceId, model);
-      // Delta-Cache über den Hash statt über die Position: verschiebt eine
-      // Einfügung vorne die Chunk-Grenzen, behalten die unveränderten Chunks
-      // dahinter trotzdem ihren Vektor.
-      const byHash = new Map();
-      for (const prev of existing.values()) {
-        if (prev.vector.length === dim) byHash.set(prev.content_hash, prev.vector);
-      }
-      const rows = [];
-      let samePlace = existing.size === chunks.length;
-      chunks.forEach((text, ix) => {
-        totalChunks++;
-        const embedInput = passagePrefix ? passagePrefix + text : text;
-        const hash = contentHash(embedInput);
-        if (existing.get(ix)?.content_hash !== hash) samePlace = false;
-        const vec = byHash.get(hash);
-        if (vec) {
-          rows.push({ chunk_ix: ix, content_hash: hash, vector: vec, text });
-        } else {
-          samePlace = false;
-          pending.push({ sourceId, ix, text, embedInput, hash });
-        }
-      });
+      const plan = planChunkDelta(chunks, existing, { dim, passagePrefix });
+      totalChunks += chunks.length;
+      for (const m of plan.missing) pending.push({ sourceId, ...m });
+      const { rows, samePlace } = plan;
       // Nichts geändert → kein Schreiben (sonst schriebe jeder Nachtlauf alle
       // BLOBs der Bibliothek neu). Den Index-Stempel nur nachziehen, wenn die
       // Quelle als veraltet gilt (Metadaten-Edit hebt `updated_at`, der Text

@@ -22,6 +22,7 @@
 const contentStore = require('../../../lib/content-store');
 const { getBookSettings } = require('../../../db/schema');
 const { pageTextForAi } = require('./book-text-format');
+const { throwIfAborted } = require('../../../lib/abort.js');
 
 // Text-Optionen fuer htmlToText/htmlToTextForPrompt/loadPageContents eines Jobs
 // mit Buch: Nachrichtenverlauf-Marken in der Buchsprache (lib/html-text.js
@@ -52,7 +53,7 @@ async function readSections(bookId, {
   pageIds = null, chapterId = null, includeSubchapters = true, all = false,
   userEmail = null, signal = null, keepHtml = false, withCompare = false, outline = null,
 } = {}) {
-  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  throwIfAborted(signal);
   const ol = outline || await contentStore.bookOutline(bookId);
   const pageNodes = ol.filter(n => n.type === 'page');
   const missing = [];
@@ -77,7 +78,7 @@ async function readSections(bookId, {
   const loaded = await contentStore.loadPagesBatch(rows.map(r => ({ id: r.id })), null, {
     onError: (meta, e) => { missing.push({ page_id: meta.id, error: e.message, ...(e.status ? { status: e.status } : {}) }); return null; },
   });
-  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  throwIfAborted(signal);
   const nodeById = new Map(rows.map(r => [r.id, r]));
   const textOpts = bookTextOpts(bookId, userEmail);
   const { htmlToText } = withCompare ? require('./ai') : {};

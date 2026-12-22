@@ -33,11 +33,13 @@ const altcha = require('../../../lib/altcha');
 const rateLimit = require('../../../lib/admin-login-ratelimit');
 const { absoluteUrl } = require('../../../lib/public-url');
 const { tServer, tServerParams } = require('../../../lib/i18n-server');
-const { credentialLogin, clientIp, establishSession } = require('../credential-login');
+const { credentialLogin, establishSession } = require('../credential-login');
+const { clientIp } = require('../../../lib/client-ip');
 const { asyncRoute } = require('../async-route');
 const {
   escAttr, bodyLang, safeReturnTo, renderPublicShell, renderNotice, pwForm, altchaWidget,
 } = require('../render');
+const { normEmail } = require('../../../lib/email-norm.js');
 
 const ID = 'local';
 
@@ -353,7 +355,7 @@ router.post('/auth/forgot', express.json({ limit: '8kb' }), asyncRoute('POST /au
   const captcha = await altcha.verify((req.body || {}).altcha);
   if (!captcha.ok) return res.status(400).json({ error_code: 'CAPTCHA_FAILED' });
 
-  const email = String((req.body || {}).email || '').trim().toLowerCase();
+  const email = normEmail((req.body || {}).email);
   // Anti-User-Enumeration: die Antwort ist IMMER dieselbe — auch bei unbekannter,
   // gesperrter oder nie lokal angemeldeter Adresse. Ein Fehlversuch zaehlt
   // trotzdem gegen den Rate-Limit, sonst wird der Endpunkt zum Adress-Orakel

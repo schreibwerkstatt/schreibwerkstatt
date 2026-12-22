@@ -47,6 +47,16 @@ function tool_get_plot_board(input, ctx) {
   if (badStatus) return badStatus;
   const statusFilter = input?.status || null;
   const actFilter = Number.isInteger(input?.act_id) ? input.act_id : null;
+  // Unbekannte act_id: nie still leer (las sich als «Akt ohne Beats») — die
+  // vorhandenen Akte nennen, damit das Modell mit einer echten ID neu ruft.
+  if (actFilter != null && !acts.some(a => a.id === actFilter)) {
+    return {
+      total_acts: acts.length,
+      hint: `act_id=${actFilter} kommt nicht vor — vorhandene Akte siehe available_acts. Mit einer dieser IDs erneut aufrufen oder ohne act_id fürs ganze Board.`,
+      available_acts: acts.map(a => ({ id: a.id, name: a.name })),
+      acts: [],
+    };
+  }
 
   const allBeats = listBeats(ctx.bookId, userEmail);
   // Ausgehende Beat-Kanten (Setup/Payoff, Kausalität) je Quell-Beat — die Ziel-ID

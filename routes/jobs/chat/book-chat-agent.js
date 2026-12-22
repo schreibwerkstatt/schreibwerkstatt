@@ -8,8 +8,6 @@
 
 const { listWorldFacts, worldFactsScanState } = require('../../../db/schema');
 const { resolveProvider, providerClass } = require('../../../lib/ai');
-const { getBookSettings } = require('../../../db/book-settings');
-const { narrativeLabels } = require('../narrative-labels');
 const { isTagebuchBook } = require('../../../lib/buchtyp');
 const { getPrompts, getBookPrompts, getFiguren, getLatestReview } = require('../shared');
 const { executeTool, validateFinalAnswerCitations } = require('../chat-tools');
@@ -89,8 +87,6 @@ async function _consumeFinalAnswer(finalUse, ctx, toolLog, iterNum, logger) {
   });
   logger.info(`tool=final_answer antwort_chars=${antwort.length} zitate=${zitate?.length || 0} invalid=${invalidCount} iter=${iterNum} (terminal)`);
   if (zitate && zitate.length) ctx.citations = _buildCitations(zitate, citationValidation, ctx.bookId);
-  const hint = _rechercheHint(finalUse.input);
-  if (hint) ctx.recherche = hint;
   return JSON.stringify({ antwort });
 }
 
@@ -131,18 +127,23 @@ function _proposeIdee(input, ctx) {
   return proposeIdeeCreate(input || {}, ctx, ctx.ideeAnchors, { maxPerAnswer: MAX_CHAT_IDEE_PROPOSALS });
 }
 
-function _executeBookChatTool(name, input, ctx) {
-  if (name === 'propose_idee') return _proposeIdee(input, ctx);
-  return executeTool(name, input, ctx);
+// Recherche-Hinweis (Werkzeug propose_recherche, Fragen zur Aussenwelt, siehe
+// buildBookChatOutsideWorldRule): sammelt in ctx.recherche, sobald das Modell ihn
+// gibt — wie propose_idee übersteht er so einen Prosa-Abschluss ohne final_answer.
+// Die Frage geht unverändert als Text an den Recherche-Chat — gedeckelt, nicht
+// umformuliert. Ein zweiter Aufruf ersetzt den ersten (eine Übergabe je Antwort).
+const RECHERCHE_FRAGE_MAX = 1000;
+function _proposeRecherche(input, ctx) {
+  const frage = typeof input?.frage === 'string' ? input.frage.trim().slice(0, RECHERCHE_FRAGE_MAX) : '';
+  if (!frage) return proposalErr('`frage` fehlt.', 'missing');
+  ctx.recherche = { frage };
+  return { ok: true };
 }
 
-// Recherche-Hinweis aus final_answer (Fragen zur Aussenwelt, siehe
-// buildBookChatOutsideWorldRule). Die vorgeschlagene Frage geht unverändert als
-// Text an den Recherche-Chat — gedeckelt, aber nicht umformuliert.
-function _rechercheHint(input) {
-  if (input?.recherche_hinweis !== true) return null;
-  const frage = typeof input.recherche_frage === 'string' ? input.recherche_frage.trim().slice(0, 1000) : '';
-  return { frage };
+function _executeBookChatTool(name, input, ctx) {
+  if (name === 'propose_idee') return _proposeIdee(input, ctx);
+  if (name === 'propose_recherche') return _proposeRecherche(input, ctx);
+  return executeTool(name, input, ctx);
 }
 
 // Welt-Fakten fuer den stabilen (gecachten) Prompt-Block. `scanned` reist mit, damit
@@ -164,7 +165,33 @@ function _agentWeltContext(bookId, userEmail, logger) {
 // (~12k bzw. ~6k Tokens). Was darüber hinausgeht, weist der jeweilige Block als
 // gekappt aus und verweist aufs Detail-Werkzeug.
 const AGENT_FIGUREN_MAX_CHARS    = 48000;
+// Deckel-Abbrüche, nach denen die Karte «Nochmals mit ganzem Buch» anbietet
+// (public/js/chat/book-chat.js#_bookChatCanRetry).
+const FULL_RETRY_STOPS = new Set(['input_cap', 'max_iter']);
 const AGENT_WELTFAKTEN_MAX_CHARS = 24000;
+
+// context_info einer agentischen Antwort. Async: «Nochmals mit ganzem Buch» misst den
+// Buchumfang nur nach einem Deckel-Abbruch (FULL_RETRY_STOPS) — nur dort zeigt die
+// Karte den Knopf, jede andere Antwort spart sich die Messung.
+async function _bookChatContextInfo({ toolLog, rounds, ctx, stopReason, costUsd }) {
+  return {
+    mode: 'agent',
+    tool_calls: toolLog,
+    iterations: rounds,
+    ...(stopReason ? { stop_reason: stopReason } : {}),
+    ...(costUsd > 0 ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
+    ...(ctx.citations?.length ? { citations: ctx.citations } : {}),
+    ...(ctx.recherche ? { recherche_hinweis: true, recherche_frage: ctx.recherche.frage } : {}),
+    ...(ctx.proposals?.length ? { proposals: ctx.proposals } : {}),
+    ...(ctx.toolSet ? { tool_set: ctx.toolSet, tools_offered: ctx.toolsOffered } : {}),
+    ...(ctx.komplettMissing ? { komplett_missing: true } : {}),
+    ...(ctx.preContext ? { pre_context: ctx.preContext } : {}),
+    fullPossible: FULL_RETRY_STOPS.has(stopReason) && ctx.fullCheck
+      ? await fullBookPossible(ctx.fullCheck) : false,
+    // Im Chat generierte Bilder — Frontend rendert sie unter der Antwort.
+    ...(ctx.images.length ? { images: ctx.images } : {}),
+  };
+}
 
 // Agentischer Buch-Chat: ruft Tools aus dem gemeinsamen Katalog (../chat-tools/) auf, um
 // Fragen über den gesamten Buchindex zu beantworten, statt alle Seiten vorab zu
@@ -186,16 +213,15 @@ const runBookChatJobAgent = makeAgenticChatJob({
   // läuft hier nie, auch nicht über einen direkten Job-Aufruf.
   loadSession: (sessionId, userEmail) => getSessionWithBookName(parseInt(sessionId), userEmail, 'book'),
 
-  async prepare({ session, userEmail, aiCfg, logger, jobSignal, message, history }) {
+  async prepare({ session, userEmail, provider, aiCfg, logger, jobSignal, message, history }) {
     const prompts = await getPrompts(userEmail);
     const {
-      buildBookChatAgentSystemPrompt, buildBookChatPreContext, bookChatOutputTools, buildErzaehlweiseLine,
+      buildBookChatAgentSystemPrompt, buildBookChatPreContext, bookChatOutputTools,
       BOOK_CHAT_FORCE_FINAL_INSTRUCTION, buildBookChatOutsideWorldRule, BOOK_CHAT_IDEEN_CHAT_RULE, BOOK_CHAT_BUDGET_FINAL_INSTRUCTION,
     } = prompts;
     const figuren = getFiguren(session.book_id, userEmail);
     const review  = getLatestReview(session.book_id, userEmail);
     const { SYSTEM_BOOK_CHAT: bookChatSys } = await getBookPrompts(session.book_id, userEmail);
-    const provider = resolveProvider({ userEmail });
     const maxToolIter = maxToolIterFor('jobs.book_chat.max_tool_iter', 6, provider, userEmail);
     const limits = agentLimits(maxToolIter, aiCfg);
     // Erst-Kontext: die semantisch nächsten Passagen zur Frage, bevor der Loop startet.
@@ -203,13 +229,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     // Agent bei null und lädt im Zweifel ganze Kapitel — der Block kostet ein paar Tausend
     // Tokens, eine Volltext-Runde ein Vielfaches. Nicht-fatal: fällt der Embedding-
     // Endpunkt aus, läuft der Agent wie vorher rein über seine Werkzeuge.
-    // Daneben, unabhängig: ob «Nochmals mit ganzem Buch» (klassischer Volltext-Lauf)
-    // hier etwas bewirken kann — die Karte bietet den Knopf nur dann an
-    // (context_info.fullPossible). Beide laufen parallel, keiner wirft ausser Abbruch.
-    const [preContext, fullPossible] = await Promise.all([
-      agentPreContext(session.book_id, retrievalQuery(message, history), { signal: jobSignal, logger, userEmail }),
-      fullBookPossible({ bookId: session.book_id, userEmail, aiCfg, messageLen: message.length }),
-    ]);
+    const preContext = await agentPreContext(session.book_id, retrievalQuery(message, history), { signal: jobSignal, logger, userEmail });
     const embOn = embed.isEnabled();
     // Werkzeugsatz: Slim/voll nach Provider-Klasse, ohne Werkzeuge ohne Endpunkt oder
     // ohne Daten im Buch; Prompt, Beschreibungen und Handler-Hinweise nennen nur, was
@@ -237,7 +257,6 @@ const runBookChatJobAgent = makeAgenticChatJob({
       {
         semantic: embOn, toolNames,
         figurenMaxChars, welt, weltfaktenMaxChars,
-        erzaehlweise: buildErzaehlweiseLine(narrativeLabels(getBookSettings(session.book_id, userEmail))),
         tagebuch: isTagebuchBook(session.book_id, userEmail),
       },
     );
@@ -269,9 +288,9 @@ const runBookChatJobAgent = makeAgenticChatJob({
       cacheHistory: true,
       forceFinalInstruction: BOOK_CHAT_FORCE_FINAL_INSTRUCTION,
       inputCapInstruction: BOOK_CHAT_BUDGET_FINAL_INSTRUCTION,
-      // propose_idee sammelt nur: kein Runden-Deckel, läuft auch neben final_answer
-      // und im Synthese-Turn.
-      ...(ideenAllowed ? { collectTools: ['propose_idee'] } : {}),
+      // propose_idee/propose_recherche sammeln nur: kein Runden-Deckel, laufen auch
+      // neben final_answer und im Synthese-Turn.
+      collectTools: ideenAllowed ? ['propose_idee', 'propose_recherche'] : ['propose_recherche'],
       ctx: {
         ...toolCtx,
         jobSignal,
@@ -301,7 +320,9 @@ const runBookChatJobAgent = makeAgenticChatJob({
         preContext: preContext
           ? { count: preContext.hits.length, chars: preContext.chars }
           : null,
-        fullPossible,
+        // «Nochmals mit ganzem Buch» prüft buildContextInfo erst nach dem Lauf und nur
+        // nach einem Deckel-Abbruch — nur dann bietet die Karte den Knopf an.
+        fullCheck: { bookId: session.book_id, userEmail, aiCfg, messageLen: message.length },
       },
     };
   },
@@ -318,22 +339,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
     return antwort;
   },
 
-  buildContextInfo: ({ toolLog, rounds, ctx, stopReason, costUsd }) => ({
-    mode: 'agent',
-    tool_calls: toolLog,
-    iterations: rounds,
-    ...(stopReason ? { stop_reason: stopReason } : {}),
-    ...(costUsd > 0 ? { cost_usd: Math.round(costUsd * 10000) / 10000 } : {}),
-    ...(ctx.citations?.length ? { citations: ctx.citations } : {}),
-    ...(ctx.recherche ? { recherche_hinweis: true, recherche_frage: ctx.recherche.frage } : {}),
-    ...(ctx.proposals?.length ? { proposals: ctx.proposals } : {}),
-    ...(ctx.toolSet ? { tool_set: ctx.toolSet, tools_offered: ctx.toolsOffered } : {}),
-    ...(ctx.komplettMissing ? { komplett_missing: true } : {}),
-    ...(ctx.preContext ? { pre_context: ctx.preContext } : {}),
-    fullPossible: !!ctx.fullPossible,
-    // Im Chat generierte Bilder — Frontend rendert sie unter der Antwort.
-    ...(ctx.images.length ? { images: ctx.images } : {}),
-  }),
+  buildContextInfo: (args) => _bookChatContextInfo(args),
 
   buildSummary: ({ sessionId, toolLog, rounds }) =>
     `Agent session=${sessionId}, ${toolLog.length} Tool-Calls, ${rounds} Runden`,
@@ -346,4 +352,4 @@ const runBookChatJobAgent = makeAgenticChatJob({
   fallbackJob: runBookChatJob,
 });
 
-module.exports = { runBookChatJobAgent, _retrievalQuery: retrievalQuery, _buildCitations, _consumeFinalAnswer, _bookChatTokenBudget, _executeBookChatTool };
+module.exports = { runBookChatJobAgent, _retrievalQuery: retrievalQuery, _buildCitations, _consumeFinalAnswer, _bookChatTokenBudget, _executeBookChatTool, _bookChatContextInfo, FULL_RETRY_STOPS };

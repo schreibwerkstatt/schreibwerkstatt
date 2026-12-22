@@ -50,6 +50,12 @@ test('Karten-Identitaet bleibt erhalten', () => {
   );
 });
 
+test('Share-Token im Kommentar-Direktlink faellt aus dem Hash', () => {
+  const token = 'aZ9-tokenvalue_1234567890';
+  const out = normalizeAnalyticsUrl(`${HOST}/#book/42/kommentare/${token}`);
+  assert.equal(out, `${HOST}/#book/kommentare`);
+});
+
 test('Share-Token verlaesst die Instanz nicht', () => {
   const token = 'aZ9-tokenvalue_1234567890';
   const out = normalizeAnalyticsUrl(`${HOST}/share/${token}`);

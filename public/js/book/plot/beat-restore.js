@@ -68,23 +68,33 @@ export const beatRestoreMethods = {
     const app = window.__app;
     const snap = rec.snapshot;
     if (!snap) return false;
-    const bookId = Alpine.store('nav').selectedBookId;
+    // Nach jedem await: noch dasselbe Board? (mutation.js) Sonst nichts mehr
+    // anlegen oder spiegeln — der Beat gehört nicht ins jetzt gezeigte Buch.
+    const g = this._mutationScope();
+    const bookId = g.bookId;
+    // Strang inzwischen gelöscht: der Beat landet in «ohne Strang» (der Server
+    // lehnt einen unbekannten thread_id mit THREAD_NOT_FOUND ab).
+    const threadId = snap.thread_id != null && (this.threads || []).some(t => t.id === snap.thread_id)
+      ? snap.thread_id : null;
     let beat;
     try {
       beat = await fetchJson('/plot/beats', {
         method: 'POST', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: bookId, act_id: snap.act_id, thread_id: snap.thread_id, ...snap.fields }),
+        body: JSON.stringify({ book_id: bookId, act_id: snap.act_id, thread_id: threadId, ...snap.fields }),
       });
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e);
       return false;
     }
+    if (!g.ok()) return false;
     const oldId = rec.id;
     this.beats = [...(this.beats || []), beat];
     this._memos = {};
     // An die alte Position: sort_order zurücksetzen, die Zelle neu nummerieren
     // und persistieren (dieselbe Mechanik wie jedes Platzierungs-Undo).
-    await this._hApplyPlacements([{ id: beat.id, act_id: snap.act_id, thread_id: snap.thread_id, sort_order: snap.sort_order }]);
+    await this._hApplyPlacements([{ id: beat.id, act_id: snap.act_id, thread_id: threadId, sort_order: snap.sort_order }]);
+    if (!g.ok()) return false;
 
     // Beziehungen: nur zu Beats, die es noch gibt. Best-effort — ein Fehlschlag
     // hier lässt den wiederhergestellten Beat stehen.
@@ -94,6 +104,7 @@ export const beatRestoreMethods = {
       const from = r.from_beat_id === oldId ? beat.id : r.from_beat_id;
       const to = r.to_beat_id === oldId ? beat.id : r.to_beat_id;
       if (!alive.has(from) || !alive.has(to)) continue;
+      if (!g.ok()) return false;
       try {
         const rel = await fetchJson('/plot/beat-relations', {
           method: 'POST', headers: JSON_HEADERS,
@@ -105,6 +116,7 @@ export const beatRestoreMethods = {
         }
       } catch (e) { /* Kante bleibt weg */ }
     }
+    if (!g.ok()) return false;
     let ideasRestored = false;
     for (const ideaId of snap.ideaIds || []) {
       try {
@@ -114,6 +126,7 @@ export const beatRestoreMethods = {
         });
         ideasRestored = true;
       } catch (e) { /* Idee inzwischen gelöscht */ }
+      if (!g.ok()) return false;
     }
     if (ideasRestored) this.loadIdeaBacklinks?.('beat');
 
@@ -127,16 +140,18 @@ export const beatRestoreMethods = {
 
   // Redo: erneut löschen, vorher frisch fotografieren.
   async _hRedeleteBeat(rec) {
-    const app = window.__app;
     const beat = (this.beats || []).find(b => b.id === rec.id);
     if (!beat) return false;
     const snapshot = this._beatDeleteSnapshot(beat);
+    const g = this._mutationScope();
     try {
       await fetchJson(`/plot/beats/${beat.id}`, { method: 'DELETE' });
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
       return false;
     }
+    if (!g.ok()) return false;
     rec.snapshot = snapshot;
     this._pruneBeatsLocal([beat.id]);
     this.errorMessage = '';

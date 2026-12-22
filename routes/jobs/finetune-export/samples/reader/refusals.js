@@ -47,7 +47,7 @@ function spreadPairs(firsts, lasts, ordered) {
 }
 
 const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
-const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const { capFirst } = require('../../lib/text');
 
 // Ein erfundener Name darf weder als Ganzes noch mit einem seiner Wörter im Buch
 // vorkommen — sonst brächte das Sample dem Modell bei, eine echte Figur zu leugnen.

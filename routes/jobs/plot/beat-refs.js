@@ -14,7 +14,7 @@
 
 const MARKER = /(?<![\w&])\[?#(\d+)\]?/g;
 
-function _norm(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+const { textKey: _norm } = require('../../../lib/esm-bridge').textKeyUtil();
 
 // titleOf: Map<id, titel> | (id → titel|undefined)
 function resolveBeatRefs(text, titleOf) {

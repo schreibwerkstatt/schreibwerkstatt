@@ -21,6 +21,10 @@ export const dndMethods = {
   _destroySortables() {
     for (const s of (this._sortables || [])) { try { s.destroy(); } catch {} }
     this._sortables = [];
+    // Ein abgerissener Drag (Teardown vor onEnd) gilt nicht weiter als laufend —
+    // sonst wartete ein stiller Reload bis zum nächsten Drag. Ein Drop, der schon
+    // in _dropBeat steckt, hat `busy` gesetzt und den Zustand selbst geräumt.
+    if (!this.busy) this._dragBeatId = null;
     // Falls ein Drag durch Reattach/Teardown unterbrochen wurde, Drag-Klasse +
     // gemessene Karten-Höhe nicht permanent stehen lassen (sonst bleiben leere
     // Zellen aufgebläht bzw. auf einer veralteten Höhe).
@@ -60,6 +64,12 @@ export const dndMethods = {
       draggable: '.plot-beat',
       handle: '.plot-beat-grip',
       group: { name: 'plot-beats', pull: true, put: ['plot-beats'] },
+      // Ab dem Griff gilt der Beat als gezogen: ein stiller Reload (Tab-Rückkehr)
+      // wartet bis zum Drop (mutation.js#_boardWriteActive).
+      onStart: (evt) => {
+        const id = parseInt(evt.item?.dataset?.beatId, 10);
+        this._dragBeatId = Number.isFinite(id) ? id : null;
+      },
       onEnd: (evt) => this.onBeatSortEnd(evt),
     });
     // Eine Sortable-Instanz pro Beat-Zelle (.plot-beats[data-plot-cell]). Nur das
@@ -72,13 +82,18 @@ export const dndMethods = {
   // ID der Beat-Karte, vor der eingefügt wird = nächste .plot-beat-Geschwisterkarte
   // am neuen Slot. null = ans Zell-Ende. VOR dem Revert lesen (danach ist der Knoten
   // zurück in der Quelle). Der Container hält ausser dem <template>-Anker nur Beats.
-  _nextBeatId(item) {
-    let cur = item?.nextElementSibling;
+  // Im DOM stehen nur die SICHTBAREN Beats (Filter, eingeklappte Verworfene) —
+  // darum zusätzlich der Vorgänger: am sichtbaren Ende landet der Beat direkt
+  // hinter ihm, nicht hinter ausgeblendeten Beats.
+  _nextBeatId(item) { return this._siblingBeatId(item, 'nextElementSibling'); },
+  _prevBeatId(item) { return this._siblingBeatId(item, 'previousElementSibling'); },
+  _siblingBeatId(item, dir) {
+    let cur = item?.[dir];
     while (cur) {
       if (cur.classList?.contains('plot-beat') && cur.dataset?.beatId) {
         return parseInt(cur.dataset.beatId, 10);
       }
-      cur = cur.nextElementSibling;
+      cur = cur[dir];
     }
     return null;
   },
@@ -88,16 +103,17 @@ export const dndMethods = {
     const item = evt.item;
     const toEl = evt.to;
     const beatId = parseInt(item?.dataset?.beatId, 10);
-    if (this.busy || !Number.isFinite(beatId)) { revertSortable(evt); return; }
+    if (this.busy || !Number.isFinite(beatId)) { revertSortable(evt); this._endBeatDrag(); return; }
     // Echter No-op (gleiche Zelle, gleiche Position) → SortableJS hat nichts bewegt.
-    if (evt.from === toEl && evt.oldIndex === evt.newIndex) return;
+    if (evt.from === toEl && evt.oldIndex === evt.newIndex) { this._endBeatDrag(); return; }
     const actId = parseInt(toEl?.dataset?.actId, 10);
-    if (!Number.isFinite(actId)) { revertSortable(evt); return; }
+    if (!Number.isFinite(actId)) { revertSortable(evt); this._endBeatDrag(); return; }
     const rawThread = toEl?.dataset?.threadId;
     const threadId = (rawThread == null || rawThread === '') ? null : (parseInt(rawThread, 10) || null);
     const beforeBeatId = this._nextBeatId(item);
+    const afterBeatId = beforeBeatId == null ? this._prevBeatId(item) : null;
     revertSortable(evt);
     this._dragBeatId = beatId;
-    await this._dropBeat(actId, threadId, beforeBeatId);
+    await this._dropBeat(actId, threadId, beforeBeatId, { afterBeatId });
   },
 };

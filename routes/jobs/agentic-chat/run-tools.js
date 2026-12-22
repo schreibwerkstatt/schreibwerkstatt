@@ -9,6 +9,7 @@
 
 const { _skipped } = require('./helpers');
 const { truncateToolResult } = require('../chat-tools/truncate');
+const { asAbortError, throwIfAborted } = require('../../../lib/abort.js');
 
 // Untergrenze für ein ausgeführtes Ergebnis, wenn parallele Aufrufe das Rundenbudget
 // zusammen leicht überziehen: dieselbe Schwelle, unter der `refuse` gar nicht mehr
@@ -84,7 +85,7 @@ function makeToolRunner({ executeTool, ctx, offered, caps, toolLog, toolView, lo
       // Nur der Abbruch des Jobs beendet den Lauf. Ein AbortError aus dem Werkzeug
       // selbst (Timeout beim Embedding/Rerank, lib/http-util.js#fetchWithTimeout)
       // ist ein Werkzeug-Fehler: das Modell bekommt ihn und antwortet weiter.
-      if (jobSignal?.aborted) throw e?.name === 'AbortError' ? e : new DOMException('Aborted', 'AbortError');
+      if (jobSignal?.aborted) throw asAbortError(e);
       return { out: { error: e.message }, ok: false, errMsg: e.message, thrown: e, durationMs: Date.now() - t0 };
     }
   };
@@ -125,7 +126,7 @@ function makeToolRunner({ executeTool, ctx, offered, caps, toolLog, toolView, lo
     };
 
     for (let i = 0; i < toolUses.length;) {
-      if (jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      throwIfAborted(jobSignal);
       // Block gleichzeitig laufender Aufrufe: direkt aufeinanderfolgende Werkzeuge
       // aus parallelTools. Zugelassen wird wie seriell, nur mit dem vollen Einzeldeckel
       // als Platzhalter für die noch unbekannte Ergebnisgrösse — dieselbe Entscheidung

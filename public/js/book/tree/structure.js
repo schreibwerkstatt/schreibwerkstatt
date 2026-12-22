@@ -12,30 +12,42 @@ export const treeStructureMethods = {
   // Reload), Kapitel samt Vorfahren aufklappen, leere Stats setzen. Geteilt
   // zwischen „Neuer Abschnitt" und „Neues Kapitel" mit erstem Abschnitt
   // (tree/load.js#createChapter). Liefert den dekorierten Abschnitt.
-  _insertCreatedPageIntoTree(item, created) {
-    const newPage = {
+  _insertCreatedPageIntoTree(chapterItem, created) {
+    // Das Kapitel im LEBENDEN Baum aufloesen: zwischen Nachschlagen und
+    // Einhaengen liegen Namensdialog und Server-Roundtrip, und der leise Nachzug
+    // (tree/catchup.js) kann nav.tree in der Zeit durch neue Objekte ersetzen.
+    // Am alten Objekt fehlte der Abschnitt in der Sidebar.
+    const item = this._findTreeChapter?.(chapterItem.id) || chapterItem;
+    // Hat der Nachzug den Abschnitt schon aus dem Server-Baum geholt, nicht
+    // doppelt einhaengen (doppelter x-for-Key, doppelte Zeile).
+    const existing = this.$store.nav.pages.find(p => p.id === created.id);
+    const newPage = existing || {
       ...created,
       priority: created.position, // Sort-Alias wie decoratePage
       chapterName: item.name,
     };
-    // nav.pages folgt der Lese-Reihenfolge (Sortier-Indexe in
-    // tree/build.js#_rebuildTreeOrderMaps): die neue Seite gehoert hinter die
-    // letzte Seite ihres Kapitels, nicht ans Buchende.
-    // Ist das Kapitel leer, zaehlt die letzte Seite des naechsten Vorgaengers
-    // mit Seiten (nav.tree ist depth-first, Invariante in tree/load.js).
-    const tree = this.$store.nav.tree;
-    let anchorId = null;
-    for (let i = tree.indexOf(item); i >= 0 && anchorId == null; i--) {
-      const prev = tree[i].pages;
-      if (prev?.length) anchorId = prev[prev.length - 1].id;
+    if (!existing) {
+      // nav.pages folgt der Lese-Reihenfolge (Sortier-Indexe in
+      // tree/build.js#_rebuildTreeOrderMaps): die neue Seite gehoert hinter die
+      // letzte Seite ihres Kapitels, nicht ans Buchende.
+      // Ist das Kapitel leer, zaehlt die letzte Seite des naechsten Vorgaengers
+      // mit Seiten (nav.tree ist depth-first, Invariante in tree/load.js).
+      const tree = this.$store.nav.tree;
+      let anchorId = null;
+      for (let i = tree.indexOf(item); i >= 0 && anchorId == null; i--) {
+        const prev = tree[i].pages;
+        if (prev?.length) anchorId = prev[prev.length - 1].id;
+      }
+      const pages = [...this.$store.nav.pages];
+      const at = anchorId != null ? pages.findIndex(p => p.id === anchorId) : -1;
+      pages.splice(at + 1, 0, newPage);
+      this.$store.nav.pages = pages;
     }
-    const pages = [...this.$store.nav.pages];
-    const at = anchorId != null ? pages.findIndex(p => p.id === anchorId) : -1;
-    pages.splice(at + 1, 0, newPage);
-    this.$store.nav.pages = pages;
     // Reassignment statt push: Property-Set auf `.pages` triggert die
     // Alpine-Watcher zuverlässig — nested-Array-push tut das nicht immer.
-    item.pages = [...(item.pages || []), newPage];
+    if (!(item.pages || []).some(p => p.id === newPage.id)) {
+      item.pages = [...(item.pages || []), newPage];
+    }
     this._bumpTreeRev();
     this._rebuildTreeOrderMaps();
     // Kapitel (und alle Vorfahren) aufklappen, sonst springt der Editor auf
@@ -47,7 +59,9 @@ export const treeStructureMethods = {
     this._persistTreeOpenState();
     // Ebenfalls Reassignment: der `tokTotals`-Memo haengt an der Identitaet
     // von `tokEsts` (app/app-root-getters.js).
-    this.tokEsts = { ...this.tokEsts, [newPage.id]: { tok: 0, words: 0, chars: 0 } };
+    if (!this.tokEsts?.[newPage.id]) {
+      this.tokEsts = { ...this.tokEsts, [newPage.id]: { tok: 0, words: 0, chars: 0 } };
+    }
     // Organizer mit eigenem Workstate zieht nach (sonst MISSING_PAGE beim naechsten Order-PUT).
     window.dispatchEvent(new CustomEvent(EVT.PAGE_ADDED, { detail: { pageId: newPage.id } }));
     return newPage;

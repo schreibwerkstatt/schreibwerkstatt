@@ -223,6 +223,8 @@
   margin-top: var(--space-xs);
   font-size: var(--font-size-xs);
   color: var(--color-warn-text);
+  /* Fehlertexte tragen lange Tokens (IDs, JSON) — sonst laufen sie aus der Leiste. */
+  overflow-wrap: anywhere;
 }
 /* Ideen-Vorschläge (Abschnitts-, Buch- und Recherche-Chat, chat-idee-vorschlaege.html) */
 .chat-msg .chat-idee-vorschlaege { margin-top: var(--space-6); }

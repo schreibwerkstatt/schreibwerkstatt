@@ -2,7 +2,7 @@
 // Gemeinsam genutzt von Notebook-Slash, Bubble-Selection und Focus-Topbar.
 
 import { resolveQuoteStyle } from './styles.js';
-import { normalizeQuotes, normalizeQuotesInRange, normalizeQuotesInHtml } from './walk.js';
+import { normalizeQuotes, normalizeQuotesInRange, normalizeQuotesInHtml, detectBookQuoteStyle } from './walk.js';
 
 async function _loadStyle(bookId) {
   const r = await fetch(`/booksettings/${bookId}`, { credentials: 'same-origin' });
@@ -34,6 +34,8 @@ export async function runQuoteNormalize({ bookId, rootEl, range = null }) {
     console.error('[quote-normalize] booksettings fetch failed', e);
     return { ok: false, count: 0 };
   }
+  // Buch-Stil vor Region: der ganze Abschnitt entscheidet, auch bei einer Selection.
+  style = detectBookQuoteStyle(rootEl, style);
   const count = range
     ? normalizeQuotesInRange(range, style)
     : normalizeQuotes(rootEl, style);

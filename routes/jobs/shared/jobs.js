@@ -12,6 +12,7 @@ const jobLogBuffer = require('../../../lib/job-log-buffer');
 const { jobTypeLabels } = require('../../../lib/esm-bridge');
 const embed = require('../../../lib/embed');
 const { recordUsageEvent } = require('../../../lib/usage-events');
+const { abortError } = require('../../../lib/abort.js');
 
 // Job-Ctx (type/user/book) wird via ALS in `drainQueue` gesetzt – jeder
 // `logger.*`-Call innerhalb der Job-Funktion erbt ihn automatisch.
@@ -279,7 +280,7 @@ function completeJob(id, result, tokensPerSec = null, detail = null) {
   // User hat «Abbrechen» gesehen, also endet der Job auch so — ein Job, dessen
   // Schleife das Signal nicht prueft, kaeme sonst als «fertig» zurueck.
   if (job.cancelled) {
-    failJob(id, new DOMException('Aborted', 'AbortError'));
+    failJob(id, abortError());
     return;
   }
   Object.assign(job, { status: 'done', progress: 100, result, tokensPerSec, endedAt: new Date().toISOString() });
@@ -366,7 +367,7 @@ function failJob(id, err) {
 /** In Schleifen ohne eigenes AbortSignal (Importe): wirft AbortError, sobald
  *  der User den laufenden Job abgebrochen hat. failJob setzt dann `cancelled`. */
 function throwIfCancelled(id) {
-  if (jobs.get(id)?.cancelled) throw new DOMException('Aborted', 'AbortError');
+  if (jobs.get(id)?.cancelled) throw abortError();
 }
 
 /** Ist der Job noch in der Warteschlange oder laeuft er? (Import-Puffer

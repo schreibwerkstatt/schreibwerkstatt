@@ -196,17 +196,17 @@ export const treeBuildMethods = {
   // Gecachte Seiten-Stats, Lektorats-Alter, Bearbeitungsstand und die
   // Plaketten-Zaehler.
   //
-  // Bewusst acht getrennte Endpunkte statt eines gebuendelten: sie haben vier
+  // Bewusst elf getrennte Endpunkte statt eines gebuendelten: sie haben vier
   // verschiedene Zugriffsmodelle — Ideen sind buch- UND user-skopiert und
   // verlangen `editor`, Recherche ist buchweit geteilt ohne User-Filter, die
   // Share-Zaehler haengen an `share_links.owner_email` ganz ohne Buch-Guard,
   // die Plot-Zaehler an Buch + User. Ein Sammel-Endpunkt muesste alle vier
-  // nachbauen, und ein Fehler darin gaebe fremde Daten heraus. Die acht laufen
-  // parallel, kosten also eine Roundtrip-Latenz, nicht acht.
+  // nachbauen, und ein Fehler darin gaebe fremde Daten heraus. Die elf laufen
+  // parallel, kosten also eine Roundtrip-Latenz, nicht elf.
   //
   // Jeder Endpunkt faellt einzeln auf `{}` zurueck — auch Stats und Ages: ein
   // einzelner Fehlschlag darf weder den Baum noch die uebrigen Plaketten kosten
-  // (in einem gemeinsamen Promise.all-Reject gingen alle acht verloren).
+  // (in einem gemeinsamen Promise.all-Reject gingen alle verloren).
   async _loadSidebarBadges(bookId, signal) {
     const [
       statsCache, ageMap,
@@ -291,14 +291,13 @@ export const treeBuildMethods = {
       }
     }
     if (!removed) return;
-    // Die Baum-Memos (Suche, Stand-Filter, Kapitelstand) keyen auf die
-    // Identitaet von nav.tree; die splices oben lassen sie stehen → ohne Bump
-    // zeigte ein aktiver Filter die geloeschte Seite weiter.
-    this._bumpTreeRev();
     // Alle drei Sortier-Indexe neu bauen, nicht nur den ID-Index: `_pageOrderMap`
     // keyt auf den SEITENNAMEN und zeigte sonst weiter auf die tote Position
     // (app/app-ui.js#_pageIdx). Ausserdem verschieben sich durch das Entfernen
-    // die Positionen aller nachfolgenden Seiten.
+    // die Positionen aller nachfolgenden Seiten. Zaehlt zugleich die Baum-
+    // Revision hoch: die Memos (Suche, Stand-Filter, Kapitelstand) keyen auf die
+    // Identitaet von nav.tree, die die splices oben stehen lassen — ohne Bump
+    // zeigte ein aktiver Filter die geloeschte Seite weiter.
     this._rebuildTreeOrderMaps();
     this._refreshChapterStats();
     // Neue Array-Identitaet fuer nav.pages: der Tagebuch-Kalender cacht

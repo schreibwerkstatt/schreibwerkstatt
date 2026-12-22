@@ -9,6 +9,10 @@
 //   - Spannungsbogen: „ohne Strang" als eigene Serie
 //   - relTargetTitle: Ziel-Titel live aus dem Board
 //   - Beat-Löschen ist rückgängig machbar: Neuanlage aus dem Snapshot, ID-Remap, Redo löscht wieder
+//   - Mutations-Guard: Buchwechsel während POST/PATCH → nichts landet im neuen Board
+//   - stiller Reload (Tab-Rückkehr) wartet auf laufende Mutation, läuft danach einmal
+//   - Drop/↑↓ platzieren relativ zum sichtbaren Nachbarn (Filter, eingeklappte Verworfene)
+//   - Fehlertext aus error_code (plot.error.<CODE> → error.<CODE> → Fallback)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeBeatRow, beatFieldsEqual } from '../../public/js/book/plot/constants.js';
@@ -19,6 +23,9 @@ import { tensionMethods } from '../../public/js/book/plot/derived/tension.js';
 import { beatsMethods } from '../../public/js/book/plot/beats.js';
 import { actsMethods } from '../../public/js/book/plot/acts.js';
 import { beatRestoreMethods } from '../../public/js/book/plot/beat-restore.js';
+import { mutationMethods } from '../../public/js/book/plot/mutation.js';
+import { coverageMethods } from '../../public/js/book/plot/derived/coverage.js';
+import { beatMoveMethods } from '../../public/js/book/plot/beat-move.js';
 
 // Browser-Globals, die die Methoden direkt ansprechen.
 const nav = { selectedBookId: 1, plotBeatId: null };
@@ -34,7 +41,7 @@ globalThis.fetch = async (url, opts = {}) => {
   const next = fetchQueue.shift() || { ok: true, body: {} };
   return {
     ok: next.ok,
-    status: next.ok ? 200 : 500,
+    status: next.ok ? 200 : (next.status || 500),
     json: async () => next.body,
     clone() { return this; },
   };
@@ -45,8 +52,10 @@ function makeCtx(extra = {}) {
   nav.plotBeatId = null;
   return {
     ...lifecycleMethods, ...boardMethods, ...tensionMethods, ...historyMethods, ...beatsMethods, ...actsMethods,
-    ...beatRestoreMethods,
+    ...beatRestoreMethods, ...mutationMethods, ...coverageMethods, ...beatMoveMethods,
     acts: [], threads: [], beats: [], relations: [],
+    plotFilters: { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: '' },
+    plotHideImBuch: false, verworfenOpen: {}, _dragBeatId: null, _activeMutation: null, _pendingWake: false,
     busy: false, errorMessage: '', _memos: {},
     _undoStack: [], _redoStack: [], _inHistoryFlight: false, _historyEpoch: 0,
     editingBeatId: null, beatDraft: {}, relDraftTyp: 'x', relDraftTarget: '9',
@@ -293,4 +302,178 @@ test('Beat löschen → Undo legt aus dem Snapshot neu an und schreibt die neue 
   assert.deepEqual(ctx.beats.map(b => b.id), [2]);
   assert.equal(ctx._undoStack.at(-1).kind, 'delete-beat');
   delete window.__app.appConfirm;
+});
+
+// Antwort, die erst nach `release()` zurückkommt (Request „in der Luft").
+function deferred() { let release; const gate = new Promise(r => { release = r; }); return { gate, release }; }
+const flush = () => new Promise(r => setTimeout(r, 0));
+
+test('Mutations-Guard: Buchwechsel während POST → kein Beat, kein Record im neuen Buch', async () => {
+  const ctx = makeCtx({ beats: [], newBeatTitel: 'Neu' });
+  nav.selectedBookId = 1;
+  const d = deferred();
+  fetchQueue.push({ ok: true, body: { ...fullBeat(5, 'Neu') }, gate: d.gate });
+  const p = ctx.saveNewBeat(1, { keepAdding: false });
+  assert.equal(ctx.busy, true);
+  // Buchwechsel: Karte wird zurückgesetzt, neues Buch.
+  nav.selectedBookId = 2;
+  ctx.resetPlot = lifecycleMethods.resetPlot;
+  ctx._clearJobs = () => {}; ctx.closeActionMenu = () => {};
+  ctx.resetPlot();
+  d.release();
+  await p;
+  assert.deepEqual(ctx.beats, [], 'Beat des alten Buchs landet nicht im neuen Board');
+  assert.equal(ctx._undoStack.length, 0, 'kein Record in der neuen Historie');
+  assert.equal(ctx.busy, false);
+  nav.selectedBookId = 1;
+});
+
+test('Mutations-Guard: Buchwechsel während PATCH → kein _replaceBeat, kein Record; busy einer neuen Mutation bleibt', async () => {
+  const b = fullBeat(1, 'Titel');
+  const ctx = makeCtx({ beats: [b] });
+  nav.selectedBookId = 1;
+  await ctx.startEditBeat(b);
+  ctx.beatDraft.titel = 'Neu';
+  const d = deferred();
+  fetchQueue.push({ ok: true, body: { ...b, titel: 'Neu' }, gate: d.gate });
+  const p = ctx.saveEditBeat(b);
+  nav.selectedBookId = 2;
+  ctx._clearHistory();                       // resetPlot-Kern: Epoche weiter
+  ctx.busy = false; ctx._activeMutation = null;
+  const other = { ...fullBeat(9, 'Fremd'), act_id: 3 };
+  ctx.beats = [other];
+  const m2 = ctx._beginMutation();           // Mutation im neuen Buch läuft schon
+  d.release();
+  const ok = await p;
+  assert.equal(ok, false);
+  assert.deepEqual(ctx.beats, [other]);
+  assert.equal(ctx._undoStack.length, 0);
+  assert.equal(ctx.busy, true, 'die alte Antwort gibt busy der neuen Mutation nicht frei');
+  m2.end();
+  assert.equal(ctx.busy, false);
+  nav.selectedBookId = 1;
+});
+
+test('stiller Reload während einer Mutation wartet und läuft danach genau einmal', async () => {
+  const ctx = makeCtx({ beats: [fullBeat(1, 'A')] });
+  delete ctx.loadBoard; ctx.loadBoard = lifecycleMethods.loadBoard;
+  ctx.loadIdeaBacklinks = () => {}; ctx.loadConsistencyRuns = () => {}; ctx.loadBrainstormRuns = () => {};
+  const m = ctx._beginMutation();
+  await ctx.loadBoard({ silent: true });
+  await ctx.loadBoard({ silent: true });
+  assert.equal(fetchLog.length, 0, 'kein GET /plot während busy');
+  assert.equal(ctx._pendingWake, true);
+  fetchQueue.push({ ok: true, body: { acts: [], threads: [], beats: ctx.beats, relations: [] } });
+  m.end();
+  await flush();
+  assert.equal(fetchLog.filter(f => f.url.startsWith('/plot?')).length, 1, 'genau ein Reload danach');
+  assert.equal(ctx._pendingWake, false);
+});
+
+test('stiller Reload während eines Drags wartet bis zum Drag-Ende', async () => {
+  const ctx = makeCtx({ beats: [fullBeat(1, 'A')] });
+  ctx.loadBoard = lifecycleMethods.loadBoard;
+  ctx.loadIdeaBacklinks = () => {}; ctx.loadConsistencyRuns = () => {}; ctx.loadBrainstormRuns = () => {};
+  ctx._dragBeatId = 1;
+  await ctx.loadBoard({ silent: true });
+  assert.equal(fetchLog.length, 0);
+  ctx._endBeatDrag();
+  await flush();
+  assert.equal(fetchLog.filter(f => f.url.startsWith('/plot?')).length, 1);
+});
+
+test('gescheiterter Order-PUT: Fehlermeldung überlebt den Rollback-Reload, kein Record', async () => {
+  const beats = [{ ...fullBeat(1, 'A'), sort_order: 0 }, { ...fullBeat(2, 'B'), sort_order: 1 }];
+  const ctx = makeCtx({ beats });
+  ctx.loadBoard = lifecycleMethods.loadBoard;
+  ctx.loadIdeaBacklinks = () => {}; ctx.loadConsistencyRuns = () => {}; ctx.loadBrainstormRuns = () => {};
+  fetchQueue.push({ ok: false, status: 400, body: { error_code: 'ORDER_INVALID' } });
+  fetchQueue.push({ ok: true, body: { acts: [], threads: [], beats: [fullBeat(1, 'A'), { ...fullBeat(2, 'B'), sort_order: 1 }], relations: [] } });
+  const prevT = window.__app.t;
+  window.__app.t = (k) => (k === 'error.ORDER_INVALID' ? 'Reihenfolge ungültig' : k);
+  ctx._dragBeatId = 2;
+  await ctx._dropBeat(1, null, 1);
+  window.__app.t = prevT;
+  assert.equal(ctx.errorMessage, 'Reihenfolge ungültig', 'Code-Text statt generischem Fehler, auch nach dem Reload');
+  assert.equal(ctx._undoStack.length, 0);
+  assert.deepEqual(ctx.beats.map(b => b.id), [1, 2], 'Server-Stand wiederhergestellt');
+  assert.equal(ctx.busy, false);
+});
+
+test('_plotErrorText: plot.error.<CODE> vor error.<CODE>, sonst Fallback', () => {
+  const ctx = makeCtx();
+  const known = new Set(['plot.error.X', 'error.Y']);
+  const prevT = window.__app.t;
+  window.__app.t = (k) => (known.has(k) ? `[${k}]` : k);
+  assert.equal(ctx._plotErrorText({ code: 'X' }), '[plot.error.X]');
+  assert.equal(ctx._plotErrorText({ code: 'Y' }), '[error.Y]');
+  assert.equal(ctx._plotErrorText({ code: 'Z' }), 'plot.error.save');
+  assert.equal(ctx._plotErrorText({}, 'plot.error.delete'), 'plot.error.delete');
+  window.__app.t = prevT;
+});
+
+test('Drop ans sichtbare Zell-Ende landet hinter dem letzten sichtbaren Beat, nicht hinter ausgeblendeten', async () => {
+  // Zelle: 1, 2, 3 (verworfen, eingeklappt). Beat 4 kommt aus Akt 2 ans sichtbare Ende (hinter 2).
+  const beats = [
+    { ...fullBeat(1, 'A'), sort_order: 0 }, { ...fullBeat(2, 'B'), sort_order: 1 },
+    { ...fullBeat(3, 'C'), sort_order: 2, verworfen: 1 }, { ...fullBeat(4, 'D'), act_id: 2, sort_order: 0 },
+  ];
+  const ctx = makeCtx({ beats });
+  ctx._dragBeatId = 4;
+  await ctx._dropBeat(1, null, null, { afterBeatId: 2 });
+  assert.deepEqual(ctx.beatsForCell(1, null).map(b => b.id), [1, 2, 4, 3]);
+  const put = fetchLog.find(f => f.url === '/plot/beats/order');
+  assert.deepEqual(put.body.order.find(o => o.actId === 1).beatIds, [1, 2, 4, 3]);
+});
+
+test('↑/↓ mit aktivem Filter tauscht mit dem nächsten sichtbaren Nachbarn', async () => {
+  const beats = [
+    { ...fullBeat(1, 'Alpha'), sort_order: 0 }, { ...fullBeat(2, 'Zeta'), sort_order: 1 },
+    { ...fullBeat(3, 'Alpha2'), sort_order: 2 },
+  ];
+  const ctx = makeCtx({ beats });
+  ctx.plotFilters = { kapitelId: '', figurId: '', draftFigurId: '', status: '', text: 'alpha' };
+  ctx._visibleBeatEl = () => null;
+  assert.equal(ctx.canMoveBeatStep(beats[0], 1), true);
+  await ctx.moveBeatStep(beats[0], 1);
+  // 1 springt über den ausgeblendeten 2 hinter 3.
+  assert.deepEqual(ctx.beatsForCell(1, null).map(b => b.id), [2, 3, 1]);
+  assert.equal(ctx.canMoveBeatStep(ctx.beats.find(b => b.id === 1), 1), false, 'sichtbar schon unten');
+  await ctx.moveBeatStep(ctx.beats.find(b => b.id === 1), -1);
+  assert.deepEqual(ctx.beatsForCell(1, null).map(b => b.id), [2, 1, 3]);
+});
+
+test('Spannungsbogen mit Strängen: x-Achse hängt am Akt-Rang der Lane', () => {
+  const ctx = makeCtx({
+    acts: [{ id: 1, position: 0 }, { id: 2, position: 1 }],
+    threads: [{ id: 7, position: 0, name: 'A' }, { id: 8, position: 1, name: 'B' }],
+    beats: [
+      // Strang A: zwei Beats in Akt 1, einer in Akt 2. Strang B: je einer in Akt 1 und 2.
+      { id: 1, act_id: 1, thread_id: 7, sort_order: 0, intensitaet: 2 },
+      { id: 2, act_id: 1, thread_id: 7, sort_order: 1, intensitaet: 3 },
+      { id: 3, act_id: 2, thread_id: 7, sort_order: 0, intensitaet: 4 },
+      { id: 4, act_id: 1, thread_id: 8, sort_order: 0, intensitaet: 1 },
+      { id: 5, act_id: 2, thread_id: 8, sort_order: 0, intensitaet: 5 },
+    ],
+  });
+  const tc = ctx.tensionCurve();
+  const x = Object.fromEntries(tc.series.flatMap(s => s.points.map(p => [p.beat.id, p.xPct])));
+  // Akt 1 = 5..50 %, Akt 2 = 50..95 %.
+  assert.ok(x[1] > 5 && x[2] < 50 && x[1] < x[2], 'Akt-1-Beats von A im ersten Slot');
+  assert.equal(x[4], 27.5, 'einziger Akt-1-Beat von B mittig im ersten Slot');
+  assert.equal(x[3], 72.5);
+  assert.equal(x[5], 72.5, 'Akt 2 beider Stränge übereinander');
+});
+
+test('Mutations-Guard hält unter Alpine-Proxy: end() gibt busy frei', async () => {
+  // Alpine reicht jedes in den State geschriebene Objekt als Proxy zurück —
+  // ein Identitätsvergleich gegen das Roh-Objekt schlüge dort immer fehl.
+  const raw = makeCtx({ beats: [], newBeatTitel: 'X' });
+  const ctx = new Proxy(raw, {
+    set(t, k, v) { t[k] = (v && typeof v === 'object') ? new Proxy(v, {}) : v; return true; },
+  });
+  fetchQueue.push({ ok: true, body: { ...fullBeat(7, 'X') } });
+  await ctx.saveNewBeat(1, { keepAdding: false });
+  assert.equal(raw.busy, false);
+  assert.deepEqual(raw.beats.map(b => b.id), [7]);
 });

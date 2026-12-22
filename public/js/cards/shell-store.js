@@ -40,6 +40,9 @@
 //   changelogSeen   — vom User zuletzt quittierter Changelog-Stand ('' = nie).
 //                   changelogLatest > changelogSeen ⇒ Neu-Punkt am Hilfe-Knopf.
 //   isMac           — Plattform-Detect für Tasten-Hints (⌘ vs. Ctrl).
+//   overviewToolsCollapsed — Werkzeug-Kachel der Buch-Übersicht eingeklappt
+//                   (app_users.overview_tools_collapsed, geschrieben über
+//                   pending-prefs.js, gilt je Konto über Bücher und Geräte).
 //   promptConfig    — Prompt-Config-Rohdaten (/config); Quelle für configurePrompts().
 
 export function registerShellStore() {
@@ -56,6 +59,7 @@ export function registerShellStore() {
     defaultRegion: '',
     defaultBuchtyp: '',
     defaultBookLanguage: '',
+    overviewToolsCollapsed: false,
     appTimezone: 'Europe/Zurich',
     appName: 'Schreibwerkstatt',
     appVersion: '',

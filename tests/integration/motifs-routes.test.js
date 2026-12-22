@@ -62,9 +62,54 @@ test('Lektor öffnet eigenen Konsistenz-Lauf und eigene Fundstellen (keine edito
   const m = motifsDb.createMotif(BOOK, LEKTOR, { name: 'Lektor-Motiv' });
   const occ = await srv.api('GET', `/motifs/${m.id}/occurrences`, null, { as: LEKTOR });
   assert.equal(occ.status, 200);
-  // Schreiben bleibt editor.
+  // Am Katalog schreiben bleibt editor …
+  const edit = await srv.api('PATCH', `/motifs/${m.id}`, { name: 'x' }, { as: LEKTOR });
+  assert.equal(edit.status, 403);
+  // … den eigenen Lauf löschen darf, wer ihn starten darf (lektor).
   const del = await srv.api('DELETE', `/motifs/consistency-runs/${runId}`, null, { as: LEKTOR });
-  assert.equal(del.status, 403);
+  assert.equal(del.status, 200);
+  const bsId = motifsDb.insertBrainstormRun({ bookId: BOOK, userEmail: LEKTOR, vorschlagCount: 1, result: { vorschlaege: [] } });
+  const delBs = await srv.api('DELETE', `/motifs/brainstorm-runs/${bsId}`, null, { as: LEKTOR });
+  assert.equal(delBs.status, 200);
+});
+
+test('PUT /:id/links: jede genannte Brücke muss eine Liste sein', async () => {
+  const m = motifsDb.createMotif(BOOK, OWNER, { name: 'Formcheck' });
+  await srv.api('PUT', `/motifs/${m.id}/links`, { chapters: [74010] });
+  for (const bad of [{ chapters: '74010' }, { pages: {} }, { figures: null }]) {
+    const r = await srv.api('PUT', `/motifs/${m.id}/links`, bad);
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.equal(r.json.error_code, 'LINKS_INVALID');
+  }
+  const g = motifsDb.getGraph(BOOK, OWNER, 0).motifs.find(x => x.id === m.id);
+  assert.deepEqual(g.chapters.map(c => c.id), [74010], 'abgewiesene Requests ändern nichts');
+});
+
+test('PATCH /:id: fremdes Thema und Trigger als Nicht-Liste → 400, Bestand bleibt', async () => {
+  const t = motifsDb.createTheme(BOOK, OWNER, { name: 'Eigenes' });
+  const foreign = motifsDb.createTheme(BOOK, LEKTOR, { name: 'Fremdes' });
+  const m = motifsDb.createMotif(BOOK, OWNER, { name: 'Thema-Check', themeId: t.id, triggerTerms: ['Wasser'] });
+  const r1 = await srv.api('PATCH', `/motifs/${m.id}`, { theme_id: foreign.id });
+  assert.equal(r1.status, 400);
+  const r2 = await srv.api('PATCH', `/motifs/${m.id}`, { trigger_terms: 'Wasser' });
+  assert.equal(r2.status, 400);
+  const now = motifsDb.getMotif(m.id);
+  assert.equal(now.theme_id, t.id);
+  assert.deepEqual(now.trigger_terms, ['Wasser']);
+  const r3 = await srv.api('PATCH', `/motifs/${m.id}`, { theme_id: null, trigger_terms: [] });
+  assert.equal(r3.status, 200);
+  assert.equal(motifsDb.getMotif(m.id).theme_id, null, 'null löst das Thema bewusst');
+});
+
+test('PUT /order: Teil-/Doppel-Liste ergibt trotzdem eindeutige Positionen', async () => {
+  for (const name of ['O1', 'O2', 'O3']) motifsDb.createMotif(BOOK, OWNER, { name });
+  const before = motifsDb.listMotifs(BOOK, OWNER).map(x => x.id);
+  const [a, b] = before;
+  const r = await srv.api('PUT', '/motifs/order', { book_id: BOOK, order: [b, b, 999999, a] });
+  assert.equal(r.status, 200);
+  const after = motifsDb.listMotifs(BOOK, OWNER);
+  assert.deepEqual(after.slice(0, 2).map(x => x.id), [b, a]);
+  assert.equal(new Set(after.map(x => x.position)).size, after.length, 'keine doppelten Positionen');
 });
 
 test('PUT /:id/links setzt mehrere Brücken; fremde IDs fallen weg', async () => {

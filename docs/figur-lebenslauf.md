@@ -94,10 +94,10 @@ Stufenübertritte zuverlässig falsch genug, dass die Antwort nicht mehr belegt 
   editierbaren Werte, normalisiert. Unbekannte Vorlage → `400`. Wechselt der Autor
   zwischen zwei Vorlagen, fragt die Oberfläche vorher mit der Zahl der Figuren,
   deren eigener Weg-Key in der neuen Vorlage fehlt.
-  Im selben Abschnitt und Schreibpfad (optionales Feld `handlungsjahr`; fehlt der
-  Key, bleibt der Wert) steht das **Handlungsjahr** (`book_settings.handlungsjahr`):
-  das Jahr, in dem die Handlung überwiegend spielt. Der Steckbrief zeigt damit die
-  Klassenstufe «im Handlungsjahr».
+  Das **Handlungsjahr** (`book_settings.handlungsjahr`, Reiter «Kontext», Haupt-Formular
+  `PUT /booksettings/:id`): das Jahr, in dem die Handlung überwiegend spielt. Der
+  Steckbrief zeigt damit die Klassenstufe «im Handlungsjahr»; die Prompts tragen es
+  als Bezugsjahr im Buchkontext.
   Buchtypen ohne Figuren-Biografien (`SCHULWEG_OHNE_BUCHTYPEN` in
   school-path.js: Sachbuch, Wissenschaft, Essay, Lyrik, Blog, Journalismus) haben
   keine Schullaufbahn: dort fehlen der Reiter «Schule» (samt Palette-Sprung), Steckbrief-Block und

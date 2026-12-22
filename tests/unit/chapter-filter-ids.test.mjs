@@ -13,6 +13,8 @@
 //  2. Kein persistierter Filter-Scope führt mehr ein Namensfeld `kapitel`/`seite`.
 //  3. Server: keine eigene Name→ID-Map über `chapter_name` — die liefert
 //     write-helpers.js#chapterNameMap, die mehrdeutige Namen auslässt.
+//  4. Jede klickbare Kapitel-Referenz (`x-entity-ref` mit type 'kapitel') trägt
+//     eine `id` — nur reine Anzeige (`static: true`) darf allein über den Namen gehen.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -84,4 +86,21 @@ test('Server: Kapitelname→ID nur über chapterNameMap (mehrdeutige Namen löse
     if (/\[\s*\w+\.chapter_name\s*,\s*\w+\.chapter_id\s*\]/.test(src)) bad.push(relative(ROOT, file));
   }
   assert.deepEqual(bad, [], 'Eigene Name→ID-Map über chapter_name (raten bei Namensgleichheit):\n' + bad.join('\n'));
+});
+
+test('klickbare Kapitel-Referenzen springen per ID, nicht per Name', () => {
+  const bad = [];
+  let seen = 0;
+  for (const file of htmlFiles) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/x-entity-ref="(\{[^"]*\})"/g)) {
+      const expr = m[1];
+      if (!/\btype:\s*'kapitel'/.test(expr)) continue;
+      seen++;
+      if (/\bstatic:\s*true\b/.test(expr)) continue;
+      if (!/\bid:/.test(expr)) bad.push(`${relative(ROOT, file)}: ${expr}`);
+    }
+  }
+  assert.ok(seen >= 3, `zu wenige Kapitel-Referenzen gefunden (${seen}) — Regex veraltet?`);
+  assert.deepEqual(bad, [], 'Kapitel-Referenz ohne id (Sprung über den Namen):\n' + bad.join('\n'));
 });

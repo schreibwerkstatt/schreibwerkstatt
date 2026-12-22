@@ -10,21 +10,17 @@ const express = require('express');
 const { getDraftFigure } = require('../db/schema');
 const plotDb = require('../db/plot');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
 const { recordUsageEvent } = require('../lib/usage-events');
 const appSettings = require('../lib/app-settings');
-const { computeTimeFindings } = require('../lib/plot-time-consistency');
-const { bookYearSpan } = require('../lib/figure-years');
-const { timeKeyOf } = require('../lib/time-key');
-const { locationParentMap } = require('../db/locations-read');
+const { computeBoardTimeFindings } = require('./jobs/plot/time-findings');
 const { computeZeitVorschlaege } = require('../lib/plot-zeit-vorschlag');
 const { parseActAgeRange } = require('../lib/plot-act-age');
-const { beatsInReadingOrder } = require('../lib/plot-reading-order');
 const logger = require('../logger');
 const {
-  _loadOwned, _requireBook, _validChapterId, _parseIntensitaet, _parseFlag,
+  _loadOwned, _requireBook, _requireBodyBook, _validChapterId, _parseIntensitaet, _parseFlag,
+  _parseText, _parseFarbe, _requiredText, _resolveThreadId, _resolveChapterId,
   _anchorOpts, _withAnchor, _resolveThreadFigure, _resolveThreadDraftFigure,
-  _figureTimeMap, _actAgeMap, _threadFigMap, _zeitVorschlagInput,
+  _figureTimeMap, _zeitVorschlagInput,
 } = require('./plot-helpers');
 
 const router = express.Router();
@@ -32,20 +28,23 @@ const jsonBody = express.json();
 
 // Status der Plot-Chat-Vorschläge (übernommen/verworfen) — PATCH /plot/chat-proposal.
 router.use('/', require('./plot-chat-proposals').plotChatProposalsRouter);
+// Lauf-Historien der KI-Jobs (Konsistenz, Brainstorm) — nur Lesen + Löschen.
+router.use('/', require('./plot-runs'));
 
 // Status ist die binäre Realisierungsachse (Idee ↔ eingearbeitet). „Verworfen" ist
 // ein eigenes Flag (verworfen 0/1), keine Status-Stufe. Auf Akt-Ebene gibt es
 // dazu archiviert (0/1) — abgeschlossen/eingearbeitet, nicht ausgemustert.
 const STATUSES = ['geplant', 'im_buch'];
-const MAX_TITEL = 200;
-const MAX_BESCHREIBUNG = 4000;
+const { PLOT_LIMITS } = require('../lib/plot-limits');
+const MAX_TITEL = PLOT_LIMITS.beatTitel;
+const MAX_BESCHREIBUNG = PLOT_LIMITS.beschreibung;
 // `zeit` ist Freitext wie `figure_events.datum` — ein Plan traegt „Sommer 1987"
 // so oft wie ein Datum. Das Zeitfenster zieht derselbe Parser heraus wie fuer
 // Zeitstrahl-Ereignisse (lib/datum-parse.js → lib/time-key.js); validiert wird
 // hier nur die Laenge.
-const MAX_ZEIT = 120;
-const MAX_ACT_NAME = 120;
-const MAX_THREAD_NAME = 120;
+const MAX_ZEIT = PLOT_LIMITS.zeit;
+const MAX_ACT_NAME = PLOT_LIMITS.actName;
+const MAX_THREAD_NAME = PLOT_LIMITS.threadName;
 // Validierungsfehler der Reorder-Transaktionen (db/plot/structure.js + beats.js) —
 // geworfen VOR jedem Schreibzugriff, die Transaktion rollt komplett zurück.
 const _ORDER_ERR = new Set(['ORDER_INVALID', 'ACT_MISMATCH', 'ACT_THREAD_MISMATCH', 'ACT_SCOPE_MIXED']);
@@ -87,8 +86,7 @@ function buildPlotBoard(bookId, userEmail) {
     beats,
     relations: plotDb.listBeatRelations(bookId, userEmail),
     beatAnchor: {
-      stale: plotDb.beatAnchorStale(bookId, userEmail, staleStatuses),
-      ranAt: plotDb.beatAnchorLastRun(bookId, userEmail),
+      ...plotDb.beatAnchorState(bookId, userEmail, staleStatuses),
       // Schwelle der abgestuften Bestätigung (classifyBeatAnchor): bester Rerank-
       // Wert unter ihr → «schwacher Beleg» statt grün. Reist mit dem Board, damit
       // die Klassifikation ohne /config-Roundtrip auskommt; POST/PATCH-Antworten
@@ -119,23 +117,7 @@ router.get('/', (req, res) => {
 router.get('/time-check', (req, res) => {
   const ctx = _requireBook(req, res);
   if (!ctx) return;
-  const { userEmail, bookId } = ctx;
-  const threads = plotDb.listThreads(bookId, userEmail);
-  const acts = plotDb.listActs(bookId, userEmail);
-  const threadFig = _threadFigMap(threads);
-  const actAges = _actAgeMap(acts);
-  const beats = beatsInReadingOrder({ acts, threads, beats: plotDb.listBeats(bookId, userEmail) }).map(b => {
-    const strandFig = b.thread_id != null ? threadFig.get(b.thread_id) || null : null;
-    const figIds = strandFig && !(b.fig_ids || []).includes(strandFig) ? [...(b.fig_ids || []), strandFig] : (b.fig_ids || []);
-    return { ...b, fig_ids: figIds, strandFig, actAge: actAges.get(b.act_id) || null, key: timeKeyOf(b.zeit) };
-  });
-  res.json({
-    befunde: computeTimeFindings({
-      beats, figures: _figureTimeMap(bookId, userEmail),
-      bookSpan: bookYearSpan(bookId, userEmail), locParents: locationParentMap(bookId, userEmail),
-    }),
-    scanned: beats.some(b => b.key),
-  });
+  res.json(computeBoardTimeFindings(ctx.bookId, ctx.userEmail));
 });
 
 // ── Zeitvorschlag aus dem Text ──────────────────────────────────────────────
@@ -209,19 +191,19 @@ router.get('/chapter-beat-counts', (req, res) => {
 
 // ── Akte ─────────────────────────────────────────────────────────────────────
 router.post('/acts', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
-  const name = (req.body?.name || '').toString().trim();
-  const farbe = req.body?.farbe ? String(req.body.farbe).slice(0, 32) : null;
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!name)   return res.status(400).json({ error_code: 'NAME_REQ' });
-  if (name.length > MAX_ACT_NAME) return res.status(400).json({ error_code: 'NAME_TOO_LONG' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
-  // thread_id optional: gesetzt → strang-eigener Akt (Hybrid). Fremd/leer → NULL
-  // (geteilter Akt). Validierung gegen (Buch, User) via _validThreadId. Nur für
-  // Stränge, die schon eigene Akte haben — die eigene Struktur entsteht per Fork
-  // (Klon aller geteilten Akte), nie durch einen einzelnen Akt.
-  const threadId = plotDb._validThreadId(bookId, userEmail, toIntId(req.body?.thread_id));
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
+  const { userEmail, bookId } = ctx;
+  const name = _requiredText(res, req.body?.name, MAX_ACT_NAME, 'NAME_REQ', 'NAME_TOO_LONG');
+  if (name == null) return;
+  const farbe = typeof req.body?.farbe === 'undefined' ? null : _parseFarbe(req.body.farbe);
+  if (farbe === undefined) return res.status(400).json({ error_code: 'INVALID_FIELD' });
+  // thread_id optional: gesetzt → strang-eigener Akt (Hybrid); fehlt/null/'' →
+  // geteilter Akt; unbekannt/fremd → THREAD_NOT_FOUND. Nur für Stränge, die schon
+  // eigene Akte haben — die eigene Struktur entsteht per Fork (Klon aller
+  // geteilten Akte), nie durch einen einzelnen Akt.
+  const threadId = typeof req.body?.thread_id === 'undefined' ? null : _resolveThreadId(bookId, userEmail, req.body.thread_id);
+  if (threadId === undefined) return res.status(400).json({ error_code: 'THREAD_NOT_FOUND' });
   if (threadId != null && !plotDb.threadHasOwnActs(bookId, userEmail, threadId)) {
     return res.status(400).json({ error_code: 'THREAD_NOT_FORKED' });
   }
@@ -234,11 +216,11 @@ router.patch('/acts/:id', jsonBody, (req, res) => {
   const act = _loadOwned(req, res, plotDb.getAct, 'ACT_NOT_FOUND');
   if (!act) return;
   const id = act.id;
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : act.name;
-  if (!name) return res.status(400).json({ error_code: 'NAME_REQ' });
-  if (name.length > MAX_ACT_NAME) return res.status(400).json({ error_code: 'NAME_TOO_LONG' });
-  const farbe = typeof req.body?.farbe === 'string' ? req.body.farbe.slice(0, 32)
-    : (req.body?.farbe === null ? null : act.farbe);
+  const name = typeof req.body?.name === 'undefined' ? act.name
+    : _requiredText(res, req.body.name, MAX_ACT_NAME, 'NAME_REQ', 'NAME_TOO_LONG');
+  if (name == null) return;
+  const farbe = typeof req.body?.farbe === 'undefined' ? act.farbe : _parseFarbe(req.body.farbe);
+  if (farbe === undefined) return res.status(400).json({ error_code: 'INVALID_FIELD' });
   // archiviert (0/1): Akt abgeschlossen (Beats eingearbeitet) → raus aus dem
   // Board-Alltag. Eigene Achse, kein Status: die Beats bleiben unangetastet und
   // zaehlen weiter in allen Kennzahlen (siehe db/plot.js).
@@ -261,14 +243,12 @@ router.delete('/acts/:id', (req, res) => {
 });
 
 router.put('/acts/order', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
   const order = Array.isArray(req.body?.order) ? req.body.order : null;
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!order)  return res.status(400).json({ error_code: 'ORDER_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  if (!order) return res.status(400).json({ error_code: 'ORDER_REQ' });
   try {
-    plotDb.reorderActs(bookId, userEmail, order);
+    plotDb.reorderActs(ctx.bookId, ctx.userEmail, order);
   } catch (e) {
     if (_ORDER_ERR.has(e.code)) return res.status(400).json({ error_code: e.code });
     throw e;
@@ -278,19 +258,21 @@ router.put('/acts/order', jsonBody, (req, res) => {
 
 // ── Handlungsstränge (Swimlanes) ───────────────────────────────────────────
 router.post('/threads', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
-  const name = (req.body?.name || '').toString().trim();
-  const farbe = req.body?.farbe ? String(req.body.farbe).slice(0, 32) : null;
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!name)   return res.status(400).json({ error_code: 'NAME_REQ' });
-  if (name.length > MAX_THREAD_NAME) return res.status(400).json({ error_code: 'NAME_TOO_LONG' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
-  // Figurenbindung exklusiv: Katalog ODER Werkstatt, nie beides.
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
+  const { userEmail, bookId } = ctx;
+  const name = _requiredText(res, req.body?.name, MAX_THREAD_NAME, 'NAME_REQ', 'NAME_TOO_LONG');
+  if (name == null) return;
+  const farbe = typeof req.body?.farbe === 'undefined' ? null : _parseFarbe(req.body.farbe);
+  if (farbe === undefined) return res.status(400).json({ error_code: 'INVALID_FIELD' });
+  // Figurenbindung exklusiv: Katalog ODER Werkstatt, nie beides. Angegeben,
+  // aber unbekannt/fremd → FIGURE_NOT_FOUND bzw. CHAPTER_NOT_FOUND (kein stilles Leeren).
   if (req.body?.figure_id && req.body?.draft_figure_id) return res.status(400).json({ error_code: 'THREAD_FIGURE_CONFLICT' });
   const figureId = _resolveThreadFigure(bookId, userEmail, req.body?.figure_id);
   const draftFigureId = _resolveThreadDraftFigure(bookId, userEmail, req.body?.draft_figure_id);
-  const chapterId = _validChapterId(bookId, toIntId(req.body?.chapter_id));
+  if (figureId === undefined || draftFigureId === undefined) return res.status(400).json({ error_code: 'FIGURE_NOT_FOUND' });
+  const chapterId = typeof req.body?.chapter_id === 'undefined' ? null : _resolveChapterId(bookId, req.body.chapter_id);
+  if (chapterId === undefined) return res.status(400).json({ error_code: 'CHAPTER_NOT_FOUND' });
   const thread = plotDb.createThread(bookId, userEmail, { name, farbe, figureId, draftFigureId, chapterId });
   logger.info(`[plot] thread create id=${thread.id} book=${bookId}`);
   res.json(thread);
@@ -301,29 +283,33 @@ router.patch('/threads/:id', jsonBody, (req, res) => {
   if (!thread) return;
   const id = thread.id;
   const userEmail = thread.user_email;
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : thread.name;
-  if (!name) return res.status(400).json({ error_code: 'NAME_REQ' });
-  if (name.length > MAX_THREAD_NAME) return res.status(400).json({ error_code: 'NAME_TOO_LONG' });
-  const farbe = typeof req.body?.farbe === 'string' ? req.body.farbe.slice(0, 32)
-    : (req.body?.farbe === null ? null : thread.farbe);
+  const name = typeof req.body?.name === 'undefined' ? thread.name
+    : _requiredText(res, req.body.name, MAX_THREAD_NAME, 'NAME_REQ', 'NAME_TOO_LONG');
+  if (name == null) return;
+  const farbe = typeof req.body?.farbe === 'undefined' ? thread.farbe : _parseFarbe(req.body.farbe);
+  if (farbe === undefined) return res.status(400).json({ error_code: 'INVALID_FIELD' });
   // Bindung nur ändern, wenn der Key explizit mitkommt — sonst Bestand behalten.
   // Exklusiv: eine gesetzte Katalog-Bindung leert die Werkstatt-Bindung und
-  // umgekehrt; beide zugleich zu setzen ist ein Client-Fehler.
+  // umgekehrt; beide zugleich zu setzen ist ein Client-Fehler. null/'' löst die
+  // Bindung, eine unbekannte/fremde ID ist 400 (FIGURE_NOT_FOUND/CHAPTER_NOT_FOUND).
   if (req.body?.figure_id && req.body?.draft_figure_id) return res.status(400).json({ error_code: 'THREAD_FIGURE_CONFLICT' });
   let figureId = thread.figure_id;
   let draftFigureId = thread.draft_figure_id;
   if (typeof req.body?.figure_id !== 'undefined') {
     figureId = _resolveThreadFigure(thread.book_id, userEmail, req.body.figure_id);
+    if (figureId === undefined) return res.status(400).json({ error_code: 'FIGURE_NOT_FOUND' });
     if (figureId != null) draftFigureId = null;
   }
   if (typeof req.body?.draft_figure_id !== 'undefined') {
     draftFigureId = _resolveThreadDraftFigure(thread.book_id, userEmail, req.body.draft_figure_id);
+    if (draftFigureId === undefined) return res.status(400).json({ error_code: 'FIGURE_NOT_FOUND' });
     if (draftFigureId != null) figureId = null;
   }
   // Kapitel-Bindung nur ändern, wenn der Key explizit mitkommt — sonst Bestand.
   let chapterId = thread.chapter_id;
   if (typeof req.body?.chapter_id !== 'undefined') {
-    chapterId = _validChapterId(thread.book_id, toIntId(req.body.chapter_id));
+    chapterId = _resolveChapterId(thread.book_id, req.body.chapter_id);
+    if (chapterId === undefined) return res.status(400).json({ error_code: 'CHAPTER_NOT_FOUND' });
   }
   res.json(plotDb.updateThread(id, { name, farbe, figureId, draftFigureId, chapterId }));
 });
@@ -337,13 +323,16 @@ router.delete('/threads/:id', (req, res) => {
 });
 
 router.put('/threads/order', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
   const order = Array.isArray(req.body?.order) ? req.body.order : null;
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!order)  return res.status(400).json({ error_code: 'ORDER_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
-  plotDb.reorderThreads(bookId, userEmail, order);
+  if (!order) return res.status(400).json({ error_code: 'ORDER_REQ' });
+  try {
+    plotDb.reorderThreads(ctx.bookId, ctx.userEmail, order);
+  } catch (e) {
+    if (_ORDER_ERR.has(e.code)) return res.status(400).json({ error_code: e.code });
+    throw e;
+  }
   res.json({ ok: true });
 });
 
@@ -375,21 +364,21 @@ router.delete('/threads/:id/fork-acts', (req, res) => {
 
 // ── Beats ──────────────────────────────────────────────────────────────────
 router.post('/beats', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
+  const { userEmail, bookId } = ctx;
   const actId = toIntId(req.body?.act_id);
-  const titel = (req.body?.titel || '').toString().trim();
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!actId)  return res.status(400).json({ error_code: 'ACTID_REQ' });
-  if (!titel)  return res.status(400).json({ error_code: 'TITEL_REQ' });
-  if (titel.length > MAX_TITEL) return res.status(400).json({ error_code: 'TITEL_TOO_LONG' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  if (!actId) return res.status(400).json({ error_code: 'ACTID_REQ' });
+  const titel = _requiredText(res, req.body?.titel, MAX_TITEL, 'TITEL_REQ', 'TITEL_TOO_LONG');
+  if (titel == null) return;
 
   const act = plotDb.getAct(actId);
   if (!act || act.book_id !== bookId || act.user_email !== userEmail) {
     return res.status(400).json({ error_code: 'ACT_MISMATCH' });
   }
-  const beschreibung = req.body?.beschreibung ? String(req.body.beschreibung).slice(0, MAX_BESCHREIBUNG) : null;
+  const rawBeschreibung = _parseText(req.body?.beschreibung);
+  if (rawBeschreibung === undefined) return res.status(400).json({ error_code: 'INVALID_FIELD' });
+  const beschreibung = rawBeschreibung.slice(0, MAX_BESCHREIBUNG) || null;
   const status = typeof req.body?.status === 'undefined' ? 'geplant' : req.body.status;
   if (!STATUSES.includes(status)) return res.status(400).json({ error_code: 'INVALID_STATUS' });
   const verworfen = typeof req.body?.verworfen === 'undefined' ? 0 : _parseFlag(req.body.verworfen);
@@ -398,7 +387,9 @@ router.post('/beats', jsonBody, (req, res) => {
   const intensitaet = typeof req.body?.intensitaet === 'undefined' ? null : _parseIntensitaet(req.body.intensitaet);
   if (intensitaet === undefined) return res.status(400).json({ error_code: 'INVALID_INTENSITAET' });
   const zeit = req.body?.zeit ? String(req.body.zeit).trim().slice(0, MAX_ZEIT) || null : null;
-  const threadId = plotDb._validThreadId(bookId, userEmail, toIntId(req.body?.thread_id));
+  // thread_id: fehlt/null/'' → „ohne Strang"; unbekannt/fremd → THREAD_NOT_FOUND.
+  const threadId = typeof req.body?.thread_id === 'undefined' ? null : _resolveThreadId(bookId, userEmail, req.body.thread_id);
+  if (threadId === undefined) return res.status(400).json({ error_code: 'THREAD_NOT_FOUND' });
   if (!plotDb.actFitsThread(act, threadId)) return res.status(400).json({ error_code: 'ACT_THREAD_MISMATCH' });
   const figureIds = plotDb.resolveFigureIds(bookId, userEmail, req.body?.figure_ids);
   const draftFigureIds = plotDb.resolveDraftFigureIds(bookId, userEmail, req.body?.draft_figure_ids);
@@ -418,14 +409,15 @@ router.patch('/beats/:id', jsonBody, (req, res) => {
   const userEmail = beat.user_email;
 
   const fields = {};
-  if (typeof req.body?.titel === 'string') {
-    const t = req.body.titel.trim();
-    if (!t) return res.status(400).json({ error_code: 'TITEL_REQ' });
-    if (t.length > MAX_TITEL) return res.status(400).json({ error_code: 'TITEL_TOO_LONG' });
+  if (typeof req.body?.titel !== 'undefined') {
+    const t = _requiredText(res, req.body.titel, MAX_TITEL, 'TITEL_REQ', 'TITEL_TOO_LONG');
+    if (t == null) return;
     fields.titel = t;
   }
-  if (typeof req.body?.beschreibung === 'string') {
-    fields.beschreibung = req.body.beschreibung.slice(0, MAX_BESCHREIBUNG) || null;
+  if (typeof req.body?.beschreibung !== 'undefined') {
+    const d = _parseText(req.body.beschreibung);
+    if (d === undefined) return res.status(400).json({ error_code: 'INVALID_FIELD' });
+    fields.beschreibung = d.slice(0, MAX_BESCHREIBUNG) || null;
   }
   if (typeof req.body?.status !== 'undefined') {
     if (!STATUSES.includes(req.body.status)) return res.status(400).json({ error_code: 'INVALID_STATUS' });
@@ -454,9 +446,10 @@ router.patch('/beats/:id', jsonBody, (req, res) => {
     }
     fields.act_id = act.id;
   }
-  // thread_id-Zuordnung (Strang) — Fremd/leer → NULL („ohne Strang"-Lane).
+  // thread_id-Zuordnung (Strang) — null/'' → „ohne Strang"-Lane, unbekannt/fremd → 400.
   if (typeof req.body?.thread_id !== 'undefined') {
-    fields.thread_id = plotDb._validThreadId(beat.book_id, userEmail, toIntId(req.body.thread_id));
+    fields.thread_id = _resolveThreadId(beat.book_id, userEmail, req.body.thread_id);
+    if (fields.thread_id === undefined) return res.status(400).json({ error_code: 'THREAD_NOT_FOUND' });
   }
   // Akt-Strang-Kompatibilität des RESULTIERENDEN Paars prüfen (Hybrid-Akte).
   if (typeof fields.act_id !== 'undefined' || typeof fields.thread_id !== 'undefined') {
@@ -503,14 +496,12 @@ router.delete('/beats/:id', (req, res) => {
 });
 
 router.put('/beats/order', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
   const order = Array.isArray(req.body?.order) ? req.body.order : null;
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!order)  return res.status(400).json({ error_code: 'ORDER_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  if (!order) return res.status(400).json({ error_code: 'ORDER_REQ' });
   try {
-    plotDb.reorderBeats(bookId, userEmail, order);
+    plotDb.reorderBeats(ctx.bookId, ctx.userEmail, order);
   } catch (e) {
     if (_ORDER_ERR.has(e.code)) return res.status(400).json({ error_code: e.code });
     throw e;
@@ -521,24 +512,26 @@ router.put('/beats/order', jsonBody, (req, res) => {
 // ── Beat-Beziehungen (Kausalität + Setup/Payoff) ────────────────────────────
 // Gerichtete Kante from_beat --typ--> to_beat. Beide Beats werden serverseitig aufs
 // (Buch, User)-Subset validiert; Selbst-Kanten + Fremd-Verweise sind unmöglich.
-const _REL_ERR = { SELF_RELATION: 'SELF_RELATION', BEAT_MISMATCH: 'BEAT_MISMATCH', BEAT_REQUIRED: 'BEAT_REQUIRED', TYP_REQUIRED: 'TYP_REQUIRED' };
+// Nur die Validierungs-Codes aus db/plot/relations.js werden 400; jeder andere
+// Fehler (DB, Programmierfehler) läuft als 500 an den finalen Fehler-Handler.
 router.post('/beat-relations', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const ctx = _requireBodyBook(req, res);
+  if (!ctx) return;
+  const { userEmail, bookId } = ctx;
+  let rel;
   try {
-    const rel = plotDb.createBeatRelation(bookId, userEmail, {
+    rel = plotDb.createBeatRelation(bookId, userEmail, {
       fromBeatId: toIntId(req.body?.from_beat_id),
       toBeatId: toIntId(req.body?.to_beat_id),
       typ: req.body?.typ,
     });
-    if (!rel) return res.status(400).json({ error_code: 'REL_FAILED' });
-    logger.info(`[plot] beat-relation create id=${rel.id} from=${rel.from_beat_id} to=${rel.to_beat_id} book=${bookId}`);
-    res.json(rel);
   } catch (e) {
-    return res.status(400).json({ error_code: _REL_ERR[e.code] || 'REL_FAILED' });
+    if (plotDb.REL_ERROR_CODES.has(e.code)) return res.status(400).json({ error_code: e.code });
+    throw e;
   }
+  if (!rel) return res.status(400).json({ error_code: 'REL_FAILED' });
+  logger.info(`[plot] beat-relation create id=${rel.id} from=${rel.from_beat_id} to=${rel.to_beat_id} book=${bookId}`);
+  res.json(rel);
 });
 
 router.delete('/beat-relations/:id', (req, res) => {
@@ -546,52 +539,6 @@ router.delete('/beat-relations/:id', (req, res) => {
   if (!rel) return;
   plotDb.deleteBeatRelation(rel.id, rel.user_email);
   logger.info(`[plot] beat-relation delete id=${rel.id} book=${rel.book_id}`);
-  res.json({ ok: true });
-});
-
-// ── Konsistenz-Prüfungs-Historie ────────────────────────────────────────────
-// Persistierte Plot-Consistency-Läufe pro (Buch, User), damit der User frühere
-// Prüfungen später nochmal ansehen kann. Insert geschieht beim Job-Complete in
-// routes/jobs/plot.js. Hier nur Lesen + Löschen.
-router.get('/consistency-runs', (req, res) => {
-  const ctx = _requireBook(req, res);
-  if (!ctx) return;
-  res.json(plotDb.listPlotConsistencyRuns(ctx.bookId, ctx.userEmail));
-});
-
-router.get('/consistency-runs/:id', (req, res) => {
-  const run = _loadOwned(req, res, plotDb.getPlotConsistencyRun, 'RUN_NOT_FOUND');
-  if (!run) return;
-  res.json(run);
-});
-
-router.delete('/consistency-runs/:id', (req, res) => {
-  const run = _loadOwned(req, res, plotDb.getPlotConsistencyRun, 'RUN_NOT_FOUND');
-  if (!run) return;
-  plotDb.deletePlotConsistencyRun(run.id, run.user_email);
-  res.json({ ok: true });
-});
-
-// ── Brainstorm-Lauf-Historie ─────────────────────────────────────────────────
-// Persistierte Plot-Brainstorm-Läufe pro (Buch, User), zusätzlich pro Akt/Strang.
-// Insert geschieht beim Job-Complete in routes/jobs/plot.js. Hier nur Lesen +
-// Löschen. Liste mit act_name/thread_name (JOIN, nullbar bei gelöschtem Akt/Strang).
-router.get('/brainstorm-runs', (req, res) => {
-  const ctx = _requireBook(req, res);
-  if (!ctx) return;
-  res.json(plotDb.listPlotBrainstormRuns(ctx.bookId, ctx.userEmail));
-});
-
-router.get('/brainstorm-runs/:id', (req, res) => {
-  const run = _loadOwned(req, res, plotDb.getPlotBrainstormRun, 'RUN_NOT_FOUND');
-  if (!run) return;
-  res.json(run);
-});
-
-router.delete('/brainstorm-runs/:id', (req, res) => {
-  const run = _loadOwned(req, res, plotDb.getPlotBrainstormRun, 'RUN_NOT_FOUND');
-  if (!run) return;
-  plotDb.deletePlotBrainstormRun(run.id, run.user_email);
   res.json({ ok: true });
 });
 

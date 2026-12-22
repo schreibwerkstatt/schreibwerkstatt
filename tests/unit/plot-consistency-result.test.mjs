@@ -13,7 +13,6 @@ useTmpDb('plot-consistency-result');
 
 const { normalizeAktion, normalizeKonflikte, normalizeErledigt, buildDeltaContext, buildTitleIndex } = require('../../routes/jobs/plot/result');
 const { prioritize, linkedChapterIds, capBeats, enrichBeats } = require('../../routes/jobs/plot/context');
-const { brainstormActFitsThread } = require('../../routes/jobs/plot');
 const { PLOT_KONFLIKT_TYP_ENUM, PLOT_AKTION_REL_TYPES } = await import('../../public/js/prompts/plot.js');
 
 const BEATS = [
@@ -65,7 +64,7 @@ test('normalizeKonflikte: beat_id-Validierung, Titel-Fallback, Enums, Aktion, Fu
   ];
   const out = normalizeKonflikte(raw, { beats: BEATS, belegById: { 2: { page_id: 7, page_name: 'S7' } }, typEnum: PLOT_KONFLIKT_TYP_ENUM, relTypes });
   assert.equal(out.length, 4);
-  assert.deepEqual(out[0], { beat: 'Showdown', beat_id: 2, schwere: 'stark', typ: 'kausalitaet', problem: 'P', vorschlag: 'V', aktion: { art: 'status', wert: 'geplant' }, fundstelle: { page_id: 7, page_name: 'S7' } });
+  assert.deepEqual(out[0], { beat: 'Showdown', beat_id: 2, schwere: 'stark', typ: 'kausalitaet', problem: 'P', vorschlag: 'V', aktion: { art: 'status', wert: 'geplant' }, fundstelle: { page_id: 7, page_name: 'S7' }, beat_updated_at: '2026-10-02T12:00:00.000Z' });
   assert.equal(out[1].beat_id, 1, 'Fremd-ID verworfen, Titel (ohne «») matcht');
   assert.equal(out[1].schwere, 'mittel');
   assert.equal(out[1].typ, 'logik', 'ungültiger Typ → Fallback');
@@ -73,6 +72,47 @@ test('normalizeKonflikte: beat_id-Validierung, Titel-Fallback, Enums, Aktion, Fu
   assert.equal(out[2].beat_id, null, 'mehrdeutiger Titel bleibt ohne ID');
   assert.equal(out[3].aktion, null, 'übergreifend → keine Aktion');
   assert.ok(!('seit_letztem_lauf' in out[0]), 'ohne Vorlauf kein seit_letztem_lauf');
+});
+
+test('normalizeKonflikte: Titel widerspricht der ID → Titel gewinnt, Aktion fällt weg', () => {
+  const raw = [
+    // ID 1 gültig, Titel trifft eindeutig Beat 2 → Befund an Beat 2, ohne Aktion.
+    { beat: 'Showdown', beat_id: 1, schwere: 'stark', typ: 'status', problem: 'P', aktion: { art: 'status', wert: 'geplant' } },
+    // Mehrdeutiger Titel widerspricht nicht → gültige ID bleibt samt Aktion.
+    { beat: 'Doppelt', beat_id: 1, schwere: 'mittel', typ: 'status', problem: 'P', aktion: { art: 'status', wert: 'im_buch' } },
+  ];
+  const out = normalizeKonflikte(raw, { beats: BEATS, typEnum: PLOT_KONFLIKT_TYP_ENUM, relTypes });
+  assert.equal(out[0].beat_id, 2);
+  assert.equal(out[0].aktion, null, 'unsichere Zuordnung → kein Ein-Klick-Knopf');
+  assert.equal(out[0].beat, 'Showdown');
+  assert.equal(out[1].beat_id, 1);
+  assert.deepEqual(out[1].aktion, { art: 'status', wert: 'im_buch' });
+  assert.equal(out[1].beat, 'Auftakt', 'beat = aktueller Titel des zugeordneten Beats');
+});
+
+test('normalizeKonflikte: zugeordneter Beat ersetzt „—" durch seinen Titel; beat_updated_at = Inhaltszeit', () => {
+  const beats = [{ id: 9, titel: 'Brücke', status: 'geplant', verworfen: 0, updated_at: '2026-10-05T00:00:00.000Z', content_updated_at: '2026-10-03T00:00:00.000Z' }];
+  const [k] = normalizeKonflikte([{ beat: '—', beat_id: 9, problem: 'P', typ: 'status', aktion: { art: 'status', wert: 'im_buch' } }],
+    { beats, typEnum: PLOT_KONFLIKT_TYP_ENUM, relTypes });
+  assert.equal(k.beat, 'Brücke', 'kein „—" neben einem Aktions-Knopf');
+  assert.equal(k.beat_updated_at, '2026-10-03T00:00:00.000Z');
+  assert.deepEqual(k.aktion, { art: 'status', wert: 'im_buch' });
+  const [g] = normalizeKonflikte([{ beat: '—', beat_id: null, problem: 'P', typ: 'struktur' }], { beats, typEnum: PLOT_KONFLIKT_TYP_ENUM, relTypes });
+  assert.ok(!('beat_updated_at' in g), 'übergreifend ohne Zeitstempel');
+});
+
+test('Delta: Stichtag = context_at des Vorlaufs, gemessen an der Inhaltszeit', () => {
+  const beats = [
+    // Während des Vorlauf-Calls geändert: nach context_at, vor created_at.
+    { id: 1, titel: 'Mittendrin', content_updated_at: '2026-10-02T00:05:00.000Z', updated_at: '2026-10-02T00:05:00.000Z' },
+    // Nur verschoben: updated_at neu, Inhaltszeit alt → nicht „inhaltlich geändert".
+    { id: 2, titel: 'Verschoben', content_updated_at: '2026-09-01T00:00:00.000Z', updated_at: '2026-10-03T00:00:00.000Z' },
+  ];
+  const prev = { id: 5, created_at: '2026-10-02T00:10:00.000Z', result: { konflikte: [], context_at: '2026-10-02T00:00:00.000Z' } };
+  assert.deepEqual(buildDeltaContext(prev, beats).geaendert.map(b => b.id), [1]);
+  // Alt-Lauf ohne context_at: Fallback created_at.
+  const alt = { ...prev, result: { konflikte: [] } };
+  assert.deepEqual(buildDeltaContext(alt, beats).geaendert.map(b => b.id), []);
 });
 
 test('normalizeKonflikte: mit Vorlauf seit_letztem_lauf neu|bestehend, sonst null', () => {
@@ -154,15 +194,38 @@ test('enrichBeats: Figuren-Namen aus Katalog (TEXT-fig_id) und Werkstatt (draft 
   assert.deepEqual(b.werkstatt_namen, ['Mara']);
 });
 
-test('Brainstorm-Route: Strang mit eigenen Akten nur in eigene Akte, sonst nur geteilte', () => {
-  const shared = { thread_id: null };
-  const ownOf7 = { thread_id: 7 };
-  const ownOf8 = { thread_id: 8 };
-  assert.equal(brainstormActFitsThread(shared, null, false), true);
-  assert.equal(brainstormActFitsThread(ownOf7, null, false), false);
-  assert.equal(brainstormActFitsThread(shared, 9, false), true, 'Strang ohne eigene Akte → geteilt');
-  assert.equal(brainstormActFitsThread(ownOf7, 9, false), false);
-  assert.equal(brainstormActFitsThread(ownOf7, 7, true), true);
-  assert.equal(brainstormActFitsThread(shared, 7, true), false, 'Strang mit eigenen Akten → nicht in geteilte');
-  assert.equal(brainstormActFitsThread(ownOf8, 7, true), false);
+
+test('buildWithinBudget: steigt eine Stufe ab, bis der Prompt passt; unterste Stufe kommt auch ohne Passung zurück', async () => {
+  const { buildWithinBudget, ctxLimits, LIMIT_TIERS } = require('../../routes/jobs/plot/context');
+  const built = [];
+  const downs = [];
+  const r = await buildWithinBudget({
+    startTier: 2,
+    build: async (t) => { built.push(t); return { tier: t, size: [100, 200, 300][t] }; },
+    fits: (b) => b.size <= 150,
+    onDowngrade: (from, to) => downs.push([from, to]),
+  });
+  assert.equal(r.tier, 0);
+  assert.deepEqual(built, [2, 1, 0]);
+  assert.deepEqual(downs, [[2, 1], [1, 0]]);
+  const none = await buildWithinBudget({ startTier: 1, build: async (t) => ({ tier: t }), fits: () => false });
+  assert.equal(none.tier, 0, 'unterste Stufe → Preflight im Call wirft mit echten Zahlen');
+  const first = await buildWithinBudget({ startTier: 2, build: async (t) => ({ tier: t }), fits: () => true });
+  assert.equal(first.tier, 2, 'passt sofort → kein Neubau');
+  // Stufen werden enger, Tier-Wahl ist überschreibbar.
+  assert.ok(LIMIT_TIERS[0].beats < LIMIT_TIERS[1].beats && LIMIT_TIERS[1].beats < LIMIT_TIERS[2].beats);
+  assert.equal(ctxLimits('x', 0).tier, 0);
+  assert.equal(ctxLimits('x', 9).tier, 2, 'geklemmt');
+});
+
+test('_belegById: Fundstelle mit page_id, schwacher Beleg trägt weak', () => {
+  const { _belegById } = require('../../routes/jobs/plot');
+  const beats = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const map = {
+    1: { top: [{ page_id: null }, { page_id: 5, page_name: 'S5' }] },
+    2: { top: [{ page_id: 6, page_name: 'S6' }], weak: true },
+    3: { top: [{ page_id: null }] },
+  };
+  assert.deepEqual(_belegById(beats, map), { 1: { page_id: 5, page_name: 'S5' }, 2: { page_id: 6, page_name: 'S6', weak: true } });
+  assert.deepEqual(_belegById(beats, null), {});
 });

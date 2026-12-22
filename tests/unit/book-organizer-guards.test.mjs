@@ -336,3 +336,141 @@ test('Order-PUT wartet laufende Umbenennungen ab (Rename ist Struktur-Write)', a
     contentRepo.saveOrder = origSave;
   }
 });
+
+// Buchwechsel waehrend des Order-PUT: `book:changed` hat den Workstate schon
+// geleert. Der Mirror liefe sonst damit gegen den Store des neuen Buchs.
+test('Buchwechsel waehrend einer Speicherung: kein Mirror, keine Meldung, kein Reload', async () => {
+  const { contentRepo } = await import('../../public/js/repo/content.js');
+  const card = makeCard();
+  seedWork(card);
+  const mirrors = [];
+  card._applyMirror = async (m) => { mirrors.push(m); };
+  const loads = [];
+  rootStub.loadPages = async () => { loads.push(1); };
+  const origSave = contentRepo.saveOrder;
+  contentRepo.saveOrder = async () => { navStore.selectedBookId = 8; return { updated_at: 'x' }; };
+  statusCalls.length = 0;
+  try {
+    const ok = await card._persistOrder({ mirror: 'pages', affectedChapters: [1] });
+    assert.equal(ok, false);
+    assert.deepEqual(mirrors, []);
+    assert.deepEqual(loads, []);
+    assert.deepEqual(statusCalls, []);
+  } finally {
+    contentRepo.saveOrder = origSave;
+    navStore.selectedBookId = 7;
+    delete rootStub.loadPages;
+  }
+});
+
+test('Umbenennung ueber einen Buchwechsel hinweg spiegelt nichts und zeichnet nichts auf', async () => {
+  const { contentRepo } = await import('../../public/js/repo/content.js');
+  const card = makeCard();
+  seedWork(card);
+  const mirrored = [];
+  rootStub._mirrorChapterRename = (id) => mirrored.push(id);
+  const orig = contentRepo.updateChapter;
+  contentRepo.updateChapter = async () => { navStore.selectedBookId = 8; };
+  try {
+    card.onRenameChapter(3, { target: { value: 'Neu' } });
+    await card._renamesInFlight;
+    assert.deepEqual(mirrored, []);
+    assert.equal(card._undoStack.length, 0);
+    assert.equal(card._findChapter(3).node.name, 'Drei');
+  } finally {
+    contentRepo.updateChapter = orig;
+    navStore.selectedBookId = 7;
+    delete rootStub._mirrorChapterRename;
+  }
+});
+
+// Ein Loeschweg fuer Kapitel (Root `deleteChapterById`): dort liegen Server-
+// Call, Store-Pflege, Kapitel-Review-Auswahl und `chapter:removed`.
+test('Leeres Kapitel loeschen laeuft ueber den Root-Helper und holt den Neuaufbau nach', async () => {
+  const card = makeCard();
+  seedWork(card);
+  const seen = [];
+  let rerenders = 0;
+  card._rerender = async () => { rerenders++; };
+  card._signalXrefsChanged = () => {};
+  rootStub.deleteChapterById = async (id) => {
+    seen.push({ id, saving: card.organizerSaving });
+    await card._requestRerender(); // `chapter:removed`-Listener
+    return true;
+  };
+  try {
+    assert.equal(await card._deleteChapterRaw(3), true);
+    assert.deepEqual(seen, [{ id: 3, saving: true }]);
+    assert.equal(rerenders, 1, 'vorgemerkter Neuaufbau nach dem Loeschen');
+    assert.equal(card.organizerSaving, false);
+  } finally {
+    delete rootStub.deleteChapterById;
+  }
+});
+
+test('Unterkapitel im Ein-Abschnitt-Buch bekommt den gleichnamigen ersten Abschnitt', async () => {
+  const { contentRepo } = await import('../../public/js/repo/content.js');
+  const card = makeCard();
+  seedWork(card);
+  navStore.tree = card.workTree.map(c => ({ type: 'chapter', id: c.id, name: c.name, depth: 1, parent_id: null, solo: false, pages: [] }));
+  navStore.pages = [];
+  card._rerender = async () => {};
+  card._reattachSortables = async () => {};
+  card._signalXrefsChanged = () => {};
+  rootStub.appPrompt = async () => 'Teil A';
+  rootStub._bookUsesSingleSectionChapters = () => true;
+  rootStub._invalidateDiaryCache = () => {};
+  rootStub.insertedPages = [];
+  const orig = { createChapter: contentRepo.createChapter, createPage: contentRepo.createPage };
+  const pageBodies = [];
+  contentRepo.createChapter = async () => ({ id: 50, name: 'Teil A', position: 1 });
+  contentRepo.createPage = async (body) => { pageBodies.push(body); return { id: 500, name: body.name, chapter_id: body.chapter_id }; };
+  try {
+    await card.createSubchapter(1);
+    assert.deepEqual(pageBodies.map(b => [b.name, b.chapter_id]), [['Teil A', 50]]);
+    assert.equal(rootStub.insertedPages.length, 1, 'Spiegelung ueber den Root-Helper');
+    assert.equal(card.chapterOpen[50], false, 'eine Zeile wie jedes Ein-Abschnitt-Kapitel');
+    const rec = card._undoStack.at(-1);
+    assert.deepEqual([rec.kind, rec.id, rec.pageId], ['create-chapter', 50, 500]);
+  } finally {
+    Object.assign(contentRepo, orig);
+    delete rootStub.appPrompt;
+    delete rootStub._bookUsesSingleSectionChapters;
+    navStore.tree = [];
+    navStore.pages = [];
+  }
+});
+
+test('Ein-/Ausruecken ist bei aktiver Suche gesperrt (Knopf und Aufruf)', async () => {
+  const card = makeCard();
+  seedWork(card);
+  card.workTree[0].subchapters = [{ id: 11, name: 'Sub', depth: 2, parent_id: 1, subchapters: [], pages: [] }];
+  let persisted = 0;
+  card._persistOrder = async () => { persisted++; return true; };
+  card._reattachSortables = async () => {};
+  card.organizerSearch = 'zz';
+  assert.equal(card.canPromoteChapter(11), false);
+  assert.equal(card.canDemoteChapter(2), false);
+  await card.promoteChapter(11);
+  await card.demoteChapter(2);
+  assert.equal(persisted, 0);
+  card.organizerSearch = '';
+  assert.equal(card.canPromoteChapter(11), true);
+  assert.equal(card.canDemoteChapter(2), true);
+});
+
+test('Verschieben in ein zugeklapptes Kapitel klappt es samt Vorfahren auf', async () => {
+  const card = makeCard();
+  seedWork(card);
+  card.workTree[0].subchapters = [{ id: 11, name: 'Sub', depth: 2, parent_id: 1, subchapters: [], pages: [] }];
+  card.chapterOpen = { 1: false, 11: false, 2: true, 3: true };
+  card._persistOrder = async () => true;
+  let reattached = 0;
+  card._reattachSortables = async () => { reattached++; };
+  card._cardRoot = () => null;
+  await card.movePageToChapter(201, 11);
+  assert.deepEqual(card._findChapter(11).node.pages.map(p => p.id), [201]);
+  assert.equal(card.chapterOpen[11], true);
+  assert.equal(card.chapterOpen[1], true);
+  assert.equal(reattached, 1);
+});

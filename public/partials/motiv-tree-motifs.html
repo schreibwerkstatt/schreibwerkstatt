@@ -15,8 +15,10 @@
       </span>
       <button type="button" class="motiv-tree-name truncate text-link" :class="{ 'motiv-tree-name--ghost': isGhost(m) }"
               @click="selectMotif(m.id)" @focus="hoverTreeMotif(m.id)" @blur="hoverTreeMotif(null)"
-              :data-tip="isGhost(m) ? $app.t('motiv.tip.ghost') : null">
+              :data-tip="isGhost(m) ? $app.t('motiv.tip.ghost') : null"
+              :aria-label="isGhost(m) ? m.name + ' – ' + $app.t('motiv.tip.ghost') : null">
         <span x-text="m.name"></span>
+        <span class="sr-only" x-show="isGhost(m)" x-text="', ' + $app.t('motiv.tip.ghost')"></span>
       </button>
       <span class="motiv-spark" aria-hidden="true">
         <template x-for="c in motifSpark(m)" :key="c.key">

@@ -228,3 +228,38 @@ test('geistNachbar: Geist am Ausgangsende wird auch gemeldet', () => {
   assert.equal(fs[0].partner_id, 1, 'Partner ist der Geist');
   assert.equal(fs[0].relation_id, 5);
 });
+
+test('geistNachbar: zwei Geister mit Kanten in beide Richtungen melden einmal je Paar', () => {
+  const motifs = [motif(1, 'A', [], { count: 0 }), motif(2, 'B', [], { count: 0 })];
+  const relations = [rel(1, 1, 2, 'verstaerkt'), rel(2, 2, 1, 'spiegelt')];
+  const fs = computeMotifFindings({ motifs, relations, chapterOrder: [1] });
+  assert.deepEqual(codes(fs), ['geistNachbar'], 'ein Befund je Paar');
+});
+
+test('Befund-Texte: jede Zähl-Einheit hat beide Formen, jeder {…Text}-Platzhalter hat eine Einheit', () => {
+  const { PARAM_UNITS } = require('../../lib/motif-consistency.js');
+  assert.ok(Object.keys(PARAM_UNITS).length >= 5);
+  for (const [code, units] of Object.entries(PARAM_UNITS)) {
+    for (const [loc, msgs] of [['de', de], ['en', en]]) {
+      for (const unit of Object.values(units)) {
+        for (const k of [`motiv.check.unit.${unit}`, `motiv.check.unit.${unit}One`]) assert.ok(msgs[k], `${loc} fehlt: ${k}`);
+      }
+      const text = msgs[`motiv.check.${code}`];
+      const textPh = [...text.matchAll(/\{(\w+)Text\}/g)].map(m => m[1]).sort();
+      assert.deepEqual(textPh, Object.keys(units).sort(), `${loc} motiv.check.${code}: Zähl-Platzhalter ≠ PARAM_UNITS`);
+    }
+  }
+  // Der Befund trägt die Zuordnung (Karte und Prompt lesen sie von dort).
+  const found = computeMotifFindings({
+    motifs: [motif(1, 'A', [1], { soll: [3] }), motif(2, 'B', [2])],
+    relations: [rel(1, 1, 2, 'kontrastiert')], chapterOrder: [1, 2, 3],
+  });
+  for (const f of found) assert.deepEqual(f.plural, PARAM_UNITS[f.code]);
+});
+
+test('tnServer: Einzahl/Mehrzahl nach Locale', async () => {
+  const { tnServer } = require('../../lib/i18n-server.js');
+  assert.equal(tnServer('motiv.check.unit.fundstellen', 1, 'de'), '1 Fundstelle');
+  assert.equal(tnServer('motiv.check.unit.fundstellen', 3, 'de'), '3 Fundstellen');
+  assert.equal(tnServer('motiv.check.unit.fundstellen', 1, 'en'), '1 occurrence');
+});

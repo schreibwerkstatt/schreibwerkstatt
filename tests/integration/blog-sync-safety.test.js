@@ -65,8 +65,10 @@ test('Abgleich: 404 ohne rest_post_invalid_id entfernt keinen Link', async () =>
   const restore = installFetch(wp);
   try {
     const job = await runJob('blog-reconcile', bookId, (id) => blogSync.runBlogReconcileJob(id, bookId, null));
-    assert.equal(job.status, 'done', JSON.stringify(job.error));
-    assert.equal(job.result.removed, 0);
+    // Jeder Link scheitert gleich (REST-Route weg): Fehler statt «fertig».
+    assert.equal(job.status, 'error');
+    assert.equal(job.error, 'blog.error.BLOG_HTTP');
+    assert.deepEqual(job.errorParams, { status: '404' });
     assert.ok(blogs.getLinkByPage(a.id), 'Link A muss bleiben');
     assert.ok(blogs.getLinkByPage(b.id), 'Link B muss bleiben');
   } finally {
@@ -281,4 +283,68 @@ test('Pull nach Wiederherstellung: Beitrag knuepft an seinen alten Abschnitt an,
   } finally {
     restore();
   }
+});
+
+test('Push: Create-Antwort geht verloren → zweiter Push legt keinen zweiten Beitrag an', async () => {
+  const bookId = 9281;
+  const connId = seedWpBlog(bookId);
+  blogs.markInitialImportDone(connId);
+  const page = await contentStore.createPage({
+    book_id: bookId, chapter_id: null, name: 'Neuer Beitrag', html: '<p>Text.</p>',
+  }, null);
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    wp.loseNextCreateResponse = true;
+    const first = await runJob('blog-push', bookId, id => blogSync.runBlogPushJob(id, bookId, null, [page.id]));
+    assert.equal(first.status, 'error', 'Antwort verloren: der Push gilt als gescheitert');
+    assert.equal(wp.posts.length, 1, 'drueben liegt der Beitrag trotzdem');
+    assert.equal(blogs.getLinkByPage(page.id), null);
+
+    const second = await runJob('blog-push', bookId, id => blogSync.runBlogPushJob(id, bookId, null, [page.id]));
+    assert.equal(second.status, 'done', JSON.stringify(second.error));
+    assert.equal(wp.posts.length, 1, 'kein zweiter Beitrag');
+    assert.equal(blogs.getLinkByPage(page.id).wp_post_id, wp.posts[0].id);
+    assert.equal(second.result.pushed + second.result.createdRemote, 1);
+  } finally { restore(); }
+});
+
+test('Push: gleichnamiger, fremder Beitrag mit anderem Text wird verknuepft, nicht ueberschrieben', async () => {
+  const bookId = 9282;
+  const connId = seedWpBlog(bookId);
+  blogs.markInitialImportDone(connId);
+  const page = await contentStore.createPage({
+    book_id: bookId, chapter_id: null, name: 'Gleicher Titel', html: '<p>App-Text.</p>',
+  }, null);
+  const wp = makeWpStub({ posts: [post(71, { title: 'Gleicher Titel', content: '<p>Von Hand geschrieben.</p>', slug: 'gleicher-titel', status: 'draft' })] });
+  const restore = installFetch(wp);
+  try {
+    const job = await runJob('blog-push', bookId, id => blogSync.runBlogPushJob(id, bookId, null, [page.id]));
+    assert.equal(wp.posts.length, 1);
+    assert.match(wp.posts[0].content.raw, /Von Hand geschrieben/);
+    const link = blogs.getLinkByPage(page.id);
+    assert.equal(link.wp_post_id, 71);
+    assert.equal(link.conflict_state, 'detected');
+    assert.equal(job.status, 'error');
+  } finally { restore(); }
+});
+
+test('Import: Post zwischen Seite 1 und 2 in den Papierkorb → Nachlese, kein Post fehlt', async () => {
+  const bookId = 9283;
+  seedWpBlog(bookId);
+  const posts = Array.from({ length: 150 }, (_, i) => post(i + 1, { title: `Beitrag ${i + 1}`, content: `<p>Text ${i + 1}.</p>` }));
+  const wp = makeWpStub({ posts });
+  // Nach der ersten Listen-Seite landet Post 1 im Papierkorb: Seite 2 beginnt
+  // dann einen Post spaeter, Post 101 faellt durchs Raster.
+  wp.afterListPage = async ({ page, fields }) => {
+    if (page === 1 && fields !== 'id') wp.posts.find(p => p.id === 1).status = 'trash';
+  };
+  const restore = installFetch(wp);
+  try {
+    const job = await runJob('blog-import', bookId, id => blogSync.runBlogImportJob(id, bookId, null));
+    assert.equal(job.status, 'done', JSON.stringify(job.error));
+    const linked = new Set(blogs.listLinksForBlog(blogs.getConnection(bookId).id).map(l => l.wp_post_id));
+    assert.ok(linked.has(101), 'Post 101 (beim Blaettern uebersprungen) ist importiert');
+    assert.equal(linked.size, 150, 'jeder gelesene Post genau einmal (Post 1 kam vor dem Papierkorb)');
+  } finally { restore(); }
 });

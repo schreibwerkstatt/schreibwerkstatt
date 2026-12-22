@@ -89,8 +89,8 @@ const sessionState = () => ({
   commentGeneralThreads: [],
   commentSelectedRootId: null,
   commentReplyDrafts: {},
-  commentSavingReply: null,
-  commentSavingResolve: null,
+  commentSavingReply: {},
+  commentSavingResolve: {},
   commentRailVisible: false,
   // Triage-Filter: 'all' | 'open' | 'resolved' + Reviewer-Name ('' = alle).
   commentFilterStatus: 'all',
@@ -233,6 +233,14 @@ export function registerBookEditorCard() {
           && (b.dirty || b.saving || b.conflict || b.offline))) e.detail.held = true;
       }, { signal: this._lifecycle.signal });
 
+      // Schreibsprint endet: ungespeicherte Blöcke jetzt speichern statt im
+      // Autosave-Fenster — der Server zählt die Sprint-Bilanz aus Revisionen.
+      // Auch bei ausgeblendeter Karte.
+      window.addEventListener(EVT.SPRINT_FLUSH, (e) => {
+        this._saveDirtyNow();
+        if (this._queueRun) e.detail?.waits?.push(this._queueRun);
+      }, { signal: this._lifecycle.signal });
+
       // Sprung aus der „Geteilte Links"-Karte (Buch-/Kapitel-Share): zur
       // kommentierten Stelle im Stream + Thread in der Leiste öffnen.
       window.addEventListener(EVT.BOOK_EDITOR_GOTO_COMMENT, (e) => {
@@ -259,7 +267,8 @@ export function registerBookEditorCard() {
         if (e.detail?.pageId != null) this._onPageGone(e.detail.pageId);
       }, { signal: this._lifecycle.signal });
       this._initStructureWatch();
-      window.addEventListener(EVT.SHARE_COMMENTS_CHANGED, () => {
+      window.addEventListener(EVT.SHARE_COMMENTS_CHANGED, (e) => {
+        if (e.detail?.from === 'bookeditor') return; // eigenes Echo
         if (this.loading || !this.blocks.length) return;
         this._loadBookComments();
       }, { signal: this._lifecycle.signal });

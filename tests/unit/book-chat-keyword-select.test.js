@@ -58,3 +58,24 @@ test('Token-Budget: Setting senkt, hebt nie über das Fenster', () => {
     assert.equal(_bookChatTokenBudget({ inputBudgetTokens: 200000 }), 200000);
   } finally { appSettings.get = orig; }
 });
+
+test('Suchwort zählt nur am Wortanfang: «art» trifft «Wartezimmer» nicht, «Anna» trifft «Annas»', () => {
+  const score = _makeKeywordScorer('Welche Art von Haus?', new Set(['welche', 'von']));
+  assert.equal(score('Sie sass im Wartezimmer.'), 0);
+  assert.ok(score('Eine Art Haus.') >= 2);
+  assert.ok(_makeKeywordScorer('Anna', new Set())('Annas Mantel') >= 1);
+  assert.ok(_makeKeywordScorer('Ölmühle', new Set())('Zur Ölmühle hinab') >= 1, 'Umlaut am Anfang');
+  assert.equal(_makeKeywordScorer('mühle', new Set())('Zur Ölmühle hinab'), 0, 'kein Treffer mitten im Wort');
+});
+
+test('Leere Stoppwort-Liste der Buch-Locale → Stoppwörter der Default-Locale greifen', () => {
+  const score = _makeKeywordScorer('und der die', new Set());
+  assert.equal(score('und der die und der die'), 0);
+});
+
+test('Mit Treffern: Abschnitte ohne Treffer füllen kein Restbudget auf', () => {
+  const pages = [page(1, 'Leuchtturm am Meer.'), page(2, 'anderes Thema'), page(3, 'noch was')];
+  const score = _makeKeywordScorer('Leuchtturm', new Set());
+  const { selectedPages } = _selectKeywordPages(pages, { query: 'Leuchtturm', budget: 10000, score });
+  assert.deepEqual(selectedPages.map(p => p.id), [1]);
+});

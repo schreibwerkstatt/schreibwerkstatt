@@ -171,7 +171,7 @@ function deleteConnection(bookId) {
 // (routes/sync-router.js#refresh-status) vergleicht den Link vorher/nachher —
 // ohne die Spalte bliebe ein Sperr-Wechsel unbemerkt, das Badge veraltet.
 const LINK_COLS = `page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug,
-         last_pulled_at, last_pushed_at, conflict_state, locked_blocks, excerpt_from_app`;
+         last_pulled_at, last_pushed_at, conflict_state, locked_blocks, excerpt_from_app, wp_content_hash`;
 
 const _stmtGetLinkByPage = db.prepare(`
   SELECT ${LINK_COLS} FROM blog_page_links WHERE page_id = ?
@@ -193,7 +193,7 @@ function getLinkByPost(blogId, wpPostId) {
 const _stmtListLinksForBlog = db.prepare(`
   SELECT l.page_id, l.blog_id, l.wp_post_id, l.wp_modified_at, l.wp_status, l.wp_slug,
          l.last_pulled_at, l.last_pushed_at, l.conflict_state, l.locked_blocks, l.excerpt_from_app,
-         h.updated_at AS headline_updated_at
+         l.wp_content_hash, h.updated_at AS headline_updated_at
     FROM blog_page_links l
     LEFT JOIN page_headline h ON h.page_id = l.page_id
    WHERE l.blog_id = ?
@@ -206,8 +206,8 @@ function listLinksForBlog(blogId) {
 // setzt ihn je nachdem, ob er einen Auszug aus dem Teaser geschickt hat.
 const _stmtUpsertLink = db.prepare(`
   INSERT INTO blog_page_links
-    (page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug, last_pulled_at, last_pushed_at, conflict_state, excerpt_from_app)
-  VALUES (@pageId, @blogId, @wpPostId, @wpModifiedAt, @wpStatus, @wpSlug, @lastPulledAt, @lastPushedAt, @conflictState, COALESCE(@excerptFromApp, 0))
+    (page_id, blog_id, wp_post_id, wp_modified_at, wp_status, wp_slug, last_pulled_at, last_pushed_at, conflict_state, excerpt_from_app, wp_content_hash)
+  VALUES (@pageId, @blogId, @wpPostId, @wpModifiedAt, @wpStatus, @wpSlug, @lastPulledAt, @lastPushedAt, @conflictState, COALESCE(@excerptFromApp, 0), @wpContentHash)
   ON CONFLICT(page_id) DO UPDATE SET
     blog_id = excluded.blog_id,
     wp_post_id = excluded.wp_post_id,
@@ -217,7 +217,8 @@ const _stmtUpsertLink = db.prepare(`
     last_pulled_at = COALESCE(excluded.last_pulled_at, blog_page_links.last_pulled_at),
     last_pushed_at = COALESCE(excluded.last_pushed_at, blog_page_links.last_pushed_at),
     conflict_state = excluded.conflict_state,
-    excerpt_from_app = COALESCE(@excerptFromApp, blog_page_links.excerpt_from_app)
+    excerpt_from_app = COALESCE(@excerptFromApp, blog_page_links.excerpt_from_app),
+    wp_content_hash = excluded.wp_content_hash
 `);
 // Bekommt ein Abschnitt (wieder) einen Link, ist sein Grabstein erledigt — ebenso
 // ein Grabstein, der denselben Beitrag fuer einen anderen Abschnitt hielt.
@@ -226,7 +227,8 @@ const _stmtDropTombstoneForLink = db.prepare(`
 `);
 
 function upsertLink({ pageId, blogId, wpPostId, wpModifiedAt, wpStatus = null, wpSlug = null,
-                      lastPulledAt = null, lastPushedAt = null, conflictState = null, excerptFromApp = null }) {
+                      lastPulledAt = null, lastPushedAt = null, conflictState = null, excerptFromApp = null,
+                      wpContentHash = null }) {
   if (conflictState !== null && !['detected', 'resolved-app', 'resolved-wp'].includes(conflictState)) {
     throw new Error('blogs.upsertLink: invalid conflict_state');
   }
@@ -239,6 +241,9 @@ function upsertLink({ pageId, blogId, wpPostId, wpModifiedAt, wpStatus = null, w
       wpModifiedAt: String(wpModifiedAt || ''), wpStatus, wpSlug,
       lastPulledAt, lastPushedAt, conflictState,
       excerptFromApp: excerptFromApp == null ? null : (excerptFromApp ? 1 : 0),
+      // Hash des gesehenen Inhalts (lib/blog-merge.js#wpContentHash); NULL =
+      // unbekannt, dann entscheidet der Stempel allein.
+      wpContentHash: wpContentHash || null,
     });
     _stmtDropTombstoneForLink.run(pid, bid, postId);
   })();
@@ -248,14 +253,26 @@ function upsertLink({ pageId, blogId, wpPostId, wpModifiedAt, wpStatus = null, w
 const _stmtMarkPulled = db.prepare(`
   UPDATE blog_page_links
      SET wp_modified_at = ?, wp_status = ?, wp_slug = ?,
-         last_pulled_at = COALESCE(?, ${NOW_ISO_SQL}), conflict_state = NULL
+         last_pulled_at = COALESCE(?, ${NOW_ISO_SQL}), conflict_state = NULL, wp_content_hash = ?
    WHERE page_id = ?
 `);
 /** `pulledAt`: Stempel des eigenen Writes (Seite bzw. Titel-Werkstatt, der
  *  juengere). Ohne ihn „jetzt" — dann gaelte ein Save, der zwischen dem
  *  Schreiben der Seite und diesem Aufruf landet, als schon abgeglichen. */
-function markLinkPulled(pageId, { wpModifiedAt, wpStatus = null, wpSlug = null, pulledAt = null }) {
-  _stmtMarkPulled.run(String(wpModifiedAt || ''), wpStatus, wpSlug, pulledAt || null, parseInt(pageId, 10));
+function markLinkPulled(pageId, { wpModifiedAt, wpStatus = null, wpSlug = null, pulledAt = null, wpContentHash = null }) {
+  _stmtMarkPulled.run(String(wpModifiedAt || ''), wpStatus, wpSlug, pulledAt || null, wpContentHash || null, parseInt(pageId, 10));
+}
+
+// Drueben hat sich nur der Stempel bewegt (Veroeffentlichen, Statuswechsel),
+// der Inhalt ist gleich (Hash): den Stempel als gesehen uebernehmen, ohne den
+// Sync-Punkt zu verschieben — ein lokaler Edit bleibt ein lokaler Edit.
+const _stmtMarkRemoteSeen = db.prepare(`
+  UPDATE blog_page_links
+     SET wp_modified_at = ?, wp_status = COALESCE(?, wp_status), wp_slug = COALESCE(?, wp_slug)
+   WHERE page_id = ?
+`);
+function markRemoteSeen(pageId, { wpModifiedAt, wpStatus = null, wpSlug = null }) {
+  _stmtMarkRemoteSeen.run(String(wpModifiedAt || ''), wpStatus, wpSlug, parseInt(pageId, 10));
 }
 
 
@@ -264,10 +281,10 @@ function markLinkPulled(pageId, { wpModifiedAt, wpStatus = null, wpSlug = null, 
 // naechste Pull denselben WP-Edit wieder als neu und meldete den Konflikt erneut;
 // der Push-Pre-Check ebenso.
 const _stmtResolveApp = db.prepare(`
-  UPDATE blog_page_links SET wp_modified_at = ?, conflict_state = 'resolved-app' WHERE page_id = ?
+  UPDATE blog_page_links SET wp_modified_at = ?, conflict_state = 'resolved-app', wp_content_hash = ? WHERE page_id = ?
 `);
-function markConflictResolvedApp(pageId, wpModifiedAt) {
-  _stmtResolveApp.run(String(wpModifiedAt || ''), parseInt(pageId, 10));
+function markConflictResolvedApp(pageId, wpModifiedAt, wpContentHash = null) {
+  _stmtResolveApp.run(String(wpModifiedAt || ''), wpContentHash || null, parseInt(pageId, 10));
 }
 
 const _stmtSetConflict = db.prepare(`
@@ -339,12 +356,13 @@ function deleteLink(pageId) {
 // Beitrag bzw. eine zweite Seite anzulegen.
 const _stmtPutTombstone = db.prepare(`
   INSERT INTO blog_link_tombstones
-    (page_id, blog_id, wp_post_id, wp_modified_at, last_pulled_at, last_pushed_at, excerpt_from_app, removed_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+    (page_id, blog_id, wp_post_id, wp_modified_at, last_pulled_at, last_pushed_at, excerpt_from_app, wp_content_hash, removed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
   ON CONFLICT(page_id) DO UPDATE SET
     blog_id = excluded.blog_id, wp_post_id = excluded.wp_post_id, wp_modified_at = excluded.wp_modified_at,
     last_pulled_at = excluded.last_pulled_at, last_pushed_at = excluded.last_pushed_at,
-    excerpt_from_app = excluded.excerpt_from_app, removed_at = excluded.removed_at
+    excerpt_from_app = excluded.excerpt_from_app, wp_content_hash = excluded.wp_content_hash,
+    removed_at = excluded.removed_at
 `);
 const _stmtDropTombstoneByPost = db.prepare('DELETE FROM blog_link_tombstones WHERE blog_id = ? AND wp_post_id = ? AND page_id <> ?');
 
@@ -357,7 +375,7 @@ function retireLink(pageId) {
     if (!link) return;
     _stmtDropTombstoneByPost.run(link.blog_id, link.wp_post_id, pid);
     _stmtPutTombstone.run(pid, link.blog_id, link.wp_post_id, String(link.wp_modified_at || ''),
-      link.last_pulled_at, link.last_pushed_at, link.excerpt_from_app ? 1 : 0);
+      link.last_pulled_at, link.last_pushed_at, link.excerpt_from_app ? 1 : 0, link.wp_content_hash || null);
     removed = _stmtDeleteLink.run(pid).changes > 0;
   })();
   return removed;
@@ -387,7 +405,7 @@ function restoreLinkFromTombstone(pageId, { wpStatus = null, wpSlug = null } = {
   return upsertLink({
     pageId: t.page_id, blogId: t.blog_id, wpPostId: t.wp_post_id, wpModifiedAt: t.wp_modified_at,
     wpStatus, wpSlug, lastPulledAt: t.last_pulled_at, lastPushedAt: t.last_pushed_at,
-    excerptFromApp: !!t.excerpt_from_app,
+    excerptFromApp: !!t.excerpt_from_app, wpContentHash: t.wp_content_hash || null,
   });
 }
 
@@ -414,6 +432,7 @@ module.exports = {
   listLinksForBlog,
   upsertLink,
   markLinkPulled,
+  markRemoteSeen,
   markConflictResolvedApp,
   setConflictState,
   refreshLinkMeta,

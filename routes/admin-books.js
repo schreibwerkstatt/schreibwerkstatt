@@ -15,11 +15,10 @@ const contentStore = require('../lib/content-store');
 const { toIntId } = require('../lib/validate');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { normEmail } = require('../lib/email-norm.js');
 
 const router = express.Router();
 router.use(requireAdmin);
-
-function _normEmail(e) { return (e || '').toString().trim().toLowerCase(); }
 
 // --- DB-Groesse pro Buch (Naeherung) ---------------------------------------
 // Summiert die UTF-8-Bytegroesse (LENGTH(CAST(col AS BLOB))) ALLER Spalten jeder
@@ -134,7 +133,7 @@ router.post('/:book_id/assign-owner', express.json({ limit: '4kb' }), (req, res)
   if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
   setContext({ book: bookId });
 
-  const target = _normEmail(req.body?.email);
+  const target = normEmail(req.body?.email);
   if (!target) return res.status(400).json({ error_code: 'EMAIL_REQUIRED' });
 
   const book = db.prepare('SELECT book_id, owner_email FROM books WHERE book_id = ?').get(bookId);

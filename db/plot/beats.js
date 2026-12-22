@@ -4,7 +4,7 @@
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
-const { _codedError, _posInt } = require('./shared');
+const { _codedError, _posInt, BEAT_THREAD_JOIN, BEAT_EFFECTIVE_CHAPTER } = require('./shared');
 const { getAct, _validThreadId, actFitsThread, _renumberCell } = require('./structure');
 // Volltext-Index (Art `beat`): jeder Schreibweg auf Titel/Beschreibung zieht ihn
 // hier nach, nicht im Aufrufer. Nach der Transaktion — ein Index-Fehler rollt
@@ -16,7 +16,7 @@ const searchIndex = require('../../lib/search');
 const _BEAT_SELECT = `
   SELECT b.id, b.book_id, b.act_id, b.thread_id, b.user_email, b.titel, b.beschreibung,
          b.status, b.verworfen, b.chapter_id, c.chapter_name, b.intensitaet, b.zeit, b.sort_order,
-         b.created_at, b.updated_at
+         b.created_at, b.updated_at, b.content_updated_at
     FROM plot_beats b
     LEFT JOIN chapters c ON c.chapter_id = b.chapter_id
 `;
@@ -144,18 +144,9 @@ const _stmtMotifsForBeat = db.prepare(`
 const _stmtDeleteMotifsForBeat = db.prepare('DELETE FROM motif_beats WHERE beat_id = ?');
 const _stmtInsertBeatMotif = db.prepare('INSERT OR IGNORE INTO motif_beats (motif_id, beat_id) VALUES (?, ?)');
 
-// TEXT-fig_id (Frontend-Identität) → INTEGER figures.id (FK-Target), gefiltert
-// aufs Subset, das wirklich zu (Buch, User) gehört. Unbekannte/Fremd-fig_ids
-// fallen still raus (kein Cross-Buch-Leak in die M:M-Tabelle).
-function resolveFigureIds(bookId, userEmail, figIds) {
-  if (!Array.isArray(figIds) || !figIds.length) return [];
-  const wanted = figIds.map(x => String(x).trim()).filter(Boolean);
-  if (!wanted.length) return [];
-  const placeholders = wanted.map(() => '?').join(',');
-  return db.prepare(
-    `SELECT id FROM figures WHERE book_id = ? AND user_email = ? AND fig_id IN (${placeholders})`
-  ).all(parseInt(bookId), userEmail, ...wanted).map(r => r.id);
-}
+// resolveFigureIds / resolveDraftFigureIds: db/figure-id-resolve.js (geteilt mit
+// der Motiv-Werkstatt).
+const { resolveFigureIds, resolveDraftFigureIds } = require('../figure-id-resolve');
 
 // Schlanke Figuren-Identitäten (figures.id ↔ TEXT-fig_id + Name) des (Buch,
 // User)-Katalogs — für die Zeit-Messung, die nur Name + Geburtsjahr braucht
@@ -187,15 +178,6 @@ function resolveLocationIds(bookId, locIds) {
 // Werkstatt-Figur-IDs (INTEGER draft_figures.id) aufs Subset filtern, das wirklich
 // zu (Buch, User) gehört. Unbekannte/Fremd-IDs fallen still raus (kein Cross-Buch-
 // Leak in die M:M-Tabelle). Eingang sind bereits INTEGER-IDs (Frontend-Identität).
-function resolveDraftFigureIds(bookId, userEmail, draftIds) {
-  if (!Array.isArray(draftIds) || !draftIds.length) return [];
-  const wanted = draftIds.map(x => parseInt(x)).filter(n => Number.isInteger(n) && n > 0);
-  if (!wanted.length) return [];
-  const placeholders = wanted.map(() => '?').join(',');
-  return db.prepare(
-    `SELECT id FROM draft_figures WHERE book_id = ? AND user_email = ? AND id IN (${placeholders})`
-  ).all(parseInt(bookId), userEmail, ...wanted).map(r => r.id);
-}
 
 // Motiv-IDs (INTEGER motifs.id) aufs (Buch, User)-Subset filtern — kein Cross-Buch-
 // Leak in die motif_beats-Brücke. Motive gehören zur Motiv-Werkstatt (pro Buch + User).
@@ -336,9 +318,7 @@ const _updateBeatTx = db.transaction((id, fields, figureIds, draftFigureIds, mot
     const toAct = 'act_id' in f ? f.act_id : before.act_id;
     const toThread = 'thread_id' in f ? (f.thread_id ?? null) : (before.thread_id ?? null);
     cellChanged = toAct !== before.act_id || toThread !== (before.thread_id ?? null);
-    if (cellChanged && !('sort_order' in f)) {
-      f.sort_order = _stmtMaxBeatOrder.get(parseInt(toAct), toThread).m + 1;
-    }
+    if (cellChanged) f.sort_order = _stmtMaxBeatOrder.get(parseInt(toAct), toThread).m + 1;
   }
   let contentChanged = false;
   for (const [col, val] of Object.entries(f)) {
@@ -384,37 +364,39 @@ function getBeatMeta(id) {
   return _stmtGetBeat.get(parseInt(id)) || null;
 }
 
-// Map page_id → Anzahl nicht-verworfener Beats, die mit dem Kapitel der Seite
-// verknüpft sind. Beats hängen über chapter_id am Kapitel (kein page_id), darum
-// wird der Kapitel-Count auf jede Seite des Kapitels projiziert. Speist den
+// Map page_id → Anzahl nicht-verworfener Beats im (effektiven) Kapitel der Seite.
+// Beats hängen über ihr effektives Kapitel (eigenes, sonst das des Strangs —
+// shared.js#BEAT_EFFECTIVE_CHAPTER) am Kapitel, nicht an einer Seite; darum wird
+// der Kapitel-Count auf jede Seite des Kapitels projiziert. Speist den
 // Plot-Verknüpfungs-Indikator im Notebook-Editor (analog /research/page-counts).
+const _stmtPageBeatCounts = db.prepare(`
+  SELECT p.page_id AS page_id, COUNT(*) AS n
+    FROM plot_beats b
+    ${BEAT_THREAD_JOIN}
+    JOIN pages p ON p.chapter_id = ${BEAT_EFFECTIVE_CHAPTER}
+   WHERE b.book_id = ? AND b.user_email = ? AND b.verworfen = 0
+   GROUP BY p.page_id
+`);
 function pageBeatCounts(bookId, userEmail) {
-  const rows = db.prepare(`
-    SELECT p.page_id AS page_id, COUNT(*) AS n
-      FROM plot_beats b
-      JOIN pages p ON p.chapter_id = b.chapter_id
-     WHERE b.book_id = ? AND b.user_email = ? AND b.verworfen = 0
-       AND b.chapter_id IS NOT NULL
-     GROUP BY p.page_id
-  `).all(parseInt(bookId), userEmail);
   const map = {};
-  for (const r of rows) map[r.page_id] = r.n;
+  for (const r of _stmtPageBeatCounts.all(parseInt(bookId), userEmail)) map[r.page_id] = r.n;
   return map;
 }
 
-// Map chapter_id → Anzahl nicht-verworfener Beats im Kapitel. Speist den
-// Plot-Verknüpfungs-Indikator in der Kapitelansicht (analog zur Page-Variante,
-// aber ohne Projektion — Beats hängen direkt am Kapitel).
+// Map chapter_id → Anzahl nicht-verworfener Beats im (effektiven) Kapitel. Speist
+// den Plot-Verknüpfungs-Indikator in der Kapitelansicht (analog zur Page-Variante,
+// aber ohne Projektion).
+const _stmtChapterBeatCounts = db.prepare(`
+  SELECT ${BEAT_EFFECTIVE_CHAPTER} AS chapter_id, COUNT(*) AS n
+    FROM plot_beats b
+    ${BEAT_THREAD_JOIN}
+   WHERE b.book_id = ? AND b.user_email = ? AND b.verworfen = 0
+     AND ${BEAT_EFFECTIVE_CHAPTER} IS NOT NULL
+   GROUP BY ${BEAT_EFFECTIVE_CHAPTER}
+`);
 function chapterBeatCounts(bookId, userEmail) {
-  const rows = db.prepare(`
-    SELECT chapter_id, COUNT(*) AS n
-      FROM plot_beats
-     WHERE book_id = ? AND user_email = ? AND verworfen = 0
-       AND chapter_id IS NOT NULL
-     GROUP BY chapter_id
-  `).all(parseInt(bookId), userEmail);
   const map = {};
-  for (const r of rows) map[r.chapter_id] = r.n;
+  for (const r of _stmtChapterBeatCounts.all(parseInt(bookId), userEmail)) map[r.chapter_id] = r.n;
   return map;
 }
 
@@ -450,6 +432,8 @@ const reorderBeats = db.transaction((bookId, userEmail, order) => {
   if (!Array.isArray(order)) throw _codedError('ORDER_INVALID');
   const groups = [];
   const seen = new Set();
+  const cellKey = (a, t) => `${a}:${t ?? ''}`;
+  const sources = new Map();
   for (const grp of order) {
     if (!grp || typeof grp !== 'object' || Array.isArray(grp)) throw _codedError('ORDER_INVALID');
     const actId = _posInt(grp.actId);
@@ -464,22 +448,17 @@ const reorderBeats = db.transaction((bookId, userEmail, order) => {
     const beatIds = grp.beatIds.map(_posInt);
     if (beatIds.some(x => x == null)) throw _codedError('ORDER_INVALID');
     for (const beatId of beatIds) {
-      if (seen.has(beatId) || !_beatBelongs(bid, userEmail, beatId)) throw _codedError('ORDER_INVALID');
+      if (seen.has(beatId)) throw _codedError('ORDER_INVALID');
+      const row = _stmtGetBeat.get(beatId);
+      if (!row || row.book_id !== bid || row.user_email !== userEmail) throw _codedError('ORDER_INVALID');
       seen.add(beatId);
+      // Quellzelle VOR dem Schreiben merken — die Zeile ist schon geladen.
+      sources.set(cellKey(row.act_id, row.thread_id), [row.act_id, row.thread_id ?? null]);
     }
     if (beatIds.length && !actFitsThread(act, threadId)) throw _codedError('ACT_THREAD_MISMATCH');
     groups.push({ actId, threadId, beatIds });
   }
 
-  // Quellzellen der bewegten Beats VOR dem Schreiben merken.
-  const cellKey = (a, t) => `${a}:${t ?? ''}`;
-  const sources = new Map();
-  for (const g of groups) {
-    for (const beatId of g.beatIds) {
-      const b = _stmtGetBeat.get(beatId);
-      sources.set(cellKey(b.act_id, b.thread_id), [b.act_id, b.thread_id ?? null]);
-    }
-  }
   for (const g of groups) {
     g.beatIds.forEach((beatId, idx) => {
       _stmtSetBeatSlot.run(g.actId, g.threadId, idx, beatId, bid, userEmail);

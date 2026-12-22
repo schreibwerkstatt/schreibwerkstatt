@@ -55,6 +55,7 @@ import { motivMethods } from './book-overview/motiv.js';
 import { wortschatzMethods } from './book-overview/wortschatz.js';
 import { editStatusMethods } from './book-overview/edit-status.js';
 import { nextStepsMethods } from './book-overview/next-steps.js';
+import { toolsMethods } from './book-overview/tools.js';
 
 export const bookOverviewMethods = {
   ...loadMethods,
@@ -77,4 +78,5 @@ export const bookOverviewMethods = {
   ...wortschatzMethods,
   ...editStatusMethods,
   ...nextStepsMethods,
+  ...toolsMethods,
 };

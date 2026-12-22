@@ -6,25 +6,25 @@ import { ACT_PALETTE } from './constants.js';
 
 export const actsMethods = {
   async setActColor(act, key) {
-    const app = window.__app;
     const farbe = ACT_PALETTE.includes(key) ? key : null;
     if (farbe === (act.farbe || null)) return;
     // Kein Schreiben während Undo/Redo/anderer Mutation (Record-Verlust).
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/acts/${act.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ farbe }),
       });
+      if (!m.ok()) return;
       this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
       this._memos = {};
       this._recordActFields(act.id, { farbe: act.farbe || null }, { farbe });
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // ── Akte ─────────────────────────────────────────────────────────────────
@@ -32,22 +32,23 @@ export const actsMethods = {
     const app = window.__app;
     const name = (this.newActName || '').trim();
     if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const act = await fetchJson('/plot/acts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, name }),
+        body: JSON.stringify({ book_id: m.bookId, name }),
       });
+      if (!m.ok()) return;
       this.acts = [...this.acts, act];
       this._recordCreate('act', act?.id);
       this.newActName = '';
       this.addingAct = false;
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   startEditAct(act) {
@@ -84,22 +85,23 @@ export const actsMethods = {
     // Undo/Redo im Flight (Blur-Save kommt per rAF erst nach dem Klick an):
     // Entwurf offen lassen statt zwischen Pop und Gegen-Push zu schreiben —
     // der Record ginge sonst verloren und `busy` fiele mitten im Flight.
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/acts/${act.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
       });
+      if (!m.ok()) return;
       this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
       this._recordActFields(act.id, { name: act.name }, { name });
       this.editingActId = null;
       this.actDraft = '';
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // ── Archiv ─────────────────────────────────────────────────────────────────
@@ -109,16 +111,16 @@ export const actsMethods = {
   // Bewusst KEIN Confirm beim Archivieren: nichts geht verloren, der Weg zurück
   // ist derselbe Knopf (und Undo trägt es ohnehin).
   async toggleActArchive(act) {
-    const app = window.__app;
-    if (this.busy || this._inHistoryFlight) return;
     const next = act.archiviert ? 0 : 1;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/acts/${act.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ archiviert: next }),
       });
+      if (!m.ok()) return;
       this.acts = this.acts.map(a => (a.id === updated.id ? updated : a));
       this._memos = {};
       this._recordActFields(act.id, { archiviert: next ? 0 : 1 }, { archiviert: next });
@@ -130,21 +132,24 @@ export const actsMethods = {
       }
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   async deleteAct(act) {
     const app = window.__app;
+    if (this.busy || this._inHistoryFlight) return;
     const beatCount = this.beatsForAct(act.id).length;
     if (!await app.appConfirm({
       message: app.t('plot.confirmDeleteAct', { name: act.name, n: beatCount }),
       confirmLabel: app.t('common.delete'),
       danger: true,
     })) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       await fetchJson(`/plot/acts/${act.id}`, { method: 'DELETE' });
+      if (!m.ok()) return;
       // Hard-Delete samt Beats des Akts: bewusst nicht rückgängig machbar — ein
       // Snapshot trüge alle kaskadierten Beats samt Kanten und müsste jede ihrer
       // IDs umschreiben (plot/history.js) → Historie leeren.
@@ -156,16 +161,14 @@ export const actsMethods = {
       this._pruneBeatsLocal(gone);
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
+    } finally { m.end(); }
   },
 
   // Akt-Reihenfolge per Pfeil-Button verschieben (a11y statt Drag der Spalten).
   // Position ist PRO SCOPE (geteilt vs. strang-eigen) — nur innerhalb desselben
   // thread_id-Scopes umsortieren, der andere Scope bleibt unberührt.
   async moveAct(act, dir) {
-    const app = window.__app;
-    if (this.busy || this._inHistoryFlight) return;
     const scope = act.thread_id ?? null;
     const ordered = (this.acts || [])
       .filter(a => (a.thread_id ?? null) === scope)
@@ -181,26 +184,30 @@ export const actsMethods = {
     const orderBefore = ordered.map(a => a.id); // Undo-Ziel (Reihenfolge dieses Scopes)
     const orderAfter = [...orderBefore];
     [orderAfter[idx], orderAfter[swap]] = [orderAfter[swap], orderAfter[idx]];
+    // Kein Umsortieren während Undo/Redo oder einer anderen Mutation.
+    const m = this._beginMutation();
+    if (!m) return;
     // Unveränderlich umbauen (neue Objekte statt In-place-position), damit der
     // Snapshot bei einem PUT-Fehler den alten Stand unversehrt zurückgeben kann.
     const snapshot = this.acts;
     const pos = new Map(orderAfter.map((id, i) => [id, i]));
     this.acts = (this.acts || []).map(a => (pos.has(a.id) ? { ...a, position: pos.get(a.id) } : a));
     this._memos = {};
-    this.busy = true;
     try {
       await fetchJson('/plot/acts/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, order: orderAfter }),
+        body: JSON.stringify({ book_id: m.bookId, order: orderAfter }),
       });
+      if (!m.ok()) return;
       this._recordActOrder(orderBefore, orderAfter);
       this.errorMessage = '';
     } catch (e) {
+      if (!m.ok()) return;
       this.acts = snapshot;
       this._memos = {};
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // ── Akt scoped hinzufügen (Grid: geteilt ODER strang-eigen) ─────────────────
@@ -224,14 +231,15 @@ export const actsMethods = {
     const threadId = this.addingActScope; // false darf hier nicht ankommen
     const name = (this.newActName || '').trim();
     if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const act = await fetchJson('/plot/acts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, name, thread_id: threadId == null ? null : threadId }),
+        body: JSON.stringify({ book_id: m.bookId, name, thread_id: threadId == null ? null : threadId }),
       });
+      if (!m.ok()) return;
       this.acts = [...this.acts, act];
       this._memos = {};
       this._recordCreate('act', act?.id);
@@ -239,8 +247,8 @@ export const actsMethods = {
       this.addingActScope = false;
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // ── Hybrid-Akte: eigene Aktstruktur eines Strangs an-/ausschalten ───────────
@@ -249,36 +257,42 @@ export const actsMethods = {
   // Beats, lokales Spiegeln wäre fehleranfällig).
   async forkThreadActs(thread) {
     const app = window.__app;
+    if (this.busy || this._inHistoryFlight) return;
     if (!this.sharedActs().length) { this.errorMessage = app.t('plot.thread.forkNoActs'); return; }
     if (!await app.appConfirm({
       message: app.t('plot.thread.confirmFork', { name: thread.name }),
       confirmLabel: app.t('plot.thread.ownActs'),
     })) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       await fetchJson(`/plot/threads/${thread.id}/fork-acts`, { method: 'POST' });
+      if (!m.ok()) return;
       await this.loadBoard();
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // Auflösen: Beats positionsweise zurück auf die geteilten Akte, eigene Akte weg.
   async unforkThreadActs(thread) {
     const app = window.__app;
+    if (this.busy || this._inHistoryFlight) return;
     if (!await app.appConfirm({
       message: app.t('plot.thread.confirmUnfork', { name: thread.name }),
       confirmLabel: app.t('plot.thread.sharedActs'),
       danger: true,
     })) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       await fetchJson(`/plot/threads/${thread.id}/fork-acts`, { method: 'DELETE' });
+      if (!m.ok()) return;
       await this.loadBoard();
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 };

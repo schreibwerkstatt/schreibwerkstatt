@@ -33,6 +33,7 @@ import { setupProgressBar } from './share-reader/progress.js';
 import { createCardLayout, FLAT_BELOW } from './share-reader/layout.js';
 import { setupComposer } from './share-reader/composer.js';
 import { setupWakeLock } from './share-reader/wakelock.js';
+import { EVT } from './events.js';
 
 (function () {
   const cfgEl = document.getElementById('share-config');
@@ -75,7 +76,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
 
   // ── State ──────────────────────────────────────────────────────────────────
   let comments = [];          // flache Liste (serverseitig serialisiert)
-  const anchorRanges = [];    // { id, range } für Klick-Mapping
+  const anchorRanges = [];    // { id, range, resolved } für Klick-Mapping + Sprung
   let activeId = null;        // gerade fokussierter Thread
 
   // Ungelesen-Tracking (#2): welche Kommentar-IDs hat dieser Browser schon
@@ -209,7 +210,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
       const range = locateRange(article, c.anchor);
       if (range) {
         c._stale = false; c._approx = false; c._range = range;
-        anchorRanges.push({ id: c.id, range });
+        anchorRanges.push({ id: c.id, range, resolved: !!c.resolved });
         continue;
       }
       // Quote nicht mehr wörtlich da (Text seither geändert), Block aber noch:
@@ -217,7 +218,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
       const approx = locateApprox(article, c.anchor);
       if (approx) {
         c._stale = false; c._approx = true; c._range = approx.range;
-        anchorRanges.push({ id: c.id, range: approx.range });
+        anchorRanges.push({ id: c.id, range: approx.range, resolved: !!c.resolved });
         continue;
       }
       c._stale = true; c._approx = false; c._range = null;
@@ -247,7 +248,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   // Gruppierung kommt aus dem geteilten pure Kern (editor/comment-threads.js,
   // SSoT mit der Owner-Leiste) — Roots + chronologisch sortierte Antworten.
   const { renderThread: renderThreadCard } = createThreadRenderer({
-    t, article, api, savedName, ensureIdentity,
+    t, article, api, savedName, ensureIdentity, token: TOKEN,
     reload: fetchThreads,
     setActive: (id) => setActive(id),
     scrollToAnchor: (id) => scrollToAnchor(id),
@@ -287,9 +288,23 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   // Fokus über ein Re-Render retten: die Karten werden neu gebaut, ein
   // fokussierter Knopf verschwände sonst samt Fokus (Tastatur-Leser landet auf
   // <body>, im Bottom-Sheet greift der Tab-Fang nicht mehr). Gemerkt wird
-  // Karte + Rolle des Elements (Klassen + Beschriftung).
-  function focusKey(node) {
-    return `${node.tagName}|${node.className}|${node.textContent || ''}`;
+  // Karte + Rolle des Elements: `data-role` (stabil, auch wenn die Beschriftung
+  // kippt — Erledigt ↔ Wieder öffnen), sonst Klassen + Beschriftung; dazu die
+  // Ordnungszahl unter gleichen Schlüsseln der Karte (Bearbeiten an Root und
+  // Antwort).
+  const FOCUS_SEL = 'button, textarea, input, [tabindex]';
+  function baseKey(node) {
+    const role = node.dataset && node.dataset.role;
+    return role ? `${node.tagName}|@${role}` : `${node.tagName}|${node.className}|${node.textContent || ''}`;
+  }
+  function focusKeyIn(card, node) {
+    const base = baseKey(node);
+    let n = 0;
+    for (const x of card.querySelectorAll(FOCUS_SEL)) {
+      if (x === node) break;
+      if (baseKey(x) === base) n++;
+    }
+    return `${base}#${n}`;
   }
   function captureFocus() {
     const ae = document.activeElement;
@@ -297,7 +312,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
     const card = ae.closest && ae.closest('.share-thread[data-comment-id]');
     if (!card) return null;
     const host = ae.closest('#share-sheet') ? 'sheet' : (generalList && generalList.contains(ae) ? 'general' : 'list');
-    return { id: card.dataset.commentId, host, key: focusKey(ae) };
+    return { id: card.dataset.commentId, host, key: focusKeyIn(card, ae) };
   }
   function restoreFocus(saved) {
     if (!saved) return;
@@ -305,7 +320,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
       : saved.host === 'general' ? generalList : list;
     const card = scope && scope.querySelector(`.share-thread[data-comment-id="${CSS.escape(saved.id)}"]`);
     if (!card) return;
-    const match = [...card.querySelectorAll('button, textarea, input, [tabindex]')].find(n => focusKey(n) === saved.key);
+    const match = [...card.querySelectorAll(FOCUS_SEL)].find(n => focusKeyIn(card, n) === saved.key);
     if (match && document.activeElement !== match) {
       try { match.focus({ preventScroll: true }); } catch {}
     }
@@ -403,28 +418,37 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   }
 
   // ── Klick auf Highlight → Thread fokussieren ─────────────────────────────────
+  // Nur gemalte Stellen sind klickbar: erledigte Threads tragen keine Markierung
+  // (ausser dem gerade aktiven) und fangen den Klick darum nicht. Überlappen
+  // sich Stellen, gewinnt ein offener Thread vor dem aktiven erledigten.
+  function hitAt(node, offset) {
+    let fallback = null;
+    for (const a of anchorRanges) {
+      if (a.resolved && a.id !== activeId) continue;
+      try { if (!a.range.isPointInRange(node, offset)) continue; } catch { continue; }
+      if (!a.resolved) return a.id;
+      fallback = a.id;
+    }
+    return fallback;
+  }
   if (article) {
     article.addEventListener('click', (ev) => {
       if (!anchorRanges.length) return;
       const pos = caretPointAt(ev.clientX, ev.clientY);
       if (!pos || !pos.node) return;
-      for (const a of anchorRanges) {
-        try {
-          if (!a.range.isPointInRange(pos.node, pos.offset)) continue;
-          // Mobile: Thread als Sheet über der Lesestelle, statt zur Liste
-          // unter dem Artikel zu springen.
-          if (isFlat()) { setActive(a.id, { reveal: false }); sheet.open(threadById(a.id)); }
-          else setActive(a.id);
-          return;
-        } catch {}
-      }
+      const id = hitAt(pos.node, pos.offset);
+      if (id == null) return;
+      // Mobile: Thread als Sheet über der Lesestelle, statt zur Liste
+      // unter dem Artikel zu springen.
+      if (isFlat()) { setActive(id, { reveal: false }); sheet.open(threadById(id)); }
+      else setActive(id);
     });
   }
 
   // ── Selektions-Button + Composer-Overlay (Widget) ────────────────────────────
   const composer = setupComposer({
     t, article, postComment: api.postComment, savedName, ensureIdentity,
-    onPosted: fetchThreads, review: !!CFG.review,
+    onPosted: fetchThreads, token: TOKEN, review: !!CFG.review,
   });
   // Esc schliesst die oberste Ebene: liegt der Namens-Dialog über dem Composer
   // (Abfrage vor dem Senden), nur ihn — der Beitrag bleibt im Formular.
@@ -473,24 +497,30 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   // ── Live-Poll: Autor-Antworten ohne Reload sichtbar machen ───────────────────
   // Pendant zum 5-s-Poll der Owner-Karte. fetchThreads() rendert nur bei echter
   // Änderung (Signatur), trotzdem pausieren wir, solange der Leser gerade tippt
-  // oder selektiert — sonst würde ein Tick den Composer/Selektions-Flow oder
-  // einen halb getippten Beitrag stören. Hintergrund-Tab wird übersprungen.
+  // oder selektiert — sonst würde ein Tick den Composer/Selektions-Flow stören.
+  // Ein unfokussierter, halb getippter Beitrag hält den Poll nicht an: Antwort-
+  // Entwürfe und offene Bearbeitungen überleben das Re-Render (thread-render.js),
+  // die allgemeine Form und die Review-Notiz baut der Poll nicht neu.
+  // Hintergrund-Tab wird übersprungen.
   const POLL_MS = 10000;
   function readerBusy() {
     if (composer.isBusy()) return true; // Composer offen oder Text gerade markiert
     if (document.getElementById('share-name-modal')) return true;
+    if (sheet.isOpen()) return true;
     const ae = document.activeElement;
     if (ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT')) return true;
-    // Halb getippten, gerade unfokussierten Beitrag nicht verwerfen.
-    for (const ta of document.querySelectorAll('textarea')) {
-      if ((ta.value || '').trim()) return true;
-    }
+    const sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed && sel.rangeCount && article && article.contains(sel.anchorNode)) return true;
     return false;
   }
   const pollTimer = setInterval(() => {
     if (document.hidden || readerBusy()) return;
     fetchThreads();
   }, POLL_MS);
+
+  // Ein Schreib-Call (Kommentar, Antwort, Bearbeiten, Erledigen, Löschen,
+  // Review-Anspruch/-Abschluss) bekam 410 → sofort wie beim Poll reagieren.
+  document.addEventListener(EVT.SHARE_LINK_GONE, markLinkGone);
 
   // Start.
   fetchThreads();

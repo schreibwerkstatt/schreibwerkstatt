@@ -28,6 +28,8 @@ const {
 } = require('../../lib/page-index');
 const { db } = require('../../db/schema');
 const logger = require('../../logger');
+const { throwIfAborted } = require('../../lib/abort.js');
+const { setImmediate: yieldToLoop } = require('timers/promises');
 
 const lexiconScanRouter = express.Router();
 
@@ -49,13 +51,7 @@ const REF_MIN_COUNT = 3;
 const REF_TERM_LIMIT = 40000;
 
 // Nach jedem Yield-Punkt prüfen, ob der User abgebrochen hat.
-function _checkAbort(signal) {
-  if (signal?.aborted) {
-    const e = new Error('Abgebrochen');
-    e.name = 'AbortError';
-    throw e;
-  }
-}
+const _checkAbort = (signal) => throwIfAborted(signal, 'Abgebrochen');
 
 // Text-Signatur des Buchstands: Seiten-IDs + ihre `updated_at` in Leserichtung,
 // plus die Analyse-Version. Die Reihenfolge gehört mit hinein — eine Umsortierung
@@ -181,7 +177,7 @@ async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
       },
       onYield: async () => {
         _checkAbort(signal);
-        await new Promise(r => setImmediate(r));
+        await yieldToLoop();
       },
     });
     _checkAbort(signal);

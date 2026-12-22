@@ -14,8 +14,7 @@
 // Sprache (gleiche Regel wie persistierte Job-Status-Keys).
 
 import { fetchJson } from '../../utils.js';
-import { startPoll, isCancelledJob } from '../../cards/job-helpers.js';
-import { loadToken, isSelectedBook } from '../../cards/book-guard.js';
+import { loadToken } from '../../cards/book-guard.js';
 import { befundSeverityClass } from '../../utils/befund-severity.js';
 import { makeRunHistoryMethods } from '../../run-history.js';
 
@@ -37,7 +36,8 @@ export const consistencyMethods = {
       // Non-fatal: die Befunde sind eine Zusatzsicht, kein Board-Blocker. Ein
       // Fehler darf weder den Graph noch das Verlaufsband verschlucken.
       this.checks = [];
-      this.checksScanned = true;
+      // Unbekannt, nicht «gescannt»: sonst stünden verknüpfte Motive als «fehlend».
+      this.checksScanned = null;
     } finally {
       if (isCurrent.latest()) this.checksLoading = false;
     }
@@ -52,11 +52,17 @@ export const consistencyMethods = {
   // Kanten-Typ kommen aus dem Befund selbst, die Zahlen aus `params`.
   checkText(f) {
     const app = window.__app;
+    // Zahlen mit Einheit (f.plural, Zuordnung in lib/motif-consistency.js) als
+    // gezählter Baustein `{<param>Text}` — Einzahl/Mehrzahl über tn. Beide Formen
+    // jeder Einheit gegated in tests/unit/motif-consistency.test.mjs.
+    const counts = Object.fromEntries(Object.entries(f.plural || {})
+      .map(([p, unit]) => [`${p}Text`, app.tn(`motiv.check.unit.${unit}`, f.params?.[p])]));
     return app.t('motiv.check.' + f.code, {
       motiv: f.motiv || '',
       partner: f.partner || '',
       typ: f.typ ? this.motifRelLabel(f.typ) : '',
       ...(f.params || {}),
+      ...counts,
     });
   },
 
@@ -103,57 +109,27 @@ export const consistencyMethods = {
   // ── KI-Urteil (Job `motif-consistency`) ────────────────────────────────────
   // Die Messbefunde gehen serverseitig als Vorbefund in den Prompt; hier steht
   // nur der Anstoss + die Anzeige. Knopfgesteuert, kein Cron: es kostet Tokens.
-  async runConsistency() {
-    const bookId = this.$store.nav.selectedBookId;
-    if (!bookId || this.consistencyRunning) return;
-    if (!this.motifs.length) { this.errorMessage = window.__app.t('job.error.motivKatalogLeer'); return; }
-    this.consistencyRunning = true;
-    this.consistencyProgress = 0;
-    this.consistencyStatus = '';
-    this.errorMessage = '';
-    try {
-      const { jobId } = await fetchJson('/jobs/motif-consistency', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: bookId }),
-      });
-      // Buch während des POST gewechselt: der Reset lief schon, ein jetzt
-      // gestarteter Poller schriebe das Ergebnis ins neue Buch.
-      if (!isSelectedBook(bookId)) return;
-      this.motivConsistencyJobId = jobId;
-      startPoll(this, {
-        timerProp: '_consistencyPollTimer',
-        jobId,
-        progressProp: 'consistencyProgress',
-        onProgress: (job) => { this.consistencyStatus = job.statusText ? window.__app.t(job.statusText, job.statusParams) : ''; },
-        onDone: (job) => {
-          this.consistencyRunning = false;
-          this.consistencyStatus = '';
-          this.motivConsistencyJobId = null;
-          this.consistencyResult = {
-            konflikte: job.result?.konflikte || [],
-            fazit: job.result?.fazit || '',
-            scanned: job.result?.scanned !== false,
-          };
-          this.selectedConsistencyRunId = job.result?.runId || null;
-          this.selectedKonfliktIdx = null;
-          this.loadConsistencyRuns();
-          this.setMotivView('checks');
-        },
-        onNotFound: () => { this.consistencyRunning = false; this.consistencyStatus = ''; this.motivConsistencyJobId = null; },
-        onError: (job) => {
-          this.consistencyRunning = false;
-          this.motivConsistencyJobId = null;
-          // Abgebrochen ist kein Fehler: neutrale Statuszeile.
-          if (isCancelledJob(job)) { this.consistencyProgress = 0; this.consistencyStatus = window.__app.t('job.cancelled'); return; }
-          this.consistencyStatus = '';
-          this.errorMessage = window.__app.t('motiv.error.consistency');
-        },
-      });
-    } catch (e) {
-      this.consistencyRunning = false;
-      this.errorMessage = window.__app.t('motiv.error.consistency');
+  runConsistency() {
+    if (this.$store.nav.selectedBookId && !this.consistencyRunning && !this.motifs.length) {
+      this.errorMessage = window.__app.t('job.error.motivKatalogLeer');
+      return;
     }
+    return this._runMotivJob({
+      path: '/jobs/motif-consistency',
+      busyProp: 'consistencyRunning', progressProp: 'consistencyProgress', statusProp: 'consistencyStatus',
+      jobIdProp: 'motivConsistencyJobId', timerProp: '_consistencyPollTimer', errorKey: 'motiv.error.consistency',
+      onDone: (job) => {
+        this.consistencyResult = {
+          konflikte: job.result?.konflikte || [],
+          fazit: job.result?.fazit || '',
+          scanned: job.result?.scanned !== false,
+        };
+        this.selectedConsistencyRunId = job.result?.runId || null;
+        this.selectedKonfliktIdx = null;
+        this.loadConsistencyRuns();
+        this.setMotivView('checks');
+      },
+    });
   },
 
   dismissConsistency() {

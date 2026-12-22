@@ -1,5 +1,5 @@
-// Spiegel von lib/stopwords-de.js (Client-ESM). Identisches Array.
-// Drift-Schutz: tests/unit/stopwords-de-drift.test.mjs.
+// Kanonische DE-Stoppwortliste — das eine Original für Browser und Server
+// (lib/stopwords-de.js lädt diese Datei per require()).
 
 export const STOPWORDS_DE_BASE = [
   'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einer', 'einen', 'einem', 'eines',

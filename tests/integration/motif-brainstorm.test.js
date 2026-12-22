@@ -29,6 +29,7 @@ test('motif-brainstorm: normalisiert + filtert Katalog-/Batch-Dubletten', async 
     pages: [{ id: 6101, book_id: BOOK, chapter_id: 5101, name: 'Seite A' }],
     pageBodies: { 6101: '<p>Der Regen fiel; Schuld lastete auf ihr wie Wasser.</p>' },
   });
+  require('../../lib/search').upsertPage(6101); // Trigger-Prüfung liest den Volltextindex
 
   // Katalog: „Wasser" existiert schon → Vorschlag dazu muss rausgefiltert werden.
   motifsDb.createMotif(BOOK, USER, { name: 'Wasser' });
@@ -53,7 +54,14 @@ test('motif-brainstorm: normalisiert + filtert Katalog-/Batch-Dubletten', async 
   assert.deepEqual(v.map(x => x.name), ['Schuld & Vergebung', 'Regen', 'Spiegel']);
   assert.equal(v.find(x => x.name === 'Spiegel').typ, 'motiv'); // unbekannter typ normalisiert
   assert.equal(v.find(x => x.name === 'Schuld & Vergebung').typ, 'thema');
-  assert.deepEqual(v.find(x => x.name === 'Regen').trigger_terms, ['Regen', 'Fluss']);
+  // Trigger-Prüfung gegen den Text: «Fluss» steht nirgends → fällt weg; «Regen»
+  // trägt eine Stelle. «Spiegel» hat keinen belegten Begriff mehr (0 Stellen).
+  // Themen bleiben ungeprüft (kein Feld).
+  const regen = v.find(x => x.name === 'Regen');
+  assert.deepEqual(regen.trigger_terms, ['Regen']);
+  assert.equal(regen.textStellen, 1);
+  assert.equal(v.find(x => x.name === 'Spiegel').textStellen, 0);
+  assert.equal(v.find(x => x.name === 'Schuld & Vergebung').textStellen, undefined);
 
   // Lauf wird historisiert: runId im Payload + Eintrag in motif_brainstorm_runs.
   assert.ok(job.result.runId > 0, 'runId im Job-Payload');

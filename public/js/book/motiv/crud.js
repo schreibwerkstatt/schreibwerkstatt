@@ -6,7 +6,6 @@
 import { fetchJson, sendJson } from '../../utils.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { THEME_COLOR_KEYS, defaultThemeColorKey } from './graph.js';
-import { MOTIF_REL_TYPES } from './constants.js';
 import { splitTriggerInput, mergeTriggerTerms } from './detail.js';
 
 export const crudMethods = {
@@ -76,7 +75,14 @@ export const crudMethods = {
       || (this.editThemeBeschreibung || '') !== (t.beschreibung || '');
   },
   cancelThemeEdit() { this._loadThemeBuffer(this.selectedTheme()); },
-  async saveThemeEdit() {
+  // Wie saveMotifEdit: ein laufender Save wird geteilt (Klick daneben + Auswahl-
+  // wechsel, Cmd+S doppelt) — kein zweiter PATCH, kein zweiter Undo-Record.
+  saveThemeEdit() {
+    if (this._themeSaving) return this._themeSaving;
+    this._themeSaving = this._saveThemeEditNow().finally(() => { this._themeSaving = null; });
+    return this._themeSaving;
+  },
+  async _saveThemeEditNow() {
     const t = this.selectedTheme();
     if (!t || !this.themeDirty()) return;
     const name = (this.editThemeName || '').trim();
@@ -86,6 +92,9 @@ export const crudMethods = {
       const after = { name, beschreibung: this.editThemeBeschreibung || '' };
       await sendJson(`/motifs/themes/${t.id}`, 'PATCH', after);
       this._pushUndo({ kind: 'theme-fields', id: t.id, before: { name: t.name, beschreibung: t.beschreibung || '' }, after });
+      // Buchwechsel committet offene Puffer: dann gehört das Nachladen dem neuen
+      // Buch (onBookChanged lädt selbst), nicht diesem Save.
+      if (!isSelectedBook(t.book_id)) return;
       await this.loadBoard();
       this._loadThemeBuffer(this.selectedTheme());
       this.errorMessage = '';
@@ -145,10 +154,15 @@ export const crudMethods = {
     theme.farbe = farbe;
     try {
       await sendJson(`/motifs/themes/${theme.id}`, 'PATCH', { farbe });
-      this._pushUndo({ kind: 'theme-fields', id: theme.id, before: { farbe: before }, after: { farbe } });
-      await this.loadBoard();
+    } catch (e) {
+      // Server hat die alte Farbe — Swatch und Graph zurück auf den gespeicherten Stand.
+      theme.farbe = before;
+      this.errorMessage = window.__app.t('motiv.error.save');
+      if (this.motivView === 'graph') this.$nextTick(() => this.renderMotivGraph());
+      return;
     }
-    catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    this._pushUndo({ kind: 'theme-fields', id: theme.id, before: { farbe: before }, after: { farbe } });
+    try { await this.loadBoard(); } catch (e) { /* loadBoard meldet selbst */ }
   },
 
   // ── Motive ─────────────────────────────────────────────────────────────
@@ -191,6 +205,8 @@ export const crudMethods = {
   // einem Thema zugeordnet, danach im Panel selektiert + Namensfeld fokussiert zum
   // sofortigen Umbenennen.
   async createMotifAt(themeId) {
+    // busy-Guard: ein Doppelklick auf «+» legte sonst zwei Motive an.
+    if (this.busy) return;
     this.busy = true;
     try {
       const body = { book_id: this._bookId(), name: window.__app.t('motiv.motif.newName') };
@@ -206,6 +222,7 @@ export const crudMethods = {
   // Thema direkt anlegen (aus dem Graph-Kontextmenü) — mit Default-Namen; danach im
   // Panel-Editor selektiert + Namensfeld fokussiert zum sofortigen Umbenennen.
   async createThemeQuick() {
+    if (this.busy) return;
     this.busy = true;
     try {
       const theme = await sendJson('/motifs/themes', 'POST', { book_id: this._bookId(), name: window.__app.t('motiv.theme.newName') });
@@ -304,12 +321,26 @@ export const crudMethods = {
         rec.after.links = links;
       }
       this._pushUndo(rec);
+      if (!isSelectedBook(m.book_id)) return; // Buchwechsel-Commit: s. _saveThemeEditNow
       await this.loadBoard();
       // Inzwischen ein anderes Motiv gewählt (Buchwechsel, Reset): dessen Puffer
       // gehören nicht diesem Save.
       if (this.selectedMotifId === m.id) this._reloadUnchangedBuffers(this.selectedMotif(), sent);
       this.errorMessage = '';
-    } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
+    } catch (e) {
+      this.errorMessage = window.__app.t('motiv.error.save');
+      // Teilerfolg (PATCH durch, Links-PUT gescheitert): der Kern liegt schon auf
+      // dem Server — rückgängig machbar halten und den Kern-Puffer nachziehen. Die
+      // Verknüpfungen bleiben ungespeichert im Puffer, der nächste Save schickt
+      // nur noch sie.
+      if (rec.after.core && isSelectedBook(m.book_id)) {
+        this._pushUndo(rec);
+        try {
+          await this.loadBoard();
+          if (this.selectedMotifId === m.id) this._reloadUnchangedBuffers(this.selectedMotif(), sent, { links: false });
+        } catch (_) { /* loadBoard meldet selbst */ }
+      }
+    }
     finally { this.busy = false; }
   },
   // Momentaufnahme aller Puffer als Vergleichsschlüssel (Kern-Felder einzeln,
@@ -330,7 +361,9 @@ export const crudMethods = {
   },
   // Nach dem Save: jedes Feld, das seit dem Senden unverändert ist, aus dem
   // Server-Stand neu füllen; geänderte Felder (weitergetippt) stehen lassen.
-  _reloadUnchangedBuffers(m, sent) {
+  // links:false — nur die Kern-Felder nachziehen (Teilerfolg: Verknüpfungen sind
+  // nicht gespeichert und bleiben im Puffer).
+  _reloadUnchangedBuffers(m, sent, { links = true } = {}) {
     if (!m) { this._loadMotifBuffer(null); this._loadLinkBuffer(null); return; }
     const now = this._motifBufferSnapshot();
     if (now.editName === sent.editName) this.editName = m.name || '';
@@ -340,6 +373,7 @@ export const crudMethods = {
       this.editTriggerTerms = (m.trigger_terms || []).slice();
       this.newTriggerTerm = '';
     }
+    if (!links) return;
     const fresh = { editFigures: 'figures', editDraftFigures: 'draftFigures', editBeats: 'beats', editChapters: 'chapters', editPages: 'pages' };
     for (const [buf, src] of Object.entries(fresh)) {
       if (now[buf] === sent[buf]) this[buf] = (m[src] || []).map(x => ({ ...x }));
@@ -354,142 +388,6 @@ export const crudMethods = {
       if (this.selectedMotifId === motif.id) { this.selectedMotifId = null; this.occurrences = []; }
       await this.loadBoard();
     } catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
-  },
-
-  // ── Beziehungen (Motiv ↔ Motiv) ──────────────────────────────────────────
-  // Kuratierte Typ-Auswahl fürs Beziehungs-Picker (stabile Schlüssel, Reihenfolge).
-  // Freitext-Alt-Kanten bleiben lesbar: motifRelLabel fällt auf den rohen Wert zurück.
-  motifRelTypes() { return MOTIF_REL_TYPES; },
-
-  motifRelLabel(typ) {
-    const key = 'motiv.relation.type.' + typ;
-    const label = window.__app.t(key);
-    return label === key ? typ : label;
-  },
-
-  async addRelation() {
-    const from = this.selectedMotifId;
-    const to = this.newRelationTargetId ? Number(this.newRelationTargetId) : null;
-    const typ = (this.newRelationTyp || '').trim();
-    // Doppelklick: der zweite Request bekäme 409 und meldete „existiert schon",
-    // obwohl der erste gerade erfolgreich war.
-    if (!from || !to || from === to || !typ || this._relationAdding) return;
-    this._relationAdding = true;
-    try {
-      const rel = await sendJson('/motifs/relations', 'POST', { from_motif_id: from, to_motif_id: to, typ });
-      this._pushUndo({ kind: 'create-relation', id: rel?.id });
-      this.newRelationTargetId = '';
-      this.newRelationTyp = '';
-      await this.loadBoard();
-    } catch (e) {
-      // 409: das Paar trägt diesen Typ schon — sagen, statt still nichts zu tun.
-      this.errorMessage = window.__app.t(e?.status === 409 ? 'motiv.relations.exists' : 'motiv.error.save');
-    } finally { this._relationAdding = false; }
-  },
-  async deleteRelation(rel) {
-    const snapshot = { from: rel.from_motif_id, to: rel.to_motif_id, typ: rel.typ };
-    try {
-      await sendJson(`/motifs/relations/${rel.id}`, 'DELETE');
-      this._pushUndo({ kind: 'delete-relation', id: rel.id, snapshot });
-      await this.loadBoard();
-    }
-    catch (e) { this.errorMessage = window.__app.t('motiv.error.save'); }
-  },
-  // Beziehungen, die das gewählte Motiv berühren (mit Richtungs-/Partner-Label).
-  relationsForSelected() {
-    const id = this.selectedMotifId;
-    if (!id) return [];
-    return this.relations
-      .filter(r => r.from_motif_id === id || r.to_motif_id === id)
-      .map(r => {
-        const otherId = r.from_motif_id === id ? r.to_motif_id : r.from_motif_id;
-        const other = this.motifById(otherId);
-        return { ...r, outgoing: r.from_motif_id === id, otherId, otherName: other ? other.name : '?' };
-      });
-  },
-
-  // ── Soll-Verknüpfungen (explizit gespeichert via Save/Cancel, kein Auto-Save) ─
-  // Die Referenz-Gruppen bearbeiten lokale Puffer (editFigures/…); erst saveMotifEdit() schickt
-  // den Full-Replace aller fünf Brücken (ein Motiv-Save deckt Kern-Felder + Links).
-  // kind (figures|draftFigures|beats|chapters|pages) → Puffer-Property.
-  _linkBufKey(kind) {
-    return { figures: 'editFigures', draftFigures: 'editDraftFigures', beats: 'editBeats', chapters: 'editChapters', pages: 'editPages' }[kind];
-  },
-  // Identitäts-Property im Puffer-Item: Katalog-Figuren tragen die TEXT-fig_id als
-  // `figId`, alle übrigen Brücken die INTEGER-`id`.
-  _linkIdKey(kind) { return kind === 'figures' ? 'figId' : 'id'; },
-  // Verknüpfungs-Puffer aus dem Motiv füllen (bei Auswahl/Cancel/nach Save). Kopien,
-  // damit Puffer-Mutationen den Board-State nicht anfassen, bevor gespeichert wird.
-  _loadLinkBuffer(m) {
-    this.editFigures = m ? (m.figures || []).map(x => ({ ...x })) : [];
-    this.editDraftFigures = m ? (m.draftFigures || []).map(x => ({ ...x })) : [];
-    this.editBeats = m ? (m.beats || []).map(x => ({ ...x })) : [];
-    this.editChapters = m ? (m.chapters || []).map(x => ({ ...x })) : [];
-    this.editPages = m ? (m.pages || []).map(x => ({ ...x })) : [];
-  },
-  // Figuren-Combobox mischt zwei Quellen; der Auswahl-Wert trägt ein Präfix
-  // (fig:<fig_id> = Komplettanalyse, draft:<id> = Plotwerkstatt) → richtige Brücke.
-  addFigureLink(val) {
-    if (val == null || val === '') return;
-    const s = String(val);
-    if (s.startsWith('draft:')) this.addLink('draftFigures', s.slice(6));
-    else this.addLink('figures', s.startsWith('fig:') ? s.slice(4) : s);
-  },
-  // Verknüpfung im Puffer hinzufügen/entfernen (kein Persist — erst saveMotifEdit).
-  toggleLink(kind, item) {
-    if (!this.selectedMotif()) return;
-    const idKey = this._linkIdKey(kind);
-    const arr = this[this._linkBufKey(kind)];
-    const ix = arr.findIndex(x => x[idKey] === item[idKey]);
-    if (ix >= 0) arr.splice(ix, 1);
-    else arr.push(item);
-  },
-  // Verknüpfung per Auswahl-Wert (Combobox) in den Puffer legen — Item aus der Quelle auflösen.
-  addLink(kind, idVal) {
-    if (!this.selectedMotif() || idVal == null || idVal === '') return;
-    let item = null;
-    if (kind === 'figures') {
-      // Katalog-Figuren tragen die TEXT-fig_id im `.id`-Feld (siehe /figures: id = f.fig_id),
-      // NICHT in `.fig_id`. Die Soll-Brücke speichert sie als `figId`.
-      const f = (this.$store.catalog.figuren || []).find(x => String(x.id) === String(idVal));
-      if (f) item = { figId: f.id, name: f.name };
-    } else if (kind === 'draftFigures') {
-      const d = (this.allDraftFiguren || []).find(x => String(x.id) === String(idVal));
-      if (d) item = { id: Number(d.id), name: d.name };
-    } else if (kind === 'beats') {
-      const b = this.allBeats.find(x => String(x.id) === String(idVal));
-      if (b) item = { id: b.id, titel: b.titel };
-    } else if (kind === 'chapters') {
-      const c = (this.$store.nav.tree || []).find(t => t.type === 'chapter' && String(t.id) === String(idVal));
-      if (c) item = { id: Number(idVal), name: c.name };
-    } else if (kind === 'pages') {
-      const p = (this.$store.nav.pages || []).find(x => String(x.id) === String(idVal));
-      if (p) item = { id: Number(idVal), name: p.name };
-    }
-    if (!item) return;
-    const idKey = this._linkIdKey(kind);
-    const arr = this[this._linkBufKey(kind)];
-    if (arr.some(x => x[idKey] === item[idKey])) return; // schon verknüpft
-    arr.push(item);
-  },
-
-  hasLink(kind, idVal) {
-    if (!this.selectedMotif()) return false;
-    const idKey = this._linkIdKey(kind);
-    return this[this._linkBufKey(kind)].some(x => x[idKey] === idVal);
-  },
-
-  // Ungespeicherte Änderungen an den Soll-Verknüpfungen? (ID-Mengen-Vergleich Puffer ↔ Motiv.)
-  // Fliesst in motifDirty() ein — mitgespeichert vom einen Motiv-Save/Cancel.
-  linksDirty() {
-    const m = this.selectedMotif();
-    if (!m) return false;
-    const key = (arr, k) => (arr || []).map(x => String(x[k])).sort().join(',');
-    return key(this.editFigures, 'figId') !== key(m.figures, 'figId')
-      || key(this.editDraftFigures, 'id') !== key(m.draftFigures, 'id')
-      || key(this.editBeats, 'id') !== key(m.beats, 'id')
-      || key(this.editChapters, 'id') !== key(m.chapters, 'id')
-      || key(this.editPages, 'id') !== key(m.pages, 'id');
   },
 
   // ── Auswahl + Fundstellen ────────────────────────────────────────────────

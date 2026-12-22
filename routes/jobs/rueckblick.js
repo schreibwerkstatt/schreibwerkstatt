@@ -33,6 +33,7 @@ const crypto = require('crypto');
 const { toIntId } = require('../../lib/validate');
 const { sessionEmail } = require('../../lib/acl');
 const { isTagebuchBook } = require('../../lib/buchtyp');
+const { throwIfAborted } = require('../../lib/abort.js');
 
 const rueckblickRouter = express.Router();
 
@@ -211,7 +212,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
         logger.info(`Rückblick «${zeitraum}»: ${totalChars} Zeichen → Map-Reduce über ${groups.length} Gruppe(n)${byMonth ? `, ${cachedParts.filter(Boolean).length} Monat(e) aus dem Cache` : ''}.`);
         const partResults = [];
         for (let gi = 0; gi < groups.length; gi++) {
-          if (jobAbortControllers.get(jobId)?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+          throwIfAborted(jobAbortControllers.get(jobId)?.signal);
           const g = groups[gi];
           if (cachedParts[gi]) { partResults.push({ ...cachedParts[gi], monat: g.label }); continue; }
           const fromPct = 55 + Math.round((gi / groups.length) * 30);

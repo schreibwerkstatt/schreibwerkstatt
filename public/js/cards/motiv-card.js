@@ -84,11 +84,14 @@ export function registerMotivCard() {
     // Default zu (Spalten = oberste Kapitel, Teilbaum summiert).
     bandExpanded: {},
     bandDetailLoading: false,
+    // Laufnummer der jüngsten Fundstellen-Anfrage des Bands (Lade-Anzeige, band.js).
+    _bandLoadSeq: 0,
     // Konsistenz-Befunde (GET /motifs/consistency — Messung, kein KI-Lauf).
     // checksScanned=false heisst: der Ist-Index ist leer, es wurde also nicht
-    // gemessen — nicht „alles in Ordnung".
+    // gemessen — nicht „alles in Ordnung". null = noch unbekannt (Abfrage läuft
+    // oder scheiterte): dann gilt nichts als «fehlend» und kein Hinweis erscheint.
     checks: [],
-    checksScanned: true,
+    checksScanned: null,
     checksLoading: false,
     selectedCheckIdx: null,
     // KI-Urteil (Job `motif-consistency`) — zweite Schicht neben der Messung.
@@ -189,6 +192,7 @@ export function registerMotivCard() {
     _occSeq: 0,
     // Laufender Motiv-Save (saveMotifEdit) — weitere Aufrufe warten darauf
     _motifSaving: null,
+    _themeSaving: null,
     _lifecycle: null,
 
     init() {
@@ -221,14 +225,17 @@ export function registerMotivCard() {
         // an der ID, nicht am gewählten Buch — der Save trifft das richtige Objekt.
         onBookChanged: async () => {
           this._flushLayoutSave();
-          await this._commitPendingEdits();
+          const saved = await this._commitPendingEdits();
           this.resetMotiv();
+          // Scheiterte der Commit, ist die Änderung weg — das sagen statt schweigen.
+          if (!saved) this.errorMessage = window.__app.t('motiv.error.unsavedLost');
           if (window.__app.showMotivCard && this.$store.nav.selectedBookId) this.loadBoard();
         },
         onViewReset: async () => {
           this._flushLayoutSave();
-          await this._commitPendingEdits();
+          const saved = await this._commitPendingEdits();
           this.resetMotiv();
+          if (!saved) this.errorMessage = window.__app.t('motiv.error.unsavedLost');
         },
         onCardRefresh: () => this.loadBoard(),
         wake: () => this.loadBoard({ silent: true }),

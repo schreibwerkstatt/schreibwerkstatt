@@ -18,9 +18,16 @@ export const lifecycleMethods = {
   //
   // `silent`: Tab-Rueckkehr — erst holen, dann vergleichen. Ist das Board
   // unveraendert, bleibt alles stehen, auch der Undo-Verlauf; nur echte
-  // Aenderungen laufen durch den normalen Pfad.
-  async loadBoard({ silent = false } = {}) {
+  // Aenderungen laufen durch den normalen Pfad. Laeuft gerade eine Mutation,
+  // ein Undo/Redo oder ein Drag, wartet er (`_pendingWake`, mutation.js) — sonst
+  // ueberschriebe er das optimistische Modell und leerte die Historie mitten im
+  // Schreiben.
+  //
+  // `keepError`: eine schon gesetzte Fehlermeldung ueberlebt den Reload (Rollback
+  // nach gescheitertem Speichern: der User soll sehen, warum das Board zuruecksprang).
+  async loadBoard({ silent = false, keepError = false } = {}) {
     const app = window.__app;
+    if (silent && this._boardWriteActive()) { this._pendingWake = true; return; }
     const bookId = Alpine.store('nav').selectedBookId;
     const isCurrent = loadToken(this, '_boardLoadSeq', bookId);
     const stale = () => !isCurrent();
@@ -35,6 +42,7 @@ export const lifecycleMethods = {
     try {
       const data = await fetchJson(`/plot?book_id=${bookId}`);
       if (stale()) return;
+      if (silent && this._boardWriteActive()) { this._pendingWake = true; return; }
       if (silent) {
         const same = sameData(data.acts || [], this.acts) && sameData(data.threads || [], this.threads)
           && sameData(data.beats || [], this.beats) && sameData(data.relations || [], this.relations)
@@ -56,7 +64,7 @@ export const lifecycleMethods = {
       // beatAnchorKnown (ohne je gelaufenen Anchor kein rotes 'drift').
       this.beatAnchorInfo = data.beatAnchor || null;
       this.beatAnchorStale = !!(data.beatAnchor && data.beatAnchor.stale);
-      this.errorMessage = '';
+      if (!keepError) this.errorMessage = '';
       // Ideen-Plaketten (eigene Pendenzen an einem Beat) — non-fatal und ohne
       // await: eine fehlende Nebenlesung darf das Board nicht aufhalten.
       this.loadIdeaBacklinks('beat');
@@ -162,6 +170,9 @@ export const lifecycleMethods = {
     this.anchorProgress = 0;
     this._beatSavePromise = null;
     this._pendingFocusBeatId = null;
+    // Laufende Mutationen des alten Buchs geben `busy` nicht mehr frei (mutation.js).
+    this._activeMutation = null;
+    this._pendingWake = false;
     if (window.Alpine) window.Alpine.store('nav').plotBeatId = null;
     // `plotFilters` bewusst NICHT hier: die Filterleiste gehört dem
     // Persistenz-Layer (PLOT_FILTER_SCOPES in plot-card.js), der sie beim

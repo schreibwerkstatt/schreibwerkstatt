@@ -430,14 +430,12 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
   padding: var(--space-xs) var(--space-sm);
-  cursor: pointer;
 }
 .motiv-check--open { border-color: var(--card-accent); }
 /* Kopfzeile trägt nur Plakette + Verweise (Motiv, Abschnitt), der Befundtext
    steht darunter in voller Breite. Text und Chips in einer Zeile quetschten die
    Chips bei mehrsätzigen KI-Befunden auf «Ei…» zusammen. */
 .motiv-check-head { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; }
-.motiv-check-head .history-chevron { margin-left: auto; }
 .motiv-check-text {
   margin: var(--space-2xs) 0 0;
   font-size: var(--font-size-sm);

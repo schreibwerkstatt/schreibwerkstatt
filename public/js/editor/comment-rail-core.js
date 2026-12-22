@@ -14,6 +14,7 @@
 // frisch via locateRange lokalisiert.
 
 import { fetchJson, sendJson, escHtml } from '../utils.js';
+import { EVT } from '../events.js';
 import { loadDiff } from '../lazy-libs.js';
 import { renderInline } from '../page-revision-diff.js';
 import { locateRange, resolveCurrentQuote, anchorFromRow, quoteWindow } from '../share-anchor.js';
@@ -22,14 +23,7 @@ import { groupThreads } from './comment-threads.js';
 import { avatarInitials } from '../avatar.js';
 import { compareText } from '../i18n.js';
 import { highlightRegistry } from './shared/highlights.js';
-import { contentRepo } from '../repo/content.js';
-import { savePage } from './shared/page-api.js';
-import { stripFocusArtefacts } from '../utils.js';
-import { applySuggestionToHtml, suggestionReasonKey } from './comment-suggestion.js';
-import { suggestionDiffParts } from '../diff/suggestion-diff.js';
-
-// Template ruft je Render; der LCS läuft nur einmal je (Stelle, Vorschlag).
-const _suggestionDiffMemo = new Map();
+import { createSuggestionMethods } from './comment-rail-suggestion.js';
 
 const anchorOf = anchorFromRow;
 
@@ -66,6 +60,9 @@ function wrapP(text) {
 //     `busy`: die Oberfläche hat dort ungespeicherte Änderungen (Bucheditor) —
 //     Übernehmen wartet, statt sie zu überschreiben.
 //   afterSuggestionApplied({ pageId, html, saved }, ctx) → neuen Stand anzeigen
+//   id                     → Kennung der Leiste ('notebook' | 'bookeditor'): eigene
+//     Änderungen melden die Leisten einander per EVT.SHARE_COMMENTS_CHANGED
+//     `{ from: id }`; die auslösende Leiste ignoriert ihr eigenes Echo.
 export function createCommentRail(cfg) {
   const K = cfg.keys;
 
@@ -92,6 +89,24 @@ export function createCommentRail(cfg) {
     ctx[K.recomputeRaf] = null;
   };
 
+  // Sperren je Thread (Antworten bzw. Erledigt/Vorschlag-Entscheid): eine Map
+  // { [rootId]: true } statt eines Einzelwerts — sonst gäbe das Ende einer
+  // Aktion an Thread A die Knöpfe eines noch laufenden «Übernehmen» an B frei.
+  const lock = (ctx, key, id) => { ctx[key] = { ...(ctx[key] || {}), [id]: true }; };
+  const unlock = (ctx, key, id) => {
+    const next = { ...(ctx[key] || {}) };
+    delete next[id];
+    ctx[key] = next;
+  };
+  const locked = (ctx, key, id) => !!(ctx[key] || {})[id];
+
+  // Die andere Leiste im selben Tab hält ihre eigene Kopie der Kommentare und
+  // bekommt eigene Änderungen nicht über den Buch-Kanal (der Server schickt
+  // dem auslösenden Tab kein Echo) — darum lokal melden.
+  const notifyOthers = () => {
+    try { window.dispatchEvent(new CustomEvent(EVT.SHARE_COMMENTS_CHANGED, { detail: { from: cfg.id } })); } catch {}
+  };
+
   const clearHL = () => {
     const api = highlightsApi();
     if (!api) return;
@@ -113,6 +128,19 @@ export function createCommentRail(cfg) {
     // gestartetes Laden den alten Zustand trägt. Nicht reaktiv, nur Zähler.
     _railBumpLoadSeq() { this._railLoadSeq = (this._railLoadSeq || 0) + 1; return this._railLoadSeq; },
 
+    // Nach einer eigenen Änderung (Antwort, Erledigt, Vorschlag-Entscheid):
+    // laufendes Laden entwerten (es trägt den Stand von vorher) — und, falls
+    // eines lief, danach frisch laden: es konnte gerade den neuen Kommentar
+    // eines Lesers bringen, für den kein weiteres Ereignis mehr kommt. Das neue
+    // Laden startet nach dem Schreiben und sieht beides. Die andere Leiste im
+    // Tab erfährt die Änderung per Ereignis.
+    _railAfterLocalChange() {
+      const wasLoading = !!this._railLoadInFlight;
+      this._railBumpLoadSeq();
+      if (wasLoading) this._railLoad();
+      notifyOthers();
+    },
+
     // Zustand an die AKTUELLE Zeile schreiben (per id), nicht an das beim Klick
     // gegriffene Objekt — ein Neuladen dazwischen ersetzt die Zeilen-Objekte.
     _railPatchRow(root, patch) {
@@ -126,15 +154,28 @@ export function createCommentRail(cfg) {
       if (!id) { this[K.loadingBookId] = null; this[K.comments] = []; this[K.threads] = []; return; }
       this[K.loadingBookId] = id;
       const seq = this._railBumpLoadSeq();
+      this._railLoadInFlight = seq;
       let rows;
+      let failed = false;
       try {
         rows = await fetchJson(`/share/api/book-comments/${encodeURIComponent(id)}`);
-      } catch {
-        rows = [];
+      } catch (e) {
+        failed = e;
+      } finally {
+        if (this._railLoadInFlight === seq) this._railLoadInFlight = 0;
       }
       // Buch in der Zwischenzeit gewechselt oder Karte zurückgesetzt? Verwerfen —
       // auch im Fehlerfall, sonst leert ein später Fehler die Liste des neuen Buchs.
       if (this[K.loadingBookId] !== id || seq !== this._railLoadSeq) return;
+      if (failed) {
+        // Neuladen gescheitert (Netz, 500): den bisherigen Stand dieses Buchs
+        // behalten — ein Leeren nähme Threads, Zähler und offene Antwort-
+        // Entwürfe ohne Meldung weg. Nur das erste Laden eines Buchs startet leer.
+        if (this._railLoadedBookId !== id) { this[K.comments] = []; this._railSchedule(); }
+        reportError('share.comments.loadFailed', failed);
+        return;
+      }
+      this._railLoadedBookId = id;
       this[K.comments] = Array.isArray(rows) ? rows : [];
       this._railSchedule();
     },
@@ -243,7 +284,13 @@ export function createCommentRail(cfg) {
         this[K.generalThreads] = generalF;
       }
       const inView = (id) => onViewF.some(t => t.root.id === id) || generalF.some(t => t.root.id === id);
-      if (this[K.selectedRootId] && !inView(this[K.selectedRootId])) this[K.selectedRootId] = null;
+      if (this[K.selectedRootId] && !inView(this[K.selectedRootId])) {
+        // Ausgeblendet (Filter, erledigt, gelöscht): auch die aktive Markierung
+        // weg — sie hielte sonst die Stelle und alte DOM-Knoten fest.
+        this[K.selectedRootId] = null;
+        const hl = highlightsApi();
+        if (hl) { try { hl.delete(cfg.hlActive); } catch {} }
+      }
 
       // Anker-Highlights nur bei sichtbarer Leiste — eingeklappt = Kommentare aus,
       // also auch keine markierten Stellen im Text. Nur die sichtbaren (gefilterten)
@@ -301,13 +348,17 @@ export function createCommentRail(cfg) {
 
     // Klick im Text → rootId des verankerten Threads, dessen Range den Klickpunkt
     // enthält (oder null). „Stelle geändert"-Threads haben keine Range → übersprungen.
+    // Erledigte Threads sind im Text nicht markiert und darum kein Klickziel —
+    // ausser dem gerade gewählten (seine Stelle ist aktiv hervorgehoben).
     _railHitTest(clientX, clientY) {
       const view = cfg.scopeEl();
       if (!view) return null;
       const pos = caretPointAt(clientX, clientY);
       if (!pos || !pos.node) return null;
+      const sel = this[K.selectedRootId];
       for (const t of (this[K.threads] || [])) {
         if (t.changed) continue;
+        if (t.root.resolved_at && t.root.id !== sel) continue;
         const range = locateRange(view, anchorOf(t.root));
         if (!range) continue;
         try { if (range.isPointInRange(pos.node, pos.offset)) return t.root.id; } catch {}
@@ -388,48 +439,40 @@ export function createCommentRail(cfg) {
       return { label, initials: avatarInitials(label), hue: app.userAvatarHue(seed) };
     },
 
-    // Änderungsvorschlag als Wort-Diff, gekürzt auf die geänderten Sätze
-    // (diff/suggestion-diff.js) — dieselbe Darstellung wie im Share-Reader.
-    // Zu langer Text: neuer Text ungemarkert als Einfügung.
-    commentSuggestionParts(root) {
-      const quote = root.anchor_quote || '';
-      const text = root.suggestion_text || '';
-      const key = `${quote}\u0000${text}`;
-      let parts = _suggestionDiffMemo.get(key);
-      if (!parts) {
-        parts = suggestionDiffParts(quote, text) || [{ t: 'add', v: text, c: 'diff-add' }];
-        if (_suggestionDiffMemo.size > 200) _suggestionDiffMemo.clear();
-        _suggestionDiffMemo.set(key, parts);
-      }
-      return parts;
-    },
-
     async _railReply(thread) {
       const rootId = thread.root.id;
       const token = thread.root.share_token;
       const body = (this[K.replyDrafts][rootId] || '').trim();
-      if (!body || !token) return;
-      this[K.savingReply] = rootId;
+      if (!body || !token || locked(this, K.savingReply, rootId)) return;
+      lock(this, K.savingReply, rootId);
       try {
         const reply = await sendJson(`/share/api/links/${encodeURIComponent(token)}/comments`, 'POST', { parent_id: rootId, body });
-        this[K.comments] = [...this[K.comments], reply];
+        // Ein vorher gestartetes Laden trüge den Stand ohne diese Antwort und
+        // überschriebe sie — darum entwerten (und ggf. neu laden).
+        this._railAfterLocalChange();
+        if (!this[K.comments].some(c => c.id === reply.id)) this[K.comments] = [...this[K.comments], reply];
         this[K.replyDrafts][rootId] = '';
         this._railRecompute();
       } catch (e) {
         // Entwurf bleibt stehen — der User kann erneut senden.
         reportError('share.comments.replyFailed', e);
       } finally {
-        this[K.savingReply] = null;
+        unlock(this, K.savingReply, rootId);
       }
     },
 
     async _railResolve(comment) {
+      if (locked(this, K.savingResolve, comment.id)) return;
       const resolved = !comment.resolved_at;
-      this[K.savingResolve] = comment.id;
+      lock(this, K.savingResolve, comment.id);
       try {
-        await sendJson(`/share/api/comments/${comment.id}/resolve`, 'PATCH', { resolved });
-        this._railBumpLoadSeq();
-        this._railPatchRow(comment, { resolved_at: resolved ? new Date().toISOString() : null });
+        const res = await sendJson(`/share/api/comments/${comment.id}/resolve`, 'PATCH', { resolved });
+        this._railAfterLocalChange();
+        // Erledigen lehnt einen offenen Vorschlag mit ab — Zustand vom Server.
+        const row = res?.comment;
+        this._railPatchRow(comment, row
+          ? { resolved_at: row.resolved_at, suggestion_state: row.suggestion_state }
+          : { resolved_at: resolved ? new Date().toISOString() : null });
         // Neu auflösen: erledigte Stellen verlieren ihr Highlight, und der
         // Status-Filter (offen/erledigt) blendet den Thread ggf. aus.
         this._railRecompute();
@@ -439,73 +482,11 @@ export function createCommentRail(cfg) {
       } catch (e) {
         reportError('share.comments.resolveFailed', e);
       } finally {
-        this[K.savingResolve] = null;
+        unlock(this, K.savingResolve, comment.id);
       }
     },
 
-    // Änderungsvorschlag (Review-Modus) übernehmen oder ablehnen. Übernehmen:
-    // Abschnitt frisch laden, Stelle im verankerten Block ersetzen (genau ein
-    // Treffer, comment-suggestion.js), mit Versionsprüfung speichern, dann den
-    // Entscheid festhalten — in dieser Reihenfolge, damit ein gescheiterter Save
-    // nie als «übernommen» dasteht. Revisions-Quelle 'review': die Revisions-
-    // liste zeigt, dass die Änderung aus dem Review kam.
-    async _railDecideSuggestion(thread, decision) {
-      const root = thread?.root;
-      if (!root || root.suggestion_text == null || this[K.savingResolve] === root.id) return;
-      const app = window.__app;
-      this[K.savingResolve] = root.id;
-      try {
-        if (decision === 'accept') {
-          const target = cfg.suggestionTarget?.(thread, this);
-          if (target?.busy) { reportError('share.comments.suggestion.busy', null); return; }
-          if (!target?.pageId) { reportError(suggestionReasonKey('blockGone'), null); return; }
-          const page = await contentRepo.loadPage(target.pageId, { fresh: true });
-          const res = applySuggestionToHtml(stripFocusArtefacts(page.html || ''), {
-            bid: root.anchor_bid, quote: root.anchor_quote, replacement: root.suggestion_text,
-          });
-          const already = res.reason === 'alreadyApplied';
-          if (res.reason && !already) { reportError(suggestionReasonKey(res.reason), null); return; }
-          if (!already) {
-            let saved;
-            try {
-              saved = await savePage(target.pageId, {
-                html: res.html, pageName: page.name || target.pageName, source: 'review',
-                expectedUpdatedAt: page.updated_at || null,
-              });
-            } catch (e) {
-              reportError(e?.status === 409 ? 'share.comments.suggestion.conflict' : 'share.comments.suggestion.failed', e);
-              return;
-            }
-            app?._syncPageStatsAfterSave?.({ id: target.pageId, updated_at: saved?.updated_at || null }, res.html);
-            // Der Abschnitt ist gespeichert — die Oberfläche zieht nach, auch wenn
-            // der Status-PATCH gleich scheitert (sonst zeigte sie den alten Text).
-            await cfg.afterSuggestionApplied?.({ pageId: target.pageId, html: res.html, saved }, this);
-          }
-          try {
-            await sendJson(`/share/api/comments/${root.id}/suggestion`, 'PATCH', { state: 'accepted' });
-          } catch (e) {
-            // Text steht, Status nicht: ein erneutes «Übernehmen» erkennt den
-            // übernommenen Text (alreadyApplied) und setzt nur den Status.
-            reportError(already ? 'share.comments.suggestion.failed' : 'share.comments.suggestion.statusFailed', e);
-            return;
-          }
-          this._railBumpLoadSeq();
-          this._railPatchRow(root, { suggestion_state: 'accepted', resolved_at: root.resolved_at || new Date().toISOString() });
-          app?.setStatus?.(app.t(already ? 'share.comments.suggestion.alreadyApplied' : 'share.comments.suggestion.applied'), false, 4000);
-        } else {
-          const state = decision === 'reject' ? 'rejected' : 'open';
-          await sendJson(`/share/api/comments/${root.id}/suggestion`, 'PATCH', { state });
-          this._railBumpLoadSeq();
-          this._railPatchRow(root, { suggestion_state: state });
-        }
-        this._railRecompute();
-        app?.refreshShareCommentCounts?.();
-      } catch (e) {
-        reportError('share.comments.suggestion.failed', e);
-      } finally {
-        this[K.savingResolve] = null;
-      }
-    },
+    ...createSuggestionMethods(cfg, { reportError, lock, unlock, locked }),
 
     async _railDelete(comment) {
       const ok = await window.__app.appConfirm({
@@ -516,6 +497,7 @@ export function createCommentRail(cfg) {
       if (!ok) return;
       try {
         await fetchJson(`/share/api/comments/${comment.id}`, { method: 'DELETE' });
+        notifyOthers();
         // Root-Delete kaskadiert serverseitig — Buch-Kommentare neu laden + Badge syncen.
         await this._railLoad();
         window.__app?.refreshShareCommentCounts?.();

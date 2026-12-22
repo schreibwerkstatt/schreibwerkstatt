@@ -11,15 +11,19 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts,
   tps, createJob, enqueueJob, findActiveJobId, jsonBody, _modelName, applyEffortSetting,
+  throwIfCancelled,
 } = require('./shared');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
-const { resolveProvider } = require('../../lib/ai');
+const { resolveProvider, getContextConfigFor, estimatePromptTokens, assertPromptFitsContext } = require('../../lib/ai');
 const { setContext } = require('../../lib/log-context');
 const plotDb = require('../../db/plot');
 const {
   commonPlotContext, consistencyExtras, rechercheContext, anchorContext, prioritize,
+  ctxTierIndex, buildWithinBudget,
 } = require('./plot/context');
+const { loadTimeFindings } = require('./plot/time-findings');
+const { clampBeatTitel } = require('../../lib/plot-limits');
 const { normalizeKonflikte, normalizeErledigt, buildDeltaContext } = require('./plot/result');
 const { resolveBeatRefs } = require('./plot/beat-refs');
 
@@ -38,22 +42,35 @@ function _applyPlotEffort(userEmail, logger) {
   applyEffortSetting('ai.claude.effort.plot', resolveProvider({ userEmail }), logger, 'Plot');
 }
 
-// Zielakt passt zum Strang (Hybrid-Akte): ein Strang mit eigener Aktstruktur
-// brainstormt nur in seinen eigenen Akten, ein Strang ohne (und die „ohne
-// Strang"-Lane) nur in geteilten Akten — sonst landete ein Vorschlag in einer
-// Zelle, die das Board gar nicht rendert.
-function brainstormActFitsThread(act, threadId, threadHasOwnActs) {
-  if (threadId == null) return act.thread_id == null;
-  return threadHasOwnActs ? act.thread_id === threadId : act.thread_id == null;
+// Passt der gebaute Prompt ins Kontextfenster? Dieselbe Rechnung wie der
+// Preflight in aiCall (assertPromptFitsContext), nur ohne Werfen — der Job baut
+// dann eine Budget-Stufe tiefer neu (buildWithinBudget), statt abzubrechen.
+function _promptFits(prompt, system, maxTokens, userEmail) {
+  try {
+    const cfg = getContextConfigFor(resolveProvider({ userEmail }));
+    const maxOut = Math.min(maxTokens, cfg.maxTokensOut || maxTokens);
+    assertPromptFitsContext({ cfg, maxTokensOut: maxOut, estTokIn: estimatePromptTokens([prompt, system], cfg.charsPerToken) });
+    return true;
+  } catch (e) {
+    if (e.code === 'AI_CONTEXT_OVERFLOW') return false;
+    return true; // ohne belastbare Konfiguration entscheidet der Preflight im Call
+  }
+}
+
+function _downgradeLogger(logger, label, bookId) {
+  return (from, to) => logger.warn(`${label}: Prompt passt nicht ins Kontextfenster (Budget-Stufe ${from}) — baue mit Stufe ${to} neu book=${bookId}`);
 }
 
 // Belege je Beat aus dem Verankerungs-Index (stärkste Fundstelle mit page_id).
+// `weak` = der Beleg ist nur thematisch ähnlich (SCHWACH im Prompt) — die UI zeigt
+// die Fundstelle dann als unsicher.
 function _belegById(beats, anchorMap) {
   const out = {};
   if (!anchorMap) return out;
   for (const b of beats) {
-    const top = (anchorMap[b.id]?.top || []).find(t => t.page_id);
-    if (top) out[b.id] = { page_id: top.page_id, page_name: top.page_name || null };
+    const a = anchorMap[b.id];
+    const top = (a?.top || []).find(t => t.page_id);
+    if (top) out[b.id] = { page_id: top.page_id, page_name: top.page_name || null, ...(a.weak ? { weak: true } : {}) };
   }
   return out;
 }
@@ -70,25 +87,40 @@ async function runPlotBrainstormJob(jobId, bookId, actId, threadId, userEmail) {
     const act = acts.find(a => a.id === actId);
     if (!act) throw i18nError('job.error.plot.actMissing');
 
-    const ctx = await commonPlotContext(bookId, userEmail);
-    const { BUCH_KONTEXT, limits, beats, outlineBeats, figuren, werkstattFiguren, kapitel, orte, zeitstrahl, threads, kuerzungen, locale } = ctx;
-    const threadInfo = threadId != null ? (threads.find(t => t.id === threadId) || null) : null;
-    // Recherche nur für die Zielzelle: an einen Beat dieses Akts ODER den Ziel-Strang
-    // geknüpftes Material.
-    const actBeatIds = new Set(beats.filter(b => b.act_id === actId).map(b => b.id));
-    const rech = prioritize(rechercheContext(bookId, userEmail)
-      .filter(r => r.beatIds.some(id => actBeatIds.has(id))
-        || (threadId != null && r.threadIds.includes(threadId))), limits.recherche);
-    kuerzungen.recherche = { shown: rech.items.length, total: rech.total };
+    if (act.archiviert) throw i18nError('job.error.plot.actArchived');
 
-    logger.info(`Plot-Brainstorm Start: book=${bookId} akt="${act.name}"#${act.id}${threadInfo ? ` strang="${threadInfo.name}"` : ''} beats=${beats.length} figuren=${figuren.length} orte=${orte.length} zeitstrahl=${zeitstrahl.length} werkstatt=${werkstattFiguren.length} recherche=${rech.items.length} locale=${locale}`);
+    const system = buildPlotSystemPrompt();
+    const built = await buildWithinBudget({
+      startTier: ctxTierIndex(userEmail),
+      onDowngrade: _downgradeLogger(logger, 'Plot-Brainstorm', bookId),
+      fits: (b) => _promptFits(b.prompt, system, BRAINSTORM_MAX_TOKENS, userEmail),
+      build: async (tier) => {
+        const ctx = await commonPlotContext(bookId, userEmail, { tier });
+        const { BUCH_KONTEXT, limits, beats, outlineBeats, figuren, werkstattFiguren, kapitel, orte, zeitstrahl, threads, kuerzungen, locale } = ctx;
+        const threadInfo = threadId != null ? (threads.find(t => t.id === threadId) || null) : null;
+        // Recherche nur für die Zielzelle: an einen Beat dieses Akts ODER den Ziel-Strang
+        // geknüpftes Material.
+        const actBeatIds = new Set(beats.filter(b => b.act_id === actId).map(b => b.id));
+        const rech = prioritize(rechercheContext(bookId, userEmail)
+          .filter(r => r.beatIds.some(id => actBeatIds.has(id))
+            || (threadId != null && r.threadIds.includes(threadId))), limits.recherche);
+        kuerzungen.recherche = { shown: rech.items.length, total: rech.total };
+        // „Nicht wiederholen"-Liste aus der vollen Zelle, nicht aus dem gekappten Outline.
+        const zielBeats = beats.filter(b => b.act_id === actId
+          && (threadInfo == null || (b.thread_id ?? null) === threadInfo.id));
+        const prompt = buildPlotBrainstormPrompt(act.id, acts, outlineBeats, BUCH_KONTEXT, figuren, kapitel, werkstattFiguren, threads, threadInfo, orte, zeitstrahl, rech.items,
+          { locale, kuerzungen, descMax: limits.descMax, zielBeats });
+        return { prompt, ctx, threadInfo, rech, limits };
+      },
+    });
+    const { beats, figuren, werkstattFiguren, orte, zeitstrahl, locale } = built.ctx;
+    const { threadInfo, rech } = built;
+
+    logger.info(`Plot-Brainstorm Start: book=${bookId} akt="${act.name}"#${act.id}${threadInfo ? ` strang="${threadInfo.name}"` : ''} beats=${beats.length} figuren=${figuren.length} orte=${orte.length} zeitstrahl=${zeitstrahl.length} werkstatt=${werkstattFiguren.length} recherche=${rech.items.length} budget=${built.limits.tier} locale=${locale}`);
     updateJob(jobId, { statusText: 'job.plot.brainstorm.aiReply', progress: 10 });
 
     const tok = { in: 0, out: 0, ms: 0 };
-    const result = await aiCall(jobId, tok,
-      buildPlotBrainstormPrompt(act.id, acts, outlineBeats, BUCH_KONTEXT, figuren, kapitel, werkstattFiguren, threads, threadInfo, orte, zeitstrahl, rech.items,
-        { locale, kuerzungen, descMax: limits.descMax }),
-      buildPlotSystemPrompt(),
+    const result = await aiCall(jobId, tok, built.prompt, system,
       10, 95, 1500, 0.3, BRAINSTORM_MAX_TOKENS, undefined, SCHEMA_PLOT_BRAINSTORM,
     );
 
@@ -98,11 +130,15 @@ async function runPlotBrainstormJob(jobId, bookId, actId, threadId, userEmail) {
     const titleOf = new Map(beats.map(b => [b.id, b.titel]));
     const vorschlaege = result.vorschlaege
       .filter(v => v && typeof v.label === 'string' && v.label.trim())
+      // Label = späterer Beat-Titel: nach dem Auflösen auf die Titel-Grenze der
+      // Beat-Route kappen, sonst scheiterte das Übernehmen mit TITEL_TOO_LONG.
       .map(v => ({
-        label: resolveBeatRefs(v.label.trim(), titleOf),
+        label: clampBeatTitel(resolveBeatRefs(v.label.trim(), titleOf)),
         begruendung: typeof v.begruendung === 'string' ? resolveBeatRefs(v.begruendung.trim(), titleOf) : '',
       }));
 
+    // Abgebrochen, während die Antwort lief → kein Lauf in der Historie.
+    throwIfCancelled(jobId);
     // Lauf historisieren (nur bei echten Vorschlägen). Best-effort.
     let runId = null;
     if (vorschlaege.length) {
@@ -148,27 +184,48 @@ async function runPlotConsistencyJob(jobId, bookId, userEmail) {
 
   try {
     _applyPlotEffort(userEmail, logger);
+    // Stichtag für den Delta-Check des NÄCHSTEN Laufs: Beginn des Kontext-Ladens.
+    // Der Lauf wird erst nach dem KI-Call gespeichert (created_at); eine Änderung
+    // während des Calls gälte sonst als „vor dem Lauf gesehen".
+    const contextAt = new Date().toISOString();
     const acts = plotDb.listActs(bookId, userEmail);
-    const ctx = await commonPlotContext(bookId, userEmail);
-    const { BUCH_KONTEXT, limits, beats, outlineBeats, figuren, werkstattFiguren, kapitel, orte, zeitstrahl, threads, kuerzungen, locale } = ctx;
-    if (!beats.length) throw i18nError('job.error.plot.boardEmpty');
-
-    const { szenen, kontinuitaet, recherche, relations, weltgesetze } = consistencyExtras(bookId, userEmail, ctx);
-    // Textbeleg-Verankerung: nur bei befülltem Index (sonst „nie gescannt" statt
-    // „nicht im Buch" → falsche Drift-Flut).
-    const { anchorMap, anchorInfo } = anchorContext(bookId, userEmail);
-    // Delta-Check gegen den letzten Lauf.
+    // Vorlauf einmal lesen (unabhängig von der Budget-Stufe).
     const vorlauf = _loadVorlauf(bookId, userEmail, logger);
-    const delta = buildDeltaContext(vorlauf, beats, { maxKonflikte: limits.vorlauf });
+    const system = buildPlotSystemPrompt();
+    const built = await buildWithinBudget({
+      startTier: ctxTierIndex(userEmail),
+      onDowngrade: _downgradeLogger(logger, 'Plot-Consistency', bookId),
+      fits: (b) => b.empty || _promptFits(b.prompt, system, CONSISTENCY_MAX_TOKENS, userEmail),
+      build: async (tier) => {
+        const ctx = await commonPlotContext(bookId, userEmail, { tier });
+        const { BUCH_KONTEXT, limits, beats, outlineBeats, figuren, werkstattFiguren, kapitel, orte, zeitstrahl, threads, kuerzungen, locale } = ctx;
+        if (!beats.length) return { empty: true, ctx };
+        const extras = consistencyExtras(bookId, userEmail, ctx);
+        const { szenen, kontinuitaet, recherche, relations, weltgesetze } = extras;
+        // Textbeleg-Verankerung: nur bei befülltem Index (sonst „nie gescannt" statt
+        // „nicht im Buch" → falsche Drift-Flut).
+        const { anchorMap, anchorInfo } = anchorContext(bookId, userEmail);
+        // Delta-Check gegen den letzten Lauf.
+        const delta = buildDeltaContext(vorlauf, beats, { maxKonflikte: limits.vorlauf });
+        // Deterministische Zeit-Messung (wie GET /plot/time-check): als «bereits
+        // gemessen» in den Prompt, damit die KI sie nicht ein zweites Mal meldet.
+        const zm = prioritize(loadTimeFindings(bookId, userEmail, { acts, beats }), limits.zeitMessung);
+        kuerzungen.zeitMessung = { shown: zm.items.length, total: zm.total };
+        const prompt = buildPlotConsistencyPrompt(acts, outlineBeats, kapitel, szenen, figuren, BUCH_KONTEXT, werkstattFiguren, threads, orte, zeitstrahl, kontinuitaet, recherche, anchorMap, anchorInfo, relations, weltgesetze,
+          { locale, kuerzungen, descMax: limits.descMax, delta, zeitMessung: zm.items });
+        return { prompt, ctx, extras, anchorMap, delta, zm, limits };
+      },
+    });
+    if (built.empty) throw i18nError('job.error.plot.boardEmpty');
+    const { beats, outlineBeats, figuren, werkstattFiguren, kapitel, orte, zeitstrahl, threads, locale } = built.ctx;
+    const { szenen, kontinuitaet, recherche, relations, weltgesetze } = built.extras;
+    const { anchorMap, delta, zm } = built;
 
-    logger.info(`Plot-Consistency Start: book=${bookId} beats=${beats.length}/${outlineBeats.length} szenen=${szenen.length} kapitel=${kapitel.length} orte=${orte.length} zeitstrahl=${zeitstrahl.length} kontinuitaet=${kontinuitaet.length} werkstatt=${werkstattFiguren.length} straenge=${threads.length} recherche=${recherche.length} relationen=${relations.length} textbelege=${anchorMap ? Object.keys(anchorMap).length : 'aus'} weltgesetze=${weltgesetze.length} vorlauf=${delta ? `#${delta.runId} (${delta.konflikteTotal} Befunde, ${delta.geaendert.length} geändert)` : 'keiner'} locale=${locale}`);
+    logger.info(`Plot-Consistency Start: book=${bookId} beats=${beats.length}/${outlineBeats.length} szenen=${szenen.length} kapitel=${kapitel.length} orte=${orte.length} zeitstrahl=${zeitstrahl.length} kontinuitaet=${kontinuitaet.length} werkstatt=${werkstattFiguren.length} straenge=${threads.length} recherche=${recherche.length} relationen=${relations.length} textbelege=${anchorMap ? Object.keys(anchorMap).length : 'aus'} weltgesetze=${weltgesetze.length} zeitmessung=${zm.items.length}/${zm.total} vorlauf=${delta ? `#${delta.runId} (${delta.konflikteTotal} Befunde, ${delta.geaendert.length} geändert)` : 'keiner'} budget=${built.limits.tier} locale=${locale}`);
     updateJob(jobId, { statusText: 'job.plot.consistency.aiReply', progress: 10 });
 
     const tok = { in: 0, out: 0, ms: 0 };
-    const result = await aiCall(jobId, tok,
-      buildPlotConsistencyPrompt(acts, outlineBeats, kapitel, szenen, figuren, BUCH_KONTEXT, werkstattFiguren, threads, orte, zeitstrahl, kontinuitaet, recherche, anchorMap, anchorInfo, relations, weltgesetze,
-        { locale, kuerzungen, descMax: limits.descMax, delta }),
-      buildPlotSystemPrompt(),
+    const result = await aiCall(jobId, tok, built.prompt, system,
       10, 95, 6000, 0.3, CONSISTENCY_MAX_TOKENS, undefined, buildPlotConsistencySchema({ delta: !!delta }),
     );
 
@@ -187,19 +244,22 @@ async function runPlotConsistencyJob(jobId, bookId, userEmail) {
     const fazit = result.fazit.trim();
     const vorlaufRunId = delta ? delta.runId : null;
 
+    // Abgebrochen, während die Antwort lief → kein Lauf (er würde sonst Vorlauf
+    // des nächsten Delta-Checks).
+    throwIfCancelled(jobId);
     // Lauf historisieren. Best-effort: ein DB-Fehler hier darf das Resultat nicht verschlucken.
     let runId = null;
     try {
       runId = plotDb.insertPlotConsistencyRun({
         bookId, userEmail, konfliktCount: konflikte.length,
-        result: { konflikte, fazit, erledigt, vorlauf_run_id: vorlaufRunId },
+        result: { konflikte, fazit, erledigt, vorlauf_run_id: vorlaufRunId, context_at: contextAt },
         model: _modelName(resolveProvider({ userEmail })),
       });
     } catch (e) {
       logger.warn(`Plot-Consistency-Run-Insert fehlgeschlagen book=${bookId}: ${e.message}`);
     }
 
-    completeJob(jobId, { konflikte, fazit, erledigt, vorlaufRunId, runId, tokensIn: tok.in, tokensOut: tok.out },
+    completeJob(jobId, { konflikte, fazit, erledigt, vorlaufRunId, runId, contextAt, tokensIn: tok.in, tokensOut: tok.out },
       tps(tok), `${konflikte.length} Konflikte`);
   } catch (e) {
     if (e.name !== 'AbortError') logger.error(`Plot-Consistency-Fehler book=${bookId}: ${e.message}${e.cause ? ` (${e.cause.message})` : ''}`, { stack: e.cause?.stack || e.stack });
@@ -222,10 +282,13 @@ plotRouter.post('/plot-brainstorm', jsonBody, (req, res) => {
   if (!act || act.book_id !== bookId || act.user_email !== userEmail) {
     return res.status(404).json({ error_code: 'ACT_NOT_FOUND' });
   }
+  // Im Archiv wird nicht geplant (abgeschlossener Akt): kein kostenpflichtiger Lauf.
+  if (act.archiviert) return res.status(409).json({ error_code: 'ACT_ARCHIVED' });
   // Optionaler Strang (Grid): aufs (Buch, User)-Subset validieren, Fremd/leer → null.
+  // Zielakt muss zum Strang passen (Hybrid-Akte, db/plot#actFitsThread) — sonst
+  // landete ein Vorschlag in einer Zelle, die das Board gar nicht rendert.
   const threadId = plotDb._validThreadId(bookId, userEmail, toIntId(req.body?.thread_id));
-  const ownActs = threadId != null && plotDb.threadHasOwnActs(bookId, userEmail, threadId);
-  if (!brainstormActFitsThread(act, threadId, ownActs)) {
+  if (!plotDb.actFitsThread(act, threadId)) {
     return res.status(400).json({ error_code: 'ACT_THREAD_MISMATCH' });
   }
 
@@ -253,4 +316,4 @@ plotRouter.post('/plot-consistency', jsonBody, (req, res) => {
   res.json({ jobId });
 });
 
-module.exports = { plotRouter, runPlotBrainstormJob, runPlotConsistencyJob, brainstormActFitsThread };
+module.exports = { plotRouter, runPlotBrainstormJob, runPlotConsistencyJob, _belegById };

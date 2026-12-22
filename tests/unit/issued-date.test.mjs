@@ -1,16 +1,9 @@
-// Erscheinungsdatum: ESM-Original (public/js/sources/issued-date.js) und
-// CJS-Spiegel (lib/issued-date.js) muessen jede Eingabe gleich lesen — der
-// Schreibpfad normalisiert mit dem Spiegel, Formular und Formatierer mit dem
-// Original. Laufen sie auseinander, zeigt die Vorschau ein anderes Datum als
-// das, was gespeichert wird.
+// Erscheinungsdatum (public/js/sources/issued-date.js): erwartete Lesart je
+// Schreibweise. Der Server laedt dieselbe Datei (lib/issued-date.js).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import * as esm from '../../public/js/sources/issued-date.js';
-
-const require = createRequire(import.meta.url);
-const cjs = require('../../lib/issued-date.js');
 
 const CASES = {
   '': null, '  ': null, 'x': null, 'o. J.': null,
@@ -30,11 +23,9 @@ test('parseIssuedDate: erwartete Werte', () => {
   }
 });
 
-test('parseIssuedDate: CJS-Spiegel == ESM-Original', () => {
-  for (const input of Object.keys(CASES)) {
-    assert.equal(cjs.parseIssuedDate(input), esm.parseIssuedDate(input), JSON.stringify(input));
-  }
-  for (const iso of ['2024', '2024-03', '2024-03-12', 'x']) {
-    assert.deepEqual(cjs.issuedParts(iso), esm.issuedParts(iso));
-  }
+test('issuedParts: Teile der ISO-partiellen Form', () => {
+  assert.deepEqual(esm.issuedParts('2024'), { year: '2024', month: null, day: null });
+  assert.deepEqual(esm.issuedParts('2024-03'), { year: '2024', month: 3, day: null });
+  assert.deepEqual(esm.issuedParts('2024-03-12'), { year: '2024', month: 3, day: 12 });
+  assert.equal(esm.issuedParts('x'), null);
 });

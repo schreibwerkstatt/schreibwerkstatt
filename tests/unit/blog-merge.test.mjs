@@ -106,3 +106,17 @@ test('classifyPull: Titel-Werkstatt-Edit zaehlt als lokaler Edit', () => {
     lastPulledAt: '2024-04-01T00:00:00.000Z',
   }), 'conflict');
 });
+
+test('classifyPull: neuerer Stempel bei gleichem Inhalts-Hash → seen; ohne Hash am Link wie bisher', async () => {
+  const { classifyPull: cp, wpContentHash } = await import('../../lib/blog-merge.js').then(m => m.default ?? m);
+  const post = { content: { raw: '<p>a</p>' }, title: { raw: 'T' }, excerpt: { raw: '' } };
+  const h = wpContentHash(post);
+  const base = {
+    hasLink: true, wpModifiedAt: '2026-01-02T00:00:00', linkModifiedAt: '2026-01-01T00:00:00',
+    pageUpdatedAt: '2026-01-03T00:00:00.000Z', lastPulledAt: '2026-01-01T00:00:00.000Z',
+  };
+  assert.equal(cp({ ...base, remoteHash: h, linkHash: h }), 'seen');
+  assert.equal(cp({ ...base, remoteHash: h, linkHash: null }), 'conflict');
+  assert.equal(cp({ ...base, remoteHash: wpContentHash({ ...post, title: { raw: 'Neu' } }), linkHash: h }), 'conflict');
+  assert.equal(wpContentHash({ title: { raw: 'x' } }), '', 'ohne content nicht bestimmbar');
+});

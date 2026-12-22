@@ -47,7 +47,7 @@
           <button type="button" class="plot-tension-dot"
                   :class="{ 'plot-tension-dot--dim': tensionFocusActive() && !beatHasTensionFigur(p.beat), 'plot-tension-dot--focus': tensionFocusActive() && beatHasTensionFigur(p.beat) }"
                   :style="{ left: p.xPct + '%', bottom: p.bottomPct + '%', '--col-accent': p.color }"
-                  @click="startEditBeat(p.beat)"
+                  @click="openBeatFromOutside(p.beat)"
                   :data-tip="(p.act ? p.act.name + ' · ' : '') + p.beat.titel + ' (' + p.beat.intensitaet + '/5)'"
                   :aria-label="p.beat.titel"></button>
         </template>
@@ -57,7 +57,7 @@
             <button type="button" class="plot-tension-dot"
                     :class="{ 'plot-tension-dot--dim': tensionFocusActive() && !beatHasTensionFigur(p.beat), 'plot-tension-dot--focus': tensionFocusActive() && beatHasTensionFigur(p.beat) }"
                     :style="{ left: p.xPct + '%', bottom: p.bottomPct + '%', '--col-accent': threadAccent(s.thread) }"
-                    @click="startEditBeat(p.beat)"
+                    @click="openBeatFromOutside(p.beat)"
                     :data-tip="s.label + ' · ' + p.beat.titel + ' (' + p.beat.intensitaet + '/5)'"
                     :aria-label="p.beat.titel"></button>
           </template>

@@ -8,12 +8,9 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { normEmail } = require('../lib/email-norm.js');
 
 const ROLE_RANK = { viewer: 1, lektor: 2, editor: 3, owner: 4 };
-
-function _normEmail(e) {
-  return (e || '').toString().trim().toLowerCase();
-}
 
 function hasMinRole(actual, required) {
   if (!actual || !required) return false;
@@ -30,7 +27,7 @@ const _stmtGetRole = db.prepare(`
 
 function getBookRole(bookId, email) {
   const id = parseInt(bookId, 10);
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!Number.isInteger(id) || id <= 0 || !e) return null;
   const row = _stmtGetRole.get(id, e);
   return row?.role || null;
@@ -71,7 +68,7 @@ const _stmtListBookIdsForUser = db.prepare(`
 `);
 
 function listBookIdsForUser(email) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return [];
   return _stmtListBookIdsForUser.all(e);
 }
@@ -87,11 +84,11 @@ const _stmtUpsertAccess = db.prepare(`
 
 function grantAccess(bookId, email, role, grantedBy) {
   const id = parseInt(bookId, 10);
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!Number.isInteger(id) || id <= 0) throw new Error('grantAccess: invalid bookId');
   if (!e) throw new Error('grantAccess: invalid email');
   if (!ROLE_RANK[role]) throw new Error(`grantAccess: invalid role "${role}"`);
-  _stmtUpsertAccess.run(id, e, role, _normEmail(grantedBy) || 'system');
+  _stmtUpsertAccess.run(id, e, role, normEmail(grantedBy) || 'system');
 }
 
 const _stmtRevokeAccess = db.prepare(`
@@ -100,7 +97,7 @@ const _stmtRevokeAccess = db.prepare(`
 
 function revokeAccess(bookId, email) {
   const id = parseInt(bookId, 10);
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!Number.isInteger(id) || id <= 0 || !e) return false;
   return _stmtRevokeAccess.run(id, e).changes > 0;
 }
@@ -119,7 +116,7 @@ function getOwnerEmail(bookId) {
 // Voraussetzung: neuer Owner ist bereits in book_access (egal welche Rolle).
 function transferOwnership(bookId, newOwnerEmail, performedBy) {
   const id = parseInt(bookId, 10);
-  const e = _normEmail(newOwnerEmail);
+  const e = normEmail(newOwnerEmail);
   if (!Number.isInteger(id) || id <= 0) throw new Error('transferOwnership: invalid bookId');
   if (!e) throw new Error('transferOwnership: invalid email');
   const newRow = _stmtGetRole.get(id, e);
@@ -132,9 +129,9 @@ function transferOwnership(bookId, newOwnerEmail, performedBy) {
   const oldOwner = getOwnerEmail(id);
   db.transaction(() => {
     if (oldOwner && oldOwner !== e) {
-      _stmtUpsertAccess.run(id, oldOwner, 'editor', _normEmail(performedBy) || 'system');
+      _stmtUpsertAccess.run(id, oldOwner, 'editor', normEmail(performedBy) || 'system');
     }
-    _stmtUpsertAccess.run(id, e, 'owner', _normEmail(performedBy) || 'system');
+    _stmtUpsertAccess.run(id, e, 'owner', normEmail(performedBy) || 'system');
     // books.owner_email nur ueber den Domänen-Helfer; synchron, laeuft also
     // in derselben Transaktion wie die beiden Grants.
     require('./books').setBookOwner(id, e);
@@ -173,7 +170,7 @@ function getPageLock(pageId) {
 function getBlockingLockFor(pageId, currentEmail) {
   const lock = getPageLock(pageId);
   if (!lock) return null;
-  if (_normEmail(lock.locked_by_email) === _normEmail(currentEmail)) return null;
+  if (normEmail(lock.locked_by_email) === normEmail(currentEmail)) return null;
   if (lock.reason !== 'lektorat') return null;
   return lock;
 }
@@ -188,13 +185,13 @@ function _lockTtlMs() {
 function _acquireOrExtendLock(pageId, bookId, email, reason) {
   const pid = parseInt(pageId, 10);
   const bid = parseInt(bookId, 10);
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!Number.isInteger(pid) || pid <= 0) throw new Error('acquireLock: invalid pageId');
   if (!Number.isInteger(bid) || bid <= 0) throw new Error('acquireLock: invalid bookId');
   if (!e) throw new Error('acquireLock: invalid email');
   const expires = new Date(Date.now() + _lockTtlMs()).toISOString();
   const existing = getPageLock(pid);
-  if (existing && _normEmail(existing.locked_by_email) !== e) {
+  if (existing && normEmail(existing.locked_by_email) !== e) {
     const err = new Error('PAGE_LOCKED');
     err.code = 'PAGE_LOCKED';
     err.lock = existing;
@@ -218,11 +215,11 @@ function acquireLock(pageId, bookId, email, reason) {
 
 function heartbeatLock(pageId, email) {
   const pid = parseInt(pageId, 10);
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!Number.isInteger(pid) || pid <= 0 || !e) return null;
   const lock = getPageLock(pid);
   if (!lock) return null;
-  if (_normEmail(lock.locked_by_email) !== e) {
+  if (normEmail(lock.locked_by_email) !== e) {
     const err = new Error('PAGE_LOCKED');
     err.code = 'PAGE_LOCKED';
     err.lock = lock;
@@ -237,7 +234,7 @@ function heartbeatLock(pageId, email) {
 
 function releaseLock(pageId, email, { force = false } = {}) {
   const pid = parseInt(pageId, 10);
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!Number.isInteger(pid) || pid <= 0) return false;
   if (force) {
     return db.prepare('DELETE FROM page_locks WHERE page_id = ?').run(pid).changes > 0;

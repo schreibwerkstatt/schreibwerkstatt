@@ -114,18 +114,47 @@ function _asBlocks(content) {
   if (content == null || content === '') return [];
   return [{ type: 'text', text: String(content) }];
 }
+// IDs der `server_tool_use`-Blöcke eines Assistant-Turns ohne Ergebnis im selben Turn
+// (`*_tool_result` mit dieser `tool_use_id`). Ruft ein Client-Werkzeug des Turns aus
+// diesem Aufruf heraus (`caller.tool_id`, programmatischer Aufruf aus der
+// Code-Ausführung), wartet er auf unsere tool_results und ist NICHT offen.
+function _openServerToolIds(content) {
+  if (!Array.isArray(content)) return new Set();
+  const answered = new Set();
+  for (const b of content) {
+    if (typeof b?.type === 'string' && b.type.endsWith('_tool_result') && b.tool_use_id) answered.add(b.tool_use_id);
+    if (b?.type === 'tool_use' && b.caller?.tool_id) answered.add(b.caller.tool_id);
+  }
+  return new Set(content.filter(b => b?.type === 'server_tool_use' && b.id && !answered.has(b.id)).map(b => b.id));
+}
+
+// Assistant-Turn einer Werkzeug-Runde (stop_reason `tool_use`) für den Verlauf der
+// nächsten Runde. Ein Server-Werkzeug-Aufruf ohne Ergebnis darin (Prod: Modell rief
+// `code_execution` parallel zu Client-Werkzeugen, die API stoppte für die
+// Client-Aufrufe ohne den Code laufen zu lassen) lehnt die Folge-Anfrage mit 400
+// «… tool use … without a corresponding …_tool_result» ab. Er fällt weg — ausgeführt
+// wurde er nie. Steht danach ein Denkblock im Turn, war dessen Präfix der entfernte
+// Aufruf: dann fallen alle Denkblöcke dieses Turns weg (erlaubt, siehe oben).
+function _roundAssistantTurn(content, logger) {
+  const open = _openServerToolIds(content);
+  if (!open.size) return content;
+  const first = content.findIndex(b => b?.type === 'server_tool_use' && open.has(b.id));
+  const thinkingAfter = content.slice(first + 1).some(b => THINKING_TYPES.has(b?.type));
+  const out = content.filter(b => !(b?.type === 'server_tool_use' && open.has(b.id))
+    && !(thinkingAfter && THINKING_TYPES.has(b?.type)));
+  const names = content.filter(b => b?.type === 'server_tool_use' && open.has(b.id)).map(b => b.name || '?');
+  logger?.warn?.(`Werkzeug-Runde: ${open.size} Server-Aufruf(e) ohne Ergebnis aus dem Verlauf genommen (${names.join(', ')})${thinkingAfter ? ', Denkblöcke des Turns mit' : ''}.`);
+  return out;
+}
+
 function _synthesisRequestMessages(messages, { edited = false } = {}) {
   let removedOpen = 0;
   const step1 = messages.map((m) => {
     if (m?.role !== 'assistant' || !Array.isArray(m.content)) return m;
-    const answered = new Set(m.content
-      .filter(b => typeof b?.type === 'string' && b.type.endsWith('_tool_result') && b.tool_use_id)
-      .map(b => b.tool_use_id));
-    const content = m.content.filter((b) => {
-      if (b?.type === 'server_tool_use' && !answered.has(b.id)) { removedOpen++; return false; }
-      return true;
-    });
-    return content.length === m.content.length ? m : { ...m, content };
+    const open = _openServerToolIds(m.content);
+    if (!open.size) return m;
+    removedOpen += open.size;
+    return { ...m, content: m.content.filter(b => !(b?.type === 'server_tool_use' && open.has(b.id))) };
   });
   const strip = edited || removedOpen > 0;
   const out = [];
@@ -246,5 +275,5 @@ function makePhaseStatus(update) {
 
 module.exports = {
   _defaultModelFor, _estimateTokens, _fitMessagesToBudget, _synthesisError, _skipped, applyChatEffort, isServerTool,
-  _synthesisRequestMessages, synthesisToolPlan, appendBeforeRemoval, makePhaseStatus,
+  _synthesisRequestMessages, _roundAssistantTurn, synthesisToolPlan, appendBeforeRemoval, makePhaseStatus,
 };

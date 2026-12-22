@@ -26,7 +26,7 @@ const {
   loadOrderedBookContents, loadPageContents, groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
   chunkLimitsFor, BATCH_SIZE, jobAbortControllers, settledAll,
   _modelName, tps, jsonBody, startBookJob, systemChars: _systemChars,
-  bookTextOpts,
+  bookTextOpts, bookResearchContext,
 } = require('./shared');
 const { formatAbschnitte } = require('./shared/book-text-format');
 const { narrativeLabels } = require('./narrative-labels');
@@ -105,18 +105,16 @@ async function runExposeJob(jobId, bookId, userEmail) {
     const prompts = await getPrompts(userEmail);
     const {
       exposeProfil, buildExposeSystem, buildExposeSynopsisPrompt, SCHEMA_EXPOSE_SYNOPSIS,
-      buildExposePrompt, buildExposeSchema, EXPOSE_FIELDS, getResearchPromptContext,
+      buildExposePrompt, buildExposeSchema, EXPOSE_FIELDS,
     } = prompts;
     const settings = getBookSettings(bookIdInt, userEmail);
     const profil = exposeProfil(settings?.buchtyp || null);
     if (!profil) throw i18nError('job.error.exposeBuchtyp');
     const fields = EXPOSE_FIELDS[profil];
-    const locale = `${settings?.language || 'de'}-${settings?.region || 'CH'}`;
-    // Sprachnorm + Buch-Kontext (Buchtyp-Zusatz, Angaben des Autors, Hauptland)
+    // Sprachnorm + Buch-Kontext (Buchtyp-Zusatz, Angaben des Autors, Hauptland,
+    // Handlungsjahr, reale Schauplätze)
     // ohne Lektorats-Persona und Stilprofil: das Exposé beschreibt, es korrigiert nicht.
-    const system = buildExposeSystem(getResearchPromptContext(locale, {
-      buchtyp: settings?.buchtyp || null, buchKontext: settings?.buch_kontext || null, hauptland: settings?.schauplatz_land || null,
-    }));
+    const system = buildExposeSystem(bookResearchContext(prompts, settings));
 
     const provider = resolveProvider({ userEmail });
     const model = _modelName(provider);

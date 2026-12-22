@@ -4,12 +4,12 @@
 // drueben veroeffentlichter, geplanter oder geloeschter Beitrag kommt so auch
 // ohne manuellen Pull/Abgleich in der App an. Der Job laeuft unter dem
 // Buch-Owner (job_runs braucht einen User; die Verbindung gehoert dem Buch).
-// Uebersprungen: Buecher, die nicht (mehr) vom Typ Blog sind, und Buecher, deren
-// Abgleich schon laeuft.
+// Uebersprungen: Buecher, die nicht (mehr) vom Typ Blog sind, und Buecher, fuer
+// die beim Anbieter schon ein Sync laeuft oder wartet (routes.js#syncBusy).
 
 const logger = require('../../../logger');
 const { createJob, enqueueJob } = require('../shared');
-const { activeBookJob } = require('./routes');
+const { syncBusy } = require('./routes');
 const { getOwnerEmail } = require('../../../db/book-access');
 const { getBookSettings } = require('../../../db/schema');
 const { isBlogBook } = require('../../../lib/buchtyp');
@@ -21,9 +21,11 @@ function _providers() {
   const hubspot = require('../../../db/hubspot');
   const { runBlogReconcileJob } = require('../blog-sync');
   const { runHubspotReconcileJob } = require('../hubspot-sync');
+  const wordpress = require('../../../lib/sync/providers/wordpress');
+  const hubspotProvider = require('../../../lib/sync/providers/hubspot');
   return [
-    { type: 'blog-reconcile', label: 'job.label.blogReconcile', listBookIds: blogs.listConnectedBookIds, run: runBlogReconcileJob },
-    { type: 'hubspot-reconcile', label: 'job.label.hubspotReconcile', listBookIds: hubspot.listConnectedBookIds, run: runHubspotReconcileJob },
+    { provider: wordpress, type: 'blog-reconcile', label: 'job.label.blogReconcile', listBookIds: blogs.listConnectedBookIds, run: runBlogReconcileJob },
+    { provider: hubspotProvider, type: 'hubspot-reconcile', label: 'job.label.hubspotReconcile', listBookIds: hubspot.listConnectedBookIds, run: runHubspotReconcileJob },
   ];
 }
 
@@ -33,7 +35,7 @@ function reconcileAllConnections() {
   for (const p of _providers()) {
     for (const bookId of p.listBookIds()) {
       const owner = getOwnerEmail(bookId);
-      if (!owner || !isBlogBook(getBookSettings(bookId, owner)) || activeBookJob(bookId, [p.type])) {
+      if (!owner || !isBlogBook(getBookSettings(bookId, owner)) || syncBusy(p.provider, bookId)) {
         skipped++;
         continue;
       }
@@ -42,7 +44,7 @@ function reconcileAllConnections() {
       enqueued++;
     }
   }
-  logger.info(`Blog-Abgleich (Cron): ${enqueued} Lauf/Läufe eingereiht, ${skipped} übersprungen (kein Owner / kein Blog-Buch / läuft bereits).`);
+  logger.info(`Blog-Abgleich (Cron): ${enqueued} Lauf/Läufe eingereiht, ${skipped} übersprungen (kein Owner / kein Blog-Buch / Sync läuft).`);
   return { enqueued, skipped };
 }
 

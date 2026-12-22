@@ -71,6 +71,14 @@ function normalizeAktion(raw, { beatId, beatsById, relTypes }) {
 // (sonst eindeutiger Titel-Match), Schwere/Typ auf die Enums, Aktion validiert,
 // Fundstelle deterministisch aus dem Verankerungs-Index, `seit_letztem_lauf` nur
 // mit Vorlauf.
+//
+// Widersprechen sich ID und Titel (der Titel trifft eindeutig einen ANDEREN Beat
+// als die gültige ID), folgt der Befund dem Titel — den liest die Autorin — und
+// verliert seine Aktion: welcher Beat gemeint war, ist dann nicht sicher, und ein
+// Ein-Klick-Knopf darf nicht den falschen treffen. Ist ein Beat zugeordnet, zeigt
+// `beat` immer dessen aktuellen Titel (auch wenn das Modell „—" schrieb).
+// `beat_updated_at` = Inhaltszeit des Beats beim Kontext-Laden: die UI blendet
+// die Aktion aus, wenn der Beat seitdem geändert wurde (konflikt-actions.js).
 function normalizeKonflikte(raw, { beats, belegById = {}, typEnum, relTypes, hasDelta = false }) {
   const beatsById = new Map((beats || []).map(b => [b.id, b]));
   const titleIdx = buildTitleIndex(beats);
@@ -79,20 +87,24 @@ function normalizeKonflikte(raw, { beats, belegById = {}, typEnum, relTypes, has
   return (Array.isArray(raw) ? raw : [])
     .filter(k => k && typeof k.problem === 'string' && k.problem.trim())
     .map(k => {
-      const beat = typeof k.beat === 'string' && k.beat.trim() ? refs(k.beat.trim()).trim() || '—' : '—';
+      const label = typeof k.beat === 'string' && k.beat.trim() ? refs(k.beat.trim()).trim() || '—' : '—';
       const rawId = _int(k.beat_id);
-      let beatId = rawId != null && beatsById.has(rawId) ? rawId : null;
-      if (beatId == null && beat !== '—') beatId = titleIdx.get(normTitle(beat)) ?? null;
+      const idValid = rawId != null && beatsById.has(rawId);
+      const titleId = label !== '—' ? (titleIdx.get(normTitle(label)) ?? null) : null;
+      const mismatch = idValid && titleId != null && titleId !== rawId;
+      const beatId = mismatch ? titleId : (idValid ? rawId : titleId);
+      const beat = beatId != null ? beatsById.get(beatId) : null;
       const out = {
-        beat,
+        beat: beat ? beat.titel : label,
         beat_id: beatId,
         schwere: SEVERITY.includes(k.schwere) ? k.schwere : 'mittel',
         typ: typEnum.includes(k.typ) ? k.typ : FALLBACK_TYP,
         problem: refs(k.problem.trim()),
         vorschlag: typeof k.vorschlag === 'string' ? refs(k.vorschlag.trim()) : '',
-        aktion: normalizeAktion(k.aktion, { beatId, beatsById, relTypes }),
+        aktion: mismatch ? null : normalizeAktion(k.aktion, { beatId, beatsById, relTypes }),
         fundstelle: (beatId != null ? belegById[beatId] : null) || null,
       };
+      if (beat) out.beat_updated_at = beat.content_updated_at || beat.updated_at || null;
       if (hasDelta) out.seit_letztem_lauf = SEIT.includes(k.seit_letztem_lauf) ? k.seit_letztem_lauf : null;
       return out;
     });
@@ -115,7 +127,12 @@ function _ts(s) {
 }
 
 // Vorlauf-Kontext für den Delta-Check: Befunde des letzten Laufs (kompakt) + die
-// seit dessen created_at inhaltlich geänderten/neuen Beats (updated_at > created_at).
+// seitdem inhaltlich geänderten/neuen Beats. Stichtag ist der Beginn des Kontext-
+// Ladens jenes Laufs (`result.context_at`), nicht `created_at` — der Lauf wird erst
+// nach dem KI-Call gespeichert, eine Änderung während des Calls fiele sonst durch.
+// Alt-Läufe ohne `context_at` messen gegen `created_at`. „Inhaltlich" = die
+// Inhaltszeit `content_updated_at` (Titel, Beschreibung, Status, verworfen); ein
+// blosses Verschieben zählt nicht (Fallback `updated_at`, wo sie fehlt).
 // prevRun = getPlotConsistencyRun(...) oder null. Ohne Vorlauf / ohne lesbares
 // Ergebnis → null (normaler Lauf).
 function buildDeltaContext(prevRun, beats, { maxKonflikte = 30, problemLen = 160 } = {}) {
@@ -123,7 +140,7 @@ function buildDeltaContext(prevRun, beats, { maxKonflikte = 30, problemLen = 160
     ? prevRun.result.konflikte
     : null;
   if (!konflikte) return null;
-  const since = _ts(prevRun.created_at);
+  const since = _ts(prevRun.result.context_at || prevRun.created_at);
   const live = new Map((beats || []).map(b => [b.id, b]));
   const kompakt = konflikte
     .filter(k => k && typeof k.problem === 'string' && k.problem.trim())
@@ -138,7 +155,7 @@ function buildDeltaContext(prevRun, beats, { maxKonflikte = 30, problemLen = 160
       };
     });
   const geaendert = Number.isFinite(since)
-    ? (beats || []).filter(b => _ts(b.updated_at) > since).map(b => ({ id: b.id, titel: b.titel }))
+    ? (beats || []).filter(b => _ts(b.content_updated_at || b.updated_at) > since).map(b => ({ id: b.id, titel: b.titel }))
     : [];
   return {
     runId: prevRun.id ?? null,

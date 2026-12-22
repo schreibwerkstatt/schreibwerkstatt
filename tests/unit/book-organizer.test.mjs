@@ -22,7 +22,7 @@ const rootStub = {
   _refreshChapterStats() {},
 };
 globalThis.Alpine = { store: (n) => (n === 'nav' ? navStore : { uiLocale: 'de' }) };
-globalThis.window = { __app: rootStub, dispatchEvent() {} };
+globalThis.window = { __app: rootStub, dispatchEvent() {}, Alpine: globalThis.Alpine };
 
 const { persistMethods } = await import('../../public/js/book-organizer/persist.js');
 const { mirrorMethods } = await import('../../public/js/book-organizer/mirror.js');
@@ -252,6 +252,29 @@ test('ORDER_CONFLICT: Hinweis, History leer, frischer Reload statt Ueberschreibe
   } finally {
     contentRepo.saveOrder = orig;
     rootStub.setStatus = () => {};
+    delete rootStub.loadPages;
+  }
+});
+
+// Der Reload nach dem Konflikt feuert `pages:loaded`, waehrend `organizerSaving`
+// noch steht — der Neuaufbau wird nur vorgemerkt und muss am Ende von
+// `_runMutation` nachgeholt werden. Sonst zeigte die Karte den abgelehnten
+// Stand, und der naechste Zug schickte ihn mit frischer Strukturversion.
+test('ORDER_CONFLICT: Karte baut nach dem Reload den Server-Stand auf', async () => {
+  seedNav();
+  const card = makeCard();
+  card._snapshotFromNav();
+  const two = card.workTree.splice(1, 1)[0];
+  card.workTree.unshift(two); // optimistischer, abgelehnter Zug
+  const orig = contentRepo.saveOrder;
+  contentRepo.saveOrder = async () => { const e = new Error('409'); e.code = 'ORDER_CONFLICT'; throw e; };
+  rootStub.loadPages = async () => { seedNav(); await Promise.resolve(); card._requestRerender(); };
+  try {
+    await card._persistOrder({ mirror: 'chapters' });
+    assert.equal(card._rerenderPending, false);
+    assert.deepEqual(card.workTree.map(c => c.id), [1, 2]);
+  } finally {
+    contentRepo.saveOrder = orig;
     delete rootStub.loadPages;
   }
 });

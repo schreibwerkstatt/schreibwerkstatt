@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Share-Reader Review-Harness</title>
+  <link rel="stylesheet" href="/public/css/share.css">
+  <link rel="stylesheet" href="/public/css/components/manuscript-stream.css">
+  <link rel="stylesheet" href="/public/css/components/manuscript-content.css">
+  <link rel="stylesheet" href="/public/css/components/hover-reveal.css">
+  <link rel="stylesheet" href="/public/css/components/comment-rail.css">
+  <link rel="stylesheet" href="/public/css/components/floating-dock.css">
+</head>
+<body class="share-page">
+  <header class="share-header">
+    <div class="share-header__inner">
+      <div class="share-header__book">Buch</div>
+      <h1 class="share-header__title">Kapitel</h1>
+    </div>
+    <div class="share-header__tools">
+      <div id="share-actions" class="share-actions"></div>
+      <div id="share-theme" class="share-theme"></div>
+    </div>
+  </header>
+
+  <div class="share-layout">
+    <main id="share-content" class="share-main">
+      <article class="share-content" id="share-article">
+        <p data-bid="b1">Dies ist die anchored passage im Text und noch etwas mehr.</p>
+      </article>
+    </main>
+    <aside class="share-comments" aria-label="Kommentare">
+      <ol class="share-comments__list"></ol>
+    </aside>
+  </div>
+
+  <section class="share-feedback" id="share-feedback" hidden></section>
+
+  <!-- Review-Link wie SSR: Reviewer-Liste aus der Konfiguration. Leere i18n →
+       t() fällt auf den Key zurück. -->
+  <script id="share-config" type="application/json">{ "token": "TESTTOKEN", "i18n": {}, "review": { "reviewers": [{ "id": 1, "name": "Anna" }, { "id": 2, "name": "Ben" }] } }</script>
+
+  <!-- Fetch-Stub wie share-reader-harness.html, plus Review-Endpunkte. Tests
+       können per addInitScript vorbelegen: __mockThreads, __reviewState
+       ({ reviewers, me } für GET /review), __claimMe (Antwort-me von
+       /review/claim), __doneResponse ({ status, body } für /review/done),
+       __postResponse ({ status, body } für POST /comment). Jeder Call landet in
+       __calls ({ url, method, body }). -->
+  <script>
+    window.__calls = [];
+    window.__mockThreads = window.__mockThreads || { comments: [] };
+    window.__reviewState = window.__reviewState || {
+      reviewers: [
+        { id: 1, name: 'Anna', claimed: false, mine: false, done: false },
+        { id: 2, name: 'Ben', claimed: true, mine: false, done: false },
+      ],
+      me: null,
+    };
+    window.fetch = (url, opts) => {
+      const u = String(url);
+      const method = (opts && opts.method) || 'GET';
+      let sent = null;
+      try { sent = opts && opts.body ? JSON.parse(opts.body) : null; } catch { sent = null; }
+      window.__calls.push({ url: u, method, body: sent });
+      let status = 200;
+      let body = '{"ok":true}';
+      if (u.includes('/threads')) {
+        body = JSON.stringify(window.__mockThreads);
+      } else if (method === 'GET' && /\/review\?/.test(u)) {
+        body = JSON.stringify(window.__reviewState);
+      } else if (u.endsWith('/review/claim')) {
+        const id = sent && sent.reviewer_id;
+        const r = window.__reviewState.reviewers.find(x => x.id === id) || { id: 9, name: sent && sent.name };
+        const me = { id: r.id, name: r.name, done: false };
+        window.__reviewState = {
+          reviewers: window.__reviewState.reviewers.map(x => ({ ...x, mine: x.id === r.id, claimed: x.claimed || x.id === r.id })),
+          me,
+        };
+        body = JSON.stringify({ ok: true, me });
+      } else if (u.endsWith('/review/done') && window.__doneResponse) {
+        status = window.__doneResponse.status;
+        body = JSON.stringify(window.__doneResponse.body || {});
+      } else if (method === 'POST' && u.endsWith('/comment') && window.__postResponse) {
+        status = window.__postResponse.status;
+        body = JSON.stringify(window.__postResponse.body || {});
+      }
+      return Promise.resolve(new Response(body, { status, headers: { 'Content-Type': 'application/json' } }));
+    };
+  </script>
+  <script type="module" src="/public/js/share-reader.js"></script>
+  <script type="module" src="/public/js/share-reader/review.js"></script>
+</body>
+</html>

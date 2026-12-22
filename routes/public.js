@@ -45,14 +45,10 @@ const {
   topicLinksHtml,
 } = require('../lib/public-render');
 const { PUBLIC_PAGE_PATHS } = require('./public-pages');
+const { clientIp } = require('../lib/client-ip.js');
+const { normEmail } = require('../lib/email-norm.js');
 
 const router = express.Router();
-
-function _clientIp(req) {
-  // Nur req.ip (aufgeloest via `trust proxy`-Hop). Client-supplied X-Forwarded-For
-  // ist spoofbar und darf fuer Rate-Limit-/Anti-Abuse-Keys nicht verwendet werden.
-  return req.ip || null;
-}
 
 // Herkunft des aktuellen Seitenaufrufs (Kampagnen-Parameter oder fremder Referer).
 function _requestSource(req) {
@@ -294,7 +290,7 @@ router.get('/altcha/challenge', async (req, res) => {
 const _emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.post('/register', express.json({ limit: '8kb' }), async (req, res) => {
-  const ip = _clientIp(req);
+  const ip = clientIp(req);
   const userAgent = req.headers['user-agent'] || null;
   const limit = rateLimit.check(ip);
   if (!limit.allowed) {
@@ -303,7 +299,7 @@ router.post('/register', express.json({ limit: '8kb' }), async (req, res) => {
   }
 
   const { email, displayName, message, source, sourceNote, lang, altcha: altchaSolution } = req.body || {};
-  const e = String(email || '').trim().toLowerCase();
+  const e = normEmail(email);
   if (!e || !_emailRegex.test(e) || e.length > 320) {
     rateLimit.record(ip); // Fehlversuch zaehlt — sonst freier Spam-Probe
     return res.status(400).json({ error_code: 'EMAIL_INVALID' });

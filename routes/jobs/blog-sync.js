@@ -10,10 +10,10 @@
 // eines Buchs und laufen darum pro BUCH exklusiv (nicht pro User).
 
 const express = require('express');
-const { updateJob, completeJob, failJob, makeJobLogger } = require('./shared');
+const { updateJob, completeJob, makeJobLogger } = require('./shared');
 const blogs = require('../../db/blogs');
 const contentStore = require('../../lib/content-store');
-const { classifyPull } = require('../../lib/blog-merge');
+const { classifyPull, wpContentHash } = require('../../lib/blog-merge');
 const {
   applyPostToPage, createLinkedPageFromPost, postYear, pullCursor, repullPages,
 } = require('../../lib/blog-pull');
@@ -22,7 +22,7 @@ const { seedImportBaseline } = require('../../lib/import-baseline');
 const { headlineUpdatedAt } = require('../../db/headline');
 const { wpLossyBlocks } = require('../../lib/wp-html');
 const wordpress = require('../../lib/sync/providers/wordpress');
-const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted } = require('./sync/push');
+const { runSyncPushJob, serializedSync, abortSignal, throwIfAborted, failSyncJob } = require('./sync/push');
 const { runSyncReconcileJob } = require('./sync/reconcile');
 const { mountSyncJobRoute, activeBookJob } = require('./sync/routes');
 
@@ -49,6 +49,22 @@ async function _listPage(wp, args) {
     }
     throw e;
   }
+}
+
+/** IDs aller Posts (ausser Papierkorb), die der Lauf nicht gelesen hat —
+ *  Nachlese des Imports. Nur `id` je Post, paginiert wie die Liste. */
+async function _missingPostIds(wp, seenIds, jobId) {
+  const all = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    throwIfAborted(jobId);
+    const { posts, totalPages: tp } = await _listPage(wp, { page, perPage: 100, fields: 'id' });
+    totalPages = tp || 1;
+    for (const p of posts) all.push(Number(p.id));
+    page++;
+  } while (page <= totalPages);
+  return [...new Set(all)].filter(id => Number.isInteger(id) && !seenIds.has(id));
 }
 
 // In der Sync-Kette des Buchs: nie gleichzeitig mit einem Push (routes/jobs/sync/push.js#serializedSync).
@@ -84,45 +100,63 @@ async function _runBlogImportJob(jobId, bookId, userEmail) {
     // lib/wp-html.js#_degradeCitesWithoutPointer) und darum zu Klartext wurden.
     const citeStats = {};
 
+    const seenIds = new Set();
+    async function importPost(post) {
+      throwIfAborted(jobId);
+      seenIds.add(Number(post.id));
+      // Fortschritt je verarbeitetem Beitrag, nicht nur je neu angelegtem:
+      // beim Wieder-Anschluss eines bestehenden Buchs stand der Balken sonst still.
+      processed++;
+      updateJob(jobId, {
+        statusText: 'job.blog.import.progress',
+        statusParams: { done: processed, total: Math.max(totalCount, processed) },
+        progress: Math.min(98, Math.round((processed / Math.max(1, totalCount, processed)) * 95) + 1),
+      });
+      // Idempotenz: ein abgebrochener Import hinterlaesst verlinkte Posts ohne
+      // `initial_import_done_at`. Der naechste Lauf ueberspringt sie, statt an
+      // UNIQUE(blog_id, wp_post_id) zu scheitern (und davor eine verwaiste
+      // Seite anzulegen).
+      const created = await createLinkedPageFromPost({
+        conn, bookId, post, chapterCache, userEmail, citeStats, logger, relink,
+        wpModifiedAt: post.modified_gmt || post.date_gmt || '',
+      });
+      if (!created) {
+        skipped++;
+        return;
+      }
+      if (created.relinked) {
+        relinked++;
+        if (created.conflict) relinkConflicts++;
+        logger.info(`Blog-Import: WP-Post ${post.id} -> bestehende Page ${created.id} "${created.name}" wieder verknuepft${created.conflict ? ' (Inhalt weicht ab, Konflikt)' : ''}`);
+        return;
+      }
+      logger.info(`Blog-Import: WP-Post ${post.id} -> Page ${created.id} "${created.name}" (Kapitel ${postYear(post)})`);
+      imported++;
+    }
+
     do {
       throwIfAborted(jobId);
       const { posts, totalPages: tp, total } = await _listPage(wp, { page, perPage: 100 });
       totalPages = tp || 1;
       if (page === 1) totalCount = total;
-
-      for (const post of posts) {
-        throwIfAborted(jobId);
-        // Fortschritt je verarbeitetem Beitrag, nicht nur je neu angelegtem:
-        // beim Wieder-Anschluss eines bestehenden Buchs stand der Balken sonst still.
-        processed++;
-        updateJob(jobId, {
-          statusText: 'job.blog.import.progress',
-          statusParams: { done: processed, total: Math.max(totalCount, processed) },
-          progress: Math.min(98, Math.round((processed / Math.max(1, totalCount, processed)) * 95) + 1),
-        });
-        // Idempotenz: ein abgebrochener Import hinterlaesst verlinkte Posts ohne
-        // `initial_import_done_at`. Der naechste Lauf ueberspringt sie, statt an
-        // UNIQUE(blog_id, wp_post_id) zu scheitern (und davor eine verwaiste
-        // Seite anzulegen).
-        const created = await createLinkedPageFromPost({
-          conn, bookId, post, chapterCache, userEmail, citeStats, logger, relink,
-          wpModifiedAt: post.modified_gmt || post.date_gmt || '',
-        });
-        if (!created) {
-          skipped++;
-          continue;
-        }
-        if (created.relinked) {
-          relinked++;
-          if (created.conflict) relinkConflicts++;
-          logger.info(`Blog-Import: WP-Post ${post.id} -> bestehende Page ${created.id} "${created.name}" wieder verknuepft${created.conflict ? ' (Inhalt weicht ab, Konflikt)' : ''}`);
-          continue;
-        }
-        logger.info(`Blog-Import: WP-Post ${post.id} -> Page ${created.id} "${created.name}" (Kapitel ${postYear(post)})`);
-        imported++;
-      }
+      for (const post of posts) await importPost(post);
       page++;
     } while (page <= totalPages);
+
+    // Nachlese: die Liste blaettert per Offset. Kommt waehrend des Laufs ein
+    // schon gelesener Post in den Papierkorb, rutscht alles eine Position nach
+    // vorn, und der erste Post der naechsten Seite wird nie gelesen. Fehlen
+    // gegenueber der Gesamtzahl der ersten Seite Posts, einmal alle IDs holen
+    // und die ungelesenen gezielt nachladen.
+    if (seenIds.size < totalCount) {
+      const missing = await _missingPostIds(wp, seenIds, jobId);
+      if (missing.length) logger.info(`Blog-Import: Nachlese — ${missing.length} beim Blaettern uebersprungene Post(s) werden nachgeladen`);
+      for (let i = 0; i < missing.length; i += 100) {
+        throwIfAborted(jobId);
+        const { posts } = await wp.listPosts({ page: 1, perPage: 100, include: missing.slice(i, i + 100) });
+        for (const post of posts) if (!seenIds.has(Number(post.id))) await importPost(post);
+      }
+    }
 
     blogs.markInitialImportDone(conn.id);
     blogs.touchPull(conn.id, startedAt);
@@ -140,7 +174,8 @@ async function _runBlogImportJob(jobId, bookId, userEmail) {
       `${imported} Posts importiert`);
   } catch (e) {
     if (e.name !== 'AbortError') makeJobLogger(jobId).error(`Blog-Import-Fehler: ${e.message}`);
-    failJob(jobId, e);
+    // Code → `blog.error.<CODE>` (z.B. BLOG_ALREADY_IMPORTED, BLOG_AUTH_FAILED).
+    failSyncJob(wordpress, jobId, e, 'BLOG_IMPORT_FAILED');
   }
 }
 
@@ -219,6 +254,14 @@ async function _runBlogPullJob(jobId, bookId, userEmail) {
         // Status/Slug bei JEDEM gesehenen Post nachziehen, auch ohne Inhalts-
         // aenderung: „in WordPress veroeffentlicht" soll in der App ankommen.
         blogs.refreshLinkMeta(link.page_id, { wpStatus: post.status || null, wpSlug: post.slug || null });
+        // Offener Konflikt (z.B. Wieder-Anschluss mit abweichendem Inhalt): der
+        // User entscheidet im Diff. Ein Update hier ueberschriebe die lokale
+        // Fassung und markLinkPulled raeumte den Konflikt still ab.
+        if (link.conflict_state === 'detected') {
+          logger.info(`Blog-Pull: Page ${link.page_id} (WP-Post ${post.id}) hat einen offenen Konflikt, uebersprungen`);
+          conflicts++;
+          continue;
+        }
         const pageRow = await contentStore.loadPage(link.page_id).catch(() => null);
         if (!pageRow) {
           logger.warn(`Blog-Pull: Page ${link.page_id} (WP-Post ${post.id}) nicht gefunden, uebersprungen`);
@@ -233,8 +276,17 @@ async function _runBlogPullJob(jobId, bookId, userEmail) {
           headlineUpdatedAt: headlineUpdatedAt(link.page_id),
           lastPulledAt: link.last_pulled_at,
           lastPushedAt: link.last_pushed_at,
+          // Gleicher Inhalt trotz neuerem Stempel (nur veroeffentlicht/Status
+          // geaendert) → 'seen' statt Konflikt bzw. Neu-Schreiben.
+          remoteHash: wpContentHash(post),
+          linkHash: link.wp_content_hash,
         });
 
+        if (action === 'seen') {
+          blogs.markRemoteSeen(link.page_id, { wpModifiedAt: wpModified, wpStatus: post.status || null, wpSlug: post.slug || null });
+          skipped++;
+          continue;
+        }
         if (action === 'conflict') {
           blogs.setConflictState(link.page_id, 'detected');
           logger.info(`Blog-Pull: Page ${link.page_id} "${pageRow.name}" (WP-Post ${post.id}) Konflikt erkannt`);
@@ -265,6 +317,7 @@ async function _runBlogPullJob(jobId, bookId, userEmail) {
             wpStatus: post.status || null,
             wpSlug: post.slug || null,
             pulledAt: syncedAt,
+            wpContentHash: wpContentHash(post),
           });
           logger.info(`Blog-Pull: Page ${link.page_id} "${newName || pageRow.name}" aus WP-Post ${post.id} aktualisiert`);
           updated++;
@@ -284,7 +337,7 @@ async function _runBlogPullJob(jobId, bookId, userEmail) {
       `${updated} aktualisiert / ${created} neu / ${conflicts} Konflikt`);
   } catch (e) {
     if (e.name !== 'AbortError') makeJobLogger(jobId).error(`Blog-Pull-Fehler: ${e.message}`);
-    failJob(jobId, e);
+    failSyncJob(wordpress, jobId, e, 'BLOG_PULL_FAILED');
   }
 }
 
@@ -330,7 +383,7 @@ async function _runBlogRepullJob(jobId, bookId, userEmail) {
     }, null, `${out.repulled.length} neu eingelesen`);
   } catch (e) {
     if (e.name !== 'AbortError') logger.error(`Blog-Reparatur-Fehler: ${e.code || e.message}`);
-    failJob(jobId, e);
+    failSyncJob(wordpress, jobId, e, 'BLOG_REPULL_FAILED');
   }
 }
 

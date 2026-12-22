@@ -8,6 +8,7 @@ import { EVT } from '../../events.js';
 import { ADMIN_CARDS, EXCLUSIVE_CARDS } from '../../cards/feature-registry.js';
 import { openCardWith, CARD_REQUEST, URL_TABS } from '../../cards/card-request.js';
 import { FIGUREN_TABS } from '../../graph/constants.js';
+import { openShareLinkCommentsByToken } from '../../cards/share-link-comments.js';
 
 // Hash-Views, deren Anwendung mechanisch identisch ist: „Karte oeffnen, falls sie
 // nicht offen ist". Nur die Zuordnung Hash-Name → Registry-Key steht hier; Flag und
@@ -404,6 +405,12 @@ export const hashApplyMethods = {
           // gemountet, ein vorher dispatchtes Event ginge verloren.
           if (arg) this.kapitelReviewChapterId = String(arg);
           if (!this.showKapitelReviewCard) await this.toggleKapitelReviewCard();
+          break;
+        case 'kommentare':
+          // Direktlink aus der Benachrichtigungs-Mail: Kommentare eines
+          // Share-Links in der passenden Leiste öffnen (lib/notify.js#shareCommentsUrl).
+          // Nur Lese-Richtung — danach schreibt der Router den Hash der Zielansicht.
+          if (arg) await openShareLinkCommentsByToken(this, targetBookId, decodeURIComponent(arg));
           break;
         case 'suche':
           // Buch-skopierte Volltextsuche. Scope-Spiegel auf 'book' setzen, bevor

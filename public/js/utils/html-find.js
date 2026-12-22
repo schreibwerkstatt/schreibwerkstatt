@@ -6,6 +6,7 @@ import { CITE_CLASS, CITE_ATTR_SRC } from '../sources/cite-html.js';
 import { XREF_CLASS, XREF_ATTR_ID } from '../xrefs/xref-html.js';
 import { foldQuotes, normalizeMatchText, tagGapIsSpace } from './text-match.js';
 import { insideClassDiv } from './html-container.js';
+import { escText } from './escape.js';
 
 // Dekodiert eine einzelne HTML-Entity (z.B. &bdquo;) via Browser-Parser.
 // Gibt null zurück, wenn sich die Entity nicht auflöst.
@@ -313,10 +314,6 @@ function _splitOrphanTags(slice) {
 // Anführungszeichen bleiben Zeichen (im Text-Inhalt brauchen sie kein Escape),
 // damit die Anführungszeichen-Normalisierung nach dem Übernehmen und die
 // Stats-Normalform sie als Zeichen sehen und nicht als `&quot;`.
-function _escText(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 // Ersatz für einen Bereich, dessen Waisen-Tags erhalten bleiben müssen. Liegt
 // ein Close VOR einem Open im Bereich (`…</em> und <strong>…`), steht der Text
 // zwischen beiden — sonst verschachtelte `<strong>X</em>` falsch.
@@ -437,7 +434,7 @@ function _replaceByWordDiff(html, loc, replacement) {
       const last = a[aTo - 1];
       he = ends[textStart + last.at + last.len - 1];
     }
-    const added = _escText(b.slice(bFrom, bTo).map(t => t.v).join(''));
+    const added = escText(b.slice(bFrom, bTo).map(t => t.v).join(''));
     const removed = mid.slice(hs - base, he - base);
     mid = mid.slice(0, hs - base) + _withOrphans(removed, added) + mid.slice(he - base);
   }
@@ -500,7 +497,7 @@ export function replaceInHtml(html, needle, replacement) {
     const out = _replaceByWordDiff(html, m, text.replace(/\s+/g, ' '));
     if (out != null) return out;
   }
-  return html.slice(0, m.htmlStart) + _withOrphans(removed, _escText(text)) + html.slice(m.htmlEnd);
+  return html.slice(0, m.htmlStart) + _withOrphans(removed, escText(text)) + html.slice(m.htmlEnd);
 }
 
 /**

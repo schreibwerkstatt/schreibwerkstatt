@@ -1,49 +1,43 @@
 // Plot-Werkstatt — abgeleitete Reads (Teil 2): Spannungsbogen + Figuren-Fokus.
 // Beats mit Intensität als Kurve (global + pro Strang), optionaler Figur-Fokus.
 
-import { _intensityBottomPct } from '../constants.js';
+import { _intensityBottomPct, beatReadingOrder, beatLaneRanker } from '../constants.js';
 import { compareText } from '../../../i18n.js';
 import { figurAnzeigeName } from '../../figur-name.js';
 
 export const tensionMethods = {
   // ── Spannungsbogen ─────────────────────────────────────────────────────────
   // Beats mit gesetzter Intensität (verworfene zählen nicht — sie formen den
-  // Bogen nicht) in Board-Lesereihenfolge (Akt-Position → sort_order) zu einer
-  // Kurve. Punkte als Prozent-Koordinaten + Polyline-String für die SVG-Linie.
+  // Bogen nicht) in Board-Lesereihenfolge (constants.js#beatReadingOrder, die
+  // eine Regel für „vorher/nachher") zu einer Kurve. Punkte als Prozent-
+  // Koordinaten + Polyline-String für die SVG-Linie.
+  //
+  // Ohne Stränge: eine Lane, die Punkte verteilen sich gleichmässig über 5–95 %.
+  // Mit Strängen: die x-Achse hängt am AKT-RANG der Lane — Akt N jedes Strangs
+  // bekommt denselben Abschnitt der Achse (N gleich breite Slots, N = grösste
+  // Aktzahl einer Lane), die Beats eines Akts verteilen sich in dessen Slot. So
+  // liegen parallele Stränge übereinander statt je über die volle Breite
+  // gestreckt (ein Strang mit 2 Beats endete sonst rechts neben dem Finale eines
+  // Strangs mit 20).
   tensionCurve() {
     const locale = globalThis.window?.Alpine?.store('shell')?.uiLocale;
     return this._memo('tension', [this.beats, this.acts, this.threads, locale], () => {
-      const actPos = new Map((this.acts || []).map(a => [a.id, a.position]));
-      const actById = new Map((this.acts || []).map(a => [a.id, a]));
-      const order = (a, b) =>
-        ((actPos.get(a.act_id) ?? 0) - (actPos.get(b.act_id) ?? 0)) ||
-        (a.sort_order - b.sort_order) || (a.id - b.id);
-
-      // Eine Punkt-Reihe aus einer Beat-Teilmenge (verworfene + ohne Intensität raus).
-      const _line = (subset, color) => {
-        const seq = subset
-          .filter(b => !b.verworfen && b.intensitaet != null)
-          .sort(order);
-        const n = seq.length;
-        const pts = seq.map((b, k) => {
-          const xPct = n === 1 ? 50 : +(5 + (k / (n - 1)) * 90).toFixed(2);
-          const bottomPct = +_intensityBottomPct(b.intensitaet).toFixed(2);
-          return {
-            beat: b, act: actById.get(b.act_id) || null, color,
-            xPct, bottomPct, xSvg: xPct, ySvg: +(100 - bottomPct).toFixed(2),
-          };
-        });
-        return { points: pts, polyline: pts.map(p => `${p.xSvg},${p.ySvg}`).join(' '), count: n };
+      const acts = this.acts || [];
+      const threads = this.threads || [];
+      const actById = new Map(acts.map(a => [a.id, a]));
+      const ordered = beatReadingOrder({ acts, threads, beats: this.beats || [] })
+        .filter(b => !b.verworfen && b.intensitaet != null);
+      const point = (b, xPct, color) => {
+        const bottomPct = +_intensityBottomPct(b.intensitaet).toFixed(2);
+        return { beat: b, act: actById.get(b.act_id) || null, color, xPct, bottomPct, xSvg: xPct, ySvg: +(100 - bottomPct).toFixed(2) };
       };
+      const polyline = (pts) => pts.map(p => `${p.xSvg},${p.ySvg}`).join(' ');
 
       // Globale Kurve (alle Beats, Akt-Akzent pro Punkt) — Board ohne Stränge.
-      const all = (this.beats || []).filter(b => !b.verworfen && b.intensitaet != null).sort(order);
-      const nAll = all.length;
-      const points = all.map((b, k) => {
-        const act = actById.get(b.act_id) || null;
+      const nAll = ordered.length;
+      const points = ordered.map((b, k) => {
         const xPct = nAll === 1 ? 50 : +(5 + (k / (nAll - 1)) * 90).toFixed(2);
-        const bottomPct = +_intensityBottomPct(b.intensitaet).toFixed(2);
-        return { beat: b, act, color: this.actAccent(act), xPct, bottomPct, xSvg: xPct, ySvg: +(100 - bottomPct).toFixed(2) };
+        return point(b, xPct, this.actAccent(actById.get(b.act_id) || null));
       });
 
       // Pro-Strang-Serien (nur wenn Stränge existieren) — je Strang eine eigene
@@ -51,21 +45,44 @@ export const tensionMethods = {
       // null, Karten-Akzent; Beats mit unbekanntem Strang zählen dazu). So deckt
       // die Summe der Serien genau die Punkte von `count` ab — die Sichtbarkeit
       // (count >= 2) passt immer zu dem, was gerendert wird. Leere Serien raus.
-      const threadList = (this.threads || []).slice().sort((a, b) => a.position - b.position);
-      const known = new Set(threadList.map(t => t.id));
-      const series = threadList.length ? [
-        ...threadList.map(t => {
-          const line = _line((this.beats || []).filter(b => b.thread_id === t.id), this.threadAccent(t));
-          return { key: `t${t.id}`, thread: t, label: t.name, ...line };
-        }),
-        (() => {
-          const line = _line((this.beats || []).filter(b => b.thread_id == null || !known.has(b.thread_id)), this.threadAccent(null));
-          const label = globalThis.window?.__app?.t('plot.thread.noThread') || '';
-          return { key: 'tnone', thread: null, label, ...line };
-        })(),
-      ].filter(s => s.count >= 1) : [];
+      let series = [];
+      if (threads.length) {
+        const rankOf = beatLaneRanker({ acts, threads });
+        const threadList = threads.slice().sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+        const known = new Set(threadList.map(t => t.id));
+        const laneOf = (b) => (b.thread_id != null && known.has(b.thread_id) ? b.thread_id : null);
+        const ranked = ordered.map(b => ({ b, ...rankOf(b) }));
+        // Slots = grösste Aktzahl einer Lane, die Punkte trägt (mindestens 1).
+        const slots = Math.max(1, ...ranked.map(r => r.actCount));
+        const _line = (subset, color) => {
+          const perRank = new Map();
+          for (const r of subset) {
+            const rank = Math.min(r.rank, slots - 1);
+            if (!perRank.has(rank)) perRank.set(rank, []);
+            perRank.get(rank).push(r.b);
+          }
+          const pts = [];
+          for (const [rank, list] of [...perRank.entries()].sort((a, b) => a[0] - b[0])) {
+            list.forEach((b, j) => {
+              const frac = (rank + (j + 1) / (list.length + 1)) / slots;
+              pts.push(point(b, +(5 + frac * 90).toFixed(2), color));
+            });
+          }
+          return { points: pts, polyline: polyline(pts), count: pts.length };
+        };
+        series = [
+          ...threadList.map(t => ({
+            key: `t${t.id}`, thread: t, label: t.name,
+            ..._line(ranked.filter(r => laneOf(r.b) === t.id), this.threadAccent(t)),
+          })),
+          {
+            key: 'tnone', thread: null, label: globalThis.window?.__app?.t('plot.thread.noThread') || '',
+            ..._line(ranked.filter(r => laneOf(r.b) == null), this.threadAccent(null)),
+          },
+        ].filter(s => s.count >= 1);
+      }
 
-      return { points, polyline: points.map(p => `${p.xSvg},${p.ySvg}`).join(' '), count: nAll, series };
+      return { points, polyline: polyline(points), count: nAll, series };
     });
   },
 

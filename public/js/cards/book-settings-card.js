@@ -74,6 +74,11 @@ export function registerBookSettingsCard() {
     bookSettingsZeitlinieReal: false,
     bookSettingsWeltfaktenRealPruefen: false,
     bookSettingsExcludeFromStats: false,
+    // Handlungsjahr + Sprachkonventionen (Reiter «Kontext», Haupt-Formular).
+    bookSettingsHandlungsjahr: null,
+    bookSettingsGenderSchreibweise: '',
+    bookSettingsAnsprache: '',
+    bookSettingsMundartDialoge: false,
     // Quellen-Tab (Zitierstil + Quellenverzeichnis). Eigener Schreibpfad
     // /booksettings/:id/citation — siehe book/book-settings/citation.js.
     bookCitation: { ...CITATION_DEFAULTS },
@@ -101,8 +106,6 @@ export function registerBookSettingsCard() {
     bookSchulsystem: null,
     schulVorlage: '',
     bookSchulsystemLoaded: false,
-    // Handlungsjahr (book_settings.handlungsjahr), im selben Abschnitt und Schreibpfad.
-    bookHandlungsjahr: null,
     schulSaving: false,
     schulSaved: false,
     schulError: '',
@@ -189,6 +192,9 @@ export function registerBookSettingsCard() {
     // ohne `unfiltered_html`), die Belege im Text sind zu Klartext degradiert.
     // Kein Fehler — der Sync lief durch —, aber der User muss es erfahren.
     blogCiteWarning: '',
+    // Hinweis nach «Verbindung testen»: dem WordPress-Benutzer fehlen Rechte,
+    // die Push bzw. Bild-Upload brauchen (routes/blog.js, `warnings`).
+    blogTestWarning: '',
     blogImportJobId: null,
     blogPullJobId: null,
     blogReconcileJobId: null,
@@ -289,6 +295,7 @@ export function registerBookSettingsCard() {
           blogMessage: '',
           blogError: '',
           blogCiteWarning: '',
+          blogTestWarning: '',
           blogImportJobId: null,
           blogPullJobId: null,
           blogReconcileJobId: null,
@@ -335,7 +342,6 @@ export function registerBookSettingsCard() {
           bookSchulsystem: null,
           schulVorlage: '',
           bookSchulsystemLoaded: false,
-          bookHandlungsjahr: null,
           schulError: '',
         }),
         resetStateView: {
@@ -358,6 +364,7 @@ export function registerBookSettingsCard() {
           blogMessage: '',
           blogError: '',
           blogCiteWarning: '',
+          blogTestWarning: '',
           hubspotMessage: '',
           hubspotError: '',
           citationError: '',

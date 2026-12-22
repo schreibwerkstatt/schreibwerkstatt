@@ -1,8 +1,9 @@
 // Alpine.data('shareLinksCard') — Sub-Komponente "Geteilte Links".
 // Listet alle Share-Links des Users zum aktuellen Buch (Create/Revoke/Patch) +
 // Unread-Badge via owner_last_seen_at. Der Buch-Owner sieht zusätzlich die Links
-// anderer Mitarbeiter (`mine: false`, mit Ersteller) und kann sie widerrufen;
-// Bearbeiten, Kommentare und Statistik bleiben beim Ersteller. Kommentare werden NICHT mehr in der Karte
+// anderer Mitarbeiter (`mine: false`, mit Ersteller), kann sie widerrufen und
+// ihre Kommentare in den Leisten lesen und beantworten; Bearbeiten und
+// Statistik bleiben beim Ersteller. Kommentare werden NICHT mehr in der Karte
 // angezeigt: „Kommentare anzeigen" wechselt in die passende Editor-Ansicht
 // (Seiten-Share → Notebook-Leseansicht, Buch-/Kapitel-Share → Bucheditor), wo die
 // Kommentar-Leiste verankerte UND allgemeine Threads zeigt und voll bedienbar ist.
@@ -15,6 +16,7 @@ import { EVT } from '../events.js';
 import { isSelectedBook, loadToken } from './book-guard.js';
 import { shareChapterOptions, sharePageOptions } from './share-target-options.js';
 import { statusRank } from '../redaktion/status.js';
+import { openShareLinkComments } from './share-link-comments.js';
 
 // Stufe, die ein abgeschlossenes Review anbietet (redaktionelle Kette,
 // docs/bearbeitungsstand.md). Gesetzt wird sie nie automatisch.
@@ -364,26 +366,13 @@ export function registerShareLinksCard() {
       if (!app) return;
       // Unread für diesen Link serverseitig als gesehen markieren (fire-and-forget)
       // + lokal nullen, damit das Badge sofort verschwindet.
-      fetch(`/share/api/links/${encodeURIComponent(link.token)}/comments?mark_seen=1`).catch(() => {});
-      link.unread_count = 0;
-      app.refreshShareCommentCounts?.();
-      if (link.kind === 'chapter' || link.kind === 'book') {
-        if (!app.showBookEditorCard) await app.toggleBookEditorCard?.();
-        // Leiste öffnen + ersten offenen verankerten Thread dieses Links anspringen.
-        window.dispatchEvent(new CustomEvent(EVT.BOOK_EDITOR_GOTO_COMMENT, { detail: { token: link.token } }));
-        return;
+      if (link.mine !== false) {
+        fetch(`/share/api/links/${encodeURIComponent(link.token)}/comments?mark_seen=1`).catch(() => {});
+        link.unread_count = 0;
       }
-      // Seiten-Share: zur Seite navigieren, dann die Notebook-Leiste öffnen.
-      const pageId = link.page_id;
-      if (!pageId) { this.loadError = app.t('share.comments.pageGone'); return; }
-      // Abwarten: bei geschlossener Editor-Karte setzt selectPage currentPage
-      // erst nach Partials + Prefetch. Danach noch einen Task verzögern, damit
-      // der Seitenwechsel-Reset der Leiste (commentRailVisible=false im
-      // currentPage-Watcher) zuerst läuft und das Öffnen gewinnt.
-      await app.gotoPageById(pageId);
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent(EVT.COMMENTS_RAIL_GOTO, { detail: { token: link.token } }));
-      }, 0);
+      app.refreshShareCommentCounts?.();
+      const res = await openShareLinkComments(app, link);
+      if (res.error) this.loadError = app.t('share.comments.pageGone');
     },
 
     // ── Review-Link: Stand + Status-Kopplung ──────────────────────────────────

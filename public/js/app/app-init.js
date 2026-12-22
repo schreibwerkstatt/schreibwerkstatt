@@ -280,6 +280,9 @@ export const appInitMethods = {
         onReconnect(() => flushPendingPrefs(email));
         onReconnect(() => flushOfflineRevisions());
       }
+      this.$store.shell.overviewToolsCollapsed = typeof pending.overview_tools_collapsed === 'boolean'
+        ? pending.overview_tools_collapsed
+        : !!cfg.userSettings?.overview_tools_collapsed;
       const fg = cfg.userSettings?.focus_granularity;
       if (fg === 'paragraph' || fg === 'sentence' || fg === 'window-3' || fg === 'typewriter-only') {
         this.focusGranularity = fg;

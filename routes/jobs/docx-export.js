@@ -14,20 +14,18 @@ const {
   updateJob, completeJob, failJob, makeJobLogger,
   findActiveJobId, i18nError, emptyScopeError, jsonBody,
 } = require('./shared');
+const { resolveExportBookId, loadExportBundle } = require('./shared/export-scope');
 const { getProfile } = require('../../db/docx-export');
 const { getBookSettings } = require('../../db/schema');
 const { getOwnerEmail } = require('../../db/book-access');
 const { getUser } = require('../../db/app-users');
 const bp = require('../../db/book-publication');
-const { loadContents } = require('../../lib/load-contents');
-const { getSnapshot, getSnapshotMeta } = require('../../db/book-snapshots');
-const { snapshotToBundle } = require('../../lib/snapshot-export');
+const { getSnapshotMeta } = require('../../db/book-snapshots');
 const { buildDocxProfile, DOCX_MIME } = require('../../lib/export-builders/docx');
 const { buildBibliography, pageIdsFromGroups } = require('../../lib/bibliography');
 const { buildExportFilename } = require('../../lib/filenames');
 const { resolveSlug, bookIdOf } = require('../../lib/export-builders/shared');
 const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 
 const router = express.Router();
@@ -74,18 +72,7 @@ async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubc
     // snapshotId gesetzt → Bundle aus dem selbsttragenden Fassungs-Stand bauen
     // (scope ist dann immer 'book', entityId = bookId). Titelei kommt weiter
     // buch-weit aus book_publication. Sonst Live-Buchinhalt.
-    let bundle;
-    if (snapshotId) {
-      const snap = getSnapshot(entityId, snapshotId);
-      if (!snap) throw i18nError('job.error.snapshotNotFound');
-      let content;
-      try { content = JSON.parse(snap.content_json); }
-      catch { throw i18nError('job.error.snapshotCorrupt'); }
-      bundle = snapshotToBundle(content, { bookId: entityId });
-      if (!bundle.groups.length) throw i18nError('job.error.snapshotCorrupt');
-    } else {
-      bundle = await loadContents({ scope, id: entityId, includeSubchapters: !!includeSubchapters });
-    }
+    const { bundle } = await loadExportBundle({ scope, entityId, includeSubchapters: !!includeSubchapters, snapshotId });
     const { book } = bundle;
 
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');
@@ -150,6 +137,10 @@ router.post('/docx-export', jsonBody, async (req, res) => {
   if (!entityId || !profileId) return res.status(400).json({ error_code: 'ENTITY_OR_PROFILE_REQUIRED' });
   const includeSubchapters = scope === 'chapter' && (req.body?.include_subchapters === true || req.body?.includeSubchapters === true);
 
+  // Buch-ID + Buch-ACL vor jeder Bestandsfrage (Profil, Fassung).
+  const bookId = await resolveExportBookId(req, res, scope, entityId);
+  if (!bookId) return;
+
   const profile = getProfile(profileId);
   if (!profile) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
   if (profile.user_email !== userEmail) return res.status(403).json({ error_code: 'FORBIDDEN' });
@@ -157,24 +148,6 @@ router.post('/docx-export', jsonBody, async (req, res) => {
   // Fassung muss existieren (entityId ist bei snapshotId immer die bookId).
   if (snapshotId && !getSnapshotMeta(entityId, snapshotId)) {
     return res.status(404).json({ error_code: 'SNAPSHOT_NOT_FOUND' });
-  }
-
-  // Buch-ID fuer Logging + ACL ableiten.
-  let bookId = entityId;
-  if (scope !== 'book') {
-    const contentStore = require('../../lib/content-store');
-    try {
-      if (scope === 'chapter') bookId = (await contentStore.loadChapter(entityId, req))?.book_id || 0;
-      else if (scope === 'page') bookId = (await contentStore.loadPage(entityId, req))?.book_id || 0;
-    } catch (e) {
-      if (e.status === 404) return res.status(404).json({ error_code: 'NOT_FOUND' });
-      return res.status(502).json({ error_code: 'CONTENT_LOAD_FAILED' });
-    }
-  }
-  if (bookId) setContext({ book: bookId });
-
-  if (bookId) {
-    if (!guardBook(req, res, bookId, 'viewer')) return;
   }
 
   const dedupId = `${scope}:${entityId}:${profileId}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}`;

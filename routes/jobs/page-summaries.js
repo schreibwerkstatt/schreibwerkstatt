@@ -27,6 +27,7 @@ const contentStore = require('../../lib/content-store');
 const appSettings = require('../../lib/app-settings');
 const logger = require('../../logger');
 const { aiConfigured } = require('../../lib/ai');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const pageSummariesRouter = express.Router();
 
@@ -98,7 +99,7 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
   const bookIdInt = parseInt(bookId);
   try {
     const signal = jobAbortControllers.get(jobId)?.signal;
-    const throwIfAborted = () => { if (jobAbortControllers.get(jobId)?.signal?.aborted) throw new DOMException('Aborted', 'AbortError'); };
+    const throwIfAborted = () => { throwIfSignalAborted(jobAbortControllers.get(jobId)?.signal); };
 
     updateJob(jobId, { progress: 2, statusText: 'job.phase.summariesCollect' });
     // Stand je Abschnitt VOR dem Lesen: er wird der Stempel der Angabe. Wer während

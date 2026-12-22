@@ -5,25 +5,41 @@
 import { STATUSES, DIST_SEGMENTS, ACT_PALETTE, BEAT_REL_TYPES, classifyBeatAnchor, beatAnchorKnown } from '../constants.js';
 import { compareText, pluralKey } from '../../../i18n.js';
 
+// Gemeinsame Leer-Liste für Akte/Zellen ohne Beats (stabile Referenz für Memos).
+const EMPTY = Object.freeze([]);
+
 export const boardMethods = {
   // ── Derived (memoized) ──────────────────────────────────────────────────────
+  // Ein Index Akt → Beats und Zelle (Akt × Strang) → Beats, einmal je
+  // `this.beats`-Referenz gebaut (ein Durchlauf + eine Sortierung je Gruppe).
+  // beatsForAct/beatsForCell/actStats und darüber filteredBeatsForAct,
+  // visibleBeatsForAct, verworfenCountForAct lesen daraus — vorher filterte jede
+  // Spalte und jede Zelle die ganze Beat-Liste (O(Akte × Beats) je Render).
+  // Die gelieferten Arrays sind geteilt: nie in place verändern (Kopie ziehen).
+  _beatIndex() {
+    return this._memo('beatIdx', [this.beats], () => {
+      const byAct = new Map();
+      const byCell = new Map();
+      const push = (map, key, b) => { const l = map.get(key); if (l) l.push(b); else map.set(key, [b]); };
+      for (const b of (this.beats || [])) {
+        push(byAct, b.act_id, b);
+        push(byCell, `${b.act_id}:${b.thread_id ?? null}`, b);
+      }
+      const order = (a, b) => (a.sort_order - b.sort_order) || (a.id - b.id);
+      for (const l of byAct.values()) l.sort(order);
+      for (const l of byCell.values()) l.sort(order);
+      return { byAct, byCell };
+    });
+  },
+
   beatsForAct(actId) {
-    return this._memo(`beats:${actId}`, [this.beats, actId], () =>
-      (this.beats || [])
-        .filter(b => b.act_id === actId)
-        .sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id))
-    );
+    return this._beatIndex().byAct.get(actId) || EMPTY;
   },
 
   // Beats einer Grid-Zelle (Akt × Strang). threadId === null = „ohne Strang"-Lane.
   // Im Grid-Pfad das Pendant zu beatsForAct.
   beatsForCell(actId, threadId) {
-    const tid = threadId == null ? null : threadId;
-    return this._memo(`cell:${actId}:${tid}`, [this.beats, actId, tid], () =>
-      (this.beats || [])
-        .filter(b => b.act_id === actId && (b.thread_id ?? null) === tid)
-        .sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id))
-    );
+    return this._beatIndex().byCell.get(`${actId}:${threadId ?? null}`) || EMPTY;
   },
 
   boardStats() {
@@ -45,8 +61,8 @@ export const boardMethods = {
 
   // Pro-Akt-Status-Verteilung (für die Mini-Fortschrittsleiste im Spaltenkopf).
   actStats(actId) {
-    return this._memo(`astats:${actId}`, [this.beats, actId], () =>
-      this._computeStats((this.beats || []).filter(b => b.act_id === actId)));
+    const list = this.beatsForAct(actId);
+    return this._memo(`astats:${actId}`, [list], () => this._computeStats(list));
   },
 
   statusList() { return STATUSES; },

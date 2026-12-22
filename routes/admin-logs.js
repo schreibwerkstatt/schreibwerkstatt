@@ -18,6 +18,7 @@ const { sessionEmail } = require('../lib/acl');
 
 const { LOG_FILE } = require('../lib/log-file');
 const { trackStream } = require('../lib/shutdown');
+const { clientIp } = require('../lib/client-ip.js');
 const MAX_FILES = 4;
 
 const router = express.Router();
@@ -26,10 +27,6 @@ router.use((req, _res, next) => {
   setContext({ book: null });
   next();
 });
-
-function _clientIp(req) {
-  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null;
-}
 
 function _filterMatch(entry, f) {
   if (f.level && entry.level !== f.level) return false;
@@ -155,7 +152,7 @@ router.get('/download', (req, res) => {
   const file = files[idx];
   try {
     appUsers.recordAuditEvent(sessionEmail(req), 'admin.logs.download', {
-      ip: _clientIp(req),
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { file: path.basename(file) },
     });

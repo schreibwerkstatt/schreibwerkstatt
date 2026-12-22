@@ -173,11 +173,7 @@ router.post('/chosen', chosenBody, (req, res) => {
 // Anfang der 1500-Zeichen-Passage; `jump` trägt dasselbe Fenster als Klartext
 // (unescaped, ohne «…») — daran sucht der Sprung die Stelle im Abschnitt
 // (search-hit.js → gotoPageById → passage-highlight.js).
-function _escHtml(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
+const { escHtml: _escHtml } = require('../lib/esm-bridge').escapeSync();
 
 // Treffer-/Quell-Lookups der semantischen Suche. Szenen, Figuren, Schauplätze
 // und Welt-Fakten sind Analyse-Daten PRO USER (`user_email`): ein Co-Autor sieht

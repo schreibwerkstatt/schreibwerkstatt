@@ -167,9 +167,18 @@ function deleteUnansweredQuestion(sessionId, messageId) {
   return _stmtDeleteOpenQuestion.get(messageId, sessionId, sessionId) || null;
 }
 
+// Ist `messageId` eine Antwort dieser Session? (Ziel von `supersedes`, chat/shared.js)
+const _stmtIsAnswerOf = db.prepare(`
+  SELECT 1 FROM chat_messages WHERE id = ? AND session_id = ? AND role = 'assistant'
+`);
+function isAnswerOfSession(sessionId, messageId) {
+  return !!_stmtIsAnswerOf.get(messageId, sessionId);
+}
+
 module.exports = {
   ORPHAN_GRACE_MS,
   deleteUnansweredQuestion,
+  isAnswerOfSession,
   deleteEmptyPageSessions,
   deleteEmptyBookSessions,
   insertPageSession,

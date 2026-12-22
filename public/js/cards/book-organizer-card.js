@@ -10,11 +10,11 @@
 // dieselben Items, die wir mutieren, und re-rendert nur die betroffenen Stellen
 // via Alpine-Deep-Reactivity.
 //
-// Re-Snapshot der Card-Visualisierung passiert über die Events `pages:loaded`
-// (echte Server-Reloads, z.B. Buchwechsel) und `page:removed` (Remote-Delete
-// aus dem Collab-Feed — `_removePageFromTree` entfernt die Seite dort bereits
-// aus nav.tree/nav.pages) — nicht über einen $watch der Tree-Identität, sonst
-// würden eigene Reassignments im Tree zur Selbst-Reentry führen.
+// Re-Snapshot der Card-Visualisierung passiert über Events (`pages:loaded`,
+// `page:removed`, `page:added`, `chapter:added`, `chapter:removed`,
+// `tree:renamed` — siehe extraListeners unten, alle über `_requestRerender`)
+// — nicht über einen $watch der Tree-Identität, sonst würden eigene
+// Reassignments im Tree zur Selbst-Reentry führen.
 //
 // Methoden-Pool kommt aus ../book-organizer.js (Slices: dnd, persist, mirror,
 // crud, history, view, redaktion).

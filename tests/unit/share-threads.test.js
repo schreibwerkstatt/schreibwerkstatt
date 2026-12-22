@@ -47,18 +47,42 @@ test('Owner-Reply trägt author_email + erbt Thread; Resolve setzt Marker', () =
   assert.equal(reply.author_email, OWNER);
   assert.equal(reply.author_display_name, 'Owner Olga');
 
-  assert.equal(sl.setCommentResolved(root.id, OWNER, true), true);
+  assert.equal(sl.setCommentResolved(root.id, link.token, true), true);
   assert.ok(sl.getCommentById(root.id).resolved_at);
-  assert.equal(sl.setCommentResolved(root.id, OWNER, false), true);
+  assert.equal(sl.setCommentResolved(root.id, link.token, false), true);
   assert.equal(sl.getCommentById(root.id).resolved_at, null);
 });
 
-test('Resolve nur durch Owner + nur auf Root', () => {
+test('Resolve nur unter dem eigenen Link + nur auf Root', () => {
   const link = seedLink();
+  const other = seedLink();
   const root = sl.insertComment({ token: link.token, body: 'x', ipHash: 'h' });
   const reply = sl.insertOwnerReply({ token: link.token, parentId: root.id, authorEmail: OWNER, body: 'y' });
-  assert.equal(sl.setCommentResolved(root.id, 'fremd@x.test', true), false, 'fremder User darf nicht');
-  assert.equal(sl.setCommentResolved(reply.id, OWNER, true), false, 'Reply ist kein Root');
+  assert.equal(sl.setCommentResolved(root.id, other.token, true), false, 'fremder Link-Token trifft nicht');
+  assert.equal(sl.setCommentResolved(reply.id, link.token, true), false, 'Reply ist kein Root');
+});
+
+test('Erledigen lehnt einen offenen Änderungsvorschlag mit ab', () => {
+  const link = seedLink();
+  const root = sl.insertComment({
+    token: link.token, body: '', ipHash: 'h', anchorBid: 'a1b2c3d4', anchorQuote: 'Hund', suggestion: 'Katze',
+  });
+  assert.equal(root.suggestion_state, 'open');
+  assert.equal(sl.setCommentResolved(root.id, link.token, true), true);
+  const row = sl.getCommentById(root.id);
+  assert.ok(row.resolved_at);
+  assert.equal(row.suggestion_state, 'rejected');
+  assert.ok(row.suggestion_decided_at);
+});
+
+test('Antwort-Mail: Leser-Adressen aus den Antworten eines Threads', () => {
+  const link = seedLink();
+  const root = sl.insertComment({ token: link.token, body: 'r', ipHash: 'h', readerEmail: 'root@x.test' });
+  sl.insertComment({ token: link.token, body: 'a', ipHash: 'h', parentId: root.id, readerEmail: 'b@x.test' });
+  sl.insertComment({ token: link.token, body: 'a2', ipHash: 'h', parentId: root.id, readerEmail: 'b@x.test' });
+  sl.insertComment({ token: link.token, body: 'c', ipHash: 'h', parentId: root.id });
+  sl.insertOwnerReply({ token: link.token, parentId: root.id, authorEmail: OWNER, body: 'o' });
+  assert.deepEqual(sl.listThreadReaderEmails(root.id), ['b@x.test']);
 });
 
 test('unread_count zählt nur Reader-Kommentare, nicht Owner-Antworten', () => {
@@ -76,7 +100,7 @@ test('CASCADE: Root-Delete entfernt seine Antworten', () => {
   const root = sl.insertComment({ token: link.token, body: 'root', ipHash: 'h' });
   sl.insertOwnerReply({ token: link.token, parentId: root.id, authorEmail: OWNER, body: 'reply' });
   assert.equal(sl.listCommentsByToken(link.token).length, 2);
-  sl.deleteComment(root.id, OWNER);
+  sl.deleteComment(root.id, link.token);
   assert.equal(sl.listCommentsByToken(link.token).length, 0, 'Reply kaskadiert mit Root');
 });
 

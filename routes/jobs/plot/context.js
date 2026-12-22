@@ -44,22 +44,47 @@ function prioritize(list, cap, isRelevant = null) {
   return { items: all.filter((_, i) => keep.has(i)), total: all.length };
 }
 
-// Adaptives Kontext-Budget nach Eingabe-Budget des effektiven Providers.
-function ctxLimits(userEmail) {
+// Adaptives Kontext-Budget: drei Tiers, gewählt nach dem Eingabe-Budget des
+// effektiven Providers. Passt der gebaute Prompt trotzdem nicht ins Fenster
+// (buildWithinBudget), baut der Job eine Stufe tiefer neu, statt abzubrechen.
+const LIMIT_TIERS = [
+  { figuren: 25, relPerFig: 4, evtPerFig: 0, kapitel: 40, szenen: 30, orte: 15, zeitstrahl: 0, kontinuitaet: 8, recherche: 8, weltgesetze: 15,
+    beats: 60, descMax: 100, werkstattFiguren: 12, relationen: 30, vorlauf: 10, zeitMessung: 15 },
+  { figuren: 45, relPerFig: 6, evtPerFig: 4, kapitel: 80, szenen: 70, orte: 30, zeitstrahl: 60, kontinuitaet: 15, recherche: 25, weltgesetze: 40,
+    beats: 150, descMax: 160, werkstattFiguren: 30, relationen: 80, vorlauf: 20, zeitMessung: 30 },
+  { figuren: 120, relPerFig: 12, evtPerFig: 10, kapitel: 200, szenen: 150, orte: 60, zeitstrahl: 200, kontinuitaet: 40, recherche: 60, weltgesetze: 90,
+    beats: 400, descMax: 200, werkstattFiguren: 60, relationen: 120, vorlauf: 30, zeitMessung: 60 },
+];
+
+// Tier-Index nach Eingabe-Budget (0 = knapp, 2 = grosszügig).
+function ctxTierIndex(userEmail) {
   let budgetChars = 600000;
   try {
     budgetChars = getContextConfigFor(resolveProvider({ userEmail })).inputBudgetChars || budgetChars;
   } catch { /* Default = grosszügig */ }
-  if (budgetChars < 80000) {
-    return { figuren: 25, relPerFig: 4, evtPerFig: 0, kapitel: 40, szenen: 30, orte: 15, zeitstrahl: 0, kontinuitaet: 8, recherche: 8, weltgesetze: 15,
-      beats: 60, descMax: 100, werkstattFiguren: 12, relationen: 30, vorlauf: 10 };
+  if (budgetChars < 80000) return 0;
+  if (budgetChars < 250000) return 1;
+  return 2;
+}
+
+// Limits eines Tiers (ohne `tier`: nach Provider-Budget). `tier` steht im Ergebnis.
+function ctxLimits(userEmail, tier = null) {
+  const idx = Number.isInteger(tier) ? Math.max(0, Math.min(LIMIT_TIERS.length - 1, tier)) : ctxTierIndex(userEmail);
+  return { ...LIMIT_TIERS[idx], tier: idx };
+}
+
+// Kürzen statt abbrechen: baut den Prompt ab `startTier` und steigt so lange eine
+// Stufe ab, bis `fits(built)` stimmt. Passt auch die unterste Stufe nicht, kommt
+// sie trotzdem zurück — dann wirft der Preflight im Call (aiCall) den
+// Overflow-Fehler mit den echten Zahlen. `build(tier)` → beliebiges Objekt.
+async function buildWithinBudget({ startTier, build, fits, onDowngrade = null }) {
+  let built = null;
+  for (let t = startTier; t >= 0; t--) {
+    built = await build(t);
+    if (fits(built)) return built;
+    if (t > 0 && onDowngrade) onDowngrade(t, t - 1);
   }
-  if (budgetChars < 250000) {
-    return { figuren: 45, relPerFig: 6, evtPerFig: 4, kapitel: 80, szenen: 70, orte: 30, zeitstrahl: 60, kontinuitaet: 15, recherche: 25, weltgesetze: 40,
-      beats: 150, descMax: 160, werkstattFiguren: 30, relationen: 80, vorlauf: 20 };
-  }
-  return { figuren: 120, relPerFig: 12, evtPerFig: 10, kapitel: 200, szenen: 150, orte: 60, zeitstrahl: 200, kontinuitaet: 40, recherche: 60, weltgesetze: 90,
-    beats: 400, descMax: 200, werkstattFiguren: 60, relationen: 120, vorlauf: 30 };
+  return built;
 }
 
 // Figuren-Ensemble (voll, ungekappt) mit Beziehungspartnern als Namen.
@@ -132,11 +157,16 @@ function kontinuitaetContext(bookId, userEmail) {
 }
 
 // An Beats/Stränge geknüpfte Recherche-Fundstücke, gruppiert pro Item. body fällt
-// auf doc_text zurück. research_*/plot_* sind keine pages/chapters/books.
+// auf doc_text zurück — nur dessen Anfang (DOC_TEXT_MAX) kommt aus der DB, der
+// Prompt zeigt ohnehin nur einen kurzen Auszug; ein gescrapter Volltext kann
+// Megabytes haben. research_*/plot_* sind keine pages/chapters/books.
+const DOC_TEXT_MAX = 2000;
 function rechercheContext(bookId, userEmail) {
   return _loadCtx('recherche', () => {
     const rows = db.prepare(`
-      SELECT ri.id, ri.title, ri.body, ri.source, ri.doc_text,
+      SELECT ri.id, ri.title, ri.body, ri.source,
+             CASE WHEN ri.body IS NOT NULL AND trim(ri.body) <> '' THEN NULL
+                  ELSE substr(ri.doc_text, 1, ?) END AS doc_text,
              ril.target_kind, ril.beat_id, ril.thread_id,
              pb.titel AS beat_titel, pt.name AS thread_name
         FROM research_item_links ril
@@ -147,7 +177,7 @@ function rechercheContext(bookId, userEmail) {
          AND ri.archived = 0
          AND ril.target_kind IN ('beat', 'thread')
        ORDER BY ri.pinned DESC, ri.updated_at DESC, ri.id
-    `).all(parseInt(bookId), userEmail);
+    `).all(DOC_TEXT_MAX, parseInt(bookId), userEmail);
     const byItem = new Map();
     for (const r of rows) {
       let it = byItem.get(r.id);
@@ -313,11 +343,12 @@ function capBeats(beats, cap) {
 
 // Gemeinsamer Kontext beider Jobs. Liefert gekappte Listen + `kuerzungen` + die
 // volle Beat-Liste (für Aktions-Validierung) und die Outline-Beats (gekappt).
-async function commonPlotContext(bookId, userEmail) {
+// `tier` (optional): Budget-Stufe erzwingen (buildWithinBudget), sonst nach Provider.
+async function commonPlotContext(bookId, userEmail, { tier = null } = {}) {
   const { BUCH_KONTEXT } = await getBookPrompts(bookId, userEmail);
   const settings = getBookSettings(bookId, userEmail) || {};
   const locale = `${settings.language || 'de'}-${settings.region || 'CH'}`;
-  const limits = ctxLimits(userEmail);
+  const limits = ctxLimits(userEmail, tier);
   const threads = _threadContext(bookId, userEmail);
   const allFiguren = figurenContext(bookId, userEmail);
   const allWerkstatt = _werkstattFigurenContext(bookId, userEmail);
@@ -380,6 +411,7 @@ function consistencyExtras(bookId, userEmail, { limits, linkedChapterIds: linked
 }
 
 module.exports = {
+  LIMIT_TIERS, ctxTierIndex, buildWithinBudget,
   prioritize, ctxLimits, enrichBeats, linkedChapterIds, capBeats,
   commonPlotContext, consistencyExtras, rechercheContext, anchorContext,
 };

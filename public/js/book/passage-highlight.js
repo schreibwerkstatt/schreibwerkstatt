@@ -11,6 +11,7 @@
 
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { notebookReadView } from '../editor/notebook/read-view.js';
+import { escapeRegex } from '../utils/escape.js';
 
 const HL_NAME = 'passage-hit';
 const MAX_PHRASE_WORDS = 12;
@@ -32,7 +33,6 @@ function _hold() {
   // erst Frames später, nachdem der Abschnitt gerendert ist.
   document.addEventListener('pointerdown', _onPointer, true);
 }
-function _escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 function _textNodes(root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
@@ -60,12 +60,12 @@ function _findRange(root, snippet) {
   // landen), dann ohne Grenze (Snippet beginnt mitten im Wort, Flexion).
   const find = (src) => tryRe(`(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])`, 'u') || tryRe(src);
   // 1) Phrase (erste MAX_PHRASE_WORDS Wörter), Whitespace-tolerant.
-  let m = find(words.slice(0, MAX_PHRASE_WORDS).map(_escapeRe).join('\\s+'));
+  let m = find(words.slice(0, MAX_PHRASE_WORDS).map(escapeRegex).join('\\s+'));
   // 2) Fallback: längstes distinktives Wort (>=4 Zeichen).
   if (!m) {
     const word = words.filter(w => w.length >= 4).sort((a, b) => b.length - a.length)[0];
     if (!word) return null;
-    m = find(_escapeRe(word));
+    m = find(escapeRegex(word));
     if (!m) return null;
   }
 

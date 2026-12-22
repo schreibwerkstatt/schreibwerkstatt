@@ -5,6 +5,7 @@
 
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
+const { abortError } = require('../../../lib/abort.js');
 
 // Regex-Muster kommen vom Modell und laufen darum in einem Worker mit Zeitdeckel
 // (./regex-worker.js): ein katastrophal backtrackendes Muster hielt sonst den
@@ -31,7 +32,7 @@ function regexScan(source, texts, maxResults, signal) {
       fn(v);
     };
     const timer = setTimeout(() => finish(resolve, { timeout: true, matches }), REGEX_TIMEOUT_MS);
-    const onAbort = () => finish(reject, new DOMException('Aborted', 'AbortError'));
+    const onAbort = () => finish(reject, abortError());
     signal?.addEventListener?.('abort', onAbort, { once: true });
     worker.on('message', (msg) => {
       if (Array.isArray(msg?.matches)) matches.push(...msg.matches);
@@ -59,7 +60,7 @@ function regexCount(source, texts, signal) {
       fn(v);
     };
     const timer = setTimeout(() => finish(resolve, { timeout: true, counts }), REGEX_TIMEOUT_MS);
-    const onAbort = () => finish(reject, new DOMException('Aborted', 'AbortError'));
+    const onAbort = () => finish(reject, abortError());
     signal?.addEventListener?.('abort', onAbort, { once: true });
     worker.on('message', (msg) => {
       if (Array.isArray(msg?.counts)) for (const [t, n] of msg.counts) counts.set(t, n);

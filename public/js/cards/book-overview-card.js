@@ -42,6 +42,13 @@ export function registerBookOverviewCard() {
     // Scope-Merge an der Root und wird zwischen Karten geteilt.
     _memos: {},
 
+    // Werkzeug-Kachel offen? Persönlich je Konto ($store.shell, gespeichert in
+    // app_users.overview_tools_collapsed). Getter/Setter, damit `collapsible`
+    // per x-model daran hängt — in bookOverviewMethods ginge der Accessor beim
+    // Spread verloren.
+    get overviewToolsOpen() { return !Alpine.store('shell').overviewToolsCollapsed; },
+    set overviewToolsOpen(v) { this.setOverviewToolsCollapsed(!v); },
+
     init() {
       // Buchwechsel via Combobox feuert beide Events (`view:reset` sync aus
       // resetView, `book:changed` async aus _resetBookScopedState). Alle

@@ -2,7 +2,7 @@
 // und pollt ihn; bei Abschluss den Graph neu laden (Fundstellen → Knotengrösse).
 
 import { fetchJson } from '../../utils.js';
-import { startPoll, isCancelledJob } from '../../cards/job-helpers.js';
+import { startPoll } from '../../cards/job-helpers.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 
 export const scanMethods = {
@@ -61,52 +61,26 @@ export const scanMethods = {
 
   // Nur ein Motiv neu suchen (nach einer Trigger-Änderung): derselbe Job mit
   // `motif_id`, dieselbe Fortschrittsleiste. Danach Board + Fundstellen frisch.
+  // Der Hinweis «Fundstellen zeigen alten Stand» fällt erst, wenn der Scan
+  // wirklich durchlief — nicht schon, weil der Knopf gedrückt wurde (lief schon
+  // ein anderer Scan oder scheiterte der Start, gilt er weiter).
   async scanMotif(id) {
     if (!id) return;
-    await this._startScan({ motif_id: id });
-    if (this.triggerRescanMotifId === id) this.triggerRescanMotifId = null;
+    await this._startScan({ motif_id: id }, {
+      onDone: () => { if (this.triggerRescanMotifId === id) this.triggerRescanMotifId = null; },
+    });
   },
 
-  async _startScan(extra) {
-    const bookId = this.$store.nav.selectedBookId;
-    if (!bookId || this.scanning) return;
-    this.scanning = true;
-    this.scanProgress = 0;
-    this.scanStatus = '';
-    this.errorMessage = '';
-    try {
-      const { jobId } = await fetchJson('/jobs/motif-scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: bookId, ...extra }),
-      });
-      if (!isSelectedBook(bookId)) return;
-      this.motivScanJobId = jobId;
-      startPoll(this, {
-        timerProp: '_scanPollTimer',
-        jobId,
-        progressProp: 'scanProgress',
-        onProgress: (job) => { this.scanStatus = job.statusText ? window.__app.t(job.statusText, job.statusParams) : ''; },
-        onDone: async () => {
-          this.scanStatus = '';
-          this.scanning = false;
-          this.motivScanJobId = null;
-          await this.loadBoard();
-          if (this.selectedMotifId) this.selectMotif(this.selectedMotifId);
-        },
-        onNotFound: () => { this.scanning = false; this.scanStatus = ''; this.motivScanJobId = null; },
-        onError: (job) => {
-          this.scanning = false;
-          this.motivScanJobId = null;
-          // Abgebrochen ist kein Fehler: neutrale Statuszeile.
-          if (isCancelledJob(job)) { this.scanProgress = 0; this.scanStatus = window.__app.t('job.cancelled'); return; }
-          this.scanStatus = '';
-          this.errorMessage = window.__app.t('motiv.error.scan');
-        },
-      });
-    } catch (e) {
-      this.scanning = false;
-      this.errorMessage = window.__app.t('motiv.error.scan');
-    }
+  _startScan(extra, { onDone: afterDone = null } = {}) {
+    return this._runMotivJob({
+      path: '/jobs/motif-scan', body: extra,
+      busyProp: 'scanning', progressProp: 'scanProgress', statusProp: 'scanStatus',
+      jobIdProp: 'motivScanJobId', timerProp: '_scanPollTimer', errorKey: 'motiv.error.scan',
+      onDone: async (_job, bookId) => {
+        if (isSelectedBook(bookId)) afterDone?.();
+        await this.loadBoard();
+        if (this.selectedMotifId) this.selectMotif(this.selectedMotifId);
+      },
+    });
   },
 };

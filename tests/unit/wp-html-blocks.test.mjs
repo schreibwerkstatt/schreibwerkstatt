@@ -87,3 +87,53 @@ test('carryBlockIds: zwei gleiche Absaetze behalten ihre Reihenfolge', () => {
   const out = carryBlockIds(old, '<p>x</p><p>x</p>');
   assert.deepEqual(out.match(/data-bid="(\d)/g), ['data-bid="1', 'data-bid="3']);
 });
+
+test('Push: Wrapper nur mit Abbildung verliert das Bild nicht', () => {
+  const out = appToWpHtml('<div><figure><img src="https://x.org/a.png" alt="A"></figure></div><p>t</p>');
+  assert.match(out, /<!-- wp:image -->/);
+  assert.match(out, /<img src="https:\/\/x\.org\/a\.png" alt="A"\/>/);
+  assert.match(out, /<p>t<\/p>/);
+  // Bild-Link im textlosen Wrapper bleibt ebenfalls.
+  assert.match(appToWpHtml('<span><a href="https://l"><img src="https://x.org/b.png" alt=""></a></span>'), /<a href="https:\/\/l"><img src="https:\/\/x\.org\/b\.png"/);
+});
+
+test('Round-Trip: HTML-Anker an Absatz, Ueberschrift, Liste, Zitat, Code, Tabelle, Bild bleiben', async () => {
+  const raw = '<!-- wp:heading -->\n<h2 class="wp-block-heading" id="intro">I</h2>\n<!-- /wp:heading -->'
+    + '<!-- wp:paragraph -->\n<p id="pa">x</p>\n<!-- /wp:paragraph -->'
+    + '<!-- wp:list -->\n<ul id="ul1"><!-- wp:list-item --><li>a</li><!-- /wp:list-item --></ul>\n<!-- /wp:list -->'
+    + '<!-- wp:quote --><blockquote class="wp-block-quote" id="q"><p>z</p></blockquote><!-- /wp:quote -->'
+    + '<!-- wp:code --><pre class="wp-block-code" id="c"><code>z</code></pre><!-- /wp:code -->'
+    + '<!-- wp:table --><figure class="wp-block-table" id="t"><table><tbody><tr><td>1</td></tr></tbody></table></figure><!-- /wp:table -->'
+    + '<!-- wp:image {"id":5} --><figure class="wp-block-image" id="bild"><img src="https://b/a.jpg" alt="x" class="wp-image-5"/></figure><!-- /wp:image -->';
+  assert.deepEqual(wpLossyBlocks(raw), []);
+  const pushed = appToWpHtml(await wpToAppHtml(raw));
+  assert.match(pushed, /<h2 class="wp-block-heading" id="intro">I<\/h2>/);
+  assert.match(pushed, /<p id="pa">x<\/p>/);
+  assert.match(pushed, /<ul id="ul1">/);
+  assert.match(pushed, /<blockquote class="wp-block-quote" id="q">/);
+  assert.match(pushed, /<pre class="wp-block-code" id="c">/);
+  assert.match(pushed, /<figure class="wp-block-table" id="t">/);
+  assert.match(pushed, /<figure class="wp-block-image size-full" id="bild">/);
+  // Der eigene Push sperrt sich nicht, und ein zweiter Zyklus ist stabil.
+  assert.deepEqual(wpLossyBlocks(pushed), []);
+  assert.equal(squash(appToWpHtml(await wpToAppHtml(pushed))), squash(pushed));
+});
+
+test('Round-Trip: Nummerierungsart einer <ol> (Gutenberg-Stil und Classic-type)', async () => {
+  const block = '<!-- wp:list {"ordered":true,"type":"upper-roman"} -->\n<ol style="list-style-type:upper-roman"><!-- wp:list-item --><li>a</li><!-- /wp:list-item --></ol>\n<!-- /wp:list -->';
+  assert.deepEqual(wpLossyBlocks(block), []);
+  const pushed = appToWpHtml(await wpToAppHtml(block));
+  assert.match(pushed, /<!-- wp:list \{"ordered":true,"type":"upper-roman"\} -->/);
+  assert.match(pushed, /<ol style="list-style-type:upper-roman">/);
+  assert.deepEqual(wpLossyBlocks(pushed), []);
+  const classic = appToWpHtml(await wpToAppHtml('<ol type="a"><li>x</li></ol>'));
+  assert.match(classic, /<ol style="list-style-type:lower-alpha">/);
+  // Unbekannte Art bleibt gesperrt, statt still zu verschwinden.
+  assert.ok(wpLossyBlocks('<ol style="list-style-type:lower-greek"><li>x</li></ol>').includes('format:style-list-style-type'));
+});
+
+test('Sperre: Anker, die der Push nicht traegt (Listenpunkt, Gruppe, Zelle)', () => {
+  assert.deepEqual(wpLossyBlocks('<!-- wp:list --><ul><!-- wp:list-item --><li id="p1">a</li><!-- /wp:list-item --></ul><!-- /wp:list -->'), ['format:anchor']);
+  assert.deepEqual(wpLossyBlocks('<!-- wp:group --><div class="wp-block-group" id="g"><!-- wp:paragraph --><p>x</p><!-- /wp:paragraph --></div><!-- /wp:group -->'), ['format:anchor']);
+  assert.deepEqual(wpLossyBlocks('<table><tbody><tr><td id="z">1</td></tr></tbody></table>'), ['format:anchor']);
+});

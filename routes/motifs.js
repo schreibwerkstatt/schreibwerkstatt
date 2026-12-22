@@ -13,6 +13,7 @@ const embed = require('../lib/embed');
 const semanticChunks = require('../db/semantic-chunks');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
+const { loadOwned } = require('./owned-acl');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -24,22 +25,11 @@ const MAX_TYP = 60;
 const MAX_TERM = 80;
 const MAX_TERMS = 40;
 
-// Entity per :id laden + Owner (user_email) + Buch-ACL prüfen. SSoT für :id-Handler.
-// Der Login-Check steht VOR dem Guard, weil der Besitz über die E-Mail geprüft
-// wird — ohne ihn erschiene „nicht angemeldet" als 404. Gleicher Code wie der Guard.
-// minRole: `editor` für Mutationen; Lesungen mit der Rolle, die auch die Liste bzw.
-// den Job-Start erlaubt — sonst sieht ein Lektor seinen Lauf in der Historie und
-// bekommt beim Öffnen 403, ein Viewer den Graph, aber nicht die Fundstellen dahinter.
-function _loadOwned(req, res, getFn, notFoundCode, minRole = 'editor') {
-  const userEmail = sessionEmail(req);
-  if (!userEmail) { res.status(401).json({ error_code: 'NOT_LOGGED_IN' }); return null; }
-  const id = toIntId(req.params.id);
-  if (!id) { res.status(400).json({ error_code: 'INVALID_ID' }); return null; }
-  const row = getFn(id);
-  if (!row || row.user_email !== userEmail) { res.status(404).json({ error_code: notFoundCode }); return null; }
-  if (!guardBook(req, res, row.book_id, minRole)) return null;
-  return row;
-}
+// Besitz-/ACL-Vorspann der :id-Handler: routes/owned-acl.js. Lesungen mit der
+// Rolle, die auch die Liste bzw. den Job-Start erlaubt — sonst sieht ein Lektor
+// seinen Lauf in der Historie und bekommt beim Öffnen 403, ein Viewer den Graph,
+// aber nicht die Fundstellen dahinter.
+const _loadOwned = loadOwned;
 
 function _str(v, max) {
   const s = (v == null ? '' : String(v)).trim();
@@ -58,10 +48,23 @@ function _colorOrNull(v) {
   const s = String(v).trim();
   return _COLOR_KEY.test(s) ? s : null;
 }
+// trigger_terms: Array (leer = keine) oder null. Alles andere ist ein Fehler des
+// Aufrufers — der Handler antwortet 400, statt die Trigger still zu leeren.
+const _termsValid = (v) => v == null || Array.isArray(v);
 function _terms(v) {
   if (!Array.isArray(v)) return null;
   const clean = v.map(s => _str(s, MAX_TERM)).filter(Boolean).slice(0, MAX_TERMS);
   return clean.length ? clean : null;
+}
+
+// theme_id aus dem Body: null/'' = ohne Thema, sonst muss das Thema dem User im
+// selben Buch gehören. `undefined` = ungültig (Handler antwortet 400) — ein
+// fremdes oder gelöschtes Thema darf die bestehende Zuordnung nicht still lösen.
+function _themeIdFromBody(raw, bookId, userEmail) {
+  if (raw == null || raw === '') return null;
+  const id = toIntId(raw);
+  const t = id ? motifsDb.getTheme(id) : null;
+  return t && t.book_id === bookId && t.user_email === userEmail ? id : undefined;
 }
 
 // Frische des Embedding-Index fürs Buch (für den „Index aktualisieren"-Hinweis
@@ -228,7 +231,9 @@ router.patch('/themes/:id', jsonBody, (req, res) => {
   if (!name) return res.status(400).json({ error_code: 'NAME_REQ' });
   const beschreibung = req.body?.beschreibung === undefined ? theme.beschreibung : _optStr(req.body?.beschreibung, MAX_BESCHREIBUNG);
   const farbe = req.body?.farbe === undefined ? theme.farbe : _colorOrNull(req.body?.farbe);
-  res.json(motifsDb.updateTheme(theme.id, { name, beschreibung, farbe }));
+  const updated = motifsDb.updateTheme(theme.id, { name, beschreibung, farbe });
+  logger.info(`[motiv] theme update id=${theme.id} book=${theme.book_id}`);
+  res.json(updated);
 });
 
 router.delete('/themes/:id', (req, res) => {
@@ -254,7 +259,6 @@ router.put('/themes/order', jsonBody, (req, res) => {
 
 router.post('/relations', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const fromId = toIntId(req.body?.from_motif_id);
   const toId = toIntId(req.body?.to_motif_id);
   const typ = _str(req.body?.typ, MAX_TYP);
@@ -270,33 +274,29 @@ router.post('/relations', jsonBody, (req, res) => {
   const id = motifsDb.createRelation(fromId, toId, typ);
   // Die Kante gibt es schon (UNIQUE from/to/typ) — melden statt `id: null` als Erfolg.
   if (!id) return res.status(409).json({ error_code: 'RELATION_EXISTS' });
+  logger.info(`[motiv] relation create id=${id} book=${from.book_id}`);
   res.json({ id, from_motif_id: fromId, to_motif_id: toId, typ });
 });
 
 // Typ einer Beziehung ändern (statt löschen + neu anlegen). 409, wenn das Paar
 // den Zieltyp schon trägt.
 router.patch('/relations/:id', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const id = toIntId(req.params.id);
-  if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
   const typ = _str(req.body?.typ, MAX_TYP);
   if (!typ) return res.status(400).json({ error_code: 'TYP_REQ' });
-  const owner = motifsDb.getRelationOwner(id);
-  if (!owner || owner.user_email !== userEmail) return res.status(404).json({ error_code: 'RELATION_NOT_FOUND' });
-  if (!guardBook(req, res, owner.book_id, 'editor')) return;
+  const owner = _loadOwned(req, res, motifsDb.getRelationOwner, 'RELATION_NOT_FOUND');
+  if (!owner) return;
+  const id = toIntId(req.params.id);
   if (!motifsDb.updateRelationTyp(id, typ)) return res.status(409).json({ error_code: 'RELATION_EXISTS' });
+  logger.info(`[motiv] relation update id=${id} book=${owner.book_id}`);
   res.json({ id, typ });
 });
 
 router.delete('/relations/:id', (req, res) => {
-  const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
+  const owner = _loadOwned(req, res, motifsDb.getRelationOwner, 'RELATION_NOT_FOUND');
+  if (!owner) return;
   const id = toIntId(req.params.id);
-  if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
-  const owner = motifsDb.getRelationOwner(id);
-  if (!owner || owner.user_email !== userEmail) return res.status(404).json({ error_code: 'RELATION_NOT_FOUND' });
-  if (!guardBook(req, res, owner.book_id, 'editor')) return;
   motifsDb.deleteRelation(id);
+  logger.info(`[motiv] relation delete id=${id} book=${owner.book_id}`);
   res.json({ ok: true });
 });
 
@@ -319,15 +319,11 @@ router.get('/brainstorm-runs/:id', (req, res) => {
   res.json(run);
 });
 
+// Eigenen Lauf löschen ab `lektor` — dieselbe Rolle, die ihn starten darf.
 router.delete('/brainstorm-runs/:id', (req, res) => {
-  const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
-  const id = toIntId(req.params.id);
-  if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
-  const run = motifsDb.getBrainstormRun(id);
-  if (!run || run.user_email !== userEmail) return res.status(404).json({ error_code: 'RUN_NOT_FOUND' });
-  if (!guardBook(req, res, run.book_id, 'editor')) return;
-  motifsDb.deleteBrainstormRun(id, userEmail);
+  const run = _loadOwned(req, res, motifsDb.getBrainstormRun, 'RUN_NOT_FOUND', 'lektor');
+  if (!run) return;
+  motifsDb.deleteBrainstormRun(run.id, run.user_email);
   res.json({ ok: true });
 });
 
@@ -349,15 +345,11 @@ router.get('/consistency-runs/:id', (req, res) => {
   res.json(run);
 });
 
+// Eigenen Lauf löschen ab `lektor` — dieselbe Rolle, die ihn starten darf.
 router.delete('/consistency-runs/:id', (req, res) => {
-  const userEmail = sessionEmail(req);
-  if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
-  const id = toIntId(req.params.id);
-  if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
-  const run = motifsDb.getConsistencyRun(id);
-  if (!run || run.user_email !== userEmail) return res.status(404).json({ error_code: 'RUN_NOT_FOUND' });
-  if (!guardBook(req, res, run.book_id, 'editor')) return;
-  motifsDb.deleteConsistencyRun(id, userEmail);
+  const run = _loadOwned(req, res, motifsDb.getConsistencyRun, 'RUN_NOT_FOUND', 'lektor');
+  if (!run) return;
+  motifsDb.deleteConsistencyRun(run.id, run.user_email);
   res.json({ ok: true });
 });
 
@@ -370,12 +362,9 @@ router.post('/', jsonBody, (req, res) => {
   if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
   if (!name) return res.status(400).json({ error_code: 'NAME_REQ' });
   if (!guardBook(req, res, bookId, 'editor')) return;
-  // theme_id (falls gesetzt) muss dem User im selben Buch gehören.
-  let themeId = toIntId(req.body?.theme_id);
-  if (themeId) {
-    const t = motifsDb.getTheme(themeId);
-    if (!t || t.book_id !== bookId || t.user_email !== userEmail) themeId = null;
-  }
+  const themeId = _themeIdFromBody(req.body?.theme_id, bookId, userEmail);
+  if (themeId === undefined) return res.status(400).json({ error_code: 'THEME_NOT_FOUND' });
+  if (!_termsValid(req.body?.trigger_terms)) return res.status(400).json({ error_code: 'TRIGGER_TERMS_INVALID' });
   const motif = motifsDb.createMotif(bookId, userEmail, {
     themeId, name,
     beschreibung: _optStr(req.body?.beschreibung, MAX_BESCHREIBUNG),
@@ -406,6 +395,12 @@ router.put('/:id/links', jsonBody, (req, res) => {
   const b = motif.book_id;
   const userEmail = motif.user_email;
   const body = req.body || {};
+  // Jede genannte Brücke muss eine Liste sein: ein String ist iterierbar ("123" →
+  // Kapitel 1, 2, 3), ein Objekt wirft, null leerte die Brücke still.
+  const LINK_KEYS = ['figures', 'draftFigures', 'beats', 'chapters', 'pages'];
+  if (LINK_KEYS.some(k => body[k] !== undefined && !Array.isArray(body[k]))) {
+    return res.status(400).json({ error_code: 'LINKS_INVALID' });
+  }
   const sets = {};
   if (body.figures !== undefined) sets.figures = motifsDb.resolveFigureIds(b, userEmail, body.figures);
   if (body.draftFigures !== undefined) sets.draftFigures = motifsDb.validDraftFigureIds(b, userEmail, body.draftFigures);
@@ -413,6 +408,7 @@ router.put('/:id/links', jsonBody, (req, res) => {
   if (body.chapters !== undefined) sets.chapters = motifsDb.validChapterIds(b, body.chapters);
   if (body.pages !== undefined) sets.pages = motifsDb.validPageIds(b, body.pages);
   if (!motifsDb.setMotifLinks(motif.id, sets)) return res.status(404).json({ error_code: 'MOTIF_NOT_FOUND' });
+  logger.info(`[motiv] motif links id=${motif.id} book=${b} ${Object.entries(sets).map(([k, v]) => `${k}=${v.length}`).join(' ')}`);
   res.json({ ok: true });
 });
 
@@ -432,17 +428,16 @@ router.patch('/:id', jsonBody, (req, res) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, MAX_NAME) : motif.name;
   if (!name) return res.status(400).json({ error_code: 'NAME_REQ' });
   const beschreibung = req.body?.beschreibung === undefined ? motif.beschreibung : _optStr(req.body?.beschreibung, MAX_BESCHREIBUNG);
+  if (!_termsValid(req.body?.trigger_terms)) return res.status(400).json({ error_code: 'TRIGGER_TERMS_INVALID' });
   const triggerTerms = req.body?.trigger_terms === undefined ? motif.trigger_terms : _terms(req.body?.trigger_terms);
   const farbe = req.body?.farbe === undefined ? motif.farbe : _colorOrNull(req.body?.farbe);
-  let themeId = motif.theme_id;
-  if (req.body?.theme_id !== undefined) {
-    themeId = toIntId(req.body?.theme_id) || null;
-    if (themeId) {
-      const t = motifsDb.getTheme(themeId);
-      if (!t || t.book_id !== motif.book_id || t.user_email !== motif.user_email) themeId = null;
-    }
-  }
-  res.json(motifsDb.updateMotif(motif.id, { themeId, name, beschreibung, triggerTerms, farbe }));
+  const themeId = req.body?.theme_id === undefined
+    ? motif.theme_id
+    : _themeIdFromBody(req.body.theme_id, motif.book_id, motif.user_email);
+  if (themeId === undefined) return res.status(400).json({ error_code: 'THEME_NOT_FOUND' });
+  const updated = motifsDb.updateMotif(motif.id, { themeId, name, beschreibung, triggerTerms, farbe });
+  logger.info(`[motiv] motif update id=${motif.id} book=${motif.book_id}`);
+  res.json(updated);
 });
 
 router.delete('/:id', (req, res) => {

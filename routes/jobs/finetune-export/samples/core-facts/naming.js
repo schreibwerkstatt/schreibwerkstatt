@@ -150,7 +150,7 @@ function declineName(name, kasus = 'nom', { gender = 'n', role = false, langIsEn
 
 const CONTRACT = [[/\bvon dem\b/g, 'vom'], [/\bzu dem\b/g, 'zum'], [/\bzu der\b/g, 'zur'], [/\ban dem\b/g, 'am'], [/\bin dem\b/g, 'im'], [/\bbei dem\b/g, 'beim']];
 const contract = (s) => CONTRACT.reduce((acc, [re, to]) => acc.replace(re, to), s);
-const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const { capFirst } = require('../../lib/text');
 
 // Vorlage mit Kasus-Platzhaltern füllen: `{n}` Nominativ, `{n:akk}`,
 // `{n:dat}`. null, wenn eine Form fehlt.

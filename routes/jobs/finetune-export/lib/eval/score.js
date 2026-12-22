@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../../../../../lib/regex-escape.js');
 
 // Regelbewertung einer Eval-Antwort (docs/finetuning.md#5-qualitäts-check) —
 // dieselbe Logik wie `docs/unsloth-config/compare_models.py#score_rules`
@@ -26,7 +27,7 @@ const REFUSAL_CATEGORIES = new Set(['unknown', 'offTopic', 'mixed', 'meta']);
 const low = (s) => String(s || '').toLowerCase();
 
 // Begriff oder Muster mit «…» (Lücke) in `text`?
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const esc = escapeRegex;
 function hasTerm(text, term) {
   const parts = low(term).split('…').map(p => p.trim()).filter(Boolean);
   if (!parts.length) return false;

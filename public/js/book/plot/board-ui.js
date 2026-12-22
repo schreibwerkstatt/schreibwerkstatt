@@ -97,6 +97,34 @@ export const boardUiMethods = {
     }
   },
 
+  // ── Beat von aussen ansteuern ────────────────────────────────────────────
+  // Einziger Weg, einen Beat aus einer Stelle ausserhalb seiner Karte zu öffnen
+  // (Spannungsbogen-Punkt, Deep-Link #book/X/plot/<beatId>, Beziehungs-Chip):
+  // erst sichtbar machen (_revealBeat: Filter ab, Akt auf, Archiv/Verworfene
+  // ein, scrollen), dann mit `edit` den Bearbeiten-Modus öffnen. Lässt sich die
+  // Karte trotzdem nicht zeigen (Akt fehlt im Board), bleibt kein offener Edit
+  // und kein Permalink auf einen unsichtbaren Beat stehen.
+  async openBeatFromOutside(beat, { edit = true } = {}) {
+    if (!beat) return false;
+    if (edit && !(await this.startEditBeat(beat))) return false;
+    this._revealBeat(beat);
+    this.$nextTick(() => {
+      if (typeof document === 'undefined' || this._visibleBeatEl(beat.id)) return;
+      // Karte selbst (noch) nicht sichtbar (öffnet gerade): dann ist das kein Befund.
+      if (!document.querySelector('.card--plot')?.getClientRects().length) return;
+      if (this.editingBeatId === beat.id) this.cancelEditBeat();
+      const nav = window.Alpine?.store('nav');
+      if (nav && nav.plotBeatId === beat.id) nav.plotBeatId = null;
+    });
+    return true;
+  },
+
+  // Variante per ID (Beziehungs-Chips kennen nur die Ziel-ID).
+  revealBeatById(id, { edit = false } = {}) {
+    const beat = (this.beats || []).find(b => b.id === id);
+    return this.openBeatFromOutside(beat, { edit });
+  },
+
   toggleActCollapsed(actId) {
     const next = { ...this.collapsedActs };
     if (next[actId]) delete next[actId]; else next[actId] = true;

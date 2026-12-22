@@ -5,6 +5,7 @@
 import { formatPassage, passageStatusNote } from './chat-pre-context.js';
 import { _obj, _str, _num, _nullableEnum } from './schema-utils.js';
 import { CHAT_IDEEN_MAX, CHAT_IDEEN_AENDERUNGEN_MAX } from './chat-caps.js';
+import { clipText } from '../utils/text-clip.js';
 
 const CLIP = 160;
 
@@ -167,10 +168,7 @@ export function normalizeTitle(s) {
     .trim();
 }
 
-function _clip(s, n = CLIP) {
-  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
-  return t.length > n ? t.slice(0, n - 1) + '…' : t;
-}
+const _clip = (s, n = CLIP) => clipText(s, n);
 
 /** Hinweis vor dem gekürzten Verlauf. */
 export function historyTrimNote(dropped) {

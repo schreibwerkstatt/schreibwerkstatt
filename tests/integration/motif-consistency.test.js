@@ -97,7 +97,7 @@ test('Messbefunde stehen als Vorbefund im Prompt; Modell-Output wird zurueckgebu
   assert.match(prompt, /VORBEFUNDE AUS DER MESSUNG/);
   assert.match(prompt, /wiederhole sie NICHT/);
   assert.match(prompt, /keine einzige Fundstelle im Text/, 'Geist-Nachbar-Befund gerendert');
-  assert.match(prompt, /kommen in keinem gemeinsamen Kapitel vor/, 'Kontrast-Befund gerendert');
+  assert.match(prompt, /kommen in keinem gemeinsamen Kapitel vor \(1 Kapitel gegen 1 Kapitel\)/, 'Kontrast-Befund gerendert, Einzahl');
   assert.ok(!prompt.includes('geistNachbar'), 'kein roher Code im Prompt');
   assert.match(prompt, new RegExp(`\\[#${wasser.id}\\] «Wasser»`), 'Katalog traegt den ID-Marker');
   assert.match(prompt, /«Wasser» kontrastiert mit → «Feuer»/, 'Kanten-Typ als lesbare Phrase');
@@ -114,6 +114,7 @@ test('Messbefunde stehen als Vorbefund im Prompt; Modell-Output wird zurueckgebu
   // 3) Sprungziel kommt aus dem Fund-Index, nicht aus dem Modelltext.
   assert.equal(k[0].fundstelle.page_id, 200);
   assert.equal(k[0].fundstelle.page_name, 'Seite Eins');
+  assert.equal(k[0].fundstelle.snippet, 'Das Wasser stand hoch am Ufer.', 'Sprung landet an der Textstelle');
   assert.equal(k[1].fundstelle, null);
 
   // 4) Lauf ist historisiert.

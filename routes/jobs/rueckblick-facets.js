@@ -1,4 +1,5 @@
 'use strict';
+const { escapeRegex } = require('../../lib/regex-escape.js');
 // Facetten des Tagebuch-Rückblicks (Themen, Personen, Orte): Namen normalisieren,
 // Schreibvarianten zusammenführen, Belege per Textsuche ergänzen und der Verlauf
 // über die Monate. Pure (kein DB-/AI-State) — SSoT für Job, Belegprüfung und die
@@ -99,7 +100,7 @@ function mergeNennungen(items, key = 'name') {
   });
 }
 
-function _escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+const _escRe = escapeRegex;
 
 // Regex für einen Namen: ganzes Wort, Gross-/Kleinschreibung wie geschrieben
 // (Namen sind Eigennamen — «Frank» soll nicht «frank und frei» treffen),

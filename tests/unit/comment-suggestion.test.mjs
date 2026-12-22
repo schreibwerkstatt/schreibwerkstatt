@@ -75,3 +75,17 @@ test('nicht übernommen und neuer Text fehlt: bleibt quoteGone', () => {
   const r = applySuggestionToHtml(html, { bid: 'aa11', quote: 'bellt laut', replacement: 'kläfft leise' });
   assert.equal(r.reason, 'quoteGone');
 });
+
+test('Ersatz enthält die Stelle: zweites Übernehmen setzt nicht doppelt ein', () => {
+  const s = { bid: 'aa11', quote: 'Hund', replacement: 'alte Hund' };
+  const first = applySuggestionToHtml(PAGE, s);
+  assert.ok(first.html, JSON.stringify(first));
+  assert.match(first.html, /<p data-bid="aa11">Der alte Hund bellt laut\.<\/p>/);
+  // Speichern klappte, Status nicht — erneutes «Übernehmen» auf dem neuen Stand.
+  assert.deepEqual(applySuggestionToHtml(first.html, s), { reason: 'alreadyApplied' });
+});
+
+test('Ersatz enthält die Stelle, steht aber noch nicht da → ersetzt', () => {
+  const r = applySuggestionToHtml('<p data-bid="aa11">Der Hund bellt.</p>', { bid: 'aa11', quote: 'Hund', replacement: 'alte Hund' });
+  assert.match(r.html, /Der alte Hund bellt\./);
+});

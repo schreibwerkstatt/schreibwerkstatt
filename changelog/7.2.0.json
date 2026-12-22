@@ -1,0 +1,91 @@
+{
+  "version": "7.2.0",
+  "date": "2026-12-22",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Bucheinstellungen, Sprachkonventionen: lege Gender-Schreibweise, Anrede der Lesenden und gewollte Mundart in Dialogen fest. Lektorat und Chats melden die gewählte Form dann nicht mehr als Fehler.",
+      "en": "Book settings, language conventions: set the gender style, how readers are addressed, and whether dialect in dialogue is intended. Proofreading and chats then stop flagging your chosen form as an error."
+    },
+    {
+      "kind": "neu",
+      "de": "Buch-Übersicht: die neue Kachel «Werkzeuge» zeigt die Werkzeuge für dieses Buch, die zuletzt genutzten zuerst. Ob sie auf- oder zugeklappt ist, merkt sich die App für dich auf allen Geräten.",
+      "en": "Book overview: the new “Tools” tile lists the tools for this book, most recently used first. Whether it is expanded or collapsed is remembered for you on all devices."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheinstellungen: das Handlungsjahr steht jetzt im Reiter «Kontext» und gilt fürs ganze Buch. Die KI nimmt es als Bezugsjahr für Jahres- und Altersangaben; Status und Ziele haben einen eigenen Reiter.",
+      "en": "Book settings: the story year now sits in the “Context” tab and applies to the whole book. The AI uses it as the reference year for dates and ages; status and goals have their own tab."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Schreibsprint: die Dauer stellst du am Timer-Rad in 5-Minuten-Schritten ein. Gezählt wird, was du im Sprint-Buch schreibst, auf jedem Gerät, auch in der Mac-App, und offene Editoren speichern beim Ende sofort.",
+      "en": "Writing sprint: set the duration on the timer dial in 5-minute steps. Everything you write in the sprint's book counts, on any device including the Mac app, and open editors save right when it ends."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lesen-Link, Review: wählt jemand denselben Reviewer-Namen in einem zweiten Browser, fragt die App vor dem Übernehmen nach. Als Buch-Owner siehst du die Kommentare aller Links deines Buchs, auch die von Mitarbeitenden.",
+      "en": "Share link, review: if someone picks the same reviewer name in a second browser, the app asks before taking it over. As book owner you see comments on all links of your book, including your collaborators'."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kommentare, Änderungsvorschläge: ändert der Reviewer einen Vorschlag, während du ihn übernimmst, sagt dir die App das. Zu lange Stellen lassen sich weiterhin kommentieren, nur nicht als Vorschlag ersetzen.",
+      "en": "Comments, suggested edits: if the reviewer changes a suggestion while you accept it, the app tells you. Overly long passages can still be commented on, just not replaced as a suggestion."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Anführungszeichen folgen bei der Übernahme dem Stil, den der Abschnitt selbst verwendet. Begleitsätze zur direkten Rede werden auch in der Ich-Form («sage ich») geprüft.",
+      "en": "Proofreading: when you accept a fix, quotation marks follow the style the section itself uses. Dialogue tags are now also checked in the first person (“I say”)."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot-Werkstatt, «Plot prüfen»: ein Befund zeigt an, wenn der Beat seit der Prüfung bearbeitet wurde oder die Fundstelle im Text nur unsicher belegt ist. In archivierten Akten wird nicht mehr geplant.",
+      "en": "Plot workshop, “Check plot”: a finding now shows when the beat was edited since the check or the passage in the text is only a weak match. Archived acts no longer accept new beats."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Motiv-Werkstatt: Brainstorm-Vorschläge zeigen, wie oft der Begriff schon im Text vorkommt. Die Suche findet auch gebeugte Formen («Wasser» trifft «Wassers»), und Befunde stehen in richtiger Einzahl und Mehrzahl.",
+      "en": "Motif workshop: brainstorm suggestions show how often the term already appears in the text. Search also finds inflected forms, and findings use the correct singular or plural."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-Chat: schlägt er vor, eine Frage zur realen Welt im Recherche-Chat zu stellen, erscheint der Knopf dafür zuverlässig. «Nochmals mit ganzem Buch» lässt die abgebrochene Antwort beim nächsten Versuch weg.",
+      "en": "Book chat: when it suggests asking a real-world question in the research chat, the button for it now appears reliably. “Ask again with the whole book” leaves out the cut-off answer on the retry."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Blog-Abgleich mit WordPress: Veröffentlichen oder ein Statuswechsel drüben gilt nicht mehr als Konflikt. Beim Verbinden warnt die App, wenn dem Benutzer Rechte für Medien oder Veröffentlichen fehlen.",
+      "en": "WordPress blog sync: publishing or a status change over there no longer counts as a conflict. When connecting, the app warns if the user lacks rights to upload media or publish."
+    },
+    {
+      "kind": "verbessert",
+      "de": "HubSpot-Abgleich: nach dem Veröffentlichen prüft die App, ob der Beitrag wirklich live ist, und meldet sonst klar, was zu tun ist. Geschützte Leerzeichen bleiben erhalten, und Anker, verbundene Tabellenzellen und relative Links sperren den Abschnitt sichtbar.",
+      "en": "HubSpot sync: after publishing, the app checks that the post is really live and otherwise says clearly what to do. Non-breaking spaces are kept, and anchors, merged table cells and relative links visibly lock the section."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchorganizer: das Löschen eines Abschnitts lässt sich mit Strg+Z rückgängig machen. Die Kürzel zum Ein- und Umrücken gelten nur im Namensfeld.",
+      "en": "Book organizer: deleting a section can be undone with Ctrl+Z. The shortcuts for indenting and moving apply only in the name field."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchorganizer und Plot-Werkstatt: wechselte man während des Speicherns das Buch, konnte die Änderung im falschen Buch angezeigt werden. Das kommt nicht mehr vor.",
+      "en": "Book organizer and plot workshop: switching books while saving could show the change in the wrong book. This no longer happens."
+    },
+    {
+      "kind": "behoben",
+      "de": "Seitenleiste: der Neuladen-Knopf holt jetzt wirklich den aktuellen Stand vom Server statt eines älteren gespeicherten.",
+      "en": "Sidebar: the reload button now really fetches the latest state from the server instead of an older saved copy."
+    },
+    {
+      "kind": "behoben",
+      "de": "Motiv-Werkstatt: ungespeicherte Änderungen gingen beim Wechsel zu einem anderen Motiv manchmal still verloren. Jetzt wird gespeichert oder ein Hinweis angezeigt.",
+      "en": "Motif workshop: unsaved changes were sometimes silently lost when switching to another motif. They are now saved, or you get a notice."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stabilität und Sicherheit: Rechteprüfungen bei geteilten Links und Exporten sind strenger, und viele Abläufe brechen bei Netzproblemen sauberer ab.",
+      "en": "Stability and security: permission checks for shared links and exports are stricter, and many operations stop more cleanly on network problems."
+    }
+  ]
+}

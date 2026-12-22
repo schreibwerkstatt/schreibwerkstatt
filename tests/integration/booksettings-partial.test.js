@@ -155,13 +155,11 @@ test('Schulsystem: fehlender Key laesst es stehen, null entfernt es', async () =
   const id = seedBook(9606);
   let r = await srv.api('PUT', `/booksettings/${id}/schulsystem`, { schulsystem: { vorlage: 'ch_so_1990' } });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  r = await srv.api('PUT', `/booksettings/${id}/schulsystem`, { handlungsjahr: 2001 });
+  r = await srv.api('PUT', `/booksettings/${id}/schulsystem`, {});
   assert.equal(r.status, 200);
   assert.equal(r.json.schulsystem?.vorlage, 'ch_so_1990');
-  assert.equal(r.json.handlungsjahr, 2001);
   r = await srv.api('PUT', `/booksettings/${id}/schulsystem`, { schulsystem: null });
   assert.equal(r.json.schulsystem, null);
-  assert.equal(r.json.handlungsjahr, 2001);
 });
 
 test('goal_deadline: nur echte Kalendertage', async () => {
@@ -244,4 +242,69 @@ test('PATCH /me/settings: Sprache/Region muessen zusammenpassen (wirksames Paar)
   db.prepare("UPDATE app_users SET default_language = 'de', default_region = 'US' WHERE email = ?").run(U);
   r = await srv.api('PATCH', '/me/settings', { theme: 'dark' }, { as: U });
   assert.equal(r.status, 200, JSON.stringify(r.json));
+});
+
+test('PUT /booksettings: Sprache/Region muessen zusammenpassen (wirksames Paar)', async () => {
+  const id = seedBook(9612);
+  let r = await srv.api('PUT', `/booksettings/${id}`, { language: 'de', region: 'CH' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  // Nur die Sprache: gespeicherte Region CH passt nicht zu en — ergaebe die
+  // Locale en-CH, fuer die es keine Prompts gibt (Fallback auf de-CH).
+  r = await srv.api('PUT', `/booksettings/${id}`, { language: 'en' });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error_code, 'LANGUAGE_REGION_MISMATCH');
+  r = await srv.api('PUT', `/booksettings/${id}`, { language: 'de', region: 'US' });
+  assert.equal(r.json.error_code, 'LANGUAGE_REGION_MISMATCH');
+  assert.equal(rowOf(id).language, 'de');
+  r = await srv.api('PUT', `/booksettings/${id}`, { language: 'en', region: 'GB' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.locale, 'en-GB');
+  // Altbestand mit unpassendem Paar: ein PUT ohne Sprache/Region scheitert nicht daran.
+  db.prepare("UPDATE book_settings SET language = 'de', region = 'US' WHERE book_id = ?").run(id);
+  r = await srv.api('PUT', `/booksettings/${id}`, { buchtyp: 'krimi' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+});
+
+test('.swbook: Handlungsjahr und Sprachkonventionen reisen mit Export und Import', async () => {
+  const id = seedBook(9613);
+  const r = await srv.api('PUT', `/booksettings/${id}`, {
+    handlungsjahr: 1987, gender_schreibweise: 'doppelpunkt', ansprache: 'sie', mundart_dialoge: 1,
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const { buildBookJson } = require('../../lib/book-bundle');
+  const { applyBundleSettings } = require('../../lib/bundle-apply');
+  const { bookSettingsForBundle } = require('../../routes/book-migration');
+  const json = buildBookJson({ book: { name: 'X' }, settings: bookSettingsForBundle(id), nodes: [] });
+  assert.equal(json.book.settings.handlungsjahr, 1987);
+  const ziel = seedBook(9614);
+  applyBundleSettings(ziel, json.book.settings);
+  const got = require('../../db/book-settings').getBookSettings(ziel);
+  assert.equal(got.handlungsjahr, 1987);
+  assert.equal(got.gender_schreibweise, 'doppelpunkt');
+  assert.equal(got.ansprache, 'sie');
+  assert.equal(got.mundart_dialoge, 1);
+  // Fremdwerte aus einer Datei landen nie in der Spalte.
+  applyBundleSettings(ziel, { handlungsjahr: 99999, gender_schreibweise: 'x', ansprache: 'ihr' });
+  const clean = require('../../db/book-settings').getBookSettings(ziel);
+  assert.equal(clean.handlungsjahr, null);
+  assert.equal(clean.gender_schreibweise, null);
+  assert.equal(clean.ansprache, null);
+});
+
+test('PUT /booksettings: Handlungsjahr und Sprachkonventionen validiert, Teil-PUT, null loescht', async () => {
+  const id = seedBook(9615);
+  let r = await srv.api('PUT', `/booksettings/${id}`, { gender_schreibweise: 'unterstrich' });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.params.field, 'gender_schreibweise');
+  r = await srv.api('PUT', `/booksettings/${id}`, { ansprache: 'ihr' });
+  assert.equal(r.json.params.field, 'ansprache');
+  r = await srv.api('PUT', `/booksettings/${id}`, { handlungsjahr: 3000 });
+  assert.equal(r.json.params.field, 'handlungsjahr');
+  r = await srv.api('PUT', `/booksettings/${id}`, { gender_schreibweise: 'stern', ansprache: 'du', mundart_dialoge: true, handlungsjahr: '1912' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual([r.json.gender_schreibweise, r.json.ansprache, r.json.mundart_dialoge, r.json.handlungsjahr], ['stern', 'du', 1, 1912]);
+  r = await srv.api('PUT', `/booksettings/${id}`, { buchtyp: 'roman' });
+  assert.equal(r.json.gender_schreibweise, 'stern');
+  r = await srv.api('PUT', `/booksettings/${id}`, { gender_schreibweise: null, ansprache: '', handlungsjahr: null, mundart_dialoge: 0 });
+  assert.deepEqual([r.json.gender_schreibweise, r.json.ansprache, r.json.mundart_dialoge, r.json.handlungsjahr], [null, null, 0, null]);
 });

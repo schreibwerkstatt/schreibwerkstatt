@@ -73,3 +73,44 @@ test('Konflikt-Diff geht auch bei geschlossenem Buchorganizer auf', async ({ pag
   await expect(dlg).toBeHidden();
   guard.assertClean();
 });
+
+test('Konflikt lösen schickt den Stand des Diffs mit; veraltet → Diff neu laden, Dialog bleibt', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  await selectSeededBook(page);
+  const { bookId, pageId } = await connectFakeBlog(page, { conflict: true });
+  let stamp = 'S1';
+  let html = '<p>Alter Satz im Blog.</p>';
+  await page.route(`**/blog/${bookId}/pages/${pageId}/remote`, route => route.fulfill({
+    json: { remoteId: 77, title: 'Im Blog', html, modifiedAt: '2999-01-01T00:00:00.000Z', remoteStamp: stamp, pageUpdatedAt: 'P1' },
+  }));
+  const bodies = [];
+  await page.route(`**/blog/${bookId}/pages/${pageId}/resolve`, (route) => {
+    bodies.push(route.request().postDataJSON());
+    if (bodies.length === 1) {
+      // Drüben hat jemand geschrieben, seit der Diff geladen wurde.
+      stamp = 'S2';
+      html = '<p>Neuer Satz im Blog.</p>';
+      return route.fulfill({ status: 409, json: { error_code: 'BLOG_RESOLVE_STALE' } });
+    }
+    return route.fulfill({ json: { ok: true, resolve: 'app' } });
+  });
+
+  await page.evaluate((id) => window.__blogCard.openConflict(id), pageId);
+  const dlg = page.locator('dialog.sync-conflict-dialog').first();
+  await expect(dlg.locator('.sync-conflict-content').nth(1)).toContainText('Alter Satz im Blog.');
+
+  await page.evaluate(() => window.__blogCard.resolveConflict('app'));
+  expect(bodies[0].resolve).toBe('app');
+  expect(bodies[0].seen_remote_stamp).toBe('S1');
+  expect(bodies[0].expected_updated_at).toBeTruthy();
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.sync-conflict-content').nth(1)).toContainText('Neuer Satz im Blog.');
+  expect(await page.evaluate(() => window.__app.$store.jobs.jobToast?.message || ''))
+    .toMatch(/geändert|changed/i);
+
+  await page.evaluate(() => window.__blogCard.resolveConflict('app'));
+  expect(bodies[1].seen_remote_stamp).toBe('S2');
+  await expect(dlg).toBeHidden();
+  guard.assertClean();
+});

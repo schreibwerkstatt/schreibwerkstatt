@@ -205,7 +205,11 @@ function extractDialogs(text) {
 // dem Modell Erzählfetzen bei.
 const looksLikeNarration = (q) => /^[\s,;:.…–—-]/.test(q) || /,\s*(sagte|fragte|rief|antwortete|said|asked|cried)\b/i.test(q);
 
+// Ersten Buchstaben gross; leer/undefined bleibt, wie es ist.
+const capFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
 module.exports = {
+  capFirst,
   looksLikeNarration,
   splitParagraphs,
   splitSentences,

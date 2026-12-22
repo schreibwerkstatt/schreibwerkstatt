@@ -105,15 +105,7 @@ export const treeCatchUpMethods = {
       const before = new Map(this.$store.nav.pages.map(p => [p.id, p.updated_at]));
       this._buildTreeFromResponse(tree, bookId);
       this._overlayPendingStructure?.(bookId);
-      // Anderswo bearbeitete Abschnitte: ihr Schaetzwert ist der alte Umfang.
-      // Verwerfen, damit der Nachlauf unten sie wie fehlende neu holt (der
-      // Server rechnet veraltete page_stats dabei nach, routes/sync.js).
-      const stale = this._staleTokEstIds(before);
-      if (stale.length) {
-        const next = { ...this.tokEsts };
-        for (const id of stale) delete next[id];
-        this.tokEsts = next;
-      }
+      this._dropStaleTokEsts(before);
       // Neue und veraltete Seiten haben keinen Token-Schaetzwert — ohne das
       // bliebe ihre Plakette und die Σ-Zeile der Sidebar leer bzw. alt.
       // Idempotent, holt nur Fehlendes.
@@ -127,6 +119,18 @@ export const treeCatchUpMethods = {
     } finally {
       this._treeCatchUpInflight = false;
     }
+  },
+
+  // Anderswo bearbeitete Abschnitte: ihr Schaetzwert ist der alte Umfang.
+  // Verwerfen, damit `loadTokenEstimates` sie wie fehlende neu holt (der Server
+  // rechnet veraltete page_stats dabei nach, routes/sync.js). Geteilt mit dem
+  // Reload desselben Buchs (tree/load.js#loadPages).
+  _dropStaleTokEsts(before) {
+    const stale = this._staleTokEstIds(before);
+    if (!stale.length) return;
+    const next = { ...this.tokEsts };
+    for (const id of stale) delete next[id];
+    this.tokEsts = next;
   },
 
   // IDs der Seiten mit Schaetzwert, deren `updated_at` vom Stand `before`

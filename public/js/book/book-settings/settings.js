@@ -36,6 +36,10 @@ export const settingsMethods = {
       this.bookSettingsZeitlinieReal      = !!data.zeitlinie_real;
       this.bookSettingsWeltfaktenRealPruefen = !!data.weltfakten_real_pruefen;
       this.bookSettingsExcludeFromStats   = !!data.exclude_from_stats;
+      this.bookSettingsHandlungsjahr      = Number.isInteger(data.handlungsjahr) ? data.handlungsjahr : null;
+      this.bookSettingsGenderSchreibweise = data.gender_schreibweise || '';
+      this.bookSettingsAnsprache          = data.ansprache || '';
+      this.bookSettingsMundartDialoge     = !!data.mundart_dialoge;
       this.bookSettingsLoaded = true;
       this._markClean('settings');
       // Derselbe Response trägt Zitierstil, Recherche-Profil und Schulsystem
@@ -80,6 +84,11 @@ export const settingsMethods = {
       zeitlinie_real:    this.bookSettingsZeitlinieReal ? 1 : 0,
       weltfakten_real_pruefen: this.bookSettingsWeltfaktenRealPruefen ? 1 : 0,
       exclude_from_stats: this.bookSettingsExcludeFromStats ? 1 : 0,
+      // numInput liefert eine Zahl oder null (leer).
+      handlungsjahr:     Number.isInteger(this.bookSettingsHandlungsjahr) ? this.bookSettingsHandlungsjahr : null,
+      gender_schreibweise: this.bookSettingsGenderSchreibweise || null,
+      ansprache:         this.bookSettingsAnsprache || null,
+      mundart_dialoge:   this.bookSettingsMundartDialoge ? 1 : 0,
     };
   },
 
@@ -338,9 +347,8 @@ export const settingsMethods = {
   },
 
 
-  /** Gibt die Buchtyp-Liste für die aktuelle Sprache zurück (aus promptConfig). */
-  bookSettingsBuchtypen() {
-    const lang = this.bookSettingsLanguage || 'de';
+  /** Gibt die Buchtyp-Liste einer Sprache zurück (Default: die gewählte; aus promptConfig). */
+  bookSettingsBuchtypen(lang = this.bookSettingsLanguage || 'de') {
     const typen = Alpine.store('shell').promptConfig?.buchtypen?.[lang] || {};
     return Object.entries(typen).map(([key, val]) => ({ key, label: val.label }));
   },
@@ -362,6 +370,20 @@ export const settingsMethods = {
   // `hiddenForBuchtyp`) — die Sprung-Knöpfe im Reiter «Publikation» auch nicht.
   bookSettingsHasBookExport() {
     return this.bookSettingsBuchtyp !== 'journalismus';
+  },
+
+
+  // Sprachwechsel: Region auf den Default der Sprache, Buchtyp nur verwerfen,
+  // wenn es ihn in der neuen Sprache nicht gibt (Muster
+  // user-settings.js#onUserSettingsDefaultLanguageChange) — die Buchtyp-Keys
+  // sind sprachübergreifend dieselben, ein Blog bleibt also ein Blog.
+  onBookSettingsLanguageChange(lang) {
+    this.bookSettingsRegion = lang === 'de' ? 'CH' : 'US';
+    const bt = this.bookSettingsBuchtyp;
+    // Sprache explizit: x-model zieht den neuen Wert evtl. erst nach dem Event nach.
+    if (bt && !this.bookSettingsBuchtypen(lang).some(t => t.key === bt)) {
+      this.bookSettingsBuchtyp = '';
+    }
   },
 
 
@@ -395,6 +417,21 @@ export const settingsMethods = {
   bookSettingsLandOptions() {
     const lang = this.bookSettingsLanguage || 'de';
     return countryOptions(lang);
+  },
+
+
+  // Gender-Schreibweise / Anrede: Keys wie lib/book-settings-values.js
+  // (VALID_GENDER, VALID_ANSPRACHE); leer = nicht vorgegeben (Combobox-emptyLabel).
+  bookSettingsGenderOptions() {
+    const t = window.__app.t;
+    return ['stern', 'doppelpunkt', 'paarform', 'neutral', 'maskulinum']
+      .map(value => ({ value, label: t(`book.settings.gender.${value}`) }));
+  },
+
+
+  bookSettingsAnspracheOptions() {
+    const t = window.__app.t;
+    return ['du', 'sie'].map(value => ({ value, label: t(`book.settings.ansprache.${value}`) }));
   },
 
 

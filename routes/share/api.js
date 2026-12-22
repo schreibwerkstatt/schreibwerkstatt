@@ -40,19 +40,35 @@ function ownLink(req, res, minRole) {
   return link;
 }
 
-// Kommentar → Link → Buch-Guard fuer die Owner-Aktionen per Kommentar-ID.
-// Fremde/unbekannte IDs → 404 (die SQL-Seite filtert zusaetzlich auf owner_email).
-// Liefert die Buch-ID (für die Nutzungs-Events) oder null.
+// Zugriff auf die KOMMENTARE eines Links (lesen, antworten, erledigen, loeschen,
+// Vorschlag entscheiden): der Ersteller mit `minRole` auf dem Buch — oder der
+// Buch-Owner, auch bei Links seiner Mitarbeiter (er sieht ihre Links ohnehin
+// und widerruft sie; ohne das waeren Kommentare auf dem Link eines Mitarbeiters,
+// der den Zugriff verliert, fuer niemanden mehr erreichbar). Link-Einstellungen
+// und Statistik bleiben beim Ersteller (`ownLink`). Antwortet selbst und
+// liefert dann null; sonst den Link.
+function _commentAccess(req, res, link, minRole) {
+  if (!link) { res.status(404).json({ error_code: 'NOT_FOUND' }); return null; }
+  setContext({ book: link.book_id });
+  if (link.owner_email === sessionEmail(req)) {
+    return guardBook(req, res, link.book_id, minRole) ? link : null;
+  }
+  if (resolveBookRole(req, link.book_id) === 'owner') { req.bookRole = 'owner'; return link; }
+  res.status(404).json({ error_code: 'NOT_FOUND' });
+  return null;
+}
+
+function commentLink(req, res, minRole) {
+  return _commentAccess(req, res, shareLinks.getShareLinkByToken(String(req.params.token || '')), minRole);
+}
+
+// Kommentar → Link → Zugriff fuer die Owner-Aktionen per Kommentar-ID.
+// Fremde/unbekannte IDs → 404; die SQL-Seite grenzt zusaetzlich auf den Token
+// dieses Links ein. Liefert den Link oder null.
 function guardComment(req, res, id) {
   const c = shareLinks.getCommentById(id);
   const link = c ? shareLinks.getShareLinkByToken(c.share_token) : null;
-  if (!link || link.owner_email !== sessionEmail(req)) {
-    res.status(404).json({ error_code: 'NOT_FOUND' });
-    return null;
-  }
-  setContext({ book: link.book_id });
-  if (!guardBook(req, res, link.book_id, shareLinks.SHARE_CREATE_MIN_ROLE)) return null;
-  return link.book_id;
+  return _commentAccess(req, res, link, shareLinks.SHARE_CREATE_MIN_ROLE);
 }
 
 // Zeile fuer die Owner-Karte: `mine` (selbst angelegt → Bearbeiten/Kommentare/
@@ -104,7 +120,7 @@ function register(router) {
     if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (!guardBook(req, res, bookId, 'viewer')) return;
     try {
-      const rows = shareLinks.openReaderCommentsForBook(ownerEmail, bookId);
+      const rows = shareLinks.openReaderCommentsForBook(ownerEmail, bookId, { allLinks: req.bookRole === 'owner' });
       const counts = {};
       const bump = (pageId) => { if (pageId) counts[pageId] = (counts[pageId] || 0) + 1; };
 
@@ -182,7 +198,9 @@ function register(router) {
     if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (!guardBook(req, res, bookId, 'viewer')) return;
     try {
-      const rows = shareLinks.listCommentsByOwnerBook(ownerEmail, bookId);
+      // Buch-Owner: auch die Kommentare auf Links seiner Mitarbeiter.
+      // «Gesehen» setzt nur die eigenen Links (Unread gehoert dem Ersteller).
+      const rows = shareLinks.listCommentsByOwnerBook(ownerEmail, bookId, { allLinks: req.bookRole === 'owner' });
       if (req.query.mark_seen === '1') shareLinks.markOwnerSeenForBook(ownerEmail, bookId);
       res.json(rows.map(serializeCommentForOwner));
     } catch (e) {
@@ -325,7 +343,7 @@ function register(router) {
   router.get('/api/links/:token/comments', requireSession, (req, res) => {
     const ownerEmail = sessionEmail(req);
     const token = String(req.params.token || '');
-    const link = ownLink(req, res, 'viewer');
+    const link = commentLink(req, res, 'viewer');
     if (!link) return;
     try {
       const rows = shareLinks.listCommentsByToken(token, { order: 'desc' });
@@ -369,7 +387,7 @@ function register(router) {
   // Chapter-Share = Block in den Kapitel-Seiten suchen (Anker speichert keine
   // page_id).
   router.get('/api/links/:token/locate', requireSession, async (req, res) => {
-    const link = ownLink(req, res, 'viewer');
+    const link = commentLink(req, res, 'viewer');
     if (!link) return;
     const bid = String(req.query?.bid || '').toLowerCase();
     if (!ANCHOR_BID_RE.test(bid)) return res.status(400).json({ error_code: 'INVALID_ANCHOR' });
@@ -389,7 +407,7 @@ function register(router) {
   router.post('/api/links/:token/comments', requireSession, jsonBody, (req, res) => {
     const ownerEmail = sessionEmail(req);
     const token = String(req.params.token || '');
-    const link = ownLink(req, res, shareLinks.SHARE_CREATE_MIN_ROLE);
+    const link = commentLink(req, res, shareLinks.SHARE_CREATE_MIN_ROLE);
     if (!link) return;
     const body = String((req.body?.body || '')).trim();
     if (!body) return res.status(400).json({ error_code: 'BODY_REQUIRED' });
@@ -405,7 +423,12 @@ function register(router) {
       // Reviewer per Mail zurueckholen, wenn er beim Root eine Adresse hinterlegt
       // hat (fire-and-forget, gedrosselt, opt-out). Kein Leak: Mail nur an den
       // Root-Verfasser dieses Threads.
-      notify.maybeNotifyReaderReply(link, reply, shareLinks.getCommentById(parentId)).catch(() => {});
+      // Widerrufener/abgelaufener Link: die Antwort steht fuer die Owner-Leisten
+      // im Thread, aber keine Mail — ihr Link fuehrte den Leser ins Leere.
+      if (!H.isExpired(link)) {
+        notify.maybeNotifyReaderReply(link, reply, shareLinks.getCommentById(parentId),
+          shareLinks.listThreadReaderEmails(parentId)).catch(() => {});
+      }
       recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId: link.book_id, meta: { action: 'reply' } });
       emitBookMeta(link.book_id, 'comments');
       res.json(serializeCommentForOwner(reply));
@@ -420,16 +443,18 @@ function register(router) {
     const ownerEmail = sessionEmail(req);
     const id = parseInt(req.params.id, 10);
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
-    const bookId = guardComment(req, res, id);
-    if (!bookId) return;
+    const link = guardComment(req, res, id);
+    if (!link) return;
+    const bookId = link.book_id;
     const resolved = req.body?.resolved !== false;
     try {
-      const ok = shareLinks.setCommentResolved(id, ownerEmail, resolved);
+      const ok = shareLinks.setCommentResolved(id, link.token, resolved);
       if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
       logger.info(`[share/comment] ${resolved ? 'resolve' : 'reopen'} id=${id} durch=owner`);
       recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId, meta: { action: 'resolve' } });
       emitBookMeta(bookId, 'comments');
-      res.json({ ok: true, resolved });
+      // Zeile mitliefern: Erledigen lehnt einen offenen Vorschlag mit ab.
+      res.json({ ok: true, resolved, comment: serializeCommentForOwner(shareLinks.getCommentById(id)) });
     } catch (e) {
       logger.error('[share/api/comments resolve PATCH] ' + e.message);
       res.status(500).json({ error_code: 'DB_ERROR' });
@@ -440,10 +465,11 @@ function register(router) {
     const ownerEmail = sessionEmail(req);
     const id = parseInt(req.params.id, 10);
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
-    const bookId = guardComment(req, res, id);
-    if (!bookId) return;
+    const link = guardComment(req, res, id);
+    if (!link) return;
+    const bookId = link.book_id;
     try {
-      const ok = shareLinks.deleteComment(id, ownerEmail);
+      const ok = shareLinks.deleteComment(id, link.token);
       if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
       recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId, meta: { action: 'delete' } });
       emitBookMeta(bookId, 'comments');
@@ -455,4 +481,4 @@ function register(router) {
   });
 }
 
-module.exports = { register, requireSession, ownLink, guardComment };
+module.exports = { register, requireSession, ownLink, commentLink, guardComment };

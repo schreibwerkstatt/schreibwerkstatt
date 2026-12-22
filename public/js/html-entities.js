@@ -3,8 +3,8 @@
 // `&uuml;`, `&shy;`, `&hellip;` & Co. im HTML. Ein unbekanntes Entity bleibt
 // literal stehen — aus `f&uuml;r` würden in Statistik und Wortschatz die
 // Phantom-Wörter „f", „uuml", „r".
-// Spiegel von lib/html-entities.js (CJS, Server) — Pflicht-Parity, gegated
-// durch tests/unit/page-stats-normalization.test.mjs.
+// Das eine Original für Server und Frontend: lib/html-entities.js lädt diese
+// Datei per require() (Node lädt ESM synchron), page_stats normalisieren so byte-gleich.
 
 export const NAMED_ENTITIES = Object.freeze({
   quot: 0x22, amp: 0x26, apos: 0x27, lt: 0x3C, gt: 0x3E, nbsp: 0xA0, iexcl: 0xA1, cent: 0xA2,

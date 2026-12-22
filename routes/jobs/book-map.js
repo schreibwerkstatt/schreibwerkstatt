@@ -38,6 +38,8 @@ const contentStore = require('../../lib/content-store');
 const semanticChunks = require('../../db/semantic-chunks');
 const { toIntId } = require('../../lib/validate');
 const bm = require('../../lib/book-map');
+const { throwIfAborted } = require('../../lib/abort.js');
+const { setImmediate: yieldToLoop } = require('timers/promises');
 
 const bookMapRouter = express.Router();
 
@@ -57,7 +59,6 @@ const POLE_TEXT_MAX = 200;
 const GRANULARITIES = new Set(['page', 'chunk']);
 const ENTITY_POLE_KINDS = new Set(['figure', 'location']);
 
-const _yield = () => new Promise(r => setImmediate(r));
 const _round = (v) => (v == null ? null : Math.round(v * 1000) / 1000);
 
 // Seiten des Buchs in Lesereihenfolge (Content-Store, book_order-SSoT):
@@ -159,14 +160,8 @@ async function runBookMapJob(jobId, bookId, userEmail, opts = { granularity: 'pa
     const { model } = embed.getConfig();
     setJobModel(jobId, EMBED_PROVIDER, model);
     const signal = jobAbortControllers.get(jobId)?.signal;
-    const abortIfCancelled = () => {
-      if (jobAbortControllers.get(jobId)?.signal?.aborted) {
-        const e = new Error('aborted');
-        e.name = 'AbortError';
-        throw e;
-      }
-    };
-    const step = async () => { await _yield(); abortIfCancelled(); };
+    const abortIfCancelled = () => throwIfAborted(jobAbortControllers.get(jobId)?.signal);
+    const step = async () => { await yieldToLoop(); abortIfCancelled(); };
 
     updateJob(jobId, { statusText: 'job.phase.bookMapLoad', progress: 5 });
     const order = await _pageOrder(bookId, userEmail);

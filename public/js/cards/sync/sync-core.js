@@ -96,10 +96,10 @@ const LOCKED_KEYS = new Set([
   'more', 'nextpage', 'figure', 'gallery', 'background',
   'iframe', 'object', 'embed', 'video', 'audio', 'picture', 'source',
   'format:text-align', 'format:drop-cap', 'format:color', 'format:font-size', 'format:font-family',
-  'format:align', 'format:image-size', 'format:block-style', 'format:list-start',
+  'format:align', 'format:image-size', 'format:block-style', 'format:list-start', 'format:anchor',
   // HubSpot (lib/hubspot-html.js#hubspotLossyParts, lib/sync/providers/hubspot.js)
   'hs-cta', 'hs-form', 'hs-embed', 'hs-module', 'hs-graphic', 'hs-script', 'hs-style',
-  'image-missing', 'image-unsupported',
+  'image-missing', 'image-unsupported', 'link-relative', 'table-span',
 ]);
 export function lockedPartKey(id) {
   const s = String(id || '').trim();
@@ -346,6 +346,10 @@ export function createSyncCard(spec) {
             pageId,
             local: { name: localPage.name || localPage.page_name || '', html: localPage.html || localPage.body_html || '' },
             remote: { title: remoteRes.title || '', html: remoteRes.html || '', modifiedAt: remoteRes.modifiedAt || '' },
+            // Stand des Diffs: die Konfliktlösung gilt nur für genau diesen
+            // (Server antwortet sonst 409 <P>_RESOLVE_STALE).
+            seenRemoteStamp: typeof remoteRes.remoteStamp === 'string' ? remoteRes.remoteStamp : null,
+            expectedUpdatedAt: localPage.updated_at || remoteRes.pageUpdatedAt || null,
           };
         } catch (e) {
           console.error(`[sync:${spec.key}] Konflikt-Diff laden fehlgeschlagen:`, e);
@@ -365,13 +369,25 @@ export function createSyncCard(spec) {
         if (!this.conflictOpen) return;
         const bookId = Alpine.store('nav').selectedBookId;
         const pageId = this.conflictOpen;
+        const shown = this.conflictData?.pageId === pageId ? this.conflictData : null;
         try {
           const res = await fetch(`${spec.endpointBase}/${bookId}/pages/${pageId}/resolve`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ resolve: side }),
+            body: JSON.stringify({
+              resolve: side,
+              ...(shown?.seenRemoteStamp != null ? { seen_remote_stamp: shown.seenRemoteStamp } : {}),
+              ...(shown?.expectedUpdatedAt ? { expected_updated_at: shown.expectedUpdatedAt } : {}),
+            }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
+          // Seit dem Diff hat sich drüben oder im Abschnitt etwas geändert:
+          // Hinweis und Diff neu laden, statt auf einem ungesehenen Stand zu lösen.
+          if (res.status === 409 && data.error_code === `${P}_RESOLVE_STALE`) {
+            this._reportError(data.error_code, `${P}_RESOLVE_FAILED`);
+            await this.openConflict(pageId);
+            return;
+          }
           if (!res.ok) throw new Error(data.error_code || `${P}_RESOLVE_FAILED`);
           this.closeConflict();
           await this.loadLinks();

@@ -204,10 +204,9 @@ export const viewMethods = {
     }
   },
 
-  async jumpToChapter(chIdRaw) {
-    const chId = parseInt(chIdRaw, 10);
-    if (!chId) return;
-    // Alle Vorfahren oeffnen, damit das Kapitel sichtbar ist.
+  // Kapitel samt aller Vorfahren aufklappen (neues Objekt: Alpine-Reaktivitaet).
+  // Sortables bindet der Aufrufer neu (x-if-gatete Listen entstehen).
+  _openChapterChain(chId) {
     const opens = { ...this.chapterOpen, [chId]: true };
     let cur = this._findChapter(chId)?.parent || null;
     while (cur) {
@@ -215,6 +214,13 @@ export const viewMethods = {
       cur = this._findChapter(cur.id)?.parent || null;
     }
     this.chapterOpen = opens;
+  },
+
+  async jumpToChapter(chIdRaw) {
+    const chId = parseInt(chIdRaw, 10);
+    if (!chId) return;
+    // Alle Vorfahren oeffnen, damit das Kapitel sichtbar ist.
+    this._openChapterChain(chId);
     // Aufklappen erzeugt x-if-gatete Seiten-/Sub-Kapitel-Listen → Sortable neu
     // binden (wie toggleChapter), sonst ist DnD dort tot. Wartet den nextTick ab.
     await this._reattachSortables();
@@ -295,7 +301,11 @@ export const viewMethods = {
   },
 
   // Promote-Validierung: Kapitel auf Top-Level (depth=1) hat keinen Parent.
+  // Ein-/Ausruecken ist wie Ziehen und moveChapterBy bei aktiver Suche gesperrt:
+  // das massgebliche Vor-Geschwister bzw. der Parent kann herausgefiltert sein,
+  // der Umbau traefe dann ein Kapitel, das der User gar nicht sieht.
   canPromoteChapter(id) {
+    if (this._searchQuery()) return false;
     const found = this._findChapter(id);
     return !!(found && found.node.depth > 1);
   },
@@ -303,6 +313,7 @@ export const viewMethods = {
   // Demote-Validierung: Vor-Geschwister muss existieren UND subtreeDepth + 1 darf
   // MAX_CHAPTER_DEPTH nicht ueberschreiten.
   canDemoteChapter(id) {
+    if (this._searchQuery()) return false;
     const found = this._findChapter(id);
     if (!found) return false;
     if (found.index === 0) return false; // kein Vor-Geschwister

@@ -21,7 +21,8 @@ const demoUser = require('../../lib/demo-user');
 const { tServer } = require('../../lib/i18n-server');
 const { sessionEmail } = require('../../lib/acl');
 const providers = require('./providers');
-const { credentialLogin, envAuthenticator, clientIp } = require('./credential-login');
+const { credentialLogin, envAuthenticator } = require('./credential-login');
+const { clientIp } = require('../../lib/client-ip');
 const { escAttr, bodyLang, safeReturnTo, renderPublicShell, renderNotice, pwForm } = require('./render');
 
 const router = express.Router();

@@ -28,8 +28,9 @@ const { listPagesWithStats } = require('../../../db/book-chat/catalog');
 const { summaryMap } = require('../../../db/page-summaries');
 const {
   _parseChatResponse, figurenBlockChars,
-  bookPageCache, BOOK_PAGE_CACHE_TTL_MS, BOOK_PAGE_CACHE_MAX,
+  bookPageCache, BOOK_PAGE_CACHE_TTL_MS, bookPageCacheGeneration, storeBookPageCache,
 } = require('./shared');
+const { escapeRegex } = require('../../../lib/regex-escape.js');
 
 // Fallback-Stoppwörter für Book-Chat (Default-Locale); wird pro Job locale-spezifisch überschrieben
 const _BOOK_CHAT_STOPWORDS = new Set(
@@ -49,9 +50,13 @@ function _queryTokens(query, stopwords) {
 
 // Stichwort-Scorer einer Anfrage: die Suchmuster entstehen einmal, je Abschnitt wird
 // nur gezählt (höchstens 5 Treffer pro Suchwort, damit ein Füllwort nicht dominiert).
+// Ein Suchwort zählt am Wortanfang (Unicode-Grenze davor): «Anna» trifft «Annas»,
+// «art» aber nicht «Wartezimmer». Ohne Stoppwort-Liste der Buch-Locale gilt die
+// der Default-Locale — eine leere Liste liesse «und», «der», «die» mitzählen.
 function _makeKeywordScorer(query, stopwords = _BOOK_CHAT_STOPWORDS) {
-  const patterns = _queryTokens(query, stopwords)
-    .map(tok => new RegExp(tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'));
+  const stop = stopwords && stopwords.size ? stopwords : _BOOK_CHAT_STOPWORDS;
+  const patterns = _queryTokens(query, stop)
+    .map(tok => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(tok)}`, 'gu'));
   return (text) => {
     if (!patterns.length) return 0;
     const low = String(text || '').toLowerCase();
@@ -89,10 +94,12 @@ function _spreadPages(pages, budget) {
 }
 
 /**
- * Abschnittsauswahl des Stichwort-Pfads. Mit Treffern: nach Relevanz, bis das Budget
- * voll ist; ein Abschnitt, der nicht mehr ganz passt, kommt als Ausschnitt um die
- * Stelle mit den meisten Anfrage-Wörtern (centeredSnippet) — nicht ab seinem Anfang,
- * sonst fehlte bei grossen Abschnitten gerade die Fundstelle. Ohne Treffer: ein
+ * Abschnittsauswahl des Stichwort-Pfads. Mit Treffern: nur Abschnitte mit Treffer,
+ * nach Relevanz, bis das Budget voll ist; ein Abschnitt, der nicht mehr ganz passt,
+ * kommt als Ausschnitt um die Stelle mit den meisten Anfrage-Wörtern
+ * (centeredSnippet) — nicht ab seinem Anfang, sonst fehlte bei grossen Abschnitten
+ * gerade die Fundstelle. Abschnitte ohne Treffer füllen kein Restbudget auf: sie
+ * stünden gleichrangig neben den Fundstellen im Prompt. Ohne jeden Treffer: ein
  * Querschnitt durchs Buch (_spreadPages).
  * `pages` = [{ name, id, slug, book_slug, text }] in Lesereihenfolge.
  * @returns {{ selectedPages: object[], usedChars: number }}
@@ -106,7 +113,8 @@ function _selectKeywordPages(pages, { query, budget, score }) {
   scored.sort((a, b) => b.score - a.score);
   const selectedPages = [];
   let usedChars = 0;
-  for (const { p } of scored) {
+  for (const { p, score: s } of scored) {
+    if (s <= 0) break;
     const remaining = budget - usedChars;
     if (remaining < MIN_PAGE_SLICE_CHARS) break;
     const text = p.text.length <= remaining ? p.text : centeredSnippet(p.text, query, remaining).snippet.slice(0, remaining);
@@ -245,6 +253,7 @@ async function _loadAllPageTexts(bookId, cacheKey, jobId, jobSignal, userEmail) 
     return cached.pages;
   }
   updateJob(jobId, { statusText: 'job.phase.pageListLoading', progress: 8 });
+  const gen = bookPageCacheGeneration(bookId);
   let sections;
   try { ({ sections } = await readSections(bookId, { all: true, userEmail, signal: jobSignal })); }
   catch (e) {
@@ -259,14 +268,8 @@ async function _loadAllPageTexts(bookId, cacheKey, jobId, jobSignal, userEmail) 
   const pageContents = sections
     .filter(sec => sec.text)
     .map(sec => ({ name: sec.title, id: sec.id, slug: sec.slug, book_slug: sec.bookSlug, text: sec.text }));
-  // FIFO-Eviction: ältesten Eintrag entfernen wenn Cache voll. Ein abgelaufener
-  // Eintrag desselben Schlüssels wird ersetzt (und wandert ans Ende), nicht gezählt.
-  bookPageCache.delete(cacheKey);
-  if (bookPageCache.size >= BOOK_PAGE_CACHE_MAX) {
-    const firstKey = bookPageCache.keys().next().value;
-    bookPageCache.delete(firstKey);
-  }
-  bookPageCache.set(cacheKey, { pages: pageContents, loadedAt: Date.now() });
+  // Nur ablegen, wenn während des Lesens nichts gespeichert wurde (storeBookPageCache).
+  storeBookPageCache(cacheKey, bookId, pageContents, gen);
   return pageContents;
 }
 
@@ -322,7 +325,9 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       { sessionId: session.id, formatTurn: buildPendingTurn });
     const bookChars = await _bookTextChars(session.book_id, cacheKey);
     const fullCapacity = _fullTextCapacity(aiCfg, turn.length);
-    const fullPossible = bookChars > 0 && bookChars <= fullCapacity;
+    // `let`: stellt sich beim Laden heraus, dass der echte Text grösser ist als die
+    // Stats sagten, gilt der gemessene Wert (sonst böte die Karte «ganzes Buch» erneut an).
+    let fullPossible = bookChars > 0 && bookChars <= fullCapacity;
     const fit = _fitClassicBudget({
       inputBudgetChars: aiCfg.inputBudgetChars,
       fixedChars: SYSTEM_OVERHEAD_CHARS + FIGUREN_MAX_CHARS + turn.length,
@@ -349,7 +354,9 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // fehlt oder unvollständig ist, das Backend ausfällt oder die Anfrage keine
     // semantischen Treffer liefert. Der Grund steht in context_info.retrievalFallback.
     // Suchtext = Frage + letzte Runde (Folgefragen) — für Semantik UND Keyword-Scoring.
-    const query = retrievalQuery(turnText, historyWithoutLast);
+    // Aus dem UNGEKÜRZTEN Verlauf: die Budget-Kürzung gilt dem Prompt, nicht der Suche —
+    // sonst verlöre eine Folgefrage gerade bei knappem Budget ihr Subjekt.
+    const query = retrievalQuery(turnText, priorHistory);
     // Ein Scorer pro Suchtext (die Suchmuster entstehen einmal, nicht je Abschnitt).
     const scorers = new Map();
     const scoreText = (q, text) => {
@@ -366,6 +373,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     if (retrievalMode === 'full') {
       pageContents = await _loadAllPageTexts(session.book_id, cacheKey, jobId, jobSignal, userEmail);
       const liveChars = pageContents.reduce((n, p) => n + p.text.length, 0);
+      if (liveChars > fullCapacity) fullPossible = false;
       if (liveChars > TEXT_CHAR_BUDGET) {
         retrievalMode = 'keyword';
         fullOverflow = true;

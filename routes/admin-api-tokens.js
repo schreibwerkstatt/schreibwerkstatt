@@ -9,6 +9,7 @@ const apiTokens = require('../db/api-tokens');
 const appUsers = require('../db/app-users');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { clientIp } = require('../lib/client-ip.js');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -48,7 +49,7 @@ router.post('/', express.json(), (req, res) => {
     if (includeUsers) {
       try {
         appUsers.recordAuditEvent(email, 'usage-viewed', {
-          ip: req.ip || null,
+          ip: clientIp(req),
           userAgent: req.headers['user-agent'] || null,
           meta: { kind: 'metrics-users-token', tokenId: row.id, name },
         });

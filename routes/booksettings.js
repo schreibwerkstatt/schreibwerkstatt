@@ -10,7 +10,7 @@ const { journalisticBookSettings } = require('../lib/page-guard');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
 const logger = require('../logger');
 const { captureSnapshot } = require('./snapshots');
-const { getBookSchulsystem, setBookSchulsystem, getBookHandlungsjahr, setBookHandlungsjahr } = require('../db/book-settings');
+const { getBookSchulsystem, setBookSchulsystem } = require('../db/book-settings');
 const { schoolPath } = require('../lib/esm-bridge');
 
 const router = express.Router();
@@ -21,7 +21,8 @@ const jsonBody = express.json();
 const AUTO_FINISH_LABEL = '__i18n:snapshots.autoFinishLabel__';
 
 const {
-  VALID_LANGUAGES, VALID_REGIONS, VALID_POV, VALID_TEMPUS, validBuchtypen,
+  VALID_LANGUAGES, VALID_REGIONS, REGIONS_BY_LANGUAGE, VALID_POV, VALID_TEMPUS, validBuchtypen,
+  VALID_GENDER, VALID_ANSPRACHE, HANDLUNGSJAHR_MIN, HANDLUNGSJAHR_MAX,
 } = require('../lib/book-settings-values');
 const BUCH_KONTEXT_MAX = 2000;
 // Stilprofil: KI-destilliert ~1-2k Zeichen; 6000 als grosszuegige Obergrenze
@@ -43,7 +44,7 @@ const BIBLIOGRAPHY_TITLE_MAX = 200;
 router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
   const bookId = req.bookId;
   const settings = getBookSettings(bookId, sessionEmail(req));
-  res.json({ ...settings, schulsystem: getBookSchulsystem(bookId), handlungsjahr: getBookHandlungsjahr(bookId) });
+  res.json({ ...settings, schulsystem: getBookSchulsystem(bookId) });
 });
 
 const has = (b, k) => b[k] !== undefined;
@@ -93,6 +94,21 @@ router.put('/:book_id', aclParamGuard('editor'), jsonBody, (req, res) => {
       return res.status(400).json({ error_code: 'INVALID_REGION', params: { allowed: VALID_REGIONS.join(', ') } });
     }
     patch.region = b.region;
+  }
+  // Sprache und Region muessen zusammenpassen (de: CH/DE, en: US/GB) — geprueft
+  // am wirksamen Paar (Body-Wert, sonst gespeicherter), aber nur, wenn der
+  // Request eines der beiden anfasst. Ein Paar wie en-CH hat keine Prompt-Locale
+  // und fiele still auf de-CH zurueck. Gleiche Regel wie PATCH /me/settings.
+  if (patch.language || patch.region) {
+    const cur = getBookSettings(bookId, sessionEmail(req));
+    const lang = patch.language || cur.language;
+    const region = patch.region || cur.region;
+    if (!REGIONS_BY_LANGUAGE[lang]?.includes(region)) {
+      return res.status(400).json({
+        error_code: 'LANGUAGE_REGION_MISMATCH',
+        params: { language: lang, allowed: (REGIONS_BY_LANGUAGE[lang] || []).join(', ') },
+      });
+    }
   }
   if (has(b, 'buchtyp')) {
     if (!isEmpty(b.buchtyp) && !validBuchtypen().includes(b.buchtyp)) {
@@ -154,7 +170,19 @@ router.put('/:book_id', aclParamGuard('editor'), jsonBody, (req, res) => {
     }
     patch.schauplatz_land = isEmpty(b.schauplatz_land) ? null : String(b.schauplatz_land).toLowerCase();
   }
-  for (const k of ['is_finished', 'orte_real', 'zeitlinie_real', 'weltfakten_real_pruefen', 'exclude_from_stats']) {
+  // Handlungsjahr: Jahr, in dem die Handlung (überwiegend) spielt. null/'' = keins.
+  if (has(b, 'handlungsjahr')) {
+    const r = intInRange(b.handlungsjahr, HANDLUNGSJAHR_MIN, HANDLUNGSJAHR_MAX);
+    if (r.error) return bad('handlungsjahr', `${HANDLUNGSJAHR_MIN}–${HANDLUNGSJAHR_MAX}`);
+    patch.handlungsjahr = r.value;
+  }
+  // Sprachkonventionen: Enum oder null (= keine Vorgabe).
+  for (const [k, allowed] of [['gender_schreibweise', VALID_GENDER], ['ansprache', VALID_ANSPRACHE]]) {
+    if (!has(b, k)) continue;
+    if (!isEmpty(b[k]) && !allowed.includes(b[k])) return bad(k, allowed.join(', '));
+    patch[k] = isEmpty(b[k]) ? null : b[k];
+  }
+  for (const k of ['is_finished', 'orte_real', 'zeitlinie_real', 'weltfakten_real_pruefen', 'exclude_from_stats', 'mundart_dialoge']) {
     if (has(b, k)) patch[k] = b[k] ? 1 : 0;
   }
   if (has(b, 'allow_lektor_book_chat') && req.bookRole === 'owner') {
@@ -320,18 +348,17 @@ router.put('/:book_id/research', aclParamGuard('editor'), jsonBody, (req, res) =
   res.json({ ok: true, ...saved });
 });
 
-const HANDLUNGSJAHR_MIN = 1000, HANDLUNGSJAHR_MAX = 2999;
-
 /** Schulsystem des Buchs (Schullaufbahn der Figuren, docs/figur-lebenslauf.md).
  *  Eigener Endpunkt wie /research. `schulsystem: null` entfernt es, ein fehlender
- *  Key laesst es stehen. Normalisiert
+ *  Key laesst es stehen. Das Handlungsjahr gehört zum Haupt-Formular (PUT /:book_id).
+ *  Normalisiert
  *  wird ausschliesslich über die Rechenschicht (school-path.js, ESM-Bridge) — die
  *  Antwort trägt den gespeicherten Stand, damit die Oberfläche geklemmte Werte
  *  sofort sieht. Eine unbekannte Vorlage ist ein 400, kein stilles null. */
 router.put('/:book_id/schulsystem', aclParamGuard('editor'), jsonBody, async (req, res) => {
   const bookId = req.bookId;
-  // Teil-PUT wie handlungsjahr: fehlt der Key, bleibt das Schulsystem stehen;
-  // nur ein explizites `null` entfernt es.
+  // Teil-PUT: fehlt der Key, bleibt das Schulsystem stehen; nur ein explizites
+  // `null` entfernt es.
   const hasSys = Object.prototype.hasOwnProperty.call(req.body || {}, 'schulsystem');
   const raw = hasSys ? (req.body.schulsystem ?? null) : null;
   const { normalizeSchulsystem, SCHUL_VORLAGE_KEYS } = await schoolPath();
@@ -339,21 +366,10 @@ router.put('/:book_id/schulsystem', aclParamGuard('editor'), jsonBody, async (re
   if (raw != null && !value) {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'schulsystem', allowed: SCHUL_VORLAGE_KEYS.join(', ') } });
   }
-  // Handlungsjahr reist optional mit (gleicher Abschnitt, gleicher Speichern-Knopf);
-  // fehlt der Key, bleibt es unberührt.
-  const hasJahr = Object.prototype.hasOwnProperty.call(req.body || {}, 'handlungsjahr');
-  let jahr = null;
-  if (hasJahr && req.body.handlungsjahr != null && req.body.handlungsjahr !== '') {
-    jahr = Number(req.body.handlungsjahr);
-    if (!Number.isInteger(jahr) || jahr < HANDLUNGSJAHR_MIN || jahr > HANDLUNGSJAHR_MAX) {
-      return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'handlungsjahr', allowed: `${HANDLUNGSJAHR_MIN}–${HANDLUNGSJAHR_MAX}` } });
-    }
-  }
   if (hasSys) setBookSchulsystem(bookId, value);
-  if (hasJahr) setBookHandlungsjahr(bookId, jahr);
   const stored = getBookSchulsystem(bookId);
-  logger.info(`[schulsystem] book=${bookId} vorlage=${stored?.vorlage || '–'} standardWeg=${stored?.standard_weg || '–'}${hasJahr ? ` handlungsjahr=${jahr ?? '–'}` : ''}`);
-  res.json({ ok: true, schulsystem: stored, handlungsjahr: getBookHandlungsjahr(bookId) });
+  logger.info(`[schulsystem] book=${bookId} vorlage=${stored?.vorlage || '–'} standardWeg=${stored?.standard_weg || '–'}`);
+  res.json({ ok: true, schulsystem: stored });
 });
 
 module.exports = router;

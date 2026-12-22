@@ -18,7 +18,7 @@
 //   saving      — POST /me/sprints läuft.
 // Rechnung: public/js/sprint.js. Komponente: cards/header-sprint.js.
 
-import { parseStoredSprint, addSprintChars } from '../sprint.js';
+import { parseStoredSprint, addSprintChars, SPRINT_DEFAULT_MINUTES } from '../sprint.js';
 
 const STORAGE_KEY = 'sw_sprint';
 
@@ -55,7 +55,7 @@ export function registerSprintStore() {
     running: _readRunning(),
     popoverOpen: false,
     mode: 'time',
-    minutes: 25,
+    minutes: SPRINT_DEFAULT_MINUTES,
     goalChars: 1000,
     result: null,
     // Body des zuletzt beendeten, noch nicht gespeicherten Sprints («Erneut speichern»).

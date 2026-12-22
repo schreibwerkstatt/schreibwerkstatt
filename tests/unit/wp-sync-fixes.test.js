@@ -306,6 +306,17 @@ test('Verbindung testen: leeres Passwort nimmt das gespeicherte — nur bei glei
   assert.deepEqual(pw(9799, 'https://wp.test', 'editor', ''), { error_code: 'BLOG_CREDENTIALS_REQUIRED' });
 });
 
+test('Verbindung testen: fehlende Rechte fuer Upload/Veroeffentlichen als Hinweis, nicht als Fehler', () => {
+  const { _capabilityWarnings: warn } = require('../../routes/blog');
+  assert.deepEqual(warn({ capabilities: { edit_posts: true, upload_files: true, publish_posts: true } }, 'publish'), []);
+  assert.deepEqual(warn({ capabilities: { edit_posts: true } }, 'draft'), ['noUploadFiles']);
+  assert.deepEqual(warn({ capabilities: { edit_posts: true, upload_files: true } }, 'publish'), ['noPublishPosts']);
+  for (const loc of ['de', 'en']) {
+    const dict = require(`../../public/js/i18n/${loc}.json`);
+    for (const k of ['noUploadFiles', 'noPublishPosts']) assert.ok(dict[`blog.connect.warning.${k}`], `${loc}: ${k}`);
+  }
+});
+
 test('repullPages: zieht zerstoerte Classic-Abschnitte neu, laesst lokal geaenderte stehen', async () => {
   const bookId = 9704;
   const conn = seedBlogBook(bookId);

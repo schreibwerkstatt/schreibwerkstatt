@@ -3,13 +3,14 @@
 // `this` ist die Card; Root-Zugriffe laufen über window.__app. Der Root setzt
 // die showXxxCard-Flag, die Card reagiert per $watch und ruft onVisible().
 
-import { escHtml, fmtTok, renderChatMarkdown, loadChatMarkdown, chatMarkdownReady, fetchJson, sendJson } from '../utils.js';
-import { startPoll, runningJobStatus } from '../cards/job-helpers.js';
+import { escHtml, fetchJson, sendJson } from '../utils.js';
+import { startPoll } from '../cards/job-helpers.js';
 import { tFetchError } from '../i18n.js';
 import { toolLogMethods } from './tool-log-methods.js';
 import { makeDraftMethod, makeToggleMethod } from './chat-draft.js';
 import { uuid } from '../utils/uuid.js';
 import { addChatAdapters } from './chat-adapters.js';
+import { chatRenderMethods } from './chat-render-methods.js';
 
 // Status-Zeile der Chat-Karten (landet per x-html): Text immer escapen.
 // kind: 'muted' (Hinweis) | 'error'.
@@ -235,7 +236,14 @@ export function makeChatMethods(cfg) {
           this[p.status] = statusHtml('error', root.t('chat.errorElsewhere', { msg: errLabel }));
           return;
         }
-        this[p.status] = errHtml;
+        // Agentische Chats legen Grund + Teil-Verlauf an die Frage
+        // (`context_info.run_failed`, chat-run-failed.html) — derselbe Text oben als
+        // Status stünde doppelt und schöbe den Verlauf nach dem Scroll ans Ende
+        // nach unten, «Erneut fragen» rutschte unter den Rand.
+        const msgs = this[p.messages] || [];
+        const last = msgs[msgs.length - 1];
+        if (!(last?.role === 'user' && last.context_info?.run_failed)) this[p.status] = errHtml;
+        this.$nextTick(() => scrollToBottom.call(this));
       },
       onDone: async (job) => {
         if (stale()) return;
@@ -493,68 +501,8 @@ export function makeChatMethods(cfg) {
   // Werkzeug-Verlauf, Abbruch-Hinweis, gescheiterter Lauf (agentische Chats): tool-log-methods.js.
   Object.assign(m, toolLogMethods);
 
-  // Server-persistierte Fallback-Nachrichten werden als `__i18n:key__` gespeichert
-  // und beim Rendern in die aktuelle Locale aufgelöst (siehe CLAUDE.md, i18n-Regel).
-  m._renderChatMarkdown    = function (text) {
-    this._chatMarkdownDep();
-    const match = /^__i18n:([a-zA-Z0-9_.-]+)__$/.exec(text || '');
-    return renderChatMarkdown(match ? window.__app.t(match[1]) : text);
-  };
-
-  // markdown-it lädt beim ersten Rendern nach; bis dahin liefert
-  // renderChatMarkdown escapten Klartext. Das Lesen von `_chatMdReady` bindet
-  // jedes x-html daran, das Setzen nach dem Laden rendert die Antworten neu.
-  m._chatMdReady = false;
-  m._chatMarkdownDep = function () {
-    if (this._chatMdReady) return;
-    if (chatMarkdownReady()) { queueMicrotask(() => { this._chatMdReady = true; }); return; }
-    loadChatMarkdown().then(() => { this._chatMdReady = true; }).catch(() => {});
-  };
-
-  // `tokens_in` ist cache-INKLUSIV (input + cache_read + cache_creation, siehe
-  // lib/ai/claude.js) und im agentischen Pfad zusätzlich über alle Tool-Iterationen
-  // aufsummiert. Ohne den Cache-Anteil liest sich die Zahl wie voll bezahlter Input,
-  // obwohl der gelesene Cache nur ein Zehntel des Tarifs kostet — darum die Quote
-  // sichtbar am Badge, die vollständige Aufschlüsselung im title.
-  m._chatTokenInfo = function (msg) {
-    if (!msg.tokens_in && !msg.tokens_out) return '';
-    const tokIn = msg.tokens_in || 0;
-    const cached = msg.cache_read_in || 0;
-    const tpsPart = msg.tps ? ` · ${Math.round(msg.tps)} tok/s` : '';
-    const cachePart = (tokIn > 0 && cached > 0)
-      ? ` · ${window.__app.t('chat.tokenCacheShare', { pct: Math.round((cached / tokIn) * 100) })}`
-      : '';
-    return `↑${fmtTok(tokIn)} ↓${fmtTok(msg.tokens_out || 0)}${cachePart}${tpsPart}`;
-  };
-
-  // Vollständige Input-Aufschlüsselung als title (Hover) — die drei Posten haben
-  // drei verschiedene Tarife (frisch 1x, Cache-Schreiben 1.25x, Cache-Lesen 0.1x).
-  m._chatTokenTitle = function (msg) {
-    const tokIn = msg.tokens_in || 0;
-    if (!tokIn) return '';
-    const cached  = msg.cache_read_in || 0;
-    const written = msg.cache_creation_in || 0;
-    const fresh   = Math.max(0, tokIn - cached - written);
-    if (!cached && !written) return '';
-    const t = (k, p2) => window.__app.t(k, p2);
-    return [
-      t('chat.tokenBreakdownTotal',  { n: fmtTok(tokIn) }),
-      t('chat.tokenBreakdownFresh',  { n: fmtTok(fresh) }),
-      t('chat.tokenBreakdownWrite',  { n: fmtTok(written) }),
-      t('chat.tokenBreakdownRead',   { n: fmtTok(cached) }),
-    ].join(' · ');
-  };
-
-  // Status-HTML für laufende Jobs — Fortschrittszeile aller Chats
-  // (startPollLocal#onProgress).
-  // cacheReadIn (optional): Cache-Anteil der bisher gezählten Input-Tokens; im
-  // agentischen Tool-Loop wächst tokensIn pro Iteration um den ganzen Präfix.
-  m._runningJobStatus = function (statusText, tokIn, tokOut, maxTokOut, progress, tokPerSec, statusParams, cacheReadIn) {
-    return runningJobStatus(
-      (k, p2) => window.__app.t(k, p2),
-      statusText, tokIn, tokOut, maxTokOut, progress, tokPerSec, statusParams, cacheReadIn,
-    );
-  };
+  // Markdown, Token-Plakette, Fortschrittszeile: chat-render-methods.js.
+  Object.assign(m, chatRenderMethods);
 
   // Vorgegebenen Text senden (Schnellauftrag, «Erneut fragen»), ohne den Entwurf
   // im Eingabefeld zu verlieren: send<L>Message liest und leert die Eingabe

@@ -30,6 +30,7 @@ const { resolveProvider } = require('../../lib/ai');
 const { getDescendantChapterIds } = require('../../db/book-order');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { setContext } = require('../../lib/log-context');
+const { throwIfAborted } = require('../../lib/abort.js');
 
 // Revision des Job-Aufbaus in der Cache-Signatur. Der Wortlaut der Prompt-
 // Builder fliesst nicht in PROMPTS_VERSION (nur Schemas + Locale-Snapshot) —
@@ -51,7 +52,7 @@ const MIN_PAGE_CHARS = 50;
 const FRONT_SCAN_MAX = 40;
 async function _textFollows(laterPages, signal) {
   for (const p of laterPages.slice(0, FRONT_SCAN_MAX)) {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    throwIfAborted(signal);
     const pd = await contentStore.loadPage(p.id).catch(e => { throw contentHttpError(e); });
     if (htmlToText(pd.html).trim().length >= MIN_PAGE_CHARS) return true;
   }
@@ -333,7 +334,7 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
       const subAnalyses = [];
       let cacheHits = 0;
       for (let i = 0; i < chunkOrder.length; i++) {
-        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        throwIfAborted(signal);
         const chunk = chunks.get(chunkOrder[i]);
         const fromPct = 65 + Math.round((i / chunkOrder.length) * 25);
         const toPct   = 65 + Math.round(((i + 1) / chunkOrder.length) * 25);

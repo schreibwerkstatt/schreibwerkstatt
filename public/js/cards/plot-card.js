@@ -219,6 +219,14 @@ export function registerPlotCard() {
     // Sequenz der Board-Loads: eine überholte Antwort (Buchwechsel, Doppel-Load)
     // schreibt nicht mehr in den State.
     _boardLoadSeq: 0,
+    // Mutations-Guard (book/plot/mutation.js): Nummer der laufenden Mutation
+    // (nur sie gibt `busy` frei), Zähler und ein aufgeschobener stiller Reload.
+    _activeMutation: null,
+    _mutationSeq: 0,
+    _pendingWake: false,
+    // Sequenzen der Zeit-Messung und der Zeitvorschläge (überholte Antwort verwerfen).
+    _timeCheckSeq: 0,
+    _zeitVorschlagSeq: 0,
 
     _lifecycle: null,
 
@@ -295,6 +303,9 @@ export function registerPlotCard() {
       // Beat-only-Änderungen (Add/Delete/Drop) lassen die Container stehen und
       // brauchen kein Reattach. _scheduleReattach coalesct Mehrfach-Feuer pro Frame.
       this.$watch('acts', () => this._scheduleReattach());
+      // Aufgeschobenen stillen Reload (Tab-Rückkehr während einer Mutation)
+      // nachholen, sobald `busy` fällt — egal, welcher Pfad es gesetzt hatte.
+      this.$watch('busy', (v) => { if (!v) this._flushPendingWake(); });
       this.$watch('threads', () => this._scheduleReattach());
 
       // Cmd/Ctrl+Z / Cmd/Ctrl+Shift+Z + Cmd/Ctrl+Y — Guards (Karte sichtbar,

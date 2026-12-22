@@ -65,8 +65,10 @@ test('plotEntityLinks figure: direkt + vom Strang geerbt, verworfen und fremde U
   plot.createBeat(B, fremdAkt.id, OTHER, { titel: 'Fremd', figureIds: [anna] });
 
   const links = plot.plotEntityLinks(B, USER, 'figure');
+  // Board-Lesereihenfolge pro Lane (lib/plot-reading-order.js): erst Annas
+  // Strang (A1 vor A2), dann die «ohne Strang»-Lane.
   assert.deepEqual(links.fig_anna.map(b => [b.titel, b.inherited]),
-    [['Lane', true], ['Spät', false], ['Beides', false]]);
+    [['Lane', true], ['Beides', false], ['Spät', false]]);
   assert.deepEqual(links.fig_carl.map(b => b.id), [frueh.id]);
   assert.ok(!Object.values(links).flat().some(b => b.titel === 'Weg' || b.titel === 'Fremd'));
   assert.ok([spaet, geerbt, beides].every(b => links.fig_anna.some(x => x.id === b.id)));
@@ -105,6 +107,16 @@ test('get_plot_board: Orte, Motive-Feld, Zeit, Spannung und ausgehende Kanten am
   // Leere optionale Felder bleiben weg (kompakter Snapshot).
   for (const k of ['intensitaet', 'zeit', 'orte', 'motive', 'beziehungen']) assert.equal(k in p, false, k);
   assert.match(res.felder_legende, /zahlt-ein/);
+});
+
+test('get_plot_board: unbekannte act_id → Hinweis mit vorhandenen Akten statt still leer', () => {
+  const B = freshBook();
+  const a = plot.createAct(B, USER, { name: 'Erster Akt' });
+  const res = tool_get_plot_board({ act_id: a.id + 999 }, { bookId: B, userEmail: USER });
+  assert.match(res.hint, /kommt nicht vor/);
+  assert.deepEqual(res.available_acts, [{ id: a.id, name: 'Erster Akt' }]);
+  assert.deepEqual(res.acts, []);
+  assert.equal(tool_get_plot_board({ act_id: a.id }, { bookId: B, userEmail: USER }).acts.length, 1);
 });
 
 test('loadChapterPlanContext: eigenes oder vom Strang geerbtes Kapitel, Ist nur nach Verankerung', () => {

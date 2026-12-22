@@ -11,14 +11,15 @@ export const threadsMethods = {
     const app = window.__app;
     const name = (this.newThreadName || '').trim();
     if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const thread = await fetchJson('/plot/threads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, name }),
+        body: JSON.stringify({ book_id: m.bookId, name }),
       });
+      if (!m.ok()) return;
       this.threads = [...this.threads, thread];
       this._memos = {};
       this._recordCreate('thread', thread?.id);
@@ -26,8 +27,8 @@ export const threadsMethods = {
       this.addingThread = false;
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   startEditThread(thread) {
@@ -58,8 +59,6 @@ export const threadsMethods = {
     const app = window.__app;
     const name = (this.threadDraft.name || '').trim();
     if (!name) { this.errorMessage = app.t('plot.error.nameRequired'); return; }
-    // Wie saveEditAct: im Undo/Redo-Flight nicht dazwischen schreiben.
-    if (this.busy || this._inHistoryFlight) return;
     // Undo-Ausgangsstand in PATCH-Form: die Katalog-Bindung wird nach aussen als
     // TEXT-fig_id geführt (thread.fig_id), der Server erwartet sie als figure_id.
     const before = {
@@ -79,47 +78,51 @@ export const threadsMethods = {
     // Unverändert → kein PATCH, kein Record (der leerte sonst den Redo-Stack
     // und das nächste Strg+Z täte sichtbar nichts) — wie saveEditAct/beatFieldsEqual.
     if (Object.keys(after).every(k => after[k] === before[k])) { this.cancelEditThread(); return; }
-    this.busy = true;
+    // Wie saveEditAct: im Undo/Redo-Flight nicht dazwischen schreiben.
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/threads/${thread.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(after),
       });
+      if (!m.ok()) return;
       this.threads = this.threads.map(t => (t.id === updated.id ? updated : t));
       this._memos = {};
       this._recordThreadFields(thread.id, before, after);
       this.editingThreadId = null;
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   async setThreadColor(thread, key) {
-    const app = window.__app;
     const farbe = ACT_PALETTE.includes(key) ? key : null;
     if (farbe === (thread.farbe || null)) return;
     // Kein Schreiben während Undo/Redo/anderer Mutation (Record-Verlust).
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/threads/${thread.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ farbe }),
       });
+      if (!m.ok()) return;
       this.threads = this.threads.map(t => (t.id === updated.id ? updated : t));
       this._memos = {};
       this._recordThreadFields(thread.id, { farbe: thread.farbe || null }, { farbe });
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   async deleteThread(thread) {
     const app = window.__app;
+    if (this.busy || this._inHistoryFlight) return;
     const beatCount = (this.beats || []).filter(b => b.thread_id === thread.id).length;
     if (!await app.appConfirm({
       message: app.t('plot.thread.confirmDelete', { name: thread.name, n: beatCount }),
@@ -130,9 +133,11 @@ export const threadsMethods = {
     // um bzw. befördert die eigenen Akte zu geteilten (act_id-Remap über viele
     // Beats) — wie beim Fork neu laden statt lokal raten.
     const hadOwnActs = this._threadHasOwn(thread.id);
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       await fetchJson(`/plot/threads/${thread.id}`, { method: 'DELETE' });
+      if (!m.ok()) return;
       // Bewusst nicht rückgängig machbar (Begründung in plot/history.js): ein
       // Snapshot müsste Bindungen, die Strang-Zuordnung jedes Beats und ggf. die
       // eigene Aktstruktur tragen und all ihre IDs neu vergeben → Historie leeren.
@@ -150,14 +155,12 @@ export const threadsMethods = {
       }
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
+    } finally { m.end(); }
   },
 
   // Strang-Reihenfolge per Pfeil-Button (a11y, analog moveAct).
   async moveThread(thread, dir) {
-    const app = window.__app;
-    if (this.busy || this._inHistoryFlight) return;
     const ordered = [...this.threads].sort((a, b) => a.position - b.position);
     const idx = ordered.findIndex(t => t.id === thread.id);
     const swap = idx + dir;
@@ -165,6 +168,8 @@ export const threadsMethods = {
     const orderBefore = ordered.map(t => t.id); // Undo-Ziel
     const orderAfter = [...orderBefore];
     [orderAfter[idx], orderAfter[swap]] = [orderAfter[swap], orderAfter[idx]];
+    const m = this._beginMutation();
+    if (!m) return;
     // Unveränderlich (neue Objekte), damit der Snapshot beim PUT-Fehler zurückrollt.
     const snapshot = this.threads;
     const pos = new Map(orderAfter.map((id, i) => [id, i]));
@@ -172,19 +177,20 @@ export const threadsMethods = {
       .map(t => ({ ...t, position: pos.get(t.id) }))
       .sort((a, b) => a.position - b.position);
     this._memos = {};
-    this.busy = true;
     try {
       await fetchJson('/plot/threads/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, order: orderAfter }),
+        body: JSON.stringify({ book_id: m.bookId, order: orderAfter }),
       });
+      if (!m.ok()) return;
       this._recordThreadOrder(orderBefore, orderAfter);
       this.errorMessage = '';
     } catch (e) {
+      if (!m.ok()) return;
       this.threads = snapshot;
       this._memos = {};
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 };

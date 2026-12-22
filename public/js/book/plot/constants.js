@@ -149,14 +149,14 @@ export function beatFieldsEqual(a, b) {
   return true;
 }
 
-// Board-Lesereihenfolge (verbindliche Regel, geteilt von Referenz-Plan und allen
-// Konsumenten, die „den Plan von vorn nach hinten" lesen): Lane für Lane —
-// Stränge nach `position`, die „ohne Strang"-Lane zuletzt (wie threadLanes()).
-// Die Akte einer Lane sind die strang-eigenen Akte (nach position), falls der
-// Strang welche hat, sonst die geteilten (nach position); innerhalb des Akts
-// `sort_order`, dann `id`. Beats mit unbekanntem Strang zählen zu „ohne Strang".
-// Pure, filtert nichts.
-export function beatReadingOrder({ acts = [], threads = [], beats = [] } = {}) {
+// Lane und Akt-Rang eines Beats nach der Lesereihenfolge-Regel (unten): Lane =
+// Index des Strangs nach `position`, „ohne Strang" (auch unbekannter Strang)
+// zuletzt; Rang = Index des Akts in der Akt-Liste seiner Lane (strang-eigene
+// Akte, falls der Strang welche hat, sonst die geteilten; beide nach position).
+// `actCount` = Zahl der Akte dieser Lane. Akt nicht in der Lane → Rang
+// MAX_SAFE_INTEGER. Liefert eine Funktion beat → { lane, rank, actCount }.
+// Pure; geteilt von beatReadingOrder und dem Spannungsbogen (x-Achse je Akt-Rang).
+export function beatLaneRanker({ acts = [], threads = [] } = {}) {
   const tSorted = [...(threads || [])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const laneIdx = new Map(tSorted.map((t, i) => [t.id, i]));
   const noneLane = tSorted.length;
@@ -169,20 +169,34 @@ export function beatReadingOrder({ acts = [], threads = [], beats = [] } = {}) {
     ownBy.get(a.thread_id).push(a);
   }
   for (const list of ownBy.values()) list.sort(byPos);
-  const actIdxFor = (tid) => {
-    const list = (tid != null && ownBy.get(tid)) || shared;
-    return new Map(list.map((a, i) => [a.id, i]));
-  };
   const cache = new Map();
-  const key = (b) => {
-    const tid = (b.thread_id != null && laneIdx.has(b.thread_id)) ? b.thread_id : null;
+  const laneActs = (tid) => {
     const lane = tid == null ? noneLane : laneIdx.get(tid);
-    if (!cache.has(lane)) cache.set(lane, actIdxFor(tid));
-    const ai = cache.get(lane).get(b.act_id);
-    return [lane, ai == null ? Number.MAX_SAFE_INTEGER : ai];
+    if (!cache.has(lane)) {
+      const list = (tid != null && ownBy.get(tid)) || shared;
+      cache.set(lane, { idx: new Map(list.map((a, i) => [a.id, i])), count: list.length });
+    }
+    return { lane, ...cache.get(lane) };
   };
+  return (b) => {
+    const tid = (b.thread_id != null && laneIdx.has(b.thread_id)) ? b.thread_id : null;
+    const { lane, idx, count } = laneActs(tid);
+    const ai = idx.get(b.act_id);
+    return { lane, rank: ai == null ? Number.MAX_SAFE_INTEGER : ai, actCount: count };
+  };
+}
+
+// Board-Lesereihenfolge (verbindliche Regel, geteilt von Referenz-Plan und allen
+// Konsumenten, die „den Plan von vorn nach hinten" lesen): Lane für Lane —
+// Stränge nach `position`, die „ohne Strang"-Lane zuletzt (wie threadLanes()).
+// Die Akte einer Lane sind die strang-eigenen Akte (nach position), falls der
+// Strang welche hat, sonst die geteilten (nach position); innerhalb des Akts
+// `sort_order`, dann `id`. Beats mit unbekanntem Strang zählen zu „ohne Strang".
+// Pure, filtert nichts.
+export function beatReadingOrder({ acts = [], threads = [], beats = [] } = {}) {
+  const rankOf = beatLaneRanker({ acts, threads });
   return [...(beats || [])]
-    .map(b => ({ b, k: key(b) }))
+    .map(b => { const r = rankOf(b); return { b, k: [r.lane, r.rank] }; })
     .sort((x, y) => (x.k[0] - y.k[0]) || (x.k[1] - y.k[1])
       || ((x.b.sort_order ?? 0) - (y.b.sort_order ?? 0)) || (x.b.id - y.b.id))
     .map(x => x.b);

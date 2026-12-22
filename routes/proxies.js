@@ -67,6 +67,7 @@ router.get('/config', (req, res) => {
         default_language:  appUser.default_language,
         default_region:    appUser.default_region,
         focus_granularity: appUser.focus_granularity,
+        overview_tools_collapsed: appUser.overview_tools_collapsed === 1,
       };
       changelogSeen = appUser.changelog_seen_version || null;
     }

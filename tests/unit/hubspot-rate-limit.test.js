@@ -55,3 +55,19 @@ test('Client gibt Fenster-Wartezeit an den Retry-Kern', async () => {
   // Neben den Zeitdeckeln der Requests (30 s) genau eine Pause von einem Fenster.
   assert.deepEqual(waits.filter(ms => ms !== 30_000), [RATE_LIMIT_WINDOW_MS]);
 });
+
+test('Bucket-Schluessel ist ein Hash, nie das Klartext-Token; lange unbenutzte fallen weg', async () => {
+  const { _bucketKeysForTests, BUCKET_IDLE_MS } = require('../../lib/hubspot-client');
+  _resetRateLimitForTests();
+  await _acquireToken('pat-geheim-123');
+  const keys = _bucketKeysForTests();
+  assert.equal(keys.length, 1);
+  assert.ok(!keys.some(k => k.includes('pat-geheim')), 'Klartext-Token als Schluessel');
+  assert.match(keys[0], /^[0-9a-f]{64}$/);
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + BUCKET_IDLE_MS + 1000;
+    await _acquireToken('pat-anderes');
+  } finally { Date.now = realNow; }
+  assert.equal(_bucketKeysForTests().length, 1, 'ungenutzter Bucket aufgeraeumt');
+});

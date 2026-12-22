@@ -63,8 +63,11 @@ export function submitOnModEnter(field, fn) {
 const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type=hidden]), [tabindex]:not([tabindex="-1"])';
 
 // Overlay als modalen Dialog auszeichnen: role/aria-modal/aria-labelledby, Tab
-// zirkuliert innerhalb von `card`. Liefert `release()`, das den Fokus an das
-// vorher fokussierte Element zurückgibt.
+// zirkuliert innerhalb von `card`. Landet der Fokus trotzdem ausserhalb (Klick
+// in den Hintergrund, fokussierter Knopf beim Neuaufbau entfernt → <body>),
+// holt der Dialog ihn zurück — ausser er liegt in einem darüber geöffneten
+// Dialog (Namens-Abfrage über dem Composer). Liefert `release()`, das den
+// Fokus an das vorher fokussierte Element zurückgibt.
 export function makeModal(overlay, card, titleEl) {
   const prev = document.activeElement;
   card.setAttribute('role', 'dialog');
@@ -82,7 +85,34 @@ export function makeModal(overlay, card, titleEl) {
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
+  const reclaim = () => {
+    if (!overlay.isConnected) return;
+    const items = [...card.querySelectorAll(FOCUSABLE)].filter(n => n.offsetParent !== null);
+    const target = items[0] || card;
+    if (target === card && !card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1');
+    try { target.focus({ preventScroll: true }); } catch {}
+  };
+  const inOtherDialog = (n) => {
+    const dlg = n && n.closest ? n.closest('[aria-modal="true"]') : null;
+    return !!dlg && dlg !== card;
+  };
+  const onFocusIn = (e) => {
+    if (card.contains(e.target) || inOtherDialog(e.target)) return;
+    reclaim();
+  };
+  // Entfernter Fokus-Träger meldet kein focusin — nach focusout prüfen, ob der
+  // Fokus auf <body> gefallen ist.
+  const onFocusOut = () => {
+    setTimeout(() => {
+      const ae = document.activeElement;
+      if (!ae || ae === document.body) reclaim();
+    }, 0);
+  };
+  document.addEventListener('focusin', onFocusIn);
+  card.addEventListener('focusout', onFocusOut);
   return function release() {
+    document.removeEventListener('focusin', onFocusIn);
+    card.removeEventListener('focusout', onFocusOut);
     if (prev && typeof prev.focus === 'function' && document.contains(prev)) {
       try { prev.focus({ preventScroll: true }); } catch {}
     }

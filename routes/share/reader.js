@@ -32,13 +32,14 @@ const {
 
 // Drossel der Leser-Self-Service-Routen; antwortet selbst mit 429.
 function actionAllowed(req, res, token) {
-  const rl = rateLimit.checkAction(token, rateLimit.hashIp(req.ip || req.connection?.remoteAddress || ''));
+  const rl = rateLimit.checkAction(token, rateLimit.hashIp(clientIp(req) || ''));
   if (rl.allowed) return true;
   res.setHeader('Retry-After', String(rl.retryAfterSec));
   res.status(429).json({ error_code: 'RATE_LIMITED', retry_after: rl.retryAfterSec });
   return false;
 }
 const { sessionEmail } = require('../../lib/acl');
+const { clientIp } = require('../../lib/client-ip.js');
 
 // Lesezeit-Schaetzung: durchschnittliche stille Lesegeschwindigkeit ~1100
 // Zeichen/Min (≈200 WpM Prosa). Zeichen ist die primaere Umfangs-Kennzahl.
@@ -55,7 +56,7 @@ function register(router) {
     if (!Number.isInteger(id) || id <= 0) return res.status(404).type('html').send('Not found');
     const link = publicLink(req, res, 'image');
     if (!link) return;
-    const rl = rateLimit.checkLight(`img:${link.token}`, rateLimit.hashIp(req.ip || ''));
+    const rl = rateLimit.checkLight(`img:${link.token}`, rateLimit.hashIp(clientIp(req) || ''));
     if (!rl.allowed) { res.setHeader('Retry-After', String(rl.retryAfterSec)); return res.status(429).type('text').send('Too many requests'); }
 
     const { getPageImage } = require('../../db/page-images');
@@ -87,7 +88,7 @@ function register(router) {
     const token = link.token;
     // Drossel: jeder Aufruf rendert den ganzen geteilten Inhalt (Buch-Share =
     // ganzes Buch). Grosszuegig fuer Leser, eng genug gegen eine Schleife.
-    const viewIpHash = rateLimit.hashIp(req.ip || req.connection?.remoteAddress || '');
+    const viewIpHash = rateLimit.hashIp(clientIp(req) || '');
     const viewRl = rateLimit.checkView(token, viewIpHash);
     if (!viewRl.allowed) {
       logger.warn(`[share/reader] rate-limit token=${token.slice(0, 8)} ipHash=${viewIpHash}`);
@@ -208,7 +209,8 @@ function register(router) {
       'review_heading', 'review_pick_title', 'review_pick_intro', 'review_done_badge', 'review_as',
       'review_done_msg', 'review_reopen', 'review_finish_intro', 'review_note_placeholder', 'review_finish',
       'review_pick_intro_open', 'review_pick_other', 'review_name_placeholder', 'review_join', 'review_taken_badge',
-      'review_full', 'suggestion_open', 'suggestion_decided', 'identity_sync_failed', 'tts_unavailable'];
+      'review_full', 'suggestion_open', 'suggestion_decided', 'identity_sync_failed', 'tts_unavailable',
+      'suggestion_quote_too_long', 'review_not_claimed', 'review_take_over_confirm'];
     const readerI18n = {};
     for (const k of readerKeys) readerI18n[k] = tServer(`share.reader.${k}`, lang);
     // Vorlesen (TTS): nur `enabled`, Atempausen und die Buchsprache (Satz-
@@ -353,7 +355,11 @@ function register(router) {
     } else if (req.body?.anchor_bid != null && req.body.anchor_bid !== '') {
       anchorBid = String(req.body.anchor_bid).trim().toLowerCase();
       if (!ANCHOR_BID_RE.test(anchorBid)) return respond(400, 'INVALID_ANCHOR');
-      anchorQuote = String(req.body?.anchor_quote || '').slice(0, ANCHOR_QUOTE_MAX);
+      // Vorschlag: Zitat ungekuerzt (bis BODY_MAX, sonst Ablehnen) — gekuerzt ersetzte
+      // «Uebernehmen» nur einen Teil der Stelle, der Rest stuende doppelt im Text.
+      const quoteRaw = String(req.body?.anchor_quote || '');
+      if (suggestion && quoteRaw.length > BODY_MAX) return respond(400, 'SUGGESTION_ANCHOR_TOO_LONG');
+      anchorQuote = suggestion ? quoteRaw : quoteRaw.slice(0, ANCHOR_QUOTE_MAX);
       const s = parseInt(req.body?.anchor_start, 10);
       const e = parseInt(req.body?.anchor_end, 10);
       if (Number.isInteger(s) && Number.isInteger(e) && s >= 0 && e > s) {
@@ -371,7 +377,7 @@ function register(router) {
       if (reviewer) readerName = reviewer.name;
     }
 
-    const ip = req.ip || req.connection?.remoteAddress || '';
+    const ip = clientIp(req) || '';
     const ipHash = rateLimit.hashIp(ip);
     const rl = rateLimit.check(token, ipHash);
     if (!rl.allowed) {
@@ -421,7 +427,7 @@ function register(router) {
     const link = publicLink(req, res, 'json');
     if (!link) return;
     const token = link.token;
-    const rl = rateLimit.checkLight(`threads:${token}`, rateLimit.hashIp(req.ip || ''));
+    const rl = rateLimit.checkLight(`threads:${token}`, rateLimit.hashIp(clientIp(req) || ''));
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));
       return res.status(429).json({ error_code: 'RATE_LIMITED', retry_after: rl.retryAfterSec });

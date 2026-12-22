@@ -45,10 +45,11 @@ const { proposeIdeeCreate } = require('./idee-create-proposal');
 const { validAfter: _validAfter, posFields: _posFields, inferThread: _inferThread } = require('./plot/proposal-position');
 
 const MAX_PROPOSALS = 30;
-const MAX_TITEL = 200;
-const MAX_BESCHREIBUNG = 4000;
-const MAX_ZEIT = 120;
-const MAX_NAME = 120;
+const { PLOT_LIMITS } = require('../../lib/plot-limits');
+const MAX_TITEL = PLOT_LIMITS.beatTitel;
+const MAX_BESCHREIBUNG = PLOT_LIMITS.beschreibung;
+const MAX_ZEIT = PLOT_LIMITS.zeit;
+const MAX_NAME = Math.min(PLOT_LIMITS.actName, PLOT_LIMITS.threadName);
 
 const PROPOSE_TOOLS = new Set(['propose_beat', 'propose_beat_move', 'propose_act', 'propose_thread', 'propose_beat_relation', 'propose_idee']);
 // Neue Ideen pro Antwort — gleicher Deckel wie in Abschnitts-, Buch- und Recherche-Chat

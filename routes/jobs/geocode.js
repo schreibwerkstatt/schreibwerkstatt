@@ -23,6 +23,7 @@ const { geocodeAnchored } = require('../../lib/geocode');
 const { NOW_ISO_SQL } = require('../../db/now');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
+const { throwIfAborted } = require('../../lib/abort.js');
 
 const geocodeRouter = express.Router();
 const MAX_ITEMS = 200;
@@ -243,7 +244,7 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
       const key = `${r.ort} ${effRegion || ''}`;
       if (!lookupCache.has(key)) {
         // Abbruch (User-Cancel) nicht bis zum letzten Label durchlaufen.
-        if (signal?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+        throwIfAborted(signal);
         // Bias nur fuer Orte im Buch-Land — «Paris» soll nicht an den Pariser
         // Ort gezogen werden, der Olten am naechsten liegt.
         const bias = center && String(effRegion).toLowerCase() === region.toLowerCase() ? center : null;

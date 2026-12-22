@@ -12,6 +12,7 @@
 import { fetchJson } from '../../utils.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { isChapterItem } from '../tree/chapter-items.js';
+import { heatmapIntensity } from './constants.js';
 
 export const bandMethods = {
   // Ansicht umschalten (Konstellation / Verlaufsband / Befunde / Gliederung). Zurück auf den Graph muss
@@ -168,13 +169,11 @@ export const bandMethods = {
   bandCellClass(n) {
     return n > 0 ? 'heatmap-cell--primary' : 'heatmap-cell--empty';
   },
-  // Intensität als CSS-Custom-Prop. √-gedämpft, damit auch dünne Vorkommen sichtbar
-  // sind; Boden bei 14 %, sonst verschwinden 1er-Zellen optisch ganz.
+  // Intensität als CSS-Custom-Prop (Formel: constants.js#heatmapIntensity).
   bandCellVars(n) {
     const max = this.bandMax();
     if (n <= 0 || max <= 0) return {};
-    const t = Math.max(14, Math.round(Math.sqrt(n / max) * 100));
-    return { '--heatmap-t': t + '%' };
+    return { '--heatmap-t': heatmapIntensity(n, max) + '%' };
   },
 
   // Rowhead-Klick: Motiv wählen und in die Konstellation wechseln (Detail-Panel +
@@ -232,6 +231,9 @@ export const bandMethods = {
     // der Lesung macht diese Antwort zur alten Wahrheit — nicht in den frischen Cache.
     const gen = this._bandOccGen;
     const bookId = this.$store.nav.selectedBookId;
+    // Lade-Anzeige gehört der jüngsten Anfrage: klickt der User Zelle A, dann B
+    // (anderes Motiv), darf A's Ende B's Skelett nicht als «keine Fundstellen» zeigen.
+    const seq = ++this._bandLoadSeq;
     this.bandDetailLoading = true;
     try {
       const data = await fetchJson(`/motifs/${motifId}/occurrences`);
@@ -245,7 +247,7 @@ export const bandMethods = {
       // leere Liste cachen — sonst gilt ein Netz-Aussetzer bis zum nächsten
       // loadBoard() als „Kapitel ohne Fundstellen"; ein zweiter Klick darf es
       // erneut versuchen.
-    } finally { this.bandDetailLoading = false; }
+    } finally { if (seq === this._bandLoadSeq) this.bandDetailLoading = false; }
   },
 
   // Aktives Zell-Detail: Motiv, Kapitel und die Fundstellen GENAU dieses Kapitels.

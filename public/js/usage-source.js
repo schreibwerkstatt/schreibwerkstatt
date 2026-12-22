@@ -10,7 +10,8 @@
 // Werte (Allowlist: lib/usage-events.js#SOURCES):
 //   palette  — Klick in der Command-Palette
 //   sidebar  — Seitenleiste (Baum, Kartenknöpfe im Kopf)
-//   tile     — Widget der Buch-Übersicht
+//   tools    — Werkzeug-Kachel der Buch-Übersicht (bookoverview-tools.html)
+//   tile     — übriges Widget der Buch-Übersicht
 //   header   — Kopfzeile inkl. Avatar-Menü, Buchwahl, Heute-Ring, Sprint
 //   card     — Querverweis aus einer anderen Karte
 //   shortcut — Tastenkürzel (Chord oder Taste ausserhalb eines Textfelds)
@@ -29,6 +30,7 @@ export const GESTURE_WINDOW_MS = 4000;
 const CLICK_SOURCES = [
   ['.palette-overlay', 'palette'],
   ['.layout-sidebar', 'sidebar'],
+  ['.overview-tools', 'tools'],
   ['.card--bookoverview', 'tile'],
   ['.site-header-row, .site-header', 'header'],
   ['.card', 'card'],

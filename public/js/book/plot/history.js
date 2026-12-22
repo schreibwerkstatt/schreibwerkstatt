@@ -198,18 +198,21 @@ export const historyMethods = {
   },
 
   async _hPatchBeat(id, fields) {
+    const g = this._mutationScope();
     const app = window.__app;
     try {
       const updated = await fetchJson(`/plot/beats/${id}`, {
         method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
       });
+      if (!g.ok()) return false;
       // _replaceBeat merged über _mergeBeatRow (occ_count/occ_top bleiben stehen).
       this._replaceBeat(updated);
       app.refreshPlotBeatCounts?.();
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e);
       return false;
     }
   },
@@ -218,6 +221,7 @@ export const historyMethods = {
   // Update, eine Zeit-Messung statt N). Liefert die IDs der erfolgreichen
   // PATCHes — ein Teil-Erfolg bleibt sichtbar im Board, der Aufrufer entscheidet.
   async _hPatchBeats(list) {
+    const g = this._mutationScope();
     const app = window.__app;
     const rows = [];
     let ok = true;
@@ -227,6 +231,8 @@ export const historyMethods = {
           method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
         }));
       } catch (e) { ok = false; }
+      // Buchwechsel/Reset mitten in der Serie: nichts weiter schreiben, nichts spiegeln.
+      if (!g.ok()) return [];
     }
     if (rows.length) {
       const byId = new Map(rows.map(r => [r.id, this._mergeBeatRow(r)]));
@@ -239,33 +245,37 @@ export const historyMethods = {
   },
 
   async _hPatchAct(id, fields) {
-    const app = window.__app;
+    const g = this._mutationScope();
     try {
       const updated = await fetchJson(`/plot/acts/${id}`, {
         method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
       });
+      if (!g.ok()) return false;
       this.acts = (this.acts || []).map(a => (a.id === updated.id ? updated : a));
       this._memos = {};
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e);
       return false;
     }
   },
 
   async _hPatchThread(id, fields) {
-    const app = window.__app;
+    const g = this._mutationScope();
     try {
       const updated = await fetchJson(`/plot/threads/${id}`, {
         method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(fields),
       });
+      if (!g.ok()) return false;
       this.threads = (this.threads || []).map(t => (t.id === updated.id ? updated : t));
       this._memos = {};
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e);
       return false;
     }
   },
@@ -273,7 +283,7 @@ export const historyMethods = {
   // Akt-Reihenfolge eines Scopes wiederherstellen (Liste = genau die Akte dieses
   // Scopes, Index = Position — wie moveAct sendet).
   async _hApplyActOrder(ids) {
-    const app = window.__app;
+    const g = this._mutationScope();
     const snapshot = this.acts;
     const pos = new Map((ids || []).map((id, i) => [id, i]));
     this.acts = (this.acts || []).map(a => (pos.has(a.id) ? { ...a, position: pos.get(a.id) } : a));
@@ -281,21 +291,23 @@ export const historyMethods = {
     try {
       await fetchJson('/plot/acts/order', {
         method: 'PUT', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, order: ids }),
+        body: JSON.stringify({ book_id: g.bookId, order: ids }),
       });
+      if (!g.ok()) return false;
       this.errorMessage = '';
       return true;
     } catch (e) {
+      if (!g.ok()) return false;
       // Lokalen Stand zurückdrehen — der Server hat die Reihenfolge nicht übernommen.
       this.acts = snapshot;
       this._memos = {};
-      this.errorMessage = app.t('plot.error.save');
+      this.errorMessage = this._plotErrorText(e);
       return false;
     }
   },
 
   async _hApplyThreadOrder(ids) {
-    const app = window.__app;
+    const g = this._mutationScope();
     const snapshot = this.threads;
     const pos = new Map((ids || []).map((id, i) => [id, i]));
     this.threads = (this.threads || [])
@@ -305,29 +317,33 @@ export const historyMethods = {
     try {
       await fetchJson('/plot/threads/order', {
         method: 'PUT', headers: JSON_HEADERS,
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, order: ids }),
+        body: JSON.stringify({ book_id: g.bookId, order: ids }),
       });
+      if (!g.ok()) return false;
       this.errorMessage = '';
       return true;
     } catch (e) {
+      if (!g.ok()) return false;
       this.threads = snapshot;
       this._memos = {};
-      this.errorMessage = app.t('plot.error.save');
+      this.errorMessage = this._plotErrorText(e);
       return false;
     }
   },
 
   async _hDeleteBeat(id) {
-    const app = window.__app;
+    const g = this._mutationScope();
     try {
       await fetchJson(`/plot/beats/${id}`, { method: 'DELETE' });
+      if (!g.ok()) return false;
       // Server kaskadiert die Kanten — _pruneBeatsLocal zieht Beat, Kanten, Edit,
       // Kapitel-Indikator und Zeit-Messung lokal nach (Historie bleibt: Applier).
       this._pruneBeatsLocal([id]);
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
       return false;
     }
   },
@@ -335,6 +351,7 @@ export const historyMethods = {
   // Undo eines Akt-Create: der Akt kann inzwischen Beats tragen, die der Server
   // mitlöscht — dann vorher fragen (wie deleteAct selbst).
   async _hUndoCreateAct(id) {
+    const g = this._mutationScope();
     const app = window.__app;
     const act = (this.acts || []).find(a => a.id === id);
     const beatCount = (this.beats || []).filter(b => b.act_id === id).length;
@@ -344,10 +361,12 @@ export const historyMethods = {
         confirmLabel: app.t('plot.history.undo'),
         danger: true,
       });
+      if (!g.ok()) return false;
       if (!ok) return false;
     }
     try {
       await fetchJson(`/plot/acts/${id}`, { method: 'DELETE' });
+      if (!g.ok()) return false;
       const gone = (this.beats || []).filter(b => b.act_id === id).map(b => b.id);
       this.acts = (this.acts || []).filter(a => a.id !== id);
       if (this.editingActId === id) this.cancelEditAct();
@@ -355,7 +374,8 @@ export const historyMethods = {
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
       return false;
     }
   },
@@ -364,6 +384,7 @@ export const historyMethods = {
   // sie fallen in die „ohne Strang"-Lane. Trotzdem fragen, wenn welche dranhängen —
   // die Zuordnung ist Planungsarbeit, die still verschwinden würde.
   async _hUndoCreateThread(id) {
+    const g = this._mutationScope();
     const app = window.__app;
     const thread = (this.threads || []).find(t => t.id === id);
     const beatCount = (this.beats || []).filter(b => b.thread_id === id).length;
@@ -373,10 +394,12 @@ export const historyMethods = {
         confirmLabel: app.t('plot.history.undo'),
         danger: true,
       });
+      if (!g.ok()) return false;
       if (!ok) return false;
     }
     try {
       await fetchJson(`/plot/threads/${id}`, { method: 'DELETE' });
+      if (!g.ok()) return false;
       this.threads = (this.threads || []).filter(t => t.id !== id);
       this.beats = (this.beats || []).map(b => (b.thread_id === id ? { ...b, thread_id: null } : b));
       this._memos = {};
@@ -384,21 +407,24 @@ export const historyMethods = {
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
       return false;
     }
   },
 
   async _hDeleteRelation(id) {
-    const app = window.__app;
+    const g = this._mutationScope();
     try {
       await fetchJson(`/plot/beat-relations/${id}`, { method: 'DELETE' });
+      if (!g.ok()) return false;
       this.relations = (this.relations || []).filter(r => r.id !== id);
       this._memos = {};
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.relation.error');
+      if (!g.ok()) return false;
+      this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
       return false;
     }
   },

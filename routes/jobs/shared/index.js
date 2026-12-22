@@ -18,18 +18,48 @@ const router   = require('./router');
 const { bundleBlocks } = require('./bundles');
 
 const { getBookSettings } = require('../../../db/schema');
+const { narrativeLabels } = require('../narrative-labels');
+const { getMeta: getPublicationMeta } = require('../../../db/book-publication');
 
 // Buch-Locale-Prompts mit Buchtyp + Buchkontext augmentieren. Liest
 // book_settings, ohne Zeile mit den Profil-Defaults des Buch-Owners.
 async function getBookPrompts(bookId, userEmail = null) {
   // userEmail waehlt zusaetzlich die Prompt-VARIANTE (cloud/local) nach dem
   // effektiven Provider dieses Users — siehe lib/prompts-loader.js.
-  const { getLocalePromptsForBook } = await getPrompts(userEmail);
+  const { getLocalePromptsForBook, buildErzaehlweiseLine } = await getPrompts(userEmail);
   const settings = bookId
     ? getBookSettings(bookId, userEmail)
     : { language: 'de', region: 'CH', buchtyp: null, buch_kontext: null, is_finished: 0, schauplatz_land: null, zeitlinie_real: 0 };
   const locale = `${settings.language}-${settings.region}`;
-  return getLocalePromptsForBook(locale, settings.buchtyp || null, settings.buch_kontext || null, !!settings.is_finished, settings.schauplatz_land || null, settings.stilprofil || null, !!settings.zeitlinie_real);
+  // Erzählweise (Perspektive, Erzählzeit) für Abschnitts- und Buch-Chat — beide
+  // Pfade des Buch-Chats (klassisch + agentisch) lesen sie aus SYSTEM_BOOK_CHAT.
+  const erzaehlweise = buildErzaehlweiseLine(narrativeLabels(settings));
+  // Zielgruppe hat ihren Ort in book_publication (Reiter «Publikation»), gelesen statt kopiert.
+  const zielgruppe = bookId ? (getPublicationMeta(bookId)?.zielgruppe || null) : null;
+  return getLocalePromptsForBook(locale, settings.buchtyp || null, settings.buch_kontext || null, !!settings.is_finished, settings.schauplatz_land || null, settings.stilprofil || null, !!settings.zeitlinie_real, {
+    erzaehlweise,
+    handlungsjahr: settings.handlungsjahr ?? null,
+    orteReal: !!settings.orte_real,
+    zielgruppe,
+    genderSchreibweise: settings.gender_schreibweise || null,
+    ansprache: settings.ansprache || null,
+    mundartDialoge: !!settings.mundart_dialoge,
+  });
+}
+
+// Buchkontext der Prompts ohne Lektorats-Persona und Stilprofil (Recherche-, Plot-,
+// Ideen-Chat, Exposé): Sprachnorm der Buch-Locale + Buchtyp, Angaben des Autors,
+// Hauptland, Handlungsjahr, reale Schauplätze. Eine Zuordnung Einstellung → Option
+// für alle vier Aufrufer (prompts/core.js#getResearchPromptContext).
+function bookResearchContext(prompts, settings) {
+  const s = settings || {};
+  return prompts.getResearchPromptContext(`${s.language || 'de'}-${s.region || 'CH'}`, {
+    buchtyp: s.buchtyp || null,
+    buchKontext: s.buch_kontext || null,
+    hauptland: s.schauplatz_land || null,
+    handlungsjahr: s.handlungsjahr ?? null,
+    orteReal: !!s.orte_real,
+  });
 }
 
 // Rückwärtskompatibler Export – einige Module lesen _promptConfig direkt.
@@ -114,6 +144,7 @@ module.exports = {
 
   getPrompts,
   getBookPrompts,
+  bookResearchContext,
   bookTextOpts: sectionReader.bookTextOpts,
   readSections: sectionReader.readSections,
 

@@ -11,12 +11,6 @@ import { htmlToPlainText as feNormalize } from '../../public/js/html-text.js';
 
 const require_ = createRequire(import.meta.url);
 const { htmlToPlainText: beNormalize } = require_('../../lib/html-text.js');
-const { NAMED_ENTITIES: BE_ENTITIES } = require_('../../lib/html-entities.js');
-import { NAMED_ENTITIES as FE_ENTITIES } from '../../public/js/html-entities.js';
-
-test('Entity-Tabelle: Server und Frontend identisch', () => {
-  assert.deepEqual({ ...FE_ENTITIES }, { ...BE_ENTITIES });
-});
 
 test('Benannte Entities erzeugen keine Phantom-Wörter', () => {
   assert.equal(beNormalize('<p>f&uuml;r &hellip;</p>'), 'für …');

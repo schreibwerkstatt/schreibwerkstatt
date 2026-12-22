@@ -274,3 +274,23 @@ test('403 → BLOG_FORBIDDEN (angemeldet, aber abgewiesen — nicht „Passwort 
   const wp = createWpClient({ baseUrl: 'https://blog.example.com', username: 'u', password: 'p', fetch });
   await assert.rejects(() => wp.me(), /BLOG_FORBIDDEN/);
 });
+
+test('listPosts: Antwort ohne Liste → BLOG_INVALID_RESPONSE statt TypeError', async () => {
+  const fetch = makeFetch({ status: 200, body: { posts: [] } });
+  const wp = createWpClient({ baseUrl: 'https://blog.example.com', username: 'u', password: 'p', fetch });
+  await assert.rejects(() => wp.listPosts({ page: 1 }), (e) => e.code === 'BLOG_INVALID_RESPONSE');
+});
+
+test('listPosts: include + fields landen in der Anfrage; findPostsBySlug fragt Slug ohne Papierkorb', async () => {
+  const fetch = makeFetch({ status: 200, headers: { 'X-WP-Total': '2', 'X-WP-TotalPages': '1' }, body: [{ id: 3 }, { id: 7 }] });
+  const wp = createWpClient({ baseUrl: 'https://blog.example.com', username: 'u', password: 'p', fetch });
+  const r = await wp.listPosts({ page: 1, include: [3, 7], fields: 'id' });
+  assert.equal(r.total, 2);
+  const u = new URL(fetch.calls[0].url);
+  assert.equal(u.searchParams.get('include'), '3,7');
+  assert.equal(u.searchParams.get('_fields'), 'id');
+  await wp.findPostsBySlug('mein-titel');
+  const u2 = new URL(fetch.calls[1].url);
+  assert.equal(u2.searchParams.get('slug'), 'mein-titel');
+  assert.equal(u2.searchParams.get('status'), 'draft,publish,private,pending,future');
+});

@@ -355,21 +355,26 @@
   position: relative;
   display: inline-flex;
 }
-.today-ring-popover {
+/* Kopf-Popovers (Heute-Ring, Schreibsprint header-sprint.html): Lage und Rahmen
+   an einem Ort, klappen unter ihrem Knopf auf. Unter 600 px gehen sie wie das
+   Avatar-Menü vom unteren Rand auf (Media-Query unten). Inhalt: je Komponente. */
+.today-ring-popover,
+.header-sprint-popover {
   position: absolute;
   top: calc(100% + var(--space-sm));
   right: 0;
   z-index: var(--z-popover);
-  width: 15rem;
   padding: var(--space-md);
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }
+.today-ring-popover { width: 15rem; }
+.header-sprint-popover { width: 16rem; }
 .today-ring-pop-label {
   font-size: var(--font-size-xs);
   text-transform: uppercase;
@@ -515,12 +520,17 @@
   /* Der Analyse-Chip bleibt inhaltsbreit — er traegt Hintergrund und Rahmen,
      eine erzwungene Vollbreite stuende als leeres Chip-Feld neben dem Knopf.
      Die Zeile zusammen haelt stattdessen `.header-action-icons`. */
-  .avatar-menu-panel {
+  /* Alle Kopf-Popovers (Avatar-Menü, Heute-Ring, Schreibsprint) als Fenster
+     vom unteren Rand: am Knopf verankert ragten sie links aus dem Bild. */
+  .avatar-menu-panel,
+  .today-ring-popover,
+  .header-sprint-popover {
     position: fixed;
     top: auto;
     right: 0;
     bottom: 0;
     left: 0;
+    width: auto;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     min-width: 0;
     max-height: 80vh;

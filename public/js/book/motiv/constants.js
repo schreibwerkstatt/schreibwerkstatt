@@ -12,3 +12,9 @@
 // Drift zwischen dieser Liste und der Familien-Tabelle des Servers ist durch
 // tests/unit/motif-consistency.test.mjs gegated.
 export const MOTIF_REL_TYPES = ['verstaerkt', 'spiegelt', 'bedingt', 'kontrastiert', 'bricht', 'verdraengt'];
+
+// Heatmap-Intensität in Prozent (Band-Zelle, Gliederungs-Spark): √-gedämpft, damit
+// dünne Vorkommen sichtbar bleiben, Boden bei 14 %, sonst verschwinden 1er-Zellen.
+export function heatmapIntensity(n, max) {
+  return n > 0 && max > 0 ? Math.max(14, Math.round(Math.sqrt(n / max) * 100)) : 0;
+}

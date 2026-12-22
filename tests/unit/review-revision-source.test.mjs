@@ -7,7 +7,7 @@
 //   2. Server-Whitelist  db/page-revisions.js (VALID_SOURCES) und der CHECK der
 //      Tabelle page_revisions (Migration 373) — echter Schreibzugriff unten
 //   3. Beschriftung      editor.revisions.source.review in de + en
-//   4. Aufrufer          comment-rail-core.js speichert mit source 'review'
+//   4. Aufrufer          comment-rail-suggestion.js speichert mit source 'review'
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -54,8 +54,10 @@ test('Beschriftung: editor.revisions.source.review in beiden Locales', () => {
 });
 
 test('Leiste: übernommener Vorschlag speichert mit source review', () => {
-  const core = read('public/js/editor/comment-rail-core.js');
-  const body = core.slice(core.indexOf('async _railDecideSuggestion'), core.indexOf('async _railDelete'));
+  const src = read('public/js/editor/comment-rail-suggestion.js');
+  const start = src.indexOf('async _railDecideSuggestion');
+  assert.ok(start >= 0, '_railDecideSuggestion nicht gefunden');
+  const body = src.slice(start);
   assert.match(body, /source:\s*'review'/);
   assert.doesNotMatch(body, /source:\s*'lektorat-apply'/);
 });

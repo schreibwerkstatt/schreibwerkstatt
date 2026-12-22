@@ -73,49 +73,20 @@ const _stmtBridgePages = db.prepare(`
 
 // ── Scoping-Validatoren (Soll-Link-Targets aufs Buch beschränken) ──────────
 // Verhindert Cross-Book-Leaks (FK allein liesse ein Motiv aus Buch A auf eine
-// Seite aus Buch B zeigen). Figuren nach aussen als TEXT-fig_id → INTEGER id.
-// Der Figuren-Katalog ist pro (Buch, User) skopiert und `fig_id` nur darin
-// eindeutig — ohne `user_email` träfe `fig_1` die gleichnamige ID eines anderen
-// Katalogs im selben Buch (wortgleich zu db/plot.js#resolveFigureIds).
+// Seite aus Buch B zeigen).
 
-const _stmtFigByFigId = db.prepare('SELECT id FROM figures WHERE book_id = ? AND user_email = ? AND fig_id = ?');
-const _stmtFigById = db.prepare('SELECT id FROM figures WHERE book_id = ? AND user_email = ? AND id = ?');
-function resolveFigureIds(bookId, userEmail, figIds) {
-  const bid = parseInt(bookId);
-  const out = [];
-  for (const raw of figIds || []) {
-    if (raw == null) continue;
-    // Erst als TEXT-fig_id versuchen, dann als INTEGER-id (Frontend schickt fig_id).
-    let row = _stmtFigByFigId.get(bid, userEmail, String(raw));
-    if (!row && /^\d+$/.test(String(raw))) row = _stmtFigById.get(bid, userEmail, parseInt(raw));
-    if (row) out.push(row.id);
-  }
-  return [...new Set(out)];
-}
+// Figuren: db/figure-id-resolve.js (geteilt mit der Plot-Werkstatt).
+const { resolveFigureIds, resolveDraftFigureIds, filterIntIds } = require('../figure-id-resolve');
 
-const _filterStmts = new Map();
-function _filterIds(sql, bookId, ids, extra = []) {
-  let stmt = _filterStmts.get(sql);
-  if (!stmt) { stmt = db.prepare(sql); _filterStmts.set(sql, stmt); }
-  const bid = parseInt(bookId);
-  const out = [];
-  for (const raw of ids || []) {
-    if (raw == null || !/^\d+$/.test(String(raw))) continue;
-    if (stmt.get(bid, parseInt(raw), ...extra)) out.push(parseInt(raw));
-  }
-  return [...new Set(out)];
-}
 function validBeatIds(bookId, userEmail, beatIds) {
-  return _filterIds('SELECT 1 FROM plot_beats WHERE book_id = ? AND id = ? AND user_email = ?', bookId, beatIds, [userEmail]);
+  return filterIntIds('SELECT id FROM plot_beats WHERE book_id = ? AND user_email = ? AND id IN (?)', [parseInt(bookId), userEmail], beatIds);
 }
-function validDraftFigureIds(bookId, userEmail, draftFigureIds) {
-  return _filterIds('SELECT 1 FROM draft_figures WHERE book_id = ? AND id = ? AND user_email = ?', bookId, draftFigureIds, [userEmail]);
-}
+const validDraftFigureIds = resolveDraftFigureIds;
 function validChapterIds(bookId, chapterIds) {
-  return _filterIds('SELECT 1 FROM chapters WHERE book_id = ? AND chapter_id = ?', bookId, chapterIds);
+  return filterIntIds('SELECT chapter_id AS id FROM chapters WHERE book_id = ? AND chapter_id IN (?)', [parseInt(bookId)], chapterIds);
 }
 function validPageIds(bookId, pageIds) {
-  return _filterIds('SELECT 1 FROM pages WHERE book_id = ? AND page_id = ?', bookId, pageIds);
+  return filterIntIds('SELECT page_id AS id FROM pages WHERE book_id = ? AND page_id IN (?)', [parseInt(bookId)], pageIds);
 }
 
 // ── Rückrichtung: welche Motive hängen an DIESER Figur? ────────────────────

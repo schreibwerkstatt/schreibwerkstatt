@@ -23,6 +23,7 @@ const STALE_MARK = '(veraltet) ';
 const SIMILAR_SNIPPET_CHARS     = 700;
 const SIMILAR_SNIPPET_MAX_CHARS = 1500;
 const { centeredSnippet } = require('../../../lib/snippet-window');
+const { throwIfAborted } = require('../../../lib/abort.js');
 
 // Buch-Kinds (Default) + Recherche-Material (nur auf ausdrücklichen Wunsch: Fremd-
 // text aus Quellen/Notizen, keine Aussage des Buchs). `summary` = Inhaltsangabe eines
@@ -157,7 +158,7 @@ async function tool_search_similar(input, ctx) {
       const row = getPageWithChapter(h.entity_id);
       if (!row || row.book_id !== ctx.bookId) continue; // Geister-Chunk eines fremden Buchs
       if (row.chapter_name) r.chapter_name = row.chapter_name;
-      if (ctx.jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      throwIfAborted(ctx.jobSignal);
       if (!pageTexts.has(h.entity_id)) {
         let text = null;
         try { text = htmlToPlainText((await contentStore.loadPage(h.entity_id)).html || ''); }

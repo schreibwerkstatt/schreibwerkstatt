@@ -33,6 +33,7 @@ const SCAN_KINDS = ['page', 'scene'];
 const TOP_K = 25;
 
 const { plainSnippet: _plainSnippet, makeLiveSnippets } = require('../../lib/anchor-snippet');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 function _occKey(kind, entityId) { return `${kind}:${entityId}`; }
 function _toOcc(kind, entityId, score, snippet, source, rerankScore = null, learning = null) {
@@ -160,7 +161,7 @@ async function runBeatAnchorJob(jobId, bookId, userEmail) {
   try {
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     const useSemantic = embed.isEnabled();

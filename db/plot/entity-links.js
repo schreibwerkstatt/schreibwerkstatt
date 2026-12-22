@@ -14,8 +14,10 @@
 //             Beat-Verankerung, nicht handgepflegt. minScore wie der Board-Payload.
 
 const { db } = require('../connection');
+const { listActs, listThreads } = require('./structure');
+const { beatsInReadingOrder } = require('../../lib/plot-reading-order');
 
-const _BEAT_COLS = `b.id, b.titel, b.status, a.position AS act_pos, b.sort_order`;
+const _BEAT_COLS = `b.id, b.titel, b.status, b.act_id, b.thread_id, b.sort_order`;
 const _BEAT_JOIN = `
   JOIN plot_acts a ON a.id = b.act_id AND a.book_id = b.book_id AND a.user_email = b.user_email`;
 const _BEAT_WHERE = `b.book_id = ? AND b.user_email = ? AND b.verworfen = 0`;
@@ -48,7 +50,8 @@ const _stmtScene = db.prepare(`
    WHERE ${_BEAT_WHERE} AND o.kind = 'scene' AND o.scene_id IS NOT NULL AND o.hidden = 0
 `);
 
-function _push(map, row, extra) {
+function _push(map, row, extra, seen) {
+  seen.set(row.id, { id: row.id, act_id: row.act_id, thread_id: row.thread_id, sort_order: row.sort_order });
   const key = String(row.target);
   let list = map.get(key);
   if (!list) { list = []; map.set(key, list); }
@@ -58,14 +61,22 @@ function _push(map, row, extra) {
     if (prev.inherited && !extra.inherited) prev.inherited = false;
     return;
   }
-  list.push({ id: row.id, titel: row.titel, status: row.status, ...extra, _pos: [row.act_pos, row.sort_order, row.id] });
+  list.push({ id: row.id, titel: row.titel, status: row.status, ...extra });
 }
 
-function _finish(map) {
+// Board-Lesereihenfolge (lib/plot-reading-order.js: Lane für Lane, je Lane nach
+// Akt-Rang, sort_order, id) — eine Sortierung nach Akt-Position allein verzahnte
+// geforkte Stränge, deren Akte eigene Positions-Sequenzen haben.
+function _finish(map, seen, bookId, userEmail) {
+  const rank = new Map();
+  if (seen.size) {
+    beatsInReadingOrder({ acts: listActs(bookId, userEmail), threads: listThreads(bookId, userEmail), beats: [...seen.values()] })
+      .forEach((b, i) => rank.set(b.id, i));
+  }
   const out = {};
   for (const [key, list] of map) {
-    list.sort((x, y) => x._pos[0] - y._pos[0] || x._pos[1] - y._pos[1] || x._pos[2] - y._pos[2]);
-    out[key] = list.map(({ _pos, ...b }) => b);
+    list.sort((x, y) => (rank.get(x.id) ?? 0) - (rank.get(y.id) ?? 0));
+    out[key] = list;
   }
   return out;
 }
@@ -80,21 +91,22 @@ function _finish(map) {
 function plotEntityLinks(bookId, userEmail, kind, opts = {}) {
   const bid = parseInt(bookId);
   const map = new Map();
+  const seen = new Map();
   if (kind === 'figure') {
-    for (const r of _stmtFigureDirect.all(bid, userEmail)) _push(map, r, { inherited: false });
-    for (const r of _stmtFigureInherited.all(bid, userEmail)) _push(map, r, { inherited: true });
+    for (const r of _stmtFigureDirect.all(bid, userEmail)) _push(map, r, { inherited: false }, seen);
+    for (const r of _stmtFigureInherited.all(bid, userEmail)) _push(map, r, { inherited: true }, seen);
   } else if (kind === 'location') {
-    for (const r of _stmtLocation.all(bid, userEmail)) _push(map, r, {});
+    for (const r of _stmtLocation.all(bid, userEmail)) _push(map, r, {}, seen);
   } else if (kind === 'scene') {
     const minScore = Number(opts.minScore) || 0;
     for (const r of _stmtScene.all(bid, userEmail)) {
       if (minScore > 0 && r.score != null && r.score < minScore) continue;
-      _push(map, r, {});
+      _push(map, r, {}, seen);
     }
   } else {
     return {};
   }
-  return _finish(map);
+  return _finish(map, seen, bid, userEmail);
 }
 
 module.exports = { plotEntityLinks };

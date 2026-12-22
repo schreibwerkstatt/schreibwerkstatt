@@ -8,6 +8,7 @@
 // lifecycle.js):
 //   - constants.js — STATUSES, ACT_PALETTE, Spannungs-Mapping (geteilt)
 //   - lifecycle.js — Board laden/reset + Memo-Helper
+//   - mutation.js  — Mutations-Guard (_beginMutation/_mutationScope), stiller Reload, Fehlertext aus error_code
 //   - derived.js   — abgeleitete Reads: Beats/Stats, Stränge, Grid, Spannungsbogen, Filter
 //   - acts.js      — Akt-CRUD, Reihenfolge, Farbe, scoped Anlegen, Hybrid-Fork
 //   - threads.js   — Strang-CRUD (Swimlanes)
@@ -25,6 +26,7 @@
 //   - utils/befund-severity.js — Schwere → Plaketten-Klasse (Befund-Skala)
 
 import { lifecycleMethods } from './plot/lifecycle.js';
+import { mutationMethods } from './plot/mutation.js';
 import { derivedMethods } from './plot/derived.js';
 import { actsMethods } from './plot/acts.js';
 import { threadsMethods } from './plot/threads.js';
@@ -43,6 +45,7 @@ import { befundSeverityMethods } from '../utils/befund-severity.js';
 
 export const plotMethods = {
   ...lifecycleMethods,
+  ...mutationMethods,
   ...derivedMethods,
   ...actsMethods,
   ...threadsMethods,

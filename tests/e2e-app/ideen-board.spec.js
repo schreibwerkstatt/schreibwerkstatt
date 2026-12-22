@@ -619,7 +619,9 @@ test('ideen-board: manuell sortieren per Drag in der Spalte, gespeichert', async
 //
 // Das Ziel wird erst NACH dem Drag-Start gemessen: dann blaehen sich die leeren
 // Zellen zur Drop-Zone auf (body.board-dnd-active), und alles darunter rueckt —
-// ein vorher gemessener Punkt laege in der Bahn darueber.
+// ein vorher gemessener Punkt laege in der Bahn darueber. Und noch einmal nach
+// dem Anfahren: die gezogene Karte verlaesst ihre Zeile, alles darunter rueckt
+// nach oben.
 // `gripLoc` ist ein Locator: gemessen wird erst, nachdem das Raster oben im
 // Fenster steht — ein Ziel nah an der Unterkante des Rasters loeste sonst das
 // Auto-Scroll von SortableJS aus, und der Drop landete neben der Zelle.
@@ -630,8 +632,13 @@ async function dragGripTo(page, gripLoc, target, dy = 24) {
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();
   await page.mouse.move(grip.x + grip.width / 2 + 8, grip.y + grip.height / 2 + 14, { steps: 4 });
-  const drop = await target.boundingBox();
+  // Während des Zugs verlässt die Karte ihre Zeile, die Zeile schrumpft und
+  // alles darunter rückt nach oben: anfahren, nachmessen, dann loslassen.
+  let drop = await target.boundingBox();
   await page.mouse.move(drop.x + drop.width / 2, drop.y + dy, { steps: 12 });
+  await page.waitForTimeout(120);
+  drop = await target.boundingBox();
+  await page.mouse.move(drop.x + drop.width / 2, drop.y + dy, { steps: 4 });
   await page.waitForTimeout(120);
   await page.mouse.up();
 }

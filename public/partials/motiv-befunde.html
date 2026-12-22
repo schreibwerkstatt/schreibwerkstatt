@@ -16,7 +16,7 @@
   </div>
 
   <!-- Ungemessen ≠ in Ordnung: ohne Ist-Index gibt es nichts zu vergleichen. -->
-  <div class="motiv-hint motiv-hint--action" x-show="!checksScanned" x-cloak>
+  <div class="motiv-hint motiv-hint--action" x-show="checksScanned === false" x-cloak>
     <span class="motiv-hint-text" x-text="$app.t('motiv.checks.unscanned')"></span>
     <button type="button" class="btn-compact" @click="runScan()" :disabled="scanning || !motifs.length">
       <span x-show="scanning" class="spinner"></span>
@@ -24,14 +24,12 @@
     </button>
   </div>
 
-  <div class="card-status" x-show="checksScanned && !checksLoading && !checks.length"
+  <div class="card-status" x-show="checksScanned === true && !checksLoading && !checks.length"
        x-text="$app.t('motiv.checks.none')"></div>
 
   <div class="motiv-check-list">
     <template x-for="(f, idx) in checks" :key="idx">
-      <div class="motiv-check internal-link" :class="{ 'motiv-check--open': selectedCheckIdx === idx }"
-           :aria-expanded="selectedCheckIdx === idx"
-           @click="selectedCheckIdx = selectedCheckIdx === idx ? null : idx">
+      <div class="motiv-check" :class="{ 'motiv-check--open': selectedCheckIdx === idx }">
         <div class="motiv-check-head">
           <span class="severity-tag" :class="checkSeverityClass(f)" x-text="checkSeverityLabel(f)"></span>
           <!-- Motiv-Sprung innerhalb der Werkstatt: Konstellation zeigen + auswählen. -->
@@ -39,9 +37,15 @@
             <button type="button" class="entity-ref"
                     x-entity-ref="{ type: 'motiv', id: f.motiv_id, name: f.motiv, onOpen: f.motiv_id != null ? () => gotoCheckMotif(f) : null }"></button>
           </template>
-          <span class="history-chevron" :class="{ open: selectedCheckIdx === idx }" aria-hidden="true"></span>
+          <span class="row-end">
+              <button type="button" class="row-expand" :aria-expanded="selectedCheckIdx === idx"
+                      @click="selectedCheckIdx = selectedCheckIdx === idx ? null : idx" :aria-label="$app.t('common.details')">
+                <span class="history-chevron" :class="{ open: selectedCheckIdx === idx }" aria-hidden="true"></span>
+              </button>
+            </span>
         </div>
-        <p class="motiv-check-text" x-text="checkText(f)"></p>
+        <!-- Klick auf den Text klappt mit auf (Maus-Komfort); Tastatur über den Chevron. -->
+        <p class="motiv-check-text internal-link" @click="selectedCheckIdx = selectedCheckIdx === idx ? null : idx" x-text="checkText(f)"></p>
         <div x-show="selectedCheckIdx === idx && checkHint(f)" class="motiv-check-hint" x-cloak>
           <span class="entity-meta-label" x-text="$app.t('motiv.checks.hint')"></span>
           <span x-text="checkHint(f)"></span>
@@ -83,9 +87,7 @@
          x-text="$app.t('motiv.consistency.noFindings')"></div>
     <div class="motiv-check-list">
       <template x-for="(k, idx) in (consistencyResult ? consistencyResult.konflikte : [])" :key="idx">
-        <div class="motiv-check internal-link" :class="{ 'motiv-check--open': selectedKonfliktIdx === idx }"
-             :aria-expanded="selectedKonfliktIdx === idx"
-             @click="selectedKonfliktIdx = selectedKonfliktIdx === idx ? null : idx">
+        <div class="motiv-check" :class="{ 'motiv-check--open': selectedKonfliktIdx === idx }">
           <div class="motiv-check-head">
             <span class="severity-tag" :class="konfliktSeverityClass(k)" x-text="konfliktSeverityLabel(k)"></span>
             <!-- Buchweiter Befund (motiv «—», ohne id): kein leerer Motiv-Chip. -->
@@ -97,11 +99,17 @@
                  Modelltext (ein erfundenes Ziel fiele niemandem auf). -->
             <template x-if="k.fundstelle && k.fundstelle.page_id">
               <button type="button" class="entity-ref"
-                      x-entity-ref="{ type: 'seite', id: k.fundstelle.page_id, name: k.fundstelle.page_name }"></button>
+                      x-entity-ref="{ type: 'seite', id: k.fundstelle.page_id, name: k.fundstelle.page_name, snippet: k.fundstelle.snippet || undefined }"></button>
             </template>
-            <span class="history-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>
+            <span class="row-end">
+              <button type="button" class="row-expand" :aria-expanded="selectedKonfliktIdx === idx"
+                      @click="selectedKonfliktIdx = selectedKonfliktIdx === idx ? null : idx" :aria-label="$app.t('common.details')">
+                <span class="history-chevron" :class="{ open: selectedKonfliktIdx === idx }" aria-hidden="true"></span>
+              </button>
+            </span>
           </div>
-          <p class="motiv-check-text" x-text="k.problem"></p>
+          <!-- Klick auf den Text klappt mit auf (Maus-Komfort); Tastatur über den Chevron. -->
+          <p class="motiv-check-text internal-link" @click="selectedKonfliktIdx = selectedKonfliktIdx === idx ? null : idx" x-text="k.problem"></p>
           <div x-show="selectedKonfliktIdx === idx && k.vorschlag" class="motiv-check-hint" x-cloak>
             <span class="entity-meta-label" x-text="$app.t('motiv.consistency.suggestion')"></span>
             <span x-text="k.vorschlag"></span>

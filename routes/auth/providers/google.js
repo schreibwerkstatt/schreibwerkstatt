@@ -14,7 +14,8 @@ const appUsers = require('../../../db/app-users');
 const { recordUsageEvent } = require('../../../lib/usage-events');
 const appSettings = require('../../../lib/app-settings');
 const { publicUrl } = require('../../../lib/public-url');
-const { clientIp, establishSession } = require('../credential-login');
+const { establishSession } = require('../credential-login');
+const { clientIp } = require('../../../lib/client-ip');
 const { bodyLang, safeReturnTo, renderDenied } = require('../render');
 
 const ID = 'google';

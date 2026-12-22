@@ -5,7 +5,16 @@
 
 import { EVT } from '../events.js';
 
-async function send(url, method, payload) {
+// Ein Schreib-Call bekam 410: der Link ist seither widerrufen/abgelaufen. Die
+// Facade (share-reader.js#markLinkGone) reagiert sofort, statt auf den nächsten
+// Poll zu warten. Ein Event statt Rückruf, weil review.js eigenständig lädt.
+export function signalLinkGone() {
+  document.dispatchEvent(new CustomEvent(EVT.SHARE_LINK_GONE));
+}
+
+// JSON-Schreib-Call; wirft Error(error_code) mit `status`. 410 meldet den
+// verschwundenen Link zusätzlich über signalLinkGone().
+export async function sendJson(url, method, payload) {
   const res = await fetch(url, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -15,10 +24,12 @@ async function send(url, method, payload) {
   if (!res.ok) {
     const err = new Error(j.error_code || 'ERR');
     err.status = res.status;
+    if (res.status === 410) signalLinkGone();
     throw err;
   }
   return j;
 }
+const send = sendJson;
 
 // Fehler eines Schreib-Calls → Text für den Leser. Eine Stelle für alle
 // Formulare (Composer, Antwort, Bearbeiten, allgemeine Form), damit z.B. ein
@@ -33,6 +44,8 @@ export function errorText(err, t) {
   if (code === 'SUGGESTION_DECIDED') return t('suggestion_decided');
   if (code === 'SUGGESTION_UNCHANGED') return t('suggestion_unchanged');
   if (code === 'REVIEWERS_FULL') return t('review_full');
+  if (code === 'REVIEWER_NOT_CLAIMED') return t('review_not_claimed');
+  if (code === 'SUGGESTION_ANCHOR_TOO_LONG') return t('suggestion_quote_too_long');
   if (err && (err.status === 410 || code === 'GONE')) return t('link_gone');
   return t('form_error');
 }

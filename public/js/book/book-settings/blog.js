@@ -62,16 +62,27 @@ export const blogMethods = {
   },
 
 
+  /** Neues Passwort nötig? Ohne Verbindung immer; mit Verbindung, sobald URL
+   *  oder Benutzer vom gespeicherten Ziel abweichen — das gespeicherte Passwort
+   *  geht nur an dasselbe Ziel (routes/blog.js#_effectivePassword). */
+  blogPasswordRequired() {
+    const c = this.blogConnection;
+    if (!c) return true;
+    return normalizeBlogUrl(this.blogForm.baseUrl) !== normalizeBlogUrl(c.baseUrl)
+      || String(this.blogForm.username || '').trim() !== String(c.username || '');
+  },
+
+
   blogFormReady() {
     return !!(this.blogForm.baseUrl && this.blogForm.username
-              && (this.blogForm.password || this.blogConnection));
+              && (this.blogForm.password || !this.blogPasswordRequired()));
   },
 
 
   _setBlogBusy(action) {
     this.blogBusy = !!action;
     this.blogAction = action || null;
-    if (action) { this.blogMessage = ''; this.blogError = ''; }
+    if (action) { this.blogMessage = ''; this.blogError = ''; this.blogTestWarning = ''; }
   },
 
 
@@ -86,8 +97,13 @@ export const blogMethods = {
         baseUrl: this.blogForm.baseUrl.trim(),
         username: this.blogForm.username.trim(),
         password: this.blogForm.password || (this.blogConnection ? '__keep__' : ''),
+        defaultStatus: this.blogForm.defaultStatus || 'draft',
       }, 'BLOG_TEST_FAILED');
       this.blogMessage = window.__app.t('blog.connect.testOk', { name: data.name || this.blogForm.username });
+      // Fehlende Rechte für Bild-Upload bzw. Veröffentlichen: kein Fehler, aber
+      // der Push wird daran scheitern (routes/blog.js, `warnings`).
+      const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+      this.blogTestWarning = warnings.map(w => window.__app.t(`blog.connect.warning.${w}`)).join(' ');
     } catch (e) {
       this.blogError = blogErrorText(e);
     } finally {

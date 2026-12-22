@@ -28,6 +28,9 @@ export function registerBookChatCard() {
     _bookChatPollTimer: null,
     _bookChatGen: 0,           // Generationszähler gegen späte Responses nach Reset (chat-base.js)
     _hitMsgId: null,           // Treffer der Verlaufssuche: Sprungziel + Hervorhebung (chat-base.js)
+    // «Frage erneut stellen»: Modus und abgelöste Antwort für genau diesen Send (sendExtra).
+    _bookChatSendMode: null,
+    _bookChatSupersedes: null,
     // onShow ist durchgelaufen: ab dann holt der CARD_REQUEST-Listener einen
     // Entwurf ab, vorher onShow selbst (sonst laden beide parallel).
     _bookChatShown: false,

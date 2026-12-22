@@ -160,12 +160,17 @@ export const EVT = {
   // Abschnitten? Empfänger setzen `detail.held = true` (Bucheditor auch
   // ausgeblendet). Fragt der Seitenbaum vor dem Zusammenführen.
   PAGES_UNSAVED_QUERY: 'pages:unsaved-query',   // detail: { ids: number[], held: boolean }
+  // Schreibsprint endet (cards/header-sprint.js#finish): Editoren mit
+  // ungespeichertem Text speichern sofort und legen das Save-Promise in
+  // `detail.waits` — der Server zählt die Bilanz aus den Revisionen. Notebook-
+  // und Bucheditor (Autosave 60–120 s); der Focus-Editor speichert nach 1,5 s.
+  SPRINT_FLUSH: 'sprint:flush',                 // detail: { waits: Promise[] }
   BOOK_EDITOR_GOTO_COMMENT: 'book-editor:goto-comment', // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen
   COMMENTS_RAIL_GOTO: 'comments-rail:goto',     // detail: { token } — Share-Link, dessen ersten offenen Thread öffnen
   COMMENTS_RAIL_TOGGLE: 'comments-rail:toggle', // kein detail
   BOOK_META_CHANGED: 'book-meta:changed',       // detail: { bookId, kinds } — Bereiche ausserhalb des Manuskripts in einem anderen Tab/Gerät geändert (app-collab-stream.js)
   PAGE_REMOTE_CHANGED: 'page:remote-changed',   // detail: { pageId, kind } — Abschnitt anderswo geschrieben/gelöscht (anderer User, Gerät oder Tab)
-  SHARE_COMMENTS_CHANGED: 'share-comments:changed', // kein detail — Leser-/Owner-Kommentare des offenen Buchs haben sich geändert (Buch-Kanal); Kommentar-Leisten laden neu
+  SHARE_COMMENTS_CHANGED: 'share-comments:changed', // detail: { from? } — Leser-/Owner-Kommentare des offenen Buchs haben sich geändert (Buch-Kanal ohne detail; eine Kommentar-Leiste meldet eigene Änderungen mit from: 'notebook'|'bookeditor' und ignoriert ihr Echo); Kommentar-Leisten laden neu
 
   // ── Cross-Card Selektion / Filter ────────────────────────────────────────
   FIGUR_WERKSTATT_SELECT: 'figur-werkstatt:select',       // detail: { figureId }
@@ -181,6 +186,9 @@ export const EVT = {
   // Share-Reader (öffentliche Leseansicht, document): Leser-Kommentar erfolgreich
   // gepostet (share-reader/api.js) → share-reader/promo.js.
   SHARE_COMMENT_POSTED: 'share:comment-posted',           // kein detail
+  // Schreib-Call des Share-Readers bekam 410 (Link widerrufen/abgelaufen):
+  // share-reader/api.js#signalLinkGone → share-reader.js#markLinkGone.
+  SHARE_LINK_GONE: 'share:link-gone',                     // kein detail
 
   // ── Export-Presets ───────────────────────────────────────────────────────
   EXPORT_PRESET: 'export:preset',               // detail: { preset } (PDF)

@@ -9,7 +9,7 @@
 // semantisch nächsten Passagen).
 // Deep-Doc: docs/plot-chat.md
 
-import { _isLocal, _jsonOnly } from './state.js';
+import { _jsonOnly } from './state.js';
 import { buildPassageBlockLines } from './chat-pre-context.js';
 import { buildHandlungsverlaufLines } from './handlungsverlauf.js';
 import { toolMentions } from './chat-tools/mentions.js';
@@ -20,6 +20,7 @@ import { _reihenfolgeRegel, BEAT_REF_REGEL } from './plot/board.js';
 import { buildProposalMemoryBlock } from './proposal-memory.js';
 import { BEAT_REL_TYPES, STATUSES } from '../book/plot/constants.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
+import { toolBudgetRule, finalAnswerRule, passagesFirstRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 export const PLOT_CHAT_FORCE_FINAL_INSTRUCTION =
   'Du hast die maximale Zahl an Werkzeug-Iterationen erreicht — keine weiteren Lese-Aufrufe mehr. '
@@ -293,7 +294,7 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
   stable.push(
     'Lese-Werkzeuge:',
     `- Das aktuelle Board steht vor jeder Frage im Vorspann${m.has('get_plot_board') ? ' (`get_plot_board` brauchst du nur nach eigenen Rückfragen, z.B. für Strang-Erbschaften oder ein gekürztes Board)' : ''}.`,
-    ...(m.has('search_similar') ? ['- Die TEXTPASSAGEN im Vorspann der Frage sind schon die semantisch nächsten Stellen zur aktuellen Frage — prüfe sie zuerst, bevor du liest.'] : []),
+    ...passagesFirstRule(m),
     ...m.route('Figuren, Beziehungen', ['list_figures', 'get_figure_profile', 'get_figure_relations']),
     ...m.route('Geplante Figuren mit psychologischem Kern (Want/Need/Wound/Lie, Bogen)', ['list_werkstatt_drafts']),
     ...m.route('Was schon geschrieben ist (Szenen, Ereignisse in Reihenfolge)', ['list_scenes', 'get_timeline']),
@@ -305,23 +306,14 @@ export function buildPlotChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Themen & Motive', ['get_motifs']),
     ...m.route('Wie weit welche Kapitel sind (vom Autor gesetzter Bearbeitungsstand)', ['get_edit_status'], ' — ein neuer Beat in einem als fertig markierten Kapitel heisst Umbau: sag das dazu'),
     '',
-    `Maximal ${maxToolIter} Werkzeug-Iterationen pro Antwort (eine Iteration = eine Runde, nicht ein Aufruf). Bündle unabhängige Aufrufe in EINER Runde. Vorschlags-Aufrufe zählen mit — gib alle Vorschläge möglichst in einer Runde ab.`,
-    'Liefere die Antwort IMMER über `final_answer`. Sprache: passe dich der Userfrage an, nicht diesem Prompt.',
+    toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),
+    finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...(bookContext ? ['', bookContext] : []),
   );
 
-  if (_isLocal) {
-    stable.push(
-      '',
-      'WERKZEUG-DISZIPLIN (verbindlich):',
-      '- Rufe NUR Werkzeuge aus der bereitgestellten Liste; erfinde keine Namen oder Parameter.',
-      '- Rufe Werkzeuge über den Werkzeug-Mechanismus, nie als Text oder JSON in der Antwort.',
-      '- ids nur aus dem Board bzw. aus Werkzeug-Ergebnissen übernehmen.',
-      '- Höre auf zu lesen, sobald du antworten kannst, und rufe `final_answer`.',
-    );
-  }
+  stable.push(...toolDisciplineRule({ idSource: 'dem Board' }));
 
   return _finish(stable, ctx, { classic: false });
 }

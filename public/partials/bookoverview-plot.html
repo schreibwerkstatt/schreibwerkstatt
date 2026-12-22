@@ -6,16 +6,16 @@
 <template x-if="overviewHasPlot()">
   <div class="overview-tile internal-link"
        @click="$app.togglePlotCard()"
-       :aria-label="$app.t('overview.plot') + ': ' + _fmtNum(overviewPlotStats().beats) + ' ' + $app.t('overview.unit.beats')">
+       :aria-label="$app.t('overview.plot') + ': ' + $app.tn('overview.plotBeats', overviewPlotStats().beats)">
     <div class="overview-tile-label" x-text="$app.t('overview.plot')"></div>
     <div class="overview-fig-row">
       <span class="overview-fig-count" x-text="_fmtNum(overviewPlotStats().beats)"></span>
-      <span class="overview-fig-count-unit" x-text="$app.t('overview.unit.beats')"></span>
+      <span class="overview-fig-count-unit" x-text="$app.tn('overview.plotBeatsUnit', overviewPlotStats().beats)"></span>
     </div>
     <div class="overview-plot-meta">
-      <span x-text="overviewPlotStats().acts + ' ' + $app.t('overview.unit.acts')"></span>
+      <span x-text="$app.tn('overview.plotActs', overviewPlotStats().acts)"></span>
       <span x-show="overviewPlotStats().threads > 0"
-            x-text="'· ' + overviewPlotStats().threads + ' ' + $app.t('overview.unit.threads')"></span>
+            x-text="'· ' + $app.tn('overview.plotThreads', overviewPlotStats().threads)"></span>
     </div>
 
     <div class="overview-stacked-bar"
@@ -50,7 +50,7 @@
     <div class="overview-plot-drift" x-show="overviewPlotStats().drift > 0"
          :data-tip="$app.t('overview.plotDriftTip')">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
-      <span x-text="$app.t('overview.plotDrift', { n: overviewPlotStats().drift })"></span>
+      <span x-text="$app.tn('overview.plotDrift', overviewPlotStats().drift)"></span>
     </div>
     <div class="overview-plot-weak" x-show="overviewPlotStats().weak > 0"
          :data-tip="$app.t('overview.plotWeakTip')">

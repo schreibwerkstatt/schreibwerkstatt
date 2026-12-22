@@ -21,12 +21,11 @@ const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
   aiCall, getPrompts, getBookPrompts,
-  loadOrderedBookContents, loadPageContents, htmlToTextForPrompt,
   chunkLimitsFor, tps, bundleBlocks,
   startBookJob, komplettRunningPrecheck,
   applyTierAiOverrides,
-  bookTextOpts,
 } = require('./shared');
+const { loadFigurePageTexts, figureNameLookup, askInBundles } = require('./shared/figure-bundles');
 const { resolveProvider } = require('../../lib/ai');
 const { listFiguresForSchoolPath } = require('../../db/figure-school-paths');
 const { listStationenForFigure, replaceVorschlaege } = require('../../db/figure-stationen');
@@ -35,6 +34,7 @@ const { buildFigureNamePatterns } = require('../../lib/page-index');
 const { buildNameIndex, foldWord } = require('../../lib/figure-age');
 const { figureStationen } = require('../../lib/esm-bridge');
 const stellenLib = require('./shared/figure-stellen');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 // Arbeits- und Ausbildungsbegriffe (CH + DE, etwas EN). Wortanfang umlaut-sicher.
 // STARK benennt Erwerb/Ausbildung, SCHWACH nur ein Arbeitsumfeld.
@@ -143,7 +143,7 @@ async function runStationenVorschlagJob(jobId, bookId, userEmail, { nachKatalog 
   try {
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     updateJob(jobId, { statusText: 'job.phase.stationenCollect', progress: 4 });
@@ -156,11 +156,7 @@ async function runStationenVorschlagJob(jobId, bookId, userEmail, { nachKatalog 
     }
     const births = resolveBirthsForFigures(bookId, userEmail, figuren);
 
-    const { chMap, pages } = await loadOrderedBookContents(bookId);
-    const textOpts = bookTextOpts(bookId, userEmail);
-    const contents = await loadPageContents(pages, chMap, 1, null, signal(), { keepHtml: true, ...textOpts });
-    const pageTexts = contents.filter(p => p.html || p.text)
-      .map(p => ({ page_id: p.id, text: htmlToTextForPrompt(String(p.html || p.text || '').replace(/\s+/g, ' '), textOpts) }));
+    const pageTexts = await loadFigurePageTexts(bookId, userEmail, signal());
     throwIfAborted();
 
     const nameIndex = buildNameIndex(figuren.map(f => ({ id: f.id, patterns: buildFigureNamePatterns(f.name, f.kurzname, f.weitere_namen) })));
@@ -193,72 +189,52 @@ async function runStationenVorschlagJob(jobId, bookId, userEmail, { nachKatalog 
       outBudget: MAX_OUT_TOKENS * OUT_SHARE,
     });
 
-    // Name → Figur. Kurzname nur, wenn eindeutig (wie Schulweg/Alter).
-    const shortCount = new Map();
-    for (const f of figuren) { const k = foldWord(f.kurzname); if (k) shortCount.set(k, (shortCount.get(k) || 0) + 1); }
-    const nameLookup = new Map();
-    for (const f of figuren) { const k = foldWord(f.name); if (k && !nameLookup.has(k)) nameLookup.set(k, f); }
-    for (const f of figuren) { const k = foldWord(f.kurzname); if (k && shortCount.get(k) === 1 && !nameLookup.has(k)) nameLookup.set(k, f); }
+    // Name → Figur (shared/figure-bundles.js: Kurz- und Vollname nur, wenn eindeutig).
+    const nameLookup = figureNameLookup(figuren);
 
     const tok = { in: 0, out: 0, ms: 0 };
     const verworfen = { zitat: 0, feld: 0, figur: 0, jahr: 0 };
     const ergebnis = new Map(); // figures.id → { berufe: [], hobbys: [] }
     let schonVorhanden = 0;
     const AI_FROM = 15, AI_TO = 92;
-    let done = 0;
     logger.info(`Stationen-Vorschlag Start: book=${bookId} figuren=${figuren.length} mitStellen=${blocks.length} stellen=${blocks.reduce((n, b) => n + b.stellen.length, 0)} buendel=${queue.length}`);
 
-    while (queue.length) {
-      throwIfAborted();
-      const bundle = queue.shift();
-      const total = done + queue.length + 1;
-      updateJob(jobId, { statusText: 'job.phase.stationenAsk', statusParams: { done: done + 1, total }, progress: AI_FROM + Math.floor((done / total) * (AI_TO - AI_FROM)) });
-      const ctxOf = new Map(bundle.map((b, i) => [b.fig.id, { stellen: b.stellen, figIndex: i, geburtsjahr: b.fig.geburtsjahr, verworfen }]));
-      let result;
-      try {
-        result = await aiCall(jobId, tok,
-          buildStationenPrompt({
-            buchKontext: BUCH_KONTEXT,
-            figuren: bundle.map(b => ({
-              name: b.fig.name,
-              geburtsjahr: b.fig.geburtsjahr,
-              bekannt: {
-                berufe: aktiv.get(b.fig.id).berufe.map(s => stationTitel('berufe', s)),
-                hobbys: aktiv.get(b.fig.id).hobbys.map(s => stationTitel('hobbys', s)),
-              },
-              stellen: b.stellen.map(s => s.satz),
-            })),
-          }),
-          systemPrompt,
-          AI_FROM + Math.floor((done / total) * (AI_TO - AI_FROM)),
-          AI_FROM + Math.floor(((done + 1) / total) * (AI_TO - AI_FROM)),
-          3000, 0.25, MAX_OUT_TOKENS, undefined, schema,
-        );
-      } catch (e) {
-        if (e?.message === 'job.error.aiTruncated' && bundle.length > 1) {
-          const mid = Math.ceil(bundle.length / 2);
-          queue.unshift(bundle.slice(0, mid), bundle.slice(mid));
-          logger.warn(`Stationen-Vorschlag: Bündel mit ${bundle.length} Figuren am Output-Cap abgeschnitten – wird geteilt.`);
-          continue;
+    await askInBundles(queue, {
+      jobId, statusText: 'job.phase.stationenAsk', logLabel: 'Stationen-Vorschlag', logger, throwIfAborted,
+      aiFrom: AI_FROM, aiTo: AI_TO,
+      ask: (bundle, from, to) => aiCall(jobId, tok,
+        buildStationenPrompt({
+          buchKontext: BUCH_KONTEXT,
+          figuren: bundle.map(b => ({
+            name: b.fig.name,
+            geburtsjahr: b.fig.geburtsjahr,
+            bekannt: {
+              berufe: aktiv.get(b.fig.id).berufe.map(s => stationTitel('berufe', s)),
+              hobbys: aktiv.get(b.fig.id).hobbys.map(s => stationTitel('hobbys', s)),
+            },
+            stellen: b.stellen.map(s => s.satz),
+          })),
+        }),
+        systemPrompt, from, to, 3000, 0.25, MAX_OUT_TOKENS, undefined, schema,
+      ),
+      consume: (result, bundle) => {
+        if (!Array.isArray(result?.berufe) && !Array.isArray(result?.hobbys)) throw i18nError('job.error.stationenMissing');
+        const ctxOf = new Map(bundle.map((b, i) => [b.fig.id, { stellen: b.stellen, figIndex: i, geburtsjahr: b.fig.geburtsjahr, verworfen }]));
+        for (const kind of ['berufe', 'hobbys']) {
+          for (const v of (Array.isArray(result[kind]) ? result[kind] : [])) {
+            const fig = nameLookup.get(foldWord(v?.figur));
+            if (!fig || !ctxOf.has(fig.id)) { verworfen.figur++; continue; }
+            const r = verifyStation(kind, v, ctxOf.get(fig.id));
+            if (r.verworfen) { verworfen[r.verworfen]++; continue; }
+            const k = _key(kind, r.row);
+            if (aktiv.get(fig.id)[kind].some(s => _key(kind, s) === k)) { schonVorhanden++; continue; }
+            const e = ergebnis.get(fig.id) || { berufe: [], hobbys: [] };
+            if (e[kind].length < MAX_PRO_FIGUR[kind] && !e[kind].some(x => _key(kind, x) === k)) e[kind].push(r.row);
+            ergebnis.set(fig.id, e);
+          }
         }
-        throw e;
-      }
-      if (!Array.isArray(result?.berufe) && !Array.isArray(result?.hobbys)) throw i18nError('job.error.stationenMissing');
-      for (const kind of ['berufe', 'hobbys']) {
-        for (const v of (Array.isArray(result[kind]) ? result[kind] : [])) {
-          const fig = nameLookup.get(foldWord(v?.figur));
-          if (!fig || !ctxOf.has(fig.id)) { verworfen.figur++; continue; }
-          const r = verifyStation(kind, v, ctxOf.get(fig.id));
-          if (r.verworfen) { verworfen[r.verworfen]++; continue; }
-          const k = _key(kind, r.row);
-          if (aktiv.get(fig.id)[kind].some(s => _key(kind, s) === k)) { schonVorhanden++; continue; }
-          const e = ergebnis.get(fig.id) || { berufe: [], hobbys: [] };
-          if (e[kind].length < MAX_PRO_FIGUR[kind] && !e[kind].some(x => _key(kind, x) === k)) e[kind].push(r.row);
-          ergebnis.set(fig.id, e);
-        }
-      }
-      done++;
-    }
+      },
+    });
 
     // Letzter Abbruch-Punkt vor dem Schreiben: ein Teilstand ersetzt keine Vorschläge.
     throwIfAborted();

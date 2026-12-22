@@ -65,7 +65,23 @@ test('schreibsprint: starten, beenden, Bilanz und Speicherung', async ({ page })
   const btn = page.locator('.header-sprint-btn');
   await expect(btn).toBeVisible();
   await btn.click();
-  await page.locator('.header-sprint-popover .filter-chip').first().click(); // 15 Min.
+  // Timer-Rad: Default 30 Min.; ein Zug im Uhrzeigersinn (12 → 3 Uhr) dreht
+  // eine Viertelstunde dazu (45), Bild ab rastet sechsmal auf 5er zurück → 15.
+  const dial = page.locator('.header-sprint-dial');
+  await expect(dial).toHaveAttribute('aria-valuenow', '30');
+  const box = await dial.boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2, r = box.width * 0.4;
+  await page.mouse.move(cx, cy - r);
+  await page.mouse.down();
+  for (let i = 1; i <= 6; i++) {
+    const a = (i / 6) * (Math.PI / 2);
+    await page.mouse.move(cx + r * Math.sin(a), cy - r * Math.cos(a));
+  }
+  await page.mouse.up();
+  await expect(dial).toHaveAttribute('aria-valuenow', '45');
+  await dial.focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press('PageDown');
+  await expect(dial).toHaveAttribute('aria-valuenow', '15');
   await page.locator('.header-sprint-popover button.primary').click();
   await page.waitForFunction(() => !!window.Alpine.store('sprint').running);
 

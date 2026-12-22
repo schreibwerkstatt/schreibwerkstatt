@@ -8,7 +8,8 @@ Code: [public/js/cards/book-organizer-card.js](../public/js/cards/book-organizer
 
 | Slice | Verantwortung |
 |-------|---------------|
-| `book-organizer/constants.js` | `MAX_CHAPTER_DEPTH` (Frontend-Spiegel von db/book-order.js), `COLLAPSE_THRESHOLD`. Einziges Modul, das mehrere Slices importieren. |
+| `book-organizer/constants.js` | `MAX_CHAPTER_DEPTH` (Frontend-Spiegel von db/book-order.js), `COLLAPSE_THRESHOLD`. |
+| `book-organizer/tree-walk.js` | `eachChapter` — Pre-Order-Durchlauf des Workstates (= Depth-First-Rang der Sidebar). |
 | `book-organizer/dnd.js` | Sortable-Setup, `_onChapterDrop`/`_onPageDrop`, `_reattachSortables`, `_setSubtreeDepth` + die Struktur-Moves `movePageToChapter` (Combobox), `promoteChapter`/`demoteChapter`. |
 | `book-organizer/persist.js` | `_rerender`, `_snapshotFromNav`, `_snapshotWorkstate`, `_runMutation`, `_persistOrder`, `_applyMirror`, `_buildTreeFromWorkstate`. |
 | `book-organizer/mirror.js` | In-Place-Spiegelung `workTree`/`soloPages` → `nav.tree`/`nav.pages` + Depth-First-Reordering + Chapter-Stats. Order-Maps baut der Root (`_rebuildOrderMaps` → [tree/build.js](../public/js/book/tree/build.js)#`_rebuildTreeOrderMaps`). |
@@ -17,7 +18,7 @@ Code: [public/js/cards/book-organizer-card.js](../public/js/cards/book-organizer
 | `book-organizer/view.js` | Collapse-State pro Kapitel, Suchfilter (`filteredWorkTree`/`filteredSoloPages`), Combobox-Optionen, Lazy-Zeilen-Comboboxen (`isRowCombo`/`openRowCombo`/`closeRowCombo`), Jump-to-Chapter, `_findChapter`, Kapitel-Längenverteilung, Zahlen-Formatter (`_fmtNum`/`_fmtDec1` über `numberFormat`). |
 | `book-organizer/redaktion.js` | Bearbeitungsstand pro Abschnitt (Kette je Buchtyp): laden, setzen, Plakette + Stale-Hinweis. Der Stand liegt in `$store.badges.editStatus`, nicht in der Karte. Siehe [bearbeitungsstand.md](bearbeitungsstand.md). |
 
-Spread-Reihenfolge in der Facade: dnd → persist → mirror → crud → history → view → redaktion. Slices teilen `this`-State, kein Cross-Import zwischen Slices — geteilte Konstanten kommen aus `constants.js`.
+Spread-Reihenfolge in der Facade: dnd → persist → mirror → crud → history → view → redaktion. Slices teilen `this`-State, kein Cross-Import zwischen Slices — Geteiltes kommt aus `constants.js` und `tree-walk.js` (einzige Ausnahme: `crud.js` liest die reine Funktion `singleSectionOf` aus `view.js`).
 
 ## Markup-Layout
 
@@ -37,11 +38,20 @@ chapterOpen      // { [chapter_id]: bool }                             — Per-K
 organizerSearch  // String — Filter (UI-only, kein Server-Call)
 jumpToChapterId  // String — Wert der Jump-Combobox
 activeRowCombo   // '<pageId>:<kind>' der montierten Zeilen-Combobox oder null
+bookMovePageId   // Abschnitt im „In anderes Buch"-Picker oder null
+bookMoveTarget   // gewaehltes Zielbuch im Picker
+redaktionEnabled // Bearbeitungsstand-Spalte sichtbar (Kette des Buchs geladen)
+redaktionSaving  // { [page_id]: true } waehrend des Stufen-PUT
 _renamesInFlight // Promise laufender Umbenennungen (Undo/Redo warten darauf)
+_rerenderPending // Neuaufbau von aussen vorgemerkt (waehrend Zug/Speicherung)
+_redaktionPending// Bearbeitungsstand mit dem vorgemerkten Neuaufbau nachladen
+_dragActive      // SortableJS-Zug laeuft
+_cardEl          // Karten-Wurzel fuer DOM-Abfragen (nicht $root, siehe dnd.js#_cardRoot)
 _sortables       // Sortable-Instanzen (DnD-Lebenszyklus)
 _undoStack       // Record[]
 _redoStack       // Record[]
 _inHistoryFlight // Boolean — verhindert Re-Entry während Undo/Redo
+_historyEpoch    // Zaehler, den _clearHistory hochsetzt (Kern board-history.js)
 _lifecycle       // setupCardLifecycle-Handle (AbortController, $watch-Setup)
 _onHistoryKeydown// window-Listener-Ref (Cmd/Ctrl+Z/Y)
 _memos           // Memo-Cache (view.js#_memo)
@@ -89,7 +99,9 @@ _persistOrder({ mirror })   — bzw. _runMutation(...) bei CRUD
 History-Push (nur bei ok)
 ```
 
-`_runMutation` setzt `organizerSaving=true`, fängt Errors via `setStatus`, ruft bei Fehler **einmal `root.loadPages()`** (defensiver Resync — Server-State könnte partiell mutiert sein), resettet Status-Flags im `finally`.
+`_runMutation` setzt `organizerSaving=true`, fängt Errors via `setStatus`, ruft bei Fehler **einmal `root.loadPages()`** (defensiver Resync — Server-State könnte partiell mutiert sein), resettet Status-Flags im `finally` und holt danach einen vorgemerkten Neuaufbau nach (`_flushRerender`) — **in jedem Ausgang**, auch nach Konflikt und Fehler. Ein `return` in einem `catch`-Zweig übersprange das, und die Karte zeigte weiter den abgelehnten Stand.
+
+**Buchwechsel während einer Mutation.** `_runMutation` merkt sich die Buch-ID und reicht `fn` den Prädikat-Werfer `assertBook()`; jede Mutation ruft ihn nach jedem Server-Await **vor** dem Spiegeln. Hat der User inzwischen das Buch gewechselt, bricht sie still ab (keine Meldung, kein Reload, kein History-Eintrag) — `book:changed` hat den Workstate schon geleert, ein Mirror liefe damit gegen den Store des neuen Buchs. Den `organizerSaving`-Flag fasst das `finally` dann nicht mehr an, er gehört der neuen Karte. Umbenennungen (ohne `_runMutation`) prüfen dasselbe über `isSelectedBook` und liefern `false`.
 
 `_persistOrder` ist Single-Tree-PUT an `/content/books/:id/order` (Reihenfolge je Kapitel: eigene Abschnitte vor Unterkapiteln, wie der Server sie kanonisiert): Server materialisiert `chapters.position`, `chapters.parent_chapter_id`, `pages.position`, `pages.chapter_id` in einer Transaction. Kein Per-Item-Update.
 
@@ -130,7 +142,7 @@ Ausserhalb des Organizers gilt dasselbe: die Kapitel-Anlage in der Sidebar und d
 - **`_rebuildSoloEntries()`** — Solo-Tree-Items löschen + frisch nach `soloPages`-Reihenfolge anlegen (`_buildSoloEntry`, Shape muss zu `tree/load.js` passen); `_reorderNavTree` schiebt sie anschliessend vor die Kapitel.
 - **`_resortRootPages()`** — `nav.pages` nach Kapitel-DFS-Rang + Page-Position. Kapitellose Seiten zuerst (Rang `-1`).
 
-`_mirrorCreatedChapter`/`_mirrorCreatedPage` (CRUD-Slice) übernehmen die Spiegelung für neu angelegte Items; das Tree-Item eines neuen Kapitels baut `_buildChapterEntry` (Shape wie tree/build.js, `priority` aus dem Server-Feld `position`). Eine Seite in einem Kapitel spiegelt derselbe Root-Helper wie die Sidebar ([tree/structure.js](../public/js/book/tree/structure.js)#`_insertCreatedPageIntoTree`: Einsortieren in `nav.pages`, `priority`-Alias, Vorfahren aufklappen, `page:added`); nur die kapitellose legt der Organizer selbst als Solo-Entry an. Neue Kapitel (Top-Level wie Sub-Kapitel) starten **aufgeklappt** — ein zugeklapptes leeres Kapitel hätte keine Seitenliste im DOM und damit kein Drop-Ziel.
+`_mirrorCreatedChapter`/`_mirrorCreatedPage` (CRUD-Slice) übernehmen die Spiegelung für neu angelegte Items; das Tree-Item eines neuen Kapitels baut `_buildChapterEntry` (Shape wie tree/build.js, `priority` aus dem Server-Feld `position`). Eine Seite in einem Kapitel spiegelt derselbe Root-Helper wie die Sidebar ([tree/structure.js](../public/js/book/tree/structure.js)#`_insertCreatedPageIntoTree`: Einsortieren in `nav.pages`, `priority`-Alias, Vorfahren aufklappen, `page:added`); nur die kapitellose legt der Organizer selbst als Solo-Entry an. Neue Kapitel (Top-Level wie Sub-Kapitel) starten **aufgeklappt** — ein zugeklapptes leeres Kapitel hätte keine Seitenliste im DOM und damit kein Drop-Ziel. Ausnahme Buch aus lauter Ein-Abschnitt-Kapiteln (`root._bookUsesSingleSectionChapters()`, gemessen vor dem Anlegen): dort entsteht — für Top-Level- wie Sub-Kapitel, wie in der Sidebar ([tree/load.js](../public/js/book/tree/load.js)#`createChapter`) — der gleichnamige erste Abschnitt mit (`crud.js#_createTwinSection`), das Kapitel steht zugeklappt als eine Zeile, und der `create-chapter`-Record trägt die `pageId`, damit ein Undo beides zurücknimmt.
 
 ## Snapshot-Quelle
 
@@ -161,7 +173,7 @@ Der drift-anfällige SortableJS-Kern (Prototype-Patch, Revert, Präzisions-Tunin
 
 `patchSortableOnce` (geteiltes Modul) patcht `Sortable.prototype._onDragOver` (v1.15.7): bei `this.el === null` (destroyte Instanz, Alpine `x-for`-Reconciliation läuft parallel) wird no-op statt zu crashen.
 
-`movePageToChapter` (Combobox-Pfad) nutzt dieselbe Mutations-/Persist-Sequenz wie `_onPageDrop`, inkl. History-Push. `promoteChapter`/`demoteChapter` (Buttons + Alt+Shift+←/→ im Kapitel-Input) sind die button-getriebenen Pendants zum Chapter-Drop: gleiche Splice-Mutation, `_setSubtreeDepth`, `mirror: 'chapters'`, Reorder-Record, danach `_reattachSortables()`. `moveChapterBy`/`movePageBy` (Alt+Shift+↑/↓ im Namensfeld) verschieben ein Kapitel unter seinen Geschwistern bzw. einen Abschnitt innerhalb seines Kapitels um eine Position — dieselbe Sequenz wie der Drop in derselben Liste; am Listenrand no-op, bei aktiver Suche gesperrt.
+`movePageToChapter` (Combobox-Pfad) nutzt dieselbe Mutations-/Persist-Sequenz wie `_onPageDrop`, inkl. History-Push; das Ziel-Kapitel wird samt Vorfahren aufgeklappt (`_openChapterChain`, dieselbe Kette wie `jumpToChapter`) und die Zeile in den sichtbaren Bereich gerollt — in einem zugeklappten Kapitel verschwände der Abschnitt sonst kommentarlos. `promoteChapter`/`demoteChapter` (Buttons + Alt+Shift+←/→ im Kapitel-Input) sind die button-getriebenen Pendants zum Chapter-Drop: gleiche Splice-Mutation, `_setSubtreeDepth`, `mirror: 'chapters'`, Reorder-Record, danach `_reattachSortables()`. Bei aktiver Suche sind sie gesperrt (`canPromoteChapter`/`canDemoteChapter` → `false`, Knöpfe disabled): Parent bzw. Vor-Geschwister können herausgefiltert sein. `moveChapterBy`/`movePageBy` (Alt+Shift+↑/↓ im Namensfeld) verschieben ein Kapitel unter seinen Geschwistern bzw. einen Abschnitt innerhalb seines Kapitels um eine Position — dieselbe Sequenz wie der Drop in derselben Liste; am Listenrand no-op, bei aktiver Suche gesperrt.
 
 **Tastatur im Namensfeld** (`view.js#onChapterKey`/`onPageKey`, Alt+Shift+Pfeile wie Listen in Textprogrammen): Tab bleibt Fokuswechsel. Vor dem Umbau übernimmt ein Blur den getippten Namen (die Zeile wandert in eine andere `x-for`-Liste und wird neu erzeugt; ein entferntes Feld feuert kein `blur` mehr), danach steht der Fokus wieder im Namensfeld der verschobenen Zeile.
 
@@ -192,15 +204,17 @@ Records (siehe `history.js`):
 
 **Reorder-Undo** (`_applyReorderSnapshot`) rebuildet workstate aus dem `before`-Snapshot, ruft `_reattachSortables()` und persistiert dann über den normalen `_persistOrder({ mirror: 'both' })`-Pfad — kein eigener `saveOrder`-Aufruf. Die **Namen** übernimmt er aus dem aktuellen Workstate (`_currentNames`), nicht aus dem Snapshot: eine Umbenennung anderswo (Sidebar, Editor, Collab) läuft nicht durch die History und würde sonst lokal zurückgedreht, während der Server den neuen Namen hat. `'both'` läuft beide Mirror-Pfade nacheinander (Chapter-Struktur zuerst, dann Page-Membership über **alle** Kapitel mit aktualisierten Prios), weil ein Snapshot beides enthalten kann. Snapshot-Deep-Clone via `JSON.parse(JSON.stringify(…))` — `structuredClone` wirft auf Alpine-Proxys.
 
-**Create-Undo** löscht das frisch erstellte Kapitel/Seite via `_deleteChapterRaw`/`_deletePageRaw` — **nur solange es leer ist**: die History überlebt das Schliessen der Karte, und ein Strg+Z Stunden später löschte sonst kommentarlos geschriebenen Text. Hat die Seite inzwischen Zeichen (`tokEsts[id].chars`) bzw. das Kapitel Seiten oder Sub-Kapitel, verwirft `_staleReason` die History mit `bookOrganizer.historyHasContent`. **Redo-Stack wird nach einem Create-Undo komplett invalidiert** — beim erneuten Anlegen würde der Server eine neue ID vergeben, andere Records im Redo-Stack referenzieren aber die alten IDs.
+**Create-Undo** löscht das frisch erstellte Kapitel/Seite via `_deleteChapterRaw`/`_deletePageRaw` — **nur solange es leer ist**: die History überlebt das Schliessen der Karte, und ein Strg+Z Stunden später löschte sonst kommentarlos geschriebenen Text. Hat die Seite inzwischen Zeichen (`tokEsts[id].chars`) bzw. das Kapitel Seiten oder Sub-Kapitel, verwirft `_historyStaleReason` die History mit `bookOrganizer.historyHasContent`. **Redo-Stack wird nach einem Create-Undo komplett invalidiert** — beim erneuten Anlegen würde der Server eine neue ID vergeben, andere Records im Redo-Stack referenzieren aber die alten IDs.
 
 **Seiten-Delete ist umkehrbar.** Der Server sichert gelöschte Seiten im Papierkorb (`page_deletions`, [localdb-delete.js](../lib/content-store/backends/localdb-delete.js)). `deletePage` merkt sich Kapitel + Index **vor** dem Löschen und pusht einen `delete-page`-Record. Undo (`_restoreDeletedPage`) sucht den Papierkorb-Eintrag über die `page_id`, stellt die Seite wieder her (**neue** `page_id`), setzt sie an die alte Stelle, speichert die Reihenfolge und lädt den Store neu (`'reload'`). `_remapPageId` schreibt die alte ID in beiden Stacks auf die neue um (Reorder-Snapshots, Rename/Create, weitere Deletes), sonst würden ältere Records beim Einspielen als veraltet verworfen. Redo (`_redoDeletePage`) löscht erneut ohne Rückfrage und merkt die Position neu.
 
-**Kapitel-Delete und Cross-Book-Move sind nicht reversibel** und rufen `_clearHistory()`. `deleteChapter` verweigert nicht-leere Kapitel (Server: harter DELETE, Seiten/Sub-Kapitel verlören nur die Zuordnung).
+**Kapitel-Delete und Cross-Book-Move sind nicht reversibel** und rufen `_clearHistory()`. `deleteChapter` verweigert nicht-leere Kapitel (Server: harter DELETE, Seiten/Sub-Kapitel verlören nur die Zuordnung). Das Löschen selbst läuft wie beim Abschnitt über den Root: `_deleteChapterRaw` ruft [tree/structure.js](../public/js/book/tree/structure.js)#`deleteChapterById` (Server-Call, Fehlermeldung, Eltern-`hasChildren`, Indexe, Aufklapp-Zustand, Kapitel-Review-Auswahl, `chapter:removed`) und hält nur `organizerSaving`; den Workstate zieht der `chapter:removed`-Listener nach (vorgemerkt, am Ende nachgeholt).
 
-**Stale-Schutz.** Fremd-Änderungen (Sidebar, Collab-Feed, Catch-up) ändern den Bestand an Kapiteln/Seiten, ohne durch die History zu laufen. Vor jedem Einspielen liefert `_staleReason(rec, dir)` `null` oder die Meldung, mit der verworfen wird: Reorder-Snapshot muss exakt dieselben Kapitel-/Seiten-IDs wie der aktuelle Workstate enthalten, Rename/Create-Ziel muss noch existieren (Create zusätzlich leer sein), Delete-Undo verlangt eine fehlende, Delete-Redo eine vorhandene Seite. Passt er nicht, leert `_dropStaleHistory(reason)` beide Stacks und meldet `reason` — statt einen Tree mit fehlenden/toten IDs zu schicken, den der Server ablehnt (Fehlerpfad = voller `loadPages`).
+**Stale-Schutz.** Fremd-Änderungen (Sidebar, Collab-Feed, Catch-up) ändern den Bestand an Kapiteln/Seiten, ohne durch die History zu laufen. Vor jedem Einspielen liefert `_historyStaleReason(rec, dir)` `null` oder die Meldung, mit der verworfen wird: Reorder-Snapshot muss exakt dieselben Kapitel-/Seiten-IDs wie der aktuelle Workstate enthalten, Rename/Create-Ziel muss noch existieren (Create zusätzlich leer sein), Delete-Undo verlangt eine fehlende, Delete-Redo eine vorhandene Seite. Passt er nicht, leert der History-Kern ([board-history.js](../public/js/cards/board-history.js)#`_historyStep`) beide Stacks und meldet `reason` über `_historyOnDropped` — statt einen Tree mit fehlenden/toten IDs zu schicken, den der Server ablehnt (Fehlerpfad = voller `loadPages`).
 
-**Scheiternder Record** (`_requeueFailed`): einmal zurück auf den Stack (Netz-Wackler), beim zweiten Fehlschlag wird die Historie verworfen — ein Record, dessen Ziel serverseitig weg ist (Papierkorb-Eintrag anderswo wiederhergestellt), versperrte sonst bei jedem Strg+Z alle älteren Schritte.
+Stack, Deckel (`HISTORY_MAX`), Flight-Schutz und Requeue liegen in diesem geteilten Kern; `history.js` liefert nur Records, Applier und Hooks.
+
+**Scheiternder Record** (`_requeueFailed`, Kern): einmal zurück auf den Stack (Netz-Wackler), beim zweiten Fehlschlag wird die Historie verworfen — ein Record, dessen Ziel serverseitig weg ist (Papierkorb-Eintrag anderswo wiederhergestellt), versperrte sonst bei jedem Strg+Z alle älteren Schritte.
 
 `_inHistoryFlight` blockt parallele Undo/Redo-Calls. `_pushUndo` während eines Replay-Schritts ist no-op (sonst würde der Replay sich selbst in den Stack pushen). Undo/Redo warten zuerst auf laufende Umbenennungen (`_renamesInFlight`, gesetzt von `_trackRename`): ein Klick auf „Rückgängig" blurt das Namensfeld und startet die Umbenennung asynchron — ohne Warten nähme der Undo den vorherigen Record, und der später gepushte Rename-Record leerte den Redo-Stack. Umbenennen setzt bewusst **nicht** `organizerSaving`: der Flag disabled alle Namensfelder, ein Blur durch Klick ins nächste Feld verlöre sofort den Fokus.
 
@@ -231,20 +245,23 @@ Suche: Vergleich wie die Sidebar-Suche (`searchFold` aus [tree/search.js](../pub
 - **Page-Membership-Mirror rekursiert über alle Tiefen.** Seiten in Sub-Kapiteln dürfen nicht durchs Raster fallen.
 - **Drop-Handler revertieren Sortables DOM-Move zuerst** (`revertSortable(evt)`, geteiltes Modul) — vor jedem Abbruch-`return` —, dann mutieren sie das Modell. Indizes/Parent/Tiefe kommen aus dem `evt`, nicht aus dem DOM. Alpine bleibt alleiniger DOM-Besitzer.
 - **Snapshots via `JSON.parse(JSON.stringify(…))`**, nicht `structuredClone`.
-- **Seiten-Delete ist ein History-Record** (Undo über den Papierkorb, neue ID → `_remapPageId`). Kapitel-Delete und Cross-Book-Move clearen die History. Create-Undo nur auf leere Ziele und invalidiert den Redo-Stack. Record, der nicht mehr zum Bestand passt, leert die History vor dem Einspielen (`_staleReason`).
+- **Seiten-Delete ist ein History-Record** (Undo über den Papierkorb, neue ID → `_remapPageId`). Kapitel-Delete und Cross-Book-Move clearen die History. Create-Undo nur auf leere Ziele und invalidiert den Redo-Stack. Record, der nicht mehr zum Bestand passt, leert die History vor dem Einspielen (`_historyStaleReason`).
 - **Reorder-Replay übernimmt aktuelle Namen**, der Page-Membership-Mirror schreibt keine Namen.
 - **Zeilen-Comboboxen nur lazy** (Platzhalter-Trigger + `activeRowCombo`), nie eine echte Combobox pro Zeile dauerhaft montieren.
 - **Suche disabled Sortable**, nicht das Suchfeld.
 - **`x-ignore` aufs Drag-Item** während des Drags (Alpine-MutationObserver-Schutz).
 - **Move-Combobox via `movePageToChapter`** — gleiche Persist-Sequenz wie DnD, kein Direct-Mutate.
+- **Nach jedem Server-Await vor dem Spiegeln `assertBook()`** (bzw. `isSelectedBook` in den Rename-Pfaden) — ein Buchwechsel bricht die Mutation still ab.
+- **Löschen von Abschnitt und Kapitel nur über die Root-Helfer** (`deletePageById`, `deleteChapterById`), kein eigener Nachbau der Store-Pflege.
 
 ## Error-Pfad
 
 `_runMutation`-`catch`:
 0. `409 ORDER_CONFLICT` (Order-PUT mit veraltetem `expected_updated_at`, siehe [chapter-hierarchy.md](chapter-hierarchy.md#frontend-buchorganizer)): Hinweis `bookOrganizer.orderConflict`, History leeren, `loadPages({ fresh: true })` — kein Überschreiben. Den Order-PUT schickt ausschliesslich `_saveOrder` (Persist + Papierkorb-Restore), der den Strukturstand mitgibt und aus der Antwort übernimmt. `_saveOrder` wartet vorher laufende Umbenennungen ab (`_renamesInFlight`): ein Kapitel-Rename ist selbst ein Struktur-Write, und der Blur vor einem Ein-/Ausrücken startet ihn parallel zum Order-PUT — ohne Warten liefe dieser in den Konflikt.
+0b. Buchwechsel (`assertBook()` wirft): still abbrechen, siehe „Mutationspfad".
 1. `setStatus` mit i18n-Key (`bookOrganizer.saveFailed` etc.) + `error.message`.
 2. `root.loadPages()` — defensiver Resync, weil Server möglicherweise partiell mutiert ist (z.B. Atomic-PUT fehlgeschlagen, aber DB-Trigger lief schon teilweise).
-3. `organizerSaving=false`, `organizerStatus=''` im `finally`.
+3. `organizerSaving=false`, `organizerStatus=''` im `finally` (nicht nach Buchwechsel), danach `_flushRerender()` — auch nach 0.
 
 Rename-Pfad ist anders: kein `_runMutation`-Wrapper, sondern direkter `try/catch` in `_doRenameChapter`/`_doRenamePage`. Bei Fehler wird das `<input>`-Element auf den alten Namen zurückgesetzt (`inputEl.value = ch.name`). Den Store spiegelt eine Kapitel-Umbenennung über den Root-Helper `_mirrorChapterRename` ([tree/structure.js](../public/js/book/tree/structure.js)) — derselbe wie die Sidebar: Baum-Item, `chapterName` der Abschnitte, Sortier-Indexe; ohne `tree:renamed`-Event, sonst renderte sich die Karte unter dem Fokus neu. Bei Erfolg feuert der Rename selbst `_signalXrefsChanged()` (sonst Aufgabe von `_runMutation`) — der Querverweis-Picker zeigt sonst den alten Titel. Escape im Namensfeld setzt den Wert zurück und blurt; der Blur-Handler sieht dann keinen geänderten Namen.
 
@@ -253,7 +270,7 @@ Rename-Pfad ist anders: kein `_runMutation`-Wrapper, sondern direkter `try/catch
 1. Methode in passenden Slice. Struktur-/Drag-Mutation → `dnd.js`, sonst `crud.js` oder `persist.js`.
 2. `_snapshotWorkstate()` vor lokaler Mutation aufrufen (für History-Record).
 3. Lokal mutieren (workTree/soloPages in-place).
-4. Reorder/Move: `_persistOrder({ mirror, affectedChapters })` — Modus-Tabelle oben. CRUD: `_runMutation(async () => { contentRepo.xxx(); _mirrorXxx(); })`.
+4. Reorder/Move: `_persistOrder({ mirror, affectedChapters })` — Modus-Tabelle oben. CRUD: `_runMutation(async (assertBook) => { await contentRepo.xxx(); assertBook(); _mirrorXxx(); })`.
 5. Bei Erfolg: passenden `_recordXxx`-Helper in `history.js` rufen. Wenn Operation nicht reversibel ist (Kapitel-Delete, Cross-Book-Move): `_clearHistory()`. Vergibt die Umkehrung neue IDs (wie der Papierkorb-Restore), die alten in den Stacks nachziehen (`_remapPageId`).
 6. Ändert die Operation Page-Membership → `mirror: 'pages'` + `affectedChapters`; ändert sie Kapitel-Struktur → `mirror: 'chapters'`. `'reload'` nur, wenn der Client den neuen Stand nicht kennt (Inhalt/Stats einer wiederhergestellten Seite).
 7. Wenn die Operation DOM-Container umbaut (Kapitel wechselt Ebene, Item verschwindet): `await this._reattachSortables()` am Ende.

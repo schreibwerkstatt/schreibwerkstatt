@@ -18,6 +18,7 @@ import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPage
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
 import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
+import { toolBudgetRule, finalAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 export { buildFigurenBlock, FIGUREN_BLOCK_DEFAULT_MAX_CHARS } from './figuren-block.js';
 
 /**
@@ -286,7 +287,6 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
     systemOverride ?? SYSTEM_BOOK_CHAT,
     '',
     `Buch: «${bookName}»`,
-    ...(opts.erzaehlweise ? [opts.erzaehlweise] : []),
     '',
     'Du hast Zugriff auf Werkzeuge, die Fragen über das gesamte Buch aus einem vorberechneten Index beantworten. Nutze sie, bevor du antwortest, wann immer die Frage gemessen oder aus konkreten Textstellen belegt werden kann:',
     ...m.route('Häufigkeit, Verteilung, Erzählperspektive', ['get_stil_metrics']),
@@ -322,7 +322,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
         : '')),
     ...m.ifAll(['get_chapter_text', 'list_chapters'], 'Musst du über den GANZEN Text auswählen oder vollständig sein (lustigste/schönste/spannendste Stelle, ALLE Stellen zu X, Zusammenfassung, Ton des Buchs), lies den Text selbst: lade ganze Kapitel via `get_chapter_text` (mehrere gebündelt in einer Runde) und wähle aus eigener Lektüre aus. Bei kleinen/mittleren Büchern, die in den Kontext passen (siehe `hint` aus list_chapters), lade gleich das ganze Buch statt es in vielen Runden zu durchforsten. Das gilt NUR für Aufgaben, die den ganzen Text sichten müssen. Dass ein Buch in den Kontext passt, ist kein Grund, es für eine einzelne Faktenfrage zu laden.'),
     ...m.ifAll(['quote_passage'], 'Wörtliche Zitate: IMMER über quote_passage holen (pattern → Stelle, oder offset+length aus einem Treffer), NIE aus Erinnerung paraphrasieren. Beim final_answer-Call jedes wörtliche Zitat in `zitate` mitliefern — Server validiert.'),
-    `Maximal ${maxToolIter} Werkzeug-Iterationen pro Antwort (eine Iteration = eine Runde, NICHT ein Tool-Call). Halte Werkzeug-Argumente präzise und kurz. Die Iterationen sind knapp — verschwende sie nicht mit seriellem Stichwort-Raten, wenn wenige gebündelte Volltext-Aufrufe den ganzen relevanten Text in einer Runde liefern.`,
+    toolBudgetRule(maxToolIter, { tail: 'Halte Werkzeug-Argumente präzise und kurz. Die Iterationen sind knapp — verschwende sie nicht mit seriellem Stichwort-Raten, wenn wenige gebündelte Volltext-Aufrufe den ganzen relevanten Text in einer Runde liefern.' }),
     'WICHTIG — bündle Werkzeuge: Rufe in EINER Runde alle Werkzeuge parallel auf, die nicht voneinander abhängen, statt eines nach dem anderen. Bei breiten Aufgaben (z.B. „Zitate/Stellen aus vielen Kapiteln") gleich mehrere Such- oder Lese-Aufrufe gleichzeitig absetzen. Erst danach in der nächsten Runde zitieren/auswerten. So reichen die Iterationen auch für umfangreiche Recherchen.',
     '',
   ];
@@ -355,27 +355,16 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
   }
 
   parts.push(
-    'Liefere deine finale Antwort IMMER über das Werkzeug `final_answer` (Pflicht-Endpunkt). Kein Freitext-Output ohne Tool-Call — auch wenn keine Recherche-Tools nötig sind, muss die Antwort via final_answer kommen. Sprache der Antwort: passe dich der Sprache der Userfrage an, nicht der Sprache dieses Prompts.',
+    finalAnswerRule(),
     ...roundNoteRule(),
     ...completenessRule(),
     ...chatAnredeRule(),
     'ZITATE UND BELEGE: Das System zeigt die geprüften Belege unter deiner Antwort an. Gib sie deshalb nicht in die Antwort aus — kein «Belege»- oder «Quellen»-Abschnitt am Fuss, keine Zitatliste, keine Beleg-Nummern im Fliesstext. Wörtliche Zitate gehören in das Feld `zitate` von `final_answer`.',
   );
 
-  // Werkzeug-Disziplin für lokale/kleinere Modelle. Nicht Stil, sondern die drei
-  // Fehler, die den Loop dort tatsächlich zerlegen: erfundene Werkzeugnamen,
-  // Aufrufe als Text statt als Tool-Call, und Werkzeug-Schleifen ohne Abschluss.
-  if (_isLocal) {
-    parts.push(
-      '',
-      'WERKZEUG-DISZIPLIN (verbindlich):',
-      '- Rufe NUR Werkzeuge aus der bereitgestellten Liste. Ein Werkzeug, das dort nicht steht, existiert nicht — erfinde keine Namen und keine Parameter.',
-      '- Rufe Werkzeuge über den Werkzeug-Mechanismus, NIE indem du den Aufruf als Text oder JSON in die Antwort schreibst.',
-      '- Argumente als gültiges JSON, nur die dokumentierten Felder.',
-      '- Höre auf zu recherchieren, sobald du antworten kannst, und rufe dann `final_answer`. Wiederhole keinen Aufruf, der schon ein Ergebnis geliefert hat.',
-      '- Steht die Antwort schon im ERST-KONTEXT, rufe sofort `final_answer` — ohne ein einziges Recherche-Werkzeug.',
-    );
-  }
+  parts.push(...toolDisciplineRule({
+    extra: ['- Steht die Antwort schon im ERST-KONTEXT, rufe sofort `final_answer` — ohne ein einziges Recherche-Werkzeug.'],
+  }));
 
   return [{ text: parts.join('\n'), ttl: '1h' }];
 }

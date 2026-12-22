@@ -84,3 +84,21 @@ test('connect: gleiches Ziel mit __keep__ nutzt das gespeicherte Passwort', asyn
   assert.match(outbound[0].url, /^https:\/\/wp\.test\//);
   assert.equal(outbound[0].auth, `Basic ${Buffer.from('owner:geheim').toString('base64')}`);
 });
+
+test('connect: waehrend ein Sync-Job des Buchs laeuft → 409 BLOG_SYNC_RUNNING, nichts gespeichert', async () => {
+  // Job-Typen des Anbieters registrieren (mountSyncJobRoute), wie in der App.
+  require('../../routes/jobs/blog-sync');
+  const { registerJob } = require('./_helpers/blog-fixture');
+  const { jobs, runningJobs } = require('../../routes/jobs/shared');
+  const jobId = registerJob('blog-import', BOOK, { userEmail: OWNER });
+  try {
+    const r = await connect({ baseUrl: 'https://neu.test', username: 'owner', password: 'neu' });
+    assert.equal(r.status, 409);
+    assert.equal(r.json.error_code, 'BLOG_SYNC_RUNNING');
+    assert.equal(outbound.length, 0);
+    assert.equal(blogs.getConnection(BOOK).baseUrl, 'https://wp.test');
+  } finally {
+    jobs.delete(jobId);
+    runningJobs.delete(jobId);
+  }
+});

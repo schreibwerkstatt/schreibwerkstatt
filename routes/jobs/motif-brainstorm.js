@@ -18,8 +18,39 @@ const motifsDb = require('../../db/motifs');
 const { getBookSettings } = require('../../db/schema');
 const { resolveProvider } = require('../../lib/ai');
 const { bookSettingsSigPart, buildBookPagesSig } = require('./komplett/utils');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
+
+const searchIndex = require('../../lib/search');
+const { _triggerQuery, SCAN_KINDS } = require('./motif-scan');
 
 const VALID_TYP = new Set(['thema', 'motiv']);
+
+// Vorschläge gegen den Text prüfen, ohne KI: jeder Trigger-Begriff läuft durch
+// dieselbe Volltextsuche wie der Motiv-Scan. Begriffe ohne Treffer fallen weg
+// (das Modell hat sie erfunden oder falsch gebeugt — übernommen ergäben sie 0
+// Fundstellen), `textStellen` zählt die Orte (Abschnitt/Szene), an denen die
+// übrigen Begriffe stehen — die Karte zeigt die Zahl vor dem Übernehmen.
+// Themen tragen keine Trigger und bleiben ungeprüft. Schlägt die Suche fehl,
+// bleibt der Vorschlag unverändert (kein Feld = ungeprüft, nicht «0 Stellen»).
+function _verifyTriggers(v, bookId, userEmail, logger) {
+  if (v.typ !== 'motiv' || !v.trigger_terms.length) return v;
+  try {
+    const places = new Set();
+    const kept = [];
+    for (const term of v.trigger_terms) {
+      const q = _triggerQuery(term);
+      if (!q) continue;
+      const hits = searchIndex.query(q, { bookId, kinds: SCAN_KINDS, limit: 500, user: userEmail, strict: true }).hits || [];
+      if (!hits.length) continue;
+      kept.push(term);
+      for (const h of hits) places.add(`${h.kind}:${h.entity_id}`);
+    }
+    return { ...v, trigger_terms: kept, textStellen: places.size };
+  } catch (e) {
+    logger.warn(`Motiv-Brainstorm: Trigger-Prüfung für «${v.name}» fehlgeschlagen: ${e.message}`);
+    return v;
+  }
+}
 
 // Vergleichsschlüssel für die Dublettenprüfung: Unicode-NFC, Kleinschreibung,
 // ß ≡ ss (Schweizer Texte schreiben «Strasse», die KI gern «Straße»), Leerraum
@@ -117,7 +148,7 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
     const allCached = plan.every(c =>
       Array.isArray(motifsDb.loadBrainstormCache(bookId, userEmail, c.key, c.sig, provider)?.vorschlaege));
     const fresh = force || allCached;
-    if (fresh) motifsDb.deleteBrainstormCache(bookId, userEmail);
+    if (fresh) motifsDb.deleteBrainstormCache(bookId, userEmail, provider);
 
     // Rohen Chunk-Output holen: erst Cache (pages_sig-Match), sonst AI-Call und
     // das ROHE Modell-Array cachen (VOR der seen-Dedup). Die Dedup läuft danach
@@ -151,12 +182,12 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
         if (seen.has(key)) continue;
         seen.add(key);
         (v.typ === 'thema' ? existingThemes : existingMotifs).push(v.name);
-        vorschlaege.push(v);
+        vorschlaege.push(_verifyTriggers(v, bookId, userEmail, logger));
       }
     }
 
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
     if (plan.length === 1) {
       updateJob(jobId, { statusText: 'job.phase.motivBrainstorm', progress: 15 });

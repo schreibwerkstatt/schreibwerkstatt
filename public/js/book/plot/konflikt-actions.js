@@ -7,7 +7,14 @@
 //                   | { art:'relation', typ:<BEAT_REL_TYPES>, ziel_beat_id:int }
 //                   — immer bezogen auf konflikt.beat_id
 //   konflikt.seit_letztem_lauf ∈ 'neu'|'bestehend'|null
+//   konflikt.beat_updated_at = Inhaltszeit des Beats beim Lauf (Alt-Läufe: fehlt)
+//   konflikt.fundstelle.weak = Beleg nur thematisch ähnlich (optional)
 //   result.erledigt = string[] (optional)
+//
+// Veraltete Aktion: wurde der Beat seit dem Lauf inhaltlich geändert (Titel,
+// Beschreibung, Status, verworfen — `content_updated_at`), passt der Vorschlag
+// womöglich nicht mehr. Der Knopf verschwindet dann, ein Hinweis bleibt. Alt-
+// Läufe ohne `beat_updated_at` messen gegen den Laufzeitpunkt.
 //
 // Eine Aktion läuft über die BESTEHENDEN Mutationspfade (Beat-PATCH mit
 // Undo-Record, toggleBeatVerworfen, addBeatRelation) — die KI schlägt vor, der
@@ -19,6 +26,14 @@ import { BEAT_REL_TYPES } from './constants.js';
 
 export const KONFLIKT_TYPES = ['status', 'chronologie', 'kausalitaet', 'setup_payoff', 'strang', 'figur', 'weltgesetz', 'spannung', 'logik', 'struktur'];
 const STATUS_WERTE = ['im_buch', 'geplant'];
+
+// Zeitstempel → ms. SQLite-„YYYY-MM-DD HH:MM:SS" ohne Zone ist UTC (wie
+// routes/jobs/plot/result.js#_ts), nicht Browser-Lokalzeit.
+function _ts(s) {
+  if (!s) return NaN;
+  const str = String(s);
+  return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(str) ? str : `${str.replace(' ', 'T')}Z`);
+}
 
 export function konfliktActionState() {
   return {
@@ -75,13 +90,32 @@ export const konfliktActionMethods = {
     return null;
   },
 
+  // Wurde der Beat seit dem Lauf inhaltlich geändert? Bezug: die Inhaltszeit
+  // beim Lauf (beat_updated_at), sonst der Laufzeitpunkt. Unbekannt → nein.
+  _konfliktBeatChanged(k, beat) {
+    const live = _ts(beat?.content_updated_at);
+    if (!Number.isFinite(live)) return false;
+    const ref = _ts(k.beat_updated_at || this.consistencyResult?.createdAt);
+    return Number.isFinite(ref) && live > ref;
+  },
+
+  // Hinweis statt Knopf: es gäbe eine Aktion, aber der Beat ist seitdem geändert.
+  konfliktActionStale(k, idx) {
+    const beat = this._konfliktBeat(k);
+    if (!this._konfliktAction(k) || !beat || this.konfliktApplied(idx)) return false;
+    return this._konfliktBeatChanged(k, beat);
+  },
+
   // Knopf zeigen? Nur wenn der Beat (und bei Relation das Ziel) noch existiert,
-  // die Aktion nicht schon angewendet ist und sie nicht bereits erfüllt ist.
+  // seit dem Lauf nicht geändert wurde, die Aktion nicht schon angewendet und
+  // nicht bereits erfüllt ist. Keine Status-Aktion auf einem (inzwischen)
+  // verworfenen Beat.
   konfliktActionPending(k, idx) {
     const a = this._konfliktAction(k);
     const beat = this._konfliktBeat(k);
     if (!a || !beat || this.konfliktApplied(idx)) return false;
-    if (a.art === 'status') return beat.status !== a.wert;
+    if (this._konfliktBeatChanged(k, beat)) return false;
+    if (a.art === 'status') return !beat.verworfen && beat.status !== a.wert;
     if (a.art === 'verwerfen') return !beat.verworfen;
     const ziel = (this.beats || []).find(b => b.id === a.ziel_beat_id);
     if (!ziel || ziel.id === beat.id) return false;
@@ -101,7 +135,10 @@ export const konfliktActionMethods = {
 
   async applyKonfliktAction(k, idx) {
     const app = window.__app;
-    if (this.busy || !this.konfliktActionPending(k, idx)) return;
+    if (this.busy || this._inHistoryFlight || !this.konfliktActionPending(k, idx)) return;
+    // Nur die Gültigkeitsprüfung: die drei Aktionen setzen `busy` selbst
+    // (_beginMutation). Nach einem Buchwechsel gehört der Befund nicht mehr zum Board.
+    const scope = this._mutationScope();
     const a = this._konfliktAction(k);
     const beat = this._konfliktBeat(k);
     let ok = false;
@@ -125,6 +162,7 @@ export const konfliktActionMethods = {
       ok = (this.relations || []).some(r =>
         r.from_beat_id === beat.id && r.to_beat_id === a.ziel_beat_id && r.typ === a.typ);
     }
+    if (!scope.ok()) return;
     if (ok) {
       this.appliedKonflikte = { ...this.appliedKonflikte, [this._konfliktKey(idx)]: true };
     } else if (!this.errorMessage) {
@@ -137,21 +175,23 @@ export const konfliktActionMethods = {
   async _konfliktSetStatus(beat, wert) {
     const app = window.__app;
     const before = { status: beat.status };
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return false;
     try {
       const updated = await fetchJson(`/plot/beats/${beat.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: wert }),
       });
+      if (!m.ok()) return false;
       this._replaceBeat({ ...updated, occ_count: beat.occ_count, occ_top: beat.occ_top });
       this._recordBeatFields(beat.id, before, { status: wert });
       app.refreshPlotBeatCounts?.();
       this.errorMessage = '';
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
       return false;
-    } finally { this.busy = false; }
+    } finally { m.end(); }
   },
 };

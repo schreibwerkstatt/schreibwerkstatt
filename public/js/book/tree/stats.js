@@ -124,6 +124,17 @@ export const treeStatsMethods = {
   // routes/sync.js#computeStats). tok = chars / CHARS_PER_TOKEN.
   _syncPageStatsAfterSave(page, html) {
     if (!page?.id) return;
+    // Buch des ABSCHNITTS, nicht das gewaehlte: ein Save kann erst nach einem
+    // Buchwechsel ankommen. Server-Abschnitte tragen `book_id`; Aufrufer, die
+    // nur `{ id, updated_at }` reichen, speichern einen Abschnitt des Baums.
+    // Ein Schaetzwert in `tokEsts` belegt das ebenso (die Map wird beim
+    // Buchwechsel geleert). Unbekannt → nichts schreiben statt unter fremder
+    // Buch-ID.
+    const selected = this.$store?.nav?.selectedBookId ?? null;
+    const inTree = !!this.tokEsts?.[page.id]
+      || (this.$store?.nav?.pages || []).some(p => String(p.id) === String(page.id));
+    const bookId = page.book_id ?? (inTree ? selected : null);
+    const ownBook = bookId != null && String(bookId) === String(selected);
     // Gespeicherte Seite kann Abbildungen hinzugefuegt oder entfernt haben — die
     // Anker im Index sind jetzt andere, also darf der Ziel-Picker seine
     // gecachte Liste nicht behalten. Bewusst UNGATED (nicht „nur wenn <figure>
@@ -132,7 +143,7 @@ export const treeStatsMethods = {
     // geaendert. Der Cache spart einen Fetch pro Picker-Oeffnung, nicht pro Save.
     // Dieser Hook laeuft aus allen drei Editoren — ein Signal deckt alle ab.
     window.dispatchEvent(new CustomEvent(EVT.XREFS_CHANGED, {
-      detail: { bookId: this.$store?.nav?.selectedBookId ?? null },
+      detail: { bookId: bookId ?? selected },
     }));
     const normalized = htmlToPlainText(String(html || ''));
     const words = normalized === '' ? 0 : normalized.split(/\s+/).length;
@@ -144,20 +155,24 @@ export const treeStatsMethods = {
     // Schreibsprint im Header: nur eigene Saves zählen. Delta gegen den zuletzt
     // bekannten Stand des Abschnitts; ohne bekannten Stand (Buch lädt noch)
     // nicht raten — sonst zählte der ganze Abschnitt als neu geschrieben.
-    const prev = this.tokEsts?.[page.id];
-    if (prev && Number.isFinite(Number(prev.chars))) {
-      noteOwnSprintChars(this.$store?.nav?.selectedBookId, stat.chars - Number(prev.chars));
+    // Plaketten und Sprint gehoeren dem gewaehlten Buch — ein Abschnitt aus
+    // einem anderen hat dort nichts zu suchen.
+    if (ownBook) {
+      const prev = this.tokEsts?.[page.id];
+      if (prev && Number.isFinite(Number(prev.chars))) {
+        noteOwnSprintChars(selected, stat.chars - Number(prev.chars));
+      }
+      this.tokEsts = { ...this.tokEsts, [page.id]: stat };
     }
-    this.tokEsts = { ...this.tokEsts, [page.id]: stat };
     // Offline angelegt (temporäre ID, repo/structure-queue.js): der Server kennt
     // den Abschnitt noch nicht.
-    if (!this.$store.nav.selectedBookId || Number(page.id) < 0) return;
+    if (bookId == null || Number(page.id) < 0) return;
     fetch('/history/page-stats/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify([{
         page_id: page.id,
-        book_id: parseInt(this.$store.nav.selectedBookId),
+        book_id: parseInt(bookId),
         tok: stat.tok,
         words: stat.words,
         chars: stat.chars,

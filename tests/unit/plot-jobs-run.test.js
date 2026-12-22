@@ -20,13 +20,16 @@ const ai = require('../../lib/ai');
 // callAI vor dem ersten Laden von routes/jobs/shared ersetzen (dort destrukturiert).
 const calls = [];
 let nextAnswer = null;
+let onCall = null;
 ai.callAI = async (prompt, system, onProgress, maxTokens, signal, provider, schema) => {
   calls.push({ prompt: String(prompt), system: String(system), maxTokens, schema });
+  if (onCall) onCall();
   return { text: JSON.stringify(nextAnswer), tokensIn: 100, tokensOut: 50, truncated: false, model: 'mock' };
 };
 ai.parseJSON = ai.parseJSON || ((t) => JSON.parse(t));
 
 const { createJob, jobs } = require('../../routes/jobs/shared');
+const stored0 = (j) => plot.getPlotConsistencyRun(j.result.runId);
 const { runPlotBrainstormJob, runPlotConsistencyJob } = require('../../routes/jobs/plot');
 
 const USER = 'plotrun@example.com';
@@ -49,7 +52,7 @@ test('Brainstorm: Zielakt per ID, Sprachregel aus der Buch-Locale, Output-Budget
   assert.equal(j.status, 'done', j.error);
   assert.equal(j.result.vorschlaege.length, 1);
   const { prompt, maxTokens } = calls.at(-1);
-  assert.ok(prompt.includes('ZIEL-AKT: "Akt 1" (eigener Akt von Strang „Mara")'));
+  assert.ok(prompt.includes('ZIEL-AKT: «Akt 1» (eigener Akt von Strang «Mara») im Strang «Mara»'));
   assert.ok(prompt.includes('AUSGABESPRACHE'));
   assert.ok(prompt.includes('«Ein Fremder kommt ins Dorf.»'));
   assert.ok(maxTokens >= 8000);
@@ -77,7 +80,8 @@ test('Consistency: Normalisierung + Persistenz; Folgelauf bekommt den Vorlauf (D
   assert.ok(!('seit_letztem_lauf' in k1));
   assert.deepEqual(j.result.erledigt, []);
   const first = calls.at(-1);
-  assert.ok(first.prompt.includes('=== STRANG „Mara" — EIGENE AKTSTRUKTUR'));
+  assert.ok(first.prompt.includes('=== STRANG «Mara» — EIGENE AKTSTRUKTUR'));
+  assert.ok(stored0(j).result.context_at, 'Stichtag des Kontext-Ladens im Lauf');
   assert.ok(!first.prompt.includes('VORLAUF'));
   assert.ok(!first.schema.properties.konflikte.items.properties.seit_letztem_lauf);
   const stored = plot.getPlotConsistencyRun(j.result.runId);
@@ -85,7 +89,7 @@ test('Consistency: Normalisierung + Persistenz; Folgelauf bekommt den Vorlauf (D
   assert.equal(stored.result.konflikte[0].typ, 'status');
 
   // Beat nach dem Lauf ändern → taucht im Vorlauf als „geändert" auf.
-  db.prepare(`UPDATE plot_beats SET beschreibung = 'neu', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now', '+1 second') WHERE id = ?`).run(b1.id);
+  db.prepare(`UPDATE plot_beats SET beschreibung = 'neu', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now', '+1 second'), content_updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now', '+1 second') WHERE id = ?`).run(b1.id);
   nextAnswer = {
     konflikte: [{ beat: 'Maras Flucht', beat_id: b2.id, schwere: 'stark', typ: 'setup_payoff', problem: 'Flucht ohne Anlass.', vorschlag: 'x',
       aktion: { art: 'keine', wert: null, typ: null, ziel_beat_id: null }, seit_letztem_lauf: 'bestehend' }],
@@ -101,7 +105,62 @@ test('Consistency: Normalisierung + Persistenz; Folgelauf bekommt den Vorlauf (D
   assert.equal(j2.result.vorlaufRunId, j.result.runId);
   const second = calls.at(-1);
   assert.ok(second.prompt.includes('VORLAUF'));
-  assert.ok(second.prompt.includes(`[#${b1.id}] Auftakt (status): «Steht schon im Buch.»`));
-  assert.ok(second.prompt.includes(`Seitdem inhaltlich geänderte oder neue Beats: [#${b1.id}] Auftakt`));
+  assert.ok(second.prompt.includes(`[#${b1.id}] «Auftakt» (status): «Steht schon im Buch.»`));
+  assert.ok(second.prompt.includes(`Seitdem inhaltlich geänderte oder neue Beats: [#${b1.id}] «Auftakt»`));
   assert.ok(second.schema.properties.konflikte.items.required.includes('seit_letztem_lauf'));
+});
+
+test('Brainstorm: „nicht wiederholen" aus der vollen Zelle, verworfene getrennt; Label auf Titel-Grenze', async () => {
+  const cellAct = plot.createAct(BOOK, USER, { name: 'Akt 2' });
+  plot.createBeat(BOOK, cellAct.id, USER, { titel: 'Brücke brennt' });
+  plot.createBeat(BOOK, cellAct.id, USER, { titel: 'Verrat am Fluss', verworfen: 1 });
+  nextAnswer = { vorschlaege: [{ label: 'L'.repeat(260), begruendung: 'B' }] };
+  const jobId = createJob('plot-brainstorm', BOOK, USER, 'x');
+  await runPlotBrainstormJob(jobId, BOOK, cellAct.id, null, USER);
+  const j = jobs.get(jobId);
+  assert.equal(j.status, 'done', j.error);
+  const { prompt } = calls.at(-1);
+  assert.match(prompt, /BEREITS VORHANDENE BEATS IN DIESEM AKT \(NICHT wiederholen\):\n- «Brücke brennt»\n/);
+  assert.match(prompt, /VOM AUTOR VERWORFEN IN DIESEM AKT[^\n]*: «Verrat am Fluss»/);
+  assert.ok(!/NICHT wiederholen\):\n[^\n]*\n- «Verrat am Fluss»/.test(prompt), 'verworfene nicht in der aktiven Liste');
+  assert.equal(j.result.vorschlaege[0].label.length, 200);
+  assert.ok(j.result.vorschlaege[0].label.endsWith('…'));
+});
+
+test('Brainstorm: archivierter Zielakt → Job-Fehler, kein KI-Call', async () => {
+  const arch = plot.createAct(BOOK, USER, { name: 'Akt Archiv' });
+  db.prepare('UPDATE plot_acts SET archiviert = 1 WHERE id = ?').run(arch.id);
+  const before = calls.length;
+  const jobId = createJob('plot-brainstorm', BOOK, USER, 'x');
+  await runPlotBrainstormJob(jobId, BOOK, arch.id, null, USER);
+  const j = jobs.get(jobId);
+  assert.equal(j.status, 'error');
+  assert.equal(j.error, 'job.error.plot.actArchived');
+  assert.equal(calls.length, before);
+});
+
+test('Abbruch während des KI-Calls: kein Lauf in der Historie', async () => {
+  const runsBefore = plot.listPlotConsistencyRuns(BOOK, USER).length;
+  nextAnswer = { konflikte: [], erledigt: [], fazit: 'ok' };
+  const jobId = createJob('plot-consistency', BOOK, USER, 'x');
+  onCall = () => { jobs.get(jobId).cancelled = true; };
+  try {
+    await runPlotConsistencyJob(jobId, BOOK, USER);
+  } finally { onCall = null; }
+  assert.equal(jobs.get(jobId).status, 'cancelled');
+  assert.equal(plot.listPlotConsistencyRuns(BOOK, USER).length, runsBefore);
+});
+
+test('Consistency: Zeit-Messung steht als «bereits gemessen» im Prompt', async () => {
+  const zAct = plot.createAct(BOOK, USER, { name: 'Akt Zeit' });
+  plot.createBeat(BOOK, zAct.id, USER, { titel: 'Spät', zeit: '1995' });
+  plot.createBeat(BOOK, zAct.id, USER, { titel: 'Früh', zeit: '1980' });
+  nextAnswer = { konflikte: [], erledigt: [], fazit: 'ok' };
+  const jobId = createJob('plot-consistency', BOOK, USER, 'x');
+  await runPlotConsistencyJob(jobId, BOOK, USER);
+  assert.equal(jobs.get(jobId).status, 'done', jobs.get(jobId).error);
+  const { prompt } = calls.at(-1);
+  assert.match(prompt, /BEREITS GEMESSEN \(Zeit-Messung der App/);
+  assert.match(prompt, /«Früh»: 1980 steht nach «Spät» \(1995\)/);
+  assert.match(prompt, /Melde diese Punkte NICHT erneut/);
 });

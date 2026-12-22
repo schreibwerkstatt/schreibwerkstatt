@@ -3,7 +3,8 @@
 //   POST /hubspot/:book_id/test     — Token pruefen (/account-info/v3/details)
 //   POST /hubspot/:book_id/blogs    — Combobox-Quelle Blogs
 //   POST /hubspot/:book_id/authors  — Combobox-Quelle Autoren
-//   POST /hubspot/:book_id/connect  — Token + Blog + Autor speichern
+//   POST /hubspot/:book_id/connect  — Token + Blog + Autor speichern;
+//                                     409 HUBSPOT_SYNC_RUNNING, solange ein Sync laeuft
 // Status, Trennen, Links, Konflikt-Diff und -Aufloesung teilen sich beide
 // Blog-Syncs: routes/sync-router.js (Adapter lib/sync/providers/hubspot.js).
 //
@@ -21,6 +22,7 @@ const hubspot = require('../db/hubspot');
 const { createHubspotClient } = require('../lib/hubspot-client');
 const hubspotProvider = require('../lib/sync/providers/hubspot');
 const { mountSyncRoutes, sendRemoteError } = require('./sync-router');
+const { syncBusy } = require('./jobs/sync/routes');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -102,6 +104,10 @@ router.post('/:book_id/connect', aclParamGuard('editor'), jsonBody, async (req, 
   if (!authorId) return res.status(400).json({ error_code: 'HUBSPOT_AUTHOR_REQUIRED' });
   const token = _resolveToken(req, bookId);
   if (!token) return res.status(400).json({ error_code: 'HUBSPOT_TOKEN_REQUIRED' });
+  // Laeuft ein Sync des Buchs (Import, Push, Abgleich, Bilder-Nachzug …),
+  // schriebe er nach einem Zielwechsel Links mit Post-IDs des alten Blogs.
+  // Erst nach dem Lauf speichern.
+  if (syncBusy(hubspotProvider, bookId)) return res.status(409).json({ error_code: 'HUBSPOT_SYNC_RUNNING' });
   let portalId = null;
   try {
     const me = await createHubspotClient({ token }).me();
@@ -109,6 +115,8 @@ router.post('/:book_id/connect', aclParamGuard('editor'), jsonBody, async (req, 
   } catch (e) {
     return sendRemoteError(res, e, 'HUBSPOT');
   }
+  // Nochmals nach dem Test-Call: waehrenddessen kann ein Job gestartet sein.
+  if (syncBusy(hubspotProvider, bookId)) return res.status(409).json({ error_code: 'HUBSPOT_SYNC_RUNNING' });
   // `targetChanged`: anderer Blog oder anderes Portal → Links und Import-Stand
   // wurden verworfen (db/hubspot.js#upsertConnection).
   const conn = hubspot.upsertConnection({

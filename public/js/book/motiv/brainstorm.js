@@ -3,63 +3,30 @@
 // der Autor übernimmt sie einzeln (→ Theme/Motiv anlegen) oder verwirft sie. Ein
 // Lauf lässt sich später aus der Historie wieder öffnen. Nie im Text.
 
-import { fetchJson, sendJson } from '../../utils.js';
-import { startPoll, isCancelledJob } from '../../cards/job-helpers.js';
-import { isSelectedBook } from '../../cards/book-guard.js';
+import { sendJson } from '../../utils.js';
+import { scrollToWhenReady } from '../../utils/scroll-when-ready.js';
 import { makeRunHistoryMethods } from '../../run-history.js';
 
 export const brainstormMethods = {
   // Ein Knopf: der Job liest geänderte Kapitel als Delta und ein unverändertes
   // Buch ganz neu (routes/jobs/motif-brainstorm.js) — Wiederholen ergibt so
   // immer frische Vorschläge statt des letzten Laufs.
-  async runBrainstorm() {
-    const bookId = this.$store.nav.selectedBookId;
-    if (!bookId || this.brainstorming) return;
-    this.brainstorming = true;
-    this.brainstormProgress = 0;
-    this.brainstormStatus = '';
-    this.errorMessage = '';
-    try {
-      const { jobId } = await fetchJson('/jobs/motif-brainstorm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: bookId }),
-      });
-      // Buch während des POST gewechselt: kein Poller mehr — er legte die
-      // Vorschläge des alten Buchs ins neue, und «Übernehmen» legte sie dort an.
-      if (!isSelectedBook(bookId)) return;
-      this.motivBrainstormJobId = jobId;
-      startPoll(this, {
-        timerProp: '_brainstormPollTimer',
-        jobId,
-        progressProp: 'brainstormProgress',
-        onProgress: (job) => { this.brainstormStatus = job.statusText ? window.__app.t(job.statusText, job.statusParams) : ''; },
-        onDone: (job) => {
-          this.brainstorming = false;
-          this.motivBrainstormJobId = null;
-          this.suggestions = (job.result?.vorschlaege || []);
-          // Alles schon katalogisiert: ohne Zeile sähe der Lauf wie verpufft aus.
-          this.brainstormStatus = this.suggestions.length ? '' : window.__app.t('motiv.brainstorm.noneNew');
-          // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
-          this.selectedBrainstormRunId = job.result?.runId || null;
-          this.loadBrainstormRuns();
-          // Panel + Historie stehen unten (überdecken den Graphen nicht) → hinscrollen.
-          if (this.suggestions.length) this._scrollToSuggestions();
-        },
-        onNotFound: () => { this.brainstorming = false; this.brainstormStatus = ''; this.motivBrainstormJobId = null; },
-        onError: (job) => {
-          this.brainstorming = false;
-          this.motivBrainstormJobId = null;
-          // Abgebrochen ist kein Fehler: neutrale Statuszeile.
-          if (isCancelledJob(job)) { this.brainstormProgress = 0; this.brainstormStatus = window.__app.t('job.cancelled'); return; }
-          this.brainstormStatus = '';
-          this.errorMessage = window.__app.t('motiv.error.brainstorm');
-        },
-      });
-    } catch (e) {
-      this.brainstorming = false;
-      this.errorMessage = window.__app.t('motiv.error.brainstorm');
-    }
+  runBrainstorm() {
+    return this._runMotivJob({
+      path: '/jobs/motif-brainstorm',
+      busyProp: 'brainstorming', progressProp: 'brainstormProgress', statusProp: 'brainstormStatus',
+      jobIdProp: 'motivBrainstormJobId', timerProp: '_brainstormPollTimer', errorKey: 'motiv.error.brainstorm',
+      onDone: (job) => {
+        this.suggestions = (job.result?.vorschlaege || []);
+        // Alles schon katalogisiert: ohne Zeile sähe der Lauf wie verpufft aus.
+        this.brainstormStatus = this.suggestions.length ? '' : window.__app.t('motiv.brainstorm.noneNew');
+        // Frisch persistierten Lauf als ausgewählt markieren + Historie neu laden.
+        this.selectedBrainstormRunId = job.result?.runId || null;
+        this.loadBrainstormRuns();
+        // Panel + Historie stehen unten (überdecken den Graphen nicht) → hinscrollen.
+        if (this.suggestions.length) this._scrollToSuggestions();
+      },
+    });
   },
 
   // Vorschlags-Panel + Lauf-Auswahl leeren (geteilt von toggle-close/delete).
@@ -131,7 +98,8 @@ export const brainstormMethods = {
 
   // Zum Vorschlags-Panel scrollen (steht unten beim Verlauf). Geteilt von frischem
   // Lauf + Reopen, damit der geöffnete Lauf sichtbar wird, ohne den Graphen zu decken.
+  // Über scrollToWhenReady: wartet, bis das Panel gerendert und stillsteht.
   _scrollToSuggestions() {
-    this.$nextTick(() => this.$root?.querySelector('.motiv-suggestions')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    scrollToWhenReady(() => document.querySelector('.card--motiv .motiv-suggestions'), { block: 'nearest' });
   },
 };

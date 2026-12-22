@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hubspotToAppHtml, appToHubspotHtml } from '../../lib/hubspot-html.js';
+import { hubspotToAppHtml, appToHubspotHtml, hubspotLossyParts, hubspotLockedParts } from '../../lib/hubspot-html.js';
 
 test('hubspotToAppHtml strips images, scripts, iframes', () => {
   const input = `
@@ -307,4 +307,89 @@ test('sup, sub, s/del/strike, code und ol[start] bleiben erhalten', () => {
 test('<pre> mit <br> behaelt die Zeilenumbrueche', () => {
   assert.equal(hubspotToAppHtml('<pre>line1<br>line2<br>  line3</pre>'), '<pre>line1\nline2\n  line3</pre>');
   assert.equal(hubspotToAppHtml('<pre><div>a</div><div>b</div></pre>'), '<pre>a\nb\n</pre>');
+});
+
+test('Bildnachweis (p.figure-credit) uebersteht Push und Zuruecklesen ueber drei Zyklen', () => {
+  const app = '<figure><img src="https://x.org/a.png" alt="A"><figcaption>Cap</figcaption><p class="figure-credit">Foto: Keystone</p></figure><p>Text</p>';
+  const pushed = appToHubspotHtml(app, { images: true });
+  // Push: Nachweis als eigener Absatz direkt nach der Figur (kein <p> in der Figur).
+  assert.equal(pushed, '<figure><img src="https://x.org/a.png" alt="A"><figcaption>Cap</figcaption></figure><p class="figure-credit">Foto: Keystone</p><p>Text</p>');
+  // Der eigene Push-Output sperrt nichts.
+  assert.deepEqual(hubspotLossyParts(pushed), []);
+  assert.deepEqual(hubspotLockedParts(pushed), []);
+  let html = app;
+  for (let i = 0; i < 3; i++) {
+    html = hubspotToAppHtml(appToHubspotHtml(html, { images: true }), { images: true });
+    assert.equal(html, app, `Zyklus ${i + 1}`);
+  }
+});
+
+test('Bildnachweis: ohne Bilder faellt er mit der Figur, ein freistehender Absatz bleibt', () => {
+  const pushed = '<figure><img src="https://x.org/a.png" alt="A"></figure><p class="figure-credit">Foto: K</p><p>Text</p>';
+  assert.equal(hubspotToAppHtml(pushed), '<p>Text</p>');
+  // Ohne Marker-Klasse (HubSpot strich sie): normaler Absatz, nicht eingehaengt.
+  assert.equal(
+    hubspotToAppHtml('<figure><img src="https://x.org/a.png" alt="A"></figure><p>Foto: K</p>', { images: true }),
+    '<figure><img src="https://x.org/a.png" alt="A"></figure><p>Foto: K</p>',
+  );
+  // Freistehender Absatz mit Klasse (keine Figur davor): Text bleibt.
+  assert.equal(hubspotToAppHtml('<p>A</p><p class="figure-credit">Foto: K</p>', { images: true }), '<p>A</p><p>Foto: K</p>');
+});
+
+test('geschuetzte Leerzeichen (U+00A0, U+202F) bleiben in Push und Import erhalten', () => {
+  const app = '<p>z.\u00a0B. 10\u202f%  und <em>S.\u00a03</em></p><ul><li>a\u00a0b</li></ul><table><tbody><tr><td>c\u00a0d</td></tr></tbody></table>';
+  const pushed = appToHubspotHtml(app);
+  assert.match(pushed, /<p>z\.\u00a0B\. 10\u202f% und <em>S\.\u00a03<\/em><\/p>/);
+  assert.match(pushed, /<li>a\u00a0b<\/li>/);
+  assert.match(pushed, /<td>c\u00a0d<\/td>/);
+  const back = hubspotToAppHtml('<p>z.&nbsp;B.\n  10&#8239;%</p><div>lose&nbsp;Zeile</div>');
+  assert.equal(back, '<p>z.\u00a0B. 10\u202f%</p><p>lose\u00a0Zeile</p>');
+  // Leerer HubSpot-Abstandshalter bleibt weg.
+  assert.equal(hubspotToAppHtml('<p>&nbsp;</p><p>A</p>'), '<p>A</p>');
+});
+
+test('FIGURE_CREDIT_CLASS deckt sich mit der Markup-SSoT', async () => {
+  const { _internals } = (await import('../../lib/hubspot-html.js')).default;
+  const { FIGURE_CREDIT_CLASS } = await import('../../public/js/figure/figure-html.js');
+  assert.equal(_internals.FIGURE_CREDIT_CLASS, FIGURE_CREDIT_CLASS);
+});
+
+test('Links: mailto:, tel: und #anker gehen beidseitig durch, javascript: und relative nur als Text', () => {
+  const raw = '<p><a href="mailto:a@b.ch">M</a> <a href="tel:+41441234567">T</a> <a href="#kap-2">A</a> '
+    + '<a href="javascript:alert(1)">J</a> <a href="/ueber-uns">R</a> <a href="#">L</a></p>';
+  const want = '<p><a href="mailto:a@b.ch">M</a> <a href="tel:+41441234567">T</a> <a href="#kap-2">A</a> J R L</p>';
+  assert.equal(hubspotToAppHtml(raw), want);
+  assert.equal(appToHubspotHtml(want), want);
+});
+
+test('id-Anker an Ueberschriften bleiben beidseitig, unsichere ids fallen', () => {
+  const raw = '<h1 id="einleitung">E</h1><h3 id="teil.2">T</h3><h5 id="x&quot;y">U</h5><p id="p1">P</p>';
+  const want = '<h2 id="einleitung">E</h2><h3 id="teil.2">T</h3><h4>U</h4><p>P</p>';
+  assert.equal(hubspotToAppHtml(raw), want);
+  assert.equal(appToHubspotHtml(want), want);
+});
+
+test('figure ohne Bild wird entpackt (Bloecke bleiben), mit Bild wie bisher', () => {
+  const raw = '<figure><blockquote><p>Zitat</p></blockquote><figcaption>Quelle</figcaption></figure><p>Nach</p>';
+  assert.equal(hubspotToAppHtml(raw), '<blockquote><p>Zitat</p></blockquote><p>Quelle</p><p>Nach</p>');
+  assert.equal(hubspotToAppHtml(raw, { images: true }), '<blockquote><p>Zitat</p></blockquote><p>Quelle</p><p>Nach</p>');
+  // App-Tabelle in einer Figur geht beim Push nicht verloren.
+  const pushed = appToHubspotHtml('<figure><table><tbody><tr><td>a</td></tr></tbody></table></figure>', { images: true });
+  assert.equal(pushed, '<table><tbody><tr><td>a</td></tr></tbody></table>');
+  // Bild-Figur ohne images faellt weiterhin samt Legende.
+  assert.equal(hubspotToAppHtml('<figure><img src="https://x/a.png"><figcaption>C</figcaption></figure><p>N</p>'), '<p>N</p>');
+});
+
+test('<dl>: Begriff und Erklaerung werden eigene Absaetze', () => {
+  assert.equal(hubspotToAppHtml('<dl><dt>Begriff</dt><dd>Erklaerung</dd><dt>Zwei</dt><dd>Mehr</dd></dl>'),
+    '<p>Begriff</p><p>Erklaerung</p><p>Zwei</p><p>Mehr</p>');
+});
+
+test('eigener Push-Output mit Links, Ankern, entpackter Figur sperrt nie', () => {
+  const app = '<h2 id="a1">A</h2><p><a href="mailto:x@y.z">m</a> <a href="#a1">s</a></p>'
+    + '<figure><table><tbody><tr><td>1</td></tr></tbody></table></figure>'
+    + '<figure><img src="https://x.org/a.png" alt=""><p class="figure-credit">F</p></figure>';
+  const pushed = appToHubspotHtml(app, { images: true });
+  assert.deepEqual(hubspotLossyParts(pushed), []);
+  assert.deepEqual(hubspotLockedParts(pushed), []);
 });

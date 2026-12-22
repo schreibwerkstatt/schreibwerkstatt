@@ -12,7 +12,7 @@
 //  - Klick auf Item oder Enter mit aktiver Idx → activateItem(item)
 //  - Schliesst Palette und ruft passende Aktion (Toggle/Action/Provider-Run).
 
-import { EXCLUSIVE_CARDS, REQUIRED_CONFIG_FLAGS, configFlags } from './feature-registry.js';
+import { EXCLUSIVE_CARDS, REQUIRED_CONFIG_FLAGS, featureCtx } from './feature-registry.js';
 import { highlight } from './palette-fuzzy.js';
 import { PROVIDERS, PALETTE_LEGEND, parseQuery, fulltextQuery } from './palette-providers.js';
 import { buildPaletteSections } from './palette-sections.js';
@@ -261,21 +261,7 @@ export function registerPaletteCard() {
     },
 
     _ctx() {
-      const root = window.__app || {};
-      return {
-        selectedBookId: Alpine.store('nav').selectedBookId,
-        hasBooks: (Alpine.store('nav').books || []).length > 0,
-        pages: Alpine.store('nav').pages,
-        bookRole: root.currentBookRole || null,
-        buchtyp: (typeof root.currentBuchtyp === 'function' ? root.currentBuchtyp() : null) || null,
-        cloudModelEffective: (Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
-        config: configFlags(),
-        // Leiste neben dem Notebook-Editor (action.pageChat/pageIdeen).
-        pageAside: {
-          chat: !!root.canOpenPageAside?.('chat'),
-          ideen: !!root.canOpenPageAside?.('ideen'),
-        },
-      };
+      return featureCtx();
     },
 
     // ── Sektionen-Aufbau ──────────────────────────────────────────────────

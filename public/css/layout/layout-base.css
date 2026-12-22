@@ -94,7 +94,7 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
   justify-content: space-between;
   gap: var(--space-lg);
   flex-wrap: wrap;
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-md);
   min-height: 2.5rem;
 }
 .site-header-center {
@@ -109,6 +109,14 @@ body.focus-mode .session-banner--offline:hover { opacity: 1; }
   font-size: var(--font-size-sm);
   color: var(--color-muted);
   margin-bottom: 0;
+}
+
+/* Handy: die Kopfzeile bricht in Titel- und Knopfzeile um. Der Untertitel
+   bekäme eine dritte Zeile für sich und fällt weg; die umgebrochenen Zeilen
+   rücken enger zusammen. */
+@media (max-width: 600px) {
+  .site-header-row { row-gap: var(--space-sm); }
+  .subtitle { display: none; }
 }
 
 }

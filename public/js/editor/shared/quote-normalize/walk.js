@@ -10,7 +10,7 @@
 //
 // Skip: <pre>, <code>, <script>, <style>.
 
-import { SPACES, isDoubleQuote, isSingleQuote, isQuoteGlyph } from './styles.js';
+import { SPACES, isDoubleQuote, isSingleQuote, isQuoteGlyph, detectQuoteStyle } from './styles.js';
 import { isApostrophe, resolveRun } from './classify.js';
 import { composeBlockSel } from '../dom-block.js';
 
@@ -310,15 +310,43 @@ export function normalizeQuotesInRange(range, style) {
   return _process(nodes, style, range, common);
 }
 
+// Text des Containers mit `\n` an jeder Block- und Zeilengrenze — die
+// Stil-Erkennung muss sehen, wo ein Absatz endet (`…ging.»` + `«Hallo`), sonst
+// liest sie ein Schlusszeichen am Absatzende als Öffner. Skip wie beim Walk.
+function _textWithBreaks(root) {
+  let s = '';
+  const rec = (node) => {
+    for (let n = node.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) { s += n.nodeValue; continue; }
+      if (n.nodeType !== 1) continue;
+      if (n.nodeName === 'BR') { s += '\n'; continue; }
+      if (n.matches && n.matches(SKIP_SEL)) continue;
+      rec(n);
+      if (n.matches && n.matches(QUOTE_BLOCK_SEL)) s += '\n';
+    }
+  };
+  rec(root);
+  return s;
+}
+
+/** Stil, den der Inhalt von `rootEl` durchhält, sonst `fallback` (Region). */
+export function detectBookQuoteStyle(rootEl, fallback) {
+  if (!rootEl || !fallback) return fallback;
+  return detectQuoteStyle(_textWithBreaks(rootEl), fallback);
+}
+
 // String-Variante: normalisiert die Quotes in einem HTML-String off-DOM.
 // Genutzt für KI-Vorschläge (Lektorat-Korrekturen, Seitenchat-Ersatz), bevor
 // sie gespeichert werden — die KI liefert oft gerade `"`/`'`, die nicht zum
-// Buch-Style passen. Round-Trip über ein detached `<div>`; `data-bid` bleibt
+// Buch-Style passen. `style` ist der Stil der Buch-Region; hält der Abschnitt
+// selbst einen anderen deutschen Stil durch, gewinnt der (detectQuoteStyle).
+// Round-Trip über ein detached `<div>`; `data-bid` bleibt
 // erhalten (innerHTML bewahrt Attribute, ensureBlockIds ist idempotent).
 export function normalizeQuotesInHtml(html, style) {
   if (!html || !style) return html;
   const div = document.createElement('div');
   div.innerHTML = html;
-  normalizeQuotes(div, style);
+  // Buch-Stil vor Region: hält der Abschnitt einen Stil durch, gilt der.
+  normalizeQuotes(div, detectBookQuoteStyle(div, style));
   return div.innerHTML;
 }

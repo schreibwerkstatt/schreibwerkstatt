@@ -2,8 +2,10 @@
 // Komponente gespreadet (app.js); `this` bezieht sich dort auf die Komponente.
 //
 // Interne Aufteilung (Submodule):
-//   tree/load.js        — Buch-/Seiten-Laden, Combobox, Kapitel-Anlage,
-//                         Token-Estimate-Backfill. Exportiert auch `insertChapterItem`.
+//   tree/load.js        — Buch-/Seiten-Laden, Combobox, Kapitel-Anlage.
+//                         Exportiert auch `insertChapterItem`.
+//   tree/token-estimates.js — Umfang-Schaetzwerte: Server-Backfill + Nachreichen
+//                         fuer sichtbare Zeilen.
 //   tree/build.js       — Tree-Aufbau aus der bookTree-Antwort (nav.pages/nav.tree +
 //                         Sortier-Indexe, Baum-Revision, Filter-Praedikat),
 //                         Seite entfernen + Nachladen der Sidebar-Plaketten.
@@ -23,6 +25,7 @@
 //                         Bucheditor-Gliederung, Buchorganizer).
 
 import { treeLoadMethods } from './tree/load.js';
+import { treeTokenEstimateMethods } from './tree/token-estimates.js';
 import { treeBuildMethods } from './tree/build.js';
 import { treeCatchUpMethods } from './tree/catchup.js';
 import { treePermissionsMethods } from './tree/permissions.js';
@@ -38,6 +41,7 @@ import { treeSummariesMethods } from './tree/summaries.js';
 
 export const treeMethods = {
   ...treeLoadMethods,
+  ...treeTokenEstimateMethods,
   ...treeBuildMethods,
   ...treeCatchUpMethods,
   ...treePermissionsMethods,

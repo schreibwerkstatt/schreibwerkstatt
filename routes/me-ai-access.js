@@ -24,6 +24,7 @@ const { assertPublicUrl } = require('../lib/ssrf-guard');
 const { ownUsageByType } = require('../db/cost-ledger');
 const { localMonthStartIso, localMonthPeriod } = require('../lib/local-date');
 const logger = require('../logger');
+const { clientIp } = require('../lib/client-ip.js');
 
 const router = express.Router();
 const jsonBody = express.json();
@@ -132,7 +133,7 @@ router.put('/', jsonBody, async (req, res) => {
   // Audit-Spur ueber das bestehende Event: der effektive Provider des Kontos
   // wechselt; `own: true` unterscheidet es von der Admin-Zuweisung.
   appUsers.recordAuditEvent(email, 'ai-provider-changed', {
-    ip: req.ip || null, userAgent: req.get('user-agent') || null,
+    ip: clientIp(req), userAgent: req.get('user-agent') || null,
     meta: { own: true, provider: saved.provider, model: saved.model || null, host: saved.host || null, by: email },
   });
   logger.info(`Eigener KI-Zugang gespeichert (${saved.provider}${saved.model ? ' ' + saved.model : ''}).`);
@@ -174,7 +175,7 @@ router.delete('/', (req, res) => {
   const removed = aiProfiles.deleteOwnProfile(email);
   if (removed) {
     appUsers.recordAuditEvent(email, 'ai-provider-changed', {
-      ip: req.ip || null, userAgent: req.get('user-agent') || null,
+      ip: clientIp(req), userAgent: req.get('user-agent') || null,
       meta: { own: true, provider: null, by: email },
     });
     logger.info('Eigener KI-Zugang entfernt.');

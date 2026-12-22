@@ -307,3 +307,131 @@ test('Titel-Werkstatt komplett geleert → push-needed, Push traegt wieder den S
     assert.doesNotMatch(wp.posts[0].content.raw, /sw-headline|Lead\./);
   } finally { restore(); }
 });
+
+test('Wieder-Anschluss mit Konflikt → Edit in WordPress → Pull: Abschnitt bleibt, Konflikt bleibt', async () => {
+  const bookId = 9108;
+  seedWpBlog(bookId);
+  const page = await contentStore.createPage({
+    book_id: bookId, chapter_id: null, name: 'Beitrag', html: '<p>Lokale Fassung.</p>',
+  }, null);
+  const wp = makeWpStub({
+    posts: [{
+      id: 61, title: { raw: 'Beitrag', rendered: 'Beitrag' },
+      content: { raw: '<p>Blog-Fassung.</p>', rendered: '<p>Blog-Fassung.</p>' }, status: 'publish', slug: 'beitrag',
+      modified_gmt: '2026-01-01T10:00:00', date_gmt: '2026-01-01T10:00:00',
+    }],
+  });
+  const restore = installFetch(wp);
+  try {
+    const r1 = await run('blog-import', id => blogSync.runBlogImportJob(id, bookId, null), bookId);
+    assert.equal(r1.relinkConflicts, 1);
+    assert.equal(blogs.getLinkByPage(page.id).conflict_state, 'detected');
+
+    wp.edit(61, { content: { raw: '<p>Blog neu.</p>', rendered: '<p>Blog neu.</p>' } });
+    const r2 = await pull(bookId);
+    assert.equal(r2.updated, 0, 'offener Konflikt wird nicht ueberschrieben');
+    assert.equal(r2.conflicts, 1);
+    const after = await contentStore.loadPage(page.id);
+    assert.match(after.html, /Lokale Fassung/);
+    assert.equal(blogs.getLinkByPage(page.id).conflict_state, 'detected');
+  } finally { restore(); }
+});
+
+test('Import/Pull-Fehler enden als i18n-Key, nicht als roher Code', async () => {
+  const bookId = 9109;
+  const connId = seedWpBlog(bookId);
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const pullFirst = await runJob('blog-pull', bookId, id => blogSync.runBlogPullJob(id, bookId, null));
+    assert.equal(pullFirst.status, 'error');
+    assert.equal(pullFirst.error, 'blog.error.BLOG_IMPORT_FIRST');
+
+    blogs.markInitialImportDone(connId);
+    const again = await runJob('blog-import', bookId, id => blogSync.runBlogImportJob(id, bookId, null));
+    assert.equal(again.error, 'blog.error.BLOG_ALREADY_IMPORTED');
+
+    // Zugang abgelehnt: 401 auf die Liste.
+    const inner = wp.fetch;
+    wp.fetch = async (url, init) => (/\/posts\b/.test(String(url))
+      ? { ok: false, status: 401, headers: { get: () => null }, text: async () => '{}', arrayBuffer: async () => new ArrayBuffer(2) }
+      : inner(url, init));
+    globalThis.fetch = wp.fetch;
+    const denied = await runJob('blog-pull', bookId, id => blogSync.runBlogPullJob(id, bookId, null));
+    assert.equal(denied.error, 'blog.error.BLOG_AUTH_FAILED');
+  } finally { restore(); }
+});
+
+// Fehlalarm-Konflikte: Veroeffentlichen drueben bewegt nur `modified_gmt`.
+async function pushedPage(bookId, wp) {
+  const connId = seedWpBlog(bookId);
+  blogs.markInitialImportDone(connId);
+  const page = await contentStore.createPage({
+    book_id: bookId, chapter_id: null, name: 'Beitrag', html: '<p>Erste Fassung.</p>',
+  }, null);
+  const r = await push(bookId, [page.id]);
+  assert.equal(r.createdRemote, 1);
+  assert.ok(blogs.getLinkByPage(page.id).wp_content_hash, 'Push merkt den Inhalts-Hash');
+  return { page, postId: blogs.getLinkByPage(page.id).wp_post_id };
+}
+
+test('Nur Status drueben geaendert + lokaler Edit: Pull meldet keinen Konflikt, Push geht durch', async () => {
+  const bookId = 9110;
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const { page, postId } = await pushedPage(bookId, wp);
+    wp.edit(postId, { status: 'publish' });
+    await tick();
+    await contentStore.savePage(page.id, { html: '<p>Lokal weiter.</p>' }, null);
+
+    const r = await pull(bookId);
+    assert.equal(r.conflicts, 0);
+    assert.equal(r.updated, 0);
+    const link = blogs.getLinkByPage(page.id);
+    assert.equal(link.conflict_state, null);
+    assert.equal(link.wp_status, 'publish');
+    assert.equal(link.wp_modified_at, wp.posts[0].modified_gmt, 'Stempel als gesehen uebernommen');
+    assert.match((await contentStore.loadPage(page.id)).html, /Lokal weiter/);
+
+    // Wieder nur Status drueben, dann Push: Vorab-Pruefung ohne Konflikt.
+    wp.edit(postId, { status: 'private' });
+    // Sekundengenauer Stempel: sicher juenger als der eben gesehene.
+    wp.posts[0].modified_gmt = new Date(Date.now() + 5000).toISOString().slice(0, 19);
+    const r2 = await push(bookId, [page.id]);
+    assert.equal(r2.pushed, 1);
+    assert.match(wp.posts[0].content.raw, /Lokal weiter/);
+  } finally { restore(); }
+});
+
+test('Text drueben geaendert + lokaler Edit: Pull und Push melden weiterhin Konflikt', async () => {
+  const bookId = 9111;
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const { page, postId } = await pushedPage(bookId, wp);
+    wp.edit(postId, { content: { raw: '<p>In WP geaendert.</p>', rendered: '<p>In WP geaendert.</p>' } });
+    await tick();
+    await contentStore.savePage(page.id, { html: '<p>Lokal weiter.</p>' }, null);
+    const failed = await pushFailing(bookId, [page.id]);
+    assert.equal(failed.error, 'blog.error.BLOG_CONFLICT');
+    blogs.setConflictState(page.id, null);
+    const r = await pull(bookId);
+    assert.equal(r.conflicts, 1);
+    assert.equal(blogs.getLinkByPage(page.id).conflict_state, 'detected');
+  } finally { restore(); }
+});
+
+test('Nur Titel drueben geaendert + lokaler Edit: Konflikt (Titel zaehlt zum Inhalt)', async () => {
+  const bookId = 9112;
+  const wp = makeWpStub();
+  const restore = installFetch(wp);
+  try {
+    const { page, postId } = await pushedPage(bookId, wp);
+    wp.edit(postId, { title: { raw: 'Neuer Titel', rendered: 'Neuer Titel' } });
+    await tick();
+    await contentStore.savePage(page.id, { html: '<p>Lokal weiter.</p>' }, null);
+    const r = await pull(bookId);
+    assert.equal(r.conflicts, 1);
+  } finally { restore(); }
+});

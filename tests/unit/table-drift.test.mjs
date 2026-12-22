@@ -1,7 +1,7 @@
 // Tabellen-Kette: die BEWUSSTEN Selektor-Kopien und die Schicht-Entscheidungen.
 //
 // Warum die Kopien existieren — dieselbe Begruendung wie bei mermaid-drift und
-// cite-guard-drift: lib/html-text.js ist parserfrei und arbeitet mit einer
+// cite-guard-drift: public/js/html-text.js (Basis fuer Server und Browser) ist parserfrei und arbeitet mit einer
 // Regex; public/js/tts-segment.js muss pre-auth ladbar bleiben (der Share-Reader
 // importiert es) und darf nichts aus dem App-Bundle ziehen; das
 // LanguageTool-Mapping haelt sich generell frei von Bundle-Importen.
@@ -22,7 +22,6 @@ import { parseHTML } from 'linkedom';
 
 import { TABLE_SEL } from '../../public/js/table/table-html.js';
 import { TTS_SKIP_BLOCK_SEL, isTtsSkippedBlock, ttsBlockText } from '../../public/js/tts-segment.js';
-import { stripTableBlocks as stripBrowser, htmlToPlainText as plainBrowser } from '../../public/js/html-text.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
@@ -64,22 +63,6 @@ test('mapping.js zieht weiterhin nichts aus dem App-Bundle', () => {
 test('tts-segment.js zieht nichts aus dem App-Bundle', () => {
   const src = read('public/js/tts-segment.js');
   assert.ok(!/from\s+['"].*table\/table-html/.test(src));
-});
-
-test('die beiden html-text-Zwillinge tragen dieselbe Tabellen-Regex', () => {
-  const server = read('lib/html-text.js');
-  const browser = read('public/js/html-text.js');
-  const re = /_TABLE_BLOCK_RE\s*=\s*(\/[^\n]+\/[gimsuy]*)/;
-  const a = server.match(re)?.[1];
-  const b = browser.match(re)?.[1];
-  assert.ok(a, 'lib/html-text.js braucht _TABLE_BLOCK_RE');
-  assert.equal(b, a, 'Frontend- und Server-Regex muessen zeichengleich sein');
-});
-
-test('Server- und Browser-Variante schneiden identisch', () => {
-  const html = `<p>vor</p>${TABLE}<p>nach</p>`;
-  assert.equal(stripTableBlocks(html), stripBrowser(html));
-  assert.equal(htmlToPlainText(html), plainBrowser(html));
 });
 
 // ── Die Entscheidungen pro Schicht ──────────────────────────────────────────

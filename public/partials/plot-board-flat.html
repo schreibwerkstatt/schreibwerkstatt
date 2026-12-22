@@ -57,7 +57,7 @@
                   :aria-label="act.archiviert ? $app.t('plot.act.unarchive') : $app.t('plot.act.archive')">
             <svg class="icon" aria-hidden="true"><use :href="'/icons.svg#' + (act.archiviert ? 'rotate-ccw' : 'archive')"/></svg>
           </button>
-          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-icon-btn--danger" @click="deleteAct(act)" :data-tip="$app.t('plot.act.delete')" :aria-label="$app.t('plot.act.delete')">
+          <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn plot-icon-btn--danger" @click="deleteAct(act)" :disabled="busy" :data-tip="$app.t('plot.act.delete')" :aria-label="$app.t('plot.act.delete')">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
           </button>
           <button type="button" class="icon-btn icon-btn--ghost plot-icon-btn" @click="openActMenu($event, act)"

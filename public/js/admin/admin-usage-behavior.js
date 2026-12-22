@@ -27,7 +27,7 @@ function _derive(report, key, fn) {
 // Quellen der Karten-Oeffnung (lib/usage-events.js#SOURCES), die als Spalte
 // «via …» erscheinen. `other` und Altdaten ohne Quelle fehlen bewusst — die
 // Spalten summieren sich darum nicht immer zu «Geöffnet».
-const ADMIN_SOURCE_COLS = Object.freeze(['palette', 'sidebar', 'tile', 'header', 'card', 'shortcut', 'auto']);
+const ADMIN_SOURCE_COLS = Object.freeze(['palette', 'tools', 'sidebar', 'tile', 'header', 'card', 'shortcut', 'auto']);
 function sourceCounts(sources) {
   return Object.fromEntries(ADMIN_SOURCE_COLS.map(k => [k, sources?.[k] || 0]));
 }

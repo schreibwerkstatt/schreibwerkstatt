@@ -23,6 +23,37 @@ test('alle Anführungszeichen-Stile', () => {
   assert.deepEqual(pairs('»Komm her!« rief Anna.'), [['her!« rief', 'her!«, rief']]);
 });
 
+test('Ich-Erzählung und Plural: Inquit in 1. Person Präsens und im Plural', () => {
+  assert.deepEqual(pairs('«Hier,» sage ich.'), [['Hier,» sage', 'Hier», sage']]);
+  assert.deepEqual(pairs('«Wie bitte?» frage ich.'), [['bitte?» frage', 'bitte?», frage']]);
+  assert.deepEqual(pairs('«Komm her!» rufe ich.'), [['her!» rufe', 'her!», rufe']]);
+  assert.deepEqual(pairs('«Gut» antworte ich.'), [['Gut» antworte', 'Gut», antworte']]);
+  assert.deepEqual(pairs('«Nein,» flüstere ich.'), [['Nein,» flüstere', 'Nein», flüstere']]);
+  assert.deepEqual(pairs('«Ja,» sagten sie.'), [['Ja,» sagten', 'Ja», sagten']]);
+  assert.deepEqual(pairs('«Ja,» bestätigt Tom.'), [['Ja,» bestätigt', 'Ja», bestätigt']]);
+  assert.deepEqual(pairs('«Tom,» unterbreche ich.'), [['Tom,» unterbreche', 'Tom», unterbreche']]);
+});
+
+test('grossgeschriebenes Inquit nach der Rede: Komma, klein, Punkt entfällt', () => {
+  assert.deepEqual(pairs('«Kein Problem.» Sage ich.'), [['Problem.» Sage ich', 'Problem», sage ich']]);
+  assert.deepEqual(pairs('«Ahhh!!» Schreie ich, so laut ich kann.'), [['Ahhh!!» Schreie ich', 'Ahhh!!», schreie ich']]);
+  for (const ok of ['«Ja.» Sagte sie das wirklich?', '«Ja.» Sagte sie das?', '«Ja.» Sie sagte es leise.']) {
+    assert.deepEqual(pairs(ok), [], ok);
+  }
+});
+
+test('Auslassungspunkte mit Leerzeichen vor dem Schlusszeichen', () => {
+  assert.deepEqual(pairs('„Ich weiss nicht …“ murmelte er.'), [['nicht …“ murmelte', 'nicht …“, murmelte']]);
+});
+
+test('Ich-Form: kein Befund bei Possessiv «meine» oder Bitte-Floskel', () => {
+  for (const ok of [
+    '„Komm“ meine Schwester sagte es nie.',
+    '„Komm“ bitte Anna nicht darum.',
+    '«Dogmatik» werfe ich dir keinesfalls vor.',
+  ]) assert.deepEqual(pairs(ok), [], ok);
+});
+
 test('still bei korrekter Rede, eingeschobenem Inquit, Begriffen und Titeln', () => {
   for (const ok of [
     '„Komm her“, sagte sie.',

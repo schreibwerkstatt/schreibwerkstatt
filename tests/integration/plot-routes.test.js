@@ -9,6 +9,10 @@
 //  - Strang-Figurenbindung exklusiv (THREAD_FIGURE_CONFLICT, gegenseitiges Leeren)
 //  - GET /plot/time-check: Chronologie pro Lane, geerbte Strang-Hauptfigur
 //  - GET /plot/links: Gegenrichtung je Achse, pro (Buch, User), Reader 403
+//  - Fremd-Zugriff (:id-Routen → 404), fremde/unbekannte Referenzen → 400
+//    (THREAD_NOT_FOUND, FIGURE_NOT_FOUND, CHAPTER_NOT_FOUND), Feld-Typen
+//    (INVALID_FIELD), Guard vor Feld-Validierung (BOOKID_REQ/403), Strang-Reorder,
+//    Kanten-Fehler (nur Validierungs-Codes 400), geerbtes Kapitel im Indikator
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -293,4 +297,207 @@ test('GET /links: Gegenrichtung je Achse, unbekannte Achse 400, Reader 403', asy
   require('../../db/app-users').createUser({ email: READER, displayName: 'Leser' });
   require('../../db/book-access').grantAccess(BOOK, READER, 'viewer', OWNER);
   assert.equal((await srv.api('GET', `/plot/links?book_id=${BOOK}&kind=figure`, null, { as: READER })).status, 403);
+});
+
+test('Fremder User: PATCH/DELETE auf Beat/Akt/Strang/Kante/Lauf des Autors → 404, nichts geändert', async () => {
+  const act = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Owner-Akt' })).json;
+  const thread = (await srv.api('POST', '/plot/threads', { book_id: BOOK, name: 'Owner-Strang' })).json;
+  const b1 = (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, titel: 'O1' })).json;
+  const b2 = (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, titel: 'O2' })).json;
+  const rel = (await srv.api('POST', '/plot/beat-relations', { book_id: BOOK, from_beat_id: b1.id, to_beat_id: b2.id, typ: 'kausal' })).json;
+  const cRun = plotDb.insertPlotConsistencyRun({ bookId: BOOK, userEmail: OWNER, result: { konflikte: [], fazit: '' } });
+  const bRun = plotDb.insertPlotBrainstormRun({ bookId: BOOK, userEmail: OWNER, actId: act.id, result: { vorschlaege: [] } });
+  const as = { as: OTHER };
+  for (const [method, path, body, code] of [
+    ['PATCH', `/plot/beats/${b1.id}`, { titel: 'X' }, 'BEAT_NOT_FOUND'],
+    ['DELETE', `/plot/beats/${b1.id}`, null, 'BEAT_NOT_FOUND'],
+    ['PATCH', `/plot/acts/${act.id}`, { name: 'X' }, 'ACT_NOT_FOUND'],
+    ['DELETE', `/plot/acts/${act.id}`, null, 'ACT_NOT_FOUND'],
+    ['PATCH', `/plot/threads/${thread.id}`, { name: 'X' }, 'THREAD_NOT_FOUND'],
+    ['DELETE', `/plot/threads/${thread.id}`, null, 'THREAD_NOT_FOUND'],
+    ['POST', `/plot/threads/${thread.id}/fork-acts`, null, 'THREAD_NOT_FOUND'],
+    ['DELETE', `/plot/beat-relations/${rel.id}`, null, 'REL_NOT_FOUND'],
+    ['GET', `/plot/consistency-runs/${cRun}`, null, 'RUN_NOT_FOUND'],
+    ['DELETE', `/plot/consistency-runs/${cRun}`, null, 'RUN_NOT_FOUND'],
+    ['GET', `/plot/brainstorm-runs/${bRun}`, null, 'RUN_NOT_FOUND'],
+    ['DELETE', `/plot/brainstorm-runs/${bRun}`, null, 'RUN_NOT_FOUND'],
+  ]) {
+    const r = await srv.api(method, path, body, as);
+    assert.equal(r.status, 404, `${method} ${path}`);
+    assert.equal(r.json.error_code, code, `${method} ${path}`);
+  }
+  assert.equal(plotDb.getBeat(b1.id).titel, 'O1');
+  assert.equal(plotDb.getAct(act.id).name, 'Owner-Akt');
+  assert.equal(plotDb.getThread(thread.id).name, 'Owner-Strang');
+  assert.ok(plotDb.getBeatRelation(rel.id));
+  assert.ok(plotDb.getPlotConsistencyRun(cRun));
+  assert.ok(plotDb.getPlotBrainstormRun(bRun));
+});
+
+test('POST /beats mit fremdem Akt, Strang oder fremden Figuren', async () => {
+  const myAct = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Mein Akt' })).json;
+  const foreignAct = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Fremder Akt' }, { as: OTHER })).json;
+  const foreignThread = (await srv.api('POST', '/plot/threads', { book_id: BOOK, name: 'Fremder Strang' }, { as: OTHER })).json;
+  db.prepare(`INSERT INTO figures (book_id, user_email, fig_id, name, kurzname, updated_at) VALUES (?, ?, 'fig_fremd', 'Fremd', 'Fremd', ?)`).run(BOOK, OTHER, NOW);
+
+  const a = await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: foreignAct.id, titel: 'X' });
+  assert.equal(a.status, 400);
+  assert.equal(a.json.error_code, 'ACT_MISMATCH');
+  const t = await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: myAct.id, thread_id: foreignThread.id, titel: 'X' });
+  assert.equal(t.status, 400);
+  assert.equal(t.json.error_code, 'THREAD_NOT_FOUND');
+  const unknown = await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: myAct.id, thread_id: 99999999, titel: 'X' });
+  assert.equal(unknown.json.error_code, 'THREAD_NOT_FOUND');
+  // Fremde Figuren fallen still raus (M:N-Filter), der Beat entsteht.
+  const f = await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: myAct.id, titel: 'Mit Fremdfigur', figure_ids: ['fig_fremd'] });
+  assert.equal(f.status, 200);
+  assert.deepEqual(f.json.fig_ids, []);
+  // thread_id null/'' = ohne Strang.
+  for (const v of [null, '']) {
+    const ok = await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: myAct.id, thread_id: v, titel: 'Ohne' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.thread_id, null);
+  }
+});
+
+test('PATCH /beats thread_id: unbekannt/fremd → 400, null leert', async () => {
+  const act = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Akt T' })).json;
+  const own = (await srv.api('POST', '/plot/threads', { book_id: BOOK, name: 'Eigener T' })).json;
+  const foreign = (await srv.api('POST', '/plot/threads', { book_id: BOOK, name: 'Fremd T' }, { as: OTHER })).json;
+  const beat = (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, thread_id: own.id, titel: 'T' })).json;
+  const r = await srv.api('PATCH', `/plot/beats/${beat.id}`, { thread_id: foreign.id });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error_code, 'THREAD_NOT_FOUND');
+  assert.equal(plotDb.getBeat(beat.id).thread_id, own.id, 'nicht still geleert');
+  const clear = await srv.api('PATCH', `/plot/beats/${beat.id}`, { thread_id: null });
+  assert.equal(clear.status, 200);
+  assert.equal(clear.json.thread_id, null);
+});
+
+test('POST /acts mit unbekanntem Strang → THREAD_NOT_FOUND', async () => {
+  const foreign = (await srv.api('POST', '/plot/threads', { book_id: BOOK, name: 'Fremd A' }, { as: OTHER })).json;
+  const r = await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Akt', thread_id: foreign.id });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error_code, 'THREAD_NOT_FOUND');
+  const ok = await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Geteilt', thread_id: null });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.json.thread_id, null);
+});
+
+test('Strang-Bindungen: unbekannte Figur/Kapitel → 400 statt stillem Leeren, null löst', async () => {
+  const B = 9526;
+  seedBook({ id: B, name: 'Bindungsbuch', user: OWNER, now: NOW });
+  db.prepare(`INSERT INTO figures (book_id, user_email, fig_id, name, kurzname, updated_at) VALUES (?, ?, 'fig_bind', 'Bind', 'Bind', ?)`).run(B, OWNER, NOW);
+  const kap = db.prepare('INSERT INTO chapters (book_id, chapter_name) VALUES (?, ?)').run(B, 'K').lastInsertRowid;
+  const fremdKap = db.prepare('INSERT INTO chapters (book_id, chapter_name) VALUES (?, ?)').run(BOOK, 'Anderes Buch').lastInsertRowid;
+  const t = (await srv.api('POST', '/plot/threads', { book_id: B, name: 'S', figure_id: 'fig_bind', chapter_id: kap })).json;
+  assert.equal(t.fig_id, 'fig_bind');
+  for (const [body, code] of [
+    [{ figure_id: 'fig_gibtsnicht' }, 'FIGURE_NOT_FOUND'],
+    [{ draft_figure_id: 99999999 }, 'FIGURE_NOT_FOUND'],
+    [{ chapter_id: fremdKap }, 'CHAPTER_NOT_FOUND'],
+  ]) {
+    const r = await srv.api('PATCH', `/plot/threads/${t.id}`, body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.equal(r.json.error_code, code);
+  }
+  const still = plotDb.getThread(t.id);
+  assert.equal(still.fig_id, 'fig_bind');
+  assert.equal(still.chapter_id, kap);
+  const post = await srv.api('POST', '/plot/threads', { book_id: B, name: 'S2', chapter_id: fremdKap });
+  assert.equal(post.json.error_code, 'CHAPTER_NOT_FOUND');
+  const cleared = (await srv.api('PATCH', `/plot/threads/${t.id}`, { figure_id: null, chapter_id: '' })).json;
+  assert.equal(cleared.figure_id, null);
+  assert.equal(cleared.chapter_id, null);
+});
+
+test('PUT /threads/order: Validierung wie /acts/order, lückenlos', async () => {
+  const B = 9527;
+  seedBook({ id: B, name: 'Strangbuch', user: OWNER, now: NOW });
+  require('../../db/book-access').grantAccess(B, OTHER, 'editor', OWNER);
+  const [t1, t2] = await Promise.all(['a', 'b'].map(async n => (await srv.api('POST', '/plot/threads', { book_id: B, name: n })).json));
+  const fremd = (await srv.api('POST', '/plot/threads', { book_id: B, name: 'f' }, { as: OTHER })).json;
+  for (const order of [[t1.id, t1.id], [t1.id, fremd.id], ['x']]) {
+    const r = await srv.api('PUT', '/plot/threads/order', { book_id: B, order });
+    assert.equal(r.status, 400, JSON.stringify(order));
+    assert.equal(r.json.error_code, 'ORDER_INVALID');
+  }
+  assert.equal((await srv.api('PUT', '/plot/threads/order', { book_id: B, order: [t2.id, t1.id] })).status, 200);
+  assert.deepEqual(plotDb.listThreads(B, OWNER).map(t => [t.id, t.position]), [[t2.id, 0], [t1.id, 1]]);
+});
+
+test('POST /beat-relations: nur Validierungs-Codes werden 400, alles andere 500', async () => {
+  const act = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Rel-Akt' })).json;
+  const b = (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, titel: 'R' })).json;
+  const self = await srv.api('POST', '/plot/beat-relations', { book_id: BOOK, from_beat_id: b.id, to_beat_id: b.id, typ: 'x' });
+  assert.equal(self.json.error_code, 'SELF_RELATION');
+  const orig = plotDb.createBeatRelation;
+  plotDb.createBeatRelation = () => { throw new Error('SQLITE_BUSY'); };
+  try {
+    const r = await srv.api('POST', '/plot/beat-relations', { book_id: BOOK, from_beat_id: b.id, to_beat_id: b.id, typ: 'x' });
+    assert.equal(r.status, 500);
+  } finally {
+    plotDb.createBeatRelation = orig;
+  }
+});
+
+test('Body-Routen: Guard vor Feld-Validierung, einheitliche book_id-Codes', async () => {
+  const FOREIGN = 9528;
+  seedBook({ id: FOREIGN, name: 'Fremdbuch', user: OTHER, now: NOW });
+  // Ohne Rechte am Buch: 403, auch wenn die Felder ungültig sind.
+  for (const [method, path, body] of [
+    ['POST', '/plot/acts', { book_id: FOREIGN }],
+    ['POST', '/plot/threads', { book_id: FOREIGN }],
+    ['POST', '/plot/beats', { book_id: FOREIGN }],
+    ['POST', '/plot/beat-relations', { book_id: FOREIGN }],
+    ['PUT', '/plot/acts/order', { book_id: FOREIGN }],
+    ['PUT', '/plot/threads/order', { book_id: FOREIGN }],
+    ['PUT', '/plot/beats/order', { book_id: FOREIGN }],
+  ]) {
+    assert.equal((await srv.api(method, path, body)).status, 403, `${method} ${path}`);
+    const missing = await srv.api(method, path, {});
+    assert.equal(missing.status, 400, `${method} ${path} ohne book_id`);
+    assert.equal(missing.json.error_code, 'BOOKID_REQ');
+  }
+  const q = await srv.api('GET', '/plot/');
+  assert.equal(q.status, 400);
+  assert.equal(q.json.error_code, 'BOOKID_REQ');
+});
+
+test('Feld-Typen: titel/name nur Strings, beschreibung kein Objekt, farbe "" leert', async () => {
+  const act = (await srv.api('POST', '/plot/acts', { book_id: BOOK, name: 'Typ-Akt', farbe: '#abc' })).json;
+  assert.equal(act.farbe, '#abc');
+  for (const [path, body] of [
+    ['/plot/acts', { book_id: BOOK, name: { a: 1 } }],
+    ['/plot/acts', { book_id: BOOK, name: 'ok', farbe: 7 }],
+    ['/plot/threads', { book_id: BOOK, name: ['x'] }],
+    ['/plot/beats', { book_id: BOOK, act_id: act.id, titel: { toString: 'x' } }],
+    ['/plot/beats', { book_id: BOOK, act_id: act.id, titel: 'ok', beschreibung: { x: 1 } }],
+  ]) {
+    const r = await srv.api('POST', path, body);
+    assert.equal(r.status, 400, JSON.stringify(body));
+    assert.equal(r.json.error_code, 'INVALID_FIELD');
+  }
+  const beat = (await srv.api('POST', '/plot/beats', { book_id: BOOK, act_id: act.id, titel: 'Typ', beschreibung: 'b' })).json;
+  assert.equal((await srv.api('PATCH', `/plot/beats/${beat.id}`, { beschreibung: 42 })).json.error_code, 'INVALID_FIELD');
+  assert.equal((await srv.api('PATCH', `/plot/beats/${beat.id}`, { titel: 5 })).json.error_code, 'INVALID_FIELD');
+  assert.equal((await srv.api('PATCH', `/plot/beats/${beat.id}`, { titel: 'x'.repeat(201) })).json.error_code, 'TITEL_TOO_LONG');
+  assert.equal((await srv.api('PATCH', `/plot/acts/${act.id}`, { name: 'x'.repeat(121) })).json.error_code, 'NAME_TOO_LONG');
+  assert.equal(plotDb.getBeat(beat.id).beschreibung, 'b');
+  const cleared = (await srv.api('PATCH', `/plot/acts/${act.id}`, { farbe: '' })).json;
+  assert.equal(cleared.farbe, null);
+  const thread = (await srv.api('POST', '/plot/threads', { book_id: BOOK, name: 'Typ-Strang', farbe: '#123' })).json;
+  assert.equal((await srv.api('PATCH', `/plot/threads/${thread.id}`, { farbe: '' })).json.farbe, null);
+});
+
+test('Board und Zähler: vom Strang geerbtes Kapitel zählt im Indikator', async () => {
+  const B = 9529;
+  seedBook({ id: B, name: 'Zählbuch', user: OWNER, now: NOW });
+  const kap = db.prepare('INSERT INTO chapters (book_id, chapter_name) VALUES (?, ?)').run(B, 'K').lastInsertRowid;
+  db.prepare('INSERT INTO pages (page_id, book_id, page_name, chapter_id, updated_at) VALUES (952901, ?, ?, ?, ?)').run(B, 'S', kap, NOW);
+  const act = (await srv.api('POST', '/plot/acts', { book_id: B, name: 'A' })).json;
+  const t = (await srv.api('POST', '/plot/threads', { book_id: B, name: 'S', chapter_id: kap })).json;
+  await srv.api('POST', '/plot/beats', { book_id: B, act_id: act.id, thread_id: t.id, titel: 'geerbt' });
+  assert.deepEqual((await srv.api('GET', `/plot/chapter-beat-counts?book_id=${B}`)).json, { [kap]: 1 });
+  assert.deepEqual((await srv.api('GET', `/plot/page-beat-counts?book_id=${B}`)).json, { 952901: 1 });
 });

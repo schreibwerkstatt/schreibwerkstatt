@@ -35,6 +35,7 @@ const { DOC_QUERY_CHARS } = require('../../lib/research-retrieval');
 const { semanticLivePassages } = require('./research-passages');
 const { replaceFindings, placePageIds, FINDING_TYPES } = require('../../db/research-findings');
 const { crosscheckCandidates } = require('../../db/research-jobs');
+const { throwIfAborted } = require('../../lib/abort.js');
 
 const router = express.Router();
 
@@ -56,7 +57,6 @@ const batchMaxTokens = (n) => OUT_BASE_TOKENS + Math.max(1, n) * OUT_PER_ITEM_TO
 
 const _norm = (s) => String(s || '').replace(/[“”„«»"]/g, '"').replace(/[‘’‚]/g, "'").replace(/\s+/g, ' ').trim();
 
-const _abort = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
 
 // Manuskriptstellen eines Kandidaten: verknuepfte Seiten zuerst (der Autor hat
 // gesagt, wo es hingehoert), sonst die semantisch naechsten Seiten-Chunks
@@ -123,7 +123,7 @@ async function runResearchCrosscheckJob(jobId, bookId, itemId, userEmail) {
     const noPlace = [];
     const failed = [];
     for (const item of list) {
-      if (signal?.aborted) throw _abort();
+      throwIfAborted(signal);
       const { passages, error } = await _passages(bookId, item, signal, logger);
       if (passages.length) checkable.push({ ...item, passages });
       else if (error) failed.push(item.id);
@@ -179,7 +179,7 @@ async function runResearchCrosscheckJob(jobId, bookId, itemId, userEmail) {
     const batches = [];
     for (let i = 0; i < checkable.length; i += BATCH) batches.push(checkable.slice(i, i + BATCH));
     for (let b = 0; b < batches.length; b++) {
-      if (signal?.aborted) throw _abort();
+      throwIfAborted(signal);
       const from = 10 + Math.round((b / batches.length) * 85);
       const to = 10 + Math.round(((b + 1) / batches.length) * 85);
       updateJob(jobId, { statusText: 'job.phase.researchCrosscheck', statusParams: { done: b * BATCH, total: checkable.length } });

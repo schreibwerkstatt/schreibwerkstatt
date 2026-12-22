@@ -61,7 +61,7 @@
                autocomplete="current-password"
                :placeholder="blogConnection ? $app.t('blog.connect.passwordReplace') : ''"
                :disabled="blogBusy">
-        <p class="card-form-hint" x-text="$app.t('blog.connect.passwordHint')"></p>
+        <p class="card-form-hint" x-text="$app.t(blogPasswordRequired() && !blogForm.password ? 'blog.connect.passwordRequiredTarget' : 'blog.connect.passwordHint')"></p>
       </div>
 
       <div class="card-form-row">
@@ -128,6 +128,7 @@
       <p class="card-form-saved" x-show="blogMessage" x-cloak x-transition.opacity.duration.250ms x-text="blogMessage"></p>
       <p class="card-form-error" x-show="blogError" x-text="blogError"></p>
       <p class="card-form-warn" x-show="blogCiteWarning" x-cloak role="status" x-text="blogCiteWarning"></p>
+      <p class="card-form-warn" x-show="blogTestWarning" x-cloak role="status" x-text="blogTestWarning"></p>
     </section>
 
     <!-- Der Reiter erscheint nur bei Buchtyp «blog» (_tabAvailable) — kein

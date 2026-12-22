@@ -2,7 +2,8 @@
 // Integration: «Profil & Einstellungen» — Anzeigename (nur lokale Konten,
 // routes/usersettings.js), Löschen eigener Wörterbuch-/Regel-Einträge auch zu
 // einem Buch, aus dem der User entfernt wurde (routes/dictionary.js,
-// routes/languagetool.js#/rules), und die entfernte Spalte model_override.
+// routes/languagetool.js#/rules), die entfernte Spalte model_override und der
+// gespeicherte Zustand der Werkzeug-Kachel (overview_tools_collapsed).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,6 +60,27 @@ test('Anzeigename: lokales Konto änderbar, Sitzung zieht nach', async () => {
     assert.equal(b.status, 400);
     assert.equal(b.json.error_code, 'INVALID_DISPLAY_NAME');
   }
+});
+
+test('Werkzeug-Kachel: eingeklappt wird im Profil gespeichert, nur boolesch', async () => {
+  assert.equal((await srv.api('GET', '/me/settings')).json.overview_tools_collapsed, false, 'Default offen');
+
+  const on = await srv.api('PATCH', '/me/settings', { overview_tools_collapsed: true });
+  assert.equal(on.status, 200, JSON.stringify(on.json));
+  assert.equal(on.json.overview_tools_collapsed, true);
+  assert.equal((await srv.api('GET', '/me/settings')).json.overview_tools_collapsed, true);
+  assert.equal(db.prepare('SELECT overview_tools_collapsed AS v FROM app_users WHERE email = ?').get(LOCAL).v, 1);
+
+  // Ein PATCH ohne das Feld lässt es stehen.
+  await srv.api('PATCH', '/me/settings', { theme: 'dark' });
+  assert.equal((await srv.api('GET', '/me/settings')).json.overview_tools_collapsed, true);
+
+  const bad = await srv.api('PATCH', '/me/settings', { overview_tools_collapsed: 'ja' });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.params.field, 'overview_tools_collapsed');
+
+  await srv.api('PATCH', '/me/settings', { overview_tools_collapsed: false });
+  assert.equal((await srv.api('GET', '/me/settings')).json.overview_tools_collapsed, false);
 });
 
 test('Anzeigename: OIDC-Konto (ohne Passwort) nicht änderbar', async () => {

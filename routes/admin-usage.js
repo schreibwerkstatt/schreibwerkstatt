@@ -15,18 +15,15 @@ const appUsers = require('../db/app-users');
 const { requireAdmin } = require('../lib/admin-mw');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { clientIp } = require('../lib/client-ip.js');
 
 const router = express.Router();
 router.use(requireAdmin);
 
-function _clientIp(req) {
-  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null;
-}
-
 function _auditView(req, kind, meta = {}) {
   try {
     appUsers.recordAuditEvent(sessionEmail(req), 'usage-viewed', {
-      ip: _clientIp(req),
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { kind, ...meta },
     });

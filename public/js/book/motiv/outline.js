@@ -5,6 +5,9 @@
 // Beide lesen dieselbe Gruppierung (`motivGroups`), dieselbe Suche (`motivQuery`)
 // und dieselben Kennzahlen je Motiv — eine Zeile sagt an beiden Orten dasselbe.
 
+import { isChapterItem } from '../tree/chapter-items.js';
+import { heatmapIntensity } from './constants.js';
+
 // Suchtreffer: Name, Beschreibung oder ein Trigger-Begriff enthält die Anfrage.
 export function motifMatchesQuery(m, q) {
   if (!q) return true;
@@ -91,8 +94,7 @@ export function motifSparkCells(occChapters, buckets) {
   const max = Math.max(0, ...sums);
   return buckets.map((b, i) => {
     const n = sums[i];
-    const t = n > 0 && max > 0 ? Math.max(14, Math.round(Math.sqrt(n / max) * 100)) : 0;
-    return { key: b.key, name: b.label, n, t };
+    return { key: b.key, name: b.label, n, t: heatmapIntensity(n, max) };
   });
 }
 
@@ -118,7 +120,7 @@ export const outlineMethods = {
     const map = this._memo('motifSparks', [this.motifs, this.$store.nav.tree], () => {
       const parentOf = new Map();
       for (const t of (this.$store.nav.tree || [])) {
-        if (t.type === 'chapter' && !t.solo && t.parent_id != null) parentOf.set(String(t.id), String(t.parent_id));
+        if (isChapterItem(t) && t.parent_id != null) parentOf.set(String(t.id), String(t.parent_id));
       }
       const buckets = sparkBuckets(this.bandChapters(), parentOf);
       return new Map(this.motifs.map(x => [x.id, motifSparkCells(x.occChapters, buckets)]));

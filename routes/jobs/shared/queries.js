@@ -345,12 +345,18 @@ function getFigurenNamen(bookId, userEmail) {
  * `sanitize(row)` (optional) bearbeitet den gespeicherten Text, BEVOR der Zusatz
  * angehängt wird — der Buch-Chat entfernt so ein Beleg-Echo aus einer Antwort
  * (lib/chat-history-note.js), ohne den Verlaufs-Hinweis selbst anzufassen.
+ *
+ * Abgelöste Runden fallen weg: trägt eine Frage `context_info.supersedes` (ID einer
+ * Antwort derselben Session — «Frage erneut stellen» nach einem Deckel-Abbruch), sieht
+ * das Modell diese Antwort und die Frage(n) direkt davor nicht mehr. Im UI bleiben
+ * sie stehen; dem Modell stünde sonst die abgebrochene Antwort als Vorlage im Verlauf.
  */
 function buildChatMessageHistory(sessionId, { annotate = null, sanitize = null } = {}) {
-  const rows = db.prepare(`
-    SELECT role, content, vorschlaege, context_info FROM chat_messages
+  const all = db.prepare(`
+    SELECT id, role, content, vorschlaege, context_info FROM chat_messages
     WHERE session_id = ? ORDER BY created_at ASC, id ASC
   `).all(sessionId);
+  const rows = _dropSupersededRounds(all);
   const out = [];
   for (const r of rows) {
     const base = sanitize ? sanitize(r) : r.content;
@@ -362,6 +368,36 @@ function buildChatMessageHistory(sessionId, { annotate = null, sanitize = null }
     } else {
       out.push({ role: r.role, content });
     }
+  }
+  return out;
+}
+
+// Antwort-IDs, die eine spätere Frage per `context_info.supersedes` ablöst.
+function _supersededIds(rows) {
+  const ids = new Set();
+  for (const r of rows) {
+    if (r.role !== 'user' || !r.context_info || !r.context_info.includes('supersedes')) continue;
+    try {
+      const id = JSON.parse(r.context_info)?.supersedes;
+      if (Number.isInteger(id)) ids.add(id);
+    } catch { /* kaputtes JSON: nichts ablösen */ }
+  }
+  return ids;
+}
+
+// Abgelöste Antworten samt der Fragen seit der vorigen Antwort entfernen.
+function _dropSupersededRounds(rows) {
+  const superseded = _supersededIds(rows);
+  if (!superseded.size) return rows;
+  const out = [];
+  let roundStart = 0; // Index in `out`, ab dem die Fragen der laufenden Runde stehen
+  for (const r of rows) {
+    if (r.role === 'assistant' && superseded.has(r.id)) {
+      out.length = roundStart;
+      continue;
+    }
+    out.push(r);
+    if (r.role === 'assistant') roundStart = out.length;
   }
   return out;
 }

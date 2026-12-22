@@ -220,6 +220,28 @@ test('Abgebrochener Lauf: neutraler Hinweis statt Fehlerzeile, Eingabe frei', as
   assert.equal(c.isChatSessionRunning(100), false);
 });
 
+// Agentische Chats tragen Grund + Teil-Verlauf an der Frage (`run_failed`): der Fehler
+// steht dann nicht ein zweites Mal oben als Status (er schob «Erneut fragen» unter den
+// Rand). Ohne `run_failed` (Abschnitts-Chat) bleibt die Fehlerzeile.
+for (const withRunFailed of [true, false]) {
+  test(`Fehlgeschlagener Lauf ${withRunFailed ? 'mit' : 'ohne'} run_failed an der Frage: Status-Fehlerzeile ${withRunFailed ? 'entfällt' : 'bleibt'}`, async () => {
+    reset();
+    const c = makeCard();
+    c.chatSessionId = 100;
+    c.chatInput = 'Frage';
+    routes.set('/jobs/chat', { jobId: 'job-1' });
+    routes.set(SESSIONS_URL, [{ id: 100, preview: 'Frage', last_message_at: 'b' }]);
+    await c.sendChatMessage();
+    const ci = withRunFailed ? { context_info: { run_failed: { cancelled: false, error: 'job.error.x' } } } : {};
+    routes.set('/jobs/job-1', { id: 'job-1', status: 'error', error: 'job.error.x' });
+    routes.set('/chat/session/100', { id: 100, messages: [{ id: 7, role: 'user', content: 'Frage', ...ci }] });
+    await pollTick();
+    if (withRunFailed) assert.equal(c.chatStatus, '');
+    else assert.match(c.chatStatus, /common\.errorColon/);
+    assert.equal(c.chatLoading, false);
+  });
+}
+
 // ── Löschen ──────────────────────────────────────────────────────────────────
 
 async function startRun(c) {

@@ -54,4 +54,7 @@ function listSprints(userEmail, bookIds) {
   `).all(userEmail, ...bookIds);
 }
 
-module.exports = { insertSprint, findSprintByStart, listSprints };
+const _get = db.prepare('SELECT id, chars_start, chars_end FROM writing_sprints WHERE id = ?');
+function getSprint(id) { return _get.get(id) || null; }
+
+module.exports = { insertSprint, findSprintByStart, listSprints, getSprint };

@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { normEmail } = require('../lib/email-norm.js');
 
 // Mindestrolle auf dem Buch, um Share-Links anzulegen/zu bearbeiten — und um
 // sie am Leben zu halten: faellt der Ersteller darunter (Zugriff entzogen,
@@ -148,7 +149,7 @@ function revokeSharesByOwnerOnBook(ownerEmail, bookId) {
   const r = db.prepare(`
     UPDATE share_links SET revoked_at = ${NOW_ISO_SQL}
     WHERE owner_email = ? AND book_id = ? AND revoked_at IS NULL
-  `).run(String(ownerEmail || '').trim().toLowerCase(), bookId);
+  `).run(normEmail(ownerEmail), bookId);
   return r.changes;
 }
 
@@ -353,17 +354,25 @@ function getCommentById(id) {
   `).get(id);
 }
 
-// Root-Thread (parent_id IS NULL) als erledigt markieren / wieder oeffnen.
-// Nur fuer Kommentare unter einem Link des angegebenen Owners.
-function setCommentResolved(id, ownerEmail, resolved) {
+// Root-Thread als erledigt markieren / wieder oeffnen, nur unter dem Link `token`
+// (Rechte: routes/share/api.js#guardComment). Ein offener Aenderungsvorschlag gilt
+// dabei als abgelehnt — offen in einem erledigten Thread hielte er `complete` auf falsch.
+const _setResolvedTx = db.transaction((id, token, resolved) => {
   const r = db.prepare(`
     UPDATE share_comments
     SET resolved_at = ${resolved ? NOW_ISO_SQL : 'NULL'}
-    WHERE id = ? AND parent_id IS NULL
-      AND share_token IN (SELECT token FROM share_links WHERE owner_email = ?)
-  `).run(id, ownerEmail);
+    WHERE id = ? AND share_token = ? AND parent_id IS NULL
+  `).run(id, token);
+  if (r.changes > 0 && resolved) {
+    db.prepare(`
+      UPDATE share_comments
+      SET suggestion_state = 'rejected', suggestion_decided_at = ${NOW_ISO_SQL}
+      WHERE id = ? AND suggestion_state = 'open'
+    `).run(id);
+  }
   return r.changes > 0;
-}
+});
+const setCommentResolved = (id, token, resolved) => _setResolvedTx(id, token, resolved);
 
 function listCommentsByToken(token, { order = 'desc' } = {}) {
   const sql = `SELECT sc.id, sc.share_token, sc.parent_id, sc.reader_name, sc.reader_email, sc.reader_token,
@@ -413,12 +422,11 @@ function editReaderComment(commentId, token, readerToken, body, suggestion = und
   return r.changes > 0;
 }
 
-function deleteComment(commentId, ownerEmail) {
+// Owner-Loeschen unter dem Link `token` (Rechte prueft die Route).
+function deleteComment(commentId, token) {
   const r = db.prepare(`
-    DELETE FROM share_comments
-    WHERE id = ?
-      AND share_token IN (SELECT token FROM share_links WHERE owner_email = ?)
-  `).run(commentId, ownerEmail);
+    DELETE FROM share_comments WHERE id = ? AND share_token = ?
+  `).run(commentId, token);
   return r.changes > 0;
 }
 
@@ -430,6 +438,15 @@ function getReaderComment(commentId, token, readerToken) {
     SELECT id, parent_id, suggestion_state FROM share_comments
     WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
   `).get(commentId, token, readerToken);
+}
+
+// Mailadressen der Leser, die in einem Thread geantwortet haben (ohne Root) —
+// Empfaenger bei einer Owner-Antwort (lib/notify.js#maybeNotifyReaderReply).
+function listThreadReaderEmails(rootId) {
+  return db.prepare(`
+    SELECT DISTINCT reader_email FROM share_comments
+    WHERE parent_id = ? AND author_email IS NULL AND reader_email IS NOT NULL AND reader_email <> ''
+  `).all(rootId).map(r => r.reader_email);
 }
 
 function commentHasReplies(commentId) {
@@ -464,27 +481,30 @@ function setReaderCommentResolved(commentId, token, readerToken, resolved) {
   return r.changes > 0;
 }
 
-// Vollständige Kommentare (Root + Antworten, inkl. resolved/author) über ALLE
-// Links eines Owners zu einem Buch. Gleiche Spaltenliste wie listCommentsByToken;
+// Vollständige Kommentare (Root + Antworten, inkl. resolved/author) über die
+// Links eines Buchs: die des Erstellers `ownerEmail`, mit `allLinks` (Buch-Owner)
+// alle Links des Buchs, auch die von Mitarbeitern. Gleiche Spaltenliste wie listCommentsByToken;
 // jede Zeile trägt share_token, damit Reply/Resolve/Delete den richtigen
 // Link/Thread treffen. Zusätzlich der Link-Scope (`link_kind`/`link_page_id`),
 // damit die Leseansicht-Leiste allgemeine (nicht-verankerte) Kommentare der
 // richtigen Seite zuordnen kann (Page-Share → seine Seite). Verankerte
 // Kommentare filtert der Client weiterhin per data-bid auf die gerenderte Seite.
-function listCommentsByOwnerBook(ownerEmail, bookId) {
+function listCommentsByOwnerBook(ownerEmail, bookId, { allLinks = false } = {}) {
   return db.prepare(`
     SELECT sc.id, sc.share_token, sc.parent_id, sc.reader_name, sc.reader_token,
            sc.author_email, u.display_name AS author_display_name,
            sc.body, sc.created_at, sc.edited_at, sc.resolved_at,
            sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
            sc.suggestion_text, sc.suggestion_state,
-           sl.kind AS link_kind, sl.page_id AS link_page_id
+           sl.kind AS link_kind, sl.page_id AS link_page_id,
+           (sl.owner_email = ?) AS link_mine, lu.display_name AS link_owner_name
     FROM share_comments sc
     JOIN share_links sl ON sl.token = sc.share_token
     LEFT JOIN app_users u ON u.email = sc.author_email
-    WHERE sl.owner_email = ? AND sl.book_id = ?
+    LEFT JOIN app_users lu ON lu.email = sl.owner_email
+    WHERE (? OR sl.owner_email = ?) AND sl.book_id = ?
     ORDER BY sc.created_at ASC
-  `).all(ownerEmail, bookId);
+  `).all(ownerEmail, allLinks ? 1 : 0, ownerEmail, bookId);
 }
 
 // Owner-last-seen für ALLE Links eines Buchs setzen (Unread-Badges der
@@ -499,16 +519,16 @@ function markOwnerSeenForBook(ownerEmail, bookId) {
 // verankern via anchor_bid (Page-Auflösung über den Content-Store im Route-Layer,
 // die DB kennt die Block→Seite-Zuordnung nicht). Basis für den Pro-Seite-Zähler
 // am „Teilen"-Menü.
-function openReaderCommentsForBook(ownerEmail, bookId) {
+function openReaderCommentsForBook(ownerEmail, bookId, { allLinks = false } = {}) {
   return db.prepare(`
     SELECT sc.id, sc.anchor_bid, sl.kind, sl.page_id
     FROM share_comments sc
     JOIN share_links sl ON sl.token = sc.share_token
-    WHERE sl.book_id = ? AND sl.owner_email = ?
+    WHERE sl.book_id = ? AND (? OR sl.owner_email = ?)
       AND sc.parent_id IS NULL
       AND sc.author_email IS NULL
       AND sc.resolved_at IS NULL
-  `).all(bookId, ownerEmail);
+  `).all(bookId, allLinks ? 1 : 0, ownerEmail);
 }
 
 // Aktive (nicht widerrufene, nicht abgelaufene) Links eines Owners zu einem
@@ -568,6 +588,7 @@ module.exports = {
   deleteComment,
   getReaderComment,
   commentHasReplies,
+  listThreadReaderEmails,
   deleteReaderComment,
   setReaderCommentResolved,
   openReaderCommentsForBook,

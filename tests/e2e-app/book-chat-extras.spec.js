@@ -207,4 +207,17 @@ test('buch-chat: Antwort-Runde, Treffer-Verweise, Abbruch-Hinweis und gescheiter
   await expect(failed.locator('.chat-msg-hint')).toHaveText('Diese Frage blieb ohne Antwort: Session nicht gefunden.');
   await failed.locator('.collapsible-toggle').first().click();
   await expect(failed.locator('.chat-tool-log-row')).toHaveCount(1);
+
+  // «Erneut fragen» an der gekappten Antwort: dieselbe Frage, die abgelöste Antwort
+  // geht als `supersedes` mit (Server lässt ihre Runde im Modell-Verlauf weg).
+  let sent = null;
+  await page.route('**/jobs/book-chat', (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobId: null }) });
+  });
+  await card.locator('.book-chat-stop-note').locator('..').locator('button').first().click();
+  await expect.poll(() => sent).not.toBeNull();
+  expect(sent.message).toBe('Wo liegt der See?');
+  expect(sent.supersedes).toBe(2);
+  expect(sent.mode).toBeUndefined();
 });

@@ -1,6 +1,7 @@
 'use strict';
 // Buch-Einstellungen (`book_settings`): Sprache/Region, Buchtyp + Freitext,
-// Erzaehlform, Ziele, Quellen-/Querverweis-Einstellungen, Textsorte, Stilprofil.
+// Erzaehlform, Sprachkonventionen (Gender, Anrede, Mundart), Handlungsjahr, Ziele,
+// Quellen-/Querverweis-Einstellungen, Textsorte, Stilprofil.
 
 const { db } = require('./connection');
 const { parseDomains, serializeDomains, normalizeProfile } = require('../lib/research-profile');
@@ -45,7 +46,7 @@ const RESEARCH_DEFAULTS = Object.freeze({
   research_domains: [],
 });
 
-const _getBookSettings = db.prepare('SELECT language, region, buchtyp, buch_kontext, stilprofil, erzaehlperspektive, erzaehlzeit, is_finished, allow_lektor_book_chat, daily_goal_chars, goal_target_chars, goal_deadline, entities_enabled, orte_real, schauplatz_land, zeitlinie_real, weltfakten_real_pruefen, exclude_from_stats, citation_style, bibliography_enabled, bibliography_title, bibliography_scope, bibliography_in_blog, citation_notes, figure_numbering, table_numbering, textsorte, research_profile, research_domains, ideen_stages FROM book_settings WHERE book_id = ?');
+const _getBookSettings = db.prepare('SELECT language, region, buchtyp, buch_kontext, stilprofil, erzaehlperspektive, erzaehlzeit, is_finished, allow_lektor_book_chat, daily_goal_chars, goal_target_chars, goal_deadline, entities_enabled, orte_real, schauplatz_land, zeitlinie_real, weltfakten_real_pruefen, exclude_from_stats, handlungsjahr, gender_schreibweise, ansprache, mundart_dialoge, citation_style, bibliography_enabled, bibliography_title, bibliography_scope, bibliography_in_blog, citation_notes, figure_numbering, table_numbering, textsorte, research_profile, research_domains, ideen_stages FROM book_settings WHERE book_id = ?');
 
 // Felder, die das Haupt-Formular (PUT /booksettings/:id) und der Bundle-Import
 // ueber saveBookSettings schreiben. Alle anderen Spalten haben eigene Setter.
@@ -54,6 +55,7 @@ const MAIN_FIELDS = Object.freeze([
   'erzaehlperspektive', 'erzaehlzeit', 'is_finished', 'allow_lektor_book_chat',
   'daily_goal_chars', 'goal_target_chars', 'goal_deadline',
   'orte_real', 'schauplatz_land', 'zeitlinie_real', 'weltfakten_real_pruefen', 'exclude_from_stats',
+  'handlungsjahr', 'gender_schreibweise', 'ansprache', 'mundart_dialoge',
 ]);
 
 // Stand eines Buchs ohne book_settings-Zeile — ohne Sprache/Region/Buchtyp, die
@@ -65,12 +67,13 @@ const SETTINGS_DEFAULTS = Object.freeze({
   daily_goal_chars: null, goal_target_chars: null, goal_deadline: null,
   entities_enabled: 0, orte_real: 0, schauplatz_land: null, zeitlinie_real: 0,
   weltfakten_real_pruefen: 0, exclude_from_stats: 0, textsorte: null,
+  handlungsjahr: null, gender_schreibweise: null, ansprache: null, mundart_dialoge: 0,
   ...RESEARCH_DEFAULTS, ...CITATION_DEFAULTS, ...XREF_DEFAULTS,
 });
 
 const _upsertBookSettings = db.prepare(`
-  INSERT INTO book_settings (book_id, language, region, buchtyp, buch_kontext, stilprofil, erzaehlperspektive, erzaehlzeit, is_finished, allow_lektor_book_chat, daily_goal_chars, goal_target_chars, goal_deadline, orte_real, schauplatz_land, zeitlinie_real, weltfakten_real_pruefen, exclude_from_stats, updated_at)
-  VALUES (@book_id, @language, @region, @buchtyp, @buch_kontext, @stilprofil, @erzaehlperspektive, @erzaehlzeit, @is_finished, @allow_lektor_book_chat, @daily_goal_chars, @goal_target_chars, @goal_deadline, @orte_real, @schauplatz_land, @zeitlinie_real, @weltfakten_real_pruefen, @exclude_from_stats, @updated_at)
+  INSERT INTO book_settings (book_id, language, region, buchtyp, buch_kontext, stilprofil, erzaehlperspektive, erzaehlzeit, is_finished, allow_lektor_book_chat, daily_goal_chars, goal_target_chars, goal_deadline, orte_real, schauplatz_land, zeitlinie_real, weltfakten_real_pruefen, exclude_from_stats, handlungsjahr, gender_schreibweise, ansprache, mundart_dialoge, updated_at)
+  VALUES (@book_id, @language, @region, @buchtyp, @buch_kontext, @stilprofil, @erzaehlperspektive, @erzaehlzeit, @is_finished, @allow_lektor_book_chat, @daily_goal_chars, @goal_target_chars, @goal_deadline, @orte_real, @schauplatz_land, @zeitlinie_real, @weltfakten_real_pruefen, @exclude_from_stats, @handlungsjahr, @gender_schreibweise, @ansprache, @mundart_dialoge, @updated_at)
   ON CONFLICT(book_id) DO UPDATE SET
     language=excluded.language, region=excluded.region,
     buchtyp=excluded.buchtyp, buch_kontext=excluded.buch_kontext,
@@ -86,6 +89,10 @@ const _upsertBookSettings = db.prepare(`
     zeitlinie_real=excluded.zeitlinie_real,
     weltfakten_real_pruefen=excluded.weltfakten_real_pruefen,
     exclude_from_stats=excluded.exclude_from_stats,
+    handlungsjahr=excluded.handlungsjahr,
+    gender_schreibweise=excluded.gender_schreibweise,
+    ansprache=excluded.ansprache,
+    mundart_dialoge=excluded.mundart_dialoge,
     updated_at=excluded.updated_at
 `);
 
@@ -209,6 +216,10 @@ function _mapRow(row) {
     zeitlinie_real: row.zeitlinie_real ? 1 : 0,
     weltfakten_real_pruefen: row.weltfakten_real_pruefen ? 1 : 0,
     exclude_from_stats: row.exclude_from_stats ? 1 : 0,
+    handlungsjahr: Number.isInteger(row.handlungsjahr) ? row.handlungsjahr : null,
+    gender_schreibweise: row.gender_schreibweise || null,
+    ansprache: row.ansprache || null,
+    mundart_dialoge: row.mundart_dialoge ? 1 : 0,
     citation_style: row.citation_style || CITATION_DEFAULTS.citation_style,
     bibliography_enabled: row.bibliography_enabled ? 1 : 0,
     bibliography_title: row.bibliography_title || null,
@@ -281,6 +292,10 @@ function saveBookSettings(bookId, patch = {}) {
     zeitlinie_real: bit(v('zeitlinie_real')),
     weltfakten_real_pruefen: bit(v('weltfakten_real_pruefen')),
     exclude_from_stats: bit(v('exclude_from_stats')),
+    handlungsjahr: int(v('handlungsjahr')),
+    gender_schreibweise: str(v('gender_schreibweise')),
+    ansprache: str(v('ansprache')),
+    mundart_dialoge: bit(v('mundart_dialoge')),
     updated_at: new Date().toISOString(),
   });
   return getBookSettings(id);
@@ -430,25 +445,13 @@ function setBookSchulsystem(bookId, schulsystem) {
 }
 
 // Handlungsjahr (Migration 346): Jahr, in dem die Handlung (überwiegend) spielt.
-// Angabe des Autors, NULL = keine. Geschrieben mit dem Schulsystem
-// (PUT /booksettings/:id/schulsystem), gelesen von Steckbrief und Lebenslauf.
+// Angabe des Autors, NULL = keine. Feld des Haupt-Formulars (MAIN_FIELDS, Reiter
+// «Kontext»); dieser Getter dient Lesern ohne die übrigen Einstellungen (Schulweg).
 const _getBookHandlungsjahr = db.prepare('SELECT handlungsjahr FROM book_settings WHERE book_id = ?');
-const _updateBookHandlungsjahr = db.prepare(`
-  INSERT INTO book_settings (book_id, handlungsjahr, updated_at)
-  VALUES (?, ?, ?)
-  ON CONFLICT(book_id) DO UPDATE SET
-    handlungsjahr=excluded.handlungsjahr,
-    updated_at=excluded.updated_at
-`);
 
 function getBookHandlungsjahr(bookId) {
   const v = _getBookHandlungsjahr.get(parseInt(bookId))?.handlungsjahr;
   return Number.isInteger(v) ? v : null;
-}
-
-function setBookHandlungsjahr(bookId, jahr) {
-  ensureBookSettingsRow(bookId);
-  _updateBookHandlungsjahr.run(parseInt(bookId), Number.isInteger(jahr) ? jahr : null, new Date().toISOString());
 }
 
 /** Querverweis-Einstellungen pro Buch. Eigener Schreibpfad — beruehrt keine
@@ -513,7 +516,6 @@ module.exports = {
   getBookSchulsystem,
   setBookSchulsystem,
   getBookHandlungsjahr,
-  setBookHandlungsjahr,
   VALID_CITATION_STYLES,
   VALID_CITATION_NOTES,
   VALID_BIBLIOGRAPHY_SCOPES,

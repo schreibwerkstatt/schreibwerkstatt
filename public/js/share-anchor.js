@@ -53,8 +53,8 @@ export function rangeFromOffsets(block, start, end) {
 //               currentText = aktueller Block-Text um die alten Offsets (gekappt).
 //   'gone'    — kein Block mit dieser data-bid in rootEl (gelöscht / andere Seite).
 // Für 'changed' kann der Aufrufer Quote (damals) vs. currentText (jetzt) als
-// Inline-Diff zeigen. anchor_quote ist serverseitig auf 600 Zeichen gekappt →
-// der Diff ist quote-scoped, nicht ganzer Block.
+// Inline-Diff zeigen. anchor_quote ist serverseitig gekappt (Kommentar 600,
+// Änderungsvorschlag 4000 Zeichen) → der Diff ist quote-scoped, nicht ganzer Block.
 export function resolveCurrentQuote(rootEl, anchor) {
   if (!rootEl || !anchor || !anchor.bid) return { status: 'gone', currentText: '' };
   let block;
@@ -75,6 +75,23 @@ export function resolveCurrentQuote(rootEl, anchor) {
   return { status: 'changed', currentText };
 }
 
+// Vorkommen von `q` in `txt`, das `hint` (alter Start-Offset) am nächsten
+// liegt; -1, wenn `q` fehlt. Kommt eine Stelle mehrfach vor (Wiederholung,
+// kurzes Zitat), gehört der Kommentar zu der, die seiner Position entspricht —
+// nicht zur ersten im Block. Ohne Hinweis: erstes Vorkommen. Pure.
+export function nearestIndexOf(txt, q, hint) {
+  if (!q) return -1;
+  let best = txt.indexOf(q);
+  if (best < 0 || !Number.isInteger(hint)) return best;
+  let bestDist = Math.abs(best - hint);
+  for (let i = txt.indexOf(q, best + 1); i >= 0; i = txt.indexOf(q, i + 1)) {
+    const d = Math.abs(i - hint);
+    if (d < bestDist) { best = i; bestDist = d; }
+    else if (i > hint) break; // weiter rechts wird es nur ferner
+  }
+  return best;
+}
+
 // Live-Range einer gespeicherten Anmerkung in `rootEl` finden (re-anchor by quote).
 export function locateRange(rootEl, anchor) {
   if (!rootEl || !anchor || !anchor.bid) return null;
@@ -86,7 +103,7 @@ export function locateRange(rootEl, anchor) {
   const q = anchor.quote || '';
   if (!(Number.isInteger(s) && Number.isInteger(e) && txt.slice(s, e) === q)) {
     if (!q) return null;
-    const idx = txt.indexOf(q);
+    const idx = nearestIndexOf(txt, q, s);
     if (idx < 0) return null;
     s = idx; e = idx + q.length;
   }
@@ -95,18 +112,24 @@ export function locateRange(rootEl, anchor) {
 
 // Längster gemeinsamer Teilstring (zusammenhängend) von a und b. Liefert Länge +
 // Startposition in beiden. Space-optimiertes DP (zwei Zeilen). O(|a|·|b|) — die
-// Aufrufer begrenzen |b| auf ein Fenster um die alten Offsets.
-function longestCommonSubstr(a, b) {
+// Aufrufer begrenzen |b| auf ein Fenster um die alten Offsets. Bei gleich
+// langen Treffern gewinnt der, dessen auf a-Start zurückgerechnete Lage in b
+// (bPos − aPos) `prefer` am nächsten liegt — sonst der erste.
+function longestCommonSubstr(a, b, prefer = null) {
   const n = a.length, m = b.length;
   if (!n || !m) return { len: 0, aPos: 0, bPos: 0 };
   let prev = new Int32Array(m + 1);
   let curr = new Int32Array(m + 1);
   let best = 0, aEnd = 0, bEnd = 0;
+  const off = (i, j) => Math.abs((j - i) - prefer); // (bPos − aPos) − prefer
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
       if (a[i - 1] === b[j - 1]) {
         curr[j] = prev[j - 1] + 1;
-        if (curr[j] > best) { best = curr[j]; aEnd = i; bEnd = j; }
+        if (curr[j] > best
+          || (prefer != null && curr[j] === best && off(i, j) < off(aEnd, bEnd))) {
+          best = curr[j]; aEnd = i; bEnd = j;
+        }
       } else {
         curr[j] = 0;
       }
@@ -147,7 +170,8 @@ function approxSpan(txt, anchor) {
   const winEnd = Math.min(txt.length, Math.max(s, e) + pad);
   const win = txt.slice(winStart, winEnd);
 
-  const lcs = longestCommonSubstr(q, win);
+  // Kommt der überlebende Kern mehrfach vor, den an der alten Position nehmen.
+  const lcs = longestCommonSubstr(q, win, Number.isInteger(anchor.start) ? s - winStart : null);
   // Zu wenig zusammenhängender Text überlebt → kein verlässlicher Span.
   if (lcs.len < Math.max(4, Math.round(q.length * 0.25))) return null;
 

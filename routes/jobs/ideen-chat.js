@@ -13,7 +13,7 @@
 // Deep-Doc: docs/ideen-chat.md
 
 const { getBookSettings } = require('../../db/schema');
-const { getPrompts, loadOrderedBookContents } = require('./shared');
+const { getPrompts, loadOrderedBookContents, bookResearchContext } = require('./shared');
 const { makeProposalChatJob } = require('./proposal-chat');
 const { splitOutlineBudget } = require('./proposal-chat-shared');
 const { executeIdeenChatTool, PROPOSE_TOOLS } = require('./ideen-chat-tools');
@@ -28,7 +28,8 @@ const {
  * ausgeschlossener Kapitel (eine Idee darf dort hängen).
  */
 async function ideenChatContext(session, userEmail, { outlineBudgetChars = Infinity } = {}) {
-  const { buildIdeenProposalMemoryBlock, getResearchPromptContext } = await getPrompts(userEmail);
+  const p = await getPrompts(userEmail);
+  const { buildIdeenProposalMemoryBlock } = p;
   const tree = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
   const state = loadIdeenState(session.book_id, userEmail, tree);
   const settings = getBookSettings(session.book_id, userEmail);
@@ -38,11 +39,7 @@ async function ideenChatContext(session, userEmail, { outlineBudgetChars = Infin
     (b) => fitIdeenOutline(state, { budgetChars: b }));
   return {
     state,
-    bookContext: getResearchPromptContext(`${settings.language || 'de'}-${settings.region || 'CH'}`, {
-      buchtyp: settings.buchtyp || null,
-      buchKontext: settings.buch_kontext || null,
-      hauptland: settings.schauplatz_land || null,
-    }),
+    bookContext: bookResearchContext(p, settings),
     ideen,
     gliederungOutline: gliederung,
     targetsOutline: targetsOutline(state),

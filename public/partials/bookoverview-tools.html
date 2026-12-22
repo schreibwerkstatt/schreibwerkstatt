@@ -1,0 +1,57 @@
+<!-- Werkzeug-Kachel: alle Karten, die die Palette für dieses Buch anbietet,
+     nach Gruppen der Registry, dazu «Zuletzt» (book-overview/tools.js).
+     Eingeklappt bleibt nur «Zuletzt» stehen; der Zustand ist persönlich und
+     gespeichert (app_users.overview_tools_collapsed via overviewToolsOpen). -->
+<template x-if="overviewToolsCount() > 0">
+  <section class="overview-tile overview-tile--wide overview-tools"
+           x-data="collapsible()" x-modelable="open" x-model="overviewToolsOpen"
+           :aria-label="$app.t('overview.tools.title')">
+    <div class="overview-tools-head">
+      <button type="button" class="collapsible-toggle" x-bind="trigger">
+        <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+        <span x-text="$app.t('overview.tools.title')"></span>
+      </button>
+      <span class="overview-tools-count" x-text="$app.tn('overview.tools.count', overviewToolsCount())"></span>
+      <span class="overview-tools-legend" x-show="open && overviewNeedsAnalysis()" x-cloak>
+        <span class="dot dot--sm overview-tool-mark" aria-hidden="true"></span>
+        <span x-text="$app.t('overview.tools.needsAnalysis')"></span>
+      </span>
+    </div>
+
+    <div class="overview-tools-recent" x-show="overviewRecentTools().length > 0">
+      <span class="overview-tools-recent-label" x-text="$app.t('overview.tools.recent')"></span>
+      <template x-for="e in overviewRecentTools()" :key="e.feature.key">
+        <button type="button" class="overview-tool overview-tool--recent" @click="openOverviewTool(e)"
+                :aria-disabled="e.available ? null : 'true'"
+                :data-tip="e.available ? $app.t(e.feature.descKey) : $app.t(e.reasonKey)"
+                x-text="$app.t(e.feature.labelKey)"></button>
+      </template>
+      <button type="button" class="btn-compact overview-tools-all" x-show="!open" @click="toggle()"
+              x-text="$app.tn('overview.tools.showAll', overviewToolsCount())"></button>
+    </div>
+
+    <div x-bind="panel" x-cloak>
+      <div class="overview-tools-groups">
+        <template x-for="g in overviewToolGroups()" :key="g.group">
+          <div class="overview-tools-group">
+            <div class="overview-tools-group-label" x-text="$app.t(g.labelKey)"></div>
+            <ul class="overview-tools-list">
+              <template x-for="e in g.items" :key="e.feature.key">
+                <li>
+                  <button type="button" class="overview-tool" @click="openOverviewTool(e)"
+                          :aria-disabled="e.available ? null : 'true'"
+                          :data-tip="e.available ? $app.t(e.feature.descKey) : $app.t(e.reasonKey)">
+                    <span class="overview-tool-label" x-text="$app.t(e.feature.labelKey)"></span>
+                    <span class="dot dot--sm overview-tool-mark" x-show="overviewToolNeedsAnalysis(e.feature)"
+                          :aria-label="$app.t('overview.tools.needsAnalysis')" role="img"></span>
+                    <span class="overview-tool-status" x-text="overviewToolStatus(e.feature)"></span>
+                  </button>
+                </li>
+              </template>
+            </ul>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+</template>

@@ -19,6 +19,8 @@ test('Klick-Ort: erster passender Container gewinnt', () => {
   assert.equal(classifyClickSource(el('.layout-sidebar', '.card')), 'sidebar');
   // Die Buch-Übersicht ist selbst eine .card — sie zählt als Kachel.
   assert.equal(classifyClickSource(el('.card--bookoverview', '.card')), 'tile');
+  // Die Werkzeug-Kachel darin hat eine eigene Quelle.
+  assert.equal(classifyClickSource(el('.overview-tools', '.card--bookoverview', '.card')), 'tools');
   assert.equal(classifyClickSource(el('.site-header-row')), 'header');
   assert.equal(classifyClickSource(el('.card')), 'card');
   assert.equal(classifyClickSource(el()), 'other');

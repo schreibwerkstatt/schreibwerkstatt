@@ -12,6 +12,7 @@ const { setContext } = require('../lib/log-context');
 const appUsers = require('../db/app-users');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
+const { clientIp } = require('../lib/client-ip.js');
 
 const FAILS_DIR = path.join(__dirname, '..', 'ai_parse_fails');
 // Cap fuer den Content-Read — Dumps sind i.d.R. < 1 MB, aber lokale Modelle
@@ -24,10 +25,6 @@ router.use((req, _res, next) => {
   setContext({ book: null });
   next();
 });
-
-function _clientIp(req) {
-  return req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || null;
-}
 
 // Validiert den vom Client gelieferten Namen: nur Basename, .txt-Endung, keine
 // Path-Traversal. Gibt den absoluten Pfad zurueck oder null.
@@ -92,7 +89,7 @@ router.delete('/file', async (req, res) => {
   }
   try {
     appUsers.recordAuditEvent(sessionEmail(req), 'admin.parse_fails.delete', {
-      ip: _clientIp(req),
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { file: path.basename(fp) },
     });
@@ -118,7 +115,7 @@ router.delete('/', async (req, res) => {
   }
   try {
     appUsers.recordAuditEvent(sessionEmail(req), 'admin.parse_fails.clear', {
-      ip: _clientIp(req),
+      ip: clientIp(req),
       userAgent: req.headers['user-agent'] || null,
       meta: { deleted },
     });

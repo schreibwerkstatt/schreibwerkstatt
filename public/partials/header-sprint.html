@@ -1,6 +1,6 @@
 <!-- Schreibsprint im Header (Alpine.data('headerSprint'), cards/header-sprint.js).
      State in Alpine.store('sprint'). Ohne laufenden Sprint: Timer-Knopf, Popover
-     mit Ziel (Zeit oder Zeichen). Mit laufendem Sprint: Restzeit bzw. Zeichen-Zuwachs
+     mit Ziel (Zeit über das Timer-Rad oder Zeichen). Mit laufendem Sprint: Restzeit bzw. Zeichen-Zuwachs
      direkt am Knopf, Popover mit Fortschritt. Danach: Bilanz. -->
 <span class="header-sprint" x-data="headerSprint" x-show="visible()" x-cloak
       @click.outside="close()" @keydown.escape.window="close()">
@@ -81,17 +81,35 @@
                   @click="$store.sprint.mode = 'chars'" x-text="$app.t('sprint.mode.chars')"></button>
         </div>
         <template x-if="$store.sprint.mode === 'time'">
-          <div class="header-sprint-goal" x-id="['fld']">
-            <div class="header-sprint-presets">
-              <template x-for="m in timePresets" :key="m">
-                <button type="button" class="filter-chip" :aria-pressed="$store.sprint.minutes === m"
-                        @click="$store.sprint.minutes = m" x-text="$app.t('sprint.minutes', { n: m })"></button>
-              </template>
+          <div class="header-sprint-dial-row">
+            <button type="button" class="icon-btn" @click="dialNudge(-1)" :disabled="dialMinutes() <= 1"
+                    :data-tip="$app.t('sprint.dialLess')" :aria-label="$app.t('sprint.dialLess')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#minus"/></svg>
+            </button>
+            <div class="header-sprint-dial" tabindex="0" role="slider"
+                 :class="{ 'header-sprint-dial--full': dialGeo().full, 'header-sprint-dial--dragging': !!_drag }"
+                 :aria-label="$app.t('sprint.dialLabel')" aria-valuemin="1" :aria-valuemax="maxMinutes"
+                 :aria-valuenow="dialMinutes()" :aria-valuetext="dialValueText()"
+                 @pointerdown="dialPointerDown($event)" @pointermove="dialPointerMove($event)"
+                 @pointerup="dialPointerUp($event)" @pointercancel="dialPointerUp($event)"
+                 @wheel.prevent="dialWheel($event)" @keydown="dialKey($event)">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="header-sprint-dial-track" cx="60" cy="60" r="48"/>
+                <circle class="header-sprint-dial-arc" cx="60" cy="60" r="48" pathLength="100"
+                        transform="rotate(-90 60 60)"
+                        :stroke-dasharray="(dialGeo().frac * 100) + ' 100'"/>
+                <path class="header-sprint-dial-ticks" :d="dialTicks"/>
+                <circle class="header-sprint-dial-knob" r="6" :cx="dialKnob().x" :cy="dialKnob().y"/>
+              </svg>
+              <span class="header-sprint-dial-value">
+                <strong x-text="dialMinutes()"></strong>
+                <span x-text="$app.t('sprint.dialUnit')"></span>
+              </span>
             </div>
-            <label class="card-form-label" :for="$id('fld')" x-text="$app.t('sprint.customMinutes')"></label>
-            <input type="text" :id="$id('fld')"
-                   x-data="numInput({ integer: true, min: 1, max: maxMinutes })"
-                   x-modelable="value" x-model="$store.sprint.minutes">
+            <button type="button" class="icon-btn" @click="dialNudge(1)" :disabled="dialMinutes() >= maxMinutes"
+                    :data-tip="$app.t('sprint.dialMore')" :aria-label="$app.t('sprint.dialMore')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
+            </button>
           </div>
         </template>
         <template x-if="$store.sprint.mode === 'chars'">

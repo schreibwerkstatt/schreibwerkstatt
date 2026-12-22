@@ -64,10 +64,8 @@ const PROPOSE_TOOLS = new Set([
   'propose_idee', 'propose_idee_link', 'propose_research_item',
 ]);
 
-function _clip(s, max = QUOTE_MAX) {
-  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
-  return t.length > max ? t.slice(0, max - 1) + '…' : t;
-}
+const { clipText } = require('../../../lib/esm-bridge').textClip();
+const _clip = (s, max = QUOTE_MAX) => clipText(s, max);
 
 function _scalar(v) {
   return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';

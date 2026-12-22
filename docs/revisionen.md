@@ -25,6 +25,8 @@ Nur Geschichte: geht ein Zwischenstand verloren, fehlt eine Revision, kein Text.
 
 ## Retention
 
+Konsument ausserhalb der Liste: der Schreibsprint zählt seine Bilanz aus den eigenen Revisionen im Sprint-Fenster ([db/page-revisions.js](../db/page-revisions.js)#`ownCharsBetween`, [my-stats.md](my-stats.md#sprints)). Die Revisionen eines Sprints (höchstens 12 h) liegen im vollständig gehaltenen 24-h-Fenster; nur die Vorgängerin der ersten kann ausgedünnt sein, dann rechnet das erste Delta gegen einen älteren Stand.
+
 `pruneTiered` ([db/page-revisions.js](../db/page-revisions.js)) läuft täglich über [lib/cache-cleanup.js](../lib/cache-cleanup.js): ≤ 1 Tag alles, bis 7 Tage die älteste pro Kalendertag, bis 60 Tage die älteste pro ISO-Woche (Schlüssel = Donnerstag der Woche, damit der Jahreswechsel eine Woche nicht teilt), bis 365 Tage die älteste pro Monat, danach die älteste pro Jahr. Tag, Woche, Monat und Jahr sind **UTC**-Grenzen (SQLite kennt keine Zeitzonen), nicht die der App-Zeitzone, nach der die Liste ihre Tage gruppiert — in Mitteleuropa liegt die Tagesgrenze der Retention also 1–2 h vor Mitternacht. Zusätzlich hält der Floor `app.page_revision_limit` die N jüngsten je Seite. **Angeheftete** Revisionen (`pinned = 1`) löscht die Retention nie.
 
 Folge für «Stand davor»: exakt der Stand vor einem Save ist die Vorgängerin nur im ungedünnten 24-h-Fenster. Älter ist sie die nächstältere **erhaltene** Revision; Tooltip und Rückfrage nennen deren Datum.

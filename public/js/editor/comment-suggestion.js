@@ -16,7 +16,7 @@
 //     öffentlichen Reader; eine Stelle, die einen Quellen-Chip oder Querverweis
 //     umschliesst, blockt `replaceInHtml` selbst.
 
-import { countInHtml, replaceInHtml } from '../utils.js';
+import { countInHtml, replaceInHtml, escHtml } from '../utils.js';
 
 /**
  * @param {string} pageHtml  aktueller Abschnitt (frisch geladen)
@@ -36,14 +36,16 @@ export function applySuggestionToHtml(pageHtml, { bid, quote, replacement }) {
   if (!needle.trim()) return { reason: 'quoteGone' };
   const blockHtml = block.outerHTML;
   const n = countInHtml(blockHtml, needle);
-  if (n === 0) {
-    // Ersatztext steht schon genau einmal da (von Hand übernommen oder ein
-    // früherer Versuch hat gespeichert, aber den Status nicht gesetzt): dann
-    // nur den Entscheid festhalten, nichts ersetzen.
-    const repl = String(replacement ?? '');
-    if (repl.trim() && countInHtml(blockHtml, repl) === 1) return { reason: 'alreadyApplied' };
-    return { reason: 'quoteGone' };
-  }
+  // Ersatztext steht schon genau einmal da (von Hand übernommen oder ein
+  // früherer Versuch hat gespeichert, aber den Status nicht gesetzt): dann nur
+  // den Entscheid festhalten, nichts ersetzen. Enthält der Ersatztext die Stelle
+  // selbst («Mann» → «alte Mann»), steht sie danach weiter im Block — sie zählt
+  // dann als übernommen, wenn jedes Vorkommen im eingesetzten Text liegt;
+  // sonst setzte ein zweites «Übernehmen» den Ersatz noch einmal ein.
+  const repl = String(replacement ?? '');
+  if (repl.trim() && countInHtml(blockHtml, repl) === 1
+      && n === countInHtml(escHtml(repl), needle)) return { reason: 'alreadyApplied' };
+  if (n === 0) return { reason: 'quoteGone' };
   if (n > 1) return { reason: 'ambiguous' };
   const next = replaceInHtml(blockHtml, needle, String(replacement ?? ''));
   if (next === blockHtml) return { reason: 'blocked' };

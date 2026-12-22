@@ -96,15 +96,16 @@ test('Schulweg: Autor setzt, ungültiger Weg 400, Viewer 403, unbekannte Figur 4
   assert.deepEqual(own.json.geburten.fig_anna, { y: 1985, m: 3, d: 12, quelle: 'steckbrief' });
 });
 
-test('Handlungsjahr: reist mit dem Schulsystem, fehlender Key lässt es stehen', async () => {
+test('Handlungsjahr: Feld des Haupt-Formulars, fehlender Key lässt es stehen, Schulweg liest es', async () => {
   const sys = { vorlage: 'ch_so_1990' };
-  assert.equal((await srv.api('PUT', `/booksettings/${BOOK}/schulsystem`, { schulsystem: sys, handlungsjahr: 12 })).status, 400);
-  const r = await srv.api('PUT', `/booksettings/${BOOK}/schulsystem`, { schulsystem: sys, handlungsjahr: 1999 });
+  assert.equal((await srv.api('PUT', `/booksettings/${BOOK}`, { handlungsjahr: 12 })).status, 400);
+  const r = await srv.api('PUT', `/booksettings/${BOOK}`, { handlungsjahr: 1999 });
   assert.equal(r.json.handlungsjahr, 1999);
   await srv.api('PUT', `/booksettings/${BOOK}/schulsystem`, { schulsystem: sys });
+  await srv.api('PUT', `/booksettings/${BOOK}`, { buchtyp: 'roman' });
   assert.equal((await srv.api('GET', `/booksettings/${BOOK}`)).json.handlungsjahr, 1999);
   assert.equal((await srv.api('GET', `/figures/${BOOK}/schulwege`)).json.handlungsjahr, 1999);
-  await srv.api('PUT', `/booksettings/${BOOK}/schulsystem`, { schulsystem: sys, handlungsjahr: null });
+  await srv.api('PUT', `/booksettings/${BOOK}`, { handlungsjahr: null });
   assert.equal((await srv.api('GET', `/booksettings/${BOOK}`)).json.handlungsjahr, null);
 });
 

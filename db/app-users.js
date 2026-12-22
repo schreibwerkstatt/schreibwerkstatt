@@ -25,7 +25,8 @@ const _stmtFindByEmail = db.prepare(`
          theme, default_buchtyp, default_language, default_region,
          focus_granularity, daily_goal_minutes,
          monthly_budget_usd, budget_mode, ai_profile_id,
-         onboarding_state, changelog_seen_version, ideen_auto_check
+         onboarding_state, changelog_seen_version, ideen_auto_check,
+         overview_tools_collapsed
     FROM app_users
    WHERE email = ?
 `);
@@ -48,6 +49,9 @@ const _stmtTouchLogin = db.prepare(`
 
 const _stmtSetDisplayName = db.prepare(`
   UPDATE app_users SET display_name = ? WHERE email = ?
+`);
+const _stmtSetOverviewToolsCollapsed = db.prepare(`
+  UPDATE app_users SET overview_tools_collapsed = ? WHERE email = ?
 `);
 
 const _stmtTouchLastSeen = db.prepare(`
@@ -336,6 +340,13 @@ function setDisplayName(email, name) {
   _stmtSetDisplayName.run(name, e);
 }
 
+/** Werkzeug-Kachel der Buch-Übersicht eingeklappt (true) oder offen (false). */
+function setOverviewToolsCollapsed(email, collapsed) {
+  const e = _normEmail(email);
+  if (!e) return;
+  _stmtSetOverviewToolsCollapsed.run(collapsed ? 1 : 0, e);
+}
+
 /** Summiert aktive Sekunden fuer (user, Tag) in user_activity. */
 function addUserActivity(email, seconds, nowIso = new Date().toISOString()) {
   const e = _normEmail(email);
@@ -502,7 +513,7 @@ function ensureAdminFromEnv() {
 
 module.exports = {
   getUser, listUsers, getUserListRow, getActiveAdminEmails, createUser, touchLogin,
-  touchUserLastSeen, updateUserSettings, setDisplayName, addUserActivity,
+  touchUserLastSeen, updateUserSettings, setDisplayName, setOverviewToolsCollapsed, addUserActivity,
   setStatus, setGlobalRole, setCanInviteUsers, setBudget, softDeleteUser,
   setAiProfile, setOnboardingState, setChangelogSeen,
   recordAuditEvent, listAuditForUser,

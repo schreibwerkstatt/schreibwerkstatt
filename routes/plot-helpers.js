@@ -7,6 +7,7 @@ const plotDb = require('../db/plot');
 const { toIntId } = require('../lib/validate');
 const { resolveChapterBookId } = require('../lib/content-ownership');
 const { guardBook, sessionEmail } = require('../lib/acl');
+const { loadOwned } = require('./owned-acl');
 const { timeKeyOf } = require('../lib/time-key');
 const { anchorReadOpts } = require('../lib/plot-anchor-opts');
 const { parseDatum } = require('../lib/datum-parse');
@@ -16,22 +17,8 @@ const { listAnalysedBirthYears } = require('../db/figure-ages');
 const { listDatedEventsForPages } = require('../db/zeitstrahl');
 const { getBookSettings } = require('../db/book-settings');
 
-// Entity per :id laden + Owner (user_email) + Buch-ACL prüfen. Gibt die Entity
-// zurück oder null (die passende Fehler-Response wurde dann bereits gesendet).
-// SSoT für die sonst in jedem :id-Handler (Akt/Beat/Thread/Run) wiederholte
-// Login-/ID-/Owner-/Guard-Kette.
-// Der Login-Check steht VOR dem Guard, weil der Besitz über die E-Mail geprüft
-// wird — ohne ihn erschiene „nicht angemeldet" als 404. Gleicher Code wie der Guard.
-function _loadOwned(req, res, getFn, notFoundCode) {
-  const userEmail = sessionEmail(req);
-  if (!userEmail) { res.status(401).json({ error_code: 'NOT_LOGGED_IN' }); return null; }
-  const id = toIntId(req.params.id);
-  if (!id) { res.status(400).json({ error_code: 'INVALID_ID' }); return null; }
-  const row = getFn(id);
-  if (!row || row.user_email !== userEmail) { res.status(404).json({ error_code: notFoundCode }); return null; }
-  if (!guardBook(req, res, row.book_id, 'editor')) return null;
-  return row;
-}
+// Besitz-/ACL-Vorspann der :id-Handler (Akt/Beat/Thread/Run): routes/owned-acl.js.
+const _loadOwned = (req, res, getFn, notFoundCode) => loadOwned(req, res, getFn, notFoundCode, 'editor');
 
 // Book-skopierte Collection-Handler (kein :id): Login + book_id + ACL-Guard in
 // einem Schritt. Gibt { userEmail, bookId } zurück oder null (die passende
@@ -40,10 +27,63 @@ function _loadOwned(req, res, getFn, notFoundCode) {
 // book_id-/Guard-Kette (den Login prüft der Guard). Der Guard läuft VOR handler-spezifischen
 // Zusatz-Validierungen (z.B. draft_id) — kein Leak an nicht-autorisierte Aufrufer.
 function _requireBook(req, res) {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) { res.status(400).json({ error_code: 'INVALID_ID' }); return null; }
+  return _guardBookId(req, res, req.query.book_id);
+}
+
+// Pendant für die Body-Routen ohne :id (POST /acts, /threads, /beats,
+// /beat-relations, PUT …/order): book_id aus dem Body, Guard VOR jeder
+// Feld-Validierung — ein Aufrufer ohne Rechte erfährt nichts über die Felder.
+function _requireBodyBook(req, res) {
+  return _guardBookId(req, res, req.body?.book_id);
+}
+
+function _guardBookId(req, res, raw) {
+  const bookId = toIntId(raw);
+  if (!bookId) { res.status(400).json({ error_code: 'BOOKID_REQ' }); return null; }
   if (!guardBook(req, res, bookId, 'editor')) return null;
   return { userEmail: sessionEmail(req), bookId };
+}
+
+// Freitext-Feld (titel, name, beschreibung): fehlt/null → '', String → String,
+// alles andere (Zahl, Objekt, Array) → undefined (→ 400 INVALID_FIELD). Kein
+// .toString() auf Objekten — "[object Object]" wäre sonst ein gültiger Titel.
+function _parseText(raw) {
+  if (raw === undefined || raw === null) return '';
+  return typeof raw === 'string' ? raw : undefined;
+}
+
+// Name/Titel aus dem Body: nur Strings (sonst INVALID_FIELD), getrimmt, Pflicht
+// (reqCode) und gedeckelt (tooLongCode). Sendet bei Fehler selbst → null.
+function _requiredText(res, raw, max, reqCode, tooLongCode) {
+  const t = _parseText(raw);
+  if (t === undefined) { res.status(400).json({ error_code: 'INVALID_FIELD' }); return null; }
+  const v = t.trim();
+  if (!v) { res.status(400).json({ error_code: reqCode }); return null; }
+  if (v.length > max) { res.status(400).json({ error_code: tooLongCode }); return null; }
+  return v;
+}
+
+// Farbe (Akt, Strang): ''/null → null (leeren), String → max. 32 Zeichen, alles
+// andere → undefined (→ 400 INVALID_FIELD). Gleiche Regel in POST und PATCH.
+function _parseFarbe(raw) {
+  if (raw === null || raw === '') return null;
+  if (typeof raw !== 'string') return undefined;
+  return raw.trim().slice(0, 32) || null;
+}
+
+// Gesetzte Referenz-ID: null/'' = bewusst leeren (→ null), sonst muss sie
+// auflösen — undefined heisst „angegeben, aber unbekannt/fremd" (→ 400 mit dem
+// *_NOT_FOUND-Code der Route), nie stilles Leeren.
+function _isClear(raw) {
+  return raw === null || raw === '';
+}
+function _resolveThreadId(bookId, userEmail, raw) {
+  if (_isClear(raw)) return null;
+  return plotDb._validThreadId(bookId, userEmail, toIntId(raw)) ?? undefined;
+}
+function _resolveChapterId(bookId, raw) {
+  if (_isClear(raw)) return null;
+  return _validChapterId(bookId, toIntId(raw)) ?? undefined;
 }
 
 // chapter_id muss zum Buch gehören, sonst NULL (kein Fremd-Verweis).
@@ -134,12 +174,18 @@ function _threadFigMap(threads) {
 
 // Figuren-Bindung eines Strangs auflösen + aufs (Buch, User)-Subset validieren.
 // figure_id kommt als TEXT-fig_id (Frontend-Identität) → INTEGER figures.id;
-// draft_figure_id ist bereits INTEGER draft_figures.id. Fremd/leer → null.
+// draft_figure_id ist bereits INTEGER draft_figures.id. Fehlt/null/'' → null
+// (keine bzw. gelöste Bindung); angegeben, aber unbekannt/fremd → undefined
+// (→ 400 FIGURE_NOT_FOUND).
 function _resolveThreadFigure(bookId, userEmail, rawFigId) {
-  return rawFigId ? (plotDb.resolveFigureIds(bookId, userEmail, [rawFigId])[0] || null) : null;
+  if (rawFigId === undefined || _isClear(rawFigId)) return null;
+  if (typeof rawFigId !== 'string' && typeof rawFigId !== 'number') return undefined;
+  return plotDb.resolveFigureIds(bookId, userEmail, [rawFigId])[0] ?? undefined;
 }
 function _resolveThreadDraftFigure(bookId, userEmail, rawDraftId) {
-  return rawDraftId ? (plotDb.resolveDraftFigureIds(bookId, userEmail, [rawDraftId])[0] || null) : null;
+  if (rawDraftId === undefined || _isClear(rawDraftId)) return null;
+  const id = toIntId(rawDraftId);
+  return (id && plotDb.resolveDraftFigureIds(bookId, userEmail, [id])[0]) || undefined;
 }
 
 // Eingabe für lib/plot-zeit-vorschlag.js (GET /plot/zeit-vorschlaege): Beats im
@@ -176,7 +222,8 @@ function _zeitVorschlagInput(bookId, userEmail) {
 }
 
 module.exports = {
-  _loadOwned, _requireBook, _validChapterId, _parseIntensitaet, _parseFlag,
+  _loadOwned, _requireBook, _requireBodyBook, _validChapterId, _parseText, _parseFarbe, _requiredText,
+  _resolveThreadId, _resolveChapterId, _parseIntensitaet, _parseFlag,
   _anchorOpts, _withAnchor, _resolveThreadFigure, _resolveThreadDraftFigure,
   _figureTimeMap, _actAgeMap, _threadFigMap, _zeitVorschlagInput,
 };

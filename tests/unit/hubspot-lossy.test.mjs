@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 
-const { hubspotLossyParts, hubspotToAppHtml } = (await import('../../lib/hubspot-html.js')).default;
+const hubspotHtml = (await import('../../lib/hubspot-html.js')).default;
+const { hubspotLossyParts, hubspotToAppHtml } = hubspotHtml;
 const { remoteImageKey } = (await import('../../lib/sync/image-mirror.js')).default;
 
 test('hubspotLossyParts: schlichter Post mit Bild, Tabelle, Liste sperrt nicht', () => {
@@ -78,4 +79,33 @@ test('hubspotPreservedTail: liefert den Rand wörtlich, sonst leer', () => {
 test('hubspotToAppHtml: CTA-Text (auch generische hs-cta-Klasse) wandert nicht in den Abschnitt', () => {
   assert.equal(hubspotToAppHtml('<p>Text</p><span class="hs-cta-node hs-cta-9"><a href="https://x">Jetzt testen</a></span>'), '<p>Text</p>');
   assert.equal(hubspotToAppHtml('<p>Text</p><p>{{ cta(\'abc\') }}</p>'), '<p>Text</p>');
+});
+
+test('hubspotLossyParts: relative Links, Zell-Verbund, Meta-Feld mit Text, unsichere Ueberschrift-ID', () => {
+  const { hubspotLockedParts } = hubspotHtml;
+  assert.deepEqual(hubspotLossyParts('<p><a href="/ueber-uns">R</a></p>'), ['link-relative']);
+  assert.deepEqual(hubspotLossyParts('<p><a href="mailto:a@b.c">M</a> <a href="#x">A</a> <a href="https://x">H</a></p>'), []);
+  assert.deepEqual(hubspotLossyParts('<table><tr><td colspan="2">a</td></tr></table>'), ['table-span']);
+  assert.deepEqual(hubspotLossyParts('<table><tr><th rowspan="3">a</th></tr></table>'), ['table-span']);
+  assert.deepEqual(hubspotLossyParts('<table><tr><td colspan="1">a</td></tr></table>'), []);
+  assert.deepEqual(hubspotLossyParts('<p>a</p><div class="hs_cos_wrapper_meta_field">Autor: X</div><p>b</p>'), ['hs-module']);
+  assert.deepEqual(hubspotLossyParts('<p>a</p><span class="hs_cos_wrapper_meta_field"> </span>'), []);
+  assert.deepEqual(hubspotLossyParts('<h2 id="1 x">H</h2>'), ['format:anchor']);
+  assert.deepEqual(hubspotLossyParts('<h2 id="gut">H</h2>'), []);
+  assert.deepEqual(hubspotLockedParts('<p><a href="/x">R</a></p><p>b</p>'), ['link-relative']);
+});
+
+test('jede HubSpot-Sperrkennung hat einen lesbaren Text (de + en)', async () => {
+  const { lockedPartKey } = await import('../../public/js/cards/sync/sync-core.js');
+  const fs = await import('node:fs');
+  const de = JSON.parse(fs.readFileSync(new URL('../../public/js/i18n/de.json', import.meta.url), 'utf8'));
+  const en = JSON.parse(fs.readFileSync(new URL('../../public/js/i18n/en.json', import.meta.url), 'utf8'));
+  const ids = ['hs-cta', 'hs-form', 'hs-embed', 'hs-module', 'hs-graphic', 'hs-script', 'hs-style',
+    'image-missing', 'image-unsupported', 'link-relative', 'table-span', 'format:anchor',
+    'iframe', 'video', 'audio', 'object', 'embed', 'picture'];
+  for (const id of ids) {
+    const k = lockedPartKey(id);
+    assert.ok(k, `keine Zuordnung fuer ${id}`);
+    assert.ok(de[k.key] && en[k.key], `${k.key} fehlt in de/en`);
+  }
 });

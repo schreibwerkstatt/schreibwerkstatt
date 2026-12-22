@@ -229,41 +229,71 @@ function _tsMs(s) {
   const ms = Date.parse(/[TZ]/.test(str) ? str : `${str.replace(' ', 'T')}Z`);
   return Number.isFinite(ms) ? ms : null;
 }
+const _stmtLastOccCreated = db.prepare(`
+  SELECT MAX(o.created_at) AS t FROM plot_beat_occurrences o
+    JOIN plot_beats b ON b.id = o.beat_id
+   WHERE b.book_id = ? AND b.user_email = ?
+`);
+// Verankerbare Beats + jüngste Inhaltszeit für eine Status-Menge. Die Menge ist
+// eine Teilmenge von _STALE_ALLOWED_STATUS — höchstens drei Varianten, darum je
+// Platzhalter-Anzahl einmal vorbereitet statt pro Aufruf.
+const _stmtStaleContent = new Map();
+function _staleContentStmt(n) {
+  if (!_stmtStaleContent.has(n)) {
+    const ph = Array.from({ length: n }, () => '?').join(',');
+    _stmtStaleContent.set(n, db.prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM plot_beats WHERE book_id = ? AND user_email = ? AND verworfen = 0 AND status IN (${ph})) AS beats,
+        (SELECT MAX(b.content_updated_at) FROM plot_beats b
+          WHERE b.book_id = ? AND b.user_email = ?
+            AND ((b.verworfen = 0 AND b.status IN (${ph}))
+                 OR EXISTS (SELECT 1 FROM plot_beat_occurrences o WHERE o.beat_id = b.id))) AS content_max
+    `));
+  }
+  return _stmtStaleContent.get(n);
+}
+
+// Zeitpunkt des jüngsten Anker-Laufs in ms (job_runs-Start oder jüngste Fundstelle,
+// das Spätere) oder null = nie verankert.
+function _lastRunMs(bid, userEmail) {
+  const ms = Math.max(
+    _tsMs(_stmtLastAnchorRun.get(bid, userEmail)?.t) ?? -Infinity,
+    _tsMs(_stmtLastOccCreated.get(bid, userEmail)?.t) ?? -Infinity,
+  );
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function _staleFor(bid, userEmail, statuses, runMs) {
+  const allowed = [...new Set(statuses.filter(s => _STALE_ALLOWED_STATUS.has(s)))];
+  if (!allowed.length) return false;
+  const r = _staleContentStmt(allowed.length).get(bid, userEmail, ...allowed, bid, userEmail, ...allowed);
+  if (!r || !r.beats) return false;          // nichts zu verankern → nicht stale
+  if (runMs == null) return true;            // noch nie gelaufen
+  const contentMs = _tsMs(r.content_max);
+  return contentMs != null && contentMs > runMs; // Inhalt seit letztem Lauf geändert
+}
+
+// Beide Board-Werte (`beatAnchor.stale` + `.ranAt`) aus EINEM Lauf-Zeitpunkt —
+// der Board-Load fragt job_runs und die Fundstellen so nur einmal ab.
+function beatAnchorState(bookId, userEmail, statuses = ['im_buch']) {
+  const bid = parseInt(bookId);
+  const runMs = _lastRunMs(bid, userEmail);
+  return {
+    stale: _staleFor(bid, userEmail, statuses, runMs),
+    ranAt: runMs != null ? new Date(runMs).toISOString() : null,
+  };
+}
+
 // Zeitpunkt des jüngsten Anker-Laufs (ISO) oder null = nie verankert. Speist
 // `beatAnchor.ranAt` im Board-Payload: ohne je gelaufene Verankerung ist ein
 // `im_buch`-Beat ohne Fundstelle „unbekannt", nicht „drift".
 function beatAnchorLastRun(bookId, userEmail) {
-  const bid = parseInt(bookId);
-  const runMs = _tsMs(_stmtLastAnchorRun.get(bid, userEmail)?.t);
-  const occ = db.prepare(`
-    SELECT MAX(o.created_at) AS t FROM plot_beat_occurrences o
-      JOIN plot_beats b ON b.id = o.beat_id
-     WHERE b.book_id = ? AND b.user_email = ?
-  `).get(bid, userEmail);
-  const ms = Math.max(runMs ?? -Infinity, _tsMs(occ?.t) ?? -Infinity);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+  const runMs = _lastRunMs(parseInt(bookId), userEmail);
+  return runMs != null ? new Date(runMs).toISOString() : null;
 }
 function beatAnchorStale(bookId, userEmail, statuses = ['im_buch']) {
   const bid = parseInt(bookId);
-  const allowed = statuses.filter(s => _STALE_ALLOWED_STATUS.has(s));
-  if (!allowed.length) return false;
-  const ph = allowed.map(() => '?').join(',');
-  const r = db.prepare(`
-    SELECT
-      (SELECT COUNT(*) FROM plot_beats WHERE book_id = ? AND user_email = ? AND verworfen = 0 AND status IN (${ph})) AS beats,
-      (SELECT MAX(b.content_updated_at) FROM plot_beats b
-        WHERE b.book_id = ? AND b.user_email = ?
-          AND ((b.verworfen = 0 AND b.status IN (${ph}))
-               OR EXISTS (SELECT 1 FROM plot_beat_occurrences o WHERE o.beat_id = b.id))) AS content_max,
-      (SELECT MAX(o.created_at) FROM plot_beat_occurrences o
-         JOIN plot_beats b ON b.id = o.beat_id
-        WHERE b.book_id = ? AND b.user_email = ?) AS occ_max
-  `).get(bid, userEmail, ...allowed, bid, userEmail, ...allowed, bid, userEmail);
-  if (!r || !r.beats) return false;          // nichts zu verankern → nicht stale
-  const runMs = Math.max(_tsMs(_stmtLastAnchorRun.get(bid, userEmail)?.t) ?? -Infinity, _tsMs(r.occ_max) ?? -Infinity);
-  if (!Number.isFinite(runMs)) return true;  // noch nie gelaufen
-  const contentMs = _tsMs(r.content_max);
-  return contentMs != null && contentMs > runMs; // Inhalt seit letztem Lauf geändert
+  return _staleFor(bid, userEmail, statuses, _lastRunMs(bid, userEmail));
 }
 
 // 👍 auf eine vom Lernmodell ausgeblendete Fundstelle: sofort Beleg, nicht erst
@@ -284,5 +314,5 @@ function unhideLearnedBeatOccurrences(bookId, userEmail, meta) {
 
 module.exports = {
   listBeatsForAnchor, anchorFigureScope, replaceBeatOccurrences, beatOccurrenceMap, beatOccurrenceEntry, beatAnchorStale,
-  beatAnchorLastRun, unhideLearnedBeatOccurrences,
+  beatAnchorLastRun, beatAnchorState, unhideLearnedBeatOccurrences,
 };

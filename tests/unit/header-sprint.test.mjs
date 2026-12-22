@@ -111,7 +111,10 @@ test('Speichern scheitert: Bilanz bleibt, «Erneut speichern» schickt denselben
   assert.equal(c.canRetrySave(), true);
   await c.retrySave();
   assert.equal(posts.length, 2);
-  assert.deepEqual(posts[1].body, posts[0].body);
+  const { client_now: n1, ...b1 } = posts[1].body;
+  const { client_now: n0, ...b0 } = posts[0].body;
+  assert.deepEqual(b1, b0);
+  assert.ok(n0 && n1, 'Uhrzeit des Clients für den Abgleich');
   assert.equal(stores.sprint.result.saved, true);
   assert.equal(stores.sprint.error, '');
   assert.equal(c.canRetrySave(), false);
@@ -166,4 +169,94 @@ test('Start merkt Konto und beginnt bei null eigenen Zeichen', () => {
   assert.equal(r.ownChars, 0);
   assert.equal(r.charsStart, 1000);
   assert.equal(r.bookId, '7');
+});
+
+test('Timer-Rad: Mausrad: ein Schritt je Raste, Trackpad sammelt, Tasten zählen einzeln', () => {
+  const c = boot();
+  stores.sprint.minutes = 30;
+  c.dialWheel({ deltaY: -20, deltaMode: 0 });
+  assert.equal(stores.sprint.minutes, 30, 'halbe Raste: noch nichts');
+  c.dialWheel({ deltaY: -20, deltaMode: 0 });
+  assert.equal(stores.sprint.minutes, 35);
+  c.dialWheel({ deltaY: 100, deltaMode: 0 });
+  assert.equal(stores.sprint.minutes, 30, 'eine Raste = ein Schritt, nicht zwei');
+  c.dialWheel({ deltaY: 3, deltaMode: 1 });
+  assert.equal(stores.sprint.minutes, 25);
+  c.dialWheel({ deltaY: 100, deltaMode: 0 });
+  assert.equal(stores.sprint.minutes, 20);
+  const ev = (key) => ({ key, preventDefault() {} });
+  c.dialKey(ev('ArrowUp'));
+  assert.equal(stores.sprint.minutes, 21);
+  c.dialKey(ev('PageDown'));
+  assert.equal(stores.sprint.minutes, 20);
+  c.dialKey(ev('Home'));
+  assert.equal(stores.sprint.minutes, 1);
+});
+
+test('Bilanz: die Zeichen des Servers (alle Geräte, auch Mac-App) gelten', async () => {
+  const c = boot({ running: { bookId: '7', startedAt: new Date(Date.now() - 600e3).toISOString(), plannedSeconds: 300, goalChars: null, charsStart: 1000, ownChars: 0 } });
+  globalThis.fetch = async (url, opts) => {
+    posts.push({ url, body: JSON.parse(opts.body) });
+    return { ok: true, status: 201, json: async () => ({ id: 1, chars: 750 }) };
+  };
+  await c.finish();
+  assert.equal(stores.sprint.result.chars, 750);
+  assert.equal(stores.sprint.result.saved, true);
+  assert.equal(stores.sprint.result.perHour, 9000, '750 Zeichen in 5 Minuten');
+});
+
+test('Laufender Sprint übernimmt den Serverstand (Saves anderer Geräte)', async () => {
+  const c = boot({ running: { bookId: '7', startedAt: START, plannedSeconds: null, goalChars: 5000, charsStart: 1000, ownChars: 10 } });
+  const gets = [];
+  globalThis.fetch = async (url) => { gets.push(url); return { ok: true, json: async () => ({ chars: 420 }) }; };
+  await c._pollProgress();
+  assert.match(gets[0], /^\/me\/sprints\/progress\?book_id=7&started_at=/);
+  assert.equal(stores.sprint.running.ownChars, 420);
+  assert.equal(JSON.parse(storage.get('sw_sprint')).ownChars, 420);
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  c._polledAt = 0;
+  await c._pollProgress();
+  assert.equal(stores.sprint.running.ownChars, 420, 'offline: Stand bleibt');
+});
+
+test('Abfrage: lokale Gutschriften seit dem Absenden gehen nicht verloren', async () => {
+  const c = boot({ running: { bookId: '7', startedAt: START, plannedSeconds: 900, goalChars: null, charsStart: 1000, ownChars: 0 } });
+  let answer;
+  globalThis.fetch = () => new Promise((res) => { answer = res; });
+  const p = c._pollProgress();
+  noteOwnSprintChars('7', 30);                     // Save landet, während die Abfrage läuft
+  answer({ ok: true, json: async () => ({ chars: 200 }) });
+  await p;
+  assert.equal(stores.sprint.running.ownChars, 230);
+});
+
+test('Zeichenziel: endet erst, wenn der Server es bestätigt', async () => {
+  const c = boot({ running: { bookId: '7', startedAt: new Date(Date.now() - 300e3).toISOString(), plannedSeconds: null, goalChars: 100, charsStart: 1000, ownChars: 120 } });
+  let server = 60;                                  // lokal doppelt gezählt
+  globalThis.fetch = async (url, opts) => {
+    if (String(url).startsWith('/me/sprints/progress')) return { ok: true, json: async () => ({ chars: server }) };
+    posts.push({ url, body: JSON.parse(opts.body) });
+    return { ok: true, status: 201, json: async () => ({ id: 1, chars: server }) };
+  };
+  await c._confirmGoalAndFinish();
+  assert.ok(stores.sprint.running, 'Server sagt 60 < 100: weiter');
+  assert.equal(stores.sprint.running.ownChars, 60);
+  server = 130;
+  await c._confirmGoalAndFinish();
+  assert.equal(stores.sprint.running, null);
+  assert.equal(stores.sprint.result.chars, 130);
+  assert.equal(stores.sprint.result.goalReached, true);
+});
+
+test('Abschluss: offene Editoren speichern, bevor der Server zählt', async () => {
+  const c = boot({ running: { bookId: '7', startedAt: new Date(Date.now() - 600e3).toISOString(), plannedSeconds: 300, goalChars: null, charsStart: 1000, ownChars: 0 } });
+  const order = [];
+  const prevDispatch = window.dispatchEvent;
+  window.dispatchEvent = (e) => {
+    if (e.type === 'sprint:flush') e.detail.waits.push(new Promise((r) => setTimeout(() => { order.push('editor-save'); r(); }, 5)));
+    return true;
+  };
+  globalThis.fetch = async () => { order.push('post'); return { ok: true, status: 201, json: async () => ({ id: 1, chars: 10 }) }; };
+  try { await c.finish(); } finally { window.dispatchEvent = prevDispatch; }
+  assert.deepEqual(order, ['editor-save', 'post']);
 });

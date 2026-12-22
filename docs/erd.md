@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 394, 207 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 397, 207 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -600,7 +600,10 @@ erDiagram
     TEXT    research_domains         "Domain-Eingrenzung der Web-Suche, eine pro Zeile (NULL/leer = offenes Web) → `allowed_domains` am web_search-Werkzeug"
     TEXT    ideen_stages             "aktive Ideen-Stufen, Komma-Text in kanonischer Reihenfolge (offen + erledigt immer; in_arbeit/verworfen zuschaltbar; NULL = alle vier)"
     TEXT    schulsystem_json         "Schulsystem des Buchs (Vorlage, Einschulungsalter, Stichtag, Schuljahresbeginn, Jahre je Stufe, Standardweg; NULL = keins) — normalisiert über public/js/book/school-path.js"
-    INTEGER handlungsjahr            "Jahr, in dem die Handlung (überwiegend) spielt — Angabe des Autors, NULL = keine; Klassenstufe zur Handlungszeit im Steckbrief"
+    INTEGER handlungsjahr            "Jahr, in dem die Handlung (überwiegend) spielt — Angabe des Autors, NULL = keine; Bezugsjahr im Buchkontext der Prompts, Klassenstufe zur Handlungszeit im Steckbrief"
+    TEXT    gender_schreibweise      "gewollte Gender-Schreibweise (stern|doppelpunkt|paarform|neutral|maskulinum), NULL = nicht vorgegeben"
+    TEXT    ansprache                "Anrede der Leser (du|sie), NULL = keine Vorgabe"
+    INTEGER mundart_dialoge          "1 = Mundart in wörtlicher Rede gewollt (keine Fehler)"
     TEXT    updated_at
   }
   book_snapshots {
@@ -2122,6 +2125,7 @@ erDiagram
     TEXT    onboarding_state  "JSON { welcomeDismissed, completed }; NULL = frisch (Mig 241)"
     TEXT    changelog_seen_version "zuletzt gelesene Release-Notiz; NULL = nie (Mig 278)"
     INTEGER ideen_auto_check "0|1, Auto-Erledigt-Check nach dem Speichern (Mig 359, Default 1)"
+    INTEGER overview_tools_collapsed "0|1, Werkzeug-Kachel der Buch-Übersicht eingeklappt (Mig 395, Default 0)"
   }
   user_invites {
     INTEGER id              PK "AUTOINCREMENT"
@@ -2661,6 +2665,7 @@ erDiagram
     TEXT    conflict_state "detected|resolved-app|resolved-wp"
     TEXT    locked_blocks  "nicht uebernehmbare WP-Elemente, kommagetrennt; NULL = frei (Push-Sperre)"
     INTEGER excerpt_from_app "1 = letzter Push setzte den Auszug aus dem Teaser; nur dann leert ein leerer Teaser ihn"
+    TEXT    wp_content_hash "Hash des gesehenen Inhalts (content.raw + Titel + Auszug); gleich = nur Status bewegt, kein Konflikt; NULL = unbekannt"
   }
   blog_link_tombstones {
     INTEGER page_id          PK "FK pages(page_id) ON DELETE CASCADE"
@@ -2671,6 +2676,7 @@ erDiagram
     TEXT    last_pushed_at
     INTEGER excerpt_from_app
     TEXT    removed_at
+    TEXT    wp_content_hash  "gesehener Inhalt vor dem Entknuepfen"
   }
   hubspot_connections {
     INTEGER id                     PK

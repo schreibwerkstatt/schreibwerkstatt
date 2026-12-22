@@ -31,8 +31,8 @@ const {
 } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { listPoolSources, listSources } = require('../../db/sources');
-const { parsePersonName } = require('../../lib/bib-parse');
-const { lookupDoi, lookupIsbn, searchWork, normalizeDoi, normalizeIsbn } = require('../../lib/source-lookup');
+const { normalizeModelWerk } = require('../../lib/source-werk');
+const { lookupDoi, lookupIsbn, searchWork, normalizeDoi, normalizeIsbn, emptySourceDraft } = require('../../lib/source-lookup');
 const {
   findDoiCandidates, findIsbnCandidates, titleInText, metaSearchStrings, DOI_HEAD_CHARS,
   findPrintedUrl, pdfDateToIso,
@@ -47,44 +47,17 @@ const { setContext } = require('../../lib/log-context');
 // Textanfang fuer das Modell: Titelseite + Titelei bzw. Kopf und Abstract.
 const AI_HEAD_CHARS = 8000;
 
-function _norm(s) {
-  return String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
+const { textKey: _norm } = require('../../lib/esm-bridge').textKeyUtil();
 
-/** Leerer Entwurf mit allen Spalten — dieselbe Form wie lib/source-lookup.js. */
-function _emptyDraft() {
-  return {
-    csl_type: 'other', citekey: null, authors: [], editors: [],
-    title: null, container_title: null, publisher: null, place: null, year: null,
-    issued_date: null, edition: null, volume: null, issue: null, pages: null,
-    doi: null, isbn: null, issn: null, url: null, accessed_at: null, note: null,
-  };
-}
-
-/** Modell-Antwort → Kandidat. null, wenn das Modell kein Werk benennt. */
+/** Modell-Antwort → Kandidat (lib/source-werk.js) samt Erscheinungsdatum. Datum
+ *  nur mit Monat; ein lesbares Datum führt auch beim Jahr (dieselbe Regel wie im
+ *  Schreibpfad, db/sources/shared.js). */
 function _normalizeWerk(v, typeMap) {
-  if (!v || typeof v !== 'object') return null;
-  const title = typeof v.titel === 'string' ? v.titel.replace(/\s+/g, ' ').trim().slice(0, 500) : '';
-  const authors = (Array.isArray(v.autoren) ? v.autoren : [])
-    .filter(s => typeof s === 'string' && s.trim())
-    .slice(0, 20)
-    .map(s => parsePersonName(s.trim().slice(0, 200), { natural: true }))
-    .filter(Boolean);
-  if (!title && !authors.length) return null;
-  const yearHit = /\b(1[0-9]{3}|2[0-9]{3})\b/.exec(String(v.jahr ?? ''));
-  // Datum nur mit Monat; ein lesbares Datum fuehrt auch beim Jahr (dieselbe
-  // Regel wie im Schreibpfad, db/sources/shared.js).
+  const werk = normalizeModelWerk(v, typeMap);
+  if (!werk) return null;
   const iso = parseIssuedDate(typeof v.datum === 'string' ? v.datum : '');
   const issued = iso && iso.length > 4 ? iso : null;
-  return {
-    csl_type: typeMap[v.typ] || 'other',
-    title: title || null,
-    authors,
-    container_title: typeof v.container === 'string' && v.container.trim()
-      ? v.container.replace(/\s+/g, ' ').trim().slice(0, 500) : null,
-    year: issued ? issued.slice(0, 4) : (yearHit ? yearHit[1] : null),
-    issued_date: issued,
-  };
+  return { ...werk, year: issued ? issued.slice(0, 4) : werk.year, issued_date: issued };
 }
 
 /**
@@ -182,7 +155,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
       const cand = _normalizeWerk(result.werk, SOURCE_DETECT_TYPES);
       if (!cand) throw i18nError('job.error.sourcePdfNoWork');
 
-      draft = { ..._emptyDraft(), ...cand };
+      draft = { ...emptySourceDraft(), ...cand };
       method = 'text';
       // Zeitungs-/Magazinartikel: kein Register kennt sie (searchWork steigt
       // ohnehin aus) — die Karte sagt das statt „unbestaetigt" ohne Grund.

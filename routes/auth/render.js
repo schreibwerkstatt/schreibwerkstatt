@@ -12,9 +12,7 @@
 const altcha = require('../../lib/altcha');
 const { tServer } = require('../../lib/i18n-server');
 
-function escAttr(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-}
+const { escAttr } = require('../../lib/esm-bridge').escapeSync();
 
 function bodyLang(req) {
   const accept = String(req.headers['accept-language'] || '').toLowerCase();

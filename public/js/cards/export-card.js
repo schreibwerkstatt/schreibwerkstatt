@@ -1,18 +1,19 @@
 // Alpine.data('exportCard') — Sub-Komponente der Buch-Export-Karte.
 // Fachlicher State lebt hier, `showExportCard` + `toggleExportCard` im Root.
+// Scope-Auswahl (Buch/Kapitel/Abschnitt) teilt sie mit den Datei-Export-Karten:
+// export-card-base.js#exportScopeSlice.
 
 import { exportMethods } from '../book/export.js';
+import { exportScopeSlice } from './export-card-base.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 
 export function registerExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('exportCard', () => ({
+    ...exportScopeSlice(),
     bookExportLoading: null,
     bookExportError: '',
-    exportScope: 'book',
-    exportChapterId: null,
-    exportPageId: null,
     // Migrations-Export: optionale Extra-Bloecke ins .swbook-Bundle aufnehmen.
     // Standard ist «alles»: ein Umzug soll nichts verlieren; abwählen ist die Ausnahme.
     migrateAnalysis: true,
@@ -36,45 +37,15 @@ export function registerExportCard() {
           migrateResearch: true,
           migrateWerk: true,
         },
-        extraListeners: [
-          { type: EVT.EXPORT_PRESET, handler: (e) => this._applyExportPreset(e.detail) },
-        ],
       });
-      this.$watch(() => this.exportScope, () => this._ensurePicked());
-      this.$watch(() => window.__app?.currentPage?.id, () => this._ensurePicked());
-      const pending = window.__app?.__exportPreset;
-      if (pending) {
-        this._applyExportPreset(pending);
-        window.__app.__exportPreset = null;
-      }
+      this._initScopeWatches();
+      this._bindPreset(EVT.EXPORT_PRESET, '__exportPreset');
     },
 
-    _applyExportPreset({ kind, id } = {}) {
-      if (kind === 'page' && id != null) {
-        this.exportPageId = id;
-        this.exportScope = 'page';
-      } else if (kind === 'chapter' && id != null) {
-        this.exportChapterId = id;
-        this.exportScope = 'chapter';
-      }
+    destroy() {
+      this._unbindPreset();
+      this._lifecycle?.destroy();
     },
-
-    _ensurePicked() {
-      const app = window.__app;
-      const cur = app?.currentPage;
-      if (this.exportScope === 'chapter') {
-        const opts = this.exportChapterOptions();
-        const valid = opts.some(o => o.value === this.exportChapterId);
-        if (!valid) this.exportChapterId = cur?.chapter_id || opts[0]?.value || null;
-      }
-      if (this.exportScope === 'page') {
-        const opts = this.exportPageOptions();
-        const valid = opts.some(o => o.value === this.exportPageId);
-        if (!valid) this.exportPageId = cur?.id || opts[0]?.value || null;
-      }
-    },
-
-    destroy() { this._lifecycle?.destroy(); },
 
     ...exportMethods,
   }));

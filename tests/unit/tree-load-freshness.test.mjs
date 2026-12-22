@@ -22,8 +22,8 @@ import { readsFresh } from '../../public/js/book/tree/load.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('Kaltstart liest aus dem Cache — sonst friert die Offline-Kopie ein', () => {
-  // `fresh` umgeht den SW-Cache und FUELLT ihn nicht. Waere jeder Read fresh,
-  // bliebe die Offline-Kopie auf dem Stand des allerersten Loads stehen.
+  // `fresh` wartet auf das Netz. Waere jeder Read fresh, waeren die sofortige
+  // Sidebar beim Start und das Lesen ohne Verbindung beide weg.
   assert.equal(readsFresh({}), false);
   assert.equal(readsFresh(), false);
   assert.equal(readsFresh({ source: undefined }), false);
@@ -39,6 +39,17 @@ test('Ereignis-getriggerte Reloads lesen frisch', () => {
   for (const source of ['bookSwitch', 'wake', 'job', 'login']) {
     assert.equal(readsFresh({ source }), true, `${source} muss frisch lesen`);
   }
+});
+
+test('Der Neuladen-Knopf der Seitenleiste liest frisch', () => {
+  // Wer «Neu laden» klickt, fragt nach dem Serverstand (tree/load.js: auch der
+  // offene Abschnitt wird nachgezogen). Aus dem SW-Cache kaeme zuerst genau der
+  // Stand, den er gerade anzweifelt. Offline faellt der Navigations-Read auf den
+  // Cache zurueck (repo/content.js), der Knopf bleibt also auch ohne Netz nutzbar.
+  assert.equal(readsFresh({ source: 'manual' }), true);
+  const src = fs.readFileSync(path.join(ROOT, 'public/partials/sidebar.html'), 'utf8');
+  assert.match(src, /loadPages\(\{ source: 'manual' \}\)/,
+    'Sidebar-Knopf ohne source=manual → Reload aus dem Cache.');
 });
 
 test('Ein explizites fresh:true schlaegt die Quelle', () => {

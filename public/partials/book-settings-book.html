@@ -18,7 +18,7 @@
         <label class="card-form-label" id="bs-language-label" x-text="$app.t('book.settings.language')"></label>
         <div x-data="radioGroup()" aria-labelledby="bs-language-label" x-modelable="value" x-model="bookSettingsLanguage"
              x-effect="options = bookSettingsLangOptions()"
-             @radio-change="bookSettingsRegion = ($event.detail === 'de' ? 'CH' : 'US'); bookSettingsBuchtyp = ''"></div>
+             @radio-change="onBookSettingsLanguageChange($event.detail)"></div>
       </div>
 
       <div class="card-form-row">

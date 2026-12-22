@@ -4,6 +4,7 @@
 
 import { lifecycleMethods } from './motiv/lifecycle.js';
 import { crudMethods } from './motiv/crud.js';
+import { linkMethods } from './motiv/links.js';
 import { graphMethods } from './motiv/graph.js';
 import { scanMethods } from './motiv/scan.js';
 import { brainstormMethods } from './motiv/brainstorm.js';
@@ -14,10 +15,12 @@ import { detailMethods } from './motiv/detail.js';
 import { outlineMethods } from './motiv/outline.js';
 import { panelResizeMethods } from './motiv/panel-resize.js';
 import { motivHistoryMethods } from './motiv/history.js';
+import { motivJobMethods } from './motiv/job-run.js';
 
 export const motivMethods = {
   ...lifecycleMethods,
   ...crudMethods,
+  ...linkMethods,
   ...graphMethods,
   ...scanMethods,
   ...brainstormMethods,
@@ -28,4 +31,5 @@ export const motivMethods = {
   ...outlineMethods,
   ...panelResizeMethods,
   ...motivHistoryMethods,
+  ...motivJobMethods,
 };

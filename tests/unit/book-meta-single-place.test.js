@@ -40,6 +40,7 @@ const OWNERS = [
   { thema: 'Schulsystem',     tables: ['book_settings'], columns: ['schulsystem_json'], aliases: ['schulsystem', 'school_system'] },
   { thema: 'Einreichungen',   tables: ['book_submissions'], columns: ['recipient', 'sent_on', 'response_on'], aliases: ['submission', 'submissions', 'einreichung'] },
   { thema: 'Handlungsjahr',   tables: ['book_settings'], columns: ['handlungsjahr'], aliases: ['story_year', 'handlungszeit'] },
+  { thema: 'Sprachkonventionen', tables: ['book_settings'], columns: ['gender_schreibweise', 'ansprache', 'mundart_dialoge'], aliases: ['gendern', 'gender_style', 'anrede', 'dialekt'] },
 ];
 
 // Gleicher Spaltenname, anderer Gegenstand — jeweils mit Begruendung.

@@ -226,6 +226,14 @@ test('Dialogformat: Komma nach ?/! und Doppelpunkt vor der Rede (amtliche Regel)
   assert.ok(roman.includes('Doppelpunkt, nicht Komma'), 'Doppelpunkt-Regel fehlt');
 });
 
+test('Dialogformat Deutsch: »…« (Spitzen nach innen) ist ein zulässiger Buch-Stil', () => {
+  // Die Übernahme normalisiert auf den Stil, den der Abschnitt durchhält, auch
+  // »…« (quote-normalize detectQuoteStyle) — der Prompt darf ihn nicht beanstanden.
+  prompts.configurePrompts(cfg, 'claude');
+  const roman = prompts.buildObjektivLektoratPrompt(SAMPLE, { buchtyp: 'roman' });
+  assert.ok(roman.includes('»…« (Guillemets, Spitzen nach innen'), '»…« fehlt in der Dialogformat-Regel');
+});
+
 test('Schema-Enum und Prompt-Enum tragen dasselbe Typ-Set', () => {
   prompts.configurePrompts(cfg, 'claude');
   for (const buchtyp of ['roman', 'sachbuch', 'wissenschaft']) {

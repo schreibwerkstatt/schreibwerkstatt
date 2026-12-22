@@ -2,10 +2,8 @@
 // ISO-partielle Form bringen — `YYYY`, `YYYY-MM` oder `YYYY-MM-DD`.
 //
 // Pure, ohne DOM: Formular (Live-Vorschau), Formatierer (format/styles.js) und —
-// ueber den CJS-Spiegel lib/issued-date.js — der synchrone DB-Schreibpfad
-// verstehen dieselben Schreibweisen. Der Spiegel existiert nur, weil
-// db/sources/shared.js synchron schreibt und ESM nur asynchron laden kann;
-// tests/unit/issued-date-drift.test.mjs haelt beide deckungsgleich.
+// ueber den synchronen Zugang lib/issued-date.js (require()) — der
+// DB-Schreibpfad verstehen dieselben Schreibweisen, aus derselben Datei.
 //
 // Akzeptiert: ISO (auch mit `/` wie im RIS-Feld DA: „2024/03/12/"),
 // „12.3.2024", „12. März 2024", „March 12, 2024", „12 March 2024", „März 2024".

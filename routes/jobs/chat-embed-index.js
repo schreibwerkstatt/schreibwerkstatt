@@ -23,12 +23,13 @@ const {
   setJobModel, EMBED_PROVIDER,
 } = require('./shared');
 const embed = require('../../lib/embed');
-const { chunkText, contentHash } = require('../../lib/embed-chunk');
+const { chunkText, contentHash, embedInputOf } = require('../../lib/embed-chunk');
 const chatSearchDb = require('../../db/chat-search');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
+const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
 const chatEmbedIndexRouter = express.Router();
 
@@ -52,7 +53,7 @@ async function runChatEmbedIndexJob(jobId, bookId) {
     setJobModel(jobId, EMBED_PROVIDER, model);
     const signal = () => jobAbortControllers.get(jobId)?.signal;
     const throwIfAborted = () => {
-      if (signal()?.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; }
+      throwIfSignalAborted(signal());
     };
 
     const total = chatSearchDb.countUnindexedRounds(bookId, model);
@@ -73,7 +74,7 @@ async function runChatEmbedIndexJob(jobId, bookId) {
         const chunks = chunkText(roundText(r.question, r.content));
         rowsByMsg.set(r.id, { left: chunks.length, rows: [] });
         chunks.forEach((text, ix) => {
-          const embedInput = passagePrefix ? passagePrefix + text : text;
+          const embedInput = embedInputOf(text, passagePrefix);
           pending.push({ msgId: r.id, ix, text, embedInput, hash: contentHash(embedInput) });
         });
       }

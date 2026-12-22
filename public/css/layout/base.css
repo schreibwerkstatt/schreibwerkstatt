@@ -95,7 +95,7 @@ body {
 }
 
 @media (min-width: 960px) {
-  body { padding: var(--space-2xl) var(--space-xl) 56px; max-width: 2000px; }
+  body { padding: var(--space-xl) var(--space-xl) 56px; max-width: 2000px; }
 }
 
 h1 {
@@ -130,7 +130,7 @@ kbd {
   align-items: baseline;
   font-family: var(--font-serif);
   font-weight: var(--fw-semibold);
-  font-size: var(--font-size-3xl);
+  font-size: var(--font-size-2xl);
   letter-spacing: -0.022em;
   font-feature-settings: "kern", "liga", "dlig", "calt", "onum", "ss01";
   text-rendering: optimizeLegibility;
@@ -147,8 +147,8 @@ kbd {
 }
 
 .site-logo {
-  width: 3rem;
-  height: 3rem;
+  width: 2.5rem;
+  height: 2.5rem;
   flex-shrink: 0;
   align-self: center;
 }

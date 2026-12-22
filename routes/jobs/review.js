@@ -26,6 +26,7 @@ const { toIntId } = require('../../lib/validate');
 const contentStore = require('../../lib/content-store');
 const { resolveProvider } = require('../../lib/ai');
 const { guardBook, sessionEmail } = require('../../lib/acl');
+const { throwIfAborted } = require('../../lib/abort.js');
 
 // Signatur der Multi-Pass-Synthese: sie hängt nur an den Kapitel-Analysen (deren
 // Signaturen tragen den Seitenstand) und an den Prompt-Vars der Buchbewertung.
@@ -219,7 +220,7 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
       let cacheHits = 0;
 
       const thunks = chunkOrder.map((key, gi) => async () => {
-        if (jobAbortControllers.get(jobId)?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        throwIfAborted(jobAbortControllers.get(jobId)?.signal);
         const chunk = chunks.get(key);
         const fromPct = 65 + Math.round((gi / chunkOrder.length) * 25);
         const toPct   = 65 + Math.round(((gi + 1) / chunkOrder.length) * 25);

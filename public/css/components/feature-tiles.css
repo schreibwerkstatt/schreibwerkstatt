@@ -225,6 +225,14 @@
      grösser für Tap-Komfort. */
   .palette-hero-kbd { display: none; }
   .palette-hero { padding: var(--space-md) var(--space-14); }
+  /* Ohne Tastatur kein «Ctrl»/«⌘»-Präfix; der Suchtext bleibt einzeilig. */
+  .palette-hero-icon { display: none; }
+  .palette-hero-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   /* Palette-Modal: Soft-Keyboard verdeckt sonst Panel. Wenig Padding-Top,
      volle vertikale Reichweite. Safe-Area für Notch/Home-Indicator. */
   .palette-overlay {

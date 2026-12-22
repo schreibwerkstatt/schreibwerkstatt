@@ -87,9 +87,13 @@ function _promptsContentHash() {
   // seinen Alt-Stand aus `book_review_cache` / `chapter_review_cache` /
   // `chapter_macro_review_cache`; die statischen SCHEMA_* oben decken nur das
   // narrative Profil ab.
+  // Motiv-Brainstorm: der Prompt-Wortlaut (System + Builder-Gerüst) gehört in die
+  // Signatur — motif_brainstorm_cache hält Modell-Ausgaben persistent, eine
+  // Prompt-Änderung muss sie invalidieren, nicht erst die nächste Textänderung.
+  const motivSig = motivNs.buildMotivSystemPrompt() + motivNs.buildMotivBrainstormPrompt('', [], [], '');
   return _hashContent(_allLocalePromptsSnapshot() + schemaPart
     + lektoratTypenNs.PROFIL_SIGNATUR + textsortenNs.TEXTSORTEN_SIGNATUR
-    + reviewTypenNs.REVIEW_PROFIL_SIGNATUR);
+    + reviewTypenNs.REVIEW_PROFIL_SIGNATUR + motivSig);
 }
 
 // Teil-Hash nur über das, was die Phase-1-Extraktion der Komplettanalyse erzeugt:
@@ -437,6 +441,7 @@ export {
 
 export {
   buildMotivSystemPrompt,
+  buildMotivConsistencySystemPrompt,
   buildMotivBrainstormPrompt,
   SCHEMA_MOTIV_BRAINSTORM,
   buildMotivConsistencyPrompt,

@@ -1,7 +1,8 @@
 'use strict';
 // Gemeinsame HTTP-Routen beider Blog-Syncs (routes/blog.js, routes/hubspot.js):
 //   GET    /:book_id/status                    — Verbindungs-Meta (kein Geheimnis)
-//   DELETE /:book_id                           — Verbindung loeschen (CASCADE killt Links)
+//   DELETE /:book_id                           — Verbindung loeschen (CASCADE killt Links);
+//                                                409 <P>_SYNC_RUNNING, solange ein Sync laeuft
 //   GET    /:book_id/links                     — Link-Status fuer Badges + Push
 //   GET    /:book_id/pages/:page_id/remote     — Remote-Stand fuer den Konflikt-Diff
 //   POST   /:book_id/pages/:page_id/resolve    — Konflikt loesen: 'app' | 'remote'
@@ -13,7 +14,8 @@
 // Fehler des Remote antworten NIE mit 401: der globale fetch-Wrapper
 // (public/js/app/boot/fetch-guard.js) deutet jede 401 als abgelaufene Sitzung
 // und zeigt das Session-Banner — ein falsches Token drueben ist keine
-// abgelaufene Sitzung hier. Darum 422 fuer abgewiesene Zugangsdaten.
+// abgelaufene Sitzung hier. Darum 422 fuer abgewiesene Zugangsdaten. Ein
+// Fehler ohne Code ist kein Remote-Fehler (Bug, DB) → 500 INTERNAL.
 
 const express = require('express');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
@@ -21,6 +23,8 @@ const { getBookSettings } = require('../db/schema');
 const { isBlogBook, requireBlogTypeRoute } = require('../lib/buchtyp');
 const contentStore = require('../lib/content-store');
 const { refreshLink } = require('./jobs/sync/reconcile');
+const { serializedSync } = require('./jobs/sync/push');
+const { syncBusy } = require('./jobs/sync/routes');
 const logger = require('../logger');
 
 const jsonBody = express.json();
@@ -37,9 +41,12 @@ function remoteErrorStatus(code) {
 }
 
 function sendRemoteError(res, e, prefix) {
-  const code = e?.code || `${prefix}_FETCH_FAILED`;
-  return res.status(remoteErrorStatus(code)).json({ error_code: code });
+  if (!e?.code) return res.status(500).json({ error_code: 'INTERNAL' });
+  return res.status(remoteErrorStatus(e.code)).json({ error_code: e.code });
 }
+
+// Konfliktloesung auf einem anderen Stand als dem im Diff gezeigten.
+class StaleResolve extends Error {}
 
 function _pageId(req, res) {
   const pageId = parseInt(req.params.page_id, 10);
@@ -77,6 +84,9 @@ function mountSyncRoutes(router, provider, opts = {}) {
   });
 
   router.delete('/:book_id', aclParamGuard('editor'), (req, res) => {
+    // Ein laufender Push/Pull schriebe sonst Links auf eine Verbindung, die es
+    // nicht mehr gibt (bzw. legte Beitraege an, deren Link gleich verfaellt).
+    if (syncBusy(provider, req.bookId)) return res.status(409).json({ error_code: `${P}_SYNC_RUNNING` });
     const ok = provider.db.deleteConnection(req.bookId);
     if (ok) logger.info(`Sync-Verbindung gelöscht (${P}).`);
     res.json({ ok });
@@ -103,8 +113,15 @@ function mountSyncRoutes(router, provider, opts = {}) {
       const view = await provider.remoteView(remote, {
         pageHtml: pageRow?.html || pageRow?.body_html || '', bookId: req.bookId, hubId: provider.linkConnId(found.link), conn: found.conn,
       });
-      res.json({ remoteId: provider.remoteId(found.link), ...view });
+      // `remoteStamp` + `pageUpdatedAt`: der Stand, den der Diff zeigt — der
+      // Client schickt beides mit der Konfliktloesung zurueck (siehe resolve).
+      res.json({
+        remoteId: provider.remoteId(found.link), ...view,
+        remoteStamp: provider.remoteStamp(remote) || null,
+        pageUpdatedAt: pageRow?.updated_at || null,
+      });
     } catch (e) {
+      logger.warn(`Sync-Remote-Stand (${P}) page=${pageId} nicht lesbar: ${e?.code || e?.message}`);
       sendRemoteError(res, e, P);
     }
   });
@@ -144,6 +161,13 @@ function mountSyncRoutes(router, provider, opts = {}) {
   // Beide Seiten brauchen den aktuellen Remote-Stand: 'remote' uebernimmt ihn,
   // 'app' markiert ihn als gesehen (sonst meldeten Pull bzw. Vorab-Pruefung
   // denselben Edit sofort wieder). Der Push selbst bleibt ein eigener Schritt.
+  // Entschieden wird auf dem Stand des Diffs: `seen_remote_stamp` (Remote-
+  // Stempel aus GET …/remote) und `expected_updated_at` (Abschnittsstand des
+  // Diffs). Hat sich drueben seither etwas geaendert, oder speichert jemand
+  // den Abschnitt vor dem Uebernehmen → 409 <P>_RESOLVE_STALE, der Client laedt
+  // den Diff neu. Ohne die Felder (aeltere Clients) wie ohne Pruefung.
+  // Laeuft in der Sync-Kette der Verbindung: kein Push/Pull schreibt Link oder
+  // Abschnitt dazwischen.
   router.post('/:book_id/pages/:page_id/resolve', aclParamGuard('editor'), jsonBody, async (req, res) => {
     if (!requireType(req, res)) return;
     const pageId = _pageId(req, res);
@@ -156,25 +180,46 @@ function mountSyncRoutes(router, provider, opts = {}) {
     }
     const found = linkFor(req, res, pageId);
     if (!found) return;
+    const seenStamp = typeof req.body?.seen_remote_stamp === 'string' ? req.body.seen_remote_stamp : null;
+    const expectedUpdatedAt = typeof req.body?.expected_updated_at === 'string' && req.body.expected_updated_at
+      ? req.body.expected_updated_at : null;
     let renamedTo = null;
     try {
-      const remote = await provider.fetchRemote(provider.client(found.conn), found.link, 'precheck');
-      if (resolve === 'remote') {
-        const pageRow = await contentStore.loadPage(pageId).catch(() => null);
-        if (!pageRow || pageRow.book_id !== req.bookId) {
-          return res.status(404).json({ error_code: 'PAGE_NOT_FOUND' });
+      const notFound = await serializedSync(provider, req.bookId, async () => {
+        const remote = await provider.fetchRemote(provider.client(found.conn), found.link, 'precheck');
+        if (seenStamp !== null && String(provider.remoteStamp(remote) || '') !== seenStamp) {
+          throw new StaleResolve('remote');
         }
-        const applied = await provider.applyRemote({
-          pageId, bookId: req.bookId, pageRow, remote, userEmail: sessionEmail(req), logger, conn: found.conn,
-        });
-        renamedTo = applied?.name || null;
-        // `syncedAt` (falls der Adapter ihn liefert): Stempel des eigenen Writes
-        // statt „jetzt" — siehe db/blogs.js#markLinkPulled.
-        provider.db.markLinkPulled(pageId, remote, applied?.syncedAt || null);
-      } else {
-        provider.db.markConflictResolvedApp(pageId, provider.remoteStamp(remote));
-      }
+        if (resolve === 'remote') {
+          const pageRow = await contentStore.loadPage(pageId).catch(() => null);
+          if (!pageRow || pageRow.book_id !== req.bookId) return true;
+          if (expectedUpdatedAt && pageRow.updated_at !== expectedUpdatedAt) throw new StaleResolve('page');
+          let applied;
+          try {
+            applied = await provider.applyRemote({
+              pageId, bookId: req.bookId, pageRow, remote, userEmail: sessionEmail(req), logger, conn: found.conn,
+              expectedUpdatedAt,
+            });
+          } catch (e) {
+            if (e?.code === 'PAGE_CONFLICT') throw new StaleResolve('page');
+            throw e;
+          }
+          renamedTo = applied?.name || null;
+          // `syncedAt` (falls der Adapter ihn liefert): Stempel des eigenen Writes
+          // statt „jetzt" — siehe db/blogs.js#markLinkPulled.
+          provider.db.markLinkPulled(pageId, remote, applied?.syncedAt || null);
+        } else {
+          provider.db.markConflictResolvedApp(pageId, provider.remoteStamp(remote), remote);
+        }
+        return false;
+      });
+      if (notFound) return res.status(404).json({ error_code: 'PAGE_NOT_FOUND' });
     } catch (e) {
+      if (e instanceof StaleResolve) {
+        logger.info(`Sync-Konflikt (${P}) page=${pageId}: ${e.message === 'remote' ? 'Remote' : 'Abschnitt'} seit dem Diff geändert, nicht gelöst.`);
+        return res.status(409).json({ error_code: `${P}_RESOLVE_STALE` });
+      }
+      logger.warn(`Sync-Konflikt lösen (${P}) page=${pageId} fehlgeschlagen: ${e?.code || e?.message}`);
       return sendRemoteError(res, e, P);
     }
     logger.info(`Sync-Konflikt gelöst (${P}): page=${pageId} zugunsten ${resolve === 'app' ? 'App' : 'Remote'}${renamedTo ? `, umbenannt (${renamedTo.length} Zeichen)` : ''}.`);

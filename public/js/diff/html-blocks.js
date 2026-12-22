@@ -8,6 +8,7 @@
 // Nur Anzeige: übernommen/gespeichert wird immer das rohe HTML.
 
 import { decodeEntities, htmlToPlainText } from '../html-text.js';
+import { escText } from '../utils/escape.js';
 
 // Blöcke: jedes Element aus BLOCK_TAGS mit seinem **eigenen** Text. Container
 // (`blockquote > p`, `li > p`, `li > ul > li`, `td > p`) liefern den Text ihrer
@@ -116,10 +117,6 @@ function _normMarkup(s) {
     .trim();
 }
 
-function _escText(s) {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 function _domOpen(el) {
   return _canonOpen(el.tagName.toLowerCase(), [...el.attributes].map(a => [a.name, a.value]));
 }
@@ -127,7 +124,7 @@ function _domOpen(el) {
 function _domMarkup(el, own) {
   let s = '';
   for (const n of el.childNodes) {
-    if (n.nodeType === 3) s += _escText(n.nodeValue);
+    if (n.nodeType === 3) s += escText(n.nodeValue);
     else if (n.nodeType === 1) {
       const tag = n.tagName.toLowerCase();
       if (tag === 'script' || tag === 'style' || (own && _isBlockChild(n))) continue;

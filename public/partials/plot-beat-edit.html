@@ -188,7 +188,7 @@
                 <span class="plot-beat-rel-typ" x-text="relTypeLabel(rel.typ)"></span>
                 <span class="entity-ref-group">
                   <button type="button" class="entity-ref"
-                          x-entity-ref="{ type: 'beat', id: rel.to_beat_id, label: relTargetTitle(rel), onOpen: () => scrollToBeat(rel.to_beat_id) }"></button>
+                          x-entity-ref="{ type: 'beat', id: rel.to_beat_id, label: relTargetTitle(rel), onOpen: () => revealBeatById(rel.to_beat_id) }"></button>
                   <button type="button" class="entity-ref-remove" :aria-label="$app.t('common.remove')"
                           @click="deleteBeatRelationById(rel.id)"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
                 </span>

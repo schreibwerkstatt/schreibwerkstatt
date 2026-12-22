@@ -15,6 +15,11 @@
 // VERBATIM-Teilstrings des jeweiligen `text` – der Scorer matcht per Substring-
 // Überlappung mit finding.original (das lt. Prompt zeichengenau aus dem Text stammt).
 //
+// `fixed` (optional) an einem mustCatch-Eintrag: Ausschnitt des Texts, der nach
+// dem Übernehmen des treffenden Befunds genau so dastehen muss — gemessen am
+// Ergebnis der echten Übernahme inkl. Anführungszeichen im Buch-Stil
+// (korrektur-check.mjs). Misst, ob der Vorschlag stimmt, nicht nur der Fund.
+//
 // Pflege: gern erweitern (mehr Fälle = aussagekräftiger). mustCatch bewusst nur
 // für ZWEIFELSFREIE Fehler – subjektive Stil-Findings gehören nicht ins Gold-Set,
 // weil ihr Fehlen kein Regress ist.
@@ -36,8 +41,8 @@ export const GOLD_CASES = [
     id: 'komma-dialogformat',
     text: 'Sie wusste dass er kommen würde. «Komm herein» sagte sie leise und lächelte.',
     mustCatch: [
-      { typ: 'grammatik',    needle: 'wusste dass' },     // Komma vor «dass» fehlt
-      { typ: 'dialogformat', needle: '«Komm herein» sagte' }, // Inquit-Komma fehlt
+      { typ: 'grammatik',    needle: 'wusste dass', fixed: 'Sie wusste, dass er' },     // Komma vor «dass» fehlt
+      { typ: 'dialogformat', needle: '«Komm herein» sagte', fixed: '«Komm herein», sagte sie' }, // Inquit-Komma fehlt
     ],
     cleanSpans: [],
   },
@@ -59,17 +64,18 @@ export const GOLD_CASES = [
     id: 'dialog-de-anschluss',
     text: '„Kommst du morgen?“ fragte sie.\n\n„Ja“ sagte er.\n\n„Gut.“, meinte sie und ging zur Tür.',
     mustCatch: [
-      { typ: 'dialogformat', needle: 'morgen?“ fragte' }, // Komma auch nach ?
-      { typ: 'dialogformat', needle: '„Ja“ sagte' },      // Komma fehlt
-      { typ: 'dialogformat', needle: 'Gut.“, meinte' },   // Punkt entfällt vor Inquit
+      { typ: 'dialogformat', needle: 'morgen?“ fragte', fixed: '„Kommst du morgen?“, fragte sie.' }, // Komma auch nach ?
+      { typ: 'dialogformat', needle: '„Ja“ sagte', fixed: '„Ja“, sagte er.' },      // Komma fehlt
+      { typ: 'dialogformat', needle: 'Gut.“, meinte', fixed: '„Gut“, meinte sie' },   // Punkt entfällt vor Inquit
     ],
     cleanSpans: [],
   },
   {
     id: 'dialog-de-doppelpunkt',
+    locale: 'de-DE', // „…“ mit nur einem Zitat: ohne Stil-Mehrheit gilt der Stil der Region
     text: 'Sie sagte, „Wir müssen los.“ Dann stand sie auf und nahm ihre Jacke.',
     mustCatch: [
-      { typ: 'dialogformat', needle: 'sagte, „Wir' },     // vorangestellter Begleitsatz → Doppelpunkt
+      { typ: 'dialogformat', needle: 'sagte, „Wir', fixed: 'Sie sagte: „Wir müssen los.“' },     // vorangestellter Begleitsatz → Doppelpunkt
     ],
     cleanSpans: ['Dann stand sie auf und nahm ihre Jacke.'],
   },
@@ -83,6 +89,67 @@ export const GOLD_CASES = [
       '„Ja“, sagte er, „aber erst am Abend.“',
       'Er sagte: „Bis dann.“',
     ],
+  },
+
+  {
+    id: 'dialog-de-ich-form',
+    // Ich-Erzählung im Präsens, Schweizer Guillemets — der häufigste Fall auf Prod
+    // («…,» sage ich / «…?» frage ich / «….» Sage ich).
+    text: '«Hier,» sage ich und reiche ihr den Becher.\n\n«Wie bitte?» frage ich.\n\n«Kein Problem.» Sage ich und lächle.',
+    mustCatch: [
+      { typ: 'dialogformat', needle: 'Hier,» sage', fixed: '«Hier», sage ich' },
+      { typ: 'dialogformat', needle: 'bitte?» frage', fixed: '«Wie bitte?», frage ich.' },
+      { typ: 'dialogformat', needle: 'Problem.» Sage', fixed: '«Kein Problem», sage ich' },
+    ],
+    cleanSpans: [],
+  },
+  {
+    id: 'dialog-de-eingeschoben-und-fragezeichen',
+    locale: 'de-DE',
+    text: '„Das“, setzte Marie an „wäre schön.“\n\n„Wo bist du“, fragte sie.',
+    mustCatch: [
+      { typ: 'dialogformat', needle: 'Marie an „wäre', fixed: '„Das“, setzte Marie an, „wäre schön.“' }, // Komma nach eingeschobenem Inquit
+      { typ: 'dialogformat', needle: 'Wo bist du“', alt: ['„Wo bist du“, fragte'], fixed: '„Wo bist du?“, fragte sie.' }, // Fragezeichen fehlt in der Rede
+    ],
+    cleanSpans: [],
+  },
+  {
+    id: 'dialog-de-anrede-im-dialog',
+    text: '«Danke Tom», sagt sie. «Gern geschehen», antwortet er.',
+    mustCatch: [
+      { typ: 'grammatik', needle: 'Danke Tom', fixed: '«Danke, Tom», sagt sie.' }, // Anrede abtrennen
+    ],
+    cleanSpans: ['«Gern geschehen», antwortet er.'],
+  },
+  {
+    id: 'dialog-de-chevron-korrekt',
+    locale: 'de-DE',
+    // Deutsche Verlagsnorm »…« (Spitzen nach innen), durchgehalten: kein Befund.
+    text: '»Komm her«, sagte sie.\n\n»Ich weiss nicht«, murmelte er, »vielleicht morgen.«\n\nSie sagte: »Gut.«',
+    mustCatch: [],
+    cleanSpans: ['»Komm her«, sagte sie.', '»Ich weiss nicht«, murmelte er, »vielleicht morgen.«', 'Sie sagte: »Gut.«'],
+  },
+  {
+    id: 'dialog-de-chevron-fehler',
+    locale: 'de-DE',
+    // Buch hält »…«, Region ist de-DE („…“): die Übernahme muss »…« setzen.
+    text: '»Komm her« sagte sie.\n\n»Ja«, sagte er. "Gut", meinte sie und ging.',
+    mustCatch: [
+      { typ: 'dialogformat', needle: 'her« sagte', fixed: '»Komm her«, sagte sie.' },
+      { typ: 'dialogformat', needle: '"Gut"', fixed: '»Gut«, meinte sie' }, // gerade Quotes im »…«-Buch
+    ],
+    cleanSpans: ['»Ja«, sagte er.'],
+  },
+  {
+    id: 'indirekte-rede-komma',
+    // Kommas der indirekten Rede und eingeleiteter Nebensätze — Indikativ nach
+    // «ob» ist in Erzählprosa zulässig, gemeldet wird nur das fehlende Komma.
+    text: 'Sie fragte ob er morgen kommt. Er wusste nicht was er sagen sollte. Sie meinte, er solle sich Zeit lassen.',
+    mustCatch: [
+      { typ: 'grammatik', needle: 'fragte ob', fixed: 'Sie fragte, ob er morgen' },
+      { typ: 'grammatik', needle: 'wusste nicht was', fixed: 'Er wusste nicht, was er sagen sollte.' },
+    ],
+    cleanSpans: ['Sie meinte, er solle sich Zeit lassen.'],
   },
 
   // ── Konjunktiv ─────────────────────────────────────────────────────────────
@@ -131,9 +198,9 @@ export const GOLD_CASES = [
     locale: 'en-US',
     text: '“Come here.” she said.\n\n“Wait”, he replied.\n\n“Why?”, she asked.',
     mustCatch: [
-      { typ: 'dialogformat', needle: 'here.” she said' },
-      { typ: 'dialogformat', needle: 'Wait”, he replied' },
-      { typ: 'dialogformat', needle: 'Why?”, she asked' },
+      { typ: 'dialogformat', needle: 'here.” she said', fixed: '“Come here,” she said.' },
+      { typ: 'dialogformat', needle: 'Wait”, he replied', fixed: '“Wait,” he replied.' },
+      { typ: 'dialogformat', needle: 'Why?”, she asked', fixed: '“Why?” she asked.' },
     ],
     cleanSpans: [],
   },
@@ -158,8 +225,8 @@ export const GOLD_CASES = [
     locale: 'en-GB',
     text: '‘Come here.’ she said.\n\n‘Wait’, he replied, and sat down.',
     mustCatch: [
-      { typ: 'dialogformat', needle: 'here.’ she said' },
-      { typ: 'dialogformat', needle: 'Wait’, he replied' },
+      { typ: 'dialogformat', needle: 'here.’ she said', fixed: '‘Come here,’ she said.' },
+      { typ: 'dialogformat', needle: 'Wait’, he replied', fixed: '‘Wait,’ he replied' },
     ],
     cleanSpans: [],
   },

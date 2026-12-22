@@ -6,6 +6,7 @@ const { resolvePageBookId } = require('../../../lib/content-ownership');
 const contentStore = require('../../../lib/content-store');
 const { htmlToPlainText } = require('../../../lib/html-text');
 const { normalizeForQuoteMatch, quoteFoundIn, quoteParts } = require('../../../lib/quote-verify');
+const { throwIfAborted } = require('../../../lib/abort.js');
 
 // Stimmt das Zitat, aber nicht die Position (Modell hat offset/length verzählt — der
 // häufigste Grund für quote_mismatch), wird es im Seitentext NEU VERANKERT statt als
@@ -97,7 +98,7 @@ async function validateFinalAnswerCitations(zitate, ctx) {
       out.push({ page_id: pageId ?? null, valid: false, reason: 'bad_shape' });
       continue;
     }
-    if (ctx.jobSignal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    throwIfAborted(ctx.jobSignal);
     if (resolvePageBookId(pageId) !== ctx.bookId) {
       out.push({ page_id: pageId, valid: false, reason: 'page_not_in_book' });
       continue;

@@ -11,6 +11,7 @@ const rateLimit = require('../../lib/share-ratelimit');
 const logger = require('../../logger');
 const { BODY_MAX, READER_NAME_MAX, READER_TOKEN_RE, scopeChapterIds } = require('../../lib/share-helpers');
 const { publicLink, verifyViewId } = require('../../lib/share-public');
+const { clientIp } = require('../../lib/client-ip.js');
 
 function register(router) {
   // ── Public: Verweildauer eines Aufrufs nachtragen (Beacon) ─────────────────
@@ -23,7 +24,7 @@ function register(router) {
   const beaconView = (req, res) => {
     const link = publicLink(req, res, 'beacon');
     if (!link) return null;
-    const rl = rateLimit.checkLight(`beacon:${link.token}`, rateLimit.hashIp(req.ip || ''));
+    const rl = rateLimit.checkLight(`beacon:${link.token}`, rateLimit.hashIp(clientIp(req) || ''));
     const viewId = rl.allowed ? verifyViewId(req.body?.viewId, link.token) : null;
     if (!viewId) { res.sendStatus(204); return null; }
     return { link, viewId };
@@ -94,7 +95,7 @@ function register(router) {
 
     // reader_token waehlt der Client — ohne Drossel waere jeder neue Token ein
     // neuer UPSERT-Schluessel. Eigene Buckets (Praefix), Limit wie Kommentare.
-    const ipHash = rateLimit.hashIp(req.ip || req.connection?.remoteAddress || '');
+    const ipHash = rateLimit.hashIp(clientIp(req) || '');
     const rl = rateLimit.check(`feedback:${token}`, ipHash);
     if (!rl.allowed) {
       res.setHeader('Retry-After', String(rl.retryAfterSec));

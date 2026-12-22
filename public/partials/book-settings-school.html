@@ -1,4 +1,4 @@
-    <!-- Reiter «Schule»: Schulsystem + Handlungsjahr. Methods: js/book/book-settings/school.js,
+    <!-- Reiter «Schule»: Schulsystem (das Handlungsjahr steht im Reiter «Kontext»). Methods: js/book/book-settings/school.js,
          Rechnung: js/book/school-path.js. Eigener Schreibpfad /booksettings/:id/schulsystem;
          der Header-Speichern-Knopf schreibt ihn mit. Reiter fehlt bei Buchtypen ohne
          Schullaufbahn (school-path.js#SCHULWEG_OHNE_BUCHTYPEN). Aus = kein Schulsystem
@@ -88,16 +88,6 @@
                    x-modelable="value" x-model="schulForm().standard_weg"
                    x-effect="options = schulWegOptionen()"></div>
               <p class="card-form-field-note" x-text="$app.t('book.settings.schule.standardWegHint')"></p>
-            </div>
-          </div>
-
-          <div class="card-form-row">
-            <label class="card-form-label" for="bs-schule-handlungsjahr" x-text="$app.t('book.settings.schule.handlungsjahr')"></label>
-            <div class="card-form-field">
-              <input type="text" class="form-num" id="bs-schule-handlungsjahr"
-                     x-data="numInput({ integer: true, min: 1000, max: 2999, grouping: false })"
-                     x-modelable="value" x-model="bookHandlungsjahr">
-              <p class="card-form-field-note" x-text="$app.t('book.settings.schule.handlungsjahrHint')"></p>
             </div>
           </div>
         </div>

@@ -8,10 +8,49 @@
 // Text zählt als Minus, das Ziel misst daran. Doku: docs/my-stats.md#sprints.
 
 export const SPRINT_MIN_SECONDS = 60;
-export const SPRINT_TIME_PRESETS = [15, 25, 45];          // Minuten
+export const SPRINT_DEFAULT_MINUTES = 30;
 export const SPRINT_CHAR_PRESETS = [500, 1000, 2000];     // Zeichen
 export const SPRINT_MAX_MINUTES = 240;
 export const SPRINT_MAX_GOAL_CHARS = 1000000;
+// Timer-Rad (Zeitziel): eine volle Umdrehung = 60 Minuten, Ziehen rastet auf
+// ganze Minuten, Mausrad/±-Knöpfe springen auf das nächste Vielfache von 5.
+export const SPRINT_DIAL_MINUTES_PER_TURN = 60;
+export const SPRINT_DIAL_STEP = 5;
+
+/** Minuten auf den gültigen Bereich 1…SPRINT_MAX_MINUTES (ganzzahlig). */
+export function clampSprintMinutes(m) {
+  const n = Math.round(Number(m));
+  if (!Number.isFinite(n)) return SPRINT_DEFAULT_MINUTES;
+  return Math.min(SPRINT_MAX_MINUTES, Math.max(1, n));
+}
+
+/** Ein Rast-Schritt hoch (dir > 0) oder runter: 32 → 35 bzw. 30, 1 → 5. */
+export function nudgeSprintMinutes(m, dir) {
+  const cur = clampSprintMinutes(m);
+  const st = SPRINT_DIAL_STEP;
+  const next = dir > 0 ? Math.floor(cur / st) * st + st : Math.ceil(cur / st) * st - st;
+  return clampSprintMinutes(next);
+}
+
+/** Winkeländerung (Radiant) zwischen zwei Zeigerpositionen, kürzester Weg
+ *  (-π, π] — so springt das Rad über 12 Uhr nicht um eine ganze Stunde. */
+export function dialAngleDelta(from, to) {
+  let d = to - from;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d <= -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+
+/** Bogenanteil (0…1) und Zeigerwinkel (Radiant, 0 = 12 Uhr, im Uhrzeigersinn)
+ *  des Rads für eine Minutenzahl; ab einer vollen Stunde ist der Ring voll. */
+export function sprintDialGeometry(m) {
+  const n = clampSprintMinutes(m);
+  const rest = n % SPRINT_DIAL_MINUTES_PER_TURN;
+  const turns = Math.floor(n / SPRINT_DIAL_MINUTES_PER_TURN);
+  const frac = rest / SPRINT_DIAL_MINUTES_PER_TURN;
+  return { frac, full: turns >= 1, angle: frac * 2 * Math.PI };
+}
+
 // Längster speicherbarer Sprint; deckt sich mit routes/usersettings/sprints.js#MAX_SECONDS.
 export const SPRINT_MAX_SECONDS = 12 * 3600;
 
@@ -40,7 +79,13 @@ export function sprintEndMs(sprint, nowMs = Date.now()) {
 export function addSprintChars(running, bookId, delta) {
   if (!running || !delta || !Number.isFinite(delta)) return null;
   if (String(bookId) !== String(running.bookId)) return null;
-  return { ...running, ownChars: (Number(running.ownChars) || 0) + delta };
+  return {
+    ...running,
+    ownChars: (Number(running.ownChars) || 0) + delta,
+    // Summe aller lokal gutgeschriebenen Deltas: die Server-Abfrage rechnet
+    // dagegen, was seit ihrem Absenden lokal dazukam (header-sprint.js#_pollProgress).
+    localTotal: (Number(running.localTotal) || 0) + delta,
+  };
 }
 
 /** Laufender Sprint → Anzeige-Werte.

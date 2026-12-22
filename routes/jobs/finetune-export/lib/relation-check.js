@@ -52,6 +52,7 @@
 // `kept` und bleiben im Set. Gemeldet wird der Konflikt trotzdem.
 
 const { ownBirthYear } = require('../samples/core-facts/words');
+const { escapeRegex } = require('../../../../lib/regex-escape.js');
 
 const HEDGE = /\b(wahrscheinlich|vermutlich|möglicherweise|vielleicht|unklar|eventuell|anscheinend|probably|possibly|perhaps|unclear|apparently)\b/i;
 
@@ -104,7 +105,7 @@ const OTHER_MARK = new Set(['vom', 'von', 'zum', 'zur', 'dem', 'den', 'der', 'de
 const tokenize = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 const splitSentences = (s) => String(s || '').split(/(?<=[.!?;])\s+/).map(x => x.trim()).filter(Boolean);
 const pairKey = (a, b) => [a, b].sort().join('|');
-const wordRe = (name) => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu');
+const wordRe = (name) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(name)}(?![\\p{L}\\p{N}])`, 'iu');
 
 // Geburtsjahr: eigenes Geburts-Ereignis, sonst das Jahr im Steckbrief-Feld
 // `geburtstag` («1964», «12. Mai 1964»). Ohne den Steckbrief blieben Figuren ohne
@@ -418,7 +419,7 @@ function checkRelations(ctx) {
     const words = String(f.name || '').replace(/\([^)]*\)/g, ' ').trim().split(/\s+/);
     if (words.length < 2 || words[0].length < 6 || !/^\p{Lu}/u.test(words[0])) continue;
     const k = words[0].toLowerCase();
-    const esc = words[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const esc = escapeRegex(words[0]);
     const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:[Dd](?:er|ie|as|em|en|es))\\s+${esc}(?![\\p{L}\\p{N}])`, 'u');
     heads.set(k, heads.has(k) && heads.get(k).id !== f.fig_id ? { id: null } : { id: f.fig_id, re });
   }
@@ -435,7 +436,7 @@ function checkRelations(ctx) {
     return [...new Set([full, String(f.kurzname || '').trim()])].some(n => {
       if (n.length < 3) return false;
       if (words.length >= 2 && !n.includes(' ') && n === words[0] && n !== full) return false;
-      const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const esc = escapeRegex(n);
       const suffix = possessive ? "(?:s|'s|')?" : '';
       return new RegExp(`(?<![\\p{L}\\p{N}])${esc}${suffix}(?![\\p{L}\\p{N}])`, 'u').test(text);
     });

@@ -21,6 +21,7 @@ const {
   i18nError, emptyScopeError,
   jsonBody,
 } = require('./shared');
+const { resolveExportBookId, loadExportBundle } = require('./shared/export-scope');
 const { getPdfExportProfile, getPdfExportProfileBackCover, getPdfExportProfileSpineImage, getBookSettings } = require('../../db/schema');
 // Cover/Autorfoto + Titelei sind buch-weit (book_publication), geteilt mit dem
 // EPUB-Export. Der PDF-Render liest sie von hier, nicht mehr vom Profil.
@@ -31,9 +32,7 @@ const {
   setInteriorPageCount: setBookPublicationInteriorPages,
 } = require('../../db/book-publication');
 const { getBookRole, hasMinRole } = require('../../db/book-access');
-const { loadContents } = require('../../lib/load-contents');
-const { getSnapshot, getSnapshotMeta } = require('../../db/book-snapshots');
-const { snapshotToBundle, snapshotPublication } = require('../../lib/snapshot-export');
+const { getSnapshotMeta } = require('../../db/book-snapshots');
 const { renderPdfBuffer } = require('../../lib/pdf-render');
 const { buildBibliography, pageIdsFromGroups, citationsFromGroups } = require('../../lib/bibliography');
 const { renderCoverBuffer, computeSpineMm } = require('../../lib/pdf-cover-render');
@@ -44,13 +43,11 @@ const { convertToPdfX } = require('../../lib/pdfx-convert');
 const { buildExportFilename } = require('../../lib/filenames');
 const { resolveSlug } = require('../../lib/export-builders/shared');
 const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
 const crypto = require('crypto');
-const { guardBook, sessionEmail, sendACLError, ACLError } = require('../../lib/acl');
-const { abortError } = require('../../lib/http-util');
+const { guardBook, sessionEmail } = require('../../lib/acl');
+const { abortError } = require('../../lib/abort');
 const { withRenderSlot } = require('../../lib/pdf-render-slot');
-const contentStore = require('../../lib/content-store');
 const { createResultStore } = require('./pdf-export-results');
 
 const router = express.Router();
@@ -175,20 +172,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     updateJob(jobId, { progress: 10, statusText: 'job.phase.loadBook' });
     // snapshotId gesetzt → Bundle aus dem selbsttragenden Fassungs-Stand bauen
     // (scope ist dann immer 'book', entityId = bookId). Sonst Live-Buchinhalt.
-    let bundle;
-    let frozenPub = null;
-    if (snapshotId) {
-      const snap = getSnapshot(entityId, snapshotId);
-      if (!snap) throw i18nError('job.error.snapshotNotFound');
-      let content;
-      try { content = JSON.parse(snap.content_json); }
-      catch { throw i18nError('job.error.snapshotCorrupt'); }
-      bundle = snapshotToBundle(content, { bookId: entityId });
-      if (!bundle.groups.length) throw i18nError('job.error.snapshotCorrupt');
-      frozenPub = snapshotPublication(snap.publication_json);
-    } else {
-      bundle = await loadContents({ scope, id: entityId, includeSubchapters: includeSubchapters !== false });
-    }
+    const { bundle, frozenPub } = await loadExportBundle({ scope, entityId, includeSubchapters: includeSubchapters !== false, snapshotId });
     checkCancelled();
     // Die ACL hat der POST fuer job.bookId geprueft. Liegt die Einheit inzwischen
     // in einem anderen Buch (Kapitel/Abschnitt verschoben), wuerde sie unter der
@@ -519,33 +503,10 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
   // Probeseiten nur fuer den Innenteil — ein Umschlag ist ein einziger Bogen.
   const sample = req.body?.sample === true && target === 'interior';
 
-  // 1) Buch-ID aufloesen: scope='book' (inkl. Fassung) → entityId, sonst ueber
-  //    den Content-Store. Nicht aufloesbar → exakt die Antwort des Guards auf
-  //    ein fremdes Buch (401 ohne Login, sonst 403 NO_BOOK_ACCESS): eine
-  //    eigene 404 verriete, welche Kapitel-/Abschnitts-IDs es gibt.
-  let bookId = scope === 'book' ? entityId : null;
-  if (scope !== 'book') {
-    try {
-      const row = scope === 'chapter'
-        ? await contentStore.loadChapter(entityId, req)
-        : await contentStore.loadPage(entityId, req);
-      bookId = toIntId(row?.book_id);
-    } catch (e) {
-      if (e.status !== 404) return res.status(502).json({ error_code: 'CONTENT_LOAD_FAILED' });
-    }
-  }
-  if (!bookId) {
-    sendACLError(res, sessionEmail(req)
-      ? new ACLError('NO_BOOK_ACCESS', 403)
-      : new ACLError('NOT_LOGGED_IN', 401));
-    return;
-  }
-  setContext({ book: bookId });
-
-  // 2) Buch-ACL vor jeder weiteren Bestandsfrage (Profil, Fassung) — sonst
-  //    beantwortet der Server einem Fremden erst, ob es die Fassung gibt.
-  //    PDF-Export: viewer reicht (Export gilt fuer alle Rollen).
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  // 1) Buch-ID aufloesen + 2) Buch-ACL vor jeder weiteren Bestandsfrage (Profil,
+  //    Fassung): shared/export-scope.js. PDF-Export: viewer reicht.
+  const bookId = await resolveExportBookId(req, res, scope, entityId);
+  if (!bookId) return;
 
   // 3) Existenzpruefungen.
   //    Fremdes Profil antwortet wie ein fehlendes (kein Existenz-Orakel).

@@ -25,9 +25,15 @@ const motifsDb = require('../../db/motifs');
 const { getBookSettings } = require('../../db/schema');
 const { computeMotifFindings, chapterStructure, relFamily } = require('../../lib/motif-consistency');
 const contentStore = require('../../lib/content-store');
-const { tServerParams } = require('../../lib/i18n-server');
+const { tServerParams, tnServer } = require('../../lib/i18n-server');
 const { motifScoreFloor } = require('../../lib/motif-floor');
 const { resolveProvider } = require('../../lib/ai');
+
+// Output-Budget: adaptives Denken (Claude 4.7+/5) zählt gegen max_tokens. Der
+// einzige Prod-Lauf (Opus 5.5, 28 Motive) brauchte 6952 von damals 8000 — ein
+// etwas grösserer Katalog brach als aiTruncated ab. Gleicher Deckel wie der
+// Plot-Check; gezahlt wird nur der echte Output.
+const CONSISTENCY_MAX_TOKENS = 48000;
 
 const SEVERITY = ['kritisch', 'stark', 'mittel', 'schwach', 'niedrig'];
 
@@ -61,18 +67,28 @@ function _belegeUndZiele(motifs, floor) {
       }))
       .filter(r => r.snippet);
     if (clean.length) belege[m.id] = clean;
-    const row = rows.find(r => r.page_id || r.scene_page_id);
-    if (row) ziele[m.id] = { page_id: row.page_id || row.scene_page_id, page_name: row.page_name || null };
+    // Abschnitts-Treffer zuerst: nur deren Auszug steht wörtlich auf der Seite und
+    // taugt als `snippet` für den Sprung an die Textstelle. Ein Szenen-Treffer
+    // führt nur auf den Abschnitt der Szene.
+    const pageRow = rows.find(r => r.page_id);
+    const row = pageRow || rows.find(r => r.scene_page_id);
+    if (row) {
+      ziele[m.id] = {
+        page_id: row.page_id || row.scene_page_id,
+        page_name: row.page_name || null,
+        snippet: pageRow ? String(pageRow.snippet || '').trim() || null : null,
+      };
+    }
   }
   return { belege, ziele };
 }
 
-const _norm = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const { textKey: _norm } = require('../../lib/esm-bridge').textKeyUtil();
 
 async function runMotifConsistencyJob(jobId, bookId, userEmail) {
   const logger = makeJobLogger(jobId);
   const prompts = await getPrompts(userEmail);
-  const { buildMotivSystemPrompt, buildMotivConsistencyPrompt, SCHEMA_MOTIV_CONSISTENCY } = prompts;
+  const { buildMotivConsistencySystemPrompt, buildMotivConsistencyPrompt, SCHEMA_MOTIV_CONSISTENCY } = prompts;
   try {
     const provider = resolveProvider({ userEmail });
 
@@ -109,10 +125,14 @@ async function runMotifConsistencyJob(jobId, bookId, userEmail) {
     // Freitext-Typen (geistNachbar gilt fuer jeden Typ) haben kein Label — dann
     // der Typ selbst statt eines rohen i18n-Keys im Prompt.
     const typLabel = (typ) => (relFamily(typ) ? tServerParams(`motiv.relation.type.${typ}`, null, locale) : typ);
+    // Zahlen mit Einheit (f.plural) als gezählter Baustein `{<param>Text}`.
+    const countTexts = (f) => Object.fromEntries(Object.entries(f.plural || {})
+      .map(([p, unit]) => [`${p}Text`, tnServer(`motiv.check.unit.${unit}`, f.params?.[p], locale)]));
     const vorbefunde = messbefunde.map(f => tServerParams(`motiv.check.${f.code}`, {
       motiv: f.motiv || '', partner: f.partner || '',
       typ: f.typ ? typLabel(f.typ) : '',
       ...(f.params || {}),
+      ...countTexts(f),
     }, locale));
 
     const { belege, ziele } = _belegeUndZiele(graph.motifs, floor);
@@ -127,8 +147,8 @@ async function runMotifConsistencyJob(jobId, bookId, userEmail) {
         graph.themes, graph.motifs, graph.relations, kapitel, belege,
         vorbefunde, BUCH_KONTEXT, { scanned },
       ),
-      buildMotivSystemPrompt(),
-      12, 95, 4000, 0.3, 8000, undefined, SCHEMA_MOTIV_CONSISTENCY,
+      buildMotivConsistencySystemPrompt(),
+      12, 95, 4000, 0.3, CONSISTENCY_MAX_TOKENS, undefined, SCHEMA_MOTIV_CONSISTENCY,
     );
 
     if (!Array.isArray(result?.konflikte)) throw i18nError('job.error.motivKonflikteMissing');

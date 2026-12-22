@@ -98,7 +98,7 @@
              nicht schon explizit verlinkt. Gestrichelt = „geerbt". -->
         <template x-if="inheritedChapterForBeat(beat)">
           <button type="button" class="entity-ref"
-                  x-entity-ref="{ type: 'kapitel', name: inheritedChapterForBeat(beat), inherited: true, title: $app.t('plot.beat.inheritedChapter') }"></button>
+                  x-entity-ref="{ type: 'kapitel', id: effectiveChapterIdForBeat(beat), name: inheritedChapterForBeat(beat), inherited: true, title: $app.t('plot.beat.inheritedChapter') }"></button>
         </template>
         <template x-if="inheritedFigureForBeat(beat)">
           <button type="button" class="entity-ref"
@@ -140,14 +140,14 @@
     </template>
 
     <!-- Beat-zu-Beat-Beziehungen (ausgehend): Kausal-/Setup-Payoff-Kanten, read-only.
-         Klick springt zum Ziel-Beat (scrollToBeat). Kuratiert wird im Bearbeiten-Modus. -->
+         Klick springt zum Ziel-Beat (revealBeatById: Filter/Faltung auf, dann scrollen). Kuratiert wird im Bearbeiten-Modus. -->
     <template x-if="beatRelationsOut(beat).length">
       <div class="plot-beat-rels">
         <template x-for="rel in beatRelationsOut(beat)" :key="rel.id">
           <span class="plot-beat-rel">
             <span class="plot-beat-rel-typ" x-text="relTypeLabel(rel.typ)"></span>
             <button type="button" class="entity-ref"
-                    x-entity-ref="{ type: 'beat', id: rel.to_beat_id, label: relTargetTitle(rel), onOpen: () => scrollToBeat(rel.to_beat_id) }"></button>
+                    x-entity-ref="{ type: 'beat', id: rel.to_beat_id, label: relTargetTitle(rel), onOpen: () => revealBeatById(rel.to_beat_id) }"></button>
           </span>
         </template>
       </div>

@@ -53,8 +53,28 @@ function deleteTheme(id) {
   // motifs.theme_id hängt via ON DELETE SET NULL dran — Motive bleiben (ohne Thema).
   _stmtDeleteTheme.run(parseInt(id));
 }
+// Reihenfolge setzen. Die Liste ist ein Wunsch, kein Vertrag: doppelte und
+// fremde IDs fallen weg, nicht genannte Einträge bleiben in ihrer bisherigen
+// Folge hinten — so entstehen nie zwei gleiche Positionen (zwei Tabs, Undo
+// nach einem Löschen). Geschrieben wird nur, wessen Position sich ändert;
+// updated_at bleibt sonst stehen.
+function _applyOrder(current, orderedIds, setPos, bookId, userEmail) {
+  const byId = new Map(current.map(r => [r.id, r]));
+  const seen = new Set();
+  const out = [];
+  for (const raw of orderedIds || []) {
+    const id = parseInt(raw);
+    if (!byId.has(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  for (const r of current) if (!seen.has(r.id)) out.push(r.id);
+  out.forEach((id, idx) => {
+    if (byId.get(id).position !== idx) setPos.run(idx, id, parseInt(bookId), userEmail);
+  });
+}
 const reorderThemes = db.transaction((bookId, userEmail, orderedIds) => {
-  orderedIds.forEach((tid, idx) => _stmtSetThemePos.run(idx, parseInt(tid), parseInt(bookId), userEmail));
+  _applyOrder(listThemes(bookId, userEmail), orderedIds, _stmtSetThemePos, bookId, userEmail);
 });
 
 // ── Motive ───────────────────────────────────────────────────────────────
@@ -112,7 +132,7 @@ function deleteMotif(id) {
   _stmtDeleteMotif.run(parseInt(id));
 }
 const reorderMotifs = db.transaction((bookId, userEmail, orderedIds) => {
-  orderedIds.forEach((mid, idx) => _stmtSetMotifPos.run(idx, parseInt(mid), parseInt(bookId), userEmail));
+  _applyOrder(listMotifs(bookId, userEmail), orderedIds, _stmtSetMotifPos, bookId, userEmail);
 });
 
 module.exports = {

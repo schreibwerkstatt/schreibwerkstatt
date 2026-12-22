@@ -3,6 +3,11 @@ import { contentRepo } from '../repo/content.js';
 import { EVT } from '../events.js';
 import { isTempId } from '../repo/structure-queue.js';
 import { tFetchError } from '../i18n.js';
+import { isSelectedBook } from '../cards/book-guard.js';
+
+// Fehlercode, mit dem `_runMutation` eine Mutation nach einem Buchwechsel
+// still abbricht (siehe dort).
+const BOOK_SWITCHED = 'ORGANIZER_BOOK_SWITCHED';
 
 export const persistMethods = {
   // Workstate aus dem Store neu aufbauen und Sortables neu binden. Direkt nur
@@ -119,15 +124,27 @@ export const persistMethods = {
     };
   },
 
+  // `fn` bekommt `assertBook()`: nach jedem Server-Await vor dem Spiegeln
+  // aufrufen. Hat der User waehrenddessen das Buch gewechselt, bricht die
+  // Mutation still ab — der Mirror liefe sonst mit dem geleerten Workstate
+  // (`book:changed` → freshState) gegen den Store des neuen Buchs und
+  // entfernte dort z. B. alle kapitellosen Abschnitte aus der Sidebar.
   async _runMutation(fn, errKey = 'bookOrganizer.saveFailed') {
     const root = window.__app;
+    const bookId = Alpine.store('nav').selectedBookId;
+    const assertBook = () => {
+      if (!isSelectedBook(bookId)) { const e = new Error('book switched'); e.code = BOOK_SWITCHED; throw e; }
+    };
     this.organizerSaving = true;
     let ok = false;
     try {
-      await fn();
+      await fn(assertBook);
       ok = true;
     } catch (e) {
-      if (e?.code === 'ORDER_CONFLICT') {
+      if (e?.code === BOOK_SWITCHED) {
+        // Nichts melden, nichts nachladen: `book:changed` hat die Karte schon
+        // fuer das neue Buch zurueckgesetzt.
+      } else if (e?.code === 'ORDER_CONFLICT') {
         // Die Struktur wurde anderswo umgebaut (anderer Tab/Geraet), seit dieser
         // Workstate entstand. Nicht ueberschreiben: frisch laden, die Karte
         // zeigt danach den fremden Stand. Die History beruht auf dem alten
@@ -135,20 +152,28 @@ export const persistMethods = {
         root.setStatus(root.t('bookOrganizer.orderConflict'), false, 8000);
         this._clearHistory?.();
         await root.loadPages({ fresh: true });
-        return false;
+      } else {
+        root.setStatus(root.t(errKey, { detail: tFetchError(e) }));
+        // Bei Fehler einmal voll resynchronisieren — Server-Zustand könnte
+        // partiell mutiert sein. loadPages feuert `pages:loaded`, der Card-
+        // Listener zieht den Snapshot nach.
+        await root.loadPages();
       }
-      root.setStatus(root.t(errKey, { detail: tFetchError(e) }));
-      // Bei Fehler einmal voll resynchronisieren — Server-Zustand könnte
-      // partiell mutiert sein. loadPages feuert `pages:loaded`, der Card-
-      // Listener zieht den Snapshot nach.
-      await root.loadPages();
     } finally {
-      this.organizerSaving = false;
-      this.organizerStatus = '';
+      // Nach einem Buchwechsel gehoert der Flag schon der neuen Karte (eine
+      // dort gestartete Mutation darf ihn nicht verlieren).
+      if (isSelectedBook(bookId)) {
+        this.organizerSaving = false;
+        this.organizerStatus = '';
+      }
     }
+    if (!isSelectedBook(bookId)) return false;
     if (ok) this._signalXrefsChanged();
     // Waehrend der Mutation vorgemerkter Neuaufbau (auch der `pages:loaded`
-    // aus dem Fehler-Resync) — erst jetzt, da Workstate und Store uebereinstimmen.
+    // aus dem Fehler- bzw. Konflikt-Resync) — erst jetzt, da Workstate und
+    // Store uebereinstimmen. Kein `return` in den Zweigen oben: er
+    // uebersprange diesen Schritt, und die Karte zeigte weiter den
+    // abgelehnten Stand.
     await this._flushRerender();
     return ok;
   },
@@ -213,17 +238,17 @@ export const persistMethods = {
   //   'pages'    — Seiten-Zugehoerigkeit/-Reihenfolge; `affectedChapters` grenzt
   //                den Rebuild der treeCh.pages-Arrays ein (null = alle).
   //   'both'     — beides (History-Replay: Snapshot kann alles enthalten).
-  //   'reload'   — voller loadPages. Nur noetig, wenn ein Kapitel NEU ist und
-  //                seine Einsortierungsposition im flachen Store nicht aus dem
-  //                Workstate ableitbar ist (createSubchapter).
+  // Der Modus 'reload' von `_applyMirror` (Papierkorb-Restore, Rueckfall in
+  // createSubchapter) laeuft nicht ueber diesen Weg.
   async _persistOrder({ mirror = 'chapters', affectedChapters = null } = {}) {
     const root = window.__app;
     const bookId = parseInt(Alpine.store('nav').selectedBookId, 10);
     if (!bookId) return false;
     const tree = this._buildTreeFromWorkstate();
-    return await this._runMutation(async () => {
+    return await this._runMutation(async (assertBook) => {
       this.organizerStatus = root.t('bookOrganizer.savingOrder');
       await this._saveOrder(bookId, tree);
+      assertBook();
       await this._applyMirror(mirror, affectedChapters);
     });
   },

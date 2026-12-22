@@ -137,18 +137,34 @@ function renameReaderComments(token, readerToken, name) {
 // ── Aenderungsvorschlaege ────────────────────────────────────────────────────
 
 /** Entscheidung des Owners: 'accepted' erledigt den Thread mit, 'rejected' laesst
- *  ihn offen (der Owner antwortet meist, warum), 'open' nimmt sie zurueck. */
-function setSuggestionState(commentId, ownerEmail, state) {
+ *  ihn offen (der Owner antwortet meist, warum), 'open' nimmt sie zurueck.
+ *  Wer einen uebernommenen Vorschlag zuruecknimmt oder doch ablehnt, oeffnet den
+ *  Thread wieder, den das Uebernehmen erledigt hatte — sonst stuende ein offener
+ *  Vorschlag in einem erledigten Thread, und `complete` waere nie mehr erreichbar.
+ *  `expectedText` (beim Uebernehmen): der Ersatztext, den der Owner eingesetzt
+ *  hat. Hat der Leser den Vorschlag inzwischen bearbeitet, faellt der Entscheid
+ *  (`{ ok: false, changed: true }`) — sonst stuende «uebernommen» an einem Text,
+ *  der nie im Abschnitt gelandet ist.
+ *  Nur unter dem Link `token`; wer entscheiden darf, prueft die Route.
+ *  Liefert `{ ok: true }` | `{ ok: false, changed?: true }`. */
+function setSuggestionState(commentId, token, state, { expectedText = null } = {}) {
   if (!SUGGESTION_STATES.includes(state)) throw new Error('share-review.setSuggestionState: invalid');
   const decided = state === 'open' ? 'NULL' : NOW_ISO_SQL;
-  const resolved = state === 'accepted' ? `COALESCE(resolved_at, ${NOW_ISO_SQL})` : 'resolved_at';
+  const resolved = state === 'accepted'
+    ? `COALESCE(resolved_at, ${NOW_ISO_SQL})`
+    : "CASE WHEN suggestion_state = 'accepted' THEN NULL ELSE resolved_at END";
   const r = db.prepare(`
     UPDATE share_comments
        SET suggestion_state = ?, suggestion_decided_at = ${decided}, resolved_at = ${resolved}
      WHERE id = ? AND parent_id IS NULL AND suggestion_text IS NOT NULL
-       AND share_token IN (SELECT token FROM share_links WHERE owner_email = ?)
-  `).run(state, commentId, ownerEmail);
-  return r.changes > 0;
+       AND (? IS NULL OR suggestion_text = ?)
+       AND share_token = ?
+  `).run(state, commentId, expectedText, expectedText, token);
+  if (r.changes > 0) return { ok: true };
+  if (expectedText == null) return { ok: false };
+  const row = db.prepare('SELECT suggestion_text FROM share_comments WHERE id = ?').get(commentId);
+  return row && row.suggestion_text != null && row.suggestion_text !== expectedText
+    ? { ok: false, changed: true } : { ok: false };
 }
 
 // ── Stand eines Review-Links (Owner-Karte, Status-Kopplung) ──────────────────
@@ -163,19 +179,25 @@ const _openSuggestions = db.prepare(`
 `);
 
 /**
- * `{ reviewers, done, total, openThreads, openSuggestions, complete }`.
- * `complete`: alle Reviewer fertig (mindestens einer) und nichts mehr offen —
+ * `{ reviewers, done, total, active, openThreads, openSuggestions, complete }`.
+ * `complete`: alle beanspruchten Reviewer fertig (mindestens einer) und nichts
+ * mehr offen —
  * Voraussetzung, damit die App «gegengelesen» anbietet (gesetzt wird nie
  * automatisch, docs/bearbeitungsstand.md).
  */
 function reviewState(token) {
   const reviewers = listReviewers(token, { withPrivate: true });
   const done = reviewers.filter(r => r.done).length;
+  // Fuer «gegengelesen» zaehlen nur Reviewer, die ein Browser beansprucht hat:
+  // ein nie gewaehlter Name (Tippfehler beim Selbst-Eintragen, vorgegebener
+  // Kollege, der nie kam, Eintrag ueber den oeffentlichen Link) blockierte den
+  // Abschluss sonst fuer immer. Abgeschlossen hat immer ein beanspruchter.
+  const active = reviewers.filter(r => r.claimed || r.done);
   const openThreads = _openThreads.get(String(token)).n;
   const openSuggestions = _openSuggestions.get(String(token)).n;
   return {
-    reviewers, done, total: reviewers.length, openThreads, openSuggestions,
-    complete: reviewers.length > 0 && done === reviewers.length && openThreads === 0 && openSuggestions === 0,
+    reviewers, done, total: reviewers.length, active: active.length, openThreads, openSuggestions,
+    complete: active.length > 0 && active.every(r => r.done) && openThreads === 0 && openSuggestions === 0,
   };
 }
 

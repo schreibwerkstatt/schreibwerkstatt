@@ -202,11 +202,12 @@ export const historyMethods = {
     const bookId = parseInt(Alpine.store('nav').selectedBookId, 10);
     if (!bookId) return false;
     let newId = null;
-    const ok = await this._runMutation(async () => {
+    const ok = await this._runMutation(async (assertBook) => {
       const trash = await contentRepo.listTrash(bookId);
       const entry = (trash?.items || []).find(it => it.page_id === rec.pageId);
       if (!entry) throw new Error(root.t('bookOrganizer.trashEntryMissing'));
       const res = await contentRepo.restoreFromTrash(bookId, entry.id);
+      assertBook();
       newId = res?.page?.id ?? null;
       if (!newId) throw new Error(root.t('bookOrganizer.trashEntryMissing'));
       const target = rec.chapterId ? this._pagesBucket(rec.chapterId) : null;

@@ -30,6 +30,9 @@
 //     `adoptRemote` ihn als Link an (bei abweichendem Text mit Konflikt), und
 //     der Abschnitt bleibt diesmal ungepusht — ein gleichnamiger, von Hand
 //     geschriebener Entwurf drueben verschwindet nie still.
+//   remoteUnchanged(remote, link) → bool — optional (WordPress): Remote-Stempel
+//     juenger als der gesehene, Inhalt aber gleich (Hash am Link) → der Adapter
+//     uebernimmt den Stempel als gesehen, true = kein Konflikt in der Vorab-Pruefung
 //   errorKeys[] — optional: weitere Codes mit eigenem Text (`errorI18n`)
 //   publish({ client, conn, pageId, remote, publish }) → Remote (optional;
 //     `publish` = { mode: 'now' } | { mode: 'schedule', at }). Setzt den
@@ -66,14 +69,15 @@ const { getHeadline } = require('../../../db/headline');
 const { localIsoDate } = require('../../../lib/local-date');
 const { isNotFound, codedError } = require('../../../lib/sync/request');
 const { slugify } = require('../../../lib/slug');
-const { pushErrorKey, errorKey, errorI18n } = require('../../../lib/sync/error-keys');
+const { pushErrorKey, pushErrorI18n, errorKey, errorI18n, syncErrorI18n } = require('../../../lib/sync/error-keys');
+const { throwIfAborted: throwIfSignalAborted } = require('../../../lib/abort.js');
 
 function abortSignal(jobId) {
   return jobAbortControllers.get(jobId)?.signal || null;
 }
 
 function throwIfAborted(jobId) {
-  if (abortSignal(jobId)?.aborted) throw new DOMException('Aborted', 'AbortError');
+  throwIfSignalAborted(abortSignal(jobId));
 }
 
 /** Lesefehler = Remote geloescht? Der Adapter darf das enger fassen als „404"
@@ -85,6 +89,21 @@ function isRemoteGoneError(provider, err) {
 }
 
 // Fehler-Codes → i18n-Keys: lib/sync/error-keys.js (auch Import/Adapter).
+
+/** Sync-Job mit Fehler beenden — fuer jeden Job beider Anbieter (Push,
+ *  Abgleich, Import, Pull, Neu-Einlesen, Bilder-Nachzug). Ein Fehler mit
+ *  Anbieter-Code wird `<key>.error.<CODE>` (`<P>_HTTP_<n>` mit `{ status }`,
+ *  Weiterleitung mit `{ location }`, unbekannte Codes → `fallback`, z.B.
+ *  `BLOG_PULL_FAILED`); der Code bleibt am Fehler. AbortError bleibt
+ *  AbortError (Status `cancelled`), ein Fehler ohne Code (schon ein
+ *  i18n-Fehler, oder ein Bug) geht unveraendert durch. */
+function failSyncJob(provider, jobId, err, fallback) {
+  if (err?.name === 'AbortError' || !err?.code) return failJob(jobId, err);
+  const { key, params } = syncErrorI18n(provider, err, fallback);
+  const mapped = i18nError(key, params);
+  mapped.code = err.code;
+  return failJob(jobId, mapped);
+}
 
 /** Vorab-Pruefung. Liefert null (weiter) oder `{ code, blocks? }` (Abschnitt
  *  ueberspringen). Wirft nicht fuer Remote-Fehler — die landen im Ergebnis.
@@ -120,7 +139,14 @@ async function precheck(provider, { client, link, pageId, pageName, pageHtml = '
   const now = provider.remoteStamp(current);
   out.stamp = now || null;
   out.remote = current;
-  if (seen && now && newer(now, seen)) {
+  // Ohne gesehenen Stempel (der Adapter hat keinen, auch keinen Rueckfall wie
+  // HubSpots Sync-Punkt) laesst sich „drueben juenger" nicht ausschliessen:
+  // Konflikt statt blindem Ueberschreiben.
+  // Optionaler Haken `remoteUnchanged`: Stempel juenger, Inhalt gleich (nur
+  // Status drueben geaendert) → Adapter merkt den Stempel als gesehen, kein Konflikt.
+  if (now && seen && newer(now, seen) && provider.remoteUnchanged?.(current, link)) {
+    logger.info(`${tag} — ${remoteRef} drueben nur Status/Stempel geaendert (${now}), Inhalt gleich`);
+  } else if (now && (!seen || newer(now, seen))) {
     provider.db.setConflictState(pageId, 'detected');
     logger.info(`${tag} — ${remoteRef} drueben geaendert (${now} > ${seen}), Konflikt gesetzt`);
     return { code: `${P}_CONFLICT` };
@@ -141,10 +167,11 @@ async function precheck(provider, { client, link, pageId, pageName, pageHtml = '
  *  keinen Konflikt bekommen, sein Edit waere still ueberschrieben worden.
  *  Liefert true, wenn drueben inzwischen jemand geschrieben hat. */
 async function changedSincePrecheck(provider, { client, link, stamp }) {
-  if (!stamp) return false;
   const current = await provider.fetchRemote(client, link, 'precheck');
   const now = provider.remoteStamp(current);
-  return !!(now && newer(now, stamp));
+  if (!now) return false;
+  // Vorab ohne Stempel, jetzt mit: unklar, ob drueben geschrieben wurde → ja.
+  return !stamp || newer(now, stamp);
 }
 
 /** Ein vor dem Create gefundener, unverknuepfter Beitrag (siehe Vertrag oben).
@@ -214,9 +241,16 @@ async function _renameAfterCreate({ pageId, pageRow, localName, logger, tag }) {
 }
 
 /** `fn` in der Sync-Kette der Verbindung (Anbieter + Buch) ausfuehren — fuer
- *  jeden Job, der Seiten oder Links des Buchs schreibt (siehe oben). */
+ *  jeden Job und jede Route, die Seiten oder Links des Buchs schreibt (siehe
+ *  oben). Nicht verschachteln: ein `serializedSync` desselben Schluessels
+ *  innerhalb von `fn` wartete auf sich selbst. */
 function serializedSync(provider, bookId, fn) {
   return _serialized(`${provider.key}:${bookId}`, fn);
+}
+
+/** Laeuft gerade etwas in der Sync-Kette dieser Verbindung (oder wartet darin)? */
+function syncChainBusy(provider, bookId) {
+  return _pushChains.has(`${provider.key}:${bookId}`);
 }
 
 function runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publish = null) {
@@ -260,6 +294,9 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
     let conflictSkipped = 0;
     let published = 0;
     const publishFailed = [];
+    // Grund eines gescheiterten Veroeffentlichens (Code mit eigenem Text), je
+    // Code einmal — HubSpot lehnt z.B. ohne Beitragsbild ab.
+    const publishReasons = new Map();
     const errors = [];
     const renamed = [];
 
@@ -408,6 +445,8 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
           } catch (e) {
             logger.warn(`${provider.logTag}-Push: Page ${pageId} "${pageRow.name}" gepusht, Veroeffentlichen fehlgeschlagen: ${e.code || e.message}`);
             publishFailed.push(title);
+            const reason = e?.code ? errorI18n(provider, e.code, null) : null;
+            if (reason && !publishReasons.has(e.code)) publishReasons.set(e.code, reason);
           }
         }
         if (link) {
@@ -437,20 +476,26 @@ async function _runSyncPushJob(provider, jobId, bookId, userEmail, pageIds, publ
       // Weiterleitung mit bekanntem Ziel: der Toast nennt die vermutlich
       // richtige Blog-URL (`<key>.error.<CODE>_TO`).
       if (first.location && first.code === `${P}_REDIRECT`) throw i18nError(`${pushErrorKey(provider, first.code)}_TO`, { location: first.location });
-      throw i18nError(pushErrorKey(provider, first.code), first.blocks ? { blocks: first.blocks.join(', ') } : null);
+      const { key, params } = pushErrorI18n(provider, first.code);
+      const allParams = { ...(params || {}), ...(first.blocks ? { blocks: first.blocks.join(', ') } : {}) };
+      throw i18nError(key, Object.keys(allParams).length ? allParams : null);
     }
     const toastWarnings = imagesDropped
-      ? [{ key: 'sync.push.imagesDropped', params: { count: imagesDropped, pages: imagesDroppedPages.join(', ') } }]
+      ? [{ key: 'sync.push.imagesDropped', n: imagesDropped, params: { pages: imagesDroppedPages.join(', ') } }]
       : [];
     if (publishFailed.length) toastWarnings.push({ key: 'sync.publish.failed', params: { pages: publishFailed.join(', ') } });
+    for (const { key, params } of publishReasons.values()) toastWarnings.push(params ? { key, params } : { key });
     completeJob(jobId, {
       pushed, createdRemote, conflictSkipped, published, imagesUploaded, imagesDropped, errors, renamed, toastWarnings,
     }, null,
       `${pushed + createdRemote} gepusht / ${published} veroeffentlicht / ${errors.length} Fehler`);
   } catch (e) {
     if (e.name !== 'AbortError') makeJobLogger(jobId).error(`${provider.logTag}-Push-Fehler: ${e.code || e.message}`);
-    failJob(jobId, e);
+    failSyncJob(provider, jobId, e, `${P}_PUSH_FAILED`);
   }
 }
 
-module.exports = { runSyncPushJob, serializedSync, abortSignal, throwIfAborted, pushErrorKey, errorKey, errorI18n, isRemoteGoneError };
+module.exports = {
+  runSyncPushJob, serializedSync, syncChainBusy, failSyncJob, abortSignal, throwIfAborted,
+  pushErrorKey, errorKey, errorI18n, isRemoteGoneError,
+};

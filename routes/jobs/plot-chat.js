@@ -11,7 +11,7 @@
 // Deep-Doc: docs/plot-chat.md
 
 const { getBookSettings } = require('../../db/schema');
-const { getPrompts, loadOrderedBookContents } = require('./shared');
+const { getPrompts, loadOrderedBookContents, bookResearchContext } = require('./shared');
 const { makeProposalChatJob } = require('./proposal-chat');
 const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
 const { splitOutlineBudget } = require('./proposal-chat-shared');
@@ -28,7 +28,8 @@ const {
  * Content-Store-Facade, inkl. ausgeschlossener (ein Beat darf darauf zeigen).
  */
 async function plotChatContext(session, userEmail, { outlineBudgetChars = Infinity, classic = false } = {}) {
-  const { buildPlotProposalMemoryBlock, getResearchPromptContext, ideenMarker } = await getPrompts(userEmail);
+  const p = await getPrompts(userEmail);
+  const { buildPlotProposalMemoryBlock, ideenMarker } = p;
   const { chaptersFlat, pages } = await loadOrderedBookContents(session.book_id, { includeExcluded: true });
   const chapterNames = new Map((chaptersFlat || []).map(c => [c.id, c.path || c.name]));
   const state = loadBoardState(session.book_id, userEmail, chapterNames);
@@ -39,11 +40,7 @@ async function plotChatContext(session, userEmail, { outlineBudgetChars = Infini
     (b) => fitBoardOutline(state, { ideenMarker, budgetChars: b }));
   return {
     state,
-    bookContext: getResearchPromptContext(`${settings.language || 'de'}-${settings.region || 'CH'}`, {
-      buchtyp: settings.buchtyp || null,
-      buchKontext: settings.buch_kontext || null,
-      hauptland: settings.schauplatz_land || null,
-    }),
+    bookContext: bookResearchContext(p, settings),
     board,
     figurenOutline: figuren,
     figurenTrimmed: figuren !== figurenOutline(state),

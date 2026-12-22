@@ -398,8 +398,8 @@ Dialogue-format rules (typ: «dialogformat»):
   return `
 Dialogformat-Regeln (typ: «dialogformat»):
 - Typografische Korrektheit der direkten Rede, deutsche Norm. Innerhalb eines Buchs muss die Wahl konsistent sein – etablierte Variante des Buchs ist die Norm, Abweichungen davon sind Findings.
-- Anführungszeichen: «„…"» (U+201E unten, U+201C oben) ODER «…» (Guillemets, Spitzen nach aussen). Konsistent innerhalb des Buchs. Gerade ASCII-Quotes ("…", '…') sind in deutscher Romanprosa falsch.
-- Zitat im Zitat: ‚…' (halbe Gänsefüsschen).
+- Anführungszeichen: «„…"» (U+201E unten, U+201C oben) ODER «…» (Guillemets, Spitzen nach aussen, Schweiz) ODER »…« (Guillemets, Spitzen nach innen, deutsche Verlagsnorm). Konsistent innerhalb des Buchs. Gerade ASCII-Quotes ("…", '…') sind in deutscher Romanprosa falsch.
+- Zitat im Zitat: ‚…' bzw. ‹…› bzw. ›…‹ – passend zum äusseren Stil.
 - Inquit-Komma nach Schlusszeichen: «„Komm her", sagte sie.» – Komma steht nach dem schliessenden Anführungszeichen; Inquit-Verb kleingeschrieben.
 - Inquit nach !/?/…: «„Komm her!", rief sie.» – Satzzeichen bleibt in der Rede, das Komma nach dem schliessenden Anführungszeichen steht TROTZDEM (amtliche Regel), Inquit-Verb klein. «„Komm her!" rief sie.» ist ein Befund.
 - Kein Punkt vor dem Inquit: «„Komm her.", sagte sie.» → «„Komm her", sagte sie.» – der Punkt der Rede entfällt, wenn der Begleitsatz folgt.

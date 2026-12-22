@@ -25,6 +25,7 @@ import { notebookReadView as readView } from './notebook/read-view.js';
 import { scrollWindowToRange } from '../share-anchor.js';
 
 const rail = createCommentRail({
+  id: 'notebook',
   scopeEl: readView,
   hlAll: 'comment-rail-anchor',
   hlActive: 'comment-rail-anchor-active',
@@ -115,7 +116,8 @@ export const editorCommentsRailMethods = {
     window.addEventListener(EVT.VIEW_RESET, () => this._onBookChange(null), { signal: this._railAbort.signal });
     // Kommentare live: die Collab-Schicht meldet geänderte Share-Link-Kommentare
     // des Buchs (app/app-collab-stream.js#_onShareCommentsChanged).
-    window.addEventListener(EVT.SHARE_COMMENTS_CHANGED, () => {
+    window.addEventListener(EVT.SHARE_COMMENTS_CHANGED, (e) => {
+      if (e.detail?.from === 'notebook') return; // eigenes Echo
       const id = Alpine.store('nav').selectedBookId;
       if (id) this.loadBookComments(id);
     }, { signal: this._railAbort.signal });

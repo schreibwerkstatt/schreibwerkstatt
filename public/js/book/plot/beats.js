@@ -19,19 +19,19 @@ export const beatsMethods = {
   // Gemeinsamer Speicherpfad. cancel/refocus/close kapseln den einzigen
   // Unterschied (addingActId vs addingCell). threadId === null im flachen Pfad.
   async _createBeatInline({ actId, threadId, keepAdding, cancel, refocus, close }) {
-    const app = window.__app;
     const titel = (this.newBeatTitel || '').trim();
     if (!titel) { cancel(); return; }
     // Doppel-Enter / Undo im Flug: kein zweiter POST, kein verschluckter Record
     // (der Titel bleibt im Feld stehen).
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const beat = await fetchJson('/plot/beats', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, act_id: actId, thread_id: threadId ?? null, titel }),
+        body: JSON.stringify({ book_id: m.bookId, act_id: actId, thread_id: threadId ?? null, titel }),
       });
+      if (!m.ok()) return;
       this.beats = [...this.beats, beat];
       this._memos = {};
       this._recordCreate('beat', beat?.id);
@@ -39,8 +39,8 @@ export const beatsMethods = {
       this.errorMessage = '';
       if (keepAdding) this.$nextTick(refocus); else close();
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
+    } finally { m.end(); }
   },
 
   // Auto-Save beim Verlassen des Eingabefelds (analog Akt-Umbenennen). NICHT
@@ -193,8 +193,9 @@ export const beatsMethods = {
       if (nav && nav.plotBeatId === id) nav.plotBeatId = null;
       return;
     }
-    this.startEditBeat(beat);
-    this.$nextTick(() => this.scrollToBeat(id));
+    // Über denselben Weg wie jeder Sprung von aussen: Filter/Faltung/Archiv
+    // aufmachen, dann öffnen (board-ui.js#openBeatFromOutside).
+    this.openBeatFromOutside(beat);
   },
 
   intensitaetScale() { return [1, 2, 3, 4, 5]; },
@@ -266,9 +267,8 @@ export const beatsMethods = {
   },
 
   async _saveEditBeatCore(beat) {
-    const app = window.__app;
     const titel = (this.beatDraft.titel || '').trim();
-    if (!titel) { this.errorMessage = app.t('plot.error.titelRequired'); return false; }
+    if (!titel) { this.errorMessage = window.__app.t('plot.error.titelRequired'); return false; }
     // Ausgangsstand VOR dem PATCH festhalten (Undo-Ziel) — der Draft ist das
     // After, der aktuelle Beat-Row-Snapshot das Before.
     const cur = (this.beats || []).find(b => b.id === beat.id) || beat;
@@ -295,24 +295,28 @@ export const beatsMethods = {
     };
     // Dirty-Check: nichts geändert → kein PATCH, kein Undo-Record, nur schliessen.
     if (beatFieldsEqual(before, after)) { close(); this.errorMessage = ''; return true; }
-    this.busy = true;
+    // Undo/Redo oder eine andere Mutation im Flug: Panel offen lassen (false),
+    // der Entwurf geht nicht verloren.
+    const m = this._beginMutation();
+    if (!m) return false;
     try {
       const updated = await fetchJson(`/plot/beats/${beat.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(after),
       });
+      if (!m.ok()) return false;
       this._replaceBeat(updated);
       this._recordBeatFields(beat.id, before, after);
       close();
       this.errorMessage = '';
       // Kapitel-Zuweisung kann sich geändert haben → Editor-Indikator syncen.
-      app.refreshPlotBeatCounts?.();
+      window.__app.refreshPlotBeatCounts?.();
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
+      if (m.ok()) this.errorMessage = this._plotErrorText(e);
       return false;
-    } finally { this.busy = false; }
+    } finally { m.end(); }
   },
 
   // Verwerfen-Flag umschalten (eigene Achse, unabhängig vom Status). Sofort
@@ -328,13 +332,15 @@ export const beatsMethods = {
     if (!was && this.editingBeatId === beat.id) {
       if (await this.commitEditBeat(beat) === false) return;
     }
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const updated = await fetchJson(`/plot/beats/${beat.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ verworfen: was ? 0 : 1 }),
       });
+      if (!m.ok()) return;
       this._replaceBeat(updated);
       this._recordBeatFields(beat.id, { verworfen: was }, { verworfen: was ? 0 : 1 });
       // Verwerfen ändert, ob der Beat in den Page-Count zählt → Indikator syncen.
@@ -343,23 +349,26 @@ export const beatsMethods = {
       // verschwindet die Karte samt Edit-Panel. Der Edit-Zustand muss mitgehen,
       // sonst bleibt eine offene Verfassung ohne Karte zurück.
       if (updated?.verworfen && this.editingBeatId === beat.id) this.cancelEditBeat();
-    } catch (e) { this.errorMessage = app.t('plot.error.save'); }
-    finally { this.busy = false; }
+    } catch (e) { if (m.ok()) this.errorMessage = this._plotErrorText(e); }
+    finally { m.end(); }
   },
 
   async deleteBeat(beat) {
     const app = window.__app;
+    if (!beat || this.busy || this._inHistoryFlight) return;
     if (!await app.appConfirm({
       message: app.t('plot.confirmDeleteBeat', { titel: beat.titel }),
       confirmLabel: app.t('common.delete'),
       danger: true,
     })) return;
-    if (this.busy || this._inHistoryFlight) return;
+    // Nach dem Dialog neu prüfen: inzwischen kann eine andere Mutation laufen.
+    const m = this._beginMutation();
+    if (!m) return;
     // Snapshot VOR dem Request: danach sind Kanten und Ideen-Links serverseitig weg.
     const snapshot = this._beatDeleteSnapshot(beat);
-    this.busy = true;
     try {
       await fetchJson(`/plot/beats/${beat.id}`, { method: 'DELETE' });
+      if (!m.ok()) return;
       // Rückgängig machbar: Undo legt aus dem Snapshot neu an und schreibt die
       // neue ID in alle Records um (book/plot/beat-restore.js).
       this._recordDeleteBeat(beat, snapshot);
@@ -368,8 +377,8 @@ export const beatsMethods = {
       if (this.editingBeatId === beat.id) this.cancelEditBeat();
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.error.delete');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.error.delete');
+    } finally { m.end(); }
   },
 
   // Server-Antwort eines Beat-PATCH über den bisherigen Board-Beat legen: die
@@ -424,14 +433,15 @@ export const beatsMethods = {
     const toId = this.relDraftTarget ? parseInt(this.relDraftTarget) : null;
     const typ = this.relDraftTyp || '';
     if (!toId || !typ) { this.errorMessage = app.t('plot.relation.incomplete'); return; }
-    if (this.busy || this._inHistoryFlight) return;
-    this.busy = true;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       const rel = await fetchJson('/plot/beat-relations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, from_beat_id: fromBeat.id, to_beat_id: toId, typ }),
+        body: JSON.stringify({ book_id: m.bookId, from_beat_id: fromBeat.id, to_beat_id: toId, typ }),
       });
+      if (!m.ok()) return;
       // Idempotent: bei bestehender Kante liefert der Server die vorhandene zurück —
       // nur einreihen, wenn sie noch nicht in der Liste ist.
       if (rel && !this.relations.some(r => r.id === rel.id)) {
@@ -443,22 +453,25 @@ export const beatsMethods = {
       this.relDraftTyp = '';
       this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.relation.error');
-    } finally { this.busy = false; }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
+    } finally { m.end(); }
   },
 
   async deleteBeatRelationById(relId) {
-    const app = window.__app;
-    if (!relId || this.busy || this._inHistoryFlight) return;
+    if (!relId) return;
+    const m = this._beginMutation();
+    if (!m) return;
     try {
       await fetchJson(`/plot/beat-relations/${relId}`, { method: 'DELETE' });
+      if (!m.ok()) return;
       // Wie jedes Löschen: nicht reversibel (Wiederanlegen vergibt eine neue ID).
       this._clearHistory();
       this.relations = this.relations.filter(r => r.id !== relId);
       this._memos = {};
+      this.errorMessage = '';
     } catch (e) {
-      this.errorMessage = app.t('plot.relation.error');
-    }
+      if (m.ok()) this.errorMessage = this._plotErrorText(e, 'plot.relation.error');
+    } finally { m.end(); }
   },
 
   // ── Drop-Mechanik (von SortableJS via dnd.js#onBeatSortEnd aufgerufen) ──────
@@ -467,17 +480,22 @@ export const beatsMethods = {
   // und persistiert nur die betroffenen Zellen. SortableJS' physischer DOM-Move
   // ist vor dem Aufruf bereits revertet — hier mutiert allein das Modell, Alpine
   // x-for rendert daraus neu.
-  async _dropBeat(targetActId, targetThreadId, beforeBeatId = null) {
+  //
+  // Position: `beforeBeatId` = vor diesem Beat einfügen; sonst `afterBeatId` =
+  // direkt hinter diesem Beat; beides leer = ans Zell-Ende. Beide sind SICHTBARE
+  // Nachbarn (Filter, eingeklappte Verworfene): ein Drop ans sichtbare Ende landet
+  // hinter dem letzten sichtbaren Beat, nicht hinter ausgeblendeten.
+  async _dropBeat(targetActId, targetThreadId, beforeBeatId = null, { afterBeatId = null } = {}) {
     const beatId = this._dragBeatId;
     if (beatId == null) return;
-    // Kein Drop während Undo/Redo oder einer anderen Mutation (Record-Verlust).
-    if (this.busy || this._inHistoryFlight) { this._dragBeatId = null; return; }
     const beat = this.beats.find(b => b.id === beatId);
-    if (!beat) { this._dragBeatId = null; return; }
+    if (!beat || beforeBeatId === beatId || afterBeatId === beatId) { this._endBeatDrag(); return; }
+    // Kein Drop während Undo/Redo oder einer anderen Mutation (Record-Verlust).
+    const m = this._beginMutation();
+    if (!m) { this._endBeatDrag(); return; }
     const origActId = beat.act_id;
     const origThreadId = beat.thread_id ?? null;
     const tid = targetThreadId ?? null;
-    if (beforeBeatId === beatId) { this._dragBeatId = null; return; }
     // Undo-Ausgangsstand VOR der Mutation — die Beat-Objekte werden unten in place
     // verändert, ein Snapshot danach wäre wertlos.
     const placeBefore = this._snapshotPlacements();
@@ -487,6 +505,9 @@ export const beatsMethods = {
     if (beforeBeatId != null) {
       const i = target.findIndex(b => b.id === beforeBeatId);
       if (i >= 0) insertIdx = i;
+    } else if (afterBeatId != null) {
+      const i = target.findIndex(b => b.id === afterBeatId);
+      if (i >= 0) insertIdx = i + 1;
     }
     beat.act_id = targetActId;
     beat.thread_id = tid;
@@ -507,17 +528,24 @@ export const beatsMethods = {
     const cells = sameCell
       ? [{ actId: targetActId, threadId: tid }]
       : [{ actId: origActId, threadId: origThreadId }, { actId: targetActId, threadId: tid }];
-    this.busy = true;
     try {
       const ok = await this._persistCells(cells);
-      if (ok) this._recordBeatPlace(placeBefore);
-    } finally { this.busy = false; }
+      if (ok && m.ok()) this._recordBeatPlace(placeBefore);
+    } finally { m.end(); }
+  },
+
+  // Drag ohne Drop beendet (abgebrochen, gesperrt): Drag-Zustand räumen und einen
+  // währenddessen aufgeschobenen stillen Reload nachholen.
+  _endBeatDrag() {
+    this._dragBeatId = null;
+    this._flushPendingWake();
   },
 
   // true = persistiert (Aufrufer darf den Undo-Record schreiben), false = Fehler,
-  // Board wird aus dem Server-Stand neu geladen (das leert auch die Historie).
+  // Board wird aus dem Server-Stand neu geladen (das leert auch die Historie);
+  // die Fehlermeldung bleibt über den Reload hinweg stehen.
   async _persistCells(cells) {
-    const app = window.__app;
+    const scope = this._mutationScope();
     const order = cells.map(({ actId, threadId }) => ({
       actId,
       threadId: threadId ?? null,
@@ -527,14 +555,16 @@ export const beatsMethods = {
       await fetchJson('/plot/beats/order', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ book_id: Alpine.store('nav').selectedBookId, order }),
+        body: JSON.stringify({ book_id: scope.bookId, order }),
       });
+      if (!scope.ok()) return false;
       // Die Reihenfolge ist die Achse der Chronologie-Prüfung.
       this.loadTimeChecks();
       return true;
     } catch (e) {
-      this.errorMessage = app.t('plot.error.save');
-      this.loadBoard(); // Server-Stand wiederherstellen
+      if (!scope.ok()) return false;
+      this.errorMessage = this._plotErrorText(e);
+      await this.loadBoard({ keepError: true }); // Server-Stand wiederherstellen
       return false;
     }
   },

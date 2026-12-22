@@ -85,3 +85,29 @@ test('ohne Modus: keine context_info, normaler Lauf', async () => {
   const { _requestedMode } = require('../../routes/jobs/chat/book-chat');
   assert.equal(_requestedMode(run.userMsgId), null);
 });
+
+test('`supersedes`: Antwort dieser Session landet an der Frage, fremde ID fällt still weg', async () => {
+  const mk = () => db.prepare(
+    "INSERT INTO chat_sessions (book_id, kind, user_email, created_at, last_message_at) VALUES (?, 'book', ?, ?, ?)",
+  ).run(BOOK, OWNER, NOW, NOW).lastInsertRowid;
+  const sidA = mk();
+  const sidB = mk();
+  const ins = (s, role) => db.prepare('INSERT INTO chat_messages (session_id, role, content, created_at) VALUES (?, ?, ?, ?)')
+    .run(s, role, 'x', NOW).lastInsertRowid;
+  ins(sidA, 'user');
+  const answer = ins(sidA, 'assistant');
+  const foreign = ins(sidB, 'assistant');
+
+  let r = await post({ session_id: sidA, message: 'Nochmal', supersedes: answer, mode: 'full' });
+  assert.equal(r.status, 200);
+  await new Promise((res) => setImmediate(res));
+  let row = db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(runs.at(-1).userMsgId);
+  assert.deepEqual(JSON.parse(row.context_info), { book_chat_mode: 'full', supersedes: answer });
+
+  r = await post({ session_id: sidB, message: 'Fremd', supersedes: answer });
+  assert.equal(r.status, 200);
+  await new Promise((res) => setImmediate(res));
+  row = db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(runs.at(-1).userMsgId);
+  assert.equal(row.context_info, null, 'Antwort einer anderen Session wird nicht abgelöst');
+  assert.ok(foreign);
+});

@@ -1264,3 +1264,48 @@ test('erneut getippte, gleichlautende Frage nach Abbruch erscheint nur einmal', 
   assert.equal(msgs.length, 1);
   assert.equal(text(msgs[0]).match(/Frage\?/g).length, 1);
 });
+
+// Prod 22.12.: das Modell rief `code_execution` parallel zu drei Client-Werkzeugen, die
+// API stoppte mit tool_use ohne Code-Ergebnis. Unverändert zurückgespielt lehnt die
+// Folge-Anfrage mit 400 «code_execution tool use … without a corresponding
+// code_execution_tool_result» ab.
+test('Werkzeug-Runde: offener Server-Aufruf (code_execution ohne Ergebnis) geht nicht in die nächste Runde', async () => {
+  const look = tu('lookup');
+  const calls = mockCalls([
+    res({ stopReason: 'tool_use', toolUses: [look], rawContentBlocks: [
+      { type: 'thinking', thinking: '', signature: 'sig' },
+      { type: 'text', text: 'Ich prüfe …' },
+      { type: 'server_tool_use', id: 'srv1', name: 'code_execution', input: { code: 'x' } },
+      { type: 'tool_use', id: look.id, name: 'lookup', input: {} },
+    ] }),
+    res({ stopReason: 'tool_use', toolUses: [tu('final_answer', { antwort: 'fertig' })] }),
+  ]);
+  const out = await runJob(makeJob(), newSession());
+  assert.equal(out.content, 'fertig');
+  const turn = calls[1].messages.find(m => m.role === 'assistant');
+  assert.ok(!turn.content.some(b => b.type === 'server_tool_use'), 'offener Aufruf fällt weg');
+  assert.ok(turn.content.some(b => b.type === 'tool_use' && b.id === look.id), 'Client-Aufruf bleibt (Paarung mit tool_result)');
+  assert.equal(turn.content[0].type, 'thinking', 'Denkblock VOR dem entfernten Aufruf bleibt');
+});
+
+test('_roundAssistantTurn: vollständige Paare und programmatische Aufrufe bleiben, Denkblock danach fällt mit', () => {
+  const { _roundAssistantTurn } = require('../../routes/jobs/agentic-chat/helpers');
+  const paired = [
+    { type: 'server_tool_use', id: 'c1', name: 'code_execution', input: {} },
+    { type: 'code_execution_tool_result', tool_use_id: 'c1', content: {} },
+    { type: 'tool_use', id: 't1', name: 'lookup', input: {} },
+  ];
+  assert.equal(_roundAssistantTurn(paired), paired, 'nichts offen → unverändert (selbe Referenz)');
+  const programmatic = [
+    { type: 'server_tool_use', id: 'c2', name: 'code_execution', input: {} },
+    { type: 'tool_use', id: 't2', name: 'lookup', input: {}, caller: { type: 'code_execution_20250825', tool_id: 'c2' } },
+  ];
+  assert.equal(_roundAssistantTurn(programmatic), programmatic, 'wartet auf unsere tool_results → nicht offen');
+  const interleaved = _roundAssistantTurn([
+    { type: 'thinking', thinking: '', signature: 'a' },
+    { type: 'server_tool_use', id: 'c3', name: 'code_execution', input: {} },
+    { type: 'thinking', thinking: '', signature: 'b' },
+    { type: 'tool_use', id: 't3', name: 'lookup', input: {} },
+  ]);
+  assert.deepEqual(interleaved.map(b => b.type), ['tool_use']);
+});
