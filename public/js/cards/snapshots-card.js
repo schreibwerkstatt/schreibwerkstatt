@@ -85,6 +85,8 @@ export function registerSnapshotsCard() {
     pdfJobId: null,
     _pdfPollTimer: null,   // transienter Timer-Guard (siehe startPoll)
     _snapshotsLoadSeq: 0,  // Lade-Token (book-guard.js#loadToken)
+    _readerLoadSeq: 0,     // Lade-Token des Readers: Oeffnen/Schliessen macht laufende Loads ungueltig
+    _compareSeq: 0,        // Lade-Token des Vergleichs: jeder Auswahlwechsel ueberholt den vorigen
     _lifecycle: null,
 
     init() {
@@ -290,6 +292,11 @@ export function registerSnapshotsCard() {
         await this.loadSnapshots(bookId, { fresh: true });
         app.setStatus?.(app.t(next ? 'snapshots.publishedOn' : 'snapshots.publishedOff', { n: snap.seq }), false, 4000);
       } catch (e) {
+        if (e.status === 403 && !next) {
+          // Die Markierung ist der Loesch-Schutz — entfernen darf sie nur der Owner.
+          app.setStatus?.(app.t('snapshots.unpublishOwnerOnly'), true, 6000);
+          return;
+        }
         console.error('[snapshots:publish]', e);
         app.setStatus?.(app.t('snapshots.publishFailed') + ' ' + tFetchError(e), true, 6000);
       } finally {
@@ -307,6 +314,9 @@ export function registerSnapshotsCard() {
       this.readerSnap = snap;
       this.readerOpen = true;
       document.body.classList.add('snapshot-reader-open');
+      // Jedes Oeffnen (und closeReader) ueberholt einen noch laufenden Load:
+      // dessen Antwort gehoert zu einer anderen Fassung.
+      const isCurrent = loadToken(this, '_readerLoadSeq', bookId);
       this.readerLoading = true;
       this.readerSections = [];
       this.readerAddedSince = 0;
@@ -331,6 +341,7 @@ export function registerSnapshotsCard() {
             return null;
           }),
         ]);
+        if (!isCurrent()) return;
         this.readerCurrentFailed = !curData;
         this.readerExtras = snapshot?.extras_summary || null;
         this.readerPublication = snapshot?.publication || null;
@@ -339,6 +350,7 @@ export function registerSnapshotsCard() {
         for (const p of (curData?.pages || [])) currentById.set(p.pageId, p.html || '');
 
         const diffLib = curData ? await loadDiff().catch(() => null) : null;
+        if (!isCurrent()) return;
         const snapIds = new Set();
         for (const s of sections) {
           if (s.kind !== 'page') continue;
@@ -368,14 +380,16 @@ export function registerSnapshotsCard() {
         this.readerSections = sections;
       } catch (e) {
         console.error('[snapshots:open]', e);
-        this.readerSections = [];
+        if (isCurrent()) this.readerSections = [];
       } finally {
-        this.readerLoading = false;
+        if (isCurrent.latest()) this.readerLoading = false;
       }
     },
 
     closeReader() {
+      this._readerLoadSeq += 1; // laufender openSnapshot-Load fuellt den Reader nicht mehr
       this.readerOpen = false;
+      this.readerLoading = false;
       document.body.classList.remove('snapshot-reader-open');
       this.readerSnap = null;
       this.readerSections = [];

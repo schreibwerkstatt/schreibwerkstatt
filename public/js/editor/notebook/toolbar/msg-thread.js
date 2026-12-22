@@ -22,6 +22,7 @@ import {
   msgNameFromTyped, isEmptyMsgLine, MSG_THREAD_CLASS,
 } from '../../../messages/msg-html.js';
 import { dropEmptyInline } from '../split-html.js';
+import { mergeBlocksManually } from '../../shared/block-edge.js';
 import { msgUnwrapTargets } from './msg-convert.js';
 
 const BAR_GAP = 4;
@@ -77,8 +78,8 @@ export const msgThreadMethods = {
     const { line, range } = hit;
     e.preventDefault();
     const thread = line.parentNode;
-    // Eigener Undo-Schritt (keydown-enter.js#_structStep).
-    this._structStep(app);
+    // Eigener Undo-Schritt (_shared.js#historyStep).
+    historyStep(app);
     if (range.collapsed && isEmptyMsgLine(line)) {
       const out = document.createElement('p');
       out.appendChild(document.createElement('br'));
@@ -181,14 +182,14 @@ export const msgThreadMethods = {
       const prev = line.previousElementSibling;
       if (!prev || !caretAtBlockStart(range, line)) return false;
       e.preventDefault();
-      this._structStep(app);
-      this._mergeBlocksManually(prev, line);
+      historyStep(app);
+      mergeBlocksManually(prev, line);
     } else {
       const next = line.nextElementSibling;
       if (!next || !caretAtBlockEnd(range, line)) return false;
       e.preventDefault();
-      this._structStep(app);
-      this._mergeBlocksManually(line, next);
+      historyStep(app);
+      mergeBlocksManually(line, next);
     }
     app._markEditDirty?.();
     this._updateMsgBar();

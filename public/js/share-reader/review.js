@@ -178,7 +178,7 @@ import {
       reopen.addEventListener('click', async () => {
         reopen.disabled = true;
         try { await send('/review/done', { done: false }); await loadState(); render(); }
-        catch { status.textContent = t('form_error'); reopen.disabled = false; }
+        catch (e) { status.textContent = errorText(e, t); reopen.disabled = false; }
       });
       host.appendChild(reopen);
       host.appendChild(status);
@@ -200,8 +200,8 @@ import {
         await send('/review/done', { done: true, note: note.value || '' });
         await loadState();
         render();
-      } catch {
-        status.textContent = t('form_error');
+      } catch (e) {
+        status.textContent = errorText(e, t);
         finish.disabled = false;
       }
     });

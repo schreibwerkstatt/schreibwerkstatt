@@ -25,7 +25,7 @@
 
 import { getEditEl, placeCaretIn } from '../../utils.js';
 import { ensureSlotAfter, historyStep } from './_shared.js';
-import { htmlToElement, placeBlockNode } from './caret-panel.js';
+import { htmlToElement, liveEditTarget, placeBlockNode } from './caret-panel.js';
 import {
   applyFigureMeta, buildFigureHtml, figureModel, markFiguresAtomic, FIGURE_CAPTION_SEL,
 } from '../../../figure/figure-html.js';
@@ -80,7 +80,10 @@ export const imageMethods = {
     const fig = htmlToElement(buildFigureHtml({ src: result.url }));
     if (!fig) return;
     // Getippt während des Uploads: placeBlockNode ersetzt dann nicht mehr.
-    placeBlockNode(editEl, fig, target);
+    // Inhalt inzwischen neu gemountet (stiller Block-Merge): Anker über die
+    // Block-ID wiederfinden, sonst an der aktuellen Caret-Stelle — nicht ans
+    // Abschnittsende (panel-methods.js#_liveInsertTarget).
+    placeBlockNode(editEl, fig, this._liveInsertTarget(target));
     ensureSlotAfter(fig);
     // Erster Handgriff nach dem Einfuegen ist die Legende (wie im Slash-Weg).
     const cap = fig.querySelector(FIGURE_CAPTION_SEL);
@@ -123,8 +126,11 @@ export const imageMethods = {
    *  Aenderung bleibt die Seite sauber, statt allein vom Oeffnen des Dialogs
    *  dirty zu werden. */
   applyImageMeta() {
-    const el = this._imageEl;
-    if (el?.isConnected) {
+    // Die Abbildung im AKTUELLEN Inhalt (Begründung wie table.js#applyTable);
+    // nicht mehr auffindbar → Hinweis, nichts geschrieben.
+    const el = liveEditTarget(this._imageEl, getEditEl());
+    if (!el && this._imageEl) this._staleTargetToast('image');
+    if (el) {
       historyStep();
       const changed = applyFigureMeta(el, { alt: this.imageAlt, credit: this.imageCredit });
       if (changed) {
@@ -144,8 +150,9 @@ export const imageMethods = {
    *  diesen Weg bliebe nur, die Legende zu leeren und die Abbildung stehen zu
    *  lassen. */
   removeImage() {
-    const el = this._imageEl;
-    if (el?.isConnected) {
+    const el = liveEditTarget(this._imageEl, getEditEl());
+    if (!el && this._imageEl) this._staleTargetToast('image');
+    if (el) {
       historyStep();
       el.remove();
       window.__app?._markEditDirty?.();

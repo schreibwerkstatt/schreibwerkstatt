@@ -6,9 +6,8 @@
 //
 // Cover/Titelei/Autor-Bio bleiben buch-weit im BookSettings → Publikation-Tab
 // (SSoT book_publication); diese Karte spiegelt nur die EPUB-spezifischen
-// Reflow-Toggles, schreibt aber denselben /publication-Endpunkt — daher wird
-// die volle Meta geladen und vollständig zurückgeschrieben (sonst würde der
-// strikte Upsert isbn/subtitle/… auf Defaults zurücksetzen).
+// Reflow-Toggles, schreibt aber denselben /publication-Endpunkt (Teil-PUT:
+// nicht gesendete Keys behalten den gespeicherten Stand).
 //
 // Render-Job läuft über die Standard-Job-Queue (/jobs/epub-export). Sobald done,
 // wird die EPUB-Datei via /jobs/epub-export/:id/file als Download geholt.
@@ -21,6 +20,7 @@ import { CARD_REQUEST } from './card-request.js';
 import { headingStyleSlice } from './export-heading-style.js';
 import { exportScopeSlice, exportJobSlice, unnumberedChipsSlice, exportSnapshotSlice, exportSavedFlashSlice } from './export-card-base.js';
 import { isSelectedBook, loadToken } from './book-guard.js';
+import { withoutPdfCoverFields } from '../book/publication-fields.js';
 
 const _EMPTY_META = () => ({
   author_name: '',
@@ -149,26 +149,24 @@ export function registerEpubExportCard() {
     async savePublication() {
       const bookId = Alpine.store('nav').selectedBookId;
       if (!bookId) return;
-      // Nicht speichern, bevor die volle Meta geladen ist — der strikte Full-
-      // Replace-Upsert (PUT /publication) wuerde den DB-Stand sonst mit leeren
-      // Defaults ueberschreiben (author_name/isbn/Titelei + alle epub_*-Felder).
-      // exportEpub ruft uns vor jedem Export auf; schlug loadPublication still
-      // fehl oder lief sie nie (Cold-Open), exportieren wir den DB-Stand statt
-      // ihn zu loeschen.
+      // Nicht speichern, bevor die Meta dieses Buchs geladen ist — gesendet
+      // werden alle geladenen Felder, ein leerer Formularstand ueberschriebe
+      // also den DB-Stand. exportEpub ruft uns vor jedem Export auf; schlug
+      // loadPublication still fehl oder lief sie nie (Cold-Open), exportieren
+      // wir den DB-Stand unveraendert.
       if (!this.pubLoaded || String(this._pubBookId) !== String(bookId)) return;
       this.saving = true;
       this.savedAt = null;
       this.exportError = '';
       try {
-        // Volle geladene Meta zurueckschreiben — der strikte Upsert setzt jedes
-        // NICHT gesendete Feld auf Default. Spread statt Hand-Liste: validateMeta
-        // whitelistet serverseitig (Extra-Keys wie has_cover ignoriert), so dass
-        // buch-weite Titelei-Felder (z.B. author_name) erhalten bleiben.
-        const p = this.pub || {};
+        // Geladene Meta zurueckschreiben (Teil-PUT, validateMeta whitelistet
+        // serverseitig). Ohne die Umschlag-Felder der PDF-Karte
+        // (publication-fields.js): ein vor dem PDF-Export geladener Stand
+        // setzte sonst die vom Job gezaehlte Seitenzahl zurueck.
         const r = await fetch(`/publication/${bookId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...p }),
+          body: JSON.stringify(withoutPdfCoverFields(this.pub)),
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));

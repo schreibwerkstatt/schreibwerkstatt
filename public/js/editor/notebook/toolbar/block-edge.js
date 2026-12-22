@@ -7,7 +7,7 @@
 // Die Logik liegt framework-frei in shared/block-edge.js — dieselbe nutzt der
 // Standalone-Focus-Editor der nativen Clients, die keine Toolbar laden.
 
-import { getEditEl } from './_shared.js';
+import { getEditEl, historyStep } from './_shared.js';
 import { protectNeighbour, focusMerge } from '../../shared/block-edge.js';
 
 export const blockEdgeMethods = {
@@ -16,7 +16,7 @@ export const blockEdgeMethods = {
       atomic: !!app.focusActive,
       // Leeren Block entfernen = eigener Undo-Schritt (im Fokusmodus No-Op,
       // dort hängt die Historie am `input`).
-      beforeChange: () => this._structStep(app),
+      beforeChange: () => historyStep(app),
       onChange: () => app._markEditDirty?.(),
     });
   },

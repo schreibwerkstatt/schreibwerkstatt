@@ -61,3 +61,21 @@ test('Typ-Priorität: dialogformat < rechtschreibung < grammatik < stil (spezifi
   assert.ok(_prio('grammatik') < _prio('stil'));
   assert.ok(_prio('unbekannt') >= TYP_PRIORITY.length, 'unbekannter Typ ganz hinten');
 });
+
+test('mergePasses mit Stück-Anfängen: Befund eines Stücks wird in seinem Stück verortet', () => {
+  // «dass er» steht in Stück 1 und in Stück 2. Ohne Stück-Anfang läge der Fund aus
+  // Stück 2 am ersten Vorkommen, überlappte dort den Fund aus Stück 1 und ginge in ihm auf.
+  const s1 = 'Er sagte, dass er kommt.';
+  const s2 = 'Sie wusste, dass er kommt.';
+  const text = `${s1}\n\n${s2}`;
+  const a = { typ: 'grammatik', original: 'sagte, dass er', korrektur: 'sagte, dass er', erklaerung: 'x' };
+  const b = { typ: 'stil', original: 'dass er', korrektur: 'dass sie', erklaerung: 'y' };
+  const merged = mergePasses([[a], [b]], text, [0, s1.length + 2]);
+  assert.equal(merged.length, 2, 'beide Funde bleiben');
+  assert.deepEqual(merged.map(f => f.typ), ['grammatik', 'stil'], 'Reihenfolge nach Fundstelle im Stück');
+  // Ohne Stück-Anfänge bleibt das bisherige Verhalten (erstes Vorkommen).
+  assert.equal(mergePasses([[a], [b]], text).length, 1);
+  // Steht das Original nicht im eigenen Stück, gilt der ganze Text.
+  const c = { typ: 'stil', original: 'Er sagte', korrektur: 'Er rief', erklaerung: 'z' };
+  assert.equal(mergePasses([[c]], text, [s1.length + 2]).length, 1);
+});

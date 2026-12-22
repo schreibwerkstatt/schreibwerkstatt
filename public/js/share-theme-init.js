@@ -20,4 +20,18 @@
   if (pref === 'light' || pref === 'dark') document.documentElement.setAttribute('data-theme', pref);
   else document.documentElement.removeAttribute('data-theme');
   window.__shareThemePref = pref;
+
+  // Lese-Einstellungen (share-reader/reading-prefs.js) ebenfalls vor dem ersten
+  // Paint: sonst springt der Text nach dem Laden der Module in Grösse, Breite
+  // und Schriftart um. Erlaubte Werte = FONT_STEPS/WIDTHS in reading-prefs.js.
+  var steps = [0.9, 1, 1.15, 1.3];
+  var widths = { narrow: '60ch', normal: '70ch', wide: '82ch' };
+  var prefs = null;
+  try { prefs = JSON.parse(localStorage.getItem('sw_share_reading_prefs') || 'null'); } catch (e) {}
+  if (prefs && typeof prefs === 'object') {
+    var root = document.documentElement;
+    if (steps.indexOf(prefs.font) >= 0) root.style.setProperty('--share-reader-font-scale', String(prefs.font));
+    if (Object.prototype.hasOwnProperty.call(widths, prefs.width)) root.style.setProperty('--share-reader-measure', widths[prefs.width]);
+    if (prefs.face === 'serif' || prefs.face === 'sans') root.setAttribute('data-reader-font', prefs.face);
+  }
 })();

@@ -71,3 +71,46 @@ test('Wechsel in den Hintergrund stoppt das Vorlesen nicht', async ({ page }) =>
   });
   await expect(btn(page, 'tts_pause')).toBeVisible();
 });
+
+test('Synthese faellt aus: nach drei Saetzen Schluss, Hinweis bleibt stehen', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => { window.__fail = true; window.__failStatus = 408; });
+  await btn(page, 'tts_listen').click();
+  await expect(btn(page, 'tts_listen')).toBeVisible();
+  await page.clock.runFor(10000);
+  await expect(dock(page).locator('.tts-status')).toHaveText('tts_unavailable');
+  await expect(dock(page).locator('.tts-status')).toBeVisible();
+  expect(await page.evaluate(() => window.__sent.length)).toBeLessThanOrEqual(4);
+});
+
+test('Waehrend des Vorlesens kuendigt der Status nicht jeden Satz an', async ({ page }) => {
+  await startReading(page);
+  await expect(dock(page).locator('.tts-status')).toHaveText('tts_reading');
+  await expect(dock(page).locator('.tts-status')).not.toHaveAttribute('aria-live', 'polite');
+});
+
+test('Reduzierte Bewegung: der Reader folgt dem Satz ohne Smooth-Scroll', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 800, height: 240 });
+  await startReading(page);
+  await btn(page, 'tts_skip').click();
+  await btn(page, 'tts_skip').click();
+  await btn(page, 'tts_skip').click();
+  await page.waitForFunction(() => window.__scrolls.length > 0);
+  const behaviors = await page.evaluate(() => window.__scrolls.map(s => s && s.behavior));
+  expect(behaviors).not.toContain('smooth');
+});
+
+test('Scrollt der Leser selbst, zieht der Reader nicht sofort zurueck', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 240 });
+  await startReading(page);
+  await page.mouse.move(300, 120);
+  await page.mouse.wheel(0, 40);
+  await page.evaluate(() => { window.__scrolls.length = 0; });
+  await btn(page, 'tts_skip').click();
+  await btn(page, 'tts_skip').click();
+  await btn(page, 'tts_skip').click();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__scrolls.length)).toBe(0);
+});

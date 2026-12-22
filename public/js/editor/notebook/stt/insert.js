@@ -27,7 +27,8 @@ export const sttInsertMethods = {
   },
 
   // Range fuer die naechste Einfuegung. Vorrang hat die vom User waehrend der
-  // Aufnahme gesetzte Stelle (`_sttUserRange`). Danach der Vorwaerts-Anker
+  // Aufnahme gesetzte Stelle (`_sttUserRange`; eine markierte Auswahl zaehlt
+  // wie die Live-Selection unten: eingefuegt wird HINTER ihr). Danach der Vorwaerts-Anker
   // (`_sttLastNode`): Caret direkt HINTER dem zuletzt diktierten Knoten. So
   // bewegt sich die Einfuegestelle nur vorwaerts. Die Live-Selection ist
   // unzuverlaessig — der Browser kollabiert/resettet sie nach laengeren Pausen
@@ -40,7 +41,7 @@ export const sttInsertMethods = {
     const ur = this._sttUserRange;
     if (ur && editEl.contains(ur.startContainer)) {
       const range = ur.cloneRange();
-      range.collapse(true);
+      range.collapse(false);
       return range;
     }
     if (this._sttLastNode && editEl.contains(this._sttLastNode)) {
@@ -76,8 +77,11 @@ export const sttInsertMethods = {
     if (this._isLikelyHallucination(clean, uncertain)) return; // Whisper-Geisterphrase -> verwerfen
     if (midCut) clean = this._computeMidCutText(clean);
     if (!clean) return;
-    this._trackSttChars?.(clean.length); // Diktat-Tracking: diktierte Zeichen buchen
-    if (boundaryKind === 'paragraph') { this._sttInsertParagraph(clean); return; }
+    // Diktat-Tracking: diktierte Zeichen erst buchen, wenn sie im Text stehen.
+    if (boundaryKind === 'paragraph') {
+      if (this._sttInsertParagraph(clean)) this._trackSttChars?.(clean.length);
+      return;
+    }
     const range = this._sttResolveRange();
     if (!range) return;
     const sel = document.getSelection();
@@ -97,6 +101,7 @@ export const sttInsertMethods = {
     range.collapse(true);
     sel?.removeAllRanges();
     sel?.addRange(range);
+    this._trackSttChars?.(clean.length);
     this._markEditDirty?.();
     this._sttNotifyInserted();
     // Programmatischer Insert: der Browser zieht den Scroll nicht automatisch
@@ -113,12 +118,13 @@ export const sttInsertMethods = {
   // Absatz hinter den Block des Carets (bzw. ans Editorende). Der vorausgehende
   // Teil bekommt ein Satzendezeichen, falls es fehlt. Erster Buchstabe gross
   // (neuer Absatz = neuer Satz). data-bid vergibt der Write-Chokepoint beim
-  // Speichern (idempotent) — hier kein manuelles Setzen noetig.
+  // Speichern (idempotent) — hier kein manuelles Setzen noetig. True, wenn
+  // eingefuegt wurde.
   _sttInsertParagraph(clean) {
     const editEl = this._getEditEl?.();
-    if (!editEl) return;
+    if (!editEl) return false;
     const range = this._sttResolveRange();
-    if (!range) return;
+    if (!range) return false;
     const sel = document.getSelection();
 
     // Direkten Kind-Block von editEl ermitteln, in dem der Caret steht.
@@ -160,6 +166,7 @@ export const sttInsertMethods = {
     let rect = null;
     try { const rr = document.createRange(); rr.selectNode(head); rect = rr.getBoundingClientRect(); } catch { /* noop */ }
     this._scrollEditCaretIntoView?.(rect);
+    return true;
   },
 
   // Schneidet den Inhalt eines Prosa-Absatzes ab `range` bis zum Absatzende

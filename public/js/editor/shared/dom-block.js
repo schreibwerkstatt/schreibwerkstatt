@@ -48,7 +48,9 @@ export function topLevelBlock(block, root) {
 // um den Blockende-Fall beim weichen Umbruch zu erkennen (shared/soft-break.js).
 // Ein weicher Umbruch oder ein Inline-Bild vor dem Caret ist Inhalt, auch ohne
 // Text: in `<p><br>|Zeile</p>` löscht Backspace das `<br>`, statt den Absatz
-// an den vorigen zu hängen.
+// an den vorigen zu hängen. Am Ende zählt nur ein sichtbares Bild: in
+// `<p>Text|<img></p>` ist Delete im Notebook kein Absatzende. Ein `<br>`
+// dahinter bleibt Platzhalter (`a|<br>`).
 export function caretAtBlockStart(range, block) {
   if (!range.collapsed) return false;
   const r = document.createRange();
@@ -62,5 +64,11 @@ export function caretAtBlockEnd(range, block) {
   const r = document.createRange();
   r.selectNodeContents(block);
   r.setStart(range.startContainer, range.startOffset);
-  return r.toString().length === 0;
+  if (r.toString().length) return false;
+  // Nur ein SICHTBARES Bild: im Fokusmodus ist ein Bild ohne `<figure>`
+  // ausgeblendet (`display: none`) — dort steht der Caret sichtbar am Ende.
+  for (const img of block.querySelectorAll('img')) {
+    if (r.intersectsNode(img) && img.getClientRects().length) return false;
+  }
+  return true;
 }

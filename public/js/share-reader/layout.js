@@ -22,7 +22,8 @@ export const FLAT_BELOW = '(max-width: 1099px)';
 // opts:
 //   article()         → das Artikel-Element (#share-article)
 //   getLayer()        → die Positionierungs-Ebene (.share-comments__list)
-//   getAnchoredCards()→ [{ id, anchor }] der verankerten Root-Threads
+//   getAnchoredCards()→ [{ id, anchor, range? }] der verankerten Root-Threads
+//                       (range: im Render-Pass lokalisiert, null = nicht gefunden)
 //   getActiveId()     → aktuell fokussierter Thread (für Pin) oder null
 export function createCardLayout(opts) {
   const { article, getLayer, getAnchoredCards, getActiveId } = opts;
@@ -69,7 +70,14 @@ export function createCardLayout(opts) {
       const el = layer.querySelector(`.share-thread[data-comment-id="${CSS.escape(String(c.id))}"]`);
       const marker = layer.querySelector(`.share-thread-marker[data-marker-for="${CSS.escape(String(c.id))}"]`);
       observe(el);
-      const y = anchorYOf(view, c.anchor, layerTop);
+      // Die im Render-Pass lokalisierte Range wiederverwenden (live, folgt der
+      // Geometrie) statt die Stelle pro Layout neu im ganzen Buch zu suchen.
+      let y = null;
+      if (c.range) {
+        const r = c.range.getBoundingClientRect();
+        if (r.height || r.width) y = r.top - layerTop;
+      }
+      if (y == null) y = anchorYOf(view, c.anchor, layerTop, { skipRange: c.range !== undefined });
       return { id: c.id, el, marker, y, h: el ? el.offsetHeight : 0 };
     }).filter((it) => it.el);
 

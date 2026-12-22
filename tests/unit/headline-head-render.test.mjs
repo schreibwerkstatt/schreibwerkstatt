@@ -339,7 +339,7 @@ test('Word und EPUB tragen den Kopf im Dokument', async () => {
 test('Word gibt dem Kopf benannte Absatzformate', () => {
   // Das Manuskript geht ins Lektorat bzw. an einen Verlag: dort formatiert man
   // Formate um, keine Einzelabsätze.
-  const src = fs.readFileSync(path.join(ROOT, 'lib/export-builders/docx.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'lib/export-builders/docx-styles.js'), 'utf8');
   assert.match(src, /KICKER_STYLE_ID\s*=\s*'ArticleKicker'/);
   assert.match(src, /LEAD_STYLE_ID\s*=\s*'ArticleLead'/);
   // allCaps setzt Word — der gespeicherte Wortlaut bleibt unangetastet.

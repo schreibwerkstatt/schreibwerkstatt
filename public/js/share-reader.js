@@ -19,7 +19,7 @@ import { locateRange, locateApprox, scrollWindowToRange } from './share-anchor.j
 import { caretPointAt } from './utils/caret-point.js';
 import { groupThreads } from './editor/comment-threads.js';
 import { bindScrollFade } from './scroll-fade.js';
-import { el, parseTs, submitOnModEnter } from './share-reader/dom.js';
+import { el, parseTs, submitOnModEnter, singleFlight } from './share-reader/dom.js';
 import { createApi, errorText } from './share-reader/api.js';
 import { createThreadRenderer } from './share-reader/thread-render.js';
 import { createThreadSheet } from './share-reader/sheet.js';
@@ -117,7 +117,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
     getLayer: () => list,
     getAnchoredCards: () => comments
       .filter(c => !c.parent_id && c.anchor)
-      .map(c => ({ id: c.id, anchor: c.anchor })),
+      .map(c => ({ id: c.id, anchor: c.anchor, range: c._range })),
     getActiveId: () => activeId,
   });
   cardLayout.init();
@@ -129,9 +129,15 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   // Kommentare und Antworten, ohne bei jedem Poll-Tick neu zu rendern (sonst
   // Scroll-Reset + verlorene halb getippte Antwort).
   // edited_at fängt Bearbeitungen gleicher Länge, name einen Namenswechsel
-  // eines anderen Lesers.
+  // eines anderen Lesers, der Vorschlagsteil den Entscheid des Autors (Ablehnen
+  // ändert weder resolved noch edited_at). Jedes Feld, das renderThread liest,
+  // gehört hierher — sonst bleibt seine Änderung bis zum Reload unsichtbar.
   function commentsSig(arr) {
-    return arr.map(c => `${c.id}:${c.parent_id || 0}:${c.resolved ? 1 : 0}:${c.edited_at || ''}:${c.name || ''}:${(c.body || '').length}`).join('|');
+    return arr.map(c => [
+      c.id, c.parent_id || 0, c.resolved ? 1 : 0, c.edited_at || '', c.name || '', (c.body || '').length,
+      c.mine ? 1 : 0, c.email_set ? 1 : 0,
+      c.suggestion ? `${c.suggestion.state || ''}/${(c.suggestion.text || '').length}` : '',
+    ].join(':')).join('|');
   }
   let lastSig = null;
   // Poll (alle 10 s) und Reload nach eigenem Post laufen parallel: nur die
@@ -152,8 +158,10 @@ import { setupWakeLock } from './share-reader/wakelock.js';
         seenInitialized = true;
       }
       const sig = commentsSig(next);
+      // Keine Änderung → kein Reflow, und die alten Objekte bleiben: sie tragen
+      // die lokalisierten Stellen (_range/_stale) dieses Render-Passes.
+      if (sig === lastSig) return;
       comments = next;
-      if (sig === lastSig) return; // keine Änderung → kein Reflow
       lastSig = sig;
       render();
     } catch {}
@@ -179,46 +187,56 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   // Kommentare dieses Browsers (reader_token) übertragen und die Threads neu laden,
   // damit Name/Benachrichtigungs-Status sofort konsistent sind.
   async function syncReaderIdentity(name, email) {
-    await api.syncIdentity(name, email);
+    const ok = await api.syncIdentity(name, email);
     lastSig = null; // Re-Render erzwingen (Body-Signatur ändert sich nicht)
     fetchThreads();
+    return ok;
   }
 
   // Re-Anchoring (`locateRange(rootEl, anchor)`) kommt aus share-anchor.js (SSoT,
   // geteilt mit der Owner-Karte) — kein lokales Duplikat. Die Selektions-→Anker-
   // Logik (charOffset) lebt im Composer-Widget (share-reader/composer.js).
 
-  // ── Highlights (CSS Custom Highlight API) ────────────────────────────────────
-  function renderHighlights() {
+  // ── Verankern + Highlights (CSS Custom Highlight API) ────────────────────────
+  // Einmal pro Render-Pass lokalisieren (locateAnchors): die Ranges sind live
+  // und dienen danach Highlights, Klick-Mapping, Reihenfolge und Karten-Layout.
+  // Auswahl und Resize malen nur neu (paintHighlights) — ohne erneute Suche
+  // durch das ganze Buch.
+  function locateAnchors() {
     anchorRanges.length = 0;
-    if (!supportsHighlight) return;
-    const hl = new Highlight();
-    const active = new Highlight();
-    const changed = new Highlight();
     for (const c of comments) {
       if (c.parent_id || !c.anchor) continue;
-      // Erledigte Kommentare bleiben in der Leiste und anspringbar (anchorRanges +
-      // transientes Aktiv-Highlight beim Anklicken), werden aber nicht mehr
-      // dauerhaft im Manuskript markiert.
-      const resolved = !!c.resolved;
       const range = locateRange(article, c.anchor);
       if (range) {
-        c._stale = false; c._approx = false;
+        c._stale = false; c._approx = false; c._range = range;
         anchorRanges.push({ id: c.id, range });
-        if (c.id === activeId) active.add(range);
-        else if (!resolved) hl.add(range);
         continue;
       }
       // Quote nicht mehr wörtlich da (Text seither geändert), Block aber noch:
       // ungefähren Fuzzy-Span markieren statt gar nichts.
       const approx = locateApprox(article, c.anchor);
       if (approx) {
-        c._stale = false; c._approx = true;
+        c._stale = false; c._approx = true; c._range = approx.range;
         anchorRanges.push({ id: c.id, range: approx.range });
-        if (!resolved) changed.add(approx.range);
         continue;
       }
-      c._stale = true; c._approx = false;
+      c._stale = true; c._approx = false; c._range = null;
+    }
+  }
+  function paintHighlights() {
+    if (!supportsHighlight) return;
+    const hl = new Highlight();
+    const active = new Highlight();
+    const changed = new Highlight();
+    for (const c of comments) {
+      if (c.parent_id || !c.anchor || !c._range) continue;
+      // Erledigte Kommentare bleiben in der Leiste und anspringbar (anchorRanges +
+      // transientes Aktiv-Highlight beim Anklicken), werden aber nicht mehr
+      // dauerhaft im Manuskript markiert.
+      if (c.id === activeId) active.add(c._range);
+      else if (c.resolved) continue;
+      else if (c._approx) changed.add(c._range);
+      else hl.add(c._range);
     }
     CSS.highlights.set('share-anchor', hl);
     CSS.highlights.set('share-anchor-active', active);
@@ -251,6 +269,47 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   const isFlat = () => !!(window.matchMedia && window.matchMedia(FLAT_BELOW).matches);
 
   const byTime = (a, b) => parseTs(a.root.created_at) - parseTs(b.root.created_at);
+  // Verankerte Threads in Textreihenfolge (Lese- und Tab-Reihenfolge der Leiste,
+  // mobil die Stapel-Liste). Ohne lokalisierte Stelle ans Ende, dort nach Zeit.
+  const byDocPos = (a, b) => {
+    const ra = a.root._range, rb = b.root._range;
+    if (ra && rb) {
+      try {
+        const d = ra.compareBoundaryPoints(Range.START_TO_START, rb);
+        if (d) return d;
+      } catch { /* verschiedene Wurzeln */ }
+    } else if (ra || rb) {
+      return ra ? -1 : 1;
+    }
+    return byTime(a, b);
+  };
+
+  // Fokus über ein Re-Render retten: die Karten werden neu gebaut, ein
+  // fokussierter Knopf verschwände sonst samt Fokus (Tastatur-Leser landet auf
+  // <body>, im Bottom-Sheet greift der Tab-Fang nicht mehr). Gemerkt wird
+  // Karte + Rolle des Elements (Klassen + Beschriftung).
+  function focusKey(node) {
+    return `${node.tagName}|${node.className}|${node.textContent || ''}`;
+  }
+  function captureFocus() {
+    const ae = document.activeElement;
+    if (!ae || ae === document.body) return null;
+    const card = ae.closest && ae.closest('.share-thread[data-comment-id]');
+    if (!card) return null;
+    const host = ae.closest('#share-sheet') ? 'sheet' : (generalList && generalList.contains(ae) ? 'general' : 'list');
+    return { id: card.dataset.commentId, host, key: focusKey(ae) };
+  }
+  function restoreFocus(saved) {
+    if (!saved) return;
+    const scope = saved.host === 'sheet' ? document.getElementById('share-sheet')
+      : saved.host === 'general' ? generalList : list;
+    const card = scope && scope.querySelector(`.share-thread[data-comment-id="${CSS.escape(saved.id)}"]`);
+    if (!card) return;
+    const match = [...card.querySelectorAll('button, textarea, input, [tabindex]')].find(n => focusKey(n) === saved.key);
+    if (match && document.activeElement !== match) {
+      try { match.focus({ preventScroll: true }); } catch {}
+    }
+  }
 
   // Hinweis „Markiere eine Textstelle …" unter der Überschrift der allgemeinen
   // Sektion, solange es keine verankerten Anmerkungen gibt — die Leiste selbst
@@ -268,11 +327,13 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   }
 
   function render() {
-    // Erst re-verankern: setzt _stale/_approx, das die Karten (Anker-Zeile,
-    // Auswahl-Klick) beim Aufbau lesen.
-    renderHighlights();
+    // Erst re-verankern: setzt _stale/_approx/_range, das die Karten (Anker-Zeile,
+    // Auswahl-Klick, Reihenfolge, Layout) beim Aufbau lesen.
+    const savedFocus = captureFocus();
+    locateAnchors();
+    paintHighlights();
     const tree = groupThreads(comments);
-    const anchored = tree.filter(n => n.root.anchor).sort(byTime);
+    const anchored = tree.filter(n => n.root.anchor).sort(byDocPos);
     const general = tree.filter(n => !n.root.anchor).sort(byTime);
 
     // Kommentar-Leiste (und ihre Grid-Spalte) nur einblenden, wenn es verankerte
@@ -308,6 +369,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
     }
 
     sheet.refresh(threadById);
+    restoreFocus(savedFocus);
     cardLayout.schedule();
   }
 
@@ -324,7 +386,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
   // nicht, wenn die Auswahl aus dem Sheet oder einem Sprung zur Textstelle kommt.
   function setActive(id, { reveal = true } = {}) {
     activeId = id;
-    renderHighlights();
+    paintHighlights();
     // Öffnen markiert neue Antworten dieses Threads als gesehen.
     if (markThreadSeen(threadById(id))) {
       document.querySelectorAll(`.share-thread[data-comment-id="${id}"] .share-thread__unread`).forEach(b => b.remove());
@@ -383,8 +445,7 @@ import { setupWakeLock } from './share-reader/wakelock.js';
     const nameLabel = nameField ? nameField.closest('.share-comments__label') : null;
     if (nameLabel) nameLabel.remove();
     submitOnModEnter(form.elements['body'], () => form.requestSubmit());
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    const send = singleFlight(async () => {
       status.textContent = '';
       const submit = form.querySelector('button[type="submit"]');
       submit.disabled = true;
@@ -403,14 +464,11 @@ import { setupWakeLock } from './share-reader/wakelock.js';
         submit.disabled = false;
       }
     });
+    form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
   }
 
-  // Re-Anchor bei Resize (Block-Geometrie ändert sich) — Highlights neu malen.
-  let resizeTimer = null;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(renderHighlights, 200);
-  });
+  // Resize: die Ranges sind live, die Highlight-API folgt der Geometrie selbst;
+  // die Karten-Positionen rechnet das Layout (eigener resize-Listener).
 
   // ── Live-Poll: Autor-Antworten ohne Reload sichtbar machen ───────────────────
   // Pendant zum 5-s-Poll der Owner-Karte. fetchThreads() rendert nur bei echter

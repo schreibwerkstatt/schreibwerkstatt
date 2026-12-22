@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>Share-Reader Diagramm-Rückfall Harness</title>
+</head>
+<body class="share-page">
+  <article class="share-content" id="share-article">
+    <pre class="mermaid">flowchart LR
+  A --> B</pre>
+  </article>
+  <script>
+    // Mermaid-Stub statt der 3,4-MB-Lib: merkt sich das Theme jeder
+    // Initialisierung und rendert ein SVG, das das Theme trägt.
+    window.__inits = [];
+    let theme = '';
+    window.mermaid = {
+      initialize(cfg) { theme = cfg.themeVariables && cfg.themeVariables.darkMode ? 'dark' : 'light'; window.__inits.push(theme); },
+      async render(id) { return { svg: `<svg id="${id}" data-theme="${theme}"></svg>` }; },
+    };
+  </script>
+  <script type="module" src="/public/js/share-reader/diagrams.js"></script>
+</body>
+</html>

@@ -2,6 +2,15 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 14 · editorApi 1
+
+Ideen, additiv plus eine Klarstellung der Reihenfolge:
+
+- **`Idee` trägt `anchored_at`:** seit wann die Idee an ihrem aktuellen Ort hängt — beim Anlegen gesetzt, bei jedem Anker-Wechsel (`PATCH /ideen/{id}` mit `page_id`/`chapter_id`, auch zum Buch) neu. Bestehende Ideen tragen ihr Anlegedatum. Die Web-App misst daran «Abschnitt seit der Idee stark umgeschrieben».
+- **`PATCH /ideen/{id}`: ein Anker-Wechsel setzt `sort_order` auf 0** — wie bisher schon ein Stufenwechsel. Die Idee steht damit oben in ihrer neuen Board-Zelle, statt die Rangzahl ihrer alten Zelle mitzunehmen. Gleicher Anker bleibt ohne Wirkung.
+
+**Clients dürfen:** `anchored_at` lesen und anzeigen; ignorieren bleibt korrekt. Wer `sort_order` nach einem Umzug selbst neu nummeriert (`PUT /ideen/order`), muss nichts ändern.
+
 ## api 13 · editorApi 1
 
 Abschnitts-Revisionen, nur additiv:

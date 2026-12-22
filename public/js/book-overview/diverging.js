@@ -100,8 +100,11 @@ export function divergingRows(items, {
       deltaPct,
       showDelta: counts[i] && showMedian && !zeroMedian,
       barWidthPct: halfPct,
-      barLeftPct: zeroMedian || deltaPct >= 0 ? 50 : 50 - halfPct,
-      isAbove: zeroMedian ? v > 0 : deltaPct > 0,
+      // Seite aus dem Wert, nicht aus dem gerundeten `deltaPct`: −0,4 % rundet
+      // auf −0, und `-0 >= 0` legte den Balken rechts der Mitte.
+      barLeftPct: zeroMedian || v >= med ? 50 : 50 - halfPct,
+      // Dasselbe für die Farbe: +0,3 % ist über dem Median, auch wenn es auf 0 rundet.
+      isAbove: zeroMedian ? v > 0 : (showMedian && counts[i] && v > med),
       isMax: counts[i] && extremesOk && max > 0 && v === max,
       isMin: counts[i] && extremesOk && spread && v === min,
     };

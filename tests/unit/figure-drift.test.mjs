@@ -34,7 +34,7 @@ const CREDIT_CONSUMERS = [
   // Ohne diesen Zweig fiele der Nachweis im PDF und im Custom-DOCX unter den
   // Tisch: der figure-Zweig des Walkers kehrt zurück, ohne die übrigen Kinder
   // der Abbildung zu besuchen.
-  ['lib/pdf-render/html-walker.js', FIGURE_CREDIT_SEL],
+  ['lib/pdf-render/html-walker/walk.js', FIGURE_CREDIT_SEL],
   // Die drei Leseflächen der App (Notebook, Bucheditor, Share-Reader).
   ['public/css/components/manuscript-content.css', `.${FIGURE_CREDIT_CLASS}`],
   ['lib/export-builders/epub/css.js', FIGURE_CREDIT_SEL],

@@ -275,3 +275,11 @@ test('Prompt-Deckel == Server-Deckel (Ideen in Abschnitts-, Buch-, Recherche-Cha
   const { PAGE_CHAT_IDEEN_RULES } = await import('../../public/js/prompts/page-chat.js');
   assert.match(PAGE_CHAT_IDEEN_RULES.join('\n'), new RegExp(`Höchstens ${MAX_CHAT_IDEE_PROPOSALS}\\.`));
 });
+
+test('Ideen-Änderung an einer Oberkapitel-Idee: Anker ist deren Kapitel, nicht das direkte', () => {
+  const OBER = 777;
+  const { proposals } = normalizeChatIdeeUpdates([
+    { idee_id: 3, status: 'erledigt', beleg: 'Sie las den Brief zweimal.' },
+  ], { ...UPD_OPTS, ideen: [...IDEEN, { id: 3, scope: 'chapter', chapter_id: OBER, ancestor: true, content: 'Bogen schliessen', status: 'offen' }] });
+  assert.deepEqual(proposals[0].scope, { kind: 'chapter', id: OBER });
+});

@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require_ = createRequire(import.meta.url);
-const { normalizeAnalyticsUrl, analyticsProps } = require_('../../lib/analytics-url.js');
+const { normalizeAnalyticsUrl, analyticsProps, bindAnalyticsClicks } = require_('../../lib/analytics-url.js');
 
 const HOST = 'https://schreibwerkstatt.example';
 
@@ -94,4 +94,40 @@ test('Properties: fehlender Live-State ist kein Fehler', () => {
 test('Properties: PWA wird als eigener Anzeigemodus gemeldet', () => {
   const p = analyticsProps({}, null, DOC, { matchMedia: () => ({ matches: true }), navigator: {} });
   assert.equal(p.anzeige, 'pwa');
+});
+
+// Klick-Ziele (data-analytics-event) werden als Plausible-Ereignis gemeldet —
+// ohne DOM: ein minimaler Dokument-/Element-Stub reicht fuer closest().
+function clickHarness(attrs) {
+  let handler = null;
+  const calls = [];
+  const doc = { addEventListener: (type, fn, capture) => { if (type === 'click' && capture) handler = fn; } };
+  const el = { getAttribute: k => attrs[k] ?? null };
+  const target = { closest: sel => (sel === '[data-analytics-event]' && 'data-analytics-event' in attrs ? el : null) };
+  return { doc, target, calls, fire: () => handler({ target }), win: { plausible: (n) => calls.push(n) }, has: () => !!handler };
+}
+
+test('Klick auf markiertes Element meldet das Ziel', () => {
+  const h = clickHarness({ 'data-analytics-event': 'Demo geoeffnet' });
+  bindAnalyticsClicks(h.doc, h.win);
+  assert.ok(h.has(), 'Listener in der Capture-Phase registriert');
+  h.fire();
+  assert.deepEqual(h.calls, ['Demo geoeffnet']);
+});
+
+test('Klick ohne Markierung oder ohne Tracker bleibt still', () => {
+  const h = clickHarness({});
+  bindAnalyticsClicks(h.doc, h.win);
+  h.fire();
+  assert.deepEqual(h.calls, []);
+  const h2 = clickHarness({ 'data-analytics-event': 'X' });
+  bindAnalyticsClicks(h2.doc, {});
+  assert.doesNotThrow(() => h2.fire());
+});
+
+test('Klick-Ziele der Landing stehen im Markup', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../../public/landing.html', import.meta.url), 'utf8');
+  assert.match(html, /data-analytics-event="Demo geoeffnet"/);
+  assert.match(html, /data-analytics-event="Anfrage-Formular geoeffnet"/);
 });

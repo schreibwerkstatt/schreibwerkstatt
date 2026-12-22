@@ -129,6 +129,26 @@ test('aiCall: stop_reason refusal → job.error.aiRefusal', async () => {
   }
 });
 
+// Opus/Sonnet 5.6: mit Schema kann die Antwort ohne passendes JSON enden. Der Teil-Text
+// darf nicht durch das tolerante parseJSON (jsonrepair) als Ergebnis durchrutschen.
+test('aiCall: stop_reason schema_enforcement_failed → job.error.aiSchemaFailed statt Teil-JSON', async () => {
+  appSettings.set('ai.provider', 'claude');
+  const { aiCall } = require('../../routes/jobs/shared/ai');
+  globalThis.fetch = async () => sse([
+    start('claude-opus-5-6'), blockStart(0, { type: 'text', text: '' }), textDelta(0, '{"fehler": [{"original": "x"'),
+    blockStop(0), stop('schema_enforcement_failed'),
+  ]);
+  try {
+    await assert.rejects(
+      runWithContext({ aiJob: { provider: 'claude', model: 'claude-opus-5-6' } },
+        () => aiCall('job-x', { in: 0, out: 0, ms: 0 }, 'Gib JSON', 'sys', 0, 1, null, 0.2, 1000, 'claude')),
+      (e) => e.message === 'job.error.aiSchemaFailed',
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('aiCall: leere Antwort mit end_turn → job.error.aiEmpty mit stop_reason', async () => {
   appSettings.set('ai.provider', 'claude');
   const { aiCall } = require('../../routes/jobs/shared/ai');

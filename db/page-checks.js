@@ -24,10 +24,12 @@ const _stmtChecksForPage = db.prepare(`
     FROM page_checks pc
     LEFT JOIN pages p ON p.page_id = pc.page_id
    WHERE pc.page_id = ? AND pc.user_email = ?
-   ORDER BY pc.checked_at DESC LIMIT ?
+   ORDER BY pc.checked_at DESC, pc.id DESC LIMIT ?
 `);
 
-/** Letzte `limit` Läufe einer Seite für einen User (Liste, ohne grosse JSON-Felder). */
+/** Letzte `limit` Läufe einer Seite für einen User (Liste, ohne grosse JSON-Felder),
+ *  jüngster zuerst — bei gleichem `checked_at` die grössere `id`
+ *  (lib/lektorat-findings.js#compareChecks). */
 function listPageChecks(pageId, email, limit = 20) {
   return _stmtChecksForPage.all(pageId, email, limit);
 }

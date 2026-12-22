@@ -10,7 +10,7 @@ import { markCitesAtomic } from '../../../sources/cite-html.js';
 import { markXrefsAtomic } from '../../../xrefs/xref-html.js';
 import { closestMsgLine, createMsgLine, msgKind, setMsgKind, msgLinesIn, isEmptyMsgLine } from '../../../messages/msg-html.js';
 import { TODO_TEXT_SEL, createTodoItem } from '../../shared/todo-html.js';
-import { ensureSlotAfter } from '../toolbar/_shared.js';
+import { ensureSlotAfter, placeCaretAtEnd } from '../toolbar/_shared.js';
 import { patchEditorHtml } from './patch-html.js';
 import { captureBlockCaret, restoreBlockCaret } from '../../shared/block-caret.js';
 import { mapCaretOffset } from '../../shared/edit-history.js';
@@ -25,15 +25,6 @@ function caretBlockOf(root, caret) {
   let block = caret.bid ? [...root.children].find((c) => c.getAttribute('data-bid') === caret.bid) || null : root.firstElementChild;
   for (let i = 0; i < caret.steps && block?.nextElementSibling; i++) block = block.nextElementSibling;
   return block;
-}
-
-function placeCaretAtEnd(el) {
-  const r = document.createRange();
-  r.selectNodeContents(el);
-  r.collapse(false);
-  const sel = document.getSelection();
-  sel.removeAllRanges();
-  sel.addRange(r);
 }
 
 // Verlaufszeilen aus dem Clipboard (eigene Fassung bevorzugt, sonst text/html).

@@ -1,7 +1,7 @@
 // PDF-Export-Karte (pdfExportCard) ohne Browser: eine alte Fehlermeldung
 // sperrt keinen neuen Export, Fehlercodes ohne Key fallen auf die allgemeine
-// Meldung, abgelaufene Ergebnisse (410) werden sichtbar, und die Innenteil-
-// Seitenzahl kommt aus interiorPageCount.
+// Meldung, abgelaufene Ergebnisse (410) werden sichtbar, und die vom Job
+// gezählte Innenteil-Seitenzahl landet in der Buch-Anzeige (coverPub).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -73,17 +73,21 @@ test('Download: 410 zeigt RESULT_EXPIRED statt still herunterzuladen', async () 
   assert.deepEqual(downloads, ['/jobs/pdf-export/j2/file']);
 });
 
-test('resolveDone: interiorPageCount vor interiorPages (Innen-Cover zählt nicht)', async () => {
+test('resolveDone: gezählte Seitenzahl nur bei pagesCounted, für das Buch des Laufs', async () => {
   const c = card();
-  c._exportProfileId = 1;
   c._collectWarnings = () => { c.exportWarnings = []; };
-  let persisted = null;
-  c._persistInteriorPages = (n) => { persisted = n; };
-  const r = c._resolveDone({ scope: 'book', target: 'interior', interiorPages: 201, interiorPageCount: 200 });
-  assert.equal(persisted, 200);
+  c._setCoverPub({ interior_page_count: 10, spine_text: '' }, 7);
+  c._exportBookId = 7;
+  let r = c._resolveDone({ scope: 'book', target: 'interior', interiorPages: 201, interiorPageCount: 200, pagesCounted: true });
+  assert.equal(c.coverPub.interior_page_count, 200);
+  assert.equal(r.statusKey, 'pdfExport.donePagesCounted');
   assert.equal(r.statusParams.n, 200);
-  persisted = null;
-  c.activeProfile.config.coverSpec.pageCount = 10;
-  c._resolveDone({ scope: 'book', target: 'interior', interiorPages: 150 });
-  assert.equal(persisted, 150, 'älterer Server ohne interiorPageCount');
+  assert.equal(c.coverPubDirty(), false, 'vom Job gespeichert, nicht ungespeichert');
+  // Unverändert (Server meldet pagesCounted:false) → normale Meldung.
+  r = c._resolveDone({ scope: 'book', target: 'interior', interiorPageCount: 200, pagesCounted: false });
+  assert.equal(r.statusKey, 'pdfExport.done');
+  // Lauf eines anderen Buchs: Anzeige bleibt.
+  c._exportBookId = 8;
+  c._resolveDone({ scope: 'book', target: 'interior', interiorPageCount: 300, pagesCounted: true });
+  assert.equal(c.coverPub.interior_page_count, 200);
 });

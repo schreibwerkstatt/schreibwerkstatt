@@ -364,3 +364,28 @@ test('Alt+Enter neben einer Tabelle oeffnet den Dialog, Entfernen fragt nach', a
   await expect(page.locator(`${DLG_SEL}[open]`)).toHaveCount(1);
   await expect(page.locator(`${EDIT_SEL} table`).last()).toContainText('y');
 });
+
+test('Klick auf einen Beleg/Verweis IN einer Tabelle oeffnet nur den Tabellen-Dialog', async ({ page }) => {
+  // Sonst oeffnete der Chip-Handler den Picker hinter dem Modal, und der
+  // schriebe spaeter direkt in den atomaren Tabellen-DOM.
+  await bootSeededBook(page);
+  await openPageInEdit(page, 3);
+  await injectTable(page, '<table><tbody><tr>'
+    + '<td>Wert <span class="cite" data-src="1" contenteditable="false">(Kafka, 1925)</span></td>'
+    + '<td><span class="xref" data-xref="chapter" data-xref-id="1" contenteditable="false">Kapitel 1</span></td>'
+    + '</tr></tbody></table>');
+  for (const sel of ['span.cite', 'span.xref']) {
+    await page.locator(`${EDIT_SEL} table ${sel}`).last().click();
+    await page.waitForSelector(`${DLG_SEL}[open]`, { timeout: 5000 });
+    await page.waitForTimeout(100); // der Chip-Handler oeffnet deferred
+    const panels = await page.evaluate(() => {
+      const ctx = window.Alpine.$data(document.querySelector('[x-data="editorToolbarCard"]'));
+      return { cite: ctx.citeShow, xref: ctx.xrefShow };
+    });
+    expect(panels).toEqual({ cite: false, xref: false });
+    await page.evaluate(() => {
+      window.Alpine.$data(document.querySelector('[x-data="editorToolbarCard"]')).closeTableDialog();
+    });
+    await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
+  }
+});

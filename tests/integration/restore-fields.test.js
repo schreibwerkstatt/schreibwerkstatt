@@ -55,6 +55,20 @@ test('Idee: restore übernimmt Anlegedatum, Stufe, Stufen-Zeitpunkt und Rang', a
   assert.equal(r.json.sort_order, 3);
 });
 
+test('Idee: restore übernimmt den Anker-Zeitpunkt, sonst gilt das Anlegedatum', async () => {
+  const ANCHORED = '2025-06-01T00:00:00.000Z';
+  const a = await srv.api('POST', '/ideen', {
+    book_id: BOOK, chapter_id: chapterId, content: 'Umgezogen', restore: { created_at: CREATED, anchored_at: ANCHORED },
+  });
+  assert.equal(a.status, 200, JSON.stringify(a.json));
+  assert.equal(a.json.anchored_at, ANCHORED);
+  // Vor dem Anlegen ist kein Anker möglich → Anlegedatum.
+  const b = await srv.api('POST', '/ideen', {
+    book_id: BOOK, content: 'Alt', restore: { created_at: CREATED, anchored_at: '2024-01-01T00:00:00.000Z' },
+  });
+  assert.equal(b.json.anchored_at, CREATED);
+});
+
 test('Idee: restore in eine inzwischen abgeschaltete Stufe ist erlaubt', async () => {
   await srv.api('PUT', '/ideen/stages', { book_id: BOOK, stages: ['offen', 'erledigt'] });
   const r = await srv.api('POST', '/ideen', {

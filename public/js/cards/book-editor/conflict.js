@@ -85,6 +85,9 @@ export const bookEditorConflictMethods = {
         const caret = captureBlockCaret(el);
         el.innerHTML = html;
         restoreBlockCaret(el, caret);
+        // Neue Knoten im aktiven Block: Suchtreffer nachziehen (inaktive
+        // Blöcke erledigt das Re-Hydrate, activation.js#_maybeRehydrate).
+        this._scheduleFindRefresh?.();
       }
       return el;
     };

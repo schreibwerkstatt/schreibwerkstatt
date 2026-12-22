@@ -48,7 +48,6 @@ export const historyMethods = {
         this.appliedOriginals = [];
         this.appliedHistoricCorrections = [];
         this.lektoratProgress = null;
-        this.correctedHtml = null;
         this.hasErrors = false;
         this.checkDone = false;
         this.analysisOut = '';
@@ -81,7 +80,6 @@ export const historyMethods = {
       this.appliedOriginals = [];
       this.appliedHistoricCorrections = [];
       this.lektoratProgress = null;
-      this.correctedHtml = null;
       this.hasErrors = false;
       this.checkDone = false;
       this.analysisOut = '';
@@ -157,11 +155,6 @@ export const historyMethods = {
 
     const hardErrors = findings.filter(f => isHardFinding(f.typ));
     this.hasErrors = hardErrors.length > 0;
-    // Vorschau = Auswahl (wie _recomputeCorrectedHtml), nicht alle harten Befunde.
-    const preselected = findings.filter((_, i) => this.selectedFindings[i]);
-    this.correctedHtml = preselected.length > 0
-      ? this._applyCorrections(this.originalHtml, preselected)
-      : this.originalHtml;
 
     this.checkDone = true;
     if (this.showChatCard) { this.showChatCard = false; this._checkDoneBeforeChat = false; }

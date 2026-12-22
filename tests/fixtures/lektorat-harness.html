@@ -15,7 +15,7 @@
     import { pageViewMethods, SOFT_TYPEN, sortByPosition, buildHighlightedHtml } from '/public/js/book/page-view.js';
 
     // Passthrough-i18n: gibt den Key zurück. Reicht für die Tests, weil sie
-    // Strukturwerte (findings.length, correctedHtml, DOM-Markup) prüfen und
+    // Strukturwerte (findings.length, renderedPageHtml, DOM-Markup) prüfen und
     // keine konkreten Texte vergleichen.
     function t(k, params) {
       if (!params) return String(k);
@@ -34,7 +34,6 @@
       // ── State-Defaults (die Felder, die lektoratMethods lesen/schreiben) ──
       currentPage: { id: 1, book_id: 42, name: 'Testseite' },
       originalHtml: '',
-      correctedHtml: null,
       renderedPageHtml: '',
       lektoratFindings: [],
       selectedFindings: [],

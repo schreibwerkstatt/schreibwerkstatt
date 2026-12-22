@@ -14,6 +14,12 @@
 //      Trennlinie (shared/block-edge.js#protectNeighbour).
 //   6. Merge an einen Empfänger mit abschliessendem `<br>` setzt keine
 //      Leerzeile (shared/block-edge.js#mergeBlocksManually).
+//   7. Wrapper-Ränder wie im Notebook (notebook-wrapper-edges.spec.js):
+//      Checkbox-Liste im Zitat mergt nie über den Zitatrand, Delete vor einem
+//      folgenden Wrapper holt dessen erste Zeile, tieferes Import-Markup fällt
+//      nie in den nativen Merge, ein Code-Block mit `\n` behält beim Verlassen
+//      seine Zeilen; ein im Fokusmodus ausgeblendetes Bild im Absatz zählt am
+//      Absatzende nicht als Inhalt (shared/dom-block.js#caretAtBlockEnd).
 
 const { test, expect } = require('../e2e/_helpers/fixtures');
 const { bootApp, selectSeededBook } = require('./_helpers/app');
@@ -133,5 +139,55 @@ test.describe('Focus — Einfügen und Nachbarn', () => {
     await seed(page, '<p>a<br></p><p>b</p><p>N</p>', ':scope > p', 1, 'start');
     await page.keyboard.press('Backspace');
     expect(await readHtml(page)).toBe('<p>ab</p><p>N</p>');
+  });
+});
+
+test.describe('Focus — Wrapper-Ränder', () => {
+  const todo = (t) => `<li class="todo-item"><input type="checkbox"><span class="todo-text">${t}</span></li>`;
+  const PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  // [Name, HTML, Caret-Ziel, Caret-Lage (start|end|Textoffset), Taste, erwartet bzw. Prüffunktion]
+  const CASES = [
+    ['Checkbox-Liste im Zitat: letzte Zeile holt den Absatz im Zitat',
+      `<blockquote><ul class="todo">${todo('a')}</ul><p>b</p></blockquote><p>c</p>`, '.todo-text', 'end', 'Delete',
+      `<blockquote><ul class="todo">${todo('ab')}</ul></blockquote><p>c</p>`],
+    ['Zitat vor Liste: erste Listenzeile wandert herein',
+      '<blockquote><p>a</p></blockquote><ul><li>b</li><li>c</li></ul><p>N</p>', 'blockquote p', 'end', 'Delete',
+      '<blockquote><p>ab</p></blockquote><ul><li>c</li></ul><p>N</p>'],
+    ['Zitat im Zitat: Backspace am Anfang verlässt beide',
+      '<p>t</p><blockquote><blockquote><p>x</p></blockquote></blockquote><p>N</p>', 'blockquote blockquote p', 'start', 'Backspace',
+      '<p>t</p><p>x</p><p>N</p>'],
+    ['Code-Block mit \\n: Backspace am Anfang erhält die Zeilen',
+      '<p>V</p><pre>a\nb</pre><p>N</p>', 'pre', 'start', 'Backspace',
+      '<p>V</p><p>a<br>b</p><p>N</p>'],
+    // Ein Bild ohne <figure> ist im Fokusmodus ausgeblendet: der Caret steht
+    // sichtbar am Absatzende, Delete holt den Folgeabsatz — das Bild bleibt.
+    ['Delete vor einem ausgeblendeten Bild ist Absatzende, das Bild bleibt',
+      `<p>text<img src="${PX}" alt=""></p><p>a</p><p>N</p>`, ':scope > p', 4, 'Delete',
+      `<p>text<img src="${PX}" alt="">a</p><p>N</p>`],
+  ];
+
+  test('jeder Rand verhält sich wie im Notebook, ohne Inline-style', async ({ page }) => {
+    await openFocus(page, '<p>V</p>');
+    for (const [name, html, css, pos, key, want] of CASES) {
+      if (typeof pos === 'number') {
+        await seed(page, html, css, 0, 'start');
+        await page.evaluate(({ FO, css, pos }) => {
+          const r = document.createRange();
+          r.setStart(document.querySelector(FO).querySelector(css).firstChild, pos);
+          r.collapse(true);
+          const s = document.getSelection();
+          s.removeAllRanges();
+          s.addRange(r);
+        }, { FO, css, pos });
+      } else {
+        await seed(page, html, css, 0, pos);
+      }
+      await page.keyboard.press(key);
+      const got = await readHtml(page);
+      // soft: ein roter Fall verdeckt die übrigen nicht.
+      if (typeof want === 'function') expect.soft(want(got), `${name}: ${got}`).toBe(true);
+      else expect.soft(got, name).toBe(want);
+      expect.soft(await styled(page), `${name}: kein Inline-style`).toBe(0);
+    }
   });
 });

@@ -15,7 +15,7 @@ const notify = require('../../lib/notify');
 const logger = require('../../logger');
 const H = require('../../lib/share-helpers');
 
-const { jsonBody, INTRO_MAX, ANCHOR_BID_RE, resolveBidsToPages, backfillScopeBlockIds } = H;
+const { jsonBody, INTRO_MAX, ANCHOR_BID_RE, resolveBidsToPages, backfillScopeBlockIds, serializeCommentForOwner } = H;
 const { chapterScopeIds } = require('../../lib/load-contents');
 
 // ── Auth-Mw ──────────────────────────────────────────────────────────────────
@@ -50,6 +50,7 @@ function guardComment(req, res, id) {
     res.status(404).json({ error_code: 'NOT_FOUND' });
     return null;
   }
+  setContext({ book: link.book_id });
   if (!guardBook(req, res, link.book_id, shareLinks.SHARE_CREATE_MIN_ROLE)) return null;
   return link.book_id;
 }
@@ -183,7 +184,7 @@ function register(router) {
     try {
       const rows = shareLinks.listCommentsByOwnerBook(ownerEmail, bookId);
       if (req.query.mark_seen === '1') shareLinks.markOwnerSeenForBook(ownerEmail, bookId);
-      res.json(rows);
+      res.json(rows.map(serializeCommentForOwner));
     } catch (e) {
       logger.error('[share/api/book-comments GET] ' + e.message);
       res.status(500).json({ error_code: 'DB_ERROR' });
@@ -198,10 +199,14 @@ function register(router) {
     if (kind === 'chapter' && !Number.isInteger(parseInt(chapter_id, 10))) return res.status(400).json({ error_code: 'CHAPTER_ID_REQUIRED' });
     if (kind === 'book' && !Number.isInteger(parseInt(book_id, 10))) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
     if (intro && String(intro).length > INTRO_MAX) return res.status(400).json({ error_code: 'INTRO_TOO_LONG' });
+    // Als ISO speichern: isExpired liest per JS-Date, der Link-Zaehler per
+    // SQLite-datetime() — ein Format, das nur JS versteht, liesse beide auseinanderlaufen.
+    let expiresIso = null;
     if (expires_at) {
       const d = new Date(expires_at);
       if (isNaN(d.getTime())) return res.status(400).json({ error_code: 'INVALID_EXPIRES_AT' });
       if (d <= new Date()) return res.status(400).json({ error_code: 'EXPIRES_AT_IN_PAST' });
+      expiresIso = d.toISOString();
     }
 
     // bookId aus Page bzw. Chapter holen + ACL prüfen.
@@ -233,7 +238,7 @@ function register(router) {
         kind, pageId, chapterId, bookId,
         ownerEmail,
         intro: intro ? String(intro).slice(0, INTRO_MAX) : null,
-        expiresAt: expires_at || null,
+        expiresAt: expiresIso,
         showToc: !!show_toc,
         // App-Hinweis im Reader: Standard an, nur explizites false schaltet ab.
         showPromo: show_promo !== false && show_promo !== 0,
@@ -265,11 +270,13 @@ function register(router) {
     }
     if ('expires_at' in (req.body || {})) {
       const exp = req.body.expires_at;
+      let iso = null;
       if (exp) {
         const d = new Date(exp);
         if (isNaN(d.getTime())) return res.status(400).json({ error_code: 'INVALID_EXPIRES_AT' });
+        iso = d.toISOString();
       }
-      patch.expiresAt = exp || null;
+      patch.expiresAt = iso;
     }
     if ('show_toc' in (req.body || {})) {
       patch.showToc = !!req.body.show_toc;
@@ -323,7 +330,7 @@ function register(router) {
     try {
       const rows = shareLinks.listCommentsByToken(token, { order: 'desc' });
       if (req.query.mark_seen === '1') shareLinks.markOwnerSeen(token, ownerEmail);
-      res.json(rows);
+      res.json(rows.map(serializeCommentForOwner));
     } catch (e) {
       logger.error('[share/api/links/comments GET] ' + e.message);
       res.status(500).json({ error_code: 'DB_ERROR' });
@@ -401,7 +408,7 @@ function register(router) {
       notify.maybeNotifyReaderReply(link, reply, shareLinks.getCommentById(parentId)).catch(() => {});
       recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId: link.book_id, meta: { action: 'reply' } });
       emitBookMeta(link.book_id, 'comments');
-      res.json(reply);
+      res.json(serializeCommentForOwner(reply));
     } catch (e) {
       logger.error('[share/api/reply POST] ' + e.message);
       res.status(500).json({ error_code: 'DB_ERROR' });

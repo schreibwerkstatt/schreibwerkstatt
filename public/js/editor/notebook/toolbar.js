@@ -6,7 +6,8 @@
 // (msg-thread.js), Absätze → Verlauf (msg-convert.js), Panel-Position +
 // Dialog-Choreografie + Seiten-Toolbar-Einfügen (panel-methods.js) und der
 // zentrale Keydown-Dispatcher (keydown.js; Enter-Handler in keydown-enter.js,
-// Lösch-Handler in keydown-delete.js) teilen sich zur Laufzeit ein `this` (in das
+// Lösch-Handler in keydown-delete.js, Löschen/Überschreiben ohne deutbare Taste
+// in beforeinput.js) teilen sich zur Laufzeit ein `this` (in das
 // Card-Objekt gespreadet). Geteilte Modul-Helfer + Konstanten in
 // toolbar/_shared.js. Extern importiert nur editor-toolbar-card.js
 // { toolbarCardMethods } — die Aufteilung ist internes Implementierungsdetail.
@@ -20,6 +21,7 @@ import { slashMethods } from './toolbar/slash.js';
 import { keydownMethods } from './toolbar/keydown.js';
 import { keydownEnterMethods } from './toolbar/keydown-enter.js';
 import { keydownDeleteMethods } from './toolbar/keydown-delete.js';
+import { beforeInputMethods } from './toolbar/beforeinput.js';
 import { blockEdgeMethods } from './toolbar/block-edge.js';
 import { citeMethods } from './toolbar/cite.js';
 import { xrefMethods } from './toolbar/xref.js';
@@ -38,6 +40,7 @@ export const toolbarCardMethods = {
   ...keydownMethods,
   ...keydownEnterMethods,
   ...keydownDeleteMethods,
+  ...beforeInputMethods,
   ...blockEdgeMethods,
   ...citeMethods,
   ...xrefMethods,

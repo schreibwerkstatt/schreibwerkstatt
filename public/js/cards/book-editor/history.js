@@ -75,7 +75,8 @@ export const bookEditorHistoryMethods = {
 
   // Externe Mutation einer inaktiven Seite (Find/Replace): als Schritt in ihren
   // Verlauf, sonst springt das erste Undo nach der Reaktivierung zwei Stände
-  // zurück und nimmt den Replace stillschweigend mit.
+  // zurück und nimmt den Replace stillschweigend mit. Den Verlauf (samt Stand
+  // davor) legt `_historyBeforeReplace` an, bevor der DOM geändert wird.
   _historyRecordInactive(block) {
     const h = this._historyFor(block.pageId);
     if (!h) return;
@@ -87,6 +88,21 @@ export const bookEditorHistoryMethods = {
       this._histCaptureEl = null;
       this._histCapturePageId = null;
     }
+  },
+
+  // Vor einem Ersetzen in Seite `pageId` den Stand davor sichern. Aktiv: der
+  // Live-DOM als Schritt. Inaktiv mit Verlauf: dessen Spitze ist schon der
+  // Stand davor (beim Verlassen eingelöst). Inaktiv OHNE Verlauf (in dieser
+  // Sitzung nie aktiviert — bei «Alle ersetzen» fast jeder Abschnitt): ein
+  // Verlauf mit `block.html` als Ausgangsstand. Ohne ihn hätte das Ersetzen
+  // keinen Vorher-Stand, und das erste Aktivieren nähme den ersetzten Text
+  // als Baseline — Strg+Z könnte es nie zurücknehmen.
+  _historyBeforeReplace(pageId) {
+    if (this.activePageId === pageId) { this._historyPushNow(pageId); return; }
+    if (this._historyFor(pageId)) return;
+    const block = this._blockById(pageId);
+    if (!block) return;
+    this._historyFor(pageId, { create: true }).reset(block.html);
   },
 
   // Kollisionsfreier Merge (book-editor/conflict.js#_applyBlockHtml): `write()`

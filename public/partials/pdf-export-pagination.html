@@ -13,7 +13,8 @@
                Recto = rechte/ungerade Seite (gilt auch für alle Seiten, wenn
                die Verso-Felder leer bleiben), Verso = linke/gerade Seite.
                Slot-Key: <zone>[Verso]<Pos> (lib/pdf-export-defaults.js). Die
-               Verso-Zeile + Auszeichnung zeigt nur der Experten-Modus. -->
+               Auszeichnung zeigt nur der Experten-Modus, die Verso-Zeile auch
+               der Einfach-Modus, sobald sie etwas anderes druckt (versoDiffers). -->
           <template x-for="zone in ['header', 'footer']" :key="zone">
             <div class="pdfx-hf-zone">
               <span class="pdfx-hf-zone-title" x-text="$app.t(zone === 'header' ? 'pdfExport.layout.zoneHeader' : 'pdfExport.layout.zoneFooter')"></span>
@@ -23,7 +24,7 @@
                   <span class="pdfx-hf-colhead" x-text="$app.t({ Left: 'pdfExport.layout.posLeft', Center: 'pdfExport.layout.posCenter', Right: 'pdfExport.layout.posRight' }[pos])"></span>
                 </template>
                 <template x-for="side in ['recto', 'verso']" :key="side">
-                  <div class="pdfx-hf-row" x-show="side === 'recto' || uiMode === 'expert'">
+                  <div class="pdfx-hf-row" x-show="side === 'recto' || uiMode === 'expert' || versoDiffers(zone)">
                     <span class="pdfx-hf-rowhead"><span x-text="$app.t(side === 'recto' ? 'pdfExport.layout.sideRecto' : 'pdfExport.layout.sideVerso')"></span><small x-text="$app.t(side === 'recto' ? 'pdfExport.layout.sideRectoHint' : 'pdfExport.layout.sideVersoHint')"></small></span>
                     <template x-for="pos in ['Left', 'Center', 'Right']" :key="pos">
                       <div class="pdfx-hf-cell">

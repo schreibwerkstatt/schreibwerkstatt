@@ -77,7 +77,7 @@ export const sttRecorderMethods = {
     // User erneut bewusst klickt).
     const stop = () => {
       this.$store.stt.caretUserSet = false;
-      if (this.$store.stt.recording || this.$store.stt.pending || this._sttDraining) this._sttStop();
+      this._sttStopForContext();
     };
     window.addEventListener(EVT.BOOK_CHANGED, stop, { signal });
     window.addEventListener(EVT.VIEW_RESET, stop, { signal });
@@ -99,15 +99,31 @@ export const sttRecorderMethods = {
   },
 
   // Mikrofon/Recorder waehrend der Aufnahme verloren (Geraet abgezogen, Track
-  // beendet, Recorder-Fehler, Neustart nach einem Segment scheitert): hart
-  // stoppen und sagen, statt still als «Hoert zu …» stehen zu bleiben. Nur fuer
+  // beendet, Recorder-Fehler, Neustart nach einem Segment scheitert): beenden
+  // und sagen, statt still als «Hoert zu …» stehen zu bleiben. Beendend wie ein
+  // Mic-Klick: was bis hierher gesagt und gesendet ist, kommt noch in den Text
+  // (die Abschnitts-/Edit-Modus-Sperre in transport.js gilt weiter). Nur fuer
   // die noch laufende Session — ein spaetes Ereignis einer beendeten bleibt still.
-  // `finish`: das Mikrofon lief bis hierher, nur der Neustart nach einem
-  // Segment scheiterte — schon gesendete Segmente kommen noch in den Text.
-  _sttLost(rt, { finish = false } = {}) {
+  _sttLost(rt) {
     if (!rt || rt.dead || rt.released || this._sttRt?.seq !== rt.seq) return;
-    this._sttStop({ finish });
+    this._sttStop({ finish: true });
     this._showJobToast?.({ message: this.t('stt.error.unavailable'), severity: 'err', jobType: 'stt', bookId: null });
+  },
+
+  // Harter Stopp wegen Kontextwechsel (Abschnitt/Buch gewechselt, Edit-Modus
+  // verlassen, Fokus-Modus). Stehen dabei noch Transkripte aus, die verworfen
+  // werden, sagt ein Info-Toast das — sonst fehlte der letzte Satz still.
+  _sttStopForContext() {
+    if (!this.$store.stt.recording && !this.$store.stt.pending && !this._sttDraining) return;
+    this._sttWarnDropped(...[this._sttRt, this._sttDraining].filter((r) => r && !r.dead && r.pendingInserts > 0));
+    this._sttStop();
+  },
+
+  // Info-Toast «Diktat-Rest verworfen», hoechstens einmal je Session.
+  _sttWarnDropped(...rts) {
+    if (!rts.length || rts.some((r) => r.dropWarned)) return;
+    for (const r of rts) r.dropWarned = true;
+    this._showJobToast?.({ message: this.t('stt.info.dropped'), severity: 'info', jobType: 'stt', bookId: null });
   },
 
   // ── Toggle / Start / Stop ────────────────────────────────────────────────
@@ -176,6 +192,12 @@ export const sttRecorderMethods = {
     let audioCtx, source, analyser;
     try {
       audioCtx = new AudioCtx();
+      // Die Klick-Geste kann waehrend des Berechtigungs-Prompts verfallen sein
+      // (Safari startet dann `suspended`): ohne resume() saehe der VAD nur
+      // Stille und meldete faelschlich ein stummes Mikrofon.
+      if (audioCtx.state === 'suspended') {
+        try { Promise.resolve(audioCtx.resume?.()).catch(() => {}); } catch { /* noop */ }
+      }
       source = audioCtx.createMediaStreamSource(stream);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 1024;
@@ -211,6 +233,10 @@ export const sttRecorderMethods = {
       // wird mehr eingefuegt. Ein beendender Stopp setzt das Flag NICHT.
       dead: false,
       released: false,
+      // Gesendete Segmente, deren Transkript noch nicht eingefuegt/verworfen ist
+      // (transport.js), und ob der Verworfen-Hinweis schon kam (_sttWarnDropped).
+      pendingInserts: 0,
+      dropWarned: false,
       // AbortController dieser Session: bricht beim harten Stopp alle laufenden
       // Transkriptions-Requests (inkl. Retry-Waits) ab.
       abort: new AbortController(),
@@ -269,7 +295,7 @@ export const sttRecorderMethods = {
         rt.voicedMs = 0;
         rt.segmentStart = this._sttNow();
         rt.lastVoiceTs = rt.segmentStart;
-        try { rec.start(); } catch { this._sttLost(rt, { finish: true }); }
+        try { rec.start(); } catch { this._sttLost(rt); }
       }
     };
     rec.onerror = () => this._sttLost(rt);
@@ -353,6 +379,12 @@ export const sttRecorderMethods = {
       rt.silentWarned = true;
       this._showJobToast?.({ message: this.t('stt.error.silentMic'), severity: 'err', jobType: 'stt', bookId: null });
     }
+
+    // Zwischen rec.stop() eines Schnitts und dessen onstop gehoert ein Tick zu
+    // keinem Segment: der Recorder nimmt nicht auf, und Zaehler/Grenz-Art
+    // gelten noch dem geschnittenen. Ein Tick haette sonst ein stilles,
+    // per trim verworfenes Segment als „gesprochen" markiert (Geisterphrase).
+    if (rt.onstopPending) return;
 
     // Rausch-Kalibrierung: vor dem ersten Sprechen die ruhigen Frames sammeln
     // und den Threshold ueber den Geraeuschboden legen. Blockiert die
@@ -503,7 +535,9 @@ export const sttRecorderMethods = {
   // bis jetzt in der Einfuege-Kette steht, eingefuegt ist. Erst dann aufrufen,
   // wenn ihr letztes Segment gesendet ist.
   _sttClearDrainingAfterInserts(rt) {
-    this._sttInsertChain.then(() => { if (this._sttDraining === rt) this._sttDraining = null; });
+    // Vergleich ueber `seq`: `this._sttDraining` kommt als reaktiver Proxy
+    // zurueck, `rt` aus der onstop-Closure ist das Rohobjekt.
+    this._sttInsertChain.then(() => { if (this._sttDraining?.seq === rt.seq) this._sttDraining = null; });
   },
 
   // Mikrofon, Audio-Graph und Stream einer Session freigeben. Idempotent: der

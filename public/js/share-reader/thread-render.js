@@ -10,7 +10,7 @@
 
 import { resolveCurrentQuote } from '../share-anchor.js';
 import { avatarHue, avatarInitials } from '../avatar.js';
-import { el, timeEl, submitOnModEnter } from './dom.js';
+import { el, timeEl, submitOnModEnter, singleFlight } from './dom.js';
 import { errorText } from './api.js';
 import { suggestionDiffParts } from '../diff/suggestion-diff.js';
 
@@ -29,6 +29,9 @@ export function createThreadRenderer(deps) {
   const ensureIdentity = deps.ensureIdentity || (() => Promise.resolve(true));
   const openReplies = new Set();
   const drafts = new Map();
+  // Offene Inline-Bearbeitungen (id → { body, sugg }): überleben das Re-Render
+  // wie offene Antwort-Boxen — eine Aktion an einer anderen Karte lädt neu.
+  const editing = new Map();
 
   function authorName(c) {
     if (c.is_author) return t('author_badge');
@@ -138,8 +141,7 @@ export function createThreadRenderer(deps) {
       onResize();
     });
     submitOnModEnter(ta, () => form.requestSubmit());
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
+    const send = singleFlight(async () => {
       const body = (ta.value || '').trim();
       if (!body) { status.textContent = t('form_empty'); return; }
       btn.disabled = true;
@@ -155,12 +157,13 @@ export function createThreadRenderer(deps) {
         btn.disabled = false;
       }
     });
+    form.addEventListener('submit', (ev) => { ev.preventDefault(); send(); });
     return form;
   }
 
   // Body-Element durch einen Inline-Editor ersetzen. Bei Speichern lädt reload()
   // die Liste neu (rebaut die Karte); bei Abbruch wird der Body wiederhergestellt.
-  function startEditInline(c, bodyEl, status) {
+  function startEditInline(c, bodyEl, status, { restore = null } = {}) {
     const editor = el('div', 'share-thread__edit');
     // Eigener offener Vorschlag: Ersatztext mit bearbeiten; die Begründung darf
     // dann leer sein. Entschiedene Vorschläge bleiben fest (Server: 409).
@@ -170,14 +173,14 @@ export function createThreadRenderer(deps) {
       sta = el('textarea', 'comment-rail__textarea share-thread__suggestion-edit');
       sta.rows = 2;
       sta.maxLength = 4000;
-      sta.value = c.suggestion.text || '';
+      sta.value = restore && restore.sugg != null ? restore.sugg : (c.suggestion.text || '');
       sta.setAttribute('aria-label', t('suggestion_text_label'));
       editor.appendChild(sta);
     }
     const ta = el('textarea', 'comment-rail__textarea');
     ta.rows = 3;
     ta.maxLength = 4000;
-    ta.value = c.body || '';
+    ta.value = restore ? restore.body : (c.body || '');
     ta.setAttribute('aria-label', t('edit'));
     if (editSugg) ta.placeholder = t('suggestion_reason_placeholder');
     const acts = el('div', 'share-thread__reply-actions');
@@ -189,18 +192,23 @@ export function createThreadRenderer(deps) {
     editor.appendChild(ta);
     editor.appendChild(acts);
     bodyEl.replaceWith(editor);
-    setTimeout(() => (sta || ta).focus(), 20);
+    // Wiederhergestellt (Re-Render): den Fokus setzt die Facade zurück, nicht hier.
+    if (!restore) setTimeout(() => (sta || ta).focus(), 20);
     onResize();
-    cancel.addEventListener('click', () => { editor.replaceWith(bodyEl); onResize(); });
-    const doSave = async () => {
+    const remember = () => editing.set(c.id, { body: ta.value, sugg: sta ? sta.value : null });
+    remember();
+    ta.addEventListener('input', remember);
+    if (sta) sta.addEventListener('input', remember);
+    cancel.addEventListener('click', () => { editing.delete(c.id); editor.replaceWith(bodyEl); onResize(); });
+    const doSave = singleFlight(async () => {
       const val = (ta.value || '').trim();
       const sval = sta ? (sta.value || '').trim() : null;
       if (sta && !sval) { status.textContent = t('form_empty'); return; }
       if (!val && !sta) { status.textContent = t('form_empty'); return; }
       save.disabled = true;
-      try { await api.editOwnComment(c.id, val, sval); await reload(); }
+      try { await api.editOwnComment(c.id, val, sval); editing.delete(c.id); await reload(); }
       catch (e) { status.textContent = errorText(e, t); save.disabled = false; }
-    };
+    });
     save.addEventListener('click', doSave);
     submitOnModEnter(ta, doSave);
     if (sta) submitOnModEnter(sta, doSave);
@@ -248,6 +256,10 @@ export function createThreadRenderer(deps) {
     }
 
     actions.appendChild(status);
+    // Offene Bearbeitung aus dem letzten Render wieder aufnehmen.
+    if (editing.has(c.id)) {
+      queueMicrotask(() => { if (bodyEl.parentNode) startEditInline(c, bodyEl, status, { restore: editing.get(c.id) }); });
+    }
     return actions;
   }
 

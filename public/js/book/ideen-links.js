@@ -13,6 +13,7 @@
 import { fetchJson } from '../utils.js';
 import { IDEA_LINK_KINDS } from './ideen-shared.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { isTempIdeeId } from '../repo/ideen-queue.js';
 
 export const ideenLinkMethods = {
   // Idee der Karte per ID — Kopfzeile der Picker-Popover (Verknuepfen,
@@ -21,6 +22,10 @@ export const ideenLinkMethods = {
     if (id == null) return null;
     return (this.ideen || []).find(i => i.id === id) || null;
   },
+
+  // Offline angelegt, noch ohne Server-Id: Verknüpfungen gehen nur online an
+  // eine echte Idee (die Warteschlange merkt sie nicht vor) — Menüpunkt aus.
+  isPendingIdee(idee) { return !!idee && isTempIdeeId(idee.id); },
 
   linkKinds() { return IDEA_LINK_KINDS; },
   linkKindLabel(kind) { return window.__app.t(`ideen.link.kind.${kind}`); },
@@ -50,7 +55,7 @@ export const ideenLinkMethods = {
 
   // Picker-Popover: public/js/picker-popover.js.
   async openLinkPicker(anchor, idee) {
-    if (!idee) return;
+    if (!idee || this.isPendingIdee(idee)) return;
     this._openPickerPopover(anchor, 'ideenLinkPopover', () => this.cancelLinkPicker());
     this.linkPickerIdeeId = idee.id;
     this.linkPickerKind = IDEA_LINK_KINDS[0];

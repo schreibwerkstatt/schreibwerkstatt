@@ -67,9 +67,8 @@ test('applyKdpPreset: hebt Bund-/Aussenränder auf die Minima + setzt Druck-Flag
     print: { cropMarks: true, padToEvenPages: false },
     extras: { barcode: true },
     layout: { mirrorMargins: false, marginsMm: { left: 5, right: 5, top: 5, bottom: 5 } },
-    coverSpec: { pageCount: 400 },
   };
-  presets.applyKdpPreset(config);
+  presets.applyKdpPreset(config, { counted: 400 });
   assert.equal(config.print.cropMarks, false);
   assert.equal(config.print.padToEvenPages, true);
   assert.equal(config.extras.barcode, false);
@@ -79,7 +78,7 @@ test('applyKdpPreset: hebt Bund-/Aussenränder auf die Minima + setzt Druck-Flag
 });
 
 test('kdpMarginWarnings: fehlende Seitenzahl → Hinweis (ok null)', () => {
-  const config = { coverSpec: { pageCount: 0 }, layout: { marginsMm: { left: 20, right: 20, top: 20, bottom: 20 } }, print: {} };
+  const config = { layout: { marginsMm: { left: 20, right: 20, top: 20, bottom: 20 } }, print: {} };
   const out = presets.kdpMarginWarnings(config, t);
   assert.equal(out.length, 1);
   assert.equal(out[0].ok, null);
@@ -87,22 +86,20 @@ test('kdpMarginWarnings: fehlende Seitenzahl → Hinweis (ok null)', () => {
 
 test('kdpMarginWarnings: konforme Ränder → ok true', () => {
   const config = {
-    coverSpec: { pageCount: 200 },
     layout: { mirrorMargins: true, marginsMm: { left: 15, right: 10, top: 10, bottom: 10 } },
     print: { cropMarks: false },
   };
-  const out = presets.kdpMarginWarnings(config, t);
+  const out = presets.kdpMarginWarnings(config, t, { counted: 200 });
   assert.equal(out.length, 1);
   assert.equal(out[0].ok, true);
 });
 
 test('kdpMarginWarnings: zu schmaler Bundsteg + Schnittmarken → zwei Verstösse', () => {
   const config = {
-    coverSpec: { pageCount: 200 }, // min gutter 12.7
     layout: { mirrorMargins: true, marginsMm: { left: 8, right: 10, top: 10, bottom: 10 } },
-    print: { cropMarks: true },
+    print: { cropMarks: true, bleedMm: 3 },
   };
-  const out = presets.kdpMarginWarnings(config, t);
+  const out = presets.kdpMarginWarnings(config, t, { counted: 200 }); // min gutter 12.7
   assert.ok(out.every(w => w.ok === false));
   assert.equal(out.length, 2);
 });

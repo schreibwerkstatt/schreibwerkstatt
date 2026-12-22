@@ -317,3 +317,84 @@ test('offline angelegt: angenommene Zeile trägt die Herkunft wie der Server', a
   const out = await Q.overlayPendingIdeen([], () => true);
   assert.deepEqual(out.find((r) => r.id === fromChat.id).sources.map((s) => s.kind), ['chat_book']);
 });
+
+test('offline angelegt und offline abgehakt: die Stufe kommt per PATCH hinterher', async () => {
+  const store = setup();
+  const row = await Q.createIdee({ book_id: 5, content: 'Einfall' });
+  const edited = await Q.patchIdee(row, { status: 'erledigt' });
+  assert.equal(edited.status, 'erledigt');
+  calls = [];
+  mode = (url, opts) => (opts.method === 'POST' ? ok({ id: 77, status: 'offen' }) : ok({ id: 77, status: 'erledigt' }));
+  const r = await Q.flushIdeenQueue();
+  assert.equal(r.done, 1);
+  assert.equal(store.db.size, 0);
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), ['POST /ideen', 'PATCH /ideen/77']);
+  assert.deepEqual(calls[1].body, { status: 'erledigt' });
+  assert.equal(calls[0].body.status, undefined, 'POST kennt keine Stufe');
+});
+
+test('nachgeschobene Stufe ohne Netz: bleibt als Änderung der echten Idee liegen', async () => {
+  const store = setup();
+  const row = await Q.createIdee({ book_id: 5, content: 'Einfall' });
+  await Q.patchIdee(row, { status: 'in_arbeit' });
+  calls = [];
+  mode = (url, opts) => { if (opts.method === 'PATCH') throw netError(); return ok({ id: 78, status: 'offen' }); };
+  const r1 = await Q.flushIdeenQueue();
+  assert.equal(r1.offline, true);
+  const ops = [...store.db.values()];
+  assert.equal(ops.length, 1);
+  assert.deepEqual([ops[0].op, ops[0].id, ops[0].fields], ['patch', 78, { status: 'in_arbeit' }]);
+  calls = [];
+  mode = 'online';
+  await Q.flushIdeenQueue();
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), ['PATCH /ideen/78']);
+  assert.equal(store.db.size, 0);
+});
+
+test('offline gelöschte und wiederhergestellte Idee: Stufenwechsel landet im Snapshot', async () => {
+  setup();
+  const row = await Q.createIdee({ book_id: 5, content: 'x', restore: { created_at: '2026-01-01T00:00:00Z', status: 'offen', sort_order: 0 } });
+  const edited = await Q.patchIdee(row, { status: 'erledigt' });
+  assert.equal(edited.status, 'erledigt');
+  calls = [];
+  mode = 'online';
+  await Q.flushIdeenQueue();
+  assert.equal(calls[0].body.restore.status, 'erledigt');
+  assert.equal(calls.length, 1);
+});
+
+test('Feld für Feld: verschieben, dann abhaken — der Ort geht vor der Stufe', async () => {
+  setup();
+  await Q.patchIdee({ id: 9, book_id: 5, page_id: 3, status: 'offen' }, { page_id: 4 });
+  await Q.patchIdee({ id: 9, book_id: 5, page_id: 4, status: 'offen' }, { status: 'erledigt' });
+  calls = [];
+  let closed = false;
+  mode = (url, opts) => {
+    const b = JSON.parse(opts.body);
+    if ('page_id' in b && ('status' in b || closed)) return httpError(400); // IDEE_CLOSED
+    if (b.status === 'erledigt') closed = true;
+    return ok({ id: 9 });
+  };
+  const r = await Q.flushIdeenQueue();
+  assert.deepEqual([r.done, r.dropped], [1, 0]);
+  const parts = calls.slice(1).map((c) => Object.keys(c.body).join(','));
+  assert.deepEqual(parts, ['page_id', 'status']);
+});
+
+test('Feld für Feld: wieder öffnen, dann verschieben — die Stufe geht vor dem Ort', async () => {
+  setup();
+  await Q.patchIdee({ id: 9, book_id: 5, page_id: 3, status: 'erledigt' }, { status: 'offen' });
+  await Q.patchIdee({ id: 9, book_id: 5, page_id: 3, status: 'offen' }, { page_id: 4 });
+  calls = [];
+  let open = false;
+  mode = (url, opts) => {
+    const b = JSON.parse(opts.body);
+    if (Object.keys(b).length > 1) return httpError(400);
+    if ('page_id' in b && !open) return httpError(400);
+    if (b.status === 'offen') open = true;
+    return ok({ id: 9 });
+  };
+  const r = await Q.flushIdeenQueue();
+  assert.deepEqual([r.done, r.dropped], [1, 0]);
+  assert.deepEqual(calls.slice(1).map((c) => Object.keys(c.body).join(',')), ['status', 'page_id']);
+});

@@ -46,14 +46,18 @@
       {{headerHtml}}
 
       <div class="public-actions public-actions--inline">
-        {{#if demoUrl}}<a class="public-btn public-btn--primary" href="{{demoUrl}}">{{demoLabel}}</a>
-        <a class="public-btn" href="/register{{registerQuery}}">{{registerLabel}}</a>{{/if}}
-        {{#if noDemo}}<a class="public-btn public-btn--primary" href="/register{{registerQuery}}">{{registerLabel}}</a>{{/if}}
+        {{#if demoUrl}}<a class="public-btn public-btn--primary" href="{{demoUrl}}" data-analytics-event="Demo geoeffnet">{{demoLabel}}</a>
+        <a class="public-btn" href="/register{{registerQuery}}" data-analytics-event="Anfrage-Formular geoeffnet">{{registerLabel}}</a>{{/if}}
+        {{#if noDemo}}<a class="public-btn public-btn--primary" href="/register{{registerQuery}}" data-analytics-event="Anfrage-Formular geoeffnet">{{registerLabel}}</a>{{/if}}
       </div>
       <div class="public-hero-notes">
         {{#if demoUrl}}<p class="public-hero-note">{{demoNote}}</p>{{/if}}
-        <p class="public-hero-note">{{statusText}} · {{loginPrompt}} <a class="public-inline-link" href="/login">{{loginLabel}}</a></p>
+        <p class="public-hero-note">{{statusText}} · {{accessNote}}</p>
+        <p class="public-hero-note">{{loginPrompt}} <a class="public-inline-link" href="/login">{{loginLabel}}</a></p>
       </div>
+      <!-- Das Ergebnis statt einer Beschreibung: ein Lektorat-Befund mit
+           Vorschlag, Begruendung und «Übernehmen». Ueber dem Falz, darum eager. -->
+      <img class="public-hero-shot" src="/img/landing/lektorat.webp" alt="{{heroShotAlt}}" width="920" height="614" decoding="async" fetchpriority="high">
     </div>
 
     <section class="public-principle">
@@ -75,7 +79,7 @@
           </div>
         </li>
         <li class="public-feature public-feature--stil">
-          <img class="public-feature-shot" src="/img/landing/lektorat.webp" alt="" width="920" height="614" loading="lazy" decoding="async">
+          <img class="public-feature-shot" src="/img/landing/lektorat-text.webp" alt="" width="920" height="614" loading="lazy" decoding="async">
           <div class="public-feature-text">
             <h3>{{feat2Title}}</h3>
             <p>{{feat2Desc}}</p>

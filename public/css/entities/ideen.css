@@ -42,6 +42,8 @@
 }
 .idee-item--erledigt { opacity: var(--opacity-disabled); }
 .idee-item--erledigt .idee-content { text-decoration: line-through; }
+/* Im Bearbeiten (ideen-edit.html) voll deckend: ein gedimmtes Feld sähe gesperrt aus. */
+.idee-item--erledigt:has(.idee-edit) { opacity: 1; }
 /* Stufen-Plakette: .stage-badge + .stage--<stufe> (components/stage.css). */
 .idee-status-badge { margin-bottom: var(--space-6); }
 .idee-content {

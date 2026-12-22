@@ -144,25 +144,46 @@ export async function loadContentsFromCache(bookId, extra = null) {
   return { bookId, chapters: chaptersFromTree(tree), pages: ok, missing: metas.length - ok.length };
 }
 
-async function _fetchContents(bookId) {
-  let r;
+// Deckel für Anfrage UND Body des Volltexts. Grosszügig: ein grosses Buch
+// braucht für die Übertragung Sekunden (Messzeile `book-editor/contents` im
+// Server-Log). Er greift nur, wenn nichts mehr kommt — ohne Service Worker
+// stünde die Karte bei hängendem Server sonst für immer im Lade-Zustand.
+// Abbruch zählt als Netzfehler (status 0) → Rückfall auf den Content-Cache.
+export const CONTENTS_TIMEOUT_MS = 120 * 1000;
+
+// Ein Abruf von `/book-editor/:id/contents` (exportiert für Tests).
+export async function fetchContentsOnce(bookId, { timeoutMs = CONTENTS_TIMEOUT_MS } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    r = await fetch('/book-editor/' + bookId + '/contents');
-  } catch (e) {
-    e.status = 0;
-    throw e;
+    let r;
+    try {
+      r = await fetch('/book-editor/' + bookId + '/contents', { signal: ctrl.signal });
+    } catch (e) {
+      e.status = 0;
+      throw e;
+    }
+    if (!r.ok) {
+      let body = null;
+      try { body = await r.clone().json(); } catch { /* kein JSON */ }
+      const err = new Error(`HTTP ${r.status}`);
+      err.status = r.status;
+      err.code = body?.error_code || null;
+      err.body = body;
+      throw err;
+    }
+    let data;
+    try {
+      data = await r.json();
+    } catch (e) {
+      // Body abgebrochen (Timeout, Verbindung weg) — Netz, kein Serverfehler.
+      if (e?.name === 'AbortError' || e?.name === 'TypeError') e.status = 0;
+      throw e;
+    }
+    return { data, fallback: r.headers?.get?.(SW_FALLBACK_HEADER) === 'domain' };
+  } finally {
+    clearTimeout(timer);
   }
-  if (!r.ok) {
-    let body = null;
-    try { body = await r.clone().json(); } catch { /* kein JSON */ }
-    const err = new Error(`HTTP ${r.status}`);
-    err.status = r.status;
-    err.code = body?.error_code || null;
-    err.body = body;
-    throw err;
-  }
-  const data = await r.json();
-  return { data, fallback: r.headers?.get?.(SW_FALLBACK_HEADER) === 'domain' };
 }
 
 // Server-Aggregation, ohne Netz der Cache-Rückfall (`offline: true`).
@@ -173,7 +194,7 @@ async function _fetchContents(bookId) {
 export async function fetchBookContents(bookId) {
   let res;
   try {
-    res = await _fetchContents(bookId);
+    res = await fetchContentsOnce(bookId);
   } catch (e) {
     if (!isOfflineError(e)) throw e;
     let data;

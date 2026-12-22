@@ -181,7 +181,8 @@ export const bookEditorDraftMethods = {
   // Nur neu aufbauen, wenn der Server wirklich wieder antwortet: meldet der
   // Browser „online", ist aber nur der Server weg, käme wieder der Rückfall —
   // und jeder Fokuswechsel liesse den Stream flackern und die Scrollposition
-  // springen. Erst prüfen (eine Anfrage), dann regulär laden.
+  // springen. Erst prüfen, dann mit genau dieser Antwort aufbauen — die Probe
+  // IST der Volltext, ein zweiter Abruf lüde das ganze Buch noch einmal.
   async _reloadIfServerBack(bookId) {
     if (this._serverProbe) return;
     this._serverProbe = true;
@@ -190,7 +191,7 @@ export const bookEditorDraftMethods = {
       if (!data || data.offline) return;
       // Buchwechsel während der Probe: nicht das alte Buch über das neue laden.
       if (!isSelectedBook(bookId)) return;
-      if (this.offlineSource && this.dirtyCount === 0 && this.activePageId == null) await this._load(bookId);
+      if (this.offlineSource && this.dirtyCount === 0 && this.activePageId == null) await this._load(bookId, { data });
     } finally {
       this._serverProbe = false;
     }

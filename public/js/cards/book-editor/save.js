@@ -102,6 +102,11 @@ export const bookEditorSaveMethods = {
     while (this.saveQueue.length > 0) {
       const block = this._blockById(this.saveQueue.shift());
       if (!block || !block.dirty) continue;
+      // Läuft schon ein Save dieses Blocks ausserhalb der Queue
+      // (`_settleBlocks` beim Neuladen): nicht parallel ein zweites Mal — der
+      // liefe gegen den alten Stempel in den 409. Wie in `_enqueueSave`
+      // vormerken, `_saveBlock` reiht ihn danach neu ein.
+      if (block.saving) { block._saveAgain = true; continue; }
       await this._saveBlock(block);
     }
   },

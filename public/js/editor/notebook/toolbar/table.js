@@ -24,7 +24,7 @@ import {
   replaceBlockOutsideList, ensureSlotAfter, caretRangeIn, topLevelBlock,
   caretAtBlockStart, caretAtBlockEnd, historyStep,
 } from './_shared.js';
-import { htmlToElement, placeBlockNode } from './caret-panel.js';
+import { htmlToElement, liveEditTarget, placeBlockNode } from './caret-panel.js';
 import { buildTableHtml, tableModel, emptyTableModel, isTableEl } from '../../../table/table-html.js';
 
 // Startgroesse einer neuen Tabelle. Drei Spalten, weil zwei nach Liste aussehen
@@ -123,11 +123,17 @@ export const tableMethods = {
 
   // ── Uebernehmen / Entfernen ───────────────────────────────────────────────
 
-  /** Uebernehmen. Eine leere Tabelle wird verworfen statt eingefuegt — sie
-   *  waere im Manuskript ein Rahmen ohne Inhalt, und der Weg zurueck fuehrt
-   *  wieder durch diesen Dialog. */
-  applyTable() {
-    if (this.tableIsEmpty()) { this.closeTableDialog(); return; }
+  /** Uebernehmen. Eine leere neue Tabelle wird verworfen statt eingefuegt —
+   *  sie waere im Manuskript ein Rahmen ohne Inhalt, und der Weg zurueck
+   *  fuehrt wieder durch diesen Dialog. Eine bestehende, deren Zellen alle
+   *  geleert wurden, ist eine Loesch-Absicht: Rueckfrage wie beim Knopf
+   *  «Tabelle entfernen»; verneint bleibt der Dialog offen. */
+  async applyTable() {
+    if (this.tableIsEmpty()) {
+      if (this._tableEditEl) await this.removeTable({ messageKey: 'editor.table.emptyRemoveConfirm' });
+      else this.closeTableDialog();
+      return;
+    }
     // Nichts geaendert: nichts schreiben. Neu gebaut wuerde eine importierte
     // Tabelle planiert (verbundene Zellen, Zeilenkoepfe, Absaetze in Zellen —
     // `tableLossyReasons`), nur weil jemand den Dialog per Klick geoeffnet
@@ -137,6 +143,16 @@ export const tableMethods = {
     const editEl = getEditEl();
     if (!editEl) { this.closeTableDialog(); return; }
 
+    // Bearbeiten: die Tabelle im AKTUELLEN Inhalt. Ein stiller Block-Merge
+    // (edit/conflict.js) mountet den Inhalt neu, waehrend der Dialog offen ist;
+    // ueber `data-bid` wiedergefunden, sonst Hinweis und nichts schreiben —
+    // nie eine Kopie mit derselben ID ans Abschnittsende.
+    let edited = null;
+    if (this._tableEditEl) {
+      edited = liveEditTarget(this._tableEditEl, editEl);
+      if (!edited) { this._staleTargetToast('table'); this.closeTableDialog(); return; }
+    }
+
     const node = htmlToElement(buildTableHtml(this.tableModelState));
     if (!node) { this.closeTableDialog(); return; }
     node.setAttribute('contenteditable', 'false');
@@ -144,15 +160,14 @@ export const tableMethods = {
     // und der Block-Merge. `buildTableHtml` vergibt bewusst keine — ohne
     // Uebernahme vergaebe ensureBlockIds beim Speichern eine neue, und jeder
     // Verweis auf diese Tabelle liefe ins Leere.
-    const bid = this._tableEditEl?.getAttribute?.('data-bid');
+    const bid = edited?.getAttribute?.('data-bid');
     if (bid) node.setAttribute('data-bid', bid);
 
-    const edited = this._tableEditEl;
-    if (edited && edited.isConnected && edited.parentNode && editEl.contains(edited)) {
+    if (edited) {
       historyStep();
       replaceBlockOutsideList(editEl, edited, node);
     } else {
-      placeBlockNode(editEl, node, { replace: this._tableBlock, after: this._tableAfter });
+      placeBlockNode(editEl, node, this._liveInsertTarget({ replace: this._tableBlock, after: this._tableAfter }));
     }
     ensureSlotAfter(node);
     // Caret beim Schliessen in den Absatz dahinter (`_endDialog`).
@@ -162,22 +177,25 @@ export const tableMethods = {
   },
 
   /** Tabelle loeschen (nur im Bearbeiten-Modus sichtbar). Der Block ist atomar,
-   *  ohne diesen Weg gaebe es keinen verlaesslichen. Mit Rueckfrage: eine
-   *  Datentabelle ist teurer als ein Diagramm oder Bild, und der Knopf steht
-   *  im selben Fuss wie «Speichern». Undo bleibt zusaetzlich. */
-  async removeTable() {
+   *  ohne diesen Weg gaebe es keinen verlaesslichen. Mit Rueckfrage (wie beim
+   *  Diagramm): der Knopf steht im selben Fuss wie «Speichern». Undo bleibt
+   *  zusaetzlich. Verneint bleibt der Dialog offen. */
+  async removeTable({ messageKey = 'editor.table.removeConfirm' } = {}) {
     const app = window.__app;
     const ok = await app?.appConfirm?.({
-      message: app.t('editor.table.removeConfirm'),
+      message: app.t(messageKey),
       confirmLabel: app.t('editor.table.remove'),
       danger: true,
     });
     if (!ok) return;
-    const el = this._tableEditEl;
-    if (el?.isConnected) {
+    const editEl = getEditEl();
+    const el = liveEditTarget(this._tableEditEl, editEl);
+    if (el) {
       historyStep();
       el.remove();
       window.__app?._markEditDirty?.();
+    } else if (this._tableEditEl) {
+      this._staleTargetToast('table');
     }
     this.closeTableDialog();
   },

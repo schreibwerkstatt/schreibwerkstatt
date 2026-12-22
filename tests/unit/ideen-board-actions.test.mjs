@@ -1,0 +1,112 @@
+// Schreib- und Ladewege des Ideen-Boards (public/js/book/ideen-board/actions.js,
+// move.js, add.js) mit schlichtem `this`; Alpine-Stores und Root sind Attrappen.
+//
+// DIE INVARIANTEN:
+//   1. Umzug (Bahn, auch mit Stufe): das Undo kennt die Quellzelle VOR dem
+//      Schreiben — samt der gezogenen Idee —, sonst landet sie oben statt an
+//      ihrem Platz. Ihr Veraltet-Signal des alten Orts fällt.
+//   2. Ein stilles Laden, das ein lautes überholt und gleiche Daten findet,
+//      räumt die Ladeanzeige ab (sonst bliebe das Raster ausgeblendet).
+//   3. Eine Sammelaktion hält `busy` über alle Schreibschritte.
+//   4. Anlegen mehrerer Zeilen: wechselt mittendrin das Buch, landet nichts im
+//      Board des neuen Buchs.
+import { test, beforeEach } from 'node:test';
+import { strict as assert } from 'node:assert';
+
+globalThis.window = globalThis;
+const nav = { selectedBookId: 5, tree: [] };
+globalThis.Alpine = { store: (n) => (n === 'nav' ? nav : n === 'badges' ? {} : {}) };
+globalThis.__app = {
+  t: (k) => k, tn: (k, n) => `${k}#${n}`,
+  showIdeenBoardCard: false, appConfirm: async () => true,
+};
+
+let fetchImpl;
+globalThis.fetch = async (url, opts = {}) => fetchImpl(String(url), opts);
+const okJson = (body) => ({ ok: true, status: 200, json: async () => body, clone() { return this; } });
+
+const { ideenBoardActions } = await import('../../public/js/book/ideen-board/actions.js');
+const { ideenBoardHistory } = await import('../../public/js/book/ideen-board/history.js');
+const { ideenBoardAdd } = await import('../../public/js/book/ideen-board/add.js');
+const { ideenBoardList } = await import('../../public/js/book/ideen-board/list.js');
+const { ideenLinkMethods } = await import('../../public/js/book/ideen-links.js');
+const { selectionState, selectionMethods } = await import('../../public/js/selection-bar.js');
+
+function card(ideen, extra = {}) {
+  return {
+    ideen, laneOrder: [], stages: ['offen', 'in_arbeit', 'erledigt', 'verworfen'], autoCheckOn: true,
+    rewrittenIds: [], busy: false, loading: false, errorMessage: '', _memos: {}, _busyHold: 0,
+    _historyGroup: null, recs: [], newContent: '', newLaneKey: 'book:0',
+    ...selectionState(), ...selectionMethods,
+    ...ideenLinkMethods, ...ideenBoardActions, ...ideenBoardHistory, ...ideenBoardAdd, ...ideenBoardList,
+    _pushUndo(rec) { this.recs.push(rec); },
+    _clearHistory() {}, _pruneSelection() {}, closeActionMenu() {}, _releasePickerPopover() {},
+    async _ensureBoardSortables() {}, _destroyBoardSortables() {},
+    isOutdatedIdee: () => false,
+    $nextTick: (fn) => fn?.(),
+    $refs: {},
+    ...extra,
+  };
+}
+const idee = (id, over = {}) => ({ id, book_id: 5, page_id: 7, chapter_id: null, status: 'offen', sort_order: id, content: `I${id}`, created_at: '2026-01-01T00:00:00Z', ...over });
+
+beforeEach(() => { nav.selectedBookId = 5; fetchImpl = async () => okJson({}); });
+
+test('Umzug in andere Bahn und Stufe: cellBefore trägt die Quellzelle samt gezogener Idee', async () => {
+  const c = card([idee(1), idee(2), idee(3)], { rewrittenIds: [2] });
+  fetchImpl = async (url, opts) => okJson({ ...idee(2), ...JSON.parse(opts.body), page_id: 9, sort_order: 0 });
+  const row = await c._reanchorIdee(c.ideen[1], 'page:9', 'in_arbeit');
+  assert.ok(row);
+  assert.equal(c.recs.length, 1);
+  assert.deepEqual(c.recs[0].cellBefore, [1, 2, 3]);
+  assert.deepEqual(c.rewrittenIds, [], 'Veraltet-Signal des alten Orts fällt');
+});
+
+test('Umzug ohne Stufenwechsel: auch dann kennt das Undo die Quellzelle', async () => {
+  const c = card([idee(1), idee(2)]);
+  fetchImpl = async () => okJson({ ...idee(1), page_id: 9, sort_order: 0 });
+  await c._reanchorIdee(c.ideen[0], 'page:9');
+  assert.deepEqual(c.recs[0].cellBefore, [1, 2]);
+});
+
+test('Stilles Laden überholt lautes mit gleichen Daten: Ladeanzeige wird abgeräumt', async () => {
+  const rows = [idee(1)];
+  const board = { ideen: rows, stages: ['offen', 'in_arbeit', 'erledigt', 'verworfen'], auto_check: true, rewritten_ids: [] };
+  const c = card(structuredClone(rows));
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  let n = 0;
+  fetchImpl = async () => { n++; if (n === 1) await gate; return okJson(structuredClone(board)); };
+  const loud = c.loadBoard();
+  await Promise.resolve();
+  assert.equal(c.loading, true);
+  await c.loadBoard({ silent: true });
+  release();
+  await loud;
+  assert.equal(c.loading, false);
+});
+
+test('Sammelaktion: busy bleibt zwischen den einzelnen PATCHs gesetzt', async () => {
+  const c = card([idee(1), idee(2), idee(3)]);
+  c.selectedIds = [1, 2, 3];
+  c.selectionVisibleIds = function () { return this.ideen.map(i => i.id); };
+  const seen = [];
+  fetchImpl = async (url, opts) => { seen.push(c.busy); return okJson({ ...idee(Number(url.split('/').pop())), ...JSON.parse(opts.body) }); };
+  // Zwischen zwei Ideen prüfen: ein Drag sähe hier `busy`.
+  const orig = c.setIdeeStatus;
+  const between = [];
+  c.setIdeeStatus = async function (...a) { const r = await orig.apply(this, a); between.push(this.busy); return r; };
+  await c.bulkSetStatus('erledigt');
+  assert.deepEqual(between, [true, true, true]);
+  assert.equal(c.busy, false, 'danach frei');
+});
+
+test('Anlegen mehrerer Zeilen: Buchwechsel mittendrin — nichts im neuen Board', async () => {
+  const c = card([]);
+  c.newContent = 'eins\nzwei\ndrei';
+  let n = 0;
+  fetchImpl = async () => { n++; if (n === 1) nav.selectedBookId = 6; return okJson(idee(100 + n, { page_id: null })); };
+  await c.addIdee();
+  assert.deepEqual(c.ideen, []);
+  assert.equal(n, 1, 'nach dem Wechsel wird nicht weiter angelegt');
+});

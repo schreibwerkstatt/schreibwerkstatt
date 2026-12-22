@@ -2,7 +2,9 @@
    Trenner, Code, Gedichte, Checkbox-Listen, Callouts) liegt in der geteilten
    SSoT public/css/components/manuscript-content.css — dieselben Blöcke rendert
    die Notebook-Leseansicht und der Bucheditor. Hier stehen nur die
-   Reader-Abweichungen: Überschriftengrössen in px (eigene Lese-Skala), das
+   Reader-Abweichungen: Überschriftengrössen (eigene Lese-Skala, in em der
+   Lese-Schrift 18px: 26/22/19/17/15/14px bei Standardgrösse, damit sie mit der
+   Schriftgrössen-Einstellung mitwachsen), das
    Prosa-Absatzmodell und der Szenentrenner-Asterismus.
    Die Regeln hier sind unlayered und gewinnen deshalb gegen die
    `@layer components`-Defaults der SSoT — unabhängig von der Lade-Reihenfolge.
@@ -15,8 +17,8 @@
   line-height: 1.3;
   margin: 1.5em 0 0.6em;
 }
-.share-content h1 { font-size: 26px; }
-.share-content h2 { font-size: 22px; }
+.share-content h1 { font-size: 1.444em; }
+.share-content h2 { font-size: 1.222em; }
 
 /* TOC-Sprungziele: Offset für den Sticky-Header + kurzes Aufleuchten beim
    Anspringen (JS setzt .share-flash, share-reader.js#flashTarget). */
@@ -32,8 +34,8 @@
 @media (prefers-reduced-motion: reduce) {
   .share-flash { animation-duration: 0.01ms; }
 }
-.share-content h3 { font-size: 19px; }
-/* h4–h6 setzen die px-Lese-Skala des Readers fort (die SSoT rechnet in em und
+.share-content h3 { font-size: 1.056em; }
+/* h4–h6 setzen die Lese-Skala des Readers fort (die SSoT rechnet in em und
    landete sonst mit h4 ≈ h3 auf einer Stufe). Gewicht wie h1–h3; die
    Unterscheidungsmerkmale von h5 (Versalien) und h6 (gedämpft) kommen aus der
    SSoT und bleiben. */
@@ -43,9 +45,9 @@
   line-height: 1.3;
   margin: 1.5em 0 0.6em;
 }
-.share-content h4 { font-size: 17px; }
-.share-content h5 { font-size: 15px; }
-.share-content h6 { font-size: 14px; }
+.share-content h4 { font-size: 0.944em; }
+.share-content h5 { font-size: 0.833em; }
+.share-content h6 { font-size: 0.778em; }
 /* Absatzmodell im `@layer components` statt unlayered: eine unlayered Regel
    schlüge jede Layer-Regel der SSoT, auch die spezifischeren für Absätze in
    Blöcken (Nachrichtenverlauf, Gedicht) — jede Blase bekäme 1em Abstand und

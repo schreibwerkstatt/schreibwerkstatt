@@ -1,0 +1,116 @@
+{
+  "version": "7.0.0",
+  "date": "2026-12-22",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "PDF-Export, Umschlag: der Rückentitel hat ein eigenes Feld. Die Seitenzahl für die Rückenbreite wird nach jedem Export des ganzen Buchs gezählt und gilt fürs Buch, bis dahin siehst du eine Schätzung.",
+      "en": "PDF export, cover: the spine title has its own field. The page count for the spine width is counted after every export of the whole book and applies to the book; until then you see an estimate."
+    },
+    {
+      "kind": "neu",
+      "de": "Abschnitt bearbeiten: ein Klick auf einen bestehenden Querverweis öffnet ihn zum Bearbeiten. Du kannst Ziel und Anzeigeform wechseln oder den Verweis entfernen, und auch Tabellen lassen sich jetzt verweisen.",
+      "en": "Editing a section: clicking an existing cross-reference opens it for editing. You can change its target and display form or remove it, and tables can now be referenced too."
+    },
+    {
+      "kind": "neu",
+      "de": "Word-Export: Listen sind echte Word-Listen, Bilder kommen mit, und das ganze Buch bekommt wie im PDF ein Abbildungs- und Tabellenverzeichnis. Durchgestrichenes, Tiefgestelltes und Code bleiben erhalten.",
+      "en": "Word export: lists are real Word lists, images come along, and the whole book gets a list of figures and tables like the PDF. Strikethrough, subscript and code are kept."
+    },
+    {
+      "kind": "neu",
+      "de": "Lese-Link: beim Drucken erscheint nur noch der Text, ohne Knöpfe und Kommentare. «Weiterlesen» springt an den Absatz zurück, an dem du warst, auch wenn der Autor vorne etwas ergänzt hat.",
+      "en": "Reading link: printing now shows only the text, without buttons and comments. \"Continue reading\" returns to the paragraph you were at, even if the author added something earlier on."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Hinweise nennen jetzt, welche Schrift wofür ersetzt wurde, warum der ISBN-Barcode fehlt und wann die Kopf- oder Fusszeile zu nah an den Text rückt. Ausgeblendete Experten-Einstellungen, die aktiv sind, werden angezeigt.",
+      "en": "PDF export: notices now say which font was replaced for what, why the ISBN barcode is missing and when the header or footer moves too close to the text. Active expert settings that are hidden are shown."
+    },
+    {
+      "kind": "verbessert",
+      "de": "PDF-Export: Seitenzahlen, Kopfzeilen, Schnittmarken, Bilder und Zeilenumbrüche werden sauberer gesetzt. Die Seitenschätzung zeigt eine Spanne statt einer scheinbar genauen Zahl.",
+      "en": "PDF export: page numbers, headers, crop marks, images and line breaks are set more cleanly. The page estimate shows a range instead of a seemingly exact number."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Leiste: beim Wechsel zum nächsten Abschnitt bleibt sie offen, und ein angefangener Text im Anlegen-Feld bleibt stehen. Die Ideen-Suche findet «Zürich» auch mit «zurich» und «Straße» mit «strasse».",
+      "en": "Ideas panel: it stays open when you move to the next section, and text you started typing in the new-idea field stays. Idea search finds \"Zürich\" with \"zurich\" and \"Straße\" with \"strasse\"."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Ideen-Board: eine Idee, die du an einen anderen Ort verschiebst, steht dort oben. Der Hinweis «Abschnitt stark umgeschrieben» zählt erst ab dem Zeitpunkt, seit die Idee dort hängt.",
+      "en": "Ideas board: an idea you move to another place appears at the top there. The \"section heavily rewritten\" notice only counts from the moment the idea was placed there."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-Chat: eine zu lange Nachricht wird mit Hinweis abgelehnt und bleibt im Eingabefeld. In langen Gesprächen bleibt mehr vom bisherigen Verlauf erhalten, und der Chat kennt die Ideen aller Oberkapitel.",
+      "en": "Section chat: a message that is too long is rejected with a notice and stays in the input field. Long conversations keep more of their history, and the chat knows the ideas of all parent chapters."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lektorat: Verlauf und Fehler-Heatmap zählen übernommene und behobene Stellen genauer, auch wenn dieselbe Formulierung mehrfach vorkommt. Bricht die KI-Antwort unvollständig ab, siehst du einen Fehler statt «keine Befunde».",
+      "en": "Proofreading: history and error heatmap count applied and fixed passages more accurately, even when the same phrase occurs several times. If the AI answer is incomplete, you see an error instead of \"no findings\"."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Lese-Link: die Leseansicht lädt schneller, und die Schriftgrösse wählst du in benannten Stufen von «Klein» bis «Sehr gross». Der App-Hinweis verdeckt die schwebenden Knöpfe nicht mehr.",
+      "en": "Reading link: the reading view loads faster, and you choose the font size in named steps from \"Small\" to \"Very large\". The app notice no longer covers the floating buttons."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fassungen: die Markierung «veröffentlicht» kann nur die Eigentümerin bzw. der Eigentümer des Buchs entfernen. So bleibt eine erschienene Auflage vor dem Löschen geschützt.",
+      "en": "Versions: only the book's owner can remove the \"published\" mark. That keeps a published edition protected from deletion."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Startseite und Registrierung: neue Konten werden in der Regel innert eines Tages freigeschaltet. Bis dahin kannst du die Demo sofort ohne Anmeldung ausprobieren.",
+      "en": "Home page and sign-up: new accounts are usually activated within a day. Until then you can try the demo right away without signing in."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Exporte prüfen die Buchrechte, bevor sie etwas über den Inhalt verraten. Wer keinen Zugriff hat, erfährt nicht einmal, ob ein Kapitel existiert oder leer ist.",
+      "en": "Exports check book permissions before revealing anything about the content. Someone without access can't even tell whether a chapter exists or is empty."
+    },
+    {
+      "kind": "verbessert",
+      "de": "KI-Kosten: die neuen Claude-Modelle Opus 5.6 und Sonnet 5.6 werden mit ihren Preisen erkannt. Schafft das Modell das verlangte Antwortformat nicht, bekommst du eine klare Meldung.",
+      "en": "AI costs: the new Claude models Opus 5.6 and Sonnet 5.6 are recognised with their prices. If the model can't produce the required answer format, you get a clear message."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnitt bearbeiten: Löschen und Überschreiben über Absatz-, Zitat- und Listengrenzen funktioniert jetzt auch mit Handy-Tastaturen und Autokorrektur. Entf in einer Checkbox-Liste im Zitat zieht keinen Text mehr über den Zitatrand.",
+      "en": "Editing a section: deleting and overwriting across paragraph, quote and list boundaries now also works with phone keyboards and autocorrect. Delete in a checkbox list inside a quote no longer pulls text across the quote's edge."
+    },
+    {
+      "kind": "behoben",
+      "de": "Abschnitt bearbeiten: der Editor sprang nach dem Speichern manchmal auf einen älteren Stand zurück. Ungespeicherter Text aus einem anderen Tab geht beim Schliessen nicht mehr verloren.",
+      "en": "Editing a section: the editor sometimes jumped back to an older state after saving. Unsaved text from another tab is no longer lost when closing."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: «Neu laden» verwirft keinen Text mehr, der weder gespeichert noch lokal gesichert ist. Bei hängendem Server bleibt die Karte nicht endlos beim Laden, und die Suche zieht Treffer nach Änderungen nach.",
+      "en": "Book editor: \"Reload\" no longer discards text that is neither saved nor backed up locally. With a hanging server the card no longer loads forever, and search updates its hits after changes."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ideen-Board: offline gesetzte Stufen und Verschiebungen kommen beim Abgleich richtig an. Rückgängig nach einem Verschieben stellt den alten Platz wieder her.",
+      "en": "Ideas board: stages and moves set while offline arrive correctly when syncing. Undo after a move restores the old position."
+    },
+    {
+      "kind": "behoben",
+      "de": "Diktat: in Safari meldete es manchmal fälschlich ein stummes Mikrofon. Ein Rest, der nach dem Abschnittswechsel nicht mehr eingefügt werden kann, wird jetzt angezeigt statt still verworfen.",
+      "en": "Dictation: in Safari it sometimes wrongly reported a silent microphone. A remainder that can no longer be inserted after switching sections is now announced instead of silently dropped."
+    },
+    {
+      "kind": "behoben",
+      "de": "Vorlesen: scheitern mehrere Sätze hintereinander, hört es mit einem Hinweis auf, statt still Sätze zu überspringen. Im Lese-Link meldet es, wenn es gerade nicht verfügbar ist.",
+      "en": "Read aloud: if several sentences fail in a row, it stops with a notice instead of silently skipping sentences. In the reading link it tells you when it is currently unavailable."
+    },
+    {
+      "kind": "behoben",
+      "de": "Fassungen, Vergleich: nach schnellem Wechsel der Auswahl zeigte der Vergleich manchmal den Unterschied der vorigen Auswahl.",
+      "en": "Versions, compare: after switching the selection quickly, the comparison sometimes showed the difference of the previous selection."
+    }
+  ]
+}

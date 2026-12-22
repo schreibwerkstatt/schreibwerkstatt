@@ -14,7 +14,7 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_VORSCHLAEGE_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
 import { formatAbschnitt } from './book-text-format.js';
-import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines } from './page-chat-kontext.js';
+import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatLektoratLines } from './page-chat-kontext.js';
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
 import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
@@ -173,31 +173,10 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
   const weltLines = buildPageChatWeltLines(opts.weltfakten, opts.soziolekte);
   page.push(...weltLines);
   sizes.welt = weltLines.join('\n').length;
-  sizes.lektorat = 0;
-  const lekSzenen = Array.isArray(lektorat?.szenen) ? lektorat.szenen : [];
-  if (lektorat && ((Array.isArray(lektorat.fehler) && lektorat.fehler.length > 0) || lekSzenen.length > 0 || lektorat.stilanalyse || lektorat.fazit || lektorat.fehler_uebernommen > 0)) {
-    const datum = lektorat.checked_at ? lektorat.checked_at.slice(0, 16).replace('T', ' ') : null;
-    page.push(`=== LETZTES LEKTORAT DIESES ABSCHNITTS${datum ? ` (Stand ${datum})` : ''} ===`);
-    // Übernommene Befunde liefert der Loader nicht mit (routes/jobs/shared/queries.js
-    // #getLatestPageCheck) — die Zahl sagt dem Modell, dass sie erledigt sind.
-    const uebernommen = Number(lektorat.fehler_uebernommen) || 0;
-    if (uebernommen > 0) {
-      page.push(uebernommen === 1
-        ? '1 Befund bereits übernommen (steht im Text, hier ausgelassen); unten nur die übrigen.'
-        : `${uebernommen} Befunde bereits übernommen (stehen im Text, hier ausgelassen); unten nur die übrigen.`);
-    }
-    const lektoratJson = JSON.stringify({
-      ...(Array.isArray(lektorat.fehler) && lektorat.fehler.length > 0 ? { fehler: lektorat.fehler } : {}),
-      ...(lekSzenen.length > 0 ? { szenen: lekSzenen } : {}),
-      ...(lektorat.stilanalyse ? { stilanalyse: lektorat.stilanalyse } : {}),
-      ...(lektorat.fazit ? { fazit: lektorat.fazit } : {}),
-    }, null, 2);
-    page.push(lektoratJson);
-    sizes.lektorat = lektoratJson.length;
-    page.push('');
-    page.push('Hinweis: Diese Beanstandungen stammen aus einem früheren Lektoratslauf. Der Abschnittstext kann seitdem überarbeitet worden sein — prüfe gegen den aktuellen Abschnitt (<abschnitt aktuell="ja">), bevor du dich darauf beziehst. Wiederhole bereits erledigte Punkte nicht; greife noch offene Beanstandungen auf, wenn der Autor danach fragt oder daran arbeitet.');
-    page.push('');
-  }
+  // Letztes Lektorat: Befunde je eine Zeile, gedeckelt (prompts/page-chat-kontext.js).
+  const lektoratLines = buildPageChatLektoratLines(lektorat, { maxChars: caps.lektorat });
+  page.push(...lektoratLines);
+  sizes.lektorat = lektoratLines.join('\n').length;
 
   page.push(
     'Antworte immer im folgenden JSON-Format:',

@@ -39,7 +39,7 @@ test('Ideen-Section: leeres Array erzeugt keinen Block', () => {
 test('Seiten-Chat-Job übergibt offene Ideen + letztes Lektorat an den Builder', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../../routes/jobs/chat/page-chat.js', import.meta.url), 'utf8');
-  assert.match(src, /getOpenIdeen\(session\.page_id, userEmail\)/);
+  assert.match(src, /getOpenIdeen\(session\.page_id, userEmail,/);
   assert.match(src, /getLatestPageCheck\(session\.page_id, userEmail\)/);
   assert.match(src, /buildChatSystemPrompt\([\s\S]*?pageChangeNote, ideen, lektorat,/);
 });
@@ -61,4 +61,13 @@ test('Ideen-Section: ohne Ideen keine Änderungs-Regeln, nur der Leer-Hinweis', 
   const out = joinBlocks(buildChatSystemPrompt('Seite A', 'Inhalt.', [], null));
   assert.ok(!out.includes('IDEEN-ÄNDERUNGEN:'));
   assert.ok(out.includes('ideen_aenderungen ist ein leeres Array'));
+});
+
+test('Ideen-Section: Idee eines Oberkapitels trägt Etikett mit Kapitelnamen', () => {
+  const ideen = [
+    { scope: 'chapter', id: 43, status: 'offen', content: 'Bogen zum Vater schliessen.', chapter_id: 5, ancestor: true, chapter_name: 'Teil I' },
+  ];
+  const out = joinBlocks(buildChatSystemPrompt('Seite A', 'Inhalt.', [], null, null, null, ideen));
+  assert.ok(out.includes('- [#43] [Oberkapitel «Teil I»] Bogen zum Vater schliessen.'));
+  assert.ok(out.includes('[Oberkapitel]-Notizen'));
 });

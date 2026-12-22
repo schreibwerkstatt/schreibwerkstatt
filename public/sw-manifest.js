@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "6ba17871e559b6f5";
+self.__SHELL_BUILD = "1f5d153c75d80aa2";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -439,6 +439,7 @@ self.__SHELL_MANIFEST = [
   "/js/book/plot/time-check.js",
   "/js/book/plot/zeit-format.js",
   "/js/book/plot/zeit.js",
+  "/js/book/publication-fields.js",
   "/js/book/recherche.js",
   "/js/book/recherche/board.js",
   "/js/book/recherche/bulk.js",
@@ -744,6 +745,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/lektorat.js",
   "/js/editor/lektorat/anchors.js",
   "/js/editor/lektorat/batch.js",
+  "/js/editor/lektorat/newly-booked.js",
   "/js/editor/live-edit.js",
   "/js/editor/notebook/card.js",
   "/js/editor/notebook/conflict-report.js",
@@ -782,6 +784,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/notebook/stt/transport.js",
   "/js/editor/notebook/toolbar.js",
   "/js/editor/notebook/toolbar/_shared.js",
+  "/js/editor/notebook/toolbar/beforeinput.js",
   "/js/editor/notebook/toolbar/block-edge.js",
   "/js/editor/notebook/toolbar/bubble.js",
   "/js/editor/notebook/toolbar/caret-panel.js",
@@ -1106,6 +1109,7 @@ self.__SHELL_MANIFEST = [
   "/js/utils/markdown.js",
   "/js/utils/net.js",
   "/js/utils/same-data.js",
+  "/js/utils/scroll-parent.js",
   "/js/utils/scroll-when-ready.js",
   "/js/utils/semantic-feedback-target.js",
   "/js/utils/text-match.js",
@@ -1313,6 +1317,7 @@ self.__SHELL_MANIFEST = [
   "/partials/ideen-board.html",
   "/partials/ideen-chat.html",
   "/partials/ideen-check-hint.html",
+  "/partials/ideen-edit.html",
   "/partials/ideen-link-chips.html",
   "/partials/ideen-link-picker.html",
   "/partials/ideen-source.html",

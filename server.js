@@ -22,7 +22,7 @@ const { ensureAdminFromEnv, touchUserLastSeen, addUserActivity } = appUsers;
 const { requestSignalsActivity, makeActivityCounter } = require('./lib/user-activity');
 const appSettings = require('./lib/app-settings');
 const { getVersion } = require('./lib/version');
-const { normalizeAnalyticsUrl, analyticsProps } = require('./lib/analytics-url');
+const { normalizeAnalyticsUrl, analyticsProps, bindAnalyticsClicks } = require('./lib/analytics-url');
 
 // Admin-Bootstrap: ADMIN_EMAIL aus ENV → app_users-Row mit
 // global_role='admin'. Idempotent + ENV-Wechsel-tauglich (kein Restart-Zwang).
@@ -250,12 +250,13 @@ app.get('/js/plausible-init.js', (req, res) => {
   const safeBase = JSON.stringify(base);
   res.send(
     `// Plausible-Bootstrap. URL aus Admin-Settings (analytics.plausible.script_url).\n` +
-    `// Die beiden Funktionen sind der woertliche Quelltext aus lib/analytics-url.js\n` +
+    `// Die drei Funktionen sind der woertliche Quelltext aus lib/analytics-url.js\n` +
     `// (eine Quelle fuer Browser und Test, siehe Kommentar dort).\n` +
     `(function () {\n` +
     `  var BASE = ${safeBase};\n` +
     `  ${normalizeAnalyticsUrl.toString().replace(/\n/g, '\n  ')}\n` +
     `  ${analyticsProps.toString().replace(/\n/g, '\n  ')}\n` +
+    `  ${bindAnalyticsClicks.toString().replace(/\n/g, '\n  ')}\n` +
     `  var s = document.createElement('script');\n` +
     `  s.async = true;\n` +
     `  s.src = ${safeUrl};\n` +
@@ -277,6 +278,7 @@ app.get('/js/plausible-init.js', (req, res) => {
     `      return payload;\n` +
     `    },\n` +
     `  });\n` +
+    `  bindAnalyticsClicks(document, window);\n` +
     `})();\n`
   );
 });

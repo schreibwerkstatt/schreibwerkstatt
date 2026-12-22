@@ -28,13 +28,17 @@ const {
   getMeta: getBookPublication,
   getCover: getBookPublicationCover,
   getAuthorImage: getBookPublicationAuthorImage,
+  setInteriorPageCount: setBookPublicationInteriorPages,
 } = require('../../db/book-publication');
+const { getBookRole, hasMinRole } = require('../../db/book-access');
 const { loadContents } = require('../../lib/load-contents');
-const { getSnapshot } = require('../../db/book-snapshots');
+const { getSnapshot, getSnapshotMeta } = require('../../db/book-snapshots');
 const { snapshotToBundle, snapshotPublication } = require('../../lib/snapshot-export');
 const { renderPdfBuffer } = require('../../lib/pdf-render');
 const { buildBibliography, pageIdsFromGroups, citationsFromGroups } = require('../../lib/bibliography');
 const { renderCoverBuffer, computeSpineMm } = require('../../lib/pdf-cover-render');
+const { isbnBarcodeFinding } = require('../../lib/pdf-barcode');
+const { _imprintHasContent } = require('../../lib/pdf-render/pages');
 const { validatePdfa } = require('../../lib/pdfa-validate');
 const { convertToPdfX } = require('../../lib/pdfx-convert');
 const { buildExportFilename } = require('../../lib/filenames');
@@ -45,6 +49,7 @@ const logger = require('../../logger');
 const crypto = require('crypto');
 const { guardBook, sessionEmail, sendACLError, ACLError } = require('../../lib/acl');
 const { abortError } = require('../../lib/http-util');
+const { withRenderSlot } = require('../../lib/pdf-render-slot');
 const contentStore = require('../../lib/content-store');
 const { createResultStore } = require('./pdf-export-results');
 
@@ -56,44 +61,9 @@ const VALID_TARGETS = new Set(['interior', 'cover']);
 // jobId → { buffer, mime, filename }
 const pdfResults = createResultStore();
 
-// Satz-Slot: hoechstens EIN PDF-Satz gleichzeitig. Die Queue serialisiert nur
-// bei `jobs.max_concurrent = 1`; ist der Wert hoeher, liefen sonst mehrere
-// Saetze parallel — jeder haelt Bilder, Schriften und das wachsende PDF im
-// Speicher, und der Ergebnis-Deckel (512 MB) zaehlt nur fertige PDFs. Wer
-// wartet, kann per Signal abbrechen.
-const RENDER_SLOTS = 1;
-let _renderActive = 0;
-const _renderWaiters = [];
-function _acquireRenderSlot(signal) {
-  if (signal?.aborted) return Promise.reject(abortError('job.cancelled'));
-  if (_renderActive < RENDER_SLOTS) { _renderActive++; return Promise.resolve(); }
-  return new Promise((resolve, reject) => {
-    const waiter = { resolve, reject, signal, onAbort: null };
-    if (signal) {
-      waiter.onAbort = () => {
-        const i = _renderWaiters.indexOf(waiter);
-        if (i >= 0) _renderWaiters.splice(i, 1);
-        reject(abortError('job.cancelled'));
-      };
-      signal.addEventListener('abort', waiter.onAbort, { once: true });
-    }
-    _renderWaiters.push(waiter);
-  });
-}
-function _releaseRenderSlot() {
-  const next = _renderWaiters.shift();
-  if (next) {
-    if (next.onAbort) next.signal.removeEventListener('abort', next.onAbort);
-    next.resolve(); // Slot geht direkt weiter, Zaehler bleibt
-    return;
-  }
-  _renderActive = Math.max(0, _renderActive - 1);
-}
-async function withRenderSlot(signal, fn) {
-  await _acquireRenderSlot(signal);
-  try { return await fn(); }
-  finally { _releaseRenderSlot(); }
-}
+// Satz-Slot (lib/pdf-render-slot.js): hoechstens EIN PDF-Satz gleichzeitig,
+// geteilt mit dem Schnell-Export. Der Slot umfasst Satz UND veraPDF/Ghostscript-
+// Nachschritt — beide halten das ganze PDF im Speicher.
 
 // Probeseiten: Gruppen auf das erste Kapitel der Einheit kuerzen.
 //  - scope 'book': erstes Top-Level-Kapitel, das Seiten traegt, samt seinen
@@ -143,6 +113,11 @@ function renderWarningsFromMeta(meta = {}) {
     missingGlyphs:         arr(meta.missingGlyphs),
     blurbShrunkPt:         Number.isFinite(meta.blurbShrunkPt) ? meta.blurbShrunkPt : null,
     blurbTruncated:        !!meta.blurbTruncated,
+    // Barcode an, ISBN ungueltig/fehlend: Rohwert (auch ''), sonst null.
+    isbnInvalid:           typeof meta.isbnInvalid === 'string' ? meta.isbnInvalid : null,
+    // Kopf-/Fusszeile ins Endformat geklemmt oder in den Satzspiegel geraten
+    // (schmale Ränder, lib/pdf-render/chrome.js).
+    headerFooterClamped:   !!meta.headerFooterClamped,
   };
 }
 
@@ -215,6 +190,14 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       bundle = await loadContents({ scope, id: entityId, includeSubchapters: includeSubchapters !== false });
     }
     checkCancelled();
+    // Die ACL hat der POST fuer job.bookId geprueft. Liegt die Einheit inzwischen
+    // in einem anderen Buch (Kapitel/Abschnitt verschoben), wuerde sie unter der
+    // alten Pruefung gesetzt — wie verschwunden behandeln.
+    const jobBookId = toIntId(jobs.get(jobId)?.bookId);
+    if (jobBookId && toIntId(bundle.book?.id) !== jobBookId) {
+      log.warn(`PDF-Export: Einheit gehoert inzwischen zu Buch ${bundle.book?.id}, Job war fuer Buch ${jobBookId} (scope=${scope}, id=${entityId})`);
+      throw i18nError('job.error.contentGone');
+    }
     const { book, chapter, page } = bundle;
     const groups = sample ? sampleGroups(bundle.groups, scope) : bundle.groups;
     const snapDetail = snapshotId ? `, fassungId=${snapshotId}` : '';
@@ -256,6 +239,11 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       // im gespeicherten Profil landen sie also nie.
       ex.description = pub.description || '';
       ex.keywords    = pub.keywords || '';
+      // Umschlag-Rücken ist buchweit (book_publication), nicht Profil-Sache —
+      // der Spiegel überschreibt, was ein älteres Profil noch trägt.
+      const cs = profile.config.coverSpec || (profile.config.coverSpec = {});
+      cs.pageCount = Number.isInteger(pub.interior_page_count) ? pub.interior_page_count : 0;
+      cs.spineText = pub.spine_text || '';
       if (frozenPub) {
         if (frozenPub.cover) pubCoverBuf = frozenPub.cover.image;
         if (frozenPub.authorImage) pubAuthorBuf = frozenPub.authorImage.image;
@@ -274,137 +262,148 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     let interiorPages = null;
     let interiorPageCount;
     let renderWarnings = renderWarningsFromMeta();
+    let validation = { available: false };
+    let pdfx = null;
 
-    if (target === 'cover') {
-      // Separates Umschlag-PDF: nur fuer das ganze Buch sinnvoll. Front =
-      // buch-weites Cover (book_publication), Rueckseite render-spezifisch (Profil).
-      const cs = profile.config.coverSpec || {};
-      if (!(cs.pageCount > 0) || !(cs.paperBulkMmPer1000 > 0)) {
-        throw i18nError('job.error.coverSpecRequired');
-      }
-      const frontImageBuf = pubCoverBuf;
-      let backImageBuf = null;
-      if (profile.has_back_cover) {
-        const back = getPdfExportProfileBackCover(profileId);
-        if (back) backImageBuf = back.image;
-      }
-      let spineImageBuf = null;
-      if (profile.has_spine) {
-        const spine = getPdfExportProfileSpineImage(profileId);
-        if (spine) spineImageBuf = spine.image;
-      }
-      checkCancelled();
-      updateJob(jobId, { progress: 40, statusText: 'job.phase.renderCover' });
-      // Klappentext-Befunde (blurbShrunkPt/blurbTruncated) schreibt der
-      // Umschlag-Satz in `meta` — gleicher Weg wie beim Innenteil.
-      const meta = {};
-      buffer = await withRenderSlot(signal, () => renderCoverBuffer({
-        book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang, meta, signal,
-      }));
-      renderWarnings = renderWarningsFromMeta(meta);
-      if (renderWarnings.blurbTruncated) log.warn(`Klappentext gekuerzt — passt nicht auf die Rueckseite (profile=${profile.name})`);
-      log.info(`Umschlag-PDF gerendert (Ruecken=${computeSpineMm(cs).toFixed(1)} mm, ${cs.pageCount} Seiten, profile=${profile.name})`);
-    } else {
-      const coverBuf = (scope === 'book' && profile.config.cover.enabled) ? pubCoverBuf : null;
-      const authorImageBuf = (scope === 'book') ? pubAuthorBuf : null;
+    // Satz und Norm-Nachschritt in EINEM Slot (siehe lib/pdf-render-slot.js).
+    await withRenderSlot(signal, async () => {
+      if (target === 'cover') {
+        // Separates Umschlag-PDF: nur fuer das ganze Buch sinnvoll. Front =
+        // buch-weites Cover (book_publication), Rueckseite render-spezifisch (Profil).
+        const cs = profile.config.coverSpec || {};
+        if (!(cs.pageCount > 0) || !(cs.paperBulkMmPer1000 > 0)) {
+          throw i18nError('job.error.coverSpecRequired');
+        }
+        const frontImageBuf = pubCoverBuf;
+        let backImageBuf = null;
+        if (profile.has_back_cover) {
+          const back = getPdfExportProfileBackCover(profileId);
+          if (back) backImageBuf = back.image;
+        }
+        let spineImageBuf = null;
+        if (profile.has_spine) {
+          const spine = getPdfExportProfileSpineImage(profileId);
+          if (spine) spineImageBuf = spine.image;
+        }
+        checkCancelled();
+        updateJob(jobId, { progress: 40, statusText: 'job.phase.renderCover' });
+        // Klappentext-Befunde (blurbShrunkPt/blurbTruncated) schreibt der
+        // Umschlag-Satz in `meta` — gleicher Weg wie beim Innenteil.
+        const meta = {};
+        buffer = await renderCoverBuffer({
+          book, profile, frontImageBuf, backImageBuf, spineImageBuf, lang: bookLang, meta, signal,
+        });
+        renderWarnings = renderWarningsFromMeta(meta);
+        if (renderWarnings.blurbTruncated) log.warn(`Klappentext gekuerzt — passt nicht auf die Rueckseite (profile=${profile.name})`);
+        log.info(`Umschlag-PDF gerendert (Ruecken=${computeSpineMm(cs).toFixed(1)} mm, ${cs.pageCount} Seiten, profile=${profile.name})`);
+      } else {
+        const coverBuf = (scope === 'book' && profile.config.cover.enabled) ? pubCoverBuf : null;
+        const authorImageBuf = (scope === 'book') ? pubAuthorBuf : null;
 
-      // Quellenverzeichnis + Kurzbeleg-Kontext der gerenderten Einheit. Nummern
-      // im numerischen Stil folgen der Einheit: ganzes Buch → Buch-Leserichtung,
-      // Kapitel-/Seiten-Scope → nur deren Fundstellen ab 1 (lib/bibliography.js).
-      // Fassung: Fundstellen aus deren eingefrorenem HTML, nicht aus dem
-      // source_citations-Index des heutigen Seitenstands (gleiche Regel wie der
-      // synchrone Fassungs-Export in routes/snapshots.js).
-      let citations = null;
-      if (snapshotId) {
-        try { citations = await citationsFromGroups(bundle.groups); }
-        catch (e) { log.warn(`Fassungs-PDF: Fundstellen nicht lesbar (${e.message})`); }
-      }
-      const bibliography = await buildBibliography({
-        bookId: book.id,
-        pageIds: scope === 'book' ? null : pageIdsFromGroups(groups),
-        citations,
-        userEmail,
-      });
-      checkCancelled();
+        // Quellenverzeichnis + Kurzbeleg-Kontext der gerenderten Einheit. Nummern
+        // im numerischen Stil folgen der Einheit: ganzes Buch → Buch-Leserichtung,
+        // Kapitel-/Seiten-Scope → nur deren Fundstellen ab 1 (lib/bibliography.js).
+        // Fassung: Fundstellen aus deren eingefrorenem HTML, nicht aus dem
+        // source_citations-Index des heutigen Seitenstands (gleiche Regel wie der
+        // synchrone Fassungs-Export in routes/snapshots.js).
+        let citations = null;
+        if (snapshotId) {
+          try { citations = await citationsFromGroups(bundle.groups); }
+          catch (e) { log.warn(`Fassungs-PDF: Fundstellen nicht lesbar (${e.message})`); }
+        }
+        const bibliography = await buildBibliography({
+          bookId: book.id,
+          pageIds: scope === 'book' ? null : pageIdsFromGroups(groups),
+          citations,
+          userEmail,
+        });
+        checkCancelled();
 
-      updateJob(jobId, { progress: 40, statusText: 'job.phase.renderPdf' });
-      const meta = {};
-      // pdfkit setzt synchron im Server-Prozess: solange der Satz rechnet,
-      // beantwortet die App keinen Request. Die Blockaden waehrend des Renderns
-      // zeigen im Log, wie stark ein Export die App gebremst hat (Grundlage fuer
-      // die Frage, ob der Satz in einen Worker-Thread muss).
-      let loop = null;
-      let renderStart = 0;
-      try {
-        buffer = await withRenderSlot(signal, () => {
-          // Messung erst ab Slot-Vergabe: Wartezeit ist keine Satzzeit.
-          loop = watchLoopStalls();
-          renderStart = performance.now();
-          return renderPdfBuffer({
+        updateJob(jobId, { progress: 40, statusText: 'job.phase.renderPdf' });
+        const meta = {};
+        // pdfkit setzt synchron im Server-Prozess: solange der Satz rechnet,
+        // beantwortet die App keinen Request. Die Blockaden waehrend des Renderns
+        // zeigen im Log, wie stark ein Export die App gebremst hat (Grundlage fuer
+        // die Frage, ob der Satz in einen Worker-Thread muss).
+        // Messung erst ab Slot-Vergabe: Wartezeit ist keine Satzzeit.
+        const loop = watchLoopStalls();
+        const renderStart = performance.now();
+        try {
+          buffer = await renderPdfBuffer({
             book, groups, profile,
             coverBuf, authorImageBuf, lang: bookLang, region: bookRegion,
             scope, chapter, page, meta, bibliography,
             signal, sample,
           });
-        });
-      } finally {
-        loop?.stop();
+        } finally {
+          loop.stop();
+        }
+        log.info(`PDF-Satz ${((performance.now() - renderStart) / 1000).toFixed(1)} s, ${meta.totalPages ?? '?'} Seiten — Event-Loop blockiert max ${loop.maxMs} ms, ${loop.stalls} mal ueber ${STALL_MS} ms (zusammen ${loop.stalledMs} ms)`);
+        // Impressum-Barcode: der Satz meldet nichts, der Befund entsteht hier
+        // nach derselben Regel wie im Renderer (Impressum nur im Buch-Scope,
+        // hinten nicht in Probeseiten). Ohne ISBN gibt es keine ISBN-Zeile und
+        // keinen erwarteten Barcode — kein Befund.
+        const ex = profile.config.extras || {};
+        const imprintRendered = scope === 'book' && _imprintHasContent(profile.config)
+          && (ex.imprintPosition !== 'back' || !sample);
+        if (imprintRendered && String(ex.isbn || '').trim()) {
+          const finding = isbnBarcodeFinding(!!ex.barcode, ex.isbn);
+          if (finding != null) meta.isbnInvalid = finding;
+        }
+        renderWarnings = renderWarningsFromMeta(meta);
+        lowResImages = Array.isArray(meta.dpiWarnings) ? meta.dpiWarnings.length : 0;
+        interiorPages = Number.isInteger(meta.totalPages) ? meta.totalPages : null;
+        // Seitenzahl des Innenteils, wie sie der Renderer fuer den Umschlag
+        // (coverSpec.pageCount) meldet; setzt er sie nicht, bleibt das Feld weg.
+        interiorPageCount = Number.isInteger(meta.interiorPageCount) ? meta.interiorPageCount : undefined;
+        if (lowResImages) log.warn(`${lowResImages} Bild(er) unter ${profile.config.print?.dpiWarnThreshold || 300} dpi (scope=${scope})`);
+        hyphenationDisabled = Array.isArray(meta.hyphenationDisabled) ? meta.hyphenationDisabled : [];
+        if (hyphenationDisabled.length) log.warn(`Silbentrennung deaktiviert — ${hyphenationDisabled.join(', ')} legt Soft-Hyphen und Bindestrich auf denselben Glyph (scope=${scope})`);
+        // Druckfertiger Innenteil sollte kein Innen-Cover tragen — Hinweis (non-fatal).
+        coverInInterior = !!(scope === 'book' && coverBuf && (profile.config.print?.bleedMm > 0));
+        if (coverInInterior) log.warn(`Innenteil enthaelt Cover trotz Beschnitt — separates Umschlag-PDF empfohlen (job=${jobId})`);
       }
-      log.info(`PDF-Satz ${((performance.now() - renderStart) / 1000).toFixed(1)} s, ${meta.totalPages ?? '?'} Seiten — Event-Loop blockiert max ${loop.maxMs} ms, ${loop.stalls} mal ueber ${STALL_MS} ms (zusammen ${loop.stalledMs} ms)`);
-      renderWarnings = renderWarningsFromMeta(meta);
-      lowResImages = Array.isArray(meta.dpiWarnings) ? meta.dpiWarnings.length : 0;
-      interiorPages = Number.isInteger(meta.totalPages) ? meta.totalPages : null;
-      // Seitenzahl des Innenteils, wie sie der Renderer fuer den Umschlag
-      // (coverSpec.pageCount) meldet; setzt er sie nicht, bleibt das Feld weg.
-      interiorPageCount = Number.isInteger(meta.interiorPageCount) ? meta.interiorPageCount : undefined;
-      if (lowResImages) log.warn(`${lowResImages} Bild(er) unter ${profile.config.print?.dpiWarnThreshold || 300} dpi (scope=${scope})`);
-      hyphenationDisabled = Array.isArray(meta.hyphenationDisabled) ? meta.hyphenationDisabled : [];
-      if (hyphenationDisabled.length) log.warn(`Silbentrennung deaktiviert — ${hyphenationDisabled.join(', ')} legt Soft-Hyphen und Bindestrich auf denselben Glyph (scope=${scope})`);
-      // Druckfertiger Innenteil sollte kein Innen-Cover tragen — Hinweis (non-fatal).
-      coverInInterior = !!(scope === 'book' && coverBuf && (profile.config.print?.bleedMm > 0));
-      if (coverInInterior) log.warn(`Innenteil enthaelt Cover trotz Beschnitt — separates Umschlag-PDF empfohlen (job=${jobId})`);
-    }
+      if (renderWarnings.isbnInvalid != null) log.warn(`Barcode ausgelassen — ISBN ungueltig oder leer («${renderWarnings.isbnInvalid}», target=${target})`);
 
-    checkCancelled();
+      checkCancelled();
 
-    let validation = { available: false };
-    if (standard === 'pdfa' && !sample) {
-      updateJob(jobId, { progress: 85, statusText: 'job.phase.validatePdfa' });
-      try {
-        validation = await validatePdfa(buffer, { signal });
-      } catch (e) {
-        if (e?.name === 'AbortError') throw e;
-        log.warn(`PDF/A validation failed (${e.message}); ignoring`);
-        validation = { available: true, checkFailed: true, reason: 'validator-error' };
+      if (standard === 'pdfa' && !sample) {
+        updateJob(jobId, { progress: 85, statusText: 'job.phase.validatePdfa' });
+        try {
+          validation = await validatePdfa(buffer, { signal });
+        } catch (e) {
+          if (e?.name === 'AbortError') throw e;
+          log.warn(`PDF/A validation failed (${e.message}); ignoring`);
+          validation = { available: true, checkFailed: true, reason: 'validator-error' };
+        }
+        if (validation.checkFailed) {
+          log.warn(`veraPDF-Pruefung ohne Ergebnis (${validation.reason}, job=${jobId})`);
+        } else if (validation.available && !validation.passed) {
+          log.warn(`veraPDF flagged document as non-compliant (job=${jobId})`);
+        }
       }
-      if (validation.checkFailed) {
-        log.warn(`veraPDF-Pruefung ohne Ergebnis (${validation.reason}, job=${jobId})`);
-      } else if (validation.available && !validation.passed) {
-        log.warn(`veraPDF flagged document as non-compliant (job=${jobId})`);
-      }
-    }
 
-    // PDF/X-3-Post-Step (Druckvorstufe): Ghostscript stempelt OutputIntent + ICC.
-    // RGB bleibt, keine CMYK-Separation. Non-fatal — fehlt gs/ICC, bleibt das
-    // unkonvertierte PDF mit Warnung im Result.
-    let pdfx = null;
-    if (standard === 'pdfx' && !sample) {
-      updateJob(jobId, { progress: 85, statusText: 'job.phase.convertPdfx' });
-      let conv = { available: false, reason: 'convert-error' };
-      try {
-        conv = await convertToPdfX(buffer, { title: book.name || 'Document', signal });
-      } catch (e) {
-        if (e?.name === 'AbortError') throw e;
-        log.warn(`PDF/X conversion threw (${e.message}); ignoring`);
+      // PDF/X-3-Post-Step (Druckvorstufe): Ghostscript stempelt OutputIntent + ICC.
+      // RGB bleibt, keine CMYK-Separation. Non-fatal — fehlt gs/ICC, bleibt das
+      // unkonvertierte PDF mit Warnung im Result.
+      if (standard === 'pdfx' && !sample) {
+        updateJob(jobId, { progress: 85, statusText: 'job.phase.convertPdfx' });
+        let conv = { available: false, reason: 'convert-error' };
+        try {
+          conv = await convertToPdfX(buffer, { title: book.name || 'Document', signal });
+        } catch (e) {
+          if (e?.name === 'AbortError') throw e;
+          log.warn(`PDF/X conversion threw (${e.message}); ignoring`);
+        }
+        if (conv.available && conv.buffer) {
+          buffer = conv.buffer;
+          log.info(`PDF/X-3 erzeugt (OutputIntent=${conv.identifier}, job=${jobId})`);
+        } else {
+          log.warn(`PDF/X conversion unavailable (${conv.reason}); liefere unkonvertiertes PDF (job=${jobId})`);
+        }
+        pdfx = { applied: !!conv.available, reason: conv.reason || null, identifier: conv.identifier || null };
       }
-      if (conv.available && conv.buffer) {
-        buffer = conv.buffer;
-        log.info(`PDF/X-3 erzeugt (OutputIntent=${conv.identifier}, job=${jobId})`);
-      } else {
-        log.warn(`PDF/X conversion unavailable (${conv.reason}); liefere unkonvertiertes PDF (job=${jobId})`);
-      }
-      pdfx = { applied: !!conv.available, reason: conv.reason || null, identifier: conv.identifier || null };
-    }
+    });
 
     const slug = resolveSlug(bundle);
     let filename = buildExportFilename({
@@ -416,6 +415,22 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     // als fertig melden.
     checkCancelled();
     pdfResults.set(jobId, { buffer, mime: 'application/pdf', filename });
+
+    // Gezählte Innenteil-Seitenzahl buchweit merken (Rückenbreite, KDP-Bundsteg):
+    // nur nach einem vollständigen Innenteil des Live-Buchs — Probeseiten zählen
+    // ein Kapitel, eine Fassung einen alten Stand. Schreiben nur mit
+    // Schreibrecht am Buch (Export erlaubt schon `viewer`).
+    let pagesCounted = false;
+    if (target === 'interior' && scope === 'book' && !sample && !snapshotId
+        && Number.isInteger(interiorPageCount) && interiorPageCount > 0
+        && hasMinRole(getBookRole(book.id, userEmail), 'editor')) {
+      try {
+        pagesCounted = setBookPublicationInteriorPages(book.id, interiorPageCount);
+        if (pagesCounted) log.info(`Innenteil-Seitenzahl ${interiorPageCount} in book_publication uebernommen`);
+      } catch (e) {
+        log.warn(`Innenteil-Seitenzahl nicht gespeichert (${e.message})`);
+      }
+    }
 
     const sizeKb = Math.round(buffer.length / 1024);
     const normLog = standard === 'pdfx'
@@ -435,6 +450,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       coverInInterior,
       interiorPages,
       interiorPageCount,
+      pagesCounted,
       lowResImages,
       hyphenationDisabled,
       renderWarnings,
@@ -479,7 +495,10 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
   const userEmail = sessionEmail(req);
 
   // Fassungs-Export: snapshotId gesetzt → immer ganzes Buch, Innenteil.
-  const snapshotId = toIntId(req.body?.snapshot_id || req.body?.snapshotId);
+  // Gesetzt, aber keine gueltige ID → 400, nie still der Live-Stand.
+  const rawSnap = req.body?.snapshot_id ?? req.body?.snapshotId;
+  const snapshotId = (rawSnap == null || rawSnap === '') ? null : toIntId(rawSnap);
+  if (rawSnap != null && rawSnap !== '' && !snapshotId) return res.status(400).json({ error_code: 'INVALID_SNAPSHOT_ID' });
 
   const rawTarget = snapshotId ? 'interior' : String(req.body?.target || 'interior').toLowerCase();
   const target = VALID_TARGETS.has(rawTarget) ? rawTarget : null;
@@ -534,7 +553,7 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
   if (!profile || profile.user_email !== userEmail) return res.status(404).json({ error_code: 'PROFILE_NOT_FOUND' });
 
   // Fassung muss existieren (entityId ist bei snapshotId immer die bookId).
-  if (snapshotId && !getSnapshot(entityId, snapshotId)) {
+  if (snapshotId && !getSnapshotMeta(entityId, snapshotId)) {
     return res.status(404).json({ error_code: 'SNAPSHOT_NOT_FOUND' });
   }
 

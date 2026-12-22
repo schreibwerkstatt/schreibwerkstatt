@@ -15,6 +15,9 @@
 //   5. Der Ziel-Picker fuegt am Caret ein (Range-API, kein execCommand).
 //   6. Paste behaelt den Verweis und wirft fremde <span>-Huellen weg.
 //   7. Abbildungen einer Seite werden als Ziel indiziert und im Picker angeboten.
+//   8. Klick auf einen Verweis oeffnet den Picker zum Bearbeiten: Ziel und
+//      Anzeigeform vorbefuellt, Uebernehmen ersetzt am Ort, Esc setzt den
+//      Caret dahinter.
 //
 // Konventionen wie notebook-cite.spec.js: Inhalt wird ANGEHAENGT (ein Save, der
 // den Text auf < 20 % kuerzt, oeffnet den Bestaetigungsdialog), und jeder Test
@@ -270,4 +273,83 @@ test('Verweis erscheint in der Leseansicht', async ({ page }) => {
     return view ? view.querySelectorAll(`span.xref[data-xref-id="${id}"]`).length : -1;
   }, chId);
   expect(inView).toBe(1);
+});
+
+test('Klick auf einen Verweis oeffnet den Picker zum Bearbeiten; Uebernehmen ersetzt am Ort', async ({ page }) => {
+  await bootSeededBook(page);
+  const { chapters } = await targets(page);
+  expect(chapters.length).toBeGreaterThan(1);
+  const [a, b] = chapters;
+
+  await openPageInEdit(page, 2);
+  await page.evaluate((id) => {
+    const editEl = document.querySelector('#editor-card .page-content-view--editing');
+    editEl.insertAdjacentHTML('beforeend',
+      `<p id="xref-edit">siehe <span class="xref" data-xref="chapter" data-xref-id="${id}" data-xref-fmt="number">1</span> dort</p>`);
+    editEl.querySelector('#xref-edit span.xref').setAttribute('contenteditable', 'false');
+  }, a.target);
+
+  const ctxState = () => page.evaluate(() => {
+    const ctx = window.Alpine.$data(document.querySelector('[x-data="editorToolbarCard"]'));
+    return {
+      show: ctx.xrefShow, loading: ctx.xrefLoading, editing: ctx.xrefEditing,
+      fmt: ctx.xrefFmt, first: ctx.xrefHits[0] ? String(ctx.xrefHits[0].target) : null,
+    };
+  });
+
+  // Esc nach dem Klick: Verweis bleibt, Caret steht HINTER ihm (nicht auf ihm —
+  // sonst ueberschriebe der naechste Tastendruck den Verweis).
+  await page.click('#editor-card .page-content-view--editing #xref-edit span.xref');
+  await expect.poll(async () => (await ctxState()).show && !(await ctxState()).loading).toBe(true);
+  const opened = await ctxState();
+  expect(opened.editing).toBe(true);
+  expect(opened.fmt).toBe('number');
+  expect(opened.first).toBe(String(a.target));
+  // Der Picker nimmt den Fokus ins Suchfeld (wie beim Einfügen) — erst dann
+  // gehört Esc ihm.
+  await expect(page.locator('.edit-xref-panel input[type="text"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await ctxState()).show).toBe(false);
+  const caret = await page.evaluate(() => {
+    const sel = getSelection();
+    const p = document.querySelector('#editor-card .page-content-view--editing #xref-edit');
+    const ref = p.querySelector('span.xref');
+    const r = sel.getRangeAt(0);
+    return {
+      collapsed: sel.isCollapsed,
+      after: r.startContainer === p && r.startOffset === Array.from(p.childNodes).indexOf(ref) + 1,
+      refs: p.querySelectorAll('span.xref').length,
+    };
+  });
+  expect(caret).toEqual({ collapsed: true, after: true, refs: 1 });
+
+  // Bearbeiten: anderes Ziel, Vorgabe-Form.
+  await page.click('#editor-card .page-content-view--editing #xref-edit span.xref');
+  await expect.poll(async () => (await ctxState()).show && !(await ctxState()).loading).toBe(true);
+  await page.evaluate((target) => {
+    const ctx = window.Alpine.$data(document.querySelector('[x-data="editorToolbarCard"]'));
+    ctx.xrefFmt = 'label';
+    ctx._commitXref(ctx.xrefTargets.find(t => t.kind === 'chapter' && String(t.target) === String(target)));
+  }, b.target);
+
+  const res = await page.evaluate(() => {
+    const p = document.querySelector('#editor-card .page-content-view--editing #xref-edit');
+    const el = p.querySelector('span.xref[data-xref-id]');
+    return {
+      refs: p.querySelectorAll('span.xref').length,
+      id: el.getAttribute('data-xref-id'),
+      fmt: el.getAttribute('data-xref-fmt'),
+      editable: el.getAttribute('contenteditable'),
+      text: p.textContent,
+      dirty: window.__app.editDirty,
+      style: p.querySelectorAll('[style]').length,
+    };
+  });
+  expect(res.refs).toBe(1);
+  expect(res.id).toBe(String(b.target));
+  expect(res.fmt).toBeNull();
+  expect(res.editable).toBe('false');
+  expect(res.text).toMatch(/^siehe Kapitel \S+ dort$/);
+  expect(res.dirty).toBe(true);
+  expect(res.style).toBe(0);
 });

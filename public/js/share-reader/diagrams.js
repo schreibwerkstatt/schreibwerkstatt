@@ -53,8 +53,10 @@ function readerTheme() {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'default';
 }
 
-/** Alle Diagramme im Artikel rendern. Einmal beim Laden — die Leseansicht ist
- *  statisch, es gibt kein Nachladen von Inhalt. */
+/** Alle Diagramme im Artikel rendern, beim Laden und nach jedem Themewechsel
+ *  des Lesers (Theme-Wahl im ⋯-Menü setzt `data-theme`, bei «auto» folgt die
+ *  Ansicht dem System). Der Server-Render trägt beide Themes im Markup; der
+ *  Rückfall rendert nur eines und muss deshalb neu zeichnen. */
 export async function setupDiagrams(root) {
   const article = root || document.querySelector('.share-content');
   if (!article) return;
@@ -69,34 +71,50 @@ export async function setupDiagrams(root) {
     return; // Quelltext bleibt stehen.
   }
 
-  // `htmlLabels: false` ist Pflicht, nicht Geschmack: mit HTML-Labels steckt
-  // mermaid <foreignObject> ins SVG, und das rendert kein E-Book-Reader und kein
-  // Rasterizer. `securityLevel: 'strict'` schaltet Klick-Handler und rohes HTML
-  // in Labels ab — der Diagramm-Code stammt aus dem Manuskript. Farben aus der
-  // App-Palette, dieselbe wie im Server-Render.
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    htmlLabels: false,
-    flowchart: { htmlLabels: false, useMaxWidth: true },
-    ...mermaidThemeConfig(readerTheme()),
-    fontFamily: 'inherit',
-  });
+  let drawn = null; // Theme des letzten Durchgangs
+  let running = null;
+  async function draw() {
+    const theme = readerTheme();
+    if (theme === drawn) return;
+    drawn = theme;
+    // `htmlLabels: false` ist Pflicht, nicht Geschmack: mit HTML-Labels steckt
+    // mermaid <foreignObject> ins SVG, und das rendert kein E-Book-Reader und kein
+    // Rasterizer. `securityLevel: 'strict'` schaltet Klick-Handler und rohes HTML
+    // in Labels ab — der Diagramm-Code stammt aus dem Manuskript. Farben aus der
+    // App-Palette, dieselbe wie im Server-Render.
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      htmlLabels: false,
+      flowchart: { htmlLabels: false, useMaxWidth: true },
+      ...mermaidThemeConfig(theme),
+      fontFamily: 'inherit',
+    });
 
-  let i = 0;
-  for (const el of blocks) {
-    const code = (el.textContent || '').trim();
-    try {
-      const { svg } = await mermaid.render('share-mmd-' + (i++), code);
-      const host = document.createElement('div');
-      host.className = RENDER_CLASS;
-      host.innerHTML = svg;
-      el.insertAdjacentElement('afterend', host);
-      el.classList.add('mermaid--rendered');
-    } catch {
-      // Ungueltiges Diagramm: Quelltext stehen lassen, naechstes versuchen.
+    let i = 0;
+    for (const el of blocks) {
+      const code = (el.textContent || '').trim();
+      try {
+        const { svg } = await mermaid.render(`share-mmd-${theme}-${i++}`, code);
+        let host = el.nextElementSibling;
+        if (!host || !host.classList.contains(RENDER_CLASS)) {
+          host = document.createElement('div');
+          host.className = RENDER_CLASS;
+          el.insertAdjacentElement('afterend', host);
+        }
+        host.innerHTML = svg;
+        el.classList.add('mermaid--rendered');
+      } catch {
+        // Ungueltiges Diagramm: Quelltext stehen lassen, naechstes versuchen.
+      }
     }
   }
+  // Durchgänge nacheinander: ein Wechsel während des Renderns zeichnet danach neu.
+  const redraw = () => { running = (running || Promise.resolve()).then(draw, draw); return running; };
+
+  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', redraw);
+  await redraw();
 }
 
 setupDiagrams();

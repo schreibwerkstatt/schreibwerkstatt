@@ -85,11 +85,20 @@ router.get('/profiles/:id', (req, res) => {
   res.json(profile);
 });
 
+// `config` im Body: fehlend/null = nicht mitgeschickt; sonst muss es ein
+// Objekt sein. validateConfig machte aus `[]` oder `"x"` still die Defaults und
+// ueberschriebe so das ganze Profil.
+function _isInvalidConfig(config) {
+  if (config == null) return false;
+  return typeof config !== 'object' || Array.isArray(config);
+}
+
 router.post('/profiles', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
   const { name, config, clone_from } = req.body || {};
   const safeName = String(name || '').trim().slice(0, NAME_MAX);
   if (!safeName) return res.status(400).json({ error_code: 'NAME_REQUIRED' });
+  if (!clone_from && _isInvalidConfig(config)) return res.status(400).json({ error_code: 'INVALID_CONFIG' });
 
   const existing = listPdfExportProfiles(0, userEmail);
   if (existing.length >= PROFILE_MAX_PER_SCOPE) {
@@ -105,7 +114,7 @@ router.post('/profiles', jsonBody, (req, res) => {
     if (!src || src.user_email !== userEmail) return res.status(404).json({ error_code: 'CLONE_SOURCE_NOT_FOUND' });
     cfg = validateConfig(src.config);
   } else {
-    cfg = validateConfig(config || defaultConfig());
+    cfg = validateConfig(config ?? defaultConfig());
   }
   if (_rejectDisallowedFont(res, cfg)) return;
 
@@ -131,6 +140,7 @@ router.put('/profiles/:id', jsonBody, (req, res) => {
   if (err) return res.status(err.status).json({ error_code: err.error_code });
 
   const { name, config } = req.body || {};
+  if (_isInvalidConfig(config)) return res.status(400).json({ error_code: 'INVALID_CONFIG' });
   const safeName = name != null ? String(name).trim().slice(0, NAME_MAX) : profile.name;
   if (!safeName) return res.status(400).json({ error_code: 'NAME_REQUIRED' });
 
@@ -142,7 +152,7 @@ router.put('/profiles/:id', jsonBody, (req, res) => {
     }
   }
 
-  const cfg = validateConfig(config || profile.config);
+  const cfg = validateConfig(config ?? profile.config);
   if (_rejectDisallowedFont(res, cfg)) return;
 
   let updated;

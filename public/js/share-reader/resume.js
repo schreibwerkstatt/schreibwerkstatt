@@ -1,12 +1,19 @@
 'use strict';
 // Weiterlesen-Position für den Share-Reader. Eigenständiges Modul (kein Alpine),
 // liest #share-config selbst — analog dwell.js. Merkt sich pro Link (Token) den
-// zuletzt erreichten Scroll-Anteil in localStorage und bietet beim nächsten
-// Besuch einen „Weiterlesen"-Chip an, der dorthin springt.
+// obersten sichtbaren Absatz in localStorage und bietet beim nächsten Besuch
+// einen „Weiterlesen"-Chip an, der dorthin springt.
 //
-// Anteil statt Pixel: der Buchinhalt ist live (Autor editiert weiter), ein
-// Bruchteil (0..1) übersteht moderate Längenänderungen robuster als eine
-// absolute Pixelposition. Progressive Enhancement — ohne JS kein Merken.
+// Block-ID statt Scroll-Anteil: der Buchinhalt ist live (der Autor schreibt
+// weiter), ein neuer Absatz weiter vorn verschiebt jeden Anteil, die `data-bid`
+// des Absatzes bleibt. `off` = Anteil innerhalb des Absatzes (lange Absätze),
+// `frac` = Gesamt-Anteil als Rückfall, falls der Absatz gelöscht wurde. Ein
+// alter Eintrag (nur Zahl) gilt als `frac`.
+//
+// Gespeichert wird erst, wenn der Leser gelesen hat: solange der Chip offen ist
+// oder niemand über die Startzone hinaus gescrollt hat, bleibt die gemerkte
+// Stelle stehen — sonst überschriebe schon das Öffnen der Seite sie mit „oben".
+// Progressive Enhancement — ohne JS kein Merken.
 
 (function () {
   const cfgEl = document.getElementById('share-config');
@@ -18,27 +25,71 @@
   const I18N = CFG.i18n || {};
   const t = (k) => I18N[k] || k;
   const KEY = 'sw_share_pos_' + TOKEN;
+  const article = document.getElementById('share-article');
 
   function maxScroll() {
     const doc = document.documentElement;
     return Math.max(0, doc.scrollHeight - doc.clientHeight);
   }
-  function currentFraction() {
+  function startZone() { return window.innerHeight * 0.5; }
+  // Unterkante des klebenden Kopfs: was darunter beginnt, ist „oben sichtbar".
+  function topInset() {
+    const h = document.querySelector('.share-header');
+    return h ? Math.max(0, h.getBoundingClientRect().bottom) : 0;
+  }
+  function blocks() { return article ? article.querySelectorAll('[data-bid]') : []; }
+
+  function currentPos() {
     const max = maxScroll();
-    if (max <= 0) return 0;
-    return Math.min(1, Math.max(0, (window.scrollY || 0) / max));
+    const frac = max > 0 ? Math.min(1, Math.max(0, (window.scrollY || 0) / max)) : 0;
+    const inset = topInset();
+    for (const b of blocks()) {
+      const r = b.getBoundingClientRect();
+      if (r.bottom <= inset + 1) continue;
+      const off = r.height > 0 ? Math.min(1, Math.max(0, (inset - r.top) / r.height)) : 0;
+      return { bid: b.getAttribute('data-bid'), off: Math.round(off * 1000) / 1000, frac };
+    }
+    return { frac };
   }
 
-  // Gespeicherte Position anbieten (nur wenn nennenswert weit, aber nicht schon
-  // am Ende, und der Inhalt überhaupt scrollbar ist).
-  let saved = 0;
-  try { saved = parseFloat(localStorage.getItem(KEY) || '0') || 0; } catch { saved = 0; }
-  const scrollable = maxScroll() > window.innerHeight * 0.5;
-  if (scrollable && saved > 0.05 && saved < 0.92) {
-    showResumeChip(saved);
+  function readSaved() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch { return null; }
+    if (!raw) return null;
+    try {
+      const v = JSON.parse(raw);
+      if (typeof v === 'number') return Number.isFinite(v) ? { frac: v } : null;
+      return v && typeof v === 'object' ? v : null;
+    } catch { return null; }
   }
 
-  function showResumeChip(fraction) {
+  // Ziel-Scrollhöhe einer gemerkten Stelle (null = nicht auflösbar).
+  function targetTop(pos) {
+    if (pos.bid && article) {
+      const b = [...blocks()].find(x => x.getAttribute('data-bid') === pos.bid);
+      if (b) {
+        const r = b.getBoundingClientRect();
+        return window.scrollY + r.top + (Number(pos.off) || 0) * r.height - topInset();
+      }
+    }
+    const f = Number(pos.frac);
+    return Number.isFinite(f) ? f * maxScroll() : null;
+  }
+
+  let chipOpen = false;
+  let readPastStart = false;
+
+  const saved = readSaved();
+  if (saved) {
+    const top = targetTop(saved);
+    const max = maxScroll();
+    // Anbieten nur, wenn nennenswert weit drin, nicht schon am Ende und der
+    // Inhalt überhaupt scrollbar ist.
+    if (top != null && max > startZone() && top > startZone() && top < max * 0.92) showResumeChip(saved);
+  }
+
+  function showResumeChip(pos) {
+    chipOpen = true;
     const chip = document.createElement('div');
     chip.className = 'share-resume';
     chip.setAttribute('role', 'status');
@@ -52,23 +103,29 @@
     dismiss.type = 'button';
     dismiss.className = 'share-resume__dismiss';
     dismiss.textContent = '×';
-    dismiss.setAttribute('aria-label', t('cancel'));
+    dismiss.setAttribute('aria-label', t('close'));
 
     chip.appendChild(go);
     chip.appendChild(dismiss);
     document.body.appendChild(chip);
 
-    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    go.addEventListener('click', () => {
-      const top = fraction * maxScroll();
-      window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
-      chip.remove();
-    });
-    dismiss.addEventListener('click', () => chip.remove());
     // Sobald der Leser selbst nahe an die Zielstelle scrollt, ist der Chip obsolet.
     const onScroll = () => {
-      if (Math.abs(currentFraction() - fraction) < 0.05) { chip.remove(); window.removeEventListener('scroll', onScroll); }
+      const top = targetTop(pos);
+      if (top != null && Math.abs(window.scrollY - top) < window.innerHeight * 0.5) close();
     };
+    function close() {
+      chip.remove();
+      chipOpen = false;
+      window.removeEventListener('scroll', onScroll);
+    }
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    go.addEventListener('click', () => {
+      const top = targetTop(pos);
+      close();
+      if (top != null) window.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+    });
+    dismiss.addEventListener('click', close);
     window.addEventListener('scroll', onScroll, { passive: true });
   }
 
@@ -76,10 +133,12 @@
   let raf = null;
   function persist() {
     raf = null;
-    try { localStorage.setItem(KEY, String(currentFraction())); } catch {}
+    if (chipOpen || !readPastStart) return;
+    try { localStorage.setItem(KEY, JSON.stringify(currentPos())); } catch {}
   }
   let last = 0;
   window.addEventListener('scroll', () => {
+    if ((window.scrollY || 0) > startZone()) readPastStart = true;
     const now = Date.now();
     if (now - last < 800) return;
     last = now;

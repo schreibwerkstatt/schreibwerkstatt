@@ -79,6 +79,11 @@ test('fallbackFamily: 5er-Serie inkl. Suffix-/Punktversionen', () => {
   // Opus 5.5 hat einen eigenen (guenstigeren) Tarif — darf nicht am 'claude-opus-5'-Prefix haengenbleiben.
   assert.equal(fallbackFamily('claude-opus-5-5'),        'claude-opus-5-5');
   assert.equal(fallbackFamily('claude-opus-5-5[1m]'),    'claude-opus-5-5');
+  // Opus/Sonnet 5.6 ebenso: am 'claude-opus-5'-Prefix kostete Opus 5.6 $5/$25 statt $4/$20.
+  assert.equal(fallbackFamily('claude-opus-5-6'),        'claude-opus-5-6');
+  assert.equal(fallbackFamily('claude-opus-5-6[1m]'),    'claude-opus-5-6');
+  assert.equal(fallbackFamily('claude-sonnet-5-6'),      'claude-sonnet-5-6');
+  assert.equal(fallbackFamily('claude-sonnet-5-6[1m]'),  'claude-sonnet-5-6');
   assert.equal(fallbackFamily('claude-sonnet-5'),        'claude-sonnet-5');
   assert.equal(fallbackFamily('claude-sonnet-5[1m]'),    'claude-sonnet-5');
   assert.equal(fallbackFamily('claude-fable-5'),         'claude-fable-5');
@@ -89,6 +94,14 @@ test('fallbackFamily: 5er-Serie inkl. Suffix-/Punktversionen', () => {
   // Die 4.x-Familien bleiben unberuehrt (5er-Regex darf nicht zu breit greifen).
   assert.equal(fallbackFamily('claude-opus-4-8[1m]'),    'claude-opus-4-8');
   assert.equal(fallbackFamily('claude-sonnet-4-6'),      'claude-sonnet-4-6');
+});
+
+test('costUsd: Opus 5.6 / Sonnet 5.6 eigene Tarife (Cache-Read 0.05x Input)', () => {
+  const m = 1_000_000;
+  assert.equal(costUsd({ provider: 'claude', model: 'claude-opus-5-6', tokensIn: m, tokensOut: m }), 24.0);
+  assert.equal(costUsd({ provider: 'claude', model: 'claude-opus-5-6', cacheReadIn: m }), 0.20);
+  assert.equal(costUsd({ provider: 'claude', model: 'claude-sonnet-5-6', tokensIn: m, tokensOut: m }), 12.0);
+  assert.equal(costUsd({ provider: 'claude', model: 'claude-sonnet-5-6', cacheReadIn: m }), 0.10);
 });
 
 // Drift-Gate: das Ledger friert die USD pro Call ein. Ein Modell OHNE Tarif
@@ -105,8 +118,8 @@ test('PRICING: jedes per Setting waehlbare Claude-Modell hat einen Tarif', () =>
   // Die aktuell empfohlenen Modelle aus docs/komplett.md + docs/ai-providers.md.
   // Neues Modell in einer Empfehlung ⇒ hier UND in lib/pricing.js ergaenzen.
   const candidates = new Set([...declared,
-    'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6',
-    'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5',
+    'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6',
+    'claude-sonnet-5-6', 'claude-sonnet-5-5','claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5', 'claude-haiku-4-5',
     'claude-fable-5', 'claude-fable-5-1',
   ]);
   for (const model of candidates) {

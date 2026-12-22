@@ -7,14 +7,14 @@
 // einen kombinierten Single-Call, andere Provider der Cloud-Klasse den vollen
 // Kombi-Prompt, lange Abschnitte in Stücken.
 
-const { aiCall, i18nError, updateJob, _modelName, bindJobTier } = require('./shared');
+const { aiCall, i18nError, updateJob, _modelName, bindJobTier, retryOnTransientAi, jobAbortControllers } = require('./shared');
 const appSettings = require('../../lib/app-settings');
 const logger = require('../../logger');
 const { _claudeUsesAdaptiveThinking } = require('../../lib/ai');
 const { bindJobOverride, openaiCompatReasoningBudget } = require('../../lib/ai/config');
 const { getContext } = require('../../lib/log-context');
 const { mergePasses } = require('../../lib/lektorat-consolidate');
-const { chunkingApplies, chunkText, chunkContext } = require('../../lib/lektorat-chunks');
+const { chunksFor, chunkContext } = require('../../lib/lektorat-chunks');
 
 // Ob der Split gefahren wird (fokussierte Einzel-Pässe statt einem grossen Kombi-Call).
 // Unabhängig von der Lauf-Anzahl. Lokale Provider ignorieren das (immer 1 Kombi-Call).
@@ -99,11 +99,18 @@ function _statusLine(jobId, total) {
 // dublettenfreien fehler-Liste. Split AUS oder lokaler Provider:
 // genau EIN kombinierter Call (Rechtschreibung + Stil + Szenen zusammen). Rückgabe
 // hat stets die Form { fehler, szenen, stilanalyse, fazit } — Cache/History/Frontend gleich.
-// Split + langer Abschnitt (lib/lektorat-chunks.js#chunkingApplies): Objektiv- und
+// Split + langer Abschnitt (lib/lektorat-chunks.js#chunksFor): Objektiv- und
 // Stil-Pass je Stück, der Stil-Pass dort ohne szenen/stilanalyse/fazit; die kommen
 // aus einem Bewertungs-Pass über den ganzen Abschnitt. Alle Befunde gehen in einen
 // Merge über den ganzen Text. `cacheBlocks` (nur Claude, siehe sharedHeadBlocks):
 // in Stücken teilen die Prompts eines Passes einen gecachten Kopf und starten gestaffelt.
+// Pflichtfeld jedes Befund-Passes. Fehlt `fehler`, ist der Pass gescheitert — eine
+// leere Liste wäre ein falsches «nichts gefunden» und landete im Cache.
+function checkFehler(r) {
+  if (!Array.isArray(r?.fehler)) throw i18nError('job.error.fehlerArrayMissing');
+  return r;
+}
+
 // Ausgabe-Deckel je Teil-Call (Tokens, inkl. Denken): ohne Wert gälte das Modell-
 // maximum (128K), und ein Ausreisser in Schleife kostete ein Vielfaches eines
 // normalen Laufs (beobachtet: 82K Output auf 63K Input). Ein normaler Pass liegt bei
@@ -138,11 +145,30 @@ async function lektoratAnalyze({
   // Lange Abschnitte in Stücken (lib/lektorat-chunks.js): je Stück Objektiv + Stil
   // (Split) bzw. ein Kombi-Call (andere Provider der Cloud-Klasse), jeweils ohne
   // Bewertung, dazu EIN Bewertungs-Pass über den ganzen Abschnitt.
-  const chunks = chunkingApplies(text.length, { local, split, provider }) ? chunkText(text) : null;
+  const chunks = chunksFor(text, { local, split, provider });
+  // Abbruch je Abschnitt: scheitert ein Teil-Call, ist der Abschnitt verloren —
+  // die übrigen Calls (andere Stücke, Bewertung) brechen dann ab statt weiter zu
+  // kosten, und wartende Calls der Semaphore starten nicht mehr. Der Job-Abbruch
+  // gilt zusätzlich (aiCall verkettet beide Signale).
+  const section = new AbortController();
+  const jobSignal = jobAbortControllers.get(jobId)?.signal;
+  const slotSignal = jobSignal ? AbortSignal.any([jobSignal, section.signal]) : section.signal;
   // Batch: `callLimit` deckelt die gleichzeitigen Calls über alle Seiten des Laufs
   // (ai.lektorat_batch_concurrency) — ein Abschnitt in Stücken feuert sonst ein
   // Vielfaches der Calls, mit denen der Seiten-Pool rechnet.
-  const limited = (fn) => (callLimit ? callLimit(fn) : fn());
+  const limited = (fn) => (callLimit ? callLimit(fn, slotSignal) : fn());
+  // Jeder Teil-Call: abgerissene Übertragung einmal wiederholen (wie die
+  // Komplettanalyse), mit dem Abbruch-Signal des Abschnitts. Die Wiederholung
+  // behält ihren Platz in der Semaphore.
+  // Scheitert er endgültig, bricht er den Abschnitt sofort ab — noch bevor die
+  // Semaphore ihren Platz an den nächsten wartenden Call weitergibt.
+  const call = (label, prompt, ...rest) => retryOnTransientAi(
+    () => aiCall(jobId, tok, prompt, system, ...rest, `${pfx}${label}`, section.signal),
+    { log: logger, label: `Lektorat ${pfx}${label}` },
+  ).catch((e) => {
+    if (e?.name !== 'AbortError' && !section.signal.aborted) section.abort(e);
+    throw e;
+  });
 
   const trackPasses = fromPct != null && toPct != null;
   const total = !split ? (chunks ? chunks.length + 1 : 1) : chunks ? chunks.length * 2 + 1 : 2;
@@ -159,158 +185,176 @@ async function lektoratAnalyze({
     : chunks ? stueckArt : 'am Stück (Objektiv + Stil)';
   logger.info(`Lektorat-Plan${at}:${text.length} Z., ${planArt}, Cache-Blöcke ${cacheBlocks ? 'ja' : 'nein'}, ${total} Calls${callLimit ? ', Buch-Lektorat' : ''}.`);
 
-  if (!split && !chunks) {
-    const prompt = buildLektoratPrompt(text, promptOpts);
-    const result = await aiCall(jobId, tok, prompt, system, fromPct, toPct, 5000, 0.2, lektoratMaxTokens(text.length), undefined, kombiSchema, undefined, null, `${pfx}kombi`);
-    if (!Array.isArray(result?.fehler)) throw i18nError('job.error.fehlerArrayMissing');
-    logger.info(`Lektorat-Befunde${at}: ${result.fehler.length} (ein Pass).`);
-    return result;
-  }
+  try {
+    if (!split && !chunks) {
+      const prompt = buildLektoratPrompt(text, promptOpts);
+      const result = await call('kombi', prompt, fromPct, toPct, 5000, 0.2, lektoratMaxTokens(text.length), undefined, kombiSchema, undefined, null);
+      checkFehler(result);
+      logger.info(`Lektorat-Befunde${at}: ${result.fehler.length} (ein Pass).`);
+      return result;
+    }
 
-  if (!tok.inflight) tok.inflight = new Map();   // parallele Live-Token-Summierung
-  // Fortschritt über alle Teil-Calls verteilen, sofern ein Bereich vorgegeben ist
-  // (Einzel-Lektorat). Im Batch (fromPct/toPct = null) steuert der Job den Balken
-  // per Seiten-Zähler – dann weder Range noch Teil-Call-Zähler setzen (der würde
-  // sonst die Seiten-Statuszeile überschreiben).
-  if (trackPasses) {
-    tok.progressRange = { from: fromPct, to: toPct, total };
-    tok.progressParts = new Map();
-  }
-  // Status-Zeile: nach jedem fertigen Teil-Call hochzählen (parallele Calls beenden
-  // out-of-order → reine „X von Y fertig"-Zählung, kein Pass-Name). Gibt r durch,
-  // damit die Ergebnisse der aiCalls unverändert weiterverwendet werden.
-  const tick = (r) => {
-    status?.passDone();
-    return r;
-  };
-  const objektivSchema = buildObjektivLektoratSchema({
-    buchtyp, textsorte, hasFiguren: (promptOpts.figuren || []).length > 0,
-  });
-
-  // Prompts der beiden Pässe über EINEN Text (ganzer Abschnitt oder Stück).
-  function objektivPromptFor(passText, promptOpts) {
-    return buildObjektivLektoratPrompt(passText, {
-      figuren: promptOpts.figuren, figurenBeziehungen: promptOpts.figurenBeziehungen,
-      orte: promptOpts.orte, pageName: promptOpts.pageName, chapterName: promptOpts.chapterName,
-      // Quellennachweis-Schutz gilt in BEIDEN Pässen: der Objektiv-Pass prüft
-      // Rechtschreibung/Grammatik und würde Autorennamen + Jahreszahlen im
-      // Kurzbeleg sonst anstreichen.
-      hatBelege: promptOpts.hatBelege,
-      // Benutzer-Wörterbuch: der Objektiv-Pass ist der, der Rechtschreibung prüft.
-      woerterbuch: promptOpts.woerterbuch,
-      // Korrektur-Sprache der Locale (ss statt ß, British spelling).
-      korrekturRegeln: promptOpts.korrekturRegeln,
-      // Chat-Schreibweise im Nachrichtenverlauf: vor allem hier, wo Satzzeichen geprüft werden.
-      hatNachrichten: promptOpts.hatNachrichten,
-      langCode: promptOpts.langCode,
-      // Volle Locale: en-GB und en-US setzen Anführungszeichen verschieden.
-      locale: promptOpts.locale,
-      // Schreibstelle: ein abgebrochener letzter Satz ist dort kein Grammatik-Befund.
-      schreibfront: promptOpts.schreibfront,
-      // Buchtyp entscheidet, welche objektiven Typen es überhaupt gibt (Fach-Profile:
-      // nur rechtschreibung + grammatik, kein Dialogformat/Figurenkonsistenz).
-      buchtyp,
-      textsorte,
-    });
-  }
-  // Stil-Pass: eigener User-Prompt, eigenes Schema — das Enum lässt die objektiven
-  // Typen weg, die der Objektiv-Pass liefert.
-  const stilPromptFor = (passText, promptOpts, ohneBewertung) =>
-    buildStilLektoratPrompt(passText, { ...promptOpts, ohneBewertung });
-  const runObjektiv = (prompt, passLen, onStart = null, label = 'objektiv') =>
-    limited(() => aiCall(jobId, tok, prompt, system, null, null, 4000, 0.2, lektoratMaxTokens(passLen), undefined, objektivSchema, undefined, onStart, `${pfx}${label}`)).then(tick);
-  const runStil = (prompt, passLen, stilSchema, onStart = null, label = 'stil') =>
-    limited(() => aiCall(jobId, tok, prompt, system, null, null, 5000, 0.2, lektoratMaxTokens(passLen), undefined, stilSchema, undefined, onStart, `${pfx}${label}`)).then(tick);
-  // Befundzahl je Pass vor dem Zusammenführen und danach (Merge entfernt Doppelungen).
-  const logBefunde = (passes, merged) => logger.info(`Lektorat-Befunde${at}: ${passes.map(([n, l]) => `${n} ${l}`).join(', ')} → ${merged} nach Zusammenführung.`);
-  const checkStil = (stil) => {
-    if (!Array.isArray(stil?.fehler)) throw i18nError('job.error.fehlerArrayMissing');
-    return stil;
-  };
-  const objFehler = (obj) => (Array.isArray(obj?.fehler) ? obj.fehler : []);
-
-  if (!chunks) {
-    // Am Stück: Objektiv- und Stil-Pass parallel. Kein gemeinsamer Prompt-Kopf
-    // (verschiedene Prompts und Schemas), darum auch kein Staffeln.
-    const stilSchema = buildLektoratSchema({ buchtyp, textsorte, stilOnly: true });
-    const [obj, stil] = await Promise.all([
-      runObjektiv(objektivPromptFor(text, promptOpts), text.length),
-      runStil(stilPromptFor(text, promptOpts, false), text.length, stilSchema),
-    ]);
-    checkStil(stil);
-    const fehler = mergePasses([objFehler(obj), stil.fehler], text);
-    logBefunde([['objektiv', objFehler(obj).length], ['stil', stil.fehler.length]], fehler.length);
-    return { fehler, szenen: stil.szenen, stilanalyse: stil.stilanalyse, fazit: stil.fazit };
-  }
-
-  // In Stücken: jedes Stück sieht den Text davor/danach als Lesekontext (am Rand
-  // des Abschnitts die echten Nachbarauszüge), eine eigene Stil-Obergrenze aus der
-  // Stücklänge und die Schreibstelle nur im letzten Stück.
-  // lektorat-filter lädt dieses Modul selbst (splitEnabled) — darum erst hier.
-  const { effectiveStylisticCap } = require('./lektorat-filter');
-  const bewertungSchema = buildBewertungLektoratSchema();
-  const bewertungPromise = limited(() => aiCall(jobId, tok, buildBewertungLektoratPrompt(text, promptOpts), system,
-    null, null, 3000, 0.2, lektoratMaxTokens(text.length), undefined, bewertungSchema, undefined, null, `${pfx}bewertung`)).then(tick);
-  bewertungPromise.catch(() => {});
-  const last = chunks.length - 1;
-  const chunkOpts = chunks.map((c, i) => {
-    const { before, after } = chunkContext(text, c);
-    return {
-      ...promptOpts,
-      stylisticCap: effectiveStylisticCap(c.text.length),
-      previousExcerpt: i === 0 ? promptOpts.previousExcerpt : before,
-      nextExcerpt: i === last ? promptOpts.nextExcerpt : after,
-      previousChapter: i === 0 ? promptOpts.previousChapter : null,
-      nextChapter: i === last ? promptOpts.nextChapter : null,
-      schreibfront: i === last ? promptOpts.schreibfront : false,
-      stueckDavor: i > 0,
-      stueckDanach: i < last,
+    if (!tok.inflight) tok.inflight = new Map();   // parallele Live-Token-Summierung
+    // Fortschritt über alle Teil-Calls verteilen, sofern ein Bereich vorgegeben ist
+    // (Einzel-Lektorat). Im Batch (fromPct/toPct = null) steuert der Job den Balken
+    // per Seiten-Zähler – dann weder Range noch Teil-Call-Zähler setzen (der würde
+    // sonst die Seiten-Statuszeile überschreiben).
+    if (trackPasses) {
+      tok.progressRange = { from: fromPct, to: toPct, total };
+      tok.progressParts = new Map();
+    }
+    // Status-Zeile: nach jedem fertigen Teil-Call hochzählen (parallele Calls beenden
+    // out-of-order → reine „X von Y fertig"-Zählung, kein Pass-Name). Gibt r durch,
+    // damit die Ergebnisse der aiCalls unverändert weiterverwendet werden.
+    const tick = (r) => {
+      status?.passDone();
+      return r;
     };
-  });
-  if (!split) {
-    // Kombi in Stücken (Provider der Cloud-Klasse ausser Claude): je Stück der volle
-    // Kombi-Prompt ohne Bewertung. Ohne Prompt-Cache kein gemeinsamer Kopf und kein
-    // Staffeln; die Calls laufen so parallel, wie der Provider-Gate es zulässt.
-    const kombiStueckSchema = buildLektoratSchema({ buchtyp, textsorte, ohneBewertung: true });
+    const objektivSchema = buildObjektivLektoratSchema({
+      buchtyp, textsorte, hasFiguren: (promptOpts.figuren || []).length > 0,
+    });
+
+    // Prompts der beiden Pässe über EINEN Text (ganzer Abschnitt oder Stück).
+    function objektivPromptFor(passText, promptOpts) {
+      return buildObjektivLektoratPrompt(passText, {
+        figuren: promptOpts.figuren, figurenBeziehungen: promptOpts.figurenBeziehungen,
+        orte: promptOpts.orte, pageName: promptOpts.pageName, chapterName: promptOpts.chapterName,
+        // Quellennachweis-Schutz gilt in BEIDEN Pässen: der Objektiv-Pass prüft
+        // Rechtschreibung/Grammatik und würde Autorennamen + Jahreszahlen im
+        // Kurzbeleg sonst anstreichen.
+        hatBelege: promptOpts.hatBelege,
+        // Benutzer-Wörterbuch: der Objektiv-Pass ist der, der Rechtschreibung prüft.
+        woerterbuch: promptOpts.woerterbuch,
+        // Korrektur-Sprache der Locale (ss statt ß, British spelling).
+        korrekturRegeln: promptOpts.korrekturRegeln,
+        // Chat-Schreibweise im Nachrichtenverlauf: vor allem hier, wo Satzzeichen geprüft werden.
+        hatNachrichten: promptOpts.hatNachrichten,
+        langCode: promptOpts.langCode,
+        // Volle Locale: en-GB und en-US setzen Anführungszeichen verschieden.
+        locale: promptOpts.locale,
+        // Schreibstelle: ein abgebrochener letzter Satz ist dort kein Grammatik-Befund.
+        schreibfront: promptOpts.schreibfront,
+        // Buchtyp entscheidet, welche objektiven Typen es überhaupt gibt (Fach-Profile:
+        // nur rechtschreibung + grammatik, kein Dialogformat/Figurenkonsistenz).
+        buchtyp,
+        textsorte,
+      });
+    }
+    // Stil-Pass: eigener User-Prompt, eigenes Schema — das Enum lässt die objektiven
+    // Typen weg, die der Objektiv-Pass liefert.
+    const stilPromptFor = (passText, promptOpts, ohneBewertung) =>
+      buildStilLektoratPrompt(passText, { ...promptOpts, ohneBewertung });
+    const runObjektiv = (prompt, passLen, onStart = null, label = 'objektiv') =>
+      limited(() => call(label, prompt, null, null, 4000, 0.2, lektoratMaxTokens(passLen), undefined, objektivSchema, undefined, onStart)).then(tick);
+    const runStil = (prompt, passLen, stilSchema, onStart = null, label = 'stil') =>
+      limited(() => call(label, prompt, null, null, 5000, 0.2, lektoratMaxTokens(passLen), undefined, stilSchema, undefined, onStart)).then(tick);
+    // Befundzahl je Pass vor dem Zusammenführen und danach (Merge entfernt Doppelungen).
+    const logBefunde = (passes, merged) => logger.info(`Lektorat-Befunde${at}: ${passes.map(([n, l]) => `${n} ${l}`).join(', ')} → ${merged} nach Zusammenführung.`);
+    // Pflichtfelder: jeder Befund-Pass liefert `fehler`, der Bewertungs-Pass alle drei
+    // Bewertungsfelder (buildBewertungLektoratSchema). Fehlt eines, ist der Abschnitt
+    // gescheitert — ein leeres Ergebnis landete sonst im Cache und gälte als geprüft.
+    const checkBewertung = (b) => {
+      if (!Array.isArray(b?.szenen) || typeof b?.stilanalyse !== 'string' || typeof b?.fazit !== 'string') {
+        throw i18nError('job.error.bewertungMissing');
+      }
+      return b;
+    };
+
+    if (!chunks) {
+      // Am Stück: Objektiv- und Stil-Pass parallel. Kein gemeinsamer Prompt-Kopf
+      // (verschiedene Prompts und Schemas), darum auch kein Staffeln.
+      const stilSchema = buildLektoratSchema({ buchtyp, textsorte, stilOnly: true });
+      const [obj, stil] = await Promise.all([
+        runObjektiv(objektivPromptFor(text, promptOpts), text.length),
+        runStil(stilPromptFor(text, promptOpts, false), text.length, stilSchema),
+      ]);
+      checkFehler(obj); checkFehler(stil);
+      const fehler = mergePasses([obj.fehler, stil.fehler], text);
+      logBefunde([['objektiv', obj.fehler.length], ['stil', stil.fehler.length]], fehler.length);
+      return { fehler, szenen: stil.szenen, stilanalyse: stil.stilanalyse, fazit: stil.fazit };
+    }
+
+    // In Stücken: jedes Stück sieht den Text davor/danach als Lesekontext (am Rand
+    // des Abschnitts die echten Nachbarauszüge), eine eigene Stil-Obergrenze aus der
+    // Stücklänge und die Schreibstelle nur im letzten Stück.
+    // lektorat-filter lädt dieses Modul selbst (splitEnabled) — darum erst hier.
+    const { effectiveStylisticCap } = require('./lektorat-filter');
+    const bewertungSchema = buildBewertungLektoratSchema();
+    const bewertungPromise = limited(() => call('bewertung', buildBewertungLektoratPrompt(text, promptOpts),
+      null, null, 3000, 0.2, lektoratMaxTokens(text.length), undefined, bewertungSchema, undefined, null)).then(tick);
+    // Scheitert die Bewertung, ist der Abschnitt verloren: Stück-Calls abbrechen.
+    bewertungPromise.catch((e) => section.abort(e));
+    const last = chunks.length - 1;
+    const chunkOpts = chunks.map((c, i) => {
+      const { before, after } = chunkContext(text, c);
+      return {
+        ...promptOpts,
+        stylisticCap: effectiveStylisticCap(c.text.length),
+        previousExcerpt: i === 0 ? promptOpts.previousExcerpt : before,
+        nextExcerpt: i === last ? promptOpts.nextExcerpt : after,
+        previousChapter: i === 0 ? promptOpts.previousChapter : null,
+        nextChapter: i === last ? promptOpts.nextChapter : null,
+        schreibfront: i === last ? promptOpts.schreibfront : false,
+        stueckDavor: i > 0,
+        stueckDanach: i < last,
+      };
+    });
+    if (!split) {
+      // Kombi in Stücken (Provider der Cloud-Klasse ausser Claude): je Stück der volle
+      // Kombi-Prompt ohne Bewertung. Ohne Prompt-Cache kein gemeinsamer Kopf und kein
+      // Staffeln; die Calls laufen so parallel, wie der Provider-Gate es zulässt.
+      const kombiStueckSchema = buildLektoratSchema({ buchtyp, textsorte, ohneBewertung: true });
+      const n = chunks.length;
+      const parts = await Promise.all(chunks.map((c, i) => limited(() => call(`kombi ${i + 1}/${n}`,
+        buildLektoratPrompt(c.text, { ...chunkOpts[i], ohneBewertung: true }), null, null, 5000, 0.2,
+        lektoratMaxTokens(c.text.length), undefined, kombiStueckSchema, undefined, null)).then(tick)));
+      parts.forEach(checkFehler);
+      const bewertung = checkBewertung(await bewertungPromise);
+      const fehler = mergePasses(parts.map(r => r.fehler), text, chunks.map(c => c.start));
+      logBefunde([['kombi', parts.reduce((s, r) => s + r.fehler.length, 0)]], fehler.length);
+      return { fehler, szenen: bewertung.szenen, stilanalyse: bewertung.stilanalyse, fazit: bewertung.fazit };
+    }
+    const stilSchema = buildLektoratSchema({ buchtyp, textsorte, stilOnly: true, ohneBewertung: true });
+    // Prompt-Caching (nur Claude): die Stück-Prompts eines Passes sind bis kurz vor
+    // dem Text identisch (Aufgabe + Regel-Korpus, mehrere tausend Tokens). Der
+    // gemeinsame Kopf wird ein eigener Cache-Block, und je Pass startet erst EIN
+    // Stück; die übrigen folgen, sobald dessen Antwort streamt — vorher ist der
+    // Cache-Eintrag nicht lesbar, und parallel abgeschickte Calls zahlen alle den
+    // vollen Input-Preis. Der System-Prompt (gleiches Schema je Pass) liest dabei mit.
+    const cache = cacheBlocks;
+    const prep = (list) => (cache ? sharedHeadBlocks(list) : list);
+    const objPrompts = prep(chunks.map((c, i) => objektivPromptFor(c.text, chunkOpts[i])));
+    const stilPrompts = prep(chunks.map((c, i) => stilPromptFor(c.text, chunkOpts[i], true)));
+    // Gemeinsamer Kopf je Pass: Länge des Cache-Blocks oder warum es keinen gibt.
+    const headInfo = (list) => (Array.isArray(list[0]) ? `${list[0][0].text.length} Z. Cache-Block` : (cache ? 'kein Block (Kopf unter Mindestlänge)' : 'kein Cache'));
+    logger.info(`Lektorat-Stückköpfe${at}:objektiv ${headInfo(objPrompts)}, stil ${headInfo(stilPrompts)}; Start ${cache ? 'gestaffelt' : 'parallel'}.`);
+    const t0 = Date.now();
+    const onRelease = (pass) => () => logger.info(`Lektorat-Staffelung ${pfx}${pass}: Stück 1 streamt nach ${((Date.now() - t0) / 1000).toFixed(1)}s, Stücke 2–${chunks.length} starten.`);
+    const launch = cache ? staggered : (ls) => ls.map(l => l(null));
     const n = chunks.length;
-    const parts = await Promise.all(chunks.map((c, i) => limited(() => aiCall(jobId, tok,
-      buildLektoratPrompt(c.text, { ...chunkOpts[i], ohneBewertung: true }), system, null, null, 5000, 0.2,
-      lektoratMaxTokens(c.text.length), undefined, kombiStueckSchema, undefined, null, `${pfx}kombi ${i + 1}/${n}`)).then(tick)));
-    parts.forEach(checkStil);
-    const bewertung = await bewertungPromise;
-    const fehler = mergePasses(parts.map(r => r.fehler), text);
-    logBefunde([['kombi', parts.reduce((s, r) => s + r.fehler.length, 0)]], fehler.length);
-    return { fehler, szenen: bewertung?.szenen, stilanalyse: bewertung?.stilanalyse, fazit: bewertung?.fazit };
+    const objPromises = launch(chunks.map((c, i) => (onStart) => runObjektiv(objPrompts[i], c.text.length, onStart, `objektiv ${i + 1}/${n}`)), onRelease('objektiv'));
+    const stilPromises = launch(chunks.map((c, i) => (onStart) => runStil(stilPrompts[i], c.text.length, stilSchema, onStart, `stil ${i + 1}/${n}`)), onRelease('stil'));
+    const [objs, stils] = await Promise.all([Promise.all(objPromises), Promise.all(stilPromises)]);
+    objs.forEach(checkFehler);
+    stils.forEach(checkFehler);
+    const bewertung = checkBewertung(await bewertungPromise);
+    // Befunde eines Stücks werden ab dessen Anfang verortet: ein kurzes `original`
+    // («dass») stünde sonst am ersten Vorkommen im Abschnitt, in einem fremden Stück.
+    const fehler = mergePasses(chunks.flatMap((c, i) => [objs[i].fehler, stils[i].fehler]), text,
+      chunks.flatMap(c => [c.start, c.start]));
+    logBefunde([
+      ['objektiv', objs.reduce((s, o) => s + o.fehler.length, 0)],
+      ['stil', stils.reduce((s, st) => s + st.fehler.length, 0)],
+    ], fehler.length);
+    return { fehler, szenen: bewertung.szenen, stilanalyse: bewertung.stilanalyse, fazit: bewertung.fazit };
+  } catch (err) {
+    // Ein abgebrochener Geschwister-Call wirft AbortError; nach aussen geht der
+    // Fehler, der den Abschnitt beendet hat — ein AbortError beendete im
+    // Buch-Lektorat den ganzen Lauf statt nur diesen Abschnitt.
+    const cause = section.signal.aborted && !jobSignal?.aborted ? section.signal.reason : err;
+    section.abort(cause);
+    throw cause;
   }
-  const stilSchema = buildLektoratSchema({ buchtyp, textsorte, stilOnly: true, ohneBewertung: true });
-  // Prompt-Caching (nur Claude): die Stück-Prompts eines Passes sind bis kurz vor
-  // dem Text identisch (Aufgabe + Regel-Korpus, mehrere tausend Tokens). Der
-  // gemeinsame Kopf wird ein eigener Cache-Block, und je Pass startet erst EIN
-  // Stück; die übrigen folgen, sobald dessen Antwort streamt — vorher ist der
-  // Cache-Eintrag nicht lesbar, und parallel abgeschickte Calls zahlen alle den
-  // vollen Input-Preis. Der System-Prompt (gleiches Schema je Pass) liest dabei mit.
-  const cache = cacheBlocks;
-  const prep = (list) => (cache ? sharedHeadBlocks(list) : list);
-  const objPrompts = prep(chunks.map((c, i) => objektivPromptFor(c.text, chunkOpts[i])));
-  const stilPrompts = prep(chunks.map((c, i) => stilPromptFor(c.text, chunkOpts[i], true)));
-  // Gemeinsamer Kopf je Pass: Länge des Cache-Blocks oder warum es keinen gibt.
-  const headInfo = (list) => (Array.isArray(list[0]) ? `${list[0][0].text.length} Z. Cache-Block` : (cache ? 'kein Block (Kopf unter Mindestlänge)' : 'kein Cache'));
-  logger.info(`Lektorat-Stückköpfe${at}:objektiv ${headInfo(objPrompts)}, stil ${headInfo(stilPrompts)}; Start ${cache ? 'gestaffelt' : 'parallel'}.`);
-  const t0 = Date.now();
-  const onRelease = (pass) => () => logger.info(`Lektorat-Staffelung ${pfx}${pass}: Stück 1 streamt nach ${((Date.now() - t0) / 1000).toFixed(1)}s, Stücke 2–${chunks.length} starten.`);
-  const launch = cache ? staggered : (ls) => ls.map(l => l(null));
-  const n = chunks.length;
-  const objPromises = launch(chunks.map((c, i) => (onStart) => runObjektiv(objPrompts[i], c.text.length, onStart, `objektiv ${i + 1}/${n}`)), onRelease('objektiv'));
-  const stilPromises = launch(chunks.map((c, i) => (onStart) => runStil(stilPrompts[i], c.text.length, stilSchema, onStart, `stil ${i + 1}/${n}`)), onRelease('stil'));
-  const [objs, stils] = await Promise.all([Promise.all(objPromises), Promise.all(stilPromises)]);
-  stils.forEach(checkStil);
-  const bewertung = await bewertungPromise;
-  const fehler = mergePasses(chunks.flatMap((c, i) => [objFehler(objs[i]), stils[i].fehler]), text);
-  logBefunde([
-    ['objektiv', objs.reduce((s, o) => s + objFehler(o).length, 0)],
-    ['stil', stils.reduce((s, st) => s + st.fehler.length, 0)],
-  ], fehler.length);
-  return { fehler, szenen: bewertung?.szenen, stilanalyse: bewertung?.stilanalyse, fazit: bewertung?.fazit };
 }
 
 // Gemeinsamer Kopf der Stück-Prompts eines Passes als Cache-Block. Länge = längstes

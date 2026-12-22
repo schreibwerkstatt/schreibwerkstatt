@@ -122,6 +122,9 @@ export function registerIdeenBoardCard() {
 
     loading: false,
     busy: false,
+    // Zaehler fuer `_holdBusy` (ideen-board/actions.js): solange > 0, geben
+    // Einzelschritte `busy` nicht frei.
+    _busyHold: 0,
     errorMessage: '',
 
     // SortableJS-Instanzen der Status-Zellen (eine je Bahn × Spalte).
@@ -153,7 +156,8 @@ export function registerIdeenBoardCard() {
         // Offline vorgemerkte Ideen sind auf dem Server: neu laden, damit die
         // temporären IDs den echten weichen (repo/ideen-queue.js).
         extraListeners: [
-          { type: EVT.IDEEN_QUEUE_CHANGED, handler: (e) => { if (e.detail?.flushed && window.__app?.showIdeenBoardCard) this.loadBoard(); } },
+          // Still: das Board bleibt stehen, nur die geänderten Zeilen kommen neu.
+          { type: EVT.IDEEN_QUEUE_CHANGED, handler: (e) => { if (e.detail?.flushed && window.__app?.showIdeenBoardCard) this.loadBoard({ silent: true }); } },
         ],
       });
 

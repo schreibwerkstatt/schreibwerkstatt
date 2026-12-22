@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 13 · editorApi 1",
+    "version": "api 14 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 13,
+    "x-api": 14,
     "x-editor-api": 1
   },
   "components": {
@@ -1397,6 +1397,11 @@
           "updated_at": {
             "type": "string",
             "description": "Server-Zeitstempel, ISO-8601 UTC mit Millisekunden (`…T…:…:….sssZ`). Unverändert zurückschicken.",
+            "format": "date-time"
+          },
+          "anchored_at": {
+            "type": "string",
+            "description": "Seit wann die Idee an ihrem aktuellen Ort hängt: Anlage bzw. letzter Anker-Wechsel (Abschnitt, Kapitel, Buch). Bei Ideen von vor api 14 das Anlegedatum.",
             "format": "date-time"
           },
           "check_hint": {
@@ -3433,6 +3438,7 @@
           "android"
         ],
         "summary": "Idee ändern: Text, Stufe, Anker-Umzug",
+        "description": "Ein Wechsel der Stufe oder des Ankers ist ein Zellwechsel im Board: `sort_order` wird 0 (oben in der neuen Zelle). Ein Anker-Wechsel setzt ausserdem `anchored_at` neu. Gleiche Stufe bzw. gleicher Anker ändert beides nicht.",
         "parameters": [
           {
             "name": "id",

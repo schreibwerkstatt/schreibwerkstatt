@@ -80,6 +80,7 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
   const chip = el('div', 'share-identity-bar');
   sec.appendChild(chip);
 
+  let syncFailed = false;
   function renderChip() {
     chip.innerHTML = '';
     const name = savedName();
@@ -93,6 +94,13 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
     btn.type = 'button';
     btn.addEventListener('click', () => (openModal || openNameModal)());
     chip.appendChild(btn);
+    // Name/Mail lokal gesetzt, aber auf den bisherigen Kommentaren nicht
+    // nachgezogen (Netz/Server) — sonst zeigte der Chip still den neuen Stand.
+    if (syncFailed) {
+      const err = el('p', 'share-identity-bar__error', t('identity_sync_failed'));
+      err.setAttribute('role', 'alert');
+      chip.appendChild(err);
+    }
   }
 
   function openNameModal() {
@@ -155,7 +163,12 @@ export function setupIdentity({ t, menuSection, onIdentityChange }) {
       closeNameModal(true);
       // Bisherige eigene Kommentare auf Name + Mail nachziehen (Server matcht über
       // reader_token), dann Threads neu laden.
-      if ((n !== prevN || e !== prevE) && typeof onIdentityChange === 'function') onIdentityChange(n, e);
+      if ((n !== prevN || e !== prevE) && typeof onIdentityChange === 'function') {
+        syncFailed = false;
+        Promise.resolve(onIdentityChange(n, e)).then((ok) => {
+          if (ok === false) { syncFailed = true; renderChip(); }
+        });
+      }
     }
     save.addEventListener('click', commit);
     // Enter während einer IME-Komposition bestätigt die Zeichenwahl, nicht das Feld.

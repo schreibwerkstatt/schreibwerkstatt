@@ -141,7 +141,8 @@ export function registerBookEditorCard() {
     _loadToken: 0,            // Re-Entry-Guard gegen überholende _load-Responses
     _pendingMousedown: null,
     _findRecomputeTimer: null,
-    _findAnchor: null,        // Caret beim Öffnen der Suche (book-editor/find.js)
+    _findRefreshTimer: null,  // Treffer nach Änderungen von aussen nachziehen (find.js#_scheduleFindRefresh)
+    _findAnchor: null,       // Caret beim Öffnen der Suche (book-editor/find.js)
     _switching: false,        // Buch-/Ansichtswechsel läuft (_resetSession) — kein Bearbeiten
     _switchRuns: 0,           // laufende _resetSession-Durchgänge (Sperre fällt beim letzten)
     _lastInputAt: 0,          // letzte Eingabe im aktiven Block (activation.js)
@@ -280,7 +281,7 @@ export function registerBookEditorCard() {
       if (window.__app) window.__app.bookEditorWriting = false;
       this._autosave?.clearAll();
       this._savedFlash?.clearAll();
-      if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
+      this._clearFindTimers();
       this._clearConflictDefer();
       this._teardownOutlineObserver();
       this._teardownDiagramObserver();
@@ -316,17 +317,23 @@ export function registerBookEditorCard() {
       } finally {
         if (--this._switchRuns === 0) this._switching = false;
       }
-      // Ungespeichert, aber als Entwurf gesichert: die Outbox sendet nach.
-      const unsafe = lost.filter(b => b.draftFailed).length;
-      if (lost.length > 0) {
-        const app = window.__app;
-        app?.setStatus?.(unsafe ? app.t('bookEditor.unsavedOnSwitch', { n: unsafe }) : app.t('bookEditor.keptAsDraft', { n: lost.length }), !!unsafe, 8000);
-      }
+      this._reportLost(lost);
       // Neuerer Wechsel während des Speicherns: der räumt selbst ab.
       if (token !== this._loadToken) return;
+      this._wipeSession();
+      if (!reload) return;
+      if (!window.__app?.showBookEditorCard) return;
+      const bookId = Alpine.store('nav').selectedBookId;
+      if (bookId) await this._load(bookId);
+    },
+
+    // Session-State des geladenen Buchs verwerfen: Timer, Observer, Markierungen,
+    // Verläufe und alle Felder aus `sessionState()`. Für Buch-/Ansichtswechsel
+    // und für ein `_load`, das ein anderes Buch lädt als das geladene.
+    _wipeSession() {
       this._autosave.clearAll();
       this._savedFlash.clearAll();
-      if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
+      this._clearFindTimers();
       this._clearConflictDefer();
       this._teardownOutlineObserver();
       this._teardownDiagramObserver();
@@ -336,10 +343,15 @@ export function registerBookEditorCard() {
       this._railInvalidateLoad();
       this._historyDropAll();
       Object.assign(this, sessionState());
-      if (!reload) return;
-      if (!window.__app?.showBookEditorCard) return;
-      const bookId = Alpine.store('nav').selectedBookId;
-      if (bookId) await this._load(bookId);
+    },
+
+    // Bilanz nach `_settleBlocks`: ungespeichert, aber als Entwurf gesichert →
+    // Hinweis (die Outbox sendet nach); nicht einmal lokal gesichert → Warnung.
+    _reportLost(lost) {
+      if (!lost.length) return;
+      const unsafe = lost.filter(b => b.draftFailed).length;
+      const app = window.__app;
+      app?.setStatus?.(unsafe ? app.t('bookEditor.unsavedOnSwitch', { n: unsafe }) : app.t('bookEditor.keptAsDraft', { n: lost.length }), !!unsafe, 8000);
     },
 
     // Ungespeicherte/laufende Blöcke zu Ende bringen, bevor `blocks` ersetzt
@@ -347,6 +359,12 @@ export function registerBookEditorCard() {
     // speichern. Liefert die Blöcke, die dirty geblieben sind (als Entwurf
     // gesichert, die Outbox sendet nach). Gemeinsam für Buch-/Ansichtswechsel
     // und Neuladen (Re-Klick auf die offene Karte).
+    //
+    // Offline-Blöcke laufen hier NICHT noch einmal: ihr letzter Save scheiterte
+    // am Netz, ihr Stand liegt als Entwurf, und Online-Retry bzw. Outbox senden
+    // nach. Ein erneuter Versuch hielte den Wechsel bei hängendem Server je
+    // Block bis zu den Timeouts von Pre-Check und PUT fest (30 s + 90 s), und
+    // `_switching` sperrte so lange das Bearbeiten.
     async _settleBlocks() {
       this._autosave.clearAll();
       this._flushBlockDrafts();
@@ -354,27 +372,51 @@ export function registerBookEditorCard() {
       if (!pending.length) return [];
       if (this._queueRun) { try { await this._queueRun; } catch { /* Fehler steht am Block */ } }
       for (const b of pending) {
-        if (b.dirty && !b.saving && !b.conflict) await this._saveBlock(b);
+        if (b.dirty && !b.saving && !b.conflict && !b.offline && !b.deleted) await this._saveBlock(b);
       }
       return pending.filter(b => b.dirty);
     },
 
     // ── Laden ──────────────────────────────────────────────────────────────
-    async _load(bookId) {
+    // `data`: schon geholte Antwort (Server-Probe nach einem Offline-Laden,
+    // drafts.js#_reloadIfServerBack) — das Buch nicht ein zweites Mal laden.
+    async _load(bookId, { data: prefetched = null } = {}) {
       if (!bookId) return;
       // Buchwechsel und showFlag-Watch können beide laden; ohne Token gewinnt
       // die langsamere Response und schreibt das alte Buch in die Karte.
       const token = ++this._loadToken;
-      // Neuladen über laufender Arbeit (Re-Klick, `card:refresh`): erst sichern.
-      // Sonst liefe ein Save auf verwaisten Block-Objekten weiter, und ein
-      // ausstehender Entwurf landete nach dem Neuaufbau.
+      const sameBook = this._loadedBookId != null && String(this._loadedBookId) === String(bookId);
+      // Neuladen über laufender Arbeit (Re-Klick, `card:refresh`, «Neu laden»):
+      // erst sichern. Sonst liefe ein Save auf verwaisten Block-Objekten weiter,
+      // und ein ausstehender Entwurf landete nach dem Neuaufbau.
       if (this.blocks.some(b => b.kind === 'page' && (b.dirty || b.saving))) {
-        await this._settleBlocks();
+        const lost = await this._settleBlocks();
         if (token !== this._loadToken) return;
+        // Weder gespeichert noch lokal gesichert: ein Neuaufbau desselben Buchs
+        // verwürfe den Text endgültig — dann lieber nicht neu laden.
+        const unsafe = lost.filter(b => b.draftFailed).length;
+        if (sameBook && unsafe) {
+          const app = window.__app;
+          app?.setStatus?.(app.tn('bookEditor.reloadBlocked', unsafe), true, 10000);
+          return;
+        }
+        this._reportLost(lost);
       }
+      // Anderes Buch als das geladene: hat dieses `_load` einen Buchwechsel
+      // überholt (`_resetSession` räumt dann nicht mehr ab), stünde sonst
+      // Session-State des alten Buchs weiter da — offenes Konflikt-Modal,
+      // Kommentar-Auswahl, eingeklappte Kapitel.
+      if (this._loadedBookId != null && !sameBook) {
+        const keep = { findOpen: this.findOpen, findTerm: this.findTerm, findReplace: this.findReplace, _pendingReplacePreview: this._pendingReplacePreview };
+        this._wipeSession();
+        Object.assign(this, keep);
+      }
+      // Gleiches Buch neu aufgebaut: der Abschnitt oben im Bild bleibt, wo er war.
+      const scrollAnchor = sameBook ? this._captureScrollAnchor() : null;
       this._autosave.clearAll();
       this._savedFlash.clearAll();
       this._clearConflictDefer();
+      this._clearFindTimers();
       this.loading = true;
       this.loadError = '';
       this.blocks = [];
@@ -391,7 +433,7 @@ export function registerBookEditorCard() {
       this._findAnchor = null;
       clearHighlights();
       try {
-        const data = await fetchBookContents(bookId);
+        const data = prefetched || await fetchBookContents(bookId);
         if (token !== this._loadToken) return;
         this.blocks = buildBlocksFromPages(data.pages || [], data.chapters || null);
         this.offlineSource = !!data.offline;
@@ -413,6 +455,7 @@ export function registerBookEditorCard() {
         // Outline-IntersectionObserver nach Render bauen + Scroll-Fade-Scrollbar
         // am Inhaltsverzeichnis (gleiches Auto-Hide-Pattern wie der Sidebar-Tree).
         this.$nextTick(() => {
+          this._restoreScrollAnchor(scrollAnchor);
           this._initOutlineObserver();
           window.__app?._bindScrollFade?.(this.$root.querySelector('.book-editor-outline'));
           if (this.findOpen) this._resumeFind();

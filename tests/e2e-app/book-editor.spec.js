@@ -300,6 +300,55 @@ test('Find: Ersetzen und Neuladen springen nicht an den Buchanfang', async ({ pa
   guard.assertClean('Bucheditor: Find-Position');
 });
 
+test('«Neu laden» lässt den Abschnitt oben im Bild an seinem Platz', async ({ page }) => {
+  // Niedriges Fenster: auch ein kleines Testbuch scrollt.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  const guard = attachConsoleGuard(page);
+  await openBookEditor(page);
+  const cards = card(page).locator('.book-editor-page-card');
+  test.skip(await cards.count() < 2, 'Testbuch braucht zwei Abschnitte');
+
+  // Letzten Abschnitt ganz nach oben holen: tief im Stream, damit der leere
+  // Stream während des Ladens den Scroll wirklich klemmt.
+  const target = cards.last();
+  await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const id = await target.getAttribute('data-outline-page-id');
+  const topBefore = await target.evaluate((el) => el.getBoundingClientRect().top);
+  // Anker ist der oberste Abschnitt im Beobachtungsband (Inhaltsverzeichnis).
+  await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).visiblePageId), { timeout: 5000 })
+    .not.toBeNull();
+
+  // Antwort zurückhalten, bis feststeht, ob der leere Stream geklemmt hat —
+  // sonst prüfte der Test nichts (kurzes Buch, hohe Seitenleiste).
+  let release;
+  const held = new Promise((r) => { release = r; });
+  await page.route(/\/book-editor\/\d+\/contents/, async (route) => { await held; await route.continue(); });
+  const scrollY = () => page.evaluate(() => {
+    const el = document.querySelector('.card--bookeditor .book-editor-page-card');
+    let box = el?.parentElement;
+    while (box && box !== document.body) {
+      const oy = getComputedStyle(box).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && box.scrollHeight > box.clientHeight) return box.scrollTop;
+      box = box.parentElement;
+    }
+    return window.scrollY;
+  });
+  const yBefore = await scrollY();
+  const reload = page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).reloadStructure());
+  await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).loading)).toBe(true);
+  const clamped = (await page.evaluate(() => window.scrollY)) < yBefore - 50;
+  release();
+  await reload;
+  await page.unroute(/\/book-editor\/\d+\/contents/);
+  test.skip(!clamped, 'Leerer Stream klemmt den Scroll in diesem Layout nicht — nichts zu prüfen');
+  await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).loading)).toBe(false);
+  const after = card(page).locator(`.book-editor-page-card[data-outline-page-id="${id}"]`);
+  // Sub-Pixel-Lagen runden je nach Layout-Pass verschieden: 2 px Spiel.
+  await expect.poll(() => after.evaluate((el, t0) => Math.abs(el.getBoundingClientRect().top - t0) <= 2, topBefore), { timeout: 5000 })
+    .toBe(true);
+  guard.assertClean('Bucheditor: Scrollposition über Neu laden');
+});
+
 test('Outline-Chevron klappt ein Kapitel ein', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await openBookEditor(page);

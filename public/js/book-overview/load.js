@@ -17,6 +17,20 @@ const fetchJsonRetry = (url, opts) => fetchJsonRetryBase(url, opts, 'bookOvervie
 // mit nav.pages heraus, und die Liste bliebe sonst kürzer.
 export const RECENT_SHOW_LIMIT = 5;
 
+// Laufender Load je Karten-Instanz. Ausserhalb des Alpine-State: ein Promise im
+// reaktiven Proxy wird beim `await` mit dem Proxy als `this` aufgerufen und
+// wirft (gleiche Begründung wie bookscope.js#_dailyProgressInflight). WeakMap,
+// damit eine zerstörte Karte nichts festhält. Schlüssel ist der rohe Kontext
+// (Alpine.raw), sonst trüge jeder Aufruf über einen anderen Proxy einen
+// eigenen Eintrag.
+const _inflightMap = new WeakMap();
+const _raw = (ctx) => (typeof Alpine !== 'undefined' && Alpine.raw ? Alpine.raw(ctx) : ctx);
+const _inflight = {
+  get: (ctx) => _inflightMap.get(_raw(ctx)),
+  set: (ctx, p) => _inflightMap.set(_raw(ctx), p),
+  delete: (ctx) => _inflightMap.delete(_raw(ctx)),
+};
+
 // Bereits geladener Katalog (Alpine.store('catalog')) für das aktuelle Buch, oder
 // null. Der Katalog wird beim Buchwechsel geleert (app-view/bookscope.js#
 // _resetBookScopedState) und nur von Ladern mit Buchwechsel-Guard befüllt —
@@ -41,6 +55,11 @@ export const OVERVIEW_PARTS = {
   lektorat: true, rueckblick: true,
   plot: false, motifs: false, lexicon: false, ideen: false, bookChat: false,
 };
+
+// Fehler-Schlüssel, nach denen die Analyse-Zählkacheln (Figuren/Szenen/Orte)
+// leer sein können, ohne dass die Komplettanalyse fehlt: das ganze Bündel oder
+// einer der drei Teile (readOverviewBundle).
+const ANALYSIS_PARTS = ['overview', 'figuren', 'szenen', 'orte'];
 
 /** Pure: gebündelte Antwort `{ parts }` in Tile-Daten + Fehler-/Rechte-Listen.
  *  `bundle === null` (Request ganz ausgefallen) → ein Eintrag `overview` im
@@ -132,14 +151,20 @@ export const loadMethods = {
     // tragen (und hat ggf. den Katalog-Cache benutzt). Buchwechsel setzt
     // _loadingBookId auf die neue ID; In-flight-Antworten fürs alte Buch fallen
     // durch den overviewBookId-Guard raus, ein gemerkter Refresh verfällt.
+    // Der zweite Aufruf bekommt den laufenden Load zurück, nicht ein sofort
+    // aufgelöstes Promise: Wer darauf wartet (Kartenwechsel-Überblendung via
+    // settleShowLoads), soll die Übersicht geladen statt leer einblenden.
     if (this._loadingBookId != null && String(this._loadingBookId) === String(bookId)) {
       if (opts.fresh) this._pendingFreshLoad = { bookId, opts: { ...opts } };
-      return;
+      return _inflight.get(this) || undefined;
     }
     if (this._pendingFreshLoad && String(this._pendingFreshLoad.bookId) !== String(bookId)) {
       this._pendingFreshLoad = null;
     }
-    await this._loadBookOverviewOnce(bookId, opts);
+    const run = this._loadBookOverviewOnce(bookId, opts);
+    _inflight.set(this, run);
+    try { await run; }
+    finally { if (_inflight.get(this) === run) _inflight.delete(this); }
     const pending = this._pendingFreshLoad;
     if (pending && this._loadingBookId == null
         && String(pending.bookId) === String(bookId)
@@ -287,6 +312,9 @@ export const loadMethods = {
     if (typeof window === 'undefined') return;
     const app = window.__app;
     if (!app) return;
+    // Ohne Schreibrecht kein Abgleich: /sync/book verlangt editor und antwortete
+    // nur mit 403 — Stale-POST samt Seitenliste wären umsonst geschickt.
+    if (typeof app.canEdit === 'function' && !app.canEdit()) return;
     if (this._statsSyncBookId === bookId) return;
     if (this._staleCheckBookId === bookId) return;
     this._staleCheckBookId = bookId;
@@ -386,6 +414,11 @@ export const loadMethods = {
     // Ohne Leserecht auf die Analyse-Ergebnisse (Betrachter: `forbidden`) sind die
     // Zählkacheln nicht leer, sondern unsichtbar — kein Handlungsaufruf.
     if ((this.overviewForbidden || []).length) return false;
+    // Ausgefallener Teil (oder ganzes Bündel): leere Listen sind dann kein
+    // Befund, und der Klick startete eine teure Analyse für ein längst
+    // analysiertes Buch. Der Fehler-Banner trägt diese Lage.
+    const errors = this.overviewLoadErrors || [];
+    if (ANALYSIS_PARTS.some(k => errors.includes(k))) return false;
     if (komplettHiddenFor(this.overviewBuchtyp)) return false;
     if (!(Alpine.store('nav').pages || []).length) return false;
     // Rohzahl der Szenen: ob die Analyse lief, nicht was die Kachel zählt

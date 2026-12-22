@@ -403,6 +403,17 @@ test('pageChatPreflight: Abschnitt über dem Deckel → 422 mit chars/max, sonst
   assert.equal(await pageChatPreflight({ page_id: 999999, book_id: OWNED_BOOK }, USER), null);
 });
 
+test('pageChatPreflight: Frage über dem Deckel → 422 PAGE_CHAT_MESSAGE_TOO_LARGE, vor dem Laden des Abschnitts', async () => {
+  const { pageChatPreflight } = require('../../routes/jobs/chat/page-chat');
+  const { getContextConfigFor, resolveProvider } = require('../../lib/ai');
+  const { messageMax } = pageChatBudget(getContextConfigFor(resolveProvider({ userEmail: USER })));
+  assert.equal(await pageChatPreflight({ page_id: OWNED_PAGE, book_id: OWNED_BOOK }, USER, 'kurz'), null);
+  const block = await pageChatPreflight({ page_id: OWNED_PAGE, book_id: OWNED_BOOK }, USER, 'x'.repeat(messageMax + 1));
+  assert.equal(block.status, 422);
+  assert.equal(block.error_code, 'PAGE_CHAT_MESSAGE_TOO_LARGE');
+  assert.deepEqual(block.params, { chars: messageMax + 1, max: messageMax });
+});
+
 test('_handleChatPost: Preflight lehnt ab → Antwort raus, keine Frage in der Session', async () => {
   const sid = ownedSession(OWNED_PAGE);
   const out = await post(sid, {
@@ -612,4 +623,81 @@ test('runChatJob: übernommene Lektorat-Befunde fehlen im Prompt, offene, Szenen
   assert.match(sys, /SZENE-D/);
   assert.match(sys, /FAZIT-C/);
   assert.match(sys, /1 Befund bereits übernommen/);
+});
+
+// ── Verlauf-Minimum + Kürzen der Zusatzblöcke (page-chat-context.js) ─────────
+
+test('historyReserve: was der Verlauf braucht, höchstens der Mindestanteil; ohne Verlauf 0', () => {
+  const { historyReserve, HISTORY_MIN_SHARE } = require('../../routes/jobs/chat/page-chat-context');
+  assert.equal(historyReserve([], 100000), 0);
+  const klein = historyReserve([{ role: 'user', content: 'x'.repeat(100) }], 100000);
+  assert.ok(klein > 100 && klein < 1000);
+  assert.equal(historyReserve([{ role: 'user', content: 'x'.repeat(90000) }], 100000), Math.floor(100000 * HISTORY_MIN_SHARE));
+});
+
+test('shrinkKontextCaps: passt → null; sonst alle Zusatzblöcke mit gleichem Faktor', () => {
+  const { shrinkKontextCaps } = require('../../routes/jobs/chat/page-chat-context');
+  const sizes = { figuren: 4000, zeitstrahl: 2000, lektorat: 2000, abschnitt: 10000 };
+  assert.equal(shrinkKontextCaps(sizes, 20000, 20000), null);
+  // 8000 schrumpfbar, 12000 fest; Platz 16000 → Faktor 0,5.
+  const caps = shrinkKontextCaps(sizes, 20000, 16000);
+  assert.equal(caps.figuren, 2000);
+  assert.equal(caps.zeitstrahl, 1000);
+  assert.equal(caps.lektorat, 1000);
+  assert.equal(caps.szenen, 0);
+  // Fester Teil allein zu gross → alles auf 0, der Job entscheidet über den Fehler.
+  assert.equal(shrinkKontextCaps(sizes, 20000, 5000).figuren, 0);
+  assert.equal(shrinkKontextCaps({ abschnitt: 10000 }, 20000, 5000), null, 'nichts zu kürzen');
+});
+
+test('runChatJob: kleines Fenster, grosser Abschnitt → Zusatzblöcke schrumpfen, Verlauf behält seinen Mindestplatz', async () => {
+  const appSettings = require('../../lib/app-settings');
+  const { _jobContextConfig } = require('../../routes/jobs/chat/page-chat');
+  const { HISTORY_MIN_SHARE } = require('../../routes/jobs/chat/page-chat-context');
+  const prevTier = appSettings.get('ai.claude.tier.job.chat');
+  const prevWin = appSettings.get('ai.claude.context_window.tier.light');
+  try {
+    appSettings.set('ai.claude.tier.job.chat', 'light');
+    appSettings.set('ai.claude.context_window.tier.light', 80000);
+    const budget = pageChatBudget(_jobContextConfig(USER));
+    const B2 = 82101;
+    const P2 = 82111;
+    db.prepare(`INSERT INTO books (book_id, name, created_at, updated_at) VALUES (?, 'Eng', datetime('now'), datetime('now'))`).run(B2);
+    db.prepare(`INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, ?, 'Lang', ?, datetime('now'))`)
+      .run(P2, B2, '<p>' + 'Wort '.repeat(Math.floor(budget.pageMax * 0.95 / 5)) + '</p>');
+    // Figuren-Dossiers weit über dem Figuren-Deckel (25 % des Budgets).
+    for (let i = 0; i < 150; i++) {
+      db.prepare(`INSERT INTO figures (book_id, fig_id, name, beschreibung, updated_at, user_email) VALUES (?, ?, ?, ?, datetime('now'), ?)`)
+        .run(B2, `f${i}`, `Figur ${i}`, 'Beschreibung. '.repeat(12), USER);
+    }
+    const sid = db.prepare(`INSERT INTO chat_sessions (book_id, page_id, kind, user_email, title, created_at, last_message_at)
+                            VALUES (?, ?, 'page', ?, 'T', datetime('now'), datetime('now'))`).run(B2, P2, USER).lastInsertRowid;
+    // Verlauf: sechs Runden, zusammen mehr als der Mindestanteil (kleine Nachrichten,
+    // damit das Kürzen in Runden den Platz fein ausnutzt).
+    const per = Math.ceil(budget.total * HISTORY_MIN_SHARE / 8);
+    for (let i = 0; i < 6; i++) {
+      addMsg(sid, 'user', `Frage ${i} ` + 'x'.repeat(per));
+      addMsg(sid, 'assistant', `Antwort ${i} ` + 'y'.repeat(per));
+    }
+    nextReply = () => JSON.stringify({ antwort: 'kurz', vorschlaege: [], titel_varianten: [] });
+    aiCalls.length = 0;
+    const userMsgId = addMsg(sid, 'user', 'Und jetzt?');
+    const jobId = createJob('chat', B2, USER, 'job.label.chat', null, sid);
+    // Wie die Queue (shared/queue.js#drainQueue): eigener ALS-Kontext, sonst bindet
+    // bindJobTier die Modellstufe nicht und der Job rechnet mit dem globalen Fenster.
+    const { runWithContext } = require('../../lib/log-context');
+    await runWithContext({}, () => runChatJob(jobId, sid, userMsgId, 'Und jetzt?', USER));
+    const job = jobs.get(jobId);
+    assert.equal(job.status, 'done', job.error);
+    const { messages, system } = aiCalls[0];
+    const sysChars = sysText(system).length;
+    const verlauf = messages.slice(0, -1).reduce((n, m) => n + m.content.length, 0);
+    assert.ok(sysChars + messages.at(-1).content.length + verlauf <= budget.total, 'passt ins Budget');
+    assert.ok(verlauf >= budget.total * HISTORY_MIN_SHARE * 0.7, `Verlauf behält seinen Platz (${verlauf})`);
+    assert.ok(messages.some(m => m.content.includes('Antwort 5 ')), 'jüngste Runde bleibt');
+    assert.match(sysText(system), /Figur 0/, 'Figuren-Block bleibt, nur kleiner');
+  } finally {
+    appSettings.set('ai.claude.tier.job.chat', prevTier);
+    appSettings.set('ai.claude.context_window.tier.light', prevWin);
+  }
 });

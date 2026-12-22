@@ -258,6 +258,7 @@ module.exports = {
     patch: {
       'x-clients': ANDROID,
       summary: 'Idee ändern: Text, Stufe, Anker-Umzug',
+      description: 'Ein Wechsel der Stufe oder des Ankers ist ein Zellwechsel im Board: `sort_order` wird 0 (oben in der neuen Zelle). Ein Anker-Wechsel setzt ausserdem `anchored_at` neu. Gleiche Stufe bzw. gleicher Anker ändert beides nicht.',
       parameters: [pathParam('id')],
       requestBody: body('IdeeUpdateRequest'),
       responses: {

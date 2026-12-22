@@ -82,7 +82,7 @@ test('matchTrimPreset spiegelt den Zustand, bevorzugt den gewählten Dienst', ()
 });
 
 test('KDP: Aussenrand 9.53 mm mit Beschnitt, Schätzung gekennzeichnet', () => {
-  const cfg = { coverSpec: { pageCount: 0 }, print: { bleedMm: 3 }, extras: {},
+  const cfg = { print: { bleedMm: 3 }, extras: {},
     layout: { mirrorMargins: true, marginsMm: { left: 20, right: 8, top: 10, bottom: 10 } } };
   const w = presets.kdpMarginWarnings(cfg, t, 240);
   assert.ok(w.some(x => x.ok === false && x.text.includes('kdpWarnOuter') && x.text.includes('9.53')));
@@ -159,12 +159,17 @@ test('Seitenschätzung zählt kein Innen-Cover (Rückenbreite = gebundener Innen
   assert.equal(geo.estimatePageCount(cfg, { chars: 300000, chapters: 10 }), a);
 });
 
-test('countBreakChapters: nur Oberkapitel, Unterkapitel nur mit breakBeforeSubchapter', () => {
+test('estimateInputs: Unterkapitel zählen als Umbruch nur mit breakBeforeSubchapter', () => {
   const tree = [
-    { type: 'chapter', depth: 1 }, { type: 'chapter', depth: 2 }, { type: 'chapter', depth: 3 },
-    { type: 'page' }, { type: 'chapter', depth: 1 }, { type: 'chapter' },
+    { type: 'chapter', id: 1, depth: 1, pages: [{ id: 1 }] }, { type: 'chapter', id: 2, depth: 2, parent_id: 1, pages: [{ id: 2 }] },
+    { type: 'chapter', id: 3, depth: 3, parent_id: 2, pages: [{ id: 3 }] },
+    { type: 'chapter', id: 4, depth: 1, pages: [{ id: 4 }] }, { type: 'chapter', id: 5, solo: true, depth: 1, pages: [{ id: 5 }] },
   ];
-  assert.equal(geo.countBreakChapters(tree, false), 3);
-  assert.equal(geo.countBreakChapters(tree, true), 5);
-  assert.equal(geo.countBreakChapters(null, true), 0);
+  const ts = { 1: { chars: 1 }, 2: { chars: 1 }, 3: { chars: 1 }, 4: { chars: 1 }, 5: { chars: 1 } };
+  const cfg = defaultConfig();
+  cfg.chapter.breakBeforeSubchapter = false;
+  assert.equal(geo.estimateInputs(cfg, tree, ts).chapters, 3);
+  cfg.chapter.breakBeforeSubchapter = true;
+  assert.equal(geo.estimateInputs(cfg, tree, ts).chapters, 5);
+  assert.equal(geo.estimateInputs(cfg, null, ts), null);
 });

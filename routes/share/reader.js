@@ -17,16 +17,27 @@ const { getBookLocale } = require('../../db/schema');
 const { renderGeneralCommentsHtml } = require('../../lib/share-comments-ssr');
 const { buildPromo } = require('../../lib/share-promo');
 const { absoluteUrl } = require('../../lib/public-url');
+const contentStore = require('../../lib/content-store');
+const { publicLink, signViewId } = require('../../lib/share-public');
+const renderCache = require('../../lib/share-render-cache');
 
 const {
   commentBody, TEMPLATE_OK, articleStyleClass,
   READER_NAME_MAX, READER_EMAIL_MAX, BODY_MAX, ANCHOR_QUOTE_MAX,
   ANCHOR_BID_RE, READER_TOKEN_RE, READER_EMAIL_RE, TOKEN_RE,
   serializeCommentForReader, escHtml, detectLang, isExpired,
-  fillTemplate, paragraphifyIntro, backfillScopeBlockIds, loadContentForLink, chapterShareIds,
-  buildTocBlock, renderGone, htmlToPlainLength, renderContentDiagrams, editStatusText,
-  isPreviewBot,
+  fillTemplate, paragraphifyIntro, backfillScopeBlockIds, scopeChapterIds, pageInScope,
+  buildTocBlock, editStatusText, isPreviewBot,
 } = H;
+
+// Drossel der Leser-Self-Service-Routen; antwortet selbst mit 429.
+function actionAllowed(req, res, token) {
+  const rl = rateLimit.checkAction(token, rateLimit.hashIp(req.ip || req.connection?.remoteAddress || ''));
+  if (rl.allowed) return true;
+  res.setHeader('Retry-After', String(rl.retryAfterSec));
+  res.status(429).json({ error_code: 'RATE_LIMITED', retry_after: rl.retryAfterSec });
+  return false;
+}
 const { sessionEmail } = require('../../lib/acl');
 
 // Lesezeit-Schaetzung: durchschnittliche stille Lesegeschwindigkeit ~1100
@@ -37,27 +48,23 @@ function register(router) {
   // ── Public: Manuskript-Bild eines geteilten Inhalts ────────────────────────
   // Token-gebundener Bild-Stream (der Reader laeuft ohne Session; /content/* ist
   // auth-geschuetzt). Scope-Check: das Bild muss zu einer Seite im Link-Scope
-  // gehoeren (page → gleiche Seite, chapter → Kapitel-Teilbaum, book → gleiches Buch).
+  // gehoeren — derselbe Scope, den die Leseansicht rendert (share-helpers#pageInScope:
+  // ausgeschlossene Kapitel eines Buch-Shares gehoeren nicht dazu).
   router.get('/:token/page-image/:id', async (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).type('html').send('Not found');
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return res.status(404).type('html').send('Not found');
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link || isExpired(link)) return res.status(404).type('html').send('Not found');
-    setContext({ book: link.book_id });
+    const link = publicLink(req, res, 'image');
+    if (!link) return;
+    const rl = rateLimit.checkLight(`img:${link.token}`, rateLimit.hashIp(req.ip || ''));
+    if (!rl.allowed) { res.setHeader('Retry-After', String(rl.retryAfterSec)); return res.status(429).type('text').send('Too many requests'); }
 
     const { getPageImage } = require('../../db/page-images');
     const row = getPageImage(id);
     if (!row || !row.image) return res.status(404).type('html').send('Not found');
-
-    // Scope: Bild nur ausliefern, wenn seine Seite im geteilten Bereich liegt.
-    const inScope =
-      link.kind === 'page'    ? row.page_id === link.page_id
-      : link.kind === 'chapter' ? (row.book_id === link.book_id && (await chapterShareIds(link.book_id, link.chapter_id)).has(row.chapter_id))
-      : link.kind === 'book'    ? row.book_id === link.book_id
-      : false;
-    if (!inScope) return res.status(404).type('html').send('Not found');
+    const chapterIds = link.kind === 'page' ? new Set() : await scopeChapterIds(link);
+    // row.id ist die Bild-ID — die Seite explizit uebergeben.
+    const page = { id: row.page_id, book_id: row.book_id, chapter_id: row.chapter_id };
+    if (!pageInScope(link, page, chapterIds)) return res.status(404).type('html').send('Not found');
 
     const { safeImageMime, FALLBACK_MIME } = require('../../lib/media-mime');
     const safe = safeImageMime(row.mime);
@@ -73,16 +80,11 @@ function register(router) {
 
   // ── Public: Reader-View ───────────────────────────────────────────────────
   router.get('/:token', async (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).type('html').send('Not found');
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link) return res.status(404).type('html').send('Not found');
-    setContext({ book: link.book_id });
-    const gone = isExpired(link);
-    if (gone) {
-      logger.warn(`[share/reader] 410 ${gone} token=${token.slice(0, 8)} book=${link.book_id}`);
-      return renderGone(req, res, gone);
-    }
+    const link = publicLink(req, res, 'html', {
+      onGone: (gone, l) => logger.warn(`[share/reader] 410 ${gone} token=${l.token.slice(0, 8)} book=${l.book_id}`),
+    });
+    if (!link) return;
+    const token = link.token;
     // Drossel: jeder Aufruf rendert den ganzen geteilten Inhalt (Buch-Share =
     // ganzes Buch). Grosszuegig fuer Leser, eng genug gegen eine Schleife.
     const viewIpHash = rateLimit.hashIp(req.ip || req.connection?.remoteAddress || '');
@@ -95,10 +97,20 @@ function register(router) {
     // Legacy-/Import-Seiten ohne data-bid einmalig nachziehen, damit verankerte
     // Kommentare (Selektions-Button + schwebende Leiste) funktionieren — auch fuer
     // Links, die vor dem Backfill-on-create angelegt wurden. Idempotent, additiv.
-    await backfillScopeBlockIds(link);
+    // Seiten-/Kapitel-Metadaten einmal laden: Backfill-Signatur und Render-Cache
+    // teilen sie (beides reine Metadaten, kein HTML).
+    let metas = {};
+    try {
+      const [pages, chapters] = await Promise.all([
+        contentStore.listPages(link.book_id), contentStore.listChapters(link.book_id),
+      ]);
+      metas = { pages, chapters };
+    } catch { /* Helfer laden dann selbst */ }
+    await backfillScopeBlockIds(link, metas);
     const lang = detectLang(req);
-    const content = await loadContentForLink(link, { lang });
-    if (!content) return res.status(404).type('html').send('Not found');
+    const rendered = await renderCache.renderedContent(link, lang, metas);
+    if (!rendered) return res.status(404).type('html').send('Not found');
+    const { content, contentChars, contentHtml } = rendered;
 
     const introAuthor = link.owner_display_name || tServer('share.reader.anon_author', lang);
     const introLabel = tServerParams('share.reader.intro_label', { name: introAuthor }, lang);
@@ -115,7 +127,6 @@ function register(router) {
     // Umfang + Lesezeit (dem Leser oben angezeigt), beim Abschnitts-Share dazu
     // der Bearbeitungsstand (Buch/Kapitel: je Abschnitt unter der Ueberschrift). Zeichen als Primaerkennzahl,
     // Minuten als abgeleitete Schaetzung (min. 1).
-    const contentChars = htmlToPlainLength(content.html);
     const readMinutes = Math.max(1, Math.round(contentChars / CHARS_PER_MINUTE));
     const metaBlock = contentChars > 0
       ? `<div class="share-header__meta">
@@ -184,7 +195,7 @@ function register(router) {
       'tts_listen', 'tts_listen_hint', 'tts_pause', 'tts_resume', 'tts_skip', 'tts_prev', 'tts_stop',
       'tts_rate', 'tts_reading', 'tts_paused', 'tts_loading', 'tts_error',
       'resume_reading', 'back_to_top',
-      'prefs_label', 'prefs_font_size', 'prefs_smaller', 'prefs_larger',
+      'prefs_label', 'prefs_font_size', 'prefs_size_small', 'prefs_size_normal', 'prefs_size_large', 'prefs_size_xlarge',
       'prefs_line_width', 'prefs_width_narrow', 'prefs_width_normal', 'prefs_width_wide',
       'prefs_typeface', 'prefs_serif', 'prefs_sans',
       'feedback_heading', 'feedback_intro', 'feedback_rating_label', 'feedback_star',
@@ -197,7 +208,7 @@ function register(router) {
       'review_heading', 'review_pick_title', 'review_pick_intro', 'review_done_badge', 'review_as',
       'review_done_msg', 'review_reopen', 'review_finish_intro', 'review_note_placeholder', 'review_finish',
       'review_pick_intro_open', 'review_pick_other', 'review_name_placeholder', 'review_join', 'review_taken_badge',
-      'review_full', 'suggestion_open', 'suggestion_decided'];
+      'review_full', 'suggestion_open', 'suggestion_decided', 'identity_sync_failed', 'tts_unavailable'];
     const readerI18n = {};
     for (const k of readerKeys) readerI18n[k] = tServer(`share.reader.${k}`, lang);
     // Vorlesen (TTS): nur `enabled`, Atempausen und die Buchsprache (Satz-
@@ -226,16 +237,12 @@ function register(router) {
     const isReview = link.mode === 'review';
     const promo = buildPromo(isReview ? { ...link, show_promo: 0 } : link, lang);
     const configJson = JSON.stringify({
-      token, lang, viewId, i18n: readerI18n, tts: ttsCfg, promo: promo.config,
+      token, lang, viewId: signViewId(viewId, token), i18n: readerI18n, tts: ttsCfg, promo: promo.config,
       readDepth: { chapters: readDepthChapters },
       // Reviewer-Namen (ohne Anspruch/Notiz); den eigenen Stand holt der Reader
       // mit seinem reader_token ueber GET /share/:token/review (routes/share/review.js).
       review: isReview ? { reviewers: shareReview.listReviewers(token).map(r => ({ id: r.id, name: r.name })) } : null,
     }).replace(/</g, '\\u003c');
-
-    // Diagramme serverseitig aufloesen — Reihenfolge ist Pflicht, Begruendung
-    // am Helper (lib/share-helpers.js#renderContentDiagrams).
-    const contentHtml = await renderContentDiagrams(content.html);
 
     // Bei Buch-Shares ist content.title bereits der Buchname — keine Doppelung
     // (Buch-Zeile leer, H1 = Buchname). Sonst "Seite/Kapitel · Buch".
@@ -405,17 +412,25 @@ function register(router) {
   // ── Public: Threads (verankerte + allgemeine Kommentare) als JSON ──────────
   // Reader-Frontend hydriert daraus Inline-Highlights + Thread-Popover. `rt` =
   // Reader-Token des Browsers (optional, fuer Self-Erkennung). no-store.
+  // Der Live-Poll (alle 10 s) fragt meist einen unveraenderten Stand ab: statt
+  // no-store `private, no-cache` — der Browser revalidiert jedes Mal, Express
+  // beantwortet ein passendes If-None-Match (ETag ueber den Body) mit 304. Nur
+  // der Browser selbst haelt die Antwort; `rt` steht in der URL, also auch im
+  // Cache-Schluessel.
   router.get('/:token/threads', (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    if (isExpired(link)) return res.status(410).json({ error_code: 'GONE' });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
+    const rl = rateLimit.checkLight(`threads:${token}`, rateLimit.hashIp(req.ip || ''));
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return res.status(429).json({ error_code: 'RATE_LIMITED', retry_after: rl.retryAfterSec });
+    }
     const rtRaw = String(req.query?.rt || '').trim();
     const readerToken = READER_TOKEN_RE.test(rtRaw) ? rtRaw : null;
     try {
       const rows = shareLinks.listCommentsByToken(token, { order: 'asc' });
-      res.set('Cache-Control', 'no-store');
+      res.set('Cache-Control', 'private, no-cache');
       res.json({ comments: rows.map(r => serializeCommentForReader(r, readerToken)) });
     } catch (e) {
       logger.error('[share/threads GET] ' + e.message);
@@ -428,21 +443,27 @@ function register(router) {
   // seiner bisherigen Kommentare unter diesem Link auf den neuen Namen nach —
   // Zuordnung über sein Browser-reader_token (kein Auth, Self-Identität). Leerer
   // Name → anonymisiert (reader_name = NULL).
+  // Review-Link: ein Browser, der einen Reviewer beansprucht hat, behaelt dessen
+  // Namen (Reviewer-Filter der Owner-Leisten und Abschluss-Stand haengen daran,
+  // siehe POST /comment) — nur die Mail laesst sich hier aendern.
   router.post('/:token/reader-name', commentBody, (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    setContext({ book: link.book_id });
-    if (isExpired(link)) return res.status(410).json({ error_code: 'GONE' });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
+    if (!actionAllowed(req, res, token)) return;
 
     const rtRaw = String(req.body?.reader_token || '').trim();
     if (!READER_TOKEN_RE.test(rtRaw)) return res.status(400).json({ error_code: 'INVALID_TOKEN' });
-    const newName = String(req.body?.reader_name || '').trim();
+    let newName = String(req.body?.reader_name || '').trim();
     if (newName.length > READER_NAME_MAX) return res.status(400).json({ error_code: 'NAME_TOO_LONG' });
     const newEmailRaw = String(req.body?.reader_email || '').trim();
     if (newEmailRaw && (newEmailRaw.length > READER_EMAIL_MAX || !READER_EMAIL_RE.test(newEmailRaw))) {
       return res.status(400).json({ error_code: 'INVALID_EMAIL' });
+    }
+
+    if (link.mode === 'review') {
+      const reviewer = shareReview.reviewerForReader(token, rtRaw);
+      if (reviewer) newName = reviewer.name;
     }
 
     try {
@@ -459,12 +480,10 @@ function register(router) {
   // Leser-Self-Service über sein Browser-reader_token (kein Auth). Nur eigene
   // Root-Threads; teilt die resolved_at-Spalte mit dem Owner-Resolve.
   router.patch('/:token/comment/:id/resolve', commentBody, (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    setContext({ book: link.book_id });
-    if (isExpired(link)) return res.status(410).json({ error_code: 'GONE' });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
+    if (!actionAllowed(req, res, token)) return;
 
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
@@ -474,7 +493,11 @@ function register(router) {
     // Offener Aenderungsvorschlag: darueber entscheidet der Autor. Ein vom Leser
     // erledigter, aber unentschiedener Vorschlag verschwaende aus den Markierungen
     // der Owner-Leisten und hielte den Review-Stand fuer immer unvollstaendig.
-    if (resolved && shareLinks.getCommentById(id)?.suggestion_state === 'open') {
+    // Erst den Besitz pruefen: sonst verriete 409 vs. 404 den Vorschlagsstatus
+    // beliebiger Kommentare anderer Links.
+    const own = shareLinks.getReaderComment(id, token, rtRaw);
+    if (!own) return res.status(404).json({ error_code: 'NOT_FOUND' });
+    if (resolved && own.suggestion_state === 'open') {
       return res.status(409).json({ error_code: 'SUGGESTION_OPEN' });
     }
 
@@ -494,12 +517,10 @@ function register(router) {
   // Self-Service via reader_token (kein Auth). Nur eigene Reader-Beiträge
   // (author_email IS NULL); setzt edited_at als „bearbeitet"-Marker.
   router.patch('/:token/comment/:id', commentBody, (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    setContext({ book: link.book_id });
-    if (isExpired(link)) return res.status(410).json({ error_code: 'GONE' });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
+    if (!actionAllowed(req, res, token)) return;
 
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });
@@ -539,12 +560,10 @@ function register(router) {
   // Antworten hat — sonst würde der Owner-Reply per CASCADE still verschwinden
   // (→ 409 HAS_REPLIES, Frontend bietet dann nur „Erledigt" an).
   router.delete('/:token/comment/:id', commentBody, (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    setContext({ book: link.book_id });
-    if (isExpired(link)) return res.status(410).json({ error_code: 'GONE' });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
+    if (!actionAllowed(req, res, token)) return;
 
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error_code: 'INVALID_ID' });

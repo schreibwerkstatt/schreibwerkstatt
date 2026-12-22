@@ -13,6 +13,7 @@ import { IDEE_STATUSES } from '../book/ideen-shared.js';
 import { EVT } from '../events.js';
 import { takeCardRequest, CARD_REQUEST } from './card-request.js';
 import { applyQuoteToInput } from '../editor/aside-hotkeys.js';
+import { isSelectedBook } from './book-guard.js';
 
 export function registerIdeenCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -94,23 +95,37 @@ export function registerIdeenCard() {
           } },
           // Offline vorgemerkte Ideen sind auf dem Server: neu laden, damit die
           // temporären IDs den echten weichen (repo/ideen-queue.js).
-          { type: EVT.IDEEN_QUEUE_CHANGED, handler: (e) => { if (e.detail?.flushed && window.__app.showIdeenCard) this.loadIdeen(); } },
+          { type: EVT.IDEEN_QUEUE_CHANGED, handler: (e) => { if (e.detail?.flushed && window.__app.showIdeenCard) this.loadIdeen({ silent: true }); } },
           // Idee aus einem Chat-Vorschlag angelegt oder geändert (Abschnitts-/Buch-/Recherche-Chat).
-          { type: EVT.IDEEN_CHANGED, handler: () => { if (window.__app.showIdeenCard) this.loadIdeen(); } },
+          { type: EVT.IDEEN_CHANGED, handler: () => { if (window.__app.showIdeenCard) this.loadIdeen({ silent: true }); } },
+          // Live-Abgleich: Ideen in einem anderen Tab, auf einem anderen Gerät
+          // oder von einer anderen Person geändert (app-collab-stream.js,
+          // docs/live-sync.md). Die Plaketten zieht der Abgleich selbst nach;
+          // ohne das hier zeigte die offene Leiste einen anderen Stand als sie.
+          { type: EVT.BOOK_META_CHANGED, handler: (e) => {
+            if (!window.__app.showIdeenCard || !e.detail?.kinds?.includes('ideen')) return;
+            if (!isSelectedBook(e.detail.bookId)) return;
+            this.loadIdeen({ silent: true });
+          } },
         ],
       });
 
-      // Page-Modus: Seitenwechsel triggert Reload (wenn offen).
+      // Page-Modus: Seitenwechsel triggert Reload (wenn offen). Der Stand des
+      // alten Abschnitts fällt sofort weg (`_resetPlaceState`), der Entwurf im
+      // Anlegen-Feld bleibt — auch über den kurzen `currentPage = null` von
+      // selectPage im Edit-Modus hinweg.
       this.$watch(() => window.__app.currentPage?.id, async (pid) => {
         if (window.__app.ideenScope !== 'page') return;
-        if (!pid) { this.resetIdeen(); return; }
+        this._resetPlaceState();
+        if (!pid) return;
         if (window.__app.showIdeenCard) { await this.loadIdeen(); this._refocusAfterPlaceChange(); }
       });
 
       // Chapter-Modus: Kapitelwechsel triggert Reload (wenn offen).
       this.$watch(() => window.__app.ideenChapterId, async (cid) => {
         if (window.__app.ideenScope !== 'chapter') return;
-        if (!cid) { this.resetIdeen(); return; }
+        this._resetPlaceState();
+        if (!cid) return;
         if (window.__app.showIdeenCard) { await this.loadIdeen(); this._refocusAfterPlaceChange(); }
       });
 
@@ -127,7 +142,7 @@ export function registerIdeenCard() {
       // neben Editor, chapter → #kapitel-ideen-slot neben Kapitelreview).
       this.$watch(() => window.__app.ideenScope, async (scope) => {
         this._relocate(scope);
-        this.resetIdeen();
+        this._resetPlaceState();
         if (window.__app.showIdeenCard) await this.loadIdeen();
       });
       this.$nextTick(() => this._relocate(window.__app.ideenScope));

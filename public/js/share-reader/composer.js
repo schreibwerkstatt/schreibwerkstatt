@@ -34,9 +34,20 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     const start = charOffset(block, range.startContainer, range.startOffset);
     const blockLen = block.textContent.length;
     // Reicht die Markierung über den Block hinaus, wird nur der Teil im ersten
-    // Block verankert — der Composer sagt das dem Leser (truncated).
-    const truncated = !block.contains(range.endContainer);
-    let end = !truncated
+    // Block verankert — der Composer sagt das dem Leser (truncated). Ausnahme:
+    // zwischen Blockende und Auswahlende steht kein Text (Dreifachklick in
+    // Chrome legt das Ende auf den Anfang des Folgeblocks) — dann ist nichts
+    // abgeschnitten.
+    let truncated = !block.contains(range.endContainer);
+    if (truncated) {
+      try {
+        const tail = document.createRange();
+        tail.setStartAfter(block);
+        tail.setEnd(range.endContainer, range.endOffset);
+        if (!tail.toString().trim()) truncated = false;
+      } catch { /* Ende vor dem Block: bleibt truncated */ }
+    }
+    let end = block.contains(range.endContainer)
       ? charOffset(block, range.endContainer, range.endOffset)
       : blockLen;
     if (end > blockLen) end = blockLen;
@@ -52,6 +63,12 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
   document.body.appendChild(selBtn);
   let pendingAnchor = null;
 
+  // Touch: die native Auswahl-Leiste (Kopieren, Nachschlagen …) liegt über der
+  // Markierung und verdeckte den Knopf dort — er sitzt darum darunter.
+  const coarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const SEL_BTN_GAP = 42;
+  const SEL_BTN_GAP_TOUCH = 14;
+
   function positionSelButton() {
     const sel = window.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) { selBtn.hidden = true; return; }
@@ -59,7 +76,8 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     if (!a) { selBtn.hidden = true; return; }
     pendingAnchor = a;
     const rect = sel.getRangeAt(0).getBoundingClientRect();
-    selBtn.style.top = (window.scrollY + rect.top - 42) + 'px';
+    const top = coarse() ? rect.bottom + SEL_BTN_GAP_TOUCH : rect.top - SEL_BTN_GAP;
+    selBtn.style.top = (window.scrollY + top) + 'px';
     selBtn.style.left = (window.scrollX + rect.left + rect.width / 2) + 'px';
     selBtn.hidden = false;
   }
@@ -72,17 +90,26 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     positionSelButton();
   });
   selBtn.addEventListener('mousedown', (e) => e.preventDefault()); // Selektion nicht verlieren
-  selBtn.addEventListener('click', () => {
+  const openFromSelection = () => {
     if (pendingAnchor) openComposer(pendingAnchor);
     selBtn.hidden = true;
+  };
+  // Touch/Stift: schon beim Aufsetzen öffnen. Ein Tipp hebt die Auswahl sonst
+  // vor dem `click` auf, `selectionchange` versteckt den Knopf und der Klick
+  // landet ins Leere.
+  selBtn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    e.preventDefault();
+    openFromSelection();
   });
+  selBtn.addEventListener('click', openFromSelection);
 
   let release = null;
   // Entwurf: Esc, Abbrechen oder Klick daneben verwerfen den getippten Text
   // nicht — derselbe Anker (bzw. die allgemeine Anmerkung) bekommt ihn beim
   // nächsten Öffnen zurück. Erfolgreiches Senden löscht ihn.
-  let draft = null;     // { key, text }
-  let current = null;   // { key, ta } des offenen Composers
+  let draft = null;     // { key, text, sugg }
+  let current = null;   // { key, ta, sugg } des offenen Composers
   const draftKey = (anchor) => (anchor ? `${anchor.bid}:${anchor.start}:${anchor.end}` : 'general');
   function openComposer(anchor) {
     closeComposer();
@@ -119,7 +146,7 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
       sugg = el('textarea', 'share-composer__body share-composer__suggestion');
       sugg.rows = 3;
       sugg.maxLength = 4000;
-      sugg.value = anchor.quote;
+      sugg.value = draft && draft.key === key && draft.sugg != null ? draft.sugg : anchor.quote;
       sugg.setAttribute('aria-label', t('suggestion_text_label'));
       sugg.hidden = true;
       setMode = (on) => {
@@ -141,7 +168,7 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
     ta.placeholder = t('comment_form_body');
     ta.setAttribute('aria-label', t('comment_form_body'));
     if (draft && draft.key === key) ta.value = draft.text;
-    current = { key, ta };
+    current = { key, ta, sugg, quote: anchor ? anchor.quote : '' };
     if (sugg) setMode(false);
     const actions = el('div', 'share-composer__actions');
     const submit = el('button', 'share-composer__submit', t('send'));
@@ -192,7 +219,11 @@ export function setupComposer({ t, article, postComment, onPosted, savedName, en
   function closeComposer() {
     if (current) {
       const text = current.ta.value || '';
-      draft = text.trim() ? { key: current.key, text } : (draft && draft.key === current.key ? null : draft);
+      // Ein getippter Vorschlag (Ersatztext ≠ markierte Stelle) zählt als Entwurf.
+      const sugg = current.sugg && current.sugg.value !== current.quote ? current.sugg.value : null;
+      draft = text.trim() || sugg != null
+        ? { key: current.key, text, sugg }
+        : (draft && draft.key === current.key ? null : draft);
       current = null;
     }
     const ex = document.getElementById('share-composer');

@@ -44,7 +44,7 @@ import {
 import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 import {
   buildCiteHtml, markCitesAtomic, closestQuoteBlock, setQuoteBlockSource,
-  citeModeOf, isQuoteBlockEl, CITE_ATTR_SRC, CITE_ATTR_LOC,
+  citeModeOf, isCiteEl, isQuoteBlockEl, CITE_ATTR_SRC, CITE_ATTR_LOC,
 } from '../../../sources/cite-html.js';
 import { formatShort } from '../../../sources/format.js';
 // Suchfelder und Anzeigezeile sind SSoT in sources/search.js — hier lagen sie
@@ -82,6 +82,47 @@ export function citeBlockTarget(node, editEl) {
   const wrap = block.parentElement?.closest?.(NO_QUOTE_WRAP_SEL);
   if (wrap && wrap !== editEl && editEl.contains(wrap)) return null;
   return { bq: null, block };
+}
+
+// Blöcke, hinter die ein Kurzbeleg nicht inline gehört: steht einer davon am
+// Ende des Zitats, bekommt der Beleg einen eigenen Absatz.
+const NON_INLINE_TAGS = new Set([
+  'P', 'UL', 'OL', 'LI', 'DIV', 'PRE', 'BLOCKQUOTE', 'TABLE', 'FIGURE', 'HR',
+  'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+]);
+
+const isBlank = (n) => n.nodeType === 3 && !String(n.textContent || '').trim();
+
+/**
+ * Wohin der Kurzbeleg am Ende eines Blockzitats kommt: in den letzten Absatz;
+ * endet das Zitat mit Fliesstext ohne `<p>`-Hülle („Text<br>mehr"), direkt in
+ * den `<blockquote>`; endet es mit einem anderen Block (Liste), in einen neuen
+ * Absatz dahinter — nie in ein `<br>` oder eine Liste.
+ */
+function quoteChipHost(bq) {
+  let last = bq.lastChild;
+  while (last && isBlank(last)) last = last.previousSibling;
+  if (!last || last.nodeType !== 1) return bq;
+  const tag = String(last.tagName || '').toUpperCase();
+  if (tag === 'P') return last;
+  if (!NON_INLINE_TAGS.has(tag)) return bq;
+  const p = (bq.ownerDocument || document).createElement('p');
+  bq.appendChild(p);
+  return p;
+}
+
+/** Der Kurzbeleg, mit dem ein Blockzitat endet (nur Leerraum/`<br>` dahinter),
+ *  oder null. Steigt in den letzten Absatz ab. */
+function trailingQuoteChip(bq) {
+  let n = bq.lastChild;
+  while (n) {
+    if (isBlank(n) || (n.nodeType === 1 && n.tagName === 'BR')) { n = n.previousSibling; continue; }
+    if (n.nodeType !== 1) return null;
+    if (isCiteEl(n)) return n;
+    if (String(n.tagName || '').toUpperCase() === 'P') { n = n.lastChild; continue; }
+    return null;
+  }
+  return null;
 }
 
 // Deckel der Trefferliste: mehr als 40 Zeilen scannt niemand, und der Picker
@@ -331,11 +372,19 @@ export const citeMethods = {
       block.parentNode.insertBefore(bq, block);
       bq.appendChild(block);
     }
+    // Ein schon belegtes Zitat endet mit dem Kurzbeleg seiner alten Quelle.
+    // Der wird ERSETZT, nicht um einen zweiten ergänzt — sonst stünde der
+    // Nachweis der alten Quelle unter einem Zitat, das jetzt auf die neue zeigt.
+    const oldSrc = bq.getAttribute(CITE_ATTR_SRC);
     setQuoteBlockSource(bq, source.id);
-
-    // Chip in den letzten Absatz des Zitats, sonst direkt in den blockquote
-    // (Blockzitat aus reinem Text ohne <p>-Hülle).
-    const lastNode = appendHtmlInto(bq.lastElementChild || bq, html, { before: ' ' });
+    const stale = oldSrc ? trailingQuoteChip(bq) : null;
+    let lastNode;
+    if (stale && stale.getAttribute(CITE_ATTR_SRC) === oldSrc) {
+      lastNode = htmlToElement(html, doc);
+      if (lastNode) stale.parentNode.replaceChild(lastNode, stale);
+    } else {
+      lastNode = appendHtmlInto(quoteChipHost(bq), html, { before: ' ' });
+    }
 
     markCitesAtomic(editEl);
 
@@ -492,6 +541,10 @@ export const citeMethods = {
     this.citeKind = 'quote';
     this.citeBlockOk = false;
     this.citeEditing = false;
+    // Verworfen nach Chip-Klick: die Range umfasst den Chip (selectNode). Sie
+    // so zurückzusetzen hiesse, den Chip markiert zu lassen — der nächste
+    // Tastendruck überschriebe den Beleg. Also hinter den Chip kollabieren.
+    if (restore && range && this._citeEditEl && !range.collapsed) range.collapse(false);
     this._citeEditEl = null;
     this._citeRange = null;
     if (restore) restoreEditorRange(range);

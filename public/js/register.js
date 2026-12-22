@@ -60,6 +60,8 @@
       });
       if (r.status === 202) {
         form.reset();
+        // Plausible-Goal (Bootstrap /js/plausible-init.js); fehlt das Tracking, bleibt es still.
+        if (typeof window.plausible === 'function') window.plausible('Zugang angefragt');
         msg.textContent = I18N.success || '';
         msg.className = 'public-msg public-msg--ok';
         msg.hidden = false;

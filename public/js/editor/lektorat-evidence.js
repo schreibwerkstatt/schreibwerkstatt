@@ -16,10 +16,11 @@
 //
 // SCHREIBWEG: Seite frisch laden → Chip per `insertAfterInHtml` einspleissen →
 // `savePage` mit `expectedUpdatedAt`. Also derselbe Weg wie der Korrektur-Apply
-// des Lektorats (`_loadApplyAndSave`) und NICHT der DOM-Weg des Beleg-Pickers:
-// bei sichtbaren Befunden ist der Editor per Invariante nie im Bearbeiten-Modus
-// (`editMode + checkDone forbidden`, siehe editor/notebook/edit/lifecycle.js),
-// es gibt hier also kein contenteditable, in das man einfuegen koennte.
+// des Lektorats in der Leseansicht (`_loadApplyAndSave`) und NICHT der DOM-Weg
+// des Beleg-Pickers. Darum nur in der Leseansicht: im Edit-Modus steht die
+// Befundliste neben dem contenteditable (lektorat-live.js), und ein Server-Write
+// liesse den Editor auf altem Stand — der naechste Autosave ueberschriebe den
+// Chip still. Dort gibt es den Vorschlag nicht (`evidenceReady`, `applyEvidence`).
 //
 // Das Markup baut `buildCiteHtml` (SSoT fuer Quellen-Markup), der Kurzbeleg-Text
 // `formatShort` — kein zweiter Zitat-Traeger, keine handgeschriebene Chip-Form.
@@ -57,12 +58,13 @@ export const lektoratEvidenceMethods = {
   /**
    * Ist der Vorschlag ueberhaupt bedienbar? Braucht den Embedding-Endpunkt (die
    * Suche laeuft ueber Vektoren) und Schreibrecht am Buch (der Chip landet im
-   * Seitentext). Methode statt Getter: das Modul wird gespreadet, und ein Getter
+   * Seitentext), und die Leseansicht (Kopfkommentar). Methode statt Getter: das Modul wird gespreadet, und ein Getter
    * feuerte dabei sofort mit falschem `this`.
    */
   evidenceReady() {
     const app = window.__app;
-    return !!app?.$store?.config?.semanticSearchEnabled
+    return !app?.editMode
+      && !!app?.$store?.config?.semanticSearchEnabled
       && !!app?.$store?.nav?.selectedBookId
       && !!app?.canEdit?.();
   },
@@ -154,7 +156,7 @@ export const lektoratEvidenceMethods = {
     const f = app?.lektoratFindings?.[idx];
     const bookId = app?.$store?.nav?.selectedBookId;
     if (!f?.original || !hit?.source?.id || !bookId || !app.currentPage?.id) return;
-    if (this.evidenceBusyId != null) return;
+    if (this.evidenceBusyId != null || !this.evidenceReady()) return;
     // Der Vorschlag gilt nur fuer den Satz, zu dem er geholt wurde: offenes
     // Panel = dieser Befund, Befund-Satz = Anfrage-Satz, Treffer aus der
     // aktuellen Liste. Hat sich die Befundliste darunter verschoben (neuer
@@ -232,7 +234,7 @@ export const lektoratEvidenceMethods = {
       // Marker-Schutz von `replaceInHtml` scheitern wuerde (`spansMarker`).
       app.originalHtml = nextHtml;
       if (app.selectedFindings) app.selectedFindings[idx] = false;
-      app._recomputeCorrectedHtml?.();
+      app._refreshLektoratPreview?.();
       this.evidenceApplied = [...this.evidenceApplied, claim];
       // Panel inzwischen auf einen anderen Befund gewechselt → dessen Panel
       // offen lassen.

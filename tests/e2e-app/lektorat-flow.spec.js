@@ -85,9 +85,13 @@ async function showFindings(page, findings, checkId, { selected } = {}) {
     app.appliedOriginals = [];
     app.lastCheckId = checkId;
     app.checkDone = true;
-    app._recomputeCorrectedHtml();
+    app._refreshLektoratPreview();
   }, { findings, checkId, selected });
 }
+
+// Vorschau der angehakten Korrekturen in der Leseansicht: Texte der <ins class="lektorat-ins">.
+const previewIns = (page) => page.evaluate(() => [...String(window.__app.renderedPageHtml || '')
+  .matchAll(/<ins class="lektorat-ins">([^<]*)<\/ins>/g)].map(m => m[1]));
 
 const t = (page, key, params) => page.evaluate(([k, p]) => window.__app.t(k, p), [key, params]);
 const rows = (page) => page.locator('.lektorat-split-findings label.finding');
@@ -129,17 +133,18 @@ test('Leseansicht: eigener Vorschlag, abwählen, übernehmen, rückgängig — f
   await editKorrektur(page, r.nth(1), 'ein Loch');
   await expect(r.nth(1).locator('.tag').filter({ hasText: await t(page, 'editor.findings.yourSuggestion') })).toBeVisible();
   expect(await page.evaluate(() => window.__app.selectedFindings[1])).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.__app.correctedHtml || '')).toContain('ein Loch');
+  await expect.poll(() => previewIns(page)).toContain('ein Loch');
 
   // Zurück auf den KI-Vorschlag, dann doch wieder eigener.
   await r.nth(1).getByRole('button', { name: await t(page, 'editor.findings.resetToAi') }).click();
-  await expect.poll(() => page.evaluate(() => window.__app.correctedHtml || '')).toContain('eine Lücke');
+  await expect.poll(() => previewIns(page)).toContain('eine Lücke');
   await expect(r.nth(1).locator('.tag').filter({ hasText: await t(page, 'editor.findings.yourSuggestion') })).toBeHidden();
   await editKorrektur(page, r.nth(1), 'ein Loch');
 
   // Harten Befund abwählen: bleibt in Vorschau und Text stehen.
   await r.nth(2).locator('.finding-checkbox').uncheck();
-  await expect.poll(() => page.evaluate(() => window.__app.correctedHtml || '')).toContain('sagte er kommt');
+  await expect.poll(() => previewIns(page)).not.toContain('sagte, er kommt');
+  await expect(page.locator(VIEW_SEL)).toContainText('sagte er kommt');
 
   await (await applySelIn(page, 'bar', 2)).click();
   // Liste bleibt stehen: Übernommenes gesperrt, Abgewähltes offen.
@@ -241,7 +246,8 @@ test('Leseansicht → Edit → Leseansicht: Auswahl wandert mit, Rest per «Ange
   await expect(r.nth(0).locator('.finding-checkbox')).toBeDisabled();
   // Vorschau beim Verlassen nachgeholt: Übernommenes steht, Abgewähltes nicht.
   await expect(page.locator(VIEW_SEL)).toContainText('Ein Fehler');
-  await expect.poll(() => page.evaluate(() => window.__app.correctedHtml || '')).toContain('sagte er kommt');
+  await expect.poll(() => previewIns(page)).not.toContain('sagte, er kommt');
+  await expect(page.locator(VIEW_SEL)).toContainText('sagte er kommt');
 
   // Übernommenes lässt sich auch per «Alle» nicht erneut anwählen.
   await page.evaluate(() => window.__app.selectAllFindings(true));

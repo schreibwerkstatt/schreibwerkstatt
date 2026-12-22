@@ -712,3 +712,16 @@ test('ideeRevealPatch: onlyStale fällt für eine Idee, die nicht veraltet ist',
   assert.deepEqual(ideeRevealPatch(i, { laneOrder, onlyStale: true, isStale: () => false }), { onlyStale: false });
   assert.deepEqual(ideeRevealPatch(i, { laneOrder, onlyStale: true, isStale: () => true }), {});
 });
+
+test('Suche: Akzente, Grossschreibung und ß zählen nicht (wie die Sidebar-Suche)', () => {
+  const ideen = [
+    { id: 1, content: 'Szene in Zürich', status: 'offen' },
+    { id: 2, content: 'Die Straße nachts', status: 'offen' },
+    { id: 3, content: 'Anderes', status: 'offen', page_name: 'Café' },
+  ];
+  const hits = (query) => buildIdeenList({ ideen, laneOrder: [], query }).map(r => r.idee.id);
+  assert.deepEqual(hits('zurich'), [1]);
+  assert.deepEqual(hits('STRASSE'), [2]);
+  assert.deepEqual(hits('straße'), [2]);
+  assert.deepEqual(hits('cafe'), [3]);
+});

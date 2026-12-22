@@ -56,3 +56,14 @@ export function anchorState(text, entry) {
   for (const [form, state] of forms) if (form && text.startsWith(form, entry.at)) return state;
   return 'lost';
 }
+
+/** `anchorState` in einem anderen Text als dem, auf den der Anker zeigt
+ *  (`prevText`): der Anker wird auf einer Kopie nachgeführt, der Eintrag
+ *  bleibt unberührt. Für den gespeicherten Stand, der hinter dem Live-Text
+ *  zurückliegen kann (Save lief schon, während übernommen oder getippt wurde). */
+export function anchorStateIn(prevText, text, entry) {
+  if (!(entry.at >= 0) || prevText == null) return null;
+  const copy = { f: entry.f, at: entry.at };
+  shiftAnchors(prevText, text, [copy]);
+  return anchorState(text, copy);
+}

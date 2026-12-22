@@ -1,8 +1,9 @@
 // Schauplatz-Tile: Count + Top-Liste + Präsenz-Matrix.
 // Datenquelle: /locations/:book_id liefert pro Ort `kapitel: [{name, haeufigkeit}]`
 // (sortiert haeufigkeit desc) und `figuren: [fig_id]`. Kein Geo, keine Koordinaten.
-// Ranking: Summe der Kapitel-Häufigkeiten = Gesamt-Präsenz im Buch. Bevorzugt
-// mehrfach erwähnte Schauplätze (total >= 2); Einmal-Nennungen nur als Fallback.
+// Ranking: Summe der Kapitel-Häufigkeiten = Gesamt-Präsenz im Buch, absteigend
+// (./ranking.js) — Einmal-Nennungen landen damit von selbst hinter den
+// wiederkehrenden Schauplätzen.
 //
 // Spaltenauswahl, Skalierung und Zeilen-Aufbau der Matrix teilt sich das Modul
 // mit Figuren und Motiven — siehe ./presence.js.

@@ -95,7 +95,7 @@ const CATEGORIES = [
       'db/migrations.js',
     ],
     allow: {
-      'lib/export-builders/docx.js': 898,
+      'lib/export-builders/docx.js': 654,
     },
   },
   // Einzeldateien ausserhalb der Verzeichnis-Walks: der Server-Einstieg und der

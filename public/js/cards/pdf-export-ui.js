@@ -63,6 +63,12 @@ export function pdfExportUiSlice() {
       if (!this.activeProfile || !this._savedSnapshot) return false;
       return JSON.stringify(this.activeProfile.config) !== this._savedSnapshot;
     },
+    // Profil oder Umschlag-Rücken des Buchs (coverPub) ungespeichert — für
+    // Speichern-Knopf, Ungespeichert-Marke und Schliessen. Der Profilwechsel
+    // fragt nur nach dem Profil: die Buchdaten gehen dabei nicht verloren.
+    anyDirty() {
+      return this.isDirty() || !!this.coverPubDirty?.();
+    },
     // true = weitermachen (nichts offen oder Verwerfen bestätigt).
     async _confirmDiscard() {
       if (!this.isDirty()) return true;
@@ -82,7 +88,8 @@ export function pdfExportUiSlice() {
     },
     async onProfilePick(id) {
       if (this.activeProfile && String(id) === String(this.activeProfile.id)) return;
-      if (!(await this._confirmDiscard())) {
+      // Während des Speicherns kein Wechsel: die Antwort gehört dem alten Profil.
+      if (this.saving || !(await this._confirmDiscard())) {
         // x-model hat activeProfileId schon umgestellt — zurückdrehen.
         this.activeProfileId = this.activeProfile?.id ?? null;
         return;
@@ -92,7 +99,7 @@ export function pdfExportUiSlice() {
     // Karte wird geschlossen: der State bleibt im Speicher (die Karte ist nur
     // ausgeblendet), aber das Offene soll nicht unbemerkt liegen bleiben.
     async _onHiddenWhileDirty() {
-      if (!this.isDirty()) return;
+      if (!this.anyDirty()) return;
       const app = window.__app;
       if (typeof app?.appConfirm !== 'function') return;
       const save = await app.appConfirm({
@@ -118,21 +125,62 @@ export function pdfExportUiSlice() {
     },
     isHyphenBroken(family) { return HYPHEN_BROKEN_FAMILIES.includes(family); },
 
-    // ── Seitenzahl-Schätzung (vor dem ersten Ganzbuch-Export) ─────────────
-    estimatedPages() {
+    // ── Seitenzahl: gezählt (letzter Ganzbuch-Export) oder geschätzt ──────
+    // Schätzung aus Navigationsbaum + Live-Seitenstats (ohne ausgeschlossene
+    // Kapitel); null, solange die Stats nicht das ganze Buch abdecken.
+    estimatedPageRange() {
       const cfg = this.activeProfile?.config;
-      if (!cfg) return 0;
-      const chars = window.__app?.tokTotals?.chars || 0;
-      const tree = window.Alpine?.store('nav')?.tree;
-      const chapters = geometry.countBreakChapters(tree, cfg.chapter?.breakBeforeSubchapter !== false);
-      return geometry.estimatePageCount(cfg, { chars, chapters });
+      if (!cfg) return null;
+      const inp = geometry.estimateInputs(cfg, window.Alpine?.store('nav')?.tree, window.__app?.tokEsts);
+      return inp ? geometry.estimatePageRange(cfg, inp) : null;
+    },
+    _kdpPages() {
+      return { counted: this.coverPub?.interior_page_count || 0, estimate: this.estimatedPageRange() };
+    },
+    // Zeile unter der Satzspiegel-Vorschau: gezählte Zahl bevorzugt, sonst Spanne.
+    pageCountLabel() {
+      const t = window.__app.t;
+      const counted = this.coverPub?.interior_page_count;
+      if (counted > 0) return t('pdfExport.layout.preview.counted', { n: counted });
+      const r = this.estimatedPageRange();
+      return r ? t('pdfExport.layout.preview.estimateRange', { min: r.min, max: r.max }) : '';
     },
     kdpMarginWarnings() {
       const cfg = this.activeProfile?.config;
-      return cfg ? presets.kdpMarginWarnings(cfg, window.__app.t, this.estimatedPages()) : [];
+      return cfg ? presets.kdpMarginWarnings(cfg, window.__app.t, this._kdpPages()) : [];
     },
     applyKdpPreset() {
-      if (this.activeProfile) presets.applyKdpPreset(this.activeProfile.config, this.estimatedPages());
+      if (this.activeProfile) presets.applyKdpPreset(this.activeProfile.config, this._kdpPages());
+    },
+
+    // ── Einfach-Modus: wirksame, aber ausgeblendete Experten-Werte ────────
+    // Kurzliste für den Hinweis «Expertenwerte aktiv» (Klick schaltet in den
+    // Experten-Modus). Gemeldet wird nur, was das PDF sichtbar verändert.
+    hiddenExpertSettings() {
+      const cfg = this.activeProfile?.config;
+      if (!cfg || this.uiMode !== 'simple') return [];
+      const t = window.__app.t;
+      const out = [];
+      if (cfg.cover?.enabled) out.push(t('pdfExport.mode.hidden.innerCover'));
+      if (Number(cfg.print?.bleedMm) > 0) out.push(t('pdfExport.mode.hidden.bleed', { mm: cfg.print.bleedMm }));
+      if (cfg.print?.cropMarks && Number(cfg.print?.bleedMm) > 0) out.push(t('pdfExport.mode.hidden.cropMarks'));
+      if (Number(cfg.layout?.columns) === 2) out.push(t('pdfExport.mode.hidden.columns'));
+      const hf = cfg.layout?.hfStyle || {};
+      const styled = Object.values(hf).some(zone => Object.values(zone || {}).some(side =>
+        Object.values(side || {}).some(cell => cell && (cell.bold || cell.italic || cell.upper))));
+      if (styled) out.push(t('pdfExport.mode.hidden.hfStyle'));
+      return out;
+    },
+    // Verso-Zeile der Kopf-/Fusszeile: im Einfach-Modus nur sichtbar, wenn sie
+    // etwas anderes druckt als die Recto-Zeile — dann ist sie wirksam und darf
+    // nicht versteckt sein (Vorlagen setzen links den Buchtitel, rechts das Kapitel).
+    versoDiffers(zone) {
+      const lay = this.activeProfile?.config?.layout;
+      if (!lay) return false;
+      return ['Left', 'Center', 'Right'].some(pos => {
+        const v = lay[zone + 'Verso' + pos];
+        return v != null && String(v) !== '' && String(v) !== String(lay[zone + pos] ?? '');
+      });
     },
 
     // ── Trim-Preset-Combobox spiegelt den Zustand ─────────────────────────

@@ -21,6 +21,9 @@ const { diffWords } = require('diff');
 // Gesamt 90 %: Zeichen→Token ist eine Schätzung, der Preflight rechnet in Tokens.
 const PROMPT_FILL = 0.9;
 const PAGE_SHARE = 0.45;
+// Höchstlänge einer Frage (Vorprüfung, page-chat.js#pageChatPreflight): neben
+// Abschnitt, Verlauf-Minimum und Regeln muss sie Platz haben.
+const MESSAGE_SHARE = 0.2;
 const CHANGE_NOTE_SHARE = 0.05;
 const CHANGE_NOTE_MIN = 1000;
 const CHANGE_NOTE_MAX = 6000;
@@ -42,12 +45,13 @@ function pageChatBudget(aiCfg) {
   return {
     total: Math.floor(input * PROMPT_FILL),
     pageMax: Math.floor(input * PAGE_SHARE),
+    messageMax: Math.floor(input * MESSAGE_SHARE),
     changeNoteMax: Math.min(CHANGE_NOTE_MAX, Math.max(CHANGE_NOTE_MIN, Math.floor(input * CHANGE_NOTE_SHARE))),
   };
 }
 
 // Zeichendeckel der Zusatzblöcke (Zeitstrahl, Kontinuität, Buch-Ideen, frühere Szenen,
-// Inhaltsangaben der Nachbar-Abschnitte) als Anteil am
+// Inhaltsangaben der Nachbar-Abschnitte, letztes Lektorat) als Anteil am
 // Input-Budget, mit Boden und Decke: ein kleines lokales Fenster bekommt wenige
 // Zeilen statt eines gesprengten Prompts, ein grosses keinen Block über die Decke —
 // was nicht passt, weist der Prompt-Baustein als gekappt aus.
@@ -57,6 +61,7 @@ const KONTEXT_CAPS = {
   ideen:        { share: 0.05, min: 1500, max: 30000 },
   szenen:       { share: 0.05, min: 1500, max: 30000 },
   nachbarn:     { share: 0.02, min: 800,  max: 6000 },
+  lektorat:     { share: 0.04, min: 2000, max: 16000 },
 };
 function pageChatKontextCaps(aiCfg) {
   const input = Math.max(8000, Number(aiCfg?.inputBudgetChars) || 0);
@@ -65,6 +70,47 @@ function pageChatKontextCaps(aiCfg) {
     out[k] = Math.min(max, Math.max(min, Math.floor(input * share)));
   }
   return out;
+}
+
+// Mindestplatz des Verlaufs (Anteil am Gesamtbudget): ohne ihn ist der Verlauf der
+// Rest, und bei einem grossen Abschnitt in einem gut analysierten Buch bleibt dafür
+// nichts — das Gespräch verlöre jede Runde sein Gedächtnis. Reicht der Platz nicht,
+// schrumpfen vorher die Zusatzblöcke (shrinkKontextCaps).
+const HISTORY_MIN_SHARE = 0.15;
+
+// Bausteine, die bei Platznot schrumpfen: Schlüssel in `sizes`
+// (prompts/chat.js#buildChatSystemPrompt) → Deckel-Schlüssel. Abschnitt, Ideen mit
+// [#id], Änderungsnotiz, Welt-Fakten und Format-Regeln bleiben ganz.
+const SHRINKABLE = {
+  figuren: 'figuren', zeitstrahl: 'zeitstrahl', kontinuitaet: 'kontinuitaet',
+  buchIdeen: 'ideen', szenen: 'szenen', nachbarn: 'nachbarn', lektorat: 'lektorat',
+};
+
+/** Platz, der dem Verlauf vor den Zusatzblöcken zusteht: was er braucht, höchstens
+ *  HISTORY_MIN_SHARE des Budgets; ohne Verlauf 0. */
+function historyReserve(history, total) {
+  const list = Array.isArray(history) ? history : [];
+  if (!list.length) return 0;
+  const need = list.reduce((n, m) => n + (m.content || '').length + HISTORY_OVERHEAD_PER_MSG, 0) + HISTORY_RESERVE;
+  return Math.min(need, Math.floor(total * HISTORY_MIN_SHARE));
+}
+
+/**
+ * Deckel, mit denen der System-Prompt in `available` Zeichen passt: die schrumpf-
+ * baren Blöcke anteilig gekürzt (gleicher Faktor für alle). `sizes` = Zeichen je
+ * Baustein des letzten Baus.
+ * @returns {null | { figuren, zeitstrahl, kontinuitaet, ideen, szenen, nachbarn, lektorat }}
+ *   null = passt schon (oder es gibt nichts zu kürzen).
+ */
+function shrinkKontextCaps(sizes, sysChars, available) {
+  if (sysChars <= available) return null;
+  const keys = Object.keys(SHRINKABLE);
+  const optional = keys.reduce((n, k) => n + (Number(sizes?.[k]) || 0), 0);
+  if (!optional) return null;
+  const factor = Math.max(0, (available - (sysChars - optional)) / optional);
+  const caps = {};
+  for (const k of keys) caps[SHRINKABLE[k]] = Math.floor((Number(sizes[k]) || 0) * factor);
+  return caps;
 }
 
 function _clip(s, n) {
@@ -158,4 +204,7 @@ function formatPromptSizes(sizes = {}, extra = {}) {
     + `Buch-Kontext ${k(extra.buchKontext)} · Figuren aus Frage ${k(extra.figurenFrage)} · Verlauf ${k(extra.verlauf)} (${extra.verlaufNachrichten || 0} Nachrichten).`;
 }
 
-module.exports = { pageChatBudget, pageChatKontextCaps, computePageChangeHunks, fitHistory, formatPromptSizes };
+module.exports = {
+  pageChatBudget, pageChatKontextCaps, computePageChangeHunks, fitHistory, formatPromptSizes,
+  historyReserve, shrinkKontextCaps, HISTORY_MIN_SHARE,
+};

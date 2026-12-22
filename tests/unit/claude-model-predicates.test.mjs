@@ -143,8 +143,8 @@ test('Modell-Prädikate: Datums-Snapshot und Suffix antworten wie das Basismodel
     };
     const bases = [
       'claude-opus-4', 'claude-opus-4-1', 'claude-opus-4-5', 'claude-opus-4-6', 'claude-opus-4-7',
-      'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5',
-      'claude-sonnet-4', 'claude-sonnet-4-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5',
+      'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-opus-5-6',
+      'claude-sonnet-4', 'claude-sonnet-4-5', 'claude-sonnet-4-6', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-sonnet-5-6',
       'claude-haiku-4-5', 'claude-haiku-5', 'claude-haiku-5-5',
       'claude-fable-5', 'claude-fable-5-1', 'claude-fable-5-2', 'claude-mythos-5-1',
     ];
@@ -225,6 +225,8 @@ test('Modell-Prädikat: serverseitiger Refusal-Fallback nur auf den freigegebene
       ['claude-opus-5',     true],
       ['claude-opus-5[1m]', true],
       ['claude-sonnet-5-5', true],
+      ['claude-opus-5-6',   true],
+      ['claude-sonnet-5-6', true],
       ['claude-fable-5-2',  true],
       ['claude-fable-5-1',  true],
       ['claude-fable-5',    false],
@@ -254,7 +256,12 @@ test('Modell-Prädikat: serverseitiger Refusal-Fallback nur auf den freigegebene
       ['claude-fable-5-2-1',                false],
       ['claude-sonnet-5-55',                false],
       ['claude-sonnet-5-50',                false],
-      ['claude-sonnet-5-6',                 false],
+      ['claude-opus-5-6[1m]',               true],
+      ['claude-sonnet-5-6-20261221',        true],
+      ['claude-opus-5-66',                  false],
+      ['claude-opus-5-6-1',                 false],
+      ['claude-sonnet-5-7',                 false],
+      ['claude-sonnet-5-60',                false],
       ['claude-sonnet-5-5-1',               false],
       ['claude-sonnet-5-1',                 false],
       ['',                                  false],

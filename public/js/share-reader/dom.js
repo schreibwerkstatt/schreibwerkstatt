@@ -41,6 +41,18 @@ export function timeEl(iso, cls) {
   return t;
 }
 
+// Absende-Schutz: `fn` läuft höchstens einmal gleichzeitig, egal ob Knopf,
+// Enter oder Strg+Enter auslöst. Ein deaktivierter Knopf allein reicht nicht —
+// `form.requestSubmit()` feuert `submit` auch dann.
+export function singleFlight(fn) {
+  let running = false;
+  return async (...args) => {
+    if (running) return undefined;
+    running = true;
+    try { return await fn(...args); } finally { running = false; }
+  };
+}
+
 // Strg/Cmd+Enter in einem Textfeld löst `fn` aus (Senden ohne Maus).
 export function submitOnModEnter(field, fn) {
   field.addEventListener('keydown', (e) => {

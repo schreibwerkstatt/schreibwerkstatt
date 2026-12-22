@@ -1,7 +1,7 @@
 // Seitenansicht-Methoden: Formatierte HTML-Ansicht mit Inline-Fehlermarkierung
 // und Figurenkontext-Panel. `this` bezieht sich auf die Alpine-Komponente.
 
-import { escHtml, fetchJson, findInHtml, decorateMentions } from '../utils.js';
+import { escHtml, fetchJson, findInHtml, countInHtml, decorateMentions } from '../utils.js';
 import { handleEditorCopy } from '../editor/shared/paste.js';
 import { isPageConflict, savePage } from '../editor/shared/page-api.js';
 import { setTodoCheckedAt, todoBoxIndex, TODO_BOX_SEL } from '../editor/shared/todo-html.js';
@@ -149,7 +149,10 @@ export function buildHighlightedHtml(html, errors, selected, chatProposals = [])
       const isSel = selected[p.errIdx];
       const sel = isSel ? ' lektorat-mark--selected' : '';
       markOpen = `<mark class="lektorat-mark${sel}" data-error-idx="${p.errIdx}">`;
-      ins = isSel && f.korrektur ? `<ins class="lektorat-ins">${escHtml(f.korrektur)}</ins>` : '';
+      // Mehrfach dastehende Stelle: «Übernehmen» überspringt sie
+      // (lektorat.js#findingAmbiguousNow) — nicht als korrigiert zeigen.
+      ins = isSel && f.korrektur && countInHtml(html, f.original) <= 1
+        ? `<ins class="lektorat-ins">${escHtml(f.korrektur)}</ins>` : '';
     } else {
       const prop = chatProposals[p.propIdx];
       markOpen = `<mark class="chat-mark" data-chat-msg-idx="${prop.msgIdx}" data-chat-v-idx="${prop.vIdx}">`;

@@ -174,9 +174,14 @@
           <button type="button" :class="{ 'seg-toggle--active': uiMode === 'expert' }" :aria-pressed="uiMode === 'expert'"
                   @click="setUiMode('expert')" x-text="$app.t('pdfExport.mode.expert')"></button>
         </div>
-        <span class="pdfx-dirty-mark" x-show="isDirty()" x-cloak role="status" x-text="$app.t('pdfExport.dirty.indicator')"></span>
+        <span class="pdfx-dirty-mark" x-show="anyDirty()" x-cloak role="status" x-text="$app.t('pdfExport.dirty.indicator')"></span>
       </div>
       <p class="card-form-field-note" x-show="uiMode === 'simple'" x-text="$app.t('pdfExport.mode.simpleHint')"></p>
+      <!-- Einfach-Modus: ausgeblendete Experten-Werte, die trotzdem wirken -->
+      <p class="card-form-field-note" x-show="hiddenExpertSettings().length" x-cloak role="status">
+        <span x-text="$app.t('pdfExport.mode.hiddenActive', { list: hiddenExpertSettings().join(', ') })"></span>
+        <button type="button" class="text-link" @click="setUiMode('expert')" x-text="$app.t('pdfExport.mode.showExpert')"></button>
+      </p>
       <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
       <div class="tabs tabs--scrollable export-tabs" x-bind="tablist">
         <template x-for="tab in tabs" :key="tab">
@@ -199,4 +204,28 @@
       <!-- @include pdf-export-status -->
     </div>
   </template>
+
+  <!-- Fortschritt, Fehler und Befunde: ausserhalb des Formular-x-if, damit ein
+       Fehler auch ohne aktives Profil sichtbar bleibt (Profil anlegen/laden). -->
+  <!-- Abbrechen steht als Umschalter am Export-Knopf im Kartenkopf. -->
+  <div x-job-progress="{ active: exporting, progress: exportProgress, text: exportError ? '' : exportStatus }"></div>
+  <p class="card-form-error" x-show="exportError" x-text="exportError"></p>
+
+  <!-- Befunde des letzten Exports: bleibende, wegklickbare Liste
+       (pdf-export-warnings.js). Texte nur via x-text — kein x-html-Sink. -->
+  <div class="card-form-warn pdfx-warn-list" x-show="exportWarnings.length" x-cloak role="status">
+    <div class="pdfx-warn-head">
+      <strong x-text="exportWarningsSample ? $app.tn('pdfExport.warn.titleSample', exportWarnings.length) : $app.tn('pdfExport.warn.title', exportWarnings.length)"></strong>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="dismissWarnings()"
+              :data-tip="$app.t('pdfExport.warn.dismiss')" :aria-label="$app.t('pdfExport.warn.dismiss')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    </div>
+    <ul>
+      <template x-for="w in exportWarnings" :key="w.id">
+        <li :class="'is-' + w.level">
+          <span x-text="w.text"></span>
+          <small class="pdfx-warn-detail" x-show="w.detail" x-text="w.detail"></small>
+        </li>
+      </template>
+    </ul>
+  </div>
 </div>

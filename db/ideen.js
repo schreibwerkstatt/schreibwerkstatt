@@ -52,6 +52,7 @@ const SELECT_ROW = `
          COALESCE(i.chapter_id, p.chapter_id) AS lane_chapter_id,
          COALESCE(c.chapter_name, pc.chapter_name) AS lane_chapter_name,
          i.content, i.status, i.status_at, i.sort_order, i.created_at, i.updated_at,
+         COALESCE(i.anchored_at, i.created_at) AS anchored_at,
          h.beleg AS hint_beleg, h.page_id AS hint_page_id, hp.page_name AS hint_page_name,
          h.begruendung AS hint_begruendung, h.created_at AS hint_at
     FROM ideen i
@@ -333,15 +334,16 @@ const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, conte
     // Rang aus dem Snapshot, sonst käme die Idee als «heute angelegt» zurück.
     id = db.prepare(`
       INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
-                         status, status_at, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+                         status, status_at, sort_order, created_at, anchored_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
     `).run(bookId, pageId || null, chapterId || null, userEmail, content,
-      restore.status || 'offen', restore.statusAt, restore.sortOrder || 0, restore.createdAt).lastInsertRowid;
+      restore.status || 'offen', restore.statusAt, restore.sortOrder || 0, restore.createdAt,
+      restore.anchoredAt || restore.createdAt).lastInsertRowid;
   } else {
     id = db.prepare(`
       INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
-                         status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 'offen', ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
+                         status, created_at, anchored_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'offen', ${NOW_ISO_SQL}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
     `).run(bookId, pageId || null, chapterId || null, userEmail, content).lastInsertRowid;
   }
   _insertSources(id, sources);
@@ -375,16 +377,14 @@ function updateIdee(id, userEmail, fields) {
   // Hinweis-Löschen und UPDATE in einer Transaktion: scheitert das UPDATE (CHECK,
   // FK), bleibt der Hinweis stehen.
   let dropHint = null;
+  // Bedingungen, unter denen die Idee die Board-Zelle (Bahn × Stufe) wechselt.
+  const cellChange = [];
+  const cellVals = [];
   if (typeof fields.content === 'string') { sets.push('content = ?'); vals.push(fields.content); }
   if (typeof fields.status === 'string') {
     sets.push('status = ?');    vals.push(fields.status);
     sets.push(`status_at = ${NOW_ISO_SQL}`);
-    // Ein Stufenwechsel ist ein Zellwechsel: der Rang der alten Zelle gilt in
-    // der neuen nicht. 0 = „nie einsortiert", die Idee steht oben in der
-    // Zielzelle; ein Drag nummeriert danach die Zelle neu (reorderIdeen).
-    // Gleicher Status ist kein Wechsel und behaelt den Platz.
-    sets.push('sort_order = CASE WHEN status = ? THEN sort_order ELSE 0 END');
-    vals.push(fields.status);
+    cellChange.push('status IS NOT ?'); cellVals.push(fields.status);
     // Ein Stufenwechsel beantwortet den Auto-Check-Hinweis — er ist danach
     // erledigt (abgehakt) oder überholt (verworfen, wieder in Arbeit).
     dropHint = () => db.prepare(`DELETE FROM idee_check_hints WHERE idee_id = ?
@@ -397,6 +397,23 @@ function updateIdee(id, userEmail, fields) {
     || (typeof fields.chapter_id === 'number' || fields.chapter_id === null);
   if (typeof fields.page_id === 'number' || fields.page_id === null)       { sets.push('page_id = ?');    vals.push(fields.page_id); }
   if (typeof fields.chapter_id === 'number' || fields.chapter_id === null) { sets.push('chapter_id = ?'); vals.push(fields.chapter_id); }
+  if (anchorTouched) {
+    // Der Vergleich liest (wie jeder Ausdruck im SET) die Werte VOR dem Update.
+    const moved = '(page_id IS NOT ? OR chapter_id IS NOT ?)';
+    const movedVals = [fields.page_id === undefined ? null : fields.page_id, fields.chapter_id === undefined ? null : fields.chapter_id];
+    // Seit wann die Idee an diesem Ort haengt (Veraltet-Signal, lib/ideen-rewritten.js).
+    sets.push(`anchored_at = CASE WHEN ${moved} THEN ${NOW_ISO_SQL} ELSE anchored_at END`);
+    vals.push(...movedVals);
+    cellChange.push(moved); cellVals.push(...movedVals);
+  }
+  // Ein Stufen- oder Ortswechsel ist ein Zellwechsel: der Rang der alten Zelle
+  // gilt in der neuen nicht. 0 = „nie einsortiert", die Idee steht oben in der
+  // Zielzelle; ein Drag nummeriert danach die Zelle neu (reorderIdeen).
+  // Gleiche Stufe am gleichen Ort ist kein Wechsel und behaelt den Platz.
+  if (cellChange.length) {
+    sets.push(`sort_order = CASE WHEN ${cellChange.join(' OR ')} THEN 0 ELSE sort_order END`);
+    vals.push(...cellVals);
+  }
   if (!sets.length) return 0;
   sets.push(`updated_at = ${NOW_ISO_SQL}`);
   vals.push(id, userEmail);

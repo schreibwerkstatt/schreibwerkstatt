@@ -63,16 +63,38 @@ test('kurzer Abschnitt: textChars klein, chunked false', async () => {
   assert.equal(job.result.chunked, false);
 });
 
+// Mehrere Absätze: nur an Absatzgrenzen wird zerlegt.
+const LONG_PARAS = Array.from({ length: 24 }, (_, i) => `Absatz ${i}. ` + 'Anna ging lange durch den stillen Wald. '.repeat(25).trim());
+
 test('langer Abschnitt im Split: chunked true (kein Teilen-Rat)', async () => {
   const s = require('../../lib/app-settings');
   s.set('ai.lektorat_split', true);
   try {
-    seedPage(402, 4021, LONG);
+    ctx.dbSeed.setBook({
+      chapters: [{ id: 4022, book_id: 402, name: 'Kap' }],
+      pages: [{ id: 4021, book_id: 402, chapter_id: 4022, name: 'S', updated_at: '2026-05-01T10:00:00Z' }],
+      pageBodies: { 4021: LONG_PARAS.map(p => `<p>${p}</p>`).join('') },
+    });
     ctx.mockAi.on((e) => e.schemaKeys.length > 0, schemaResponse);
     const job = await runCheck(402, 4021);
-    assert.equal(job.result.textChars, LONG.length);
+    assert.ok(job.result.textChars > 20000);
     assert.equal(job.result.chunked, true, 'über der Schwelle im Split in Stücken geprüft');
     assert.ok(ctx.mockAi.log.length > 2, `mehrere Teil-Calls, got ${ctx.mockAi.log.length}`);
+  } finally {
+    s.set('ai.lektorat_split', false);
+  }
+});
+
+test('ein Riesenabsatz über der Schwelle im Split: am Stück geprüft, chunked false (Teilen-Rat)', async () => {
+  const s = require('../../lib/app-settings');
+  s.set('ai.lektorat_split', true);
+  try {
+    seedPage(403, 4031, LONG);
+    ctx.mockAi.on((e) => e.schemaKeys.length > 0, schemaResponse);
+    const job = await runCheck(403, 4031);
+    assert.equal(job.result.textChars, LONG.length);
+    assert.equal(job.result.chunked, false, 'ein Stück ist kein Zerlegen');
+    assert.equal(ctx.mockAi.log.length, 2, `Objektiv + Stil am Stück, got ${ctx.mockAi.log.length}`);
   } finally {
     s.set('ai.lektorat_split', false);
   }

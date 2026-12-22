@@ -312,6 +312,33 @@ test('Klick an eine andere Stelle waehrend des Diktats: naechster Abschnitt land
   await page.evaluate(() => window.__sttApp._sttStop());
 });
 
+test('Auswahl waehrend des Diktats markiert: Transkript landet hinter der Auswahl, Zeichen gebucht', async ({ page }) => {
+  await ready(page, HARNESS + '?enabled=true');
+  await placeCaret(page);
+  await page.locator('#stt-mic').click();
+  await page.waitForFunction(() => window.__sttApp.$store.stt.recording === true);
+  // User markiert «Start» (wie _onEditClick im echten Editor).
+  await page.evaluate(() => {
+    const t = document.getElementById('editor').querySelector('p').firstChild;
+    const r = document.createRange();
+    r.setStart(t, 0);
+    r.setEnd(t, 5);
+    const sel = document.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+    window.__sttApp._sttReanchorFromUser();
+  });
+  await page.evaluate(() => { window.__voice = true; });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { window.__voice = false; });
+  await page.waitForFunction(() => document.getElementById('editor').textContent.includes('Hallo Welt'));
+
+  const text = await page.evaluate(() => document.getElementById('editor').textContent);
+  expect(text.indexOf('Start')).toBeLessThan(text.indexOf('Hallo Welt'));
+  expect(await page.evaluate(() => window.__sttChars)).toBeGreaterThan(0);
+  await page.evaluate(() => window.__sttApp._sttStop());
+});
+
 test('getUserMedia bekommt Mono + DSP-Constraints', async ({ page }) => {
   await ready(page, HARNESS + '?enabled=true');
   await page.locator('#stt-mic').click();

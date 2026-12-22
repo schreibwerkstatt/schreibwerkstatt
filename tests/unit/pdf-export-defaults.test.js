@@ -288,6 +288,12 @@ test('validateConfig: Titelei-TEXTE sind keine Profilfelder (Spiegelung aus book
   assert.equal(validateConfig({ extras: { imprintPosition: 'sideways' } }).extras.imprintPosition, 'front');
 });
 
+test('validateConfig: print.cropMarks ohne Beschnitt → aus', () => {
+  assert.equal(validateConfig({ print: { bleedMm: 0, cropMarks: true } }).print.cropMarks, false);
+  assert.equal(validateConfig({ print: { cropMarks: true } }).print.cropMarks, false, 'Default-Beschnitt 0');
+  assert.equal(validateConfig({ print: { bleedMm: 3, cropMarks: true } }).print.cropMarks, true);
+});
+
 test('validateConfig: print.padToEvenPages — Default an, Bool-validiert', () => {
   assert.equal(defaultConfig().print.padToEvenPages, true);
   assert.equal(validateConfig({ print: { padToEvenPages: false } }).print.padToEvenPages, false);
@@ -308,15 +314,16 @@ test('validateConfig: extras.imprintOnVerso + chapter.firstChapterOnRecto — De
 test('defaultConfig: coverSpec-Block (Umschlag-PDF) vorhanden + leer', () => {
   const d = defaultConfig();
   assert.ok(d.coverSpec, 'coverSpec fehlt');
-  assert.equal(d.coverSpec.pageCount, 0);
   assert.equal(d.coverSpec.paperBulkMmPer1000, 0);
-  // Klappentext ist buch-weit (book_publication.description), kein Profilfeld.
+  // Klappentext, Seitenzahl und Rückentext sind buch-weit (book_publication),
+  // keine Profilfelder — der Job spiegelt sie zur Laufzeit.
   assert.equal('blurb' in d.coverSpec, false);
-  assert.equal(d.coverSpec.spineText, '');
+  assert.equal('pageCount' in d.coverSpec, false);
+  assert.equal('spineText' in d.coverSpec, false);
   assert.equal(d.coverSpec.backgroundColor, '#ffffff');
 });
 
-test('validateConfig: coverSpec — Clamps, Integer-pageCount, Hex-Default', () => {
+test('validateConfig: coverSpec — Clamps, Hex-Default, Buchfelder verworfen', () => {
   const c = validateConfig({ coverSpec: {
     pageCount: 312.7,
     paperBulkMmPer1000: 72.5,
@@ -324,13 +331,12 @@ test('validateConfig: coverSpec — Clamps, Integer-pageCount, Hex-Default', () 
     spineText: 'Titel',
     backgroundColor: '#102030',
   }});
-  assert.equal(c.coverSpec.pageCount, 313);          // gerundet
   assert.equal(c.coverSpec.paperBulkMmPer1000, 72.5);
   assert.equal('blurb' in c.coverSpec, false, 'blurb wird verworfen');
-  assert.equal(c.coverSpec.spineText, 'Titel');
+  assert.equal('pageCount' in c.coverSpec, false, 'pageCount (Altprofil) wird verworfen');
+  assert.equal('spineText' in c.coverSpec, false, 'spineText (Altprofil) wird verworfen');
   assert.equal(c.coverSpec.backgroundColor, '#102030');
   // Clamps + Junk-Hex.
-  assert.equal(validateConfig({ coverSpec: { pageCount: -5 } }).coverSpec.pageCount, 0);
   assert.equal(validateConfig({ coverSpec: { paperBulkMmPer1000: 9999 } }).coverSpec.paperBulkMmPer1000, 300);
   assert.equal(validateConfig({ coverSpec: { backgroundColor: 'nope' } }).coverSpec.backgroundColor, '#ffffff');
   // Unbekannte Keys verworfen.

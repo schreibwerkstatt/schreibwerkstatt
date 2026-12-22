@@ -3,7 +3,6 @@
 // wird es in edit/conflict.js#_openConflictResolution; die Knöpfe erreichen
 // diese Methoden über die Root-Trampoline (`conflictUi*`).
 import { buildResolvedHtml, clearDraft, contentRepo, editorHost, isPageConflict, readConflictBody, readDraft, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
-import { classifySaveError } from '../save-errors.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
 
 // Läuft die Abbrechen-Rückfrage schon? Esc (window-Listener im Partial) und
@@ -113,10 +112,37 @@ export const conflictResolveMethods = {
         return;
       }
       console.error('[submitConflictResolution]', e);
-      app.setStatus(this._saveFailureText(classifySaveError(e), e), false, 8000);
+      this._failResolutionSave(cr, finalHtml, e);
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
     }
+  },
+
+
+  // «Übernehmen» scheitert ohne Konflikt (Netz, 5xx, Sperre): die Auflösung
+  // darf nicht nur im Modal stehen — ein Neuladen verlöre sie. Sie wird wie
+  // nach einem gescheiterten Re-Save gemergter Stand behandelt: in den Editor,
+  // Basis + Stempel auf den Remote-Stand, gegen den aufgelöst wurde, Modal zu,
+  // Draft, Fehlerklasse über `_noteSaveFailure` (Retry über quickSave, der
+  // unter offenem Modal gesperrt wäre). Ohne bekannten Remote-Stand bleibt das
+  // Modal offen, und nur die Auflösung landet als Draft auf der Editor-Basis.
+  // Seite inzwischen gewechselt: nur der Draft.
+  _failResolutionSave(cr, finalHtml, e) {
+    const app = editorHost();
+    const hasRemote = typeof cr.remoteHtml === 'string';
+    const base = hasRemote ? { base: cr.remoteHtml, baseUpdatedAt: cr.remoteUpdatedAt } : {};
+    if (!this._stillEditing(cr.pageId, cr.session)) {
+      this._keepAsDraft({ pageId: cr.pageId, html: finalHtml, statusKey: null, conflict: false, draftOnly: true, ...base });
+      return;
+    }
+    if (hasRemote) {
+      this._advanceEditorBase(finalHtml, cr.remoteHtml, cr.remoteUpdatedAt);
+      app.conflictResolution = null;
+      app.editDirty = true;
+    }
+    this._keepAsDraft({ pageId: cr.pageId, html: finalHtml, statusKey: null, conflict: false });
+    app.setStatus(this._noteSaveFailure(e, { offlineKey: 'edit.offlineSaved' }), false, 8000);
+    if (hasRemote) this._rescheduleAutosave();
   },
 
 

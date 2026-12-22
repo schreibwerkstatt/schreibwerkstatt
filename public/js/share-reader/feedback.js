@@ -9,6 +9,8 @@
 // funktioniert weiterhin ohne JS.
 
 import { readerToken, savedName, ensureIdentity } from './identity.js';
+import { el } from './dom.js';
+import { errorText } from './api.js';
 
 (function () {
   const host = document.getElementById('share-feedback');
@@ -28,12 +30,6 @@ import { readerToken, savedName, ensureIdentity } from './identity.js';
 
   host.hidden = false;
 
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  }
   function clear() { while (host.firstChild) host.removeChild(host.firstChild); }
   function heading() { host.appendChild(el('h2', 'share-feedback__heading', t('feedback_heading'))); }
 
@@ -79,6 +75,7 @@ import { readerToken, savedName, ensureIdentity } from './identity.js';
     submit.type = 'button';
     submit.disabled = !current;
     const status = el('span', 'share-feedback__status');
+    status.setAttribute('role', 'status');
     actions.appendChild(submit);
     actions.appendChild(status);
     host.appendChild(actions);
@@ -95,10 +92,17 @@ import { readerToken, savedName, ensureIdentity } from './identity.js';
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ reader_token: RT, reader_name: savedName(), rating: current, body: (ta.value || '').trim() }),
         });
-        if (!res.ok) throw new Error('ERR');
+        if (!res.ok) {
+          const j = await res.json().catch(() => ({}));
+          const err = new Error(j.error_code || 'ERR');
+          err.status = res.status;
+          throw err;
+        }
         renderThanks({ rating: current, body: (ta.value || '').trim() });
-      } catch {
-        status.textContent = t('feedback_error');
+      } catch (e) {
+        // Widerrufen/gedrosselt erklären wie die Kommentar-Formulare; sonst der Fazit-eigene Text.
+        const known = e && (e.status === 410 || e.status === 429);
+        status.textContent = known ? errorText(e, t) : t('feedback_error');
         submit.disabled = false;
       }
     });

@@ -211,3 +211,42 @@ test('Lesetempo ueberlebt den Wechsel zum naechsten Satz', async () => {
   assert.equal(lastAudio().playbackRate, 1.5);
   player.stop();
 });
+
+test('Drei Synthese-Fehlschlaege in Folge beenden die Session an der ersten Fehlstelle', async () => {
+  const gaveUp = [];
+  const calls = [];
+  const stops = [];
+  // 408 wird nicht wiederholt → ein Request je Satz, keine Retry-Wartezeit.
+  const player = createTtsPlayer({
+    request: async (text) => { calls.push(text); return text === 'Eins.' ? ok() : new Response('{}', { status: 408 }); },
+    getPause: () => ({ fragmentMs: 0, paragraphMs: 0 }),
+    onStop: (info) => stops.push(info),
+    onGiveUp: () => gaveUp.push(1),
+  });
+  player.start(segs('Eins.', 'Zwei.', 'Drei.', 'Vier.', 'Fünf.', 'Sechs.', 'Sieben.', 'Acht.'));
+  await until(() => audios.length === 1 && !lastAudio().paused);
+  lastAudio().end();
+  await until(() => stops.length === 1);
+  assert.equal(player.isActive(), false);
+  assert.equal(gaveUp.length, 1);
+  assert.equal(stops[0].ended, false);
+  assert.equal(stops[0].index, 1, 'Position bleibt am ersten gescheiterten Satz');
+  assert.ok(!calls.includes('Sieben.') && !calls.includes('Acht.'), `nicht weiter angefragt: ${calls}`);
+});
+
+test('Ein erfolgreicher Satz setzt die Fehler-Serie zurueck', async () => {
+  const stops = [];
+  const bad = new Set(['Zwei.', 'Drei.', 'Fünf.', 'Sechs.']);
+  const player = createTtsPlayer({
+    request: async (text) => (bad.has(text) ? new Response('{}', { status: 408 }) : ok()),
+    getPause: () => ({ fragmentMs: 0, paragraphMs: 0 }),
+    onStop: (info) => stops.push(info),
+  });
+  player.start(segs('Eins.', 'Zwei.', 'Drei.', 'Vier.', 'Fünf.', 'Sechs.', 'Sieben.'));
+  for (let i = 0; i < 3; i++) {
+    await until(() => audios.length === i + 1 && !lastAudio().paused);
+    lastAudio().end();
+  }
+  await until(() => stops.length === 1);
+  assert.equal(stops[0].ended, true);
+});

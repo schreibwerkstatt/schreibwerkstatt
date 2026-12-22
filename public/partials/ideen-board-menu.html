@@ -34,7 +34,8 @@
           <span x-text="moveTip(idee)"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="openLinkPicker(actionMenuAnchor(), idee)" :disabled="busy">
+                @click="openLinkPicker(actionMenuAnchor(), idee)" :disabled="busy || isPendingIdee(idee)"
+                :data-tip="isPendingIdee(idee) ? $app.t('ideen.link.pending') : null">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
           <span x-text="$app.t('ideen.link.add')"></span>
         </button>

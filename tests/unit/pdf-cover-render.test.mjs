@@ -32,7 +32,7 @@ test('computeSpineMm = paperBulkMmPer1000 × pageCount / 1000', () => {
 test('renderCoverBuffer: MediaBox = Bleed + 2×Trim + Spine, ein Bogen', async () => {
   const cfg = defaultConfig();
   cfg.print.bleedMm = 3;
-  cfg.print.cropMarks = true;
+  cfg.print.cropMarks = false;
   cfg.coverSpec.pageCount = 200;
   cfg.coverSpec.paperBulkMmPer1000 = 80;
   // Klappentext kommt buch-weit (book_publication → extras.description).
@@ -92,7 +92,7 @@ const words = (n) => Array.from({ length: n }, (_, i) => 'Wort' + i).join(' ');
 
 test('Klappentext: kurzer Text bleibt in Originalgrösse, keine Befunde', async () => {
   const meta = {};
-  const buf = await renderCoverBuffer({ book, profile: { config: coverCfg({ extras: { description: words(30) } }) }, lang: 'de', meta });
+  const buf = await renderCoverBuffer({ book, profile: { config: coverCfg({ extras: { description: words(30), isbn: '978-3-16-148410-0' } }) }, lang: 'de', meta });
   assert.equal(pageCount(buf), 1);
   assert.deepEqual(meta, {});
 });
@@ -131,7 +131,7 @@ test('isbnToEan13: ISBN-10 → 978 + neue Prüfziffer, EAN-13 unverändert', () 
   assert.equal(isbnToEan13('3-16-148410-X'), '9783161484100');
   assert.equal(isbnToEan13('0-306-40615-2'), '9780306406157');
   assert.equal(isbnToEan13('978-3-16-148410-0'), '9783161484100');
-  assert.equal(isbnToEan13('978316148410'), '9783161484100');
+  assert.equal(isbnToEan13('978316148410'), null, '12 Ziffern sind keine ISBN');
   assert.equal(isbnToEan13('9783161484101'), null, 'falsche Prüfziffer');
   assert.equal(isbnToEan13(''), null);
 });
@@ -168,4 +168,65 @@ test('Ruecken: Richtung + Autor validiert, Defaults unverändert', async () => {
 test('renderCoverBuffer: abgebrochenes Signal → AbortError', async () => {
   const ac = new AbortController(); ac.abort();
   await assert.rejects(renderCoverBuffer({ book, profile: { config: coverCfg() }, lang: 'de', signal: ac.signal }), { name: 'AbortError' });
+});
+
+function boxOf(buf, name) {
+  const m = buf.toString('binary').match(new RegExp(`/${name}\\s*\\[\\s*([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s*\\]`));
+  return m ? m.slice(1).map(Number) : null;
+}
+
+test('Schnittmarken: MediaBox mit Markenrand ausserhalb des Anschnitts, Bleed-/TrimBox stimmen', async () => {
+  const cfg = coverCfg();
+  cfg.print.bleedMm = 3;
+  cfg.print.cropMarks = true;
+  const buf = await renderCoverBuffer({ book, profile: { config: cfg }, lang: 'de' });
+  const [trimW, trimH] = _pageSize(cfg.layout);
+  const bleedPt = 3 * MM_TO_PT;
+  const spinePt = computeSpineMm(cfg.coverSpec) * MM_TO_PT;
+  const sheetW = 2 * bleedPt + 2 * trimW + spinePt;
+  const sheetH = 2 * bleedPt + trimH;
+  const media = mediaBox(buf);
+  const bleed = boxOf(buf, 'BleedBox');
+  const trim = boxOf(buf, 'TrimBox');
+  assert.ok(bleed && trim, 'Bleed-/TrimBox fehlen');
+  const slug = bleed[0];
+  assert.ok(slug >= 5 * MM_TO_PT, `Markenrand ${slug / MM_TO_PT} mm zu schmal`);
+  assert.ok(Math.abs(media[2] - (sheetW + 2 * slug)) < 0.5, 'MediaBox-Breite');
+  assert.ok(Math.abs(media[3] - (sheetH + 2 * slug)) < 0.5, 'MediaBox-Höhe');
+  assert.ok(Math.abs(bleed[2] - bleed[0] - sheetW) < 0.5, 'BleedBox-Breite = Bogen');
+  assert.ok(Math.abs(trim[0] - (slug + bleedPt)) < 0.5, 'TrimBox links = Markenrand + Beschnitt');
+  assert.ok(Math.abs(trim[2] - trim[0] - (2 * trimW + spinePt)) < 0.5, 'TrimBox-Breite');
+  // Ohne Schnittmarken: MediaBox = BleedBox = Bogen.
+  cfg.print.cropMarks = false;
+  const plain = await renderCoverBuffer({ book, profile: { config: cfg }, lang: 'de' });
+  assert.ok(Math.abs(mediaBox(plain)[2] - sheetW) < 0.5);
+  assert.deepEqual(boxOf(plain, 'BleedBox').slice(0, 2), [0, 0]);
+});
+
+test('Umschlag: ungültige oder fehlende ISBN bei aktivem Barcode → kein Barcode + meta.isbnInvalid', async () => {
+  const run = async (over) => {
+    const meta = {};
+    const buf = await renderCoverBuffer({ book, profile: { config: coverCfg(over) }, lang: 'de', meta });
+    return { meta, barcode: /144 86\.4 re/.test(contentStreams(buf)) };
+  };
+  const bad = await run({ extras: { isbn: '978-3-16-148410-1' }, coverSpec: { barcode: true } });
+  assert.equal(bad.barcode, false);
+  assert.equal(bad.meta.isbnInvalid, '978-3-16-148410-1');
+  const empty = await run({ extras: { isbn: '' }, coverSpec: { barcode: true } });
+  assert.equal(empty.meta.isbnInvalid, '');
+  const ok = await run({ extras: { isbn: '978-3-16-148410-0' }, coverSpec: { barcode: true } });
+  assert.equal(ok.barcode, true);
+  assert.equal(ok.meta.isbnInvalid, undefined);
+  const off = await run({ extras: { isbn: 'quatsch' }, coverSpec: { barcode: false } });
+  assert.equal(off.meta.isbnInvalid, undefined);
+});
+
+test('Umschlag: fehlende Seitenzahl/Rückentext (nicht im Profil) → Rücken 0, Titel aus dem Buch', async () => {
+  const cfg = coverCfg();
+  delete cfg.coverSpec.pageCount;
+  delete cfg.coverSpec.spineText;
+  const buf = await renderCoverBuffer({ book, profile: { config: cfg }, lang: 'de' });
+  const [trimW] = _pageSize(cfg.layout);
+  assert.ok(Math.abs(mediaBox(buf)[2] - 2 * trimW) < 0.5);
+  assert.equal(computeSpineMm({ pageCount: null, paperBulkMmPer1000: 80 }), 0);
 });

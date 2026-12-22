@@ -243,7 +243,10 @@ router.post('/', jsonBody, async (req, res) => {
     if (so !== undefined && so !== null && !(Number.isInteger(so) && so >= 0)) {
       return res.status(400).json({ error_code: 'INVALID_RESTORE' });
     }
-    restore = { ...restore, sortOrder: so || 0 };
+    // Seit wann die Idee an ihrem Ort hing (Veraltet-Signal); fehlt/ungültig →
+    // Anlegedatum. Nicht vor dem Anlegen.
+    const anchoredAt = parseStamp(req.body.restore.anchored_at);
+    restore = { ...restore, sortOrder: so || 0, anchoredAt: anchoredAt && anchoredAt >= restore.createdAt ? anchoredAt : null };
   }
   // Herkunft (Chat bzw. Analyse-Befund, lib/ideen-status.js#IDEE_SOURCE_KINDS):
   // optional, tolerant gelesen — eine unbekannte Art lässt nur die Herkunft

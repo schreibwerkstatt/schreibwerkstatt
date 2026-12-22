@@ -6,6 +6,8 @@
 // liefert bei unbekanntem Key den Key selbst zurück (public/js/i18n.js).
 // Reine Funktion, ohne Alpine testbar.
 
+import { fontRoleLabel } from '../pdf-export-warnings.js';
+
 /**
  * @param {(key: string, params?: object) => string} t
  * @param {{ error_code?: string, params?: object }|null|undefined} d
@@ -13,13 +15,17 @@
  */
 export function pdfErrorText(t, d, fallbackKey) {
   const code = d?.error_code;
+  // Schriftrolle (FONT_NOT_ALLOWED: `tocTitle`, `body` …) als Label statt Rollenname.
+  const params = d?.params && typeof d.params === 'object' && typeof d.params.role === 'string'
+    ? { ...d.params, role: fontRoleLabel(t, d.params.role) }
+    : d?.params;
   if (code) {
     for (const key of ['pdfExport.error.' + code, 'error.' + code]) {
-      const msg = t(key, d.params);
+      const msg = t(key, params);
       if (msg !== key) return msg;
     }
   }
-  return t(fallbackKey, d?.params);
+  return t(fallbackKey, params);
 }
 
 /** HEAD liefert keinen Body: Status → error_code für pdfErrorText. */

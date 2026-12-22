@@ -5,7 +5,9 @@
 // (editorToolbarCard), Root-Zugriffe via window.__app.
 // Enter in Checkbox-Liste/Gedicht: toolbar/keydown-enter.js; Backspace/Delete
 // an Blockgrenzen und über Auswahlen: toolbar/keydown-delete.js; Verlauf:
-// toolbar/msg-thread.js; geschützte Nachbarn: toolbar/block-edge.js.
+// toolbar/msg-thread.js; geschützte Nachbarn: toolbar/block-edge.js; Löschen
+// und Überschreiben ohne deutbare Taste (IME, Android, Kontextmenü):
+// toolbar/beforeinput.js.
 
 import { getEditEl, softBreakNoop, _formatStamp, findBlock, caretAtBlockStart, caretRangeIn } from './_shared.js';
 import { matchHistoryCommand } from '../../shared/shortcuts.js';
@@ -29,7 +31,9 @@ export const keydownMethods = {
     if (!app?.editMode) return;
     // Enter, das eine IME-Komposition bestaetigt, ist keine Struktur-Taste.
     // Safari meldet den bestaetigenden Enter mit `isComposing: false` und nur
-    // `keyCode 229` — darum der geteilte Guard aus utils/keys.js.
+    // `keyCode 229` — darum der geteilte Guard aus utils/keys.js. Android-
+    // Bildschirmtastaturen melden fast jede Taste so: Loeschen und Ueberschreiben
+    // faengt im Notebook dann `beforeinput` ab (toolbar/beforeinput.js).
     if (isImeComposing(e)) return;
     // Ein offenes Slash-Menue besitzt die Tastatur zuerst: sonst wandelte
     // `_kbTodoEnter`/`_kbPoemEnter` die leere Zeile, aus der das Menue geoeffnet
@@ -82,23 +86,21 @@ export const keydownMethods = {
       return;
     }
 
-    // Auswahl über eine Blockgrenze (löschen/überschreiben) vor allen
-    // Caret-Handlern — die setzen eine leere Auswahl voraus.
+    // Backspace/Delete: die Lösch-Kette (toolbar/keydown-delete.js), dieselbe,
+    // die toolbar/beforeinput.js für Eingaben ohne deutbare Taste ruft. Was sie
+    // dem Browser lässt, kommt dort als `beforeinput` noch einmal vorbei und
+    // fällt im selben Zustand wieder durch.
+    if (e.key === 'Backspace' || e.key === 'Delete') { this._kbNotebookDelete(e, app); return; }
+    // Druckbares Zeichen über einer Auswahl, die eine Blockgrenze überspannt:
+    // vor allen Caret-Handlern — die setzen eine leere Auswahl voraus.
     if (this._kbRangeDelete(e, app)) return;
-    if (this._kbDeleteBlock(e, app)) return;
-    // Nachrichtenverlauf vor den generischen Grenzen: Zeilen-Merges innerhalb
-    // des Verlaufs, Enter/Tab für Zeilenarten (toolbar/msg-thread.js).
+    // Nachrichtenverlauf vor den Struktur-Enter-Handlern: Enter/Tab für
+    // Zeilenarten (toolbar/msg-thread.js).
     if (this._kbMsgThread(e, app)) return;
     if (this._kbFigureEnter(e, app)) return;
     if (this._kbQuoteEnter(e, app)) return;
     if (this._kbPreEnter(e, app)) return;
     if (this._kbHeadingStartEnter(e, app)) return;
-    // Struktur-Grenzen: spezifisch vor generisch. `_kbTodoDelete` und
-    // `_kbFigureCaption` schützen je ein Void-Element (Checkbox bzw. Bild),
-    // `_kbBlockBoundary` deckt die übrigen formatierten Wrapper ab.
-    if (this._kbTodoDelete(e, app)) return;
-    if (this._kbFigureCaption(e, app)) return;
-    if (this._kbBlockBoundary(e, app)) return;
     this._kbSlashTrigger(e);
   },
 

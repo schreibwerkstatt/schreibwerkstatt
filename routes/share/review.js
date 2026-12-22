@@ -20,24 +20,20 @@
 const shareLinks = require('../../db/share-links');
 const shareReview = require('../../db/share-review');
 const rateLimit = require('../../lib/share-ratelimit');
-const { setContext } = require('../../lib/log-context');
 const { emitBookMeta } = require('../../lib/book-events');
 const { sessionEmail } = require('../../lib/acl');
 const { recordUsageEvent } = require('../../lib/usage-events');
 const logger = require('../../logger');
 const H = require('../../lib/share-helpers');
 const { requireSession, ownLink, guardComment } = require('./api');
+const { publicLink } = require('../../lib/share-public');
 
-const { commentBody, jsonBody, READER_TOKEN_RE, TOKEN_RE, isExpired } = H;
+const { commentBody, jsonBody, READER_TOKEN_RE, serializeCommentForOwner } = H;
 
 // Review-Link dieses Tokens oder Antwort (404/410/400) + null.
 function reviewLink(req, res) {
-  const token = String(req.params.token || '');
-  if (!TOKEN_RE.test(token)) { res.status(404).json({ error_code: 'NOT_FOUND' }); return null; }
-  const link = shareLinks.getShareLinkByToken(token);
-  if (!link) { res.status(404).json({ error_code: 'NOT_FOUND' }); return null; }
-  setContext({ book: link.book_id });
-  if (isExpired(link)) { res.status(410).json({ error_code: 'GONE' }); return null; }
+  const link = publicLink(req, res, 'json');
+  if (!link) return null;
   if (link.mode !== 'review') { res.status(400).json({ error_code: 'NOT_REVIEW_LINK' }); return null; }
   return link;
 }
@@ -159,7 +155,7 @@ function register(router) {
       if (state !== 'open') {
         recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId, meta: { action: state === 'accepted' ? 'accept' : 'reject' } });
       }
-      res.json({ ok: true, comment: shareLinks.getCommentById(id) });
+      res.json({ ok: true, comment: serializeCommentForOwner(shareLinks.getCommentById(id)) });
     } catch (e) {
       logger.error('[share/api/comments suggestion PATCH] ' + e.message);
       res.status(500).json({ error_code: 'DB_ERROR' });

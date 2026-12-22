@@ -68,10 +68,16 @@ export const ideenBoardMove = {
     }
     if (status && status !== ideeStatus(idee) && this.isStageActive(status)) body.status = status;
     const before = this._findIdee(idee.id) || idee;
+    // Quellzelle VOR dem Schreiben: danach steht die Idee schon am Ziel und
+    // fehlte in der Liste — das Undo setzte sie dann oben statt an ihren Platz.
+    const cellBefore = this._cellIdsOf(before);
     const row = await this._patchIdee(idee, body);
     if (row) {
       this._recordIdeeFields(before, row, body.status ? ['page_id', 'chapter_id', 'status'] : ['page_id', 'chapter_id'],
-        body.status ? { cellBefore: this._cellIdsOf(before) } : {});
+        { cellBefore });
+      // Am neuen Ort misst der Server ab jetzt (anchored_at) — das Veraltet-
+      // Signal des alten Orts gilt nicht mehr.
+      if ((this.rewrittenIds || []).includes(row.id)) this.rewrittenIds = this.rewrittenIds.filter(id => id !== row.id);
       await this._ensureBoardSortables();
     }
     return row;

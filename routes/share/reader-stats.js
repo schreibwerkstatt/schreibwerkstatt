@@ -9,8 +9,8 @@ const express = require('express');
 const shareLinks = require('../../db/share-links');
 const rateLimit = require('../../lib/share-ratelimit');
 const logger = require('../../logger');
-const { setContext } = require('../../lib/log-context');
-const { BODY_MAX, READER_NAME_MAX, READER_TOKEN_RE, TOKEN_RE, isExpired } = require('../../lib/share-helpers');
+const { BODY_MAX, READER_NAME_MAX, READER_TOKEN_RE, scopeChapterIds } = require('../../lib/share-helpers');
+const { publicLink, verifyViewId } = require('../../lib/share-public');
 
 function register(router) {
   // ── Public: Verweildauer eines Aufrufs nachtragen (Beacon) ─────────────────
@@ -18,21 +18,22 @@ function register(router) {
   // aktiv verbrachte Lesezeit via navigator.sendBeacon (MAX-Merge pro view_id),
   // geclampt auf einen sinnvollen Maximalwert (Bot-/Manipulationsschutz fuer die
   // Owner-Statistik). Antwortet immer 204 — Beacons ignorieren den Body.
-  // Ein widerrufener/abgelaufener Link nimmt keine Beacons mehr an.
-  const liveLink = (token) => {
-    if (!TOKEN_RE.test(token)) return null;
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link || isExpired(link)) return null;
-    setContext({ book: link.book_id });
-    return link;
+  // Ein widerrufener/abgelaufener Link nimmt keine Beacons mehr an. viewId ist
+  // signiert (lib/share-public.js): eine nackte oder fremde ID schreibt nichts.
+  const beaconView = (req, res) => {
+    const link = publicLink(req, res, 'beacon');
+    if (!link) return null;
+    const rl = rateLimit.checkLight(`beacon:${link.token}`, rateLimit.hashIp(req.ip || ''));
+    const viewId = rl.allowed ? verifyViewId(req.body?.viewId, link.token) : null;
+    if (!viewId) { res.sendStatus(204); return null; }
+    return { link, viewId };
   };
   const MAX_DWELL_MS = 6 * 60 * 60 * 1000; // 6 h
   router.post('/:token/view-duration', express.json({ limit: '1kb' }), (req, res) => {
-    const token = String(req.params.token || '');
-    if (!liveLink(token)) return res.sendStatus(204);
-    const viewId = parseInt(req.body?.viewId, 10);
+    const v = beaconView(req, res);
+    if (!v) return;
+    const { viewId, link: { token } } = v;
     const durationMs = Math.round(Number(req.body?.durationMs));
-    if (!Number.isInteger(viewId) || viewId <= 0) return res.sendStatus(204);
     if (!Number.isFinite(durationMs) || durationMs < 0) return res.sendStatus(204);
     const clamped = Math.min(durationMs, MAX_DWELL_MS);
     try { shareLinks.setViewDuration(viewId, token, clamped); } catch { /* non-fatal */ }
@@ -43,11 +44,11 @@ function register(router) {
   // Gesamt-Scrolltiefe (0-100 %) + optional pro Kapitel die erreichte Tiefe. Wie
   // die Verweildauer per sendBeacon beim Wechsel in den Hintergrund; MAX-Merge in
   // der DB, view_id token-gebunden. Antwortet immer 204.
-  router.post('/:token/read-depth', express.json({ limit: '8kb' }), (req, res) => {
-    const token = String(req.params.token || '');
-    if (!liveLink(token)) return res.sendStatus(204);
-    const viewId = parseInt(req.body?.viewId, 10);
-    if (!Number.isInteger(viewId) || viewId <= 0) return res.sendStatus(204);
+  router.post('/:token/read-depth', express.json({ limit: '8kb' }), async (req, res) => {
+    const v = beaconView(req, res);
+    if (!v) return;
+    const { viewId, link } = v;
+    const token = link.token;
 
     const rawMax = Math.round(Number(req.body?.maxScrollPct));
     if (Number.isFinite(rawMax) && rawMax >= 0) {
@@ -55,12 +56,16 @@ function register(router) {
       try { shareLinks.setViewMaxScroll(viewId, token, pct); } catch { /* non-fatal */ }
     }
 
-    // Pro-Kapitel-Tiefe (max. 500 Eintraege defensiv). chapterId + pct clamped in DB.
+    // Pro-Kapitel-Tiefe (max. 500 Eintraege defensiv). Nur Kapitel aus dem Scope
+    // des Links (share-helpers#scopeChapterIds) — die Auswertung zeigt dem
+    // Ersteller Kapitelnamen, ein fremdes Kapitel waere ein Leck. pct clamped in DB.
     const chapters = Array.isArray(req.body?.chapters) ? req.body.chapters.slice(0, 500) : [];
     if (chapters.length) {
+      let inScope = new Set();
+      try { inScope = await scopeChapterIds(link); } catch { /* nichts annehmen */ }
       const sections = chapters
         .map(c => ({ chapterId: parseInt(c?.chapterId, 10), pct: Number(c?.pct) }))
-        .filter(c => Number.isInteger(c.chapterId) && c.chapterId > 0 && Number.isFinite(c.pct));
+        .filter(c => inScope.has(c.chapterId) && Number.isFinite(c.pct));
       if (sections.length) {
         try { shareLinks.recordSectionDepths(viewId, token, sections); } catch { /* non-fatal */ }
       }
@@ -72,11 +77,9 @@ function register(router) {
   // Einmal pro Leser (reader_token, UPSERT). Erneutes Absenden aktualisiert das
   // eigene Fazit. reader_token ist Pflicht (sonst kein Upsert-Key → Spam-Schutz).
   router.post('/:token/feedback', express.json({ limit: '8kb' }), (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link || isExpired(link)) return res.status(404).json({ error_code: 'GONE' });
-    setContext({ book: link.book_id });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
 
     const readerToken = String(req.body?.reader_token || '');
     if (!READER_TOKEN_RE.test(readerToken)) return res.status(400).json({ error_code: 'NO_READER_TOKEN' });
@@ -108,11 +111,9 @@ function register(router) {
 
   // ── Public: eigenes Fazit dieses Lesers (Prefill) ──────────────────────────
   router.get('/:token/feedback/mine', (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link || isExpired(link)) return res.status(404).json({ error_code: 'GONE' });
-    setContext({ book: link.book_id });
+    const link = publicLink(req, res, 'json');
+    if (!link) return;
+    const token = link.token;
     const readerToken = String(req.query?.rt || '');
     if (!READER_TOKEN_RE.test(readerToken)) return res.set('Cache-Control', 'no-store').json({ feedback: null });
     let feedback = null;

@@ -52,7 +52,7 @@
               @click="removeDiagram()" x-text="$app.t('editor.diagram.remove')"></button>
       <span class="editor-dialog__spacer"></span>
       <button type="button" @click="closeDiagramDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="primary" :disabled="!diagramSource.trim()"
+      <button type="button" class="primary" :disabled="(!diagramEditing && !diagramSource.trim()) || diagramTooLong()"
               @click="applyDiagram()"
               x-text="$app.t(diagramEditing ? 'common.save' : 'editor.diagram.insert')"></button>
     </div>

@@ -425,13 +425,12 @@ const confirmDialogState = () => ({
   _confirmDialogResolve: null,
 });
 
-// Seiten-Lektorat (Finding-Liste, Apply-Flow, Token-Estimates). `correctedHtml`
-// ist die Lektorat-überlagerte HTML-Fassung (Overlay über `renderedPageHtml`,
-// nur wenn `checkDone`); `hasErrors` flaggt, ob das Overlay harte Korrekturen
-// enthält. Im Notebook-Edit-Modus markiert editor/lektorat-live.js (Highlights).
+// Seiten-Lektorat (Finding-Liste, Apply-Flow, Token-Estimates). Markierungen und
+// Vorschau der angehakten Korrekturen baut page-view.js#updatePageView in
+// `renderedPageHtml`; `hasErrors` flaggt, ob der Lauf harte Befunde hat. Im
+// Notebook-Edit-Modus markiert editor/lektorat-live.js (Highlights).
 const lektoratState = () => ({
   analysisOut: '',
-  correctedHtml: null,
   hasErrors: false,
   lektoratFindings: [],
   selectedFindings: [],

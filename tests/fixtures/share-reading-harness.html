@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Share-Reader Lese-Module Harness</title>
+  <!-- Gleiche CSS-Kette wie public/share.html (Masthead sticky, Lesespalte). -->
+  <link rel="stylesheet" href="/public/css/share.css">
+  <link rel="stylesheet" href="/public/css/components/manuscript-content.css">
+  <!-- Theme + Lese-Einstellungen vor dem ersten Paint (wie share.html). -->
+  <script src="/public/js/share-theme-init.js"></script>
+</head>
+<body class="share-page">
+  <header class="share-header">
+    <div class="share-header__inner"><h1 class="share-header__title">Kapitel</h1></div>
+    <div class="share-header__tools"><div id="share-actions" class="share-actions"></div></div>
+  </header>
+  <div class="share-layout">
+    <main id="share-content" class="share-main">
+      <article class="share-content" id="share-article"></article>
+    </main>
+  </div>
+  <script>
+    // 60 Absätze mit Block-IDs; `?extra=N` schiebt N neue Absätze davor
+    // (der Autor hat seit dem letzten Besuch Text ergänzt).
+    (function () {
+      const art = document.getElementById('share-article');
+      const extra = Number(new URLSearchParams(location.search).get('extra') || 0);
+      let html = '<h2 id="sec1">Erster Abschnitt</h2>';
+      for (let i = 0; i < extra; i++) html += `<p data-bid="x${i}">Neu eingefügter Absatz ${i}. ` + 'Füllung '.repeat(60) + '</p>';
+      for (let i = 1; i <= 60; i++) html += `<p data-bid="b${i}">Absatz ${i}. ` + 'Text '.repeat(60) + '</p>';
+      art.innerHTML = html;
+    })();
+  </script>
+  <script>
+    // Beacons der Lesetiefe mitschreiben statt senden.
+    window.__beacons = [];
+    navigator.sendBeacon = (url, blob) => { blob.text().then(t => window.__beacons.push({ url, body: JSON.parse(t) })); return true; };
+  </script>
+  <script id="share-config" type="application/json">{ "token": "RESUMETOKEN", "viewId": "1.0123456789abcdef0123", "i18n": {} }</script>
+  <script type="module" src="/public/js/share-reader/resume.js"></script>
+  <script type="module" src="/public/js/share-reader/read-depth.js"></script>
+  <script type="module" src="/public/js/share-reader/reading-prefs.js"></script>
+  <script type="module" src="/public/js/share-reader/back-to-top.js"></script>
+</body>
+</html>

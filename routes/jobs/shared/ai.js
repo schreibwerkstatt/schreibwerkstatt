@@ -363,7 +363,7 @@ function formatCostByPhase(summary) {
 // prompt: String oder (nur Claude) Content-Block-Array mit cache_control.
 // label: optionaler Name des Calls für die Logzeile je Call (./call-log.js), z.B.
 // «objektiv 3/7»; ohne Label nennt die Zeile das Tier-Label und die Job-Phase.
-async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars = 3000, outputRatio = 0.2, maxTokens = null, provider = undefined, jsonSchema = null, tier = undefined, onStart = null, label = null) {
+async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars = 3000, outputRatio = 0.2, maxTokens = null, provider = undefined, jsonSchema = null, tier = undefined, onStart = null, label = null, abortSignal = null) {
   let dynExpectedChars = expectedChars;
   let calibrated = false;
   // Eindeutige ID für diesen Call – wird in tok.inflight eingetragen wenn vorhanden
@@ -466,7 +466,10 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
     maxTokensOut: maxTokensOverride,
     estTokIn: estimatePromptTokens([prompt, system], aiCfg.charsPerToken),
   });
-  const signal = jobAbortControllers.get(jobId)?.signal;
+  // Abbruch: der Job (Abbrechen-Knopf) und optional ein eigenes Signal des Aufrufers
+  // (Lektorat: scheitert ein Teil-Call eines Abschnitts, enden die übrigen).
+  const jobSignal = jobAbortControllers.get(jobId)?.signal;
+  const signal = abortSignal && jobSignal ? AbortSignal.any([jobSignal, abortSignal]) : (abortSignal || jobSignal);
   let aiRes;
   try {
     aiRes = await callAI(prompt, system, onProgress, maxTokensOverride, signal, effProvider, jsonSchema, tier);
@@ -516,6 +519,9 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
   // Ablehnung (auch nach einem Refusal-Fallback): der Text ist leer oder bricht ab —
   // eigener Fehler statt eines Parse-Fehlers oder eines «Pflichtfeld fehlt» am Aufrufer.
   if (stopReason === 'refusal') throw i18nError('job.error.aiRefusal');
+  // Structured Outputs ohne Schema-Treffer (Opus/Sonnet 5.6+): der Text ist ein
+  // Bruchstück — vor parseJSON werfen, sonst macht jsonrepair daraus Teil-Daten.
+  if (stopReason === 'schema_enforcement_failed') throw i18nError('job.error.aiSchemaFailed');
   // Leere Antwort trotz regulärem Ende: eigener Fehler mit stop_reason statt eines
   // Parse-Fehlers über 0 Zeichen (der nur eine leere Datei in ai_parse_fails/ hinterlässt).
   if (!text || !text.trim()) throw i18nError('job.error.aiEmpty', { stop: stopReason || '-', tokOut: tokensOut });

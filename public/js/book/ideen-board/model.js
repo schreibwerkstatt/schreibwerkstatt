@@ -6,6 +6,7 @@
 
 import { IDEE_STATUSES, ideeStatus, ideeLaneKey, LANE_BOOK, compareIdeeManual, soleChapterPages } from '../ideen-shared.js';
 import { compareText } from '../../i18n.js';
+import { searchFold } from '../tree/search.js';
 
 export { compareIdeeManual };
 
@@ -207,14 +208,17 @@ function chapterChain(chapterId, chapterLanes) {
 // wer „Bahnhof" sucht, meint ebenso die Ideen im Abschnitt „Am Bahnhof" wie die
 // mit dem Wort im Text. Gelesen werden die Namen aus der Zeile (Server-JOIN),
 // nicht aus dem Baum — die Zeile ist, was die Karte auch anzeigt.
+// Gefaltet wie die Sidebar-Suche (tree/search.js#searchFold): «zurich» findet
+// «Zürich», «strasse» findet «Straße». `q` kommt schon gefaltet (foldQuery).
 function matchesQuery(idee, q) {
   if (!q) return true;
   const hay = [
     idee.content, idee.page_name, idee.chapter_name, idee.lane_chapter_name,
     ...(idee.links || []).map(l => l.label),
   ];
-  return hay.some(v => (v || '').toLowerCase().includes(q));
+  return hay.some(v => searchFold(v).includes(q));
 }
+const foldQuery = (query) => searchFold((query || '').trim());
 
 /**
  * Der Filter des Boards als EIN Praedikat — Raster und Liste blenden dieselben
@@ -225,7 +229,7 @@ export function makeIdeeFilter({
   laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
   onlyStale = false, isStale = null,
 }) {
-  const q = (query || '').trim().toLowerCase();
+  const q = foldQuery(query);
   const chapterFilter = filterChapterId === '' || filterChapterId == null ? null : Number(filterChapterId);
   const chapterLanes = chapterLaneMap(laneOrder);
   // Der Kapitel-Filter erfasst den TEILBAUM: „Kapitel 3" zeigt auch die Ideen
@@ -272,7 +276,7 @@ export function ideeRevealPatch(idee, {
   const status = ideeStatus(idee);
   if (!showErledigt && status === 'erledigt') patch.showErledigt = filter.showErledigt = true;
   if (!showVerworfen && status === 'verworfen') patch.showVerworfen = filter.showVerworfen = true;
-  if (query && !matchesQuery(idee, (query || '').trim().toLowerCase())) patch.query = filter.query = '';
+  if (query && !matchesQuery(idee, foldQuery(query))) patch.query = filter.query = '';
   if (!makeIdeeFilter(filter)(idee)) patch.filterChapterId = '';
 
   const laneKey = laneKeyResolver(laneOrder)(idee);

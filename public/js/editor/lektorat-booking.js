@@ -29,21 +29,39 @@ async function _patch(checkId, body) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
 }
 
-// Verlaufseintrag der offenen Seite nachführen, wie der Server ihn jetzt hat.
+// Verlaufseintrag der offenen Seite nachführen, wie der Server ihn jetzt hat
+// (der stempelt `saved_at` bei jedem PATCH mit `saved` neu). Die Buchungszeit je
+// Annahme (`at`) setzt nur der Server; der Verlaufseintrag braucht sie nicht.
 function _syncEntry(entry, { saved, applied, selected }) {
   if (!entry) return;
-  if (entry.saved !== saved) entry.saved_at = saved ? new Date().toISOString() : null;
+  entry.saved_at = saved ? new Date().toISOString() : null;
   entry.saved = saved;
   if (applied) entry.applied_errors_json = applied;
   if (selected) entry.selected_errors_json = selected;
 }
 
-/** Gebuchte Listen eines Laufs, frisch vom Server. */
+/** Gebuchte Listen eines Laufs, frisch vom Server, dazu seine Befunde (`errors`). */
 export async function fetchBookedLists(checkId) {
   const r = await fetch('/history/check/' + checkId + '/details');
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const d = await r.json();
-  return { applied: d.applied_errors_json || [], selected: d.selected_errors_json || [] };
+  return { applied: d.applied_errors_json || [], selected: d.selected_errors_json || [], errors: d.errors_json || [] };
+}
+
+// Je `original` höchstens so viele Einträge, wie der Lauf Befunde dazu hat — eine
+// erneut gesendete Auswahl bucht so nichts doppelt. Einträge, deren `original`
+// der Lauf nicht kennt, bleiben unberührt. Die früheren Einträge gewinnen.
+function _clampToRun(list, errors) {
+  if (!Array.isArray(list) || !errors?.length) return list;
+  const left = new Map();
+  for (const e of errors) if (e?.original) left.set(e.original, (left.get(e.original) || 0) + 1);
+  return list.filter(e => {
+    if (!left.has(e?.original)) return true;
+    const n = left.get(e.original);
+    if (n <= 0) return false;
+    left.set(e.original, n - 1);
+    return true;
+  });
 }
 
 /** Gebuchte Form eines Befunds: ohne die transienten Laufzeit-Flags. */
@@ -52,15 +70,30 @@ export function bookingEntry(f) {
   return rest;
 }
 
-/** `items` an `existing` anhängen, je `original` einmal. */
+/** `items` an `existing` anhängen, als Multimenge: zwei gleichlautende Stellen,
+ *  nacheinander übernommen, sind zwei Annahmen. Gedeckelt auf die Befunde des
+ *  Laufs wird in `patchBookedLists`. */
 export function mergeByOriginal(existing, items) {
-  const seen = new Set((existing || []).map(e => e.original));
-  return [...(existing || []), ...(items || []).filter(e => !seen.has(e.original))];
+  return [...(existing || []), ...(items || [])];
 }
 
-/** `list` ohne die Einträge, deren `original` in `originals` (Set) steht. */
+/** `list` ohne die Einträge, deren `original` in `originals` (Set) steht — ALLE
+ *  Vorkommen. Wer einzelne Befunde zurücknimmt, nimmt `withoutEntries`. */
 export function withoutOriginals(list, originals) {
   return (list || []).filter(e => !originals.has(e.original));
+}
+
+/** `list` ohne je einen Eintrag pro Befund in `items` (gleiches `original`),
+ *  der zuletzt gebuchte zuerst — Multimenge wie `mergeByOriginal`. */
+export function withoutEntries(list, items) {
+  const take = new Map();
+  for (const f of items || []) if (f?.original != null) take.set(f.original, (take.get(f.original) || 0) + 1);
+  const out = [...(list || [])];
+  for (let i = out.length - 1; i >= 0; i--) {
+    const n = take.get(out[i]?.original) || 0;
+    if (n > 0) { take.set(out[i].original, n - 1); out.splice(i, 1); }
+  }
+  return out;
 }
 
 /**
@@ -72,7 +105,8 @@ export function withoutOriginals(list, originals) {
 export function patchBookedLists(checkId, change, { entry = null } = {}) {
   return _enqueue(checkId, async () => {
     const prev = await fetchBookedLists(checkId);
-    const next = change(prev);
+    const changed = change(prev);
+    const next = { ...changed, applied: _clampToRun(changed.applied, prev.errors), selected: _clampToRun(changed.selected, prev.errors) };
     const saved = next.saved ?? true;
     await _patch(checkId, { saved, applied_errors_json: next.applied, selected_errors_json: next.selected });
     _syncEntry(entry, { saved, applied: next.applied, selected: next.selected });

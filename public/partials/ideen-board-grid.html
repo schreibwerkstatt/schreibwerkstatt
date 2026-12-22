@@ -86,11 +86,11 @@
                       :aria-expanded="!lane.childCollapsed"
                       :data-tip="foldChapterTip(lane)" :aria-label="foldChapterTip(lane)">
                 <span class="history-chevron" :class="{ open: !lane.childCollapsed }" aria-hidden="true"></span>
-                <span x-text="$app.t('ideenBoard.lanePages', { n: lane.childLanes })"></span>
+                <span x-text="$app.tn('ideenBoard.lanePages', lane.childLanes)"></span>
               </button>
               <span class="ideen-board-lane-count" x-text="lane.count"></span>
               <span class="badge badge-warn ideen-board-final-conflict" x-show="laneFinalConflict(lane) > 0"
-                    :data-tip="$app.t('editStatus.finalOpenTip', { n: laneFinalConflict(lane) })"
+                    :data-tip="$app.tn('editStatus.finalOpenTip', laneFinalConflict(lane))"
                     x-text="$app.t('editStatus.finalOpen')"></span>
             </div>
           </div>

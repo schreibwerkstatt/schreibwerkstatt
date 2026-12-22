@@ -27,6 +27,9 @@ import { el } from './dom.js';
 
 const ERROR_SHOW_MS = 4000;        // wie lange der Fehler-Status stehen bleibt
 const POS_MAX_AGE_MS = 14 * 24 * 3600 * 1000;
+// Nach eigenem Scrollen des Lesers folgt das Vorlesen so lange nicht nach.
+const USER_SCROLL_HOLD_MS = 5000;
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown']);
 const CLICK_IGNORE_SEL = 'a, button, input, textarea, span.cite, mark, .share-anchor-btn';
 
 function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -37,6 +40,10 @@ export function setupTts({ token, article, t, locale, pause }) {
   if (!token || !article || !hasTtsText(article)) return;
   const posKey = `sw.tts.pos.${token}`;
   let errorTimer = null;
+  // Synthese ausgefallen (Kern gab nach mehreren Saetzen auf): Hinweis bleibt
+  // bis zum naechsten Start stehen statt nach ERROR_SHOW_MS zu verschwinden.
+  let unavailable = false;
+  let userScrollAt = -Infinity;
   let st = { playing: false, paused: false, loading: false, index: 0, total: 0, rate: 1 };
 
   // ── Dock-DOM ───────────────────────────────────────────────────────────────
@@ -48,7 +55,9 @@ export function setupTts({ token, article, t, locale, pause }) {
   dock.setAttribute('aria-label', t('tts_listen'));
 
   const status = el('span', 'dock-status tts-status');
-  status.setAttribute('aria-live', 'polite');
+  // Live nur fuer Pause/Fehler — der Satzzaehler wechselt mit jedem Satz und
+  // wuerde den Screenreader sonst ununterbrochen unterbrechen.
+  status.setAttribute('aria-live', 'off');
   status.hidden = true;
 
   const subCls = 'dock-btn dock-btn--sub tts-dock-btn tts-dock-btn--sub';
@@ -98,10 +107,19 @@ export function setupTts({ token, article, t, locale, pause }) {
       const marginTop = 120;
       const vh = window.innerHeight || document.documentElement.clientHeight;
       if (rect.top < marginTop || rect.bottom > vh - 64) {
-        window.scrollTo({ top: window.scrollY + rect.top - marginTop, behavior: 'smooth' });
+        // Wer gerade selbst scrollt, liest woanders nach — nicht zurueckreissen.
+        if (Date.now() - userScrollAt < USER_SCROLL_HOLD_MS) return;
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: window.scrollY + rect.top - marginTop, behavior: reduce ? 'auto' : 'smooth' });
       }
     },
     onFailed: () => showError(),
+    onGiveUp: () => {
+      unavailable = true;
+      clearTimeout(errorTimer);
+      errorTimer = null;
+      render();
+    },
     onStop: ({ index, seg, ended }) => {
       if (ended || !seg || index <= 0) lsDel(posKey);
       else lsSet(posKey, JSON.stringify({ i: index, text: seg.text, at: Date.now() }));
@@ -130,8 +148,17 @@ export function setupTts({ token, article, t, locale, pause }) {
     rateBtn.setAttribute('aria-label', rateLabel);
 
     if (errorTimer) return;
+    if (!playing && unavailable) {
+      status.hidden = false;
+      status.classList.remove('is-reading', 'is-paused');
+      status.classList.add('is-error');
+      status.setAttribute('aria-live', 'polite');
+      status.textContent = t('tts_unavailable');
+      return;
+    }
     status.hidden = !playing;
     status.classList.remove('is-error');
+    status.setAttribute('aria-live', playing && paused ? 'polite' : 'off');
     if (playing) {
       status.classList.toggle('is-paused', paused);
       status.classList.toggle('is-reading', !paused);
@@ -144,6 +171,7 @@ export function setupTts({ token, article, t, locale, pause }) {
     status.hidden = false;
     status.classList.remove('is-reading', 'is-paused');
     status.classList.add('is-error');
+    status.setAttribute('aria-live', 'polite');
     status.textContent = t('tts_error');
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { errorTimer = null; render(); }, ERROR_SHOW_MS);
@@ -154,6 +182,7 @@ export function setupTts({ token, article, t, locale, pause }) {
 
   // Start: markierter Text > gemerkte Stelle dieses Links > Anfang.
   function start() {
+    unavailable = false;
     const segs = collect();
     if (!segs.length) { showError(); return; }
     let idx = -1;
@@ -209,6 +238,13 @@ export function setupTts({ token, article, t, locale, pause }) {
       if (e.key === 'ArrowRight') player.skip(); else player.prev();
     }
   });
+
+  // Eigenes Scrollen des Lesers (Rad, Wischen, Scroll-Tasten) merken; die
+  // programmatischen Scrolls des Vorlesens loesen keines dieser Ereignisse aus.
+  const markUserScroll = () => { userScrollAt = Date.now(); };
+  window.addEventListener('wheel', markUserScroll, { passive: true });
+  window.addEventListener('touchmove', markUserScroll, { passive: true });
+  document.addEventListener('keydown', (e) => { if (SCROLL_KEYS.has(e.key)) markUserScroll(); });
 
   // Kein Stop beim Wechsel in den Hintergrund: wer das Display ausschaltet, um
   // zuzuhoeren, soll weiterhoeren. Steuerung dann ueber die Media Session

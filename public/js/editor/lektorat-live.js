@@ -37,13 +37,13 @@
 import { findInHtml } from '../utils.js';
 import { findingKind } from '../book/page-view.js';
 import { buildLocateIndex, locateInIndex, locateAllInIndex, locateAtOffset, offsetInIndex, pointAfterOffset } from './shared/text-locate.js';
-import { anchorState, correctionDelta, shiftAnchors, shiftAnchorsByEdits } from './lektorat/anchors.js';
+import { anchorState, anchorStateIn, correctionDelta, shiftAnchors, shiftAnchorsByEdits } from './lektorat/anchors.js';
 import { normalizeMatchText } from '../utils/text-match.js';
 import { rangeOf } from './shared/text-find.js';
 import { stripLektoratMarks } from './shared/html-clean.js';
 import { isNoChange } from './shared/save-pipeline.js';
 import { loadQuoteStyle } from './shared/quote-normalize/api.js';
-import { patchBookedLists, mergeByOriginal, withoutOriginals, bookingEntry } from './lektorat-booking.js';
+import { patchBookedLists, mergeByOriginal, withoutEntries, bookingEntry } from './lektorat-booking.js';
 import { highlightRegistry, registerHighlight } from './shared/highlights.js';
 
 const LIVE_RELOCATE_MS = 500;
@@ -217,8 +217,8 @@ export const lektoratLiveMethods = {
       () => `${!!this.editMode}|${!!this.checkDone}|${!!this.focusActive}|${this.lastCheckId}|${this.lektoratFindings?.length || 0}`,
       () => this.$nextTick(() => this._syncLektoratLive()),
     );
-    // Die Vorschau der Leseansicht ruht im Edit-Modus (lektorat.js#_recomputeCorrectedHtml).
-    this.$watch('editMode', (on) => { if (!on && this.checkDone) this._recomputeCorrectedHtml(); });
+    // Die Vorschau der Leseansicht ruht im Edit-Modus (lektorat.js#_refreshLektoratPreview).
+    this.$watch('editMode', (on) => { if (!on && this.checkDone) this._refreshLektoratPreview(); });
   },
 
   _syncLektoratLive() {
@@ -462,12 +462,37 @@ export const lektoratLiveMethods = {
   // _releaseDraftAfterSave (Save, der erst nach dem Abschnittswechsel ankam) und
   // app-outbox.js (Entwurf eines verlassenen Abschnitts nachgereicht) — darum
   // `pageId` explizit statt der gerade offenen Seite.
+  //
+  // Ob der Save eine Übernahme trägt, entscheidet für den beobachteten
+  // Abschnitt ihr Anker, auf den gespeicherten Text nachgeführt — die Suche im
+  // ganzen Text fände eine kurze Korrektur auch anderswo und buchte zu früh
+  // bzw. buchte ein Strg+Z nie aus. Nur ohne Anker (oder für einen verlassenen
+  // Abschnitt, dessen Text nicht mehr beobachtet wird) gilt die Volltextsuche.
   async _flushLektoratLiveApplied(savedHtml, pageId = this.currentPage?.id) {
     if ((!_pending.length && !_unbook.length) || pageId == null) return;
     const onPage = (p) => String(p.pageId) === String(pageId);
+    const observed = _observedEl && _anchorText != null && String(this.currentPage?.id) === String(pageId);
+    let savedText = null;
+    const savedState = (p) => {
+      if (!observed || !(p.at >= 0)) return null;
+      if (savedText == null) {
+        const box = document.createElement('div');
+        box.innerHTML = savedHtml || '';
+        savedText = buildLocateIndex(box).text;
+      }
+      return anchorStateIn(_anchorText, savedText, p);
+    };
+    const carries = (p) => {
+      const st = savedState(p);
+      return st ? st === 'applied' : !!findInHtml(savedHtml, p.f.korrektur);
+    };
+    const reverted = (p) => {
+      const st = savedState(p);
+      return st ? st === 'undone' : (!findInHtml(savedHtml, p.f.korrektur) && !!findInHtml(savedHtml, p.f.original));
+    };
     const book = new Map();
     _pending = _pending.filter(p => {
-      if (!onPage(p) || !findInHtml(savedHtml, p.f.korrektur)) return true;
+      if (!onPage(p) || !carries(p)) return true;
       if (!p.checkId) { _booked.push(p); return false; }
       if (!book.has(p.checkId)) book.set(p.checkId, []);
       book.get(p.checkId).push(p);
@@ -475,7 +500,7 @@ export const lektoratLiveMethods = {
     });
     const unbook = new Map();
     _unbook = _unbook.filter(p => {
-      if (!onPage(p) || findInHtml(savedHtml, p.f.korrektur) || !findInHtml(savedHtml, p.f.original)) return true;
+      if (!onPage(p) || !reverted(p)) return true;
       if (!p.checkId) return false;
       if (!unbook.has(p.checkId)) unbook.set(p.checkId, []);
       unbook.get(p.checkId).push(p);
@@ -497,14 +522,19 @@ export const lektoratLiveMethods = {
         // Zurückgenommenes hat in `_unbook` nichts mehr auszubuchen).
         _booked = _booked.filter(p => !ps.includes(p));
         _unbook = _unbook.filter(p => !ps.includes(p));
-        _pending.push(...ps.filter(p => this.appliedOriginals.includes(p.f.original)));
+        // Auf der offenen Seite nur, was noch „übernommen" ist; für einen
+        // verlassenen Abschnitt gilt dessen Zustand hier nicht — dort alles.
+        const here = String(this.currentPage?.id) === String(pageId);
+        _pending.push(...ps.filter(p => !here || this.appliedOriginals.includes(p.f.original)));
         this.setStatus(this.t('lektorat.historySaveFailed'), false, 8000);
       }
     }
     for (const [checkId, ps] of unbook) {
-      const originals = new Set(ps.map(p => p.f.original));
+      // Je zurückgenommener Übernahme genau ein Eintrag: eine gleichlautende
+      // Stelle, die anderswo gebucht ist, bleibt gebucht.
+      const items = ps.map(p => p.f);
       try {
-        await patchBookedLists(checkId, prev => ({ applied: withoutOriginals(prev.applied, originals), selected: withoutOriginals(prev.selected, originals) }), { entry: entryOf(checkId) });
+        await patchBookedLists(checkId, prev => ({ applied: withoutEntries(prev.applied, items), selected: withoutEntries(prev.selected, items) }), { entry: entryOf(checkId) });
         this.refreshPageAges?.();
       } catch (e) {
         console.error('[lektorat-live history]', e);

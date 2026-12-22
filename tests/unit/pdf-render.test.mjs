@@ -603,10 +603,10 @@ test('firstChapterOnRecto schiebt Leerseite ein, wenn das erste Kapitel sonst au
   assert.equal(pageCount(bufOn), pageCount(bufOff) + 1);
 });
 
-test('imprintOnVerso schiebt Leerseite ein, wenn das Impressum sonst auf Recto landet', async () => {
-  // Mit Cover (idx0 Recto) landet die Titelseite auf Verso (idx1) und das
-  // Frontmatter-Impressum sonst auf Recto (idx2). Mit imprintOnVerso wird eine
-  // Leerseite davor eingeschoben → +1 Seite. Andere Paritätsregeln aus.
+test('imprintOnVerso mit Cover: Impressum steht ohne Leerseite auf der Titelseiten-Rückseite', async () => {
+  // Recto/Verso zählt ab dem Innenteil: die Titelseite (Innenteil-Seite 0) ist
+  // recto, auch hinter einem Cover — das Impressum direkt danach liegt schon
+  // verso, imprintOnVerso schiebt nichts ein. Andere Paritätsregeln aus.
   const sharp = (await import('sharp')).default;
   const coverBuf = await sharp({ create: { width: 20, height: 30, channels: 3, background: '#ffffff' } })
     .jpeg().toBuffer();
@@ -622,7 +622,31 @@ test('imprintOnVerso schiebt Leerseite ein, wenn das Impressum sonst auf Recto l
   off.extras.imprintOnVerso = false;
   const bufOn = await renderPdfBuffer({ book: baseBook, groups: baseGroups, profile: { config: on }, coverBuf, token: null });
   const bufOff = await renderPdfBuffer({ book: baseBook, groups: baseGroups, profile: { config: off }, coverBuf, token: null });
-  assert.equal(pageCount(bufOn), pageCount(bufOff) + 1);
+  assert.equal(pageCount(bufOn), pageCount(bufOff));
+});
+
+test('imprintOnVerso hinten: Impressum landet immer auf einer linken Seite', async () => {
+  // Impressum am Buchende als letzte Seite (keine Autorenseite, kein Auffüllen):
+  // mit imprintOnVerso ist die Gesamtzahl gerade, die letzte Seite also verso.
+  // Bei einer der beiden Buchlängen muss die Option dafür eine Leerseite einschieben.
+  const extra = { chapter: { id: 3, name: 'Drei' }, pages: [{ p: { id: 4, name: 'D' }, pd: { html } }] };
+  const mk = (onVerso) => {
+    const cfg = parityOff(defaultConfig());
+    cfg.cover.enabled = false;
+    cfg.toc.enabled = false;
+    cfg.extras.imprint = '© 2026';
+    cfg.extras.imprintPosition = 'back';
+    cfg.extras.imprintOnVerso = onVerso;
+    return cfg;
+  };
+  let inserted = 0;
+  for (const groups of [baseGroups, [...baseGroups, extra]]) {
+    const on = pageCount(await renderPdfBuffer({ book: baseBook, groups, profile: { config: mk(true) }, coverBuf: null, token: null }));
+    const off = pageCount(await renderPdfBuffer({ book: baseBook, groups, profile: { config: mk(false) }, coverBuf: null, token: null }));
+    assert.equal(on % 2, 0, `Impressum hinten nicht verso (${on} Seiten)`);
+    inserted += on - off;
+  }
+  assert.ok(inserted >= 1, 'imprintOnVerso hat in keinem Fall eine Leerseite eingeschoben');
 });
 
 test('showFooter/HeaderOnChapterEnd=false unterdrückt nur Chrome, keine Ghost-Pages', async () => {

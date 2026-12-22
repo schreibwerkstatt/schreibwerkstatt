@@ -24,7 +24,7 @@ const { listChaptersForBook, pageChapters } = require('../../db/content-names');
 const appSettings = require('../../lib/app-settings');
 const { splitApplies } = require('./lektorat-split');
 const { makeSemaphore } = require('../../lib/ai/shared');
-const { chunkingApplies } = require('../../lib/lektorat-chunks');
+const { chunksFor } = require('../../lib/lektorat-chunks');
 const { prepareLektoratRun, makeNeighbourLoader, loadLektoratPageList, checkOnePage, progressSincePrevious, markRejectedSincePrevious } = require('./lektorat-page');
 
 const lektoratRouter = express.Router();
@@ -82,7 +82,7 @@ async function runCheckJob(jobId, pageId, bookId, userEmail) {
       // rät die Karte, den Abschnitt zu teilen — nur, wenn er am Stück geprüft
       // wurde (`chunked`, lib/lektorat-chunks.js).
       textChars: r.text.length,
-      chunked: chunkingApplies(r.text.length, { local: run.local, split: splitApplies(run.local, run.effectiveProvider), provider: run.effectiveProvider }),
+      chunked: !!chunksFor(r.text, { local: run.local, split: splitApplies(run.local, run.effectiveProvider), provider: run.effectiveProvider }),
       tokensIn: tok.in,
       tokensOut: tok.out,
     }, tps(tok), `«${pd.name}» page=${pageId}, chap=${pd.chapter_id || '-'}, ${r.fehler.length} Beanstandungen${r.historyDedup ? ' (dedup)' : ''}`);

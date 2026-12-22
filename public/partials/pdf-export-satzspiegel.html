@@ -28,7 +28,7 @@
                 </svg>
                 <figcaption class="card-form-field-note">
                   <span x-text="$app.t('pdfExport.layout.preview.summary', { w: g.textWidthMm, h: g.textHeightMm, cpl: g.charsPerLine })"></span>
-                  <span x-show="estimatedPages() > 0" x-text="' · ' + $app.t('pdfExport.layout.preview.estimate', { n: estimatedPages() })"></span>
+                  <span x-show="pageCountLabel()" x-text="' · ' + pageCountLabel()"></span>
                 </figcaption>
               </figure>
             </template>

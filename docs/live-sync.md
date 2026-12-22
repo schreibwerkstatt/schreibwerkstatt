@@ -18,7 +18,7 @@ Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&
 
 | Bereich | Pfade | Zähler (Nachlader) | Karten (still abgeglichen) |
 |---|---|---|---|
-| `ideen` | `/ideen` | `refreshIdeenCounts`, Abschnittskopf | Ideen-Board |
+| `ideen` | `/ideen` | `refreshIdeenCounts`, Abschnittskopf | Ideen-Board; Ideen-Leiste über `EVT.BOOK_META_CHANGED` (keine Hauptkarte) |
 | `redaktion` | `/redaktion` | `refreshPageStatus` | Buchorganizer, Buchübersicht |
 | `recherche` | `/research` | `refreshRechercheCounts` | Recherche |
 | `plot` | `/plot` | `refreshPlotBeatCounts` | Plot |

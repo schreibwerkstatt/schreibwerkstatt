@@ -285,6 +285,9 @@ registerRestoreRoutes(router);
 // ── Publish (Fassung als veroeffentlichte Auflage markieren) ────────────────────
 // Kennzeichnet die Fassung, die als Auflage erschienen ist (Publikations-Anker).
 // Body { published: bool }. Mehrere Fassungen duerfen markiert sein.
+// Markieren darf jeder Editor; die Markierung ENTFERNEN nur der Owner — sie ist
+// der Loesch-Schutz (siehe DELETE), ein Editor koennte ihn sonst in zwei
+// Schritten umgehen.
 router.post('/:bookId/:id/publish', express.json({ limit: '4kb' }), (req, res) => {
   const bookId = toIntId(req.params.bookId);
   const id = toIntId(req.params.id);
@@ -292,6 +295,11 @@ router.post('/:bookId/:id/publish', express.json({ limit: '4kb' }), (req, res) =
   if (!guardBook(req, res, bookId, 'editor')) return;
 
   const published = !!req.body?.published;
+  if (!published) {
+    const meta = snapshots.getSnapshotMeta(bookId, id);
+    if (!meta) return res.status(404).json({ error_code: 'NOT_FOUND' });
+    if (meta.published_at && !guardBook(req, res, bookId, 'owner')) return;
+  }
   try {
     const ok = snapshots.setPublished(bookId, id, published);
     if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });

@@ -6,7 +6,8 @@
 // Lifecycle (setupCardLifecycle):
 //   - Einblenden → loadFonts + loadProfiles + Fassungen; Ausblenden mit
 //     ungespeichertem Profil → Rückfrage.
-//   - book:changed: laufenden Export + Fassungsauswahl resetten.
+//   - book:changed: laufenden Export, Befunde + Fassungsauswahl resetten,
+//     Umschlag-Rücken des neuen Buchs laden.
 //   - view:reset: alles leeren.
 //
 // Render-Job läuft über die Standard-Job-Queue (/jobs/pdf-export). Sobald done,
@@ -45,7 +46,11 @@ export function registerPdfExportCard() {
       getIds: (s) => s.activeProfile?.config?.chapter?.unnumberedChapterIds || [],
       setIds: (s, arr) => { s.activeProfile.config.chapter.unnumberedChapterIds = arr; },
     }),
-    ...profileTransferSlice({ basePath: '/pdf-export', type: 'pdf-export-profile', i18nPrefix: 'pdfExport' }),
+    ...profileTransferSlice({
+      basePath: '/pdf-export', type: 'pdf-export-profile', i18nPrefix: 'pdfExport',
+      // Import/Duplizieren/Umbenennen: Server-Code samt Schrift + Rolle.
+      errorText: (self, d, fallbackKey) => pdfErrorText(window.__app.t, d, fallbackKey),
+    }),
     ...pdfExportUiSlice(),
     ...pdfExportCoverSlice(),
     ...headingStyleSlice(),
@@ -59,8 +64,8 @@ export function registerPdfExportCard() {
     // null-activeProfile und werfen "Cannot read properties of null (reading 'config')".
     _formMounted: false,
     _selectSeq: 0,
-    // Profil, mit dem der laufende Export gestartet wurde (resolveDone).
-    _exportProfileId: null,
+    // Buch, für das der laufende Export gestartet wurde (resolveDone).
+    _exportBookId: null,
     activeTab: 'layout',
 
     fontList: [],
@@ -96,18 +101,13 @@ export function registerPdfExportCard() {
           // Profile sind user-scoped → einmal geladen reicht; selectedBookId-
           // Wechsel triggert KEINE Neuladung.
           if (!this.profiles.length) await this.loadProfiles();
-          // Fassungen sind buch-scoped → bei jedem Öffnen frisch ziehen.
-          await this._loadExportSnapshots();
+          // Fassungen + Umschlag-Rücken sind buch-scoped → bei jedem Öffnen frisch.
+          await Promise.all([this._loadExportSnapshots(), this.loadCoverPub()]);
         },
         onHide: () => this._onHiddenWhileDirty(),
         // book:changed räumt nur den laufenden Export-State (Buchwechsel = neuer
         // Render-Kontext). Profile-Liste bleibt erhalten.
-        onBookChanged: () => {
-          this._resetExportRun();
-          this.exportSnapshotId = '';
-          if (window.__app?.showPdfExportCard) this._loadExportSnapshots();
-          else { this.exportSnapshots = []; }
-        },
+        onBookChanged: () => this._onBookChangedPdf(),
         // view:reset (Logout / User-Settings-Danger-Reset) räumt ALLES inkl.
         // Profile-Liste — könnte anderer User sein nach Re-Login.
         onViewReset: async () => {
@@ -121,12 +121,13 @@ export function registerPdfExportCard() {
             this.savedAt = null;
             this._savedSnapshot = '';
             this.exportWarnings = [];
+            this._setCoverPub(null, null);
           });
         },
         // Reload/Tab-Close mit ungespeichertem Profil: nativer Prompt (appConfirm
         // geht in beforeunload nicht — Browser blockiert Modals dort).
         extraListeners: [{ type: 'beforeunload', handler: (e) => {
-          if (!this.isDirty()) return;
+          if (!this.anyDirty()) return;
           e.preventDefault();
           e.returnValue = '';
         } }],
@@ -134,6 +135,23 @@ export function registerPdfExportCard() {
         // nur für diese Sitzung in den Experten-Modus; die gemerkte Wahl bleibt.
         tabRequest: { key: CARD_REQUEST.PDF_EXPORT_TAB, apply: (tab) => this._applyTab(tab), current: () => this.activeTab },
       });
+    },
+
+    // Buchwechsel: der laufende Export (Run-Token in exportJobSlice) und die
+    // Befunde gehören dem alten Buch. Umschlag-Rücken des neuen Buchs laden.
+    _onBookChangedPdf() {
+      this._resetExportRun();
+      this.dismissWarnings();
+      this.exportLowRes = 0;
+      this.exportHyphenOff = [];
+      this.exportSnapshotId = '';
+      this._setCoverPub(null, null);
+      if (window.__app?.showPdfExportCard) {
+        this._loadExportSnapshots();
+        this.loadCoverPub();
+      } else {
+        this.exportSnapshots = [];
+      }
     },
 
     destroy() {
@@ -150,21 +168,13 @@ export function registerPdfExportCard() {
       this.exportHyphenOff = Array.isArray(result.hyphenationDisabled) ? result.hyphenationDisabled : [];
       // Alle Befunde als bleibende, wegklickbare Liste (pdf-export-warnings.js).
       this._collectWarnings(result);
-      // Ganzes-Buch-Innenteil gerendert → die echte Seitenzahl des gebundenen
-      // Innenteils (inkl. manueller Umbrüche/Leerseiten) in die Cover-
-      // Innenteil-Seitenzahl spiegeln, die Rückenbreite + KDP-Bundsteg treibt.
-      // `interiorPageCount` zählt ein Innen-Cover nicht mit (das Umschlagbild
-      // wird nicht mitgebunden); ältere Server liefern nur `interiorPages`.
-      // Nur bei Abweichung schreiben+persistieren, damit ein unveränderter
-      // Re-Export nicht speichert. Probeseiten (sample) zählen nur das erste
-      // Kapitel — nie übernehmen. Nur ins Profil, mit dem exportiert wurde:
-      // hat der User während des Laufs ein anderes gewählt, bleibt die Zahl liegen.
-      const cs = this.activeProfile?.id === this._exportProfileId ? this.activeProfile?.config?.coverSpec : null;
-      const interior = Number.isInteger(result.interiorPageCount) ? result.interiorPageCount : result.interiorPages;
-      const pagesCounted = !result.sample && result.target !== 'cover' && result.scope === 'book'
-        && Number.isInteger(interior) && interior > 0
-        && cs && cs.pageCount !== interior;
-      if (pagesCounted) this._persistInteriorPages(interior);
+      // Ganzbuch-Innenteil: der Job hat die gezählte Seitenzahl (ohne Innen-
+      // Cover, inkl. manueller Umbrüche/Leerseiten) schon in book_publication
+      // geschrieben (`pagesCounted` nur bei Änderung, nie bei Probe/Fassung).
+      // Die Karte zieht nur ihre Anzeige nach — für das Buch des Laufs.
+      const interior = result.interiorPageCount;
+      const pagesCounted = !!result.pagesCounted && Number.isInteger(interior) && interior > 0;
+      if (pagesCounted) this._applyCountedPages(interior, this._exportBookId);
       const nWarn = this.exportWarnings.length;
       const statusKey = result.sample ? 'pdfExport.sampleDone'
         : nWarn ? pluralKey('pdfExport.doneWithWarnings', nWarn)
@@ -321,54 +331,40 @@ export function registerPdfExportCard() {
       if (this.activeProfile && this.activeProfile.id === id) this.activeProfile.is_default = true;
     },
 
+    // Profil + (falls offen) Umschlag-Rücken des Buchs speichern. Die Antwort
+    // gilt nur, solange dasselbe Profil aktiv ist — der Profilwechsel ist
+    // während `saving` gesperrt (onProfilePick), ein anderer Weg (Löschen,
+    // Reset) darf das neue Profil trotzdem nicht überschreiben.
     async saveActiveProfile() {
       if (!this.activeProfile) return;
+      const profile = this.activeProfile;
       this.saving = true;
       this.savedAt = null;
       // Eine alte Meldung gilt nicht für diesen Versuch — exportPdf liest
       // exportError danach als «Speichern fehlgeschlagen».
       this.exportError = '';
       try {
-        const r = await fetch(`/pdf-export/profiles/${this.activeProfile.id}`, {
+        const r = await fetch(`/pdf-export/profiles/${profile.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: this.activeProfile.name, config: this.activeProfile.config }),
+          body: JSON.stringify({ name: profile.name, config: profile.config }),
         });
+        if (this.activeProfile?.id !== profile.id) return;
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
           this.exportError = pdfErrorText(window.__app.t, d, 'pdfExport.error.saveFailed');
           return;
         }
+        const saved = await r.json();
+        if (this.activeProfile?.id !== profile.id) return;
         this.exportError = '';
-        this.activeProfile = await r.json();
+        this.activeProfile = saved;
         this._takeSnapshot();
+        if (!(await this.saveCoverPub())) return;
         this._flashSaved();
       } finally {
         this.saving = false;
       }
-    },
-
-    // Gezählte Innenteil-Seitenzahl persistieren, ohne ungespeicherte Edits
-    // des Profils mitzuspeichern: geschrieben wird der zuletzt gespeicherte
-    // Stand (_savedSnapshot) plus pageCount; im Formular wird nur pageCount
-    // nachgezogen, andere offene Änderungen bleiben „ungespeichert".
-    async _persistInteriorPages(n) {
-      const profile = this.activeProfile;
-      if (!profile || !this._savedSnapshot) return;
-      const base = JSON.parse(this._savedSnapshot);
-      if (!base?.coverSpec) return;
-      base.coverSpec.pageCount = n;
-      profile.config.coverSpec.pageCount = n;
-      const name = this.profiles.find(p => p.id === profile.id)?.name ?? profile.name;
-      try {
-        const r = await fetch(`/pdf-export/profiles/${profile.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, config: base }),
-        });
-        if (!r.ok || this.activeProfile?.id !== profile.id) return;
-        this._savedSnapshot = JSON.stringify(base);
-      } catch {}
     },
 
     // Umschlag-Bilder, Rückenbreite, Papier-Presets: pdf-export-card/cover.js.
@@ -452,7 +448,7 @@ export function registerPdfExportCard() {
       this.exportHyphenOff = [];
       this.dismissWarnings();
       const sample = target === 'interior' && !!opts.sample;
-      this._exportProfileId = this.activeProfile.id;
+      this._exportBookId = Alpine.store('nav').selectedBookId;
       await this._runExportJob({
         ...(sample ? { sample: true } : {}),
         scope: ref.scope,

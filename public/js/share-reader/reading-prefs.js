@@ -3,12 +3,14 @@
 // (Satzspiegel) und Serif/Serifenlos. Eigenständiges Modul (kein Alpine), liest
 // #share-config selbst — analog dwell.js/tts.js. Baut einen „Aa"-Knopf mit
 // Popover in die Werkzeug-Leiste (#share-actions) und wendet die Einstellungen
-// über CSS-Custom-Properties (Skalierung/Breite) bzw. ein data-Attribut am Body
-// (Schriftart) an. Persistiert pro Browser in localStorage. Progressive
+// über CSS-Custom-Properties (Skalierung/Breite) bzw. ein data-Attribut am
+// <html> (Schriftart) an. share-theme-init.js setzt dieselben Werte schon vor
+// dem ersten Paint — eine Wertänderung hier dort nachziehen. Persistiert pro Browser in localStorage. Progressive
 // Enhancement — ohne JS bleiben die CSS-Defaults (18px, 70ch, Serif).
 
 const FONT_STEPS = [0.9, 1.0, 1.15, 1.3];
 const FONT_LABELS = ['A−', 'A', 'A+', 'A++'];
+const FONT_ARIA = ['prefs_size_small', 'prefs_size_normal', 'prefs_size_large', 'prefs_size_xlarge'];
 const WIDTHS = { narrow: '60ch', normal: '70ch', wide: '82ch' };
 
 (function () {
@@ -32,7 +34,7 @@ const WIDTHS = { narrow: '60ch', normal: '70ch', wide: '82ch' };
     const root = document.documentElement;
     root.style.setProperty('--share-reader-font-scale', String(prefs.font));
     root.style.setProperty('--share-reader-measure', WIDTHS[prefs.width]);
-    document.body.setAttribute('data-reader-font', prefs.face);
+    root.setAttribute('data-reader-font', prefs.face);
     if (persist) { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch {} }
   }
   apply(false);
@@ -104,7 +106,7 @@ const WIDTHS = { narrow: '60ch', normal: '70ch', wide: '82ch' };
     FONT_STEPS.map((v, i) => ({
       value: v,
       label: FONT_LABELS[i],
-      aria: i === 0 ? t('prefs_smaller') : (i === FONT_STEPS.length - 1 ? t('prefs_larger') : undefined),
+      aria: t(FONT_ARIA[i]),
     })),
     () => prefs.font, (v) => { prefs.font = v; });
 

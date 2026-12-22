@@ -17,7 +17,7 @@ import { startPoll } from '../cards/job-helpers.js';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
 export function ideenCheckState() {
-  return { ideenCheckRunning: false, ideenCheckResult: '', _ideenCheckPollTimer: null };
+  return { ideenCheckRunning: false, ideenCheckPageId: null, ideenCheckResult: '', _ideenCheckPollTimer: null };
 }
 
 export const ideenCheckMethods = {
@@ -60,13 +60,23 @@ export const ideenCheckMethods = {
     }
   },
 
+  // Läuft der Check für den offenen Abschnitt? Die Leiste geht beim
+  // Abschnittswechsel mit; ein Check des verlassenen Abschnitts sperrt den
+  // Knopf hier nicht und zeigt hier kein Ergebnis.
+  ideenCheckRunningHere() {
+    return this.ideenCheckRunning && this.ideenCheckPageId === window.__app.currentPage?.id;
+  },
+
   // Nur in der Abschnitts-Ansicht der Ideen-Karte: der Check prüft die
-  // Pendenzen, die direkt an einem Abschnitt hängen.
+  // Pendenzen, die direkt an einem Abschnitt hängen. Ein neuer Check löst den
+  // Poll eines noch laufenden (anderer Abschnitt) ab — dessen Hinweise schreibt
+  // der Server trotzdem, sie erscheinen beim nächsten Laden jenes Abschnitts.
   async runIdeenCheck() {
     const app = window.__app;
     const pageId = app.currentPage?.id;
-    if (!pageId || this.ideenCheckRunning) return;
+    if (!pageId || this.ideenCheckRunningHere()) return;
     this.ideenCheckRunning = true;
+    this.ideenCheckPageId = pageId;
     this.ideenCheckResult = '';
     try {
       const { jobId } = await fetchJson('/jobs/ideen-auto-check', {
@@ -77,13 +87,15 @@ export const ideenCheckMethods = {
         jobId,
         onDone: async (job) => {
           this.ideenCheckRunning = false;
+          if (app.currentPage?.id !== pageId) return;
           const n = job.result?.hints || 0;
           this.ideenCheckResult = n ? app.tn('ideen.check.found', n) : app.t('ideen.check.none');
-          if (app.currentPage?.id === pageId) await this.loadIdeen();
+          await this.loadIdeen({ silent: true });
         },
         onNotFound: () => { this.ideenCheckRunning = false; },
         onError: (job) => {
           this.ideenCheckRunning = false;
+          if (app.currentPage?.id !== pageId) return;
           this.errorMessage = app.t(job.error || 'ideen.check.error', job.errorParams);
         },
       });

@@ -11,15 +11,20 @@
 export function setupWakeLock() {
   if (!('wakeLock' in navigator)) return;
   let sentinel = null;
+  // Läuft schon eine Anforderung, wartet ein weiteres Sichtbar-Werden darauf,
+  // statt einen zweiten Lock zu holen, dessen Vorgänger dann ohne Referenz hinge.
+  let pending = false;
 
   async function acquire() {
-    if (sentinel || document.hidden) return;
+    if (sentinel || pending || document.hidden) return;
+    pending = true;
     try {
-      sentinel = await navigator.wakeLock.request('screen');
+      const s = await navigator.wakeLock.request('screen');
+      sentinel = s;
       // Der Browser kann den Lock jederzeit selbst lösen (z.B. Akku-Sparmodus);
       // dann Referenz freigeben, damit ein späterer visibilitychange neu anfordert.
-      sentinel.addEventListener('release', () => { sentinel = null; });
-    } catch { sentinel = null; }
+      s.addEventListener('release', () => { if (sentinel === s) sentinel = null; });
+    } catch { sentinel = null; } finally { pending = false; }
   }
 
   document.addEventListener('visibilitychange', () => {

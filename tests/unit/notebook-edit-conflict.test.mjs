@@ -116,9 +116,8 @@ function setApp(extra) {
     selectedFindings: [],
     appliedOriginals: [],
     checkDone: true,
-    correctedHtml: '<x>',
     hasErrors: true,
-    _recomputeCorrectedHtml() { this._rcCalled = true; },
+    _refreshLektoratPreview() { this._rcCalled = true; },
     _setFindingPresence: lektoratMethods._setFindingPresence,
     ...extra,
   };

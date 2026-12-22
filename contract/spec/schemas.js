@@ -215,6 +215,7 @@ module.exports = {
     status_at: nul(ts('Zeitpunkt des letzten Stufenwechsels; null, solange die Idee in ihrer Anfangsstufe steht.')),
     sort_order: int('Manuelle Reihenfolge innerhalb einer Board-Zelle (0 = ungeordnet, dann neueste zuerst).'),
     created_at: ts(), updated_at: ts(),
+    anchored_at: ts('Seit wann die Idee an ihrem aktuellen Ort hängt: Anlage bzw. letzter Anker-Wechsel (Abschnitt, Kapitel, Buch). Bei Ideen von vor api 14 das Anlegedatum.'),
     check_hint: { ...nul(ref('IdeeCheckHint')), description: 'Hinweis des Auto-Erledigt-Checks; null, wenn keiner vorliegt. Fällt mit jedem Stufenwechsel weg.' },
     links: arr(ref('IdeeLink'), 'Verknüpfungen in Katalog-Reihenfolge; leer, wenn keine.'),
     sources: arr(ref('IdeeSource'), 'Herkunft, älteste zuerst; leer = von Hand angelegt. Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden.'),

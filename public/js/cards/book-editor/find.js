@@ -14,6 +14,11 @@ import { clearCaptionNumbers, XREF_NUM_SEL } from '../../xrefs/caption-preview.j
 const highlights = createHighlightPair('book-editor-find-match', 'book-editor-find-current');
 export const clearHighlights = highlights.clear;
 
+// Treffer nach einer Änderung von aussen (Fremd-Save, Merge, Abschnitt
+// gelöscht, Entwurf wiederhergestellt) nachziehen — gebündelt, weil ein
+// Neuladen oder ein Save-All viele Blöcke kurz hintereinander neu schreibt.
+const FIND_REFRESH_MS = 150;
+
 // Inaktive Blöcke tragen Anzeige-Artefakte im DOM: das gerenderte Mermaid-SVG
 // und die Nummern-Badges der Beschriftungen. Beides ist nicht Manuskript —
 // Treffer darin sind keine Treffer, und nichts davon darf über Replace in
@@ -85,7 +90,65 @@ export const bookEditorFindMethods = {
       this.findMatches = [];
       this.findIndex = -1;
       clearHighlights();
+      this._clearFindTimers();
+    },
+
+    _clearFindTimers() {
       if (this._findRecomputeTimer) { clearTimeout(this._findRecomputeTimer); this._findRecomputeTimer = null; }
+      if (this._findRefreshTimer) { clearTimeout(this._findRefreshTimer); this._findRefreshTimer = null; }
+    },
+
+    // Ein Block wurde von aussen neu geschrieben oder fiel weg: Treffer neu
+    // suchen, ohne den User zu bewegen (kein Scrollen, der aktuelle Treffer
+    // bleibt Abschnitt + Ordnungszahl). Nicht bei offener Vorschau — deren
+    // Zeilen halten eigene Treffer, die `matchStillValid` beim Übernehmen prüft.
+    _scheduleFindRefresh() {
+      if (!this.findOpen || !this.findTerm || this.replacePreview) return;
+      if (this._findRefreshTimer) clearTimeout(this._findRefreshTimer);
+      this._findRefreshTimer = setTimeout(() => {
+        this._findRefreshTimer = null;
+        this._refreshFindKeepPosition();
+      }, FIND_REFRESH_MS);
+    },
+
+    _refreshFindKeepPosition() {
+      if (!this.findOpen || this.replacePreview) return;
+      const pos = this._findPosition();
+      this.recomputeFindMatches();
+      if (!pos || this.findMatches.length === 0) return;
+      this.findIndex = this._indexForPosition(pos);
+      this._refreshFindHighlights();
+    },
+
+    // Treffer eines Abschnitts sofort verwerfen (Block fällt aus dem Stream) —
+    // bis zum Nachziehen soll weder Zähler noch Markierung auf ihn zeigen.
+    _dropFindMatchesOf(pageId) {
+      if (!this.findMatches.some(m => m.pageId === pageId)) return;
+      const cur = this.findMatches[this.findIndex];
+      this.findMatches = this.findMatches.filter(m => m.pageId !== pageId);
+      const keep = cur ? this.findMatches.indexOf(cur) : -1;
+      this.findIndex = keep >= 0 ? keep : (this.findMatches.length ? 0 : -1);
+      this._refreshFindHighlights();
+    },
+
+    // Aktueller Treffer als Abschnitt + Ordnungszahl darin — übersteht den
+    // Neuaufbau der Knoten (Neuladen, Re-Hydrate). null ohne Treffer.
+    _findPosition() {
+      const m = this.findMatches[this.findIndex];
+      if (!m) return null;
+      let nth = 0;
+      for (let k = 0; k < this.findIndex; k++) if (this.findMatches[k].pageId === m.pageId) nth++;
+      return { pageId: m.pageId, nth };
+    },
+
+    // Index zu einer gemerkten Position in den neu gesuchten Treffern: derselbe
+    // Abschnitt (Ordnungszahl gedeckelt), sonst der nächste Treffer dahinter.
+    _indexForPosition(pos) {
+      const inPage = [];
+      this.findMatches.forEach((m, k) => { if (m.pageId === pos.pageId) inPage.push(k); });
+      return inPage.length
+        ? inPage[Math.min(pos.nth, inPage.length - 1)]
+        : this._matchIndexFrom(pos.pageId, null);
     },
 
     // Tastatur der Suchleiste (Regel im geteilten Kern, wie im Notebook-Finder).
@@ -159,14 +222,11 @@ export const bookEditorFindMethods = {
     // der Knoten. `_resumeFind` springt danach wieder dorthin statt an den
     // Buchanfang.
     _captureFindResume() {
-      const m = this.findMatches[this.findIndex];
       if (!this.findOpen) { this._findResume = null; return; }
       // Kein Treffer: ein überholtes `_load` hat die Liste schon geleert —
       // dessen gemerkte Position bleibt stehen.
-      if (!m) return;
-      let nth = 0;
-      for (let k = 0; k < this.findIndex; k++) if (this.findMatches[k].pageId === m.pageId) nth++;
-      this._findResume = { pageId: m.pageId, nth };
+      const pos = this._findPosition();
+      if (pos) this._findResume = pos;
     },
 
     _resumeFind() {
@@ -174,12 +234,7 @@ export const bookEditorFindMethods = {
       this._findResume = null;
       this.recomputeFindMatches();
       if (!r || this.findMatches.length === 0) return;
-      const inPage = [];
-      this.findMatches.forEach((m, k) => { if (m.pageId === r.pageId) inPage.push(k); });
-      const i = inPage.length
-        ? inPage[Math.min(r.nth, inPage.length - 1)]
-        : this._matchIndexFrom(r.pageId, null);
-      this._selectMatch(i);
+      this._selectMatch(this._indexForPosition(r));
     },
 
     _allBlockEls() {
@@ -251,6 +306,9 @@ export const bookEditorFindMethods = {
       this.closeReplacePreview();
       const m = this.findMatches[this.findIndex];
       if (!m?.startNode || !m?.endNode) return;
+      // Anderswo gelöscht: nicht bearbeitbar (structure.js#_onPageGone) —
+      // weiter zum nächsten Treffer statt still nichts zu tun.
+      if (this._blockById(m.pageId)?.deleted) { this.findNext(); return; }
       // Treffer veraltet (seit der Suche im aktiven Block getippt): die Offsets
       // zeigen dann auf anderen Text, und Ersetzen träfe die falsche Stelle.
       // Neu suchen und den Klick nicht ausführen — der User sieht den
@@ -261,9 +319,10 @@ export const bookEditorFindMethods = {
         if (this.findMatches.length > 0) this._selectMatch(Math.min(at, this.findMatches.length - 1));
         return;
       }
-      // Eigener Undo-Schritt: im aktiven Block den Stand davor sichern, der
-      // Stand danach kommt aus _commitReplaced.
-      if (m.pageId === this.activePageId) this._historyPushNow(m.pageId);
+      // Eigener Undo-Schritt: den Stand davor sichern (aktiv: Live-DOM; inaktiv
+      // ohne Verlauf: Ausgangsstand aus block.html), der Stand danach kommt aus
+      // _commitReplaced.
+      this._historyBeforeReplace(m.pageId);
       const at = this.findIndex;
       const done = this._doReplaceAt(m);
       // Weiter beim nächsten Treffer HINTER der Ersetzung — nicht am
@@ -305,13 +364,17 @@ export const bookEditorFindMethods = {
       const rev = matches.slice().reverse();
       // EIN Undo-Schritt je Abschnitt, nicht je Treffer: sonst bräuchte das
       // Zurücknehmen so viele Strg+Z wie Treffer, und ein grosses Ersetzen
-      // verdrängte den ganzen Verlauf (Deckel im Kern).
-      if (rev.some(m => m.pageId === this.activePageId)) this._historyPushNow(this.activePageId);
+      // verdrängte den ganzen Verlauf (Deckel im Kern). Der Stand davor je
+      // Abschnitt einmal, bevor der erste Treffer dort ersetzt wird.
+      const before = new Set();
       let count = 0;
       let skipped = 0;
       const touched = new Set();
       for (const m of rev) {
+        // Anderswo gelöscht: nicht mehr bearbeitbar (structure.js#_onPageGone).
+        if (this._blockById(m.pageId)?.deleted) { skipped++; continue; }
         if (!this._matchStillValid(m)) { skipped++; continue; }
+        if (!before.has(m.pageId)) { before.add(m.pageId); this._historyBeforeReplace(m.pageId); }
         const done = this._doReplaceAt(m, textFor(m));
         if (done) { touched.add(done.container); count++; }
       }

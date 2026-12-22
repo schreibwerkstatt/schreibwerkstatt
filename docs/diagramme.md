@@ -187,7 +187,7 @@ die eigentliche Arbeit macht [lib/diagram-export.js](../lib/diagram-export.js).
 | HTML | `svg` | `<figure class="diagram">` mit Inline-SVG |
 | EPUB | `svg` | dito (XHTML-tauglich, weil ohne `foreignObject`) |
 | PDF | `png` | `<img src="data:image/png;base64,…">` → vorhandener Bildpfad |
-| DOCX | `png` | dito → `_resolvePageImages` → `ImageRun` |
+| DOCX | `png` | dito → `resolvePageImages` ([docx-images.js](../lib/export-builders/docx-images.js)) → `ImageRun` |
 | Markdown | `code` | ```` ```mermaid ````-Fence (der Ziel-Renderer zeichnet selbst) |
 | Plaintext | `code` | Quelltext |
 | Substack | `code` | Quelltext in `<pre>` (Substack strippt Klassen, kann kein `data:`-Bild) |

@@ -5,20 +5,22 @@
 // (Offsets nur als Hinweis). Findet sich der Quote nicht, gibt locateRange null
 // (Aufrufer markiert den Thread als „Stelle geändert").
 //
-// SSoT — wird von public/js/share-reader.js (Reader) und der Owner-Karte
-// (public/js/cards/share-links-card.js, via share-anchor-preview) konsumiert.
+// SSoT — konsumiert vom Share-Reader (share-reader.js, composer.js, layout.js,
+// thread-render.js) und den zwei SPA-Leisten (editor/comment-rail-core.js,
+// comment-rail-layout.js, comments-rail.js, book-editor-comments.js).
 
-// Zeichen-Offset eines (Container, Offset)-Punkts relativ zum Block-Textanfang.
+// Zeichen-Offset eines (Container, Offset)-Punkts relativ zum Block-Textanfang
+// (in textContent-Zählung). Über eine Range Blockanfang → Punkt: die zählt
+// genau die Textknoten davor, egal ob der Punkt in einem Textknoten, im Block
+// selbst oder in einem Inline-Element darin liegt (<em>, <a>, Sprechblase) —
+// Letzteres liefert Firefox bei Tastatur-Auswahl und um Bilder/<br> herum.
+// Konsument: Composer des Share-Readers (share-reader/composer.js).
 export function charOffset(block, container, offset) {
-  if (container.nodeType === Node.ELEMENT_NODE) {
-    let total = 0;
-    for (let i = 0; i < offset && i < container.childNodes.length; i++) {
-      total += (container.childNodes[i].textContent || '').length;
-    }
-    const before = container === block ? 0 : textOffsetOf(block, container);
-    return before + total;
-  }
-  return textOffsetOf(block, container) + offset;
+  if (container !== block && !block.contains(container)) return textOffsetOf(block, container) + offset;
+  const r = document.createRange();
+  r.setStart(block, 0);
+  r.setEnd(container, offset);
+  return r.toString().length;
 }
 
 export function textOffsetOf(block, node) {

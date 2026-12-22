@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const {
   buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines,
+  buildPageChatLektoratLines,
 } = await import('../../public/js/prompts/page-chat-kontext.js');
 const require = createRequire(import.meta.url);
 const { pageChatKontextCaps } = require('../../routes/jobs/chat/page-chat-context.js');
@@ -75,7 +76,7 @@ test('Deckel: Anteil am Budget mit Boden und Decke', () => {
   const winzig = pageChatKontextCaps({ inputBudgetChars: 1000 });
   assert.equal(winzig.ideen, 1500);
   const gross = pageChatKontextCaps({ inputBudgetChars: 3_000_000 });
-  assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, nachbarn: 6000 });
+  assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, nachbarn: 6000, lektorat: 16000 });
 });
 
 test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen', () => {
@@ -89,4 +90,31 @@ test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen', () => {
   const capped = buildPageChatSzenenLines(szenen, { maxChars: 50 }).join('\n');
   assert.ok(capped.includes('Sarah im Möbelhaus') && !capped.includes('Pizzaabend'));
   assert.match(capped, /NUR 1 von 2 Szenen/);
+});
+
+test('Lektorat: eine Zeile je Befund, über dem Deckel Fehler vor Stil, Kappung ausgewiesen', () => {
+  const fehler = [];
+  for (let i = 0; i < 60; i++) {
+    fehler.push({ typ: i % 2 ? 'stil' : 'grammatik', original: `Stelle ${i} `.repeat(5), korrektur: `Neu ${i}`, erklaerung: 'Begründung '.repeat(6) });
+  }
+  const lek = { checked_at: '2026-12-01T10:00:00Z', fehler, fehler_uebernommen: 2, szenen: [{ titel: 'Ankunft', wertung: 'gut', kommentar: 'trägt' }], fazit: 'Solide.', stilanalyse: 'Knapp.' };
+  const lines = buildPageChatLektoratLines(lek, { maxChars: 3000 });
+  const txt = lines.join('\n');
+  assert.match(lines[0], /LETZTES LEKTORAT DIESES ABSCHNITTS \(Stand 2026-12-01 10:00\)/);
+  assert.match(txt, /2 Befunde bereits übernommen/);
+  assert.match(txt, /Fazit: Solide\./);
+  assert.match(txt, /- «Ankunft» \[gut\]: trägt/);
+  assert.match(txt, /NUR \d+ von 60 aufgeführt, Fehler vor Stil/);
+  assert.ok(!txt.includes('[stil]'), 'Stil-Befunde fallen beim Kappen zuerst');
+  assert.ok(!txt.includes('"original"'), 'kein JSON');
+  const befunde = lines.filter(l => l.startsWith('- [')).join('\n');
+  assert.ok(befunde.length <= 3000);
+});
+
+test('Lektorat: ohne Inhalt kein Block, unter dem Deckel alle Befunde', () => {
+  assert.deepEqual(buildPageChatLektoratLines(null), []);
+  assert.deepEqual(buildPageChatLektoratLines({ fehler: [], szenen: [] }), []);
+  const lines = buildPageChatLektoratLines({ fehler: [{ typ: 'grammatik', original: 'a', korrektur: 'b' }] });
+  assert.ok(lines.includes('- [grammatik] «a» → «b»'));
+  assert.ok(!lines.join('\n').includes('NUR '));
 });

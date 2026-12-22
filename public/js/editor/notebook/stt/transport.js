@@ -28,12 +28,14 @@ export const sttTransportMethods = {
   // gesendet wird, wenn `_sttRt` schon geraeumt ist. `rt.dead` (harter Stopp:
   // Seitenwechsel, Edit-Modus verlassen) verwirft spaete Inserts. Zweite,
   // von jedem Stop-Pfad unabhaengige Sperre: ein Transkript landet nur in dem
-  // Abschnitt, in dem es gesprochen wurde, und nur im Edit-Modus.
+  // Abschnitt, in dem es gesprochen wurde, und nur im Edit-Modus; verwirft sie
+  // ein Transkript, sagt das ein Info-Toast (einmal je Session).
   // `midCut`: das Segment endet an der Hoechstdauer mitten im Satz.
   _sttSendSegment(rt, blob, mime, boundaryKind, { midCut = false } = {}) {
     if (!rt || rt.dead) return;
     const pageId = this.currentPage?.id ?? null;
     this._sttBusyOn(); // Indikator „transkribiert" (mit Mindest-Standzeit)
+    rt.pendingInserts = (rt.pendingInserts || 0) + 1;
     const prompt = this._sttPromptContext();
     const fetchP = this._sttFetchTranscript(blob, mime, 0, rt.abort.signal, prompt);
     this._sttInsertChain = this._sttInsertChain
@@ -41,13 +43,19 @@ export const sttTransportMethods = {
         const res = await fetchP;
         if (res == null) return; // Fehler/Abbruch bereits behandelt (Toast/Stop)
         if (rt.dead) return; // Session hart beendet -> nicht mehr einfuegen
-        if ((this.currentPage?.id ?? null) !== pageId || !this.editMode) return;
+        if ((this.currentPage?.id ?? null) !== pageId || !this.editMode) {
+          if (String(res.text || '').trim()) this._sttWarnDropped(rt);
+          return;
+        }
         this._sttInsertText(res.text, boundaryKind, { midCut, uncertain: res.uncertain });
       })
       .catch(() => { /* ein fehlgeschlagener Insert darf die Kette nicht brechen */ })
       // Status bis das Transkript im Text steht. Ein harter Stopp hat den
       // Zaehler schon genullt — dann nicht den einer neuen Session senken.
-      .finally(() => { if (!rt.dead) this._sttBusyOff(); });
+      .finally(() => {
+        rt.pendingInserts = Math.max(0, (rt.pendingInserts || 0) - 1);
+        if (!rt.dead) this._sttBusyOff();
+      });
   },
 
   // Text links vom Einfuegepunkt als Whisper-Kontext: das Modell setzt dann

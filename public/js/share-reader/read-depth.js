@@ -6,10 +6,13 @@
 // Hintergrund (visibilitychange/pagehide); der Server nimmt jeweils den grössten
 // gemeldeten Wert (MAX-Merge), darum darf mehrfach gesendet werden.
 //
-// Metrik: der tiefste je erreichte Punkt der Viewport-Unterkante im Dokument
-// (maxBottomY). Daraus leitet sich zum Sendezeitpunkt sowohl der Gesamtanteil als
-// auch die pro-Kapitel-Tiefe ab (Kapitelgrenzen = aufeinanderfolgende Kapitel-
-// Überschriften). Element-Offsets werden erst beim Senden gemessen (Live-Inhalt).
+// Metrik: der tiefste je erreichte Punkt der Viewport-Unterkante, als Anteil
+// des Artikels (maxFrac). Ein Anteil statt einer Pixelhöhe, weil der Leser die
+// Schriftgrösse oder Zeilenbreite umstellen kann — der Artikel wird dann länger
+// oder kürzer, gelesen hat er trotzdem dasselbe. Zum Sendezeitpunkt wird der
+// Anteil auf die aktuelle Artikelhöhe zurückgerechnet; daraus folgen Gesamt-
+// anteil und pro-Kapitel-Tiefe (Kapitelgrenzen = aufeinanderfolgende Kapitel-
+// Überschriften, Offsets erst beim Senden gemessen).
 //
 // Bezug ist der ARTIKEL (#share-article), nicht die Seite: darunter stehen
 // allgemeine Kommentare, Fazit, Footer und mobil die ganze Kommentarliste. Am
@@ -43,15 +46,19 @@ if (typeof document !== 'undefined') (function () {
 
   const CHAPTERS = (CFG.readDepth && Array.isArray(CFG.readDepth.chapters)) ? CFG.readDepth.chapters : [];
 
-  // Tiefster erreichter Punkt der Viewport-Unterkante im Dokument.
-  let maxBottomY = 0;
+  // Tiefster erreichter Punkt der Viewport-Unterkante, als Anteil des Artikels.
+  let maxFrac = 0;
   function track() {
-    const bottom = (window.scrollY || 0) + (document.documentElement.clientHeight || window.innerHeight || 0);
-    if (bottom > maxBottomY) maxBottomY = bottom;
+    const { top, bottom } = articleSpan();
+    const viewBottom = (window.scrollY || 0) + (document.documentElement.clientHeight || window.innerHeight || 0);
+    const frac = Math.min(1, Math.max(0, (viewBottom - top) / Math.max(1, bottom - top)));
+    if (frac > maxFrac) maxFrac = frac;
   }
-  track();
-  window.addEventListener('scroll', track, { passive: true });
-  window.addEventListener('resize', track);
+  // Gelesener Punkt in heutigen Dokument-Koordinaten.
+  function maxBottomY() {
+    const { top, bottom } = articleSpan();
+    return top + maxFrac * (bottom - top);
+  }
 
   // Artikel-Grenzen im Dokument; ohne Artikel das ganze Dokument.
   function articleSpan() {
@@ -63,6 +70,10 @@ if (typeof document !== 'undefined') (function () {
     }
     return { top: 0, bottom: Math.max(1, document.documentElement.scrollHeight || 0) };
   }
+  track();
+  window.addEventListener('scroll', track, { passive: true });
+  window.addEventListener('resize', track);
+
   function anchorTop(anchor) {
     const el = document.getElementById(anchor);
     if (!el) return null;
@@ -75,13 +86,12 @@ if (typeof document !== 'undefined') (function () {
     // (letztes Kapitel bis Artikelende). Tops in Dokument-Koordinaten.
     const tops = CHAPTERS.map(c => ({ id: c.id, top: anchorTop(c.anchor) }))
       .filter(c => c.top != null && Number.isInteger(c.id) && c.id > 0);
-    return chapterDepths(maxBottomY, tops, articleSpan().bottom);
+    return chapterDepths(maxBottomY(), tops, articleSpan().bottom);
   }
 
   function send() {
     track();
-    const { top, bottom } = articleSpan();
-    const maxScrollPct = spanDepthPct(maxBottomY, top, bottom);
+    const maxScrollPct = Math.round(maxFrac * 100);
     if (maxScrollPct <= 0) return;
     const payload = JSON.stringify({ viewId: VIEW_ID, maxScrollPct, chapters: computeChapterDepths() });
     const url = `/share/${encodeURIComponent(TOKEN)}/read-depth`;

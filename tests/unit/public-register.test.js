@@ -78,10 +78,19 @@ test('GET /landing mit Demo-Adresse: Demo-Knopf vorn, Hinweis auf das gemeinsame
     const r = await _req('GET', '/landing', { headers: { 'accept-language': 'de' } });
     assert.match(r.raw, /class="public-btn public-btn--primary" href="https:\/\/demo\.example\.test\/login"/);
     assert.match(r.raw, /class="public-btn" href="\/register"/);
-    assert.match(r.raw, /gemeinsames Konto/);
+    assert.match(r.raw, /Gemeinsames Demo-Konto/);
   } finally {
     appSettings.set('landing.demo_url', '', { updatedBy: 'test' });
   }
+});
+
+test('GET /en und /de -> 301 auf die Sprachfassung der Startseite', async () => {
+  const en = await _req('GET', '/en');
+  assert.equal(en.status, 301);
+  assert.equal(en.headers.location, '/?lang=en');
+  const de = await _req('GET', '/de');
+  assert.equal(de.status, 301);
+  assert.equal(de.headers.location, '/');
 });
 
 test('GET /register -> HTML mit Formular', async () => {

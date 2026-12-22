@@ -332,12 +332,17 @@ notiert (auf Prod: 84 in einer Stunde, alle 10–20 s eine), tut das ohne Maus:
 * Die Ideen-Leiste bleibt beim **Abschnittswechsel** offen (`keepIdeen` in
   `selectPage`, [app-view/page.js](../public/js/app/app-view/page.js)) und lädt
   die Ideen des neuen Abschnitts; Chat und Referenz schliessen weiter, sie tragen
-  Zustand der verlassenen Seite. Wurde in der Karte schon angelegt, steht der
+  Zustand der verlassenen Seite. Aus der Leseansicht geht sie dabei **nicht** kurz
+  zu und wieder auf (sonst Flackern, doppeltes Laden und ein Fokus-Griff ohne
+  Serie). Was am alten Abschnitt hing, fällt weg (`_resetPlaceState`: Liste,
+  Bearbeiten, Popover, Prüf-Ergebnis); ein noch nicht abgeschickter Text im
+  Anlegen-Feld bleibt und wird dort angelegt, wo Enter fällt. Eine Idee, deren
+  Speichern erst nach dem Wechsel antwortet, landet nur am alten Ort. Wurde in der Karte schon angelegt, steht der
   Cursor danach wieder im Feld (`_refocusAfterPlaceChange` in
   [book/ideen.js](../public/js/book/ideen.js)) — ausser ein anderes Eingabefeld
   (Editor) hat ihn.
 
-Gegated: [tests/e2e-app/ideen-serie.spec.js](../tests/e2e-app/ideen-serie.spec.js).
+Gegated: [tests/e2e-app/ideen-serie.spec.js](../tests/e2e-app/ideen-serie.spec.js), [tests/e2e-app/ideen-leiste.spec.js](../tests/e2e-app/ideen-leiste.spec.js) (Wechsel ohne Zu-und-Auf, Entwurf bleibt, Rennen beim Anlegen, Bearbeiten abgeschlossener Ideen, Live-Abgleich).
 
 **Hinweis in der Ideen-Karte.** Legt jemand in einer Sitzung an drei
 verschiedenen Orten eines Buchs Ideen an (`_noteBoardHintPlace` in
@@ -385,7 +390,10 @@ trägt.
 **Die Suche findet auch den Ort.** Durchsucht werden Ideentext, Abschnitts- und
 Kapitelname und die Labels der Verknüpfungen (`matchesQuery` in
 [model.js](../public/js/book/ideen-board/model.js)) — wer „Bahnhof" sucht, meint die
-Ideen im Abschnitt „Am Bahnhof" ebenso wie die mit dem Wort im Text.
+Ideen im Abschnitt „Am Bahnhof" ebenso wie die mit dem Wort im Text. Gefaltet wird
+wie in der Sidebar-Suche (`searchFold` in [tree/search.js](../public/js/book/tree/search.js)):
+Gross-/Kleinschreibung, Akzente und ß zählen nicht — «zurich» findet «Zürich»,
+«strasse» findet «Straße».
 
 **Zwei Haken für die zwei Schlussstufen.** `erledigt` und `verworfen` sind
 getrennt ausblendbar, beide per Default aus: das Board ist eine Pendenzenliste,
@@ -459,9 +467,11 @@ Bestand, auch was der Textfilter gerade ausblendet — die gezogene Idee wird nu
 vor ihren sichtbaren Nachfolger gesetzt (`cellOrderAfterDrop`), eine
 ausgeblendete verliert so nie ihren Platz. `0` heisst „nie einsortiert": eine
 neue Idee steht oben in ihrer Zelle, unter mehreren davon die neueste zuerst.
-Ein **Stufenwechsel** setzt `sort_order` auf `0` (db/ideen.js#`updateIdee`): der
-Rang der alten Zelle gilt in der neuen nicht, die Idee steht dort oben, und ein
-Drag nummeriert danach die Zielzelle. Dieselbe Ordnung zeigt die Ideen-Karte
+Ein **Stufen- oder Ortswechsel** setzt `sort_order` auf `0` (db/ideen.js#`updateIdee`):
+beides ist ein Zellwechsel, der Rang der alten Zelle gilt in der neuen nicht, die
+Idee steht dort oben, und ein Drag nummeriert danach die Zielzelle. Gleiche Stufe am
+gleichen Ort behält den Platz. Das Undo merkt sich die Quellzelle **vor** dem
+Schreiben (`cellBefore`) und stellt den alten Platz wieder her. Dieselbe Ordnung zeigt die Ideen-Karte
 neben dem Editor innerhalb jeder Stufe (`compareIdeeManual` in
 [ideen-shared.js](../public/js/book/ideen-shared.js)).
 Die ursprüngliche Position hat keine Richtung; der Reset-Knopf erscheint nur,
@@ -676,8 +686,16 @@ arbeitet mit der angenommenen Zeile weiter (`pending: true`). Vorgemerkt werden
 **Anlegen, Text, Stufe, Zuordnen/Verschieben, Löschen**; Verknüpfungen,
 Reihenfolge und Stufen-Einstellungen scheitern offline wie bisher. Eine offline
 angelegte Idee trägt eine negative ID — ihre Änderungen und ihr Löschen schreiben
-in die Anlege-Operation, nie als Request. Mehrere Änderungen derselben Idee fallen
-zusammen (zuletzt gesetzt gewinnt, wie online).
+in die Anlege-Operation, nie als Request. Weil `POST /ideen` immer `offen` anlegt,
+geht eine offline gesetzte Stufe beim Abspielen als PATCH hinterher (ohne Netz bleibt
+sie als Änderung der echten Idee liegen); beim Undo eines Löschens landet sie im
+Snapshot (`restore.status`). Mehrere Änderungen derselben Idee fallen
+zusammen (zuletzt gesetzt gewinnt, wie online). Lehnt der Server die zusammengelegte
+Änderung ab, geht sie Feld für Feld: Text, dann Ort vor Stufe, wenn die Stufe
+abschliesst («verschoben, dann abgehakt»), sonst Stufe vor Ort («wieder geöffnet,
+dann verschoben») — die einzige Reihenfolge, in der die Oberfläche beides erzeugen
+kann. Verknüpfen ist an einer offline angelegten Idee bis zum Abgleich gesperrt
+(Menüpunkt aus, `isPendingIdee` in [ideen-links.js](../public/js/book/ideen-links.js)).
 
 Jedes Anlegen trägt schon beim ersten Versuch einen `Idempotency-Key`: auch ein
 angekommener Write mit verlorener Antwort sieht wie „nicht zugestellt" aus, und das
@@ -794,11 +812,14 @@ eines von zwei Signalen zutrifft (`isOutdatedIdee` in
 
 * **liegengeblieben:** vor mehr als `IDEE_STALE_DAYS` (60) Tagen angelegt, also
   dieselbe Regel wie die eingefärbte Altersangabe auf Karte und Listenzeile;
-* **Abschnitt seither umgeschrieben:** der Abschnitt der Idee hat sich seit ihrer
-  Anlage stark verändert ([lib/ideen-rewritten.js](../lib/ideen-rewritten.js)).
-  Verglichen wird der Stand bei der Anlage mit dem aktuellen Text. Der Stand bei
-  der Anlage ist die jüngste Revision bis zu diesem Zeitpunkt, ohne eine solche
-  die älteste danach (`bodyAt` in [db/page-revisions.js](../db/page-revisions.js)).
+* **Abschnitt seither umgeschrieben:** der Abschnitt der Idee hat sich seit sie
+  dort hängt stark verändert ([lib/ideen-rewritten.js](../lib/ideen-rewritten.js)).
+  Der Zeitpunkt ist `ideen.anchored_at`: gesetzt beim Anlegen und bei jedem
+  Ortswechsel (Ideen von vor der Spalte tragen ihr Anlegedatum). Ab `created_at`
+  gemessen, gälte eine später zugeordnete Idee sofort als veraltet, weil sich der
+  Abschnitt vor ihrer Zuordnung geändert hatte. Verglichen wird der Stand zu diesem
+  Zeitpunkt mit dem aktuellen Text — die jüngste Revision bis dahin, ohne eine
+  solche die älteste danach (`bodyAt` in [db/page-revisions.js](../db/page-revisions.js)).
   Gemessen wird mit dem Wortvergleich des Auto-Checks
   ([lib/word-diff.js](../lib/word-diff.js)). «Stark» heisst: mindestens 40
   geänderte Wörter **und** mindestens ein Fünftel des alten Umfangs. Ein leerer
@@ -809,7 +830,12 @@ Das Server-Signal kommt als `rewritten_ids` mit `GET /ideen/board`. Es ist eine
 ID-Liste neben den Zeilen, kein Feld an der Zeile: das Board tauscht nach jedem
 Schreiben die Zeile aus der PATCH-Antwort ein, und die trägt es nicht. Es ist
 web-only (nicht im Client-Vertrag), die Buchübersicht rechnet es nicht. Das
-Ergebnis wird je (Revision, Stand des Abschnitts) im Prozess gemerkt.
+Ergebnis wird je (Revision, Stand des Abschnitts) im Prozess gemerkt. Der Schlüssel
+kommt aus einer Meta-Abfrage des Buchs (`listPages`) und der Revisions-Id
+(`revisionIdAt`); Abschnitt und Revisions-Body liest erst ein Cache-Fehlschlag —
+das Board fragt bei jedem Laden, auch still nach jeder Tab-Rückkehr. Nach einem
+Umzug nimmt das Board die Idee sofort aus der Liste; ab dann misst der Server ab
+dem neuen `anchored_at`.
 Die Karte nennt den Grund: die Altersangabe trägt «· Abschnitt seither
 umgeschrieben», der Tooltip jeden zutreffenden Grund.
 

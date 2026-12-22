@@ -7,6 +7,8 @@
 // beim Speichern dieselben Grenzen erzwingt) — Drift-Test in
 // tests/unit/pdf-export-defaults.test.js.
 
+import { completeLiveBookStats } from '../utils/format.js';
+
 export const PAGE_DIMS_MM = {
   A4:     [210, 297],
   A5:     [148, 210],
@@ -100,19 +102,52 @@ export function charsPerPage(cfg) {
   return Math.max(0, cpl * lpp * FILL);
 }
 
-/** Anzahl Kapitelanfänge mit Umbruch für die Schätzung. `tree` ist der flache,
- *  depth-annotierte Navigationsbaum (`$store.nav.tree`, depth 1 = oberste
- *  Ebene). Unterkapitel beginnen nur mit `breakBeforeSubchapter` neu. */
-export function countBreakChapters(tree, breakBeforeSubchapter) {
-  if (!Array.isArray(tree)) return 0;
-  return tree.filter(c => c?.type === 'chapter' && (breakBeforeSubchapter || (Number(c.depth) || 1) <= 1)).length;
+/** Eingangsgrössen der Schätzung aus dem Navigationsbaum (`$store.nav.tree`,
+ *  flach, depth-annotiert, Kapitel mit `pages`) und den Live-Seitenstats
+ *  (`tokEsts`). Ausgeschlossene Kapitel fehlen im Export und hier — der
+ *  Ausschluss kaskadiert wie in lib/load-contents.js auf alle Unterkapitel.
+ *   - chars:     Σ Zeichen der exportierten Abschnitte (completeLiveBookStats,
+ *                null-Ergebnis = Stats noch unvollständig → ganze Funktion null)
+ *   - chapters:  Kapitelanfänge mit Umbruch (Unterkapitel nur mit
+ *                breakBeforeSubchapter; ein kapitelloser Abschnitt zählt wie eines)
+ *   - sections:  Abschnitte mit eigenem Titel (pageStructure 'nested': jeder
+ *                Abschnitt eines Kapitels mit mehr als einem Abschnitt)
+ *   - tocChapters: Kapitel innerhalb von toc.depth */
+export function estimateInputs(cfg, tree, tokEsts) {
+  if (!Array.isArray(tree)) return null;
+  const breakSub = cfg?.chapter?.breakBeforeSubchapter !== false;
+  const tocDepth = Number(cfg?.toc?.depth) || 3;
+  const byId = new Map();
+  for (const c of tree) if (c?.type === 'chapter' && !c.solo) byId.set(c.id, c);
+  const excluded = (c) => {
+    for (let cur = c, guard = 0; cur && guard < 64; guard++) {
+      if (cur.excluded) return true;
+      cur = cur.parent_id != null ? byId.get(cur.parent_id) : null;
+    }
+    return false;
+  };
+  const pages = [];
+  let chapters = 0, sections = 0, tocChapters = 0;
+  for (const c of tree) {
+    if (c?.type !== 'chapter' || excluded(c)) continue;
+    const ps = Array.isArray(c.pages) ? c.pages : [];
+    pages.push(...ps);
+    const depth = Number(c.depth) || 1;
+    if (c.solo || breakSub || depth <= 1) chapters++;
+    if (!c.solo && depth <= tocDepth) tocChapters++;
+    if (!c.solo && ps.length > 1) sections += ps.length;
+  }
+  if (!pages.length) return null;
+  const stats = completeLiveBookStats(tokEsts, pages);
+  if (!stats) return null;
+  return { chars: stats.chars, chapters, sections, tocChapters };
 }
 
-/** Innenteil-Seitenzahl des ganzen Buchs (ohne Innen-Cover), geschätzt aus der Zeichenzahl (Sidebar-Σ,
- *  `tokTotals.chars`) und dem Layout — für die KDP-/Druckprüfung, solange kein
- *  Ganzbuch-Export die echte Zahl geliefert hat. `chapters` = Anzahl Kapitel
- *  (Kapitelanfang + Umbruch kosten je Kapitel Platz). 0 = keine Basis. */
-export function estimatePageCount(cfg, { chars = 0, chapters = 0 } = {}) {
+/** Innenteil-Seitenzahl des ganzen Buchs (ohne Innen-Cover), geschätzt aus der
+ *  Zeichenzahl und dem Layout — für die KDP-/Druckprüfung und die Rückenbreite,
+ *  solange kein Ganzbuch-Export die echte Zahl geliefert hat (Eingänge siehe
+ *  estimateInputs). 0 = keine Basis. */
+export function estimatePageCount(cfg, { chars = 0, chapters = 0, sections = 0, tocChapters = null } = {}) {
   const cpp = charsPerPage(cfg);
   if (!(chars > 0) || !(cpp > 0)) return 0;
   const ch = Math.max(0, chapters | 0);
@@ -124,16 +159,45 @@ export function estimatePageCount(cfg, { chars = 0, chapters = 0 } = {}) {
   // zusätzlich eine halbe Leerseite.
   const breakCost = chap.breakBefore === 'none' ? 0 : (chap.breakBefore === 'right-page' ? 1 : 0.5);
   let pages = chars / cpp + ch * (headShare + breakCost + (chap.blankPageAfter ? 1 : 0));
+  // Abschnitte mit eigenem Titel (nur 'nested'): Titelzeile, und mit
+  // pageBreakBetweenPages ein Umbruch vor jedem Abschnitt ausser dem ersten
+  // seines Kapitels (im Mittel eine halbe Seite Rest).
+  const nested = chap.pageStructure !== 'flatten';
+  const sec = nested ? Math.max(0, sections | 0) : 0;
+  if (sec) {
+    const secHead = tb.height > 0 ? Math.min(1, 12 / tb.height) : 0;
+    pages += sec * secHead;
+    if (chap.pageBreakBetweenPages !== false) pages += Math.max(0, sec - Math.min(sec, ch)) * 0.5;
+  }
   // Titelei: Titelseite + Impressum, Inhaltsverzeichnis (~30 Einträge je Seite,
   // auf Recto), dazu die Recto-Ausrichtung des ersten Kapitels.
   pages += 2;
-  if (cfg.toc?.enabled) pages += 1 + Math.ceil(Math.max(1, ch) / 30);
+  if (cfg.toc?.enabled) {
+    const tocCh = tocChapters == null ? ch : Math.max(0, tocChapters | 0);
+    const entries = tocCh + (cfg.toc.includePages !== false ? sec : 0);
+    pages += 1 + Math.ceil(Math.max(1, entries) / 30);
+  }
   // Kein Zuschlag für ein Innen-Cover (cover.enabled): die Schätzung treibt
-  // coverSpec.pageCount/Rückenbreite, und dort zählt nur der gebundene
+  // Rückenbreite/KDP-Bundsteg, und dort zählt nur der gebundene
   // Innenteil — wie interiorPageCount des Jobs.
   let n = Math.ceil(pages);
   if (cfg.print?.padToEvenPages && n % 2) n += 1;
   return n;
+}
+
+/** Schätzung als Spanne (±10 %, mindestens ±2 Seiten) — die Zeichen-je-Seite-
+ *  Rechnung kennt weder Bilder noch Dialoganteil. Bei padToEvenPages gerade
+ *  Grenzen. null = keine Basis. */
+export function estimatePageRange(cfg, inputs) {
+  const n = estimatePageCount(cfg, inputs || {});
+  if (!n) return null;
+  const spread = Math.max(2, Math.round(n * 0.1));
+  let min = Math.max(1, n - spread), max = n + spread;
+  if (cfg.print?.padToEvenPages) {
+    if (min % 2) min += 1;
+    if (max % 2) max += 1;
+  }
+  return { n, min, max };
 }
 
 // ── Satzspiegel-Vorschau (SVG) ───────────────────────────────────────────────

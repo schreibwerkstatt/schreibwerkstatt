@@ -112,7 +112,7 @@ test('POST /books/:id/share mit niedrigerer Rolle widerruft ebenfalls', async ()
 
 // ── 1b: Defense in depth (Rolle weg, revoked_at noch leer) ─────────────────
 
-test('Ersteller ohne Buchrolle: Reader 410, Kommentar 410, Fazit 404, Threads 410', async () => {
+test('Ersteller ohne Buchrolle: Reader 410, Kommentar 410, Fazit 410, Threads 410', async () => {
   const link = editorLink();
   let r = await srv.api('GET', `/share/${link.token}`, null, { as: null });
   assert.equal(r.status, 200, 'mit Rolle lesbar');
@@ -124,7 +124,7 @@ test('Ersteller ohne Buchrolle: Reader 410, Kommentar 410, Fazit 404, Threads 41
   r = await srv.api('POST', `/share/${link.token}/comment`, { body: 'hallo' }, { as: null });
   assert.equal(r.status, 410);
   r = await srv.api('POST', `/share/${link.token}/feedback`, { reader_token: 'abcdefgh12', rating: 4 }, { as: null });
-  assert.equal(r.status, 404);
+  assert.equal(r.status, 410);
   r = await srv.api('GET', `/share/${link.token}/threads`, null, { as: null });
   assert.equal(r.status, 410);
 });

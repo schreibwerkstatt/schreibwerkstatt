@@ -170,3 +170,65 @@ test('History-Eintrag: Details nach Seitenwechsel landen nicht auf der neuen Sei
   assert.equal(app.lastCheckId, null);
   assert.deepEqual(app.lektoratFindings, []);
 });
+
+// Übernehmen in der Leseansicht, bei dem jeder Befund übersprungen wird: kein
+// Save (keine Revision, keine Anführungszeichen-Normalisierung an fremden
+// Stellen), kein Rückgängig-Angebot, keine Buchung — nur die Skip-Meldung.
+test('Speichern: alles übersprungen → kein Save, kein Undo, nur Skip-Meldung', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method || 'GET' });
+    const body = /\/content\/pages\/1/.test(url) && (opts.method || 'GET') === 'GET'
+      ? { id: 1, name: 'S 1', html: HTML, updated_at: '2026-12-22T10:00:00.000Z' }
+      : { id: 1, updated_at: '2026-12-22T10:00:01.000Z' };
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) };
+  };
+  const weg = F('grammatik', 'gibt es nicht mehr', 'gibt es nie mehr');
+  const undoOffers = [];
+  const app = makeApp({ lektoratFindings: [weg], selectedFindings: [true], lastCheckId: 42, _rememberLektoratUndo: (r) => undoOffers.push(r) });
+  await app.saveCorrections();
+  assert.equal(calls.filter(c => c.method === 'PUT').length, 0, 'kein Save');
+  assert.equal(calls.filter(c => c.method === 'PATCH').length, 0, 'keine Buchung');
+  assert.equal(undoOffers.length, 0, 'kein Rückgängig-Angebot');
+  assert.match(app.statusLog.at(-1), /nothingApplied/);
+  assert.equal(app.saveApplying, null);
+});
+
+// Multimenge: das Rückgängig-Angebot trägt die Einträge, die DIESER Save neu
+// gebucht hat (Objekte mit `original`) — auch eine zweite gleichlautende Stelle,
+// deren erste schon gebucht war. Was der Deckel auf die Befunde des Laufs
+// abfängt, ist nicht gebucht und gehört nicht dazu.
+test('Speichern: zweite gleichlautende Stelle ist neu gebucht, Rückgängig kennt sie', async () => {
+  const ok = F('grammatik', 'und ging', 'und lief');
+  const first = { ...ok, at: '2026-12-22T09:00:00.000Z' };
+  stubFetch({ 42: { applied_errors_json: [first], selected_errors_json: [first], errors_json: [ok, ok] } });
+  const undoOffers = [];
+  const app = makeApp({
+    lektoratFindings: [ok], selectedFindings: [true], lastCheckId: 42,
+    async _loadApplyAndSave() { return { finalHtml: HTML, skipped: [], pageId: 1, stale: false }; },
+    _rememberLektoratUndo: (r) => undoOffers.push(r),
+  });
+  await app.saveCorrections();
+  assert.equal(undoOffers.length, 1);
+  assert.deepEqual(undoOffers[0].bookedApplied.map(e => e.original), ['und ging']);
+  assert.deepEqual(undoOffers[0].bookedSelected.map(e => e.original), ['und ging']);
+  assert.equal(undoOffers[0].bookedApplied[0].at, undefined, 'der neue Eintrag, nicht der frühere');
+});
+
+test('Speichern: vom Deckel abgefangene Einträge gelten nicht als gebucht', async () => {
+  const ok = F('grammatik', 'und ging', 'und lief');
+  const first = { ...ok, at: '2026-12-22T09:00:00.000Z' };
+  // Lauf hat die Stelle einmal, sie ist schon gebucht: eine erneute Auswahl bucht nichts.
+  const calls = stubFetch({ 42: { applied_errors_json: [first], selected_errors_json: [first], errors_json: [ok] } });
+  const undoOffers = [];
+  const app = makeApp({
+    lektoratFindings: [ok], selectedFindings: [true], lastCheckId: 42,
+    async _loadApplyAndSave() { return { finalHtml: HTML, skipped: [], pageId: 1, stale: false }; },
+    _rememberLektoratUndo: (r) => undoOffers.push(r),
+  });
+  await app.saveCorrections();
+  const patch = calls.find(c => c.method === 'PATCH');
+  assert.equal(patch.body.applied_errors_json.length, 1, 'Deckel greift');
+  assert.deepEqual(undoOffers[0].bookedApplied, []);
+  assert.deepEqual(undoOffers[0].bookedSelected, []);
+});

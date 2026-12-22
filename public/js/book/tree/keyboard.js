@@ -19,6 +19,8 @@
 // Gelesen wird der DOM, nicht `filteredTree`: sichtbar ist, was gerendert und
 // nicht per x-show versteckt ist — genau die Menge, durch die ein Pfeil gehen soll.
 
+import { scrollParent } from '../../utils/scroll-parent.js';
+
 const NAV_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'ArrowRight', 'ArrowLeft']);
 const TYPEAHEAD_MS = 700;
 
@@ -49,16 +51,10 @@ function visibleItems(root) {
   return [...root.querySelectorAll('[data-tree-key]')].filter(el => el.offsetParent !== null);
 }
 
-// Naechster eigene Scroll-Container. Auf Desktop ist das die Sidebar-Karte
-// (twocolumn.css); mobil scrollt die ganze Seite — dort NICHT scrollen, sonst
-// risse das Aufdecken den Blick vom gerade geoeffneten Editor weg.
-function scrollParent(el) {
-  for (let cur = el.parentElement; cur && cur !== document.body; cur = cur.parentElement) {
-    const oy = getComputedStyle(cur).overflowY;
-    if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight) return cur;
-  }
-  return null;
-}
+// Naechster eigene Scroll-Container (utils/scroll-parent.js). Auf Desktop ist
+// das die Sidebar-Karte (twocolumn.css); mobil scrollt die ganze Seite — dort
+// NICHT scrollen, sonst risse das Aufdecken den Blick vom gerade geoeffneten
+// Editor weg.
 
 export const treeKeyboardMethods = {
   _onTreeKeydown(e) {

@@ -31,6 +31,7 @@ const OWNERS = [
   { thema: 'Autorname',       tables: ['book_publication'], columns: ['author_name', 'author_file_as', 'co_authors'], aliases: [] },
   { thema: 'Vita',            tables: ['book_publication'], columns: ['author_bio'], aliases: ['vita'] },
   { thema: 'Titelei',         tables: ['book_publication'], columns: ['isbn', 'subtitle', 'year', 'dedication', 'imprint', 'copyright', 'frontmatter', 'extra_sections'], aliases: [] },
+  { thema: 'Umschlag-Rücken', tables: ['book_publication'], columns: ['interior_page_count', 'spine_text'], aliases: [] },
   { thema: 'Buchhandel',      tables: ['book_publication'], columns: ['publisher', 'keywords', 'zielgruppe', 'vergleichstitel'], aliases: [] },
   { thema: 'Reihe',           tables: ['book_series', 'book_series_members'], columns: [], aliases: ['series', 'series_index', 'series_name', 'band_nr', 'volume'] },
   { thema: 'Sprache/Region',  tables: ['book_settings'], columns: ['language', 'region'], aliases: [] },

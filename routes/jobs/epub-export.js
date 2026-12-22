@@ -19,7 +19,7 @@ const { getUser } = require('../../db/app-users');
 const { publicUrl } = require('../../lib/public-url');
 const bp = require('../../db/book-publication');
 const { loadContents } = require('../../lib/load-contents');
-const { getSnapshot } = require('../../db/book-snapshots');
+const { getSnapshot, getSnapshotMeta } = require('../../db/book-snapshots');
 const { snapshotToBundle, snapshotPublication } = require('../../lib/snapshot-export');
 const { buildEpub } = require('../../lib/export-builders/epub');
 const { validateEpub } = require('../../lib/epubcheck-validate');
@@ -180,7 +180,7 @@ router.post('/epub-export', jsonBody, async (req, res) => {
   const includeSubchapters = scope === 'chapter' && (req.body?.include_subchapters === true || req.body?.includeSubchapters === true);
 
   // Fassung muss existieren (entityId ist bei snapshotId immer die bookId).
-  if (snapshotId && !getSnapshot(entityId, snapshotId)) {
+  if (snapshotId && !getSnapshotMeta(entityId, snapshotId)) {
     return res.status(404).json({ error_code: 'SNAPSHOT_NOT_FOUND' });
   }
 

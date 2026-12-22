@@ -1,0 +1,21 @@
+<!-- @expects idee -->
+<!-- Inline-Bearbeiten einer Idee in der Ideen-Leiste (ideenCard). Fragment
+     (string-seitiger @include), weil offene UND abgeschlossene Ideen dasselbe
+     Feld brauchen — «Bearbeiten» steht im Aktionsmenü beider Blöcke.
+     Methoden: public/js/book/ideen.js (commitEditIdee, saveEditIdee …). -->
+<template x-if="editingId === idee.id">
+  <div class="idee-edit"
+       @keydown="$editKeys($event, { save: () => commitEditIdee(idee), cancel: () => cancelEditIdee() })"
+       @click.outside="commitEditIdee(idee)">
+    <textarea class="ideen-input idee-edit-input" x-model="editingDraft" rows="2" :disabled="busy"
+      data-spellcheck="spelling" :aria-label="$app.t('ideen.edit')"
+      x-init="$nextTick(() => mountIdeeEditInput($el))" @input="autosizeIdeeEditInput($el)"
+      @keydown.enter="$enter($event, () => commitEditIdee(idee), { multiline: true })"></textarea>
+    <div class="idee-edit-foot">
+      <div class="idee-edit-actions">
+        <button type="button" class="btn-compact btn-compact--ghost" @click="cancelEditIdee()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
+        <button type="button" class="btn-compact primary" @click="saveEditIdee(idee)" :disabled="busy" x-text="$app.t('ideen.save')"></button>
+      </div>
+    </div>
+  </div>
+</template>

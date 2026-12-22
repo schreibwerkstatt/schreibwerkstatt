@@ -15,14 +15,15 @@
 // (lektorat-booking.js).
 
 import { savePage, isPageConflict } from './shared/page-api.js';
-import { patchBookedLists, withoutOriginals } from './lektorat-booking.js';
+import { patchBookedLists, withoutEntries } from './lektorat-booking.js';
 
 // Auch Anzeigedauer der Save-Bestätigung, wenn Rückgängig angeboten wird.
 export const UNDO_WINDOW_MS = 15000;
 
 export const lektoratUndoMethods = {
   // Von saveCorrections nach erfolgreichem Speichern gesetzt.
-  // `bookedApplied`/`bookedSelected`: Originale, die dieser Save neu gebucht hat.
+  // `bookedApplied`/`bookedSelected`: die Einträge (mit `original`), die dieser
+  // Save neu gebucht hat — Multimenge, je Eintrag eine Annahme.
   // `appliedOriginals`: was dieser Save in den Text gebracht hat — die stehen
   // gebliebene Befundliste öffnet sie beim Rückgängig wieder.
   _rememberLektoratUndo({ pageId, pageName, preHtml, updatedAt, checkId, bookedApplied = [], bookedSelected = [], appliedOriginals = [] }) {
@@ -55,15 +56,20 @@ export const lektoratUndoMethods = {
         expectedUpdatedAt: u.updatedAt,
       });
       this.lektoratUndo = null;
+      // Text zurück, Lauf noch gebucht: die Statuszeile sagt es (Heatmap und
+      // Verlauf zählen die Korrekturen sonst still weiter als übernommen).
+      let historyFailed = false;
       if (u.checkId && (u.bookedApplied.length || u.bookedSelected.length)) {
         try {
-          const applied = new Set(u.bookedApplied), selected = new Set(u.bookedSelected);
+          // Je Eintrag dieses Saves genau einen austragen: eine gleichlautende
+          // Stelle, die ein anderer Save gebucht hat, bleibt gebucht.
           await patchBookedLists(u.checkId, prev => {
-            const next = withoutOriginals(prev.applied, applied);
-            return { applied: next, selected: withoutOriginals(prev.selected, selected), saved: next.length > 0 };
+            const next = withoutEntries(prev.applied, u.bookedApplied);
+            return { applied: next, selected: withoutEntries(prev.selected, u.bookedSelected), saved: next.length > 0 };
           });
         } catch (e) {
           console.error('[lektorat undo history]', e);
+          historyFailed = true;
         }
       }
       this._syncPageStatsAfterSave?.({ id: u.pageId, updated_at: saved?.updated_at || null }, u.preHtml);
@@ -78,7 +84,8 @@ export const lektoratUndoMethods = {
         this.refreshPageAges?.();
         await this.loadPageHistory?.(u.pageId);
       }
-      this.setStatus(this.t('lektorat.undoDone'), false, 5000);
+      if (historyFailed) this.setStatus(this.t('lektorat.undoHistoryFailed'), false, 8000);
+      else this.setStatus(this.t('lektorat.undoDone'), false, 5000);
     } catch (e) {
       console.error('[undoLektoratCorrections]', e);
       if (isPageConflict(e)) this.lektoratUndo = null;

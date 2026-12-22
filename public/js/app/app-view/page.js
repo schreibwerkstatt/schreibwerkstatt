@@ -62,6 +62,13 @@ export const pageMethods = {
       this._closeOtherMainCards(null, { keepView: swap });
       // Synchron setzen, damit kein Render-Tick mit offener Karte ohne Seite liegt.
       if (swap) this.currentPage = p;
+      // `resetPage` hat die Leiste geschlossen — beim Swap (Editor bleibt
+      // stehen) im selben Tick wieder öffnen, sonst sieht der Karten-Watch über
+      // die Awaits hinweg ein Zu-und-Auf: Flackern, doppeltes Laden und ein
+      // Fokus-Griff ins Anlegen-Feld, auch ohne Ideen in Serie. Im Edit-/Fokus-
+      // Pfad ist der Editor bis `flip` weg; dort stuende die Leiste allein auf
+      // voller Breite, sie kommt erst mit dem Editor zurück.
+      if (keepIdeen && swap) this.asideSlot = 'ideen';
     }
     const prefetch = deferClose ? this._prefetchPage(p.id) : null;
     // Editor + Sub-Partials parallel laden. Sub-Karten (toolbar, find, synonyme,
@@ -515,7 +522,6 @@ export const pageMethods = {
     this.chapterFiguresFallback = false;
     this.showChapterFigures = false;
     this.originalHtml = null;
-    this.correctedHtml = null;
     this.hasErrors = false;
     this.editMode = false;
     this.editDirty = false;

@@ -34,6 +34,10 @@ const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 // Feature aus / Session weg / kein Zugriff → Session beenden, nicht pro Satz scheitern.
 const FATAL = new Set([401, 403, 404]);
 const PREFETCH_MAX = 3;
+// So viele Saetze in Folge ohne Audio → Synthese gilt als ausgefallen, die
+// Session endet an der ersten Fehlstelle (statt jeden weiteren Satz des
+// Buchs anzufragen und stumm zu ueberspringen).
+const MAX_FAIL_STREAK = 3;
 // Ein Satz, der schon so lange laeuft, wird bei „zurueck" neu gestartet statt
 // zum vorigen zu springen (Media-Player-Konvention).
 const PREV_RESTART_SEC = 2;
@@ -84,6 +88,7 @@ export function ttsKeyTargetIsInteractive(target) {
  * @param {(range: Range) => void} [o.onScroll]
  * @param {() => void} [o.onFailed]          einmal pro Session (Synthese scheitert)
  * @param {(status: number) => void} [o.onFatal]
+ * @param {() => void} [o.onGiveUp]          Session nach MAX_FAIL_STREAK Fehlschlaegen beendet
  * @param {(info: {index: number, total: number, seg: object|null, ended: boolean}) => void} [o.onStop]
  * @param {(msg: string, level?: string) => void} [o.log]
  * @param {() => string} [o.mediaTitle]
@@ -96,6 +101,7 @@ export function createTtsPlayer(o) {
   const onScroll = o.onScroll || (() => {});
   const onFailed = o.onFailed || (() => {});
   const onFatal = o.onFatal || (() => {});
+  const onGiveUp = o.onGiveUp || (() => {});
   const onStop = o.onStop || (() => {});
   const log = o.log || (() => {});
   const mediaTitle = o.mediaTitle || (() => (typeof document !== 'undefined' ? document.title : ''));
@@ -313,6 +319,7 @@ export function createTtsPlayer(o) {
       if (r.jump != null) {
         r.i = Math.max(0, Math.min(r.jump, r.segs.length));
         r.jump = null;
+        r.failStreak = 0; // neue Stelle, die Serie zaehlt von vorn
       }
       if (r.i >= r.segs.length) break;
       const idx = r.i;
@@ -331,7 +338,18 @@ export function createTtsPlayer(o) {
       if (r.loading) { r.loading = false; if (rt === r) emit(); }
       if (rt !== r) return;
       if (got.interrupted) continue;
-      if (!got.value) { r.i++; continue; } // Synthese gescheitert → Satz uebersprungen
+      if (!got.value) { // Synthese gescheitert → Satz uebersprungen, ab der Serie Schluss
+        if (++r.failStreak >= MAX_FAIL_STREAK) {
+          r.i = idx - (MAX_FAIL_STREAK - 1);
+          log(`${MAX_FAIL_STREAK} segments in a row without audio -> stop session at ${r.i}`, 'warn');
+          end(r, false);
+          onGiveUp();
+          return;
+        }
+        r.i++;
+        continue;
+      }
+      r.failStreak = 0;
 
       await waitWhilePaused(r);
       if (rt !== r) return;
@@ -407,6 +425,7 @@ export function createTtsPlayer(o) {
       paused: false,
       loading: false,
       failed: false,
+      failStreak: 0,
       pending: new Map(), // Segment-Text → { settled, promise<Blob|null> }
       audio: null,
       resumeAudio: null,

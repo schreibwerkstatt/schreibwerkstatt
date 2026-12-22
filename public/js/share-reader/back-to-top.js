@@ -8,7 +8,7 @@
   const cfgEl = document.getElementById('share-config');
   let I18N = {};
   if (cfgEl) { try { I18N = (JSON.parse(cfgEl.textContent || '{}').i18n) || {}; } catch { I18N = {}; } }
-  const label = I18N.back_to_top || 'Top';
+  const label = I18N.back_to_top || 'back_to_top';
 
   const btn = document.createElement('button');
   btn.type = 'button';

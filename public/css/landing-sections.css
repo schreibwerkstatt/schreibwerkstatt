@@ -86,6 +86,20 @@ a.public-brand-link:hover .public-hero-brand { color: var(--color-text); }
   text-align: center;
 }
 
+/* Lektorat-Befund im Hero: zeigt das Ergebnis, bevor gescrollt wird. 2×
+   gerendert (920 px) und auf halbe Breite skaliert, wie die Feature-Kacheln. */
+.public-hero-shot {
+  display: block;
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  box-shadow: var(--shadow-md);
+}
+
 .public-hero-note {
   margin: 0;
   max-width: 64ch;

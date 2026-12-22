@@ -301,7 +301,7 @@ test('_runSig/stylisticCapForText: zerlegte Abschnitte tragen ck und die Summen-
   const short = Array.from({ length: 5 }, () => para).join('\n\n');
   assert.deepEqual(_runSig(false, short), { sc: 10, sp: '1/2' }, 'unter der Schwelle: keine Stücke, Signatur wie bisher');
   const sig = _runSig(false, long);
-  assert.equal(sig.ck, '10000/7000');
+  assert.equal(sig.ck, '10000/7000/1500');
   const { chunkText } = require('../../lib/lektorat-chunks');
   assert.equal(sig.sc, chunkText(long).length * 10, 'jedes Stück unter 10K bringt den Reglerwert mit');
   assert.ok(sig.sc > effectiveStylisticCap(long.length));
@@ -327,7 +327,7 @@ test('_runSig/stylisticCapForText: openai-compat ohne Split, aber mit Stücken',
   assert.deepEqual(_runSig(false, short, 'openai-compat'), { sc: 10, sp: 0 }, 'kein Split');
   const sig = _runSig(false, long, 'openai-compat');
   assert.equal(sig.sp, 0);
-  assert.equal(sig.ck, '10000/7000');
+  assert.equal(sig.ck, '10000/7000/1500');
   assert.equal(sig.sc, chunkText(long).length * 10);
   assert.equal(stylisticCapForText(long, { local: false, provider: 'openai-compat' }), sig.sc);
   assert.deepEqual(_runSig(false, short), { sc: 10, sp: '1/2' }, 'Claude unverändert');
@@ -339,4 +339,32 @@ test('validateLektoratFehler de-CH: ss→ß fällt weg, ß→ss bleibt als echte
     { typ: 'rechtschreibung', original: 'Straße', korrektur: 'Strasse', erklaerung: 'x' },
   ], 'de-CH', NARRATIV);
   assert.deepEqual(out.map(f => [f.original, f.korrektur]), [['Straße', 'Strasse']]);
+});
+
+test('finalizeFehler: kaputte Einzelbefunde fallen weg, der Rest bleibt', () => {
+  const gut = { typ: 'grammatik', original: 'gieng', korrektur: 'ging', erklaerung: 'x' };
+  const out = finalizeFehler([
+    null, 'text', 5, [],
+    { typ: 'grammatik', original: 3, korrektur: 'drei', erklaerung: 'x' },
+    { typ: 'grammatik', original: 'a', korrektur: 4, erklaerung: 'x' },
+    { typ: 7, original: 'b', korrektur: 'c', erklaerung: 'x' },
+    gut,
+  ], 'de-DE', NARRATIV);
+  assert.deepEqual(out, [gut]);
+});
+
+test('postProcessFehler: Stil-Obergrenze zählt nur auffindbare Befunde', async () => {
+  const { postProcessFehler } = require('../../routes/jobs/lektorat-page');
+  const { countInText } = await import('../../public/js/utils/text-match.js');
+  const words = Array.from({ length: 12 }, (_, i) => `Wort${i}`);
+  const text = words.join(' ') + '.';
+  const stil = (o) => ({ typ: 'stil', original: o, korrektur: o + 'x', erklaerung: 'blass' });
+  // Drei falsch zitierte zuerst (Rang vor allen auffindbaren), dann zwölf auffindbare.
+  const fehler = [stil('Fehlt1'), stil('Fehlt2'), stil('Fehlt3'), ...words.map(stil)];
+  const out = postProcessFehler(fehler, {
+    text, locale: 'de-DE', validTypen: NARRATIV, neighbour: { text, excerpts: [null, null] }, countInText,
+  });
+  assert.equal(out.dropped, 3);
+  assert.equal(out.fehler.length, effectiveStylisticCap(text.length), 'Obergrenze voll mit auffindbaren Befunden');
+  assert.ok(out.fehler.every(f => text.includes(f.original)));
 });

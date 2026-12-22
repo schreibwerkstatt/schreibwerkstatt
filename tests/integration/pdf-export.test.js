@@ -306,3 +306,50 @@ test('/file: Eigentümer lädt zweimal, fremder User 403, unbekannt 404, ohne Er
   assert.equal(gone.status, 410);
   assert.equal(gone.json.error_code, 'RESULT_EXPIRED');
 });
+
+test('Job-POST: ungültige snapshot_id → 400 INVALID_SNAPSHOT_ID statt still Live-Buch', async () => {
+  const BOOK = 9120;
+  seedBook(BOOK, OWNER);
+  const p = await createProfile('SnapId');
+  for (const bad of ['abc', -3, 0, '1.5']) {
+    const r = await srv.api('POST', '/jobs/pdf-export', { scope: 'book', entityId: BOOK, profile_id: p.id, snapshot_id: bad });
+    assert.equal(r.status, 400, `${bad}: ${JSON.stringify(r.json)}`);
+    assert.equal(r.json.error_code, 'INVALID_SNAPSHOT_ID');
+  }
+  // Fehlend/null bleibt der Live-Export.
+  const live = await srv.api('POST', '/jobs/pdf-export', { scope: 'book', entityId: BOOK, profile_id: p.id, snapshot_id: null });
+  assert.equal(live.status, 202, JSON.stringify(live.json));
+});
+
+test('Profil mit config, die kein Objekt ist → 400 INVALID_CONFIG (POST und PUT)', async () => {
+  const p = await createProfile('CfgTyp');
+  for (const bad of [[], 'x', 5, true]) {
+    const post = await srv.api('POST', '/pdf-export/profiles', { name: `Bad${JSON.stringify(bad)}`, config: bad });
+    assert.equal(post.status, 400, `POST ${JSON.stringify(bad)}: ${JSON.stringify(post.json)}`);
+    assert.equal(post.json.error_code, 'INVALID_CONFIG');
+    const put = await srv.api('PUT', `/pdf-export/profiles/${p.id}`, { config: bad });
+    assert.equal(put.status, 400, `PUT ${JSON.stringify(bad)}: ${JSON.stringify(put.json)}`);
+    assert.equal(put.json.error_code, 'INVALID_CONFIG');
+  }
+  // Nur Name ändern (ohne config) geht weiter.
+  const rename = await srv.api('PUT', `/pdf-export/profiles/${p.id}`, { name: 'CfgTyp2' });
+  assert.equal(rename.status, 200, JSON.stringify(rename.json));
+});
+
+test('Job-Lauf: Kapitel inzwischen in einem anderen Buch → job.error.contentGone', async () => {
+  const BOOK = 9121;
+  const OTHER = 9122;
+  seedBook(BOOK, OWNER);
+  const other = seedBook(OTHER, OWNER);
+  const contentStore = require('../../lib/content-store');
+  await contentStore.savePage(other.pageId, { html: '<p>Text im anderen Buch.</p>' }, { userEmail: OWNER }).catch(() => {});
+  const p = await createProfile('Umzug');
+  const { createJob, jobs } = require('../../routes/jobs/shared');
+  const { runPdfExportJob } = require('../../routes/jobs/pdf-export');
+  // Job wurde fuer BOOK angelegt (ACL geprueft), das Kapitel liegt jetzt in OTHER.
+  const id = createJob('pdf-export', BOOK, OWNER, 'job.label.pdfExportProfile', { profile: p.name }, `moved:${Math.random()}`);
+  await runPdfExportJob(id, { scope: 'chapter', entityId: other.chapterId, profileId: p.id, userEmail: OWNER });
+  const job = jobs.get(id);
+  assert.equal(job.status, 'error');
+  assert.equal(job.error, 'job.error.contentGone');
+});

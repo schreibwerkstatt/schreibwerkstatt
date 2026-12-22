@@ -109,12 +109,6 @@ export function _applyLinkAtRange(range, url) {
   }
 }
 
-// Nächstliegender Vorfahr ab `node` (Textknoten erlaubt), der `selector`
-// matcht — begrenzt auf echte Nachfahren von `root`. `root` selbst zählt
-// bewusst NICHT mit: sonst könnte der Editor-Container als Treffer durchgehen
-// und die Aufrufer würden ihn wie einen Block behandeln. Basis der find*-Familie
-// darunter; `closest` löst dabei auch Kind-Kombinatoren auf, sodass „li in einer
-// Todo-Liste" bzw. „p in einem Gedicht" ein Selektor statt einer Handschleife ist.
 // Eine Struktur- oder Toolbar-Aktion als eigener Undo-Schritt: den Vorher-
 // Stand jetzt einfrieren (offene Tipp-Serie inklusive), den Nachher-Stand nach
 // der synchronen DOM-Änderung (Microtask, nach dem laufenden Handler). Ohne den
@@ -127,6 +121,42 @@ export function historyStep(app = window.__app) {
   queueMicrotask(() => app._historyPushNow?.());
 }
 
+// Kollabierter Caret im Edit-Feld → seine Range, sonst null (keine Auswahl,
+// kein Caret, Caret ausserhalb). Rahmen der Caret-Handler in keydown-*.js.
+export function collapsedRangeIn(editEl) {
+  const range = caretRangeIn(editEl);
+  return range?.collapsed ? range : null;
+}
+
+// Zeile ohne Inhalt: nur Caret-Platzhalter bzw. Leerraum, kein Bild, keine
+// Checkbox. (Für „darf ein Block an diese Stelle?" gilt das strengere
+// `isEmptySlot` aus caret-panel.js.)
+export const isBlankLine = (el) => !(el?.textContent || '').trim() && !el?.querySelector?.('img, input');
+
+// Leerer Absatz mit Caret-Slot (`<p><br></p>`) — ohne `<br>` setzte Chromium
+// das nächste Zeichen vor den kindlosen Absatz.
+export function emptyParagraph(doc = document) {
+  const p = doc.createElement('p');
+  p.appendChild(doc.createElement('br'));
+  return p;
+}
+
+// Caret ans Ende von `el` (hinter den letzten Knoten).
+export function placeCaretAtEnd(el, sel = document.getSelection()) {
+  if (!sel) return;
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+// Nächstliegender Vorfahr ab `node` (Textknoten erlaubt), der `selector`
+// matcht — begrenzt auf echte Nachfahren von `root`. `root` selbst zählt
+// bewusst NICHT mit: sonst könnte der Editor-Container als Treffer durchgehen
+// und die Aufrufer würden ihn wie einen Block behandeln. Basis der find*-Familie
+// darunter; `closest` löst dabei auch Kind-Kombinatoren auf, sodass „li in einer
+// Todo-Liste" bzw. „p in einem Gedicht" ein Selektor statt einer Handschleife ist.
 export function findAncestor(node, root, selector) {
   const el = node && node.nodeType === 3 ? node.parentNode : node;
   const hit = el?.closest?.(selector);
@@ -261,8 +291,7 @@ export function replaceBlockOutsideList(editEl, block, node) {
 // Diagramm, Tabelle) liesse sonst keinen Ort, um darunter weiterzuschreiben.
 export function ensureSlotAfter(node) {
   if (!node || node.nextElementSibling) return null;
-  const p = document.createElement('p');
-  p.appendChild(document.createElement('br'));
+  const p = emptyParagraph();
   node.insertAdjacentElement('afterend', p);
   return p;
 }

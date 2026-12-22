@@ -46,7 +46,6 @@ function makeApp(over = {}) {
     $store: { nav: { selectedBookId: null }, shell: { uiLocale: 'de' } },
     currentPage: { id: 1, name: 'S 1' },
     originalHtml: HTML,
-    correctedHtml: null,
     lektoratFindings: [],
     selectedFindings: [],
     appliedOriginals: [],
@@ -65,7 +64,6 @@ const PAGE2_HTML = '<p>Ganz andere Seite.</p>';
 function openPage2(app) {
   app.currentPage = { id: 2, name: 'S 2' };
   app.originalHtml = PAGE2_HTML;
-  app.correctedHtml = PAGE2_HTML;
   app.lektoratFindings = [F('stil', 'andere', 'weitere')];
   app.selectedFindings = [true];
   app.appliedOriginals = [];
@@ -78,7 +76,6 @@ function snapshotPage2(app) {
   return JSON.parse(JSON.stringify({
     currentPage: app.currentPage,
     originalHtml: app.originalHtml,
-    correctedHtml: app.correctedHtml,
     lektoratFindings: app.lektoratFindings,
     selectedFindings: app.selectedFindings,
     appliedOriginals: app.appliedOriginals,
@@ -181,4 +178,22 @@ test('Prüflauf-Ergebnis nach dem Wechsel: Sidebar-Status der alten Seite, Befun
   assert.deepEqual(app.checkedPages, [1], 'Sidebar-Status der geprüften Seite nicht nachgeführt');
   assert.deepEqual(snapshotPage2(app), expected, 'Befunde der alten Seite auf der neuen gelandet');
   assert.equal(calls.length, 0, 'nach dem Wechsel noch für die alte Seite geladen');
+});
+
+// Lauf aus dem Edit-Modus: erst wird gespeichert (`_saveBeforeLiveCheck`,
+// wartet ggf. auf einen laufenden Save). Wechselt der Abschnitt in der Zeit,
+// startet kein Lauf — sonst prüfte er den neuen Abschnitt, den niemand
+// angefordert hat.
+test('runCheck: Wechsel während des Vorab-Speicherns startet keinen Lauf', async () => {
+  const calls = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method || 'GET' });
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ jobId: 'j1' }) };
+  };
+  const app = makeApp({ checkLoading: false, editDirty: false, saveOffline: false, currentPageEmpty: false });
+  app._saveBeforeLiveCheck = async () => { app.currentPage = { id: 2, name: 'S 2' }; return true; };
+  app.startCheckPoll = () => { throw new Error('kein Poll erwartet'); };
+  await app.runCheck();
+  assert.equal(calls.filter(c => c.url.includes('/jobs/check')).length, 0, 'kein Job gestartet');
+  assert.equal(app.checkLoading, false);
 });

@@ -489,3 +489,18 @@ test('Nachtrag abgelehnt (409): Text zurück ins Feld, Nachricht nicht stehen ge
   assert.equal(c.chatInput, 'Nachtrag');
   assert.equal(c.chatMessages.length <= before, true);
 });
+
+test('Wirft der Vorlauf (onBeforeSend), bleibt die Karte bedienbar und der Text erhalten', async () => {
+  reset();
+  const c = makeCard({ onBeforeSend: async () => { throw new Error('flush kaputt'); } });
+  c.chatSessionId = 100;
+  c.chatInput = 'Frage';
+  routes.set('/jobs/chat', { jobId: 'job-1' });
+
+  await c.sendChatMessage();
+
+  assert.equal(c.chatLoading, false, 'Eingabe nicht gesperrt');
+  assert.equal(c.chatInput, 'Frage', 'Text zurück im Eingabefeld');
+  assert.equal(c.chatMessages.at(-1)?.sendError, true, 'Nachricht als nicht gesendet markiert');
+  assert.ok(!calls.some((x) => x.url === '/jobs/chat'), 'nichts gesendet');
+});

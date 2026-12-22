@@ -9,6 +9,7 @@ import { loadDiff } from '../lazy-libs.js';
 import { renderSideBySide } from '../page-revision-diff.js';
 import { diffSnapshots, diffPublication } from '../book-snapshot-diff.js';
 import { tFetchError } from '../i18n.js';
+import { loadToken } from './book-guard.js';
 
 export const snapshotsCompareMethods = {
   canCompare() {
@@ -32,7 +33,10 @@ export const snapshotsCompareMethods = {
 
   async runCompare() {
     const bookId = Alpine.store('nav').selectedBookId;
-    if (!bookId || !this.canCompare()) { this.diff = null; this.pubDiff = []; this.diffError = ''; return; }
+    // Jeder Aufruf ueberholt einen noch laufenden: dessen Fassungen passen nicht
+    // mehr zur angezeigten Auswahl (zwei schnelle Wechsel, MB-grosse Fetches).
+    const isCurrent = loadToken(this, '_compareSeq', bookId);
+    if (!bookId || !this.canCompare()) { this.diff = null; this.pubDiff = []; this.diffError = ''; this.diffLoading = false; return; }
     this.diffLoading = true;
     this.diffError = '';
     this.diff = null;
@@ -44,6 +48,7 @@ export const snapshotsCompareMethods = {
         this._fetchSnapshot(bookId, this.compareFrom),
         this._fetchSnapshot(bookId, this.compareTo),
       ]);
+      if (!isCurrent()) return;
       const fromContent = a?.content;
       const toContent = b?.content;
       if (!fromContent || !toContent) throw Object.assign(new Error('SNAPSHOT_NOT_FOUND'), { code: 'SNAPSHOT_NOT_FOUND' });
@@ -53,9 +58,9 @@ export const snapshotsCompareMethods = {
       this.pubDiff = diffPublication(a?.publication, b?.publication);
     } catch (e) {
       console.error('[snapshots:compare]', e);
-      this.diffError = tFetchError(e);
+      if (isCurrent()) this.diffError = tFetchError(e);
     } finally {
-      this.diffLoading = false;
+      if (isCurrent.latest()) this.diffLoading = false;
     }
   },
 

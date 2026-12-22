@@ -106,6 +106,7 @@
       t: (k) => k,
       _getEditEl: () => editor,
       _markEditDirty: () => { window.__dirtyCount++; },
+      _trackSttChars: (n) => { window.__sttChars = (window.__sttChars || 0) + n; },
       _showJobToast: (o) => { window.__toasts.push(o); },
     };
     window.__sttApp = app;

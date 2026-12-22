@@ -1,5 +1,5 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
-import { clearDraft, clearNormalSnapshot, editorHost, findInHtml, getActiveEditorContainer, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, localeTag, mountEditorHtml, readDraft, readEditorPrefs, stripLektoratMarks, tzOpts, writeDraft, writeNormalSnapshot } from './_shared.js';
+import { clearNormalSnapshot, editorHost, findInHtml, getActiveEditorContainer, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, localeTag, mountEditorHtml, readDraft, readEditorPrefs, stripLektoratMarks, tzOpts, writeDraft, writeNormalSnapshot } from './_shared.js';
 import { isLiveEditedElsewhere, startLiveEdit, stopLiveEdit } from '../../live-edit.js';
 import { noteEditStartDuringOutage } from '../save-outage.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
@@ -37,7 +37,8 @@ export const lifecycleMethods = {
   // `keepDraft: true` behält den localStorage-Entwurf: beim Seitenwechsel mit
   // ungespeicherten Änderungen ist der Draft die einzige Kopie der Arbeit, und
   // der `pendingDraft`-Banner bietet sie beim nächsten Besuch wieder an.
-  // cancelEdit verwirft ihn dagegen bewusst (User hat „verwerfen" bestätigt).
+  // Ohne `keepDraft` (cancelEdit, ✓, sauberer Fokus-Exit) fällt nur der Draft
+  // dieses Tabs bzw. einer, der dem Editor-Inhalt gleicht.
   _teardownEditSession({ keepDraft = false } = {}) {
     const app = editorHost();
     if (!app) return;
@@ -46,7 +47,13 @@ export const lifecycleMethods = {
       // sonst fehlte dem behaltenen Draft das zuletzt Getippte.
       this._flushDraftSaveNow();
     } else {
-      if (app.currentPage) clearDraft(app.currentPage.id);
+      // Nur den eigenen Stand räumen (`_clearDraftIfSent` gegen den Editor-
+      // Inhalt): ein abweichender Draft eines anderen Tabs bleibt — nach ✓
+      // ebenso wie nach dem Verwerfen, das nur die eigene Fassung betrifft.
+      if (app.currentPage) {
+        const el = this._getEditEl();
+        this._clearDraftIfSent(app.currentPage.id, el ? stripLektoratMarks(el.innerHTML) : app.originalHtml);
+      }
       app.pendingDraft = null;
     }
     clearNormalSnapshot();
@@ -101,7 +108,7 @@ export const lifecycleMethods = {
       const present = app.appliedOriginals.includes(f.original) || !!(f.original && findInHtml(newHtml, f.original));
       app._setFindingPresence(i, present);
     });
-    app._recomputeCorrectedHtml?.();
+    app._refreshLektoratPreview?.();
   },
 
 
@@ -375,12 +382,17 @@ export const lifecycleMethods = {
       // nachgespeichert (unten, über denselben Weg mit allen Guards, sobald
       // `editSaving` frei ist). Scheitert der zweite Save, bleibt der Editor
       // mit der normalen Fehlermeldung offen.
+      let stillTyping = false;
       if (done === 'saved') {
         if (!app.focusActive) this._teardownEditSession();
-      } else if (done === 'typed' && !app.focusActive && (app._saveEditResaves || 0) < MAX_SAVE_EDIT_RESAVES) {
-        resaveAfter = true;
+      } else if (done === 'typed' && !app.focusActive) {
+        if ((app._saveEditResaves || 0) < MAX_SAVE_EDIT_RESAVES) resaveAfter = true;
+        // Runden aufgebraucht: der Editor bleibt offen — sagen, warum, statt
+        // die Statuszeile zu leeren (der Autosave speichert den Rest).
+        else stillTyping = true;
       }
-      if (done) this._saveEditStatus(res.merged);
+      if (stillTyping) app.setStatus(app.t('edit.typedDuringSave'), false, 8000);
+      else if (done) this._saveEditStatus(res.merged);
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
     }
@@ -433,10 +445,7 @@ export const lifecycleMethods = {
       // Nichts zu speichern: auch ein früher gescheiterter Save ist erledigt
       // (Indikator nicht auf «Offline»/«Konflikt» stehen lassen).
       app.editDirty = false;
-      this._clearDraftIfSent(app.currentPage.id, newHtml);
-      app.lastDraftSavedAt = null;
-      app.draftPersistFailed = false;
-      this._clearSaveFailureState();
+      this._settleCleanEditor(newHtml);
       return;
     }
     if (isEmptyManuscript(newHtml)) return;

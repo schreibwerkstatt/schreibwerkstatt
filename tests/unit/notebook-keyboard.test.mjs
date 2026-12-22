@@ -154,6 +154,29 @@ test('SLASH_ITEMS: Querverweis-Eintrag öffnet den Picker', () => {
   assert.equal(ctx.slashShow, false);
 });
 
+test('Slash: Wahl ist ein eigener Undo-Schritt (Vorher- und Nachher-Stand)', async () => {
+  const ed = mount('<p><br></p>');
+  let pushes = 0;
+  window.__app._historyPushNow = () => { pushes++; };
+  try {
+    const ctx = { ...toolbarCardMethods, _slashBlock: ed.firstElementChild, slashShow: true, slashQuery: '' };
+    ctx._applySlashItem(SLASH_ITEMS.find((i) => i.key === 'h2'));
+    assert.equal(pushes, 1, 'Vorher-Stand sofort');
+    await Promise.resolve();
+    assert.equal(pushes, 2, 'Nachher-Stand per Microtask');
+  } finally { delete window.__app._historyPushNow; }
+});
+
+test('Slash: losgelöster Trigger-Block (Remount) setzt nichts ein und schliesst', () => {
+  const ed = mount('<blockquote><p><br></p></blockquote>');
+  const block = ed.querySelector('p');
+  ed.querySelector('blockquote').remove();
+  const ctx = { ...toolbarCardMethods, _slashBlock: block, slashShow: true, slashQuery: '' };
+  ctx._applySlashItem(SLASH_ITEMS.find((i) => i.key === 'h2'));
+  assert.equal(ctx.slashShow, false);
+  assert.equal(ed.innerHTML, '');
+});
+
 function convertCtx(block) {
   return { ...toolbarCardMethods, _slashBlock: block, _slashConvert: true, slashShow: true, slashQuery: '', slashIdx: 0, _slashLabels: null, _slashFilterCache: null };
 }

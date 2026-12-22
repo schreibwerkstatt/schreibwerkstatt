@@ -9,12 +9,13 @@
 //     (Legende, Zitat, Code-Block, Zwischentitel) nur im Notebook, hinter dem
 //     Focus-Hard-Stop.
 
-import { getEditEl, placeCaretIn, findTodoLi, findPoemP, findFigcaption, findAncestor, caretAtBlockStart, _brLeftOfCaret, historyStep } from './_shared.js';
+import {
+  getEditEl, placeCaretIn, placeCaretAtEnd, findTodoLi, findPoemP, findFigcaption, findAncestor, caretAtBlockStart,
+  _brLeftOfCaret, historyStep, isBlankLine, emptyParagraph,
+} from './_shared.js';
 import { createTodoItem, TODO_TEXT_SEL } from '../../shared/todo-html.js';
 import { dropEmptyInline } from '../split-html.js';
-import { deleteRangeClean, splitWrapperAtLine } from '../line-merge.js';
-
-const isBlankText = (el) => !(el?.textContent || '').trim() && !el?.querySelector?.('img, input');
+import { splitWrapperAtLine } from '../line-merge.js';
 
 // Kinder, die eine Zeile im Zitat bilden (Block), statt in einer zu stehen.
 const QUOTE_BLOCK_CHILD = /^(P|H[1-6]|UL|OL|BLOCKQUOTE|PRE|DIV|FIGURE|TABLE|HR)$/;
@@ -49,24 +50,22 @@ function wrapBareInline(bq, sel) {
   }
 }
 
-function placeCaretAtEnd(el, sel) {
-  const nr = document.createRange();
-  nr.selectNodeContents(el);
-  nr.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(nr);
+// Leere letzte Zeile eines Code-Blocks aus Import/Paste: dort trennen `\n`
+// statt `<br>` die Zeilen, eine Leerzeile vor dem Caret ist dann `\n\n`.
+function blankNewlineLine(range, pre) {
+  const before = document.createRange();
+  before.setStart(pre, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  return /\n\n$/.test(before.toString());
 }
 
+// Jede Struktur-Taste ist ein eigener Undo-Schritt (toolbar/_shared.js#
+// historyStep): Cmd+Z nimmt genau diese Umwandlung zurück — weder das Getippte
+// davor noch das danach.
 export const keydownEnterMethods = {
-  // Struktur-Taste als eigener Undo-Schritt (toolbar/_shared.js#historyStep):
-  // Cmd+Z nimmt genau diese Umwandlung zurück — weder das Getippte davor noch
-  // das danach.
-  _structStep(app) {
-    historyStep(app);
-  },
-
   // Enter in einer Checkbox-Zeile.
-  //   • Auswahl wird zuerst gelöscht (über Blockgrenzen selbst, s. line-merge.js).
+  //   • Eine Auswahl hat im Notebook schon `_kbCollapseForInsert` (läuft vorher
+  //     im Dispatcher) zum Caret gelöscht; im Fokusmodus bleibt sie stehen.
   //   • Leere Zeile: Liste dort teilen — ein Absatz steht zwischen den Hälften
   //     (letzte Zeile: Liste verlassen).
   //   • Caret am Zeilenanfang: neue leere Zeile DARÜBER, der Text bleibt.
@@ -77,19 +76,13 @@ export const keydownEnterMethods = {
     const editEl = getEditEl();
     const sel = editEl ? document.getSelection() : null;
     if (!sel || sel.rangeCount === 0) return false;
-    let li = findTodoLi(sel.getRangeAt(0).startContainer, editEl);
+    const range = sel.getRangeAt(0);
+    const li = findTodoLi(range.startContainer, editEl);
     if (!li) return false;
     e.preventDefault();
-    this._structStep(app);
-    let range = sel.getRangeAt(0);
-    if (!range.collapsed && !app.focusActive) {
-      if (!deleteRangeClean(editEl)) range.deleteContents();
-      range = sel.getRangeAt(0);
-      li = findTodoLi(range.startContainer, editEl);
-      if (!li) { app._markEditDirty?.(); return true; }
-    }
+    historyStep(app);
     const span = li.querySelector(TODO_TEXT_SEL);
-    if (isBlankText(span || li)) {
+    if (isBlankLine(span || li)) {
       placeCaretIn(splitWrapperAtLine(li, li.parentNode, { keepTail: !app.focusActive }));
     } else if (app.focusActive || !span) {
       const newLi = createTodoItem();
@@ -110,8 +103,8 @@ export const keydownEnterMethods = {
       // Hälften brauchen dann einen Caret-Slot.
       dropEmptyInline(span);
       dropEmptyInline(newSpan);
-      if (isBlankText(newSpan)) newSpan.replaceChildren(document.createElement('br'));
-      if (isBlankText(span)) span.replaceChildren(document.createElement('br'));
+      if (isBlankLine(newSpan)) newSpan.replaceChildren(document.createElement('br'));
+      if (isBlankLine(span)) span.replaceChildren(document.createElement('br'));
       li.parentNode.insertBefore(newLi, li.nextSibling);
       placeCaretIn(newSpan);
     }
@@ -131,7 +124,7 @@ export const keydownEnterMethods = {
     const p = findPoemP(sel.getRangeAt(0).startContainer, editEl);
     if (!p || (p.textContent || '').trim()) return false;
     e.preventDefault();
-    this._structStep(app);
+    historyStep(app);
     placeCaretIn(splitWrapperAtLine(p, p.parentNode, { keepTail: !app.focusActive }));
     app._markEditDirty?.();
     return true;
@@ -153,11 +146,10 @@ export const keydownEnterMethods = {
     const fig = cap?.closest('figure');
     if (!fig || !editEl.contains(fig)) return false;
     e.preventDefault();
-    this._structStep(app);
+    historyStep(app);
     let next = fig.nextElementSibling;
-    if (!(next?.tagName === 'P' && isBlankText(next))) {
-      next = document.createElement('p');
-      next.appendChild(document.createElement('br'));
+    if (!(next?.tagName === 'P' && isBlankLine(next))) {
+      next = emptyParagraph();
       fig.insertAdjacentElement('afterend', next);
     }
     placeCaretIn(next);
@@ -185,14 +177,14 @@ export const keydownEnterMethods = {
     const bare = findAncestor(sel.getRangeAt(0).startContainer, editEl, 'blockquote');
     const wrap = !!bare && hasBareInline(bare);
     if (wrap) {
-      this._structStep(app);
+      historyStep(app);
       wrapBareInline(bare, sel);
       app._markEditDirty?.();
     }
     const p = findAncestor(sel.getRangeAt(0).startContainer, editEl, 'blockquote > p');
-    if (!p || !isBlankText(p)) return false;
+    if (!p || !isBlankLine(p)) return false;
     e.preventDefault();
-    if (!wrap) this._structStep(app);
+    if (!wrap) historyStep(app);
     placeCaretIn(splitWrapperAtLine(p, p.parentNode));
     app._markEditDirty?.();
     return true;
@@ -200,7 +192,8 @@ export const keydownEnterMethods = {
 
   // Enter auf der leeren letzten Zeile eines Code-Blocks (`<pre>`, Import-/Paste-
   // Markup): die Leerzeile fällt weg, ein Absatz hinter dem Block nimmt den
-  // Caret. Leerzeilen mitten im Code bleiben (dort ist Enter ein Umbruch).
+  // Caret. Leerzeilen mitten im Code bleiben (dort ist Enter ein Umbruch). Die
+  // Leerzeile ist ein `<br>` (im Editor getippt) oder `\n\n` (Import/Paste).
   // Diagramme sind `contenteditable=false` und erreichen den Handler nicht.
   _kbPreEnter(e, app) {
     if (!(e.key === 'Enter' && !e.shiftKey)) return false;
@@ -209,13 +202,13 @@ export const keydownEnterMethods = {
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
     const range = sel.getRangeAt(0);
     const pre = findAncestor(range.startContainer, editEl, 'pre');
-    if (!pre || !_brLeftOfCaret(sel)) return false;
+    if (!pre || !(_brLeftOfCaret(sel) || blankNewlineLine(range, pre))) return false;
     const after = document.createRange();
     after.setStart(range.startContainer, range.startOffset);
     after.setEnd(pre, pre.childNodes.length);
     if (after.toString().trim()) return false;
     e.preventDefault();
-    this._structStep(app);
+    historyStep(app);
     after.deleteContents();
     // Leerzeile (das <br> links vom Caret) samt Leerraum am Ende entfernen —
     // auch innerhalb eines `<code>` (übliches Import-Markup `<pre><code>`).
@@ -224,8 +217,10 @@ export const keydownEnterMethods = {
     for (let n = tailHost.lastChild; n && (n.nodeName === 'BR' || (n.nodeType === 3 && !n.data.trim())); n = tailHost.lastChild) {
       n.remove();
     }
-    const out = document.createElement('p');
-    out.appendChild(document.createElement('br'));
+    // `\n`-Zeilen: die Leerzeile(n) am Ende des letzten Textknotens.
+    const tail = tailHost.lastChild;
+    if (tail?.nodeType === 3) tail.data = tail.data.replace(/\n\s*$/, '');
+    const out = emptyParagraph();
     pre.insertAdjacentElement('afterend', out);
     if (!(pre.textContent || '').trim()) pre.remove();
     placeCaretIn(out);
@@ -247,12 +242,10 @@ export const keydownEnterMethods = {
     if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
     const range = sel.getRangeAt(0);
     const h = findAncestor(range.startContainer, editEl, 'h1,h2,h3,h4,h5,h6');
-    if (!h || isBlankText(h) || !caretAtBlockStart(range, h)) return false;
+    if (!h || isBlankLine(h) || !caretAtBlockStart(range, h)) return false;
     e.preventDefault();
-    this._structStep(app);
-    const p = document.createElement('p');
-    p.appendChild(document.createElement('br'));
-    h.insertAdjacentElement('beforebegin', p);
+    historyStep(app);
+    h.insertAdjacentElement('beforebegin', emptyParagraph());
     placeCaretIn(h);
     app._markEditDirty?.();
     return true;

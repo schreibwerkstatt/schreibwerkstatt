@@ -6,7 +6,7 @@
 const appSettings = require('../../lib/app-settings');
 const { dropNeighbourFindings } = require('./lektorat-context');
 const { splitApplies } = require('./lektorat-split');
-const { chunkingApplies, chunkText, chunkThreshold, CHUNK_TARGET_CHARS } = require('../../lib/lektorat-chunks');
+const { chunksFor, chunkThreshold, CHUNK_TARGET_CHARS, CHUNK_CONTEXT_CHARS } = require('../../lib/lektorat-chunks');
 
 // Erklärungs-Phrasen, mit denen das Modell einen Eintrag selbst widerruft.
 // Sprach-agnostisches letztes Sicherheitsnetz: Lokale Modelle (Ollama/Llama)
@@ -124,32 +124,39 @@ function effectiveStylisticCap(textLen, base = stylisticCap()) {
 // `local`/`provider` wie im Lauf: lokale Provider zerlegen nie, Claude nur im Split.
 function stylisticCapForText(text, { local = false, provider = 'claude' } = {}) {
   const t = String(text || '');
-  if (!chunkingApplies(t.length, { local, split: splitApplies(local, provider), provider })) return effectiveStylisticCap(t.length);
-  return chunkText(t).reduce((n, c) => n + effectiveStylisticCap(c.text.length), 0);
+  const chunks = chunksFor(t, { local, split: splitApplies(local, provider), provider });
+  if (!chunks) return effectiveStylisticCap(t.length);
+  return chunks.reduce((n, c) => n + effectiveStylisticCap(c.text.length), 0);
 }
 
 // Lauf-Parameter, die den Output formen, aber in keinem Prompt-String stecken: die
 // Stil-Obergrenze und die Pass-Aufteilung (Split an/aus, Stücke). Gehören in die Cache-Signatur, sonst liefert der Cache nach
 // einer Umstellung das Ergebnis der alten Konfiguration. `sc` ist die wirksame
 // Obergrenze dieses Abschnitts: kurze Abschnitte behalten so ihre Cache-Zeilen.
-// `ck` (Schwelle/Stückgrösse) nur, wenn der Abschnitt in Stücken geprüft wird —
-// Abschnitte unter der Schwelle behalten ihre Cache-Zeilen.
+// `ck` (Schwelle/Stückgrösse/Lesekontext je Stück) nur, wenn der Abschnitt in
+// Stücken geprüft wird (chunksFor) — Abschnitte am Stück behalten ihre Cache-Zeilen.
 function _runSig(local, text = '', provider = 'claude') {
   const split = splitApplies(local, provider);
   const t = String(text || '');
-  const chunked = chunkingApplies(t.length, { local, split, provider });
+  const chunked = !!chunksFor(t, { local, split, provider });
   return {
     sc: stylisticCapForText(t, { local, provider }),
     // Split an: fester Wert '1/2' — so steht er in allen bestehenden Cache-Zeilen
     // (ein Objektiv-Pass, Format «Läufe/Schwelle»); ein anderer Wert entwertete sie.
     sp: split ? '1/2' : 0,
-    ...(chunked ? { ck: `${chunkThreshold()}/${CHUNK_TARGET_CHARS}` } : {}),
+    ...(chunked ? { ck: `${chunkThreshold()}/${CHUNK_TARGET_CHARS}/${CHUNK_CONTEXT_CHARS}` } : {}),
   };
 }
 
 function validateLektoratFehler(fehler, locale, validTypen) {
   const isCH = locale === 'de-CH';
+  if (!Array.isArray(fehler)) return [];
   return fehler
+    // Kaputte Einzelbefunde (kein Objekt, `original`/`korrektur` kein String)
+    // fallen einzeln weg, statt den ganzen Abschnitt scheitern zu lassen.
+    .filter(f => f && typeof f === 'object' && !Array.isArray(f)
+      && (f.original == null || typeof f.original === 'string')
+      && (f.korrektur == null || typeof f.korrektur === 'string'))
     // `kontext` ist Legacy-Feld aus PROMPTS_VERSION <=15: nirgends gerendert,
     // AI halluzinierte oft (nicht-substring von `original`). Defensiv strippen,
     // damit alte Cache-Rows und vereinzelte AI-Antworten kein totes Feld mitschleppen.

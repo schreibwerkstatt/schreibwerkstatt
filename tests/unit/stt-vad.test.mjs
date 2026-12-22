@@ -137,11 +137,20 @@ test('_computeSpacedInsert: Modell-Satzzeichen hinter schliessender Anfuehrung -
 
 // --- _isLikelyHallucination -------------------------------------------------
 
-test('_isLikelyHallucination: Whole-Segment-Floskeln', () => {
-  assert.equal(m._isLikelyHallucination('Vielen Dank.'), true);
-  assert.equal(m._isLikelyHallucination('  vielen dank  '), true);
-  assert.equal(m._isLikelyHallucination('Tschüss!'), true);
-  assert.equal(m._isLikelyHallucination('Untertitel'), true);
+test('_isLikelyHallucination: Whole-Segment-Floskeln bei unsicherem Modell', () => {
+  assert.equal(m._isLikelyHallucination('Vielen Dank.', true), true);
+  assert.equal(m._isLikelyHallucination('  vielen dank  ', true), true);
+  assert.equal(m._isLikelyHallucination('Tschüss!', true), true);
+  assert.equal(m._isLikelyHallucination('Untertitel', true), true);
+});
+
+test('_isLikelyHallucination: ohne Konfidenz bleiben Dialogzeilen, Boilerplate faellt', () => {
+  assert.equal(m._isLikelyHallucination('Tschüss.'), false);
+  assert.equal(m._isLikelyHallucination('Vielen Dank.', null), false);
+  assert.equal(m._isLikelyHallucination('Bis zum nächsten Mal!', null), false);
+  assert.equal(m._isLikelyHallucination('Untertitel', null), true);
+  assert.equal(m._isLikelyHallucination('Danke fürs Zuschauen!', null), true);
+  assert.equal(m._isLikelyHallucination('Untertitel des ZDF, 2017', null), true);
 });
 
 test('_isLikelyHallucination: Untertitel-/Sender-Marker', () => {
@@ -344,7 +353,7 @@ test('_isLikelyHallucination: Modell sicher -> nie verworfen, unsicher -> Liste 
   assert.equal(m._isLikelyHallucination('Tschüss.', false), false);
   assert.equal(m._isLikelyHallucination('Vielen Dank.', false), false);
   assert.equal(m._isLikelyHallucination('Tschüss.', true), true);
-  assert.equal(m._isLikelyHallucination('Tschüss.', null), true);
+  assert.equal(m._isLikelyHallucination('Tschüss.', null), false);
   assert.equal(m._isLikelyHallucination('Sie lachte.', true), false);
 });
 

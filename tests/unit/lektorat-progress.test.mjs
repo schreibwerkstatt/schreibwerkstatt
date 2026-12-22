@@ -115,3 +115,26 @@ test('markPreviouslyRejected: ohne Übernahme im Vorlauf ist nichts entschieden'
   assert.equal('abgelehnt' in out[0], false);
   assert.deepEqual(markPreviouslyRejected(null, [], 'x'), []);
 });
+
+test('behoben zählt Vorkommen im Text, nicht nur ob die Stelle irgendwo steht', () => {
+  // Vorlauf meldet „sagte er" zweimal; eine Stelle umgeschrieben, eine steht noch
+  // und wird erneut gemeldet → eine behoben, nichts „nicht erneut gemeldet".
+  const prev = prevRow([F('stil', 'sagte er'), F('stil', 'sagte er')]);
+  const p = lektoratProgress(prev, [F('stil', 'sagte er')], 'Er rief laut. Dann sagte er nichts.');
+  assert.equal(p.remaining, 1);
+  assert.equal(p.fixed, 1);
+  assert.equal(p.notReported, 0);
+});
+
+test('viaApply als Multimenge: eine Übernahme deckt genau eine behobene Stelle', () => {
+  const prev = prevRow([F('fuellwort', 'plötzlich'), F('fuellwort', 'plötzlich')], [F('fuellwort', 'plötzlich')]);
+  const p = lektoratProgress(prev, [], 'Er kam.');
+  assert.equal(p.fixed, 2);
+  assert.equal(p.viaApply, 1);
+});
+
+test('früher abgelehnt als Multimenge: eins übernommen, eins stehen gelassen', () => {
+  const run = prevRow([F('fuellwort', 'plötzlich'), F('fuellwort', 'plötzlich')], [F('fuellwort', 'plötzlich')]);
+  const out = markPreviouslyRejected([run], [F('fuellwort', 'plötzlich')], 'Er kam plötzlich.');
+  assert.equal(out[0].abgelehnt, true);
+});

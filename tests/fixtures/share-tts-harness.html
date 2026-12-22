@@ -26,6 +26,10 @@
   <script>
     window.__sent = [];
     window.__fail = false;
+    // Programmatische Scrolls des Readers mitschreiben (Folgen beim Vorlesen).
+    window.__scrolls = [];
+    const _scrollTo = window.scrollTo.bind(window);
+    window.scrollTo = (o) => { window.__scrolls.push(o); _scrollTo(o); };
     // `__audios` zaehlt die geladenen Saetze; der Kern nutzt EIN Element.
     window.__audios = [];
     class MockAudio {
@@ -45,7 +49,7 @@
       const u = String(url);
       if (u.includes('/tts')) {
         window.__sent.push(JSON.parse(opts.body).text);
-        if (window.__fail) return Promise.resolve(new Response('{}', { status: 500 }));
+        if (window.__fail) return Promise.resolve(new Response('{}', { status: window.__failStatus || 500 }));
         return Promise.resolve(new Response(new Blob([new Uint8Array([1, 2, 3])]), { status: 200 }));
       }
       return Promise.resolve(new Response('{}', { status: 200 }));

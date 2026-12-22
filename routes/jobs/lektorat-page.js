@@ -20,7 +20,7 @@ const { effectiveTextsorte } = require('../../db/textsorte');
 const { lektoratAnalyze, applyLektoratAiOverrides } = require('./lektorat-split');
 const { lastParagraph, firstParagraph, neighbourPages, isChapterChange, verlaufVorher } = require('./lektorat-context');
 const { loadHandlungsverlauf } = require('../../lib/handlungsverlauf');
-const { finalizeFehler, effectiveStylisticCap, _runSig } = require('./lektorat-filter');
+const { finalizeFehler, validateLektoratFehler, effectiveStylisticCap, _runSig } = require('./lektorat-filter');
 const userDictionary = require('../../db/user-dictionary');
 const { MAX_PROMPT_WORDS, dictionaryWordsOnPage, dropDictionaryFindings } = require('./lektorat-dictionary');
 const { lektoratProgress, markPreviouslyRejected } = require('../../lib/lektorat-progress');
@@ -47,11 +47,13 @@ const _lastPageCheckStmt = db.prepare(`
 // Vorlauf eines History-Eintrags (für den Fortschritts-Vergleich): der jüngste
 // Check derselben Seite und desselben Users VOR dem gegebenen. Bei History-Dedup
 // ist der gegebene der wiederverwendete Eintrag — verglichen wird dann mit dem
-// Lauf davor, nicht mit sich selbst.
+// Lauf davor, nicht mit sich selbst. «Vor» = Ordnung (checked_at, id), dieselbe
+// wie _lastPageCheckStmt und compareChecks: bei gleichem Zeitstempel zählt die id.
 const _prevPageCheckStmt = db.prepare(`
   SELECT checked_at, errors_json, applied_errors_json FROM page_checks
    WHERE page_id = ? AND user_email IS ? AND id != ?
-     AND checked_at < (SELECT checked_at FROM page_checks WHERE id = ?)
+     AND (checked_at < (SELECT checked_at FROM page_checks WHERE id = ?)
+          OR (checked_at = (SELECT checked_at FROM page_checks WHERE id = ?) AND id < ?))
    ORDER BY checked_at DESC, id DESC
    LIMIT 1
 `);
@@ -60,7 +62,8 @@ const _prevPageCheckStmt = db.prepare(`
 const _decidedPrevChecksStmt = db.prepare(`
   SELECT errors_json, applied_errors_json FROM page_checks
    WHERE page_id = ? AND user_email IS ? AND id != ?
-     AND checked_at < (SELECT checked_at FROM page_checks WHERE id = ?)
+     AND (checked_at < (SELECT checked_at FROM page_checks WHERE id = ?)
+          OR (checked_at = (SELECT checked_at FROM page_checks WHERE id = ?) AND id < ?))
      AND applied_errors_json IS NOT NULL AND applied_errors_json != '[]'
    ORDER BY checked_at DESC, id DESC
    LIMIT 50
@@ -198,6 +201,26 @@ function dropUnlocatable(fehler, text, countInText) {
   if (!Array.isArray(fehler)) return { fehler, dropped: 0 };
   const kept = fehler.filter(f => !f.original || countInText(text, f.original) > 0);
   return { fehler: kept, dropped: fehler.length - kept.length };
+}
+
+// Nachbearbeitung der Befunde einer Seite, frischer wie Cache-Pfad: Typ-Validierung,
+// Nachbar-Backstop, Dedup und Stil-Obergrenze (finalizeFehler), Wörterbuch-Backstop,
+// Regelbefunde zur direkten Rede, nicht auffindbare verwerfen, mehrdeutige markieren.
+// Liefert { fehler, dropped } (dropped = verworfen, weil `original` nicht im Text steht).
+function postProcessFehler(fehler, {
+  text, locale, validTypen, neighbour, local = false, provider = 'claude',
+  woerterbuch = [], regelBefunde = [], countInText,
+}) {
+  // Nicht auffindbare zuerst verwerfen: die Stil-Obergrenze in finalizeFehler
+  // soll ihre Plätze an Befunde vergeben, die der User auch sehen kann.
+  const vorab = dropUnlocatable(
+    validateLektoratFehler(ohneRegelBefunde(fehler), locale, validTypen), text, countInText);
+  const located = dropUnlocatable(
+    mergeRegelBefunde(
+      dropDictionaryFindings(finalizeFehler(vorab.fehler, locale, validTypen, neighbour, { local, provider }), woerterbuch),
+      regelBefunde, text),
+    text, countInText);
+  return { fehler: markAmbiguous(located.fehler, text, countInText), dropped: vorab.dropped + located.dropped };
 }
 
 // Erlaubte Fehlertypen. SSoT ist das Buchtyp-Profil in
@@ -340,13 +363,12 @@ async function checkOnePage(run, {
   const { countInText } = await textMatch();
   let unlocatable = 0;
   const finalize = (fehler) => {
-    const located = dropUnlocatable(
-      mergeRegelBefunde(
-        dropDictionaryFindings(finalizeFehler(ohneRegelBefunde(fehler), locale, validTypen, neighbour, { local, provider: run.effectiveProvider }), woerterbuch),
-        regelBefunde, text),
-      text, countInText);
-    unlocatable = located.dropped;
-    return markAmbiguous(located.fehler, text, countInText);
+    const out = postProcessFehler(fehler, {
+      text, locale, validTypen, neighbour, local, provider: run.effectiveProvider,
+      woerterbuch, regelBefunde, countInText,
+    });
+    unlocatable = out.dropped;
+    return out.fehler;
   };
   const cached = ctxSig ? loadLektoratCache(bookId, userEmail, pageId, ctxSig, run.effectiveProvider) : null;
 
@@ -396,11 +418,12 @@ async function checkOnePage(run, {
   // Cache-HIT). Nicht, wenn aus dem jüngsten Eintrag schon übernommen wurde: dann
   // ist ein erneut gemeldetes `original` ein weiteres Vorkommen und muss offen
   // zählen (lib/lektorat-findings.js) — am alten Eintrag verrechnete es die
-  // Heatmap gegen die Annahme.
+  // Heatmap gegen die Annahme. `applied_errors_json = '[]'` (entschieden, nichts
+  // übernommen) zählt wie unentschieden.
   const szenenJson = szenen.length > 0 ? JSON.stringify(szenen) : null;
   const lastCheck = _lastPageCheckStmt.get(parseInt(pageId, 10), userEmail || null);
   const historyDedup = !!(lastCheck
-    && lastCheck.applied_errors_json == null
+    && (lastCheck.applied_errors_json == null || lastCheck.applied_errors_json === '[]')
     && lastCheck.errors_json === errorsJson
     && lastCheck.szenen_json === szenenJson
     && (lastCheck.stilanalyse || null) === (result.stilanalyse || null)
@@ -434,7 +457,7 @@ async function checkOnePage(run, {
 async function progressSincePrevious(pageId, userEmail, r) {
   const id = Number(r.checkId);
   if (!id) return null;
-  const prev = _prevPageCheckStmt.get(parseInt(pageId, 10), userEmail || null, id, id);
+  const prev = _prevPageCheckStmt.get(parseInt(pageId, 10), userEmail || null, id, id, id, id);
   const { normalizeMatchText } = await textMatch();
   return lektoratProgress(prev, r.fehler, r.text, normalizeMatchText);
 }
@@ -444,9 +467,9 @@ async function progressSincePrevious(pageId, userEmail, r) {
 async function markRejectedSincePrevious(pageId, userEmail, r) {
   const id = Number(r.checkId);
   if (!id) return r.fehler;
-  const prevRuns = _decidedPrevChecksStmt.all(parseInt(pageId, 10), userEmail || null, id, id);
+  const prevRuns = _decidedPrevChecksStmt.all(parseInt(pageId, 10), userEmail || null, id, id, id, id);
   const { normalizeMatchText } = await textMatch();
   return markPreviouslyRejected(prevRuns, r.fehler, r.text, normalizeMatchText);
 }
 
-module.exports = { prepareLektoratRun, makeNeighbourLoader, loadLektoratPageList, checkOnePage, progressSincePrevious, markRejectedSincePrevious, markAmbiguous, dropUnlocatable };
+module.exports = { prepareLektoratRun, makeNeighbourLoader, loadLektoratPageList, checkOnePage, progressSincePrevious, markRejectedSincePrevious, markAmbiguous, dropUnlocatable, postProcessFehler };

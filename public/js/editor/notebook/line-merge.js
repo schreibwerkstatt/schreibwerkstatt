@@ -106,13 +106,55 @@ export function removeEmptyAncestors(node, root) {
   }
 }
 
-// Atomare Insel (Chip, Tabelle, Diagramm, Bildnachweis) — dort beginnt oder
-// endet keine Auswahl, die wir selbst löschen.
-const inAtomic = (node, root) => {
-  const el = node?.nodeType === 3 ? node.parentNode : node;
-  const hit = el?.closest?.('[contenteditable="false"]');
-  return !!hit && root.contains(hit);
-};
+// Äusserste atomare Insel (Chip, Tabelle, Diagramm, Bildnachweis —
+// `contenteditable="false"`), in der `node` steckt, innerhalb von `root`; sonst
+// null.
+function atomicIsland(node, root) {
+  let hit = null;
+  for (let el = node?.nodeType === 3 ? node.parentNode : node; el && el !== root; el = el.parentNode) {
+    if (el.nodeType === 1 && el.getAttribute('contenteditable') === 'false') hit = el;
+  }
+  return hit && root.contains(hit) ? hit : null;
+}
+
+// Dort beginnt oder endet keine Auswahl, die wir selbst löschen.
+const inAtomic = (node, root) => !!atomicIsland(node, root);
+
+// Auswahl-Enden, die in einer atomaren Insel liegen, an deren Rand ziehen —
+// `Range.deleteContents` kennt `contenteditable="false"` nicht und schnitte
+// sonst Zeilen aus einer Tabelle oder Zeichen aus einem Chip. Liegen beide Enden
+// in derselben Insel, bleibt eine leere Auswahl hinter ihr.
+export function clipRangeToEditable(range, root) {
+  const start = atomicIsland(range.startContainer, root);
+  if (start) range.setStartAfter(start);
+  const end = atomicIsland(range.endContainer, root);
+  if (end) range.setEndBefore(end);
+}
+
+// Zeilen eines Code-Blocks aus Import/Paste tragen `\n` statt `<br>`. Verlässt
+// sein Inhalt den `<pre>` (Absatz, Zitat- oder Listenzeile), kollabierten die
+// `\n` dort zu Leerzeichen und der Code zu einer Zeile: vorher in `<br>` wandeln —
+// dieselbe Form wie ein im Editor getippter Code-Block, dessen Zeilen als weiche
+// Umbrüche mitwandern. Ein `\n` ganz am Ende ist keine Zeile (der `<pre>` zeigt
+// ihn nicht) und fällt weg.
+export function preLinesToBr(pre) {
+  const texts = [];
+  const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) texts.push(n);
+  const last = texts[texts.length - 1];
+  let leaf = last;
+  while (leaf && leaf !== pre && !leaf.nextSibling) leaf = leaf.parentNode;
+  if (leaf === pre) last.data = last.data.replace(/\r?\n$/, '');
+  for (const t of texts) {
+    if (!/[\r\n]/.test(t.data)) continue;
+    const frag = document.createDocumentFragment();
+    t.data.split(/\r?\n/).forEach((part, i) => {
+      if (i) frag.appendChild(document.createElement('br'));
+      if (part) frag.appendChild(document.createTextNode(part));
+    });
+    t.replaceWith(frag);
+  }
+}
 
 // Löscht die aktuelle Auswahl selbst, wenn sie über eine Blockgrenze reicht:
 // Inhalt dazwischen weg (`Range.deleteContents`), dann die beiden Randblöcke

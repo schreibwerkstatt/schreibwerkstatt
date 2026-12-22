@@ -67,14 +67,18 @@ export function pageChatIdeenLines(ideen) {
   const lines = ['=== OFFENE IDEEN (Notizen des Autors für diesen Abschnitt + das umliegende Kapitel) ==='];
   for (const i of ideen) {
     const datum = i.created_at ? ` (${i.created_at.slice(0, 10)})` : '';
-    const tag = i.scope === 'chapter' ? '[Kapitel] ' : '[Abschnitt] ';
+    // Idee eines übergeordneten Kapitels (routes/jobs/shared/queries.js#getOpenIdeen):
+    // gilt für dessen ganzen Teilbaum, also auch für diesen Abschnitt.
+    const tag = i.scope !== 'chapter' ? '[Abschnitt] '
+      : i.ancestor ? `[Oberkapitel${i.chapter_name ? ` «${i.chapter_name}»` : ''}] `
+        : '[Kapitel] ';
     const id = i.id != null ? `[#${i.id}] ` : '';
     const stufe = i.status && i.status !== 'offen' ? ` — Stufe: ${i.status}` : '';
     lines.push(`- ${id}${tag}${i.content}${datum}${stufe}`);
   }
   lines.push(
     '',
-    'Hinweis: Diese Ideen sind Notizen des Autors zu möglichen Fortsetzungen, Szenen oder inhaltlichen Ankern. [Kapitel]-Notizen gelten fürs ganze Kapitel, [Abschnitt]-Notizen nur für diesen Abschnitt. Greife sie auf, hinterfrage oder ergänze sie konversationell — wandle sie aber nicht eigenmächtig in vorschlaege-Einträge um, solange der Autor nicht danach fragt. Ist eine davon im Abschnitt eingelöst, schlage sie über ideen_aenderungen als erledigt vor (Regeln unten).',
+    'Hinweis: Diese Ideen sind Notizen des Autors zu möglichen Fortsetzungen, Szenen oder inhaltlichen Ankern. [Kapitel]-Notizen gelten fürs ganze Kapitel, [Oberkapitel]-Notizen für das übergeordnete Kapitel samt allen Unterkapiteln, [Abschnitt]-Notizen nur für diesen Abschnitt. Greife sie auf, hinterfrage oder ergänze sie konversationell — wandle sie aber nicht eigenmächtig in vorschlaege-Einträge um, solange der Autor nicht danach fragt. Ist eine davon im Abschnitt eingelöst, schlage sie über ideen_aenderungen als erledigt vor (Regeln unten).',
     '',
   );
   return lines;

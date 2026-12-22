@@ -15,6 +15,7 @@ const { collectExtras } = require('../../db/book-migration-data');
 const { htmlToPlainText } = require('../../lib/html-text');
 const { sessionEmail } = require('../../lib/acl');
 const { imageHash } = require('../../lib/snapshot-export');
+const { restorableSettings } = require('../../lib/snapshot-drift');
 const bookOrder = require('../../db/book-order');
 const snapshots = require('../../db/book-snapshots');
 
@@ -207,20 +208,51 @@ function insertPayload(bookId, payload, { kind = 'manual', label = null, descrip
   });
 }
 
+// Eingefrorene Publikation in Vergleichsform: ohne die Zeitstempel der Zeile —
+// jeder Restore schreibt die Publikation neu und setzt damit `updated_at`, der
+// Stand selbst ist aber derselbe. Alles andere (Textfelder, Seitenzahl, Bilder)
+// schreibt der Restore zurueck und zaehlt deshalb mit.
+function _publicationState(publicationJson) {
+  if (!publicationJson) return null;
+  try {
+    const pub = JSON.parse(publicationJson);
+    if (pub && pub.meta) {
+      const { created_at: _c, updated_at: _u, ...meta } = pub.meta;
+      return { ...pub, meta };
+    }
+    return pub;
+  } catch { return publicationJson; }
+}
+
+// Was ein Fassungs-Restore ueberschreiben kann (routes/snapshots/restore.js):
+// Tree, Buch-Kopf, die SETTINGS_FIELDS und die Publikation (die Ziel-Fassung
+// kann eine tragen, auch wenn die Baseline keine hat). Arbeits-/Status-Felder
+// der Einstellungen bleiben beim Restore stehen und gehoeren deshalb nicht in
+// den Vergleich.
+function _restoreState(content, publicationJson) {
+  return JSON.stringify({
+    tree: content?.tree || [],
+    name: content?.book?.name || '',
+    description: content?.book?.description || '',
+    settings: restorableSettings(content?.book?.settings),
+    publication: _publicationState(publicationJson),
+  });
+}
+
 // Haelt die Baseline-Fassung (der Stand, den das Buch zuletzt hatte) bereits
 // genau diesen Stand fest? `scope: 'tree'` vergleicht nur den node-Tree (Text,
 // Struktur, Namen) — fuer die Auto-Fassung beim Fertig-Markieren, das die
 // Settings selbst aendert. `scope: 'state'` vergleicht alles, was ein Restore
-// ueberschreibt (Tree, Buch-Kopf samt Settings, Publikation) — fuer die
-// Auto-Sicherung: sie ist nur dann ueberfluessig, wenn nichts davon verloren ginge.
+// ueberschreibt (_restoreState) — fuer die Auto-Sicherung: sie ist nur dann
+// ueberfluessig, wenn nichts davon verloren ginge.
 function sameAsBaseline(bookId, payload, { scope = 'tree' } = {}) {
   const base = snapshots.getBaselineSnapshot(bookId);
   if (!base) return false;
   try {
     const stored = JSON.parse(base.content_json);
     if (scope === 'tree') return JSON.stringify(stored.tree) === JSON.stringify(payload.content.tree);
-    return JSON.stringify(stored) === JSON.stringify(payload.content)
-      && (base.publication_json || null) === (payload.publicationJson || null);
+    return _restoreState(stored, base.publication_json)
+      === _restoreState(payload.content, payload.publicationJson);
   } catch { return false; }
 }
 

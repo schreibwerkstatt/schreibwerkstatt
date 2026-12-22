@@ -16,7 +16,7 @@
        x-ref="ideenLinkPopover"
        x-show="linkPickerIdeeId !== null && !!linkPickerIdee()" x-cloak
        :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
-       @keydown.escape.window="cancelLinkPicker()"
+       @keydown.escape.window="linkPickerIdeeId !== null && cancelLinkPicker()"
        role="dialog" :aria-label="$app.t('ideen.link.add')">
     <div class="picker-popover__head">
       <span class="picker-popover__title" x-text="$app.t('ideen.link.pickerLabel')"></span>

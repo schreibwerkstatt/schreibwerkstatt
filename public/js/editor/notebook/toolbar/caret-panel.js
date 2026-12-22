@@ -68,6 +68,30 @@ export function rangeInEditor(range, editEl) {
   return !origin || origin === start;
 }
 
+// ── Bearbeitetes Element noch da? ─────────────────────────────────────────
+
+/**
+ * Das beim Öffnen gemerkte Element (Tabelle, Diagramm, Abbildung, Chip, Anker
+ * eines Einfügeziels) im AKTUELLEN Editor-Inhalt. Hängt es noch drin: es
+ * selbst. Wurde der Inhalt neu gemountet, während Dialog oder Picker offen
+ * waren (stiller Block-Merge in edit/conflict.js, Undo), ist der Knoten
+ * abgehängt — dann über seine Block-ID (`data-bid`, gleiches Tag) der frische
+ * Knoten. Sonst null: der Aufrufer schreibt dann nichts, statt eine Kopie mit
+ * derselben ID ans Ende zu hängen.
+ *
+ * @returns {Element|null}
+ */
+export function liveEditTarget(el, editEl) {
+  if (!el || !editEl) return null;
+  if (el.isConnected && el.parentNode && editEl.contains(el)) return el;
+  const bid = el.getAttribute?.('data-bid');
+  if (!bid) return null;
+  for (const cand of editEl.querySelectorAll(el.tagName)) {
+    if (cand.getAttribute('data-bid') === bid) return cand;
+  }
+  return null;
+}
+
 // ── Caret zurück ──────────────────────────────────────────────────────────
 
 /**

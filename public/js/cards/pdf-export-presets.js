@@ -135,16 +135,30 @@ export function applyPaperPreset(cfg, value) {
   cfg.coverSpec.paperBulkMmPer1000 = p.bulk;
 }
 
+// Seitenbasis der KDP-Prüfung. `pages` = { counted, estimate }: `counted` ist die
+// gezählte Innenteil-Seitenzahl des Buchs (book_publication.interior_page_count,
+// gesetzt nach einem Ganzbuch-Export oder von Hand), `estimate` die Schätzung
+// aus pdf-export-geometry.js — Zahl oder Spanne { min, max }. Eine Zahl statt
+// des Objekts gilt als Schätzung. Die Spanne prüft gegen ihr Maximum: der
+// Mindest-Bundsteg wächst mit der Seitenzahl.
+export function kdpPageBasis(pages) {
+  const p = typeof pages === 'number' ? { estimate: pages } : (pages || {});
+  const counted = Math.max(0, Math.round(Number(p.counted) || 0));
+  if (counted) return { n: counted, counted: true, min: counted, max: counted };
+  const e = p.estimate;
+  const max = Math.max(0, Math.round(Number(e && typeof e === 'object' ? e.max : e) || 0));
+  const min = Math.max(0, Math.round(Number(e && typeof e === 'object' ? e.min : e) || 0)) || max;
+  return { n: max, counted: false, min: Math.min(min, max), max };
+}
+
 // Setzt die bindungs-/druckrelevanten Flags für Amazon KDP und hebt Bund-/
-// Aussenränder auf die KDP-Mindestwerte an. Seitenzahl aus dem Cover-Tab (nach
-// einem Ganzbuch-Export echt), sonst `estimatedPages` (vor dem ersten Export
-// aus der Zeichenzahl geschätzt, pdf-export-geometry.js#estimatePageCount).
-export function applyKdpPreset(cfg, estimatedPages = 0) {
+// Aussenränder auf die KDP-Mindestwerte an. Seitenbasis siehe kdpPageBasis.
+export function applyKdpPreset(cfg, pages = {}) {
   cfg.print.cropMarks = false;       // KDP-Innenteil ohne Schnittmarken
   cfg.print.padToEvenPages = true;   // gerade Seitenzahl zwingend
   cfg.extras.barcode = false;        // KDP setzt eigenen Barcode
   cfg.layout.mirrorMargins = true;   // Bundsteg (innen = marginsMm.left)
-  const pc = Math.max(0, cfg.coverSpec?.pageCount || 0) || Math.max(0, estimatedPages || 0);
+  const pc = kdpPageBasis(pages).n;
   if (pc) {
     const minG = kdpMinGutterMm(pc);
     if (cfg.layout.marginsMm.left < minG) cfg.layout.marginsMm.left = minG;
@@ -157,14 +171,15 @@ export function applyKdpPreset(cfg, estimatedPages = 0) {
 
 // Advisory: prüft die aktuellen Ränder gegen die KDP-Minima. ok===null =
 // Hinweis (Seitenzahl fehlt), ok===false = Verstoss, ok===true = konform.
-// Ohne echte Seitenzahl (coverSpec.pageCount, erst nach einem Ganzbuch-Export)
-// prüft sie gegen `estimatedPages` und kennzeichnet das als Schätzung.
-export function kdpMarginWarnings(cfg, t, estimatedPages = 0) {
-  const real = Math.max(0, cfg.coverSpec?.pageCount || 0);
-  const est = Math.max(0, Math.round(estimatedPages || 0));
-  const pc = real || est;
+// Ohne gezählte Seitenzahl prüft sie gegen die Schätzung und kennzeichnet das
+// (Seitenbasis siehe kdpPageBasis).
+export function kdpMarginWarnings(cfg, t, pageInput = {}) {
+  const basis = kdpPageBasis(pageInput);
+  const pc = basis.n;
   if (!pc) return [{ ok: null, text: t('pdfExport.print.kdpWarnPageCount') }];
-  const pages = real ? pc : t('pdfExport.print.pagesEstimated', { n: pc });
+  const real = basis.counted;
+  const pages = real ? pc
+    : (basis.min < basis.max ? t('pdfExport.print.pagesEstimatedRange', { min: basis.min, max: basis.max }) : t('pdfExport.print.pagesEstimated', { n: pc }));
   const m = cfg.layout.marginsMm;
   const mirror = !!cfg.layout.mirrorMargins;
   const inner = mirror ? m.left : Math.min(m.left, m.right);
@@ -180,8 +195,9 @@ export function kdpMarginWarnings(cfg, t, estimatedPages = 0) {
     out.push({ ok: false, text: t('pdfExport.print.kdpWarnOuter', { have: minOuter, min: needOuter }) });
   }
   // KDP-Innenteil darf keine Druckermarken tragen — Schnittmarken sind ein
-  // Upload-Verhinderer, auch wenn die Ränder passen.
-  if (cfg.print?.cropMarks) {
+  // Upload-Verhinderer, auch wenn die Ränder passen. Gezeichnet werden sie nur
+  // mit Beschnitt (lib/pdf-render), ohne Beschnitt ist das Flag wirkungslos.
+  if (cfg.print?.cropMarks && Number(cfg.print?.bleedMm) > 0) {
     out.push({ ok: false, text: t('pdfExport.print.kdpWarnCropMarks') });
   }
   if (!out.length) out.push({ ok: true, text: t('pdfExport.print.kdpOk', { pages }) });

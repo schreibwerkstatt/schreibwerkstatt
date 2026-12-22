@@ -24,7 +24,10 @@
             <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
               <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.print.cropMarks" :disabled="!(activeProfile.config.print.bleedMm > 0)">
+                <!-- Ohne Beschnitt zeichnet der Renderer keine Marken: Haken nicht als gesetzt zeigen. -->
+                <input type="checkbox" :checked="activeProfile.config.print.cropMarks && activeProfile.config.print.bleedMm > 0"
+                       @change="activeProfile.config.print.cropMarks = $event.target.checked"
+                       :disabled="!(activeProfile.config.print.bleedMm > 0)">
                 <span x-text="$app.t('pdfExport.print.cropMarks')"></span>
               </label>
               <p class="card-form-field-note" x-show="!(activeProfile.config.print.bleedMm > 0)" x-text="$app.t('pdfExport.print.cropMarksNeedsBleed')"></p>

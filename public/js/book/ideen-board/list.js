@@ -155,16 +155,20 @@ export const ideenBoardList = {
   // gespeicherten zurueck. Was schon in der Stufe steht, bleibt unberuehrt.
   async bulkSetStatus(status) {
     if (!this.isStageActive(status)) return;
+    if (this.busy) return;
     const todo = this.selectedIdeen().filter(i => ideeStatus(i) !== status);
     let failed = 0;
     const done = [];
-    // EIN Undo-Schritt fuer die ganze Sammelaktion.
+    // EIN Undo-Schritt fuer die ganze Sammelaktion; `busy` haelt ueber alle
+    // Ideen (sonst liefe zwischen zwei PATCHs ein Drag hinein).
     this._beginHistoryGroup();
     try {
-      for (const idee of todo) {
-        if (await this.setIdeeStatus(idee, status)) done.push(idee.id);
-        else failed++;
-      }
+      await this._holdBusy(async () => {
+        for (const idee of todo) {
+          if (await this.setIdeeStatus(idee, status)) done.push(idee.id);
+          else failed++;
+        }
+      });
     } finally {
       this._endHistoryGroup();
     }
@@ -174,25 +178,25 @@ export const ideenBoardList = {
   async bulkDelete() {
     const app = window.__app;
     const todo = this.selectedIdeen();
-    if (!todo.length) return;
+    if (!todo.length || this.busy) return;
     if (!await app.appConfirm({
-      message: app.t('ideenBoard.bulk.confirmDelete', { n: todo.length }),
+      message: app.tn('ideenBoard.bulk.confirmDelete', todo.length),
       confirmLabel: app.t('common.delete'),
       danger: true,
     })) return;
-    this.busy = true;
     let failed = 0;
     const removed = [];
     try {
-      for (const idee of todo) {
-        try {
-          await removeIdee(idee);
-          this.ideen = this.ideen.filter(i => i.id !== idee.id);
-          removed.push(idee);
-        } catch { failed++; }
-      }
+      await this._holdBusy(async () => {
+        for (const idee of todo) {
+          try {
+            await removeIdee(idee);
+            this.ideen = this.ideen.filter(i => i.id !== idee.id);
+            removed.push(idee);
+          } catch { failed++; }
+        }
+      });
     } finally {
-      this.busy = false;
       // Zaehler, Memo und EIN Undo-Schritt fuer alle Geloeschten.
       this._afterIdeenRemoved(removed);
     }
@@ -252,7 +256,7 @@ export const ideenBoardList = {
   // `done`: Ids, die gelungen sind und noch sichtbar sein koennen (Stufe gesetzt);
   // Geloeschte fallen ueber _pruneSelection heraus.
   _afterBulk(failed, done = []) {
-    if (failed) this.errorMessage = window.__app.t('ideenBoard.bulk.failed', { n: failed });
+    if (failed) this.errorMessage = window.__app.tn('ideenBoard.bulk.failed', failed);
     else this.errorMessage = '';
     // Gelungenes faellt aus der Auswahl, Gescheitertes bleibt zum Wiederholen.
     if (done.length) {

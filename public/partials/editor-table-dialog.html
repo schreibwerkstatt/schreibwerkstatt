@@ -145,7 +145,7 @@
               @click="removeTable()" x-text="$app.t('editor.table.remove')"></button>
       <span class="editor-dialog__spacer"></span>
       <button type="button" @click="closeTableDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="primary" :disabled="tableIsEmpty()"
+      <button type="button" class="primary" :disabled="!tableEditing && tableIsEmpty()"
               @click="applyTable()"
               x-text="$app.t(tableEditing ? 'common.save' : 'editor.table.insert')"></button>
     </div>

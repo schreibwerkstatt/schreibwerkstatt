@@ -49,8 +49,10 @@
        das type=module ist deferred): liefert Mock-Threads für den /threads-Call,
        quittiert alles andere mit ok. So bootet share-reader.js ohne echtes
        Backend. Tests können per addInitScript vorbelegen: __mockThreads,
-       __threadsStatus (z.B. 410), __postResponse ({ status, body }); jeder
-       Call landet in __calls ({ url, method, body }). -->
+       __threadsStatus (z.B. 410), __postResponse ({ status, body }),
+       __postDelayMs (POST /comment antwortet verzögert), __identityStatus
+       (Status für POST /reader-name); jeder Call landet in __calls
+       ({ url, method, body }). -->
   <script>
     window.__calls = [];
     window.__mockThreads = window.__mockThreads || {
@@ -83,10 +85,15 @@
       } else if (method === 'POST' && u.endsWith('/comment') && window.__postResponse) {
         status = window.__postResponse.status;
         body = JSON.stringify(window.__postResponse.body || {});
+      } else if (u.endsWith('/reader-name') && window.__identityStatus) {
+        status = window.__identityStatus;
+        body = '{"error_code":"DB_ERROR"}';
       }
-      return Promise.resolve(new Response(body, {
-        status, headers: { 'Content-Type': 'application/json' },
-      }));
+      const respond = () => new Response(body, { status, headers: { 'Content-Type': 'application/json' } });
+      if (method === 'POST' && u.endsWith('/comment') && window.__postDelayMs) {
+        return new Promise((res) => setTimeout(() => res(respond()), window.__postDelayMs));
+      }
+      return Promise.resolve(respond());
     };
   </script>
   <script type="module" src="/public/js/share-reader.js"></script>

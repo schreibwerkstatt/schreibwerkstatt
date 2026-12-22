@@ -34,9 +34,9 @@ chatRouter.post('/chat', jsonBody, (req, res) => _handleChatPost(req, res, {
     ? { key: 'job.label.chatPage', params: { name: s.page_name } }
     : { key: 'job.label.chat', params: null },
   runFn: runChatJob,
-  // Abschnitt über dem Deckel: 422 statt einer Frage, die nie beantwortet wird.
+  // Abschnitt oder Frage über dem Deckel: 422 statt einer Frage, die nie beantwortet wird.
   preflight: async (req2, res2, { session, userEmail }) => {
-    const block = await pageChatPreflight(session, userEmail);
+    const block = await pageChatPreflight(session, userEmail, req2.body?.message);
     if (block) {
       res2.status(block.status).json({ error_code: block.error_code, params: block.params });
       return false;

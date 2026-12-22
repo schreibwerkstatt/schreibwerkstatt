@@ -382,7 +382,10 @@ export const bookscopeMethods = {
     // `dailyProgressSettings` ist zugleich das Gueltigkeits-Flag: das
     // Einstellungs-Formular setzt es beim Speichern auf null, damit der
     // naechste reuse-Leser den geaenderten Buchtyp/das neue Ziel sieht.
-    if (reuse && progress.dailyProgressBookId === bookId && progress.dailyProgressSettings) {
+    // Ein Stand mit ausgefallenem Teil gilt nie als wiederverwendbar: sonst
+    // zeigte jedes weitere Oeffnen denselben Fehler, bis jemand von Hand neu laedt.
+    if (reuse && progress.dailyProgressBookId === bookId && progress.dailyProgressSettings
+        && !(progress.dailyProgressFailed || []).length) {
       return {
         stats: progress.dailyProgressStats,
         settings: progress.dailyProgressSettings,

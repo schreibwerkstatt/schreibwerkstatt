@@ -58,7 +58,7 @@
          x-ref="ideenMovePopover"
          x-show="movingId !== null && !!movingIdee()" x-cloak
          :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
-         @keydown.escape.window="cancelMoveIdee()"
+         @keydown.escape.window="movingId !== null && cancelMoveIdee()"
          role="dialog" :aria-label="$app.t('ideen.move')">
       <div class="picker-popover__head">
         <span class="picker-popover__title" x-text="$app.t('ideen.moveTo')"></span>
@@ -79,23 +79,23 @@
   <!-- @include ideen-link-picker -->
 
   <div class="ideen-list aside-split-scroll">
-    <div x-show="loading" x-skeleton="4" class="ideen-loading" x-cloak></div>
+    <div x-show="loading && ideen.length === 0" x-skeleton="4" class="ideen-loading" x-cloak></div>
 
     <div x-show="!loading && ideen.length === 0" class="muted-msg muted-msg--sm muted-msg--block"
          x-text="$app.ideenScope === 'chapter' ? $app.t('ideen.emptyChapter') : $app.t('ideen.empty')"></div>
 
     <!-- Offene Ideen -->
-    <template x-if="!loading && offeneIdeen().length > 0">
+    <template x-if="offeneIdeen().length > 0">
       <div class="ideen-section">
         <!-- Kopf mit «Gegen Text prüfen» (nur Abschnitt): stösst den Auto-Erledigt-Check
              von Hand an (book/ideen-check.js); Treffer erscheinen als Hinweis an der Idee. -->
         <div class="card-section-head">
           <div class="card-section-title" x-text="$app.t('ideen.sectionOpen')"></div>
           <button type="button" class="btn-compact btn-compact--ghost" x-show="$app.ideenScope === 'page'"
-                  @click="runIdeenCheck()" :disabled="ideenCheckRunning"
+                  @click="runIdeenCheck()" :disabled="ideenCheckRunningHere()"
                   :data-tip="$app.t('ideen.check.tip')">
-            <span x-show="ideenCheckRunning" class="spinner"></span>
-            <span x-text="ideenCheckRunning ? $app.t('ideen.check.running') : $app.t('ideen.check.run')"></span>
+            <span x-show="ideenCheckRunningHere()" class="spinner"></span>
+            <span x-text="ideenCheckRunningHere() ? $app.t('ideen.check.running') : $app.t('ideen.check.run')"></span>
           </button>
         </div>
         <div x-show="ideenCheckResult" class="card-status" x-text="ideenCheckResult"></div>
@@ -131,22 +131,7 @@
             </template>
             <!-- @include ideen-link-chips -->
             <!-- @include ideen-check-hint -->
-            <template x-if="editingId === idee.id">
-              <div class="idee-edit"
-                   @keydown="$editKeys($event, { save: () => commitEditIdee(idee), cancel: () => cancelEditIdee() })"
-                   @click.outside="commitEditIdee(idee)">
-                <textarea class="ideen-input idee-edit-input" x-model="editingDraft" rows="2" :disabled="busy"
-                  data-spellcheck="spelling" :aria-label="$app.t('ideen.edit')"
-                  x-init="$nextTick(() => mountIdeeEditInput($el))" @input="autosizeIdeeEditInput($el)"
-                  @keydown.enter="$enter($event, () => commitEditIdee(idee), { multiline: true })"></textarea>
-                <div class="idee-edit-foot">
-                  <div class="idee-edit-actions">
-                    <button type="button" class="btn-compact btn-compact--ghost" @click="cancelEditIdee()" :disabled="busy" x-text="$app.t('ideen.cancel')"></button>
-                    <button type="button" class="btn-compact primary" @click="saveEditIdee(idee)" :disabled="busy" x-text="$app.t('ideen.save')"></button>
-                  </div>
-                </div>
-              </div>
-            </template>
+            <!-- @include ideen-edit -->
           </div>
         </template>
       </div>
@@ -183,7 +168,8 @@
             <div class="context-menu-sep" role="separator"></div>
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                     @click="openLinkPicker(actionMenuAnchor(), menuOpenIdee())"
-                    :disabled="busy">
+                    :disabled="busy || isPendingIdee(menuOpenIdee())"
+                    :data-tip="isPendingIdee(menuOpenIdee()) ? $app.t('ideen.link.pending') : null">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
               <span x-text="$app.t('ideen.link.add')"></span>
             </button>
@@ -213,17 +199,17 @@
          denselben Strich (offen ist keins von beiden); welches davon, sagt die
          Plakette an der Zeile. Verworfen wird NICHT gelöscht — die Spur der
          Entscheidung ist der Grund, sie festzuhalten. -->
-    <template x-if="!loading && abgeschlosseneIdeen().length > 0">
+    <template x-if="abgeschlosseneIdeen().length > 0">
       <div class="ideen-section">
         <div class="card-section-title" x-text="$app.t('ideen.sectionDone')"></div>
         <template x-for="idee in abgeschlosseneIdeen()" :key="idee.id">
           <div class="idee-item idee-item--erledigt" :data-idee-id="idee.id"
-               @contextmenu="if (!busy) openMenu($event, idee)" x-long-press>
+               @contextmenu="if (!busy && editingId !== idee.id) openMenu($event, idee)" x-long-press>
             <template x-if="ideeStatusBadgeShown(idee)">
               <div class="stage-badge idee-status-badge" :class="'stage--' + ideeStatus(idee)"
                    x-text="statusLabel(ideeStatus(idee))"></div>
             </template>
-            <div class="idee-menu">
+            <div class="idee-menu" x-show="editingId !== idee.id">
               <button type="button"
                 class="icon-btn icon-btn--ghost"
                 @click="openMenu($event, idee)"
@@ -233,8 +219,11 @@
                 :aria-expanded="isActionMenuOpen('idee:' + idee.id)"
                 aria-haspopup="menu"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
             </div>
-            <div class="idee-content" x-text="idee.content"></div>
+            <template x-if="editingId !== idee.id">
+              <div class="idee-content" x-text="idee.content"></div>
+            </template>
             <!-- @include ideen-link-chips -->
+            <!-- @include ideen-edit -->
           </div>
         </template>
       </div>

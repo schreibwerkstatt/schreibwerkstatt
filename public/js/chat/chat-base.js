@@ -393,8 +393,9 @@ export function makeChatMethods(cfg) {
     // wechselt oder die Karte zurückgesetzt wird.
     const sessionId = this[p.sessionId];
     const g = gen(this);
-    if (cfg.onBeforeSend) await cfg.onBeforeSend.call(this);
     try {
+      // Im try: wirft der Vorlauf, räumt der catch auf (sonst hinge `loading`, Text weg).
+      if (cfg.onBeforeSend) await cfg.onBeforeSend.call(this);
       // `sendExtra`: zusätzliche Body-Felder eines Chats (Recherche-Chat:
       // `context` des Kontext-Chips). Der Server legt sie an der User-Nachricht ab.
       const { jobId } = await sendJson(cfg.sendUrl, 'POST', {

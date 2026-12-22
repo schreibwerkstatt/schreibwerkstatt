@@ -57,12 +57,7 @@ export const autosaveMethods = {
     this._ensureLiveBlockIds();
     const html = stripLektoratMarks(el.innerHTML);
     if (isNoChange(html, app.originalHtml)) {
-      // Editor gleicht dem Server-Stand: Draft und ein früher gescheiterter
-      // Save sind erledigt (Indikator nicht auf «Offline»/«Konflikt» lassen).
-      this._clearDraftIfSent(app.currentPage.id, html);
-      app.lastDraftSavedAt = null;
-      app.draftPersistFailed = false;
-      this._clearSaveFailureState();
+      this._settleCleanEditor(html);
       return;
     }
     const ok = writeDraft(app.currentPage.id, html, app.originalHtml, app.currentPage.updated_at);

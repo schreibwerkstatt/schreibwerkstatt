@@ -1,7 +1,5 @@
 // Musik-Tile: Count + Top-Songs nach Häufigkeit (Summe haeufigkeit über alle Kapitel).
-// Auswahl über dieselbe abgestufte Regel wie Figuren-, Orte- und Matrix-Spalten
-// (./ranking.js) — hier fehlte die Wiederkehr-Stufe bisher, sodass Songs mit
-// einer einzigen Nennung die wiederkehrenden aus der Liste drängen konnten.
+// Auswahl über dieselbe Regel wie Figuren-, Orte- und Matrix-Spalten (./ranking.js).
 import { rankPreferRecurring } from './ranking.js';
 
 export const songsMethods = {

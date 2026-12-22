@@ -65,6 +65,19 @@ export const saveGuardMethods = {
   },
 
 
+  // Editor gleicht dem Server-Stand (`html` = seine Save-Form): Draft (nur der
+  // gesendete Stand) und ein früher gescheiterter Save sind erledigt — sonst
+  // bliebe der Indikator auf «Offline»/«Konflikt». Gemeinsamer No-Change-Zweig
+  // von quickSave und `_flushDraftSaveNow`.
+  _settleCleanEditor(html) {
+    const app = editorHost();
+    this._clearDraftIfSent(app.currentPage?.id, html);
+    app.lastDraftSavedAt = null;
+    app.draftPersistFailed = false;
+    this._clearSaveFailureState();
+  },
+
+
   // Editor gleicht dem Server-Stand: ein vorher gescheiterter Save (Offline,
   // Fehlerklasse, Konflikt-Banner, geplanter Retry) ist gegenstandslos — sonst
   // bliebe der Save-Indikator auf «Offline»/«Konflikt» stehen. Nicht während
@@ -86,13 +99,16 @@ export const saveGuardMethods = {
   // löschen, verlöre genau diese Arbeit. Gelöscht wird nur, was dem
   // gespeicherten Stand entspricht; ein neuerer Draft rückt auf die
   // gespeicherte Fassung als Basis vor (sonst liefe er beim nächsten Öffnen
-  // gegen den eigenen Save in einen Merge).
+  // gegen den eigenen Save in einen Merge) — aber nur ein Draft dieses Tabs:
+  // der abweichende Draft eines anderen Tabs baut nicht auf diesem Save auf
+  // und bleibt unberührt (wie in `_clearDraftIfSent`).
   _releaseDraftAfterSave(pageId, html, saved) {
     // Im Editor übernommene Lektorat-Korrekturen dieses Abschnitts am Lauf buchen
     // (editor/lektorat-live.js) — der Save kam erst nach dem Wechsel an.
     editorHost()?._flushLektoratLiveApplied?.(typeof saved?.html === 'string' ? saved.html : html, pageId);
     const draft = readDraft(pageId);
     if (!draft?.html || isNoChange(draft.html, html)) { clearDraft(pageId); return; }
+    if (draft.tab && draft.tab !== getTabId()) return;
     const base = typeof saved?.html === 'string' ? saved.html : html;
     writeDraft(pageId, draft.html, base, saved?.updated_at || draft.originalUpdatedAt);
   },

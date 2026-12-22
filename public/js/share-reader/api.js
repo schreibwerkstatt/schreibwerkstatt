@@ -66,8 +66,10 @@ export function createApi({ token, rt, savedEmail }) {
     // Threads keinen Lösch-Button (Schutz vor Cascade), der Status fängt Races ab.
     deleteOwnComment: (id) => send(`${base}/comment/${id}`, 'DELETE', { reader_token: rt }),
     resolveOwnComment: (id, resolved) => send(`${base}/comment/${id}/resolve`, 'PATCH', { reader_token: rt, resolved }),
+    // true = übernommen; false = Netz-/Serverfehler (der Aufrufer sagt es dem Leser).
     async syncIdentity(name, email) {
-      try { await send(`${base}/reader-name`, 'POST', { reader_token: rt, reader_name: name, reader_email: email }); } catch {}
+      try { await send(`${base}/reader-name`, 'POST', { reader_token: rt, reader_name: name, reader_email: email }); return true; }
+      catch { return false; }
     },
   };
 }

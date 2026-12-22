@@ -399,6 +399,23 @@ function bodyAt(pageId, iso) {
   return _atOrBeforeStmt.get(pageId, iso) || _firstAfterStmt.get(pageId, iso) || null;
 }
 
+// Dieselbe Wahl wie bodyAt, nur die Id — fuer Cache-Schluessel, ohne den Body
+// zu lesen (lib/ideen-rewritten.js).
+const _idAtOrBeforeStmt = db.prepare(`
+  SELECT id FROM page_revisions
+   WHERE page_id = ? AND created_at <= ?
+   ORDER BY created_at DESC, id DESC LIMIT 1
+`);
+const _idFirstAfterStmt = db.prepare(`
+  SELECT id FROM page_revisions
+   WHERE page_id = ? AND created_at > ?
+   ORDER BY created_at ASC, id ASC LIMIT 1
+`);
+function revisionIdAt(pageId, iso) {
+  if (!pageId || typeof iso !== 'string' || !iso) return null;
+  return _idAtOrBeforeStmt.get(pageId, iso) || _idFirstAfterStmt.get(pageId, iso) || null;
+}
+
 module.exports = {
   insertOffline,
   insert,
@@ -408,6 +425,7 @@ module.exports = {
   prevOf,
   nextOf,
   bodyAt,
+  revisionIdAt,
   countForPage,
   hasAny,
   listPinned,

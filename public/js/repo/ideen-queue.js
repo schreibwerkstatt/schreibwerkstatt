@@ -44,6 +44,7 @@
 import { fetchJson, isNetworkError } from '../utils.js';
 import { EVT } from '../events.js';
 import { openIdbStore } from '../shared/idb-store.js';
+import { IDEE_OPEN_STATUSES } from '../book/ideen-shared.js';
 import { isTempId as isTempPageId, isTempPagePending, newOpKey, resolveTempId } from './structure-queue.js';
 
 export const IDEEN_QUEUE_DB = 'schreibwerkstatt-ideen-queue';
@@ -244,6 +245,12 @@ async function _patchPendingCreate(idee, fields) {
     const op = (await _load()).find((o) => o.op === 'create' && o.tempId === Number(idee.id));
     if (!op) return;
     op.body = _withFields(op.body, fields);
+    // Undo eines Löschens: der Server liest die Stufe aus dem Snapshot, nicht
+    // aus `status` — dort hinein, sonst käme die Idee in der alten Stufe zurück.
+    if (op.body.restore && 'status' in op.body) {
+      op.body.restore = { ...op.body.restore, status: op.body.status, status_at: _nowIso() };
+      delete op.body.status;
+    }
     await _store.put(op);
     row = _syntheticRow(op);
   });
@@ -339,14 +346,21 @@ function _resolvePage(obj, key, pageRemap) {
 const _isRejected = (err) => !isUndelivered(err) && err.status < 500 && err.status !== 429 && err.status !== 401;
 
 // Felder eines PATCH, die zusammen gehen müssen (Verschieben: Ziel-Abschnitt
-// oder -Kapitel), als Gruppen in fester Reihenfolge: Text, Stufe, Ort.
+// oder -Kapitel), als Gruppen: Text, dann Stufe und Ort. Ort vor Stufe, wenn
+// die Ziel-Stufe abschliesst («verschoben, dann abgehakt» — abgeschlossen zöge
+// die Idee nicht mehr um); sonst Stufe vor Ort («wieder geöffnet, dann
+// verschoben»). Beide Folgen kann die Oberfläche nur in dieser Reihenfolge
+// erzeugt haben.
 function _patchGroups(fields) {
   const groups = [];
   if ('content' in fields) groups.push({ content: fields.content });
-  if ('status' in fields) groups.push({ status: fields.status });
   const move = {};
   for (const k of ['page_id', 'chapter_id']) if (k in fields) move[k] = fields[k];
-  if (Object.keys(move).length) groups.push(move);
+  const hasMove = Object.keys(move).length > 0;
+  const closing = 'status' in fields && !IDEE_OPEN_STATUSES.includes(fields.status);
+  if (hasMove && closing) groups.push(move);
+  if ('status' in fields) groups.push({ status: fields.status });
+  if (hasMove && !closing) groups.push(move);
   const known = new Set(['content', 'status', 'page_id', 'chapter_id']);
   const rest = Object.fromEntries(Object.entries(fields).filter(([k]) => !known.has(k)));
   if (Object.keys(rest).length) groups.push(rest);
@@ -392,11 +406,37 @@ export async function flushIdeenQueue(send = _send, pageRemap = null) {
         else op = { ...op, fields: r };
         if (!Object.keys(op.fields).length) { await _store.del(op.qid); continue; }
       }
+      // Offline gesetzte Stufe einer offline angelegten Idee: POST /ideen legt
+      // immer `offen` an, die Stufe geht danach per PATCH hinterher.
+      let wantStatus = null;
+      if (op.op === 'create' && 'status' in op.body) {
+        const { status, ...postBody } = op.body;
+        wantStatus = status || null;
+        op = { ...op, body: postBody };
+      }
       let err = null;
-      try { await send(op); } catch (e) { err = e; }
+      let res = null;
+      try { res = await send(op); } catch (e) { err = e; }
       if (err && op.op === 'create' && _isRejected(err) && (op.body.page_id != null || op.body.chapter_id != null)) {
         const { page_id, chapter_id, ...bookLevel } = op.body;
-        try { await send({ ...op, body: bookLevel }); err = null; } catch (e2) { err = e2; }
+        try { res = await send({ ...op, body: bookLevel }); err = null; } catch (e2) { err = e2; }
+      }
+      if (!err && wantStatus && res?.id > 0 && res.status !== wantStatus) {
+        const patch = { ...op, op: 'patch', id: Number(res.id), fields: { status: wantStatus } };
+        delete patch.body; delete patch.tempId; delete patch.opKey; delete patch.createdAt;
+        try { await send(patch); }
+        catch (e3) {
+          if (!_isRejected(e3)) {
+            // Angelegt ist sie; nur die Stufe steht noch aus — als Änderung der
+            // echten Idee an derselben Stelle der Warteschlange.
+            await _store.put(patch);
+            out.done++;
+            stopOn(e3);
+            break;
+          }
+          console.warn('[ideen-queue] Stufe der angelegten Idee abgewiesen', { id: res.id, status: e3.status, code: e3.code });
+          out.dropped++;
+        }
       }
       if (err && op.op === 'patch' && _isRejected(err)) {
         const groups = _patchGroups(op.fields);

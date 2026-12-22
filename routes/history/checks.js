@@ -5,33 +5,61 @@
 
 const { db } = require('../../db/schema');
 const { getOwnedCheck, listPageChecks, lektoratCoverage } = require('../../db/page-checks');
+const { parseFindings } = require('../../lib/lektorat-findings');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolvePageBookId } = require('../../lib/content-ownership');
 const logger = require('../../logger');
 const { jsonBody } = require('./shared');
 
+const _isFinding = (e) => !!e && typeof e === 'object' && !Array.isArray(e) && typeof e.original === 'string';
+
+/**
+ * Buchungszeit `at` je Annahme. Ein Eintrag, der (gleiches `original` +
+ * `korrektur`, als Multimenge) schon gebucht war, behält dessen `at`; ein alter
+ * Eintrag ohne `at` friert auf das bisherige `saved_at` ein. Neu Gebuchtes bekommt
+ * `now`. Ein `at` vom Client zählt nicht — sonst liesse sich die Zählregel von
+ * aussen verschieben.
+ */
+function stampBookedAt(prevList, nextList, prevSavedAt, now) {
+  const key = (e) => `${e.original}\u0000${e.korrektur ?? ''}`;
+  const pool = new Map();
+  for (const e of prevList) {
+    if (!_isFinding(e)) continue;
+    const k = key(e);
+    if (!pool.has(k)) pool.set(k, []);
+    pool.get(k).push(e.at || prevSavedAt || now);
+  }
+  return nextList.map((e) => {
+    const { at: _clientAt, ...rest } = e;
+    const left = pool.get(key(e));
+    return { ...rest, at: left?.length ? left.shift() : now };
+  });
+}
+
 function register(router) {
   // Lauf als gespeichert markieren (oder zurücksetzen).
   router.patch('/check/:id/saved', jsonBody, (req, res) => {
-    const saved = req.body?.saved !== undefined ? (req.body.saved ? 1 : 0) : 1;
-    const saved_at = saved ? new Date().toISOString() : null;
-    const applied = req.body?.applied_errors_json !== undefined
-      ? JSON.stringify(req.body.applied_errors_json)
-      : null;
-    const selected = req.body?.selected_errors_json !== undefined
-      ? JSON.stringify(req.body.selected_errors_json)
-      : null;
+    if (req.body?.saved !== undefined && typeof req.body.saved !== 'boolean') {
+      return res.status(400).json({ error_code: 'INVALID_FINDINGS' });
+    }
+    const saved = req.body?.saved === false ? 0 : 1;
+    const now = new Date().toISOString();
+    const saved_at = saved ? now : null;
     const user_email = sessionEmail(req);
     const id = toIntId(req.params.id);
     if (!id) return res.status(400).json({ error_code: 'INVALID_ID' });
-    // Beide Listen sind Befund-Arrays; alles andere landete sonst als JSON-Text
-    // in der Spalte und kippte die Zählregel (lib/lektorat-findings.js).
+    // Beide Listen sind Befund-Arrays aus Objekten mit `original`; alles andere
+    // landete sonst in der Spalte und kippte die Zählregel (lib/lektorat-findings.js).
     for (const k of ['applied_errors_json', 'selected_errors_json']) {
-      if (req.body?.[k] !== undefined && !Array.isArray(req.body[k])) {
+      const v = req.body?.[k];
+      if (v !== undefined && !(Array.isArray(v) && v.every(_isFinding))) {
         return res.status(400).json({ error_code: 'INVALID_FINDINGS' });
       }
     }
+    const selected = req.body?.selected_errors_json !== undefined
+      ? JSON.stringify(req.body.selected_errors_json)
+      : null;
 
     // Erst Ownership prüfen (user_email-Scope), dann updaten. Verhindert ID-Raten
     // über Buch-/User-Grenzen und liefert verifizierte book_id für das Log.
@@ -39,6 +67,18 @@ function register(router) {
     if (!row) return res.status(404).json({ error_code: 'NOT_FOUND' });
     if (!row.book_id) return res.status(400).json({ error_code: 'CHECK_HAS_NO_BOOK' });
     if (!guardBook(req, res, row.book_id, 'lektor')) return;
+
+    // Buchungszeit je Annahme (`at`): die Zählregel entscheidet damit, ob eine
+    // Annahme den Text betrifft, den der jüngste Lauf gesehen hat. Sie wird beim
+    // ersten Buchen gestempelt und wandert danach nie — `saved_at` dagegen setzt
+    // jeder PATCH neu, auch der Gespeichert-Schalter im Verlauf.
+    const cur = db.prepare('SELECT saved_at, applied_errors_json FROM page_checks WHERE id = ?').get(id);
+    const nextApplied = req.body?.applied_errors_json !== undefined
+      ? req.body.applied_errors_json
+      : (cur?.applied_errors_json ? parseFindings(cur.applied_errors_json) : null);
+    const applied = nextApplied
+      ? JSON.stringify(stampBookedAt(parseFindings(cur?.applied_errors_json), nextApplied, cur?.saved_at || null, now))
+      : null;
 
     db.prepare('UPDATE page_checks SET saved = ?, saved_at = ?, applied_errors_json = COALESCE(?, applied_errors_json), selected_errors_json = COALESCE(?, selected_errors_json) WHERE id = ? AND user_email = ? AND book_id = ?')
       .run(saved, saved_at, applied, selected, id, user_email, row.book_id);
@@ -85,11 +125,13 @@ function register(router) {
       FROM page_checks WHERE id = ? AND user_email = ?`).get(id, user_email);
     if (!r) return res.status(404).json({ error_code: 'NOT_FOUND' });
     if (r.book_id && !guardBook(req, res, r.book_id, 'viewer')) return;
+    // Defensiv parsen: eine korrupte Zeile darf weder den Verlauf noch jede
+    // weitere Buchung auf diesen Lauf blockieren (lektorat-booking.js liest hier).
     res.json({
-      errors_json: JSON.parse(r.errors_json || '[]'),
-      applied_errors_json: r.applied_errors_json ? JSON.parse(r.applied_errors_json) : null,
-      selected_errors_json: r.selected_errors_json ? JSON.parse(r.selected_errors_json) : null,
-      szenen_json: r.szenen_json ? JSON.parse(r.szenen_json) : null,
+      errors_json: parseFindings(r.errors_json),
+      applied_errors_json: r.applied_errors_json ? parseFindings(r.applied_errors_json) : null,
+      selected_errors_json: r.selected_errors_json ? parseFindings(r.selected_errors_json) : null,
+      szenen_json: r.szenen_json ? parseFindings(r.szenen_json) : null,
     });
   });
 

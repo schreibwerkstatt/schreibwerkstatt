@@ -101,7 +101,7 @@ export const treeEditStatusMethods = {
     const chain = this.$store.badges.editStatusChain || [];
     const n = this.$store.badges.ideenCounts[pageId] || 0;
     if (!n || !chain.length || this.pageEditStatus(pageId)?.status !== chain[chain.length - 1]) return '';
-    return this.t('editStatus.finalOpenTip', { n });
+    return this.tn('editStatus.finalOpenTip', n);
   },
 
   // Wirkt der Stand-Filter? Nur mit bekannter Kette: ohne sie (der

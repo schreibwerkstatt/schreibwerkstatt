@@ -1,6 +1,6 @@
 // Teil von notebookEditMethods (siehe Facade edit.js): Draft-Wiederaufnahme
 // gegen den Server-Stand beim Eintritt in den Edit-Modus (lifecycle.js#startEdit).
-import { FEATURE_BLOCK_MERGE, editorHost, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, NOTEBOOK_WRITER, remoteAuthorFrom, trackMerge } from './_shared.js';
+import { FEATURE_BLOCK_MERGE, editorHost, isNewerStamp, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, NOTEBOOK_WRITER, remoteAuthorFrom, trackMerge } from './_shared.js';
 import { reportConflictShown } from '../conflict-report.js';
 
 export const draftReconcileMethods = {
@@ -31,7 +31,7 @@ export const draftReconcileMethods = {
     // «die andere Seite» es gelöscht. Die Draft-Basis ist dann der jüngste
     // bekannte Server-Stand — sie wird Basis, der nächste Save (bzw. der
     // Nachzug in startEdit) merged gegen den echten Server-Stand.
-    if (Date.parse(serverAt) < Date.parse(draft.originalUpdatedAt)) {
+    if (isNewerStamp(draft.originalUpdatedAt, serverAt)) {
       return { html: draft.html, rebase: { html: draft.originalHtml, updatedAt: draft.originalUpdatedAt } };
     }
     // Server-Stand ist ein Zwischenstand, den dieser Tab selbst gegen die

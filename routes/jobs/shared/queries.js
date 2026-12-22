@@ -7,31 +7,56 @@ const { birthCandidates, resolveBirth } = require('../../../lib/figure-birth');
 const { pageFindings } = require('../../../lib/lektorat-findings');
 
 /**
- * Offene Ideen einer Seite + des umliegenden Kapitels (user-spezifisch).
+ * Offene Ideen einer Seite + der umliegenden Kapitel (user-spezifisch).
  * Werden im Seiten-Chat als Kontext eingespielt. Kapitel-Ideen sind oft
  * relevanter fuer Folgeseiten als rein seitenspezifische Notizen — daher
  * mit-eingespielt. `scope` ('page'|'chapter') unterscheidet im Prompt-Output;
  * `id` + `status` tragen die Änderungs-Vorschläge des Chats (`ideen_aenderungen`,
- * lib/chat-idee-proposals.js#normalizeChatIdeeUpdates).
+ * lib/chat-idee-proposals.js#normalizeChatIdeeUpdates), `chapter_id` deren Anker.
+ *
+ * `chapterIds` = Kapitelpfad des Abschnitts (Wurzel..direktes Kapitel, aus
+ * contentStore.bookOutline): dann zählen die Ideen ALLER Kapitel des Pfads — eine
+ * Pendenz am Oberkapitel gilt für jeden Abschnitt darunter. `ancestor: true` an
+ * Ideen eines übergeordneten Kapitels. Ohne Pfad (Gliederung nicht geladen) nur
+ * das direkte Kapitel. Reihenfolge: Abschnitt, direktes Kapitel, dann nach oben.
  *
  * „Offen" heisst `offen` ODER `in_arbeit` (lib/ideen-status.js#openStatusSql) —
  * `erledigt` und `verworfen` fallen beide raus. Eine verworfene Idee als Absicht
  * des Autors vorzulegen waere die schlechtere Halluzinationsquelle von beiden:
  * das Modell schlaegt dann genau das vor, wogegen er sich entschieden hat.
  */
-function getOpenIdeen(pageId, userEmail) {
+function getOpenIdeen(pageId, userEmail, { chapterIds = null } = {}) {
   if (!pageId || !userEmail) return [];
-  return db.prepare(`
-    SELECT 'page' AS scope, i.id, i.content, i.status, i.created_at
+  const pageRows = db.prepare(`
+    SELECT 'page' AS scope, i.id, i.content, i.status, i.created_at, NULL AS chapter_id
     FROM ideen i
     WHERE i.page_id = ? AND i.user_email = ? AND ${openStatusSql('i')}
-    UNION ALL
-    SELECT 'chapter' AS scope, i.id, i.content, i.status, i.created_at
-    FROM ideen i
-    JOIN pages p ON p.chapter_id = i.chapter_id
-    WHERE p.page_id = ? AND i.user_email = ? AND ${openStatusSql('i')}
-    ORDER BY scope ASC, created_at ASC
-  `).all(pageId, userEmail, pageId, userEmail);
+    ORDER BY i.created_at ASC
+  `).all(pageId, userEmail);
+  const path = Array.isArray(chapterIds) ? chapterIds.filter(id => Number.isInteger(id)) : null;
+  let chapterRows;
+  if (path) {
+    chapterRows = path.length ? db.prepare(`
+      SELECT 'chapter' AS scope, i.id, i.content, i.status, i.created_at, i.chapter_id
+      FROM ideen i
+      WHERE i.chapter_id IN (${path.map(() => '?').join(',')}) AND i.user_email = ? AND ${openStatusSql('i')}
+      ORDER BY i.created_at ASC
+    `).all(...path, userEmail) : [];
+    const depth = new Map(path.map((id, i) => [id, i]));
+    const direct = path[path.length - 1];
+    chapterRows = chapterRows
+      .map(r => (r.chapter_id === direct ? r : { ...r, ancestor: true }))
+      .sort((a, b) => depth.get(b.chapter_id) - depth.get(a.chapter_id));
+  } else {
+    chapterRows = db.prepare(`
+      SELECT 'chapter' AS scope, i.id, i.content, i.status, i.created_at, i.chapter_id
+      FROM ideen i
+      JOIN pages p ON p.chapter_id = i.chapter_id
+      WHERE p.page_id = ? AND i.user_email = ? AND ${openStatusSql('i')}
+      ORDER BY i.created_at ASC
+    `).all(pageId, userEmail);
+  }
+  return [...pageRows, ...chapterRows];
 }
 
 /**

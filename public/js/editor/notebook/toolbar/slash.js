@@ -2,7 +2,7 @@
 // (editorToolbarCard). Im Fokus-Modus deaktiviert (Trigger im keydown-Dispatch
 // hinter dem Focus-Hard-Stop).
 
-import { getEditEl, placeCaretIn, replaceBlockOutsideList, SLASH_ITEMS, _formatStamp } from './_shared.js';
+import { getEditEl, placeCaretIn, placeCaretAtEnd, replaceBlockOutsideList, SLASH_ITEMS, _formatStamp, historyStep, emptyParagraph } from './_shared.js';
 import { createTodoList, TODO_ITEM_SEL, TODO_TEXT_SEL } from '../../shared/todo-html.js';
 import { promoteSubLists, isListEl, splitWrapperAtLine } from '../line-merge.js';
 import { placeBlockNode } from './caret-panel.js';
@@ -194,7 +194,8 @@ export const slashMethods = {
   // «/» + Getipptes an den Caret. Im leeren Block bleibt Schliessen Schliessen.
   // `quiet` (Block aus dem Bild gescrollt): den Text ohne `execCommand` an den
   // Blockanfang setzen — der Browser scrollte sonst zum Caret zurück, weg von
-  // der Stelle, an die der User gerade gescrollt hat.
+  // der Stelle, an die der User gerade gescrollt hat. Der gesetzte Text ist ein
+  // eigener Undo-Schritt (`historyStep`), getrennt vom danach Getippten.
   _closeSlash({ literal = false, quiet = false } = {}) {
     const text = literal && this._slashConvert ? '/' + (this.slashQuery || '') : '';
     const block = this._slashBlock;
@@ -206,6 +207,7 @@ export const slashMethods = {
     this._slashFilterCache = null;
     if (quiet) {
       if (text && block?.isConnected) {
+        historyStep();
         block.insertBefore(document.createTextNode(text), block.firstChild);
         window.__app?._markEditDirty?.();
       }
@@ -213,6 +215,7 @@ export const slashMethods = {
     }
     getEditEl()?.focus();
     if (text) {
+      historyStep();
       document.execCommand('insertText', false, text);
       window.__app?._markEditDirty?.();
     }
@@ -226,9 +229,12 @@ export const slashMethods = {
   _applySlashItem(item) {
     const editEl = getEditEl();
     const block = this._slashBlock;
-    if (!editEl || !block || !block.parentNode) { this._closeSlash(); return; }
-    // Jede Wahl ist ein eigener Undo-Schritt (Vorher-Stand einfrieren).
-    window.__app?._historyPushNow?.();
+    // Der Trigger-Block kann inzwischen fehlen (Remount, Live-Abgleich, Undo):
+    // dann nichts einsetzen, nur das Menü schliessen.
+    if (!editEl || !block?.isConnected || !editEl.contains(block)) { this._closeSlash(); return; }
+    // Jede Wahl ist ein eigener Undo-Schritt: Vorher-Stand jetzt, Nachher-Stand
+    // nach der Umwandlung — das danach Getippte fällt nicht mit hinein.
+    historyStep();
 
     if (this._slashConvert) {
       this._convertSlashBlock(editEl, block, item);
@@ -289,14 +295,7 @@ export const slashMethods = {
       const p = document.createElement('p');
       p.textContent = stamp;
       replaceBlockOutsideList(editEl, block, p);
-      const sel = document.getSelection();
-      if (sel) {
-        const range = document.createRange();
-        range.selectNodeContents(p);
-        range.collapse(false);
-        sel.removeAllRanges();
-        sel.addRange(range);
-      }
+      placeCaretAtEnd(p);
       window.__app?._markEditDirty?.();
       this._closeSlash();
       return;
@@ -326,8 +325,7 @@ export const slashMethods = {
       if (item.className) replacement.className = item.className;
       // Wie die Trennlinie aus der Seiten-Toolbar: hinter Zitat/Gedicht/Verlauf.
       placeBlockNode(editEl, replacement, { replace: block });
-      const next = document.createElement('p');
-      next.appendChild(document.createElement('br'));
+      const next = emptyParagraph();
       replacement.insertAdjacentElement('afterend', next);
       caretTarget = next;
     } else if (item.todoList) {

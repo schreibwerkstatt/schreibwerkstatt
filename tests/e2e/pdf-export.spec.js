@@ -31,6 +31,12 @@ test.describe('pdf-export-card', () => {
     await page.locator('.export-create-row:not(.export-rename-row) .card-form-input').fill(name);
     await page.getByRole('button', { name: 'Anlegen' }).click();
     await expect(page.locator('.export-tabs')).toBeVisible();
+    // Ab dem zweiten Profil stehen die Reiter schon: warten, bis das neue
+    // Profil wirklich das aktive ist (selectProfile lädt asynchron).
+    await page.waitForFunction((n) => {
+      const el = document.querySelector('.pdf-export-card');
+      return el && window.Alpine?.$data(el)?.activeProfile?.name === n;
+    }, name);
   }
 
   // Experten-Ansicht: Apparat/Cover-Tab und Feinsatz-Regler erscheinen erst dort.
@@ -156,9 +162,10 @@ test.describe('pdf-export-card', () => {
     await expect(list).toContainText('veraPDF');
     await expect(list).toContainText('3 Querverweis');
     await expect(list).toContainText('Foo Serif');
-    // Probeseiten dürfen die Innenteil-Seitenzahl nicht übernehmen.
+    // Die Seitenzahl ist Buchdatum (book_publication, setzt der Job) — die
+    // Karte schreibt sie nie ins Profil.
     const prof = state.profiles.find(p => p.name === 'Probe');
-    expect(prof.config.coverSpec.pageCount).toBe(0);
+    expect(prof.config.coverSpec?.pageCount || 0).toBe(0);
     // Bleibt stehen bis zum Wegklicken.
     await page.waitForTimeout(400);
     await expect(list).toBeVisible();

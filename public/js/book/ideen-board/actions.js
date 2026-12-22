@@ -187,7 +187,9 @@ export const ideenBoardActions = {
   foldChapterTip(row) {
     const app = window.__app;
     return row.childCollapsed
-      ? app.t('ideenBoard.chapterExpand', { n: row.childLanes, ideen: row.foldedCount })
+      ? app.t('ideenBoard.chapterExpand', {
+        lanes: app.tn('ideenBoard.laneCount', row.childLanes), ideen: app.tn('ideenBoard.ideeCount', row.foldedCount),
+      })
       : app.t('ideenBoard.chapterCollapse', { n: row.childLanes });
   },
   foldLaneTip(row) {
@@ -232,7 +234,13 @@ export const ideenBoardActions = {
       if (!isCurrent()) return;
       const rewrittenIds = Array.isArray(data?.rewritten_ids) ? data.rewritten_ids : [];
       if (silent && sameData(ideen, this.ideen) && sameData(normalizeIdeeStages(data?.stages), this.stages)
-          && (data?.auto_check !== false) === this.autoCheckOn && sameData(rewrittenIds, this.rewrittenIds)) return;
+          && (data?.auto_check !== false) === this.autoCheckOn && sameData(rewrittenIds, this.rewrittenIds)) {
+        // Hat dieses stille Laden ein lautes überholt (Tab-Rückkehr mitten im
+        // Öffnen), räumt das überholte seine Ladeanzeige nicht mehr ab — dann
+        // muss es hier geschehen, sonst bliebe das Raster ausgeblendet.
+        if (this.loading) { this.loading = false; this._memos = {}; await this._ensureBoardSortables(); }
+        return;
+      }
       changed = true;
       // Neuer Stand vom Server (fremde Änderung, Offline-Abgleich, Buchwechsel):
       // die Records zeigten auf einen Bestand, den es so nicht mehr gibt.
@@ -350,9 +358,22 @@ export const ideenBoardActions = {
       this.errorMessage = app.t('ideenBoard.error.save');
       return null;
     } finally {
-      this.busy = false;
+      this._releaseBusy();
     }
   },
+
+  // `busy` für eine ganze Folge von Schreibschritten (Sammelaktion, Undo einer
+  // Gruppe) halten: die Einzelschritte geben es sonst zwischendurch frei, und
+  // ein Drag oder Klick liefe mitten in die Folge.
+  async _holdBusy(fn) {
+    this._busyHold = (this._busyHold || 0) + 1;
+    this.busy = true;
+    try { return await fn(); } finally {
+      this._busyHold = Math.max(0, this._busyHold - 1);
+      this._releaseBusy();
+    }
+  },
+  _releaseBusy() { this.busy = (this._busyHold || 0) > 0; },
 
   _replaceIdee(row) {
     if (!row) return;
@@ -570,7 +591,7 @@ export const ideenBoardActions = {
       apply(id => prev.get(id));
       this.errorMessage = window.__app.t('ideenBoard.error.save');
     } finally {
-      this.busy = false;
+      this._releaseBusy();
     }
   },
 };

@@ -125,3 +125,55 @@ export function buildPageChatSzenenLines(szenen, { maxChars = 6000 } = {}) {
     '',
   ];
 }
+
+// Befund-Typen, die nur besser klingen sollen: beim Kappen nach den echten Fehlern.
+const LEKTORAT_STIL_TYPEN = new Set(['stil', 'wiederholung', 'ausdruck', 'füllwort', 'fuellwort']);
+
+/**
+ * Letztes Lektorat des Abschnitts (routes/jobs/shared/queries.js#getLatestPageCheck):
+ * Fazit, Stilanalyse und Szenen-Bewertungen ganz, die offenen Befunde je eine Zeile
+ * bis zum Deckel — Fehler vor Stil, sonst in Textreihenfolge. Ein Abschnitt mit
+ * über hundert Befunden trug sonst mehr Zeichen als sein eigener Text.
+ * @param {{checked_at?, fehler?, fehler_uebernommen?, szenen?, stilanalyse?, fazit?}|null} lektorat
+ * @returns {string[]}  Zeilen samt Leerzeile; [] = kein Block
+ */
+export function buildPageChatLektoratLines(lektorat, { maxChars = 12000 } = {}) {
+  if (!lektorat) return [];
+  const fehler = (Array.isArray(lektorat.fehler) ? lektorat.fehler : []).filter(f => f && f.original);
+  const szenen = (Array.isArray(lektorat.szenen) ? lektorat.szenen : []).filter(s => s && (s.titel || s.kommentar));
+  const uebernommen = Number(lektorat.fehler_uebernommen) || 0;
+  if (!fehler.length && !szenen.length && !lektorat.stilanalyse && !lektorat.fazit && !uebernommen) return [];
+
+  const datum = lektorat.checked_at ? String(lektorat.checked_at).slice(0, 16).replace('T', ' ') : null;
+  const out = [`=== LETZTES LEKTORAT DIESES ABSCHNITTS${datum ? ` (Stand ${datum})` : ''} ===`];
+  // Übernommene Befunde liefert der Loader nicht mit — die Zahl sagt dem Modell,
+  // dass sie erledigt sind.
+  if (uebernommen > 0) {
+    out.push(uebernommen === 1
+      ? '1 Befund bereits übernommen (steht im Text, hier ausgelassen); unten nur die übrigen.'
+      : `${uebernommen} Befunde bereits übernommen (stehen im Text, hier ausgelassen); unten nur die übrigen.`);
+  }
+  if (lektorat.fazit) out.push(`Fazit: ${lektorat.fazit}`);
+  if (lektorat.stilanalyse) out.push(`Stilanalyse: ${lektorat.stilanalyse}`);
+  if (szenen.length) {
+    out.push('Szenen:');
+    for (const s of szenen) {
+      out.push(`- ${s.titel ? `«${s.titel}»` : '?'}${s.wertung ? ` [${s.wertung}]` : ''}${s.kommentar ? `: ${s.kommentar}` : ''}`);
+    }
+  }
+  if (fehler.length) {
+    const rest = Math.max(0, maxChars - out.join('\n').length);
+    const fmt = (f) => `- [${f.typ || '?'}] «${f.original}» → «${f.korrektur ?? ''}»${f.erklaerung ? ` — ${f.erklaerung}` : ''}`;
+    const { lines, dropped } = _fit(fehler, fmt, rest, (f, i) => (LEKTORAT_STIL_TYPEN.has(f.typ) ? 1 : 0) * 1e6 + i);
+    out.push(dropped
+      ? `Offene Befunde (NUR ${lines.length} von ${fehler.length} aufgeführt, Fehler vor Stil):`
+      : 'Offene Befunde:');
+    out.push(...lines);
+  }
+  out.push(
+    '',
+    'Hinweis: Diese Beanstandungen stammen aus einem früheren Lektoratslauf. Der Abschnittstext kann seitdem überarbeitet worden sein — prüfe gegen den aktuellen Abschnitt (<abschnitt aktuell="ja">), bevor du dich darauf beziehst. Wiederhole bereits erledigte Punkte nicht; greife noch offene Beanstandungen auf, wenn der Autor danach fragt oder daran arbeitet.',
+    '',
+  );
+  return out;
+}

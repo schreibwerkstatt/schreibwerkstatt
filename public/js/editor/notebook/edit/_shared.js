@@ -60,3 +60,13 @@ export const AUTOSAVE_KEY = 'page';
 // in [trampoline.js] am Root-Spread (`app.startEdit()` → `__notebookCard.startEdit()`).
 
 export { EVT, FEATURE_BLOCK_MERGE, ZOOM_MAX, ZOOM_MIN, buildResolvedHtml, captureBlockCaret, checkPageConflict, clearDraft, clearNormalSnapshot, conflictBannerFrom, conflictText, contentRepo, editorHost, findInHtml, getActiveEditorContainer, handleEditorCopy, handleEditorCut, handleEditorPaste, htmlToText, installEditCounter, isEmptyManuscript, isNoChange, isOwnSentSave, isOwnServerSave, isPageConflict, localeTag, mergeBlocks, mergedToHtml, mountEditorHtml, NOTEBOOK_WRITER, readConflictBody, readDraft, readEditorPrefs, remoteAuthorFrom, restoreBlockCaret, runQuoteNormalize, savePage, stripLektoratMarks, trackMerge, tzOpts, writeDraft, writeEditorPrefs, writeNormalSnapshot };
+
+// Ist Server-Stempel `a` echt jünger als `b`? Über `Date.parse`, nicht per
+// String-Vergleich (Formate mit/ohne Millisekunden, `Z` vs. Offset). Nicht
+// lesbare Stempel zählen nie als jünger — wer keinen Vergleich hat, übernimmt
+// nichts.
+export function isNewerStamp(a, b) {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  return Number.isFinite(ta) && Number.isFinite(tb) && ta > tb;
+}

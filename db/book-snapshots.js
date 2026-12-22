@@ -7,8 +7,8 @@
 //
 //   createSnapshot(payload)        → { id, seq }
 //   listSnapshots(bookId)          → Meta-Zeilen (ohne content_json/extras_json)
-//   getSnapshot(bookId, id)        → Vollzeile inkl. content_json/extras_json
-//   getSnapshotView(bookId, id)    → wie getSnapshot, aber ohne extras_json
+//   getSnapshot(bookId, id)        → Meta + content_json/publication_json (ohne extras_json)
+//   getSnapshotView(bookId, id)    → wie getSnapshot + extras_summary/has_extras
 //   getSnapshotMeta(bookId, id)    → nur Meta-Spalten (kein JSON-Blob)
 //   getBaselineSnapshot(bookId)    → Fassung, deren Stand das Buch zuletzt hatte
 //   markRestored(bookId, id)       → restored_at = jetzt
@@ -66,14 +66,19 @@ function listSnapshots(bookId) {
   `).all(bookId);
 }
 
-// Vollzeile inkl. content_json (+ extras_json). Book-scoped, damit ein Snapshot
-// nie ueber Buchgrenzen hinweg gelesen wird.
-function getSnapshot(bookId, id) {
-  return db.prepare('SELECT * FROM book_snapshots WHERE id = ? AND book_id = ?').get(id, bookId) || null;
-}
-
 const META_COLS = `id, book_id, seq, kind, label, description, chars, words, pages, chapters,
   user_email, created_at, published_at, restored_at`;
+
+// Zeile mit Inhalt (content_json + publication_json), aber OHNE das MB-grosse
+// extras_json: Export, Restore, Drift und Dedup brauchen es nicht, und SQLite
+// liest eine Spalte nur, wenn sie selektiert ist. Den Rohblob liefert allein
+// getExtrasJson. Book-scoped, damit eine Fassung nie ueber Buchgrenzen hinweg
+// gelesen wird.
+const CONTENT_COLS = `${META_COLS}, content_json, publication_json`;
+
+function getSnapshot(bookId, id) {
+  return db.prepare(`SELECT ${CONTENT_COLS} FROM book_snapshots WHERE id = ? AND book_id = ?`).get(id, bookId) || null;
+}
 
 // Fuer Reader/Vergleich: alles ausser dem MB-grossen extras_json (dessen
 // Zaehl-Uebersicht steht vorberechnet in extras_summary).
@@ -104,14 +109,14 @@ function setExtrasSummary(bookId, id, summaryJson) {
 // sie zurueckgesetzt). Auto-Sicherungen zaehlen nur, wenn auf sie zurueckgesetzt
 // wurde: sie halten den Stand VOR einem Restore fest, nicht den danach. Gibt es
 // nur Sicherungen, faellt die Wahl auf die juengste Zeile ueberhaupt.
-// Vollzeile inkl. content_json/publication_json (MB) — nur serverseitig.
+// Zeile wie getSnapshot (content_json/publication_json, ohne extras_json) — nur serverseitig.
 function getBaselineSnapshot(bookId) {
   return db.prepare(`
-    SELECT * FROM book_snapshots
+    SELECT ${CONTENT_COLS} FROM book_snapshots
     WHERE book_id = ? AND (kind != 'auto_backup' OR restored_at IS NOT NULL)
     ORDER BY COALESCE(restored_at, created_at) DESC, id DESC LIMIT 1
   `).get(bookId) || db.prepare(`
-    SELECT * FROM book_snapshots WHERE book_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
+    SELECT ${CONTENT_COLS} FROM book_snapshots WHERE book_id = ? ORDER BY created_at DESC, id DESC LIMIT 1
   `).get(bookId) || null;
 }
 

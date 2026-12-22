@@ -15,21 +15,27 @@ const STT_MIME_CANDIDATES = [
 ];
 
 // Bekannte Whisper-Halluzinationen bei stillen/unverstaendlichen Segmenten.
-// EXACT trifft nur, wenn das ganze (normalisierte) Segment der Phrase gleicht;
-// PATTERNS treffen eindeutige Untertitel-/Copyright-Marker, die in echtem
-// Prosatext nicht vorkommen. Siehe `_isLikelyHallucination`.
-const STT_HALLUCINATION_EXACT = new Set([
+// Die EXACT-Listen treffen nur, wenn das ganze (normalisierte) Segment der
+// Phrase gleicht; PATTERNS treffen eindeutige Untertitel-/Copyright-Marker, die
+// in echtem Prosatext nicht vorkommen. Siehe `_isLikelyHallucination`.
+// DIALOG: Floskeln, die als Dialogzeile echt sein koennen („Tschüss.") — nur
+// verworfen, wenn das Modell selbst unsicher war.
+const STT_HALLUCINATION_DIALOG = new Set([
   'vielen dank',
-  'vielen dank fürs zuschauen',
   'vielen dank fürs zuhören',
   'vielen dank für ihre aufmerksamkeit',
-  'danke fürs zuschauen',
   'bis zum nächsten mal',
   'tschüss',
   'das war\'s',
+  'thank you',
+]);
+// BOILERPLATE: Video-Untertitel-Floskeln, die niemand diktiert — auch ohne
+// Konfidenz verworfen.
+const STT_HALLUCINATION_BOILERPLATE = new Set([
+  'vielen dank fürs zuschauen',
+  'danke fürs zuschauen',
   'untertitel',
   'untertitelung',
-  'thank you',
   'thanks for watching',
 ]);
 // Sender-Kuerzel, die Whisper aus Untertitel-Trainingsdaten mitbringt.
@@ -170,7 +176,10 @@ export const sttComputeMethods = {
   // Copyright nur mit Jahreszahl), damit Prosa wie „Sie arbeitete beim SRF."
   // durchkommt. `uncertain` kommt vom Proxy (Whisper-Konfidenz): `false` = das
   // Modell hat sicher Sprache gehoert, dann ist auch ein „Tschüss." als
-  // Dialogzeile echt; `null` = Backend liefert keine Konfidenz. Pure/testbar.
+  // Dialogzeile echt — Filter aus; `true` = alle Listen greifen; `null` =
+  // Backend liefert keine Konfidenz — dann nur Boilerplate und Muster, die
+  // Dialog-Floskeln bleiben (ohne Beleg fuer eine Halluzination waere jede
+  // echte Abschiedszeile still verloren). Pure/testbar.
   _isLikelyHallucination(text, uncertain = null) {
     if (uncertain === false) return false;
     const norm = String(text || '')
@@ -179,7 +188,8 @@ export const sttComputeMethods = {
       .trim()
       .toLowerCase();
     if (!norm) return false;
-    if (STT_HALLUCINATION_EXACT.has(norm)) return true;
+    if (STT_HALLUCINATION_BOILERPLATE.has(norm)) return true;
+    if (uncertain === true && STT_HALLUCINATION_DIALOG.has(norm)) return true;
     return STT_HALLUCINATION_PATTERNS.some((re) => re.test(norm));
   },
 

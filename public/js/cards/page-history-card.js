@@ -2,7 +2,7 @@
 // unter dem Editor.
 //
 // Daten (`pageHistory`, `activeHistoryEntryId`) bleiben am Root, weil
-// loadHistoryEntry auch Lektorat-State schreibt (findings, correctedHtml,
+// loadHistoryEntry auch Lektorat-State schreibt (findings, selectedFindings,
 // analysisOut). Sub ist reines Partial-Scope ohne eigenen State.
 
 export function registerPageHistoryCard() {

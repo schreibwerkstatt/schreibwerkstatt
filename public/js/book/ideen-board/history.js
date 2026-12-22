@@ -7,8 +7,8 @@
 //   { kind: 'idee-fields', id, before, after, cellBefore? }
 //        before/after: Teilmenge von { content, status, page_id, chapter_id }
 //        (Text, Stufe, Ort). `cellBefore` = Reihenfolge der Quellzelle vor einem
-//        Stufenwechsel — der Server setzt die Idee beim Wechsel auf 0 (oben), das
-//        Undo stellt ihren alten Platz wieder her.
+//        Stufen- oder Ortswechsel — der Server setzt die Idee beim Wechsel auf 0
+//        (oben), das Undo stellt ihren alten Platz wieder her.
 //   { kind: 'idee-order', before: [ids], after: [ids] }   — Reihenfolge EINER Zelle
 //   { kind: 'idee-link', id, op: 'add'|'remove', target_kind, target_id }
 //   { kind: 'create-ideen', ids }                         — Anlegen (auch mehrere Zeilen)
@@ -110,7 +110,8 @@ export const ideenBoardHistory = {
 
   async _applyIdeeRecord(rec, dir, top) {
     try {
-      const ok = await this._applyIdeeRecordInner(rec, dir, top);
+      // Eine Gruppe sind mehrere Schreibschritte: `busy` dazwischen nicht freigeben.
+      const ok = await this._holdBusy(() => this._applyIdeeRecordInner(rec, dir, top));
       this._memos = {};
       this._publishCounts();
       await this._ensureBoardSortables();
@@ -213,6 +214,7 @@ export const ideenBoardHistory = {
       body.restore = {
         created_at: row.created_at, status: ideeStatus(row),
         status_at: row.status_at || null, sort_order: row.sort_order || 0,
+        ...(row.anchored_at ? { anchored_at: row.anchored_at } : {}),
         ...(sources.length ? { sources } : {}),
       };
     } else if (sources.length) {

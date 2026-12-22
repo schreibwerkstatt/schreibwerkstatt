@@ -142,6 +142,10 @@ export const bookEditorActivationMethods = {
     el.dataset.rev = String(block._rev);
     this._syncBlockDiagrams(el, block);
     this._syncBlockCaptionNumbers(el, block);
+    // Neue Knoten: Suchtreffer in diesem Block zeigen ins Leere. Ausserhalb des
+    // x-effect gelesen — sonst würden Such-State-Felder Abhängigkeiten JEDES
+    // Block-Effekts, und jeder Tastendruck in der Suchleiste weckte alle.
+    queueMicrotask(() => this._scheduleFindRefresh?.());
   },
 
   // ── Klick-aktiviert-Block ─────────────────────────────────────────────
@@ -202,7 +206,9 @@ export const bookEditorActivationMethods = {
   // Abschnitt, Pfeil über die Abschnittsgrenze); ohne: aus dem Mausklick.
   async activateBlock(block, { caret = null } = {}) {
     if (this.activePageId === block.pageId) return;
-    if (!this._canEdit()) return;
+    // Anderswo gelöscht (structure.js#_onPageGone): nur noch lesen und
+    // verwerfen — Getipptes käme nie mehr auf den Server.
+    if (!this._canEdit() || block.deleted) return;
     const prevId = this.activePageId;
     if (prevId != null) {
       this._historyOnDeactivate(prevId);
@@ -286,9 +292,10 @@ export const bookEditorActivationMethods = {
     } catch { /* noop */ }
   },
 
-  // Nachbarabschnitt im Stream (dir -1/+1) oder null.
+  // Nachbarabschnitt im Stream (dir -1/+1) oder null. Gelöschte Abschnitte
+  // sind nicht aktivierbar — die Pfeiltaste springt über sie hinweg.
   _neighborBlock(block, dir) {
-    const pages = this.blocks.filter((b) => b.kind === 'page');
+    const pages = this.blocks.filter((b) => b.kind === 'page' && (!b.deleted || b === block));
     const i = pages.indexOf(block);
     return i < 0 ? null : pages[i + dir] || null;
   },

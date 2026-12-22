@@ -352,16 +352,16 @@ test('Undo: Bild-Metadaten übernehmen und Abbildung entfernen', () => {
   assertStepBefore(before, 'Bild entfernen');
 });
 
-test('Undo: Diagramm bearbeiten und entfernen', () => {
+test('Undo: Diagramm bearbeiten und entfernen', async () => {
   let editEl = mount('<pre class="mermaid" contenteditable="false">flowchart TD\n  A --> B</pre><p>x</p>');
   let before = editEl.innerHTML;
-  ctx({ _diagramEditEl: editEl.querySelector('pre'), diagramSource: 'flowchart TD\n  A --> C' }).applyDiagram();
+  await ctx({ _diagramEditEl: editEl.querySelector('pre'), diagramSource: 'flowchart TD\n  A --> C' }).applyDiagram();
   assert.match(editEl.querySelector('pre').textContent, /A --> C/);
   assertStepBefore(before, 'Diagramm bearbeiten');
 
   editEl = mount('<pre class="mermaid" contenteditable="false">flowchart TD\n  A --> B</pre><p>x</p>');
   before = editEl.innerHTML;
-  ctx({ _diagramEditEl: editEl.querySelector('pre') }).removeDiagram();
+  await ctx({ _diagramEditEl: editEl.querySelector('pre') }).removeDiagram();
   assert.ok(!(editEl.querySelector('pre')));
   assertStepBefore(before, 'Diagramm entfernen');
 });

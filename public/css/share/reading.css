@@ -82,10 +82,13 @@
 
 /* Anwendung der Lesekomfort-Einstellungen auf den Lese-Inhalt.
    font-scale skaliert die Body-Basisschrift; measure die Lesespaltenbreite;
-   data-reader-font wechselt Serif/Serifenlos. */
+   data-reader-font (am <html>, vor dem ersten Paint gesetzt) wechselt
+   Serif/Serifenlos. Ab 1100px bestimmt das Grid die Spaltenbreite
+   (share/comments.css): dort wirkt die Wahl als Differenz zur Standardbreite. */
+:root { --share-measure-delta: calc(var(--share-reader-measure, 70ch) - 70ch); }
 .share-content { font-size: calc(1em * var(--share-reader-font-scale, 1)); }
 .share-main { max-width: var(--share-reader-measure, 70ch); }
-body.share-page[data-reader-font="sans"] {
+html[data-reader-font="sans"] body.share-page {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
@@ -247,4 +250,22 @@ body.share-page[data-reader-font="sans"] {
 @media (max-width: 640px) {
   .share-feedback { padding: var(--share-space-18) var(--share-space-16) var(--share-space-24); }
   .share-feedback__star { font-size: 26px; }
+}
+
+/* ── Druckansicht ────────────────────────────────────────────────────────────
+   Gedruckt wird der Text: Bedienung (Werkzeuge, schwebende Knöpfe, Vorlese-Dock,
+   Kommentar-Leiste, Formulare, Fazit) fällt weg, der Kopf klebt nicht, die
+   Lesespalte nimmt die Seitenbreite, Papierfarben statt Dunkelmodus. */
+@media print {
+  .share-header__tools, .share-progress, .share-skip, .share-toc,
+  .share-comments, .share-general, .share-feedback, .share-footer,
+  .share-back-to-top, .share-resume, .share-promo, .tts-dock,
+  .share-sel-btn, .share-composer, .share-sheet, .share-thread-marker { display: none !important; }
+  html, body.share-page { background: #fff; color: #000; }
+  .share-header { position: static; box-shadow: none; }
+  .share-layout { display: block; max-width: none; padding: 0; }
+  .share-main, .share-layout .share-main { max-width: none; padding: 0; }
+  .share-content a { color: inherit; }
+  .share-content h1, .share-content h2, .share-content h3 { break-after: avoid; }
+  .share-content p { orphans: 3; widows: 3; }
 }

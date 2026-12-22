@@ -42,9 +42,8 @@ export function bucketByRoot(entries, resolveRoot) {
  * Präsenz-Matrix aus vor-aggregierten Kandidaten bauen.
  *
  * Spaltenauswahl über die geteilte Regel aus ./ranking.js: nach Fundstellen
- * absteigend, mehrfach belegte Entitäten zuerst. Einmal-Treffer würden die
- * Top-Spalten sonst fluten und die wiederkehrenden verdrängen — sie füllen nur
- * die Spalten auf, die nach den wiederkehrenden noch frei sind.
+ * absteigend. Einmal-Treffer stehen damit hinter den wiederkehrenden Entitäten
+ * und füllen nur die Spalten auf, die danach noch frei sind.
  *
  * Skalierung: ein globales Maximum über alle Zellen, Füllung ∝ √(Wert/Max).
  * Spalten-Normierung wurde verworfen, weil Entitäten oft nur in einem Kapitel

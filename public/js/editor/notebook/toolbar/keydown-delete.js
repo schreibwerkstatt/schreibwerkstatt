@@ -7,13 +7,23 @@
 // `_kbTodoDelete`, `_kbFigureCaption` und `_kbBlockBoundary` laufen auch im
 // Fokusmodus der SPA (Ausnahme am Focus-Hard-Stop); die listenfesten Merges
 // (`mergeLines`) und `_kbRangeDelete` nur im Notebook.
+//
+// Zwei Einstiege, eine Kette: der Keydown-Dispatcher (Hardware-Tasten) und
+// toolbar/beforeinput.js (alles, was keydown nicht deuten kann: IME,
+// Android-Tastaturen, Kontextmenü, Ersetzungen). Die Handler lesen vom Event
+// nur `key` ('Backspace' | 'Delete') und `preventDefault()` — beforeinput reicht
+// eine Lösch-Absicht in genau dieser Form (`deleteIntent`).
 
-import { getEditEl, placeCaretIn, findTodoLi, findFigcaption, findBlock, topLevelBlock, caretAtBlockStart, caretAtBlockEnd, MERGE_BLOCK_TAGS, ATOMIC_BLOCK_TAGS, BOUNDARY_WRAPPER_SEL, wrapperKids, kidEdgeLine } from './_shared.js';
+import {
+  getEditEl, placeCaretIn, findTodoLi, findFigcaption, findBlock, topLevelBlock, caretAtBlockStart, caretAtBlockEnd,
+  MERGE_BLOCK_TAGS, ATOMIC_BLOCK_TAGS, BOUNDARY_WRAPPER_SEL, wrapperKids, kidEdgeLine,
+  historyStep, collapsedRangeIn, isBlankLine, emptyParagraph,
+} from './_shared.js';
 import { TODO_TEXT_SEL, TODO_LIST_SEL } from '../../shared/todo-html.js';
 import { mergeBlocksManually, caretEdge } from '../../shared/block-edge.js';
 import {
   isListEl, promoteSubLists, prevListLine, nextListLine, caretAtLineEnd,
-  mergeLines, deleteRangeClean, removeEmptyAncestors,
+  mergeLines, deleteRangeClean, removeEmptyAncestors, clipRangeToEditable, preLinesToBr,
 } from '../line-merge.js';
 
 // Druckbares Zeichen, das eine Auswahl ersetzt. AltGr (Windows: Ctrl+Alt) und
@@ -41,10 +51,6 @@ function outermostList(li, top) {
   return list && !list.matches(TODO_LIST_SEL) ? list : null;
 }
 
-// Zeile ohne Inhalt: nur Caret-Platzhalter bzw. Leerraum, kein Bild, keine
-// Checkbox.
-const isBlankLine = (el) => !(el?.textContent || '').trim() && !el?.querySelector?.('img, input');
-
 // Eine Zeile (`line`: Block, Listenzeile oder `.todo-text`) aus ihrem Wrapper
 // an `receiver` anhängen. Eine Checkbox-Zeile geht samt Checkbox, leer
 // gewordene Hüllen bis `stop` (exklusive) ebenfalls.
@@ -59,10 +65,14 @@ function pullLine(receiver, line, stop) {
 // Merge über eine Blockgrenze — mit einer Regel für den leeren Empfänger: trägt
 // er nur den Caret-Platzhalter, verschwindet ER, statt die Quelle in seine Art
 // umzuformen (leerer Absatz vor einer Überschrift, vor einem Zitat, vor einer
-// Liste). Der Caret steht dann am Anfang der Quelle. Rückgabe: true = der
-// Empfänger wurde entfernt, `merge` lief nicht.
-function mergeOrDrop(receiver, source, merge) {
-  if (!isBlankLine(receiver) || receiver.contains(source) || source.contains(receiver)) {
+// Liste). Der Caret steht dann am Anfang der Quelle. `drop: false` merged
+// immer (Listen- und Checkbox-Zeilen holen auch in eine leere Zeile herein).
+// Ein Code-Block als Quelle gibt seine `\n`-Zeilen als `<br>` ab
+// (line-merge.js#preLinesToBr). Rückgabe: true = der Empfänger wurde entfernt,
+// `merge` lief nicht.
+function mergeOrDrop(receiver, source, merge, { drop = true } = {}) {
+  if (!drop || !isBlankLine(receiver) || receiver.contains(source) || source.contains(receiver)) {
+    if (source.tagName === 'PRE') preLinesToBr(source);
     merge(receiver, source);
     return false;
   }
@@ -75,7 +85,53 @@ function mergeOrDrop(receiver, source, merge) {
   return true;
 }
 
+// Wrapper, deren erste Zeile Delete am Ende eines anderen Wrappers hereinzieht:
+// die formatierten Wrapper plus Checkbox-Liste.
+const LINE_WRAPPER_SEL = `${BOUNDARY_WRAPPER_SEL}, ${TODO_LIST_SEL}`;
+
+// Erste Zeile in Leserichtung des Blocks `after`, den Delete am Ende einer
+// Zeile hereinzieht, deren Wrapper bzw. Liste hier endet. Ein absatz-artiger
+// Block ist selbst die Zeile; bei einem Wrapper die Randzeile seines ersten
+// Kinds (`kidEdgeLine`: Listenzeile, `.todo-text`, Zitat-/Gedichtzeile; ein
+// Code-Block ist eine Zeile). null: kein Ziel — Tabelle, Diagramm, Abbildung,
+// Trennlinie, Zitat im Zitat.
+function firstLineOf(after) {
+  if (!after) return null;
+  if (MERGE_BLOCK_TAGS.has(after.tagName)) return after;
+  if (!after.matches?.(LINE_WRAPPER_SEL)) return null;
+  return isListEl(after) ? kidEdgeLine(after, false) : kidEdgeLine(wrapperKids(after)[0], false);
+}
+
+// `receiver` holt die erste Zeile von `after` (siehe `firstLineOf`, der Aufrufer
+// hat sie geprüft): ein absatz-artiger Block wandert ganz per `merge`, aus
+// einem Wrapper nur die Zeile; ein dadurch leerer Wrapper verschwindet.
+function pullFollowing(receiver, after, merge, opts) {
+  const line = firstLineOf(after);
+  if (line === after) mergeOrDrop(receiver, after, merge, opts);
+  else mergeOrDrop(receiver, line, (r, s) => pullLine(r, s, after.parentNode), opts);
+}
+
+// Steht `block` am Rand (`back`: Anfang, sonst Ende) jeder Ebene bis `kid`
+// (exklusive) — kein Element und kein Text davor bzw. dahinter?
+function atEdgeWithin(block, kid, back) {
+  for (let n = block; n && n !== kid; n = n.parentNode) {
+    for (let s = back ? n.previousSibling : n.nextSibling; s; s = back ? s.previousSibling : s.nextSibling) {
+      if (s.nodeType === 1 || (s.nodeType === 3 && s.data.trim())) return false;
+    }
+  }
+  return true;
+}
+
 export const keydownDeleteMethods = {
+  // Lösch-Kette des Notebooks für Backspace/Delete (ohne den in beiden Modi
+  // laufenden `_kbProtectedNeighbour`): Auswahl über eine Blockgrenze, atomare
+  // Nachbarn, Verlauf, Checkbox-Liste, Legende, Wrapper-Grenzen — spezifisch
+  // vor generisch. Keydown und beforeinput rufen dieselbe Kette.
+  _kbNotebookDelete(e, app) {
+    return this._kbRangeDelete(e, app) || this._kbDeleteBlock(e, app) || this._kbMsgThread(e, app)
+      || this._kbTodoDelete(e, app) || this._kbFigureCaption(e, app) || this._kbBlockBoundary(e, app);
+  },
+
   // Auswahl über eine Blockgrenze hinweg (Absatz ↔ Zitat, Absatz ↔ Verlaufs-
   // zeile, Listenzeilen) mit Backspace/Delete löschen oder mit einem Zeichen
   // überschreiben: selbst löschen und die Randblöcke zusammenführen
@@ -89,7 +145,7 @@ export const keydownDeleteMethods = {
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
     const editEl = getEditEl();
     if (!editEl) return false;
-    this._structStep(app);
+    historyStep(app);
     if (!deleteRangeClean(editEl)) return false;
     if (del) e.preventDefault();
     app._markEditDirty?.();
@@ -106,12 +162,25 @@ export const keydownDeleteMethods = {
     const enter = e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey;
     const stamp = (e.metaKey || e.ctrlKey) && !e.altKey && e.code === 'Semicolon';
     if (!enter && !stamp) return;
+    this._collapseForInsert(app);
+  },
+
+  // Rumpf von `_kbCollapseForInsert`, auch für beforeinput (Einfügen über eine
+  // Auswahl, Beginn einer IME-Komposition): die Auswahl im Edit-Feld selbst
+  // löschen, der Caret steht danach an der Naht. Rückgabe: true = gelöscht.
+  _collapseForInsert(app) {
     const sel = document.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return false;
     const editEl = getEditEl();
     const range = sel.getRangeAt(0);
-    if (!editEl || !editEl.contains(range.startContainer) || !editEl.contains(range.endContainer)) return;
-    this._structStep(app);
+    if (!editEl || !editEl.contains(range.startContainer) || !editEl.contains(range.endContainer)) return false;
+    // Ein Ende in einer atomaren Insel (Tabelle, Diagramm, Chip) an deren Rand
+    // ziehen: weder `deleteRangeClean` noch `deleteContents` darf hineinschneiden.
+    clipRangeToEditable(range, editEl);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    if (range.collapsed) return false;
+    historyStep(app);
     if (!deleteRangeClean(editEl)) {
       range.deleteContents();
       range.collapse(true);
@@ -119,6 +188,7 @@ export const keydownDeleteMethods = {
       sel.addRange(range);
     }
     app._markEditDirty?.();
+    return true;
   },
 
   // Backspace/Delete-Sonderpfade: (a) per Klick markierte <hr> löschen; (b) einen
@@ -134,7 +204,7 @@ export const keydownDeleteMethods = {
     const selectedHr = editEl?.querySelector('hr.hr-selected');
     if (selectedHr) {
       e.preventDefault();
-      this._structStep(app);
+      historyStep(app);
       selectedHr.remove();
       app._markEditDirty?.();
       return true;
@@ -151,7 +221,7 @@ export const keydownDeleteMethods = {
     const neighbour = back ? top.previousElementSibling : top.nextElementSibling;
     if (neighbour && ATOMIC_BLOCK_TAGS.has(neighbour.tagName)) {
       e.preventDefault();
-      this._structStep(app);
+      historyStep(app);
       neighbour.remove();
       app._markEditDirty?.();
       return true;
@@ -170,7 +240,7 @@ export const keydownDeleteMethods = {
       const own = source.querySelector('br') || block.tagName !== neighbour.tagName;
       if (own && (source.textContent || '').trim()) {
         e.preventDefault();
-        this._structStep(app);
+        historyStep(app);
         mergeOrDrop(back ? neighbour : block, source, mergeBlocksManually);
         app._markEditDirty?.();
         return true;
@@ -191,10 +261,8 @@ export const keydownDeleteMethods = {
   _kbTodoDelete(e, app) {
     if (e.key !== 'Backspace' && e.key !== 'Delete') return false;
     const editEl = getEditEl();
-    const sel = editEl ? document.getSelection() : null;
-    if (!sel || sel.rangeCount === 0) return false;
-    const range = sel.getRangeAt(0);
-    if (!range.collapsed || !editEl.contains(range.startContainer)) return false;
+    const range = collapsedRangeIn(editEl);
+    if (!range) return false;
     const li = findTodoLi(range.startContainer, editEl);
     return li
       ? this._kbTodoDeleteInside(e, app, range, li, editEl)
@@ -217,9 +285,9 @@ export const keydownDeleteMethods = {
       // Zeile darüber ohne `.todo-text` (Alt-Markup): kein Ziel, No-Op statt
       // den Text vor die Liste zu setzen.
       if (prevLi && !prevSpan) return true;
-      this._structStep(app);
+      historyStep(app);
       if (prevSpan) {
-        this._mergeBlocksManually(prevSpan, span);
+        mergeBlocksManually(prevSpan, span);
         li.remove();
       } else {
         // Erste Zeile → raus aus der Liste. Inhalt kommt aus dem `.todo-text`,
@@ -243,17 +311,20 @@ export const keydownDeleteMethods = {
     // Zeile darunter ohne `.todo-text` (Alt-Markup): No-Op statt sie zu
     // überspringen.
     if (next && !nextSpan) return true;
-    // Letzte Zeile: nur absatz-artige Folgeblöcke hochziehen. Steht dahinter
-    // etwas anderes (Liste, Gedicht, <hr>) bzw. nichts, bleibt es ein No-Op —
-    // besser als der Default, der fremdes Markup ins Span schiebt.
-    const after = nextSpan ? null : topLevelBlock(li, editEl).nextElementSibling;
-    if (!nextSpan && (!after || !MERGE_BLOCK_TAGS.has(after.tagName))) return true;
-    this._structStep(app);
+    // Letzte Zeile: der Block hinter der Liste in DEREN Elternblock (steht sie
+    // im Zitat, der Absatz im Zitat — nie über den Zitatrand hinaus). Ein
+    // absatz-artiger kommt ganz, aus einem Wrapper (Zitat, Liste, Gedicht,
+    // Code-Block, Checkbox-Liste) nur die erste Zeile. Steht dahinter nichts
+    // davon (Tabelle, <hr>, Ende), bleibt es ein No-Op — besser als der
+    // Default, der fremdes Markup ins Span schiebt.
+    const after = nextSpan ? null : li.parentNode.nextElementSibling;
+    if (!nextSpan && !firstLineOf(after)) return true;
+    historyStep(app);
     if (nextSpan) {
-      this._mergeBlocksManually(span, nextSpan);
+      mergeBlocksManually(span, nextSpan);
       next.remove();
     } else {
-      this._mergeBlocksManually(span, after);
+      pullFollowing(span, after, mergeBlocksManually, { drop: false });
     }
     app._markEditDirty?.();
     return true;
@@ -279,7 +350,7 @@ export const keydownDeleteMethods = {
     const span = li?.querySelector(TODO_TEXT_SEL);
     if (!span) return false;
     e.preventDefault();
-    this._structStep(app);
+    historyStep(app);
     if (back) {
       mergeOrDrop(span, block, mergeBlocksManually);
     } else if (!mergeOrDrop(block, span, mergeBlocksManually)) {
@@ -308,10 +379,8 @@ export const keydownDeleteMethods = {
   _kbFigureCaption(e, app) {
     if (e.key !== 'Backspace' && e.key !== 'Delete') return false;
     const editEl = getEditEl();
-    const sel = editEl ? document.getSelection() : null;
-    if (!sel || sel.rangeCount === 0) return false;
-    const range = sel.getRangeAt(0);
-    if (!range.collapsed || !editEl.contains(range.startContainer)) return false;
+    const range = collapsedRangeIn(editEl);
+    if (!range) return false;
     const cap = findFigcaption(range.startContainer, editEl);
     if (!cap) return false;
     if (e.key === 'Delete') {
@@ -326,9 +395,8 @@ export const keydownDeleteMethods = {
     // Erst den Legendentext löschen. Im Focus-Editor nie das Bild: dort steht
     // es nur als gedimmtes Symbol, sein Verlust fiele nicht auf.
     if ((cap.textContent || '').trim() || app.focusActive) return true;
-    this._structStep(app);
-    const p = document.createElement('p');
-    p.appendChild(document.createElement('br'));
+    historyStep(app);
+    const p = emptyParagraph();
     fig.parentNode.replaceChild(p, fig);
     placeCaretIn(p);
     app._markEditDirty?.();
@@ -346,10 +414,8 @@ export const keydownDeleteMethods = {
   _kbBlockBoundary(e, app) {
     if (e.key !== 'Backspace' && e.key !== 'Delete') return false;
     const editEl = getEditEl();
-    const sel = editEl ? document.getSelection() : null;
-    if (!sel || sel.rangeCount === 0) return false;
-    const range = sel.getRangeAt(0);
-    if (!range.collapsed || !editEl.contains(range.startContainer)) return false;
+    const range = collapsedRangeIn(editEl);
+    if (!range) return false;
     const block = findBlock(range.startContainer, editEl);
     if (!block) return false;
     const top = topLevelBlock(block, editEl);
@@ -369,16 +435,17 @@ export const keydownDeleteMethods = {
   // tiefste letzte Zeile darüber, nie hinter eine Unterliste; Unterlisten der
   // verschwindenden Zeile rücken an deren Stelle (line-merge.js#mergeLines).
   // Erste Zeile + Backspace verlässt die Liste, letzte Zeile + Delete zieht
-  // den Folgeabsatz herein — wie bei den übrigen Wrappern.
+  // den Folgeabsatz herein — wie bei den übrigen Wrappern; folgt ein anderer
+  // Wrapper, dessen erste Zeile (`pullFollowing`).
   // `nested`: die Liste steckt in einem Wrapper (Liste im Zitat). Dann zieht
-  // Delete auf der letzten Zeile nur einen Absatz im selben Wrapper herein; am
-  // Rand des Wrappers bleibt es ein No-Op statt des Browser-Merges über die
+  // Delete auf der letzten Zeile nur aus dem selben Wrapper herein; am Rand des
+  // Wrappers bleibt es ein No-Op statt des Browser-Merges über die
   // Wrapper-Grenze (Inline-`style`).
   _kbListLine(e, app, range, li, list, nested = false) {
     if (e.key === 'Backspace') {
       if (!caretAtBlockStart(range, li)) return false;
       e.preventDefault();
-      this._structStep(app);
+      historyStep(app);
       const prev = prevListLine(li);
       if (prev) mergeLines(prev, li);
       else this._blockToParagraph(li, list);
@@ -388,14 +455,16 @@ export const keydownDeleteMethods = {
     if (!caretAtLineEnd(range, li)) return false;
     const next = nextListLine(li);
     const after = next ? null : list.nextElementSibling;
-    if (!next && (!after || !MERGE_BLOCK_TAGS.has(after.tagName))) {
-      if (!nested) return false;
+    if (!next && !firstLineOf(after)) {
+      // Ein Wrapper ohne Zeile vorn (Zitat im Zitat) ist No-Op, nie Browser-Merge.
+      if (!nested && !after?.matches?.(LINE_WRAPPER_SEL)) return false;
       e.preventDefault();
       return true;
     }
     e.preventDefault();
-    this._structStep(app);
-    mergeLines(li, next || after);
+    historyStep(app);
+    if (next) mergeLines(li, next);
+    else pullFollowing(li, after, mergeLines, { drop: false });
     app._markEditDirty?.();
     return true;
   },
@@ -406,43 +475,64 @@ export const keydownDeleteMethods = {
   // (`kidEdgeLine`). Ohne Nachbarn: Backspace am Anfang des ersten Kinds
   // verlässt den Wrapper (Inhalt wird zum Absatz davor) — dieselbe Regel wie in
   // der Checkbox-Liste; Delete am Ende des letzten Kinds zieht den Folgeabsatz
-  // herein.
+  // bzw. die erste Zeile eines folgenden Wrappers herein.
+  // Import-Markup trägt den Block teils tiefer (`li > p`, Zitat im Zitat, `div`
+  // im Zitat): dann zuerst der Nachbar im eigenen Elternblock; steht der Block
+  // am Rand seines Wrapper-Kinds, gilt er als dessen Zeile. Sonst No-Op — nie
+  // der native Merge (Inline-`style`).
   _kbBoundaryInside(e, app, range, block, wrapper) {
-    const kids = wrapperKids(wrapper);
-    const idx = kids.indexOf(block);
-    if (idx === -1) return false;
     const back = e.key === 'Backspace';
     if (!(back ? caretAtBlockStart(range, block) : caretAtBlockEnd(range, block))) return false;
+    const kids = wrapperKids(wrapper);
+    let idx = kids.indexOf(block);
+    if (idx === -1) {
+      const kid = kids.find((k) => k.contains(block));
+      const sib = back ? block.previousElementSibling : block.nextElementSibling;
+      if (sib || !kid || !atEdgeWithin(block, kid, back)) {
+        return this._kbMergeInsideWrapper(e, app, block, sib, block.parentNode, back);
+      }
+      idx = kids.indexOf(kid);
+    }
     const nb = back ? kids[idx - 1] : kids[idx + 1];
     if (nb) return this._kbMergeInsideWrapper(e, app, block, nb, wrapper, back);
     if (back) {
       e.preventDefault();
-      this._structStep(app);
+      historyStep(app);
       this._blockToParagraph(block, wrapper);
       app._markEditDirty?.();
       return true;
     }
-    // Nichts bzw. kein absatz-artiger Block dahinter: durchfallen lassen. Einen
-    // atomaren Nachbarn (<hr>, <figure>) hat `_kbDeleteBlock` bereits erledigt.
+    // Nichts bzw. kein Block mit Zeile dahinter: durchfallen lassen. Einen
+    // atomaren Nachbarn (<hr>, <figure>) hat `_kbDeleteBlock` bereits erledigt,
+    // Tabelle und Diagramm `_kbProtectedNeighbour`. Ein Wrapper ohne Zeile vorn
+    // (Zitat im Zitat) bleibt No-Op statt Browser-Merge.
     const after = wrapper.nextElementSibling;
-    if (!after || !MERGE_BLOCK_TAGS.has(after.tagName)) return false;
+    if (!firstLineOf(after)) {
+      if (!after?.matches?.(LINE_WRAPPER_SEL)) return false;
+      e.preventDefault();
+      return true;
+    }
     e.preventDefault();
-    this._structStep(app);
-    mergeOrDrop(block, after, mergeBlocksManually);
+    historyStep(app);
+    pullFollowing(block, after, mergeBlocksManually);
     app._markEditDirty?.();
     return true;
   },
 
   // Zeile auf Zeile innerhalb desselben Wrappers (beide Modi): an die
   // Randzeile des Nachbar-Kinds `nb`. Hat es keine (Abbildung, Tabelle,
-  // Verlauf im Zitat), bleibt es ein No-Op statt des Browser-Merges.
+  // Verlauf im Zitat) oder fehlt es, bleibt es ein No-Op statt des
+  // Browser-Merges. Leer gewordene Hüllen des Blocks (tieferes Import-Markup)
+  // bis zum Wrapper verschwinden mit.
   _kbMergeInsideWrapper(e, app, block, nb, wrapper, back) {
     const line = kidEdgeLine(nb, back);
     e.preventDefault();
     if (!line) return true;
-    this._structStep(app);
+    historyStep(app);
+    const holder = block.parentNode;
     if (back) mergeOrDrop(line, block, mergeLines);
     else mergeOrDrop(block, line, (r, s) => pullLine(r, s, wrapper));
+    if (holder !== wrapper) removeEmptyAncestors(holder, wrapper);
     app._markEditDirty?.();
     return true;
   },
@@ -464,7 +554,7 @@ export const keydownDeleteMethods = {
     const line = isListEl(wrapper) ? kidEdgeLine(wrapper, back) : kidEdgeLine(kid, back);
     e.preventDefault();
     if (!line) return true;
-    this._structStep(app);
+    historyStep(app);
     if (back) {
       mergeOrDrop(line, block, mergeLines);
     } else {
@@ -486,23 +576,22 @@ export const keydownDeleteMethods = {
   // Caret an den Absatz-Anfang, also dorthin, wo er vor dem Backspace stand.
   _blockToParagraph(block, wrapper, contentEl = block) {
     if (block.tagName === 'LI') promoteSubLists(block);
+    if (block.tagName === 'PRE') preLinesToBr(contentEl);
     const p = document.createElement('p');
     while (contentEl?.firstChild) p.appendChild(contentEl.firstChild);
     if (!p.childNodes.length) p.appendChild(document.createElement('br'));
     if (block === wrapper) {
       wrapper.parentNode.replaceChild(p, wrapper);
     } else {
+      const holder = block.parentNode;
       wrapper.parentNode.insertBefore(p, wrapper);
       block.remove();
+      // Tieferes Import-Markup (`li > p`, Zitat im Zitat): leere Hüllen dazwischen.
+      if (holder !== wrapper) removeEmptyAncestors(holder, wrapper);
       // Nur ein wirklich leerer Wrapper geht — eine Liste, Abbildung oder
       // Tabelle darin ist Inhalt, auch ohne Text-Block daneben.
       if (!wrapper.children.length && !(wrapper.textContent || '').trim()) wrapper.remove();
     }
     placeCaretIn(p);
-  },
-
-  // Verschmilzt `source` ans Ende von `receiver` (shared/block-edge.js).
-  _mergeBlocksManually(receiver, source) {
-    mergeBlocksManually(receiver, source);
   },
 };

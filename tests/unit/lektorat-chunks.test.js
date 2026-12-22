@@ -98,6 +98,27 @@ test('chunkContext: Text davor/danach desselben Abschnitts, gekürzt an Absatzgr
   assert.equal(chunkContext(text, chunks[0]).before, null);
 });
 
+test('chunkContext: höchstens CHUNK_CONTEXT_CHARS, auch bei langen Absätzen; Schnitt an Satzgrenze', () => {
+  const { CHUNK_CONTEXT_CHARS } = require('../../lib/lektorat-chunks');
+  // Absätze von ~5000 Zeichen: an einer Absatzgrenze innerhalb des Fensters lässt sich nicht schneiden.
+  const text = longText(6, 5000);
+  const chunks = chunkText(text);
+  assert.ok(chunks.length >= 2);
+  const { before, after } = chunkContext(text, chunks[1]);
+  assert.ok(before.length <= CHUNK_CONTEXT_CHARS, `davor ${before.length}`);
+  assert.ok(after.length <= CHUNK_CONTEXT_CHARS, `danach ${after.length}`);
+  assert.ok(before.length > CHUNK_CONTEXT_CHARS / 2 && after.length > CHUNK_CONTEXT_CHARS / 2, 'Fenster genutzt');
+  assert.ok(text.slice(0, chunks[1].start).trimEnd().endsWith(before));
+  assert.ok(text.slice(chunks[1].start + chunks[1].text.length).trimStart().startsWith(after));
+  assert.match(before, /^Ein Satz/, 'davor beginnt an einem Satzanfang');
+  assert.match(after, /\.$/, 'danach endet an einem Satzende');
+  // Absatzgrenze im Fenster: dort geschnitten.
+  const para = 'Kurz davor.\n\n' + 'Ein Satz, der den Absatz füllt. '.repeat(30).trim();
+  const ctx = chunkContext(para + '\n\nSTÜCK', { start: para.length + 2, text: 'STÜCK' });
+  assert.ok(ctx.before.startsWith('Ein Satz') || ctx.before.startsWith('Kurz davor.'));
+  assert.ok(ctx.before.length <= CHUNK_CONTEXT_CHARS);
+});
+
 test('chunkingApplies: nur im Split, nicht lokal, über der Schwelle; 0 = aus', () => {
   appSettings.set('ai.lektorat_chunk_chars', 10000);
   assert.equal(chunkingApplies(12000, { split: true }), true);

@@ -338,3 +338,41 @@ test('Abschnitt/Kapitel loeschen (Content-Store): Ideen werden Buch-Ideen, Statu
   }
   assert.equal(ideenDb.getIdee(p).status, 'verworfen');
 });
+
+test('Manuelle Reihenfolge: ein Ortswechsel setzt den Rang zurueck, derselbe Ort nicht', () => {
+  seed();
+  const a = mkIdee({ pageId: 10 });
+  const b = mkIdee({ pageId: 10 });
+  ideenDb.reorderIdeen(1, A, [a, b]);
+  ideenDb.updateIdee(b, A, { page_id: 10, chapter_id: null });
+  assert.equal(ideenDb.getIdee(b).sort_order, 2, 'gleicher Anker ist kein Zellwechsel');
+  ideenDb.updateIdee(b, A, { page_id: 11, chapter_id: null });
+  assert.equal(ideenDb.getIdee(b).sort_order, 0);
+  ideenDb.reorderIdeen(1, A, [b]);
+  ideenDb.updateIdee(b, A, { page_id: null, chapter_id: null });
+  assert.equal(ideenDb.getIdee(b).sort_order, 0, 'Anker loesen ist ein Zellwechsel');
+});
+
+test('anchored_at: gesetzt beim Anlegen, neu nur beim Ortswechsel', () => {
+  seed();
+  const id = mkIdee({ pageId: 10 });
+  const t0 = '2020-01-01T00:00:00.000Z';
+  db.prepare('UPDATE ideen SET anchored_at = ?, created_at = ? WHERE id = ?').run(t0, t0, id);
+  ideenDb.updateIdee(id, A, { status: 'in_arbeit', content: 'neu' });
+  assert.equal(ideenDb.getIdee(id).anchored_at, t0, 'Stufe/Text aendern den Ort nicht');
+  ideenDb.updateIdee(id, A, { page_id: 10, chapter_id: null });
+  assert.equal(ideenDb.getIdee(id).anchored_at, t0, 'gleicher Anker');
+  ideenDb.updateIdee(id, A, { page_id: 11, chapter_id: null });
+  assert.ok(ideenDb.getIdee(id).anchored_at > t0);
+  assert.ok(ideenDb.getIdee(mkIdee()).anchored_at, 'neue Idee traegt ihn');
+});
+
+test('anchored_at: Wiederherstellen uebernimmt den Snapshot, sonst das Anlegedatum', () => {
+  seed();
+  const created = '2021-03-01T10:00:00.000Z';
+  const anchored = '2022-05-01T10:00:00.000Z';
+  const a = mkIdee({ pageId: 10, restore: { createdAt: created, anchoredAt: anchored, status: 'offen', statusAt: null, sortOrder: 0 } });
+  assert.equal(ideenDb.getIdee(a).anchored_at, anchored);
+  const b = mkIdee({ pageId: 10, restore: { createdAt: created, status: 'offen', statusAt: null, sortOrder: 0 } });
+  assert.equal(ideenDb.getIdee(b).anchored_at, created);
+});

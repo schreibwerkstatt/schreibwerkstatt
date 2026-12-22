@@ -36,8 +36,8 @@ const IDEEN_QUERIES = {
 
 function restoreIdeen(arr, { bookId, email, pageOf, chapterOf }) {
   const insIdee = db.prepare(`INSERT INTO ideen
-    (book_id,page_id,chapter_id,user_email,content,status,status_at,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?)`);
+    (book_id,page_id,chapter_id,user_email,content,status,status_at,created_at,anchored_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?)`);
   const ideeMap = new Map();
   for (const r of arr('ideen')) {
     let pid = null; let cid = null;
@@ -45,7 +45,7 @@ function restoreIdeen(arr, { bookId, email, pageOf, chapterOf }) {
     else if (r.chapter_id != null) { cid = chapterOf(r.chapter_id); if (!cid) continue; }
     const status = normalizeIdeeStatus(r.status ?? (r.erledigt ? 'erledigt' : 'offen'));
     const res = insIdee.run(bookId, pid, cid, email, r.content, status, r.status_at ?? r.erledigt_at ?? null,
-      r.created_at || _now(), r.updated_at || _now());
+      r.created_at || _now(), r.anchored_at || r.created_at || _now(), r.updated_at || _now());
     ideeMap.set(r.id, res.lastInsertRowid);
   }
   const insSource = db.prepare('INSERT INTO idea_sources (idea_id,kind,ref,created_at) VALUES (?,?,NULL,?)');

@@ -72,25 +72,34 @@ export const nextStepsMethods = {
     // Buch einen Schritt dauerhaft aus.
     if (this.overviewShowsOtherBook()) return [];
     const tree = Alpine.store('nav').tree || [];
-    const d = {
+    const pages = Alpine.store('nav').pages || [];
+    const rollup = this._chapterRollup();
+    const latest = this.overviewLatest();
+    const analysisAt = Alpine.store('jobs').alleAktualisierenLastRunAt;
+    // Das Template ruft die Methode zweimal je Render (x-if + x-for), und der
+    // Veraltet-Check läuft über alle Abschnitte. Deps: alles, was die Auswahl
+    // liest — `hints.dismissed` wechselt beim Wegklicken seine Identität.
+    const deps = [
+      this.overviewBookId, tree, pages, rollup, latest, analysisAt, hints.dismissed,
+      this.overviewIdeen, this.overviewFiguren, this.overviewForbidden, this.overviewLoadErrors,
+      this.overviewBuchtyp, this.overviewBookChatSessions, this.overviewIsFinished,
+    ];
+    return this._memo('nextSteps', deps, () => computeNextSteps({
       bookId: this.overviewBookId,
       tree,
       ideen: this.overviewIdeen,
       figurenCount: (this.overviewFiguren || []).length,
       figurenForbidden: (this.overviewForbidden || []).includes('figuren'),
       figurenFailed: (this.overviewLoadErrors || []).includes('figuren'),
-      chars: Number(this.overviewLatest()?.chars) || 0,
+      chars: Number(latest?.chars) || 0,
       buchtyp: this.overviewBuchtyp,
-      pageCount: (Alpine.store('nav').pages || []).length,
+      pageCount: pages.length,
       bookChatSessions: this.overviewBookChatSessions,
       isFinished: this.overviewIsFinished,
-      isExcluded: this._chapterRollup().isExcluded,
-      analysisAt: Alpine.store('jobs').alleAktualisierenLastRunAt,
-      pages: Alpine.store('nav').pages || [],
-    };
-    // Kein Memo: `hints.dismissed` und `nav.tree` wechseln ihre Identität bei
-    // jeder Änderung, die Auswahl selbst ist ein einziger Durchlauf.
-    return computeNextSteps(d, key => hints.isOpen(key));
+      isExcluded: rollup.isExcluded,
+      analysisAt,
+      pages,
+    }, key => hints.isOpen(key)));
   },
 
   overviewNextStepText(s) {

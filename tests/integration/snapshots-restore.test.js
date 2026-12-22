@@ -277,3 +277,88 @@ test('GET Fassung: defektes JSON → 422, Extras-Übersicht ohne Rohblob', async
   db.prepare("UPDATE book_snapshots SET content_json = '{kaputt' WHERE id = ?").run(snap.id);
   assert.equal((await srv.api('GET', `/snapshots/${s.bookId}/${snap.id}`)).status, 422);
 });
+
+test('Veröffentlicht-Markierung entfernen braucht die Owner-Rolle (sonst umgeht es den Lösch-Schutz)', async () => {
+  const s = await seedFixture();
+  const snap = await capture(s.bookId);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: true })).status, 200);
+  srv.user = EDITOR;
+  // Markieren darf ein Editor weiterhin (idempotent), Entfernen nicht.
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: true })).status, 200);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: false })).status, 403);
+  assert.equal((await srv.api('DELETE', `/snapshots/${s.bookId}/${snap.id}`)).status, 409);
+  srv.user = OWNER;
+  const off = await srv.api('POST', `/snapshots/${s.bookId}/${snap.id}/publish`, { published: false });
+  assert.equal(off.status, 200);
+  assert.equal(off.json.published_at, null);
+});
+
+// Hin-und-her-Restore zwischen zwei Fassungen: der Stand vor jedem Restore
+// existiert schon als Fassung → keine Sicherung. Gilt auch, wenn das Buch
+// Publikationsdaten hat (der Restore schreibt sie neu → updated_at) oder ein
+// Arbeitsfeld geaendert wurde, das ein Restore gar nicht zuruecksetzt.
+async function restoreRoundTrip(s) {
+  const snap1 = await capture(s.bookId);
+  await cs.savePage(s.a1.id, { html: '<p>Zweiter Stand</p>' }, reqCtx());
+  const snap2 = await capture(s.bookId);
+  return { snap1, snap2 };
+}
+
+test('Restore-Dedup: Publikationsdaten (updated_at) erzwingen keine Sicherung', async () => {
+  const s = await seedFixture();
+  require('../../db/book-publication').upsertMeta(s.bookId, { author_name: 'Ada' });
+  const { snap1, snap2 } = await restoreRoundTrip(s);
+  // updated_at des Restores muss sich sichtbar vom Capture unterscheiden.
+  db.prepare("UPDATE book_publication SET updated_at = '2020-01-01T00:00:00.000Z' WHERE book_id = ?").run(s.bookId);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
+  db.prepare("UPDATE book_publication SET updated_at = '2021-01-01T00:00:00.000Z' WHERE book_id = ?").run(s.bookId);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap2.id}/restore`)).status, 200);
+  const list = (await srv.api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
+  assert.deepEqual(list.map(x => x.kind), ['manual', 'manual']);
+});
+
+test('Restore-Dedup: Arbeitsfelder (Ziele) erzwingen keine Sicherung', async () => {
+  const s = await seedFixture();
+  const { snap1, snap2 } = await restoreRoundTrip(s);
+  require('../../db/book-settings').saveBookSettings(s.bookId, { goal_target_chars: 99999 });
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
+  assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap2.id}/restore`)).status, 200);
+  const list = (await srv.api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
+  assert.deepEqual(list.map(x => x.kind), ['manual', 'manual']);
+});
+
+test('Restore-Dedup: was ein Restore ueberschreibt, sichert er vorher', async () => {
+  const s = await seedFixture();
+  const bp = require('../../db/book-publication');
+  bp.upsertMeta(s.bookId, { author_name: 'Ada' });
+  const { snap1 } = await restoreRoundTrip(s);
+  const c = reqCtx();
+  // Jede dieser Aenderungen ginge beim Restore verloren → je eine Sicherung
+  // (auch die erste: Baseline ist dort noch Fassung 2, nicht Fassung 1).
+  const changes = [
+    () => require('../../db/book-settings').setBookCitationSettings(s.bookId, { citation_style: 'numeric' }),
+    () => bp.upsertMeta(s.bookId, { author_name: 'Bea' }),
+    () => bp.setCover(s.bookId, Buffer.from('fake-cover'), 'image/png'),
+    () => cs.updateBook(s.bookId, { name: 'Neuer Titel', description: '' }, c),
+  ];
+  for (const change of changes) {
+    await change();
+    assert.equal((await srv.api('POST', `/snapshots/${s.bookId}/${snap1.id}/restore`)).status, 200);
+  }
+  const list = (await srv.api('GET', `/snapshots/${s.bookId}`)).json.snapshots;
+  assert.equal(list.filter(x => x.kind === 'auto_backup').length, changes.length,
+    JSON.stringify(list.map(x => x.kind)));
+});
+
+test('Inhalts-Reads (Export, Restore, Drift, Dedup) lesen das MB-grosse extras_json nicht mit', async () => {
+  const s = await seedFixture();
+  const snap = await capture(s.bookId);
+  db.prepare("UPDATE book_snapshots SET extras_json = '{\"analysis\":{}}' WHERE id = ?").run(snap.id);
+  const snapshots = require('../../db/book-snapshots');
+  for (const row of [snapshots.getSnapshot(s.bookId, snap.id), snapshots.getBaselineSnapshot(s.bookId)]) {
+    assert.ok(row && row.content_json, 'Inhalt da');
+    assert.equal(row.seq, snap.seq);
+    assert.equal('extras_json' in row, false);
+  }
+  assert.ok(snapshots.getExtrasJson(s.bookId, snap.id), 'Rohblob bleibt ueber getExtrasJson erreichbar');
+});

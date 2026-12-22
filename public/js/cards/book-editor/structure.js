@@ -102,6 +102,10 @@ export const bookEditorStructureMethods = {
     if (this.conflictResolution?.pageId === block.pageId) this.conflictResolution = null;
     block.conflict = null;
     block.saveError = '';
+    // Steht der Caret darin: verlassen. Ein gelöschter Abschnitt ist nicht mehr
+    // bearbeitbar (activation.js#activateBlock) — weiter Getipptes landete nur
+    // noch im Entwurf, nie auf dem Server.
+    if (this.activePageId === block.pageId) this._deactivateBlock?.();
   },
 
   // «Verwerfen» am gelöschten Block: Text und Entwurf weg.
@@ -125,11 +129,31 @@ export const bookEditorStructureMethods = {
     // Der Kapitel-Kopf bleibt stehen, auch wenn sein letzter Abschnitt fällt:
     // ein leeres Kapitel ist weiterhin Gliederung (wie nach einem Neuladen).
     this.blocks = next;
-    // Treffer und Kommentar-Anker können auf den entfernten Block zeigen.
-    this.findMatches = [];
-    this.findIndex = -1;
+    // Treffer und Kommentar-Anker können auf den entfernten Block zeigen: die
+    // Treffer des Abschnitts sofort weg (samt Markierung), der Rest der Suche
+    // rechnet neu und bleibt an seiner Stelle (find.js#_scheduleFindRefresh).
+    this._dropFindMatchesOf?.(block.pageId);
+    this._scheduleFindRefresh?.();
     this._scheduleCommentRecompute?.();
     this.$nextTick?.(() => this._initOutlineObserver?.());
+  },
+
+  // Kapitel-Eintrag des Seitenbaums zum Kapitel-Kopf im Stream (Bearbeitungs-
+  // stand). Ein Index statt `tree.find(...)` je Kopf und Render. Der Baum wird
+  // an Ort und Stelle verändert (push/splice), darum hängt der Index an Array
+  // UND Länge und jeder Treffer wird gegengeprüft — sonst Linearsuche.
+  chapterTreeItem(chapterId) {
+    const tree = window.Alpine?.store('nav')?.tree || [];
+    const index = this._memo('chapterTreeIndex', [tree, tree.length], () => {
+      const m = new Map();
+      // Erster Treffer gewinnt — wie `find`.
+      tree.forEach((it, i) => { if (it?.type === 'chapter' && !m.has(String(it.id))) m.set(String(it.id), i); });
+      return m;
+    });
+    const i = index.get(String(chapterId));
+    const hit = i != null ? tree[i] : null;
+    if (hit?.type === 'chapter' && String(hit.id) === String(chapterId)) return hit;
+    return tree.find((it) => it?.type === 'chapter' && String(it.id) === String(chapterId)) || null;
   },
 
   // «Neu laden» in der Hinweisleiste: regulärer Neuaufbau (sichert vorher,

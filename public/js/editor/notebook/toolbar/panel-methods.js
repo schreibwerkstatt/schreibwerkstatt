@@ -18,7 +18,9 @@
 // Nur Notebook (harte Regel „Editor-Spezifikation").
 
 import { getEditEl, caretRangeIn, rangeAtEnd } from './_shared.js';
-import { blockInsertTarget, panelAnchorRect, placeCaretInSlotAfter, restoreEditorRange } from './caret-panel.js';
+import {
+  blockInsertTarget, liveEditTarget, panelAnchorRect, placeCaretInSlotAfter, restoreEditorRange,
+} from './caret-panel.js';
 import { computePopoverPos, viewportBand } from '../../../popover-anchor.js';
 
 // Abstand Panel ↔ Bandrand für die Höhenrechnung und Untergrenze, unter der die
@@ -183,6 +185,31 @@ export const panelMethods = {
     if (kind === 'table') this.openTableDialog(target.replace, { after: target.after });
     else if (kind === 'diagram') this.openDiagramDialog(target.replace, { after: target.after });
     else if (kind === 'image') this.insertImageAtCaret(target);
+  },
+
+  // ── Ziel noch da? ─────────────────────────────────────────────────────────
+
+  /** Einfügeziel (`blockInsertTarget`) gegen den AKTUELLEN Editor-Inhalt
+   *  auflösen: ein abgehängter Anker (Inhalt neu gemountet, während Dialog
+   *  oder Upload liefen) wird über seine Block-ID wiedergefunden
+   *  (caret-panel.js#liveEditTarget). War ein Anker gesetzt und ist keiner mehr
+   *  auffindbar, gilt die aktuelle Caret-Stelle statt «ans Ende». */
+  _liveInsertTarget({ replace = null, after = null } = {}) {
+    const editEl = getEditEl();
+    if (!editEl) return { replace: null, after: null };
+    const r = liveEditTarget(replace, editEl);
+    const a = liveEditTarget(after, editEl);
+    if ((replace || after) && !r && !a) return blockInsertTarget(editEl, this._editRangeForInsert(editEl));
+    return { replace: r, after: a };
+  },
+
+  /** Hinweis, wenn das bearbeitete Element beim Übernehmen nicht mehr im Text
+   *  steht (Remote-Update, Undo) — es wird dann nichts geschrieben. */
+  _staleTargetToast(jobType) {
+    const app = window.__app;
+    app?._showJobToast?.({
+      message: app?.t?.('editor.dialog.staleTarget'), severity: 'warn', jobType, bookId: null,
+    });
   },
 
   // ── Block-Dialoge ─────────────────────────────────────────────────────────

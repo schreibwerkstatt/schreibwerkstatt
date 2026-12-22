@@ -283,19 +283,20 @@ function metricsForBooks(userEmail, bookIds) {
     const t = row(r.book_id); if (t) { t.exports = r.n; t.export_last_at = r.last_at || null; }
   }
 
-  // Offene Lektorats-Befunde: Summe der Fundstellen aus dem JEWEILS juengsten
-  // page_checks-Eintrag pro Seite (= aktueller Stand), gleiche Konvention wie
-  // /me/profile-stats.
+  // Lektorats-Befunde: Summe der GEMELDETEN Fundstellen (`error_count`) aus dem
+  // jeweils juengsten page_checks-Eintrag pro Seite — Uebernahmen sind nicht
+  // abgezogen (die offene Zahl rechnet nur die Fehler-Heatmap, lib/lektorat-findings.js).
+  // „Juengster" = checked_at, bei Gleichstand id (lib/lektorat-findings.js#compareChecks),
+  // wie /me/profile-stats.
   for (const r of db.prepare(`
-    SELECT pc.book_id, COUNT(*) AS pages_checked,
-           COALESCE(SUM(pc.error_count), 0) AS findings
-      FROM page_checks pc
-      JOIN (SELECT page_id, MAX(checked_at) AS mx
-              FROM page_checks WHERE book_id IN (${ph}) GROUP BY page_id) m
-        ON m.page_id = pc.page_id AND m.mx = pc.checked_at
-     WHERE pc.book_id IN (${ph})
-     GROUP BY pc.book_id
-  `).all(...ids, ...ids)) {
+    SELECT book_id, COUNT(*) AS pages_checked,
+           COALESCE(SUM(error_count), 0) AS findings
+      FROM (SELECT book_id, error_count,
+                   ROW_NUMBER() OVER (PARTITION BY page_id ORDER BY checked_at DESC, id DESC) AS rn
+              FROM page_checks WHERE book_id IN (${ph}))
+     WHERE rn = 1
+     GROUP BY book_id
+  `).all(...ids)) {
     const t = row(r.book_id); if (t) { t.findings = r.findings; t.pages_checked = r.pages_checked; }
   }
 

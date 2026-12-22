@@ -45,3 +45,22 @@ test('compareChecks: Zeit, bei Gleichstand id', () => {
   assert.equal(latestCheck([b, a]), b, 'gleiche Zeit → groessere id');
   assert.equal(latestCheck([]), null);
 });
+
+test('Annahme-Zeitpunkt je Eintrag (at) schlägt saved_at des Laufs', () => {
+  // Alter Lauf R1: A am 02.01. übernommen, saved_at später neu gestempelt (05.01.,
+  // z.B. Gespeichert-Schalter). Jüngster Lauf R2 (03.01.) meldet A erneut: das ist
+  // ein weiteres Vorkommen — die Annahme von R1 steckte schon im Text, den R2 sah.
+  const r1 = { id: 1, checked_at: '2026-01-01T00:00:00.000Z', saved_at: '2026-01-05T00:00:00.000Z',
+    applied_errors_json: js({ ...F('stil', 'A'), at: '2026-01-02T00:00:00.000Z' }) };
+  const latest = { id: 2, checked_at: '2026-01-03T00:00:00.000Z', errors_json: js(F('stil', 'A')) };
+  assert.equal(pageFindings(latest, [r1]).open.length, 1, 'at vor dem jüngsten Lauf → bleibt offen');
+
+  // Eine nach R2 gebuchte Annahme (at nach checked_at) deckt den Befund.
+  const r1b = { ...r1, saved_at: '2026-01-02T00:00:00.000Z',
+    applied_errors_json: js({ ...F('stil', 'A'), at: '2026-01-04T00:00:00.000Z' }) };
+  assert.equal(pageFindings(latest, [r1b]).open.length, 0, 'at nach dem jüngsten Lauf → gedeckt');
+
+  // Alte Einträge ohne at fallen auf saved_at zurück (bisheriges Verhalten).
+  const legacy = { ...r1, applied_errors_json: js(F('stil', 'A')) };
+  assert.equal(pageFindings(latest, [legacy]).open.length, 0);
+});

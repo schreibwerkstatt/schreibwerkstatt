@@ -12,6 +12,7 @@ let calls = [];
 globalThis.fetch = async (url) => { calls.push(String(url)); return { ok: true, status: 200, json: async () => ({}), clone() { return this; } }; };
 globalThis.__app = {
   t: (k, p) => (p && Object.keys(p).length ? `${k}|${JSON.stringify(p)}` : k),
+  tn: (k, n) => `${k}|${n}`,
   appPrompt: async () => { prompted++; return 'Text'; },
   appConfirm: async () => true,
 };
@@ -28,6 +29,7 @@ function card(ideen, extra = {}) {
     selectionVisibleIds() { return this.ideen.map(i => i.id); },
     isStageActive: () => true,
     _beginHistoryGroup() {}, _endHistoryGroup() {},
+    async _holdBusy(fn) { return fn(); },
     ...extra,
   };
 }

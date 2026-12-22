@@ -2,6 +2,11 @@
 // abgeleitete Gliederung + IntersectionObserver für die aktive Markierung.
 // Methoden in den Card-Scope gespreadet (gemeinsames `this`).
 
+import { scrollParent } from '../../utils/scroll-parent.js';
+
+// Höchstens so viele Frames auf das Layout des Streams warten (_restoreScrollAnchor).
+const RESTORE_SCROLL_MAX_FRAMES = 30;
+
 // Liste der Outline-Items, abgeleitet aus blocks: pro Kapitel ein Knoten mit
 // seinen Pages, Pages vor dem ersten Kapitel in einem `solos`-Bucket. Beide
 // Knoten-Typen tragen dieselbe `pages`-Liste, damit das Template EINEN Zweig
@@ -151,6 +156,50 @@ export const bookEditorOutlineMethods = {
       } else if (aRect.bottom > cRect.bottom - pad) {
         outline.scrollTop += aRect.bottom - (cRect.bottom - pad);
       }
+    },
+
+    // Scrollposition über einen Neuaufbau desselben Buchs («Neu laden», Server
+    // wieder da): gemerkt wird der Abschnitt oben im Bild und sein Abstand zur
+    // Fensterkante, nicht die Pixel-Position — beim Leeren des Streams klemmt
+    // der Browser den Scroll ohnehin auf 0. null, wenn nichts zu merken ist.
+    _captureScrollAnchor() {
+      const id = this.visiblePageId ?? this.activePageId;
+      if (id == null) return null;
+      const el = this.$root?.querySelector?.(`[data-outline-page-id="${id}"]`);
+      if (!el) return null;
+      return { pageId: id, top: el.getBoundingClientRect().top };
+    },
+
+    // Nach dem Rendern: denselben Abschnitt wieder auf denselben Abstand zur
+    // Fensterkante bringen — im eigenen Scroll-Container der Karte (Vollbild)
+    // oder im Fenster. Im `$nextTick` nach dem Laden ist das Layout oft noch
+    // ausgeblendet (`x-show` auf `!loading` greift einen Durchlauf später):
+    // der Abschnitt hat dann keine Box, und das Dokument ist noch zu kurz für
+    // die alte Lage. Darum framesweise warten, bis er gelayoutet ist.
+    _restoreScrollAnchor(anchor, tries = 0) {
+      if (!anchor) return;
+      const el = this.$root?.querySelector?.(`[data-outline-page-id="${anchor.pageId}"]`);
+      if (!el?.getClientRects?.().length) {
+        if (tries < RESTORE_SCROLL_MAX_FRAMES && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => this._restoreScrollAnchor(anchor, tries + 1));
+        }
+        return;
+      }
+      const delta = el.getBoundingClientRect().top - anchor.top;
+      this.visiblePageId = anchor.pageId;
+      if (Math.abs(delta) < 1) return;
+      const box = scrollParent(el);
+      if (box) box.scrollTop += delta;
+      else window.scrollBy(0, delta);
+    },
+
+    // Outline-Zeile eines Abschnitts: aktive Markierung + Status-Punkt in
+    // EINEM Objekt — die Statusableitung läuft je Zeile einmal statt zweimal.
+    outlinePageClasses(pg) {
+      const status = this.outlinePageStatus(pg.block);
+      const cls = { 'book-editor-outline-page--active': this.visiblePageId === pg.pageId };
+      if (status) cls['book-editor-outline-page--' + status] = true;
+      return cls;
     },
 
     toggleChapterCollapse(chapterId) {

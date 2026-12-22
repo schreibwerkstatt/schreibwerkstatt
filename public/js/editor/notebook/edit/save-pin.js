@@ -49,10 +49,14 @@ export const savePinMethods = {
 
   // Live-Stand des Editors, solange die Session noch die gepinnte ist, sonst
   // das HTML vom Save-Start. Der Editor bleibt während des PUT beschreibbar.
+  // Das Ergebnis wird Draft — Block-IDs darum vorher bereinigen (Pflicht-
+  // Invariante #21: doppelte IDs verlören im späteren Merge still Text).
   _liveHtmlFor(pin) {
     if (!this._stillPinned(pin)) return pin.html;
     const el = this._getEditEl();
-    return el ? stripLektoratMarks(el.innerHTML) : pin.html;
+    if (!el) return pin.html;
+    this._ensureLiveBlockIds();
+    return stripLektoratMarks(el.innerHTML);
   },
 
 

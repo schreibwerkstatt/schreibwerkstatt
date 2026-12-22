@@ -6,13 +6,15 @@
 
   <!-- Querverweis-Picker: Ziel waehlen (Kapitel/Abbildung) + Anzeigeform.
        Die Nummer in der Liste ist eine VORSCHAU — was im Export steht,
-       entscheidet der Ausgabeweg (siehe editor/notebook/toolbar/xref.js). -->
+       entscheidet der Ausgabeweg (siehe editor/notebook/toolbar/xref.js).
+       Zwei Zustaende wie beim Beleg: Einfuegen und Bearbeiten eines
+       angeklickten Verweises (`xrefEditing` → anderer Titel + Entfernen). -->
   <template x-teleport="body">
     <div x-show="xrefShow && $app.editMode && !$app.focusActive" x-cloak
          class="edit-cite-panel edit-xref-panel"
          x-ref="xrefPanel"
          role="dialog"
-         :aria-label="$app.t('editor.toolbar.xrefTitle')"
+         :aria-label="xrefEditing ? $app.t('editor.toolbar.xrefEditTitle') : $app.t('editor.toolbar.xrefTitle')"
          :style="{ left: xrefX + 'px', top: xrefY + 'px', maxHeight: xrefMaxH + 'px' }"
          @click.outside="_closeXref()"
          @keydown="_onXrefKeydown($event)"
@@ -58,6 +60,13 @@
           </li>
         </template>
       </ul>
+      <!-- Verweis loeschen: nur beim Bearbeiten eines bestehenden Verweises. -->
+      <button type="button" x-show="xrefEditing"
+              class="edit-cite-remove"
+              @click="_removeXref()">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+        <span x-text="$app.t('editor.toolbar.xrefRemove')"></span>
+      </button>
     </div>
   </template>
 

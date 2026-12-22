@@ -13,6 +13,7 @@ import { toolbarCardMethods } from '../editor/notebook/toolbar.js';
 import { TODO_LIST_SEL } from '../editor/shared/todo-html.js';
 import { invalidateSourceCache } from '../sources/source-cache.js';
 import { closestCiteEl } from '../sources/cite-html.js';
+import { closestXrefEl } from '../xrefs/xref-html.js';
 import { closestTableEl } from '../table/table-html.js';
 import { closestDiagramEl } from '../diagram/mermaid-html.js';
 import { closestFigureEl } from '../figure/figure-html.js';
@@ -91,6 +92,10 @@ export function registerEditorToolbarCard() {
     xrefLoading: false,
     xrefError: false,
     _xrefRange: null,
+    // Bearbeiten statt Einfügen (wie beim Beleg): `_xrefEditEl` ist der
+    // angeklickte Verweis, `xrefEditing` die reaktive Flag fürs Template.
+    xrefEditing: false,
+    _xrefEditEl: null,
     // Diagramm-Dialog (siehe editor/notebook/toolbar/diagram.js). `diagramSource`
     // ist der Quelltext im Textarea, `_diagramEditEl` der angeklickte Block
     // (null = Einfügen), `_diagramBlock` der leere Trigger-Block des Slash-Menüs.
@@ -256,6 +261,18 @@ export function registerEditorToolbarCard() {
         this._onEditKeydown(e);
       }, { signal });
 
+      // Löschen und Überschreiben, das keydown nicht deuten kann (IME, Android-
+      // Tastaturen, Kontextmenü, Ersetzungen) — nur im Notebook-Container, der
+      // Fokusmodus bleibt beim Keydown-Weg (toolbar/beforeinput.js).
+      document.addEventListener('beforeinput', (e) => {
+        if (!e.target?.closest?.('.page-content-view--editing')) return;
+        this._onEditBeforeInput(e);
+      }, { signal });
+      document.addEventListener('compositionstart', (e) => {
+        if (!e.target?.closest?.('.page-content-view--editing')) return;
+        this._onEditCompositionStart(e);
+      }, { signal });
+
       // Checkbox-Toggle in todo-Listen: contenteditable schluckt den nativen
       // Toggle. Attribut (nicht nur Property) setzen, damit Serialisierung
       // den State persistiert.
@@ -285,7 +302,24 @@ export function registerEditorToolbarCard() {
         if (!editEl) return;
         const chip = closestCiteEl(e.target, editEl);
         if (!chip) return;
+        // In einer Tabelle gewinnt die Tabelle: ihr Gitter-Dialog bearbeitet
+        // die Zelle samt Chip, und ein Picker hinter dem Dialog schriebe
+        // direkt in den atomaren Tabellen-DOM.
+        if (closestTableEl(chip, editEl)) return;
         setTimeout(() => this.openCiteForChip(chip), 0);
+      }, { signal });
+
+      // Klick auf einen Querverweis öffnet den Ziel-Picker auf ihm (Ziel
+      // wechseln, Anzeigeform ändern, Verweis entfernen). Begründung,
+      // Notebook-only, Tabellen-Vorrang und das Deferred wie beim Beleg-Chip.
+      document.addEventListener('click', (e) => {
+        const app = window.__app;
+        if (!app?.editMode || app.focusActive) return;
+        const editEl = e.target?.closest?.('.page-content-view--editing');
+        if (!editEl) return;
+        const ref = closestXrefEl(e.target, editEl);
+        if (!ref || closestTableEl(ref, editEl)) return;
+        setTimeout(() => this.openXrefForEl(ref), 0);
       }, { signal });
 
       // Klick auf einen Diagramm-Block öffnet den Diagramm-Dialog. Der Block ist

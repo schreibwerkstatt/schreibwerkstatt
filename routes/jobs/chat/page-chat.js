@@ -22,7 +22,9 @@ const { runWithContext, getContext } = require('../../../lib/log-context');
 const { _parseChatResponse, capVorschlaege, figurenBlockChars } = require('./shared');
 const { applyChatEffort, EMPTY_ANSWER_MARKER } = require('../agentic-chat');
 const { createThinkPhase } = require('../shared/think-phase');
-const { pageChatBudget, pageChatKontextCaps, computePageChangeHunks, fitHistory, formatPromptSizes } = require('./page-chat-context');
+const {
+  pageChatBudget, pageChatKontextCaps, computePageChangeHunks, fitHistory, formatPromptSizes, historyReserve, shrinkKontextCaps,
+} = require('./page-chat-context');
 const { annotateVorschlagMatches, titelCollisions } = require('./page-chat-verify');
 const { chapterFiguren, figurenNachtrag } = require('./page-chat-figuren');
 const { loadPageChatKontext } = require('./page-chat-kontext');
@@ -71,17 +73,24 @@ async function _pageChatBookContext(session, query, budget, signal, userEmail, l
 // Vorprüfung im POST-Handler (chat.js → _handleChatPost `preflight`), VOR dem
 // Speichern der Frage: ist der Abschnitt schon für sich zu lang, scheitert jeder
 // Job daran — die Frage bliebe unbeantwortet in der Session, und jeder neue
-// Versuch legte eine weitere dazu. Liefert null (weiter) oder die Fehlerantwort.
+// Versuch legte eine weitere dazu. Dasselbe für eine überlange Frage (eingefügtes
+// Kapitel): sie bliebe unbeantwortet stehen, und weil eine offene Frage eine Stunde
+// lang an jede Folgefrage gehängt wird (shared/queries.js#splitCurrentTurn), schei-
+// terte auch jede Folgefrage. Liefert null (weiter) oder die Fehlerantwort.
 // Ladefehler sind kein Vorab-Befund: dann entscheidet der Job (pageChatLoadFailed).
 // Der Job prüft den Deckel trotzdem selbst — die Seite kann bis zum Lauf wachsen.
-async function pageChatPreflight(session, userEmail) {
+async function pageChatPreflight(session, userEmail, message = '') {
+  const { pageMax, messageMax } = pageChatBudget(_jobContextConfig(userEmail));
+  const msgChars = String(message || '').trim().length;
+  if (msgChars > messageMax) {
+    return { status: 422, error_code: 'PAGE_CHAT_MESSAGE_TOO_LARGE', params: { chars: msgChars, max: messageMax } };
+  }
   let sec;
   try {
     ({ sections: [sec] } = await readSections(session.book_id, { pageIds: [session.page_id], userEmail }));
   } catch { return null; }
   if (!sec) return null;
   const chars = sec.text.length;
-  const { pageMax } = pageChatBudget(_jobContextConfig(userEmail));
   if (chars <= pageMax) return null;
   return { status: 422, error_code: 'PAGE_CHAT_PAGE_TOO_LARGE', params: { chars, max: pageMax } };
 }
@@ -111,6 +120,14 @@ async function _loadOutline(bookId, logger) {
     logger.warn(`Gliederung nicht geladen (${e.message}) – Seiten-Chat ohne Titelliste.`);
     return { outline: [], titles: [] };
   }
+}
+
+// Ideen übergeordneter Kapitel tragen den Kapitelnamen (Prompt: «[Oberkapitel «…»]»);
+// Namen aus der Gliederung, nicht per SQL-JOIN.
+function _withChapterNames(ideen, pageNode) {
+  if (!pageNode) return ideen;
+  const names = new Map((pageNode.chapter_ids || []).map((id, i) => [id, pageNode.path?.[i] || '']));
+  return ideen.map(i => (i.ancestor ? { ...i, chapter_name: names.get(i.chapter_id) || null } : i));
 }
 
 async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
@@ -189,8 +206,6 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     const { figuren, scope: figurenScope } = chapterFiguren(
       (chId) => getFiguren(session.book_id, userEmail, chId), pageChapterId);
     const review  = getLatestReview(session.book_id, userEmail);
-    const ideen    = getOpenIdeen(session.page_id, userEmail);
-    const ideenStages = ideen.length ? getBookIdeenStages(session.book_id) : [];
     const lektorat = getLatestPageCheck(session.page_id, userEmail);
     // Welt-Fakten + Sprechweise zu diesem Abschnitt (gleiche Auswahl wie das Lektorat).
     const { welt: weltfakten, soziolekte } = selectPageWorldFacts({
@@ -199,6 +214,14 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     });
     const { SYSTEM_CHAT: chatSysPrompt } = await getBookPrompts(session.book_id, userEmail);
     const { outline, titles: bookTitles } = await _loadOutline(session.book_id, logger);
+    // Offene Ideen des Abschnitts und aller Kapitel seines Pfads (Pendenzen am
+    // Oberkapitel gelten für jeden Abschnitt darunter). Ohne Gliederung nur das
+    // direkte Kapitel.
+    const pageNode = outline.find(n => n.type === 'page' && n.id === session.page_id) || null;
+    const ideen = _withChapterNames(
+      getOpenIdeen(session.page_id, userEmail, pageNode ? { chapterIds: pageNode.chapter_ids || [] } : {}),
+      pageNode);
+    const ideenStages = ideen.length ? getBookIdeenStages(session.book_id) : [];
 
     const annotate = (r) => {
       if (r.role !== 'assistant') return '';
@@ -267,23 +290,11 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       const pageChange = computePageChangeHunks(session.opening_page_text, pageText, { maxChars: budget.changeNoteMax });
       pageChangeNote = pageChange ? formatPageChange(pageChange) : null;
     }
-    // Figuren sind hier kapitel-gefiltert, aber ebenfalls Volldossiers → gebudgetet
-    // (gleicher Deckel wie im Buch-Chat, siehe figurenBlockChars).
     // Bearbeitungsstand des Abschnitts (docs/bearbeitungsstand.md): steuert die
     // Art des Feedbacks (Rohfassung → Aufbau, final → Feinschliff).
     const stand = getPageStatus(session.page_id);
     const chain = stand ? statusChain(isJournalisticBook(getBookSettings(session.book_id, userEmail))) : [];
     const editStatus = stand && chain.includes(stand.status) ? { status: stand.status, stale: stand.stale, chain } : null;
-    const promptSizes = {};
-    // Figuren-Block: Form über Setting jobs.page_chat.figuren_modus (prompts/chat.js).
-    const figurenModus = appSettings.get('jobs.page_chat.figuren_modus') || 'ohne_listen';
-    const systemPrompt = buildChatSystemPrompt(session.page_name || '–', promptText, figuren, review,
-      chatSysPrompt, pageChangeNote, ideen, lektorat, { figurenMaxChars: figurenBlockChars(aiCfg), editStatus, hatNachrichten: hasMsgThread(pd.html), langCode: textOpts.langCode,
-        bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, ideenStages, sizes: promptSizes,
-        figurenModus, figurenScope, abschnittFiguren: nachtrag.abschnitt,
-        zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen,
-        handlungsverlauf, kontextMaxChars: pageChatKontextCaps(aiCfg) });
-
     // Buch-Kontext: pro Frage andere Bytes → NICHT im System-Prompt (er bräche den
     // Präfix hinter Block 2, der ganze Verlauf würde jede Runde neu bezahlt), sondern
     // als Präambel vor der Frage in deren User-Nachricht — wie der Erst-Kontext des
@@ -299,9 +310,42 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     const userContent = preamble ? `${preamble}\n\n=== FRAGE ===\n${turn}` : turn;
     if (bookCtxText) logger.info(`Buch-Kontext: ${bookCtx.hits.length} Stellen, ${bookCtx.chars} Zeichen.`);
 
+    // System-Prompt. Der Verlauf hat einen Mindestplatz (historyReserve): passt der
+    // Prompt daneben nicht, schrumpfen Figuren, Zeitstrahl, Kontinuität, Buch-Ideen,
+    // Szenen, Nachbarn und Lektorat anteilig und er wird neu gebaut
+    // (page-chat-context.js#shrinkKontextCaps) — statt dass der Verlauf leer ausgeht
+    // oder der Job am Budget scheitert. Bei Claude greift das praktisch nie.
+    // Figuren-Block: Form über Setting jobs.page_chat.figuren_modus (prompts/chat.js).
+    const figurenModus = appSettings.get('jobs.page_chat.figuren_modus') || 'ohne_listen';
+    const available = budget.total - userContent.length - historyReserve(fullHistory, budget.total);
+    let kontextMaxChars = pageChatKontextCaps(aiCfg);
+    // Figuren: kapitel-gefiltert, aber Volldossiers → gleicher Deckel wie im Buch-Chat.
+    let figurenMaxChars = figurenBlockChars(aiCfg);
+    let promptSizes;
+    let systemPrompt;
+    let sysChars;
+    for (let round = 0; ; round++) {
+      promptSizes = {};
+      systemPrompt = buildChatSystemPrompt(session.page_name || '–', promptText, figuren, review,
+        chatSysPrompt, pageChangeNote, ideen, lektorat, { figurenMaxChars, editStatus, hatNachrichten: hasMsgThread(pd.html), langCode: textOpts.langCode,
+          bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, ideenStages, sizes: promptSizes,
+          figurenModus, figurenScope, abschnittFiguren: nachtrag.abschnitt,
+          zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen,
+          handlungsverlauf, kontextMaxChars });
+      sysChars = systemPrompt.reduce((n, b) => n + (b.text || '').length, 0);
+      const shrunk = round < 3 ? shrinkKontextCaps(promptSizes, sysChars, available) : null;
+      if (!shrunk) {
+        if (round > 0) logger.info(`Zusatzkontext gekürzt (${round}×): System ${sysChars} Zeichen, Platz ${available}.`);
+        break;
+      }
+      // buildFigurenBlock liest 0 als «Default» — mindestens 1 Zeichen.
+      figurenMaxChars = Math.max(1, Math.min(figurenMaxChars, shrunk.figuren));
+      kontextMaxChars = Object.fromEntries(Object.entries(kontextMaxChars)
+        .map(([k, v]) => [k, Math.min(v, shrunk[k] ?? v)]));
+    }
+
     // Konversationshistorie: frühere Vorschläge samt Status als Anhang der
     // jeweiligen Antwort, dann auf das Restbudget gekürzt (älteste zuerst).
-    const sysChars = systemPrompt.reduce((n, b) => n + (b.text || '').length, 0);
     const historyBudget = budget.total - sysChars - userContent.length;
     if (historyBudget < 0) {
       throw i18nError('job.error.pageChatContextFull', { chars: sysChars + userContent.length, max: budget.total });

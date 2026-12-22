@@ -104,10 +104,7 @@
                   <li>
                     <button :aria-current="visiblePageId === pg.pageId ? 'location' : null" type="button"
                             class="book-editor-outline-page" :data-tip="$app.pageSummaryText(pg.pageId) || null"
-                            :class="{
-                              'book-editor-outline-page--active': visiblePageId === pg.pageId,
-                              ['book-editor-outline-page--' + outlinePageStatus(pg.block)]: !!outlinePageStatus(pg.block),
-                            }"
+                            :class="outlinePageClasses(pg)"
                             @click="scrollToBlock(pg.pageId)">
                       <span class="dot dot--sm book-editor-outline-dot" aria-hidden="true"></span>
                       <span class="book-editor-outline-page-name truncate" x-text="node.single ? node.name : pg.name"></span>
@@ -128,7 +125,7 @@
 
         <template x-if="block.kind === 'chapter'">
           <div class="book-editor-chapter-header" :class="'book-editor-chapter-header--d' + (block.depth || 0)">
-            <span class="book-editor-chapter-name edit-status-meter" :class="$app.editStatusClass($app.chapterEditStatus(($store.nav.tree || []).find(i => i.type === 'chapter' && i.id === block.chapterId)))" x-text="block.name"></span>
+            <span class="book-editor-chapter-name edit-status-meter" :class="$app.editStatusClass($app.chapterEditStatus(chapterTreeItem(block.chapterId)))" x-text="block.name"></span>
             <span x-show="$store.badges.chapterIdeenCounts[block.chapterId] > 0" class="count-badge count-badge--outline ideen-count-badge internal-link"
                   @click.stop="$app.openIdeenForChapter(block.chapterId)" x-text="$store.badges.chapterIdeenCounts[block.chapterId]"
                   :data-tip="$app.t('ideen.openCountTitle', { n: $store.badges.chapterIdeenCounts[block.chapterId] })"></span>

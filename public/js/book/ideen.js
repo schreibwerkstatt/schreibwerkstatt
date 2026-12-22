@@ -49,7 +49,10 @@ export const ideenMethods = {
   ...ideenSharedMethods,
 
   // ── Lifecycle ────────────────────────────────────────────────────────────
-  async loadIdeen() {
+  // `silent`: stiller Abgleich (Live-Abgleich, Chat-Vorschlag, Offline-Flush) —
+  // die Liste bleibt stehen, bis der neue Stand da ist; kein Skelett, ein
+  // offenes Bearbeiten-Feld bleibt samt Cursor (x-for ist nach ID verschlüsselt).
+  async loadIdeen({ silent = false } = {}) {
     const app = window.__app;
     const scope = _activeScope(app);
     const place = _activePlace(app);
@@ -61,7 +64,7 @@ export const ideenMethods = {
       const now = _activeScope(window.__app);
       return fresh() && now?.kind === scope.kind && String(now.id) === String(scope.id);
     };
-    this.loading = true;
+    if (!silent) this.loading = true;
     try {
       // Offline angelegter Abschnitt (negative, temporäre ID): auf dem Server
       // gibt es ihn noch nicht — nur die vorgemerkten Ideen zeigen. Ist er
@@ -111,11 +114,13 @@ export const ideenMethods = {
     this._stagesBookId = String(bookId);
   },
 
-  resetIdeen() {
+  // Ortswechsel (Abschnitt, Kapitel, Scope): alles, was an den Ideen des alten
+  // Orts hängt, fällt weg. Bleiben: ein noch nicht abgeschickter Text im
+  // Anlegen-Feld (er gehört dem Tippenden, nicht dem Ort — angelegt wird, wo
+  // Enter fällt), die Stufen des Buches und `busy` eines laufenden Requests
+  // (dessen `finally` räumt ihn ab).
+  _resetPlaceState() {
     this.ideen = [];
-    this.stages = [...IDEE_STATUSES];
-    this._stagesBookId = null;
-    this.newContent = '';
     this.editingId = null;
     this.editingDraft = '';
     this.movingId = null;
@@ -126,6 +131,14 @@ export const ideenMethods = {
     this.closeActionMenu();
     this.errorMessage = '';
     this.ideenCheckResult = '';
+  },
+
+  // Buchwechsel / Ansicht zurückgesetzt: auch Stufen, Entwurf und Sperre weg.
+  resetIdeen() {
+    this._resetPlaceState();
+    this.stages = [...IDEE_STATUSES];
+    this._stagesBookId = null;
+    this.newContent = '';
     this.busy = false;
   },
 
@@ -163,8 +176,17 @@ export const ideenMethods = {
       if (place.pageId != null) body.page_id = place.pageId;
       else                      body.chapter_id = place.chapterId;
       const row = await createIdee(body);
-      // Neueste offene Idee nach oben (Liste ist offen-zuerst, dann created_at DESC)
-      this.ideen = [row, ...this.ideen];
+      // Während des Speicherns kann der Abschnitt gewechselt haben (Serie per
+      // Tastatur): gespeichert ist die Idee am alten Ort, in die Liste des
+      // neuen gehört sie nicht — und die Plaketten zählen sonst eine zu viel.
+      if (_inPlace(row, _activePlace(window.__app))) {
+        // Neueste offene Idee nach oben (Liste ist offen-zuerst, dann created_at DESC)
+        this.ideen = [row, ...this.ideen];
+      } else {
+        // Die Baum-Plakette des alten Orts trotzdem nachziehen.
+        if (place.pageId != null) this._bumpTreeCountForTarget('page', place.pageId);
+        else                      this._bumpTreeCountForTarget('chapter', place.chapterId);
+      }
       this.newContent = '';
       this.errorMessage = '';
       this._publishIdeenCount();

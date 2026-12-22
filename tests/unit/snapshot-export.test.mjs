@@ -156,3 +156,26 @@ test('snapshotToBundle laesst ausgeschlossene Kapitel samt Unterkapiteln weg', (
   const ids = bundle.groups.flatMap(g => g.pages.map(p => p.p.id));
   assert.deepEqual(ids, [10]);
 });
+
+test('snapshotToBundle: echte Kapitel-IDs (srcId), sonst negative Ersatz-IDs ohne Kollision', () => {
+  const { groups } = snapshotToBundle({ tree: [
+    { type: 'chapter', name: 'A', srcId: 501, children: [
+      { type: 'page', name: 'a', html: '<p>a</p>', srcId: 1 },
+      { type: 'chapter', name: 'A1', srcId: 77, children: [{ type: 'page', name: 'a1', html: '<p>x</p>', srcId: 2 }] },
+    ] },
+    { type: 'chapter', name: 'B', children: [{ type: 'page', name: 'b', html: '<p>b</p>', srcId: 3 }] },
+    { type: 'chapter', name: 'C', srcId: 77, children: [{ type: 'page', name: 'c', html: '<p>c</p>', srcId: 4 }] },
+    { type: 'chapter', name: 'D', srcId: '9', children: [{ type: 'page', name: 'd', html: '<p>d</p>', srcId: 5 }] },
+  ] }, { bookId: 1 });
+  const byName = Object.fromEntries(groups.map(g => [g.chapter.name, g.chapter]));
+  assert.equal(byName.A.id, 501);
+  assert.equal(byName.A1.id, 77);
+  assert.equal(byName.A1.parent_chapter_id, 501);
+  // Ohne srcId, doppelte srcId, nicht-ganzzahlige srcId → negative Ersatz-ID.
+  assert.ok(byName.B.id < 0, `B: ${byName.B.id}`);
+  assert.ok(byName.C.id < 0, `C: ${byName.C.id}`);
+  assert.ok(byName.D.id < 0, `D: ${byName.D.id}`);
+  const ids = groups.map(g => g.chapterId);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const g of groups) assert.equal(g.chapterId, g.chapter.id);
+});

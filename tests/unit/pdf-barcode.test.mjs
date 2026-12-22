@@ -79,3 +79,57 @@ test('encodeModules: deterministisch für ein bekanntes Symbol', () => {
   // 9(L)=0001011, 0(G)=0100111, 1(G)=0110011, 2(L)=0010011, 3(L)=0111101, 4(G)=0011101
   assert.equal(left, '000101101001110110011001001101111010011101');
 });
+
+// ── ISBN-Prüfung + Geometrie der Ziffernzeile ───────────────────────────────
+const { isbnToEan13, isbnBarcodeFinding, drawEan13 } = require('../../lib/pdf-barcode.js');
+
+test('isbnToEan13: nur gültige ISBN-10/ISBN-13 ergeben einen Barcode', () => {
+  assert.equal(isbnToEan13('3-16-148410-X'), '9783161484100');
+  assert.equal(isbnToEan13('0-306-40615-2'), '9780306406157');
+  assert.equal(isbnToEan13('978-3-16-148410-0'), '9783161484100');
+  assert.equal(isbnToEan13('979-10-90636-07-1'), '9791090636071');
+  assert.equal(isbnToEan13('3-16-148410-1'), null, 'ISBN-10 mit falscher Prüfziffer');
+  assert.equal(isbnToEan13('9783161484101'), null, 'ISBN-13 mit falscher Prüfziffer');
+  assert.equal(isbnToEan13('978316148410'), null, '12 Ziffern sind keine ISBN');
+  assert.equal(isbnToEan13('5901234123457'), null, 'gültige EAN, aber keine ISBN (Präfix)');
+  assert.equal(isbnToEan13('97X3161484100'), null);
+  assert.equal(isbnToEan13(''), null);
+  assert.equal(isbnToEan13(null), null);
+});
+
+test('isbnBarcodeFinding: Befund nur bei aktivem Barcode und ungültiger/fehlender ISBN', () => {
+  assert.equal(isbnBarcodeFinding(false, '123'), null);
+  assert.equal(isbnBarcodeFinding(true, '978-3-16-148410-0'), null);
+  assert.equal(isbnBarcodeFinding(true, '978-3-16-148410-1'), '978-3-16-148410-1');
+  assert.equal(isbnBarcodeFinding(true, ''), '');
+  assert.equal(isbnBarcodeFinding(true, undefined), '');
+  assert.equal(isbnBarcodeFinding(true, '  978316148410  '), '978316148410');
+});
+
+function recordingDoc() {
+  const ops = { rects: [], texts: [] };
+  const doc = {
+    save() { return doc; }, restore() { return doc; },
+    fillColor() { return doc; }, font() { return doc; },
+    fontSize(s) { doc._fs = s; return doc; },
+    rect(x, y, w, h) { ops.rects.push({ x, y, w, h }); return doc; },
+    fill() { return doc; },
+    text(t, x, y) { ops.texts.push({ t, x, y, fs: doc._fs }); return doc; },
+  };
+  return { doc, ops };
+}
+
+test('drawEan13: Ziffern stehen unter den Datenbalken, Gesamthöhe = Mass', () => {
+  for (const scale of [1, 0.8, 2]) {
+    const { doc, ops } = recordingDoc();
+    const y = 100;
+    const res = drawEan13(doc, 0, y, '9783161484100', { scale });
+    const barBottom = Math.min(...ops.rects.map(r => r.y + r.h));
+    const textTop = Math.min(...ops.texts.map(t => t.y));
+    assert.ok(textTop >= barBottom, `scale ${scale}: Ziffern ${textTop} ragen in die Balken (${barBottom})`);
+    const fs = ops.texts[0].fs;
+    const guardBottom = Math.max(...ops.rects.map(r => r.y + r.h));
+    const bottom = Math.max(guardBottom, textTop + fs);
+    assert.ok(Math.abs((y + res.height) - bottom) < 0.01, `scale ${scale}: Mass ${res.height} ≠ gezeichnet ${bottom - y}`);
+  }
+});

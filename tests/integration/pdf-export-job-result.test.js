@@ -70,7 +70,8 @@ function newJob(bookId) {
 test('Umschlag: meta + signal an renderCoverBuffer, Klappentext-Befunde im Result', async () => {
   const { bookId } = await seedWithText();
   const { defaultConfig } = require('../../lib/pdf-export-defaults');
-  const p = makeProfile({ coverSpec: { ...defaultConfig().coverSpec, pageCount: 120, paperBulkMmPer1000: 100 } });
+  const p = makeProfile({ coverSpec: { ...defaultConfig().coverSpec, paperBulkMmPer1000: 100 } });
+  require('../../db/book-publication').setInteriorPageCount(bookId, 120);
   let seen;
   stub.cover = async (args) => {
     seen = args;
@@ -151,4 +152,107 @@ test('Satz-Slot: ein Satz zur Zeit, Wartender bricht per Signal ab', async () =>
   release();
   await a; await c;
   assert.deepEqual(order, ['a-start', 'c-start']);
+});
+
+test('veraPDF läuft im selben Satz-Slot wie der Satz', async () => {
+  const { bookId } = await seedWithText();
+  const { renderSlotState } = require('../../lib/pdf-render-slot');
+  const p = makeProfile({ pdfa: { ...require('../../lib/pdf-export-defaults').defaultConfig().pdfa, standard: 'pdfa' } });
+  stub.interior = async () => Buffer.from('%PDF-body');
+  let slotDuringValidate = null;
+  stub.validate = async () => { slotDuringValidate = renderSlotState().active; return { available: true, passed: true }; };
+  const id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, userEmail: OWNER });
+  assert.equal(shared.jobs.get(id).status, 'done', shared.jobs.get(id).error);
+  assert.equal(slotDuringValidate, 1, 'veraPDF lief ausserhalb des Slots');
+  assert.equal(renderSlotState().active, 0, 'Slot nach dem Job freigegeben');
+});
+
+test('renderWarnings: isbnInvalid aus meta durchgereicht', async () => {
+  const { bookId } = await seedWithText();
+  const p = makeProfile();
+  stub.interior = async ({ meta }) => { meta.isbnInvalid = '978-3-16-148410-1'; return Buffer.from('%PDF-body'); };
+  stub.validate = async () => ({ available: false, reason: 'disabled' });
+  const id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, userEmail: OWNER });
+  const j = shared.jobs.get(id);
+  assert.equal(j.status, 'done', j.error);
+  assert.equal(j.result.renderWarnings.isbnInvalid, '978-3-16-148410-1');
+  assert.equal(job.renderWarningsFromMeta({}).isbnInvalid, null);
+  assert.equal(job.renderWarningsFromMeta({ isbnInvalid: '' }).isbnInvalid, '');
+  // Kopf-/Fusszeile ins Endformat geklemmt (lib/pdf-render/chrome.js).
+  assert.equal(job.renderWarningsFromMeta({}).headerFooterClamped, false);
+  assert.equal(job.renderWarningsFromMeta({ headerFooterClamped: true }).headerFooterClamped, true);
+});
+
+// Umschlag-Rücken buchweit: Seitenzahl + Rückentitel kommen aus book_publication.
+test('Umschlag: Seitenzahl + Rückentitel aus book_publication, Profilwert zählt nicht', async () => {
+  const { bookId } = await seedWithText();
+  const bp = require('../../db/book-publication');
+  const { defaultConfig } = require('../../lib/pdf-export-defaults');
+  const p = makeProfile({ coverSpec: { ...defaultConfig().coverSpec, pageCount: 999, spineText: 'Profil', paperBulkMmPer1000: 100 } });
+  let seen;
+  stub.cover = async (args) => { seen = args.profile.config.coverSpec; return Buffer.from('%PDF-cover'); };
+  // Ohne gezählte Seitenzahl am Buch: Fehler, auch wenn das Profil eine trägt.
+  let id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, target: 'cover', userEmail: OWNER });
+  assert.equal(shared.jobs.get(id).status, 'error');
+  assert.equal(shared.jobs.get(id).error, 'job.error.coverSpecRequired');
+  bp.patchMeta(bookId, { interior_page_count: 240, spine_text: 'Rücken B' });
+  id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, target: 'cover', userEmail: OWNER });
+  assert.equal(shared.jobs.get(id).status, 'done', shared.jobs.get(id).error);
+  assert.equal(seen.pageCount, 240);
+  assert.equal(seen.spineText, 'Rücken B');
+});
+
+test('Innenteil: gezählte Seitenzahl landet in book_publication — nicht bei Probe, Kapitel, Viewer', async () => {
+  const { bookId, chapterId } = await seedWithText();
+  const bp = require('../../db/book-publication');
+  const p = makeProfile();
+  stub.validate = async () => ({ available: false, reason: 'disabled' });
+  stub.interior = async ({ meta }) => { meta.totalPages = 51; meta.interiorPageCount = 50; return Buffer.from('%PDF-body'); };
+  let id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, sample: true, userEmail: OWNER });
+  assert.equal(bp.getMeta(bookId).interior_page_count, null, 'Probeseiten zählen nicht');
+  id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'chapter', entityId: chapterId, profileId: p.id, userEmail: OWNER });
+  assert.equal(bp.getMeta(bookId).interior_page_count, null, 'Kapitel-Export zählt nicht');
+  require('../../db/book-access').grantAccess(bookId, OWNER, 'viewer', OWNER);
+  id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, userEmail: OWNER });
+  assert.equal(bp.getMeta(bookId).interior_page_count, null, 'Viewer schreibt nicht');
+  require('../../db/book-access').grantAccess(bookId, OWNER, 'editor', OWNER);
+  id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, userEmail: OWNER });
+  const j = shared.jobs.get(id);
+  assert.equal(j.status, 'done', j.error);
+  assert.equal(j.result.pagesCounted, true);
+  assert.equal(bp.getMeta(bookId).interior_page_count, 50);
+  // Unveränderter Re-Export: kein erneutes «gezählt».
+  id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, userEmail: OWNER });
+  assert.equal(shared.jobs.get(id).result.pagesCounted, false);
+});
+
+test('Innenteil: ungültige ISBN mit Impressum-Barcode → renderWarnings.isbnInvalid', async () => {
+  const pub = require('../../db/book-publication');
+  stub.interior = async () => Buffer.from('%PDF-body');
+  stub.validate = async () => ({ available: false, reason: 'disabled' });
+  const run = async (isbn, extras = {}) => {
+    const { bookId } = await seedWithText();
+    pub.patchMeta(bookId, { isbn });
+    const { defaultConfig } = require('../../lib/pdf-export-defaults');
+    const p = makeProfile({ extras: { ...defaultConfig().extras, ...extras } });
+    const id = newJob(bookId);
+    await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, userEmail: OWNER });
+    const j = shared.jobs.get(id);
+    assert.equal(j.status, 'done', j.error);
+    return j.result.renderWarnings.isbnInvalid;
+  };
+  assert.equal(await run('978-3-16-148410-1', { barcode: true }), '978-3-16-148410-1');
+  assert.equal(await run('978-3-16-148410-0', { barcode: true }), null);
+  assert.equal(await run('978-3-16-148410-1', { barcode: false }), null);
+  // Ohne ISBN steht keine ISBN-Zeile im Impressum — kein Befund.
+  assert.equal(await run('', { barcode: true }), null);
 });

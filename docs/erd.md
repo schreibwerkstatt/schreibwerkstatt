@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 392, 207 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 394, 207 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -532,6 +532,7 @@ erDiagram
     TEXT    status_at
     INTEGER sort_order  "manuelle Reihenfolge in der Board-Zelle (Bahn × Stufe), 0 = nie einsortiert"
     TEXT    created_at
+    TEXT    anchored_at "seit wann am aktuellen Ort (Anlage bzw. letzter Ortswechsel) — Veraltet-Signal"
     TEXT    updated_at
   }
   idea_sources {
@@ -2490,6 +2491,8 @@ erDiagram
     TEXT    epub_sub_title_align "left|center"
     INTEGER epub_sub_title_rule "0|1"
     TEXT    epub_page_title_align "left|center"
+    INTEGER interior_page_count "Innenteil-Seitenzahl (Rückenbreite, KDP-Bundsteg); Job setzt nach Ganzbuch-Export, NULL = ungezählt"
+    TEXT    spine_text "Rückentitel des Umschlags, leer = Buchtitel"
     TEXT    created_at
     TEXT    updated_at
   }

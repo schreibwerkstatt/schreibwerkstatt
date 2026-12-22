@@ -5,6 +5,7 @@
 
 import { fetchJson, sendJson } from './_shared.js';
 import { tFetchError } from '../../i18n.js';
+import { withoutPdfCoverFields } from '../publication-fields.js';
 
 export const publicationMethods = {
   /** Vergleichsstand für «ungespeichert»: ohne die Bild-Flags — die setzen
@@ -36,8 +37,9 @@ export const publicationMethods = {
     try {
       // Volle geladene Meta zurückschreiben: validateMeta whitelistet
       // serverseitig (Extra-Keys wie has_cover ignoriert), so bleiben auch die
-      // Felder der EPUB-Karte (Typografie/OPF) erhalten.
-      const saved = await sendJson(`/publication/${bookId}`, 'PUT', { ...(this.bookPublication || {}) });
+      // Felder der EPUB-Karte (Typografie/OPF) erhalten. Ohne die Umschlag-
+      // Felder der PDF-Karte (publication-fields.js).
+      const saved = await sendJson(`/publication/${bookId}`, 'PUT', withoutPdfCoverFields(this.bookPublication));
       if (this._isFormBook(bookId)) {
         this._settleSave('publication', sent, () => {
           // Bild-Flags sind lokal ggf. frischer als die Antwort des PUT.

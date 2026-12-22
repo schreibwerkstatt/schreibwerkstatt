@@ -13,6 +13,12 @@ async function waitUntil(page, predSource, timeoutMs = 3000) {
   await page.evaluate(([src, t]) => window.harness.waitUntil(src, t), [predSource, timeoutMs]);
 }
 
+// Vorschau der angehakten Korrekturen in der sichtbaren Leseansicht
+// (page-view.js#buildHighlightedHtml): Texte der <ins class="lektorat-ins">.
+function insOf(html) {
+  return [...String(html || '').matchAll(/<ins class="lektorat-ins">([^<]*)<\/ins>/g)].map(m => m[1]);
+}
+
 async function state(page, getter) {
   return page.evaluate((src) => {
     const fn = new Function('h', 'return (' + src + ')(h);');
@@ -23,7 +29,7 @@ async function state(page, getter) {
 test.describe('Lektorat-Flow', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('runCheck: Findings erscheinen, correctedHtml ersetzt Fehler', async ({ page }) => {
+  test('runCheck: Findings erscheinen, Vorschau zeigt die angehakten Korrekturen', async ({ page }) => {
     await loadHarness(page, 'ok');
     await page.evaluate(() => window.harness.runCheck());
 
@@ -35,7 +41,6 @@ test.describe('Lektorat-Flow', () => {
       selected: h.selectedFindings.slice(),
       hasErrors: h.hasErrors,
       originalHtml: h.originalHtml,
-      correctedHtml: h.correctedHtml,
       renderedPageHtml: h.renderedPageHtml,
     })`);
 
@@ -50,11 +55,8 @@ test.describe('Lektorat-Flow', () => {
       expect(snap.selected[i]).toBe(isHard);
     }
 
-    // correctedHtml hat beide harten Korrekturen angewendet, weiches Finding nicht.
-    expect(snap.correctedHtml).toContain('Wald');
-    expect(snap.correctedHtml).toContain('scheint');
-    expect(snap.correctedHtml).not.toContain('Walld');
-    expect(snap.correctedHtml).not.toContain('scheinet');
+    // Vorschau zeigt beide harten Korrekturen, die weiche nicht.
+    expect(insOf(snap.renderedPageHtml).sort()).toEqual(['Wald', 'scheint']);
 
     // renderedPageHtml enthält Mark-Tags für alle Findings.
     expect(snap.renderedPageHtml).toMatch(/<mark class="lektorat-mark/);
@@ -62,7 +64,7 @@ test.describe('Lektorat-Flow', () => {
     expect(markCount).toBe(3);
   });
 
-  test('toggleFinding: weiches Finding aktivieren fügt Korrektur zu correctedHtml hinzu', async ({ page }) => {
+  test('toggleFinding: weiches Finding aktivieren zeigt seine Korrektur in der Vorschau', async ({ page }) => {
     await loadHarness(page, 'ok');
     await page.evaluate(() => window.harness.runCheck());
     await waitUntil(page, 'h => h.checkDone === true');
@@ -70,26 +72,26 @@ test.describe('Lektorat-Flow', () => {
     const weichIdx = await state(page, `h => h.lektoratFindings.findIndex(f => f.typ === 'wiederholung')`);
     expect(weichIdx).toBeGreaterThanOrEqual(0);
 
-    const before = await state(page, 'h => h.correctedHtml');
-    expect(before).toContain('Die Sonne');
+    const before = insOf(await state(page, 'h => h.renderedPageHtml'));
+    expect(before).not.toContain('Eine');
 
     await page.evaluate((i) => window.harness.toggleFinding(i), weichIdx);
 
-    const after = await state(page, 'h => h.correctedHtml');
-    expect(after).toContain('Eine Sonne');
-    expect(after).not.toContain('Die Sonne');
+    const after = insOf(await state(page, 'h => h.renderedPageHtml'));
+    expect(after).toContain('Eine');
   });
 
-  test('selectAllFindings(false): correctedHtml entspricht originalHtml', async ({ page }) => {
+  test('selectAllFindings(false): Vorschau ohne Korrekturen, Markierungen bleiben', async ({ page }) => {
     await loadHarness(page, 'ok');
     await page.evaluate(() => window.harness.runCheck());
     await waitUntil(page, 'h => h.checkDone === true');
 
     await page.evaluate(() => window.harness.selectAllFindings(false));
 
-    const snap = await state(page, 'h => ({ c: h.correctedHtml, o: h.originalHtml, sel: h.selectedFindings })');
+    const snap = await state(page, 'h => ({ r: h.renderedPageHtml, sel: h.selectedFindings })');
     expect(snap.sel.every(v => v === false)).toBe(true);
-    expect(snap.c).toBe(snap.o);
+    expect(insOf(snap.r)).toEqual([]);
+    expect((snap.r.match(/<mark class="lektorat-mark/g) || []).length).toBe(3);
   });
 
   test('closeFindings: State wird komplett geleert', async ({ page }) => {
@@ -102,14 +104,14 @@ test.describe('Lektorat-Flow', () => {
     const snap = await state(page, `h => ({
       findings: h.lektoratFindings.length,
       selected: h.selectedFindings.length,
-      corrected: h.correctedHtml,
+      rendered: h.renderedPageHtml,
       hasErrors: h.hasErrors,
       analysisOut: h.analysisOut,
       checkDone: h.checkDone,
     })`);
     expect(snap.findings).toBe(0);
     expect(snap.selected).toBe(0);
-    expect(snap.corrected).toBeNull();
+    expect(snap.rendered).not.toMatch(/lektorat-mark|lektorat-ins/);
     expect(snap.hasErrors).toBe(false);
     expect(snap.analysisOut).toBe('');
     expect(snap.checkDone).toBe(false);
@@ -153,7 +155,7 @@ test.describe('Lektorat-Flow', () => {
     const snap = await state(page, `h => ({
       findings: h.lektoratFindings.map(f => f.original),
       originalHtml: h.originalHtml,
-      correctedHtml: h.correctedHtml,
+      renderedPageHtml: h.renderedPageHtml,
       analysisOut: h.analysisOut,
       updatedAt: h.currentPage.updated_at,
     })`);
@@ -180,8 +182,8 @@ test.describe('Lektorat-Flow', () => {
 
     // Die überlebende harte Korrektur wird auf dem frischen Text angewandt —
     // der Fremd-Write-Satz bleibt dabei unangetastet.
-    expect(snap.correctedHtml).toContain('scheint');
-    expect(snap.correctedHtml).toContain('lief zum Fluss');
+    expect(insOf(snap.renderedPageHtml)).toEqual(['scheint']);
+    expect(snap.renderedPageHtml).toContain('lief zum Fluss');
 
     // Übernehmen schreibt den frischen Text mit der Korrektur zurück; der im
     // Mac-Client geschriebene Satz darf nicht überschrieben werden.

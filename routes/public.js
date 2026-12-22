@@ -4,6 +4,7 @@
 // Routen (alle vor dem Auth-Guard in server.js gemountet):
 //   GET  /              — eingeloggt → next(), unauth → landing.html
 //   GET  /landing       — immer landing.html
+//   GET  /en, /de       — 301 auf die Sprachfassung der Startseite
 //   GET  /register      — Formular (kein Session-Zwang)
 //   POST /register      — Anfrage anlegen + Admin-Mail (Rate-Limit + optional Captcha)
 //   GET  /datenschutz    — öffentliche Datenschutzerklärung (kein Session-Zwang)
@@ -85,7 +86,7 @@ function _landingLd({ appName, description, url, lang }) {
 // Schluessel der Landing-Texte, die 1:1 als gleichnamige Template-Variable
 // (ohne `landing.`-Praefix) ins Template gehen.
 const LANDING_TEXT_KEYS = [
-  'heroTitle', 'heroText', 'demoLabel', 'demoNote', 'loginPrompt', 'statusText',
+  'heroTitle', 'heroText', 'heroShotAlt', 'demoLabel', 'demoNote', 'accessNote', 'loginPrompt', 'statusText',
   'principleTitle', 'principleText', 'loginLabel', 'registerLabel',
   'featuresTitle', 'featLinkSchreiben', 'featLinkLektorat', 'featLinkTestleser',
   'feat1Title', 'feat1Desc', 'feat2Title', 'feat2Desc', 'feat3Title', 'feat3Desc', 'feat4Title', 'feat4Desc',
@@ -269,6 +270,9 @@ router.get('/sitemap.xml', (req, res) => {
 });
 
 router.get('/landing', _renderLanding);
+// Geratene Sprach-URLs (/en, /de) auf die Sprachfassung der Startseite statt
+// in den Auth-Guard; die Sprache haengt am Query-Parameter (seoLinks/langUrl).
+router.get(['/en', '/de'], (req, res) => res.redirect(301, req.path === '/en' ? '/?lang=en' : '/'));
 router.get('/register', _renderRegister);
 router.get('/datenschutz', (req, res) => _renderPrivacy(req, res));
 router.get('/privacy', (req, res) => _renderPrivacy(req, res, { alias: true })); // englischer Alias — eine Seite, Sprache via _bodyLang

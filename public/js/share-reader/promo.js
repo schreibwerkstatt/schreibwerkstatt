@@ -14,7 +14,10 @@ import { EVT } from '../events.js';
 (function () {
   const cfgEl = document.getElementById('share-config');
   let promo = null;
-  if (cfgEl) { try { promo = JSON.parse(cfgEl.textContent || '{}').promo || null; } catch { promo = null; } }
+  let i18n = {};
+  if (cfgEl) {
+    try { const cfg = JSON.parse(cfgEl.textContent || '{}'); promo = cfg.promo || null; i18n = cfg.i18n || {}; } catch { promo = null; }
+  }
   if (!promo || !promo.url) return;
 
   const KEY = 'sw_share_promo_seen';
@@ -40,8 +43,9 @@ import { EVT } from '../events.js';
     close.type = 'button';
     close.className = 'share-promo__close';
     close.textContent = '×';
-    close.setAttribute('aria-label', promo.close || 'Close');
-    close.title = promo.close || 'Close';
+    const closeLabel = promo.close || i18n.close || 'close';
+    close.setAttribute('aria-label', closeLabel);
+    close.title = closeLabel;
     head.appendChild(title);
     head.appendChild(close);
 

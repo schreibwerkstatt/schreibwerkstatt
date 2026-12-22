@@ -64,3 +64,39 @@ test('Erster Lauf ohne Vorlauf, zweiter vergleicht gegen den ersten', async () =
   assert.equal(p.added, 1);
   assert.equal(p.notReported, 0);
 });
+
+test('History-Dedup: applied_errors_json «[]» (alles entschieden, nichts übernommen) zählt wie unentschieden', async () => {
+  const fehler = [{ typ: 'rechtschreibung', original: 'wald', korrektur: 'Wald', erklaerung: 'Substantiv.' }];
+  seed('<p>Anna ging in den wald.</p>', '2026-05-01T10:00:00Z');
+  const r1 = await runCheck(fehler);
+  ctx.dbSchema.db.prepare(`UPDATE page_checks SET applied_errors_json = '[]' WHERE id = ?`).run(r1.checkId);
+  const r2 = await runCheck(fehler);
+  assert.equal(r2.checkId, r1.checkId, 'identisches Ergebnis → derselbe Eintrag');
+  const n = ctx.dbSchema.db.prepare('SELECT COUNT(*) AS n FROM page_checks WHERE page_id = ?').get(PAGE_ID).n;
+  assert.equal(n, 1);
+});
+
+test('Vorlauf bei gleichem checked_at: der Eintrag mit kleinerer id ist der frühere', async () => {
+  seed('<p>Anna ging in den wald. Es war eigentlich still.</p>', '2026-05-01T10:00:00Z');
+  const db = ctx.dbSchema.db;
+  const at = '2026-05-03T10:00:00.000Z';
+  const ins = db.prepare(`INSERT INTO page_checks (page_id, book_id, chapter_id, checked_at, error_count, errors_json, applied_errors_json, user_email)
+    VALUES (?, ?, 2110, ?, ?, ?, ?, ?)`);
+  const prevErr = [
+    { typ: 'rechtschreibung', original: 'wald', korrektur: 'Wald', erklaerung: 'x' },
+    { typ: 'fuellwort', original: 'eigentlich', korrektur: '', erklaerung: 'x' },
+  ];
+  const a = ins.run(PAGE_ID, BOOK_ID, at, 2, JSON.stringify(prevErr),
+    JSON.stringify([prevErr[0]]), USER).lastInsertRowid;
+  const b = ins.run(PAGE_ID, BOOK_ID, at, 1, JSON.stringify([prevErr[1]]), null, USER).lastInsertRowid;
+  assert.ok(b > a);
+  const { progressSincePrevious, markRejectedSincePrevious } = require('../../routes/jobs/lektorat-page');
+  const text = 'Anna ging in den wald. Es war eigentlich still.';
+  const p = await progressSincePrevious(PAGE_ID, USER, { checkId: b, fehler: [prevErr[1]], text });
+  assert.ok(p, 'Vorlauf a muss gefunden werden');
+  assert.equal(p.prevCount, 2);
+  const marked = await markRejectedSincePrevious(PAGE_ID, USER, { checkId: b, fehler: [prevErr[1]], text });
+  assert.equal(marked[0].abgelehnt, true, '«eigentlich» liess der Autor in a stehen');
+  // Umgekehrt: b ist für a kein Vorlauf.
+  assert.equal(await progressSincePrevious(PAGE_ID, USER, { checkId: a, fehler: prevErr, text }), null);
+});

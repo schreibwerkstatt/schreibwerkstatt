@@ -11,6 +11,7 @@ import { UNDO_WINDOW_MS } from './lektorat-undo.js';
 import { polledJobId, isCancelledJob } from '../cards/job-helpers.js';
 import { trackUsageEvent } from '../features-usage.js';
 import { patchBookedLists, mergeByOriginal, bookingEntry } from './lektorat-booking.js';
+import { newlyBooked } from './lektorat/newly-booked.js';
 import { lektoratBatchMethods } from './lektorat/batch.js';
 
 // Lektorat-Workflow-Methoden (werden in die Alpine-Komponente gespreadet)
@@ -45,6 +46,10 @@ function _ambiguousIn(html, original) {
 // zu teilen (routes/jobs/lektorat.js liefert `textChars`) — ausser er wurde
 // ohnehin in Stücken geprüft (`chunked`).
 const LONG_SECTION_CHARS = 20000;
+
+// Skip-Gründe ohne Nachkontrolle: veralteter Textbezug, fehlender oder
+// wirkungsloser Vorschlag. Bei den übrigen hat ein Schutzmechanismus gegriffen.
+const NO_CHECK_REASONS = new Set(['notFound', 'noCorrection', 'unchanged']);
 
 export const lektoratMethods = {
   // Befund steht in einem Nachrichtenverlauf: Chat-Schreibweise ist Figurenrede.
@@ -182,7 +187,9 @@ export const lektoratMethods = {
   // dem Aufrufer, dass inzwischen eine andere Seite offen ist — deren View-State
   // (originalHtml, updated_at) fasst er dann nicht an.
   // `opts.checkAmbiguous`/`opts.rich` reichen an `_applyCorrections` durch (Abschnitts-Chat).
-  async _loadApplyAndSave(selectedErrors, onProgress, source = 'lektorat-apply', { checkAmbiguous = false, rich = false } = {}) {
+  // `opts.skipNoop`: ändern die Korrekturen nichts (alle übersprungen), wird
+  // nicht gespeichert — Ergebnis `{ noop: true, skipped, pageId, stale }`.
+  async _loadApplyAndSave(selectedErrors, onProgress, source = 'lektorat-apply', { checkAmbiguous = false, rich = false, skipNoop = false } = {}) {
     const pageId = this.currentPage.id;
     const pageName = this.currentPage.name;
     onProgress(10, this.t('lektorat.loadingPage'));
@@ -193,6 +200,9 @@ export const lektoratMethods = {
     let finalHtml = selectedErrors.length > 0
       ? this._applyCorrections(page.html, selectedErrors, skipped, { checkAmbiguous, rich })
       : page.html;
+    if (skipNoop && finalHtml === page.html) {
+      return { noop: true, skipped, pageId, stale: this.currentPage?.id !== pageId };
+    }
 
     // KI-Korrekturen/Vorschläge liefern oft gerade `"`/`'` — auf Buch-Style
     // ziehen (de-CH «», de-DE „" …), bevor sie persistiert werden. Ganze Seite,
@@ -231,13 +241,11 @@ export const lektoratMethods = {
   },
 
 
-  // Im Edit-Modus unsichtbar: nachgeholt beim Verlassen (lektorat-live.js#_setupLektoratLive).
-  _recomputeCorrectedHtml() {
+  // Leseansicht mit den Markierungen und der Vorschau (<ins>) der angehakten
+  // Befunde neu aufbauen (page-view.js#buildHighlightedHtml). Im Edit-Modus
+  // unsichtbar: nachgeholt beim Verlassen (lektorat-live.js#_setupLektoratLive).
+  _refreshLektoratPreview() {
     if (!this.originalHtml || this.editMode) return;
-    const selected = this.lektoratFindings.filter((_, i) => this.selectedFindings[i]);
-    this.correctedHtml = selected.length > 0
-      ? this._applyCorrections(this.originalHtml, selected, null, { checkAmbiguous: true })
-      : this.originalHtml;
     this.updatePageView();
   },
 
@@ -245,12 +253,12 @@ export const lektoratMethods = {
     const next = !this.selectedFindings[i];
     if (next && !this.findingSelectable(this.lektoratFindings[i])) return;
     this.selectedFindings[i] = next;
-    this._recomputeCorrectedHtml();
+    this._refreshLektoratPreview();
   },
 
   selectAllFindings(val) {
     this.selectedFindings = this.lektoratFindings.map(f => val && this.findingSelectable(f));
-    this._recomputeCorrectedHtml();
+    this._refreshLektoratPreview();
   },
 
   closeFindings() {
@@ -260,7 +268,6 @@ export const lektoratMethods = {
     this.appliedOriginals = [];
     this.appliedHistoricCorrections = [];
     this.lektoratProgress = null;
-    this.correctedHtml = null;
     this.hasErrors = false;
     this.analysisOut = '';
     this.checkStatus = '';
@@ -279,7 +286,11 @@ export const lektoratMethods = {
 
   async runCheck() {
     if (!this.currentPage || this.checkLoading) return;
+    // Vor dem ersten Await pinnen: ein Abschnittswechsel während des Vorab-
+    // Speicherns startet keinen Lauf auf dem neuen Abschnitt.
+    const pageIdAtStart = this.currentPage.id;
     if (await this._saveBeforeLiveCheck?.() === false) return; // Edit-Modus: erst speichern
+    if (this.currentPage?.id !== pageIdAtStart) return;
     // Job liest die gespeicherte Seite: lokale Edits (Draft, editDirty) erst speichern.
     if (this.saveOffline || this.editDirty) {
       this.setStatus(this.t('lektorat.blockedUnsavedEdits'), false, 6000);
@@ -287,13 +298,11 @@ export const lektoratMethods = {
     }
     // Edit-Modus: ob leer, steht erst nach dem Save fest (Leseansicht sperrt den Knopf).
     if (this.currentPageEmpty) return this.setStatus(this.t('editor.btn.pageEmpty'), false, 4000);
-    const pageIdAtStart = this.currentPage.id;
     this.logAuditEvent?.('lektoratOpened', { book: this.$store.nav.selectedBookId, page: pageIdAtStart });
     this.checkLoading = true;
     this.checkDone = false;
     this.activeHistoryEntryId = null;
     // originalHtml und renderedPageHtml beibehalten → Seitenansicht bleibt sichtbar
-    this.correctedHtml = null;
     this.hasErrors = false;
     this.analysisOut = '';
     this.lektoratFindings = [];
@@ -436,11 +445,6 @@ export const lektoratMethods = {
         this.lektoratProgress = staleRefiltered ? null : (r.progress || null);
         const hardErrors = findings.filter(f => isHardFinding(f.typ));
         this.hasErrors = hardErrors.length > 0;
-        // Vorschau = Auswahl (wie _recomputeCorrectedHtml), nicht alle harten Befunde.
-        const preselected = findings.filter((_, i) => this.selectedFindings[i]);
-        this.correctedHtml = preselected.length > 0
-          ? this._applyCorrections(base, preselected)
-          : base;
         this.updatePageView();
         let out = '';
         // Hinweis nur, wenn der Fremd-Write wirklich Befunde gekostet hat. Haben
@@ -493,11 +497,22 @@ export const lektoratMethods = {
       .map(f => ({ f, reason: 'noCorrection' }));
 
     try {
-      const { savedHtml, skipped: applySkipped, pageId, stale, preHtml, savedUpdatedAt } = await this._loadApplyAndSave(selected, (pct, text) => {
+      const { noop, savedHtml, skipped: applySkipped, pageId, stale, preHtml, savedUpdatedAt } = await this._loadApplyAndSave(selected, (pct, text) => {
         this.saveApplying = pct;
         if (text) this.setStatus(text, true);
-      }, 'lektorat-apply', { checkAmbiguous: true });
+      }, 'lektorat-apply', { checkAmbiguous: true, skipNoop: true });
       const skipped = [...noCorrection, ...applySkipped];
+      // Nichts im Text gelandet: kein Save (keine Revision, keine Anführungs-
+      // zeichen-Normalisierung an fremden Stellen), keine Buchung, kein Rückgängig.
+      if (noop) {
+        this.saveApplying = null;
+        trackUsageEvent('lektorat.applied', { shown, selected: selected.length, applied: 0, skipped: skipped.length });
+        this.setStatus(this.t('lektorat.nothingApplied', {
+          details: this._skipSummary(skipped),
+          hint: skipped.some(s => !NO_CHECK_REASONS.has(s.reason)) ? ' ' + this.t('lektorat.skipCheckHint') : '',
+        }), false, 8000);
+        return;
+      }
       const skippedSet = new Set(skipped.map(s => s.f));
       const appliedNow = selected.filter(f => !skippedSet.has(f));
       // Nutzungs-Event (docs/usage-events.md): nur Zahlen, keine Befundtexte.
@@ -515,15 +530,14 @@ export const lektoratMethods = {
           // übersprungener Befund (Text nicht gefunden, Schutzmechanismus, kein
           // Vorschlag) bleibt offen — sonst zählte ihn die Fehler-Heatmap als erledigt.
           const applied = appliedNow.map(bookingEntry);
-          const { prev } = await patchBookedLists(checkId, p => ({
+          const { prev, next } = await patchBookedLists(checkId, p => ({
             applied: mergeByOriginal(p.applied, applied),
             selected: mergeByOriginal(p.selected, selected.map(bookingEntry)),
           }));
-          // Für «Korrekturen rückgängig»: nur austragen, was DIESER Save neu gebucht hat.
-          const had = (list) => new Set(list.map(e => e.original));
-          const hadApplied = had(prev.applied), hadSelected = had(prev.selected);
-          bookedApplied = applied.map(f => f.original).filter(o => !hadApplied.has(o));
-          bookedSelected = selected.map(f => f.original).filter(o => !hadSelected.has(o));
+          // Für «Korrekturen rückgängig»: die Einträge, die DIESER Save neu
+          // gebucht hat — ohne die, die der Deckel auf den Lauf abgefangen hat.
+          bookedApplied = newlyBooked(prev.applied, next.applied);
+          bookedSelected = newlyBooked(prev.selected, next.selected);
           this.refreshPageAges();
           if (!stale && this.currentPage?.id === pageId) await this.loadPageHistory(pageId);
         } catch (e) {
@@ -541,12 +555,9 @@ export const lektoratMethods = {
         return;
       }
 
-      // Nachkontrolle nur, wo ein Schutzmechanismus gegriffen hat. Veralteter
-      // Textbezug, fehlender oder wirkungsloser Vorschlag: nichts zu prüfen.
-      const NO_CHECK = new Set(['notFound', 'noCorrection', 'unchanged']);
       const skipParams = skipped.length > 0 ? {
         details: this._skipSummary(skipped),
-        hint: skipped.some(s => !NO_CHECK.has(s.reason)) ? ' ' + this.t('lektorat.skipCheckHint') : '',
+        hint: skipped.some(s => !NO_CHECK_REASONS.has(s.reason)) ? ' ' + this.t('lektorat.skipCheckHint') : '',
       } : null;
       let msg;
       if (historyFailed) {
@@ -574,7 +585,7 @@ export const lektoratMethods = {
         // Vorher offen, jetzt weg: durch eine der eben übernommenen Korrekturen erledigt.
         if (f.umgeschrieben && openBefore.has(f)) f.erledigt = true;
       });
-      this._recomputeCorrectedHtml();
+      this._refreshLektoratPreview();
     } catch (e) {
       console.error('[saveCorrections]', e);
       this.saveApplying = null;

@@ -29,6 +29,7 @@
     "sort_order": 0,
     "created_at": "2026-01-02T00:00:00.000Z",
     "updated_at": "2026-01-02T00:00:00.000Z",
+    "anchored_at": "2026-01-02T00:00:00.000Z",
     "check_hint": null,
     "links": [],
     "sources": [

@@ -32,8 +32,8 @@
             <div x-id="['fld']" class="card-form-row">
               <span :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.layout.widthMm') + ' / ' + $app.t('pdfExport.layout.heightMm')"></span>
               <div role="group" :aria-labelledby="$id('fld')" class="card-form-field pdfx-inline-pair">
-                <input type="text" x-data="numInput({ step: 0.1, min: 50, max: 500 })" x-modelable="value" x-model="activeProfile.config.layout.customWidthMm" class="pdfx-num-input">
-                <input type="text" x-data="numInput({ step: 0.1, min: 50, max: 700 })" x-modelable="value" x-model="activeProfile.config.layout.customHeightMm" class="pdfx-num-input">
+                <input type="text" x-data="numInput({ step: 0.1, decimals: 2, min: 50, max: 500 })" x-modelable="value" x-model="activeProfile.config.layout.customWidthMm" class="pdfx-num-input">
+                <input type="text" x-data="numInput({ step: 0.1, decimals: 2, min: 50, max: 700 })" x-modelable="value" x-model="activeProfile.config.layout.customHeightMm" class="pdfx-num-input">
               </div>
             </div>
           </template>
@@ -47,7 +47,7 @@
 ></div>
               <label class="pdfx-num-field" x-show="activeProfile.config.layout.columns == 2">
                 <span x-text="$app.t('pdfExport.layout.columnGapMm')"></span>
-                <input type="text" x-data="numInput({ step: 0.5, min: 0, max: 30 })" x-modelable="value" x-model="activeProfile.config.layout.columnGapMm" class="pdfx-num-input">
+                <input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 0, max: 30 })" x-modelable="value" x-model="activeProfile.config.layout.columnGapMm" class="pdfx-num-input">
               </label>
             </div>
           </div>
@@ -90,10 +90,10 @@
             <div x-bind="panel" x-cloak class="collapsible-section">
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.bodyInsetHint')"></p>
               <div class="pdfx-num-grid pdfx-num-grid--4">
-                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.top')"></span><input type="text" x-data="numInput({ step: 0.5, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.top" class="pdfx-num-input"></label>
-                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.right')"></span><input type="text" x-data="numInput({ step: 0.5, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.right" class="pdfx-num-input"></label>
-                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.bottom')"></span><input type="text" x-data="numInput({ step: 0.5, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.bottom" class="pdfx-num-input"></label>
-                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.left')"></span><input type="text" x-data="numInput({ step: 0.5, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.left" class="pdfx-num-input"></label>
+                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.top')"></span><input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.top" class="pdfx-num-input"></label>
+                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.right')"></span><input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.right" class="pdfx-num-input"></label>
+                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.bottom')"></span><input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.bottom" class="pdfx-num-input"></label>
+                <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.left')"></span><input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 0, max: 60 })" x-modelable="value" x-model="activeProfile.config.layout.bodyInsetMm.left" class="pdfx-num-input"></label>
               </div>
             </div>
           </div>

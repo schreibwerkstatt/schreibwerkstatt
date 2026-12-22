@@ -306,6 +306,12 @@
 }
 .pdfx-warn-list li + li { margin-top: var(--space-3); }
 .pdfx-warn-list li.is-info { color: var(--color-muted); }
+/* Erste betroffene Einträge eines Befunds (Bilder, Verweisziele). */
+.pdfx-warn-detail {
+  display: block;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
 
 /* === Satzspiegel-Vorschau (Doppelseite, SVG) ===
    Papier in Surface-Token (folgt Dark-Mode), Satzspiegel in Karten-Akzent,

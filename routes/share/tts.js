@@ -11,22 +11,18 @@
 // Speech-Server.
 
 const express = require('express');
-const shareLinks = require('../../db/share-links');
 const rateLimit = require('../../lib/share-ratelimit');
 const guard = require('../../lib/share-tts-guard');
-const { setContext } = require('../../lib/log-context');
 const logger = require('../../logger');
 const tts = require('../../lib/tts-synth');
 const { getBookLocale } = require('../../db/schema');
-const { TOKEN_RE, isExpired } = require('../../lib/share-helpers');
+const { publicLink } = require('../../lib/share-public');
 
 function register(router) {
   router.post('/:token/tts', express.json({ limit: tts.TEXT_MAX + 2048 }), async (req, res) => {
-    const token = String(req.params.token || '');
-    if (!TOKEN_RE.test(token)) return res.status(404).json({ error_code: 'NOT_FOUND', error: 'not_found' });
-    const link = shareLinks.getShareLinkByToken(token);
-    if (!link || isExpired(link)) return res.status(404).json({ error_code: 'NOT_FOUND', error: 'not_found' });
-    setContext({ book: link.book_id });
+    const link = publicLink(req, res, 'tts');
+    if (!link) return;
+    const token = link.token;
 
     // Feature aus -> 404 (Frontend behandelt als „Vorlesen nicht verfuegbar").
     if (!tts.isEnabled()) return res.status(404).json({ error_code: 'TTS_DISABLED', error: 'tts_disabled' });
@@ -52,7 +48,8 @@ function register(router) {
     }
 
     // Stimme aus der Buch-Locale (SSoT wie im authed Pfad). owner_email ist der
-    // Buch-Besitzer — dessen Locale-Override bestimmt die Sprache des Buchs.
+    // Ersteller des Links (nicht zwingend der Buch-Besitzer) — dessen Locale-
+    // Override bestimmt die Sprache, so wie er den Text beim Teilen hoerte.
     let lang = '';
     try { lang = getBookLocale(link.book_id, link.owner_email) || ''; } catch { /* noop */ }
 

@@ -209,3 +209,15 @@ test('lastOpenedBook: groesster Zeitstempel gewinnt, Archiv und ACL schneiden ab
   // Fremder User sieht die eigenen Stempel nicht.
   assert.equal(bookShelf.lastOpenedBook(LEKTOR, ids), null);
 });
+
+test('metricsForBooks: Lektorat zählt je Seite genau den jüngsten Lauf, auch bei gleichem checked_at', () => {
+  const at = '2026-03-01T00:00:00.000Z';
+  const ins = db.prepare(`INSERT INTO page_checks (page_id, book_id, user_email, checked_at, error_count, errors_json)
+                          VALUES (?, ?, ?, ?, ?, '[]')`);
+  ins.run(9001, BOOK, AUTOR, at, 3);
+  ins.run(9001, BOOK, AUTOR, at, 5); // gleicher Zeitstempel, grössere id = jüngster
+  const m = bookShelf.metricsForBooks(AUTOR, [BOOK]).get(BOOK);
+  assert.equal(m.pages_checked, 1);
+  assert.equal(m.findings, 5);
+  db.prepare('DELETE FROM page_checks WHERE page_id = 9001').run();
+});

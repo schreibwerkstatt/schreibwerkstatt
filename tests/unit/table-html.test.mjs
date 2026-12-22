@@ -238,6 +238,16 @@ test('Quellen-Chip und Querverweis in einer Zelle bleiben unangetastet', () => {
   assert.ok(out.includes('data-xref-id="42"'), 'ohne den Zeiger nummeriert der Verweis nicht mehr mit');
 });
 
+test('Anzeigeform eines Querverweises ueberlebt den Round-Trip (Zelle + Beschriftung)', () => {
+  const x = '<span class="xref" data-xref="table" data-xref-id="b2c3d4e5f6a7b8c9" data-xref-fmt="number">3.2</span>';
+  const c = '<span class="cite" data-src="7" data-loc="44" data-mode="paraphrase">(vgl. Müller)</span>';
+  const src = `<table><caption>Siehe ${x}</caption><tr><td>vgl. ${x}</td><td>Wert ${c}</td></tr></table>`;
+  const out = buildTableHtml(tableModel(tableEl(src)));
+  const n = (out.match(/data-xref-fmt="number"/g) || []).length;
+  assert.equal(n, 2, 'data-xref-fmt muss in Zelle UND Beschriftung bleiben — sonst springt „3.2" auf „Tab. 3.2"');
+  assert.ok(out.includes('data-mode="paraphrase"'));
+});
+
 test('geaenderter Zelltext ersetzt die Auszeichnung — rich=false ist die Ansage', () => {
   const m = tableModel(tableEl('<table><tr><td><strong>alt</strong></td></tr></table>'));
   m.rows[0][0] = { ...m.rows[0][0], text: 'neu', rich: false };

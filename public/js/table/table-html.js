@@ -42,6 +42,8 @@
 // import() ueber lib/esm-bridge.js geladen (Muster wie cite-html.js).
 
 import { escHtml } from '../utils/escape.js';
+import { CITE_CLASS, CITE_ATTR_SRC, CITE_ATTR_LOC, CITE_ATTR_MODE } from '../sources/cite-html.js';
+import { XREF_CLASS, XREF_ATTR_KIND, XREF_ATTR_ID, XREF_ATTR_FMT } from '../xrefs/xref-html.js';
 
 export const TABLE_SEL = 'table';
 
@@ -63,6 +65,17 @@ export const TABLE_MAX_ROWS = 400;
 // Schreib-Chokepoint), sondern damit ein aus Word importierter `<font>`-Wald
 // nicht durch den Dialog wieder in die Persistenz wandert.
 const INLINE_KEEP = new Set(['STRONG', 'B', 'EM', 'I', 'U', 'A', 'BR', 'CODE', 'SUB', 'SUP', 'SPAN']);
+
+// Marker-Klassen, die ein `<span>` behalten darf, und die Attribute, die mit
+// ihm reisen. Beides kommt aus den SSoT-Modulen von Quellen-Chip und
+// Querverweis — eine von Hand gepflegte Kopie verlor `data-xref-fmt`, und der
+// Verweis sprang nach jedem Tabellen-Dialog auf seine Vorgabe-Anzeigeform.
+const SPAN_KEEP_CLASSES = new Set([CITE_CLASS, XREF_CLASS]);
+const INLINE_KEEP_ATTRS = [
+  'href',
+  CITE_ATTR_SRC, CITE_ATTR_LOC, CITE_ATTR_MODE,
+  XREF_ATTR_KIND, XREF_ATTR_ID, XREF_ATTR_FMT,
+];
 
 /** Ist `el` eine Tabelle? */
 export function isTableEl(el) {
@@ -100,10 +113,10 @@ function _inlineHtml(node) {
     // Ein `<span>` ohne Quellen-/Verweis-Marker ist Import-Kruscht und traegt
     // nichts — sein Inhalt bleibt, die Huelle fliegt.
     const cls = String(child.getAttribute?.('class') || '');
-    if (tag === 'SPAN' && !/\b(cite|xref)\b/.test(cls)) { out += _inlineHtml(child); continue; }
+    if (tag === 'SPAN' && !cls.split(/\s+/).some(c => SPAN_KEEP_CLASSES.has(c))) { out += _inlineHtml(child); continue; }
     const attrs = [];
     if (cls) attrs.push(`class="${escHtml(cls)}"`);
-    for (const name of ['href', 'data-src', 'data-loc', 'data-mode', 'data-xref', 'data-xref-id']) {
+    for (const name of INLINE_KEEP_ATTRS) {
       const v = child.getAttribute?.(name);
       if (v != null && v !== '') attrs.push(`${name}="${escHtml(String(v))}"`);
     }

@@ -1,8 +1,13 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
-import { FEATURE_BLOCK_MERGE, captureBlockCaret, checkPageConflict, conflictBannerFrom, conflictText, contentRepo, editorHost, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, mountEditorHtml, NOTEBOOK_WRITER, isNoChange, remoteAuthorFrom, restoreBlockCaret, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
+import { FEATURE_BLOCK_MERGE, captureBlockCaret, checkPageConflict, conflictBannerFrom, conflictText, contentRepo, editorHost, isNewerStamp, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, mountEditorHtml, NOTEBOOK_WRITER, isNoChange, remoteAuthorFrom, restoreBlockCaret, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
 import { conflictDiffView } from '../../shared/conflict-diff.js';
 import { noteSaveOutage } from '../save-outage.js';
 import { reportConflictShown } from '../conflict-report.js';
+
+// Laufender Remote-Pull (`_pullRemoteIntoEditor`): höchstens einer je Host und
+// Edit-Session. Ein Auslöser während des GET (Collab, Aufwachen, Baum-Drift,
+// Abschnitts-Chat) holt nicht parallel, sondern vermerkt einen Nachzug.
+let _pullRun = null;
 
 export const conflictMethods = {
 
@@ -122,14 +127,14 @@ export const conflictMethods = {
 
     // Kein Merge (Flag off / leere Base / Read-Fehler) → klassischer Pfad.
     const banner = this._conflictBannerFrom(conflict);
-    app.editConflict = banner;
     if (silent) {
-      app.saveOffline = true;
-      app.saveFailKind = 'conflict';
-      noteSaveOutage(pageId, { kind: 'conflict' });
+      // Gleicher Fallback wie jeder Konflikt ohne Auflösung: Live-Stand als
+      // Draft, Fehlerklasse `conflict`, Eintrag in der Ausfall-Meldung, Banner.
+      this._keepAsDraft({ pageId, html: this._liveHtmlFor({ pageId, session, html: localHtml }), banner, statusKey: null });
       app.setStatus(this._conflictHintText(banner), false, 8000);
       return { proceed: false };
     }
+    app.editConflict = banner;
     const okOverwrite = await app.appConfirm({
       message: conflictText(app.t.bind(app), conflict, 'modal', {
         time: app.formatDate(conflict.remoteUpdatedAt),
@@ -296,7 +301,10 @@ export const conflictMethods = {
   //    (shared/conflict-diff.js); übernommen wird das rohe Block-HTML.
   //  - `author` (Feldsatz von shared/page-conflict.js#remoteAuthorFrom): wer
   //    die andere Version geschrieben hat — das Modal nennt ihn beim Namen.
-  _openConflictResolution({ merged, conflicts: rawConflicts, source, remoteUpdatedAt, author = null }) {
+  //  - `remoteHtml`: der Remote-Stand, gegen den aufgelöst wird — Basis der
+  //    Auflösung, falls «Übernehmen» am Netz scheitert. Ohne Angabe (Draft-
+  //    Wiederaufnahme in startEdit) ist es die Editor-Basis, wenn der Stempel passt.
+  _openConflictResolution({ merged, conflicts: rawConflicts, source, remoteUpdatedAt, remoteHtml = null, author = null }) {
     const conflicts = rawConflicts.map(c => ({ ...c, view: conflictDiffView(c) }));
     const app = editorHost();
     const pageId = app.currentPage?.id;
@@ -314,6 +322,7 @@ export const conflictMethods = {
       merged,
       conflicts,
       remoteUpdatedAt,
+      remoteHtml: remoteHtml ?? (remoteUpdatedAt && remoteUpdatedAt === app.currentPage?.updated_at ? app.originalHtml : null),
       author: author || {},
       decisions,
     };
@@ -345,8 +354,8 @@ export const conflictMethods = {
   async _attemptBlockMerge({ localHtml, source, pageId, remoteHtml = null, remoteUpdatedAt = null, liveLocal = false, author = null, via = null, localBaseAt = null, silent = false, session = null }) {
     const app = editorHost();
     if (!FEATURE_BLOCK_MERGE || !app.currentPage) return null;
-    const staleNow = () => app.currentPage?.id !== pageId || (session != null && (app._editSession || 0) !== session);
     if (pageId == null) pageId = app.currentPage.id;
+    const staleNow = () => app.currentPage?.id !== pageId || (session != null && (app._editSession || 0) !== session);
     if (remoteHtml === null || remoteUpdatedAt === null) {
       try {
         const remote = await contentRepo.loadPage(pageId, { fresh: true });
@@ -406,7 +415,7 @@ export const conflictMethods = {
       pageId, via, baseAt: app.currentPage?.updated_at, remoteAt: remoteUpdatedAt, author, ownFp,
       baseHtml: app.originalHtml, localHtml, remoteHtml, conflicts: m.conflicts,
     });
-    this._openConflictResolution({ merged: m.merged, conflicts: m.conflicts, source, remoteUpdatedAt, author });
+    this._openConflictResolution({ merged: m.merged, conflicts: m.conflicts, source, remoteUpdatedAt, remoteHtml, author });
     return { conflict: true };
   },
 
@@ -425,14 +434,56 @@ export const conflictMethods = {
   // DOM, `originalHtml` und `updated_at` immer gemeinsam: ein frischer Stempel
   // ohne frischen Editor-Inhalt liesse den nächsten Save die Remote-Änderung
   // still überschreiben.
+  // Übernommen wird nur ein Stand, der echt jünger ist als die Basis beim
+  // GET-Start, und nur, wenn diese Basis nach dem GET noch gilt. Ein Pull läuft
+  // je Session nur einmal gleichzeitig; Auslöser während des GET ziehen danach
+  // einmal nach. Rückgabe: Promise, das nach Pull + Nachzug erfüllt ist.
   async _pullRemoteIntoEditor(change = null) {
     const app = editorHost();
     const pageId = app.currentPage?.id;
     if (!pageId || !app.editMode || app.editSaving || app.conflictResolution) return;
+    const session = app._editSession || 0;
+    const run = _pullRun;
+    if (run && run.app === app && run.pageId === pageId && run.session === session) {
+      run.again = true;
+      if (change) run.change = change;
+      return run.done;
+    }
+    const me = { app, pageId, session, again: false, change: null, done: null };
+    _pullRun = me;
+    me.done = (async () => {
+      try {
+        if (await this._pullRemoteOnce(pageId, session, change) === 'moved') me.again = true;
+      } finally {
+        if (_pullRun === me) _pullRun = null;
+      }
+      // Nachzug: ein Auslöser kam während des GET, oder die Basis rückte währenddessen
+      // vor — die Antwort war dann womöglich älter als der jetzt fällige Stand.
+      if (me.again && this._stillEditing(pageId, session)) await this._pullRemoteIntoEditor(me.change || change);
+    })();
+    return me.done;
+  },
+
+
+  // Ein GET + Übernahme. Rückgabe 'moved': die Editor-Basis hat sich während
+  // des GET verschoben (Save lief durch, Merge) — Antwort verworfen, der
+  // Aufrufer zieht einmal nach.
+  async _pullRemoteOnce(pageId, session, change) {
+    const app = editorHost();
+    // Basis vor dem GET: läuft währenddessen ein Save durch, steht danach ein
+    // neuerer Stempel im Editor, und die Antwort kann ein älterer Stand sein —
+    // ihn zu übernehmen setzte den Editor zurück (und der nächste Save trüge
+    // den Rückfall auf den Server).
+    const baseAt = app.currentPage.updated_at;
+    const baseHtml = app.originalHtml;
     let remote;
     try { remote = await contentRepo.loadPage(pageId, { fresh: true }); } catch { return; }
-    if (!this._stillEditing(pageId) || app.editSaving || app.conflictResolution) return;
-    if (!remote?.updated_at || remote.updated_at === app.currentPage.updated_at) return;
+    if (!this._stillEditing(pageId, session) || app.editSaving || app.conflictResolution) return;
+    if (app.currentPage.updated_at !== baseAt || app.originalHtml !== baseHtml) return 'moved';
+    if (!remote?.updated_at || remote.updated_at === baseAt) return;
+    // Nur ein echt jüngerer Stand: ein älterer (Cache, verspätete Antwort) ist
+    // schon eingearbeitet. Ohne Basis-Stempel zählt jeder Server-Stand.
+    if (baseAt && !isNewerStamp(remote.updated_at, baseAt)) return;
     const remoteHtml = remote.html || '';
     const el = this._getEditEl();
     if (el) this._ensureLiveBlockIds();
@@ -454,7 +505,7 @@ export const conflictMethods = {
       remoteDevice: change?.device_label || fromPage.remoteDevice,
     };
     const merge = await this._attemptBlockMerge({
-      localHtml, source, pageId, remoteHtml, remoteUpdatedAt: remote.updated_at, liveLocal: true, author, via: 'pull',
+      localHtml, source, pageId, remoteHtml, remoteUpdatedAt: remote.updated_at, liveLocal: true, author, via: 'pull', session,
     });
     if (merge?.stale || merge?.conflict) return;
     if (merge?.merged) {

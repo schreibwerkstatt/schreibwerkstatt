@@ -8,6 +8,7 @@
 import { createIdee } from '../../repo/ideen-queue.js';
 import { LANE_BOOK, IDEE_MAX_LEN, splitIdeenLines } from '../ideen-shared.js';
 import { buildLaneOrder } from './model.js';
+import { isSelectedBook } from '../../cards/book-guard.js';
 
 export const ideenBoardAdd = {
   // Die Bahn waehlt den Anker. Vorgewaehlt ist das ganze Buch — ein Einfall,
@@ -45,12 +46,17 @@ export const ideenBoardAdd = {
     const createdIds = [];
     try {
       for (const content of lines) {
+        // Buch gewechselt: die schon angelegten stehen im alten Buch (dort sind
+        // sie gespeichert), der Rest bleibt im Feld — nichts landet im Board des
+        // neuen Buchs.
+        if (!isSelectedBook(bookId)) break;
         const body = { book_id: bookId, content };
         if (kind !== 'book') body[kind === 'chapter' ? 'chapter_id' : 'page_id'] = anchorId;
         const row = await createIdee(body);
+        done++;
+        if (!isSelectedBook(bookId)) break;
         this.ideen = [row, ...this.ideen];
         createdIds.push(row.id);
-        done++;
       }
       this.errorMessage = '';
     } catch {
@@ -58,7 +64,8 @@ export const ideenBoardAdd = {
     } finally {
       // Ein Undo-Schritt fuer die ganze eingefuegte Liste.
       if (createdIds.length) this._recordIdee({ kind: 'create-ideen', ids: createdIds });
-      this.newContent = lines.slice(done).join('\n');
+      // Nach einem Buchwechsel gehoert das Feld schon dem neuen Buch (resetBoard).
+      if (isSelectedBook(bookId)) this.newContent = lines.slice(done).join('\n');
       this._memos = {};
       this._publishCounts();
       this.busy = false;
@@ -85,7 +92,8 @@ export const ideenBoardAdd = {
     this.busy = true;
     try {
       app.newChapterTitle = name;
-      const item = await app.createChapter({ openFirstSection: false });
+      let item = null;
+      try { item = await app.createChapter({ openFirstSection: false }); } catch { item = null; }
       if (!item?.id) { this.errorMessage = app.t('ideenBoard.error.chapterCreate'); return; }
       // Der Baum-Watch der Karte zieht die Bahnen nach — aber erst nach dem
       // naechsten Tick, und das Einhaengen des Abschnitts mutiert das

@@ -208,6 +208,12 @@ export function exportSavedFlashSlice() {
 //   resolveDone(self,result) → { statusKey, statusParams?, ttl? } — Done-Status
 //                              (Warnungen etc.), Default: { statusKey:
 //                              `${prefix}.done`, ttl: 3500 }
+//
+// Run-Token: jeder Start zieht `_exportRunSeq` hoch und merkt das gewählte Buch
+// (book-guard.js#loadToken). `_resetExportRun` (Buchwechsel, view:reset) zählt
+// ebenfalls hoch — eine noch laufende POST-Antwort, ein Poll-Tick oder der
+// Download eines überholten Laufs ändern danach nichts mehr an der Karte; ein
+// Job, dessen Start erst nach dem Wechsel zurückkommt, wird abgebrochen.
 export function exportJobSlice(cfg) {
   return {
     exporting: false,
@@ -217,10 +223,15 @@ export function exportJobSlice(cfg) {
     currentJobId: null,
     _pollTimer: null,
     _exportStatusTimer: null,
+    _exportRunSeq: 0,
+    // Prädikat des laufenden Runs (loadToken), null ohne Lauf.
+    _exportRunCurrent: null,
 
     // Laufenden Export-Run räumen (book:changed / view:reset). Profil-/Publikations-
     // State bleibt unberührt — das ist Sache der jeweiligen Karte.
     _resetExportRun() {
+      this._exportRunSeq = (this._exportRunSeq || 0) + 1;
+      this._exportRunCurrent = null;
       this._stopPoll();
       if (this._exportStatusTimer) { clearTimeout(this._exportStatusTimer); this._exportStatusTimer = null; }
       this.exporting = false;
@@ -234,6 +245,8 @@ export function exportJobSlice(cfg) {
     // hier nur der gemeinsame POST → jobId → Poll-Pfad inkl. Fehlerbehandlung.
     async _runExportJob(body) {
       if (this._exportStatusTimer) { clearTimeout(this._exportStatusTimer); this._exportStatusTimer = null; }
+      const isCurrent = loadToken(this, '_exportRunSeq');
+      this._exportRunCurrent = isCurrent;
       this.exporting = true;
       this.exportProgress = 0;
       this.exportStatus = window.__app.t(`${cfg.i18nPrefix}.starting`);
@@ -246,30 +259,46 @@ export function exportJobSlice(cfg) {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
+          if (!isCurrent()) return;
           this.exportError = cfg.errorFor(this, d);
           this.exporting = false;
           return;
         }
         const { jobId } = await r.json();
+        if (!isCurrent()) {
+          // Überholt (Buchwechsel/Reset): den Job des alten Buchs nicht laufen lassen.
+          if (jobId) fetch(`/jobs/${jobId}`, { method: 'DELETE' }).catch(() => {});
+          return;
+        }
         this.currentJobId = jobId;
         this._startPoll(jobId);
       } catch {
+        if (!isCurrent()) return;
         this.exportError = window.__app.t(`${cfg.i18nPrefix}.error.network`);
         this.exporting = false;
       }
     },
 
+    // true, solange der Lauf, der den Poll gestartet hat, nicht überholt ist.
+    // Ohne Token (Reconnect-Pfade) gilt der Poll als aktuell.
+    _exportRunValid(token) {
+      return !token || token();
+    },
+
     _startPoll(jobId) {
       this._stopPoll();
+      const token = this._exportRunCurrent;
       startPoll(this, {
         timerProp: '_pollTimer',
         jobId,
         progressProp: 'exportProgress',
         intervalMs: 1000,
         onProgress: (job) => {
+          if (!this._exportRunValid(token)) return;
           this.exportStatus = job.statusText ? window.__app.t(job.statusText, job.statusParams) : '';
         },
         onError: (job) => {
+          if (!this._exportRunValid(token)) return;
           this.exporting = false;
           if (isCancelledJob(job)) {
             this.exportProgress = 0;
@@ -281,6 +310,7 @@ export function exportJobSlice(cfg) {
             : window.__app.t(`${cfg.i18nPrefix}.error.generic`);
         },
         onDone: (job) => {
+          if (!this._exportRunValid(token)) return;
           this.exporting = false;
           this.exportProgress = 100;
           const result = job.result || {};
@@ -328,6 +358,9 @@ export function exportJobSlice(cfg) {
 //   basePath   — '/pdf-export' | '/docx-export' (CRUD-Route)
 //   type       — Marker in der Exportdatei ('pdf-export-profile' | 'docx-export-profile')
 //   i18nPrefix — 'pdfExport' | 'docxExport'
+//   errorText(self, d, fallbackKey) — optional: Fehlertext aus der Server-Antwort
+//                `{ error_code, params }`. Default: `error.<CODE>` (tError),
+//                sonst der Fallback-Key des Vorgangs.
 function _profileNameSlug(name) {
   return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 }
@@ -341,7 +374,18 @@ export function uniqueProfileName(base, profiles) {
   return base.slice(0, 80);
 }
 
+function _defaultErrorText(d, fallbackKey) {
+  const app = window.__app;
+  if (d?.error_code) {
+    const key = 'error.' + d.error_code;
+    const msg = app.t(key, d.params);
+    if (msg !== key) return msg;
+  }
+  return app.t(fallbackKey, d?.params);
+}
+
 export function profileTransferSlice(cfg) {
+  const errorText = (self, d, fallbackKey) => (cfg.errorText ? cfg.errorText(self, d, fallbackKey) : _defaultErrorText(d, fallbackKey));
   return {
     // Unter der Profil-Leiste ist höchstens eine Eingabezeile offen
     // ('create' | 'template' | 'rename'); derselbe Knopf schliesst sie wieder.
@@ -384,9 +428,9 @@ export function profileTransferSlice(cfg) {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this.exportError = window.__app.t(d.error_code === 'PROFILE_NAME_TAKEN'
-            ? `${cfg.i18nPrefix}.error.nameTaken`
-            : `${cfg.i18nPrefix}.error.saveFailed`);
+          this.exportError = d.error_code === 'PROFILE_NAME_TAKEN'
+            ? window.__app.t(`${cfg.i18nPrefix}.error.nameTaken`)
+            : errorText(this, d, `${cfg.i18nPrefix}.error.saveFailed`);
           return;
         }
         const updated = await r.json();
@@ -415,7 +459,7 @@ export function profileTransferSlice(cfg) {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this.exportError = window.__app.t(`${cfg.i18nPrefix}.error.createFailed`, d.params);
+          this.exportError = errorText(this, d, `${cfg.i18nPrefix}.error.createFailed`);
           return;
         }
         const profile = await r.json();
@@ -460,7 +504,7 @@ export function profileTransferSlice(cfg) {
         });
         if (!r.ok) {
           const d = await r.json().catch(() => ({}));
-          this.exportError = window.__app.t(`${cfg.i18nPrefix}.error.importFailed`, d.params);
+          this.exportError = errorText(this, d, `${cfg.i18nPrefix}.error.importFailed`);
           return;
         }
         const profile = await r.json();

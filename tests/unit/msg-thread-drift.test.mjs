@@ -17,7 +17,7 @@ const { MSG_THREAD_CLASS, MSG_THREAD_SEL, MSG_KIND_CLASS, msgNameSides } = await
 const KIND_CLASSES = Object.values(MSG_KIND_CLASS);
 
 test('html-walker: Klassenkopie deckungsgleich', () => {
-  const src = read('lib/pdf-render/html-walker.js');
+  const src = read('lib/pdf-render/html-walker/verse.js');
   assert.match(src, new RegExp(`const MSG_THREAD_CLASS = '${MSG_THREAD_CLASS}';`));
   for (const [k, c] of Object.entries(MSG_KIND_CLASS)) {
     assert.match(src, new RegExp(`${k}: '${c}'`), `walker: ${k} → ${c}`);

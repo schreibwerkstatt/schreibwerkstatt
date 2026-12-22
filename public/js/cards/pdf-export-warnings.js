@@ -14,16 +14,60 @@
 
 import { pluralKey } from '../i18n.js';
 
+// Schriftrolle → Label. Der Renderer meldet Satz-Schlüssel
+// (lib/pdf-render/fonts.js: `body-italic`, `toc-title`, `heading-number`,
+// `footnote-bolditalic` …), das Profil camelCase-Rollen (`tocTitle`). Der
+// Schnitt-Suffix wird abgetrennt und getrennt benannt; unbekannte Rollen
+// fallen auf das Formular-Label, sonst auf den Rollennamen selbst.
+const _CUTS = ['bolditalic', 'bold', 'italic'];
+export function fontRoleParts(role) {
+  let base = String(role || '');
+  let cut = null;
+  for (const c of _CUTS) {
+    if (base.endsWith('-' + c)) { cut = c; base = base.slice(0, -(c.length + 1)); break; }
+  }
+  base = base.replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+  return { base, cut };
+}
+export function fontRoleLabel(t, role) {
+  const { base } = fontRoleParts(role);
+  if (!base) return '?';
+  for (const key of ['pdfExport.fontRole.' + base, 'pdfExport.font.' + base]) {
+    const label = t(key);
+    if (label !== key) return label;
+  }
+  return base;
+}
+
+// Erste Einträge einer Befundliste als eine Zeile, Rest als «und N weitere».
+const DETAIL_MAX = 5;
+function _detail(items, t) {
+  const list = items.filter(Boolean);
+  if (!list.length) return '';
+  const head = list.slice(0, DETAIL_MAX).join(', ');
+  const rest = list.length - DETAIL_MAX;
+  return rest > 0 ? `${head} ${t('pdfExport.warn.andMore', { n: rest })}` : head;
+}
+// Bildquelle kurz: Dateiname statt ganzer URL, eingebettete Daten nur als Hinweis.
+function _imageName(src, t) {
+  const s = String(src || '');
+  if (!s) return '';
+  if (/^data:/i.test(s)) return t('pdfExport.warn.embeddedImage');
+  const path = s.split(/[?#]/)[0];
+  const name = path.slice(path.lastIndexOf('/') + 1) || path;
+  return name.length > 40 ? name.slice(0, 39) + '…' : name;
+}
+
 const _count = (v) => (Array.isArray(v) ? v.length : (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0));
 
-/** @returns {{ id: string, level: 'warn'|'info', text: string }[]} */
+/** @returns {{ id: string, level: 'warn'|'info', text: string, detail?: string }[]} */
 export function buildRenderWarnings(result, t) {
   const r = result || {};
   const rw = r.renderWarnings || {};
   const out = [];
-  const push = (id, level, key, params) => out.push({ id, level, text: t(key, params) });
+  const push = (id, level, key, params, detail = '') => out.push({ id, level, text: t(key, params), ...(detail ? { detail } : {}) });
   // Zähl-Befund: Form nach Anzahl, Zahl als {n}.
-  const pushN = (id, level, key, n, params) => push(id, level, pluralKey(key, n), { ...params, n });
+  const pushN = (id, level, key, n, params, detail) => push(id, level, pluralKey(key, n), { ...params, n }, detail);
 
   // ── Norm ───────────────────────────────────────────────────────────────
   if (r.pdfa?.requested) {
@@ -43,11 +87,14 @@ export function buildRenderWarnings(result, t) {
 
   const fallbacks = Array.isArray(rw.fontFallbacks) ? rw.fontFallbacks : [];
   for (const [i, f] of fallbacks.entries()) {
-    push('fontFallback' + i, 'warn', 'pdfExport.warn.fontFallback', {
-      role: f?.role ? t('pdfExport.font.' + f.role) : '?',
+    const { cut } = fontRoleParts(f?.role);
+    const params = {
+      role: f?.role ? fontRoleLabel(t, f.role) : '?',
       requested: f?.requested || '?',
       used: f?.used || '?',
-    });
+    };
+    if (cut) push('fontFallback' + i, 'warn', 'pdfExport.warn.fontFallbackCut', { ...params, cut: t('pdfExport.fontCut.' + cut) });
+    else push('fontFallback' + i, 'warn', 'pdfExport.warn.fontFallback', params);
   }
 
   if (rw.footnoteFallback) push('footnoteFallback', 'warn', 'pdfExport.warn.footnoteFallback');
@@ -55,7 +102,12 @@ export function buildRenderWarnings(result, t) {
   if (fnOver) pushN('footnoteOverflow', 'warn', 'pdfExport.warn.footnoteOverflow', fnOver);
 
   const xref = _count(rw.xrefUnresolved);
-  if (xref) pushN('xrefUnresolved', 'warn', 'pdfExport.warn.xrefUnresolved', xref);
+  if (xref) {
+    const targets = Array.isArray(rw.xrefUnresolved)
+      ? rw.xrefUnresolved.map(x => (x && typeof x === 'object' ? (x.text || x.target || '') : String(x || ''))).map(s => String(s).trim())
+      : [];
+    pushN('xrefUnresolved', 'warn', 'pdfExport.warn.xrefUnresolved', xref, undefined, _detail(targets, t));
+  }
 
   // Zeichen, die keine Schrift der Kette führt (Array einzelner Zeichen).
   const glyphs = Array.isArray(rw.missingGlyphs) ? rw.missingGlyphs.filter(c => typeof c === 'string' && c) : [];
@@ -63,7 +115,15 @@ export function buildRenderWarnings(result, t) {
 
   // ── Bilder ─────────────────────────────────────────────────────────────
   const lowRes = rw.dpiWarnings != null ? _count(rw.dpiWarnings) : _count(r.lowResImages);
-  if (lowRes) pushN('lowRes', 'warn', 'pdfExport.warn.lowRes', lowRes, { dpi: r.dpiThreshold || 300 });
+  if (lowRes) {
+    const imgs = Array.isArray(rw.dpiWarnings)
+      ? rw.dpiWarnings.map(d => {
+        const name = _imageName(d?.src, t);
+        return name && Number.isFinite(Number(d?.dpi)) ? t('pdfExport.warn.imageDpi', { name, dpi: Math.round(Number(d.dpi)) }) : name;
+      })
+      : [];
+    pushN('lowRes', 'warn', 'pdfExport.warn.lowRes', lowRes, { dpi: r.dpiThreshold || 300 }, _detail(imgs, t));
+  }
   const oversize = _count(rw.oversizeImages);
   if (oversize) pushN('oversizeImages', 'info', 'pdfExport.warn.oversizeImages', oversize);
   const missingImg = _count(rw.missingImages);
@@ -71,6 +131,9 @@ export function buildRenderWarnings(result, t) {
 
   // ── Druck ──────────────────────────────────────────────────────────────
   if (r.coverInInterior) push('coverInInterior', 'info', 'pdfExport.warn.coverInInterior');
+  // Kopf-/Fusszeile an den Satzspiegel geklemmt: die Ränder sind zu schmal für
+  // den Abstand, den die Zeile sonst hält.
+  if (rw.headerFooterClamped) push('headerFooterClamped', 'warn', 'pdfExport.warn.headerFooterClamped');
 
   // ── Umschlag ───────────────────────────────────────────────────────────
   // Klappentext eingepasst (lib/pdf-cover-render.js): gekürzt wiegt schwerer
@@ -78,6 +141,11 @@ export function buildRenderWarnings(result, t) {
   const shrunk = Number(rw.blurbShrunkPt);
   if (rw.blurbShrunkPt != null && Number.isFinite(shrunk) && shrunk > 0) push('blurbShrunk', 'info', 'pdfExport.warn.blurbShrunk', { size: shrunk });
   if (rw.blurbTruncated) push('blurbTruncated', 'warn', 'pdfExport.warn.blurbTruncated');
+  // Barcode an, aber keine gültige ISBN: Barcode entfällt. '' = keine ISBN.
+  if (typeof rw.isbnInvalid === 'string') {
+    if (rw.isbnInvalid.trim()) push('isbnInvalid', 'warn', 'pdfExport.warn.isbnInvalid', { isbn: rw.isbnInvalid.trim() });
+    else push('isbnMissing', 'warn', 'pdfExport.warn.isbnMissing');
+  }
 
   return out;
 }

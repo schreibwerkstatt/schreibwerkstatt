@@ -2,7 +2,7 @@
 // Panel (Prüf-Ergebnisse + Stilanalyse/Fazit).
 //
 // Bewusst wenig eigener State: lektoratFindings/selectedFindings/
-// appliedOriginals/analysisOut/correctedHtml/hasErrors/checkDone leben in
+// appliedOriginals/analysisOut/hasErrors/checkDone leben in
 // lektoratState am Root, weil sie mit editor-edit (Filter nach Save), history
 // (History-Eintrag laden), chat-card (Chat-Proposals-Overlay) und page-view
 // (rendering) eng gekoppelt sind. Die Sub bündelt nur UI-Methoden
@@ -83,7 +83,7 @@ export function registerLektoratFindingsCard() {
       if (val && val !== f.original) app.selectedFindings[idx] = true;
       this.editingIdx = -1;
       this.editDraft = '';
-      app._recomputeCorrectedHtml();
+      app._refreshLektoratPreview();
     },
 
     resetKorrektur(idx) {
@@ -92,7 +92,7 @@ export function registerLektoratFindingsCard() {
       if (!f || f.korrekturKi === undefined) return;
       f.korrektur = f.korrekturKi;
       f.userEdited = false;
-      app._recomputeCorrectedHtml();
+      app._refreshLektoratPreview();
     },
 
     // Hover auf Finding → Preview-Panel zur entsprechenden Markierung scrollen

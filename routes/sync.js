@@ -439,8 +439,7 @@ async function syncAllBooks({ day = null } = {}) {
 
 // POST /sync/pages/:book_id – leichtgewichtiger pages-Cache-Update (ohne Seiten-Inhalte)
 router.post('/pages/:book_id', async (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  const bookId = req.bookId;
   try {
     await requestPagesCache(bookId, req.query.source);
     res.json({ ok: true });
@@ -507,8 +506,7 @@ async function _backfillPageStatsLazy(bookId, requestedIds, ctx) {
 // ohne ids werden alle Seiten mit fehlendem oder veraltetem stats-Eintrag gerechnet.
 // Antwort: { stats: { [page_id]: { tok, words, chars, updated_at } }, computed, total }.
 router.post('/page-stats/:book_id', express.json(), async (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  const bookId = req.bookId;
 
   const requestedIds = Array.isArray(req.body?.ids)
     ? Array.from(new Set(req.body.ids.map(toIntId).filter(Boolean)))
@@ -549,8 +547,7 @@ router.post('/page-stats/:book_id', express.json(), async (req, res) => {
 
 // POST /sync/book/:book_id – manueller Trigger für ein Buch
 router.post('/book/:book_id', async (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  const bookId = req.bookId;
   try {
     const result = await syncBook(bookId, null);
     res.json({ ok: true, ...result });

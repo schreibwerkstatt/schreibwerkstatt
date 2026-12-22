@@ -260,7 +260,8 @@ function readDepthByToken(token) {
            COUNT(*) AS reached_views
     FROM share_view_sections svs
     JOIN share_views sv ON sv.id = svs.view_id
-    JOIN chapters c ON c.chapter_id = svs.chapter_id
+    JOIN share_links sl ON sl.token = sv.share_token
+    JOIN chapters c ON c.chapter_id = svs.chapter_id AND c.book_id = sl.book_id
     WHERE sv.share_token = ?
     GROUP BY c.chapter_id, c.chapter_name, c.position
     ORDER BY c.position ASC
@@ -426,7 +427,7 @@ function deleteComment(commentId, ownerEmail) {
 // Route, um „nicht gefunden / nicht meiner" von „hat Antworten" zu trennen.
 function getReaderComment(commentId, token, readerToken) {
   return db.prepare(`
-    SELECT id, parent_id FROM share_comments
+    SELECT id, parent_id, suggestion_state FROM share_comments
     WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
   `).get(commentId, token, readerToken);
 }
@@ -520,7 +521,7 @@ function activeLinksForOwnerBook(ownerEmail, bookId) {
     FROM share_links
     WHERE owner_email = ? AND book_id = ?
       AND revoked_at IS NULL
-      AND (expires_at IS NULL OR datetime(expires_at) > datetime('now'))
+      AND (expires_at IS NULL OR datetime(expires_at) > datetime(${NOW_ISO_SQL}))
   `).all(ownerEmail, bookId);
 }
 

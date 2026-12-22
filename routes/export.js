@@ -6,6 +6,15 @@
 //
 // Filename: <scope>-<slug>-YYYY-MM-DD-hh-mm-ss.<ext> via buildExportFilename.
 // BOM bei txt/md, sonst rohes Buffer.
+//
+// Reihenfolge wie POST /jobs/pdf-export: erst die Buch-ID aufloesen (Buch
+// direkt, Kapitel/Abschnitt ueber den Content-Store; nicht aufloesbar → die
+// Antwort des Guards auf ein fremdes Buch), dann guardBook(viewer), erst danach
+// Inhalte laden. Sonst verrieten 404/400 BOOK_EMPTY/CHAPTER_EMPTY einem Fremden,
+// welche Einheiten es gibt und ob sie leer sind.
+//
+// PDF wartet im Request auf den geteilten Satz-Slot (lib/pdf-render-slot.js);
+// schliesst der Client die Verbindung vorher, bricht `signal` Warten und Satz ab.
 
 const express = require('express');
 const logger = require('../logger');
@@ -15,7 +24,8 @@ const { buildExportFilename } = require('../lib/filenames');
 const { toIntId } = require('../lib/validate');
 const { setContext } = require('../lib/log-context');
 const { buildExportMeta, sendExportBuffer } = require('../lib/export-send');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { guardBook, sessionEmail, sendACLError, ACLError } = require('../lib/acl');
+const contentStore = require('../lib/content-store');
 
 const router = express.Router();
 
@@ -31,6 +41,36 @@ router.get('/:scope/:id/:fmt', async (req, res) => {
   const spec = FORMATS[fmt];
   if (!spec) return res.status(400).json({ error_code: 'BAD_FORMAT' });
 
+  // 1) Buch-ID aufloesen, ohne Inhalte preiszugeben.
+  let bookId = scope === 'book' ? id : null;
+  if (scope !== 'book') {
+    try {
+      const row = scope === 'chapter'
+        ? await contentStore.loadChapter(id, req)
+        : await contentStore.loadPage(id, req);
+      bookId = toIntId(row?.book_id);
+    } catch (e) {
+      if (e.status !== 404) {
+        logger.error(`Export-Aufloesung fehlgeschlagen (scope=${scope}, id=${id}): ${e.message}`);
+        return res.status(502).json({ error_code: 'EXPORT_FAILED' });
+      }
+    }
+  }
+  if (!bookId) {
+    sendACLError(res, sessionEmail(req)
+      ? new ACLError('NO_BOOK_ACCESS', 403)
+      : new ACLError('NOT_LOGGED_IN', 401));
+    return;
+  }
+  setContext({ book: bookId });
+  // 2) Buch-ACL vor jeder Bestands- oder Leer-Frage.
+  if (!guardBook(req, res, bookId, 'viewer')) return;
+
+  // Verbindungsabbruch → Abbruch von Slot-Warten und Satz.
+  const abort = new AbortController();
+  res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+
+  // 3) Inhalte laden.
   let bundle;
   try {
     // Schnell-Export eines Kapitels = ganzer Teilbaum (ein «Teil» ohne eigenen
@@ -46,9 +86,11 @@ router.get('/:scope/:id/:fmt', async (req, res) => {
     logger.error(`Export-Load fehlgeschlagen (scope=${scope}, id=${id}): ${e.message}`);
     return res.status(502).json({ error_code: 'EXPORT_FAILED' });
   }
-  if (bundle.book?.id) setContext({ book: bundle.book.id });
-  if (bundle.book?.id) {
-    if (!guardBook(req, res, bundle.book.id, 'viewer')) return;
+  // Zwischen Aufloesung und Laden verschoben: unter der Pruefung fuer das
+  // alte Buch nichts ausliefern.
+  if (toIntId(bundle.book?.id) !== bookId) {
+    sendACLError(res, new ACLError('NO_BOOK_ACCESS', 403));
+    return;
   }
 
   const { pageIdsFromGroups } = require('../lib/bibliography');
@@ -58,15 +100,21 @@ router.get('/:scope/:id/:fmt', async (req, res) => {
     pageIds: scope === 'book' ? null : pageIdsFromGroups(bundle.groups),
     userEmail: sessionEmail(req),
   });
+  buildOpts.signal = abort.signal;
 
   let buf;
   try {
     buf = await spec.build(bundle, buildOpts);
   } catch (e) {
+    if (e?.name === 'AbortError' || abort.signal.aborted) {
+      logger.info(`Export abgebrochen — Verbindung geschlossen (scope=${scope}, id=${id}, fmt=${fmt})`);
+      return;
+    }
     logger.error(`Export-Build fehlgeschlagen (scope=${scope}, id=${id}, fmt=${fmt}): ${e.message}`);
     return res.status(502).json({ error_code: 'EXPORT_FAILED' });
   }
 
+  if (abort.signal.aborted) return;
   const { resolveSlug } = require('../lib/export-builders/shared');
   const slug = resolveSlug(bundle);
   const filename = buildExportFilename({ prefix: scope, slug, ext: spec.ext || fmt, date: new Date() });

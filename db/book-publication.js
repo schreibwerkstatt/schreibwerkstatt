@@ -8,7 +8,7 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
-const { defaultMeta, validateMeta } = require('../lib/publication-meta');
+const { defaultMeta, validateMeta, interiorPageCount } = require('../lib/publication-meta');
 const { seriesMetaForBook } = require('./book-series');
 
 const _META_COLS = [
@@ -28,6 +28,7 @@ const _META_COLS = [
   'epub_rule_style', 'epub_rule_weight', 'epub_rule_width', 'epub_rule_position',
   'epub_number_prefix', 'epub_number_prefix_text', 'epub_number_case', 'epub_number_tracking',
   'epub_number_size_pct', 'epub_sub_title_align', 'epub_sub_title_rule', 'epub_page_title_align',
+  'interior_page_count', 'spine_text',
 ];
 
 // 0/1-Spalten — beim Upsert aus bool zu Integer wandeln, beim Lesen via
@@ -76,6 +77,10 @@ const _stmtSetCover = db.prepare(`UPDATE book_publication SET cover_image = ?, c
 const _stmtClearCover = db.prepare(`UPDATE book_publication SET cover_image = NULL, cover_mime = NULL, updated_at = ${NOW_ISO_SQL} WHERE book_id = ?`);
 const _stmtSetAuthorImage = db.prepare(`UPDATE book_publication SET author_image = ?, author_image_mime = ?, updated_at = ${NOW_ISO_SQL} WHERE book_id = ?`);
 const _stmtClearAuthorImage = db.prepare(`UPDATE book_publication SET author_image = NULL, author_image_mime = NULL, updated_at = ${NOW_ISO_SQL} WHERE book_id = ?`);
+
+// Gezählte Innenteil-Seitenzahl (PDF-Export-Job) — nur diese Spalte, damit ein
+// Export keine anderen Felder auf den Stand von vor dem Lauf zurücksetzt.
+const _stmtSetInteriorPages = db.prepare(`UPDATE book_publication SET interior_page_count = ?, updated_at = ${NOW_ISO_SQL} WHERE book_id = ? AND interior_page_count IS NOT ?`);
 
 // Liefert die validierten Metadaten (Defaults wenn keine Zeile). epub_justify
 // als bool, has_cover/has_author_image als Flags fuer die UI.
@@ -139,8 +144,17 @@ function getAuthorImage(bookId) {
   return r && r.image ? { image: r.image, mime: r.mime } : null;
 }
 
+/** Innenteil-Seitenzahl setzen (Zeile wird bei Bedarf angelegt). Liefert true,
+ *  wenn sich der Wert geändert hat; ungültige Zahl → keine Änderung. */
+function setInteriorPageCount(bookId, n) {
+  const v = interiorPageCount(n);
+  if (v == null) return false;
+  _stmtEnsureRow.run(parseInt(bookId));
+  return _stmtSetInteriorPages.run(v, parseInt(bookId), v).changes > 0;
+}
+
 module.exports = {
-  getMeta, upsertMeta, patchMeta,
+  getMeta, upsertMeta, patchMeta, setInteriorPageCount,
   setCover, clearCover, getCover,
   setAuthorImage, clearAuthorImage, getAuthorImage,
 };

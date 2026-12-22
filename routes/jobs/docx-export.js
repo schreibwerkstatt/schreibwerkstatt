@@ -20,12 +20,12 @@ const { getOwnerEmail } = require('../../db/book-access');
 const { getUser } = require('../../db/app-users');
 const bp = require('../../db/book-publication');
 const { loadContents } = require('../../lib/load-contents');
-const { getSnapshot } = require('../../db/book-snapshots');
+const { getSnapshot, getSnapshotMeta } = require('../../db/book-snapshots');
 const { snapshotToBundle } = require('../../lib/snapshot-export');
 const { buildDocxProfile, DOCX_MIME } = require('../../lib/export-builders/docx');
 const { buildBibliography, pageIdsFromGroups } = require('../../lib/bibliography');
 const { buildExportFilename } = require('../../lib/filenames');
-const { resolveSlug } = require('../../lib/export-builders/shared');
+const { resolveSlug, bookIdOf } = require('../../lib/export-builders/shared');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
@@ -33,12 +33,24 @@ const { guardBook, sessionEmail } = require('../../lib/acl');
 const router = express.Router();
 const VALID_SCOPES = new Set(['book', 'chapter', 'page']);
 
-// jobId → { buffer, mime, filename }
+// jobId → { buffer, mime, filename, timer, expiresAt }
+// Der Puffer liegt im RAM (bei Buechern mit Bildern einige MB). Bis zum ersten
+// Download zwei Stunden, danach nur noch kurz — ein zweiter Klick (Download
+// abgebrochen, zweites Fenster) soll noch gehen, der Puffer aber nicht stundenlang
+// liegen bleiben.
 const docxResults = new Map();
 const RESULT_TTL_MS = 2 * 60 * 60 * 1000;
-function _scheduleResultCleanup(jobId) {
-  const t = setTimeout(() => docxResults.delete(jobId), RESULT_TTL_MS);
-  t.unref?.();
+const AFTER_DOWNLOAD_TTL_MS = 10 * 60 * 1000;
+function _scheduleResultCleanup(jobId, ms = RESULT_TTL_MS) {
+  const r = docxResults.get(jobId);
+  if (!r) return;
+  const expiresAt = Date.now() + ms;
+  // Nur verkuerzen, nie verlaengern.
+  if (r.timer && r.expiresAt <= expiresAt) return;
+  if (r.timer) clearTimeout(r.timer);
+  r.timer = setTimeout(() => docxResults.delete(jobId), ms);
+  r.timer.unref?.();
+  r.expiresAt = expiresAt;
 }
 
 function _resolveAuthor(bookId) {
@@ -79,23 +91,26 @@ async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubc
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');
 
     updateJob(jobId, { progress: 50, statusText: 'job.phase.renderDocx' });
-    const settings = book?.id ? getBookSettings(book.id) : null;
+    // Buch-ID aus dem Bundle; ohne Buch faellt nur der Buch-Scope auf seine
+    // eigene ID zurueck (bei Kapitel/Seite ist entityId keine Buch-ID).
+    const bookId = bookIdOf(book) ?? (scope === 'book' ? entityId : null);
+    const settings = bookId ? getBookSettings(bookId) : null;
     const lang = settings?.language || 'de';
     const opts = { lang, region: settings?.region || null, config: profile.config, scope };
-    if (book?.id) {
+    if (bookId) {
       // Quellenverzeichnis + Kurzbeleg-Kontext der gerenderten Einheit
       // (lib/bibliography.js). Nummern im numerischen Stil folgen der Einheit.
       opts.bibliography = await buildBibliography({
-        bookId: book.id,
+        bookId,
         pageIds: scope === 'book' ? null : pageIdsFromGroups(bundle.groups),
         userEmail,
       });
-      const meta = bp.getMeta(book.id);
+      const meta = bp.getMeta(bookId);
       opts.meta = meta;
       // Publikationsname (book_publication.author_name) uebersteuert den Account-Namen.
-      opts.author = (meta.author_name || '').trim() || _resolveAuthor(book.id);
+      opts.author = (meta.author_name || '').trim() || _resolveAuthor(bookId);
     } else {
-      opts.author = _resolveAuthor(entityId);
+      opts.author = '';
     }
 
     let buffer = await buildDocxProfile(bundle, opts);
@@ -140,7 +155,7 @@ router.post('/docx-export', jsonBody, async (req, res) => {
   if (profile.user_email !== userEmail) return res.status(403).json({ error_code: 'FORBIDDEN' });
 
   // Fassung muss existieren (entityId ist bei snapshotId immer die bookId).
-  if (snapshotId && !getSnapshot(entityId, snapshotId)) {
+  if (snapshotId && !getSnapshotMeta(entityId, snapshotId)) {
     return res.status(404).json({ error_code: 'SNAPSHOT_NOT_FOUND' });
   }
 
@@ -187,6 +202,7 @@ router.get('/docx-export/:id/file', (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${r.filename}"`);
   res.setHeader('Content-Length', r.buffer.length);
   res.end(r.buffer);
+  _scheduleResultCleanup(req.params.id, AFTER_DOWNLOAD_TTL_MS);
 });
 
 module.exports = { docxExportRouter: router, runDocxExportJob };

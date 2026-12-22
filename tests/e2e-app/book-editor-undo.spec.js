@@ -97,6 +97,48 @@ test('Ersetzen im aktiven Block ist ein eigener Undo-Schritt', async ({ page }) 
   guard.assertClean('Bucheditor: Replace + Undo');
 });
 
+test('Ersetzen in einem nie aktivierten Abschnitt lässt sich nach dem Aktivieren zurücknehmen', async ({ page }) => {
+  // «Auch im Text ersetzen» nach dem Umbenennen einer Figur trifft fast nur
+  // Abschnitte, die in dieser Sitzung nie aktiviert waren: ohne Ausgangsstand
+  // vor dem Ersetzen hätte Strg+Z dort nichts, wohin es zurück könnte.
+  const guard = attachConsoleGuard(page);
+  await openBookEditor(page);
+  test.skip(await bodies(page).count() < 2, 'Testbuch braucht zwei Seiten');
+
+  const target = bodies(page).nth(1);
+  const pageId = await data(page, (d) => d.blocks.filter(b => b.kind === 'page')[1].pageId);
+  // Ein Wort, das im zweiten Abschnitt steht (Ganzwort, Gross/Klein exakt).
+  const word = ((await target.textContent()).match(/\p{L}{4,}/u) || [])[0];
+  test.skip(!word, 'zweiter Abschnitt ohne Wort');
+  const countBefore = (await target.textContent()).split(word).length - 1;
+
+  await data(page, (d, w) => {
+    d.openFind();
+    d.findCaseSensitive = true; d.findWholeWord = true;
+    d.findTerm = w; d.findReplace = 'ERSETZTINAKTIV';
+    d.recomputeFindMatches();
+  }, word);
+  await expect.poll(() => data(page, (d, id) => d.findMatches.filter(m => m.pageId === id).length, pageId), { timeout: 5000 }).toBeGreaterThan(0);
+  // Nur die Stellen im zweiten Abschnitt ersetzen.
+  await data(page, (d, id) => {
+    d.replaceAll();
+    d.selectedIds = d.replacePreview.filter(it => it.m.pageId === id).map(it => it.id);
+    d.applyReplacePreview();
+  }, pageId);
+  await expect(target).toContainText('ERSETZTINAKTIV');
+  expect(await data(page, (d) => d.activePageId)).toBeNull();
+
+  await data(page, (d) => d.closeFind());
+  await activate(page, 1);
+  expect(await data(page, (d) => d.bookEditorCanUndo())).toBe(true);
+  await data(page, (d) => d.bookEditorUndo());
+  await expect(target).not.toContainText('ERSETZTINAKTIV');
+  expect((await target.textContent()).split(word).length - 1).toBe(countBefore);
+  // Undo ist eine normale Änderung: block.html folgt dem DOM.
+  expect(await data(page, (d, id) => d.blocks.find(b => b.pageId === id).html, pageId)).not.toContain('ERSETZTINAKTIV');
+  guard.assertClean('Bucheditor: Ersetzen im inaktiven Abschnitt + Undo');
+});
+
 test('«Alle ersetzen» mit mehreren Treffern ist EIN Undo-Schritt', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await openBookEditor(page);

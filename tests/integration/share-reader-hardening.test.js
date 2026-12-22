@@ -27,6 +27,7 @@ const rateLimit = require('../../lib/share-ratelimit');
 const contentStore = require('../../lib/content-store');
 const { startApp } = require('./_helpers/http');
 const { seedBook } = require('./_helpers/db-seed');
+const { signViewId } = require('../../lib/share-public');
 
 const OWNER = 'owner@hardening.test';
 const BOOK = 9901;
@@ -122,26 +123,27 @@ test('data-bid-Nachzug liest den Bestand nur bei geänderter Signatur', async ()
 
 test('Beacons und feedback/mine eines widerrufenen Links schreiben/liefern nichts', async () => {
   const link = pageLink();
-  const viewId = sl.recordShareView(link.token, 'ipX');
+  const viewId = signViewId(sl.recordShareView(link.token, 'ipX'), link.token);
   sl.upsertFeedback(link.token, { readerToken: 'reader0001', rating: 4 });
   db.prepare('UPDATE share_links SET revoked_at = ? WHERE token = ?').run(NOW, link.token);
 
   assert.equal((await call('POST', `/share/${link.token}/view-duration`, { body: { viewId, durationMs: 5000 } })).status, 204);
   assert.equal((await call('POST', `/share/${link.token}/read-depth`, { body: { viewId, maxScrollPct: 80 } })).status, 204);
-  const row = db.prepare('SELECT duration_ms, max_scroll_pct FROM share_views WHERE id = ?').get(viewId);
+  const row = db.prepare('SELECT duration_ms, max_scroll_pct FROM share_views WHERE id = ?').get(Number(viewId.split('.')[0]));
   assert.equal(row.duration_ms, null);
   assert.equal(row.max_scroll_pct, null);
 
   const mine = await call('GET', `/share/${link.token}/feedback/mine?rt=reader0001`);
-  assert.equal(mine.status, 404);
+  assert.equal(mine.status, 410);
   assert.equal(mine.json?.feedback, undefined);
 });
 
 test('Beacons eines lebenden Links schreiben weiter', async () => {
   const link = pageLink();
-  const viewId = sl.recordShareView(link.token, 'ipY');
+  const id = sl.recordShareView(link.token, 'ipY');
+  const viewId = signViewId(id, link.token);
   assert.equal((await call('POST', `/share/${link.token}/view-duration`, { body: { viewId, durationMs: 5000 } })).status, 204);
-  assert.equal(db.prepare('SELECT duration_ms FROM share_views WHERE id = ?').get(viewId).duration_ms, 5000);
+  assert.equal(db.prepare('SELECT duration_ms FROM share_views WHERE id = ?').get(id).duration_ms, 5000);
 });
 
 test('Leser löscht eigenen Root mit Antwort → 409, Antwort bleibt; ohne Antwort → weg', async () => {
