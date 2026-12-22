@@ -1,6 +1,8 @@
 const winston = require('winston');
-const { getContext } = require('./lib/log-context');
+const { getContext, als } = require('./lib/log-context');
 const jobLogBuffer = require('./lib/job-log-buffer');
+const sentry = require('./lib/sentry');
+const logTrail = require('./lib/log-trail');
 
 // Pfad aus lib/log-file.js (ENV LOG_DIR, Default: App-Wurzel).
 const { LOG_FILE } = require('./lib/log-file');
@@ -16,10 +18,24 @@ const enrichWithContext = winston.format((info) => {
   return info;
 });
 
+// Log-Spur fürs Fehler-Tracking (nur mit SENTRY_DSN): jede Zeile landet in der
+// Spur ihres ALS-Kontexts (Request, Job, Cron); eine error-Zeile nimmt die Spur
+// davor als Symbol mit, der Sentry-Transport macht daraus Breadcrumbs. Hier im
+// Format, weil nur dieser Schritt sicher synchron im ALS-Kontext des Aufrufers
+// läuft.
+const recordTrail = winston.format((info) => {
+  const store = als.getStore();
+  if (!store) return info;
+  if (info.level === 'error') info[sentry.LOG_TRAIL] = logTrail.snapshot(store);
+  logTrail.record(store, { level: info.level, message: info.message, scope: info.job });
+  return info;
+});
+
 const logger = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
   format: winston.format.combine(
     enrichWithContext(),
+    ...(sentry.isEnabled() ? [recordTrail()] : []),
     winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     winston.format.printf(({ timestamp, level, message, job, user, book, jobId, stack }) => {
       const scope = job || 'app';
@@ -40,7 +56,6 @@ const logger = winston.createLogger({
 
 // Fehler-Tracking (GlitchTip/Sentry): nur bei gesetztem SENTRY_DSN, nur Level
 // error. Ein Aufruf mit `{ sentry: false }` ist schon als Exception gemeldet.
-const sentry = require('./lib/sentry');
 if (sentry.isEnabled()) logger.add(sentry.makeWinstonTransport());
 
 module.exports = logger;

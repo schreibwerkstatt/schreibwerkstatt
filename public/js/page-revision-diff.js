@@ -3,8 +3,10 @@
 // Konsument lazy-loaded jsdiff (window.Diff) und reicht es als `diffLib` rein.
 //
 // Pipeline: parseBlocks(HTML) -> diffLib.diffArrays(blockTexts) -> Pair-Changes
-// (zip adjacent del+add) -> collapseContext (1 Block vor/nach jeder Change,
-// Rest als Skip) -> renderSideBySide (zwei Spalten, Word-Diff inline pro Seite).
+// (geloeschte und neue Bloecke einer Aenderungsstrecke nach Aehnlichkeit
+// paaren) -> Formatierung (gleicher Text, anderes Markup; opt-in) ->
+// collapseContext (1 Block vor/nach jeder Change, Rest als Skip, opt-in
+// aufklappbar) -> renderSideBySide (zwei Spalten, Word-Diff inline pro Seite).
 //
 // Text-Extraktion (diff/html-blocks.js), Wort-Diff und Markierung
 // (diff/diff-parts.js) sind dieselben wie im Konflikt-Modal und in den
@@ -46,25 +48,109 @@ function attachBlocks(parts, oldBlocks, newBlocks) {
   return entries;
 }
 
+// Paarung einer Aenderungsstrecke: geloeschte und neue Bloecke, die zwischen
+// zwei gleichen Bloecken liegen. Gepaart wird nach Inhalt, nicht nach Position
+// — sonst zeigte «Absatz 1 geloescht, Absatz 2 bearbeitet» Absatz 1 als
+// Wortaenderung zum neuen Absatz 2. Aehnlich = Dice-Koeffizient der Woerter ab
+// PAIR_MIN; unter den reihenfolgetreuen Paarungen gewinnt die mit der groessten
+// Aehnlichkeitssumme (LCS mit Gewicht). Genau ein Block auf jeder Seite bleibt
+// immer ein Paar (umformulierter Absatz, neuer Titel).
+const PAIR_MIN = 0.4;
+// Groesste Strecke fuer die Paarungs-Tabelle; darueber (der ganze Abschnitt
+// neu geschrieben) bleibt es bei der Paarung nach Position.
+const PAIR_MAX_CELLS = 40000;
+
+function _wordBag(text) {
+  const bag = new Map();
+  for (const w of String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []) bag.set(w, (bag.get(w) || 0) + 1);
+  let n = 0;
+  for (const c of bag.values()) n += c;
+  return { bag, n };
+}
+
+function _similarity(a, b) {
+  if (!a.n || !b.n) return 0;
+  let common = 0;
+  for (const [w, c] of a.bag) common += Math.min(c, b.bag.get(w) || 0);
+  return (2 * common) / (a.n + b.n);
+}
+
+function _pairByPosition(dels, adds) {
+  const out = [];
+  const pair = Math.min(dels.length, adds.length);
+  for (let k = 0; k < pair; k++) out.push({ kind: 'change', from: dels[k].block, to: adds[k].block });
+  for (let k = pair; k < dels.length; k++) out.push(dels[k]);
+  for (let k = pair; k < adds.length; k++) out.push(adds[k]);
+  return out;
+}
+
+function _pairRun(dels, adds) {
+  const n = dels.length;
+  const m = adds.length;
+  if (!n || !m) return [...dels, ...adds];
+  if ((n === 1 && m === 1) || n * m > PAIR_MAX_CELLS) return _pairByPosition(dels, adds);
+  const bd = dels.map(d => _wordBag(d.block.text));
+  const ba = adds.map(a => _wordBag(a.block.text));
+  const sim = Array.from({ length: n }, (_, i) => ba.map(b => {
+    const s = _similarity(bd[i], b);
+    return s >= PAIR_MIN ? s : 0;
+  }));
+  const best = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      const skip = Math.max(best[i + 1][j], best[i][j + 1]);
+      best[i][j] = sim[i][j] > 0 ? Math.max(sim[i][j] + best[i + 1][j + 1], skip) : skip;
+    }
+  }
+  const out = [];
+  let pendDel = [];
+  let pendAdd = [];
+  const flush = () => { out.push(...pendDel, ...pendAdd); pendDel = []; pendAdd = []; };
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (sim[i][j] > 0 && best[i][j] === sim[i][j] + best[i + 1][j + 1]) {
+      flush();
+      out.push({ kind: 'change', from: dels[i].block, to: adds[j].block });
+      i++; j++;
+    } else if (best[i + 1][j] >= best[i][j + 1]) pendDel.push(dels[i++]);
+    else pendAdd.push(adds[j++]);
+  }
+  while (i < n) pendDel.push(dels[i++]);
+  while (j < m) pendAdd.push(adds[j++]);
+  flush();
+  return out;
+}
+
 function pairChanges(raw) {
   const out = [];
   let i = 0;
   while (i < raw.length) {
-    if (raw[i].kind === 'del') {
+    if (raw[i].kind === 'del' || raw[i].kind === 'add') {
       const dels = [];
-      while (i < raw.length && raw[i].kind === 'del') { dels.push(raw[i]); i++; }
       const adds = [];
-      while (i < raw.length && raw[i].kind === 'add') { adds.push(raw[i]); i++; }
-      const pair = Math.min(dels.length, adds.length);
-      for (let k = 0; k < pair; k++) out.push({ kind: 'change', from: dels[k].block, to: adds[k].block });
-      for (let k = pair; k < dels.length; k++) out.push(dels[k]);
-      for (let k = pair; k < adds.length; k++) out.push(adds[k]);
+      while (i < raw.length && (raw[i].kind === 'del' || raw[i].kind === 'add')) {
+        (raw[i].kind === 'del' ? dels : adds).push(raw[i]);
+        i++;
+      }
+      out.push(..._pairRun(dels, adds));
     } else {
       out.push(raw[i]);
       i++;
     }
   }
   return out;
+}
+
+// Gleicher Text, anderes Markup (Ueberschriften-Ebene, Fett, Link-Ziel,
+// Todo-Haken, Bildquelle): eigene Zeile «Formatierung», statt dass die
+// Revision «kein Textunterschied» meldet — der Server-Dedup legt fuer genau
+// solche Aenderungen eine Revision an (db/page-revisions.js#canonicalHtml).
+function markFormatChanges(entries) {
+  return entries.map(e => (e.kind === 'eq' && e.oldBlock && e.newBlock
+    && (e.oldBlock.tag !== e.newBlock.tag || e.oldBlock.markup !== e.newBlock.markup)
+    ? { kind: 'format', oldBlock: e.oldBlock, newBlock: e.newBlock }
+    : e));
 }
 
 function collapseContext(entries, context = 1) {
@@ -77,16 +163,20 @@ function collapseContext(entries, context = 1) {
     return false;
   });
   const out = [];
-  let skip = 0;
+  let hidden = [];
+  const flush = () => {
+    if (hidden.length) out.push({ kind: 'skip', count: hidden.length, items: hidden });
+    hidden = [];
+  };
   for (let i = 0; i < entries.length; i++) {
     if (keep[i]) {
-      if (skip) { out.push({ kind: 'skip', count: skip }); skip = 0; }
+      flush();
       out.push(entries[i]);
     } else {
-      skip++;
+      hidden.push(entries[i]);
     }
   }
-  if (skip) out.push({ kind: 'skip', count: skip });
+  flush();
   return out;
 }
 
@@ -95,9 +185,9 @@ function cellTag(tag) {
   return /^h[1-6]$/.test(tag) ? tag : 'div';
 }
 
-function cellOpen(tag, modClasses) {
+function cellOpen(tag, modClasses, attrs = '') {
   const t = cellTag(tag);
-  return `<${t} class="diff-cell diff-cell--${tag} ${modClasses}">`;
+  return `<${t} class="diff-cell diff-cell--${tag} ${modClasses}"${attrs}>`;
 }
 function cellClose(tag) {
   return `</${cellTag(tag)}>`;
@@ -116,14 +206,27 @@ function defaultSkipLabel(n) {
   return `… ${n} ${n === 1 ? 'block' : 'blocks'} unchanged …`;
 }
 
-function renderEntries(view, diffLib, skipLabel) {
+function eqCells(e, attrs = '') {
+  const tag = e.newBlock?.tag || e.oldBlock?.tag || 'p';
+  const safe = escHtml(e.newBlock?.text ?? e.oldBlock?.text ?? '');
+  return cellOpen(tag, 'diff-cell--eq diff-cell--left', attrs) + safe + cellClose(tag)
+    + cellOpen(tag, 'diff-cell--eq diff-cell--right', attrs) + safe + cellClose(tag);
+}
+
+// `opts.skipLabel(n)`, `opts.formatLabel` (Marke der Formatierungs-Zeile),
+// `opts.expandSkips`: die Luecke als Knopf, die ausgelassenen Bloecke versteckt
+// dahinter (aufgeklappt ueber diff/diff-skip.js#toggleDiffSkip).
+function renderEntries(view, diffLib, opts = {}) {
+  const { skipLabel, formatLabel, expandSkips } = opts;
   let html = '';
+  let skipNo = 0;
   for (const e of view) {
     if (e.kind === 'eq') {
-      const tag = e.newBlock?.tag || e.oldBlock?.tag || 'p';
-      const safe = escHtml(e.newBlock?.text ?? e.oldBlock?.text ?? '');
-      html += cellOpen(tag, 'diff-cell--eq diff-cell--left') + safe + cellClose(tag);
-      html += cellOpen(tag, 'diff-cell--eq diff-cell--right') + safe + cellClose(tag);
+      html += eqCells(e);
+    } else if (e.kind === 'format') {
+      const mark = formatLabel ? `<span class="diff-format-mark">${escHtml(formatLabel)}</span>` : '';
+      html += cellOpen(e.oldBlock.tag, 'diff-cell--format diff-cell--left') + escHtml(e.oldBlock.text) + cellClose(e.oldBlock.tag);
+      html += cellOpen(e.newBlock.tag, 'diff-cell--format diff-cell--right') + escHtml(e.newBlock.text) + mark + cellClose(e.newBlock.tag);
     } else if (e.kind === 'add') {
       html += emptyCell(e.block.tag, 'left');
       html += cellOpen(e.block.tag, 'diff-cell--added diff-cell--right')
@@ -142,8 +245,14 @@ function renderEntries(view, diffLib, skipLabel) {
         + renderWords(e.from.text, e.to.text, diffLib, 'new')
         + cellClose(e.to.tag);
     } else if (e.kind === 'skip') {
-      const label = (typeof skipLabel === 'function' ? skipLabel(e.count) : defaultSkipLabel(e.count));
-      html += `<div class="diff-cell diff-cell--skip">${escHtml(label)}</div>`;
+      const label = escHtml(typeof skipLabel === 'function' ? skipLabel(e.count) : defaultSkipLabel(e.count));
+      if (expandSkips && e.items?.length) {
+        const k = skipNo++;
+        html += `<button type="button" class="diff-cell diff-cell--skip" data-diff-skip="${k}" aria-expanded="false">${label}</button>`;
+        for (const item of e.items) html += eqCells(item, ` data-diff-skip-cell="${k}" hidden`);
+      } else {
+        html += `<div class="diff-cell diff-cell--skip">${label}</div>`;
+      }
     }
   }
   return html;
@@ -154,16 +263,21 @@ function renderEntries(view, diffLib, skipLabel) {
 // exportierte Modul (window.Diff). `opts.skipLabel(n)` rendert das i18n-Label
 // fuer kollabierte Stretches; fehlt es, greift ein englischer Default.
 // `opts.imageLabel(name)` nimmt Bilder als Bloecke auf (siehe parseBlocks).
-export function renderSideBySide(oldHtml, newHtml, diffLib, opts) {
+// `opts.formatLabel`: reine Formatierungs-Aenderungen als eigene Zeile mit
+// dieser Marke (ohne: gleicher Text gilt als unveraendert).
+// `opts.expandSkips`: ausgelassene Bloecke aufklappbar (diff/diff-skip.js).
+export function renderSideBySide(oldHtml, newHtml, diffLib, opts = {}) {
   if (!diffLib || typeof diffLib.diffWords !== 'function' || typeof diffLib.diffArrays !== 'function') {
     throw new Error('renderSideBySide: diffLib.diffWords/diffArrays missing');
   }
-  const oldBlocks = parseBlocks(oldHtml, opts);
-  const newBlocks = parseBlocks(newHtml, opts);
+  const parseOpts = { ...opts, markup: !!opts.formatLabel };
+  const oldBlocks = parseBlocks(oldHtml, parseOpts);
+  const newBlocks = parseBlocks(newHtml, parseOpts);
   const parts = diffLib.diffArrays(oldBlocks.map(b => b.text), newBlocks.map(b => b.text));
-  const entries = attachBlocks(parts, oldBlocks, newBlocks);
+  const attached = attachBlocks(parts, oldBlocks, newBlocks);
+  const entries = opts.formatLabel ? markFormatChanges(attached) : attached;
   if (!entries.length || !entries.some(e => e.kind !== 'eq')) {
-    // Fallback: parseBlocks kennt nur Blattbloecke (p, h1-h6, li, blockquote,
+    // Fallback: parseBlocks kennt nur Bloecke (p, h1-h6, li, blockquote,
     // pre, Tabellenzellen, caption/figcaption, dt/dd) und Bilder
     // (diff/html-blocks.js#BLOCK_TAGS). Text direkt in <div>/<section>/etc.
     // rutscht durch und liefert „unchanged", obwohl `chars` (htmlToPlainText)
@@ -176,13 +290,13 @@ export function renderSideBySide(oldHtml, newHtml, diffLib, opts) {
     const fallbackHtml = renderEntries(
       [{ kind: 'change', from: { tag: 'p', text: oldText }, to: { tag: 'p', text: newText } }],
       diffLib,
-      opts?.skipLabel,
+      opts,
     );
     return { html: fallbackHtml, unchanged: false };
   }
   const paired = pairChanges(entries);
   const view = collapseContext(paired, 1);
-  const html = renderEntries(view, diffLib, opts?.skipLabel);
+  const html = renderEntries(view, diffLib, opts);
   return { html, unchanged: false };
 }
 
@@ -207,7 +321,7 @@ export function renderInline(oldHtml, newHtml, diffLib) {
   const entries = pairChanges(attachBlocks(parts, oldBlocks, newBlocks));
 
   if (!entries.some(e => e.kind !== 'eq')) {
-    // parseBlocks deckt nur p/h1-h6/li/blockquote/pre ab — Aenderungen in
+    // parseBlocks deckt nur die Block-Tags ab — Aenderungen in
     // exotischen Tags rutschen durch. Plain-Text-Word-Diff als Sicherheitsnetz.
     const oldText = htmlToPlainText(oldHtml);
     const newText = htmlToPlainText(newHtml);

@@ -347,12 +347,16 @@ export const PROVIDERS = [
     // Der Cache gilt nur, solange die Palette offen ist (`cancel` beim Schliessen
     // leert ihn): beim nächsten Öffnen kommen Textänderungen und ein zuvor
     // fehlgeschlagener Abruf frisch vom Server. Im Mix-Modus erst ab
-    // `mixMinLength` Zeichen — kurze Eingaben suchen meist einen Befehl.
+    // `mixMinLength` Zeichen — kurze Eingaben suchen meist einen Befehl — und
+    // nicht, wenn die Eingabe am Wortanfang eines Karten-Labels steht
+    // (`mixSkipOnCardLabel`, palette-sections.js#cardLabelHit): auf Prod folgte
+    // auf «buch», «ideen», «rech» jedes Mal die Karte, nie ein Volltext-Treffer.
     key: 'fulltext',
     legendKey: 'palette.legend.fulltext',
     prefix: '?',
     sectionKey: 'palette.section.fulltext',
     mixMinLength: 3,
+    mixSkipOnCardLabel: true,
     _cache: { key: '', items: [], more: false, error: false },
     _wantKey: '',
     _timer: null,
@@ -475,6 +479,8 @@ export const PALETTE_LEGEND = Object.freeze([
 // Die Anfrage, die die Volltextsuche zur Palette-Eingabe stellt ('' = keine).
 // Spiegelt die Regeln aus palette-sections (Mix-Modus ab `mixMinLength`) und
 // fulltext.search (getrimmt, ab 2 Zeichen) — Grundlage des Leerzustands.
+// `mixSkipOnCardLabel` spiegelt sie nicht: greift er, gibt es einen Karten-
+// Treffer, und der Leerzustand wird gar nicht gefragt.
 export function fulltextQuery(raw) {
   const parsed = parseQuery(raw);
   const ft = PROVIDERS.find(p => p.key === 'fulltext');

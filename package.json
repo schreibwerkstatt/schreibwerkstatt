@@ -1,6 +1,6 @@
 {
   "name": "schreibwerkstatt",
-  "version": "7.0.0",
+  "version": "7.1.0",
   "description": "Schreibwerkstatt — Schreiben, Lektorat und Buchanalyse mit KI",
   "license": "AGPL-3.0-or-later",
   "main": "server.js",
@@ -29,6 +29,7 @@
     "test:offline": "node scripts/test-stable.js offline",
     "stable:status": "node scripts/test-stable.js --status",
     "check:clients": "node scripts/check-clients-compat.js",
+    "glitchtip": "node scripts/glitchtip-issues.js",
     "contract:build": "node scripts/contract-build.js",
     "contract:fixtures": "CONTRACT_UPDATE=1 DB_FSYNC=off node --test tests/integration/client-contract.test.js",
     "contract:surface": "node scripts/check-clients-compat.js --write-surface",

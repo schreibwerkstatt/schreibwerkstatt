@@ -1,0 +1,41 @@
+{
+  "version": "7.1.0",
+  "date": "2026-12-22",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Revisionen, Vergleich: ein gelöschter Absatz erscheint jetzt als gelöscht, auch wenn der nächste bearbeitet wurde. Geänderte Formatierung steht als eigene Zeile, und unveränderte Absätze klappst du per Klick auf.",
+      "en": "Revisions, compare: a deleted paragraph now shows as deleted, even if the next one was edited. Changed formatting gets its own line, and you can click to expand unchanged paragraphs."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fassungen vergleichen: unveränderte Absätze zwischen den Änderungen lassen sich per Klick aufklappen, damit du den Zusammenhang siehst.",
+      "en": "Compare versions: unchanged paragraphs between the changes can be expanded with a click, so you see the context."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Befehlspalette: Karten, die du zuletzt geöffnet hast, rücken bei ähnlichen Treffern nach vorn. Tippst du den Anfang eines Kartennamens, erscheinen keine Volltext-Treffer mehr dazwischen.",
+      "en": "Command palette: cards you opened recently move up among similar matches. If you type the start of a card name, full-text results no longer get in the way."
+    },
+    {
+      "kind": "behoben",
+      "de": "Revisionen: ‹ und › blättern jetzt auch von einer angehefteten oder älteren Version aus, die nicht in der geladenen Liste steht. Ein erneutes Anheften behält den Namen der Version.",
+      "en": "Revisions: ‹ and › now also page from a pinned or older version that isn't in the loaded list. Pinning again keeps the version's name."
+    },
+    {
+      "kind": "behoben",
+      "de": "Revisionen: das Wiederherstellen einer alten Version nach dem Teilen oder Zusammenführen von Abschnitten bringt Kommentare und Verweise im anderen Abschnitt nicht mehr durcheinander.",
+      "en": "Revisions: restoring an old version after splitting or merging sections no longer mixes up comments and references in the other section."
+    },
+    {
+      "kind": "behoben",
+      "de": "Befehlspalette: Tastenkürzel öffnen bei offener Palette keine anderen Karten mehr im Hintergrund, und ein erneutes Öffnen setzt den Cursor wieder ins Suchfeld.",
+      "en": "Command palette: shortcuts no longer open other cards in the background while the palette is open, and opening it again puts the cursor back in the search field."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fehler lassen sich schneller finden und beheben, weil die Meldungen jetzt zeigen, was unmittelbar davor geschah.",
+      "en": "Errors can be found and fixed faster, because reports now show what happened just before."
+    }
+  ]
+}

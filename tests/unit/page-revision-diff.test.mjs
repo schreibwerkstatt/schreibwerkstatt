@@ -323,3 +323,143 @@ test('renderSideBySide: reine Formatierung → unchanged (Tag-Grenze vor Satzzei
   assert.equal(out.unchanged, true);
   assert.equal(renderInline('<p>Text Absatz.</p>', '<p>Text <strong>Absatz</strong>.</p>', Diff).unchanged, true);
 });
+
+// ── Container mit eigenem Text ───────────────────────────────────────────────
+// Ein Listenpunkt mit Unterliste traegt eigenen Text vor dem Kind-Block; ein
+// Blattblock-Parser ohne Containertext liess ihn ganz fallen.
+const NESTED = '<ul><li>Punkt eins<ul><li>Unterpunkt</li></ul></li></ul><blockquote>Zitat direkt<p>Absatz</p></blockquote>';
+const NESTED_BLOCKS = [
+  { tag: 'li', text: 'Punkt eins' },
+  { tag: 'li', text: 'Unterpunkt' },
+  { tag: 'blockquote', text: 'Zitat direkt' },
+  { tag: 'p', text: 'Absatz' },
+];
+
+test('parseBlocks: eigener Text eines Containers bleibt ein Block (Regex-Pfad)', () => {
+  assert.deepEqual(parseBlocks(NESTED), NESTED_BLOCKS);
+});
+
+// Browser-DOMParser fuer den DOM-Pfad. linkedom parst ein Fragment nicht wie
+// ein Browser (setzt <head>/<body> in das erste Element) — darum als ganzes
+// Dokument.
+async function useDomParser() {
+  const { DOMParser: LinkedomParser } = await import('linkedom');
+  globalThis.DOMParser = class {
+    parseFromString(html, type) {
+      return new LinkedomParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, type);
+    }
+  };
+}
+
+test('parseBlocks: eigener Text eines Containers bleibt ein Block (DOM-Pfad)', async () => {
+  await useDomParser();
+  try {
+    assert.deepEqual(parseBlocks(NESTED), NESTED_BLOCKS);
+    // Container ohne eigenen Text liefern weiter nur ihre Kinder.
+    assert.deepEqual(parseBlocks('<blockquote><p>Eins</p></blockquote><ul><li><p>Zwei</p></li></ul>').map(b => b.text), ['Eins', 'Zwei']);
+  } finally {
+    delete globalThis.DOMParser;
+  }
+});
+
+test('renderSideBySide: Aenderung am Listenpunkt mit Unterliste ist sichtbar, neben anderer Aenderung', () => {
+  const a = '<p>Kopf alt</p><ul><li>Punkt eins<ul><li>Unterpunkt</li></ul></li></ul>';
+  const b = '<p>Kopf neu</p><ul><li>Punkt zwei<ul><li>Unterpunkt</li></ul></li></ul>';
+  const out = renderSideBySide(a, b, Diff);
+  assert.match(out.html, /diff-add[^>]*>zwei</);
+  assert.match(out.html, /diff-add[^>]*>neu</);
+});
+
+// ── Paarung nach Aehnlichkeit ────────────────────────────────────────────────
+test('renderSideBySide: geloeschter Absatz + bearbeiteter Absatz → nach Inhalt gepaart', () => {
+  const a = '<p>Erster Absatz wird gelöscht.</p><p>Zweiter Absatz alt.</p><p>Dritter</p>';
+  const b = '<p>Zweiter Absatz neu.</p><p>Dritter</p>';
+  const out = renderSideBySide(a, b, Diff);
+  assert.match(out.html, /diff-cell--removed diff-cell--left"><del class="diff-del">Erster Absatz wird gelöscht\.<\/del>/);
+  assert.match(out.html, /<del class="diff-del">alt<\/del>/);
+  assert.match(out.html, /<ins class="diff-add">neu<\/ins>/);
+  assert.doesNotMatch(out.html, /<ins class="diff-add">Zweiter<\/ins>/);
+  const inline = renderInline(a, b, Diff).html;
+  assert.match(inline, /diff-line--del"><del class="diff-del">Erster Absatz wird gelöscht\.<\/del>/);
+});
+
+test('renderSideBySide: genau ein geloeschter und ein neuer Block bleiben ein Paar, auch unaehnlich', () => {
+  const out = renderSideBySide('<p>A</p><h2>Anfang</h2><p>Z</p>', '<p>A</p><h2>Beginn</h2><p>Z</p>', Diff);
+  assert.match(out.html, /diff-cell--changed diff-cell--left/);
+  assert.doesNotMatch(out.html, /diff-cell--removed/);
+});
+
+test('renderSideBySide: Absatz eingefuegt vor bearbeitetem Absatz → neu + Paar', () => {
+  const a = '<p>Der Hund bellt laut im Hof.</p>';
+  const b = '<p>Ganz neuer Einstieg hier.</p><p>Der Hund bellt leise im Hof.</p>';
+  const out = renderSideBySide(a, b, Diff);
+  assert.match(out.html, /diff-cell--added diff-cell--right"><ins class="diff-add">Ganz neuer Einstieg hier\.<\/ins>/);
+  assert.match(out.html, /<del class="diff-del">laut<\/del>/);
+});
+
+// ── Formatierung sichtbar (opt-in ueber formatLabel) ─────────────────────────
+test('renderSideBySide: Ueberschriften-Ebene geaendert → Formatierungs-Zeile statt unchanged', () => {
+  const out = renderSideBySide('<h2>Titel</h2><p>Text</p>', '<p>Titel</p><p>Text</p>', Diff, { formatLabel: 'Formatierung' });
+  assert.equal(out.unchanged, false);
+  assert.match(out.html, /<h2 class="diff-cell diff-cell--h2 diff-cell--format diff-cell--left">Titel/);
+  assert.match(out.html, /diff-cell--p diff-cell--format diff-cell--right">Titel<span class="diff-format-mark">Formatierung<\/span>/);
+});
+
+test('renderSideBySide: Fett/Link/Todo-Haken geaendert → Formatierungs-Zeile', () => {
+  const opts = { formatLabel: 'F' };
+  assert.equal(renderSideBySide('<p>Text Absatz.</p>', '<p>Text <strong>Absatz</strong>.</p>', Diff, opts).unchanged, false);
+  assert.equal(renderSideBySide('<p><a href="https://a.ch">Link</a></p>', '<p><a href="https://b.ch">Link</a></p>', Diff, opts).unchanged, false);
+  assert.equal(renderSideBySide('<ul><li class="todo">X</li></ul>', '<ul><li class="todo done">X</li></ul>', Diff, opts).unchanged, false);
+});
+
+test('renderSideBySide: nur Block-IDs, Attribut-Reihenfolge, Whitespace → weiter unchanged', () => {
+  const a = '<p data-bid="a1" class="x y">Text  <em>eins</em></p>';
+  const b = '<p class="y x" data-bid="b2">Text <em>eins</em></p>';
+  assert.equal(renderSideBySide(a, b, Diff, { formatLabel: 'F' }).unchanged, true);
+});
+
+test('renderSideBySide: Formatierung im DOM-Pfad', async () => {
+  await useDomParser();
+  try {
+    const opts = { formatLabel: 'F' };
+    assert.equal(renderSideBySide('<h2 data-bid="1">T</h2>', '<h3 data-bid="1">T</h3>', Diff, opts).unchanged, false);
+    assert.equal(renderSideBySide('<p data-bid="a" class="x y">T <em>e</em></p>', '<p class="y x" data-bid="b">T  <em>e</em></p>', Diff, opts).unchanged, true);
+  } finally {
+    delete globalThis.DOMParser;
+  }
+});
+
+// ── Aufklappbare Luecken (opt-in ueber expandSkips) ──────────────────────────
+test('renderSideBySide: expandSkips rendert die Luecke als Knopf + versteckte Zellen', () => {
+  const a = '<p>eq1</p><p>eq2</p><p>alt</p><p>eq3</p><p>eq4</p>';
+  const b = '<p>eq1</p><p>eq2</p><p>neu</p><p>eq3</p><p>eq4</p>';
+  const out = renderSideBySide(a, b, Diff, { skipLabel: (n) => `skip:${n}`, expandSkips: true });
+  assert.match(out.html, /<button type="button" class="diff-cell diff-cell--skip" data-diff-skip="0" aria-expanded="false">skip:1<\/button>/);
+  assert.match(out.html, /<div class="diff-cell diff-cell--p diff-cell--eq diff-cell--left" data-diff-skip-cell="0" hidden>eq1<\/div>/);
+  assert.match(out.html, /data-diff-skip-cell="1" hidden>eq4</);
+});
+
+test('toggleDiffSkip: Knopf blendet seine Zellen ein und wieder aus', async () => {
+  await useDomParser();
+  const { toggleDiffSkip } = await import('../../public/js/diff/diff-skip.js');
+  globalThis.CSS = globalThis.CSS || { escape: (s) => String(s) };
+  try {
+    const a = '<p>eq1</p><p>eq2</p><p>alt</p><p>eq3</p><p>eq4</p>';
+    const b = '<p>eq1</p><p>eq2</p><p>neu</p><p>eq3</p><p>eq4</p>';
+    const { html } = renderSideBySide(a, b, Diff, { expandSkips: true });
+    const doc = new DOMParser().parseFromString(`<div id="r">${html}</div>`, 'text/html');
+    const root = doc.getElementById('r');
+    const btn = root.querySelector('[data-diff-skip="0"]');
+    const cells = () => [...root.querySelectorAll('[data-diff-skip-cell="0"]')];
+    assert.ok(cells().every(c => c.hidden));
+    assert.equal(toggleDiffSkip({ target: btn, currentTarget: root }), true);
+    assert.ok(cells().every(c => !c.hidden));
+    assert.equal(btn.getAttribute('aria-expanded'), 'true');
+    assert.ok([...root.querySelectorAll('[data-diff-skip-cell="1"]')].every(c => c.hidden), 'andere Luecke bleibt zu');
+    toggleDiffSkip({ target: btn, currentTarget: root });
+    assert.ok(cells().every(c => c.hidden));
+    assert.equal(toggleDiffSkip({ target: root.querySelector('.diff-cell--changed'), currentTarget: root }), false);
+  } finally {
+    delete globalThis.DOMParser;
+  }
+});

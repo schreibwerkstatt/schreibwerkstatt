@@ -7,8 +7,9 @@
 
 import { loadDiff } from '../lazy-libs.js';
 import { renderSideBySide } from '../page-revision-diff.js';
+import { toggleDiffSkip } from '../diff/diff-skip.js';
 import { diffSnapshots, diffPublication } from '../book-snapshot-diff.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, tnRaw } from '../i18n.js';
 import { loadToken } from './book-guard.js';
 
 export const snapshotsCompareMethods = {
@@ -117,6 +118,9 @@ export const snapshotsCompareMethods = {
     return path.filter(Boolean).join(' › ');
   },
 
+  // Klick im Vergleich: aufklappbare Luecke (diff/diff-skip.js).
+  onDiffClick(event) { toggleDiffSkip(event); },
+
   // Lazy Word-Level-Diff fuer eine Seite (Inhalt-Aenderung).
   async toggleEntry(entry, idx) {
     const key = this.entryKey(entry, idx);
@@ -127,8 +131,12 @@ export const snapshotsCompareMethods = {
     try {
       const app = window.__app;
       const diffLib = await loadDiff();
-      const skipLabel = (n) => app?.t?.('editor.revisions.viewer.diffSkip', { n }) || `… ${n} …`;
-      const out = renderSideBySide(entry.fromHtml || '', entry.toHtml || '', diffLib, { skipLabel });
+      const skipLabel = (n) => tnRaw('editor.revisions.viewer.diffSkip', n);
+      const out = renderSideBySide(entry.fromHtml || '', entry.toHtml || '', diffLib, {
+        skipLabel,
+        formatLabel: app?.t?.('editor.revisions.viewer.diffFormat'),
+        expandSkips: true,
+      });
       this.expanded[key] = out.unchanged ? '' : out.html;
     } catch (e) {
       console.error('[snapshots:entryDiff]', e);

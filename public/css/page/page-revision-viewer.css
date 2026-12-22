@@ -266,6 +266,24 @@ html.revision-viewer-open {
   padding: 0.35rem 0.7rem;
   font-size: var(--font-size-sm, 0.875rem);
 }
+/* Aufklappbare Lücke (diff/diff-skip.js): Knopf in der Optik der Lücke. */
+.revision-diff-body button.diff-cell--skip {
+  width: 100%;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.revision-diff-body button.diff-cell--skip:hover { color: var(--color-text); }
+.revision-diff-body .diff-cell[hidden] { display: none; }
+
+/* Gleicher Text, anderes Markup: Rand in Warnfarbe, Marke rechts. */
+.revision-diff-body .diff-cell--format { border-left-color: var(--color-warn-text); }
+.revision-diff-body .diff-format-mark {
+  margin-left: var(--space-sm);
+  font-size: var(--font-size-xs);
+  font-style: italic;
+  color: var(--color-warn-text);
+}
 
 /* Heading-Tags semantisch behalten. */
 .revision-diff-body .diff-cell--h1,

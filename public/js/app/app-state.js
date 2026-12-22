@@ -536,11 +536,12 @@ const chatsState = () => ({
   _checkDoneBeforeChat: false,
 });
 
-// Feature-Usage: Top-3 nach Recency, gespeist aus /usage/recent. Default-Set
-// aus feature-registry, wenn User noch keine Tracking-Daten hat.
+// Feature-Usage: getrackte Karten nach Recency, gespeist aus /usage/recent
+// (features-usage.js#loadRecentFeatures). Ohne Tracking-Daten leer — die
+// «Zuletzt»-Sektion der Palette füllt mit DEFAULT_RECENT_KEYS auf.
 // recentPageIds: pro Buch die letzten N geöffneten Seiten-IDs (Command-Palette).
 const featuresUsageState = () => ({
-  recentFeatureKeys: ['review', 'figuren', 'bookchat'],
+  recentFeatureKeys: [],
   recentPageIds: [],
   _recentPagesSeq: 0, // loadToken-Zähler von loadRecentPages (Buchwechsel-Guard)
 });

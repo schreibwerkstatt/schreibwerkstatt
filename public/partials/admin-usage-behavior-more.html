@@ -6,15 +6,15 @@
 <div class="table-scroll">
   <table class="data-table"
          x-data="sortableTable({ rows: () => adminUsageBehaviorFeatures(), defaultKey: 'opens', defaultDir: 'desc', persistKey: 'admin.usage.behavior.features',
-           types: { opens: 'number', users: 'number', palette: 'number', tile: 'number', sidebar: 'number', medianSec: 'number', totalSec: 'number', lastAt: 'date' } })">
+           types: { opens: 'number', users: 'number', palette: 'number', sidebar: 'number', tile: 'number', header: 'number', card: 'number', shortcut: 'number', auto: 'number', medianSec: 'number', totalSec: 'number', lastAt: 'date' } })">
     <thead>
       <tr>
         <th x-bind="sortTh('label')" x-text="$app.t('admin.usage.feature.key')"></th>
         <th x-bind="sortTh('opens')" x-text="$app.t('admin.usage.feature.count')"></th>
         <th x-bind="sortTh('users')" x-text="$app.t('admin.usage.behavior.col.users')"></th>
-        <th x-bind="sortTh('palette')" x-text="$app.t('admin.usage.behavior.col.palette')"></th>
-        <th x-bind="sortTh('tile')" x-text="$app.t('admin.usage.behavior.col.tile')"></th>
-        <th x-bind="sortTh('sidebar')" x-text="$app.t('admin.usage.behavior.col.sidebar')"></th>
+        <template x-for="src in adminUsageSourceCols()" :key="src">
+          <th x-bind="sortTh(src)" x-text="$app.t('admin.usage.behavior.col.' + src)"></th>
+        </template>
         <th x-bind="sortTh('medianSec')" x-text="$app.t('admin.usage.behavior.col.medianDwell')"></th>
         <th x-bind="sortTh('totalSec')" x-text="$app.t('admin.usage.behavior.col.totalTime')"></th>
         <th x-bind="sortTh('lastAt')" x-text="$app.t('admin.usage.feature.lastUsed')"></th>
@@ -26,9 +26,9 @@
           <td x-text="f.label"></td>
           <td class="admin-usage-cell-num" x-text="adminUsageInt(f.opens)"></td>
           <td class="admin-usage-cell-num" x-text="adminUsageInt(f.users)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(f.palette)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(f.tile)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(f.sidebar)"></td>
+          <template x-for="src in adminUsageSourceCols()" :key="src">
+            <td class="admin-usage-cell-num" x-text="adminUsageInt(f[src])"></td>
+          </template>
           <td class="admin-usage-cell-num" x-text="f.medianSec == null ? '—' : adminUsageHhmm(f.medianSec)"></td>
           <td class="admin-usage-cell-num" x-text="f.totalSec ? adminUsageHhmm(f.totalSec) : '—'"></td>
           <td x-text="adminUsageDate(f.lastAt)"></td>

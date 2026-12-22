@@ -252,3 +252,33 @@ test('setRequestUser: Events im selben Isolations-Scope (Request) tragen die ID,
   assert.deepEqual(events.find(e => e.message === 'im Request').user, { id: '42' });
   assert.equal(events.find(e => e.message === 'anderer Request').user, undefined);
 });
+
+// ── Log-Spur als Breadcrumbs ────────────────────────────────────────────────
+test('Log-Meldung trägt die Log-Spur davor als Breadcrumbs (Level gemappt)', async () => {
+  const events = await withClient(async (sentry) => {
+    const transport = sentry.makeWinstonTransport();
+    const info = { level: 'error', message: 'kaputt', job: 'lektorat' };
+    info[sentry.LOG_TRAIL] = [
+      { timestamp: 1, level: 'info', scope: 'lektorat', message: 'Start: «…»' },
+      { timestamp: 2, level: 'warn', scope: 'lektorat', message: 'Retry 1' },
+    ];
+    await new Promise((r) => transport.log(info, r));
+  });
+  const crumbs = events[0].breadcrumbs.map(b => [b.category, b.level, b.message]);
+  assert.deepEqual(crumbs, [['log.lektorat', 'info', 'Start: «…»'], ['log.lektorat', 'warning', 'Retry 1']]);
+});
+
+test('captureJobFailure nimmt die Spur des laufenden Kontexts, andere Kontexte nicht', async () => {
+  const { runWithContext, als } = require('../../lib/log-context.js');
+  const logTrail = require('../../lib/log-trail.js');
+  const events = await withClient(async (sentry) => {
+    runWithContext({ job: 'anderer' }, () => logTrail.record(als.getStore(), { message: 'fremd' }));
+    runWithContext({ job: 'lektorat', jobId: 'j1' }, () => {
+      logTrail.record(als.getStore(), { level: 'info', scope: 'lektorat', message: 'Start: «Geheimer Titel» chap=3' });
+      sentry.captureJobFailure({ type: 'lektorat', errorKey: 'job.error.x' });
+    });
+  });
+  const msgs = events[0].breadcrumbs.map(b => b.message);
+  assert.deepEqual(msgs, ['Start: «…» chap=3']);
+  assert.ok(!JSON.stringify(events[0]).includes('Geheimer Titel'));
+});

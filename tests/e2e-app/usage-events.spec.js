@@ -107,3 +107,29 @@ test('Datenschutzerklaerung nennt die Nutzungsdaten und verspricht keine Trackin
   await expect(body).not.toContainText(/kein Tracking|No tracking/);
   await expect(body).not.toContainText('{{');
 });
+
+// Quelle der Karten-Öffnung aus der letzten Geste (public/js/usage-source.js):
+// Klick in der Seitenleiste, Tastenkürzel, Öffnung ohne Geste.
+test('card.open trägt die Quelle: Seitenleiste, Tastenkürzel, automatisch', async ({ page }) => {
+  const tracked = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/usage/track') tracked.push(JSON.parse(r.postData() || '{}'));
+  });
+  await bootApp(page);
+  await selectSeededBook(page);
+  const sourceOf = (key) => tracked.filter(t => t.key === key).map(t => t.source).pop();
+
+  // Buchorganizer-Knopf im Kopf der Seitenleiste.
+  const organizerLabel = await page.evaluate(() => window.__app.t('tile.bookOrganizer'));
+  await page.locator(`.layout-sidebar button[aria-label="${organizerLabel}"]`).click();
+  await expect.poll(() => sourceOf('bookOrganizer')).toBe('sidebar');
+
+  await page.locator('body').click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('Control+Shift+F');
+  await expect.poll(() => sourceOf('search')).toBe('shortcut');
+
+  // Ohne Geste kurz davor (Deeplink, Wiederherstellen): 'auto'.
+  await page.waitForTimeout(4200);
+  await page.evaluate(() => window.__app.toggleBookStatsCard());
+  await expect.poll(() => sourceOf('stats')).toBe('auto');
+});

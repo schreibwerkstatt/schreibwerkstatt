@@ -40,7 +40,9 @@ test('wordParts: jsdiff springt nur ein, wenn wordDiff zu gross ist', () => {
   assert.deepEqual(wordParts('a b', 'a c', lib), [P('eq', 'a '), P('del', 'b'), P('add', 'c')]);
   const big = 'w '.repeat(600);
   assert.deepEqual(wordParts(big, big + 'z', lib), [P('del', 'x'), P('add', 'y')]);
-  assert.equal(wordParts(big, big + 'z'), null);
+  // Ohne diffLib und ohne Satzgrenze: der Bereich steht als Ganzes geloescht/neu
+  // (frueher null — beide Aufrufer rendern dann eine leere Zelle).
+  assert.deepEqual(wordParts(big, big + 'z'), [P('del', big), P('add', big + 'z')]);
 });
 
 test('partsToHtml: escaped, del/ins mit Klasse, Gleichtext optional als span', () => {
@@ -57,4 +59,19 @@ test('blockText: Listen und Umbrüche auf eigenen Zeilen, Entities dekodiert', (
   assert.equal(blockText('<ul><li>Eins</li><li>Zwei &amp; drei</li></ul>'), 'Eins\nZwei & drei');
   assert.equal(blockText('<blockquote><p>A</p><p>B<br>C</p></blockquote>'), 'A\nB\nC');
   assert.equal(blockText(null), '');
+});
+
+// Absatz zu gross fuer die LCS-Tabelle von wordDiff: erst nach Saetzen
+// abgleichen, dann je geaendertem Satz Wort fuer Wort — eigene Tokenisierung
+// statt des jsdiff-Ausweichwegs, auch ohne diffLib.
+test('wordParts: sehr langer Absatz → satzweiser Abgleich, nur das geaenderte Wort markiert', async () => {
+  const { wordParts } = await import('../../public/js/diff/diff-parts.js');
+  const sentences = Array.from({ length: 120 }, (_, i) => `Satz Nummer ${i} erzählt etwas.`);
+  const a = sentences.join(' ');
+  const b = sentences.map((s, i) => (i === 60 ? 'Satz Nummer 60 erzählt nichts.' : s)).join(' ');
+  const parts = wordParts(a, b);
+  assert.ok(parts, 'kein Ergebnis ohne diffLib');
+  assert.deepEqual(parts.filter(p => p.t !== 'eq'), [{ t: 'del', v: 'etwas' }, { t: 'add', v: 'nichts' }]);
+  assert.equal(parts.filter(p => p.t !== 'add').map(p => p.v).join(''), a);
+  assert.equal(parts.filter(p => p.t !== 'del').map(p => p.v).join(''), b);
 });

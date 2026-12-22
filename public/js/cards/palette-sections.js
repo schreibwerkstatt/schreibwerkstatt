@@ -26,6 +26,13 @@ export const RECENT_TARGET_COUNT = 3;
 const RECENT_PAGES_MAX = 5;
 // Aufschlag für Treffer in Beschreibung/Gruppe/Alias — Label-Treffer gehen vor.
 const SECONDARY_PENALTY = 4;
+// Recency-Bonus für Suchtreffer: die zuletzt geöffnete Karte bekommt
+// RECENCY_BONUS_MAX Punkte Vorsprung, ältere linear weniger, ab Platz
+// RECENCY_BONUS_SPAN nichts. Klein genug, dass er nur nahe Treffer umsortiert
+// (bei «buch» liegen vier Karten innerhalb von 0,2 Punkten), einen klaren
+// Label-Treffer aber nicht hinter einen schwachen schiebt.
+export const RECENCY_BONUS_MAX = 2;
+export const RECENCY_BONUS_SPAN = 10;
 
 // Karten, die im aktuellen Kontext überhaupt erscheinen. Mit Buch-Rolle filtert
 // `featuresVisibleFor` auch nach Rolle; ohne Buch (Home-Screen) bleiben Karten
@@ -118,19 +125,34 @@ function recentPageItems(recentPageIds, pages, root) {
     }));
 }
 
-function matchAll(entries, q, ctx, t) {
+// Bonus (≥ 0) einer Karte nach ihrem Platz in der Recency-Liste.
+export function recencyBonus(key, recentKeys) {
+  const idx = Array.isArray(recentKeys) ? recentKeys.indexOf(key) : -1;
+  if (idx < 0 || idx >= RECENCY_BONUS_SPAN) return 0;
+  return RECENCY_BONUS_MAX * (RECENCY_BONUS_SPAN - idx) / RECENCY_BONUS_SPAN;
+}
+
+function matchAll(entries, q, ctx, t, recentKeys = null) {
   const out = [];
   for (const e of entries) {
     const item = featureItem(e, ctx);
     if (!q) { out.push(item); continue; }
     const m = matchFeatureFuzzy(e, q, t);
     if (!m) continue;
-    item.score = m.score;
+    item.score = m.score - recencyBonus(e.key, recentKeys);
     item.indices = m.indices;
     out.push(item);
   }
   if (q) out.sort((a, b) => a.score - b.score);
   return out;
+}
+
+// Steht die Query am Wortanfang eines Karten-/Aktions-Labels? Dann sucht der
+// User eine Karte («buch», «ideen», «rech») — Provider mit
+// `mixSkipOnCardLabel` (Volltext) fragen im Mix-Modus dann nicht mit; mit dem
+// Präfix `?` sucht der Volltext trotzdem.
+export function cardLabelHit(entries, q, t) {
+  return entries.some(e => e.labelKey && hasWordPrefix(q, t(e.labelKey) || ''));
 }
 
 // args: { query, ctx, devMode, recentFeatureKeys, recentPageIds, t, root, providers }
@@ -181,15 +203,18 @@ export function buildPaletteSections(args) {
 
   // Mit Query: Karten + Aktionen in EINE sortierte Treffer-Sektion, damit ein
   // Top-Match (z.B. "eins" → "Einstellungen") nicht hinter einer Gruppe mit
-  // schwächerem Treffer versteckt wird.
-  const matched = matchAll([...features, ...actions], q, ctx, t);
+  // schwächerem Treffer versteckt wird. Zuletzt geöffnete Karten rücken bei
+  // knappem Abstand nach vorn (recencyBonus).
+  const matched = matchAll([...features, ...actions], q, ctx, t, recentFeatureKeys);
   if (matched.length) sections.push({ key: 'matches', labelKey: 'palette.section.matches', items: matched });
 
   // Such-Provider ab 2 Zeichen, sofern der Score gut genug ist.
   if (q.length >= 2) {
     const limit = Math.max(3, Math.ceil(q.length * FUZZY_SCORE_BUDGET_PER_CHAR));
+    const cardHit = cardLabelHit([...features, ...actions], q, t);
     for (const provider of providers || []) {
       if (provider.mixMinLength && q.length < provider.mixMinLength) continue;
+      if (provider.mixSkipOnCardLabel && cardHit) continue;
       const items = provider.search(root, q, t).filter(it => it.score < limit);
       if (items.length) sections.push({ key: provider.key, labelKey: provider.sectionKey, items });
     }

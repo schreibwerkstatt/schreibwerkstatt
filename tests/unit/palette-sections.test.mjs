@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import {
   buildPaletteSections, recentFeatures, visiblePaletteFeatures,
   visiblePaletteActions, matchFeatureFuzzy, RECENT_TARGET_COUNT,
+  recencyBonus, cardLabelHit, RECENCY_BONUS_MAX, RECENCY_BONUS_SPAN,
 } from '../../public/js/cards/palette-sections.js';
 import { hasWordPrefix } from '../../public/js/cards/palette-fuzzy.js';
 import { firstPageInChapter } from '../../public/js/book/tree/first-page.js';
@@ -146,4 +147,50 @@ test('firstPageInChapter: Kapitel ohne eigene Abschnitte springt ins erste Unter
   const leer = [{ type: 'chapter', id: 1, depth: 1, pages: [] }, { type: 'chapter', id: 2, depth: 1, pages: [p] }];
   assert.equal(firstPageInChapter(leer, 1), null);
   assert.equal(firstPageInChapter(tree, 99), null);
+});
+
+test('Recency-Bonus: zuletzt geöffnete Karte gewinnt den knappen Abstand', () => {
+  const order = (recent) => build('buch', ctxFor(), { recentFeatureKeys: recent })
+    .find(s => s.key === 'matches').items.map(i => i.key);
+  // Ohne Nutzung entscheidet die Label-Länge (Buch-Chat ist am kürzesten).
+  assert.equal(order([])[0], 'bookchat');
+  // Wer zuletzt den Buchorganizer geöffnet hat, bekommt ihn oben.
+  assert.equal(order(['bookOrganizer'])[0], 'bookOrganizer');
+  assert.equal(order(['plot', 'bookEditor'])[0], 'bookEditor');
+});
+
+test('Recency-Bonus schiebt keinen schwachen Treffer vor einen klaren Label-Treffer', () => {
+  // «einst»: Label-Präfix «Einstellungen» vs. Hilfe nur über das Alias «einstieg».
+  const items = build('einst', ctxFor(), { recentFeatureKeys: ['help'] })
+    .find(s => s.key === 'matches').items;
+  assert.equal(items[0].key, 'bookSettings');
+});
+
+test('recencyBonus: linear über RECENCY_BONUS_SPAN Plätze, danach null', () => {
+  const keys = Array.from({ length: 15 }, (_, i) => 'k' + i);
+  assert.equal(recencyBonus('k0', keys), RECENCY_BONUS_MAX);
+  assert.ok(recencyBonus('k1', keys) < RECENCY_BONUS_MAX);
+  assert.equal(recencyBonus('k' + RECENCY_BONUS_SPAN, keys), 0);
+  assert.equal(recencyBonus('fehlt', keys), 0);
+  assert.equal(recencyBonus('k0', null), 0);
+});
+
+test('Zuletzt: ausgeblendete Karten machen Platz für die nächst-jüngeren, nicht für Defaults', () => {
+  // Den Tagebuch-Rückblick gibt es im Roman nicht; die vierte getrackte Karte rückt nach.
+  const visible = visiblePaletteFeatures(ctxFor());
+  const tracked = ['tagebuchRueckblick', 'plot', 'motiv', 'recherche', 'stil'];
+  assert.ok(!visible.some(f => f.key === 'tagebuchRueckblick'), 'Annahme: Rückblick im Roman ausgeblendet');
+  assert.deepEqual(recentFeatures(tracked, visible).map(f => f.key), ['plot', 'motiv', 'recherche']);
+});
+
+test('Mix-Modus: Volltext fragt nicht mit, wenn die Eingabe ein Karten-Label anfängt', () => {
+  let searched = [];
+  const ft = { key: 'fulltext', sectionKey: 'x', mixMinLength: 3, mixSkipOnCardLabel: true, search: (_r, q) => { searched.push(q); return []; } };
+  build('buch', ctxFor(), { providers: [ft] });
+  build('ideen', ctxFor(), { providers: [ft] });
+  assert.deepEqual(searched, []);
+  build('Urs', ctxFor(), { providers: [ft] });   // Figurenname, kein Karten-Label
+  assert.deepEqual(searched, ['Urs']);
+  assert.equal(cardLabelHit([{ labelKey: 'tile.bookchat' }], 'chat', t), true);
+  assert.equal(cardLabelHit([{ labelKey: 'tile.bookchat' }], 'hat', t), false);
 });

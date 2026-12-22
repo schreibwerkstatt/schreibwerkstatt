@@ -40,7 +40,9 @@ async function twoSaves(page, pid) {
   await page.evaluate(async (id) => {
     const { contentRepo } = await import('/js/repo/content.js');
     const cur = await contentRepo.loadPage(id, { fresh: true });
-    const html1 = `${cur.html}<p>Revisionstest Absatz.</p>`;
+    // Drei feste Absaetze davor: der Vergleich laesst unveraenderte Bloecke
+    // jenseits des Kontexts aus — so steht sicher eine aufklappbare Luecke da.
+    const html1 = `${cur.html}<p>Vorlauf eins.</p><p>Vorlauf zwei.</p><p>Vorlauf drei.</p><p>Revisionstest Absatz.</p>`;
     const s1 = await contentRepo.savePage(id, { html: html1, expected_updated_at: cur.updated_at });
     const html2 = html1.replace('Revisionstest Absatz.', 'Revisionstest <strong>Absatz</strong>.');
     await contentRepo.savePage(id, { html: html2, expected_updated_at: s1.updated_at });
@@ -80,12 +82,23 @@ test('Revisionsliste: Sitzung, Vergleich, Anheften, Sperre im Edit-Modus', async
     await expect(rows).toHaveCount(before + 1);
     await expect(page.locator('.page-revisions-row--child')).toHaveCount(1);
 
-    // Viewer auf der juengsten Version: nur Formatierung geaendert.
+    // Viewer auf der juengsten Version: nur Formatierung geaendert → eine
+    // Zeile «Formatierung geaendert» statt «kein Unterschied».
     await rows.first().click();
     const dlg = page.locator('dialog.revision-viewer');
     await expect(dlg).toBeVisible();
     await dlg.locator('.revision-viewer__tabs .revision-viewer__tab').nth(1).click();
-    await expect(dlg.locator('.revision-viewer__hint').filter({ hasText: await t(page, 'editor.revisions.viewer.noChanges') })).toBeVisible();
+    const formatRow = dlg.locator('.revision-diff-body .diff-cell--format.diff-cell--right');
+    await expect(formatRow).toContainText('Revisionstest Absatz.');
+    await expect(formatRow.locator('.diff-format-mark')).toHaveText(await t(page, 'editor.revisions.viewer.diffFormat'));
+    // Die unveraenderten Bloecke davor stehen hinter einem Knopf und klappen auf.
+    const skip = dlg.locator('.revision-diff-body button.diff-cell--skip').first();
+    await expect(skip).toBeVisible();
+    const hidden = dlg.locator(`.revision-diff-body [data-diff-skip-cell="${await skip.getAttribute('data-diff-skip')}"]`).first();
+    await expect(hidden).toBeHidden();
+    await skip.click();
+    await expect(skip).toHaveAttribute('aria-expanded', 'true');
+    await expect(hidden).toBeVisible();
     await dlg.locator('.revision-viewer__compare .tabs-btn').nth(1).click();
     await expect(dlg.locator('.revision-viewer__hint').filter({ hasText: await t(page, 'editor.revisions.viewer.noChangesCurrent') })).toBeVisible();
 

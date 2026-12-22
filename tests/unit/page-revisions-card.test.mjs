@@ -83,3 +83,41 @@ test('Restore auf den aktuellen Stand meldet «bereits aktuell» und laedt nicht
   assert.deepEqual(status, ['editor.revisions.restoreUnchanged']);
   assert.equal(refetched, false);
 });
+
+// Angeheftete Revision weit hinter dem geladenen Fenster: ‹/› im Viewer gehen
+// von dort Save fuer Save weiter — die Karte laedt die Liste bis zu ihr nach,
+// statt die Pfeile auszugrauen.
+test('Viewer: ‹/› an einer angehefteten Revision ausserhalb des Fensters', async () => {
+  const c = card();
+  c._pageId = 7;
+  const all = [rev(60, '2026-12-05T10:00:00.000Z'), rev(55, '2026-12-04T10:00:00.000Z'),
+    rev(50, '2026-11-01T10:00:00.000Z'), rev(49, '2026-10-01T10:00:00.000Z')];
+  all[2].pinned = 1;
+  c.revisions = [all[0]];
+  c.hasMore = true;
+  c.older = all[1];
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(url);
+    const json = (body) => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body });
+    const detail = /\/revisions\/(\d+)$/.exec(url);
+    if (detail) {
+      const id = Number(detail[1]);
+      const i = all.findIndex((r) => r.id === id);
+      return json({ revision: { ...all[i], body_html: `<p>${id}</p>` }, prev: all[i + 1] || null });
+    }
+    const before = /before_id=(\d+)/.exec(url);
+    const from = before ? all.findIndex((r) => r.id === Number(before[1])) + 1 : 0;
+    const page = all.slice(from, from + 1);
+    return json({ revisions: page, has_more: from + 1 < all.length, older: all[from + 1] || null, total: all.length });
+  };
+  await c.openViewer(all[2]);
+  assert.equal(c.hasPrevRev(), true, '‹ aus');
+  assert.equal(c.hasNextRev(), true, '› aus');
+  await c.gotoRev('next');
+  assert.equal(c.viewerRev.id, 55);
+  await c.gotoRev('prev');
+  assert.equal(c.viewerRev.id, 50);
+  await c.gotoRev('prev');
+  assert.equal(c.viewerRev.id, 49);
+});

@@ -17,7 +17,7 @@ import { highlight } from './palette-fuzzy.js';
 import { PROVIDERS, PALETTE_LEGEND, parseQuery, fulltextQuery } from './palette-providers.js';
 import { buildPaletteSections } from './palette-sections.js';
 import { memoMethods } from './card-memo.js';
-import { markNextUsageSource } from '../features-usage.js';
+import { markNextUsageSource, trackUsageEvent } from '../features-usage.js';
 import { isTextEntry } from '../utils/scroll-when-ready.js';
 import { EVT } from '../events.js';
 import { mountInTopLayer } from '../fullscreen.js';
@@ -31,6 +31,37 @@ const PALETTE_EMPTY_KEY = Object.freeze({
 });
 const FULLTEXT = PROVIDERS.find(p => p.key === 'fulltext');
 
+// Meta des Nutzungs-Events `palette.close` (lib/usage-events.js): nur
+// kategoriale Werte, nie der Suchtext. `choice` = { item, rank } bei Auswahl.
+export function paletteCloseMeta(query, blocked, choice = null) {
+  const parsed = parseQuery(query);
+  const mode = parsed.mode === 'provider' ? parsed.provider.key : parsed.mode;
+  const meta = { outcome: choice ? 'chose' : 'dismissed', mode, qlen: parsed.q.trim().length, blocked };
+  if (!choice) return meta;
+  const { item, rank } = choice;
+  meta.rank = rank;
+  meta.section = item.sectionKey;
+  if (item.kind === 'toggle' || item.kind === 'action') {
+    meta.target = item.kind === 'toggle' ? 'card' : 'action';
+    meta.feature = item.feature?.key || item.key;
+  } else if (item.sectionKey === 'recentPages') {
+    meta.target = 'recentPage';
+  } else {
+    meta.target = item.key === 'fts:all' ? 'fulltextAll' : (item.providerKey || 'provider');
+  }
+  return meta;
+}
+
+// Chord, der in der offenen Palette nicht an die globalen Kürzel darunter
+// (index.html @keydown.window: Notebook-Edit ⌘E, Baumfilter ⌘P, Leisten
+// ⌘⇧…, Findings Alt+J/K …) durchgereicht wird. ⌘/Strg+K bleibt frei — er
+// holt den Fokus zurück ins Suchfeld (openPalette bei offener Palette).
+export function isBlockedPaletteChord(event) {
+  if (!(event.ctrlKey || event.metaKey || event.altKey)) return false;
+  const key = (event.key || '').toLowerCase();
+  return !(key === 'k' && !event.altKey && !event.shiftKey);
+}
+
 export function registerPaletteCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('paletteCard', () => ({
@@ -43,6 +74,7 @@ export function registerPaletteCard() {
     _memos: {},
     _returnFocusEl: null,
     _lastPointer: null,
+    _blockedClicks: 0,
     ...memoMethods,
 
     init() {
@@ -65,6 +97,17 @@ export function registerPaletteCard() {
     },
 
     openPalette() {
+      // Schon offen (⌘K ein zweites Mal): nur zurück ins Suchfeld, Eingabe
+      // markiert. Neu öffnen leerte die Eingabe und merkte sich das eigene
+      // Suchfeld als Rückkehr-Ziel — der Fokus des Editors ginge verloren.
+      if (this.paletteOpen) {
+        const input = this.$refs.paletteInput;
+        if (input) {
+          try { input.focus({ preventScroll: true }); } catch { input.focus(); }
+          input.select?.();
+        }
+        return;
+      }
       const active = document.activeElement;
       this._returnFocusEl = (active && active !== document.body) ? active : null;
       // Ist gerade eine Karte im Native-Vollbild (Plot/Motiv/Recherche/Bucheditor),
@@ -80,6 +123,7 @@ export function registerPaletteCard() {
       this.paletteIdx = 0;
       this.paletteToast = '';
       this._lastPointer = null;
+      this._blockedClicks = 0;
       document.body.classList.add('palette-open');
       // Leere Datenquellen (Orte/Szenen/Ereignisse/Werkstatt-Figuren) jetzt
       // nachladen — sonst fände der Mix-Modus sie erst, wenn die jeweilige Karte
@@ -129,7 +173,12 @@ export function registerPaletteCard() {
     // (Sprung zu Karte/Abschnitt/Zeile). Dann bekommt ein Textfeld den Fokus
     // nicht zurück — auf dem Handy öffnete das die Tastatur wieder, mitten in
     // den Scroll zum Ziel, und der Fokus gehört ohnehin nicht mehr dorthin.
-    closePalette({ jump = false } = {}) {
+    // `choice` ({ item, rank }) kommt aus activateItem und geht ins Nutzungs-
+    // Event; ohne Auswahl zählt das Schliessen als verworfen.
+    closePalette({ jump = false, choice = null } = {}) {
+      if (this.paletteOpen) {
+        trackUsageEvent('palette.close', paletteCloseMeta(this.paletteQuery, this._blockedClicks, choice));
+      }
       this.paletteOpen = false;
       this.paletteQuery = '';
       this.paletteIdx = 0;
@@ -368,15 +417,19 @@ export function registerPaletteCard() {
     },
 
     // ── Aktion ausführen ──────────────────────────────────────────────────
-    activateItem(item) {
+    // `sectionKey`: beim Klick aus dem Template (Enter reicht ein Item der
+    // Flach-Liste, das ihn schon trägt). Nur fürs Nutzungs-Event.
+    activateItem(item, sectionKey = item?.sectionKey) {
       if (!item) return;
       if (!item.available) {
+        this._blockedClicks++;
         if (item.reasonKey) this._showToast(item.reasonKey);
         return;
       }
       const root = window.__app;
       if (!root) return;
       if (item.searchLog) this._logSearchChoice(item.searchLog);
+      const choice = this._choiceFor(item, sectionKey);
 
       // Karten-Toggle
       // Palette-Semantik = "zur Karte gehen", nie zumachen. Manche
@@ -386,7 +439,7 @@ export function registerPaletteCard() {
         const fn = root[item.feature.toggle];
         if (typeof fn !== 'function') return;
         const alreadyOpen = !!root[item.feature.flag];
-        this.closePalette({ jump: true });
+        this.closePalette({ jump: true, choice });
         if (alreadyOpen) {
           const card = EXCLUSIVE_CARDS.find(c => c.flag === item.feature.flag);
           if (card) root._scrollToCardByKey?.(card.key);
@@ -403,11 +456,19 @@ export function registerPaletteCard() {
       // erst das `.catch` am Promise den Fehler, nicht das try.
       const run = item.kind === 'action' ? item.feature.run : item.run;
       if (typeof run !== 'function') return;
-      this.closePalette({ jump: true });
+      this.closePalette({ jump: true, choice });
       const label = item.kind === 'action' ? '[palette action]' : '[palette provider]';
       try {
         Promise.resolve(run(root)).catch(e => console.error(label, e));
       } catch (e) { console.error(label, e); }
+    },
+
+    // Auswahl fürs Nutzungs-Event: Item mit Sektion und Platz (1-basiert) in
+    // der Flach-Liste, wie die Tastatur-Navigation sie sieht.
+    _choiceFor(item, sectionKey) {
+      const flat = this._flatItems();
+      const idx = flat.findIndex(it => it.sectionKey === sectionKey && it.key === item.key);
+      return { item: { ...item, sectionKey }, rank: idx >= 0 ? idx + 1 : 0 };
     },
 
     // Gewählter Volltext-Treffer (Enter oder Klick) ins Server-Log: die Suche
@@ -423,6 +484,13 @@ export function registerPaletteCard() {
           body: JSON.stringify(log),
         }).catch(() => {});
       } catch { /* Logging ist Best-Effort */ }
+    },
+
+    // Am Overlay (Bubbling aus dem ganzen Panel): Chords nicht an die window-
+    // Kürzel darunter weiterreichen. stopPropagation lässt Browser-Defaults
+    // (Kopieren, Einfügen, Alles markieren) unberührt.
+    onOverlayKeydown(event) {
+      if (isBlockedPaletteChord(event)) event.stopPropagation();
     },
 
     onOverlayClick(event) {

@@ -160,3 +160,35 @@ test('Retention: angeheftete Revision ueberlebt pruneTiered', () => {
   require('../../db/page-revisions').pruneTiered({ floor: 1 });
   assert.ok(revRows().some(r => r.id === pinned.id));
 });
+
+// Restore einer Revision von vor dem Teilen: der hintere Teil liegt mit seinen
+// Block-IDs laengst im neuen Abschnitt. Kaeme die alte Revision mit denselben
+// IDs zurueck, stuenden zwei Abschnitte unter einer ID — findPagesByBlockIds
+// und die Kommentar-Anker naehmen den ersten. Der Restore laesst darum jede ID
+// fallen, die ein anderer Abschnitt des Buchs traegt; die eigenen bleiben.
+test('Restore: Block-IDs eines anderen Abschnitts kommen nicht zurueck', async () => {
+  const other = db.prepare(
+    'INSERT INTO pages (book_id, page_name, position, updated_at, body_html) VALUES (?, ?, 1, ?, ?)',
+  ).run(BOOK, 'Schwanz', NOW, '<p data-bid="tail0001">Zweite Hälfte</p>').lastInsertRowid;
+  const own = (db.prepare('SELECT body_html FROM pages WHERE page_id = ?').get(pageId).body_html.match(/data-bid="([^"]+)"/) || [])[1];
+  assert.ok(own, 'Abschnitt hat keine Block-ID');
+  const rev = db.prepare('INSERT INTO page_revisions (page_id, book_id, body_html, source, summary, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
+    .get(pageId, BOOK, `<p data-bid="${own}">Vorne</p><p data-bid="tail0001">Zweite Hälfte</p>`, 'main', 'before split', '2025-07-01T00:00:00.000Z').id;
+  const r = await srv.api('POST', `/content/pages/${pageId}/revisions/${rev}/restore`, {});
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const body = db.prepare('SELECT body_html FROM pages WHERE page_id = ?').get(pageId).body_html;
+  assert.match(body, /Zweite Hälfte/);
+  assert.doesNotMatch(body, /data-bid="tail0001"/, 'fremde Block-ID zurueckgeholt');
+  assert.match(body, new RegExp(`data-bid="${own}"[^>]*>Vorne`), 'eigene Block-ID verloren');
+  assert.equal((body.match(/data-bid=/g) || []).length, 2, 'Block ohne neue ID');
+  db.prepare('DELETE FROM pages WHERE page_id = ?').run(other);
+});
+
+test('PATCH ohne label behaelt den Namen, label: null loescht ihn', async () => {
+  const target = revRows()[1];
+  await srv.api('PATCH', `/content/pages/${pageId}/revisions/${target.id}`, { pinned: true, label: 'Fassung A' });
+  const keep = await srv.api('PATCH', `/content/pages/${pageId}/revisions/${target.id}`, { pinned: true });
+  assert.equal(keep.json.revision.label, 'Fassung A');
+  const clear = await srv.api('PATCH', `/content/pages/${pageId}/revisions/${target.id}`, { pinned: true, label: null });
+  assert.equal(clear.json.revision.label, null);
+});

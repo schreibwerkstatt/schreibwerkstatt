@@ -92,9 +92,14 @@ function register(router) {
         logger.info(`Revision #${revId} entspricht dem aktuellen Stand von Seite ${pageId} — nichts wiederhergestellt.`);
         return res.json({ ok: true, page: _publicPayload(current), restored_from: revId, unchanged: true });
       }
+      // Block-IDs, die inzwischen ein anderer Abschnitt traegt (Revision von
+      // vor dem Teilen/Zusammenfuehren), fallen weg — sonst stuenden zwei
+      // Abschnitte unter einem Anker. Die Bloecke bekommen beim Speichern
+      // frische IDs.
+      const html = contentStore.dropForeignBlockIds(bookId, pageId, rev.body_html);
       const saved = await contentStore.savePage(
         pageId,
-        { html: rev.body_html, source: 'restore', summary: `restored from #${revId}` },
+        { html, source: 'restore', summary: `restored from #${revId}` },
         req,
       );
       logger.info(`Revision wiederhergestellt: Seite ${pageId} aus Revision #${revId} vom ${rev.created_at} (${rev.source}), neu ${saved?.updated_at || '-'}.`);
@@ -119,7 +124,8 @@ function register(router) {
   }
 
   // PATCH /content/pages/:page_id/revisions/:rev_id — anheften/loesen + Name.
-  // Body: { pinned: bool, label?: string }. Angeheftete Revisionen nimmt die
+  // Body: { pinned: bool, label?: string|null }. Ohne `label` bleibt der Name,
+  // `null` loescht ihn. Angeheftete Revisionen nimmt die
   // Retention aus (db/page-revisions.js#pruneTiered). editor-Rolle: das
   // Anheften entscheidet, was dauerhaft bleibt — fuer alle Mitglieder.
   router.patch('/pages/:page_id/revisions/:rev_id', jsonBody, async (req, res) => {

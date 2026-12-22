@@ -11,7 +11,7 @@ globalThis.window.Alpine = { data: (_n, f) => { factory = f; }, store: () => nav
 globalThis.window.addEventListener = globalThis.window.addEventListener || (() => {});
 globalThis.Alpine = globalThis.window.Alpine;
 
-const { registerPaletteCard } = await import('../../public/js/cards/palette-card.js');
+const { registerPaletteCard, paletteCloseMeta, isBlockedPaletteChord } = await import('../../public/js/cards/palette-card.js');
 const { PROVIDERS } = await import('../../public/js/cards/palette-providers.js');
 registerPaletteCard();
 const FT = PROVIDERS.find(p => p.key === 'fulltext');
@@ -76,4 +76,84 @@ test('Leerzustand: Fehler der Volltextsuche heisst «error», nicht «Keine Tref
   } finally {
     FT.cancel();
   }
+});
+
+test('⌘K bei offener Palette: Eingabe und Rückkehr-Ziel bleiben, Fokus zurück ins Suchfeld', () => {
+  const c = factory();
+  const calls = [];
+  const editor = { focus() {} };
+  c.paletteOpen = true;
+  c.paletteQuery = 'plot';
+  c._returnFocusEl = editor;
+  c.$refs = { paletteInput: { focus: () => calls.push('focus'), select: () => calls.push('select') } };
+  c.openPalette();
+  assert.equal(c.paletteQuery, 'plot');
+  assert.equal(c._returnFocusEl, editor);
+  assert.deepEqual(calls, ['focus', 'select']);
+});
+
+test('Chords der offenen Palette erreichen die globalen Kürzel nicht — ausser ⌘/Strg+K', () => {
+  assert.equal(isBlockedPaletteChord(keyEvent('e', { metaKey: true })), true);
+  assert.equal(isBlockedPaletteChord(keyEvent('p', { ctrlKey: true })), true);
+  assert.equal(isBlockedPaletteChord(keyEvent('j', { altKey: true })), true);
+  assert.equal(isBlockedPaletteChord(keyEvent('K', { metaKey: true, shiftKey: true })), true);
+  assert.equal(isBlockedPaletteChord(keyEvent('k', { metaKey: true })), false);
+  assert.equal(isBlockedPaletteChord(keyEvent('k', { ctrlKey: true })), false);
+  assert.equal(isBlockedPaletteChord(keyEvent('a')), false);
+  const c = factory();
+  const ev = keyEvent('e', { metaKey: true });
+  c.onOverlayKeydown(ev);
+  assert.equal(ev.stopped, true);
+  assert.equal(ev.prevented, false, 'Browser-Default bleibt');
+});
+
+test('palette.close: Meta nur kategorial, nie der Suchtext', () => {
+  assert.deepEqual(paletteCloseMeta('  ', 0), { outcome: 'dismissed', mode: 'all', qlen: 0, blocked: 0 });
+  assert.deepEqual(paletteCloseMeta('@ Urs', 2), { outcome: 'dismissed', mode: 'figuren', qlen: 3, blocked: 2 });
+  assert.equal(paletteCloseMeta('> neu', 0).mode, 'commands');
+  const card = paletteCloseMeta('buch', 0, { item: { kind: 'toggle', key: 'bookchat', feature: { key: 'bookchat' }, sectionKey: 'matches' }, rank: 1 });
+  assert.deepEqual(card, { outcome: 'chose', mode: 'all', qlen: 4, blocked: 0, rank: 1, section: 'matches', target: 'card', feature: 'bookchat' });
+  const action = paletteCloseMeta('ideen', 0, { item: { kind: 'action', key: 'action.pageIdeen', feature: { key: 'action.pageIdeen' }, sectionKey: 'matches' }, rank: 2 });
+  assert.equal(action.target, 'action');
+  assert.equal(action.feature, 'action.pageIdeen');
+  const recent = paletteCloseMeta('', 0, { item: { kind: 'page', key: 'page:4', providerKey: 'pages', sectionKey: 'recentPages' }, rank: 4 });
+  assert.equal(recent.target, 'recentPage');
+  const fts = paletteCloseMeta('?cora', 0, { item: { key: 'fts:page:9', providerKey: 'fulltext', sectionKey: 'fulltext' }, rank: 3 });
+  assert.equal(fts.target, 'fulltext');
+  assert.equal(fts.mode, 'fulltext');
+  const all = paletteCloseMeta('?cora', 0, { item: { key: 'fts:all', providerKey: 'fulltext', sectionKey: 'fulltext' }, rank: 9 });
+  assert.equal(all.target, 'fulltextAll');
+  for (const m of [card, action, recent, fts, all]) {
+    assert.ok(!Object.values(m).some(v => typeof v === 'string' && /cora|buch|ideen/i.test(v) && v !== 'action.pageIdeen'), 'kein Suchtext in der Meta');
+  }
+});
+
+test('Auswahl per Klick: Sektion und Listenplatz gehen ans Schliessen', () => {
+  const c = factory();
+  const item = { key: 'figuren', kind: 'toggle', available: true, feature: { key: 'figuren', flag: 'showFiguren', toggle: 'toggleFiguren' } };
+  c._flatItems = () => [{ key: 'plot', sectionKey: 'matches' }, { ...item, sectionKey: 'matches' }];
+  let closedWith = null;
+  c.closePalette = (opts) => { closedWith = opts; };
+  let toggled = 0;
+  globalThis.window.__app = { showFiguren: false, toggleFiguren() { toggled++; } };
+  try {
+    c.activateItem(item, 'matches');
+  } finally {
+    delete globalThis.window.__app;
+  }
+  assert.equal(toggled, 1);
+  assert.equal(closedWith.jump, true);
+  assert.equal(closedWith.choice.rank, 2);
+  assert.equal(closedWith.choice.item.sectionKey, 'matches');
+});
+
+test('Klick auf deaktivierten Eintrag zählt als blockiert, Palette bleibt offen', () => {
+  const c = factory();
+  let closed = 0;
+  c.closePalette = () => { closed++; };
+  c._showToast = () => {};
+  c.activateItem({ key: 'x', kind: 'toggle', available: false, reasonKey: 'r' }, 'matches');
+  c.activateItem({ key: 'x', kind: 'toggle', available: false, reasonKey: 'r' }, 'matches');
+  assert.equal(c._blockedClicks, 2);
+  assert.equal(closed, 0);
 });

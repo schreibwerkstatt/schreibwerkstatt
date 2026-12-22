@@ -2,16 +2,17 @@
 // Erfasst Karten-Öffnungen via $watch auf den Show-Flags (rising edge), POSTet
 // pro User an /usage/track (der Server schreibt daraus auch `card.open`).
 // Dazu Sitzungsstart und Editor-Sitzungen als Nutzungs-Events
-// (trackUsageEvent, docs/usage-events.md). Lädt /usage/recent beim Login, fällt auf
-// DEFAULT_RECENT_KEYS zurück. Die Liste wird ausschliesslich von der
-// Command-Palette gelesen (Section „Zuletzt"). Hero-Trigger ruft openPalette().
+// (trackUsageEvent, docs/usage-events.md). Lädt /usage/recent beim Login; die
+// Liste wird ausschliesslich von der Command-Palette gelesen (Section „Zuletzt",
+// Recency-Bonus der Treffer). Hero-Trigger ruft openPalette().
 
-import { FEATURES, CARD_ONLY_USAGE, DEFAULT_RECENT_KEYS, featureByKey } from './cards/feature-registry.js';
+import { FEATURES, CARD_ONLY_USAGE, featureByKey } from './cards/feature-registry.js';
 import { fetchJson } from './utils.js';
 import { loadToken } from './cards/book-guard.js';
 import { EVT } from './events.js';
 import { trackUsageEvent, flushUsageEventQueue } from './usage-event.js';
 import { onReconnect } from './app/boot/reachability.js';
+import { installUsageSourceTracking, takeGestureSource } from './usage-source.js';
 import { visibleClock, visibleSecSince, setPanelOpen, closeAllPanels, setPageView, setPageEditing } from './usage-sessions.js';
 
 // Einmal-Quelle fuer den naechsten /usage/track-Call einer Karte. Die Palette
@@ -47,11 +48,16 @@ function _viewportClass() {
 let _editorSession = null;
 const _openCards = new Map();
 
+// Länge der Recency-Liste (Deckel von GET /usage/recent).
+export const RECENT_FEATURES_MAX = 20;
+
 export const featuresUsageMethods = {
   // Wird in init() aufgerufen, sobald Alpine $watch bereitsteht.
   setupFeatureUsageWatchers() {
     if (this._featureUsageWatchersInstalled) return;
     this._featureUsageWatchersInstalled = true;
+    // Quelle jeder Karten-Öffnung aus der letzten Geste (usage-source.js).
+    installUsageSourceTracking();
 
     // Palette-Karten (FEATURES) plus Karten ohne Palette-Eintrag (Avatar-Menu,
     // Sidebar, Admin): letztere zaehlen in der Messung, nicht in der Recency-Liste.
@@ -182,10 +188,14 @@ export const featuresUsageMethods = {
   },
 
   async _trackFeatureUsage(key, { cardOnly = false } = {}) {
-    // Quelle (z.B. 'palette') nur, wenn sie zu genau dieser Oeffnung gehoert.
+    // Quelle: die Markierung der Palette, wenn sie zu genau dieser Oeffnung
+    // gehoert, sonst die letzte Geste (Sidebar, Kopfzeile, Kuerzel …) bzw.
+    // 'auto' ohne Geste kurz davor (usage-source.js). Die Geste wird in jedem
+    // Fall verbraucht.
     const pending = _pendingUsageSource;
     _pendingUsageSource = null;
-    const source = pending?.key === key ? pending.source : undefined;
+    const gesture = takeGestureSource();
+    const source = pending?.key === key ? pending.source : gesture;
     try {
       await fetch('/usage/track', {
         method: 'POST',
@@ -231,18 +241,23 @@ export const featuresUsageMethods = {
     const idx = cur.indexOf(key);
     if (idx !== -1) cur.splice(idx, 1);
     cur.unshift(key);
-    this.recentFeatureKeys = cur.slice(0, 3);
+    this.recentFeatureKeys = cur.slice(0, RECENT_FEATURES_MAX);
   },
 
+  // Die zuletzt genutzten Karten, jüngste zuerst — nur getrackte, ohne Defaults.
+  // Bewusst mehr als die drei der «Zuletzt»-Sektion: die Palette filtert erst
+  // nach Buchtyp/Rolle (palette-sections.js#recentFeatures) und füllt dann mit
+  // DEFAULT_RECENT_KEYS auf, und die Rangfolge gibt Suchtreffern einen
+  // Recency-Bonus (#recencyBonus).
   async loadRecentFeatures() {
     try {
-      const rows = await fetchJson('/usage/recent?limit=3');
-      const keys = (Array.isArray(rows) ? rows : [])
+      const rows = await fetchJson(`/usage/recent?limit=${RECENT_FEATURES_MAX}`);
+      this.recentFeatureKeys = (Array.isArray(rows) ? rows : [])
         .map(r => r.feature_key)
-        .filter(k => featureByKey(k));
-      this.recentFeatureKeys = keys.length ? keys.slice(0, 3) : DEFAULT_RECENT_KEYS.slice();
+        .filter(k => featureByKey(k))
+        .slice(0, RECENT_FEATURES_MAX);
     } catch (e) {
-      this.recentFeatureKeys = DEFAULT_RECENT_KEYS.slice();
+      this.recentFeatureKeys = [];
     }
   },
 

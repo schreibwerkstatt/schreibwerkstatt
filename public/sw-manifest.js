@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "1f5d153c75d80aa2";
+self.__SHELL_BUILD = "73ab90ac3de5d039";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -704,6 +704,7 @@ self.__SHELL_MANIFEST = [
   "/js/diagram/mermaid-theme.js",
   "/js/diagram/mermaid-view.js",
   "/js/diff/diff-parts.js",
+  "/js/diff/diff-skip.js",
   "/js/diff/html-blocks.js",
   "/js/diff/sentence-diff.js",
   "/js/diff/suggestion-diff.js",
@@ -1089,6 +1090,7 @@ self.__SHELL_MANIFEST = [
   "/js/upload-pdf.js",
   "/js/usage-event.js",
   "/js/usage-sessions.js",
+  "/js/usage-source.js",
   "/js/user-chip.js",
   "/js/user-settings-ai-access.js",
   "/js/user-settings.js",

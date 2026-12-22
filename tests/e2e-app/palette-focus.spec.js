@@ -32,3 +32,32 @@ test('Palette: Cmd/Ctrl+K fokussiert das Suchfeld synchron, auch aus einem Feld 
   expect(focusedInSameTask).toBe(true);
   await expect(page.locator('.palette-input')).toBeFocused();
 });
+
+// ⌘/Strg+K ein zweites Mal öffnete die Palette neu: Eingabe weg, und das
+// eigene Suchfeld wurde Rückkehr-Ziel — nach Esc stand der Fokus auf <body>
+// statt im Feld, aus dem die Palette kam (palette-card.js#openPalette).
+test('Palette: zweites Cmd/Ctrl+K behält Eingabe und Rückkehr-Ziel', async ({ page }) => {
+  await bootApp(page);
+  const search = page.locator('.page-search').first();
+  await search.focus();
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('.palette-input')).toBeFocused();
+  await page.keyboard.type('fig');
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('.palette-input')).toHaveValue('fig');
+  await expect(page.locator('.palette-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.palette-overlay')).toBeHidden();
+  await expect(search).toBeFocused();
+});
+
+// Chords in der offenen Palette erreichen die window-Kürzel nicht: Strg+P
+// zöge sonst den Fokus in den Baumfilter hinter dem Overlay.
+test('Palette: globale Kürzel wirken nicht hinter der offenen Palette', async ({ page }) => {
+  await bootApp(page);
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('.palette-input')).toBeFocused();
+  await page.keyboard.press('Control+p');
+  await expect(page.locator('.palette-input')).toBeFocused();
+  await expect(page.locator('.palette-overlay')).toBeVisible();
+});

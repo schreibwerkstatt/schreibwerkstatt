@@ -482,6 +482,11 @@ test('page_revisions: setPin + listPinned, Loesen verwirft den Namen', () => {
   const long = pageRevisions.setPin(id1, { pinned: true, label: 'x'.repeat(500) });
   assert.equal(long.label.length, pageRevisions.LABEL_MAX);
 
+  // Ohne `label` (undefined) bleibt der Name, `null` loescht ihn.
+  assert.equal(pageRevisions.setPin(id1, { pinned: true }).label, 'x'.repeat(pageRevisions.LABEL_MAX));
+  pageRevisions.setPin(id1, { pinned: true, label: 'vor dem Umbau' });
+  assert.equal(pageRevisions.setPin(id1, { pinned: true, label: null }).label, null);
+
   const loose = pageRevisions.setPin(id1, { pinned: false, label: 'bleibt nicht' });
   assert.equal(loose.pinned, 0);
   assert.equal(loose.label, null);

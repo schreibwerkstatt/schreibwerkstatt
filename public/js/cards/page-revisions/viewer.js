@@ -22,12 +22,13 @@
 // uebersetzten Satz, nie einen rohen Code.
 
 import { fetchJson } from '../../utils.js';
-import { tRaw } from '../../i18n.js';
+import { tRaw, tnRaw } from '../../i18n.js';
 import { trackUsageEvent } from '../../features-usage.js';
 import { setPanelOpen } from '../../usage-sessions.js';
 import { contentRepo } from '../../repo/content.js';
 import { loadDiff } from '../../lazy-libs.js';
 import { renderSideBySide } from '../../page-revision-diff.js';
+import { toggleDiffSkip } from '../../diff/diff-skip.js';
 
 export function viewerState() {
   return {
@@ -75,6 +76,9 @@ export function viewerState() {
 
 // Deckel des Body-Caches: aeltester Eintrag faellt (Map haelt Einfuegeordnung).
 const BODY_CACHE_MAX = 40;
+// Hoechstens so viele Fenster laedt ‹/› nach, um eine Revision ausserhalb der
+// Liste zu erreichen.
+const NAV_LOAD_MAX = 10;
 
 // Uebersetzter Satz zu einem Ladefehler: bekannter `error_code` → `error.<code>`,
 // sonst der Fallback-Key. Nie die rohe Fehlermeldung (`HTTP 500: …`).
@@ -162,25 +166,51 @@ export const viewerMethods = {
 
   // Navigation laeuft ueber die ganze geladene Liste (ungefiltert, ungruppiert):
   // ‹/› soll Save fuer Save durch die Geschichte gehen. 'prev' = aelter.
+  // Steht die offene Revision nicht in der Liste (angeheftet, weit hinter dem
+  // Fenster), ist ‹ ihre Vorgaengerin laut Server; › und alles Weitere laedt
+  // gotoRev die Liste bis zu ihr nach.
   _siblingRev(direction) {
     if (!this.viewerRev?.id) return null;
     const idx = this.revisions.findIndex(r => r.id === this.viewerRev.id);
-    if (idx < 0) return null;
+    if (idx < 0) return direction === 'prev' ? (this.viewerPrevMeta || null) : null;
     if (direction === 'prev') return this._prevRevFor(this.viewerRev);
     return this.revisions[idx - 1] || null;
   },
+  _inList(rev) { return !!rev?.id && this.revisions.some(r => r.id === rev.id); },
   hasPrevRev() { return !!this._siblingRev('prev'); },
-  hasNextRev() { return !!this._siblingRev('next'); },
+  hasNextRev() {
+    return !!this._siblingRev('next') || (!!this.viewerRev?.id && this.hasMore && !this._inList(this.viewerRev));
+  },
+
+  // Liste nachladen, bis `rev` darin steht. Gedeckelt: jenseits der letzten
+  // 24 h duennt die Retention aus, eine angeheftete Revision liegt also nach
+  // wenigen Fenstern im Bereich. Abbruch, sobald ein Fenster nichts bringt
+  // (Fehler, laufendes Neuladen) oder die Liste schon aelter ist als `rev`.
+  async _loadUntil(rev) {
+    for (let i = 0; i < NAV_LOAD_MAX && this.hasMore && !this._inList(rev); i++) {
+      const n = this.revisions.length;
+      await this.loadMore();
+      if (this.revisions.length === n) return;
+      const last = this.revisions[this.revisions.length - 1];
+      if (last?.created_at && rev.created_at && last.created_at < rev.created_at) return;
+    }
+  },
+
   // Am Fensterrand ist die aeltere Nachbarin `older` (nicht in der Liste):
   // erst nachladen, damit ‹/› von dort aus weiter funktioniert. Wurde der
   // Viewer waehrenddessen geschlossen, gewechselt oder die Seite verlassen,
   // bleibt er zu — sonst oeffnete ihn die spaete Antwort wieder.
   async gotoRev(direction) {
+    if (!this.viewerRev?.id) return;
+    const seq = this._viewerSeq;
+    if (!this._inList(this.viewerRev) && this.hasMore) {
+      await this._loadUntil(this.viewerRev);
+      if (seq !== this._viewerSeq || !this.viewerOpen) return;
+    }
     const target = this._siblingRev(direction);
     if (!target) return;
     if (this._viewerUsage) this._viewerUsage.steps += 1;
-    if (direction === 'prev' && !this.revisions.some(r => r.id === target.id) && this.hasMore) {
-      const seq = this._viewerSeq;
+    if (direction === 'prev' && !this._inList(target) && this.hasMore) {
       await this.loadMore();
       if (seq !== this._viewerSeq || !this.viewerOpen) return;
     }
@@ -296,10 +326,12 @@ export const viewerMethods = {
       if (!current()) return;
       const t = (k, p) => app?.t?.(k, p);
       const out = renderSideBySide(leftHtml, this.viewerBody, diffLib, {
-        skipLabel: (n) => t('editor.revisions.viewer.diffSkip', { n }) || `… ${n} …`,
+        skipLabel: (n) => tnRaw('editor.revisions.viewer.diffSkip', n),
         imageLabel: (name) => name
           ? t('editor.revisions.viewer.diffImage', { name })
           : t('editor.revisions.viewer.diffImageUnnamed'),
+        formatLabel: t('editor.revisions.viewer.diffFormat'),
+        expandSkips: true,
       });
       this.viewerDiffHtml = out.html;
       this.viewerDiffUnchanged = out.unchanged;
@@ -344,6 +376,9 @@ export const viewerMethods = {
       return { pageId, html: String(app.originalHtml || ''), local: true };
     }
   },
+
+  // Klick im Vergleich: aufklappbare Luecke (diff/diff-skip.js).
+  onDiffClick(event) { toggleDiffSkip(event); },
 
   async restoreFromViewer() {
     if (this.viewerRev) await this.restore(this.viewerRev);

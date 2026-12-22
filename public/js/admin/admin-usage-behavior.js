@@ -24,6 +24,14 @@ function _derive(report, key, fn) {
   return m[k];
 }
 
+// Quellen der Karten-Oeffnung (lib/usage-events.js#SOURCES), die als Spalte
+// «via …» erscheinen. `other` und Altdaten ohne Quelle fehlen bewusst — die
+// Spalten summieren sich darum nicht immer zu «Geöffnet».
+const ADMIN_SOURCE_COLS = Object.freeze(['palette', 'sidebar', 'tile', 'header', 'card', 'shortcut', 'auto']);
+function sourceCounts(sources) {
+  return Object.fromEntries(ADMIN_SOURCE_COLS.map(k => [k, sources?.[k] || 0]));
+}
+
 function _rate(part, whole) {
   return whole > 0 ? part / whole : null;
 }
@@ -53,16 +61,19 @@ export const adminUsageBehaviorMethods = {
         const hit = byKey.get(f.key);
         byKey.delete(f.key);
         return { feature: f.key, label: t(f.labelKey), opens: hit?.opens || 0, users: hit?.users || 0, lastAt: hit?.lastAt || null,
-          palette: hit?.sources?.palette || 0, tile: hit?.sources?.tile || 0, sidebar: hit?.sources?.sidebar || 0,
+          ...sourceCounts(hit?.sources),
           medianSec: hit?.medianSec ?? null, totalSec: hit?.totalSec || 0 };
       });
       // Keys, die es in der Registry nicht mehr gibt, bleiben sichtbar statt zu verschwinden.
       for (const f of byKey.values()) rows.push({ feature: f.feature, label: f.feature, opens: f.opens, users: f.users, lastAt: f.lastAt,
-        palette: f.sources?.palette || 0, tile: f.sources?.tile || 0, sidebar: f.sources?.sidebar || 0,
+        ...sourceCounts(f.sources),
         medianSec: f.medianSec ?? null, totalSec: f.totalSec || 0 });
       return rows;
     });
   },
+
+  // Spalten «via …» der Funktionstabelle, in Anzeige-Reihenfolge.
+  adminUsageSourceCols() { return ADMIN_SOURCE_COLS; },
 
   adminUsageBehaviorUnusedCount() {
     return this.adminUsageBehaviorFeatures().filter(f => !f.opens).length;

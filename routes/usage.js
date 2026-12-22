@@ -2,7 +2,8 @@
 // Feature-Usage-Tracking pro User. Quick-Pills + Command-Palette lesen daraus
 // die zuletzt genutzten Features (Recency-Sort). Allowlist verhindert Pollution
 // durch beliebige Keys. Jede Karten-Oeffnung landet zusaetzlich mit Quelle
-// (Palette/Kachel/Sidebar/Shortcut) als `card.open` in usage_events — dort liegt
+// (lib/usage-events.js#SOURCES, bestimmt in public/js/usage-source.js) als
+// `card.open` in usage_events — dort liegt
 // die Zeitachse; die Zaehler hier tragen nur die Recency-Liste.
 
 const express = require('express');

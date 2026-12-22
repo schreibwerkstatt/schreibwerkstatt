@@ -320,9 +320,12 @@ const _setPinStmt = db.prepare('UPDATE page_revisions SET pinned = @pinned, labe
 
 // Anheften/Loesen + Name. Loesen verwirft den Namen: ein Name ohne Anheften
 // waere ein Etikett an etwas, das die naechste Retention loeschen darf.
-function setPin(id, { pinned, label = null }) {
+// `label` undefined (nicht mitgegeben) behaelt den bisherigen Namen, `null`
+// oder Leerstring loescht ihn.
+function setPin(id, { pinned, label }) {
   const p = pinned ? 1 : 0;
-  const l = p && typeof label === 'string' && label.trim() ? label.trim().slice(0, LABEL_MAX) : null;
+  const next = label === undefined ? get(id)?.label : label;
+  const l = p && typeof next === 'string' && next.trim() ? next.trim().slice(0, LABEL_MAX) : null;
   _setPinStmt.run({ id, pinned: p, label: l });
   return get(id);
 }
