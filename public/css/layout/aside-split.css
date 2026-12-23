@@ -32,7 +32,9 @@
    Hoehe einheitlich fuer jede Leiste: die Karte ist eine Flex-Spalte, der
    Verlauf (`.aside-split-scroll`, direktes Kind der Karte) nimmt den Rest bis
    zum Deckel und scrollt selbst. Kein eigener Deckel am Verlauf — sonst endet
-   jede Leiste auf einer anderen Hoehe mitten im Bildschirm. */
+   jede Leiste auf einer anderen Hoehe mitten im Bildschirm. Den Deckel
+   bekommt stattdessen die Sitzungsliste (`.card-history-section`): sie ist
+   der einzige Block neben dem Verlauf, der beliebig lang werden kann. */
 
 /* Schmal: Leiste ueber dem Hauptinhalt statt darunter (sie wird gezielt
    geoeffnet und soll nicht unter einer langen Liste liegen). */
@@ -67,6 +69,14 @@
     flex: 1 1 auto;
     min-height: 0;
     max-height: none;
+    overflow-y: auto;
+  }
+  /* Sitzungsliste der Chat-Leisten: eigener Deckel + eigener Scroll. Im
+     Flex-Fluss schrumpft sonst nur der Verlauf (min-height: 0), und eine lange
+     Liste drückt ihn auf wenige Pixel zusammen. */
+  .aside-split--on .aside-split-aside .card-history-section {
+    flex-shrink: 0;
+    max-height: 30dvh;
     overflow-y: auto;
   }
   /* Mitte des Spaltenabstands, ueber die ganze Hoehe des Splits — wie der

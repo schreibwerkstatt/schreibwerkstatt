@@ -107,3 +107,68 @@ test('Leiste per Griff verbreitern, gespeichert, Doppelklick zurück', async ({ 
   expect(Math.round(await chat.evaluate(el => el.getBoundingClientRect().width))).toBe(Math.round(before));
   expect(await page.evaluate(() => localStorage.getItem('aside-width'))).toBeNull();
 });
+
+// Lange Sitzungsliste unter dem Verlauf: die Leiste ist auf den Viewport
+// gedeckelt, und im Flex-Fluss darf nur der Verlauf schrumpfen (min-height: 0).
+// Ohne eigenen Deckel an der Verlaufs-Sektion frässe eine Liste mit vielen
+// Sitzungen den Nachrichtenverlauf auf wenige Pixel. Geteilt von allen
+// Chat-Leisten — geprüft am Abschnitts-, Recherche- und Ideen-Chat.
+test('viele Sitzungen: der Nachrichtenverlauf behält seine Höhe, die Liste scrollt selbst', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const LONG = 'Lorem ipsum dolor sit amet. '.repeat(120);
+
+  async function fill(host, prefix) {
+    await page.evaluate(({ host, prefix, LONG }) => {
+      const d = window.Alpine.$data(document.querySelector(host));
+      d[prefix + 'Messages'] = [
+        { id: 1, role: 'user', content: 'Frage' },
+        { id: 2, role: 'assistant', content: LONG, context_info: {} },
+      ];
+      d[prefix + 'Sessions'] = Array.from({ length: 20 }, (_, i) => ({ id: 1000 + i, title: 'Sitzung ' + i, last_message_at: '2026-12-01T10:00:00Z' }));
+    }, { host, prefix, LONG });
+  }
+  async function expectRoomy(card, messages) {
+    await expect.poll(() => page.locator(card + ' .chat-session-item').count()).toBe(20);
+    const geo = await page.evaluate(({ card, messages }) => {
+      const c = document.querySelector(card);
+      const hist = c.querySelector('.card-history-section');
+      return {
+        msgH: document.querySelector(messages).getBoundingClientRect().height,
+        cardH: c.getBoundingClientRect().height,
+        histScrolls: hist.scrollHeight > hist.clientHeight && getComputedStyle(hist).overflowY === 'auto',
+      };
+    }, { card, messages });
+    expect(geo.msgH, `${messages}: Verlauf nicht zusammengedrückt`).toBeGreaterThan(250);
+    expect(geo.cardH, `${card}: Leiste bleibt im Viewport`).toBeLessThanOrEqual(900 - 48 + 1);
+    expect(geo.histScrolls, `${card}: Sitzungsliste scrollt selbst`).toBe(true);
+  }
+
+  await page.evaluate(async () => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages[0]);
+    window.__app.toggleChatCard();
+  });
+  await expect(page.locator('#chat-card')).toBeVisible();
+  // Erst nach dem Laden der eigenen Sitzung einspielen, sonst überschreibt sie den Verlauf.
+  await page.waitForFunction(() => !!window.Alpine.$data(document.getElementById('chat-card')).chatSessionId);
+  await fill('#chat-card', 'chat');
+  await expectRoomy('#chat-card', '#chat-messages');
+
+  await page.evaluate((id) => { location.hash = `#book/${id}/recherche`; }, bookId);
+  await expect(page.locator('#recherche-card')).toBeVisible();
+  await page.evaluate(() => { window.Alpine.store('config').researchChatEnabled = true; });
+  await page.locator('#recherche-card .card-header-aside button[aria-pressed]').first().click();
+  await expect(page.locator('#research-chat-card')).toBeVisible();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('#recherche-card')).researchChatSessionId != null);
+  await fill('#recherche-card', 'researchChat');
+  await expectRoomy('#research-chat-card', '#research-chat-messages');
+
+  await page.evaluate(() => window.__app.toggleIdeenBoardCard());
+  await expect(page.locator('.card--ideenboard')).toBeVisible();
+  await page.locator('.card--ideenboard .card-header button[aria-pressed]').first().click();
+  await expect(page.locator('#ideen-chat-card')).toBeVisible();
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.card--ideenboard')).ideenChatSessionId != null);
+  await fill('.card--ideenboard', 'ideenChat');
+  await expectRoomy('#ideen-chat-card', '#ideen-chat-messages');
+});

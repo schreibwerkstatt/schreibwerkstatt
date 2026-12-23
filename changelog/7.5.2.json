@@ -1,0 +1,11 @@
+{
+  "version": "7.5.2",
+  "date": "2026-12-23",
+  "entries": [
+    {
+      "kind": "behoben",
+      "de": "Recherche-, Ideen-, Plot- und Abschnitts-Chat: Bei vielen früheren Gesprächen schrumpfte der Nachrichtenverlauf auf eine schmale Zeile und liess sich kaum scrollen. Die Liste der Gespräche scrollt jetzt für sich, der Verlauf behält seine Höhe.",
+      "en": "Research, ideas, plot and section chat: with many past conversations, the message history shrank to a thin strip and could hardly be scrolled. The conversation list now scrolls on its own, and the history keeps its height."
+    }
+  ]
+}
