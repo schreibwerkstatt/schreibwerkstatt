@@ -187,7 +187,7 @@
           <template x-if="srcDraft.has_doc">
             <div class="sources-doc-attached">
               <button type="button" class="text-link sources-doc-link" @click="downloadSourceDoc(srcEditingId)">
-                <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
                 <span x-text="srcDraft.doc_name || $app.t('sources.doc.fallbackName')"></span>
               </button>
               <span class="sources-doc-pages" x-show="srcDraft.doc_pages"

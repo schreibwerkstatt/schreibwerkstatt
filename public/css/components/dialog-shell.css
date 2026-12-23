@@ -1,0 +1,130 @@
+/* Dialog-Hülle (DESIGN.md «Dialog-Hülle»): natives <dialog> mit Kopfzeile,
+   scrollendem Rumpf und Aktionsleiste am Fuss. Focus-Trap, inerter Hintergrund
+   und ESC kommen vom Browser (DESIGN.md «Modal-Shell») — deshalb kein x-trap
+   und kein eigener Backdrop-Klick-Handler.
+
+   Eine Optik für jeden dreiteiligen Dialog: Blog-Push, Blog-Konflikt,
+   Blog-Daten, Diagramm, Tabelle, Bild, Revisions-Viewer, Anschreiben. Der
+   Konsument liefert nur Breite (--dlg-width / --dlg-max-width) und den Inhalt
+   seines Rumpfs; Kopf, Abstände, Fläche, Ecken und Fuss stehen hier.
+   Gegated: tests/unit/dialog-shell-single-place.test.mjs.
+
+   Markup:
+     <dialog class="dialog-shell xyz-dialog">
+       <div class="dialog-shell__inner">
+         <div class="dialog-shell__head">
+           <div class="dialog-shell__titles">            (optional, mit Eyebrow)
+             <span class="card-eyebrow">…</span>
+             <span class="card-title">…</span>
+           </div>
+           <button class="icon-btn icon-btn--ghost">×</button>
+         </div>
+         <div class="dialog-shell__body">…</div>      (oder eigener Werkzeug-Rumpf)
+         <div class="dialog-shell__actions confirm-dialog-actions">
+           <button class="confirm-dialog-btn confirm-dialog-btn--danger">…
+           <span class="dialog-shell__spacer"></span>
+           <button class="confirm-dialog-btn confirm-dialog-btn--cancel">…
+           <button class="confirm-dialog-btn confirm-dialog-btn--primary">… */
+
+@layer components {
+
+  .dialog-shell {
+    border: var(--border-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    background: var(--color-card-bg);
+    color: var(--color-text);
+    padding: 0;
+    width: var(--dlg-width, min(760px, calc(100% - var(--space-2xl))));
+    max-width: var(--dlg-max-width, calc(100% - var(--space-2xl)));
+    max-height: calc(100dvh - 2 * var(--space-2xl));
+    /* Zentrierung. Pflicht, nicht Kosmetik: der globale Reset (layout/base.css,
+       `* { margin: 0 }`) schlaegt die UA-Regel `dialog { margin: auto }` und
+       setzt das Panel sonst in die linke obere Ecke des Viewports. */
+    margin: auto;
+  }
+
+  /* Flex, damit die innere Säule eine feste Dialoghöhe (Revisions-Viewer
+     mobil) ausfüllt und der Rumpf darin scrollt. */
+  .dialog-shell[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dialog-shell::backdrop { background: var(--color-overlay); }
+
+  .dialog-shell__inner {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    max-height: calc(100dvh - 2 * var(--space-2xl));
+    min-height: 0;
+  }
+
+  .dialog-shell__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-lg);
+    border-bottom: var(--border-thin) solid var(--color-border);
+  }
+  .dialog-shell__head .card-title { line-height: var(--lh-tight); }
+
+  /* Eyebrow + Titel übereinander; schiebt das × an den rechten Rand. */
+  .dialog-shell__titles {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .dialog-shell__head > .icon-btn:last-child { margin-left: auto; flex: none; }
+
+  /* Rumpf für Formular-/Text-Dialoge. Werkzeug-Dialoge (Diagramm, Tabelle,
+     Bild) bringen ihren eigenen Rumpf mit. Deckender Hintergrund: sonst kein
+     Compositor-Scroll bei Pixeldichte 1 (page/page-revision-viewer.css). */
+  .dialog-shell__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-lg);
+    overflow: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    background: var(--color-card-bg);
+  }
+
+  /* Erster Gruppen-Titel direkt unter dem Kopf: die Kopflinie trennt schon
+     (Muster export-shared.css). */
+  .dialog-shell__body .card-form > .card-form-section-divider:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* Fuss: Knöpfe sind `.confirm-dialog-btn`, das Stapeln auf schmalen
+     Schirmen kommt aus `.confirm-dialog-actions` (components/confirm-dialog.css). */
+  .dialog-shell__actions {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: var(--space-md) var(--space-lg);
+    border-top: var(--border-thin) solid var(--color-border);
+  }
+
+  /* Schiebt die nachfolgenden Tasten an den rechten Rand der Aktionsleiste. */
+  .dialog-shell__spacer { flex: 1 1 auto; }
+
+  @media (max-width: 640px) {
+    .dialog-shell {
+      width: 100%;
+      max-width: 100%;
+      max-height: 100dvh;
+      border-radius: 0;
+    }
+    .dialog-shell__inner { max-height: 100dvh; }
+    .dialog-shell__head,
+    .dialog-shell__body,
+    .dialog-shell__actions { padding-left: var(--space-md); padding-right: var(--space-md); }
+    .dialog-shell__spacer { display: none; }
+  }
+
+}

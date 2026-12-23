@@ -9,8 +9,9 @@
 //
 // POLE: statt der PCA-Richtungen kann der Autor Achsen mit fester Bedeutung
 // setzen — Figur gegen Figur, Schauplatz gegen Schauplatz, Begriff gegen
-// Begriff. Die Kandidaten (Figuren und Orte im Index) liefert jeder Kartenlauf
-// mit; ein Freitext-Pol geht immer.
+// Begriff. Die Kandidaten (Figuren und Orte im Index) kommen mit dem Index-
+// Status (`pole_candidates=1`) und frisch aus jedem Kartenlauf; ein Freitext-Pol
+// geht immer.
 
 import { startPoll } from '../../cards/job-helpers.js';
 import { tRaw, tFetchError } from '../../i18n.js';
@@ -180,10 +181,10 @@ export const axesMethods = {
 
   // ── Eigene Pole ───────────────────────────────────────────────────────────
 
-  /** Combobox-Optionen eines Pols: Figuren und Orte aus dem letzten Lauf + Freitext. */
+  /** Combobox-Optionen eines Pols: Figuren und Orte im Index + Freitext. */
   bookMapPoleOptions() {
     const t = (key, p) => window.__app?.t?.(key, p) || key;
-    const cands = this.bookMapResult?.poleCandidates || [];
+    const cands = this.bookMapPoleCandidates || [];
     return [
       { value: 'text', label: t('buchlandkarte.poles.freeText') },
       ...cands.map(c => ({

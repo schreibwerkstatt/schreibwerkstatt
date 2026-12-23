@@ -102,6 +102,24 @@ test('audit-Tabelle erhaelt Hashes bei jedem set', () => {
   assert.equal(row.updated_by, 'audit-tester@x');
 });
 
+test('audit: Zuruecksetzen auf Default (remove, setMany reset) protokolliert alt → NULL', () => {
+  const last = (k) => db.prepare('SELECT old_hash, new_hash, updated_by FROM app_settings_audit WHERE key = ? ORDER BY id DESC LIMIT 1').get(k);
+  settings.set('jobs.max_concurrent', 7, { updatedBy: 'setter@x' });
+  const setHash = last('jobs.max_concurrent').new_hash;
+  settings.remove('jobs.max_concurrent', { updatedBy: 'reset@x' });
+  assert.deepEqual(last('jobs.max_concurrent'), { old_hash: setHash, new_hash: null, updated_by: 'reset@x' });
+
+  settings.set('jobs.max_concurrent', 5, { updatedBy: 'setter@x' });
+  const setHash2 = last('jobs.max_concurrent').new_hash;
+  settings.setMany({}, { reset: ['jobs.max_concurrent'], updatedBy: 'bulk@x' });
+  assert.deepEqual(last('jobs.max_concurrent'), { old_hash: setHash2, new_hash: null, updated_by: 'bulk@x' });
+
+  // Ohne gespeicherten Wert gibt es nichts zurueckzusetzen — keine Audit-Zeile.
+  const n = db.prepare("SELECT COUNT(*) AS c FROM app_settings_audit WHERE key = 'jobs.max_concurrent'").get().c;
+  settings.remove('jobs.max_concurrent', { updatedBy: 'reset@x' });
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM app_settings_audit WHERE key = 'jobs.max_concurrent'").get().c, n);
+});
+
 test('isEncryptedKey: bekannte Keys werden erkannt', () => {
   assert.equal(settings.isEncryptedKey('ai.claude.api_key'), true);
   assert.equal(settings.isEncryptedKey('smtp.gmail.app_password'), true);

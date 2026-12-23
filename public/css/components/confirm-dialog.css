@@ -137,7 +137,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
   padding: var(--space-1) var(--space-6);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-em-85);
   color: var(--color-text);
   min-width: 1.2rem;

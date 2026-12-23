@@ -278,6 +278,16 @@ test('Geburtsjahr: Steckbrief, sonst Alters-Analyse — aber nie aus dem Zeitstr
   assert.deepEqual(tc.json.befunde.filter(f => f.code === 'beatVorGeburt').map(f => f.params.geburtsjahr), [1970]);
 });
 
+test('Geburtsjahr: Steckbrief mit zweistelligem Jahr liest wie Katalog und Alters-Analyse (1.1.50 → 1950)', async () => {
+  const B = 9531;
+  seedBook({ id: B, name: 'Jahrgangsbuch', user: OWNER, now: NOW });
+  db.prepare(`INSERT INTO figures (book_id, user_email, fig_id, name, kurzname, geburtstag, updated_at) VALUES (?, ?, 'fig_jg', 'Jakob', 'Jakob', '1.1.50', ?)`).run(B, OWNER, NOW);
+
+  const board = (await srv.api('GET', `/plot/?book_id=${B}`)).json;
+  assert.deepEqual(board.geburtsjahre, { fig_jg: 1950 });
+  assert.deepEqual(board.geburtsjahrAusText, []);
+});
+
 test('GET /links: Gegenrichtung je Achse, unbekannte Achse 400, Reader 403', async () => {
   const locId = db.prepare(`INSERT INTO locations (book_id, loc_id, name, user_email, updated_at) VALUES (?, 'loc_links', 'Bahnhof', ?, ?)`)
     .run(BOOK, OWNER, NOW).lastInsertRowid;

@@ -1,9 +1,11 @@
 @layer components {
-/* Daten-Tabelle — Grundform für Listen-/Verwaltungs-Tabellen (Admin-Karten).
-   Volle Breite, Trennlinie je Zeile, gesperrte Caps-Kopfzeile. Die Feature-
-   Klasse daneben trägt nur ihre Abweichung (Spalten-Ausrichtung, Breakpoints).
+/* Daten-Tabelle — Grundform für jede Listen-, Verwaltungs- und Auswertungs-
+   Tabelle. Volle Breite, Trennlinie je Zeile, gesperrte Caps-Kopfzeile,
+   Zeilen-Hover. Die Feature-Klasse daneben trägt nur ihre Abweichung (Spalten-
+   breiten, Zustands-Tönung, Breakpoints) — nie eigene th/td-Grundregeln.
    Zusammen mit `sortableTable` (components/sortable-table.css): die Chevron-
-   Platzreservierung muss das th-Padding schlagen, darum 0,2,1. */
+   Platzreservierung muss das th-Padding schlagen, darum 0,2,1.
+   DESIGN.md „Sortierbare Tabelle" → „Grundform der Tabelle". */
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -13,7 +15,7 @@
 .data-table td {
   text-align: left;
   padding: var(--space-md) var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: var(--border-thin) solid var(--color-border);
   vertical-align: middle;
 }
 .data-table th {
@@ -25,5 +27,37 @@
 }
 .data-table th.sortable-th {
   padding-right: calc(var(--space-md) + var(--space-14));
+}
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr:hover { background: var(--color-hover-light); }
+
+/* Zahlen-Spalte (Kopf und Zelle): rechtsbündig, gleich breite Ziffern, kein
+   Umbruch zwischen Zahl und Einheit — Stellen stehen untereinander. */
+.data-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Dicht: Auswertungs- und Werkstatt-Tabellen, in denen viele Zeilen zugleich
+   lesbar sein sollen. Der Default bleibt luftig (Verwaltung, wenige Zeilen). */
+.data-table--dense th,
+.data-table--dense td {
+  padding: var(--space-6) var(--space-sm);
+}
+
+/* Kopfzeile bleibt stehen, wenn die Tabelle in einem eigenen Scrollfeld liegt
+   (max-height + overflow am Wrapper). Deckende Fläche, sonst scheinen die
+   Zeilen durch. */
+.data-table--sticky-head thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface);
+}
+
+@media (max-width: 640px) {
+  .data-table th,
+  .data-table td { padding: var(--space-6) var(--space-xs); }
 }
 }

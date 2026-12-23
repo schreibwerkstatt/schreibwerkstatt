@@ -21,8 +21,8 @@
   </span>
   <button type="button" class="organizer-chapter-toggle"
           @click.stop="toggleChapter(ch.id)"
-          :aria-expanded="!!chapterOpen[ch.id]"
-          :aria-label="$app.t(chapterOpen[ch.id] ? 'sidebar.collapseAll' : 'sidebar.expandAll')">
+          :aria-expanded="!!(organizerSearch || chapterOpen[ch.id])"
+          :aria-label="$app.t(chapterOpen[ch.id] ? 'bookOrganizer.collapseChapter' : 'bookOrganizer.expandChapter', { name: ch.name })">
     <span class="history-chevron" :class="{ open: organizerSearch ? true : chapterOpen[ch.id] }"></span>
   </button>
   <input type="text" class="organizer-name organizer-name--chapter" :value="ch.name"
@@ -39,16 +39,8 @@
         :data-tip="$app.tn('sidebar.pagesCount', chapterPageTotal(ch))"
         :aria-label="$app.tn('sidebar.pagesCount', chapterPageTotal(ch))"></span>
   <span class="organizer-chapter-meta tag" x-show="ch.subchapters?.length"
-        x-text="$app.t('bookOrganizer.subchaptersCount', { n: ch.subchapters?.length || 0 })"></span>
+        x-text="$app.tn('bookOrganizer.subchaptersCount', ch.subchapters?.length || 0)"></span>
   <div class="organizer-chapter-actions">
-    <button type="button" class="icon-btn icon-btn--ghost"
-            @click="promoteChapter(ch.id)" :disabled="organizerSaving || !canPromoteChapter(ch.id)"
-            :data-tip="$app.t('bookOrganizer.promote')"
-            :aria-label="$app.t('bookOrganizer.promote')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg></button>
-    <button type="button" class="icon-btn icon-btn--ghost"
-            @click="demoteChapter(ch.id)" :disabled="organizerSaving || !canDemoteChapter(ch.id)"
-            :data-tip="$app.t('bookOrganizer.demote')"
-            :aria-label="$app.t('bookOrganizer.demote')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg></button>
     <button type="button" class="icon-btn icon-btn--ghost organizer-menu-btn" aria-haspopup="menu"
             :aria-expanded="isActionMenuOpen('org:chapter:' + ch.id)" @click="orgOpenMenu($event, 'chapter', ch.id)"
             :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>

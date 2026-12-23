@@ -116,3 +116,28 @@ test('Heute-Ring: neues Buch nur auf ausdrückliche Anforderung gegen 0', () => 
   assert.equal(computeTodayRing({ stats: [], tokEsts: {}, pages, todayIso: '2026-07-04', newBookBaseline: true }).chars, 0,
     'unvollständiger Live-Stand → nichts');
 });
+
+test('computeTodayRing: Naeherung, wenn der Vergleichsstand aelter als gestern ist', () => {
+  const gap = [{ recorded_at: '2026-06-30', chars: 100 }, { recorded_at: '2026-07-01', chars: 600 }];
+  const ring = computeTodayRing({ stats: gap, tokEsts: { 1: { chars: 900 } }, todayIso: TODAY });
+  assert.deepEqual([ring.chars, ring.approx, ring.since], [300, true, '2026-07-01'], 'Nacht-Abgleiche 02./03. fehlen');
+  const ok = computeTodayRing({ stats: STATS, tokEsts: { 1: { chars: 2400 } }, todayIso: TODAY });
+  assert.deepEqual([ok.approx, ok.since], [false, '2026-07-03']);
+  const none = computeTodayRing({ stats: [], tokEsts: { 1: { chars: 900 } }, todayIso: TODAY });
+  assert.deepEqual([none.approx, none.since], [false, null], 'ohne Stand leer, keine Naeherung');
+});
+
+test('newBookBaseline gilt fuer Ring, 7-Tage-Balken und Serie gleich', () => {
+  const pages = [{ id: 1 }];
+  const ts = { 1: { chars: 900 } };
+  const opts = { stats: [], tokEsts: ts, pages, todayIso: TODAY, newBookBaseline: true };
+  assert.equal(computeTodayRing(opts).chars, 900);
+  assert.equal(computeTodayRing(opts).approx, false);
+  const bars = computeWeekBars({ ...opts, goalChars: 1500 });
+  assert.equal(bars[6].chars, 900, 'Heute-Balken = Ring');
+  assert.equal(computeWritingStreak(opts), 1);
+  assert.equal(makeDayDelta(opts)(TODAY), 900);
+  assert.equal(makeDayDelta(opts)('2026-07-03'), null, 'vor der Anlage: keine Datenlage');
+  // Ohne Flag bleibt es leer (Verlauf evtl. nur nicht geladen).
+  assert.equal(computeWeekBars({ ...opts, newBookBaseline: false, goalChars: 1500 })[6].chars, 0);
+});

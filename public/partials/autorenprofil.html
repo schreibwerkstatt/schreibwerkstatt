@@ -92,9 +92,10 @@
           <div class="chat-vorschlag-diff">
             <div class="chat-vorschlag-row">
               <span class="chat-vorschlag-field" x-text="$app.t('autorenprofil.suggestionField')"></span>
-              <span class="chat-word-diff"><template x-for="(part, pi) in apSuggestion.diff" :key="pi"><span :class="part.c" x-text="part.v"></span></template></span>
+              <span class="chat-word-diff"><template x-for="(part, pi) in apSuggestionDiff" :key="pi"><span :class="part.c" x-text="part.v"></span></template></span>
             </div>
           </div>
+          <div class="chat-vorschlag-note" x-show="apSuggestionStale" x-text="$app.t('autorenprofil.suggestionStaleNote')"></div>
           <div class="chat-vorschlag-note" x-show="apProfile?.edited" x-text="$app.t('autorenprofil.suggestionEditedNote')"></div>
         </div>
       </div>
@@ -209,7 +210,7 @@
                     <td class="ap-trend-td" x-show="sec.trendAvailable" :class="apTrendClass(m)">
                       <span class="ap-trend-cell">
                         <svg class="ap-spark" viewBox="0 0 48 16" preserveAspectRatio="none" aria-hidden="true">
-                          <polyline :points="apSparkPoints(sec, m)"></polyline>
+                          <path :d="apSparkPath(sec, m)"></path>
                         </svg>
                         <span class="ap-trend-value" x-text="apTrendArrow(m) + ' ' + apTrend(m)"></span>
                       </span>

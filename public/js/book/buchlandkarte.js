@@ -70,12 +70,13 @@ export const buchlandkarteMethods = {
     // Späte Antwort für ein inzwischen abgewähltes Buch verwerfen.
     const stale = () => !isSelectedBook(bookId);
     try {
-      const r = await fetch('/search/semantic/status?book_id=' + encodeURIComponent(bookId), { credentials: 'same-origin' });
+      const r = await fetch('/search/semantic/status?pole_candidates=1&book_id=' + encodeURIComponent(bookId), { credentials: 'same-origin' });
       if (stale()) return;
       if (!r.ok) { this.bookMapIndexInfo = null; this.bookMapIndexError = r.status !== 401; return; }
       const j = await r.json();
       if (stale()) return;
       this.bookMapIndexInfo = j.enabled ? j : null;
+      if (Array.isArray(j.poleCandidates)) this.bookMapPoleCandidates = j.poleCandidates;
     } catch {
       if (stale()) return;
       this.bookMapIndexInfo = null; this.bookMapIndexError = true;
@@ -89,6 +90,21 @@ export const buchlandkarteMethods = {
     const cached = resultCache.get(String(bookId));
     if (!cached) return;
     this._adoptBookMapResult(cached);
+  },
+
+  /**
+   * Lauf gescheitert: die zuletzt berechnete Karte wieder zeigen, statt eine
+   * leere Fläche zu hinterlassen. Anders als `_adoptBookMapResult` bleiben die
+   * Optionen des nächsten Laufs stehen — wer einen fehlenden Pol korrigieren
+   * will, soll seine Auswahl nicht verlieren.
+   */
+  _restoreBookMapAfterFailure(bookId) {
+    const cached = resultCache.get(String(bookId));
+    if (!cached || this.bookMapResult) return;
+    this.bookMapResult = cached;
+    this.bookMapAxisPair = this._bookMapDefaultPair();
+    this.bookMapLabels = cached._labels || null;
+    this.$nextTick(() => this._renderBookMapTab());
   },
 
   /** Ergebnis übernehmen und die Bedienelemente auf seine Optionen setzen. */
@@ -155,6 +171,7 @@ export const buchlandkarteMethods = {
       if (!j?.jobId) {
         this.bookMapLoading = false;
         this.bookMapStatus = tRaw('buchlandkarte.error');
+        this._restoreBookMapAfterFailure(bookId);
         return;
       }
       this._pollBookMap(j.jobId, bookId);
@@ -164,6 +181,7 @@ export const buchlandkarteMethods = {
       this.bookMapStatus = e.code === 'EMBED_DISABLED' ? tRaw('buchlandkarte.needBackend')
         : e.status ? tRaw('buchlandkarte.error')
         : tRaw('common.errorColon') + tFetchError(e);
+      this._restoreBookMapAfterFailure(bookId);
     }
   },
 
@@ -176,10 +194,10 @@ export const buchlandkarteMethods = {
       if (stale()) return;
       this.bookMapLoading = false;
       this.bookMapProgress = 0;
-      if (isCancelledJob(job)) { this.bookMapStatus = tRaw('job.cancelled'); return; }
-      this.bookMapStatus = job?.error && job.error.startsWith('job.')
-        ? window.__app.t(job.error, job.errorParams)
+      this.bookMapStatus = isCancelledJob(job) ? tRaw('job.cancelled')
+        : job?.error && job.error.startsWith('job.') ? window.__app.t(job.error, job.errorParams)
         : tRaw('buchlandkarte.error');
+      this._restoreBookMapAfterFailure(bookId);
     };
     startPoll(this, {
       timerProp: '_bookMapPollTimer',
@@ -193,6 +211,7 @@ export const buchlandkarteMethods = {
         this.bookMapLoading = false;
         this.bookMapProgress = 100;
         this.bookMapStatus = '';
+        if (Array.isArray(res.poleCandidates)) this.bookMapPoleCandidates = res.poleCandidates;
         // Canvas existiert erst, wenn das Ergebnis-Template gerendert ist.
         this._adoptBookMapResult(res);
       },

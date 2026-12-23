@@ -81,7 +81,7 @@
     </button>
     <button type="button" class="export-profile-btn"
             :data-tip="$app.t('docxExport.importProfile')" :aria-label="$app.t('docxExport.importProfile')" @click="$refs.importInput.click()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
     </button>
     <input type="file" hidden x-ref="importInput" accept="application/json,.json"
            @change="importProfileConfig($event.target.files[0]); $event.target.value = ''">

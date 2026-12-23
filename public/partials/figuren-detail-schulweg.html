@@ -109,7 +109,7 @@
               <span>
                 <q class="chat-vorschlag-quote" x-text="figurSchulweg(f).vorschlag.zitat"></q>
                 <template x-if="figurSchulweg(f).vorschlag.page_id">
-                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: figurSchulweg(f).vorschlag.page_id }"></button>
+                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: figurSchulweg(f).vorschlag.page_id, snippet: figurSchulweg(f).vorschlag.zitat || undefined }"></button>
                 </template>
               </span>
             </div>
@@ -133,7 +133,7 @@
             <blockquote class="figur-schule-beleg">
               <span x-text="'«' + a.zitat + '»'"></span>
               <template x-if="a.page_id">
-                <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: a.page_id }"></button>
+                <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: a.page_id, snippet: a.zitat || undefined }"></button>
               </template>
             </blockquote>
           </div>

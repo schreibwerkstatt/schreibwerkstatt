@@ -92,6 +92,33 @@ test('_stelleQuote: inneres „…“ schneidet das äussere Zitat nicht ab', ()
   assert.equal(_stelleQuote('Kapitel 4: »Er sagte ‹Hallo Welt› und ging fort«'), 'Er sagte ‹Hallo Welt› und ging fort');
 });
 
+// Prod-Befunde (Buch 1, Check 55): ein Werktitel in «» innerhalb des «»-Zitats
+// liess nur den Titel übrig — zu kurz, also kein Zitat, kein Anker, keine Beleg-Prüfung.
+test('_stelleQuote: inneres «…» im «…»-Zitat schneidet das äussere nicht ab', () => {
+  assert.equal(
+    _stelleQuote('Die Krise in der Familie: «Aus diesem Grund wählte Sascha auch seine erste CD passend: «Kid A» von Radiohead.»'),
+    'Aus diesem Grund wählte Sascha auch seine erste CD passend: «Kid A» von Radiohead.');
+  assert.equal(
+    _stelleQuote('Die erste WG: «als Ambiente wählte er die noch junge Platte «Geogaddi» des schottischen Duos Boards of Canada»'),
+    'als Ambiente wählte er die noch junge Platte «Geogaddi» des schottischen Duos Boards of Canada');
+  assert.equal(_stelleQuote('Kapitel 4: »Er legte »Kid A« auf und ging fort«'), 'Er legte »Kid A« auf und ging fort');
+  assert.equal(_stelleQuote('Kapitel 4: ‹Er legte ‹Kid A› auf und ging fort›'), 'Er legte ‹Kid A› auf und ging fort');
+});
+
+test('_stelleQuote: verschachteltes Zitat wird im Buchtext gefunden und verankert', () => {
+  const pages = buildPageIndex([
+    { id: 9, title: 'Die Krise in der Familie', chapter: 'Der Künstler', chapter_id: 6, text: 'Aus diesem Grund wählte Sascha auch seine erste CD passend: «Kid A» von Radiohead. Der erste Song lief.' },
+  ]);
+  const stelle = 'Die Krise in der Familie: «Aus diesem Grund wählte Sascha auch seine erste CD passend: «Kid A» von Radiohead.»';
+  const q = _stelleQuote(stelle);
+  assert.equal(locateStelle(stelle, q, pages, {}).id, 9);
+  assert.equal(quotesFabricated([q], pages.map(p => p.norm).join(' ')), false);
+});
+
+test('_stelleQuote: unbalanciertes «…«…» fällt auf die bisherige Paarsuche zurück', () => {
+  assert.equal(_stelleQuote('«Halbsatz ohne Ende «Marek öffnete die Tür»'), 'Marek öffnete die Tür');
+});
+
 test('_stelleQuote: zwei Guillemet-Zitate — nicht der Zwischenraum, das längere gewinnt', () => {
   assert.equal(_stelleQuote('«Ja» und später «Marek öffnete die Tür»'), 'Marek öffnete die Tür');
   assert.equal(_stelleQuote('»Ja« und später »Marek öffnete die Tür«'), 'Marek öffnete die Tür');

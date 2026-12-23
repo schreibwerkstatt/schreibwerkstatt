@@ -280,6 +280,33 @@ test('PATCH-Validierung: unbekanntes Feld, leerer Name, Schlüsselform', () => {
   assert.deepEqual(validateFigurePatch({ fields: { typ: 'hauptfigur', beruf: ' ' } }).fields, { typ: 'hauptfigur', beruf: null });
 });
 
+test('PATCH-Validierung: Prototyp-Schlüssel sind unbekannte Felder (kein SQL «no such column»)', () => {
+  for (const k of ['toString', 'constructor', 'hasOwnProperty', 'valueOf']) {
+    const r = validateFigurePatch({ fields: { [k]: 'x' } });
+    assert.equal(r.error?.error_code, 'INVALID_VALUE', k);
+    assert.equal(r.error.params.field, k);
+  }
+  // __proto__ als eigener Schlüssel (JSON.parse legt ihn so an).
+  const p = validateFigurePatch(JSON.parse('{"fields":{"__proto__":"x","beruf":"y"}}'));
+  assert.equal(p.error?.error_code, 'INVALID_VALUE');
+});
+
+test('PATCH-Validierung: Fehlerdetails stehen in params (tErrorRaw liest nur params)', () => {
+  const unk = validateFigurePatch({ fields: { foo: 'x' } }).error;
+  assert.equal(unk.params.field, 'foo');
+  assert.equal(unk.params.reason, 'unknown');
+  assert.ok(unk.params.allowed.includes('beruf'), 'allowed nennt die erlaubten Felder');
+  assert.ok(!('field' in unk), 'kein field auf oberster Ebene');
+  const long = validateFigurePatch({ fields: { name: 'x'.repeat(201) } }).error;
+  assert.deepEqual([long.params.field, long.params.reason], ['name', 'tooLong']);
+  assert.equal(typeof long.params.allowed, 'string');
+  for (const body of [{ fields: { typ: 'Haupt figur' } }, { fields: { beruf: 3 } }, { fields: { ist_erzaehler: 'ja' } }, {}, { fields: {} }]) {
+    const e = validateFigurePatch(body).error;
+    assert.equal(typeof e.params?.field, 'string', JSON.stringify(body));
+    assert.equal(typeof e.params?.allowed, 'string', JSON.stringify(body));
+  }
+});
+
 // ── KI-Kontext + Riegel ───────────────────────────────────────────────────────
 
 test('getFiguren: ausgemusterte Figuren und ihre Beziehungen fehlen im KI-Kontext', () => {

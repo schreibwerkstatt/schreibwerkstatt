@@ -4,8 +4,11 @@
 // Konsumenten: SPA-Picker ([editor/synonyme.js], Notebook- und Focus-Editor),
 // der Alpine-freie Controller ([cards/editor-synonyme/controller.js]), der im
 // OTA-Editor-Bundle an den nativen Mac-Focus-Writer geht, und der Prompt-Bau
-// ([prompts/synonym.js], Fenster um das Wort). Darum framework-frei und ohne
-// Imports — das Modul landet über die Import-Closure des Controllers im Bundle.
+// ([prompts/synonym.js], Fenster um das Wort). Darum framework-frei; einziger
+// Import ist die pure Abkürzungsregel (shared/abbreviation-dot.js) — das Modul
+// landet über die Import-Closure des Controllers im Bundle.
+
+import { isAbbreviationBefore } from '../../shared/abbreviation-dot.js';
 
 // Ein Synonym-Kandidat: beginnt mit Buchstabe/Ziffer, danach Buchstaben, Ziffern,
 // Kombinationszeichen, Bindestrich und beide Apostrophe (geht's / geht’s).
@@ -18,14 +21,6 @@ const EDGE_RE = /^['’-]+|['’-]+$/gu;
 // Satz-Kontext für den KI-Call: grösser als jeder normale Satz, klein genug,
 // dass ein Absatz ohne Satzzeichen nicht als Ganzes mitgeht.
 export const SENTENCE_MAX = 600;
-
-// Abkürzungen, deren Punkt keinen Satz beendet (klein geschrieben, ohne Punkt).
-// Einbuchstabige Tokens („z.", „B.", „d.") fängt die Längen-Regel ab.
-const ABBREVIATIONS = new Set([
-  'abb', 'abs', 'bd', 'bzw', 'ca', 'dr', 'etc', 'evtl', 'fr', 'ggf', 'hr', 'inkl',
-  'jh', 'jr', 'kap', 'max', 'min', 'mio', 'mr', 'mrs', 'ms', 'nr', 'prof', 'sr',
-  'st', 'str', 'tel', 'usw', 'vgl', 'vs', 'zb', 'zt',
-]);
 
 /** Kanonische Form eines markierten Worts: NFC (zerlegte Umlaute aus macOS-
  *  Paste), Randzeichen ab. Liefert '' für alles, was kein Einzelwort ist. */
@@ -56,10 +51,8 @@ function _isBoundary(full, i) {
   if (ch !== '.') return true;
   // „..." gilt als Auslassung am Satzende, nur der letzte Punkt zählt.
   if (full[i + 1] === '.') return false;
-  const token = (full.slice(0, i).match(/([\p{L}\p{N}]+)$/u) || [])[1] || '';
-  if (/^\d+$/u.test(token)) return false;                 // „3. Mai", „19. Jh."
-  if (token.length === 1) return false;                    // „z. B.", „d. h."
-  if (ABBREVIATIONS.has(token.toLowerCase())) return false;
+  // Abkürzung, Initiale, Ordnungszahl („z. B.", „3. Mai"): ../../shared/abbreviation-dot.js.
+  if (isAbbreviationBefore(full, i)) return false;
   // Nach dem Punkt muss ein neuer Satz beginnen (Grossbuchstabe, Ziffer,
   // öffnendes Zeichen) oder der Text enden.
   const rest = full.slice(i + 1).replace(/^[\s"»«“”‚‘')\]]+/u, '');

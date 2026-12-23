@@ -75,7 +75,7 @@
   /* Aktiv wie das gewaehlte Segment im .seg-toggle (seg-toggle.css). */
   .filter-chip--active,
   .filter-chip[aria-pressed="true"] {
-    background: var(--color-tag-bg);
+    background: var(--color-accent-bg);
     border-color: var(--color-accent);
     color: var(--color-accent-text);
     font-weight: var(--fw-semibold);

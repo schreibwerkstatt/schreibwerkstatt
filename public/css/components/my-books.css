@@ -21,35 +21,16 @@
 }
 
 /* ── Tabelle ─────────────────────────────────────────────────────────────── */
-.mybooks-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
+/* Grundform `.data-table.data-table--dense` (components/data-table.css), Zahlen
+   `.num`. Abweichung: kein Umbruch und oben ausgerichtet (Zweitzeilen stehen
+   unter dem Wert). Elf Spalten passen neben der Seitenleiste nicht in die
+   Kartenbreite: die Tabelle scrollt im `.table-scroll`, die Aktions-Spalte
+   klebt rechts (unten). */
 .mybooks-table th,
 .mybooks-table td {
-  /* Schmales Zellen-Padding mit Absicht: die Tabelle hat elf Spalten und soll
-     auf einem normalen Desktop OHNE horizontales Scrollen lesbar sein. */
-  padding: var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
   vertical-align: top;
   white-space: nowrap;
 }
-.mybooks-table th {
-  font-size: var(--font-size-mini);
-  color: var(--color-muted);
-  font-weight: var(--fw-semibold);
-}
-/* Chevron-Platz zurueckholen: das Padding-Shorthand oben ueberschreibt die
-   Reserve aus `.sortable-th` (siehe DESIGN.md → Sortierbare Tabelle). */
-.mybooks-table th.sortable-th { padding-right: calc(var(--space-sm) + var(--space-14)); }
-
-.mybooks-num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.mybooks-table th.mybooks-num { text-align: right; }
 
 /* Zweitzeile in einer Zelle (Normseiten, Kapitelzahl, letztes Datum). */
 .mybooks-sub {
@@ -122,8 +103,4 @@
   box-shadow: inset 3px 0 0 0 var(--card-accent, var(--color-accent));
 }
 
-@media (max-width: 600px) {
-  .mybooks-table th,
-  .mybooks-table td { padding: var(--space-xs); }
-}
 }

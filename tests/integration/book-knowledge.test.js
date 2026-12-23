@@ -22,6 +22,7 @@ const HALF = 9304;  // zwei lange Abschnitte in einem Call, der abschneidet → 
 const EMPTY = 9305; // ein leerer Abschnitt neben einem langen
 const RACE = 9306;  // Abschnitt wird gespeichert, während der KI-Call läuft
 const WIDE = 9307;  // ein Kapitel mit 40 Abschnitten (list_chapters-Paginierung)
+const MISS = 9308;  // zwei lange Abschnitte in einem Call, die Antwort lässt einen aus
 const call = (name, input = {}, bookId = BOOK) => TOOLS[name](input, { bookId, userEmail: U, inputBudgetChars: 100000 });
 
 const LONG = (s) => `<p>${(s + ' ').repeat(40)}</p>`; // > 400 Zeichen → KI-Pfad
@@ -29,7 +30,8 @@ const LONG = (s) => `<p>${(s + ' ').repeat(40)}</p>`; // > 400 Zeichen → KI-Pf
 function seed() {
   ctx.dbSeed.setBook({
     books: [{ id: BOOK, name: 'Roman' }, { id: DIARY, name: 'Tagebuch' }, { id: BIG, name: 'Lang' },
-      { id: HALF, name: 'Halbieren' }, { id: EMPTY, name: 'Leer' }, { id: RACE, name: 'Rennen' }, { id: WIDE, name: 'Breit' }],
+      { id: HALF, name: 'Halbieren' }, { id: EMPTY, name: 'Leer' }, { id: RACE, name: 'Rennen' }, { id: WIDE, name: 'Breit' },
+      { id: MISS, name: 'Ausgelassen' }],
     chapters: [
       { id: 93011, book_id: BOOK, name: 'Teil Eins', position: 0 },
       { id: 93012, book_id: BOOK, name: 'Teil Zwei', position: 1 },
@@ -39,6 +41,7 @@ function seed() {
       { id: 93051, book_id: EMPTY, name: 'Eins', position: 0 },
       { id: 93061, book_id: RACE, name: 'Eins', position: 0 },
       { id: 93071, book_id: WIDE, name: 'Ein grosses Kapitel', position: 0 },
+      { id: 93081, book_id: MISS, name: 'Eins', position: 0 },
     ],
     pages: [
       { id: 930101, book_id: BOOK, chapter_id: 93011, name: 'Ankunft', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
@@ -54,6 +57,8 @@ function seed() {
       { id: 930501, book_id: EMPTY, chapter_id: 93051, name: 'Leer', position: 0 },
       { id: 930502, book_id: EMPTY, chapter_id: 93051, name: 'Voll', position: 1 },
       { id: 930601, book_id: RACE, chapter_id: 93061, name: 'Bewegt', position: 0, updated_at: '2026-01-01T00:00:00.000Z' },
+      { id: 930801, book_id: MISS, chapter_id: 93081, name: 'Erster', position: 0 },
+      { id: 930802, book_id: MISS, chapter_id: 93081, name: 'Zweiter', position: 1 },
       ...Array.from({ length: 40 }, (_, i) => ({ id: 930701 + i, book_id: WIDE, chapter_id: 93071, name: `Tag ${i + 1}`, position: i })),
     ],
     pageBodies: {
@@ -70,6 +75,8 @@ function seed() {
       930501: '<p></p>',
       930502: LONG('Lia pflanzt einen Baum.'),
       930601: LONG('Tom fährt los.'),
+      930801: LONG('Pia packt den Koffer.'),
+      930802: LONG('Pia steigt in den Bus.'),
       ...Object.fromEntries(Array.from({ length: 40 }, (_, i) => [930701 + i, `<p>Eintrag ${i + 1}.</p>`])),
     },
   });
@@ -183,6 +190,41 @@ test('page-summaries: abgeschnittener Sammel-Call wird halbiert, statt jeden Lau
   assert.equal(job.result.remaining, 0);
   const { summaryMap } = require('../../db/page-summaries');
   assert.deepEqual([...summaryMap(HALF).keys()].sort(), [930401, 930402]);
+});
+
+// Prod (Buch 1, 23.12.2026): ein Call über zwei Abschnitte kam mit nur einer Angabe
+// zurück; der zweite wartete bis zum nächsten Nachtlauf.
+const MISS_BATCH = (e) => e.schemaKeys.includes('angaben') && /anzahl="2"/.test(e.prompt);
+const MISS_SECOND = (e) => e.schemaKeys.includes('angaben') && /anzahl="1"/.test(e.prompt) && /steigt in den Bus/.test(e.prompt);
+
+test('page-summaries: im Sammel-Call ausgelassener Abschnitt wird im selben Lauf einzeln nachgefragt', async () => {
+  db.prepare('DELETE FROM page_summaries WHERE book_id = ?').run(MISS);
+  ctx.mockAi.on(MISS_BATCH, { angaben: [{ nr: 1, inhalt: 'Pia packt.' }] });
+  answerSummaries();
+  const job = await runSummaries(MISS);
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(summariesCalls().length, 2, 'ein Sammel-Call, dann ein Einzel-Call für den ausgelassenen');
+  assert.match(summariesCalls()[1].prompt, /steigt in den Bus/);
+  assert.doesNotMatch(summariesCalls()[1].prompt, /packt den Koffer/);
+  assert.equal(job.result.summarized, 2);
+  assert.equal(job.result.remaining, 0);
+  const { summaryMap } = require('../../db/page-summaries');
+  assert.deepEqual([...summaryMap(MISS).keys()].sort(), [930801, 930802]);
+});
+
+test('page-summaries: bleibt der Einzelversuch leer, endet der Lauf trotzdem und der Abschnitt bleibt offen', async () => {
+  db.prepare('DELETE FROM page_summaries WHERE book_id = ?').run(MISS);
+  ctx.mockAi.on(MISS_BATCH, { angaben: [{ nr: 1, inhalt: 'Pia packt.' }] });
+  ctx.mockAi.on(MISS_SECOND, { angaben: [] });
+  answerSummaries();
+  const job = await runSummaries(MISS);
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(summariesCalls().length, 2, 'genau ein Nachversuch, keine Schleife');
+  assert.equal(job.result.summarized, 1);
+  assert.equal(job.result.remaining, 1, 'folgt im nächsten Lauf');
+  const { summaryMap, listSummaryCandidates } = require('../../db/page-summaries');
+  assert.deepEqual([...summaryMap(MISS).keys()], [930801]);
+  assert.deepEqual(listSummaryCandidates(MISS), [930802], 'ohne Marker: der nächste Lauf versucht es wieder');
 });
 
 test('page-summaries: leerer Abschnitt bleibt nicht ewig fällig', async () => {

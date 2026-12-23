@@ -1,26 +1,11 @@
 @layer components {
 /* === Page-Revision-Viewer ===
    Natives <dialog> mit Tab-Toggle Inhalt|Vergleich. Aufgerufen aus
-   page-revisions-card.js#openViewer(). Backdrop ueber ::backdrop. */
+   page-revisions-card.js#openViewer(). Hülle (Fläche, Ecken, Kopf, Fuss,
+   Backdrop) aus components/dialog-shell.css (DESIGN.md «Dialog-Hülle»); hier
+   nur Breite, Tab-Leiste, Rumpf und die zweigeteilte Fusszeile. */
 
-.revision-viewer {
-  background: var(--color-card-bg);
-  color: var(--color-text);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  width: min(1200px, calc(100% - 2rem));
-  max-height: calc(100dvh - 4rem);
-  padding: 0;
-  margin: auto;
-}
-.revision-viewer[open] {
-  display: flex;
-  flex-direction: column;
-}
-.revision-viewer::backdrop {
-  background: var(--color-overlay);
-}
+.revision-viewer { --dlg-width: min(1200px, calc(100% - var(--space-2xl))); }
 
 /* Hintergrund-Scroll sperren, solange der Viewer offen ist — nur der
    Text-Pane (.revision-viewer__body) scrollt, nicht body/background. Die
@@ -30,35 +15,18 @@ html.revision-viewer-open {
   overflow: hidden;
 }
 
-.revision-viewer__inner {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.revision-viewer__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.85rem 1rem;
-  border-bottom: 1px solid var(--color-border);
-}
 .revision-viewer__meta {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-sm);
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .revision-viewer__title {
-  margin: 0;
-  font-size: var(--font-size-md);
-  font-weight: var(--fw-semibold);
-  color: var(--color-text);
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-sm);
 }
 .revision-viewer__date {
   font-weight: var(--fw-medium);
@@ -72,7 +40,7 @@ html.revision-viewer-open {
 .revision-viewer__tabs {
   display: flex;
   gap: 0.25rem;
-  padding: 0.6rem 1rem 0;
+  padding: var(--space-sm) var(--space-lg) 0;
   border-bottom: 1px solid var(--color-border);
 }
 .revision-viewer__tab {
@@ -134,7 +102,7 @@ html.revision-viewer-open {
 .revision-viewer__body {
   flex: 1 1 auto;
   overflow: auto;
-  padding: 1rem 1.25rem;
+  padding: var(--space-lg);
   min-height: 0;
   /* Deckender Hintergrund ist Pflicht, nicht Optik: einen transparenten
      Scroller scrollt Chromium auf Bildschirmen mit Pixeldichte 1 nicht auf dem
@@ -152,46 +120,23 @@ html.revision-viewer-open {
   font-style: normal;
 }
 
+/* Fuss zweigeteilt: Blättern links, Aktionen rechts. Knöpfe sind
+   `.confirm-dialog-btn` wie in jedem Dialog. */
 .revision-viewer__foot {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-top: 1px solid var(--color-border);
+  gap: var(--space-sm);
 }
 .revision-viewer__nav,
 .revision-viewer__foot-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-sm);
   align-items: center;
 }
-.revision-viewer__nav .revision-viewer__btn {
+.revision-viewer__nav .confirm-dialog-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-}
-
-.revision-viewer__btn {
-  padding: 0.45rem 1rem;
-  border-radius: var(--radius-none);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-.revision-viewer__btn:hover:not(:disabled) { background: var(--color-hover); }
-.revision-viewer__btn:disabled { opacity: var(--opacity-hint); cursor: not-allowed; }
-.revision-viewer__btn--primary {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  border-color: var(--color-primary);
-}
-.revision-viewer__btn--primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
+  gap: var(--space-xs);
 }
 
 /* === Side-by-Side Diff-Body ===
@@ -313,7 +258,7 @@ html.revision-viewer-open {
   padding-left: 1rem;
 }
 .revision-diff-body .diff-cell--pre {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   white-space: pre-wrap;
 }
 
@@ -330,21 +275,14 @@ html.revision-viewer-open {
 @media (max-width: 640px) {
   /* Vollbild auf Mobile. dvh (nicht vh), damit die iOS-Adressleiste den Footer
      mit den Wiederherstellen-Buttons nicht unter den Viewport-Rand schiebt. */
-  .revision-viewer {
-    width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-  }
-  .revision-viewer__head,
-  .revision-viewer__foot,
-  .revision-viewer__body { padding-left: 0.75rem; padding-right: 0.75rem; }
+  /* Vollbild in voller Höhe (Breite/Ecken kommen aus der Hülle). */
+  .revision-viewer { height: 100dvh; }
+  .revision-viewer__body { padding-left: var(--space-md); padding-right: var(--space-md); }
 
   /* Kopf darf umbrechen: Titel + Chips nehmen die volle Breite, der
      Schliessen-Button bleibt oben rechts statt gegen einen hohen Block
      mittig gequetscht. */
   .revision-viewer__head { align-items: flex-start; }
-  .revision-viewer__meta { flex: 1 1 auto; min-width: 0; }
   .revision-viewer__title { flex-wrap: wrap; }
   .revision-viewer__close {
     flex: none;
@@ -356,12 +294,12 @@ html.revision-viewer-open {
   .revision-viewer__foot { flex-direction: column-reverse; align-items: stretch; }
   /* Navigation bleibt zweispaltig (kurze Labels passen nebeneinander). */
   .revision-viewer__nav { width: 100%; justify-content: space-between; }
-  .revision-viewer__nav .revision-viewer__btn { flex: 1 1 0; min-height: 2.75rem; }
+  .revision-viewer__nav .confirm-dialog-btn { flex: 1 1 0; min-height: 2.75rem; }
   /* Aktionsbuttons untereinander: "Diese Version wiederherstellen" passt nicht
      in eine Drittel-Spalte (lange Worte shrinken nicht unter min-content →
      ueberlaufen sonst den Dialog-Rand). Gestapelt + volle Breite statt geclippt. */
   .revision-viewer__foot-actions { width: 100%; flex-direction: column; }
-  .revision-viewer__foot-actions .revision-viewer__btn { width: 100%; min-height: 2.75rem; }
+  .revision-viewer__foot-actions .confirm-dialog-btn { width: 100%; min-height: 2.75rem; }
 
   /* Side-by-Side wird bei schmalem Viewport gestapelt: Alt oben, Neu unten,
      skip-Marker spannt sich nicht mehr ueber zwei Spalten. Der Zwei-Spalten-

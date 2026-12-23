@@ -37,11 +37,11 @@
           <td x-text="r.month"></td>
           <td x-text="r.model || '—'"></td>
           <td x-text="r.user || $app.t('admin.usage.lektoratQuality.deletedUser')"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.runs)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.softFindings)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.softRejected)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsagePct(r.softRejectRate)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsagePct(r.hardAcceptRate)"></td>
+          <td class="num" x-text="adminUsageInt(r.runs)"></td>
+          <td class="num" x-text="adminUsageInt(r.softFindings)"></td>
+          <td class="num" x-text="adminUsageInt(r.softRejected)"></td>
+          <td class="num" x-text="adminUsagePct(r.softRejectRate)"></td>
+          <td class="num" x-text="adminUsagePct(r.hardAcceptRate)"></td>
           <td x-text="r.topRejectedTyp ? $app.t('fehlerHeatmap.typ.' + r.topRejectedTyp) + ' (' + adminUsageInt(r.topRejected) + ')' : '—'"></td>
         </tr>
       </template>

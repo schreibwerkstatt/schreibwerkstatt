@@ -121,7 +121,7 @@ function getChapterNarrativeProfile(bookId, userEmail) {
   `).all(bookIdInt, email);
   const bs = getBookSettings(bookIdInt, email);
   const declared = { erzaehlperspektive: bs?.erzaehlperspektive || null, erzaehlzeit: bs?.erzaehlzeit || null };
-  if (!rows.length) return { chapters: [], declared, updated_at: null };
+  if (!rows.length) return { chapters: [], declared, updated_at: null, missingChapters: [] };
   const themeRows = db.prepare(`
     SELECT profile_id, thema, typ, belege FROM chapter_narrative_themes
      WHERE profile_id IN (SELECT id FROM chapter_narrative_profile WHERE book_id = ? AND user_email IS ? AND chapter_id IS NOT NULL)
@@ -162,7 +162,30 @@ function getChapterNarrativeProfile(bookId, userEmail) {
     zusammenfassung: r.zusammenfassung,
     themen: byPid.get(r.id) || [],
   }));
-  return { chapters, declared, updated_at: rows[0]?.updated_at || null };
+  // Neuester Stand: behaltene Alt-Zeilen (keepChapterIds) können vorne stehen.
+  const updatedAt = rows.reduce((m, r) => (r.updated_at && (!m || r.updated_at > m) ? r.updated_at : m), null);
+  return { chapters, declared, updated_at: updatedAt, missingChapters: _missingChapters(bookIdInt, email) };
+}
+
+/** Kapitel mit eigenem Text, die (noch) kein Profil haben — typisch: nach dem letzten
+ *  Lauf geschriebene Kapitel. Gleiche Auswahl wie der Loader der Analyse: ein
+ *  ausgeschlossenes Kapitel nimmt seinen ganzen Teilbaum mit, Kapitel ohne Text
+ *  (page_stats.chars = 0) bekommen nie ein Profil. Buchreihenfolge wie die Seitenleiste. */
+function _missingChapters(bookId, email) {
+  return db.prepare(`
+    WITH RECURSIVE live(chapter_id) AS (
+      SELECT chapter_id FROM chapters WHERE book_id = ? AND parent_chapter_id IS NULL AND COALESCE(excluded, 0) = 0
+      UNION ALL
+      SELECT c.chapter_id FROM chapters c JOIN live l ON c.parent_chapter_id = l.chapter_id WHERE COALESCE(c.excluded, 0) = 0
+    )
+    SELECT c.chapter_id, c.chapter_name AS kapitel
+      FROM chapters c JOIN live l ON l.chapter_id = c.chapter_id
+     WHERE EXISTS (SELECT 1 FROM pages p JOIN page_stats s ON s.page_id = p.page_id
+                    WHERE p.chapter_id = c.chapter_id AND s.chars > 0)
+       AND NOT EXISTS (SELECT 1 FROM chapter_narrative_profile n
+                        WHERE n.book_id = ? AND n.user_email IS ? AND n.chapter_id = c.chapter_id)
+     ORDER BY c.position, c.chapter_id
+  `).all(bookId, bookId, email);
 }
 
 module.exports = {

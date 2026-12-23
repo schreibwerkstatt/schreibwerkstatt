@@ -7,7 +7,7 @@
 // kippen (Kapselung im Aufrufer via runNonCritical).
 //
 // Teil-Degradierungen landen als `ctx.warnings` (job.warn.*) im Job-Result statt nur im Log:
-// im Multi-Pass gescheiterte Kapitel (ihr bisheriges Profil bleibt stehen) und ein
+// gescheiterte oder vom Modell ausgelassene Kapitel (ihr bisheriges Profil bleibt stehen) und ein
 // gescheiterter Autoren-Befund (der alte wird dann gelöscht — er beschriebe ein Profil,
 // das es so nicht mehr gibt).
 const { saveChapterNarrativeProfiles, getBookSettings } = require('../../../../db/schema');
@@ -18,6 +18,9 @@ const { bookSystemBlock: buildBookBlock } = require('../book-text');
 const { komplettMaxTokens } = require('./tokens');
 const { COST_LABEL, costTier } = require('../cost-labels');
 const { providerClass } = require('../../../../lib/ai');
+const { POV_LABELS, TEMPUS_LABELS, narrativeLabels } = require('../../narrative-labels');
+const { buildFigNameLookup } = require('../utils');
+const { chapterIdByName } = require('../../../../db/write-helpers');
 
 /** @returns {number} Anzahl gespeicherter Kapitel-Profile (0 wenn nichts erzeugt). */
 async function runErzaehlprofil(ctx, opts = {}) {
@@ -25,7 +28,7 @@ async function runErzaehlprofil(ctx, opts = {}) {
     jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider,
     singlePassLimit, totalChars, fullBookText, pageContents, groups, groupOrder, idMaps, prompts, sys,
   } = ctx;
-  const { figNameToId = {}, fromPct = 98, toPct = 99 } = opts;
+  const { figuren = [], fromPct = 98, toPct = 99 } = opts;
   if (!groupOrder?.length) return 0;
 
   const cap = komplettMaxTokens(effectiveProvider);
@@ -47,10 +50,21 @@ async function runErzaehlprofil(ctx, opts = {}) {
     const res = await retryOnTransientAi(() => call(jobId, tok,
       prompts.buildErzaehlprofilSinglePassPrompt(bookName, null),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS, '1h')],
-      fromPct, toPct, cap, 0.2, null, prompts.SCHEMA_ERZAEHLPROFIL, costTier(COST_LABEL.erzaehlprofil),
+      fromPct, toPct, undefined, 0.2, cap, prompts.SCHEMA_ERZAEHLPROFIL, costTier(COST_LABEL.erzaehlprofil),
     ), { log, label: 'Erzählprofil Single-Pass' });
     if (!Array.isArray(res?.kapitel)) throw i18nError('job.error.narrativeProfileMissing');
     profiles = res.kapitel;
+    // Kapitel, die das Modell ausgelassen (oder verschrieben) hat, behalten ihr
+    // bisheriges Profil wie ein gescheiterter Multi-Pass-Call — sonst löschte sie
+    // der Full-Replace ohne Meldung.
+    const answered = new Set(profiles.map(p => chapterIdByName(idMaps.chNameToId, p?.kapitel)).filter(id => id != null).map(Number));
+    const missingKeys = groupOrder.filter(k => k !== '__ungrouped__' && !answered.has(Number(k)));
+    if (missingKeys.length) {
+      keepChapterIds = missingKeys.map(Number);
+      const names = missingKeys.map(k => groups.get(k)?.name).filter(Boolean);
+      log.warn(`Erzählprofil Single-Pass: ${missingKeys.length}/${chapterOrder.length} Kapitel fehlen in der Antwort (bisheriges Profil bleibt): ${names.join(', ')}`);
+      warn({ key: 'job.warn.narrativeProfileChaptersSkipped', params: { chapters: names.join(', '), count: missingKeys.length } });
+    }
   } else {
     // Ein Call pro Kapitel, parallel (concurrency 3 wie Coverage-Audit). Kapitel ist
     // bekannt → Schema ohne kapitel-Feld; wir hängen Name + ID selbst an. Abschnitte
@@ -64,15 +78,20 @@ async function runErzaehlprofil(ctx, opts = {}) {
       return retryOnTransientAi(() => call(jobId, tok,
         prompts.buildErzaehlprofilChapterPrompt(bookName, group.name, chText),
         toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS),
-        fp, tp, cap, 0.2, null, prompts.SCHEMA_ERZAEHLPROFIL_CHAPTER, costTier(COST_LABEL.erzaehlprofil),
+        fp, tp, undefined, 0.2, cap, prompts.SCHEMA_ERZAEHLPROFIL_CHAPTER, costTier(COST_LABEL.erzaehlprofil),
       ), { log, label: `Erzählprofil «${group.name}»` })
         .then(r => (r ? { ...r, kapitel: group.name, chapter_id: Number(key) } : null));
     }), { concurrency: 3 });
     profiles = results.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
     const aborted = results.find(r => r.status === 'rejected' && r.reason?.name === 'AbortError');
     if (aborted) throw aborted.reason;
-    const failedIdx = results.map((r, i) => (r.status === 'rejected' ? i : -1)).filter(i => i >= 0);
-    if (failedIdx.length && !profiles.length) throw results[failedIdx[0]].reason;
+    // Gescheitert = Call verworfen ODER leere Antwort: beide behalten das bisherige Profil.
+    const failedIdx = results.map((r, i) => (r.status === 'rejected' || !r.value ? i : -1)).filter(i => i >= 0);
+    if (failedIdx.length && !profiles.length) {
+      const firstRejected = results.find(r => r.status === 'rejected');
+      if (firstRejected) throw firstRejected.reason;
+      throw i18nError('job.error.narrativeProfileMissing');
+    }
     if (failedIdx.length) {
       keepChapterIds = failedIdx.map(i => Number(keys[i]));
       const names = failedIdx.map(i => groups.get(keys[i])?.name).filter(Boolean);
@@ -82,8 +101,11 @@ async function runErzaehlprofil(ctx, opts = {}) {
   }
 
   if (!profiles.length) { log.warn('Erzählprofil: keine auswertbaren Kapitel.'); return 0; }
-  const bs = getBookSettings(bookIdInt, email);
-  const declared = { erzaehlperspektive: bs?.erzaehlperspektive || null, erzaehlzeit: bs?.erzaehlzeit || null };
+  profiles = profiles.map(_normalizeProfileKeys);
+  const figNameToId = resolveNarratorNames(figuren, profiles, { log, jobId });
+  // Lesbare Bezeichnung wie in Kontinuität/Lektorat (narrative-labels.js), nicht der Schlüssel.
+  const { erzaehlperspektive, erzaehlzeit } = narrativeLabels(getBookSettings(bookIdInt, email));
+  const declared = { erzaehlperspektive, erzaehlzeit };
   const saved = saveChapterNarrativeProfiles(bookIdInt, email, profiles, idMaps.chNameToId, figNameToId,
     { chapterOrder, keepChapterIds });
   if (saved < profiles.length) log.info(`Erzählprofil: ${profiles.length - saved} Einträge ohne Kapitel-Zuordnung verworfen.`);
@@ -111,7 +133,7 @@ async function runErzaehlprofil(ctx, opts = {}) {
 /** Verdichtet die deterministischen Struktur-Befunde zu einer priorisierten
  *  Autoren-Einschätzung (ein Claude-Call, non-critical). Persistiert in narrative_report. */
 async function runAutorenBefund(ctx, { declared, fromPct, toPct }) {
-  const { jobId, bookIdInt, bookName, email, call, tok, log, effectiveProvider, prompts, sys } = ctx;
+  const { jobId, bookIdInt, bookName, email, call, tok, log, prompts, sys } = ctx;
   const befund = getNarrativeReport(bookIdInt, email);
   if (!befund || befund.tooFewChapters || !befund.chapterCount) {
     // Unter der Kapitel-Schwelle gibt es keinen Befund — ein älterer Autoren-Befund
@@ -120,7 +142,6 @@ async function runAutorenBefund(ctx, { declared, fromPct, toPct }) {
     return;
   }
   updateJob(jobId, { progress: fromPct, statusText: 'job.phase.narrativeProfile' });
-  const cap = komplettMaxTokens(effectiveProvider);
   const res = await retryOnTransientAi(() => call(jobId, tok,
     prompts.buildAutorenBefundPrompt(bookName, _computedOnly(befund), declared),
     toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS),
@@ -132,15 +153,49 @@ async function runAutorenBefund(ctx, { declared, fromPct, toPct }) {
   log.info(`Autoren-Befund gespeichert: ${befunde.length} Einträge.`);
 }
 
+/** Perspektive/Erzählzeit auf die bekannten Schlüssel (narrative-labels.js) bringen.
+ *  Ohne Schema-Zwang (geteilter Buch-Präfix) kommt gelegentlich «Ich» oder ein
+ *  erfundener Schlüssel zurück — ein unbekannter Wert zählte sonst als Abweichung
+ *  von der Soll-Erzählform und stünde roh in der Karte. Unbekannt ⇒ leer. */
+function _normalizeProfileKeys(p) {
+  if (!p || typeof p !== 'object') return p;
+  const norm = (v, labels) => {
+    const k = String(v ?? '').trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(labels, k) ? k : null;
+  };
+  return { ...p, perspektive: norm(p.perspektive, POV_LABELS), erzaehlzeit: norm(p.erzaehlzeit, TEMPUS_LABELS) };
+}
+
+/** Erzähler-/Fokusfigur-Namen der Antwort → Katalog-fig_id. Gleiche Auflösung wie die
+ *  Szenen/Ereignisse der Pipeline (utils.js#buildFigNameLookup): Vollname, Kurzname,
+ *  weitere Namen, Gross/Klein, eindeutiger Namensteil. `figuren`: [{ id: fig_id, name,
+ *  kurzname, weitere_namen, geschlecht }]. @returns {Object<string,string>} Name → fig_id */
+function resolveNarratorNames(figuren, profiles, { log, jobId }) {
+  if (!figuren?.length) return {};
+  const names = [...new Set(profiles.map(p => (p?.erzaehler_figur ? String(p.erzaehler_figur).trim() : '')).filter(Boolean))];
+  if (!names.length) return {};
+  const { figNameToId, figNameToIdLower } = buildFigNameLookup(
+    figuren, [{ figuren: names.map(name => ({ name })) }], null, null, log, jobId);
+  const out = {};
+  for (const n of names) {
+    const id = figNameToId[n] || figNameToIdLower[n.toLowerCase()];
+    if (id) out[n] = id;
+  }
+  return out;
+}
+
 /** Befund ohne die mangels Daten nicht berechneten Abschnitte: ein leeres Array liest
  *  das Modell sonst als «geprüft, nichts gefunden» und baut daraus einen Befund. */
 function _computedOnly(befund) {
   const { computed = {}, ...rest } = befund;
   const out = { ...rest };
   if (!computed.encounters) delete out.encounters;
-  if (!computed.spans) {
-    delete out.droppedMotifs;
-    out.locations = { oneOff: rest.locations?.oneOff || [] };
+  if (!computed.spans) delete out.droppedMotifs;
+  if (rest.locations) {
+    const locations = {};
+    if (computed.oneOffLocations) locations.oneOff = rest.locations.oneOff || [];
+    if (computed.spans) locations.abandoned = rest.locations.abandoned || [];
+    out.locations = locations;
   }
   if (!computed.eventDeserts) delete out.eventDeserts;
   return out;

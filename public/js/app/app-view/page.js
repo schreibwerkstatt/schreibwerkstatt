@@ -325,7 +325,7 @@ export const pageMethods = {
     const oldName = before?.name;
     const chapterId = before?.chapter_id ?? null;
     try {
-      await contentRepo.updatePage(pageId, { name });
+      await contentRepo.updatePage(pageId, { name }, { bookId: this.$store.nav.selectedBookId });
     } catch (e) {
       this.setStatus(this.t('bookOrganizer.saveFailed', { detail: e.message }));
       return false;
@@ -371,17 +371,21 @@ export const pageMethods = {
   // `verify` laeuft NACH der Rueckfrage: der Dialog ist asynchron, waehrenddessen
   // kann eine andere Seite geoeffnet worden sein. Aufrufer, deren Ziel „die
   // aktuelle Seite" ist, pruefen darin, dass es noch dieselbe ist.
+  // Die Loesch-Rueckfrage fuer einen Abschnitt — EIN Wortlaut fuer alle
+  // Loeschorte. Eigene Methode, damit der Buchorganizer erst fragen und danach
+  // seine Speicher-Sperre setzen kann (book-organizer/crud.js#deletePage).
+  confirmDeletePage(name = '') {
+    return this.appConfirm({
+      message: this.t('bookOrganizer.confirmDeletePage', { name }),
+      confirmLabel: this.t('common.delete'),
+      cancelLabel: this.t('common.cancel'),
+      danger: true,
+    });
+  },
+
   async deletePageById(pageId, { name = '', confirm = true, verify = null } = {}) {
     if (!pageId || !this.canEdit()) return false;
-    if (confirm) {
-      const ok = await this.appConfirm({
-        message: this.t('bookOrganizer.confirmDeletePage', { name }),
-        confirmLabel: this.t('common.delete'),
-        cancelLabel: this.t('common.cancel'),
-        danger: true,
-      });
-      if (!ok) return false;
-    }
+    if (confirm && !await this.confirmDeletePage(name)) return false;
     if (verify && !verify()) return false;
     try {
       await contentRepo.deletePage(pageId, { bookId: this.$store.nav.selectedBookId });

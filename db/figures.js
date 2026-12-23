@@ -1,6 +1,7 @@
 // Facade des Figuren-Datenzugriffs. Die Umsetzung liegt in ./figures/:
 // refs (fig_id↔id-Übersetzung, Namens-/Beleg-Auflösung), save (Match-Planung +
-// die drei Reconcile-Modi), patch (figur-granulare Katalog-Pflege), aliases
+// die drei Reconcile-Modi), patch (figur-granulare Katalog-Pflege), catalog-validate
+// (Form- und Identitäts-Prüfung des Katalog-PUT), aliases
 // (dauerhafte Namens-Aliasse aus dem Merge), relation-edits (Löschen/Umhängen
 // einzelner Beziehungen samt Löschmarke), active (SSoT «aktive Figur» der
 // KI-Kontext-Loader), events (Lebensereignisse, Soziogramm, nachgetragene
@@ -12,6 +13,7 @@ const { planFigurenMatch, saveFigurenToDb } = require('./figures/save');
 const { activeFigureSql, countActiveFigures } = require('./figures/active');
 const { listFigureAliasesByFigure, addFigureAliases } = require('./figures/aliases');
 const { PATCHABLE_FIELDS, validateFigurePatch, patchFigure, deleteStaleFigures } = require('./figures/patch');
+const { validateCatalogFiguren, checkCatalogIdentity } = require('./figures/catalog-validate');
 const { updateFigurenEvents, updateFigurenSoziogramm, addFigurenBeziehungen } = require('./figures/events');
 const { deleteFigureRelation, retargetFigureRelation } = require('./figures/relation-edits');
 const {
@@ -29,6 +31,8 @@ module.exports = {
   validateFigurePatch,
   patchFigure,
   deleteStaleFigures,
+  validateCatalogFiguren,
+  checkCatalogIdentity,
   RELATION_INVERSES,
   dedupRelations,
   figIdMaps,

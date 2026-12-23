@@ -1,9 +1,11 @@
 const express = require('express');
 const { db, saveFigurenToDb, getChapterFigures, listFigurenWithDetails } = require('../db/schema');
-const { validateFigurePatch, patchFigure, deleteStaleFigures, deleteFigureRelation, retargetFigureRelation } = require('../db/figures');
+const {
+  validateFigurePatch, patchFigure, deleteStaleFigures, deleteFigureRelation, retargetFigureRelation,
+  validateCatalogFiguren, checkCatalogIdentity,
+} = require('../db/figures');
 const { mergeFigures } = require('../db/entity-merge');
 const { loadOrderedBookContents, idMapsFromContents } = require('./jobs/shared/loader');
-const { recomputeBookFigureMentions } = require('../lib/page-index');
 const { refreshFigureMentions } = require('../lib/figure-mentions');
 const { toIntId } = require('../lib/validate');
 const { aclParamGuard, sessionEmail } = require('../lib/acl');
@@ -63,46 +65,29 @@ router.get('/:book_id/relation-check', async (req, res) => {
   res.json(await runBookRelationCheck(req.bookId, sessionEmail(req)));
 });
 
-// Body des Katalog-PUT prüfen: ohne diese Prüfung enden ein fehlender Name
-// oder eine doppelte fig_id erst an NOT NULL/UNIQUE als 500 INTERNAL.
-// Der PUT ist Ganz-Ersatz mit `onMissing: 'delete'`: eine fehlende oder leere Liste
-// löschte jede Figur samt CASCADE (Plot-Beats, Recherche-Links, Ereignisse,
-// Schulweg, Stationen). Darum leert er den Katalog nur auf ausdrücklichen Wunsch
-// (`allow_empty: true`, z. B. Testaufräumen auf einen leeren Ausgangsstand) — ein
-// vergessener Body oder ein Client-Fehler mit `[]` endet als 400.
-function _validateFigurenBody(figuren, allowEmpty = false) {
-  if (!Array.isArray(figuren)) return { error_code: 'INVALID_VALUE', field: 'figuren' };
-  if (!figuren.length && !allowEmpty) return { error_code: 'INVALID_VALUE', field: 'figuren', reason: 'empty' };
-  const seen = new Set();
-  for (const f of figuren) {
-    if (!f || typeof f !== 'object') return { error_code: 'INVALID_VALUE', field: 'figuren' };
-    const id = typeof f.id === 'string' ? f.id.trim() : '';
-    if (!id) return { error_code: 'ID_REQUIRED' };
-    if (typeof f.name !== 'string' || !f.name.trim()) return { error_code: 'NAME_REQUIRED', id };
-    if (seen.has(id)) return { error_code: 'INVALID_VALUE', field: 'id', reason: 'duplicate', id };
-    seen.add(id);
-  }
-  return null;
-}
-
-// Figuren eines Buchs speichern (überschreibt)
+// Figuren eines Buchs speichern (Ganz-Ersatz, `onMissing: 'delete'`). Form- und
+// Identitäts-Prüfung: db/figures/catalog-validate.js — fehlende/leere Liste nur mit
+// `allow_empty: true`, Feldtypen, reservierte Park-IDs, und je Figur `row_id` (aus
+// GET) als Vorbedingung «noch dieselbe Figur» (sonst 409 FIGURE_CHANGED).
 router.put('/:book_id', jsonBody, async (req, res) => {
   const userEmail = sessionEmail(req);
   const bookId = req.bookId;
   const figuren = req.body?.figuren;
-  const invalid = _validateFigurenBody(figuren, req.body?.allow_empty === true);
+  const invalid = validateCatalogFiguren(figuren, req.body?.allow_empty === true);
   if (invalid) return res.status(400).json(invalid);
   // Namens→ID-Maps über den Content-Store (derselbe Bau wie in der Komplettanalyse,
   // inkl. ausgeschlossener Kapitel — der Katalog kennt auch deren Seiten). Ohne sie
   // fielen erste_erwaehnung_page_id und die Beleg-IDs der Beziehungen bei jedem
   // Katalog-Save auf NULL; mitgebrachte IDs dieses Buchs bleiben als Rückfall stehen.
   const idMaps = idMapsFromContents(await loadOrderedBookContents(bookId, { includeExcluded: true }));
+  // Identität erst NACH dem await und synchron vor dem Speichern: während des Ladens
+  // kann eine Komplettanalyse die fig_ids neu vergeben haben.
+  const conflict = checkCatalogIdentity(bookId, userEmail, figuren);
+  if (conflict) return res.status(conflict.status).json(conflict.body);
   // Reconcile per fig_id (round-trippt stabil durch GET→PUT): behaltene Figuren
   // behalten ihre figures.id → externe Referenzen (Plot/Recherche/Events) überleben
   // den manuellen Save. Im Katalog entfernte Figuren werden gelöscht (User autoritativ).
   saveFigurenToDb(bookId, figuren, userEmail, idMaps, { reconcile: true, matchBy: 'figId', onMissing: 'delete' });
-  // Response sofort – Mentions-Neuberechnung läuft im Hintergrund. Auf grossen Büchern
-  // (>500 Seiten × >50 Figuren) braucht der Regex-Scan mehrere Sekunden.
   res.json({ ok: true });
   // FTS-Index nachziehen: saveFigurenToDb ist Full-Replace pro Buch — daher
   // kind/book droppen und neu indexieren. Beides bewusst OHNE user_email:
@@ -115,19 +100,14 @@ router.put('/:book_id', jsonBody, async (req, res) => {
     const figRows = db.prepare('SELECT id FROM figures WHERE book_id = ?').all(bookId);
     for (const r of figRows) searchIndex.upsertFigure(r.id);
   })();
-  setImmediate(() => {
-    try {
-      const { figures, pagesProcessed } = recomputeBookFigureMentions(bookId, userEmail);
-      logger.info(`Figuren-Mentions aktualisiert: Buch ${bookId}, ${figures} Figuren × ${pagesProcessed} Seiten.`);
-    } catch (e) {
-      logger.warn(`Figuren-Mentions-Neuberechnung für Buch ${bookId} fehlgeschlagen: ${e.message}`);
-    }
-  });
+  // Namen, Kurznamen und neue Figuren speisen den Erwähnungs-Scan: Volltext-Lauf im
+  // Hintergrund (in Häppchen, blockiert den Server nicht).
+  _refreshMentionsInBackground(bookId, userEmail, 'Katalog-Save');
 });
 
-// Erwähnungs-Index nach Umbenennen/Zusammenführen auf Volltext neu aufbauen, im
-// Hintergrund und je (Buch, User) gebündelt (lib/figure-mentions.js). Die
-// Antwort ist dann schon raus; ein Fehler wird nur geloggt.
+// Erwähnungs-Index nach Katalog-Save, Umbenennen oder Zusammenführen auf Volltext
+// neu aufbauen, im Hintergrund und je (Buch, User) gebündelt (lib/figure-mentions.js).
+// Die Antwort ist dann schon raus; ein Fehler wird nur geloggt.
 function _refreshMentionsInBackground(bookId, userEmail, anlass) {
   refreshFigureMentions(bookId, userEmail)
     .then(({ figures, pagesProcessed, runs }) => logger.info(

@@ -33,4 +33,4 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../../CLAUDE.md) und [public/CLAUDE.md](..
 
 - Abschnitts-Titel (Caps-Zeile, auch in Leseansichten) nur als `.card-section-title` (Label im Fliesstext: `--inline`). Gegated: [section-title-single-place.test.mjs](../../tests/unit/section-title-single-place.test.mjs).
 
-- Schriftstärke, Opacity, positiver Zeichenabstand und Dauer nur über Tokens (`--fw-*`, `--opacity-*`, `--tracking-caps*`, `--duration-*`); Share-Reader über `--share-fw-*`/`--share-space-*`. Gegated: [css-token-literals.test.mjs](../../tests/unit/css-token-literals.test.mjs). Volltext: [DESIGN.md](../../DESIGN.md#token-pflicht-keine-ad-hoc-werte).
+- Schriftfamilie, Schriftstärke, Opacity, positiver Zeichenabstand und Dauer nur über Tokens (`--font-sans|serif|mono`, `--fw-*`, `--opacity-*`, `--tracking-caps*`, `--duration-*`); Share-Reader über `--share-fw-*`/`--share-space-*`. Gegated: [css-token-literals.test.mjs](../../tests/unit/css-token-literals.test.mjs). Volltext: [DESIGN.md](../../DESIGN.md#token-pflicht-keine-ad-hoc-werte).

@@ -120,6 +120,10 @@ export const EVT = {
   STYLE_MARKS_TOGGLE: 'style-marks:toggle',     // detail: { kind? }
   // Toolbar-Menü «Markierung am Cursor erklären» → Tooltip an der Caret-Marke.
   STYLE_MARKS_TIP_AT_CARET: 'style-marks:tip-at-caret', // kein detail
+  // Benutzer-Wörterbuch (LanguageTool) geändert: Eintrag aus dem Rechtschreib-
+  // Popover oder Liste in den Einstellungen neu geladen. Konsument: Stilmarkierungen
+  // (grossgeschriebene Einträge zählen dort als Namen).
+  USER_DICTIONARY_CHANGED: 'user-dictionary:changed', // kein detail
   // O-Ton aus einem Interview-Transkript als belegtes Blockzitat einsetzen.
   // detail: { source, text, loc, ack } — `ack` ist ein Objekt, in das der
   // Listener SYNCHRON `{ ok: true|false }` schreibt. dispatchEvent laeuft

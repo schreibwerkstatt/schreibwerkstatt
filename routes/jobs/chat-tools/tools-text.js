@@ -7,7 +7,8 @@ const { readSections } = require('../shared/section-reader');
 const contentStore = require('../../../lib/content-store');
 const { htmlToPlainText, htmlToPlainTextWithMsgRanges } = require('../../../lib/html-text');
 const { findDialogRanges } = require('../../../lib/page-index');
-const { buildFigureNamePatterns, escapeRegex } = require('../../../lib/figure-name-patterns');
+const { figurePatterns, nameMatcher, senderMatcher } = require('../../../lib/figure-name-patterns');
+const { getFigureNameForms } = require('../../../db/book-chat/figures');
 const searchIndex = require('../../../lib/search');
 const semanticRetrieval = require('../../../lib/semantic-retrieval');
 const {
@@ -492,30 +493,24 @@ const DIALOGUE_MAX_LIMIT      = 100;
 const DIALOGUE_CONTEXT_CHARS  = 80;
 const DIALOGUE_SPEAKER_WINDOW = 100;
 
-function _figureNamePatterns(figRow) {
-  const names = [];
-  if (figRow.name) names.push(figRow.name);
-  if (figRow.kurzname && figRow.kurzname !== figRow.name) names.push(figRow.kurzname);
-  return names;
-}
-
-// Absenderzeile einer Nachricht nennt die Figur (Name, Kurzname, Namensteile,
-// ganze Woerter) — dieselbe Zuordnung wie der Figuren-Idiolekt
-// (lib/lexicon/idiolect.js#_figureGroups).
-function _senderRe(figRow) {
-  const pats = buildFigureNamePatterns(figRow.name, figRow.kurzname).map(p => escapeRegex(p.text));
-  return pats.length ? new RegExp(`(?<![\\p{L}\\p{M}])(?:${pats.join('|')})(?![\\p{L}\\p{M}])`, 'iu') : null;
+// Namen der Figur nach der gemeinsamen Namensregel (lib/figure-name-patterns.js):
+// Name, Kurzname, Namensteile, weitere Rufnamen und Aliasse. Umfeld-Treffer zählen
+// nur als ganzes Wort und gross geschrieben (nameMatcher — «neben» nennt nicht Ben,
+// «ich weiss» nicht Anna Weiss); die Absenderzeile als ganzes Wort ohne Gross/Klein
+// (senderMatcher — sie enthält nur den Namen), wie im Figuren-Idiolekt.
+function _figureMatchers(figRow) {
+  const pats = figurePatterns({ ...figRow, ...getFigureNameForms(figRow.id) });
+  return { inContext: nameMatcher(pats), isSender: senderMatcher(pats) };
 }
 
 // Mit Figur: eine Nachricht mit Absender gehoert genau diesem Absender (Name im
 // Umfeld zaehlt dann nicht — im Chat steht oft der Name des Gegenuebers daneben);
 // ohne Absender und bei Rede im Erzaehltext entscheidet das Namens-Umfeld.
-function _dialogueMatchesFigure(text, [a, b], sender, { figNames, senderRe }) {
-  if (sender) return !!senderRe && senderRe.test(sender);
+function _dialogueMatchesFigure(text, [a, b], sender, { inContext, isSender }) {
+  if (sender) return isSender(sender);
   const winStart = Math.max(0, a - DIALOGUE_SPEAKER_WINDOW);
   const winEnd   = Math.min(text.length, b + DIALOGUE_SPEAKER_WINDOW);
-  const ctxLower = text.slice(winStart, winEnd).toLowerCase();
-  return figNames.some(n => ctxLower.includes(n));
+  return inContext(text.slice(winStart, winEnd));
 }
 
 function tool_get_dialogue(input, ctx) {
@@ -523,13 +518,12 @@ function tool_get_dialogue(input, ctx) {
   const minLen = clampInt(input?.min_length, 4, 1);
 
   let figRow = null;
-  let figNames = null;
+  let figMatch = null;
   if (input?.figur_id || input?.figur_name) {
     figRow = _findFigure(input, ctx);
     if (!figRow) return { error: 'Figur nicht gefunden', errorKey: 'chat.toolError.figureNotFound' };
-    figNames = _figureNamePatterns(figRow).map(n => n.toLowerCase());
+    figMatch = _figureMatchers(figRow);
   }
-  const figMatch = figNames ? { figNames, senderRe: _senderRe(figRow) } : null;
 
   const pages = listPagesForDialogue(ctx.bookId, {
     chapterId: Number.isInteger(input?.chapter_id) ? input.chapter_id : null,
@@ -570,7 +564,7 @@ function tool_get_dialogue(input, ctx) {
         after:      after  || null,
       });
     }
-    if (results.length >= limit && !figNames) {
+    if (results.length >= limit && !figMatch) {
       stoppedEarly = pi < pages.length - 1;
       break;
     }

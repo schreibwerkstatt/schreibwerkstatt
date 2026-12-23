@@ -62,7 +62,7 @@ test.describe('Ablage — Notebook-Editor', () => {
     await page.evaluate(() => window.__app.moveSelectionToStash());
     await expect.poll(() => editText(page)).toBe('Eins  drei');
     const [entry] = await stashList(page);
-    expect(entry.html).toContain('zwei');
+    expect(entry.preview).toContain('zwei');
     expect(entry.page_id).toBe(pageId);
 
     // Undo holt den Text zurück, die Passage bleibt abgelegt.
@@ -114,7 +114,7 @@ test.describe('Ablage — Notebook-Editor', () => {
     expect(await editText(page)).toBe('Eins zwXei drei');
     const entries = await stashList(page);
     expect(entries.length).toBe(1);
-    expect(entries[0].html).toContain('zwei');
+    expect(entries[0].preview).toContain('zwei');
   });
 });
 
@@ -237,7 +237,7 @@ test.describe('Ablage — Bucheditor', () => {
     await moveBtn.click();
 
     await expect.poll(async () => (await stashList(page)).length).toBe(1);
-    expect((await stashList(page))[0].html).toContain(word);
+    expect((await stashList(page))[0].preview).toContain(word);
     await expect.poll(async () => (await body.textContent()).length).toBe(before.length - word.length);
     expect(await data(page, (d) => d.dirtyCount)).toBeGreaterThan(0);
 
@@ -278,5 +278,135 @@ test.describe('Ablage — Bucheditor', () => {
     await body.focus();
     await page.keyboard.press(`${mod}+z`);
     await expect.poll(() => body.textContent()).toBe(before);
+  });
+});
+
+// ── Befunde der Code-Analyse (23.12.) ────────────────────────────────────────
+test.describe('Ablage — Laden und Caret', () => {
+  test.afterEach(async ({ page }) => { await clearStash(page); });
+
+  // x-effect="ablageShown(…)" darf nur auf die Sichtbarkeit reagieren: liest
+  // der Effekt den Lade-Zustand mit, lädt jedes Öffnen und jeder Live-Abgleich doppelt.
+  test('Öffnen und Live-Abgleich laden die Liste je genau einmal', async ({ page }) => {
+    await openBookEditor(page);
+    await clearStash(page);
+    await seedStash(page, '<p>Zählpassage</p>');
+    const gets = [];
+    page.on('request', (r) => { if (r.method() === 'GET' && /\/stash\/\d+(\?|$)/.test(r.url())) gets.push(r.url()); });
+    await openBookEditorAblage(page);
+    await expect(card(page).locator('.ablage-item').filter({ hasText: 'Zählpassage' })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(gets.length).toBe(1);
+
+    gets.length = 0;
+    await page.evaluate(() => {
+      const bookId = window.Alpine.store('nav').selectedBookId;
+      window.dispatchEvent(new CustomEvent('ablage:changed', { detail: { bookId } }));
+    });
+    await page.waitForTimeout(400);
+    expect(gets.length).toBe(1);
+  });
+
+  // Markierung wandert ins Panel (Klick in die Liste, Aktionsmenü): Einfügen geht an die
+  // zuletzt im Abschnitt gesetzte Stelle, nicht ans Abschnittsende.
+  test('Bucheditor: Einfügen ohne Caret im Text geht an die zuletzt gesetzte Stelle', async ({ page }) => {
+    await openBookEditor(page);
+    await clearStash(page);
+    await seedStash(page, '<p>Merkwort</p>');
+    const body = card(page).locator('.book-editor-page-body').first();
+    await body.click();
+    await expect(body).toHaveAttribute('contenteditable', 'true');
+    await settleActivation(page);
+    await page.keyboard.press(`${mod}+Home`);
+    const before = await body.textContent();
+    await openBookEditorAblage(page);
+    const item = card(page).locator('.ablage-item').filter({ hasText: 'Merkwort' });
+    await expect(item).toBeVisible();
+    // Klick in den Anriss: die Markierung wandert aus dem Abschnitt ins Panel.
+    await item.locator('.ablage-item-preview').click();
+    expect(await page.evaluate(() => document.querySelector('.book-editor-page-body[contenteditable="true"]')
+      .contains(document.getSelection().anchorNode))).toBe(false);
+    await item.locator('.ablage-item-insert').click();
+    await expect.poll(() => body.textContent()).toContain('Merkwort');
+    expect((await body.textContent()).trimStart().startsWith('Merkwort')).toBe(true);
+    expect((await body.textContent()).length).toBe(before.length + 'Merkwort'.length);
+  });
+
+  // Ablegen über eine Absatzgrenze: kein eingebackenes Inline-`style` im Block.
+  test('Bucheditor: Ablegen über zwei Absätze lässt kein style-Attribut zurück', async ({ page }) => {
+    await openBookEditor(page);
+    await clearStash(page);
+    const body = card(page).locator('.book-editor-page-body').first();
+    await body.click();
+    await expect(body).toHaveAttribute('contenteditable', 'true');
+    await settleActivation(page);
+    const ok = await page.evaluate(() => {
+      const el = document.querySelector('.book-editor-page-body[contenteditable="true"]');
+      const ps = [...el.querySelectorAll('p')].filter((p) => p.textContent.length > 8);
+      if (ps.length < 2) return false;
+      const t1 = ps[0].firstChild; const t2 = ps[1].firstChild;
+      if (t1?.nodeType !== 3 || t2?.nodeType !== 3) return false;
+      const r = document.createRange();
+      r.setStart(t1, Math.floor(t1.data.length / 2));
+      r.setEnd(t2, Math.floor(t2.data.length / 2));
+      const sel = document.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return true;
+    });
+    expect(ok).toBe(true);
+    await card(page).getByRole('button', { name: /^(In Ablage verschieben|Move to stash)$/ }).click();
+    await expect.poll(async () => (await stashList(page)).length).toBe(1);
+    await expect.poll(() => data(page, (d) => d.dirtyCount)).toBeGreaterThan(0);
+    expect(await body.evaluate((el) => el.innerHTML)).not.toMatch(/\sstyle=/);
+  });
+});
+
+test.describe('Ablage — Notiz, Suche, Vermerk', () => {
+  test.afterEach(async ({ page }) => { await clearStash(page); });
+
+  test('Notiz über das Aktionsmenü, Suche filtert, Einfügen setzt den Vermerk', async ({ page }) => {
+    await openBookEditor(page);
+    await clearStash(page);
+    await seedStash(page, '<p>Apfelbaum im Garten</p>');
+    await seedStash(page, '<p>Birnenkompott</p>');
+    const body = card(page).locator('.book-editor-page-body').first();
+    await body.click();
+    await expect(body).toHaveAttribute('contenteditable', 'true');
+    await settleActivation(page);
+    await openBookEditorAblage(page);
+    const panel = card(page).locator('.book-editor-ablage');
+    const apfel = panel.locator('.ablage-item').filter({ hasText: 'Apfelbaum' });
+
+    // Notiz: Menü → Feld → Cmd+S speichert und schliesst.
+    await apfel.locator('.ablage-item-menu').click();
+    await page.getByRole('menuitem', { name: await tr(page, 'ablage.noteAdd') }).click();
+    const input = apfel.locator('.ablage-note-input');
+    await expect(input).toBeFocused();
+    await input.fill('für die Rückblende');
+    await page.keyboard.press(`${mod}+s`);
+    await expect(apfel.locator('.ablage-item-note')).toHaveText('für die Rückblende');
+    await expect(input).toHaveCount(0);
+    expect((await stashList(page)).find((e) => e.preview.includes('Apfel')).note).toBe('für die Rückblende');
+
+    // Suche trifft die Notiz; die andere Passage fällt weg.
+    await panel.locator('.filter-search-input').fill('rückblende');
+    await expect(panel.locator('.ablage-item')).toHaveCount(1);
+    await expect(apfel).toBeVisible();
+    await panel.locator('.filter-search-input').fill('nichtda');
+    await expect(panel.getByText(await tr(page, 'ablage.noMatch'))).toBeVisible();
+    await panel.getByRole('button', { name: await tr(page, 'search.clear') }).click();
+    await expect(panel.locator('.ablage-item')).toHaveCount(2);
+
+    // Einfügen holt das HTML, setzt es ein und vermerkt «eingefügt».
+    await page.keyboard.press(`${mod}+End`);
+    await body.click();
+    await page.keyboard.press(`${mod}+End`);
+    const birne = panel.locator('.ablage-item').filter({ hasText: 'Birnenkompott' });
+    await expect(birne.locator('.badge')).toBeHidden();
+    await birne.locator('.ablage-item-insert').click();
+    await expect.poll(() => body.textContent()).toContain('Birnenkompott');
+    await expect(birne.locator('.badge')).toBeVisible();
+    expect((await stashList(page)).find((e) => e.preview.includes('Birne')).inserted_at).toBeTruthy();
   });
 });

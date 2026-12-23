@@ -7,7 +7,7 @@
     <h3 class="section-heading" x-text="$app.t('buchlandkarte.chapters.title')"></h3>
     <p class="buchlandkarte-section-hint" x-text="$app.t('buchlandkarte.chapters.hint')"></p>
     <div class="table-scroll">
-      <table class="buchlandkarte-table"
+      <table class="data-table data-table--dense buchlandkarte-table"
              x-data="sortableTable({
                rows: () => bookMapChapterRows(),
                defaultKey: 'cohesionPct',
@@ -40,13 +40,14 @@
                   </template>
                 </div>
               </td>
-              <td class="buchlandkarte-num" x-text="row.pages"></td>
-              <td class="buchlandkarte-num"
+              <td class="num" x-text="row.pages"></td>
+              <td class="num"
                   x-text="row.cohesionPct === null ? '—' : row.cohesionPct + '%'"></td>
-              <td class="buchlandkarte-num"
+              <td class="num"
                   x-text="row.spreadPct === null ? '—' : row.spreadPct + '%'"></td>
               <td>
-                <span x-show="row.nearestName" x-text="row.nearestName"></span>
+                <button type="button" class="entity-ref" x-show="row.nearestName"
+                        x-entity-ref="{ type: 'kapitel', id: row.nearestChapterId, name: row.nearestName }"></button>
                 <span x-show="row.nearestName" class="buchlandkarte-num-inline"
                       x-text="row.nearestPct + '%'"></span>
                 <span x-show="!row.nearestName">—</span>
@@ -69,7 +70,7 @@
 <template x-if="bookMapResult.outliers.length">
   <div>
     <div class="table-scroll">
-      <table class="buchlandkarte-table"
+      <table class="data-table data-table--dense buchlandkarte-table"
              x-data="sortableTable({
                rows: () => bookMapOutlierRows(),
                defaultKey: 'distancePct',
@@ -93,7 +94,7 @@
                         x-entity-ref="{ type: 'kapitel', id: row.chapterId, name: row.chapterName }"></button>
                 <span x-show="row.chapterId == null" x-text="row.chapterName"></span>
               </td>
-              <td class="buchlandkarte-num" x-text="row.distancePct + '%'"></td>
+              <td class="num" x-text="row.distancePct + '%'"></td>
             </tr>
           </template>
         </tbody>

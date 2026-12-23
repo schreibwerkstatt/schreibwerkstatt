@@ -4,6 +4,7 @@ const { activeFigureSql } = require('../../../db/figures');
 const { openStatusSql } = require('../../../lib/ideen-status');
 const { listFigureAges } = require('../../../db/figure-ages');
 const { birthCandidates, resolveBirth } = require('../../../lib/figure-birth');
+const { birthEventsForBook } = require('../../../lib/figure-years');
 const { pageFindings } = require('../../../lib/lektorat-findings');
 
 /**
@@ -281,10 +282,11 @@ function getFiguren(bookId, userEmail, chapterId = null) {
   // Widerspruch zwischen Steckbrief, Geburts-Ereignis und Alters-Index ist genau der
   // Befund, den eine solche Frage sucht.
   const indexYearById = new Map(listFigureAges(bookId, userEmail).map(a => [a.fig_id, a.geburtsjahr]));
+  const birthEvents = birthEventsForBook(bookId, userEmail);
   const birthById = new Map();
   for (const r of rows) {
     const { birth, widerspruch } = resolveBirth(birthCandidates(bookId, userEmail,
-      { id: r.db_id, geburtstag: r.geburtstag }, indexYearById.get(r.fig_id) ?? null));
+      { id: r.db_id, geburtstag: r.geburtstag }, indexYearById.get(r.fig_id) ?? null, birthEvents));
     if (!birth) continue;
     birthById.set(r.db_id, {
       geburtsjahr: birth.y, geburtsjahr_quelle: birth.quelle,

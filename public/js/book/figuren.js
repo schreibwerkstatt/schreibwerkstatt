@@ -35,6 +35,31 @@ export function _stripQuotes(v) {
   return s || null;
 }
 
+// Flache Form eines Entwicklungsbogens — dieselbe, die der Server beim Speichern
+// einer Analyse als `entwicklung` ablegt (db/figures/refs.js#_arcToFlat).
+export function arcAlsText(arc) {
+  if (!arc || typeof arc !== 'object') return null;
+  const parts = [arc.anfang, ...(Array.isArray(arc.wendepunkte) ? arc.wendepunkte : []), arc.ende].filter(Boolean);
+  if (!parts.length) return arc.typ || null;
+  return parts.join(' → ');
+}
+
+const _ws = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+// Eigener Entwicklungstext einer Figur, oder null. Neben einem Bogen ist
+// `entwicklung` normalerweise nur dessen flache Form (kein eigener Inhalt). Weicht
+// er davon ab, hat ihn der Autor im Steckbrief gepflegt — der PATCH schreibt nur
+// `entwicklung`, der Bogen bleibt als alter Analysestand stehen. Dann gilt der
+// gepflegte Text: er ist das einzige, was der Autor an der Entwicklung bearbeiten
+// kann, und das Formular startet mit genau der flachen Form des Bogens.
+export function figurEntwicklungEigen(f) {
+  const e = f?.entwicklung;
+  if (!e) return null;
+  if (!f.arc) return e;
+  const flach = arcAlsText(f.arc);
+  return flach && _ws(flach) === _ws(e) ? null : e;
+}
+
 // Strukturierter Entwicklungsbogen: leere Felder bereinigen; null wenn nichts übrig.
 function _sanitizeArc(arc) {
   if (!arc || typeof arc !== 'object') return null;
@@ -85,6 +110,10 @@ export function _sanitizeFigur(f) {
 }
 
 export const figurenMethods = {
+  figurEntwicklungEigen(fig) {
+    return figurEntwicklungEigen(fig);
+  },
+
   // Kompaktes "Jahr · Alter"-Label einer Figur (nur befüllt bei Romanen mit
   // echter Zeitlinie — book_settings.zeitlinie_real; sonst leerer String → Tag
   // bleibt aus). jahr_im_roman/alter_im_roman kommen serverseitig aus den

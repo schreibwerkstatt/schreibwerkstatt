@@ -7,7 +7,7 @@
      Schleifenvariable `f`; Root-Zugriffe laufen über `$app`.
 -->
 <!-- ===== Gruppe: Steckbrief (objektive Fakten) ===== -->
-<section class="figur-group" x-show="figurEditId !== f.id && ($app.figurJahrLabel(f) || f.geburtsjahr != null || f.ist_erzaehler || f.weitere_namen?.length || f.rolle || f.beruf || (f.sozialschicht && f.sozialschicht !== 'andere') || f.praesenz || f.wohnadresse || f.erste_erwaehnung || f.aeusseres || f.stimme)">
+<section class="figur-group" x-show="figurEditId !== f.id && ($app.figurJahrLabel(f) || f.geburtsjahr != null || f.ist_erzaehler || f.geschlecht || f.weitere_namen?.length || f.rolle || f.beruf || (f.sozialschicht && f.sozialschicht !== 'andere') || f.praesenz || f.wohnadresse || f.erste_erwaehnung || f.aeusseres || f.stimme)">
   <h4 class="figur-group-title" x-text="$app.t('figuren.group.steckbrief')"></h4>
   <dl class="figur-steckbrief-grid">
     <template x-if="$app.figurJahrLabel(f)">
@@ -24,6 +24,9 @@
     </template>
     <template x-if="f.weitere_namen?.length">
       <div class="figur-fact"><dt x-text="$app.t('figuren.field.weitere_namen')"></dt><dd x-text="f.weitere_namen.join(', ')"></dd></div>
+    </template>
+    <template x-if="f.geschlecht">
+      <div class="figur-fact"><dt x-text="$app.t('figuren.field.geschlechtFakt')"></dt><dd x-text="f.geschlecht"></dd></div>
     </template>
     <template x-if="f.ist_erzaehler">
       <div class="figur-fact"><dt x-text="$app.t('figuren.field.ist_erzaehler')"></dt><dd x-text="$app.t('figuren.field.ist_erzaehlerJa')"></dd></div>
@@ -54,7 +57,7 @@
         <dt x-text="$app.t('figuren.field.ersteErwaehnung')"></dt>
         <dd>
           <template x-if="f.erste_erwaehnung_page_id">
-            <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: f.erste_erwaehnung_page_id }"></button>
+            <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: f.erste_erwaehnung_page_id, snippet: f.name }"></button>
           </template>
           <template x-if="!f.erste_erwaehnung_page_id">
             <span x-text="f.erste_erwaehnung"></span>

@@ -150,7 +150,9 @@ test('_memo nur in cards/card-memo.js definiert (Konsumenten spreaden memoMethod
     const r = rel(file);
     if (r === MEMO_SSOT) continue;
     const src = readFileSync(file, 'utf8');
-    if (/^\s*_memo\s*(?:\(\s*\w+\s*,|:\s*(?:function|\()|=\s*(?:function|\())/m.test(src)) violations.push(r);
+    // Auch umbenannte Kopien (`_apMemo`, `_fooMemo`) — der Name allein hält die
+    // Drift nicht auf.
+    if (/^\s*_(?:[a-z]\w*)?[mM]emo\s*(?:\(\s*\w+\s*,|:\s*(?:function|\()|=\s*(?:function|\())/m.test(src)) violations.push(r);
   }
   assert.deepEqual(
     violations,

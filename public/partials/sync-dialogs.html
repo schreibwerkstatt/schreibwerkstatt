@@ -4,7 +4,7 @@
   Buchorganizer UND aus dem Notebook-Editor auf — in einer per x-show
   versteckten Karte blieben sie unsichtbar. Lazy geladen beim ersten Öffnen
   (sync-core.js#openConflict, sync/push-dialog.js#openPushDialog).
-  Natives <dialog> über das modal()-Primitiv (DESIGN.md «Modal-Shell»): ESC,
+  Natives <dialog> über das modal()-Primitiv (DESIGN.md «Modal-Shell»), Hülle `.dialog-shell` (DESIGN.md «Dialog-Hülle»): ESC,
   Backdrop und Fokus kommen vom Browser; x-model koppelt an die Getter/Setter
   `pushDialogVisible`/`conflictVisible` der Sync-Karte.
 -->
@@ -12,12 +12,12 @@
   <div class="display-contents">
 
     <!-- Push-Dialog: Vorschau gegen den Blogstand + pushen/veröffentlichen/planen -->
-    <dialog class="sync-dialog sync-push-dialog" x-data="modal()" x-modelable="open" x-model="prov.card.pushDialogVisible"
+    <dialog class="dialog-shell sync-push-dialog" x-data="modal()" x-modelable="open" x-model="prov.card.pushDialogVisible"
             :aria-labelledby="'sync-push-title-' + prov.key">
       <template x-if="prov.card.pushDialog">
-        <div class="sync-dialog-inner">
-          <div class="sync-dialog-header">
-            <div class="sync-dialog-titlebar">
+        <div class="dialog-shell__inner">
+          <div class="dialog-shell__head">
+            <div class="dialog-shell__titles">
               <span class="card-eyebrow" x-text="prov.card.pushDialog.name"></span>
               <span class="card-title" :id="'sync-push-title-' + prov.key" x-text="t(prov.key + '.push.title')"></span>
             </div>
@@ -25,10 +25,10 @@
               <span class="badge" :class="'badge--remote-' + prov.card.pushDialog.remoteState"
                     x-text="t('sync.remote.' + prov.card.pushDialog.remoteState)"></span>
             </template>
-            <button type="button" class="organizer-delete-btn" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+            <button type="button" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
           </div>
 
-          <div class="sync-dialog-body">
+          <div class="dialog-shell__body">
             <template x-if="prov.card.pushDialog.loading">
               <div x-skeleton="3"></div>
             </template>
@@ -71,19 +71,19 @@
             </template>
           </div>
 
-          <div class="sync-dialog-actions">
-            <button type="button" class="btn-compact" @click="close()" x-text="t('common.cancel')"></button>
+          <div class="dialog-shell__actions confirm-dialog-actions">
+            <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
             <template x-if="prov.card.pushDialogCanPublish()">
-              <button type="button" :disabled="!prov.card.pushDialog.scheduleAt"
+              <button type="button" class="confirm-dialog-btn" :disabled="!prov.card.pushDialog.scheduleAt"
                       @click="prov.card.confirmPushDialog('schedule')"
                       x-text="t('sync.push.schedule')"></button>
             </template>
             <template x-if="prov.card.pushDialogCanPublish()">
-              <button type="button" @click="prov.card.confirmPushDialog('now')"
+              <button type="button" class="confirm-dialog-btn" @click="prov.card.confirmPushDialog('now')"
                       x-text="t('sync.push.publishNow')"></button>
             </template>
             <template x-if="prov.card.pushDialog.hasLocalChange">
-              <button type="button" class="primary" @click="prov.card.confirmPushDialog('draft')"
+              <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="prov.card.confirmPushDialog('draft')"
                       x-text="t(prov.card.pushDialog.linked
                         ? (prov.card.pushDialog.remoteState === 'published' ? 'sync.push.updateLive' : 'sync.push.update')
                         : 'sync.push.createDraft')"></button>
@@ -94,15 +94,15 @@
     </dialog>
 
     <!-- Konflikt-Diff: App-Inhalt vs. Remote-Inhalt, User wählt die Quelle. -->
-    <dialog class="sync-dialog sync-conflict-dialog" x-data="modal()" x-modelable="open" x-model="prov.card.conflictVisible"
+    <dialog class="dialog-shell sync-conflict-dialog" x-data="modal()" x-modelable="open" x-model="prov.card.conflictVisible"
             :aria-labelledby="'sync-conflict-title-' + prov.key">
-      <div class="sync-dialog-inner">
-        <div class="sync-dialog-header">
+      <div class="dialog-shell__inner">
+        <div class="dialog-shell__head">
           <span class="card-title" :id="'sync-conflict-title-' + prov.key" x-text="t(prov.key + '.conflict.title')"></span>
-          <button type="button" class="organizer-delete-btn" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+          <button type="button" class="icon-btn icon-btn--ghost" @click="close()" :data-tip="t('common.close')" :aria-label="t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
         </div>
         <template x-if="!prov.card.conflictData">
-          <div class="sync-dialog-body"><div x-skeleton="3"></div></div>
+          <div class="dialog-shell__body"><div x-skeleton="3"></div></div>
         </template>
         <template x-if="prov.card.conflictData">
           <div class="sync-conflict-body">
@@ -122,11 +122,11 @@
             </div>
           </div>
         </template>
-        <div class="sync-dialog-actions" x-show="prov.card.conflictData">
-          <button type="button" class="btn-compact" @click="close()" x-text="t('common.cancel')"></button>
-          <button type="button" @click="prov.card.resolveConflict('remote')"
+        <div class="dialog-shell__actions confirm-dialog-actions" x-show="prov.card.conflictData">
+          <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
+          <button type="button" class="confirm-dialog-btn" @click="prov.card.resolveConflict('remote')"
                   x-text="t(prov.key + '.conflict.takeRemote')"></button>
-          <button type="button" @click="prov.card.resolveConflict('app')"
+          <button type="button" class="confirm-dialog-btn" @click="prov.card.resolveConflict('app')"
                   x-text="t('sync.conflict.keepApp')"></button>
         </div>
       </div>

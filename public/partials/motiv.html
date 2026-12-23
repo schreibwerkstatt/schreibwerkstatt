@@ -30,7 +30,7 @@
                 @click="runBrainstorm()" :disabled="brainstorming"
                 :data-tip="$app.t('motiv.brainstorm.run')" :aria-label="$app.t('motiv.brainstorm.run')">
           <span x-show="brainstorming" class="spinner"></span>
-          <svg x-show="!brainstorming" class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+          <svg x-show="!brainstorming" class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg>
         </button>
         <button type="button" class="icon-btn icon-btn--ghost"
                 @click="runScan()" :disabled="scanning || !motifs.length"

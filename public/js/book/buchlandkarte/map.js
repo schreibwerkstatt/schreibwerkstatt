@@ -89,7 +89,9 @@ export const mapMethods = {
     const [a, b] = this._bookMapPair();
     const n = pts.length;
     const col = (k) => pts.map(p => p.c?.[k] ?? 0);
-    const orderCol = () => pts.map((_, i) => (n > 1 ? 1 - (2 * i) / (n - 1) : 0));
+    // Anfang unten, Ende oben — dieselbe Richtung wie die PCA-Achsen, die der
+    // Job am Buch ausrichtet (lib/book-map/project.js#_orientSign).
+    const orderCol = () => pts.map((_, i) => (n > 1 ? (2 * i) / (n - 1) - 1 : 0));
     const maxAbs = (vs) => vs.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     let xs = col(a);
     let ys = b === 'order' ? orderCol() : col(b);

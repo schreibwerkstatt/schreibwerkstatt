@@ -151,7 +151,7 @@
 /* Verzeichniseintrag-Vorschau: Klartext des Formatters, hängend eingerückt wie
    im gedruckten Literaturverzeichnis. */
 .sources-preview {
-  font-family: var(--font-serif, Georgia, serif);
+  font-family: var(--font-serif);
   font-size: var(--font-size-sm);
   line-height: 1.5;
   padding: var(--space-sm);

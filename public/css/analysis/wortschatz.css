@@ -45,36 +45,8 @@
 
   .wortschatz-tabs { margin-bottom: var(--space-md); }
 
-  .wortschatz-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--font-size-sm);
-  }
-
-  .wortschatz-table th,
-  .wortschatz-table td {
-    padding: var(--space-sm);
-    text-align: left;
-    border-bottom: 1px solid var(--color-border);
-    vertical-align: middle;
-  }
-
-  .wortschatz-table th {
-    font-weight: var(--fw-semibold);
-    color: var(--color-muted);
-    font-size: var(--font-size-xs);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-caps);
-  }
-
-  .wortschatz-table tbody tr:last-child td { border-bottom: none; }
-  .wortschatz-table tbody tr:hover { background: var(--color-hover-light); }
-
-  .wortschatz-num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
+  /* Ranglisten-Tabellen: `.data-table.data-table--dense` (components/data-table.css),
+     Zahlen-Spalten `.num`. Hier nur, was die Zeilen inhaltlich unterscheidet. */
 
   /* Das Wort bzw. die Wendung ist der Gegenstand der Zeile — kraeftiger als die
      Zahlen daneben. */
@@ -149,7 +121,7 @@
   /* Gewicht über eine Custom-Property statt fester Farben: die Wolke muss in
      Light und Dark tragen, die Sättigung kommt aus dem Karten-Akzent. */
   .wortschatz-cloud-word {
-    font-family: Inter, system-ui, sans-serif;
+    font-family: var(--font-sans);
     font-weight: var(--fw-semibold);
     cursor: pointer;
     fill: color-mix(in oklab, var(--card-accent) var(--cloud-weight, 60%), var(--color-muted));
@@ -190,8 +162,6 @@
   }
 
   @media (max-width: 640px) {
-    .wortschatz-table th,
-    .wortschatz-table td { padding: var(--space-xs); }
     /* Schmal wird die feste Fläche unlesbar klein — lieber horizontal scrollen
        lassen als 8-Pixel-Wörter zeigen. */
     .wortschatz-cloud-wrap { overflow-x: auto; }

@@ -20,7 +20,7 @@
                  accept=".bib,.bibtex,.ris,.txt,text/plain,application/x-bibtex,application/x-research-info-systems"
                  @change="readSourceImportFile($event)">
           <button type="button" @click="pickSourceImportFile()" :disabled="srcImportBusy">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
             <span x-text="$app.t('sources.import.pick')"></span>
           </button>
           <span class="muted-msg muted-msg--sm" x-show="srcImportFileName" x-text="srcImportFileName"></span>

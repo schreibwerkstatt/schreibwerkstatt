@@ -45,7 +45,7 @@ test('tokenizeSegments: dieselbe Normalisierung wie tokenize', () => {
 // ── Namen ─────────────────────────────────────────────────────────────────────
 
 test('buildNameStopwords: Genitiv-s und Apostroph-Namen', () => {
-  const set = buildNameStopwords(["Anna Berger", "O'Brien", 'Hans'], ['anna', 'berger', 'brien', 'hans']);
+  const set = buildNameStopwords(["Anna Berger", "O'Brien", 'Hans']);
   assert.ok(set.has('anna'));
   assert.ok(set.has('annas'), 'Genitiv „Annas" ist derselbe Name');
   assert.ok(set.has("o'brien"), 'Text-Token mit Apostroph');
@@ -55,7 +55,7 @@ test('buildNameStopwords: Genitiv-s und Apostroph-Namen', () => {
 
 test('analyzeBook: Genitiv eines Namens ist kein Lieblingswort', async () => {
   const html = '<p>' + Array(5).fill('Annas Blick traf die Wand.').join(' ') + '</p>';
-  const names = buildNameStopwords(['Anna'], ['anna']);
+  const names = buildNameStopwords(['Anna']);
   const { terms } = await analyzeBook([page(1, 1, html)], { nameStopwords: names });
   assert.equal(terms.some(t => t.term.toLowerCase() === 'annas'), false);
   assert.ok(terms.some(t => t.term === 'Blick'));
@@ -294,6 +294,36 @@ test('analyzeIdiolect: britische einfache Anführungszeichen, Apostroph in der R
   assert.equal(coverage, 1, 'die ganze Rede bis zum Schluss-Apostroph wird erkannt');
 });
 
+test('analyzeIdiolect: Namensregel — klein geschriebenes Wort ist kein Sprecher', () => {
+  // «ich weiss» nennt nicht Anna Weiss: sonst wäre sie Sprecherin fremder Rede,
+  // und neben «sagte Bruno» fiele der Absatz mit zwei Kandidaten weg.
+  const figs = [{ id: 10, name: 'Anna Weiss' }, { id: 11, name: 'Bruno' }];
+  const blocks = [
+    ...utterances(40, 'jawohl', 'Bruno, ich weiss es'),
+    ...Array.from({ length: 40 }, (_, i) => `»egal ding${i} egal sache${i} egal«, rief jemand, ich weiss.`),
+  ];
+  const { rows } = analyzeIdiolect(blocks, figs, deps);
+  assert.deepEqual(rows.map(r => r.figure_id), [11]);
+  assert.equal(rows[0].utterances, 40);
+});
+
+test('analyzeIdiolect: weitere Rufnamen und Aliasse nennen die Figur, Absender ohne Gross/Klein', () => {
+  const figs = [
+    { id: 20, name: 'Charlotte', weitere_namen: '["Lotti"]', aliases: '["Lotte"]' },
+    { id: 21, name: 'Bruno' },
+  ];
+  const { rows } = analyzeIdiolect([
+    ...utterances(20, 'gewiss', 'Lotti'),
+    ...utterances(20, 'gewiss', 'Lotte'),
+    ...utterances(40, 'jawohl', 'Bruno'),
+  ], figs, deps, {
+    utterances: Array.from({ length: 10 }, (_, i) => ({ sender: 'lotti', text: `gewiss ding${i} gewiss` })),
+  });
+  const charlotte = rows.find(r => r.figure_id === 20);
+  assert.ok(charlotte, 'Charlotte hat eine Zeile');
+  assert.equal(charlotte.utterances, 50);
+});
+
 // ── Eingangs-Signatur ─────────────────────────────────────────────────────────
 
 test('computeInputSig: Namen und Referenz ändern die Signatur, Reihenfolge nicht', () => {
@@ -305,7 +335,7 @@ test('computeInputSig: Namen und Referenz ändern die Signatur, Reihenfolge nich
 });
 
 test('buildNameStopwords: englischer Genitiv mit Apostroph', () => {
-  const set = buildNameStopwords(['Margaret'], ['margaret']);
+  const set = buildNameStopwords(['Margaret']);
   assert.ok(set.has("margaret's"));
   assert.ok(set.has('margarets'));
 });

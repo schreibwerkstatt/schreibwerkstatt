@@ -7,13 +7,13 @@
 -->
 <template x-if="referenceTab === 'plan'">
 <div class="reference-panel" x-data="{ rowKind: 'beat' }">
-  <div x-show="referencePlanLoading" x-skeleton="4" x-cloak></div>
+  <div x-show="referencePlanLoading && !referencePlan" x-skeleton="4" x-cloak></div>
   <div class="card-status card-status--error" x-show="referencePlanError && !referencePlanLoading"
        x-text="referencePlanError"></div>
   <template x-if="!referencePlanLoading && !referencePlanError && referencePlanBeats().length === 0">
     <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('reference.empty.plan')"></div>
   </template>
-  <template x-for="row in referencePlanBeats()" :key="'rp-' + row.id">
+  <template x-for="row in listWindowed(referencePlanBeats(), 'plan')" :key="'rp-' + row.id">
     <div class="reference-row reference-row--clickable internal-link" @click="openReferenceBeat(row)" data-ref-jump
          :data-tip="$app.t('reference.plan.openTip')">
       <div class="reference-row-head">
@@ -26,5 +26,9 @@
       <!-- @include reference-row-tail -->
     </div>
   </template>
+  <button type="button" class="btn-compact list-window-more"
+                  x-show="listWindowRest(referencePlanBeats(), 'plan') > 0" x-cloak
+                  x-list-more="listWindowMore('plan')" @click="listWindowMore('plan')"
+                  x-text="$app.t('common.showMore', { n: listWindowRest(referencePlanBeats(), 'plan') })"></button>
 </div>
 </template>

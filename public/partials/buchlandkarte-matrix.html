@@ -40,7 +40,7 @@
              x-text="$app.t('buchlandkarte.matrix.noBoundaries')"></div>
         <template x-if="bookMapResult.matrix.boundaries.length">
           <div class="table-scroll">
-            <table class="buchlandkarte-table"
+            <table class="data-table data-table--dense buchlandkarte-table"
                    x-data="sortableTable({
                      rows: () => bookMapBoundaryRows(),
                      defaultKey: 'ix',
@@ -60,7 +60,7 @@
                   <tr>
                     <td><button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: row.pageId, label: row.name }"></button></td>
                     <td :class="{ 'buchlandkarte-inside': !row.atChapter }" x-text="row.place"></td>
-                    <td class="buchlandkarte-num" x-text="row.strengthPct + '%'"></td>
+                    <td class="num" x-text="row.strengthPct + '%'"></td>
                   </tr>
                 </template>
               </tbody>
@@ -77,7 +77,7 @@
              x-text="$app.t('buchlandkarte.matrix.noEchoes')"></div>
         <template x-if="bookMapResult.matrix.echoes.length">
           <div class="table-scroll">
-            <table class="buchlandkarte-table"
+            <table class="data-table data-table--dense buchlandkarte-table"
                    x-data="sortableTable({
                      rows: () => bookMapEchoRows(),
                      defaultKey: 'scorePct',
@@ -98,8 +98,8 @@
                   <tr>
                     <td><button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: row.aId, label: row.aName }"></button></td>
                     <td><button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: row.bId, label: row.bName }"></button></td>
-                    <td class="buchlandkarte-num" x-text="row.gap"></td>
-                    <td class="buchlandkarte-num" x-text="row.scorePct + '%'"></td>
+                    <td class="num" x-text="row.gap"></td>
+                    <td class="num" x-text="row.scorePct + '%'"></td>
                   </tr>
                 </template>
               </tbody>

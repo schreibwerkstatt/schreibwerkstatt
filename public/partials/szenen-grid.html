@@ -4,7 +4,7 @@
      Wertung = Rang stark→schwach) und die Szene selbst als `row.s`. -->
 <template x-if="viewMode === 'grid'">
 <div class="table-scroll">
-  <table class="entity-grid-table"
+  <table class="data-table data-table--dense entity-grid-table"
          x-data="sortableTable({
            rows: () => gridRows,
            defaultKey: 'kapitel',

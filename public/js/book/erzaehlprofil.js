@@ -31,6 +31,11 @@ export const erzaehlprofilMethods = {
     return this.erzaehlprofilChapters().length > 0;
   },
 
+  // Kapitel mit Text, die (noch) kein Profil haben — Anstoss zum Neuberechnen.
+  erzaehlprofilMissingChapters() {
+    return this.erzaehlprofilResult?.missingChapters || [];
+  },
+
   // Label-Helfer (i18n mit Fallback auf den Rohwert für unbekannte Keys).
   erzaehlprofilPovLabel(key) {
     if (!key) return '';

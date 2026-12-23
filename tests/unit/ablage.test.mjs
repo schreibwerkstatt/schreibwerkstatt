@@ -1,9 +1,10 @@
-// Ablage (docs/ablage.md): Server-Normalisierung (routes/stash.js) und die
-// Client-Helfer der Leiste (public/js/ablage/ablage-html.js).
+// Ablage (docs/ablage.md): Server-Normalisierung (routes/stash.js), die von
+// Server und Browser geteilten Regeln (public/js/ablage/ablage-text.js) und die
+// Client-Helfer der Leiste (public/js/ablage/ablage-html.js, ablage-list.js).
 //
-// Die Grösse je Passage steht zweimal — Server (db/book-stash.js) und Client
-// (Vorab-Prüfung): beide müssen gleich sein, sonst lehnt der Server ab, was der
-// Client für gültig hält. Die Vorschau läuft per x-text, nie als HTML.
+// Grenzen, Inhaltsregel, Klartext und Struktur-Check stehen EINMAL im Browser-
+// Modul; der Server lädt es über lib/ablage-text.js. Die Vorschau läuft per
+// x-text, nie als HTML.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,14 +16,18 @@ globalThis.DOMParser ??= LinkedomParser;
 
 const require = createRequire(import.meta.url);
 const { STASH_MAX_HTML: SERVER_MAX } = require('../../db/book-stash.js');
-const { _normalizePassage } = require('../../routes/stash.js');
+const { _normalizePassage, _normalizeNote } = require('../../routes/stash.js');
+const serverText = require('../../lib/ablage-text.js');
 const {
-  STASH_MAX_HTML, stashPreviewText, stashCharCount, stashNeedsNotebook, pasteEventFor,
-} = await import('../../public/js/ablage/ablage-html.js');
+  STASH_MAX_HTML, STASH_NOTE_MAX, stashText, stashPreview, stashCharCount, stashNeedsNotebook, passageHasContent,
+} = await import('../../public/js/ablage/ablage-text.js');
+const { pasteEventFor } = await import('../../public/js/ablage/ablage-html.js');
 const { EDITOR_CLIP_TYPE } = await import('../../public/js/editor/shared/paste.js');
 
-test('Grösse je Passage: Server und Client gleich', () => {
-  assert.equal(STASH_MAX_HTML, SERVER_MAX);
+test('Server und Browser teilen eine Fassung der Regeln (keine Kopie)', () => {
+  assert.equal(SERVER_MAX, STASH_MAX_HTML);
+  assert.equal(serverText.stashNeedsNotebook, stashNeedsNotebook);
+  assert.equal(serverText.passageHasContent, passageHasContent);
 });
 
 test('normalizePassage: Sanitizer, ohne data-bid, leer und zu gross abgelehnt', () => {
@@ -32,25 +37,68 @@ test('normalizePassage: Sanitizer, ohne data-bid, leer und zu gross abgelehnt', 
   assert.match(ok.html, /<em>kursiv<\/em>/);
 
   assert.equal(_normalizePassage('<p>&nbsp; </p>').error_code, 'STASH_EMPTY');
+  assert.equal(_normalizePassage('<p>&#160;</p>').error_code, 'STASH_EMPTY');
   assert.equal(_normalizePassage(42).error_code, 'INVALID_VALUE');
   const big = _normalizePassage(`<p>${'a'.repeat(SERVER_MAX)}</p>`);
   assert.equal(big.error_code, 'STASH_TOO_LARGE');
   assert.equal(big.params.max, SERVER_MAX);
 });
 
-test('Vorschau: ein Block je Zeile, gekürzt am Wortende, Zeichenzahl', () => {
-  assert.equal(stashPreviewText('<p>Eins  zwei</p><p>drei</p>'), 'Eins zwei\ndrei');
-  assert.equal(stashPreviewText('nur <b>Text</b>'), 'nur Text');
-  assert.equal(stashPreviewText('<p>alpha beta gamma</p>', 12), 'alpha beta …');
-  assert.equal(stashPreviewText(''), '');
-  assert.equal(stashCharCount('<p>ab</p><p>cd</p>'), 4);
+test('passageHasContent: Text oder sichtbare Struktur', () => {
+  assert.equal(passageHasContent('<p>a</p>'), true);
+  assert.equal(passageHasContent('<p> &nbsp;</p>'), false);
+  assert.equal(passageHasContent('<hr>'), true);
+  assert.equal(passageHasContent('<figure><img src="/x.png"></figure>'), true);
+  assert.equal(passageHasContent(''), false);
+});
+
+test('normalizeNote: getrimmt, leer = null, zu lang abgelehnt', () => {
+  assert.deepEqual(_normalizeNote('  für Kapitel 7  '), { note: 'für Kapitel 7' });
+  assert.deepEqual(_normalizeNote('   '), { note: null });
+  assert.deepEqual(_normalizeNote(null), { note: null });
+  assert.equal(_normalizeNote(3).error_code, 'INVALID_VALUE');
+  const long = _normalizeNote('x'.repeat(STASH_NOTE_MAX + 1));
+  assert.equal(long.error_code, 'STASH_NOTE_TOO_LONG');
+  assert.equal(long.params.max, STASH_NOTE_MAX);
+});
+
+test('Klartext: ein Block je Zeile; Anriss gekürzt am Wortende; Zeichenzahl', () => {
+  assert.equal(stashText('<p>Eins  zwei</p><p>drei</p>'), 'Eins zwei\ndrei');
+  assert.equal(stashText('nur <b>Text</b>'), 'nur Text');
+  assert.equal(stashText('<p>war <strong>gut</strong>. <a href="/x">Link</a>, <span class="cite">[1]</span></p>'), 'war gut. Link, [1]');
+  assert.equal(stashText('<p>a&nbsp;b</p><ul><li>x</li><li>y</li></ul>'), 'a b\nx\ny');
+  assert.equal(stashText('<pre class="mermaid">graph TD; A--&gt;B</pre>'), '');
+  assert.equal(stashPreview('alpha beta gamma', 12), 'alpha beta …');
+  assert.equal(stashPreview(''), '');
+  assert.equal(stashCharCount(stashText('<p>ab</p><p>cd</p>')), 5);
 });
 
 test('stashNeedsNotebook: Strukturblöcke ja, Fliesstext mit Auszeichnung nein', () => {
   assert.equal(stashNeedsNotebook('<p>Text <strong>fett</strong></p>'), false);
   assert.equal(stashNeedsNotebook('<figure><img src="/x.png"><figcaption>B</figcaption></figure>'), true);
   assert.equal(stashNeedsNotebook('<table><tr><td>1</td></tr></table>'), true);
+  assert.equal(stashNeedsNotebook('<pre class="mermaid">graph TD</pre>'), true);
+  assert.equal(stashNeedsNotebook('<ul class="todo"><li class="todo-item">x</li></ul>'), true);
+  assert.equal(stashNeedsNotebook('<ul class="todo-x"><li>x</li></ul>'), false);
+  assert.equal(stashNeedsNotebook('<pre>code</pre>'), false);
   assert.equal(stashNeedsNotebook(''), false);
+});
+
+// Der Struktur-Check ist parserfrei (läuft auf dem Server); er muss dasselbe
+// sagen wie die Selektoren der Editor-Bausteine im DOM.
+test('stashNeedsNotebook stimmt mit den Baustein-Selektoren überein', async () => {
+  const { TODO_LIST_SEL } = await import('../../public/js/editor/shared/todo-html.js');
+  const { TABLE_SEL } = await import('../../public/js/table/table-html.js');
+  const { DIAGRAM_SEL } = await import('../../public/js/diagram/mermaid-html.js');
+  const sel = `figure, img, ${TABLE_SEL}, ${DIAGRAM_SEL}, ${TODO_LIST_SEL}`;
+  for (const html of [
+    '<p>x</p>', '<figure><img src="/a.png"></figure>', '<p><img src="/a.png"></p>', '<table><tr><td>1</td></tr></table>',
+    '<pre class="mermaid">g</pre>', '<pre class="code mermaid">g</pre>', '<pre>g</pre>',
+    '<ul class="todo"><li>x</li></ul>', '<ul class="x todo"><li>x</li></ul>', '<ul><li>x</li></ul>', '<blockquote>z</blockquote>',
+  ]) {
+    const doc = new LinkedomParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, 'text/html');
+    assert.equal(stashNeedsNotebook(html), !!doc.body.querySelector(sel), html);
+  }
 });
 
 test('pasteEventFor: Editor-Typ, HTML und voller Klartext', () => {
@@ -125,11 +173,14 @@ function bookEditorFixture() {
   const range = {
     collapsed: false,
     commonAncestorContainer: el.firstChild,
+    startContainer: el.firstChild.firstChild,
+    endContainer: el.firstChild.firstChild,
     cloneContents: () => fakeDoc.createTextNode('Satz'),
     cloneRange() { return this; },
     toString: () => text,
   };
   fakeWin.getSelection = () => ({ rangeCount: 1, getRangeAt: () => range, removeAllRanges() {}, addRange() {} });
+  fakeDoc.getSelection = () => fakeWin.getSelection();
   el.focus = () => {};
   const block = { id: 5, html: el.innerHTML };
   let deletes = 0;

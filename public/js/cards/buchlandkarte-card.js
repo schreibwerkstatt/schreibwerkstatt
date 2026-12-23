@@ -28,6 +28,10 @@ export function registerBuchlandkarteCard() {
     bookMapGranularity: 'page',
     bookMapAxisMode: 'pca',
     bookMapPoles: emptyBookMapPoles(),
+    // Wählbare Pole (eigene Figuren und Orte im Index): mit dem Index-Status
+    // geladen, nach jedem Lauf aufgefrischt — so stehen sie vor dem ersten Lauf
+    // und während eines Laufs bereit.
+    bookMapPoleCandidates: [],
     // Anzeige des Ergebnisses: gezeigtes Achsenpaar ('0-1', '0-order', …) und
     // Färbung ('chapter' | 'order'); `null` = noch nicht gewählt, dann
     // entscheidet buchlandkarte/map.js#bookMapEffectiveColorMode nach Kapitelzahl.
@@ -72,6 +76,7 @@ export function registerBuchlandkarteCard() {
         ctx.bookMapIndexError = false;
         ctx.bookMapFocusChapter = null;
         ctx.bookMapPoles = emptyBookMapPoles();
+        ctx.bookMapPoleCandidates = [];
         ctx.bookMapAxisMode = 'pca';
         ctx.bookMapLabels = null;
         ctx.bookMapLabelLoading = false;

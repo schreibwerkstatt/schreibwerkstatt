@@ -38,32 +38,9 @@
 
 /* ── Tabelle ──────────────────────────────────────────────────────────────── */
 
-.figur-alter-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
-/* Symmetrisches Zellpadding auf BEIDEN Achsen. Ein linksseitig padding-loses
-   `td` laesst den Zeilen-Hintergrund (hover/open) und den Widerspruchs-Balken
-   direkt am Text kleben und gibt der ersten Spalte keinen Innenrand. */
-.figur-alter-table th,
-.figur-alter-table td {
-  text-align: left;
-  padding: var(--space-xs) var(--space-sm);
-  border-bottom: var(--border-thin) solid var(--color-border);
-}
-.figur-alter-table th {
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
-  white-space: nowrap;
-}
-/* Chevron-Platzreservierung aus `.sortable-th` (0,1,0) muss die th-Default-Regel
-   darueber (0,1,1) schlagen, sonst laeuft der Sortier-Chevron in kurze
-   Header-Labels („Typ") hinein. Specificity 0,2,1 gewinnt. */
-.figur-alter-table th.sortable-th { padding-right: calc(var(--space-md) + var(--space-14)); }
+/* Grundform `.data-table.data-table--dense` (components/data-table.css).
+   Spaltenköpfe brechen nicht um. */
+.figur-alter-table th { white-space: nowrap; }
 /* Ausrichtung an der Textgrundlinie, nicht mittig: die Zeile mischt blossen
    Text (Name, Jahreszahlen) mit Plaketten und dem Figurenpunkt, die eigene
    Innenabstaende haben. `middle` zentrierte jedes davon in seiner eigenen Hoehe
@@ -106,7 +83,7 @@
   font-size: var(--font-size-mini);
   color: var(--color-muted);
 }
-.figur-alter-num {
+.figur-alter-value {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -116,7 +93,7 @@
    eigene Zeile trieb sie genau die Zeilen auf die anderthalbfache Hoehe, in
    denen eine Figur eine Geburtsjahr-Quelle hat — der Zeilenrhythmus der Tabelle
    wechselte damit zeilenweise. Inline bleibt sie eine Anmerkung zur Zahl und
-   alle Zeilen sind gleich hoch (`.figur-alter-num` haelt sie per `nowrap`
+   alle Zeilen sind gleich hoch (`.figur-alter-value` haelt sie per `nowrap`
    zusammen). */
 .figur-alter-sub {
   margin-left: var(--space-6);
@@ -167,7 +144,5 @@
    (Utility-Regel `.table-scroll > table { min-width: 100% }` überschreiben). */
 @media (max-width: 720px) {
   .table-scroll > .figur-alter-table { min-width: max-content; }
-  .figur-alter-table th,
-  .figur-alter-table td { padding: var(--space-xs) var(--space-6); }
 }
 }

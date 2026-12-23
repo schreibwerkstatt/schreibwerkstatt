@@ -4,6 +4,7 @@
 // routes/dictionary.js. Wirkt im LanguageTool-Filter und im KI-Lektorat.
 
 import { fetchJson, sendJson } from './utils.js';
+import { EVT } from './events.js';
 import { downloadBlob } from './utils/download.js';
 import { tFetchError, compareText } from './i18n.js';
 import { pickerPopoverState, pickerPopoverMethods } from './picker-popover.js';
@@ -57,6 +58,8 @@ export const dictMethods = {
     try {
       const j = await fetchJson('/dictionary');
       this.dictEntries = Array.isArray(j.entries) ? j.entries : [];
+      // Jede Änderung (Hinzufügen, Umbenennen, Löschen, Import) lädt hier neu.
+      window.dispatchEvent(new CustomEvent(EVT.USER_DICTIONARY_CHANGED));
     } catch (e) {
       this.dictEntries = [];
       this._reportLoadError(e);

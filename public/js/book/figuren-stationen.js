@@ -221,6 +221,7 @@ export const figurenStationenMethods = {
       const j = await sendJson('/jobs/stationen-vorschlag', 'POST', { book_id: bookId });
       if (!j?.jobId) throw new Error(_t('figuren.stationen.jobError'));
       if (!isSelectedBook(bookId)) return;
+      this._figurStationJobId = j.jobId;
       const finish = (status) => {
         this.figurStationJobLoading = false;
         this.figurStationJobProgress = 0;

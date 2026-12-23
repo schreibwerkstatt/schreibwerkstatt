@@ -18,6 +18,7 @@ import {
 import { statusDistribution } from '../redaktion/status.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { tFetchError } from '../i18n.js';
+import { memoMethods } from '../cards/card-memo.js';
 import {
   CARRY_FORWARD_METRICS, CUMULATIVE_METRICS, IMPORT_SOURCE, LEKTORAT_METRICS, LEXICON_METRICS, LIVE_TODAY_METRICS,
   METRIC_GROUPS, METRIC_KEYS, PERCENT_METRICS, STATUS_METRICS, STT_METRICS, TEMPO_METRICS, WRITING_METRICS,
@@ -89,6 +90,8 @@ function _bucketLabels(b, bucket, uiLocale, spansYears) {
 
 
 export const bookstatsMethods = {
+  ...memoMethods,
+
   // Plakette „n/total Abschnitte final" aus dem aktuellen Stand (Seitenbaum-
   // Store), nicht aus dem Verlauf — der kennt nur Tage mit Wechsel.
   bookStatsStatusBadge() {
@@ -168,10 +171,12 @@ export const bookstatsMethods = {
 
   // Ø Zeichen pro Schreibstunde über den ganzen Verlauf (Σ Zeichen / Σ Stunden).
   _bookStatsTempoSummary() {
-    const rows = tempoRows(this.bookStatsData, this._bookWritingDaily());
-    let chars = 0, hours = 0;
-    for (const r of rows) if (r.cph != null) { chars += r.cph * r.hours; hours += r.hours; }
-    return hours > 0 ? chars / hours : null;
+    return this._memo('tempoSummary', [this.bookStatsData, this.writingTimeData], () => {
+      const rows = tempoRows(this.bookStatsData, this._bookWritingDaily());
+      let chars = 0, hours = 0;
+      for (const r of rows) if (r.cph != null) { chars += r.cph * r.hours; hours += r.hours; }
+      return hours > 0 ? chars / hours : null;
+    });
   },
 
   async loadBookStats(bookId) {
@@ -186,6 +191,7 @@ export const bookstatsMethods = {
 
     // Stale-Guard: spätere Response eines alten Buchs nicht in neuen State kippen.
     if (!isSelectedBook(bookId)) return;
+    this._memos = {};
 
     const failed = results.filter(r => r.status === 'rejected');
     for (const r of failed) console.error('[loadBookStats]', r.reason);
@@ -204,9 +210,10 @@ export const bookstatsMethods = {
     const writtenWords = r => (Number(r.words) || 0) - (Number(r.imported_words) || 0);
     this.bookStatsDelta = (last && prev) ? writtenWords(last) - writtenWords(prev) : null;
 
-    if (failed.length && !rows.length && !this.writingTimeData?.daily?.length) {
-      this.bookStatsSyncStatus = window.__app.t('bookstats.loadError');
-    }
+    // Ladefehler eigenständig neben dem Sync-Status: ein erfolgreicher Reload
+    // räumt ihn, eine einzelne ausgefallene Quelle bleibt nicht stumm.
+    this.bookStatsLoadError = !failed.length ? ''
+      : window.__app.t(this.bookStatsHasAnyData() ? 'bookstats.loadPartial' : 'bookstats.loadError');
 
     // rAF innerhalb von $nextTick: Alpine flusht das x-show (display:block) erst,
     // $nextTick garantiert aber nur das DOM-Update, keinen Layout-Pass. Ohne rAF
@@ -218,8 +225,11 @@ export const bookstatsMethods = {
     if (this.bookStatsLoading) return;
     this.bookStatsLoading = true;
     this.bookStatsSyncStatus = `<span class="spinner"></span>${window.__app.t('bookstats.syncing')}`;
+    const bookId = Alpine.store('nav').selectedBookId;
     try {
-      const result = await fetchJson('/sync/book/' + Alpine.store('nav').selectedBookId, { method: 'POST' });
+      const result = await fetchJson('/sync/book/' + bookId, { method: 'POST' });
+      // Buch während des Syncs gewechselt: die Meldung gehört nicht zum neuen Buch.
+      if (!isSelectedBook(bookId)) { this.bookStatsSyncStatus = ''; return; }
       if (result.error) throw new Error(result.error);
       const tag = localeTag(Alpine.store('shell').uiLocale);
       const now = new Date().toLocaleTimeString(tag, tzOpts({ hour: '2-digit', minute: '2-digit' }));
@@ -228,7 +238,8 @@ export const bookstatsMethods = {
       this.bookStatsSyncStatus = result.snapshot === false
         ? window.__app.tn('bookstats.syncPartial', result.missing_pages || 0, { time: now })
         : window.__app.t('bookstats.syncDone', { time: now });
-      await this.loadBookStats(Alpine.store('nav').selectedBookId);
+      await this.loadBookStats(bookId);
+      if (!isSelectedBook(bookId)) return;
       // page_stats-Cache in tokEsts übernehmen, falls Seiten geladen.
       // In EINEM Rutsch reassignen statt per Index-Assign in der Schleife: der
       // `tokTotals`-Getter (app/app-root-getters.js) cached ueber die Identitaet
@@ -236,7 +247,8 @@ export const bookstatsMethods = {
       // Sidebar-Σ-Zeile bliebe auf dem Stand vor dem Sync, waehrend die
       // Per-Seiten-Badges darunter schon die neuen Zahlen zeigen.
       if (Alpine.store('nav').pages.length) {
-        const cache = await fetchJson('/history/page-stats/' + Alpine.store('nav').selectedBookId);
+        const cache = await fetchJson('/history/page-stats/' + bookId);
+        if (!isSelectedBook(bookId)) return;
         const patch = {};
         for (const p of Alpine.store('nav').pages) {
           const c = cache[p.id];
@@ -249,6 +261,7 @@ export const bookstatsMethods = {
         }
       }
     } catch (e) {
+      if (!isSelectedBook(bookId)) return;
       this.bookStatsSyncStatus = window.__app.t('common.errorColon') + escHtml(tFetchError(e));
     } finally {
       this.bookStatsLoading = false;
@@ -272,16 +285,21 @@ export const bookstatsMethods = {
   // Metrik-Auswahl: gruppiert, nur Metriken mit Daten. Die gewählte bleibt
   // immer drin (ihr Leerhinweis erklärt dann, warum der Chart leer ist).
   bookStatsMetricOptions() {
-    const t = (k) => window.__app.t(k);
-    const out = [];
-    for (const [group, metrics] of METRIC_GROUPS) {
-      const groupLabel = t('bookstats.group.' + group);
-      for (const m of metrics) {
-        if (m !== this.bookStatsMetric && !this._bookStatsHasData(m)) continue;
-        out.push({ value: m, label: t(METRIC_KEYS[m]), group: groupLabel });
+    // Prüft je Metrik ihre ganze Reihe — darum memoisiert auf die Quellen.
+    const deps = [this.bookStatsData, this.writingTimeData, this.lektoratTimeData, this.sttTimeData,
+      this.statusHistoryData, this.bookStatsMetric, Alpine.store('shell').uiLocale];
+    return this._memo('metricOptions', deps, () => {
+      const t = (k) => window.__app.t(k);
+      const out = [];
+      for (const [group, metrics] of METRIC_GROUPS) {
+        const groupLabel = t('bookstats.group.' + group);
+        for (const m of metrics) {
+          if (m !== this.bookStatsMetric && !this._bookStatsHasData(m)) continue;
+          out.push({ value: m, label: t(METRIC_KEYS[m]), group: groupLabel });
+        }
       }
-    }
-    return out;
+      return out;
+    });
   },
 
   _bookStatsHasData(metric) {
@@ -432,7 +450,13 @@ export const bookstatsMethods = {
         // Bestandsgrösse: die Gerade vom ersten zum letzten Messpunkt zeigt,
         // welche Phasen über und welche unter dem Ø-Zuwachs lagen. Ein
         // gleitendes Mittel waere hier nur eine verzoegerte Kopie der Kurve.
-        const trend = trendSeries(buckets.map(b => b.end), series);
+        // Steigung ohne Import (= Plakette «Ø-Zuwachs»): Import-Stand je Eimer am
+        // selben Tag wie dessen Messwert (letzter Wert im Eimer).
+        const importCum = win.cols.importCum;
+        const offsets = importCum
+          ? bucketSeries(cal.dates, cal.values.map((v, i) => (v == null ? null : importCum[i])), 'stock', bucket).map(b => b.value)
+          : null;
+        const trend = trendSeries(buckets.map(b => b.end), series, offsets);
         if (trend.some(v => v != null)) {
           datasets.push({ ...overlay(window.__app.t('bookstats.avgTrend'), trend, muted, [6, 4], 0), swNoTooltip: true });
         }

@@ -11,7 +11,7 @@
   <div x-show="!wortschatzIdiolect.length" class="muted-msg muted-msg--spaced"
        x-text="$app.t('wortschatz.figures.empty', { min: wortschatzData.thresholds.idiolectMinTokens })"></div>
   <div class="table-scroll" x-show="wortschatzIdiolect.length">
-    <table class="wortschatz-table"
+    <table class="data-table data-table--dense wortschatz-table"
            x-data="sortableTable({
              rows: () => wortschatzIdiolect,
              defaultKey: 'tokens',
@@ -35,15 +35,15 @@
               <button type="button" class="entity-ref"
                       x-entity-ref="{ type: 'figur', id: f.fig_id, name: f.name }"></button>
             </td>
-            <td class="wortschatz-num" x-text="wsNum(f.utterances)"></td>
-            <td class="wortschatz-num" x-text="wsNum(f.tokens)"></td>
-            <td class="wortschatz-num" x-text="wsNum(f.avg_utterance_len, 1)"></td>
-            <td class="wortschatz-num">
+            <td class="num" x-text="wsNum(f.utterances)"></td>
+            <td class="num" x-text="wsNum(f.tokens)"></td>
+            <td class="num" x-text="wsNum(f.avg_utterance_len, 1)"></td>
+            <td class="num">
               <span x-text="wsNum(f.mattr, 3)"></span>
               <span class="wortschatz-approx" x-show="f.mattr != null && f.mattr_window < wortschatzData.thresholds.mattrWindow"
                     :data-tip="$app.t('wortschatz.chapters.mattrShortTip', { window: f.mattr_window })">*</span>
             </td>
-            <td class="wortschatz-num" x-text="wsNum(f.mtld, 1)"></td>
+            <td class="num" x-text="wsNum(f.mtld, 1)"></td>
             <td class="wortschatz-reason" x-text="wsIdiolectTerms(f)"></td>
           </tr>
         </template>

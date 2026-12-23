@@ -186,7 +186,7 @@
 .pdfx-color-picker::-webkit-color-swatch { border: none; border-radius: 2px; }
 .pdfx-color-text {
   font-size: var(--font-size-sm);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   color: var(--color-muted);
   letter-spacing: var(--tracking-caps);
 }

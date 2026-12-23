@@ -242,7 +242,7 @@ export const historyMethods = {
     for (const rec of [...this._undoStack, ...this._redoStack, ...extra]) {
       if (rec.kind === 'reorder') { fixSnap(rec.before); fixSnap(rec.after); }
       if ((rec.kind === 'rename-page' || rec.kind === 'create-page') && rec.id === oldId) rec.id = newId;
-      if (rec.kind === 'delete-page' && rec.pageId === oldId) rec.pageId = newId;
+      if ((rec.kind === 'delete-page' || rec.kind === 'create-chapter') && rec.pageId === oldId) rec.pageId = newId;
     }
   },
 };

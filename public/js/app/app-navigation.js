@@ -20,6 +20,40 @@ function _coerceId(id) {
 // toggleFiguresCard → scrollIntoView), damit der Hash-Router nur EINEN
 // History-Eintrag pro logischer Navigation schreibt statt pro Zwischenschritt.
 export const appNavigationMethods = {
+  // Buchwechsel-Kette: was ein frisch gewähltes Buch zum aktuellen macht.
+  // Geteilt vom selectedBookId-Watcher (app-init.js) und den Sprüngen in ein
+  // anderes Buch (`_switchToBook`), damit Rolle, Flags und Collab-Poll auf
+  // jedem Weg mitwechseln. `awaitRole`: der Sprung öffnet danach eine Karte
+  // mit Rollen-Schranke, die Rolle muss dann feststehen.
+  async _enterSelectedBook(bookId, { awaitRole = false } = {}) {
+    this._touchBookOpened(bookId, { force: true });
+    this._resetBookScopedState();
+    const role = this._loadBookRole(bookId);
+    this._loadBookFlagsForCurrentBook(bookId);
+    await this.loadPages({ source: 'bookSwitch' });
+    await this._reloadVisibleBookCards();
+    this._startCollabPoll(bookId);
+    if (awaitRole) await role;
+  },
+
+  // Sprung in ein anderes Buch, bevor eine Zielkarte aufgeht (Job-Queue, Meine
+  // Statistik). Der Watcher bleibt still, sonst legte seine Übersichts-Landung
+  // sich über die Zielkarte. false = Buch nicht (mehr) in der Liste.
+  async _switchToBook(bookId) {
+    const id = String(bookId);
+    if (id === String(this.$store.nav.selectedBookId)) return true;
+    if (!this.$store.nav.books.some(b => String(b.id) === id)) return false;
+    const prev = this._applyingHash;
+    this._applyingHash = true;
+    try {
+      this.$store.nav.selectedBookId = id;
+      await this._enterSelectedBook(id, { awaitRole: true });
+    } finally {
+      this._applyingHash = prev;
+    }
+    return true;
+  },
+
   async openFigurById(figId) {
     return this._openFigurInListe(figId, '');
   },

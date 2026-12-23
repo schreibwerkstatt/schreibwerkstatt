@@ -291,7 +291,9 @@ export function registerBookEditorCard() {
       document.addEventListener('click', (e) => this._railDeselectOutside(e), { signal: this._lifecycle.signal });
       // «In Ablage verschieben» folgt der Markierung im aktiven Abschnitt.
       document.addEventListener('selectionchange', () => {
-        if (this.activePageId != null) this.stashSelTick++;
+        if (this.activePageId == null) return;
+        this.stashSelTick++;
+        this._rememberStashCaret();
       }, { signal: this._lifecycle.signal });
 
       // Native Fullscreen-API: Status spiegeln (Toggle-Button + Esc-Exit).

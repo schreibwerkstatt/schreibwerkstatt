@@ -126,7 +126,7 @@
               <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
                       :disabled="busy || brainstormLoading || !selectedKnotenId"
                       @click="runBrainstorm()">
-                <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg>
                 <span x-text="$app.t('werkstatt.action.brainstorm')"></span>
               </button>
               <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
@@ -236,9 +236,9 @@
                     :data-tip="$app.t('werkstatt.mindmap.fit')" :aria-label="$app.t('werkstatt.mindmap.fit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#scan"/></svg></button>
             <span class="werkstatt-mindmap-controls-sep" aria-hidden="true"></span>
             <button type="button" class="icon-btn" @click="expandAllMindmap()"
-                    :data-tip="$app.t('werkstatt.mindmap.expandAll')" :aria-label="$app.t('werkstatt.mindmap.expandAll')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevrons-up-down"/></svg></button>
+                    :data-tip="$app.t('werkstatt.mindmap.expandAll')" :aria-label="$app.t('werkstatt.mindmap.expandAll')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-down"/></svg></button>
             <button type="button" class="icon-btn" @click="collapseAllMindmap()"
-                    :data-tip="$app.t('werkstatt.mindmap.collapseAll')" :aria-label="$app.t('werkstatt.mindmap.collapseAll')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevrons-down-up"/></svg></button>
+                    :data-tip="$app.t('werkstatt.mindmap.collapseAll')" :aria-label="$app.t('werkstatt.mindmap.collapseAll')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-up"/></svg></button>
             <span class="werkstatt-mindmap-controls-sep" aria-hidden="true"></span>
             <button type="button"
                     class="icon-btn"
@@ -273,7 +273,7 @@
           </div></template>
           <template x-if="actionMenuKey && actionMenuKey.startsWith('mindmap:')"><div>
           <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon" @click="ctxBrainstorm()" :disabled="busy || brainstormLoading">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg>
             <span x-text="$app.t('werkstatt.action.brainstorm')"></span>
           </button>
           <div class="context-menu-sep" role="separator"></div>

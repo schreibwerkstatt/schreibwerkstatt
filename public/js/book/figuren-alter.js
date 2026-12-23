@@ -72,9 +72,12 @@ export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = ''
     // (lib/figure-age/consolidate.js): ein Geburtsjahr aus dem Steckbrief ist
     // „kuratiert" und das Alter daraus „aus Geburtsjahr" (0.75), nur ein
     // Geburtsjahr aus dem Zeitstrahl-Ereignis ist „Zeitstrahl" (0.5). Sonst
-    // wechselte dieselbe Zahl mit dem ersten Lauf Plakette und Ton.
-    const gebKuratiert = /\b\d{4}\b/.test(f.geburtstag || '');
-    const katalogQuelle = gebKuratiert ? 'geburtsjahr' : 'zeitstrahl';
+    // wechselte dieselbe Zahl mit dem ersten Lauf Plakette und Ton. Die Herkunft
+    // liefert der Server (lib/figure-years.js, `geburtsjahr_quelle`), der den
+    // Steckbrief mit derselben Funktion liest wie die Verdichtung — eine eigene
+    // Regex hier saehe «1950er» oder «1.1.50» nicht als Steckbrief-Jahr.
+    const katalogGebQuelle = f.geburtsjahr != null ? (f.geburtsjahr_quelle || 'zeitstrahl') : null;
+    const katalogQuelle = katalogGebQuelle === 'kuratiert' ? 'geburtsjahr' : 'zeitstrahl';
     const row = {
       id: f.id,
       name: f.name,
@@ -84,7 +87,7 @@ export function computeAlterRows(figuren, ages, { suche = '', typ = '', nur = ''
       // Alphabet der Typ-Keys (sonst stuende „andere" vor „hauptfigur").
       typ_rank: typRank(f.typ || 'andere'),
       geburtsjahr: a ? (a.geburtsjahr ?? null) : (f.geburtsjahr ?? null),
-      geburtsjahr_quelle: a ? (a.geburtsjahr_quelle ?? null) : (f.geburtsjahr != null ? (gebKuratiert ? 'kuratiert' : 'zeitstrahl') : null),
+      geburtsjahr_quelle: a ? (a.geburtsjahr_quelle ?? null) : katalogGebQuelle,
       geburtstag: f.geburtstag || null,
       alter_von: alterVon,
       alter_bis: alterBis,
@@ -161,6 +164,7 @@ export const figurenAlterMethods = {
       // Buchwechsel waehrend des POST: _resetFigurenAlter hat den Zustand schon
       // geraeumt; ein Poll des alten Jobs zeigte seinen Fortschritt im neuen Buch.
       if (!isSelectedBook(bookId)) return;
+      this._figurenAlterJobId = j.jobId;
       this._pollFigurenAlter(j.jobId);
     } catch (e) {
       this.figurenAlterLoading = false;

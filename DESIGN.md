@@ -183,7 +183,7 @@ Pflicht-Reihenfolge: **Use → Markup → Klassen → Regeln → Beispiele**. We
 
 ## Token-Pflicht (keine ad-hoc-Werte)
 
-Wiederkehrende Werte gehen über Tokens. Ad-hoc-Werte (`box-shadow: 0 4px 12px ...`, `padding: 7px 10px`) nur, wenn keine Token-Variante passt. **Schriftstärke, Opacity, positiver Zeichenabstand und Dauer stehen nie als Rohwert** — gegated: [css-token-literals.test.mjs](tests/unit/css-token-literals.test.mjs) (Share-Reader: eigene `--share-fw-*` und `--share-space-*` in `share/theme.css`).
+Wiederkehrende Werte gehen über Tokens. Ad-hoc-Werte (`box-shadow: 0 4px 12px ...`, `padding: 7px 10px`) nur, wenn keine Token-Variante passt. **Schriftfamilie, Schriftstärke, Opacity, positiver Zeichenabstand und Dauer stehen nie als Rohwert** — gegated: [css-token-literals.test.mjs](tests/unit/css-token-literals.test.mjs) (Share-Reader: eigene `--share-fw-*` und `--share-space-*` in `share/theme.css`).
 
 | Bereich | Tokens | Verwendung |
 |---------|--------|------------|
@@ -196,7 +196,7 @@ Wiederkehrende Werte gehen über Tokens. Ad-hoc-Werte (`box-shadow: 0 4px 12px .
 | **Muster** | `--hatch-empty` | Schraffur fuer die leere Raster-Zelle (45°, 2px Strich / 6px Periode, liest `--color-border`). Konsument: `.heatmap-cell--empty`, zusaetzlich `opacity: var(--opacity-disabled)`. Eine Deklaration, damit „nichts da“ ueberall gleich aussieht; keine zweite Schraffur in einer Feature-Datei. |
 | **Focus-Ring** | `--focus-ring` (2px solid `--focus-ring-color` = `--color-primary`), `--focus-ring-offset` (2px), `--focus-ring-offset-inset` (-2px); Eingabefelder: `--color-border-focus` | Kein globaler Wildcard-Ring — der Browser-Default bleibt, wo eine Komponente nichts setzt. Wer `outline: none` setzt, liefert im selben Block Ersatz. Siehe „Focus-Visible". |
 | **Font-Size** | `--font-size-micro` (10px), `--font-size-xs` (11px), `--font-size-mini` (12px), `--font-size-sm` (13px), `--font-size-base` (14px), `--font-size-md` (15px), `--font-size-reading` (16px), `--font-size-lg` (18px), `--font-size-xl` (22px), `--font-size-2xl` (26px), `--font-size-3xl` (30px), `--font-size-4xl` (38px) | xs/sm/base/md = UI-Stufen, micro/mini = dichte UI (Caption, Token-Stats). reading = Long-Form (Editor, Seitenansicht) und iOS-Zoom-Schutz (≥ 16px in Eingabefeldern). lg = Sub-Heading. xl = Card-Title-Standard. 2xl = Hero/H1, 3xl/4xl = Hero-Kennzahlen. Roher `px`/`rem`-Wert nur mit Allowlist-Eintrag ([font-size-scale.test.mjs](tests/unit/font-size-scale.test.mjs), Ratsche). |
-| **Font-Family** | `--font-sans` (Inter), `--font-serif` (Source Serif 4) | UI immer `--font-sans`, Reading-Frame + Headings `--font-serif`. |
+| **Font-Family** | `--font-sans` (Inter), `--font-serif` (Source Serif 4), `--font-mono` (System-Monospace) | UI immer `--font-sans`, Reading-Frame + Headings `--font-serif`. `--font-mono` nur für Code, Logs, Tokens, Pfade, URLs, Tastenkürzel — **nie für Wörter aus dem Text** (Wörterbuch, Befund-Wort): die stehen in `--font-sans`. Kein ausgeschriebener Stack, kein nacktes `monospace` (Browser verkleinert es). |
 | **Font-Weight** | `--fw-regular` (400), `--fw-medium` (500), `--fw-semibold` (600), `--fw-bold` (700) | `font-weight: 600` → `var(--fw-semibold)`. |
 | **Line-Height** | `--lh-tight` (1.2), `--lh-base` (1.45), `--lh-relaxed` (1.6) | Headings/UI tight, Standard base, Reading-Frame relaxed. |
 | **Letter-Spacing** | `--tracking-caps` (0.04em), `--tracking-caps-wide` (0.06em) | Nur zu `text-transform: uppercase`: caps für Labels, Badges, Tabellenköpfe; wide für Abschnitts-Titel (`.card-section-title`) und überschriftartige Gruppen-Köpfe. Negatives Tracking der Headings bleibt literal. |
@@ -751,7 +751,7 @@ Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle. Präsenz-Pips 
 
 **Suchen/Ersetzen-Leiste:** Knöpfe sind `.find-btn` (+ `--toggle`, `--active`, `--text`) aus [components/find-btn.css](public/css/components/find-btn.css) — dieselbe Optik in Notebook-Editor und Bucheditor; das Leisten-Layout bleibt je Editor.
 
-**Dialog-Fuss:** Abbrechen/Bestätigen jedes Dialogs ist `.confirm-dialog-actions` > `.confirm-dialog-btn` (+ `--primary`/`--danger`/`--cancel`); auf schmalen Schirmen untereinander, Hauptaktion oben.
+**Dialog-Fuss:** Abbrechen/Bestätigen jedes Dialogs ist `.confirm-dialog-actions` > `.confirm-dialog-btn` (+ `--primary`/`--danger`/`--cancel`); auf schmalen Schirmen untereinander, Hauptaktion oben. In einer [Dialog-Hülle](#dialog-hülle-dialog-shell) steht die Leiste als `.dialog-shell__actions confirm-dialog-actions` (gegated).
 
 **Absolut positionierter Button braucht eine eigene `:active`-Regel.** `button:active { transform: scale(0.98) }` ([components/buttons-badges.css](public/css/components/buttons-badges.css)) gilt global und **ersetzt** — nicht ergänzt — jeden eigenen `transform`. Ein mit `top: 50%; transform: translateY(-50%)` zentrierter Knopf verliert seine Zentrierung also genau im Moment des Drückens und springt um die halbe Höhe weg. Chromium hält den Klick dabei oft noch, Gecko liefert `mouseup` auf dem darunterliegenden Element ab: der `click` entsteht erst am gemeinsamen Vorfahren und der `@click`-Handler feuert **nie**.
 
@@ -922,6 +922,18 @@ Kontext-Anpassungen (feste Grösse, Segment-Look, kompaktere Variante) laufen ü
 | Fullscreen schliessen | `minimize-2` | Diagonale Pfeile einwärts |
 | Undo / Redo | `undo` / `redo` | Action-Group-Variante (siehe unten) |
 | Expand-all / Collapse-all | `chevron-down` / `chevron-up` | Action-Group-Variante |
+| Neu anlegen (Abschnitt, Eintrag) | `file-plus` / `plus` | `file-plus` nur für Anlegen, nie für Import |
+| Importieren / Datei hochladen | `upload` | Gegenstück zu `download` (Export, Herunterladen) |
+| Löschen | `trash` | Chip/Verweis entfernen bleibt `x` (`chip-remove`, `entity-ref-remove`) |
+| Umbenennen / Bearbeiten | `pencil` | `heading` nur für Titel-Kopf und Namen angleichen |
+| Zusammenführen | `git-merge` | Abschnitte, Katalog-Einträge |
+| Verschieben / Zuordnen | `arrow-right-left` | `move-horizontal` ist nur Lesebreite |
+| Verknüpfen / Link einfügen | `link` | Lösen: `unlink`; extern öffnen: `external-link` |
+| In die Ablage | `package` | `archive` ist nur Archivieren |
+| KI-Vorschlag / Brainstorm | `zap` | `lightbulb` ist nur die Ideen-Funktion |
+| Kommentare (Share-Leser) | `messages-square` | `message-square` ist nur der Chat |
+| Quelle einfügen / als Quelle übernehmen | `quote` | `book-open` ist Öffnen und Referenz |
+| Stilmarkierungen | `highlighter` | `spell-check` ist nur Lektorat/Prüfen |
 
 Neue Aktionen erweitern diese Tabelle und das Sprite (siehe [Icon-System](#icon-system-lucide-sprite)).
 
@@ -1943,7 +1955,16 @@ CSS: [public/css/layout/utilities.css](public/css/layout/utilities.css). `overfl
 
 **CSS:** [public/css/components/sortable-table.css](public/css/components/sortable-table.css). Chevron-Pfeile via CSS-Triangles (currentColor → theme-faehig). Inaktive Spalte zeigt doppeltes Pfeil-Paar gedimmt, aktive Richtung voll opaque.
 
-**Grundform der Tabelle:** `.data-table` ([components/data-table.css](public/css/components/data-table.css)) — volle Breite, Zeilen-Trennlinie, Caps-Kopfzeile, Chevron-Platz an `th.sortable-th`. Eine neue Listen-Tabelle nimmt `class="data-table"` (+ Feature-Klasse nur für Abweichungen wie Zahlen-Spalten oder Breakpoints), statt th/td-Regeln zu kopieren.
+**Grundform der Tabelle:** `.data-table` ([components/data-table.css](public/css/components/data-table.css)) — **jede** `<table>` trägt sie: volle Breite, Zeilen-Trennlinie (letzte Zeile ohne), Caps-Kopfzeile, Zeilen-Hover, Chevron-Platz an `th.sortable-th`, schmales Polster auf Mobile. Die Feature-Klasse daneben trägt nur ihre Abweichung (Spaltenbreiten, `vertical-align`, `nowrap`, Zustands-Tönung) — nie `padding`, `font-size` oder Kopfzeilen-Stil.
+
+| Baustein | Wofür |
+|---|---|
+| `.data-table` | Verwaltung, Admin, wenige Zeilen: luftig (12 px Zeilenpolster) |
+| `.data-table--dense` | Auswertung, Werkstatt, Kataloge: viele Zeilen zugleich lesbar (6 px) |
+| `.data-table--sticky-head` | Tabelle in eigenem Scrollfeld (`max-height` + `overflow` am Wrapper): Kopfzeile bleibt stehen |
+| `th.num` / `td.num` | Zahlen-Spalte: rechtsbündig, `tabular-nums`, kein Umbruch — keine Feature-`*-num`-Klasse |
+
+Ausgenommen (Klasse + Grund in `EXCEPTIONS` des Gates): Heatmaps und Präsenz-Matrix (Farbzellen), Autorenprofil und Lebenslauf (Spaltenköpfe sind Buchtitel bzw. Figurennamen, feste Spalten), Titelwerkstatt (Datenzeile = eine colspan-Zelle mit Grid), Job-Statistik (verschachtelte Lauf-Tabelle), Tabellen-Dialog-Raster. Gegated: [data-table-single-place.test.mjs](tests/unit/data-table-single-place.test.mjs).
 
 **JS:** [public/js/sortable-table.js](public/js/sortable-table.js). Reine Pure-Funktion `sortRows(rows, key, dir, typeHint)` ist exportiert fuer Unit-Tests (siehe [tests/unit/sortable-table.test.mjs](tests/unit/sortable-table.test.mjs)).
 
@@ -2332,7 +2353,7 @@ Konsumenten: Profil (Konto löschen, [user-settings.html](public/partials/user-s
 
 **Regeln:**
 - Panel-CSS bleibt beim Konsumenten (eigene `.*-panel`-Klasse + `::backdrop`). Das Primitiv liefert nur Verhalten, kein Styling.
-- **`margin: auto` ist Pflicht in jeder Panel-Klasse** — der globale Reset ([layout/base.css](public/css/layout/base.css), `* { margin: 0 }`) schlägt die UA-Regel `dialog { margin: auto }`, und ein `showModal()`-Dialog mit `margin: 0` klebt bei `inset: 0` in der linken oberen Ecke statt in der Bildmitte. Nicht per `dialog { … }`-Regel global reparieren (das Primitiv liefert kein Styling); die Zeile gehört in jede `.*-dialog`/`.*-panel`-Klasse — so wie in `.confirm-dialog`, `.book-create-dialog`, `.revision-viewer`, `.diagram-dialog`.
+- **`margin: auto` ist Pflicht in jeder Panel-Klasse** — der globale Reset ([layout/base.css](public/css/layout/base.css), `* { margin: 0 }`) schlägt die UA-Regel `dialog { margin: auto }`, und ein `showModal()`-Dialog mit `margin: 0` klebt bei `inset: 0` in der linken oberen Ecke statt in der Bildmitte. Nicht per `dialog { … }`-Regel global reparieren (das Primitiv liefert kein Styling); die Zeile gehört in jede `.*-dialog`/`.*-panel`-Klasse — so wie in `.confirm-dialog`, `.book-create-dialog` und `.dialog-shell` (Dialog-Hülle, deckt alle dreiteiligen Dialoge ab).
 - Öffnen: entweder `openOn`-Event (`window.dispatchEvent(new CustomEvent('…'))`) **oder** den per `x-model` gekoppelten Boolean auf `true` setzen. Schliessen: `close()` (oder Flag `false`). ESC/Backdrop schliessen automatisch (per `dismissable: false` abschaltbar, z. B. während eines Submits via `setDismissable(false)`).
 - Backdrop-Klick erkennt `event.target === <dialog>` — der Panel-Inhalt sollte ein Kind sein, nicht das `<dialog>` selbst stylen.
 - Für Dialoge mit **eigener Karten-Logik** (book-create) bleibt die Karten-`x-data` auf dem `<dialog>`; sie steuern `showModal()/close()` weiter selbst — das Primitiv ist für **präsentative** Modals.
@@ -2347,6 +2368,41 @@ Konsumenten: Profil (Konto löschen, [user-settings.html](public/partials/user-s
 Kein `@cancel`, kein `@keydown.escape`, keine `$event.target === $el`-Prüfung am `<dialog>`, kein eigener `cancel`-Listener im JS. Das × im Dialogkopf ist `icon-btn icon-btn--ghost` wie bei jedem Panel (siehe „Panel schliessen"). Overlays, die kein `<dialog>` sein können (Palette, Konflikt-Dialoge, Fassungs-Leser), nehmen `x-trap` (siehe „Overlay-Focus-Trap"). Gegated: [dialog-dismiss-single-place.test.mjs](tests/unit/dialog-dismiss-single-place.test.mjs) (Ausnahme mit Grund: Offline-Rettung, stabilisiertes Modul).
 
 **Beispiele:** [shortcuts.html](public/partials/shortcuts.html) (Variante A/B kombiniert: `x-model="shortcutsOpen"`, `?`-Hotkey togglet den Root-Flag).
+
+---
+
+## Dialog-Hülle (`.dialog-shell`)
+
+**Use:** jedes native `<dialog>` mit Kopfzeile, Inhalt und Aktionsleiste (Blog-Push, Blog-Konflikt, Blog-Daten, Diagramm, Tabelle, Bild, Revisions-Viewer, Anschreiben). Eine Optik für alle: Fläche `--color-card-bg`, Ecken `--radius-md`, Kopf und Fuss mit Trennlinie und gleichen Abständen, Titel `.card-title` (optional mit `.card-eyebrow` darüber), × als `icon-btn icon-btn--ghost`, Knöpfe `.confirm-dialog-btn`. Auf schmalen Schirmen randlos in voller Breite. Das Verhalten (Öffnen, Esc, Klick daneben) kommt weiter aus `modal()` bzw. `x-dialog-dismiss` (siehe „Modal-Shell").
+
+```html
+<dialog class="dialog-shell xyz-dialog" x-data="modal()" …>
+  <div class="dialog-shell__inner">
+    <div class="dialog-shell__head">
+      <div class="dialog-shell__titles">                 <!-- nur mit Eyebrow -->
+        <span class="card-eyebrow" x-text="…"></span>
+        <span class="card-title" x-text="…"></span>
+      </div>
+      <button type="button" class="icon-btn icon-btn--ghost" @click="close()" …><svg class="icon"><use href="/icons.svg#x"/></svg></button>
+    </div>
+    <div class="dialog-shell__body">…</div>              <!-- oder eigener Werkzeug-Rumpf -->
+    <div class="dialog-shell__actions confirm-dialog-actions">
+      <button class="confirm-dialog-btn confirm-dialog-btn--danger">…</button>
+      <span class="dialog-shell__spacer"></span>
+      <button class="confirm-dialog-btn confirm-dialog-btn--cancel">…</button>
+      <button class="confirm-dialog-btn confirm-dialog-btn--primary">…</button>
+    </div>
+  </div>
+</dialog>
+```
+
+**Regeln:**
+- Der Konsument setzt nur die Breite (`.xyz-dialog { --dlg-width: min(1100px, …); }`, optional `--dlg-max-width`) und gestaltet den Inhalt seines Rumpfs. Hintergrund, Rahmen, Ecken, Schatten, `margin` und `::backdrop` auf der Dialog-Klasse stehen nur in [components/dialog-shell.css](public/css/components/dialog-shell.css).
+- `.dialog-shell__body` ist der Rumpf für Formular- und Text-Dialoge (scrollt, Abstand `--space-lg`, erster `.card-form-section-divider` ohne Oberlinie). Werkzeug-Dialoge (Diagramm, Tabelle, Bild, Konflikt-Diff, Revisions-Viewer) bringen einen eigenen Rumpf mit.
+- Ein Fuss mit Gruppen (Revisions-Viewer: Blättern links, Aktionen rechts) trägt `dialog-shell__actions` ohne `confirm-dialog-actions` und legt die Gruppen selbst an; die Knöpfe bleiben `.confirm-dialog-btn`.
+- **Ohne Hülle** und begründet in der Allowlist des Gates: Confirm-Dialog und Buch-anlegen (kompakt, ohne Kopf-/Fusslinie), Tastenkürzel-Overlay, Komplett-Umfang und Offline-Rettung (stabilisierte Module).
+
+Gegated: [dialog-shell-single-place.test.mjs](tests/unit/dialog-shell-single-place.test.mjs).
 
 ---
 
@@ -3324,6 +3380,7 @@ Bekannte Views: `figuren`, `orte`, `szenen`, `ereignisse`, `kontinuitaet`, `bewe
 - Figuren-Chips: `.overview-fig-row` + `-count`/`-count-unit`/`-chips`/`-chip`/`-name`/`-avatar` (Avatar-Farbe via `[data-idx="0|1|2"]`)
 - Soundtrack-Liste: `.overview-song-list` + `-item`/`-dot` (Akzent-Punkt via `--card-accent`)/`-titel`/`-interpret`/`-count` (Top-Songs nach Häufigkeit, Math via `overviewTopSongs()`/`overviewSongsCount()` in [public/js/book-overview/songs.js](public/js/book-overview/songs.js))
 - Fehler-Hinweis: `.overview-notice` (über dem Grid, `role="status"`) + `.overview-notice-text` — amber Warn-Tokens + linker 3 px-Border + Retry-Button (`btn-compact`). Sichtbar via `overviewLoadErrors.length > 0`, wenn ein Endpoint auch nach Retry ausfiel. Verhindert, dass ein leeres Tile als „keine Daten" fehlgedeutet wird. Ein **403** ist kein Ladefehler (Leser ohne Editor-Recht sehen Figuren/Schauplätze/Szenen/Songs nicht): der Endpoint landet in `overviewForbidden`, das Tile bleibt aus, kein Banner. Die Fehlerliste wird bei jedem Load-Start geleert.
+- Kennzahl mit Trendpfeil (`.overview-consistency-value` + `.mystats-trend`, «Meine Statistik»): Zahl und Pfeil sind eine Einheit, der Pfeil steht immer rechts neben der Zahl auf ihrer Grundlinie (`nowrap`). Fehlt der Platz, rückt die ganze Kennzahl in die nächste Rasterzeile (Mindestspalte 96px statt 72px) — nie nur der Pfeil. Regel in [components/my-stats.css](public/css/components/my-stats.css).
 - Bezugs-Label: `.overview-tile-scope` im Tile-Header, wenn ein Tile andere Daten zählt als seine Nachbarn (Lektorat-Abdeckung „alle Nutzer", Lektoratszeit/Letzte Bewertung „nur deine").
 - Stand-Hinweis: `.card-hint` unter der Hero-Zahl (`overviewSnapshotAsOf()`), solange der Live-Stand unvollständig ist und die Zahlen aus dem letzten Snapshot kommen. Live gilt nur, wenn **jeder** Abschnitt des Buchs einen Schätzwert hat (`completeLiveBookStats`).
 - Werkzeug-Kachel ([bookoverview-tools.html](public/partials/bookoverview-tools.html), [book-overview/tools.js](public/js/book-overview/tools.js), CSS [book-overview/tools.css](public/css/book-overview/tools.css)): erstes Tile, `--wide`, zeigt **dieselben** Karten wie die Command-Palette (`featureCtx()` + `visiblePaletteFeatures`, ohne Übersicht/Hilfe/Einstieg) nach Registry-Gruppen im Spaltensatz (`.overview-tools-groups`, `break-inside: avoid`), darüber «Zuletzt» (`recentFeatures`). Klappt über `collapsible` (x-model `overviewToolsOpen`); eingeklappt bleibt nur «Zuletzt» + «Alle N zeigen». Der Zustand ist persönlich und gespeichert (`app_users.overview_tools_collapsed`, über `pending-prefs.js`). Einträge `.overview-tool` eckig, die Markierung «braucht eine Buchanalyse» ist `.dot` (`dependsOnKomplett` und `overviewNeedsAnalysis()`), Zahlen rechts nur aus schon geladenen Übersichtsdaten. Klicks darin zählen als Quelle `tools`.
@@ -3802,7 +3859,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/picker-popover.css](public/css/components/picker-popover.css) | `.picker-popover` / `__head` / `__title` / `__subject` / `__actions` — am Trigger verankertes Auswahl-Popover an einem Element (Kopf nennt das Element, darunter Felder, unten Aktionen). Mechanik in [picker-popover.js](public/js/picker-popover.js), Breite über `--picker-popover-w`. Siehe „Picker-Popover". |
 | [components/selection-bar.css](public/css/components/selection-bar.css) | `.selection-bar` / `__all` / `__count` / `__actions` / `__close` — Sammelaktionen für markierte Zeilen einer Liste/Tabelle, klebt oben. Mechanik in [selection-bar.js](public/js/selection-bar.js). Siehe „Auswahl-Leiste". |
 | [components/tag-input.css](public/css/components/tag-input.css) | `.tag-input` / `-chips` / `-chip` / `-chip-remove` / `-field` / `-suggest` / `-suggestion` — Schlagwort-Eingabe mit Chips und Vorschlägen. Mechanik in [tag-input.js](public/js/tag-input.js). Siehe „Schlagwort-Eingabe“. |
-| [components/editor-dialog.css](public/css/components/editor-dialog.css) | `.editor-dialog` / `__inner` / `__head` / `__title` / `__actions` / `__spacer` — Schale der modalen Notebook-Editor-Dialoge (natives `<dialog>`, Focus-Trap + ESC vom Browser). Geteilt von Diagramm- und Tabellen-Dialog; Breite pro Dialog über `--dlg-width`/`--dlg-max-width`. Der Rumpf (das eigentliche Werkzeug) bleibt beim Konsumenten. |
+| [components/dialog-shell.css](public/css/components/dialog-shell.css) | `.dialog-shell` / `__inner` / `__head` / `__titles` / `__body` / `__actions` / `__spacer` — Hülle jedes dreiteiligen nativen `<dialog>` (Blog-Sync, Notebook-Editor-Dialoge, Revisions-Viewer, Anschreiben). Breite pro Dialog über `--dlg-width`/`--dlg-max-width`; siehe „Dialog-Hülle". |
 | [components/snapshots.css](public/css/components/snapshots.css) | Fassungen-Karte (`snapshotsCard`): Capture-Leiste + Drift-Hinweis (`.snapshots-drift` „lohnt sich eine neue Fassung?", operational-status-Achse, `--worth`-Modifier amber-getönt + `.snapshots-drift__head`/`__tags`) + Fassungs-Liste + Buch-Level-Diff zweier Fassungen. Tabelle reuse `.entity-grid-table`; Diff-Zellen reuse `revision-diff-*` aus `page/page-revision-viewer.css` — hier nur snapshot-spezifische Zell-Tweaks. |
 
 ### page/
@@ -3816,7 +3873,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [page/page-content-skeleton.css](public/css/page/page-content-skeleton.css) | `.page-content-skeleton` — Prosa-Schimmer-Lade-Skelett anstelle der `.page-content-view` (Notebook Read-Modus). |
 | [page/sidebar-calendar.css](public/css/page/sidebar-calendar.css) | `.sidebar-calendar` — Monats-Grid + Stepper für Tagebuch-Sidebar. |
 | [page/diary-anniversary.css](public/css/page/diary-anniversary.css) | `.diary-anniversary` / `.diary-range` — Rückblick „An diesem Tag" + Zeitraum-Suche im Kalender-Sidebar. |
-| [page/page-revision-viewer.css](public/css/page/page-revision-viewer.css) | Page-Revision-Diff-Viewer: Spalten, Zellen (geändert = farbiger Rand, Fläche gehört der Markierung aus `components/diff-marks.css`). |
+| [page/page-revision-viewer.css](public/css/page/page-revision-viewer.css) | Page-Revision-Diff-Viewer (Hülle aus `dialog-shell.css`): Tab-Leiste, zweigeteilter Fuss, Spalten, Zellen (geändert = farbiger Rand, Fläche gehört der Markierung aus `components/diff-marks.css`). |
 | [page/tree-history.css](public/css/page/tree-history.css) | Sidebar-Tree, `.history-heading`/`-bar`/`-date`/`-detail`, `.btn-toggle-saved`, Revisionsliste. |
 | [page/tagebuch-rueckblick.css](public/css/page/tagebuch-rueckblick.css) | `.card--tagebuchRueckblick` — Rückblick-Karte: `.rb-period` (Zeitraum-Leiste: ‹ Serif-Zeitraum ›, Meta-Zeile, Aktionen, Aktualitäts-Hinweis), `.rb-essay` (Betrachtung als Serif-Lesetext, max 68ch), `.rb-tage` (bemerkenswerte Tage chronologisch, Datum als Sprungmarke mit Karten-Hue-Kante), `.rb-facets`/`.rb-chip` (worüber/wer/wo, Klick → `.rb-belege-strip` mit `.rb-timeline` — Eintragstage als Striche, Belegtage hervorgehoben, Position via `--pos`), `.rb-facet-more` («+N weitere» Einzelnennungen), `.rb-overview` (Kalender/Liste/Verlauf; Liste je Zeitraum gruppiert mit `.rb-history-older`), `.rb-verlauf*` (Namen × Monate, Zellen als `.ymheat-cell`, Spaltenzahl via `--rb-verlauf-cols`). Kalender = geteiltes `.ymheat-*`-Pattern (`.rb-ymheat` setzt nur die Karten-Hue). |
 
@@ -3916,10 +3973,10 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [book/header-actions.css](public/css/book/header-actions.css) | `.header-actions`-Cluster, Update-All-Panel. |
 | [book/header-sprint.css](public/css/book/header-sprint.css) | Schreibsprint im App-Kopf (`.header-sprint-*`): Stoppuhr-Knopf mit laufender Uhr, Popover mit Einrichtung (Zeit-/Zeichenziel), laufendem Sprint (Uhr, Fortschrittsbalken) und Bilanz. Slot `.header-sprint-slot` ist `display: contents`. |
 | [book/submissions.css](public/css/book/submissions.css) | Einreichungen-Karte (`.card--submissions`): Empfänger-Stapel in der Tabelle, Nachfass-Markierung `.submissions-cell--due`, Unterlagen-Chips und Datumsfelder im Formular. Rahmen, Tabelle, Plaketten aus den geteilten Bausteinen. |
-| [book/submissions-cover-letter.css](public/css/book/submissions-cover-letter.css) | Anschreiben-Dialog der Einreichungen-Karte (`.cover-letter-dialog`): Breite und Höhe des nativen `<dialog>`, Textfeld `.cover-letter-text`, Aktionszeile `.cover-letter-actions`. Kopf, Fortschritt, Fehler aus den geteilten Bausteinen. |
+| [book/submissions-cover-letter.css](public/css/book/submissions-cover-letter.css) | Anschreiben-Dialog der Einreichungen-Karte (`.cover-letter-dialog`, Hülle aus `dialog-shell.css`): Textfeld `.cover-letter-text`, Fuss-Knöpfe mit Icon. Fortschritt, Fehler aus den geteilten Bausteinen. |
 | [book/druckreife.css](public/css/book/druckreife.css) | Druckreife-Karte (`.card--druckreife`): Kennzahl-Kanten blockierend/Hinweis, Punktezeilen mit Fundstellen-Sprung, Abstand des Streifens `.druckreife-strip` in den Export-Karten. Kacheln, Plaketten, Streifen, Leerzustand aus den geteilten Bausteinen. |
 | [book/buchorganizer.css](public/css/book/buchorganizer.css) | Buch-Organisations-Karte. |
-| [book/sync-dialogs.css](public/css/book/sync-dialogs.css) | Dialoge der Blog-Syncs (Push-Vorschau mit Veröffentlichen/Planen, Konflikt-Diff), natives `<dialog>`. |
+| [book/sync-dialogs.css](public/css/book/sync-dialogs.css) | Rumpf-Inhalte der Blog-Sync-Dialoge (Push-Vorschau, Konflikt-Diff, Beitragsbild-Auswahl); Hülle aus `dialog-shell.css`. |
 | [book/titelwerkstatt.css](public/css/book/titelwerkstatt.css) | Titel-Werkstatt (Dachzeile/Titel/Lead/Teaser als Metadata des Beitrags, publizistische Buchtypen): Übersichtszeile `.tw-row` als Grid-Button in einer `colspan`-Zelle (Sortierung über `sortableTable` bleibt, der Detail-Block bekommt die volle Breite), Feld-Block `.tw-field` mit Zeichenzähler, Kanal-Lineal `.tw-ruler-track` + `.tw-channel--fits/--over` (Print/Web/Suche/Social) und Varianten-Liste `.tw-variant` mit Herkunfts-Marke `--user`/`--ki`. Akzent via `var(--card-accent)` (`.card--titelwerkstatt`). |
 | [book/plot/board.css](public/css/book/plot/board.css) | Plot-Werkstatt (Beat-Board / Kanban): Board-Layout, Spalten, Beat-Karten, Beat-Edit, Add-Beat/Akt, Vollbild + Mobile. |
 | [book/plot/widgets.css](public/css/book/plot/widgets.css) | Plot-Werkstatt-Widgets: KI-Brainstorm, Consistency-Panel, Coverage, Status-Verteilungsbalken, Akt-Farbpalette, Beat-Intensität, Spannungsbogen. Ergänzt plot/board.css. |

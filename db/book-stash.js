@@ -1,5 +1,5 @@
 'use strict';
-// Ablage (`book_stash`, Migration 0405): Passagen, die beim Schreiben aus dem
+// Ablage (`book_stash`, Migrationen 0405 + 0413): Passagen, die beim Schreiben aus dem
 // Text genommen und für später aufgehoben wurden. Pro Buch, für alle Mitautoren
 // sichtbar. Schreib-/Leseweg: routes/stash.js. Doku: docs/ablage.md.
 //
@@ -12,14 +12,11 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
-
-// Obergrenze je Passage (Zeichen bereinigtes HTML): ein grosser Abschnitt passt
-// hinein, eine ganze Buchkopie nicht. Spiegel im Browser:
-// public/js/ablage/ablage-html.js#STASH_MAX_HTML (gegated: tests/unit/ablage.test.mjs).
-const STASH_MAX_HTML = 200000;
+// Grenzen und Text-Regeln teilen Server und Browser (public/js/ablage/ablage-text.js).
+const { STASH_MAX_HTML } = require('../lib/ablage-text');
 
 const _select = `
-  SELECT s.id, s.book_id, s.page_id, s.user_email, s.html, s.created_at,
+  SELECT s.id, s.book_id, s.page_id, s.user_email, s.html, s.note, s.created_at, s.inserted_at,
          p.page_name AS page_name
   FROM book_stash s
   LEFT JOIN pages p ON p.page_id = s.page_id`;
@@ -33,7 +30,9 @@ function _row(r) {
     page_name: r.page_name ?? null,
     user_email: r.user_email ?? null,
     html: r.html,
+    note: r.note ?? null,
     created_at: r.created_at,
+    inserted_at: r.inserted_at ?? null,
   };
 }
 
@@ -61,4 +60,16 @@ function deleteStashEntry(bookId, id) {
   return db.prepare('DELETE FROM book_stash WHERE book_id = ? AND id = ?').run(bookId, id).changes > 0;
 }
 
-module.exports = { STASH_MAX_HTML, listStash, getStashEntry, createStashEntry, deleteStashEntry };
+/** Notiz setzen (`note`: Text oder null) und/oder den Vermerk «eingefügt»
+ *  auf jetzt stellen (`inserted: true`). Liefert die Zeile oder null. */
+function updateStashEntry(bookId, id, { note, inserted = false } = {}) {
+  const sets = [];
+  const params = { book: bookId, id };
+  if (note !== undefined) { sets.push('note = @note'); params.note = note; }
+  if (inserted) sets.push(`inserted_at = ${NOW_ISO_SQL}`);
+  if (!sets.length) return getStashEntry(bookId, id);
+  const res = db.prepare(`UPDATE book_stash SET ${sets.join(', ')} WHERE book_id = @book AND id = @id`).run(params);
+  return res.changes ? getStashEntry(bookId, id) : null;
+}
+
+module.exports = { STASH_MAX_HTML, listStash, getStashEntry, createStashEntry, updateStashEntry, deleteStashEntry };

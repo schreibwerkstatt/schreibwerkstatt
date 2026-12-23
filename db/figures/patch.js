@@ -43,28 +43,52 @@ const KEY_FIELDS = new Set(['typ', 'praesenz', 'sozialschicht']);
 const FLAG_FIELDS = new Set(['ist_erzaehler']);
 const KEY_RE = /^[a-z_]*$/;
 
+// Fehlerantwort im Vertragsformat: Details unter `params` (tErrorRaw in
+// public/js/i18n.js liest nur dort). `allowed` fuellt den Platzhalter von
+// error.INVALID_VALUE sprachneutral (Feldliste, Typ, Laenge).
+function invalidValue(field, allowed, reason) {
+  return { error_code: 'INVALID_VALUE', params: reason ? { field, reason, allowed } : { field, allowed } };
+}
+const ALLOWED_TEXT = 'string, null';
+const ALLOWED_KEY = 'a–z, _';
+const ALLOWED_FLAG = 'true, false';
+const allowedLen = (max) => `≤ ${max}`;
+
+/** Prueft ein Textfeld der Stammdaten (`k` aus PATCHABLE_FIELDS) — geteilt mit dem
+ *  Katalog-PUT (catalog-validate.js). Liefert `{ value }` (getrimmt, '' → null)
+ *  oder `{ error }`. */
+function checkTextField(k, v, field = k) {
+  const max = PATCHABLE_FIELDS[k];
+  if (v != null && typeof v !== 'string') return { error: invalidValue(field, ALLOWED_TEXT) };
+  const t = v == null ? '' : v.trim();
+  if (t.length > max) return { error: invalidValue(field, allowedLen(max), 'tooLong') };
+  if (KEY_FIELDS.has(k) && !KEY_RE.test(t)) return { error: invalidValue(field, ALLOWED_KEY) };
+  return { value: t || null };
+}
+
 /** Prueft den PATCH-Body. Liefert `{ fields }` (normalisiert: getrimmt, '' → null)
- *  oder `{ error: { error_code, field? } }`. */
+ *  oder `{ error: { error_code, params? } }`. */
 function validateFigurePatch(body) {
   const src = body && typeof body === 'object' && body.fields && typeof body.fields === 'object'
     ? body.fields : null;
-  if (!src || Array.isArray(src)) return { error: { error_code: 'INVALID_VALUE', field: 'fields' } };
+  if (!src || Array.isArray(src)) return { error: invalidValue('fields', 'object') };
   const fields = {};
   for (const [k, v] of Object.entries(src)) {
     if (FLAG_FIELDS.has(k)) {
-      if (typeof v !== 'boolean') return { error: { error_code: 'INVALID_VALUE', field: k } };
+      if (typeof v !== 'boolean') return { error: invalidValue(k, ALLOWED_FLAG) };
       fields[k] = v ? 1 : 0;
       continue;
     }
-    const max = PATCHABLE_FIELDS[k];
-    if (!max) return { error: { error_code: 'INVALID_VALUE', field: k, reason: 'unknown' } };
-    if (v != null && typeof v !== 'string') return { error: { error_code: 'INVALID_VALUE', field: k } };
-    const t = v == null ? '' : v.trim();
-    if (t.length > max) return { error: { error_code: 'INVALID_VALUE', field: k, reason: 'tooLong' } };
-    if (KEY_FIELDS.has(k) && !KEY_RE.test(t)) return { error: { error_code: 'INVALID_VALUE', field: k } };
-    fields[k] = t || null;
+    // Object.hasOwn: «toString», «constructor», «__proto__» stehen sonst im
+    // Prototyp und gingen als Spaltenname ins UPDATE (SQL-Fehler → 500).
+    if (!Object.hasOwn(PATCHABLE_FIELDS, k)) {
+      return { error: invalidValue(k, [...Object.keys(PATCHABLE_FIELDS), ...FLAG_FIELDS].join(', '), 'unknown') };
+    }
+    const r = checkTextField(k, v);
+    if (r.error) return r;
+    fields[k] = r.value;
   }
-  if (!Object.keys(fields).length) return { error: { error_code: 'INVALID_VALUE', field: 'fields', reason: 'empty' } };
+  if (!Object.keys(fields).length) return { error: invalidValue('fields', '≥ 1', 'empty') };
   if ('name' in fields && !fields.name) return { error: { error_code: 'NAME_REQUIRED' } };
   return { fields };
 }
@@ -134,4 +158,7 @@ function deleteStaleFigures(bookId, userEmail) {
   return ids;
 }
 
-module.exports = { PATCHABLE_FIELDS, validateFigurePatch, patchFigure, deleteStaleFigures };
+module.exports = {
+  PATCHABLE_FIELDS, validateFigurePatch, patchFigure, deleteStaleFigures,
+  invalidValue, checkTextField,
+};

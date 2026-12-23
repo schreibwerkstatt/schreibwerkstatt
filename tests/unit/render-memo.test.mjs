@@ -146,6 +146,19 @@ test('kontinuitaetStelleRef: reine Kapitelreferenz → kapitel, Abschnitt → se
   assert.equal(ctx.kontinuitaetStelleRef('Nirgends', {}, 'a').id, undefined);
 });
 
+// Anachronismus: stelle_b ist laut Prompt-Vertrag die Erzählzeit ohne «» (kein
+// Abschnitt) — als Abschnitts-Verweis gerendert hiess sie «Abschnitt · Juli 2000».
+test('kontinuitaetStelleErzaehlzeit: nur Anachronismus-Stelle B ohne Zitat', () => {
+  const stores = installAlpine({ tree: [chapter(1, 'Eins', ['A1', 'A2'])] });
+  const ctx = kontinuitaetCtx(stores, []);
+  assert.equal(ctx.kontinuitaetStelleErzaehlzeit({ typ: 'anachronismus', stelle_b: 'Juli 2000' }, 'b'), true);
+  assert.equal(ctx.kontinuitaetStelleErzaehlzeit({ typ: 'anachronismus', stelle_b: '1997' }, 'b'), true);
+  assert.equal(ctx.kontinuitaetStelleErzaehlzeit({ typ: 'anachronismus', stelle_b: 'Eins: «Er legte die Platte auf»' }, 'b'), false);
+  assert.equal(ctx.kontinuitaetStelleErzaehlzeit({ typ: 'anachronismus', stelle_a: 'Juli 2000' }, 'a'), false);
+  assert.equal(ctx.kontinuitaetStelleErzaehlzeit({ typ: 'zeitlinie', stelle_b: 'Juli 2000' }, 'b'), false);
+  assert.equal(ctx.kontinuitaetStelleErzaehlzeit({ typ: 'anachronismus', stelle_b: '' }, 'b'), false);
+});
+
 // ── Kontinuitaet: Befundliste ──────────────────────────────────────────────
 
 const ISSUES = [

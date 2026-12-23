@@ -17,7 +17,7 @@
   <div class="research-detail__links">
     <div class="research-detail__link-actions">
       <button type="button" class="btn-compact research-link-add" @click="openLinkPicker(item, $el)">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
         <span x-text="$app.t('recherche.link.add')"></span>
       </button>
       <button type="button" class="btn-compact" @click="suggestLinks(item)" :disabled="busy || suggestBusy(item.id)">

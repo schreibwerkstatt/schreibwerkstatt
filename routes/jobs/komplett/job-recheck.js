@@ -15,6 +15,7 @@ const contentStore = require('../../../lib/content-store');
 const { getContinuityIssueForRecheck, saveContinuityIssueRecheck } = require('../../../db/continuity');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../lib/quote-verify');
 const { birthCandidates, resolveBirth } = require('../../../lib/figure-birth');
+const { birthEventsForBook } = require('../../../lib/figure-years');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts, getBookPrompts, tps, htmlToTextForPrompt,
@@ -57,8 +58,9 @@ async function _collectSections(issue, pageMetas, textOpts = {}) {
 }
 
 function _figurenInfo(bookId, userEmail, figuren) {
+  const births = birthEventsForBook(bookId, userEmail);
   return figuren.map(f => {
-    const { birth } = resolveBirth(birthCandidates(bookId, userEmail, f));
+    const { birth } = resolveBirth(birthCandidates(bookId, userEmail, f, null, births));
     if (!birth) return `${f.name}: Geburtsdatum unbekannt`;
     const datum = [birth.d, birth.m, birth.y].filter(x => x != null).join('.');
     return `${f.name}: geboren ${datum}`;

@@ -26,6 +26,7 @@
 
   <!-- Sync-Status -->
   <div x-show="bookStatsSyncStatus" class="card-status" x-html="bookStatsSyncStatus"></div>
+  <div x-show="bookStatsLoadError" class="card-status card-status--error" x-text="bookStatsLoadError"></div>
 
   <!-- Metrik- & Zeitraum-Umschalter -->
   <div x-show="bookStatsHasAnyData()" class="book-stats-controls">

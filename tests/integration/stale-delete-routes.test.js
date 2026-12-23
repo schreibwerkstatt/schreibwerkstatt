@@ -137,7 +137,7 @@ test('PUT /figures/:book_id: ungültiger Body → 400 mit error_code', async () 
   assert.equal((await put({ figuren: [{ id: 'fig_1', name: ' ' }] })).json?.error_code, 'NAME_REQUIRED');
   const dup = await put({ figuren: [{ id: 'fig_1', name: 'A' }, { id: 'fig_1', name: 'B' }] });
   assert.equal(dup.status, 400);
-  assert.equal(dup.json?.reason, 'duplicate');
+  assert.equal(dup.json?.params?.reason, 'duplicate');
   const ok = await put({ figuren: [{ id: 'fig_1', name: 'Anna' }] });
   assert.equal(ok.status, 200);
 });

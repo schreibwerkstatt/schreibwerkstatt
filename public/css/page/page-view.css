@@ -367,7 +367,7 @@
   display: inline-block;
   padding: 0 var(--space-xs, 4px);
   border-radius: var(--radius-none);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: var(--font-em-90);
   font-style: normal;
   line-height: 1.4;

@@ -17,6 +17,15 @@ require('../migrations');
 
 const MAX_ALIAS_LEN = 200;
 
+/** SQL-Ausdruck: Aliasse der Figur-Zeile `t` (Tabellen-Alias) als JSON-Array —
+ *  für jeden Loader, der Namensmuster baut (lib/figure-name-patterns.js#figurePatterns):
+ *  Erwähnungs-Index, Alters-Analyse, Idiolekt, Schulweg-/Stationen-Vorschlag,
+ *  Buch-Chat get_dialogue. */
+function figureAliasesSql(t) {
+  if (!/^[a-z_][a-z0-9_]*$/i.test(t)) throw new Error(`figureAliasesSql: ungueltiger Alias «${t}»`);
+  return `(SELECT json_group_array(a.alias) FROM figure_aliases a WHERE a.figure_id = ${t}.id)`;
+}
+
 /** Aliasse aller Figuren eines Buchs/Users: Map(figures.id → [alias]). */
 function listFigureAliasesByFigure(bookId, userEmail) {
   const rows = db.prepare(`
@@ -55,4 +64,4 @@ function addFigureAliases(figureId, bookId, names) {
   return added;
 }
 
-module.exports = { listFigureAliasesByFigure, addFigureAliases };
+module.exports = { figureAliasesSql, listFigureAliasesByFigure, addFigureAliases };

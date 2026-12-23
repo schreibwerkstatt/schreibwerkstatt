@@ -19,6 +19,9 @@ export function registerBookStatsCard() {
     bookStatsData: [],
     bookStatsLoading: false,
     bookStatsSyncStatus: '',
+    // Ladefehler einer oder aller Quellen (eigene Zeile neben dem Sync-Status).
+    bookStatsLoadError: '',
+    _memos: {},
     bookStatsMetric: METRIC_DEFAULT,
     bookStatsRange: 0,
     bookStatsShowAvg: true,
@@ -64,6 +67,8 @@ export function registerBookStatsCard() {
         load: (root) => this.loadBookStats(Alpine.store('nav').selectedBookId),
         resetState: {
           bookStatsData: [],
+          bookStatsLoadError: '',
+          _memos: {},
           bookStatsAvg: null,
           bookStatsCoverage: null,
           bookStatsDelta: null,
@@ -76,6 +81,8 @@ export function registerBookStatsCard() {
         onViewReset: (e, ctx) => {
           ctx.bookStatsData = [];
           ctx.bookStatsSyncStatus = '';
+          ctx.bookStatsLoadError = '';
+          ctx._memos = {};
           ctx.bookStatsAvg = null;
           ctx.bookStatsCoverage = null;
           ctx.bookStatsDelta = null;

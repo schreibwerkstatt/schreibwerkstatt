@@ -161,10 +161,12 @@ export function graphTheme(container) {
 
 // Theme-Wechsel beobachten. Canvas-Inhalte reagieren nicht von selbst auf einen
 // `data-theme`-Wechsel — jeder Graph muss neu zeichnen. Rückgabe ist der Observer;
-// der Aufrufer trennt ihn in destroy().
-export function observeThemeChange(onChange) {
+// der Aufrufer trennt ihn in destroy(). `alsoLocale`: auch bei Sprachwechsel
+// (`lang` am Dokument, gesetzt von changeLocale) — für Canvas mit Beschriftung.
+export function observeThemeChange(onChange, { alsoLocale = false } = {}) {
   const obs = new MutationObserver(onChange);
-  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const attributeFilter = alsoLocale ? ['data-theme', 'lang'] : ['data-theme'];
+  obs.observe(document.documentElement, { attributes: true, attributeFilter });
   return obs;
 }
 

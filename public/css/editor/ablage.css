@@ -5,7 +5,10 @@
    aus layout/aside-split.css) und Panel in der rechten Spalte des Bucheditors
    (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste). Die Liste selbst
    (partials/ablage-list.html) folgt DESIGN.md «Listenzeile mit Anriss»:
-   Kopf (Herkunft + ⋯) → Anriss → Fuss (wer, wann, Länge, Einfügen). */
+   Kopf (Herkunft + ⋯) → Anriss → Notiz → Fuss (wer, wann, Länge, Vermerk
+   «eingefügt», Einfügen). Darüber die Suche als `.filter-bar`. */
+
+.ablage-filter { margin-bottom: var(--space-xs); }
 
 .ablage-list {
   list-style: none;
@@ -47,6 +50,35 @@
   -webkit-line-clamp: 4;
   line-clamp: 4;
   overflow: hidden;
+}
+
+/* Notiz des Autors: eigene Zeile unter dem Anriss, gedämpft und kursiv, damit
+   sie sich vom Passagentext absetzt. */
+.ablage-item-note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-style: italic;
+  color: var(--color-subtle);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.ablage-note-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.ablage-note-input {
+  width: 100%;
+  font-size: var(--font-size-xs);
+  field-sizing: content;
+  min-height: 2lh;
+  resize: vertical;
+}
+.ablage-note-actions {
+  display: flex;
+  gap: var(--space-xs);
+  justify-content: flex-end;
 }
 
 .ablage-item-foot {

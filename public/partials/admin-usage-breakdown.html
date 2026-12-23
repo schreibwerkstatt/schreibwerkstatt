@@ -36,11 +36,11 @@
         <template x-for="r in sorted" :key="r.key">
           <tr>
             <td x-text="r.label"></td>
-            <td class="admin-usage-cell-num" x-text="adminUsageInt(r.calls)"></td>
-            <td class="admin-usage-cell-num" x-text="adminUsageInt(r.tokensIn)"></td>
-            <td class="admin-usage-cell-num" x-text="adminUsageInt(r.tokensOut)"></td>
-            <td class="admin-usage-cell-num" x-text="adminUsageMoney(r.usd)"></td>
-            <td class="admin-usage-cell-num" x-text="adminUsagePct(r.share)"></td>
+            <td class="num" x-text="adminUsageInt(r.calls)"></td>
+            <td class="num" x-text="adminUsageInt(r.tokensIn)"></td>
+            <td class="num" x-text="adminUsageInt(r.tokensOut)"></td>
+            <td class="num" x-text="adminUsageMoney(r.usd)"></td>
+            <td class="num" x-text="adminUsagePct(r.share)"></td>
           </tr>
         </template>
       </tbody>
@@ -82,12 +82,12 @@
                 <span class="internal-link text-link" @click="adminUsageShowBreakdown(row.email)" x-text="row.label"></span>
               </td>
               <template x-for="(col, i) in adminUsageMatrix().cols" :key="col.key">
-                <td class="admin-usage-cell-num" :class="row['c' + i] ? '' : 'admin-usage-cell--zero'"
+                <td class="num" :class="row['c' + i] ? '' : 'admin-usage-cell--zero'"
                     x-text="row['c' + i] ? adminUsageMoney(row['c' + i]) : '—'"></td>
               </template>
-              <td class="admin-usage-cell-num" :class="row.other ? '' : 'admin-usage-cell--zero'"
+              <td class="num" :class="row.other ? '' : 'admin-usage-cell--zero'"
                   x-text="row.other ? adminUsageMoney(row.other) : '—'"></td>
-              <td class="admin-usage-cell-num admin-usage-cell--total" x-text="adminUsageMoney(row.total)"></td>
+              <td class="num admin-usage-cell--total" x-text="adminUsageMoney(row.total)"></td>
             </tr>
           </template>
         </tbody>

@@ -2,8 +2,8 @@
      Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
      buchorganizer.html; Ziel = { kind, id }, aufgelöst über orgMenuChapter() /
      orgMenuPage() (book-organizer/menu.js). Im Namensfeld bleibt der native
-     Rechtsklick. Höher-/Tieferstufen stehen zusätzlich als Icons in der
-     Kapitel-Kopfzeile. -->
+     Rechtsklick. Jede Aktion steht nur hier, nicht zusätzlich in der Zeile
+     (Tastatur-Umbau: Alt+Shift+Pfeile im Namensfeld). -->
 <template x-teleport="body">
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-if="orgMenuChapter()">

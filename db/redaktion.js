@@ -143,6 +143,16 @@ function listBookStatus(bookId) {
   return out;
 }
 
+const _stmtUsedBy = db.prepare('SELECT 1 FROM page_editorial_status WHERE updated_by = ? LIMIT 1');
+
+/** Hat der User irgendwo (in irgendeinem Buch) einen Stand gesetzt? Zählt den
+ *  aktuellen Stand, nicht die Historie: wer alle Stufen wieder entfernt, gilt
+ *  als Nicht-Nutzer. */
+function userUsesEditStatus(userEmail) {
+  if (!userEmail) return false;
+  return !!_stmtUsedBy.get(String(userEmail));
+}
+
 function _invalid(status) {
   const err = new Error(`Ungueltiger Bearbeitungsstand: ${status}`);
   err.code = 'INVALID_STATUS';
@@ -270,6 +280,6 @@ module.exports = {
   REDAKTION_STATUS, MANUSKRIPT_STATUS, ALL_STATUS,
   REDAKTION_STATUS_DONE, MANUSKRIPT_STATUS_DONE,
   statusChain, isValidRedaktionStatus, statusRank,
-  getPageStatus, listBookStatus, setPageStatus, setPagesStatus, statusCounts, statusHistory,
+  getPageStatus, listBookStatus, userUsesEditStatus, setPageStatus, setPagesStatus, statusCounts, statusHistory,
   doneUnchangedPageIds,
 };

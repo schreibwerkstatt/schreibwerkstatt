@@ -25,7 +25,7 @@
   <p class="muted-msg muted-msg--sm" x-show="motivQuery && !motivGroups().length" x-text="$app.t('motiv.outline.noMatch')"></p>
 
   <div class="motiv-outline-scroll" x-show="motivGroups().length">
-    <table class="motiv-outline-table"
+    <table class="data-table data-table--dense motiv-outline-table"
            x-data="sortableTable({
              rows: () => outlineRows(),
              defaultKey: 'pos',
@@ -33,15 +33,15 @@
              types: { pos: 'number', name: 'string', occ: 'number', avg: 'number', links: 'number', rels: 'number', checks: 'number' },
            })">
       <thead><tr>
-        <th class="motiv-outline-num" x-bind="sortTh('pos')" :data-tip="$app.t('motiv.outline.col.posTip')">#</th>
+        <th class="num" x-bind="sortTh('pos')" :data-tip="$app.t('motiv.outline.col.posTip')">#</th>
         <th x-bind="sortTh('name')" x-text="$app.t('motiv.outline.col.name')"></th>
         <th x-text="$app.t('motiv.outline.col.triggers')"></th>
-        <th class="motiv-outline-num" x-bind="sortTh('occ')" x-text="$app.t('motiv.outline.col.occ')"></th>
-        <th class="motiv-outline-num" x-bind="sortTh('avg')" :data-tip="$app.t('motiv.occ.confidence')" x-text="$app.t('motiv.outline.col.avg')"></th>
+        <th class="num" x-bind="sortTh('occ')" x-text="$app.t('motiv.outline.col.occ')"></th>
+        <th class="num" x-bind="sortTh('avg')" :data-tip="$app.t('motiv.occ.confidence')" x-text="$app.t('motiv.outline.col.avg')"></th>
         <th x-text="$app.t('motiv.outline.col.spark')"></th>
-        <th class="motiv-outline-num" x-bind="sortTh('links')" x-text="$app.t('motiv.outline.col.links')"></th>
-        <th class="motiv-outline-num" x-bind="sortTh('rels')" x-text="$app.t('motiv.outline.col.rels')"></th>
-        <th class="motiv-outline-num" x-bind="sortTh('checks')" x-text="$app.t('motiv.outline.col.checks')"></th>
+        <th class="num" x-bind="sortTh('links')" x-text="$app.t('motiv.outline.col.links')"></th>
+        <th class="num" x-bind="sortTh('rels')" x-text="$app.t('motiv.outline.col.rels')"></th>
+        <th class="num" x-bind="sortTh('checks')" x-text="$app.t('motiv.outline.col.checks')"></th>
         <th class="motiv-outline-actions"></th>
       </tr></thead>
       <template x-for="it in outlineItems(sorted)" :key="it.key">
@@ -95,7 +95,7 @@
           <template x-if="it.kind === 'motif'">
             <tr class="motiv-outline-row hover-reveal-host" :class="{ 'is-open': selectedMotifId === it.m.id }"
                 @contextmenu="openTreeMenu($event, 'motif', it.m.id)" x-long-press>
-              <td class="motiv-outline-num motiv-outline-muted" x-text="(it.r.pos % 100000) + 1"></td>
+              <td class="num motiv-outline-muted" x-text="(it.r.pos % 100000) + 1"></td>
               <td class="motiv-outline-namecell"><div class="motiv-outline-namewrap">
                 <button type="button" class="motiv-outline-name" :class="{ 'motiv-outline-name--ghost': isGhost(it.m) }"
                         :aria-expanded="selectedMotifId === it.m.id"
@@ -108,9 +108,9 @@
               </div></td>
               <td class="motiv-outline-triggers truncate"
                   x-text="(it.m.trigger_terms || []).length ? it.m.trigger_terms.join(', ') : '—'"></td>
-              <td class="motiv-outline-num" x-text="it.r.occ"
+              <td class="num" x-text="it.r.occ"
                   :data-tip="it.r.strong > 0 ? $app.tn('motiv.tip.strong', it.r.strong) : null"></td>
-              <td class="motiv-outline-num motiv-outline-muted" x-text="it.r.avg >= 0 ? it.r.avg + '%' : '—'"></td>
+              <td class="num motiv-outline-muted" x-text="it.r.avg >= 0 ? it.r.avg + '%' : '—'"></td>
               <td>
                 <span class="motiv-spark motiv-spark--wide" role="img"
                       :aria-label="$app.tn('motiv.outline.sparkLabel', it.r.occ)">
@@ -120,9 +120,9 @@
                   </template>
                 </span>
               </td>
-              <td class="motiv-outline-num" x-text="it.r.links"></td>
-              <td class="motiv-outline-num" x-text="it.r.rels"></td>
-              <td class="motiv-outline-num">
+              <td class="num" x-text="it.r.links"></td>
+              <td class="num" x-text="it.r.rels"></td>
+              <td class="num">
                 <span x-show="it.r.checks > 0" class="badge-warn" x-text="it.r.checks"></span>
                 <span x-show="!it.r.checks" class="motiv-outline-muted">—</span>
               </td>

@@ -144,8 +144,10 @@ Eine Zerlegung (`sentenceRanges` in [public/js/shared/sentence-split.js](../publ
 LIX/Flesch, die Drilldown-Beispiele und die Satzzahl `page_stats.sentences` (Autorenprofil,
 Analyse-Werkzeug der agentischen Chats). Die Buch-Satzlänge der Buchentwicklung
 (`book_stats_history.avg_sentence_len`) ist Σ Wörter in Sätzen / Σ Sätze derselben
-Zerlegung ([routes/sync.js](../routes/sync.js)#`syncBook`). Kein Satzende ist ein Punkt nach Abkürzung
-(`_ABBREVIATIONS`), Einzelbuchstabe oder Zahl („z. B.", „Dr.", „am 3. Mai") und ein
+Zerlegung ([routes/sync.js](../routes/sync.js)#`syncBook`). Kein Satzende ist ein Punkt nach Abkürzung,
+Einzelbuchstabe oder Ordnungszahl („z. B.", „Dr.", „am 3. Mai"; nicht „Sie war 17. Dann";
+Regel [shared/abbreviation-dot.js](../public/js/shared/abbreviation-dot.js), eine mit
+Synonym-Kontext, semantischer Suche, Alters-Scan und Finetune-Export) und ein
 Terminator, nach dem es kleingeschrieben weitergeht (Dialog-Einschub «Komm!», rief er.;
 Auslassung „…" mitten im Satz). Wörter sind Buchstabenfolgen aller Schriften (`\p{L}`).
 Ein Zeilenwechsel (`\n`) beendet immer einen Satz: der Prosatext entsteht über
@@ -191,6 +193,11 @@ eines Kapitels zu bestimmen. Die Spalte ist richtungslos gefärbt (Primary-Skala
 
 ## Querverweis Wortschatz
 
-Die Wiederholungs-Spalte zählt innerhalb einzelner Seiten. Buchweite Lieblingswörter
+Die Wiederholungs-Spalte zählt innerhalb einzelner Seiten, Wörter ab 4 Zeichen ohne
+Funktionswörter und Eigennamen samt Genitiv («Stefans»; `nameStopwords` aus [style-analysis.js](../public/js/shared/style-analysis.js), Eingabe `properNames`), gezählt je Grundform
+(«Hauses» = Haus, [shared/repetition-key.js](../public/js/shared/repetition-key.js)) — dieselbe Stoppwort-Menge und
+dieselben Schlüssel wie die Wortwiederholung der
+Stilmarkierungen ([shared/repetition-stopwords.js](../public/js/shared/repetition-stopwords.js)).
+Buchweite Lieblingswörter
 stehen in der Wortschatz-Karte ([wortschatz.md](wortschatz.md)); der Link unter der Tabelle
 und im Detail-Panel der Wiederholungs-Spalte öffnet sie über `toggleWortschatzCard`.

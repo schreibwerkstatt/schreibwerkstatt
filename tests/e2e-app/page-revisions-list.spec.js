@@ -103,7 +103,7 @@ test('Revisionsliste: Sitzung, Vergleich, Anheften, Sperre im Edit-Modus', async
     await expect(dlg.locator('.revision-viewer__hint').filter({ hasText: await t(page, 'editor.revisions.viewer.noChangesCurrent') })).toBeVisible();
 
     // Vorgaengerin im Vergleich: Text-Save davor → echter Unterschied.
-    await dlg.locator('.revision-viewer__nav .revision-viewer__btn').first().click();
+    await dlg.locator('.revision-viewer__nav .confirm-dialog-btn').first().click();
     await dlg.locator('.revision-viewer__compare .tabs-btn').first().click();
     await expect(dlg.locator('.revision-diff-body .diff-add').first()).toBeVisible();
 

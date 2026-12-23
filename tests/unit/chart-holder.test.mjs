@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const observers = [];
 globalThis.MutationObserver = class {
   constructor(cb) { this.cb = cb; this.connected = false; observers.push(this); }
-  observe() { this.connected = true; }
+  observe(_el, opts) { this.connected = true; this.opts = opts; }
   disconnect() { this.connected = false; }
 };
 globalThis.document = { documentElement: {} };
@@ -43,4 +43,14 @@ test('ensureThemeRedraw: einmalig, feuert nur mit Chart, disconnect trennt', () 
   assert.equal(obs.connected, false);
   h.ensureThemeRedraw(() => {});
   assert.equal(observers.length, before + 2, 'nach disconnect neu anhängbar');
+});
+
+test('ensureThemeRedraw zeichnet auch bei Sprachwechsel (lang am Dokument) neu', () => {
+  const h = createChartHolder();
+  const before = observers.length;
+  h.ensureThemeRedraw(() => {});
+  const obs = observers.at(-1);
+  assert.equal(observers.length, before + 1);
+  assert.deepEqual([...obs.opts.attributeFilter].sort(), ['data-theme', 'lang']);
+  h.disconnect();
 });

@@ -40,6 +40,8 @@ export function registerUserSettingsCard() {
     userSettingsFocusGranularity: 'paragraph',
     userSettingsNameAutocomplete: false,
     userSettingsStyleMarks: normalizeStyleMarkPrefs(null),
+    // Bücher, in denen Schreibhilfen übersteuert sind (GET /me/books/writing-aids).
+    userSettingsWritingAidsIds: [],
     // Kontaktdaten für Einreichungen (public/js/shared/author-contact.js)
     userSettingsContact: normalizeContact(null),
     userSettingsDailyGoal: 0,
@@ -152,6 +154,7 @@ export function registerUserSettingsCard() {
     async _loadAll() {
       await Promise.all([
         this.loadUserSettings(),
+        this.loadWritingAidsOverrides(),
         this.loadDictEntries(),
         this.loadLtRules(),
         this.loadAiAccess(),

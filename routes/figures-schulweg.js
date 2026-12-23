@@ -32,7 +32,7 @@ const { resolveBirthsForFigures } = require('../lib/figure-birth');
 const { getBookHandlungsjahr } = require('../db/book-settings');
 const {
   listSchoolPaths, getSchoolPath, findFigureForSchoolPath, listFiguresForSchoolPath,
-  setSchoolPath, clearSchoolPathVorschlag,
+  setSchoolPath, clearSchoolPathVorschlag, acceptSchoolPathVorschlag,
 } = require('../db/figure-school-paths');
 const { checkExpectedFigure } = require('./figure-expect');
 const logger = require('../logger');
@@ -133,10 +133,9 @@ router.post('/:book_id/schulwege/:fig_id/uebernehmen', aclParamGuard('editor'), 
     repetitionen: [...(cur.repetitionen || []), ...(v.repetition ? [v.repetition] : [])],
   }, scope, { strict: false });
   if (!fields) return;
-  setSchoolPath(scope.fig.id, fields, 'ki');
-  clearSchoolPathVorschlag(scope.fig.id);
+  const saved = acceptSchoolPathVorschlag(scope.fig.id, fields);
   logger.info(`[schulweg] Vorschlag übernommen figur=${scope.fig.id} weg=${fields.weg || 'standard'} repetitionenEntfernt=${fields.entfernt}`);
-  res.json({ ok: true, schulweg: _out(getSchoolPath(scope.fig.id)), repetitionen_entfernt: fields.entfernt });
+  res.json({ ok: true, schulweg: _out(saved), repetitionen_entfernt: fields.entfernt });
 });
 
 router.delete('/:book_id/schulwege/:fig_id/vorschlag', aclParamGuard('editor'), (req, res) => {

@@ -20,7 +20,7 @@
      x-text="$app.t('wortschatz.terms.keyHint')"></p>
   <div x-show="!wortschatzTerms.length" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.terms.empty')"></div>
   <div class="table-scroll" x-show="wortschatzTerms.length">
-    <table class="wortschatz-table"
+    <table class="data-table data-table--dense wortschatz-table"
            x-data="sortableTable({
              rows: () => wortschatzTerms,
              defaultKey: 'count',
@@ -46,9 +46,9 @@
               <span class="wortschatz-forms" x-show="t.forms" :data-tip="$app.t('wortschatz.terms.formsTip')"
                     x-text="wsForms(t.forms)"></span>
             </td>
-            <td class="wortschatz-num" x-text="wsNum(t.count)"></td>
-            <td class="wortschatz-num" x-show="wortschatzHasSpread" x-text="wsNum(t.chapter_spread)"></td>
-            <td class="wortschatz-num" x-show="wortschatzHasKeyness">
+            <td class="num" x-text="wsNum(t.count)"></td>
+            <td class="num" x-show="wortschatzHasSpread" x-text="wsNum(t.chapter_spread)"></td>
+            <td class="num" x-show="wortschatzHasKeyness">
               <span class="tag" :class="wsKeynessClass(t.keyness)" x-text="wsNum(t.keyness, 1)"></span>
             </td>
             <td>

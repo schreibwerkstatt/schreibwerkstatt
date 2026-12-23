@@ -31,7 +31,8 @@ const FORECAST_MAX_DAYS = 5000;
 export function computeBookGoals(booksDetail, historyRows = [], todayLocal = new Date()) {
   const isoToday = localIsoDate(new Date(todayLocal));
   // Basis-Snapshot je Buch = letzter Snapshot strikt vor heute.
-  const baseSnap = snapshotPerBookOnOrBefore(historyRows, localIsoDaysAgo(1, new Date(todayLocal)));
+  const yesterdayIso = localIsoDaysAgo(1, new Date(todayLocal));
+  const baseSnap = snapshotPerBookOnOrBefore(historyRows, yesterdayIso);
 
   // Tempo-Basis (ohne Importe): juengster Snapshot gegen den letzten on-or-before (heute −
   // FORECAST_PACE_DAYS). Ein juengeres Buch hat keinen so alten Snapshot —
@@ -81,6 +82,10 @@ export function computeBookGoals(booksDetail, historyRows = [], todayLocal = new
     const prevWritten = base ? valuesOfSnap(base).chars : (createdToday ? 0 : null);
     const liveWritten = chars - (Number(latestSnap?.imported_chars) || 0);
     const charsToday = prevWritten == null ? 0 : Math.max(0, liveWritten - prevWritten);
+    // Naeherung: der Vergleichsstand ist nicht von gestern (ausgefallener
+    // Nacht-Sync → «Heute» enthaelt mehrere Tage) oder fehlt ganz (nicht messbar).
+    const todaySince = base ? base.recorded_at : null;
+    const todayApprox = !createdToday && (!base || base.recorded_at < yesterdayIso);
 
     // ── Fertigstellungs-Prognose ─────────────────────────────────────────────
     // Ein als fertig markiertes Buch bekommt keine — es waechst nicht mehr.
@@ -147,6 +152,8 @@ export function computeBookGoals(booksDetail, historyRows = [], todayLocal = new
       onTrack,
       // Tagesziel-Block.
       charsToday,
+      todayApprox,
+      todaySince,
       dailyGoalChars: hasDailyGoal ? dailyGoal : null,
       hasDailyGoal,
       dailyReached: hasDailyGoal && charsToday >= dailyGoal,

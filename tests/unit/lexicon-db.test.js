@@ -190,3 +190,16 @@ test('loadPeerStats: nur Bücher desselben Buchtyps, Fensterwerte nur mit vollem
   typ(10, 'lyrik');
   assert.equal(lexiconDb.loadPeerStats(10, 8, 'de', 1000), null, 'ohne gleichartiges Buch kein Vergleich');
 });
+
+test('Wortschatz-Scan: Figuren mit Rufnamen und Aliassen, beide in der Eingangs-Signatur', () => {
+  const { loadScanNames, scanInputs } = require('../../lib/lexicon-scan-inputs');
+  seedBook(20, AUTOR);
+  const fig = db.prepare(`INSERT INTO figures (book_id, fig_id, name, weitere_namen, updated_at, user_email)
+                          VALUES (20, 'f20', 'Charlotte', '["Lotti"]', '2026-01-01T00:00:00Z', ?)`).run(AUTOR).lastInsertRowid;
+  const before = scanInputs(20, []).inputSig;
+  db.prepare('INSERT INTO figure_aliases (figure_id, book_id, alias) VALUES (?, ?, ?)').run(fig, 20, 'Lotte');
+  const [f] = loadScanNames(20).figures;
+  assert.deepEqual(JSON.parse(f.weitere_namen), ['Lotti']);
+  assert.deepEqual(JSON.parse(f.aliases), ['Lotte']);
+  assert.notEqual(scanInputs(20, []).inputSig, before, 'neuer Alias → neuer Scan');
+});

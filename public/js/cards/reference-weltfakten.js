@@ -6,6 +6,7 @@
 
 import { fetchJson } from '../utils.js';
 import { ctxRow } from './reference-rows.js';
+import { loadToken } from './book-guard.js';
 
 const normName = (s) => String(s || '').trim().toLowerCase();
 
@@ -50,20 +51,22 @@ export const referenceWeltfaktenMethods = {
   async _loadReferenceWeltfakten() {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.referenceWeltfakten = []; return; }
+    // Laufnummer: überlappende Läufe (schnelles Aus-/Einblenden) — nur der jüngste schreibt.
+    const isCurrent = loadToken(this, '_refWeltfaktenSeq', bookId);
     this.referenceWeltfaktenLoading = true;
     this.referenceWeltfaktenError = '';
     try {
       const data = await fetchJson(`/world-facts/${encodeURIComponent(bookId)}`);
-      if (this._staleBook(bookId)) return;
+      if (!isCurrent()) return;
       this.referenceWeltfakten = Array.isArray(data?.fakten) ? data.fakten : [];
     } catch {
-      if (this._staleBook(bookId)) return;
+      if (!isCurrent()) return;
       // Fehler sagen statt «Keine Welt-Fakten» — ein Netzausfall sähe sonst
       // aus wie ein Buch ohne Welt.
       this.referenceWeltfakten = [];
       this.referenceWeltfaktenError = window.__app.t('reference.weltfakten.loadError');
     } finally {
-      if (!this._staleBook(bookId)) this.referenceWeltfaktenLoading = false;
+      if (isCurrent.latest()) this.referenceWeltfaktenLoading = false;
     }
   },
 

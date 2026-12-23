@@ -12,6 +12,7 @@
 import { EVT } from '../../events.js';
 import { STYLE_KINDS } from '../../shared/style-analysis.js';
 import { saveStyleMarkPrefs } from './style-marks-prefs.js';
+import { openBookSettingsTab } from '../../book/book-settings/open-tab.js';
 
 const card = () => window.__notebookCard;
 
@@ -53,6 +54,11 @@ export const notebookTrampoline = {
   styleMarkKinds() { return STYLE_KINDS; },
   // Lesbarkeit je Absatz (readability-gutter.js): eigener Key im selben Pref.
   toggleReadabilityMarks() { saveStyleMarkPrefs({ readability: !window.Alpine?.store('shell')?.styleMarks?.readability }).catch(() => {}); },
+  // Übersteuert das offene Buch den Schalter (Bucheinstellungen → Schreibhilfen),
+  // ist er im Menü gesperrt; der Verweis öffnet den Reiter.
+  styleMarksBookLocked() { return !!window.Alpine?.store('shell')?.writingAids?.styleMarks; },
+  readabilityBookLocked() { return typeof window.Alpine?.store('shell')?.writingAids?.readability === 'boolean'; },
+  openWritingAidsSettings() { openBookSettingsTab('aids'); },
   notebookUndo() { card()?.notebookUndo(); },
   notebookRedo() { card()?.notebookRedo(); },
   notebookCanUndo() { return !!card()?.notebookCanUndo(); },

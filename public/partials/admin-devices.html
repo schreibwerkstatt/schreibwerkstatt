@@ -44,7 +44,7 @@
           <th x-bind="sortTh('platform')" x-text="$app.t('admin.devices.col.platform')"></th>
           <th x-bind="sortTh('scopes')" x-text="$app.t('admin.devices.col.scope')"></th>
           <th x-bind="sortTh('client_version')" x-text="$app.t('admin.devices.col.version')"></th>
-          <th x-bind="sortTh('use_count')" class="admin-pool-num" x-text="$app.t('admin.devices.col.uses')"></th>
+          <th x-bind="sortTh('use_count')" class="num" x-text="$app.t('admin.devices.col.uses')"></th>
           <th x-bind="sortTh('last_used_at')" x-text="$app.t('admin.devices.col.lastUsed')"></th>
           <th x-text="$app.t('admin.devices.col.lastIp')"></th>
           <th x-text="$app.t('admin.devices.col.status')"></th>
@@ -64,7 +64,7 @@
                     :data-tip="$app.t('admin.devices.outdatedTip')"
                     x-text="$app.t('admin.devices.outdated')"></span>
             </td>
-            <td class="admin-pool-num" x-text="d.use_count ?? 0"></td>
+            <td class="num" x-text="d.use_count ?? 0"></td>
             <td x-text="adminFmtDateTime(d.last_used_at)"></td>
             <td><code class="muted-msg muted-msg--sm" x-text="d.last_used_ip || '—'"></code></td>
             <td x-text="devicesStatus(d)"></td>

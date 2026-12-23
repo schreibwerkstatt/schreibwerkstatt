@@ -223,17 +223,10 @@
 }
 
 /* API-Tab: Token-Liste, Plain-Token-Reveal, Scrape-Snippets */
-.admin-api-tokens-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
-
+/* Grundform `.data-table` (components/data-table.css); Token und Notiz können
+   umbrechen, darum oben ausgerichtet. */
 .admin-api-tokens-table th,
 .admin-api-tokens-table td {
-  text-align: left;
-  padding: var(--space-sm) var(--space-md);
-  border-bottom: 1px solid var(--color-border);
   vertical-align: top;
 }
 
@@ -263,7 +256,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   word-break: break-all;
   user-select: all;
@@ -275,7 +268,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-none);
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   overflow-x: auto;
   white-space: pre;

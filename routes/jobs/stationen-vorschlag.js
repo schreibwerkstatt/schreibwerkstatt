@@ -30,7 +30,7 @@ const { resolveProvider } = require('../../lib/ai');
 const { listFiguresForSchoolPath } = require('../../db/figure-school-paths');
 const { listStationenForFigure, replaceVorschlaege } = require('../../db/figure-stationen');
 const { resolveBirthsForFigures } = require('../../lib/figure-birth');
-const { buildFigureNamePatterns } = require('../../lib/page-index');
+const { figurePatternEntries } = require('../../lib/figure-name-patterns');
 const { buildNameIndex, foldWord } = require('../../lib/figure-age');
 const { figureStationen } = require('../../lib/esm-bridge');
 const stellenLib = require('./shared/figure-stellen');
@@ -159,7 +159,7 @@ async function runStationenVorschlagJob(jobId, bookId, userEmail, { nachKatalog 
     const pageTexts = await loadFigurePageTexts(bookId, userEmail, signal());
     throwIfAborted();
 
-    const nameIndex = buildNameIndex(figuren.map(f => ({ id: f.id, patterns: buildFigureNamePatterns(f.name, f.kurzname, f.weitere_namen) })));
+    const nameIndex = buildNameIndex(figurePatternEntries(figuren));
     const berufStellen = nameIndex ? stellenLib.collectStellen(pageTexts, nameIndex, BERUF_RE) : new Map();
     const hobbyStellen = nameIndex ? stellenLib.collectStellen(pageTexts, nameIndex, HOBBY_RE) : new Map();
 

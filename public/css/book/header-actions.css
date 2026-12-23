@@ -252,7 +252,7 @@
 .avatar-menu-item-key {
   font-size: var(--font-size-xs);
   color: var(--color-subtle);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: var(--font-mono);
   border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 0 var(--space-6);

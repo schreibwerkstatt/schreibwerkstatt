@@ -22,7 +22,7 @@
       <p class="card-form-hint" x-text="$app.t('docxReview.importHint')"></p>
       <div class="docx-review-pick" x-show="!reviewFile">
         <button type="button" :disabled="reviewBusy || !$store.nav.selectedBookId" @click="$refs.reviewInput.click()">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
           <span x-text="$app.t('docxReview.pick')"></span>
         </button>
         <input type="file" hidden x-ref="reviewInput"

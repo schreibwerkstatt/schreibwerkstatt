@@ -23,6 +23,7 @@ import { presenceMethods } from '../book/figuren-presence.js';
 import { figurenAlterMethods } from '../book/figuren-alter.js';
 import { figurenLebenslaufMethods } from '../book/figuren-lebenslauf.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
+import { catalogListToken } from './catalog-store.js';
 import { CARD_REQUEST } from './card-request.js';
 import { EVT } from '../events.js';
 import { attachFullscreenSync } from '../fullscreen.js';
@@ -44,6 +45,18 @@ import { figurenSchulwegMethods } from '../book/figuren-schulweg.js';
 import { figurenStationenMethods } from '../book/figuren-stationen.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
+
+// Job-Typ → Nachlader der Karte und Feld mit der Job-ID des Laufs, den die Karte
+// selbst pollt. Läufe, die die Komplettanalyse einreiht, enden ohne Poller der
+// Karte: ihr Ende (`job:finished` aus der Job-Queue) lädt nach. Den eigenen Lauf
+// lädt das onDone des Pollers — der Listener überspringt ihn, sonst lüde er doppelt.
+// `onlyIfLoaded`: der Alters-Index wird erst beim Öffnen des Reiters geholt; ohne
+// geladenen Stand holt ihn ensureFigurenAlter ohnehin frisch.
+const FIGUREN_JOB_RELOAD = {
+  'figur-alter': { load: 'loadFigurenAlter', ownJob: '_figurenAlterJobId', onlyIfLoaded: '_figurenAlterLoadedBookId' },
+  'schulweg-vorschlag': { load: 'loadFigurenSchulwege', ownJob: '_figurSchulJobId' },
+  'stationen-vorschlag': { load: 'loadFigurenStationen', ownJob: '_figurStationJobId' },
+};
 
 // Felder, die die Listensuche trifft. Der Typ zählt mit seinem angezeigten
 // Label (`typLabel`), nicht dem Persistenz-Key — gesucht wird, was man liest.
@@ -142,6 +155,8 @@ export function registerFigurenCard() {
     figurenAlterStatus: '',
     figurenAlterOpenId: null,
     _figurenAlterPollTimer: null,
+    // Job-ID des Laufs, den die Karte selbst pollt (FIGUREN_JOB_RELOAD).
+    _figurenAlterJobId: null,
     _figurenAlterLoadedBookId: null,
     // Lebenslauf (6. Reiter): NUR die Anzeige-Wahl. Die Matrix selbst faellt aus
     // `catalog.figuren` — kein eigener Fetch, kein eigener Index, kein Job.
@@ -190,6 +205,7 @@ export function registerFigurenCard() {
     figurSchulJobProgress: 0,
     figurSchulJobStatus: '',
     _figurSchulPollTimer: null,
+    _figurSchulJobId: null,
     // Berufsweg und Hobbys (book/figuren-stationen.js): `figurStationenData` =
     // { berufe, hobbys } je fig_id aus GET /figures/:id/stationen; null = nicht
     // geladen. `figurStationEdit` = { figId, kind, id|null } der offenen Zeile.
@@ -202,6 +218,7 @@ export function registerFigurenCard() {
     figurStationJobProgress: 0,
     figurStationJobStatus: '',
     _figurStationPollTimer: null,
+    _figurStationJobId: null,
     _figurenNetwork: null,
     _figurenHash: null,
     _figurenNodes: null,
@@ -300,16 +317,19 @@ export function registerFigurenCard() {
         },
         // Sprung auf einen Reiter (Figur in der Liste, Job-Queue: figur-alter → «Alter»).
         tabRequest: { key: CARD_REQUEST.FIGUREN_TAB, apply: (mode) => this.setFigurenGraphModus(mode) },
-        // Schul-/Berufsweg-Vorschläge, die die Komplettanalyse eingereiht hat, enden ohne
-        // Poller der Karte: Vorschläge des aktuellen Buchs nachladen.
+        // Läufe, die die Komplettanalyse eingereiht hat, enden ohne Poller der
+        // Karte: Daten des aktuellen Buchs nachladen (FIGUREN_JOB_RELOAD).
         extraListeners: [{
           type: EVT.JOB_FINISHED,
           handler: (ev) => {
             const d = ev.detail || {};
-            if (d.job?.status !== 'done') return;
-            if (String(d.bookId) !== String(Alpine.store('nav').selectedBookId)) return;
-            if (d.type === 'schulweg-vorschlag') this.loadFigurenSchulwege();
-            else if (d.type === 'stationen-vorschlag') this.loadFigurenStationen();
+            const spec = FIGUREN_JOB_RELOAD[d.type];
+            if (!spec || d.job?.status !== 'done') return;
+            const bookId = String(Alpine.store('nav').selectedBookId);
+            if (String(d.bookId) !== bookId) return;
+            if (d.jobId != null && String(d.jobId) === String(this[spec.ownJob])) return;
+            if (spec.onlyIfLoaded && this[spec.onlyIfLoaded] !== bookId) return;
+            this[spec.load]();
           },
         }],
       });
@@ -358,7 +378,10 @@ export function registerFigurenCard() {
       // Merge) — die Beziehungsprüfung rechnet ohne KI und lädt darum mit.
       // Kennungswechsel (Komplettanalyse vergibt fig_ids neu): auch bei verborgener
       // Karte — sie bleibt warm, ein offenes Formular mit ihr.
-      this.$watch(() => Alpine.store('catalog').figuren, (figuren) => {
+      // Beobachtet wird die Identität der Liste (catalogListToken), nicht die Liste:
+      // Alpines Watch läse sonst jede Figur tief und klonte den Katalog je Lauf.
+      this.$watch(() => catalogListToken('figuren'), () => {
+        const figuren = Alpine.store('catalog').figuren;
         this._figurIdentitaetAbgleich(figuren);
         if (!window.__app.showFiguresCard) return;
         if (figuren?.length) {

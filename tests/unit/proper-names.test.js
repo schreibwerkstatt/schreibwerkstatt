@@ -13,7 +13,6 @@ useTmpDb('proper-names');
 const { db } = require('../../db/connection');
 require('../../db/migrations');
 const { properNames, loadBookProperNames } = require('../../lib/proper-names');
-const { tokenizeNamesForStopwords } = require('../../lib/page-index');
 
 test('properNames: Figuren — Namen ja, Beschreibungen und Beziehungen nein', () => {
   const figures = [
@@ -50,7 +49,7 @@ test('properNames: Orte — nur Stadt/Region/Landschaft, ohne Beschreibung', () 
   ]);
 });
 
-test('loadBookProperNames: liest beide Listen ohne veraltete Einträge, keine Szenentitel', () => {
+test('loadBookProperNames: liest beide Listen ohne veraltete Einträge, keine Szenentitel', async () => {
   db.prepare("INSERT INTO books (book_id, name, created_at, updated_at) VALUES (1, 'B', '2026-01-01', '2026-01-01')").run();
   const fig = db.prepare('INSERT INTO figures (book_id, fig_id, name, kurzname, updated_at, stale) VALUES (1, ?, ?, ?, ?, ?)');
   fig.run('f1', 'Charlotte', 'Lotte', '2026-01-01', 0);
@@ -63,7 +62,8 @@ test('loadBookProperNames: liest beide Listen ohne veraltete Einträge, keine Sz
 
   const names = loadBookProperNames(1);
   assert.deepEqual(names.sort(), ['Basel', 'Charlotte', 'Lotte']);
-  const words = tokenizeNamesForStopwords(names);
+  const { nameStopwords } = await import('../../public/js/shared/style-analysis.js');
+  const words = nameStopwords(names);
   for (const w of ['couch', 'mutter', 'mama', 'tränen', 'glück', 'morgen', 'wohnzimmer']) {
     assert.equal(words.has(w), false, w);
   }

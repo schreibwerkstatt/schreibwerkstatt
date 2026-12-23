@@ -3,9 +3,10 @@
 // Root-Zugriffe via window.__app.
 
 import { fetchJson, sendJson, fmtBytes, fmtDateTime, localeTag, configureLocaleRegion, effectiveRegion } from './utils.js';
-import { tFetchError } from './i18n.js';
-import { normalizeStyleMarkPrefs, STYLE_KINDS, SENTENCE_MAX, REP_WINDOW } from './shared/style-analysis.js';
+import { tFetchError, compareText } from './i18n.js';
+import { normalizeStyleMarkPrefs } from './shared/style-analysis.js';
 import { normalizeContact, CONTACT_FIELDS } from './shared/author-contact.js';
+import { setGlobalWritingPrefs } from './writing-aids.js';
 
 // Protokollwert von DELETE /me/account. Bewusst NICHT lokalisiert und bewusst
 // derselbe String, den der native macOS-Client sendet — der Server kennt genau
@@ -69,8 +70,7 @@ export const userSettingsMethods = {
         daily_goal_minutes: Math.max(0, Math.min(1440, Math.round(Number(this.userSettingsDailyGoal) || 0))),
       });
       window.__app.focusGranularity = this.userSettingsFocusGranularity || 'paragraph';
-      Alpine.store('shell').nameAutocomplete = data?.name_autocomplete === true;
-      Alpine.store('shell').styleMarks = normalizeStyleMarkPrefs(data?.style_marks);
+      setGlobalWritingPrefs({ nameAutocomplete: data?.name_autocomplete === true, styleMarks: data?.style_marks });
       this.userSettingsStyleMarks = normalizeStyleMarkPrefs(data?.style_marks);
       this.userSettingsContact = normalizeContact(data?.contact);
       if (nameChanged && data?.display_name) {
@@ -117,9 +117,24 @@ export const userSettingsMethods = {
     ]);
   },
 
-  /** Kategorien der Stilmarkierungen fürs Formular (Schlüssel + Label-Key). */
-  userSettingsStyleKinds() { return STYLE_KINDS; },
-  userSettingsStyleLimits() { return { sentence: SENTENCE_MAX, rep: REP_WINDOW }; },
+  /** Bücher mit eigenen Schreibhilfen (Bucheinstellungen → Schreibhilfen) —
+   *  für den Hinweis unter den globalen Schaltern. */
+  async loadWritingAidsOverrides() {
+    try {
+      const data = await fetchJson('/me/books/writing-aids');
+      this.userSettingsWritingAidsIds = (data?.overrides || []).map(o => String(o.book_id));
+    } catch {
+      this.userSettingsWritingAidsIds = [];
+    }
+  },
+  /** Namen dieser Bücher (Buchliste aus dem nav-Store), sortiert. */
+  userSettingsWritingAidsBooks() {
+    const ids = new Set(this.userSettingsWritingAidsIds || []);
+    return (Alpine.store('nav').books || [])
+      .filter(b => ids.has(String(b.id)))
+      .map(b => b.name)
+      .sort(compareText);
+  },
   /** Felder des Kontaktblocks (Schlüssel + Längendeckel) fürs Formular. */
   userSettingsContactFields() { return CONTACT_FIELDS; },
 

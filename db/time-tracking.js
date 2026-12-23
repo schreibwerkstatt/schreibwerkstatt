@@ -32,14 +32,15 @@ const SESSION_GAP_SECONDS = 900;
 
 // --- Nebenbuecher der Schreibzeit -------------------------------------------
 
-// Tageszeit-Histogramm: denselben Delta der aktuellen lokalen Stunde zuschlagen.
-// Lebenslang aggregiert, ohne Datums-Dimension.
-function _bumpWritingHour(userEmail, bookId, hour, seconds) {
+// Tageszeit-Histogramm: denselben Delta der aktuellen lokalen Stunde des
+// App-Tags zuschlagen. `date` macht es zeitraum-filterbar (Meine Statistik);
+// Zeilen mit date NULL stammen von vor der Tagesspalte (Migration 415).
+function _bumpWritingHour(userEmail, bookId, date, hour, seconds) {
   db.prepare(`
-    INSERT INTO writing_hour (user_email, book_id, hour, seconds)
-    VALUES (?, ?, ?, ?)
-    ON CONFLICT(user_email, book_id, hour) DO UPDATE SET seconds = seconds + excluded.seconds
-  `).run(userEmail, bookId, hour, seconds);
+    INSERT INTO writing_hour (user_email, book_id, date, hour, seconds)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_email, book_id, date, hour) DO UPDATE SET seconds = seconds + excluded.seconds
+  `).run(userEmail, bookId, date, hour, seconds);
 }
 
 // Schreib-Session ableiten: die juengste Session dieses (User, Buch)
@@ -74,7 +75,7 @@ const TRACKERS = {
     scopeCol: null,
     perPage: false,
     sideEffects: ({ userEmail, bookId, date, seconds, hour }) => {
-      _bumpWritingHour(userEmail, bookId, hour, seconds);
+      _bumpWritingHour(userEmail, bookId, date, hour, seconds);
       _extendWritingSession(userEmail, bookId, date, seconds);
     },
   },

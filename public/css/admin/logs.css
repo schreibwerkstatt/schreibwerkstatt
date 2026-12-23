@@ -81,7 +81,7 @@
   }
 
   .log-list {
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
     font-size: var(--font-size-sm);
     line-height: 1.4;
     border-top: 1px solid var(--color-border);

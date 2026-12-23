@@ -173,7 +173,7 @@
                     @click="openLinkPicker(actionMenuAnchor(), menuOpenIdee())"
                     :disabled="busy || isPendingIdee(menuOpenIdee())"
                     :data-tip="isPendingIdee(menuOpenIdee()) ? $app.t('ideen.link.pending') : null">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
               <span x-text="$app.t('ideen.link.add')"></span>
             </button>
             <!-- Verschieben nur, solange die Idee offen ist: eine abgeschlossene
@@ -183,7 +183,7 @@
                     x-show="isOpenIdee(menuOpenIdee())"
                     @click="startMoveIdee(actionMenuAnchor(), menuOpenIdee())"
                     :disabled="busy">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#move-horizontal"/></svg>
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
               <span x-text="$app.t('ideen.move')"></span>
             </button>
             <div class="context-menu-sep" role="separator"></div>

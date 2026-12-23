@@ -94,12 +94,7 @@ export const referenceContextMethods = {
     let timer = null;
     const capture = () => {
       timer = null;
-      const app = window.__app;
-      if (!app?.editMode || !app.showReferenceCard) return;
-      const el = app._getEditEl?.();
-      if (!el) return;
-      this._refLiveHtml = el.innerHTML;
-      this._refLiveRev++;
+      this._captureReferenceLiveText();
     };
     document.addEventListener('input', (e) => {
       if (!e.target?.closest?.('.page-content-view')) return;
@@ -111,6 +106,20 @@ export const referenceContextMethods = {
     // gespeicherte Stand.
     this.$watch(() => [window.__app?.editMode, window.__app?.currentPage?.id].join('|'),
       () => this._resetReferenceLiveText());
+  },
+
+  /** Editor-HTML jetzt übernehmen — nach der Eingabepause und beim Einblenden
+   *  des Slots: wer bei geschlossenem Slot getippt hat, sähe sonst bis zur
+   *  nächsten Pause den letzten Speicherstand. */
+  _captureReferenceLiveText() {
+    const app = window.__app;
+    if (!app?.editMode || !app.showReferenceCard) return;
+    const el = app._getEditEl?.();
+    if (!el) return;
+    const html = el.innerHTML;
+    if (html === this._refLiveHtml) return;
+    this._refLiveHtml = html;
+    this._refLiveRev++;
   },
 
   _resetReferenceLiveText() {
@@ -166,9 +175,10 @@ export const referenceContextMethods = {
     const chapterFigs = app?.chapterFiguresFallback ? [] : (app?.chapterFigures || []);
     return this._memo('figuren', [this.referenceScope, this._pageKey(), all, chapterFigs], () => {
       if (!this._contextActive()) return all;
+      // Kapitel-Zugehoerigkeit nur ueber die Identitaet, nie ueber den Namen —
+      // gleichnamige Figuren landeten sonst beide «im Kapitel».
       const chapKeys = new Set(chapterFigs.map(figKey).filter(Boolean));
-      const chapNames = new Set(chapterFigs.map(f => String(f?.name || '').toLowerCase()).filter(Boolean));
-      const inChap = (f) => chapKeys.has(figKey(f)) || chapNames.has(String(f?.name || '').toLowerCase());
+      const inChap = (f) => chapKeys.has(figKey(f));
       const onPage = [];
       const inChapter = [];
       const known = new Set();
@@ -245,18 +255,23 @@ export const referenceContextMethods = {
   },
 
   /** Verweis-Zeile einer Zeile (Grammatik: cards/reference-rows.js), gekappt
-   *  als `{ shown, more }`. Plan-Beats bringen ihre Besetzung aus dem Plan-
-   *  Slice mit; sie hängt am Katalog-Stand und wird dort memoisiert. */
+   *  als `{ shown, more }`. Das Template fragt je Zeile dreimal (x-show, x-for,
+   *  «+N») — darum jede Art gecacht. Plan-Beats bringen ihre Besetzung aus dem
+   *  Plan-Slice mit; sie hängt am Katalog-Stand und wird dort gecacht. */
   referenceRowRefs(kind, row) {
-    if (kind === 'beat') {
-      return capRefs([...this.referencePlanCast(row), ...this.referencePlanMotifs(row)]);
-    }
+    if (kind === 'beat') return this.referencePlanRowRefs(row);
     if (kind === 'recherche') {
-      return capRefs(this.referenceRechercheLinks(row)
-        .filter(l => l?.target_kind !== 'page')
-        .map(l => ({ type: l.target_kind, id: l.ref_id ?? l.target_id, label: l.label })));
+      // Im Kontext-Scope ohne den Link auf die offene Seite (referenceRechercheLinks).
+      const pid = window.__app?.currentPage?.id ?? null;
+      const ctx = this._contextActive();
+      return rowTailCached(row, `refs:recherche:${ctx ? pid : 'book'}`, () => capRefs(
+        this.referenceRechercheLinks(row)
+          .filter(l => l?.target_kind !== 'page')
+          .map(l => ({ type: l.target_kind, id: l.ref_id ?? l.target_id, label: l.label }))));
     }
-    if (kind === 'weltfakt') return capRefs(this.referenceWeltfaktChapters(row));
+    if (kind === 'weltfakt') {
+      return rowTailCached(row, 'refs:weltfakt', () => capRefs(this.referenceWeltfaktChapters(row)));
+    }
     return rowTailCached(row, 'refs:' + kind, () => capRefs(rowRefs(kind, row)));
   },
 

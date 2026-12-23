@@ -45,7 +45,7 @@
   .js-errors-msg {
     font-size: var(--font-size-sm);
     color: var(--color-text);
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -53,7 +53,7 @@
   .js-errors-loc {
     font-size: var(--font-size-xs);
     color: var(--color-muted);
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
     white-space: nowrap;
   }
 
@@ -95,7 +95,7 @@
     margin: 0;
     color: var(--color-text);
     word-break: break-word;
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
   }
 
   .js-errors-stack {
@@ -103,7 +103,7 @@
     padding: var(--space-2xs);
     border-radius: var(--radius-none);
     background: var(--color-bg);
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     white-space: pre-wrap;
     word-break: break-word;

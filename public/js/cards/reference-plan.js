@@ -22,6 +22,12 @@
 
 import { fetchJson } from '../utils.js';
 import { beatReadingOrder } from '../book/plot/constants.js';
+import { loadToken } from './book-guard.js';
+import { capRefs } from './reference-rows.js';
+
+/** Verweis-Zeile je Beat, je Nachschlage-Stand: neue Maps (Katalog/Plan/Sprache
+ *  geändert) → neuer Cache; ein Beat-Objekt wird nie mutiert, nur ersetzt. */
+const _rowRefsByLookup = new WeakMap();
 
 /** Aktiv = nicht verworfen (Spalte `verworfen` ODER Alt-Status 'verworfen'). */
 const isActive = (b) => !b?.verworfen && b?.status !== 'verworfen';
@@ -125,15 +131,16 @@ export function referencePlanState() {
 }
 
 export const referencePlanMethods = {
-  // Buchwechsel-Race: nach jedem await prüfen, ob das Buch noch dasselbe ist
-  // (`_staleBook` der Karte). Werkstatt-Figuren (für die Besetzungszeile)
+  // Buchwechsel- und Überholt-Race: nach jedem await prüfen, ob das Buch noch
+  // dasselbe und dieser Lauf der jüngste ist (book-guard.js#loadToken). Werkstatt-Figuren (für die Besetzungszeile)
   // best-effort dazu, im Plan-Objekt abgelegt — so räumt der Reset von
   // referencePlan sie mit ab. Beide Anfragen laufen gleichzeitig; ein Fehler
   // der Werkstatt-Figuren kostet nur deren Namen in der Besetzung.
   async _loadReferencePlan() {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.referencePlan = null; return; }
-    const stale = () => this._staleBook(bookId);
+    const isCurrent = loadToken(this, '_refPlanSeq', bookId);
+    const stale = () => !isCurrent();
     this.referencePlanLoading = true;
     this.referencePlanError = '';
     try {
@@ -152,9 +159,9 @@ export const referencePlanMethods = {
       this.referencePlan = null;
       this.referencePlanError = window.__app.t('reference.plan.loadError');
     } finally {
-      if (!stale()) {
+      if (isCurrent.latest()) {
         this.referencePlanLoading = false;
-        this._ensureVisibleTab();
+        if (isCurrent()) this._ensureVisibleTab();
       }
     }
   },
@@ -188,21 +195,30 @@ export const referencePlanMethods = {
     return [act?.name, thread?.name, beat?.zeit].filter(Boolean).join(' · ');
   },
 
-  /** Beteiligte Figuren, Werkstatt-Figuren, geerbte Strang-Hauptfigur und Orte
-   *  als Entitäts-Referenzen — jede springt zu ihrem Objekt. Pure Rechnung in
-   *  planCastRefs; die Maps werden je Katalog-/Plan-Stand einmal gebaut. */
-  referencePlanCast(beat) {
+  /** Verweis-Zeile eines Beats, gekappt als `{ shown, more }`: beteiligte
+   *  Figuren, Werkstatt-Figuren, geerbte Strang-Hauptfigur und Orte, dahinter
+   *  die Motive — jede Referenz springt zu ihrem Objekt. Pure Rechnung in
+   *  planCastRefs/planMotifRefs; die Maps werden je Katalog-/Plan-Stand einmal
+   *  gebaut (die Sprache zählt mit — sie steckt im Titel der geerbten Figur). */
+  referencePlanRowRefs(beat) {
     const figuren = Alpine.store('catalog').figuren || [];
     const plan = this.referencePlan;
-    const lookup = this._memo('planCastLookup', [figuren, plan], () => planCastLookup({
+    const locale = Alpine.store('shell')?.uiLocale || '';
+    const lookup = this._memo('planCastLookup', [figuren, plan, locale], () => planCastLookup({
       figuren, draftFigures: plan?.draftFigures || [], threads: plan?.threads || [],
     }));
-    const inheritedTitle = window.__app.t('plot.beat.inheritedFigure');
-    return planCastRefs(beat, lookup)
-      .map(r => (r.inherited ? { ...r, title: inheritedTitle } : r));
+    const compute = () => {
+      const inheritedTitle = window.__app.t('plot.beat.inheritedFigure');
+      const cast = planCastRefs(beat, lookup)
+        .map(r => (r.inherited ? { ...r, title: inheritedTitle } : r));
+      return capRefs([...cast, ...planMotifRefs(beat)]);
+    };
+    if (!beat || typeof beat !== 'object') return compute();
+    let byBeat = _rowRefsByLookup.get(lookup);
+    if (!byBeat) { byBeat = new WeakMap(); _rowRefsByLookup.set(lookup, byBeat); }
+    if (!byBeat.has(beat)) byBeat.set(beat, compute());
+    return byBeat.get(beat);
   },
-
-  referencePlanMotifs(beat) { return planMotifRefs(beat); },
 
   referencePlanStatus(beat) {
     return beat?.status ? window.__app.t('plot.status.' + beat.status) : '';

@@ -447,6 +447,10 @@ Zitat-Träger daneben müsste all das nachbauen.
   gezogener O-Ton *ist* unautorisiert. Das ist kein Platzhalter.
 - **Ohne benannten Sprecher kein O-Ton** (`400 SPEAKER_UNNAMED`): ein Zitat
   braucht eine Person, der es zugeschrieben wird.
+- **Neue Quelle ⇒ `EVT.SOURCES_CHANGED`** (`reused: false`): Quellen-Reiter des
+  Referenz-Panels, Beleg-Picker und Beleg-Popover halten ihre Quellenliste vor
+  und kennten die neue sonst erst nach einem Buchwechsel. Gegated:
+  [reference-interview.test.mjs](../tests/unit/reference-interview.test.mjs).
 - Die Route legt **nur die Quelle** an und liefert Text und Stellenangabe zurück
   — ins Manuskript schreibt sie nicht. Wo ein O-Ton steht, entscheidet der Autor
   (gleiche Trennung wie bei der Quellen-Erkennung).

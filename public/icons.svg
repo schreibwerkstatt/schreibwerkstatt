@@ -132,4 +132,8 @@
   <symbol id="laptop-minimal" viewBox="0 0 24 24"><rect width="18" height="12" x="3" y="4" rx="2" ry="2"/><line x1="2" x2="22" y1="20" y2="20"/></symbol>
   <symbol id="smartphone"     viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
   <symbol id="puzzle"         viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.015 3.015 1 1 0 0 0-.475 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.475 2.5 2.5 0 1 0-3.015 3.015 1 1 0 0 1 .475 1.68l-1.683 1.683a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.475 2.5 2.5 0 1 1-3.015-3.015 1 1 0 0 0 .475-1.68l-1.683-1.683a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.475 2.5 2.5 0 1 0 3.015-3.015 1 1 0 0 1-.475-1.68l1.683-1.683a2.414 2.414 0 0 1 3.414 0z"/></symbol>
+  <symbol id="link"           viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="git-merge"      viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+  <symbol id="messages-square" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="highlighter"    viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
 </svg>

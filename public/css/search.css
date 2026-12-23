@@ -112,7 +112,22 @@
   line-height: 1;
   padding: 0;
   box-sizing: border-box;
-  border-radius: var(--radius-md);
+  border-radius: 0;
+}
+/* Segment-Look (DESIGN.md „Toolbar-Action-Group"): Aussenseiten gerundet, Nähte
+   zusammengelegt. Gezählt werden nur sichtbare Buttons — Kalender-Umschalter
+   (nur Tagebuch) und Baum-Aktionen (nicht im Kalendermodus) blenden per x-show
+   aus, ein blosses :first-child träfe sonst einen unsichtbaren Button. */
+.sidebar-action-group .icon-btn:nth-child(1 of :not([style*="display: none"])) {
+  border-top-left-radius: var(--radius-md);
+  border-bottom-left-radius: var(--radius-md);
+}
+.sidebar-action-group .icon-btn:nth-last-child(1 of :not([style*="display: none"])) {
+  border-top-right-radius: var(--radius-md);
+  border-bottom-right-radius: var(--radius-md);
+}
+.sidebar-action-group .icon-btn:not(:nth-child(1 of :not([style*="display: none"]))) {
+  border-left-width: 0;
 }
 .tok-stats-wrap { display: contents; }
 

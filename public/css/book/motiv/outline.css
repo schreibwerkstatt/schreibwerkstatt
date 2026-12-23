@@ -131,30 +131,9 @@
 /* ── Gliederung (vierte Ansicht) ─────────────────────────────────────── */
 .motiv-outline { display: flex; flex-direction: column; gap: var(--space-sm); margin-top: var(--space-sm); }
 .motiv-outline-scroll { overflow-x: auto; }
-.motiv-outline-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
-.motiv-outline-table thead th {
-  /* Kein padding-Shorthand: padding-right gehört dem Sortier-Chevron von
-     .sortable-th (DESIGN.md „Sortierbare Tabelle" → Padding-Falle). */
-  padding-block: var(--space-2xs);
-  padding-left: var(--space-xs);
-  border-bottom: 1px solid var(--color-border);
-  font-size: var(--font-size-xs);
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-  text-align: left;
-  white-space: nowrap;
-}
-.motiv-outline-table td {
-  padding: var(--space-1) var(--space-xs);
-  border-bottom: 1px solid var(--color-border);
-  vertical-align: middle;
-}
-.motiv-outline-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.motiv-outline-table thead th.motiv-outline-num { text-align: right; }
+/* Grundform `.data-table.data-table--dense` (components/data-table.css), Zahlen
+   `.num`; Spaltenköpfe brechen nicht um. */
+.motiv-outline-table th { white-space: nowrap; }
 .motiv-outline-muted { color: var(--color-muted); }
 /* Aktions-Spalte (DESIGN.md «Aktions-Spalte in Tabellen»): ⋯ öffnet das Baum-Menü. */
 .motiv-outline-actions { width: 1%; text-align: right; white-space: nowrap; }

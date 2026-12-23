@@ -22,7 +22,7 @@
               <span class="figur-station-meta" x-show="figurStationMeta(kind, s)" x-text="figurStationMeta(kind, s)"></span>
               <span class="figur-station-actions">
                 <template x-if="s.page_id">
-                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: s.page_id }"></button>
+                  <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: s.page_id, snippet: s.zitat || undefined }"></button>
                 </template>
                 <button type="button" class="icon-btn icon-btn--ghost" :disabled="figurStationBusy"
                         :aria-label="$app.t('figuren.stationen.edit')" :data-tip="$app.t('figuren.stationen.edit')"
@@ -78,7 +78,7 @@
                   <span>
                     <q class="chat-vorschlag-quote" x-text="s.zitat"></q>
                     <template x-if="s.page_id">
-                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: s.page_id }"></button>
+                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: s.page_id, snippet: s.zitat || undefined }"></button>
                     </template>
                   </span>
                 </div>

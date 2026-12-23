@@ -63,33 +63,15 @@
    „Heading-Hierarchie in Karten") — bewusst keine eigene Titel-Klasse. */
 .buchlandkarte-section { margin-top: var(--space-lg); }
 
-.buchlandkarte-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
+/* Tabellen: `.data-table.data-table--dense` (components/data-table.css), Zahlen-
+   Spalten `.num`. Abweichung: Grundlinie statt Mitte, weil neben dem Namen die
+   kleinere Inline-Zahl steht; Spaltenköpfe brechen nicht um. */
 .buchlandkarte-table th,
-.buchlandkarte-table td {
-  padding: var(--space-6) var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  vertical-align: baseline;
-}
-.buchlandkarte-table th {
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-  white-space: nowrap;
-}
-.buchlandkarte-table tbody tr:hover { background: var(--color-hover-light); }
+.buchlandkarte-table td { vertical-align: baseline; }
+.buchlandkarte-table th { white-space: nowrap; }
 
-/* Zahlen rechts und tabellarisch — Prozentwerte sollen untereinander
-   vergleichbar sein, nicht tanzen. */
-.buchlandkarte-num,
 .buchlandkarte-num-inline {
   font-variant-numeric: tabular-nums;
-}
-.buchlandkarte-num { text-align: right; }
-.buchlandkarte-num-inline {
   margin-left: var(--space-6);
   color: var(--color-muted);
   font-size: var(--font-size-xs);

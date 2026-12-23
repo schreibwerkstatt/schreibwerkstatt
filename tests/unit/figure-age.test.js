@@ -89,6 +89,21 @@ test('splitSentences: Datum in Ziffern bleibt ein Satz — Geburtsjahr samt Name
   assert.equal(splitSentences('Anna kam 1912. Sie war zwölf.').length, 2);
 });
 
+test('splitSentences: Punkt nach Zahl vor grossgeschriebenem Wort ist Satzende, vor Bezugswort nicht', () => {
+  // Zwei Altersangaben in zwei Saetzen: verklebt, landete Peters 40 im Fenster von Anna.
+  assert.deepEqual(splitSentences('Anna war 12. Peter war 40.').map(s => s.text.trim()),
+    ['Anna war 12.', 'Peter war 40.']);
+  assert.equal(splitSentences('Sie war 7. Dann kam der Krieg.').length, 2);
+  for (const t of [
+    'Zum 40. Geburtstag kam Anna.', 'Am 3. Mai kam Anna.', 'Im 19. Jahrhundert lebte Anna.',
+    'Im 3. Lebensjahr sprach Anna.', 'Sie wohnte im 2. Stock.', 'Anna ging in die 5. Klasse.',
+    'Am 3. März 1950 kam Anna.', 'Zum 25. Jahrestag kam Anna.', 'Zum 3. Mal kam Anna.',
+    'Das 2. Kind war Anna.', 'Am 12. august kam Anna.', 'Sie war die 3. von vier.',
+  ]) {
+    assert.equal(splitSentences(t).length, 1, t);
+  }
+});
+
 test('deutsches „am <Zahl>" ist keine englische Kopula', () => {
   assert.equal(extractAgeSignals('Sie traf ihn am 12. Mai.').filter(x => x.art === 'alter').length, 0);
   assert.deepEqual(extractAgeSignals("I am twelve").map(x => x.wert), [12]);

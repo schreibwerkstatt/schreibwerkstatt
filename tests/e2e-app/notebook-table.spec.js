@@ -103,7 +103,7 @@ test('Uebernehmen schreibt Markup nach dem Vertrag und ueberlebt den Save', asyn
   await page.locator(`${DLG_SEL} .table-grid-colhead`).nth(1)
     .locator('.table-align-btn').nth(2).click();
 
-  await page.locator(`${DLG_SEL} .editor-dialog__actions button.primary`).click();
+  await page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--primary`).click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
 
   await expect(page.locator(`${EDIT_SEL} table`)).toHaveCount(1);
@@ -147,12 +147,12 @@ test('Klick auf eine gesetzte Tabelle oeffnet den Dialog zum Bearbeiten', async 
 
   // Bearbeiten-Modus: „Tabelle entfernen" ist sichtbar, das Gitter traegt den
   // gespeicherten Inhalt.
-  await expect(page.locator(`${DLG_SEL} .editor-dialog__actions button.danger`)).toBeVisible();
+  await expect(page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--danger`)).toBeVisible();
   await expect(page.locator(`${DLG_SEL} .table-caption-input`)).toHaveValue('Umsatz nach Jahr');
   const first = await page.locator(`${DLG_SEL} .table-grid-input`).first().inputValue();
   expect(first).toBe('Jahr');
 
-  await page.locator(`${DLG_SEL} .editor-dialog__actions button:not(.primary):not(.danger)`).last().click();
+  await page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--cancel`).last().click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
 });
 
@@ -166,7 +166,7 @@ test('Bearbeiten behaelt die Block-ID der Tabelle (Querverweis-Anker)', async ({
   await page.locator(`${EDIT_SEL} table`).first().click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { timeout: 5000 });
   await page.locator(`${DLG_SEL} .table-grid-input`).nth(4).fill('9.9 Mio');
-  await page.locator(`${DLG_SEL} .editor-dialog__actions button.primary`).click();
+  await page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--primary`).click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
 
   await page.evaluate(async () => { await window.__app.saveEdit(); });
@@ -215,7 +215,7 @@ test('Speichern im Dialog ohne Aenderung planiert keine verbundenen Zellen', asy
   await page.locator(`${EDIT_SEL} table`).last().click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { timeout: 5000 });
   await expect(page.locator(`${DLG_SEL} .table-dialog-warn`)).toBeVisible();
-  await page.locator(`${DLG_SEL} .editor-dialog__actions button.primary`).click();
+  await page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--primary`).click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
 
   await expect(page.locator(`${EDIT_SEL} table td[colspan="2"]`)).toHaveCount(1);
@@ -358,7 +358,7 @@ test('Alt+Enter neben einer Tabelle oeffnet den Dialog, Entfernen fragt nach', a
     return true;
   });
   expect(asked).toBe(true);
-  await page.locator(`${DLG_SEL} .editor-dialog__actions button.danger`).click();
+  await page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--danger`).click();
   await expect.poll(() => page.evaluate(() => window.__asked)).toBe(1);
   // Abgelehnt: Dialog offen, Tabelle noch da.
   await expect(page.locator(`${DLG_SEL}[open]`)).toHaveCount(1);
@@ -417,7 +417,7 @@ test('Speichern laesst eine leere Kopfzeile und leere Zeilen am Ende weg', async
   await openPageInEdit(page, 2);
   await openTableDialog(page);
   await page.locator(`${DLG_SEL} [data-cell="0:0"]`).fill('nur Daten');
-  await page.locator(`${DLG_SEL} .editor-dialog__actions button.primary`).click();
+  await page.locator(`${DLG_SEL} .dialog-shell__actions .confirm-dialog-btn--primary`).click();
   await page.waitForSelector(`${DLG_SEL}[open]`, { state: 'detached', timeout: 5000 });
   const t = page.locator(`${EDIT_SEL} table`).last();
   await expect(t.locator('thead')).toHaveCount(0);

@@ -5,7 +5,7 @@
 // this.myStatsWriting, this.myStatsSessions, this.myStatsBookGoals().
 import { localIsoDate } from '../utils.js';
 import { computeSprintStats } from '../sprint.js';
-import { filterByWindow } from './my-stats-compute.js';
+import { filterByWindow, computeHourPattern, computeHourCoverage } from './my-stats-compute.js';
 import { computePeriodComparison, computeSessionStats,
          computeOverallForecast, computeVocabTrend } from './my-stats-trends.js';
 
@@ -88,6 +88,32 @@ export const myStatsTrendMethods = {
       return (cell.seconds || 0) >= goalSec ? 'overview-streak-cell--goal-hit' : 'overview-streak-cell--goal-miss';
     }
     return 'overview-streak-cell--lvl' + cell.level;
+  },
+
+  // ── Tageszeit-Muster (24 Buckets) ────────────────────────────────────────────
+  // Ohne Zeitraum das Gesamtbild `by_hour` (inkl. Stunden ohne Tag aus der Zeit
+  // vor Migration 415), mit Zeitraum die Tageswerte `hours` im Fenster.
+  myStatsHours() {
+    const w = this.myStatsWindow();
+    if (!w.active) {
+      return this._memo('hours', [this.myStatsData?.by_hour], () => computeHourPattern(this.myStatsData?.by_hour));
+    }
+    return this._memo('hoursWin', [this.myStatsHoursByDay, w.from, w.to], () =>
+      computeHourPattern(filterByWindow(this.myStatsHoursByDay, 'date', w.from, w.to)));
+  },
+  // Hinweis, wenn der Zeitraum vor dem ersten Tag mit Tageswert beginnt: davor
+  // ist die Tageszeit nur im Gesamtbild erfasst ({ since } | null).
+  myStatsHoursCoverage() {
+    const w = this.myStatsWindow();
+    return this._memo('hoursCov', [this.myStatsData?.by_hour, this.myStatsHoursByDay, w.active, w.from], () =>
+      computeHourCoverage(this.myStatsData?.by_hour, this.myStatsHoursByDay, w));
+  },
+  myStatsHoursCoverageText() {
+    const c = this.myStatsHoursCoverage();
+    if (!c) return '';
+    return c.since
+      ? window.__app.t('mystats.hourCoverageSince', { date: this.myStatsDateLabel(c.since) })
+      : window.__app.t('mystats.hourCoverageNone');
   },
 
   // ── Wortschatz-Trend (Lifetime, analog Lesbarkeit) ───────────────────────────

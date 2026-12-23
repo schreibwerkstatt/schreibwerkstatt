@@ -51,9 +51,11 @@ export const LEBENSPHASEN = [
 export const PHASE_UNDATIERT = 'undatiert';
 
 /** Erste vierstellige Jahreszahl aus einem Datums-String („Frühling 1850" → 1850).
- *  Bewusst dieselbe Regel wie serverseitig `lib/figure-years.js#yearFromString` —
- *  eine grosszuegigere Variante hier liesse Lebenslauf und Alters-Spalte an genau
- *  den Datumsangaben auseinanderlaufen, an denen sie sich unterscheiden. */
+ *  Nur Rueckfall, wenn der Server kein Jahr liefert: Ereignisse ohne
+ *  `datum_year` und Figuren ohne `geburtsjahr` aus `lib/figure-years.js` (Zeitlinie
+ *  aus). Wo der Server ein Jahr hat, liest er das Datum vollstaendig
+ *  (`lib/datum-parse.js`: `parseDatum` bzw. `steckbriefGeburtsjahr` mit «1950er»,
+ *  «1.1.50»), und dessen Wert hat Vorrang (`ereignisJahr`, `figurGeburtsjahr`). */
 export function jahrAusDatum(s) {
   if (!s) return null;
   const m = String(s).match(/\b(\d{4})\b/);
@@ -228,17 +230,36 @@ export const figurenLebenslaufMethods = {
   // Erste Oeffnung: die praesentesten Figuren stehen schon da. Eine leere Matrix
   // mit der Aufforderung, erst Spalten zu waehlen, waere ein Formular, kein Befund.
   figurenLebenslaufEnsureAuswahl() {
-    if (this.figurenLebenslaufIds.length) return;
+    if (this.figurenLebenslaufAuswahl().length) return;
     const figuren = Alpine.store('catalog').figuren;
     const { liste } = computeLebenslaufKandidaten(figuren, this._figurenLebenslaufAges(), { stationen: this.figurenLebenslaufStationen() });
     this.figurenLebenslaufIds = liste.slice(0, LEBENSLAUF_DEFAULT_SPALTEN).map(k => k.id);
+  },
+
+  // Gewählte Figuren, die noch Kandidat sind (ungefiltert, wie die Spalten der
+  // Matrix), in Klick-Reihenfolge. Eine Figur, die inzwischen verwaist ist oder ihr
+  // Geburtsjahr verloren hat, hat weder Spalte noch Chip — sie zählt darum weder
+  // im Zähler noch gegen die Obergrenze, sonst wäre ihr Platz nie freizugeben.
+  figurenLebenslaufAuswahl() {
+    const ids = this.figurenLebenslaufIds;
+    const spalten = this.figurenLebenslaufMatrix().spalten;
+    const gueltig = new Set(spalten.map(sp => String(sp.id)));
+    return ids.filter(id => gueltig.has(String(id)));
+  },
+
+  figurenLebenslaufAnzahl() {
+    return this.figurenLebenslaufAuswahl().length;
   },
 
   figurenLebenslaufToggle(id) {
     const ids = this.figurenLebenslaufIds;
     const i = ids.indexOf(id);
     if (i >= 0) { ids.splice(i, 1); return; }
-    if (ids.length >= LEBENSLAUF_MAX_SPALTEN) return;
+    // Beim Zuschalten die nicht mehr wählbaren Einträge abwerfen, damit die
+    // gespeicherte Auswahl nicht über die Obergrenze wächst.
+    const aktiv = this.figurenLebenslaufAuswahl();
+    if (aktiv.length >= LEBENSLAUF_MAX_SPALTEN) return;
+    if (aktiv.length !== ids.length) ids.splice(0, ids.length, ...aktiv);
     ids.push(id);
   },
 
@@ -255,7 +276,7 @@ export const figurenLebenslaufMethods = {
   // Der Chip einer nicht gewaehlten Figur wird gesperrt, sobald die Obergrenze
   // steht — sperren statt still ignorieren, sonst wirkt der Klick kaputt.
   figurenLebenslaufVoll() {
-    return this.figurenLebenslaufIds.length >= LEBENSLAUF_MAX_SPALTEN;
+    return this.figurenLebenslaufAnzahl() >= LEBENSLAUF_MAX_SPALTEN;
   },
 
   // ── Matrix ────────────────────────────────────────────────────────────────

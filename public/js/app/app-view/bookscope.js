@@ -2,7 +2,7 @@
 import { EVT, EXCLUSIVE_CARDS, FILTER_SCOPES, getDeviceId, computeTodayRing, computeWeekBars, computeWritingStreak, fetchJson, fetchJsonRetry, resetFilterScopes, restoreFilterScopes } from './_shared.js';
 import { setLastBookId } from '../../local-prefs.js';
 import { onReconnect } from '../boot/reachability.js';
-import { localeTag, resolveDailyGoal } from '../../utils.js';
+import { localeTag, resolveDailyGoal, formatIsoDay } from '../../utils.js';
 
 // In-Flight-Handle von `loadDailyProgress`. Modul-Scope statt Store: ein
 // Promise im reaktiven Alpine-Proxy wird beim `await` mit dem Proxy als `this`
@@ -466,6 +466,18 @@ export const bookscopeMethods = {
     return resolveDailyGoal(this.$store.progress.dailyProgressDailyGoalChars) > 0;
   },
 
+  // Neues Buch ohne Snapshot: Verlauf fuer DIESES Buch erfolgreich geladen und
+  // leer — dann zaehlt heute der volle Live-Stand gegen 0 (today-ring.js,
+  // `newBookBaseline`), gleiche Bedingung wie overviewIsNewBook. Ein
+  // fehlgeschlagener Verlaufs-Load sieht genauso leer aus und bleibt aussen vor.
+  headerIsNewBook() {
+    const progress = this.$store.progress;
+    return progress.dailyProgressBookId != null
+      && progress.dailyProgressBookId == this.$store.nav.selectedBookId
+      && !(progress.dailyProgressFailed || []).includes('stats')
+      && !(progress.dailyProgressStats || []).length;
+  },
+
   headerTodayRing() {
     const progress = this.$store.progress;
     return computeTodayRing({
@@ -474,7 +486,16 @@ export const bookscopeMethods = {
       pages: this.$store.nav.pages,
       goalChars: resolveDailyGoal(progress.dailyProgressDailyGoalChars),
       r: 14,
+      newBookBaseline: this.headerIsNewBook(),
     });
+  },
+
+  // Naeherungs-Hinweis des Rings: Vergleichsstand aelter als gestern
+  // (ausgefallener Nacht-Abgleich) — «≈ seit 20. Dez.». Leer ohne Naeherung.
+  headerRingSinceLabel() {
+    const ring = this.headerTodayRing();
+    if (!ring.approx) return '';
+    return this.t('todayRing.since', { date: formatIsoDay(ring.since, this.$store.shell.uiLocale) });
   },
 
   // Mini-Popover des Header-Rings: 7-Tage-Balken (Live-Delta für heute) +
@@ -486,6 +507,7 @@ export const bookscopeMethods = {
       tokEsts: this.tokEsts,
       pages: this.$store.nav.pages,
       goalChars: resolveDailyGoal(progress.dailyProgressDailyGoalChars),
+      newBookBaseline: this.headerIsNewBook(),
     });
   },
 
@@ -495,6 +517,7 @@ export const bookscopeMethods = {
       stats: progress.dailyProgressStats,
       tokEsts: this.tokEsts,
       pages: this.$store.nav.pages,
+      newBookBaseline: this.headerIsNewBook(),
     });
   },
 
@@ -508,6 +531,7 @@ export const bookscopeMethods = {
       pages: this.$store.nav.pages,
       goalChars: resolveDailyGoal(progress.dailyProgressDailyGoalChars),
       r: 26,
+      newBookBaseline: this.headerIsNewBook(),
     });
   },
 

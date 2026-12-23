@@ -369,24 +369,8 @@ export const appJobsCoreMethods = {
   },
 
   async navigateToJob(job) {
-    // Cross-Book-Klick: erst Buch wechseln (Reset + loadPages + Sub-Karten),
-    // dann Ziel öffnen. Watcher unterdrücken, damit _maybeOpenBookOverview
-    // nicht die unmittelbar folgende Ziel-Karte überlagert.
-    if (job.bookId && String(job.bookId) !== String(this.$store.nav.selectedBookId)) {
-      if (!this.$store.nav.books.some(b => String(b.id) === String(job.bookId))) return;
-      this._applyingHash = true;
-      try {
-        this.$store.nav.selectedBookId = String(job.bookId);
-        // `_applyingHash` haelt den selectedBookId-Watcher still, also hier
-        // selbst stempeln — der Sprung IST ein Buchwechsel des Users.
-        this._touchBookOpened(job.bookId, { force: true });
-        this._resetBookScopedState();
-        await this.loadPages({ source: 'bookSwitch' });
-        await this._reloadVisibleBookCards();
-      } finally {
-        this._applyingHash = false;
-      }
-    }
+    // Cross-Book-Klick: erst Buch wechseln, dann Ziel öffnen (app-navigation.js).
+    if (job.bookId && !(await this._switchToBook(job.bookId))) return;
     // Seiten-Lektorat: springt zur betroffenen Seite (dedupId = page_id).
     if (job.type === 'check') {
       const pageId = job.dedupId ?? job.bookId;

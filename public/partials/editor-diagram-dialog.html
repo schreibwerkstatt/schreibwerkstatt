@@ -9,12 +9,12 @@
 
      Der Vorschau-Knoten wird von JS befüllt (mermaid-SVG), nicht per x-html —
      er steht deshalb bewusst leer im Markup. -->
-<dialog class="editor-dialog diagram-dialog" x-ref="diagramDlg" @close="onDiagramDialogClose()"
+<dialog class="dialog-shell diagram-dialog" x-ref="diagramDlg" @close="onDiagramDialogClose()"
         x-dialog-dismiss="requestDialogClose('diagram')"
         @keydown="$editKeys($event, { save: () => (diagramEditing || diagramSource.trim()) && applyDiagram() })">
-  <div class="editor-dialog__inner">
-    <div class="editor-dialog__head">
-      <span class="editor-dialog__title"
+  <div class="dialog-shell__inner">
+    <div class="dialog-shell__head">
+      <span class="card-title"
             x-text="$app.t(diagramEditing ? 'editor.diagram.titleEdit' : 'editor.diagram.titleNew')"></span>
       <button type="button" class="icon-btn icon-btn--ghost" @click="closeDiagramDialog()"
               :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
@@ -48,12 +48,12 @@
       </div>
     </div>
 
-    <div class="editor-dialog__actions">
-      <button type="button" class="danger" x-show="diagramEditing"
+    <div class="dialog-shell__actions confirm-dialog-actions">
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--danger" x-show="diagramEditing"
               @click="removeDiagram()" x-text="$app.t('editor.diagram.remove')"></button>
-      <span class="editor-dialog__spacer"></span>
-      <button type="button" @click="closeDiagramDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="primary" :disabled="(!diagramEditing && !diagramSource.trim()) || diagramTooLong()"
+      <span class="dialog-shell__spacer"></span>
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="closeDiagramDialog()" x-text="$app.t('common.cancel')"></button>
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" :disabled="(!diagramEditing && !diagramSource.trim()) || diagramTooLong()"
               @click="applyDiagram()"
               x-text="$app.t(diagramEditing ? 'common.save' : 'editor.diagram.insert')"></button>
     </div>

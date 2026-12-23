@@ -80,7 +80,7 @@
         <span class="sources-detect-actions">
           <button type="button" class="btn-compact" x-show="!v.existing_source_id"
                   @click="adoptDetected(v)" :disabled="sourcesBusy">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
             <span x-text="$app.t('sources.detect.adopt')"></span>
           </button>
           <!-- Liegt schon im Pool, aber in einer anderen Arbeit: nur zuordnen,

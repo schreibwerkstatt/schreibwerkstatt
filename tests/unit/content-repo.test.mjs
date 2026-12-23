@@ -209,3 +209,19 @@ test('429 wird retried, danach Erfolg', async () => {
   assert.equal(out.id, 1);
   assert.equal(attempt, 2);
 });
+
+test('updatePage mit bookId bustet den Buch-Baum, ohne book_id in den Body zu schreiben', async () => {
+  // Der Baum traegt die Abschnittsnamen — ohne Bust zeigte der naechste
+  // Kaltstart aus dem SW-Cache nach einem Rename den alten Namen.
+  const calls = mockFetch(() => ok({ id: 7 }));
+  await contentRepo.updatePage(7, { name: 'Neu' }, { bookId: 42 });
+  assert.equal(calls[0].opts.method, 'PUT');
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { name: 'Neu' });
+  assert.deepEqual(postedMessages[0], { type: 'invalidate-content', paths: ['pages/7', 'books/42/tree'] });
+});
+
+test('updatePage ohne bookId invalidiert nur die Seite', async () => {
+  mockFetch(() => ok({ id: 7 }));
+  await contentRepo.updatePage(7, { name: 'Neu' });
+  assert.deepEqual(postedMessages[0], { type: 'invalidate-content', paths: ['pages/7'] });
+});

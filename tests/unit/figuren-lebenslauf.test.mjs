@@ -182,3 +182,32 @@ test('Der Alters-Index liefert ein Geburtsjahr nach, das der Katalog nicht kennt
   assert.equal(zeilen[0].key, 'jugend');
   assert.equal(zeilen[0].zellen[0][0].alter, 15);
 });
+
+// Spaltenwahl: eine gewählte Figur, die kein Kandidat mehr ist (stale, Geburtsjahr
+// weg), hat weder Spalte noch Chip. Sie darf darum weder im Zähler «n von max. 6»
+// stehen noch einen der sechs Plätze sperren — sonst liesse er sich nie freigeben.
+test('Spaltenwahl zählt nur Figuren, die noch Kandidat sind', async () => {
+  const { figurenLebenslaufMethods, LEBENSLAUF_MAX_SPALTEN } = await import('../../public/js/book/figuren-lebenslauf.js');
+  const mk = (i, extra = {}) => ({
+    id: `fig_${i}`, name: `F${i}`, typ: 'nebenfigur', geburtsjahr: 1980,
+    lebensereignisse: [evt('1990', `E${i}`)], ...extra,
+  });
+  const figuren = [mk(1, { stale: true }), mk(2), mk(3), mk(4), mk(5), mk(6), mk(7)];
+  globalThis.Alpine = { store: () => ({ figuren }) };
+  const ctx = {
+    ...figurenLebenslaufMethods,
+    figurenLebenslaufIds: ['fig_1', 'fig_2', 'fig_3', 'fig_4', 'fig_5', 'fig_6'],
+    figurenAlterData: null,
+    figurenLebenslaufFilters: { suche: '', typ: '' },
+    figurenLebenslaufStationen: () => null,
+    _memo: (_k, _deps, fn) => fn(),
+  };
+  assert.equal(LEBENSLAUF_MAX_SPALTEN, 6);
+  assert.equal(ctx.figurenLebenslaufVoll(), false);
+  assert.equal(ctx.figurenLebenslaufAnzahl(), 5);
+  ctx.figurenLebenslaufToggle('fig_7');
+  assert.ok(ctx.figurenLebenslaufSelected('fig_7'), 'freier Platz nimmt die siebte Figur auf');
+  assert.equal(ctx.figurenLebenslaufAnzahl(), 6);
+  assert.equal(ctx.figurenLebenslaufVoll(), true);
+  delete globalThis.Alpine;
+});

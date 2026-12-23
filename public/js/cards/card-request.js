@@ -52,7 +52,7 @@ export const CARD_REQUEST = Object.freeze({
 // `tabs` muss die Reiter des Templates tragen — gegated: url-tabs.test.mjs.
 export const URL_TABS = Object.freeze({
   bookSettings:  { request: CARD_REQUEST.BOOK_SETTINGS_TAB, default: 'book',
-    tabs: ['book', 'goals', 'context', 'school', 'sources', 'share', 'publication', 'expose', 'series', 'sync', 'danger'] },
+    tabs: ['book', 'goals', 'context', 'aids', 'school', 'sources', 'share', 'publication', 'expose', 'series', 'sync', 'danger'] },
   pdfExport:     { request: CARD_REQUEST.PDF_EXPORT_TAB, default: 'layout',
     tabs: ['layout', 'font', 'chapter', 'pagination', 'frontmatter', 'apparat', 'cover', 'print'] },
   epubExport:    { request: CARD_REQUEST.EPUB_EXPORT_TAB, default: 'typography',

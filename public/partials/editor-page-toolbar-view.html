@@ -61,21 +61,30 @@
     <div class="context-menu-sep" role="separator"></div>
     <button :aria-checked="$store.shell.styleMarks.enabled" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': $store.shell.styleMarks.enabled }"
+            :disabled="styleMarksBookLocked()"
             @click.stop="toggleStyleMarks()">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#highlighter"/></svg>
       <span x-text="t('styleMarks.menuEnabled')"></span>
     </button>
     <button :aria-checked="!!$store.shell.styleMarks.readability" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
             :class="{ 'context-menu-item--on': !!$store.shell.styleMarks.readability }"
+            :disabled="readabilityBookLocked()"
             @click.stop="toggleReadabilityMarks()">
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"/></svg>
       <span x-text="t('readability.menu')"></span>
+    </button>
+    <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
+            x-show="styleMarksBookLocked() || readabilityBookLocked()" x-cloak
+            @click="openWritingAidsSettings()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock"/></svg>
+      <span x-text="t('writingAids.menuLocked')"></span>
     </button>
     <template x-if="$store.shell.styleMarks.enabled">
       <div role="group" :aria-label="t('styleMarks.menu')">
         <template x-for="k in styleMarkKinds()" :key="k">
           <button :aria-checked="$store.shell.styleMarks.cats[k]" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
                   :class="{ 'context-menu-item--on': $store.shell.styleMarks.cats[k] }"
+                  :disabled="styleMarksBookLocked()"
                   @click.stop="toggleStyleMarks(k)">
             <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.cats[k] ? '/icons.svg#check' : '/icons.svg#minus'"/></svg>
             <span x-text="t('styleMarks.kind.' + k)"></span>

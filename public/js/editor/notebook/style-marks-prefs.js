@@ -1,28 +1,50 @@
 // Einstellung der Live-Stilmarkierungen schreiben (Toolbar-Menü des Notebook-
-// Editors). Optimistisch: der Store `$store.shell.styleMarks` ändert sich
-// sofort, PATCH /me/settings läuft dahinter; scheitert er, fällt der Store auf
-// den alten Stand zurück. Die Benutzereinstellungen speichern dasselbe Feld
-// über ihr Formular (user-settings.js) — beide Wege normalisieren mit
+// Editors, «Kategorie ausblenden» im Marken-Tooltip). Optimistisch: der Store
+// ändert sich sofort, der Request läuft dahinter; scheitert er, fällt der Store
+// auf den alten Stand zurück. Alle Wege normalisieren mit
 // shared/style-analysis.js#normalizeStyleMarkPrefs, wie der Server.
+//
+// Wohin geschrieben wird (writing-aids.js): übersteuert das offene Buch den
+// betroffenen Teil (Stilmarkierungen bzw. Lesbarkeit je Absatz), gilt die
+// Änderung diesem Buch — sonst sähe man nach dem Klick keine Wirkung, und ein
+// anderes Buch änderte sich still. Sonst die Benutzereinstellung (global).
+// Die Werkzeugleiste sperrt ihre Schalter in einem übersteuerten Buch ohnehin;
+// den Buch-Weg erreicht nur «Kategorie ausblenden».
 
 import { sendJson } from '../../utils.js';
 import { normalizeStyleMarkPrefs } from '../../shared/style-analysis.js';
+import { normalizeWritingAids } from '../../shared/writing-aids.js';
+import { setGlobalWritingPrefs, saveBookWritingAids, bookOverrides } from '../../writing-aids.js';
 
-/** Teil-Änderung anwenden (`{ enabled }`, `{ cats: { repeat: false } }` …). */
-export async function saveStyleMarkPrefs(patch) {
-  const shell = window.Alpine?.store('shell');
-  if (!shell) return;
-  const before = normalizeStyleMarkPrefs(shell.styleMarks);
-  const next = normalizeStyleMarkPrefs({
+function _merge(before, patch) {
+  return normalizeStyleMarkPrefs({
     ...before, ...patch,
     cats: { ...before.cats, ...(patch?.cats || {}) },
   });
-  shell.styleMarks = next;
+}
+
+/** Teil-Änderung anwenden (`{ enabled }`, `{ cats: { repeat: false } }`, `{ readability }`). */
+export async function saveStyleMarkPrefs(patch) {
+  const shell = window.Alpine?.store('shell');
+  if (!shell) return;
+  const isReadability = patch && 'readability' in patch;
+  const bookId = window.Alpine.store('nav')?.selectedBookId;
+  if (bookId && bookOverrides(isReadability ? 'readability' : 'styleMarks')) {
+    const aids = normalizeWritingAids(shell.writingAids);
+    const next = isReadability
+      ? { ...aids, readability: !!patch.readability }
+      : { ...aids, styleMarks: _merge(aids.styleMarks, patch) };
+    await saveBookWritingAids(bookId, next);
+    return;
+  }
+  const before = normalizeStyleMarkPrefs(shell.styleMarksGlobal);
+  const next = _merge(before, patch);
+  setGlobalWritingPrefs({ styleMarks: next });
   try {
     const data = await sendJson('/me/settings', 'PATCH', { style_marks: next });
-    if (data?.style_marks) shell.styleMarks = normalizeStyleMarkPrefs(data.style_marks);
+    if (data?.style_marks) setGlobalWritingPrefs({ styleMarks: data.style_marks });
   } catch (e) {
-    shell.styleMarks = before;
+    setGlobalWritingPrefs({ styleMarks: before });
     throw e;
   }
 }

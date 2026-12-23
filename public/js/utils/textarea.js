@@ -17,3 +17,18 @@ export function mountAutosizeTextarea(el) {
   el.focus();
   el.setSelectionRange(el.value.length, el.value.length);
 }
+
+// Feste Auto-Grow-Höhe für Textareas, deren Optik `field-sizing` nicht trägt
+// (span-artige Titelfelder mit Fokus-Polster). Rechnet den Rahmen dazu:
+// `scrollHeight` zählt ihn nicht, `box-sizing: border-box` schon — ohne den
+// Zuschlag fehlen dem Inhalt genau die Rahmenpixel. Neu messen, sobald sich das
+// Polster ändert: beim Fokus/Blur (`:focus`-Padding) und nach dem Einwickeln
+// durch den Rechtschreib-Controller (`.lt-field-wrap` reserviert rechts Platz
+// für den Badge, der Text umbricht dann früher). Unsichtbare Felder liefern
+// `scrollHeight` 0 und bleiben unangetastet.
+export function fitTextareaHeight(el) {
+  if (!el || (!el.offsetParent && el.style.position !== 'fixed')) return;
+  el.style.height = 'auto';
+  const h = el.scrollHeight;
+  if (h > 0) el.style.height = (h + el.offsetHeight - el.clientHeight) + 'px';
+}

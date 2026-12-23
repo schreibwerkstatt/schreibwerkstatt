@@ -144,6 +144,54 @@ test('get_dialogue: Nachricht trägt ihren Absender, Figur-Filter folgt ihm', ()
   assert.deepEqual(tom.results.map(r => r.text), ['gleich, 5 min', 'wer ist da?']);
 });
 
+test('get_dialogue: Figur im Umfeld nach der Namensregel, inkl. Rufnamen und Aliasse', () => {
+  const BOOK_ID = 8023;
+  const U = 'alice@example.com';
+  // «neben»/«leben» enthalten «ben», «Tomate» enthält «Tom»: kein Name. «Benny»
+  // (weitere_namen) und «Tommi» (Alias) sind Namen der Figur, «Ben» gross ebenfalls.
+  // Füllabsätze halten die Stellen weiter auseinander als das Sprecher-Fenster.
+  const fill = '<p>' + 'Regen fiel auf das Dach, und die Strasse blieb still. '.repeat(3) + '</p>';
+  const body = ['<p>„Komm her“, rief jemand neben dem Tor.</p>',
+    '<p>Die Tomate lag da. „So geht das nicht“, hiess es.</p>',
+    '<p>„Ich will leben“, flüsterte es.</p>',
+    '<p>„Morgen dann“, sagte Benny.</p>',
+    '<p>„Gute Nacht“, sagte Tommi.</p>',
+    '<p>„Wer da?“, fragte Ben.</p>'].join(fill);
+  ctx.dbSeed.setBook({
+    books: [{ id: BOOK_ID, name: 'Umfeld' }],
+    chapters: [{ id: 80230, book_id: BOOK_ID, name: 'K1' }],
+    pages: [{ id: 80231, book_id: BOOK_ID, name: 'P1', chapter_id: 80230 }],
+    pageBodies: { 80231: body },
+  });
+  const { db } = require('../../db/connection');
+  const { lastInsertRowid: figId } = db.prepare(`INSERT INTO figures (book_id, user_email, fig_id, name, kurzname, weitere_namen, sort_order, updated_at)
+              VALUES (?, ?, 'fig_ben', 'Ben Tom', 'Ben', '["Benny"]', 0, '2026-01-01T00:00:00.000Z')`).run(BOOK_ID, U);
+  db.prepare('INSERT INTO figure_aliases (figure_id, book_id, alias) VALUES (?, ?, ?)').run(figId, BOOK_ID, 'Tommi');
+  const ben = bookChatTools.TOOLS.get_dialogue({ figur_id: 'fig_ben' }, { bookId: BOOK_ID, userEmail: U });
+  assert.deepEqual(ben.results.map(r => r.text), ['„Morgen dann“', '„Gute Nacht“', '„Wer da?“']);
+});
+
+test('get_dialogue: Absenderzeile zählt ohne Gross-/Kleinschreibung, aber als ganzes Wort', () => {
+  const BOOK_ID = 8024;
+  const U = 'alice@example.com';
+  const body = '<div class="msg-thread">'
+    + '<p class="msg-name">ben</p><p class="msg-in">bin gleich da</p>'
+    + '<p class="msg-name">Bente</p><p class="msg-in">ich auch</p>'
+    + '<p class="msg-name">Tommi</p><p class="msg-in">und ich</p></div>';
+  ctx.dbSeed.setBook({
+    books: [{ id: BOOK_ID, name: 'Absender' }],
+    chapters: [{ id: 80240, book_id: BOOK_ID, name: 'K1' }],
+    pages: [{ id: 80241, book_id: BOOK_ID, name: 'P1', chapter_id: 80240 }],
+    pageBodies: { 80241: body },
+  });
+  const { db } = require('../../db/connection');
+  const { lastInsertRowid: figId } = db.prepare(`INSERT INTO figures (book_id, user_email, fig_id, name, kurzname, sort_order, updated_at)
+              VALUES (?, ?, 'fig_ben2', 'Ben Keller', 'Ben', 0, '2026-01-01T00:00:00.000Z')`).run(BOOK_ID, U);
+  db.prepare('INSERT INTO figure_aliases (figure_id, book_id, alias) VALUES (?, ?, ?)').run(figId, BOOK_ID, 'Tommi');
+  const ben = bookChatTools.TOOLS.get_dialogue({ figur_id: 'fig_ben2' }, { bookId: BOOK_ID, userEmail: U });
+  assert.deepEqual(ben.results.map(r => r.text), ['bin gleich da', 'und ich']);
+});
+
 test('Verlauf-Marken in der Buchsprache: bookTextOpts + Lese-Werkzeug', async () => {
   const BOOK_ID = 8022;
   ctx.dbSeed.setBook({

@@ -73,7 +73,7 @@ function buildPlotBoard(bookId, userEmail) {
   for (const [figId, f] of _figureTimeMap(bookId, userEmail, { stand: false })) {
     if (f.geburtsjahr == null) continue;
     geburtsjahre[figId] = f.geburtsjahr;
-    if (f.geburtsjahr_quelle === 'text') geburtsjahrAusText.push(figId);
+    if (f.geburtsjahr_herkunft === 'analyse') geburtsjahrAusText.push(figId);
   }
   return {
     geburtsjahre,

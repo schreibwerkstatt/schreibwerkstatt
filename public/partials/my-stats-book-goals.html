@@ -10,7 +10,7 @@
       <span class="mystats-scope-tag" x-text="myStatsScope('current')"></span>
     </div>
     <div class="table-scroll">
-      <table class="mystats-goals-table"
+      <table class="data-table data-table--dense mystats-goals-table"
              x-data="sortableTable({
                rows: () => myStatsBookGoals(),
                defaultKey: 'pctRaw',
@@ -21,18 +21,19 @@
         <thead>
           <tr>
             <th x-bind="sortTh('name')" x-text="$app.t('mystats.bookGoals.book')"></th>
-            <th x-bind="sortTh('chars')" class="mystats-goals-num" x-text="$app.t('mystats.bookGoals.written')"></th>
-            <th x-bind="sortTh('goal')" class="mystats-goals-num" x-text="$app.t('mystats.bookGoals.goal')"></th>
+            <th x-bind="sortTh('chars')" class="num" x-text="$app.t('mystats.bookGoals.written')"></th>
+            <th x-bind="sortTh('goal')" class="num" x-text="$app.t('mystats.bookGoals.goal')"></th>
             <th x-bind="sortTh('pctRaw')" x-text="$app.t('mystats.bookGoals.progress')"></th>
             <th x-bind="sortTh('daysRemaining')" x-text="$app.t('mystats.bookGoals.status')"></th>
-            <th x-bind="sortTh('charsToday')" class="mystats-goals-num" x-text="$app.t('mystats.bookGoals.today')"></th>
+            <th x-bind="sortTh('charsToday')" class="num" x-text="$app.t('mystats.bookGoals.today')"></th>
           </tr>
         </thead>
         <tbody>
           <template x-for="row in sorted" :key="row.book_id">
             <tr>
               <td class="mystats-goals-book">
-                <span x-text="row.name"></span>
+                <button type="button" class="mystats-goals-link text-link" @click="myStatsOpenBookOverview(row)"
+                        :data-tip="$app.t('mystats.bookGoals.openBookTip')" x-text="row.name"></button>
                 <span x-show="row.isFinished" class="mystats-goals-finished"
                       x-text="$app.t('mystats.bookGoals.finished')"></span>
                 <template x-if="row.category">
@@ -42,18 +43,18 @@
                   </span>
                 </template>
               </td>
-              <td class="mystats-goals-num">
+              <td class="num">
                 <span x-text="_myStatsFmt(row.chars)"></span>
                 <span class="mystats-goals-sub" x-text="$app.t('mystats.bookGoals.normpages', { n: _myStatsFmt(row.normpages) })"></span>
               </td>
-              <td class="mystats-goals-num">
-                <template x-if="row.hasGoal">
-                  <span>
-                    <span x-text="_myStatsFmt(row.goal)"></span>
-                    <span class="mystats-goals-sub" x-text="$app.t('mystats.bookGoals.normpages', { n: _myStatsFmt(row.goalNormpages) })"></span>
-                  </span>
-                </template>
-                <span x-show="!row.hasGoal" class="mystats-goals-muted">–</span>
+              <td class="num">
+                <!-- Klick → Reiter «Ziele» der Bucheinstellungen dieses Buchs -->
+                <button type="button" class="mystats-goals-link text-link" @click="myStatsOpenBookGoal(row)"
+                        :class="row.hasGoal ? '' : 'mystats-goals-muted'"
+                        :data-tip="$app.t('mystats.bookGoals.editGoalTip')"
+                        x-text="row.hasGoal ? _myStatsFmt(row.goal) : $app.t('mystats.bookGoals.setGoal')"></button>
+                <span class="mystats-goals-sub" x-show="row.hasGoal"
+                      x-text="$app.t('mystats.bookGoals.normpages', { n: _myStatsFmt(row.goalNormpages) })"></span>
               </td>
               <td>
                 <template x-if="row.hasGoal">
@@ -87,7 +88,7 @@
                 <span class="mystats-goals-sub" x-show="row.requiredPerDay"
                       x-text="$app.t('mystats.bookGoals.requiredPerDay', { n: _myStatsFmt(row.requiredPerDay) })"></span>
               </td>
-              <td class="mystats-goals-num">
+              <td class="num">
                 <template x-if="row.hasDailyGoal">
                   <span :class="row.dailyReached ? 'mystats-goals-status--reached' : ''">
                     <span x-text="$app.t('mystats.bookGoals.todayOf', { n: _myStatsFmt(row.charsToday), goal: _myStatsFmt(row.dailyGoalChars) })"></span>
@@ -98,6 +99,10 @@
                   <span :class="row.charsToday > 0 ? '' : 'mystats-goals-muted'"
                         x-text="row.charsToday > 0 ? _myStatsFmt(row.charsToday) : '–'"></span>
                 </template>
+                <!-- Näherung: Vergleichsstand nicht von gestern bzw. keiner vor heute. -->
+                <span class="mystats-goals-sub" x-show="row.todayApprox"
+                      :data-tip="$app.t(row.todaySince ? 'mystats.bookGoals.todayApproxTip' : 'mystats.bookGoals.todayNoBaseTip')"
+                      x-text="row.todaySince ? $app.t('mystats.bookGoals.todaySince', { date: myStatsDateLabel(row.todaySince) }) : $app.t('mystats.bookGoals.todayNoBase')"></span>
               </td>
             </tr>
           </template>

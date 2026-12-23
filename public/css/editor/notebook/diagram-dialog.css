@@ -4,7 +4,7 @@
    Focus-Trap, inerter Hintergrund und ESC kommen vom Browser (siehe DESIGN.md
    „Modal-Shell"). Markup: public/partials/editor-diagram-dialog.html */
 /* Schale (Panel, Backdrop, Kopf, Aktionsleiste) kommt aus
-   components/editor-dialog.css — hier nur die Breite und der Rumpf. */
+   components/dialog-shell.css — hier nur die Breite und der Rumpf. */
 .diagram-dialog {
   --dlg-width: min(1040px, 94vw);
   --dlg-max-width: 94vw;
@@ -42,7 +42,7 @@
   flex: 1 1 auto;
   min-height: 320px;
   resize: vertical;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   line-height: 1.5;
   /* Diagramm-Code ist einrückungsempfindlich — Tabs dürfen nicht als vier
@@ -61,7 +61,7 @@
    Zeilen/Spalten des Quelltexts zitiert. */
 .diagram-dialog-error {
   margin: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
 

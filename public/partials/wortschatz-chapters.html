@@ -13,7 +13,7 @@
   <p class="wortschatz-list-hint" x-show="wsDeltaNote()" x-text="wsDeltaNote()"></p>
   <div x-show="!wortschatzChapters.length" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.chapters.empty')"></div>
   <div class="table-scroll" x-show="wortschatzChapters.length">
-    <table class="wortschatz-table"
+    <table class="data-table data-table--dense wortschatz-table"
            x-data="sortableTable({
              rows: () => wortschatzChapters,
              defaultKey: 'position',
@@ -38,15 +38,15 @@
               <button type="button" class="entity-ref"
                       x-entity-ref="{ type: 'kapitel', id: c.chapter_id, name: c.chapter_name || undefined }"></button>
             </td>
-            <td class="wortschatz-num" x-text="wsNum(c.tokens)"></td>
-            <td class="wortschatz-num">
+            <td class="num" x-text="wsNum(c.tokens)"></td>
+            <td class="num">
               <span x-text="wsNum(c.mattr, 3)"></span>
               <span class="wortschatz-approx" x-show="c.mattr != null && c.mattr_window < wortschatzData.thresholds.mattrWindow"
                     :data-tip="$app.t('wortschatz.chapters.mattrShortTip', { window: c.mattr_window })">*</span>
             </td>
-            <td class="wortschatz-num" x-text="wsNum(c.mtld, 1)"></td>
-            <td class="wortschatz-num" x-text="wsPercent(c.lex_density)"></td>
-            <td class="wortschatz-num">
+            <td class="num" x-text="wsNum(c.mtld, 1)"></td>
+            <td class="num" x-text="wsPercent(c.lex_density)"></td>
+            <td class="num">
               <span class="tag" :class="{ 'wortschatz-keyness--high': wsDeltaOutlier(c) }" x-text="wsNum(c.delta, 2)"></span>
               <span class="wortschatz-approx" x-show="c.delta_block" :data-tip="wsDeltaBlockTip(c)">*</span>
             </td>

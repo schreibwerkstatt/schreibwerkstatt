@@ -73,13 +73,13 @@
               <div x-text="u.displayName || u.email"></div>
               <div class="muted-msg muted-msg--sm" x-text="u.email"></div>
             </td>
-            <td class="admin-usage-cell-num">
+            <td class="num">
               <div x-text="adminUsageMoney(u.usd)"></div>
               <div class="muted-msg muted-msg--sm" x-show="u.ownUsd > 0"
                    x-text="$app.t('admin.usage.ownKeyCost', { usd: adminUsageMoney(u.ownUsd) })"></div>
             </td>
-            <td class="admin-usage-cell-num" x-text="adminUsageInt(u.tokensIn)"></td>
-            <td class="admin-usage-cell-num" x-text="adminUsageInt(u.tokensOut)"></td>
+            <td class="num" x-text="adminUsageInt(u.tokensIn)"></td>
+            <td class="num" x-text="adminUsageInt(u.tokensOut)"></td>
             <td class="admin-usage-cell-shrink">
               <input type="text"
                      x-data="numInput({ step: 0.01, min: 0 })"

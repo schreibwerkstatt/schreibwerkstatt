@@ -1,7 +1,7 @@
 @layer components {
 /* Manuskript-Meilensteine („Fassung 1/2/3") — snapshotsCard.
    Liste der Fassungen + Vergleich zweier Fassungen (Buch-Level-Diff).
-   Tabelle nutzt die Standard-Klasse .entity-grid-table (entities/entity-grid.css);
+   Tabelle: `.data-table` + `.entity-grid-table` (Zahlen-Spalten `.num`);
    hier nur snapshot-spezifische Zell-Tweaks. Diff-Zellen-Styling (revision-diff-*)
    lebt in page/page-revision-viewer.css und wird wiederverwendet. */
 
@@ -23,9 +23,6 @@
 .snapshots-capture > .lt-field-wrap:has(> .snapshots-capture__label) { flex: 1 1 12rem; }
 .snapshots-capture > .lt-field-wrap:has(> .snapshots-capture__desc) { flex: 2 1 18rem; }
 
-/* Numerik-Spalten rechtsbuendig — Selektor schlaegt bewusst die linksbuendige
-   .entity-grid-table th/td-Default-Regel (hoehere Specificity). */
-.snapshots-table .snapshots-num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Drift-Hinweis „lohnt sich eine neue Fassung?" — operational-status-Achse
    (System-Hinweis, kein Content-Callout). Neutral = gedimmt; --worth = amber-getoent

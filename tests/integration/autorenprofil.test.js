@@ -88,12 +88,30 @@ test('Lauf verdichtet Stilprofile + Messung und legt das Ergebnis am Konto ab', 
   try {
     const g = (await srv.api('GET', '/ai-proposals/autorenprofil')).json;
     assert.equal(g.proposal?.payload?.profilText, ANTWORT.autorenprofil, 'GET liefert den offenen Vorschlag');
-    const r = await srv.api('PUT', '/me/author-profile', { run: {
-      profil_text: job.result.profilText, konstanten: job.result.konstanten,
-      entwicklung: job.result.entwicklung, basis: job.result.basis, basis_sig: job.result.basisSig,
+    // Die alte Form mit Listen vom Client gibt es nicht mehr — sonst liessen sich
+    // die serverseitig geprüften Befunde beim Übernehmen austauschen.
+    const alt = await srv.api('PUT', '/me/author-profile', { run: {
+      profil_text: job.result.profilText, konstanten: [], basis_sig: 'gefälscht',
+      entwicklung: [{ aspekt: 'Erfunden', richtung: 'x', beleg: 'y', kennzahl: 'mtld', tendenz: 'sinkt' }],
     } });
+    assert.equal(alt.status, 400);
+    assert.equal(getAuthorProfileRow(AUTOR), null, 'nichts gespeichert');
+
+    // Anderer Text als der offene Vorschlag (neuer Lauf in einem anderen Tab):
+    // 409, nichts gespeichert, Vorschlag bleibt.
+    const anders = await srv.api('PUT', '/me/author-profile', { accept_proposal: { profil_text: 'Ein anderer Text.' } });
+    assert.equal(anders.status, 409);
+    assert.equal(anders.json.error_code, 'AUTHOR_PROFILE_PROPOSAL_STALE');
+    assert.equal(getAuthorProfileRow(AUTOR), null);
+    assert.ok(getProposal('autorenprofil', AUTOR, null), 'Vorschlag bleibt offen');
+
+    const r = await srv.api('PUT', '/me/author-profile', { accept_proposal: { profil_text: job.result.profilText } });
     assert.equal(r.status, 200);
     assert.equal(getProposal('autorenprofil', AUTOR, null), null, 'Übernehmen erledigt den Vorschlag');
+
+    // Ohne offenen Vorschlag gibt es nichts zu übernehmen.
+    const leer = await srv.api('PUT', '/me/author-profile', { accept_proposal: { profil_text: job.result.profilText } });
+    assert.equal(leer.status, 409);
 
     // Verwerfen: ein neuer offener Vorschlag verschwindet per DELETE.
     require('../../db/ai-proposals').saveProposal('autorenprofil', AUTOR, null, { profilText: 'x' });

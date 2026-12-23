@@ -4,7 +4,7 @@
 // Eine Quelle mit der Stil-Heatmap (lib/page-index.js#computeStyleStats):
 // Füllwörter, Adverb-Heuristik und Passiv aus dem Sprachprofil
 // (./style-lang.js), Satz- und Wortgrenzen aus ./sentence-split.js, Stoppwörter
-// der Wiederholung aus ./stopwords-de.js / ./stopwords-en.js. Füllwort-, Adverb-
+// der Wiederholung aus ./repetition-stopwords.js. Füllwort-, Adverb-
 // und Passiv-Treffer zählen deshalb genau so viele Stellen wie die Heatmap —
 // gegated durch tests/unit/style-analysis.test.mjs.
 //
@@ -13,15 +13,19 @@
 //     nur Verteilung/P90 je Kapitel).
 //   - «Wortwiederholung»: dasselbe Wort innerhalb von `repWindow` Wörtern
 //     erneut. Die Heatmap zählt die Top-10 eines ganzen Abschnitts ohne Fenster;
-//     geteilt sind Mindestlänge und Stoppwörter.
+//     geteilt sind Mindestlänge, Stoppwörter, Namensformen und der
+//     Grundform-Schlüssel (./repetition-key.js).
 //
 // `text` ist Block-Text wie lib/html-text.js#htmlToBlockLines: ein Block je
 // Zeile, `\n` beendet einen Satz. Treffer-Offsets beziehen sich auf `text`.
 
 import { styleProfile, styleLanguage } from './style-lang.js';
 import { sentenceRanges, STYLE_WORD_RE, styleWordKey } from './sentence-split.js';
+import { repetitionStopwords, isRepetitionStopword } from './repetition-stopwords.js';
+import { nameForms } from './dictionary-forms.js';
+import { isNameParticle } from './figure-name-parts.js';
 import { STOPWORDS_DE_BASE } from './stopwords-de.js';
-import { STOPWORDS_EN_BASE } from './stopwords-en.js';
+import { sentenceStartOffsets } from './repetition-key.js';
 
 /** Markierungs-Kategorien in Anzeige-Reihenfolge. `weak` = Adverb und Passiv
  *  in einer Kategorie mit einem Schalter; der Treffer trägt die Regel in
@@ -41,9 +45,6 @@ export const REP_WINDOW = Object.freeze({ min: 20, max: 150, def: 50 });
 // Wiederholung: Wörter unter dieser Länge zählen nicht («und», «sie», «war») —
 // gleiche Schwelle wie die Wiederholungs-Metrik der Heatmap.
 export const REP_MIN_LEN = 4;
-
-const STOP_DE = new Set(STOPWORDS_DE_BASE);
-const STOP_EN = new Set(STOPWORDS_EN_BASE);
 
 function _clampInt(v, { min, max, def }) {
   const n = Math.round(Number(v));
@@ -71,15 +72,31 @@ export function normalizeStyleMarkPrefs(raw) {
   };
 }
 
+const _NAME_BASE_STOP = new Set(STOPWORDS_DE_BASE);
+
 /** Eigennamen → kleingeschriebene Wort-Schlüssel, die aus der Wiederholung
- *  fallen (Figuren, Orte: «Anna» fünfmal ist kein Stilbefund). */
+ *  fallen (Figuren, Orte: «Anna» fünfmal ist kein Stilbefund), samt Genitiv
+ *  («Annas», «Anna's» — ./dictionary-forms.js#nameForms). EIN Baustein für
+ *  Stil-Heatmap (lib/page-style-index.js#styleIndexContext) und Stilmarkierungen.
+ *  Eingabe sind Eigennamen (./proper-names.js#properNames), keine Katalogzeilen:
+ *  «Stefanies Mutter» ist eine Beschreibung, «Mutter» bleibt ein Wort.
+ *  Zerlegt wie der Text (STYLE_WORD_RE + styleWordKey: «Anna-Lena» → «anna»,
+ *  «lena»); Anreden/Titel/Partikel (./figure-name-parts.js#isNameParticle) und
+ *  Basis-Stoppwörter («von der Leyen») sind keine Namensteile. */
 export function nameStopwords(names) {
   const out = new Set();
+  const add = (k) => {
+    if (!k || isNameParticle(k) || _NAME_BASE_STOP.has(k)) return;
+    out.add(k);
+    for (const g of nameForms(k)) out.add(g);
+  };
   for (const n of names || []) {
     if (!n) continue;
     const re = new RegExp(STYLE_WORD_RE.source, 'gu');
     let m;
-    while ((m = re.exec(String(n))) !== null) out.add(styleWordKey(m[0]));
+    while ((m = re.exec(String(n))) !== null) {
+      add(styleWordKey(m[0]));
+    }
   }
   return out;
 }
@@ -104,6 +121,9 @@ function _passiveEnd(text, index, token) {
  * @param {number} [opts.sentenceMax]  Wörter, ab denen ein Satz lang ist (exklusiv).
  * @param {number} [opts.repWindow]  Fenster der Wiederholung in Wörtern.
  * @param {Set<string>} [opts.extraStopwords]  zusätzliche Wort-Schlüssel ohne Wiederholungs-Markierung.
+ * @param {Function} [opts.repetitionKey]  Grundform-Schlüssel (./repetition-key.js#makeRepetitionKey);
+ *   ohne ihn vergleicht die Wiederholung Wortformen. `token` eines Wiederholungs-
+ *   Treffers ist dann die Grundform.
  * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number}>}
  *   nach `start` sortiert; ein Wort kann in mehreren Kategorien stehen
  *   (Füllwort und Adverb) — die Darstellung wählt. `rule` nur bei `weak`.
@@ -115,8 +135,10 @@ export function analyzeStyleText(text, opts = {}) {
   const lang = styleProfile(opts.language);
   const sentenceMax = _clampInt(opts.sentenceMax ?? SENTENCE_MAX.def, SENTENCE_MAX);
   const repWindow = _clampInt(opts.repWindow ?? REP_WINDOW.def, REP_WINDOW);
-  const stop = styleLanguage(opts.language) === 'en' ? STOP_EN : STOP_DE;
+  const stop = repetitionStopwords(styleLanguage(opts.language));
   const extra = opts.extraStopwords instanceof Set ? opts.extraStopwords : null;
+  const repKey = on('repeat') && typeof opts.repetitionKey === 'function' ? opts.repetitionKey : null;
+  const sentStarts = repKey ? sentenceStartOffsets(text) : null;
 
   // Ein Wort-Scan für Füllwort, Adverb und Wiederholung — dieselbe Schleife
   // wie computeStyleStats.
@@ -131,18 +153,19 @@ export function analyzeStyleText(text, opts = {}) {
     const end = start + raw.length;
     if (on('filler') && lang.fillerWords.has(w)) hits.push({ kind: 'filler', start, end, token: w });
     if (on('weak') && lang.isAdverb(w)) hits.push({ kind: 'weak', rule: 'adverb', start, end, token: w });
-    if (on('repeat') && w.length >= REP_MIN_LEN && !stop.has(w) && !(extra && extra.has(w))) {
-      const prev = lastSeen.get(w);
+    if (on('repeat') && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))) {
+      const rk = repKey ? repKey(w, raw, sentStarts.has(start)) : w;
+      const prev = lastSeen.get(rk);
       if (prev && wordIdx - prev.wordIdx <= repWindow) {
         const distance = wordIdx - prev.wordIdx;
         if (!prev.marked) {
-          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: w, distance });
+          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance });
           prev.marked = true;
         }
-        hits.push({ kind: 'repeat', start, end, token: w, distance });
-        lastSeen.set(w, { wordIdx, start, end, marked: true });
+        hits.push({ kind: 'repeat', start, end, token: rk, distance });
+        lastSeen.set(rk, { wordIdx, start, end, marked: true });
       } else {
-        lastSeen.set(w, { wordIdx, start, end, marked: false });
+        lastSeen.set(rk, { wordIdx, start, end, marked: false });
       }
     }
     wordIdx++;

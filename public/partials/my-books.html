@@ -89,7 +89,7 @@
          x-text="$app.t('mybooks.noMatch')"></p>
 
       <div class="table-scroll" x-show="myBooksFiltered().length > 0">
-        <table class="mybooks-table"
+        <table class="data-table data-table--dense mybooks-table"
                x-data="sortableTable({
                  rows: () => myBooksFiltered(),
                  defaultKey: 'last_activity_at',
@@ -102,14 +102,14 @@
           <thead>
             <tr>
               <th x-bind="sortTh('name')" x-text="$app.t('mybooks.col.book')"></th>
-              <th x-bind="sortTh('chars')" class="mybooks-num" x-text="$app.t('mybooks.col.volume')"></th>
-              <th x-bind="sortTh('pages')" class="mybooks-num" x-text="$app.t('mybooks.col.structure')"></th>
-              <th x-bind="sortTh('writing_seconds')" class="mybooks-num" x-text="$app.t('mybooks.col.time')"></th>
-              <th x-bind="sortTh('findings')" class="mybooks-num" x-text="$app.t('mybooks.col.lektorat')"></th>
-              <th x-bind="sortTh('snapshots')" class="mybooks-num" x-text="$app.t('mybooks.col.snapshots')"></th>
-              <th x-bind="sortTh('exports')" class="mybooks-num" x-text="$app.t('mybooks.col.exports')"></th>
-              <th x-bind="sortTh('share_links_active')" class="mybooks-num" x-text="$app.t('mybooks.col.shareLinks')"></th>
-              <th x-bind="sortTh('comments')" class="mybooks-num" x-text="$app.t('mybooks.col.comments')"></th>
+              <th x-bind="sortTh('chars')" class="num" x-text="$app.t('mybooks.col.volume')"></th>
+              <th x-bind="sortTh('pages')" class="num" x-text="$app.t('mybooks.col.structure')"></th>
+              <th x-bind="sortTh('writing_seconds')" class="num" x-text="$app.t('mybooks.col.time')"></th>
+              <th x-bind="sortTh('findings')" class="num" x-text="$app.t('mybooks.col.lektorat')"></th>
+              <th x-bind="sortTh('snapshots')" class="num" x-text="$app.t('mybooks.col.snapshots')"></th>
+              <th x-bind="sortTh('exports')" class="num" x-text="$app.t('mybooks.col.exports')"></th>
+              <th x-bind="sortTh('share_links_active')" class="num" x-text="$app.t('mybooks.col.shareLinks')"></th>
+              <th x-bind="sortTh('comments')" class="num" x-text="$app.t('mybooks.col.comments')"></th>
               <th x-bind="sortTh('last_activity_at')" x-text="$app.t('mybooks.col.lastActivity')"></th>
               <th></th>
             </tr>
@@ -131,43 +131,43 @@
                           x-text="$app.t('book.share.role.' + (row.role || 'viewer'))"></span>
                   </span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="_myBooksFmt(row.chars)"></span>
                   <span class="mybooks-sub" x-text="$app.t('mybooks.normpagesShort', { n: myBooksNormpages(row.chars) })"></span>
                   <span class="mybooks-sub" x-show="myBooksGoalPercent(row) !== null"
                         :data-tip="myBooksGoalTip(row)"
                         x-text="$app.t('mybooks.goalShort', { pct: _myBooksFmt(myBooksGoalPercent(row)) })"></span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="_myBooksFmt(row.pages)"></span>
                   <span class="mybooks-sub" x-text="$app.t('mybooks.chaptersShort', { n: _myBooksFmt(row.chapters) })"></span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="myBooksDuration(row.writing_seconds)"></span>
                   <span class="mybooks-sub" x-show="row.lektorat_seconds > 0"
                         x-text="$app.t('mybooks.lektoratTimeShort', { t: myBooksDuration(row.lektorat_seconds) })"></span>
                 </td>
                 <!-- Gemeldete Fundstellen des juengsten Laufs je Abschnitt
                      (Uebernahmen nicht abgezogen, db/book-shelf.js). -->
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="row.pages_checked > 0 ? _myBooksFmt(row.findings) : '–'"></span>
                   <span class="mybooks-sub" x-show="row.pages > 0"
                         x-text="$app.t('mybooks.checkedShort', { n: _myBooksFmt(row.pages_checked), m: _myBooksFmt(row.pages) })"></span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="_myBooksFmt(row.snapshots)"></span>
                   <span class="mybooks-sub" x-show="row.snapshot_last_at" x-text="myBooksDate(row.snapshot_last_at)"></span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="_myBooksFmt(row.exports)"></span>
                   <span class="mybooks-sub" x-show="row.export_last_at" x-text="myBooksDate(row.export_last_at)"></span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="_myBooksFmt(row.share_links_active)"></span>
                   <span class="mybooks-sub" x-show="row.share_views > 0"
                         x-text="$app.t('mybooks.viewsShort', { n: _myBooksFmt(row.share_views) })"></span>
                 </td>
-                <td class="mybooks-num">
+                <td class="num">
                   <span x-text="_myBooksFmt(row.comments)"></span>
                   <span class="badge-warn mybooks-unread" x-show="row.comments_unread > 0"
                         :data-tip="$app.t('mybooks.unreadTip')"

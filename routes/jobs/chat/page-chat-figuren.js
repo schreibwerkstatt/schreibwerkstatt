@@ -13,7 +13,8 @@
 //     Präambel der User-Nachricht; beides hängt am Text, nicht am Kapitel, und
 //     gehört deshalb nicht in den Kapitel-Präfix.
 
-const { escapeRegex, FIGURE_TOKEN_BLOCKLIST, NAME_BEFORE, NAME_AFTER } = require('../../../lib/figure-name-patterns');
+const { mentionsName } = require('../../../lib/figure-name-patterns');
+const { figureNameParts } = require('../../../public/js/shared/figure-name-parts.js');
 
 function _weitere(raw) {
   let arr = raw;
@@ -35,8 +36,10 @@ function chatNamePatterns(f) {
   add(f.name); add(f.kurzname);
   for (const n of _weitere(f.weitere_namen)) add(n);
   if (!f.kurzname) {
-    const first = (f.name || '').trim().split(/\s+/)[0];
-    if (first && first !== (f.name || '').trim() && first.length >= 3 && !FIGURE_TOKEN_BLOCKLIST.has(first.toLowerCase())) add(first);
+    // Vorname = erster von mindestens zwei Namensteilen ohne Anrede/Titel
+    // («Dr. Hans Arx» → «Hans»; «Frau Meier» hat keinen).
+    const parts = figureNameParts(f.name);
+    if (parts.length >= 2) add(parts[0]);
   }
   return [...out];
 }
@@ -47,8 +50,9 @@ function mentionedFigureIds(text, figs) {
   if (!text) return ids;
   for (const f of figs || []) {
     for (const p of chatNamePatterns(f)) {
-      // Dieselbe Klammerung wie der Erwähnungs-Index (Genitiv zählt mit).
-      if (new RegExp(`${NAME_BEFORE}${escapeRegex(p)}${NAME_AFTER}`, 'i').test(text)) { ids.add(f.id); break; }
+      // Dieselbe Klammerung und Schreibregel wie der Erwähnungs-Index (Genitiv zählt mit,
+      // erster Buchstabe gross).
+      if (mentionsName(text, p)) { ids.add(f.id); break; }
     }
   }
   return ids;

@@ -186,7 +186,7 @@ test('computed: «nicht berechnet» ist von «leer» unterscheidbar', () => {
 });
 
 test('Schauplatz: Einmal-Ort landet in oneOff', () => {
-  const n = 8;
+  const n = NARRATIVE_REPORT_THRESHOLDS.ONE_OFF_LOCATIONS_MIN_CHAPTERS;
   const r = computeNarrativeReport({
     chapters: chapters(n),
     locations: [{ id: 1, name: 'Bahnhof' }, { id: 2, name: 'Haus' }],

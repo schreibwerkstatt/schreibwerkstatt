@@ -3,7 +3,8 @@
 //
 // Warum e2e-app: die Position haengt am vollen CSS (Popover-Breite aus
 // `--picker-popover-w`, Hoehe aus Kopf + Combobox + Hinweis), am echten Trigger
-// in der Zeile — ein Harness
+// in der Zeile (Organizer: der ⋯-Knopf, aus dessen Menue der Picker aufgeht) —
+// ein Harness
 // bliebe gruen, waehrend das Popover in der App vom Knopf abrueckt.
 //
 // Geprueft wird jeweils: Popover sitzt direkt unter (bzw. am unteren Rand direkt
@@ -43,23 +44,30 @@ async function openOrganizer(page) {
   await page.evaluate(() => window.__app.toggleBookOrganizerCard());
   await expect(page.locator('.card--organizer')).toBeVisible();
   await page.waitForFunction(() =>
-    document.querySelectorAll('.card--organizer .organizer-page .organizer-book-move-trigger').length > 0);
+    document.querySelectorAll('.card--organizer .organizer-page .organizer-menu-btn').length > 0);
   await page.waitForTimeout(600); // cardFadeIn: Transform waere Containing-Block fuer fixed
 }
 
-test('organizer: „In anderes Buch" haengt unter dem Zeilen-Knopf und klappt am Rand hoch', async ({ page }) => {
+// «In anderes Buch» steht nur im ⋯-Menue der Zeile; der Picker verankert am
+// ⋯-Knopf (actionMenuAnchor), nicht am verschwundenen Menue-Eintrag.
+async function openBookMoveFromMenu(page, menuBtn) {
+  await menuBtn.click();
+  await page.getByRole('menuitem', { name: 'In anderes Buch' }).click();
+}
+
+test('organizer: „In anderes Buch" haengt unter dem ⋯-Knopf und klappt am Rand hoch', async ({ page }) => {
   await bootApp(page);
   await selectSeededBook(page);
   await openOrganizer(page);
 
-  const triggers = page.locator('.card--organizer .organizer-page .organizer-book-move-trigger:visible');
+  const triggers = page.locator('.card--organizer .organizer-page .organizer-menu-btn:visible');
   const popover = page.locator('.organizer-book-move');
 
   // Oben in der Liste: darunter.
   const first = triggers.first();
   await first.scrollIntoViewIfNeeded();
   await first.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await first.click();
+  await openBookMoveFromMenu(page, first);
   await expectAnchored(page, popover, first, { side: 'below' });
   const name = await first.evaluate((el) => {
     const li = el.closest('.organizer-page');
@@ -79,7 +87,7 @@ test('organizer: „In anderes Buch" haengt unter dem Zeilen-Knopf und klappt am
   const tr = await last.boundingBox();
   expect(tr.y + tr.height + 200, 'Vorbedingung: Trigger am unteren Rand')
     .toBeGreaterThan(page.viewportSize().height);
-  await last.click();
+  await openBookMoveFromMenu(page, last);
   await expectAnchored(page, popover, last, { side: 'above' });
 
   // Klick daneben schliesst.
@@ -104,9 +112,9 @@ test('organizer: Abschnitt per Picker in ein anderes Buch verschieben', async ({
     await openOrganizer(page);
     const row = page.locator(`.card--organizer .organizer-page[data-page-id="${made.pageId}"]`);
     await expect(row).toBeVisible();
-    const trigger = row.locator('.organizer-book-move-trigger');
+    const trigger = row.locator('.organizer-menu-btn');
     await trigger.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await trigger.click();
+    await openBookMoveFromMenu(page, trigger);
 
     const popover = page.locator('.organizer-book-move');
     await expectAnchored(page, popover, trigger);
@@ -128,6 +136,17 @@ test('organizer: Abschnitt per Picker in ein anderes Buch verschieben', async ({
   }
 });
 
+test('organizer: «In anderes Buch» nur im ⋯-Menue, nicht doppelt in der Zeile', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await openOrganizer(page);
+  const row = page.locator('.card--organizer .organizer-page').first();
+  await expect(row.getByText('In anderes Buch')).toHaveCount(0);
+  await row.locator('.organizer-menu-btn').click();
+  await expect(page.getByRole('menuitem', { name: 'In anderes Buch' })).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
 // Zeilen-Comboboxen sind lazy: ihr Platzhalter-Trigger faellt beim Klick aus dem
 // DOM, Alpines `@click.outside` ignoriert ihn — der Picker muss trotzdem
 // schliessen, und sein liegengebliebener Abbruch darf das naechste Oeffnen
@@ -140,7 +159,7 @@ test('organizer: Picker oeffnet nach Zeilen-Comboboxen auch beim zweiten Durchga
   const row = page.locator('.card--organizer .organizer-page').first();
   const popover = page.locator('.organizer-book-move');
   const rowCombos = row.locator('.organizer-redaktion-combo .combobox-trigger, '
-    + '.organizer-move-combo:not(:has(.organizer-book-move-trigger)) .combobox-trigger');
+    + '.organizer-move-combo .combobox-trigger');
 
   for (let round = 0; round < 2; round++) {
     const n = await rowCombos.count();
@@ -148,7 +167,7 @@ test('organizer: Picker oeffnet nach Zeilen-Comboboxen auch beim zweiten Durchga
       await rowCombos.nth(i).click();
       await expect(popover, `Runde ${round + 1}: Zeilen-Combobox schliesst den Picker`).toBeHidden();
     }
-    await row.locator('.organizer-book-move-trigger').click();
+    await openBookMoveFromMenu(page, row.locator('.organizer-menu-btn'));
     await expect(popover, `Runde ${round + 1}`).toBeVisible();
     await popover.locator('.combobox-trigger').click();
     await expect(popover.locator('.combobox-option:visible').first()).toBeVisible();

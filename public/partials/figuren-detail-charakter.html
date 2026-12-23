@@ -7,7 +7,7 @@
      Schleifenvariable `f`; Root-Zugriffe laufen über `$app`.
 -->
 <!-- ===== Gruppe: Charakter (Innenleben + Entwicklung) ===== -->
-<section class="figur-group" x-show="f.motivation || f.konflikt || f.hintergrund || (f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)) || (!f.arc && f.entwicklung) || f.eigenschaften?.length || f.schluesselzitate?.length">
+<section class="figur-group" x-show="f.motivation || f.konflikt || f.hintergrund || (f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)) || $app.figurEntwicklungEigen(f) || f.eigenschaften?.length || f.schluesselzitate?.length">
   <h4 class="figur-group-title" x-text="$app.t('figuren.group.charakter')"></h4>
   <div x-show="f.motivation" class="figur-detail-row">
     <span class="card-section-title card-section-title--inline" x-text="$app.t('figuren.field.motivation') + ' '"></span>
@@ -21,10 +21,12 @@
     <span class="card-section-title card-section-title--inline" x-text="$app.t('figuren.field.hintergrund') + ' '"></span>
     <span class="figur-detail-value" x-text="f.hintergrund"></span>
   </div>
-  <!-- Entwicklungsbogen (strukturiert); Fallback flacher entwicklung-String -->
-  <div x-show="(f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)) || (!f.arc && f.entwicklung)" class="figur-arc">
+  <!-- Entwicklungsbogen (strukturiert) oder eigener entwicklung-Text: ohne Bogen, oder
+       vom Autor gepflegt (weicht von der flachen Form des Bogens ab) — dann ersetzt
+       er den alten Bogen (book/figuren.js#figurEntwicklungEigen). -->
+  <div x-show="(f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)) || $app.figurEntwicklungEigen(f)" class="figur-arc">
     <div class="card-section-title" x-text="$app.t('figuren.field.arc')"></div>
-    <template x-if="f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)">
+    <template x-if="!$app.figurEntwicklungEigen(f) && f.arc && (f.arc.anfang || f.arc.ende || f.arc.wendepunkte?.length)">
       <div class="figur-arc-body">
         <div x-show="f.arc.anfang" class="figur-kerninfo-row">
           <span class="card-section-title card-section-title--inline" x-text="$app.t('figuren.field.arcAnfang') + ' '"></span>
@@ -41,8 +43,8 @@
         </div>
       </div>
     </template>
-    <template x-if="!f.arc && f.entwicklung">
-      <span class="figur-detail-value" x-text="f.entwicklung"></span>
+    <template x-if="$app.figurEntwicklungEigen(f)">
+      <span class="figur-detail-value" x-text="$app.figurEntwicklungEigen(f)"></span>
     </template>
   </div>
   <!-- Eigenschaften -->

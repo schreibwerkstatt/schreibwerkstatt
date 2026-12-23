@@ -117,7 +117,6 @@
 /* Numerische + Form-Spalten nowrap, damit nichts umbricht.
    Auto-Layout verteilt freie Breite proportional zur Max-Content-Breite —
    ohne `width: 1%` werden Spalten nicht künstlich an den rechten Rand gedrückt. */
-.admin-usage-cell-num,
 .admin-usage-cell-shrink {
   white-space: nowrap;
 }

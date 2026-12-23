@@ -63,11 +63,23 @@ test('writing: summiert additiv pro Tag und fuehrt Stunde + Session mit', () => 
   assert.equal(s.last_date, '2026-08-10');
 
   // Nebenbuecher der Schreibzeit — nur dieser Tracker fuehrt sie.
-  const hour = db.prepare('SELECT hour, seconds FROM writing_hour WHERE user_email = ? AND book_id = ?').get(EMAIL, BOOK);
-  assert.deepEqual(hour, { hour: 14, seconds: 90 });
+  const hour = db.prepare('SELECT date, hour, seconds FROM writing_hour WHERE user_email = ? AND book_id = ?').all(EMAIL, BOOK);
+  assert.deepEqual(hour.map(r => ({ ...r })), [{ date: '2026-08-10', hour: 14, seconds: 90 }], 'Stunde je App-Tag');
   const sess = db.prepare('SELECT COUNT(*) AS n, SUM(seconds) AS s FROM writing_session WHERE user_email = ? AND book_id = ?').get(EMAIL, BOOK);
   assert.equal(sess.n, 1, 'zwei Pings knapp hintereinander = eine Session');
   assert.equal(sess.s, 90);
+});
+
+test('writing_hour: anderer Tag, gleiche Stunde = eigene Zeile', () => {
+  // Eigenes Buch: die Summen der übrigen Fälle bleiben unberührt.
+  const book2 = BOOK + 1;
+  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
+    .run(book2, 'Zweitbuch', NOW, NOW, EMAIL);
+  for (const date of ['2026-08-10', '2026-08-11', '2026-08-11']) {
+    tt.recordHeartbeat('writing', { userEmail: EMAIL, bookId: book2, date, hour: 14, seconds: 45 });
+  }
+  const rows = db.prepare('SELECT date, seconds FROM writing_hour WHERE user_email = ? AND book_id = ? AND hour = 14 ORDER BY date').all(EMAIL, book2);
+  assert.deepEqual(rows.map(r => [r.date, r.seconds]), [['2026-08-10', 45], ['2026-08-11', 90]]);
 });
 
 test('writing: kein per_page/per_chapter und kein total_chars in der Antwort', () => {

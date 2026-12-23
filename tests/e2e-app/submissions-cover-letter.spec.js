@@ -26,13 +26,13 @@ test('anschreiben: Dialog aus dem Aktionsmenü, tippen, speichern, Word erst nac
 
   const dlg = page.locator('dialog.cover-letter-dialog');
   await expect(dlg).toBeVisible();
-  await expect(dlg.locator('.card-section-title')).toHaveText('Anschreiben an Agentur Brief');
+  await expect(dlg.locator('.dialog-shell__head .card-title')).toHaveText('Anschreiben an Agentur Brief');
   const text = dlg.locator('textarea.cover-letter-text');
   await expect(text).toHaveValue('');
   await expect(dlg.locator('a[download]')).toBeHidden();
 
   await text.fill('Sehr geehrte Damen und Herren,\n\nanbei mein Manuskript.');
-  await dlg.locator('.cover-letter-actions .primary').click();
+  await dlg.locator('.dialog-shell__actions .confirm-dialog-btn--primary').click();
   await expect(dlg.locator('.card-form-saved')).toBeVisible();
   await expect(dlg.locator('a[download]')).toBeVisible();
   const stored = await page.evaluate(async ([b, s]) => (await fetch(`/submissions/${b}/${s}/cover-letter`).then(r => r.json())).cover_letter, [bookId, subId]);
@@ -44,7 +44,7 @@ test('anschreiben: Dialog aus dem Aktionsmenü, tippen, speichern, Word erst nac
   await page.keyboard.press('Escape');
   await page.locator('#app-confirm-dialog').getByRole('button', { name: 'Abbrechen' }).click();
   await expect(dlg).toBeVisible();
-  await dlg.locator('.card-section-head .icon-btn').click();
+  await dlg.locator('.dialog-shell__head .icon-btn').click();
   await page.locator('#app-confirm-dialog').getByRole('button').last().click();
   await expect(dlg).toBeHidden();
 

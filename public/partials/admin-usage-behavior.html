@@ -66,13 +66,13 @@
             <tr>
               <td x-text="p.chatLabel"></td>
               <td x-text="p.kindLabel"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.applied)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.discarded)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.undone)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.edited)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.failed)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsagePct(p.acceptRate)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(p.users)"></td>
+              <td class="num" x-text="adminUsageInt(p.applied)"></td>
+              <td class="num" x-text="adminUsageInt(p.discarded)"></td>
+              <td class="num" x-text="adminUsageInt(p.undone)"></td>
+              <td class="num" x-text="adminUsageInt(p.edited)"></td>
+              <td class="num" x-text="adminUsageInt(p.failed)"></td>
+              <td class="num" x-text="adminUsagePct(p.acceptRate)"></td>
+              <td class="num" x-text="adminUsageInt(p.users)"></td>
             </tr>
           </template>
         </tbody>
@@ -99,10 +99,10 @@
           <template x-for="c in sorted" :key="c.chat">
             <tr>
               <td x-text="c.chatLabel"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(c.turns)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(c.withProposal)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(c.withoutProposal)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(c.users)"></td>
+              <td class="num" x-text="adminUsageInt(c.turns)"></td>
+              <td class="num" x-text="adminUsageInt(c.withProposal)"></td>
+              <td class="num" x-text="adminUsageInt(c.withoutProposal)"></td>
+              <td class="num" x-text="adminUsageInt(c.users)"></td>
             </tr>
           </template>
         </tbody>
@@ -135,13 +135,13 @@
           <template x-for="j in sorted" :key="j.type">
             <tr>
               <td x-text="j.label"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(j.queued)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(j.done)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(j.error)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(j.cancelled)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsagePct(j.successRate)"></td>
-              <td class="admin-usage-cell-num" x-text="j.medianSec == null ? '—' : adminUsageHhmm(j.medianSec)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageInt(j.users)"></td>
+              <td class="num" x-text="adminUsageInt(j.queued)"></td>
+              <td class="num" x-text="adminUsageInt(j.done)"></td>
+              <td class="num" x-text="adminUsageInt(j.error)"></td>
+              <td class="num" x-text="adminUsageInt(j.cancelled)"></td>
+              <td class="num" x-text="adminUsagePct(j.successRate)"></td>
+              <td class="num" x-text="j.medianSec == null ? '—' : adminUsageHhmm(j.medianSec)"></td>
+              <td class="num" x-text="adminUsageInt(j.users)"></td>
             </tr>
           </template>
         </tbody>

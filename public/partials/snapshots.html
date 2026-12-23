@@ -53,7 +53,7 @@
 
   <!-- Fassungs-Liste. -->
   <div x-show="!loading && snapshots.length" x-cloak class="table-scroll">
-    <table class="entity-grid-table snapshots-table"
+    <table class="data-table data-table--dense entity-grid-table snapshots-table"
            x-data="sortableTable({
              rows: () => snapshots,
              defaultKey: 'created_at',
@@ -65,10 +65,10 @@
           <th x-bind="sortTh('seq')" x-text="$app.t('snapshots.col.fassung')"></th>
           <th x-bind="sortTh('created_at')" x-text="$app.t('snapshots.col.date')"></th>
           <th x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]" x-text="$app.t('snapshots.col.author')"></th>
-          <th x-bind="sortTh('chars')" class="snapshots-num" x-text="$app.t('snapshots.col.chars')"></th>
-          <th x-bind="sortTh('pages')" class="snapshots-num" x-text="$app.t('snapshots.col.pages')"></th>
-          <th x-bind="sortTh('chapters')" class="snapshots-num" x-text="$app.t('snapshots.col.chapters')"></th>
-          <th x-bind="sortTh('size_bytes')" class="snapshots-num" x-text="$app.t('snapshots.col.size')"></th>
+          <th x-bind="sortTh('chars')" class="num" x-text="$app.t('snapshots.col.chars')"></th>
+          <th x-bind="sortTh('pages')" class="num" x-text="$app.t('snapshots.col.pages')"></th>
+          <th x-bind="sortTh('chapters')" class="num" x-text="$app.t('snapshots.col.chapters')"></th>
+          <th x-bind="sortTh('size_bytes')" class="num" x-text="$app.t('snapshots.col.size')"></th>
           <th></th>
         </tr>
       </thead>
@@ -87,10 +87,10 @@
             <td x-show="$app.bookSharedFlags?.[$store.nav.selectedBookId]">
               <span x-user-chip="s.user_email"></span>
             </td>
-            <td class="snapshots-num" x-text="formatNum(s.chars)"></td>
-            <td class="snapshots-num" x-text="formatNum(s.pages)"></td>
-            <td class="snapshots-num" x-text="formatNum(s.chapters)"></td>
-            <td class="snapshots-num" x-text="formatSize(s.size_bytes)"></td>
+            <td class="num" x-text="formatNum(s.chars)"></td>
+            <td class="num" x-text="formatNum(s.pages)"></td>
+            <td class="num" x-text="formatNum(s.chapters)"></td>
+            <td class="num" x-text="formatSize(s.size_bytes)"></td>
             <td class="snapshots-cell-menu">
               <span x-show="restoringId === s.id || deletingId === s.id || publishingId === s.id" class="spinner"></span>
               <button type="button" class="icon-btn icon-btn--ghost" aria-haspopup="menu"

@@ -67,11 +67,11 @@ lückenlos und überschneidungsfrei — gegated.
   die Karte die gewählten Spalten über `row_id` auf die neuen `fig_id`s und lässt
   verschwundene Figuren fallen (`_figurIdentitaetAbgleich` in
   [book/figuren-pflege.js](../public/js/book/figuren-pflege.js)).
-- **`jahrAusDatum` ist wortgleich mit
-  [lib/figure-years.js](../lib/figure-years.js)#`yearFromString`** (erste
-  vierstellige Zahl). Eine grosszügigere Variante hier liesse Lebenslauf und
-  Alters-Spalte an genau den Datumsangaben auseinanderlaufen, an denen sie sich
-  unterscheiden.
+- **`jahrAusDatum`** liest die erste vierstellige Zahl eines Ereignis-Datums. Das
+  Steckbrief-Geburtsjahr liest der Server mit
+  [lib/datum-parse.js](../lib/datum-parse.js)#`steckbriefGeburtsjahr` («1950er» → 1950,
+  «1.1.50» → 1950); `jahrAusDatum(f.geburtstag)` ist nur der letzte Rückfall, wenn
+  weder Alters-Index noch Katalog ein Geburtsjahr liefern.
 - **Die Spaltenzahl ist gedeckelt** (`LEBENSLAUF_MAX_SPALTEN`), am Deckel wird
   **gesperrt statt ignoriert**, und der Deckel steht als Konstante im Modul — nie
   als zweite Zahl im Template.
@@ -185,7 +185,11 @@ Katalog eingereiht — Schritt `schulweg`, siehe «Komplettanalyse» unten;
 1. deterministisch: für Figuren, deren Stufe sich rechnen lässt (Geburt oder
    Einschulungs-Override), die Sätze, in denen die Figur zusammen mit einem
    Schulbegriff steht (`SCHOOL_RE`: Bez, Kanti, Gymnasium, Matura, Primar, Sek,
-   Klasse, eingeschult, Lehre …). Steht im Satz keine Figur, zählt der Satz davor —
+   Klasse, eingeschult, Lehre …). «Die Figur steht im Satz» heisst: ein Name nach der
+   gemeinsamen Namensregel — Name, Kurzname, Namensteile, weitere Rufnamen und
+   Aliasse, ganzes Wort, gross geschrieben ([lib/figure-name-patterns.js](../lib/figure-name-patterns.js)#`figurePatternEntries`,
+   derselbe Namensindex wie die Alters-Analyse; gilt ebenso für den
+   Stationen-Vorschlag). Steht im Satz keine Figur, zählt der Satz davor —
    nur wenn dort **genau eine** steht. Gekappt auf 320 Zeichen, höchstens acht je
    Figur: zuerst starke Begriffe (Schulart, Abschluss), mit schwachen (Klasse,
    Schule, Ausbildung) aufgefüllt, je über das Buch verteilt.

@@ -35,7 +35,9 @@ const { activeFigureSql } = require('../../db/figures/active');
 const { getBookSettings } = require('../../db/book-settings');
 const { replaceFigureAges, getFigureAgeScan } = require('../../db/figure-ages');
 const { computeFigureYears, bookYearSpan } = require('../../lib/figure-years');
-const { buildFigureNamePatterns, findDialogRanges } = require('../../lib/page-index');
+const { findDialogRanges } = require('../../lib/page-index');
+const { figurePatternEntries } = require('../../lib/figure-name-patterns');
+const { figureAliasesSql } = require('../../db/figures/aliases');
 const { styleProfile, PRONOUN_GROUPS_DE, PRONOUN_GROUPS_EN } = require('../../lib/style-lang');
 const { hasMsgThread, msgThreadLines, msgUtterances, stripMsgThreads } = require('../../lib/html-text');
 const {
@@ -80,7 +82,10 @@ function _norm(s) {
 }
 
 /** Signatur des Laufs: Buchstand (Seiten + updated_at in Leserichtung), Figuren-
- *  stamm (Namen + kuratiertes Geburtsjahr), die Zeitlinie (Schalter `zeitlinie_real`
+ *  stamm (Namen, Aliasse + kuratiertes Geburtsjahr), die Ich-Erzaehlstimme
+ *  (`narratorId`, aus Erzaehlperspektive + Erzaehler-Markierung) und die Sprache
+ *  der Ich-Pronomen (`sprache`) — beide bestimmen, welche Saetze Kandidaten
+ *  sind —, die Zeitlinie (Schalter `zeitlinie_real`
  *  und je Figur Ankerjahr + Geburtsjahr aus lib/figure-years.js) und die Analyse-
  *  Version. Aendert sich nichts davon, ist das Ergebnis dasselbe. Der Figurenstamm
  *  gehoert mit hinein — eine neu angelegte Figur veraendert das Ergebnis, ohne dass
@@ -90,13 +95,13 @@ function _norm(s) {
  *  Lauf von vor dem Erstindex fuer immer „unveraendert". Bewusst nur der Bool,
  *  nicht der Zeitstempel: den setzt jeder naechtliche Lauf neu, die Signatur
  *  bräche sonst taeglich. Geaenderte Seiten stehen ohnehin per updated_at drin. */
-function computeContentSig(pages, figuren, model, { zeitlinieReal = false, yearMap = null, indexReady = false } = {}) {
+function computeContentSig(pages, figuren, model, { zeitlinieReal = false, yearMap = null, indexReady = false, narratorId = null, sprache = '' } = {}) {
   const h = crypto.createHash('sha1');
-  h.update(`v${AGE_ANALYSIS_VERSION}|${model || ''}|z${zeitlinieReal ? 1 : 0}|i${indexReady ? 1 : 0}`);
+  h.update(`v${AGE_ANALYSIS_VERSION}|${model || ''}|z${zeitlinieReal ? 1 : 0}|i${indexReady ? 1 : 0}|n${narratorId ?? ''}|l${sprache || ''}`);
   for (const p of pages) h.update(`|p${p.id}:${p.updated_at || ''}`);
   for (const f of figuren) {
     const y = yearMap?.get(f.id);
-    h.update(`|f${f.id}:${f.name}:${f.kurzname || ''}:${f.weitere_namen || ''}:${f.ist_erzaehler ? 'E' : ''}:${f.geburtstag || ''}:${y?.jahr_im_roman ?? ''}:${y?.geburtsjahr ?? ''}`);
+    h.update(`|f${f.id}:${f.name}:${f.kurzname || ''}:${f.weitere_namen || ''}:${f.aliases || ''}:${f.ist_erzaehler ? 'E' : ''}:${f.geburtstag || ''}:${y?.jahr_im_roman ?? ''}:${y?.geburtsjahr ?? ''}`);
   }
   return h.digest('hex');
 }
@@ -162,6 +167,19 @@ async function _semanticStellen(bookId, fig, pageMeta, nameIndex, signal, pageTe
   return out;
 }
 
+/** Aktive Figuren des Users mit allem, was Namensmuster und Signatur brauchen —
+ *  auch die Aliasse (figure_aliases, JSON-Array): ein alter Name nach Umbenennen
+ *  oder Zusammenfuehren ist eine Nennung wie im Erwaehnungs-Index. */
+function loadAgeFigures(bookId, userEmail) {
+  return db.prepare(`
+    SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.ist_erzaehler, f.typ, f.geburtstag,
+           ${figureAliasesSql('f')} AS aliases
+    FROM figures f
+    WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}
+    ORDER BY f.sort_order, f.id
+  `).all(bookId, userEmail || null);
+}
+
 async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}) {
   const logger = makeJobLogger(jobId);
   const { buildFigurAlterSystemPrompt, buildFigurAlterPrompt, SCHEMA_FIGUR_ALTER } = await getPrompts(userEmail);
@@ -181,12 +199,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
 
     updateJob(jobId, { statusText: 'job.phase.figurAlterCollect', progress: 4 });
 
-    const figuren = db.prepare(`
-      SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.ist_erzaehler, f.typ, f.geburtstag
-      FROM figures f
-      WHERE f.book_id = ? AND f.user_email IS ? AND ${activeFigureSql('f')}
-      ORDER BY f.sort_order, f.id
-    `).all(bookId, userEmail || null);
+    const figuren = loadAgeFigures(bookId, userEmail);
     if (!figuren.length) throw i18nError('job.error.figurAlterNoFiguren');
 
     const { chMap, pages } = await loadOrderedBookContents(bookId);
@@ -199,7 +212,15 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     const settings = getBookSettings(bookId, userEmail);
     const zeitlinieReal = !!settings?.zeitlinie_real;
     const yearMap = computeFigureYears(bookId, userEmail);
-    const sig = computeContentSig(pageContents, figuren, model, { zeitlinieReal, yearMap, indexReady: indexReady(bookId) });
+    // Ich-Erzählstimme (figures.ist_erzaehler): genau eine markierte Figur und kein
+    // anderslautender Erzählstandpunkt in den Bucheinstellungen. Bei mehreren Ich-Stimmen
+    // wäre «ich» mehrdeutig — dann bleibt es bei den Namensfunden.
+    const erzaehler = figuren.filter(f => f.ist_erzaehler);
+    const narratorId = erzaehler.length === 1 && (!settings?.erzaehlperspektive || settings.erzaehlperspektive === 'ich')
+      ? erzaehler[0].id : null;
+    const sprache = styleProfile(settings?.language) === styleProfile('en') ? 'en' : 'de';
+    const ichPronomen = (sprache === 'en' ? PRONOUN_GROUPS_EN : PRONOUN_GROUPS_DE).ich;
+    const sig = computeContentSig(pageContents, figuren, model, { zeitlinieReal, yearMap, indexReady: indexReady(bookId), narratorId, sprache });
     const prev = getFigureAgeScan(bookId, userEmail);
     if (!force && prev && prev.content_sig === sig && prev.age_version === AGE_ANALYSIS_VERSION) {
       logger.info(`Alters-Analyse uebersprungen (unveraendert): book=${bookId} sig=${sig.slice(0, 8)}`);
@@ -208,14 +229,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
     }
 
     // ── Schicht 1: Kandidatensaetze ──────────────────────────────────────────
-    const patterns = figuren.map(f => ({ id: f.id, patterns: buildFigureNamePatterns(f.name, f.kurzname, f.weitere_namen) }));
-    // Ich-Erzählstimme (figures.ist_erzaehler): genau eine markierte Figur und kein
-    // anderslautender Erzählstandpunkt in den Bucheinstellungen. Bei mehreren Ich-Stimmen
-    // wäre «ich» mehrdeutig — dann bleibt es bei den Namensfunden.
-    const erzaehler = figuren.filter(f => f.ist_erzaehler);
-    const narratorId = erzaehler.length === 1 && (!settings?.erzaehlperspektive || settings.erzaehlperspektive === 'ich')
-      ? erzaehler[0].id : null;
-    const ichPronomen = (styleProfile(settings?.language) === styleProfile('en') ? PRONOUN_GROUPS_EN : PRONOUN_GROUPS_DE).ich;
+    const patterns = figurePatternEntries(figuren);
     const nameIndex = buildNameIndex(patterns);
     if (!nameIndex) throw i18nError('job.error.figurAlterNoFiguren');
 
@@ -467,4 +481,4 @@ figurAlterRouter.post('/figur-alter', jsonBody, (req, res) => startBookJob(req, 
   run: (jobId, { bookId, userEmail }) => runFigurAlterJob(jobId, bookId, userEmail, { force: req.body?.force === true }),
 }));
 
-module.exports = { figurAlterRouter, runFigurAlterJob };
+module.exports = { figurAlterRouter, runFigurAlterJob, loadAgeFigures, computeContentSig };

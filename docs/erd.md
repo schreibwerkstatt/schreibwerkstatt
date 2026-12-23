@@ -1,6 +1,6 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 412, 210 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 415, 210 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
 Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
@@ -435,7 +435,9 @@ erDiagram
     INTEGER page_id     FK "Herkunfts-Abschnitt, ON DELETE SET NULL"
     TEXT    user_email  FK "wer abgelegt hat, ON DELETE SET NULL"
     TEXT    html        "bereinigte Passage (cleanPageHtml, ohne data-bid)"
+    TEXT    note        "Notiz des Autors, NULL = keine"
     TEXT    created_at
+    TEXT    inserted_at "zuletzt eingefügt, NULL = nie"
   }
   page_revisions {
     INTEGER id            PK
@@ -2226,6 +2228,7 @@ erDiagram
     TEXT    archived_at    "NULL = nicht archiviert"
     TEXT    last_opened_at "NULL = nie offen gehabt; groesster Stempel = Startbuch"
     TEXT    updated_at
+    TEXT    writing_aids   "JSON Schreibhilfen je Buch; NULL = wie global"
   }
   komplett_scope {
     INTEGER book_id    PK,FK "books(book_id) CASCADE"
@@ -2385,9 +2388,10 @@ erDiagram
     INTEGER seconds
   }
   writing_hour {
-    TEXT    user_email PK
-    INTEGER book_id    PK
-    INTEGER hour       PK
+    TEXT    user_email FK "UNIQUE mit book_id, date, hour"
+    INTEGER book_id    FK
+    TEXT    date          "App-Tag; NULL = vor Migration 415, Tag unbekannt"
+    INTEGER hour
     INTEGER seconds
   }
   writing_session {

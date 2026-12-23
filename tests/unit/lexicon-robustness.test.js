@@ -96,7 +96,7 @@ test('selectTop: Bigramm braucht ein Inhaltswort, längere Wendungen nicht', () 
 });
 
 test('buildNameStopwords: Genitiv auch bei dreibuchstabigen Namen', () => {
-  const set = buildNameStopwords(['Tom', 'Eva Berger', 'Der Alte', 'von Arx'], ['berger', 'alte']);
+  const set = buildNameStopwords(['Tom', 'Eva Berger', 'Der Alte', 'von Arx']);
   for (const w of ['toms', "tom's", 'evas', "eva's", 'berger', 'bergers']) assert.ok(set.has(w), w);
   // Kleingeschriebene Zusätze und Artikel sind keine Namen.
   for (const w of ['vons', 'ders', "der's"]) assert.equal(set.has(w), false, w);

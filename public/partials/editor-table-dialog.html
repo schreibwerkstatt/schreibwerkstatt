@@ -11,12 +11,12 @@
      Tabelle atomar und aus dem LanguageTool-Stream geschnitten, geprüft wird
      hier — wo man den Fehler auch beheben kann (harte Regel „LanguageTool auf
      Prosatextfeldern Pflicht"). -->
-<dialog class="editor-dialog table-dialog" x-ref="tableDlg" @close="onTableDialogClose()"
+<dialog class="dialog-shell table-dialog" x-ref="tableDlg" @close="onTableDialogClose()"
         x-dialog-dismiss="requestDialogClose('table')"
         @keydown="$editKeys($event, { save: () => tableSaveShortcut() })">
-  <div class="editor-dialog__inner">
-    <div class="editor-dialog__head">
-      <span class="editor-dialog__title"
+  <div class="dialog-shell__inner">
+    <div class="dialog-shell__head">
+      <span class="card-title"
             x-text="$app.t(tableEditing ? 'editor.table.titleEdit' : 'editor.table.titleNew')"></span>
       <button type="button" class="icon-btn icon-btn--ghost" @click="closeTableDialog()"
               :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
@@ -134,12 +134,12 @@
       </div>
     </template>
 
-    <div class="editor-dialog__actions">
-      <button type="button" class="danger" x-show="tableEditing"
+    <div class="dialog-shell__actions confirm-dialog-actions">
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--danger" x-show="tableEditing"
               @click="removeTable()" x-text="$app.t('editor.table.remove')"></button>
-      <span class="editor-dialog__spacer"></span>
-      <button type="button" @click="closeTableDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="primary" :disabled="!tableEditing && tableIsEmpty()"
+      <span class="dialog-shell__spacer"></span>
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="closeTableDialog()" x-text="$app.t('common.cancel')"></button>
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" :disabled="!tableEditing && tableIsEmpty()"
               @click="applyTable()"
               x-text="$app.t(tableEditing ? 'common.save' : 'editor.table.insert')"></button>
     </div>

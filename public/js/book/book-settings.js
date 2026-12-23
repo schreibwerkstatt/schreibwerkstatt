@@ -15,6 +15,7 @@ import { hubspotMethods } from './book-settings/hubspot.js';
 import { mergeMethods } from './book-settings/merge.js';
 import { seriesMethods } from './book-settings/series.js';
 import { exposeMethods } from './book-settings/expose.js';
+import { writingAidsMethods } from './book-settings/writing-aids.js';
 
 export const bookSettingsMethods = {
   ...savePathMethods,
@@ -30,4 +31,5 @@ export const bookSettingsMethods = {
   ...mergeMethods,
   ...seriesMethods,
   ...exposeMethods,
+  ...writingAidsMethods,
 };

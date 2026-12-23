@@ -15,6 +15,7 @@
 import { fetchJson, sendJson } from '../utils/net.js';
 import { formatTimecode, speakerLabel } from '../interview/timecode.js';
 import { EVT } from '../events.js';
+import { notifySourcesChanged } from '../sources/source-cache.js';
 
 export const referenceInterviewMethods = {
   refIvTimecode(s) { return formatTimecode(s); },
@@ -80,6 +81,11 @@ export const referenceInterviewMethods = {
     this.refIvBusyId = segment.id;
     try {
       const r = await sendJson(`/research/${itemId}/oton`, 'POST', { segment_id: segment.id });
+      // Neue Quelle im Buch: Quellen-Reiter, Beleg-Picker und Beleg-Popover
+      // halten ihre Quellenliste vor — ohne das Signal kennten sie sie erst
+      // nach einem Buchwechsel. Unabhängig davon, ob das Einfügen klappt: die
+      // Quelle steht ab jetzt in der Bibliothek.
+      if (!r?.reused) notifySourcesChanged();
       // Trampolin an die Editor-Toolbar: das Markup baut cite.js, weil dort die
       // SSoT fuer Quellen-Markup liegt. `ack` traegt die Antwort synchron
       // zurueck (siehe EVT.EDITOR_OTON_INSERT).
@@ -90,7 +96,7 @@ export const referenceInterviewMethods = {
       if (!ack.ok) this.refIvError = window.__app.t('interview.insertFailed');
     } catch (e) {
       this.refIvError = window.__app.t(
-        e.message === 'SPEAKER_UNNAMED' ? 'interview.error.SPEAKER_UNNAMED' : 'interview.error.generic',
+        e.code === 'SPEAKER_UNNAMED' ? 'interview.error.SPEAKER_UNNAMED' : 'interview.error.generic',
       );
     } finally {
       this.refIvBusyId = null;

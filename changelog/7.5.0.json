@@ -1,0 +1,106 @@
+{
+  "version": "7.5.0",
+  "date": "2026-12-23",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Bucheinstellungen, Reiter «Schreibhilfen»: Namen vervollständigen, Stilmarkierungen und Lesbarkeit je Absatz schaltest du pro Buch ein oder aus, auf Wunsch mit eigenen Schwellen. «Wie global» übernimmt deine Einstellung aus «Profil & Einstellungen».",
+      "en": "Book settings, “Writing aids” tab: turn name completion, style marks and per-paragraph readability on or off for each book, with your own thresholds if you like. “As global” keeps your setting from “Profile & settings”."
+    },
+    {
+      "kind": "neu",
+      "de": "Ablage: ein Suchfeld über der Liste findet Passagen nach Text, Notiz oder Herkunftsabschnitt. Zu jeder Passage hältst du im Aktionsmenü eine Notiz fest, und schon eingefügte tragen den Vermerk «eingefügt».",
+      "en": "Stash: a search field above the list finds passages by text, note or source section. Use the action menu to add a note to any passage, and passages you already inserted are marked “inserted”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor, Stilmarkierungen: im Tooltip einer Marke streichst du das Wort mit «Entfernen» direkt weg oder ersetzt es durch eines der Synonyme.",
+      "en": "Notebook editor, style marks: in a mark's tooltip, “Remove” deletes the word right away, or you replace it with one of the synonyms."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stil-Heatmap und Stilmarkierungen: Wortwiederholungen zählen jetzt die Grundform, «Hauses» gilt also als «Haus». Namen samt Genitiv («Annas») und Punkte nach Abkürzungen wie «z. B.» oder «am 3. Mai» stören nicht mehr.",
+      "en": "Style heatmap and style marks: word repetitions now count the base form, so “Hauses” counts as “Haus”. Names with a possessive (“Anna's”) and dots after abbreviations like “e.g.” no longer get in the way."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Meine Statistik: «Schreibzeit nach Wochentag» zeigt den Durchschnitt pro Tag statt der Summe, und Wochentag wie Tageszeit folgen dem gewählten Zeitraum. In den Buchzielen öffnet der Buchname die Übersicht und «Ziel setzen» die Bucheinstellungen.",
+      "en": "My statistics: “Writing time by weekday” shows the average per day instead of the total, and weekday and time of day follow the selected period. In book goals, the book name opens its overview and “Set goal” opens the book settings."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Heute-Ring in der Kopfzeile und in Meine Statistik: fehlt der Stand von gestern, zeigt er «≈ seit …» und zählt ab dem letzten Stand. Ein neues Buch zählt vom ersten Tag an mit.",
+      "en": "Today ring in the header and in My statistics: if yesterday's count is missing, it shows “≈ since …” and counts from the last one. A new book counts from its very first day."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Karte, Reiter Alter, Lebenslauf und Schulweg: ein Name zählt nur noch gross geschrieben, auch als Rufname oder früherer Name. «Ich weiss es» gilt so nicht mehr als Erwähnung von Anna Weiss.",
+      "en": "Characters card, Age, Life story and School path tabs: a name only counts when capitalised, including nicknames and former names. So “ich weiss es” no longer counts as a mention of Anna Weiss."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Karte: ein Geburtsjahr im Steckbrief wie «1950er» oder «1.1.50» gilt jetzt überall gleich, im Alter, im Lebenslauf, im Schulweg, im Plot-Board und in den Chats.",
+      "en": "Characters card: a birth year in the profile like “1950s” or “1.1.50” now counts the same everywhere, in Age, Life story, School path, the plot board and the chats."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Karte: was du im Steckbrief einer Figur selbst änderst, bleibt nach der nächsten Komplettanalyse stehen.",
+      "en": "Characters card: whatever you change yourself in a character's profile stays as it is after the next full analysis."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Erzählprofil: Kapitel ohne Profil werden jetzt gemeldet, und «Erzählprofil neu berechnen» bezieht sie ein. Schlägt ein Kapitel fehl, bleibt sein bisheriges Profil erhalten.",
+      "en": "Narrative profile: chapters without a profile are now listed, and “Recompute narrative profile” includes them. If a chapter fails, its previous profile is kept."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Autorenprofil-Karte: die Spalte «Richtung» zeigt eine Verlaufslinie über deine Bücher, und Abweichungen vom Median stehen erst ab 10 % neben dem Wert. Ist eine Deutung älter als deine Bücher, siehst du einen Hinweis.",
+      "en": "Author profile card: the “Direction” column shows a trend line across your books, and deviations from the median appear next to the value only from 10 %. If an interpretation is older than your books, you see a note."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchlandkarte: frühe Abschnitte liegen immer links bzw. unten, und eine Teilung des Buchs wird nur noch gemeldet, wenn sie sich deutlich vom Zufall abhebt.",
+      "en": "Book map: early sections always sit on the left or at the bottom, and a split of the book is only reported when it clearly stands out from chance."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Blog-Daten: die Vorschläge für Schlagworte kommen jetzt auch aus einem verbundenen WordPress-Blog, nicht nur aus HubSpot.",
+      "en": "Blog data: tag suggestions now also come from a connected WordPress blog, not only from HubSpot."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchorganizer: Kapitel klappst du einzeln auf und zu. Wechselst du mitten in einer Aktion das Buch, landen Rückgängig und Bearbeitungsstand weiterhin im richtigen Buch.",
+      "en": "Book organizer: you can expand and collapse chapters one by one. If you switch books in the middle of an action, undo and editing status still land in the right book."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Einheitliche Begriffe in der ganzen App: «Idee» statt «Pendenz», «Fokus-Editor», «Plot-Board», «Recherche-Board», «Version» für gespeicherte Stände und «Wiederholen» für den Gegenschritt zu Rückgängig.",
+      "en": "Consistent wording across the app: “idea” instead of “to-do item”, “focus editor”, “plot board”, “research board”, “version” for saved states and “redo” as the opposite of undo."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fine-Tuning-Karte: das Trainingsset erkennt Dialoge jetzt in allen gängigen Anführungszeichen, auch «…», »…« und ‚…‘.",
+      "en": "Fine-tuning card: the training set now recognises dialogue in all common quotation marks, including «…», »…« and ‚…‘."
+    },
+    {
+      "kind": "behoben",
+      "de": "Figuren-Karte: Geschlecht und eine selbst gepflegte Entwicklung erschienen nach dem Speichern des Steckbriefs nicht in der Ansicht der Figur.",
+      "en": "Characters card: gender and a development text you wrote yourself did not show in the character view after saving the profile."
+    },
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: ein langer Abschnittstitel wurde beim Klick hinein abgeschnitten.",
+      "en": "Notebook editor: a long section title was cut off when you clicked into it."
+    },
+    {
+      "kind": "behoben",
+      "de": "Buchstatistik: liessen sich nicht alle Daten laden, fehlten Kennzahlen kommentarlos. Jetzt siehst du einen Hinweis und kannst es erneut versuchen.",
+      "en": "Book statistics: if not all data could be loaded, figures were silently missing. Now you see a note and can try again."
+    },
+    {
+      "kind": "behoben",
+      "de": "Fehlermeldungen ohne Einzelheiten zeigten teils leere Platzhalter. Sie lesen sich jetzt als ganzer Satz.",
+      "en": "Error messages without details sometimes showed empty placeholders. They now read as a complete sentence."
+    }
+  ]
+}

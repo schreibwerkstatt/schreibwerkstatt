@@ -275,3 +275,38 @@ test('Δ-Reihen sind netto: Import-Zuwachs zählt nicht als geschrieben', async 
   assert.deepEqual(_metricSeries('delta_chars', rows), [null, 1000]);
   assert.deepEqual(_metricSeries('delta_words', rows), [null, 200]);
 });
+
+test('Ø-Entwicklung mit Import: Steigung = Ø-Zuwachs ohne Import, Linie trifft erste und letzte Messung', () => {
+  // 10 000 Zeichen, am 3. Tag +50 000 importiert: geschrieben werden 500/Tag.
+  const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+  const values = [10000, 10500, 61000, 61500, 62000];
+  const offsets = [0, 0, 50000, 50000, 50000];
+  assert.deepEqual(trendSeries(dates, values, offsets), [10000, 10500, 61000, 61500, 62000]);
+  const s = computeAvgSummary({ kind: 'stock', dates, values, offsets });
+  const tr = trendSeries(dates, values, offsets);
+  near(tr[1] - tr[0], s.perDay, 'Steigung ohne Import-Tag = Plakette');
+});
+
+test('Schreibtempo: Tage ohne Netto-Zuwachs bekommen keinen Wert', () => {
+  const stats = [
+    { recorded_at: '2026-12-01', chars: 100000 },
+    { recorded_at: '2026-12-02', chars: 90000 },  // −10 000 in 2 h: Überarbeitung
+    { recorded_at: '2026-12-03', chars: 92000 },  // +2 000 in 1 h
+  ];
+  const writing = [{ date: '2026-12-02', seconds: 7200 }, { date: '2026-12-03', seconds: 3600 }];
+  const rows = tempoRows(stats, writing);
+  assert.deepEqual(rows.map(r => r.cph), [null, 2000]);
+  assert.deepEqual(rows.map(r => r.hours), [0, 1]);
+});
+
+test('Schreibtempo: Snapshot-Lücke — Zuwachs mehrerer Tage zählt nicht gegen einen Tag', () => {
+  const stats = [
+    { recorded_at: '2026-12-01', chars: 1000 },
+    { recorded_at: '2026-12-03', chars: 5000 },   // 12-02 fehlt
+    { recorded_at: '2026-12-04', chars: 6000 },
+  ];
+  const writing = [
+    { date: '2026-12-02', seconds: 3600 }, { date: '2026-12-03', seconds: 3600 }, { date: '2026-12-04', seconds: 3600 },
+  ];
+  assert.deepEqual(tempoRows(stats, writing).map(r => r.cph), [null, 1000]);
+});

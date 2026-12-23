@@ -120,3 +120,49 @@ test('ausgemusterte Figur ist kein Schreibziel von Schulweg und Stationen', asyn
   assert.equal(st.status, 404);
   assert.equal(st.json.error_code, 'FIGURE_NOT_FOUND');
 });
+
+test('Katalog-PUT: row_id je Figur als Vorbedingung — nach neuer fig_id-Vergabe 409, nichts geschrieben', async () => {
+  const stand = (await srv.api('GET', `/figures/${BOOK}`)).json.figuren;
+  // Das Formular editiert Anna (fig_1) — danach vergibt ein Lauf die fig_ids neu.
+  const body = stand.map(f => (f.id === 'fig_1' ? { ...f, beruf: 'Richterin' } : f));
+  swapFigIds();
+  try {
+    const r = await srv.api('PUT', `/figures/${BOOK}`, { figuren: body });
+    assert.equal(r.status, 409);
+    assert.equal(r.json.error_code, 'FIGURE_CHANGED');
+    assert.notEqual(beruf(beatRow), 'Richterin', 'Beat nicht überschrieben');
+    assert.notEqual(beruf(annaRow), 'Richterin');
+    // Ohne row_id gilt die fig_id wie bisher (ältere Clients): der Save geht durch.
+    const ohne = (await srv.api('GET', `/figures/${BOOK}`)).json.figuren.map(({ row_id: _r, ...f }) => f);
+    assert.equal((await srv.api('PUT', `/figures/${BOOK}`, { figuren: ohne })).status, 200);
+  } finally {
+    swapFigIds();
+  }
+  // Passende row_id: der Save geht durch.
+  const frisch = (await srv.api('GET', `/figures/${BOOK}`)).json.figuren;
+  const ok = await srv.api('PUT', `/figures/${BOOK}`, { figuren: frisch.map(f => (f.row_id === annaRow ? { ...f, beruf: 'Richterin' } : f)) });
+  assert.equal(ok.status, 200);
+  assert.equal(beruf(annaRow), 'Richterin');
+});
+
+test('Katalog-PUT: row_id einer Zeile, die unter neuer fig_id weiterlebt → 409; gelöschte Zeile → neu angelegt', async () => {
+  const stand = (await srv.api('GET', `/figures/${BOOK}`)).json.figuren;
+  const anna = stand.find(f => f.row_id === annaRow);
+  // Lauf parkt Anna unter einer neuen fig_id; ihre alte fig_id ist frei.
+  const alt = anna.id;
+  db.prepare('UPDATE figures SET fig_id = ? WHERE id = ?').run('fig_neu', annaRow);
+  try {
+    const r = await srv.api('PUT', `/figures/${BOOK}`, { figuren: stand });
+    assert.equal(r.status, 409);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM figures WHERE id = ?').get(annaRow).n, 1, 'Anna nicht gelöscht');
+  } finally {
+    db.prepare('UPDATE figures SET fig_id = ? WHERE id = ?').run(alt, annaRow);
+  }
+  // Eine Figur, deren Zeile gelöscht ist, stellt der PUT wieder her (Snapshot-Restore).
+  const ins = db.prepare(`INSERT INTO figures (book_id, user_email, fig_id, name, stale, sort_order, updated_at)
+    VALUES (?, ?, 'fig_weg', 'Weg', 0, 0, ?)`).run(BOOK, ME, NOW).lastInsertRowid;
+  const mitWeg = (await srv.api('GET', `/figures/${BOOK}`)).json.figuren;
+  db.prepare('DELETE FROM figures WHERE id = ?').run(ins);
+  assert.equal((await srv.api('PUT', `/figures/${BOOK}`, { figuren: mitWeg })).status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM figures WHERE book_id = ? AND fig_id = 'fig_weg'").get(BOOK).n, 1);
+});

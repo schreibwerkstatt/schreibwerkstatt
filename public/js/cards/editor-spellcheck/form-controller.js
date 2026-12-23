@@ -42,6 +42,7 @@ export function createFormFieldSpellcheck({
   i18n = (k) => k,
   // Ignorier-Liste der Sitzung, geteilt mit allen Controllern (dispatch.js).
   ignored = new Set(),
+  addWord = addWordRequest,
 }) {
   if (!el) throw new Error('form-spellcheck: el required');
   const isTextarea = el.tagName === 'TEXTAREA';
@@ -207,7 +208,7 @@ export function createFormFieldSpellcheck({
       bookId: getBookId ? getBookId() : null,
       word,
       lang: dictLang(getBookLocale ? getBookLocale() : '*'),
-      addWord: addWordRequest,
+      addWord,
       disableRule: disableRuleRequest,
     }, {
       ignore: () => { ignored.add(ignoreKey(m)); _afterLocalChange(); },

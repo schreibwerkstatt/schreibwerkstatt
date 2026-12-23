@@ -78,25 +78,45 @@ export function computeWritingTimeGrid(writingRows, todayLocal = new Date()) {
   };
 }
 
-// Wochentags-Muster: Summe Schreibminuten je Wochentag (Mo..So).
-// pct = Anteil am Maximum (fuer Balkenhoehe). days = Anzahl aktiver Tage je Dow.
-export function computeWeekdayPattern(writingRows) {
+// Wochentags-Muster: Ø Schreibminuten je Kalendertag des Wochentags (Mo..So).
+// Nenner sind ALLE Kalendertage dieses Wochentags von `fromIso` (ohne Zeitraum:
+// erster Schreibtag) bis `toIso` bzw. heute — ein Tag ohne Schreiben zaehlt als
+// 0 min. Eine Summe verzerrte: in 30 Tagen kommt ein Wochentag 4- oder 5-mal vor.
+// Heute zaehlt mit (sonst fehlte seine Schreibzeit in den Balken), anders als bei
+// der Ziel-Quote, die nur abgeschlossene Tage bewertet.
+// minutes = Ø je Vorkommen, totalMinutes = Summe, occurrences = Kalendertage im
+// Nenner, days = aktive Tage, pct = Anteil am Maximum (Balkenhoehe).
+export function computeWeekdayPattern(writingRows, fromIso = null, toIso = null, todayLocal = new Date()) {
   const secByDate = secondsByDate(writingRows);
+  const today = localIsoDate(new Date(todayLocal));
   const sec = [0, 0, 0, 0, 0, 0, 0];   // Index 0 = Mo ... 6 = So
   const days = [0, 0, 0, 0, 0, 0, 0];
+  const occ = [0, 0, 0, 0, 0, 0, 0];
+  let first = fromIso;
   for (const [iso, s] of secByDate) {
     if (s <= 0) continue;
+    if (!fromIso && (!first || iso < first)) first = iso;
     const idx = isoWeekdayMon(iso);
     sec[idx] += s;
     days[idx] += 1;
   }
-  const minutes = sec.map(s => Math.round(s / 60));
-  const max = Math.max(1, ...minutes);
-  return minutes.map((m, i) => ({
+  const last = toIso && toIso < today ? toIso : today;
+  if (first && first <= last) {
+    // Volle Wochen auf einmal, den Rest tageweise (lange Historie ohne Zeitraum).
+    const span = isoDaysBetween(first, last) + 1;
+    const full = Math.floor(span / 7);
+    for (let i = 0; i < 7; i++) occ[i] = full;
+    for (let k = 0, iso = isoAddDays(first, full * 7); k < span % 7; k++, iso = isoAddDays(iso, 1)) occ[isoWeekdayMon(iso)] += 1;
+  }
+  const avg = sec.map((s, i) => (occ[i] > 0 ? s / 60 / occ[i] : 0));
+  const max = Math.max(1, ...avg.map(Math.round));
+  return avg.map((m, i) => ({
     dow: i,
-    minutes: m,
+    minutes: Math.round(m),
+    totalMinutes: Math.round(sec[i] / 60),
+    occurrences: occ[i],
     days: days[i],
-    pct: Math.round((m / max) * 100),
+    pct: Math.round((Math.round(m) / max) * 100),
   }));
 }
 
@@ -221,6 +241,21 @@ export function computeHourPattern(byHourRows) {
     return { hour: h, seconds: sec[h], minutes: m, pct: Math.round((m / max) * 100) };
   });
   return { hours, peakHour: peakMin > 0 ? peakHour : null, totalSeconds: total, hasData: total > 0 };
+}
+
+// Abdeckung des Tageszeit-Musters im Zeitraum: writing_hour traegt den Tag
+// erst seit Migration 415, aeltere Stunden stehen nur im Gesamtbild (`by_hour`).
+// Liefert { since } (erster Tag mit Tageswert, null = noch keiner), wenn ein
+// aktiver Zeitraum vor diesem Tag beginnt UND es solchen Altbestand gibt —
+// sonst null (kein Hinweis noetig).
+export function computeHourCoverage(byHourRows, hoursByDayRows, win) {
+  if (!win?.active) return null;
+  const sum = (rows) => (rows || []).reduce((s, r) => s + (Number(r.seconds) || 0), 0);
+  if (sum(byHourRows) <= sum(hoursByDayRows)) return null;
+  let since = null;
+  for (const r of (hoursByDayRows || [])) if (r.date && (!since || r.date < since)) since = r.date;
+  if (since && win.from && win.from >= since) return null;
+  return { since };
 }
 
 // Tagesziel-Erreichung (Minuten/Tag). Quelle ist die Schreibzeit-Reihe; ein Tag

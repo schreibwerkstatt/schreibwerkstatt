@@ -114,6 +114,7 @@ import { registerCollapsible } from '../collapsible.js';
 import { registerColorPicker } from '../color-picker.js';
 import { registerTabs } from '../tabs.js';
 import { registerToggleSwitch } from '../toggle-switch.js';
+import { registerStyleMarksForm } from '../style-marks-form.js';
 import { registerSettingField } from '../setting-field.js';
 import { registerMenu } from '../menu.js';
 import { registerViewMenu } from '../view-menu.js';
@@ -129,6 +130,7 @@ import { registerSkeleton } from '../skeleton.js';
 import { registerListWindow } from '../list-window.js';
 import { registerAsideResize } from '../aside-resize.js';
 import { handleEditPanelKeydown, handleEnterKey } from '../utils/keys.js';
+import { fitTextareaHeight } from '../utils/textarea.js';
 
 // Magics, die Sub-Komponenten/Partials den Zugriff auf Root + Sync-Provider geben.
 export function registerAppMagics() {
@@ -140,6 +142,10 @@ export function registerAppMagics() {
   // Magic `$enter($event, () => …, { multiline? })` — Enter als Absenden in
   // Textfeldern mit IME-Guard (public/CLAUDE.md «Enter in Textfeldern»).
   Alpine.magic('enter', () => handleEnterKey);
+  // Magic `$fitHeight()` — Auto-Grow-Höhe der aktuellen Textarea inkl. Rahmen
+  // (utils/textarea.js#fitTextareaHeight). Für Felder, deren Polster beim Fokus
+  // wechselt: auch an @focus/@blur hängen.
+  Alpine.magic('fitHeight', (el) => () => fitTextareaHeight(el));
   // Magic `$app` — verweist auf die `lektorat`-Root-Komponente am body. In
   // Alpine ist `$root` das nächste x-data-Element (bei Sub-Komponenten also die
   // Sub selbst), nicht die Top-Level-Komponente. Sub-Komponenten und Partials
@@ -284,6 +290,7 @@ export function registerAllCards() {
   registerColorPicker();
   registerTabs();
   registerToggleSwitch();
+  registerStyleMarksForm();
   registerSettingField();
   registerMenu();
   registerViewMenu();

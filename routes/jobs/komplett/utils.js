@@ -144,6 +144,31 @@ function _quotePairs(s) {
   return pairs;
 }
 
+// Guillemets gleicher Form verschachtelt («… «Kid A» von Radiohead.»): die Paar-Regex
+// fände nur das innere Paar. Diese Spannen zählen Öffner/Schliesser und liefern die
+// äusseren Paare, in denen ein gleiches Paar steckt; flache Paare und unbalancierte
+// Reste bleiben der Regex. Richtung wie in `_quotePairs`.
+function _nestedGuillemetSpans(s) {
+  const spans = [];
+  for (const [fwdOpen, fwdClose] of [['«', '»'], ['‹', '›']]) {
+    const ia = s.indexOf(fwdOpen), ib = s.indexOf(fwdClose);
+    if (ia < 0 && ib < 0) continue;
+    const fwd = ia >= 0 && (ib < 0 || ia < ib);
+    const open = fwd ? fwdOpen : fwdClose, close = fwd ? fwdClose : fwdOpen;
+    let depth = 0, start = -1, nested = false;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === open) {
+        if (depth === 0) { start = i; nested = false; } else nested = true;
+        depth++;
+      } else if (s[i] === close && depth > 0) {
+        depth--;
+        if (depth === 0 && nested) spans.push({ start, end: i + 1, inner: s.slice(start + 1, i) });
+      }
+    }
+  }
+  return spans;
+}
+
 // Ein Zitat, das direkt hinter «Kapitel»/«Abschnitt»/«Chapter»/«Teil» (ggf. mit Nummer,
 // aber ohne Doppelpunkt) steht, ist vermutlich ein Kapitel-Titel («Kapitel «Die Flucht»:
 // «Marek lag reglos»»). Weich: es zählt nur, wenn sonst kein Zitat bleibt — «Kapitel 3
@@ -157,8 +182,8 @@ function _normTitle(s) {
 /** Extrahiert das wörtliche Zitat aus einem stelle_a/stelle_b-String.
  *  Sammelt alle Zitat-Paare («…», »…«, „…“, “…”, "…", ‹…›, ›…‹, ‚…‘), verwirft
  *  Kapitel-Titel (direkt hinter «Kapitel …» bzw. gleich einem Namen aus `kapitel`) und
- *  Zitate unter der Mindestgrösse und nimmt das längste. Innere Zitate (ein „…“ in
- *  einem «…») schneiden das äussere nicht ab. Leer, wenn kein taugliches Zitat da ist.
+ *  Zitate unter der Mindestgrösse und nimmt das längste. Innere Zitate (ein „…“ oder
+ *  «…» in einem «…») schneiden das äussere nicht ab. Leer, wenn kein taugliches Zitat da ist.
  *  Geteilt von der Verify-Stufe (job-shared.js) und der Beleg-Prüfung beim Speichern
  *  (remap.js).
  *  @param {string} stelle
@@ -169,14 +194,19 @@ function _stelleQuote(stelle, { kapitel = null } = {}) {
   const titles = new Set((kapitel || []).map(k => _normTitle(_refToString(k))).filter(Boolean));
   const quotes = [];
   const titleLike = [];
+  const collect = (inner, before) => {
+    const text = inner.trim();
+    // Exakter Kapitelname des Befunds: nie ein Beleg.
+    if (!titles.has(_normTitle(text))) (_TITLE_LEAD.test(before) ? titleLike : quotes).push(text);
+  };
+  for (const sp of _nestedGuillemetSpans(work)) {
+    collect(sp.inner, work.slice(0, sp.start));
+    work = work.slice(0, sp.start) + ' '.repeat(sp.end - sp.start) + work.slice(sp.end);
+  }
   for (const re of _quotePairs(work)) {
     const snapshot = work;
     work = work.replace(re, (whole, inner, offset) => {
-      const text = inner.trim();
-      // Exakter Kapitelname des Befunds: nie ein Beleg.
-      if (!titles.has(_normTitle(text))) {
-        (_TITLE_LEAD.test(snapshot.slice(0, offset)) ? titleLike : quotes).push(text);
-      }
+      collect(inner, snapshot.slice(0, offset));
       return ' '.repeat(whole.length);
     });
   }

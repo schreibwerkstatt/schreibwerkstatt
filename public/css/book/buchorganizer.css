@@ -165,29 +165,6 @@
 }
 
 
-.organizer-delete-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: transparent;
-  color: var(--color-subtle);
-  cursor: pointer;
-  font-size: var(--font-size-reading);
-  line-height: 1;
-  padding: var(--space-2xs) var(--space-6);
-  border-radius: var(--radius-none);
-  flex-shrink: 0;
-}
-.organizer-delete-btn:hover {
-  background: var(--color-err-bg);
-  color: var(--color-err-text);
-}
-.organizer-delete-btn:disabled {
-  cursor: not-allowed;
-  opacity: var(--opacity-hint);
-}
-
 .organizer-empty { padding: var(--space-6) var(--space-sm); }
 
 /* `nowrap` ist die Abweichung (Suchfeld + Aktionen bleiben eine Zeile), der
@@ -331,10 +308,6 @@
   }
   .organizer-chapter-actions {
     margin-left: auto;
-  }
-  .organizer-chapter-actions .btn-compact,
-  .organizer-move-combo {
-    display: none;
   }
   /* Mobile: kleinere Indentation, Sub-Kapitel-Spalte sonst zu schmal. */
   .organizer-subchapters > .organizer-chapter {

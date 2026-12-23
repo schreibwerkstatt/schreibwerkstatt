@@ -25,6 +25,9 @@ import {
 } from './school-path.js';
 
 const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
+// Zähl-Texte (`<key>One` bei Einzahl) — Name `tn`, damit der Drift-Guard in
+// tests/unit/i18n-plural.test.mjs die Keys sieht.
+const tn = (key, n, params) => window.__app?.tn?.(key, n, params) ?? key;
 
 const _repKey = (r) => `${r.stufe}:${r.klasse}`;
 
@@ -291,7 +294,7 @@ export const figurenSchulwegMethods = {
   async acceptFigurSchulVorschlag(f) {
     const r = await this._figurSchulVorschlagAction(f, '/uebernehmen', 'POST');
     if (r?.repetitionen_entfernt) {
-      this.figurSchulMessage = _t('figuren.schule.repetitionenEntfernt', { n: r.repetitionen_entfernt });
+      this.figurSchulMessage = tn('figuren.schule.repetitionenEntfernt', r.repetitionen_entfernt);
     }
   },
 
@@ -366,13 +369,13 @@ export const figurenSchulwegMethods = {
 
   // ── KI-Vorschlag (Job) ────────────────────────────────────────────────────
   _figurSchulJobDoneText(res) {
-    const parts = [_t('figuren.schule.jobDone', { n: res?.vorschlaege ?? 0 })];
-    if (res?.klassenangaben) parts.push(_t('figuren.schule.jobKlassenangaben', { n: res.klassenangaben, w: res.widersprueche ?? 0 }));
+    const parts = [tn('figuren.schule.jobDone', res?.vorschlaege ?? 0)];
+    if (res?.klassenangaben) parts.push(tn('figuren.schule.jobKlassenangaben', res.klassenangaben, { w: res.widersprueche ?? 0 }));
     const verworfen = Object.values(res?.verworfen || {}).reduce((n, x) => n + (x || 0), 0);
-    if (verworfen) parts.push(_t('figuren.schule.jobVerworfen', { n: verworfen }));
-    if (res?.ohneJahr) parts.push(_t('figuren.schule.jobOhneJahr', { n: res.ohneJahr }));
+    if (verworfen) parts.push(tn('figuren.schule.jobVerworfen', verworfen));
+    if (res?.ohneJahr) parts.push(tn('figuren.schule.jobOhneJahr', res.ohneJahr));
     const ohneStellen = (res?.figuren ?? 0) - (res?.mitStellen ?? 0);
-    if (ohneStellen > 0) parts.push(_t('figuren.schule.jobOhneStellen', { n: ohneStellen }));
+    if (ohneStellen > 0) parts.push(tn('figuren.schule.jobOhneStellen', ohneStellen));
     return parts.join(' · ');
   },
 
@@ -386,6 +389,7 @@ export const figurenSchulwegMethods = {
       const j = await sendJson('/jobs/schulweg-vorschlag', 'POST', { book_id: bookId });
       if (!j?.jobId) throw new Error(_t('figuren.schule.jobError'));
       if (!isSelectedBook(bookId)) return;
+      this._figurSchulJobId = j.jobId;
       const finish = (status) => {
         this.figurSchulJobLoading = false;
         this.figurSchulJobProgress = 0;

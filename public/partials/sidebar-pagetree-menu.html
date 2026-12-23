@@ -80,13 +80,13 @@
             <div class="context-menu-sep" role="separator"></div>
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                     @click="pagetreeCtxRename()">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#heading"/></svg>
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
               <span x-text="t('pagetreeCtx.rename')"></span>
             </button>
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                     x-show="_pagetreeCtxTitlesDiffer()"
                     @click="pagetreeCtxAlignTitles()">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#heading"/></svg>
               <span x-text="t('pagetreeCtx.alignTitles')"></span>
             </button>
             <!-- Folgeabschnitt derselben Geschwisterliste aufnehmen (Gegenstueck
@@ -94,7 +94,7 @@
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                     x-show="_pagetreeCtxNextPage()"
                     @click="pagetreeCtxMergeNext()">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevrons-down-up"/></svg>
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#git-merge"/></svg>
               <span x-text="t('pagetreeCtx.mergeNext')"></span>
             </button>
             <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"

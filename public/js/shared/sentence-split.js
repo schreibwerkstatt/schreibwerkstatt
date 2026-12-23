@@ -5,17 +5,11 @@
 // ein eigenes Thema sind. Änderung hier ⇒ METRICS_VERSION in page-index.js
 // erhöhen, sonst bleiben alte Werte in page_stats stehen.
 
-import { TOKEN_RE } from './token-re.js';
+import { TOKEN_RE, foldApostrophes } from './token-re.js';
+import { isAbbreviationBefore } from './abbreviation-dot.js';
 
-// Abkürzungen, deren Punkt keinen Satz beendet (kleingeschrieben, ohne Punkt).
-// Einbuchstabige Kürzel („z. B.", „d. h.", Initialen) fängt die Längenregel in
-// sentenceRanges ab und brauchen keinen Eintrag.
-const _ABBREVIATIONS = new Set([
-  'usw', 'bzw', 'ca', 'dr', 'prof', 'hr', 'fr', 'frl', 'nr', 'st', 'vgl', 'evtl',
-  'ggf', 'inkl', 'exkl', 'bspw', 'sog', 'mio', 'mrd', 'abs', 'art', 'jh', 'jhd',
-  'chr', 'etc', 'max', 'min', 'tel', 'str', 'bzgl', 'zzgl', 'gegr', 'geb', 'gest',
-  'mr', 'mrs', 'ms', 'jr', 'sr', 'vs', 'co', 'hl', 'ff', 'insb', 'allg', 'ggü',
-]);
+// Abkürzungspunkt oder Satzende: ./abbreviation-dot.js (eine Regel mit Synonym-
+// Kontext, semantischer Suche, Alters-Scan und Finetune-Export).
 // Satzende: Terminator (auch „…"), optional schliessende Anführungszeichen/
 // Klammern, danach Leerraum oder Textende.
 const _SENTENCE_END_RE = /[.!?…]+["'»«“”„‘’‹›)\]]*(?=\s|$)/g;
@@ -28,7 +22,7 @@ const _SENTENCE_END_RE = /[.!?…]+["'»«“”„‘’‹›)\]]*(?=\s|$)/g;
 // Punkt ist mit dem Absatz darunter kein gemeinsamer Satz.
 // Kein Satzende ist:
 //   - ein einzelner Punkt nach einer Abkürzung, einem Einzelbuchstaben oder einer
-//     Zahl („z. B.", „Dr. Meier", „am 3. Mai")
+//     Ordnungszahl („z. B.", „Dr. Meier", „am 3. Mai"; ./abbreviation-dot.js)
 //   - ein Terminator, nach dem es kleingeschrieben weitergeht — Dialog-Einschub
 //     („Komm!", rief er.), Auslassung mitten im Satz („Er … ging"), Abkürzung
 //     ausserhalb der Liste.
@@ -55,11 +49,7 @@ function _lineSentenceRanges(full, from, to, ranges) {
   _SENTENCE_END_RE.lastIndex = 0;
   while ((m = _SENTENCE_END_RE.exec(text)) !== null) {
     const end = m.index + m[0].length;
-    if (m[0][0] === '.' && m[0][1] !== '.') {
-      const prev = /([\p{L}\d]+)$/u.exec(text.slice(Math.max(start, m.index - 24), m.index));
-      const w = prev ? prev[1] : '';
-      if (w && (/^\d+$/.test(w) || w.length === 1 || _ABBREVIATIONS.has(w.toLowerCase()))) continue;
-    }
+    if (m[0][0] === '.' && m[0][1] !== '.' && isAbbreviationBefore(text, m.index)) continue;
     const next = /^\s*(\S)/.exec(text.slice(end, end + 8));
     if (next && /\p{Ll}/u.test(next[1])) continue;
     if (/[\p{L}\d]/u.test(text.slice(start, end))) ranges.push([from + start, from + end]);
@@ -75,13 +65,12 @@ function _lineSentenceRanges(full, from, to, ranges) {
 // dem Wortschatz teilen darf.
 const STYLE_WORD_RE = new RegExp(TOKEN_RE.source, 'gu');
 
-const _TYPO_APOSTROPHE_RE = /[’ʼ]/g;
 const _ANY_APOSTROPHE_RE = /['’ʼ]/g;
 
 /** Vergleichsform eines Stil-Worts: klein, typografischer Apostroph auf `'` gefaltet
  *  — Stopp-, Füllwortlisten und Satzanfänge führen „don't" gerade. */
 function styleWordKey(raw) {
-  return raw.toLowerCase().replace(_TYPO_APOSTROPHE_RE, "'");
+  return foldApostrophes(raw.toLowerCase());
 }
 
 /** Buchstabenzahl eines Stil-Worts ohne Apostroph (LIX: „couldn't" hat sieben). */

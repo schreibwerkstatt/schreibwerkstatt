@@ -70,19 +70,38 @@ test('computeWritingTimeStreak: leere Eingabe → alles 0', () => {
   assert.equal(r.totalActiveDays, 0);
 });
 
-test('computeWeekdayPattern: 7 Eintraege Mo..So, pct relativ zum Max', () => {
-  // 2026-06-01 ist ein Montag.
+test('computeWeekdayPattern: Ø Minuten je Kalendertag des Wochentags, pct relativ zum Max', () => {
+  // 2026-06-01 ist ein Montag. Fenster Mo 01.06. – Mo 08.06.: zwei Montage, je ein Di..So.
   const rows = [
     { book_id: 1, date: '2026-06-01', seconds: 3600 }, // Mo
+    { book_id: 2, date: '2026-06-01', seconds: 1200 }, // Mo, zweites Buch
     { book_id: 1, date: '2026-06-03', seconds: 1800 }, // Mi
   ];
-  const wd = computeWeekdayPattern(rows);
+  const wd = computeWeekdayPattern(rows, '2026-06-01', '2026-06-08', new Date('2026-06-20T12:00:00'));
   assert.equal(wd.length, 7);
-  assert.equal(wd[0].minutes, 60, 'Mo = 60 min');
-  assert.equal(wd[0].pct, 100, 'Mo ist Maximum');
-  assert.equal(wd[2].minutes, 30, 'Mi = 30 min');
-  assert.equal(wd[2].pct, 50);
+  assert.equal(wd[0].minutes, 40, 'Mo = 80 min an zwei Montagen = Ø 40');
+  assert.equal(wd[0].totalMinutes, 80);
+  assert.equal(wd[0].occurrences, 2);
+  assert.equal(wd[0].days, 1, 'ein aktiver Montag');
+  assert.equal(wd[2].minutes, 30, 'Mi = 30 min an einem Mittwoch');
+  assert.equal(wd[2].pct, 75, 'relativ zum Maximum (Mo, 40)');
+  assert.equal(wd[0].pct, 100);
   assert.equal(wd[1].minutes, 0, 'Di leer');
+});
+
+test('computeWeekdayPattern: ohne Zeitraum ab dem ersten Schreibtag, heute zaehlt mit', () => {
+  // Heute = Mi 2026-06-10. Erster Schreibtag Mo 01.06. → zwei Montage, zwei Mittwoche (inkl. heute).
+  const rows = [
+    { book_id: 1, date: '2026-06-01', seconds: 3600 },
+    { book_id: 1, date: '2026-06-10', seconds: 1200 }, // heute
+  ];
+  const wd = computeWeekdayPattern(rows, null, null, new Date('2026-06-10T12:00:00'));
+  assert.equal(wd[0].occurrences, 2);
+  assert.equal(wd[0].minutes, 30);
+  assert.equal(wd[2].occurrences, 2);
+  assert.equal(wd[2].minutes, 10);
+  // Bis-Datum in der Zukunft endet heute.
+  assert.equal(computeWeekdayPattern(rows, '2026-06-01', '2026-06-30', new Date('2026-06-10T12:00:00'))[4].occurrences, 1);
 });
 
 test('computeDerived: Tagesschnitt, bester Tag, Tempo', () => {
@@ -1161,4 +1180,56 @@ test('computeWeekdayGoalRate: Nenner sind alle Kalendertage bis gestern, heute z
   assert.deepEqual(r[2], { dow: 2, days: 2, hits: 1, pct: 50 });
   assert.deepEqual(r[6], { dow: 6, days: 2, hits: 0, pct: 0 });
   assert.equal(computeWeekdayGoalRate(rows, 0), null);
+});
+
+test('withLiveToday: vorhandene heutige Zeile (Import-Sync) liefert Kapitel/Wortformen, nicht der Vortag', async () => {
+  const { withLiveToday } = await import('../../public/js/cards/my-stats-compute.js');
+  const hist = [
+    { book_id: 1, recorded_at: '2026-06-29', chars: 100, words: 20, page_count: 1, chapter_count: 2, unique_words: 50 },
+    // Heute importiert: der Import-Sync schrieb die heutige Zeile mit frischen Werten.
+    { book_id: 1, recorded_at: '2026-06-30', chars: 900, words: 150, page_count: 9, chapter_count: 9, unique_words: 400, imported_chars: 800 },
+    // Neues Buch, heute angelegt und importiert: nur die heutige Zeile.
+    { book_id: 2, recorded_at: '2026-06-30', chars: 500, words: 80, page_count: 5, chapter_count: 5, unique_words: 300, imported_chars: 500 },
+  ];
+  const out = withLiveToday(hist, [
+    { book_id: 1, chars: 950, words: 160, pages: 9 },
+    { book_id: 2, chars: 500, words: 80, pages: 5 },
+  ], '2026-06-30');
+  const today = new Map(out.filter(r => r.recorded_at === '2026-06-30').map(r => [r.book_id, r]));
+  assert.equal(today.size, 2);
+  assert.deepEqual([today.get(1).chars, today.get(1).chapter_count, today.get(1).unique_words, today.get(1).imported_chars],
+    [950, 9, 400, 800]);
+  assert.deepEqual([today.get(2).chars, today.get(2).chapter_count, today.get(2).unique_words], [500, 5, 300]);
+});
+
+test('computeBookGoals: «Heute» ist Naeherung, wenn der Vergleichsstand aelter als gestern ist oder fehlt', async () => {
+  const { computeBookGoals } = await import('../../public/js/cards/my-stats-compute.js');
+  const now = new Date('2026-06-10T12:00:00');
+  const hist = [
+    { book_id: 1, recorded_at: '2026-06-09', chars: 1000 },  // gestern → exakt
+    { book_id: 2, recorded_at: '2026-06-06', chars: 1000 },  // Sync ausgefallen → seit 06.06.
+  ];
+  const rows = computeBookGoals([
+    { book_id: 1, chars: 1500 },
+    { book_id: 2, chars: 1500 },
+    { book_id: 3, chars: 800, created_at: '2026-06-10' },    // heute angelegt → gegen 0, exakt
+    { book_id: 4, chars: 900, created_at: '2026-05-01' },    // kein Stand vor heute → nicht messbar
+  ], hist, now);
+  const by = new Map(rows.map(r => [r.book_id, r]));
+  assert.deepEqual([by.get(1).charsToday, by.get(1).todayApprox, by.get(1).todaySince], [500, false, '2026-06-09']);
+  assert.deepEqual([by.get(2).charsToday, by.get(2).todayApprox, by.get(2).todaySince], [500, true, '2026-06-06']);
+  assert.deepEqual([by.get(3).charsToday, by.get(3).todayApprox, by.get(3).todaySince], [800, false, null]);
+  assert.deepEqual([by.get(4).charsToday, by.get(4).todayApprox, by.get(4).todaySince], [0, true, null]);
+});
+
+test('computeHourCoverage: Hinweis nur, wenn im Zeitraum Stunden ohne Tag fehlen koennen', async () => {
+  const { computeHourCoverage } = await import('../../public/js/cards/my-stats-compute.js');
+  const byHour = [{ hour: 9, seconds: 5000 }];                 // gesamt inkl. Altbestand ohne Tag
+  const byDay = [{ date: '2026-06-05', hour: 9, seconds: 1000 }];
+  assert.equal(computeHourCoverage(byHour, byDay, { active: false, from: null }), null, 'ohne Zeitraum: gesamt ist vollstaendig');
+  assert.deepEqual(computeHourCoverage(byHour, byDay, { active: true, from: '2026-06-01' }), { since: '2026-06-05' });
+  assert.deepEqual(computeHourCoverage(byHour, byDay, { active: true, from: null }), { since: '2026-06-05' }, 'nur Bis-Datum');
+  assert.equal(computeHourCoverage(byHour, byDay, { active: true, from: '2026-06-05' }), null, 'Zeitraum ab Erfassungsbeginn');
+  assert.deepEqual(computeHourCoverage(byHour, [], { active: true, from: '2026-06-01' }), { since: null }, 'noch nichts je Tag');
+  assert.equal(computeHourCoverage([{ hour: 9, seconds: 1000 }], byDay, { active: true, from: '2026-01-01' }), null, 'kein Altbestand');
 });

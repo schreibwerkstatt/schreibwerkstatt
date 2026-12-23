@@ -57,7 +57,7 @@
              class="muted-msg" x-text="$app.t('admin.settings.api.empty')"></div>
 
         <div class="table-scroll" x-show="!adminApiTokensLoading && adminApiTokensList.length > 0">
-        <table class="admin-api-tokens-table"
+        <table class="data-table admin-api-tokens-table"
                x-data="sortableTable({
                  rows: () => adminApiTokensList,
                  defaultKey: 'created_at',

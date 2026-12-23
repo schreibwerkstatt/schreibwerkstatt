@@ -4,6 +4,7 @@
 
 import { bookSettingsMethods } from '../book/book-settings.js';
 import { CITATION_DEFAULTS, XREF_DEFAULTS } from '../book/book-settings/citation.js';
+import { emptyWritingAidsForm } from '../book/book-settings/writing-aids.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { EVT } from '../events.js';
 import { CARD_REQUEST } from './card-request.js';
@@ -109,6 +110,13 @@ export function registerBookSettingsCard() {
     schulSaving: false,
     schulSaved: false,
     schulError: '',
+    // Reiter «Schreibhilfen»: persönliche Übersteuerung je Buch
+    // (book_shelf.writing_aids) — siehe book/book-settings/writing-aids.js.
+    bookAids: emptyWritingAidsForm(),
+    bookAidsLoaded: false,
+    aidsSaving: false,
+    aidsSaved: false,
+    aidsError: '',
     // Sharing: Access-Liste + Invite-Form.
     bookAccessList: [],
     bookAccessLoading: false,
@@ -355,6 +363,10 @@ export function registerBookSettingsCard() {
           schulVorlage: '',
           bookSchulsystemLoaded: false,
           schulError: '',
+          // Schreibhilfen: gleicher Grund wie beim Recherche-Profil.
+          bookAids: emptyWritingAidsForm(),
+          bookAidsLoaded: false,
+          aidsError: '',
         }),
         resetStateView: {
           bookSettingsSaved: false,
@@ -384,6 +396,7 @@ export function registerBookSettingsCard() {
           xrefError: '',
           researchError: '',
           schulError: '',
+          aidsError: '',
           exposeError: '',
           pubError: '',
         },
@@ -424,7 +437,7 @@ export function registerBookSettingsCard() {
       await Promise.all([
         this.loadBookSettings(bookId), this.loadBookAccess(bookId), this.loadBookCategory(bookId),
         this.loadBlogStatus(bookId), this.loadHubspotStatus(bookId), this.loadPublication(bookId),
-        this.loadExpose(bookId),
+        this.loadExpose(bookId), this.loadBookWritingAidsForm(bookId),
       ]);
       this._ensureTabAvailable();
     },

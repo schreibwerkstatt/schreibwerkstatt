@@ -12,7 +12,6 @@ const {
   computePronounsAndDialog,
   computeStyleStats,
   computeFigureMentions,
-  tokenizeNamesForStopwords,
   findDialogRanges,
 } = require('../../lib/page-index');
 
@@ -198,15 +197,16 @@ test('computeFigureMentions: Token-Blocklist verhindert "Herr"-Matches', () => {
   assert.equal(mentions[0].count, 1, 'Vollname einmal, kein freistehendes "Herr"');
 });
 
-test('tokenizeNamesForStopwords: strippt Namen in lowercase-Tokens, filtert Blocklist/Kurzwörter', () => {
-  const tokens = tokenizeNamesForStopwords(['Anna Müller', 'Sankt-Gallen', 'Herr Dr. Schmidt']);
+test('nameStopwords: zerlegt Namen in lowercase-Tokens, ohne Anreden/Titel', async () => {
+  const { nameStopwords } = await import('../../public/js/shared/style-analysis.js');
+  const tokens = nameStopwords(['Anna Müller', 'Sankt-Gallen', 'Herr Dr. Schmidt']);
   assert.ok(tokens.has('anna'));
   assert.ok(tokens.has('müller'));
   assert.ok(tokens.has('sankt'));
   assert.ok(tokens.has('gallen'));
   assert.ok(tokens.has('schmidt'));
   assert.ok(!tokens.has('herr'), 'blocklist: herr ausgeschlossen');
-  assert.ok(!tokens.has('dr'),   'zu kurz: dr ausgeschlossen');
+  assert.ok(!tokens.has('dr'),   'Titel: dr ausgeschlossen');
 });
 
 // ── Nachrichtenverlauf als Dialog ────────────────────────────────────────────

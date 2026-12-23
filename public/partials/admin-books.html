@@ -29,12 +29,12 @@
           <tr>
             <th x-bind="sortTh('book_id')" x-text="$app.t('admin.books.col.id')"></th>
             <th x-bind="sortTh('name')" x-text="$app.t('admin.books.col.name')"></th>
-            <th x-bind="sortTh('acl_count')" class="admin-pool-num" x-text="$app.t('admin.books.col.aclCount')"></th>
-            <th x-bind="sortTh('chapter_count')" class="admin-pool-num" x-text="$app.t('admin.books.col.chapters')"></th>
-            <th x-bind="sortTh('page_count')" class="admin-pool-num" x-text="$app.t('admin.books.col.pages')"></th>
-            <th x-bind="sortTh('chars')" class="admin-pool-num" x-text="$app.t('admin.books.col.chars')"></th>
-            <th x-bind="sortTh('normseiten')" class="admin-pool-num" x-text="$app.t('admin.books.col.normseiten')"></th>
-            <th x-bind="sortTh('bytes')" class="admin-pool-num" :data-tip="$app.t('admin.books.col.bytesTip')" x-text="$app.t('admin.books.col.bytes')"></th>
+            <th x-bind="sortTh('acl_count')" class="num" x-text="$app.t('admin.books.col.aclCount')"></th>
+            <th x-bind="sortTh('chapter_count')" class="num" x-text="$app.t('admin.books.col.chapters')"></th>
+            <th x-bind="sortTh('page_count')" class="num" x-text="$app.t('admin.books.col.pages')"></th>
+            <th x-bind="sortTh('chars')" class="num" x-text="$app.t('admin.books.col.chars')"></th>
+            <th x-bind="sortTh('normseiten')" class="num" x-text="$app.t('admin.books.col.normseiten')"></th>
+            <th x-bind="sortTh('bytes')" class="num" :data-tip="$app.t('admin.books.col.bytesTip')" x-text="$app.t('admin.books.col.bytes')"></th>
             <th x-text="$app.t('admin.books.col.assign')"></th>
           </tr>
         </thead>
@@ -43,12 +43,12 @@
             <tr>
               <td><code class="muted-msg muted-msg--sm" x-text="b.book_id"></code></td>
               <td x-text="b.name"></td>
-              <td class="admin-pool-num" x-text="b.acl_count"></td>
-              <td class="admin-pool-num" x-text="b.chapter_count"></td>
-              <td class="admin-pool-num" x-text="b.page_count"></td>
-              <td class="admin-pool-num" x-text="fmtChars(b.chars)"></td>
-              <td class="admin-pool-num" x-text="fmtNormseiten(b.chars)"></td>
-              <td class="admin-pool-num" x-text="adminFmtBytes(b.bytes)"></td>
+              <td class="num" x-text="b.acl_count"></td>
+              <td class="num" x-text="b.chapter_count"></td>
+              <td class="num" x-text="b.page_count"></td>
+              <td class="num" x-text="fmtChars(b.chars)"></td>
+              <td class="num" x-text="fmtNormseiten(b.chars)"></td>
+              <td class="num" x-text="adminFmtBytes(b.bytes)"></td>
               <td class="admin-pool-actions">
                 <button type="button" class="btn-compact"
                         @click="openAssign($event, b)"
@@ -80,12 +80,12 @@
             <th x-bind="sortTh('book_id')" x-text="$app.t('admin.books.col.id')"></th>
             <th x-bind="sortTh('name')" x-text="$app.t('admin.books.col.name')"></th>
             <th x-bind="sortTh('owner_email')" x-text="$app.t('admin.books.col.owner')"></th>
-            <th x-bind="sortTh('acl_count')" class="admin-pool-num" x-text="$app.t('admin.books.col.aclCount')"></th>
-            <th x-bind="sortTh('chapter_count')" class="admin-pool-num" x-text="$app.t('admin.books.col.chapters')"></th>
-            <th x-bind="sortTh('page_count')" class="admin-pool-num" x-text="$app.t('admin.books.col.pages')"></th>
-            <th x-bind="sortTh('chars')" class="admin-pool-num" x-text="$app.t('admin.books.col.chars')"></th>
-            <th x-bind="sortTh('normseiten')" class="admin-pool-num" x-text="$app.t('admin.books.col.normseiten')"></th>
-            <th x-bind="sortTh('bytes')" class="admin-pool-num" :data-tip="$app.t('admin.books.col.bytesTip')" x-text="$app.t('admin.books.col.bytes')"></th>
+            <th x-bind="sortTh('acl_count')" class="num" x-text="$app.t('admin.books.col.aclCount')"></th>
+            <th x-bind="sortTh('chapter_count')" class="num" x-text="$app.t('admin.books.col.chapters')"></th>
+            <th x-bind="sortTh('page_count')" class="num" x-text="$app.t('admin.books.col.pages')"></th>
+            <th x-bind="sortTh('chars')" class="num" x-text="$app.t('admin.books.col.chars')"></th>
+            <th x-bind="sortTh('normseiten')" class="num" x-text="$app.t('admin.books.col.normseiten')"></th>
+            <th x-bind="sortTh('bytes')" class="num" :data-tip="$app.t('admin.books.col.bytesTip')" x-text="$app.t('admin.books.col.bytes')"></th>
           </tr>
         </thead>
         <tbody>
@@ -94,12 +94,12 @@
               <td><code class="muted-msg muted-msg--sm" x-text="b.book_id"></code></td>
               <td x-text="b.name"></td>
               <td x-text="b.owner_email"></td>
-              <td class="admin-pool-num" x-text="b.acl_count"></td>
-              <td class="admin-pool-num" x-text="b.chapter_count"></td>
-              <td class="admin-pool-num" x-text="b.page_count"></td>
-              <td class="admin-pool-num" x-text="fmtChars(b.chars)"></td>
-              <td class="admin-pool-num" x-text="fmtNormseiten(b.chars)"></td>
-              <td class="admin-pool-num" x-text="adminFmtBytes(b.bytes)"></td>
+              <td class="num" x-text="b.acl_count"></td>
+              <td class="num" x-text="b.chapter_count"></td>
+              <td class="num" x-text="b.page_count"></td>
+              <td class="num" x-text="fmtChars(b.chars)"></td>
+              <td class="num" x-text="fmtNormseiten(b.chars)"></td>
+              <td class="num" x-text="adminFmtBytes(b.bytes)"></td>
             </tr>
           </template>
         </tbody>

@@ -11,6 +11,6 @@ export { computeVolumeDelta, computeWeeklyDelta, importedTotals, valuesOfSnap, H
          SNAPSHOT_GAP_TOLERANCE_DAYS } from './my-stats-compute/volume.js';
 export { computeStreakStats, computeWritingTimeStreak, computeWritingTimeGrid, computeWeekdayPattern, computeDerived,
          computeMilestones, computePerBookTime, computeHourPattern, computeGoalAttainment,
-         computeEffortSplit, computeWeekdayGoalRate } from './my-stats-compute/rhythm.js';
+         computeEffortSplit, computeWeekdayGoalRate, computeHourCoverage } from './my-stats-compute/rhythm.js';
 export { computeReadability, commonBookIds, TREND_REF_DAYS } from './my-stats-compute/readability.js';
 export { computeBookGoals, FORECAST_PACE_DAYS } from './my-stats-compute/goals.js';

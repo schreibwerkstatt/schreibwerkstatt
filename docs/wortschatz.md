@@ -82,9 +82,11 @@ entscheidet drei Dinge:
 
 - **Funktionswörter** (`lib/lexicon/function-words.js#stopwordsFor`): Deutsch =
   [lib/stopwords-de.js](../lib/stopwords-de.js) + `FUNCTION_WORDS_DE`, Englisch =
-  [lib/stopwords-en.js](../lib/stopwords-en.js) +
-  [lib/lexicon/function-words-en.js](../lib/lexicon/function-words-en.js) (inkl.
-  Kontraktionen wie „don't" — der Tokenizer hält sie als ein Token). Davon hängen
+  [lib/stopwords-en.js](../lib/stopwords-en.js) + `FUNCTION_WORDS_EN` (inkl.
+  Kontraktionen wie „don't" — der Tokenizer hält sie als ein Token). Beide Listen
+  liegen als ESM in [public/js/shared/function-words-de.js](../public/js/shared/function-words-de.js)
+  bzw. `function-words-en.js` (eine Quelle mit der Wortwiederholung von Heatmap und
+  Stilmarkierungen), `lib/lexicon/` hält nur den synchronen Zugang. Davon hängen
   lexikalische Dichte und alle drei Wortlisten ab; MATTR, MTLD, Hapax-Quote, Yule's
   K und Heaps β sind listenfrei.
 - **Referenzkorpus** (Keyness, auffällige Wörter, `novel` der Einmalwörter) und
@@ -185,11 +187,13 @@ Homographen („Weg"/„weg"). Die Unterscheidung nutzt erst die
 ## Grundformen
 
 Nur Deutsch. Wörterbuch: das Vollformen-Lexikon von LanguageTool
-([assets/lexicon/german.dict](../assets/lexicon/german.dict), `de.danielnaber:german-pos-dict`,
-CC BY-SA 4.0, Herkunft und Update-Weg in [assets/lexicon/README.md](../assets/lexicon/README.md)),
-unverändert als Morfologik-FSA eingelesen von [lib/lexicon/morfologik.js](../lib/lexicon/morfologik.js)
+([public/vendor/german-pos-dict-1.2.4.dict](../public/vendor/german-pos-dict-1.2.4.dict), `de.danielnaber:german-pos-dict`,
+CC BY-SA 4.0, Herkunft und Update-Weg in [public/vendor/LICENSES/german-pos-dict-README.md](../public/vendor/LICENSES/german-pos-dict-README.md)),
+unverändert als Morfologik-FSA eingelesen von [public/js/shared/morfologik.js](../public/js/shared/morfologik.js)
 (Laden ~65 ms, ~20 µs je Nachschlag). Die Regeln stehen in
-[lib/lexicon/lemma.js](../lib/lexicon/lemma.js); fehlt die Datei, läuft die Analyse
+[public/js/shared/lemma.js](../public/js/shared/lemma.js) — geteilt mit der Wortwiederholung
+von Stil-Heatmap und Stilmarkierungen ([repetition-key.js](../public/js/shared/repetition-key.js));
+[lib/lexicon/lemma.js](../lib/lexicon/lemma.js) liest nur die Datei. Fehlt sie, läuft die Analyse
 ohne Grundformen (`lemma_*` bleiben `NULL`).
 
 - **Gross/Klein als Wortart-Hinweis.** Die Schreibweise mitten im Satz
@@ -232,10 +236,10 @@ sonst jede Liste an und ist kein Stilbefund. Für die lexikalische Dichte zählt
 Eigenname dagegen **mit**: dort ist er ein Inhaltswort.
 
 - **Funktionswörter:** Basisliste [lib/stopwords-de.js](../lib/stopwords-de.js) **plus**
-  die volle Liste [lib/lexicon/function-words.js](../lib/lexicon/function-words.js)
+  die volle Liste [public/js/shared/function-words-de.js](../public/js/shared/function-words-de.js)
   (alle flektierten Pronomen/Determinative, Präpositionen, Konjunktionen, Hilfs- und
   Modalverben inkl. Konjunktiv, Partikeln). Die Basisliste bleibt knapp, weil sie
-  auch die seitenlokale Wiederholungs-Metrik speist; für die Dichte (Ure/Halliday)
+  auch den Figuren-Alias-Filter speist; für die Dichte (Ure/Halliday)
   zählt jedes fehlende Funktionswort als Inhaltswort und hebt den Wert systematisch.
 - **Eigennamen**: welche Einträge der Figuren- und Ortsliste Namen sind, entscheidet
   [lib/proper-names.js](../lib/proper-names.js) — dieselbe Quelle wie die
@@ -249,8 +253,11 @@ Eigenname dagegen **mit**: dort ist er ein Inhaltswort.
   ein Name). Gebäude und Räume sind fast immer Gattungswörter („Bar",
   „Krankenhaus"). Lieber ein echter Name zu viel in der Liste als ein Allerweltswort
   zu wenig. Danach ([lib/lexicon/names.js](../lib/lexicon/names.js)): Zerlegung wie
-  `tokenizeNamesForStopwords`, dieselbe Normalisierung wie der Text, dazu die
-  **Genitivform** („Annas", auch bei dreibuchstabigen Namen: „Toms") und
+  Heatmap und Stilmarkierungen (`nameStopwords` in
+  [shared/style-analysis.js](../public/js/shared/style-analysis.js)), dieselbe Normalisierung wie der Text, dazu die
+  **Genitivform** („Annas", auch bei dreibuchstabigen Namen: „Toms"; Regel in
+  [public/js/shared/dictionary-forms.js](../public/js/shared/dictionary-forms.js)#`nameForms`,
+  eine mit LanguageTool, Lektorat, Heatmap und Stilmarkierungen) und
   Apostroph-Namen als ein Token („o'brien").
 
 **`kind='freq'` — Lieblingswörter** (Top 200 nach Häufigkeit, ab 3 Vorkommen).
@@ -596,6 +603,11 @@ Gerade einfache '…' bleiben aussen vor — dort ist jeder zweite Treffer ein A
 
 **Sprecherzuordnung vorsichtig:** ein Absatz wird einer Figur nur zugeordnet, wenn
 in seinem **Erzähltext** (alles ausserhalb der Rede) genau **eine** Figur genannt ist.
+«Genannt» nach der gemeinsamen Namensregel (`nameMatcher` in
+[lib/figure-name-patterns.js](../lib/figure-name-patterns.js)): Name, Kurzname,
+Namensteile, weitere Rufnamen und Aliasse der Figur, als ganzes Wort und gross
+geschrieben — «ich weiss» nennt nicht Anna Weiss. Die Absenderzeile eines Verlaufs
+prüft `senderMatcher`: ganzes Wort, ohne Gross/Klein (sie enthält nur den Namen).
 Ein Name in der Rede („»Anna, komm!«") ist kein Sprecher. Lieber weniger Rede als
 falsch zugeordnete — ein falscher Satz macht aus zwei Stimmen eine. Folge: Ich-Erzähler
 und Wechselrede ohne Inquit-Formel bleiben unzugeordnet. Der zugeordnete Anteil steht

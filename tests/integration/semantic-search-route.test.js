@@ -281,6 +281,16 @@ test('GET /search/summaries: Angaben des Buchs mit Frische, viewer-Guard', async
   assert.equal((await srv.api('GET', '/search/summaries')).status, 400);
 });
 
+test('GET /search/semantic/status: Pol-Kandidaten der Buchlandkarte nur auf Wunsch und nur eigene', async () => {
+  const plain = await srv.api('GET', `/search/semantic/status?book_id=${BOOK}`);
+  assert.equal(plain.status, 200);
+  assert.equal(plain.json.poleCandidates, undefined, 'ohne Parameter keine Kandidaten');
+  const r = await srv.api('GET', `/search/semantic/status?book_id=${BOOK}&pole_candidates=1`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.poleCandidates.map(c => `${c.kind}:${c.name}`).sort(),
+    ['figure:Anna', 'figure:Bruno', 'location:Hafen']);
+});
+
 test('Zeit-Log: eine Zeile je sinngemässe Suche mit den Stufen, auch bei Abbruch nicht doppelt', async () => {
   const logger = require('../../logger');
   const orig = logger.info;

@@ -70,9 +70,9 @@
           <template x-for="m in sorted" :key="m.key">
             <tr>
               <td x-text="adminUsageBillingModelLabel(m.key)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageMoney(m.billedUsd)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageMoney(m.ledgerUsd)"></td>
-              <td class="admin-usage-cell-num" :class="adminUsageBillingDiffClass(m.diffPct)"
+              <td class="num" x-text="adminUsageMoney(m.billedUsd)"></td>
+              <td class="num" x-text="adminUsageMoney(m.ledgerUsd)"></td>
+              <td class="num" :class="adminUsageBillingDiffClass(m.diffPct)"
                   x-text="adminUsageBillingDiff(m.diffUsd, m.diffPct)"></td>
             </tr>
           </template>
@@ -103,10 +103,10 @@
           <template x-for="d in sorted" :key="d.day">
             <tr>
               <td x-text="adminUsageDate(d.day)"></td>
-              <td class="admin-usage-cell-num"
+              <td class="num"
                   x-text="d.billedUsd === null ? $app.t('admin.usage.billing.notFetched') : adminUsageMoney(d.billedUsd)"></td>
-              <td class="admin-usage-cell-num" x-text="adminUsageMoney(d.ledgerUsd)"></td>
-              <td class="admin-usage-cell-num" :class="adminUsageBillingDiffClass(d.diffPct)"
+              <td class="num" x-text="adminUsageMoney(d.ledgerUsd)"></td>
+              <td class="num" :class="adminUsageBillingDiffClass(d.diffPct)"
                   x-text="d.billedUsd === null ? '—' : adminUsageBillingDiff(d.diffUsd, d.diffPct)"></td>
             </tr>
           </template>

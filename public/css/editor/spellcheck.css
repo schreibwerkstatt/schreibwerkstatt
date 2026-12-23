@@ -314,48 +314,63 @@
    Liste liefert schon der `gap` von `.lt-dict-body`. */
 .lt-dict-search.filter-bar { margin-bottom: 0; }
 
+/* Wörterbuch und ausgeschaltete Regeln: je eine `.data-table` (dicht, stehende
+   Kopfzeile) in einem eigenen Scrollfeld. Hier stehen nur die Abweichungen. */
 .lt-dict-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-height: 280px;
+  max-height: 420px;
   overflow-y: auto;
+  border: var(--border-thin) solid var(--color-border);
 }
 
-.lt-dict-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-3) var(--space-6);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-sm);
-}
-
+/* Das Wort ist der Gegenstand der Zeile — Textschrift, halbfett, wie der
+   Begriff in der Wortschatz-Tabelle. Keine Monospace: es ist ein Wort aus dem
+   Manuskript, kein Code. */
 .lt-dict-word {
-  font-family: var(--font-mono, monospace);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text);
 }
 
-/* Erste Spalte: Wort/Regel, darunter Bedeutung (nur Regeln) und Datum. */
-.lt-dict-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
+/* Unter dem Wort: warum es überflüssig ist bzw. was die Regel bewirkt. */
 .lt-dict-meaning {
-  font-size: var(--font-size-mini);
+  display: block;
+  margin-top: var(--space-2xs);
+  color: var(--color-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--lh-base);
 }
 
-/* Ausgeschaltete Rechtschreibregel: ganze Prüfung aus, darum hervorgehoben. */
-.lt-dict-row--warn {
-  border-color: var(--color-err-border);
+.lt-dict-scope { color: var(--color-muted); }
+
+.lt-dict-table .lt-dict-date {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
+.lt-dict-actions {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lt-dict-actions-row {
+  display: flex;
+  gap: var(--space-2xs);
+  justify-content: flex-end;
+}
+
+/* Ausgeschaltete Rechtschreibregel: ganze Prüfung aus, darum hervorgehoben —
+   Fehlerkante an der ersten Zelle (am <tr> zeichnet border-collapse keinen
+   Rand) und Wirkung in Fehlerschrift. */
+.lt-dict-row--warn td:first-child {
+  box-shadow: inset var(--border-thick) 0 0 var(--color-err-border);
+}
 .lt-dict-row--warn .lt-dict-meaning {
   color: var(--color-err-text);
+}
+
+@media (max-width: 640px) {
+  .lt-dict-table .lt-dict-date { display: none; }
 }
 
 /* Neues Wort: Eingabe + Geltungsbereich + Knopf in einer Zeile (wie das
@@ -388,33 +403,6 @@
    Box, damit der Flex-Fluss des .picker-popover gilt. */
 .lt-dict-edit-form {
   display: contents;
-}
-
-.lt-dict-actions {
-  display: flex;
-  gap: var(--space-3);
-}
-
-.lt-dict-edit,
-.lt-dict-remove {
-  appearance: none;
-  background: transparent;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  color: var(--color-muted);
-  cursor: pointer;
-  font-size: var(--font-size-mini);
-  padding: var(--space-1) var(--space-6);
-}
-
-.lt-dict-edit:hover {
-  color: var(--color-text);
-  border-color: var(--color-text);
-}
-
-.lt-dict-remove:hover {
-  color: var(--color-err-text);
-  border-color: var(--color-err-border);
 }
 
 /* Extension-Konflikt-Banner — leichter Notice-Stil, wird in den Editor-Templates
@@ -546,7 +534,6 @@ textarea[data-spellcheck="spelling"]:not(.card-title--input, .page-head__input) 
 .lt-popover__match-word {
   font-weight: var(--fw-semibold);
   color: var(--color-err-text);
-  font-family: var(--font-mono, monospace);
 }
 
 .lt-popover__match-msg {

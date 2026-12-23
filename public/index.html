@@ -131,7 +131,7 @@
   <link rel="stylesheet" href="css/editor/book/book-editor-render.css">
   <link rel="stylesheet" href="css/editor/book/book-editor-replace.css">
   <link rel="stylesheet" href="css/editor/notebook/edit-toolbar.css">
-  <link rel="stylesheet" href="css/components/editor-dialog.css">
+  <link rel="stylesheet" href="css/components/dialog-shell.css">
   <link rel="stylesheet" href="css/editor/notebook/diagram-dialog.css">
   <link rel="stylesheet" href="css/editor/notebook/table-dialog.css">
   <link rel="stylesheet" href="css/editor/notebook/image-dialog.css">
@@ -511,9 +511,9 @@
                   :class="{ 'header-today-ring--active': headerTodayRing().active, 'header-today-ring--reached': headerTodayRing().reached, 'header-today-ring--empty': !headerTodayRing().active }"
                   @click="$store.progress.popoverOpen = !$store.progress.popoverOpen"
                   :aria-expanded="$store.progress.popoverOpen"
-                  :data-tip="headerTodayRing().active
+                  :data-tip="(headerTodayRing().active
                     ? t('overview.today.meta', { chars: headerTodayRing().chars.toLocaleString($store.shell.uiLocale === 'de' ? 'de-CH' : 'en-US'), goal: headerTodayRing().goal.toLocaleString($store.shell.uiLocale === 'de' ? 'de-CH' : 'en-US') })
-                    : t('overview.today.idle')"
+                    : t('overview.today.idle')) + (headerRingSinceLabel() ? ' · ' + headerRingSinceLabel() : '')"
                   :aria-label="t('overview.today.aria', { chars: headerTodayRing().chars, goal: headerTodayRing().goal, pct: headerTodayRing().pct })">
             <svg viewBox="0 0 36 36" aria-hidden="true">
               <circle cx="18" cy="18" :r="headerTodayRing().r"
@@ -544,8 +544,10 @@
                   <strong x-text="headerTodayRing().chars.toLocaleString($store.shell.uiLocale === 'de' ? 'de-CH' : 'en-US')"></strong>
                   <span x-text="' / ' + headerTodayRing().goal.toLocaleString($store.shell.uiLocale === 'de' ? 'de-CH' : 'en-US') + ' ' + t('bookstats.unit.z')"></span>
                 </span>
+                <span class="today-ring-hero-streak" x-show="headerRingSinceLabel()" x-text="headerRingSinceLabel()"
+                      :data-tip="t('todayRing.sinceTip')"></span>
                 <span class="today-ring-hero-streak" x-show="headerStreak() > 0"
-                      x-text="t('todayRing.streak') + ': ' + t('mystats.days', { n: headerStreak() })"></span>
+                      x-text="t('todayRing.streak') + ': ' + tn('mystats.days', headerStreak())"></span>
               </span>
             </div>
 

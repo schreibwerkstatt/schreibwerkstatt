@@ -9,7 +9,7 @@
 // DOM-Bindings (applyHighlights/clearHighlights) leben darunter und nutzen die
 // CSS-Custom-Highlight-API analog zu editor/find.js — keine DOM-Mutation.
 
-import { STOPWORDS_DE_BASE } from '../../shared/stopwords-de.js';
+import { isWholeName, isNamePart, figureNameParts, figureForenamePhrase } from '../../shared/figure-name-parts.js';
 import { figurAnzeigeName } from '../../book/figur-name.js';
 import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
 
@@ -332,51 +332,32 @@ export function findHighlightAtPoint(highlights, x, y) {
   return null;
 }
 
-// Mindestlaenge fuer Alias-Match, damit kurze Vornamen wie "Im"/"Es"/"An"
-// nicht zu false-positives fuehren. 3 Zeichen deckt "Tom", "Ada", "Leo" ab —
-// Risiko bleibt minimal.
-const ALIAS_MIN_LEN = 3;
-
-// Stop-Liste fuer haeufige Kurz-Vornamen, die als deutsche Konjunktion/
-// Pronomen auch im Erzaehltext stehen koennen. Pure Heuristik — Vollnamen
-// matchen weiter ungehindert. DE-Basis aus shared/stopwords-de.js (SSoT),
-// EN-Liste + 'man' lokal (figurspezifisch, im Server-Wiederholungs-Filter
-// nicht relevant).
-const ALIAS_STOPWORDS_EXTRA = [
-  'man',
-  'the', 'and', 'her', 'his', 'him', 'she', 'you', 'they', 'who', 'has',
-];
-const ALIAS_STOPWORDS = new Set([...STOPWORDS_DE_BASE, ...ALIAS_STOPWORDS_EXTRA]);
-
 /** Baut die Alias-Liste fuer eine einzelne Figur:
- *   - Vollname (`name`)
- *   - Kurzname (`kurzname`), falls != Vollname und != reines Vornamen-Token
- *   - Nachname-Suffix (letztes Token vom Vollnamen)
- *   - Vorname-Prefix (alles vor dem letzten Token)
- *  Dedupliziert, leere/zu kurze Aliase + Stopwords gefiltert. Pure. */
+ *   - Vollname (`name`) und Kurzname (`kurzname`)
+ *   - Nachname (letzter Namensteil), mehrteiliger Vorname als Wortfolge
+ *     («Anna Maria»), dann die uebrigen Namensteile von Voll- und Kurzname
+ *  Namensteile, Mindestlaenge, Anreden/Titel/Partikel («Frau», «Dr.», «von») und
+ *  Funktionswoerter: eine Regel mit dem Erwaehnungs-Index des Servers,
+ *  shared/figure-name-parts.js. Dedupliziert (ohne Gross/Klein). Pure. */
 export function buildFigureAliases(figure) {
   const out = [];
   const seen = new Set();
-  const push = (s) => {
+  const push = (s, whole = false) => {
     const v = (s || '').trim();
-    if (v.length < ALIAS_MIN_LEN) return;
-    if (ALIAS_STOPWORDS.has(v.toLowerCase())) return;
+    if (!(whole ? isWholeName(v) : isNamePart(v))) return;
     const key = v.toLowerCase();
     if (seen.has(key)) return;
     seen.add(key);
     out.push(v);
   };
   if (!figure || !figure.name) return out;
-  push(figure.name);
-  push(figure.kurzname);
-  // Multi-Token-Vollname: "Lea Brunner" → ["Lea", "Brunner"]; "Anna Maria Schmidt"
-  // → vorname-prefix "Anna Maria", nachname-suffix "Schmidt".
-  const parts = figure.name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    push(parts[parts.length - 1]);                 // Nachname (letztes Token)
-    push(parts.slice(0, -1).join(' '));            // Vorname(n)-Prefix
-    if (parts.length >= 2) push(parts[0]);         // Vorname (erstes Token)
-  }
+  push(figure.name, true);
+  push(figure.kurzname, true);
+  const parts = figureNameParts(figure.name);
+  if (parts.length) push(parts[parts.length - 1]);
+  push(figureForenamePhrase(figure.name));
+  for (const p of parts) push(p);
+  for (const p of figureNameParts(figure.kurzname)) push(p);
   return out;
 }
 

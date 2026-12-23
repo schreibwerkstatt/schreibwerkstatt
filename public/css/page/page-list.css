@@ -200,8 +200,11 @@
   gap: var(--space-xs);
   align-items: center;
   flex-shrink: 0;
-  margin-top: var(--space-1);
 }
+/* Die Baumzeile richtet oben aus (grid, align-items: start): 1px nach unten
+   setzt die Plaketten optisch auf die Namenszeile. Nur hier — in Kopfzeilen
+   zentriert die Flex-Achse, ein Versatz liesse sie tiefer sitzen. */
+.page-item > .tok-stats { margin-top: var(--space-1); }
 
 /* Summen-Badges neben der Button-Gruppe (Buchebene) */
 .tok-totals {

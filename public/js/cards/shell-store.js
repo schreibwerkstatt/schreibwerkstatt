@@ -43,14 +43,16 @@
 //   overviewToolsCollapsed — Werkzeug-Kachel der Buch-Übersicht eingeklappt
 //                   (app_users.overview_tools_collapsed, geschrieben über
 //                   pending-prefs.js, gilt je Konto über Bücher und Geräte).
-//   nameAutocomplete — Namens-Autovervollständigung im Notebook-Editor an
-//                   (app_users.name_autocomplete, /config → userSettings; geschrieben
-//                   über PATCH /me/settings aus den Benutzereinstellungen).
-//   styleMarks      — Live-Stilmarkierungen im Notebook-Editor (app_users.style_marks,
-//                   /config → userSettings, normalisiert über
-//                   shared/style-analysis.js#normalizeStyleMarkPrefs; geschrieben aus
-//                   den Benutzereinstellungen und dem Toolbar-Menü,
-//                   editor/notebook/style-marks-prefs.js).
+//   nameAutocomplete / styleMarks — WIRKSAME Schreibhilfen im offenen Buch
+//                   (Namens-Autovervollständigung; Stilmarkierungen samt Lesbarkeit
+//                   je Absatz, normalisiert über shared/style-analysis.js#
+//                   normalizeStyleMarkPrefs). Gesetzt nur von writing-aids.js#
+//                   applyWritingAids aus den drei folgenden Feldern.
+//   nameAutocompleteGlobal / styleMarksGlobal — die Benutzereinstellungen
+//                   (app_users.name_autocomplete/style_marks, /config → userSettings;
+//                   geschrieben aus den Benutzereinstellungen und dem Toolbar-Menü).
+//   writingAids     — Übersteuerung des offenen Buchs für diesen User
+//                   (book_shelf.writing_aids, {} = alles wie global).
 //   promptConfig    — Prompt-Config-Rohdaten (/config); Quelle für configurePrompts().
 
 import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
@@ -72,6 +74,9 @@ export function registerShellStore() {
     overviewToolsCollapsed: false,
     nameAutocomplete: false,
     styleMarks: normalizeStyleMarkPrefs(null),
+    nameAutocompleteGlobal: false,
+    styleMarksGlobal: normalizeStyleMarkPrefs(null),
+    writingAids: {},
     appTimezone: 'Europe/Zurich',
     appName: 'Schreibwerkstatt',
     appVersion: '',

@@ -170,8 +170,16 @@ async function runBookMapJob(jobId, bookId, userEmail, opts = { granularity: 'pa
     const candidates = semanticChunks.listPoleCandidates(bookId, userEmail, model);
     await step();
 
-    const pos = (id) => order.get(id)?.pos ?? Number.MAX_SAFE_INTEGER;
-    let { points } = bm.preparePoints(chunks);
+    // Nur Abschnitte mit einem Platz in der Gliederung: die Position richtet
+    // die Achsen aus und ordnet die Matrix. Ein Abschnitt ohne Platz (zwischen
+    // Gliederung und Index-Abfrage angelegt) bekäme sonst eine riesige Ersatz-
+    // Position und bestimmte allein, ob eine Achse gespiegelt wird.
+    const pos = (id) => order.get(id).pos;
+    const prepared = bm.preparePoints(chunks).points;
+    let points = prepared.filter(p => order.has(p.id));
+    if (points.length < prepared.length) {
+      logger.info(`Buchlandkarte ${bookId}: ${prepared.length - points.length} Abschnitt(e) ohne Platz in der Gliederung uebersprungen.`);
+    }
     points.sort((a, b) => pos(a.id) - pos(b.id) || a.id - b.id);
     const foundPages = points.length;
     let truncatedPages = 0;
@@ -243,7 +251,7 @@ async function runBookMapJob(jobId, bookId, userEmail, opts = { granularity: 'pa
 
     updateJob(jobId, { statusText: 'job.phase.bookMapStats', progress: 90 });
     await step();
-    const chapters = bm.chapterStats(points);
+    const chapters = await bm.chapterStatsAsync(points, { onStep: step });
     const far = bm.outliers(points, { topK: OUTLIER_TOP_K });
 
     // Index-Stand fuer die Karte: wie viele Seiten des Buchs fehlen (leer, zu

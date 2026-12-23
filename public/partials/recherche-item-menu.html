@@ -28,7 +28,7 @@
           </button>
         </template>
         <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="openLinkPicker(item, actionMenuAnchor())">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
           <span x-text="$app.t('recherche.link.add')"></span>
         </button>
         <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" @click="if (menuCtx === 'status') openDetail(item); suggestLinks(item)" :disabled="busy || suggestBusy(item.id)">
@@ -72,7 +72,7 @@
           <input type="file" accept="image/*" @change="onImagePick(item, $event); closeActionMenu()">
         </label>
         <label class="context-menu-item context-menu-item--icon research-menu-upload" role="menuitem" @click.stop>
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
           <span x-text="$app.t('recherche.doc.upload')"></span>
           <input type="file" accept="application/pdf" @change="onDocPick(item, $event); closeActionMenu()">
         </label>

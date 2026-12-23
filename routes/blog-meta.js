@@ -4,7 +4,8 @@
 //                                         (Auswahl des Beitragsbilds); viewer
 //   PUT /blog-meta/pages/:page_id       — Teil-Update der Felder; editor
 //   GET /blog-meta/books/:book_id/tags  — Schlagwort-Vorschlaege: im Buch
-//                                         benutzte + die Tags des HubSpot-Blogs
+//                                         benutzte + die Tags des verbundenen Blogs
+//                                         (HubSpot, WordPress)
 // Nur Buchtyp «Blog». Beide Syncs lesen dieselbe Zeile beim Push.
 
 const express = require('express');
@@ -18,6 +19,8 @@ const { getBlogMeta, setBlogMeta, listBlogMetaForBook, BLOG_META_FIELDS } = requ
 const { listPageImages } = require('../db/page-images');
 const hubspot = require('../db/hubspot');
 const { createHubspotClient } = require('../lib/hubspot-client');
+const blogs = require('../db/blogs');
+const { createWpClient } = require('../lib/wp-client');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -77,25 +80,45 @@ router.put('/pages/:page_id', jsonBody, (req, res) => {
   res.json(_payload(g.pageId));
 });
 
-// HubSpot-Tags je Verbindung kurz merken: die Vorschlagsliste laedt bei jedem
-// Oeffnen der Blog-Daten, ein Blog hat selten neue Tags.
+// Tags des verbundenen Blogs (HubSpot und/oder WordPress) je Verbindung kurz
+// merken: die Vorschlagsliste laedt bei jedem Oeffnen der Blog-Daten, ein Blog
+// hat selten neue Tags.
 const TAG_CACHE_MS = 10 * 60 * 1000;
-const _hubspotTags = new Map(); // connId → { at, names }
+const _tagCache = new Map(); // `${anbieter}:${connId}` → { at, names }
+
+const TAG_SOURCES = [
+  {
+    key: 'hubspot', label: 'HubSpot',
+    conn: (bookId) => { const c = hubspot.getConnection(bookId); return c?.token ? c : null; },
+    list: (conn) => createHubspotClient({ token: conn.token }).listTags(),
+  },
+  {
+    key: 'wordpress', label: 'WordPress',
+    conn: (bookId) => { const c = blogs.getConnection(bookId); return c?.password ? c : null; },
+    list: (conn) => createWpClient({
+      baseUrl: conn.baseUrl, username: conn.username, password: conn.password,
+    }).listTags(),
+  },
+];
 
 async function _remoteTags(bookId) {
-  const conn = hubspot.getConnection(bookId);
-  if (!conn?.token) return [];
-  const hit = _hubspotTags.get(conn.id);
-  if (hit && Date.now() - hit.at < TAG_CACHE_MS) return hit.names;
-  try {
-    const tags = await createHubspotClient({ token: conn.token }).listTags();
-    const names = tags.map(t => String(t?.name || '').trim()).filter(Boolean);
-    _hubspotTags.set(conn.id, { at: Date.now(), names });
-    return names;
-  } catch (e) {
-    logger.warn(`Blog-Daten: HubSpot-Tags nicht ladbar: ${e.code || e.message}`);
-    return [];
+  const all = [];
+  for (const src of TAG_SOURCES) {
+    const conn = src.conn(bookId);
+    if (!conn) continue;
+    const cacheKey = `${src.key}:${conn.id}`;
+    const hit = _tagCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < TAG_CACHE_MS) { all.push(...hit.names); continue; }
+    try {
+      const tags = await src.list(conn);
+      const names = tags.map(t => String(t?.name || '').trim()).filter(Boolean);
+      _tagCache.set(cacheKey, { at: Date.now(), names });
+      all.push(...names);
+    } catch (e) {
+      logger.warn(`Blog-Daten: ${src.label}-Tags nicht ladbar: ${e.code || e.message}`);
+    }
   }
+  return all;
 }
 
 router.get('/books/:book_id/tags', aclParamGuard('viewer'), async (req, res) => {

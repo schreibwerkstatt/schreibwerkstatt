@@ -6,7 +6,7 @@
    Methoden: public/js/editor/notebook/toolbar/table.js
 
    Schale (Panel, Backdrop, Kopf, Aktionsleiste) kommt aus
-   components/editor-dialog.css — hier nur die Breite und der Rumpf.
+   components/dialog-shell.css — hier nur die Breite und der Rumpf.
 
    Die Darstellung der Tabelle IM MANUSKRIPT steht weder hier noch dort, sondern
    in components/manuscript-content.css — sie gilt für alle drei Leseflächen. */

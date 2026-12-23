@@ -1,0 +1,40 @@
+<!-- Formular der Stilmarkierungen (js/style-marks-form.js). Eingebettet in
+     user-settings-general.html und book-settings-aids.html; die Einbettungsstelle
+     setzt x-data="styleMarksForm(() => <Prefs-Objekt>)". -->
+<div class="card-form-row card-form-row--full">
+  <div class="card-form-field">
+    <div x-data="toggleSwitch({ label: () => $app.t('styleMarks.settingEnabled') })"
+         x-modelable="value" x-model="sm.enabled"></div>
+    <p class="card-form-field-note" x-text="$app.t('styleMarks.settingHint')"></p>
+  </div>
+</div>
+<template x-if="sm.enabled">
+  <div>
+    <template x-for="k in smKinds()" :key="k">
+      <div class="card-form-row card-form-row--full">
+        <div class="card-form-field">
+          <div x-data="toggleSwitch({ label: () => $app.t('styleMarks.kind.' + k) })"
+               x-modelable="value" x-model="sm.cats[k]"></div>
+        </div>
+      </div>
+    </template>
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('styleMarks.sentenceMax')"></label>
+      <div class="card-form-field">
+        <input :id="$id('fld')" type="text"
+               x-data="numInput({ integer: true, min: smLimits().sentence.min, max: smLimits().sentence.max })"
+               x-modelable="value" x-model="sm.sentenceMax">
+        <p class="card-form-field-note" x-text="$app.t('styleMarks.sentenceMaxHint', smLimits().sentence)"></p>
+      </div>
+    </div>
+    <div x-id="['fld']" class="card-form-row">
+      <label :for="$id('fld')" class="card-form-label" x-text="$app.t('styleMarks.repWindow')"></label>
+      <div class="card-form-field">
+        <input :id="$id('fld')" type="text"
+               x-data="numInput({ integer: true, min: smLimits().rep.min, max: smLimits().rep.max })"
+               x-modelable="value" x-model="sm.repWindow">
+        <p class="card-form-field-note" x-text="$app.t('styleMarks.repWindowHint', smLimits().rep)"></p>
+      </div>
+    </div>
+  </div>
+</template>

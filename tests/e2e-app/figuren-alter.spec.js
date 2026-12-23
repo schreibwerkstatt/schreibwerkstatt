@@ -300,3 +300,41 @@ test('alterstabelle: Schulzeit, Klasse am Stichtag, Geburtsjahr-Widerspruch', as
   // Belegzeile spannt alle Spalten: 8 + Schulzeit + Stichtag + Klasse + Tätigkeit.
   expect(head.length).toBe(12);
 });
+
+// Einen `figur-alter`-Lauf reiht auch die Komplettanalyse ein — ohne Poller der
+// Karte. Sein Ende (`job:finished` aus der Job-Queue) lädt die Tabelle nach; den
+// Lauf, den die Karte selbst pollt, lädt ihr eigenes onDone — kein zweites Mal.
+test('alterstabelle: fremd eingereihter Lauf lädt nach, eigener nicht doppelt', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  const seeded = await seedFiguren(page, bookId);
+  restore = { bookId, before: seeded.before };
+  let gets = 0;
+  await page.route('**/figures/*/alter', (route) => {
+    gets++;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ figuren: [], scan: null }) });
+  });
+
+  await page.evaluate(() => window.__app.toggleFiguresCard());
+  const card = page.locator(CARD);
+  await card.locator('.tabs-btn', { hasText: 'Alter' }).click();
+  await expect.poll(() => gets).toBe(1);
+
+  const finish = (jobId) => page.evaluate(({ bookId, jobId }) => {
+    window.dispatchEvent(new CustomEvent('job:finished', {
+      detail: { type: 'figur-alter', jobId, job: { status: 'done' }, bookId },
+    }));
+  }, { bookId, jobId });
+
+  await finish('job-komplett-1');
+  await expect.poll(() => gets).toBe(2);
+
+  // Eigener Lauf: die Karte merkt sich die Job-ID beim Start (runFigurenAlterScan).
+  await page.evaluate(() => {
+    window.Alpine.$data(document.querySelector('.card--figuren'))._figurenAlterJobId = 'job-eigen-1';
+  });
+  await finish('job-eigen-1');
+  // Kurz warten: ein Nachladen kaeme synchron aus dem Handler.
+  await page.waitForTimeout(300);
+  expect(gets).toBe(2);
+});

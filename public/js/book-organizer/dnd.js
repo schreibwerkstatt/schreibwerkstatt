@@ -152,6 +152,12 @@ export const dndMethods = {
     }
   },
 
+  // Modell-Indizes aus `old/newDraggableIndex` (zaehlt nur `draggable`-Treffer):
+  // `old/newIndex` zaehlt jedes Geschwister ausser <template>, auch die
+  // ausgeblendete Leer-Zeile `.organizer-empty` am Listenende — ein Drop dahinter
+  // galt sonst als Positionswechsel und schickte einen wirkungslosen Order-PUT.
+  // `revertSortable` arbeitet dagegen im DOM-Raum und braucht `oldIndex`.
+  //
   // Beide Drop-Handler nehmen Sortables DOM-Move ZUERST zurueck — auch wenn sie
   // danach abbrechen. Ein `return` davor liesse den Knoten in der fremden Liste
   // stehen, waehrend das Modell unveraendert ist (Drift zwischen x-for und DOM).
@@ -159,14 +165,14 @@ export const dndMethods = {
     revertSortable(evt);
     if (this.organizerSaving) return;
     const sameBucket = evt.from === evt.to;
-    if (sameBucket && evt.oldIndex === evt.newIndex) return;
+    if (sameBucket && evt.oldDraggableIndex === evt.newDraggableIndex) return;
     const movedId = parseInt(evt.item?.dataset?.chapterId, 10);
     if (!Number.isFinite(movedId)) return;
     const before = this._snapshotWorkstate();
 
     const toParentId = parseInt(evt.to?.dataset?.parentChapterId, 10) || null;
     const targetDepth = parseInt(evt.to?.dataset?.organizerDepth, 10) || 1;
-    const newIndex = Number.isFinite(evt.newIndex) ? evt.newIndex : 0;
+    const newIndex = Number.isFinite(evt.newDraggableIndex) ? evt.newDraggableIndex : 0;
 
     const found = this._findChapter(movedId);
     if (!found) return;
@@ -195,7 +201,7 @@ export const dndMethods = {
   async _onPageDrop(evt) {
     revertSortable(evt);
     if (this.organizerSaving) return;
-    if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
+    if (evt.from === evt.to && evt.oldDraggableIndex === evt.newDraggableIndex) return;
     const pageId = parseInt(evt.item?.dataset?.pageId, 10);
     if (!Number.isFinite(pageId)) return;
     const before = this._snapshotWorkstate();
@@ -209,7 +215,7 @@ export const dndMethods = {
     if (!bucket) { this._pagesBucket(fromChapId)?.push(pageObj); return; } // Rollback
     // Ziel-Index aus Sortable-Event (Position unter .organizer-page), nicht aus
     // dem DOM lesen — DOM wurde gerade revertet und ist nicht mehr massgeblich.
-    const targetIdx = Number.isFinite(evt.newIndex) ? evt.newIndex : bucket.length;
+    const targetIdx = Number.isFinite(evt.newDraggableIndex) ? evt.newDraggableIndex : bucket.length;
     bucket.splice(Math.max(0, Math.min(targetIdx, bucket.length)), 0, pageObj);
     const ok = await this._persistOrder({
       mirror: 'pages',

@@ -164,3 +164,29 @@ test('Klassenangaben: Jahr und Klasse im Zitat, Urteil gegen die Rechnung; über
   assert.equal(anna.klassenangaben[0].page_id, BOOK_ID * 100 + 1);
   assert.equal(getSchoolPath(ids.f_beat).vorschlag, null);
 });
+
+test('Alias der Figur nennt sie: ihre Stellen gehen ins Modell', async () => {
+  const BOOK_ID = 965;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: BOOK_ID * 10 + 1, book_id: BOOK_ID, name: 'Kap 1' }],
+    pages: [{ id: BOOK_ID * 100 + 1, book_id: BOOK_ID, chapter_id: BOOK_ID * 10 + 1, name: 'S 1', updated_at: '' }],
+    pageBodies: { [BOOK_ID * 100 + 1]: '<p>Bätsch machte nach der Sek eine Lehre als Mechaniker.</p>' },
+  });
+  ctx.dbSchema.saveFigurenToDb(BOOK_ID, [
+    { id: 'f_beat', name: 'Beat Keller', geburtstag: '1984', typ: 'nebenfigur' },
+  ], USER, null);
+  const { setBookSchulsystem } = require('../../db/book-settings');
+  const sp = await require('../../lib/esm-bridge').schoolPath();
+  setBookSchulsystem(BOOK_ID, sp.schulsystemAusVorlage('ch_so_1990'));
+  const { db } = ctx.dbSchema;
+  const beat = db.prepare('SELECT id FROM figures WHERE book_id = ? AND user_email = ?').get(BOOK_ID, USER).id;
+  db.prepare('INSERT INTO figure_aliases (figure_id, book_id, alias) VALUES (?, ?, ?)').run(beat, BOOK_ID, 'Bätsch');
+  let prompt = '';
+  ctx.mockAi.on(
+    (e) => e.schemaKeys.includes('vorschlaege'),
+    (e) => { prompt = e.prompt || e.userPrompt || JSON.stringify(e); return { vorschlaege: [] }; },
+  );
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+  assert.match(prompt, /Lehre als Mechaniker/);
+});

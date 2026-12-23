@@ -154,7 +154,7 @@
   margin: 0.9em 0;
 }
 .chat-code {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-em-90);
   background: var(--color-hover-strong);
   padding: var(--space-1) var(--space-5);
@@ -176,7 +176,7 @@
   overflow-x: auto;
 }
 .chat-pre code {
-  font-family: monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-em-90);
   white-space: pre;
   background: none;

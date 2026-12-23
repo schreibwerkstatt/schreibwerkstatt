@@ -67,8 +67,6 @@ import { listWindowMethods, listWindowState } from '../list-window.js';
 const TABS = ['plan', 'figuren', 'orte', 'szenen', 'ereignisse', 'weltfakten', 'recherche', 'quellen', 'verwandt'];
 // Immer sichtbarer Reiter — Rückfall, wenn der gewählte ausgeblendet ist.
 const FALLBACK_TAB = 'figuren';
-// Abschnitte, die eine Quellen-Zeile ausgeschrieben nennt; der Rest wird gezählt.
-const QUELLE_PAGES_SHOWN = 2;
 
 // Fehlercode der semantischen Route → eigener i18n-Key des Verwandt-Reiters
 // (gleiche Sätze wie die Such-Karte); übrige Codes über `error.<CODE>`.
@@ -125,9 +123,18 @@ export function registerReferenceCard() {
     // Katalog-Listen, die der Slot für dieses Buch schon nachgeladen hat — ein
     // Buch ohne Figuren/Orte soll nicht bei jedem Einblenden neu fragen.
     _refCatalogTried: {},
-    // Laufnummer der Fundstellen-Lader: Save-Watcher und SOURCES_CHANGED können
-    // gleichzeitig laden; nur die jüngste Antwort zählt.
+    // Katalog-Listen, die gerade nachgeladen werden — sonst stünde bis zur
+    // Antwort «Keine Figuren» da, wo gleich die Liste kommt.
+    _refCatalogLoading: {},
+    // Laufnummern der Lader (book-guard.js#loadToken): schnelles Aus- und
+    // Einblenden, Save-Watcher und SOURCES_CHANGED können denselben Lader
+    // überlappend starten; nur die jüngste Antwort zählt, und nur sie räumt
+    // die Ladeanzeige.
     _refCitationsSeq: 0,
+    _refRechercheSeq: 0,
+    _refSourcesSeq: 0,
+    _refWeltfaktenSeq: 0,
+    _refPlanSeq: 0,
 
     init() {
       this._lifecycle = setupCardLifecycle(this, {
@@ -207,6 +214,7 @@ export function registerReferenceCard() {
       this._refPageTextKey = null;
       this._memos = {};
       this._refCatalogTried = {};
+      this._refCatalogLoading = {};
       this._resetReferenceLiveText();
       Object.assign(this, listWindowState());
     },
@@ -233,6 +241,8 @@ export function registerReferenceCard() {
       const app = window.__app;
       const bookId = Alpine.store('nav').selectedBookId;
       if (!bookId) return;
+      this._captureReferenceLiveText();
+      this._captureVerwandtSel();
       const cat = Alpine.store('catalog');
       this._ensureCatalog('figuren', () => app.loadFiguren?.(bookId), cat.figuren);
       this._ensureCatalog('orte', () => app.loadOrte?.(bookId), cat.orte);
@@ -253,30 +263,39 @@ export function registerReferenceCard() {
      *  (leer und gescheitert sehen gleich aus); darum zählt ein Lauf ohne Netz
      *  nicht als Versuch, damit das nächste Einblenden online nachholt. */
     async _ensureCatalog(key, load, list) {
-      if ((list || []).length || this._refCatalogTried[key]) return;
+      if ((list || []).length || this._refCatalogTried[key] || this._refCatalogLoading[key]) return;
       const bookId = Alpine.store('nav').selectedBookId;
-      await load();
+      this._refCatalogLoading = { ...this._refCatalogLoading, [key]: true };
+      try {
+        await load();
+      } finally {
+        if (!this._staleBook(bookId)) this._refCatalogLoading = { ...this._refCatalogLoading, [key]: false };
+      }
       if (this._staleBook(bookId) || isOffline()) return;
       this._refCatalogTried = { ...this._refCatalogTried, [key]: true };
     },
 
+    /** Lädt der Slot diese Katalog-Liste gerade nach? (Schlüssel wie _ensureCatalog) */
+    referenceCatalogLoading(key) { return !!this._refCatalogLoading[key]; },
+
     async _loadReferenceRecherche() {
       const bookId = Alpine.store('nav').selectedBookId;
       if (!bookId) { this.referenceRecherche = []; return; }
+      const isCurrent = loadToken(this, '_refRechercheSeq', bookId);
       this.referenceRechercheLoading = true;
       this.referenceRechercheError = '';
       try {
         const rows = await fetchJson(`/research?book_id=${encodeURIComponent(bookId)}`);
-        if (this._staleBook(bookId)) return;
+        if (!isCurrent()) return;
         this.referenceRecherche = Array.isArray(rows) ? rows : [];
       } catch {
-        if (this._staleBook(bookId)) return;
+        if (!isCurrent()) return;
         // Fehler sagen statt «Keine Recherche-Einträge» — sonst sieht ein
         // Netzausfall aus wie ein leeres Buch.
         this.referenceRecherche = [];
         this.referenceRechercheError = window.__app.t('reference.recherche.loadError');
       } finally {
-        if (!this._staleBook(bookId)) this.referenceRechercheLoading = false;
+        if (isCurrent.latest()) this.referenceRechercheLoading = false;
       }
     },
 
@@ -295,23 +314,24 @@ export function registerReferenceCard() {
     async _loadReferenceSources() {
       const bookId = Alpine.store('nav').selectedBookId;
       if (!bookId) { this.referenceSources = []; this.referenceCitations = []; return; }
+      const isCurrent = loadToken(this, '_refSourcesSeq', bookId);
       this.referenceSourcesLoading = true;
       this.referenceSourcesError = '';
       try {
         const list = await fetchJson(`/sources?book_id=${encodeURIComponent(bookId)}&archived=1`);
-        if (this._staleBook(bookId)) return;
+        if (!isCurrent()) return;
         this.referenceSources = Array.isArray(list) ? list : [];
         if (this.referenceSources.length) await this._loadReferenceCitations();
         else this.referenceCitations = [];
       } catch {
-        if (this._staleBook(bookId)) return;
+        if (!isCurrent()) return;
         this.referenceSources = [];
         this.referenceCitations = [];
         this.referenceSourcesError = window.__app.t('reference.quellen.loadError');
       } finally {
-        if (!this._staleBook(bookId)) {
+        if (isCurrent.latest()) {
           this.referenceSourcesLoading = false;
-          this._ensureVisibleTab();
+          if (isCurrent()) this._ensureVisibleTab();
         }
       }
     },
@@ -344,7 +364,8 @@ export function registerReferenceCard() {
 
     // Fund-Index → Zeilen mit derselben Kontext-Markierung wie die Geschwister-
     // Reiter: refCtx ('page' = auf der offenen Seite belegt, sonst 'chapter')
-    // und refPageIds (die übrigen Fundstellen-Seiten in Leserichtung).
+    // und refPageIds (die übrigen Fundstellen-Seiten in Leserichtung) — die
+    // «in Abschnitten»-Zeile rendert reference-row-tail wie bei jedem Reiter.
     referenceQuellen() {
       const app = window.__app;
       const pages = Alpine.store('nav').pages || [];
@@ -380,16 +401,6 @@ export function registerReferenceCard() {
 
     referenceQuelleCount(row) {
       return window.__app.t('sources.citedN', { n: row?.count || 0 });
-    },
-
-    /** Wo sonst im Ausschnitt belegt: die ersten Seiten als Referenz, der Rest
-     *  gezählt (die vollständige Liste steht im Quellenverzeichnis). */
-    referenceQuellePages(row) {
-      return (row?.refPageIds || []).slice(0, QUELLE_PAGES_SHOWN);
-    },
-    referenceQuelleMore(row) {
-      const n = (row?.refPageIds || []).length - QUELLE_PAGES_SHOWN;
-      return n > 0 ? window.__app.tn('reference.quellen.morePages', n) : '';
     },
 
     /** Sprung ins Quellenverzeichnis auf genau diesen Eintrag. Deep-Link-Hash als
@@ -456,6 +467,10 @@ export function registerReferenceCard() {
     // Text, den Absatz-/Auswahltext puffern; sonst den letzten Wert behalten
     // (Fokuswechsel auf die Karte darf ihn nicht löschen).
     _captureVerwandtSel() {
+      // Nur mit offenem Slot und Semantik — sonst liefe das auf jeder
+      // Cursorbewegung im Editor umsonst. Beim Einblenden einmal nachgeholt
+      // (_onVisibleReference), damit eine vorher gesetzte Auswahl zählt.
+      if (!window.__app?.showReferenceCard || !Alpine.store('config')?.semanticSearchEnabled) return;
       const sel = window.getSelection?.();
       if (!sel || !sel.anchorNode) return;
       const startEl = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;

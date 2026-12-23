@@ -255,7 +255,7 @@ test('Startansicht: Ebene 2 offen, tiefer eingeklappt; Aufklappen-Knopf zeigt al
     await expect(page.locator(`${CARD} jmnode[nodeid="a1"]`)).toBeVisible();
     await expect(page.locator(`${CARD} jmnode[nodeid="a1x"]`)).toBeHidden();
 
-    await page.locator(`${CARD} .werkstatt-mindmap-controls button`, { has: page.locator('use[href$="#chevrons-up-down"]') }).click();
+    await page.locator(`${CARD} .werkstatt-mindmap-controls button`, { has: page.locator('use[href$="#chevron-down"]') }).click();
     await expect(page.locator(`${CARD} jmnode[nodeid="a1x"]`)).toBeVisible();
 
     // Eingepasst: alle sichtbaren Knoten liegen im Canvas.

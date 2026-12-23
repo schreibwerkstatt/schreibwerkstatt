@@ -13,12 +13,12 @@
 
      Beide Felder tragen `data-spellcheck="spelling"` — Prosatext, den sonst
      keine Schicht prüft (harte Regel „LanguageTool auf Prosatextfeldern"). -->
-<dialog class="editor-dialog image-dialog" x-ref="imageDlg" @close="onImageDialogClose()"
+<dialog class="dialog-shell image-dialog" x-ref="imageDlg" @close="onImageDialogClose()"
         x-dialog-dismiss="requestDialogClose('image')"
         @keydown="$editKeys($event, { save: () => applyImageMeta() })">
-  <div class="editor-dialog__inner">
-    <div class="editor-dialog__head">
-      <span class="editor-dialog__title" x-text="$app.t('editor.image.title')"></span>
+  <div class="dialog-shell__inner">
+    <div class="dialog-shell__head">
+      <span class="card-title" x-text="$app.t('editor.image.title')"></span>
       <button type="button" class="icon-btn icon-btn--ghost" @click="closeImageDialog()"
               :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
@@ -62,12 +62,12 @@
       </div>
     </div>
 
-    <div class="editor-dialog__actions">
-      <button type="button" class="danger" @click="removeImage()"
+    <div class="dialog-shell__actions confirm-dialog-actions">
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--danger" @click="removeImage()"
               x-text="$app.t('editor.image.remove')"></button>
-      <span class="editor-dialog__spacer"></span>
-      <button type="button" @click="closeImageDialog()" x-text="$app.t('common.cancel')"></button>
-      <button type="button" class="primary" @click="applyImageMeta()"
+      <span class="dialog-shell__spacer"></span>
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="closeImageDialog()" x-text="$app.t('common.cancel')"></button>
+      <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="applyImageMeta()"
               x-text="$app.t('common.save')"></button>
     </div>
   </div>

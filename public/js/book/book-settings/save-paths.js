@@ -1,7 +1,7 @@
 // Teil von bookSettingsMethods (siehe Facade book-settings.js).
 // Speicher-Orchestrierung der Bucheinstellungen: ein Kopf-Knopf, mehrere
 // unabhängige Schreibpfade (book_settings, book_publication, Zitierstil,
-// Querverweise, Recherche, Schule, Exposé).
+// Querverweise, Recherche, Schule, Exposé, Schreibhilfen).
 //
 // SAVE_PATHS ist die EINE Liste dieser Pfade. saveActiveTab, die header*()-
 // Anzeigen, die Ungespeichert-Erkennung und die Rückfrage beim Verlassen leiten
@@ -27,6 +27,8 @@ export const SAVE_PATHS = Object.freeze([
   { key: 'xref',        save: 'saveXrefSettings',     saving: 'xrefSaving',         saved: 'xrefSaved',         error: 'xrefError',         loaded: 'bookCitationLoaded',     snapshot: '_xrefSnapshot' },
   { key: 'research',    save: 'saveResearchSettings', saving: 'researchSaving',     saved: 'researchSaved',     error: 'researchError',     loaded: 'bookResearchLoaded',     snapshot: '_researchSnapshot' },
   { key: 'school',      save: 'saveSchulsystem',      saving: 'schulSaving',        saved: 'schulSaved',        error: 'schulError',        loaded: 'bookSchulsystemLoaded',  snapshot: '_schoolSnapshot' },
+  // Schreibhilfen: persönlich (book_shelf), nicht buchweit — gleicher Kopf-Knopf.
+  { key: 'aids',        save: 'saveWritingAids',      saving: 'aidsSaving',         saved: 'aidsSaved',         error: 'aidsError',         loaded: 'bookAidsLoaded',         snapshot: '_aidsSnapshot' },
   // Exposé führt seinen Ungespeichert-Zustand selbst (markExposeDirty beim Tippen).
   { key: 'expose',      save: 'saveExpose',           saving: 'exposeSaving',       saved: 'exposeSaved',       error: 'exposeError',       dirty: 'exposeDirty' },
 ]);
@@ -36,7 +38,7 @@ const PATH = Object.fromEntries(SAVE_PATHS.map(p => [p.key, p]));
 // Reiter, deren Felder über den Kopf-Knopf gespeichert werden. Die übrigen
 // (Teilen, Reihe, Sync, Gefahrenzone) speichern je Aktion sofort — dort wäre
 // ein Kopf-Knopf ein Knopf ohne Wirkung.
-const HEADER_SAVE_TABS = new Set(['book', 'goals', 'context', 'school', 'sources', 'publication', 'expose']);
+const HEADER_SAVE_TABS = new Set(['book', 'goals', 'context', 'school', 'sources', 'publication', 'expose', 'aids']);
 
 // Normalform für den Vergleich: Formularfelder wechseln je nach Komponente
 // zwischen Zahl und String (numInput, x-model), Checkboxen zwischen Boolean

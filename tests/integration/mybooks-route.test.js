@@ -116,3 +116,65 @@ test('PUT: fremdes Buch ist gesperrt, ohne Session 401', async () => {
     sessionUser = ME;
   }
 });
+
+// ── Schreibhilfen je Buch (book_shelf.writing_aids) ─────────────────────────
+
+const putAids = (bookId, body) => fetch(`${baseUrl}/me/books/${bookId}/writing-aids`, {
+  method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+
+test('Schreibhilfen: ohne Eintrag leer, PUT normalisiert, GET liest zurueck', async () => {
+  let res = await fetch(`${baseUrl}/me/books/${ownBook.id}/writing-aids`);
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).writing_aids, {});
+
+  res = await putAids(ownBook.id, { writing_aids: {
+    nameAutocomplete: false, readability: 'x', fremd: 1,
+    styleMarks: { enabled: true, sentenceMax: 22, readability: true },
+  } });
+  assert.equal(res.status, 200);
+  const saved = (await res.json()).writing_aids;
+  assert.equal(saved.nameAutocomplete, false);
+  assert.equal('readability' in saved, false, 'ungueltiger Wert faellt weg');
+  assert.equal('fremd' in saved, false);
+  assert.equal(saved.styleMarks.sentenceMax, 22);
+  assert.equal('readability' in saved.styleMarks, false, 'Lesbarkeit ist ein eigener Schluessel');
+
+  res = await fetch(`${baseUrl}/me/books/${ownBook.id}/writing-aids`);
+  assert.deepEqual((await res.json()).writing_aids, saved);
+});
+
+test('Schreibhilfen: gelten je Person, Liste nur mit Zugriff, null setzt zurueck', async () => {
+  assert.equal((await putAids(sharedBook.id, { writing_aids: { readability: false } })).status, 200);
+  // Die Besitzerin des geteilten Buchs sieht ihren eigenen (leeren) Stand.
+  sessionUser = OTHER;
+  try {
+    const res = await fetch(`${baseUrl}/me/books/${sharedBook.id}/writing-aids`);
+    assert.deepEqual((await res.json()).writing_aids, {});
+  } finally {
+    sessionUser = ME;
+  }
+  let list = (await (await fetch(`${baseUrl}/me/books/writing-aids`)).json()).overrides;
+  assert.deepEqual(list.map(o => o.book_id).sort(), [ownBook.id, sharedBook.id].sort());
+
+  // Zugriff entzogen → faellt aus der Liste, auch wenn die Zeile bleibt.
+  bookAccess.revokeAccess(sharedBook.id, ME);
+  try {
+    list = (await (await fetch(`${baseUrl}/me/books/writing-aids`)).json()).overrides;
+    assert.deepEqual(list.map(o => o.book_id), [ownBook.id]);
+  } finally {
+    bookAccess.grantAccess(sharedBook.id, ME, 'lektor', OTHER);
+  }
+
+  assert.equal((await putAids(ownBook.id, { writing_aids: null })).status, 200);
+  const row = db.prepare('SELECT writing_aids FROM book_shelf WHERE book_id = ? AND user_email = ?').get(ownBook.id, ME);
+  assert.equal(row.writing_aids, null, 'nichts uebersteuert = NULL');
+});
+
+test('Schreibhilfen: ungueltiger Body 400, fremdes Buch gesperrt', async () => {
+  assert.equal((await putAids(ownBook.id, {})).status, 400);
+  assert.equal((await putAids(ownBook.id, { writing_aids: [1] })).status, 400);
+  assert.equal((await putAids(ownBook.id, { writing_aids: { pad: 'x'.repeat(3000) } })).status, 400);
+  const res = await putAids(foreignBook.id, { writing_aids: { readability: true } });
+  assert.ok(res.status === 403 || res.status === 404, `Status ${res.status}`);
+});

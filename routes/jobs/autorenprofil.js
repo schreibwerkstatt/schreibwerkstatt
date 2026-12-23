@@ -55,11 +55,13 @@ async function runAutorenprofilJob(jobId, userEmail) {
     // zeigt denselben Leerzustand wie ohne Lauf und sagt, was fehlt.
     if (!measurement.counts.measured) { completeJob(jobId, { empty: true }); return; }
 
-    // Buchnamen ueber die Content-Store-Facade (nie per SQL auf `books`).
-    // Die Facade mappt `books.book_id` auf `id` — nicht `book_id` erwarten.
-    const all = await contentStore.listBooks(null);
+    // Buchnamen ueber die Content-Store-Facade (nie per SQL auf `books`), nur
+    // fuer die gemessenen Buecher — nicht die ganze Instanz. Fehlt eines (eben
+    // geloescht), steht im Prompt die ID; erfunden wird kein Name.
+    const loaded = await Promise.all(measurement.books.map(b =>
+      contentStore.loadBook(b.book_id, null).catch(() => null)));
     const nameById = Object.fromEntries(
-      (all || []).filter(b => b && b.id != null).map(b => [b.id, b.name])
+      loaded.filter(b => b && b.id != null).map(b => [b.id, b.name])
     );
 
     updateJob(jobId, { statusText: 'job.phase.collectingProfiles', progress: 20 });
@@ -112,7 +114,9 @@ async function runAutorenprofilJob(jobId, userEmail) {
     });
     const { konstanten, entwicklung } = checked;
     for (const d of checked.dropped) {
-      log.warn(`Entwicklung verworfen: «${d.aspekt}» behauptet ${d.tendenz} fuer ${d.kennzahl}, gemessen anders`);
+      log.warn(d.tendenz
+        ? `Entwicklung verworfen: «${d.aspekt}» behauptet ${d.tendenz} fuer ${d.kennzahl}, gemessen anders`
+        : `Entwicklung verworfen: «${d.aspekt}» nennt ${d.kennzahl} ohne pruefbare Tendenz`);
     }
 
     // Den geltenden Text nicht anfassen: das Ergebnis ist ein Vorschlag, den die

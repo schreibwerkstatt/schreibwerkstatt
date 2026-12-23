@@ -164,3 +164,21 @@ test('Stichtag: Alter aus der Server-Geburt, exakt mit Monat, Spanne ohne, Filte
   // Ohne Jahr kein Stichtag.
   assert.equal(stichtagAus(null, '6'), null);
 });
+
+test('ohne Lauf: Herkunft des Geburtsjahrs kommt vom Server, auch bei Steckbrief ohne vierstellige Zahl', () => {
+  // «1950er» liest der Server (lib/datum-parse.js#steckbriefGeburtsjahr) als
+  // Steckbrief-Jahr; die Verdichtung vergaebe dafuer «aus Geburtsjahr» (0.75).
+  // Eine eigene Regex im Frontend saehe nur «Zeitstrahl» (0.5) — die Plakette
+  // spraenge dann mit dem ersten Lauf.
+  const [row] = computeAlterRows([figur({
+    geburtstag: '1950er', geburtsjahr: 1950, geburtsjahr_quelle: 'kuratiert', alter_im_roman: 30,
+  })], null);
+  assert.equal(row.geburtsjahr_quelle, 'kuratiert');
+  assert.equal(row.quelle, 'geburtsjahr');
+  assert.equal(row.konfidenz, 0.75);
+  // Geburtsjahr nur aus dem Zeitstrahl-Ereignis.
+  const [z] = computeAlterRows([figur({ geburtsjahr: 1950, geburtsjahr_quelle: 'zeitstrahl', alter_im_roman: 30 })], null);
+  assert.equal(z.geburtsjahr_quelle, 'zeitstrahl');
+  assert.equal(z.quelle, 'zeitstrahl');
+  assert.equal(z.konfidenz, 0.5);
+});

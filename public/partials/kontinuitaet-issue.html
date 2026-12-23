@@ -22,7 +22,10 @@
             :data-tip="$app.t('kontinuitaet.stelle.approxTip')"
             x-text="$app.t('kontinuitaet.stelle.approx')"></span>
       <span class="kontinuitaet-arrow" x-show="issue.stelle_b">↔</span>
-      <template x-if="issue.stelle_b">
+      <template x-if="issue.stelle_b && kontinuitaetStelleErzaehlzeit(issue, 'b')">
+        <span class="kontinuitaet-erzaehlzeit" x-text="$app.t('kontinuitaet.stelle.erzaehlzeit', { zeit: issue.stelle_b })"></span>
+      </template>
+      <template x-if="issue.stelle_b && !kontinuitaetStelleErzaehlzeit(issue, 'b')">
         <span class="kontinuitaet-stelle">
           <button type="button" class="entity-ref"
                   x-entity-ref="kontinuitaetStelleRef(issue.stelle_b, issue, 'b')"></button>

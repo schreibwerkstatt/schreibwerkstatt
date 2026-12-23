@@ -23,7 +23,7 @@
         <span :id="$id('fld')" class="card-form-label" x-text="$app.t('recherche.form.attach')"></span>
         <div class="recherche-attach" role="group" :aria-labelledby="$id('fld')">
           <label class="btn-compact recherche-attach-btn">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
             <span x-text="$app.t('recherche.field.attach')"></span>
             <input type="file" accept="image/*,application/pdf" x-ref="createFile" @change="onCreateFilePick($event)">
           </label>

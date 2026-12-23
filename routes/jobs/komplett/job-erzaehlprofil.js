@@ -1,11 +1,12 @@
 'use strict';
 // Standalone-Erzählprofil-Job: rechnet nur die Phase «Erzählprofil» neu, ohne die
 // volle Extraktions-Pipeline (P1–P8). Baut denselben Kontext wie job-komplett auf
-// und ruft die geteilte Phase runErzaehlprofil auf. Der figNameToId-Lookup kommt aus
+// und ruft die geteilte Phase runErzaehlprofil auf. Die Erzähler-Kandidaten kommen aus
 // dem bereits vorhandenen Figuren-Katalog (die Phase mappt nur Erzähler → figure_id,
 // sie erzeugt keine Figuren). Als eigenständiger Job ist ein Fehler hier terminal.
 const { db } = require('../../../db/schema');
 const { getBookSettings } = require('../../../db/book-settings');
+const { parseJsonArray } = require('../../../db/figures/queries');
 const {
   makeJobLogger, updateJob, completeJob, failJob, contentHttpError,
   getPrompts, getBookPrompts,
@@ -21,6 +22,18 @@ const { makePhaseTimer } = require('./utils');
 const { runErzaehlprofil } = require('./phases');
 const { _komplettAiOverrides, komplettTextOpts } = require('./job-shared');
 const { providerClass, resolveProvider } = require('../../../lib/ai');
+
+/** Nicht-veraltete Katalogfiguren als Erzähler-Kandidaten, in der Form, die
+ *  utils.js#buildFigNameLookup liest (id = TEXT-fig_id; Kurzname + weitere Namen,
+ *  damit «Lilli» auf «Liliane» auflöst). saveChapterNarrativeProfiles übersetzt die
+ *  fig_id anschliessend nach figures.id. */
+function loadNarratorCandidates(bookId, userEmail) {
+  const rows = db.prepare(
+    'SELECT fig_id, name, kurzname, weitere_namen, geschlecht FROM figures WHERE book_id = ? AND user_email IS ? AND stale = 0 ORDER BY sort_order'
+  ).all(parseInt(bookId), userEmail || null);
+  const parseNames = (raw) => parseJsonArray(raw).filter(x => typeof x === 'string' && x.trim());
+  return rows.map(r => ({ id: r.fig_id, name: r.name, kurzname: r.kurzname || null, geschlecht: r.geschlecht || null, weitere_namen: parseNames(r.weitere_namen) }));
+}
 
 async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider = undefined) {
   const bookIdInt = parseInt(bookId);
@@ -50,12 +63,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
       .catch(e => { throw contentHttpError(e); });
     if (!pages.length) { completeJob(jobId, { empty: true }); return; }
 
-    // Bekannte Figuren (Name → TEXT-fig_id) für den Erzähler-/Fokusfigur-Lookup.
-    // saveChapterNarrativeProfiles übersetzt fig_id anschliessend nach figures.id.
-    const figRows = db.prepare(
-      'SELECT fig_id, name FROM figures WHERE book_id = ? AND user_email IS ? ORDER BY sort_order'
-    ).all(bookIdInt, email);
-    const figNameToId = Object.fromEntries(figRows.map(r => [r.name, r.fig_id]));
+    const figuren = loadNarratorCandidates(bookIdInt, email);
 
     const pageContents = await loadPageContents(pages, chMap, 30, (i, total) => {
       updateJob(jobId, {
@@ -77,7 +85,7 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
       singlePassLimit, totalChars, fullBookText, pageContents, groups, groupOrder,
       idMaps: { chNameToId }, prompts, sys, warnings,
     };
-    const saved = await runErzaehlprofil(ctx, { figNameToId, fromPct: 55, toPct: 98 });
+    const saved = await runErzaehlprofil(ctx, { figuren, fromPct: 55, toPct: 98 });
     pt.mark('Erzählprofil');
     log.info(`Phasen-Timing: ${pt.summary()}`);
     if (!saved) { completeJob(jobId, { empty: true, warnings }, tps(tok), 'keine Kapitel'); return; }
@@ -92,4 +100,4 @@ async function runErzaehlprofilJob(jobId, bookId, bookName, userEmail, provider 
   }
 }
 
-module.exports = { runErzaehlprofilJob };
+module.exports = { runErzaehlprofilJob, loadNarratorCandidates };

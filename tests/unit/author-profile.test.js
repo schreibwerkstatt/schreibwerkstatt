@@ -113,6 +113,18 @@ test('Ab zwei Buechern gibt es Median und Abweichung', () => {
   assert.equal(r.books[1].deviation.satzlaenge, 20);
 });
 
+test('Median erst ab zwei Messwerten — fehlt einer, wird der andere nicht zum Median', () => {
+  // Zwei Buecher, aber MATTR nur bei einem (zweites Fenster zu klein): ein Wert
+  // ist kein Median, und das Buch weicht von sich selbst nicht ab.
+  const r = computeAuthorProfile(mk([{ mattr: 0.5 }, { mattr: 0.9, mattr_window: T.MIN_MATTR_WINDOW - 1 }]));
+  assert.equal(r.comparable, true);
+  assert.equal(metric(r, 'mattr').median, null);
+  assert.equal(metric(r, 'mattr').covered, 1);
+  assert.equal(r.books[0].deviation.mattr, null);
+  // Die uebrigen Kennzahlen haben beide Werte und behalten ihren Median.
+  assert.equal(metric(r, 'mtld').median, 100);
+});
+
 test('Richtung erst ab drei Buechern — und das mittlere zaehlt in keiner Haelfte', () => {
   const two = computeAuthorProfile(mk([{ words: 800, sentences: 100 }, { words: 1200, sentences: 100 }]));
   assert.equal(two.trendAvailable, false);
@@ -256,10 +268,22 @@ test('Befund-Prüfung: widersprüchliche Richtung fällt, passende und freie ble
       { aspekt: 'Frei', richtung: 'x', beleg: 'y', kennzahl: 'mtld', tendenz: 'quer' },
     ],
   });
-  assert.deepEqual(out.entwicklung.map(e => e.beleg), ['Anstieg', 'Stilprofile', 'y']);
-  assert.deepEqual(out.dropped.map(e => e.beleg), ['Rückgang', 'x'], 'gleich gemessen widerspricht «steigt»');
-  assert.equal(out.entwicklung[2].tendenz, null, 'unbekannte Tendenz → null, ungeprüft');
+  assert.deepEqual(out.entwicklung.map(e => e.beleg), ['Anstieg', 'Stilprofile']);
+  // «quer» ist keine Tendenz: eine Entwicklung mit Kennzahl ohne prüfbare Richtung fällt.
+  assert.deepEqual(out.dropped.map(e => e.beleg), ['Rückgang', 'x', 'y'], 'gleich gemessen widerspricht «steigt»');
   assert.deepEqual(out.konstanten.map(k => k.kennzahl), ['yuleK', null], 'unbekannter Key → null');
+});
+
+test('Befund-Prüfung: Entwicklung mit Kennzahl, aber ohne Tendenz fällt', () => {
+  // Sonst stünde «Rückgang» ungeprüft über einer steigenden Tabellenzeile —
+  // samt Verknüpfung auf genau diese Zeile.
+  const r = computeAuthorProfile(mk([{ mtld: 100 }, { mtld: 120 }, { mtld: 150 }]));
+  const out = checkProfileFindings(r, { entwicklung: [
+    { aspekt: 'MTLD', richtung: 'knapper', beleg: 'Rückgang', kennzahl: 'mtld', tendenz: null },
+    { aspekt: 'Ton', richtung: 'ironischer', beleg: 'Stilprofile', kennzahl: null, tendenz: null },
+  ] });
+  assert.deepEqual(out.entwicklung.map(e => e.beleg), ['Stilprofile']);
+  assert.deepEqual(out.dropped.map(e => e.beleg), ['Rückgang']);
 });
 
 test('Befund-Prüfung mehrsprachig: Richtung nur innerhalb einer Sprache', () => {

@@ -49,7 +49,6 @@ const ALLOWLIST = {
   DRAFT_ID_REQUIRED: ID,
   FIGURE_ID_REQ: ID,
   ID_INVALID: ID,
-  ID_REQUIRED: ID,
   INVALID_CHAPTER_ID: ID,
   INVALID_DELETION_ID: ID,
   INVALID_DEVICE_ID: 'Geräte-ID erzeugt der Client selbst (Save-Pipeline), nie User-Eingabe',

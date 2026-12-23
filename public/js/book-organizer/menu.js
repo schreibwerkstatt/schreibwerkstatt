@@ -4,9 +4,8 @@
 // Knoten-Objekte, die ID bleibt.
 //   chapter → Neuer Abschnitt, Neues Unterkapitel, Hoeher-/Tieferstufen, Loeschen
 //   page    → In anderes Buch, Loeschen
-// Hoeher-/Tieferstufen stehen zusaetzlich als Icons in der Kopfzeile (haeufiger
-// Struktur-Handgriff); «In anderes Buch» zusaetzlich als Zeilen-Trigger, der auf
-// schmalen Bildschirmen ausgeblendet ist — dort bleibt nur das Menue.
+// Jede Aktion steht nur im Menue, nicht zusaetzlich in der Zeile; Hoeher-/
+// Tieferstufen gehen ausserdem per Alt+Shift+←/→ im Namensfeld.
 import { EVT } from '../events.js';
 
 const MENU_CLOSE_EVENTS = [EVT.BOOK_CHANGED, EVT.VIEW_RESET];

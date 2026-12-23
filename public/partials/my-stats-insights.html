@@ -50,13 +50,14 @@
   </div>
 </template>
 
-<!-- Tageszeit-Muster: 24 Balken (wann am Tag du schreibst), lebenslang -->
+<!-- Tageszeit-Muster: 24 Balken (wann am Tag du schreibst), im Zeitraum -->
 <template x-if="myStatsHasHours">
   <div class="overview-tile overview-tile--medium">
     <div class="overview-tile-label">
       <span x-text="$app.t('mystats.hourPattern')"></span>
-      <span class="mystats-scope-tag" x-text="myStatsScope('lifetime')"></span>
+      <span class="mystats-scope-tag" x-text="myStatsScope('window')"></span>
     </div>
+    <p class="card-hint card-hint--sm" x-show="myStatsHoursCoverage()" x-text="myStatsHoursCoverageText()"></p>
     <div class="overview-weekday-bars mystats-hour-bars">
       <template x-for="h in myStatsHours().hours" :key="h.hour">
         <div class="overview-weekday-col" role="img"

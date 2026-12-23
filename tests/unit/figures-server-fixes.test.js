@@ -127,3 +127,26 @@ test('computeFigureYears: ein Ereignis im Geburtsjahr ist kein Ankerjahr (kein A
   // Ein spaeteres Ereignis der Figur bleibt ihr Anker.
   assert.equal(computeFigureYears(BOOK, A).get(zeuge).alter_im_roman, 40);
 });
+
+test('computeFigureYears: geburtsjahr_quelle sagt, ob das Geburtsjahr aus dem Steckbrief oder dem Zeitstrahl kommt', () => {
+  const { computeFigureYears } = require('../../lib/figure-years');
+  const { listFigurenWithDetails } = require("../../db/figures");
+  // Steckbrief ohne vierstellige Zahl («1950er») ist trotzdem ein Steckbrief-Jahr.
+  const dek = addFig('fig_dek', 'Dora Dekade', A, { geburtstag: '1950er' });
+  // Ohne Steckbrief: Geburtsjahr nur aus dem Geburts-Ereignis.
+  const evt = addFig('fig_evt', 'Ella Ereignis', A);
+  db.prepare("INSERT INTO figure_events (figure_id, datum, ereignis, datum_year, datum_unsicher, sort_order, subtyp) VALUES (?, '1912', 'Geburt von Ella', 1912, 0, 0, 'geburt')")
+    .run(evt);
+  const ys = computeFigureYears(BOOK, A);
+  assert.equal(ys.get(dek).geburtsjahr, 1950);
+  assert.equal(ys.get(dek).geburtsjahr_quelle, 'kuratiert');
+  assert.equal(ys.get(evt).geburtsjahr, 1912);
+  assert.equal(ys.get(evt).geburtsjahr_quelle, 'zeitstrahl');
+  // Die Figuren-Payload (Katalog) reicht das Feld durch — die Alters-Tabelle
+  // waehlt daraus Plakette und Sicherheit, ohne selbst zu parsen.
+  const { figuren } = listFigurenWithDetails(BOOK, A);
+  assert.equal(figuren.find(f => f.id === 'fig_dek').geburtsjahr_quelle, 'kuratiert');
+  assert.equal(figuren.find(f => f.id === 'fig_evt').geburtsjahr_quelle, 'zeitstrahl');
+  const kap = getChapterFigures(BOOK, null, A, { withYears: true });
+  assert.equal(kap.find(f => f.id === 'fig_dek').geburtsjahr_quelle, 'kuratiert');
+});

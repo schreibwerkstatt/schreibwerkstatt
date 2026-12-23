@@ -38,16 +38,16 @@
       <template x-for="r in sorted" :key="r.kind">
         <tr>
           <td x-text="r.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.answers)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.errors)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsagePct(r.errorRate)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.cancelled)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.feedbackUp)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.feedbackDown)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsagePct(r.upShare)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.repeats) + (r.repeatShare != null ? ' (' + adminUsagePct(r.repeatShare) + ')' : '')"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageMoney(r.usd)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageMoney(r.usdPerAnswer)"></td>
+          <td class="num" x-text="adminUsageInt(r.answers)"></td>
+          <td class="num" x-text="adminUsageInt(r.errors)"></td>
+          <td class="num" x-text="adminUsagePct(r.errorRate)"></td>
+          <td class="num" x-text="adminUsageInt(r.cancelled)"></td>
+          <td class="num" x-text="adminUsageInt(r.feedbackUp)"></td>
+          <td class="num" x-text="adminUsageInt(r.feedbackDown)"></td>
+          <td class="num" x-text="adminUsagePct(r.upShare)"></td>
+          <td class="num" x-text="adminUsageInt(r.repeats) + (r.repeatShare != null ? ' (' + adminUsagePct(r.repeatShare) + ')' : '')"></td>
+          <td class="num" x-text="adminUsageMoney(r.usd)"></td>
+          <td class="num" x-text="adminUsageMoney(r.usdPerAnswer)"></td>
         </tr>
       </template>
     </tbody>

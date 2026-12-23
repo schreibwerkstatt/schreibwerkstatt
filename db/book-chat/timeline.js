@@ -175,34 +175,8 @@ function findDatedEvents(bookId, userEmail, needle, limit = 10) {
   return stmt.all(bookId, userEmail || '', like, limit);
 }
 
-const _stmtZsBirth = db.prepare(`
-    SELECT ze.datum_year AS y, ze.datum_month AS m, ze.datum_day AS d
-    FROM zeitstrahl_event_figures zef
-    JOIN zeitstrahl_events ze ON ze.id = zef.event_id
-    WHERE zef.figure_id = ? AND ze.book_id = ? AND ze.user_email = ?
-      AND ze.subtyp = 'geburt' AND ze.datum_unsicher = 0 AND ze.datum_year IS NOT NULL
-    ORDER BY ze.datum_year
-    LIMIT 1
-  `);
-const _stmtFigBirth = db.prepare(`
-    SELECT datum_year AS y, datum_month AS m, datum_day AS d
-    FROM figure_events
-    WHERE figure_id = ? AND subtyp = 'geburt' AND datum_unsicher = 0 AND datum_year IS NOT NULL
-    ORDER BY datum_year
-    LIMIT 1
-  `);
-
-/** Frühestes sicher datiertes Geburts-Ereignis einer Figur ({y,m,d}) oder undefined.
- *  Quelle nach derselben Vorrangregel wie findDatedEvents. */
-function getBirthEvent(bookId, userEmail, figureId) {
-  return _hasZeitstrahl(bookId, userEmail)
-    ? _stmtZsBirth.get(figureId, bookId, userEmail || '')
-    : _stmtFigBirth.get(figureId);
-}
-
 module.exports = {
   findDatedEvents,
-  getBirthEvent,
   getLatestContinuityCheck,
   listContinuityIssuesForCheck,
   listContinuityIssueFigures,

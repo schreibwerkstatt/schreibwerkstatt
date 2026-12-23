@@ -16,12 +16,19 @@
 // nicht zurück); die Netto-Bilanz in makeDayDelta behält das Minus. Fehlt
 // einer der beiden Werte (Vortagssnapshot fehlt, Live-Stand unvollstaendig),
 // liefert der Donut 0 — er bleibt leer statt falsch optimistisch zu fuellen.
-// Ausnahme auf ausdrueckliche Anforderung (`newBookBaseline`, nur die
+// Ausnahme auf ausdrueckliche Anforderung (`newBookBaseline`, Kopfzeile wie
 // Buch-Uebersicht nach erfolgreich geladenem, aber leerem Verlauf): ein Buch
-// ganz ohne Snapshot (noch kein Cron-Lauf seit der Anlage) zaehlt den
-// vollstaendigen Live-Stand gegen 0 — alles Geschriebene ist von heute. Ein
-// fehlgeschlagener Verlaufs-Load sieht genauso leer aus; darum entscheidet der
-// Aufrufer, der den Unterschied kennt, nicht diese Funktion.
+// ganz ohne Snapshot zaehlt den vollstaendigen Live-Stand gegen 0 — alles
+// Geschriebene ist von heute; Ring, 7-Tage-Balken und Serie gleich. (Ein ueber
+// POST /content/books angelegtes Buch hat schon eine Vortags-Baseline; der Fall
+// betrifft Buecher aus anderen Wegen.) Ein fehlgeschlagener Verlaufs-Load sieht
+// genauso leer aus; darum entscheidet der Aufrufer, der den Unterschied kennt,
+// nicht diese Funktion.
+//
+// Naeherung (`computeTodayRing` → `approx`/`since`): liegt der Vergleichsstand
+// vor gestern (ausgefallener Nacht-Abgleich), enthaelt „heute" mehrere Tage;
+// das Ring-Popover zeigt dann „≈ seit …" — dieselbe Regel wie «Heute» in
+// Meine Statistik (my-stats-compute/goals.js).
 //
 // `pages` (optional, alle Funktionen): die Seitenliste des Buchs. Mit ihr gilt
 // der Live-Stand nur, wenn tokEsts JEDE Seite kennt (completeLiveBookStats) —
@@ -29,13 +36,18 @@
 import { completeLiveBookStats, localIsoDate, CHARS_PER_NORMSEITE, isoAddDays } from './utils.js';
 
 // Netto-Bilanz von heute, VORZEICHENBEHAFTET: Live-Σ (bzw. heutiger Snapshot,
-// solange tokEsts leer ist) minus letzter Snapshot strikt vor heute. `null`,
-// wenn einer der beiden Werte fehlt. Grundlage von `computeCharsTodayDelta`
-// (Ziel-Semantik, geklemmt) und `makeDayDelta` (Netto-Bilanz, mit Minus).
+// solange tokEsts leer ist) minus letzter Snapshot strikt vor heute. Liefert
+// { delta, since }: `delta` ist `null`, wenn einer der beiden Werte fehlt;
+// `since` ist der Tag des Vergleichsstands (aelter als gestern = mehrere Tage
+// in „heute", die Oberflaeche zeigt das als Naeherung). Grundlage von
+// `computeCharsTodayDelta` (Ziel-Semantik, geklemmt) und `makeDayDelta`
+// (Netto-Bilanz, mit Minus).
 // Importe zaehlen nicht: der Live-Stand verliert den kumulativen Import-Zaehler
 // des juengsten Snapshots (heute, sonst Vortag), der Vortag seinen eigenen
 // (`writtenChars`) — ein Import am selben Tag faellt so aus der Differenz.
-function signedTodayDelta(stats, tokEsts, todayIso, pages) {
+// `newBookBaseline` (siehe Kopf): ohne jeden Snapshot zaehlt der vollstaendige
+// Live-Stand gegen 0 — fuer Ring, Balken und Serie gleich.
+function signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline = false) {
   const live = completeLiveBookStats(tokEsts, pages);
   let todayRow = null;
   let prevRow = null;
@@ -52,23 +64,21 @@ function signedTodayDelta(stats, tokEsts, todayIso, pages) {
       break;
     }
   }
-  if (prevRow == null) return null;
+  if (prevRow == null) {
+    const isNew = newBookBaseline && todayRow == null && Array.isArray(pages);
+    return { delta: isNew && live ? live.chars : null, since: null };
+  }
   const importedNow = Number((todayRow || prevRow).imported_chars) || 0;
   const curChars = live ? live.chars - importedNow : (todayRow ? writtenChars(todayRow) : null);
-  if (curChars == null) return null;
-  return curChars - writtenChars(prevRow);
+  if (curChars == null) return { delta: null, since: prevRow.recorded_at };
+  return { delta: curChars - writtenChars(prevRow), since: prevRow.recorded_at };
 }
 
 // Reine Zahl: heute geschriebene Zeichen (Live-Σ minus Vortagssnapshot),
 // auf 0 geklemmt. Wird vom Donut konsumiert; 7-Tage-Bar und Streak lesen
 // dieselbe Bilanz ungeklemmt über makeDayDelta, damit nichts auseinander driftet.
 export function computeCharsTodayDelta(stats = [], tokEsts = {}, { pages, todayIso = localIsoDate(), newBookBaseline = false } = {}) {
-  const hasSnapshot = Array.isArray(stats) && stats.some(r => r?.recorded_at);
-  if (newBookBaseline && !hasSnapshot && Array.isArray(pages)) {
-    const live = completeLiveBookStats(tokEsts, pages);
-    return live ? Math.max(0, live.chars) : 0;
-  }
-  return Math.max(0, signedTodayDelta(stats, tokEsts, todayIso, pages) ?? 0);
+  return Math.max(0, signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline).delta ?? 0);
 }
 
 // Kalendertag `n` Tage vor `iso` (utils/iso-day.js, UTC-Mittag-Anker). Der
@@ -121,18 +131,19 @@ function buildCumMap(stats) {
  * @param {object} opts.tokEsts   Live-Zeichenstand pro Seite.
  * @param {string} [opts.todayIso] Heutiger Kalendertag (TZ-aware).
  * @param {Array}  [opts.pages]   Seiten des Buchs (Vollstaendigkeit des Live-Stands).
+ * @param {boolean} [opts.newBookBaseline] Buch ohne Snapshot: heute gegen 0 (siehe Kopf).
  * @returns {(iso: string) => number|null}
  */
-export function makeDayDelta({ stats = [], tokEsts = {}, todayIso = localIsoDate(), pages } = {}) {
+export function makeDayDelta({ stats = [], tokEsts = {}, todayIso = localIsoDate(), pages, newBookBaseline = false } = {}) {
   const { cumByIso, sortedIsos } = buildCumMap(stats);
-  const todayDelta = signedTodayDelta(stats, tokEsts, todayIso, pages);
+  const todayDelta = signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline).delta;
   return (iso) => {
     // Heute zaehlt der Live-Stand — er ist frischer als jeder Cron-Snapshot.
     // Mit Vorzeichen: ein Loesch-Tag ist auch HEUTE schon ein negativer Tag,
     // sonst zeigte der Heute-Balken 0, waehrend die 7-Tage-Summe das Minus
     // (Live-Σ gegen Snapshot) schon enthaelt.
-    // Ein Import von heute steckt schon im Vortags-Snapshot (Baseline,
-    // lib/import-baseline.js) — Live-Σ minus Vortag ist darum bereits netto.
+    // Ein Import von heute faellt heraus: signedTodayDelta zieht den
+    // kumulativen Import-Zaehler ab (lib/import-baseline.js).
     if (iso === todayIso && todayDelta != null) return todayDelta;
     const cur = cumOnOrBefore(sortedIsos, cumByIso, iso);
     if (cur == null) return null;
@@ -155,9 +166,9 @@ function clampDay(dayDelta, iso) {
 // Tage ueber dem Ziel gleich hoch — wer es regelmaessig uebertrifft, saehe nur
 // volle Balken. Ob ein Tag das Ziel erreicht, sagt `reached` (Farbe) und die
 // Ziel-Linie, nicht die Hoehe.
-export function computeWeekBars({ stats = [], tokEsts = {}, days = 7, goalChars = CHARS_PER_NORMSEITE, todayIso = localIsoDate(), pages } = {}) {
+export function computeWeekBars({ stats = [], tokEsts = {}, days = 7, goalChars = CHARS_PER_NORMSEITE, todayIso = localIsoDate(), pages, newBookBaseline = false } = {}) {
   const goal = Math.max(1, Number(goalChars) || CHARS_PER_NORMSEITE);
-  const dayDelta = makeDayDelta({ stats, tokEsts, todayIso, pages });
+  const dayDelta = makeDayDelta({ stats, tokEsts, todayIso, pages, newBookBaseline });
   const rows = [];
   for (let i = days - 1; i >= 0; i--) {
     const iso = isoMinusDays(todayIso, i);
@@ -178,8 +189,8 @@ export function computeWeekBars({ stats = [], tokEsts = {}, days = 7, goalChars 
 // Aktuelle Schreib-Serie: aufeinanderfolgende Tage mit Zeichen > 0, rueckwaerts
 // ab heute. Ist heute noch 0 geschrieben, bricht das die Serie nicht sofort
 // (Kulanz) — gezaehlt wird dann ab gestern.
-export function computeWritingStreak({ stats = [], tokEsts = {}, maxLookback = 400, todayIso = localIsoDate(), pages } = {}) {
-  const dayDelta = makeDayDelta({ stats, tokEsts, todayIso, pages });
+export function computeWritingStreak({ stats = [], tokEsts = {}, maxLookback = 400, todayIso = localIsoDate(), pages, newBookBaseline = false } = {}) {
+  const dayDelta = makeDayDelta({ stats, tokEsts, todayIso, pages, newBookBaseline });
   const todayChars = clampDay(dayDelta, todayIso);
   let streak = 0;
   for (let i = (todayChars === 0 ? 1 : 0); i < maxLookback; i++) {
@@ -194,7 +205,10 @@ export function computeWritingStreak({ stats = [], tokEsts = {}, maxLookback = 4
 // 14 fuer Header-Donut).
 export function computeTodayRing({ stats = [], tokEsts = {}, goalChars = CHARS_PER_NORMSEITE, r = 28, pages, todayIso = localIsoDate(), newBookBaseline = false } = {}) {
   const goal = Math.max(1, Number(goalChars) || CHARS_PER_NORMSEITE);
-  const chars = computeCharsTodayDelta(stats, tokEsts, { pages, todayIso, newBookBaseline });
+  const { delta, since } = signedTodayDelta(stats, tokEsts, todayIso, pages, newBookBaseline);
+  const chars = Math.max(0, delta ?? 0);
+  // Naeherung: Vergleichsstand nicht von gestern (ausgefallener Nacht-Abgleich).
+  const approx = !!since && since < isoAddDays(todayIso, -1);
   const pct = Math.max(0, Math.min(100, Math.round((chars / goal) * 100)));
   const circ = 2 * Math.PI * r;
   const dash = (pct / 100) * circ;
@@ -209,5 +223,7 @@ export function computeTodayRing({ stats = [], tokEsts = {}, goalChars = CHARS_P
     gap,
     reached: chars >= goal,
     active: chars > 0,
+    approx,
+    since,
   };
 }

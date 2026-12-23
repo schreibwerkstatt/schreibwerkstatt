@@ -9,7 +9,7 @@ Rechnung: pure Funktionen in [cards/my-stats-compute.js](../public/js/cards/my-s
 | Quelle | Inhalt | Frische |
 |---|---|---|
 | `GET /me/profile-stats` ([routes/usersettings/profile-stats.js](../routes/usersettings/profile-stats.js)) | Live-Bestand aus `page_stats` (Summe + `books_detail` je Buch inkl. `created_at` als App-Datum und Ziel-Feldern), Kapitelzahl live über den Content-Store, Schreib-/Lektoratszeit gesamt, heutige Schreibsekunden, Stunden-Histogramm (`writing_hour`), Lektorat-Befund (`page_checks`) | live |
-| `GET /me/profile-stats-history` | `history` = `book_stats_history`-Snapshots je (Buch, Tag) inkl. Import-Zähler `imported_*`; `writing`/`lektorat`/`sessions` = Tagesreihen aus `writing_time`/`lektorat_time`/`writing_session`; `sprints` = Schreibsprints aus `writing_sprints` | Snapshots: nächtlicher Sync ([lib/cron.js](../lib/cron.js) → `syncAllBooks`); Zeitreihen: live (Heartbeat) |
+| `GET /me/profile-stats-history` | `history` = `book_stats_history`-Snapshots je (Buch, Tag) inkl. Import-Zähler `imported_*`; `writing`/`lektorat`/`sessions` = Tagesreihen aus `writing_time`/`lektorat_time`/`writing_session`; `hours` = Schreibsekunden je (App-Tag, Stunde) aus `writing_hour`, über Bücher summiert, nur Zeilen mit Tag; `sprints` = Schreibsprints aus `writing_sprints` | Snapshots: nächtlicher Sync ([lib/cron.js](../lib/cron.js) → `syncAllBooks`); Zeitreihen: live (Heartbeat) |
 
 Buchnamen kommen aus der Root-Buchliste (`Alpine.store('nav').books`), nicht aus den Routen.
 
@@ -25,10 +25,10 @@ Jede Kachel trägt ein Geltungs-Tag (`myStatsScope`):
 
 | Tag | Kacheln |
 |---|---|
-| **im Zeitraum** (ohne Filter: „gesamt") | Umfang-Hero, Schreibrhythmus-Kennzahlen, Wochentage, Sessions, Vorperioden-Vergleich, Aufwand, Schreibzeit pro Buch, Entwicklungs-Chart |
+| **im Zeitraum** (ohne Filter: „gesamt") | Umfang-Hero, Schreibrhythmus-Kennzahlen, Wochentage, Tageszeit-Muster, Sessions, Vorperioden-Vergleich, Aufwand, Schreibzeit pro Buch, Entwicklungs-Chart |
 | **letzte 52 Wochen** | Streak-Heatmap (Raster aus der ungefilterten Reihe) |
 | **aktuell** | Bücher/Kapitel/Wortformen im Hero, Lesbarkeit, Lektorat, Umfang nach Kategorie, Bücher & Ziele |
-| **gesamt** | Meilensteine, Tageszeit-Muster, Tagesziel |
+| **gesamt** | Meilensteine, Tagesziel |
 
 ## Importe
 
@@ -49,6 +49,8 @@ Dieselbe Regel gilt für den Vorperioden-Vergleich und das Wochen-Delta („dies
 
 - **Aktive Tage, aktuelle und längste Serie** zählen Tage mit Schreibsekunden > 0 im Fenster ([rhythm.js](../public/js/cards/my-stats-compute/rhythm.js)#`computeStreakStats`). Eine Serie reisst an jedem Kalendertag ohne Treffer; ein heute noch leerer Tag bricht die aktuelle Serie nicht. Die aktuelle Serie zählt ab heute und ist darum ausgeblendet, wenn der Zeitraum vor heute endet. Der Meilenstein „Schreibtage" nutzt dieselbe Tageszählung über alle Daten.
 - **Sessions** sind je Buch gespeichert (`writing_session`, ein Buchwechsel beginnt eine neue Zeile); die Karte fasst sie über alle Bücher zu Sitzungen zusammen, solange die Pause höchstens 15 Minuten beträgt ([my-stats-trends.js](../public/js/cards/my-stats-trends.js)#`mergeSessionsAcrossBooks`, dieselbe Grenze wie `SESSION_GAP_SECONDS`). Angezeigt wird der Median («typische Dauer»), der Schnitt steht im Tooltip.
+- **Wochentags-Muster** ([rhythm.js](../public/js/cards/my-stats-compute/rhythm.js)#`computeWeekdayPattern`): Ø Schreibminuten je Kalendertag des Wochentags — Nenner sind alle Kalendertage dieses Wochentags im Zeitraum (ohne Zeitraum ab dem ersten Schreibtag) bis einschliesslich heute, Tage ohne Schreiben zählen als 0. **Why:** in 30 Tagen kommt ein Wochentag 4- oder 5-mal vor, eine Summe verzerrte um bis zu 25 %. Tooltip: Schnitt und Summe.
+- **Tageszeit-Muster** ([rhythm.js](../public/js/cards/my-stats-compute/rhythm.js)#`computeHourPattern`): Schreibminuten je Stunde (App-Zeitzone), im Zeitraum aus `hours`, ohne Zeitraum aus `by_hour`. `writing_hour` trägt den App-Tag erst seit Migration 415; ältere Zeilen haben `date` NULL und zählen nur ohne Zeitraum. Beginnt ein Zeitraum vor dem ersten Tag mit Tageswert und gibt es solche Altzeilen, nennt die Kachel den Erfassungsbeginn ([rhythm.js](../public/js/cards/my-stats-compute/rhythm.js)#`computeHourCoverage`).
 - **Ziel-Trefferquote je Wochentag** ([rhythm.js](../public/js/cards/my-stats-compute/rhythm.js)#`computeWeekdayGoalRate`, nur mit Tagesziel): Anteil der Kalendertage eines Wochentags im Zeitraum (ohne Zeitraum ab dem ersten Schreibtag) bis gestern, an denen das Ziel erreicht war. Tage ohne Schreiben zählen als verfehlt, heute zählt nicht.
 - **Tagesziel** (Minuten/Tag, Profil): erreicht, wenn Sekunden ≥ Ziel·60 — in der Ziel-Serie wie in der Heatmap-Färbung (Modus „Ziel"). Heute zählt der Live-Wert `today_writing_seconds`.
 - **Meilenstein „Bücher"** zählt nur Bücher mit Inhalt.
@@ -78,7 +80,9 @@ Wert = zeichengewichteter Schnitt (Lesbarkeit) bzw. Summe (Wortformen) über den
 
 [goals.js](../public/js/cards/my-stats-compute/goals.js)#`computeBookGoals`:
 
-- **Heute** = Live-Stand ohne Import-Zähler (des jüngsten Snapshots) minus letzter Snapshot vor heute ohne seinen Zähler (≥ 0). Ohne Vortags-Snapshot 0 — außer das Buch ist heute angelegt (`created_at`), dann zählt es gegen 0 wie im Umfang im Zeitraum.
+- **Sprünge** ([my-stats-card.js](../public/js/cards/my-stats-card.js)): Buchname öffnet die Buch-Übersicht, die Ziel-Zelle («Ziel setzen» ohne Ziel) die Bucheinstellungen auf dem Reiter «Ziele». Beide wechseln vorher ins Buch über `_switchToBook` ([app-navigation.js](../public/js/app/app-navigation.js)), dieselbe Kette wie der Buchwechsel per Auswahl und der Job-Queue-Sprung.
+
+- **Heute** = Live-Stand ohne Import-Zähler (des jüngsten Snapshots) minus letzter Snapshot vor heute ohne seinen Zähler (≥ 0). Ohne Snapshot vor heute 0 — außer das Buch ist heute angelegt (`created_at`), dann zählt es gegen 0 wie im Umfang im Zeitraum. **Näherung** (`todayApprox`, Zelle zeigt „≈ seit …" bzw. „kein Vortagsstand"): der Vergleichsstand ist älter als gestern (ausgefallener Nacht-Sync, «Heute» enthält dann mehrere Tage) oder fehlt ganz.
 - **Tagesziel des Buchs** (`daily_goal_chars`): aufgelöst über `resolveDailyGoal` ([utils/format.js](../public/js/utils/format.js)) wie Header-Donut und Buch-Übersicht — NULL (nie gesetzt) = eine Normseite, 0 = bewusst kein Tagesziel.
 - **Tempo** (`recentDailyChars`) = Zeichen-Zuwachs ohne Importe pro Kalendertag zwischen jüngstem Snapshot und dem Snapshot von vor 30 Tagen; ein jüngeres Buch nimmt seinen ältesten Snapshot (kürzeres Fenster, `paceDays`). Angezeigt als „⌀ n Z/Tag, letzte d Tage".
 - **Prognose** = heute + Restumfang / Tempo (bis ~14 Jahre, sonst „kein Tempo"). Mit Frist zusätzlich „im Plan"/„hinter der Frist" als Text und das nötige Tempo bis zur Frist.

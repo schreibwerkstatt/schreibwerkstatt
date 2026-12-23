@@ -9,13 +9,14 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { sameData } from '../utils/same-data.js';
 import { computeWritingTimeGrid, computeStreakStats, secondsByDate, computeWeekdayPattern, computeDerived,
          computeMilestones, computeReadability, computeWeeklyDelta, computePerBookTime, computeEffortSplit,
-         computeVolumeDelta, computeHourPattern, computeGoalAttainment, computeBookGoals, computeWeekdayGoalRate,
+         computeVolumeDelta, computeGoalAttainment, computeBookGoals, computeWeekdayGoalRate,
          filterByWindow, resolveWindow, importedTotals, autoGranularity, isoDaysBetween } from './my-stats-compute.js';
 import { computeVolumeByCategory } from './my-stats-category.js';
 import { myStatsTrendMethods } from './my-stats-trends-methods.js';
 import { myStatsChartMethods } from './my-stats-chart-methods.js';
 import { seriesColor } from './chart-style.js';
 import { memoMethods } from './card-memo.js';
+import { openBookSettingsTab } from '../book/book-settings/open-tab.js';
 import { myStatsJobsState, myStatsJobsMethods } from './my-stats-jobs-methods.js';
 
 // Meilenstein-Label-Keys pro Kategorie (Wert via {n} interpoliert).
@@ -38,6 +39,7 @@ export function registerMyStatsCard() {
     myStatsWriting: [],
     myStatsLektorat: [],
     myStatsSessions: [],
+    myStatsHoursByDay: [],   // /me/profile-stats-history `hours` (Tageszeit je App-Tag)
     myStatsSprints: [],      // /me/profile-stats-history `sprints` (Kachel Sprints)
     // Messsprache je Buch ({ book_id: 'de'|'en' }) — Lesbarkeit wird je Sprache gemittelt.
     myStatsLanguages: {},
@@ -105,6 +107,7 @@ export function registerMyStatsCard() {
         this.myStatsWriting = Array.isArray(hist.writing) ? hist.writing : [];
         this.myStatsLektorat = Array.isArray(hist.lektorat) ? hist.lektorat : [];
         this.myStatsSessions = Array.isArray(hist.sessions) ? hist.sessions : [];
+        this.myStatsHoursByDay = Array.isArray(hist.hours) ? hist.hours : [];
         this.myStatsSprints = Array.isArray(hist.sprints) ? hist.sprints : [];
         this.myStatsLanguages = (hist.languages && typeof hist.languages === 'object') ? hist.languages : {};
       } catch (e) {
@@ -115,6 +118,7 @@ export function registerMyStatsCard() {
         this.myStatsWriting = [];
         this.myStatsLektorat = [];
         this.myStatsSessions = [];
+        this.myStatsHoursByDay = [];
         this.myStatsSprints = [];
         this.myStatsLanguages = {};
       } finally {
@@ -140,6 +144,7 @@ export function registerMyStatsCard() {
           myStatsWriting: Array.isArray(hist.writing) ? hist.writing : [],
           myStatsLektorat: Array.isArray(hist.lektorat) ? hist.lektorat : [],
           myStatsSessions: Array.isArray(hist.sessions) ? hist.sessions : [],
+          myStatsHoursByDay: Array.isArray(hist.hours) ? hist.hours : [],
           myStatsSprints: Array.isArray(hist.sprints) ? hist.sprints : [],
           myStatsLanguages: (hist.languages && typeof hist.languages === 'object') ? hist.languages : {},
         };
@@ -262,8 +267,11 @@ export function registerMyStatsCard() {
       return !w.to || w.to >= localIsoDate();
     },
     myStatsWeekdays() {
+      // Ø je Kalendertag des Wochentags im Zeitraum (ohne Zeitraum: ab erstem Schreibtag).
       const win = this._winWriting();
-      return this._memo('weekdays', [win], () => computeWeekdayPattern(win));
+      const w = this.myStatsWindow();
+      const today = localIsoDate();
+      return this._memo('weekdays', [win, w.from, w.to, today], () => computeWeekdayPattern(win, w.from, w.to));
     },
     // Tagesziel-Trefferquote je Wochentag im Zeitraum (null ohne Tagesziel).
     myStatsWeekdayGoalRate() {
@@ -276,7 +284,7 @@ export function registerMyStatsCard() {
     myStatsWeekdayTip(d, i) {
       const t = window.__app.t;
       const day = this.myStatsWeekdayLabels()[i];
-      const base = t('mystats.weekdayTip', { day, time: this.myStatsMinFmt(d.minutes) });
+      const base = t('mystats.weekdayTip', { day, time: this.myStatsMinFmt(d.minutes), total: this.myStatsMinFmt(d.totalMinutes) });
       const g = this.myStatsWeekdayGoalRate()?.[i];
       if (!g || g.pct == null) return base;
       return base + ' · ' + t('mystats.weekdayGoalTip', { hits: g.hits, days: g.days, pct: g.pct });
@@ -399,20 +407,15 @@ export function registerMyStatsCard() {
     get myStatsHasReadability() { return this.myStatsReadability().hasData; },
     get myStatsHasPerBook() { return this.myStatsPerBookTime().length > 1; },
 
-    // ── Tageszeit-Muster (lebenslanges writing_hour-Histogramm, 24 Buckets) ──
-    myStatsHours() {
-      return this._memo('hours', [this.myStatsData?.by_hour], () =>
-        computeHourPattern(this.myStatsData?.by_hour));
-    },
-    get myStatsHasHours() { return this.myStatsHours().hasData; },
+    // Tageszeit-Muster (myStatsHours, myStatsHoursCoverage): my-stats-trends-methods.js.
+    get myStatsHasHours() { return this.myStatsHours().hasData || !!this.myStatsHoursCoverage(); },
 
     // Stundenlabel: nur jede dritte Stunde beschriften (0,3,…21) — sonst zu dicht.
     myStatsHourLabel(h) { return (h % 3 === 0) ? String(h) : ''; },
     // Tooltip: „07:00–08:00 · 25 min gesamt". Das „gesamt" ist Pflicht, nicht
-    // Kosmetik: der Balken ist die lebenslange Summe dieser Stunde (writing_hour
-    // hat keine Datums-Dimension), sieht aber wie ein Tageswert aus. Ohne den
-    // Qualifier liest man einen 10-h-Balken als „10 h an einem Tag geschrieben".
-    // Gleiche Konvention wie `mystats.weekdayTip`.
+    // Kosmetik: der Balken ist die Summe dieser Stunde über alle Tage (des
+    // Zeitraums), sieht aber wie ein Tageswert aus. Ohne den Qualifier liest man
+    // einen 10-h-Balken als „10 h an einem Tag geschrieben".
     myStatsHourTip(h, min) {
       const from = String(h).padStart(2, '0'), to = String((h + 1) % 24).padStart(2, '0');
       return window.__app.t('mystats.hourTip', { from, to, time: this.myStatsMinFmt(min) });
@@ -436,6 +439,18 @@ export function registerMyStatsCard() {
           .map(r => ({ ...r, name: this._bookName(r.book_id) })));
     },
     get myStatsHasBookGoals() { return this.myStatsBookGoals().length > 0; },
+
+    // Sprünge aus der Tabelle: Buchname → Übersicht des Buchs, Ziel-Zelle →
+    // Reiter «Ziele» der Bucheinstellungen. Beide wechseln erst ins Buch.
+    async myStatsOpenBookOverview(row) {
+      const app = window.__app;
+      if (!(await app._switchToBook(row.book_id))) return;
+      if (!app.showBookOverviewCard) await app.toggleBookOverviewCard();
+    },
+    async myStatsOpenBookGoal(row) {
+      if (!(await window.__app._switchToBook(row.book_id))) return;
+      await openBookSettingsTab('goals');
+    },
 
     // ── Umfang nach Kategorie ────────────────────────────────────────────────
     // Lifetime-Bestand pro Kategorie (Live-Umfang aus books_detail; kein

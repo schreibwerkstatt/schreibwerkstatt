@@ -36,7 +36,7 @@
                   :class="{ 'is-active': commentRailVisible }"
                   :aria-pressed="commentRailVisible"
                   :data-tip="$app.t('share.rail.toggle')" :aria-label="$app.t('share.rail.toggle')">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#users"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#messages-square"/></svg>
           </button>
           <span class="icon-btn-badge" x-show="commentOpenCount > 0" x-text="commentOpenCount"
                 :data-tip="$app.tn('share.openCommentsTitle', commentOpenCount)"></span>

@@ -27,7 +27,7 @@ test('tokenize: Ergänzungsstrich und Gedankenstrich trennen', () => {
 });
 
 test('buildNameStopwords: Name mit Bindestrich trifft das Text-Token', () => {
-  const set = buildNameStopwords(['Anna-Lena Meier'], ['anna', 'lena', 'meier']);
+  const set = buildNameStopwords(['Anna-Lena Meier']);
   assert.ok(set.has('anna-lena'));
   assert.ok(set.has('anna-lenas'), 'Genitiv');
 });

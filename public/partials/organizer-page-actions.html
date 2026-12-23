@@ -1,8 +1,8 @@
 <!-- @expects page -->
 <!--
   Geteilte Aktions-Spalte einer Organizer-Seitenzeile: Sync-Provider-Badges,
-  „Verschieben nach Kapitel", „In anderes Buch" und das Aktionsmenü (⋯,
-  organizer-menu.html — dort auch Löschen). Identisch in der
+  Bearbeitungsstand, „Verschieben nach Kapitel" und das Aktionsmenü (⋯, organizer-menu.html —
+  dort „In anderes Buch" und Löschen). Identisch in der
   Solo-Liste und allen drei Kapitel-Tiefen → SSoT als string-seitiger Fragment-
   Include (Marker @include organizer-page-actions, app-ui.js#_resolveIncludes),
   pro x-for-Iteration geklont. `page` + `$syncProviders` stammen aus dem
@@ -105,20 +105,6 @@
        x-effect="options = chapterMoveOptions(page.chapter_id || 0)"
        @combobox-change="movePageToChapter(page.id, $event.detail)"
        @combobox-close="closeRowCombo(page.id, 'chapter', $event)"></div>
-</template>
-<!-- „In anderes Buch": oeffnet den Picker ausserhalb der Zeilen
-     (organizer-book-move.html) — Ziel waehlen und bestaetigen in einem. -->
-<template x-if="bookMoveOptions().length">
-  <div class="combobox-wrap combobox-wrap--compact organizer-move-combo">
-    <button type="button" class="combobox-trigger organizer-book-move-trigger" aria-haspopup="dialog"
-            :aria-expanded="bookMovePageId === page.id"
-            @click.stop="openBookMove($event, page)"
-            :disabled="organizerSaving"
-            :aria-label="$app.t('bookOrganizer.moveToBook')">
-      <span class="combobox-value truncate" x-text="$app.t('bookOrganizer.moveToBook')"></span>
-      <svg class="combobox-chevron" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M1.5 3.5L5 7L8.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-  </div>
 </template>
 <button type="button" class="icon-btn icon-btn--ghost organizer-menu-btn" aria-haspopup="menu"
         :aria-expanded="isActionMenuOpen('org:page:' + page.id)" @click="orgOpenMenu($event, 'page', page.id)"

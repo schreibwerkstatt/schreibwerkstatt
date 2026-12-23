@@ -73,8 +73,15 @@ Seite; ohne passende Nummer gilt die erste Fundstelle.
 ## Satzfenster
 
 `splitSentences` schneidet **nicht** an einem Punkt hinter einer ein- bis dreistelligen
-Zahl vor einem Wort („am 3. Mai 1850", „zum 40. Geburtstag") und nicht hinter Abkürzungen
-und Initialen („geb. 1850", „Dr. Berg") — genau dort stehen Geburts- und Altersangaben.
+Zahl, wenn danach ein kleingeschriebenes Wort, ein Monatsname oder ein Ordinal-Bezugswort
+(Geburtstag, Lebensjahr, Jahrhundert, Jahrestag, Klasse, Stock, Mal, Weltkrieg …)
+folgt oder ein Artikel/eine Präposition davor steht (Regel
+[shared/abbreviation-dot.js](../public/js/shared/abbreviation-dot.js), eine mit allen
+Satzzerlegungen ausserhalb der stabilisierten Module) („am 3. Mai 1850", „zum 40. Geburtstag", „die 3. von vier"), und
+nicht hinter Abkürzungen und Initialen („geb. 1850", „Dr. Berg") — genau dort stehen
+Geburts- und Altersangaben. Vor jedem anderen grossgeschriebenen Wort ist der Punkt
+Satzende („Anna war 12. Peter war 40." sind zwei Sätze), sonst teilten sich zwei
+Altersangaben ein Fenster.
 Ein Datum in Ziffern („12.03.1950", „12. 3. 1950") trennt ebenfalls keinen Satz — sonst
 stünde „geboren" ohne seine Jahreszahl und der Name ohne beides da. Eine Jahreszahl am
 Satzende bleibt eine Grenze. Ordinal-Geburtstage werden als ganzes
@@ -126,8 +133,12 @@ Figurenkarte korrigierbar) und steht der Erzählstandpunkt nicht auf etwas ander
 und ein Ich-Pronomen der Erzählung den Satz trägt, im Satz selbst oder, wenn er keine
 Figur nennt, im Satz davor. Die Stelle geht als indirekt mit Hinweis
 «[Ich-Erzählstimme dieser Figur]» ans Modell. Bei mehreren Ich-Stimmen bleibt «ich»
-mehrdeutig und unzugeordnet. **Weitere Rufnamen** (`weitere_namen`, «Lotti») zählen im
+mehrdeutig und unzugeordnet. **Weitere Rufnamen** (`weitere_namen`, «Lotti») und
+**Aliasse** (`figure_aliases`, alter Name nach Umbenennen/Zusammenführen) zählen im
 Namensindex wie der Kurzname ([lib/figure-name-patterns.js](../lib/figure-name-patterns.js)).
+**Ein Namenstreffer beginnt gross** (`isNameCased`, dieselbe Regel wie im
+Erwähnungs-Index): «Ich weiss es» nennt nicht Anna Weiss, «es dauerte lange» nicht Tom
+Lange. Am Satzanfang («Lange dauerte es») bleibt der Fehltreffer.
 
 ## Bündel und Abbruch
 
@@ -216,12 +227,22 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
 - **Ohne Lauf dieselbe Herkunft wie nach dem Lauf.** Ein Alter, das der Katalog aus dem
   Steckbrief-Geburtsjahr rechnet, heisst schon vor der Analyse „aus Geburtsjahr" (Ton
   mittel), nur eines aus dem Zeitstrahl-Geburtsereignis „aus Zeitstrahl" — sonst
-  wechselte dieselbe Zahl mit dem ersten Lauf Plakette und Ton.
+  wechselte dieselbe Zahl mit dem ersten Lauf Plakette und Ton. Welches von beiden,
+  sagt der Server: `geburtsjahr_quelle` (`'kuratiert'` | `'zeitstrahl'`) aus
+  [lib/figure-years.js](../lib/figure-years.js)#`computeFigureYears` in der
+  Figuren-Payload. Er liest den Steckbrief mit `steckbriefGeburtsjahr` wie die
+  Verdichtung («1950er», «1.1.50» zählen mit); das Frontend parst ihn nicht selbst.
 - **Ein Geburts-Event gehört nicht jeder verknüpften Figur.** «Geburt von Manuel»
   verknüpft auch Eltern und Grosseltern. Zugeordnet wird es nur der einen Figur ohne
   früheres datiertes Ereignis, bei Gleichstand der im Ereignistext genannten; sonst
-  niemandem ([lib/figure-years.js](../lib/figure-years.js)#`birthYearsFromEvents`).
+  niemandem ([lib/figure-years.js](../lib/figure-years.js)#`birthEventsFromRows`).
+  Dieselbe Regel gilt für Katalog, Alters-Analyse und `lib/figure-birth.js`
+  (`get_figure_age`, Figuren-Block der Chats, Schulweg/Lebenslauf).
   Ein falsches Geburtsjahr macht die Mutter in Katalog und Plot-Zeitmessung zum Kind.
+- **Das Steckbrief-Feld `geburtstag` hat eine Lesart:** `steckbriefGeburtsjahr`
+  ([lib/datum-parse.js](../lib/datum-parse.js)) — `parseDatum` («1950er» → 1950,
+  «12. März 1950», «Frühling 1850»), ein zweistelliges Jahr («1.1.50») liegt nicht in
+  der Zukunft (→ 1950). Katalog, Alters-Analyse und `lib/figure-birth.js` lesen so.
 - **„Alter sinkt im Buchverlauf" ist ein Hinweis, kein Fehler.** Rückblenden sind
   legitim. Das Badge heisst darum `prüfen`, nicht „falsch", und die Konfidenz sinkt
   dadurch nicht — alle anderen Widersprüche ziehen sie eine Stufe herunter.
@@ -239,7 +260,9 @@ wurde, müsste sonst aktiv gelöscht werden — und genau das vergisst man.
   `content_sig`. Wer Muster, Verdichtung oder Prompt ändert, erhöht sie — sonst
   überspringt der Delta-Skip den nächsten Lauf.
 - **Der Figurenstamm und die Zeitlinie gehören in die `content_sig`.** Eine neu
-  angelegte Figur ändert das Ergebnis, ohne dass eine Seite angefasst wurde; ebenso
+  angelegte Figur ändert das Ergebnis, ohne dass eine Seite angefasst wurde — Namen,
+  Rufnamen und Aliasse; ebenso die Ich-Erzählstimme (Erzählperspektive + Markierung)
+  und die Sprache der Ich-Pronomen, weil beide die Kandidatensätze bestimmen; ebenso
   `zeitlinie_real` und je Figur Ankerjahr + Geburtsjahr aus `computeFigureYears`, an
   denen `gerechnet` hängt.
 - **Ob ein fertiger Index existiert, gehört in die `content_sig`** (`indexReady(bookId)`):

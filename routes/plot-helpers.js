@@ -10,7 +10,7 @@ const { guardBook, sessionEmail } = require('../lib/acl');
 const { loadOwned } = require('./owned-acl');
 const { timeKeyOf } = require('../lib/time-key');
 const { anchorReadOpts } = require('../lib/plot-anchor-opts');
-const { parseDatum } = require('../lib/datum-parse');
+const { steckbriefGeburtsjahr } = require('../lib/datum-parse');
 const { parseActAgeRange } = require('../lib/plot-act-age');
 const { computeFigureYears } = require('../lib/figure-years');
 const { listAnalysedBirthYears } = require('../db/figure-ages');
@@ -126,12 +126,14 @@ function _withAnchor(beat, occ) {
 }
 
 // Zeitdaten der Katalog-Figuren für die Plot-Zeit (Zeit-Messung, Zeitvorschlag,
-// Alters-Chip): fig_id → { name, geburtsjahr, geburtsjahr_quelle, stand }.
-//   geburtsjahr — Steckbrief (figures.geburtstag), sonst das Geburtsjahr der
+// Alters-Chip): fig_id → { name, geburtsjahr, geburtsjahr_herkunft, stand }.
+//   geburtsjahr — Steckbrief (figures.geburtstag, gelesen wie Katalog und Alters-
+//     Analyse: lib/datum-parse.js#steckbriefGeburtsjahr), sonst das Geburtsjahr der
 //     Alters-Analyse (db/figure-ages.js#listAnalysedBirthYears: aus dem Text
-//     sicher belegt, ohne zweites Geburtsjahr im Text). `geburtsjahr_quelle` sagt welches
-//     ('steckbrief' | 'text'). Ein nur aus Zeitstrahl-Ereignissen abgeleitetes
-//     Jahr zählt nicht — „Geburt von X" hängt oft an der falschen Figur.
+//     sicher belegt, ohne zweites Geburtsjahr im Text). `geburtsjahr_herkunft` sagt welches
+//     ('steckbrief' | 'analyse') — bewusst nicht `geburtsjahr_quelle`: das Vokabular
+//     von figure_ages ('kuratiert' | 'text' | 'zeitstrahl') meint etwas anderes.
+//     Ein nur aus Zeitstrahl-Ereignissen abgeleitetes Jahr zählt nicht — „Geburt von X" hängt oft an der falschen Figur.
 //   stand — wo der Text bei der Figur steht: ihr spätestes eigenes, sicher
 //     datiertes Ereignis (lib/figure-years.js, nur bei echter Zeitlinie). Ohne
 //     eigenes Ereignis null, nicht der Buch-Fallback.
@@ -142,14 +144,13 @@ function _figureTimeMap(bookId, userEmail, { stand = true } = {}) {
   const analysed = listAnalysedBirthYears(bookId, userEmail);
   const out = new Map();
   for (const f of plotDb.listFigureIdentities(bookId, userEmail)) {
-    const p = f.geburtstag ? parseDatum(f.geburtstag) : null;
-    const steckbrief = p && Number.isInteger(p.year) ? p.year : null;
+    const steckbrief = steckbriefGeburtsjahr(f.geburtstag);
     const text = analysed.has(f.id) ? analysed.get(f.id) : null;
     const fy = years && years.get(f.id);
     out.set(f.fig_id, {
       name: f.kurzname || f.name,
       geburtsjahr: steckbrief ?? text,
-      geburtsjahr_quelle: steckbrief != null ? 'steckbrief' : (text != null ? 'text' : null),
+      geburtsjahr_herkunft: steckbrief != null ? 'steckbrief' : (text != null ? 'analyse' : null),
       stand: fy && fy.anchor_ereignis != null && fy.jahr_im_roman != null
         ? { jahr: fy.jahr_im_roman, ereignis: fy.anchor_ereignis } : null,
     });

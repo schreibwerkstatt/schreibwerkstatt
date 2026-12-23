@@ -12,3 +12,11 @@
 // vorkomponierte Form gibt, bleibt auch nach NFC ein eigenes Zeichen — ohne \p{M}
 // endete das Wort an ihm und der Akzent ginge verloren.
 export const TOKEN_RE = /\p{L}[\p{L}\p{M}]*(?:['’ʼ]\p{L}[\p{L}\p{M}]*)*/gu;
+
+// Apostroph-Varianten (typografisch ’, Modifier ʼ) auf den ASCII-Apostroph
+// falten: „geht's" und „geht’s" sind ein Wort — Vergleichsform für Wortschatz
+// (lib/lexicon/tokenize.js) und Stil-Metriken (./sentence-split.js#styleWordKey).
+const _TYPO_APOSTROPHE_RE = /[’ʼ]/g;
+export function foldApostrophes(s) {
+  return String(s).replace(_TYPO_APOSTROPHE_RE, "'");
+}

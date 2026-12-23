@@ -9,20 +9,21 @@
     font-size: var(--size-compact-font-size);
     padding: var(--size-compact-padding);
     border: var(--border-thin) solid var(--color-border);
+    /* Jedes Segment eckig, auch die mittleren: die globale `button`-Regel
+       (buttons-badges.css) rundet sonst jedes Segment ohne eigene Ecken-Regel. */
+    border-radius: var(--radius-none);
     background: var(--color-surface);
     color: var(--color-muted);
     cursor: pointer;
     transition: background var(--transition-base), border-color var(--transition-base), color var(--transition-base);
   }
-  .seg-toggle button:first-of-type { border-radius: var(--radius-none) 0 0 var(--radius-none); }
-  .seg-toggle button:last-of-type { border-radius: 0 var(--radius-none) var(--radius-none) 0; }
   /* Innere Naehte zusammenlegen (gilt fuer 2 und 3+ Segmente). `of-type`, weil
      das <template x-for> der Komponente das erste Kind ist. */
   .seg-toggle button:not(:first-of-type) { border-left-width: 0; }
   .seg-toggle button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); position: relative; z-index: 1; }
   .seg-toggle button .icon { width: 14px; height: 14px; vertical-align: middle; }
   .seg-toggle button.seg-toggle--active {
-    background: var(--color-tag-bg);
+    background: var(--color-accent-bg);
     border-color: var(--color-accent);
     color: var(--color-accent-text);
     font-weight: var(--fw-semibold);

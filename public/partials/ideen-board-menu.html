@@ -36,13 +36,13 @@
         <!-- Verschieben/Zuordnen nur, solange die Idee offen ist (IDEE_CLOSED). -->
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="canMove(idee)" @click="startAssign(actionMenuAnchor(), idee)" :disabled="busy">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#move-horizontal"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
           <span x-text="moveTip(idee)"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 @click="openLinkPicker(actionMenuAnchor(), idee)" :disabled="busy || isPendingIdee(idee)"
                 :data-tip="isPendingIdee(idee) ? $app.t('ideen.link.pending') : null">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
           <span x-text="$app.t('ideen.link.add')"></span>
         </button>
         <div class="context-menu-sep" role="separator"></div>

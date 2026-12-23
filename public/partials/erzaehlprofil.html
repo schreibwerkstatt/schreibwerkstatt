@@ -40,6 +40,11 @@
   <template x-if="erzaehlprofilHasData()">
     <div class="erzaehlprofil-body">
 
+      <!-- Kapitel mit Text, aber ohne Profil (nach dem letzten Lauf geschrieben) -->
+      <p class="card-hint" x-show="erzaehlprofilMissingChapters().length > 0"
+         :data-tip="erzaehlprofilMissingChapters().map(c => c.kapitel).join(', ')"
+         x-text="$app.tn('erzaehlprofil.missingChapters', erzaehlprofilMissingChapters().length)"></p>
+
       <!-- Deklarierte Soll-Perspektive + Abweichungs-Hinweis -->
       <div class="erzaehlprofil-baseline" x-show="erzaehlprofilDeclaredLabel()">
         <span class="entity-meta-label" x-text="$app.t('erzaehlprofil.declared')"></span>

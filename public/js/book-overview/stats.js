@@ -98,8 +98,9 @@ export const statsMethods = {
     const tokEsts = window.__app?.tokEsts || {};
     const pages = Alpine.store('nav').pages || [];
     const todayIso = this._todayIso();
-    return this._memo('dayDelta', [a, tokEsts, pages, todayIso],
-      () => makeDayDelta({ stats: a, tokEsts, pages, todayIso }));
+    const newBook = this.overviewIsNewBook();
+    return this._memo('dayDelta', [a, tokEsts, pages, todayIso, newBook],
+      () => makeDayDelta({ stats: a, tokEsts, pages, todayIso, newBookBaseline: newBook }));
   },
 
   // Letzte 7 Kalendertage. Pro Tag die Netto-Zeichenbilanz aus _dayDelta().
@@ -107,11 +108,8 @@ export const statsMethods = {
   // VORZEICHEN: ein Tag, an dem mehr geloescht als geschrieben wurde, ist hier
   // eine Aussage und bekommt einen Balken nach unten.
   overviewLast7Days() {
-    const a = this.overviewStats || [];
-    const tokEsts = window.__app?.tokEsts || {};
-    const pages = Alpine.store('nav').pages || [];
-    return this._memo('last7Days', [a, tokEsts, pages, this._uiLocale(), this._todayIso()], () => {
-      const dayDelta = this._dayDelta();
+    const dayDelta = this._dayDelta();
+    return this._memo('last7Days', [dayDelta, this._uiLocale()], () => {
       return isoLastDays(this._todayIso(), 7).map(iso => ({
         iso,
         label: this._isoDayLabel(iso, { weekday: 'short' }),
@@ -268,11 +266,8 @@ export const statsMethods = {
   // Er unterscheidet drei Lagen, und darum ist `null` als Tageswert nicht
   // dasselbe wie `0`: nichts geschrieben vs. gar keine Datenlage.
   overviewStreakHeatmap() {
-    const a = this.overviewStats || [];
-    const tokEsts = window.__app?.tokEsts || {};
-    const pages = Alpine.store('nav').pages || [];
-    return this._memo('streakHeatmap', [a, tokEsts, pages, this._uiLocale(), this._todayIso()], () => {
-      const dayDelta = this._dayDelta();
+    const dayDelta = this._dayDelta();
+    return this._memo('streakHeatmap', [dayDelta, this._uiLocale()], () => {
       const t = window.__app?.t || ((k) => k);
       const numFmt = this._numFmt();
       return buildStreakGrid({

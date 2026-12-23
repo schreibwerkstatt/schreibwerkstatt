@@ -24,10 +24,10 @@
         <tr>
           <td x-text="p.label"></td>
           <td x-text="p.editorLabel"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(p.opens)"></td>
-          <td class="admin-usage-cell-num" x-text="p.medianSec == null ? '—' : adminUsageHhmm(p.medianSec)"></td>
-          <td class="admin-usage-cell-num" x-text="p.totalSec ? adminUsageHhmm(p.totalSec) : '—'"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(p.users)"></td>
+          <td class="num" x-text="adminUsageInt(p.opens)"></td>
+          <td class="num" x-text="p.medianSec == null ? '—' : adminUsageHhmm(p.medianSec)"></td>
+          <td class="num" x-text="p.totalSec ? adminUsageHhmm(p.totalSec) : '—'"></td>
+          <td class="num" x-text="adminUsageInt(p.users)"></td>
         </tr>
       </template>
     </tbody>
@@ -60,12 +60,12 @@
             <div x-text="u.displayName || u.email"></div>
             <div class="muted-msg muted-msg--sm" x-text="u.email"></div>
           </td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(u.views)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(u.pages)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageHhmm(u.readSec)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageHhmm(u.editSec)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsagePct(u.changedShare)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsagePct(u.returnShare)"></td>
+          <td class="num" x-text="adminUsageInt(u.views)"></td>
+          <td class="num" x-text="adminUsageInt(u.pages)"></td>
+          <td class="num" x-text="adminUsageHhmm(u.readSec)"></td>
+          <td class="num" x-text="adminUsageHhmm(u.editSec)"></td>
+          <td class="num" x-text="adminUsagePct(u.changedShare)"></td>
+          <td class="num" x-text="adminUsagePct(u.returnShare)"></td>
         </tr>
       </template>
     </tbody>
@@ -92,8 +92,8 @@
       <template x-for="r in sorted" :key="r.key">
         <tr :class="r.count ? '' : 'admin-usage-row--muted'">
           <td x-text="r.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.count)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.users)"></td>
+          <td class="num" x-text="adminUsageInt(r.count)"></td>
+          <td class="num" x-text="adminUsageInt(r.users)"></td>
         </tr>
       </template>
     </tbody>
@@ -122,11 +122,11 @@
       <template x-for="r in sorted" :key="r.key">
         <tr :class="r.total ? '' : 'admin-usage-row--muted'">
           <td x-text="r.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.total)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.job)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.quick)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.snapshot)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.users)"></td>
+          <td class="num" x-text="adminUsageInt(r.total)"></td>
+          <td class="num" x-text="adminUsageInt(r.job)"></td>
+          <td class="num" x-text="adminUsageInt(r.quick)"></td>
+          <td class="num" x-text="adminUsageInt(r.snapshot)"></td>
+          <td class="num" x-text="adminUsageInt(r.users)"></td>
         </tr>
       </template>
     </tbody>

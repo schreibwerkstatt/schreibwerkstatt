@@ -103,6 +103,14 @@
 }
 .kontinuitaet-stelle .entity-ref { white-space: normal; }
 /* Kein Abschnitt zur Stelle gefunden: die Referenz führt nur an den Kapitelanfang. */
+/* Erzählzeit eines Anachronismus (Stelle B): Zeitangabe, kein Verweis. */
+.kontinuitaet-erzaehlzeit {
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
 .kontinuitaet-approx {
   flex-shrink: 0;
   font-size: var(--font-size-xs);

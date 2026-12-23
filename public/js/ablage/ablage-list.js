@@ -6,17 +6,22 @@
 //   ablageCanInsert(entry) → { ok, reason }   darf/kann jetzt eingefügt werden?
 //   ablageInsert(entry)                        an der Cursor-Position einfügen
 //
-// Geladen wird beim Einblenden (`ablageShown(true)`), nach eigenem Ablegen/
-// Löschen (EVT.ABLAGE_CHANGED — auch die andere Leiste im selben Tab) und bei
-// Änderungen aus anderen Tabs/Geräten/von Mitautoren (Bereich `ablage` des
-// Meta-Kanals, docs/live-sync.md). Der Inhalt einer Passage erscheint nur als
-// Klartext (`x-text`), nie als HTML.
+// Die Liste trägt nur Anriss und Kennzahlen (GET /stash/:book_id); das HTML
+// einer Passage holt `ablageHtml` erst beim Einfügen. Geladen wird beim
+// Einblenden (`ablageShown`), nach eigenem Ablegen/Ändern/Löschen
+// (EVT.ABLAGE_CHANGED — auch die andere Leiste im selben Tab), bei Änderungen
+// aus anderen Tabs/Geräten/von Mitautoren (Bereich `ablage` des Meta-Kanals,
+// docs/live-sync.md) und bei einer neuen Suche. Der Inhalt einer Passage
+// erscheint nur als Klartext (`x-text`), nie als HTML.
 
 import { fetchJson, sendJson } from '../utils/net.js';
 import { fmtDateTime } from '../utils/date.js';
 import { tRaw, tErrorRaw } from '../i18n.js';
 import { EVT } from '../events.js';
-import { stashPreviewText, stashCharCount, STASH_MAX_HTML } from './ablage-html.js';
+import { STASH_MAX_HTML, STASH_NOTE_MAX } from './ablage-text.js';
+
+// Wartezeit nach dem letzten Tastendruck im Suchfeld.
+const SEARCH_DEBOUNCE_MS = 250;
 
 export const ablageListState = () => ({
   ablageEntries: [],
@@ -25,16 +30,22 @@ export const ablageListState = () => ({
   ablageLoadedFor: null,
   ablageVisible: false,
   ablageBusyId: null,
+  ablageQuery: '',
+  ablageNoteId: null,
+  ablageNoteDraft: '',
+  ablageNoteBusy: false,
+  ablageNoteMax: STASH_NOTE_MAX,
   _ablageSeq: 0,
   _ablageAbort: null,
+  _ablageQueryTimer: null,
 });
 
 function _bookId() {
   return window.Alpine?.store('nav')?.selectedBookId ?? null;
 }
 
-function _decorate(e) {
-  return { ...e, preview: stashPreviewText(e.html), chars: stashCharCount(e.html) };
+function _changed(bookId) {
+  window.dispatchEvent(new CustomEvent(EVT.ABLAGE_CHANGED, { detail: { bookId } }));
 }
 
 /** Passage ablegen (beide Editoren). Wirft bei Fehler — der Aufrufer lässt den
@@ -46,12 +57,12 @@ export async function postStash(bookId, { html, pageId = null }) {
     throw Object.assign(new Error('STASH_TOO_LARGE'), { status: 413, code: body.error_code, body });
   }
   const row = await sendJson(`/stash/${bookId}`, 'POST', { html, page_id: pageId });
-  window.dispatchEvent(new CustomEvent(EVT.ABLAGE_CHANGED, { detail: { bookId } }));
+  _changed(bookId);
   return row;
 }
 
 /** Fehler eines Ablage-Requests als Meldung: Server-Code, sonst (Netzfehler,
- *  Antwort ohne Code) der Satz der Aktion — Ablegen bzw. Löschen. */
+ *  Antwort ohne Code) der Satz der Aktion — Ablegen, Löschen, Laden, Notiz. */
 export function stashErrorMessage(e, fallbackKey = 'ablage.error.save') {
   if (e?.body?.error_code) return tErrorRaw(e.body);
   return tRaw(fallbackKey);
@@ -63,10 +74,13 @@ export function stashToast(message, severity = 'ok') {
 }
 
 export const ablageListMethods = {
-  // Vom Host gerufen, wenn die Leiste ein-/ausgeblendet wird.
+  // Vom Host gerufen (x-effect auf die Sichtbarkeit). Geladen wird nur beim
+  // Wechsel auf sichtbar und ausserhalb des Effekts: liest der Effekt den
+  // Lade-Zustand mit, löst jeder Ladevorgang ihn erneut aus (Doppel-Request).
   ablageShown(visible) {
+    const was = this.ablageVisible;
     this.ablageVisible = !!visible;
-    if (visible) this.ablageLoad();
+    if (visible && !was) queueMicrotask(() => this.ablageLoad());
   },
 
   // Einmalig im init() des Hosts: Live-Abgleich und Buchwechsel.
@@ -82,7 +96,11 @@ export const ablageListMethods = {
     }, { signal });
     window.addEventListener(EVT.BOOK_CHANGED, () => {
       this._ablageAbort?.abort();
-      Object.assign(this, { ablageEntries: [], ablageError: '', ablageLoadedFor: null, ablageBusyId: null });
+      clearTimeout(this._ablageQueryTimer);
+      Object.assign(this, {
+        ablageEntries: [], ablageError: '', ablageLoadedFor: null, ablageBusyId: null,
+        ablageQuery: '', ablageNoteId: null, ablageNoteDraft: '',
+      });
       if (this.ablageVisible) this.ablageLoad();
     }, { signal });
   },
@@ -96,10 +114,12 @@ export const ablageListMethods = {
     const ctrl = new AbortController();
     this._ablageAbort = ctrl;
     if (!quiet && this.ablageLoadedFor !== bookId) this.ablageLoading = true;
+    const q = this.ablageQuery.trim();
     try {
-      const { entries } = await fetchJson(`/stash/${bookId}`, { signal: ctrl.signal });
+      const url = `/stash/${bookId}` + (q ? `?q=${encodeURIComponent(q)}` : '');
+      const { entries } = await fetchJson(url, { signal: ctrl.signal });
       if (seq !== this._ablageSeq || bookId !== _bookId()) return;
-      this.ablageEntries = (entries || []).map(_decorate);
+      this.ablageEntries = entries || [];
       this.ablageLoadedFor = bookId;
       this.ablageError = '';
     } catch (e) {
@@ -110,8 +130,52 @@ export const ablageListMethods = {
     }
   },
 
+  // Suchfeld (@input): neu laden, sobald der User eine Pause macht.
+  ablageQueryChanged() {
+    clearTimeout(this._ablageQueryTimer);
+    this._ablageQueryTimer = setTimeout(() => this.ablageLoad({ quiet: true }), SEARCH_DEBOUNCE_MS);
+  },
+
+  ablageClearQuery() {
+    this.ablageQuery = '';
+    clearTimeout(this._ablageQueryTimer);
+    this.ablageLoad({ quiet: true });
+  },
+
   ablageDate(entry) {
     return fmtDateTime(entry.created_at, window.Alpine?.store('shell')?.uiLocale || 'de') || '';
+  },
+
+  ablageInsertedLabel(entry) {
+    if (!entry?.inserted_at) return '';
+    const when = fmtDateTime(entry.inserted_at, window.Alpine?.store('shell')?.uiLocale || 'de') || '';
+    return tRaw('ablage.insertedAt', { when });
+  },
+
+  /** HTML der Passage fürs Einfügen (die Liste trägt keins). Liegt die Passage
+   *  nicht mehr in der Ablage, fällt sie aus der Liste; Fehler als Toast, Rückgabe null. */
+  async ablageHtml(entry) {
+    if (typeof entry?.html === 'string') return entry.html;
+    const bookId = _bookId();
+    try {
+      const row = await fetchJson(`/stash/${bookId}/${entry.id}`);
+      return typeof row?.html === 'string' ? row.html : null;
+    } catch (e) {
+      if (e?.status === 404) this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
+      stashToast(stashErrorMessage(e, 'ablage.error.fetch'), 'err');
+      return null;
+    }
+  },
+
+  // Nach erfolgreichem Einfügen: Vermerk «eingefügt am …». Scheitert er, bleibt
+  // der Text trotzdem eingefügt — nur der Vermerk fehlt, darum kein Toast.
+  async ablageMarkInserted(entry) {
+    const bookId = _bookId();
+    try {
+      const row = await sendJson(`/stash/${bookId}/${entry.id}`, 'PATCH', { inserted: true });
+      this.ablageEntries = this.ablageEntries.map((x) => (x.id === row.id ? row : x));
+      _changed(bookId);
+    } catch { /* Vermerk ist Komfort */ }
   },
 
   async ablageDelete(entry) {
@@ -124,13 +188,51 @@ export const ablageListMethods = {
     try {
       await sendJson(`/stash/${bookId}/${entry.id}`, 'DELETE');
       this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
-      window.dispatchEvent(new CustomEvent(EVT.ABLAGE_CHANGED, { detail: { bookId } }));
+      _changed(bookId);
     } catch (e) {
       // Schon anderswo gelöscht: Liste nachziehen statt Fehler.
       if (e?.status === 404) this.ablageEntries = this.ablageEntries.filter((x) => x.id !== entry.id);
       else stashToast(stashErrorMessage(e, 'ablage.error.delete'), 'err');
     } finally {
       this.ablageBusyId = null;
+    }
+  },
+
+  // ── Notiz (Inline-Edit, public/CLAUDE.md «Edit-Formulare») ─────────────────
+  ablageStartNote(entry) {
+    if (!entry) return;
+    if (this.ablageNoteId != null && this.ablageNoteId !== entry.id) this.ablageCommitNote();
+    this.ablageNoteId = entry.id;
+    this.ablageNoteDraft = entry.note || '';
+  },
+
+  ablageCancelNote() {
+    this.ablageNoteId = null;
+    this.ablageNoteDraft = '';
+  },
+
+  // Speichern und schliessen; unveränderte Notiz schliesst ohne Request.
+  async ablageCommitNote() {
+    const id = this.ablageNoteId;
+    if (id == null || this.ablageNoteBusy) return;
+    const entry = this.ablageEntries.find((x) => x.id === id);
+    const note = this.ablageNoteDraft.trim();
+    if (!entry || note === (entry.note || '')) { this.ablageCancelNote(); return; }
+    const bookId = _bookId();
+    this.ablageNoteBusy = true;
+    try {
+      const row = await sendJson(`/stash/${bookId}/${id}`, 'PATCH', { note: note || null });
+      this.ablageEntries = this.ablageEntries.map((x) => (x.id === row.id ? row : x));
+      if (this.ablageNoteId === id) this.ablageCancelNote();
+      _changed(bookId);
+    } catch (e) {
+      if (e?.status === 404) {
+        this.ablageEntries = this.ablageEntries.filter((x) => x.id !== id);
+        this.ablageCancelNote();
+      }
+      stashToast(stashErrorMessage(e, 'ablage.error.note'), 'err');
+    } finally {
+      this.ablageNoteBusy = false;
     }
   },
 

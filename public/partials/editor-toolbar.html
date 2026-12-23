@@ -31,7 +31,7 @@
               @click="openLinkInput()"
               :data-tip="$app.withHotkey($app.t('editor.toolbar.linkTitle'), 'link')"
               :aria-label="$app.t('editor.toolbar.linkTitle')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#link"/></svg>
       </button>
       <button type="button" tabindex="-1"
               class="edit-bubble-btn edit-bubble-btn--cite"
@@ -41,7 +41,7 @@
         <!-- Dasselbe Icon wie die Quellen-Karte und der Toolbar-Einstieg; `#quote`
              steht in der Seiten-Toolbar für die Anführungszeichen-Normalisierung
              und wäre hier eine falsche Fährte. -->
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#quote"/></svg>
       </button>
       <button type="button" tabindex="-1"
               class="edit-bubble-btn edit-bubble-btn--xref"
@@ -57,7 +57,7 @@
               @click="$app.moveSelectionToStash()"
               :data-tip="$app.t('ablage.moveTitle')"
               :aria-label="$app.t('ablage.moveTitle')">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#archive"/></svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
       </button>
       <button type="button" tabindex="-1" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('in')" :data-tip="$app.t('editor.toolbar.msgConvertInTitle')" :aria-label="$app.t('editor.toolbar.msgConvertInTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg></button>
       <button type="button" tabindex="-1" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('out')" :data-tip="$app.t('editor.toolbar.msgConvertOutTitle')" :aria-label="$app.t('editor.toolbar.msgConvertOutTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg></button>

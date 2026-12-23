@@ -21,6 +21,10 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { requireUserEmail } = require('./write-helpers');
+const { esmSync } = require('../lib/esm-bridge');
+
+// Schreibhilfen je Buch: eine Normalisierung fuer Browser und Server.
+const _writingAids = () => esmSync('public/js/shared/writing-aids.js');
 
 // Export-Job-Typen, die als „Export" zaehlen. Der synchrone Weg
 // (`GET /export/:scope/:id/:fmt` fuer HTML/MD/TXT/EPUB) wird nirgends
@@ -155,6 +159,71 @@ function lastOpenedBook(userEmail, allowedIds) {
      LIMIT 1
   `).get(email, ...ids);
   return row ? { book_id: row.book_id, last_opened_at: row.last_opened_at } : null;
+}
+
+/* ---------------------------------------------------- Schreibhilfen je Buch */
+
+// Vierte persoenliche Achse: Namen vervollstaendigen, Lesbarkeit je Absatz und
+// Stilmarkierungen des Notebook-Editors fuer dieses Buch abweichend von den
+// Benutzereinstellungen (public/js/shared/writing-aids.js). Gilt nur fuer den
+// User, nicht fuer alle am Buch — es sind persoenliche Schreibhilfen.
+
+const _stmtGetAids = db.prepare(`
+  SELECT writing_aids FROM book_shelf
+   WHERE book_id = ? AND user_email = ? COLLATE NOCASE
+`);
+
+const _stmtSetAids = db.prepare(`
+  INSERT INTO book_shelf (book_id, user_email, writing_aids, updated_at)
+  VALUES (@book_id, @user_email, @writing_aids, ${NOW_ISO_SQL})
+  ON CONFLICT(book_id, user_email) DO UPDATE SET
+    writing_aids = excluded.writing_aids,
+    updated_at   = excluded.updated_at
+`);
+
+const _stmtListAids = db.prepare(`
+  SELECT book_id, writing_aids FROM book_shelf
+   WHERE user_email = ? COLLATE NOCASE AND writing_aids IS NOT NULL
+`);
+
+function _parseAids(json) {
+  let raw = null;
+  try { raw = json ? JSON.parse(json) : null; } catch { raw = null; }
+  return _writingAids().normalizeWritingAids(raw);
+}
+
+/** Uebersteuerung eines Buchs fuer einen User (normalisiert, `{}` = keine). */
+function writingAidsOf(bookId, userEmail) {
+  const email = userEmail == null ? '' : String(userEmail).trim();
+  const id = parseInt(bookId, 10);
+  if (!email || !Number.isInteger(id) || id <= 0) return {};
+  return _parseAids(_stmtGetAids.get(id, email)?.writing_aids);
+}
+
+/** Uebersteuerung setzen; leer/`null` = alles wie global (Spalte NULL). */
+function setWritingAids(bookId, userEmail, aids) {
+  const email = requireUserEmail(userEmail, 'book-shelf.setWritingAids');
+  const id = parseInt(bookId, 10);
+  if (!Number.isInteger(id) || id <= 0) throw new Error('book-shelf.setWritingAids: book_id ungueltig.');
+  const norm = _writingAids().normalizeWritingAids(aids);
+  const json = Object.keys(norm).length ? JSON.stringify(norm) : null;
+  _stmtSetAids.run({ book_id: id, user_email: email, writing_aids: json });
+  return norm;
+}
+
+/** Alle Uebersteuerungen des Users, eingegrenzt auf `allowedIds` (book_access
+ *  des Aufrufers): [{ book_id, writing_aids }]. */
+function listWritingAids(userEmail, allowedIds) {
+  const email = userEmail == null ? '' : String(userEmail).trim();
+  if (!email) return [];
+  const allowed = new Set((Array.isArray(allowedIds) ? allowedIds : []).map(v => parseInt(v, 10)));
+  const out = [];
+  for (const r of _stmtListAids.all(email)) {
+    if (!allowed.has(r.book_id)) continue;
+    const aids = _parseAids(r.writing_aids);
+    if (Object.keys(aids).length) out.push({ book_id: r.book_id, writing_aids: aids });
+  }
+  return out;
 }
 
 /* -------------------------------------------------------------- Kennzahlen */
@@ -313,5 +382,8 @@ module.exports = {
   setShelf,
   touchOpened,
   lastOpenedBook,
+  writingAidsOf,
+  setWritingAids,
+  listWritingAids,
   metricsForBooks,
 };

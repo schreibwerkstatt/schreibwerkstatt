@@ -174,7 +174,7 @@
   color: var(--color-text);
   font: inherit;
   font-size: var(--font-size-sm);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 
 .share-row__details {

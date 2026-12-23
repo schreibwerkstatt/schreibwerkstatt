@@ -5,6 +5,8 @@
 //   - Herkunft: fremde page_id wird NULL; gelöschter Abschnitt → SET NULL
 //   - Leer → 400, zu gross → 413 mit params.max, Löschen 404 bei fremder ID
 //   - Buch löschen nimmt die Ablage mit (CASCADE)
+//   - Liste ohne HTML (Anriss, Zeichen, needs_notebook), HTML einzeln; Suche `q`
+//   - PATCH: Notiz (editor), Vermerk «eingefügt»
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -64,6 +66,15 @@ test('Ablage: ablegen, lesen, löschen — ACL je Rolle', async () => {
   assert.equal(list.status, 200);
   assert.equal(list.json.entries.length, 1);
   assert.equal(list.json.entries[0].page_name, 'Anfang');
+  assert.equal(list.json.entries[0].html, undefined, 'Liste trägt kein HTML');
+  assert.equal(list.json.entries[0].preview, 'Gestrichen war gut.');
+  assert.equal(list.json.entries[0].chars, 'Gestrichen war gut.'.length);
+  assert.equal(list.json.entries[0].needs_notebook, false);
+
+  const one = await srv.api('GET', `/stash/${bookId}/${created.json.id}`, null, { as: VIEWER });
+  assert.equal(one.status, 200);
+  assert.equal(one.json.html, created.json.html);
+  assert.equal((await srv.api('GET', `/stash/${bookId}/${created.json.id}`, null, { as: STRANGER })).status, 403);
 
   assert.equal((await srv.api('DELETE', `/stash/${bookId}/${created.json.id}`, null, { as: VIEWER })).status, 403);
   assert.equal((await srv.api('DELETE', `/stash/${bookId}/${created.json.id}`)).status, 200);
@@ -106,4 +117,41 @@ test('Ablage: Abschnitt gelöscht → Herkunft NULL; Buch gelöscht → Ablage w
 
   db.prepare('DELETE FROM books WHERE book_id = ?').run(bookId);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM book_stash WHERE book_id = ?').get(bookId).n, 0);
+});
+
+test('Ablage: Notiz und Vermerk «eingefügt» per PATCH, Suche über Text, Notiz und Herkunft', async () => {
+  const { bookId, page } = await seedFixture();
+  const a = (await srv.api('POST', `/stash/${bookId}`, { html: '<p>Der Hund bellt.</p>', page_id: pageIdOf(page) })).json;
+  const b = (await srv.api('POST', `/stash/${bookId}`, { html: '<table><tr><td>Zelle</td></tr></table>' })).json;
+
+  assert.equal((await srv.api('PATCH', `/stash/${bookId}/${a.id}`, { note: 'x' }, { as: VIEWER })).status, 403);
+  const noted = await srv.api('PATCH', `/stash/${bookId}/${a.id}`, { note: '  für Kapitel Sieben ' }, { as: COAUTHOR });
+  assert.equal(noted.status, 200, JSON.stringify(noted.json));
+  assert.equal(noted.json.note, 'für Kapitel Sieben');
+  assert.equal(noted.json.inserted_at, null);
+  assert.equal(noted.json.html, undefined);
+
+  const tooLong = await srv.api('PATCH', `/stash/${bookId}/${a.id}`, { note: 'x'.repeat(5000) });
+  assert.equal(tooLong.status, 400);
+  assert.equal(tooLong.json.error_code, 'STASH_NOTE_TOO_LONG');
+
+  const ins = await srv.api('PATCH', `/stash/${bookId}/${b.id}`, { inserted: true });
+  assert.equal(ins.status, 200);
+  assert.match(ins.json.inserted_at, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(ins.json.needs_notebook, true);
+  assert.equal(ins.json.note, null, 'Vermerk lässt die Notiz in Ruhe');
+
+  const cleared = await srv.api('PATCH', `/stash/${bookId}/${a.id}`, { note: '' });
+  assert.equal(cleared.json.note, null);
+  await srv.api('PATCH', `/stash/${bookId}/${a.id}`, { note: 'für Kapitel Sieben' });
+
+  const ids = async (q) => (await srv.api('GET', `/stash/${bookId}?q=${encodeURIComponent(q)}`)).json.entries.map((e) => e.id);
+  assert.deepEqual(await ids('HUND'), [a.id]);
+  assert.deepEqual(await ids('sieben'), [a.id], 'Notiz');
+  assert.deepEqual(await ids('anfang'), [a.id], 'Herkunftsabschnitt');
+  assert.deepEqual(await ids('zelle'), [b.id]);
+  assert.deepEqual(await ids('nirgends'), []);
+
+  const other = await seedFixture();
+  assert.equal((await srv.api('PATCH', `/stash/${other.bookId}/${a.id}`, { note: 'x' })).status, 404);
 });

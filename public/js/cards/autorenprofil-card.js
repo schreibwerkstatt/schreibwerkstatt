@@ -17,18 +17,19 @@ import { formatNumber, fetchJson, sendJson, fmtDateTime } from '../utils.js';
 import { startPoll, runningJobStatus, isCancelledJob } from './job-helpers.js';
 import { diffParts } from '../diff/diff-parts.js';
 import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
+import { memoMethods } from './card-memo.js';
+import { sparkPath } from './autorenprofil-spark.js';
 
 // Ab diesem Abstand zum Median (in Prozent) steht die Abweichung neben dem Wert;
 // darunter nur im Tooltip — sonst trägt jede Zelle ein «±0%» als Rauschen.
 const AP_DEV_NOTABLE = 10;
 // Unter diesem Betrag gilt eine Richtung als «gleich» (lib/author-profile.js#FLAT_PCT).
 const AP_FLAT_PCT = 1;
-// Verlaufslinie: viewBox 48×16, 2 px Rand, Mindestspanne 10 % des Mittels.
-const SPARK = { w: 48, h: 16, pad: 2, minSpan: 0.1 };
 
 export function registerAutorenprofilCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('autorenprofilCard', () => ({
+    ...memoMethods,
     apData: null,
     apLoading: false,
     apError: '',
@@ -40,7 +41,8 @@ export function registerAutorenprofilCard() {
     _apPollTimer: null,
     // KI-Ergebnis als Vorschlag (Vorschlagskarte mit Wort-Diff): der Lauf legt
     // ihn als offenen Vorschlag ab (GET /ai-proposals/autorenprofil), erst
-    // «Übernehmen» speichert ({ text, konstanten, entwicklung, basis, basisSig, diff }).
+    // «Übernehmen» speichert ({ text, basisSig }). Listen und Basis übernimmt
+    // der Server aus dem gespeicherten Vorschlag, nicht von hier.
     apSuggestion: null,
     // Bearbeiten: der Entwurf lebt lokal, bis gespeichert wird — sonst schreibt
     // ein Reload waehrend des Tippens den Text unter dem Cursor um.
@@ -53,7 +55,7 @@ export function registerAutorenprofilCard() {
     apFlashMetric: null,
     apOpenTip: null,
     _apFlashTimer: null,
-    _apMemos: {},
+    _memos: {},
     _lifecycle: null,
 
     init() {
@@ -98,7 +100,7 @@ export function registerAutorenprofilCard() {
           fetchJson('/ai-proposals/autorenprofil').catch(() => null),
         ]);
         this.apData = data;
-        this._apMemos = {};
+        this._memos = {};
         if (!this.apSuggestion && open?.proposal?.payload) this._apSetSuggestion(open.proposal.payload);
       } catch (e) {
         if (!background) {
@@ -188,25 +190,10 @@ export function registerAutorenprofilCard() {
       return v > 0 ? '↗' : '↘';
     },
 
-    /** Verlaufslinie einer Kennzahl über die Bücher des Abschnitts (polyline-Punkte). */
-    apSparkPoints(section, metric) {
-      const vals = this.apSectionBooks(section)
-        .map(b => b.metrics?.[metric.key])
-        .filter(v => v != null && Number.isFinite(Number(v)))
-        .map(Number);
-      if (vals.length < 2) return '';
-      const min = Math.min(...vals), max = Math.max(...vals);
-      const mean = vals.reduce((a, v) => a + v, 0) / vals.length;
-      // Mindestspanne: ein Unterschied unter SPARK.minSpan des Mittels bleibt
-      // nahezu flach — reines Min-Max-Skalieren bliese 0.459 → 0.4591 zum Knick auf.
-      const span = Math.max(max - min, Math.abs(mean) * SPARK.minSpan) || 1;
-      const mid = (min + max) / 2;
-      const { w, h, pad } = SPARK;
-      const step = (w - 2 * pad) / (vals.length - 1);
-      return vals.map((v, i) => {
-        const y = h / 2 - ((v - mid) / span) * (h - 2 * pad);
-        return `${(pad + i * step).toFixed(1)},${y.toFixed(1)}`;
-      }).join(' ');
+    /** Verlaufslinie einer Kennzahl über die Bücher des Abschnitts (`d` eines `<path>`;
+     *  ein fehlender Wert ist eine Lücke, jeder Punkt steht unter seiner Buchspalte). */
+    apSparkPath(section, metric) {
+      return sparkPath(this.apSectionBooks(section).map(b => b.metrics?.[metric.key]));
     },
 
     apTrendClass(metric) {
@@ -219,20 +206,10 @@ export function registerAutorenprofilCard() {
     },
 
     // ── Gruppierung ──────────────────────────────────────────────────────────
-    // Memoisiert: das Template rendert die Gruppen je Render mehrfach.
-    _apMemo(key, deps, fn) {
-      const prev = this._apMemos[key];
-      if (prev && prev.deps.length === deps.length && prev.deps.every((d, i) => d === deps[i])) {
-        return prev.value;
-      }
-      const value = fn();
-      this._apMemos[key] = { deps, value };
-      return value;
-    },
-
+    // Memoisiert (memoMethods): das Template rendert die Gruppen je Render mehrfach.
     /** Kennzahlen eines Vergleichsabschnitts nach Gruppe (Satzbau, Wortschatz, …). */
     apGroups(section) {
-      return this._apMemo('groups:' + (section?.kind || '') + ':' + (section?.language || ''),
+      return this._memo('groups:' + (section?.kind || '') + ':' + (section?.language || ''),
         [this.apData, section], () => {
           const order = [];
           const byGroup = new Map();
@@ -272,7 +249,7 @@ export function registerAutorenprofilCard() {
      *  (andere Abschnittsnamen, Reihenfolge). Sie zählen im Median mehrfach und
      *  werden benannt statt still mitgerechnet. Je Gruppe die Buch-IDs. */
     get apDuplicates() {
-      return this._apMemo('duplicates', [this.apData], () => {
+      return this._memo('duplicates', [this.apData], () => {
         const groups = new Map();
         for (const b of this.apBooks) {
           const sig = JSON.stringify([b.tokens, b.language, b.metrics]);
@@ -376,21 +353,31 @@ export function registerAutorenprofilCard() {
         this.apGenError = window.__app.t('autorenprofil.genError');
         return;
       }
+      // Leerer Lauf: zwischen Start und Lauf ist das letzte gemessene Buch
+      // weggefallen. Neu laden zeigt den Leerzustand samt Begründung.
+      if (job.result?.empty) { this.loadAutorenprofil(); return; }
       this._apSetSuggestion(job.result || {});
     },
 
     // Vorschlagskarte aus einem Lauf-Ergebnis (Job oder offener Vorschlag).
     _apSetSuggestion(r) {
       if (!r.profilText) return; // leerer Lauf (kein gemessenes Buch)
+      this.apSuggestion = { text: r.profilText, basisSig: r.basisSig || null };
+    },
+
+    /** Wort-Diff gegen den GELTENDEN Text — neu, sobald dieser sich ändert
+     *  (Handarbeit gespeichert, während der Vorschlag offen steht). */
+    get apSuggestionDiff() {
+      const sug = this.apSuggestion;
       const before = this.apProfile?.profil_text || '';
-      this.apSuggestion = {
-        text: r.profilText,
-        konstanten: r.konstanten || [],
-        entwicklung: r.entwicklung || [],
-        basis: r.basis || [],
-        basisSig: r.basisSig || null,
-        diff: diffParts(before, r.profilText),
-      };
+      return this._memo('suggestionDiff', [sug, before], () => (sug ? diffParts(before, sug.text) : []));
+    },
+
+    /** Der Vorschlag rechnet auf einem älteren Messstand: übernommen gälte er
+     *  sofort als veraltet. Gesagt wird es vorher, nicht erst danach. */
+    get apSuggestionStale() {
+      const sig = this.apSuggestion?.basisSig;
+      return !!sig && !!this.apData?.basisSig && sig !== this.apData.basisSig;
     },
 
     // Verwerfen erledigt auch den offenen Vorschlag am Server — sonst stünde er
@@ -401,26 +388,26 @@ export function registerAutorenprofilCard() {
       catch (e) { this.apGenError = tFetchError(e); }
     },
 
-    /** Vorschlag übernehmen: der normale Speicherweg der Karte (PUT
-     *  /me/author-profile), als Lauf-Ergebnis samt Deutungs-Listen — nicht als
-     *  Handarbeit (`edited` bleibt 0). */
+    /** Vorschlag übernehmen (PUT /me/author-profile mit `accept_proposal`): der
+     *  Server speichert den offenen Vorschlag samt geprüften Listen, der Text hier
+     *  belegt nur, welchen die Karte gezeigt hat. 409 heisst: ein neuerer Lauf hat
+     *  ihn ersetzt — dann den aktuellen holen statt den alten zu speichern. */
     async applyApSuggestion() {
       const sug = this.apSuggestion;
       if (!sug || this.apSaving) return;
       this.apSaving = true;
       this.apGenError = '';
       try {
-        await sendJson('/me/author-profile', 'PUT', {
-          run: {
-            profil_text: sug.text, konstanten: sug.konstanten, entwicklung: sug.entwicklung,
-            basis: sug.basis, basis_sig: sug.basisSig,
-          },
-        });
+        await sendJson('/me/author-profile', 'PUT', { accept_proposal: { profil_text: sug.text } });
         this.apSuggestion = null;
         this.apEditing = false;
         await this.loadAutorenprofil();
       } catch (e) {
         this.apGenError = tFetchError(e);
+        if ((e?.body?.error_code || e?.code) === 'AUTHOR_PROFILE_PROPOSAL_STALE') {
+          this.apSuggestion = null;
+          await this.loadAutorenprofil();
+        }
       } finally {
         this.apSaving = false;
       }

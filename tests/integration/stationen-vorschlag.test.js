@@ -114,3 +114,26 @@ test('aktive Zeilen bleiben, Gleiches wird nicht erneut vorgeschlagen, alter Vor
   assert.deepEqual(berufe.map(s => [s.status, s.source]), [['aktiv', 'autor']]);
   assert.equal(st.listStationenForFigure('hobbys', ids.f_anna).length, 0, 'alter Vorschlag durch den Stand dieses Laufs ersetzt');
 });
+
+test('Alias der Figur nennt sie: ihre Stellen gehen ins Modell', async () => {
+  const BOOK_ID = 975;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: BOOK_ID * 10 + 1, book_id: BOOK_ID, name: 'Kap 1' }],
+    pages: [{ id: BOOK_ID * 100 + 1, book_id: BOOK_ID, chapter_id: BOOK_ID * 10 + 1, name: 'S 1', updated_at: '' }],
+    pageBodies: { [BOOK_ID * 100 + 1]: '<p>Seit 2010 arbeitet Bätsch als Koch im Hotel.</p>' },
+  });
+  ctx.dbSchema.saveFigurenToDb(BOOK_ID, [
+    { id: 'f_beat', name: 'Beat Keller', geburtstag: '1984', typ: 'nebenfigur' },
+  ], USER, null);
+  const { db } = ctx.dbSchema;
+  const beat = db.prepare('SELECT id FROM figures WHERE book_id = ? AND user_email = ?').get(BOOK_ID, USER).id;
+  db.prepare('INSERT INTO figure_aliases (figure_id, book_id, alias) VALUES (?, ?, ?)').run(beat, BOOK_ID, 'Bätsch');
+  let prompt = '';
+  ctx.mockAi.on(
+    (e) => e.schemaKeys.includes('berufe'),
+    (e) => { prompt = e.prompt || e.userPrompt || JSON.stringify(e); return { berufe: [], hobbys: [] }; },
+  );
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', `expected done, got ${job.status}: ${job.error || ''}`);
+  assert.match(prompt, /als Koch im Hotel/);
+});

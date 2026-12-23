@@ -250,7 +250,7 @@ function register(router) {
       logger.error('[me/profile-stats-history] DB-Fehler (Sprints): ' + e.message, { user: email });
       return res.status(500).json({ error_code: 'DB_ERROR' });
     }
-    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], sprints, languages: {} });
+    if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], hours: [], sprints, languages: {} });
     try {
       const ph = owned.map(() => '?').join(',');
       const history = db.prepare(`
@@ -283,6 +283,15 @@ function register(router) {
         FROM writing_session WHERE user_email = ? AND book_id IN (${ph}) AND seconds > 0
         ORDER BY started_at ASC
       `).all(email, ...owned);
+      // Tageszeit-Muster je App-Tag (writing_hour.date), ueber Buecher summiert:
+      // der Zeitraum-Filter im Frontend. Zeilen ohne Tag (vor Migration 415)
+      // zaehlen nur im Gesamtbild `by_hour` von /me/profile-stats.
+      const hours = db.prepare(`
+        SELECT date, hour, SUM(seconds) AS seconds
+        FROM writing_hour WHERE user_email = ? AND book_id IN (${ph}) AND date IS NOT NULL AND seconds > 0
+        GROUP BY date, hour
+        ORDER BY date ASC, hour ASC
+      `).all(email, ...owned);
       // Messsprache je Buch (lib/style-lang.js#styleLanguage): die Lesbarkeit wird
       // je Sprache gemittelt — Flesch nach Amstad und nach Flesch sind zwei Formeln,
       // ein gemischter Schnitt waere keine der beiden Skalen.
@@ -291,7 +300,7 @@ function register(router) {
         languages[r.book_id] = styleLanguage(r.language);
       }
       for (const id of owned) if (!languages[id]) languages[id] = styleLanguage(null);
-      res.json({ history, writing, lektorat, sessions, sprints, languages });
+      res.json({ history, writing, lektorat, sessions, hours, sprints, languages });
     } catch (e) {
       logger.error('[me/profile-stats-history] DB-Fehler: ' + e.message, { user: email });
       res.status(500).json({ error_code: 'DB_ERROR' });

@@ -295,6 +295,40 @@ test('splitChapter: reines Rauschen ergibt keine Teilung', () => {
   assert.equal(splitChapter(preparePoints(chunks).points), null);
 });
 
+// Eine EINZIGE Wolke, aber in die Länge gezogen (Streuung fällt je Richtung ab,
+// wie bei echten Embeddings). 2-Means schneidet sie immer entlang der längsten
+// Richtung, und die Silhouette dieses Schnitts liegt weit über 0.25 — ein
+// Befund ist das erst, wenn die Teilung besser ist als die einer Wolke mit
+// derselben Streuung ohne zwei Themen.
+test('splitChapter: langgezogene Wolke ohne zwei Themen ergibt keine Teilung', () => {
+  const rnd = noiseGen(17);
+  const dim = 256;
+  const common = Array.from({ length: dim }, rnd);
+  for (const n of [8, 20, 40]) {
+    const chunks = [];
+    for (let k = 0; k < n; k++) {
+      chunks.push(chunk(k + 1, 1, common.map((c, i) => c * 3 + (rnd() * 12) / Math.pow(i + 1, 0.75))));
+    }
+    assert.equal(splitChapter(preparePoints(chunks).points), null, `n=${n}: Teilung ohne zweites Thema`);
+  }
+});
+
+test('splitChapter: zwei Themen mit Streuung werden auch gegen den Nulltest getrennt', () => {
+  const rnd = noiseGen(23);
+  const dim = 256;
+  const common = Array.from({ length: dim }, rnd);
+  const tA = Array.from({ length: dim }, rnd);
+  const tB = Array.from({ length: dim }, rnd);
+  const chunks = [];
+  for (let k = 0; k < 20; k++) {
+    const t = k < 10 ? tA : tB;
+    chunks.push(chunk(k + 1, 1, common.map((c, i) => c * 3 + t[i] * 2 + (rnd() * 6) / Math.pow(i + 1, 0.75))));
+  }
+  const split = splitChapter(preparePoints(chunks).points);
+  assert.ok(split, 'Teilung erwartet');
+  assert.deepEqual(split.groups, [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]]);
+});
+
 test('splitChapter: zu kleines Kapitel wird nicht beurteilt', () => {
   const { points } = preparePoints([
     chunk(1, 1, [1, 0, 0]), chunk(2, 1, [1, 0.01, 0]), chunk(3, 1, [0, 0, 1]), chunk(4, 1, [0, 0.01, 1]),
@@ -344,4 +378,24 @@ test('project2dAsync: ein Wurf in onStep bricht ab', async () => {
     chunk(3, null, [0, 1, 0.3]), chunk(4, null, [0.1, 0.9, 0]),
   ]);
   await assert.rejects(project2dAsync(points, { onStep: () => { throw new Error('abort'); } }), /abort/);
+});
+
+test('chapterStatsAsync: gleiches Ergebnis wie synchron, gibt im Teilungs-Nulltest ab', async () => {
+  const { chapterStatsAsync } = require('../../lib/book-map.js');
+  const rnd = noiseGen(31);
+  const dim = 64;
+  const common = Array.from({ length: dim }, rnd);
+  const tA = Array.from({ length: dim }, rnd);
+  const tB = Array.from({ length: dim }, rnd);
+  const chunks = [];
+  for (let k = 0; k < 12; k++) {
+    const t = k < 6 ? tA : tB;
+    chunks.push(chunk(k + 1, 1, common.map((c, i) => c * 3 + t[i] * 1.5 + rnd())));
+  }
+  const { points } = preparePoints(chunks);
+  let steps = 0;
+  const asyncRes = await chapterStatsAsync(points, { onStep: () => { steps++; } });
+  assert.deepEqual(asyncRes, chapterStats(points));
+  assert.ok(asyncRes[0].split, 'Teilung erwartet');
+  assert.ok(steps > 0, 'onStep wurde nie gerufen');
 });

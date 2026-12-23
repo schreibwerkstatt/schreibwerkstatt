@@ -11,6 +11,7 @@
 
 import { createSpellcheckController } from './controller.js';
 import { createFormFieldSpellcheck } from './form-controller.js';
+import { addWordRequest } from './requests.js';
 import { applySpellcheckReplacement } from '../../editor/shared/apply-replacement.js';
 import { EVT } from '../../events.js';
 
@@ -37,6 +38,13 @@ export function setupSpellcheckDispatch(app) {
   const sessionIgnored = new Set();
 
   function _locale() { return 'auto'; }
+  // «Zum Wörterbuch» aus einem Popover: nach Erfolg melden, damit andere
+  // Ebenen (Stilmarkierungen: Einträge als Namen) neu laden.
+  async function _addWord(args) {
+    const ok = await addWordRequest(args);
+    if (ok) window.dispatchEvent(new CustomEvent(EVT.USER_DICTIONARY_CHANGED));
+    return ok;
+  }
   function _bookId() {
     const id = Alpine.store('nav').selectedBookId;
     return id ? Number(id) : null;
@@ -115,6 +123,7 @@ export function setupSpellcheckDispatch(app) {
         : _pageId,
       isEnabled: _isEnabled,
       getDebounceMs: _debounceMs,
+      addWord: _addWord,
       i18n: (k) => (typeof app.t === 'function' ? app.t(k) : k),
       ignored: sessionIgnored,
     });
@@ -189,6 +198,7 @@ export function setupSpellcheckDispatch(app) {
       isEnabled: _isEnabled,
       i18n: (k) => (typeof app.t === 'function' ? app.t(k) : k),
       ignored: sessionIgnored,
+      addWord: _addWord,
     });
     formCtls.set(el, ctl);
     formCtlSet.add(ctl);

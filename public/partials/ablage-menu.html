@@ -8,9 +8,15 @@
               x-show="ablageCanEdit()"
               @mousedown.prevent
               @click="ablageInsert(actionMenuTarget)"
-              :disabled="!ablageCanInsert(actionMenuTarget).ok">
+              :disabled="ablageBusyId != null || !ablageCanInsert(actionMenuTarget).ok">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
         <span x-text="$app.t('ablage.insert')"></span>
+      </button>
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+              x-show="ablageCanEdit()"
+              @click="ablageStartNote(actionMenuTarget)">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+        <span x-text="actionMenuTarget.note ? $app.t('ablage.noteEdit') : $app.t('ablage.noteAdd')"></span>
       </button>
       <div class="context-menu-sep" role="separator" x-show="ablageCanEdit()"></div>
       <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"

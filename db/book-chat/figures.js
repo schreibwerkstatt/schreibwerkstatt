@@ -8,6 +8,7 @@
 
 const { db } = require('../connection');
 require('../migrations');
+const { figureAliasesSql } = require('../figures/aliases');
 
 const _stmtPronounsPerChapter = db.prepare(`
     SELECT p.chapter_id, c.chapter_name, c.position AS chapter_position, ps.pronoun_counts
@@ -91,6 +92,16 @@ const _stmtFigureByFigId = db.prepare(
 /** Figur per fig_id (exakt), gescoped auf Buch + User (NULL-sicher). */
 function getFigureByFigId(bookId, figId, userEmail) {
   return _stmtFigureByFigId.get(bookId, figId, userEmail);
+}
+
+const _stmtFigureNameForms = db.prepare(
+      `SELECT f.weitere_namen, ${figureAliasesSql('f')} AS aliases FROM figures f WHERE f.id = ?`
+    );
+
+/** Weitere Namensspalten einer Figur (weitere_namen, aliases) — ergänzt die schlanke
+ *  Lookup-Zeile um das, was lib/figure-name-patterns.js#figurePatterns braucht. */
+function getFigureNameForms(figureId) {
+  return _stmtFigureNameForms.get(figureId) || { weitere_namen: null, aliases: null };
 }
 
 const _stmtFiguresForLookup = db.prepare(
@@ -236,6 +247,7 @@ function listRelationsOfFigure(bookId, userEmail, figureId) {
 module.exports = {
   getFigureByFigId,
   findFigureByName,
+  getFigureNameForms,
   getSceneTitle,
   getFigureName,
   getSceneTitleForUser,

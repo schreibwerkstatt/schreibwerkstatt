@@ -59,6 +59,7 @@ function getChapterFigures(bookId, chapterId, userEmail, { withYears = false, bo
     if (fy) {
       fig.jahr_im_roman   = fy.jahr_im_roman;
       fig.geburtsjahr     = fy.geburtsjahr;
+      fig.geburtsjahr_quelle = fy.geburtsjahr_quelle;
       fig.alter_im_roman  = fy.alter_im_roman;
       fig.anchor_ereignis = fy.anchor_ereignis;
       fig.anchor_kapitel  = fy.anchor_kapitel;
@@ -421,6 +422,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       welt_fakten: factsBySubj.size ? weltFaktenFor(f) : [],
       jahr_im_roman:   fy ? fy.jahr_im_roman   : null,
       geburtsjahr:     fy ? fy.geburtsjahr     : null,
+      geburtsjahr_quelle: fy ? fy.geburtsjahr_quelle : null,
       alter_im_roman:  fy ? fy.alter_im_roman  : null,
       anchor_ereignis: fy ? fy.anchor_ereignis : null,
       anchor_kapitel:  fy ? fy.anchor_kapitel  : null,
@@ -462,4 +464,5 @@ module.exports = {
   rebuildFigureAppearances,
   getChapterFigureRelations,
   getFigureWithDetails,
+  parseJsonArray: _parseJsonArray,
 };

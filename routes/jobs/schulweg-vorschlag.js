@@ -37,7 +37,7 @@ const { getBookSettings, getBookSchulsystem } = require('../../db/book-settings'
 const { activeBookSchulsystem } = require('../../lib/buchtyp');
 const { listFiguresForSchoolPath, setSchoolPathJobErgebnis } = require('../../db/figure-school-paths');
 const { resolveBirthsForFigures } = require('../../lib/figure-birth');
-const { buildFigureNamePatterns } = require('../../lib/page-index');
+const { figurePatternEntries } = require('../../lib/figure-name-patterns');
 const { buildNameIndex, foldWord } = require('../../lib/figure-age');
 const stellenLib = require('./shared/figure-stellen');
 const { schoolPath } = require('../../lib/esm-bridge');
@@ -210,7 +210,7 @@ async function runSchulwegVorschlagJob(jobId, bookId, userEmail, { nachKatalog =
     const pageTexts = await loadFigurePageTexts(bookId, userEmail, signal());
     throwIfAborted();
 
-    const nameIndex = buildNameIndex(figuren.map(f => ({ id: f.id, patterns: buildFigureNamePatterns(f.name, f.kurzname, f.weitere_namen) })));
+    const nameIndex = buildNameIndex(figurePatternEntries(figuren));
     const byFig = nameIndex ? collectStellen(pageTexts, nameIndex) : new Map();
     const blocks = figuren
       .map(f => ({ fig: f, stellen: pickStellen(byFig.get(f.id) || []) }))

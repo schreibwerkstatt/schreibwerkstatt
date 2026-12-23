@@ -7,13 +7,14 @@
 // nicht wachsen — dieselbe Begruendung wie bei routes/mybooks.js.
 // Mount-Punkt `/me/author-profile`, user-bound wie `/me/profile-stats`.
 //
-// Kein KI-Call und kein Job: Stufe 1 ist reine Messung auf bereits vorhandenen
-// Indexen (`book_lexicon`, `page_stats`). Die deutende KI-Schicht kommt spaeter
-// obendrauf und bekommt genau diese Zahlen als Vorbefund.
+// Kein KI-Call hier: GET ist reine Messung auf bereits vorhandenen Indexen
+// (`book_lexicon`, `page_stats`); die Deutung rechnet der Job `autorenprofil`
+// (routes/jobs/autorenprofil.js), PUT speichert Handarbeit oder übernimmt
+// dessen offenen Vorschlag.
 
 const express = require('express');
 const { getAuthorProfile, saveAuthorProfileText, saveAuthorProfileRun } = require('../db/author-profile');
-const { deleteProposal } = require('../db/ai-proposals');
+const { getProposal, deleteProposal } = require('../db/ai-proposals');
 const { sessionEmail } = require('../lib/acl');
 const logger = require('../logger');
 
@@ -55,17 +56,21 @@ router.get('/', (req, res) => {
  *   Text danach als bearbeitet aus. Nur der Fliesstext: die Deutungs-Listen
  *   (`konstanten`/`entwicklung`) gehoeren zum Lauf und sind kein Formularfeld,
  *   eine von Hand editierte „Entwicklung" waere eine Behauptung ohne Messung.
- * - `{ run: { profil_text, konstanten, entwicklung, basis, basis_sig } }`: ein
- *   übernommener KI-Vorschlag (Job `autorenprofil` legt ihn nur als offenen
- *   Vorschlag in `ai_proposals` ab). Setzt `edited = 0`, legt die Basis des
- *   Laufs ab, gegen die der Text später als veraltet erkannt wird, und erledigt
- *   den offenen Vorschlag.
+ * - `{ accept_proposal: { profil_text } }`: den offenen KI-Vorschlag
+ *   übernehmen (Job `autorenprofil` legt ihn nur in `ai_proposals` ab). Text,
+ *   Listen und Basis kommen aus dem gespeicherten Vorschlag, NICHT vom Client:
+ *   die Listen sind serverseitig gegen die Messung geprüft
+ *   (lib/author-profile.js#checkProfileFindings), und das soll beim Übernehmen
+ *   so bleiben. Der mitgeschickte Text ist nur der Nachweis, WELCHEN Vorschlag
+ *   die Karte gezeigt hat — hat ein neuerer Lauf ihn inzwischen ersetzt (anderer
+ *   Tab), antwortet die Route mit 409 statt einen ungesehenen Text zu speichern.
+ *   Setzt `edited = 0` und erledigt den Vorschlag.
  */
 router.put('/', jsonBody, (req, res) => {
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
-  const run = req.body?.run;
-  if (run && typeof run === 'object') return _saveRun(email, run, res);
+  const accept = req.body?.accept_proposal;
+  if (accept && typeof accept === 'object') return _acceptProposal(email, accept, res);
   const text = req.body?.profil_text;
   if (typeof text !== 'string') {
     return res.status(400).json({ error_code: 'PROFIL_TEXT_REQUIRED' });
@@ -83,23 +88,28 @@ router.put('/', jsonBody, (req, res) => {
   }
 });
 
-function _saveRun(email, run, res) {
-  const text = typeof run.profil_text === 'string' ? run.profil_text.trim() : '';
-  if (!text) return res.status(400).json({ error_code: 'PROFIL_TEXT_REQUIRED' });
+function _acceptProposal(email, accept, res) {
+  const seen = typeof accept.profil_text === 'string' ? accept.profil_text.trim() : '';
+  if (!seen) return res.status(400).json({ error_code: 'PROFIL_TEXT_REQUIRED' });
+  const p = getProposal('autorenprofil', email, null)?.payload || null;
+  const text = typeof p?.profilText === 'string' ? p.profilText.trim() : '';
+  if (!text || text !== seen) {
+    logger.info(`Autorenprofil-Vorschlag nicht übernommen: ${text ? 'inzwischen ersetzt' : 'kein offener Vorschlag'}.`);
+    return res.status(409).json({ error_code: 'AUTHOR_PROFILE_PROPOSAL_STALE' });
+  }
   if (text.length > AUTHOR_PROFILE_MAX) {
     return res.status(400).json({ error_code: 'AUTHOR_PROFILE_TOO_LONG', max: AUTHOR_PROFILE_MAX });
   }
   const list = (v) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
+  const konstanten = list(p.konstanten), entwicklung = list(p.entwicklung);
   try {
     saveAuthorProfileRun(email, {
-      profilText: text,
-      konstanten: list(run.konstanten),
-      entwicklung: list(run.entwicklung),
-      basis: list(run.basis),
-      basisSig: typeof run.basis_sig === 'string' ? run.basis_sig : null,
+      profilText: text, konstanten, entwicklung,
+      basis: list(p.basis),
+      basisSig: typeof p.basisSig === 'string' ? p.basisSig : null,
     });
     deleteProposal('autorenprofil', email, null);
-    logger.info(`Autorenprofil aus KI-Vorschlag übernommen: ${text.length} Zeichen, ${list(run.konstanten).length} Konstanten, ${list(run.entwicklung).length} Entwicklungen.`);
+    logger.info(`Autorenprofil aus KI-Vorschlag übernommen: ${text.length} Zeichen, ${konstanten.length} Konstanten, ${entwicklung.length} Entwicklungen.`);
     res.json({ ok: true });
   } catch (e) {
     logger.error('[me/author-profile] Schreibfehler: ' + e.message, { user: email });

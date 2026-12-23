@@ -36,6 +36,9 @@ const CATALOG_LISTS = [
   'referenceSzenen()',
   'referenceEreignisse()',
   'referenceWeltfaktenItems()',
+  'referencePlanBeats()',       // Buch-Scope: alle aktiven Beats, je bis zu sechs Verweis-Chips
+  'referenceRechercheItems()',
+  'referenceQuellen()',
   'jsErrorsList',          // Admin: JS-Fehler (bis 500 Zeilen mit Stack/User-Agent)
 ];
 

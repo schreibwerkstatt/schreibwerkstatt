@@ -26,7 +26,7 @@
   <div x-show="bookSettingsLoading" x-skeleton="5" x-cloak></div>
 
   <div x-show="!bookSettingsLoading"
-       x-data="tabs(['book','goals','context','school','sources','share','publication','expose','series','sync','danger'])"
+       x-data="tabs(['book','goals','context','aids','school','sources','share','publication','expose','series','sync','danger'])"
        x-modelable="value" x-model="bookSettingsTab">
 
     <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
@@ -37,6 +37,8 @@
               x-text="$app.t('book.settings.tab.goals')"></button>
       <button class="tabs-btn" x-bind="tabBtn('context')"
               x-text="$app.t('book.settings.tab.context')"></button>
+      <button class="tabs-btn" x-bind="tabBtn('aids')"
+              x-text="$app.t('book.settings.tab.aids')"></button>
       <button class="tabs-btn" x-bind="tabBtn('school')"
               x-show="schulAbschnittSichtbar()" x-cloak
               x-text="$app.t('book.settings.tab.school')"></button>
@@ -63,6 +65,8 @@
     <!-- @include book-settings-goals -->
 
     <!-- @include book-settings-context -->
+
+    <!-- @include book-settings-aids -->
 
     <!-- @include book-settings-school -->
 

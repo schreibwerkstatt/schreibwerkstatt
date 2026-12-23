@@ -78,6 +78,53 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
+  test('Tippen blendet die Marken des Absatzes nicht aus — nur die am Caret entfällt', async ({ page }) => {
+    await enterNotebookEdit(page);
+    // Ein langer Absatz wie im Manuskript: Marken vorn, getippt wird am Ende.
+    await seedCaret(page, `<p id="z">Das war eigentlich klar. Der Garten lag still, im Garten blühte nichts. ${LONG} Am Ende stand er wirklich</p>`, '#z', 'end');
+    await arm(page);
+    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['eigentlich', 'einfach', 'wirklich']);
+    expect(await hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten']);
+    expect(await hlSize(page, 'style-long')).toBe(1);
+
+    // Direkt nach dem Tastendruck, vor der Entprellung: das Wort am Caret
+    // («wirklich», wird gerade weitergetippt) verliert die Marke, der Rest bleibt.
+    await page.keyboard.type('x');
+    expect(await hlTexts(page, 'style-filler')).toEqual(['eigentlich', 'einfach']);
+    expect(await hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten']);
+    expect(await hlSize(page, 'style-long')).toBe(1);
+
+    // Neuberechnung danach: «wirklichx» ist kein Füllwort.
+    await page.waitForTimeout(550);
+    expect(await hlTexts(page, 'style-filler')).toEqual(['eigentlich', 'einfach']);
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
+  test('Wiederholung nach Grundform (Lexikon nachgeladen) und ohne Namen aus dem Benutzer-Wörterbuch', async ({ page }) => {
+    const word = 'Gwunderbach';
+    await enterNotebookEdit(page);
+    await page.evaluate(async (w) => {
+      await fetch('/dictionary', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: w, bookId: 0, lang: '*' }) });
+      window.dispatchEvent(new CustomEvent('user-dictionary:changed'));
+    }, word);
+    try {
+      // «ging»/«gegangen» = gehen, «Hauses»/«Haus» = Haus; «Gwunderbachs» ist
+      // Genitiv eines Wörterbuch-Namens und keine Wiederholung.
+      await seedCaret(page, `<p>Er ging zum Haus. ${word} stand vor dem Tor des Hauses. ${word}s Hund war gegangen.</p>`, 'p', 'end');
+      await arm(page, { cats: { filler: false, weak: false, long: false, repeat: true } });
+      await expect.poll(() => hlTexts(page, 'style-repeat'), { timeout: 15000 }).toEqual(['ging', 'Haus', 'Hauses', 'gegangen']);
+      // Das Lexikon liegt unter vendor/ (Vendor-Cache des Service Workers).
+      expect(await page.evaluate(async () => (await fetch('/vendor/german-pos-dict-1.2.4.dict', { method: 'HEAD' })).status)).toBe(200);
+    } finally {
+      await page.evaluate(async (w) => {
+        await fetch('/dictionary', { method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ word: w, bookId: 0, lang: '*' }) });
+        window.__app.cancelEdit();
+      }, word);
+    }
+  });
+
   test('Abschalten leert alle Marken und meldet leere Blöcke; Kategorie einzeln aus', async ({ page }) => {
     await enterNotebookEdit(page);
     await seedCaret(page, '<p>Das war eigentlich wirklich klar.</p>', 'p', 'end');
@@ -128,6 +175,37 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
+  test('Tooltip: Weg von der Marke zum Tooltip schliesst nicht, zurück aufs Wort bleibt er offen', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seedCaret(page, '<p>Das war eigentlich klar und deutlich zu sehen.</p><p>Danach folgt ein zweiter Absatz ohne Marken.</p>', 'p', 'end');
+    await arm(page, { cats: { filler: true, weak: false, long: false, repeat: false } });
+    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['eigentlich']);
+    const w = await page.evaluate(() => {
+      const b = [...CSS.highlights.get('style-filler')][0].getBoundingClientRect();
+      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), right: b.right };
+    });
+    const tip = page.locator('.style-tip');
+    await page.mouse.move(w.x, w.y);
+    await expect(tip).toBeVisible();
+
+    // Langsam (1 px je Schritt) senkrecht hinunter in den Tooltip: die Lücke
+    // zwischen Wort und Tooltip darf ihn nicht schliessen.
+    const tb = await tip.boundingBox();
+    for (let y = w.y; y <= Math.round(tb.y) + 10; y++) await page.mouse.move(w.x, y);
+    await page.waitForTimeout(400);
+    await expect(tip).toBeVisible();
+
+    // Vom Tooltip direkt zurück aufs selbe Wort: bleibt offen.
+    await page.mouse.move(w.x, w.y);
+    await page.waitForTimeout(600);
+    await expect(tip).toBeVisible();
+
+    // Auf unmarkierten Text: geht (nach kurzer Schonfrist) zu.
+    await page.mouse.move(w.right + 40, w.y);
+    await expect(tip).toBeHidden();
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
   test('Vier Kategorien: Adverb und Passiv teilen Marke und Schalter, Tooltip nennt die Regel', async ({ page }) => {
     await enterNotebookEdit(page);
     expect(await page.evaluate(() => window.__app.styleMarkKinds())).toEqual(['filler', 'weak', 'long', 'repeat']);
@@ -158,6 +236,67 @@ test.describe('Notebook — Stilmarkierungen', () => {
       shell.styleMarks = normalizeStyleMarkPrefs({ ...shell.styleMarks, cats: { filler: false, long: false, repeat: false, adverb: false, passive: false } });
     });
     await expect.poll(() => hlSize(page, 'style-weak')).toBe(0);
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
+  // Tooltip am Wort `word` per Tastaturweg öffnen.
+  async function tipAt(page, word) {
+    await page.mouse.move(0, 0);
+    await page.evaluate(([s, w]) => {
+      const t = document.querySelector(`${s} p`).firstChild;
+      const i = t.nodeValue.indexOf(w) + 2;
+      getSelection().setBaseAndExtent(t, i, t, i);
+    }, [EDIT_SEL, word]);
+    await page.evaluate(() => window.__app.styleMarksTipAtCaret());
+    const tip = page.locator('.style-tip');
+    await expect(tip).toBeVisible();
+    return tip;
+  }
+
+  test('Aktionen je Kategorie: Füllwort entfernen (Satzanfang, Undo), Wiederholung öffnet den Picker direkt', async ({ page }) => {
+    await page.route('**/openthesaurus/synonyms?*', (route) => route.fulfill({ json: { synonyme: [{ wort: 'Park' }], disabled: false } }));
+    await page.route('**/jobs/synonym', (route) => route.fulfill({ json: { jobId: 'syn-sm' } }));
+    await page.route('**/jobs/syn-sm', (route) => route.fulfill({
+      json: { id: 'syn-sm', type: 'synonym', status: 'done', progress: 100, result: { synonyme: [], model: 'mock' } },
+    }));
+    await enterNotebookEdit(page);
+    const html = '<p>Eigentlich lag der Garten still, im Garten blühte nichts.</p>';
+    await seedCaret(page, html, 'p', 'end');
+    await arm(page, { cats: { filler: true, weak: false, long: false, repeat: true } });
+    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['Eigentlich']);
+
+    // Füllwort: nur «Entfernen» + «Kategorie ausblenden».
+    let tip = await tipAt(page, 'Eigentlich');
+    await expect(tip.locator('[data-action="synonyms"]')).toHaveCount(0);
+    await tip.locator('[data-action="remove"]').click();
+    await expect(tip).toBeHidden();
+    expect(await readHtml(page)).toBe('<p>Lag der Garten still, im Garten blühte nichts.</p>');
+
+    // Eigener Undo-Schritt: der Editor-Stack holt das Wort zurück.
+    await page.evaluate(() => window.__app.notebookUndo());
+    await expect.poll(() => readHtml(page)).toBe(html);
+
+    // Wiederholung: nur «Synonyme», der Picker lädt ohne Zwischenmenü.
+    await expect.poll(() => hlTexts(page, 'style-repeat')).toEqual(['Garten', 'Garten']);
+    tip = await tipAt(page, 'Garten');
+    await expect(tip.locator('[data-action="remove"]')).toHaveCount(0);
+    await tip.locator('[data-action="synonyms"]').click();
+    await expect(page.locator('.synonym-menu')).toBeHidden();
+    await expect(page.locator('.synonym-picker')).toBeVisible();
+    await expect(page.locator('.synonym-picker .synonym-word').first()).toHaveText('Park');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
+  test('Adverb: «Entfernen» und «Synonyme»; vor Satzzeichen fällt das Leerzeichen davor', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seedCaret(page, '<p>Er ging langsam.</p>', 'p', 'end');
+    await arm(page, { cats: { filler: false, weak: true, long: false, repeat: false } });
+    await expect.poll(() => hlTexts(page, 'style-weak')).toEqual(['langsam']);
+    const tip = await tipAt(page, 'langsam');
+    await expect(tip.locator('[data-action="synonyms"]')).toHaveCount(1);
+    await tip.locator('[data-action="remove"]').click();
+    expect(await readHtml(page)).toBe('<p>Er ging.</p>');
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 });

@@ -13,6 +13,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { activeFigureSql } = require('./figures/active');
+const { figureAliasesSql } = require('./figures/aliases');
 require('./migrations');
 
 const _parse = (s, fallback) => {
@@ -68,13 +69,15 @@ function findFigureForSchoolPath(bookId, figId, userEmail) {
 
 const _listFigs = db.prepare(`
   SELECT f.id, f.fig_id, f.name, f.kurzname, f.weitere_namen, f.geburtstag,
+         ${figureAliasesSql('f')} AS aliases,
          sp.source, sp.weg, sp.einschulung_jahr, sp.repetitionen_json
   FROM figures f
   LEFT JOIN figure_school_paths sp ON sp.figure_id = f.id
   WHERE f.book_id = ? AND f.user_email IS ? AND f.stale = 0
   ORDER BY f.sort_order, f.id
 `);
-/** Aktive Figuren eines Users im Buch samt ihrem Schulweg (Job). */
+/** Aktive Figuren eines Users im Buch samt ihrem Schulweg und allen Namensspalten
+ *  (weitere_namen, aliases — für lib/figure-name-patterns.js#figurePatternEntries). */
 function listFiguresForSchoolPath(bookId, userEmail) {
   return _listFigs.all(bookId, userEmail || null);
 }
@@ -128,7 +131,19 @@ function clearSchoolPathVorschlag(figureId) {
   _setVorschlag.run(null, figureId);
 }
 
+/** KI-Vorschlag übernehmen: Felder setzen (source 'ki') und den Vorschlag leeren —
+ *  eine Transaktion, sonst bliebe nach einem Fehler im zweiten Schritt der Vorschlag
+ *  offen stehen, obwohl er schon in den Feldern steckt. Liefert den neuen Stand. */
+function acceptSchoolPathVorschlag(figureId, fields) {
+  return db.transaction(() => {
+    setSchoolPath(figureId, fields, 'ki');
+    clearSchoolPathVorschlag(figureId);
+    return getSchoolPath(figureId);
+  })();
+}
+
 module.exports = {
+  acceptSchoolPathVorschlag,
   listSchoolPaths,
   getSchoolPath,
   findFigureForSchoolPath,

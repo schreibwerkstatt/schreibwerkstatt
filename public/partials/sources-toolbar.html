@@ -21,7 +21,7 @@
       <span x-text="$app.t('sources.detect.open')"></span>
     </button>
     <button type="button" class="btn-compact" @click="pickSourcePdf()" :disabled="sourcesBusy || srcPdfBusy">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#upload"/></svg>
       <span x-text="srcPdfBusy ? $app.t('sources.pdfDraft.running') : $app.t('sources.pdfDraft.open')"></span>
     </button>
     <!-- Literatur-Import (BibTeX/RIS): Panel-Fragment partials/sources-import.html -->

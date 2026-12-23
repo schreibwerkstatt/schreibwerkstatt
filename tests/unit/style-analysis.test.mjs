@@ -15,6 +15,10 @@ import {
 const require = createRequire(import.meta.url);
 process.env.SESSION_SECRET = process.env.SESSION_SECRET || 'test-secret';
 const { computeStyleStats } = require('../../lib/page-index.js');
+const { createLemmatizer } = require('../../lib/lexicon/lemma.js');
+const { makeRepetitionKey } = require('../../public/js/shared/repetition-key.js');
+// Derselbe Grundform-Schlüssel, den die Heatmap nimmt — im Browser lädt die Karte das Lexikon nach.
+const repetitionKey = makeRepetitionKey(createLemmatizer());
 
 const count = (hits, kind) => hits.filter(h => h.kind === kind).length;
 const countRule = (hits, rule) => hits.filter(h => h.kind === 'weak' && h.rule === rule).length;
@@ -91,7 +95,54 @@ test('Wiederholung: Stoppwörter, kurze Wörter und Namen zählen nicht', () => 
   const only = { filler: false, weak: false, long: false };
   const text = 'Anna sagte nicht viel. Anna sagte nicht viel. Und und und.';
   const hits = analyzeStyleText(text, { cats: only, extraStopwords: nameStopwords(['Anna Berg']) });
-  assert.deepEqual([...new Set(hits.map(h => h.token))], ['sagte', 'viel']);
+  // «viel» ist Funktionswort (shared/function-words-de.js), «nicht» Basis-Stoppwort.
+  assert.deepEqual([...new Set(hits.map(h => h.token))], ['sagte']);
+});
+
+test('Wiederholung: Funktionswörter zählen nicht — in Marken und Heatmap gleich', () => {
+  const only = { filler: false, weak: false, long: false };
+  // Grammatik, die ohne volle Liste jede Wiederholung anführte (Prod-Abschnitt
+  // «Die zerbrochene Familie»: «sich» 36×, «konnte» 15×), plus ß-Form «muß».
+  const text = Array(4).fill('Er konnte sich nicht wehren, er wollte es nicht, er muß gehen, diese Mauer würde fallen.').join(' ');
+  const hits = analyzeStyleText(text, { cats: only, language: 'de', repetitionKey });
+  assert.deepEqual([...new Set(hits.map(h => h.token))].sort(), ['fallen', 'gehen', 'mauer', 'wehren']);
+  const top = JSON.parse(computeStyleStats(text, { language: 'de' }).repetition_data).top.map(t => t.word).sort();
+  assert.deepEqual(top, ['fallen', 'gehen', 'mauer', 'wehren']);
+
+  const en = Array(4).fill('She would have known that there was nothing left.').join(' ');
+  const enHits = analyzeStyleText(en, { cats: only, language: 'en' });
+  assert.deepEqual([...new Set(enHits.map(h => h.token))].sort(), ['known', 'left']);
+});
+
+test('Wiederholung: Genitiv eines Namens zählt wie der Name — in Marken und Heatmap gleich', () => {
+  const only = { filler: false, weak: false, long: false };
+  // Prod «Die zerbrochene Familie»: «Stefans» stand als Wiederholung da, obwohl
+  // «Stefan» als Figur gefiltert war. Namen auf s/x/z: Apostroph-Genitiv
+  // («Hans'») liefert der Tokenizer als Grundform; englisch «Stefan's».
+  const names = ['Stefan', 'Hans Muster', 'Tom'];
+  const text = Array(3).fill("Stefans Blick traf Hans' Hand, Stefan's Hut, Toms Tasche.").join(' ');
+  const hits = analyzeStyleText(text, { cats: only, extraStopwords: nameStopwords(names), repetitionKey });
+  assert.deepEqual([...new Set(hits.map(h => h.token))].sort(), ['blick', 'hand', 'tasche', 'treffen']);
+  const extra = nameStopwords(names);
+  const top = JSON.parse(computeStyleStats(text, { language: 'de', extraStopwords: extra }).repetition_data).top.map(t => t.word).sort();
+  assert.deepEqual(top, ['blick', 'hand', 'tasche', 'treffen']);
+});
+
+test('Wiederholung nach Grundform — in Marken und Heatmap gleich, ohne Lexikon Wortform', () => {
+  const only = { filler: false, weak: false, long: false };
+  // «Hauses»/«Haus», «ging»/«gehen»/«gegangen» sind je eine Wiederholung;
+  // «Sucht» (Nomen, mitten im Satz gross) ist nicht «suchen».
+  const text = 'Er ging zum Haus. Vor dem Hauses Tür sucht er. Dann wollte er gehen, die Sucht war gegangen.';
+  const hits = analyzeStyleText(text, { cats: only, language: 'de', repetitionKey });
+  const byToken = (hs) => [...new Set(hs.map(h => h.token))].sort();
+  assert.deepEqual(byToken(hits), ['gehen', 'haus']);
+  assert.deepEqual(hits.filter(h => h.token === 'gehen').map(h => text.slice(h.start, h.end)), ['ging', 'gehen', 'gegangen']);
+  const page = Array(3).fill(text).join(' ');
+  const top = JSON.parse(computeStyleStats(page, { language: 'de' }).repetition_data).top.map(t => t.word);
+  for (const w of ['gehen', 'haus', 'sucht', 'suchen']) assert.ok(top.includes(w), w);
+  // Ohne Schlüssel (Lexikon im Browser noch nicht geladen): Wortformen — dann
+  // sind «sucht» und «Sucht» eins, «ging» und «gehen» zwei.
+  assert.deepEqual(byToken(analyzeStyleText(text, { cats: only, language: 'de' })), ['sucht']);
 });
 
 test('Wiederholung: Kette über Absatzgrenzen markiert jede Stelle einmal', () => {

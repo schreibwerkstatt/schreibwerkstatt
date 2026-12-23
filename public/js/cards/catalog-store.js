@@ -29,6 +29,23 @@ export function assignCatalogList(key, bookId, list, build = (l) => l) {
   return true;
 }
 
+// Zahl je Array-Identität einer Katalog-Liste — Getter für `$watch`, die nur auf
+// eine neu zugewiesene Liste reagieren sollen. Alpine 3.17.6 stringifiziert einen
+// Objekt-Wert im Watch-Effekt (reaktive Lese-Abhängigkeit auf jedes Element) und
+// klont ihn per JSON.parse(JSON.stringify) als alten Wert: bei einigen hundert
+// Figuren teuer, und jede Mutation eines Elements feuerte mit. Hier wird nur die
+// Store-Eigenschaft gelesen, das Array selbst roh (`Alpine.raw`) nachgeschlagen.
+// Loader weisen neu zu (assignCatalogList, filter), darum reicht die Identität.
+const _listTokens = new WeakMap();
+let _nextListToken = 0;
+export function catalogListToken(key) {
+  const raw = window.Alpine.raw(window.Alpine.store('catalog')[key]);
+  if (!raw || typeof raw !== 'object') return 0;
+  let t = _listTokens.get(raw);
+  if (t == null) { t = ++_nextListToken; _listTokens.set(raw, t); }
+  return t;
+}
+
 export function registerCatalogStore() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.store('catalog', {

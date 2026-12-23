@@ -194,13 +194,14 @@ export function autoGranularity(spanDays) {
 // heute existiert noch nicht, die Inhalts-Linie endete sonst gestern. Je Buch
 // aus `booksDetail` (Live-Stand page_stats) eine Zeile mit `recorded_at = today`;
 // Felder ohne Live-Wert (Wortformen, Kapitel, Lesbarkeit, Import-Zaehler)
-// traegt sie aus dem juengsten Snapshot des Buchs weiter. Eine schon
-// vorhandene heutige Zeile (Import-Sync) ersetzt sie — live ist frischer.
+// traegt sie aus dem juengsten Snapshot des Buchs weiter — eine schon
+// vorhandene heutige Zeile (Import-Sync) eingeschlossen, sie ist der frischeste
+// Stand dieser Felder. Zeichen/Woerter/Abschnitte ersetzt der Live-Stand.
 // Buecher ohne Inhalt und ohne Snapshot bleiben draussen.
 export function withLiveToday(historyRows, booksDetail, todayIso) {
   const rows = Array.isArray(historyRows) ? historyRows : [];
   if (!Array.isArray(booksDetail) || !booksDetail.length || !todayIso) return rows;
-  const latest = latestSnapshotPerBook(rows.filter(r => r.recorded_at < todayIso));
+  const latest = latestSnapshotPerBook(rows.filter(r => r.recorded_at <= todayIso));
   const live = [];
   for (const b of booksDetail) {
     const prev = latest.get(b.book_id);

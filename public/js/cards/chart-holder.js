@@ -4,7 +4,9 @@
 // Alpines Reaktivitäts-Proxy beschädigt Chart.js-Objekte. Ein Canvas kann keine
 // CSS-Custom-Properties auflösen, darum muss bei einem `data-theme`-Wechsel neu
 // gezeichnet werden — der Observer dafür kommt aus graph-kit (observeThemeChange),
-// derselben Quelle wie beim Figuren-Graph.
+// derselben Quelle wie beim Figuren-Graph. Er feuert auch bei einem Sprachwechsel
+// (`lang` am Dokument): Legende, Achsen und Kennzahlen der Karte entstehen beim
+// Zeichnen über t() und stünden sonst in der alten Sprache.
 //
 //   const holder = createChartHolder();
 //   holder.ensureThemeRedraw(() => { holder.destroy(); component.render(); });
@@ -31,10 +33,10 @@ export function createChartHolder() {
     destroy() {
       if (chart) { chart.destroy(); chart = null; }
     },
-    /** Observer einmalig anhängen. `onTheme` läuft nur, solange ein Chart steht. */
+    /** Observer einmalig anhängen (Theme + Sprache). `onTheme` läuft nur, solange ein Chart steht. */
     ensureThemeRedraw(onTheme) {
       if (observer) return;
-      observer = observeThemeChange(() => { if (chart) onTheme(); });
+      observer = observeThemeChange(() => { if (chart) onTheme(); }, { alsoLocale: true });
     },
     disconnect() {
       if (observer) { observer.disconnect(); observer = null; }

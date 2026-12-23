@@ -93,7 +93,9 @@ export const crudMethods = {
       ? this._findChapter(chapterId)?.node : null;
     const bookId = nav.selectedBookId;
     try {
-      await contentRepo.updatePage(id, { name: newName });
+      // bookId: der Buch-Baum traegt die Abschnittsnamen — ohne Cache-Bust
+      // zeigte der naechste Kaltstart aus dem SW-Cache den alten Namen.
+      await contentRepo.updatePage(id, { name: newName }, { bookId });
       if (!isSelectedBook(bookId)) return false; // wie _doRenameChapter
       const page = this._findPage(id);
       if (page) page.name = newName;
@@ -131,11 +133,11 @@ export const crudMethods = {
     // gleichnamig mit, wie in der Sidebar (tree/load.js#createChapter). Vor dem
     // Anlegen messen, solange der Workstate noch der alte ist.
     const withFirstSection = window.__app._bookUsesSingleSectionChapters();
+    const bookId = Alpine.store('nav').selectedBookId;
     let createdId = null;
-    let pageId = null;
     const ok = await this._runMutation(async (assertBook) => {
       const created = await contentRepo.createChapter({
-        book_id: parseInt(Alpine.store('nav').selectedBookId, 10),
+        book_id: parseInt(bookId, 10),
         name,
       });
       assertBook();
@@ -147,8 +149,18 @@ export const crudMethods = {
       this.chapterOpen = { ...this.chapterOpen, [created.id]: true };
       await this._rerender();
     }, 'bookOrganizer.createFailed');
-    if (ok && createdId != null && withFirstSection) pageId = await this._createTwinSection(createdId, name);
-    if (ok && createdId != null) this._recordCreateChapter(createdId, name, pageId);
+    if (ok && createdId != null) await this._finishCreatedChapter(bookId, createdId, name, withFirstSection);
+  },
+
+  // Gemeinsamer Abschluss von createChapter/createSubchapter: Erst-Abschnitt im
+  // Ein-Abschnitt-Buch, dann der Verlaufsschritt. Beides nur, solange das Buch
+  // noch gewaehlt ist — sonst landete der Abschnitt mit fremder Kapitel-ID im
+  // neuen Buch bzw. der Schritt im frisch geleerten Verlauf des neuen Buchs.
+  async _finishCreatedChapter(bookId, chapterId, name, withFirstSection) {
+    if (!isSelectedBook(bookId)) return;
+    const pageId = withFirstSection ? await this._createTwinSection(chapterId, name) : null;
+    if (!isSelectedBook(bookId)) return;
+    this._recordCreateChapter(chapterId, name, pageId);
   },
 
   // Buch aus lauter Ein-Abschnitt-Kapiteln: der erste Abschnitt eines neuen
@@ -302,7 +314,7 @@ export const crudMethods = {
       return;
     }
     if (ch.pages.length > 0) {
-      root.setStatus(root.t('bookOrganizer.chapterNotEmpty', { name: ch.name, n: ch.pages.length }));
+      root.setStatus(root.tn('bookOrganizer.chapterNotEmpty', ch.pages.length, { name: ch.name }));
       return;
     }
     if ((ch.subchapters?.length || 0) > 0) {
@@ -363,11 +375,11 @@ export const crudMethods = {
     if (!name) return;
     // Vor dem Anlegen messen, solange der Workstate noch der alte ist (wie createChapter).
     const withFirstSection = root._bookUsesSingleSectionChapters();
+    const bookId = Alpine.store('nav').selectedBookId;
     let createdId = null;
-    let pageId = null;
     const ok = await this._runMutation(async (assertBook) => {
       const created = await contentRepo.createChapter({
-        book_id: parseInt(Alpine.store('nav').selectedBookId, 10),
+        book_id: parseInt(bookId, 10),
         name,
         parent_chapter_id: parentChapterId,
       });
@@ -396,22 +408,27 @@ export const crudMethods = {
       this._mirrorChapterOrderInRoot();
       await this._reattachSortables();
     }, 'bookOrganizer.createFailed');
-    if (ok && createdId != null && withFirstSection) pageId = await this._createTwinSection(createdId, name);
-    if (ok && createdId != null) this._recordCreateChapter(createdId, name, pageId);
+    if (ok && createdId != null) await this._finishCreatedChapter(bookId, createdId, name, withFirstSection);
   },
 
   // Gelöschte Seiten landen im Papierkorb (page_deletions) — darum ist das
   // Loeschen ueber die History umkehrbar: Undo stellt sie wieder her und setzt
   // sie an ihre alte Stelle (history.js#_restoreDeletedPage). Position VOR dem
   // Loeschen merken, danach ist die Seite aus dem Workstate verschwunden.
+  // Rueckfrage VOR der Speicher-Sperre (wie deleteChapter): sonst stuende die
+  // ganze Karte gesperrt, solange der Dialog offen ist.
   async deletePage(id) {
     const root = window.__app;
     const page = this._findPage(id);
     if (!page) return;
-    const pos = this._pagePosition(id);
     const name = page.name;
-    const ok = await this._deletePageRaw(id, { name, confirm: true });
-    if (!ok) return;
+    const bookId = Alpine.store('nav').selectedBookId;
+    if (!await root.confirmDeletePage(name)) return;
+    // Waehrend des Dialogs kann die Seite verschwunden oder das Buch gewechselt sein.
+    if (!isSelectedBook(bookId) || !this._findPage(id)) return;
+    const pos = this._pagePosition(id);
+    const ok = await this._deletePageRaw(id, { name });
+    if (!ok || !isSelectedBook(bookId)) return;
     this._recordDeletePage(id, name, pos.chapterId, pos.index);
     root.setStatus(root.t('bookOrganizer.deletedUndoHint', { name }), false, 5000);
   },

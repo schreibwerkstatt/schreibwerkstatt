@@ -309,3 +309,75 @@ test('buchlandkarte: eigene Pole gehen in den Lauf, KI-Benennung beschriftet die
     return c ? [c.options.scales.x.title.text, c.options.scales.y.title.text].join(' | ') : '';
   })).toMatch(/Geschäft.*Tony.*\|.*(Buchverlauf|Reading order)/);
 });
+
+test('buchlandkarte: Pole vor dem ersten Lauf wählbar, gescheiterter Lauf lässt Karte und Auswahl stehen', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  const ids = await page.evaluate(() => window.Alpine.store('nav').pages.map(p => p.id));
+  expect(ids.length).toBeGreaterThanOrEqual(3);
+
+  // Die Karte trägt auch den Redundanz-Radar, der denselben Status ohne Kandidaten fragt.
+  const statusUrls = [];
+  await page.route('**/search/semantic/status*', (route) => {
+    statusUrls.push(route.request().url());
+    return route.fulfill(jsonResponse({
+      enabled: true, indexed: true, byKind: [{ kind: 'page', chunks: 40 }],
+      poleCandidates: [{ kind: 'figure', id: 7, name: 'Tony' }, { kind: 'location', id: 3, name: 'Kontor' }],
+    }));
+  });
+  await page.route('**/jobs/book-map', (route) => {
+    const body = JSON.parse(route.request().postData() || '{}');
+    return route.fulfill(jsonResponse({ jobId: body.poles ? 'bm-fail' : 'bm-ok' }));
+  });
+  await page.route('**/jobs/bm-ok', (route) => route.fulfill(jsonResponse({
+    id: 'bm-ok', type: 'book-map', status: 'done', progress: 100,
+    result: {
+      model: 'bge-m3', options: { granularity: 'page', poles: null },
+      pages: ids.map(id => ({ id, chapterId: null, chunks: 1 })),
+      projection: {
+        mode: 'pca', granularity: 'page', thinned: 0,
+        axes: [{ kind: 'pc', variance: 0.3 }, { kind: 'pc', variance: 0.1 }],
+        points: ids.map((id, i) => ({ id, chapterId: null, ix: null, c: [i / ids.length - 0.5, (i % 2) - 0.5] })),
+      },
+      matrix: { size: ids.length, bins: ids.map(id => [id]), data: matrixFor(ids, () => null), kernel: 4, novelty: ids.map(() => null), boundaries: [], echoes: [] },
+      chapters: [], outliers: [], explainedVariance: 0.4,
+      truncatedPages: 0, totalPages: ids.length, missingPages: 0, stalePages: 0, lastIndexedAt: null, computedAt: '2026-02-02T00:00:00.000Z',
+    },
+  })));
+  await page.route('**/jobs/bm-fail', (route) => route.fulfill(jsonResponse({
+    id: 'bm-fail', type: 'book-map', status: 'error', progress: 0,
+    error: 'job.error.bookMapPoleMissing', errorParams: { name: 'Kontor' },
+  })));
+
+  await page.evaluate(() => {
+    window.Alpine.store('config').semanticSearchEnabled = true;
+    window.__app.toggleBuchlandkarteCard();
+  });
+  const card = page.locator(CARD);
+  await expect.poll(() => statusUrls.some(u => u.includes('pole_candidates=1'))).toBe(true);
+
+  // Ohne je gerechnete Karte: Figur und Ort stehen schon zur Wahl.
+  await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(1).click();
+  const poles = card.locator('.buchlandkarte-poles .buchlandkarte-pole');
+  await poles.nth(0).locator('.combobox-trigger').click();
+  await expect(poles.nth(0).locator('.combobox-option').filter({ hasText: 'Tony' })).toBeVisible();
+  await poles.nth(0).locator('.combobox-option').filter({ hasText: 'Tony' }).click();
+  await poles.nth(1).locator('.combobox-trigger').click();
+  await poles.nth(1).locator('.combobox-option').filter({ hasText: 'Kontor' }).click();
+
+  // Erst eine PCA-Karte rechnen, dann scheitert der Pol-Lauf.
+  await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(0).click();
+  await card.locator('.buchlandkarte-toolbar button.primary').click();
+  await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));
+  await card.locator('.buchlandkarte-options .seg-toggle').nth(1).locator('button').nth(1).click();
+  await card.locator('.buchlandkarte-toolbar button.primary').click();
+
+  await expect(card).toContainText('Kontor');
+  await page.waitForFunction(() => !!window.Chart?.getChart(document.getElementById('bookMapCanvas')));
+  const state = await page.evaluate(() => {
+    const el = document.querySelector('#buchlandkarte-panel-map');
+    const d = window.Alpine.$data(el);
+    return { mode: d.bookMapResult?.projection?.mode, axisMode: d.bookMapAxisMode, xa: d.bookMapPoles.xa.sel, xb: d.bookMapPoles.xb.sel };
+  });
+  expect(state).toEqual({ mode: 'pca', axisMode: 'poles', xa: 'figure:7', xb: 'location:3' });
+});

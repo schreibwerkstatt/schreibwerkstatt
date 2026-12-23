@@ -3,7 +3,7 @@
      Include-Marker in page-revisions.html, im Scope von pageRevisionsCard. -->
 <!-- Scroll-Sperre der Seite als Klasse am <html> (page-revision-viewer.css):
      globaler Zustand als Klasse, nie per html:has() (public/css/CLAUDE.md). -->
-<dialog class="revision-viewer"
+<dialog class="dialog-shell revision-viewer"
         x-ref="viewerDialog"
         x-effect="document.documentElement.classList.toggle('revision-viewer-open', viewerOpen)"
         @close="viewerOpen && dismissViewer()"
@@ -12,13 +12,13 @@
         @keydown.right="onViewerArrow($event, 'next')"
         @keydown.window.capture.enter="onViewerRestoreKey($event)">
   <template x-if="viewerOpen && viewerRev">
-    <div class="revision-viewer__inner">
-      <header class="revision-viewer__head">
+    <div class="dialog-shell__inner">
+      <header class="dialog-shell__head revision-viewer__head">
         <div class="revision-viewer__meta">
           <!-- Anheften + Name im Titel. Angeheftet = von der Retention
                ausgenommen; mit Schreibrecht ist der Name direkt im Titel
                editierbar, ohne Schreibrecht steht er als Text. -->
-          <h2 class="revision-viewer__title">
+          <h2 class="card-title revision-viewer__title">
             <button type="button"
                     class="revision-viewer__pin"
                     x-show="canWrite() || viewerRev.pinned"
@@ -130,10 +130,10 @@
         </div>
       </div>
 
-      <footer class="revision-viewer__foot">
+      <footer class="dialog-shell__actions revision-viewer__foot">
         <div class="revision-viewer__nav">
           <button type="button"
-                  class="revision-viewer__btn"
+                  class="confirm-dialog-btn"
                   @click="gotoRev('prev')"
                   :disabled="!hasPrevRev()"
                   :data-tip="$app.t('editor.revisions.viewer.prevTitle')">
@@ -141,7 +141,7 @@
             <span x-text="$app.t('editor.revisions.viewer.prev')"></span>
           </button>
           <button type="button"
-                  class="revision-viewer__btn"
+                  class="confirm-dialog-btn"
                   @click="gotoRev('next')"
                   :disabled="!hasNextRev()"
                   :data-tip="$app.t('editor.revisions.viewer.nextTitle')">
@@ -151,18 +151,18 @@
         </div>
         <div class="revision-viewer__foot-actions">
           <button type="button"
-                  class="revision-viewer__btn"
+                  class="confirm-dialog-btn confirm-dialog-btn--cancel"
                   @click="dismissViewer()"
                   x-text="$app.t('editor.revisions.viewer.close')"></button>
           <button type="button"
-                  class="revision-viewer__btn"
+                  class="confirm-dialog-btn"
                   x-show="canWrite() && hasViewerPrev()"
                   @click="restorePreviousFromViewer()"
                   :disabled="!canRestore() || restoringId !== null || viewerLoading"
                   :data-tip="restorePrevTip(viewerRev)"
                   x-text="$app.t('editor.revisions.restorePrev')"></button>
           <button type="button"
-                  class="revision-viewer__btn revision-viewer__btn--primary"
+                  class="confirm-dialog-btn confirm-dialog-btn--primary"
                   x-show="canWrite()"
                   @click="restoreFromViewer()"
                   :disabled="!canRestore() || restoringId !== null || viewerLoading"

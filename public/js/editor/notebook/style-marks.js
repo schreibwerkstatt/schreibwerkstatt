@@ -194,11 +194,12 @@ function _overlaps(a, b) {
 /**
  * Band einsammeln, analysieren, markieren.
  * @param {Element} editEl  Notebook-Edit-Container.
- * @param {object} opts  { prefs (normalisiert), language, extraStopwords: Set, draw: bool }
+ * @param {object} opts  { prefs (normalisiert), language, extraStopwords: Set,
+ *   repetitionKey (Grundform-Schlüssel, optional), draw: bool }
  * @returns {{ marks: Array<{kind, range, hit, block}>, blocks: Array<{el, text}> }}
  *   `draw: false` sammelt nur die Blöcke (Abnehmer ohne Markierung).
  */
-export function renderStyleMarks(editEl, { prefs, language, extraStopwords, draw = true } = {}) {
+export function renderStyleMarks(editEl, { prefs, language, extraStopwords, repetitionKey = null, draw = true } = {}) {
   clearStyleMarks();
   if (!editEl) return { marks: [], blocks: [] };
   const kids = editEl.children;
@@ -220,7 +221,7 @@ export function renderStyleMarks(editEl, { prefs, language, extraStopwords, draw
   const bandStart = bandBlocks.length ? bandBlocks[0].start : 0;
   const bandEnd = bandBlocks.length ? bandBlocks[bandBlocks.length - 1].end : 0;
   const hits = analyzeStyleText(runs.text, {
-    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow, extraStopwords,
+    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow, extraStopwords, repetitionKey,
   }).filter(h => h.end > bandStart && h.start < bandEnd);
 
   // Ein Wort, eine Kategorie (Vorrang WORD_KINDS).
@@ -277,26 +278,42 @@ export function renderStyleMarks(editEl, { prefs, language, extraStopwords, draw
   return { marks, blocks };
 }
 
-/** Sofort beim Tippen: Marken des Blocks mit der Eingabe entfernen (die
- *  entprellte Neuberechnung setzt ihn danach neu). Liefert die übrigen Marken. */
-export function pruneStyleMarksInBlock(marks, blockEl) {
-  if (!blockEl || !marks?.length || !_hl) return marks || [];
+/** Sofort beim Tippen: nur die Wort-Marken entfernen, die den Caret berühren
+ *  (das Wort, das gerade entsteht oder schrumpft). Alle übrigen Marken sind
+ *  lebende Ranges und rücken mit der Eingabe mit; die entprellte Neuberechnung
+ *  ersetzt sie danach. Lange Sätze bleiben stehen — der Satz mit dem Caret
+ *  wäre sonst bei jedem Tastendruck weg. Liefert die übrigen Marken. */
+export function pruneStyleMarksAtCaret(marks) {
+  if (!marks?.length || !_hl) return marks || [];
+  const sel = window.getSelection?.();
+  if (!sel?.rangeCount) return marks;
+  const node = sel.focusNode;
+  const off = sel.focusOffset;
+  // Abstand in Zeichen zwischen zwei Punkten = 0? Der Caret kann als Element-
+  // Position (<p>, Offset = Kindzahl) neben dem Textknoten stehen.
+  const gap = document.createRange();
+  const adjacent = (sn, so, en, eo) => {
+    gap.setStart(sn, so);
+    gap.setEnd(en, eo);
+    return gap.toString() === '';
+  };
   const keep = [];
   for (const m of marks) {
-    if (m.block && (m.block === blockEl || blockEl.contains(m.block) || m.block.contains(blockEl))) {
-      _hl[m.kind]?.delete(m.range);
-    } else keep.push(m);
+    let touches = false;
+    if (m.kind !== 'long') {
+      try {
+        const r = m.range;
+        const pos = r.comparePoint(node, off);
+        // Rand zählt mit: Tippen direkt hinter «wirklich» macht «wirklichx».
+        touches = r.collapsed || pos === 0
+          || (pos > 0 && adjacent(r.endContainer, r.endOffset, node, off))
+          || (pos < 0 && adjacent(node, off, r.startContainer, r.startOffset));
+      } catch { touches = true; }
+    }
+    if (touches) _hl[m.kind]?.delete(m.range);
+    else keep.push(m);
   }
   return keep;
-}
-
-/** Block, in dem die Eingabe-Selektion steht. */
-export function inputBlockOf(editEl) {
-  const sel = window.getSelection?.();
-  const node = sel?.anchorNode;
-  if (!node || !editEl?.contains(node)) return null;
-  const el = node.nodeType === 1 ? node : node.parentElement;
-  return el?.closest(BLOCK_SEL) || null;
 }
 
 /** Marke unter einem Punkt (Client-Koordinaten); Wort-Marken vor langen Sätzen. */

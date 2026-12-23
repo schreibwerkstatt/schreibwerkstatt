@@ -294,3 +294,30 @@ test('listPosts: include + fields landen in der Anfrage; findPostsBySlug fragt S
   assert.equal(u2.searchParams.get('slug'), 'mein-titel');
   assert.equal(u2.searchParams.get('status'), 'draft,publish,private,pending,future');
 });
+
+test('listTags(): blättert über X-WP-TotalPages, Namen entschlüsselt', async () => {
+  const fetch = makeFetch([
+    { status: 200, headers: { 'X-WP-TotalPages': '2' }, body: [{ id: 1, name: 'R&amp;D' }, { id: 2, name: ' Agil ' }] },
+    { status: 200, headers: { 'X-WP-TotalPages': '2' }, body: [{ id: 3, name: 'Scrum' }] },
+  ]);
+  const wp = createWpClient({ baseUrl: 'https://blog.example.com', username: 'u', password: 'p', fetch });
+  const tags = await wp.listTags();
+  assert.deepEqual(tags, [{ id: 1, name: 'R&D' }, { id: 2, name: 'Agil' }, { id: 3, name: 'Scrum' }]);
+  assert.equal(fetch.calls.length, 2);
+  assert.match(fetch.calls[0].url, /\/wp-json\/wp\/v2\/tags\?/);
+  assert.match(fetch.calls[1].url, /page=2/);
+});
+
+test('listTags(): maxPages deckelt das Blättern', async () => {
+  const fetch = makeFetch({ status: 200, headers: { 'X-WP-TotalPages': '50' }, body: [{ id: 1, name: 'x' }] });
+  const wp = createWpClient({ baseUrl: 'https://blog.example.com', username: 'u', password: 'p', fetch });
+  await wp.listTags({ maxPages: 3 });
+  assert.equal(fetch.calls.length, 3);
+});
+
+test('resolveTags(): findet escapten Term-Namen ohne Neuanlage', async () => {
+  const fetch = makeFetch({ status: 200, body: [{ id: 7, name: 'R&amp;D' }] });
+  const wp = createWpClient({ baseUrl: 'https://blog.example.com', username: 'u', password: 'p', fetch });
+  assert.deepEqual(await wp.resolveTags(['R&D']), [7]);
+  assert.equal(fetch.calls.length, 1);
+});

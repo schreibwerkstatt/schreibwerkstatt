@@ -67,7 +67,7 @@
   </div>
 
   <p class="card-hint card-hint--sm card-section" x-show="figurenAlterSummary().widerspruch > 0"
-     x-text="$app.t('figuren.alter.widerspruchCount', { n: figurenAlterSummary().widerspruch })"></p>
+     x-text="$app.tn('figuren.alter.widerspruchCount', figurenAlterSummary().widerspruch)"></p>
   <p class="card-hint card-hint--sm card-section" x-show="!figurenAlterData || !figurenAlterData.scan"
      x-text="$app.t('figuren.alter.noScanHint')"></p>
   <p class="card-hint card-hint--sm card-hint--warn card-section" x-show="figurenAlterVeraltetText()"
@@ -77,7 +77,7 @@
        x-text="$app.t('figuren.alter.empty')"></div>
 
   <div class="table-scroll" x-show="figurenAlterRows().length">
-    <table class="figur-alter-table"
+    <table class="data-table data-table--dense figur-alter-table"
            x-data="sortableTable({
              rows: () => figurenAlterRows(),
              defaultKey: 'name',
@@ -145,9 +145,9 @@
               </span>
             </td>
             <td><span class="tag" x-text="$app.t('figuren.type.' + row.typ)"></span></td>
-            <td class="figur-alter-num figur-alter-age" x-text="figurenAlterLabel(row)"></td>
+            <td class="figur-alter-value figur-alter-age" x-text="figurenAlterLabel(row)"></td>
             <template x-if="figurenAlterStichtagAktiv()">
-              <td class="figur-alter-num figur-alter-age" x-text="figurenAlterStichtagWert(row)"></td>
+              <td class="figur-alter-value figur-alter-age" x-text="figurenAlterStichtagWert(row)"></td>
             </template>
             <template x-if="figurenAlterStichtagAktiv() && figurSchulSystem()">
               <td x-text="figurenAlterStichtagSchule(row) || '–'"></td>
@@ -155,7 +155,7 @@
             <template x-if="figurenAlterStichtagAktiv()">
               <td x-text="figurenAlterStichtagTaetigkeit(row) || '–'"></td>
             </template>
-            <td class="figur-alter-num">
+            <td class="figur-alter-value">
               <span x-text="row.geburtsjahr != null ? row.geburtsjahr : '–'"></span>
               <span class="figur-alter-sub" x-show="row.geburtsjahr_quelle"
                     :data-tip="$app.t('figuren.alter.birthSourceTip')"
@@ -170,15 +170,15 @@
                 <template x-if="figurenAlterSchulzeit(row)">
                   <span :data-tip="figurenAlterSchulzeit(row).tip || null">
                     <template x-for="st in figurenAlterSchulzeit(row).stufen" :key="st.label">
-                      <span class="figur-alter-schulzeit-zeile"><span x-text="st.label"></span> <span class="figur-alter-num" x-text="(figurenAlterSchulzeit(row).tip ? '≈ ' : '') + st.zeit"></span></span>
+                      <span class="figur-alter-schulzeit-zeile"><span x-text="st.label"></span> <span class="figur-alter-value" x-text="(figurenAlterSchulzeit(row).tip ? '≈ ' : '') + st.zeit"></span></span>
                     </template>
                   </span>
                 </template>
                 <span x-show="!figurenAlterSchulzeit(row)" x-text="'–'"></span>
               </td>
             </template>
-            <td class="figur-alter-num" x-text="row.alter_abgeleitet != null ? row.alter_abgeleitet : '–'"></td>
-            <td class="figur-alter-num" x-text="figurenAlterBezugLabel(row) || '–'"></td>
+            <td class="figur-alter-value" x-text="row.alter_abgeleitet != null ? row.alter_abgeleitet : '–'"></td>
+            <td class="figur-alter-value" x-text="figurenAlterBezugLabel(row) || '–'"></td>
             <td>
               <!-- EINE Herkunfts-Plakette, ihre Sicherheit steckt im Ton (plus
                    Tooltip). Eine zweite Plakette daneben las sich wie eine zweite
@@ -194,7 +194,7 @@
                       x-text="$app.t('figuren.alter.conflictBadge')"></span>
               </span>
             </td>
-            <td class="figur-alter-num">
+            <td class="figur-alter-value">
               <span x-show="row.belege.length" x-text="row.belege.length"></span>
               <span class="muted-msg muted-msg--sm" x-show="!row.belege.length" x-text="'–'"></span>
             </td>
@@ -210,7 +210,7 @@
                           x-text="$app.t('figuren.alter.uncertain')"></span>
                     <span class="figur-alter-zitat" x-text="'«' + b.zitat + '»'"></span>
                     <template x-if="b.page_id">
-                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: b.page_id, name: b.page_name }"></button>
+                      <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: b.page_id, name: b.page_name, snippet: b.zitat || undefined }"></button>
                     </template>
                   </li>
                 </template>

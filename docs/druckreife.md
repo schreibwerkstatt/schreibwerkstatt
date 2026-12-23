@@ -15,7 +15,7 @@ Die Karte gehört zur Gruppe «Export» (Feature-Key `druckreife`, Hash `#…/dr
 | block | `isbnInvalid`: ISBN mit falscher Prüfziffer | `isValidIsbn13` |
 | hint | `bookNotFinished`: Buch nicht als fertig markiert | `book_settings.is_finished` |
 | hint | `editStatus`, `editStatusStale`: Abschnitt nicht auf der letzten Stufe oder seither bearbeitet | [Bearbeitungsstand](bearbeitungsstand.md) |
-| hint | `editStatusUnset`: im Export-Umfang ist kein Stand gepflegt. Es erscheint eine einzige Sammelzeile statt einer Zeile je Abschnitt | dito |
+| hint | `editStatusUnset`: im Export-Umfang ist kein Stand gepflegt. Es erscheint eine einzige Sammelzeile statt einer Zeile je Abschnitt, und nur, wenn das Buch nicht fertig ist und der Betrachter selbst schon irgendwo einen Stand gesetzt hat (`userUsesEditStatus`). Wer das Feature nicht nutzt, bekommt keinen Dauerhinweis | dito |
 | hint | `comment`, `suggestion`: offener Leser-Kommentar, offener Textvorschlag, aus Share-Links und Word-Rückläufen ([word-review.md](word-review.md)) | `share_comments` ([db/druckreife.js](../db/druckreife.js)) |
 | hint | `idee`: offene Idee am Buch, Kapitel oder Abschnitt | Ideen-Board |
 | hint | `pubMissing`, `isbnUnchecked`: leere Publikationsdaten (Cover, ISBN, Klappentext, Keywords, Autorname, Vita) oder eine ISBN, die nicht prüfbar ist | `book_publication` |

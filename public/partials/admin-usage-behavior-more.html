@@ -24,13 +24,13 @@
       <template x-for="f in sorted" :key="f.feature">
         <tr :class="f.opens ? '' : 'admin-usage-row--muted'">
           <td x-text="f.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(f.opens)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(f.users)"></td>
+          <td class="num" x-text="adminUsageInt(f.opens)"></td>
+          <td class="num" x-text="adminUsageInt(f.users)"></td>
           <template x-for="src in adminUsageSourceCols()" :key="src">
-            <td class="admin-usage-cell-num" x-text="adminUsageInt(f[src])"></td>
+            <td class="num" x-text="adminUsageInt(f[src])"></td>
           </template>
-          <td class="admin-usage-cell-num" x-text="f.medianSec == null ? '—' : adminUsageHhmm(f.medianSec)"></td>
-          <td class="admin-usage-cell-num" x-text="f.totalSec ? adminUsageHhmm(f.totalSec) : '—'"></td>
+          <td class="num" x-text="f.medianSec == null ? '—' : adminUsageHhmm(f.medianSec)"></td>
+          <td class="num" x-text="f.totalSec ? adminUsageHhmm(f.totalSec) : '—'"></td>
           <td x-text="adminUsageDate(f.lastAt)"></td>
         </tr>
       </template>
@@ -57,10 +57,10 @@
       <template x-for="e in sorted" :key="e.editor">
         <tr>
           <td x-text="e.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(e.opens)"></td>
-          <td class="admin-usage-cell-num" x-text="e.medianSec == null ? '—' : adminUsageHhmm(e.medianSec)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageHhmm(e.totalSec)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(e.users)"></td>
+          <td class="num" x-text="adminUsageInt(e.opens)"></td>
+          <td class="num" x-text="e.medianSec == null ? '—' : adminUsageHhmm(e.medianSec)"></td>
+          <td class="num" x-text="adminUsageHhmm(e.totalSec)"></td>
+          <td class="num" x-text="adminUsageInt(e.users)"></td>
         </tr>
       </template>
     </tbody>
@@ -79,8 +79,8 @@
       <template x-for="x in adminUsageBehaviorTools()" :key="x.event">
         <tr>
           <td x-text="x.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(x.count)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(x.users)"></td>
+          <td class="num" x-text="adminUsageInt(x.count)"></td>
+          <td class="num" x-text="adminUsageInt(x.users)"></td>
         </tr>
       </template>
     </tbody>
@@ -109,8 +109,8 @@
       <template x-for="c in sorted" :key="c.kind">
         <tr>
           <td x-text="c.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(c.count)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(c.users)"></td>
+          <td class="num" x-text="adminUsageInt(c.count)"></td>
+          <td class="num" x-text="adminUsageInt(c.users)"></td>
           <td x-text="adminUsageDate(c.lastAt)"></td>
         </tr>
       </template>
@@ -132,8 +132,8 @@
       <template x-for="s in sorted" :key="s.key">
         <tr>
           <td x-text="s.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(s.count)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(s.users)"></td>
+          <td class="num" x-text="adminUsageInt(s.count)"></td>
+          <td class="num" x-text="adminUsageInt(s.users)"></td>
         </tr>
       </template>
     </tbody>
@@ -161,8 +161,8 @@
       <template x-for="r in sorted" :key="r.key">
         <tr>
           <td x-text="r.label"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.count)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.users)"></td>
+          <td class="num" x-text="adminUsageInt(r.count)"></td>
+          <td class="num" x-text="adminUsageInt(r.users)"></td>
         </tr>
       </template>
     </tbody>
@@ -191,8 +191,8 @@
             <div x-text="r.displayName || r.email"></div>
             <div class="muted-msg muted-msg--sm" x-text="r.email"></div>
           </td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.pages)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.opens)"></td>
+          <td class="num" x-text="adminUsageInt(r.pages)"></td>
+          <td class="num" x-text="adminUsageInt(r.opens)"></td>
           <td x-text="adminUsageDate(r.lastAt)"></td>
         </tr>
       </template>
@@ -227,10 +227,10 @@
             <div class="muted-msg muted-msg--sm" x-text="c.email"></div>
           </td>
           <td x-text="adminUsageDate(c.startDate)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(c.activeDays7)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(c.activeDays30)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(c.activeWeeks)"></td>
-          <td class="admin-usage-cell-num" x-text="adminUsageInt(c.activeDaysTotal)"></td>
+          <td class="num" x-text="adminUsageInt(c.activeDays7)"></td>
+          <td class="num" x-text="adminUsageInt(c.activeDays30)"></td>
+          <td class="num" x-text="adminUsageInt(c.activeWeeks)"></td>
+          <td class="num" x-text="adminUsageInt(c.activeDaysTotal)"></td>
           <td x-text="adminUsageDate(c.lastActive)"></td>
         </tr>
       </template>

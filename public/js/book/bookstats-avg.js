@@ -181,18 +181,23 @@ export function rollingSeries(dates, values, windowDays, { perDay = false } = {}
 /**
  * Gerade vom ersten zum letzten Messpunkt: die Ø-Entwicklung, an der man
  * ablesen kann, ob eine Phase über oder unter dem Schnitt lag.
+ * `offsets` (optional, wie `values` ausgerichtet): kumulativer Import-Zuwachs.
+ * Die Steigung ist dann der Ø-Zuwachs OHNE Import (dieselbe Zahl wie die
+ * Plakette, computeAvgSummary), und die Linie springt an Import-Tagen um den
+ * Import mit — so trifft sie weiter erste und letzte Messung.
  */
-export function trendSeries(dates, values) {
+export function trendSeries(dates, values, offsets = null) {
   const [firstIdx, lastIdx] = firstLastIdx(values);
   if (firstIdx === -1 || firstIdx === lastIdx) return values.map(() => null);
   const days = dates.map(dayNumber);
   const dFirst = days[firstIdx];
   const spread = days[lastIdx] - dFirst;
   if (spread <= 0) return values.map(() => null);
-  const slope = (values[lastIdx] - values[firstIdx]) / spread;
+  const off = (i) => (offsets ? Number(offsets[i]) || 0 : 0);
+  const slope = ((values[lastIdx] - off(lastIdx)) - (values[firstIdx] - off(firstIdx))) / spread;
   return values.map((_, i) => {
     if (i < firstIdx || i > lastIdx) return null;
-    return values[firstIdx] + slope * (days[i] - dFirst);
+    return values[firstIdx] + slope * (days[i] - dFirst) + (off(i) - off(firstIdx));
   });
 }
 
@@ -377,20 +382,28 @@ export const TEMPO_MIN_SECONDS = 600;
 
 /**
  * Zeichen pro Schreibstunde je Tag: Zuwachs des Tages-Snapshots gegenüber dem
- * vorigen, abzüglich Import-Zuwachs (`imported_chars` ist kumulativ, siehe
+ * Vortag, abzüglich Import-Zuwachs (`imported_chars` ist kumulativ, siehe
  * lib/import-baseline.js), geteilt durch die Schreibzeit desselben Tags.
  * `hours` ist das Gewicht für den Ø (Σ Zeichen / Σ Stunden).
+ * Keinen Wert bekommen:
+ *  - Tage unter `minSeconds` Schreibzeit,
+ *  - Tage ohne Snapshot am Vortag (Lücke: der Zuwachs mehrerer Tage stünde
+ *    gegen die Zeit eines einzigen),
+ *  - Tage ohne Netto-Zuwachs (Überarbeitung): Tempo misst, wie schnell neuer
+ *    Text entsteht; ein Kürzungstag zöge den Ø sonst ins Negative.
  */
 export function tempoRows(statsRows, writingDaily, minSeconds = TEMPO_MIN_SECONDS) {
   const secByDay = new Map((writingDaily || []).map(d => [d.date, Number(d.seconds) || 0]));
   const out = [];
+  const none = (r) => out.push({ recorded_at: r.recorded_at, cph: null, hours: 0 });
   for (let i = 1; i < (statsRows || []).length; i++) {
     const r = statsRows[i];
     const p = statsRows[i - 1];
     const sec = secByDay.get(r.recorded_at) || 0;
-    if (sec < minSeconds) { out.push({ recorded_at: r.recorded_at, cph: null, hours: 0 }); continue; }
+    if (sec < minSeconds || dayNumber(r.recorded_at) - dayNumber(p.recorded_at) !== 1) { none(r); continue; }
     const imported = (Number(r.imported_chars) || 0) - (Number(p.imported_chars) || 0);
     const chars = (Number(r.chars) || 0) - (Number(p.chars) || 0) - imported;
+    if (chars <= 0) { none(r); continue; }
     const hours = sec / 3600;
     out.push({ recorded_at: r.recorded_at, cph: chars / hours, hours });
   }

@@ -78,8 +78,12 @@ export const redaktionMethods = {
     this.redaktionSaving = { ...this.redaktionSaving, [key]: true };
     const app = window.__app;
     const bookDoneBefore = app?._bookDone?.() ?? true;
+    const bookId = Alpine.store('nav').selectedBookId;
     try {
       const r = await sendJson(`/redaktion/page/${pageId}`, 'PUT', { status: status || null });
+      // Buch inzwischen gewechselt: die Map gehoert schon dem neuen Buch, und die
+      // Fassungs-Rueckfrage liefe gegen dessen Stand (wie loadRedaktion).
+      if (!isSelectedBook(bookId)) return;
       const badges = Alpine.store('badges');
       const next = { ...badges.editStatus };
       if (r.entry) next[key] = r.entry; else delete next[key];

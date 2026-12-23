@@ -7,7 +7,8 @@
 //   - Export-Umfang: ausgeschlossene Kapitel tragen nichts bei
 //   - Sichtbarkeit: Ideen nur die eigenen, Kommentare der Owner über alle Links,
 //     andere nur über ihre eigenen; ACL ab viewer, Fremde 403
-//   - Sammelhinweis, wenn kein einziger Bearbeitungsstand gesetzt ist
+//   - Sammelhinweis, wenn kein einziger Bearbeitungsstand gesetzt ist — nur für
+//     wer den Stand schon irgendwo gesetzt hat, und nicht bei fertigem Buch
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -61,8 +62,8 @@ async function seedFixture({ withStatus = true } = {}) {
 
   if (withStatus) {
     const redaktion = require('../../db/redaktion');
-    redaktion.setPageStatus(a1.id, bookId, { status: 'ueberarbeitet' });
-    redaktion.setPageStatus(a3.id, bookId, { status: 'final' });
+    redaktion.setPageStatus(a1.id, bookId, { status: 'ueberarbeitet', userEmail: OWNER });
+    redaktion.setPageStatus(a3.id, bookId, { status: 'final', userEmail: OWNER });
   }
 
   require('../../db/book-publication').upsertMeta(bookId, { author_name: 'Ada', isbn: '978-3-16-148410-1' });
@@ -152,6 +153,7 @@ test('Druckreife: Betrachter sieht nur eigene Ideen und Kommentare seiner Links;
 });
 
 test('Druckreife: ohne gesetzten Bearbeitungsstand ein Sammelhinweis statt Einzelzeilen', async () => {
+  await seedFixture(); // OWNER hat den Stand in einem anderen Buch schon gesetzt
   const f = await seedFixture({ withStatus: false });
   const res = await srv.api('GET', `/druckreife/${f.bookId}`);
   assert.equal(res.status, 200);
@@ -159,6 +161,22 @@ test('Druckreife: ohne gesetzten Bearbeitungsstand ein Sammelhinweis statt Einze
   const unset = kinds(res.json.items, 'editStatusUnset');
   assert.equal(unset.length, 1);
   assert.equal(unset[0].count, 3);
+});
+
+test('Druckreife: kein Sammelhinweis für wer nie einen Stand gesetzt hat, und keiner bei fertigem Buch', async () => {
+  await seedFixture(); // OWNER kennt den Bearbeitungsstand
+  const f = await seedFixture({ withStatus: false });
+
+  // VIEWER hat nie einen Stand gesetzt: das Feature ist ihm fremd, die Zeile Rauschen.
+  const viewer = (await srv.api('GET', `/druckreife/${f.bookId}`, null, { as: VIEWER })).json.items;
+  assert.equal(kinds(viewer, 'editStatusUnset').length, 0);
+
+  // Fertig markiertes Buch: kein Sammelhinweis, auch nicht für OWNER.
+  db.prepare(`INSERT INTO book_settings (book_id, updated_at, is_finished) VALUES (?, ?, 1)
+              ON CONFLICT(book_id) DO UPDATE SET is_finished = 1`).run(f.bookId, NOW);
+  const owner = (await srv.api('GET', `/druckreife/${f.bookId}`)).json.items;
+  assert.equal(kinds(owner, 'bookNotFinished').length, 0);
+  assert.equal(kinds(owner, 'editStatusUnset').length, 0);
 });
 
 test('Druckreife Ziel «Einreichung»: ohne Cover/ISBN/Schlagworte, dafür Kontakt, Exposé, Zielgruppe', async () => {

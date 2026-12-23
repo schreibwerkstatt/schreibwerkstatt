@@ -36,7 +36,7 @@
           <span x-show="i === 1" class="buchlandkarte-pole-vs" x-text="$app.t('buchlandkarte.poles.vs')"></span>
           <div x-data="combobox($app.t('buchlandkarte.poles.choose'), $app.t('buchlandkarte.poles.none'))"
                x-modelable="value" x-model="bookMapPoles[slot].sel"
-               x-effect="bookMapResult; options = bookMapPoleOptions()"></div>
+               x-effect="bookMapPoleCandidates; options = bookMapPoleOptions()"></div>
           <input type="text" class="buchlandkarte-pole-text" maxlength="200"
                  x-show="bookMapPoles[slot].sel === 'text'" x-model="bookMapPoles[slot].text"
                  :placeholder="$app.t('buchlandkarte.poles.textPlaceholder')"

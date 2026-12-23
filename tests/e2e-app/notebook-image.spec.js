@@ -81,7 +81,7 @@ test('Bild-Dialog schreibt Ersatztext und Bildnachweis ins Manuskript', async ({
   // Felder über die echten Eingabefelder füllen (x-model → Card-State).
   await page.fill('#image-alt-input', 'Ein Käfer auf einem Blatt');
   await page.fill('#image-credit-input', 'Foto: Keystone');
-  await page.click('dialog.image-dialog .editor-dialog__actions button.primary');
+  await page.click('dialog.image-dialog .dialog-shell__actions .confirm-dialog-btn--primary');
   await page.waitForSelector('dialog.image-dialog[open]', { state: 'detached', timeout: 10000 })
     .catch(() => page.waitForFunction(() => !document.querySelector('dialog.image-dialog')?.open,
       null, { timeout: 10000 }));

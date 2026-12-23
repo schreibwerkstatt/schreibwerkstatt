@@ -74,6 +74,13 @@
   color: var(--color-muted);
   vertical-align: baseline;
 }
+/* Zahl + Trendpfeil sind eine Einheit: nie zwischen beiden umbrechen. Reicht
+   die Spalte nicht, rueckt die ganze Kennzahl in die naechste Rasterzeile —
+   darum die breitere Mindestspalte (72px der Basis fasst Zahl + Pfeil nicht). */
+.overview-consistency-grid:has(.mystats-trend) {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+.overview-consistency-value:has(> .mystats-trend) { white-space: nowrap; }
 /* Sprachgruppe der Lesbarkeit: nur Template-Klammer, die Kennzahlen bleiben
    Zellen des umgebenden .overview-consistency-grid. */
 .mystats-readability-group { display: contents; }
@@ -214,26 +221,9 @@
    --color-success, überfällig = --color-schwach (etablierter „schlecht"-Rot),
    sonst gedämpft. Reuse: .progress-bar(-wrap) + .progress-bar--reached aus
    book-overview/stats.css (global geladen). */
-.mystats-goals-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm);
-}
-.mystats-goals-table th {
-  text-align: left;
-  font-weight: var(--fw-semibold);
-  color: var(--color-muted);
-  padding: var(--space-2xs) var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
-}
-.mystats-goals-table td {
-  padding: var(--space-xs) var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
-  vertical-align: top;
-}
-.mystats-goals-table tbody tr:last-child td { border-bottom: none; }
-.mystats-goals-num { text-align: right; white-space: nowrap; }
-.mystats-goals-table th.mystats-goals-num { text-align: right; }
+/* Grundform `.data-table.data-table--dense` (components/data-table.css), Zahlen
+   `.num`. Abweichung: Zweitzeilen (Prognose, Status) stehen unter dem Wert. */
+.mystats-goals-table td { vertical-align: top; }
 .mystats-goals-book { font-weight: var(--fw-medium); color: var(--color-text); }
 /* „Fertig"-Markierung: eckiges Badge neben dem Buchnamen (success-getintet). */
 .mystats-goals-finished {
@@ -254,6 +244,21 @@
   color: var(--color-muted);
 }
 .mystats-goals-muted { color: var(--color-muted); }
+/* Buchname und Ziel als Sprung-Knopf (Übersicht bzw. Bucheinstellungen →
+   Ziele): Text im Fluss, Link-Aussehen über `.text-link`. */
+.mystats-goals-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+}
+.mystats-goals-link.mystats-goals-muted { color: var(--color-muted); }
+.mystats-goals-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
 
 /* Kategorie-Chip neben dem Buchnamen (Bücher-&-Ziele-Tabelle): eckiges Badge
    mit Farbpunkt der Kategorie. */

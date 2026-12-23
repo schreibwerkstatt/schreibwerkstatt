@@ -29,9 +29,11 @@ const CLOUD_H = 460;
 const CLOUD_MAX_WORDS = 90;
 const FONT_MIN = 13;
 const FONT_MAX = 76;
-// Muss zur CSS-Familie in wortschatz.css passen — d3-cloud misst mit genau
-// diesem Font auf dem Canvas, und eine Abweichung erzeugt Überlappungen.
-const CLOUD_FONT = 'Inter, system-ui, sans-serif';
+// d3-cloud misst auf dem Canvas mit genau der Familie, die das SVG zeichnet
+// (`.wortschatz-cloud-word` in wortschatz.css: var(--font-sans)) — eine Abweichung
+// erzeugt Überlappungen. Darum liest der Lauf das Token selbst.
+const cloudFont = () => getComputedStyle(document.documentElement)
+  .getPropertyValue('--font-sans').trim() || 'sans-serif';
 // Wörter je Tick, bevor der Lauf an den Browser zurückgibt.
 const CLOUD_CHUNK = 12;
 
@@ -159,6 +161,7 @@ export const wortschatzCloudMethods = {
     })).sort((a, b) => b.size - a.size || a.idx - b.idx);
 
     const placed = [];
+    const font = cloudFont();
     try {
       for (let i = 0; i < words.length; i++) {
         if (i > 0 && i % CLOUD_CHUNK === 0) {
@@ -167,7 +170,7 @@ export const wortschatzCloudMethods = {
         }
         const w = words[i];
         const sprite = layout.getSprite(w.text, {
-          font: CLOUD_FONT, size: w.size, rotate: w.rotate, padding: 3, datum: w,
+          font, size: w.size, rotate: w.rotate, padding: 3, datum: w,
         });
         const hit = sprite && layout.place(sprite);
         if (hit) placed.push({ ...hit.datum, x: hit.x, y: hit.y });

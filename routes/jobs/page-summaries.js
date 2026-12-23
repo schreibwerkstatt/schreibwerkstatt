@@ -195,13 +195,27 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
           failed++;
           return;
         }
+        // Lässt die Antwort Abschnitte aus, fragt der Lauf sie einzeln nach (je ein
+        // Call, kein zweiter Nachversuch). Bleibt auch der Einzel-Call leer, gilt der
+        // Abschnitt als offen: kein Marker, denn ein Auslassen ist meist Zufall, und
+        // eine vorhandene (veraltete) Angabe bleibt so lesbar. Der nächste Lauf
+        // versucht es wieder, zum Preis eines Einzel-Calls.
         const angaben = parseAngaben(result, batch);
-        if (!angaben.size) throw i18nError('job.error.summariesInvalid');
+        const lost = [];
         for (const s of batch) {
           const inhalt = angaben.get(s.nr);
-          if (!inhalt) { missing++; continue; }
+          if (!inhalt) { lost.push(sections[s.nr - 1]); continue; }
           if (summariesDb.upsertSummary({ pageId: s.id, bookId: bookIdInt, contentSig: s.sig, inhalt, model, sourceUpdatedAt: s.stamp })) summarized++;
         }
+        if (!lost.length) return;
+        const lostIds = lost.map(s => s.id).join(', ');
+        if (batch.length > 1) {
+          jlog.warn(`Inhaltsangaben: Antwort über ${batch.length} Abschnitte ohne Angabe für [${lostIds}] — einzeln nachgefragt.`);
+          for (const s of lost) await summarize([s], { fromPct, toPct });
+          return;
+        }
+        jlog.warn(`Inhaltsangaben: Abschnitt ${lostIds} auch einzeln ohne Angabe — folgt im nächsten Lauf.`);
+        missing++;
       };
 
       const batches = batchSections(work);
@@ -214,6 +228,9 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
         });
         await summarize(batches[bi], { fromPct, toPct });
       }
+      // Kein einziger Abschnitt bekam eine Angabe: die Antworten taugen nicht (falsche
+      // Nummern, leeres Array) — als Fehler sichtbar statt als stiller leerer Lauf.
+      if (missing === work.length) throw i18nError('job.error.summariesInvalid');
       if (missing) jlog.warn(`Inhaltsangaben: ${missing} Abschnitt(e) ohne Angabe in der Antwort — folgen im nächsten Lauf.`);
     }
 

@@ -45,7 +45,7 @@
   .parse-fails-name {
     font-size: var(--font-size-xs);
     color: var(--color-muted);
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -68,7 +68,7 @@
     padding: var(--space-2xs);
     border-top: var(--border-thin) solid var(--color-border);
     background: var(--color-hover);
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-family: var(--font-mono);
     font-size: var(--font-size-xs);
     white-space: pre-wrap;
     word-break: break-word;

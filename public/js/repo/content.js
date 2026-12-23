@@ -299,17 +299,20 @@ export const contentRepo = {
   },
 
   // Alias fuer Strukturoperationen (rename/move/reorder ohne Body-Change).
-  async updatePage(id, body) {
+  // `bookId` (wie updateChapter): bustet den Buch-Baum, ohne `book_id` in den
+  // Body zu schreiben — ein Rename aendert dort den Abschnittsnamen.
+  async updatePage(id, body, { bookId } = {}) {
     if (isTempId(id)) {
       const real = _realIdFor(id);
-      if (real) return contentRepo.updatePage(real, body);
+      if (real) return contentRepo.updatePage(real, body, { bookId });
       const pending = _onlyName(body) ? patchPendingPage(id, body) : null;
       if (!pending) throw _httpError('PUT', 'pages/' + id, 409, { error_code: 'PAGE_PENDING' });
       return pending;
     }
     // Invalidiert auch das Buch-Tree-Listing, weil Rename/Move dort sichtbar wird.
     const inv = ['pages/' + id];
-    if (body?.book_id) inv.push('books/' + body.book_id + '/tree');
+    const treeBook = body?.book_id ?? bookId;
+    if (treeBook != null) inv.push('books/' + treeBook + '/tree');
     try {
       const out = await _write('PUT', 'pages/' + id, body, inv);
       if (typeof body?.name === 'string') dropQueuedRename('page', id);

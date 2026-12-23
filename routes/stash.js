@@ -14,6 +14,7 @@ const { bookParamHandler } = require('../lib/log-context');
 const { toIntId } = require('../lib/validate');
 const { cleanPageHtml } = require('../lib/html-clean');
 const stash = require('../db/book-stash');
+const { passageHasContent, stashText, stashPreview, stashCharCount, stashNeedsNotebook, STASH_NOTE_MAX } = require('../lib/ablage-text');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -22,21 +23,56 @@ const jsonBody = express.json({ limit: '1mb' });
 router.param('book_id', bookParamHandler);
 
 const BID_ATTR_RE = /\sdata-bid="[^"]*"/g;
-// Inhalt ohne Text: nur Struktur, die selbst etwas zeigt, zählt als Passage.
-const _VISIBLE_LEAF_RE = /<(img|hr|table|pre|figure)\b/i;
 
-/** Rohes Passage-HTML → gespeicherte Form, oder `{ error_code }`. */
+/** Rohes Passage-HTML → gespeicherte Form, oder `{ error_code }`. Ob die
+ *  Passage etwas trägt, entscheidet dieselbe Regel wie im Browser. */
 function normalizePassage(raw) {
   if (typeof raw !== 'string') return { error_code: 'INVALID_VALUE' };
   const html = String(cleanPageHtml(raw) || '').replace(BID_ATTR_RE, '');
-  const text = html.replace(/<[^>]*>/g, '').replace(/&nbsp;|\s/g, '');
-  if (!text && !_VISIBLE_LEAF_RE.test(html)) return { error_code: 'STASH_EMPTY' };
+  if (!passageHasContent(html)) return { error_code: 'STASH_EMPTY' };
   if (html.length > stash.STASH_MAX_HTML) return { error_code: 'STASH_TOO_LARGE', params: { max: stash.STASH_MAX_HTML } };
   return { html };
 }
 
+/** Notiz aus dem Body → `{ note }` (leer = null) oder `{ error_code }`. */
+function normalizeNote(raw) {
+  if (raw === null) return { note: null };
+  if (typeof raw !== 'string') return { error_code: 'INVALID_VALUE' };
+  const note = raw.trim();
+  if (note.length > STASH_NOTE_MAX) return { error_code: 'STASH_NOTE_TOO_LONG', params: { max: STASH_NOTE_MAX } };
+  return { note: note || null };
+}
+
+/** Listen-Eintrag: Anriss und Kennzahlen statt HTML (das holt der Client beim
+ *  Einfügen über GET /:book_id/:id). `text` nur für die Suche. */
+function _listEntry(row) {
+  const { html, ...rest } = row;
+  const text = stashText(html);
+  return {
+    entry: { ...rest, preview: stashPreview(text), chars: stashCharCount(text), needs_notebook: stashNeedsNotebook(html) },
+    text,
+  };
+}
+
+// Suche (`q`): Teilwort in Text, Notiz oder Name des Herkunftsabschnitts,
+// ohne Gross-/Kleinschreibung.
+function _matches({ entry, text }, q) {
+  const hay = [text, entry.note || '', entry.page_name || ''].join('\n').toLocaleLowerCase();
+  return hay.includes(q);
+}
+
 router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
-  res.json({ entries: stash.listStash(req.bookId) });
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLocaleLowerCase() : '';
+  let rows = stash.listStash(req.bookId).map(_listEntry);
+  if (q) rows = rows.filter((r) => _matches(r, q));
+  res.json({ entries: rows.map((r) => r.entry) });
+});
+
+router.get('/:book_id/:id', aclParamGuard('viewer'), (req, res) => {
+  const id = toIntId(req.params.id);
+  const row = id && stash.getStashEntry(req.bookId, id);
+  if (!row) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
+  res.json(row);
 });
 
 router.post('/:book_id', aclParamGuard('editor'), jsonBody, (req, res) => {
@@ -51,6 +87,24 @@ router.post('/:book_id', aclParamGuard('editor'), jsonBody, (req, res) => {
   res.status(201).json(row);
 });
 
+// Notiz ändern und/oder Vermerk «eingefügt» setzen (`inserted: true`, nach dem
+// Einfügen aus der Leiste).
+router.patch('/:book_id/:id', aclParamGuard('editor'), jsonBody, (req, res) => {
+  const id = toIntId(req.params.id);
+  if (!id) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
+  const patch = {};
+  if (req.body && 'note' in req.body) {
+    const { note, error_code, params } = normalizeNote(req.body.note);
+    if (error_code) return res.status(400).json({ error_code, ...(params ? { params } : {}) });
+    patch.note = note;
+  }
+  if (req.body?.inserted === true) patch.inserted = true;
+  const row = stash.updateStashEntry(req.bookId, id, patch);
+  if (!row) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
+  logger.info(`Ablage: Passage ${id} geändert (${[patch.note !== undefined && 'Notiz', patch.inserted && 'eingefügt'].filter(Boolean).join(', ') || 'nichts'}).`);
+  res.json(_listEntry(row).entry);
+});
+
 router.delete('/:book_id/:id', aclParamGuard('editor'), (req, res) => {
   const id = toIntId(req.params.id);
   if (!id || !stash.deleteStashEntry(req.bookId, id)) return res.status(404).json({ error_code: 'STASH_NOT_FOUND' });
@@ -60,3 +114,4 @@ router.delete('/:book_id/:id', aclParamGuard('editor'), (req, res) => {
 
 module.exports = router;
 module.exports._normalizePassage = normalizePassage;
+module.exports._normalizeNote = normalizeNote;

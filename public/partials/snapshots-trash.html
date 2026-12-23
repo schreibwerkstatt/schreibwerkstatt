@@ -6,7 +6,7 @@
       x-text="$app.t('snapshots.trash.title') + ' (' + trash.length + ')'"></h3>
   <p class="form-lead" x-text="$app.t('snapshots.trash.lead')"></p>
   <div class="table-scroll">
-    <table class="entity-grid-table snapshots-table"
+    <table class="data-table data-table--dense entity-grid-table snapshots-table"
            x-data="sortableTable({
              rows: () => trash,
              defaultKey: 'deleted_at',

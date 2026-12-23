@@ -1,5 +1,7 @@
-// Gate fuer die Token-Pflicht (DESIGN.md «Token-Pflicht»): Schriftstaerke,
-// Opacity, Zeichenabstand und Dauer kommen aus den Tokens, nie als Rohwert.
+// Gate fuer die Token-Pflicht (DESIGN.md «Token-Pflicht»): Schriftfamilie,
+// Schriftstaerke, Opacity, Zeichenabstand und Dauer kommen aus den Tokens, nie
+// als Rohwert.
+//   font-family     → var(--font-sans|serif|mono) oder inherit
 //   font-weight     → var(--fw-*)                      (Zahl verboten)
 //   opacity         → var(--opacity-*)                 (0 und 1 erlaubt)
 //   letter-spacing  → var(--tracking-caps[-wide])      (positive Rohwerte verboten;
@@ -35,6 +37,20 @@ function scan(check) {
 test('font-weight nur ueber Tokens', () => {
   const hits = scan((line, r) => /font-weight:\s*\d/.test(line) && (isShare(r) ? '--share-fw-*' : '--fw-*'));
   assert.deepEqual(hits, [], 'Rohe Schriftstaerke:\n' + hits.join('\n'));
+});
+
+// Ein ausgeschriebener Stack driftet vom Token weg, und nacktes `monospace`
+// loest im Browser die Monospace-Groessen-Eigenheit aus (Schrift 13/16 kleiner).
+// Der Share-Reader und der Manuskript-Stream haben eigene Familien-Tokens
+// (--share-font-ui, --ms-*).
+test('font-family nur ueber Tokens', () => {
+  const ok = /^(inherit|var\(--font-(sans|serif|mono)\)|var\(--(share-font-ui|ms-[a-z]+)\b.*)$/;
+  const hits = scan((line, r) => {
+    if (isShare(r)) return false;
+    const m = line.match(/font-family:\s*([^;}]+)/);
+    return m && !ok.test(m[1].replace(/\s*!important\s*$/, '').trim()) && '--font-sans / --font-serif / --font-mono';
+  });
+  assert.deepEqual(hits, [], 'Ausgeschriebene Schriftfamilie:\n' + hits.join('\n'));
 });
 
 test('opacity nur ueber Tokens (0/1 erlaubt)', () => {

@@ -134,12 +134,35 @@ export function findingErklaerungRaw(f) {
   return f?.erklaerung_key ? tRaw(f.erklaerung_key) : (f?.erklaerung || '');
 }
 
+// Fehlercodes, die Server-Stellen mal mit, mal ohne Parameter schicken: Text-
+// Varianten (`error.<VARIANTE>`) in Vorrangreihenfolge. Gewählt wird die erste,
+// deren Platzhalter die Parameter vollständig füllen — ein fehlender Parameter
+// stünde sonst als `{field}` wörtlich im Satz. Die letzte Variante hat keinen
+// Platzhalter. Gegated: tests/unit/i18n-error-variants.test.mjs.
+const ERROR_VARIANTS = {
+  INVALID_VALUE: ['INVALID_VALUE_ALLOWED', 'INVALID_VALUE', 'INVALID_VALUE_NOFIELD'],
+  IMAGE_INVALID: ['IMAGE_INVALID', 'IMAGE_INVALID_NOREASON'],
+  ACCOUNT_DELETE_FAILED: ['ACCOUNT_DELETE_FAILED', 'ACCOUNT_DELETE_FAILED_NODETAIL'],
+  AI_PROVIDER_NOT_CONFIGURED: ['AI_PROVIDER_NOT_CONFIGURED', 'AI_PROVIDER_NOT_CONFIGURED_NODETAIL'],
+};
+
+function _errorVariantKey(code, params) {
+  const variants = ERROR_VARIANTS[code];
+  if (!variants) return 'error.' + code;
+  for (const v of variants) {
+    const msg = _lookup('error.' + v);
+    const names = [...msg.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    if (names.every((n) => params[n] !== undefined && params[n] !== null && params[n] !== '')) return 'error.' + v;
+  }
+  return 'error.' + variants[variants.length - 1];
+}
+
 /** Übersetzung von `error.<code>`; ohne Key `null` (der Code geht nur in die
  *  Konsole — ein roher Code wie NAME_TAKEN oder der Key selbst ist kein Satz
  *  für den User). Jeder `error_code` aus routes/ und lib/ hat einen Key oder
  *  steht begründet auf der Allowlist: tests/unit/error-codes-translated.test.mjs. */
 function _errorCodeText(code, params) {
-  const key = 'error.' + code;
+  const key = _errorVariantKey(code, params || {});
   const msg = tRaw(key, params || {});
   if (msg !== key) return msg;
   try { console.warn('[i18n] unübersetzter error_code:', code); } catch { /* ignore */ }

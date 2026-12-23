@@ -474,3 +474,23 @@ test('Ein-Abschnitt-Kapitel erscheint als eine Zeile', async ({ page }) => {
   }
   guard.assertClean('single-section row');
 });
+
+// Jede Aktion steht nur im ⋯-Menue (organizer-menu.html), nicht zusaetzlich in
+// der Zeile. «Verschieben nach» ist keine Menue-Aktion und muss darum auch auf
+// schmalen Bildschirmen in der Abschnittszeile bleiben (echtes CSS noetig).
+test('Zeilen ohne doppelte Menue-Aktionen, «Verschieben nach» auch auf dem Handy', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  await openOrganizer(page);
+  const card = page.locator('.card--organizer');
+  const header = card.locator('.organizer-chapter:not(.organizer-chapter--solo) .organizer-chapter-header').first();
+  await expect(header.locator('.organizer-chapter-actions button')).toHaveCount(1);
+  await expect(header.locator('.organizer-chapter-actions .organizer-menu-btn')).toHaveCount(1);
+  await expect(card.locator('.organizer-chapter--solo .organizer-chapter-header button')).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  const row = card.locator('.organizer-page').first();
+  await row.scrollIntoViewIfNeeded();
+  await expect(row.locator('.organizer-move-combo .combobox-trigger')).toBeVisible();
+  await expect(row.locator('.organizer-menu-btn')).toBeVisible();
+});

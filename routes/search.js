@@ -433,6 +433,11 @@ router.get('/semantic/status', (req, res) => {
       enabled: true, ...semanticChunks.indexStatus(bookId, model, email),
       // Inhaltsangaben je Abschnitt (Kind `summary`, routes/jobs/page-summaries.js).
       summaries: pageSummaries.summaryCoverage(bookId),
+      // Nur für die Buchlandkarte (`pole_candidates=1`): eigene Figuren und Orte im
+      // Index, wählbar als Pol, bevor die Karte je gerechnet wurde.
+      ...(req.query.pole_candidates === '1'
+        ? { poleCandidates: semanticChunks.listPoleCandidates(bookId, email, model) }
+        : {}),
     });
   } catch (e) {
     logger.error(`[search] GET /search/semantic/status failed: ${e.message}`);

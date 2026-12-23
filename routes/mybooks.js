@@ -1,7 +1,7 @@
 'use strict';
 // Buecherregal des Users („Meine Buecher"): Uebersicht ueber ALLE fuer ihn
-// sichtbaren Buecher mit Kennzahlen, plus die drei persoenlichen Achsen
-// Anheften, Archivieren und „zuletzt offen gehabt".
+// sichtbaren Buecher mit Kennzahlen, plus die persoenlichen Achsen Anheften,
+// Archivieren, „zuletzt offen gehabt" und Schreibhilfen je Buch.
 //
 // Eigener Router statt weiterer Routen in routes/usersettings.js: die Datei ist
 // bereits eine LOC-Altlast (Ratsche in tests/unit/loc-limits.test.mjs) und darf
@@ -111,6 +111,67 @@ router.get('/last-opened', (req, res) => {
     res.json(row || { book_id: null, last_opened_at: null });
   } catch (e) {
     logger.error('[me/books/last-opened] DB-Fehler: ' + e.message, { user: email });
+    res.status(500).json({ error_code: 'DB_ERROR' });
+  }
+});
+
+// Obergrenze des writing_aids-JSON (drei Schalter + Stilmarkierungs-Block).
+const WRITING_AIDS_MAX_CHARS = 2000;
+
+/**
+ * GET /me/books/writing-aids — alle Buecher, in denen der User Schreibhilfen
+ * uebersteuert: `{ overrides: [{ book_id, writing_aids }] }`. Fuer den Hinweis
+ * in «Profil & Einstellungen»; Buchnamen joint das Frontend.
+ */
+router.get('/writing-aids', (req, res) => {
+  const email = sessionEmail(req);
+  if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
+  try {
+    const ids = bookAccess.listBookIdsForUser(email).map(r => r.book_id);
+    res.json({ overrides: bookShelf.listWritingAids(email, ids) });
+  } catch (e) {
+    logger.error('[me/books/writing-aids] DB-Fehler: ' + e.message, { user: email });
+    res.status(500).json({ error_code: 'DB_ERROR' });
+  }
+});
+
+/**
+ * GET /me/books/:book_id/writing-aids — Schreibhilfen dieses Buchs fuer den
+ * User: `{ writing_aids }` (normalisiert, `{}` = alles wie global).
+ * Rolle `viewer` wie die uebrigen Regal-Achsen: die Zeile gehoert dem User.
+ */
+router.get('/:book_id/writing-aids', (req, res) => {
+  const bookId = toIntId(req.params.book_id);
+  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  if (!guardBook(req, res, bookId, 'viewer')) return;
+  try {
+    res.json({ writing_aids: bookShelf.writingAidsOf(bookId, sessionEmail(req)) });
+  } catch (e) {
+    logger.error(`[me/books] Schreibhilfen lesen fehlgeschlagen (book=${bookId}): ${e.message}`);
+    res.status(500).json({ error_code: 'DB_ERROR' });
+  }
+});
+
+/**
+ * PUT /me/books/:book_id/writing-aids — Schreibhilfen dieses Buchs setzen.
+ * Body `{ writing_aids: {…} | null }`, ersetzt den ganzen Stand; fehlende
+ * Schluessel heissen «wie global». Antwort: der gespeicherte, normalisierte Stand.
+ */
+router.put('/:book_id/writing-aids', jsonBody, (req, res) => {
+  const bookId = toIntId(req.params.book_id);
+  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
+  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const wa = req.body?.writing_aids;
+  if (wa === undefined || (wa !== null
+      && (typeof wa !== 'object' || Array.isArray(wa) || JSON.stringify(wa).length > WRITING_AIDS_MAX_CHARS))) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'writing_aids', allowed: 'object, null' } });
+  }
+  try {
+    const saved = bookShelf.setWritingAids(bookId, sessionEmail(req), wa);
+    logger.info(`Schreibhilfen je Buch gesetzt: book=${bookId} keys=${Object.keys(saved).join(',') || '(wie global)'}.`);
+    res.json({ ok: true, writing_aids: saved });
+  } catch (e) {
+    logger.error(`[me/books] Schreibhilfen-Write fehlgeschlagen (book=${bookId}): ${e.message}`);
     res.status(500).json({ error_code: 'DB_ERROR' });
   }
 });

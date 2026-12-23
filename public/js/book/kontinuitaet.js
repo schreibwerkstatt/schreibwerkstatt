@@ -469,6 +469,14 @@ export const kontinuitaetMethods = {
     };
   },
 
+  // true = Stelle B eines Anachronismus ist die Erzählzeit (Klartext-Jahr ohne
+  // Anführungszeichen, Prompt-Vertrag in schema-strings.js) — kein Abschnitt, also
+  // kein Abschnitts-Verweis.
+  kontinuitaetStelleErzaehlzeit(issue, side) {
+    const stelle = side === 'b' ? issue?.stelle_b : null;
+    return issue?.typ === 'anachronismus' && !!stelle && !/[«»„“”"‹›‚‘]/.test(stelle);
+  },
+
   // true = die Stelle verlinkt nur den Kapitelanfang, weil kein Abschnitt passt.
   kontinuitaetStelleApprox(stelle, issue, side) {
     if (!stelle) return false;

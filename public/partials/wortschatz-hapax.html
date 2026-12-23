@@ -13,7 +13,7 @@
   <p class="wortschatz-list-hint" x-show="wsHapaxCapped()" x-text="wsHapaxCapped()"></p>
   <div x-show="!wortschatzHapax.length" class="muted-msg muted-msg--spaced" x-text="$app.t('wortschatz.hapax.empty')"></div>
   <div class="table-scroll" x-show="wortschatzHapax.length">
-    <table class="wortschatz-table"
+    <table class="data-table data-table--dense wortschatz-table"
            x-data="sortableTable({
              rows: () => wortschatzHapax,
              defaultKey: 'sort_rank',
@@ -31,14 +31,14 @@
       <tbody>
         <template x-for="h in sorted" :key="h.term">
           <tr>
-            <td class="wortschatz-num" x-text="wsNum(h.sort_rank)"></td>
+            <td class="num" x-text="wsNum(h.sort_rank)"></td>
             <td class="wortschatz-term">
               <span x-text="h.term"></span>
               <span class="tag wortschatz-kind" x-show="h.novel === 1"
                     :data-tip="$app.t('wortschatz.hapax.novelTitle')"
                     x-text="$app.t('wortschatz.hapax.novel')"></span>
             </td>
-            <td class="wortschatz-num" x-text="wsNum(h.len)"></td>
+            <td class="num" x-text="wsNum(h.len)"></td>
             <td>
               <button type="button" class="entity-ref" x-show="h.first_page_id"
                       x-entity-ref="{ type: 'seite', id: h.first_page_id, label: h.first_page_name || undefined, snippet: h.first_form || h.term, loose: true }"></button>
