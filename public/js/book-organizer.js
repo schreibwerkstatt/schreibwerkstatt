@@ -11,6 +11,7 @@ import { crudMethods } from './book-organizer/crud.js';
 import { historyMethods } from './book-organizer/history.js';
 import { viewMethods } from './book-organizer/view.js';
 import { redaktionMethods } from './book-organizer/redaktion.js';
+import { menuMethods } from './book-organizer/menu.js';
 
 export const bookOrganizerMethods = {
   ...dndMethods,
@@ -20,4 +21,5 @@ export const bookOrganizerMethods = {
   ...historyMethods,
   ...viewMethods,
   ...redaktionMethods,
+  ...menuMethods,
 };

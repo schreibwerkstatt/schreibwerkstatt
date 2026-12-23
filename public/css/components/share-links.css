@@ -29,7 +29,6 @@
   font-size: var(--font-size-sm);
   color: var(--color-muted);
 }
-.share-create__input,
 .share-create__textarea {
   padding: var(--pad-btn-compact);
   border: 1px solid var(--color-border-input);
@@ -37,8 +36,6 @@
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
-}
-.share-create__textarea {
   resize: vertical;
   min-height: 60px;
 }
@@ -212,12 +209,6 @@
   gap: var(--space-sm);
   justify-content: flex-end;
   margin-top: var(--space-6);
-}
-
-.share-row__actions {
-  display: flex;
-  gap: var(--space-sm);
-  margin-top: var(--space-sm);
 }
 
 /* Statistik-Toggle + Panel (Kapitel-Drop-off + Gesamt-Fazits). */

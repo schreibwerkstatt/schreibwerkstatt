@@ -3,6 +3,7 @@
 const { saveFaktenToDb } = require('../../../db/schema');
 const { jobAbortControllers } = require('../shared');
 const { matchFactAnchors } = require('./world-facts-match');
+const { skippedChapterIds } = require('./utils');
 
 /** Ein ausgefallener Fakten-Pass ersetzt den Index nicht mit [] (`ctx.faktenFailure`
  *  aus Phase 1): ganz ausgefallen → bestehende Fakten bleiben; einzelne Kapitel
@@ -16,8 +17,7 @@ async function persistWorldFacts(ctx, chapterFakten, chNameToId) {
     log.warn('Welt-Fakten nicht ersetzt: Fakten-Pass ausgefallen, bestehender Index bleibt.');
     return;
   }
-  const keepChapterIds = new Set((failure?.kapitel || [])
-    .map(n => chNameToId?.[n]).filter(id => id != null));
+  const keepChapterIds = skippedChapterIds(ctx);
   const matches = await matchFactAnchors(bookIdInt, email, chapterFakten, {
     signal: jobAbortControllers.get(ctx.jobId)?.signal, log,
   });

@@ -58,6 +58,7 @@ const ALLOWED_KEYS = new Set([
   'search',
   'shareLinks',
   'submissions',
+  'druckreife',
   'help',
   'onboarding',
 ]);

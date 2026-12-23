@@ -7,10 +7,15 @@
      @keydown="$editKeys($event, { save: () => saveSource(), cancel: () => cancelSourceEdit() })">
   <div class="card-section-head">
     <span class="sources-form-title"
-          x-text="srcEditingId === 'new' ? $app.t('sources.form.newTitle') : $app.t('sources.form.editTitle')"></span>
+          x-text="srcEditingId === 'new' ? $app.t('sources.form.newTitle') : $app.t(srcEditingReadonly ? 'sources.form.viewTitle' : 'sources.form.editTitle')"></span>
     <button type="button" class="icon-btn icon-btn--ghost" @click="cancelSourceEdit()"
             :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
   </div>
+
+  <!-- Fremder Bibliothekseintrag (Co-Autor): ansehen, nicht aendern — der
+       Server lehnt PUT und Anhang mit 403 NOT_SOURCE_OWNER ab. -->
+  <p class="card-form-hint sources-form-readonly" x-show="srcEditingReadonly" x-cloak
+     x-text="$app.t('sources.form.readonly')"></p>
 
   <!-- Entwurf aus einem PDF (sources/pdf-draft.js): woher die Angaben kommen,
        und ob das Werk schon in der Bibliothek liegt. -->
@@ -25,6 +30,9 @@
   </div>
 
   <div class="card-form-grid">
+    <!-- display: contents — sperrt alle Felder fuer den Schreibschutz, ohne das
+         Raster zu brechen. -->
+    <fieldset class="sources-form-fieldset" :disabled="srcEditingReadonly">
     <div x-id="['fld']" class="card-form-row">
       <label :id="$id('fld')" class="card-form-label" x-text="$app.t('sources.field.cslType')"></label>
       <div class="card-form-field">
@@ -132,13 +140,8 @@
     <div x-id="['fld']" class="card-form-row">
       <span :id="$id('fld')" class="card-form-label" x-text="$app.t('sources.field.status')"></span>
       <div role="group" :aria-labelledby="$id('fld')" class="form-stack">
-        <label class="form-check">
-          <input type="checkbox" x-model="srcDraft.archived">
-          <span>
-            <span class="form-check-title" x-text="$app.t('sources.archived')"></span>
-            <span class="form-check-desc" x-text="$app.t('sources.archived.desc')"></span>
-          </span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('sources.archived'), desc: () => $app.t('sources.archived.desc') })"
+             x-modelable="value" x-model="srcDraft.archived"></div>
       </div>
     </div>
 
@@ -149,11 +152,11 @@
         <p class="card-form-field-note" x-text="$app.t('sources.preview.hint')"></p>
       </div>
     </div>
+    </fieldset>
 
-    <!-- PDF-Anhang an der Quelle (User-Pool). Das Form öffnet nur der
-         Besitzer (Bearbeiten-Klick ist Owner-only, s. sources.html), also
-         darf hier jeder Upload/Löschen — die Server-Route setzt die Grenze
-         nochmals (403 NOT_SOURCE_OWNER). Der extrahierte Plain-Text wird
+    <!-- PDF-Anhang an der Quelle (User-Pool). Hochladen/Entfernen nur der
+         Besitzer (srcEditingReadonly, Server: 403 NOT_SOURCE_OWNER); ansehen
+         darf jeder mit Leserecht auf dem Buch. Der extrahierte Plain-Text wird
          semantisch indiziert; Upload triggert asynchron den Index-Job, dessen
          Fortschritt die Karte pollt (public/js/sources/doc.js). -->
     <template x-if="srcEditingId === 'new' && srcPdfPendingName">
@@ -169,7 +172,7 @@
         </div>
       </div>
     </template>
-    <template x-if="srcEditingId !== 'new'">
+    <template x-if="srcEditingId !== 'new' && (srcDraft.has_doc || !srcEditingReadonly)">
       <div x-id="['fld']" class="card-form-row card-form-row--top">
         <span :id="$id('fld')" class="card-form-label" x-text="$app.t('sources.doc.section')"></span>
         <div role="group" :aria-labelledby="$id('fld')" class="card-form-field">
@@ -189,7 +192,7 @@
               </button>
               <span class="sources-doc-pages" x-show="srcDraft.doc_pages"
                     x-text="$app.t('sources.doc.pages', { n: srcDraft.doc_pages })"></span>
-              <button type="button" class="icon-btn icon-btn--ghost" @click="removeSourceDoc()" :disabled="srcDocBusy"
+              <button type="button" class="icon-btn icon-btn--ghost" x-show="!srcEditingReadonly" @click="removeSourceDoc()" :disabled="srcDocBusy"
                       :data-tip="$app.t('sources.doc.remove')" :aria-label="$app.t('sources.doc.remove')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
             </div>
           </template>
@@ -206,13 +209,14 @@
   </div>
 
   <p class="card-form-error" x-show="srcFormError" x-cloak x-text="srcFormError"></p>
-  <p class="card-form-hint" x-show="!srcCanSave() && !srcFormError" x-cloak x-text="$app.t('sources.form.identityHint')"></p>
+  <p class="card-form-hint" x-show="!srcEditingReadonly && !srcCanSave() && !srcFormError" x-cloak x-text="$app.t('sources.form.identityHint')"></p>
 
   <div class="sources-form-actions">
-    <button type="button" class="primary" @click="saveSource()" :disabled="!srcCanSave()">
+    <button type="button" class="primary" x-show="!srcEditingReadonly" @click="saveSource()" :disabled="!srcCanSave()">
       <span x-show="sourcesBusy" class="spinner"></span>
       <span x-text="sourcesBusy ? $app.t('common.saving') : $app.t('common.save')"></span>
     </button>
-    <button type="button" @click="cancelSourceEdit()" x-text="$app.t('common.cancel')"></button>
+    <!-- Schreibschutz: nur das × oben rechts, kein Text-Knopf «Schliessen». -->
+    <button type="button" x-show="!srcEditingReadonly" @click="cancelSourceEdit()" x-text="$app.t('common.cancel')"></button>
   </div>
 </div>

@@ -1,0 +1,26 @@
+/* Namens-Autovervollständigung (Notebook-Editor): Geister-Text am Caret und
+   Ansage für Screenreader. Beide liegen ausserhalb des contenteditable (nach
+   <body> bzw. in den Top-Layer gehängt, editor/notebook/name-complete.js) —
+   nie im gespeicherten Abschnitt. Schrift und Position setzt das Skript aus
+   dem Absatz am Caret. */
+
+@layer components {
+
+  .name-complete-ghost {
+    position: fixed;
+    z-index: var(--z-popover);
+    pointer-events: none;
+    user-select: none;
+    white-space: pre;
+    color: var(--color-subtle);
+  }
+
+  .name-complete-live {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

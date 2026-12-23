@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/public/css/layout/base.css">
   <link rel="stylesheet" href="/public/css/components/buttons-badges.css">
   <link rel="stylesheet" href="/public/css/components/seg-toggle.css">
+  <link rel="stylesheet" href="/public/css/components/toggle-switch.css">
   <link rel="stylesheet" href="/public/css/components/file-btn.css">
   <link rel="stylesheet" href="/public/css/components/card-form/card-shell.css">
   <link rel="stylesheet" href="/public/css/components/card-form/form-elements.css">
@@ -97,6 +98,20 @@
     // tabs ist eine echte Komponente — die Tab-Reihe nutzt x-data="tabs(...)".
     const { registerTabs } = await import('/public/js/tabs.js');
     registerTabs();
+
+    // Wert-Bausteine (Schalter, Radio, Segment) — echte Komponenten, die Partials
+    // rendern ihr Markup erst über sie.
+    const { registerToggleSwitch } = await import('/public/js/toggle-switch.js');
+    registerToggleSwitch();
+    const { registerRadioGroup } = await import('/public/js/radio-group.js');
+    registerRadioGroup();
+    const { registerSegToggle } = await import('/public/js/seg-toggle.js');
+    registerSegToggle();
+    // Druckreife-Streifen-Stub: der Streifen (partials/druckreife-strip.html)
+    // laedt in der App ueber den druckreife-Store; die Harness prueft ihn nicht.
+    window.Alpine.data('druckreifeStrip', () => ({
+      stripEnsure() {}, stripText() { return ''; }, stripBlocking() { return false; }, stripOpen() {},
+    }));
 
     // collapsible (lange Sektionen) + fileDrop (Cover-Upload) — vom Partial genutzt.
     const { registerCollapsible } = await import('/public/js/collapsible.js');

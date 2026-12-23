@@ -309,3 +309,44 @@ test('buildNameStopwords: englischer Genitiv mit Apostroph', () => {
   assert.ok(set.has("margaret's"));
   assert.ok(set.has('margarets'));
 });
+
+// ── Segmente der Wendungen ───────────────────────────────────────────────────
+
+test('analyzeBook: weggefallener Einzelbuchstabe und Zahl trennen die Wendung', async () => {
+  // „Plan B ist gut" → ohne Trennung die Phantom-Wendung „Plan ist gut", „um 8 Uhr"
+  // → „um Uhr". Zahl und Einzelbuchstabe sind keine Token, die Lücke bleibt.
+  const html = '<p>Wir nehmen Plan B ist gut gesagt.</p><p>Wir treffen uns um 8 Uhr morgen.</p>';
+  const { phrases } = await analyzeBook([1, 2, 3].map(i => page(i, null, html)), { lemmatizer: null });
+  const all = phrases.map(p => p.phrase.toLowerCase());
+  assert.equal(all.some(p => p.includes('plan ist')), false, all.join(' | '));
+  assert.equal(all.some(p => p.includes('um uhr')), false, all.join(' | '));
+  assert.ok(all.includes('ist gut gesagt'), 'die Wendung hinter der Lücke bleibt');
+});
+
+test('analyzeBook: Abkürzungspunkt vor Kleinschreibung beendet keinen Satz', async () => {
+  const html = '<p>Es dauerte ca. drei Stunden bis zum Ende.</p>';
+  const { phrases } = await analyzeBook([1, 2, 3].map(i => page(i, null, html)), { lemmatizer: null });
+  assert.ok(phrases.some(p => p.phrase.toLowerCase() === 'dauerte ca drei'), phrases.map(p => p.phrase).join(' | '));
+  // Satzende vor Grossschreibung trennt weiter.
+  const two = '<p>Er kam spät. Dann ging alles schnell.</p>';
+  const r2 = await analyzeBook([1, 2, 3].map(i => page(i, null, two)), { lemmatizer: null });
+  assert.equal(r2.phrases.some(p => p.phrase.toLowerCase().includes('spät dann')), false);
+});
+
+test('tokenizeSegments: Satzgrenze, Lücke und Abkürzung', () => {
+  assert.deepEqual(tokenizeSegments('Plan B ist gut. Dann ca. drei'), [['plan'], ['ist', 'gut'], ['dann', 'ca', 'drei']]);
+});
+
+// ── Idiolekt nach Grundformen ─────────────────────────────────────────────────
+
+test('analyzeBook: typische Wörter des Idiolekts zählen nach Grundform', async () => {
+  // Anna sagt „ging", „gehe", „gegangen" — einzeln je zu selten für die Keyness
+  // (Mindesthäufigkeit 3), zusammen die Grundform „gehen" mit 40 Vorkommen.
+  const forms = ['ging', 'gehe', 'gegangen', 'gehst'];
+  const anna = Array.from({ length: 40 }, (_, i) => `<p>»Ich ${forms[i % 4]} ding${i} morgen sache${i} weiter«, sagte Anna.</p>`);
+  const bruno = Array.from({ length: 40 }, (_, i) => `<p>»Ich bleibe ding${i} morgen sache${i} hier«, sagte Bruno.</p>`);
+  const { idiolect } = await analyzeBook([page(1, null, anna.join('') + bruno.join(''))], { idiolect: { figures, deps } });
+  const a = idiolect.find(r => r.figure_id === 1);
+  assert.ok(a, 'Anna hat eine Zeile');
+  assert.ok(a.terms.some(t => t.term === 'gehen'), a.terms.map(t => t.term).join(', '));
+});

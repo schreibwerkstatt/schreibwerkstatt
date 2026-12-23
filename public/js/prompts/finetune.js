@@ -72,14 +72,14 @@ export function buildFinetuneFactQAPrompt({ entityType, entityJson, count = 4, l
         '- Each question 4–20 words, natural reader phrasing.',
         '- Each answer 1–3 sentences, in the author\'s tone, factually grounded in the JSON.',
         '- Vary question forms: identity, relation, location, time, motivation, characteristic.',
-        '- Do not repeat the entity name in every question; use pronouns where natural.',
+        '- Every question names the entity (name or a clear description such as «the bakery in Olten»); never a bare pronoun like «What does she do?» — each question is read on its own, without the others.',
         '- Skip a slot rather than fabricate when the JSON lacks the info.',
       ]
     : [
         '- Jede Frage 4–20 Wörter, natürliche Leserformulierung.',
         '- Jede Antwort 1–3 Sätze, im Ton des Autors, faktentreu zum JSON.',
         '- Frageformen variieren: Identität, Beziehung, Ort, Zeit, Motivation, Eigenschaft.',
-        '- Nicht in jeder Frage den Entitäts-Namen wiederholen; wo natürlich, Pronomen nutzen.',
+        '- Jede Frage nennt die Entität (Name oder eindeutige Umschreibung wie «die Bäckerei in Olten»), nie ein blosses Pronomen wie «Welchen Beruf hat sie?» — jede Frage wird für sich gelesen, ohne die anderen.',
         '- Lieber einen Slot weglassen als zu erfinden, wenn das JSON die Info nicht hergibt.',
       ];
   const schema = '{ "qa": [ { "frage": "...", "antwort": "..." } ] }';

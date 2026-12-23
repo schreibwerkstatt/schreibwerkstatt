@@ -42,6 +42,13 @@
 //     Klick endet dort — Eintraege brauchen weder `.stop` noch ein eigenes
 //     Schliessen) und bei `closeOn`-Events.
 //   - Fokus auf den ersten Eintrag, Pfeile/Home/End wandern.
+//   - Per Rechtsklick/Long-Press traegt das Element, an dem das Menue haengt,
+//     solange es offen ist `data-menu-target` (Optik context-menu.css): wie
+//     in jedem Datei-/Baum-Kontextmenue sieht man, worauf die Eintraege
+//     wirken. Die Auswahl (aktiver Abschnitt o. ae.) bleibt unberuehrt. Der
+//     ⋯-Knopf braucht das nicht — er sitzt in der Zeile, `aria-expanded` zeigt.
+//     `opts.mark: false` fuer Zeichenflaechen (Graph, Mindmap, Karte): dort
+//     haengt der Handler am ganzen Canvas, der Knoten hat eigene Auswahl.
 //   - Im Native-Vollbild bzw. offenen <dialog> wird das Menue zur Anzeigezeit
 //     unter den sichtbaren Host gehaengt (topLayerHost), sofern es nicht schon
 //     darin liegt.
@@ -82,6 +89,7 @@ export const actionMenuMethods = {
   // Kontextmenue-Taste, Long-Press via `x-long-press`). `key` identifiziert die Instanz (Typ + ID),
   // `target` steht danach als `actionMenuTarget` im Menue.
   // `opts.closeOn` = weitere Window-Events, die schliessen (z. B. Buchwechsel).
+  // `opts.mark` = false: Ausloeser nicht als Menue-Ziel markieren (Canvas).
   openActionMenu(ev, key, target = null, opts = {}) {
     if (key == null) return;
     const isButton = ev?.type === 'click';
@@ -118,8 +126,13 @@ export const actionMenuMethods = {
 
     const ctrl = new AbortController();
     const { signal } = ctrl;
+    // Als Attribut, nicht als Klasse: ein gebundenes `:class` der Zeile
+    // ueberschriebe eine von aussen gesetzte Klasse beim naechsten Effect.
+    const marked = !isButton && opts.mark !== false && anchorEl ? anchorEl : null;
+    marked?.setAttribute('data-menu-target', '');
     this._actionMenu = {
       trigger: anchorEl,
+      marked,
       rect: rect && { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
       point,
       openedAt: Date.now(),
@@ -285,6 +298,7 @@ export const actionMenuMethods = {
   },
 
   _teardownActionMenu() {
+    this._actionMenu?.marked?.removeAttribute('data-menu-target');
     this._actionMenu?.ctrl.abort();
     this._actionMenu = null;
   },

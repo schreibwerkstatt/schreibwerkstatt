@@ -3,7 +3,10 @@
 // routes/usersettings.js), Löschen eigener Wörterbuch-/Regel-Einträge auch zu
 // einem Buch, aus dem der User entfernt wurde (routes/dictionary.js,
 // routes/languagetool.js#/rules), die entfernte Spalte model_override und der
-// gespeicherte Zustand der Werkzeug-Kachel (overview_tools_collapsed).
+// gespeicherte Zustand der Werkzeug-Kachel (overview_tools_collapsed) und der
+// Schalter der Namens-Autovervollständigung (name_autocomplete) und die
+// Einstellung der Live-Stilmarkierungen (style_marks) und die Kontaktdaten
+// für Einreichungen (contact).
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,6 +40,7 @@ test.before(async () => {
     },
     mount: (app) => {
       app.use('/me', require('../../routes/usersettings'));
+      app.use('/', require('../../routes/proxies').router);
       app.use('/dictionary', require('../../routes/dictionary'));
       app.use('/languagetool', require('../../routes/languagetool'));
     },
@@ -81,6 +85,80 @@ test('Werkzeug-Kachel: eingeklappt wird im Profil gespeichert, nur boolesch', as
 
   await srv.api('PATCH', '/me/settings', { overview_tools_collapsed: false });
   assert.equal((await srv.api('GET', '/me/settings')).json.overview_tools_collapsed, false);
+});
+
+test('Namens-Autovervollständigung: Default aus, nur boolesch', async () => {
+  assert.equal((await srv.api('GET', '/me/settings')).json.name_autocomplete, false, 'Default aus');
+
+  const on = await srv.api('PATCH', '/me/settings', { name_autocomplete: true });
+  assert.equal(on.status, 200, JSON.stringify(on.json));
+  assert.equal(on.json.name_autocomplete, true);
+  assert.equal(db.prepare('SELECT name_autocomplete AS v FROM app_users WHERE email = ?').get(LOCAL).v, 1);
+
+  // Ein PATCH ohne das Feld lässt es stehen.
+  await srv.api('PATCH', '/me/settings', { theme: 'light' });
+  assert.equal((await srv.api('GET', '/me/settings')).json.name_autocomplete, true);
+
+  const bad = await srv.api('PATCH', '/me/settings', { name_autocomplete: 1 });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.params.field, 'name_autocomplete');
+
+  await srv.api('PATCH', '/me/settings', { name_autocomplete: false });
+  assert.equal((await srv.api('GET', '/me/settings')).json.name_autocomplete, false);
+});
+
+test('Stilmarkierungen: Default aus, normalisiert, fremde Keys bleiben, null setzt zurück', async () => {
+  const d = (await srv.api('GET', '/me/settings')).json.style_marks;
+  assert.equal(d.enabled, false, 'Default aus');
+  assert.equal(d.sentenceMax, 30);
+
+  const on = await srv.api('PATCH', '/me/settings', { style_marks: { enabled: true, sentenceMax: 999, cats: { repeat: false }, readability: true } });
+  assert.equal(on.status, 200, JSON.stringify(on.json));
+  assert.equal(on.json.style_marks.enabled, true);
+  assert.equal(on.json.style_marks.sentenceMax, 50, 'auf die Obergrenze geklemmt');
+  assert.equal(on.json.style_marks.cats.repeat, false);
+  assert.equal(on.json.style_marks.readability, true, 'fremder Key bleibt');
+
+  const cfg = await srv.api('GET', '/config');
+  assert.equal(cfg.json.userSettings.style_marks.enabled, true, '/config liefert die Einstellung');
+
+  for (const bad of [true, 'an', [1]]) {
+    const r = await srv.api('PATCH', '/me/settings', { style_marks: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.equal(r.json.params.field, 'style_marks');
+  }
+
+  await srv.api('PATCH', '/me/settings', { style_marks: null });
+  assert.equal((await srv.api('GET', '/me/settings')).json.style_marks.enabled, false);
+  assert.equal(db.prepare('SELECT style_marks AS v FROM app_users WHERE email = ?').get(LOCAL).v, null);
+});
+
+test('Kontaktdaten: leer per Default, normalisiert, gedeckelt, null setzt zurück', async () => {
+  const d = (await srv.api('GET', '/me/settings')).json.contact;
+  assert.deepEqual(d, { name: '', address: '', email: '', phone: '', website: '' });
+
+  const on = await srv.api('PATCH', '/me/settings', {
+    contact: { name: '  Cora   Muster ', address: 'Gasse 1\r\n\n  8000 Zürich  ', email: 'c@example.org', phone: 'x'.repeat(100), fremd: 'weg' },
+  });
+  assert.equal(on.status, 200, JSON.stringify(on.json));
+  assert.equal(on.json.contact.name, 'Cora Muster');
+  assert.equal(on.json.contact.address, 'Gasse 1\n8000 Zürich', 'Leerzeilen und Ränder fallen weg');
+  assert.equal(on.json.contact.phone.length, 60, 'auf den Deckel gekürzt');
+  assert.equal('fremd' in on.json.contact, false);
+  assert.equal(require('../../db/app-users').contactOf(LOCAL).email, 'c@example.org');
+
+  for (const bad of ['Cora', [1], true]) {
+    const r = await srv.api('PATCH', '/me/settings', { contact: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.equal(r.json.params.field, 'contact');
+  }
+
+  // Lauter leere Felder = nicht gesetzt (NULL), genau wie null.
+  await srv.api('PATCH', '/me/settings', { contact: { name: ' ' } });
+  assert.equal(db.prepare('SELECT contact_json AS v FROM app_users WHERE email = ?').get(LOCAL).v, null);
+  await srv.api('PATCH', '/me/settings', { contact: { email: 'c@example.org' } });
+  await srv.api('PATCH', '/me/settings', { contact: null });
+  assert.equal(db.prepare('SELECT contact_json AS v FROM app_users WHERE email = ?').get(LOCAL).v, null);
 });
 
 test('Anzeigename: OIDC-Konto (ohne Passwort) nicht änderbar', async () => {

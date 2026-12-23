@@ -79,6 +79,8 @@ function tool_list_ideen(input, ctx) {
     ...(!full && String(r.content || '').length > IDEEN_CONTENT_CHARS ? { content_chars: String(r.content).length } : {}),
     status: normalizeIdeeStatus(r.status),
     status_at: r.status_at || null,
+    // Fälligkeit nur, wenn gesetzt (Kalendertag) — die meisten Ideen haben keine.
+    ...(r.due_date ? { due_date: r.due_date } : {}),
     created_at: r.created_at,
     updated_at: r.updated_at,
     page_id: r.page_id,

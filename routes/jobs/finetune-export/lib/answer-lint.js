@@ -75,8 +75,8 @@ const selfRepeat = (text) => hasRepetition(text) || hasAnaphora(text);
 
 // Ich-Antwort einer Figur: kein Satz mit ihrem Namen als Subjekt in der 3.
 // Person («Robert ist …», «Robert hat …»), keine Anrede des Lesers als
-// Freund oder Vertrauter. Ihr Name als Anrede-Antwort («Ich bin Robert.») ist
-// erlaubt. → Grund oder null.
+// Freund oder Vertrauter. Ihr Name als Anrede-Antwort («Ich bin Robert.»,
+// «Robert ist mein Name.») ist erlaubt. → Grund oder null.
 const FAMILIAR = /\b(du bist mein\w*\s+(beste\w*|liebste\w*|einzige\w*)?\s*(Freund|Freundin|Vertraute\w*|Schatz)|mein\s+(lieber|bester)\s+Freund|meine\s+(liebe|beste)\s+Freundin)\b/i;
 function personaThirdPerson(text, name) {
   const t = String(text || '');
@@ -84,9 +84,10 @@ function personaThirdPerson(text, name) {
   const first = String(name || '').trim().split(/\s+/)[0];
   if (first.length < 2) return null;
   const re = new RegExp(`^[«„"]?${escapeRe(first)}(\\s+\\p{L}+)?\\s+(\\p{Ll}+)`, 'u');
+  const ownName = new RegExp(`^[«„"]?${escapeRe(first)}(\\s+\\p{Lu}\\p{L}*)?\\s+(ist mein Name|is my name)\\b`, 'u');
   for (const s of splitSentences(t)) {
     const m = s.trim().match(re);
-    if (m && !/^(und|oder|ist mein|bin)$/.test(m[2])) return 'personaThirdPerson';
+    if (m && !/^(und|oder|bin)$/.test(m[2]) && !ownName.test(s.trim())) return 'personaThirdPerson';
   }
   return null;
 }

@@ -2,6 +2,15 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 15 · editorApi 1
+
+Ideen, nur additiv:
+
+- **`Idee` trägt `due_date`:** optionale Fälligkeit als Kalendertag `YYYY-MM-DD` (ohne Uhrzeit und Zeitzone), `null` = ohne Termin. So stehen alle bestehenden Ideen da.
+- **`POST /ideen` und `PATCH /ideen/{id}` lesen `due_date`** (optional). Im PATCH entfernt `null` den Termin; Stufe, Ort und Board-Rang (`sort_order`) bleiben unberührt. Ein ungültiger Tag antwortet `400 INVALID_DUE_DATE`.
+
+**Clients dürfen:** die Fälligkeit anzeigen, setzen und danach sortieren. Die Web-App markiert eine offene Idee mit Termin vor heute als überfällig. Ignorieren bleibt korrekt.
+
 ## api 14 · editorApi 1
 
 Ideen, additiv plus eine Klarstellung der Reihenfolge:

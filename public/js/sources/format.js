@@ -22,7 +22,7 @@
 //     doi, isbn, issn, url, accessed_at, … }
 
 import { labelsFor } from './format/labels.js';
-import { runsToText, runsToHtml, pageLabel } from './format/runs.js';
+import { runsToText, runsToHtml, pageLabel, enDashRange } from './format/runs.js';
 import { shortNames, headEtAl } from './format/persons.js';
 import { STYLE_BUILDERS } from './format/styles.js';
 import { parseIssuedDate } from './issued-date.js';
@@ -93,10 +93,15 @@ export function formatFullHtml(src, opts = {}) {
 // Sprach-Abkuerzung davor ("44" → "S. 44"); beginnt sie mit einem Buchstaben,
 // hat der User schon selbst qualifiziert ("Kap. 3", "Abs. 12", "S. 44") und der
 // Wert bleibt unveraendert. Verhindert "S. S. 44".
-function _loc(loc, labels) {
+//
+// Ausnahme Chicago englisch: CMOS Author-Date setzt die Seite ohne „p."
+// („Kafka 1915, 44"); im Deutschen bleibt „S." — eine nackte Zahl liest sich
+// dort nicht als Seite.
+function _loc(loc, labels, { bare = false } = {}) {
   const s = loc == null ? '' : String(loc).trim();
   if (!s) return '';
-  return /^\d/.test(s) ? pageLabel(s, labels) : s;
+  if (!/^\d/.test(s)) return s;
+  return bare ? enDashRange(s) : pageLabel(s, labels);
 }
 
 /** Kurzbeleg fuer den Chip im Seiten-HTML.
@@ -121,7 +126,7 @@ export function formatShort(src, { style = DEFAULT_STYLE, lang = 'de', loc = '',
   const st = _style(style);
   const labels = labelsFor(lang);
   src = _withSuffix(src, suffix, st);
-  const locStr = _loc(loc, labels);
+  const locStr = _loc(loc, labels, { bare: st === 'chicago-ad' && labels.lang === 'en' });
   const cf = mode === 'paraphrase' ? `${labels.cfWord} ` : '';
 
   if (st === 'numeric' && Number.isInteger(num)) {

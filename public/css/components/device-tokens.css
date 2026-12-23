@@ -15,26 +15,6 @@
   margin-bottom: var(--space-lg);
 }
 
-.device-tokens-reveal-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex-wrap: wrap;
-}
-
-.device-tokens-plain {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: var(--space-sm) var(--space-md);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  font-family: var(--font-mono, monospace);
-  font-size: var(--font-size-sm);
-  word-break: break-all;
-  user-select: all;
-}
-
 .device-tokens-create {
   display: flex;
   align-items: center;

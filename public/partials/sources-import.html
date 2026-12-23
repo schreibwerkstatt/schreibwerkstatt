@@ -30,7 +30,7 @@
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('sources.import.format')"></label>
         <div class="card-form-field">
-          <div :aria-labelledby="$id('fld')" x-data="combobox({ placeholder: $app.t('sources.import.format'), compact: false })"
+          <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                x-modelable="value" x-model="srcImportFormat"
                x-effect="options = srcImportFormatOptions()"></div>
         </div>

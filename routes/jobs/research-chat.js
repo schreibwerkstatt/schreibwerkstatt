@@ -58,7 +58,8 @@ function _pageResultCapChars(generalCap, aiCfg) {
 
 // Alle Vorschläge einer Antwort: neue Fundstücke, Änderungen, Ideen.
 function _proposalCount(ctx) {
-  return (ctx?.proposals?.length || 0) + (ctx?.changeProposals?.length || 0) + (ctx?.ideenProposals?.length || 0);
+  return (ctx?.proposals?.length || 0) + (ctx?.changeProposals?.length || 0) + (ctx?.ideenProposals?.length || 0)
+    + (ctx?.submissionProposals?.length || 0);
 }
 
 const runResearchChatJob = makeAgenticChatJob({
@@ -85,7 +86,7 @@ const runResearchChatJob = makeAgenticChatJob({
     const {
       buildResearchChatAgentSystemPrompt, buildResearchChatTools, buildResearchProposalMemoryBlock,
       RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION, RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG, buildResearchWritingContextBlock,
-      researchSearchStatusNote,
+      researchSearchStatusNote, EXPOSE_HIDDEN_BUCHTYPEN,
     } = prompts;
     const itemCount = countActiveResearchItems(session.book_id);
     const maxToolIter = maxToolIterFor('jobs.research_chat.max_tool_iter', 6, provider, userEmail);
@@ -117,7 +118,9 @@ const runResearchChatJob = makeAgenticChatJob({
     // weggelassen, plus Web- und Ausgabe-Werkzeuge des Suchwegs. Anthropic:
     // max_uses = Web-Such-Deckel (research-chat-helpers.js#toolsForRound). SearXNG: den Deckel hält der Handler. Die
     // Liste bleibt danach für den ganzen Lauf gleich (Prompt-Cache).
-    const outputTools = buildResearchChatTools({ allowedDomains: researchProfile.domains, webSearchMode: mode });
+    // Verlagsrecherche nur, wo das Buch eingereicht werden kann (Buchtypen mit Exposé).
+    const submissions = !EXPOSE_HIDDEN_BUCHTYPEN.includes(bookSettings.buchtyp);
+    const outputTools = buildResearchChatTools({ allowedDomains: researchProfile.domains, webSearchMode: mode, submissions });
     const { tools, toolNames, offeredTools, unavailable } = prepareChatTools({
       chat: 'research', prompts, provider, userEmail,
       ctx: { bookId: session.book_id, sessionId: session.id, userEmail, logger },
@@ -191,7 +194,7 @@ const runResearchChatJob = makeAgenticChatJob({
       // Vorschläge sammeln nur (kein Runden-Deckel, auch in der Synthese erlaubt);
       // Suchen und Seitenabrufe einer Runde laufen gleichzeitig und sind reine Lese-
       // Werkzeuge (in der final_answer-Runde nicht mehr ausgeführt).
-      collectTools: ['propose_research_item', 'propose_idee'],
+      collectTools: ['propose_research_item', 'propose_idee', 'propose_submission'],
       ...(searxng ? { parallelTools: WEB_TOOLS, readOnlyTools: new Set(WEB_TOOLS) } : {}),
       forceFinalInstruction: searxng ? RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG : RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION,
       ctx: {
@@ -206,6 +209,7 @@ const runResearchChatJob = makeAgenticChatJob({
         // (researchIdeeProposals), zusammengeführt in consumeFinalAnswer.
         researchContext,
         ideenProposals: [],
+        submissionProposals: [], // propose_submission (research-chat-submission.js)
         answerSourcesRaw: null, // final_answer.quellen (ungeprüft) → buildContextInfo validiert
         literatureHits: [],     // lookup_literature-Treffer (url/title) — zulässige Belege neben den Web-Treffern
         maxWebSearches,
@@ -282,13 +286,15 @@ const runResearchChatJob = makeAgenticChatJob({
     // Reihenfolge: neue Fundstücke, dann Änderungen an bestehenden Einträgen
     // (`type: 'research_update'|'research_archive'|'research_merge'`, POST
     // /research/chat-proposal/apply), dann Ideen (`type: 'idee_create'`, PATCH
-    // /ideen/chat-proposal). Die neuen Fundstücke behalten so ihren Index
+    // /ideen/chat-proposal), dann Einreichungs-Vorschläge (`type: 'submission_create'|
+    // 'vergleichstitel_add'`, POST /submissions/chat-proposal/apply). Die neuen Fundstücke behalten so ihren Index
     // (POST /research/chat-proposal, research-chat-proposals.js).
     ...(_proposalCount(ctx) ? {
       proposals: [
         ...markProposalUrls(ctx.proposals, { ctx, webResults }),
         ...markProposalUrls(ctx.changeProposals, { ctx, webResults }),
         ...ctx.ideenProposals,
+        ...markProposalUrls(ctx.submissionProposals, { ctx, webResults }),
       ],
     } : {}),
   }),
@@ -296,7 +302,7 @@ const runResearchChatJob = makeAgenticChatJob({
   buildCompletePayload: ({ base, ctx }) => ({ ...base, proposals: _proposalCount(ctx) }),
 
   buildSummary: ({ sessionId, toolLog, webSearches, ctx }) =>
-    `Recherche-Chat session=${sessionId}, ${toolLog.length} Tool-Calls, ${webSearches} Web-Suchen, ${ctx.proposals.length} Vorschläge, ${ctx.changeProposals.length} Änderungen, ${ctx.ideenProposals.length} Ideen`,
+    `Recherche-Chat session=${sessionId}, ${toolLog.length} Tool-Calls, ${webSearches} Web-Suchen, ${ctx.proposals.length} Vorschläge, ${ctx.changeProposals.length} Änderungen, ${ctx.ideenProposals.length} Ideen, ${ctx.submissionProposals.length} Einreichungs-Vorschläge`,
 });
 
 module.exports = { runResearchChatJob };

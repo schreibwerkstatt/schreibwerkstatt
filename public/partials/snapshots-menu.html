@@ -1,0 +1,40 @@
+<!-- Aktionsmenü einer Fassung (⋯, Rechtsklick, Long-Press): EINE teleportierte
+     Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
+     snapshots.html; Ziel = snapshot.id, aufgelöst über snapMenuItem().
+     Öffnen steht zusätzlich am Fassungsnamen der Zeile. -->
+<template x-teleport="body">
+  <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+    <template x-if="snapMenuItem()">
+      <div>
+        <div class="context-menu-header" x-text="fassungLabel(snapMenuItem())"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="openSnapshot(snapMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+          <span x-text="$app.t('snapshots.open')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                :disabled="!!restoringId || !!deletingId"
+                @click="restoreSnapshot(snapMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-ccw"/></svg>
+          <span x-text="$app.t('snapshots.restore')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitemcheckbox" class="context-menu-item context-menu-item--icon"
+                :class="{ 'context-menu-item--on': isPublished(snapMenuItem()) }"
+                :aria-checked="isPublished(snapMenuItem())"
+                :disabled="!!publishingId"
+                @click="togglePublish(snapMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#award"/></svg>
+          <span x-text="isPublished(snapMenuItem()) ? $app.t('snapshots.unpublish') : $app.t('snapshots.publish')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
+                :disabled="!!deletingId || !!restoringId"
+                @click="deleteSnapshot(snapMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('snapshots.delete')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+</template>

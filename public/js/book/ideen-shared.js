@@ -70,6 +70,21 @@ export function isOpenIdee(idee) {
 // «abgeschlossen», also sagt die Plakette nur bei den zuschaltbaren Stufen
 // etwas — «In Arbeit» oben, «Verworfen» unten. `offen`/`erledigt` (die festen
 // Stufen) liest man am Abschnitt ab; dort waere sie an jeder Zeile Rauschen.
+/**
+ * Fälligkeit einer Idee (`due_date`, Kalendertag YYYY-MM-DD) relativ zu
+ * `todayIso` (localIsoDate(), App-Zeitzone): 'overdue' (offen, Tag vor heute),
+ * 'today' (offen, heute fällig), 'due' (Termin, sonst) oder '' ohne Termin.
+ * Eine abgeschlossene Idee ist nie überfällig — ihr Termin ist Geschichte.
+ * ISO-Tage vergleichen sich lexikografisch. Pure (Board, Liste, Ideen-Karte).
+ */
+export function ideeDueState(idee, todayIso) {
+  const due = idee?.due_date;
+  if (!due) return '';
+  if (!isOpenIdee(idee) || !todayIso) return 'due';
+  return due < todayIso ? 'overdue' : due === todayIso ? 'today' : 'due';
+}
+export function isIdeeOverdue(idee, todayIso) { return ideeDueState(idee, todayIso) === 'overdue'; }
+
 export function ideeStatusBadgeShown(idee) {
   return !IDEE_FIXED_STATUSES.includes(ideeStatus(idee));
 }

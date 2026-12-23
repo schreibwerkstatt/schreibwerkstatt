@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const { resolveProvider } = require('../../../../lib/ai');
 const { _modelName } = require('../../shared/model');
+const { i18nError } = require('../../shared/jobs');
 
 const AUGMENT_CONCURRENCY = 4;
 // Haiku hat Rate-Limits und Preis für mehr parallele Calls; die schweren Modelle
@@ -60,4 +61,37 @@ function augmentVersionTag(ctx, prompts) {
   return `${model}:${prompts.PROMPTS_VERSION || ''}`;
 }
 
-module.exports = { augmentVersionTag, AUGMENT_CONCURRENCY, AUGMENT_CONCURRENCY_HAIKU, augmentConcurrency, augmentMaxTokens, sha1, trimInstr, pmap };
+// Ein KI-Call einer Export-Phase: zählt Versuche und Fehlschläge je Phase in
+// `ctx.aiCalls` (geht in `stats.aiCalls`, die Karte warnt bei Fehlschlägen) und
+// liefert bei Fehler `null`, damit ein einzelner Call den Export nicht abbricht.
+// AbortError (Job abgebrochen) wird immer weitergeworfen.
+async function aiTry(ctx, phase, label, fn) {
+  const calls = ctx.aiCalls || (ctx.aiCalls = {});
+  const c = calls[phase] || (calls[phase] = { ok: 0, failed: 0 });
+  try {
+    const r = await fn();
+    c.ok++;
+    return r;
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
+    c.failed++;
+    ctx.logger?.warn(`${phase}: ${label} fehlgeschlagen: ${err.message}`);
+    return null;
+  }
+}
+
+// Bricht den Export ab, wenn eine Phase überwiegend scheitert (Provider-Ausfall,
+// 429-Sturm): sonst meldet der Job «fertig» mit fehlenden KI-Samples. Ab 10
+// Versuchen und mehr als der Hälfte Fehlschlägen.
+const AI_FAIL_MIN_CALLS = 10;
+function assertAiHealthy(ctx) {
+  for (const [phase, c] of Object.entries(ctx.aiCalls || {})) {
+    const total = c.ok + c.failed;
+    if (total >= AI_FAIL_MIN_CALLS && c.failed * 2 > total) {
+      ctx.logger?.error(`KI-Phase ${phase}: ${c.failed}/${total} Calls fehlgeschlagen — Export abgebrochen.`);
+      throw i18nError('finetune.error.aiPhaseFailed', { phase, failed: c.failed, total });
+    }
+  }
+}
+
+module.exports = { aiTry, assertAiHealthy, AI_FAIL_MIN_CALLS, augmentVersionTag, AUGMENT_CONCURRENCY, AUGMENT_CONCURRENCY_HAIKU, augmentConcurrency, augmentMaxTokens, sha1, trimInstr, pmap };

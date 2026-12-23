@@ -88,9 +88,12 @@
            Einzel-Scan dieses Motivs. -->
       <div class="motiv-detail-panel" x-bind="panel('occ')">
         <div class="motiv-occ-toolbar">
-          <div class="motiv-occ-filter"
-               x-data="combobox({ placeholder: $app.t('motiv.occ.filterAll'), emptyLabel: $app.t('motiv.occ.filterAll'), label: $app.t('motiv.occ.filterLabel') })"
-               x-modelable="value" x-model="occSourceFilter" x-effect="options = occSourceOptions()"></div>
+          <div class="tabs motiv-occ-filter" role="group" :aria-label="$app.t('motiv.occ.filterLabel')">
+            <template x-for="o in [{ value: '', label: $app.t('motiv.occ.filterAll') }, ...occSourceOptions()]" :key="o.value">
+              <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': occSourceFilter === o.value }"
+                      :aria-pressed="occSourceFilter === o.value" @click="occSourceFilter = o.value" x-text="o.label"></button>
+            </template>
+          </div>
           <button type="button" class="btn-compact" @click="scanMotif(selectedMotifId)"
                   :disabled="scanning || motifDirty()"
                   :data-tip="motifDirty() ? $app.t('motiv.occ.rescanSaveFirst') : $app.t('motiv.occ.rescanTip')">

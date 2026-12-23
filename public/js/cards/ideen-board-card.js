@@ -72,6 +72,9 @@ export function registerIdeenBoardCard() {
     // stark umgeschrieben (isOutdatedIdee in ideen-board/list.js). Aus demselben
     // Grund wie `onlyHints` nicht im Filter-Scope.
     onlyStale: false,
+    // Filter-Chip «Überfällig»: offen, Fälligkeit vor heute (ideenBoardActions
+    // .overdueCount). Wie `onlyHints` nicht im Filter-Scope — der Vorrat leert sich.
+    onlyOverdue: false,
     // IDs offener Abschnitts-Ideen, deren Abschnitt seit ihrer Anlage stark
     // umgeschrieben wurde (GET /ideen/board → rewritten_ids). Neue Liste je Laden.
     rewrittenIds: [],
@@ -97,6 +100,9 @@ export function registerIdeenBoardCard() {
     pinnedLaneKeys: [],
     // Zuordnen einer Buch-Idee (ohne Anker) zu Kapitel/Seite.
     assigningId: null,
+    // Fälligkeits-Picker (ideen-board/due.js): offene Idee + Entwurf des Datumsfelds.
+    dueId: null,
+    dueDraft: '',
     assignLaneKey: '',
     editingId: null,
     editingDraft: '',
@@ -143,7 +149,7 @@ export function registerIdeenBoardCard() {
         name: 'ideenBoard',
         showFlag: 'showIdeenBoardCard',
         filterScopes: IDEEN_BOARD_FILTER_SCOPES,
-        resetState: { editingId: null, linkPickerIdeeId: null, assigningId: null, busy: false, selectedIds: [] },
+        resetState: { editingId: null, linkPickerIdeeId: null, assigningId: null, dueId: null, busy: false, selectedIds: [] },
         load: async () => { await this.loadBoard(); },
         wake: () => this.loadBoard({ silent: true }),
         // Reset + bei offener Karte gleich das neue Buch laden — sonst bliebe
@@ -206,7 +212,7 @@ export function registerIdeenBoardCard() {
       // Die Auswahl der Liste folgt dem Filter: eine Sammelaktion trifft nur,
       // was gerade zu sehen ist.
       this.$watch(
-        () => [this.filterChapterId, this.showErledigt, this.showVerworfen, this.query, this.onlyHints, this.onlyStale].join('|'),
+        () => [this.filterChapterId, this.showErledigt, this.showVerworfen, this.query, this.onlyHints, this.onlyStale, this.onlyOverdue].join('|'),
         () => this._pruneSelection(),
       );
 

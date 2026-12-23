@@ -45,14 +45,9 @@
                      x-model="draft.featuredImageAlt" maxlength="500">
             </div>
             <div class="card-form-row">
-              <label class="form-check">
-                <input type="checkbox" x-model="draft.featuredImageOff"
-                       @change="draft.featuredImageOff && (draft.featuredImageId = null)">
-                <span>
-                  <span class="form-check-title" x-text="$app.t('blogMeta.image.off')"></span>
-                  <span class="form-check-desc" x-text="$app.t('blogMeta.image.offDesc')"></span>
-                </span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('blogMeta.image.off'), desc: () => $app.t('blogMeta.image.offDesc') })"
+                   x-modelable="value" x-model="draft.featuredImageOff"
+                   @toggle-change="$event.detail && (draft.featuredImageId = null)"></div>
             </div>
 
             <p class="card-form-section-divider" x-text="$app.t('blogMeta.section.tags')"></p>

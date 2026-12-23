@@ -6,8 +6,15 @@
      class="history-bar">
   <div class="history-heading" x-text="$app.t('editor.history')"></div>
   <template x-for="entry in $app.pageHistory" :key="entry.id">
-    <div class="history-item hover-reveal-host internal-link" :class="{ 'history-item--active': $app.activeHistoryEntryId === entry.id }" :aria-disabled="$app.saveApplying != null" @click="$app.loadHistoryEntry(entry)">
-      <span class="history-date" x-text="$app.formatDate(entry.checked_at)"></span>
+    <!-- Kein Knopf im Knopf (DESIGN.md «History-Item-List»): Zeile ist Maus-Abkürzung
+         ohne Rolle, Tastatur über das Datum als Öffnen-Knopf (Auswahl = aria-pressed). -->
+    <div class="history-item hover-reveal-host" :class="{ 'history-item--active': $app.activeHistoryEntryId === entry.id }" @click="$app.loadHistoryEntry(entry)">
+      <button type="button" class="history-date history-item-open"
+              @click.stop="$app.loadHistoryEntry(entry)"
+              :aria-pressed="$app.activeHistoryEntryId === entry.id"
+              :aria-disabled="$app.saveApplying != null ? 'true' : null"
+              :aria-label="$app.t('editor.history.openLabel', { when: $app.formatDate(entry.checked_at) })"
+              x-text="$app.formatDate(entry.checked_at)"></button>
       <span class="badge" :class="entry.error_count > 0 ? 'badge-err' : 'badge-ok'" x-text="entry.error_count > 0 ? $app.t('editor.history.errors', { n: entry.error_count }) : $app.t('editor.history.errorFree')"></span>
       <button type="button" class="btn-toggle-saved"
               :class="entry.saved ? 'btn-toggle-saved--on' : 'btn-toggle-saved--off'"

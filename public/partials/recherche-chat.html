@@ -111,9 +111,9 @@
                   <!-- Bearbeiten vor dem Speichern (Felder, die das Board ohnehin kennt) -->
                   <template x-if="proposalEdit(msg, pi)">
                     <div class="research-chat-proposal-edit">
-                      <div x-data="combobox($app.t('recherche.kindLabel'))"
-                           x-modelable="value" x-model="proposalEdit(msg, pi).kind"
-                           x-effect="options = proposalKindOptions()" class="recherche-kind-combo"></div>
+                      <div x-data="segToggle({ label: () => $app.t('recherche.kindLabel'), controlled: true })"
+                           x-effect="value = proposalEdit(msg, pi).kind; options = proposalKindOptions()"
+                           @seg-change="proposalEdit(msg, pi).kind = $event.detail"></div>
                       <input type="text" class="recherche-input" x-model="proposalEdit(msg, pi).title"
                              :placeholder="$app.t('recherche.field.title')" :aria-label="$app.t('recherche.field.title')" data-spellcheck="spelling">
                       <textarea class="recherche-input" rows="3" x-model="proposalEdit(msg, pi).body"
@@ -175,6 +175,8 @@
           <!-- @include recherche-chat-changes -->
           <!-- Ideen-Vorschläge an der Stelle des Schreibkontexts (PATCH /ideen/chat-proposal) -->
           <!-- @include chat-idee-vorschlaege -->
+          <!-- Verlagsrecherche: Adressaten + Vergleichstitel (POST /submissions/chat-proposal/apply) -->
+          <!-- @include recherche-chat-submissions -->
           <!-- @include chat-msg-foot -->
         </div>
         <!-- Gescheiterter Lauf: Grund + Teil-Verlauf an der Frage -->

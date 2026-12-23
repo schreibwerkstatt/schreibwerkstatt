@@ -127,15 +127,6 @@
 /* ── Export-Optionen ────────────────────────────────────────────────────────────
    Generische Form-Klassen .card-form-grid / -row / -label / -field / -hint /
    -section-divider / -saved / -error / -textarea leben in card-form.css. */
-/* Inline-Checkbox mit Label (EPUB-/DOCX-Export-Toggles, KI-Zugang). Radio-Gruppen nutzen
-   den selbst-rendernden .form-radio-group-Baustein in card-form.css. */
-.book-settings-option {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-}
 /* Namens-/Konsistenz-Waechter (Sektion in der Kontinuitaets-Karte) */
 .nameguard-actions {
   margin-bottom: var(--space-md);

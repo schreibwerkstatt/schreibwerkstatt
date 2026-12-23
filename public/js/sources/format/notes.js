@@ -11,7 +11,8 @@
 //   ibid    Die unmittelbar vorangehende Note belegt DIESELBE Quelle → „Ebd."
 //           (bzw. „Ibid."). Nur die Stellenangabe kommt dazu, und auch die nur,
 //           wenn sie sich geaendert hat: „Ebd." allein heisst „gleiche Quelle,
-//           gleiche Stelle".
+//           gleiche Stelle". Hat die vorige Note eine Stelle und diese keine,
+//           ist es kein „Ebd." (das truege die Stelle weiter), sondern opCit.
 //   opCit   Die Quelle kam im Kapitel schon vor, aber nicht direkt davor →
 //           Kurzname + „a. a. O." (bzw. „op. cit.") + Stellenangabe. Traegt im
 //           Kapitel schon ein ANDERES Werk denselben Kurznamen, ist „Müller,
@@ -56,7 +57,11 @@ export function locatorRuns(loc, labels) {
  *  @param {Set} seen     Quellen-IDs, die im Kapitel schon eine Note haben
  *  @returns {'full'|'ibid'|'opCit'} */
 export function noteForm(cur, prev, seen) {
-  if (prev && prev.sourceId === cur.sourceId) return 'ibid';
+  // „Ebd." heisst gleiche Quelle UND (ohne eigene Stelle) gleiche Stelle. Ein
+  // Beleg ohne Stelle nach einem mit Stelle meint das ganze Werk — dann die
+  // Kurzform ohne Stelle, nicht ein „Ebd.", das die vorige Seite weitertraegt.
+  const locOf = x => String(x?.loc || '').trim();
+  if (prev && prev.sourceId === cur.sourceId && !(locOf(prev) && !locOf(cur))) return 'ibid';
   if (seen && seen.has(cur.sourceId)) return 'opCit';
   return 'full';
 }
@@ -152,12 +157,11 @@ function _noteBody({ form, fullRuns, source, loc, prevLoc, style, labels, ambigu
 }
 
 // Schlusspunkt des Voll-Eintrags entfernen, damit „…, Verlag. , S. 44" nicht
-// entsteht. Nur der Punkt am ALLERLETZTEN Run, und nur wenn es einer ist —
-// Fragezeichen/Ausrufezeichen eines Werktitels bleiben stehen.
+// entsteht. Nur den Punkt, den `terminate` als EIGENEN Run angehaengt hat: endet
+// der Eintrag schon auf einem Punkt, gehoert der zum Inhalt — „o. J.", „Aufl.",
+// eine Initiale — und bleibt stehen („o. J., S. 7").
 function _unterminate(runs) {
   const list = (runs || []).filter(r => r && r.text);
   if (!list.length) return list;
-  const last = list[list.length - 1];
-  if (!/\.$/.test(last.text)) return list;
-  return [...list.slice(0, -1), { ...last, text: last.text.replace(/\.$/, '') }];
+  return list[list.length - 1].text === '.' ? list.slice(0, -1) : list;
 }

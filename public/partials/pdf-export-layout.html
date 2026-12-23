@@ -41,7 +41,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.layout.columns')"></label>
             <div class="card-form-field pdfx-inline-pair">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.layout.columns'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.layout.columns"
                    x-effect="options = [{ value: 1, label: '1' }, { value: 2, label: '2' }]"
 ></div>
@@ -64,20 +64,14 @@
                 <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.bottom')"></span><input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 5, max: 80 })" x-modelable="value" x-model="activeProfile.config.layout.marginsMm.bottom" class="pdfx-num-input"></label>
                 <label class="pdfx-num-field"><span x-text="$app.t('pdfExport.layout.edge.left')"></span><input type="text" x-data="numInput({ step: 0.5, decimals: 2, min: 5, max: 80 })" x-modelable="value" x-model="activeProfile.config.layout.marginsMm.left" class="pdfx-num-input"></label>
               </div>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.mirrorMargins">
-                <span x-text="$app.t('pdfExport.layout.mirrorMargins')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.mirrorMargins') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.mirrorMargins"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.mirrorMarginsHint')"></p>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.hyphenate">
-                <span x-text="$app.t('pdfExport.layout.hyphenate')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.hyphenate') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.hyphenate"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.hyphenateHint')"></p>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.widowOrphanControl">
-                <span x-text="$app.t('pdfExport.layout.widowOrphan')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.widowOrphan') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.widowOrphanControl"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.layout.widowOrphanHint')"></p>
             </div>
           </div>

@@ -187,3 +187,25 @@ test('Sprache: Umstellung auf Englisch → stale, Neu-Scan, eigene Sprach-Refere
   assert.equal(de.result.hasReference, false);
   saveBookSettings(OTHER_BOOK, { language: 'de', region: 'CH', buchtyp: null, buch_kontext: null });
 });
+
+test('Delta-Skip: Abschnitt wechselt das Kapitel bei gleicher Reihenfolge → neu gescannt', async () => {
+  // Wie db/book-order.js#materializeTree beim Ziehen im Baum: `chapter_id` ändert
+  // sich, `updated_at` nicht. Der letzte Abschnitt von Kapitel 1 wird erster von
+  // Kapitel 2 — die Leserichtung bleibt gleich, Kapitel-Band und Streuung nicht.
+  await runScan(BOOK);
+  const ch1 = BOOK * 1000 + 1;
+  const ch2 = BOOK * 1000 + 2;
+  const last = db.prepare('SELECT page_id FROM pages WHERE chapter_id = ? ORDER BY position DESC LIMIT 1').get(ch1).page_id;
+  const before = require('../../lib/content-store').flattenTree(
+    await require('../../lib/content-store').bookTree(BOOK, { userEmail: OWNER })).map(f => f.page.id);
+  db.prepare('UPDATE pages SET chapter_id = ?, position = -1 WHERE page_id = ?').run(ch2, last);
+  db.prepare('DELETE FROM book_order WHERE book_id = ?').run(BOOK);
+  const after = require('../../lib/content-store').flattenTree(
+    await require('../../lib/content-store').bookTree(BOOK, { userEmail: OWNER })).map(f => f.page.id);
+  assert.deepEqual(after, before, 'Vorbedingung: Leserichtung unverändert');
+
+  assert.equal((await get(BOOK, OWNER)).json.outdated, true, 'Kapitelzuordnung gehört zur Signatur');
+  const job = await runScan(BOOK);
+  assert.equal(job.result.skipped, false);
+  assert.equal((await get(BOOK, OWNER)).json.outdated, false);
+});

@@ -15,15 +15,39 @@
 //   - Eingesetzt wird Klartext (`replaceInHtml` maskiert), nie Markup aus dem
 //     öffentlichen Reader; eine Stelle, die einen Quellen-Chip oder Querverweis
 //     umschliesst, blockt `replaceInHtml` selbst.
+//   - Word-Rückläufer (docs/word-review.md) kennen zwei weitere Arten:
+//     `insert_after` (neue Absätze hinter dem Block) und `delete_block`.
 
 import { countInHtml, replaceInHtml, escHtml } from '../utils.js';
 
+const normText = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+
+// Word-Rücklauf (docs/word-review.md), Art «neuer Absatz»: Absätze (durch
+// Leerzeile getrennt) als Klartext-<p> hinter dem Ankerblock. Schon da, wenn
+// die Folgeblöcke genau diese Texte tragen. data-bid vergibt der Speicherpfad.
+function insertAfter(block, replacement, root) {
+  const lines = String(replacement || '').split(/\n{2,}/).map(normText).filter(Boolean);
+  if (!lines.length) return { reason: 'blocked' };
+  let next = block.nextElementSibling;
+  if (lines.every((line) => { const ok = next && normText(next.textContent) === line; next = next?.nextElementSibling; return ok; })) {
+    return { reason: 'alreadyApplied' };
+  }
+  let anchor = block;
+  for (const line of lines) {
+    const p = block.ownerDocument.createElement('p');
+    p.textContent = line;
+    anchor.after(p);
+    anchor = p;
+  }
+  return { html: root.innerHTML };
+}
+
 /**
  * @param {string} pageHtml  aktueller Abschnitt (frisch geladen)
- * @param {{ bid: string, quote: string, replacement: string }} s
+ * @param {{ bid: string, quote: string, replacement: string, kind?: 'replace'|'insert_after'|'delete_block' }} s
  * @returns {{ html: string } | { reason: 'blockGone'|'quoteGone'|'ambiguous'|'blocked'|'alreadyApplied' }}
  */
-export function applySuggestionToHtml(pageHtml, { bid, quote, replacement }) {
+export function applySuggestionToHtml(pageHtml, { bid, quote, replacement, kind = 'replace' }) {
   // Inertes Dokument: kein Bild lädt, kein Handler läuft (anders als ein
   // <div> im Live-Dokument), und innerHTML spiegelt jede Änderung zurück.
   const doc = document.implementation.createHTMLDocument('');
@@ -31,7 +55,16 @@ export function applySuggestionToHtml(pageHtml, { bid, quote, replacement }) {
   root.innerHTML = String(pageHtml || '');
   let block = null;
   try { block = root.querySelector(`[data-bid="${CSS.escape(String(bid || ''))}"]`); } catch { block = null; }
+  // Absatz löschen: ist er schon weg, ist der Vorschlag übernommen; sonst nur,
+  // wenn er noch genau den markierten Text trägt.
+  if (kind === 'delete_block') {
+    if (!block) return { reason: 'alreadyApplied' };
+    if (normText(block.textContent) !== normText(quote)) return { reason: 'quoteGone' };
+    block.remove();
+    return { html: root.innerHTML };
+  }
   if (!block) return { reason: 'blockGone' };
+  if (kind === 'insert_after') return insertAfter(block, replacement, root);
   const needle = String(quote || '');
   if (!needle.trim()) return { reason: 'quoteGone' };
   const blockHtml = block.outerHTML;

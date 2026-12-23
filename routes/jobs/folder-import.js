@@ -14,7 +14,8 @@ const {
   applyTierAiOverrides,
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
-const { detectDate, detectDateInText, firstLineFromHtml, extractTitle, scoreSample, parseMonthToken } = require('../../lib/import-parsers/date-detect');
+const { detectDate, detectDateInText, firstLineFromHtml, extractTitle, scoreSample, isValidIsoDate } = require('../../lib/import-parsers/date-detect');
+const { parseDiaryPath, dateFromMtime, spreadSample, monthFromChapterName, monthNames } = require('../../lib/import-parsers/diary-path');
 const { parseImportFile, extOf, SUPPORTED_EXTS } = require('../../lib/import-parsers/dispatch');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
@@ -24,7 +25,8 @@ const { getBookLocale, getBookSettings, setBookBuchtyp } = require('../../db/sch
 const { BUCHTYP_TAGEBUCH } = require('../../lib/buchtyp');
 const { createOwnedBook, discardImportedBook, bookNameError, BOOK_NAME_MAX } = require('../../lib/book-create');
 const { openCappedZip, ZipLimitError } = require('../../lib/zip-limits');
-const { ImportBufferStore } = require('../../lib/import-buffers');
+const { ImportBufferStore, contentHash } = require('../../lib/import-buffers');
+const { makeImportRollback } = require('../../lib/import-rollback');
 const { makeImportAudit } = require('../../lib/import-audit');
 const { seedImportBaseline } = require('../../lib/import-baseline');
 
@@ -41,26 +43,15 @@ const FOLDER_ZIP_LIMITS = Object.freeze({
   maxTotalBytes: 1024 * 1024 * 1024,
 });
 const CONFIDENCE_THRESHOLD = 0.8;
-const AI_SAMPLE_SIZE = 30;
+const SCORE_SAMPLE_SIZE = 20;
 const BUFFER_TTL_MS = 30 * 60 * 1000;
 
 // Kapitel-Gruppierung pro Import (Query-Param `grouping`): Jahr+Monat (Default),
 // nur Jahr, oder flach (keine Kapitel). Unbekannte Werte fallen auf 'year-month'.
 const GROUPINGS = new Set(['year-month', 'year', 'flat']);
-
-// Monatsnamen fuer die Sub-Chapter-Benennung ("2020 November"). Sprache richtet
-// sich nach der Buch-Locale (getBookLocale), nicht hartcodiert deutsch.
-const MONTH_NAMES_DE = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
-const MONTH_NAMES_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-
-// Monat (1–12) aus dem Namen eines bestehenden Monats-Unterkapitels, sonst null.
-// Ein fuehrendes Jahr muss das des Eltern-Kapitels sein.
-function _monthFromChapterName(name, parentYear) {
-  const raw = String(name || '').trim();
-  const m = /^(\d{4})\s+(.+)$/.exec(raw);
-  if (m && Number(m[1]) !== parentYear) return null;
-  return parseMonthToken(m ? m[2] : raw);
-}
+// Abschnitt mit gleichem Namen steht schon im Zielbuch (nur merge):
+// 'skip' = Datei auslassen (Default), 'keep' = mit "(2)" daneben anlegen.
+const DUPLICATE_MODES = new Set(['skip', 'keep']);
 
 // jobId -> { buffer, userEmail, mode, bookName, bookId }. Deckel: lib/import-buffers.js.
 const importBuffers = new ImportBufferStore({
@@ -70,31 +61,51 @@ const importBuffers = new ImportBufferStore({
   isLive: isJobActive,
 });
 
-function _parsePath(p) {
-  // Erwartet: "<YYYY>/<Monat>/<Datei>". Trim Mac-Resource-Forks und Hidden-Files.
-  const norm = p.replace(/\\/g, '/').replace(/^\/+/, '');
-  const parts = norm.split('/');
-  if (parts.length < 3) return null;
-  if (parts.some(seg => seg.startsWith('._') || seg === '.DS_Store' || seg === '__MACOSX')) return null;
-  const baseFile = parts[parts.length - 1];
-  if (!baseFile || baseFile.startsWith('.')) return null;
-  // Erstes Element mit 4-stelliger Jahreszahl als Jahr-Ordner nehmen.
-  let yearIdx = -1;
-  for (let i = 0; i < parts.length - 2; i += 1) {
-    if (/^\d{4}$/.test(parts[i])) { yearIdx = i; break; }
+// Bis zu so viele unklare Dateien bekommt die KI je Aufruf; mehr Pakete,
+// bis MAX_AI_FILES erreicht ist. Jede Datei bekommt so ein eigenes Datum, nicht
+// nur die ersten eines Archivs.
+const AI_BATCH_SIZE = 40;
+const MAX_AI_FILES = 2000;
+
+/** KI-Datumserkennung fuer die Dateien in `pending` (Paketweise). Liefert
+ *  Map fullPath → ISO; nur echte Kalendertage. Ein gescheitertes Paket beendet
+ *  die KI-Runde: der Rest faellt auf mtime/Monat/Jahr zurueck. */
+async function _aiDates(jobId, pending, userEmail, audit, log) {
+  const map = new Map();
+  const todo = pending.slice(0, MAX_AI_FILES);
+  if (pending.length > todo.length) audit('warn', 'importLog.aiCapped', { n: todo.length, total: pending.length });
+  const { buildDateDetectPrompt, buildDateDetectSystem, SCHEMA_DATE_DETECT } = await getPrompts(userEmail);
+  const tok = { in: 0, out: 0, ms: 0 };
+  const batches = Math.ceil(todo.length / AI_BATCH_SIZE);
+  for (let b = 0; b < batches; b += 1) {
+    throwIfCancelled(jobId);
+    const batch = todo.slice(b * AI_BATCH_SIZE, (b + 1) * AI_BATCH_SIZE)
+      .map(f => ({ path: f.fullPath, year: f.year, month: f.month }));
+    const from = 40 + Math.round(10 * (b / batches));
+    const to = 40 + Math.round(10 * ((b + 1) / batches));
+    try {
+      const result = await aiCall(
+        jobId, tok,
+        buildDateDetectPrompt(batch),
+        buildDateDetectSystem(),
+        from, to, 80 * batch.length, 0.2, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_DATE_DETECT,
+      );
+      if (!Array.isArray(result?.dateien)) throw new Error('Pflichtfeld «dateien» fehlt');
+      for (const d of result.dateien) {
+        if (d && typeof d.path === 'string' && isValidIsoDate(d.iso)) map.set(d.path, d.iso);
+      }
+    } catch (e) {
+      if (e?.name === 'AbortError') throw e;
+      log.warn(`AI date-detect (Paket ${b + 1}/${batches}) failed: ${e.message}`);
+      audit('warn', 'importLog.aiFailed');
+      break;
+    }
   }
-  if (yearIdx < 0) return null;
-  const year = parseInt(parts[yearIdx], 10);
-  const monthRaw = parts[yearIdx + 1];
-  const file = parts.slice(yearIdx + 2).join('/');
-  return { year, monthRaw, file, fullPath: parts.slice(yearIdx).join('/') };
+  audit('info', 'importLog.aiResolved', { n: map.size, total: pending.length });
+  return map;
 }
 
-function _monthFromRaw(monthRaw) {
-  return parseMonthToken(monthRaw);
-}
-
-async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, grouping = 'year-month', zipLimits = FOLDER_ZIP_LIMITS }) {
+async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, grouping = 'year-month', duplicates = 'skip', zipLimits = FOLDER_ZIP_LIMITS }) {
   const log = makeJobLogger(jobId);
   // Stufe «leicht» (shared/model-tier.js).
   applyTierAiOverrides(jobId, 'folder-import', resolveProvider({ userEmail }), log);
@@ -106,7 +117,9 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
     skipped.push({ path, reason });
     audit('warn', 'importLog.skipped', { path, reason });
   };
+  const sessionCtx = { session: { user: { email: userEmail } } };
   let createdBookId = null;   // nur new-book: Rueckbau bei Abbruch/Fehler
+  const rollback = makeImportRollback(userEmail, log);   // nur merge
   try {
     const entry = importBuffers.get(jobId);
     if (!entry) throw i18nError('job.error.importBufferMissing');
@@ -119,7 +132,7 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
     const files = [];
     zip.forEach((relativePath, file) => {
       if (file.dir) return;
-      const parsed = _parsePath(relativePath);
+      const parsed = parseDiaryPath(relativePath);
       if (!parsed) {
         recordSkip(relativePath, 'BAD_PATH');
         return;
@@ -139,71 +152,33 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
 
     updateJob(jobId, { progress: 10, statusText: 'job.folder-import.detectingDates' });
 
-    // Sample fuer Pattern-Scoring (erste 20 Filenames mit Path-Context)
-    const samplePool = files.slice(0, 20).map(f => ({
-      filename: f.file,
-      year: f.year,
-      month: _monthFromRaw(f.monthRaw),
-    }));
-    const score = scoreSample(samplePool);
+    // Stichprobe fuer das Muster-Scoring, ueber das ganze Archiv verteilt.
+    const score = scoreSample(spreadSample(files, SCORE_SAMPLE_SIZE)
+      .map(f => ({ filename: f.file, year: f.year, month: f.month })));
     audit('info', 'importLog.dateScore', { pct: Math.round(score.confidence * 100) });
 
-    let aiDateMap = null;
-    if (score.confidence < CONFIDENCE_THRESHOLD) {
-      audit('info', 'importLog.aiFallback', { pct: CONFIDENCE_THRESHOLD * 100 });
-      updateJob(jobId, { progress: 15, statusText: 'job.folder-import.aiDateDetect' });
-      try {
-        const aiSamples = files.slice(0, AI_SAMPLE_SIZE).map(f => ({
-          path: f.fullPath,
-          year: f.year,
-          month: _monthFromRaw(f.monthRaw),
-        }));
-        const prompts = await getPrompts(userEmail);
-        const { buildDateDetectPrompt, SCHEMA_DATE_DETECT } = prompts;
-        const SYSTEM = 'Du bist ein Assistent fuer das Erkennen von Datumsformaten in Dateinamen. Antworte ausschliesslich mit einem JSON-Objekt.';
-        const tok = { in: 0, out: 0, ms: 0 };
-        const result = await aiCall(
-          jobId, tok,
-          buildDateDetectPrompt(aiSamples),
-          SYSTEM,
-          15, 25, 2000, 0.2, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_DATE_DETECT,
-        );
-        if (Array.isArray(result?.dateien)) {
-          aiDateMap = new Map();
-          for (const d of result.dateien) {
-            if (d && typeof d.path === 'string' && typeof d.iso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.iso)) {
-              aiDateMap.set(d.path, d.iso);
-            }
-          }
-          audit('info', 'importLog.aiResolved', { n: aiDateMap.size, total: aiSamples.length });
-        }
-      } catch (e) {
-        log.warn(`AI date-detect failed: ${e.message}`);
-        audit('warn', 'importLog.aiFailed');
-      }
-    }
-
-    // Pro Datei: Datum aus Filename → erste Zeile (nach Parse) → AI-Map.
-    // Parse passiert HIER (nicht spaeter), damit Fallback-Quelle "erste
-    // Dokumentzeile" verfuegbar ist. HTML + Warnings werden mit-gespeichert,
-    // damit createPage spaeter nicht erneut parst.
-    updateJob(jobId, { progress: 25, statusText: 'job.folder-import.parsing', statusParams: { file: '', current: 0, total: files.length } });
+    // Pass 1: jede Datei lesen + parsen, Datum aus Dateiname, sonst aus der
+    // ersten Dokumentzeile. Parse passiert HIER, damit die erste Zeile als
+    // Quelle da ist und die KI nur fuer Dateien bemueht wird, die beides nicht
+    // hergeben. HTML wird mitgespeichert, damit createPage nicht erneut parst.
     const enriched = [];
     const warningsCollected = [];
     let parseCount = 0;
     for (const f of files) {
       throwIfCancelled(jobId);
       parseCount += 1;
-      const month = _monthFromRaw(f.monthRaw);
-      const ctx = { year: f.year, month };
+      updateJob(jobId, {
+        progress: 12 + Math.round(28 * (parseCount / files.length)),
+        statusText: 'job.folder-import.parsing',
+        statusParams: { file: f.relativePath, current: parseCount, total: files.length },
+      });
+      const ctx = { year: f.year, month: f.month };
       let isoDate = null;
       let dateSource = null;
 
       const ruleResult = detectDate(f.file, ctx);
       if (ruleResult) { isoDate = ruleResult.iso; dateSource = 'filename'; }
 
-      // Datei jetzt parsen — entweder fuer Date-Fallback oder fuer
-      // spaeteren Page-Insert.
       // Gedeckelt WAEHREND des Entpackens: eine zu grosse Datei wird
       // uebersprungen, bevor sie ganz im Speicher liegt. Reisst das Archiv
       // den Gesamtdeckel, bricht der Job ab.
@@ -228,75 +203,57 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
         continue;
       }
 
-      // Fallback: erste Text-Zeile pruefen
       if (!isoDate) {
-        const firstLine = firstLineFromHtml(parsed.html);
-        const textResult = detectDateInText(firstLine, ctx);
+        const textResult = detectDateInText(firstLineFromHtml(parsed.html), ctx);
         if (textResult) { isoDate = textResult.iso; dateSource = 'first-line'; }
-      }
-
-      // Fallback: AI-Map
-      if (!isoDate && aiDateMap) {
-        const aiIso = aiDateMap.get(f.fullPath);
-        if (aiIso) { isoDate = aiIso; dateSource = 'ai'; }
-      }
-
-      // Fallback: ZIP-Entry-Modified-Date (mtime). Pfad-Jahr ist immer fuehrend
-      // (User-Organisations-Intent schlaegt Filesystem-Metadaten); mtime liefert
-      // nur Monat/Tag. Sanity-Cap: mtYear >= 1990 (filtert JSZip-Default
-      // 1980-01-01 fuer unset mtimes).
-      //   - Pfad-Monat bekannt: strict — mtYear muss f.year matchen (sonst ist
-      //     mtime ein Repack-Artefakt). Pfad-Monat gewinnt, Tag aus mtime.
-      //   - Pfad-Monat fehlt: relaxed — Year-Match-Constraint fallen lassen,
-      //     mtime liefert Monat+Tag. Synthetisches YYYY-06-15 (year-only) waere
-      //     sonst die einzige Alternative und gibt null Info ueber den Monat.
-      if (!isoDate && f.zipEntry?.date instanceof Date && !isNaN(f.zipEntry.date)) {
-        const mt = f.zipEntry.date;
-        const mtYear = mt.getUTCFullYear();
-        if (mtYear >= 1990) {
-          const mtMonth = mt.getUTCMonth() + 1;
-          const mtDay = mt.getUTCDate();
-          if (Number.isFinite(month)) {
-            if (mtYear === f.year) {
-              isoDate = `${f.year}-${String(month).padStart(2, '0')}-${String(mtDay).padStart(2, '0')}`;
-              dateSource = 'mtime';
-            }
-          } else {
-            isoDate = `${f.year}-${String(mtMonth).padStart(2, '0')}-${String(mtDay).padStart(2, '0')}`;
-            dateSource = 'mtime';
-          }
-        }
-      }
-
-      // Letzter Fallback: nur Jahr+Monat aus Pfad ableitbar → synthetisches
-      // Datum YYYY-MM-15 (Mitte des Monats fuer Sortierung). Page-Name behaelt
-      // den Filename, damit der User sieht, dass kein echtes Datum vorlag.
-      if (!isoDate && Number.isFinite(month)) {
-        isoDate = `${f.year}-${String(month).padStart(2, '0')}-15`;
-        dateSource = 'month-only';
-      }
-
-      // Allerletzter Fallback: nur Jahr ableitbar → synthetisches Mid-Year-
-      // Datum YYYY-06-15 (sortierbar, Page-Name nutzt YYYY + Thema, damit
-      // User sieht dass kein echter Tag vorlag).
-      if (!isoDate && Number.isFinite(f.year)) {
-        isoDate = `${f.year}-06-15`;
-        dateSource = 'year-only';
-      }
-
-      if (!isoDate) {
-        recordSkip(f.relativePath, 'NO_DATE');
-        continue;
       }
 
       if (parsed.warnings?.length) {
         warningsCollected.push({ path: f.relativePath, items: parsed.warnings });
       }
-      enriched.push({ ...f, isoDate, dateSource, html: parsed.html, month });
+      enriched.push({ ...f, isoDate, dateSource, html: parsed.html });
+    }
+
+    // Pass 2: KI nur, wenn die Dateinamen des Archivs mehrheitlich kein
+    // bekanntes Muster tragen — dann fuer JEDE noch offene Datei, paketweise.
+    const pending = enriched.filter(f => !f.isoDate);
+    if (score.confidence < CONFIDENCE_THRESHOLD && pending.length) {
+      audit('info', 'importLog.aiFallback', { pct: CONFIDENCE_THRESHOLD * 100 });
+      updateJob(jobId, { progress: 40, statusText: 'job.folder-import.aiDateDetect' });
+      const aiDateMap = await _aiDates(jobId, pending, userEmail, audit, log);
+      for (const f of pending) {
+        const aiIso = aiDateMap.get(f.fullPath);
+        if (aiIso) { f.isoDate = aiIso; f.dateSource = 'ai'; }
+      }
+    }
+
+    // Pass 3: Rueckfaelle ohne echtes Datum. Aenderungsdatum (lib/import-
+    // parsers/diary-path.js#dateFromMtime), dann synthetisch YYYY-MM-15 (nur
+    // Jahr+Monat aus dem Pfad) bzw. YYYY-06-15 (nur Jahr); der Abschnittsname
+    // zeigt dann, dass kein echter Tag vorlag.
+    for (const f of enriched) {
+      if (f.isoDate) continue;
+      const mt = dateFromMtime(f.zipEntry?.date, f.year, f.month);
+      if (mt) { f.isoDate = mt; f.dateSource = 'mtime'; continue; }
+      if (Number.isFinite(f.month)) {
+        f.isoDate = `${f.year}-${String(f.month).padStart(2, '0')}-15`;
+        f.dateSource = 'month-only';
+        continue;
+      }
+      f.isoDate = `${f.year}-06-15`;
+      f.dateSource = 'year-only';
     }
 
     if (!enriched.length) {
       throw i18nError('job.error.noDatesFound');
+    }
+
+    // Kapitel folgen dem erkannten Datum, nicht dem Ordner: «2019-03-05.docx»
+    // im Ordner 2020 gehoert ins Jahr 2019, sonst stuende ein Abschnitt vom
+    // 5. Maerz 2019 im Kapitel 2020 unter «2020 Maerz».
+    for (const f of enriched) {
+      f.chapterYear = parseInt(f.isoDate.slice(0, 4), 10);
+      if (f.chapterYear !== f.year) audit('info', 'importLog.yearFromDate', { path: f.relativePath, date: f.isoDate });
     }
 
     const bySource = (src) => enriched.filter(e => e.dateSource === src).length;
@@ -352,8 +309,8 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
     // Buch sicherstellen
     let effBookId = bookId;
     if (mode === 'new-book') {
-      updateJob(jobId, { progress: 28, statusText: 'job.folder-import.creatingBook' });
-      const created = await createOwnedBook({ name: bookName }, userEmail, { session: { user: { email: userEmail } } }, { via: 'folder-import' });
+      updateJob(jobId, { progress: 48, statusText: 'job.folder-import.creatingBook' });
+      const created = await createOwnedBook({ name: bookName }, userEmail, sessionCtx, { via: 'folder-import' });
       effBookId = created.id;
       createdBookId = created.id;
       audit('info', 'importLog.bookCreated', { name: bookName });
@@ -373,9 +330,15 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
     const chapterByYearMonth = new Map();   // "YYYY-MM" -> chapter_id
     // Buch-Locale steuert die Monatsnamen der Sub-Chapter. Fuer neue Buecher
     // greift getBookSettings auf die default_language des Users zurueck.
-    const MONTH_NAMES = getBookLocale(effBookId, userEmail).startsWith('en') ? MONTH_NAMES_EN : MONTH_NAMES_DE;
+    const MONTH_NAMES = monthNames(getBookLocale(effBookId, userEmail));
+    // Namen der Abschnitte, die schon im Buch stehen (nur merge): ein zweiter
+    // Lauf desselben Archivs legte sonst jeden Tag doppelt an.
+    const existingNames = new Set();
+    if (mode === 'merge') {
+      for (const pg of await contentStore.listPages(effBookId, sessionCtx)) existingNames.add(pg.name);
+    }
     if (mode === 'merge' && grouping !== 'flat') {
-      const existing = await contentStore.listChapters(effBookId, { session: { user: { email: userEmail } } });
+      const existing = await contentStore.listChapters(effBookId, sessionCtx);
       // Erst Top-Level (Jahre) cachen, dann Sub-Chapter (Monate) den Parents zuordnen.
       for (const ch of existing) {
         if (ch.parent_chapter_id) continue;
@@ -391,28 +354,67 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
         // materialisiert book_order buchweit depth-first, 1–12 ist dort kein Monat.
         const parentYear = [...chapterByYear.entries()].find(([, id]) => id === ch.parent_chapter_id)?.[0];
         if (!Number.isFinite(parentYear)) continue;
-        const monthNum = _monthFromChapterName(ch.name, parentYear);
+        const monthNum = monthFromChapterName(ch.name, parentYear);
         if (!monthNum) continue;
         const key = `${parentYear}-${String(monthNum).padStart(2, '0')}`;
         if (!chapterByYearMonth.has(key)) chapterByYearMonth.set(key, ch.id);
       }
     }
+    const yearChaptersBefore = chapterByYear.size;
+    const monthChaptersBefore = chapterByYearMonth.size;
 
     // Pages anlegen (HTML stammt aus Enrichment-Pass)
     const total = resolved.length;
     let current = 0;
-    const dateSeen = new Map(); // iso -> count (fuer Duplikat-Suffix)
+    const nameSeen = new Map(); // Basisname -> Anzahl (fuer Duplikat-Suffix)
     let pagesCreated = 0;
+    let duplicatesSkipped = 0;
+    // Freier Name: "(2)", "(3)" … ueber diesen Lauf UND die schon vorhandenen
+    // Abschnitte des Buchs hinweg.
+    const freeName = (base) => {
+      let n = nameSeen.get(base) || 0;
+      let name = n ? `${base} (${n + 1})` : base;
+      while (existingNames.has(name)) { n += 1; name = `${base} (${n + 1})`; }
+      nameSeen.set(base, n + 1);
+      existingNames.add(name);
+      return name;
+    };
 
     for (const f of resolved) {
       throwIfCancelled(jobId);
       current += 1;
-      const progress = 30 + Math.round(65 * (current / total));
       updateJob(jobId, {
-        progress,
+        progress: 50 + Math.round(45 * (current / total)),
         statusText: 'job.folder-import.creating',
         statusParams: { file: f.relativePath, current, total },
       });
+
+      // Page-Name: ISO-Date bei echtem Datum, sonst "YYYY-MM <Thema>" fuer
+      // month-only-Eintraege. Thema wird via extractTitle aus Heading/
+      // Filename/erster Zeile geholt (siehe lib/import-parsers/date-detect).
+      // _resolvedName setzt der Kollisions-Resolve oben fuer echte Datums-
+      // Quellen mit Kollision (z.B. "2024-03-05 Persoenliches").
+      let baseName;
+      if (f._resolvedName) {
+        baseName = f._resolvedName;
+      } else if (f.dateSource === 'month-only') {
+        const ym = f.isoDate.slice(0, 7);
+        const thema = extractTitle(f.html, f.file);
+        baseName = thema ? `${ym} ${thema}` : ym;
+      } else if (f.dateSource === 'year-only') {
+        const thema = extractTitle(f.html, f.file);
+        baseName = thema ? `${f.year} ${thema}` : String(f.year);
+      } else {
+        baseName = f.isoDate;
+      }
+      // Gleichnamiger Abschnitt stand schon VOR diesem Lauf im Buch: je nach
+      // Wahl ueberspringen (Default — ein Tag ist ein Eintrag) oder mit Suffix
+      // daneben anlegen.
+      if (duplicates === 'skip' && existingNames.has(baseName) && !nameSeen.has(baseName)) {
+        duplicatesSkipped += 1;
+        recordSkip(f.relativePath, 'DUPLICATE');
+        continue;
+      }
 
       // Kapitel-Zuordnung je nach Gruppierungs-Modus:
       //   'flat'       → keine Kapitel, Seite haengt direkt am Buch (chapter_id null)
@@ -420,16 +422,17 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
       //   'year-month' → Jahr-Chapter + Monats-Sub-Chapter (Default)
       let chapterId = null;
       if (grouping !== 'flat') {
-        // Year-Chapter (Top-Level) sicherstellen
-        let yearChapterId = chapterByYear.get(f.year);
+        const year = f.chapterYear;
+        let yearChapterId = chapterByYear.get(year);
         if (!yearChapterId) {
           const ch = await contentStore.createChapter(
-            { book_id: effBookId, name: String(f.year), position: f.year },
-            { session: { user: { email: userEmail } } },
+            { book_id: effBookId, name: String(year), position: year },
+            sessionCtx,
           );
           yearChapterId = ch.id;
-          chapterByYear.set(f.year, yearChapterId);
-          audit('info', 'importLog.yearChapter', { year: f.year });
+          rollback.chapter(ch.id);
+          chapterByYear.set(year, yearChapterId);
+          audit('info', 'importLog.yearChapter', { year });
         }
         chapterId = yearChapterId;
 
@@ -438,16 +441,17 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
         // Year-Chapter. Name-Format: "YYYY Monatsname" (z.B. "2020 November").
         const isoMonth = f.isoDate.slice(5, 7);
         const monthNum = parseInt(isoMonth, 10);
-        if (grouping === 'year-month' && Number.isFinite(monthNum) && monthNum >= 1 && monthNum <= 12 && f.dateSource !== 'year-only') {
-          const ymKey = `${f.year}-${isoMonth}`;
+        if (grouping === 'year-month' && monthNum >= 1 && monthNum <= 12 && f.dateSource !== 'year-only') {
+          const ymKey = `${year}-${isoMonth}`;
           let subId = chapterByYearMonth.get(ymKey);
           if (!subId) {
-            const subName = `${f.year} ${MONTH_NAMES[monthNum - 1]}`;
+            const subName = `${year} ${MONTH_NAMES[monthNum - 1]}`;
             const sub = await contentStore.createChapter(
               { book_id: effBookId, name: subName, parent_chapter_id: yearChapterId, position: monthNum },
-              { session: { user: { email: userEmail } } },
+              sessionCtx,
             );
             subId = sub.id;
+            rollback.chapter(sub.id);
             chapterByYearMonth.set(ymKey, subId);
             audit('info', 'importLog.monthChapter', { name: subName });
           }
@@ -455,40 +459,18 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
         }
       }
 
-      // Page-Name: ISO-Date bei echtem Datum, sonst "YYYY-MM <Thema>" fuer
-      // month-only-Eintraege. Thema wird via extractTitle aus Heading/
-      // Filename/erster Zeile geholt (siehe lib/import-parsers/date-detect).
-      // _resolvedName setzt der Kollisions-Resolve oben fuer echte Datums-
-      // Quellen mit Kollision (z.B. "2024-03-05 Persoenliches").
-      let pageName;
-      if (f._resolvedName) {
-        pageName = f._resolvedName;
-      } else if (f.dateSource === 'month-only') {
-        const ym = f.isoDate.slice(0, 7);
-        const thema = extractTitle(f.html, f.file);
-        pageName = thema ? `${ym} ${thema}` : ym;
-      } else if (f.dateSource === 'year-only') {
-        const thema = extractTitle(f.html, f.file);
-        pageName = thema ? `${f.year} ${thema}` : String(f.year);
-      } else {
-        pageName = f.isoDate;
-      }
-      // Duplikat-Suffix auf pageName (nicht mehr auf isoDate, damit
-      // month-only-Eintraege mit unterschiedlichen Filenames eigenstaendig sind)
-      const seenCount = dateSeen.get(pageName) || 0;
-      dateSeen.set(pageName, seenCount + 1);
-      if (seenCount > 0) pageName = `${pageName} (${seenCount + 1})`;
-
+      const pageName = freeName(baseName);
       try {
-        await contentStore.createPage(
+        const pg = await contentStore.createPage(
           {
             book_id: effBookId,
             chapter_id: chapterId,
             name: pageName,
             html: f.html,
           },
-          { session: { user: { email: userEmail } } },
+          sessionCtx,
         );
+        rollback.page(pg?.id);
         pagesCreated += 1;
       } catch (e) {
         log.warn(`createPage fail ${f.relativePath}: ${e.message}`);
@@ -506,9 +488,12 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
       catch (e) { log.warn(`Kapitel-Sortierung fehlgeschlagen: ${e.message}`); }
     }
     createdBookId = null;   // Buch steht vollstaendig — kein Rueckbau mehr
+    rollback.commit();
 
+    const yearChaptersCreated = chapterByYear.size - yearChaptersBefore;
+    const monthSubChaptersCreated = chapterByYearMonth.size - monthChaptersBefore;
     audit('info', 'importLog.doneFolder', {
-      pages: pagesCreated, years: chapterByYear.size, months: chapterByYearMonth.size, skipped: skipped.length,
+      pages: pagesCreated, years: yearChaptersCreated, months: monthSubChaptersCreated, skipped: skipped.length,
     });
 
     if (pagesCreated > 0) {
@@ -519,9 +504,10 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
     completeJob(jobId, {
       bookId: effBookId,
       pagesCreated,
-      chaptersCreated: chapterByYear.size + chapterByYearMonth.size,
-      yearChaptersCreated: chapterByYear.size,
-      monthSubChaptersCreated: chapterByYearMonth.size,
+      chaptersCreated: yearChaptersCreated + monthSubChaptersCreated,
+      yearChaptersCreated,
+      monthSubChaptersCreated,
+      duplicatesSkipped,
       skipped,
       warnings: warningsCollected,
       auditLog,
@@ -529,6 +515,7 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
   } catch (e) {
     if (e?.name !== 'AbortError') log.error(`folder-import job ${jobId}: ${e.message}`, { stack: e.stack });
     if (createdBookId) await discardImportedBook(createdBookId, userEmail);
+    else await rollback.undo();
     failJob(jobId, e);
   } finally {
     importBuffers.delete(jobId);
@@ -548,6 +535,7 @@ router.post('/folder-import', rawZipBody, async (req, res) => {
   const bookName = String(req.query?.book_name || '').trim();
   const bookId = mode === 'merge' ? toIntId(req.query?.book_id) : null;
   const grouping = GROUPINGS.has(req.query?.grouping) ? req.query.grouping : 'year-month';
+  const duplicates = DUPLICATE_MODES.has(req.query?.duplicates) ? req.query.duplicates : 'skip';
 
   if (mode === 'new-book' && !bookName) {
     return res.status(400).json({ error_code: 'BOOK_NAME_REQUIRED' });
@@ -570,7 +558,10 @@ router.post('/folder-import', rawZipBody, async (req, res) => {
     if (!guardBook(req, res, bookId, 'editor')) return;
   }
 
-  const dedupKey = mode === 'merge' ? `merge:${bookId}` : `new:${bookName}`;
+  // Doppel-Klick-Schutz ueber den INHALT: ein anderes Archiv mit gleichem
+  // Buchnamen bzw. Zielbuch ist ein eigener Import, nicht derselbe.
+  const hash = contentHash(req.body);
+  const dedupKey = mode === 'merge' ? `merge:${bookId}:${hash}` : `new:${bookName}:${hash}`;
   const existing = findActiveJobId('folder-import', dedupKey, userEmail);
   if (existing) return res.json({ jobId: existing, deduplicated: true });
 
@@ -587,7 +578,7 @@ router.post('/folder-import', rawZipBody, async (req, res) => {
   );
   importBuffers.put(jobId, { buffer: req.body, userEmail, mode, bookName, bookId });
 
-  enqueueJob(jobId, () => runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, grouping }));
+  enqueueJob(jobId, () => runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, grouping, duplicates }));
   res.status(202).json({ jobId });
 });
 

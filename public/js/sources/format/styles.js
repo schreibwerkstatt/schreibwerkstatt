@@ -173,10 +173,12 @@ function apa7(src, labels) {
   } else if (fam === 'chapter') {
     if (!head) { parts.push(txt(title)); parts.push(txt(year)); }
     else parts.push(txt(title));
-    const eds = apaEditorList(src.editors, labels);
+    const eds = apaEditorList(src.editors, labels, { etAl: !!src.editors_et_al });
+    // APA 7: Auflage und Seiten in EINER Klammer hinter dem Sammelband.
+    const inParens = [edition, pageLabel(src.pages, labels)].filter(Boolean).join(', ');
     const container = joinParts([
       it(src.container_title),
-      txt(src.pages ? `(${pageLabel(src.pages, labels)})` : ''),
+      txt(inParens ? `(${inParens})` : ''),
     ], ' ');
     parts.push(joinParts([txt(`${labels.inWord}${eds ? ` ${eds},` : ''}`), container], ' '));
     parts.push(txt(src.publisher));
@@ -229,18 +231,20 @@ function chicagoAd(src, labels) {
     else parts.push(quoted(title, labels));
     parts.push(joinParts([it(src.container_title), txt(longDate), txt(enDashRange(src.pages))], ', '));
   } else if (fam === 'article') {
-    if (!head) { parts.push(txt(title)); parts.push(txt(year)); }
+    if (!head) { parts.push(quoted(title, labels)); parts.push(txt(year)); }
     else parts.push(quoted(title, labels));
     // "Zeitschrift 12 (3): 45–67"
     const vol = joinParts([it(src.container_title), txt(src.volume)], ' ');
     const issue = joinParts([vol, txt(src.issue ? `(${src.issue})` : '')], ' ');
     parts.push(joinParts([issue, txt(enDashRange(src.pages))], ': '));
   } else if (fam === 'chapter') {
-    if (!head) { parts.push(txt(title)); parts.push(txt(year)); }
+    if (!head) { parts.push(quoted(title, labels)); parts.push(txt(year)); }
     else parts.push(quoted(title, labels));
+    // CMOS: Auflage hinter den Herausgebern, vor den Seiten.
     parts.push(joinParts([
       joinParts([txt(labels.inWord), it(src.container_title)], ' '),
-      txt(editedByList(src.editors, labels)),
+      txt(editedByList(src.editors, labels, { etAl: !!src.editors_et_al })),
+      txt(edition),
       txt(enDashRange(src.pages)),
     ], ', '));
     parts.push(txt(_placePublisher(src)));
@@ -301,7 +305,8 @@ function numeric(src, labels) {
     parts.push(joinParts([txt(head ? `${head}:` : ''), txt(title)], ' '));
     parts.push(joinParts([
       joinParts([txt(`${labels.inWord}:`), it(src.container_title)], ' '),
-      txt(editedByList(src.editors, labels)),
+      txt(editedByList(src.editors, labels, { etAl: !!src.editors_et_al })),
+      txt(edition),
       txt(pageLabel(src.pages, labels)),
     ], ', '));
     parts.push(joinParts([txt(_placePublisher(src)), txt(year)], ', '));

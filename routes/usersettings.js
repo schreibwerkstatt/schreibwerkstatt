@@ -2,12 +2,9 @@
 const express = require('express');
 const appUsers = require('../db/app-users');
 const { setAutoCheck: setIdeenAutoCheck } = require('../db/ideen-check');
-const deviceTokens = require('../db/device-tokens');
-const { TOKEN_KINDS, DEFAULT_KIND, scopesForKind } = require('../lib/device-scopes');
-const { db } = require('../db/schema');
-const { listBookIdsForUser } = require('../db/book-access');
-const { userHasPageCheck } = require('../db/page-checks');
 const { visibleUserDirectory } = require('../db/user-directory');
+const { onboardingSteps } = require('../db/onboarding');
+const { db } = require('../db/connection');
 const { setContext } = require('../lib/log-context');
 const logger = require('../logger');
 const { sessionEmail } = require('../lib/acl');
@@ -24,23 +21,28 @@ const AUDIT_EVENTS = {
   lektoratOpened: 'Lektorat geöffnet',
 };
 
+// Erlaubte Detail-Felder: nur positive Ganzzahl-IDs. Freie Client-Strings
+// landeten sonst ungeprueft in der Logzeile (Zeilenumbruch = gefaelschte Zeile).
+const AUDIT_META_KEYS = ['book', 'page'];
+
 router.post('/event', jsonBody, (req, res) => {
   const event = String(req.body?.event || '');
   const label = AUDIT_EVENTS[event];
   if (!label) return res.status(400).json({ error_code: 'INVALID_EVENT' });
-  const meta = req.body?.meta && typeof req.body.meta === 'object' ? req.body.meta : null;
-  const bookId = meta && Number.isFinite(Number(meta.book)) ? parseInt(meta.book, 10) : null;
-  if (bookId) setContext({ book: bookId });
-  const suffix = meta
-    ? ' ' + Object.entries(meta)
-        .filter(([, v]) => v != null && v !== '')
-        .map(([k, v]) => `${k}=${v}`)
-        .join(' ')
-    : '';
+  const raw = req.body?.meta && typeof req.body.meta === 'object' ? req.body.meta : {};
+  const meta = {};
+  for (const k of AUDIT_META_KEYS) {
+    const n = Number(raw[k]);
+    if (Number.isSafeInteger(n) && n > 0) meta[k] = n;
+  }
+  if (meta.book) setContext({ book: meta.book });
+  const suffix = Object.entries(meta).map(([k, v]) => ` ${k}=${v}`).join('');
   logger.info(`${label}${suffix}`);
   res.json({ ok: true });
 });
 
+// Obergrenze des style_marks-JSON (wenige Schalter + zwei Zahlen).
+const STYLE_MARKS_MAX_CHARS = 2000;
 const VALID_LOCALES   = ['de', 'en'];
 const VALID_THEMES    = ['auto', 'light', 'dark'];
 // Sprache/Region/Buchtyp: dieselben Listen wie PUT /booksettings (ein Ort,
@@ -90,6 +92,9 @@ function toResponse(u) {
     display_name_editable: displayNameEditable(u.email),
     ideen_auto_check:  u.ideen_auto_check !== 0,
     overview_tools_collapsed: u.overview_tools_collapsed === 1,
+    name_autocomplete: u.name_autocomplete === 1,
+    style_marks:       appUsers.styleMarksOf(u),
+    contact:           appUsers.contactOf(u),
   };
 }
 
@@ -177,6 +182,27 @@ router.patch('/settings', jsonBody, (req, res) => {
     return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'overview_tools_collapsed', allowed: 'true, false' } });
   }
 
+  // Namens-Autovervollständigung im Notebook-Editor — boolesch wie oben.
+  const nac = body.name_autocomplete;
+  if (nac !== undefined && typeof nac !== 'boolean') {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'name_autocomplete', allowed: 'true, false' } });
+  }
+
+  // Live-Stilmarkierungen im Notebook-Editor — Objekt (wird normalisiert, unbekannte
+  // Keys bleiben) oder null (zurück auf Default). Gedeckelt, damit kein Blob wächst.
+  const sm = body.style_marks;
+  if (sm !== undefined && sm !== null
+      && (typeof sm !== 'object' || Array.isArray(sm) || JSON.stringify(sm).length > STYLE_MARKS_MAX_CHARS)) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'style_marks', allowed: 'object, null' } });
+  }
+
+  // Kontaktdaten für Einreichungen — Objekt (normalisiert und gedeckelt in
+  // public/js/shared/author-contact.js) oder null (zurücksetzen).
+  const ct = body.contact;
+  if (ct !== undefined && ct !== null && (typeof ct !== 'object' || Array.isArray(ct))) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'contact', allowed: 'object, null' } });
+  }
+
   // Sprache und Region müssen zusammenpassen (de: CH/DE, en: US/GB) — geprüft
   // am wirksamen Paar (Body-Wert, sonst gespeicherter), aber nur, wenn der
   // Request eines der beiden anfasst: ein Theme-PATCH scheitert nicht an
@@ -184,6 +210,10 @@ router.patch('/settings', jsonBody, (req, res) => {
   if (body.default_language !== undefined || body.default_region !== undefined) {
     const lang = merged.default_language;
     const region = merged.default_region;
+    // Region ohne Sprache greift nie (die Region gehört zur Sprache).
+    if (region && !lang) {
+      return res.status(400).json({ error_code: 'REGION_WITHOUT_LANGUAGE' });
+    }
     if (lang && region && !REGIONS_BY_LANGUAGE[lang]?.includes(region)) {
       return res.status(400).json({
         error_code: 'LANGUAGE_REGION_MISMATCH',
@@ -202,14 +232,18 @@ router.patch('/settings', jsonBody, (req, res) => {
     }
   }
 
-  appUsers.updateUserSettings(email, merged);
-  if (typeof iac === 'boolean') setIdeenAutoCheck(email, iac);
-  if (typeof otc === 'boolean') appUsers.setOverviewToolsCollapsed(email, otc);
-  if (displayName !== undefined) {
-    appUsers.setDisplayName(email, displayName);
-    // Sitzung mitziehen: /config liefert den Namen aus req.session.user.
-    if (req.session?.user) req.session.user.name = displayName;
-  }
+  // Alles oder nichts: bricht ein Schreibvorgang ab, bleibt kein halbes Profil stehen.
+  db.transaction(() => {
+    appUsers.updateUserSettings(email, merged);
+    if (typeof iac === 'boolean') setIdeenAutoCheck(email, iac);
+    if (typeof otc === 'boolean') appUsers.setOverviewToolsCollapsed(email, otc);
+    if (typeof nac === 'boolean') appUsers.setNameAutocomplete(email, nac);
+    if (sm !== undefined) appUsers.setStyleMarks(email, sm);
+    if (ct !== undefined) appUsers.setContact(email, ct);
+    if (displayName !== undefined) appUsers.setDisplayName(email, displayName);
+  })();
+  // Sitzung mitziehen: /config liefert den Namen aus req.session.user.
+  if (displayName !== undefined && req.session?.user) req.session.user.name = displayName;
   res.json({ ok: true, ...toResponse(appUsers.getUser(email)) });
 });
 
@@ -231,23 +265,7 @@ function parseOnboardingState(user) {
   return { welcomeDismissed: !!s.welcomeDismissed, completed: !!s.completed, hints };
 }
 
-// Abgeleiteter Fortschritt: Buch angelegt → Text geschrieben → erster
-// Abschnitt lektoriert → geteilt (Schlüssel = onboarding-card.js#STEP_KEYS).
-// Alle Quellen sind Aggregat-/ACL-/Nicht-Content-Tabellen (book_access, page_stats,
-// page_checks, share_links) — kein direkter Zugriff auf pages/chapters/books
-// (Content-Store-Regel).
-function onboardingSteps(email) {
-  const owned = listBookIdsForUser(email).filter(r => r.role === 'owner').map(r => r.book_id);
-  const steps = { book: owned.length > 0, page: false, lektorat: userHasPageCheck(email), share: false };
-  if (owned.length) {
-    const ph = owned.map(() => '?').join(',');
-    const pg = db.prepare(`SELECT COUNT(*) AS c FROM page_stats WHERE book_id IN (${ph}) AND chars > 0`).get(...owned);
-    steps.page = (pg?.c || 0) > 0;
-  }
-  const sh = db.prepare('SELECT COUNT(*) AS c FROM share_links WHERE owner_email = ? AND revoked_at IS NULL').get(email);
-  steps.share = (sh?.c || 0) > 0;
-  return steps;
-}
+// Abgeleiteter Checklisten-Fortschritt: db/onboarding.js.
 
 /** Onboarding-State + abgeleiteter Checklisten-Fortschritt des Users. */
 router.get('/onboarding', (req, res) => {
@@ -295,205 +313,9 @@ router.post('/onboarding/demo-book', async (req, res) => {
   }
 });
 
-// User-Selbst-Invite. Gate via app_users.can_invite_users; Admins
-// duerfen ueber /admin/users/invite mit role='admin' arbeiten, hier zwingend
-// role='user'. Use-Case: Buch-Sharing-Dialog laedt frische Email ein.
-router.post('/invite', jsonBody, (req, res) => {
-  const inviter = sessionEmail(req);
-  const me = appUsers.getUser(inviter);
-  if (!me) return res.status(403).json({ error_code: 'NOT_REGISTERED' });
-  if (me.status !== 'active') return res.status(403).json({ error_code: 'NOT_ACTIVE' });
-  if (!me.can_invite_users && me.global_role !== 'admin') {
-    return res.status(403).json({ error_code: 'INVITE_FORBIDDEN' });
-  }
-  const email = (req.body?.email || '').toLowerCase().trim();
-  if (!email) return res.status(400).json({ error_code: 'EMAIL_REQUIRED' });
-  try {
-    const invite = appUsers.createInvite({ email, globalRole: 'user', invitedBy: inviter });
-    logger.info(`Self-Invite ausgestellt: ${email}`, { user: inviter });
-    res.json({ invite });
-  } catch (e) {
-    logger.error(`Self-Invite: ${e.message}`, { user: inviter });
-    res.status(500).json({ error_code: 'INVITE_FAILED' });
-  }
-});
-
-// ── Device-Tokens (native Clients, z.B. Mac-Focus-Writer) ────────────────────
-// Per-User-Bearer-Token. Klartext verlaesst den Server NUR einmal in der
-// Create-Response; danach existiert in der DB ausschliesslich der Hash.
-
-/** Liste der Device-Tokens des eingeloggten Users (ohne Klartext). */
-router.get('/device-tokens', (req, res) => {
-  const email = sessionEmail(req);
-  res.json({ tokens: deviceTokens.listDeviceTokens(email) });
-});
-
-/** Neuen Device-Token ausstellen. Body: { device_name, platform?, kind? }.
- *  `kind` waehlt den Rechteumfang (siehe lib/device-scopes.js):
- *    'device'  — native Clients, volle Rechte des Users (Default)
- *    'capture' — Browser-Erweiterung, darf nur erfassen (Recherche + Quellen)
- *  Antwort enthaelt `plain_token` — wird nie wieder ausgegeben. */
-router.post('/device-tokens', jsonBody, (req, res) => {
-  const email = sessionEmail(req);
-  // Device-Tokens duerfen nicht selbst ueber ein Device-Token ausgestellt werden
-  // (kein Self-Minting offline): nur echte interaktive Sessions.
-  if (req.session.user.via === 'device_token') {
-    return res.status(403).json({ error_code: 'DEVICE_TOKEN_SELF_MINT_FORBIDDEN' });
-  }
-  const deviceName = String(req.body?.device_name || '').trim();
-  if (!deviceName) return res.status(400).json({ error_code: 'DEVICE_NAME_REQUIRED' });
-  const platform = req.body?.platform ? String(req.body.platform).trim() : null;
-  // Unbekannte Art waere ein stiller Rechte-Unfall in beide Richtungen —
-  // 400 statt Default-Fallback.
-  const kind = req.body?.kind === undefined || req.body.kind === null
-    ? DEFAULT_KIND
-    : String(req.body.kind).trim();
-  if (!Object.prototype.hasOwnProperty.call(TOKEN_KINDS, kind)) {
-    return res.status(400).json({
-      error_code: 'INVALID_VALUE',
-      params: { field: 'kind', allowed: Object.keys(TOKEN_KINDS).join(', ') },
-    });
-  }
-  try {
-    const tok = deviceTokens.createDeviceToken({
-      userEmail: email, deviceName, platform, scopes: scopesForKind(kind),
-    });
-    logger.info(`Device-Token ausgestellt: "${tok.device_name}" (${kind})`, { user: email });
-    res.json({ token: tok });
-  } catch (e) {
-    logger.error(`Device-Token create: ${e.message}`, { user: email });
-    res.status(500).json({ error_code: 'DEVICE_TOKEN_CREATE_FAILED' });
-  }
-});
-
-/** Device-Token widerrufen (Soft-Revoke, sofort ungueltig). */
-router.post('/device-tokens/:id/revoke', (req, res) => {
-  const email = sessionEmail(req);
-  const id = parseInt(req.params.id, 10);
-  if (!Number.isInteger(id)) return res.status(400).json({ error_code: 'INVALID_ID' });
-  // Fixe Demo-Tokens aus ENV sind nicht ueber die UI entziehbar (siehe
-  // lib/demo-user.js#isFixedDemoToken) — sonst schaltet ein Klick im
-  // Demo-Profil den nativen Zugang bis zum naechsten Serverstart ab.
-  if (require('../lib/demo-user').isFixedDemoToken(id)) {
-    return res.status(403).json({ error_code: 'DEMO_TOKEN_FIXED' });
-  }
-  const ok = deviceTokens.revokeDeviceToken(id, email);
-  if (!ok) return res.status(404).json({ error_code: 'TOKEN_NOT_FOUND' });
-  logger.info(`Device-Token widerrufen (id=${id})`, { user: email });
-  res.json({ ok: true });
-});
-
-/** Device-Token endgueltig loeschen. */
-router.delete('/device-tokens/:id', (req, res) => {
-  const email = sessionEmail(req);
-  const id = parseInt(req.params.id, 10);
-  if (!Number.isInteger(id)) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (require('../lib/demo-user').isFixedDemoToken(id)) {
-    return res.status(403).json({ error_code: 'DEMO_TOKEN_FIXED' });
-  }
-  const ok = deviceTokens.deleteDeviceToken(id, email);
-  if (!ok) return res.status(404).json({ error_code: 'TOKEN_NOT_FOUND' });
-  logger.info(`Device-Token geloescht (id=${id})`, { user: email });
-  res.json({ ok: true });
-});
-
-// ── Konto-Selbstloeschung ────────────────────────────────────────────────────
-//
-// DELETE /me/account, Body { confirm: 'DELETE' }.
-//
-// Anlass: App-Store-Guideline 5.1.1(v) — ein Konto, das sich in der App anlegen
-// laesst, muss sich in der App loeschen lassen. Aufrufer sind der native
-// macOS-Client (schreibwerkstatt-focuseditor) und das Profil der Web-App.
-//
-// AUTH BEWUSST OHNE EINSCHRAENKUNG DER ART: der Endpunkt muss mit Device-Token
-// (Bearer swd_…) funktionieren, weil der native Client keine Session hat und die
-// Guideline die Loeschung IN DER APP verlangt. Anders als POST /me/device-tokens
-// (dort 403 DEVICE_TOKEN_SELF_MINT_FORBIDDEN, kein Self-Minting offline) gibt es
-// hier also kein `via === 'device_token'`-Gate. Ein `capture:write`-Token der
-// Browser-Erweiterung kommt trotzdem nicht durch — /me/ steht in keiner
-// Allowlist von lib/device-scopes.js und faellt dort mit 403.
-//
-// `confirm` ist ein konstanter Protokollwert ('DELETE'), NICHT lokalisiert und
-// nicht der Buchtitel o.ae.: die Absicherung gegen den Fehlklick sitzt im UI,
-// dieser Wert sichert nur gegen den versehentlichen Request.
-//
-// Was geloescht wird, was anonymisiert bleibt und warum: siehe den Kopf von
-// lib/account-delete.js — dort liegt auch die vollstaendige Spaltenliste.
-//
-// Antwortformen (der Client wertet genau diese aus):
-//   200 { ok: true }                       — geloescht (bzw. Demo-Konto: zurueckgesetzt).
-//                                            Kein `scheduled_purge_at` — es gibt keine
-//                                            Karenzfrist, geloescht wird sofort.
-//   400 { error_code: 'CONFIRM_REQUIRED' }
-//   403 { error_code: 'ACCOUNT_DELETE_FORBIDDEN' }
-//   404 { error_code: 'USER_NOT_FOUND' }   — fachlicher Fehler MIT Code; ein 404
-//                                            OHNE error_code deutet der Client als
-//                                            „Server kennt die Route nicht".
-router.delete('/account', jsonBody, async (req, res) => {
-  const email = sessionEmail(req);
-  const ip = (req.ip || '').toString() || null;
-  const userAgent = req.headers['user-agent'] || null;
-
-  if (String(req.body?.confirm || '') !== 'DELETE') {
-    return res.status(400).json({ error_code: 'CONFIRM_REQUIRED' });
-  }
-
-  const user = appUsers.getUser(email);
-  if (!user) return res.status(404).json({ error_code: 'USER_NOT_FOUND' });
-
-  // Zwei Konten duerfen sich nicht selbst loeschen, beide aus demselben Grund:
-  // die Instanz waere danach nicht mehr administrierbar.
-  //   ADMIN_EMAIL — wird bei jedem Serverstart aus der ENV neu angelegt
-  //     (appUsers.ensureAdminFromEnv). Eine Loeschung raeumt die Inhalte ab und
-  //     der naechste Boot legt ein leeres Konto derselben Adresse wieder an: ein
-  //     Zustand, den niemand gewollt hat.
-  //   Letzter aktiver Admin — ohne ihn kann niemand mehr Nutzer freischalten
-  //     oder Einstellungen aendern.
-  const envAdmin = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-  const isEnvAdmin = !!envAdmin && envAdmin === email.toLowerCase();
-  const admins = appUsers.getActiveAdminEmails().map(a => a.toLowerCase());
-  const isLastAdmin = user.global_role === 'admin'
-    && admins.length <= 1 && admins.includes(email.toLowerCase());
-  if (isEnvAdmin || isLastAdmin) {
-    logger.warn(`Konto-Selbstloeschung abgelehnt (${isEnvAdmin ? 'ENV-Admin' : 'letzter Admin'})`, { user: email });
-    return res.status(403).json({ error_code: 'ACCOUNT_DELETE_FORBIDDEN' });
-  }
-
-  // Demo-Zugang: echter Reset statt Loeschung (Begruendung in
-  // lib/account-delete.js#resetDemoAccount). Der Pruefer sieht den vollstaendigen
-  // Ablauf, die Demo bleibt fuer den naechsten nutzbar.
-  const demo = require('../lib/demo-user');
-  const isDemo = demo.isEnabled() && demo.demoEmail() === email.toLowerCase();
-
-  try {
-    const accountDelete = require('../lib/account-delete');
-    if (isDemo) {
-      const r = await accountDelete.resetDemoAccount(email, { ip, userAgent });
-      // Session NICHT zerstoeren und Tokens NICHT widerrufen: das Konto besteht
-      // weiter, und der Pruefer soll die neu gesaeten Buecher gleich sehen.
-      return res.json({ ok: true, demo_reset: true, books_removed: r.books, reseeded: r.reseeded });
-    }
-
-    await accountDelete.deleteAccount(email, { ip, userAgent });
-    // Session-Cookie entwerten. Device-Tokens und die gespeicherten Sitzungen
-    // anderer Geraete hat deleteAccount bereits entfernt — ab hier beantwortet
-    // der Auth-Guard jeden Request dieses Kontos mit 401.
-    req.session.destroy(() => res.json({ ok: true }));
-  } catch (e) {
-    logger.error(`Konto-Selbstloeschung fehlgeschlagen: ${e.message}`, { user: email });
-    if (res.headersSent) return;
-    // Eigene Buecher liessen sich nicht loeschen → Konto bleibt bestehen
-    // (lib/account-delete.js). Gleicher Vertragscode, `reason` fuer den Client;
-    // ein zweiter Aufruf versucht es erneut.
-    if (e.code === 'OWNED_BOOKS_NOT_DELETED') {
-      return res.status(500).json({
-        error_code: 'ACCOUNT_DELETE_FAILED',
-        reason: e.code,
-        failed_books: (e.failedBooks || []).length,
-      });
-    }
-    res.status(500).json({ error_code: 'ACCOUNT_DELETE_FAILED' });
-  }
-});
+// Selbst-Einladung, Geraete-Tokens, Konto-Selbstloeschung: eigene Module.
+require('./usersettings/invite').register(router);
+require('./usersettings/device-tokens').register(router);
+require('./usersettings/account').register(router);
 
 module.exports = router;

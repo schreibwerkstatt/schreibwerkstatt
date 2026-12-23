@@ -23,7 +23,7 @@ const {
   aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents,
   groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
-  chunkLimitsFor, tps, applyTierAiOverrides,
+  chunkLimitsFor, tps, applyTierAiOverrides, halveChunkPages,
   bookTextOpts,
 } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
@@ -35,7 +35,7 @@ const { getBookSettings } = require('../../db/schema');
 const { normalizeModelWerk } = require('../../lib/source-werk');
 const { sleep } = require('../../lib/http-util');
 const { abortError } = require('../../lib/abort');
-const { searchWork } = require('../../lib/source-lookup');
+const { searchWork, createRegisterStatus } = require('../../lib/source-lookup');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolveChapterBookId } = require('../../lib/content-ownership');
@@ -51,9 +51,20 @@ const LOOKUP_GAP_MS = 120;
 // Laenge des Snippets, mit dem die Fundstelle gesucht wird. Kurz genug, dass
 // kleine Abweichungen des Modells nicht schaden, lang genug fuer Eindeutigkeit.
 const LOCATE_PROBE_CHARS = 48;
+// Tiefe des Halbierens, wenn ein Stueck die Ausgabe sprengt: 2^6 = 64 Teile je
+// Ausgangsstueck. Reisst es danach noch, liegt es nicht an der Stueckgroesse.
+const HALVE_DEPTH_MAX = 6;
 
 /** Vergleichsform fuer Titel-Dedup und Fundstellensuche. */
 const { textKey: _norm } = require('../../lib/esm-bridge').textKeyUtil();
+const { foldQuotes } = require('../../lib/esm-bridge').esmSync('public/js/utils/text-match.js');
+
+/** Vergleichsform der Fundstellensuche: zusaetzlich Anfuehrungszeichen gefaltet,
+ *  Striche auf `-`, Auslassungszeichen auf `...` — das Modell zitiert selten in
+ *  der Typografie des Buchs. */
+function _locateKey(s) {
+  return _norm(foldQuotes(s).replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\u2026/g, '...'));
+}
 
 /** Ein Modell-Fund → Kandidat (lib/source-werk.js) samt wörtlicher Erwähnung. */
 function _normalizeWerk(v, typeMap) {
@@ -66,22 +77,27 @@ function _normalizeWerk(v, typeMap) {
   };
 }
 
-/** Dedup-Schluessel: Titel + Jahr, ersatzweise Nachname + Jahr (Funde ohne Titel). */
-function _dedupKey(c) {
-  if (c.title) return `t:${_norm(c.title)}|${c.year || ''}`;
-  const fam = c.authors.map(a => _norm(a.family || a.literal)).sort().join('+');
-  return `a:${fam}|${c.year || ''}`;
+/** Dedup-Basis: Titel, ersatzweise die Nachnamen (Funde ohne Titel). Das Jahr
+ *  entscheidet erst `consume`: gleiches Jahr = derselbe Fund, ein Fund ohne Jahr
+ *  geht in einem mit Jahr auf, zwei verschiedene Jahre bleiben zwei Funde
+ *  (Erstausgabe vs. Neuauflage, Teil 1 vs. Teil 2). */
+function _dedupBase(c) {
+  if (c.title) return `t:${_norm(c.title)}`;
+  return `a:${c.authors.map(a => _norm(a.family || a.literal)).sort().join('+')}`;
 }
 
 /** Fundstelle bestimmen: die Seite, deren Text den woertlichen Satz enthaelt.
  *  Rein deterministisch — das Modell nennt keine Seiten-ID, es zitiert nur, und
  *  ein Zitat laesst sich nachschlagen. Kein Treffer → null (die Erwaehnung wird
  *  trotzdem angezeigt, nur ohne Sprungziel). */
+const _pageKeys = new WeakMap();
 function _locatePage(snippet, pageContents) {
-  const probe = _norm(snippet).slice(0, LOCATE_PROBE_CHARS);
+  const probe = _locateKey(snippet).slice(0, LOCATE_PROBE_CHARS);
   if (probe.length < 12) return null;
   for (const p of pageContents) {
-    if (_norm(p.text).includes(probe)) {
+    let key = _pageKeys.get(p);
+    if (key == null) { key = _locateKey(p.text); _pageKeys.set(p, key); }
+    if (key.includes(probe)) {
       return { page_id: p.id, page_name: p.title || null, chapter_name: p.chapter || null };
     }
   }
@@ -162,12 +178,12 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
     const pageContents = await loadPageContents(scopePages, chMap, 1, null, signal(), bookTextOpts(bookId, userEmail));
     if (!pageContents.some(p => p.text)) throw i18nError('job.error.sourceDetectNoText');
 
-    // Bibliothek des Users: liefert die „nicht erneut melden"-Liste fuer den
-    // Prompt UND den Abgleich danach. Der Pool, nicht die Buchliste — eine
-    // Quelle, die in einer anderen Arbeit liegt, ist trotzdem schon erfasst;
-    // sie muss dann nur noch diesem Buch zugeordnet werden.
+    // Bibliothek des Users fuer den Abgleich der Funde (nicht fuer den Prompt:
+    // das Modell meldet auch schon erfasste Werke, s. buildSourceDetectPrompt).
+    // Der Pool, nicht die Buchliste — eine Quelle, die in einer anderen Arbeit
+    // liegt, ist trotzdem schon erfasst; sie muss dann nur noch diesem Buch
+    // zugeordnet werden.
     const lib = _libraryIndex(userEmail, bookId);
-    const bekannteTitel = lib.pool.map(s => s.title).filter(Boolean);
 
     const settings = getBookSettings(bookId, userEmail);
     const { BUCH_KONTEXT } = await getBookPrompts(bookId, userEmail);
@@ -179,22 +195,27 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
     // die Bibliothek wird NICHT vorgefiltert: ein bereits erfasstes Werk wird
     // markiert und angezeigt (_matchExisting) statt geschluckt — die Aussage
     // „diese Stelle waere belegbar" ist der eigentliche Wert des Fundes.
-    const seen = new Set();
+    const byBase = new Map();
 
     function consume(werke) {
       for (const w of Array.isArray(werke) ? werke : []) {
         const c = _normalizeWerk(w, SOURCE_DETECT_TYPES);
         if (!c) continue;
-        const key = _dedupKey(c);
-        if (seen.has(key)) continue;
-        seen.add(key);
+        const base = _dedupBase(c);
+        const same = byBase.get(base) || [];
+        if (same.some(k => (k.year || '') === (c.year || ''))) continue;
+        if (!c.year && same.length) continue;
+        const yearless = c.year ? same.find(k => !k.year) : null;
+        if (yearless) { yearless.year = c.year; continue; }
+        same.push(c);
+        byBase.set(base, same);
         kandidaten.push(c);
       }
     }
 
     async function detectChunk(text, from, to) {
       const result = await aiCall(jobId, tok,
-        buildSourceDetectPrompt(text, bekannteTitel, BUCH_KONTEXT, settings?.buchtyp || null),
+        buildSourceDetectPrompt(text, BUCH_KONTEXT, settings?.buchtyp || null),
         systemPrompt, from, to, 2000, 0.15, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_SOURCE_DETECT,
       );
       // Pflichtfeld: fehlt `werke`, hat der Provider nicht geantwortet wie
@@ -207,6 +228,26 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
     const totalChars = pageContents.reduce((s, p) => s + (p.text ? p.text.length : 0), 0);
     const { groupOrder, groups } = groupByChapter(pageContents);
     const AI_TO = 85;
+
+    // Ein Stueck, dessen Antwort abreisst (zu viele Werke fuer
+    // SHORT_ANSWER_MAX_TOKENS), wird halbiert und jede Haelfte neu gefragt —
+    // rekursiv bis HALVE_DEPTH_MAX. Funde der bereits gelesenen Stuecke bleiben
+    // (`consume` lief fuer sie), die des abgerissenen Calls sind nie gezaehlt.
+    async function detectPages(name, pages, from, to, depth) {
+      const key = '__stueck';
+      try {
+        await detectChunk(buildSinglePassBookText(new Map([[key, { name, pages }]]), [key]), from, to);
+      } catch (e) {
+        if (e?.message !== 'job.error.aiTruncated' || depth >= HALVE_DEPTH_MAX) throw e;
+        const halves = halveChunkPages(pages);
+        if (!halves) throw e;
+        logger.warn(`Quellen-Erkennung Stueck abgeschnitten book=${bookId} kapitel="${name}" abschnitte=${pages.length} tiefe=${depth + 1} — halbiert`);
+        const mid = from + Math.floor((to - from) / 2);
+        await detectPages(name, halves[0], from, mid, depth + 1);
+        if (signal()?.aborted) return;
+        await detectPages(name, halves[1], mid, to, depth + 1);
+      }
+    }
 
     async function multiPass(limit, fromPct) {
       const { chunkOrder, chunks } = splitGroupsIntoChunks(groups, groupOrder, limit);
@@ -221,7 +262,8 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
           statusParams: { done: i + 1, total: chunkOrder.length },
           progress: from,
         });
-        await detectChunk(buildSinglePassBookText(new Map([[key, chunks.get(key)]]), [key]), from, to);
+        const chunk = chunks.get(key);
+        await detectPages(chunk.name, chunk.pages, from, to, 0);
       }
     }
 
@@ -236,7 +278,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
         // verlieren, in kleineren Stuecken neu: je Kapitel, ein Text aus nur
         // einem Kapitel in zwei Haelften. Die Funde des abgeschnittenen Calls
         // sind nicht gezaehlt (`consume` lief nicht). Reisst auch ein Stueck,
-        // scheitert der Lauf wie bisher.
+        // halbiert detectPages weiter.
         if (e?.message !== 'job.error.aiTruncated') throw e;
         logger.warn(`Quellen-Erkennung Single-Pass abgeschnitten book=${bookId} — weiter als Multi-Pass`);
         const limit = groupOrder.length > 1 ? PER_CHUNK_LIMIT : Math.max(1, Math.ceil(totalChars / 2));
@@ -248,6 +290,9 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
 
     // ── Anreicherung: Fundstelle + Register ──────────────────────────────────
     let verified = 0, lookupSkipped = 0, lookupsDone = 0;
+    // Ausfaelle der Register ueber den ganzen Lauf: ein totes Register wird
+    // nach REGISTER_TRIP Fehlern in Folge nicht mehr gefragt (lib/source-lookup.js).
+    const registers = createRegisterStatus();
     const vorschlaege = [];
     for (let i = 0; i < kandidaten.length; i++) {
       if (signal()?.aborted) break;
@@ -263,9 +308,15 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
 
       // Bereits erfasste Werke brauchen keinen Register-Request — sie werden
       // nicht uebernommen, sondern nur gemeldet.
-      if (!existing) {
+      const label = `"${String(c.title || c.authors.map(a => a.family || a.literal).join(', ') || '?').slice(0, 120)}"`;
+      if (existing) {
+        logger.info(`Quellen-Erkennung Kandidat ${label}: bereits erfasst (Quelle ${existing.id}) — kein Lookup`);
+      } else if (registers.allDown) {
+        logger.info(`Quellen-Erkennung Kandidat ${label}: unbestaetigt — beide Register abgeschaltet`);
+      } else {
         if (lookupsDone >= MAX_LOOKUPS) {
           lookupSkipped++;
+          logger.info(`Quellen-Erkennung Kandidat ${label}: unbestaetigt — Lookup-Obergrenze ${MAX_LOOKUPS} erreicht`);
         } else {
           lookupsDone++;
           updateJob(jobId, {
@@ -274,7 +325,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
             progress: AI_TO + Math.floor(((i + 1) / Math.max(1, kandidaten.length)) * (98 - AI_TO)),
           });
           try {
-            const hit = await searchWork(c, { signal: signal() });
+            const hit = await searchWork(c, { signal: signal(), status: registers });
             if (hit) {
               // Registerdaten gewinnen ueber die Textlesart — aber nur, wo sie
               // etwas liefern: ein leeres Registerfeld darf die Angabe aus dem
@@ -285,12 +336,15 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
               item.verified = true;
               item.register = hit.register;
               verified++;
+              logger.info(`Quellen-Erkennung Kandidat ${label}: bestaetigt (${hit.register})`);
+            } else {
+              logger.info(`Quellen-Erkennung Kandidat ${label}: unbestaetigt — kein passender Registertreffer`);
             }
           } catch (e) {
             if (e?.name === 'AbortError') throw e;
             // Register nicht erreichbar → unbestaetigt weiterreichen. Non-fatal,
             // dieselbe Haltung wie beim Geocoding und bei veraPDF.
-            logger.warn(`Register-Lookup fehlgeschlagen (${c.title || '?'}): ${e.message}`);
+            logger.warn(`Quellen-Erkennung Kandidat ${label}: Register-Lookup fehlgeschlagen: ${e.message}`);
           }
           await sleep(LOOKUP_GAP_MS);
         }
@@ -331,11 +385,13 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
     logger.info(
       `Quellen-Erkennung fertig: book=${bookId}${scopeName ? ` kapitel="${scopeName}"` : ''} `
       + `funde=${annotated.length} bestaetigt=${verified} `
-      + `bekannt=${annotated.filter(v => v.existing_source_id).length} lookupSkipped=${lookupSkipped} run=${runId ?? '-'}`,
+      + `bekannt=${annotated.filter(v => v.existing_source_id).length} lookupSkipped=${lookupSkipped} `
+      + `registerFehler=${registers.failed} registerAbgeschaltet=${registers.down.join('+') || '-'} run=${runId ?? '-'}`,
     );
 
     completeJob(jobId, {
       vorschlaege: annotated, verified, lookupSkipped, scopeName, runId,
+      register_failed: registers.failed, register_unavailable: registers.unavailable,
       tokensIn: tok.in, tokensOut: tok.out,
     }, tps(tok), `${annotated.length} Funde`);
   } catch (e) {

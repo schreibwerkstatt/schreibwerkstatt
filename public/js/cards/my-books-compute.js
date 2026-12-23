@@ -69,8 +69,26 @@ function _row(r, b, categoryNames) {
     pages_checked: r.pages_checked || 0,
     goal_target_chars: r.goal_target_chars ?? null,
     goal_deadline: r.goal_deadline || null,
-    last_activity_at: r.last_activity_at || null,
+    // „Zuletzt" = das spaetere von eigener Schreib-/Lektoratszeit (tagesgenau)
+    // und dem letzten Oeffnen (Zeitstempel). Ohne das Oeffnen stuende bei
+    // einem Buch, das man nur liest oder gerade angelegt hat, ein Strich, und
+    // es saenke beim Sortieren nach „Zuletzt" ans Ende.
+    last_activity_at: _later(r.last_activity_at, r.last_opened_at),
   };
+}
+
+function _later(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return Date.parse(b) > Date.parse(a) ? b : a;
+}
+
+/** Fortschritt gegen den Zielumfang in Prozent (gerundet, ueber 100 moeglich);
+ *  `null` ohne Ziel. */
+export function goalPercent(row) {
+  const target = Number(row?.goal_target_chars) || 0;
+  if (target <= 0) return null;
+  return Math.round(((row.chars || 0) / target) * 100);
 }
 
 /**
@@ -94,8 +112,12 @@ export function filterShelfRows(rows, { tab = 'aktiv', query = '' } = {}) {
  * Angeheftete zuerst, danach die vom `sortableTable` bestimmte Ordnung. Der Pin
  * ist eine Aussage ueber die Reihenfolge — er darf von einer Spalten-Sortierung
  * nicht ueberstimmt werden, sonst ist er wirkungslos.
+ *
+ * `limit` kuerzt erst NACH dem Hochziehen: die Tabelle rendert ein Fenster
+ * (`sortableTable.sorted`); wer nur das Fenster ordnet, laesst einen Pin
+ * jenseits davon unten liegen.
  */
-export function pinnedFirst(rows) {
+export function pinnedFirst(rows, limit = Infinity) {
   const arr = [...(rows || [])];
   const idx = new Map(arr.map((r, i) => [r, i]));
   return arr.sort((a, b) => {
@@ -105,7 +127,7 @@ export function pinnedFirst(rows) {
       if (at !== bt) return at < bt ? -1 : 1; // laenger angeheftet = weiter oben
     }
     return idx.get(a) - idx.get(b); // stabil: Sortier-Ordnung der Tabelle
-  });
+  }).slice(0, limit);
 }
 
 /** Summen fuer die Kopfzeile. Bewusst ueber die GEFILTERTE Menge — die Zahlen

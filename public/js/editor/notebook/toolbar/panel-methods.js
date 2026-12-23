@@ -127,6 +127,9 @@ export const panelMethods = {
    *  die gesicherten Ranges. Block-Dialoge gehen mit zu. */
   closeAllEditorPanels() {
     this.bubbleShow = false;
+    this._bubbleDismissed = null;
+    this._bubbleKbRange = null;
+    this._bubbleAnchor = null;
     this.msgBarShow = false;
     this.slashShow = false;
     this.slashQuery = '';

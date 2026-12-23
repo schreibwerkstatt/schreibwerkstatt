@@ -1,0 +1,11 @@
+<!-- Druckreife-Streifen (Fragment, string-seitiger Include oben in PDF-, EPUB-,
+     Word-Export und Einreichungen). Zeigt, wie viel vor dem Export noch offen ist,
+     und öffnet die Karte «Druckreife». Nur Anzeige, kein Export-Gate.
+     Mechanik: Alpine.data('druckreifeStrip') in public/js/cards/druckreife-card.js,
+     Daten aus $store.druckreife. Doku: docs/druckreife.md. -->
+<div x-data="druckreifeStrip" x-effect="stripEnsure()" x-show="stripText()" x-cloak role="status"
+     class="status-banner druckreife-strip" :class="stripBlocking() ? 'status-banner--warn' : 'status-banner--info'">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#square-check"/></svg>
+  <span class="status-banner__text" x-text="stripText()"></span>
+  <button type="button" class="btn-compact" @click="stripOpen()" x-text="$app.t('druckreife.strip.open')"></button>
+</div>

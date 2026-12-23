@@ -1,6 +1,7 @@
 'use strict';
 
 const { hashSplit } = require('./names');
+const { words, makeVocab, forEachShingle, hashWindow } = require('./shingles');
 
 // Train/Val-Split nach Einheiten (docs/finetuning.md#trainval-split):
 //   - Buchtext: Einheit ist der Abschnitt. Welche Abschnitte ein Sample
@@ -22,8 +23,8 @@ const { hashSplit } = require('./names');
 // pro Einheit gewürfelt: bei 66 Abschnitten schwankte ein Münzwurf zu stark.
 
 const NGRAM = 8;
+const ANSWER_NGRAM = 12;
 
-const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const normText = (s) => words(s).join(' ');
 
 function pickValUnits(keys, share, seed) {
@@ -44,21 +45,44 @@ function valPageKeys(pageContents, opts) {
   return pickValUnits(pageContents.filter(p => p.text).map(p => 'p:' + p.id), opts.valSplit, opts.valSeed);
 }
 
+// 8-Wort-Folgen der Abschnitte (lib/shingles.js) → Abschnitte, in denen sie
+// stehen. Eine Folge aus genau einem Abschnitt trägt dessen Position
+// (`pi * POS + pos`), damit die Suche einem Treffer Wort für Wort folgen kann
+// statt jede weitere Folge zu hashen; Folgen aus mehreren Abschnitten tragen
+// die Menge der Schlüssel.
+const POS = 2 ** 24;
+
 function buildPageIndex(pageContents) {
+  const vocab = makeVocab();
   const shingles = new Map();
   const normPages = [];
+  const keys = [], ids = [], pageWords = [];
   for (const p of pageContents) {
     if (!p.text) continue;
     const key = 'p:' + p.id;
+    const pi = keys.length;
     const w = words(p.text);
     normPages.push([key, ' ' + w.join(' ') + ' ']);
-    for (let i = 0; i + NGRAM <= w.length; i++) {
-      const sh = w.slice(i, i + NGRAM).join(' ');
-      const set = shingles.get(sh);
-      if (set) set.add(key); else shingles.set(sh, new Set([key]));
-    }
+    const pid = vocab.ids(w, true);
+    keys.push(key);
+    ids.push(pid);
+    pageWords.push(w);
+    forEachShingle(pid, NGRAM, (h, pos) => {
+      const cur = shingles.get(h);
+      if (cur === undefined) shingles.set(h, pi * POS + pos);
+      else if (typeof cur === 'number') {
+        const other = keys[Math.floor(cur / POS)];
+        shingles.set(h, other === key ? cur : new Set([other, key]));
+      } else cur.add(key);
+    });
   }
-  return { shingles, normPages };
+  // Je Abschnitt und Position: steht die Folge dort nur in diesem Abschnitt?
+  const unique = ids.map((pid, pi) => {
+    const u = new Uint8Array(pid.length);
+    forEachShingle(pid, NGRAM, (h, pos) => { const cur = shingles.get(h); u[pos] = typeof cur === 'number' && Math.floor(cur / POS) === pi ? 1 : 0; });
+    return u;
+  });
+  return { vocab, shingles, normPages, keys, words: pageWords, unique };
 }
 
 // Kurze Zitate im Prompt («Wer sagt das: ‹…›?») erreichen die 8 Wörter nicht.
@@ -67,9 +91,29 @@ const QUOTED = /[«„“"‹]([^«»„“”"‹›\n]{20,400})[»“”"›]/
 function pagesOfText(index, text, out) {
   const w = words(text);
   if (w.length >= NGRAM) {
-    for (let i = 0; i + NGRAM <= w.length; i++) {
-      const set = index.shingles.get(w.slice(i, i + NGRAM).join(' '));
-      if (set) for (const k of set) out.add(k);
+    // Wort-Kennungen erst bei Bedarf: beim Folgen eines Treffers genügt der
+    // Wortvergleich mit dem Abschnitt.
+    const sid = new Int32Array(w.length).fill(-2);
+    const idAt = (k) => (sid[k] === -2 ? (sid[k] = index.vocab.lookup(w[k])) : sid[k]);
+    let start = 0;
+    while (start + NGRAM <= w.length) {
+      let unknown = -1;
+      for (let k = start + NGRAM - 1; k >= start; k--) if (idAt(k) < 0) { unknown = k; break; }
+      if (unknown >= 0) { start = unknown + 1; continue; }
+      const hit = index.shingles.get(hashWindow(sid, start, NGRAM));
+      if (hit !== undefined && typeof hit !== 'number') for (const k of hit) out.add(k);
+      else if (hit !== undefined) {
+        const pi = Math.floor(hit / POS);
+        out.add(index.keys[pi]);
+        // Dem Abschnitt folgen, solange der Text dort weiterläuft und jede
+        // Folge nur dort steht — jede dieser Folgen träfe denselben Abschnitt.
+        const pw = index.words[pi], uniq = index.unique[pi];
+        let pos = hit % POS;
+        while (start + NGRAM < w.length && pos + NGRAM < pw.length && w[start + NGRAM] === pw[pos + NGRAM] && uniq[pos + 1]) {
+          start++; pos++;
+        }
+      }
+      start++;
     }
     return;
   }
@@ -88,7 +132,10 @@ function pagesOfSample(index, sample) {
   return out;
 }
 
-// Val-Einheiten der Ablehnungen, je Untertyp (`e.s.task`) geschichtet.
+// Val-Einheiten der Ablehnungen, je Untertyp (`e.s.task`) geschichtet. Eine
+// Einheit, die das Val über die Hälfte des Untertyps höbe, wird übersprungen,
+// nicht als Ende genommen — sonst bliebe der Untertyp ohne Val, sobald die
+// erste Einheit in der Hash-Reihenfolge gross ist.
 function pickRefusalVal(entries, opts) {
   const byTask = new Map();
   for (const e of entries) {
@@ -103,7 +150,8 @@ function pickRefusalVal(entries, opts) {
     const ordered = [...units].sort((a, b) => hashSplit('val|' + a[0], opts.valSeed) - hashSplit('val|' + b[0], opts.valSeed));
     let n = 0;
     for (const [unit, c] of ordered) {
-      if (n >= target || n + c > total / 2) break;
+      if (n >= target) break;
+      if (n + c > total / 2) continue;
       out.add(unit);
       n += c;
     }
@@ -112,6 +160,14 @@ function pickRefusalVal(entries, opts) {
 }
 
 // → { train, val, mixed, valUnits } (Arrays der übergebenen Einträge `{ s, … }`).
+//
+// Eine Einheit liegt ganz auf einer Seite: trägt eines ihrer Samples Buchtext,
+// entscheidet der Abschnitt für die ganze Einheit (Val nur, wenn alle ihre
+// Buchtext-Samples auf Val-Abschnitten stehen), sonst die Ziehung der
+// Einheiten. Ein Buchtext-Sample, dessen Abschnitt der Entscheidung seiner
+// Einheit widerspricht, fällt weg (wie ein Sample über beide Splits) — sonst
+// stünde die Szene als Volltext im Train und ihre Faktenfragen im Val.
+// Kernwissen (`core`) bleibt davon unberührt immer im Train.
 function splitByUnits(entries, { pageContents, opts }) {
   const train = [], val = [], mixed = [];
   if (!(opts.valSplit > 0)) return { train: entries.slice(), val, mixed, valUnits: new Set() };
@@ -120,60 +176,75 @@ function splitByUnits(entries, { pageContents, opts }) {
   const isRefusal = (e) => e.family === 'refusal' && e.s.unit;
   const valEntities = pickValUnits(entries.filter(e => !e.s.core && !isRefusal(e)).map(e => e.s.unit).filter(Boolean), opts.valSplit, opts.valSeed);
   for (const u of pickRefusalVal(entries.filter(e => !e.s.core && isRefusal(e)), opts)) valEntities.add(u);
-  for (const e of entries) {
-    if (e.s.core) { train.push(e); continue; }
+
+  // Seite je Sample nach seinen Abschnitten: 'train' | 'val' | 'mixed' | null (kein Buchtext).
+  const pageSide = entries.map(e => {
+    if (e.s.core) return null;
     const pages = pagesOfSample(index, e.s);
-    if (pages.size) {
-      let inVal = 0;
-      for (const k of pages) if (valPages.has(k)) inVal++;
-      if (inVal === pages.size) val.push(e);
-      else if (inVal === 0) train.push(e);
-      else mixed.push(e);
-    } else if (e.s.unit && valEntities.has(e.s.unit)) {
-      val.push(e);
-    } else {
-      train.push(e);
-    }
-  }
-  return { train, val, mixed, valUnits: valEntities };
+    if (!pages.size) return null;
+    let inVal = 0;
+    for (const k of pages) if (valPages.has(k)) inVal++;
+    return inVal === pages.size ? 'val' : inVal === 0 ? 'train' : 'mixed';
+  });
+  // Seite je Einheit aus ihren Buchtext-Samples.
+  const unitSide = new Map();
+  entries.forEach((e, i) => {
+    const side = pageSide[i];
+    if (!e.s.unit || e.s.core || (side !== 'train' && side !== 'val')) return;
+    if (unitSide.get(e.s.unit) !== 'train') unitSide.set(e.s.unit, side);
+  });
+  const sideOfUnit = (u) => unitSide.get(u) || (valEntities.has(u) ? 'val' : 'train');
+
+  const valUnits = new Set();
+  entries.forEach((e, i) => {
+    if (e.s.core) { train.push(e); return; }
+    const side = pageSide[i];
+    const want = e.s.unit ? sideOfUnit(e.s.unit) : null;
+    let to;
+    if (side === 'mixed') to = 'mixed';
+    else if (side) to = want && want !== side ? 'mixed' : side;
+    else to = want || 'train';
+    if (to === 'val') { val.push(e); if (e.s.unit) valUnits.add(e.s.unit); }
+    else if (to === 'train') train.push(e);
+    else mixed.push(e);
+  });
+  // Einheiten ohne verbleibendes Sample (nur Kernwissen o. ä.) behalten die
+  // Ziehung — die Testprompts markieren damit Holdout-Fragen.
+  for (const u of valEntities) if (!unitSide.has(u)) valUnits.add(u);
+  return { train, val, mixed, valUnits };
 }
 
-const assistantTexts = (s) => s.messages.filter(m => m.role === 'assistant').map(m => normText(m.content));
 const userText = (s) => s.messages.filter(m => m.role === 'user').map(m => normText(m.content)).join('\n');
 
-function answerShingles(text, n = 12) {
-  const w = text.split(' ');
-  const out = [];
-  for (let i = 0; i + n <= w.length; i++) out.push(w.slice(i, i + n).join(' '));
-  return out;
-}
-
 // Überlappung Val ↔ Train: Prompt wörtlich, Antwort wörtlich, gemeinsame
-// 12-Wort-Folge zwischen Antworten. Liefert die betroffenen Val-Samples je Art.
-// Die Shingles werden nur für Val gebaut, Train wird dagegen gestreamt.
+// 12-Wort-Folge zwischen Antworten. Liefert die betroffenen Val-Samples
+// (Indizes) je Art. Die Folgen werden nur für Val indiziert, Train wird
+// dagegen gestreamt.
 function valOverlap(trainSamples, valSamples) {
-  const trainPrompts = new Set(trainSamples.map(userText));
-  const trainAnswers = new Set(trainSamples.flatMap(assistantTexts));
   const prompt = new Set(), answer = new Set(), shingle = new Set();
+  if (!valSamples.length) return { prompt, answer, shingle };
+  const valPrompts = new Map();
+  const valAnswers = new Map();
+  const vocab = makeVocab();
   const shOwner = new Map();
+  const push = (map, k, i) => { const a = map.get(k); if (a) a.push(i); else map.set(k, [i]); };
   valSamples.forEach((s, i) => {
-    if (trainPrompts.has(userText(s))) prompt.add(i);
-    for (const a of assistantTexts(s)) {
-      if (trainAnswers.has(a)) answer.add(i);
-      for (const sh of answerShingles(a)) {
-        if (!shOwner.has(sh)) shOwner.set(sh, []);
-        shOwner.get(sh).push(i);
-      }
+    push(valPrompts, userText(s), i);
+    for (const m of s.messages) {
+      if (m.role !== 'assistant') continue;
+      const w = words(m.content);
+      push(valAnswers, w.join(' '), i);
+      forEachShingle(vocab.ids(w, true), ANSWER_NGRAM, (h) => push(shOwner, h, i));
     }
   });
-  if (shOwner.size) {
-    for (const s of trainSamples) {
-      for (const a of assistantTexts(s)) {
-        for (const sh of answerShingles(a)) {
-          const owners = shOwner.get(sh);
-          if (owners) for (const i of owners) shingle.add(i);
-        }
-      }
+  const mark = (set, owners) => { if (owners) for (const i of owners) set.add(i); };
+  for (const s of trainSamples) {
+    mark(prompt, valPrompts.get(userText(s)));
+    for (const m of s.messages) {
+      if (m.role !== 'assistant') continue;
+      const w = words(m.content);
+      mark(answer, valAnswers.get(w.join(' ')));
+      if (w.length >= ANSWER_NGRAM) forEachShingle(vocab.ids(w, false), ANSWER_NGRAM, (h) => mark(shingle, shOwner.get(h)));
     }
   }
   return { prompt, answer, shingle };

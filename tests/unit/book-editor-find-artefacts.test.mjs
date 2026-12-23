@@ -11,7 +11,7 @@ globalThis.document = document;
 globalThis.window = globalThis.window || window;
 globalThis.NodeFilter = { SHOW_ELEMENT: 1, SHOW_TEXT: 4 };
 
-const { filterArtefactMatch, cleanBlockHtml } = await import('../../public/js/cards/book-editor/find.js');
+const { filterArtefactMatch, cleanBlockHtml, bookEditorFindMethods } = await import('../../public/js/cards/book-editor/find.js');
 const { collectMatches } = await import('../../public/js/editor/shared/text-find.js');
 
 function block(html) {
@@ -61,4 +61,35 @@ test('cleanBlockHtml: SVG, Render-Klasse und Badge fallen, Live-DOM bleibt', () 
   // Das sichtbare Bild bleibt stehen.
   assert.ok(el.querySelector('.mermaid-render'));
   assert.ok(el.querySelector('.xref-num'));
+});
+
+test('_rescanFindPage: nur ein Abschnitt neu gesucht, Treffer der übrigen bleiben dieselben Objekte', () => {
+  const root = document.createElement('div');
+  root.innerHTML = '<div data-book-editor-page="1"><p>Anna und Anna</p></div>'
+    + '<div data-book-editor-page="2"><p>Anna</p></div>'
+    + '<div data-book-editor-page="3"><p>Anna</p></div>';
+  const ctx = Object.assign(Object.create(bookEditorFindMethods), {
+    $root: root, findTerm: 'Anna', findCaseSensitive: false, findWholeWord: false, findNameForms: false,
+    findMatches: [], findIndex: -1,
+    blocks: [1, 2, 3].map((id) => ({ kind: 'page', pageId: id })),
+    _blockEl: (id) => root.querySelector(`[data-book-editor-page="${id}"]`),
+  });
+  ctx.recomputeFindMatches();
+  assert.deepEqual(ctx.findMatches.map(m => m.pageId), [1, 1, 2, 3]);
+  const others = ctx.findMatches.filter(m => m.pageId !== 1);
+  root.querySelector('[data-book-editor-page="1"] p').textContent = 'Lena und Anna';
+  ctx._rescanFindPage(1);
+  assert.deepEqual(ctx.findMatches.map(m => m.pageId), [1, 2, 3]);
+  assert.equal(ctx.findMatches[1], others[0]);
+  assert.equal(ctx.findMatches[2], others[1]);
+  // Abschnitt ohne Treffer bekommt neue: an seiner Stelle im Stream eingereiht.
+  root.querySelector('[data-book-editor-page="2"] p').textContent = 'Anna Anna';
+  ctx._rescanFindPage(2);
+  assert.deepEqual(ctx.findMatches.map(m => m.pageId), [1, 2, 2, 3]);
+  root.querySelector('[data-book-editor-page="2"] p').textContent = 'leer';
+  ctx._rescanFindPage(2);
+  assert.deepEqual(ctx.findMatches.map(m => m.pageId), [1, 3]);
+  root.querySelector('[data-book-editor-page="2"] p').textContent = 'Anna';
+  ctx._rescanFindPage(2);
+  assert.deepEqual(ctx.findMatches.map(m => m.pageId), [1, 2, 3], 'eingereiht zwischen 1 und 3');
 });

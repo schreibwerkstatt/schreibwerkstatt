@@ -17,7 +17,8 @@ const MATERIALS = ['anschreiben', 'expose', 'synopsis', 'leseprobe', 'manuskript
 // Status ohne ausstehende Antwort: ein Nachfass-Datum ist dort gegenstandslos.
 const CLOSED_STATUSES = ['zusage', 'absage', 'keine_antwort', 'zurueckgezogen'];
 
-const COLS = ['recipient', 'kind', 'contact', 'status', 'materials', 'sent_on', 'follow_up_on', 'response_on', 'notes'];
+const COLS = ['recipient', 'kind', 'contact', 'status', 'materials', 'sent_on', 'follow_up_on', 'response_on', 'notes',
+  'leseprobe_unit', 'leseprobe_n'];
 
 function _row(r) {
   if (!r) return null;
@@ -35,6 +36,8 @@ function _row(r) {
     follow_up_on: r.follow_up_on,
     response_on: r.response_on,
     notes: r.notes,
+    // Verlangte Leseprobe (Migration 0412, lib/leseprobe.js) oder null.
+    leseprobe: r.leseprobe_unit && r.leseprobe_n ? { unit: r.leseprobe_unit, n: r.leseprobe_n } : null,
     snapshot_id: r.snapshot_id,
     snapshot_seq: r.snapshot_seq ?? null,
     created_at: r.created_at,

@@ -9,11 +9,31 @@
 // `this` = die jeweilige Karten-Instanz (ideenCard bzw. ideenBoardCard).
 
 import { deleteIdee as removeIdee } from '../repo/ideen-queue.js';
-import { ideeStatus } from './ideen-shared.js';
+import { ideeStatus, ideeDueState } from './ideen-shared.js';
+import { localIsoDate, formatIsoDay } from '../utils.js';
 
 export const ideenSharedMethods = {
   statusLabel(s) { return window.__app.t(`ideen.status.${s}`); },
   ideeStatus(idee) { return ideeStatus(idee); },
+
+  // ── Fälligkeit (optional, `due_date` YYYY-MM-DD) ─────────────────────────
+  // Plakette in Board (Raster + Liste) und Ideen-Karte: ein Kalendertag,
+  // gegen «heute» in der App-Zeitzone gemessen (ideen-shared.js#ideeDueState).
+  ideeDueState(idee) { return ideeDueState(idee, localIsoDate()); },
+  ideeDueLabel(idee) {
+    const app = window.__app;
+    const state = this.ideeDueState(idee);
+    if (!state) return '';
+    if (state === 'today') return app.t('ideen.due.today');
+    const date = formatIsoDay(idee.due_date, Alpine.store('shell').uiLocale);
+    return app.t(state === 'overdue' ? 'ideen.due.overdue' : 'ideen.due.label', { date });
+  },
+  // Kurzform für die Spalte «Fällig» der Board-Liste: nur der Tag (der
+  // Spaltenkopf sagt schon «Fällig»), Zustand über die Farbe, voller Text im Tooltip.
+  ideeDueShort(idee) {
+    if (!this.ideeDueState(idee)) return '';
+    return formatIsoDay(idee.due_date, Alpine.store('shell').uiLocale, { day: 'numeric', month: 'short', year: 'numeric' });
+  },
 
   // Nach Rueckfrage loeschen (Offline-Warteschlange in repo/ideen-queue.js).
   // true = geloescht.

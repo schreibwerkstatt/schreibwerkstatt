@@ -37,7 +37,9 @@ export function studioYamlFor({ profileId, stats = null, maxSeqTokens = 0, t }) 
   return buildStudioYaml(p, { maxSeqTokens: seq, trainCount, header });
 }
 
-/** Modelfile mit dem System-Prompt des Exports; null ohne System-Prompt. */
+/** Modelfile mit dem System-Prompt des Exports; null ohne System-Prompt.
+ *  Buchname aus dem Set (`stats.bookName`, wie beim Export), `bookName` nur für
+ *  Sets ohne — so tragen Karte und ZIP denselben Kopf. */
 export function modelfileFor({ stats, bookName = '', t }) {
   if (!stats?.systemPrompt) return null;
   const p = finetuneProfileById(stats.profileId);
@@ -45,7 +47,7 @@ export function modelfileFor({ stats, bookName = '', t }) {
     systemPrompt: stats.systemPrompt,
     chatTemplate: p.chatTemplate,
     header: [
-      t('finetune.modelfile.title', { book: bookName, model: p.name }),
+      t('finetune.modelfile.title', { book: stats.bookName || bookName, model: p.name }),
       t('finetune.modelfile.from'),
       t('finetune.modelfile.system'),
       t('finetune.modelfile.build'),

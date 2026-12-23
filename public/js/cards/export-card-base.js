@@ -21,15 +21,20 @@ import { loadToken } from './book-guard.js';
 import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // ── Scope-Auswahl (Buch/Kapitel/Seite) ───────────────────────────────────────
-// Vollständig format-unabhängig, keine Config. Liefert State + Methoden +
-// Watch-/Preset-Verdrahtung; die Karte ruft _initScopeWatches()/_bindPreset()
-// in ihrem init() auf.
-export function exportScopeSlice() {
+// Format-unabhängig. Liefert State + Methoden + Watch-/Preset-Verdrahtung; die
+// Karte ruft _initScopeWatches()/_bindPreset() in ihrem init() auf.
+// `{ leseprobe: true }` bietet zusätzlich «Leseprobe» an: der Buchanfang, «die
+// ersten N Kapitel» bzw. «die ersten N Normseiten» (Server: lib/leseprobe.js,
+// Doku docs/word-export.md#leseprobe). Word- und PDF-Karte schalten es ein.
+const LESEPROBE_DEFAULT_N = { chapters: 3, normseiten: 30 };
+export function exportScopeSlice({ leseprobe = false } = {}) {
   return {
     exportScope: 'book',
     exportChapterId: null,
     exportPageId: null,
     exportIncludeSubchapters: false,
+    exportLeseprobeUnit: 'chapters',
+    exportLeseprobeN: LESEPROBE_DEFAULT_N.chapters,
 
     _onExportPreset: null,
     _presetEvent: null,
@@ -37,6 +42,7 @@ export function exportScopeSlice() {
     _initScopeWatches() {
       this.$watch(() => this.exportScope, () => this._ensureExportPicked());
       this.$watch(() => this.exportChapterId, () => { this.exportIncludeSubchapters = false; });
+      this.$watch(() => this.exportLeseprobeUnit, (u) => { this.exportLeseprobeN = LESEPROBE_DEFAULT_N[u] || 1; });
       this.$watch(() => window.__app?.currentPage?.id, () => this._ensureExportPicked());
     },
 
@@ -61,6 +67,15 @@ export function exportScopeSlice() {
       const opts = [{ value: 'book', label: app?.t?.('export.scope.book') || 'Buch' }];
       if (this.exportChapterOptions().length) opts.push({ value: 'chapter', label: app.t('export.scope.chapter') });
       if (this.exportPageOptions().length)    opts.push({ value: 'page',    label: app.t('export.scope.page') });
+      if (leseprobe) opts.push({ value: 'leseprobe', label: app.t('export.scope.leseprobe') });
+      return opts;
+    },
+    // Kapitel nur, wenn das Buch welche hat — sonst gibt es nichts zu zählen.
+    exportLeseprobeUnitOptions() {
+      const t = window.__app.t;
+      const opts = [];
+      if (this.exportChapterOptions().length) opts.push({ value: 'chapters', label: t('export.leseprobe.unit.chapters') });
+      opts.push({ value: 'normseiten', label: t('export.leseprobe.unit.normseiten') });
       return opts;
     },
     exportChapterOptions() {
@@ -93,6 +108,9 @@ export function exportScopeSlice() {
     _ensureExportPicked() {
       const app = window.__app;
       const cur = app?.currentPage;
+      if (this.exportScope === 'leseprobe' && !this.exportChapterOptions().length) {
+        this.exportLeseprobeUnit = 'normseiten';
+      }
       if (this.exportScope === 'chapter') {
         const opts = this.exportChapterOptions();
         const valid = opts.some(o => o.value === this.exportChapterId);
@@ -111,7 +129,13 @@ export function exportScopeSlice() {
       if (scope === 'page' && this.exportPageId) return { scope: 'page', id: this.exportPageId };
       if (scope === 'chapter' && this.exportChapterId) return { scope: 'chapter', id: this.exportChapterId };
       const bid = Alpine.store('nav').selectedBookId;
-      return bid ? { scope: 'book', id: parseInt(bid) } : null;
+      if (!bid) return null;
+      // Leseprobe ist der Anfang des ganzen Buchs: Buch-Scope + Schnitt-Angabe.
+      if (scope === 'leseprobe') {
+        const n = Math.max(1, parseInt(this.exportLeseprobeN) || 1);
+        return { scope: 'book', id: parseInt(bid), leseprobe: { unit: this.exportLeseprobeUnit, n } };
+      }
+      return { scope: 'book', id: parseInt(bid) };
     },
   };
 }

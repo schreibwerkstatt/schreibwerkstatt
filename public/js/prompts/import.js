@@ -4,6 +4,12 @@
 // pro Datei ein ISO-Datum zurueck.
 
 import { _obj, _str } from './schema-utils.js';
+import { _jsonOnly } from './state.js';
+
+/** System-Prompt der Datumserkennung — JSON-Only-Pflicht wie jeder callAI-Prompt. */
+export function buildDateDetectSystem() {
+  return `Du bist ein Assistent für das Erkennen von Datumsformaten in Dateinamen eines Tagebuch-Archivs.${_jsonOnly()}`;
+}
 
 export function buildDateDetectPrompt(samples) {
   const list = samples.map(s => {

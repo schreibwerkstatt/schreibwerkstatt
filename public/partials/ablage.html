@@ -1,0 +1,23 @@
+<!-- Ablage-Leiste neben dem Notebook-Editor (docs/ablage.md). Sichtbarkeit am
+     Root (asideSlot === 'ablage', abgeleitet showAblageCard); Liste und Logik
+     in Alpine.data('ablageList') — cards/ablage-card.js, dieselbe Komponente
+     wie das Ablage-Panel im Bucheditor. Teilt die Leiste mit Abschnitts-Chat,
+     Ideen und Referenz (layout/aside-split.css). -->
+<div class="card card--ablage aside-split-aside" id="ablage-card"
+     x-data="ablageList({ host: 'notebook' })" x-show="$app.showAblageCard" x-cloak
+     x-effect="ablageShown($app.showAblageCard)">
+  <div class="card-header">
+    <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
+      <span class="card-title" x-text="$app.t('ablage.title')"></span>
+    </div>
+    <button type="button" class="btn-card-close" @click="$app.closeAside()" :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+  <div class="card-hint card-hint--sm card-section" x-text="$app.t('ablage.hint')"></div>
+  <div class="card-section ablage-scroll aside-split-scroll" tabindex="0" :aria-label="$app.t('ablage.title')" @keydown.escape="$app.returnFromAside($event)">
+    <!-- @include ablage-list -->
+  </div>
+  <template x-teleport="body">
+    <!-- @include ablage-menu -->
+  </template>
+</div>

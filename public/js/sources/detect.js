@@ -30,6 +30,17 @@ import { dedupeByWork, workIdentityKey } from './work-identity.js';
 // F5 weiterverfolgt wird (app-jobs-core.js#checkPendingJobs liest denselben Key).
 const DETECT_LS_KEY = bookId => `lektorat_source_detect_job_${bookId}`;
 
+/** Job-Ergebnis von source-detect → Kopfzeile der Funde. */
+export function detectMetaFromResult(r = {}) {
+  return {
+    verified: r?.verified || 0,
+    lookupSkipped: r?.lookupSkipped || 0,
+    scopeName: r?.scopeName || null,
+    registerFailed: Number(r?.register_failed) || 0,
+    registerUnavailable: !!r?.register_unavailable,
+  };
+}
+
 export const sourcesDetectMethods = {
   // ── Panel ──────────────────────────────────────────────────────────────────
   toggleSourceDetect() {
@@ -108,11 +119,7 @@ export const sourcesDetectMethods = {
         this._srcDetectIdle();
         this.srcDetected = Array.isArray(job.result?.vorschlaege) ? job.result.vorschlaege : [];
         this.srcDetectRan = true;
-        this.srcDetectMeta = {
-          verified: job.result?.verified || 0,
-          lookupSkipped: job.result?.lookupSkipped || 0,
-          scopeName: job.result?.scopeName || null,
-        };
+        this.srcDetectMeta = detectMetaFromResult(job.result);
         // Frischen Lauf sofort als ausgewaehlt markieren + Historie nachziehen.
         this.srcDetectRunId = job.result?.runId || null;
         this.loadDetectRuns();
@@ -248,7 +255,7 @@ export const sourcesDetectMethods = {
     if (!bookId || !offen.length || this.sourcesBusy) return;
     const { unique, duplicates } = dedupeByWork(offen);
     if (!await window.__app.appConfirm({
-      message: window.__app.t('sources.detect.confirmAdoptAll', { n: unique.length }),
+      message: window.__app.tn('sources.detect.confirmAdoptAll', unique.length),
     })) return;
 
     this.sourcesBusy = true;
@@ -340,6 +347,8 @@ export const sourcesDetectMethods = {
       this.srcDetectMeta = {
         verified: detail?.verified_count || 0,
         lookupSkipped: 0,   // nur eine Eigenschaft des Laufs selbst, nicht des Wiederlesens
+        registerFailed: 0,  // dito: Register-Ausfall gehoert zum Lauf
+        registerUnavailable: false,
         scopeName: detail?.scope === 'chapter'
           ? (detail.scope_chapter_name || window.__app.t('sources.detect.chapterGone'))
           : null,

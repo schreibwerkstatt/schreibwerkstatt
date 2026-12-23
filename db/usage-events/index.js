@@ -211,6 +211,33 @@ function _revisions(evts) {
   return [...acc.values()].map(r => ({ ...r, users: r.users.size }));
 }
 
+// Exporte: eine Zeile je Ausgabe, auch bei 0 (Muster der Revisionen). Job-Exporte
+// zaehlen beim Start (`job.queued`), alle uebrigen beim Download
+// (`export.download`, lib/usage-events.js). Spalten je Weg: Job, Schnell-Export,
+// Fassung; Exposé und Buchpaket haben nur ihren einen Weg.
+const EXPORT_KEYS = ['pdf', 'epub', 'docx', 'html', 'md', 'txt', 'substack', 'expose', 'swbook'];
+const EXPORT_JOB_TYPES = { 'pdf-export': 'pdf', 'epub-export': 'epub', 'docx-export': 'docx' };
+
+function _exports(downloads, jobEvents) {
+  const acc = new Map(EXPORT_KEYS.map(key => [key, { key, total: 0, job: 0, quick: 0, snapshot: 0, users: new Set() }]));
+  const hit = (key, via, user) => {
+    const r = acc.get(key);
+    if (!r) return;
+    r.total += 1;
+    if (via in r) r[via] += 1;
+    r.users.add(user);
+  };
+  for (const e of jobEvents) {
+    if (e.event === 'job.queued' && EXPORT_JOB_TYPES[e.meta.type]) hit(EXPORT_JOB_TYPES[e.meta.type], 'job', e.user_email);
+  }
+  for (const e of downloads) {
+    const { via, format } = e.meta;
+    if (via === 'expose' || via === 'swbook') hit(via, via, e.user_email);
+    else if (via && format) hit(format, via, e.user_email);
+  }
+  return [...acc.values()].map(r => ({ ...r, users: r.users.size }));
+}
+
 // Job-Typ → Chat-Art. Eine Chat-Runde ist ein Job; die Vorschlaege dazu kommen
 // als `chat.proposal`. So ist sichtbar, wie viele Runden ohne Vorschlag blieben.
 const CHAT_JOB_TYPES = { chat: 'page', 'book-chat': 'book', 'research-chat': 'research', 'plot-chat': 'plot', 'ideen-chat': 'ideen' };
@@ -312,6 +339,7 @@ function behaviorReport({ fromIso, toIso, includeAdmins = false }) {
     sharing: _sharing(keep(_events(['share.link.created', 'comment.action'], fromIso, toIso))),
     lektorat: _lektorat(keep(_events(['lektorat.applied'], fromIso, toIso))),
     revisions: _revisions(keep(_events(['revision.view', 'revision.restore', 'revision.pin'], fromIso, toIso))),
+    exports: _exports(keep(_events(['export.download'], fromIso, toIso)), jobEvents),
     editors,
     hours,
     tools: _tools(keep(_events(['dictation.start', 'tts.start', 'synonym.applied', 'xref.applied'], fromIso, toIso))),

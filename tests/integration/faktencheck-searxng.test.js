@@ -183,6 +183,32 @@ test('runFaktencheckJob mit openai-compat: «falsch» nur mit gesehener Quelle',
   assert.equal(j.result.issues[0].quelle, HIT);
 });
 
+test('runFaktencheckJob: «korrekt» speichert die gesehene Quelle als Beleg, eine ungesehene nicht', async () => {
+  useSearxng();
+  db.prepare('DELETE FROM world_fact_verdicts WHERE book_id = ?').run(BOOK);
+  searxng.search = async () => ({ results: [{ title: 'Apollo 11', url: HIT, snippet: '1969', engines: [], published: null }], unresponsive: [] });
+  ai.callAIWithTools = async (messages) => {
+    const prompt = String(messages[0].content);
+    if (messages.length === 1) return toolTurn({ id: 'w', name: 'web_search', input: { query: 'q' } });
+    // Mondlandung: bestätigt mit gesehenem Treffer. Mauerfall: bestätigt, URL aus dem
+    // Gedächtnis → Urteil bleibt, der Beleg fällt weg. Smartphone: unklar.
+    if (prompt.includes('Mondlandung')) return res({ text: `{"urteil":"korrekt","quelle":"${HIT}"}` });
+    if (prompt.includes('Mauerfall')) return res({ text: '{"urteil":"korrekt","quelle":"https://erfunden.example/mauer"}' });
+    return res({ text: '{"urteil":"unklar"}' });
+  };
+  const { runFaktencheckJob } = require('../../routes/jobs/komplett/job-faktencheck');
+  const { createJob, jobs } = require('../../routes/jobs/shared');
+  const jobId = createJob('faktencheck', BOOK, USER, 'x');
+  await runFaktencheckJob(jobId, BOOK, 'Mondbuch', USER);
+  assert.equal(jobs.get(jobId).status, 'done', JSON.stringify(jobs.get(jobId).error));
+  const rows = db.prepare('SELECT fact_key, urteil, quelle FROM world_fact_verdicts WHERE book_id = ?').all(BOOK);
+  const by = (needle) => rows.find(r => r.fact_key.includes(needle));
+  assert.deepEqual({ ...by('mondlandung') }, { ...by('mondlandung'), urteil: 'korrekt', quelle: HIT });
+  assert.equal(by('mauerfall').urteil, 'korrekt');
+  assert.equal(by('mauerfall').quelle, null, 'ungesehene URL belegt nichts');
+  assert.equal(jobs.get(jobId).result.count, 0, '«korrekt» mit Beleg ist kein Faktenfehler');
+});
+
 test('runFaktencheckJob: Gate im Job — Websuche zwischen POST und Start abgeschaltet', async () => {
   useSearxng();
   appSettings.set('websearch.provider', 'off');

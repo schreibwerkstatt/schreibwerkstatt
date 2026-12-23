@@ -27,6 +27,12 @@
           </button>
         </template>
         <div class="context-menu-sep" role="separator"></div>
+        <!-- Fälligkeit setzen/ändern (Picker-Popover, ideen-board/due.js). -->
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="startDuePicker(actionMenuAnchor(), idee)" :disabled="busy">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"/></svg>
+          <span x-text="$app.t(idee.due_date ? 'ideen.due.edit' : 'ideen.due.set')"></span>
+        </button>
         <!-- Verschieben/Zuordnen nur, solange die Idee offen ist (IDEE_CLOSED). -->
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="canMove(idee)" @click="startAssign(actionMenuAnchor(), idee)" :disabled="busy">

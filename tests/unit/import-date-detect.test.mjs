@@ -7,7 +7,7 @@ const {
   detectDate, detectDateInText,
   firstLineFromHtml, firstHeadingFromHtml,
   titleFromFilename, extractTitle,
-  scoreSample, parseMonthToken,
+  scoreSample, parseMonthToken, isValidIsoDate,
 } = require('../../lib/import-parsers/date-detect');
 
 test('detectDate: YYYY-MM-DD im Filename', () => {
@@ -166,8 +166,30 @@ test('extractTitle: Heading vor Filename vor erster Zeile', () => {
 });
 
 test('detectDate: ungültige Datums-Werte zurückweisen', () => {
-  // Februar 30 ist akzeptiert (Regex 1-31, kein Kalender-Check) — bewusst, weil
-  // Eingabe sonst zu viele Edge-Cases. Tag > 31 jedoch nicht.
   assert.equal(detectDate('2024-03-32.docx', {}), null);
   assert.equal(detectDate('2024-13-05.docx', {}), null);
+});
+
+test('detectDate: nur echte Kalendertage — kein 30. Februar, kein 31. April', () => {
+  assert.equal(detectDate('2020-02-31.docx', {}), null);
+  assert.equal(detectDate('30.docx', { year: 2021, month: 2 }), null);
+  assert.equal(detectDate('31.docx', { year: 2021, month: 4 }), null);
+  assert.equal(detectDateInText('31. April', { year: 2021 }), null);
+  // Schaltjahr: 29.2. nur, wo es ihn gibt
+  assert.equal(detectDate('29.docx', { year: 2024, month: 2 })?.iso, '2024-02-29');
+  assert.equal(detectDate('29.docx', { year: 2023, month: 2 }), null);
+});
+
+test('isValidIsoDate: Form und Kalendertag', () => {
+  assert.equal(isValidIsoDate('2024-02-29'), true);
+  assert.equal(isValidIsoDate('2023-02-29'), false);
+  assert.equal(isValidIsoDate('2024-4-01'), false);
+  assert.equal(isValidIsoDate(''), false);
+  assert.equal(isValidIsoDate(null), false);
+});
+
+test('parseMonthToken: österreichisch «Jänner»', () => {
+  assert.equal(parseMonthToken('Jänner'), 1);
+  assert.equal(parseMonthToken('Jänner 2020'), 1);
+  assert.equal(parseMonthToken('März'), 3);
 });

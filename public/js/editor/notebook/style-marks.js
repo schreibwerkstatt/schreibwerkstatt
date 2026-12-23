@@ -1,0 +1,333 @@
+// Live-Stilmarkierungen im Notebook-Editor: DOM-Seite. Die Erkennung ist pur
+// und liegt in shared/style-analysis.js (eine Quelle mit der Stil-Heatmap);
+// hier wird nur der sichtbare Text eingesammelt und markiert.
+//
+// Markiert wird über die CSS Custom Highlight API wie bei den Figuren-
+// Highlights (entities.js): kein DOM-Eingriff, darum nie im gespeicherten HTML,
+// im Entwurf, im Undo-Stack, im LanguageTool-Text oder in den Zählern.
+//
+// NUR DAS SICHTBARE BAND: gesammelt und markiert werden die Top-Level-Blöcke,
+// die das Sichtfenster (plus BAND_MARGIN_PX) schneiden, dazu Nachbarblöcke als
+// Kontext für das Wiederholungsfenster. Die Suche nach dem Band ist eine
+// Binärsuche über die Top-Level-Kinder des Editors. Der Aufwand je Durchlauf
+// hängt so am Bildschirmausschnitt, nicht an der Länge des Abschnitts
+// (Anforderung: 34K-Abschnitte tippen flüssig).
+//
+// Ebenen: Stilmarken haben Priorität −20 (Wort) bzw. −22 (langer Satz), liegen
+// also unter LanguageTool (0), Lektorat-Live (0) und Figuren/Orten (−10). Wo
+// LanguageTool oder Lektorat-Live ein Wort schon markieren, entfällt die
+// Wort-Stilmarke ganz (`_foreignRanges`).
+//
+// Text je Block wie lib/html-text.js#htmlToBlockLines: ein Block (bzw. eine
+// <br>-Zeile) je Zeile, `\n` dazwischen. Bewusst ausgelassen: Tabellen,
+// Nachrichtenverläufe, Diagramme (Server schneidet sie für die Satzmetriken
+// ebenso aus) sowie Beleg- und Querverweis-Chips (atomar, kein Fliesstext).
+
+import { analyzeStyleText, STYLE_KINDS } from '../../shared/style-analysis.js';
+import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
+import { locateOffsets } from './entities.js';
+import { HL_KEYS as LT_HL_KEYS } from '../../cards/editor-spellcheck/categories.js';
+import { CITE_SEL } from '../../sources/cite-html.js';
+import { XREF_SEL } from '../../xrefs/xref-html.js';
+import { DIAGRAM_SEL } from '../../diagram/mermaid-html.js';
+import { TABLE_SEL } from '../../table/table-html.js';
+import { MSG_THREAD_SEL } from '../../messages/msg-html.js';
+
+/** Highlight-Name je Kategorie (CSS: css/editor/notebook/style-marks.css). */
+export const STYLE_HL = Object.freeze(Object.fromEntries(STYLE_KINDS.map(k => [k, 'style-' + k])));
+
+// Wort-Kategorien in Vorrang-Reihenfolge: steht ein Wort in mehreren (Füllwort
+// und Adverb), zeigt es nur die erste.
+const WORD_KINDS = ['filler', 'repeat', 'weak'];
+const PRIO_WORD = -20;
+const PRIO_LONG = -22;
+
+// Block-Einteilung wie entities.js/htmlToBlockLines.
+const BLOCK_SEL = 'p,div,h1,h2,h3,h4,h5,h6,li,ul,ol,dl,dt,dd,blockquote,pre,figure,figcaption,table,caption,tr,td,th';
+const SKIP_SEL = [TABLE_SEL, MSG_THREAD_SEL, DIAGRAM_SEL, CITE_SEL, XREF_SEL].join(',');
+
+const BAND_MARGIN_PX = 200;
+// Kontext für das Wiederholungsfenster: Nachbarblöcke, bis so viele Zeichen je
+// Seite beisammen sind (≈ Fenster × Wortlänge), höchstens CONTEXT_MAX_BLOCKS.
+const CONTEXT_CHARS_PER_WORD = 8;
+const CONTEXT_MAX_BLOCKS = 12;
+
+// Lektorat-Live-Highlights (editor/lektorat-live.js, stabilisiert — dort nichts
+// ändern) heissen `lektorat-live-<klasse>`; `-active` ist nur der Hover-Zustand.
+const LEKTORAT_HL_PREFIX = 'lektorat-live-';
+const LEKTORAT_HL_SKIP = 'lektorat-live-active';
+
+let _hl = null;
+
+function _ensureHighlights() {
+  if (!highlightRegistry()) return false;
+  if (!_hl) {
+    _hl = {};
+    for (const k of STYLE_KINDS) _hl[k] = registerHighlight(STYLE_HL[k], { priority: k === 'long' ? PRIO_LONG : PRIO_WORD });
+  }
+  return true;
+}
+
+/** Alle Stilmarken entfernen. */
+export function clearStyleMarks() {
+  if (!_hl) return;
+  for (const k of STYLE_KINDS) _hl[k]?.clear();
+}
+
+// ── Band ────────────────────────────────────────────────────────────────────
+
+/** Sichtfenster des Editors in Client-Koordinaten (scrollt der Editor nicht
+ *  selbst, ist es der Viewport — Muster format-marks.js). */
+function _visibleWindow(editEl) {
+  const r = editEl.getBoundingClientRect();
+  const scrolls = editEl.scrollHeight > editEl.clientHeight + 1;
+  const top = scrolls ? r.top : Math.max(r.top, 0);
+  const bottom = scrolls ? r.bottom : Math.min(r.bottom, window.innerHeight);
+  return { top: top - BAND_MARGIN_PX, bottom: bottom + BAND_MARGIN_PX };
+}
+
+/** Erstes Kind-Index, dessen Unterkante ≥ y (Kinder in Leserichtung). */
+function _firstBelow(kids, y) {
+  let lo = 0, hi = kids.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (kids[mid].getBoundingClientRect().bottom < y) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+}
+
+/** Top-Level-Blöcke im Band: { from, to } (to exklusiv) über `editEl.children`. */
+export function bandBlockRange(editEl) {
+  const kids = editEl.children;
+  if (!kids.length) return { from: 0, to: 0 };
+  const win = _visibleWindow(editEl);
+  const from = _firstBelow(kids, win.top);
+  let to = from;
+  while (to < kids.length && kids[to].getBoundingClientRect().top <= win.bottom) to++;
+  return { from, to };
+}
+
+// ── Text einsammeln ─────────────────────────────────────────────────────────
+
+/**
+ * Text-Läufe der Elemente `els` (Top-Level-Blöcke in Leserichtung).
+ * @returns {{ nodes: Text[], starts: number[], text: string, blocks: Array<{el: Element, start: number, end: number}> }}
+ *   `text` mit `\n` zwischen Blöcken und an <br>; `blocks` = Text-Bereich je Block.
+ */
+export function collectStyleRuns(els) {
+  const nodes = [];
+  const starts = [];
+  const parts = [];
+  const blocks = [];
+  let acc = 0;
+  let prevBlock = null;
+  let sawBreak = false;
+  let cur = null;
+  const accept = (n) => (n.nodeType === 1 && n.matches(SKIP_SEL)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+  for (const top of els) {
+    if (top.nodeType !== 1 || top.matches(SKIP_SEL)) continue;
+    const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: accept });
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeType === 1) {
+        if (n.tagName === 'BR') sawBreak = true;
+        continue;
+      }
+      const v = n.nodeValue;
+      if (!v) continue;
+      const block = n.parentElement?.closest(BLOCK_SEL) || top;
+      if (nodes.length > 0 && (sawBreak || block !== prevBlock)) {
+        parts.push('\n');
+        acc += 1;
+      }
+      if (block !== prevBlock) {
+        if (cur) cur.end = acc - (nodes.length > 0 ? 1 : 0);
+        cur = { el: block, start: acc, end: acc };
+        blocks.push(cur);
+      }
+      sawBreak = false;
+      prevBlock = block;
+      nodes.push(n);
+      starts.push(acc);
+      // Zeilenumbrüche im Quelltext eines Absatzes sind Leerraum, kein Satzende
+      // (Server: htmlToPlainText kollabiert sie) — längenerhaltend ersetzen.
+      parts.push(v.indexOf('\n') >= 0 ? v.replace(/\n/g, ' ') : v);
+      acc += v.length;
+    }
+  }
+  if (cur) cur.end = acc;
+  return { nodes, starts, text: parts.join(''), blocks };
+}
+
+// ── Fremde Ebenen ───────────────────────────────────────────────────────────
+
+/** Ranges von LanguageTool und Lektorat-Live, die das Band schneiden. */
+function _foreignRanges(bandRange) {
+  const reg = highlightRegistry();
+  if (!reg) return [];
+  const names = new Set(LT_HL_KEYS);
+  reg.forEach((_, name) => {
+    if (name.startsWith(LEKTORAT_HL_PREFIX) && name !== LEKTORAT_HL_SKIP) names.add(name);
+  });
+  const out = [];
+  for (const name of names) {
+    const hl = reg.get(name);
+    if (!hl) continue;
+    for (const r of hl) {
+      if (!(r instanceof Range) || r.collapsed || !r.startContainer.isConnected) continue;
+      try { if (bandRange.intersectsNode(r.startContainer)) out.push(r); } catch { /* fremdes Dokument */ }
+    }
+  }
+  return out;
+}
+
+/** Überlappen sich zwei Ranges (gemeinsame Zeichen)? */
+function _overlaps(a, b) {
+  try {
+    return a.compareBoundaryPoints(Range.END_TO_START, b) < 0
+      && a.compareBoundaryPoints(Range.START_TO_END, b) > 0;
+  } catch { return false; }
+}
+
+// ── Markieren ───────────────────────────────────────────────────────────────
+
+/**
+ * Band einsammeln, analysieren, markieren.
+ * @param {Element} editEl  Notebook-Edit-Container.
+ * @param {object} opts  { prefs (normalisiert), language, extraStopwords: Set, draw: bool }
+ * @returns {{ marks: Array<{kind, range, hit, block}>, blocks: Array<{el, text}> }}
+ *   `draw: false` sammelt nur die Blöcke (Abnehmer ohne Markierung).
+ */
+export function renderStyleMarks(editEl, { prefs, language, extraStopwords, draw = true } = {}) {
+  clearStyleMarks();
+  if (!editEl) return { marks: [], blocks: [] };
+  const kids = editEl.children;
+  const { from, to } = bandBlockRange(editEl);
+  const want = (prefs?.repWindow || 0) * CONTEXT_CHARS_PER_WORD;
+  // Kontext davor/danach für das Wiederholungsfenster.
+  let ctxFrom = from, ctxTo = to;
+  if (draw && prefs?.cats?.repeat !== false) {
+    for (let chars = 0; ctxFrom > 0 && chars < want && from - ctxFrom < CONTEXT_MAX_BLOCKS;) chars += (kids[--ctxFrom].textContent || '').length;
+    for (let chars = 0; ctxTo < kids.length && chars < want && ctxTo - to < CONTEXT_MAX_BLOCKS;) chars += (kids[ctxTo++].textContent || '').length;
+  }
+  const runs = collectStyleRuns(Array.prototype.slice.call(kids, ctxFrom, ctxTo));
+  const bandEls = new Set(Array.prototype.slice.call(kids, from, to));
+  const inBand = (b) => { for (let e = b.el; e && e !== editEl; e = e.parentElement) if (bandEls.has(e)) return true; return false; };
+  const bandBlocks = runs.blocks.filter(inBand);
+  const blocks = bandBlocks.map(b => ({ el: b.el, text: runs.text.slice(b.start, b.end) }));
+  if (!draw || !runs.text || !_ensureHighlights()) return { marks: [], blocks };
+
+  const bandStart = bandBlocks.length ? bandBlocks[0].start : 0;
+  const bandEnd = bandBlocks.length ? bandBlocks[bandBlocks.length - 1].end : 0;
+  const hits = analyzeStyleText(runs.text, {
+    language, cats: prefs.cats, sentenceMax: prefs.sentenceMax, repWindow: prefs.repWindow, extraStopwords,
+  }).filter(h => h.end > bandStart && h.start < bandEnd);
+
+  // Ein Wort, eine Kategorie (Vorrang WORD_KINDS).
+  const taken = new Set();
+  const chosen = [];
+  for (const kind of [...WORD_KINDS, 'long']) {
+    for (const h of hits) {
+      if (h.kind !== kind) continue;
+      const key = h.start + ':' + h.end;
+      if (kind !== 'long') { if (taken.has(key)) continue; taken.add(key); }
+      chosen.push(h);
+    }
+  }
+
+  let bandRange = null;
+  if (bandBlocks.length) {
+    bandRange = document.createRange();
+    bandRange.setStartBefore(bandBlocks[0].el);
+    bandRange.setEndAfter(bandBlocks[bandBlocks.length - 1].el);
+  }
+  const foreign = bandRange ? _foreignRanges(bandRange) : [];
+
+  const blockOfOffset = (off) => {
+    for (const b of runs.blocks) if (off >= b.start && off <= b.end) return b.el;
+    return null;
+  };
+  const marks = [];
+  // locateOffsets braucht sortierte, überlappungsfreie Treffer — je Kategorie
+  // und Regel ist das gegeben (in `weak` kann ein EN-Passiv «was quickly sold»
+  // das Adverb «quickly» enthalten, darum Adverb und Passiv getrennt orten).
+  const groups = [];
+  for (const kind of STYLE_KINDS) {
+    if (kind === 'weak') groups.push([kind, 'adverb'], [kind, 'passive']);
+    else groups.push([kind, undefined]);
+  }
+  for (const [kind, rule] of groups) {
+    const list = chosen.filter(h => h.kind === kind && h.rule === rule).sort((a, b) => a.start - b.start);
+    if (!list.length) continue;
+    const points = locateOffsets(runs.nodes, runs.starts, list);
+    for (let i = 0; i < list.length; i++) {
+      const p = points[i];
+      if (!p) continue;
+      let range;
+      try {
+        range = document.createRange();
+        range.setStart(p.startNode, p.startOffset);
+        range.setEnd(p.endNode, p.endOffset);
+      } catch { continue; }
+      if (kind !== 'long' && foreign.some(f => _overlaps(range, f))) continue;
+      _hl[kind].add(range);
+      marks.push({ kind, range, hit: list[i], block: blockOfOffset(list[i].start) });
+    }
+  }
+  return { marks, blocks };
+}
+
+/** Sofort beim Tippen: Marken des Blocks mit der Eingabe entfernen (die
+ *  entprellte Neuberechnung setzt ihn danach neu). Liefert die übrigen Marken. */
+export function pruneStyleMarksInBlock(marks, blockEl) {
+  if (!blockEl || !marks?.length || !_hl) return marks || [];
+  const keep = [];
+  for (const m of marks) {
+    if (m.block && (m.block === blockEl || blockEl.contains(m.block) || m.block.contains(blockEl))) {
+      _hl[m.kind]?.delete(m.range);
+    } else keep.push(m);
+  }
+  return keep;
+}
+
+/** Block, in dem die Eingabe-Selektion steht. */
+export function inputBlockOf(editEl) {
+  const sel = window.getSelection?.();
+  const node = sel?.anchorNode;
+  if (!node || !editEl?.contains(node)) return null;
+  const el = node.nodeType === 1 ? node : node.parentElement;
+  return el?.closest(BLOCK_SEL) || null;
+}
+
+/** Marke unter einem Punkt (Client-Koordinaten); Wort-Marken vor langen Sätzen. */
+export function findStyleMarkAtPoint(marks, x, y) {
+  let longHit = null;
+  for (const m of marks || []) {
+    const rects = m.range?.getClientRects?.();
+    if (!rects) continue;
+    for (const r of rects) {
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        if (m.kind !== 'long') return { mark: m, rect: r };
+        longHit ??= { mark: m, rect: r };
+      }
+    }
+  }
+  return longHit;
+}
+
+/** Marke an der Caret-Position (Tastatur-Weg zum Tooltip). */
+export function findStyleMarkAtCaret(marks) {
+  const sel = window.getSelection?.();
+  if (!sel || !sel.rangeCount) return null;
+  const caret = sel.getRangeAt(0);
+  let longHit = null;
+  for (const m of marks || []) {
+    try {
+      if (!m.range.isPointInRange(caret.startContainer, caret.startOffset)) continue;
+    } catch { continue; }
+    const rect = m.range.getClientRects()[0] || m.range.getBoundingClientRect();
+    if (m.kind !== 'long') return { mark: m, rect };
+    longHit ??= { mark: m, rect };
+  }
+  return longHit;
+}

@@ -72,7 +72,7 @@ function getPageHeader(pageId) {
  *  in_arbeit), `pageId`, `chapterId` (gegen effective_chapter_id, samt Unterkapiteln). */
 function listIdeenWithPlaces(bookId, userEmail, { status = null, offenOnly = false, pageId = null, chapterId = null } = {}) {
   let sql = `
-    SELECT i.id, i.content, i.status, i.status_at, i.created_at, i.updated_at,
+    SELECT i.id, i.content, i.status, i.status_at, i.due_date, i.created_at, i.updated_at,
            i.page_id, p.page_name,
            COALESCE(i.chapter_id, p.chapter_id) AS effective_chapter_id,
            COALESCE(cc.chapter_name, cp.chapter_name) AS chapter_name,

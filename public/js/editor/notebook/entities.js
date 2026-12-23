@@ -18,7 +18,7 @@ import { highlightRegistry, registerHighlight } from '../shared/highlights.js';
 // Einheit zaehlen. Wortgrenzen-Pruefung ist symmetrisch (vorher + nachher).
 const WORD_CHAR_RE = /[\p{L}\p{M}\p{N}'’\-]/u;
 
-function isWordChar(ch) {
+export function isWordChar(ch) {
   return !!ch && WORD_CHAR_RE.test(ch);
 }
 
@@ -49,7 +49,7 @@ export function containsWholeWordLower(lowText, name) {
  *  Text gelten 1:1 im Original. `toLowerCase` macht aus manchen Zeichen
  *  mehrere (İ → i̇) — dahinter verrutschten sonst alle Treffer. Solche Zeichen
  *  bleiben unverfaltet (Name und Text falten gleich, matchen also weiter). */
-function foldCase(s) {
+export function foldCase(s) {
   const low = s.toLowerCase();
   if (low.length === s.length) return low;
   let out = '';

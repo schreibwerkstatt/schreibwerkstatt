@@ -178,6 +178,35 @@ test('behaviorReport: Revisionen — Viewer-Sitzungen, Wiederherstellen nach Alt
   assert.equal(sanitizeMeta('revision.restore', { ageBucket: 'decade' }), null);
 });
 
+test('behaviorReport: Exporte — Job-Start und Downloads je Ausgabe, Nullzeilen', () => {
+  appUsers.createUser({ email: 'exp@ex.com' });
+  appUsers.createUser({ email: 'exp2@ex.com' });
+  const rec = (userEmail, event, meta) => recordUsageEvent({ userEmail, event, meta });
+  const before = Object.fromEntries(behaviorReport(RANGE).exports.map(r => [r.key, r]));
+  rec('exp@ex.com', 'job.queued', { type: 'pdf-export' });
+  rec('exp@ex.com', 'job.queued', { type: 'chat' });
+  rec('exp@ex.com', 'export.download', { via: 'quick', format: 'docx', scope: 'chapter' });
+  rec('exp2@ex.com', 'export.download', { via: 'snapshot', format: 'docx' });
+  rec('exp2@ex.com', 'export.download', { via: 'quick', format: 'pdf', scope: 'book' });
+  rec('exp@ex.com', 'export.download', { via: 'expose', format: 'docx' });
+  rec('exp@ex.com', 'export.download', { via: 'swbook', format: 'swbook' });
+
+  const rows = behaviorReport(RANGE).exports;
+  assert.deepEqual(rows.map(r => r.key), ['pdf', 'epub', 'docx', 'html', 'md', 'txt', 'substack', 'expose', 'swbook'], 'feste Reihenfolge mit Nullzeilen');
+  const d = (key) => {
+    const r = rows.find(x => x.key === key);
+    const b = before[key] || { total: 0, job: 0, quick: 0, snapshot: 0 };
+    return [r.total - b.total, r.job - b.job, r.quick - b.quick, r.snapshot - b.snapshot];
+  };
+  assert.deepEqual(d('pdf'), [2, 1, 1, 0], 'Job-Start und Schnell-Export in einer Zeile');
+  assert.deepEqual(d('docx'), [2, 0, 1, 1], 'Exposé zählt nicht als Word-Manuskript');
+  assert.deepEqual(d('expose'), [1, 0, 0, 0]);
+  assert.deepEqual(d('swbook'), [1, 0, 0, 0]);
+  assert.deepEqual(d('epub'), [0, 0, 0, 0]);
+  // Unbekannter Weg/Format und Freitext fallen weg.
+  assert.equal(sanitizeMeta('export.download', { via: 'mail', format: 'odt', filename: 'Geheim.docx' }), null);
+});
+
 test('behaviorReport: Verweildauer — Karten, Werkzeuge am Abschnitt, Abschnitts-Besuche', () => {
   appUsers.createUser({ email: 'dw@ex.com', displayName: 'Dora' });
   appUsers.createUser({ email: 'dw2@ex.com' });

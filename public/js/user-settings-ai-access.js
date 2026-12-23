@@ -55,10 +55,12 @@ export const aiAccessMethods = {
     try {
       this._aiAccessApply(await fetchJson('/me/ai-access'));
       if (this.aiAccessStored) await this.loadAiAccessUsage();
-    } catch {
+    } catch (e) {
       this.aiAccessEnabled = false;
       this.aiAccessStored = false;
       this.aiAccess = null;
+      // Ohne Antwort ist der Reiter weg — der Grund steht im Kartenkopf.
+      this._reportLoadError?.(e);
     }
   },
 
@@ -112,6 +114,8 @@ export const aiAccessMethods = {
       });
       this._aiAccessApply(j);
       this.aiAccessSaved = true;
+      // Nach dem ersten Aktivieren gab es noch keine Kostenübersicht.
+      await this.loadAiAccessUsage();
       // Provider/Modell aendern Feature-Gates (/config: effektiver Provider + Klasse).
       await this._aiAccessRefreshConfig();
     } catch (e) {

@@ -35,7 +35,7 @@ test('jeder Modell-Typ bildet auf einen echten csl_type ab', () => {
   // Prompt-Enum und Schema-Enum muessen dieselbe Liste sein, sonst erzwingt
   // Constrained Decoding bei lokalen Providern Werte, die der Prompt verbietet.
   assert.deepEqual(werkProps.typ.enum.sort(), Object.keys(SOURCE_DETECT_TYPES).sort());
-  const prompt = buildSourceDetectPrompt('Text.', [], '', null);
+  const prompt = buildSourceDetectPrompt('Text.', '', null);
   for (const t of Object.keys(SOURCE_DETECT_TYPES)) assert.ok(prompt.includes(t), `Typ ${t} fehlt im Prompt`);
 });
 
@@ -46,37 +46,36 @@ test('der Systemprompt verbietet das Ergaenzen fehlender Angaben', () => {
 });
 
 test('erzaehlender Buchtyp bekommt die Warnung vor erfundenen Werken', () => {
-  const roman = buildSourceDetectPrompt('Text.', [], '', 'roman');
+  const roman = buildSourceDetectPrompt('Text.', '', 'roman');
   assert.match(roman, /erzaehlender Text/);
   assert.match(roman, /erzaehlten Welt/);
   // Der Sachtext-Block darf dort NICHT stehen (und umgekehrt).
   assert.ok(!roman.includes('EIGENE Arbeit'));
 
-  const diss = buildSourceDetectPrompt('Text.', [], '', 'wissenschaft');
+  const diss = buildSourceDetectPrompt('Text.', '', 'wissenschaft');
   assert.match(diss, /EIGENE Arbeit/);
   assert.ok(!diss.includes('erzaehlender Text'));
 });
 
 test('ohne Buchtyp gilt das narrative Profil — die vorsichtigere Lesart', () => {
-  assert.match(buildSourceDetectPrompt('Text.', [], '', null), /erzaehlender Text/);
+  assert.match(buildSourceDetectPrompt('Text.', '', null), /erzaehlender Text/);
 });
 
-test('bekannte Titel stehen als Nicht-wiederholen-Liste im Prompt', () => {
-  const p = buildSourceDetectPrompt('Text.', ['Die Struktur wissenschaftlicher Revolutionen'], '', 'sachbuch');
-  assert.match(p, /BEREITS IN DER BIBLIOTHEK/);
-  assert.ok(p.includes('- Die Struktur wissenschaftlicher Revolutionen'));
-
-  const leer = buildSourceDetectPrompt('Text.', [], '', 'sachbuch');
-  assert.ok(leer.includes('(noch keine)'));
+test('keine Nicht-wiederholen-Liste: bereits erfasste Werke meldet das Modell mit', () => {
+  // Der Job markiert ein schon erfasstes Werk («diese Stelle waere belegbar»,
+  // «Vorhandene Quelle verwenden») — dafuer muss das Modell es melden.
+  const p = buildSourceDetectPrompt('Text.', '', 'sachbuch');
+  assert.ok(!p.includes('BEREITS IN DER BIBLIOTHEK'));
+  assert.ok(!/nicht erneut melden/i.test(p));
 });
 
 test('Buch-Kontext erscheint nur, wenn es einen gibt', () => {
-  assert.ok(!buildSourceDetectPrompt('Text.', [], '   ', 'sachbuch').includes('BUCH-KONTEXT'));
-  assert.match(buildSourceDetectPrompt('Text.', [], 'Eine Studie zur Alpenwirtschaft.', 'sachbuch'),
+  assert.ok(!buildSourceDetectPrompt('Text.', '   ', 'sachbuch').includes('BUCH-KONTEXT'));
+  assert.match(buildSourceDetectPrompt('Text.', 'Eine Studie zur Alpenwirtschaft.', 'sachbuch'),
     /BUCH-KONTEXT:\nEine Studie zur Alpenwirtschaft\./);
 });
 
 test('das leere Ergebnis wird ausdruecklich erlaubt', () => {
   // Ohne diesen Satz erfindet ein Modell lieber etwas, als nichts zu liefern.
-  assert.match(buildSourceDetectPrompt('Text.', [], '', 'sachbuch'), /leeres Ergebnis ist ein gueltiges Ergebnis/);
+  assert.match(buildSourceDetectPrompt('Text.', '', 'sachbuch'), /leeres Ergebnis ist ein gueltiges Ergebnis/);
 });

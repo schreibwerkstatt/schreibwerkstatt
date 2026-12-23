@@ -59,6 +59,26 @@ export function walk(dir, opts = {}) {
 /** Alle Partials plus index.html (absolute Pfade). */
 export const htmlFiles = () => [...walk(PARTIALS_DIR, '.html'), INDEX_HTML];
 
+/**
+ * Inhalt des HTML-Elements, das bei `start` mit `<tag` oeffnet (gleichnamige
+ * Tags darin mitgezaehlt). Reicht fuer die Partials: kein `<tag` in Attributwerten.
+ */
+export function innerOf(src, start, tag) {
+  const re = new RegExp(`<(/?)${tag}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'g');
+  re.lastIndex = start;
+  let depth = 0;
+  let from = -1;
+  for (let m; (m = re.exec(src));) {
+    if (m[1]) depth--; else depth++;
+    if (from < 0) from = re.lastIndex;
+    if (depth === 0) return src.slice(from, m.index);
+  }
+  return src.slice(from < 0 ? start : from);
+}
+
+/** Oeffnen-Knopf einer Verlaufszeile (DESIGN.md «History-Item-List»). */
+export const HISTORY_OPEN_BTN_RE = /<button\b(?:[^>"']|"[^"]*"|'[^']*')*\sclass="[^"]*\bhistory-item-open\b/g;
+
 // ── Kommentare ───────────────────────────────────────────────────────────────
 // Alle Stripper erhalten Zeilen und Spalten (Kommentar → Leerzeichen), damit
 // `lineOf` auf dem gestrippten Text dieselbe Zeile meldet wie im Editor.

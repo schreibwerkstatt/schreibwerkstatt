@@ -78,13 +78,8 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-orte-label" x-text="$app.t('book.settings.orte')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-orte-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-orte-real" x-model="bookSettingsOrteReal">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.orteReal')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.orteReal.desc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ id: 'bs-orte-real', label: () => $app.t('book.settings.orteReal'), desc: () => $app.t('book.settings.orteReal.desc') })"
+               x-modelable="value" x-model="bookSettingsOrteReal"></div>
         </div>
       </div>
 
@@ -101,20 +96,10 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-zeitlinie-label" x-text="$app.t('book.settings.zeitlinie')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-zeitlinie-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-zeitlinie-real" x-model="bookSettingsZeitlinieReal">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.zeitlinieReal')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.zeitlinieReal.desc')"></span>
-            </span>
-          </label>
-          <label class="form-check" x-show="$store.config.factcheckEnabled" x-cloak>
-            <input type="checkbox" id="bs-weltfakten-real" x-model="bookSettingsWeltfaktenRealPruefen">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.weltfaktenRealPruefen')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.weltfaktenRealPruefen.desc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ id: 'bs-zeitlinie-real', label: () => $app.t('book.settings.zeitlinieReal'), desc: () => $app.t('book.settings.zeitlinieReal.desc') })"
+               x-modelable="value" x-model="bookSettingsZeitlinieReal"></div>
+          <div x-data="toggleSwitch({ id: 'bs-weltfakten-real', label: () => $app.t('book.settings.weltfaktenRealPruefen'), desc: () => $app.t('book.settings.weltfaktenRealPruefen.desc') })" x-show="$store.config.factcheckEnabled" x-cloak
+               x-modelable="value" x-model="bookSettingsWeltfaktenRealPruefen"></div>
         </div>
       </div>
 
@@ -146,9 +131,9 @@
       <div class="card-form-row" x-show="bookSettingsLanguage === 'de'" x-cloak>
         <span class="card-form-label" id="bs-ansprache-label" x-text="$app.t('book.settings.ansprache')"></span>
         <div class="card-form-field">
-          <div aria-labelledby="bs-ansprache-label" x-data="combobox($app.t('book.settings.ansprache'), $app.t('book.settings.ansprache.none'))"
+          <div aria-labelledby="bs-ansprache-label" x-data="radioGroup()"
                x-modelable="value" x-model="bookSettingsAnsprache"
-               x-effect="options = bookSettingsAnspracheOptions()"></div>
+               x-effect="options = [{ value: '', label: $app.t('book.settings.ansprache.none') }, ...bookSettingsAnspracheOptions()]"></div>
           <p class="card-form-field-note" x-text="$app.t('book.settings.ansprache.hint')"></p>
         </div>
       </div>
@@ -156,13 +141,8 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-mundart-label" x-text="$app.t('book.settings.mundart')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-mundart-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-mundart-dialoge" x-model="bookSettingsMundartDialoge">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.mundartDialoge')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.mundartDialoge.desc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ id: 'bs-mundart-dialoge', label: () => $app.t('book.settings.mundartDialoge'), desc: () => $app.t('book.settings.mundartDialoge.desc') })"
+               x-modelable="value" x-model="bookSettingsMundartDialoge"></div>
         </div>
       </div>
     </section>

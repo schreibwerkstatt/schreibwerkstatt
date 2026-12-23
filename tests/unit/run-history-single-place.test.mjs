@@ -15,12 +15,16 @@
 //      Chevron, Loeschen-Symbol in der Zeile (`history-item-delete hover-reveal`).
 //   5. Der Umweg ist zu: kein Loeschknopf im aufgeklappten Detail
 //      (`btn-delete-history`).
+//   6. Kein Knopf im Knopf: eine klickbare `history-item`-Zeile (jede Datei,
+//      auch die Ausnahmen) traegt weder `.internal-link` noch `role`/`tabindex`;
+//      Tastatur und Screenreader gehen ueber genau einen inneren Oeffnen-Knopf
+//      `<button class="… history-item-open">` (DESIGN.md «History-Item-List»).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CSS_DIR, JS_DIR, REPO_ROOT, htmlFiles, lineOf, rel, walk } from './_helpers/scan.mjs';
+import { CSS_DIR, HISTORY_OPEN_BTN_RE, JS_DIR, REPO_ROOT, htmlFiles, innerOf, lineOf, rel, walk } from './_helpers/scan.mjs';
 
 const ROW = 'public/partials/run-history-row.html';
 const CORE = 'public/js/run-history.js';
@@ -86,6 +90,27 @@ test('Fragment traegt offen-Zustand, Chevron und Loeschen in der Zeile', () => {
   assert.match(src, /class="history-chevron"/);
   assert.match(src, /class="history-item-delete hover-reveal"/);
   assert.match(src, /common\.deleteEntry/);
+  // Oeffnen-Knopf mit Zustand (aria-expanded/-pressed je Karte) und Namen.
+  assert.match(src, /<button type="button" class="history-date history-item-open"/);
+  assert.match(src, /x-bind="runRow\.openAria\(r\)"/);
+  assert.match(src, /:aria-label="runRow\.openLabel\(r\)"/);
+});
+
+test('klickbare history-item-Zeile: keine Rolle, genau ein Oeffnen-Knopf', () => {
+  const bad = [];
+  const tagRe = /<div\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+  for (const f of partials) {
+    const src = readFileSync(f, 'utf8');
+    for (const m of src.matchAll(tagRe)) {
+      const attrs = m[1];
+      if (!/(?:^|\s)class="history-item(?=[\s"])/.test(attrs) || !/(?:@click|x-on:click)[\w.-]*="[^"]+"/.test(attrs)) continue;
+      const at = `${rel(f)}:${lineOf(src, m.index)}`;
+      if (/internal-link|(?:^|\s|:)role=|(?:^|\s|:)tabindex=/.test(attrs)) bad.push(`${at} Zeile traegt internal-link/role/tabindex`);
+      const n = [...innerOf(src, m.index, 'div').matchAll(HISTORY_OPEN_BTN_RE)].length;
+      if (n !== 1) bad.push(`${at} ${n} Oeffnen-Knoepfe (.history-item-open), erwartet 1`);
+    }
+  }
+  assert.deepEqual(bad, [], `Knopf im Knopf — Zeile ohne Rolle, Tastatur ueber <button class="… history-item-open" @click.stop>:\n  ${bad.join('\n  ')}`);
 });
 
 test('kein Loeschknopf im aufgeklappten Detail (btn-delete-history)', () => {

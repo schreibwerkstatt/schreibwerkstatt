@@ -458,6 +458,9 @@ body.ideen-tree-drop-active .page-tree .tree-drop-target {
 .ideen-list-book { font-size: var(--font-size-xs); color: var(--color-muted); }
 .ideen-list .ideen-list-age { white-space: nowrap; font-size: var(--font-size-xs); color: var(--color-muted); }
 .ideen-list .ideen-list-age.idee-board-age--stale { color: var(--color-warn-text); }
+.ideen-list .ideen-list-due { white-space: nowrap; }
+.ideen-list .ideen-list-due .idee-due { margin-top: 0; font-size: var(--font-size-xs); }
+.idee-board-card--editing .idee-due { display: none; }
 .ideen-list tr.is-selected { background: var(--color-hover-strong); }
 
 /* Feature-Tipp über der Toolbar (Erledigt-Check): nur der Abstand zum Fluss. */

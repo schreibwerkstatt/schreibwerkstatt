@@ -65,6 +65,7 @@ module.exports = {
   saveFaktenToDb: worldFacts.saveFaktenToDb,
   listWorldFacts: worldFacts.listWorldFacts,
   worldFactsScanState: worldFacts.worldFactsScanState,
+  worldFactsAnalysed: worldFacts.worldFactsAnalysed,
   listFactAnchors: worldFacts.listFactAnchors,
   listFactSuppressions: worldFacts.listFactSuppressions,
   getFactVerdicts: worldFacts.getFactVerdicts,

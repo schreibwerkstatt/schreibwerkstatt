@@ -160,7 +160,7 @@ function register(router) {
     const expectedText = state === 'accepted' && typeof req.body?.expected_text === 'string'
       ? req.body.expected_text : null;
     try {
-      const r = shareReview.setSuggestionState(id, link.token, state, { expectedText });
+      const r = shareReview.setSuggestionState(id, link.origin, state, { expectedText });
       if (r.changed) return res.status(409).json({ error_code: 'SUGGESTION_CHANGED' });
       if (!r.ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
       logger.info(`[share/comment] Vorschlag ${state} id=${id}`);

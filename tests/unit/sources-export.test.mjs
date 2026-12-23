@@ -235,3 +235,10 @@ test('BibTeX: «and others» reist mit und kommt im Import als authors_et_al zur
   const ris = exportSources([s], { format: 'ris' }).text;
   assert.equal((ris.match(/^AU {2}- /gm) || []).length, 1, ris);
 });
+
+test('RIS-Rundlauf: ISBN und ISSN gehen beide mit', () => {
+  const src = [{ id: 9, csl_type: 'book', title: 'Reihenband', year: '2020', isbn: '9783150094440', issn: '0012-9682' }];
+  const [back] = parseBib('ris', exportSources(src, { format: 'ris' }).text);
+  assert.equal(back.isbn, '9783150094440');
+  assert.equal(back.issn, '0012-9682');
+});

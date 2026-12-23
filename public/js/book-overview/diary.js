@@ -9,6 +9,7 @@
 import { buildYmHeatRows, ymHeatCellClass } from '../book/ymheatmap.js';
 import { isoAddDays as _addDays, isoDaysBetween as _dayDiff, isoWeekday } from '../utils/iso-day.js';
 import { diaryDayKey } from '../book/diary-date.js';
+import { parseServerTs } from '../utils/date.js';
 function _prevMonthKey(monthKey) {
   let [y, m] = monthKey.split('-').map(Number);
   m -= 1;
@@ -140,7 +141,7 @@ export const diaryMethods = {
     return this._memo('rbMonthLabels', [this._uiLocale()], () => {
       const fmt = this._dateFmt({ month: 'short' });
       const out = [];
-      for (let m = 0; m < 12; m++) out.push(fmt.format(new Date(2024, m, 15, 12)));
+      for (let m = 0; m < 12; m++) out.push(fmt.format(new Date(Date.UTC(2024, m, 15, 12))));
       return out;
     });
   },
@@ -148,7 +149,7 @@ export const diaryMethods = {
   rueckblickCreatedLabel(iso) {
     if (!iso) return '';
     try {
-      return this._dateFmt({ day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
+      return this._dateFmt({ day: '2-digit', month: '2-digit', year: 'numeric' }).format(parseServerTs(iso));
     } catch { return ''; }
   },
 

@@ -247,3 +247,28 @@ test('nur die zwei festen Hosts sind Request-Ziele', () => {
     assert.match(arg, /^`\$\{(CROSSREF_BASE|CROSSREF_SEARCH|OPENLIBRARY_BASE|OPENLIBRARY_SEARCH)\}/);
   }
 });
+
+test('normalizeDoi: www.doi.org und doi.org ohne Schema', () => {
+  assert.equal(normalizeDoi('https://www.doi.org/10.1000/xyz123'), '10.1000/xyz123');
+  assert.equal(normalizeDoi('doi.org/10.1000/xyz123'), '10.1000/xyz123');
+  assert.equal(normalizeDoi('dx.doi.org/10.1000/xyz123'), '10.1000/xyz123');
+});
+
+test('mapCrossrefWork: issued [[null]] faellt auf published-print zurueck', () => {
+  const d = mapCrossrefWork({
+    type: 'journal-article', title: ['X'], issued: { 'date-parts': [[null]] },
+    'published-print': { 'date-parts': [[2019, 4]] },
+  });
+  assert.equal(d.year, '2019');
+  assert.equal(d.issued_date, '2019-04');
+});
+
+test('mapCrossrefWork: Inline-Markup im Titel faellt weg', () => {
+  const d = mapCrossrefWork({
+    type: 'journal-article',
+    title: ['Growth of <i>E. coli</i> in H<sub>2</sub>O and <scp>CO</scp><sup>2</sup> <mml:math><mml:mi>x</mml:mi></mml:math>'],
+    'container-title': ['<i>Journal</i>'],
+  });
+  assert.equal(d.title, 'Growth of E. coli in H2O and CO2 x');
+  assert.equal(d.container_title, 'Journal');
+});

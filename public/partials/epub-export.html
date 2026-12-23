@@ -51,6 +51,7 @@
     </div>
   </div>
 
+  <!-- @include druckreife-strip -->
   <p class="card-form-hint" x-text="$app.t('epubExport.hint')"></p>
 
   <!-- Tabs (DESIGN.md .tabs / Alpine.data('tabs')) -->
@@ -75,13 +76,13 @@
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.fontSize')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.fontSize'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_font_size"
              x-effect="options = fontSizeOptions()"></div>
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.lineHeight')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.lineHeight'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_line_height"
              x-effect="options = lineHeightOptions()"></div>
       </div>
@@ -93,27 +94,21 @@
       </div>
       <div x-id="['fld']" class="card-form-row" x-show="pub.epub_paragraph_style !== 'spaced'">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.indentSize')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.indentSize'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_indent_size"
              x-effect="options = indentSizeOptions()"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_justify" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.justify')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.justify'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_justify"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_hyphenation" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.field.hyphenation')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.field.hyphenation'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_hyphenation"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_drop_caps" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.field.dropCaps')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.field.dropCaps'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_drop_caps"></div>
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.headingFont')"></label>
@@ -123,7 +118,7 @@
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.headingScale')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.headingScale'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_heading_scale"
              x-effect="options = headingScaleOptions()"></div>
       </div>
@@ -134,14 +129,14 @@
              x-effect="options = numeralsOptions()"></div>
       </div>
       <div x-id="['fld']" class="card-form-row"><label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.messages.group')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.messages.group'))" x-modelable="value" x-model="pub.epub_msg_style" x-effect="options = [{ value: 'plain', label: $app.t('export.messages.style.plain') }, { value: 'bubbles', label: $app.t('export.messages.style.bubbles') }]"></div></div>
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()" x-modelable="value" x-model="pub.epub_msg_style" x-effect="options = [{ value: 'plain', label: $app.t('export.messages.style.plain') }, { value: 'bubbles', label: $app.t('export.messages.style.bubbles') }]"></div></div>
     </section>
 
     <!-- Struktur -->
     <section class="export-tab-panel" x-bind="panel('structure')">
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.titlepageMode')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.titlepageMode'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_titlepage_mode"
              x-effect="options = titlepageModeOptions()"></div>
       </div>
@@ -153,7 +148,7 @@
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.imprintPosition')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.imprintPosition'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_imprint_position"
              x-effect="options = imprintPositionOptions()"></div>
       </div>
@@ -165,7 +160,7 @@
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.numbering')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.numbering'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_chapter_numbering"
              x-effect="options = chapterNumberingOptions()"></div>
       </div>
@@ -196,34 +191,26 @@
       </div>
       <!-- @include epub-export-headings -->
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_chapter_pagebreak" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.field.chapterPagebreak')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.field.chapterPagebreak'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_chapter_pagebreak"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_subchapter_pagebreak" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.field.subchapterPagebreak')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.field.subchapterPagebreak'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_subchapter_pagebreak"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_toc_enabled" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.field.tocEnabled')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.field.tocEnabled'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_toc_enabled"></div>
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.tocDepth')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.tocDepth'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_toc_depth"
              x-effect="options = tocDepthOptions()"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_nest_pages_in_toc" :disabled="!canEditPublication()">
-          <span x-text="$app.t('epubExport.field.nestPagesInToc')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('epubExport.field.nestPagesInToc'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_nest_pages_in_toc"></div>
       </div>
       <div class="card-form-row">
         <label class="card-form-label" for="epubx-toc" x-text="$app.t('epubExport.tocTitle')"></label>

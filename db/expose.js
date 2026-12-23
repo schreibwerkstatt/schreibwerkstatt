@@ -51,6 +51,9 @@ const _setEdited = db.prepare(
    WHERE id = ? AND book_id = ? AND user_email = ?`
 );
 const _delete = db.prepare(`DELETE FROM book_exposes WHERE id = ? AND book_id = ? AND user_email = ?`);
+const _setWarn = db.prepare(
+  `UPDATE book_exposes SET warnungen_json = ? WHERE id = ? AND book_id = ? AND user_email = ?`
+);
 
 /** Neuer Lauf in die Historie. Trägt die jüngste Zeile dieselbe Signatur
  *  (unveränderte Eingabe), entsteht keine zweite: Rückgabe `{ id, unchanged: true }`. */
@@ -86,6 +89,12 @@ function getExpose(bookId, userEmail, id) {
 function setExposeEdited(bookId, userEmail, id, edited) {
   const r = _setEdited.run(edited == null ? null : JSON.stringify(edited), id, bookId, requireUserEmail(userEmail, 'expose'));
   return r.changes > 0;
+}
+
+/** Hinweise eines Laufs ersetzen (Stand des Buchs bei unveränderter Eingabe neu
+ *  berechnet). Ändert nur die Hinweise, nicht `updated_at` — die Texte bleiben. */
+function setExposeWarnungen(bookId, userEmail, id, warnungen) {
+  return _setWarn.run(JSON.stringify(warnungen || []), id, bookId, requireUserEmail(userEmail, 'expose')).changes > 0;
 }
 
 function deleteExpose(bookId, userEmail, id) {
@@ -155,7 +164,7 @@ function pruneSynopsisCache(bookId, userEmail, provider, keepSigs) {
 }
 
 module.exports = {
-  insertExpose, findExposeBySig, latestExpose, listExposes, getExpose, setExposeEdited, deleteExpose,
+  insertExpose, findExposeBySig, latestExpose, listExposes, getExpose, setExposeEdited, setExposeWarnungen, deleteExpose,
   loadSynopsisCache, saveSynopsisCache, pruneSynopsisCache,
   listExposeFiguren, bookChars,
 };

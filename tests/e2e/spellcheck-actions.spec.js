@@ -116,3 +116,70 @@ test('Grammatik-Befund: Regel-Knopf bleibt «Regel ausschalten»', async ({ page
   await page.waitForSelector('.lt-popover');
   await expect(page.locator('.lt-popover__rule')).toHaveText('T:spellcheck.popover.disable_rule_book');
 });
+
+// Treffer mit `ignoreForIncompleteSentence` (LT-Flag: „nicht melden, solange
+// der Satz noch geschrieben wird") bleiben im Absatz verborgen, in dem gerade
+// getippt wird; verlaesst der Cursor ihn, erscheinen sie.
+async function routeParagraphEnd(page) {
+  await page.route('**/languagetool/check', (route) => {
+    const text = JSON.parse(route.request().postData() || '{}').text || '';
+    const matches = [];
+    const re = /[^\n]+/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const para = m[0].replace(/\s+$/, '');
+      if (/[.!?]$/.test(para)) continue;
+      const w = para.match(/(\S+)$/);
+      if (!w) continue;
+      const off = m.index + para.length - w[1].length;
+      matches.push({
+        message: 'Satzzeichen am Absatzende', offset: off, length: w[1].length,
+        rule: { id: 'PUNCTUATION_PARAGRAPH_END', category: { id: 'PUNCTUATION' } },
+        replacements: [{ value: `${w[1]}.` }],
+        context: { text: w[1], offset: 0, length: w[1].length },
+        ignoreForIncompleteSentence: true,
+      });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ matches }) });
+  });
+}
+
+function grammarTexts(page) {
+  return page.evaluate(() => [...(CSS.highlights.get('lt-grammar') || [])].map((r) => r.toString()).sort());
+}
+
+test('Absatz, in dem getippt wird: unvollstaendige Saetze werden erst nach dem Verlassen gemeldet', async ({ page }) => {
+  await routeParagraphEnd(page);
+  await open(page);
+  await setText(page, '<p>Erster Absatz ohne Punkt</p><p>Zweiter Absatz.</p>');
+  await expect.poll(() => grammarTexts(page)).toEqual(['Punkt']);
+
+  // Am Ende des zweiten Absatzes weiterschreiben.
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#editor p')[1].firstChild;
+    document.getElementById('editor').focus();
+    const r = document.createRange();
+    r.setStart(t, t.length);
+    r.collapse(true);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  });
+  const checked = page.waitForResponse((r) => r.url().includes('/languagetool/check'));
+  await page.keyboard.type(' Und dann');
+  await checked;
+  await page.waitForTimeout(200);
+  expect(await grammarTexts(page)).toEqual(['Punkt']);
+
+  // Cursor in den ersten Absatz: der zweite ist nicht mehr in Arbeit.
+  await page.evaluate(() => {
+    const t = document.querySelector('#editor p').firstChild;
+    const r = document.createRange();
+    r.setStart(t, 3);
+    r.collapse(true);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  });
+  await expect.poll(() => grammarTexts(page)).toEqual(['Punkt', 'dann']);
+});

@@ -165,6 +165,37 @@ test('Map-Reduce: ein einzelner überlanger Monat wird größenbasiert gechunkt'
   assert.equal(job.result.rueckblick.zusammenfassung, 'März.');
 });
 
+test('Map-Reduce: ein überlanger Monat im Jahreslauf wird zusätzlich nach Grösse geteilt', async () => {
+  const BOOK_ID = 721;
+  // Januar allein (~120K) liegt über dem Budget je Teil (perChunk ≈ 56K), der
+  // Februar ist klein. Ohne Teilung ginge der Januar als ein Call hinaus.
+  seedDiary(BOOK_ID, ['2024-01-05', '2024-01-15', '2024-01-25', '2024-02-10'],
+    { charsPerEntry: 2110, bodies: { '2024-02-10': '<p>Kurz.</p>' } });
+  const sizes = [];
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), ({ prompt }) => {
+    if (prompt.includes('<verdichtete_facetten')) return { bemerkenswerteTage: [], zusammenfassung: 'Jahr.' };
+    sizes.push((prompt.match(/datum="/g) || []).length);
+    return rueckblickResponse('Teil.');
+  });
+  const job = await runRb(BOOK_ID, '2024', 'y');
+  assert.equal(job.status, 'done', job.error || '');
+  assert.ok(sizes.length >= 3, `Januar geteilt erwartet, Teil-Calls: ${JSON.stringify(sizes)}`);
+  assert.ok(sizes.every(n => n <= 2), `kein Teil mit allen drei Januar-Einträgen: ${JSON.stringify(sizes)}`);
+});
+
+test('checked_at: Stand der gelesenen Einträge, nicht der Zeitpunkt des Speicherns', async () => {
+  const BOOK_ID = 722;
+  seedDiary(BOOK_ID, ['2024-05-01']);
+  ctx.mockAi.on((e) => e.schemaKeys.includes('zusammenfassung'), rueckblickResponse());
+  const before = new Date().toISOString();
+  const job = await runRb(BOOK_ID, '2024-05', 'a');
+  assert.equal(job.status, 'done', job.error || '');
+  const row = ctx.dbSchema.db.prepare(
+    'SELECT created_at, checked_at FROM tagebuch_rueckblicke WHERE book_id = ?').get(BOOK_ID);
+  assert.ok(row.checked_at, 'Insert setzt den Stand');
+  assert.ok(row.checked_at >= before && row.checked_at <= row.created_at, JSON.stringify(row));
+});
+
 test('entry_count: Snapshot beim Insert, Touch nach reinem Lösch-Vorgang', async () => {
   const BOOK_ID = 709;
   const latest = () => ctx.dbSchema.db.prepare(
@@ -245,7 +276,7 @@ test('Pflichtfeld zusammenfassung fehlt → failJob', async () => {
   const job = await waitForJob(ctx.shared, jobId);
 
   assert.equal(job.status, 'error');
-  assert.equal(job.error, 'job.error.rueckblickEmpty');
+  assert.equal(job.error, 'job.error.rueckblickNoSummary');
 });
 
 test('kein content-store-Write: Buchinhalt bleibt unverändert', async () => {
@@ -310,14 +341,15 @@ test('Speichern ohne Textänderung: Cache-HIT trotz neuem updated_at, Rückblick
   assert.equal(first.status, 'done');
   const row = () => ctx.dbSchema.db.prepare(
     'SELECT checked_at FROM tagebuch_rueckblicke WHERE book_id = ? AND zeitraum = ?').get(BOOK_ID, '2024-11');
-  assert.equal(row().checked_at, null, 'frisch erstellt: noch nie bestätigt');
+  const erstellt = row().checked_at;
+  assert.ok(erstellt, 'frisch erstellt: Stand = Zeitpunkt des Lesens');
 
   seedDiary(BOOK_ID, ['2024-11-01', '2024-11-08'], { updatedAt: '2025-01-05T10:00:00Z' });
   const second = await runRb(BOOK_ID, '2024-11', 'b');
   assert.equal(second.status, 'done');
   assert.equal(second.result.fromCache, true, 'Inhalts-Hash statt updated_at → kein neuer KI-Call');
   assert.equal(ctx.mockAi.log.length, 1);
-  assert.ok(row().checked_at, 'checked_at gesetzt → Aktualität springt zurück auf aktuell');
+  assert.ok(row().checked_at > erstellt, 'Stand nachgeführt → Aktualität springt zurück auf aktuell');
 });
 
 test('Textsuche im Job: Personen-Belege um Nennungen im Text ergänzt', async () => {

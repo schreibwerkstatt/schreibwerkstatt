@@ -9,12 +9,15 @@
 -->
 <div class="admin-usage-filter">
   <!-- @include admin-usage-user-filter -->
-  <label>
-    <span x-text="$app.t('admin.usage.filter.feedback')"></span>
-    <div x-data="combobox({ placeholder: $app.t('admin.usage.filter.allFeedback'), emptyLabel: $app.t('admin.usage.filter.allFeedback') })"
-         x-modelable="value" x-model="adminUsageChatFeedback"
-         x-effect="options = adminUsageFeedbackFilterOptions()"></div>
-  </label>
+  <div class="admin-usage-filter-field" x-id="['fld']">
+    <span :id="$id('fld')" x-text="$app.t('admin.usage.filter.feedback')"></span>
+    <div class="tabs" role="group" :aria-labelledby="$id('fld')">
+      <template x-for="o in [{ value: '', label: $app.t('admin.usage.filter.allFeedback') }, ...adminUsageFeedbackFilterOptions()]" :key="o.value">
+        <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': adminUsageChatFeedback === o.value }"
+                :aria-pressed="adminUsageChatFeedback === o.value" @click="adminUsageChatFeedback = o.value" x-text="o.label"></button>
+      </template>
+    </div>
+  </div>
 </div>
 <div class="table-scroll" x-show="adminUsageChatList.length">
 <table class="data-table"

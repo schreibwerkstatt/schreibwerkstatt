@@ -16,6 +16,7 @@
 const { listBoardIdeen, listIdeaLinkTargets } = require('../../db/ideen');
 const { getBookIdeenStages } = require('../../db/book-settings');
 const { IDEA_LINK_KINDS, isOpenIdeeStatus } = require('../../lib/ideen-status');
+const { localIsoDate } = require('../../lib/local-date');
 const { listBookStatus } = require('../../db/redaktion');
 const { summaryMap } = require('../../db/page-summaries');
 const { sessionProposalMemory, proposalState: sharedProposalState, oneLine: _oneLine } = require('./proposal-chat-shared');
@@ -89,6 +90,15 @@ function _ageNote(i, now) {
   return bits.join(', ') + (age >= IDEE_STALE_DAYS ? ' — LANGE OFFEN' : '');
 }
 
+// «fällig 2027-03-01» bzw. «fällig 2027-03-01 — ÜBERFÄLLIG» (offen, Tag vor
+// heute in der App-Zeitzone); leer ohne Termin. An einer abgeschlossenen Idee
+// ist der Termin Geschichte und steht nicht da.
+function _dueNote(i, now) {
+  if (!i.due_date || !isOpenIdeeStatus(i.status)) return '';
+  const today = now ? localIsoDate(new Date(now)) : null;
+  return `fällig ${i.due_date}${today && i.due_date < today ? ' — ÜBERFÄLLIG' : ''}`;
+}
+
 // Länge des Ideentexts so, wie _oneLine ihn misst (Whitespace zusammengefasst).
 function _ideeLen(i) {
   return String(i.content || '').replace(/\s+/g, ' ').trim().length;
@@ -116,6 +126,8 @@ function _ideeLine(i, lvl = PREVIEW_LEVELS[0], now = null) {
   const parts = [`[#${i.id}] (${i.status})`, `«${_oneLine(i.content, max)}»${_clipNote(i, max)}`];
   const age = _ageNote(i, now);
   if (age) parts.push(age);
+  const due = _dueNote(i, now);
+  if (due) parts.push(due);
   const links = (i.links || []).map(l => `${LINK_KIND_LABEL[l.target_kind] || l.target_kind} «${_oneLine(l.label, 60)}» [${l.target_kind}#${l.target_id}]`);
   if (links.length) parts.push(`verknüpft: ${links.join(', ')}`);
   // Geprüfter Fund des Auto-Checks (wörtlich im Abschnitt gefunden, ideen-auto-check.js):

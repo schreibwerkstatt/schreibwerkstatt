@@ -42,6 +42,10 @@
        <br> lässt sich nicht per CSS dekorieren, daher dieser Overlay-Pfad. -->
   <div class="page-editor-marks-layer" aria-hidden="true" hidden></div>
 
+  <!-- Lesbarkeit je Absatz: Ampel-Streifen am linken Rand neben schwachen
+       Absätzen (readability-gutter.js). Read-only wie die Steuerzeichen-Schicht. -->
+  <div class="page-editor-readability-layer" aria-hidden="true" hidden></div>
+
   <!-- STT-Diktat: schwebender Mic-Button unten rechts im Editorfeld (analog
        zum LanguageTool-Badge oben rechts). Nur sichtbar, wenn Admin STT
        aktiviert hat ($store.stt.enabled aus /config). Sprache loest der

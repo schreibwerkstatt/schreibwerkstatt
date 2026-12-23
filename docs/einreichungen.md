@@ -1,12 +1,12 @@
 # Einreichungen
 
-Die Karte «Einreichungen» (Gruppe Export, Hash `#…/einreichungen`) führt Buch darüber, an wen das Manuskript ging: Agentur, Verlag, Wettbewerb, Stipendium oder Sonstiges, mit welchen Unterlagen, welche Antwort kam und wann nachgefasst wird. Die Einreichungen gehören zum Buch und sind für alle Mitarbeiter sichtbar; anlegen, ändern und löschen dürfen Editoren.
+Die Karte «Einreichungen» (Gruppe Export, Hash `#…/einreichungen`) führt Buch darüber, an wen das Manuskript ging: Agentur, Verlag, Wettbewerb, Stipendium oder Sonstiges, mit welchen Unterlagen, welche Antwort kam und wann nachgefasst wird. Die Einreichungen gehören zum Buch und sind für alle Mitarbeiter sichtbar (Karte ab `viewer`); anlegen, ändern und löschen dürfen Editoren. Viewer sehen Überblick und Tabelle ohne Formular, Aktionsmenü und Link in die Fassungen (die Fassungen-Karte verlangt `editor`).
 
 | Schicht | Ort |
 |---|---|
 | Tabelle | `book_submissions` (Migration 0388, [erd.md](erd.md)) |
 | Datenzugriff + Werte-Listen (SSoT) | [db/book-submissions.js](../db/book-submissions.js) |
-| Routen | [routes/submissions.js](../routes/submissions.js): `GET/POST /submissions/:book_id`, `PATCH/DELETE /submissions/:book_id/:id` |
+| Routen | [routes/submissions.js](../routes/submissions.js): `GET/POST /submissions/:book_id`, `PATCH/DELETE /submissions/:book_id/:id`; Chat-Vorschläge [routes/submission-chat-proposals.js](../routes/submission-chat-proposals.js) |
 | Karte | [submissions-card.js](../public/js/cards/submissions-card.js), [submissions.html](../public/partials/submissions.html) (+ `-form`, `-menu`) |
 | Reine Helfer + Spiegel der Werte-Listen | [public/js/book/submissions.js](../public/js/book/submissions.js), gegated durch [book-submissions.test.mjs](../tests/unit/book-submissions.test.mjs) |
 
@@ -15,9 +15,23 @@ Die Karte «Einreichungen» (Gruppe Export, Hash `#…/einreichungen`) führt Bu
 - **Empfänger** (Pflicht, max. 200 Zeichen), **Art**, **Ansprechperson**, **Notizen** (max. 4000).
 - **Status:** geplant → gesendet → mehr angefordert → Zusage / Absage / keine Antwort / zurückgezogen. Offen (Antwort steht aus) sind «gesendet» und «mehr angefordert».
 - **Unterlagen:** Teilmenge von Anschreiben, Exposé, Synopsis, Leseprobe, Manuskript, Vita; gespeichert als JSON-Liste in Katalog-Reihenfolge.
-- **Daten:** gesendet am, nachfassen am, Antwort am — reine Kalendertage (`YYYY-MM-DD`), der Server prüft das echte Datum.
+- **Leseprobe-Vorgabe** (`leseprobe_unit` + `leseprobe_n`, Migration 0412): was der Empfänger als Leseprobe verlangt, «N Normseiten» oder «die ersten N Kapitel» (Einheiten und Höchstwert aus [lib/leseprobe.js](../lib/leseprobe.js), dieselben wie beim Word-Export). Im Body als `leseprobe: { unit, n }` oder `null`. Das Formular zeigt die Zeile, sobald «Leseprobe» angekreuzt ist; der Einheitenwechsel belegt 3 Kapitel bzw. 30 Normseiten vor. Das [Unterlagen-Paket](#unterlagen-paket) schneidet die Leseprobe danach zu.
+- **Daten:** gesendet am, nachfassen am, Antwort am — reine Kalendertage (`YYYY-MM-DD`), der Server prüft das echte Datum. Nachfassen und Antwort liegen nicht vor dem Versand (`400 SUBMISSION_DATE_ORDER`, beim Teil-Update gegen den gespeicherten Stand); das Formular zeigt denselben Widerspruch schon beim Tippen (`submissionDateIssue`).
+- **Vorbelegung beim Statuswechsel** (Formular und Aktionsmenü, `statusDateDefaults`): wer weg von «geplant» stellt, bekommt ein leeres «gesendet am» auf heute; «mehr angefordert», «Zusage» und «Absage» füllen ein leeres «Antwort am». Vorhandene Daten bleiben. «Nachfassen» hat Schnellwahlen (+4/+8/+12 Wochen; im Formular ab Versand, im Menü ab heute).
 
 Ein Nachfass-Datum, das erreicht ist, während die Antwort noch aussteht, markiert die Zeile («fällig») und zählt in der Kopfzeile mit. Ist die Einreichung beantwortet oder zurückgezogen, ist das Datum gegenstandslos.
+
+## Überblick und Liste
+
+Über der Tabelle stehen vier Kennzahlen (offen samt fälligen, Zusagen samt «will mehr lesen», Absagen samt «ohne Antwort», Median der Antwortzeit samt längster offener Wartezeit), darunter die Verteilung nach Status als Balken. Gefiltert wird über die Chips der Toolbar (Alle, Offen, Nachfassen, Abgeschlossen, Geplant; leere Filter blendet die Leiste aus). Ist ein Nachfass-Termin fällig, weist ein Streifen darauf hin und setzt auf Klick den Filter «Nachfassen».
+
+Die Status-Spalte sortiert in Ablauf-Reihenfolge, leere Daten sinken in beide Richtungen ans Ende. Je Zeile stehen die Wartezeit («seit 5 Wochen unterwegs» / «Antwort nach 12 Tagen»), die Unterlagen und der Anriss der Notiz; abgeschlossene Einreichungen treten zurück.
+
+Das Aktionsmenü setzt den Status direkt (Radio-Einträge) und für offene Einreichungen das Nachfass-Datum. Eine geplante Einreichung ohne Fassung friert dabei wie im Formular ein.
+
+## Gleichzeitiges Bearbeiten
+
+Formular und Aktionsmenü schicken den Stand mit, den sie bearbeiten (`expected_updated_at`). Hat inzwischen ein anderer Tab oder Mitautor gespeichert, antwortet `PATCH` mit `409 SUBMISSION_CONFLICT` und dem aktuellen Stand; das Formular bleibt offen, warnt und bietet «Änderung übernehmen» — ein zweites Speichern überschreibt bewusst. Ohne das Feld (API) gilt «letzter gewinnt».
 
 ## Textstand einfrieren
 
@@ -39,6 +53,53 @@ Schreibende Requests auf `/submissions` melden den Bereich `submissions` ([live-
 
 Bei einer Verlags-Einreichung mit Zusage bietet das Aktionsmenü «Als Verlag übernehmen»: der Empfänger landet als `publisher` in den Publikationsdaten (`PUT /publication/:book_id`). Die Einreichung selbst ist kein Ort für Buch-Metadaten — der Verlag lebt nur in `book_publication` (Gate `OWNERS` in [book-meta-single-place.test.js](../tests/unit/book-meta-single-place.test.js)).
 
+## Anschreiben
+
+Aktionsmenü einer Einreichung → «Anschreiben» öffnet einen Dialog mit dem Begleitbrief an genau diesen Empfänger. «Entwurf schreiben» (Editoren) startet den Job `POST /jobs/cover-letter` `{ book_id, submission_id }` (Mindestrolle editor, Modellstufe `standard`); sein Ergebnis landet **nur im Textfeld** — gespeichert wird erst über «Speichern», ein KI-Lauf überschreibt nie selbst ein Feld. Steht schon Text im Feld, fragt die Karte vorher nach. Kopieren (für den E-Mail-Text) und Word-Download gibt es vom gespeicherten Stand.
+
+| Schicht | Ort |
+|---|---|
+| Spalte | `book_submissions.cover_letter` (Migration 0406), eine Fassung je Einreichung, keine Historie |
+| Datenzugriff | [db/submission-cover-letter.js](../db/submission-cover-letter.js) |
+| Routen | [routes/submission-cover-letter.js](../routes/submission-cover-letter.js): `GET/PUT /submissions/:book_id/:id/cover-letter` (viewer lesen, editor schreiben; leer löscht), `GET …/cover-letter/docx` |
+| Job + Prompt | [routes/jobs/cover-letter.js](../routes/jobs/cover-letter.js), [prompts/anschreiben.js](../public/js/prompts/anschreiben.js) |
+| Word | [lib/cover-letter-docx.js](../lib/cover-letter-docx.js) über `proseDocx` aus [lib/expose-docx.js](../lib/expose-docx.js) — derselbe Manuskript-Builder wie das Exposé, als Brief ohne Überschrift und Kopfzeile |
+| Oberfläche | Slice [submissions-cover-letter.js](../public/js/cards/submissions-cover-letter.js), Dialog [submissions-cover-letter.html](../public/partials/submissions-cover-letter.html) |
+
+**Nichts doppeln.** Der Prompt liest alles live an seinem Ort: Empfänger, Art, Ansprechperson und beigelegte Unterlagen an der Einreichung; Logline und Kurzinhalt (bzw. Kurzbeschreibung + Alleinstellung) aus dem **jüngsten Exposé des Users**, Autorfassung vor KI-Fassung ([expose.md](expose.md)); Autorname, Untertitel, Vita, Zielgruppe, Vergleichstitel aus `book_publication`; Genre und «fertig?» aus `book_settings`; Umfang in Normseiten aus `page_stats`. Gespeichert wird nur der Brief. Kein Manuskripttext im Prompt — der Brief stellt das Buch vor, er fasst es nicht neu zusammen.
+
+**Ohne Exposé kein Entwurf** (`400 COVER_LETTER_NO_EXPOSE`): sonst müsste das Modell das Buch erfinden. Der Job prüft `truncated` (über `aiCall`) und das Pflichtfeld `brief`; leer → `job.error.coverLetterIncomplete`.
+
+`updated_at` der Einreichung bleibt beim Speichern des Briefs unberührt: es ist der Bearbeitungsstand des Formulars (409 bei überholtem Stand), und der Brief wird nicht im Formular bearbeitet.
+
+Tests: [tests/integration/cover-letter.test.js](../tests/integration/cover-letter.test.js).
+
+## Kontaktdaten
+
+Name, Postanschrift, E-Mail, Telefon und Website pflegt jeder User einmal für sein Konto (Einstellungen → Allgemein → «Kontakt für Einreichungen»; `app_users.contact_json`, Migration 0411, `GET/PATCH /me/settings` Feld `contact`). Felder und Längen stehen in [author-contact.js](../public/js/shared/author-contact.js), das Server und Browser gemeinsam nutzen. Der Kontaktblock erscheint auf der Titelseite der Normseiten-Fassung im Word-Export ([word-export.md](word-export.md)), am Ende des Exposés ([expose.md](expose.md)) und als Briefkopf des Anschreibens. Kopiert man das Anschreiben, hängt die Karte die Unterschrift an, sofern sie nicht schon im Text steht. Die Daten gehören zum Konto, nicht zum Buch: Mitautoren setzen ihre eigenen ein. Fehlen sie, meldet das der [Druckreife-Check](druckreife.md) im Ziel «Einreichung».
+
+## Unterlagen-Paket
+
+Aktionsmenü einer Einreichung → «Unterlagen als ZIP» setzt die angekreuzten Unterlagen als Word-Dateien in ein ZIP: Anschreiben, Exposé, Synopsis, Leseprobe, Manuskript und Vita. Das ist der Job `POST /jobs/submission-package` `{ book_id, submission_id }` (ab `viewer`, ohne Modell, `NO_AI_JOB_TYPES`). Den Download liefert `GET /jobs/submission-package/:id/file`. Code: [routes/jobs/submission-package.js](../routes/jobs/submission-package.js), Oberfläche [submissions-package.js](../public/js/cards/submissions-package.js) + [submissions-package.html](../public/partials/submissions-package.html).
+
+- **Kein KI-Call:** gesetzt wird nur, was schon da ist. Das Ergebnis nennt, was dabei ist und was fehlt, je mit Grund (kein gespeicherter Brief, kein Exposé, keine Vita). Ist gar nichts dabei, endet der Job mit `job.error.packageEmpty`. Eine Einreichung ohne Unterlagen lehnt schon der Start ab (`400 SUBMISSION_NO_MATERIALS`).
+- **Textstand:** Manuskript und Leseprobe kommen aus der eingefrorenen Fassung der Einreichung, sonst aus dem aktuellen Text. Das Ergebnis nennt die Fassung.
+- **Leseprobe:** nach der [Leseprobe-Vorgabe](#felder) der Einreichung, ohne Vorgabe 30 Normseiten.
+- **Satz:** Manuskript und Leseprobe setzt derselbe Renderer wie der Word-Export (`renderBookDocx` in [routes/jobs/shared/docx-render.js](../routes/jobs/shared/docx-render.js)), mit dem Word-Profil des exportierenden Kontos: das als Standard markierte, sonst das erste; ohne Profil die Vorgabe aus [lib/docx-export-defaults.js](../lib/docx-export-defaults.js)#`defaultConfig` (`_docxConfig`). Ob die Titelseite den Kontaktblock trägt, entscheidet das Profil (`title.contact`, in der Vorgabe an). Das Job-Ergebnis trägt den Profilnamen (`profileName`, `null` = Vorgabe). Exposé und Synopsis kommen aus [lib/expose-docx-book.js](../lib/expose-docx-book.js) (derselbe Weg wie der Exposé-Download), das Anschreiben aus [lib/cover-letter-docx.js](../lib/cover-letter-docx.js).
+
+Tests: [tests/integration/submission-package.test.js](../tests/integration/submission-package.test.js).
+
+## Verlagsrecherche im Recherche-Chat
+
+Wo das Buch eingereicht werden kann, also bei Buchtypen mit Exposé, bietet der [Recherche-Chat](recherche-chat.md) das Ausgabe-Werkzeug `propose_submission` an. Fragt der Autor, wo er das Buch anbieten kann, sucht das Modell im Web Verlage, Agenturen, Wettbewerbe oder Stipendien, deren Programm passt. Es liest deren Einsendebedingungen und schlägt jeden Adressaten einzeln vor, mit geprüfter Seite, Kontakt, Vorgaben (Unterlagen, Form, Fristen, ob unverlangt) und verlangtem Leseprobe-Umfang. Ebenso schlägt es Vergleichstitel vor, die es per Treffer belegt hat.
+
+- **Sammeln** ([routes/jobs/research-chat-submission.js](../routes/jobs/research-chat-submission.js)): nichts wird gespeichert. Die Vorschläge stehen in `context_info.proposals` hinter Fundstücken, Änderungen und Ideen (`type: 'submission_create' | 'vergleichstitel_add'`); die Links tragen `verified` wie bei Fundstücken. Ein Adressat, an den schon eine Einreichung läuft, trägt `exists_submission_id`; ein Vergleichstitel, der schon in den Publikationsangaben steht, trägt `exists_in_publication`. Beides sieht auch das Modell im Werkzeug-Ergebnis.
+- **Übernehmen** (`POST /submissions/chat-proposal/apply`, [routes/submission-chat-proposals.js](../routes/submission-chat-proposals.js), ab `editor`): Ein Adressat wird zur Einreichung im Status «geplant», mit Art, Kontakt und Leseprobe-Vorgabe; die Notizen enthalten Vorgaben, Link und Begründung, beschriftet in der Sprache des Users. Ein Vergleichstitel wird als neue Zeile an `book_publication.vergleichstitel` angehängt (`400 VERGLEICHSTITEL_FULL` über dem Feld-Deckel). Schreiben und «übernommen» geschehen in einer Transaktion. Vor dem Übernehmen lassen sich nur Empfänger, Kontakt und Notizen (bzw. der Vergleichstitel) ändern (`edits`); die Leseprobe-Vorgabe übernimmt der Server unverändert aus dem Vorschlag, anpassen lässt sie sich danach in der Einreichung. Ist die angelegte Einreichung gelöscht, zeigt die Karte den Vorschlag wieder als offen mit «Erneut übernehmen» (sie lädt dazu die Einreichungen des Buchs mit der Session), und der Server legt sie neu an.
+- **Verwerfen und wieder öffnen:** `PATCH /submissions/chat-proposal` (geteilte Fabrik [chat-proposal-status.js](../routes/chat-proposal-status.js)). Das Gerüst der Übernehmen-Route (Nachricht, Session-Besitz, Buch-ACL, «übernommen» festhalten) teilt sie mit den Fundstück-Änderungen des Recherche-Chats: [chat-proposal-apply.js](../routes/chat-proposal-apply.js).
+- **Oberfläche:** [recherche-chat-submissions.html](../public/partials/recherche-chat-submissions.html) + [research-chat-submissions.js](../public/js/chat/research-chat-submissions.js). Nach dem Übernehmen führt ein Knopf zu den Einreichungen bzw. zur Publikation.
+
+Tests: [tests/integration/submission-chat-proposals.test.js](../tests/integration/submission-chat-proposals.test.js), Weiche im Prompt in [recherche-prompt.test.mjs](../tests/unit/recherche-prompt.test.mjs).
+
 ## Mitnahme
 
-Die Einreichungen reisen im `.swbook` mit (`WERK_TABLES`, [book-migration.md](book-migration.md)); die verknüpfte Fassung nicht, `snapshot_id` wird beim Import leer.
+Die Einreichungen reisen samt Anschreiben und Leseprobe-Vorgabe im `.swbook` mit (`WERK_TABLES`, [book-migration.md](book-migration.md)); die verknüpfte Fassung nicht, `snapshot_id` wird beim Import leer.

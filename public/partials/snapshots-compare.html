@@ -100,10 +100,8 @@
         </ul>
       </div>
 
-      <label class="form-check snapshots-showall">
-        <input type="checkbox" x-model="showUnchanged">
-        <span x-text="$app.t('snapshots.showUnchanged')"></span>
-      </label>
+      <div x-data="toggleSwitch({ label: () => $app.t('snapshots.showUnchanged') })"
+           x-modelable="value" x-model="showUnchanged"></div>
 
       <div x-show="!visibleEntries().length" class="muted-msg" x-text="$app.t('snapshots.noChanges')"></div>
 

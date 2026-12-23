@@ -22,7 +22,7 @@ window.__app = {
 const { bookEditorFindMethods } = await import('../../public/js/cards/book-editor/find.js');
 const { editorFindCardMethods } = await import('../../public/js/editor/find.js');
 const { bookEditorHeadMethods } = await import('../../public/js/cards/book-editor/head.js');
-const { bookEditorActivationMethods } = await import('../../public/js/cards/book-editor/activation.js');
+const { bookEditorActivationMethods, caretAtLineEdge } = await import('../../public/js/cards/book-editor/activation.js');
 
 function key(k, extra = {}) {
   let prevented = false;
@@ -124,6 +124,101 @@ test('Titel-Kopf: ungespeichertes Feld zählt als offen; Cmd+S-Flush schickt es 
   } finally {
     delete document.activeElement;
     root.remove();
+  }
+});
+
+// Kopf-Kontext mit eigener, noch nicht bestätigter Eingabe (`headInputs`).
+function headCtx(heads) {
+  return Object.assign(Object.create(bookEditorHeadMethods), {
+    heads, headInputs: {}, activePageId: null, _canEdit: () => true,
+  });
+}
+
+const jsonFetch = (body) => async () => ({
+  ok: true, status: 200, headers: { get: () => 'application/json' },
+  json: async () => body, text: async () => JSON.stringify(body),
+});
+
+async function withFetch(impl, fn) {
+  const orig = globalThis.fetch;
+  globalThis.fetch = impl;
+  try { return await fn(); } finally { globalThis.fetch = orig; }
+}
+
+test('Titel-Kopf: Antwort des vorigen Feldes überschreibt die Eingabe im nächsten nicht', async () => {
+  // Ablauf: Dachzeile tippen, Tab ins Titel-Feld, weitertippen — dann kommt die
+  // Antwort zur Dachzeile und setzt `heads` neu. Das Titel-Feld zeigt danach
+  // weiter, was getippt wurde, nicht den alten Server-Stand.
+  const ctx = headCtx({ 5: { dachzeile: '', titel: 'Alt', lead: '' } });
+  ctx.headInput({ pageId: 5 }, 'dachzeile', { value: 'DACH' });
+  const titel = { value: 'Neu getippt' };
+  await withFetch(jsonFetch({ headline: { dachzeile: 'DACH', titel: 'Alt' } }), async () => {
+    const pending = ctx.headSave({ pageId: 5 }, 'dachzeile', { value: 'DACH' });
+    ctx.headInput({ pageId: 5 }, 'titel', titel);
+    await pending;
+  });
+  assert.equal(ctx.headValue(5, 'dachzeile'), 'DACH');
+  assert.equal(ctx.headFieldValue(5, 'dachzeile'), 'DACH');
+  assert.equal(ctx.headFieldValue(5, 'titel'), 'Neu getippt', 'Eingabe im nächsten Feld bleibt');
+  assert.equal(ctx._headPending(), true, 'Titel ist noch nicht gespeichert');
+});
+
+test('Titel-Kopf: gescheiterter Save bleibt offen — sichtbar, für Verlassen gemeldet, beim nächsten Speichern erneut', async () => {
+  statusCalls.length = 0;
+  const ctx = headCtx({ 5: { dachzeile: '', titel: '', lead: '' }, 6: { dachzeile: '', titel: '', lead: '' } });
+  ctx.headInput({ pageId: 5 }, 'dachzeile', { value: 'Bleibt' });
+  await withFetch(async () => { throw new TypeError('Failed to fetch'); }, () =>
+    ctx.headSave({ pageId: 5 }, 'dachzeile', { value: 'Bleibt' }));
+  // Feld nicht mehr fokussiert, Beitrag nicht aktiv: trotzdem offen und sichtbar.
+  assert.equal(ctx._headPending(), true);
+  assert.equal(ctx.headFieldShown({ pageId: 5 }, 'dachzeile'), true);
+  // Ein anderer Kopf speichert erfolgreich → die offene Eingabe bleibt.
+  await withFetch(jsonFetch({ headline: { titel: 'Anderer' } }), () =>
+    ctx.headSave({ pageId: 6 }, 'titel', { value: 'Anderer' }));
+  assert.equal(ctx.headFieldValue(5, 'dachzeile'), 'Bleibt');
+  // Cmd+S bzw. Buchwechsel speichert alle offenen Köpfe.
+  const sent = [];
+  await withFetch(async (url, opts) => {
+    sent.push([url, JSON.parse(opts.body)]);
+    return jsonFetch({ headline: { dachzeile: 'Bleibt' } })();
+  }, () => ctx._headSavePending());
+  assert.deepEqual(sent, [['/headline/page/5', { dachzeile: 'Bleibt' }]]);
+  assert.equal(ctx._headPending(), false);
+  assert.equal(ctx.headFieldValue(5, 'dachzeile'), 'Bleibt');
+});
+
+test('Pfeil an der Abschnittsgrenze: Caret unter dem ersten Kindblock → ohne Zeilen-Rechtecke des Rests', () => {
+  // Die Zeilen-Rechtecke des ganzen Rests sind bei einem langen Abschnitt
+  // tausende — liegt ein ganzer Kindblock zwischen Caret und Rand, steht das
+  // Ergebnis ohne sie fest.
+  const el = document.createElement('div');
+  el.innerHTML = '<p>Erster</p><p>Mitte</p><p>Letzter</p>';
+  const [first, mid, last] = el.children;
+  first.getBoundingClientRect = () => ({ top: 100, bottom: 120, height: 20 });
+  last.getBoundingClientRect = () => ({ top: 160, bottom: 180, height: 20 });
+  const caretIn = (node) => ({
+    startContainer: node.firstChild, startOffset: 1,
+    getClientRects: () => [{ top: 140, bottom: 160, height: 20 }],
+    getBoundingClientRect: () => ({ top: 140, bottom: 160, height: 20 }),
+  });
+  let caret = caretIn(mid);
+  const origSel = window.getSelection;
+  const origRange = document.createRange;
+  window.getSelection = () => ({ rangeCount: 1, isCollapsed: true, getRangeAt: () => caret });
+  document.createRange = () => ({
+    selectNodeContents() {}, setStart() {}, setEnd() {},
+    toString: () => 'Text',
+    getClientRects: () => { throw new Error('Rest-Rechtecke berechnet'); },
+  });
+  try {
+    assert.equal(caretAtLineEdge(el, -1), false, 'Kindblock darüber → nicht in der ersten Zeile');
+    assert.equal(caretAtLineEdge(el, 1), false, 'Kindblock darunter → nicht in der letzten Zeile');
+    // Caret im ersten Kindblock: genaue Prüfung wie bisher.
+    caret = caretIn(first);
+    assert.throws(() => caretAtLineEdge(el, -1), /Rest-Rechtecke/);
+  } finally {
+    window.getSelection = origSel;
+    document.createRange = origRange;
   }
 });
 

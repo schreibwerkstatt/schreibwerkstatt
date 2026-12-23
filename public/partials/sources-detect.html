@@ -35,10 +35,13 @@
   <!-- Ergebniszeile: was der Lauf gefunden und was er nicht mehr geprueft hat.
        Der uebergangene Rest wird ausgewiesen, nicht verschwiegen. -->
   <div class="sources-detect-summary" x-show="srcDetected.length > 0" x-cloak>
-    <span x-text="$app.t('sources.detect.summary', { n: srcDetected.length, verified: srcDetectMeta?.verified || 0 })"></span>
+    <span x-text="$app.tn('sources.detect.summary', srcDetected.length, { verified: srcDetectMeta?.verified || 0 })"></span>
     <span x-show="srcDetectMeta?.scopeName" x-text="$app.t('sources.detect.summaryScope', { chapter: srcDetectMeta?.scopeName })"></span>
     <span class="badge-warn" x-show="srcDetectMeta?.lookupSkipped > 0" x-cloak
           x-text="$app.t('sources.detect.summarySkipped', { n: srcDetectMeta?.lookupSkipped })"></span>
+    <span class="badge-warn" x-show="srcDetectMeta?.registerUnavailable || srcDetectMeta?.registerFailed > 0" x-cloak
+          :data-tip="$app.t('sources.detect.registerUnavailableTip')"
+          x-text="$app.t('sources.detect.registerUnavailable')"></span>
     <button type="button" class="btn-compact" @click="adoptAllDetected()"
             :disabled="sourcesBusy || detectedAdoptable().length === 0"
             x-text="$app.t('sources.detect.adoptAll', { n: detectedAdoptableWorks() })"></button>
@@ -108,7 +111,7 @@
                   @click="openDetectRun(run)">
             <span class="sources-detect-run-label" x-text="detectRunLabel(run)"></span>
             <span class="sources-detect-run-count"
-                  x-text="$app.t('sources.detect.runCount', { n: run.found_count, verified: run.verified_count })"></span>
+                  x-text="$app.tn('sources.detect.runCount', run.found_count, { verified: run.verified_count })"></span>
           </button>
           <button type="button" class="icon-btn icon-btn--ghost" @click="deleteDetectRun(run)"
                   :data-tip="$app.t('sources.detect.deleteRun')" :aria-label="$app.t('sources.detect.deleteRun')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>

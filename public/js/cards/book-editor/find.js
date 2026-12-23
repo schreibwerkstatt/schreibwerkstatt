@@ -242,34 +242,63 @@ export const bookEditorFindMethods = {
     },
 
     // Schalter der Suchleiste (Aa, W, Namensformen): eine offene Vorschau
-    // gilt für die alten Optionen und schliesst.
+    // gilt für die alten Optionen und schliesst. Der aktuelle Treffer bleibt
+    // Abschnitt + Ordnungszahl (wie bei einer Änderung von aussen), ohne
+    // Scrollen — sonst stünde der Zähler wieder auf dem ersten Treffer im Buch.
     toggleFindOption(key) {
       this[key] = !this[key];
       this.closeReplacePreview();
+      const pos = this._findPosition();
       this.recomputeFindMatches();
+      if (!pos || this.findMatches.length === 0) return;
+      this.findIndex = this._indexForPosition(pos);
+      this._refreshFindHighlights();
     },
 
     // Treffer aller Blöcke in Stream-Reihenfolge; jeder Match trägt seine
     // Herkunft (pageId + Container) mit, damit Replace den Block wiederfindet.
     // `withContext`: Satzumfeld je Treffer für die Vorschau (replace-preview.js).
     recomputeFindMatches({ withContext = false } = {}) {
+      const matches = [];
+      if (this.findTerm) {
+        for (const el of this._allBlockEls()) matches.push(...this._matchesInBlock(el, { withContext }));
+      }
+      this.findMatches = matches;
+      this.findIndex = matches.length > 0 ? 0 : -1;
+      this._refreshFindHighlights();
+    },
+
+    // Treffer eines Block-Containers, ohne Artefakt-Treffer.
+    _matchesInBlock(el, { withContext = false } = {}) {
       const opts = {
         caseSensitive: this.findCaseSensitive, wholeWord: this.findWholeWord,
         nameForms: this.findNameForms, withContext,
       };
-      const matches = [];
-      if (this.findTerm) {
-        for (const el of this._allBlockEls()) {
-          const pageId = parseInt(el.dataset.bookEditorPage, 10);
-          for (const raw of collectMatches(el, this.findTerm, opts)) {
-            const m = filterArtefactMatch(raw, el);
-            if (!m) continue;
-            matches.push({ ...m, pageId, container: el });
-          }
-        }
+      const pageId = parseInt(el.dataset.bookEditorPage, 10);
+      const out = [];
+      for (const raw of collectMatches(el, this.findTerm, opts)) {
+        const m = filterArtefactMatch(raw, el);
+        if (m) out.push({ ...m, pageId, container: el });
       }
-      this.findMatches = matches;
-      this.findIndex = matches.length > 0 ? 0 : -1;
+      return out;
+    },
+
+    // Nur die Treffer EINES Abschnitts neu suchen (nach einem Einzel-Ersetzen)
+    // und an seiner Stelle im Stream einsetzen — ein Volldurchlauf ginge bei
+    // jedem Klick auf «Ersetzen» über das ganze Buch. Die Treffer der übrigen
+    // Abschnitte bleiben dieselben Objekte. Setzt `findIndex` nicht.
+    _rescanFindPage(pageId) {
+      const el = this._blockEl(pageId);
+      const fresh = el && this.findTerm ? this._matchesInBlock(el) : [];
+      const ms = this.findMatches.filter(m => m.pageId !== pageId);
+      const order = new Map();
+      let i = 0;
+      for (const b of this.blocks) if (b.kind === 'page') order.set(b.pageId, i++);
+      const at = order.get(pageId) ?? Infinity;
+      let k = 0;
+      while (k < ms.length && (order.get(ms[k].pageId) ?? Infinity) < at) k++;
+      ms.splice(k, 0, ...fresh);
+      this.findMatches = ms;
       this._refreshFindHighlights();
     },
 
@@ -336,8 +365,8 @@ export const bookEditorFindMethods = {
         this._commitReplaced(new Set([done.container]));
       }
       this.$nextTick(() => {
-        this.recomputeFindMatches();
-        if (this.findMatches.length === 0) return;
+        this._rescanFindPage(m.pageId);
+        if (this.findMatches.length === 0) { this.findIndex = -1; return; }
         const i = after?.startContainer?.isConnected
           ? this._matchIndexFrom(m.pageId, after)
           : Math.min(at, this.findMatches.length - 1);

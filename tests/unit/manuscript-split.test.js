@@ -143,3 +143,25 @@ test('Knoten-Budget: Rest wird in den letzten Abschnitt geflacht, kein Text geht
   for (let i = 0; i < MAX_NODES + 50; i++) assert.ok(text.includes(`<p>T${i}</p>`), `T${i} fehlt`);
   assert.ok(text.includes('K5049') && text.includes('ENDE'));
 });
+
+test('keepHeadings: Kapitel ohne Inhalt behält seine Überschrift, sie rutscht nicht ins Nachbarkapitel', () => {
+  const r = splitManuscript('<h1>Teil 1</h1><h1>Teil 2</h1><p>Text</p>', { keepHeadings: true });
+  assert.equal(r.nodes.length, 2);
+  assert.deepEqual(r.nodes[0].children.map(n => n.html), ['<h1>Teil 1</h1>']);
+  assert.equal(r.nodes[1].children[0].html, '<h1>Teil 2</h1>\n<p>Text</p>');
+  assert.equal(r.pageCount, 2);
+});
+
+test('keepHeadings: geschlossenes Unterkapitel behält seine Überschrift, Teil-Titel wandert ins erste Unterkapitel', () => {
+  const r = splitManuscript('<h1>A</h1><h2>B</h2><h2>C</h2><p>t</p>', {
+    keepHeadings: true, headingMap: { h1: 'chapter', h2: 'subchapter' },
+  });
+  const [b, c] = r.nodes[0].children;
+  assert.equal(b.children[0].html, '<h1>A</h1>\n<h2>B</h2>');
+  assert.equal(c.children[0].html, '<h2>C</h2>\n<p>t</p>');
+});
+
+test('loser Text zwischen Blöcken: escaped und als EIN Absatz', () => {
+  const r = splitManuscript('a &lt; b &amp; c<p>x</p>', {});
+  assert.equal(r.nodes[0].html, '<p>a &lt; b &amp; c</p>\n<p>x</p>');
+});

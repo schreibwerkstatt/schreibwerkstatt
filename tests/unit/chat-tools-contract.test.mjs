@@ -25,7 +25,7 @@ const OUTPUTS = {
   book: P.BOOK_CHAT_OUTPUT_TOOLS,
   plot: P.PLOT_CHAT_PROPOSE_TOOLS,
   ideen: P.IDEEN_CHAT_PROPOSE_TOOLS,
-  research: [...P.buildResearchChatTools({ webSearchMode: 'searxng' }), ...P.buildResearchChatTools({ webSearchMode: 'anthropic' })],
+  research: [...P.buildResearchChatTools({ webSearchMode: 'searxng', submissions: true }), ...P.buildResearchChatTools({ webSearchMode: 'anthropic', submissions: true })],
 };
 const OUTPUT_NAMES = new Set(Object.values(OUTPUTS).flat().map(t => t.name));
 const ALL_NAMES = [...new Set([...NAMES, ...OUTPUT_NAMES, ...P.RETIRED_CHAT_TOOL_NAMES])];
@@ -38,10 +38,10 @@ const MAX_SEE_SENTENCE = 160;
 const MAX_PARAMS = 8;
 const MAX_SCHEMA_DEPTH = 3;
 const SET_BUDGET = {   // [Werkzeuge inkl. Ausgabe, Zeichen JSON]
-  'book/full': [39, 38000], 'book/slim': [23, 22000],   // +2: propose_idee/propose_recherche statt final_answer-Feldern (Zeichen unverändert)
+  'book/full': [40, 39100], 'book/slim': [23, 22000],   // +2: propose_idee/propose_recherche statt final_answer-Feldern; +1: list_sources
   'plot/full': [29, 28500], 'plot/slim': [16, 17050],
-  'ideen/full': [26, 25900], 'ideen/slim': [10, 11700],
-  'research/full': [13, 13700], 'research/slim': [10, 11000],
+  'ideen/full': [27, 26800], 'ideen/slim': [10, 11700],   // full +1: list_sources
+  'research/full': [15, 16250], 'research/slim': [11, 12200],   // full +1: list_sources; beide +1: propose_submission (Verlagsrecherche)
 };
 const NAME_RE = /^(list|get|search|read|quote|find|lookup|generate)_[a-z]+(_[a-z]+)*$/;
 
@@ -140,7 +140,7 @@ test('Werkzeugsatz je Chat: Anzahl und Grösse unter der Ratsche', () => {
   for (const chat of P.CHAT_KINDS) {
     for (const slim of [false, true]) {
       const key = `${chat}/${slim ? 'slim' : 'full'}`;
-      const set = P.buildChatToolset(chat, { slim, outputTools: chat === 'research' ? P.buildResearchChatTools({ webSearchMode: 'searxng' }) : OUTPUTS[chat] });
+      const set = P.buildChatToolset(chat, { slim, outputTools: chat === 'research' ? P.buildResearchChatTools({ webSearchMode: 'searxng', submissions: true }) : OUTPUTS[chat] });
       const [maxCount, maxChars] = SET_BUDGET[key];
       assert.ok(set.length <= maxCount, `${key}: ${set.length} Werkzeuge > ${maxCount}`);
       const chars = JSON.stringify(set).length;

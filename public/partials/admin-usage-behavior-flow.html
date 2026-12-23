@@ -99,3 +99,36 @@
     </tbody>
   </table>
 </div>
+
+<!-- Exporte je Ausgabe: Job-Start, Schnell-Export, Fassung. Feste Reihenfolge,
+     Nullzeilen bleiben stehen («was lädt niemand herunter?»). -->
+<h3 class="admin-usage-h3--spaced" x-text="$app.t('admin.usage.behavior.exports')"></h3>
+<p class="muted-msg muted-msg--sm" x-text="$app.t('admin.usage.behavior.exportsHint')"></p>
+<div class="table-scroll">
+  <table class="data-table"
+         x-data="sortableTable({ rows: () => adminUsageBehaviorExports(), defaultKey: null, persistKey: 'admin.usage.behavior.exports',
+           types: { total: 'number', job: 'number', quick: 'number', snapshot: 'number', users: 'number' } })">
+    <thead>
+      <tr>
+        <th x-bind="sortTh('label')" x-text="$app.t('admin.usage.behavior.col.exportKind')"></th>
+        <th x-bind="sortTh('total')" x-text="$app.t('admin.usage.behavior.col.count')"></th>
+        <th x-bind="sortTh('job')" x-text="$app.t('admin.usage.behavior.col.exportJob')"></th>
+        <th x-bind="sortTh('quick')" x-text="$app.t('admin.usage.behavior.col.exportQuick')"></th>
+        <th x-bind="sortTh('snapshot')" x-text="$app.t('admin.usage.behavior.col.exportSnapshot')"></th>
+        <th x-bind="sortTh('users')" x-text="$app.t('admin.usage.behavior.col.users')"></th>
+      </tr>
+    </thead>
+    <tbody>
+      <template x-for="r in sorted" :key="r.key">
+        <tr :class="r.total ? '' : 'admin-usage-row--muted'">
+          <td x-text="r.label"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.total)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.job)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.quick)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.snapshot)"></td>
+          <td class="admin-usage-cell-num" x-text="adminUsageInt(r.users)"></td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+</div>

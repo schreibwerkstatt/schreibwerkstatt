@@ -412,16 +412,25 @@ function buildConsolidationSig(chapters, cacheVersion, flags = {}) {
     .digest('hex');
 }
 
+/** Kapitel-IDs der Seiten ausgefallener Chunks (pure). Ein Chunk ist ein Kapitel oder ein
+ *  Teil davon; seine Seiten tragen `chapter_id` (Seiten ohne Kapitel zählen nicht). */
+function failedChunkChapterIds(chunks) {
+  const ids = new Set();
+  for (const c of chunks || []) for (const p of c?.pages || []) if (p?.chapter_id != null) ids.add(p.chapter_id);
+  return [...ids];
+}
+
 /** Kapitel-IDs, deren Phase-1-Extraktion in diesem Lauf ausgefallen ist (`ctx.faktenFailure`,
  *  gesetzt in extraktion/multi-pass.js). Was dort im Katalog steht, bleibt beim Speichern
- *  stehen: ein ausgefallenes Kapitel ist keine Aussage «hier gibt es nichts». */
+ *  stehen: ein ausgefallenes Kapitel ist keine Aussage «hier gibt es nichts».
+ *  Über die IDs (`chapterIds`), nicht die Namen: gleichnamige Kapitel fehlen in chNameToId
+ *  (chapterNameMap verwirft mehrdeutige Namen), ihr Bestand ginge sonst verloren. */
 function skippedChapterIds(ctx) {
-  const map = ctx?.idMaps?.chNameToId || {};
-  return new Set((ctx?.faktenFailure?.kapitel || []).map(n => map[n]).filter(id => id != null));
+  return new Set((ctx?.faktenFailure?.chapterIds || []).filter(id => id != null));
 }
 
 module.exports = {
-  skippedChapterIds,
+  skippedChapterIds, failedChunkChapterIds,
   _refToString, _remapFigNames, extractField, consolidationFitsCap,
   buildBookSystemBlockText, buildChapterSystemBlockText, buildBookPagesSig, bookSettingsSigPart,
   _stelleQuote, STELLE_QUOTE_MIN_CHARS, STELLE_QUOTE_MIN_WORDS,

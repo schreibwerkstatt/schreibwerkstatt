@@ -1,6 +1,7 @@
 <!-- Aktionsmenü einer Einreichung (⋯, Rechtsklick, Long-Press): EINE teleportierte
      Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
-     submissions.html; Ziel = submission.id, aufgelöst über subMenuItem(). -->
+     submissions.html; Ziel = submission.id, aufgelöst über subMenuItem().
+     Status und Nachfassen ohne Formular: der häufigste Vorgang ist «Antwort kam». -->
 <template x-teleport="body">
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-if="subMenuItem()">
@@ -10,6 +11,45 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="$app.t('common.edit')"></span>
         </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="openCoverLetter(subMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#scroll"/></svg>
+          <span x-text="$app.t('submissions.coverLetter.menu')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                :disabled="pkgRunning || !subMenuItem().materials.length"
+                :data-tip="subMenuItem().materials.length ? '' : $app.t('submissions.package.noMaterials')"
+                @click="startSubmissionPackage(subMenuItem())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
+          <span x-text="$app.t('submissions.package.menu')"></span>
+        </button>
+
+        <div class="context-menu-sep" role="separator"></div>
+        <div class="context-menu-header context-menu-header--inline" x-text="$app.t('submissions.field.status')"></div>
+        <template x-for="st in subMenuStatuses()" :key="st">
+          <button type="button" class="context-menu-item context-menu-item--icon" role="menuitemradio"
+                  :class="{ 'context-menu-item--on': subMenuItem().status === st }"
+                  :aria-checked="subMenuItem().status === st"
+                  :disabled="subBusy" @click="setSubmissionStatus(subMenuItem(), st)">
+            <svg class="icon" aria-hidden="true"><use :href="subMenuItem().status === st ? '/icons.svg#check' : '/icons.svg#circle'"/></svg>
+            <span x-text="$app.t('submissions.status.' + st)"></span>
+          </button>
+        </template>
+
+        <template x-if="subCanQuickFollowUp(subMenuItem())">
+          <div>
+            <div class="context-menu-sep" role="separator"></div>
+            <div class="context-menu-header context-menu-header--inline" x-text="$app.t('submissions.menu.followUp')"></div>
+            <template x-for="w in subFollowUpWeeks()" :key="w">
+              <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                      :disabled="subBusy" @click="setSubmissionFollowUp(subMenuItem(), w)">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"/></svg>
+                <span x-text="$app.tn('submissions.menu.followUpIn', w)"></span>
+              </button>
+            </template>
+          </div>
+        </template>
+
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="subCanAdoptPublisher(subMenuItem())" :disabled="subBusy"
                 @click="adoptSubmissionPublisher(subMenuItem())">

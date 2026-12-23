@@ -12,12 +12,9 @@
                :aria-label="$app.t('admin.users.invite.emailLabel')"
                :placeholder="$app.t('admin.users.invite.emailPlaceholder')"
                :disabled="adminUsersInviting">
-        <div x-data="combobox({ placeholder: $app.t('admin.users.role'), label: $app.t('admin.users.invite.roleLabel'), compact: false })"
+        <div x-data="segToggle({ label: () => $app.t('admin.users.invite.roleLabel') })"
              x-modelable="value" x-model="adminUsersInviteRole"
-             x-effect="options = [
-               { value: 'user',  label: $app.t('admin.users.role.user') },
-               { value: 'admin', label: $app.t('admin.users.role.admin') },
-             ]"></div>
+             x-effect="options = ['user', 'admin'].map(r => ({ value: r, label: $app.t('admin.users.role.' + r), disabled: adminUsersInviting }))"></div>
         <button type="button" @click="adminUsersInvite()" :disabled="adminUsersInviting || !adminUsersInviteEmail">
           <span x-text="adminUsersInviting ? $app.t('common.saving') : $app.t('admin.users.invite.submit')"></span>
         </button>
@@ -30,8 +27,8 @@
         <span class="muted-msg muted-msg--sm"
               x-show="adminUsersInviteResult && adminUsersInviteResult.mail && !adminUsersInviteResult.mail.sent"
               x-text="$app.t('admin.users.invite.mailerDisabledHint')"></span>
-        <div class="admin-users-invite-url">
-          <code x-text="adminUsersInviteResult?.url"></code>
+        <div class="copy-field admin-users-invite-url">
+          <code class="copy-field-value" x-text="adminUsersInviteResult?.url"></code>
           <button x-data="copyButton({ text: () => adminUsersInviteResult?.url })"></button>
         </div>
       </div>
@@ -67,16 +64,12 @@
                    x-text="$app.t('admin.users.invitedBy', { name: u.invited_by_name || u.invited_by })"></div>
             </td>
             <td>
-              <!-- Eigene Zeile: Rolle gesperrt (Server: CANNOT_CHANGE_OWN_ROLE).
-                   adminUsersRowRev zieht den Wert nach einem abgelehnten PUT zurück. -->
-              <div x-data="combobox({ placeholder: $app.t('admin.users.role'), label: $app.t('admin.users.role') })"
-                   x-effect="void adminUsersRowRev; value = u.global_role; _disabled = adminUsersIsSelf(u); options = [
-                     { value: 'user',  label: $app.t('admin.users.role.user') },
-                     { value: 'admin', label: $app.t('admin.users.role.admin') },
-                   ]"
-                   :class="{ 'combobox-wrap--disabled': adminUsersIsSelf(u) }"
+              <!-- Eigene Zeile: Rolle gesperrt (Server: CANNOT_CHANGE_OWN_ROLE). Aktiv zeigt
+                   immer u.global_role — ein abgelehnter PUT lässt die Auswahl daher stehen. -->
+              <div x-data="segToggle({ label: () => $app.t('admin.users.role'), controlled: true })"
                    :data-tip="adminUsersIsSelf(u) ? $app.t('admin.users.self.roleLocked') : null"
-                   @combobox-change="if ($event.detail && $event.detail !== u.global_role) adminUsersUpdate(u, { global_role: $event.detail })"></div>
+                   x-effect="value = u.global_role; options = ['user', 'admin'].map(r => ({ value: r, label: $app.t('admin.users.role.' + r), disabled: adminUsersIsSelf(u) }))"
+                   @seg-change="$event.detail !== u.global_role && adminUsersUpdate(u, { global_role: $event.detail })"></div>
             </td>
             <td>
               <div x-data="combobox({ placeholder: $app.t('admin.users.aiProfile'), label: $app.t('admin.users.aiProfile') })"
@@ -162,8 +155,8 @@
       <span class="muted-msg muted-msg--sm"
             x-show="adminUsersPasswordResult && adminUsersPasswordResult.url && !adminUsersPasswordResult.mail?.sent"
             x-text="$app.t('admin.users.password.mailerDisabledHint')"></span>
-      <div class="admin-users-invite-url" x-show="adminUsersPasswordResult?.url">
-        <code x-text="adminUsersPasswordResult?.url"></code>
+      <div class="copy-field admin-users-invite-url" x-show="adminUsersPasswordResult?.url">
+        <code class="copy-field-value" x-text="adminUsersPasswordResult?.url"></code>
         <button x-data="copyButton({ text: () => adminUsersPasswordResult?.url })"></button>
       </div>
     </div>

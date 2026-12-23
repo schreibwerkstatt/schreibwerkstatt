@@ -14,7 +14,7 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_VORSCHLAEGE_MAX, CHAT_TITEL_VARIANTEN_MAX } from './chat-caps.js';
 import { formatAbschnitt } from './book-text-format.js';
-import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatLektoratLines } from './page-chat-kontext.js';
+import { buildPageChatZeitstrahlLines, buildPageChatKontinuitaetLines, buildPageChatBuchIdeenLines, buildPageChatSzenenLines, buildPageChatLektoratLines, buildPageChatRechercheLines, buildPageChatQuellenLines } from './page-chat-kontext.js';
 export { buildWeltfaktenBlock, WELTFAKTEN_BLOCK_DEFAULT_MAX_CHARS } from './weltfakten-block.js';
 import { buildFigurenBlock } from './figuren-block.js';
 import { buildNachbarVerlaufLines } from './handlungsverlauf.js';
@@ -174,6 +174,14 @@ export function buildChatSystemPrompt(pageName, pageText, figuren, review, syste
   const weltLines = buildPageChatWeltLines(opts.weltfakten, opts.soziolekte);
   page.push(...weltLines);
   sizes.welt = weltLines.join('\n').length;
+  // Recherche-Einträge und Quellen, die eindeutig an DIESEM Abschnitt hängen
+  // (verknüpft, Befund, Beleg-Marker) → Block 2.
+  const rechercheLines = buildPageChatRechercheLines(opts.recherche, { maxChars: caps.recherche });
+  page.push(...rechercheLines);
+  sizes.recherche = rechercheLines.join('\n').length;
+  const quellenLines = buildPageChatQuellenLines(opts.quellen, { maxChars: caps.quellen });
+  page.push(...quellenLines);
+  sizes.quellen = quellenLines.join('\n').length;
   // Letztes Lektorat: Befunde je eine Zeile, gedeckelt (prompts/page-chat-kontext.js).
   const lektoratLines = buildPageChatLektoratLines(lektorat, { maxChars: caps.lektorat });
   page.push(...lektoratLines);
@@ -308,6 +316,7 @@ export function buildBookChatAgentSystemPrompt(bookName, figuren, review, system
     ...m.route('Geplante Handlung / Beat-Board / was noch nicht geschrieben ist', ['get_plot_board']),
     ...m.route('Geplante Themen & Motive, Soll/Ist-Abgleich (welche Motive fehlen im Text), Fundstellen eines Motivs', ['get_motifs']),
     ...m.route('Recherche-Material des Autors (gesammelte Fakten, Zitate, Quellen; was zu einem Kapitel gehört, was noch nicht eingearbeitet ist; stimmt der Text mit dem Gesammelten überein?)', ['list_research_items', 'read_research_item', 'search_research_passages']),
+    ...m.route('Quellenverzeichnis: welche Literatur/O-Töne das Buch belegt, wo eine Quelle zitiert ist, was erfasst, aber nirgends zitiert ist', ['list_sources']),
     '',
     'Rufe Werkzeuge an, bevor du vermutest.',
     'KOSTEN-LEITER — nimm die billigste Quelle, die die Frage beantwortet, und HÖRE DANN AUF:',

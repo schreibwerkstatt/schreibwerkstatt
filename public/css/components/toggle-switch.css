@@ -56,4 +56,32 @@
   font-size: var(--font-size-base);
   line-height: 1.3;
 }
+/* Mit Erklärzeile (`desc`): Bahn bleibt oben an der Titelzeile, Titel +
+   Erklärung stapeln sich rechts davon — gleiche Typo wie `.form-check-title`/
+   `-desc`, damit ein Schalter mit Erklärung neben einer Checkbox-Gruppe nicht
+   fremd wirkt. */
+.toggle-switch--desc .toggle-switch__btn { align-items: flex-start; }
+.toggle-switch__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+.toggle-switch--desc .toggle-switch__label { padding-top: var(--space-2xs); }
+.toggle-switch__desc {
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+  line-height: 1.4;
+}
+/* Im Formular stapeln sich Schalter: eine Wertspalte mit mehreren An/Aus-
+   Optionen (Export-Profile, Bucheinstellungen) liest sich als Liste, nicht als
+   umbrechende Zeile. `fit-content` hält die Klickfläche auf Schalter + Label. */
+:is(.card-form-field, .form-stack, .export-tab-panel) > .toggle-switch {
+  display: flex;
+  width: fit-content;
+}
+.card-form-field > .toggle-switch + .toggle-switch { margin-top: var(--space-sm); }
+/* Führender Schalter eines Export-Reiters (z. B. «Cover erzeugen»), der den Rest
+   des Reiters ein-/ausblendet: Abstand zum Inhalt darunter. */
+.export-tab-panel > .toggle-switch:first-child { margin-bottom: var(--space-10); }
 }

@@ -54,6 +54,8 @@ export const KIND_CARDS = {
   quellen: ['sources'],
   fassungen: ['snapshots'],
   submissions: ['submissions'],
+  // Ablage-Leisten (Notebook, Bucheditor) hören selbst auf BOOK_META_CHANGED.
+  ablage: [],
   chat: [],
 };
 const ALL_KINDS = Object.keys(KIND_CARDS);

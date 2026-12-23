@@ -347,10 +347,12 @@ function bookLanguage(bookId) {
 // Buchtyp für den Vergleich (`loadPeerStats`) — wie die Sprache aus den
 // Bucheinstellungen, ohne eigene Zeile der Default des Besitzers. `null` = keiner
 // gesetzt; zwei Bücher ohne Buchtyp gelten als gleich.
-function bookType(bookId) {
+// `ownerEmail` optional: der Vergleich fragt alle Bücher EINES Besitzers ab und
+// reicht ihn durch, statt ihn je Buch neu nachzuschlagen.
+function bookType(bookId, ownerEmail) {
   const { getBookSettings } = require('./book-settings');
-  const { getOwnerEmail } = require('./book-access');
-  return getBookSettings(bookId, getOwnerEmail(bookId)).buchtyp || null;
+  const owner = ownerEmail === undefined ? require('./book-access').getOwnerEmail(bookId) : ownerEmail;
+  return getBookSettings(bookId, owner).buchtyp || null;
 }
 
 // Für den Delta-Skip im Job: nur die Signatur, ohne die ganze Zeile zu laden.
@@ -478,12 +480,16 @@ function _median(nums) {
 // (Prod) verglich einen Roman sonst mit dem Median aus Blogbeiträgen — der
 // Unterschied ist Textsorte, nicht Wortschatz. Ohne gleichartiges Buch: kein
 // Vergleich (`null`), statt eines irreführenden.
+// `counts[key]`: aus wie vielen Büchern der Median einer Kennzahl stammt — ein zu
+// kurzes Buch zählt für MTLD, aber nicht für die Fensterwerte; `books` allein
+// gäbe dort eine zu grosse Zahl an.
 function loadPeerStats(bookId, version, language, mattrWindow = 1000) {
-  const ownType = bookType(bookId);
+  const owner = require('./book-access').getOwnerEmail(bookId);
+  const ownType = bookType(bookId, owner);
   const rows = _stmtPeerRows.all(bookId, version, language, bookId)
-    .filter(r => bookType(r.book_id) === ownType);
+    .filter(r => bookType(r.book_id, owner) === ownType);
   if (!rows.length) return null;
-  const out = { books: rows.length, buchtyp: ownType };
+  const out = { books: rows.length, buchtyp: ownType, counts: {} };
   for (const key of PEER_KEYS) {
     // Fensterwerte nur aus Büchern, die lang genug für ein echtes Fenster waren —
     // ein Kurzbuch liefert dort die Quote über den ganzen Text.
@@ -492,6 +498,7 @@ function loadPeerStats(bookId, version, language, mattrWindow = 1000) {
       .map(r => r[key])
       .filter(v => typeof v === 'number' && Number.isFinite(v));
     out[key] = _median(vals);
+    out.counts[key] = vals.length;
   }
   return out;
 }

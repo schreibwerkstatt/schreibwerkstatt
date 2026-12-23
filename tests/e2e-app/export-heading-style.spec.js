@@ -28,8 +28,8 @@ test('PDF-Karte: Linien-Optionen erst mit Linie, Praefix-Feld erst bei eigenem W
   await page.evaluate(() => { window.Alpine.$data(document.querySelector('.card--pdfexport')).activeProfile.config.chapter.subTitleRule = true; });
   await expect(ruleStyle).toBeVisible();
 
-  // left-rule zieht die Linie selbst: die Checkbox am Kapiteltitel faellt weg.
-  const chapterRule = panel.locator('.pdfx-check', { hasText: await label(page, 'export.heading.chapterRule') });
+  // left-rule zieht die Linie selbst: der Schalter am Kapiteltitel faellt weg.
+  const chapterRule = panel.locator('.toggle-switch', { hasText: await label(page, 'export.heading.chapterRule') });
   await expect(chapterRule).toBeVisible();
   await page.evaluate(() => { window.Alpine.$data(document.querySelector('.card--pdfexport')).activeProfile.config.chapter.titleStyle = 'left-rule'; });
   await expect(chapterRule).toBeHidden();

@@ -180,6 +180,13 @@ test('Routen: lesen, Autorfassung (nur Wortlaut), zurücksetzen, viewer 403, lö
   assert.match(doc.headers.get('content-disposition'), /-expose\.docx"/);
   assert.equal(doc.buf.subarray(0, 2).toString(), 'PK');
 
+  // Erzählperspektive kommt live aus den Bucheinstellungen, beschriftet wie im Reiter.
+  db().prepare(`INSERT INTO book_settings (book_id, language, region, updated_at, erzaehlperspektive) VALUES (306, 'de', 'CH', ?, 'ich')`).run(NOW);
+  const docPov = await req('GET', `/expose/306/${id}/docx`);
+  const xml = await (await require('jszip').loadAsync(docPov.buf)).file('word/document.xml').async('string');
+  assert.match(xml, /Erzählperspektive:/);
+  assert.match(xml, /1\. Person \(Ich-Erzähler\)/);
+
   assert.equal((await req('DELETE', `/expose/306/${id}`)).status, 200);
   assert.equal((await req('GET', `/expose/306/${id}`)).status, 404);
 });
@@ -204,4 +211,111 @@ test('Word-HTML: Autorfassung vor KI-Fassung, Namen live, alles escaped, verwais
   assert.match(html, /<p>A<\/p>\n<p>B<\/p>/);
   assert.match(html, /Buch-Klappentext/, 'Klappentext des Buchs, nicht der Vorschlag');
   assert.doesNotMatch(html, />V</);
+});
+
+test('Word-HTML: Kontaktdaten des Kontos als letzter Abschnitt, escaped; ohne Daten kein Abschnitt', async () => {
+  const { buildExposeHtml } = require('../../lib/expose-docx');
+  const { escHtml } = await require('../../lib/esm-bridge').escapeUtil();
+  const base = {
+    run: { profil: 'narrativ', result: { logline: 'L', kurzinhalt: 'K', synopse: 'S', figuren: [] } },
+    eckdaten: { autor: 'Cora' }, figurNamen: new Map(), kapitelNamen: new Map(),
+    klappentext: '', vita: 'Vita', locale: 'de',
+  };
+  const html = buildExposeHtml(escHtml, { ...base, contact: { address: 'Gasse <1>\n8000 Zürich', email: 'c@example.org' } });
+  assert.match(html, /<h2>Kontakt<\/h2>\n<p>Cora<br>Gasse &lt;1&gt;<br>8000 Zürich<br>c@example.org<\/p>$/);
+  assert.ok(html.indexOf('Vita') < html.indexOf('Kontakt'));
+  assert.doesNotMatch(buildExposeHtml(escHtml, { ...base, contact: {} }), /Kontakt/);
+});
+
+const BIG_BODY = '<p>' + 'Anna ging weiter durch das Land. '.repeat(1215) + '</p>';
+const isCondense = (e) => isSynopsis(e) && /Ziehe die folgenden/.test(e.prompt);
+
+test('Multi-Pass: zu lange Inhaltsangaben werden verdichtet, bevor der Exposé-Prompt das Budget sprengt', async () => {
+  seed(308, { body: BIG_BODY, pages: 3 });
+  let syn = 0, cond = 0, lastPrompt = '';
+  // Je Kapitel-Teil 60K Zeichen → zusammen über dem Test-Budget (162K).
+  ctx.mockAi.on(isCondense, () => { cond++; return { inhalt: `Verdichtet ${cond}.` }; });
+  ctx.mockAi.on((e) => isSynopsis(e) && !isCondense(e), () => { syn++; return { inhalt: `T${syn} ` + 'x'.repeat(60000) }; });
+  ctx.mockAi.on(isExpose, ({ prompt }) => { lastPrompt = prompt; return romanResponse(); });
+  const job = await run(308);
+  assert.equal(job.status, 'done', job.error);
+  assert.ok(syn >= 3, 'Inhaltsangaben je Kapitel-Teil');
+  assert.ok(cond >= 1, 'mindestens eine Verdichtung');
+  assert.match(lastPrompt, /Verdichtet \d+\./);
+  assert.doesNotMatch(lastPrompt, /x{1000}/, 'die langen Angaben stehen nicht mehr im Prompt');
+  // Verdichtungen liegen im selben Cache und überleben das Abräumen.
+  const cached = db().prepare('SELECT COUNT(*) AS n FROM expose_synopsis_cache WHERE book_id = 308').get().n;
+  assert.equal(cached, syn + cond);
+});
+
+test('Multi-Pass: passt auch nach drei Verdichtungen nicht → klarer Fehler, kein Exposé-Call', async () => {
+  seed(309, { body: BIG_BODY, pages: 3 });
+  let exp = 0, n = 0;
+  ctx.mockAi.on(isSynopsis, () => ({ inhalt: `V${n++} ` + 'x'.repeat(60000) }));
+  ctx.mockAi.on(isExpose, () => { exp++; return romanResponse(); });
+  const job = await run(309);
+  assert.equal(job.status, 'error');
+  assert.equal(job.error, 'job.error.exposeTooLong');
+  assert.equal(exp, 0);
+  assert.equal(rows(309).length, 0);
+});
+
+test('Umfang im Prompt aus page_stats — dieselbe Zahl wie Reiter und Word', async () => {
+  seed(310);
+  db().prepare('INSERT INTO page_stats (page_id, book_id, words, chars) VALUES (?, ?, ?, ?)').run(31001, 310, 10, 45000);
+  let seen = '';
+  ctx.mockAi.on(isExpose, ({ prompt }) => { seen = prompt; return romanResponse(); });
+  assert.equal((await run(310)).status, 'done');
+  assert.match(seen, /Umfang: ca\. 30 Normseiten/);
+  const list = await srv.api('GET', '/expose/310', null, { as: USER });
+  assert.equal(list.json.normseiten, 30);
+});
+
+test('Ohne Figurenkatalog: leere Figurenliste verlangt, Hinweis statt «verworfen»', async () => {
+  seed(311);
+  db().prepare('DELETE FROM figures WHERE book_id = 311').run();
+  let seen = '';
+  ctx.mockAi.on(isExpose, ({ prompt }) => { seen = prompt; return romanResponse([{ fig_id: 'erfunden', text: 'X.' }]); });
+  assert.equal((await run(311)).status, 'done');
+  assert.doesNotMatch(seen, /<figurenkatalog>/);
+  assert.match(seen, /"figuren": \[\]/);
+  assert.doesNotMatch(seen, /ID aus dem Figurenkatalog/);
+  const warn = JSON.parse(rows(311)[0].warnungen_json).map(w => w.key);
+  assert.ok(warn.includes('expose.warn.keineFiguren'));
+  assert.ok(!warn.includes('expose.warn.figurenDropped'));
+});
+
+test('Unveränderte Eingabe: Stand-Hinweise (Zielumfang) werden trotzdem aufgefrischt', async () => {
+  seed(312);
+  db().prepare('INSERT INTO page_stats (page_id, book_id, words, chars) VALUES (?, ?, ?, ?)').run(31201, 312, 10, 1000);
+  ctx.mockAi.on(isExpose, () => romanResponse());
+  assert.equal((await run(312)).status, 'done');
+  assert.ok(!JSON.parse(rows(312)[0].warnungen_json).some(w => w.key === 'expose.warn.zielumfang'));
+  db().prepare(`INSERT INTO book_settings (book_id, language, region, updated_at, goal_target_chars) VALUES (312, 'de', 'CH', ?, 4000)`).run(NOW);
+  const second = await run(312);
+  assert.equal(second.result.unchanged, true);
+  const warn = JSON.parse(rows(312)[0].warnungen_json);
+  assert.deepEqual(warn.find(w => w.key === 'expose.warn.zielumfang'), { key: 'expose.warn.zielumfang', params: { pct: 25 } });
+  assert.equal(warn[0].key, 'expose.warn.unfertig', '«nicht fertig» bleibt vorne');
+  assert.equal(rows(312).length, 1);
+});
+
+test('Volltext-Lauf räumt Inhaltsangaben eines früheren, längeren Stands ab', async () => {
+  seed(313);
+  db().prepare(`INSERT INTO expose_synopsis_cache (book_id, user_email, provider, sig, inhalt_json) VALUES (313, ?, 'claude', 'alt', '"x"')`).run(USER);
+  ctx.mockAi.on(isExpose, () => romanResponse());
+  const job = await run(313);
+  assert.equal(job.result.basis, 'single');
+  assert.equal(db().prepare('SELECT COUNT(*) AS n FROM expose_synopsis_cache WHERE book_id = 313').get().n, 0);
+});
+
+test('Word-HTML: Erzählperspektive in den Eckdaten', async () => {
+  const { buildExposeHtml } = require('../../lib/expose-docx');
+  const { escHtml } = await require('../../lib/esm-bridge').escapeUtil();
+  const html = buildExposeHtml(escHtml, {
+    run: { profil: 'narrativ', result: { logline: 'L' }, edited: null },
+    eckdaten: { erzaehlperspektive: 'Ich-Erzähler' },
+    figurNamen: new Map(), kapitelNamen: new Map(), klappentext: '', vita: '', locale: 'de',
+  });
+  assert.match(html, /<strong>Erzählperspektive:<\/strong> Ich-Erzähler/);
 });

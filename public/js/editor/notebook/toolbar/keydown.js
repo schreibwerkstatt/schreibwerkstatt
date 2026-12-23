@@ -40,6 +40,10 @@ export const keydownMethods = {
     // wurde, und das Menue bliebe verwaist ueber einem geloesten Block stehen.
     // Im Focus-Modus oeffnet es nie (siehe Hard-Stop unten).
     if (!app.focusActive && this._kbSlashNav(e)) return;
+    // Bubble (toolbar/bubble.js): Alt+F10 springt hinein, Esc blendet sie für
+    // die aktuelle Markierung aus. Slash und Bubble schliessen sich aus (das
+    // Menü braucht einen Caret, die Bubble eine Markierung).
+    if (!app.focusActive && this._kbBubble(e)) return;
     // Die Klick-Markierung einer <hr> gilt nur fuer den naechsten Loeschgriff.
     // Wer stattdessen tippt oder den Caret bewegt, hat sich umentschieden —
     // sonst loeschte das naechste Backspace die Linie statt des Zeichens.

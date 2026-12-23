@@ -115,6 +115,14 @@ test('Profile: Qwen3 14B mit ChatML und eigener Token-Schätzung; Studio-Config 
   assert.doesNotMatch(modelfileFor({ stats, t }), /im_start/);
 });
 
+test('Modelfile-Kopf trägt den Buchnamen des Sets, nicht den des gewählten Buchs', () => {
+  const t = (k, p) => k + (p ? JSON.stringify(p) : '');
+  const stats = { profileId: 'ministral3-8b-16gb', systemPrompt: 'Du bist «X».', bookName: 'Altes Buch' };
+  assert.match(modelfileFor({ stats, bookName: 'Neues Buch', t }), /"book":"Altes Buch"/);
+  assert.match(modelfileFor({ stats: { ...stats, bookName: '' }, bookName: 'Neues Buch', t }), /"book":"Neues Buch"/,
+    'Sets ohne Buchnamen: Rückfall auf den übergebenen');
+});
+
 test('docs/unsloth-config/studio-config.yaml entspricht dem Default-Profil', () => {
   const docs = flatYaml(read('docs/unsloth-config/studio-config.yaml'));
   const expected = flatConfig(studioConfig(finetuneProfileById(DEFAULT_FINETUNE_PROFILE_ID)));

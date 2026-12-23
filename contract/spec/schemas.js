@@ -216,6 +216,7 @@ module.exports = {
     sort_order: int('Manuelle Reihenfolge innerhalb einer Board-Zelle (0 = ungeordnet, dann neueste zuerst).'),
     created_at: ts(), updated_at: ts(),
     anchored_at: ts('Seit wann die Idee an ihrem aktuellen Ort hängt: Anlage bzw. letzter Anker-Wechsel (Abschnitt, Kapitel, Buch). Bei Ideen von vor api 14 das Anlegedatum.'),
+    due_date: nul(str('Optionale Fälligkeit als Kalendertag `YYYY-MM-DD` (keine Uhrzeit, keine Zeitzone); null = ohne Termin. Seit api 15.', { format: 'date' })),
     check_hint: { ...nul(ref('IdeeCheckHint')), description: 'Hinweis des Auto-Erledigt-Checks; null, wenn keiner vorliegt. Fällt mit jedem Stufenwechsel weg.' },
     links: arr(ref('IdeeLink'), 'Verknüpfungen in Katalog-Reihenfolge; leer, wenn keine.'),
     sources: arr(ref('IdeeSource'), 'Herkunft, älteste zuerst; leer = von Hand angelegt. Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden.'),
@@ -232,6 +233,7 @@ module.exports = {
     page_id: nul(int('Abschnitts-Anker. Höchstens einer von `page_id`/`chapter_id`; keiner = Buch-Idee.')),
     chapter_id: nul(int('Kapitel-Anker. Ein Kapitel mit genau einem Abschnitt wird zu diesem Abschnitt.')),
     content: str('Getrimmt 1–4000 Zeichen.', { maxLength: 4000 }),
+    due_date: nul(str('Optionale Fälligkeit `YYYY-MM-DD`; fehlt/null = ohne Termin. Ungültiger Tag → `400 INVALID_DUE_DATE`.', { format: 'date' })),
     source: obj({
       kind: str('Herkunft, ein Wert aus lib/ideen-status.js#IDEE_SOURCE_KINDS. Unbekannter Wert → die Idee wird trotzdem angelegt, nur ohne Herkunft.'),
       ref: nul(str('Schlüssel des Befunds, höchstens 200 Zeichen (länger → ohne Schlüssel gespeichert). Gesetzt: dieselbe Person legt denselben Befund im Buch nur einmal an.')),
@@ -240,6 +242,7 @@ module.exports = {
   IdeeUpdateRequest: obj({
     content: str('Getrimmt 1–4000 Zeichen.', { maxLength: 4000 }),
     status: ref('IdeeStatus'),
+    due_date: nul(str('Fälligkeit `YYYY-MM-DD` setzen; `null` entfernt den Termin. Ändert weder Stufe noch Board-Rang.', { format: 'date' })),
     page_id: nul(int('Umzug an diesen Abschnitt (leert `chapter_id`).')),
     chapter_id: nul(int('Umzug an dieses Kapitel (leert `page_id`). `page_id: null` UND `chapter_id: null` zusammen = zurück zur Buch-Idee.')),
   }, [], { description: 'Alle Felder optional, mindestens eines. Umzug nur, solange die Idee offen ist und bleibt (`offen`/`in_arbeit`).' }),

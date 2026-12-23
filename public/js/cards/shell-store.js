@@ -43,7 +43,17 @@
 //   overviewToolsCollapsed — Werkzeug-Kachel der Buch-Übersicht eingeklappt
 //                   (app_users.overview_tools_collapsed, geschrieben über
 //                   pending-prefs.js, gilt je Konto über Bücher und Geräte).
+//   nameAutocomplete — Namens-Autovervollständigung im Notebook-Editor an
+//                   (app_users.name_autocomplete, /config → userSettings; geschrieben
+//                   über PATCH /me/settings aus den Benutzereinstellungen).
+//   styleMarks      — Live-Stilmarkierungen im Notebook-Editor (app_users.style_marks,
+//                   /config → userSettings, normalisiert über
+//                   shared/style-analysis.js#normalizeStyleMarkPrefs; geschrieben aus
+//                   den Benutzereinstellungen und dem Toolbar-Menü,
+//                   editor/notebook/style-marks-prefs.js).
 //   promptConfig    — Prompt-Config-Rohdaten (/config); Quelle für configurePrompts().
+
+import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
 
 export function registerShellStore() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -60,6 +70,8 @@ export function registerShellStore() {
     defaultBuchtyp: '',
     defaultBookLanguage: '',
     overviewToolsCollapsed: false,
+    nameAutocomplete: false,
+    styleMarks: normalizeStyleMarkPrefs(null),
     appTimezone: 'Europe/Zurich',
     appName: 'Schreibwerkstatt',
     appVersion: '',

@@ -4,15 +4,20 @@
   <p class="card-form-section-divider" x-text="$app.t('docxExport.group.titlePage')"></p>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.titleMode')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('docxExport.field.titleMode'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.title.mode"
          x-effect="options = titleModeOptions()"></div>
   </div>
   <div class="card-form-row" x-show="activeProfile.config.title.mode === 'generated'">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.title.wordCount">
-      <span x-text="$app.t('docxExport.field.wordCount')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.wordCount') })"
+         x-modelable="value" x-model="activeProfile.config.title.wordCount"></div>
+  </div>
+  <div class="card-form-row" x-show="activeProfile.config.title.mode === 'generated'">
+    <div class="card-form-field">
+      <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.contact') })"
+           x-modelable="value" x-model="activeProfile.config.title.contact"></div>
+      <p class="card-form-field-note" x-text="$app.t('docxExport.field.contactHint')"></p>
+    </div>
   </div>
   <p class="card-form-section-divider" x-text="$app.t('docxExport.group.toc')"></p>
   <div x-id="['fld']" class="card-form-row">
@@ -23,20 +28,18 @@
   </div>
   <div x-id="['fld']" class="card-form-row" x-show="activeProfile.config.toc.mode !== 'none'">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.tocDepth')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('docxExport.field.tocDepth'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.toc.depth"
          x-effect="options = tocDepthOptions()"></div>
   </div>
   <div class="card-form-row" x-show="activeProfile.config.toc.mode !== 'none' && activeProfile.config.chapter.pageStructure === 'nested'">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.toc.includePages">
-      <span x-text="$app.t('docxExport.field.tocIncludePages')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.tocIncludePages') })"
+         x-modelable="value" x-model="activeProfile.config.toc.includePages"></div>
   </div>
   <p class="card-form-section-divider" x-text="$app.t('docxExport.group.chapters')"></p>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.numbering')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('docxExport.field.numbering'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.chapter.numbering"
          x-effect="options = chapterNumberingOptions()"></div>
   </div>
@@ -65,16 +68,12 @@
     </div>
   </div>
   <div class="card-form-row">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.chapter.pageBreakBefore">
-      <span x-text="$app.t('docxExport.field.pageBreakBefore')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.pageBreakBefore') })"
+         x-modelable="value" x-model="activeProfile.config.chapter.pageBreakBefore"></div>
   </div>
   <div class="card-form-row" x-show="activeProfile.config.chapter.pageBreakBefore">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.chapter.breakBeforeSubchapter">
-      <span x-text="$app.t('docxExport.field.breakBeforeSubchapter')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.breakBeforeSubchapter') })"
+         x-modelable="value" x-model="activeProfile.config.chapter.breakBeforeSubchapter"></div>
   </div>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.pageStructure')"></label>
@@ -83,14 +82,12 @@
          x-effect="options = pageStructureOptions()"></div>
   </div>
   <div class="card-form-row" x-show="activeProfile.config.chapter.pageStructure === 'nested'">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.chapter.pageBreakBetweenPages">
-      <span x-text="$app.t('docxExport.field.pageBreakBetweenPages')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.pageBreakBetweenPages') })"
+         x-modelable="value" x-model="activeProfile.config.chapter.pageBreakBetweenPages"></div>
   </div>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.sceneSep')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('docxExport.field.sceneSep'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.chapter.sceneSeparator"
          x-effect="options = sceneSeparatorOptions()"></div>
   </div>

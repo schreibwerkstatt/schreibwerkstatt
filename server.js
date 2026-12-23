@@ -500,7 +500,12 @@ app.use('/pdf-export', pdfExportRouter);
 app.use('/docx-export', require('./routes/docx-export'));
 app.use('/publication', require('./routes/publication'));
 app.use('/expose', require('./routes/expose'));
+// Vor /submissions/:book_id: Vorschläge der Verlagsrecherche (Recherche-Chat).
+app.use('/submissions', require('./routes/submission-chat-proposals'));
 app.use('/submissions', require('./routes/submissions'));
+app.use('/druckreife', require('./routes/druckreife'));
+app.use('/submissions', require('./routes/submission-cover-letter'));
+app.use('/stash', require('./routes/stash'));
 app.use('/usage', usageRouter);
 app.use('/telemetry', require('./routes/telemetry'));
 app.use('/draft-figures', draftFiguresRouter);

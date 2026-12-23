@@ -41,6 +41,7 @@ Token-Referenz (Farben, Radien, Spacing, Schriftgrössen): [public/css/tokens.cs
 - [Setting-Field](#setting-field-settingfield) — ein Admin-Settings-Feld deklarativ
 - [Tabs / Modus-Toggle](#tabs--modus-toggle) — `.tabs` + `.tabs-btn`
 - [Form-Patterns](#form-patterns-settings--und-export-karten) — `.card-form-grid` + Wertspalten
+- [Welcher Baustein für welchen Wert](#welcher-baustein-für-welchen-wert) — Schalter / Checkbox / Radio / Segment / Combobox / Tabs: Entscheidungstabelle der Form-Bibliothek
 - [Schlagwort-Eingabe](#schlagwort-eingabe-taginput) — `tagInput`: freie Schlagworte als Chips mit Vorschlägen (Quellen, Recherche)
 - [Progress-Bar](#progress-bar) — `--progress` Custom-Prop
 - [Sequenz-Band](#sequenz-band-stil-rhythm-band) — lange Zahlenfolge in ihrer Reihenfolge (Satzrhythmus)
@@ -534,7 +535,7 @@ mit `myCardOptions() { return this.cardData.map(...); }` am Karten-Scope.
 
 **Use:** Tab-Reihen mit Panels (PDF-Export) **und** Modus-Toggles mit 2-3 Optionen (Fehler-Heatmap: offen / angewendet / alle). Ein Pattern, beide Use-Cases.
 
-**`.tabs` oder `.seg-toggle` — die Regel:** `.tabs` steuert, **was die Ansicht zeigt** — ein anderes Panel, einen anderen Modus derselben Liste (Volltext/semantisch, Häufigkeit/Schlüsselwörter), einen Filter oder Umfang der Treffer, einen Schwellwert der Anzeige. `.seg-toggle` **setzt einen Wert** in einer dichten Zeile — Formularfeld, Zuordnungsliste, Editor-Panel, Canvas-Toolbar über einer Grafik, Sortierung im Spaltenkopf, Theme-Wahl. Prüffrage: ändert der Klick, was ich sehe (→ `.tabs`), oder stelle ich etwas ein, das gespeichert oder auf ein Objekt angewendet wird (→ `.seg-toggle`)? Kein drittes Umschalter-Muster daneben (keine `*-mode-btn`, kein eigenes Segmented).
+**`.tabs` oder `segToggle` — die Regel:** `.tabs` steuert, **was die Ansicht zeigt** — ein anderes Panel, einen anderen Modus derselben Liste (Volltext/semantisch, Häufigkeit/Schlüsselwörter), einen Filter oder Umfang der Treffer, einen Schwellwert der Anzeige. `segToggle` **setzt einen Wert** in einer dichten Zeile — Formularfeld, Zuordnungsliste, Editor-Panel, Canvas-Toolbar über einer Grafik, Sortierung im Spaltenkopf, Theme-Wahl. Prüffrage: ändert der Klick, was ich sehe (→ `.tabs`), oder stelle ich etwas ein, das gespeichert oder auf ein Objekt angewendet wird (→ `segToggle`)? Kein drittes Umschalter-Muster daneben (keine `*-mode-btn`, kein eigenes Segmented).
 
 **Pattern: `.tabs` / `.tabs-btn` / `.tabs-btn--active`** ([public/css/components/tabs.css](public/css/components/tabs.css)). Polished segmented: dezenter Tint statt Vollfarben-Active, 2px Akzentband am Unterkante, weiche Übergänge. Eckig.
 
@@ -688,7 +689,7 @@ CSS: [components/chip.css](public/css/components/chip.css). Zwei Arten, je eine 
 - **Label-Regeln liegen in `TYPES`**, nicht im Template: Figur = Kurzname nur bei mehrteiligem Namen, sonst Name (SSoT `figurAnzeigeName` in [book/figur-name.js](public/js/book/figur-name.js), gilt für jede kurze Figurenanzeige; voller Name als Tooltip), Abschnitt mit Tooltip „Kapitel › Abschnitt", Ort/Szene aus dem Katalog. Typen ohne Frontend-Katalog (Werkstatt-Figur, Motiv, Beat, Recherche, Idee, Quelle) bekommen `label` vom Aufrufer.
 - **Sprungziel liegt in `TYPES`**: Kapitel → **immer Kapitelbewertung** (`openChapterById`; erste Seite nur, wo das Buch keine Kapitelbewertung hat), Seite → Editor, Figur/Ort/Szene/Ereignis/Song → Katalog-Karte, Werkstatt-Figur → Figuren-Werkstatt, Motiv → Motiv-Werkstatt, Beat/Strang → Plot, Recherche/Quelle/Idee → Hash-Router. Kein `@click` am Element; ein Klick stoppt die Propagation (Referenzen sitzen oft in klickbaren Zeilen).
 - **Hover-Vorschau** für Typen mit Frontend-Katalog — Kapitel, Seite, Figur, Ort, Szene: Überfahren (ca. 450 ms) oder Tastatur-Fokus öffnet ein Popover mit Kontext aus den geladenen Katalogen, ohne Fetch. Inhalt je Typ in [public/js/entity-ref-preview.js](public/js/entity-ref-preview.js) (`PREVIEW_BUILDERS`): Figur = voller Name, Typ/Beruf, Beschreibung, Rolle, Kapitel, Erste Erwähnung, Eigenschaften; Ort = Typ/Land, Beschreibung, Stimmung, Kapitel, Figuren; Szene = Kapitel › Seite + Wertung, Kommentar, Figuren, Orte; Kapitel = Elternkapitel, Textanfang, Umfang, Seiten, Szenen, Figuren nach Häufigkeit dort; Seite = Kapitel, Textauszug (`preview_text`), Umfang, Lektorat-Stand, Szenen und deren Figuren. Leere Felder fallen weg. Layer: [public/js/entity-ref-popover.js](public/js/entity-ref-popover.js) — **ein** geteiltes Element, reine Anzeige (`pointer-events: none`, Klick bleibt der Sprung), kein Popover auf Touch, Ebene per `mountInTopLayer`, Position per `computePopoverPos` mit gemessener Grösse. Wo eine Vorschau existiert, entfällt der `data-tip`-Tooltip. Neuer Typ mit Vorschau → Builder in `PREVIEW_BUILDERS`, sonst nichts.
-- **Optionen:** `static: true` (nur Anzeige), `preview: false` (keine Hover-Vorschau, z.B. wo die Zeile das Objekt schon ausbreitet), `inherited: true` (abgeleitet, Plot-Vererbung → Zusatz „· Strang“ im Badge + gestrichelter Rand; `title` nennt die Herkunft und steht bei Typen mit Vorschau als erste Meta-Zeile im Popover), `count: n` (Zusatz „×n" ab 2), `title` (Tooltip übersteuern), `onOpen: () => …` (eigene Aktion statt Navigation — nur, wenn der Klick bewusst etwas anderes tut, z.B. einen Filter setzen), `kapitel` (bei `seite` ohne ID: Kapitelname zur Auflösung), `snippet` (bei `seite`: Textstelle, an die der Sprung im Abschnitt scrollt und die er hervorhebt — `gotoPageById(id, { snippet })`, [book/passage-highlight.js](public/js/book/passage-highlight.js); wo ein Verweis aus einer Fundstelle stammt, gehört sie mit).
+- **Optionen:** `static: true` (nur Anzeige), `preview: false` (keine Hover-Vorschau, z.B. wo die Zeile das Objekt schon ausbreitet), `inherited: true` (abgeleitet, Plot-Vererbung → Zusatz „· Strang“ im Badge + gestrichelter Rand; `title` nennt die Herkunft und steht bei Typen mit Vorschau als erste Meta-Zeile im Popover), `count: n` (Zusatz „×n" ab 2), `title` (Tooltip übersteuern), `onOpen: () => …` (eigene Aktion statt Navigation — nur, wenn der Klick bewusst etwas anderes tut, z.B. einen Filter setzen), `kapitel` (bei `seite` ohne ID: Kapitelname zur Auflösung), `snippet` (bei `seite`: Textstelle, an die der Sprung im Abschnitt scrollt und die er hervorhebt — `gotoPageById(id, { snippet })`, [book/passage-highlight.js](public/js/book/passage-highlight.js); wo ein Verweis aus einer Fundstelle stammt, gehört sie mit), `loose: true` (bei `snippet`: aus Token gebaut statt aus dem Text ausgeschnitten — Satzzeichen zwischen den Wörtern, „ss" für „ß", Apostroph-/Bindestrich-Varianten werden toleriert; nur die Wortschatz-Karte, [docs/wortschatz.md](docs/wortschatz.md#anzeigeform)).
 - **Lange Titel:** ein Chip ist einzeilig mit Ellipsis; der volle Titel steht im Popover bzw. `title`-Tooltip, und wo beides fehlt (Typen ohne Katalog), setzt die Direktive beim Überfahren einen Tooltip mit dem Label — nur, wenn es tatsächlich abgeschnitten ist. Reihen mit frei getexteten Titeln beliebiger Länge (Beats in den Plot-Rückverweisen) tragen `entity-refs--wrap` — dort bricht der Chip um. Die Reihe selbst hat `min-width: 0`, darf also in jeder Flex-Zeile schrumpfen; nie eine Referenz-Reihe in einen Container setzen, der das wieder aufhebt.
 - **Nicht auflösbar** (Name ohne Treffer, gelöschtes Objekt) → `entity-ref--unresolved`, abgeschaltet, Rohtext als Label. Ein Klick endet nie im Nichts.
 - **Englische Verknüpfungs-Kinds** (`figure`, `chapter`, `location`, `thread` … aus `research_links`/`idea_links`) direkt als `type` durchreichen — `KIND_ALIASES` bildet sie ab.
@@ -1155,9 +1156,37 @@ Ausblendbare **Karte**: `btn-card-close` im `.card-header` (gleiches Icon, gleic
 
 **Use:** Karten mit Eingabefeldern in Label-Wert-Anordnung (book-settings, user-settings, finetune-export, …). Eine **gemeinsame** Geometrie über alle Karten — kein paralleles Klassen-Vokabular pro Karte.
 
+### Welcher Baustein für welchen Wert
+
+Die Form-Bibliothek hat für jede Wertart **genau einen** Baustein. Der Typ folgt aus dem Wert, nicht aus der Karte oder dem Platz — wer in einem Formular gelernt hat, dass ein Schalter eine Eigenschaft an- und ausmacht und Radios alle Möglichkeiten zeigen, liest jedes andere Formular gleich. Alle Bausteine sind selbst-rendernd (Wrapper leer, nur Attribute) und koppeln per `x-modelable="value" x-model="…"`.
+
+| Wert | Baustein | Wann nicht |
+|---|---|---|
+| Ein An/Aus einer Sache (Einstellung, Export-Option, Flag, Ansichts-Option) | [`toggleSwitch`](#toggle-switch-toggleswitch) — mit `desc` für eine Erklärzeile | — |
+| Mehrere Dinge auswählen: «welche Teile kommen mit» (Finetune-Datentypen, Migrations-Teile, Titelei-Teile) | Checkbox-Gruppe, je Option `<label class="form-check">` in `.form-stack` | einzelne Option → `toggleSwitch` |
+| Zeilen/Elemente für eine Sammelaktion markieren | Checkbox in der Zeile + [Auswahl-Leiste](#auswahl-leiste-selection-bar) | — |
+| Einer aus 2–4 festen Werten mit kurzen Beschriftungen (≤ 24 Zeichen), im Formular | [`radioGroup`](#radio-gruppe-radiogroup) | Beschriftung länger, ≥ 5 Werte oder dynamische Liste → `combobox` |
+| Einer aus 2–4 festen, sehr kurzen Werten (ein Wort) in einer **dichten** Zeile (Tabellenzelle, Einladungszeile, Repeater, Toolbar über Grafik) | [`segToggle`](#segment-umschalter-segtoggle) | längere Beschriftungen → `combobox` |
+| Einer aus vielen, aus einer dynamischen Liste, oder durchsuchbar | [`combobox`](#combobox-auswahlfeld) (Buch-Entitäten: `entityPicker`, Katalog-Filter: `catalogFilter`) | 2–4 kurze feste Werte → `radioGroup`/`segToggle` |
+| Was die **Ansicht** zeigt (Panel, Modus, Filter mit 2–4 Werten) | [`.tabs`](#tabs--modus-toggle) (Tab+Panel: `Alpine.data('tabs')`) | gespeicherter Wert → `radioGroup`/`segToggle` |
+| Zahl | `numInput` ([public/CLAUDE.md](public/CLAUDE.md), [num-input.js](public/js/num-input.js)), nie `type="number"` | — |
+| Freie Schlagworte an einem Objekt | [`tagInput`](#schlagwort-eingabe-taginput) | Filter → `combobox` |
+| Farbe aus der Ordnungs-Palette (Akt, Strang, Thema) | `colorPicker` ([color-picker.js](public/js/color-picker.js)) | freier Hex-Wert (PDF-Satz) → natives `<input type="color" class="pdfx-color-picker">` |
+| Datum / Datum + Uhrzeit | natives `<input type="date">` / `type="datetime-local"` (Mobile-Picker, kein Locale-Problem wie bei Zahlen) mit Klasse `.date-input` (so breit wie das Datum; in Filterleisten und Zeitraum-Wählern dazu `.date-input--compact`, Höhe wie `.btn-compact`). Volle Breite in schmalen Popovern setzt die Karte über ihren Wrapper | Anzeige von Daten → `tzOpts()` |
+| Datei | [`fileDrop`](#datei-auswahl-filedrop) | — |
+| Einzeiliger / mehrzeiliger Text | `<input type="text">` / `.card-form-textarea`, Prosa mit `data-spellcheck="spelling"` | — |
+| Admin-Setting | [`settingField`](#setting-field-settingfield) — wählt intern denselben Baustein nach `type`; `select` mit 2–4 kurzen Optionen wird von selbst zur `radioGroup` | — |
+| Auswahl an **einem** Listen-/Board-Element (zuordnen, verschieben) | [`.picker-popover`](#picker-popover-picker-popover) | — |
+
+**Ausnahmen mit Grund** (bleiben Combobox): eine Einheit direkt hinter einer Zahl («erste [3] [Kapitel ▾]» der Leseprobe); die Umfangswahl in der Aktionsleiste der Export-Karten, an der weitere Comboboxen (Kapitel, Abschnitt, Fassung) hängen; Sortierung in einer Filter-Leiste (Höhe der `.filter-bar`); die Budget-Art je User in der Admin-Nutzungstabelle (drei Werte à 14 Zeichen sind als Segment-Reihe zu breit); Filter-Leisten aus mehreren Comboboxen (Katalog-Filter, Log-Stufe in der Admin-Konsole, Figuren-Sortierung), damit die Leiste eine Höhe und ein Vokabular behält; Sammelaktionen in der [Auswahl-Leiste](#auswahl-leiste-selection-bar) (Recherche: «Status setzen ▾»), weil die Wahl dort eine Aktion auslöst und keinen Wert anzeigt. «Nicht gesetzt» zählt als Wert: vier Werte plus «nicht gesetzt» (Präsenz einer Figur) sind fünf → Combobox.
+
+**Prüffragen in dieser Reihenfolge:** Ändert der Klick nur, was ich sehe? → `.tabs`. Ist es ein Ja/Nein einer Sache? → `toggleSwitch`. Wähle ich Dinge aus, mehrere zugleich? → Checkbox. Genau einer aus wenigen, kurz beschrifteten Werten? → `radioGroup` (Formular) bzw. `segToggle` (dichte Zeile). Sonst → `combobox`.
+
+Gegated: [form-control-choice.test.mjs](tests/unit/form-control-choice.test.mjs) — Checkboxen nur für Auswahl (Mehrfachauswahl-Gruppen mit Grund in einer Ratsche), kein paralleles Checkbox-Vokabular, keine Literal-Combobox mit 2–4 kurzen Werten, Segment-Reihen nur über `segToggle`, Datumsfelder nur mit `.date-input`.
+
 ### Grid (Label links, Wert rechts)
 
-`.card-form-grid` / `.card-form-row` / `.card-form-label` (CSS in [public/css/components/card-form.css](public/css/components/card-form/form-elements.css), 170 px-Label-Spalte). Modifier `.card-form-row--top` für oben-ausgerichtete Rows mit Textareas, `.card-form-row--full` für labellose Voll-Breite-Blöcke (Danger-Zone, Fusszeilen-Notiz) — ohne ihn landet der Inhalt in der 170 px-Label-Spalte und läuft über deren Rand hinaus. Eine Notiz unter dem Feld (`.card-form-hint`, `.card-form-error`, `.muted-msg`) ist das **dritte Kind** der Row, steht automatisch in der Wertspalte und rückt mit dem engen Zeilenabstand (`--space-xs`) ans Feld; Einleitungen über einem Abschnitt sind dagegen `.card-hint`, nie `.card-form-hint` (der ist rechtsbündig).
+`.card-form-grid` / `.card-form-row` / `.card-form-label` (CSS in [public/css/components/card-form.css](public/css/components/card-form/form-elements.css), 170 px-Label-Spalte). Modifier `.card-form-row--top` für oben-ausgerichtete Rows mit Textareas, `.card-form-row--full` für labellose Voll-Breite-Blöcke (Danger-Zone, Fusszeilen-Notiz) — ohne ihn landet der Inhalt in der 170 px-Label-Spalte und läuft über deren Rand hinaus. Eine labellose **Options-Zeile** — Schalter, Checkbox oder `.card-form-field`-Stapel mit Schaltern als erstes Kind — steht ohne Modifier in der Wertspalte, bündig mit Radios und Eingabefeldern darüber; kein leeres `&nbsp;`-Label als Platzhalter. Eine Notiz unter dem Feld (`.card-form-hint`, `.card-form-error`, `.muted-msg`) ist das **dritte Kind** der Row, steht automatisch in der Wertspalte und rückt mit dem engen Zeilenabstand (`--space-xs`) ans Feld; Einleitungen über einem Abschnitt sind dagegen `.card-hint`, nie `.card-form-hint` (der ist rechtsbündig).
 
 ```html
 <div class="card-form-grid">
@@ -1216,7 +1245,7 @@ Einstellungs-Karten mit Reitern (Bucheinstellungen, «Profil & Einstellungen») 
 
 **Regel:** Radio-Auswahlen nutzen ausschliesslich `Alpine.data('radioGroup')` aus [public/js/radio-group.js](public/js/radio-group.js). **Kein handgeschriebenes `<label><input type="radio">…`-Markup** mehr (kein paralleles `.book-settings-option`-Vokabular pro Karte) — sonst driftet die Geometrie auseinander und Felder werden inkonsistent. Bei Berührung einer bestehenden handgeschriebenen Radio-Gruppe: mitziehen, nicht „später".
 
-**Use:** beschriftete Auswahl aus wenigen, gleichrangigen Werten, die alle sichtbar bleiben sollen (Sprache, Region). Für lange/durchsuchbare Listen stattdessen `combobox`; für Einzel-Boolean eine Checkbox (`.form-check`). Selbst-rendernde Komponente analog `combobox`/`numInput` — Markup wird aus `options` generiert, ist also überall identisch. CSS: `.form-radio-group` / `.form-radio-option` in [card-form.css](public/css/components/card-form/form-elements.css).
+**Use:** einer aus 2–4 gleichrangigen, kurz beschrifteten Werten (≤ 24 Zeichen), die alle sichtbar bleiben sollen (Sprache, Region, Tabellenbreite, Legende oben/unten). Für längere Beschriftungen, mehr Werte oder dynamische Listen `combobox`; für ein einzelnes An/Aus `toggleSwitch`; in dichten Zeilen `segToggle` (siehe [Welcher Baustein für welchen Wert](#welcher-baustein-für-welchen-wert)). Selbst-rendernde Komponente analog `combobox`/`numInput` — Markup wird aus `options` generiert, ist also überall identisch. CSS: `.form-radio-group` / `.form-radio-option` in [card-form.css](public/css/components/card-form/form-elements.css).
 
 Pflicht-Pattern (Wrapper-Div leer lassen, nur Attribute setzen):
 
@@ -1229,7 +1258,8 @@ Pflicht-Pattern (Wrapper-Div leer lassen, nur Attribute setzen):
 - `options`: Array `[{ value, label, disabled? }]` (`value` darf `''` sein, z.B. „nicht gesetzt"; `disabled: true` graut eine Option aus + macht sie unwählbar). **Bei reaktiver Datenquelle aus dem Karten-Scope (`this.xxx`/`$app.xxx`) die Options-Liste inline im `x-effect` bauen, nicht über eine Card-Methode** — Method-Indirection trackt nicht zuverlässig (siehe „Reaktivität bei Datenquelle aus Karten-Scope"). Beispiel: die sprachabhängige Region-Liste und das `disabled`-Flag (`!$app.selectedBookId`) stehen inline.
 - `x-modelable="value" x-model="ref"` koppelt an das äussere Feld. Optional `@radio-change="…"` für Side-Effects (Detail = neuer Wert).
 - Felder, die nicht per `x-model` schreiben (z.B. UI-Sprache via `changeLocale`): `value` per `x-effect` seeden und nur `@radio-change` konsumieren.
-- **Variante `card`** (`radioGroup({ variant: 'card' })`): umrandete Radio-Karten mit Akzent-Tint bei Auswahl (`.form-radio-group--card`, `--card-accent` aus dem Karten-Scope) — für prominentere Modus-Auswahlen (Folder-Import). Default = plain.
+- **Variante `card`** ist der Default: umrandete Radio-Karten mit Akzent-Tint bei Auswahl (`.form-radio-group--card`, `--card-accent` aus dem Karten-Scope) — alle Formulare nutzen sie, damit eine Radio-Gruppe überall gleich aussieht. `radioGroup({ variant: 'plain' })` rendert eine schlichte Reihe ohne Rahmen; derzeit ohne Konsumenten.
+- **«Nicht gesetzt»** ist eine eigene Option mit `value: ''` an erster Stelle (`options = [{ value: '', label: $app.t('….none') }, ...xxxOptions()]`) — das Gegenstück zum `emptyLabel` der Combobox.
 
 Referenz: [user-settings.html](public/partials/user-settings.html), [book-settings.html](public/partials/book-settings.html) (plain), [folder-import.html](public/partials/folder-import.html) (Variante `card` + `disabled`).
 
@@ -1258,7 +1288,7 @@ Referenz: [user-settings.html](public/partials/user-settings.html), [book-settin
 
 **Regel:** Boolean-Einstellungen (An/Aus-Schalter) nutzen ausschliesslich `Alpine.data('toggleSwitch')` aus [public/js/toggle-switch.js](public/js/toggle-switch.js). **Kein handgeschriebenes `<label class="checkbox-row"><input type="checkbox" :checked=… @change=…><span>…</label>`** mehr — sonst driften Coercion (`=== true || === 'true'`), Geometrie und a11y pro Karte auseinander. Bei Berührung einer bestehenden Checkbox-Zeile: mitziehen.
 
-**Use:** ein einzelner Boolean-Wert (Feature-Kill-Switch, Export-Option, Settings-Flag). Für eine Auswahl aus mehreren Werten stattdessen `radioGroup`/`combobox`. Selbst-rendernde Komponente analog `radioGroup`: `init()` rendert `role="switch"`-Button + Track + Thumb + optionales Label und setzt die `.toggle-switch`-Klasse aufs Wrapper-Element.
+**Use:** jeder einzelne An/Aus-Wert einer Sache (Feature-Kill-Switch, Export-Option, Buch-/Profil-Einstellung, Ansichts-Option). Checkboxen bleiben der Auswahl vorbehalten (mehrere Teile aus einer Liste, Zeilenauswahl) — siehe [Welcher Baustein für welchen Wert](#welcher-baustein-für-welchen-wert). Für einen aus mehreren Werten `radioGroup`/`combobox`. Selbst-rendernde Komponente analog `radioGroup`: `init()` rendert `role="switch"`-Button + Track + Thumb + optionales Label und setzt die `.toggle-switch`-Klasse aufs Wrapper-Element.
 
 Pflicht-Pattern (Wrapper-Div leer lassen, nur Attribute setzen):
 
@@ -1277,7 +1307,11 @@ Pflicht-Pattern (Wrapper-Div leer lassen, nur Attribute setzen):
 **Regeln:**
 - `value` ist intern immer ein echtes Boolean. Beim Seed werden truthy-Strings (`'true'`/`'1'`) und `1` als an interpretiert; beim Toggle wird **immer** ein Boolean zurückgeschrieben.
 - `label` (Funktion/String) erzeugt das sichtbare Label; weglassen für einen reinen Switch — dann `ariaLabel` setzen (a11y-Name; wird ignoriert, sobald ein sichtbares Label da ist, um Doppel-Labeling zu vermeiden).
-- `disabled: true` graut aus + sperrt. Optional `@toggle-change="…"` für Side-Effects (Detail = neuer Boolean).
+- `desc` (Funktion/String): Erklärzeile unter dem Label (Typo wie `.form-check-desc`, per `aria-describedby` am Schalter; der Name bleibt das Label). Ersetzt das Titel-+-Beschreibung-Paar der Checkbox-Zeile.
+- `id` (Funktion/String): id des Schalter-Buttons — für ein `<label class="card-form-label" for=…>` der Zeile und für Tests, die das Feld per id greifen.
+- `disabled`: `true` oder eine Funktion (`disabled: () => !canEditPublication()`), die reaktiv ausgewertet wird. Optional `@toggle-change="…"` für Side-Effects (Detail = neuer Boolean).
+- **Wert, der nicht per `x-model` geschrieben wird** (abgeleitet, z. B. Schnittmarken nur bei Beschnitt > 0, Schulsystem an/aus): `x-effect="value = …"` seedet, `@toggle-change` schreibt.
+- **Layout:** im Formular (`.card-form-field`, `.form-stack`, `.export-tab-panel`) stapeln sich Schalter untereinander; steht ein Schalter ohne Zeilen-Label als erstes Kind der `.card-form-row`, spannt er über beide Spalten. CSS: [toggle-switch.css](public/css/components/toggle-switch.css), [form-elements.css](public/css/components/card-form/form-elements.css).
 
 **Beispiele:** direkt genutzt als Boolean-Primitive innerhalb von `settingField` ([public/js/setting-field.js](public/js/setting-field.js), `type: 'toggle'`); in den Admin-Settings-Partials erscheint der Switch daher über `settingField`, nicht als eigenes `x-data="toggleSwitch"`. Für einen freistehenden Switch ausserhalb der Settings-Karte gilt weiter das Pflicht-Pattern oben.
 
@@ -1310,7 +1344,7 @@ Ein nicht erreichbarer Host ist kein Fehler: `POST /admin/settings/models` antwo
 
 **Zustandszeile + «Auf Standard zurücksetzen»:** jedes Feld rendert unter dem Control (ausserhalb des `<label>`, damit der Knopf dem Eingabefeld nicht die Beschriftung nimmt) eine kleine Zeile `.setting-field__meta`: «geändert» (gespeicherter Wert weicht vom Registry-Standard ab; Tooltip: wer/wann aus `updated_by`/`updated_at`), «ungespeichert» bzw. «wird auf Standard zurückgesetzt», dazu der Ghost-Knopf «Auf Standard zurücksetzen» (bei Secrets «Gespeicherten Wert löschen»). Ein Feld auf dem Standard zeigt nichts — der Normalfall bleibt still. Zustände und Aktionen liefert die Karte (`adminSettingsFieldState`/`adminSettingsCanReset`/`adminSettingsResetField`), gespeichert wird über das Sammel-`PUT /admin/settings` (`values` + `reset`). Ein leeres Zahlenfeld heisst «Standard», nicht 0.
 
-**Config:** `k` (Pflicht, Setting-Key); `type` (`text` Default | `url` | `email` | `password` | `num` | `select` | `toggle`); `models` (Modell-Picker, siehe unten); `base` (i18n-Basis unter `admin.settings.` → Label `.label`, Placeholder `.placeholder`, Help `.help` nur bei `help: true`); `label`/`phKey`/`help` (volle i18n-Key-Overrides, wenn die Keys nicht der `.label`/`.placeholder`/`.help`-Konvention folgen); `ph` (Literal-Placeholder-String); `secret` (Masked-Placeholder + Masked-Hint; bei `type: 'password'` implizit); `num` (numInput-Config); `opts` (combobox-Options; statt `label` ein i18n-Key als `labelKey`).
+**Config:** `k` (Pflicht, Setting-Key); `type` (`text` Default | `url` | `email` | `password` | `num` | `select` | `toggle`); `models` (Modell-Picker, siehe unten); `base` (i18n-Basis unter `admin.settings.` → Label `.label`, Placeholder `.placeholder`, Help `.help` nur bei `help: true`); `label`/`phKey`/`help` (volle i18n-Key-Overrides, wenn die Keys nicht der `.label`/`.placeholder`/`.help`-Konvention folgen); `ph` (Literal-Placeholder-String); `secret` (Masked-Placeholder + Masked-Hint; bei `type: 'password'` implizit); `num` (numInput-Config); `opts` (Auswahl-Options; statt `label` ein i18n-Key als `labelKey`). Ein `select` mit 2–4 Optionen, deren Beschriftung höchstens `RADIO_MAX_LABEL` (24) Zeichen hat, rendert als `radioGroup` (Gruppe statt `<label>`, Beschriftung per `aria-labelledby`), sonst als Combobox; mit `models` immer Combobox. Entschieden wird beim Rendern aus den Optionen — dieselbe Regel wie in [Welcher Baustein für welchen Wert](#welcher-baustein-für-welchen-wert), ohne dass das Partial sie kennt.
 
 **Klassen:** `.setting-field` ([public/css/admin/admin-settings.css](public/css/admin/admin-settings.css)) — Grid-Item der Sektion (`min-width: 0` hält die Shrink-Kette; internes Grid stapelt Toggle + Help). `.setting-field__model-row` legt Input + Lade-Button/Combobox in eine umbrechende Flex-Zeile. Label/Input/Small erben die bestehenden `.admin-settings-section`-Descendant-Styles.
 
@@ -1330,6 +1364,15 @@ Ein nicht erreichbarer Host ist kein Fehler: `POST /admin/settings/models` antwo
 - `label` / `copied`: Default-Label und Flash-Label, je Funktion oder String. Default `t('common.copy')` / `t('common.copied')`. Override z.B. für „Link kopieren" (`label: () => window.__app.t('admin.users.invites.copyUrl')`). In Getter-Closures `window.__app.t` statt `$app.t` verwenden (Magic überlebt nicht zuverlässig im später aufgerufenen Closure).
 - `duration`: Flash-Dauer in ms, Default 2000.
 - Pure Helper `copyText(text)` (gleiches Modul) für Auto-Copy ohne Button (z.B. direkt nach Link-Erstellung) — enthält den `execCommand`-Fallback für non-secure-context.
+
+**Kopierfeld (`.copy-field`):** Wert sichtbar daneben (einmal gezeigter Geräte-Token, Einladungs- oder Passwort-Link) — der Wert bricht um und markiert sich mit einem Klick ganz. CSS in [card-blocks.css](public/css/components/card-form/card-blocks.css); eine Karte setzt daneben höchstens eine eigene Klasse für den Abstand (`.admin-users-invite-url`).
+
+```html
+<div class="copy-field">
+  <code class="copy-field-value" x-text="someUrl"></code>
+  <button x-data="copyButton({ text: () => someUrl })"></button>
+</div>
+```
 
 Referenz: [admin-users.html](public/partials/admin-users.html), [admin-settings.html](public/partials/admin-settings.html), [user-settings.html](public/partials/user-settings.html). Ausnahme [share-links.html](public/partials/share-links.html): dort teilt der Button den Flash-State mit dem Auto-Copy bei Link-Erstellung und bleibt manuell (nutzt aber `copyText`).
 
@@ -1364,16 +1407,37 @@ Referenz: [admin-users.html](public/partials/admin-users.html), [admin-settings.
 
 Referenz: [folder-import.html](public/partials/folder-import.html) (Drop-Modus), [book-settings.html](public/partials/book-settings.html) + [pdf-export.html](public/partials/pdf-export.html) (Klick-Modus, `drag: false`).
 
-### In-Form-Repeater (`.pub-repeater`) + Segment-Toggle (`.seg-toggle`)
+### In-Form-Repeater (`.pub-repeater`)
 
-**Use:** lokal editierbare Liste variabler Länge innerhalb eines Forms, die als Ganzes über den normalen Karten-Save persistiert (kein eigener Server-CRUD-Roundtrip pro Zeile). Eingesetzt im Publikation-Tab (Co-Autoren als Zeilen, freie Vor-/Nachsatz-Seiten als Sub-Karten). CSS: Repeater [public/css/book/book-settings.css](public/css/book/book-settings.css), Segment-Toggle [public/css/components/seg-toggle.css](public/css/components/seg-toggle.css).
+**Use:** lokal editierbare Liste variabler Länge innerhalb eines Forms, die als Ganzes über den normalen Karten-Save persistiert (kein eigener Server-CRUD-Roundtrip pro Zeile). Eingesetzt im Publikation-Tab (Co-Autoren als Zeilen, freie Vor-/Nachsatz-Seiten als Sub-Karten). CSS: [public/css/book/book-settings.css](public/css/book/book-settings.css).
 
 - `.pub-repeater` — flex-column-Container, am Ende ein `.btn-compact`-„Hinzufügen"-Button.
 - `.pub-repeater-row` — flache Zeile (Inputs + `.btn-compact.danger`-Entfernen), Inputs `flex: 1`.
 - `.pub-matter-card` — eckige Sub-Karte für reichere Einträge (Kopf + mehrere Felder).
 - Mutation per Alpine `x-for="(s, i) in arr"` + `x-model="s.feld"` (Loop-Var ist reaktive Referenz ins Array) + `arr.push(...)` / `arr.splice(i, 1)`. `:key="i"`. Kein Server-Call beim Add/Remove — der Karten-Save schreibt das volle Array.
 
-`.seg-toggle` — **binärer Inline-Umschalter** (zwei aneinanderliegende, eckige Buttons; aktiver Zustand getintet via `--color-tag-bg` + `--color-accent`). Reuse statt nativem `<select>`/Combobox, wenn 2–4 kurze, sich gegenseitig ausschliessende Werte direkt in einer dichten Zeile gesetzt werden (Repeater, Zuordnungsliste wie Admin → Claude → «Zuordnung Job → Stufe»). Ab fünf Werten oder bei langen Beschriftungen: Combobox. Markup: `<div class="seg-toggle"><button :class="{ 'seg-toggle--active': v==='a' }" @click="v='a'">…</button>…</div>`. Ein Wert, der im aktuellen Kontext nicht setzbar ist, bekommt `:disabled` (gedimmt, `not-allowed`) plus ein `:data-tip`, das den Grund nennt — **sichtbar bleiben statt verschwinden**, sonst springt die Reihe in der Breite und der User erfährt nie, dass es die Option gibt. Beispiel: „Blockzitat" im Quellen-Picker des Notebook-Editors, wenn der Caret in einer Liste steht.
+### Segment-Umschalter (`segToggle`)
+
+**Use:** einer aus 2–4 sehr kurzen (ein Wort), sich gegenseitig ausschliessenden Werten direkt in einer **dichten** Zeile — Repeater, Tabellenzelle, Einladungszeile mit E-Mail + Rolle + Knopf, Zuordnungsliste (Admin → «Zuordnung Job → Stufe»), Editor-Panel, Toolbar über einer Grafik, Theme-Wahl. In einer normalen Formularzeile: `radioGroup`. Ab fünf Werten oder bei langen Beschriftungen: Combobox. Aussehen: aneinanderliegende, eckige Buttons, aktiver Zustand getintet via `--color-tag-bg` + `--color-accent`.
+
+`Alpine.data('segToggle')` ([public/js/seg-toggle.js](public/js/seg-toggle.js)) rendert die Segmente selbst — Wrapper leer lassen, nur Attribute; die Komponente setzt `.seg-toggle` und `role="radiogroup"`, je Segment `role="radio"` + `aria-checked`, Roving-Tabindex und Pfeiltasten (WAI-ARIA Radio Group). Eine eigene Klasse am Wrapper (`book-share-role`, `edit-cite-kind`, `theme-segmented`) trägt nur Geometrie.
+
+```html
+<!-- Wert direkt binden -->
+<div x-data="segToggle({ label: () => $app.t('sprint.mode') })"
+     x-modelable="value" x-model="$store.sprint.mode"
+     x-effect="options = [{ value: 'time', label: $app.t('sprint.mode.time') }, { value: 'chars', label: $app.t('sprint.mode.chars') }]"></div>
+<!-- Klick schreibt sofort (Server, Setter): controlled -->
+<div x-data="segToggle({ label: () => $app.t('book.share.roleLabel'), controlled: true })"
+     x-effect="value = entry.role; options = bookAccessRoleOptions()"
+     @seg-change="$event.detail !== entry.role && changeBookAccessRole(entry.user_email, $event.detail)"></div>
+```
+
+**Optionen** `[{ value, label, tip?, disabled?, icon? }]`: `tip` → `data-tip`; `icon` (Sprite-Id) macht ein Nur-Icon-Segment, `label` wird dann a11y-Name und Tooltip (Tabellen-Ausrichtung). Ein Wert, der im aktuellen Kontext nicht setzbar ist, bekommt `disabled: true` plus ein `tip`, das den Grund nennt — **sichtbar bleiben statt verschwinden**, sonst springt die Reihe in der Breite und der User erfährt nie, dass es die Option gibt («Blockzitat» im Quellen-Picker des Notebook-Editors, wenn der Caret in einer Liste steht). Die ganze Reihe sperren: `disabled` an jeder Option.
+
+**Config:** `label` (Funktion/String → `aria-label`; sonst `aria-labelledby` am Wrapper), `controlled` (Klick ändert `value` nicht selbst, meldet nur `seg-change` mit dem Wert; `value` kommt per `x-effect` aus dem gespeicherten Stand — für Klicks, die sofort schreiben oder einen Setter brauchen: ein abgelehnter Write lässt die Auswahl dann von selbst stehen), `btnClass` (Klasse je Segment). Ohne `controlled` meldet ein Klick ebenfalls `seg-change`.
+
+**Einzige handgeschriebene Reihe:** die Spalten-Sortierung im Ideen-Board — ein Klick aufs aktive Segment dreht die Richtung, das Segment trägt ein Richtungs-Icon; das ist eine Sortier-Taste, kein Wert. Gegated in [form-control-choice.test.mjs](tests/unit/form-control-choice.test.mjs) (`SEG_HANDWRITTEN`).
 
 ### Hint / Error / Saved unterhalb der Form
 
@@ -1435,7 +1499,7 @@ In einer Form-Zeile (Inputs, Comboboxes, Buttons nebeneinander in Flex/Grid mit 
 
 Stolperfalle: `combobox(placeholder)` ist **default compact**. Steht der combobox neben einem nackten `<input>` oder `<button>` ohne `.btn-compact`, sieht das ungleich aus → Object-Form `combobox({ placeholder, compact: false })` verwenden. Umgekehrt: wenn die Zeile sonst nur Compact-Elemente hat (Filter-Bars, Table-Row-Controls), bleibt der Default-Compact-Combobox richtig.
 
-**Spezifitäts-Falle bei nativen typed-Inputs (`<input type=date|number|month|datetime-local|…>`, `<select>`):** Diese werden von der generischen Form-Liste in [card-form/form-elements.css](public/css/components/card-form/form-elements.css) (`input[type=date], …, select { … }`, Spezifität **0,1,1**, volle Feldgrösse: `--font-size-base`, `--size-default-padding-y`, 1px Border, `width:100%`) getroffen. Eine eigene Compact-Klasse als **nackter** Selektor (`.xxx-date-input`, 0,1,0) **verliert** dagegen → das Feld rendert voll-gross und sitzt höher als die `.btn-compact`/Compact-Combobox daneben. Fix: Compact-Selektor höher scopen (`.parent .xxx-date-input`, 0,2,0) **und** `width: auto` setzen. Bei iOS-Zoom-Override (≥16px auf Mobile) die Mobile-Regel mit gleicher Spezifität + gleichem Breakpoint (768px) nachziehen, sonst überstimmt die neue Desktop-Regel sie. Referenz-Fix: [my-stats.css](public/css/components/my-stats.css) `.mystats-range-custom .mystats-date-input`, identisch in [recherche/board.css](public/css/entities/recherche/board.css) für `.filter-search-input`. (Gleiche Falle ist in der Filter-Bar-Sektion unten dokumentiert.)
+**Spezifitäts-Falle bei nativen typed-Inputs (`<input type=date|number|month|datetime-local|…>`, `<select>`):** Diese werden von der generischen Form-Liste in [card-form/form-elements.css](public/css/components/card-form/form-elements.css) (`input[type=date], …, select { … }`, Spezifität **0,1,1**, volle Feldgrösse: `--font-size-base`, `--size-default-padding-y`, 1px Border, `width:100%`) getroffen. Eine eigene Compact-Klasse als **nackter** Selektor (`.xxx-date-input`, 0,1,0) **verliert** dagegen → das Feld rendert voll-gross und sitzt höher als die `.btn-compact`/Compact-Combobox daneben. Fix: Compact-Selektor höher scopen (`.parent .xxx-date-input`, 0,2,0) **und** `width: auto` setzen. Bei iOS-Zoom-Override (≥16px auf Mobile) die Mobile-Regel mit gleicher Spezifität + gleichem Breakpoint (768px) nachziehen, sonst überstimmt die neue Desktop-Regel sie. Datumsfelder brauchen das nicht selbst: `input.date-input` / `input.date-input.date-input--compact` (form-elements.css) stehen nach der generischen Liste mit mindestens gleicher Spezifität und ziehen die Mobile-Regel mit. Referenz für andere Felder: [recherche/board.css](public/css/entities/recherche/board.css) `.filter-search-input`. (Gleiche Falle ist in der Filter-Bar-Sektion unten dokumentiert.)
 
 Filter-Bars (`.filter-bar`, `.admin-usage-filter`, `.admin-users-requests-filter`) sind bewusst rein compact (Search-Input + Compact-Combobox + Compact-Buttons) — kein Mix zulässig.
 
@@ -2214,7 +2278,7 @@ CSS: [public/css/components/confirm-dialog.css](public/css/components/confirm-di
 
 **Nie natives `confirm()`/`alert()`/`prompt()`:** es reisst Chrome auf macOS aus dem Vollbild-Space, blockiert den Event-Loop und sieht anders aus als jede andere Rückfrage. Einzige Ausnahme ist der Share-Reader (eigene SSR-Seite ohne Alpine und ohne diesen Dialog). Gegated: [tests/unit/app-confirm-single-place.test.mjs](tests/unit/app-confirm-single-place.test.mjs).
 
-**Unsaved-Changes-Pattern (Reuse, nicht parallel erfinden):** der einheitliche Discard-Dialog läuft über `appConfirm({ message, confirmLabel: t('edit.discardEdit'), danger: true })`. Beispiele: [editor/edit.js#cancelEdit](public/js/editor/edit.js), [figur-werkstatt/crud.js#discardDraftEdits](public/js/figur-werkstatt/crud.js) (Esc im Formular und Karten-Refresh). Pro Feature einen i18n-Key für die Frage (z. B. `edit.cancelConfirm`, `app.switchPageConfirm`, `werkstatt.confirmReload`); der Confirm-Button-Text bleibt der gemeinsame `edit.discardEdit` („Verwerfen" / „Discard").
+**Unsaved-Changes-Pattern (Reuse, nicht parallel erfinden):** der einheitliche Discard-Dialog läuft über `appConfirm({ message, confirmLabel: t('edit.discardEdit'), danger: true })`. Beispiele: [editor/notebook/edit/lifecycle.js#cancelEdit](public/js/editor/notebook/edit/lifecycle.js), [figur-werkstatt/crud.js#discardDraftEdits](public/js/figur-werkstatt/crud.js) (Esc im Formular und Karten-Refresh). Pro Feature einen i18n-Key für die Frage (z. B. `edit.cancelConfirm`, `app.switchPageConfirm`, `werkstatt.confirmReload`); der Confirm-Button-Text bleibt der gemeinsame `edit.discardEdit` („Verwerfen" / „Discard").
 
 ---
 
@@ -2616,10 +2680,11 @@ menuOpenIdee() { return this.ideen.find(i => i.id === this.actionMenuTarget) || 
 ```
 - **Ein Weg, drei Auslöser:** jedes Element mit `@contextmenu` trägt `x-long-press` daneben. Die Direktive löst nach dem Halten am Element unter dem Finger ein `contextmenu`-Event aus — derselbe Handler bedient Maus und Touch (auch per `addEventListener` gebundene wie Mindmap und vis-network). Hat das Element zusätzlich einen ⋯-Knopf, öffnet der dasselbe Menü mit demselben Schlüssel.
 - **Einträge brauchen weder `.stop` noch ein eigenes Schliessen** — `actionMenuPanel()` schliesst nach dem Eintrag und hält den Klick am Menü an (ein Eintrag, der ein Inline-Formular oder einen Picker mit `@click.outside` öffnet, bliebe sonst nicht offen). Ausnahme: ein Eintrag, der das Menü bis nach einer asynchronen Rückkehr offen halten muss (Datei-Upload per `<label>` + `<input type="file">`), hält den Klick mit `@click.stop` an und schliesst im `@change`.
+- **Menü-Ziel sichtbar:** per Rechtsklick/Long-Press trägt das Element mit `@contextmenu`, solange das Menü offen ist, `data-menu-target` (Fokus-Ring + Hover-Tönung, [context-menu.css](public/css/components/context-menu.css)) — wie in jedem Datei-/Baum-Kontextmenü sieht man, worauf die Einträge wirken; die Auswahl bleibt, wo sie ist. Zeichenflächen (Graph, Mindmap, Karte) öffnen mit `{ mark: false }`: der Handler hängt dort am ganzen Canvas. Am ⋯-Knopf zeigt `aria-expanded`.
 - **Picker aus dem Menü** verankern an `actionMenuAnchor()` (Knopf bzw. Zeile) — der Eintrag verschwindet mit dem Menü.
 - **Ziel als ID bzw. `{ ctx, id }`**, aufgelöst über eine Methode (`menuOpenIdee()`, `threadMenuLane()`, `itemMenuItems()`); ein Menü für mehrere Kontexte derselben Karte (Recherche: Listenzeile, Board-Karte) unterscheidet über den Schlüssel `ctx:id`.
 - Das Element mit `@contextmenu` filtert selbst, wann kein Menü kommt (`if (!busy && editingId !== idee.id) …`) — im Bearbeiten-Modus bleibt der native Rechtsklick des Textfelds.
-- Konsumenten: Seitenbaum ([tree-context-menu.js](public/js/book/tree-context-menu.js), im Root), Ideen-Karte, Ideen-Board (Raster + Liste, [ideen-board-menu.html](public/partials/ideen-board-menu.html)), Recherche ([recherche-item-menu.html](public/partials/recherche-item-menu.html)), Plot-Werkstatt (Beat, Akt, Strang: [plot-actions-menu.html](public/partials/plot-actions-menu.html)), Motiv-Werkstatt (Graph + Baum), Figur-Mindmap, Titel-Werkstatt-Varianten, die Kataloge Figuren, Schauplätze, Szenen, Ereignisse, Welt-Fakten, Quellen (`<karte>-menu.html`). Reihenfolge der Einträge: [Werkstatt-Bedienvertrag](#werkstatt-bedienvertrag).
+- Konsumenten: Seitenbaum ([tree-context-menu.js](public/js/book/tree-context-menu.js), im Root), Ideen-Karte, Ideen-Board (Raster + Liste, [ideen-board-menu.html](public/partials/ideen-board-menu.html)), Recherche ([recherche-item-menu.html](public/partials/recherche-item-menu.html)), Plot-Werkstatt (Beat, Akt, Strang: [plot-actions-menu.html](public/partials/plot-actions-menu.html)), Motiv-Werkstatt (Graph + Baum), Figur-Mindmap, Titel-Werkstatt-Varianten, die Kataloge Figuren, Schauplätze, Szenen, Ereignisse, Welt-Fakten, Quellen (`<karte>-menu.html`), Einreichungen, Fassungen, Meine Bücher, Buchorganizer (Kapitel- und Abschnittszeile, [organizer-menu.html](public/partials/organizer-menu.html)), Freigabe-Links. **Zweite Ansicht derselben Entität öffnet dasselbe Menü, kein eigenes:** Seitenbaum-Menü auch an «Zuletzt bearbeitet» der Buchübersicht und an Kapitel-/Abschnittsköpfen des Bucheditors (`openPageContextMenu`/`openChapterContextMenu`), Figuren-Menü am Graph-Knoten, Schauplatz-Menü am Karten-Marker. Reihenfolge der Einträge: [Werkstatt-Bedienvertrag](#werkstatt-bedienvertrag).
 
 ### Regeln
 - Neues **Aktions**-Menü erfindet kein eigenes Popover-CSS, keine eigene Item-/Sep-Klasse und keine eigene Öffnen/Schliessen-Mechanik. Fehlt ein Icon im Sprite, erst [public/icons.svg](public/icons.svg) ergänzen (Lucide).
@@ -2788,13 +2853,16 @@ cancelXyz()       { this.xyzId = null; this._releasePickerPopover(); }
 
 **Markup:**
 ```html
-<button class="history-item" :class="{ 'history-item--active': active, 'history-item--open': open }">
-  <span class="history-chevron" :class="{ open }">›</span>
-  <span class="history-date" x-text="date"></span>
-  <button class="history-item-delete" @click.stop="del()">…</button>
-</button>
+<div class="history-item hover-reveal-host" :class="{ 'history-item--active': active, 'history-item--open': open }" @click="toggle()">
+  <button type="button" class="history-date history-item-open" @click.stop="toggle()"
+          :aria-expanded="open" :aria-label="$app.t('…openLabel', { when: date })" x-text="date"></button>
+  <span class="history-chevron" :class="{ open }" aria-hidden="true"></span>
+  <button type="button" class="history-item-delete hover-reveal" @click.stop="del()" :aria-label="$app.t('common.deleteEntry')">…</button>
+</div>
 <div x-show="open" class="history-detail">…</div>
 ```
+
+**Kein Knopf im Knopf:** die Zeile ist nur Maus-Abkürzung und trägt **keine** Rolle (kein `.internal-link`, kein `role`/`tabindex`) — als `role=button` läse der Screenreader Löschen, Erledigt-Schalter und Verweise als Teil eines Knopfs, und `<button>` in `<button>` ist ungültiges HTML. Tastatur und Screenreader gehen über genau einen inneren Öffnen-Knopf `.history-item-open` (das Datum bzw. der Zeitraum; Reset + Fokusring in primitives.css, Schrift von der Feldklasse) mit `@click.stop`, sonst schaltet ein Klick darauf doppelt. Er trägt den Zustand: `aria-expanded`, wenn das Detail direkt unter der Zeile aufklappt; `aria-pressed`, wenn er den Lauf in ein Panel der Karte lädt oder einen Eintrag auswählt (Prüf-Verlauf, Rückblick); gesperrt per `aria-disabled` statt `disabled`, damit eine Begründung auch per Tastatur ankommt. Name per `aria-label` mit Datum («Eintrag vom … öffnen»). Weitere Knöpfe stehen als Geschwister daneben. Gegated: [run-history-single-place.test.mjs](tests/unit/run-history-single-place.test.mjs) (keine Rolle an der Zeile, genau ein Öffnen-Knopf) + [clickable-a11y.test.mjs](tests/unit/clickable-a11y.test.mjs) (Zeile mit `.history-item-open` gilt als tastaturerreichbar); Verhalten: [history-row-a11y.spec.js](tests/e2e-app/history-row-a11y.spec.js).
 
 CSS: `.history-item*` + `.history-chevron` in [public/css/components/primitives.css](public/css/components/primitives.css), `.history-detail` in [public/css/page/tree-history.css](public/css/page/tree-history.css). `.history-detail` hat einen gestrichelten Top-Border, der visuell anschliesst. Chevron + State (`open`) wiederverwenden — nicht neu definieren.
 
@@ -2806,7 +2874,7 @@ CSS: `.history-item*` + `.history-chevron` in [public/css/components/primitives.
 
 **Kern:** [run-history.js](public/js/run-history.js) — `formatRunDate` (das eine Datumsformat, App-Zeitzone), `runRowAdapter(this, spec)` (Zeilen-Adapter) und `makeRunHistoryMethods(cfg)` (Laden, Öffnen als Toggle, Löschen mit `appConfirm` — Endpunkte, Panel-Füllen und Fehler-Keys liefert die Karte im `cfg`). **Zeile:** [run-history-row.html](public/partials/run-history-row.html) per `<!-- @include run-history-row -->` im `x-for="r in …"`, Adapter am umschliessenden Element: `x-data="{ runRow: plotConsistencyRunRow() }"`.
 
-**Zeile, immer gleich:** Datum · Zusatzangaben (`badges`: Tag, Sterne-Note oder Entitäts-Verweis; leere entfallen; Zähl-Texte über `tn()`) · Modell (nur wenn vorhanden) · Chevron · Löschen-Symbol in der Zeile (hover-reveal). Offen = `history-item--open`; nicht reaktivierbar = `disabled` (gedämpft, ohne Chevron). Der aufgeklappte Inhalt (`.history-detail`) gehört der Karte und trägt keinen eigenen Löschknopf.
+**Zeile, immer gleich:** Datum (der Öffnen-Knopf, `runRow.openAria(r)` + `runRow.openLabel(r)`; eine Karte, die ins Panel lädt statt unter der Zeile aufzuklappen, setzt im Adapter `expands: false` → `aria-pressed`) · Zusatzangaben (`badges`: Tag, Sterne-Note oder Entitäts-Verweis; leere entfallen; Zähl-Texte über `tn()`) · Modell (nur wenn vorhanden) · Chevron · Löschen-Symbol in der Zeile (hover-reveal). Offen = `history-item--open`; nicht reaktivierbar = `disabled` (gedämpft, ohne Chevron). Der aufgeklappte Inhalt (`.history-detail`) gehört der Karte und trägt keinen eigenen Löschknopf.
 
 **Nicht hierher:** Prüf-Verlauf der Seite (Auswahl lädt in den Editor, Erledigt-Schalter), Rückblick-Liste (Auswahl mit festen Spalten), Abschnitts-Revisionen. Gegated: [run-history-single-place.test.mjs](tests/unit/run-history-single-place.test.mjs).
 
@@ -2883,7 +2951,7 @@ Nicht selbst Reading-Typografie definieren; immer diesen Frame verwenden.
 
 **State-Selektor:** `body.focus-mode` (gesetzt durch JS-Toggle).
 
-**Klassen** [public/css/editor/focus-mode.css](public/css/editor/focus-mode.css):
+**Klassen** [public/css/editor/focus/focus-mode.css](public/css/editor/focus/focus-mode.css):
 - `.focus-paragraph-active` — voll sichtbarer Paragraph
 - `.focus-paragraph-near` — leicht gedimmt (opacity 0.6)
 - nicht-aktive Paragraphen: opacity 0.35
@@ -2895,7 +2963,7 @@ Granularität (paragraph/sentence) und Timings sind über Tests abgesichert ([te
 
 **Use:** Schwebender Format-Button-Bar bei Editor-Selection (Bold/Italic/Heading).
 
-**Klassen** [public/css/editor/edit-toolbar.css](public/css/editor/edit-toolbar.css):
+**Klassen** [public/css/editor/notebook/edit-toolbar.css](public/css/editor/notebook/edit-toolbar.css):
 - `.edit-bubble-toolbar` — fixed-position Container
 - `.edit-bubble-btn` / `.edit-bubble-btn--bold` / `--italic` — Variante pro Format
 - Slash-Menu: `.edit-slash-menu`, `.edit-slash-hint`, `.edit-slash-item`, `.edit-slash-item--active`, rechte Spalte `.edit-slash-meta` (Vorschau `.edit-slash-prev`, Kürzel `<kbd class="edit-slash-kbd">`)
@@ -2969,7 +3037,7 @@ Spezifisch für Editor — bei neuer Inline-Toolbar erst prüfen, ob die Edit-Kl
 
 **Use:** Suchen/Ersetzen-Panel im Editor (Cmd/Ctrl+F).
 
-**Klassen** [public/css/editor/find-replace.css](public/css/editor/find-replace.css):
+**Klassen** [public/css/editor/notebook/find-replace.css](public/css/editor/notebook/find-replace.css):
 - `.edit-find` (fixed Container), `.edit-find-row`
 - `.edit-find-input` (Such-/Ersetzen-Input)
 - `.edit-find-count` (Treffer-Anzeige)
@@ -3013,7 +3081,7 @@ Kein `<h3>`/`<h4>` innerhalb von Karten ohne diese Klassen — sonst kollidiert 
 <span class="save-indicator save-indicator--offline" x-text="$app.t('common.offline')"></span>
 ```
 
-CSS: [public/css/editor/focus-mode.css](public/css/editor/focus-mode.css). Inline in `.card-subline`.
+CSS: [public/css/editor/focus/focus-mode.css](public/css/editor/focus/focus-mode.css). Inline in `.card-subline`.
 
 ---
 
@@ -3162,7 +3230,7 @@ Nicht eigene Toolbar-Layouts pro Karte erfinden.
 
 **Wann nicht:** Reihen mit ≤3 Aktionen ohne semantische Bündel — bleiben flach, ohne Trenner. Trenner nur, wenn die Sektionen wirklich unterschiedliche Aktionstypen sind (z.B. „Form bestätigen/verwerfen" vs. „Datensatz-Lifecycle").
 
-**Referenz:** [public/partials/editor.html](public/partials/editor.html) (View-Mode: 3 Gruppen × run/mode/side; Edit-Mode: 2 Gruppen × commit/mode), [public/partials/plot-beat-cell.html](public/partials/plot-beat-cell.html) (Beat-Edit: commit-Paar ↔ verwerfen/löschen).
+**Referenz:** [public/partials/editor-page-actions.html](public/partials/editor-page-actions.html) (View-Mode: 3 Gruppen × run/mode/side; Edit-Mode: 2 Gruppen × commit/mode), [public/partials/plot-beat-cell.html](public/partials/plot-beat-cell.html) (Beat-Edit: commit-Paar ↔ verwerfen/löschen).
 
 ---
 
@@ -3204,7 +3272,7 @@ Nicht eigene Toolbar-Layouts pro Karte erfinden.
 
 **Use:** Jedes Feature mit eigener Hauptansicht (Karte, Detail, Editor-Modus, Modal mit dauerhaftem Zustand) braucht eine eigene URL. State, der nicht in der URL steht, ist nicht teilbar, nicht bookmarkbar, geht beim Reload verloren und ist im Plausible nicht messbar. Single-Source-of-Truth für Sichtbarkeit ist die URL — nicht der Show-Flag.
 
-**Schema** (siehe [public/js/app-hash-router.js](public/js/app-hash-router.js)):
+**Schema** (siehe [public/js/app/app-hash-router.js](public/js/app/app-hash-router.js)):
 ```
 #profil[/:reiter]                                 ← Profil & Einstellungen (general · devices · ai · dict · danger)
 #book/:bookId                                     ← Buch-Übersicht
@@ -3217,12 +3285,12 @@ Nicht eigene Toolbar-Layouts pro Karte erfinden.
 Bekannte Views: `figuren`, `orte`, `szenen`, `ereignisse`, `kontinuitaet`, `bewertung`, `kapitel`, `chat`, `uebersicht`, `stats`, `stil`, `fehler`, `einstellungen`, `finetune`, `export`, `pdf`.
 
 **Regeln:**
-- **Neue Karte → eigener View-Slug** in `_computeHash()` ([public/js/app-hash-router.js](public/js/app-hash-router.js)) **und** Apply-Zweig in `_applyHash()`. Slug kurz, deutsch, Kleinbuchstaben (passt zu bestehenden: `bewertung`, `einstellungen`).
+- **Neue Karte → eigener View-Slug** in `_computeHash()` ([app-hash-router/build.js](public/js/app/app-hash-router/build.js)) **und** Apply-Zweig in `_applyHash()`. Slug kurz, deutsch, Kleinbuchstaben (passt zu bestehenden: `bewertung`, `einstellungen`).
 - **Selektion (`selectedFigurId` etc.) muss in der URL** stehen, sonst Reload verliert die Auswahl. Pattern: eigene Sub-Route `#book/:bookId/<entity>/:id`.
 - **Push vs. Replace:** gleiche Kategorie (z.B. Figur ↔ Figur) = Replace, Wechsel = Push. Liefert `_hashCategory()` automatisch — neue Aliase (`figur` → `figuren`) dort eintragen.
-- **Watcher auf neue State-Felder, die in der URL landen** ([app-hash-router.js](public/js/app-hash-router.js)#`_setupHashWatchers`). Ohne Watcher kein Auto-Sync; Hash-Stand driftet.
+- **Watcher auf neue State-Felder, die in der URL landen** ([app-hash-router/setup.js](public/js/app/app-hash-router/setup.js)#`_setupHashRouting`; Karten-Flags aus `EXCLUSIVE_CARDS` kommen automatisch). Ohne Watcher kein Auto-Sync; Hash-Stand driftet.
 - **Feature-Registry** ([public/js/cards/feature-registry.js](public/js/cards/feature-registry.js)): jeder neue Toggle bekommt einen Eintrag mit Show-Flag-Key, der in `ALLOWED_KEYS` von [routes/usage.js](routes/usage.js) gespiegelt ist. Recency-Tracking (Palette „Zuletzt") triggert auf rising-edge des Show-Flags und braucht den exakten Key.
-- **Exklusivität / Home-Klick / View-Reset** sind Registry-driven ([public/js/cards/feature-registry.js](public/js/cards/feature-registry.js)#`EXCLUSIVE_CARDS`). `_closeOtherMainCards`, `resetView` und `_maybeOpenBookOverview` ([public/js/app-view.js](public/js/app-view.js)) iterieren ausschliesslich über diese Liste — neue Hauptkarte braucht **nur** einen `{ key, flag }`-Eintrag dort, keine zusätzliche Stelle in app-view.js. `key` matcht das Argument von `_closeOtherMainCards(keep)`. Auch nicht-Palette-Karten (`kapitelReview`, `userSettings`) gehören rein, sobald sie sich gegenseitig ausschliessen. Test: [tests/unit/card-exclusivity.test.mjs](tests/unit/card-exclusivity.test.mjs) deckt Home-Klick-Regression ab.
+- **Exklusivität / Home-Klick / View-Reset** sind Registry-driven ([public/js/cards/feature-registry.js](public/js/cards/feature-registry.js)#`EXCLUSIVE_CARDS`). `_closeOtherMainCards`, `resetView` und `_maybeOpenBookOverview` ([public/js/app/app-view/](public/js/app/app-view/)) iterieren ausschliesslich über diese Liste — neue Hauptkarte braucht **nur** einen `{ key, flag }`-Eintrag dort, keine zusätzliche Stelle in app-view.js. `key` matcht das Argument von `_closeOtherMainCards(keep)`. Auch nicht-Palette-Karten (`kapitelReview`, `userSettings`) gehören rein, sobald sie sich gegenseitig ausschliessen. Test: [tests/unit/card-exclusivity.test.mjs](tests/unit/card-exclusivity.test.mjs) deckt Home-Klick-Regression ab.
 - **Plausible-Tracking:** `_writeHash` triggert nach jedem Push/Replace `plausible('pageview')`. Eigene URL = eigene Metrik, ohne Code-Änderung an Analytics.
 - **Test:** [tests/unit/hash-router.test.mjs](tests/unit/hash-router.test.mjs) ergänzen für jede neue View/Selektion (Push/Replace + Apply-Roundtrip).
 
@@ -3489,7 +3557,7 @@ Eigene Shades bewusst nicht aliased — Achsen optisch trennen. Regel: Lektorats
 - Position: fixed bottom-right (`--z-toast` = 12000). Mobile (<600px): full-width unten.
 - Animation: 160 ms Fade+Slide; bei `prefers-reduced-motion: reduce` nur Fade.
 
-**Trigger:** Root-Handler `_onJobFinished` ([app-jobs-core.js](public/js/app-jobs-core.js)) ruft `_maybeShowJobToast(detail)` für eine Whitelist langlaufender Job-Typen (`komplett-analyse`, `kontinuitaet`, `review`, `kapitel-review`, `figuren`, `book-chat`, `finetune-export`, `pdf-export`, `batch-check`, `werkstatt-brainstorm`, `werkstatt-consistency`). `type === 'check'` (Abschnitts-Lektorat) ist absichtlich ausgenommen — feuert pro Seitenklick und hat sein eigenes Sidebar-Signal. `status === 'cancelled'` erzeugt keinen Toast.
+**Trigger:** Root-Handler `_onJobFinished` ([app-jobs-core.js](public/js/app/app-jobs-core.js)) ruft `_maybeShowJobToast(detail)` für eine Whitelist langlaufender Job-Typen (`komplett-analyse`, `kontinuitaet`, `review`, `kapitel-review`, `figuren`, `book-chat`, `finetune-export`, `pdf-export`, `batch-check`, `werkstatt-brainstorm`, `werkstatt-consistency`). `type === 'check'` (Abschnitts-Lektorat) ist absichtlich ausgenommen — feuert pro Seitenklick und hat sein eigenes Sidebar-Signal. `status === 'cancelled'` erzeugt keinen Toast.
 
 **Auto-Dismiss:** 4500 ms via `_jobToastTimer`. Close-Button setzt Toast sofort auf `null`.
 
@@ -3655,6 +3723,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [tokens/spacing.css](public/css/tokens/spacing.css) | `--space-*` (4px-Raster), `--card-gap-*`, `--layout-gap`, `--pad-*`, `--border-*`, `--focus-ring-offset`/`-inset`, `--radius-none/-md/-lg/-xl` (0/3/6/10px). |
 | [tokens/motion.css](public/css/tokens/motion.css) | `--transition-*`, `--shadow-*`, `--opacity-*` + `prefers-reduced-motion`-Override. |
 | [tokens/scale.css](public/css/tokens/scale.css) | `--z-*` Stack (siehe „Z-Index-Stack"). |
+| [tokens/stylemarks.css](public/css/tokens/stylemarks.css) | `--color-stylemark-*` (Light + Dark) der Live-Stilmarkierungen im Notebook-Editor; eigene Datei, weil `colors.css` am LOC-Deckel steht. |
 
 ### layout/ (Foundation)
 | File | Inhalt |
@@ -3717,7 +3786,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/toggle-switch.css](public/css/components/toggle-switch.css) | `.toggle-switch` (Track/Thumb/Label) für das `toggleSwitch`-Primitive — eckiger Boolean-Schalter, Ersatz für `.checkbox-row`. |
 | [components/file-drop.css](public/css/components/file-drop.css) | Generischer Baseline-Style (`cursor: pointer`) für das `fileDrop`-Primitive; Visuals + `is-drag`-Tönung beim Konsumenten. |
 | [components/file-btn.css](public/css/components/file-btn.css) | `.file-btn` — `fileDrop` im Klick-Modus im Look eines kompakten Buttons (Bucheinstellungen «Publikation», PDF-Export «Umschlag»). Siehe „Bild-Upload mit Vorschau + Entfernen". |
-| [components/seg-toggle.css](public/css/components/seg-toggle.css) | `.seg-toggle` (+ `--active`, `:disabled`) — Segment-Umschalter für 2–4 sich ausschliessende Werte; geteilt von Admin (Job → Modellstufe), Publikation, PDF-Export, Buchlandkarte, Ideen-Board, Kommentar-Leisten, Notebook-Zitat-/Querverweis-Panel, Wortschatz, Referenz, Chat-Verlaufssuche. Siehe „In-Form-Repeater + Segment-Toggle". |
+| [components/seg-toggle.css](public/css/components/seg-toggle.css) | `.seg-toggle` (+ `--active`, `:disabled`) — Optik des Segment-Umschalters; Markup rendert `segToggle` ([seg-toggle.js](public/js/seg-toggle.js)). Siehe „Segment-Umschalter (`segToggle`)". |
 | [components/folder-import.css](public/css/components/folder-import.css) | Folder-Import-Karte (Drop-Zone, Mode-Toggle, Progress, Result). |
 | [components/btn-close.css](public/css/components/btn-close.css) | `.btn-close` — Primitive der Schliessen-Taste (randlose Fläche, `inline-flex`-Zentrierung des `x`-Icons). Varianz über `--close-size`/`--close-pad`/`--close-color`. Siehe „Icon-Sprache" → Schliessen; acht Altbestände ziehen bei Berührung nach. |
 | [components/job-queue.css](public/css/components/job-queue.css) | `.job-queue-bar` / `-pill*` / `-cancel-btn` / `-toggle-btn` — feste Job-Leiste unten; schreibt ihre Höhe als `--job-queue-h` auf `<html>` (Grundlage von `--sticky-bottom`). |
@@ -3773,8 +3842,12 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [editor/notebook/lektorat.css](public/css/editor/notebook/lektorat.css) | `.lektorat-mark`, Findings-Flash, Hover-Sync. |
 | [editor/notebook/comments-rail.css](public/css/editor/notebook/comments-rail.css) | Kommentar-Leiste der Leseansicht — **nur Layout + Notebook-Chrome**: `.editor-body-wrap.comments-split` (Grid-Split wie Lektorat), `.comment-rail` Container, `.comment-rail__head`/`__section`, die Icon-Aktions-Buttons (`__thread-actions`/`__del`) und `::highlight(comment-rail-anchor)` / `…-active`. Die Karten-Optik selbst kommt aus [components/comment-rail.css](public/css/components/comment-rail.css). |
 | [editor/notebook/entities.css](public/css/editor/notebook/entities.css) | Entity-Linking: `::highlight(entity-figure)` / `::highlight(entity-location)` Inline-Highlights + `.entity-popover` (Klick auf ein Highlight). Die Kontext-Listen leben im Referenz-Slot. |
+| [editor/notebook/style-marks.css](public/css/editor/notebook/style-marks.css) | Live-Stilmarkierungen: `::highlight(style-filler\|adverb\|passive\|repeat\|long)` (gepunktete Unterstreichung, Farben `--color-stylemark-*`) + `.style-tip` (Tooltip an einer Marke, Akzent je Kategorie über `--style-tip-accent`). |
+| [editor/notebook/name-complete.css](public/css/editor/notebook/name-complete.css) | Namens-Autovervollständigung: `.name-complete-ghost` (Geister-Text am Caret, Schrift/Position aus JS) + `.name-complete-live` (Screenreader-Ansage, visuell versteckt). |
+| [editor/notebook/readability-gutter.css](public/css/editor/notebook/readability-gutter.css) | Lesbarkeit je Absatz: `.page-editor-readability-layer` (Read-only-Schicht über dem Notebook-Editor) + `.readability-stripe--warn/--bad` (Ampel-Streifen am linken Rand, Farben aus den Content-Severity-Tokens). |
 | [editor/notebook/page-head.css](public/css/editor/notebook/page-head.css) | Titel-Kopf des Beitrags im Notebook-Editor (`.page-head*`), nur publizistische Bücher. **Die Eingabe sieht aus wie das Ergebnis:** beide Modi teilen die Typografie über `--ph-*`, die Felder sind randlos und ohne Padding, die Platzhalter tragen die Feldnamen (keine Labels) — beim Moduswechsel bewegt sich nichts. Bedienung erscheint erst auf Anforderung: Zeichenzahl und Lineal (`progress-bar-wrap`/`progress-bar`) bei Fokus bzw. dauerhaft sobald ein Kanal reisst, der Werkstatt-Sprung beim Überfahren. **Zwei Fallen:** `input[type="text"]` aus `components/card-form/form-elements.css` (0,1,1) schlägt eine blosse Klasse — der Reset braucht den Vorfahr-Selektor; und `editor/spellcheck.css` nimmt `.page-head__input` von der Badge-Padding-Reservierung aus (wie `.card-title--input`), sonst verschiebt sich der Satz gegen die Leseansicht. Der Kopf im **Ausgabeweg** steht dagegen in `components/manuscript-stream.css` — er gehört zum server-gerenderten HTML, nicht zum Editor-Chrome. |
 | [editor/reference-slot.css](public/css/editor/reference-slot.css) | Referenz-Slot neben dem Notebook-Editor (Companion, Mutex mit Chat/Ideen): Listenzeilen in jedem Reiter derselben Abfolge Kopf (`.reference-row-head`, Titel + Chips in einem Chip-Mass) → Meta (`.reference-row-sub`) → Beschreibung (`.reference-row-desc`) → Verweise + «in Abschnitten» (`.reference-row-refs`, Fragment `reference-row-tail.html`, Zuordnung je Objektart in [cards/reference-rows.js](public/js/cards/reference-rows.js)), Scope-Hinweis, O-Töne. |
+| [editor/ablage.css](public/css/editor/ablage.css) | Ablage ([docs/ablage.md](docs/ablage.md)): Liste der Passagen (`.ablage-list`/`.ablage-item*`, Kopf → Anriss → Fuss) für Notebook-Leiste und Bucheditor-Panel, dritte Rasterspalte des Bucheditors (`.book-editor-layout--ablage`, `.book-editor-ablage`). |
 | [editor/synonym-menu.css](public/css/editor/synonym-menu.css) | Synonym-Kontextmenü + Picker. |
 | [editor/figur-lookup.css](public/css/editor/figur-lookup.css) | `.figur-lookup` Popover. |
 | [editor/spellcheck.css](public/css/editor/spellcheck.css) | LanguageTool-Squiggles + Popover, geteilt über Notebook-, Focus- und Bucheditor: `::highlight()`-Pseudos (Custom Highlight API), Tippfehler-Popover, `.lt-field-wrap`-Badge auf Form-Feldern. |
@@ -3843,6 +3916,8 @@ Drei Editoren leben in eigenen Subfoldern (`book/`, `focus/`, `notebook/`); edit
 | [book/header-actions.css](public/css/book/header-actions.css) | `.header-actions`-Cluster, Update-All-Panel. |
 | [book/header-sprint.css](public/css/book/header-sprint.css) | Schreibsprint im App-Kopf (`.header-sprint-*`): Stoppuhr-Knopf mit laufender Uhr, Popover mit Einrichtung (Zeit-/Zeichenziel), laufendem Sprint (Uhr, Fortschrittsbalken) und Bilanz. Slot `.header-sprint-slot` ist `display: contents`. |
 | [book/submissions.css](public/css/book/submissions.css) | Einreichungen-Karte (`.card--submissions`): Empfänger-Stapel in der Tabelle, Nachfass-Markierung `.submissions-cell--due`, Unterlagen-Chips und Datumsfelder im Formular. Rahmen, Tabelle, Plaketten aus den geteilten Bausteinen. |
+| [book/submissions-cover-letter.css](public/css/book/submissions-cover-letter.css) | Anschreiben-Dialog der Einreichungen-Karte (`.cover-letter-dialog`): Breite und Höhe des nativen `<dialog>`, Textfeld `.cover-letter-text`, Aktionszeile `.cover-letter-actions`. Kopf, Fortschritt, Fehler aus den geteilten Bausteinen. |
+| [book/druckreife.css](public/css/book/druckreife.css) | Druckreife-Karte (`.card--druckreife`): Kennzahl-Kanten blockierend/Hinweis, Punktezeilen mit Fundstellen-Sprung, Abstand des Streifens `.druckreife-strip` in den Export-Karten. Kacheln, Plaketten, Streifen, Leerzustand aus den geteilten Bausteinen. |
 | [book/buchorganizer.css](public/css/book/buchorganizer.css) | Buch-Organisations-Karte. |
 | [book/sync-dialogs.css](public/css/book/sync-dialogs.css) | Dialoge der Blog-Syncs (Push-Vorschau mit Veröffentlichen/Planen, Konflikt-Diff), natives `<dialog>`. |
 | [book/titelwerkstatt.css](public/css/book/titelwerkstatt.css) | Titel-Werkstatt (Dachzeile/Titel/Lead/Teaser als Metadata des Beitrags, publizistische Buchtypen): Übersichtszeile `.tw-row` als Grid-Button in einer `colspan`-Zelle (Sortierung über `sortableTable` bleibt, der Detail-Block bekommt die volle Breite), Feld-Block `.tw-field` mit Zeichenzähler, Kanal-Lineal `.tw-ruler-track` + `.tw-channel--fits/--over` (Print/Web/Suche/Social) und Varianten-Liste `.tw-variant` mit Herkunfts-Marke `--user`/`--ki`. Akzent via `var(--card-accent)` (`.card--titelwerkstatt`). |
@@ -4114,7 +4189,7 @@ Welche Karte verwendet welche Patterns. Drift-Erkennung: wer auf der gleichen Ze
 
 ## Relative z-index (lokal-stack-Werte)
 
-Werte 1, 2, 5, 10, 20, 50 in [heatmap.css](public/css/analysis/heatmap.css), [lektorat.css](public/css/editor/lektorat.css), [twocolumn.css](public/css/layout/twocolumn.css), [search.css](public/css/search.css), [book-overview/](public/css/book-overview/) sind **lokal-relativ** und gehören NICHT in den globalen Stack:
+Werte 1, 2, 5, 10, 20, 50 in [heatmap.css](public/css/analysis/heatmap.css), [lektorat.css](public/css/editor/notebook/lektorat.css), [twocolumn.css](public/css/layout/twocolumn.css), [search.css](public/css/search.css), [book-overview/](public/css/book-overview/) sind **lokal-relativ** und gehören NICHT in den globalen Stack:
 - Heatmap: sticky-thead (1) und sticky-rowhead (2) innerhalb der Tabelle
 - Lektorat-Marks: Findings-Flash (50) über In-Place-Markierungen
 - Twocolumn: Resize-Handle (5) über Sidebar-Content

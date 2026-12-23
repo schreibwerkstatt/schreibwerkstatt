@@ -42,9 +42,42 @@ function _textNodes(root) {
   return nodes;
 }
 
-// Range über die konkatenierten Text-Nodes bilden (whitespace-tolerant: die im
-// Snippet enthaltenen Leerräume matchen \s+, weil der DOM-Text anders umbricht).
-function _findRange(root, snippet) {
+// Ein Wort des Snippets als Muster. `loose`: die Faltungen des Wortschatz-
+// Tokenizers (lib/lexicon/tokenize.js) rückwärts — „ss" steht dort auch für „ß",
+// Apostroph und Bindestrich in jeder Variante. Ersetzt wird je Zeichen, damit
+// kein Regex-Metazeichen ungeschützt bleibt.
+function _wordPattern(w, loose) {
+  if (!loose) return escapeRegex(w);
+  let out = '';
+  for (let i = 0; i < w.length; i++) {
+    const ch = w[i];
+    if (ch === 's' && w[i + 1] === 's') { out += '(?:ss|ß)'; i++; }
+    else if (ch === "'" || ch === '’' || ch === 'ʼ') out += "['’ʼ]";
+    else if (ch === '-' || ch === '\u2010' || ch === '\u2011') out += '[-\\u2010\\u2011]';
+    else out += escapeRegex(ch);
+  }
+  return out;
+}
+
+/** Suchmuster eines Snippets: `phrase` (die ersten MAX_PHRASE_WORDS Wörter) und
+ *  `word` (Rückfall: das längste Wort ab 4 Zeichen, sonst null). Kleingeschrieben,
+ *  wie der Heuhaufen in _findRange.
+ *  Zwischen den Wörtern steht Leerraum (`\s+`, der DOM-Text bricht anders um als
+ *  das Snippet). `loose` erlaubt dort jedes Nicht-Wortzeichen und faltet wie der
+ *  Wortschatz-Tokenizer: dessen Wendungen tragen keine Satzzeichen mehr
+ *  („nein nein nein" steht als „Nein, nein, nein" im Text). Nur die Wortschatz-
+ *  Karte setzt es; alle anderen Snippets sind Textauszüge und suchen genau. */
+export function snippetPattern(snippet, { loose = false } = {}) {
+  const words = String(snippet || '').trim().toLowerCase().replace(/\s+/g, ' ').split(' ').filter(Boolean);
+  if (!words.length) return { phrase: null, word: null };
+  const sep = loose ? '[^\\p{L}\\p{N}]+' : '\\s+';
+  const phrase = words.slice(0, MAX_PHRASE_WORDS).map(w => _wordPattern(w, loose)).join(sep);
+  const longest = words.filter(w => w.length >= 4).sort((a, b) => b.length - a.length)[0];
+  return { phrase, word: longest ? _wordPattern(longest, loose) : null };
+}
+
+// Range über die konkatenierten Text-Nodes bilden (Muster: snippetPattern).
+function _findRange(root, snippet, { loose = false } = {}) {
   const nodes = _textNodes(root);
   if (!nodes.length) return null;
   const starts = [];
@@ -52,20 +85,21 @@ function _findRange(root, snippet) {
   const hay = nodes.map(n => { starts.push(acc); acc += n.nodeValue.length; return n.nodeValue; }).join('').toLowerCase();
   if (!hay.trim()) return null;
 
-  const words = snippet.trim().toLowerCase().replace(/\s+/g, ' ').split(' ').filter(Boolean);
-  if (!words.length) return null;
+  const pat = snippetPattern(snippet, { loose });
+  if (!pat.phrase) return null;
 
-  const tryRe = (src, flags = '') => { try { return new RegExp(src, flags).exec(hay); } catch (_) { return null; } };
+  // Flag `u` immer: \p{…} im losen Trenner braucht es, und für die übrigen
+  // Muster ändert es nichts (escapeRegex escapt nur Metazeichen).
+  const tryRe = (src, flags = 'u') => { try { return new RegExp(src, flags).exec(hay); } catch (_) { return null; } };
   // Erst als ganzes Wort (ein Wortschatz-Term «see» soll nicht in «Seele»
   // landen), dann ohne Grenze (Snippet beginnt mitten im Wort, Flexion).
-  const find = (src) => tryRe(`(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])`, 'u') || tryRe(src);
+  const find = (src) => tryRe(`(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])`) || tryRe(src);
   // 1) Phrase (erste MAX_PHRASE_WORDS Wörter), Whitespace-tolerant.
-  let m = find(words.slice(0, MAX_PHRASE_WORDS).map(escapeRegex).join('\\s+'));
+  let m = find(pat.phrase);
   // 2) Fallback: längstes distinktives Wort (>=4 Zeichen).
   if (!m) {
-    const word = words.filter(w => w.length >= 4).sort((a, b) => b.length - a.length)[0];
-    if (!word) return null;
-    m = find(escapeRegex(word));
+    if (!pat.word) return null;
+    m = find(pat.word);
     if (!m) return null;
   }
 
@@ -105,7 +139,7 @@ function _plainSnippet(snippet) {
 // HOLD_MS oder beim nächsten Klick/Tipp irgendwo wieder ab. `onMiss`: keine
 // Markierung möglich (Stelle nicht gefunden, Highlight-API fehlt) — der
 // Aufrufer hat dann noch nicht gescrollt. `onHit`: Stelle markiert.
-export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = null, onHit = null } = {}) {
+export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = null, onHit = null, loose = false } = {}) {
   _clear();
   const miss = () => { try { onMiss?.(); } catch (e) { console.error('[passage-highlight onMiss]', e); } };
   const text = _plainSnippet(snippet);
@@ -117,7 +151,7 @@ export function highlightOccurrenceOnPage(snippet, { pageId = null, onMiss = nul
     // stehen der (im Read-Modus leere) Edit-Container und der Revisions-Viewer.
     const root = onTarget ? notebookReadView() : null;
     if (root && root.textContent && root.textContent.trim()) {
-      const r = _findRange(root, text);
+      const r = _findRange(root, text, { loose });
       if (r) {
         try {
           window.CSS.highlights.set(HL_NAME, new window.Highlight(r));

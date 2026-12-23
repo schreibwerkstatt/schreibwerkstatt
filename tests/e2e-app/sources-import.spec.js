@@ -44,7 +44,7 @@ test('quellen: BibTeX-Datei importieren, Ergebnis + Fehlerzeile, Liste neu gelad
 
   await panel.locator('input[type=file]').setInputFiles(BIB);
   await expect(panel.locator('.sources-import-file')).toContainText('sources-import-probe.bib');
-  await expect(panel.locator('.combobox-value')).toHaveText('BibTeX (.bib)');
+  await expect(panel.getByRole('radio', { name: 'BibTeX (.bib)' })).toBeChecked();
   await expect(panel.locator('textarea')).toHaveValue(/importprobe1/);
 
   await panel.getByRole('button', { name: 'Importieren', exact: true }).click();

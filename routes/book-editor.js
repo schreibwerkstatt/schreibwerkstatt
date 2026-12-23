@@ -12,6 +12,7 @@ const express = require('express');
 const contentStore = require('../lib/content-store');
 const { aclParamGuard } = require('../lib/acl');
 const logger = require('../logger');
+const { manuscriptStream } = require('../lib/esm-bridge');
 
 const router = express.Router();
 // Bucheditor liefert Volltext-Buch; viewer reicht.
@@ -95,13 +96,8 @@ router.get('/:book_id/contents', async (req, res) => {
     // EINMAL je Kapitel statt je Seite — so bekommt auch ein Kapitel ohne
     // eigenen Abschnitt («Teil I» nur mit Unterkapiteln) seinen Header, und
     // Unterkapitel tragen ihre echte Tiefe.
-    const chapters = [];
-    (function walk(list, parentId) {
-      for (const c of (list || [])) {
-        chapters.push({ id: c.id, name: c.name, parentId });
-        walk(c.subchapters, c.id);
-      }
-    })(tree.chapters, null);
+    const { chaptersFromTree } = await manuscriptStream();
+    const chapters = chaptersFromTree(tree);
 
     // Selbst serialisieren statt res.json(): gleiche Ausgabe, aber Grösse und
     // Dauer werden messbar.

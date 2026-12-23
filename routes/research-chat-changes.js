@@ -29,14 +29,12 @@
 
 const express = require('express');
 const { db } = require('../db/schema');
-const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
-const { getOwnedSession } = require('../db/chat-sessions');
 const { emitItem } = require('../db/research-items');
 const { CHANGE_TYPES, applyItemUpdate, archiveItem, mergeItems } = require('../db/research-changes');
 const { TITLE_MAX, BODY_MAX, cleanStr, keptUrls } = require('../lib/research-validate');
 const { belegFoundInPage } = require('./jobs/research-chat-change');
 const { makeChatProposalStatusRouter } = require('./chat-proposal-status');
+const { makeChatProposalApply } = require('./chat-proposal-apply');
 const logger = require('../logger');
 // Bedeutungs-Index nach Textänderung: entprellt wie beim Abschnitt-Speichern, der
 // Delta-Cache bettet nur das geänderte Fundstück neu ein.
@@ -47,12 +45,7 @@ const jsonBody = express.json();
 
 const CLIENT_ERRORS = new Set(['BODY_TOO_LONG', 'TOO_MANY_URLS', 'TOO_MANY_TAGS', 'MERGE_MEDIA', 'MERGE_SELF']);
 
-function _readProposals(messageId) {
-  const row = db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(messageId);
-  let ci;
-  try { ci = JSON.parse(row?.context_info || '{}') || {}; } catch { ci = {}; }
-  return ci;
-}
+const proposalApply = makeChatProposalApply({ kinds: ['research'] });
 
 /** Vorgeschlagener Text nach den Bearbeitungen des Users: nur Felder, die der
  *  Vorschlag trägt. Ein geleertes Feld fällt weg — der User will diesen Teil der
@@ -93,18 +86,11 @@ function _apply(p, fields, { bookId, userEmail, keepUrls }) {
 }
 
 router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
-  const userEmail = sessionEmail(req);
-  const messageId = toIntId(req.body?.message_id);
-  const index = Number.isInteger(req.body?.index) ? req.body.index : -1;
-  if (!messageId || index < 0) return res.status(400).json({ error_code: 'INVALID_ID' });
+  const ctx = proposalApply.open(req, res);
+  if (!ctx) return;
+  const { messageId, index, bookId, userEmail } = ctx;
 
-  const msg = db.prepare("SELECT id, session_id FROM chat_messages WHERE id = ? AND role = 'assistant'").get(messageId);
-  const session = msg ? getOwnedSession(msg.session_id, userEmail) : null;
-  if (!session || session.kind !== 'research') return res.status(404).json({ error_code: 'PROPOSAL_NOT_FOUND' });
-  const bookId = session.book_id;
-  if (!guardBook(req, res, bookId, 'editor')) return;
-
-  const p = _readProposals(messageId).proposals?.[index];
+  const p = proposalApply.read(messageId).proposals?.[index];
   if (!p || !CHANGE_TYPES.has(p.type)) return res.status(404).json({ error_code: 'PROPOSAL_NOT_FOUND' });
   if (p.applied_at) return res.status(409).json({ error_code: 'PROPOSAL_ALREADY_APPLIED', proposal: p });
   if (p.status === 'discarded') return res.status(409).json({ error_code: 'PROPOSAL_DISCARDED' });
@@ -129,15 +115,12 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
   let result;
   let next = null;
   db.transaction(() => {
-    const ci = _readProposals(messageId);
+    const ci = proposalApply.read(messageId);
     const fresh = Array.isArray(ci.proposals) ? ci.proposals[index] : null;
     if (!fresh || fresh.applied_at) { result = { error_code: 'PROPOSAL_ALREADY_APPLIED', proposal: fresh }; return; }
     result = _apply(p, fields, { bookId, userEmail, keepUrls: req.body?.edits?.urls });
     if (!result.ok) return;
-    next = { ...fresh, applied_at: new Date().toISOString(), applied_id: p.item_id };
-    delete next.status;
-    ci.proposals[index] = next;
-    db.prepare('UPDATE chat_messages SET context_info = ? WHERE id = ?').run(JSON.stringify(ci), messageId);
+    next = proposalApply.markApplied(ci, index, messageId, fresh, p.item_id);
   })();
   if (!result.ok) {
     const code = result.error_code;

@@ -9,6 +9,7 @@
 
 const { MAX_TEXT_CHARS } = require('../../lib/pdf-extract');
 const { parseIssuedDate } = require('../../lib/issued-date');
+const { URL_MAX } = require('../../lib/research-validate');
 
 // `newspaper` = Zeitungs-/Magazinartikel (CSL `article-newspaper`): ein eigener
 // Typ, weil die Stile dort das volle Datum setzen, beim Fachaufsatz nur das Jahr.
@@ -243,7 +244,11 @@ function _values(src, base = null) {
     editors: _personsJson(pick('editors', base?.editors), !!pick('editors_et_al', base?.editors_et_al)),
     archived: pick('archived', base?.archived) ? 1 : 0,
     text: TEXT_FIELDS.map(f => {
-      const v = _str(pick(f, base?.[f]), f === 'note' ? MAX_NOTE_LEN : MAX_FIELD_LEN);
+      // Die Adresse nicht auf MAX_FIELD_LEN kuerzen: eine abgeschnittene URL ist
+      // ein kaputter Link, und der Dubletten-Abgleich (findSourceByUrl) faende
+      // die Quelle beim naechsten Erfassen nicht wieder. Laenger als URL_MAX
+      // lassen die Schreibwege sie gar nicht erst durch (lib/source-ids.js).
+      const v = _str(pick(f, base?.[f]), f === 'note' ? MAX_NOTE_LEN : (f === 'url' ? URL_MAX : MAX_FIELD_LEN));
       // Datum fuehrt, Jahr folgt: sonst stuende im Kurzbeleg ein anderes Jahr
       // als im Verzeichniseintrag. Unlesbares Datum → weg (die Route lehnt es
       // vorher mit 400 ab; der Import soll daran nicht scheitern).

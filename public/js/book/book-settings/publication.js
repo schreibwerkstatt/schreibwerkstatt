@@ -150,4 +150,17 @@ export const publicationMethods = {
     if (!this.bookPublication?.has_author_image || !bookId) return '';
     return `/publication/${bookId}/author-image?v=${this.pubPreviewVersion}`;
   },
+
+  // Klappentext aus dem Buchkontext (book_settings.buch_kontext) vorbelegen: viele
+  // schreiben ihn dort zuerst hin. Nur ins leere Feld; gespeichert über «Speichern».
+  canAdoptBuchKontextAsKlappentext() {
+    return !!this.bookPublicationLoaded
+      && !(this.bookPublication?.description || '').trim()
+      && !!(this.bookSettingsBuchKontext || '').trim();
+  },
+
+  adoptBuchKontextAsKlappentext() {
+    if (!this.canAdoptBuchKontextAsKlappentext()) return;
+    this.bookPublication.description = this.bookSettingsBuchKontext.trim().slice(0, 4000);
+  },
 };

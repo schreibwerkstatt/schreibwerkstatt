@@ -59,27 +59,18 @@ function _fehlfundBlock(buchtyp) {
 - Institutionen, Datenbanken, Gesetze und Projekte ohne Werkcharakter ("das Bundesamt", "die Datenbank") nur aufnehmen, wenn der Text sie wie eine Publikation zitiert.`;
 }
 
-function _bekanntBlock(bekannteTitel) {
-  const list = (bekannteTitel || [])
-    .filter(t => typeof t === 'string' && t.trim())
-    .slice(0, 200)
-    .map(t => `- ${t}`);
-  return list.length ? list.join('\n') : '(noch keine)';
-}
-
 /**
  * @param {string}   text          Buchtext (bereits aufs Budget gekuerzt).
- * @param {string[]} bekannteTitel Titel, die schon in der Bibliothek stehen.
  * @param {string}   buchKontext   BUCH_KONTEXT aus getBookPrompts.
  * @param {string}   buchtyp       book_settings.buchtyp (steuert _fehlfundBlock).
  */
-export function buildSourceDetectPrompt(text, bekannteTitel = [], buchKontext = '', buchtyp = null) {
+// Bewusst OHNE Liste der Bibliothekstitel: ein schon erfasstes Werk soll das
+// Modell melden — der Job markiert es (`existing_source_id`), statt es zu
+// verschlucken, denn «diese Stelle waere belegbar» ist der Wert des Fundes.
+export function buildSourceDetectPrompt(text, buchKontext = '', buchtyp = null) {
   const ctxSeg = (buchKontext || '').trim() ? `\nBUCH-KONTEXT:\n${buchKontext}\n` : '';
-  return `Die Autorin baut das Quellenverzeichnis ihrer Arbeit auf. Im Text sind Werke erwaehnt, fuer die noch kein Nachweis erfasst ist. Finde sie.
+  return `Die Autorin baut das Quellenverzeichnis ihrer Arbeit auf. Im Text sind Werke erwaehnt. Finde sie.
 ${ctxSeg}
-BEREITS IN DER BIBLIOTHEK (nicht erneut melden):
-${_bekanntBlock(bekannteTitel)}
-
 TEXT:
 ${text}
 

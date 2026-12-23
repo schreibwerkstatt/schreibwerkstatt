@@ -31,6 +31,7 @@ export const asideFlagDescriptors = {
   showChatCard: asideFlag('chat'),
   showIdeenCard: asideFlag('ideen'),
   showReferenceCard: asideFlag('reference'),
+  showAblageCard: asideFlag('ablage'),
 };
 
 export const rootGetterDescriptors = {

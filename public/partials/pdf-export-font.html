@@ -129,12 +129,9 @@
 
                   <template x-if="['dedication','frontMatter','authorBio','bibliography','imprint','year'].includes(role)">
                     <div class="card-form-row">
-                      <span class="card-form-label" aria-hidden="true">&nbsp;</span>
                       <div class="card-form-field">
-                        <label class="pdfx-check">
-                          <input type="checkbox" x-model="activeProfile.config.font[role].italic">
-                          <span x-text="$app.t('pdfExport.font.italic')"></span>
-                        </label>
+                        <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.font.italic') })"
+                             x-modelable="value" x-model="activeProfile.config.font[role].italic"></div>
                       </div>
                     </div>
                   </template>
@@ -154,7 +151,7 @@
           <div x-id="['fld']" class="card-form-row">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.messages.style')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.messages.style'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.messages.style"
                    x-effect="options = [{ value: 'plain', label: $app.t('export.messages.style.plain') }, { value: 'bubbles', label: $app.t('export.messages.style.bubbles') }]"></div>
               <p class="card-form-field-note" x-text="$app.t('export.messages.hint')"></p>

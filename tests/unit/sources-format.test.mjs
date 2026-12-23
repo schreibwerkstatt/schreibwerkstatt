@@ -120,8 +120,9 @@ test('Chicago-Namensliste: erste invertiert, Rest natuerlich, ab 11 gekuerzt', (
   const L = labelsFor('de');
   const p = n => Array.from({ length: n }, (_, i) => ({ family: `N${i + 1}`, given: 'V' }));
   assert.equal(chicagoAuthorList(p(1), L), 'N1, V');
-  assert.equal(chicagoAuthorList(p(2), L), 'N1, V, und V N2');
-  assert.equal(chicagoAuthorList(p(3), L), 'N1, V, V N2, und V N3');
+  // Deutsch ohne Komma vor «und» (das Serienkomma ist englisch, s. sources-format-rules).
+  assert.equal(chicagoAuthorList(p(2), L), 'N1, V und V N2');
+  assert.equal(chicagoAuthorList(p(3), L), 'N1, V, V N2 und V N3');
   assert.ok(chicagoAuthorList(p(10), L).includes('und V N10'), 'bis 10 vollstaendig');
   const eleven = chicagoAuthorList(p(11), L);
   assert.ok(eleven.endsWith('u. a.'));

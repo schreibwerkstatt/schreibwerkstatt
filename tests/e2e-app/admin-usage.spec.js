@@ -199,11 +199,14 @@ test('Chat-Tab: Bewertungs-Filter schickt feedback=down und zeigt die Bewertung'
   await page.evaluate(() => { location.hash = '#admin/usage/chat'; });
   await first;
   const pane = page.locator('[x-show="adminUsageTab === \'chat\'"]');
-  await expect(pane.locator('.admin-usage-filter label')).toHaveCount(2);
+  const feedback = pane.locator('.admin-usage-filter-field .tabs-btn');
+  await expect(feedback).toHaveCount(3);
+  await expect(feedback.first()).toHaveAttribute('aria-pressed', 'true');
   const req = page.waitForRequest(r => new URL(r.url()).pathname === '/admin/usage/chat'
     && new URL(r.url()).searchParams.get('feedback') === 'down');
-  await page.evaluate(() => { Alpine.$data(document.querySelector('.card--admin-usage')).adminUsageChatFeedback = 'down'; });
+  await feedback.nth(1).click();
   await req;
+  await expect(feedback.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(pane.locator('table.data-table tbody tr').last()).toContainText('👎');
   await expect(pane.locator('table.data-table tbody tr').last()).toContainText('m-x');
 });

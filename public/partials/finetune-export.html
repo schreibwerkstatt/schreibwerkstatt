@@ -177,20 +177,10 @@
             <input type="text" id="ft-max-seq-tokens" name="ft-max-seq-tokens" x-data="numInput({ step: 512, min: 0, max: 16384 })" x-modelable="value" x-model="finetuneMaxSeqTokens" class="form-num">
           </label>
         </div>
-        <label class="form-check">
-          <input type="checkbox" id="ft-emit-text" name="ft-emit-text" x-model="finetuneEmitText">
-          <span>
-            <span class="form-check-title" x-text="$app.t('finetune.unsloth.emitText')"></span>
-            <span class="form-check-desc" x-text="$app.t('finetune.unsloth.emitText.desc')"></span>
-          </span>
-        </label>
-        <label class="form-check">
-          <input type="checkbox" id="ft-truncate-long" name="ft-truncate-long" x-model="finetuneTruncateLong">
-          <span>
-            <span class="form-check-title" x-text="$app.t('finetune.unsloth.truncateLong')"></span>
-            <span class="form-check-desc" x-text="$app.t('finetune.unsloth.truncateLong.desc')"></span>
-          </span>
-        </label>
+        <div x-data="toggleSwitch({ id: 'ft-emit-text', label: () => $app.t('finetune.unsloth.emitText'), desc: () => $app.t('finetune.unsloth.emitText.desc') })"
+             x-modelable="value" x-model="finetuneEmitText"></div>
+        <div x-data="toggleSwitch({ id: 'ft-truncate-long', label: () => $app.t('finetune.unsloth.truncateLong'), desc: () => $app.t('finetune.unsloth.truncateLong.desc') })"
+             x-modelable="value" x-model="finetuneTruncateLong"></div>
       </div>
     </div>
   </div>

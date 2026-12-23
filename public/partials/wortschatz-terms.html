@@ -31,7 +31,7 @@
       <thead><tr>
         <th x-bind="sortTh('term')" x-text="$app.t('wortschatz.col.term')"></th>
         <th x-bind="sortTh('count')" x-text="$app.t('wortschatz.col.count')"></th>
-        <th x-bind="sortTh('chapter_spread')" x-text="$app.t('wortschatz.col.spread')"></th>
+        <th x-bind="sortTh('chapter_spread')" x-show="wortschatzHasSpread" x-text="$app.t('wortschatz.col.spread')"></th>
         <th x-bind="sortTh('keyness')" x-show="wortschatzHasKeyness" x-text="$app.t('wortschatz.col.keyness')"></th>
         <th x-text="$app.t('wortschatz.col.firstPage')"></th>
       </tr></thead>
@@ -47,13 +47,13 @@
                     x-text="wsForms(t.forms)"></span>
             </td>
             <td class="wortschatz-num" x-text="wsNum(t.count)"></td>
-            <td class="wortschatz-num" x-text="wsNum(t.chapter_spread)"></td>
+            <td class="wortschatz-num" x-show="wortschatzHasSpread" x-text="wsNum(t.chapter_spread)"></td>
             <td class="wortschatz-num" x-show="wortschatzHasKeyness">
               <span class="tag" :class="wsKeynessClass(t.keyness)" x-text="wsNum(t.keyness, 1)"></span>
             </td>
             <td>
               <button type="button" class="entity-ref" x-show="t.first_page_id"
-                      x-entity-ref="{ type: 'seite', id: t.first_page_id, label: t.first_page_name || undefined, snippet: t.first_form || t.term }"></button>
+                      x-entity-ref="{ type: 'seite', id: t.first_page_id, label: t.first_page_name || undefined, snippet: t.first_form || t.term, loose: true }"></button>
             </td>
           </tr>
         </template>

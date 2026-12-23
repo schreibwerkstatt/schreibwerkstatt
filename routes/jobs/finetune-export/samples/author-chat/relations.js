@@ -6,6 +6,14 @@ const { declineName, capFirst, contract } = require('../core-facts/naming');
 const { joinList } = require('../core-facts/events');
 const { SCHICHT_PROSA } = require('./figures');
 
+// Figurentyp (figures.typ, public/js/book/figur-typen.js) im Plural, wie ein
+// Leser fragt. «andere» und unbekannte Typen tragen keine Liste.
+const TYPE_PLURAL = {
+  de: { hauptfigur: 'Hauptfiguren', antagonist: 'Gegenspieler', mentor: 'Mentoren', nebenfigur: 'Nebenfiguren', randfigur: 'Randfiguren' },
+  en: { hauptfigur: 'main characters', antagonist: 'antagonists', mentor: 'mentors', nebenfigur: 'supporting characters', randfigur: 'minor characters' },
+};
+const MAX_TYPE_LIST = 20;
+
 // Block 12-16: Cast-Aggregate + Familien + Macht + Tags
 function buildRelationSamples(ctx) {
   const { langIsEn, figRows, figById, pushQA, displayName } = ctx;
@@ -21,60 +29,41 @@ function buildRelationSamples(ctx) {
   // Kernwissen in ../core-facts/relations.js; hier bleiben die Sammellisten.
 
   // ── Cast-Aggregate (Figurentyp-Übersicht) ────────────────────────────
-  // Gruppiert Figuren nach figures.typ (Hauptfigur, Nebenfigur, Statist, …).
-  // Liefert Gesamt-Übersichten („Wer sind die Hauptfiguren?") und Per-Figur-
-  // Rollen-Q&A („Welche Rolle spielt X im Buch?").
+  // Gruppiert Figuren nach figures.typ (Persistenz-Key, kleingeschrieben).
+  // Liefert Übersichten je Typ («Wer sind die Hauptfiguren?») und Per-Figur-
+  // Rollen-Q&A («Welche Rolle spielt X im Buch?»). Keine Gesamtzahl der
+  // Figuren: sie zählt den Analyse-Katalog (jede einmal erwähnte Randfigur),
+  // nicht, was ein Leser als Figur kennt. Eine Typ-Liste nur, wenn sie
+  // vollständig in die Antwort passt — 20 von 600 Randfiguren als «die
+  // Randfiguren» wäre falsch.
   {
-    const figsByType = new Map(); // typLower → { label, items }
+    const figsByType = new Map(); // typ-Key → Figuren
     for (const f of figRows) {
-      const typRaw = (f.typ || '').trim();
-      if (!typRaw) continue;
-      const key = typRaw.toLowerCase();
-      if (!figsByType.has(key)) figsByType.set(key, { label: typRaw, items: [] });
-      figsByType.get(key).items.push(f);
+      const key = (f.typ || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!figsByType.has(key)) figsByType.set(key, []);
+      figsByType.get(key).push(f);
     }
 
-    // Buchweite Gesamtübersicht
-    const totalFigs = figRows.length;
-    if (totalFigs > 0) {
-      const breakdown = [...figsByType.entries()]
-        .sort((a, b) => b[1].items.length - a[1].items.length)
-        .map(([, g]) => `${g.items.length}× ${g.label}`)
-        .join(', ');
-      pushQA('authorChat|cast-count',
-        langIsEn ? 'How many characters are in the book?' : 'Wie viele Figuren hat das Buch?',
-        breakdown
-          ? (langIsEn
-              ? `${totalFigs} characters in total (${breakdown}).`
-              : `Insgesamt ${totalFigs} Figuren (${breakdown}).`)
-          : (langIsEn ? `${totalFigs} characters in total.` : `Insgesamt ${totalFigs} Figuren.`));
-    }
-
-    // Per Typ: Liste der Figuren mit kurzer Beschreibung
-    for (const [key, group] of figsByType) {
-      const names = group.items.map(f => f.name);
-      if (!names.length) continue;
-      const labelLow = group.label.toLowerCase();
-      const richLines = group.items.slice(0, 20).map(f => {
-        const desc = (f.beschreibung || '').trim();
-        const short = desc ? desc.split(/(?<=[.!?])\s/)[0] : '';
-        return short ? `${f.name} — ${short}` : f.name;
-      }).join('; ');
-
-      // Mehrere Frageparaphrasen pro Typ
-      const typeQs = langIsEn
-        ? [`Who are the ${labelLow}s in the book?`,
-           `Which characters are ${labelLow}s?`,
-           `List the ${labelLow}s.`]
-        : [`Wer sind die ${group.label}n des Romans?`,
-           `Welche Figuren sind ${group.label}n?`,
-           `Nenne mir die ${group.label}n.`];
-      for (let qi = 0; qi < typeQs.length; qi++) {
-        pushQA('authorChat|cast-type|' + key + '|' + qi, typeQs[qi], richLines || names.join(', '));
+    for (const [key, items] of figsByType) {
+      const label = TYPE_PLURAL[langIsEn ? 'en' : 'de'][key];
+      if (label && items.length <= MAX_TYPE_LIST) {
+        const richLines = items.map(f => {
+          const desc = (f.beschreibung || '').trim();
+          const short = desc ? desc.split(/(?<=[.!?])\s/)[0] : '';
+          return short ? `${f.name} — ${short}` : f.name;
+        }).join('; ');
+        // Mehrere Frageparaphrasen pro Typ
+        const typeQs = langIsEn
+          ? [`Who are the ${label} in the book?`, `Which characters are ${label}?`, `List the ${label}.`]
+          : [`Wer sind die ${label} im Buch?`, `Welche Figuren sind ${label}?`, `Nenne mir die ${label}.`];
+        for (let qi = 0; qi < typeQs.length; qi++) {
+          pushQA('authorChat|cast-type|' + key + '|' + qi, typeQs[qi], richLines, { unit: 'cast-type:' + key });
+        }
       }
 
       // Pro Figur dieser Typ-Klasse: Rollen-Q&A
-      for (const f of group.items) {
+      for (const f of items) {
         const phrase = figureTypePhrase(f.typ, genderOf(f), langIsEn);
         if (!phrase || !proper(f.fig_id)) continue;
         const name = ctx.figNameInfo?.get(f.fig_id)?.name || f.name;

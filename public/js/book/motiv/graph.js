@@ -486,7 +486,7 @@ export const graphMethods = {
   // ── Graph-Kontextmenü (Rechtsklick auf Knoten / leere Fläche) ────────────
   // Mechanik aus action-menu.js (an der Maus verankert); Ziel = Knoten-ID.
   openGraphMenu(ev, nodeId) {
-    this.openActionMenu(ev, `motivgraph:${nodeId || 'canvas'}`, nodeId || null);
+    this.openActionMenu(ev, `motivgraph:${nodeId || 'canvas'}`, nodeId || null, { mark: false });
   },
   // Dasselbe Menü am Baum-Eintrag im Seitenpanel (⋯, Rechtsklick, Long-Press):
   // eigener Schlüssel `motivtree:` (anderer Anker), gleiches Ziel (Knoten-ID).

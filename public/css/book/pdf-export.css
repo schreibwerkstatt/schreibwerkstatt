@@ -119,27 +119,6 @@
 }
 .pdfx-hf-rowhead small { color: var(--color-muted); font-size: 0.72em; }
 
-/* === Checkbox-Label ===
-   Inline-Variante (steht in .card-form-field), sowie eine
-   Leading-Variante als alleinstehender Toggle (vor x-if-gated Inhalt). */
-.pdfx-check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  font-size: var(--font-size-sm);
-  color: var(--color-text);
-  cursor: pointer;
-  margin-right: var(--space-lg);
-}
-.pdfx-check + .pdfx-check { margin-top: var(--space-5); }
-/* Checkbox-Gruppe als Wertspalte beginnt mit Text: Beschriftung ohne den
-   Feld-Innenabstand von .card-form-label (wie bei .form-check). */
-.card-form-row:has(> * > .pdfx-check:first-child) > .card-form-label { padding-top: 0; }
-.pdfx-check--leading {
-  display: flex;
-  margin-bottom: var(--space-10);
-}
-
 /* === Schrift-Tab: Gruppe + Rolle-Akkordeon ===
    Jede Rolle ist via .collapsible-toggle aufklappbar (Pattern aus DESIGN.md).
    Body default offen; alle anderen Rollen zu, damit die Liste kurz bleibt. */

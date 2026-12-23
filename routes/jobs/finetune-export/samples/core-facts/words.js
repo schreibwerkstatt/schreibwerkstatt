@@ -127,6 +127,56 @@ const KIN_WORDS = [
   [/\b(ehemann|ehefrau|gatte|gattin|husband|wife)\b/i, 'ehepartner'],
 ];
 
+// Rollen- und Verwandtschaftswörter eines Texts als Map Typ → Set(Geschlecht)
+// (Prüfung der KI-Fragevarianten, ai-paraphrase.js#keepsQuestion): «Mutter» →
+// elternteil/f, «Eltern» und «verheiratet» → Geschlecht offen ('n'). Wortschatz
+// aus ROLE_DE/ROLE_EN plus Plural- und Umgangsformen. «Partner» allein trägt
+// keinen Typ (`partner`, passt zu jeder Paarbeziehung); «früher»/«former»
+// markieren die frühere Beziehung, «business» die geschäftliche.
+const ROLE_TERMS = (() => {
+  const m = new Map();
+  const add = (w, typ, g) => { const k = w.toLowerCase(); if (!m.has(k)) m.set(k, [typ, g]); };
+  for (const [typ, by] of Object.entries(ROLE_DE)) {
+    for (const g of ['m', 'f', 'n']) if (!/\s/.test(by[g][0])) add(by[g][0], typ, g);
+  }
+  for (const [typ, by] of Object.entries(ROLE_EN)) {
+    for (const g of ['m', 'f', 'n']) if (!/\s/.test(by[g])) add(by[g], typ, by.m === by.f ? 'n' : g);
+  }
+  const extra = {
+    elternteil: { n: ['eltern', 'parents', 'parent'], m: ['väter', 'papa', 'dad'], f: ['mütter', 'mama', 'mum', 'mom'] },
+    kind: { n: ['kinder', 'children'], m: ['söhne'], f: ['töchter'] },
+    geschwister: { n: ['siblings'], m: ['brüder'], f: [] },
+    ehepartner: { n: ['verheiratet', 'heiratet', 'geheiratet', 'heiraten', 'hochzeit', 'heirat', 'married', 'marry', 'marries', 'spouses', 'wedding'], m: ['mann', 'gatte'], f: ['frau', 'gattin', 'wives'] },
+    partner: { n: ['partner', 'partners'], m: [], f: ['partnerin', 'partnerinnen'] },
+    ex_partner: { n: ['früher', 'frühere', 'früherer', 'früheren', 'ehemalig', 'ehemalige', 'ehemaliger', 'ehemaligen', 'former', 'ex', 'exfrau', 'exmann'], m: [], f: [] },
+    geschaeft: { n: ['business'], m: [], f: [] },
+  };
+  for (const [typ, by] of Object.entries(extra)) for (const g of ['n', 'm', 'f']) for (const w of by[g]) add(w, typ, g);
+  // «kind» ist im Englischen meist «Art» («What kind of …»), nicht «Kind».
+  m.delete('kind');
+  add('kindes', 'kind', 'n');
+  return m;
+})();
+const ROLE_SUFFIXES = ['nen', 'ern', 'en', 'er', 'es', 's', 'n', 'e'];
+
+function roleTermsIn(text) {
+  const out = new Map();
+  for (const tok of String(text || '').toLowerCase().match(/\p{L}+/gu) || []) {
+    let hit = ROLE_TERMS.get(tok);
+    for (const suf of ROLE_SUFFIXES) {
+      if (hit) break;
+      if (tok.length > suf.length + 2 && tok.endsWith(suf)) hit = ROLE_TERMS.get(tok.slice(0, -suf.length));
+    }
+    if (!hit) continue;
+    if (!out.has(hit[0])) out.set(hit[0], new Set());
+    out.get(hit[0]).add(hit[1]);
+  }
+  return out;
+}
+
+// Entfernte Verwandtschaftswörter eines Texts (DISTANT_KIN), klein geschrieben.
+const distantKinIn = (text) => new Set((String(text || '').match(new RegExp(DISTANT_KIN.source, 'gi')) || []).map(w => w.toLowerCase()));
+
 // Possessivpronomen der Person `ownerGender` vor einem Nomen des Genus `nounG`:
 // «sein Sohn», «ihre Tochter». null bei unbestimmtem Geschlecht.
 function possessive(ownerGender, nounG, langIsEn) {
@@ -270,5 +320,6 @@ module.exports = {
   figureTier, datOf, genderOf, genitive, roleNoun, inverseTyp, roleStatement, possessive,
   figureTypePhrase, pronoun, firstSentences, roleArticle, descFitsType, rolePhrase, cleanBeruf, isAdverbialWhen, isStatus,
   berufHead, isSingleJob, jobInSentence, isOwnLifeEvent, ownBirthYear,
+  roleTermsIn, distantKinIn,
   FAMILY_TYPES, DISTANT_KIN, ART_DEF, ART_INDEF, ROLE_DE, UNIQUE_ROLES, PLACEHOLDER_NAME,
 };

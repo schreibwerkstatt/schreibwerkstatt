@@ -79,7 +79,7 @@
 
     <div class="share-create__row">
       <label class="share-create__label" x-text="$app.t('share.expires.label')"></label>
-      <input type="datetime-local" x-model="createExpiresAt" class="share-create__input">
+      <input type="datetime-local" x-model="createExpiresAt" class="date-input">
       <span class="share-create__hint" x-text="$app.t('share.expires.never')"></span>
     </div>
 
@@ -101,7 +101,8 @@
 
     <div class="share-list__rows">
     <template x-for="link in links" :key="link.token">
-      <article class="share-row" :class="'share-row--' + linkStatus(link)">
+      <article class="share-row" :class="'share-row--' + linkStatus(link)"
+               @contextmenu="shareOpenMenu($event, link)" x-long-press>
         <div class="share-row__head">
           <div class="share-row__meta">
             <span class="badge" :class="'badge--' + linkStatus(link)"
@@ -135,6 +136,9 @@
                     @click="toggleStats(link)"
                     :aria-expanded="expandedStatsToken === link.token ? 'true' : 'false'"
                     x-text="expandedStatsToken === link.token ? $app.t('share.stats.hide') : $app.t('share.stats.show')"></button>
+            <button type="button" class="icon-btn icon-btn--ghost" aria-haspopup="menu"
+                    :aria-expanded="isActionMenuOpen('share:' + link.token)" @click="shareOpenMenu($event, link)"
+                    :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
           </div>
         </div>
 
@@ -202,7 +206,7 @@
             <label class="share-create__label" x-text="$app.t('share.intro.label')"></label>
             <textarea x-model="editIntro" rows="3" maxlength="2000" data-spellcheck="spelling" class="share-create__textarea"></textarea>
             <label class="share-create__label" x-text="$app.t('share.expires.label')"></label>
-            <input type="datetime-local" x-model="editExpiresAt" class="share-create__input">
+            <input type="datetime-local" x-model="editExpiresAt" class="date-input">
             <template x-if="link.kind !== 'page'">
               <div x-data="toggleSwitch({ label: () => $app.t('share.create.toc') })"
                    x-modelable="value" x-model="editShowToc"></div>
@@ -226,17 +230,9 @@
           </div>
         </template>
 
-        <div class="share-row__actions">
-          <template x-if="link.mine !== false && editingToken !== link.token && linkStatus(link) === 'active'">
-            <button type="button" class="icon-btn icon-btn--ghost" @click="startEdit(link)" :data-tip="$app.t('share.edit')" :aria-label="$app.t('share.edit')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg></button>
-          </template>
-          <template x-if="linkStatus(link) === 'active' || (link.creator_access === false && !link.revoked_at)">
-            <button type="button" class="icon-btn icon-btn--ghost" @click="revokeLink(link.token)" :data-tip="$app.t('share.revoke')" :aria-label="$app.t('share.revoke')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
-          </template>
-        </div>
-
       </article>
     </template>
     </div><!-- /.share-list__rows -->
   </section>
+  <!-- @include share-links-menu -->
 </div>

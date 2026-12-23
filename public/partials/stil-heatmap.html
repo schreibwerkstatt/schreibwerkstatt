@@ -113,7 +113,10 @@
                     :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
           </div>
           <div class="heatmap-detail-list">
-            <template x-if="stilDetail.entries.length === 0">
+            <template x-if="stilDetail.error">
+              <div class="card-status card-status--error" x-text="stilDetail.error"></div>
+            </template>
+            <template x-if="!stilDetail.error && stilDetail.entries.length === 0">
               <div class="muted-msg" x-text="$app.t('stil.detail.empty')"></div>
             </template>
             <template x-for="page in stilDetail.entries" :key="page.page_id">

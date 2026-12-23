@@ -23,9 +23,16 @@ const {
 const { aiCall, getPrompts } = require('../../shared');
 const { extractName, nameRegex } = require('../lib/names');
 const { clipAtSentence, splitParagraphs } = require('../lib/text');
-const { augmentConcurrency, augmentMaxTokens, augmentVersionTag, sha1, trimInstr, pmap } = require('../lib/augment-util');
+const { aiTry, augmentConcurrency, augmentMaxTokens, augmentVersionTag, sha1, trimInstr, pmap } = require('../lib/augment-util');
 
 const REVERSE_PROMPTS_PER_PAGE_DEFAULT = 4;
+
+// Namensformen einer Figur, nach denen in Fragen und Antworten gesucht wird:
+// Name ohne Klammerzusatz, Kurzname, Vorname (ab drei Zeichen).
+function nameForms(f) {
+  const full = String(f?.name || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  return [...new Set([full, String(f?.kurzname || '').trim(), full.split(' ')[0]])].filter(n => n.length >= 3);
+}
 const FACT_QA_PER_ENTITY_DEFAULT = 4;
 
 async function buildAiAugmentSamples(ctx) {
@@ -39,7 +46,6 @@ async function buildAiAugmentSamples(ctx) {
     prompts,
     augmentSystem: prompts.buildFinetuneAugmentSystem(ctx.langIsEn),
     versionTag: augmentVersionTag(ctx, prompts),
-    tok: { in: 0, out: 0, ms: 0 },
   };
 
   if (ai.reversePrompts)     await buildReversePromptSamples(subCtx);
@@ -54,7 +60,11 @@ async function buildReversePromptSamples(ctx) {
     bookIdInt, userEmail, pageContents, prompts, augmentSystem, versionTag, jobId, logger, tok,
   } = ctx;
   const { minChars, maxChars } = opts;
-  const n = Math.max(1, Math.min(8, opts.ai.reversePromptsPerPage || REVERSE_PROMPTS_PER_PAGE_DEFAULT));
+  // Nicht mehr Anweisungen als finalize.js je Antwort behält (`maxPerAnswer`):
+  // alle teilen den Abschnittstext als Antwort, der Rest fiele dort weg.
+  const perAnswer = Math.floor(Number(opts.maxPerAnswer ?? 2));
+  const want = Math.max(1, Math.min(8, opts.ai.reversePromptsPerPage || REVERSE_PROMPTS_PER_PAGE_DEFAULT));
+  const n = perAnswer > 0 ? Math.min(want, perAnswer) : want;
 
   // Eligible Pages: nur in der Längen-Range, sonst sind weder Original-Page-
   // Sample noch Reverse-Prompt-Variation sinnvoll.
@@ -77,13 +87,8 @@ async function buildReversePromptSamples(ctx) {
         chapter: p.chapter || '',
         pageTitle: p.title || '',
       });
-      try {
-        result = await aiCall(jobId, tok, prompt, augmentSystem, null, null, 800, 0.25, augmentMaxTokens(800), undefined, prompts.SCHEMA_FT_REVERSE_PROMPTS);
-      } catch (err) {
-        if (err.name === 'AbortError') throw err;
-        logger.warn(`reverse-prompts: page=${p.id} fehlgeschlagen: ${err.message}`);
-        return;
-      }
+      result = await aiTry(ctx, 'reverse-prompts', `page=${p.id}`, () =>
+        aiCall(jobId, tok, prompt, augmentSystem, null, null, 800, 0.25, augmentMaxTokens(800), undefined, prompts.SCHEMA_FT_REVERSE_PROMPTS));
       if (!result || !Array.isArray(result.instructions)) return;
       saveFinetuneAiCache(bookIdInt, userEmail, 'reverse-prompts', scopeKey, sig, versionTag, result);
     }
@@ -147,7 +152,9 @@ async function buildFactQASamples(ctx) {
     entities.push({
       scope: 'fact-qa',
       scopeKey: `figur:${f.fig_id || f.pk}`,
+      unit: f.fig_id ? 'fig:' + f.fig_id : null,
       kindLabel: langIsEn ? 'character' : 'Figur',
+      names: nameForms(f),
       json,
     });
   }
@@ -171,12 +178,21 @@ async function buildFactQASamples(ctx) {
     entities.push({
       scope: 'fact-qa',
       scopeKey: `ort:${l.loc_id || l.pk}`,
+      unit: l.loc_id ? 'loc:' + l.loc_id : null,
       kindLabel: langIsEn ? 'location' : 'Ort',
+      names: [l.name.trim()],
       json,
     });
   }
 
   if (!entities.length) return;
+
+  // Paare aus der Beziehungsprüfung (lib/relation-check.js): ein Paar, das
+  // beide Figuren eines gesperrten Paars nennt, könnte den Widerspruch lehren.
+  const blockedPairs = [...(ctx.relationExcluded || [])].map(k => k.split('|').map(id => figById.get(id)).filter(Boolean))
+    .filter(p => p.length === 2).map(p => p.map(nameForms));
+  const names = (text, forms) => forms.some(n => nameRegex(n).test(text));
+  const touchesBlocked = (text) => blockedPairs.some(([a, b]) => names(text, a) && names(text, b));
 
   let processed = 0;
   await pmap(entities, augmentConcurrency(ctx.aiModel), async (ent) => {
@@ -191,13 +207,8 @@ async function buildFactQASamples(ctx) {
         langIsEn,
         bookName,
       });
-      try {
-        result = await aiCall(jobId, tok, prompt, augmentSystem, null, null, 1200, 0.3, augmentMaxTokens(1200), undefined, prompts.SCHEMA_FT_FACT_QA);
-      } catch (err) {
-        if (err.name === 'AbortError') throw err;
-        logger.warn(`fact-qa: ${ent.scopeKey} fehlgeschlagen: ${err.message}`);
-        return;
-      }
+      result = await aiTry(ctx, 'fact-qa', ent.scopeKey, () =>
+        aiCall(jobId, tok, prompt, augmentSystem, null, null, 1200, 0.3, augmentMaxTokens(1200), undefined, prompts.SCHEMA_FT_FACT_QA));
       if (!result || !Array.isArray(result.qa)) return;
       saveFinetuneAiCache(bookIdInt, userEmail, ent.scope, ent.scopeKey, sig, versionTag, result);
     }
@@ -208,12 +219,16 @@ async function buildFactQASamples(ctx) {
       const q = trimInstr(pair.frage);
       const a = (pair.antwort || '').trim();
       if (q.length < 6 || a.length < 20) continue;
+      // Jede Frage steht für sich: ohne Namen («Welchen Beruf hat sie?») weiss
+      // niemand, wer gemeint ist.
+      if (!names(q, ent.names) || touchesBlocked(q + ' ' + a)) continue;
       const key = q.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
       samples.push({
         id: `aiQA|${ent.scopeKey}|${variantIdx++}`,
         type: 'aiAugment',
+        ...(ent.unit ? { unit: ent.unit } : {}),
         messages: [
           { role: 'system', content: unifiedSys },
           { role: 'user', content: q },
@@ -241,6 +256,29 @@ function voiceStyleSamples(name, paragraphs) {
   return pool.slice(0, VOICE_SAMPLES).map(p => clipAtSentence(p, VOICE_SAMPLE_CHARS));
 }
 
+// Jahreszahlen und Figuren eines Texts. Eine Namensform, die mehrere Figuren
+// tragen («Herr»), zählt für keine.
+const YEAR = /(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)/g;
+function figureIndex(figRows) {
+  const owners = new Map();
+  for (const f of figRows || []) {
+    for (const n of nameForms(f)) {
+      if (!owners.has(n)) owners.set(n, new Set());
+      owners.get(n).add(f.fig_id ?? f.pk);
+    }
+  }
+  return [...owners].filter(([, ids]) => ids.size === 1).map(([n, ids]) => [nameRegex(n), [...ids][0]]);
+}
+const figuresIn = (text, index) => new Set(index.filter(([re]) => re.test(text)).map(([, id]) => id));
+const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
+// Die Neufassung behält die Fakten, die sich prüfen lassen: dieselben
+// Jahreszahlen, dieselben Figuren — keine fehlt, keine kommt dazu.
+function voiceFactsKept(original, rewrite, index) {
+  const years = (t) => new Set(String(t).match(YEAR) || []);
+  return sameSet(years(original), years(rewrite)) && sameSet(figuresIn(original, index), figuresIn(rewrite, index));
+}
+
 async function rewriteAnswersInBookVoice(ctx) {
   const {
     samples, langIsEn, bookName, voiceTargets, pageContents,
@@ -249,6 +287,8 @@ async function rewriteAnswersInBookVoice(ctx) {
   if (!voiceTargets?.size) return;
   const paragraphs = pageContents.flatMap(p => splitParagraphs(p.text || ''));
   const rewritten = new Map();
+  const figIndex = figureIndex(ctx.figRows);
+  let factDrift = 0;
 
   await pmap([...voiceTargets], augmentConcurrency(ctx.aiModel), async ([key, t]) => {
     const styleSamples = voiceStyleSamples(t.name, paragraphs);
@@ -261,13 +301,8 @@ async function rewriteAnswersInBookVoice(ctx) {
           : (langIsEn ? 'the location' : 'dem Ort'),
         name: t.name, text: t.text, styleSamples, langIsEn, bookName,
       });
-      try {
-        result = await aiCall(jobId, tok, prompt, augmentSystem, null, null, Math.max(400, t.text.length), 0.3, augmentMaxTokens(t.text.length * 1.5), undefined, prompts.SCHEMA_FT_VOICE_REWRITE);
-      } catch (err) {
-        if (err.name === 'AbortError') throw err;
-        logger.warn(`voice-rewrite: ${key} fehlgeschlagen: ${err.message}`);
-        return;
-      }
+      result = await aiTry(ctx, 'voice-rewrite', key, () =>
+        aiCall(jobId, tok, prompt, augmentSystem, null, null, Math.max(400, t.text.length), 0.3, augmentMaxTokens(t.text.length * 1.5), undefined, prompts.SCHEMA_FT_VOICE_REWRITE));
       if (!result || typeof result.antwort !== 'string') return;
       saveFinetuneAiCache(bookIdInt, userEmail, 'voice-rewrite', key, sig, versionTag, result);
     }
@@ -275,6 +310,9 @@ async function rewriteAnswersInBookVoice(ctx) {
     // Ausreisser (leer, abgeschweift) behalten die Analyse-Antwort: lieber der
     // falsche Ton als eine Antwort, deren Fakten niemand geprüft hat.
     if (a.length < 20 || a.length > t.text.length * 3 + 400) return;
+    // Fehlt ein Name oder ein Jahr, oder kommt eine Figur dazu, bleibt die
+    // Analyse-Antwort: die Neufassung ersetzt sie in allen Samples.
+    if (!voiceFactsKept(t.text, a, figIndex)) { factDrift++; return; }
     rewritten.set(key, a);
   });
 
@@ -286,7 +324,7 @@ async function rewriteAnswersInBookVoice(ctx) {
     replaced++;
   }
   ctx.counts.voiceRewritten = replaced;
-  logger.info(`AI-Augment voice-rewrite: ${rewritten.size}/${voiceTargets.size} Antworten neu gefasst, ${replaced} Samples ersetzt.`);
+  logger.info(`AI-Augment voice-rewrite: ${rewritten.size}/${voiceTargets.size} Antworten neu gefasst, ${replaced} Samples ersetzt, ${factDrift} mit abweichenden Namen/Jahren verworfen.`);
 }
 
-module.exports = { buildAiAugmentSamples, rewriteAnswersInBookVoice };
+module.exports = { buildAiAugmentSamples, rewriteAnswersInBookVoice, voiceFactsKept, figureIndex };

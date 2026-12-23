@@ -16,10 +16,30 @@ import { caretRangeAt } from '../../utils/caret-point.js';
 
 const CLIPBOARD_HANDLERS = { paste: handleEditorPaste, cut: handleEditorCut };
 
+// Liegt der erste (dir < 0) bzw. letzte (dir > 0) Kindblock `edge` ganz
+// zwischen Blockrand und Caret? Der Caret steht dann in einem anderen
+// Kindknoten des Blocks; vor dem ersten bzw. hinter dem letzten Element
+// können nur Text-/Kommentar-Knoten stehen, die dann nicht dahinter liegen.
+function edgeBeforeCaret(el, edge, node, dir) {
+  let top = node;
+  while (top && top.parentNode !== el) top = top.parentNode;
+  if (!edge || !top || top === edge) return false;
+  for (let n = dir < 0 ? edge.previousSibling : edge.nextSibling; n; n = dir < 0 ? n.previousSibling : n.nextSibling) {
+    if (n === top) return false;
+  }
+  return true;
+}
+
 // Steht der (eingeklappte) Caret in der ersten (dir < 0) bzw. letzten (dir > 0)
 // Zeile des Blocks? Dann führt Pfeil hoch/runter in den Nachbarabschnitt.
 // Geprüft über den Text vor/nach dem Caret: leer → Rand; sonst liegt alles
 // davor bzw. danach auf derselben Zeile wie der Caret (Zeilenrechtecke).
+//
+// Abkürzung vor den Zeilenrechtecken: die des ganzen Rests sind in einem
+// langen Abschnitt tausende, und das bei jedem Pfeil-Tastendruck. Liegt der
+// Caret nicht im ersten (bzw. letzten) Kindblock, gehört dieser ganz zum Rest
+// und seine Box zu dessen Rechtecken — ragt sie über die Caret-Zeile hinaus,
+// steht das Ergebnis (false) ohne die übrigen fest.
 export function caretAtLineEdge(el, dir) {
   const sel = window.getSelection?.();
   if (!sel?.rangeCount || !sel.isCollapsed) return false;
@@ -31,9 +51,15 @@ export function caretAtLineEdge(el, dir) {
   else rest.setStart(r.startContainer, r.startOffset);
   if (!rest.toString().trim()) return true;
   const caret = r.getClientRects()[0] || r.getBoundingClientRect();
-  const lines = Array.from(rest.getClientRects()).filter((x) => x.height > 0);
-  if (!caret || !caret.height || !lines.length) return false;
+  if (!caret || !caret.height) return false;
   const tol = caret.height / 2;
+  const edge = dir < 0 ? el.firstElementChild : el.lastElementChild;
+  if (edgeBeforeCaret(el, edge, r.startContainer, dir)) {
+    const box = edge.getBoundingClientRect();
+    if (box.height > 0 && (dir < 0 ? box.top < caret.top - tol : box.bottom > caret.bottom + tol)) return false;
+  }
+  const lines = Array.from(rest.getClientRects()).filter((x) => x.height > 0);
+  if (!lines.length) return false;
   return dir < 0
     ? Math.min(...lines.map((x) => x.top)) >= caret.top - tol
     : Math.max(...lines.map((x) => x.bottom)) <= caret.bottom + tol;

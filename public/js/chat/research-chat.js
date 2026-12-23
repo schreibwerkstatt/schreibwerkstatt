@@ -6,6 +6,7 @@ import {
 } from './research-chat-render.js';
 import { researchProposalMethods } from './research-chat-proposals.js';
 import { researchChangeMethods } from './research-chat-changes.js';
+import { researchSubmissionMethods } from './research-chat-submissions.js';
 import { makeChatIdeeProposalMethods } from './chat-idee-proposals.js';
 import { takePendingResearchAsk } from './research-chat-ask.js';
 
@@ -13,6 +14,7 @@ import { takePendingResearchAsk } from './research-chat-ask.js';
 // Recherche-Chat), damit die Karte nur dieses Modul importiert.
 export { researchProposalState } from './research-chat-proposals.js';
 export { researchChangeState } from './research-chat-changes.js';
+export { researchSubmissionCardState } from './research-chat-submissions.js';
 export { installResearchChatAskBridge, RESEARCH_CHAT_ASK_PENDING } from './research-chat-ask.js';
 
 // Recherche-Chat-Methoden (gespreadet in die rechercheCard). Agentischer Chat
@@ -78,6 +80,7 @@ export const researchChatMethods = {
 
   ...researchProposalMethods,
   ...researchChangeMethods,
+  ...researchSubmissionMethods,
   ...makeChatIdeeProposalMethods('research'),
 
   ...makeChatMethods({
@@ -107,6 +110,8 @@ export const researchChatMethods = {
       book_name: ctx.$app.selectedBookName,
     }),
     sendUrl: '/jobs/research-chat',
+    // Übernommene Einreichungen gegen den Bestand prüfen (gelöscht → erneut übernehmbar).
+    onAfterSessionLoad: function () { this._loadResearchSubmissionIds(); },
     // Kontext-Chip an → Seite/Kapitel geht mit der Frage an den Server; das
     // Modell bekommt Name, Textauszug und dort verknüpftes Material.
     sendExtra: (ctx) => {

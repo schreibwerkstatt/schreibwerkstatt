@@ -394,3 +394,29 @@ test('Stil-Index: repetition_data.words zählt nur den Prosatext', () => {
   const idx = computePageIndex(text, { msgRanges, proseText: htmlToPlainText(stripMsgThreads(html)) });
   assert.equal(JSON.parse(idx.repetition_data).words, 4);
 });
+
+// ── Absatzgrenze = Satzgrenze (Stil-Metriken und Live-Stilmarkierungen) ─────
+
+test('sentenceRanges: Zeilenumbruch beendet einen Satz auch ohne Satzzeichen', () => {
+  const { sentenceRanges } = require('../../lib/sentence-split');
+  const text = 'Kapitel Eins\nSie ging nach Hause. Dann schlief sie';
+  assert.deepEqual(sentenceRanges(text).map(([a, b]) => text.slice(a, b).trim()),
+    ['Kapitel Eins', 'Sie ging nach Hause.', 'Dann schlief sie']);
+});
+
+test('htmlToBlockLines: zeichengleich mit htmlToPlainText bis auf die Blocktrenner', () => {
+  const { htmlToBlockLines } = require('../../lib/html-text');
+  const html = '<h2>Kapitel Eins</h2><p>Sie <em>ging</em> nach&nbsp;Hause</p><ul><li>eins<ul><li>zwei</li></ul></li></ul>'
+    + '<p>Vers eins<br>Vers zwei</p><pre class="mermaid">flowchart TD</pre><blockquote><p>Zitat.</p></blockquote>';
+  const lines = htmlToBlockLines(html);
+  assert.deepEqual(lines.split('\n'), ['Kapitel Eins', 'Sie ging nach Hause', 'eins', 'zwei', 'Vers eins', 'Vers zwei', 'Zitat.']);
+  assert.equal(lines.replace(/\n/g, ' '), htmlToPlainText(html));
+});
+
+test('Stil-Index: Überschrift ohne Punkt verschmilzt nicht mit dem Absatz darunter', () => {
+  const { pageTextForms, computePageStyle } = require('../../lib/page-style-index');
+  const html = '<h2>Der lange Abend am See</h2><p>Sie wartete am Ufer.</p><p>Er kam nicht</p>';
+  const idx = computePageStyle(pageTextForms(html), {});
+  assert.deepEqual(JSON.parse(idx.sentence_lens), [5, 4, 3]);
+  assert.equal(idx.sentences, 3);
+});

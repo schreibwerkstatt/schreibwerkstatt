@@ -65,7 +65,7 @@
             <template x-if="prov.card.pushDialogCanPublish()">
               <div class="card-form-row sync-push-schedule" x-id="['sched']">
                 <label class="card-form-label" :for="$id('sched')" x-text="t('sync.push.scheduleLabel')"></label>
-                <input type="datetime-local" class="card-form-input" :id="$id('sched')"
+                <input type="datetime-local" class="card-form-input date-input" :id="$id('sched')"
                        x-model="prov.card.pushDialog.scheduleAt">
               </div>
             </template>

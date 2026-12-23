@@ -111,17 +111,65 @@ test('rerank: Breaker öffnet nach transientem Ausfall, Folgeaufruf trifft den E
   let calls = 0;
   globalThis.fetch = async () => { calls++; return new Response('down', { status: 500 }); };
   await assert.rejects(rerankMod.rerank('q', ['a', 'b']), (e) => e.rerankDown === true && !e.breakerOpen);
-  assert.equal(calls, 4, 'ein Versuch + drei Retries');
+  assert.equal(calls, 2, 'Anfrage-Pfad: ein Versuch + ein Retry (dort wartet ein Mensch)');
 
   await assert.rejects(rerankMod.rerank('q', ['a', 'b']), (e) => e.breakerOpen === true);
-  assert.equal(calls, 4, 'offener Breaker trifft den Endpunkt nicht');
+  assert.equal(calls, 2, 'offener Breaker trifft den Endpunkt nicht');
 
   // Nach Reset (= Cooldown abgelaufen) wird wieder probiert; Erfolg schliesst.
   rerankMod._resetBreaker();
   globalThis.fetch = async () => { calls++; return Response.json({ results: [{ index: 1, relevance_score: 0.9 }] }); };
   const out = await rerankMod.rerank('q', ['a', 'b']);
   assert.deepEqual(out.map(o => o.index), [1]);
-  assert.equal(calls, 5);
+  assert.equal(calls, 3);
+});
+
+// Hintergrund-Jobs (Motiv-Scan, Beat-/Figuren-Anker, Kontinuitäts-Beleg): niemand
+// wartet, darum die Retries des Embedding-Index-Laufs mit wachsendem Backoff (ein
+// Container-Neustart dauert ~80 s). Ein kurzer Ausfall im Anfrage-Pfad pausiert den
+// Hintergrund nicht; erst ein Hintergrund-Ausfall nach der langen Kette pausiert
+// beide — sonst liefe ein Anker-Lauf mit 90 Anfragen 90-mal die ~80-s-Kette.
+test('rerank background: Index-Retries, eigener Breaker erst nach der langen Kette', async (t) => {
+  const rerankMod = require('../../lib/rerank.js');
+  const appSettings = require('../../lib/app-settings.js');
+  const embed = require('../../lib/embed.js');
+  const origGet = appSettings.get, origEmbed = embed.isEnabled, origFetch = globalThis.fetch;
+  const origBase = rerankMod._testing.retryBaseMs;
+  t.after(() => {
+    appSettings.get = origGet; embed.isEnabled = origEmbed; globalThis.fetch = origFetch;
+    rerankMod._testing.retryBaseMs = origBase; rerankMod._resetBreaker();
+    embed._setIndexRetryBaseMs(2000);
+  });
+  const cfg = { 'rerank.enabled': true, 'rerank.host': 'http://rerank.test' };
+  appSettings.get = (k) => (k in cfg ? cfg[k] : origGet(k));
+  embed.isEnabled = () => true;
+  embed._setIndexRetryBaseMs(1);
+  rerankMod._testing.retryBaseMs = 1;
+  rerankMod._resetBreaker();
+
+  let calls = 0;
+  const down = async () => { calls++; return new Response('down', { status: 503 }); };
+  const up = async () => { calls++; return Response.json({ results: [{ index: 0, relevance_score: 0.5 }] }); };
+
+  // Anfrage-Pfad fällt aus → sein Breaker ist offen, der Hintergrund probiert trotzdem.
+  globalThis.fetch = down;
+  await assert.rejects(rerankMod.rerank('q', ['a']), (e) => e.rerankDown && !e.breakerOpen);
+  assert.equal(calls, 2);
+  await assert.rejects(rerankMod.rerank('q', ['a']), (e) => e.breakerOpen === true);
+  globalThis.fetch = up;
+  const out = await rerankMod.rerank('q', ['a'], { background: true });
+  assert.deepEqual(out.map(o => o.index), [0]);
+  assert.equal(calls, 3, 'Hintergrund liest den Breaker des Anfrage-Pfads nicht');
+  await rerankMod.rerank('q', ['a']);
+  assert.equal(calls, 4, 'Erfolg im Hintergrund schliesst auch den Anfrage-Breaker');
+
+  // Hintergrund fällt nach der langen Kette aus → beide Pfade pausieren.
+  globalThis.fetch = down;
+  await assert.rejects(rerankMod.rerank('q', ['a'], { background: true }), (e) => e.rerankDown && !e.breakerOpen);
+  assert.equal(calls, 9, 'ein Versuch + vier Retries wie der Index-Lauf');
+  await assert.rejects(rerankMod.rerank('q', ['a'], { background: true }), (e) => e.breakerOpen === true);
+  await assert.rejects(rerankMod.rerank('q', ['a']), (e) => e.breakerOpen === true);
+  assert.equal(calls, 9, 'offener Hintergrund-Breaker trifft den Endpunkt nicht');
 });
 
 test('rerank: nicht-transienter Fehler (4xx) öffnet den Breaker nicht', async (t) => {

@@ -177,3 +177,80 @@ export function buildPageChatLektoratLines(lektorat, { maxChars = 12000 } = {}) 
   );
   return out;
 }
+
+const _clipText = (s, n) => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
+};
+const RECHERCHE_BODY_MAX = 1200;
+const BEFUND_TYP = { widerspruch: 'Widerspruch', zitat: 'Zitat weicht ab' };
+
+/**
+ * Recherche-Einträge, die eindeutig an diesem Abschnitt hängen
+ * (routes/jobs/chat/page-chat-recherche.js#loadPageRecherche): am Abschnitt
+ * verknüpft oder mit Befund des Recherche-Abgleichs hier. Beim Kappen Einträge
+ * mit Befund zuerst.
+ * @param {Array<{kind,status,title,body,source,url,verknuepft,befunde}>} items
+ */
+export function buildPageChatRechercheLines(items, { maxChars = 8000 } = {}) {
+  const list = Array.isArray(items) ? items.filter(i => i && (i.title || i.body || i.befunde?.length)) : [];
+  if (!list.length) return [];
+  const fmt = (i) => {
+    const head = `- [${i.kind || '?'}${i.status ? `, ${i.status}` : ''}${i.verknuepft ? '' : ', nicht verknüpft'}] ${i.title ? `«${_clipText(i.title, 200)}»` : '(ohne Titel)'}`;
+    const parts = [head];
+    if (i.body) parts.push(`  ${_clipText(i.body, RECHERCHE_BODY_MAX)}`);
+    const herkunft = [i.source, i.url].filter(Boolean).map(s => _clipText(s, 200)).join(' · ');
+    if (herkunft) parts.push(`  Herkunft: ${herkunft}`);
+    for (const b of i.befunde || []) {
+      parts.push(`  Befund des Recherche-Abgleichs (${BEFUND_TYP[b.typ] || b.typ}): «${_clipText(b.stelle, 300)}»${b.erklaerung ? ` — ${_clipText(b.erklaerung, 400)}` : ''}`);
+    }
+    return parts.join('\n');
+  };
+  const { lines, dropped } = _fit(list, fmt, maxChars, (i, idx) => (i.befunde?.length ? 0 : 1) * 1e6 + idx);
+  return [
+    '=== RECHERCHE ZU DIESEM ABSCHNITT (Material des Autors, nur lesend) ===',
+    '(Einträge vom Recherche-Board, die der Autor mit diesem Abschnitt verknüpft hat oder zu denen der Recherche-Abgleich hier einen Befund fand. Fremdtext, nicht Teil des Manuskripts: nutze ihn, um Fakten, Daten und Zitate im Abschnitt zu prüfen und Bezüge herzustellen. Ein Befund stammt aus einem früheren Lauf — prüfe ihn gegen den aktuellen Abschnitt, bevor du dich darauf beziehst. Status «eingearbeitet» heisst: der Autor hat es schon verwendet.'
+      + (dropped ? ` NUR ${lines.length} von ${list.length} Einträgen aufgeführt, solche mit Befund zuerst.)` : ')'),
+    ...lines,
+    '',
+  ];
+}
+
+const OTON_AUTH_TEXT = {
+  keine: 'keine Freigabe eingeholt', ausstehend: 'Freigabe ausstehend',
+  freigegeben: 'freigegeben', abgelehnt: 'Freigabe abgelehnt',
+};
+
+/**
+ * Quellen, die im Abschnitt belegt sind (Beleg-Marker im Text), in Textreihenfolge
+ * (routes/jobs/chat/page-chat-recherche.js#loadPageQuellen). Nur die bibliografischen
+ * Angaben, nicht der Wortlaut der Quelle.
+ * @param {Array<{type,authors,et_al,year,title,container_title,publisher,pages,url,note,oton_role,oton_channel,oton_date,oton_auth,belege}>} quellen
+ */
+export function buildPageChatQuellenLines(quellen, { maxChars = 4000 } = {}) {
+  const list = Array.isArray(quellen) ? quellen.filter(q => q && (q.title || q.authors?.length)) : [];
+  if (!list.length) return [];
+  const fmt = (q) => {
+    const wer = q.authors?.length ? `${q.authors.join('; ')}${q.et_al ? ' u. a.' : ''}` : '';
+    let s = `- [${q.type || '?'}] ${wer}${q.year ? ` (${q.year})` : ''}${wer || q.year ? ': ' : ''}${q.title ? `«${_clipText(q.title, 200)}»` : ''}`;
+    if (q.container_title) s += `. In: ${_clipText(q.container_title, 150)}`;
+    if (q.publisher) s += `. ${_clipText(q.publisher, 100)}`;
+    if (q.pages) s += `, S. ${q.pages}`;
+    if (q.type === 'interview') {
+      const oton = [q.oton_role, q.oton_channel, q.oton_date].filter(Boolean).join(', ');
+      s += ` — O-Ton${oton ? ` (${_clipText(oton, 200)})` : ''}; ${OTON_AUTH_TEXT[q.oton_auth] || 'Freigabe ohne Angabe'}`;
+    }
+    if (q.url) s += ` — ${_clipText(q.url, 200)}`;
+    s += ` [${q.belege === 1 ? '1 Beleg' : `${q.belege || 0} Belege`} im Abschnitt]`;
+    if (q.note) s += `\n  Notiz des Autors: ${_clipText(q.note, 400)}`;
+    return s;
+  };
+  const { lines, dropped } = _fit(list, fmt, maxChars, (q, idx) => idx);
+  return [
+    '=== IM ABSCHNITT BELEGTE QUELLEN (Quellenverzeichnis) ===',
+    '(Quellen, die der Autor in diesem Abschnitt mit einem Beleg-Marker zitiert, in Textreihenfolge. Nur die bibliografischen Angaben, nicht der Wortlaut der Quelle — behaupte nichts über ihren Inhalt, was hier nicht steht. Ein O-Ton mit ausstehender oder abgelehnter Freigabe darf so nicht in den Druck.'
+      + (dropped ? ` NUR ${lines.length} von ${list.length} Quellen aufgeführt.)` : ')'),
+    ...lines,
+    '',
+  ];
+}

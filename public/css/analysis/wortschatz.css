@@ -90,7 +90,8 @@
   .wortschatz-phrase { font-weight: var(--fw-medium); color: var(--color-text); }
 
   /* Keyness-Baender: positiv = in diesem Buch auffaellig haeufig, negativ =
-     auffaellig gemieden. Drei Stufen, damit die Spalte auf einen Blick lesbar ist. */
+     auffaellig gemieden, `--weak` = unter der Signifikanzschwelle (Rauschen,
+     beide Richtungen). Vier Stufen, damit die Spalte auf einen Blick lesbar ist. */
   .wortschatz-keyness--high {
     border-color: var(--card-accent);
     color: var(--card-accent);
@@ -98,6 +99,8 @@
   }
 
   .wortschatz-keyness--mid { color: var(--color-text); }
+
+  .wortschatz-keyness--weak { color: var(--color-muted); }
 
   .wortschatz-keyness--neg {
     color: var(--color-muted);

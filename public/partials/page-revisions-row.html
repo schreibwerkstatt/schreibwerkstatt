@@ -15,7 +15,7 @@
      :class="{ 'page-revisions-row--child': row.child, 'page-revisions-row--pinned': row.rev.pinned, 'page-revisions-row--session': row.size > 1 }"
      @click="openViewer(row.rev)">
   <button type="button"
-          class="history-date page-revisions-row__time page-revisions-row__open"
+          class="history-date history-item-open page-revisions-row__time page-revisions-row__open"
           @click.stop="openViewer(row.rev)"
           :aria-label="$app.t('editor.revisions.viewer.openLabel', { when: $app.formatDate(row.rev.created_at) })"
           :data-tip="$app.t('editor.revisions.viewer.openTitle')"

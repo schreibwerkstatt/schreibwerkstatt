@@ -96,8 +96,8 @@
                  defaultDir: 'desc',
                  persistKey: 'mybooks.shelf',
                  types: { chars: 'number', pages: 'number', writing_seconds: 'number',
-                          snapshots: 'number', exports: 'number', share_links_active: 'number',
-                          comments: 'number', last_activity_at: 'date' },
+                          findings: 'number', snapshots: 'number', exports: 'number',
+                          share_links_active: 'number', comments: 'number', last_activity_at: 'date' },
                })">
           <thead>
             <tr>
@@ -105,18 +105,21 @@
               <th x-bind="sortTh('chars')" class="mybooks-num" x-text="$app.t('mybooks.col.volume')"></th>
               <th x-bind="sortTh('pages')" class="mybooks-num" x-text="$app.t('mybooks.col.structure')"></th>
               <th x-bind="sortTh('writing_seconds')" class="mybooks-num" x-text="$app.t('mybooks.col.time')"></th>
+              <th x-bind="sortTh('findings')" class="mybooks-num" x-text="$app.t('mybooks.col.lektorat')"></th>
               <th x-bind="sortTh('snapshots')" class="mybooks-num" x-text="$app.t('mybooks.col.snapshots')"></th>
               <th x-bind="sortTh('exports')" class="mybooks-num" x-text="$app.t('mybooks.col.exports')"></th>
               <th x-bind="sortTh('share_links_active')" class="mybooks-num" x-text="$app.t('mybooks.col.shareLinks')"></th>
               <th x-bind="sortTh('comments')" class="mybooks-num" x-text="$app.t('mybooks.col.comments')"></th>
               <th x-bind="sortTh('last_activity_at')" x-text="$app.t('mybooks.col.lastActivity')"></th>
-              <th x-text="$app.t('mybooks.col.actions')"></th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
-            <!-- Angeheftete bleiben oben, unabhaengig von der Spalten-Sortierung. -->
-            <template x-for="row in myBooksOrdered(sorted)" :key="row.book_id">
-              <tr :class="{ 'mybooks-row--archived': row.archived, 'mybooks-row--pinned': row.pinned }">
+            <!-- Angeheftete bleiben oben, unabhaengig von der Spalten-Sortierung:
+                 geordnet wird die ganze Liste (sortedAll), gekuerzt aufs Fenster. -->
+            <template x-for="row in myBooksOrdered(sortedAll, sorted.length)" :key="row.book_id">
+              <tr :class="{ 'mybooks-row--archived': row.archived, 'mybooks-row--pinned': row.pinned }"
+                  @contextmenu="myBooksOpenMenu($event, row)" x-long-press>
                 <td class="mybooks-book">
                   <button type="button" class="mybooks-book-name"
                           @click="myBooksOpen(row)" x-text="row.name"></button>
@@ -131,12 +134,26 @@
                 <td class="mybooks-num">
                   <span x-text="_myBooksFmt(row.chars)"></span>
                   <span class="mybooks-sub" x-text="$app.t('mybooks.normpagesShort', { n: myBooksNormpages(row.chars) })"></span>
+                  <span class="mybooks-sub" x-show="myBooksGoalPercent(row) !== null"
+                        :data-tip="myBooksGoalTip(row)"
+                        x-text="$app.t('mybooks.goalShort', { pct: _myBooksFmt(myBooksGoalPercent(row)) })"></span>
                 </td>
                 <td class="mybooks-num">
                   <span x-text="_myBooksFmt(row.pages)"></span>
                   <span class="mybooks-sub" x-text="$app.t('mybooks.chaptersShort', { n: _myBooksFmt(row.chapters) })"></span>
                 </td>
-                <td class="mybooks-num" x-text="myBooksDuration(row.writing_seconds)"></td>
+                <td class="mybooks-num">
+                  <span x-text="myBooksDuration(row.writing_seconds)"></span>
+                  <span class="mybooks-sub" x-show="row.lektorat_seconds > 0"
+                        x-text="$app.t('mybooks.lektoratTimeShort', { t: myBooksDuration(row.lektorat_seconds) })"></span>
+                </td>
+                <!-- Gemeldete Fundstellen des juengsten Laufs je Abschnitt
+                     (Uebernahmen nicht abgezogen, db/book-shelf.js). -->
+                <td class="mybooks-num">
+                  <span x-text="row.pages_checked > 0 ? _myBooksFmt(row.findings) : '–'"></span>
+                  <span class="mybooks-sub" x-show="row.pages > 0"
+                        x-text="$app.t('mybooks.checkedShort', { n: _myBooksFmt(row.pages_checked), m: _myBooksFmt(row.pages) })"></span>
+                </td>
                 <td class="mybooks-num">
                   <span x-text="_myBooksFmt(row.snapshots)"></span>
                   <span class="mybooks-sub" x-show="row.snapshot_last_at" x-text="myBooksDate(row.snapshot_last_at)"></span>
@@ -159,39 +176,11 @@
                 <td x-text="myBooksDate(row.last_activity_at)"></td>
                 <td class="mybooks-actions">
                   <div class="mybooks-actions-row">
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            :class="{ 'is-active': row.pinned }"
-                            :aria-pressed="row.pinned"
-                            :disabled="myBooksBusyId === row.book_id"
-                            @click="myBooksTogglePin(row)"
-                            :data-tip="row.pinned ? $app.t('mybooks.unpin') : $app.t('mybooks.pin')"
-                            :aria-label="row.pinned ? $app.t('mybooks.unpin') : $app.t('mybooks.pin')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#pin"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            :class="{ 'is-active': row.archived }"
-                            :aria-pressed="row.archived"
-                            :disabled="myBooksBusyId === row.book_id"
-                            @click="myBooksToggleArchive(row)"
-                            :data-tip="row.archived ? $app.t('mybooks.unarchive') : $app.t('mybooks.archive')"
-                            :aria-label="row.archived ? $app.t('mybooks.unarchive') : $app.t('mybooks.archive')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#archive"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            x-show="myBooksMayFinish(row)"
-                            :class="{ 'is-active': row.is_finished }"
-                            :aria-pressed="row.is_finished"
-                            :disabled="myBooksBusyId === row.book_id"
-                            @click="myBooksToggleFinished(row)"
-                            :data-tip="row.is_finished ? $app.t('mybooks.unfinish') : $app.t('mybooks.finish')"
-                            :aria-label="row.is_finished ? $app.t('mybooks.unfinish') : $app.t('mybooks.finish')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
-                    </button>
-                    <button type="button" class="icon-btn icon-btn--ghost"
-                            @click="myBooksOpen(row)"
-                            :data-tip="$app.t('mybooks.open')" :aria-label="$app.t('mybooks.open')">
-                      <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
-                    </button>
+                    <span x-show="myBooksBusyId === row.book_id" class="spinner"></span>
+                    <button type="button" class="icon-btn icon-btn--ghost" aria-haspopup="menu"
+                            x-show="myBooksBusyId !== row.book_id"
+                            :aria-expanded="isActionMenuOpen('book:' + row.book_id)" @click="myBooksOpenMenu($event, row)"
+                            :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>
                   </div>
                 </td>
               </tr>
@@ -201,4 +190,5 @@
       </div>
     </div>
   </template>
+  <!-- @include my-books-menu -->
 </div>

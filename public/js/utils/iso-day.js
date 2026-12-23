@@ -53,3 +53,21 @@ export function isoLastDays(todayIso, days) {
   for (let i = days - 1; i >= 0; i--) out.push(isoAddDays(todayIso, -i));
   return out;
 }
+
+/** Gültiger Kalendertag in exakter Form YYYY-MM-DD (kein 2026-02-30, kein Zeitanteil). */
+export function isValidIsoDay(s) {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = isoNoonUtc(s);
+  return !!d && d.toISOString().slice(0, 10) === s;
+}
+
+/**
+ * Optionales Tages-Feld aus einem Request-Body (Server: lib/iso-day.js):
+ * `undefined` = nicht gesendet, `null`/'' = leeren, sonst ein gültiger Tag.
+ * @returns {{ value: string|null|undefined, error?: undefined } | { error: true }}
+ */
+export function parseOptionalIsoDay(v) {
+  if (v === undefined) return { value: undefined };
+  if (v === null || v === '') return { value: null };
+  return isValidIsoDay(v) ? { value: v } : { error: true };
+}

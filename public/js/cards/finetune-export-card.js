@@ -24,6 +24,8 @@ import { createCardJobFeature } from './job-feature-card.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { runningJobStatus } from './job-helpers.js';
 import { EVT } from '../events.js';
+import { escHtml } from '../utils.js';
+import { aiPhaseLabel } from '../book/finetune-ai-calls.js';
 
 export function registerFinetuneExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -172,6 +174,15 @@ export function registerFinetuneExportCard() {
             deutung_per_scene:        Number(this.finetuneAiDeutungPerScene)       || 2,
           },
         };
+      },
+      // Wie die Standard-Fehlerzeile, nur mit dem Label der KI-Phase statt
+      // ihres Server-Namens (finetune.error.aiPhaseFailed).
+      onError(job) {
+        const app = window.__app;
+        const params = job.error === 'finetune.error.aiPhaseFailed'
+          ? { ...job.errorParams, phase: aiPhaseLabel(job.errorParams?.phase, app.t.bind(app)) }
+          : job.errorParams;
+        this.finetuneStatus = `<span class="error-msg">${app.t('common.errorColon')}${escHtml(app.t(job.error, params))}</span>`;
       },
       async onDone(job) {
         if (job.result?.empty) {

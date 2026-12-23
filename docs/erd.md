@@ -1,10 +1,10 @@
 # ERD — schreibwerkstatt
 
-Stand: Schema-Version 404, 208 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
+Stand: Schema-Version 412, 210 Tabellen (ohne `sqlite_*`/`schema_version`/FTS5-Shadow-Tables; inkl. FTS5-Virtual `search_index`/`search_trigram`/`chat_messages_fts` + `search_meta`).
 
-Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `node tools/dump-schema.js`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
+Quelle: Squashed-Schema-Snapshot in [db/squashed-schema.js](../db/squashed-schema.js) (regeneriert via `npm run squash:regen`) + [db/migrations.js](../db/migrations.js). Drift gegen die Legacy-Migration-Kette ist durch [tests/unit/squash-drift.test.mjs](../tests/unit/squash-drift.test.mjs) gegated. Mermaid-Diagramme — in VSCode mit „Markdown Preview Mermaid Support" (oder GitHub) direkt sichtbar.
 
-> **Pflege.** Datei MUSS bei jeder neuen Migration mitgepflegt werden — Stand-Zeile (Schema-Version, Tabellen-Anzahl) + betroffene Block-Definitionen + ggf. neue Mermaid-Tabelle/-Kante. Siehe Doku-Regel in [CLAUDE.md](../CLAUDE.md) → „Datenbank → Migration hinzufügen". **Nach jeder Migration zusätzlich [db/squashed-schema.js](../db/squashed-schema.js) regenerieren** (`node tools/dump-schema.js > /tmp/out.sql` + Build-Step) — sonst bricht der Drift-Test in CI.
+> **Pflege.** Datei MUSS bei jeder neuen Migration mitgepflegt werden — Stand-Zeile (Schema-Version, Tabellen-Anzahl) + betroffene Block-Definitionen + ggf. neue Mermaid-Tabelle/-Kante. Migrations-Regeln: [db/CLAUDE.md](../db/CLAUDE.md). **Nach jeder Migration zusätzlich [db/squashed-schema.js](../db/squashed-schema.js) regenerieren** (`npm run squash:regen`) — sonst bricht der Drift-Test in CI.
 
 ---
 
@@ -165,6 +165,9 @@ erDiagram
   chapters ||--o{ share_links        : "shared as chapter"
   app_users ||--o{ share_links       : owns
   share_links ||--o{ share_comments  : has
+  books ||--o{ review_imports : "word review"
+  review_imports ||--o{ share_comments : "imported"
+  app_users ||--o{ review_imports : "imported by"
   share_links ||--o{ share_views      : "access log"
   share_links ||--o{ share_feedback   : "overall feedback"
   share_links ||--o{ share_link_reviewers : "review reviewers"
@@ -201,6 +204,9 @@ erDiagram
   pages ||--o{ page_images           : "embedded images"
   pages ||--o{ page_revisions        : has
   books ||--o{ page_revisions        : has
+  books ||--o{ book_stash            : stashes
+  pages |o--o{ book_stash            : "cut from"
+  app_users |o--o{ book_stash        : "stashed by"
   books ||--|| book_order            : has
   pages ||--o{ user_page_usage       : "recency of"
 
@@ -423,6 +429,14 @@ erDiagram
     TEXT    updated_at
     TEXT    cached_at
   }
+  book_stash {
+    INTEGER id          PK
+    INTEGER book_id     FK "ON DELETE CASCADE"
+    INTEGER page_id     FK "Herkunfts-Abschnitt, ON DELETE SET NULL"
+    TEXT    user_email  FK "wer abgelegt hat, ON DELETE SET NULL"
+    TEXT    html        "bereinigte Passage (cleanPageHtml, ohne data-bid)"
+    TEXT    created_at
+  }
   page_revisions {
     INTEGER id            PK
     INTEGER page_id       FK "ON DELETE CASCADE"
@@ -551,6 +565,7 @@ erDiagram
     TEXT    created_at
     TEXT    anchored_at "seit wann am aktuellen Ort (Anlage bzw. letzter Ortswechsel) — Veraltet-Signal"
     TEXT    updated_at
+    TEXT    due_date    "optionales Faelligkeitsdatum YYYY-MM-DD, NULL = ohne Termin"
   }
   idea_sources {
     INTEGER id          PK
@@ -909,6 +924,8 @@ erDiagram
   pages     ||--o{ page_checks : has
   pages     ||--o{ page_revisions : has
   books     ||--o{ page_revisions : has
+  books     ||--o{ book_stash : stashes
+  pages     |o--o{ book_stash : "cut from"
   books     ||--|| book_order  : has
   pages     ||--o{ ideen       : at
   chapters  ||--o{ ideen       : at
@@ -1844,6 +1861,9 @@ erDiagram
     TEXT    response_on  "Kalendertag YYYY-MM-DD"
     INTEGER snapshot_id  FK "book_snapshots, ON DELETE SET NULL — Text, der hinausging"
     TEXT    notes
+    TEXT    cover_letter "Anschreiben an diesen Empfänger (KI-Entwurf/Autorfassung)"
+    TEXT    leseprobe_unit "chapters|normseiten, verlangte Leseprobe (Mig 412, NULL = keine Vorgabe)"
+    INTEGER leseprobe_n  "1–5000, Umfang der verlangten Leseprobe"
     TEXT    created_at
     TEXT    updated_at
   }
@@ -2045,7 +2065,7 @@ erDiagram
     TEXT    model
     INTEGER entry_count      "Anzahl datierter Einträge zum Generierungszeitpunkt (Aktualitäts-Hinweis); Legacy NULL"
     TEXT    created_at
-    TEXT    checked_at       "letzte Bestätigung als unverändert (Cache-Treffer/wortgleiches Ergebnis); NULL = nie"
+    TEXT    checked_at       "Stand: wann der letzte Lauf die Einträge las (Erstellung oder Bestätigung als unverändert); NULL = Altzeile"
   }
   synonym_cache {
     TEXT    user_email   PK
@@ -2145,6 +2165,9 @@ erDiagram
     TEXT    changelog_seen_version "zuletzt gelesene Release-Notiz; NULL = nie (Mig 278)"
     INTEGER ideen_auto_check "0|1, Auto-Erledigt-Check nach dem Speichern (Mig 359, Default 1)"
     INTEGER overview_tools_collapsed "0|1, Werkzeug-Kachel der Buch-Übersicht eingeklappt (Mig 395, Default 0)"
+    INTEGER name_autocomplete "0|1, Namens-Autovervollständigung im Notebook-Editor (Mig 407, Default 0)"
+    TEXT    style_marks "JSON, Live-Stilmarkierungen im Notebook-Editor (Mig 409, NULL = aus)"
+    TEXT    contact_json "JSON {name, address, email, phone, website}, Kontakt für Einreichungen (Mig 411, NULL = nie gesetzt)"
   }
   user_invites {
     INTEGER id              PK "AUTOINCREMENT"
@@ -2758,7 +2781,8 @@ erDiagram
   }
   share_comments {
     INTEGER id           PK
-    TEXT    share_token  FK "FK share_links(token) ON DELETE CASCADE"
+    TEXT    share_token  FK "FK share_links(token) ON DELETE CASCADE — Herkunft Link-Leser; CHECK genau eines von share_token/import_id"
+    INTEGER import_id    FK "FK review_imports(id) ON DELETE CASCADE — Herkunft Word-Rücklauf"
     INTEGER parent_id    FK "Self-FK share_comments(id) ON DELETE CASCADE — NULL=Root, sonst Reply"
     TEXT    reader_name  "max 80 Zeichen, nullable (Leser)"
     TEXT    reader_email "optionale Leser-Mail (kein Account), nullable — Reply-Benachrichtigung"
@@ -2775,6 +2799,18 @@ erDiagram
     TEXT    suggestion_text       "Review: Ersatztext fuer die verankerte Stelle, NULL=Kommentar"
     TEXT    suggestion_state      "open|accepted|rejected (CHECK), NULL ohne Vorschlag"
     TEXT    suggestion_decided_at "Entscheid des Owners"
+    TEXT    suggestion_kind       "replace|insert_after|delete_block (CHECK), NULL=replace"
+    TEXT    created_at
+  }
+  review_imports {
+    INTEGER id               PK
+    INTEGER book_id          FK "FK books(book_id) ON DELETE CASCADE"
+    TEXT    created_by       FK "FK app_users(email) ON DELETE SET NULL"
+    TEXT    filename         "Name der importierten DOCX-Datei"
+    INTEGER suggestion_count "angelegte Vorschläge"
+    INTEGER comment_count    "angelegte Word-Kommentare"
+    INTEGER unmatched_count  "nicht zuordenbare Änderungen"
+    TEXT    report_json      "Import-Bericht (nicht zuordenbare Stellen)"
     TEXT    created_at
   }
   share_link_reviewers {
@@ -2855,6 +2891,9 @@ erDiagram
   chapters         ||--o{ share_links       : "shared as chapter"
   app_users        ||--o{ share_links       : owns
   share_links      ||--o{ share_comments    : has
+  books            ||--o{ review_imports    : "word review"
+  review_imports   ||--o{ share_comments    : "imported"
+  app_users        ||--o{ review_imports    : "imported by"
   share_links      ||--o{ share_views       : "access log"
   share_links      ||--o{ share_feedback    : "overall feedback"
   share_links      ||--o{ share_link_reviewers : "review reviewers"

@@ -24,6 +24,7 @@ import {
   fieldsForType, draftFromSource, draftToPayload, draftHasIdentity, otonBlocking,
 } from './fields.js';
 import { memoMethods } from '../cards/card-memo.js';
+import { numberFormat } from '../utils/format.js';
 
 const SAVED_FLASH_MS = 2500;
 
@@ -137,18 +138,12 @@ export const sourcesMethods = {
     const s = this.quoteStats;
     if (!s || !s.stat_pages || s.quote_share == null) return '';
     const pct = s.quote_share * 100;
-    const locale = this._uiLocale() === 'en' ? 'en-US' : 'de-CH';
-    return `${pct.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+    return `${numberFormat(this._uiLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(pct)} %`;
   },
 
-  resetSources() {
-    this.sources = [];
-    this.sourcesError = '';
-    this.quoteStats = null;
-    this._pendingFocusSourceId = null;
-    this._memos = {};
-    this.cancelSourceEdit();
-    this.closeSourceCitations();
+  /** Ganzzahl im Zahlformat der UI-Sprache + Region (Zitat-Statistik). */
+  srcNum(n) {
+    return numberFormat(this._uiLocale()).format(Number(n) || 0);
   },
 
   // ── Filter + Tabelle ───────────────────────────────────────────────────────
@@ -232,6 +227,7 @@ export const sourcesMethods = {
   startCreateSource() {
     this._clearPdfDraft();
     this.srcEditingId = 'new';
+    this.srcEditingReadonly = false;
     this.srcDraft = draftFromSource(null);
     this.srcFormError = '';
     this.closeSourceCitations();
@@ -243,6 +239,9 @@ export const sourcesMethods = {
     if (!s?.id) return;
     this._clearPdfDraft();
     this.srcEditingId = s.id;
+    // Fremder Bibliothekseintrag (Co-Autor): ansehen ja, aendern nein — der
+    // Server lehnt PUT und PDF-Anhang mit 403 NOT_SOURCE_OWNER ab.
+    this.srcEditingReadonly = !this.srcIsOwner(s);
     this.srcDraft = draftFromSource(s);
     this.srcFormError = '';
     this.closeSourceExport();
@@ -252,6 +251,7 @@ export const sourcesMethods = {
   cancelSourceEdit() {
     this._clearPdfDraft();
     this.srcEditingId = null;
+    this.srcEditingReadonly = false;
     this.srcDraft = draftFromSource(null);
     this.srcFormError = '';
   },
@@ -269,7 +269,7 @@ export const sourcesMethods = {
   otonBlocking(s) { return otonBlocking(s); },
 
   srcCanSave() {
-    return !this.sourcesBusy && draftHasIdentity(this.srcDraft);
+    return !this.sourcesBusy && !this.srcEditingReadonly && draftHasIdentity(this.srcDraft);
   },
 
   /** Live-Vorschau des Verzeichniseintrags im Buch-Zitierstil. Klartext (kein
@@ -300,11 +300,12 @@ export const sourcesMethods = {
     this.srcFormError = '';
     try {
       const payload = draftToPayload(this.srcDraft);
+      let attachError = '';
       if (this.srcEditingId === 'new') {
         const created = await sendJson('/sources', 'POST', { book_id: Number(bookId), ...payload });
         // Entwurf aus einem PDF (sources/pdf-draft.js): das PDF erst jetzt
         // anhaengen, wo es die Quelle gibt.
-        await this._attachPendingPdf(created?.id);
+        attachError = await this._attachPendingPdf(created?.id);
       } else {
         await sendJson(`/sources/${this.srcEditingId}`, 'PUT', payload);
       }
@@ -312,7 +313,10 @@ export const sourcesMethods = {
       await this.loadSources();
       this.loadSourceTags();
       this._sourcesChanged();
-      this._flashSourcesSaved();
+      // Erst nach loadSources (das `sourcesError` leert); ein gescheiterter
+      // Anhang ist kein Erfolg, also auch keine «gespeichert»-Meldung.
+      if (attachError) this.sourcesError = attachError;
+      else this._flashSourcesSaved();
     } catch (e) {
       this.srcFormError = tFetchError(e);
     } finally {
@@ -446,7 +450,7 @@ export const sourcesMethods = {
       this._sourcesChanged();
       const orphaned = res?.orphaned_citations || 0;
       this.sourcesNotice = orphaned > 0
-        ? app.t('sources.removedOrphaned', { n: orphaned })
+        ? app.tn('sources.removedOrphaned', orphaned)
         : app.t('sources.removed');
       this._flashSourcesNotice();
     } catch (e) {
@@ -506,7 +510,7 @@ export const sourcesMethods = {
       this._sourcesChanged();
       const orphaned = res?.orphaned_citations || 0;
       this.sourcesNotice = orphaned > 0
-        ? app.t('sources.deletedOrphaned', { n: orphaned })
+        ? app.tn('sources.deletedOrphaned', orphaned)
         : app.t('sources.deleted');
       this._flashSourcesNotice();
     } catch (e) {

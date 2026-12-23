@@ -186,6 +186,9 @@ export const bookEditorSaveMethods = {
             savedUpdatedAt: saved?.updated_at,
           });
           if (stillDirty) this._autosave.schedule(block.pageId);
+          // Server antwortet wieder: der nächste Ausfall beginnt beim kürzesten
+          // Abstand, nicht beim zuletzt verdoppelten (drafts.js#_scheduleOfflineRetry).
+          this._offlineRetryMs = 0;
           // Gespeichert → Entwurf weg; weitergetippt → Entwurf auf neuer Basis.
           this._writeBlockDraft(block);
           this._savedFlash.set(block.pageId, () => { block.savedAt = null; }, SAVED_FLASH_MS);

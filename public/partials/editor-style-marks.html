@@ -1,0 +1,32 @@
+<!-- Live-Stilmarkierungen (Notebook-Editor, Edit-Modus): Tooltip-Host. Die
+     Highlights im contenteditable rechnet editorStyleMarksCard
+     (cards/editor-style-marks-card.js); dieser Teil zeigt nur den Tooltip an
+     einer Marke (Maus ruht darauf oder Toolbar-Menü «Markierung am Cursor»).
+     Nicht modal, nimmt dem Editor den Fokus nicht. -->
+<div x-data="editorStyleMarksCard" class="display-contents">
+  <template x-teleport="body">
+    <div x-show="styleTip" x-cloak x-ref="styleTip" class="style-tip"
+         role="dialog" :aria-label="$app.t('styleMarks.tipLabel')"
+         :class="styleTip ? 'style-tip--' + styleTip.kind : ''"
+         :style="{ left: (styleTip?.left || 0) + 'px', top: (styleTip?.top || 0) + 'px' }"
+         @mouseleave="closeStyleTip()">
+      <template x-if="styleTip">
+        <div>
+          <div class="style-tip__kind" x-text="$app.t('styleMarks.kind.' + styleTip.kind)"></div>
+          <div class="style-tip__text" x-text="styleTipText()"></div>
+          <div class="style-tip__actions">
+            <template x-if="styleTip.synonym">
+              <button type="button" class="btn-compact" @click="styleTipAlternative()"
+                      x-text="$app.t('styleMarks.alternative')"></button>
+            </template>
+            <button type="button" class="btn-compact btn-compact--ghost" @click="styleTipHideKind()"
+                    x-text="$app.t('styleMarks.hideKind')"></button>
+          </div>
+          <template x-if="styleTipError">
+            <p class="card-form-error" x-text="styleTipError"></p>
+          </template>
+        </div>
+      </template>
+    </div>
+  </template>
+</div>

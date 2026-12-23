@@ -32,7 +32,10 @@ const {
 const { resolveProvider } = require('../../lib/ai');
 const { listPoolSources, listSources } = require('../../db/sources');
 const { normalizeModelWerk } = require('../../lib/source-werk');
-const { lookupDoi, lookupIsbn, searchWork, normalizeDoi, normalizeIsbn, emptySourceDraft } = require('../../lib/source-lookup');
+const {
+  lookupDoi, lookupIsbn, searchWork, normalizeDoi, normalizeIsbn, emptySourceDraft,
+  createRegisterStatus, noteRegisterFailure, noteRegisterSuccess,
+} = require('../../lib/source-lookup');
 const {
   findDoiCandidates, findIsbnCandidates, titleInText, metaSearchStrings, DOI_HEAD_CHARS,
   findPrintedUrl, pdfDateToIso,
@@ -80,13 +83,27 @@ function findExisting(draft, userEmail, bookId) {
   return { existing_source_id: hit.id, existing_linked: linked, existing_has_doc: !!hit.has_doc };
 }
 
-/** Registertreffer ueber eine Kennung, nur wenn sein Titel im PDF steht. */
-async function _viaIdentifier(kind, candidates, text, logger) {
+/** Registertreffer ueber eine Kennung, nur wenn sein Titel im PDF steht.
+ *  Ausfaelle zaehlen in `registers` (derselbe Schutzschalter wie searchWork):
+ *  ist das Register abgeschaltet, wird keine weitere Kennung gefragt. */
+async function _viaIdentifier(kind, candidates, text, logger, { signal, registers }) {
   const lookup = kind === 'doi' ? lookupDoi : lookupIsbn;
+  const register = kind === 'doi' ? 'crossref' : 'openlibrary';
   for (const id of candidates) {
+    if (registers.down.includes(register)) {
+      logger.info(`${kind} ${id} uebersprungen: ${register} fuer diesen Lauf abgeschaltet`);
+      continue;
+    }
     let draft = null;
-    try { draft = await lookup(id); }
-    catch (e) { logger.warn(`${kind}-Lookup fehlgeschlagen (${id}): ${e.message}`); continue; }
+    try {
+      draft = await lookup(id, { signal });
+      noteRegisterSuccess(registers, register);
+    } catch (e) {
+      if (e?.name === 'AbortError' || signal?.aborted) throw e;
+      logger.warn(`${kind}-Lookup fehlgeschlagen (${id}): ${e.message}`);
+      noteRegisterFailure(registers, register);
+      continue;
+    }
     if (!draft) continue;
     if (!titleInText(draft.title, text)) {
       logger.info(`${kind} ${id} verworfen: Registertitel steht nicht im PDF ("${draft.title || '?'}")`);
@@ -119,12 +136,14 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
     let register = null;
     let verified = false;
     let registerSkipped = false;
+    const signal = jobAbortControllers.get(jobId)?.signal;
+    const registers = createRegisterStatus();
 
     // ── 1. DOI ────────────────────────────────────────────────────────────
     const dois = findDoiCandidates([...metaSearchStrings(info, xmp), body.slice(0, DOI_HEAD_CHARS)]);
     if (dois.length) {
       updateJob(jobId, { statusText: 'job.phase.sourcePdfLookup', progress: 25 });
-      draft = await _viaIdentifier('doi', dois, body, logger);
+      draft = await _viaIdentifier('doi', dois, body, logger, { signal, registers });
       if (draft) { method = 'doi'; register = 'crossref'; verified = true; }
     }
 
@@ -133,7 +152,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
       const isbns = findIsbnCandidates(body);
       if (isbns.length) {
         updateJob(jobId, { statusText: 'job.phase.sourcePdfLookup', progress: 40 });
-        draft = await _viaIdentifier('isbn', isbns, body, logger);
+        draft = await _viaIdentifier('isbn', isbns, body, logger, { signal, registers });
         if (draft) { method = 'isbn'; register = 'openlibrary'; verified = true; }
       }
     }
@@ -163,7 +182,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
       if (!registerSkipped) {
         updateJob(jobId, { statusText: 'job.phase.sourcePdfSearch', progress: 88 });
         try {
-          const hit = await searchWork(cand, { signal: jobAbortControllers.get(jobId)?.signal });
+          const hit = await searchWork(cand, { signal, status: registers });
           if (hit) {
             // Registerdaten gewinnen, aber ein leeres Registerfeld loescht die
             // Lesart der Titelseite nicht (dieselbe Regel wie source-detect).
@@ -183,9 +202,12 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
 
     // ── Adresse des gedruckten Artikels ───────────────────────────────────
     // Nur, wenn keine Stufe eine geliefert hat: ein Registertreffer bringt die
-    // kanonische Adresse (doi.org) mit, die bleibt.
+    // kanonische Adresse (doi.org) mit, die bleibt. Und nur ohne bestaetigten
+    // Registertreffer: ein von Crossref/OpenLibrary bestaetigtes Werk ist kein
+    // aus dem Browser gedruckter Artikel — eine wiederholte URL darin ist die
+    // Lizenz, der Verlag oder die Zeitschrift, nicht seine Adresse.
     let urlFromPrint = false;
-    if (!draft.url) {
+    if (!draft.url && !verified) {
       const url = findPrintedUrl(body);
       if (url) {
         draft.url = url;
@@ -198,11 +220,13 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
     logger.info(
       `Quelle aus PDF: book=${bookId} datei="${name}" weg=${method} bestaetigt=${verified}`
       + ` register=${register || (registerSkipped ? 'uebersprungen' : '-')} dois=${dois.length}`
-      + ` url=${urlFromPrint ? 'druck' : (draft.url ? 'register' : '-')} vorhanden=${existing.existing_source_id ?? '-'}`,
+      + ` url=${urlFromPrint ? 'druck' : (draft.url ? 'register' : '-')} vorhanden=${existing.existing_source_id ?? '-'}`
+      + ` registerFehler=${registers.failed} registerAbgeschaltet=${registers.down.join('+') || '-'}`,
     );
     completeJob(jobId, {
       draft, method, verified, register, register_skipped: registerSkipped,
       url_from_print: urlFromPrint, doc_name: name, ...existing,
+      register_failed: registers.failed, register_unavailable: registers.unavailable,
       tokensIn: tok.in, tokensOut: tok.out,
     }, tps(tok), draft.title || name);
   } catch (e) {

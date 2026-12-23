@@ -36,5 +36,6 @@ require('./share/reader').register(router);
 require('./share/reader-stats').register(router);
 require('./share/api').register(router);
 require('./share/review').register(router);
+require('./share/review-imports').register(router);
 
 module.exports = router;

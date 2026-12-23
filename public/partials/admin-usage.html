@@ -31,11 +31,11 @@
   <div class="admin-usage-range">
     <label>
       <span x-text="$app.t('admin.usage.from')"></span>
-      <input type="date" x-model.debounce.400ms="adminUsageFrom">
+      <input type="date" class="date-input date-input--compact" x-model.debounce.400ms="adminUsageFrom">
     </label>
     <label>
       <span x-text="$app.t('admin.usage.to')"></span>
-      <input type="date" x-model.debounce.400ms="adminUsageTo">
+      <input type="date" class="date-input date-input--compact" x-model.debounce.400ms="adminUsageTo">
     </label>
     <div x-data="toggleSwitch({ label: () => $app.t('admin.usage.includeAdmins') })"
          x-modelable="value" x-model="adminUsageIncludeAdmins" @toggle-change="adminUsageIncludeAdmins = $event.detail; adminUsageLoadTab()"></div>

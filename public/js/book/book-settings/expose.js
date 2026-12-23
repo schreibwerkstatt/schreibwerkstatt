@@ -10,8 +10,10 @@
 
 import { fetchJson, sendJson, EVT } from './_shared.js';
 import { exposeProfil } from '../../prompts.js';
-import { fmtDateTime } from '../../utils.js';
 import { tFetchError } from '../../i18n.js';
+import { escHtml } from '../../utils.js';
+import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
+import { formatRunDate, runRowAdapter } from '../../run-history.js';
 
 const _clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
@@ -31,6 +33,7 @@ export const exposeMethods = {
       this.exposeNormseiten = data.normseiten || 0;
       if (!keepDraft) this._setExposeRun(data.latest || null);
       this.exposeLoaded = true;
+      this._exposeReattach(bookId);
     } catch (e) {
       // 403 für Rollen unter editor: der Reiter bleibt leer, kein Fehlerbanner.
       if (e?.status !== 403 && this._isFormBook(bookId)) this.exposeError = tFetchError(e);
@@ -41,6 +44,7 @@ export const exposeMethods = {
     this.exposeRun = run;
     this.exposeDraft = run ? _clone(run.edited || run.result) : null;
     this.exposeDirty = false;
+    this.exposeAdopted = false;
   },
 
   async openExposeRun(id) {
@@ -61,28 +65,66 @@ export const exposeMethods = {
     if (!bookId || this.exposeGenerating) return;
     this.exposeGenerating = true;
     this.exposeError = '';
+    this.exposeUnchanged = false;
+    this.exposeProgress = 0;
+    this.exposeStatus = '';
     try {
       const data = await sendJson('/jobs/expose', 'POST', { book_id: Number(bookId) });
-      this.exposeJobId = data.jobId;
       window.dispatchEvent(new CustomEvent(EVT.JOB_ENQUEUED, { detail: { type: 'expose', jobId: data.jobId } }));
+      this._exposePoll(data.jobId, bookId);
     } catch (e) {
       this.exposeGenerating = false;
       this.exposeError = tFetchError(e);
     }
   },
 
-  // job:finished (Handler in der Karte). Nur Läufe des Buchs im Formular.
-  async onExposeJobFinished(detail) {
-    const bookId = detail?.bookId;
-    if (!this._isFormBook(bookId)) return;
-    const job = detail.job;
+  _exposePoll(jobId, bookId) {
+    const app = window.__app;
+    startPoll(this, {
+      timerProp: '_exposePollTimer',
+      jobId,
+      progressProp: 'exposeProgress',
+      onProgress: (job) => {
+        this.exposeStatus = runningJobStatus((k, p) => app.t(k, p),
+          job.statusText, job.tokensIn, job.tokensOut, job.maxTokensOut,
+          job.progress, job.tokensPerSec, job.statusParams);
+      },
+      onDone: (job) => this._exposeFinish(job, bookId),
+      onError: (job) => this._exposeFinish(job, bookId),
+      onNotFound: () => this._exposeIdle(),
+    });
+  },
+
+  // Laufender Lauf nach Reload/Kartenwechsel: Fortschritt wieder anhängen (aus
+  // der Job-Queue des Stores; ein schon beendeter Lauf kommt über job:finished).
+  _exposeReattach(bookId) {
+    if (this.exposeGenerating || this._exposePollTimer) return;
+    const queued = window.Alpine?.store('jobs')?.jobQueueItems || [];
+    const job = queued.find(j => j.type === 'expose' && String(j.bookId) === String(bookId));
+    if (!job) return;
+    this.exposeGenerating = true;
+    this.exposeProgress = job.progress || 0;
+    this._exposePoll(job.id, bookId);
+  },
+
+  _exposeIdle() {
+    if (this._exposePollTimer) { clearInterval(this._exposePollTimer); this._exposePollTimer = null; }
     this.exposeGenerating = false;
-    this.exposeJobId = null;
-    if (job?.status === 'error') {
+    this.exposeProgress = 0;
+    this.exposeStatus = '';
+  },
+
+  async _exposeFinish(job, bookId) {
+    if (!this._isFormBook(bookId)) return;
+    this._exposeIdle();
+    if (!job) return;
+    // Abbruch ist kein Fehler: neutrale Statuszeile im Fortschritt (escaped wie runningJobStatus).
+    if (isCancelledJob(job)) { this.exposeStatus = escHtml(window.__app.t('job.cancelled')); return; }
+    if (job.status === 'error') {
       this.exposeError = window.__app.t(job.error || 'common.unknownError', job.errorParams || {});
       return;
     }
-    if (job?.status !== 'done') return;
+    if (job.status !== 'done') return;
     if (job.result?.empty) { this.exposeError = window.__app.t('expose.empty'); return; }
     // Ungespeicherte Autorfassung nicht überfahren: ein neuer Lauf öffnet sich
     // nur, wenn nichts offen ist — sonst landet er in der Historie.
@@ -90,6 +132,14 @@ export const exposeMethods = {
     await this.loadExpose(bookId, { keepDraft });
     if (keepDraft) this.exposeError = window.__app.t('expose.newRunBehindEdits');
     this.exposeUnchanged = !!job.result?.unchanged;
+  },
+
+  // job:finished (Handler in der Karte): fängt den Lauf ab, dessen Ende kein
+  // eigener Poller sah (Reload, anderer Tab).
+  onExposeJobFinished(detail) {
+    if (!this._isFormBook(detail?.bookId)) return;
+    if (this._exposePollTimer) return; // der eigene Poller meldet selbst
+    return this._exposeFinish(detail.job, detail.bookId);
   },
 
   markExposeDirty() {
@@ -180,12 +230,20 @@ export const exposeMethods = {
   },
 
   exposeWhen(ts) {
-    return fmtDateTime(ts, Alpine.store('shell').uiLocale);
+    return formatRunDate(ts);
   },
 
-  exposeRunLabel(h) {
-    const when = this.exposeWhen(h.created_at);
-    return h.has_edits ? `${when} · ${window.__app.t('expose.history.edited')}` : when;
+  // Zeile der Fassungs-Liste (run-history-row, DESIGN.md «Lauf-Verlauf»): Öffnen
+  // lädt den Lauf in den Reiter (Rückfrage bei ungespeicherter Autorfassung),
+  // Löschen fragt in deleteExposeRun nach.
+  exposeRunRow() {
+    return runRowAdapter(this, {
+      expands: false, // lädt in den Reiter, klappt nicht unter der Zeile auf
+      isOpen(r) { return this.exposeRun?.id === r.id; },
+      toggle(r) { return this.openExposeRun(r.id); },
+      remove(r) { return this.deleteExposeRun(r.id); },
+      badges(r) { return [r.has_edits && { text: window.__app.t('expose.history.edited') }]; },
+    });
   },
 
   // Word-Download des angezeigten Laufs (Autorfassung vor KI-Fassung; offene

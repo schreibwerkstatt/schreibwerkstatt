@@ -65,16 +65,14 @@ export const cardsMethods = {
 
 
   // Sprung Overview-Rückblick-Heatmap → Tagebuch-Rückblick-Karte mit
-  // vorausgewähltem Zeitraum (kein Auto-Run). `rueckblick:select` versorgt den
-  // warmen Fall (Karte schon offen); für den Cold-Open hält
-  // `$store.nav.pendingRueckblickZeitraum` den Wert, bis der onOpen-Hook der Karte
-  // ihn übernimmt. Scroll-to + Partial-Load erledigt der generische Toggle-Pfad.
+  // vorausgewähltem Zeitraum (kein Auto-Run). `$store.nav.pendingRueckblickZeitraum`
+  // hält den Wert, bis die Karte ihn beim Öffnen (rueckblickOnOpen) bzw. beim
+  // Re-Klick (rueckblickOnRefresh, onReclick 'refresh') übernimmt. Scroll-to +
+  // Partial-Load erledigt der generische Toggle-Pfad.
   openRueckblickFor(zeitraum) {
     if (!zeitraum) return;
     this.$store.nav.pendingRueckblickZeitraum = zeitraum;
-    window.dispatchEvent(new CustomEvent(EVT.RUECKBLICK_SELECT, { detail: { zeitraum } }));
-    if (!this.showTagebuchRueckblickCard) this.toggleTagebuchRueckblickCard();
-    else this._scrollToCardByKey('tagebuchRueckblick');
+    this.toggleTagebuchRueckblickCard();
   },
 
 
@@ -155,7 +153,7 @@ export const cardsMethods = {
 
 
   // Leiste neben Editor bzw. Kapitelbewertung belegen ('chat' | 'ideen' |
-  // 'reference' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
+  // 'reference' | 'ablage' | null). Der Mutex steckt im Feld selbst (`asideSlot`); hier
   // nur, was beim Verlassen des Seiten-Chats passiert: er verbirgt die
   // Lektorat-Befunde, solange er offen ist (Snapshot in chat-card.js#onShow),
   // und gibt sie beim Gehen zurück — egal, welche Leiste ihn ablöst.
@@ -334,6 +332,18 @@ export const cardsMethods = {
     }
     await this._ensurePartial('reference');
     this._setAside('reference');
+  },
+
+  // Ablage-Slot (docs/ablage.md): abgelegte Passagen des Buchs, «Einfügen» setzt
+  // eine an der Cursor-Position des Notebook-Editors ein. Teilt die Leiste mit
+  // Seiten-Chat, Ideen und Referenz.
+  async toggleAblageCard() {
+    if (this.showAblageCard) {
+      this._setAside(null);
+      return;
+    }
+    await this._ensurePartial('ablage');
+    this._setAside('ablage');
   },
 
   // Seitenwechsel: Seiten-Chat resetten (Chat ist pro Seite).

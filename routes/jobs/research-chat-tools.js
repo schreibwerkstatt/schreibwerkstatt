@@ -16,6 +16,8 @@
 //     (research-chat-helpers.js#markProposalUrls). Mit `item_id` schlägt es eine
 //     Änderung an einem BESTEHENDEN Eintrag vor (./research-chat-change.js,
 //     sammelt in ctx.changeProposals).
+//   `propose_submission` — Verlag/Agentur/Ausschreibung als geplante Einreichung
+//     oder ein Vergleichstitel (./research-chat-submission.js, ctx.submissionProposals).
 //
 // ctx = { bookId, userEmail, jobSignal, logger, offeredTools, proposals: [], changeProposals: [] }
 
@@ -32,6 +34,7 @@ const { snipText: _snip } = require('./chat-tools/tools-research');
 const { proposeResearchChange } = require('./research-chat-change');
 const { proposeIdeeCreate, dbIdeeAnchors } = require('./idee-create-proposal');
 const { MAX_CHAT_IDEE_PROPOSALS } = require('../../lib/chat-idee-proposals');
+const { proposeSubmission } = require('./research-chat-submission');
 
 const MAX_PROPOSALS = 12;
 
@@ -115,6 +118,9 @@ function tool_propose_idee(input, ctx) {
 const OWN_TOOLS = {
   propose_research_item: tool_propose_research_item,
   propose_idee: tool_propose_idee,
+  // Verlagsrecherche: Adressat oder Vergleichstitel, gesammelt in
+  // ctx.submissionProposals (./research-chat-submission.js).
+  propose_submission: proposeSubmission,
   ...WEB_TOOLS,
 };
 

@@ -35,6 +35,11 @@ const CLOUD_FONT = 'Inter, system-ui, sans-serif';
 // Wörter je Tick, bevor der Lauf an den Browser zurückgibt.
 const CLOUD_CHUNK = 12;
 
+// Sprungziel eines Worts: die Form an der ersten Fundstelle („ging"), nicht die
+// angezeigte Grundform („gehen") — die Markierung sucht den Text. Dieselbe Regel
+// wie die Tabellen (wortschatz-terms.html).
+const _snippet = (t) => t.first_form || t.term;
+
 /** Wählt die Wörter für einen Modus aus den `terms`-Zeilen.
  *  Pure Funktion, damit die Auswahl ohne Alpine und ohne Canvas testbar ist.
  *
@@ -48,11 +53,11 @@ export function selectCloudWords(terms, mode, limit = CLOUD_MAX_WORDS) {
       if (t.keyness == null) continue;
       const v = Math.abs(Number(t.keyness));
       if (!(v > 0)) continue;
-      rows.push({ term: t.term, weight: v, sign: Number(t.keyness) < 0 ? -1 : 1, row: t });
+      rows.push({ term: t.term, weight: v, sign: Number(t.keyness) < 0 ? -1 : 1, snippet: _snippet(t), row: t });
     } else {
       const v = Number(t.count);
       if (!(v > 0)) continue;
-      rows.push({ term: t.term, weight: v, sign: 1, row: t });
+      rows.push({ term: t.term, weight: v, sign: 1, snippet: _snippet(t), row: t });
     }
   }
   rows.sort((a, b) => (b.weight - a.weight) || compareText(a.term, b.term));
@@ -105,6 +110,9 @@ export const wortschatzCloudMethods = {
     if (this.wsCloudMode === 'key' && !this.wortschatzHasKeyness) this.wsCloudMode = 'freq';
 
     const rows = selectCloudWords(terms, this.wsCloudMode);
+    // Zuerst einen laufenden Lauf abbrechen — auch wenn dieser hier keine Wörter
+    // hat, sonst malt der alte seine Wolke über den neuen Stand.
+    this._wsCloudStop();
     this.wsCloudLayout = [];
     // Der Zähler gehört zum Lauf, nicht zur Karte: ein neuer Lauf (oder einer ohne
     // Wörter) darf nicht die „n ausgelassen"-Zeile des vorigen stehen lassen.
@@ -113,7 +121,6 @@ export const wortschatzCloudMethods = {
 
     this.wsCloudBuilding = true;
     this.wsCloudError = false;
-    this._wsCloudStop();
 
     // Jeder Lauf bekommt eine Nummer. Trifft das `end`-Event eines überholten
     // Laufs ein (Modus zweimal schnell umgeschaltet), wird es verworfen.
@@ -145,6 +152,7 @@ export const wortschatzCloudMethods = {
       sign: r.sign,
       idx: i,
       pageId: r.row.first_page_id ?? null,
+      snippet: r.snippet,
       pageName: r.row.first_page_name || '',
       count: r.row.count,
       keyness: r.row.keyness,
@@ -214,6 +222,7 @@ export const wortschatzCloudMethods = {
       t.style.setProperty('--cloud-weight', Math.round(35 + q * 55) + '%');
       t.setAttribute('data-tip', this.wsCloudTip(w));
       if (w.pageId != null) t.setAttribute('data-page', String(w.pageId));
+      t.setAttribute('data-snippet', w.snippet);
       // textContent, nie innerHTML: der Term kommt aus dem Manuskript.
       t.textContent = w.text;
       frag.appendChild(t);
@@ -225,7 +234,7 @@ export const wortschatzCloudMethods = {
   wsCloudClick(e) {
     const el = e.target?.closest?.('text[data-page]');
     if (!el) return;
-    this.wsGotoPage(Number(el.getAttribute('data-page')), el.textContent || '');
+    this.wsGotoPage(Number(el.getAttribute('data-page')), el.getAttribute('data-snippet') || el.textContent || '');
   },
 
   wsCloudTip(w) {

@@ -76,7 +76,7 @@ test('Deckel: Anteil am Budget mit Boden und Decke', () => {
   const winzig = pageChatKontextCaps({ inputBudgetChars: 1000 });
   assert.equal(winzig.ideen, 1500);
   const gross = pageChatKontextCaps({ inputBudgetChars: 3_000_000 });
-  assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, nachbarn: 6000, lektorat: 16000 });
+  assert.deepEqual(gross, { zeitstrahl: 30000, kontinuitaet: 12000, ideen: 30000, szenen: 30000, nachbarn: 6000, lektorat: 16000, recherche: 12000, quellen: 4000 });
 });
 
 test('Frühere Szenen: Lesereihenfolge, nahe zuerst beim Kappen', () => {
@@ -117,4 +117,43 @@ test('Lektorat: ohne Inhalt kein Block, unter dem Deckel alle Befunde', () => {
   const lines = buildPageChatLektoratLines({ fehler: [{ typ: 'grammatik', original: 'a', korrektur: 'b' }] });
   assert.ok(lines.includes('- [grammatik] «a» → «b»'));
   assert.ok(!lines.join('\n').includes('NUR '));
+});
+
+// ── Recherche + Quellen am Abschnitt (page-chat-recherche.js) ───────────────
+const { buildPageChatRechercheLines, buildPageChatQuellenLines } = await import('../../public/js/prompts/page-chat-kontext.js');
+
+test('Recherche: leer → kein Block; Befund mit Stelle und Erklärung', () => {
+  assert.deepEqual(buildPageChatRechercheLines([]), []);
+  const text = buildPageChatRechercheLines([
+    { kind: 'fact', status: 'offen', title: 'Fahrplan 1962', body: 'Der Zug fuhr um 6.12 Uhr.', source: 'SBB-Archiv', url: '', verknuepft: false,
+      befunde: [{ typ: 'widerspruch', stelle: 'um sieben Uhr', erklaerung: 'laut Fahrplan 6.12' }] },
+  ]).join('\n');
+  assert.match(text, /RECHERCHE ZU DIESEM ABSCHNITT/);
+  assert.match(text, /«Fahrplan 1962»/);
+  assert.match(text, /nicht verknüpft/);
+  assert.match(text, /Befund des Recherche-Abgleichs \(Widerspruch\): «um sieben Uhr» — laut Fahrplan 6\.12/);
+  assert.match(text, /Herkunft: SBB-Archiv/);
+});
+
+test('Recherche über dem Deckel: Einträge mit Befund zuerst, Kappung ausgewiesen', () => {
+  const items = Array.from({ length: 20 }, (_, i) => ({
+    kind: 'note', status: 'offen', title: `Notiz ${i}`, body: 'x'.repeat(300), verknuepft: true,
+    befunde: i === 15 ? [{ typ: 'zitat', stelle: 'Stelle', erklaerung: '' }] : [],
+  }));
+  const text = buildPageChatRechercheLines(items, { maxChars: 1200 }).join('\n');
+  assert.match(text, /NUR \d+ von 20 Einträgen/);
+  assert.ok(text.includes('«Notiz 15»'), 'Eintrag mit Befund bleibt');
+});
+
+test('Quellen: Angaben, Beleg-Zahl, O-Ton mit Freigabe-Stand', () => {
+  assert.deepEqual(buildPageChatQuellenLines([]), []);
+  const text = buildPageChatQuellenLines([
+    { type: 'book', authors: ['Muster, Anna'], year: '2019', title: 'Die Bahn', publisher: 'Verlag X', pages: '12-14', belege: 2 },
+    { type: 'interview', authors: ['Keller, Hans'], title: 'Gespräch', oton_role: 'Stationsvorstand', oton_date: '2024-03-01', oton_auth: 'ausstehend', belege: 1 },
+  ]).join('\n');
+  assert.match(text, /IM ABSCHNITT BELEGTE QUELLEN/);
+  assert.match(text, /Muster, Anna \(2019\): «Die Bahn»\. Verlag X, S\. 12-14/);
+  assert.match(text, /\[2 Belege im Abschnitt\]/);
+  assert.match(text, /O-Ton \(Stationsvorstand, 2024-03-01\); Freigabe ausstehend/);
+  assert.match(text, /\[1 Beleg im Abschnitt\]/);
 });

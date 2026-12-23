@@ -1,0 +1,30 @@
+/* Lesbarkeit je Absatz (Notebook-Editor, Edit-Modus): Ampel-Streifen am linken
+   Rand neben schwachen Absätzen. Read-only-Schicht über der Border-Box des
+   Editors wie das Steuerzeichen-Overlay (page-view.css .page-editor-marks-layer),
+   gefüllt von editor/notebook/readability-gutter.js — nie im contenteditable,
+   nie gespeichert. Position (top/height je Absatz, Schicht-Box) setzt das
+   Skript aus der Messung; Farbe nur aus den Content-Severity-Tokens. */
+
+@layer components {
+
+  .page-editor-readability-layer {
+    position: absolute;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: var(--z-base);
+  }
+
+  /* Im linken Innenabstand des Editors, nicht über dem Text. Der Streifen
+     selbst nimmt Hover und Klick an (Tooltip mit LIX/Flesch, Klick springt zum
+     nächsten schwachen Absatz), die Schicht nicht. */
+  .readability-stripe {
+    position: absolute;
+    left: var(--space-xs);
+    width: var(--space-xs);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .readability-stripe--warn { background: var(--color-mittel); }
+  .readability-stripe--bad  { background: var(--color-schwach); }
+}

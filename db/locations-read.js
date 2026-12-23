@@ -11,6 +11,7 @@ require('./migrations');
 const { inClause } = require('../lib/validate');
 const { pageChapters, firstMentionChapterResolver } = require('./content-names');
 const { manualFieldSet } = require('./location-fields');
+const { listLocationAliasesByLocation } = require('./location-aliases');
 
 function listLocationsForBook(bookId, userEmail) {
   const rows = db.prepare(`
@@ -58,11 +59,15 @@ function listLocationsForBook(bookId, userEmail) {
   // «Erste Erwähnung» darf laut Schema auch ein Kapitelname sein; ohne Abschnitts-
   // Treffer zeigt die Karte dann einen Kapitel-Verweis statt Rohtext.
   const firstMentionChapter = firstMentionChapterResolver(bookId);
+  // Vom Autor bestätigte Aliasse (location_aliases) — Namensvorschläge im
+  // Notebook-Editor (public/js/editor/notebook/name-complete-index.js).
+  const aliasMap = listLocationAliasesByLocation(bookId, userEmail);
 
   const orte = rows.map(r => ({
     id:                       r.loc_id,
     stale:                    !!r.stale,
     name:                     r.name,
+    aliases:                  aliasMap.get(r.id) || [],
     typ:                      r.typ,
     beschreibung:             r.beschreibung,
     erste_erwaehnung:         r.erste_erwaehnung,

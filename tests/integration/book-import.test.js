@@ -565,6 +565,9 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   db.prepare("INSERT INTO share_links (token,kind,book_id,owner_email,view_count,created_at,show_toc) VALUES ('alt-token','book',?,?,7,?,1)").run(962, OWNER, iso);
   const c1 = ins("INSERT INTO share_comments (share_token,reader_name,body,created_at,anchor_bid) VALUES ('alt-token','Lea','Schön',?, 'b1')", iso);
   ins("INSERT INTO share_comments (share_token,body,created_at,parent_id,author_email) VALUES ('alt-token','Danke',?,?,?)", iso, c1, OWNER);
+  // Word-Rückläufer: Vorschlag ohne Link, Herkunft review_imports.
+  const ri = ins("INSERT INTO review_imports (book_id,created_by,filename,suggestion_count,created_at) VALUES (?,?,'verlag.docx',1,?)", 962, OWNER, iso);
+  ins("INSERT INTO share_comments (import_id,reader_name,body,created_at,anchor_bid,anchor_quote,suggestion_text,suggestion_state,suggestion_kind) VALUES (?,'Lektorat','',?,'b1','alt','neu','open','replace')", ri, iso);
   const sess = ins("INSERT INTO chat_sessions (book_id,kind,user_email,created_at,last_message_at) VALUES (?,'book',?,?,?)", 962, OWNER, iso, iso);
   const img = ins("INSERT INTO chat_images (session_id,prompt,mime,size,image,created_at) VALUES (?,'Burg','image/png','1024x1024',?,?)", sess, Buffer.from([9, 9]), iso);
   ins("INSERT INTO chat_messages (session_id,role,content,context_info,created_at) VALUES (?,'assistant','Bild',?,?)", sess, JSON.stringify({ images: [{ image_id: img, prompt: 'Burg' }] }), iso);
@@ -575,6 +578,11 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const snap = ins(`INSERT INTO book_snapshots (book_id,seq,content_json,created_at) VALUES (?,1,'{}',?)`, 962, iso);
   ins(`INSERT INTO book_submissions (book_id,recipient,kind,status,materials,sent_on,snapshot_id)
        VALUES (?,'Agentur Nord','agentur','gesendet','["expose"]','2026-05-01',?)`, 962, snap);
+  // Ablage: buchweit geteilt — auch die Passage des Koautors reist mit; Herkunft,
+  // Beleg und Kapitel-Querverweis im Passage-HTML werden umgeschlüsselt.
+  ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,?,?,?,?)`, 962, 96201, OWNER,
+    `<p>Gestrichen <span class="cite" data-src="${src}" data-loc="9">(Q, 1999)</span>, siehe <span class="xref" data-xref="chapter" data-xref-id="9621">Kap</span>.</p>`, iso);
+  ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,NULL,?,'<p>Vom Koautor</p>',?)`, 962, OTHER, iso);
   // Welt-Fakt: gepflegter Ersatz mit manuellem Kapitel-Bezug + Unterdrückung, die auf ihn zeigt.
   const wf = ins("INSERT INTO world_facts (book_id,kategorie,subjekt,fakt,user_email,manually_edited,updated_at) VALUES (?,'ort','Turm','Der Turm hat sieben Stockwerke',?,1,?)", 962, OWNER, iso);
   ins('INSERT INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,1)', wf, 9621);
@@ -622,6 +630,10 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const comments = db.prepare('SELECT * FROM share_comments WHERE share_token = ? ORDER BY id').all(link.token);
   assert.equal(comments.length, 2);
   assert.equal(comments[1].parent_id, comments[0].id, 'Antwort hängt an der neuen Wurzel');
+  const imp = one('SELECT * FROM review_imports WHERE book_id = ?', nb);
+  assert.equal(imp.filename, 'verlag.docx');
+  const impRows = db.prepare('SELECT * FROM share_comments WHERE import_id = ?').all(imp.id);
+  assert.deepEqual(impRows.map(r => [r.share_token, r.suggestion_text, r.suggestion_kind]), [[null, 'neu', 'replace']]);
 
   const newSess = one('SELECT id FROM chat_sessions WHERE book_id = ?', nb).id;
   const newImg = one('SELECT id FROM chat_images WHERE session_id = ?', newSess).id;
@@ -633,6 +645,9 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.deepEqual([sprint.user_email, sprint.chars_end - sprint.chars_start], [OWNER, 800]);
   const sub = one('SELECT * FROM book_submissions WHERE book_id = ?', nb);
   assert.deepEqual([sub.recipient, sub.materials, sub.sent_on, sub.snapshot_id], ['Agentur Nord', '["expose"]', '2026-05-01', null]);
+  const stashRows = db.prepare('SELECT page_id, user_email, html FROM book_stash WHERE book_id = ? ORDER BY id').all(nb);
+  assert.equal(stashRows.length, 2, 'Ablage reist für alle Mitautoren, nicht nur für den Exportierenden');
+  assert.deepEqual(stashRows.map(r => [r.page_id, r.user_email]), [[newPage, OWNER], [null, OWNER]]);
 
   const newWf = one("SELECT id FROM world_facts WHERE book_id = ? AND subjekt = 'Turm'", nb).id;
   assert.deepEqual(one('SELECT chapter_id, manual FROM world_fact_chapters WHERE fact_id = ?', newWf), { chapter_id: newChap, manual: 1 });
@@ -649,6 +664,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   assert.ok(mine && mine.id !== src);
   const html = (await contentStore.loadPage(newPage, reqCtx)).html;
   assert.match(html, new RegExp(`data-src="${mine.id}"`));
+  assert.match(stashRows[0].html, new RegExp(`data-src="${mine.id}"`), 'Beleg in der Ablage zeigt auf die neue Quelle');
+  assert.match(stashRows[0].html, new RegExp(`data-xref-id="${newChap}"`), 'Querverweis in der Ablage zeigt aufs neue Kapitel');
   // Zweiter Import: Quelle wird wiederverwendet, Feedback bleibt in allen drei
   // Büchern unabhängig erhalten statt auf das neueste Buch verschoben zu werden.
   const secondJob = await runImport(buffer);

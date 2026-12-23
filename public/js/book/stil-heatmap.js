@@ -176,11 +176,19 @@ export const stilMethods = {
     return (this.stilData?.tree || []).some(r => r.has_children);
   },
 
+  // Laden und, wenn der Server veraltete Abschnitte meldet, gezielt nachrechnen
+  // (lib/page-style-index.js). Beim Öffnen und beim Buchwechsel derselbe Weg.
+  async loadStilCard(bookId) {
+    const ok = await this.loadStilStats(bookId);
+    if (ok && isSelectedBook(bookId) && this._stilNeedsSync()) await this.runStilSync({ full: false });
+  },
+
+  // `true`, wenn die Daten des Buchs jetzt in der Karte stehen.
   async loadStilStats(bookId) {
     this.stilLoading = true;
     try {
       const data = await fetchJson('/history/style-stats/' + bookId);
-      if (!isSelectedBook(bookId)) return;
+      if (!isSelectedBook(bookId)) return false;
       this.stilData = data;
       // Ein früherer Ladefehler darf nach erfolgreichem Laden nicht stehen
       // bleiben; den Sync-Spinner räumt runStilSync selbst ab.
@@ -192,10 +200,12 @@ export const stilMethods = {
       }
       this.activeStilDetailKey = null;
       this.stilDetail = null;
+      return true;
     } catch (e) {
-      if (!isSelectedBook(bookId)) return;
+      if (!isSelectedBook(bookId)) return false;
       console.error('[loadStilStats]', e);
       this.stilStatus = window.__app.t('common.errorColon') + escHtml(tFetchError(e));
+      return false;
     } finally {
       this.stilLoading = false;
     }
@@ -210,11 +220,10 @@ export const stilMethods = {
     this.stilStatus = `<span class="spinner"></span>${window.__app.t('stil.computing')}`;
     const bookId = Alpine.store('nav').selectedBookId;
     try {
-      const result = await fetchJson((full ? '/sync/book/' : '/sync/style/') + bookId, { method: 'POST' });
-      if (result.error) throw new Error(result.error);
+      await fetchJson((full ? '/sync/book/' : '/sync/style/') + bookId, { method: 'POST' });
       if (!isSelectedBook(bookId)) { this.stilStatus = ''; return; }
-      await this.loadStilStats(bookId);
-      this.stilStatus = '';
+      // Schlägt das Neuladen fehl, steht sein Fehler im Status und bleibt dort.
+      if (await this.loadStilStats(bookId)) this.stilStatus = '';
     } catch (e) {
       if (!isSelectedBook(bookId)) { this.stilStatus = ''; return; }
       this.stilStatus = window.__app.t('common.errorColon') + escHtml(tFetchError(e));
@@ -270,11 +279,16 @@ export const stilMethods = {
         metricLabel: this.stilMetricLabel(metricKey),
         chapterName: this.stilChapterName(data.chapterName, chapterKey),
         entries: data.entries || [],
+        error: '',
       };
     } catch (e) {
       if (!current()) return;
       console.error('[toggleStilDetail]', e);
-      this.stilDetail = { key, metricKey, metricLabel: this.stilMetricLabel(metricKey), chapterName: '', entries: [] };
+      // Eigener Fehlerzustand: eine leere Liste hiesse „keine Treffer".
+      this.stilDetail = {
+        key, metricKey, metricLabel: this.stilMetricLabel(metricKey), chapterName: '', entries: [],
+        error: window.__app.t('common.errorColon') + tFetchError(e),
+      };
     } finally {
       if (current.latest()) this.stilDetailLoading = false;
     }

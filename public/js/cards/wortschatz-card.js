@@ -81,6 +81,11 @@ export function registerWortschatzCard() {
       }
       return this._hapaxRows;
     },
+    // Streuungs-Spalte nur mit Kapitel-Band: ohne ein Kapitel mit Text zählt jede
+    // Zeile dieselbe eine Einheit („ohne Kapitel") — eine Spalte voller 1.
+    get wortschatzHasSpread() {
+      return this.wortschatzChapters.length > 0;
+    },
     // Keyness-Spalte nur zeigen, wenn es überhaupt ein Referenzkorpus gab —
     // eine Spalte voller „–" ist keine Information, sondern Rauschen.
     get wortschatzHasKeyness() {

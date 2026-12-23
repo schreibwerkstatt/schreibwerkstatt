@@ -13,7 +13,7 @@ globalThis.Node = window.Node;
 globalThis.NodeFilter = window.NodeFilter;
 globalThis.HTMLElement = window.HTMLElement;
 
-const { buildOffsetTable, locateOffset } = await import('../../public/js/cards/editor-spellcheck/mapping.js');
+const { buildOffsetTable, locateOffset, blockAncestor } = await import('../../public/js/cards/editor-spellcheck/mapping.js');
 
 function makeRoot(fragment) {
   // Per-Test frisches Dokument; linkedom parsed Fragment in body.
@@ -108,4 +108,14 @@ test('positions cover entire text-node span', () => {
   assert.equal(text, 'abcdefghi');
   assert.equal(positions.length, 3);
   assert.deepEqual(positions.map(p => [p.start, p.end]), [[0, 3], [3, 6], [6, 9]]);
+});
+
+test('blockAncestor: naechster Block ueber dem Knoten, nie der Root', () => {
+  const root = makeRoot('<p>Ein <em>kursives</em> Wort</p>Lose');
+  const p = root.querySelector('p');
+  assert.equal(blockAncestor(root.querySelector('em').firstChild, root), p);
+  assert.equal(blockAncestor(p, root), p);
+  assert.equal(blockAncestor(root.lastChild, root), null, 'Text direkt im Root');
+  assert.equal(blockAncestor(root, root), null);
+  assert.equal(blockAncestor(null, root), null);
 });

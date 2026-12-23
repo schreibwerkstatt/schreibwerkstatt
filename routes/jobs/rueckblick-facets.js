@@ -124,11 +124,16 @@ function findTermDays(terms, entries) {
 // Deterministisch zusammengeführte Facetten der Teilrückblicke (Map-Reduce).
 // `haeufigkeit` = Zahl der eindeutigen Belegtage; die Belegprüfung zieht später
 // noch die Textsuche nach.
+// Datum am Anfang eines Belegs: Tag, Monat oder Jahr — ein Eintrag «2006-12
+// revolution» ist nur auf den Monat datiert und belegt trotzdem.
+const BELEG_DATE_RE = /^(\d{4}(?:-\d{2}(?:-\d{2})?)?)(?!\d)/;
+const _belegDate = (b) => BELEG_DATE_RE.exec(_str(b))?.[1] || null;
+
 function mergeRueckblickFacets(partResults) {
   const all = (k) => (partResults || []).flatMap(p => (Array.isArray(p?.[k]) ? p[k] : []));
   const fin = (arr, key) => arr
     .map(x => {
-      const belege = [...new Set(x.belege.map(b => _str(b).slice(0, 10)).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+      const belege = [...new Set(x.belege.map(_belegDate).filter(Boolean))].sort();
       return { ...x, haeufigkeit: belege.length, belege };
     })
     .sort((a, b) => b.haeufigkeit - a.haeufigkeit);

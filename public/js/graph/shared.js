@@ -235,6 +235,13 @@ export const sharedMethods = {
       hideTip();
       this._openFigurFromGraph(f.id);
     });
+    // Rechtsklick (bzw. Long-Press via `x-long-press` am Container) auf einen
+    // Knoten: Aktionsmenue der Figur (book/figuren-pflege.js#figurGraphOpenMenu).
+    this._figurenNetwork.on('oncontext', (params) => {
+      params.event.preventDefault();
+      hideTip();
+      this.figurGraphOpenMenu(params.event, this._figurenNetwork?.getNodeAt(params.pointer.DOM));
+    });
   },
 
   // Aus dem Vollbild zuerst heraus: die Liste liegt ausserhalb des Graph-Wraps

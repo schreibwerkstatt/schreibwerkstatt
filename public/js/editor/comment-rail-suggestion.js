@@ -25,6 +25,10 @@ export function createSuggestionMethods(cfg, { reportError, lock, unlock, locked
     commentSuggestionParts(root) {
       const quote = root.anchor_quote || '';
       const text = root.suggestion_text || '';
+      // Word-Rücklauf (docs/word-review.md): neuer Absatz bzw. Absatz löschen —
+      // kein Wort-Diff, sondern der ganze Absatz als Einfügung/Löschung.
+      if (root.suggestion_kind === 'insert_after') return [{ t: 'add', v: text, c: 'diff-add' }];
+      if (root.suggestion_kind === 'delete_block') return [{ t: 'del', v: quote, c: 'diff-del' }];
       const key = `${quote}\u0000${text}`;
       let parts = _suggestionDiffMemo.get(key);
       if (!parts) {
@@ -33,6 +37,13 @@ export function createSuggestionMethods(cfg, { reportError, lock, unlock, locked
         _suggestionDiffMemo.set(key, parts);
       }
       return parts;
+    },
+
+    // Beschriftung des Vorschlags je Art (Ersetzen, neuer Absatz, Absatz löschen).
+    suggestionLabelKey(root) {
+      if (root?.suggestion_kind === 'insert_after') return 'share.comments.suggestion.labelInsert';
+      if (root?.suggestion_kind === 'delete_block') return 'share.comments.suggestion.labelDelete';
+      return 'share.comments.suggestion.label';
     },
 
     // Änderungsvorschlag (Review-Modus) übernehmen oder ablehnen. Übernehmen:
@@ -57,7 +68,7 @@ export function createSuggestionMethods(cfg, { reportError, lock, unlock, locked
           if (!target?.pageId) { reportError(suggestionReasonKey('blockGone'), null); return; }
           const page = await contentRepo.loadPage(target.pageId, { fresh: true });
           const res = applySuggestionToHtml(stripFocusArtefacts(page.html || ''), {
-            bid: root.anchor_bid, quote: root.anchor_quote, replacement,
+            bid: root.anchor_bid, quote: root.anchor_quote, replacement, kind: root.suggestion_kind,
           });
           const already = res.reason === 'alreadyApplied';
           if (res.reason && !already) { reportError(suggestionReasonKey(res.reason), null); return; }

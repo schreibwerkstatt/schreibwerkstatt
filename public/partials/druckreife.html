@@ -1,0 +1,86 @@
+<!-- Druckreife — was vor Export oder Einreichung noch offen ist, gruppiert nach
+     Art, blockierend zuerst. Deterministisch, ohne KI; jeder Punkt springt an
+     seine Fundstelle. Hauptkarte (exklusiv), ab viewer. Doku: docs/druckreife.md.
+     Alpine.data-Sub-Komponente — siehe public/js/cards/druckreife-card.js. -->
+<div class="card card--druckreife" id="druckreife-card" x-data="druckreifeCard" x-show="$app.showDruckreifeCard" x-cloak>
+  <div class="card-header card-header--subline">
+    <div class="card-header-titlebar">
+      <span class="card-eyebrow" x-text="$app.selectedBookName"></span>
+      <span class="card-title" x-text="$app.t('druckreife.title')"></span>
+      <div class="card-subline" x-text="$app.t('druckreife.subtitle')"></div>
+    </div>
+    <!-- Prüfziel: Export (PDF/EPUB/Word) oder Einreichung (Agentur, Verlag). -->
+    <div class="card-actions">
+      <div class="tabs" role="group" :aria-label="$app.t('druckreife.target.label')">
+        <template x-for="o in drTargetOptions()" :key="o.value">
+          <button type="button" class="tabs-btn" :class="{ 'tabs-btn--active': drTarget() === o.value }"
+                  :aria-pressed="drTarget() === o.value" @click="drSetTarget(o.value)" x-text="o.label"></button>
+        </template>
+      </div>
+    </div>
+  </div>
+
+  <p class="card-hint" x-text="$app.t('druckreife.target.hint.' + drTarget())"></p>
+
+  <div x-show="drError()" x-cloak class="card-status card-status--error" x-text="drError()"></div>
+
+  <div x-show="drLoading() && !drData()" x-cloak x-skeleton="4"></div>
+
+  <template x-if="drData()">
+    <div class="druckreife-body">
+      <div class="overview-grid druckreife-kpis">
+        <div class="overview-tile druckreife-kpi druckreife-kpi--block">
+          <div class="overview-tile-label" x-text="$app.t('druckreife.kpi.block')"></div>
+          <div class="overview-hero-row"><span class="overview-hero-value" x-text="drData().counts.block"></span></div>
+          <div class="druckreife-kpi-sub" x-text="$app.t('druckreife.kpi.blockSub')"></div>
+        </div>
+        <div class="overview-tile druckreife-kpi druckreife-kpi--hint">
+          <div class="overview-tile-label" x-text="$app.t('druckreife.kpi.hint')"></div>
+          <div class="overview-hero-row"><span class="overview-hero-value" x-text="drData().counts.hint"></span></div>
+          <div class="druckreife-kpi-sub" x-text="$app.t('druckreife.kpi.hintSub')"></div>
+        </div>
+      </div>
+
+      <p class="muted-msg muted-msg--sm druckreife-scope"
+         x-text="$app.tn('druckreife.scope.pages', drData().scope.pages)
+                 + (drData().scope.excludedChapters ? ' · ' + $app.tn('druckreife.scope.excluded', drData().scope.excludedChapters) : '')"></p>
+
+      <div class="card-empty" x-show="drSections().length === 0" x-cloak>
+        <p class="card-empty-text" x-text="$app.t('druckreife.empty')"></p>
+        <p class="card-empty-hint" x-text="$app.t('druckreife.emptyHint')"></p>
+      </div>
+
+      <template x-for="section in drSections()" :key="section.key">
+        <div class="card-section druckreife-section" :class="'druckreife-section--' + section.severity">
+          <div class="card-section-head">
+            <span class="card-section-title" x-text="$app.t('druckreife.section.' + section.key)"></span>
+            <span class="badge" :class="section.severity === 'block' ? 'badge-err' : 'badge-info'"
+                  x-text="$app.t('druckreife.severity.' + section.severity)"></span>
+            <span class="count-badge" x-text="section.rows.length"></span>
+          </div>
+          <ul class="druckreife-list">
+            <template x-for="(item, i) in drRows(section)" :key="section.key + ':' + i">
+              <li class="druckreife-row">
+                <span class="druckreife-row-text" x-text="drRowText(item)"></span>
+                <span class="druckreife-row-snippet" x-show="item.snippet" x-text="'«' + item.snippet + '»'"></span>
+                <span class="druckreife-row-where">
+                  <template x-if="item.pageId != null">
+                    <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: item.pageId, snippet: drJumpSnippet(item) }"></button>
+                  </template>
+                  <template x-if="item.pageId == null && item.kind === 'idee' && item.chapterId != null">
+                    <button type="button" class="entity-ref" x-entity-ref="{ type: 'kapitel', id: item.chapterId }"></button>
+                  </template>
+                  <template x-if="drHasAction(item)">
+                    <button type="button" class="btn-compact" @click="drRunAction(item)" x-text="drActionLabel(item)"></button>
+                  </template>
+                </span>
+              </li>
+            </template>
+          </ul>
+          <button type="button" class="btn-compact druckreife-more" x-show="drMore(section) > 0" x-cloak
+                  @click="drExpand(section)" x-text="$app.tn('druckreife.more', drMore(section))"></button>
+        </div>
+      </template>
+    </div>
+  </template>
+</div>

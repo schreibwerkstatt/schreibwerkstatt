@@ -31,22 +31,9 @@
   border-radius: var(--radius-md);
 }
 
+/* Kopierfeld (.copy-field, card-blocks.css) — hier nur der Abstand zur Zeile darüber. */
 .admin-users-invite-url {
-  display: flex;
-  gap: var(--space-sm);
-  align-items: center;
   margin-top: var(--space-xs);
-}
-
-.admin-users-invite-url code {
-  flex: 1;
-  padding: var(--space-xs);
-  background: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  font-size: var(--font-size-xs);
-  overflow-x: auto;
-  white-space: nowrap;
 }
 
 .admin-users-actions {

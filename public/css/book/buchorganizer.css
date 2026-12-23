@@ -187,7 +187,6 @@
   cursor: not-allowed;
   opacity: var(--opacity-hint);
 }
-.organizer-delete-btn--chapter { margin-left: var(--space-xs); }
 
 .organizer-empty { padding: var(--space-6) var(--space-sm); }
 

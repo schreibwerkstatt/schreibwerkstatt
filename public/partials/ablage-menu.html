@@ -1,0 +1,26 @@
+<!-- Aktionsmenü einer Passage (⋯, Rechtsklick, Long-Press), action-menu.js.
+     Geteilt; der Wirt teleportiert es (Notebook-Leiste: body, Bucheditor:
+     Karten-Wurzel, damit es im Vollbild sichtbar bleibt). Scope: ablageList. -->
+<div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+  <template x-if="actionMenuTarget">
+    <div>
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+              x-show="ablageCanEdit()"
+              @mousedown.prevent
+              @click="ablageInsert(actionMenuTarget)"
+              :disabled="!ablageCanInsert(actionMenuTarget).ok">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>
+        <span x-text="$app.t('ablage.insert')"></span>
+      </button>
+      <div class="context-menu-sep" role="separator" x-show="ablageCanEdit()"></div>
+      <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
+              x-show="ablageCanEdit()"
+              @click="ablageDelete(actionMenuTarget)"
+              :disabled="ablageBusyId != null">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+        <span x-text="$app.t('ablage.delete')"></span>
+      </button>
+      <span x-show="!ablageCanEdit()" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.readOnly')"></span>
+    </div>
+  </template>
+</div>

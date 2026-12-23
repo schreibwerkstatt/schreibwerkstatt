@@ -2,7 +2,7 @@
 // Blockliste — aus der Server-Aggregation (`/book-editor/:id/contents`) oder,
 // ohne Netz, aus dem Content-Cache (offline gehaltenes Buch).
 
-import { fromPages } from '../../manuscript-stream.js';
+import { fromPages, chaptersFromTree } from '../../manuscript-stream.js';
 import { sectionTitleRedundant, sectionCountsByChapter } from '../../structure-title.js';
 import { stripFocusArtefacts, isNetworkError } from '../../utils.js';
 import { contentRepo } from '../../repo/content.js';
@@ -81,17 +81,9 @@ export function pageMetasFromTree(tree) {
   return [...solos, ...inChapters];
 }
 
-// Kapitel-Liste wie das `chapters`-Feld der Server-Antwort ([{ id, name, parentId }]).
-export function chaptersFromTree(tree) {
-  const out = [];
-  (function walk(chapters, parentId) {
-    for (const c of (chapters || [])) {
-      out.push({ id: c.id, name: c.name, parentId });
-      walk(c.subchapters, c.id);
-    }
-  })(tree?.chapters, null);
-  return out;
-}
+// Kapitel-Liste wie das `chapters`-Feld der Server-Antwort — dieselbe
+// Funktion wie der Server (manuscript-stream.js).
+export { chaptersFromTree };
 
 // Kein Netz (Netzfehler, Timeout, SW-503 `offline`) — Regel in utils/net.js.
 // Jede andere Ausnahme ist ein echter Fehler und wird angezeigt, nicht als

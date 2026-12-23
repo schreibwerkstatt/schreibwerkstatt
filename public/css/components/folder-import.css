@@ -239,15 +239,6 @@
 
   .folder-import-map-more { margin-top: var(--space-xs); }
 
-  .folder-import-check {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    font-size: var(--font-size-sm);
-    color: var(--color-text);
-    cursor: pointer;
-  }
-
   /* --- Manuskript-Import: Vorschau der Gliederung --------------------------- */
 
   .folder-import-preview-actions {

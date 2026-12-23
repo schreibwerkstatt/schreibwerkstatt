@@ -43,11 +43,15 @@ function _build(y, m, d) {
 
 /** Eingabe → `YYYY` | `YYYY-MM` | `YYYY-MM-DD`, sonst null. */
 export function parseIssuedDate(raw) {
-  const s = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  // NFC: ein aus PDF oder macOS kopiertes «März» traegt den Umlaut zerlegt
+  // (a + Trema) und passte sonst auf kein Monatswort. Ein Punkt am Ende
+  // («12.03.2024.») ist Satzzeichen, kein Teil des Datums.
+  const s = String(raw ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').replace(/(\d)\.$/, '$1');
   if (!s) return null;
   let m;
   // ISO bzw. RIS: 2024 | 2024-03 | 2024-03-12 | 2024/03/12/ | 2024/03// | 2024-03-12T…
-  if ((m = /^(\d{4})(?:[-/](\d{0,2})(?:[-/](\d{0,2}))?)?(?:[-/]|T.*)?$/.exec(s))) {
+  // | 2024-03-12 10:15 (Zeitstempel mit Leerzeichen statt T)
+  if ((m = /^(\d{4})(?:[-/](\d{0,2})(?:[-/](\d{0,2}))?)?(?:[-/]|T.*| \d{1,2}:\d{2}(?::\d{2})?\S*)?$/.exec(s))) {
     return _build(m[1], m[2] || null, m[2] && m[3] ? m[3] : null);
   }
   // 12.3.2024 / 12.03.2024

@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import {
   SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, CLOSED_SUBMISSION_STATUSES,
   isFollowUpDue, isSubmissionOpen, submissionBody, draftFromSubmission, submissionCounts,
-  submissionStatusBadge,
+  submissionStatusBadge, submissionStatusOrder, daysBetween, addWeeksIso, submissionDateIssue,
+  statusDateDefaults, quickStatusBody, matchesSubmissionFilter, submissionFilterCounts, SUBMISSION_FILTERS,
 } from '../../public/js/book/submissions.js';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
@@ -61,7 +62,7 @@ test('Request-Body: Leerstrings → null, Unterlagen in Katalog-Reihenfolge, kei
   assert.deepEqual(body, {
     recipient: 'Agentur Nord', kind: 'agentur', contact: null, status: 'gesendet',
     materials: ['expose', 'vita'], sent_on: '2026-12-01', follow_up_on: null, response_on: null,
-    notes: null, freeze: true,
+    notes: null, leseprobe: null, freeze: true,
   });
   assert.equal(submissionBody({ ...body, status: 'geplant', freeze: true }).freeze, false);
 });
@@ -87,8 +88,100 @@ test('Kopfzahlen und Plaketten', () => {
     { status: 'zusage' },
     { status: 'geplant' },
   ];
-  assert.deepEqual(submissionCounts(list, '2026-12-12'), { total: 4, open: 2, due: 1, zusage: 1 });
+  const c = submissionCounts(list, '2026-12-12');
+  assert.deepEqual({ total: c.total, open: c.open, due: c.due, zusage: c.zusage, absage: c.absage, closed: c.closed },
+    { total: 4, open: 2, due: 1, zusage: 1, absage: 0, closed: 1 });
+  assert.equal(c.byStatus.geplant, 1);
   assert.equal(submissionStatusBadge('zusage'), 'badge-ok');
   assert.equal(submissionStatusBadge('absage'), 'badge-err');
   assert.equal(submissionStatusBadge('unbekannt'), 'badge-neutral');
+});
+
+test('Antwortzeit: Median über beantwortete, längste offene Wartezeit', () => {
+  const list = [
+    { status: 'absage', sent_on: '2026-01-01', response_on: '2026-01-11' },
+    { status: 'zusage', sent_on: '2026-01-01', response_on: '2026-01-31' },
+    { status: 'angefordert', sent_on: '2026-02-01', response_on: '2026-02-21' },
+    { status: 'keine_antwort', sent_on: '2026-01-01', response_on: '2026-12-01' }, // ohne Antwort: zählt nicht
+    { status: 'gesendet', sent_on: '2026-11-01' },
+    { status: 'gesendet', sent_on: null },
+  ];
+  const c = submissionCounts(list, '2026-12-01');
+  assert.equal(c.responseDays, 20);
+  assert.equal(c.oldestOpenDays, 303, '«mehr angefordert» wartet weiter');
+  assert.equal(submissionCounts([], '2026-12-01').responseDays, null);
+});
+
+test('Kalendertage: Abstand, Wochen addieren, ungültig → null/leer', () => {
+  assert.equal(daysBetween('2026-02-28', '2026-03-01'), 1);
+  assert.equal(daysBetween('2026-03-28', '2026-03-30'), 2, 'Zeitumstellung verschiebt nichts');
+  assert.equal(daysBetween(null, '2026-03-01'), null);
+  assert.equal(addWeeksIso('2026-12-23', 4), '2027-01-20');
+  assert.equal(addWeeksIso('', 4), '');
+});
+
+test('Status-Spalte sortiert im Ablauf, nicht alphabetisch', () => {
+  const order = ['absage', 'geplant', 'zusage', 'gesendet'].sort((a, b) => submissionStatusOrder(a) - submissionStatusOrder(b));
+  assert.deepEqual(order, ['geplant', 'gesendet', 'zusage', 'absage']);
+});
+
+test('Datumsreihenfolge: Nachfassen und Antwort nicht vor dem Versand', () => {
+  assert.equal(submissionDateIssue({ sent_on: '2026-03-01', follow_up_on: '2026-02-01' }), 'follow_up_on');
+  assert.equal(submissionDateIssue({ sent_on: '2026-03-01', response_on: '2026-02-28' }), 'response_on');
+  assert.equal(submissionDateIssue({ sent_on: '2026-03-01', response_on: '2026-03-01', follow_up_on: '2026-04-01' }), null);
+  assert.equal(submissionDateIssue({ sent_on: '', response_on: '2020-01-01' }), null, 'ohne Versand nichts zu prüfen');
+});
+
+test('Statuswechsel füllt leere Daten, behält vorhandene, friert «geplant → gesendet» ein', () => {
+  const today = '2026-12-23';
+  assert.deepEqual(statusDateDefaults({ sent_on: '', response_on: '' }, 'gesendet', today), { sent_on: today });
+  assert.deepEqual(statusDateDefaults({ sent_on: '2026-10-01', response_on: '' }, 'absage', today), { response_on: today });
+  assert.deepEqual(statusDateDefaults({ sent_on: '2026-10-01', response_on: '2026-11-01' }, 'zusage', today), {});
+  assert.deepEqual(statusDateDefaults({ sent_on: '2026-10-01' }, 'keine_antwort', today), {}, 'keine Antwort → kein Antwortdatum');
+  assert.deepEqual(statusDateDefaults({}, 'geplant', today), {});
+
+  const planned = { status: 'geplant', sent_on: null, snapshot_id: null, updated_at: 'T1' };
+  assert.deepEqual(quickStatusBody(planned, 'gesendet', today),
+    { status: 'gesendet', sent_on: today, freeze: true, expected_updated_at: 'T1' });
+  const sent = { status: 'gesendet', sent_on: '2026-10-01', snapshot_id: null, updated_at: 'T2' };
+  assert.deepEqual(quickStatusBody(sent, 'absage', today),
+    { status: 'absage', response_on: today, expected_updated_at: 'T2' }, 'längst gesendet friert nicht still ein');
+});
+
+test('Filter: offen, fällig, abgeschlossen, geplant', () => {
+  const today = '2026-12-12';
+  const list = [
+    { status: 'gesendet', follow_up_on: '2026-12-01' },
+    { status: 'angefordert' },
+    { status: 'absage' },
+    { status: 'geplant' },
+  ];
+  assert.deepEqual(submissionFilterCounts(list, today), { all: 4, open: 2, due: 1, closed: 1, planned: 1 });
+  assert.equal(matchesSubmissionFilter(list[2], 'open', today), false);
+  for (const f of SUBMISSION_FILTERS) assert.equal(typeof matchesSubmissionFilter(list[0], f, today), 'boolean');
+});
+
+test('Bearbeiten trägt den Stand mit (Konflikt-Erkennung)', () => {
+  const d = draftFromSubmission({ recipient: 'X', status: 'gesendet', updated_at: '2026-12-01T10:00:00.000Z' });
+  assert.equal(submissionBody(d).expected_updated_at, '2026-12-01T10:00:00.000Z');
+  assert.equal('expected_updated_at' in submissionBody({ ...d, expected_updated_at: null }), false);
+});
+
+test('Leseprobe-Vorgabe: Einheiten und Default spiegeln Server und Paket-Job', async () => {
+  const { LESEPROBE_UNITS, LESEPROBE_MAX_N, DEFAULT_LESEPROBE, submissionLeseprobe } = await import('../../public/js/book/submissions.js');
+  const { createRequire } = await import('node:module');
+  const lp = createRequire(import.meta.url)('../../lib/leseprobe.js');
+  assert.deepEqual(LESEPROBE_UNITS, lp.LESEPROBE_UNITS);
+  assert.equal(LESEPROBE_MAX_N, lp.LESEPROBE_MAX_N);
+  const job = readFileSync(ROOT + 'routes/jobs/submission-package.js', 'utf8');
+  assert.match(job, new RegExp(`DEFAULT_LESEPROBE = Object\\.freeze\\(\\{ unit: '${DEFAULT_LESEPROBE.unit}', n: ${DEFAULT_LESEPROBE.n} \\}\\)`));
+
+  const d = { materials: ['leseprobe'], leseprobe_unit: 'chapters', leseprobe_n: 3 };
+  assert.deepEqual(submissionLeseprobe(d), { unit: 'chapters', n: 3 });
+  assert.equal(submissionLeseprobe({ ...d, materials: [] }), null, 'ohne angekreuzte Leseprobe keine Vorgabe');
+  assert.equal(submissionLeseprobe({ ...d, leseprobe_unit: '' }), null);
+  assert.equal(submissionLeseprobe({ ...d, leseprobe_n: 0 }), null);
+  assert.equal(submissionLeseprobe({ ...d, leseprobe_n: 99999 }).n, 5000);
+  assert.deepEqual(submissionBody({ ...d, recipient: 'X', status: 'gesendet' }).leseprobe, { unit: 'chapters', n: 3 });
+  assert.deepEqual(draftFromSubmission({ leseprobe: { unit: 'normseiten', n: 50 } }).leseprobe_n, 50);
 });

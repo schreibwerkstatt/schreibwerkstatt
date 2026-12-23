@@ -1,0 +1,68 @@
+<!-- Aktionsmenü einer Organizer-Zeile (⋯, Rechtsklick, Long-Press): EINE teleportierte
+     Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
+     buchorganizer.html; Ziel = { kind, id }, aufgelöst über orgMenuChapter() /
+     orgMenuPage() (book-organizer/menu.js). Im Namensfeld bleibt der native
+     Rechtsklick. Höher-/Tieferstufen stehen zusätzlich als Icons in der
+     Kapitel-Kopfzeile. -->
+<template x-teleport="body">
+  <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+    <template x-if="orgMenuChapter()">
+      <div>
+        <div class="context-menu-header" x-text="orgMenuChapter().name"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                :disabled="organizerSaving"
+                @click="createPage(orgMenuChapter().id)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+          <span x-text="$app.t('bookOrganizer.addPageHere')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                :disabled="organizerSaving || orgMenuChapter().depth >= maxChapterDepth"
+                :data-tip="orgMenuChapter().depth >= maxChapterDepth ? $app.t('bookOrganizer.maxDepthReached') : null"
+                @click="createSubchapter(orgMenuChapter().id)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder-plus"/></svg>
+          <span x-text="$app.t('bookOrganizer.menu.addSubchapter')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                :disabled="organizerSaving || !canPromoteChapter(orgMenuChapter().id)"
+                @click="promoteChapter(orgMenuChapter().id)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg>
+          <span x-text="$app.t('bookOrganizer.promote')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                :disabled="organizerSaving || !canDemoteChapter(orgMenuChapter().id)"
+                @click="demoteChapter(orgMenuChapter().id)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg>
+          <span x-text="$app.t('bookOrganizer.demote')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger organizer-menu-delete"
+                :disabled="organizerSaving || !canDeleteChapter(orgMenuChapter())"
+                :data-tip="$app.t(deleteChapterTipKey(orgMenuChapter()))"
+                @click="deleteChapter(orgMenuChapter().id)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('bookOrganizer.deleteChapter')"></span>
+        </button>
+      </div>
+    </template>
+    <template x-if="orgMenuPage()">
+      <div>
+        <div class="context-menu-header" x-text="orgMenuPage().name"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="bookMoveOptions().length"
+                :disabled="organizerSaving"
+                @click="openBookMove(actionMenuAnchor(), orgMenuPage())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-left"/></svg>
+          <span x-text="$app.t('bookOrganizer.moveToBook')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator" x-show="bookMoveOptions().length"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger organizer-menu-delete"
+                :disabled="organizerSaving"
+                @click="deletePage(orgMenuPage().id)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('bookOrganizer.deletePage')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+</template>

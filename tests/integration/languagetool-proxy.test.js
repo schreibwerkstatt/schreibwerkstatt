@@ -284,6 +284,40 @@ test('Woerterbuch eines Users wirkt nicht fuer einen anderen (geteilter Cache, F
   dropBook(900002);
 });
 
+test('Bindestrich-Zusammensetzung mit Woerterbuch-Teil: Rest-Teile prueft LT einzeln nach', async () => {
+  setLT({ enabled: true, url: 'http://lt.lan:8010' });
+  seedBook(900005, [['tester@test.dev', 'owner']]);
+  const dict = require('../../db/user-dictionary');
+  dict.add('tester@test.dev', { word: 'Kilbu', bookId: 900005, lang: '*' });
+  const texts = [];
+  const hit = (text, w) => {
+    const i = text.indexOf(w);
+    return { message: 'Tippfehler', offset: i, length: w.length,
+      rule: { id: 'GERMAN_SPELLER_RULE', category: { id: 'TYPOS' } },
+      context: { text, offset: i, length: w.length }, replacements: [] };
+  };
+  fetchHandler = async (_url, opts) => {
+    const text = new URLSearchParams(opts.body).get('text');
+    texts.push(text);
+    // Haupttext: LT meldet die Zusammensetzungen als Ganzes; Teile-Pruefung: nur «Zeltq» falsch.
+    const matches = text.startsWith('Das ')
+      ? ['Kilbu-Zelt', 'Kilbu-Zeltq', 'Kilbu-Grammatik'].map(w => hit(text, w))
+      : (text.includes('Zeltq') ? [hit(text, 'Zeltq')] : []);
+    if (text.startsWith('Das ')) matches[2].rule = { id: 'DE_CASE', category: { id: 'CASING' } };
+    return new Response(JSON.stringify({ matches }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const body = { text: 'Das Kilbu-Zelt und das Kilbu-Zeltq und Kilbu-Grammatik.', bookId: 900005 };
+  const words = (r) => r.matches.map(m => m.context.text.substr(m.context.offset, m.context.length));
+  const r1 = (await check(body)).json;
+  assert.deepEqual(words(r1), ['Kilbu-Zeltq', 'Kilbu-Grammatik'], 'nur die bestaetigte Zusammensetzung faellt; Nicht-Rechtschreibung bleibt');
+  assert.equal(texts.length, 2, 'eine Teile-Anfrage');
+  assert.deepEqual(texts[1].split('\n\n').sort(), ['Zelt', 'Zeltq']);
+  const r2 = (await check(body)).json;
+  assert.deepEqual(words(r2), ['Kilbu-Zeltq', 'Kilbu-Grammatik']);
+  assert.equal(texts.length, 2, 'Urteile aus dem Speicher, kein weiterer Upstream-Call');
+  dropBook(900005);
+});
+
 test('Figuren- und Ortsnamen des Buchs gelten als richtig geschrieben (inkl. Genitiv)', async () => {
   setLT({ enabled: true, url: 'http://lt.lan:8010' });
   seedBook(900003, [['tester@test.dev', 'owner']]);
@@ -357,4 +391,41 @@ test('text >TEXT_MAX (500KB) -> 413', async () => {
   assert.equal(r.status, 413);
   const j = r.json;
   assert.equal(j.error, 'text_too_large');
+});
+
+test('Upstream-Fehler: bereits beantwortete Anfragen landen trotzdem im Cache', async () => {
+  setLT({ enabled: true, url: 'http://lt.lan:8010' });
+  const a = 'a'.repeat(30_000);
+  const b = 'b'.repeat(30_000);
+  const sent = [];
+  let failB = true;
+  fetchHandler = (_url, opts) => {
+    const t = new URLSearchParams(opts.body).get('text');
+    sent.push(t);
+    const ok = () => new Response('{"matches":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (t.includes('b') && failB) return new Promise(res => setTimeout(() => res(new Response('boom', { status: 500 })), 20));
+    return Promise.resolve(ok());
+  };
+  const r1 = await check({ text: `${a}\n\n${b}`, language: 'de-DE' });
+  assert.equal(r1.status, 502);
+  failB = false;
+  sent.length = 0;
+  const r2 = await check({ text: `${a}\n\n${b}`, language: 'de-DE' });
+  assert.equal(r2.status, 200);
+  assert.equal(r2.json.cached, 1, 'Absatz a aus dem ersten (gescheiterten) Request');
+  assert.ok(sent.every(t => !t.includes('a')), 'Absatz a nicht erneut gesendet');
+});
+
+test('ungueltige Client-Sprache geht nicht an LT und nicht in den Cache-Key', async () => {
+  setLT({ enabled: true, url: 'http://lt.lan:8010' });
+  const langs = [];
+  fetchHandler = (_url, opts) => {
+    langs.push(new URLSearchParams(opts.body).get('language'));
+    return Promise.resolve(new Response('{"matches":[]}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  };
+  const r = await check({ text: 'Hallo Welt.', language: 'de-CH&level=picky' });
+  assert.equal(r.status, 200);
+  assert.equal(langs.length, 1);
+  assert.notEqual(langs[0], 'de-CH&level=picky');
+  assert.match(langs[0], /^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*)$/);
 });

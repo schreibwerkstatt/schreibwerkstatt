@@ -6,6 +6,7 @@ import { DEFAULT_DAILY_GOAL_CHARS } from '../../utils.js';
 import { tFetchError } from '../../i18n.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
 import { diffParts } from '../../diff/diff-parts.js';
+import { POV_OPTIONS, TEMPUS_OPTIONS } from '../narrative-options.js';
 
 export const settingsMethods = {
   async loadBookSettings(bookId = this._selectedBookId()) {
@@ -401,14 +402,7 @@ export const settingsMethods = {
 
   bookSettingsPovOptions() {
     const app = window.__app;
-    return [
-      { value: 'ich',                label: app.t('book.settings.pov.ich') },
-      { value: 'er_sie_personal',    label: app.t('book.settings.pov.er_personal') },
-      { value: 'er_sie_auktorial',   label: app.t('book.settings.pov.er_auktorial') },
-      { value: 'du',                 label: app.t('book.settings.pov.du') },
-      { value: 'wir',                label: app.t('book.settings.pov.wir') },
-      { value: 'gemischt',           label: app.t('book.settings.pov.gemischt') },
-    ];
+    return POV_OPTIONS.map(o => ({ value: o.value, label: app.t(o.key) }));
   },
 
 
@@ -437,10 +431,6 @@ export const settingsMethods = {
 
   bookSettingsTempusOptions() {
     const app = window.__app;
-    return [
-      { value: 'praeteritum', label: app.t('book.settings.tempus.praeteritum') },
-      { value: 'praesens',    label: app.t('book.settings.tempus.praesens') },
-      { value: 'gemischt',    label: app.t('book.settings.tempus.gemischt') },
-    ];
+    return TEMPUS_OPTIONS.map(o => ({ value: o.value, label: app.t(o.key) }));
   },
 };

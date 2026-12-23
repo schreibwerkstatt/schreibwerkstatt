@@ -15,10 +15,12 @@ export const rueckblickCalendarMethods = {
   //  'result'  Rückblick offen          'create'  Einträge, noch kein Rückblick
   //  'hidden'  Rückblick da, geschlossen 'empty'   keine Einträge im Zeitraum
   //  'noDated' Buch ohne datierte Einträge
+  //  'error'   Laden oder Löschen fehlgeschlagen (rbError)
   //  ''        nichts anzeigen (Lauf aktiv, Daten laden, Rückblick lädt)
   rbPeriodState() {
     if (this.rueckblickLoading) return '';
     if (this.hasRueckblickResult()) return 'result';
+    if (this.rbError === 'rueckblick.error.load') return 'error';
     if (!this.rbHistoryLoaded) return '';
     if (this.rbCoverage && this.rbCoverage.minYear == null) return 'noDated';
     if (!this.rueckblickZeitraum) return '';

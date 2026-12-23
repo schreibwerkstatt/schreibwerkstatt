@@ -5,4 +5,46 @@
 
 /* Schmales Zahlenfeld (Schriftgröße). */
 .docx-num { max-width: 6rem; }
+
+/* Word-Rücklauf (docx-review.html): klappbarer Bereich unter der Konfiguration.
+   Das collapsible-Panel bleibt ungestylt, Layout am Kind. */
+.docx-review { margin-block-start: var(--space-lg); }
+.docx-review-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-block-start: var(--space-sm);
+}
+.docx-review-file { font-weight: var(--fw-semibold); }
+.docx-review-counts,
+.docx-review-report {
+  margin: 0;
+  padding-inline-start: var(--space-lg);
+}
+.docx-review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.docx-review-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-block: var(--space-xs);
+  border-block-end: 1px solid var(--color-border);
+}
+.docx-review-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.docx-review-row-name { overflow-wrap: anywhere; }
+.docx-review-row-meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-muted);
+}
 }

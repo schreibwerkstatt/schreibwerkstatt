@@ -1,9 +1,7 @@
       <!-- Cover-Tab -->
       <div class="export-tab-panel" x-bind="panel('cover')">
-        <label class="pdfx-check pdfx-check--leading">
-          <input type="checkbox" x-model="activeProfile.config.cover.enabled">
-          <span x-text="$app.t('pdfExport.cover.enabled')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.cover.enabled') })"
+             x-modelable="value" x-model="activeProfile.config.cover.enabled"></div>
         <template x-if="activeProfile.config.cover.enabled">
           <div>
             <p class="card-form-field-note" x-text="$app.t('pdfExport.cover.imageFromPublication')"></p>
@@ -88,16 +86,11 @@
                 </div>
               </div>
               <div class="card-form-row">
-                <span class="card-form-label" aria-hidden="true">&nbsp;</span>
                 <div class="card-form-field">
-                  <label class="pdfx-check">
-                    <input type="checkbox" x-model="activeProfile.config.coverSpec.spineAuthor">
-                    <span x-text="$app.t('pdfExport.cover.spineAuthor')"></span>
-                  </label>
-                  <label class="pdfx-check">
-                    <input type="checkbox" x-model="activeProfile.config.coverSpec.barcode">
-                    <span x-text="$app.t('pdfExport.cover.barcode')"></span>
-                  </label>
+                  <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.cover.spineAuthor') })"
+                       x-modelable="value" x-model="activeProfile.config.coverSpec.spineAuthor"></div>
+                  <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.cover.barcode') })"
+                       x-modelable="value" x-model="activeProfile.config.coverSpec.barcode"></div>
                   <p class="card-form-field-note" x-text="$app.t('pdfExport.cover.barcodeHint')"></p>
                 </div>
               </div>

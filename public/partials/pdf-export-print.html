@@ -21,15 +21,11 @@
             </div>
           </div>
           <div class="card-form-row card-form-row--top" x-show="uiMode === 'expert'">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <!-- Ohne Beschnitt zeichnet der Renderer keine Marken: Haken nicht als gesetzt zeigen. -->
-                <input type="checkbox" :checked="activeProfile.config.print.cropMarks && activeProfile.config.print.bleedMm > 0"
-                       @change="activeProfile.config.print.cropMarks = $event.target.checked"
-                       :disabled="!(activeProfile.config.print.bleedMm > 0)">
-                <span x-text="$app.t('pdfExport.print.cropMarks')"></span>
-              </label>
+              <!-- Ohne Beschnitt zeichnet der Renderer keine Marken: Schalter nicht als an zeigen. -->
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.print.cropMarks'), disabled: () => !(activeProfile.config.print.bleedMm > 0) })"
+                   x-effect="value = !!(activeProfile.config.print.cropMarks && activeProfile.config.print.bleedMm > 0)"
+                   @toggle-change="activeProfile.config.print.cropMarks = $event.detail"></div>
               <p class="card-form-field-note" x-show="!(activeProfile.config.print.bleedMm > 0)" x-text="$app.t('pdfExport.print.cropMarksNeedsBleed')"></p>
             </div>
           </div>
@@ -40,22 +36,16 @@
             </div>
           </div>
           <div class="card-form-row card-form-row--top" x-show="uiMode === 'expert'">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.print.padToEvenPages">
-                <span x-text="$app.t('pdfExport.print.padToEvenPages')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.print.padToEvenPages') })"
+                   x-modelable="value" x-model="activeProfile.config.print.padToEvenPages"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.print.padToEvenPagesHint')"></p>
             </div>
           </div>
           <div class="card-form-row card-form-row--top" x-show="uiMode === 'expert'">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.print.blackTextKOnly" :disabled="activeProfile.config.pdfa.standard === 'pdfa'">
-                <span x-text="$app.t('pdfExport.print.blackTextKOnly')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.print.blackTextKOnly'), disabled: () => activeProfile.config.pdfa.standard === 'pdfa' })"
+                   x-modelable="value" x-model="activeProfile.config.print.blackTextKOnly"></div>
               <p class="card-form-field-note" x-show="activeProfile.config.pdfa.standard === 'pdfa'" x-text="$app.t('pdfExport.print.blackTextKOnlyPdfa')"></p>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.print.blackTextKOnlyHint')"></p>
             </div>
@@ -66,7 +56,7 @@
           <div x-id="['fld']" class="card-form-row">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.norm.standard')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.norm.standard'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.pdfa.standard"
                    x-effect="options = [{ value: 'pdfa', label: $app.t('pdfExport.norm.pdfa') }, { value: 'pdfx', label: $app.t('pdfExport.norm.pdfx') }, { value: 'none', label: $app.t('pdfExport.norm.none') }]"
 ></div>

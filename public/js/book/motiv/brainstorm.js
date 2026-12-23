@@ -92,6 +92,7 @@ export const brainstormMethods = {
     confirmKey: 'motiv.brainstorm.confirmDeleteRun',
     errorKeys: { open: 'motiv.error.runLoad', remove: 'motiv.error.runDelete' },
     row: {
+      expands: false, // lädt ins Panel der Karte, klappt nicht unter der Zeile auf
       badges(r) { return [{ text: window.__app.tn('motiv.brainstorm.vorschlagCount', r.vorschlag_count) }]; },
     },
   }),

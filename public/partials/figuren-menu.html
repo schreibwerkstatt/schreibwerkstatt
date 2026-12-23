@@ -3,25 +3,28 @@
      String-Include in figuren.html ausserhalb der Zeilen-Schleife; Ziel = fig_id,
      aufgelöst über figurMenuFigur() (book/figuren-pflege.js). «Zusammenführen mit …»
      öffnet den geteilten Merge-Picker (entity-merge-picker.html) am Menü-Anker —
-     für aktive und verwaiste Figuren. Löschen nur für verwaiste (Server: NOT_STALE). -->
+     für aktive und verwaiste Figuren. Löschen nur für verwaiste (Server: NOT_STALE).
+     Dasselbe Menü öffnet ein Rechtsklick/Long-Press auf einen Knoten im Graph
+     (Schlüssel `figurgraph:`): Bearbeiten wechselt dann in die Liste, Sprünge aus
+     der Karte verlassen zuerst das Vollbild (figurMenuEdit/figurMenuLeave). -->
 <template x-teleport="body">
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-if="figurMenuFigur()">
       <div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
-                @click="openFigurEdit(figurMenuFigur())">
+                @click="figurMenuEdit(figurMenuFigur())">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="$app.t('common.edit')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="figurMenuFigur().erste_erwaehnung_page_id"
-                @click="$app.gotoPageById(figurMenuFigur().erste_erwaehnung_page_id, { snippet: figurMenuFigur().name })">
+                @click="figurMenuLeave(figurMenuFigur(), f => $app.gotoPageById(f.erste_erwaehnung_page_id, { snippet: f.name }))">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
           <span x-text="$app.t('common.showInText')"></span>
         </button>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 x-show="$store.config.semanticSearchEnabled"
-                @click="$app.findSimilar('figure', figurMenuFigur().id, figurMenuFigur().name)">
+                @click="figurMenuLeave(figurMenuFigur(), f => $app.findSimilar('figure', f.id, f.name))">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"/></svg>
           <span x-text="$app.t('search.semantic.similarEntity')"></span>
         </button>

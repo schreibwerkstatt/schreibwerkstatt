@@ -400,7 +400,7 @@ router.post('/pages/:book_id', async (req, res) => {
     res.json({ ok: true });
   } catch (e) {
     logger.error('pages-Cache Sync Fehler: ' + _errDetail(e));
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error_code: 'SYNC_FAILED' });
   }
 });
 
@@ -496,7 +496,7 @@ router.post('/page-stats/:book_id', express.json(), async (req, res) => {
     res.json({ stats: map, computed: result.computed, total: result.total });
   } catch (e) {
     logger.error('page-stats Sync Fehler: ' + _errDetail(e));
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error_code: 'SYNC_FAILED' });
   }
 });
 
@@ -508,7 +508,7 @@ router.post('/book/:book_id', async (req, res) => {
     res.json({ ok: true, ...result });
   } catch (e) {
     logger.error('Sync-Route Fehler: ' + _errDetail(e));
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error_code: 'SYNC_FAILED' });
   }
 });
 
@@ -524,7 +524,7 @@ router.post('/style/:book_id', async (req, res) => {
     res.json({ ok: true, ...result });
   } catch (e) {
     logger.error('Stil-Index Fehler: ' + _errDetail(e));
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ error_code: 'SYNC_FAILED' });
   }
 });
 

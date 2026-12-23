@@ -1,0 +1,14 @@
+{
+  "operation": "PATCH /ideen/{id}",
+  "request": {
+    "method": "PATCH",
+    "path": "/ideen/7402",
+    "body": {
+      "due_date": "2027-02-30"
+    }
+  },
+  "status": 400,
+  "response": {
+    "error_code": "INVALID_DUE_DATE"
+  }
+}

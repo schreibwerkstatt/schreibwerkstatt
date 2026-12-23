@@ -234,13 +234,16 @@ export const citeMethods = {
   // $watch auf `citeQuery` in cards/editor-toolbar-card.js.
   _recomputeCiteHits() {
     const q = (this.citeQuery || '').trim();
-    let hits = filterSources(this.citeSources || [], q);
+    const editId = this._citeEditEl ? Number(this._citeEditEl.getAttribute(CITE_ATTR_SRC)) : null;
+    // Der Cache traegt auch Archiviertes (fuer das Popover der Leseansicht);
+    // eingefuegt wird es nicht neu. Ausnahme: die Quelle des bearbeiteten Chips.
+    const pool = (this.citeSources || []).filter(s => !s.archived || s.id === editId);
+    let hits = filterSources(pool, q);
     // Beim Bearbeiten eines Chips steht die aktuell verknüpfte Quelle ohne
     // Suchbegriff vorne — sonst liegt sie bei dreistelligen Bibliotheken hinter
     // dem CITE_MAX_HITS-Deckel und Enter träfe eine fremde Quelle. Mit
     // Suchbegriff gilt die Suche: dann WILL der User wechseln.
-    if (!q && this._citeEditEl) {
-      const editId = Number(this._citeEditEl.getAttribute(CITE_ATTR_SRC));
+    if (!q && editId != null) {
       const cur = hits.find(s => s.id === editId);
       if (cur) hits = [cur, ...hits.filter(s => s !== cur)];
     }

@@ -114,4 +114,14 @@ function placePageIds(itemId, { maxPerChapter = 3 } = {}) {
   return out;
 }
 
-module.exports = { FINDING_TYPES, replaceFindings, findingsByItem, placePageIds, chapterPlace };
+const _stmtFindingsAtPage = db.prepare(
+  `SELECT item_id, typ, stelle, erklaerung FROM research_item_findings
+    WHERE book_id = ? AND page_id = ? ORDER BY item_id, id`
+);
+
+/** Befunde in einem Abschnitt (Abschnitts-Chat): [{ item_id, typ, stelle, erklaerung }]. */
+function findingsAtPage(bookId, pageId) {
+  return _stmtFindingsAtPage.all(bookId, pageId);
+}
+
+module.exports = { FINDING_TYPES, replaceFindings, findingsByItem, findingsAtPage, placePageIds, chapterPlace };

@@ -313,10 +313,12 @@ test('«Neu laden» lässt den Abschnitt oben im Bild an seinem Platz', async ({
   const target = cards.last();
   await target.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   const id = await target.getAttribute('data-outline-page-id');
-  const topBefore = await target.evaluate((el) => el.getBoundingClientRect().top);
   // Anker ist der oberste Abschnitt im Beobachtungsband (Inhaltsverzeichnis).
   await expect.poll(() => page.evaluate(() => window.Alpine.$data(document.querySelector('.card--bookeditor')).visiblePageId), { timeout: 5000 })
     .not.toBeNull();
+  // Erst danach messen: direkt nach scrollIntoView setzt sich das Layout noch
+  // um ein paar Pixel (längeres Testbuch nach den Ersetzen-Tests davor).
+  const topBefore = await target.evaluate((el) => el.getBoundingClientRect().top);
 
   // Antwort zurückhalten, bis feststeht, ob der leere Stream geklemmt hat —
   // sonst prüfte der Test nichts (kurzes Buch, hohe Seitenleiste).

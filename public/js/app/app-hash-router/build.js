@@ -100,6 +100,7 @@ export const hashBuildMethods = {
     else if (this.showBookEditorCard) parts.push('bucheditor');
     else if (this.showShareLinksCard) parts.push('share');
     else if (this.showSubmissionsCard) parts.push('einreichungen');
+    else if (this.showDruckreifeCard) parts.push('druckreife');
     return '#' + parts.join('/');
   },
 

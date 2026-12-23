@@ -132,7 +132,7 @@ test.describe('pdf-export-card', () => {
     const mark = page.locator('.pdfx-mode-bar .pdfx-dirty-mark');
     await expect(mark).toBeHidden();
     await page.locator('.export-tabs .tabs-btn').filter({ hasText: 'Titelei' }).click();
-    await page.locator('.export-tab-panel:visible input[type=checkbox]:visible').first().click();
+    await page.locator('.export-tab-panel:visible [role=switch]:visible').first().click();
     await expect(mark).toBeVisible();
     await page.locator('.card-actions button[data-label-ok]').filter({ hasText: 'Speichern' }).click();
     await expect(mark).toBeHidden();

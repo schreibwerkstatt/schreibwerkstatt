@@ -76,7 +76,8 @@ function buildPsycheSamples(ctx, readerFigures, push) {
       // Belegstellen: eine Antwort je Fundstelle, damit jede Stelle als eigene
       // Erinnerung gelernt wird.
       (rf.occByKern[kern] || []).forEach((o, i) => {
-        const where = o.chapter_name || o.page_name || '';
+        // Nur der Kapitelname: ein Abschnittstitel ist Gliederung der Werkstatt.
+        const where = o.chapter_name || '';
         const answer = ctx.langIsEn
           ? `${where ? `In «${where}»` : 'In the book'}: «${o.snippet.trim()}»`
           : `${where ? `In «${where}»` : 'Im Buch'}: «${o.snippet.trim()}»`;

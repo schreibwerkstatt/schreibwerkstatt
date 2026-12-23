@@ -21,6 +21,7 @@ const { buildExportFilename } = require('../lib/filenames');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const snapshots = require('../db/book-snapshots');
+const { recordUsageEvent } = require('../lib/usage-events');
 const { buildSnapshotPayload, insertPayload, captureSnapshot, extrasSummary } = require('./snapshots/payload');
 const { registerRestoreRoutes } = require('./snapshots/restore');
 
@@ -236,6 +237,7 @@ router.get('/:bookId/:id/export/:fmt', async (req, res) => {
   const filename = buildExportFilename({ prefix: 'fassung', slug, ext: spec.ext || fmt, date: new Date() });
   const sizeKb = Math.round((Buffer.isBuffer(buf) ? buf.length : Buffer.byteLength(buf)) / 1024);
   logger.info(`Fassungs-Export «${filename}» (${sizeKb} KB, book=${bookId}, seq=${row.seq}, fmt=${fmt})`);
+  recordUsageEvent({ userEmail: sessionEmail(req), event: 'export.download', bookId, meta: { via: 'snapshot', format: fmt } });
   return sendExportBuffer(res, { spec, buf, filename });
 });
 

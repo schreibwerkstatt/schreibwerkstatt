@@ -33,6 +33,7 @@
     const { registerCollapsible } = await import('/public/js/collapsible.js');
     const { registerHintsStore } = await import('/public/js/cards/hints-store.js');
     const { handleEnterKey } = await import('/public/js/utils/keys.js');
+    const { registerLongPress } = await import('/public/js/action-menu.js');
 
     // ── Mock-Daten: 3 Kapitel-Tiefen + eine kapitellose Seite ──────────────
     // Shape wie tree/load.js#loadPages: nav.tree flach + depth-first, jedes
@@ -101,6 +102,7 @@
       registerCollapsible();
       registerHintsStore();
       registerBookOrganizerCard();
+      registerLongPress();
     });
 
     // Fragment-Includes wie app-ui.js#_resolveIncludes (rekursiv, Zyklenbruch

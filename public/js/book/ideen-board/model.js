@@ -4,7 +4,7 @@
 // Ohne Alpine, ohne fetch, ohne `this` — damit die Gruppierung testbar ist
 // (tests/unit/ideen-board.test.mjs) und die Karte nur noch State haelt.
 
-import { IDEE_STATUSES, ideeStatus, ideeLaneKey, LANE_BOOK, compareIdeeManual, soleChapterPages } from '../ideen-shared.js';
+import { IDEE_STATUSES, ideeStatus, ideeLaneKey, LANE_BOOK, compareIdeeManual, soleChapterPages, isIdeeOverdue } from '../ideen-shared.js';
 import { compareText } from '../../i18n.js';
 import { searchFold } from '../tree/search.js';
 
@@ -118,10 +118,12 @@ const chapterIdOf = (l) => (l.kind === 'chapter' ? l.id : l.chapterId);
  * Reset einer Spalte entfernt ihren Eintrag, statt `manual` hineinzuschreiben,
  * damit „nie umsortiert" und „zurueckgesetzt" derselbe Zustand sind.
  * `created` sortiert nach Erstellzeit, `title` nach dem Text (Ideen haben
- * keinen eigenen Titel), beide mit umkehrbarer Richtung; `manual` kennt keine.
+ * keinen eigenen Titel), `due` nach der Fälligkeit, alle mit umkehrbarer
+ * Richtung; `manual` kennt keine. Ideen ohne Termin stehen bei `due` in BEIDEN
+ * Richtungen hinten — «ohne Termin» ist kein besonders früher oder später Tag.
  * Gleichstand faellt auf die id, damit die Reihenfolge stabil bleibt.
  */
-export const IDEE_SORT_KEYS = ['created', 'title'];
+export const IDEE_SORT_KEYS = ['created', 'title', 'due'];
 export const IDEE_SORT_MANUAL = 'manual';
 
 /** Sortierung einer Spalte; ohne gueltigen Eintrag die manuelle Position. */
@@ -180,6 +182,14 @@ export function compareIdeen(sortBy = IDEE_SORT_MANUAL, sortDir = 'asc') {
     return (a, b) => dir * (compareText(a.content, b.content)
       || byId(a, b));
   }
+  if (sortBy === 'due') {
+    return (a, b) => {
+      const da = a.due_date || '', db = b.due_date || '';
+      if (!da !== !db) return da ? -1 : 1;
+      if (!da) return byId(a, b); // beide ohne Termin: feste Reihenfolge, nicht umkehren
+      return dir * ((da < db ? -1 : da > db ? 1 : 0) || byId(a, b));
+    };
+  }
   return (a, b) => {
     const ca = a.created_at || '';
     const cb = b.created_at || '';
@@ -227,7 +237,7 @@ const foldQuery = (query) => searchFold((query || '').trim());
  */
 export function makeIdeeFilter({
   laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
-  onlyStale = false, isStale = null,
+  onlyStale = false, isStale = null, onlyOverdue = false, today = '',
 }) {
   const q = foldQuery(query);
   const chapterFilter = filterChapterId === '' || filterChapterId == null ? null : Number(filterChapterId);
@@ -251,6 +261,8 @@ export function makeIdeeFilter({
     // stark umgeschrieben — das Prädikat liefert die Karte (`isOutdatedIdee`),
     // weil Alter (App-Zeitzone) und Umschreib-Signal (Server) dort liegen.
     if (onlyStale && !isStale?.(idee)) return false;
+    // «Überfällig»: offen, Fälligkeit vor `today` (localIsoDate der Karte).
+    if (onlyOverdue && !isIdeeOverdue(idee, today)) return false;
     return matchesQuery(idee, q);
   };
 }
@@ -265,14 +277,15 @@ export function makeIdeeFilter({
  */
 export function ideeRevealPatch(idee, {
   laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
-  onlyStale = false, isStale = null,
+  onlyStale = false, isStale = null, onlyOverdue = false, today = '',
   collapsedLanes = [], collapsedChapters = [],
 }) {
   const patch = {};
   if (!idee) return patch;
-  const filter = { laneOrder, filterChapterId, showErledigt, showVerworfen, query, onlyHints, onlyStale, isStale };
+  const filter = { laneOrder, filterChapterId, showErledigt, showVerworfen, query, onlyHints, onlyStale, isStale, onlyOverdue, today };
   if (onlyHints && !idee.check_hint) patch.onlyHints = filter.onlyHints = false;
   if (onlyStale && !isStale?.(idee)) patch.onlyStale = filter.onlyStale = false;
+  if (onlyOverdue && !isIdeeOverdue(idee, today)) patch.onlyOverdue = filter.onlyOverdue = false;
   const status = ideeStatus(idee);
   if (!showErledigt && status === 'erledigt') patch.showErledigt = filter.showErledigt = true;
   if (!showVerworfen && status === 'verworfen') patch.showVerworfen = filter.showVerworfen = true;
@@ -353,11 +366,11 @@ export const IDEE_MERGE_MAX_SOURCES = 20;
  */
 export function buildBoard({
   ideen, laneOrder, filterChapterId = '', showErledigt = true, showVerworfen = true, query = '', onlyHints = false,
-  onlyStale = false, isStale = null,
+  onlyStale = false, isStale = null, onlyOverdue = false, today = '',
   collapsedLanes = [], collapsedChapters = [], columnSort = {}, pinnedLanes = [],
 }) {
   const pinned = new Set(pinnedLanes || []);
-  const keep = makeIdeeFilter({ laneOrder, filterChapterId, showErledigt, showVerworfen, query, onlyHints, onlyStale, isStale });
+  const keep = makeIdeeFilter({ laneOrder, filterChapterId, showErledigt, showVerworfen, query, onlyHints, onlyStale, isStale, onlyOverdue, today });
   const laneByKey = new Map((laneOrder || []).map(l => [l.key, l]));
   const laneKeyOf = laneKeyResolver(laneOrder);
   const chapterLanes = chapterLaneMap(laneOrder);

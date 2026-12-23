@@ -30,7 +30,8 @@ const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { createOwnedBook, discardImportedBook, bookNameError, BOOK_NAME_MAX } = require('../../lib/book-create');
 const { ZipLimitError } = require('../../lib/zip-limits');
-const { ImportBufferStore } = require('../../lib/import-buffers');
+const { ImportBufferStore, contentHash } = require('../../lib/import-buffers');
+const { makeImportRollback } = require('../../lib/import-rollback');
 const { makeImportAudit, warningKey } = require('../../lib/import-audit');
 const { getBookLocale } = require('../../db/schema');
 const logger = require('../../logger');
@@ -50,10 +51,17 @@ const manuscriptBuffers = new ImportBufferStore({
   isLive: isJobActive,
 });
 
+// Vorschau laeuft synchron und parst bis zu 50 MB: je User eine zur Zeit,
+// sonst stapeln wiederholte Klicks die Parser-Last.
+const previewInFlight = new Set();
+
 // Namen fuer Seiten/Kapitel ohne eigene Ueberschrift. Buch-Locale entscheidet,
 // nicht hartcodiert deutsch (gleiche Regel wie die Monatsnamen im Folder-Import).
+// Ohne Buch (neues Buch, Vorschau dazu) gilt die Sprache, die ein neues Buch
+// des Users bekaeme (getBookSettings → ownerDefaults). Vorschau und Import
+// rufen dieselbe Funktion, damit die Vorschau dieselben Namen zeigt.
 function _fallbackNames(bookId, userEmail) {
-  const en = bookId ? getBookLocale(bookId, userEmail).startsWith('en') : false;
+  const en = getBookLocale(bookId || null, userEmail).startsWith('en');
   return en
     ? { untitledPage: 'Section', untitledChapter: 'Chapter' }
     : { untitledPage: 'Abschnitt', untitledChapter: 'Kapitel' };
@@ -109,6 +117,7 @@ async function runManuscriptImportJob(jobId, { userEmail, mode, bookName, bookId
   const log = makeJobLogger(jobId);
   const { entries: auditLog, audit } = makeImportAudit(log);
   let createdBookId = null;   // nur new-book: Rueckbau bei Abbruch/Fehler
+  const rollback = makeImportRollback(userEmail, log);   // nur merge
   try {
     const entry = manuscriptBuffers.get(jobId);
     if (!entry) throw i18nError('job.error.importBufferMissing');
@@ -183,6 +192,7 @@ async function runManuscriptImportJob(jobId, { userEmail, mode, bookName, bookId
               ctx,
             );
             chapterId = ch.id;
+            rollback.chapter(ch.id);
             chaptersCreated += 1;
           } catch (e) {
             log.warn(`createChapter fail «${node.name}»: ${e.message}`);
@@ -204,6 +214,7 @@ async function runManuscriptImportJob(jobId, { userEmail, mode, bookName, bookId
               ctx,
             );
             if (pg?.id) out.push({ type: 'page', id: pg.id });
+            rollback.page(pg?.id);
             pagesCreated += 1;
           } catch (e) {
             log.warn(`createPage fail «${node.name}»: ${e.message}`);
@@ -219,6 +230,7 @@ async function runManuscriptImportJob(jobId, { userEmail, mode, bookName, bookId
     // Ab hier steht das Buch vollstaendig — ein spaeterer Fehler (Baseline)
     // nimmt es nicht mehr zurueck.
     createdBookId = null;
+    rollback.commit();
 
     audit('info', 'importLog.doneManuscript', { pages: pagesCreated, chapters: chaptersCreated, failed: failures.length });
 
@@ -243,6 +255,7 @@ async function runManuscriptImportJob(jobId, { userEmail, mode, bookName, bookId
   } catch (e) {
     if (e?.name !== 'AbortError') log.error(`manuscript-import job ${jobId}: ${e.message}`, { stack: e.stack });
     if (createdBookId) await discardImportedBook(createdBookId, userEmail);
+    else await rollback.undo();
     failJob(jobId, e);
   } finally {
     manuscriptBuffers.delete(jobId);
@@ -283,11 +296,20 @@ router.post('/manuscript-import/preview', rawDocBody, async (req, res) => {
   if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   const guarded = _guardBody(req, res);
   if (!guarded) return;
+  // Zielbuch (merge) nur fuer die Standardnamen in dessen Sprache — gelesen
+  // wird es nur mit Schreibrecht, wie beim Import selbst.
+  const bookId = req.query?.book_id ? toIntId(req.query.book_id) : null;
+  if (req.query?.book_id && !bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
+  if (bookId && !guardBook(req, res, bookId, 'editor')) return;
+  const lockKey = String(userEmail).toLowerCase();
+  if (previewInFlight.has(lockKey)) return res.status(429).json({ error_code: 'PREVIEW_PENDING' });
+  previewInFlight.add(lockKey);
   try {
     const parsed = await _parseDocument(guarded.filename, req.body);
     const split = splitManuscript(parsed.html, {
       headingMap: guarded.headingMap,
       keepHeadings: guarded.keepHeadings,
+      ..._fallbackNames(bookId, userEmail),
     });
     res.json({
       headingMap: serializeHeadingMap(guarded.headingMap),
@@ -302,6 +324,8 @@ router.post('/manuscript-import/preview', rawDocBody, async (req, res) => {
     if (e.error_code) return res.status(e.error_code === 'DOCUMENT_TOO_LARGE' ? 413 : 400).json({ error_code: e.error_code });
     logger.warn(`manuscript-import preview fail: ${e.message}`);
     res.status(422).json({ error_code: 'PARSE_FAILED' });
+  } finally {
+    previewInFlight.delete(lockKey);
   }
 });
 
@@ -326,7 +350,10 @@ router.post('/manuscript-import', rawDocBody, async (req, res) => {
     if (!guardBook(req, res, bookId, 'editor')) return;
   }
 
-  const dedupKey = mode === 'merge' ? `merge:${bookId}` : `new:${bookName}`;
+  // Doppel-Klick-Schutz ueber den INHALT: ein anderes Dokument mit gleichem
+  // Buchnamen bzw. Zielbuch ist ein eigener Import, nicht derselbe.
+  const hash = contentHash(req.body);
+  const dedupKey = mode === 'merge' ? `merge:${bookId}:${hash}` : `new:${bookName}:${hash}`;
   const existing = findActiveJobId('manuscript-import', dedupKey, userEmail);
   if (existing) return res.json({ jobId: existing, deduplicated: true });
 
@@ -351,4 +378,4 @@ router.post('/manuscript-import', rawDocBody, async (req, res) => {
   res.status(202).json({ jobId });
 });
 
-module.exports = { manuscriptImportRouter: router, runManuscriptImportJob, manuscriptBuffers };
+module.exports = { manuscriptImportRouter: router, runManuscriptImportJob, manuscriptBuffers, _previewInFlight: previewInFlight };

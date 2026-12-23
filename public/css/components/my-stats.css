@@ -117,26 +117,6 @@
   align-items: center;
   gap: var(--space-xs);
 }
-/* Höhe + Metrik exakt wie .btn-compact, damit Presets und Datumsfelder auf
-   gleicher Höhe sitzen (gleiche Token für Font/Padding/Border, gleiche 0.5px-
-   Border wie button-Basis). Selektor bewusst auf .mystats-range-custom (0,2,0)
-   gescoped: die generische Form-Regel listet input[type=date] mit (card-form.css,
-   0,1,1) und würde die Felder sonst in voller Feldgrösse rendern → höher als die
-   Compact-Presets (dokumentierte Spezifitäts-Falle, siehe DESIGN.md Filter-Bar). */
-.mystats-range-custom .mystats-date-input {
-  box-sizing: border-box;
-  width: auto;
-  padding: var(--size-compact-padding);
-  border: var(--border-thin) solid var(--color-border-input);
-  border-radius: var(--radius-md);
-  font-size: var(--size-compact-font-size);
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-.mystats-range-custom .mystats-date-input:focus {
-  outline: none;
-  border-color: var(--color-border-focus);
-}
 .mystats-range-sep { color: var(--color-muted); }
 
 /* Geltungs-Tag jeder Kachel („im Zeitraum" / „gesamt" / „aktuell" /
@@ -370,7 +350,7 @@
      die Zeile nimmt die volle Breite, die Felder teilen sie sich und dürfen
      unter ihre Eigenbreite schrumpfen; der Zurücksetzen-Knopf bricht um. */
   .mystats-range-custom { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
-  .mystats-range-custom .mystats-date-input { font-size: var(--font-size-reading); flex: 1 1 0; min-width: 0; }
+  .mystats-range-custom .date-input { flex: 1 1 0; min-width: 0; }
 }
 
 @media (max-width: 600px) {

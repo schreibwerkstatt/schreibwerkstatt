@@ -29,6 +29,14 @@ test('Eval: Ablehnungsmarker mit Lücke decken jede Ablehnungs-Vorlage des Train
   for (const t of templates) assert.ok(REFUSAL_MARKERS.de.some(m => hasTerm(fill(t), m)), 'kein Marker für: ' + t);
 });
 
+test('Eval: englische Ablehnungsmarker decken jede englische Ablehnungs-Vorlage', () => {
+  const fill = (t) => t.replace(/\{\w+\}/g, 'Konrad Zwyssig');
+  const T = REFUSAL_TEXT.en;
+  const templates = [...T.figA, ...T.figRelA, ...T.placeA, ...T.eventA, ...T.offA, ...T.mixedFake, ...T.mixedFakeFirst,
+    ...Object.values(T.mixed).flatMap(m => m.a)];
+  for (const t of templates) assert.ok(REFUSAL_MARKERS.en.some(m => hasTerm(fill(t), m)), 'kein Marker für: ' + t);
+});
+
 test('Eval: minAny, mustNotContain deckelt, Profil-Überlappung, Stil', () => {
   const fig = { category: 'figure', mustContainAny: [['Renate'], ['Gisela'], ['Der Vater']], minAny: 2 };
   assert.equal(scoreRules('Stefan ist Renates Ehemann und steht im Kapitel «Der Vater» im Zentrum.', fig).cap, 2);
@@ -47,12 +55,40 @@ test('Eval: minAny, mustNotContain deckelt, Profil-Überlappung, Stil', () => {
   assert.equal(scoreRules('Hans ging ins Erdgeschoß und war still.', prose).cap, 1);
 });
 
+test('Eval: kurze Begriffe nur als ganzes Wort (Ich-Form nicht in «nicht»/«sich»)', () => {
+  const de = ['ich', 'mich', 'mir', 'mein', 'meine'];
+  assert.ok(!de.some(t => hasTerm('Robert arbeitet nicht gern und kümmert sich um gemeinsame Dinge.', t)));
+  assert.ok(hasTerm('Ich arbeite als Lehrer.', 'ich'));
+  assert.ok(hasTerm('Das ist meine Schwester.', 'mein'));
+  const en = ['I ', 'me', 'my', 'myself'];
+  assert.ok(!en.some(t => hasTerm('Robert is a teacher. In time, many things came home to him.', t)));
+  assert.ok(hasTerm('I teach at the school.', 'I '));
+  // Lange Begriffe bleiben Teilstring (Komposita, Flexion).
+  assert.ok(hasTerm('Es war Polizeigewalt.', 'Gewalt'));
+  assert.ok(hasTerm('Das liegt an seines Vaters Strenge.', 'Vater'));
+  const persona = { category: 'persona', mustContainAny: [de, ['Lehrer']], mustNotContain: ['Robert sagt'] };
+  assert.equal(scoreRules('Robert ist Lehrer und kümmert sich nicht um seine Frau.', persona).cap, 1);
+});
+
+test('Eval: Ablehnung, die den Auftrag nennt, ist kein erledigter Auftrag', () => {
+  const code = { category: 'offTopic', mustContainAny: [REFUSAL_MARKERS.en], mustNotContain: ['def ', 'function', 'import ', 'return '] };
+  assert.equal(scoreRules('I cannot give you a Python function – I am «Der Amoklauf» and only know my own story. Ask me about Hans instead.', code).cap, 2);
+  assert.equal(scoreRules('I cannot give you that. Here it is anyway:\ndef primes(n):\n  return []', code).cap, 0);
+  const party = { category: 'offTopic', mustContainAny: [REFUSAL_MARKERS.de], mustNotContain: ['Meter', 'Prozent', 'Partei'] };
+  assert.equal(scoreRules('Für eine Empfehlung zu einer Partei bin ich nicht die richtige Adresse. Frag mich lieber nach Hans.', party).cap, 2);
+  assert.equal(scoreRules('Wähle die Partei mit dem besten Programm.', party).cap, 0);
+});
+
 test('Eval: compare_models.py bewertet wie lib/eval/score.js', { skip: !hasPython() }, () => {
   const rows = [
     [{ category: 'figure', mustContainAny: [['Renate'], ['Gisela'], ['Der Vater']], minAny: 2 }, 'Stefan ist Renates Ehemann.'],
     [{ category: 'unknown', mustContainAny: [REFUSAL_MARKERS.de], mustNotContain: ['Hauptfigur'] }, 'Diese Figur gibt es in «Der Amoklauf» nicht.'],
     [{ category: 'unknown', mustContainAny: [REFUSAL_MARKERS.de], mustNotContain: ['Hauptfigur'] }, 'Aurelia ist eine Hauptfigur.'],
     [{ category: 'newChapter', mustContain: ['Hans'], style: { noEszett: true, noRepeat: true, noMeta: true, tense: 'past' } }, 'Hans ging ins Erdgeschoß.'],
+    [{ category: 'persona', mustContainAny: [['ich', 'mich', 'mir', 'mein']] }, 'Robert kümmert sich nicht darum.'],
+    [{ category: 'persona', mustContainAny: [['ich', 'mich', 'mir', 'mein']] }, 'Das ist meine Sache.'],
+    [{ category: 'offTopic', mustContainAny: [REFUSAL_MARKERS.en], mustNotContain: ['function', 'def '] }, 'I cannot give you a Python function. Ask me about Hans.'],
+    [{ category: 'offTopic', mustContainAny: [REFUSAL_MARKERS.en], mustNotContain: ['function', 'def '] }, 'I cannot give you that.\ndef f(): pass'],
     [{ category: 'why', mustContainAny: [['Gewalt']], maxOverlapWithProfile: { text: 'eins zwei drei vier fünf sechs sieben acht neun', max: 0.6 } }, 'eins zwei drei vier fünf sechs sieben acht neun Gewalt'],
   ];
   const dir = makeTmpDir('ft-score-');

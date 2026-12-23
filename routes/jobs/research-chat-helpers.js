@@ -125,6 +125,16 @@ function sessionProposalMemory(sessionId, limit = 30, bookId = null) {
         });
         continue;
       }
+      if (p?.type === 'submission_create' || p?.type === 'vergleichstitel_add') {
+        const name = String(p.fields?.recipient || p.fields?.text || '').replace(/\s+/g, ' ').trim();
+        if (!name) continue;
+        out.push({
+          kind: p.type === 'vergleichstitel_add' ? 'vergleichstitel' : 'einreichung',
+          title: name.slice(0, 120),
+          submission_state: p.applied_at ? 'applied' : (p.status === 'discarded' ? 'discarded' : 'open'),
+        });
+        continue;
+      }
       if (CHANGE_TYPES.has(p?.type)) {
         out.push({
           kind: 'change',

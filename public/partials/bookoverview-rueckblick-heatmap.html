@@ -2,7 +2,8 @@
      (Level 0..4), Monate/Jahre mit KI-Rückblick als Akzentfläche mit Häkchen
      (components/year-month-heatmap.css, Klassen aus ymheatmap.js#ymHeatCellClass).
      Klick auf eine Zelle öffnet die Rückblick-Karte mit vorausgewähltem
-     Zeitraum (kein Auto-Run). Nur bei buchtyp 'tagebuch'. Rendering via
+     Zeitraum (kein Auto-Run); Zellen ohne Einträge und Rückblick sind gesperrt
+     wie im Kalender der Karte. Nur bei buchtyp 'tagebuch'. Rendering via
      x-text / :data-tip — keine x-html-Sinks. Siehe diary.js. -->
 
 <template x-if="overviewIsTagebuch()">
@@ -35,6 +36,7 @@
                           class="ymheat-cell"
                           :class="rueckblickCellClass(cell)"
                           :aria-current="cell.isCurrent ? 'date' : null"
+                          :disabled="!cell.hasEntries && !cell.hasRueckblick"
                           @click="$app.openRueckblickFor(cell.key)"
                           :data-tip="rueckblickCellTip(cell)" :aria-label="rueckblickCellTip(cell)"></button>
                 </template>

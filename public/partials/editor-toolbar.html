@@ -13,24 +13,27 @@
          role="toolbar"
          :aria-label="$app.t('editor.toolbar.ariaLabel')"
          :style="{ left: bubbleX + 'px', top: bubbleY + 'px' }"
-         @mousedown.prevent>
-      <button type="button" class="edit-bubble-btn edit-bubble-btn--bold"   @click="toolbarBold()"   :data-tip="$app.withHotkey($app.t('editor.toolbar.boldTitle'), 'bold')"     :aria-label="$app.t('editor.toolbar.boldTitle')">B</button>
-      <button type="button" class="edit-bubble-btn edit-bubble-btn--italic" @click="toolbarItalic()" :data-tip="$app.withHotkey($app.t('editor.toolbar.italicTitle'), 'italic')" :aria-label="$app.t('editor.toolbar.italicTitle')">I</button>
-      <button type="button"
+         @mousedown.prevent
+         @keydown="_onBubbleKeydown($event)">
+      <!-- Knöpfe ohne Tab-Stopp: hinein mit Alt+F10, ←/→ wandern, Esc/Tab
+           zurück in den Editor (toolbar/bubble.js). -->
+      <button type="button" tabindex="-1" class="edit-bubble-btn edit-bubble-btn--bold"   @click="toolbarBold()"   :aria-pressed="bubbleBold" :data-tip="$app.withHotkey($app.t('editor.toolbar.boldTitle'), 'bold')"     :aria-label="$app.t('editor.toolbar.boldTitle')">B</button>
+      <button type="button" tabindex="-1" class="edit-bubble-btn edit-bubble-btn--italic" @click="toolbarItalic()" :aria-pressed="bubbleItalic" :data-tip="$app.withHotkey($app.t('editor.toolbar.italicTitle'), 'italic')" :aria-label="$app.t('editor.toolbar.italicTitle')">I</button>
+      <button type="button" tabindex="-1"
               x-show="bubbleSingleWord"
               class="edit-bubble-btn edit-bubble-btn--syn"
               @click="$app.openSynonymForCurrentSelection()"
               :data-tip="$app.withHotkey($app.t('editor.toolbar.synonymTitle'), 'synonym')"
               :aria-label="$app.t('editor.toolbar.synonymTitle')"
               x-text="$app.t('editor.toolbar.synonymLabel')"></button>
-      <button type="button"
+      <button type="button" tabindex="-1"
               class="edit-bubble-btn edit-bubble-btn--link"
               @click="openLinkInput()"
               :data-tip="$app.withHotkey($app.t('editor.toolbar.linkTitle'), 'link')"
               :aria-label="$app.t('editor.toolbar.linkTitle')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#external-link"/></svg>
       </button>
-      <button type="button"
+      <button type="button" tabindex="-1"
               class="edit-bubble-btn edit-bubble-btn--cite"
               @click="openCiteInput()"
               :data-tip="$app.t('editor.toolbar.citeTitle')"
@@ -40,16 +43,25 @@
              und wäre hier eine falsche Fährte. -->
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
       </button>
-      <button type="button"
+      <button type="button" tabindex="-1"
               class="edit-bubble-btn edit-bubble-btn--xref"
               @click="openXrefInput()"
               :data-tip="$app.t('editor.toolbar.xrefTitle')"
               :aria-label="$app.t('editor.toolbar.xrefTitle')">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#list-tree"/></svg>
       </button>
-      <button type="button" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('in')" :data-tip="$app.t('editor.toolbar.msgConvertInTitle')" :aria-label="$app.t('editor.toolbar.msgConvertInTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg></button>
-      <button type="button" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('out')" :data-tip="$app.t('editor.toolbar.msgConvertOutTitle')" :aria-label="$app.t('editor.toolbar.msgConvertOutTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg></button>
-      <button type="button" x-show="bubbleMsgUnwrapOk" class="edit-bubble-btn edit-bubble-btn--msg edit-bubble-btn--msg-unwrap" @click="toolbarFromMsgThread()" :data-tip="$app.t('editor.toolbar.msgUnwrapTitle')" :aria-label="$app.t('editor.toolbar.msgUnwrapTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      <!-- Ablage (docs/ablage.md): Markierung erst ablegen, dann entfernen —
+           editor/notebook/edit/stash.js. -->
+      <button type="button" tabindex="-1"
+              class="edit-bubble-btn edit-bubble-btn--stash"
+              @click="$app.moveSelectionToStash()"
+              :data-tip="$app.t('ablage.moveTitle')"
+              :aria-label="$app.t('ablage.moveTitle')">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#archive"/></svg>
+      </button>
+      <button type="button" tabindex="-1" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('in')" :data-tip="$app.t('editor.toolbar.msgConvertInTitle')" :aria-label="$app.t('editor.toolbar.msgConvertInTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-left"/></svg></button>
+      <button type="button" tabindex="-1" x-show="bubbleMsgOk" class="edit-bubble-btn edit-bubble-btn--msg" @click="toolbarToMsgThread('out')" :data-tip="$app.t('editor.toolbar.msgConvertOutTitle')" :aria-label="$app.t('editor.toolbar.msgConvertOutTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right"/></svg></button>
+      <button type="button" tabindex="-1" x-show="bubbleMsgUnwrapOk" class="edit-bubble-btn edit-bubble-btn--msg edit-bubble-btn--msg-unwrap" @click="toolbarFromMsgThread()" :data-tip="$app.t('editor.toolbar.msgUnwrapTitle')" :aria-label="$app.t('editor.toolbar.msgUnwrapTitle')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
     </div>
   </template>
 

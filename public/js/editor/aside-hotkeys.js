@@ -1,5 +1,7 @@
 // Tastaturweg in die Leiste neben dem Notebook-Editor: ⌘/Strg+Shift+1 =
-// Abschnitts-Chat, ⌘/Strg+Shift+2 = Ideen zum Abschnitt. Gilt in Lese- und
+// Abschnitts-Chat, ⌘/Strg+Shift+2 = Ideen zum Abschnitt, ⌘/Strg+Shift+3 =
+// Ablage (docs/ablage.md; kein Eingabefeld — Fokus geht in die Liste, eine
+// Markierung wird nicht zitiert). Gilt in Lese- und
 // Bearbeiten-Ansicht des Notebook-Editors, nicht im Focus-Editor (dort ist die
 // Leiste ausgeblendet) und nicht im Bucheditor.
 //
@@ -17,13 +19,17 @@
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
 import { NORMAL_SELECTOR } from './shared/active-editor.js';
 
-const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen' };
+const SLOT_BY_CODE = { Digit1: 'chat', Digit2: 'ideen', Digit3: 'ablage' };
 
 // Eingabefeld der jeweiligen Leiste (partials/chat.html bzw. ideen.html).
 const INPUT_SEL = {
   chat: '#partial-chat .chat-input',
   ideen: '#ideen-card .ideen-input',
+  ablage: '#ablage-card .ablage-scroll',
 };
+
+// Toggle je Leiste (Root-Methoden aus app-view/cards.js bzw. ideen).
+const TOGGLE_BY_SLOT = { chat: 'toggleChatCard', ideen: 'toggleIdeenCard', ablage: 'toggleAblageCard' };
 
 // Gemerkte Textstelle, an die Esc zurückführt. Bewusst Modul-Variablen statt
 // Alpine-State: eine Range im reaktiven Proxy wäre ein Fremdkörper, und
@@ -97,11 +103,12 @@ export const asideHotkeyMethods = {
   canOpenPageAside(slot) {
     if (!this.showEditorCard || !this.currentPage || this.focusActive) return false;
     if (slot === 'chat') return !!this.canReview?.() && !this.currentPageEmpty;
-    return slot === 'ideen';
+    return slot === 'ideen' || slot === 'ablage';
   },
 
   _asideOpen(slot) {
     if (slot === 'chat') return !!this.showChatCard;
+    if (slot === 'ablage') return !!this.showAblageCard;
     return !!this.showIdeenCard && this.ideenScope === 'page';
   },
 
@@ -121,9 +128,9 @@ export const asideHotkeyMethods = {
     if (!this.canOpenPageAside(slot)) return;
     const input = document.querySelector(INPUT_SEL[slot]);
     const open = this._asideOpen(slot);
-    if (!fromPalette && open && input && document.activeElement === input) {
-      if (slot === 'chat') await this.toggleChatCard();
-      else await this.toggleIdeenCard();
+    const inside = input && (document.activeElement === input || (slot === 'ablage' && input.contains(document.activeElement)));
+    if (!fromPalette && open && inside) {
+      await this[TOGGLE_BY_SLOT[slot]]();
       this.returnFromAside();
       return;
     }
@@ -131,6 +138,11 @@ export const asideHotkeyMethods = {
     // notfalls an die letzte bekannte Stelle (Palette, Fokus in der Leiste).
     const spot = captureTextSpot();
     _returnSpot = spot || _lastTextSpot;
+    if (slot === 'ablage') {
+      if (!open) await this.toggleAblageCard();
+      _focusInput(slot);
+      return;
+    }
     const selected = spot?.text?.trim() ? spot.text : '';
     const toggle = slot === 'chat' ? () => this.toggleChatCard() : () => this.toggleIdeenCard();
     const key = slot === 'chat' ? CARD_REQUEST.PAGE_CHAT_QUOTE : CARD_REQUEST.IDEEN_QUOTE;

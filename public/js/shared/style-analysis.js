@@ -1,0 +1,172 @@
+// Live-Stilmarkierungen (Notebook-Editor): deterministische Erkennung ohne DOM
+// und ohne KI. Die App markiert nur, sie schreibt nicht.
+//
+// Eine Quelle mit der Stil-Heatmap (lib/page-index.js#computeStyleStats):
+// Füllwörter, Adverb-Heuristik und Passiv aus dem Sprachprofil
+// (./style-lang.js), Satz- und Wortgrenzen aus ./sentence-split.js, Stoppwörter
+// der Wiederholung aus ./stopwords-de.js / ./stopwords-en.js. Füllwort-, Adverb-
+// und Passiv-Treffer zählen deshalb genau so viele Stellen wie die Heatmap —
+// gegated durch tests/unit/style-analysis.test.mjs.
+//
+// Zwei Regeln sind eigene Markierungs-Regeln und keine Heatmap-Kennzahl:
+//   - «langer Satz»: Wortzahl des Satzes über `sentenceMax` (die Heatmap zeigt
+//     nur Verteilung/P90 je Kapitel).
+//   - «Wortwiederholung»: dasselbe Wort innerhalb von `repWindow` Wörtern
+//     erneut. Die Heatmap zählt die Top-10 eines ganzen Abschnitts ohne Fenster;
+//     geteilt sind Mindestlänge und Stoppwörter.
+//
+// `text` ist Block-Text wie lib/html-text.js#htmlToBlockLines: ein Block je
+// Zeile, `\n` beendet einen Satz. Treffer-Offsets beziehen sich auf `text`.
+
+import { styleProfile, styleLanguage } from './style-lang.js';
+import { sentenceRanges, STYLE_WORD_RE, styleWordKey } from './sentence-split.js';
+import { STOPWORDS_DE_BASE } from './stopwords-de.js';
+import { STOPWORDS_EN_BASE } from './stopwords-en.js';
+
+/** Markierungs-Kategorien in Anzeige-Reihenfolge. `weak` = Adverb und Passiv
+ *  in einer Kategorie mit einem Schalter; der Treffer trägt die Regel in
+ *  `rule` ('adverb' | 'passive'), damit Tooltip und Heatmap-Abgleich sie
+ *  unterscheiden. */
+export const STYLE_KINDS = Object.freeze(['filler', 'weak', 'long', 'repeat']);
+
+// Frühere Einzelschalter, die in `weak` aufgegangen sind (gespeicherte
+// Einstellungen tragen sie noch).
+const LEGACY_WEAK_KEYS = ['adverb', 'passive'];
+
+// Grenzen der Benutzereinstellung (Server validiert dieselben Werte über
+// diese Konstanten, routes/usersettings.js).
+export const SENTENCE_MAX = Object.freeze({ min: 20, max: 50, def: 30 });
+export const REP_WINDOW = Object.freeze({ min: 20, max: 150, def: 50 });
+
+// Wiederholung: Wörter unter dieser Länge zählen nicht («und», «sie», «war») —
+// gleiche Schwelle wie die Wiederholungs-Metrik der Heatmap.
+export const REP_MIN_LEN = 4;
+
+const STOP_DE = new Set(STOPWORDS_DE_BASE);
+const STOP_EN = new Set(STOPWORDS_EN_BASE);
+
+function _clampInt(v, { min, max, def }) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** Benutzereinstellung normalisieren: fehlende/ungültige Werte → Default.
+ *  Unbekannte Keys bleiben erhalten (andere Optionen derselben Einstellung). */
+export function normalizeStyleMarkPrefs(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const cats = {};
+  for (const k of STYLE_KINDS) cats[k] = src.cats?.[k] !== false;
+  // Alte Schalter adverb/passive: `weak` an, wenn einer davon an war (fehlend
+  // = an). Ein gesetztes `weak` gewinnt.
+  if (typeof src.cats?.weak !== 'boolean' && LEGACY_WEAK_KEYS.some(k => k in (src.cats || {}))) {
+    cats.weak = LEGACY_WEAK_KEYS.some(k => src.cats[k] !== false);
+  }
+  return {
+    ...src,
+    enabled: src.enabled === true,
+    cats,
+    sentenceMax: _clampInt(src.sentenceMax ?? SENTENCE_MAX.def, SENTENCE_MAX),
+    repWindow: _clampInt(src.repWindow ?? REP_WINDOW.def, REP_WINDOW),
+  };
+}
+
+/** Eigennamen → kleingeschriebene Wort-Schlüssel, die aus der Wiederholung
+ *  fallen (Figuren, Orte: «Anna» fünfmal ist kein Stilbefund). */
+export function nameStopwords(names) {
+  const out = new Set();
+  for (const n of names || []) {
+    if (!n) continue;
+    const re = new RegExp(STYLE_WORD_RE.source, 'gu');
+    let m;
+    while ((m = re.exec(String(n))) !== null) out.add(styleWordKey(m[0]));
+  }
+  return out;
+}
+
+/** Ende eines Passiv-Treffers: DE-Token ist ein Wort, EN-Token «Hilfsverb
+ *  Partizip» mit bis zu zwei Wörtern dazwischen — gesucht wird das letzte Wort. */
+function _passiveEnd(text, index, token) {
+  const parts = token.split(' ');
+  const last = parts[parts.length - 1];
+  if (parts.length === 1) return index + last.length;
+  const low = text.toLowerCase();
+  const pos = low.indexOf(last.toLowerCase(), index + parts[0].length);
+  return pos < 0 ? index + parts[0].length : pos + last.length;
+}
+
+/**
+ * Stilbefunde eines Textes.
+ * @param {string} text  Block-Text (`\n` zwischen Blöcken).
+ * @param {object} [opts]
+ * @param {string} [opts.language]  Buchsprache ('en' → Englisch, sonst Deutsch).
+ * @param {object} [opts.cats]  Kategorie → bool (fehlend = an).
+ * @param {number} [opts.sentenceMax]  Wörter, ab denen ein Satz lang ist (exklusiv).
+ * @param {number} [opts.repWindow]  Fenster der Wiederholung in Wörtern.
+ * @param {Set<string>} [opts.extraStopwords]  zusätzliche Wort-Schlüssel ohne Wiederholungs-Markierung.
+ * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number}>}
+ *   nach `start` sortiert; ein Wort kann in mehreren Kategorien stehen
+ *   (Füllwort und Adverb) — die Darstellung wählt. `rule` nur bei `weak`.
+ */
+export function analyzeStyleText(text, opts = {}) {
+  const hits = [];
+  if (!text) return hits;
+  const on = (k) => opts.cats?.[k] !== false;
+  const lang = styleProfile(opts.language);
+  const sentenceMax = _clampInt(opts.sentenceMax ?? SENTENCE_MAX.def, SENTENCE_MAX);
+  const repWindow = _clampInt(opts.repWindow ?? REP_WINDOW.def, REP_WINDOW);
+  const stop = styleLanguage(opts.language) === 'en' ? STOP_EN : STOP_DE;
+  const extra = opts.extraStopwords instanceof Set ? opts.extraStopwords : null;
+
+  // Ein Wort-Scan für Füllwort, Adverb und Wiederholung — dieselbe Schleife
+  // wie computeStyleStats.
+  const lastSeen = new Map();   // Schlüssel → { wordIdx, hit|null, start, end }
+  const re = new RegExp(STYLE_WORD_RE.source, 'gu');
+  let wordIdx = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const raw = m[0];
+    const w = styleWordKey(raw);
+    const start = m.index;
+    const end = start + raw.length;
+    if (on('filler') && lang.fillerWords.has(w)) hits.push({ kind: 'filler', start, end, token: w });
+    if (on('weak') && lang.isAdverb(w)) hits.push({ kind: 'weak', rule: 'adverb', start, end, token: w });
+    if (on('repeat') && w.length >= REP_MIN_LEN && !stop.has(w) && !(extra && extra.has(w))) {
+      const prev = lastSeen.get(w);
+      if (prev && wordIdx - prev.wordIdx <= repWindow) {
+        const distance = wordIdx - prev.wordIdx;
+        if (!prev.marked) {
+          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: w, distance });
+          prev.marked = true;
+        }
+        hits.push({ kind: 'repeat', start, end, token: w, distance });
+        lastSeen.set(w, { wordIdx, start, end, marked: true });
+      } else {
+        lastSeen.set(w, { wordIdx, start, end, marked: false });
+      }
+    }
+    wordIdx++;
+  }
+
+  if (on('weak')) {
+    for (const p of lang.findPassives(text)) {
+      hits.push({ kind: 'weak', rule: 'passive', start: p.index, end: _passiveEnd(text, p.index, p.token), token: p.token });
+    }
+  }
+
+  if (on('long')) {
+    for (const [a, b] of sentenceRanges(text)) {
+      const words = text.slice(a, b).match(re);
+      const n = words ? words.length : 0;
+      if (n <= sentenceMax) continue;
+      // Leerraum am Satzrand nicht mitmarkieren.
+      let s = a, e = b;
+      while (s < e && /\s/.test(text[s])) s++;
+      while (e > s && /\s/.test(text[e - 1])) e--;
+      hits.push({ kind: 'long', start: s, end: e, words: n });
+    }
+  }
+
+  hits.sort((x, y) => x.start - y.start || x.end - y.end);
+  return hits;
+}

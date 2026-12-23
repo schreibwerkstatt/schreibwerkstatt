@@ -5,7 +5,8 @@
   string-seitiger Fragment-Include (Marker @include organizer-page-row).
   Vertrag: `page` kommt aus dem umschliessenden x-for-Scope.
 -->
-<li class="organizer-page drag-grip-host" :data-page-id="page.id">
+<li class="organizer-page drag-grip-host" :data-page-id="page.id"
+    @contextmenu="orgOpenMenu($event, 'page', page.id)" x-long-press>
   <span class="drag-grip organizer-drag-handle" role="img" :data-tip="$app.t('bookOrganizer.dragHint')" :aria-label="$app.t('bookOrganizer.dragHint')">
     <svg class="icon" aria-hidden="true"><use href="/icons.svg#grip-vertical"/></svg>
   </span>

@@ -169,3 +169,52 @@ test('quelle aus pdf: Zeitungsartikel mit Datum und Adresse aus dem Druck', asyn
     url: 'https://www.nzz.ch/zuerich/die-stadt-ld.123', accessed: '2024-03-15',
   });
 });
+
+test('quelle aus pdf: gescheiterter Anhang bleibt sichtbar, keine Erfolgsmeldung', async ({ page }) => {
+  const seen = [];
+  await stubJob(page, {
+    draft: DRAFT, method: 'doi', verified: true, register: 'crossref', doc_name: 'kuhn-1962.pdf',
+    existing_source_id: null, existing_linked: false, existing_has_doc: false,
+  }, seen);
+  await openCard(page);
+  await page.route(/\/sources\/\d+\/doc(\?|$)/, (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error_code: 'INTERNAL' }) })
+    : route.continue()));
+
+  await choosePdf(page);
+  const form = page.locator('.sources-form');
+  await form.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.sources-table tbody tr')).toHaveCount(1);
+  // Die Quelle steht, der Anhang nicht — das muss stehen bleiben, nicht nach
+  // dem Neuladen der Liste verschwinden, und «gespeichert» ist kein Erfolg.
+  const err = page.locator('#sources-card > .card-status--error');
+  await expect(err).toContainText('PDF konnte nicht angehängt werden');
+  await page.waitForTimeout(600);
+  await expect(err).toBeVisible();
+  await expect(page.locator('#sources-card .card-form-saved')).toBeHidden();
+});
+
+test('quelle aus pdf: vorhandene Quelle, Anhang scheitert → keine «angehängt»-Meldung', async ({ page }) => {
+  const seen = [];
+  await openCard(page);
+  const existingId = await page.evaluate(async () => {
+    const r = await fetch('/sources', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csl_type: 'article', title: 'Paradigmen und ihre Revolutionen', doi: '10.1234/paradigma.1' }),
+    });
+    return (await r.json()).id;
+  });
+  await stubJob(page, {
+    draft: DRAFT, method: 'doi', verified: true, register: 'crossref', doc_name: 'kuhn-1962.pdf',
+    existing_source_id: existingId, existing_linked: false, existing_has_doc: false,
+  }, seen);
+  await page.route(/\/sources\/\d+\/doc(\?|$)/, (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error_code: 'INTERNAL' }) })
+    : route.continue()));
+
+  await choosePdf(page);
+  await page.locator('.sources-form .sources-pdf-origin')
+    .getByRole('button', { name: 'Vorhandene Quelle verwenden' }).click();
+  await expect(page.locator('#sources-card > .card-status--error')).toContainText('PDF konnte nicht angehängt werden');
+  await expect(page.locator('#sources-card > .card-status:not(.card-status--error)')).not.toContainText('angehängt');
+});

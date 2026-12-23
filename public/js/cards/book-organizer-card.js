@@ -22,6 +22,7 @@
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { loadSortable } from '../lazy-libs.js';
 import { bookOrganizerMethods } from '../book-organizer.js';
+import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { MAX_CHAPTER_DEPTH } from '../book-organizer/constants.js';
 import { EVT } from '../events.js';
 import { bindBoardHistoryKeys } from './board-history-keys.js';
@@ -67,6 +68,7 @@ export function registerBookOrganizerCard() {
     _cardEl: null,     // Karten-Wurzel fuer DOM-Abfragen (dnd.js#_cardRoot)
     _dragActive: false, // SortableJS-Zug laeuft (dnd.js#_initSortables onStart/onEnd)
     ...pickerPopoverState(),
+    ...actionMenuState(),
 
     init() {
       this._cardEl = this.$el;
@@ -179,11 +181,13 @@ export function registerBookOrganizerCard() {
     },
 
     destroy() {
+      this.closeActionMenu();
       this._destroySortables();
       this._lifecycle?.destroy();
     },
 
     ...pickerPopoverMethods,
+    ...actionMenuMethods,
     ...bookOrganizerMethods,
   }));
 }

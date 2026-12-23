@@ -1,6 +1,6 @@
 // Reihenfolge des Verzeichnisses + Nummernvergabe im numerischen Stil.
 
-import { familyOf } from './persons.js';
+import { familyOf, initialsOf } from './persons.js';
 
 /** Sortierschluessel eines Eintrags: erster Urheber, sonst erster Herausgeber,
  *  sonst der Titel (title-first-Eintrag). */
@@ -10,13 +10,16 @@ export function sortKeyOf(src) {
   return familyOf(a[0]) || familyOf(e[0]) || String(src.title || '').trim();
 }
 
-// Familiennamen der Urheber (sonst Herausgeber) in Reihenfolge, klein
-// geschrieben. Leer bei einem title-first-Eintrag.
-function _personKeys(src) {
+// Urheber (sonst Herausgeber) in Reihenfolge als `{ family, initials }`, klein
+// geschrieben. Leer bei einem title-first-Eintrag. Initialen statt Vorname:
+// „Anna Müller" und „A. Müller" sind dieselbe Person, „Berta Müller" nicht.
+function _persons(src) {
   const a = Array.isArray(src.authors) ? src.authors : [];
   const e = Array.isArray(src.editors) ? src.editors : [];
-  const list = (a.some(familyOf) ? a : e).map(familyOf).filter(Boolean);
-  return list.map(f => f.trim().toLowerCase());
+  return (a.some(familyOf) ? a : e).filter(familyOf).map(p => ({
+    family: familyOf(p).trim().toLowerCase(),
+    initials: initialsOf(p?.family ? p.given : '').toLowerCase(),
+  }));
 }
 
 // Erste vierstellige Jahreszahl im Feld. `year` ist TEXT ("1915", "2019/2021",
@@ -65,8 +68,9 @@ export function assignNumbers(citations) {
  *  gibt es nichts zu disambiguieren, was ein Buchstabe loesen wuerde („o. J.a"
  *  waere eine eigene Konvention und ist bewusst nicht drin).
  *
- *  GLEICHE URHEBER heisst die GANZE Liste (alle Familiennamen, in Reihenfolge)
- *  — nicht nur der erste Name: „Müller & Schmidt (2020)" und „Müller & Weber
+ *  GLEICHE URHEBER heisst die GANZE Liste (alle Familiennamen samt Initialen,
+ *  in Reihenfolge) — nicht nur der erste Name, und „Anna Müller" ist nicht
+ *  „Berta Müller": „Müller & Schmidt (2020)" und „Müller & Weber
  *  (2020)" sind im Verzeichnis schon verschieden (APA 7, Chicago). Ohne
  *  Urheber zaehlt der Titel (title-first-Eintrag).
  *
@@ -85,7 +89,7 @@ export function assignYearSuffixes(sources, { lang = 'de' } = {}) {
     if (!s || s.id == null) continue;
     const y = _yearNum(s);
     if (y < 0) continue;
-    const persons = _personKeys(s);
+    const persons = _persons(s).map(p => `${p.family}\u0002${p.initials}`);
     const who = persons.length ? persons.join('\u0001') : sortKeyOf(s).trim().toLowerCase();
     const key = `${who}|${y}`;
     if (!groups.has(key)) groups.set(key, []);
@@ -116,7 +120,8 @@ function _letter(i) {
  *
  *  apa7/chicago-ad: alphabetisch nach Sortierschluessel (Collator der
  *  Buchsprache — im Deutschen sortiert 'ä' damit unter 'a', wie es das
- *  Verzeichnis verlangt). Bei gleichem Erstautor (APA 7): Einzelwerk vor
+ *  Verzeichnis verlangt), bei gleichem Nachnamen nach den Initialen des
+ *  Vornamens. Bei gleichem Erstautor (APA 7): Einzelwerk vor
  *  Mehrautorenwerk, Mehrautorenwerke nach dem zweiten, dritten … Namen
  *  (kuerzere Liste zuerst), erst dann Jahr, dann Titel.
  *
@@ -138,12 +143,18 @@ export function sortEntries(sources, { style = 'apa7', lang = 'de', numbers = nu
   return list.sort((a, b) => {
     const k = collator.compare(sortKeyOf(a), sortKeyOf(b));
     if (k !== 0) return k;
-    const pa = _personKeys(a);
-    const pb = _personKeys(b);
+    const pa = _persons(a);
+    const pb = _persons(b);
+    // Gleicher Erst-Nachname, andere Initialen: eine andere Person — APA 7
+    // ordnet nach den Initialen, bevor Mehrautorenwerke und Jahr greifen.
+    if (pa.length && pb.length) {
+      const c = collator.compare(pa[0].initials, pb[0].initials);
+      if (c !== 0) return c;
+    }
     for (let i = 1; i < Math.max(pa.length, pb.length); i++) {
       if (i >= pa.length) return -1;
       if (i >= pb.length) return 1;
-      const c = collator.compare(pa[i], pb[i]);
+      const c = collator.compare(pa[i].family, pb[i].family) || collator.compare(pa[i].initials, pb[i].initials);
       if (c !== 0) return c;
     }
     const y = _yearNum(a) - _yearNum(b);

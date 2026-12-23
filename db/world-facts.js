@@ -317,6 +317,21 @@ function worldFactsScanState(bookId, userEmail) {
   return { scanned: !!mark, count: 0 };
 }
 
+/** Hat eine Analyse den Index dieses Buchs erhoben? Strenger als worldFactsScanState:
+ *  gepflegte Fakten allein (in der Karte angelegt, aus dem Vorband übernommen) zählen
+ *  nicht. Für Konsumenten, die den Index als MESSUNG des Buchs lesen (Buchbewertung:
+ *  Kategorien, Verteilung, Kapitel ohne Fakt) — Prüfungen gegen Weltregeln (Plot,
+ *  Figuren-Werkstatt) nehmen gepflegte Regeln dagegen ernst und fragen worldFactsScanState.
+ *  Signale: Scan-Marker ODER mindestens eine Analyse-Zeile (importiertes Buch ohne Marker). */
+function worldFactsAnalysed(bookId, userEmail) {
+  const bookIdInt = parseInt(bookId);
+  if (!bookIdInt) return false;
+  const email = userEmail || null;
+  if (db.prepare('SELECT 1 FROM world_facts_scan WHERE book_id = ? AND user_email IS ? LIMIT 1').get(bookIdInt, email)) return true;
+  return !!db.prepare('SELECT 1 FROM world_facts WHERE book_id = ? AND user_email IS ? AND manually_edited = 0 LIMIT 1')
+    .get(bookIdInt, email);
+}
+
 // ── Faktencheck: Urteils-Cache + „real widerlegt" ───────────────────────────
 
 /** Gespeicherte Faktencheck-Urteile eines Buchs: Map factKey → Urteilszeile. */
@@ -430,6 +445,7 @@ module.exports = {
   markWorldFactsScanned,
   listWorldFacts,
   worldFactsScanState,
+  worldFactsAnalysed,
   getFactVerdicts,
   saveFactVerdicts,
   refutedFactKeys,

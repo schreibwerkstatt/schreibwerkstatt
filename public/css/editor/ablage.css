@@ -1,0 +1,108 @@
+@layer components {
+/* === Ablage (docs/ablage.md) ================================================
+   Zwischenablage je Buch für ausgeschnittene Passagen. Zwei Wirte, eine Liste:
+   Leiste neben dem Notebook-Editor (`.card--ablage.aside-split-aside`, Höhe
+   aus layout/aside-split.css) und Panel in der rechten Spalte des Bucheditors
+   (`.book-editor-ablage`, Mutex mit der Kommentar-Leiste). Die Liste selbst
+   (partials/ablage-list.html) folgt DESIGN.md «Listenzeile mit Anriss»:
+   Kopf (Herkunft + ⋯) → Anriss → Fuss (wer, wann, Länge, Einfügen). */
+
+.ablage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Zeilenrhythmus wie im Referenz-Slot: Abstand trennt Kopf/Anriss/Fuss, die
+   einzige Linie trennt Einträge. */
+.ablage-item {
+  border-bottom: 1px solid var(--color-border);
+}
+.ablage-item:last-child { border-bottom: none; }
+
+.ablage-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md) 0;
+}
+
+.ablage-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+/* Anriss: Klartext (x-text), Absätze als Zeilenumbruch, höchstens vier Zeilen. */
+.ablage-item-preview {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+.ablage-item-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.ablage-item-meta {
+  font-size: var(--font-size-xs);
+  color: var(--color-subtle);
+}
+.ablage-item-insert { margin-inline-start: auto; }
+
+/* --- Bucheditor: Panel als dritte Rasterspalte ---------------------------
+   Gleiche Spaltenbreite wie die Kommentar-Leiste (--book-editor-rail-w aus
+   book/book-editor.css). Anders als die Kommentare ist die Ablage nicht an
+   Textstellen verankert: sie klebt und scrollt selbst. */
+.book-editor-layout--ablage {
+  grid-template-columns: var(--book-editor-outline-w) minmax(0, 1fr) var(--book-editor-rail-w);
+}
+.book-editor-layout--ablage.book-editor-layout--no-outline {
+  grid-template-columns: minmax(0, 1fr) var(--book-editor-rail-w);
+}
+
+.book-editor-ablage {
+  position: sticky;
+  top: var(--space-sm);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--sticky-top) - var(--sticky-bottom));
+  padding-inline-start: var(--space-md);
+  border-inline-start: 1px solid var(--color-border);
+}
+.book-editor-ablage__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Schmal: wie die Kommentar-Leiste eine Spalte; das Panel steht über dem
+   Stream (gezielt geöffnet), mit eigener Höhe statt klebend. */
+@media (max-width: 800px) {
+  .book-editor-layout--ablage,
+  .book-editor-layout--ablage.book-editor-layout--no-outline { grid-template-columns: minmax(0, 1fr); }
+  .book-editor-ablage {
+    order: -1;
+    position: static;
+    max-height: 50dvh;
+    padding-inline-start: 0;
+    border-inline-start: none;
+    border-bottom: 1px solid var(--color-border);
+    padding-block-end: var(--space-md);
+  }
+}
+
+}

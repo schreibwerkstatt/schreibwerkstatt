@@ -13,6 +13,9 @@
           <span class="muted-msg" x-show="exposeUnchanged && !exposeGenerating" x-text="$app.t('expose.unchanged')"></span>
         </div>
         <p class="card-form-error" x-show="exposeError" x-text="exposeError"></p>
+        <!-- Laufender KI-Lauf: Fortschritt + Abbrechen. -->
+        <div x-job-progress="{ active: exposeGenerating, progress: exposeProgress, status: exposeStatus,
+                               fallback: 'expose.generating', timer: '_exposePollTimer' }"></div>
       </section>
 
       <section class="settings-section">
@@ -82,7 +85,8 @@
                   <label class="card-form-label" for="expose-synopse" x-text="$app.t('expose.field.synopse')"></label>
                   <textarea id="expose-synopse" class="card-form-textarea expose-long" rows="14" x-model="exposeDraft.synopse" @input="markExposeDirty()" data-spellcheck="spelling"></textarea>
                 </div>
-                <div class="card-form-row">
+                <!-- Ohne Figurenkatalog bleibt die Liste leer; der Hinweis oben sagt warum. -->
+                <div class="card-form-row" x-show="(exposeDraft.figuren || []).length">
                   <span class="card-form-label" id="expose-figuren-label" x-text="$app.t('expose.field.figuren')"></span>
                   <div class="expose-list" role="group" aria-labelledby="expose-figuren-label">
                     <template x-for="f in exposeDraft.figuren" :key="f.fig_id">
@@ -149,15 +153,14 @@
         </div>
       </template>
 
-      <section class="settings-section" x-show="exposeHistory.length > 1">
+      <!-- Fassungs-Liste (DESIGN.md «Lauf-Verlauf»): öffnen lädt den Lauf in den
+           Reiter, Löschen steht in der Zeile — auch beim einzigen Lauf. -->
+      <section class="settings-section" x-show="exposeHistory.length > 0">
         <h3 class="card-section-title" x-text="$app.t('expose.history.title')"></h3>
-        <ul class="expose-history list-reset">
-          <template x-for="h in exposeHistory" :key="h.id">
-            <li :class="{ 'expose-history-item--active': exposeRun?.id === h.id }">
-              <span class="internal-link text-link" @click="openExposeRun(h.id)" x-text="exposeRunLabel(h)"></span>
-              <button type="button" class="btn-compact" @click="deleteExposeRun(h.id)" x-text="$app.t('expose.history.delete')"></button>
-            </li>
+        <div class="history-bar" x-data="{ runRow: exposeRunRow() }">
+          <template x-for="r in exposeHistory" :key="r.id">
+            <!-- @include run-history-row -->
           </template>
-        </ul>
+        </div>
       </section>
     </div>

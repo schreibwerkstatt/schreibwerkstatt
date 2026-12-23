@@ -156,3 +156,20 @@ test('refutedFactKeys: «falsch» ohne http(s)-Quelle zählt nicht', () => {
   schema.saveFactVerdicts(BOOK, USER, [{ key: 'x: y', urteil: 'falsch', quelle: 'Wikipedia' }]);
   assert.equal(schema.refutedFactKeys(BOOK, USER).size, 0);
 });
+
+// Buchbewertung misst den Weltaufbau (Kategorien, Verteilung, Kapitel ohne Fakt). Liegen
+// nur gepflegte Fakten vor (Karte, «Aus Vorband übernehmen»), ist das keine Messung des
+// Buchs — darum fragt sie worldFactsAnalysed, nicht worldFactsScanState.
+test('worldFactsAnalysed: nur gepflegte Fakten → nicht analysiert; Marker oder Analyse-Zeile → analysiert', () => {
+  setup();
+  db.prepare(`INSERT INTO world_facts (book_id, kategorie, subjekt, fakt, sort_order, user_email, manually_edited, updated_at)
+              VALUES (?, 'regel', 'Magie', 'Aus dem Vorband', 0, ?, 1, '2026-01-01T00:00:00.000Z')`).run(BOOK, USER);
+  assert.equal(schema.worldFactsScanState(BOOK, USER).scanned, true, 'Plot-/Figuren-Prüfung sehen gepflegte Regeln weiter');
+  assert.equal(schema.worldFactsAnalysed(BOOK, USER), false);
+  schema.saveFaktenToDb(BOOK, [], USER, {});
+  assert.equal(schema.worldFactsAnalysed(BOOK, USER), true);
+  db.prepare('DELETE FROM world_facts_scan WHERE book_id = ?').run(BOOK);
+  db.prepare(`INSERT INTO world_facts (book_id, kategorie, fakt, sort_order, user_email, updated_at)
+              VALUES (?, 'kultur', 'Importierte Analyse', 1, ?, '2026-01-01T00:00:00.000Z')`).run(BOOK, USER);
+  assert.equal(schema.worldFactsAnalysed(BOOK, USER), true, 'importiertes Buch ohne Marker');
+});

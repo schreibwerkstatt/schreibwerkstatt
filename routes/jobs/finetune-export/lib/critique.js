@@ -1,5 +1,7 @@
 'use strict';
 
+const { escapeRegex } = require('../../../../lib/regex-escape');
+
 // Lektorats-Sprache in Antworten erkennen. Ein Leser-Modell, das auf «Was
 // passiert in X?» mit «bleibt aber reines Telling, eine kurze Szene würde …»
 // antwortet, hat den Werkstatt-Ton gelernt statt des Inhalts. Die Sampler
@@ -9,8 +11,10 @@
 //
 // Bewusst eng: Muster, die über einen *Text* urteilen («die Szene wirkt …»,
 // «würde … stärker»), nicht über eine Figur («Er wirkt wie ein Fremder» ist
-// Inhalt). Konfigurierbar über `opts.critiquePatterns` (Liste von
-// Regex-Quellen, case-insensitive), sonst gilt DEFAULT_CRITIQUE_PATTERNS.
+// Inhalt). Ergänzbar über `opts.critiquePatterns`: eine Liste wörtlicher
+// Wendungen (keine Regex — der Body kommt von jedem Bucheditor, eine Regex
+// daraus wäre ein ReDoS-Hebel), die zusätzlich zu DEFAULT_CRITIQUE_PATTERNS
+// gelten, gross/klein egal.
 
 const TEXT_NOUNS = '(?:Szene|Passage|Abschnitt|Kapitel|Dialog|Dialoge|Text|Beschreibung|Darstellung|Figurenzeichnung|Erzählung|Einstieg|Ende|Schluss|Absatz|scene|passage|section|chapter|dialogue|text|description|portrayal|opening|ending)';
 
@@ -42,9 +46,27 @@ const DEFAULT_CRITIQUE_PATTERNS = [
   '\\bto\\s+(?:raise|increase|heighten)\\s+(?:the\\s+)?tension\\b',
 ];
 
-function makeCritiqueRegex(patterns) {
-  const list = Array.isArray(patterns) && patterns.length ? patterns : DEFAULT_CRITIQUE_PATTERNS;
-  return new RegExp(list.map(p => `(?:${p})`).join('|'), 'iu');
+const MAX_PATTERNS = 100;
+const MAX_PATTERN_CHARS = 500;
+
+// Prüft `critiquePatterns` aus dem Request-Body. → { ok, patterns }: ohne
+// Angabe `patterns` undefined; leere Einträge fallen weg. Kein Array, ein
+// Nicht-String, zu viele oder zu lange Einträge → ok: false.
+function normalizeCritiquePatterns(input) {
+  if (input === undefined || input === null) return { ok: true, patterns: undefined };
+  if (!Array.isArray(input) || input.length > MAX_PATTERNS) return { ok: false };
+  const out = [];
+  for (const p of input) {
+    if (typeof p !== 'string' || p.length >= MAX_PATTERN_CHARS) return { ok: false };
+    const t = p.trim();
+    if (t) out.push(t);
+  }
+  return { ok: true, patterns: out };
+}
+
+function makeCritiqueRegex(phrases) {
+  const extra = Array.isArray(phrases) ? phrases.filter(p => typeof p === 'string' && p.trim()).map(p => escapeRegex(p.trim())) : [];
+  return new RegExp([...DEFAULT_CRITIQUE_PATTERNS, ...extra].map(p => `(?:${p})`).join('|'), 'iu');
 }
 
 const DEFAULT_RE = makeCritiqueRegex();
@@ -53,4 +75,4 @@ function isCritique(text, re = DEFAULT_RE) {
   return re.test(String(text || ''));
 }
 
-module.exports = { DEFAULT_CRITIQUE_PATTERNS, makeCritiqueRegex, isCritique };
+module.exports = { DEFAULT_CRITIQUE_PATTERNS, makeCritiqueRegex, normalizeCritiquePatterns, isCritique };

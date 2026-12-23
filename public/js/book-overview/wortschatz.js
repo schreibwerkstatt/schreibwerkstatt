@@ -37,7 +37,7 @@ export function computeOverviewLexicon(data) {
     decimals: metric === 'mattr' ? 3 : 1,
     mattrRobust,
     peer,
-    peerBooks: peer != null ? (Number(peers.books) || 0) : 0,
+    peerBooks: peer != null ? (Number(peers.counts?.[metric] ?? peers.books) || 0) : 0,
     lexDensity: _finite(s.lex_density),
     hapaxRatio: _finite(s.hapax_ratio),
     stale: data.stale === true,

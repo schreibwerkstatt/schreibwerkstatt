@@ -57,7 +57,7 @@ const _stmtUserHasCheck = db.prepare('SELECT 1 FROM page_checks WHERE user_email
 
 /** Hat der User je einen Lektorat-Lauf abgeschlossen (Abschnitts- oder Buch-
  *  Lektorat, auch Cache-Treffer)? Quelle der Onboarding-Etappe «Ersten
- *  Abschnitt lektorieren» (routes/usersettings.js#onboardingSteps): eine Zeile
+ *  Abschnitt lektorieren» (db/onboarding.js#onboardingSteps): eine Zeile
  *  entsteht erst, wenn `checkOnePage` fertig ist — ein abgebrochener Lauf zählt nicht. */
 function userHasPageCheck(email) {
   if (!email) return false;

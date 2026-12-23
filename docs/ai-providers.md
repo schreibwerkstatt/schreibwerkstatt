@@ -27,7 +27,7 @@ Admin setzt `ai.provider` global in `app_settings` (`claude` (Default) | `ollama
 
 ### Concurrency-Locks bleiben endpunkt-spezifisch
 
-Locks serialisieren *pro Ziel-Endpunkt* (ein Bucket je KI-Profil, sonst der globale), nicht pro User. Ollama läuft über einen strikten Mutex (`withOllamaLock`) — VRAM verträgt keine Parallelität. OpenAI-kompatibel läuft über eine **Semaphore** (`withOpenAICompatLock`, `makeSemaphore` in [lib/ai/shared.js](lib/ai/shared.js)) mit dynamisch gelesener Obergrenze `ai.openai-compat.max_parallel` (Default 1 = seriell wie Ollama, Admin-Setting, greift ohne Neustart). Höher setzen, wenn der lokale Server mehrere Slots verträgt (z.B. LocalAI); überzählige Calls warten in der Queue.
+Locks serialisieren *pro Ziel-Endpunkt* (ein Bucket je KI-Profil, sonst der globale), nicht pro User. Ollama läuft über einen strikten Mutex (`withOllamaLock`) — VRAM verträgt keine Parallelität. OpenAI-kompatibel läuft über eine **Semaphore** (`withOpenAICompatLock`, `makeSemaphore` in [lib/ai/shared.js](../lib/ai/shared.js)) mit dynamisch gelesener Obergrenze `ai.openai-compat.max_parallel` (Default 1 = seriell wie Ollama, Admin-Setting, greift ohne Neustart). Höher setzen, wenn der lokale Server mehrere Slots verträgt (z.B. LocalAI); überzählige Calls warten in der Queue.
 
 ### Cache-Key-Erweiterung
 
@@ -81,6 +81,8 @@ Alle KI-Konfig liegt in der `app_settings`-Tabelle. Admin-PUT via `/admin/settin
 | `claude` | SSE | Ja (`callAIWithTools`, native `tool_use`-Blöcke) | `cache_control: ephemeral`, optional `ttl: '1h'` |
 | `ollama` | NDJSON | Nein | Nein |
 | `openai-compat` | OpenAI-SSE | Ja (OpenAI-Function-Calling, Schalter `ai.openai-compat.tools`) | Nein |
+
+### Tool-Use
 
 **Tool-Use ist eine Fähigkeits-, keine Klassenfrage.** SSoT ist `providerSupportsTools(provider)`
 ([lib/ai/config.js](../lib/ai/config.js)) — dieselbe Funktion lesen der Dispatch in

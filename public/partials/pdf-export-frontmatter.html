@@ -10,49 +10,38 @@
           <div x-id="['fld']" class="card-form-row">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.extras.imprintPosition')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.extras.imprintPosition'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.extras.imprintPosition"
                    x-effect="options = [{ value: 'front', label: $app.t('pdfExport.extras.imprintFront') }, { value: 'back', label: $app.t('pdfExport.extras.imprintBack') }]"
 ></div>
             </div>
           </div>
           <div class="card-form-row card-form-row--top">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.extras.barcode">
-                <span x-text="$app.t('pdfExport.extras.barcode')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.extras.barcode') })"
+                   x-modelable="value" x-model="activeProfile.config.extras.barcode"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.extras.barcodeHint')"></p>
             </div>
           </div>
           <div class="card-form-row card-form-row--top">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.extras.imprintOnVerso">
-                <span x-text="$app.t('pdfExport.extras.imprintOnVerso')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.extras.imprintOnVerso') })"
+                   x-modelable="value" x-model="activeProfile.config.extras.imprintOnVerso"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.extras.imprintOnVersoHint')"></p>
             </div>
           </div>
           <div class="card-form-row card-form-row--top">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.extras.dedicationOnRecto">
-                <span x-text="$app.t('pdfExport.extras.dedicationOnRecto')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.extras.dedicationOnRecto') })"
+                   x-modelable="value" x-model="activeProfile.config.extras.dedicationOnRecto"></div>
               <p class="card-form-field-note" x-text="$app.t('pdfExport.extras.dedicationOnRectoHint')"></p>
             </div>
           </div>
         </div>
 
         <p class="card-form-section-divider" x-text="$app.t('pdfExport.frontmatter.group.toc')"></p>
-        <label class="pdfx-check pdfx-check--leading">
-          <input type="checkbox" x-model="activeProfile.config.toc.enabled">
-          <span x-text="$app.t('pdfExport.toc.enabled')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.toc.enabled') })"
+             x-modelable="value" x-model="activeProfile.config.toc.enabled"></div>
         <template x-if="activeProfile.config.toc.enabled">
           <div x-show="uiMode === 'expert'">
             <div class="card-form-grid">
@@ -66,7 +55,7 @@
               <div x-id="['fld']" class="card-form-row">
                 <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.toc.titleAlign')"></label>
                 <div class="card-form-field">
-                  <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.toc.titleAlign'))"
+                  <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                        x-modelable="value" x-model="activeProfile.config.toc.titleAlign"
                        x-effect="options = [{ value: 'left', label: $app.t('pdfExport.toc.alignLeft') }, { value: 'center', label: $app.t('pdfExport.toc.alignCenter') }, { value: 'right', label: $app.t('pdfExport.toc.alignRight') }]"
 ></div>
@@ -82,12 +71,9 @@
                 </div>
               </div>
               <div class="card-form-row" x-show="activeProfile.config.chapter.pageStructure === 'nested'">
-                <span class="card-form-label" aria-hidden="true">&nbsp;</span>
                 <div class="card-form-field">
-                  <label class="pdfx-check">
-                    <input type="checkbox" x-model="activeProfile.config.toc.includePages">
-                    <span x-text="$app.t('pdfExport.toc.includePages')"></span>
-                  </label>
+                  <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.toc.includePages') })"
+                       x-modelable="value" x-model="activeProfile.config.toc.includePages"></div>
                   <p class="card-form-field-note" x-text="$app.t('pdfExport.toc.includePagesHint')"></p>
                 </div>
               </div>
@@ -100,19 +86,16 @@
               <div x-id="['fld']" class="card-form-row">
                 <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.toc.leader')"></label>
                 <div class="card-form-field">
-                  <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.toc.leader'))"
+                  <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                        x-modelable="value" x-model="activeProfile.config.toc.leader"
                        x-effect="options = [{ value: 'none', label: $app.t('pdfExport.toc.leaderNone') }, { value: 'dots', label: $app.t('pdfExport.toc.leaderDots') }, { value: 'line', label: $app.t('pdfExport.toc.leaderLine') }]"
 ></div>
                 </div>
               </div>
               <div class="card-form-row">
-                <span class="card-form-label" aria-hidden="true">&nbsp;</span>
                 <div class="card-form-field">
-                  <label class="pdfx-check">
-                    <input type="checkbox" x-model="activeProfile.config.toc.showPageNumbers">
-                    <span x-text="$app.t('pdfExport.toc.showPageNumbers')"></span>
-                  </label>
+                  <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.toc.showPageNumbers') })"
+                       x-modelable="value" x-model="activeProfile.config.toc.showPageNumbers"></div>
                 </div>
               </div>
               <template x-if="activeProfile.config.toc.showPageNumbers">
@@ -124,12 +107,9 @@
                 </div>
               </template>
               <div class="card-form-row">
-                <span class="card-form-label" aria-hidden="true">&nbsp;</span>
                 <div class="card-form-field">
-                  <label class="pdfx-check">
-                    <input type="checkbox" x-model="activeProfile.config.toc.startOnRecto">
-                    <span x-text="$app.t('pdfExport.toc.startOnRecto')"></span>
-                  </label>
+                  <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.toc.startOnRecto') })"
+                       x-modelable="value" x-model="activeProfile.config.toc.startOnRecto"></div>
                 </div>
               </div>
             </div>

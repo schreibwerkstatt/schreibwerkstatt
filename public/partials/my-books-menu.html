@@ -1,0 +1,45 @@
+<!-- Aktionsmenü einer Regal-Zeile (⋯, Rechtsklick, Long-Press): EINE teleportierte
+     Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
+     my-books.html; Ziel = book_id, aufgelöst über myBooksMenuRow().
+     Öffnen steht zusätzlich am Buchnamen. Die drei Schalter sind
+     `menuitemcheckbox`: der Zustand steht am Eintrag, nicht nur an der Zeile. -->
+<template x-teleport="body">
+  <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+    <template x-if="myBooksMenuRow()">
+      <div>
+        <div class="context-menu-header" x-text="myBooksMenuRow().name"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="myBooksOpen(myBooksMenuRow())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
+          <span x-text="$app.t('mybooks.open')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator"></div>
+        <button type="button" role="menuitemcheckbox" class="context-menu-item context-menu-item--icon"
+                :class="{ 'context-menu-item--on': myBooksMenuRow().pinned }"
+                :aria-checked="!!myBooksMenuRow().pinned"
+                :disabled="!!myBooksBusyId"
+                @click="myBooksTogglePin(myBooksMenuRow())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pin"/></svg>
+          <span x-text="myBooksMenuRow().pinned ? $app.t('mybooks.unpin') : $app.t('mybooks.pin')"></span>
+        </button>
+        <button type="button" role="menuitemcheckbox" class="context-menu-item context-menu-item--icon"
+                x-show="myBooksMayFinish(myBooksMenuRow())"
+                :class="{ 'context-menu-item--on': myBooksMenuRow().is_finished }"
+                :aria-checked="!!myBooksMenuRow().is_finished"
+                :disabled="!!myBooksBusyId"
+                @click="myBooksToggleFinished(myBooksMenuRow())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
+          <span x-text="myBooksMenuRow().is_finished ? $app.t('mybooks.unfinish') : $app.t('mybooks.finish')"></span>
+        </button>
+        <button type="button" role="menuitemcheckbox" class="context-menu-item context-menu-item--icon"
+                :class="{ 'context-menu-item--on': myBooksMenuRow().archived }"
+                :aria-checked="!!myBooksMenuRow().archived"
+                :disabled="!!myBooksBusyId"
+                @click="myBooksToggleArchive(myBooksMenuRow())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#archive"/></svg>
+          <span x-text="myBooksMenuRow().archived ? $app.t('mybooks.unarchive') : $app.t('mybooks.archive')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+</template>

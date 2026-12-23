@@ -186,3 +186,30 @@ test('quellen: anlegen, filtern, bearbeiten, archivieren, loeschen, Fundstellen 
     });
   });
 });
+
+test('quellen: Quelle eines Co-Autors oeffnet schreibgeschuetzt', async ({ page }) => {
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  // Eine fremde Quelle (Besitz eines Co-Autors) im Buch: die Liste wird
+  // gestubbt, weil die App-Suite nur den einen Dev-User kennt.
+  const foreign = {
+    id: 987654, owner_email: 'coautor@example.org', csl_type: 'book', title: 'Fremdes Werk',
+    authors: [{ family: 'Brod', given: 'Max' }], editors: [], year: '1937', tags: [],
+    cite_count: 0, cite_pages: 0, archived: 0, has_doc: false,
+  };
+  await page.route(new RegExp(`/sources\\?book_id=${bookId}(&|$)`), (route) => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify([foreign]),
+  }));
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/[^/]*$/, '') + '/quellen'; });
+  await page.evaluate(async () => { await window.__app.toggleSourcesCard?.(); });
+  await page.waitForFunction(() => document.querySelectorAll('.sources-table tbody tr').length === 1);
+
+  await page.locator('.sources-title', { hasText: 'Fremdes Werk' }).click();
+  const form = page.locator('.sources-form');
+  await expect(form).toBeVisible();
+  await expect(form.locator('.sources-form-readonly')).toBeVisible();
+  const yearRow = form.locator('.card-form-row').filter({ has: page.locator('.card-form-label', { hasText: /^Jahr$/ }) });
+  await expect(yearRow.locator('input')).toBeDisabled();
+  await expect(form.locator('.sources-form-actions button.primary')).toBeHidden();
+  await expect(form.locator('input[type="file"]')).toHaveCount(0);
+});

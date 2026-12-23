@@ -1,0 +1,27 @@
+<!-- Einreichungs-Paket: Fortschritt und Ergebnis von «Unterlagen als ZIP»
+     (submissions-package.js). Fragment von submissions.html im Scope von
+     submissionsCard. Nennt fehlende Unterlagen statt sie stillschweigend
+     auszulassen. Doku: docs/einreichungen.md#unterlagen-paket. -->
+<div class="card-section submissions-package" x-show="pkgVisible()" x-cloak role="status">
+  <div class="card-section-head">
+    <span class="card-section-title" x-text="$app.t('submissions.package.title', { recipient: pkgRecipient })"></span>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="closeSubmissionPackage()"
+            :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+  </div>
+  <div x-job-progress="{ active: pkgRunning, progress: pkgProgress, text: pkgStatus, timer: '_pkgPollTimer' }"></div>
+  <p class="card-form-error" x-show="pkgError" x-cloak x-text="pkgError"></p>
+  <template x-if="pkgResult">
+    <div class="submissions-package-result">
+      <p x-text="$app.t('submissions.package.included', { list: pkgIncludedText() })"></p>
+      <p class="card-hint" x-show="pkgLeseprobeText()" x-text="pkgLeseprobeText()"></p>
+      <p class="card-hint" x-text="pkgResult.snapshotId ? $app.t('submissions.package.fromSnapshot') : $app.t('submissions.package.live')"></p>
+      <template x-for="line in pkgMissingLines()" :key="line">
+        <p class="card-form-warn" x-text="line"></p>
+      </template>
+      <a class="btn-compact primary" :href="pkgDownloadHref()" download>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#download"/></svg>
+        <span x-text="$app.t('submissions.package.download')"></span>
+      </a>
+    </div>
+  </template>
+</div>

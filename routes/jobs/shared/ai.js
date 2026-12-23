@@ -217,10 +217,12 @@ function htmlToText(html, { msgRows = false, langCode = 'de', msgMarks = true } 
 // Der Tag-Strip ist derselbe `stripTagsKeepPunctuation` wie in `htmlToText`: eine
 // Tag-Grenze ist Wortgrenze, aber kein Leerzeichen an einem Satzzeichen — ein
 // Link mit Punkt heisst im Prompt `Asianometry.`, nicht `Asianometry .`.
-// Verlauf-Optionen `langCode`/`msgRows`/`msgMarks` wie bei `htmlToText`.
-function htmlToTextForPrompt(html, { langCode = 'de', msgRows = false, msgMarks = true } = {}) {
+// Verlauf-Optionen `langCode`/`msgRows`/`msgMarks` wie bei `htmlToText`;
+// `tableRows` gibt Tabellen als Zeilentext statt als «[Tabelle …]»-Kurzform aus
+// (Finetune-Export: Trainingsziele tragen den echten Inhalt, keine Marke).
+function htmlToTextForPrompt(html, { langCode = 'de', msgRows = false, msgMarks = true, tableRows = false } = {}) {
   return _decodeEntities(
-    stripTagsKeepPunctuation(summarizeTableBlocks(markMsgThreads(stripDiagramBlocks(html), { langCode, rows: msgRows, marks: msgMarks }))
+    stripTagsKeepPunctuation(summarizeTableBlocks(markMsgThreads(stripDiagramBlocks(html), { langCode, rows: msgRows, marks: msgMarks }), { rows: tableRows })
       .replace(/<\/(p|div|li|h[1-6]|blockquote|pre|ul|ol|figure|figcaption|table|tr|section|article)\s*>/gi, '\n\n')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<hr\s*\/?>/gi, '\n\n')), HTML_NAMED_ENTITIES)

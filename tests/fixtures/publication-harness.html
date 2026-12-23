@@ -85,6 +85,12 @@
 
     const { registerRadioGroup } = await import('/public/js/radio-group.js');
     registerRadioGroup();
+    const { registerSegToggle } = await import('/public/js/seg-toggle.js');
+    registerSegToggle();
+    const { registerToggleSwitch } = await import('/public/js/toggle-switch.js');
+    registerToggleSwitch();
+    const { registerCopyButton } = await import('/public/js/copy-button.js');
+    registerCopyButton();
 
     const { registerTabs } = await import('/public/js/tabs.js');
     registerTabs();

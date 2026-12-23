@@ -66,7 +66,7 @@
 
       <div class="card-form-row">
         <span class="card-form-label" id="bs-wp-status-label" x-text="$app.t('blog.connect.defaultStatus')"></span>
-        <div aria-labelledby="bs-wp-status-label" x-data="combobox($app.t('blog.connect.defaultStatus'))"
+        <div aria-labelledby="bs-wp-status-label" x-data="radioGroup()"
              x-modelable="value" x-model="blogForm.defaultStatus"
              x-effect="options = blogStatusOptions()"></div>
       </div>

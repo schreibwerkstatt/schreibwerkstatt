@@ -86,6 +86,7 @@ export const CHAT_TOOL_ACCESS = {
   read_research_item:       { book: F, ideen: F, research: S },
   search_research_passages: { book: F, ideen: F, research: S },
   lookup_literature:        { research: S },
+  list_sources:             { book: F, ideen: F, research: F },
   list_book_entities:       { research: S },
   generate_image:           { book: S },
 };

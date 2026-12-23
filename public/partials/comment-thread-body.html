@@ -24,8 +24,11 @@
     <span class="comment-rail__author" x-text="commentAvatar(thread.root).label"></span>
     <span class="comment-rail__time" x-text="$app.formatRelativeShort(thread.root.created_at)"></span>
     <!-- Buch-Owner: Kommentar auf dem Link eines Mitarbeiters. -->
-    <span x-show="thread.root.link_mine === 0" class="comment-rail__origin"
+    <span x-show="thread.root.link_mine === 0 && !thread.root.import_id" class="comment-rail__origin"
           x-text="$app.t('share.comments.otherLink', { name: thread.root.link_owner_name || '' })"></span>
+    <!-- Word-Rücklauf (docs/word-review.md): Herkunft = importierte Datei. -->
+    <span x-show="thread.root.import_id" class="comment-rail__origin"
+          x-text="$app.t('share.comments.fromWord', { name: thread.root.import_filename || '' })"></span>
     <span x-show="thread.root.resolved_at" class="comment-rail__resolved"
           x-text="$app.t('share.comments.resolved')"></span>
     <span class="comment-rail__thread-actions hover-reveal">
@@ -51,7 +54,7 @@
        (comment-suggestion.js). -->
   <template x-if="thread.root.suggestion_text != null">
     <div class="comment-suggestion">
-      <span class="comment-suggestion__label" x-text="$app.t('share.comments.suggestion.label')"></span>
+      <span class="comment-suggestion__label" x-text="$app.t(suggestionLabelKey(thread.root))"></span>
       <span class="comment-suggestion__diff"><template x-for="(part, pi) in commentSuggestionParts(thread.root)" :key="pi"><span :class="part.c" x-text="part.v"></span></template></span>
       <div class="comment-suggestion__actions" x-show="!thread.root.suggestion_state || thread.root.suggestion_state === 'open'">
         <button type="button" class="btn-compact"

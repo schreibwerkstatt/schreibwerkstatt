@@ -58,19 +58,10 @@ export const ideenBoardList = {
 
   // Zeilen der Liste, nach demselben Filter wie das Raster (memoisiert wie board()).
   listRows() {
-    return this._memo('listRows',
-      [this.ideen, this.laneOrder, this.filterChapterId, this.showErledigt, this.showVerworfen, this.query, this.onlyHints,
-        this.onlyStale, this.rewrittenIds],
+    return this._memo('listRows', this._filterDeps(),
       () => buildIdeenList({
         ideen: this.ideen,
-        laneOrder: this.laneOrder,
-        filterChapterId: this.filterChapterId,
-        showErledigt: this.showErledigt,
-        showVerworfen: this.showVerworfen,
-        query: this.query,
-        onlyHints: this.onlyHints,
-        onlyStale: this.onlyStale,
-        isStale: (i) => this.isOutdatedIdee(i),
+        ...this._filterArgs(),
       }).map(r => ({
         ...r,
         id: r.idee.id,
@@ -80,6 +71,8 @@ export const ideenBoardList = {
         place: this.ideePlaceLabel(r.idee, r.lane),
         created: r.idee.created_at || '',
         statusAt: r.idee.status_at || r.idee.created_at || '',
+        // Ohne Termin leer — sortableTable stellt leere Werte ans Ende.
+        due: r.idee.due_date || '',
       })));
   },
 

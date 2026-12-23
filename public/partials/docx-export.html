@@ -33,6 +33,7 @@
         <div x-show="exportScope === 'page'" x-data="combobox({ placeholder: $app.t('export.scope.pickPage'), compact: false })"
              x-modelable="value" x-model="exportPageId"
              x-effect="options = exportPageOptions()"></div>
+        <!-- @include export-leseprobe -->
       </div>
       <button type="button" class="primary" x-show="!exporting"
               :disabled="!$store.nav.selectedBookId || !activeProfile"
@@ -47,6 +48,7 @@
     </div>
   </div>
 
+  <!-- @include druckreife-strip -->
   <p class="card-form-hint" x-text="$app.t('docxExport.hint')"></p>
 
   <!-- Profil-Leiste -->
@@ -138,6 +140,8 @@
       </div>
     </div>
   </template>
+
+  <!-- @include docx-review -->
 
   <!-- Progress / Errors -->
   <!-- Abbrechen steht als Umschalter am Export-Knopf im Kartenkopf. -->

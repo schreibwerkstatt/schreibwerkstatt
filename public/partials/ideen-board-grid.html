@@ -39,14 +39,13 @@
             <span class="ideen-board-col-sort hover-reveal"
                   :class="{ 'ideen-board-col-sort--active': !isColumnManual(st) }">
               <span class="seg-toggle" role="group" :aria-label="$app.t('ideenBoard.sort.label')">
-                <button type="button" :class="{ 'seg-toggle--active': colSort(st).by === 'created' }" :aria-pressed="colSort(st).by === 'created'"
-                        @click="setColumnSort(st, 'created')" :data-tip="sortKeyTip(st, 'created')" :aria-label="sortKeyTip(st, 'created')">
-                  <span x-text="sortKeyLabel('created')"></span><svg class="icon" aria-hidden="true" x-show="colSort(st).by === 'created'"><use :href="sortDirIcon(st)"/></svg>
-                </button>
-                <button type="button" :class="{ 'seg-toggle--active': colSort(st).by === 'title' }" :aria-pressed="colSort(st).by === 'title'"
-                        @click="setColumnSort(st, 'title')" :data-tip="sortKeyTip(st, 'title')" :aria-label="sortKeyTip(st, 'title')">
-                  <span x-text="sortKeyLabel('title')"></span><svg class="icon" aria-hidden="true" x-show="colSort(st).by === 'title'"><use :href="sortDirIcon(st)"/></svg>
-                </button>
+                <!-- Kriterien aus model.js#IDEE_SORT_KEYS: Angelegt, A–Z, Fällig -->
+                <template x-for="k in sortKeys()" :key="k">
+                  <button type="button" :class="{ 'seg-toggle--active': colSort(st).by === k }" :aria-pressed="colSort(st).by === k"
+                          @click="setColumnSort(st, k)" :data-tip="sortKeyTip(st, k)" :aria-label="sortKeyTip(st, k)">
+                    <span x-text="sortKeyLabel(k)"></span><svg class="icon" aria-hidden="true" x-show="colSort(st).by === k"><use :href="sortDirIcon(st)"/></svg>
+                  </button>
+                </template>
               </span>
               <button type="button" class="icon-btn icon-btn--ghost"
                       x-show="!isColumnManual(st)" @click="resetColumnSort(st)"
@@ -129,6 +128,8 @@
                            :class="{ 'idee-board-age--stale': isOutdatedIdee(idee) }"
                            :data-tip="staleTip(idee)"
                            x-text="ideeAgeLabel(idee)"></div>
+                      <!-- Fälligkeit (optional): Knopf öffnet den Datums-Picker. -->
+                      <!-- @include ideen-due -->
                       <template x-if="editingId === idee.id">
                         <div class="idee-board-edit"
                              @keydown="$editKeys($event, { save: () => commitEdit(idee), cancel: () => cancelEdit() })"

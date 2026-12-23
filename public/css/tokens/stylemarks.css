@@ -1,0 +1,19 @@
+/* Farb-Tokens der Live-Stilmarkierungen im Notebook-Editor
+   (editor/notebook/style-marks.css) — Light (`:root`) + Dark
+   (`:root[data-theme="dark"]`). Eigene Datei, weil colors.css am LOC-Deckel
+   steht. Gepunktete Unterstreichung je Kategorie (Adverb und Passiv = `weak`), bewusst gedämpft unter
+   LanguageTool und Lektorat-Live. */
+
+:root {
+  --color-stylemark-filler: #b38600;
+  --color-stylemark-weak: #2f8f83;
+  --color-stylemark-repeat: #c2410c;
+  --color-stylemark-long: #8a8f98;
+}
+
+:root[data-theme="dark"] {
+  --color-stylemark-filler: #d8b040;
+  --color-stylemark-weak: #5cc2b4;
+  --color-stylemark-repeat: #f08a5d;
+  --color-stylemark-long: #9aa0a8;
+}

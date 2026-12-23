@@ -4,7 +4,7 @@
       <div x-id="['fld']" class="card-form-row" x-show="pub.epub_chapter_numbering !== 'none'">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.numberPrefix')"></label>
         <div class="card-form-field">
-          <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.numberPrefix'))"
+          <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                x-modelable="value" x-model="pub.epub_number_prefix"
                x-effect="options = headingStyleOptions('numberPrefix')"></div>
           <p class="card-form-field-note" x-text="$app.t('export.heading.numberPrefixHint')"></p>
@@ -18,7 +18,7 @@
       </div>
       <div x-id="['fld']" class="card-form-row" x-show="pub.epub_chapter_numbering !== 'none'">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.numberCase')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.numberCase'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_number_case"
              x-effect="options = headingStyleOptions('numberCase')"></div>
       </div>
@@ -28,43 +28,33 @@
                x-modelable="value" x-model="pub.epub_number_size_pct" :disabled="!canEditPublication()">
       </div>
       <div class="card-form-row" x-show="pub.epub_chapter_numbering !== 'none'">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_chapter_number_divider" :disabled="!canEditPublication()">
-          <span x-text="$app.t('export.heading.numberDivider')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('export.heading.numberDivider'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_chapter_number_divider"></div>
       </div>
       <div class="card-form-row" x-show="pub.epub_chapter_numbering !== 'none'">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_number_tracking" :disabled="!canEditPublication()">
-          <span x-text="$app.t('export.heading.numberTracking')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('export.heading.numberTracking'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_number_tracking"></div>
       </div>
 
       <p class="card-form-section-divider" x-text="$app.t('export.heading.group')"></p>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('epubExport.field.titleStyle')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('epubExport.field.titleStyle'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_chapter_title_style"
              x-effect="options = chapterTitleStyleOptions()"></div>
       </div>
       <div class="card-form-row" x-show="pub.epub_chapter_title_style !== 'left-rule'">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_chapter_rule" :disabled="!canEditPublication()">
-          <span x-text="$app.t('export.heading.chapterRule')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('export.heading.chapterRule'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_chapter_rule"></div>
       </div>
       <p class="card-form-field-note" x-show="pub.epub_chapter_title_style === 'left-rule'" x-text="$app.t('export.heading.leftRuleHint')"></p>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_sub_title_rule" :disabled="!canEditPublication()">
-          <span x-text="$app.t('export.heading.subTitleRule')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('export.heading.subTitleRule'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_sub_title_rule"></div>
       </div>
       <div class="card-form-row">
-        <label class="book-settings-option">
-          <input type="checkbox" x-model="pub.epub_page_rule" :disabled="!canEditPublication()">
-          <span x-text="$app.t('export.heading.pageTitleRule')"></span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('export.heading.pageTitleRule'), disabled: () => !canEditPublication() })"
+             x-modelable="value" x-model="pub.epub_page_rule"></div>
       </div>
       <div x-id="['fld']" class="card-form-row" x-show="(pub.epub_chapter_title_style === 'left-rule' || pub.epub_chapter_rule || pub.epub_sub_title_rule || pub.epub_page_rule)">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.ruleStyle')"></label>
@@ -74,7 +64,7 @@
       </div>
       <div x-id="['fld']" class="card-form-row" x-show="(pub.epub_chapter_title_style === 'left-rule' || pub.epub_chapter_rule || pub.epub_sub_title_rule || pub.epub_page_rule) && headingRuleIsSized(pub.epub_rule_style)">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.ruleWeight')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.ruleWeight'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_rule_weight"
              x-effect="options = headingStyleOptions('ruleWeight')"></div>
       </div>
@@ -86,19 +76,19 @@
       </div>
       <div x-id="['fld']" class="card-form-row" x-show="(pub.epub_chapter_title_style === 'left-rule' || pub.epub_chapter_rule || pub.epub_sub_title_rule || pub.epub_page_rule)">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.rulePosition')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.rulePosition'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_rule_position"
              x-effect="options = headingStyleOptions('rulePosition')"></div>
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.subTitleAlign')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.subTitleAlign'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_sub_title_align"
              x-effect="options = headingStyleOptions('subTitleAlign')"></div>
       </div>
       <div x-id="['fld']" class="card-form-row">
         <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.pageTitleAlign')"></label>
-        <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.pageTitleAlign'))"
+        <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
              x-modelable="value" x-model="pub.epub_page_title_align"
              x-effect="options = headingStyleOptions('pageTitleAlign')"></div>
       </div>

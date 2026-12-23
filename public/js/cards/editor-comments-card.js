@@ -24,6 +24,8 @@ export function registerEditorCommentsCard() {
     // Triage-Filter (#5): 'all' | 'open' | 'resolved' + Reviewer-Name ('' = alle).
     commentFilterStatus: 'all',
     commentFilterReviewer: '',
+    _acceptingAll: false,     // «Alle annehmen» läuft (comments-rail.js)
+    _focusHintedPages: new Set(), // Abschnitte, deren Focus-Hinweis auf offene Vorschläge schon kam
     // Threads dieser Seite ohne Filter: alle bzw. nicht erledigte (Knopf + Badge).
     commentTotalCount: 0,
     commentOpenCount: 0,

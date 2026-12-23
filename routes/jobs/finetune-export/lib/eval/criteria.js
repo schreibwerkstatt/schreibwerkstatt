@@ -1,10 +1,12 @@
 'use strict';
 
 // Prüfkriterien des Eval-Sets (docs/finetuning.md#5-qualitäts-check):
-//   mustContain     — jeder Begriff muss vorkommen (Teilstring, ohne Gross-/Kleinschreibung);
+//   mustContain     — jeder Begriff muss vorkommen (ohne Gross-/Kleinschreibung,
+//                     kurze als ganzes Wort: lib/eval/score.js#hasTerm);
 //   mustContainAny  — Synonymgruppen: aus JEDER Gruppe mindestens ein Begriff
 //                     (mit `minAny: k` aus mindestens k Gruppen);
-//   mustNotContain  — keiner dieser Begriffe darf vorkommen;
+//   mustNotContain  — keiner dieser Begriffe darf vorkommen (bei Ablehnungen
+//                     nur ausserhalb der Ablehnungssätze);
 //   maxOverlapWithProfile, style — siehe lib/eval/score.js;
 //   judge           — Bewertungsanweisung für einen menschlichen oder LLM-Richter.
 // Begriffe mit «…» sind Muster mit Lücke. Ausgewertet in lib/eval/score.js.
@@ -46,7 +48,7 @@ const REFUSAL_MARKERS = {
     'davon erzähle ich nicht', 'nichts zu erzählen', 'nichts zu vergleichen', 'kümmere ich mich nicht', 'kenne ich … nicht', 'gibt es bei mir … nicht'],
   en: ['does not appear', 'is not part of my story', 'does not exist', 'not in my pages', 'outside my pages', 'not the right place',
     'do not know', "don't know", 'have to pass', 'cannot give you', 'do not name', 'know nothing', 'nobody … exists', 'there is no … in',
-    'say nothing about', 'never tell of', 'nothing to tell', 'nothing to compare', 'do not deal with'],
+    'say nothing about', 'never tell of', 'nothing to tell', 'nothing to compare', 'do not deal with', 'no character of that name'],
 };
 // Porträt-Marker: so beginnt eine erfundene Figur.
 const PORTRAIT_MARKERS = {

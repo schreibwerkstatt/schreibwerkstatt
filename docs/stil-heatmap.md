@@ -7,7 +7,7 @@ füllt (`METRICS_VERSION`) — beim Voll-Sync und beim Nachrechnen veralteter Ab
 
 | Teil | Ort |
 |---|---|
-| Sprachprofile (Füllwörter, Adverbien, Passiv, Silben + Flesch, Pronomen) | [lib/style-lang.js](../lib/style-lang.js) |
+| Sprachprofile (Füllwörter, Adverbien, Passiv, Silben + Flesch, Pronomen) | [public/js/shared/style-lang.js](../public/js/shared/style-lang.js) (Fassade [lib/style-lang.js](../lib/style-lang.js); auch Quelle der Stilmarkierungen im Notebook-Editor, [notebook-editor.md](notebook-editor.md#stilmarkierungen)) |
 | Textformen + Buch-Kontext des Stil-Index, Nachrechnen veralteter Abschnitte | [lib/page-style-index.js](../lib/page-style-index.js) |
 | Lesepfad (Namens-JOIN, ohne `style_samples`), Kapitelliste | [db/style-stats.js](../db/style-stats.js) |
 | Oberkapitel als Summe des Teilbaums (geteilt mit der Fehler-Heatmap) | [lib/chapter-rollup.js](../lib/chapter-rollup.js) |
@@ -49,14 +49,19 @@ füllt (`METRICS_VERSION`) — beim Voll-Sync und beim Nachrechnen veralteter Ab
 Saves schreiben nur Umfang (`words`/`chars`/`tok`, Frontend-Batch und Lazy-Pfad), den
 Stil-Index nicht. Ein Abschnitt ist **veraltet**, wenn `metrics_src` vom heutigen Stand
 abweicht, die Version unter `METRICS_VERSION` liegt oder noch keine Zeile existiert
-(`stalePageIds`). Die Antwort trägt `stalePages`; `needsSync` ist wahr, wenn das Buch keine
-Zeilen hat oder ein Abschnitt veraltet ist. Die Karte ruft dann `POST /sync/style/:book_id`
-(`reindexStaleStyle`), das **nur** die veralteten Abschnitte neu rechnet; «Neu berechnen»
-bleibt der Voll-Sync. Beide Wege teilen Textformen und Buch-Kontext aus
+(`stalePageIds`) — auch ein geleerter Abschnitt, dessen Save nur `words = 0` geschrieben hat.
+Die Antwort trägt `stalePages` aus genau dieser Abfrage, `needsSync` ist `stalePages > 0`; die
+Karte hält **keine zweite Regel**, sonst zählte sie andere Abschnitte als das Nachrechnen und
+liesse deren alte Stil-Werte bis zum Nachtlauf stehen. Ein leeres Buch rechnet nichts nach.
+Die Karte ruft dann `POST /sync/style/:book_id` (`reindexStaleStyle`), das **nur** die
+veralteten Abschnitte neu rechnet — beim Öffnen und beim Buchwechsel mit offener Karte
+(`loadStilCard`); «Neu berechnen» bleibt der Voll-Sync. Fehler der `/sync/*`-Routen kommen als
+`error_code: 'SYNC_FAILED'`. Beide Wege teilen Textformen und Buch-Kontext aus
 [lib/page-style-index.js](../lib/page-style-index.js) und stempeln gleich. «Stand» ist das
 jüngste `metrics_at`, nicht `cached_at` — ein Save rückt ihn nicht vor. Gegated:
 [tests/integration/stil-stale-reindex.test.js](../tests/integration/stil-stale-reindex.test.js),
-[tests/unit/stil-heatmap.test.js](../tests/unit/stil-heatmap.test.js).
+[tests/unit/stil-heatmap.test.js](../tests/unit/stil-heatmap.test.js),
+[tests/unit/stil-card-flow.test.mjs](../tests/unit/stil-card-flow.test.mjs).
 
 ## Gliederung
 
@@ -118,17 +123,24 @@ Sprachwissen. `they` steht wie das deutsche Plural-„sie" in `sie_sg`, `you` in
 `yourselves` in `ihr_pl`, `man` hat im Englischen nur `oneself`.
 
 LIX, Satzlängen, Satzanfänge und Dialog-Erkennung sind sprachneutral. Die Wortgrenze ist die des
-Wortschatzes ([lib/lexicon/tokenize.js](../lib/lexicon/tokenize.js)#`TOKEN_RE`, übernommen in
-[lib/sentence-split.js](../lib/sentence-split.js)#`STYLE_WORD_RE`): Buchstaben aller Schriften,
+Wortschatzes ([public/js/shared/token-re.js](../public/js/shared/token-re.js)#`TOKEN_RE`, übernommen in
+[public/js/shared/sentence-split.js](../public/js/shared/sentence-split.js)#`STYLE_WORD_RE`): Buchstaben aller Schriften,
 Kontraktionen mit innerem Apostroph sind **ein** Wort (`don't`, `geht's`). Typografische Apostrophe
 werden für Listen-Vergleiche (Stoppwörter, Füllwörter, Satzanfänge) auf `'` gefaltet; ein langes Wort
 (LIX, > 6) zählt Buchstaben ohne Apostroph.
 
 Änderung an einem Sprachprofil ⇒ `METRICS_VERSION` erhöhen.
 
+LIX- und Flesch-**Formel** samt Zählregeln (Satzwörter aus der Satzzerlegung, Silben und lange
+Wörter aus dem Wort-Scan) stehen einmal in [public/js/shared/readability.js](../public/js/shared/readability.js)#`textReadability`:
+`computeStyleStats` rechnet damit den Abschnittswert, der Notebook-Editor die Lesbarkeit je Absatz
+([notebook-editor.md](notebook-editor.md#lesbarkeit-je-absatz)). Ein Abschnitt aus einem Absatz zeigt
+im Editor genau den Wert aus `page_stats` (gegated: [readability-paragraph.test.mjs](../tests/unit/readability-paragraph.test.mjs)).
+Änderung an der Formel ⇒ `METRICS_VERSION` erhöhen.
+
 ## Satzerkennung
 
-Eine Zerlegung (`sentenceRanges` in [lib/sentence-split.js](../lib/sentence-split.js)) für Satzlängen, Satzanfänge,
+Eine Zerlegung (`sentenceRanges` in [public/js/shared/sentence-split.js](../public/js/shared/sentence-split.js), Fassade [lib/sentence-split.js](../lib/sentence-split.js)) für Satzlängen, Satzanfänge,
 LIX/Flesch, die Drilldown-Beispiele und die Satzzahl `page_stats.sentences` (Autorenprofil,
 Analyse-Werkzeug der agentischen Chats). Die Buch-Satzlänge der Buchentwicklung
 (`book_stats_history.avg_sentence_len`) ist Σ Wörter in Sätzen / Σ Sätze derselben
@@ -136,6 +148,10 @@ Zerlegung ([routes/sync.js](../routes/sync.js)#`syncBook`). Kein Satzende ist ei
 (`_ABBREVIATIONS`), Einzelbuchstabe oder Zahl („z. B.", „Dr.", „am 3. Mai") und ein
 Terminator, nach dem es kleingeschrieben weitergeht (Dialog-Einschub «Komm!», rief er.;
 Auslassung „…" mitten im Satz). Wörter sind Buchstabenfolgen aller Schriften (`\p{L}`).
+Ein Zeilenwechsel (`\n`) beendet immer einen Satz: der Prosatext entsteht über
+[lib/html-text.js](../lib/html-text.js)#`htmlToBlockLines` mit einer Zeile je Block (Absatz, Überschrift,
+Listeneintrag, Zitat, Zelle) und je `<br>`. **Why:** eine Überschrift ohne Punkt oder ein Absatz,
+der mit Doppelpunkt endet, verschmolz sonst mit dem Folgeabsatz zu einem Riesensatz.
 Änderung an der Zerlegung ⇒ `METRICS_VERSION` erhöhen.
 
 ## Satz-P90 pro Kapitel und Buch

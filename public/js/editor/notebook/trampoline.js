@@ -10,6 +10,8 @@
 // `this` innerhalb der Sub korrekt der Sub-Proxy ist (Alpine bindet automatisch).
 
 import { EVT } from '../../events.js';
+import { STYLE_KINDS } from '../../shared/style-analysis.js';
+import { saveStyleMarkPrefs } from './style-marks-prefs.js';
 
 const card = () => window.__notebookCard;
 
@@ -29,6 +31,9 @@ export const notebookTrampoline = {
   pageEditorZoomOut() { card()?.pageEditorZoomOut(); },
   pageEditorZoomReset() { card()?.pageEditorZoomReset(); },
   normalizeQuotes() { return card()?.normalizeQuotes(); },
+  // Ablage (edit/stash.js): Markierung ablegen (Bubble), Passage einfügen (Leiste).
+  moveSelectionToStash() { return card()?.moveSelectionToStash(); },
+  insertStashPassage(entry) { return card()?.insertStashPassage(entry) ?? false; },
   // «Abschnitt hier teilen» (edit/split.js). `opts.block` = Schnitt vor diesem
   // Block (Slash-Menü), sonst am Caret (Toolbar).
   splitSectionHere(opts) { return card()?.splitSectionHere(opts); },
@@ -41,6 +46,13 @@ export const notebookTrampoline = {
   // Trennlinie) am Caret — gleicher Event-Weg wie der Beleg-Picker
   // (toolbar/panel-methods.js#insertFromPageToolbar).
   editorInsert(kind) { window.dispatchEvent(new CustomEvent(EVT.EDITOR_INSERT, { detail: { kind } })); },
+  // Live-Stilmarkierungen (Ansicht-Menü) → editorStyleMarksCard, gleicher
+  // Event-Weg. `kind` schaltet eine Kategorie, ohne `kind` die ganze Ebene.
+  toggleStyleMarks(kind) { window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_TOGGLE, { detail: { kind: kind || null } })); },
+  styleMarksTipAtCaret() { window.dispatchEvent(new CustomEvent(EVT.STYLE_MARKS_TIP_AT_CARET)); },
+  styleMarkKinds() { return STYLE_KINDS; },
+  // Lesbarkeit je Absatz (readability-gutter.js): eigener Key im selben Pref.
+  toggleReadabilityMarks() { saveStyleMarkPrefs({ readability: !window.Alpine?.store('shell')?.styleMarks?.readability }).catch(() => {}); },
   notebookUndo() { card()?.notebookUndo(); },
   notebookRedo() { card()?.notebookRedo(); },
   notebookCanUndo() { return !!card()?.notebookCanUndo(); },

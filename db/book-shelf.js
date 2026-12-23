@@ -13,7 +13,7 @@
 //      Schalter ueber `/booksettings` statt eines eigenen.
 //
 // Alle Kennzahlen kommen aus Aggregat-/Cache-/Log-Tabellen (`page_stats`,
-// `book_stats_history`, `writing_time`, `lektorat_time`, `share_*`,
+// `writing_time`, `lektorat_time`, `share_*`,
 // `book_snapshots`, `job_runs`) — kein Zugriff auf `pages`/`chapters`/`books`
 // ausser der Buch-ID selbst.
 
@@ -181,8 +181,10 @@ function metricsForBooks(userEmail, bookIds) {
   if (!ids.length || !email) return out;
   const ph = _ph(ids.length);
 
+  // Ohne Kapitelzahl: die liest der Aufrufer live ueber den Content-Store
+  // (routes/mybooks.js); dieses Modul fasst `chapters` nicht an.
   const base = () => ({
-    chars: 0, words: 0, pages: 0, chapters: 0,
+    chars: 0, words: 0, pages: 0,
     writing_seconds: 0, lektorat_seconds: 0,
     share_links: 0, share_links_active: 0, share_views: 0,
     comments: 0, comments_unread: 0,
@@ -203,17 +205,6 @@ function metricsForBooks(userEmail, bookIds) {
       FROM page_stats WHERE book_id IN (${ph}) GROUP BY book_id
   `).all(...ids)) {
     const t = row(r.book_id); if (t) { t.chars = r.chars; t.words = r.words; t.pages = r.pages; }
-  }
-
-  // Kapitelzahl aus dem jeweils juengsten Tages-Snapshot des Buchs.
-  for (const r of db.prepare(`
-    SELECT bsh.book_id, COALESCE(bsh.chapter_count, 0) AS chapters
-      FROM book_stats_history bsh
-      JOIN (SELECT book_id, MAX(recorded_at) AS mx
-              FROM book_stats_history WHERE book_id IN (${ph}) GROUP BY book_id) m
-        ON m.book_id = bsh.book_id AND m.mx = bsh.recorded_at
-  `).all(...ids)) {
-    const t = row(r.book_id); if (t) t.chapters = r.chapters;
   }
 
   for (const r of db.prepare(`

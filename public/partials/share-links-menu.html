@@ -1,0 +1,37 @@
+<!-- Aktionsmenü eines Freigabe-Links (⋯, Rechtsklick, Long-Press): EINE teleportierte
+     Instanz je Karte (action-menu.js, DESIGN.md «Context-Menu»). Fragment von
+     share-links.html; Ziel = Token, aufgelöst über shareMenuLink(). Kopieren,
+     Kommentare und Statistik stehen zusätzlich in der Zeile (Zähler bzw. URL-Feld);
+     Bearbeiten und Widerrufen nur hier. -->
+<template x-teleport="body">
+  <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
+    <template x-if="shareMenuLink()">
+      <div>
+        <div class="context-menu-header" x-text="targetLabel(shareMenuLink())"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                x-show="shareMenuCanEdit(shareMenuLink())"
+                @click="startEdit(shareMenuLink())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
+          <span x-text="$app.t('share.edit')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="copyLink(shareMenuLink().token)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#copy"/></svg>
+          <span x-text="$app.t('share.menu.copyLink')"></span>
+        </button>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
+                @click="showCommentsForLink(shareMenuLink())">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-square"/></svg>
+          <span x-text="$app.t('share.comments.show')"></span>
+        </button>
+        <div class="context-menu-sep" role="separator" x-show="shareMenuCanRevoke(shareMenuLink())"></div>
+        <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon context-menu-item--danger"
+                x-show="shareMenuCanRevoke(shareMenuLink())"
+                @click="revokeLink(shareMenuLink().token)">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+          <span x-text="$app.t('share.revoke')"></span>
+        </button>
+      </div>
+    </template>
+  </div>
+</template>

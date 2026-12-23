@@ -97,6 +97,48 @@ test.describe('Bucheditor: Titel-Kopf · Struktur-Karte: Freigabe-Übersicht', (
     await putHead(page, ids[1], { lead: null });
   });
 
+  // Tab von der Dachzeile in den Titel, dort weitertippen, DANN kommt die
+  // Antwort zur Dachzeile: sie weist `heads` neu zu, und Alpine rechnet das
+  // `:value` aller Kopf-Felder nach. Der Titel muss zeigen, was getippt wurde.
+  test('Kopf: Antwort zum vorigen Feld überschreibt die Eingabe im nächsten nicht', async ({ page }) => {
+    await setBuchtyp(page, 'journalismus');
+    const id = await page.evaluate(() => window.Alpine.store('nav').pages[0].id);
+    await page.evaluate(() => window.__app.toggleBookEditorCard());
+    const blk = card(page).locator(`[data-outline-page-id="${id}"]`);
+    await blk.locator('.book-editor-page-body').click();
+    await expect.poll(async () => (await cardData(page)).active, { timeout: 15000 }).toBe(id);
+
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    let held = 0;
+    await page.route(`**/headline/page/${id}`, async (route) => {
+      if (route.request().method() === 'PUT' && held++ === 0) await gate;
+      await route.continue();
+    });
+    try {
+      const dach = blk.locator('.book-editor-head__field--dachzeile');
+      const titel = blk.locator('.book-editor-head__field--titel');
+      await dach.click();
+      await page.keyboard.type('DACH-RENNEN');
+      await page.keyboard.press('Tab');
+      await expect(titel).toBeFocused();
+      await page.keyboard.type('Titel getippt');
+      release();
+      await expect.poll(() => page.evaluate((pid) => {
+        const d = window.Alpine.$data(document.querySelector('.card--bookeditor'));
+        return d.headValue(pid, 'dachzeile');
+      }, id), { timeout: 10000 }).toBe('DACH-RENNEN');
+      await expect(titel).toHaveValue('Titel getippt');
+      // Verlassen speichert den Titel regulär.
+      await blk.locator('.book-editor-page-body').click();
+      await expect.poll(async () => (await getHead(page, id))?.titel, { timeout: 10000 }).toBe('Titel getippt');
+    } finally {
+      release();
+      await page.unroute(`**/headline/page/${id}`);
+      await putHead(page, id, { dachzeile: null, titel: null });
+    }
+  });
+
   test('Blog: Struktur-Karte da, «Vor der Freigabe offen» listet verfehlte Form', async ({ page }) => {
     await setBuchtyp(page, 'blog');
     const pageId = await page.evaluate(() => window.Alpine.store('nav').pages[0].id);

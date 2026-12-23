@@ -117,6 +117,8 @@ export function registerBookSettingsCard() {
     shareRole: 'viewer',
     shareBusy: false,
     shareInviteMessage: '',
+    // Einladungslink zum Weitergeben, wenn keine Mail rausging (POST /me/invite).
+    shareInviteUrl: '',
     // Kategorie.
     categoryPool: [],
     bookCategoryId: '',
@@ -153,7 +155,9 @@ export function registerBookSettingsCard() {
     exposeNormseiten: 0,
     exposeDirty: false,
     exposeGenerating: false,
-    exposeJobId: null,
+    exposeProgress: 0,
+    exposeStatus: '',
+    _exposePollTimer: null,
     exposeError: '',
     exposeSaving: false,
     exposeSaved: false,
@@ -231,7 +235,7 @@ export function registerBookSettingsCard() {
     init() {
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showBookSettingsCard',
-        timerKeys: ['_stilprofilPollTimer'],
+        timerKeys: ['_stilprofilPollTimer', '_exposePollTimer'],
         load: () => this._loadAll(),
         // Ungespeichertes nach dem Schliessen bzw. vor dem Reset des alten
         // Buchs: speichern oder verwerfen (save-paths.js#_settleUnsaved).
@@ -291,6 +295,7 @@ export function registerBookSettingsCard() {
           shareEmail: '',
           shareRole: 'viewer',
           shareInviteMessage: '',
+          shareInviteUrl: '',
           bookCategoryId: '',
           blogConnection: null,
           blogForm: { baseUrl: '', username: '', password: '', defaultStatus: 'draft' },
@@ -325,7 +330,8 @@ export function registerBookSettingsCard() {
           exposeNormseiten: 0,
           exposeDirty: false,
           exposeGenerating: false,
-          exposeJobId: null,
+          exposeProgress: 0,
+          exposeStatus: '',
           exposeError: '',
           exposeUnchanged: false,
           exposeAdopted: false,
@@ -367,6 +373,7 @@ export function registerBookSettingsCard() {
           carryError: '',
           bookAccessError: '',
           shareInviteMessage: '',
+          shareInviteUrl: '',
           blogMessage: '',
           blogError: '',
           blogCiteWarning: '',

@@ -60,6 +60,19 @@ test('mergeRueckblickFacets: Belege-Union, Aliase verbinden Teile, haeufigkeit =
   assert.equal(m.personen[0].haeufigkeit, 2);
 });
 
+test('mergeRueckblickFacets: Belege von Einträgen, die nur auf Monat oder Jahr datiert sind, bleiben', () => {
+  const parts = [
+    { monat: '2006-11', themen: [{ label: 'Umzug', belege: ['2006-11-03'] }], personen: [], orte: [] },
+    { monat: '2006-12', themen: [{ label: 'Revolution', belege: ['2006-12'] }], personen: [{ name: 'Rosa', belege: ['2006-12 '] }], orte: [] },
+    { monat: '2006', themen: [{ label: 'Rückschau', belege: ['2006'] }], personen: [], orte: [] },
+  ];
+  const m = mergeRueckblickFacets(parts);
+  const byLabel = Object.fromEntries(m.themen.map(t => [t.label, t.belege]));
+  assert.deepEqual(byLabel.Revolution, ['2006-12']);
+  assert.deepEqual(byLabel['Rückschau'], ['2006']);
+  assert.deepEqual(m.personen[0].belege, ['2006-12']);
+});
+
 test('buildRueckblickVerlauf: Monate chronologisch, Belegtage je Monat, Aliase verbinden, Name des jüngsten Monats', () => {
   const rows = [
     { id: 2, zeitraum: '2024-02', entry_count: 10, result: {

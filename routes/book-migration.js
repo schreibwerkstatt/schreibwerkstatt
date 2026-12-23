@@ -23,6 +23,7 @@ const { slugify } = require('../lib/slug');
 const { toIntId } = require('../lib/validate');
 const { setContext } = require('../lib/log-context');
 const { guardBook, sessionEmail } = require('../lib/acl');
+const { recordUsageEvent } = require('../lib/usage-events');
 
 const router = express.Router();
 
@@ -138,6 +139,7 @@ router.get('/:bookId', async (req, res) => {
   const sizeKb = Math.round(buf.length / 1024);
   const extraTags = Object.keys(includes).filter(k => includes[k]).join(',') || 'keine';
   logger.info(`swbook-Export «${filename}» (${sizeKb} KB, book=${bookId}, pages=${metas.length}, extras=${extraTags})`);
+  recordUsageEvent({ userEmail: sessionEmail(req), event: 'export.download', bookId, meta: { via: 'swbook', format: 'swbook' } });
 
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

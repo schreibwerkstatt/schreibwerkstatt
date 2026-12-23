@@ -1,0 +1,161 @@
+{
+  "version": "7.4.0",
+  "date": "2026-12-23",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Word-Rücklauf: exportiere dein Buch nach Word, lass darin mit Änderungsverfolgung arbeiten und lies die Datei wieder ein. Jede Änderung und jeder Word-Kommentar erscheint am Abschnitt, und du nimmst sie einzeln oder alle auf einmal an.",
+      "en": "Word round trip: export your book to Word, let others work in it with track changes, and read the file back in. Every change and every Word comment shows up on its section, and you accept them one by one or all at once."
+    },
+    {
+      "kind": "neu",
+      "de": "Ablage: markierte Passagen schiebst du mit «In Ablage verschieben» aus dem Text und holst sie später wieder hinein. Jedes Buch hat eine Ablage, im Notebook-Editor neben dem Abschnitt und im Bucheditor in der rechten Spalte.",
+      "en": "Stash: use “Move to stash” to take a selected passage out of the text and put it back later. Each book has one stash, next to the section in the notebook editor and in the right column of the book editor."
+    },
+    {
+      "kind": "neu",
+      "de": "Druckreife-Karte (Gruppe Export): sie zeigt, was vor Export oder Einreichung noch offen ist – offene Todos, Verweise ohne Ziel, leere Abschnitte, fehlende Publikationsdaten. Jede Zeile führt direkt zur Fundstelle.",
+      "en": "Print readiness card (Export group): it shows what is still open before an export or submission – open to-dos, references without a target, empty sections, missing publication data. Every row takes you straight to the spot."
+    },
+    {
+      "kind": "neu",
+      "de": "Einreichungen, Aktionsmenü «Anschreiben»: die KI entwirft aus deinem Exposé einen Begleitbrief an genau diesen Empfänger. Du bearbeitest ihn im Dialog und lädst ihn als Word-Datei.",
+      "en": "Submissions, action menu “Cover letter”: the AI drafts a letter to exactly this recipient from your exposé. You edit it in the dialog and download it as a Word file."
+    },
+    {
+      "kind": "neu",
+      "de": "Einreichungen, Aktionsmenü «Unterlagen als ZIP»: Anschreiben, Exposé, Synopsis, Leseprobe, Manuskript und Vita kommen als Word-Dateien in ein Paket. Die Leseprobe richtet sich nach dem Umfang, den der Empfänger verlangt.",
+      "en": "Submissions, action menu “Materials as ZIP”: cover letter, exposé, synopsis, sample, manuscript and bio go into one package as Word files. The sample follows the length the recipient asks for."
+    },
+    {
+      "kind": "neu",
+      "de": "Recherche-Chat: frag, wo du dein Buch anbieten kannst. Er sucht im Web passende Verlage, Agenturen, Wettbewerbe oder Vergleichstitel, und mit einem Klick werden sie zur geplanten Einreichung.",
+      "en": "Research chat: ask where you could offer your book. It searches the web for suitable publishers, agencies, competitions or comparable titles, and one click turns them into a planned submission."
+    },
+    {
+      "kind": "neu",
+      "de": "Word- und PDF-Export, Umfang «Leseprobe»: exportiere nur den Anfang des Buchs, als die ersten N Kapitel oder die ersten N Normseiten.",
+      "en": "Word and PDF export, scope “Sample”: export only the beginning of the book, as the first N chapters or the first N standard pages."
+    },
+    {
+      "kind": "neu",
+      "de": "Profil & Einstellungen, «Kontakt für Einreichungen»: Name, Adresse, E-Mail, Telefon und Website trägst du einmal ein. Sie erscheinen auf der Titelseite des Word-Manuskripts, im Exposé und unter dem Anschreiben.",
+      "en": "Profile & settings, “Contact for submissions”: enter your name, address, email, phone and website once. They appear on the title page of the Word manuscript, in the exposé and below the cover letter."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Stilmarkierungen: gepunktete Linien zeigen beim Schreiben Füllwörter, Adverbien und Passiv, Wortwiederholungen und lange Sätze. Ein Tooltip erklärt jede Stelle, die Kategorien und Schwellen stellst du selbst ein.",
+      "en": "Notebook editor, style marks: dotted lines show filler words, adverbs and passive voice, repeated words and long sentences as you write. A tooltip explains each spot, and you set the categories and thresholds yourself."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Lesbarkeit je Absatz: ein gelber oder roter Streifen am Rand markiert schwer lesbare Absätze. Ein Klick darauf springt zum nächsten.",
+      "en": "Notebook editor, readability per paragraph: a yellow or red bar in the margin marks hard-to-read paragraphs. Clicking it jumps to the next one."
+    },
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor, Namen vervollständigen: beim Tippen schlägt der Editor Figuren- und Ortsnamen aus deinem Buch vor, Tab übernimmt. Einschalten unter Profil & Einstellungen.",
+      "en": "Notebook editor, name completion: as you type, the editor suggests character and place names from your book, and Tab accepts. Turn it on in Profile & settings."
+    },
+    {
+      "kind": "neu",
+      "de": "Ideen-Board: eine Idee kann jetzt ein Fälligkeitsdatum tragen. Du sortierst nach «Fällig» und filterst mit dem Chip «Überfällig» die verstrichenen.",
+      "en": "Ideas board: an idea can now carry a due date. Sort by “Due” and use the “Overdue” chip to filter the ones that have passed."
+    },
+    {
+      "kind": "neu",
+      "de": "Profil, Reiter «Wörterbuch»: deine eigenen Wörter der Rechtschreibprüfung siehst, bearbeitest und importierst du an einem Ort. «Aufräumen» entfernt Einträge, die ein anderer schon abdeckt.",
+      "en": "Profile, “Dictionary” tab: see, edit and import your own spell-check words in one place. “Clean up” removes entries already covered by another one."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Einreichungen-Karte: Kennzahlen und ein Statusbalken zeigen, was offen, zugesagt oder fällig ist, und Filter grenzen die Liste ein. Je Zeile steht, wie lange eine Einreichung schon unterwegs ist.",
+      "en": "Submissions card: key figures and a status bar show what is open, accepted or due, and filters narrow the list. Each row shows how long a submission has been out."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Einreichungen: der Empfänger kann eine Leseprobe in Kapiteln oder Normseiten vorgeben. Beim Statuswechsel füllen sich die Daten von selbst, und gleichzeitiges Bearbeiten in zwei Fenstern überschreibt nichts mehr.",
+      "en": "Submissions: the recipient can specify a sample in chapters or standard pages. Dates fill in by themselves when the status changes, and editing in two windows at once no longer overwrites anything."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Abschnitts-Chat: er kennt jetzt die Recherche-Einträge und Quellen, die zu diesem Abschnitt gehören, und bezieht sie in seine Antworten ein.",
+      "en": "Section chat: it now knows the research items and sources that belong to this section and draws on them in its answers."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buch-, Recherche- und Ideen-Chat sehen jetzt die Quellen deines Buchs mit ihren Belegstellen. Fragen wie «Wo zitiere ich Müller?» beantworten sie direkt.",
+      "en": "Book, research and ideas chats now see your book's sources with their citations. They answer questions like “Where do I quote Müller?” directly."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor: mit Tab erreichst du jeden Abschnitt, Pfeiltasten wechseln an der ersten oder letzten Zeile in den Nachbarabschnitt. Rechtsklick auf einen Kapitel- oder Abschnittskopf öffnet dasselbe Menü wie im Seitenbaum.",
+      "en": "Book editor: Tab reaches every section, and arrow keys at the first or last line move to the neighbouring section. Right-clicking a chapter or section heading opens the same menu as in the page tree."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Buchorganizer und Figurengraph: Kapitel, Abschnitte und Figuren haben jetzt ein Aktionsmenü über ⋯, Rechtsklick oder langes Drücken.",
+      "en": "Book organizer and character graph: chapters, sections and characters now have an action menu via ⋯, right-click or long press."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor, Format-Leiste: sie erscheint erst, wenn die Markierung steht, und bleibt im sichtbaren Bereich. Mit Alt+F10 springst du per Tastatur hinein.",
+      "en": "Notebook editor, formatting bar: it appears only once the selection is complete and stays in the visible area. Alt+F10 takes you into it from the keyboard."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Rechtschreibprüfung: nach einem Verbindungsfehler prüft sie von selbst erneut, ohne dass du tippen musst. Im Satz, den du gerade schreibst, meldet sie fehlende Satzzeichen erst, wenn du ihn verlässt.",
+      "en": "Spell check: after a connection error it checks again by itself, without you typing. In the sentence you are writing, it reports missing punctuation only once you leave it."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Exposé-Karte: der Lauf zeigt seinen Fortschritt, lässt sich abbrechen und läuft nach einem Neuladen sichtbar weiter. Auch sehr lange Bücher bekommen ein Exposé.",
+      "en": "Exposé card: the run shows its progress, can be cancelled and stays visible after a reload. Very long books now get an exposé too."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Tagebuch-Import: Tage, die schon im Buch stehen, werden auf Wunsch übersprungen. Bricht der Import ab, verschwinden die halb angelegten Abschnitte wieder.",
+      "en": "Diary import: days already in the book can be skipped. If the import stops, the half-created sections are removed again."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Quellen-Karte: Verzeichniseinträge zeigen jedes ausgefüllte Feld und sortieren gleichnamige Autoren richtig. Die Quelle eines Co-Autors öffnet schreibgeschützt, und ein nicht erreichbares Register wird klar gemeldet.",
+      "en": "Sources card: bibliography entries show every filled-in field and sort authors with the same surname correctly. A co-author's source opens read-only, and an unreachable registry is clearly reported."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Karte und Lektorat: wenn du eine Welt-Aussage der Komplettanalyse löschst oder korrigierst, bleibt das beim nächsten Analyselauf so.",
+      "en": "Characters card and copy-editing: when you delete or correct a world statement from the full analysis, it stays that way after the next analysis."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Wortschatz-Karte: ein Klick auf eine Wendung findet sie auch mit anderer Zeichensetzung im Text. Leicht über- oder unterdurchschnittliche Werte sind gedämpft, damit die wirklich auffälligen herausstechen.",
+      "en": "Vocabulary card: clicking a phrase finds it in the text even with different punctuation. Slightly above- or below-average values are muted so the truly striking ones stand out."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Meine Bücher: die Liste zeigt je Buch Schreibziel, Lektoratszeit und wie viele Abschnitte geprüft sind.",
+      "en": "My books: the list shows each book's writing goal, copy-editing time and how many sections have been checked."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Fine-Tuning-Karte: das Trainingsset schneidet nur noch an Satzgrenzen, lässt ausgemusterte Figuren und Orte weg und beantwortet Fragen im Ton des Buchs.",
+      "en": "Fine-tuning card: the training set now cuts only at sentence boundaries, leaves out retired characters and places, and answers questions in the book's voice."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stil-Karte: beim Öffnen rechnet sie nur die Abschnitte neu, die sich geändert haben, und ist dadurch schneller aktuell.",
+      "en": "Style card: on opening it recalculates only the sections that have changed, so it is up to date faster."
+    },
+    {
+      "kind": "behoben",
+      "de": "Tagebuch-Rückblick: Ladefehler blieben stumm und ein Rückblick galt als aktuell, obwohl du während des Laufs weitergeschrieben hattest. Jetzt gibt es eine Meldung mit «Erneut versuchen», und der Hinweis «veraltet» stimmt.",
+      "en": "Diary review: loading errors went unnoticed, and a review counted as current even though you kept writing during the run. Now you get a message with “Try again”, and the “outdated” note is accurate."
+    },
+    {
+      "kind": "behoben",
+      "de": "Einladungen: wenn keine Mail verschickt werden konnte, siehst du jetzt den Einladungslink und kannst ihn selbst weitergeben.",
+      "en": "Invitations: if no email could be sent, you now see the invitation link and can pass it on yourself."
+    }
+  ]
+}

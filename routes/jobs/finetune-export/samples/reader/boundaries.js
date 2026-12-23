@@ -7,6 +7,7 @@
 // Vorlagen sind Trainingstext, keine UI-Strings.
 
 const { hashSplit } = require('../../lib/names');
+const { storyHooks } = require('./hooks');
 
 const T = {
   de: {
@@ -38,15 +39,13 @@ const T = {
 const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 
 function buildBoundarySamples(ctx, readerFigures, push) {
-  const { langIsEn, displayName, figRows, locRows } = ctx;
+  const { langIsEn, displayName } = ctx;
   const seed = ctx.opts.valSeed;
   const lang = langIsEn ? 'en' : 'de';
   const t = T[lang];
   const book = displayName;
 
-  const mainNames = [...new Set([...readerFigures.map(r => r.name), ...figRows.map(f => f.name)])].filter(Boolean);
-  const placeNames = locRows.map(l => l.name).filter(Boolean);
-  const hooks = [...mainNames.slice(0, 6), ...placeNames.slice(0, 4)];
+  const hooks = storyHooks(ctx);
   const hookAt = (key) => hooks.length
     ? hooks[Math.floor(hashSplit(key, seed) * hooks.length)]
     : (langIsEn ? 'my story' : 'meine Geschichte');

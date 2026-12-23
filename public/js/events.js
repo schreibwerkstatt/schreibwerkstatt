@@ -111,6 +111,15 @@ export const EVT = {
   // Text programmatisch ins Notebook-Edit-Feld eingefuegt (Diktat) — ohne
   // `input`-Event. Konsument: Entity-Highlights (cards/editor-entities-card.js).
   EDITOR_TEXT_INSERTED: 'editor:text-inserted', // detail: { source: 'stt' }
+  // Live-Stilmarkierungen (cards/editor-style-marks-card.js): nach jeder
+  // Neuberechnung (Tippen, Scroll, Resize, Einstellung) die Blöcke des Sichtbands;
+  // abgeschaltet mit leerer Liste. Andockpunkt für weitere Absatz-Ebenen.
+  STYLE_MARKS_UPDATED: 'style-marks:updated',   // detail: { blocks: [{ el, text }] }
+  // Ansicht-Menü: Stilmarkierungen an/aus (ohne detail) bzw. eine Kategorie
+  // umschalten (detail.kind). Konsument: cards/editor-style-marks-card.js.
+  STYLE_MARKS_TOGGLE: 'style-marks:toggle',     // detail: { kind? }
+  // Toolbar-Menü «Markierung am Cursor erklären» → Tooltip an der Caret-Marke.
+  STYLE_MARKS_TIP_AT_CARET: 'style-marks:tip-at-caret', // kein detail
   // O-Ton aus einem Interview-Transkript als belegtes Blockzitat einsetzen.
   // detail: { source, text, loc, ack } — `ack` ist ein Objekt, in das der
   // Listener SYNCHRON `{ ok: true|false }` schreibt. dispatchEvent laeuft
@@ -170,6 +179,7 @@ export const EVT = {
   COMMENTS_RAIL_TOGGLE: 'comments-rail:toggle', // kein detail
   BOOK_META_CHANGED: 'book-meta:changed',       // detail: { bookId, kinds } — Bereiche ausserhalb des Manuskripts in einem anderen Tab/Gerät geändert (app-collab-stream.js)
   PAGE_REMOTE_CHANGED: 'page:remote-changed',   // detail: { pageId, kind } — Abschnitt anderswo geschrieben/gelöscht (anderer User, Gerät oder Tab)
+  ABLAGE_CHANGED: 'ablage:changed',             // detail: { bookId } — Passage in diesem Tab abgelegt/gelöscht (ablage/ablage-list.js); beide Ablage-Leisten laden neu
   SHARE_COMMENTS_CHANGED: 'share-comments:changed', // detail: { from? } — Leser-/Owner-Kommentare des offenen Buchs haben sich geändert (Buch-Kanal ohne detail; eine Kommentar-Leiste meldet eigene Änderungen mit from: 'notebook'|'bookeditor' und ignoriert ihr Echo); Kommentar-Leisten laden neu
 
   // ── Cross-Card Selektion / Filter ────────────────────────────────────────
@@ -177,7 +187,6 @@ export const EVT = {
   MOTIV_SELECT: 'motiv:select',                           // detail: { motifId }
   PLOT_FOCUS_BEAT: 'plot:focus-beat',                     // detail: { beatId }
   PLOT_FILTER_DRAFT_FIGURE: 'plot:filter-draft-figure',   // detail: { figureId }
-  RUECKBLICK_SELECT: 'rueckblick:select',                 // detail: { date }
   RECHERCHE_FILTER_PAGE: 'recherche:filter-page',         // detail: { pageId }
   RECHERCHE_FILTER_CHAPTER: 'recherche:filter-chapter',   // detail: { chapterId }
   RECHERCHE_FOCUS_ITEM: 'recherche:focus-item',           // detail: { itemId }

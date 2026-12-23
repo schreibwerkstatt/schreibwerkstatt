@@ -219,8 +219,9 @@ function buildEventPresence(ctx, emitCard) {
 // «Zuerst: … Dann: …»-Ketten: die laden zur Endlosschleife ein. Jede Form mit
 // eigenen Fragen und vier Antwortfassungen.
 //
-// Ein Ereignis zählt nur für das Kapitel, in dem seine verknüpften Abschnitte
-// liegen; ohne Abschnitt nur, wenn es genau einem Kapitel zugeordnet ist.
+// Ein Ereignis zählt nur für das Kapitel (per ID), in dem seine verknüpften
+// Abschnitte liegen; ohne Abschnitt nur, wenn es genau einem Kapitel
+// zugeordnet ist.
 // Weicht die Kapitel-Zuordnung vom Kapitel der Abschnitte ab, steht das in
 // `ctx.chapterMismatches` (Statistik) — korrigiert wird nichts.
 const CQ = {
@@ -260,17 +261,46 @@ const SUMMARY_MIN = 5;
 const sureWhen = (e, langIsEn) => (e.unsure ? null : whenAdverb(e.datum, langIsEn));
 const byDate = (a, b) => (a.year || 1e4) - (b.year || 1e4) || (a.month || 0) - (b.month || 0) || (a.day || 0) - (b.day || 0) || a.i - b.i;
 
-// Kapitel eines Ereignisses: das der verknüpften Abschnitte, sonst die
-// einzige Kapitel-Zuordnung.
-function chapterOfEvent(e, pageChapterById, mismatches) {
-  const fromPages = [...new Set((e.pageIds || []).map(pid => pageChapterById?.get(pid)).filter(Boolean))];
+// Kapitel-Schlüssel (chapter_id) je Abschnitt und je Kapitelname. Der Name
+// löst nur auf, wenn ihn genau ein Kapitel trägt — zwei «Prolog» unter
+// verschiedenen Teilen bleiben getrennt. Abschnitte ohne Kapitel (Schlüssel 0,
+// «Sonstige Abschnitte») gehören zu keinem Kapitel.
+function chapterIndex(ctx) {
+  const pageKey = new Map();
+  for (const [k, pages] of ctx.pagesByChapter || []) for (const p of pages) pageKey.set(p.id, k);
+  for (const p of ctx.pageContents || []) if (!pageKey.has(p.id)) pageKey.set(p.id, p.chapter_id ?? 0);
+  const keysByName = new Map();
+  for (const k of ctx.chapterKeys || []) {
+    const name = ctx.chapterNameByKey?.get(k);
+    if (k === 0 || !name) continue;
+    if (!keysByName.has(name)) keysByName.set(name, []);
+    keysByName.get(name).push(k);
+  }
+  const keyOfName = (name) => (keysByName.get(name)?.length === 1 ? keysByName.get(name)[0] : null);
+  // Ohne Abschnittsliste (schmaler Kontext) über den Kapitelnamen des Abschnitts.
+  const keyOfPage = (pid) => {
+    const k = pageKey.has(pid) ? pageKey.get(pid) : keyOfName(ctx.pageChapterById?.get(pid));
+    return k == null || k === 0 ? null : k;
+  };
+  return { keyOfPage, keyOfName };
+}
+
+// Kapitel eines Ereignisses (Schlüssel): das der verknüpften Abschnitte, sonst
+// die einzige Kapitel-Zuordnung (`chapterIds`, sonst über den eindeutigen Namen).
+function chapterOfEvent(e, idx, nameOf, mismatches) {
+  const fromPages = [...new Set((e.pageIds || []).map(idx.keyOfPage).filter(k => k != null))];
+  const assigned = e.chapterIds?.length ? e.chapterIds : null;
   if (fromPages.length) {
-    for (const k of e.kapitel) {
-      if (!fromPages.includes(k)) mismatches.push({ event: e.ereignis, kapitel: k, abschnittKapitel: fromPages });
+    const pageNames = fromPages.map(nameOf);
+    if (assigned) {
+      for (const k of assigned) if (!fromPages.includes(k)) mismatches.push({ event: e.ereignis, kapitel: nameOf(k), abschnittKapitel: pageNames });
+    } else {
+      for (const n of e.kapitel || []) if (!pageNames.includes(n)) mismatches.push({ event: e.ereignis, kapitel: n, abschnittKapitel: pageNames });
     }
     return fromPages.length === 1 ? fromPages[0] : null;
   }
-  return e.kapitel.length === 1 ? e.kapitel[0] : null;
+  if (assigned) return assigned.length === 1 && assigned[0] !== 0 ? assigned[0] : null;
+  return e.kapitel?.length === 1 ? idx.keyOfName(e.kapitel[0]) : null;
 }
 
 // Fliesstext durch die Ereignisse: Anfang, Mitte (Verbindungen reihum, jede
@@ -307,19 +337,29 @@ function buildChapterCore(ctx, emitCard) {
   const mismatches = [];
   ctx.chapterMismatches = mismatches;
   // Kapitel in Lesereihenfolge, ohne «Sonstige Abschnitte» (Schlüssel 0).
-  const chapters = chapterKeys.filter(k => k !== 0).map(k => chapterNameByKey.get(k)).filter(Boolean);
-  const order = new Map(chapters.map((n, i) => [n, i]));
+  const realKeys = chapterKeys.filter(k => k !== 0 && chapterNameByKey.get(k));
+  const chapters = realKeys.map(k => chapterNameByKey.get(k));
+  const order = new Map(realKeys.map((k, i) => [k, i]));
+  const nameOf = (k) => chapterNameByKey.get(k) || '';
+  const idx = chapterIndex(ctx);
+  // Gruppiert wird nach Kapitel-ID; der Name ist nur Anzeige.
   const byCh = new Map();
   for (const e of events) {
-    const k = chapterOfEvent(e, ctx.pageChapterById, mismatches);
-    if (!k) continue;
+    const k = chapterOfEvent(e, idx, nameOf, mismatches);
+    if (k == null || !nameOf(k)) continue;
     if (!byCh.has(k)) byCh.set(k, []);
     byCh.get(k).push(e);
   }
-  // Kapitel mit Ereignis-Karte — die übrigen füllt chapter-summaries.js aus den Inhaltsangaben.
-  ctx.chaptersWithCore = new Set(byCh.keys());
+  // Karte und Frage hängen am Kapitelnamen: tragen zwei Kapitel denselben
+  // Namen, bekommt nur das erste (in Lesereihenfolge) mit Ereignissen eine
+  // Karte. `chaptersWithCore` (Namen) sperrt sie auch für chapter-summaries.js,
+  // das die übrigen Kapitel aus den Inhaltsangaben füllt.
+  ctx.chaptersWithCore = new Set();
   const tierRank = { main: 0, side: 1, minor: 2 };
-  for (const [name, all] of [...byCh].sort((a, b) => (order.get(a[0]) ?? 1e9) - (order.get(b[0]) ?? 1e9))) {
+  for (const [k, all] of [...byCh].sort((a, b) => (order.get(a[0]) ?? 1e9) - (order.get(b[0]) ?? 1e9))) {
+    const name = nameOf(k);
+    if (ctx.chaptersWithCore.has(name)) continue;
+    ctx.chaptersWithCore.add(name);
     const evs = [...all].sort(byDate);
     // Die wichtigsten 5–8: mit Bedeutung und Hauptfigur zuerst, dann über das
     // Kapitel verteilt; erzählt wird chronologisch.

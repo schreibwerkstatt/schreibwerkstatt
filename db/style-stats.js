@@ -76,6 +76,9 @@ const _stmtChapters = db.prepare(`
   FROM chapters WHERE book_id = ?
 `);
 
+const _stmtChapterName = db.prepare(
+  'SELECT chapter_name FROM chapters WHERE chapter_id = ? AND book_id = ?');
+
 /** Alle Stil-Zeilen eines Buchs — ohne Beispielsaetze. */
 function loadStyleRows(bookId) {
   return _stmtRows.all(bookId);
@@ -97,8 +100,7 @@ function loadChapterList(bookId) {
 /** Kapitelname fuer die Ueberschrift des Detail-Panels (null = ohne Kapitel). */
 function chapterNameOf(bookId, chapterId) {
   if (chapterId == null) return null;
-  const row = db.prepare('SELECT chapter_name FROM chapters WHERE chapter_id = ? AND book_id = ?')
-    .get(chapterId, bookId);
+  const row = _stmtChapterName.get(chapterId, bookId);
   return row?.chapter_name || null;
 }
 

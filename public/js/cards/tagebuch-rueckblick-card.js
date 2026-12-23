@@ -13,8 +13,6 @@ import { rueckblickVerlaufMethods } from '../book/rueckblick-verlauf.js';
 import { rueckblickCalendarMethods } from '../book/rueckblick-calendar.js';
 import { createCardJobFeature } from './job-feature-card.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
-import { runningJobStatus } from './job-helpers.js';
-import { EVT } from '../events.js';
 
 // Massgeblich ist der Zeitraum DES LAUFS (job.result.zeitraum), nicht der
 // gerade gewählte: nach einem Reconnect (Karte neu geöffnet → Default-
@@ -25,9 +23,14 @@ export async function rueckblickOnDone(job) {
   if (job.result?.empty) {
     this._applyRueckblickZeitraum(zeitraum);
     await this.$nextTick(); // Zeitraum-Watcher zuerst, sonst räumt er den Leerzustand
+    // Keine Auswahl: ein Alt-Rückblick, den der Zeitraum-Wechsel zu laden begann,
+    // verwirft seine Antwort (openRueckblickHistory prüft die Auswahl).
+    this.selectedRueckblickId = null;
     this.rueckblickResult = null;
     this.rueckblickEmpty = true;
     this.rueckblickStatus = '';
+    // Die Einträge des Zeitraums sind weg — Kalender und Zahlen nachziehen.
+    await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
     return;
   }
   const result = job.result?.rueckblick || null;
@@ -55,6 +58,74 @@ export async function rueckblickOnDone(job) {
   }
 }
 
+// Zustand, den Buchwechsel und view:reset zurücksetzen — auch der Zeitraum:
+// sonst öffnete ein anderes Tagebuch auf dem Monat des vorigen. Factory, weil
+// `_rbResults` in-place beschrieben wird (card-lifecycle.js#applyReset).
+export const rueckblickResetState = () => ({
+  rueckblickZeitraum: '',
+  rueckblickResult: null,
+  rueckblickEmpty: false,
+  rueckblickLoading: false,
+  rueckblickProgress: 0,
+  rueckblickStatus: '',
+  rueckblickHistory: [],
+  rbHistoryLoaded: false,
+  rbCoverage: null,
+  rbCurrentModel: '',
+  selectedRueckblickId: null,
+  rbHistorySearch: '',
+  rbSearchIds: [],
+  rbHistoryView: 'cal',
+  rbMainView: 'period',
+  rbError: '',
+  _rbResults: {},
+  rbBeleg: { key: null, label: '', belege: [], aliase: [] },
+  rbFacetMore: {},
+  rbVerlauf: null,
+  rbVerlaufFacet: 'personen',
+  rbVerlaufSearch: '',
+});
+
+// Einblenden der Karte (createCardJobFeature#onVisible, vor dem Reconnect-Check).
+// Ein Zeitraum-Wunsch aus der Übersicht gewinnt vor dem Permalink, der vor dem
+// Default (jüngster Monat). Läuft ein Lauf, gehören Zeitraum und Anzeige ihm —
+// sein onDone öffnet das Ergebnis.
+export async function rueckblickOnOpen() {
+  const nav = window.Alpine.store('nav');
+  const entryId = nav.rueckblickEntryId;
+  const pending = nav.pendingRueckblickZeitraum;
+  nav.pendingRueckblickZeitraum = null;
+  await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
+  if (this.rueckblickLoading) return;
+  if (pending) { this._applyRueckblickZeitraum(pending); return; }
+  if (!this.rueckblickZeitraum) this.rueckblickZeitraum = this.defaultZeitraum();
+  if (entryId && this._openRueckblickEntryById(entryId)) return;
+  // Schon ein Lauf dieses Zeitraums offen (Karte nur aus- und eingeblendet): bleibt.
+  const sel = this.rbViewedEntry();
+  if (sel && sel.zeitraum === this.rueckblickZeitraum) return;
+  const existing = this._latestEntryFor(this.rueckblickZeitraum);
+  if (existing) this.openRueckblickHistory(existing);
+}
+
+// Erneuter Klick (sichtbar) bzw. Tab-Rückkehr (`silent`): Liste, Coverage und
+// einen geladenen Verlauf mit dem Server abgleichen — ein anderes Gerät oder ein
+// anderer Tab kann Einträge oder Rückblicke geändert haben. Still: Fehler lassen
+// den alten Stand stehen, gleiche Antworten werden nicht neu zugewiesen.
+export async function rueckblickOnRefresh({ silent = false } = {}) {
+  const nav = window.Alpine.store('nav');
+  const pending = silent ? null : nav.pendingRueckblickZeitraum;
+  if (pending) nav.pendingRueckblickZeitraum = null;
+  await Promise.all([
+    this.loadRueckblickHistory({ silent }),
+    this.loadRueckblickCoverage({ silent }),
+    this.rbVerlauf ? this.loadRueckblickVerlauf({ silent }) : null,
+  ]);
+  if (this.rueckblickLoading) return;
+  if (pending) { this._applyRueckblickZeitraum(pending); return; }
+  // Angezeigter Lauf anderswo gelöscht: zurück auf den Zustand des Zeitraums.
+  if (!silent && this.selectedRueckblickId != null && !this.rbViewedEntry()) this.closeRueckblick();
+}
+
 export function registerTagebuchRueckblickCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('tagebuchRueckblickCard', () => ({
@@ -74,6 +145,8 @@ export function registerTagebuchRueckblickCard() {
     // Leiste: Kalender | Liste. Hauptbereich: Zeitraum | Verlauf.
     rbHistoryView: 'cal',
     rbMainView: 'period',
+    // i18n-Key einer fehlgeschlagenen Aktion (Laden, Löschen, Verlauf) oder ''.
+    rbError: '',
     rbBeleg: { key: null, label: '', belege: [], aliase: [] },
     // Aufgeklappte Einzelnennungen je Facette ({ personen: true, … }).
     rbFacetMore: {},
@@ -94,61 +167,14 @@ export function registerTagebuchRueckblickCard() {
     _memos: {},
 
     init() {
-      const onJobReconnect = (e) => {
-        const d = e.detail;
-        if (d?.type !== 'rueckblick') return;
-        const job = d.job;
-        this.rueckblickLoading = true;
-        this.rueckblickProgress = job.progress || 0;
-        this.rueckblickResult = null;
-        this.rueckblickEmpty = false;
-        this.rueckblickStatus = runningJobStatus(
-          (k, p) => window.__app.t(k, p),
-          job.statusText || 'common.analysisRunning', job.tokensIn, job.tokensOut, job.maxTokensOut,
-          job.progress, job.tokensPerSec, job.statusParams,
-        );
-        this.startTagebuchRueckblickPoll(d.jobId);
-      };
-
-      // Zeitraum-Vorauswahl aus der Overview-Heatmap (warmer Fall: Karte offen).
-      // Cold-Open läuft über pendingRueckblickZeitraum im onOpen-Hook.
-      const onRueckblickSelect = (e) => {
-        const z = e.detail?.zeitraum;
-        if (!z || !window.__app.showTagebuchRueckblickCard) return;
-        this._applyRueckblickZeitraum(z);
-      };
-
       this._lifecycle = setupCardLifecycle(this, {
         name: 'tagebuchRueckblick',
         showFlag: 'showTagebuchRueckblickCard',
         timerKeys: ['_rueckblickPollTimer', '_rbSearchTimer'],
         onShow: () => this._onVisibleRueckblick(),
-        resetState: {
-          rueckblickResult: null,
-          rueckblickEmpty: false,
-          rueckblickLoading: false,
-          rueckblickProgress: 0,
-          rueckblickStatus: '',
-          rueckblickHistory: [],
-          rbHistoryLoaded: false,
-          rbCoverage: null,
-          rbCurrentModel: '',
-          selectedRueckblickId: null,
-          rbHistorySearch: '',
-          rbSearchIds: [],
-          rbHistoryView: 'cal',
-          rbMainView: 'period',
-          _rbResults: {},
-          rbBeleg: { key: null, label: '', belege: [], aliase: [] },
-          rbFacetMore: {},
-          rbVerlauf: null,
-          rbVerlaufFacet: 'personen',
-          rbVerlaufSearch: '',
-        },
-        extraListeners: [
-          { type: EVT.JOB_RECONNECT, handler: onJobReconnect },
-          { type: EVT.RUECKBLICK_SELECT, handler: onRueckblickSelect },
-        ],
+        resetState: rueckblickResetState,
+        onCardRefresh: () => rueckblickOnRefresh.call(this),
+        wake: () => rueckblickOnRefresh.call(this, { silent: true }),
       });
 
       // Permalink-Spiegel: lokaler selectedRueckblickId → Alpine.store('nav')
@@ -213,7 +239,6 @@ export function registerTagebuchRueckblickCard() {
         progress: 'rueckblickProgress',
         status:   'rueckblickStatus',
       },
-      lsKey: (bookId, self) => `rueckblick_job_${bookId}_${self.rueckblickZeitraum}`,
       i18n: {
         starting:       'rueckblick.starting',
         interrupted:    'job.interrupted',
@@ -222,6 +247,7 @@ export function registerTagebuchRueckblickCard() {
       progressResetDelay: 400,
       // Angezeigten Rückblick räumen (auch einen älteren Lauf), Zeitraum bleibt.
       beforeRun() {
+        this.rbError = '';
         this.rueckblickResult = null;
         this.rueckblickEmpty = false;
         this.selectedRueckblickId = null;
@@ -234,27 +260,7 @@ export function registerTagebuchRueckblickCard() {
         };
       },
       onDone: rueckblickOnDone,
-      async onOpen() {
-        const nav = window.Alpine.store('nav');
-        // Permalink (#…/rueckblick/<entryId>) gewinnt vor allem anderen.
-        const entryId = nav.rueckblickEntryId;
-        // Cold-Open via Overview-Heatmap: pending-Zeitraum übernehmen (gewinnt
-        // vor dem Default). Sonst jüngster Monat als Default.
-        const pending = nav.pendingRueckblickZeitraum;
-        if (pending) { nav.pendingRueckblickZeitraum = null; this.rueckblickZeitraum = pending; }
-        // History vor dem Default-Zeitraum: der $watch auf rueckblickZeitraum
-        // sucht dort den vorhandenen Rückblick. Coverage liefert den Default.
-        await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
-        if (!this.rueckblickZeitraum) this.rueckblickZeitraum = this.defaultZeitraum();
-        if (entryId) {
-          this._openRueckblickEntryById(entryId);
-        } else {
-          // Vorhandenen Rückblick des aktuellen Zeitraums zeigen (kein Auto-Run) —
-          // sonst stünde bei gesperrter Neugenerierung eine leere Karte da.
-          const existing = (this.rueckblickHistory || []).find(en => en.zeitraum === this.rueckblickZeitraum);
-          if (existing) this.openRueckblickHistory(existing);
-        }
-      },
+      onOpen: rueckblickOnOpen,
     }),
   }));
 }

@@ -114,6 +114,7 @@ function _syntheticRow(op) {
     id: op.tempId, book_id: b.book_id, page_id: b.page_id ?? null, page_name: null,
     chapter_id: b.chapter_id ?? null, chapter_name: null, content: b.content,
     status: r?.status || b.status || 'offen', status_at: r?.status_at ?? null, sort_order: r?.sort_order || 0,
+    due_date: b.due_date || null,
     created_at: r?.created_at || op.createdAt, updated_at: op.createdAt, links: [],
     sources: _pendingSources(b, op.createdAt), pending: true,
   };

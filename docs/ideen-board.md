@@ -27,7 +27,7 @@ neu, sobald der Baum einen Anker verliert, an dem eine geladene Idee hing.
 Abschnitts- und Buch-Chat können eine Idee an einem Abschnitt oder Kapitel **vorschlagen**
 (bemerkter Widerspruch, Fehler, offener Punkt); angelegt wird sie erst, wenn der
 User sie dort erfasst — über dieselbe Route wie die Ideen-Karte
-([chats.md](chats.md#ideen-vorschläge-abschnitts--buch--und-recherche-chat)).
+([chats.md](chats.md#ideen-vorschläge-abschnitts--buch--recherche--und-plot-chat)).
 
 **Befunde als Pendenz festhalten.** Kapitel-Übersicht und Buchbewertung
 (Schwächen, Empfehlungen), Kontinuität (offene Befunde), Redundanz-Radar
@@ -270,7 +270,7 @@ Picker, Verlust-Prüfung beim Baum-Wechsel), geht über `laneKeyResolver`/`laneK
 statt über den rohen Anker; ein Drop auf das Kapitel im Inhaltsverzeichnis landet
 so ebenfalls am Abschnitt. Im Zuordnen-Picker steht die Bahn unter «Kapitel», der
 Kapitel-Filter kennt das Kapitel weiter. Die Ideen-Vorschläge der Chats legen sich
-nach derselben Regel an den Abschnitt ([chats.md](chats.md#ideen-vorschläge-abschnitts--buch--und-recherche-chat)).
+nach derselben Regel an den Abschnitt ([chats.md](chats.md#ideen-vorschläge-abschnitts--buch--recherche--und-plot-chat)).
 **Why:** wer pro Kapitel nur einen Abschnitt schreibt, legt Pendenzen mal am
 Kapitel, mal am Abschnitt ab — zwei Zeilen für einen Ort zerstreuen sie.
 Die Regel steht im Frontend einmal: `soleChapterPages`/`ideenPlace` in
@@ -440,8 +440,8 @@ Zwei Ziele:
 **Die Reihenfolge der Karten wählt jede Spalte für sich**
 ([model.js](../public/js/book/ideen-board/model.js)#`columnSortOf`/`nextColumnSort`).
 Im Spaltenkopf steht — erst beim Überfahren sichtbar (`hover-reveal`), bei einer
-sortierten Spalte dauerhaft — ein Segment-Umschalter **Datum** / **A–Z** (dem Text, Ideen
-haben keinen eigenen Titel); ein zweiter Klick aufs aktive Kriterium kehrt die
+sortierten Spalte dauerhaft — ein Segment-Umschalter **Angelegt** / **A–Z** (dem Text, Ideen
+haben keinen eigenen Titel) / **Fällig** (§ 3d); ein zweiter Klick aufs aktive Kriterium kehrt die
 Richtung um, Gleichstand fällt auf die `id`. Daneben holt der Reset-Knopf die
 **ursprüngliche Position** der Spalte zurück. Gehalten wird das als Map
 `columnSort` (Stufe → `{ by, dir }`) im Filter-Scope `ideenBoard`; der Reset
@@ -850,6 +850,50 @@ bei einem Vorrat und bleibt stehen, solange er an ist. Beide Chips zusammen
 zeigen die Schnittmenge. `ideeRevealPatch` schaltet ihn ab, wenn eine
 angesprungene Idee nicht veraltet ist.
 
+## 3d · Fälligkeit
+
+Optional trägt eine Idee eine Fälligkeit: `ideen.due_date`, ein **Kalendertag**
+`YYYY-MM-DD`, `NULL` = ohne Termin (der Normalfall). Keine Uhrzeit, keine Zone —
+«bis Freitag» ist eine Kalenderangabe und darf nicht kippen, wenn Browser und App
+in verschiedenen Zonen stehen. Gemessen wird gegen «heute» in der App-Zeitzone
+(`localIsoDate()`), verglichen als String. Der Schema-CHECK hält nur die Form,
+ob der Tag existiert, prüft `isValidIsoDay` ([utils/iso-day.js](../public/js/utils/iso-day.js),
+Server-Fassade [lib/iso-day.js](../lib/iso-day.js)) → sonst `400 INVALID_DUE_DATE`.
+
+**Zustand** an einem Ort, `ideeDueState` in [ideen-shared.js](../public/js/book/ideen-shared.js):
+`overdue` (offen, Tag vor heute), `today`, `due`. Eine **abgeschlossene** Idee ist
+nie überfällig — ihr Termin ist Geschichte. Beschriftung `ideeDueLabel` in
+[ideen-methods-shared.js](../public/js/book/ideen-methods-shared.js) für Board
+und Ideen-Karte; Optik `.idee-due` / `--today` (warm) / `--overdue` (rot) in
+[ideen.css](../public/css/entities/ideen.css).
+
+**Gesetzt wird nur im Board:** Aktionsmenü «Fälligkeit setzen …» bzw. Klick auf
+die Plakette öffnet ein Picker-Popover ([ideen-board-due.html](../public/partials/ideen-board-due.html),
+[ideen-board/due.js](../public/js/book/ideen-board/due.js)) mit Datumsfeld,
+Schnellwahl «Heute» / «In einer Woche» und «Entfernen». Ein PATCH, ein
+`idee-fields`-Record in der Historie; das Undo eines Löschens bringt den Termin
+mit. Die Ideen-Karte neben dem Editor zeigt ihn nur an (an offenen Ideen).
+
+* **Kein Zellwechsel:** Rang (`sort_order`), Stufen-Zeitpunkt und Auto-Check-Hinweis
+  bleiben. Ein Termin ordnet nicht von Hand, er ist ein Sortierkriterium.
+* **Sortierung «Fällig»** (Spaltenkopf im Raster, Spalte «Fällig» in der Liste):
+  früheste zuerst; Ideen **ohne Termin stehen in beiden Richtungen hinten** —
+  «ohne Termin» ist kein besonders früher oder später Tag.
+* **Chip «Überfällig (n)»** (`onlyOverdue`): dritter Prüf-Chip, gleiche Regeln wie
+  die beiden davor (nicht im Filter-Scope, Bleibe-Regel, `ideeRevealPatch`
+  nimmt ihn zurück). Der Filter-Satz, den Raster, Liste und `revealIdee` teilen,
+  steht einmal in [ideen-board/filters.js](../public/js/book/ideen-board/filters.js)#`_filterArgs`.
+* **Zusammenführen:** ein Ziel ohne Termin übernimmt den frühesten der Quellen,
+  ein eigener bleibt.
+* **Chats** lesen den Termin nur: `list_ideen` liefert `due_date`, wenn gesetzt;
+  der Vorspann des Ideen-Chats nennt «fällig …» an offenen Ideen, verstrichen mit
+  «ÜBERFÄLLIG». Kein Chat setzt ihn.
+* **`.swbook`** nimmt ihn mit; ein kaputter Tag kommt als «ohne Termin» an.
+  Im Client-Vertrag seit api 15 (`Idee.due_date`, `POST`/`PATCH` lesen das Feld).
+
+Gegated: [tests/unit/ideen-due-date.test.js](../tests/unit/ideen-due-date.test.js),
+Vertragsfälle `idee-due-*` / `idee-create-due*`.
+
 ## 4 · Routen
 
 | Route | Zweck |
@@ -860,8 +904,8 @@ angesprungene Idee nicht veraltet ist.
 | `GET /ideen/stages?book_id=` · `PUT /ideen/stages` | aktive Stufen des Buchs lesen / setzen (buchweit) |
 | `GET /ideen/link-targets?book_id=` | verknüpfbare Ziele (Recherche / Beat / Motiv) |
 | `GET /ideen/links?book_id=&target_kind=` | Gegenrichtung: Map Ziel-ID → Ideen-Anrisse |
-| `POST /ideen` | anlegen (XOR `page_id`/`chapter_id`; optional `source: { kind, ref? }`, Dublette → vorhandene Idee mit `duplicate: true`) |
-| `PATCH /ideen/:id` | `content`, `status`, Move |
+| `POST /ideen` | anlegen (XOR `page_id`/`chapter_id`; optional `due_date`, `source: { kind, ref? }`, Dublette → vorhandene Idee mit `duplicate: true`) |
+| `PATCH /ideen/:id` | `content`, `status`, `due_date` (`null` entfernt), Move |
 | `PUT /ideen/order` | manuelle Reihenfolge einer Board-Zelle (`ids` → `sort_order` 1..n) |
 | `POST /ideen/:id/links` · `DELETE /ideen/:id/links/:linkId` | Kante setzen / lösen |
 | `POST /ideen/:id/merge` | Dubletten zusammenführen (§ 3a) |
@@ -872,7 +916,7 @@ angesprungene Idee nicht veraltet ist.
 Alle ab Rolle `editor` auf dem Buch, alle Ideen-Routen zusätzlich auf den
 eigenen `user_email`-Bestand beschränkt (`/stages` nicht — die Stufen gehören dem
 Buch). Fehlerformen: `INVALID_SCOPE`, `BOOK_MISMATCH`,
-`IDEE_CLOSED`, `INVALID_STATUS`, `IDEE_STATUS_INACTIVE`, `INVALID_LINK_KIND`,
+`IDEE_CLOSED`, `INVALID_STATUS`, `IDEE_STATUS_INACTIVE`, `INVALID_DUE_DATE`, `INVALID_LINK_KIND`,
 `LINK_TARGET_NOT_FOUND`, `ORDER_REQ`, `ORDER_MISMATCH`, `CONTENT_REQUIRED` / `CONTENT_TOO_LONG` (4000 Zeichen),
 `MERGE_SOURCES_REQ`, `MERGE_SELF`, `MERGE_TOO_MANY`, `MERGE_TARGET_CLOSED`.
 

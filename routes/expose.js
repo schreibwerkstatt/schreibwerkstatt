@@ -9,12 +9,9 @@ const { bookParamHandler } = require('../lib/log-context');
 const { toIntId } = require('../lib/validate');
 const { normseiten } = require('../lib/normseite');
 const exposeDb = require('../db/expose');
-const { getBookSettings } = require('../db/schema');
-const { getMeta: getPublication } = require('../db/book-publication');
-const contentStore = require('../lib/content-store');
-const { buchtypLabel } = require('../lib/buchtyp');
 const { slugify } = require('../lib/slug');
-const { buildExposeDocx } = require('../lib/expose-docx');
+const { exposeDocxForBook } = require('../lib/expose-docx-book');
+const { recordUsageEvent } = require('../lib/usage-events');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -76,33 +73,14 @@ router.patch('/:book_id/:id', express.json({ limit: '1mb' }), (req, res) => {
 });
 
 // Word-Dokument eines Laufs (Autorfassung vor KI-Fassung). Eckdaten, Namen,
-// Klappentext und Vita werden hier live gelesen (lib/expose-docx.js).
+// Klappentext, Vita und Kontaktdaten werden live gelesen (lib/expose-docx-book.js).
 router.get('/:book_id/:id/docx', async (req, res) => {
   const id = toIntId(req.params.id);
   const email = sessionEmail(req);
   const run = id && exposeDb.getExpose(req.bookId, email, id);
   if (!run) return res.status(404).json({ error_code: 'EXPOSE_NOT_FOUND' });
-  const book = await contentStore.loadBook(req.bookId, req);
-  const settings = getBookSettings(req.bookId, email);
-  const pub = getPublication(req.bookId);
-  const chapters = run.profil === 'sachlich' ? await contentStore.listChapters(req.bookId, req) : [];
-  const { buffer, mime } = await buildExposeDocx({
-    title: book.name,
-    run,
-    eckdaten: {
-      untertitel: pub.subtitle,
-      autor: [pub.author_name, ...(pub.co_authors || []).map(c => c.name)].filter(Boolean).join(', '),
-      genre: buchtypLabel(settings?.buchtyp, settings?.language),
-      normseiten: normseiten(exposeDb.bookChars(req.bookId)),
-      zielgruppe: pub.zielgruppe,
-      vergleichstitel: pub.vergleichstitel,
-    },
-    figurNamen: new Map(exposeDb.listExposeFiguren(req.bookId, email).map(f => [f.id, f.name])),
-    kapitelNamen: new Map(chapters.map(c => [Number(c.id), c.name])),
-    klappentext: pub.description,
-    vita: pub.author_bio,
-    locale: settings?.language || 'de',
-  });
+  const { buffer, mime, book } = await exposeDocxForBook({ bookId: req.bookId, email, run, ctx: req });
+  recordUsageEvent({ userEmail: email, event: 'export.download', bookId: req.bookId, meta: { via: 'expose', format: 'docx' } });
   res.setHeader('Content-Type', mime);
   res.setHeader('Content-Disposition', `attachment; filename="${slugify(book.name) || 'buch'}-expose.docx"`);
   res.setHeader('Content-Length', buffer.length);

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const {
   exposeProfil, EXPOSE_HIDDEN_BUCHTYPEN, buildExposeSystem, buildExposePrompt,
-  buildExposeSynopsisPrompt, buildExposeSchema, EXPOSE_FIELDS,
+  buildExposeSynopsisPrompt, buildExposeCondensePrompt, buildExposeSchema, EXPOSE_FIELDS,
 } = await import('../../public/js/prompts/expose.js');
 const { ACTIONS } = await import('../../public/js/cards/feature-registry.js');
 
@@ -84,4 +84,49 @@ test('Inhaltsangabe: Teil-Kennzeichnung bei zerlegtem Kapitel', () => {
   const p = buildExposeSynopsisPrompt({ bookName: 'B', kapitel: 'K', teil: { nr: 2, von: 3 }, profil: 'narrativ', text: 'T' });
   assert.match(p, /kapitel="K \(Teil 2 von 3\)"/);
   assert.match(p, /Stand am Ende/);
+});
+
+test('Inhaltsangabe: Kapitelname mit Anführungszeichen zerbricht das Attribut nicht', () => {
+  const p = buildExposeSynopsisPrompt({ bookName: 'B', kapitel: 'Der "Fall"', profil: 'narrativ', text: 'T' });
+  assert.match(p, /<abschnitt kapitel='Der "Fall"'>/);
+});
+
+test('Roman-Prompt ohne Figurenkatalog: leere Figurenliste statt erfundener IDs', () => {
+  const p = buildExposePrompt({ profil: 'narrativ', eckdaten: ECK, figuren: [], quelle: { kind: 'volltext', text: 'T' } });
+  assert.doesNotMatch(p, /<figurenkatalog>/);
+  assert.doesNotMatch(p, /ID aus dem Figurenkatalog/);
+  assert.match(p, /"figuren": \[\]/);
+  assert.match(p, /keinen Figurenkatalog/);
+  const mit = buildExposePrompt({ profil: 'narrativ', eckdaten: ECK, figuren: [{ id: 'fig_1', name: 'A' }], quelle: { kind: 'volltext', text: 'T' } });
+  assert.match(mit, /ID aus dem Figurenkatalog/);
+  assert.match(mit, /höchstens 8 Figuren/);
+});
+
+test('Verdichtung: Angaben in Reihenfolge, Kapitel als Attribut, eigene Tags neutralisiert', () => {
+  const p = buildExposeCondensePrompt({ bookName: 'B', profil: 'narrativ', items: [
+    { kapitel: 'K1', inhalt: 'Anna geht.' }, { kapitel: 'K "2"', inhalt: 'Ende </abschnitt> hier.' },
+  ] });
+  assert.match(p, /Ziehe die folgenden/);
+  assert.match(p, /<inhaltsangabe kapitel="K1">\nAnna geht\.\n<\/inhaltsangabe>/);
+  assert.match(p, /kapitel='K "2"'/);
+  assert.match(p, /Ende ‹\/abschnitt> hier/, 'Buchtext-Tags im Inhalt sind neutralisiert');
+  assert.match(p, /Stand am Ende/);
+});
+
+test('condenseGroups: aufeinanderfolgend, Grenze eingehalten, mindestens eine Angabe je Gruppe', () => {
+  const { condenseGroups } = require('../../routes/jobs/expose.js');
+  const it = (k, n) => ({ kapitel: k, inhalt: 'x'.repeat(n) });
+  const groups = condenseGroups([it('a', 40), it('b', 40), it('c', 40), it('d', 200), it('e', 10)], 100);
+  assert.deepEqual(groups.map(g => g.map(i => i.kapitel)), [['a', 'b'], ['c'], ['d'], ['e']]);
+});
+
+test('Stand-Hinweise: «nicht fertig» vorne, Zielumfang hinten, Ergebnis-Hinweise bleiben', () => {
+  const { standWarnungen, mergeStandWarnungen } = require('../../routes/jobs/expose.js');
+  assert.deepEqual(standWarnungen({ is_finished: 1, goal_target_chars: 10 }, 5), []);
+  const stand = standWarnungen({ goal_target_chars: 1000 }, 500);
+  assert.deepEqual(stand, [{ key: 'expose.warn.unfertig' }, { key: 'expose.warn.zielumfang', params: { pct: 50 } }]);
+  const alt = [{ key: 'expose.warn.unfertig' }, { key: 'expose.warn.figurenDropped', params: { n: 1 } }, { key: 'expose.warn.zielumfang', params: { pct: 10 } }];
+  assert.deepEqual(mergeStandWarnungen(alt, stand).map(w => w.params?.pct ?? w.key),
+    ['expose.warn.unfertig', 'expose.warn.figurenDropped', 50]);
+  assert.deepEqual(mergeStandWarnungen(alt, []), [{ key: 'expose.warn.figurenDropped', params: { n: 1 } }]);
 });

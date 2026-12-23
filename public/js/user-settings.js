@@ -2,13 +2,17 @@
 // Methoden werden in Alpine.data('userSettingsCard') gespreadet;
 // Root-Zugriffe via window.__app.
 
-import { fetchJson, sendJson, fmtBytes, localeTag, configureLocaleRegion, effectiveRegion } from './utils.js';
+import { fetchJson, sendJson, fmtBytes, fmtDateTime, localeTag, configureLocaleRegion, effectiveRegion } from './utils.js';
 import { tFetchError } from './i18n.js';
+import { normalizeStyleMarkPrefs, STYLE_KINDS, SENTENCE_MAX, REP_WINDOW } from './shared/style-analysis.js';
+import { normalizeContact, CONTACT_FIELDS } from './shared/author-contact.js';
 
 // Protokollwert von DELETE /me/account. Bewusst NICHT lokalisiert und bewusst
 // derselbe String, den der native macOS-Client sendet — der Server kennt genau
 // diesen einen Wert (routes/usersettings.js).
 const ACCOUNT_DELETE_CONFIRM = 'DELETE';
+// Wie routes/usersettings.js#DISPLAY_NAME_MAX (und maxlength am Feld).
+const DISPLAY_NAME_MAX = 80;
 
 export const userSettingsMethods = {
   async loadUserSettings() {
@@ -16,11 +20,20 @@ export const userSettingsMethods = {
     try {
       const data = await fetchJson('/me/settings');
       this.userSettingsProfile          = { email: data.email, name: data.display_name, created_at: data.created_at, last_login_at: data.last_login_at, nameEditable: !!data.display_name_editable };
+      // Beim Schliessen gescheitertes Speichern: die Eingaben bleiben stehen
+      // (offen + Speichern-Knopf aktiv), statt vom Server-Stand überschrieben zu werden.
+      if (this._keepUnsavedGeneral) {
+        this._keepUnsavedGeneral = false;
+        if (this.userSettingsDirty()) return;
+      }
       this.userSettingsDisplayName      = data.display_name || '';
       this.userSettingsDefaultLanguage  = data.default_language  || '';
       this.userSettingsDefaultRegion    = data.default_region    || '';
       this.userSettingsDefaultBuchtyp   = data.default_buchtyp   || '';
       this.userSettingsFocusGranularity = data.focus_granularity || 'paragraph';
+      this.userSettingsNameAutocomplete = data.name_autocomplete === true;
+      this.userSettingsStyleMarks       = normalizeStyleMarkPrefs(data.style_marks);
+      this.userSettingsContact          = normalizeContact(data.contact);
       this.userSettingsDailyGoal        = data.daily_goal_minutes || 0;
       this._markGeneralClean();
     } catch (e) {
@@ -32,6 +45,10 @@ export const userSettingsMethods = {
   },
 
   async saveUserSettings() {
+    if (this.userSettingsNameInvalid()) {
+      this.userSettingsError = window.__app.t('error.INVALID_DISPLAY_NAME', { max: DISPLAY_NAME_MAX });
+      return;
+    }
     this.userSettingsSaving = true;
     this.userSettingsSaved  = false;
     this.userSettingsError  = '';
@@ -46,14 +63,23 @@ export const userSettingsMethods = {
         default_region:    this.userSettingsDefaultRegion    || null,
         default_buchtyp:   this.userSettingsDefaultBuchtyp   || null,
         focus_granularity: this.userSettingsFocusGranularity || 'paragraph',
+        name_autocomplete: !!this.userSettingsNameAutocomplete,
+        style_marks:       normalizeStyleMarkPrefs(this.userSettingsStyleMarks),
+        contact:           normalizeContact(this.userSettingsContact),
         daily_goal_minutes: Math.max(0, Math.min(1440, Math.round(Number(this.userSettingsDailyGoal) || 0))),
       });
       window.__app.focusGranularity = this.userSettingsFocusGranularity || 'paragraph';
+      Alpine.store('shell').nameAutocomplete = data?.name_autocomplete === true;
+      Alpine.store('shell').styleMarks = normalizeStyleMarkPrefs(data?.style_marks);
+      this.userSettingsStyleMarks = normalizeStyleMarkPrefs(data?.style_marks);
+      this.userSettingsContact = normalizeContact(data?.contact);
       if (nameChanged && data?.display_name) {
         this.userSettingsProfile = { ...this.userSettingsProfile, name: data.display_name };
         this.userSettingsDisplayName = data.display_name;
         const cu = Alpine.store('session').currentUser;
         if (cu) cu.name = data.display_name;
+        // Namen in Revisionen, Fassungen, Präsenz kommen aus /me/users-light.
+        window.__app.refreshUsersLight?.();
       }
       // Roh-Wert an configureLocaleRegion (leer = aus der Sprache ableiten),
       // abgeleitet nur im Store — sonst friert die Ableitung beim Sprachwechsel ein.
@@ -84,9 +110,18 @@ export const userSettingsMethods = {
       (this.userSettingsDisplayName || '').trim(),
       this.userSettingsDefaultLanguage || '', this.userSettingsDefaultRegion || '',
       this.userSettingsDefaultBuchtyp || '', this.userSettingsFocusGranularity || 'paragraph',
+      !!this.userSettingsNameAutocomplete,
+      normalizeStyleMarkPrefs(this.userSettingsStyleMarks),
+      normalizeContact(this.userSettingsContact),
       Math.round(Number(this.userSettingsDailyGoal) || 0),
     ]);
   },
+
+  /** Kategorien der Stilmarkierungen fürs Formular (Schlüssel + Label-Key). */
+  userSettingsStyleKinds() { return STYLE_KINDS; },
+  userSettingsStyleLimits() { return { sentence: SENTENCE_MAX, rep: REP_WINDOW }; },
+  /** Felder des Kontaktblocks (Schlüssel + Längendeckel) fürs Formular. */
+  userSettingsContactFields() { return CONTACT_FIELDS; },
 
   _markGeneralClean() { this._generalBaseline = this._generalSnapshot(); },
 
@@ -95,7 +130,16 @@ export const userSettingsMethods = {
   },
 
   userSettingsSaveDisabled() {
-    return this.userSettingsSaving || this.userSettingsLoading || !this.userSettingsDirty();
+    return this.userSettingsSaving || this.userSettingsLoading || !this.userSettingsDirty()
+      || this.userSettingsNameInvalid();
+  },
+
+  // Lokales Konto: der Anzeigename darf nicht leer sein (Server: 400
+  // INVALID_DISPLAY_NAME, und mit ihm schlüge das ganze Speichern fehl).
+  userSettingsNameInvalid() {
+    if (!this.userSettingsProfile?.nameEditable) return false;
+    const n = (this.userSettingsDisplayName || '').trim();
+    return !n || n.length > DISPLAY_NAME_MAX;
   },
 
   // Cmd/Ctrl+S der Karte: auf «KI-Zugang» speichert es dessen Formular (eigener
@@ -122,8 +166,11 @@ export const userSettingsMethods = {
       });
       if (save) {
         await this.saveUserSettings();
-        if (this.userSettingsError) {
+        if (this.userSettingsError || this.userSettingsDirty()) {
           app.setStatus(app.t('profile.unsaved.saveFailed', { msg: this.userSettingsError }), false, 8000);
+          // Nicht verwerfen: beim nächsten Öffnen stehen die Eingaben noch da.
+          this._keepUnsavedGeneral = true;
+          return;
         }
       }
       this._markGeneralClean();
@@ -237,6 +284,24 @@ export const userSettingsMethods = {
     this.deviceTokensJustCreated = null;
   },
 
+  // 'revoked' | 'expired' | 'active' — Badge-Farbe, Text und welcher Knopf
+  // erscheint (abgelaufen lässt sich direkt löschen, Widerrufen wäre sinnlos).
+  deviceTokenStatus(t) {
+    if (t?.revoked_at) return 'revoked';
+    if (t?.expires_at && Date.parse(t.expires_at) < Date.now()) return 'expired';
+    return 'active';
+  },
+
+  deviceTokenStatusBadge(t) {
+    return { revoked: 'badge-err', expired: 'badge-warn', active: 'badge-ok' }[this.deviceTokenStatus(t)];
+  },
+
+  deviceTokenLastUsed(t) {
+    return t?.last_used_at
+      ? fmtDateTime(t.last_used_at, Alpine.store('shell').uiLocale)
+      : window.__app.t('profile.devices.never');
+  },
+
   // Rechteumfang eines bestehenden Tokens fuer die Liste. Gelesen wird der
   // Scope-String vom Server, nicht die beim Anlegen gewaehlte Art — ein Token,
   // dessen Scopes nicht mehr zu einer der beiden Arten passen, soll als solches
@@ -269,7 +334,7 @@ export const userSettingsMethods = {
       confirmLabel: app.t('profile.deleteAccount.button'),
     });
     if (typed === null) return;                       // abgebrochen — still
-    if (typed.toUpperCase() !== ACCOUNT_DELETE_CONFIRM) {
+    if (String(typed).trim().toUpperCase() !== ACCOUNT_DELETE_CONFIRM) {
       this.accountDeleteError = app.t('profile.deleteAccount.confirmMismatch');
       return;
     }

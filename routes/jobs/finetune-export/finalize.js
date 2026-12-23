@@ -3,17 +3,19 @@
 const crypto = require('crypto');
 const { estimateTokens, defaultCharsPerToken, renderMistralChat, renderChatML, percentile, recommendSeqLen } = require('./lib/tokens');
 const { hashSplit } = require('./lib/names');
-const { splitAtSentence } = require('./lib/text');
+const { clipAtSentence } = require('./lib/text');
 const { taskOf, familyOf, looksLikeCard } = require('./lib/tasks');
 const { splitByUnits, valOverlap, normText } = require('./lib/split');
 const { buildQualityStats } = require('./lib/export-stats');
 const { makeCritiqueRegex } = require('./lib/critique');
 const { capAnswerLengths } = require('./lib/answer-length');
-const { applyParagraphBudget, paragraphTargetMax } = require('./lib/paragraph-budget');
+const { applyParagraphBudget, paragraphTargetMax, buildParagraphIndex } = require('./lib/paragraph-budget');
 const { mixByTokens, isProtected } = require('./lib/token-mix');
 const { swissSpelling, hasEditorNote, lintAnswer, isTrivial, promptKey, ESZETT, personaThirdPerson, selfRepeat } = require('./lib/answer-lint');
 const { applyBlockReuse, maxBlockReuse } = require('./lib/block-reuse');
 const { tierIndex, tierMismatchOf, precedingAfterTarget } = require('./lib/consistency-check');
+
+const { throwIfAborted } = require('../../../lib/abort');
 
 const sha1 = (s) => crypto.createHash('sha1').update(s).digest('hex');
 
@@ -34,6 +36,10 @@ function balanceCap(typeCounts, share) {
     cap = next;
   }
 }
+
+// Sortierschlüssel je Eintrag einmal berechnet: `hashSplit` (SHA-1) im
+// Vergleicher liefe zweimal pro Vergleich, bei 30 000 Samples Sekunden.
+const hashKeys = (entries, tag, seed) => new Map(entries.map(e => [e, hashSplit(tag + '|' + e.s.id, seed)]));
 
 const answersOf = (s) => s.messages.filter(m => m.role === 'assistant').map(m => normText(m.content));
 const answersRaw = (s) => s.messages.filter(m => m.role === 'assistant').map(m => m.content);
@@ -59,7 +65,26 @@ const OPENING_TASKS = new Set(['chapterOpening', 'sceneBrief']);
 // Teilmengen je Familie (facts / writing / persona / refusal / editor). `valUnits` und
 // `trainPrompts` braucht das Eval-Set (Holdout-Markierung, keine Frage
 // wörtlich aus dem Train).
+//
+// Die Phasen stehen in einem Generator (`yield` zwischen ihnen): der Job
+// ruft `finalizeFinetuneSamplesAsync`, das nach jeder Phase den Event-Loop
+// freigibt und den Abbruch prüft; `finalizeFinetuneSamples` läuft am Stück.
 function finalizeFinetuneSamples(ctx) {
+  const it = finalizePhases(ctx);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+
+async function finalizeFinetuneSamplesAsync(ctx, { signal } = {}) {
+  const it = finalizePhases(ctx);
+  for (;;) {
+    const r = it.next();
+    if (r.done) return r.value;
+    await new Promise(setImmediate);
+    throwIfAborted(signal);
+  }
+}
+
+function* finalizePhases(ctx) {
   const { samples, opts, langIsEn } = ctx;
   const { valSplit, valSeed, maxSeqTokens, emitText, truncateLong } = opts;
   const maxTypeShare = Math.max(0, Math.min(0.95, Number(opts.maxTypeShare) || 0));
@@ -108,12 +133,14 @@ function finalizeFinetuneSamples(ctx) {
         const charBudget = Math.floor(assistantBudget * perToken);
         const orig = assistantMsg.content;
         if (charBudget >= orig.length) { kept.push(e); continue; }
-        const ratio = Math.max(0.05, Math.min(0.95, charBudget / orig.length));
-        const [head] = splitAtSentence(orig, ratio);
+        // Höchstens `charBudget` Zeichen, an der letzten Satz-/Absatzgrenze davor.
+        const head = clipAtSentence(orig, charBudget);
         if (head.length < 60) { droppedCount++; continue; }
+        const tokens = retoken({ messages: [...e.s.messages.slice(0, -1), { ...assistantMsg, content: head }] });
+        // Nachgezählt: was nach dem Kappen nicht passt, fällt weg.
+        if (tokens > maxSeqTokens) { droppedCount++; continue; }
         assistantMsg.content = head;
-        const newSum = e.s.messages.reduce((a, m) => a + estimateTokens(m.content, langIsEn, rate), 0);
-        e.tokens = newSum + TEMPLATE_OVERHEAD;
+        e.tokens = tokens;
         cappedCount++;
         kept.push(e);
       }
@@ -125,6 +152,7 @@ function finalizeFinetuneSamples(ctx) {
     kept = withTokens;
   }
 
+  yield;
   // ── Exakt-Dedup (identische messages) ─────────────────────────────────
   // Kurze Seiten/Kapitel erzeugen über mehrere Sampler bit-identische Samples
   // (z.B. ein 1-Seiten-Kapitel: page-Sample == chapter-Sample). Verschiedene
@@ -143,6 +171,7 @@ function finalizeFinetuneSamples(ctx) {
     kept = out;
   }
 
+  yield;
   // ── Schreibung, Notizen, Lint, Trivial-Antworten (lib/answer-lint.js) ──
   // Schweizer Schreibung gilt, wenn der Buchtext selbst kein «ß» kennt.
   const swiss = !langIsEn && !(ctx.pageContents || []).some(p => ESZETT.test(p.text || ''));
@@ -170,6 +199,7 @@ function finalizeFinetuneSamples(ctx) {
     return true;
   });
 
+  yield;
   // ── Stufen der Figuren einheitlich (lib/consistency-check.js) ─────────
   let tierMismatch = 0;
   const tierMismatches = [];
@@ -187,6 +217,7 @@ function finalizeFinetuneSamples(ctx) {
     }
   }
 
+  yield;
   // ── Prompt-Dedup ──────────────────────────────────────────────────────
   // Dieselbe Frage (alle Nutzer-Turns) nur einmal: zwei Antworten auf
   // dieselbe Frage lehren Beliebigkeit, und eine Frage in Train und Val wäre
@@ -194,8 +225,8 @@ function finalizeFinetuneSamples(ctx) {
   let promptDeduped = 0;
   {
     const rank = (e) => (isProtected(e.s) ? 0 : e.s.core ? 1 : 2);
-    const order = [...kept].sort((a, b) => rank(a) - rank(b)
-      || hashSplit('pd|' + a.s.id, valSeed) - hashSplit('pd|' + b.s.id, valSeed));
+    const h = hashKeys(kept, 'pd', valSeed);
+    const order = [...kept].sort((a, b) => rank(a) - rank(b) || h.get(a) - h.get(b));
     const seen = new Set();
     const keep = new Set();
     for (const e of order) {
@@ -207,6 +238,7 @@ function finalizeFinetuneSamples(ctx) {
     kept = kept.filter(e => keep.has(e));
   }
 
+  yield;
   // ── Keine Faktenkarte als Schreibziel ─────────────────────────────────
   // Schutznetz hinter den Samplern: eine Erzähl-/Schreibaufgabe, deren Antwort
   // wie eine Karte aussieht («Zeitpunkt: … Art: …»), fliegt raus.
@@ -218,6 +250,7 @@ function finalizeFinetuneSamples(ctx) {
     return false;
   });
 
+  yield;
   // ── Keine Lektorats-Sprache als Inhalt ───────────────────────────────
   // Schutznetz hinter den Samplern, die Bewertungsfelder gar nicht erst als
   // Inhalt nehmen (lib/critique.js). Geprüft wird jede Antwort, die kein
@@ -235,10 +268,12 @@ function finalizeFinetuneSamples(ctx) {
     });
   }
 
+  yield;
   // ── Antwortlänge pro Typ (`maxAnswerChars`) ───────────────────────────
   const lengthCap = capAnswerLengths(kept, opts.maxAnswerChars, retoken);
   kept = lengthCap.kept;
 
+  yield;
   // ── Antwort-Budget (`maxPerAnswer`) ──────────────────────────────────
   // Jede Antwort höchstens N-mal, damit Umformulierungen derselben Frage und
   // Kreuzprodukte (Figur × Ort × Ereignis) nicht dieselbe Antwort vervielfachen.
@@ -257,16 +292,17 @@ function finalizeFinetuneSamples(ctx) {
     // Anfänge und Szenen aus Figurensicht vor den übrigen Schreibaufgaben: sie
     // teilen ihr Ziel oft mit «Szene schreiben» und «Erzähle aus Sicht von …».
     const rank = (e) => (e.family === 'writing' ? (OPENING_TASKS.has(e.s.task) ? -1 : 0) : 2) + (e.s.unit ? 0 : 1);
-    const order = [...kept].filter(e => !e.s.coreFact).sort((a, b) => rank(a) - rank(b)
-      || hashSplit('ans|' + a.s.id, valSeed) - hashSplit('ans|' + b.s.id, valSeed));
+    const h = hashKeys(kept, 'ans', valSeed);
+    const order = [...kept].filter(e => !e.s.coreFact).sort((a, b) => rank(a) - rank(b) || h.get(a) - h.get(b));
     const used = new Map();
     const tasksPerAnswer = new Map();
     const keep = new Set();
-    const fits = (e, distinctTask) => answersOf(e.s).every(a => (used.get(a) || 0) < limitOf(e)
+    const answers = new Map(order.map(e => [e, answersOf(e.s)]));
+    const fits = (e, distinctTask) => answers.get(e).every(a => (used.get(a) || 0) < limitOf(e)
       && (!distinctTask || !tasksPerAnswer.get(a)?.has(e.s.task)));
     const take = (e) => {
       keep.add(e);
-      for (const a of answersOf(e.s)) {
+      for (const a of answers.get(e)) {
         used.set(a, (used.get(a) || 0) + 1);
         if (!tasksPerAnswer.has(a)) tasksPerAnswer.set(a, new Set());
         tasksPerAnswer.get(a).add(e.s.task);
@@ -279,17 +315,22 @@ function finalizeFinetuneSamples(ctx) {
     kept = kept.filter(e => keep.has(e));
   }
 
+  yield;
   // ── Wörtliche Blöcke (`blockReuse`, lib/block-reuse.js) ───────────────
   const blocks = applyBlockReuse(kept, { isProtected, seed: valSeed });
   kept = blocks.kept;
   for (const e of kept) if (e.s.messages.some(m => m.role === 'assistant')) e.tokens = retoken(e.s);
 
+  yield;
   // ── Absatz-Budget (`maxTargetsPerParagraph`) ─────────────────────────
+  // Ein Absatz-Index für Budget und Statistik (`paragraphTargetMax`).
+  const paraIndex = buildParagraphIndex(ctx.pageContents);
   const paraBudget = applyParagraphBudget(kept, {
-    pageContents: ctx.pageContents, maxTargets: Number(opts.maxTargetsPerParagraph) || 0, seed: valSeed,
+    pageContents: ctx.pageContents, maxTargets: Number(opts.maxTargetsPerParagraph) || 0, seed: valSeed, index: paraIndex,
   });
   kept = paraBudget.kept;
 
+  yield;
   // ── Mischung nach Antwort-Tokens (lib/token-mix.js) ───────────────────
   const mix = mixByTokens(kept, {
     langIsEn, seed: valSeed, charsPerToken: rate,
@@ -303,6 +344,7 @@ function finalizeFinetuneSamples(ctx) {
   });
   kept = mix.kept;
 
+  yield;
   // ── Typ-Balance-Cap (optional, `maxTypeShare`) ────────────────────────
   // Deckelt jeden Aufgabentyp auf diesen Anteil am Gesamt. Der Cap gilt
   // gegen das Gesamt NACH dem Kappen (siehe `balanceCap`); die Auswahl ist
@@ -320,8 +362,8 @@ function finalizeFinetuneSamples(ctx) {
       const keepSet = new Set();
       for (const [, arr] of byType) {
         if (arr.length <= cap) { for (const e of arr) keepSet.add(e); continue; }
-        const ranked = [...arr].sort(
-          (a, b) => hashSplit('bal|' + a.s.id, valSeed) - hashSplit('bal|' + b.s.id, valSeed));
+        const h = hashKeys(arr, 'bal', valSeed);
+        const ranked = [...arr].sort((a, b) => h.get(a) - h.get(b));
         for (let i = 0; i < cap; i++) keepSet.add(ranked[i]);
         balancedCount += arr.length - cap;
       }
@@ -331,6 +373,7 @@ function finalizeFinetuneSamples(ctx) {
     }
   }
 
+  yield;
   // ── Train/Val-Split nach Einheiten ────────────────────────────────────
   // Abschnitte für Buchtext, Entitäten für Fakten (lib/split.js). Ein Sample,
   // das Abschnitte aus beiden Splits berührt, fällt weg.
@@ -340,25 +383,36 @@ function finalizeFinetuneSamples(ctx) {
   let trainArr = parts.train.map(e => e.s);
   let valArr = parts.val.map(e => e.s);
 
+  yield;
   // Echte Wiederholungen im Buch (Refrain, wiederholte Formel) und Fakten mit
   // gleicher Kurzantwort teilen trotz getrennter Einheiten Text mit Train:
-  // solche Val-Samples werden entfernt (gezählt), nie Train-Samples.
-  let valPurged = 0;
+  // solche Val-Samples werden entfernt (gezählt), nie Train-Samples. Die
+  // Überlappung wird einmal gemessen; Train bleibt danach unverändert und
+  // jede Val-Datei ist eine Teilmenge des bereinigten Val — die Zahlen je
+  // Datei folgen aus dieser einen Messung.
+  const flagged = new Map(); // Val-Sample → Arten der Überlappung
   {
     const ov = valOverlap(trainArr, valArr);
-    const bad = new Set([...ov.prompt, ...ov.answer, ...ov.shingle]);
-    if (bad.size) {
-      valPurged = bad.size;
-      valArr = valArr.filter((_, i) => !bad.has(i));
+    for (const kind of ['prompt', 'answer', 'shingle']) {
+      for (const i of ov[kind]) {
+        const s = valArr[i];
+        if (!flagged.has(s)) flagged.set(s, new Set());
+        flagged.get(s).add(kind);
+      }
     }
   }
-  // Abbruch-Check: nach der Bereinigung darf keine Überlappung bleiben (die
-  // Val-Dateien je Familie sind Teilmengen von val — was hier gilt, gilt dort). Schlägt
-  // er an, ist der Split fehlerhaft — ein geschönter Eval-Loss ist schlimmer
-  // als kein Export.
+  const valPurged = flagged.size;
+  if (valPurged) valArr = valArr.filter(s => !flagged.has(s));
+  const overlapOf = (arr) => {
+    const n = { prompt: 0, answer: 0, shingle: 0 };
+    for (const s of arr) for (const k of flagged.get(s) || []) n[k]++;
+    return n;
+  };
+  // Abbruch-Check: nach der Bereinigung darf kein markiertes Val-Sample
+  // bleiben. Schlägt er an, ist der Split fehlerhaft — ein geschönter
+  // Eval-Loss ist schlimmer als kein Export.
   {
-    const ov = valOverlap(trainArr, valArr);
-    const n = { prompt: ov.prompt.size, answer: ov.answer.size, shingle: ov.shingle.size };
+    const n = overlapOf(valArr);
     if (n.prompt || n.answer || n.shingle) {
       // i18n-Key + Params wie `i18nError` (routes/jobs/shared), ohne die
       // Job-Infrastruktur in dieses reine Modul zu ziehen.
@@ -366,6 +420,7 @@ function finalizeFinetuneSamples(ctx) {
     }
   }
 
+  yield;
   // ── Token-Histogramm (p50/p95/max) ────────────────────────────────────
   const exportedSet = new Set([...trainArr, ...valArr]);
   const tokenCounts = kept.filter(e => exportedSet.has(e.s)).map(e => e.tokens).sort((a, b) => a - b);
@@ -419,8 +474,9 @@ function finalizeFinetuneSamples(ctx) {
     throw Object.assign(new Error('finetune.error.valFamilies'), { i18nParams: { val: valOut.length, families: famSum } });
   }
   const valFamilyJsonl = Object.fromEntries(VAL_FAMILIES.map(f => [f, toJsonl(valByFamily[f])]));
-  const overlapByVal = { val: valOverlapCounts(trainOut, valOut) };
-  for (const f of VAL_FAMILIES) overlapByVal['val-' + f] = valOverlapCounts(trainOut, valByFamily[f]);
+  const overlapByVal = { val: overlapOf(valOut) };
+  for (const f of VAL_FAMILIES) overlapByVal['val-' + f] = overlapOf(valByFamily[f]);
+  yield;
   const stats = {
     total: trainOut.length + valOut.length,
     dropped: droppedCount,
@@ -438,13 +494,13 @@ function finalizeFinetuneSamples(ctx) {
     lengthDropped: lengthCap.dropped,
     answerCapped,
     paragraphCapped: paraBudget.dropped,
-    paragraphTargetMax: paragraphTargetMax(trainOut, ctx.pageContents),
+    paragraphTargetMax: paragraphTargetMax(trainOut, ctx.pageContents, paraIndex),
     mixDropped: mix.dropped,
     splitMixed,
     valPurged,
     maxPerAnswer: maxPerAnswer || null,
     maxPerFactAnswer: maxPerFactAnswer || null,
-    quality: buildQualityStats(trainOut, valOut, { langIsEn, overlapByVal, charsPerToken: rate }),
+    quality: buildQualityStats(trainOut, valOut, { langIsEn, overlapByVal, overlap: overlapByVal.val, charsPerToken: rate }),
     blockReuseTrimmed: blocks.trimmed,
     blockReuseDropped: blocks.dropped,
     maxBlockReuse: maxBlockReuse([...trainOut, ...valOut], (s) => familyOf(s.task) === 'writing'),
@@ -537,9 +593,4 @@ function eventUnitTiers(ctx) {
   return out;
 }
 
-function valOverlapCounts(trainArr, valArr) {
-  const ov = valOverlap(trainArr, valArr);
-  return { prompt: ov.prompt.size, answer: ov.answer.size, shingle: ov.shingle.size };
-}
-
-module.exports = { finalizeFinetuneSamples, balanceCap };
+module.exports = { finalizeFinetuneSamples, finalizeFinetuneSamplesAsync, balanceCap };

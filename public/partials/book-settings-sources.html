@@ -23,7 +23,7 @@
       <div class="card-form-row">
         <label class="card-form-label" id="bs-cite-notes-label" x-text="$app.t('book.settings.cite.notes')"></label>
         <div class="card-form-field">
-          <div x-data="combobox({ placeholder: $app.t('book.settings.cite.notes'), compact: false })"
+          <div x-data="radioGroup()"
                aria-labelledby="bs-cite-notes-label"
                x-modelable="value" x-model="bookCitation.citation_notes"
                x-effect="options = citationNotesOptions()"></div>
@@ -42,20 +42,10 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-cite-bib-label" x-text="$app.t('book.settings.cite.bibliography')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-cite-bib-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-bib-enabled" x-model="bookCitation.bibliography_enabled">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.cite.bibEnabled')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.cite.bibEnabled.desc')"></span>
-            </span>
-          </label>
-          <label class="form-check" x-show="bookCitation.bibliography_enabled" x-cloak>
-            <input type="checkbox" id="bs-bib-blog" x-model="bookCitation.bibliography_in_blog">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.cite.bibInBlog')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.cite.bibInBlog.desc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ id: 'bs-bib-enabled', label: () => $app.t('book.settings.cite.bibEnabled'), desc: () => $app.t('book.settings.cite.bibEnabled.desc') })"
+               x-modelable="value" x-model="bookCitation.bibliography_enabled"></div>
+          <div x-data="toggleSwitch({ id: 'bs-bib-blog', label: () => $app.t('book.settings.cite.bibInBlog'), desc: () => $app.t('book.settings.cite.bibInBlog.desc') })" x-show="bookCitation.bibliography_enabled" x-cloak
+               x-modelable="value" x-model="bookCitation.bibliography_in_blog"></div>
         </div>
       </div>
 
@@ -86,20 +76,10 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-xref-label" x-text="$app.t('book.settings.xref.group')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-xref-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-figure-numbering" x-model="bookXref.figure_numbering">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.xref.figureNumbering')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.xref.figureNumbering.desc')"></span>
-            </span>
-          </label>
-          <label class="form-check">
-            <input type="checkbox" id="bs-table-numbering" x-model="bookXref.table_numbering">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.xref.tableNumbering')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.xref.tableNumbering.desc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ id: 'bs-figure-numbering', label: () => $app.t('book.settings.xref.figureNumbering'), desc: () => $app.t('book.settings.xref.figureNumbering.desc') })"
+               x-modelable="value" x-model="bookXref.figure_numbering"></div>
+          <div x-data="toggleSwitch({ id: 'bs-table-numbering', label: () => $app.t('book.settings.xref.tableNumbering'), desc: () => $app.t('book.settings.xref.tableNumbering.desc') })"
+               x-modelable="value" x-model="bookXref.table_numbering"></div>
         </div>
       </div>
 

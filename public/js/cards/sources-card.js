@@ -58,6 +58,7 @@ export function registerSourcesCard() {
 
     // Detail-Formular. `srcEditingId`: null = zu, 'new' = Anlage, sonst die id.
     srcEditingId: null,
+    srcEditingReadonly: false,
     srcDraft: draftFromSource(null),
     srcFormError: '',
 
@@ -146,7 +147,7 @@ export function registerSourcesCard() {
     srcDetectChapterId: '',     // '' = ganzes Buch
     srcDetected: [],
     srcDetectRan: false,        // trennt „noch nie gelaufen" von „nichts gefunden"
-    srcDetectMeta: null,        // { verified, lookupSkipped, scopeName }
+    srcDetectMeta: null,        // { verified, lookupSkipped, scopeName, registerFailed, registerUnavailable }
     // Lauf-Historie (source_detect_runs). `srcDetectRunId` markiert, welcher
     // Lauf gerade im Vorschlagsfeld steht — frisch gelaufener wie wieder-
     // geoeffneter, beides derselbe Zustand.
@@ -159,7 +160,7 @@ export function registerSourcesCard() {
     _pendingFocusSourceId: null,
 
     // Memo-Speicher der Aggregat-Methoden (sourceRows/srcVisibleFields).
-    // Wird bei jedem loadSources/resetSources geleert.
+    // Wird bei jedem loadSources geleert.
     _memos: {},
     _sourcesSavedTimer: null,
     _sourcesNoticeTimer: null,
@@ -195,8 +196,15 @@ export function registerSourcesCard() {
           sourcesError: '',
           sourcesNotice: '',
           srcEditingId: null,
+          srcEditingReadonly: false,
           srcDraft: draftFromSource(null),
           srcFormError: '',
+          // Der Index-Poll faellt mit timerKeys weg, ohne _stopSourceIndexPoll —
+          // die Anzeige muss der Reset selbst zuruecksetzen.
+          srcDocBusy: false,
+          srcDocError: '',
+          srcDocIndexing: false,
+          quoteStats: null,
           srcCitationsId: null,
           srcCitations: [],
           srcCitationsLoading: false,
@@ -239,6 +247,7 @@ export function registerSourcesCard() {
           sourcesError: '',
           sourcesNotice: '',
           srcEditingId: null,
+          srcEditingReadonly: false,
           srcDraft: draftFromSource(null),
           srcFormError: '',
           srcDocBusy: false,

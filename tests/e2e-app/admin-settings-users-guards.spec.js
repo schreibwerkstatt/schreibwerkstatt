@@ -68,7 +68,9 @@ test('Benutzer: eigene Zeile — Rolle und Sperren gesperrt', async ({ page }) =
   const me = await page.evaluate(() => window.Alpine.store('session').currentUser.email);
   const row = card.locator('.admin-users-table tbody tr').filter({ hasText: me }).first();
   await expect(row).toBeVisible();
-  await expect(row.locator('.combobox-wrap').first()).toHaveClass(/combobox-wrap--disabled/);
+  const roles = row.locator('.seg-toggle [role="radio"]');
+  await expect(roles).toHaveCount(2);
+  for (const r of await roles.all()) await expect(r).toBeDisabled();
   await expect(row.locator('.admin-users-actions button', { hasText: /Sperren|Suspend/ })).toBeDisabled();
   await expect(row.locator('.admin-users-actions button.danger', { hasText: /Löschen|Delete/ })).toBeHidden();
 });

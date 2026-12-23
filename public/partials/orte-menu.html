@@ -4,14 +4,16 @@
      aufgelöst über ortMenuOrt() (book/orte-edit.js). «Zusammenführen mit …» öffnet
      den geteilten Merge-Picker am Menü-Anker — für aktive und verwaiste Orte; ein
      verwaistes Ziel bietet er nicht an (Server: TARGET_STALE). Löschen nur für
-     verwaiste und selbst angelegte Orte (Server: NOT_DELETABLE). -->
+     verwaiste und selbst angelegte Orte (Server: NOT_DELETABLE). Dasselbe Menü
+     öffnet ein Rechtsklick/Long-Press auf einen Marker der Karte (Schlüssel
+     `ortmap:`); Bearbeiten wechselt dann in die Liste (ortMenuEdit). -->
 <template x-teleport="body">
   <div class="context-menu" x-ref="actionMenu" x-bind="actionMenuPanel()" x-cloak>
     <template x-if="ortMenuOrt()">
       <div>
         <button type="button" role="menuitem" class="context-menu-item context-menu-item--icon"
                 :disabled="ortEdit.mode === 'new'"
-                @click="openOrtEdit(ortMenuOrt())">
+                @click="ortMenuEdit(ortMenuOrt())">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#pencil"/></svg>
           <span x-text="$app.t('common.edit')"></span>
         </button>

@@ -336,4 +336,28 @@
   padding: var(--space-md);
   margin-bottom: var(--space-md);
 }
+
+/* === Kopierfeld: ein Wert zum Weitergeben + Kopieren-Knopf ===
+   Einmal gezeigter Geräte-Token, Einladungs- oder Passwort-Link. Der Wert bricht
+   um statt zu scrollen (ein Token muss ganz sichtbar sein) und markiert sich mit
+   einem Klick ganz. Knopf: copyButton (DESIGN.md «Copy-Button»). */
+.copy-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.copy-field-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-none);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--font-size-sm);
+  word-break: break-all;
+  user-select: all;
+}
 }

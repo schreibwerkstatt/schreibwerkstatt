@@ -3,10 +3,16 @@
      einzeilig: Zeitraum, Datum und Einträge mit fester Breite (bündige Spalten),
      das Modell nimmt den Rest und kürzt sich; ist die Liste zu schmal, entfällt
      es (Container-Query, Modell + Uhrzeit dann im Tooltip am Datum). Löschen sitzt
-     wie in jedem Verlauf rechts aussen (.history-item-delete, primitives.css). -->
-<div class="history-item rb-history-row hover-reveal-host internal-link" :class="{ 'history-item--active': selectedRueckblickId === entry.id }"
+     wie in jedem Verlauf rechts aussen (.history-item-delete, primitives.css).
+     Kein Knopf im Knopf (DESIGN.md «History-Item-List»): die Zeile ist Maus-Abkürzung
+     ohne Rolle, Tastatur über den Zeitraum als Öffnen-Knopf (Auswahl = aria-pressed). -->
+<div class="history-item rb-history-row hover-reveal-host" :class="{ 'history-item--active': selectedRueckblickId === entry.id }"
      @click="pickRueckblickEntry(entry)">
-  <span class="rb-history-zeitraum" x-text="zeitraumLabel(entry.zeitraum)"></span>
+  <button type="button" class="rb-history-zeitraum history-item-open"
+          @click.stop="pickRueckblickEntry(entry)"
+          :aria-pressed="selectedRueckblickId === entry.id"
+          :aria-label="$app.t('rueckblick.historyOpenLabel', { zeitraum: zeitraumLabel(entry.zeitraum), when: rueckblickEntryDate(entry.created_at) })"
+          x-text="zeitraumLabel(entry.zeitraum)"></button>
   <span class="history-date" x-text="rueckblickEntryDay(entry.created_at)"
         :data-tip="rueckblickEntryDate(entry.created_at) + (entry.model ? ' · ' + entry.model : '')"></span>
   <span class="rb-history-count" x-text="entry.entry_count ? rbCountLabel(entry.entry_count) : ''"></span>

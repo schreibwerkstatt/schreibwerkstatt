@@ -96,6 +96,13 @@
   text-transform: uppercase;
   letter-spacing: var(--tracking-caps);
 }
+/* «Alle annehmen» (Word-Rücklauf, docs/word-review.md): normaler Knopf im
+   Kopf, ohne die Versal-Optik des Titels. */
+.comment-rail__accept-all {
+  margin-inline-start: auto;
+  text-transform: none;
+  letter-spacing: normal;
+}
 
 /* Allgemeine (nicht-verankerte) Kommentare: zentrierte Bande GANZ UNTEN unter
    dem Seitentext (analog Bucheditor), durch eine Linie abgesetzt. Überschreibt

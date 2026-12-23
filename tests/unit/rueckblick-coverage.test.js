@@ -143,6 +143,14 @@ test('buildRueckblickCoverage: stale = Eintrag nach dem letzten Stand geändert 
   assert.equal(at({ created_at: '2024-04-10T00:00:00Z', entry_count: null }), false, 'Altzeile ohne Snapshot');
 });
 
+test('rueckblickStale: checked_at ist der Stand der gelesenen Einträge, auch wenn er vor created_at liegt', () => {
+  // Der Lauf hat die Einträge am 01.04. gelesen und erst am 10.04. gespeichert;
+  // eine Änderung am 05.04. kam im Ergebnis nicht vor.
+  const pages = [{ page_id: 1, page_name: '2024-03-01', updated_at: '2024-04-05T00:00:00Z' }];
+  const row = { zeitraum: '2024-03', id: 1, created_at: '2024-04-10T00:00:00Z', checked_at: '2024-04-01T00:00:00Z', entry_count: 1 };
+  assert.equal(buildRueckblickCoverage(pages, [row]).months['2024-03'].rueckblick.stale, true);
+});
+
 test('verifyRueckblickBelege: Klammer-Zusatz und Schrägstrich → Name + Aliase, Varianten verschmelzen', () => {
   const r = {
     themen: [],

@@ -89,3 +89,25 @@ test('Ersatz enthält die Stelle, steht aber noch nicht da → ersetzt', () => {
   const r = applySuggestionToHtml('<p data-bid="aa11">Der Hund bellt.</p>', { bid: 'aa11', quote: 'Hund', replacement: 'alte Hund' });
   assert.match(r.html, /Der alte Hund bellt\./);
 });
+
+// Word-Rücklauf (docs/word-review.md): Absatz einfügen / löschen.
+test('insert_after: neue Absätze als Klartext hinter dem Ankerblock', () => {
+  const r = applySuggestionToHtml(PAGE, { bid: 'aa11', quote: 'laut.', replacement: 'Neu <b>eins</b>.\n\nNeu zwei.', kind: 'insert_after' });
+  assert.ok(r.html, r.reason);
+  const { document: d } = parseHTML(`<!doctype html><html><body>${r.html}</body></html>`);
+  const ps = [...d.body.querySelectorAll('p')].map(p => p.textContent);
+  assert.deepEqual(ps, ['Der Hund bellt laut.', 'Neu <b>eins</b>.', 'Neu zwei.', 'Der Hund bellt laut. Und wieder.']);
+  assert.equal(d.body.querySelector('b'), null, 'Markup aus dem Vorschlag wird Text');
+});
+
+test('insert_after: schon eingefügt → alreadyApplied', () => {
+  const html = '<p data-bid="aa11">Vorher.</p><p>Neu.</p>';
+  assert.deepEqual(applySuggestionToHtml(html, { bid: 'aa11', quote: 'Vorher.', replacement: 'Neu.', kind: 'insert_after' }), { reason: 'alreadyApplied' });
+});
+
+test('delete_block: entfernt den Block, nur mit unverändertem Text', () => {
+  const r = applySuggestionToHtml(PAGE, { bid: 'aa11', quote: 'Der Hund  bellt laut.', replacement: '', kind: 'delete_block' });
+  assert.ok(r.html && !r.html.includes('aa11'));
+  assert.deepEqual(applySuggestionToHtml(PAGE, { bid: 'aa11', quote: 'Anderer Text.', replacement: '', kind: 'delete_block' }), { reason: 'quoteGone' });
+  assert.deepEqual(applySuggestionToHtml(PAGE, { bid: 'zz99', quote: 'x', replacement: '', kind: 'delete_block' }), { reason: 'alreadyApplied' });
+});

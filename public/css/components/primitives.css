@@ -70,6 +70,25 @@
    gedämpft + kein Klick-Cursor, Löschen bleibt möglich. */
 .history-item--disabled { cursor: default; opacity: var(--opacity-disabled); }
 .history-item--disabled:hover { background: transparent; border-color: var(--color-border); }
+/* Öffnen-Knopf der Zeile (DESIGN.md «History-Item-List»): Tastatur- und
+   Screenreader-Ziel, sieht aus wie das Feld, das er trägt (Datum, Zeitraum) —
+   Schrift und Farbe kommen von dessen Klasse. Die Zeile selbst ist nur
+   Maus-Abkürzung ohne Rolle, damit Löschen & Co. nicht in einem Knopf stecken. */
+.history-item-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.history-item-open:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.history-item--disabled > .history-item-open { cursor: default; }
 /* Zusatzangabe einer Lauf-Zeile (run-history-row.html): Hülle je x-for-Eintrag,
    die Badges selbst stehen als direkte Flex-Kinder der Zeile. */
 .run-history-badge { display: contents; }

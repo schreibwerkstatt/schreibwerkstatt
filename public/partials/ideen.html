@@ -129,6 +129,9 @@
             <template x-if="editingId !== idee.id">
               <div class="idee-content" :class="movingId === idee.id ? 'idee-content--moving' : ''" x-text="idee.content"></div>
             </template>
+            <!-- Fälligkeit nur anzeigen (gesetzt wird im Ideen-Board). -->
+            <span class="idee-due" x-show="editingId !== idee.id && ideeDueState(idee)" x-cloak
+                  :class="'idee-due--' + ideeDueState(idee)" x-text="ideeDueLabel(idee)"></span>
             <!-- @include ideen-link-chips -->
             <!-- @include ideen-check-hint -->
             <!-- @include ideen-edit -->

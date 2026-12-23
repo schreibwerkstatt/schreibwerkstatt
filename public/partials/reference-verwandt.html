@@ -14,10 +14,9 @@
   <template x-if="referenceHasContext()">
     <div class="display-contents">
       <div class="verwandt-controls">
-        <div class="seg-toggle">
-          <button :aria-pressed="verwandtBasis === 'page'" type="button" :class="{ 'seg-toggle--active': verwandtBasis === 'page' }" @click="verwandtBasis = 'page'" x-text="$app.t('reference.verwandt.basisPage')"></button>
-          <button :aria-pressed="verwandtBasis === 'absatz'" type="button" :class="{ 'seg-toggle--active': verwandtBasis === 'absatz' }" @click="verwandtBasis = 'absatz'" x-text="$app.t('reference.verwandt.basisAbsatz')"></button>
-        </div>
+        <div x-data="segToggle({ label: () => $app.t('reference.verwandt.basisLabel') })"
+             x-modelable="value" x-model="verwandtBasis"
+             x-effect="options = [{ value: 'page', label: $app.t('reference.verwandt.basisPage') }, { value: 'absatz', label: $app.t('reference.verwandt.basisAbsatz') }]"></div>
         <button type="button" class="icon-btn verwandt-search-btn" @click="runVerwandt()" :disabled="verwandtLoading"
                 :data-tip="verwandtLoading ? $app.t('reference.verwandt.searching') : $app.t('reference.verwandt.search')"
                 :aria-label="verwandtLoading ? $app.t('reference.verwandt.searching') : $app.t('reference.verwandt.search')">

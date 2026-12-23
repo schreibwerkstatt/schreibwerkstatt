@@ -1,0 +1,36 @@
+@layer components {
+/* Anschreiben-Dialog der Karte «Einreichungen» (submissions-cover-letter.html).
+   Natives <dialog> im Karten-Scope, Panel-CSS beim Konsumenten (DESIGN.md
+   «Modal-Shell»); `margin: auto` ist dort Pflicht. */
+.cover-letter-dialog {
+  background: var(--color-card-bg);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  width: min(760px, calc(100% - 2rem));
+  max-height: calc(100dvh - 4rem);
+  padding: 0;
+  margin: auto;
+}
+.cover-letter-dialog__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+.cover-letter-text {
+  min-height: 22em;
+  resize: vertical;
+}
+.cover-letter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+@media (max-width: 600px) {
+  .cover-letter-dialog { width: 100%; max-height: 100dvh; border-radius: 0; }
+}
+}

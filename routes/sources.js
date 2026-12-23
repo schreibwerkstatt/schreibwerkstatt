@@ -29,7 +29,7 @@ const {
   listBookCitations, listSourceCitations,
 } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { guardBook, sessionEmail, resolveBookRole } = require('../lib/acl');
 const { validateSourceBody, hasSourceIdentity } = require('../lib/source-validate');
 const { createBookLinker } = require('../lib/source-link');
 const { normalizeUrl } = require('../lib/url-normalize');
@@ -352,8 +352,22 @@ router.get('/:id/citations', (req, res) => {
     return res.status(403).json({ error_code: 'NOT_SOURCE_OWNER' });
   }
 
-  res.json(listSourceCitations(id, bookId || null));
+  const rows = listSourceCitations(id, bookId || null);
+  // Buchuebergreifend nur Fundstellen in Buechern, die der Besitzer noch lesen
+  // darf: eine Quelle, die er einmal als Co-Autor in ein fremdes Buch gehaengt
+  // hat, bleibt dort zugeordnet, auch wenn ihm der Zugang entzogen wurde.
+  res.json(bookId ? rows : rows.filter(_readableBook(req)));
 });
+
+/** Praedikat ueber Zeilen mit `book_id`: liest der Anfragende das Buch? Je Buch
+ *  einmal aufgeloest. */
+function _readableBook(req) {
+  const memo = new Map();
+  return (row) => {
+    if (!memo.has(row.book_id)) memo.set(row.book_id, !!resolveBookRole(req, row.book_id));
+    return memo.get(row.book_id);
+  };
+}
 
 // ── Buecher, die eine Quelle nutzen ──────────────────────────────────────────
 // Basis der Loesch-Warnung: „wird in 3 Arbeiten verwendet". Nur der Besitzer —
@@ -365,7 +379,14 @@ router.get('/:id/books', (req, res) => {
   const src = getSource(id);
   if (!src) return res.status(404).json({ error_code: 'NOT_FOUND' });
   if (!isOwner(req, src)) return res.status(403).json({ error_code: 'NOT_SOURCE_OWNER' });
-  res.json(listSourceBooks(id));
+  // Buecher ohne Leserecht zaehlen mit (die Loesch-Warnung muss sie nennen:
+  // Loeschen trifft sie mit), aber ohne Namen und ID.
+  const readable = _readableBook(req);
+  const rows = listSourceBooks(id);
+  res.json([
+    ...rows.filter(readable),
+    ...rows.filter(r => !readable(r)).map(() => ({ book_id: null, name: null, hidden: true })),
+  ]);
 });
 
 // ── Anlegen ──────────────────────────────────────────────────────────────────
@@ -424,8 +445,12 @@ router.put('/:id', jsonBody, (req, res) => {
   if (bad) return res.status(400).json(bad);
   if (!hasSourceIdentity({ ...src, ...body })) return res.status(400).json({ error_code: 'SOURCE_IDENTITY_REQ' });
 
+  // `book_id` waehlt nur die Kennzahl-Sicht der Antwort — aber buchbezogene
+  // Zahlen gibt es nur mit Leserecht auf dem Buch, wie bei GET /:id.
+  const bookId = toIntId(req.query.book_id);
+  if (bookId && !guardBook(req, res, bookId, 'viewer')) return;
+
   try {
-    const bookId = toIntId(req.query.book_id);
     updateSource(id, body);
     res.json(getSource(id, bookId || null));
   } catch (e) {

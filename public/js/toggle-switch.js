@@ -21,8 +21,16 @@
 // Config-Optionen:
 //   label      Funktion oder String → sichtbares Label rechts vom Switch.
 //              Weglassen für einen reinen Switch (dann `ariaLabel` setzen).
+//   desc       Funktion oder String → Erklärzeile unter dem Label (gedämpft,
+//              klein), per `aria-describedby` am Schalter. Für Optionen, die
+//              einen Satz Erklärung brauchen („Abgeschlossen: zählt nicht mehr
+//              in …").
+//   id         Funktion oder String → id des Schalter-Buttons, damit ein
+//              `<label class="card-form-label" for=…>` der Formularzeile ihn
+//              beschriftet (ein `<button>` ist labelbar).
 //   ariaLabel  Funktion oder String → a11y-Name, nur nötig OHNE sichtbares Label.
-//   disabled   true → ausgegraut + nicht schaltbar.
+//   disabled   Boolean oder Funktion → ausgegraut + nicht schaltbar. Als
+//              Funktion reaktiv ausgewertet (`disabled: () => !canEdit()`).
 //   value      Initialwert (überschrieben von x-model-Seed).
 
 export function toggleSwitchData(cfg = {}) {
@@ -30,11 +38,16 @@ export function toggleSwitchData(cfg = {}) {
     value: cfg.value ?? false,
     _label: cfg.label ?? null,
     _ariaLabel: cfg.ariaLabel ?? null,
-    _disabled: !!cfg.disabled,
+    _desc: cfg.desc ?? null,
+    _id: cfg.id ?? null,
+    _disabledCfg: cfg.disabled ?? false,
 
     _resolve(v) { return typeof v === 'function' ? v() : v; },
 
+    get _disabled() { return !!this._resolve(this._disabledCfg); },
     get label() { return this._resolve(this._label); },
+    get desc() { return this._resolve(this._desc) || ''; },
+    get btnId() { return this._resolve(this._id) || null; },
     // a11y-Name nur, wenn KEIN sichtbares Label da ist (sonst Doppel-Labeling:
     // der sichtbare Text im Button ist bereits der Accessible Name).
     get ariaLabel() {
@@ -56,16 +69,31 @@ export function toggleSwitchData(cfg = {}) {
 
     init() {
       this.$el.classList.add('toggle-switch');
+      // Erklärzeile: nur gerendert, wenn konfiguriert — Schalter ohne `desc`
+      // behalten exakt ihr einzeiliges Markup.
+      const hasDesc = this._desc != null;
+      const descId = hasDesc ? this.$id('toggle-desc') : null;
+      // Name nur aus dem Label: ohne `aria-labelledby` nähme der Button seinen
+      // ganzen Inhalt (Label + Erklärzeile) als Namen.
+      const labelId = hasDesc ? this.$id('toggle-label') : null;
       const template = [
         '<button type="button" class="toggle-switch__btn" role="switch"',
         '        :aria-checked="on ? \'true\' : \'false\'" :disabled="_disabled"',
+        this._id != null ? '        :id="btnId"' : '',
+        hasDesc ? `        aria-labelledby="${labelId}" aria-describedby="${descId}"` : '',
         '        :aria-label="ariaLabel" @click="toggle()">',
         '  <span class="toggle-switch__track" :class="{ \'is-on\': on }" aria-hidden="true">',
         '    <span class="toggle-switch__thumb"></span>',
         '  </span>',
-        '  <span class="toggle-switch__label" x-show="!!label" x-text="label"></span>',
+        hasDesc
+          ? '  <span class="toggle-switch__text">'
+            + `<span class="toggle-switch__label" id="${labelId}" x-show="!!label" x-text="label"></span>`
+            + `<span class="toggle-switch__desc" id="${descId}" x-show="!!desc" x-text="desc"></span>`
+            + '</span>'
+          : '  <span class="toggle-switch__label" x-show="!!label" x-text="label"></span>',
         '</button>',
-      ].join('\n');
+      ].filter(Boolean).join('\n');
+      if (hasDesc) this.$el.classList.add('toggle-switch--desc');
       this.$el.innerHTML = template;
       // Analog combobox/radioGroup: frisch gesetztes Markup explizit
       // initialisieren, falls der Switch in einem spät hydratisierten Subtree

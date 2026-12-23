@@ -129,10 +129,12 @@ function buildStyleSamples(ctx) {
   // ── Kapitel-Transitions (#2) ────────────────────────────────────────
   // Ende Kapitel N → Anfang Kapitel N+1. Zentrales Signal für das „wie
   // beginne ich ein neues Kapitel"-Gefühl — genau das, was fürs
-  // Fortsetzungs-Schreiben gebraucht wird.
+  // Fortsetzungs-Schreiben gebraucht wird. «Sonstige Abschnitte»
+  // (Schlüssel 0) ist kein Kapitel: kein Übergang von oder zu ihm.
   for (let i = 0; i + 1 < chapterKeys.length; i++) {
     const kA = chapterKeys[i];
     const kB = chapterKeys[i + 1];
+    if (kA === 0 || kB === 0) continue;
     const textA = chapterFullTextByKey.get(kA) || '';
     const textB = chapterFullTextByKey.get(kB) || '';
     if (textA.length < 400 || textB.length < 400) continue;
@@ -201,9 +203,11 @@ function buildStyleSamples(ctx) {
   // ── Kapitel-Level-Sliding-Windows (#5) ──────────────────────────────
   // Alle Absätze eines Kapitels als durchgängiger Stream — Sliding mit
   // Fenster 3 (Kontext) → 1 (Completion). Verbindet sich über Seitengrenzen
-  // hinweg, anders als der page-lokale Multi-Absatz-Kontext oben.
+  // hinweg, anders als der page-lokale Multi-Absatz-Kontext oben. Abschnitte
+  // ohne Kapitel (Schlüssel 0) stehen nicht zwingend hintereinander: kein Strom.
   const chapWinPrefix = contextPrefix;
   for (const k of chapterKeys) {
+    if (k === 0) continue;
     const pages = pagesByChapter.get(k) || [];
     if (pages.length < 2) continue;
     const allParas = pages.flatMap(pp => splitParagraphs(pp.text));

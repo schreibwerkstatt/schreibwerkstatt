@@ -1,5 +1,5 @@
   <!-- Rückblick: Betrachtung zuerst, dann die Tage, dann worüber/wer/wo -->
-  <article class="rb-result" x-show="hasRueckblickResult()" x-cloak>
+  <article class="rb-result" x-show="rbPeriodState() === 'result'" x-cloak>
     <div class="rb-essay">
       <template x-for="(para, i) in rueckblickParagraphs()" :key="i">
         <p x-text="para"></p>

@@ -8,7 +8,7 @@ import { ideenBacklinkMethods } from '../book/ideen-backlinks.js';
 import { rechercheToSourceMethods } from '../sources/from-research.js';
 import { rechercheScrapeMethods } from '../book/recherche/scrape.js';
 import {
-  researchChatMethods, researchProposalState, researchChangeState, installResearchChatAskBridge, RESEARCH_CHAT_ASK_PENDING,
+  researchChatMethods, researchProposalState, researchChangeState, researchSubmissionCardState, installResearchChatAskBridge, RESEARCH_CHAT_ASK_PENDING,
 } from '../chat/research-chat.js';
 import { EVT } from '../events.js';
 import { emptyDraft as _emptyDraft } from '../book/recherche/shared.js';
@@ -183,6 +183,8 @@ export function registerRechercheCard() {
     // Bearbeitungs-Entwürfe + Kontext-Chip der Vorschläge (research-chat-proposals.js).
     ...researchProposalState(),
     ...researchChangeState(),
+    // ids der Einreichungen des Buchs (research-chat-submissions.js, «erneut übernehmen»).
+    ...researchSubmissionCardState(),
 
     // Mehrfachauswahl der Liste (book/recherche/bulk.js).
     ...rechercheBulkState(),

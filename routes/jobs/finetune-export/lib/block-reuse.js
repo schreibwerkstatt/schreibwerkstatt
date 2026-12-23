@@ -29,8 +29,10 @@ const longSentences = (text) => splitSentences(String(text || '')).map(norm).fil
 // `entries`: `{ s, family }` aus finalize.js. → { kept, trimmed, dropped }.
 function applyBlockReuse(entries, { isProtected = () => false, seed = 0, max = BLOCK_MAX } = {}) {
   const rank = (e) => (isProtected(e.s) ? 0 : e.s.core ? 1 : 2);
-  const order = [...entries].filter(e => e.family !== 'writing')
-    .sort((a, b) => rank(a) - rank(b) || hashSplit('blk|' + a.s.id, seed) - hashSplit('blk|' + b.s.id, seed));
+  const pool = entries.filter(e => e.family !== 'writing');
+  // Schlüssel einmal je Eintrag, nicht zweimal je Vergleich (SHA-1).
+  const h = new Map(pool.map(e => [e, hashSplit('blk|' + e.s.id, seed)]));
+  const order = pool.sort((a, b) => rank(a) - rank(b) || h.get(a) - h.get(b));
   const count = new Map();
   const drop = new Set();
   let trimmed = 0;

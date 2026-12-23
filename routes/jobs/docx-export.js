@@ -14,19 +14,18 @@ const {
   updateJob, completeJob, failJob, makeJobLogger,
   findActiveJobId, i18nError, emptyScopeError, jsonBody,
 } = require('./shared');
-const { resolveExportBookId, loadExportBundle } = require('./shared/export-scope');
+const { resolveExportBookId } = require('./shared/export-scope');
+const { renderBookDocx } = require('./shared/docx-render');
 const { getProfile } = require('../../db/docx-export');
-const { getBookSettings } = require('../../db/schema');
-const { getOwnerEmail } = require('../../db/book-access');
-const { getUser } = require('../../db/app-users');
-const bp = require('../../db/book-publication');
 const { getSnapshotMeta } = require('../../db/book-snapshots');
-const { buildDocxProfile, DOCX_MIME } = require('../../lib/export-builders/docx');
-const { buildBibliography, pageIdsFromGroups } = require('../../lib/bibliography');
+const { DOCX_MIME } = require('../../lib/export-builders/docx');
 const { buildExportFilename } = require('../../lib/filenames');
-const { resolveSlug, bookIdOf } = require('../../lib/export-builders/shared');
+const { resolveSlug } = require('../../lib/export-builders/shared');
 const { toIntId } = require('../../lib/validate');
-const { guardBook, sessionEmail } = require('../../lib/acl');
+const { parseLeseprobe } = require('../../lib/leseprobe');
+const { guardBook, sessionEmail, resolveBookRole } = require('../../lib/acl');
+const { hasMinRole } = require('../../db/book-access');
+const { SHARE_CREATE_MIN_ROLE } = require('../../db/share-links');
 
 const router = express.Router();
 const VALID_SCOPES = new Set(['book', 'chapter', 'page']);
@@ -51,15 +50,7 @@ function _scheduleResultCleanup(jobId, ms = RESULT_TTL_MS) {
   r.expiresAt = expiresAt;
 }
 
-function _resolveAuthor(bookId) {
-  try {
-    const ownerEmail = getOwnerEmail(bookId);
-    if (ownerEmail) return getUser(ownerEmail)?.display_name || '';
-  } catch { /* nicht aufloesbar */ }
-  return '';
-}
-
-async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubchapters, snapshotId = null, userEmail }) {
+async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubchapters, snapshotId = null, leseprobe = null, review = null, userEmail }) {
   const log = makeJobLogger(jobId);
   const ctrl = jobAbortControllers.get(jobId);
   try {
@@ -72,46 +63,27 @@ async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubc
     // snapshotId gesetzt → Bundle aus dem selbsttragenden Fassungs-Stand bauen
     // (scope ist dann immer 'book', entityId = bookId). Titelei kommt weiter
     // buch-weit aus book_publication. Sonst Live-Buchinhalt.
-    const { bundle } = await loadExportBundle({ scope, entityId, includeSubchapters: !!includeSubchapters, snapshotId });
-    const { book } = bundle;
-
+    // leseprobe gesetzt → nur der Buchanfang (lib/leseprobe.js), gerendert wie
+    // ein Teil-Export: ohne Verzeichnisse, Titelei-Bausteine und Anhang.
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');
-
     updateJob(jobId, { progress: 50, statusText: 'job.phase.renderDocx' });
-    // Buch-ID aus dem Bundle; ohne Buch faellt nur der Buch-Scope auf seine
-    // eigene ID zurueck (bei Kapitel/Seite ist entityId keine Buch-ID).
-    const bookId = bookIdOf(book) ?? (scope === 'book' ? entityId : null);
-    const settings = bookId ? getBookSettings(bookId) : null;
-    const lang = settings?.language || 'de';
-    const opts = { lang, region: settings?.region || null, config: profile.config, scope };
-    if (bookId) {
-      // Quellenverzeichnis + Kurzbeleg-Kontext der gerenderten Einheit
-      // (lib/bibliography.js). Nummern im numerischen Stil folgen der Einheit.
-      opts.bibliography = await buildBibliography({
-        bookId,
-        pageIds: scope === 'book' ? null : pageIdsFromGroups(bundle.groups),
-        userEmail,
-      });
-      const meta = bp.getMeta(bookId);
-      opts.meta = meta;
-      // Publikationsname (book_publication.author_name) uebersteuert den Account-Namen.
-      opts.author = (meta.author_name || '').trim() || _resolveAuthor(bookId);
-    } else {
-      opts.author = '';
-    }
-
-    let buffer = await buildDocxProfile(bundle, opts);
-    if (!Buffer.isBuffer(buffer)) buffer = Buffer.from(buffer);
+    const { buffer, bundle, opts } = await renderBookDocx({
+      scope, entityId, config: profile.config, userEmail, includeSubchapters, snapshotId, leseprobe, review,
+    });
 
     if (ctrl?.signal.aborted) throw new Error('job.cancelled');
 
-    const filename = buildExportFilename({ prefix: scope, slug: resolveSlug(bundle), ext: 'docx', date: new Date() });
+    const filename = buildExportFilename({ prefix: leseprobe ? 'leseprobe' : scope, slug: resolveSlug(bundle), ext: 'docx', date: new Date() });
+    const lp = bundle.leseprobe;
+    const lpDetail = lp ? `, leseprobe=${lp.n} ${lp.unit} → ${lp.pages} Abschnitt(e), ${lp.chars} Zeichen` : '';
     docxResults.set(jobId, { buffer, mime: DOCX_MIME, filename });
     _scheduleResultCleanup(jobId);
 
-    log.info(`Word-Dokument generiert «${filename}» (${Math.round(buffer.length / 1024)} KB, scope=${scope}${snapshotId ? `, fassungId=${snapshotId}` : ''}, profile=${profile.name})`);
+    const rv = opts.reviewThreads ? `, Änderungen=${opts.reviewThreads.length}` : '';
+    log.info(`Word-Dokument generiert «${filename}» (${Math.round(buffer.length / 1024)} KB, scope=${scope}${snapshotId ? `, fassungId=${snapshotId}` : ''}${lpDetail}${rv}, profile=${profile.name})`);
     completeJob(jobId, {
       ready: true, size: buffer.length, mime: DOCX_MIME, filename, scope, profileName: profile.name,
+      ...(lp ? { leseprobe: { unit: lp.unit, n: lp.n, pages: lp.pages, chars: lp.chars } } : {}),
     });
   } catch (e) {
     if (e?.name === 'AbortError' || e?.message === 'job.cancelled') { failJob(jobId, e); return; }
@@ -136,6 +108,9 @@ router.post('/docx-export', jsonBody, async (req, res) => {
   const profileId = toIntId(req.body?.profile_id || req.body?.profileId);
   if (!entityId || !profileId) return res.status(400).json({ error_code: 'ENTITY_OR_PROFILE_REQUIRED' });
   const includeSubchapters = scope === 'chapter' && (req.body?.include_subchapters === true || req.body?.includeSubchapters === true);
+  // Leseprobe ({ unit: 'chapters'|'normseiten', n }) nur auf das ganze Buch.
+  const leseprobe = parseLeseprobe(req.body?.leseprobe);
+  if (leseprobe === undefined || (leseprobe && scope !== 'book')) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'leseprobe' } });
 
   // Buch-ID + Buch-ACL vor jeder Bestandsfrage (Profil, Fassung).
   const bookId = await resolveExportBookId(req, res, scope, entityId);
@@ -150,12 +125,17 @@ router.post('/docx-export', jsonBody, async (req, res) => {
     return res.status(404).json({ error_code: 'SNAPSHOT_NOT_FOUND' });
   }
 
-  const dedupId = `${scope}:${entityId}:${profileId}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}`;
+  // Mit Änderungsverfolgung nur auf dem Live-Text (eine Fassung trägt andere
+  // Stellen) und nur, wer die Kommentare in den Leisten sieht.
+  const role = resolveBookRole(req, bookId);
+  const review = req.body?.include_review === true && !snapshotId && hasMinRole(role, SHARE_CREATE_MIN_ROLE)
+    ? { allLinks: role === 'owner' } : null;
+  const dedupId = `${scope}:${entityId}:${profileId}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}${leseprobe ? `:lp-${leseprobe.unit}-${leseprobe.n}` : ''}${review ? ':rv' : ''}`;
   const existing = findActiveJobId('docx-export', dedupId, userEmail);
   if (existing) return res.json({ jobId: existing, deduplicated: true });
 
   const jobId = createJob('docx-export', bookId, userEmail, 'job.label.docxExport', { profile: profile.name }, dedupId);
-  enqueueJob(jobId, () => runDocxExportJob(jobId, { scope, entityId, profileId, includeSubchapters, snapshotId, userEmail }));
+  enqueueJob(jobId, () => runDocxExportJob(jobId, { scope, entityId, profileId, includeSubchapters, snapshotId, leseprobe, review, userEmail }));
   res.status(202).json({ jobId });
 });
 

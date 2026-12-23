@@ -42,9 +42,9 @@
                              :placeholder="$app.t('admin.profiles.inheritPlaceholder')">
                       <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'timeout_ms')"></span>
                     </label>
-                    <label class="card-form-row">
-                      <span class="card-form-label" x-text="$app.t('admin.settings.label.tierThink')"></span>
-                      <div x-data="combobox($app.t('admin.settings.label.tierThink'))"
+                    <div class="card-form-row" x-id="['fld']">
+                      <span class="card-form-label" :id="$id('fld')" x-text="$app.t('admin.settings.label.tierThink')"></span>
+                      <div x-data="radioGroup()" :aria-labelledby="$id('fld')"
                            x-modelable="value" x-model="adminProfilesForm.tiers[tier].think"
                            x-effect="options = [
                              { value: '',    label: $app.t('admin.profiles.inherited') },
@@ -52,7 +52,7 @@
                              { value: 'off', label: $app.t('admin.settings.option.tierThinkOff') },
                            ]"></div>
                       <span class="card-form-hint" x-text="adminProfilesTierHint(tier, 'think')"></span>
-                    </label>
+                    </div>
                     <label class="card-form-row">
                       <span class="card-form-label" x-text="$app.t('admin.settings.label.reasoningBudget')"></span>
                       <input type="text" x-data="numInput({ integer: true, min: 0, max: 200000 })"

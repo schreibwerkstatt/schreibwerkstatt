@@ -71,15 +71,23 @@ export const accessMethods = {
     this.shareBusy = true;
     this.bookAccessError = '';
     this.shareInviteMessage = '';
+    this.shareInviteUrl = '';
     try {
       try {
         await sendJson(`/books/${bookId}/share`, 'POST', { email, role });
       } catch (shareErr) {
         if (shareErr?.code !== 'USER_NOT_FOUND' || !this.shareCanInvite()) throw shareErr;
-        await sendJson('/me/invite', 'POST', { email });
+        const j = await sendJson('/me/invite', 'POST', { email });
         this.shareEmail = '';
-        this.shareInviteMessage = window.__app.t('book.share.inviteSent', { email });
-        this._flash('shareInviteMessage', 6000, '');
+        if (j?.mail?.sent) {
+          this.shareInviteMessage = window.__app.t('book.share.inviteSent', { email });
+          this._flash('shareInviteMessage', 6000, '');
+        } else {
+          // Keine Mail (Mailer aus oder Versand gescheitert): der Link muss von
+          // Hand weiter — er bleibt stehen, bis der Dialog neu öffnet.
+          this.shareInviteMessage = window.__app.t('book.share.inviteCreatedNoMail', { email });
+          this.shareInviteUrl = j?.inviteUrl || '';
+        }
         return;
       }
       this.shareEmail = '';

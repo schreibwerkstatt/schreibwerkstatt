@@ -350,7 +350,7 @@ WICHTIG:
 - Dies ist ein Roman. Bewusst fiktive Elemente (erfundene Orte/Personen/Institutionen, kontrafaktische Handlung, künstlerische Freiheit) sind KEIN Fehler. Melde nur, wenn eine als real gemeinte, konkret überprüfbare Tatsachenbehauptung nachweislich falsch ist (falsches Datum, falsche Geografie, sachlich unmögliche Angabe).
 - Nur «falsch», wenn du eine konkrete, seriöse Quelle findest, die der Aussage klar widerspricht. Nenne die URL in «quelle».
 - Findest du keine belastbare Quelle oder ist die Aussage plausibel/nicht eindeutig fiktiv-oder-falsch trennbar: «unklar» (kein Befund).
-- Stimmt die Aussage mit der Realität überein: «korrekt».
+- Stimmt die Aussage mit der Realität überein: «korrekt». Nenne die bestätigende URL in «quelle».
 - «beschreibung» (nur bei «falsch»): 1 Satz, was real gilt und worin die Abweichung besteht — als Hinweis formuliert, nicht als Vorwurf.${webSearchMode === 'searxng' ? _SEARXNG_BLOCK : ''}
 
 Antworte mit diesem JSON-Schema:
@@ -359,7 +359,7 @@ Antworte mit diesem JSON-Schema:
   "urteil": "korrekt|falsch|unklar",
   "schwere": "kritisch|mittel|niedrig",
   "beschreibung": "1 Satz (nur bei urteil=falsch, sonst leer)",
-  "quelle": "belegende URL (nur bei urteil=falsch, sonst leer)",
+  "quelle": "belegende URL (bei urteil=falsch oder korrekt, bei unklar leer)",
   "empfehlung": "1 Satz Korrektur-/Prüfhinweis (nur bei urteil=falsch, sonst leer)"
 }`;
 }

@@ -14,8 +14,8 @@
           <div x-show="deviceTokensJustCreated" x-cloak class="status-banner status-banner--ok device-tokens-reveal">
             <strong x-text="$app.t('profile.devices.justCreatedTitle')"></strong>
             <p class="muted-msg muted-msg--sm" x-text="$app.t('profile.devices.justCreatedHint')"></p>
-            <div class="device-tokens-reveal-row">
-              <code class="device-tokens-plain" x-text="deviceTokensJustCreated?.plain_token"></code>
+            <div class="copy-field">
+              <code class="copy-field-value" x-text="deviceTokensJustCreated?.plain_token"></code>
               <button x-data="copyButton({ text: () => deviceTokensJustCreated?.plain_token })"></button>
               <button type="button" @click="deviceTokensDismissPlain()" x-text="$app.t('common.hide')"></button>
             </div>
@@ -49,23 +49,22 @@
   
           <div class="device-tokens-list" x-show="deviceTokensList.length">
             <template x-for="t in deviceTokensList" :key="t.id">
-              <div class="device-tokens-row" :class="t.revoked_at ? 'is-revoked' : ''">
+              <div class="device-tokens-row" :class="deviceTokenStatus(t) === 'revoked' ? 'is-revoked' : ''">
                 <div class="device-tokens-row-main">
                   <span class="device-tokens-name truncate" x-text="t.device_name"></span>
                   <span class="badge badge-neutral" x-text="deviceTokenScopeLabel(t)"></span>
-                  <span class="badge"
-                        :class="t.revoked_at ? 'badge-err' : (t.expires_at && t.expires_at < new Date().toISOString() ? 'badge-warn' : 'badge-ok')"
-                        x-text="t.revoked_at ? $app.t('profile.devices.status.revoked') : (t.expires_at && t.expires_at < new Date().toISOString() ? $app.t('profile.devices.status.expired') : $app.t('profile.devices.status.active'))"></span>
+                  <span class="badge" :class="deviceTokenStatusBadge(t)"
+                        x-text="$app.t('profile.devices.status.' + deviceTokenStatus(t))"></span>
                 </div>
                 <span class="device-tokens-meta muted-msg muted-msg--sm">
                   <span x-text="$app.t('profile.devices.lastUsed') + ': '"></span>
-                  <span x-text="t.last_used_at ? new Date(t.last_used_at).toLocaleString($store.shell.uiLocale, $app.tzOpts()) : $app.t('profile.devices.never')"></span>
+                  <span x-text="deviceTokenLastUsed(t)"></span>
                 </span>
                 <button type="button" class="device-tokens-action"
-                        x-show="!t.revoked_at" @click="deviceTokensRevoke(t.id)"
+                        x-show="deviceTokenStatus(t) === 'active'" @click="deviceTokensRevoke(t.id)"
                         x-text="$app.t('profile.devices.revokeButton')"></button>
                 <button type="button" class="device-tokens-action"
-                        x-show="t.revoked_at" @click="deviceTokensDelete(t.id)"
+                        x-show="deviceTokenStatus(t) !== 'active'" @click="deviceTokensDelete(t.id)"
                         x-text="$app.t('profile.devices.deleteButton')"></button>
               </div>
             </template>

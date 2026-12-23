@@ -5,7 +5,8 @@
      Schalter: Volle Breite, Steuerzeichen (CSS-Dekoration ¶/↵, editorPrefs),
      Titel-Kopf (nur publizistische Bücher, editorPrefs), Entitäten-Markierung
      (Buch-Setting book_settings.entities_enabled, PUT
-     /booksettings/:id/entities-enabled). Eigener Wrapper um menu(), damit
+     /booksettings/:id/entities-enabled), Stilmarkierungen samt Kategorien
+     (Benutzereinstellung app_users.style_marks, Event an editorStyleMarksCard). Eigener Wrapper um menu(), damit
      die unlayered `.menu-anchor { display: inline-flex }` keine Layout-Regel
      der Leiste schlagen muss (icons.css-Unlayered-Falle). -->
 <span class="page-editor-toolbar__view">
@@ -57,6 +58,36 @@
       <svg class="icon" aria-hidden="true"><use href="/icons.svg#heading"/></svg>
       <span x-text="pageEditorShowHead ? t('headline.head.off') : t('headline.head.on')"></span>
     </button>
+    <div class="context-menu-sep" role="separator"></div>
+    <button :aria-checked="$store.shell.styleMarks.enabled" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+            :class="{ 'context-menu-item--on': $store.shell.styleMarks.enabled }"
+            @click.stop="toggleStyleMarks()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#spell-check"/></svg>
+      <span x-text="t('styleMarks.menuEnabled')"></span>
+    </button>
+    <button :aria-checked="!!$store.shell.styleMarks.readability" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+            :class="{ 'context-menu-item--on': !!$store.shell.styleMarks.readability }"
+            @click.stop="toggleReadabilityMarks()">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#activity"/></svg>
+      <span x-text="t('readability.menu')"></span>
+    </button>
+    <template x-if="$store.shell.styleMarks.enabled">
+      <div role="group" :aria-label="t('styleMarks.menu')">
+        <template x-for="k in styleMarkKinds()" :key="k">
+          <button :aria-checked="$store.shell.styleMarks.cats[k]" type="button" class="context-menu-item context-menu-item--icon" role="menuitemcheckbox"
+                  :class="{ 'context-menu-item--on': $store.shell.styleMarks.cats[k] }"
+                  @click.stop="toggleStyleMarks(k)">
+            <svg class="icon" aria-hidden="true"><use :href="$store.shell.styleMarks.cats[k] ? '/icons.svg#check' : '/icons.svg#minus'"/></svg>
+            <span x-text="t('styleMarks.kind.' + k)"></span>
+          </button>
+        </template>
+        <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem"
+                @click="styleMarksTipAtCaret()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#circle-help"/></svg>
+          <span x-text="t('styleMarks.menuTipAtCaret')"></span>
+        </button>
+      </div>
+    </template>
   </div>
  </span>
 </span>

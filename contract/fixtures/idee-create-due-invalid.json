@@ -1,0 +1,16 @@
+{
+  "operation": "POST /ideen",
+  "request": {
+    "method": "POST",
+    "path": "/ideen",
+    "body": {
+      "book_id": 7001,
+      "content": "x",
+      "due_date": "31.03.2027"
+    }
+  },
+  "status": 400,
+  "response": {
+    "error_code": "INVALID_DUE_DATE"
+  }
+}

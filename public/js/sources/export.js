@@ -320,7 +320,10 @@ function _ris(sources) {
     add('SP', sp);
     add('EP', ep);
     add('DO', s.doi);
-    add('SN', s.isbn || s.issn);
+    // Je Nummer eine SN-Zeile: ein Reihenband traegt ISBN und ISSN, der Import
+    // (lib/bib-parse.js) ordnet jede Zeile nach ihrer Form zu.
+    add('SN', s.isbn);
+    add('SN', s.issn);
     add('UR', s.url);
     add('Y2', s.accessed_at);
     add('N1', s.note);

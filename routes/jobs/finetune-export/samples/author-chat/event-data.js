@@ -287,7 +287,7 @@ function loadEventData(ctx) {
       typ: ev.typ, subtyp: ev.subtyp, subtypLabel: subtypLabel(ev.subtyp, langIsEn),
       kindPhrase: eventKindPhrase(ev.typ, ev.subtyp, langIsEn),
       bedeutung: ev.bedeutung, storyline,
-      kapitel, pageIds,
+      kapitel, chapterIds, pageIds,
       figs, scenes,
     };
     e.excerpt = eventExcerpt(e, { pageById, maxChars });

@@ -2,10 +2,14 @@
 
 const { createHash } = require('crypto');
 const { escapeRegex: escapeRe } = require('../../../../lib/regex-escape');
+const { quoteSpans } = require('./text');
 
+// Deterministischer Pseudo-Zufallswert in [0, 1) aus `seed` und `id`. 32 Bit
+// Auflösung: bei zehntausenden Samples gäbe es mit 16 Bit viele Gleichstände,
+// und die Reihenfolge hinge an der Sortierstabilität statt am Seed.
 function hashSplit(id, seed) {
   const h = createHash('sha1').update(String(seed || 0) + '|' + id).digest();
-  return ((h[0] << 8) | h[1]) / 0xffff;
+  return h.readUInt32BE(0) / 0x100000000;
 }
 
 // Robustes Label aus einem Listenelement extrahieren. Akzeptiert:
@@ -78,15 +82,57 @@ const SPEECH_VERBS =
   + 'said|says|asked|asks|replied|replies|whispered|whispers|shouted|shouts|'
   + 'murmured|muttered|answered|exclaimed|added|cried|yelled|hissed';
 
+// Personalpronomen eines Begleitsatzes («sagte er», «he said»): spricht ein
+// Pronomen, ist der Sprecher aus dem Namen im Umfeld nicht ablesbar — in der
+// Ich-Erzählung steht dort oft gerade die Angesprochene.
+const PRONOUNS = 'ich|er|sie|du|wir|ihr|es|man|i|he|she|we|they|you';
+const PRONOUN_AFTER = new RegExp('^\\s*[,.!?…–—-]*\\s*(?:'
+  + '(?:' + SPEECH_VERBS + ')\\s+(?:' + PRONOUNS + ')'
+  + '|(?:' + PRONOUNS + ')\\s+(?:' + SPEECH_VERBS + ')'
+  + ')' + NA, 'iu');
+const PRONOUN_BEFORE = new RegExp(NB + '(?:'
+  + '(?:' + SPEECH_VERBS + ')\\s+(?:' + PRONOUNS + ')'
+  + '|(?:' + PRONOUNS + ')\\s+(?:' + SPEECH_VERBS + ')'
+  + ')' + NA + '[^.!?\\n]{0,20}:\\s*$', 'iu');
+
+// Text mit allen Zitaten durch Leerzeichen ersetzt (gleiche Länge, gleiche
+// Indizes): ein Name in einem Zitat ist meist Anrede («Anna, komm!») und sagt
+// nichts über den Sprecher. Letztes Ergebnis gemerkt — der Dialog-Sampler
+// fragt für jedes Zitat eines Abschnitts mit demselben Text.
+let maskCache = { text: null, masked: '' };
+function maskQuotes(text) {
+  if (maskCache.text === text) return maskCache.masked;
+  let masked = '';
+  let pos = 0;
+  for (const s of quoteSpans(text)) {
+    masked += text.slice(pos, s.start) + ' '.repeat(s.end - s.start);
+    pos = s.end;
+  }
+  masked += text.slice(pos);
+  maskCache = { text, masked };
+  return masked;
+}
+
 // Ordnet einem Zitat genau dann einen Sprecher zu, wenn die Zuordnung
-// eindeutig ist: entweder kommt im Fenster nur EINE Figur vor, oder bei
-// mehreren klebt genau eine an einem Redeverb. Sonst `null` — lieber kein
-// Sample als ein falsch attribuiertes. Falsche „Wer sagt X?"-Fakten sind in
-// einem Memorisierungs-Datensatz aktiv schädlich.
+// eindeutig ist: entweder kommt im Fenster (ausserhalb anderer Zitate) nur
+// EINE Figur vor, oder bei mehreren klebt genau eine an einem Redeverb.
+// Steht direkt am Zitat ein Begleitsatz mit Pronomen («sagte ich», «fragte
+// sie»), gibt es keinen Sprecher. Bei geteilter Rede zählt der Begleitsatz
+// zwischen den Teilen mit. Sonst `null` — lieber kein Sample als ein falsch
+// attribuiertes. Falsche „Wer sagt X?"-Fakten sind in einem
+// Memorisierungs-Datensatz aktiv schädlich.
 function findSpeaker(text, quoteStart, quoteEnd, figureNames) {
-  const pre = text.slice(Math.max(0, quoteStart - 280), quoteStart);
-  const post = text.slice(quoteEnd, quoteEnd + 280);
-  const window = pre + ' \u0000 ' + post;
+  const masked = maskQuotes(text);
+  const inner = masked.slice(quoteStart, quoteEnd);
+  const innerTag = inner.trim();
+  const after = masked.slice(quoteEnd, quoteEnd + 80);
+  const before = masked.slice(Math.max(0, quoteStart - 80), quoteStart);
+  if (PRONOUN_AFTER.test(after) || PRONOUN_BEFORE.test(before)
+    || (innerTag && PRONOUN_AFTER.test(innerTag))) return null;
+
+  const pre = masked.slice(Math.max(0, quoteStart - 280), quoteStart);
+  const post = masked.slice(quoteEnd, quoteEnd + 280);
+  const window = pre + ' \u0000 ' + innerTag + ' \u0000 ' + post;
 
   const present = figureNames.filter(name =>
     nameRegex(name).test(window));
@@ -100,8 +146,12 @@ function findSpeaker(text, quoteStart, quoteEnd, figureNames) {
   if (distinct.length === 1) return distinct[0];
 
   // Mehrdeutig → über Redeverb-Adjazenz in der engen Zone ums Zitat auflösen.
-  const tight = text.slice(quoteEnd, quoteEnd + 60)
-    + ' \u0000 ' + text.slice(Math.max(0, quoteStart - 60), quoteStart);
+  // Trenner ist ein Zeilenumbruch: den schliessen die Adjazenz-Muster aus, ein
+  // Redeverb am Ende des einen Stücks greift so nicht auf einen Namen im
+  // nächsten.
+  const tight = masked.slice(quoteEnd, quoteEnd + 60)
+    + ' \n ' + innerTag
+    + ' \n ' + masked.slice(Math.max(0, quoteStart - 60), quoteStart);
   const adjacent = distinct.filter(name => {
     const n = escapeRe(name);
     const re1 = new RegExp(NB + n + NA + '[^.!?\\n]{0,15}' + NB + '(?:' + SPEECH_VERBS + ')' + NA, 'iu');

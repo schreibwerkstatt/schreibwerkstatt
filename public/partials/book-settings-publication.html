@@ -122,12 +122,9 @@
           <template x-for="(s, i) in (bookPublication.extra_sections || [])" :key="i">
             <div class="pub-matter-card">
               <div class="card-section-head">
-                <div class="seg-toggle" role="group" :aria-label="$app.t('publication.matter.placement')">
-                  <button type="button" :class="{ 'seg-toggle--active': (s.placement || 'back') === 'front' }" :aria-pressed="(s.placement || 'back') === 'front'"
-                          @click="s.placement = 'front'" x-text="$app.t('publication.matter.front')"></button>
-                  <button type="button" :class="{ 'seg-toggle--active': (s.placement || 'back') === 'back' }" :aria-pressed="(s.placement || 'back') === 'back'"
-                          @click="s.placement = 'back'" x-text="$app.t('publication.matter.back')"></button>
-                </div>
+                <div x-data="segToggle({ label: () => $app.t('publication.matter.placement'), controlled: true })"
+                     x-effect="value = s.placement || 'back'; options = [{ value: 'front', label: $app.t('publication.matter.front') }, { value: 'back', label: $app.t('publication.matter.back') }]"
+                     @seg-change="s.placement = $event.detail"></div>
                 <button type="button" class="btn-compact danger" @click="removeExtraSection(i)" x-text="$app.t('common.remove')"></button>
               </div>
               <input type="text" class="card-form-input" x-model="s.title" maxlength="200" :placeholder="$app.t('publication.matter.titlePlaceholder')" :aria-label="$app.t('publication.matter.titlePlaceholder')" data-spellcheck="spelling">
@@ -136,10 +133,8 @@
                 <input type="text" class="card-form-input" x-model="s.link_url" maxlength="500" :placeholder="$app.t('publication.matter.linkUrlPlaceholder')" :aria-label="$app.t('publication.matter.linkUrlPlaceholder')">
                 <input type="text" class="card-form-input" x-model="s.link_label" maxlength="200" :placeholder="$app.t('publication.matter.linkLabelPlaceholder')" :aria-label="$app.t('publication.matter.linkLabelPlaceholder')" data-spellcheck="spelling">
               </div>
-              <label class="form-check">
-                <input type="checkbox" x-model="s.toc">
-                <span class="form-check-title" x-text="$app.t('publication.matter.toc')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('publication.matter.toc') })"
+                   x-modelable="value" x-model="s.toc"></div>
             </div>
           </template>
           <button type="button" class="btn-compact" @click="addExtraSection()" x-text="$app.t('publication.matter.add')"></button>
@@ -152,6 +147,10 @@
         <div class="card-form-row">
           <label class="card-form-label" for="pub-description" x-text="$app.t('publication.description')"></label>
           <textarea id="pub-description" class="card-form-textarea" rows="4" x-model="bookPublication.description" maxlength="4000" data-spellcheck="spelling"></textarea>
+        </div>
+        <div class="expose-actions" x-show="canAdoptBuchKontextAsKlappentext()" x-cloak>
+          <button type="button" class="btn-compact" @click="adoptBuchKontextAsKlappentext()" x-text="$app.t('publication.adoptBuchKontext')"></button>
+          <span class="muted-msg" x-text="$app.t('publication.adoptBuchKontextHint')"></span>
         </div>
         <div class="card-form-row">
           <label class="card-form-label" for="pub-zielgruppe" x-text="$app.t('publication.zielgruppe')"></label>

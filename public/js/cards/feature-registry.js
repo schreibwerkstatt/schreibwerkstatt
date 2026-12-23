@@ -153,8 +153,9 @@ export const FEATURES = [
     aliases: ['fassung','fassungen','version','versionen','meilenstein','milestone','snapshot','snapshots','manuskript','vergleich','diff','revision'] },
   // Einreichungen an Agenturen/Verlage/Wettbewerbe: Liste mit Status, Unterlagen,
   // Nachfass-Datum; friert beim Einreichen die Fassung ein. Lesen viewer, schreiben editor.
-  { key: 'submissions',    kind: 'toggle', group: 'export', labelKey: 'tile.submissions',    descKey: 'tile.submissions.desc',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    requiresBook: true, minRole: 'editor',
+  { key: 'submissions',    kind: 'toggle', group: 'export', labelKey: 'tile.submissions',    descKey: 'tile.submissions.desc',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    requiresBook: true, minRole: 'viewer',
     aliases: ['einreichung','einreichungen','einreichen','agentur','literaturagentur','verlag','verlage','bewerbung','wettbewerb','stipendium','absage','zusage','submission','query','agent','publisher'] },
+  { key: 'druckreife', kind: 'toggle', group: 'export', labelKey: 'tile.druckreife', descKey: 'tile.druckreife.desc', flag: 'showDruckreifeCard', toggle: 'toggleDruckreifeCard', requiresBook: true, minRole: 'viewer', aliases: ['druckreife','druckreif','fertig','checkliste','export','offen','todo','isbn','preflight','readiness','checklist'] },
   // Export: viewer reicht (Lese-Zugang impliziert Export).
   { key: 'export',         kind: 'toggle', group: 'export', labelKey: 'tile.export',         descKey: 'tile.export.desc',         flag: 'showExportCard',         toggle: 'toggleExportCard',         requiresBook: true, minRole: 'viewer',
     aliases: ['download','pdf','epub','html','txt','markdown','md','herunterladen','speichern'] },
@@ -218,7 +219,7 @@ export const ACTIONS = [
     aliases: ['help','hotkeys','tasten','keyboard','hilfe','shortcuts'],
     run: (root) => { root.toggleShortcutsOverlay(); } },
   // Leiste neben dem Notebook-Editor (editor/aside-hotkeys.js, dieselben Wege
-  // wie ⌘/Strg+Shift+1/2). `requiresPageAside`: nur gelistet, solange ein
+  // wie ⌘/Strg+Shift+1/2/3). `requiresPageAside`: nur gelistet, solange ein
   // Abschnitt im Notebook-Editor offen ist und die Leiste dort aufgehen darf.
   { key: 'action.pageChat',       kind: 'action', group: 'app', labelKey: 'palette.action.pageChat',  descKey: 'palette.action.pageChat.desc',
     requiresPageAside: 'chat',
@@ -228,6 +229,8 @@ export const ACTIONS = [
     requiresPageAside: 'ideen',
     aliases: ['ideen','idee','ideas','notiz','pendenz','todo','merken'],
     run: (root) => root.openPageAsideFromKeyboard('ideen', { fromPalette: true }) },
+  { key: 'action.pageAblage',     kind: 'action', group: 'app', labelKey: 'palette.action.pageAblage', descKey: 'palette.action.pageAblage.desc', requiresPageAside: 'ablage',
+    aliases: ['ablage','stash','zwischenablage','ausgeschnitten','gestrichen','passage','passagen','aufheben','parking lot','cuts'], run: (root) => root.openPageAsideFromKeyboard('ablage', { fromPalette: true }) },
   { key: 'action.myStats',        kind: 'action', group: 'app', labelKey: 'mystats.title',           descKey: 'mystats.desc',
     aliases: ['statistik','stats','gesamt','zeichen','wörter','woerter','words','total','schreibstatistik','overview','profil','jobs','laufzeit','tokens','kosten'],
     run: (root) => { root.toggleMyStatsCard(); } },
@@ -430,6 +433,7 @@ export const EXCLUSIVE_CARDS = [
   { key: 'search',         flag: 'showSearchCard',         toggle: 'toggleSearchCard',         onReclick: 'refresh', partial: 'search' },
   { key: 'shareLinks',     flag: 'showShareLinksCard',     toggle: 'toggleShareLinksCard',     onReclick: 'refresh', requiresBook: true, partial: 'share-links' },
   { key: 'submissions',    flag: 'showSubmissionsCard',    toggle: 'toggleSubmissionsCard',    onReclick: 'refresh', requiresBook: true, partial: 'submissions' },
+  { key: 'druckreife',     flag: 'showDruckreifeCard',     toggle: 'toggleDruckreifeCard',     onReclick: 'refresh', requiresBook: true, partial: 'druckreife' },
   { key: 'help',           flag: 'showHelpCard',           toggle: 'toggleHelpCard',           onReclick: 'close', partial: 'help' },
   { key: 'onboarding',     flag: 'showOnboardingCard',     toggle: 'toggleOnboardingCard',     onReclick: 'refresh', partial: 'onboarding' },
 ];
@@ -522,11 +526,8 @@ export function featureCtx() {
     buchtyp: (typeof root.currentBuchtyp === 'function' ? root.currentBuchtyp() : null) || null,
     cloudModelEffective: (window.Alpine.store('config')?.effectiveProviderClass || 'cloud') === 'cloud',
     config: configFlags(),
-    // Leiste neben dem Notebook-Editor (action.pageChat/pageIdeen).
-    pageAside: {
-      chat: !!root.canOpenPageAside?.('chat'),
-      ideen: !!root.canOpenPageAside?.('ideen'),
-    },
+    // Leiste neben dem Notebook-Editor (action.pageChat/pageIdeen/pageAblage).
+    pageAside: Object.fromEntries(['chat', 'ideen', 'ablage'].map(s => [s, !!root.canOpenPageAside?.(s)])),
   };
 }
 export function configSatisfied(feature, config) {

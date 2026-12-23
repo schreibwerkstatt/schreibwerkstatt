@@ -9,7 +9,10 @@
   padding-top: var(--space-lg);
 }
 
-.admin-settings-section label {
+/* Feld-Hülle: <label> eines Textfelds bzw. die Radio-Gruppe eines kleinen
+   settingField-select. Radio-Optionen sind selbst <label> und bleiben aussen vor. */
+.admin-settings-section label:not(.form-radio-option),
+.setting-field__group {
   display: grid;
   gap: var(--space-sm);
   font-size: var(--font-size-sm);

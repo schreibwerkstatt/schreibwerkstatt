@@ -1,0 +1,65 @@
+<!-- @expects msg -->
+<!--
+  Fragment (per String-Include in recherche-chat.html, in der Nachrichten-Schleife;
+  Scope: `msg`): Vorschläge der Verlagsrecherche — Verlag, Agentur, Wettbewerb,
+  Stipendium als geplante Einreichung oder ein Vergleichstitel für die
+  Publikationsangaben (Werkzeug propose_submission).
+  Methoden: chat/research-chat-submissions.js. Jeder Vorschlag einzeln übernehmen
+  oder verwerfen. Alle KI-Felder per x-text — kein x-html.
+-->
+<template x-if="msg.role === 'assistant' && researchSubmissionProposals(msg).length">
+  <div class="chat-vorschlaege chat-vorschlaege--wide research-chat-submissions">
+    <template x-for="e in researchSubmissionProposals(msg)" :key="e.idx">
+      <div class="chat-vorschlag chat-vorschlag--stacked"
+           :class="{ 'chat-vorschlag--applied': researchSubmissionState(e.p) === 'applied', 'chat-vorschlag--discarded': researchSubmissionState(e.p) === 'discarded' }">
+        <div class="chat-vorschlag-header">
+          <span class="chat-vorschlag-label" x-text="researchSubmissionLabel(e.p)"></span>
+          <span class="chat-vorschlag-actions" x-show="$app.canEdit()">
+            <button type="button" class="chat-vorschlag-btn" x-show="researchSubmissionState(e.p) === 'open'"
+                    @click="applyResearchSubmission(msg, e.idx)" :disabled="isResearchSubmissionBusy(msg, e.idx)">
+              <span x-show="isResearchSubmissionBusy(msg, e.idx)" class="spinner"></span>
+              <span x-text="researchSubmissionApplyLabel(e.p)"></span>
+            </button>
+            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="researchSubmissionState(e.p) === 'applied'"
+                    @click="openResearchSubmissionTarget(e.p)"
+                    x-text="$app.t(e.p.type === 'vergleichstitel_add' ? 'recherche.chat.submission.openPublication' : 'recherche.chat.submission.openSubmissions')"></button>
+            <button type="button" class="chat-vorschlag-btn chat-vorschlag-btn--ghost" x-show="researchSubmissionCanDiscard(e.p)"
+                    @click="toggleDiscardResearchSubmission(msg, e.idx)" :disabled="isResearchSubmissionBusy(msg, e.idx)"
+                    x-text="researchSubmissionState(e.p) === 'discarded' ? $app.t('chat.restore') : $app.t('chat.discard')"></button>
+          </span>
+        </div>
+        <div class="chat-vorschlag-title" x-text="researchSubmissionName(e.p)"></div>
+        <div class="chat-vorschlag-diff">
+          <div class="chat-vorschlag-row" x-show="e.p.fields?.contact">
+            <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.contact')"></span>
+            <span x-text="e.p.fields?.contact"></span>
+          </div>
+          <div class="chat-vorschlag-row" x-show="e.p.fields?.vorgaben">
+            <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.vorgaben')"></span>
+            <span class="chat-vorschlag-text" x-text="e.p.fields?.vorgaben"></span>
+          </div>
+          <div class="chat-vorschlag-row" x-show="researchSubmissionLeseprobe(e.p)">
+            <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.leseprobe')"></span>
+            <span x-text="researchSubmissionLeseprobe(e.p)"></span>
+          </div>
+          <template x-for="(u, ui) in (e.p.urls || [])" :key="ui">
+            <div class="chat-vorschlag-row">
+              <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.submission.field.url')"></span>
+              <span class="research-chat-proposal-url-row" :class="{ 'research-chat-proposal-url-row--unverified': isProposalUrlUnverified(u) }">
+                <span class="research-chat-proposal-url-text">
+                  <a class="research-chat-proposal-url url-short truncate" :href="u.url" target="_blank" rel="noopener noreferrer" :data-tip="u.url" x-text="urlText(u)"></a>
+                  <span class="research-chat-proposal-url-host" x-show="proposalUrlHost(u)" x-text="proposalUrlHost(u)"></span>
+                </span>
+                <span class="research-chat-proposal-url-unverified" x-show="isProposalUrlUnverified(u)"
+                      :data-tip="$app.t('recherche.chat.proposalUrlUnverifiedTip')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg><span x-text="$app.t('recherche.chat.proposalUrlUnverified')"></span></span>
+              </span>
+            </div>
+          </template>
+        </div>
+        <div x-show="e.p.begruendung" class="chat-vorschlag-begruendung" x-text="e.p.begruendung"></div>
+        <div class="chat-vorschlag-note" x-show="researchSubmissionNote(e.p)" x-text="researchSubmissionNote(e.p)"></div>
+        <div x-show="e.p._error" class="chat-vorschlag-error" x-text="e.p._error"></div>
+      </div>
+    </template>
+  </div>
+</template>

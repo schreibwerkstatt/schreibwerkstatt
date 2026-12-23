@@ -20,6 +20,7 @@ const { hashSplit } = require('../../lib/names');
 const { bestTier } = require('./relations');
 const { declineName, isRoleName } = require('./naming');
 const { joinList } = require('./events');
+const { genitive } = require('./words');
 
 const LIST_MAX = 6;
 const isWorld = (e) => String(e.typ || '').toLowerCase() === 'extern' || String(e.subtyp || '').toLowerCase().startsWith('extern');
@@ -51,13 +52,16 @@ const T = {
   },
 };
 
-const genOf = (name, langIsEn) => (langIsEn ? (/s$/i.test(name) ? name + "'" : name + "'s")
-  : (/(s|ß|x|z)$/i.test(name) ? name + "'" : name + 's'));
 
 function fillT(tpl, v, langIsEn) {
   let missing = false;
   const out = tpl.replace(/\{(\w+)(?::(akk|dat))?\}/g, (_, k, kasus) => {
-    if (k === 'Xg' || k === 'Yg') return genOf(v[k[0]], langIsEn);
+    // Genitiv aus words.js («Herrn Kochs»); ohne schlichte Form fällt die Vorlage weg.
+    if (k === 'Xg' || k === 'Yg') {
+      const g = genitive(v[k[0]], langIsEn);
+      if (!g) missing = true;
+      return g || '';
+    }
     const val = v[k];
     if (val == null) { missing = true; return ''; }
     if (kasus && !langIsEn && (k === 'X' || k === 'Y')) return declineName(val, kasus) || val;

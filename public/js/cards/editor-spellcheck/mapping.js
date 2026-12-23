@@ -151,6 +151,18 @@ export function buildOffsetTable(root) {
   return { text, positions, protectedRanges };
 }
 
+/** Naechstes Block-Element (dieselben BLOCK_TAGS wie die Absatzgrenzen des
+ *  Streams) ueber `node` innerhalb von `root`, ohne `root` selbst; sonst null. */
+export function blockAncestor(node, root) {
+  if (!node || !root || !root.contains(node)) return null;
+  let el = node.nodeType === 1 ? node : node.parentNode;
+  while (el && el !== root) {
+    if (el.nodeType === 1 && BLOCK_TAGS.has(el.tagName)) return el;
+    el = el.parentNode;
+  }
+  return null;
+}
+
 /** Ueberlappt der LT-Treffer [offset, offset+length) einen geschuetzten Bereich?
  *  Bewusst Ueberlappung, nicht Enthaltensein: ein Treffer, der nur teilweise in
  *  die Quellenangabe reicht, wuerde beim Anwenden ebenfalls Chip-Zeichen ersetzen. */

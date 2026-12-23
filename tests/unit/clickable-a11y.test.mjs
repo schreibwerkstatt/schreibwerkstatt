@@ -16,6 +16,12 @@
 // (Zeile/Spalte). Klickbare Zelle: <button class="heatmap-cell-btn"> in der
 // Zelle; klickbarer Kopf: `.internal-link` am <span> im <th>.
 //
+// Verlaufszeile (`.history-item`, DESIGN.md «History-Item-List»): die Flaeche
+// ist Maus-Abkuerzung ohne Rolle, der Tastaturweg ist der innere Oeffnen-Knopf
+// `<button class="… history-item-open">`. Eine solche Zeile gilt als erreichbar,
+// ohne ALLOW-Eintrag; role=button an der Zeile machte Loeschen & Co. zum Teil
+// eines Knopfs (Knopf im Knopf).
+//
 // Dritte Regel: `.internal-link` traegt kein Aussehen. Das Link-Aussehen ist
 // `.text-link`; Zeilen und Kacheln zeigen Hover ueber ihren eigenen Hintergrund.
 // Darum setzt keine `.internal-link`-Hover-Regel Unterstreichung oder Deckkraft,
@@ -25,6 +31,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { innerOf, HISTORY_OPEN_BTN_RE } from './_helpers/scan.mjs';
 
 const REPO_ROOT = new URL('../../', import.meta.url).pathname;
 const PARTIALS = join(REPO_ROOT, 'public', 'partials');
@@ -56,8 +63,6 @@ const ALLOW = [
     'Delegation auf die Luecken-<button> im gerenderten Diff (diff/diff-skip.js)'],
   ['public/partials/snapshots-compare.html', 'class="revision-diff-body"',
     'Delegation auf die Luecken-<button> im gerenderten Diff (diff/diff-skip.js)'],
-  ['public/partials/page-revisions-row.html', 'class="history-item history-item--clickable page-revisions-row"',
-    'Zeile mit mehreren Knoepfen (Anheften, Wiederherstellen, Sitzung) darf kein role=button sein; Flaeche ist Maus-Abkuerzung, Tastatur ueber den Oeffnen-<button> (Uhrzeit)'],
   ['public/partials/recherche-item.html', 'class="research-item-head research-item-body--clickable"',
     'Zeilenkopf mit Titel-, Stift- und Menue-Knopf darf kein role=button sein; Flaeche klappt per Maus auf/zu, Tastatur ueber den Titel-<button> (aria-expanded)'],
   ['public/partials/recherche-item.html', 'class="research-item-preview research-item-body--clickable"',
@@ -83,6 +88,11 @@ function clickHandlers(attrs) {
     .filter(m => !m[1].split('.').includes('outside') && m[2].trim() !== '');
 }
 
+// Verlaufszeile mit innerem Oeffnen-Knopf (siehe Kopf).
+export function isHistoryRowWithOpenButton(attrs, inner) {
+  return /(?:^|\s)class="history-item\b/.test(attrs) && [...inner.matchAll(HISTORY_OPEN_BTN_RE)].length > 0;
+}
+
 function keyboardReachable(attrs) {
   if (/internal-link/.test(attrs)) return true;
   // Schreibflaeche (Editor) — Klick setzt den Cursor, kein Aktivieren.
@@ -101,6 +111,7 @@ export function findOffenders(files, read, allow = ALLOW) {
     for (const m of src.matchAll(TAG_RE)) {
       const attrs = m[2];
       if (!clickHandlers(attrs).length || keyboardReachable(attrs)) continue;
+      if (isHistoryRowWithOpenButton(attrs, innerOf(src, m.index, m[1]))) continue;
       const hit = allow.findIndex(([f, snip]) => f === file && m[0].includes(snip));
       if (hit >= 0) { used.add(hit); continue; }
       const line = src.slice(0, m.index).split('\n').length;
@@ -222,6 +233,11 @@ test('Selbsttest: Detektor schlaegt an und laesst Erlaubtes durch', () => {
   const r = (f) => fake[f];
   const { offenders } = findOffenders(Object.keys(fake), r, []);
   assert.deepEqual(offenders, ['a.html:1 <div>']);
+  const hist = {
+    'h1.html': '<div class="history-item" @click="o()"><div><span>x</span></div><button type="button" class="history-date history-item-open" @click.stop="o()">d</button></div>',
+    'h2.html': '<div class="history-item" @click="o()"><button class="history-item-delete">x</button></div><button class="history-item-open"></button>',
+  };
+  assert.deepEqual(findOffenders(Object.keys(hist), (f) => hist[f], []).offenders, ['h2.html:1 <div>']);
   assert.deepEqual(findListItemLinks(Object.keys(fake), r), ['f.html:1']);
   assert.deepEqual(findCellLinks(Object.keys(fake), r), ['e.html:1']);
   const btn = { 'g.html': '<button class="text-link">x</button>\n<button class="internal-link">y</button>' };

@@ -1,10 +1,11 @@
 @layer components {
 /* === Edit-Toolbar: Bubble (Inline) + Slash (Block-Transforms) ===
-   Teleportiert nach <body>, deshalb position:fixed. Eckig + textbasiert
-   (keine Icons) gem. Projektästhetik. Im Fokus-Modus strukturell gesperrt. */
+   Teleportiert nach <body>, deshalb position:fixed. Eckig; Fett/Kursiv als
+   Buchstabe, Synonym als Wort, alles Weitere als Icon. Im Fokus-Modus
+   strukturell gesperrt. */
 .edit-bubble-toolbar {
   /* Ecke kommt fertig aus JS (bubble.js#_placeBubble, computePopoverPos):
-     mittig über der Selektion, geklemmt ans sichtbare Band — kein translate. */
+     am Anker aus bubble-anchor.js, geklemmt ans sichtbare Band — kein translate. */
   position: fixed;
   z-index: var(--z-toolbar);
   display: flex;
@@ -16,6 +17,9 @@
   padding: var(--space-3);
 }
 .edit-bubble-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
   background: transparent;
   border: none;
   padding: var(--space-xs) var(--space-10);
@@ -28,15 +32,23 @@
 }
 .edit-bubble-btn:hover { background: var(--color-hover); }
 .edit-bubble-btn:active { background: var(--color-hover-strong); }
+/* Kein Tab-Stopp, aber per Alt+F10 und Pfeilen erreichbar (bubble.js). */
+.edit-bubble-btn:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset-inset); }
+/* Markierung ist schon fett/kursiv. */
+.edit-bubble-btn[aria-pressed="true"] { background: var(--color-hover-strong); }
 .edit-bubble-btn--bold   { font-weight: var(--fw-bold); }
 .edit-bubble-btn--italic { font-style: italic; }
-.edit-bubble-btn--syn    { font-size: var(--font-size-mini); padding-inline: var(--space-sm); border-left: 1px solid var(--color-border); }
-.edit-bubble-btn--link   { display: inline-flex; align-items: center; padding-inline: var(--space-sm); border-left: 1px solid var(--color-border); }
-.edit-bubble-btn--link .icon { width: 1em; height: 1em; }
-.edit-bubble-btn--cite   { display: inline-flex; align-items: center; padding-inline: var(--space-sm); border-left: 1px solid var(--color-border); }
-.edit-bubble-btn--cite .icon { width: 1em; height: 1em; }
-.edit-bubble-btn--msg    { display: inline-flex; align-items: center; gap: var(--space-2xs); padding-inline: var(--space-sm); border-left: 1px solid var(--color-border); }
-.edit-bubble-btn--msg .icon { width: 1em; height: 1em; }
+.edit-bubble-btn--syn    { font-size: var(--font-size-mini); }
+/* Alles hinter Fett/Kursiv: eigene Gruppe mit Trennlinie, gleiche Breite. */
+.edit-bubble-btn--syn,
+.edit-bubble-btn--link,
+.edit-bubble-btn--cite,
+.edit-bubble-btn--xref,
+.edit-bubble-btn--stash,
+.edit-bubble-btn--msg {
+  padding-inline: var(--space-sm);
+  border-left: 1px solid var(--color-border);
+}
 
 /* Link-Bar, Beleg- und Querverweis-Picker: `left`/`top` setzt das JS als
    fertige linke obere Ecke (toolbar/panel-methods.js, gemessen, ans sichtbare

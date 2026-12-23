@@ -70,6 +70,26 @@ test('Stapel-Lektorat (Sidebar): laufender Job zeigt Abbrechen, Abbruch ist kein
   guard.assertClean('Stapel-Lektorat abbrechen');
 });
 
+// Exposé-Reiter der Bucheinstellungen (book-settings/expose.js): eigener Poller
+// in `_exposePollTimer`, Abbrechen über `timer`; der Knopf ist danach wieder frei.
+test('Exposé (Bucheinstellungen): Fortschritt mit Abbrechen, Abbruch ist kein Fehler', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  const bookId = await selectSeededBook(page);
+  await page.route(`**/expose/${bookId}`, json({ latest: null, history: [], normseiten: 0 }));
+  await mockJob(page, '**/jobs/expose', 'job-expose-x');
+  await page.evaluate(() => window.__app.toggleBookSettingsCard());
+  const card = page.locator('.card--settings');
+  await card.locator('.tabs-btn', { hasText: 'Exposé' }).click();
+  const panel = card.locator('[role="tabpanel"]').filter({ has: page.locator('.expose-facts') });
+  const generate = panel.getByRole('button', { name: await tr(page, 'expose.generate') });
+  await generate.click();
+  await cancelAndExpectNeutral(page, panel.locator('.job-progress'), 'job-expose-x');
+  await expect(generate).toBeEnabled();
+  await expect(panel.locator('.card-form-error:visible')).toHaveCount(0);
+  guard.assertClean('Exposé abbrechen');
+});
+
 // Lektorat (stabilisiert, docs/lektorat.md): Prüflauf eines Abschnitts im
 // Notebook-Editor. Der Poller hängt per Abschnitt in `_checkPollTimers` —
 // Abbrechen über `cancelLektoratCheck`, nicht über `timer`.

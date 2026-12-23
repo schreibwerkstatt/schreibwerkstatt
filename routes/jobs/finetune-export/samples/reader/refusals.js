@@ -33,6 +33,7 @@ const {
   FIRST, LAST, COMMON_FIRST, COMMON_LAST, PLACE_A, PLACE_B, FAKE_EVENTS, EVAL_FAKES, REFUSAL_TEXT: T, OFF_TOPIC,
 } = require('./refusal-text');
 const { buildMetaSamples } = require('./meta');
+const { namedFigures, storyHooks } = require('./hooks');
 
 // Paare ohne gehäufte Namen: Runde r paart firsts[i] mit lasts[(i + r) % n].
 function spreadPairs(firsts, lasts, ordered) {
@@ -63,19 +64,25 @@ function buildHaystack(ctx) {
     + '\n' + locRows.map(l => l.name).join(' ').toLowerCase();
 }
 
-// Falsche Rollen für eine Beziehung: plausibel, aber unvereinbar. Plausibel
-// heisst: dieselbe Generation, wenn die falsche Rolle Geschwister oder Partner
-// ist, die ältere, wenn sie Elternteil oder Mentor ist, die jüngere bei Kind
-// oder Schützling (`WRONG_NEEDS`). Die Generation folgt aus dem echten Typ
-// (Eltern +1, Kind −1, Geschwister/Partner 0) oder aus den Geburtsjahren;
-// ist sie unbekannt, entfällt eine generationsgebundene Falschannahme. Keine
-// Prämisse «Renate ist die Mutter ihres Vorgesetzten», kein «Freundin» für
-// eine Ehefrau (im Deutschen mehrdeutig).
+// Falsche Rollen für eine Beziehung: plausibel, aber unvereinbar — nur Rollen,
+// die die echte ausschliessen (Elternteil/Kind/Geschwister/Ehe innerhalb der
+// Familie, Freund/Feind, Vorgesetzter/Mitarbeiter, Mentor/Schützling). Keine
+// verträglichen Paare: Geschwister können Kollegen oder Freunde sein, eine
+// Richtigstellung «nicht seine Freundin, sondern seine Schwester» wäre falsch.
+// Plausibel heisst: dieselbe Generation, wenn die falsche Rolle Geschwister
+// oder Partner ist, die ältere bei Elternteil oder Mentor, die jüngere bei
+// Kind oder Schützling (`WRONG_NEEDS`). Die Generation folgt aus dem echten
+// Typ (Eltern +1, Kind −1, Geschwister/Partner 0) oder aus den Geburtsjahren;
+// ist sie unbekannt, entfällt eine generationsgebundene Falschannahme. Die
+// vertauschte Richtung (Vater ↔ Sohn, Mentor ↔ Schützling) gilt ohne
+// Generationsprüfung: genau diese Verwechslung soll das Modell richtigstellen.
+// Keine Prämisse «Renate ist die Mutter ihres Vorgesetzten», kein «Freundin»
+// für eine Ehefrau (im Deutschen mehrdeutig).
 const WRONG_TYPES = {
-  elternteil: ['mentor', 'vorgesetzter'], kind: ['schuetzling', 'untergebener'], geschwister: ['kollege', 'freund'],
-  ehepartner: ['geschwister', 'ex_partner', 'kollege'], ex_partner: ['geschwister', 'ehepartner'],
-  freund: ['feind', 'kollege'], feind: ['freund'], kollege: ['vorgesetzter', 'freund'], vorgesetzter: ['kollege'],
-  untergebener: ['kollege'], mentor: ['elternteil'], schuetzling: ['kind'], rivale: ['freund'], liebesbeziehung: ['geschwister', 'kollege'],
+  elternteil: ['kind'], kind: ['elternteil'], geschwister: ['ehepartner', 'ex_partner'],
+  ehepartner: ['geschwister', 'ex_partner'], ex_partner: ['geschwister', 'ehepartner'],
+  freund: ['feind'], feind: ['freund'], kollege: ['vorgesetzter'], vorgesetzter: ['untergebener'],
+  untergebener: ['vorgesetzter'], mentor: ['schuetzling'], schuetzling: ['mentor'], liebesbeziehung: ['geschwister'],
 };
 const WRONG_TYP = Object.fromEntries(Object.entries(WRONG_TYPES).map(([k, v]) => [k, v[0]]));
 // Generation von Y gegenüber X, die die falsche Rolle voraussetzt.
@@ -100,7 +107,8 @@ function wrongPremises(X, Y, typY, years, langIsEn) {
   if (!right) return [];
   const out = [];
   for (const wrongTyp of WRONG_TYPES[typY] || []) {
-    if (wrongTyp in WRONG_NEEDS && generation(typY, years[0], years[1]) !== WRONG_NEEDS[wrongTyp]) continue;
+    const swapped = wrongTyp !== typY && wrongTyp === inverseTyp(typY);
+    if (!swapped && wrongTyp in WRONG_NEEDS && generation(typY, years[0], years[1]) !== WRONG_NEEDS[wrongTyp]) continue;
     const wrong = roleNoun(wrongTyp, genderOf(Y), langIsEn);
     if (!wrong || wrong.noun === right.noun) continue;
     out.push({ wrongTyp, vars: { y: Y.name, wrong: rolePhrase(X.name, wrong, wrongTyp, langIsEn), right: rolePhrase(X.name, right, typY, langIsEn) } });
@@ -120,7 +128,7 @@ const MIX_POOL = 300;
 const FP_MAIN_MAX = 3;
 
 function buildRefusalSamples(ctx, push) {
-  const { langIsEn, displayName: book, figRows, opts, eligibleFigIds } = ctx;
+  const { langIsEn, displayName: book, opts } = ctx;
   const seed = opts.valSeed;
   const lang = langIsEn ? 'en' : 'de';
   const t = T[lang];
@@ -132,16 +140,9 @@ function buildRefusalSamples(ctx, push) {
   const portraitQ = (x, key) => fillCase(pick(PORTRAIT_QUESTIONS[lang].core, key), x, decl);
   // Nur benannte Figuren (core-facts/naming.js): keine Falschannahme über
   // «Herr Koch (Primarlehrer)» oder «Renates Vorgesetzter bei der SoBa».
-  const realFigs = figRows
-    .filter(f => f.name && (!eligibleFigIds || eligibleFigIds.has(f.fig_id)) && ctx.figNameInfo?.get(f.fig_id)?.proper !== false)
-    .map(f => ({ ...f, name: ctx.figNameInfo?.get(f.fig_id)?.name || f.name }));
+  const realFigs = namedFigures(ctx);
   const birthYearOf = SURE_BIRTH(ctx);
-  // Zurück zum Buch über die meistgenannten Figuren — ein Ortsname («Frag
-  // mich lieber nach Speisesaal») passt grammatisch selten.
-  const mentions = ctx.figMentions || new Map();
-  const hooks = [...realFigs].filter(f => !/[()]/.test(f.name))
-    .sort((a, b) => (mentions.get(b.fig_id) || 0) - (mentions.get(a.fig_id) || 0))
-    .slice(0, 8).map(f => f.name);
+  const hooks = storyHooks(ctx, realFigs);
   const hookAt = (key) => (hooks.length ? pick(hooks, 'hook|' + key) : (langIsEn ? 'my story' : 'meine Geschichte'));
   const one = (kind, key, q, a, extra = {}) => q && a && push({ id: `refusal|${kind}|${key}`, unit: extra.unit || `ref:${kind}:${key}`, turns: [[q, a]], ...extra });
   const evalFakes = new Set(EVAL_FAKES[lang].map(n => n.toLowerCase()));

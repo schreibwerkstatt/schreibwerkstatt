@@ -65,3 +65,18 @@ test('SCHEMA_RESEARCH_LINK: gültige Struktur mit links-Array', async () => {
   const item = s.properties.links.items;
   assert.deepEqual(Object.keys(item.properties).sort(), ['art', 'grund', 'id']);
 });
+
+test('Verlagsrecherche: propose_submission nur mit submissions, vor final_answer; Prompt nennt es nur dann', async () => {
+  const p = await freshPrompts();
+  for (const webSearchMode of ['anthropic', 'searxng']) {
+    const without = p.buildResearchChatTools({ webSearchMode });
+    const withIt = p.buildResearchChatTools({ webSearchMode, submissions: true });
+    assert.ok(!without.some(t => t.name === 'propose_submission'), webSearchMode);
+    const names = withIt.map(t => t.name);
+    assert.equal(names.indexOf('propose_submission'), names.length - 2, `${webSearchMode}: direkt vor final_answer`);
+    assert.equal(names.at(-1), 'final_answer');
+  }
+  const sys = (toolNames) => p.buildResearchChatAgentSystemPrompt('Buch', null, 6, [], [], {}, { webSearchMode: 'anthropic', toolNames });
+  assert.match(sys(['web_search', 'propose_research_item', 'propose_submission', 'final_answer']), /EINREICHUNG[\s\S]*Vergleichstitel nur/);
+  assert.doesNotMatch(sys(['web_search', 'propose_research_item', 'final_answer']), /propose_submission|EINREICHUNG/);
+});

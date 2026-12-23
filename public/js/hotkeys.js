@@ -42,6 +42,7 @@ export const HOTKEYS = {
   link:          { mod: true, key: 'K' },
   synonym:       { mod: true, shift: true, key: 'S' },
   pageChat:      { mod: true, shift: true, key: '1' },
+  pageAblage:    { mod: true, shift: true, key: '3' },
   undo:          { mod: true, key: 'Z' },
   redo:          { mod: true, shift: true, key: 'Z' },
   find:          { mod: true, key: 'F' },

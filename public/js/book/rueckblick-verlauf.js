@@ -7,6 +7,7 @@
 
 import { fetchJson, localeTag, tzOpts } from '../utils.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { sameData } from '../utils/same-data.js';
 import { quartileLevelFor } from './ymheatmap.js';
 
 // Mehr Zeilen zeigt die Ansicht nicht auf einmal — die Suche grenzt ein.
@@ -40,17 +41,21 @@ export function computeVerlaufRows(verlauf, facet, query = '', maxRows = VERLAUF
 }
 
 export const rueckblickVerlaufMethods = {
-  async loadRueckblickVerlauf() {
+  // `silent` (Tab-Rückkehr): Fehler lassen den alten Stand stehen, ohne Meldung.
+  async loadRueckblickVerlauf({ silent = false } = {}) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.rbVerlauf = null; return; }
     try {
       const data = await fetchJson('/history/rueckblick-verlauf/' + bookId);
       if (!isSelectedBook(bookId)) return;
-      this.rbVerlauf = data;
+      if (!sameData(this.rbVerlauf, data)) this.rbVerlauf = data;
+      if (this.rbError === 'rueckblick.error.verlauf') this.rbError = '';
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       console.error('[loadRueckblickVerlauf]', e);
+      if (silent) return;
       this.rbVerlauf = null;
+      this.rbError = 'rueckblick.error.verlauf';
     }
   },
 

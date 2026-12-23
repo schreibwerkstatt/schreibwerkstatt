@@ -33,6 +33,7 @@ const ideenCheck = require('../db/ideen-check');
 const searchIndex = require('../lib/search');
 const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
 const { parseRestoreFields, parseStamp } = require('../lib/restore-fields');
+const { parseOptionalIsoDay } = require('../lib/iso-day');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -233,6 +234,9 @@ router.post('/', jsonBody, async (req, res) => {
   if (pageId && chapterId) return res.status(400).json({ error_code: 'INVALID_SCOPE' });
   if (!content)                 return res.status(400).json({ error_code: 'CONTENT_REQ' });
   if (content.length > MAX_LEN) return res.status(400).json({ error_code: 'CONTENT_TOO_LONG' });
+  // Optionale Fälligkeit (Kalendertag YYYY-MM-DD) — auch beim Undo eines Löschens.
+  const due = parseOptionalIsoDay(req.body?.due_date);
+  if (due.error) return res.status(400).json({ error_code: 'INVALID_DUE_DATE' });
   // Undo eines Löschens: Stand aus dem Snapshot (Anlegedatum, Stufe, Rang).
   // Die Stufe darf inzwischen abgeschaltet sein — die Idee stand schon dort.
   const parsed = parseRestoreFields(req.body?.restore, { isStatus: isIdeeStatus });
@@ -285,7 +289,7 @@ router.post('/', jsonBody, async (req, res) => {
       if (s.ref && ideenDb.findIdeeBySource(bookId, userEmail, s.kind, s.ref)) s.ref = null;
     }
   }
-  const id = ideenDb.createIdee({ bookId, pageId, chapterId, userEmail, content, restore, sources });
+  const id = ideenDb.createIdee({ bookId, pageId, chapterId, userEmail, content, dueDate: due.value || null, restore, sources });
   const row = ideenDb.getIdee(id);
   searchIndex.upsertIdea(id);
   logger.info(`[ideen] ${restore ? 'restore' : 'create'} id=${id} ${pageId ? 'page=' + pageId : chapterId ? 'chapter=' + chapterId : 'book=' + bookId}${sources.length ? ' source=' + sources.map(s => s.kind).join(',') : ''}`);
@@ -295,7 +299,8 @@ router.post('/', jsonBody, async (req, res) => {
   res.json(row);
 });
 
-// Content + Status + Move aktualisieren (Felder optional einzeln).
+// Content + Status + Fälligkeit + Move aktualisieren (Felder optional einzeln).
+// `due_date`: Kalendertag YYYY-MM-DD, `null`/'' entfernt den Termin.
 // Move: `page_id` ODER `chapter_id` setzt den neuen Anker und leert den anderen —
 // eine Kapitel-Idee darf so in einen Abschnitt ziehen und umgekehrt. Beide Felder
 // zugleich und beide `null` loesen den Anker: die Idee wird wieder Buch-Idee.
@@ -312,6 +317,9 @@ router.patch('/:id', jsonBody, (req, res) => {
     if (c.length > MAX_LEN) return res.status(400).json({ error_code: 'CONTENT_TOO_LONG' });
     fields.content = c;
   }
+  const due = parseOptionalIsoDay(req.body?.due_date);
+  if (due.error) return res.status(400).json({ error_code: 'INVALID_DUE_DATE' });
+  if (due.value !== undefined) fields.due_date = due.value;
   if (typeof req.body?.status !== 'undefined') {
     if (!isIdeeStatus(req.body.status)) return res.status(400).json({ error_code: 'INVALID_STATUS' });
     // In eine abgeschaltete Stufe wird nicht gewechselt. Wer schon dort steht,
@@ -367,6 +375,7 @@ router.patch('/:id', jsonBody, (req, res) => {
     logger.info(`[ideen] status id=${id} ${existing.status}→${fields.status}`);
   }
   if (movedTo) logger.info(`[ideen] move id=${id} from=${movedFrom} to=${movedTo}`);
+  if (fields.due_date !== undefined) logger.info(`[ideen] faellig id=${id} ${fields.due_date || '–'}`);
   res.json(row);
 });
 

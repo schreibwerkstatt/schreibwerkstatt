@@ -92,6 +92,11 @@
                   <span class="count-badge" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"></span>
                   <span class="badge badge-ok" x-show="currentPageIdeenHintCount > 0" x-text="tn('ideen.check.hintCount', currentPageIdeenHintCount)"></span>
                 </button>
+                <button :aria-checked="showAblageCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showAblageCard }" role="menuitemcheckbox" @click="toggleAblageCard()"
+                        :data-tip="withHotkey(t('ablage.openTitle'), 'pageAblage')">
+                  <svg class="icon" aria-hidden="true"><use href="/icons.svg#package"/></svg>
+                  <span x-text="t('ablage.title')"></span>
+                </button>
                 <button type="button" class="context-menu-item context-menu-item--icon" role="menuitem" x-show="currentPageRechercheCount > 0" @click="openRechercheForPage(currentPage?.id)">
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#book-open"/></svg>
                   <span x-text="t('recherche.title')"></span>

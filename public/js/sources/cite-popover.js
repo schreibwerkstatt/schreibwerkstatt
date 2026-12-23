@@ -16,17 +16,14 @@
 import { formatFullHtml, labelsFor, runsToText, locatorRuns, assignYearSuffixes } from './format.js';
 import { primaryPersonLabel } from './fields.js';
 import { CITE_MODE_DEFAULT } from './cite-html.js';
+import { normalizeDoiValue } from './format/runs.js';
 
 /** Externer Zeiger der Quelle: DOI hat Vorrang (stabil), sonst die URL.
  *  Nur `http(s)` — ein `javascript:`-Wert aus einem importierten BibTeX-Feld
  *  darf nie in ein href gelangen. */
 export function sourceExternalUrl(src) {
-  const doi = String(src?.doi || '').trim();
-  if (doi) {
-    return /^https?:\/\//i.test(doi)
-      ? doi
-      : `https://doi.org/${encodeURI(doi.replace(/^doi:\s*/i, ''))}`;
-  }
+  const doi = normalizeDoiValue(src?.doi);
+  if (doi) return `https://doi.org/${encodeURI(doi)}`;
   const url = String(src?.url || '').trim();
   return /^https?:\/\//i.test(url) ? url : '';
 }

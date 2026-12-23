@@ -210,6 +210,36 @@ export const figurPflegeMethods = {
     return Alpine.store('catalog').figuren.find(f => f.id === this.actionMenuTarget) || null;
   },
 
+  // Knoten im Figuren-Graph (alle drei Modi, graph/shared.js): dasselbe Menue,
+  // Schluessel `figurgraph:`. Knoten ohne Katalog-Figur (Hilfsknoten) oeffnen nichts.
+  figurGraphOpenMenu(ev, nodeId) {
+    const f = nodeId == null ? null : Alpine.store('catalog').figuren.find(x => x.id === nodeId);
+    if (!f) { this.closeActionMenu(); return; }
+    this.openActionMenu(ev, 'figurgraph:' + f.id, f.id, { mark: false });
+  },
+
+  // Der Schluessel wird VOR dem ersten await gelesen: das Menue schliesst nach
+  // dem Eintrag und leert ihn.
+  _figurMenuFromGraph() {
+    return !!this.actionMenuKey?.startsWith('figurgraph:');
+  },
+
+  // Bearbeiten aus dem Graph: das Formular steht in der Liste — erst dorthin
+  // (verlaesst auch das Vollbild), dann oeffnen.
+  async figurMenuEdit(f) {
+    if (!f) return;
+    if (this._figurMenuFromGraph()) await this._openFigurFromGraph(f.id);
+    return this.openFigurEdit(f);
+  },
+
+  // Eintraege, die die Karte verlassen (Sprung in den Text, aehnliche Stellen):
+  // aus dem Graph-Vollbild zuerst heraus, sonst laege das Ziel dahinter.
+  async figurMenuLeave(f, fn) {
+    if (!f) return;
+    if (this._figurMenuFromGraph() && this.figurenGraphFullscreen) await this.toggleFigurenGraphFullscreen();
+    return fn(f);
+  },
+
   // Verwaiste Figuren («nicht mehr im Text»), Sammel-Löschen wie bei Schauplätzen/Szenen.
   figurStaleCount() {
     const figuren = Alpine.store('catalog').figuren;

@@ -141,7 +141,15 @@ function mixByTokens(entries, opts) {
   const shares = opts.familyTokenShares || {};
   const sw = Number(shares.writing) || 0, sf = Number(shares.facts) || 0, sp = Number(shares.persona) || 0;
   for (const e of entries) e.answerTokens = answerTokens(e.s, langIsEn, opts.charsPerToken);
-  const h = (e, tag) => hashSplit(tag + '|' + e.s.id, seed);
+  // Schlüssel je Eintrag und Zweck gemerkt: die Vergleicher riefen sonst
+  // zweimal je Vergleich SHA-1.
+  const hCache = new Map();
+  const h = (e, tag) => {
+    const k = tag + '|' + e.s.id;
+    let v = hCache.get(k);
+    if (v === undefined) { v = hashSplit(k, seed); hCache.set(k, v); }
+    return v;
+  };
   const byFam = (f) => entries.filter(e => e.family === f);
   const drop = new Set();
   const dropped = { writing: 0, facts: 0, persona: 0, verbatim: 0, refusal: 0 };

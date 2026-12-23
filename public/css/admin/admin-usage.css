@@ -21,13 +21,6 @@
   gap: var(--space-2xs);
 }
 
-.admin-usage-range input[type="date"] {
-  padding: var(--space-2xs) var(--space-xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-none);
-  background: var(--color-bg);
-  color: var(--color-text);
-}
 
 .admin-usage-pane {
   margin-top: var(--space-lg);
@@ -56,7 +49,8 @@
   margin-bottom: var(--space-lg);
 }
 
-.admin-usage-filter label {
+.admin-usage-filter label,
+.admin-usage-filter-field {
   display: flex;
   flex-direction: column;
   font-size: var(--font-size-xs);
@@ -194,7 +188,7 @@
     gap: var(--space-md);
   }
   .admin-usage-range label { width: 100%; }
-  .admin-usage-range input[type="date"] { width: 100%; }
+  .admin-usage-range .date-input { width: 100%; }
   .admin-usage-charts figure { padding: var(--space-md); }
   .admin-usage-chart-canvas { height: max(200px, calc(var(--chart-rows, 0) * 1.6rem)); }
   .admin-usage-totals { gap: var(--space-md); }

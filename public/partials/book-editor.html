@@ -19,6 +19,7 @@
     <div class="card-header-aside">
       <div class="card-actions">
         <!-- @include book-editor-history -->
+        <!-- @include book-editor-ablage-actions -->
         <button :aria-expanded="outlineShown()" type="button" class="icon-btn icon-btn--ghost" @click="onOutlineButton()"
                 :class="{ 'is-active': outlineShown() }"
                 :data-tip="outlineOpen && !outlineShown() ? $app.t('bookEditor.btn.outlineSuppressedTitle') : $app.t('bookEditor.btn.outlineTitle')"
@@ -72,7 +73,7 @@
   <div class="book-editor-layout"
        :class="{ 'book-editor-layout--no-outline': !outlineShown(),
                  'book-editor-layout--comments': commentRailShown() && commentPaneMode !== 'flat',
-                 'book-editor-layout--comments-flat': commentRailShown() && commentPaneMode === 'flat' }"
+                 'book-editor-layout--comments-flat': commentRailShown() && commentPaneMode === 'flat', 'book-editor-layout--ablage': ablageOpen }"
        x-show="!loading && blocks.length > 0">
 
     <!-- Outline / Inhaltsverzeichnis -->
@@ -124,7 +125,7 @@
       <div class="book-editor-row">
 
         <template x-if="block.kind === 'chapter'">
-          <div class="book-editor-chapter-header" :class="'book-editor-chapter-header--d' + (block.depth || 0)">
+          <div class="book-editor-chapter-header" :class="'book-editor-chapter-header--d' + (block.depth || 0)" @contextmenu="$app.openChapterContextMenu($event, block.chapterId)" x-long-press>
             <span class="book-editor-chapter-name edit-status-meter" :class="$app.editStatusClass($app.chapterEditStatus(chapterTreeItem(block.chapterId)))" x-text="block.name"></span>
             <span x-show="$store.badges.chapterIdeenCounts[block.chapterId] > 0" class="count-badge count-badge--outline ideen-count-badge internal-link"
                   @click.stop="$app.openIdeenForChapter(block.chapterId)" x-text="$store.badges.chapterIdeenCounts[block.chapterId]"
@@ -142,7 +143,7 @@
                  'book-editor-page-card--conflict': !!block.conflict,
                  'book-editor-page-card--error': !!block.saveError,
                }">
-            <div class="book-editor-page-header">
+            <div class="book-editor-page-header" @contextmenu="$app.openPageContextMenu($event, block.pageId)" x-long-press>
               <span class="book-editor-page-name edit-status-meter" :class="$app.editStatusClass($app.pageEditStatus(block.pageId))" :data-tip="$app.editStatusTipLine($app.pageEditStatus(block.pageId)) || null" x-text="block.dupTitle ? '' : block.name"></span>
               <span x-show="$store.badges.ideenCounts[block.pageId] > 0" class="count-badge count-badge--outline ideen-count-badge internal-link"
                     @click.stop="$app.openIdeenForPage(block.pageId)" x-text="$store.badges.ideenCounts[block.pageId]"
@@ -157,8 +158,8 @@
             <!-- Titel-Kopf: Metadata, ausserhalb des Bodys (book-editor/head.js). -->
             <div class="book-editor-head" x-show="headShown(block)" x-cloak><template x-for="feld in headFieldList()" :key="feld">
               <textarea rows="1" class="book-editor-head__field" :class="'book-editor-head__field--' + feld" x-show="headFieldShown(block, feld)" data-spellcheck="spelling" :data-head-page="block.pageId" :data-head-field="feld"
-                        :value="headValue(block.pageId, feld)" :placeholder="$app.t('headline.field.' + feld)" :aria-label="$app.t('headline.field.' + feld)"
-                        :readonly="!_canEdit()" x-init="$nextTick(() => headAutosize($el))" @input="headAutosize($el)" @keydown="headKeydown(feld, $event)" @blur="headSave(block, feld, $event.target)"></textarea>
+                        :value="headFieldValue(block.pageId, feld)" :placeholder="$app.t('headline.field.' + feld)" :aria-label="$app.t('headline.field.' + feld)"
+                        :readonly="!_canEdit()" x-init="$nextTick(() => headAutosize($el))" @input="headInput(block, feld, $el)" @keydown="headKeydown(feld, $event)" @blur="headSave(block, feld, $event.target)"></textarea>
             </template></div>
 
             <!-- Body wird imperativ via _mountBlockEl gefüllt; _maybeRehydrate
@@ -268,6 +269,7 @@
       </template>
       </div><!-- /.book-editor-comments__layer -->
     </aside>
+    <!-- @include book-editor-ablage -->
   </div><!-- /.book-editor-layout -->
 
   <!-- Allgemeine (nicht-verankerte) Kommentare des ganzen Buchs (alle Link-Scopes).

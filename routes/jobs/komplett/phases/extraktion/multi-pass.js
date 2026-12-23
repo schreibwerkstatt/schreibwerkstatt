@@ -5,7 +5,7 @@
 const { loadChapterExtractCache, saveChapterExtractCache, getBookSettings } = require('../../../../../db/schema');
 const { i18nError, i18nErrText, settledAll, retryOnTransientAi, updateJob, toSystemBlocks, halveChunkPages } = require('../../../shared');
 const { formatAbschnitte } = require('../../../shared/book-text-format');
-const { buildChapterSystemBlockText, bookSettingsSigPart, extractField } = require('../../utils');
+const { buildChapterSystemBlockText, bookSettingsSigPart, extractField, failedChunkChapterIds } = require('../../utils');
 const { chunkPagesSig } = require('../../extract-plan');
 const { assertMinContent } = require('./min-content');
 const { _normalizeName } = require('../../figuren-merge');
@@ -430,7 +430,7 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
     const failedInfo = chunkTexts
       .map((ct, i) => ({ ct, r: settled[i] }))
       .filter(({ r }) => r.status === 'rejected')
-      .map(({ ct, r }) => ({ name: ct.chunk.name, message: r.reason?.message || 'unbekannt', logText: i18nErrText(r.reason) }));
+      .map(({ ct, r }) => ({ name: ct.chunk.name, chunk: ct.chunk, message: r.reason?.message || 'unbekannt', logText: i18nErrText(r.reason) }));
     const details = failedInfo.map(f => `${f.name}: ${f.logText}`).join('; ');
     const onlyTruncation = failedInfo.every(f => SOFT_CHUNK_ERRORS.has(f.message));
     const someSucceeded = (settled.length - failedChunks.length) > 0;
@@ -451,7 +451,8 @@ async function extractMultiPass(ctx, { chunks, chunkOrder, claudeExtractCap, cal
       // Diese Kapitel behalten beim Speichern ihren Bestand — Welt-Fakten, Figuren, Orte und
       // Szenen, die nur dort vorkommen (utils.js#skippedChapterIds) — ein ausgefallener Chunk
       // ist keine Aussage „hier gibt es keine".
-      ctx.faktenFailure = { all: false, kapitel: skippedChapters };
+      // chapterIds trägt die Identität (utils.js#skippedChapterIds), kapitel nur Log/Warnung.
+      ctx.faktenFailure = { all: false, kapitel: skippedChapters, chapterIds: failedChunkChapterIds(failedInfo.map(f => f.chunk)) };
       log.warn(`Phase 1 – ${failedChunks.length} Chunk(s) ausgefallen (nicht-fatal, Bestand dieser Kapitel bleibt): ${details}`);
       ctx.warnings?.push({
         key: 'job.warn.chunksTruncated',

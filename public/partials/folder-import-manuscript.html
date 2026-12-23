@@ -48,10 +48,8 @@
       </div>
     </div>
 
-    <label class="folder-import-check">
-      <input type="checkbox" x-model="keepHeadings" @change="preview = null">
-      <span x-text="$app.t('folderImport.manuscript.keepHeadings')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('folderImport.manuscript.keepHeadings') })"
+         x-modelable="value" x-model="keepHeadings" @toggle-change="preview = null"></div>
 
     <div class="card-hint" x-text="$app.t('folderImport.manuscript.mappingHint')"></div>
   </div>

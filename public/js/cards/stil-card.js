@@ -31,31 +31,29 @@ export function registerStilCard() {
     _lifecycle: null,
 
     init() {
+      // Buchwechsel: Standard des Helpers — Zustand des alten Buchs leeren, bei
+      // offener Karte `load` (inkl. Nachrechnen veralteter Abschnitte).
       this._lifecycle = setupCardLifecycle(this, {
         showFlag: 'showStilCard',
-        load: async (root) => {
-          await this.loadStilStats(Alpine.store('nav').selectedBookId);
-          // Veraltete Abschnitte gezielt nachrechnen (lib/page-style-index.js).
-          if (this._stilNeedsSync()) await this.runStilSync({ full: false });
-        },
-        onBookChanged: (e, ctx, root) => {
-          if (!root.showStilCard) return;
-          const bookId = e.detail?.bookId || Alpine.store('nav').selectedBookId;
-          if (bookId) ctx.loadStilStats(bookId);
-        },
-        resetStateView: {
-          stilData: null,
-          stilStatus: '',
-          stilLoading: false,
-          stilSyncing: false,
-          activeStilDetailKey: null,
-          stilDetail: null,
-          stilDetailLoading: false,
-          stilOpenerChapter: '',
-          stilExpanded: {},
-          _memos: {},
-        },
+        load: () => this.loadStilCard(Alpine.store('nav').selectedBookId),
+        resetState: () => this._stilResetState(),
+        resetStateView: () => this._stilResetState(),
       });
+    },
+
+    _stilResetState() {
+      return {
+        stilData: null,
+        stilStatus: '',
+        stilLoading: false,
+        stilSyncing: false,
+        activeStilDetailKey: null,
+        stilDetail: null,
+        stilDetailLoading: false,
+        stilOpenerChapter: '',
+        stilExpanded: {},
+        _memos: {},
+      };
     },
 
     destroy() { this._lifecycle?.destroy(); },

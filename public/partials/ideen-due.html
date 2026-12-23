@@ -1,0 +1,12 @@
+<!-- @expects idee -->
+<!-- Fälligkeit einer Idee im Ideen-Board (Raster + Liste; Fragment,
+     string-seitiger @include). Mit Termin eine Plakette (überfällig/heute
+     markiert), die den Datums-Picker öffnet (ideen-board/due.js); ohne Termin
+     nichts — gesetzt wird dann übers Aktionsmenü. Die Ideen-Karte zeigt
+     dieselbe Beschriftung (ideen-methods-shared.js#ideeDueLabel) ohne Picker.
+     In der Liste steht nur der Tag (Spaltenkopf «Fällig»), der volle Text im Tooltip. -->
+<button type="button" class="idee-due text-link" x-show="editingId !== idee.id && ideeDueState(idee)" x-cloak
+        :class="'idee-due--' + ideeDueState(idee)"
+        @click="startDuePicker($event, idee)" :disabled="busy"
+        :data-tip="isListView() ? ideeDueLabel(idee) : $app.t('ideen.due.edit')"
+        x-text="isListView() ? ideeDueShort(idee) : ideeDueLabel(idee)"></button>

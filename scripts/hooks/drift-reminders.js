@@ -114,7 +114,7 @@ process.stdin.on('end', () => {
   // Route/Schicht, die die nativen Clients aufrufen, oder der Vertrag selbst
   // (contract/README.md). Pfad-Näherung wie oben; die Wahrheit ist
   // tests/integration/client-contract.test.js.
-  if (/\/routes\/(content\/(pages|books|chapters|assets)|proxies|research|usersettings|dictionary|booksettings|history\/time-tracking|jobs\/(synonyme|lektorat))\.js$/.test(p)
+  if (/\/routes\/(content\/(pages|books|chapters|assets)|proxies|research|usersettings(\/(account|device-tokens))?|dictionary|booksettings|history\/time-tracking|jobs\/(synonyme|lektorat))\.js$/.test(p)
       || /\/lib\/(content-store\/|page-merge\.js|client-contract\.js|device-(auth|scopes)\.js)/.test(p)
       || /\/contract\/(spec\/|version\.json)/.test(p)) {
     reminders.push(

@@ -67,27 +67,21 @@ test('buildStilHeatmap: Seiten ohne Kapitel bekommen den __uncat__-Schluessel un
   assert.equal(chapters[0].name, null);
 });
 
-test('buildStilHeatmap: needsSync bei alter Metrik-Version', () => {
-  assert.equal(buildStilHeatmap({ rows: [row()], metricsVersion: 7 }).needsSync, false);
-  assert.equal(buildStilHeatmap({ rows: [row({ metrics_version: 6 })], metricsVersion: 7 }).needsSync, true);
-});
-
-test('buildStilHeatmap: needsSync bei nie gerechneter Seite mit Text', () => {
-  // Nur der Umfangs-Pfad hat geschrieben: Woerter da, keine Metrik-Version.
-  assert.equal(buildStilHeatmap({ rows: [row({ lix: null, metrics_version: null })], metricsVersion: 7 }).needsSync, true);
-  // Eine leere Seite ist kein Grund nachzurechnen.
-  assert.equal(buildStilHeatmap({ rows: [row({ lix: null, words: 0, metrics_version: null })], metricsVersion: 7 }).needsSync, false);
-});
-
-test('buildStilHeatmap: fehlender LIX auf aktuell gerechneter Seite loest KEIN Nachrechnen aus', () => {
-  // Seite ohne zaehlbaren Satz (nur Zahlen): auch nach dem Sync bleibt lix null.
-  // Als Ausloeser rechnete die Karte sonst bei jedem Oeffnen das ganze Buch neu.
-  assert.equal(buildStilHeatmap({ rows: [row({ lix: null, flesch_de: null })], metricsVersion: 7 }).needsSync, false);
-});
-
-test('buildStilHeatmap: ohne Zeilen ist nichts berechnet, also needsSync', () => {
-  const r = buildStilHeatmap({ rows: [], metricsVersion: 7 });
+test('buildStilHeatmap: needsSync folgt der Zahl veralteter Abschnitte des Aufrufers', () => {
+  // Die Regel selbst (Version, Stempel, fehlende Zeile) liegt in
+  // lib/page-style-index.js#stalePageIds und ist in
+  // tests/integration/stil-stale-reindex.test.js gegen SQLite geprueft. Die
+  // Zeilen hier sind absichtlich „alt" — sie entscheiden nichts.
+  const rows = [row({ metrics_version: 1, metrics_src: 'T1', page_updated_at: 'T2' })];
+  assert.equal(buildStilHeatmap({ rows, metricsVersion: 7 }).needsSync, false);
+  const r = buildStilHeatmap({ rows, metricsVersion: 7, stalePages: 3 });
   assert.equal(r.needsSync, true);
+  assert.equal(r.stalePages, 3);
+});
+
+test('buildStilHeatmap: leeres Buch (keine Zeilen, nichts veraltet) braucht kein Nachrechnen', () => {
+  const r = buildStilHeatmap({ rows: [], metricsVersion: 7 });
+  assert.equal(r.needsSync, false);
   assert.deepEqual(r.chapters, []);
   assert.equal(r.lastUpdated, null);
 });
@@ -294,16 +288,6 @@ test('buildStilHeatmap: ein Save (cached_at) verschiebt den Stand der Stil-Werte
   // Saves schreiben words/chars/tok und cached_at, die Stil-Spalten nicht.
   const rows = [row({ metrics_at: '2026-01-01T10:00:00.000Z', cached_at: '2026-06-01T18:00:00.000Z' })];
   assert.equal(buildStilHeatmap({ rows, metricsVersion: 7 }).lastUpdated, '2026-01-01T10:00:00.000Z');
-});
-
-test('buildStilHeatmap: needsSync, wenn der Abschnitt seit der Stil-Berechnung geaendert ist', () => {
-  const fresh = row({ page_updated_at: 'T1', metrics_src: 'T1' });
-  const edited = row({ page_id: 2, page_updated_at: 'T2', metrics_src: 'T1' });
-  assert.equal(buildStilHeatmap({ rows: [fresh], metricsVersion: 7 }).needsSync, false);
-  assert.equal(buildStilHeatmap({ rows: [fresh, edited], metricsVersion: 7 }).needsSync, true);
-  assert.equal(buildStilHeatmap({ rows: [fresh, edited], metricsVersion: 7 }).stalePages, 1);
-  // Ein leerer Abschnitt hat nichts zu messen.
-  assert.equal(buildStilHeatmap({ rows: [fresh, { ...edited, words: 0 }], metricsVersion: 7 }).needsSync, false);
 });
 
 // ── Prosa-Woerter je Kapitel (Mindestmenge der Farbskala) ──────────────────

@@ -11,6 +11,7 @@ import { notebookCardMethods } from '../editor/notebook/card.js';
 import { notebookEditMethods } from '../editor/notebook/edit.js';
 import { notebookHistoryMethods } from '../editor/notebook/history.js';
 import { formatMarksMethods } from '../editor/notebook/format-marks.js';
+import { readabilityGutterMethods } from '../editor/notebook/readability-gutter.js';
 import { EVT } from '../events.js';
 
 export function registerEditorNotebookCard() {
@@ -24,6 +25,8 @@ export function registerEditorNotebookCard() {
     // Reaktivitäts-Zähler für notebookCanUndo/-Redo (onChange des Kerns) —
     // der Stack selbst lebt in einer Closure, die Alpine nicht sieht.
     _historyRev: 0,
+    // «In Ablage verschieben» läuft (edit/stash.js) — kein zweiter Klick.
+    _stashBusy: false,
     // Steuerzeichen-Overlay (Soft-Break-Marken ↵): Listener-/Observer-Handles
     // (siehe editor/notebook/format-marks.js).
     _formatMarksRaf: null,
@@ -44,6 +47,10 @@ export function registerEditorNotebookCard() {
       this._setupNotebookTodoLabels();
       this._setupNotebookPageHeight();
       this._setupNotebookTipReset();
+      // Lesbarkeit je Absatz: zeichnet auf jedes Recompute der Stilmarkierungen
+      // (editor/notebook/readability-gutter.js); Klick auf einen Streifen springt.
+      window.addEventListener(EVT.STYLE_MARKS_UPDATED, (e) => this._onStyleMarksUpdated(e), { signal: this._notebookAbort.signal });
+      document.addEventListener('click', (e) => this._onReadabilityStripeClick(e), { signal: this._notebookAbort.signal });
       // Schreibsprint endet: ungespeicherten Text jetzt speichern statt im
       // Autosave-Fenster (60–120 s) — der Server zählt die Bilanz aus Revisionen.
       window.addEventListener(EVT.SPRINT_FLUSH, (e) => {
@@ -62,5 +69,6 @@ export function registerEditorNotebookCard() {
     ...notebookEditMethods,
     ...notebookHistoryMethods,
     ...formatMarksMethods,
+    ...readabilityGutterMethods,
   }));
 }

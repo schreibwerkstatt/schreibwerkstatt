@@ -268,7 +268,8 @@ export const appNavigationMethods = {
   // Motiven, Figurenbogen, Plot, Buchlandkarte) — sonst landete der Sprung in
   // einem langen Abschnitt immer an dessen Anfang. Markierung + Scroll in
   // book/passage-highlight.js; ohne Treffer bleibt es beim Abschnittsanfang.
-  async gotoPageById(pageId, { snippet = '' } = {}) {
+  // `loose`: Snippet aus Wortschatz-Token (passage-highlight.js#snippetPattern).
+  async gotoPageById(pageId, { snippet = '', loose = false } = {}) {
     if (!pageId) return;
     const page = this.$store.nav.pages.find(p => String(p.id) === String(pageId));
     if (!page) return;
@@ -289,6 +290,7 @@ export const appNavigationMethods = {
     if (snippet && String(this.currentPage?.id) === String(page.id)) {
       highlightOccurrenceOnPage(snippet, {
         pageId: page.id,
+        loose,
         onHit: stopWatch,
         onMiss: () => { stopWatch(); if (!userMoved) this._scrollToEditorCard(); },
       });

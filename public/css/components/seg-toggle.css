@@ -1,9 +1,8 @@
 /* Segment-Toggle: zwei bis vier aneinanderliegende Buttons fuer sich gegenseitig
-   ausschliessende Werte, aktiver Zustand getintet. Eckig. Geteilt von
-   Admin (Job → Modellstufe), Publikation (Vor-/Nachsatz), PDF-Export (Einfach/Experte), Buchlandkarte,
-   Ideen-Board, Kommentar-Leisten, Zitat-/Querverweis-Panel des Notebook-Editors,
-   Wortschatz, Referenz und Chat-Verlaufssuche.
-   Pattern-Doku: DESIGN.md „In-Form-Repeater + Segment-Toggle". */
+   ausschliessende Werte, aktiver Zustand getintet. Eckig. Markup rendert
+   ausschliesslich Alpine.data('segToggle') (public/js/seg-toggle.js); einzige
+   Ausnahme ist die Spalten-Sortierung im Ideen-Board (Klick aufs aktive Segment
+   dreht die Richtung). Pattern-Doku: DESIGN.md „Segment-Umschalter (segToggle)". */
 @layer components {
   .seg-toggle { display: inline-flex; }
   .seg-toggle button {
@@ -15,10 +14,13 @@
     cursor: pointer;
     transition: background var(--transition-base), border-color var(--transition-base), color var(--transition-base);
   }
-  .seg-toggle button:first-child { border-radius: var(--radius-none) 0 0 var(--radius-none); }
-  .seg-toggle button:last-child { border-radius: 0 var(--radius-none) var(--radius-none) 0; }
-  /* Innere Naehte zusammenlegen (gilt fuer 2 und 3+ Segmente). */
-  .seg-toggle button:not(:first-child) { border-left-width: 0; }
+  .seg-toggle button:first-of-type { border-radius: var(--radius-none) 0 0 var(--radius-none); }
+  .seg-toggle button:last-of-type { border-radius: 0 var(--radius-none) var(--radius-none) 0; }
+  /* Innere Naehte zusammenlegen (gilt fuer 2 und 3+ Segmente). `of-type`, weil
+     das <template x-for> der Komponente das erste Kind ist. */
+  .seg-toggle button:not(:first-of-type) { border-left-width: 0; }
+  .seg-toggle button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-ring-offset); position: relative; z-index: 1; }
+  .seg-toggle button .icon { width: 14px; height: 14px; vertical-align: middle; }
   .seg-toggle button.seg-toggle--active {
     background: var(--color-tag-bg);
     border-color: var(--color-accent);

@@ -111,6 +111,26 @@ export const orteEditMethods = {
     return Alpine.store('catalog').orte.find(o => o.id === this.actionMenuTarget) || null;
   },
 
+  // Marker auf der Karte (orte-map.js#_addOrtMarker): dasselbe Menue,
+  // Schluessel `ortmap:`. Long-Press liefert Leaflet selbst als `contextmenu`
+  // (Safari mobil per TapHold, sonst der Browser).
+  ortMarkerOpenMenu(ev, id) {
+    if (!Alpine.store('catalog').orte.some(o => o.id === id)) return;
+    this.openActionMenu(ev, 'ortmap:' + id, id, { mark: false });
+  },
+
+  // Bearbeiten aus der Karte: das Formular steht in der Liste — erst dorthin
+  // (Filter weg, Zeile in den Blick), dann oeffnen. Schluessel vor dem ersten
+  // await lesen: das Menue schliesst nach dem Eintrag und leert ihn.
+  async ortMenuEdit(o) {
+    if (!o) return;
+    if (this.actionMenuKey?.startsWith('ortmap:')) {
+      this.viewMode = 'list';
+      await window.__app.openOrtById(o.id);
+    }
+    return this.openOrtEdit(o);
+  },
+
   startOrtEdit(o) {
     const draft = {
       name: o.name || '', typ: o.typ || '', beschreibung: o.beschreibung || '',

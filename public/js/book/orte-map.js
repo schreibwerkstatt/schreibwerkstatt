@@ -356,6 +356,12 @@ export const orteMapMethods = {
     marker.on('popupopen', (e) => this._initPopupRefs(e.popup.getElement()));
     // Marker-Klick spiegelt die Selektion in die Locate-Liste (Cross-Highlight).
     marker.on('click', () => this._selectFromMap(o.id));
+    // Rechtsklick bzw. Long-Press: Aktionsmenue des Schauplatzes
+    // (orte-edit.js#ortMarkerOpenMenu, dasselbe wie in Liste und Raster).
+    marker.on('contextmenu', (e) => {
+      this._selectFromMap(o.id);
+      this.ortMarkerOpenMenu(e.originalEvent, o.id);
+    });
     marker.on('dragend', () => {
       let ll = marker.getLatLng();
       if (offset && this._map) {

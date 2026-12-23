@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mergeShelfRows, filterShelfRows, pinnedFirst, shelfTotals, mayToggleFinished, SHELF_TABS,
+  mergeShelfRows, filterShelfRows, pinnedFirst, shelfTotals, mayToggleFinished, goalPercent, SHELF_TABS,
 } from '../../public/js/cards/my-books-compute.js';
 
 const BOOKS = [
@@ -76,6 +76,36 @@ test('pinnedFirst: Pin schlaegt die Spalten-Sortierung, laenger angeheftet zuers
   // Unangeheftete behalten die uebergebene Ordnung (stabil).
   const flat = [{ name: 'X', pinned: false }, { name: 'Y', pinned: false }];
   assert.deepEqual(pinnedFirst(flat).map(r => r.name), ['X', 'Y']);
+});
+
+test('pinnedFirst: limit schneidet erst NACH dem Hochziehen ab', () => {
+  // Die Tabelle rendert ein Fenster; ein Pin jenseits davon muss trotzdem oben
+  // stehen — also ueber die ganze sortierte Liste ordnen, dann kuerzen.
+  const all = [
+    { name: 'A', pinned: false }, { name: 'B', pinned: false },
+    { name: 'C', pinned: true, pinned_at: '2026-01-01T00:00:00.000Z' },
+  ];
+  assert.deepEqual(pinnedFirst(all, 2).map(r => r.name), ['C', 'A']);
+  assert.equal(pinnedFirst(all).length, 3, 'ohne limit: alle');
+});
+
+test('mergeShelfRows: zuletzt = spaeteres von eigener Aktivitaet und letztem Oeffnen', () => {
+  const rows = mergeShelfRows([
+    { book_id: 1, last_activity_at: '2026-03-01', last_opened_at: '2026-03-05T08:00:00.000Z' },
+    { book_id: 2, last_activity_at: '2026-04-01', last_opened_at: '2026-02-01T08:00:00.000Z' },
+    { book_id: 3, last_opened_at: '2026-01-01T08:00:00.000Z' }, // nur gelesen, nie geschrieben
+  ], BOOKS, CATS);
+  const by = (id) => rows.find(r => r.book_id === id).last_activity_at;
+  assert.equal(by(1), '2026-03-05T08:00:00.000Z');
+  assert.equal(by(2), '2026-04-01');
+  assert.equal(by(3), '2026-01-01T08:00:00.000Z');
+});
+
+test('goalPercent: Umfang gegen Zielumfang, ohne Ziel null', () => {
+  assert.equal(goalPercent({ chars: 500, goal_target_chars: 2000 }), 25);
+  assert.equal(goalPercent({ chars: 2500, goal_target_chars: 2000 }), 125, 'ueber 100 % bleibt sichtbar');
+  assert.equal(goalPercent({ chars: 500, goal_target_chars: null }), null);
+  assert.equal(goalPercent({ chars: 500, goal_target_chars: 0 }), null);
 });
 
 test('shelfTotals: Summen der uebergebenen (gefilterten) Menge', () => {

@@ -38,6 +38,28 @@ select,
   color: var(--color-text);
 }
 
+/* Datumsfeld (`.date-input`, Pflicht an jedem date/datetime-local/month-Input):
+   so breit wie das Datum, nicht wie die Zeile — ein Datum ist kein Fliesstext,
+   und ein über die volle Spalte gezogenes Feld schiebt den Kalender-Knopf weit
+   vom Wert weg. Ziffern tabellarisch, damit «01.10.» und «11.11.» gleich breit
+   stehen. Geometrie-Abweichungen (volle Breite in schmalen Popovern/Sidebars)
+   setzt die Karte über ihre Wrapper-Klasse, nicht über eine eigene Feld-Klasse.
+   `input.` vorne: (0,1,1) wie die generische input[type=date]-Regel oben, die
+   sonst mit width: 100% gewinnt. */
+input.date-input {
+  /* fit-content statt auto: auto würde in Flex-/Grid-Spalten wieder gestreckt. */
+  width: fit-content;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+/* Kompakt: Filterleisten und Zeitraum-Wähler neben `.btn-compact`-Presets —
+   gleiche Höhe und Metrik wie die Knöpfe. */
+input.date-input.date-input--compact {
+  padding: var(--size-compact-padding);
+  border-width: var(--border-thin);
+  font-size: var(--size-compact-font-size);
+}
+
 /* Browser-Default fuer <textarea> ist Monospace. Klassenlose Textareas erben
    deshalb wenigstens die UI-Schrift; Box-Optik kommt aus .card-form-textarea. */
 textarea {
@@ -57,7 +79,8 @@ textarea {
   input[type=month],
   input[type=datetime-local],
   textarea,
-  select {
+  select,
+  input.date-input.date-input--compact {
     font-size: var(--font-size-reading);
   }
 }
@@ -115,6 +138,12 @@ textarea:disabled,
 .card-form-row--full {
   display: block;
 }
+/* Labellose Options-Zeile: ein Schalter, eine Checkbox oder ein Feld-Stapel als
+   erstes Kind (keine .card-form-label davor) steht in der Wertspalte — bündig
+   mit Radios und Eingabefeldern der Zeilen darüber; der Schalter trägt seine
+   Beschriftung selbst. Kein leeres Platzhalter-Label davor. Mobil (eine Spalte)
+   zurück auf Spalte 1, siehe Media-Query unten. */
+.card-form-row > :is(.toggle-switch, .form-check, .card-form-field):first-child { grid-column: 2; }
 .card-form-label {
   font-weight: var(--fw-bold);
   font-size: var(--font-size-sm);
@@ -127,6 +156,9 @@ textarea:disabled,
    Erklaersatz ueber dem Feld): ohne Feld-Innenabstand stuende die Beschriftung
    sonst eine halbe Zeile unter der ersten Textzeile. */
 .card-form-row:has(> .form-check, > * > :first-child:is(.form-check, .card-form-field-note)) > .card-form-label { padding-top: 0; }
+/* Wertspalte beginnt mit einem Schalter: Beschriftung auf dessen Textzeile
+   (Bahn 22px, Schalter-Label mittig darin). */
+.card-form-row:has(> .toggle-switch, > * > .toggle-switch:first-child) > .card-form-label { padding-top: var(--space-2xs); }
 /* Wertspalte beginnt mit einem Kompakt-Knopf (`.btn-compact`, Innenabstand aus
    `--size-compact-padding`): Beschriftung auf dessen Textzeile. */
 .card-form-row--compact > .card-form-label { padding-top: var(--space-5); }
@@ -456,7 +488,8 @@ select[aria-invalid="true"],
   .card-form-label,
   .card-form-row--compact > .card-form-label { padding-top: 0; }
   .card-form-field { gap: var(--space-sm); }
-  .card-form-row > :is(.card-form-hint, .card-form-error, .muted-msg) { grid-column: 1; }
+  .card-form-row > :is(.card-form-hint, .card-form-error, .muted-msg),
+  .card-form-row > :is(.toggle-switch, .form-check, .card-form-field):first-child { grid-column: 1; }
   .form-inline { gap: var(--space-10) var(--space-lg); }
   .form-inline-field {
     flex: 1 1 calc(50% - 16px);

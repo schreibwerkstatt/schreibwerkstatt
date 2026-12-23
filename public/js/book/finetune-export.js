@@ -4,6 +4,7 @@
 import { fetchJson, downloadHref, downloadBlob } from '../utils.js';
 import { FINETUNE_PROFILES, finetuneProfileById } from './finetune-profiles.js';
 import { studioYamlFor, modelfileFor } from './finetune-studio-files.js';
+import { aiCallFailures } from './finetune-ai-calls.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { runRowAdapter } from '../run-history.js';
 
@@ -182,11 +183,19 @@ export const finetuneExportMethods = {
   },
 
   // System-Prompt aus dem gespeicherten Export (wörtlich wie im Training).
-  // Sets von vor dieser Funktion tragen ihn nicht → Knopf ausgeblendet.
+  // Sets von vor dieser Funktion tragen ihn nicht → Knopf ausgeblendet. Der
+  // Buchname im Kopf kommt aus dem Set (modelfileFor), der gewählte nur für
+  // Sets ohne.
   finetuneDownloadModelfile(st) {
     const text = modelfileFor({ stats: st, bookName: window.__app.selectedBookName || '', t: window.__app.t.bind(window.__app) });
     if (!text) return;
     downloadBlob(new Blob([text], { type: 'text/plain;charset=utf-8' }), 'Modelfile');
+  },
+
+  // Phasen mit fehlgeschlagenen KI-Aufrufen (stats.aiCalls): das Set ist
+  // fertig, aber ihm fehlen die Samples dieser Aufrufe.
+  finetuneAiFailures(st) {
+    return aiCallFailures(st?.aiCalls, window.__app.t.bind(window.__app));
   },
 
   finetuneFormatBytes(n) {

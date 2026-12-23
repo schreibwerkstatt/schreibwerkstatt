@@ -66,6 +66,21 @@ function _openPath(out, open, path) {
   return path;
 }
 
+// Kapitel-Liste `[{ id, name, parentId }]` aus einem Buchbaum
+// (`{ chapters: [{ id, name, subchapters }] }`, content-store#bookTree), depth-
+// first — das `chapters`-Feld von /book-editor/:id/contents und dessen Nachbau
+// aus dem Content-Cache (cards/book-editor/blocks.js). Eingabe für `fromPages`.
+export function chaptersFromTree(tree) {
+  const out = [];
+  (function walk(chapters, parentId) {
+    for (const c of (chapters || [])) {
+      out.push({ id: c.id, name: c.name, parentId });
+      walk(c.subchapters, c.id);
+    }
+  })(tree?.chapters, null);
+  return out;
+}
+
 // Bucheditor-Quelle: server-vorsortierte Page-Liste aus /book-editor/:id/contents.
 // `opts.chapters` = [{ id, name, parentId }] (Top-Level-Feld der Antwort) liefert
 // die Elternkette; fehlt es, ist jedes Kapitel Top-Level (Pfad nur aus

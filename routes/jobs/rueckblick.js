@@ -69,6 +69,13 @@ function _chunkGroups(entries, z, perChunkLimit) {
   if (byMonth.size > 1) {
     return [...byMonth.keys()].sort().map(key => ({ label: key, entries: byMonth.get(key) }));
   }
+  return _sizeChunks(entries, perChunkLimit);
+}
+
+const _chars = (entries) => entries.reduce((s, e) => s + e.text.length, 0);
+
+// Größenbasierte Gruppen in Datumsreihenfolge, je höchstens `perChunkLimit` Zeichen.
+function _sizeChunks(entries, perChunkLimit) {
   const groups = [];
   let cur = [], curChars = 0;
   for (const e of entries) {
@@ -90,7 +97,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
   const bookIdInt = parseInt(bookId);
   const email = userEmail || '';
   try {
-    if (!z) throw i18nError('job.error.rueckblickEmpty');
+    if (!z) throw i18nError('job.error.rueckblickZeitraum');
     const prompts = await getPrompts(userEmail);
     const {
       buildRueckblickPrompt, buildRueckblickReducePrompt,
@@ -144,6 +151,9 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
     } catch (e) { logger.warn(`Vorblick-Kontext übersprungen: ${e.message}`); }
 
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
+    // Stand des Rückblicks: ab hier werden die Einträge gelesen. Eine Änderung
+    // während des Laufs liegt danach und markiert den Rückblick als veraltet.
+    const readAt = new Date().toISOString();
     // Ganzer Kapitelbaum, auch vom Export ausgeschlossene Kapitel: die Coverage
     // (Kalender, Eintragszahl, Aktualität) zählt sie ebenfalls.
     const { chMap, pages } = await loadOrderedBookContents(bookId, { includeExcluded: true })
@@ -184,7 +194,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
       logger.info('Rückblick – Cache-HIT (pages_sig match) – spart KI-Call.');
       updateJob(jobId, { progress: 97, statusText: 'job.phase.checkpointLoaded' });
     } else {
-      const totalChars = entries.reduce((s, e) => s + e.text.length, 0);
+      const totalChars = _chars(entries);
       // Jahresrückblick: liegen für ALLE Monate gültige Teilergebnisse vor, genügt
       // der Synthese-Call — auch wenn der Text in einen Single-Pass passte.
       // Eine Rest-Gruppe (Einträge nur mit Jahr) hat kein Teilergebnis und wird
@@ -209,17 +219,27 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
         // Über Budget (oder alle Monate vorhanden) → Map-Reduce. Bevorzugt an
         // Monatsgrenzen (Jahres-Zeitraum); bei einem einzelnen überlangen Monat
         // greift Größen-Chunking, damit der Call nie das Input-Budget sprengt.
-        logger.info(`Rückblick «${zeitraum}»: ${totalChars} Zeichen → Map-Reduce über ${groups.length} Gruppe(n)${byMonth ? `, ${cachedParts.filter(Boolean).length} Monat(e) aus dem Cache` : ''}.`);
+        // Ein Monat über dem Budget je Teil (Jahreslauf ohne Teilergebnis) wird
+        // zusätzlich nach Größe geteilt — sonst sprengt sein Call das Kontextfenster.
+        // Seine Stücke sind kein Monats-Teilergebnis und landen nicht im Cache.
+        const work = groups.flatMap((g, i) => {
+          if (cachedParts[i]) return [{ g, cached: cachedParts[i] }];
+          if (groups.length > 1 && _chars(g.entries) > PER_CHUNK_LIMIT) {
+            return _sizeChunks(g.entries, PER_CHUNK_LIMIT).map(sg => ({ g: sg, split: true }));
+          }
+          return [{ g }];
+        });
+        logger.info(`Rückblick «${zeitraum}»: ${totalChars} Zeichen → Map-Reduce über ${work.length} Gruppe(n)${byMonth ? `, ${cachedParts.filter(Boolean).length} Monat(e) aus dem Cache` : ''}.`);
         const partResults = [];
-        for (let gi = 0; gi < groups.length; gi++) {
+        for (let gi = 0; gi < work.length; gi++) {
           throwIfAborted(jobAbortControllers.get(jobId)?.signal);
-          const g = groups[gi];
-          if (cachedParts[gi]) { partResults.push({ ...cachedParts[gi], monat: g.label }); continue; }
-          const fromPct = 55 + Math.round((gi / groups.length) * 30);
-          const toPct = 55 + Math.round(((gi + 1) / groups.length) * 30);
+          const { g, cached, split } = work[gi];
+          if (cached) { partResults.push({ ...cached, monat: g.label }); continue; }
+          const fromPct = 55 + Math.round((gi / work.length) * 30);
+          const toPct = 55 + Math.round(((gi + 1) / work.length) * 30);
           updateJob(jobId, {
             progress: fromPct, statusText: 'job.phase.rueckblickAnalyzingMonth',
-            statusParams: { monat: g.label, current: gi + 1, total: groups.length },
+            statusParams: { monat: g.label, current: gi + 1, total: work.length },
           });
           // Vorblick bewusst NICHT an die Teil-Calls — der Entwicklungs-Kontext
           // gehört in den Reduce, sonst bläht er jeden Teil-Call auf.
@@ -228,7 +248,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
             SYSTEM_RUECKBLICK, fromPct, toPct, 2000, 0.25, null, effectiveProvider, SCHEMA_RUECKBLICK,
           );
           const part = verifyRueckblickBelege(mr, g.entries).result;
-          if (byMonth && isMonthGroup(g)) saveRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), part, effectiveProvider);
+          if (byMonth && !split && isMonthGroup(g)) saveRueckblickCache(bookIdInt, email, _partKey(g.label), _partSig(g.entries, cacheVersion), part, effectiveProvider);
           partResults.push({ ...part, monat: g.label });
         }
         updateJob(jobId, { progress: 88, statusText: 'job.phase.rueckblickConsolidating' });
@@ -250,7 +270,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
       }
 
       if (!r || typeof r.zusammenfassung !== 'string' || !r.zusammenfassung.trim()) {
-        throw i18nError('job.error.rueckblickEmpty');
+        throw i18nError('job.error.rueckblickNoSummary');
       }
     }
 
@@ -281,9 +301,9 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
     // Tag dauerhaft ab und der Zeitraum bliebe trotz Neu-Erstellen «veraltet».
     const snapshotCount = datedPages.length;
     if (JSON.stringify(r) !== latestRueckblickJson(bookIdInt, email, zeitraum)) {
-      insertRueckblick(bookIdInt, email, zeitraum, r, model, snapshotCount);
+      insertRueckblick(bookIdInt, email, zeitraum, r, model, snapshotCount, readAt);
     } else {
-      touchRueckblick(bookIdInt, email, zeitraum, snapshotCount);
+      touchRueckblick(bookIdInt, email, zeitraum, snapshotCount, readAt);
     }
 
     completeJob(jobId, { rueckblick: r, zeitraum, entryCount: snapshotCount, fromCache, tokensIn: tok.in, tokensOut: tok.out },

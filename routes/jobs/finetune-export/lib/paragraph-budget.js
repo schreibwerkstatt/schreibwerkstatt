@@ -3,6 +3,7 @@
 const { hashSplit } = require('./names');
 const { splitParagraphs, chunkAtSentence } = require('./text');
 const { familyOf } = require('./tasks');
+const { words, makeVocab, forEachShingle, hashWindow } = require('./shingles');
 
 // Derselbe Absatz soll nicht in vielen Aufgaben das Ziel sein (Fortsetzen,
 // Szene schreiben, Lückentext, Wörtlich, Buchstelle …): jede weitere Kopie
@@ -18,26 +19,36 @@ const SHINGLE = 12;
 const PARA_MAX = 900;
 const PARA_CHUNK = 800;
 
-const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// Folgen als Zahlen (lib/shingles.js). Je Absatz-Stück die Wörter und je
+// Position, ob die Folge dort auf dieses Stück zeigt (erstes Vorkommen) —
+// dann folgt die Suche einem Treffer Wort für Wort, statt jede weitere Folge
+// zu hashen.
+const POS = 2 ** 24;
 
 function buildParagraphIndex(pageContents) {
+  const vocab = makeVocab();
   const shingles = new Map();
-  let n = 0;
+  const unitWords = [], unitIds = [];
   for (const p of pageContents || []) {
     if (!p.text) continue;
     for (const para of splitParagraphs(p.text)) {
       const units = para.length > PARA_MAX ? chunkAtSentence(para, PARA_CHUNK) : [para];
       for (const u of units) {
-        const id = n++;
+        const id = unitWords.length;
         const w = words(u);
-        for (let i = 0; i + SHINGLE <= w.length; i++) {
-          const sh = w.slice(i, i + SHINGLE).join(' ');
-          if (!shingles.has(sh)) shingles.set(sh, id);
-        }
+        const ids = vocab.ids(w, true);
+        unitWords.push(w);
+        unitIds.push(ids);
+        forEachShingle(ids, SHINGLE, (h, pos) => { if (!shingles.has(h)) shingles.set(h, id * POS + pos); });
       }
     }
   }
-  return { shingles };
+  const own = unitIds.map((ids, id) => {
+    const o = new Uint8Array(ids.length);
+    forEachShingle(ids, SHINGLE, (h, pos) => { o[pos] = Math.floor(shingles.get(h) / POS) === id ? 1 : 0; });
+    return o;
+  });
+  return { vocab, shingles, words: unitWords, own };
 }
 
 function targetsOf(index, sample) {
@@ -45,9 +56,25 @@ function targetsOf(index, sample) {
   for (const m of sample.messages) {
     if (m.role !== 'assistant') continue;
     const w = words(m.content);
-    for (let i = 0; i + SHINGLE <= w.length; i++) {
-      const id = index.shingles.get(w.slice(i, i + SHINGLE).join(' '));
-      if (id !== undefined) out.add(id);
+    if (w.length < SHINGLE) continue;
+    const sid = new Int32Array(w.length).fill(-2);
+    const idAt = (k) => (sid[k] === -2 ? (sid[k] = index.vocab.lookup(w[k])) : sid[k]);
+    let start = 0;
+    while (start + SHINGLE <= w.length) {
+      let unknown = -1;
+      for (let k = start + SHINGLE - 1; k >= start; k--) if (idAt(k) < 0) { unknown = k; break; }
+      if (unknown >= 0) { start = unknown + 1; continue; }
+      const hit = index.shingles.get(hashWindow(sid, start, SHINGLE));
+      if (hit !== undefined) {
+        const id = Math.floor(hit / POS);
+        out.add(id);
+        const uw = index.words[id], own = index.own[id];
+        let pos = hit % POS;
+        while (start + SHINGLE < w.length && pos + SHINGLE < uw.length && w[start + SHINGLE] === uw[pos + SHINGLE] && own[pos + 1]) {
+          start++; pos++;
+        }
+      }
+      start++;
     }
   }
   return out;
@@ -63,9 +90,9 @@ function targetsOf(index, sample) {
 const FIRST_TASKS = new Set(['chapterOpening', 'sceneBrief']);
 const WRITING_PRIORITY = ['chapterOpening', 'sceneBrief', 'sceneWrite', 'continue', 'passage', 'povPassage', 'dialogLine', 'transition', 'cloze', 'reversePrompt', 'verbatim'];
 
-function applyParagraphBudget(entries, { pageContents, maxTargets, seed = 0 }) {
+function applyParagraphBudget(entries, { pageContents, maxTargets, seed = 0, index = null }) {
   if (!(maxTargets > 0)) return { kept: entries, dropped: 0 };
-  const index = buildParagraphIndex(pageContents);
+  index = index || buildParagraphIndex(pageContents);
   const withT = entries.map(e => ({ e, t: targetsOf(index, e.s) }));
   const rankInTask = new Map();
   const byTask = new Map();
@@ -75,7 +102,8 @@ function applyParagraphBudget(entries, { pageContents, maxTargets, seed = 0 }) {
     byTask.get(x.e.s.task).push(x);
   }
   for (const arr of byTask.values()) {
-    arr.sort((a, b) => hashSplit('par|' + a.e.s.id, seed) - hashSplit('par|' + b.e.s.id, seed));
+    const h = new Map(arr.map(x => [x, hashSplit('par|' + x.e.s.id, seed)]));
+    arr.sort((a, b) => h.get(a) - h.get(b));
     arr.forEach((x, i) => rankInTask.set(x, i));
   }
   const prio = (task) => {
@@ -102,8 +130,7 @@ function applyParagraphBudget(entries, { pageContents, maxTargets, seed = 0 }) {
 }
 
 // Grösste Zahl von Samples, die denselben Absatz als Ziel haben (Statistik).
-function paragraphTargetMax(samples, pageContents) {
-  const index = buildParagraphIndex(pageContents);
+function paragraphTargetMax(samples, pageContents, index = buildParagraphIndex(pageContents)) {
   const used = new Map();
   let max = 0;
   for (const s of samples) {

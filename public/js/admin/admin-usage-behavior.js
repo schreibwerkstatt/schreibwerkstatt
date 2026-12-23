@@ -161,6 +161,16 @@ export const adminUsageBehaviorMethods = {
     })));
   },
 
+  // Exporte je Ausgabe: Job-Start, Schnell-Export, Fassung (db/usage-events/index.js#_exports).
+  // Feste Reihenfolge mit Nullzeilen (Server), Default ohne Sortierung.
+  adminUsageBehaviorExports() {
+    const b = this.adminUsageBehavior;
+    const t = window.__app.t.bind(window.__app);
+    return _derive(b, 'exports', () => (b.exports || []).map(r => ({
+      ...r, label: t(`admin.usage.behavior.export.${r.key}`),
+    })));
+  },
+
   // Leseaktivitaet je Person (kumuliert, nicht periodisch).
   adminUsageBehaviorReading() {
     return this.adminUsageBehavior?.reading?.perUser || [];

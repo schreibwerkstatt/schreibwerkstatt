@@ -25,6 +25,7 @@ Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&
 | `shareLinks` | `/share/api/links` (ohne Kommentare) | `refreshShareLinkCounts` | Geteilte Links |
 | `comments` | explizit, `routes/share/*` | `refreshShareCommentCounts` + `SHARE_COMMENTS_CHANGED` | Geteilte Links, beide Kommentar-Leisten |
 | `chat` | `/chat` | Abschnittskopf | — |
+| `ablage` | `/stash` | — | Ablage-Leiste (Notebook) und Ablage-Panel (Bucheditor) über `EVT.BOOK_META_CHANGED` (keine Hauptkarte) |
 | `submissions` | `/submissions` | — | Einreichungen (neue Fassung beim Einfrieren meldet die Route zusätzlich als `fassungen`) |
 | `figuren`, `orte`, `motiv`, `songs`, `weltfakten`, `quellen`, `fassungen` | `/figures` + `/draft-figures`, `/locations`, `/motifs`, `/songs`, `/world-facts`, `/sources`, `/snapshots` | — | jeweilige Katalog-Karte; `quellen` verwirft zusätzlich den Quellen-Cache von Beleg-Picker und Quellen-Popover (`notifySourcesChanged`) |
 | `recherche` + `quellen` | `/capture` (Browser-Erweiterung, ein Pfad mit zwei Bereichen) | wie `recherche` | Recherche, Quellen |

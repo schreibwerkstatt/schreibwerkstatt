@@ -29,6 +29,17 @@
   .context-menu { opacity: 0; }
 }
 
+/* Element, an dem ein Rechtsklick-/Long-Press-Menue gerade haengt
+   (action-menu.js setzt/entfernt das Attribut). Ring statt Auswahl-Optik:
+   ausgewaehlt ist es nicht; der Ring bleibt auch auf einer ausgewaehlten
+   oder getoenten Zeile sichtbar. Die Toenung greift nur, wo die Zeile selbst
+   keinen Hintergrund setzt. */
+[data-menu-target] {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset-inset);
+  background: var(--color-hover-light);
+}
+
 .context-menu-header {
   padding: var(--space-2xs) var(--space-md);
   margin: calc(-1 * var(--space-xs)) 0 var(--space-2xs);

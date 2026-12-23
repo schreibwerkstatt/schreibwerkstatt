@@ -455,7 +455,11 @@ test('Ein-Abschnitt-Kapitel erscheint als eine Zeile', async ({ page }) => {
       await expect(row.locator('.organizer-chapter-header')).toBeVisible();
       await expect(row.locator(`.organizer-page[data-page-id="${pageIds[0]}"]`)).toHaveCount(0);
       await expect(row.locator('.organizer-chapter-meta').first()).toBeHidden();
-      await expect(row.locator('.organizer-delete-btn--chapter')).toBeEnabled();
+      await row.locator('.organizer-chapter-header .organizer-menu-btn').click();
+      const menu = page.locator('.context-menu[x-ref="actionMenu"]:visible');
+      await expect(menu.locator('.organizer-menu-delete')).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
     }
     const sameRow = page.locator(`.card--organizer .organizer-chapter[data-chapter-id="${same.chapterId}"]`);
     const otherRow = page.locator(`.card--organizer .organizer-chapter[data-chapter-id="${other.chapterId}"]`);

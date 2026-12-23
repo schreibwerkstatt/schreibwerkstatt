@@ -1,0 +1,44 @@
+<!-- Ablage-Liste (geteilt): Notebook-Leiste (partials/ablage.html) und Bucheditor-
+     Panel (partials/book-editor.html). Scope: Alpine.data('ablageList') aus
+     cards/ablage-card.js. Passagen nur als Klartext (x-text), nie als HTML. -->
+<div x-show="ablageLoading && !ablageEntries.length" x-skeleton="3" x-cloak></div>
+<div x-show="ablageError" class="card-status card-status--error" x-text="ablageError" x-cloak></div>
+<div x-show="!ablageLoading && !ablageError && !ablageEntries.length" class="card-empty card-empty--compact" x-cloak>
+  <p class="card-empty-text" x-text="$app.t('ablage.empty')"></p>
+  <p class="card-empty-hint" x-text="host === 'bookEditor' ? $app.t('ablage.emptyHintBookEditor') : $app.t('ablage.emptyHint')"></p>
+</div>
+<ul class="ablage-list" x-show="ablageEntries.length" :aria-label="$app.t('ablage.title')">
+  <template x-for="entry in ablageEntries" :key="entry.id">
+    <li class="ablage-item">
+      <div class="ablage-item-body" @contextmenu="openAblageMenu($event, entry)" x-long-press>
+        <div class="ablage-item-head">
+          <template x-if="entry.page_id">
+            <button type="button" class="entity-ref" x-entity-ref="{ type: 'seite', id: entry.page_id, label: entry.page_name || undefined }"></button>
+          </template>
+          <span x-show="!entry.page_id" class="muted-msg muted-msg--sm" x-text="$app.t('ablage.originGone')"></span>
+          <button type="button" class="icon-btn icon-btn--ghost ablage-item-menu"
+                  @click="openAblageMenu($event, entry)"
+                  :disabled="ablageBusyId === entry.id"
+                  :aria-expanded="isActionMenuOpen('ablage:' + entry.id)"
+                  aria-haspopup="menu"
+                  :data-tip="$app.t('ablage.actions')" :aria-label="$app.t('ablage.actions')">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
+          </button>
+        </div>
+        <p class="ablage-item-preview" x-text="entry.preview"></p>
+        <div class="ablage-item-foot">
+          <span x-show="entry.user_email" x-user-chip="entry.user_email"></span>
+          <span class="ablage-item-meta" x-text="ablageDate(entry) + ' · ' + $app.tn('ablage.chars', entry.chars)"></span>
+          <!-- mousedown.prevent: Caret bzw. Markierung bleiben im Editor, dort wird eingefügt. -->
+          <button type="button" class="btn-compact ablage-item-insert"
+                  x-show="ablageCanEdit()"
+                  @mousedown.prevent
+                  @click="ablageInsert(entry)"
+                  :disabled="!ablageCanInsert(entry).ok"
+                  :data-tip="ablageInsertTip(entry)"
+                  x-text="$app.t('ablage.insert')"></button>
+        </div>
+      </div>
+    </li>
+  </template>
+</ul>

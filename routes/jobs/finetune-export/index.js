@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const appLogger = require('../../../logger');
 const { getBookSettings } = require('../../../db/schema');
 const { getMeta: getPublicationMeta } = require('../../../db/book-publication');
 const {
@@ -13,7 +14,11 @@ const {
 } = require('../shared');
 const { buildExportFilename } = require('../../../lib/filenames');
 const { loadFinetuneData } = require('./data-loader');
-const { finalizeFinetuneSamples } = require('./finalize');
+const { finalizeFinetuneSamplesAsync } = require('./finalize');
+const { normalizeExportOptions, numOr } = require('./lib/export-options');
+const { normalizeCritiquePatterns } = require('./lib/critique');
+const contentStore = require('../../../lib/content-store');
+const { throwIfAborted } = require('../../../lib/abort');
 const {
   FINETUNE_FILE_KINDS, bookFingerprint, saveFinetuneExport, listFinetuneExports, getFinetuneExport, readFinetuneFile, deleteFinetuneExport,
 } = require('../../../db/finetune-exports');
@@ -23,7 +28,9 @@ const { qualityLogLine, coreFactCoverage, coreFactVariants, interpretationStats 
 const { loadEventData } = require('./samples/author-chat/event-data');
 const { buildCoreFactSamples, prepareFigureInfo } = require('./samples/core-facts');
 const { checkRelations } = require('./lib/relation-check');
+const { cachedRelationCheck } = require('./lib/relation-check-cache');
 const { buildAiParaphraseSamples, buildAiWhyQuestions } = require('./samples/core-facts/ai-paraphrase');
+const { assertAiHealthy } = require('./lib/augment-util');
 const { relationTypes, finetuneProfiles, finetuneStudioFiles } = require('../../../lib/esm-bridge');
 const { tServerParams } = require('../../../lib/i18n-server');
 const { buildEvalJudgeMd } = require('./lib/eval/judge-md');
@@ -47,9 +54,28 @@ const { setContext } = require('../../../lib/log-context');
 
 const finetuneExportRouter = express.Router();
 
+// `bookName` aus dem Body ist nur Rückfall: der Name kommt aus dem Buch —
+// API-Clients schicken keinen, und nach einer Umbenennung wäre er veraltet.
+// Er steht im System-Prompt des Trainings, in der Statistik und im Dateinamen.
+// Buchtext für den Export: Nachrichtenverläufe ohne «[Nachrichtenverlauf …]»-Marken,
+// Tabellen als Zeilentext statt «[Tabelle …]»-Kurzform — Trainingsziele (Wörtlich,
+// Stil) dürfen keine Marken lernen. Job und Beziehungsprüfung lesen denselben Text,
+// sonst weichen die Erwähnungszählungen ab.
+function exportTextOpts(bookId, userEmail) {
+  return { ...bookTextOpts(bookId, userEmail), msgMarks: false, tableRows: true };
+}
+
 async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
   const logger = makeJobLogger(jobId);
+  const signal = jobAbortControllers.get(jobId)?.signal;
+  // Phasenwechsel: erst den Abbruch prüfen — die Sampler laufen synchron, das
+  // Signal greift sonst erst am Ende.
+  const phase = (progress, statusText) => {
+    throwIfAborted(signal);
+    updateJob(jobId, { progress, statusText });
+  };
   try {
+    bookName = (await contentStore.loadBook(bookId).catch(() => null))?.name || bookName || '';
     logger.info(`Start: «${bookName}» types=${Object.entries(opts.types).filter(([,v]) => v).map(([k]) => k).join(',')}`);
     updateJob(jobId, { statusText: 'job.phase.loadingPages', progress: 0 });
     const { chMap, pages } = await loadOrderedBookContents(bookId)
@@ -61,9 +87,9 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
         statusText: 'job.phase.readingPages',
         statusParams: { from: i + 1, to: Math.min(i + BATCH_SIZE, total), total },
       });
-    }, jobAbortControllers.get(jobId)?.signal, bookTextOpts(bookId, userEmail));
+    }, signal, exportTextOpts(bookId, userEmail));
 
-    updateJob(jobId, { progress: 45, statusText: 'finetune.phase.loadMetadata' });
+    phase(45, 'finetune.phase.loadMetadata');
 
     const bookIdInt = parseInt(bookId);
     const settings = getBookSettings(bookIdInt, userEmail);
@@ -167,6 +193,11 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
       // Modell der KI-Teile (Stufe des Jobs, Default «leicht») —
       // geht in jeden versionTag der Augment-Caches.
       aiModel: applyFinetuneAiOverrides(resolveProvider({ userEmail }), logger, jobId),
+      // Ein Token-Zähler für alle KI-Phasen: aiCall schreibt die Summe absolut
+      // in den Job, und das Kosten-Ledger bucht eine Zeile pro Job.
+      tok: { in: 0, out: 0, ms: 0 },
+      // Versuche/Fehlschläge je KI-Phase (lib/augment-util.js#aiTry).
+      aiCalls: {},
       ...data,
     };
     // Zeitstrahl einmal angereichert: Szenen-Sampler (Inhalt statt Lektorat),
@@ -196,20 +227,20 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
     }
 
     if (opts.types.style) {
-      updateJob(jobId, { progress: 55, statusText: 'finetune.phase.style' });
+      phase(55, 'finetune.phase.style');
       buildStyleSamples(ctx);
       logger.info(`Sampler «style» fertig: ${counts.style} Samples.`);
     }
 
     if (opts.types.scene) {
-      updateJob(jobId, { progress: 70, statusText: 'finetune.phase.scene' });
+      phase(70, 'finetune.phase.scene');
       buildSceneSamples(ctx);
       buildOpeningSamples(ctx);
       logger.info(`Sampler «scene» fertig: ${counts.scene} Samples.`);
     }
 
     if (opts.types.verbatim) {
-      updateJob(jobId, { progress: 72, statusText: 'finetune.phase.verbatim' });
+      phase(72, 'finetune.phase.verbatim');
       buildVerbatimSamples(ctx);
       logger.info(`Sampler «verbatim» fertig: ${counts.verbatim} Samples.`);
     }
@@ -219,52 +250,53 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
     // dialog-Typ ist davon unabhängig per Checkbox steuerbar.
     if (data.figNamesSorted.length) {
       if (opts.types.dialog) {
-        updateJob(jobId, { progress: 85, statusText: 'finetune.phase.dialog' });
+        phase(85, 'finetune.phase.dialog');
       }
       buildDialogSamples(ctx);
       if (opts.types.dialog) logger.info(`Sampler «dialog» fertig: ${counts.dialog} Samples.`);
     }
 
     if (opts.types.authorChat) {
-      updateJob(jobId, { progress: 89, statusText: 'finetune.phase.coreFacts' });
+      phase(89, 'finetune.phase.coreFacts');
       buildCoreFactSamples(ctx);
       logger.info(`Kernwissen fertig: ${counts.core} Samples, ${ctx.factCards.length} Faktenkarten, `
         + `${ctx.eligibleFigIds.size} Figuren ab ${optsNorm.minMentions} Erwähnungen, ${ctx.conflictDropped || 0} Beziehungen wegen Konflikt ausgelassen.`);
       if (optsNorm.aiParaphrase) {
-        updateJob(jobId, { progress: 90, statusText: 'finetune.phase.aiParaphrase' });
+        phase(90, 'finetune.phase.aiParaphrase');
         await buildAiParaphraseSamples(ctx);
       }
       if (optsNorm.aiWhyQuestions) {
-        updateJob(jobId, { progress: 90, statusText: 'finetune.phase.aiWhyQuestions' });
+        phase(90, 'finetune.phase.aiWhyQuestions');
         await buildAiWhyQuestions(ctx);
       }
-      updateJob(jobId, { progress: 90, statusText: 'finetune.phase.authorChat' });
+      phase(90, 'finetune.phase.authorChat');
       buildAuthorChatSamples(ctx);
       logger.info(`Sampler «authorChat» fertig: ${counts.authorChat} Samples.`);
     }
 
     // Leser-Samples laufen immer: sie tragen das Gespräch mit dem Buch.
-    updateJob(jobId, { progress: 91, statusText: 'finetune.phase.reader' });
+    phase(91, 'finetune.phase.reader');
     buildReaderSamples(ctx);
     logger.info(`Sampler «reader» fertig: ${counts.reader} Samples, ${ctx.readerFigures.length} tragende Figuren.`);
 
     if (opts.types.aiAugment) {
-      updateJob(jobId, { progress: 92, statusText: 'finetune.phase.aiAugment' });
+      phase(92, 'finetune.phase.aiAugment');
       await buildAiAugmentSamples(ctx);
       logger.info(`Sampler «aiAugment» fertig: ${counts.aiAugment} Samples.`);
     }
 
     if (opts.ai.persona || opts.ai.deutung) {
-      updateJob(jobId, { progress: 93, statusText: 'finetune.phase.readerAi' });
+      phase(93, 'finetune.phase.readerAi');
       await buildReaderAiSamples(ctx);
     }
+    assertAiHealthy(ctx);
     // Zuletzt: Gespräche übernehmen die (ggf. im Buchton neu gefassten) Antworten.
     buildReaderConversations(ctx);
     logger.info(`Sampler «reader» inkl. KI und Gespräche: ${counts.reader} Samples.`);
 
-    updateJob(jobId, { progress: 95, statusText: 'finetune.phase.building' });
+    phase(95, 'finetune.phase.building');
 
-    const fin = finalizeFinetuneSamples(ctx);
+    const fin = await finalizeFinetuneSamplesAsync(ctx, { signal });
     const { stats, trainJsonl, valJsonl, allJsonl, valFamilyJsonl } = fin;
     logger.info(qualityLogLine(stats.quality));
     logger.info(`Verworfen: Karte=${stats.cardDropped} Kritik=${stats.critiqueDropped} Länge=${stats.lengthDropped} `
@@ -297,12 +329,15 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
     stats.relationResidual = ctx.relationResidual || 0;
     stats.factCards = (ctx.factCards || []).length;
     stats.profileId = profile.id;
+    stats.aiCalls = ctx.aiCalls;
     stats.exportOptions = exportOpts;
+    // Abgebrochen (auch während des Zusammenstellens): kein Set speichern.
+    throwIfAborted(signal);
     const createdAt = new Date();
     // Gemeinsamer Namensstamm aller Downloads: <Buch>-<Profil>-<Zeitstempel>.
     stats.fileStem = `${fileSafeName(bookName || `book${bookId}`)}-${profile.id}-${formatExportTimestamp(createdAt)}`;
     await saveFinetuneExport(bookId, userEmail, {
-      createdAt: createdAt.toISOString(), fingerprint: bookFingerprint(pages), stats,
+      createdAt: createdAt.toISOString(), fingerprint: bookFingerprint(pages, { bookId: bookIdInt, userEmail }), stats,
       files: {
         train: trainJsonl, val: valJsonl, all: allJsonl, eval: evalJsonl,
         'val-facts': valFamilyJsonl.facts, 'val-writing': valFamilyJsonl.writing, 'val-persona': valFamilyJsonl.persona,
@@ -321,58 +356,16 @@ async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
 // Konfliktliste für Statistik und Karte: ohne die internen Paar-Schlüssel.
 const publicConflicts = (list) => list.map(({ pairs, ...c }) => c);
 
-const clamp = (v, lo, hi, dflt) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : dflt);
-const shareMap = (over, base) => Object.fromEntries(Object.entries(base)
-  .map(([k, v]) => [k, clamp(over?.[k], 0, 1, v)]));
-
-// Export-Vorgaben aus dem Body auf die Profil-Vorgaben legen, Werte begrenzen.
-// Unbekannte Schlüssel fallen weg.
-function normalizeExportOptions(base, over = {}) {
-  const o = over && typeof over === 'object' ? over : {};
-  const caps = { ...base.maxAnswerChars };
-  if (o.maxAnswerChars && typeof o.maxAnswerChars === 'object') {
-    for (const [k, v] of Object.entries(o.maxAnswerChars)) {
-      const n = clamp(v, 0, 100000, null);
-      if (n !== null && /^[a-zA-Z]+$/.test(k)) caps[k] = n;
-    }
-  }
-  return {
-    minMentions: Math.round(clamp(o.minMentions, 1, 1000, base.minMentions)),
-    factParaphrases: Math.round(clamp(o.factParaphrases, 1, 10, base.factParaphrases)),
-    maxVariantsPerFact: Math.round(clamp(o.maxVariantsPerFact, 1, 10, base.maxVariantsPerFact)),
-    corePerTier: Object.fromEntries(Object.entries(base.corePerTier)
-      .map(([k, v]) => [k, Math.round(clamp(o.corePerTier?.[k], 1, 13, v))])),
-    coreFactRepeat: Math.round(clamp(o.coreFactRepeat, 1, 4, base.coreFactRepeat)),
-    valRefusalMin: Object.fromEntries(Object.entries(base.valRefusalMin || {})
-      .map(([k, v]) => [k, Math.round(clamp(o.valRefusalMin?.[k], 0, 100, v))])),
-    familyTokenShares: shareMap(o.familyTokenShares, base.familyTokenShares),
-    refusalShareBasis: 'count',
-    refusalShare: clamp(o.refusalShare, 0, 0.5, base.refusalShare),
-    refusalMix: shareMap(o.refusalMix, base.refusalMix),
-    refusalMin: Object.fromEntries(Object.entries(base.refusalMin || {})
-      .map(([k, v]) => [k, Math.round(clamp(o.refusalMin?.[k], 0, 2000, v))])),
-    verbatimMaxTokenShare: clamp(o.verbatimMaxTokenShare, 0, 1, base.verbatimMaxTokenShare),
-    maxAnswerChars: caps,
-    maxTargetsPerParagraph: Math.round(clamp(o.maxTargetsPerParagraph, 0, 50, base.maxTargetsPerParagraph)),
-    maxPerFactAnswer: Math.round(clamp(o.maxPerFactAnswer, 0, 50, base.maxPerFactAnswer ?? 0)),
-    whoSaysMinWords: Math.round(clamp(o.whoSaysMinWords, 1, 50, base.whoSaysMinWords)),
-    editorFeedback: typeof o.editorFeedback === 'boolean' ? o.editorFeedback : !!base.editorFeedback,
-    aiParaphrase: typeof o.aiParaphrase === 'boolean' ? o.aiParaphrase : !!base.aiParaphrase,
-    aiWhyQuestions: typeof o.aiWhyQuestions === 'boolean' ? o.aiWhyQuestions : !!base.aiWhyQuestions,
-    critiquePatterns: Array.isArray(o.critiquePatterns) ? o.critiquePatterns.filter(p => typeof p === 'string' && p.length < 500).slice(0, 100) : undefined,
-  };
-}
-
-// Zahl aus dem Body, sonst der Standard — 0 ist ein gültiger Wert («aus»).
-const numOr = (v, dflt) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? dflt : Number(v));
-
-finetuneExportRouter.post('/finetune-export', jsonBody, (req, res) => {
+finetuneExportRouter.post('/finetune-export', jsonBody, async (req, res) => {
   const { book_id, book_name, types, min_chars, max_chars, val_split, val_seed,
           max_seq_tokens, emit_text, fulltext, max_full_chars, truncate_long, bias_boost,
           max_type_share, max_per_answer, ai, profile, export: exportBody, allow_relation_conflicts } = req.body || {};
   if (!book_id) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
   setContext({ book: toIntId(book_id) });
   if (!guardBook(req, res, book_id, 'editor')) return;
+  if (exportBody && typeof exportBody === 'object' && !normalizeCritiquePatterns(exportBody.critiquePatterns).ok) {
+    return res.status(400).json({ error_code: 'FINETUNE_CRITIQUE_PATTERNS_INVALID' });
+  }
   const aiOpts = {
     reversePrompts:        !!(ai && ai.reverse_prompts),
     factQA:                !!(ai && ai.fact_qa),
@@ -414,15 +407,18 @@ finetuneExportRouter.post('/finetune-export', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
   const existing = findActiveJobId('finetune-export', book_id, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
-  const label = book_name ? 'job.label.finetuneExportBook' : 'job.label.finetuneExport';
-  const labelParams = book_name ? { name: book_name } : null;
+  // `book_name` aus dem Body nur als Rückfall (siehe runFinetuneExportJob).
+  const name = (await contentStore.loadBook(book_id).catch(() => null))?.name || (typeof book_name === 'string' ? book_name : '');
+  const label = name ? 'job.label.finetuneExportBook' : 'job.label.finetuneExport';
+  const labelParams = name ? { name } : null;
   const jobId = createJob('finetune-export', book_id, userEmail, label, labelParams);
-  enqueueJob(jobId, () => runFinetuneExportJob(jobId, book_id, book_name || '', userEmail, opts));
+  enqueueJob(jobId, () => runFinetuneExportJob(jobId, book_id, name, userEmail, opts));
   res.json({ jobId });
 });
 
 // Beziehungsprüfung ohne Export (lib/relation-check.js): die Karte zeigt die
 // Konflikte vor dem Start, mit Verweis auf die Figuren. Keine KI, nur Daten.
+// Gemerkt bis Abschnitte oder Analyse sich ändern (lib/relation-check-cache.js).
 finetuneExportRouter.get('/finetune-export/relation-check', async (req, res) => {
   const bookId = toIntId(req.query.book_id);
   if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
@@ -430,12 +426,14 @@ finetuneExportRouter.get('/finetune-export/relation-check', async (req, res) => 
   if (!guardBook(req, res, bookId, 'editor')) return;
   const userEmail = sessionEmail(req);
   const { chMap, pages } = await loadOrderedBookContents(bookId).catch(e => { throw contentHttpError(e); });
-  const pageContents = await loadPageContents(pages, chMap, 30, null, null, bookTextOpts(bookId, userEmail));
-  const langIsEn = (getBookSettings(bookId, userEmail).language || 'de') === 'en';
-  const ctx = { ...loadFinetuneData({ bookIdInt: bookId, userEmail, pageContents, langIsEn }), pageContents, relTypes: await relationTypes() };
-  prepareFigureInfo(ctx);
-  const { conflicts, mainCount } = checkRelations(ctx);
-  res.json({ conflicts: publicConflicts(conflicts), mainCount });
+  const lang = getBookSettings(bookId, userEmail).language || 'de';
+  res.json(await cachedRelationCheck({ pages, chMap, bookId, userEmail, lang }, async () => {
+    const pageContents = await loadPageContents(pages, chMap, 30, null, null, exportTextOpts(bookId, userEmail));
+    const ctx = { ...loadFinetuneData({ bookIdInt: bookId, userEmail, pageContents, langIsEn: lang === 'en' }), pageContents, relTypes: await relationTypes() };
+    prepareFigureInfo(ctx);
+    const { conflicts, mainCount } = checkRelations(ctx);
+    return { conflicts: publicConflicts(conflicts), mainCount };
+  }));
 });
 
 // Gespeicherte Sets dieses Users fürs Buch, neuestes zuerst, je mit Hinweis,
@@ -449,7 +447,7 @@ finetuneExportRouter.get('/finetune-export/list', async (req, res) => {
   const metas = listFinetuneExports(bookId, sessionEmail(req));
   if (!metas.length) return res.json({ exports: [] });
   const { pages } = await loadOrderedBookContents(bookId).catch(e => { throw contentHttpError(e); });
-  const fp = bookFingerprint(pages);
+  const fp = bookFingerprint(pages, { bookId, userEmail: sessionEmail(req) });
   res.json({ exports: metas.map(m => ({ id: m.id, createdAt: m.createdAt, stats: m.stats, stale: m.fingerprint !== fp })) });
 });
 
@@ -509,11 +507,23 @@ finetuneExportRouter.get('/finetune-export/export.zip', async (req, res) => {
   if (modelfile) zip.file(downloadName(s.ex, s.bookId, 'Modelfile', 'txt'), modelfile);
   const judge = await evalJudgeMd(s.ex);
   if (judge) zip.file(downloadName(s.ex, s.bookId, 'eval-judge', 'md'), judge);
-  const out = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  // Gestreamt statt als ein Puffer: ein grosses Set (train + all + val-Familien)
+  // läge sonst gepackt und ungepackt zugleich im Speicher. Ein Fehler nach dem
+  // ersten Byte lässt sich nicht mehr als JSON melden — dann Verbindung
+  // abbrechen, damit der Browser keinen abgeschnittenen ZIP als fertig speichert.
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${downloadName(s.ex, s.bookId, 'all-files', 'zip')}"`);
-  res.setHeader('Content-Length', out.length);
-  res.end(out);
+  const stream = zip.generateNodeStream({ type: 'nodebuffer', streamFiles: true, compression: 'DEFLATE' });
+  stream.on('error', (e) => {
+    appLogger.error(`Finetune-ZIP (Set ${s.ex.id}): ${e.message}`, { stack: e.stack });
+    if (res.headersSent) { res.destroy(e); return; }
+    stream.unpipe(res);
+    res.removeHeader('Content-Type');
+    res.removeHeader('Content-Disposition');
+    res.status(500).json({ error_code: 'INTERNAL' });
+  });
+  res.on('close', () => { if (!res.writableFinished) stream.unpipe(res); });
+  stream.pipe(res);
 });
 
 // Bewertungsanleitung zum Eval-Set (lib/eval/judge-md.js), aus eval.jsonl erzeugt.

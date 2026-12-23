@@ -17,7 +17,7 @@ const express = require('express');
 const { getBookSettings } = require('../../db/schema');
 const { getMeta: getPublication } = require('../../db/book-publication');
 const {
-  insertExpose, findExposeBySig, listExposeFiguren,
+  insertExpose, findExposeBySig, listExposeFiguren, bookChars, setExposeWarnungen,
   loadSynopsisCache, saveSynopsisCache, pruneSynopsisCache,
 } = require('../../db/expose');
 const {
@@ -41,6 +41,9 @@ const { summaryMap } = require('../../db/page-summaries');
 const exposeRouter = express.Router();
 
 const FIGUREN_CAP = 40;
+// Höchstens so viele Verdichtungsrunden, bis die Inhaltsangaben in den
+// Exposé-Prompt passen; danach bricht der Job mit klarem Fehler ab.
+const CONDENSE_ROUNDS = 3;
 
 const _sha = (s) => crypto.createHash('sha1').update(String(s)).digest('hex');
 
@@ -94,8 +97,50 @@ function validateExposeResult(r, { profil, fields, figurenIds, kapitelIds }) {
     seen.add(id);
     out[fields.list].push({ [idKey]: id, text });
   }
-  if (dropped) warnungen.push({ key: profil === 'sachlich' ? 'expose.warn.kapitelDropped' : 'expose.warn.figurenDropped', params: { n: dropped } });
+  // Ohne Figurenkatalog gibt es keine gültige ID: keine «verworfen»-Meldung,
+  // sondern der Hinweis, woher die Figurenliste kommt.
+  if (profil !== 'sachlich' && valid.size === 0) warnungen.push({ key: 'expose.warn.keineFiguren' });
+  else if (dropped) warnungen.push({ key: profil === 'sachlich' ? 'expose.warn.kapitelDropped' : 'expose.warn.figurenDropped', params: { n: dropped } });
   return { result: out, warnungen };
+}
+
+/** Hinweise zum Stand des Buchs (nicht zum KI-Ergebnis) — bei jedem Lauf neu
+ *  berechnet, auch wenn die Eingabe unverändert ist: Zielumfang und «fertig»
+ *  stehen nicht vollständig in der Signatur. */
+function standWarnungen(settings, chars) {
+  const out = [];
+  if (settings?.is_finished) return out;
+  out.push({ key: 'expose.warn.unfertig' });
+  const werkstand = werkstandFor(settings, chars, {});
+  if (werkstand?.zielProzent != null) out.push({ key: 'expose.warn.zielumfang', params: { pct: werkstand.zielProzent } });
+  return out;
+}
+
+const STAND_KEYS = new Set(['expose.warn.unfertig', 'expose.warn.zielumfang']);
+
+/** Ersetzt die Stand-Hinweise einer Warnliste, die Ergebnis-Hinweise bleiben. */
+function mergeStandWarnungen(warnungen, stand) {
+  return [...stand.filter(w => w.key === 'expose.warn.unfertig'),
+    ...(warnungen || []).filter(w => !STAND_KEYS.has(w.key)),
+    ...stand.filter(w => w.key !== 'expose.warn.unfertig')];
+}
+
+/** Teilt Inhaltsangaben in aufeinanderfolgende Gruppen, deren Text zusammen
+ *  höchstens `limit` Zeichen hat (mindestens eine Angabe je Gruppe). Pure. */
+function condenseGroups(items, limit) {
+  const groups = [];
+  let cur = [], len = 0;
+  for (const it of items) {
+    const l = it.inhalt.length;
+    if (cur.length && len + l > limit) { groups.push(cur); cur = []; len = 0; }
+    cur.push(it); len += l;
+  }
+  if (cur.length) groups.push(cur);
+  return groups;
+}
+
+function _kapitelSpanne(group) {
+  return group.length === 1 ? group[0].kapitel : `${group[0].kapitel} – ${group[group.length - 1].kapitel}`;
 }
 
 async function runExposeJob(jobId, bookId, userEmail) {
@@ -104,7 +149,7 @@ async function runExposeJob(jobId, bookId, userEmail) {
   try {
     const prompts = await getPrompts(userEmail);
     const {
-      exposeProfil, buildExposeSystem, buildExposeSynopsisPrompt, SCHEMA_EXPOSE_SYNOPSIS,
+      exposeProfil, buildExposeSystem, buildExposeSynopsisPrompt, buildExposeCondensePrompt, SCHEMA_EXPOSE_SYNOPSIS,
       buildExposePrompt, buildExposeSchema, EXPOSE_FIELDS,
     } = prompts;
     const settings = getBookSettings(bookIdInt, userEmail);
@@ -136,6 +181,9 @@ async function runExposeJob(jobId, bookId, userEmail) {
     if (!pageContents.length) { completeJob(jobId, { empty: true }); return; }
 
     const totalChars = pageContents.reduce((s, p) => s + p.text.length, 0);
+    // Umfang wie im Reiter und im Word-Export: page_stats (docs/expose.md) —
+    // sonst nennt der Prompt eine andere Normseitenzahl, als der User sieht.
+    const statChars = bookChars(bookIdInt);
     const { groupOrder, groups } = groupByChapter(pageContents);
 
     // Eckdaten: Fakten des Autors, live gelesen (nichts davon wird gespeichert).
@@ -149,7 +197,7 @@ async function runExposeJob(jobId, bookId, userEmail) {
       genre: buchtypLabel(settings?.buchtyp, settings?.language),
       erzaehlperspektive: profil === 'narrativ' ? labels.erzaehlperspektive : null,
       erzaehlzeit: profil === 'narrativ' ? labels.erzaehlzeit : null,
-      normseiten: normseiten(totalChars),
+      normseiten: normseiten(statChars),
       zielgruppe: pub.zielgruppe,
       vergleichstitel: pub.vergleichstitel,
       unfertig,
@@ -225,10 +273,47 @@ async function runExposeJob(jobId, bookId, userEmail) {
         const teil = _teilOf(key, chunkOrder);
         return { kapitel: teil ? `${chunk.name} (Teil ${teil.nr}/${teil.von})` : chunk.name, inhalt };
       }));
-      const items = settled.map(r => { if (r.status === 'rejected') throw r.reason; return r.value; });
+      let items = settled.map(r => { if (r.status === 'rejected') throw r.reason; return r.value; });
       if (hits) logger.info(`Inhaltsangaben: ${hits}/${chunkOrder.length} aus Cache.`);
+
+      // Passen alle Angaben zusammen nicht ins Budget (viele Kapitel, kleines
+      // Kontextfenster), werden aufeinanderfolgende Angaben zusammengezogen —
+      // bevor der Exposé-Call erst im Preflight scheitert.
+      const fits = (its) => buildExposePrompt({ profil, eckdaten, figuren, kapitel, quelle: { kind: 'inhaltsangaben', items: its } }).length
+        + _systemChars(system) <= INPUT_BUDGET;
+      for (let round = 1; !fits(items); round++) {
+        if (round > CONDENSE_ROUNDS || (round > 1 && items.length < 2)) {
+          logger.warn(`Exposé «${book.name}»: Inhaltsangaben passen auch nach ${CONDENSE_ROUNDS} Verdichtungen nicht ins Budget ${INPUT_BUDGET}.`);
+          throw i18nError('job.error.exposeTooLong');
+        }
+        const condGroups = condenseGroups(items, PER_CHUNK_LIMIT);
+        logger.info(`Exposé «${book.name}»: Inhaltsangaben > Budget ${INPUT_BUDGET} – Verdichtung ${round}: ${items.length} → ${condGroups.length}.`);
+        updateJob(jobId, { progress: 80, statusText: 'job.phase.exposeCondense', statusParams: { round } });
+        const condensed = await settledAll(condGroups.map((group) => async () => {
+          const prompt = buildExposeCondensePrompt({ bookName: book.name, profil, items: group });
+          const sig = _sha(`${model}\n${system}\n${prompt}`);
+          usedSigs.push(sig);
+          let inhalt = loadSynopsisCache(bookIdInt, userEmail, provider, sig);
+          if (!inhalt) {
+            const r = await aiCall(jobId, tok, prompt, system, null, null, 2500, 0.1, null, provider, SCHEMA_EXPOSE_SYNOPSIS);
+            inhalt = typeof r?.inhalt === 'string' ? r.inhalt.trim() : '';
+            if (!inhalt) throw i18nError('job.error.exposeIncomplete');
+            saveSynopsisCache(bookIdInt, userEmail, provider, sig, inhalt);
+          }
+          return { kapitel: _kapitelSpanne(group), inhalt };
+        }));
+        items = condensed.map(r => { if (r.status === 'rejected') throw r.reason; return r.value; });
+      }
+
       pruneSynopsisCache(bookIdInt, userEmail, provider, usedSigs);
       quelle = { kind: 'inhaltsangaben', items };
+    } else if (quelle.kind === 'volltext') {
+      // Das Buch passt in einen Durchgang: die Inhaltsangaben je Kapitel eines
+      // früheren, längeren Stands braucht kein Lauf mehr. (Beim Weg über die
+      // Angaben je Abschnitt bleiben sie — der fällt zurück, sobald eine Angabe
+      // veraltet.)
+      const n = pruneSynopsisCache(bookIdInt, userEmail, provider, []);
+      if (n) logger.info(`Exposé «${book.name}»: ${n} nicht mehr benötigte Inhaltsangaben verworfen.`);
     }
 
     const prompt = buildExposePrompt({ profil, eckdaten, figuren, kapitel, quelle });
@@ -238,18 +323,20 @@ async function runExposeJob(jobId, bookId, userEmail) {
 
     // Unveränderte Eingabe → derselbe Lauf, kein neuer KI-Call, keine zweite Zeile.
     const cached = findExposeBySig(bookIdInt, userEmail, sig);
+    const stand = standWarnungen(settings, statChars);
     let result, warnungen, unchanged = false;
     if (cached) {
       logger.info('Exposé – unveränderte Eingabe, jüngster Lauf wird wiederverwendet.');
-      ({ result, warnungen } = { result: cached.result, warnungen: cached.warnungen });
+      result = cached.result;
+      warnungen = mergeStandWarnungen(cached.warnungen, stand);
+      // Stand-Hinweise (z.B. Zielumfang nach geändertem Ziel) am bestehenden Lauf auffrischen.
+      if (JSON.stringify(warnungen) !== JSON.stringify(cached.warnungen)) setExposeWarnungen(bookIdInt, userEmail, cached.id, warnungen);
       unchanged = true;
     } else {
       updateJob(jobId, { progress: 82, statusText: 'job.phase.exposeWriting' });
       const raw = await aiCall(jobId, tok, prompt, system, 82, 97, 9000, 0.3, null, provider, buildExposeSchema(profil));
       ({ result, warnungen } = validateExposeResult(raw, { profil, fields, figurenIds, kapitelIds }));
-      if (unfertig) warnungen.unshift({ key: 'expose.warn.unfertig' });
-      const werkstand = unfertig ? werkstandFor(settings, totalChars, {}) : null;
-      if (werkstand?.zielProzent != null) warnungen.push({ key: 'expose.warn.zielumfang', params: { pct: werkstand.zielProzent } });
+      warnungen = mergeStandWarnungen(warnungen, stand);
     }
     const ins = insertExpose({ bookId: bookIdInt, userEmail, profil, basis, sig, result, warnungen, model });
 
@@ -279,4 +366,7 @@ exposeRouter.post('/expose', jsonBody, (req, res) => {
   });
 });
 
-module.exports = { exposeRouter, runExposeJob, validateExposeResult, EXPOSE_BUCHTYP_EXCLUDED, _summaryQuelle };
+module.exports = {
+  exposeRouter, runExposeJob, validateExposeResult, EXPOSE_BUCHTYP_EXCLUDED, _summaryQuelle,
+  condenseGroups, standWarnungen, mergeStandWarnungen,
+};

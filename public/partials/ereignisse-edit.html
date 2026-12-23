@@ -18,9 +18,15 @@
     <div class="card-form-grid">
       <template x-for="d in eventEditFields()" :key="d.key">
         <div class="card-form-row" :class="{ 'card-form-row--top': d.area }">
-          <label class="card-form-label" :for="'event-edit-' + ev.id + '-' + d.key" x-text="$app.t('events.edit.field.' + d.key)"></label>
+          <label class="card-form-label" :id="'event-edit-' + ev.id + '-' + d.key + '-label'" :for="'event-edit-' + ev.id + '-' + d.key" x-text="$app.t('events.edit.field.' + d.key)"></label>
           <div class="card-form-field">
-            <template x-if="d.options">
+            <!-- Typ (persönlich/Weltgeschehen): zwei kurze Werte → sichtbar als Radios. -->
+            <template x-if="d.options === 'typ'">
+              <div x-data="radioGroup()" :aria-labelledby="'event-edit-' + ev.id + '-' + d.key + '-label'"
+                   x-modelable="value" x-model="eventEditDraft[d.key]"
+                   x-effect="options = eventEditOptions(d.options)"></div>
+            </template>
+            <template x-if="d.options && d.options !== 'typ'">
               <div x-data="combobox({ placeholder: $app.t('events.edit.field.' + d.key), compact: false })"
                    x-modelable="value" x-model="eventEditDraft[d.key]"
                    x-effect="options = eventEditOptions(d.options)"></div>

@@ -12,7 +12,7 @@ export const contextMenuMethods = {
     if (!nodeId) { this.closeActionMenu(); return; }
     this._selectNodeQuiet(nodeId);
     this.selectedKnotenId = nodeId;
-    this.openActionMenu(ev, `mindmap:${nodeId}`, nodeId);
+    this.openActionMenu(ev, `mindmap:${nodeId}`, nodeId, { mark: false });
   },
 
   ctxRename() {

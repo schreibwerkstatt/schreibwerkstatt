@@ -27,6 +27,19 @@ const MIN_CAPPED = 96;
 // das Formularfeld (fuer die Top-Layer-Wahl). Der Host muss Offset-Parent eines
 // absolut positionierten Kindes sein — das stellt der Aufrufer per
 // `ensurePositioned` sicher (und setzt es beim Schliessen zurueck).
+// Naechster scrollende Vorfahr (overflow-y auto/scroll/overlay), sonst window.
+// Startet beim Elternelement: ein Root, der selbst scrollt, wird explizit
+// als scrollContainer uebergeben (dispatch.js).
+export function findScrollParent(el) {
+  let p = el.parentElement;
+  while (p) {
+    const s = getComputedStyle(p);
+    if (/(auto|scroll|overlay)/.test(s.overflowY)) return p;
+    p = p.parentElement;
+  }
+  return window;
+}
+
 export function resolvePopoverHost(scrollEl, anchorNode) {
   const top = topLayerHost(anchorNode);
   const useScroller = scrollEl

@@ -1,0 +1,51 @@
+<!-- Anschreiben einer Einreichung: natives <dialog> im Scope von submissionsCard,
+     geöffnet über openCoverLetter() (submissions-cover-letter.js). Fragment von
+     submissions.html. Der KI-Entwurf landet nur im Textfeld; gespeichert wird
+     über «Speichern». Esc/Backdrop/× laufen über requestCloseCoverLetter(),
+     @close ist der einzige Aufräum-Punkt. -->
+<dialog class="cover-letter-dialog" x-ref="coverLetterDialog"
+        @close="onCoverLetterClosed()"
+        x-dialog-dismiss="requestCloseCoverLetter()"
+        @keydown="$editKeys($event, { save: () => subCanEdit() && !clSaving && saveCoverLetter() })">
+  <template x-if="clSubId !== null">
+    <div class="cover-letter-dialog__inner">
+      <div class="card-section-head">
+        <span class="card-section-title"
+              x-text="$app.t('submissions.coverLetter.title', { recipient: clSubmission()?.recipient || '' })"></span>
+        <button type="button" class="icon-btn icon-btn--ghost" @click="requestCloseCoverLetter()"
+                :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+      </div>
+      <p class="card-hint" x-text="$app.t('submissions.coverLetter.hint')"></p>
+
+      <div x-show="clLoading" x-skeleton="3" x-cloak></div>
+      <textarea class="card-form-textarea cover-letter-text" x-show="!clLoading"
+                x-model="clText" @input="markCoverLetterDirty()"
+                :readonly="!subCanEdit() || clRunning" maxlength="20000"
+                :placeholder="$app.t('submissions.coverLetter.empty')"
+                :aria-label="$app.t('submissions.coverLetter.label')"
+                data-spellcheck="spelling"></textarea>
+
+      <div x-job-progress="{ active: clRunning, progress: clProgress, text: clStatus, timer: '_clPollTimer' }"></div>
+      <p class="card-form-error" x-show="clError" x-cloak x-text="clError"></p>
+
+      <div class="cover-letter-actions">
+        <button type="button" x-show="subCanEdit()" :disabled="clRunning || clLoading" @click="draftCoverLetter()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#zap"/></svg>
+          <span x-text="$app.t('submissions.coverLetter.draft')"></span>
+        </button>
+        <button type="button" :disabled="!clText.trim()" @click="copyCoverLetter()">
+          <svg class="icon" aria-hidden="true"><use :href="clCopied ? '/icons.svg#check' : '/icons.svg#copy'"/></svg>
+          <span x-text="clCopied ? $app.t('submissions.coverLetter.copied') : $app.t('submissions.coverLetter.copy')"></span>
+        </button>
+        <a class="btn-compact" x-show="coverLetterDocxHref()" :href="coverLetterDocxHref()" download
+           x-text="$app.t('submissions.coverLetter.docx')"></a>
+        <span class="card-form-saved" x-show="clSavedAt && !clDirty" x-cloak x-text="$app.t('common.saved')"></span>
+        <button type="button" class="primary" x-show="subCanEdit()"
+                :disabled="!clDirty || clSaving || clRunning" @click="saveCoverLetter()">
+          <span x-show="clSaving" class="spinner"></span>
+          <span x-text="clSaving ? $app.t('common.saving') : $app.t('common.save')"></span>
+        </button>
+      </div>
+    </div>
+  </template>
+</dialog>

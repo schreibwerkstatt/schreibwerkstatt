@@ -196,7 +196,10 @@ export const figurengraphMethods = {
     // Kapitel-Filter wird zentral aus core.js#renderFigurGraph angewandt (alle Modi),
     // hier nur fitten.
     const fitIds = figuren.map(f => f.id);
+    // Bis zum Frame kann das Netz schon wieder abgebaut sein (Neuaufbau, Wechsel
+    // in die Liste): fit() auf einem zerstörten Netz wirft.
     requestAnimationFrame(() => {
+      if (this._figurenNetwork !== network) return;
       network.fit({ nodes: fitIds, animation: { duration: 250, easingFunction: 'easeInOutQuad' } });
     });
 

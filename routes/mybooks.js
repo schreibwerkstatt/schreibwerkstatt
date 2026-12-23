@@ -18,7 +18,8 @@
 const express = require('express');
 const bookShelf = require('../db/book-shelf');
 const bookAccess = require('../db/book-access');
-const { db } = require('../db/connection');
+const { shelfSettingsForBooks } = require('../db/book-settings');
+const contentStore = require('../lib/content-store');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
@@ -37,7 +38,7 @@ router.param('book_id', bookParamHandler);
  * eigene Regal — sonst kann man es nicht archivieren, und genau das will man
  * bei fremden Buechern, mit denen man fertig ist.
  */
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   const email = sessionEmail(req);
   if (!email) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
   try {
@@ -51,18 +52,18 @@ router.get('/', (req, res) => {
     const metrics = bookShelf.metricsForBooks(email, ids);
     // is_finished + Zielwerte kommen aus book_settings (Settings, kein
     // Buchinhalt). Fehlt die Zeile, gilt der Default 0 wie ueberall sonst.
-    const ph = ids.map(() => '?').join(',');
-    const settings = new Map(
-      db.prepare(`
-        SELECT book_id, is_finished, exclude_from_stats, goal_target_chars, goal_deadline
-          FROM book_settings WHERE book_id IN (${ph})
-      `).all(...ids).map(r => [r.book_id, r])
-    );
+    const settings = shelfSettingsForBooks(ids);
+    // Kapitelzahl live ueber den Content-Store, wie die Abschnittszahl aus
+    // page_stats — der Tages-Snapshot (book_stats_history) hinkt bis zu einem
+    // Tag nach und fehlt bei einem frisch angelegten Buch ganz.
+    const chapters = new Map(await Promise.all(ids.map(async (id) =>
+      [id, (await contentStore.listChapters(id, req)).length])));
     const books = ids.map((id) => {
       const sh = shelf.get(id) || {};
       const st = settings.get(id) || {};
       return {
         ...(metrics.get(id) || { book_id: id }),
+        chapters: chapters.get(id) || 0,
         role: roleByBook.get(id) || null,
         pinned: !!sh.pinnedAt,
         archived: !!sh.archivedAt,

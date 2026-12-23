@@ -180,7 +180,7 @@ const STT_PROVIDER = 'stt';
 const STT_JOB_TYPES = new Set(['interview-transcribe']);
 const NO_AI_JOB_TYPES = new Set([
   'lexicon-scan', 'research-link-check', 'semantic-learning',
-  'pdf-export', 'epub-export', 'docx-export', 'manuscript-import', 'book-import',
+  'pdf-export', 'epub-export', 'docx-export', 'submission-package', 'manuscript-import', 'word-review', 'book-import',
   'blog-import', 'blog-pull', 'blog-push', 'blog-reconcile', 'blog-repull',
   'hubspot-import', 'hubspot-images', 'hubspot-push', 'hubspot-reconcile',
   'hubspot-pull', 'hubspot-stats', 'hubspot-state',

@@ -463,3 +463,92 @@ test('Dedup-Schluessel trennt Buch- und Kapitel-Lauf', () => {
   assert.notEqual(sourceDetectDedupId(5, 7), sourceDetectDedupId(5, 8));
   assert.equal(sourceDetectDedupId(5, null), sourceDetectDedupId(5, undefined));
 });
+
+test('Register-Ausfall steht im Ergebnis, der Schutzschalter spart weitere Requests', async () => {
+  const BOOK_ID = 930;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9300, book_id: BOOK_ID, name: 'K' }],
+    pages: [{ id: 9301, book_id: BOOK_ID, chapter_id: 9300, name: 'S', updated_at: '' }],
+    pageBodies: { 9301: '<p>' + 'Text. '.repeat(60) + '</p>' },
+  });
+  const werke = ['Erstes Werk hier', 'Zweites Werk hier', 'Drittes Werk hier', 'Viertes Werk hier', 'Fuenftes Werk hier']
+    .map(titel => ({ typ: 'buch', titel, autoren: [], jahr: '', container: '', erwaehnung: 'x' }));
+  onDetect({ werke });
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw new Error('Register down'); };
+
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', job.error);
+  const { REGISTER_TRIP } = require('../../lib/source-lookup');
+  assert.equal(job.result.register_unavailable, true);
+  assert.equal(job.result.register_failed, REGISTER_TRIP * 2);
+  assert.equal(requests, REGISTER_TRIP * 2, 'nach dem Schalter kein Request mehr');
+  assert.equal(job.result.vorschlaege.length, 5);
+});
+
+test('Register erreichbar: register_failed 0, register_unavailable false', async () => {
+  const BOOK_ID = 931;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9310, book_id: BOOK_ID, name: 'K' }],
+    pages: [{ id: 9311, book_id: BOOK_ID, chapter_id: 9310, name: 'S', updated_at: '' }],
+    pageBodies: { 9311: '<p>' + 'Text. '.repeat(60) + '</p>' },
+  });
+  onDetect({ werke: [{ typ: 'buch', titel: 'Ein Werk', autoren: [], jahr: '', container: '', erwaehnung: 'x' }] });
+  globalThis.fetch = async () => new Response(JSON.stringify({ docs: [], message: { items: [] } }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.result.register_failed, 0);
+  assert.equal(job.result.register_unavailable, false);
+});
+
+test('dasselbe Werk mit und ohne Jahr ist ein Fund (mit Jahr)', async () => {
+  const BOOK_ID = 932;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9320, book_id: BOOK_ID, name: 'K' }],
+    pages: [{ id: 9321, book_id: BOOK_ID, chapter_id: 9320, name: 'S', updated_at: '' }],
+    pageBodies: { 9321: '<p>' + 'Text. '.repeat(60) + '</p>' },
+  });
+  onDetect({ werke: [
+    { typ: 'buch', titel: 'Faust', autoren: ['Johann Wolfgang von Goethe'], jahr: '', container: '', erwaehnung: 'a' },
+    { typ: 'buch', titel: 'Faust', autoren: ['Johann Wolfgang von Goethe'], jahr: '1808', container: '', erwaehnung: 'b' },
+    { typ: 'buch', titel: 'Faust', autoren: ['Johann Wolfgang von Goethe'], jahr: '1832', container: '', erwaehnung: 'c' },
+  ] });
+  const job = await runJob(BOOK_ID);
+  // Ohne Jahr geht im Fund mit Jahr auf; zwei verschiedene Jahre bleiben zwei.
+  assert.deepEqual(job.result.vorschlaege.map(v => v.year).sort(), ['1808', '1832']);
+});
+
+test('Fundstelle wird trotz anderer Anfuehrungszeichen und Striche gefunden', async () => {
+  const BOOK_ID = 933;
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9330, book_id: BOOK_ID, name: 'K' }],
+    pages: [{ id: 9331, book_id: BOOK_ID, chapter_id: 9330, name: 'Fundseite', updated_at: '' }],
+    pageBodies: { 9331: '<p>Schon in \u201EDer Prozess\u201C \u2013 so Kafka \u2013 heisst es, dass niemand schuldig sei. ' + 'Mehr. '.repeat(40) + '</p>' },
+  });
+  onDetect({ werke: [{
+    typ: 'buch', titel: 'Der Prozess', autoren: ['Franz Kafka'], jahr: '', container: '',
+    erwaehnung: 'Schon in "Der Prozess" - so Kafka - heisst es, dass niemand schuldig sei.',
+  }] });
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.result.vorschlaege[0].page_id, 9331);
+});
+
+test('Kappung: ein Kapitel wird rekursiv halbiert, bis jedes Stueck passt', async () => {
+  const BOOK_ID = 934;
+  const ids = [9341, 9342, 9343, 9344];
+  const marks = ['Alpha', 'Beta', 'Gamma', 'Delta'];
+  ctx.dbSeed.setBook({
+    chapters: [{ id: 9340, book_id: BOOK_ID, name: 'Ein Kapitel' }],
+    pages: ids.map((id, i) => ({ id, book_id: BOOK_ID, chapter_id: 9340, name: `S${i}`, position: i + 1, updated_at: '' })),
+    pageBodies: Object.fromEntries(ids.map((id, i) => [id, `<p>${`Teil ${marks[i]}. `.repeat(30)}</p>`])),
+  });
+  onDetect((entry) => {
+    const present = marks.filter(m => entry.prompt.includes(`Teil ${m}.`));
+    // Mehr als ein Abschnitt im Prompt → die Antwort reisst ab.
+    if (present.length > 1) return { __raw: { text: '{"werke":[{"typ":"buch","titel":"Das Ka', truncated: true } };
+    return { werke: [{ typ: 'buch', titel: `Werk ${present[0]}`, autoren: [], jahr: '', container: '', erwaehnung: 'x' }] };
+  });
+  const job = await runJob(BOOK_ID);
+  assert.equal(job.status, 'done', job.error);
+  assert.deepEqual(job.result.vorschlaege.map(v => v.title).sort(), marks.map(m => `Werk ${m}`).sort());
+});

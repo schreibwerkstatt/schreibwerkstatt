@@ -109,9 +109,21 @@ export function chicagoAuthorList(persons, labels, { etAl = false } = {}) {
   if (list.length > CHICAGO_MAX_LISTED) {
     return `${[first, ...rest.slice(0, CHICAGO_HEAD - 1)].join(', ')} ${labels.etAlChicago}`;
   }
-  if (rest.length === 1) return `${first}, ${labels.andChicago} ${rest[0]}`;
-  const head = [first, ...rest.slice(0, -1)].join(', ');
-  return `${head}, ${labels.andChicago} ${rest[rest.length - 1]}`;
+  // Die erste Person steht invertiert („Kafka, Franz") — im Englischen folgt
+  // darum auch bei zwei Namen ein Komma vor „and" (CMOS), im Deutschen nie.
+  return andList([first, ...rest], labels.andChicago, labels, { serial: labels.serialComma });
+}
+
+/** „A und B", „A, B und C" bzw. englisch „A, B, and C". `serial` setzt das
+ *  Komma vor dem Bindewort ab drei Gliedern — und schon bei zwei, wenn das erste
+ *  Glied selbst ein Komma traegt (invertierter Name). */
+export function andList(items, andWord, labels, { serial = false } = {}) {
+  const list = items.filter(Boolean);
+  if (list.length <= 1) return list[0] || '';
+  const head = list.slice(0, -1).join(', ');
+  const last = list[list.length - 1];
+  const comma = serial && (list.length > 2 || /,/.test(list[0]));
+  return `${head}${comma ? ',' : ''} ${andWord} ${last}`;
 }
 
 /** Numerischer Stil: alle Namen invertiert mit Semikolon getrennt (deutsche
@@ -136,7 +148,7 @@ export function shortNames(persons, style, labels, { etAl = false } = {}) {
   if (style === 'chicago-ad') {
     if (f.length === 1) return f[0];
     if (f.length === 2) return `${f[0]} ${labels.andChicago} ${f[1]}`;
-    if (f.length === 3) return `${f[0]}, ${f[1]} ${labels.andChicago} ${f[2]}`;
+    if (f.length === 3) return andList(f, labels.andChicago, labels, { serial: labels.serialComma });
     return `${f[0]} ${labels.etAlChicago}`;
   }
   // APA 7
@@ -146,14 +158,16 @@ export function shortNames(persons, style, labels, { etAl = false } = {}) {
 }
 
 /** Herausgeber-Angabe fuer APA: "H. Wolff (Hrsg.)" / "H. Wolff & M. Brod (Hrsg.)" */
-export function apaEditorList(persons, labels) {
+export function apaEditorList(persons, labels, { etAl = false } = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
   const names = list.map(p => personNormal(p, { initials: true }));
-  const joined = names.length === 1
-    ? names[0]
-    : `${names.slice(0, -1).join(', ')} ${labels.andApa} ${names[names.length - 1]}`;
-  return `${joined} (${list.length === 1 ? labels.editorSuffix1 : labels.editorSuffixN})`;
+  // Wie apaAuthorList: ab drei Namen Komma vor „&"; unvollstaendige Liste →
+  // „et al." statt „&" vor dem letzten genannten.
+  const joined = etAl
+    ? `${names.join(', ')}${names.length > 1 ? ',' : ''} ${labels.etAlApa}`
+    : andList(names, labels.andApa, labels, { serial: true });
+  return `${joined} (${list.length === 1 && !etAl ? labels.editorSuffix1 : labels.editorSuffixN})`;
 }
 
 // Herausgeber in der URHEBER-Position (Quelle ohne Autoren). Andere Form als die
@@ -183,12 +197,12 @@ export function numericEditorHead(persons, labels, opts = {}) {
 }
 
 /** Herausgeber-Angabe fuer Chicago/numerisch: "herausgegeben von Kurt Wolff" */
-export function editedByList(persons, labels) {
+export function editedByList(persons, labels, { etAl = false } = {}) {
   const list = _clean(persons);
   if (!list.length) return '';
   const names = list.map(p => personNormal(p));
-  const joined = names.length === 1
-    ? names[0]
-    : `${names.slice(0, -1).join(', ')} ${labels.andChicago} ${names[names.length - 1]}`;
+  const joined = etAl
+    ? `${names.join(', ')} ${labels.etAlChicago}`
+    : andList(names, labels.andChicago, labels, { serial: labels.serialComma });
   return `${labels.editedBy} ${joined}`;
 }

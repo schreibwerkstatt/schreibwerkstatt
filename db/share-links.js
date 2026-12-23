@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { normEmail } = require('../lib/email-norm.js');
+const shareComments = require('./share-comments');
 
 // Mindestrolle auf dem Buch, um Share-Links anzulegen/zu bearbeiten — und um
 // sie am Leben zu halten: faellt der Ersteller darunter (Zugriff entzogen,
@@ -303,232 +304,11 @@ function markOwnerSeen(token, ownerEmail) {
   db.prepare(`UPDATE share_links SET owner_last_seen_at = ${NOW_ISO_SQL} WHERE token = ? AND owner_email = ?`).run(token, ownerEmail);
 }
 
-// Leser-Kommentar: anonym (author_email bleibt NULL). Optional verankert
-// (anchor_*) und/oder Antwort auf einen Root-Kommentar (parentId). Optionale
-// reader_email erlaubt die Reply-Benachrichtigung (Reader hat keinen Account).
-// `suggestion` (Review-Modus): Ersatztext fuer die verankerte Stelle → Status 'open'.
-function insertComment({
-  token, readerName = null, readerEmail = null, readerToken = null, body, ipHash = null,
-  parentId = null, anchorBid = null, anchorQuote = null, anchorStart = null, anchorEnd = null,
-  suggestion = null,
-}) {
-  const r = db.prepare(`
-    INSERT INTO share_comments
-      (share_token, reader_name, reader_email, reader_token, body, ip_hash, parent_id,
-       anchor_bid, anchor_quote, anchor_start, anchor_end, suggestion_text, suggestion_state, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
-  `).run(token, readerName, readerEmail, readerToken, body, ipHash, parentId,
-         anchorBid, anchorQuote, anchorStart, anchorEnd, suggestion, suggestion != null ? 'open' : null);
-  return getCommentById(r.lastInsertRowid);
-}
-
-// Root-Thread-ID zu einem (Reply- oder Root-)Kommentar dieses Links auflösen.
-// Threads bleiben flach (eine Ebene): eine Antwort auf eine Antwort wird unter
-// denselben Root gehängt. Liefert die Root-ID oder null (Kommentar gehört nicht
-// zu diesem Link / existiert nicht).
-function resolveThreadRootId(commentId, token) {
-  const row = db.prepare(`
-    SELECT id, parent_id FROM share_comments WHERE id = ? AND share_token = ?
-  `).get(commentId, token);
-  if (!row) return null;
-  return row.parent_id || row.id;
-}
-
-// Owner-Antwort auf einen Root-Kommentar: author_email gesetzt, kein Anker
-// (erbt den Anker des Roots), kein reader_*-Pfad.
-function insertOwnerReply({ token, parentId, authorEmail, body }) {
-  const r = db.prepare(`
-    INSERT INTO share_comments
-      (share_token, body, parent_id, author_email, created_at)
-    VALUES (?, ?, ?, ?, ${NOW_ISO_SQL})
-  `).run(token, body, parentId, authorEmail);
-  return getCommentById(r.lastInsertRowid);
-}
-
-function getCommentById(id) {
-  return db.prepare(`
-    SELECT sc.*, u.display_name AS author_display_name
-    FROM share_comments sc
-    LEFT JOIN app_users u ON u.email = sc.author_email
-    WHERE sc.id = ?
-  `).get(id);
-}
-
-// Root-Thread als erledigt markieren / wieder oeffnen, nur unter dem Link `token`
-// (Rechte: routes/share/api.js#guardComment). Ein offener Aenderungsvorschlag gilt
-// dabei als abgelehnt — offen in einem erledigten Thread hielte er `complete` auf falsch.
-const _setResolvedTx = db.transaction((id, token, resolved) => {
-  const r = db.prepare(`
-    UPDATE share_comments
-    SET resolved_at = ${resolved ? NOW_ISO_SQL : 'NULL'}
-    WHERE id = ? AND share_token = ? AND parent_id IS NULL
-  `).run(id, token);
-  if (r.changes > 0 && resolved) {
-    db.prepare(`
-      UPDATE share_comments
-      SET suggestion_state = 'rejected', suggestion_decided_at = ${NOW_ISO_SQL}
-      WHERE id = ? AND suggestion_state = 'open'
-    `).run(id);
-  }
-  return r.changes > 0;
-});
-const setCommentResolved = (id, token, resolved) => _setResolvedTx(id, token, resolved);
-
-function listCommentsByToken(token, { order = 'desc' } = {}) {
-  const sql = `SELECT sc.id, sc.share_token, sc.parent_id, sc.reader_name, sc.reader_email, sc.reader_token,
-                      sc.author_email, u.display_name AS author_display_name,
-                      sc.body, sc.created_at, sc.edited_at, sc.resolved_at,
-                      sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
-                      sc.suggestion_text, sc.suggestion_state
-               FROM share_comments sc
-               LEFT JOIN app_users u ON u.email = sc.author_email
-               WHERE sc.share_token = ?
-               ORDER BY sc.created_at ${order === 'asc' ? 'ASC' : 'DESC'}`;
-  return db.prepare(sql).all(token);
-}
-
-// Identität (Anzeigename + optionale Mail) aller eigenen Reader-Kommentare dieses
-// Tokens nachziehen (Self-Identität via reader_token). Greift nur auf eigene
-// Reader-Beiträge (author_email IS NULL); Owner-Antworten bleiben unberührt.
-// name/email = null → entsprechendes Feld leeren (anonymisieren / Mail entfernen).
-function updateReaderIdentity(token, readerToken, newName, newEmail) {
-  const r = db.prepare(`
-    UPDATE share_comments
-    SET reader_name = ?, reader_email = ?
-    WHERE share_token = ? AND reader_token = ? AND author_email IS NULL
-  `).run(newName, newEmail, token, readerToken);
-  return r.changes;
-}
-
-// Leser bearbeitet einen eigenen Kommentar (Body). Self-Identität via
-// reader_token + author_email IS NULL (nie ein Owner-/Fremd-Beitrag). Setzt
-// edited_at als „bearbeitet"-Marker. `suggestion` (optional): neuer Ersatztext
-// eines eigenen, noch offenen Aenderungsvorschlags (Review-Modus).
-function editReaderComment(commentId, token, readerToken, body, suggestion = undefined) {
-  if (suggestion !== undefined) {
-    const r = db.prepare(`
-      UPDATE share_comments
-      SET body = ?, suggestion_text = ?, edited_at = ${NOW_ISO_SQL}
-      WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
-        AND suggestion_state = 'open'
-    `).run(body, suggestion, commentId, token, readerToken);
-    return r.changes > 0;
-  }
-  const r = db.prepare(`
-    UPDATE share_comments
-    SET body = ?, edited_at = ${NOW_ISO_SQL}
-    WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
-  `).run(body, commentId, token, readerToken);
-  return r.changes > 0;
-}
-
-// Owner-Loeschen unter dem Link `token` (Rechte prueft die Route).
-function deleteComment(commentId, token) {
-  const r = db.prepare(`
-    DELETE FROM share_comments WHERE id = ? AND share_token = ?
-  `).run(commentId, token);
-  return r.changes > 0;
-}
-
-// Eigener Reader-Kommentar (Self-Identität via reader_token, author_email IS NULL)
-// unter genau diesem Link. Liefert {id, parent_id} oder undefined — Basis für die
-// Route, um „nicht gefunden / nicht meiner" von „hat Antworten" zu trennen.
-function getReaderComment(commentId, token, readerToken) {
-  return db.prepare(`
-    SELECT id, parent_id, suggestion_state FROM share_comments
-    WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
-  `).get(commentId, token, readerToken);
-}
-
-// Mailadressen der Leser, die in einem Thread geantwortet haben (ohne Root) —
-// Empfaenger bei einer Owner-Antwort (lib/notify.js#maybeNotifyReaderReply).
-function listThreadReaderEmails(rootId) {
-  return db.prepare(`
-    SELECT DISTINCT reader_email FROM share_comments
-    WHERE parent_id = ? AND author_email IS NULL AND reader_email IS NOT NULL AND reader_email <> ''
-  `).all(rootId).map(r => r.reader_email);
-}
-
-function commentHasReplies(commentId) {
-  return !!db.prepare('SELECT 1 FROM share_comments WHERE parent_id = ? LIMIT 1').get(commentId);
-}
-
-// Leser löscht einen eigenen Kommentar. Match über reader_token (kein Auth) +
-// author_email IS NULL, damit nie ein Owner-/Fremd-Beitrag getroffen wird. Die
-// „keine Antworten"-Vorbedingung steht im selben Statement (atomar) — Owner-
-// Antworten dürfen nicht still per CASCADE mitgelöscht werden, auch nicht, wenn
-// eine zwischen Prüfung und Löschen ankommt. `false` = nicht gefunden, nicht
-// meiner ODER hat Antworten (die Route unterscheidet per commentHasReplies).
-function deleteReaderComment(commentId, token, readerToken) {
-  const r = db.prepare(`
-    DELETE FROM share_comments
-    WHERE id = ? AND share_token = ? AND reader_token = ? AND author_email IS NULL
-      AND NOT EXISTS (SELECT 1 FROM share_comments r WHERE r.parent_id = share_comments.id)
-  `).run(commentId, token, readerToken);
-  return r.changes > 0;
-}
-
-// Leser markiert einen eigenen Root-Thread als erledigt / öffnet ihn wieder.
-// Teilt sich die resolved_at-Spalte mit dem Owner-Resolve (eine Wahrheit pro
-// Thread); Self-Identität via reader_token, nur eigene Roots (parent_id IS NULL).
-function setReaderCommentResolved(commentId, token, readerToken, resolved) {
-  const r = db.prepare(`
-    UPDATE share_comments
-    SET resolved_at = ${resolved ? NOW_ISO_SQL : 'NULL'}
-    WHERE id = ? AND share_token = ? AND reader_token = ?
-      AND author_email IS NULL AND parent_id IS NULL
-  `).run(commentId, token, readerToken);
-  return r.changes > 0;
-}
-
-// Vollständige Kommentare (Root + Antworten, inkl. resolved/author) über die
-// Links eines Buchs: die des Erstellers `ownerEmail`, mit `allLinks` (Buch-Owner)
-// alle Links des Buchs, auch die von Mitarbeitern. Gleiche Spaltenliste wie listCommentsByToken;
-// jede Zeile trägt share_token, damit Reply/Resolve/Delete den richtigen
-// Link/Thread treffen. Zusätzlich der Link-Scope (`link_kind`/`link_page_id`),
-// damit die Leseansicht-Leiste allgemeine (nicht-verankerte) Kommentare der
-// richtigen Seite zuordnen kann (Page-Share → seine Seite). Verankerte
-// Kommentare filtert der Client weiterhin per data-bid auf die gerenderte Seite.
-function listCommentsByOwnerBook(ownerEmail, bookId, { allLinks = false } = {}) {
-  return db.prepare(`
-    SELECT sc.id, sc.share_token, sc.parent_id, sc.reader_name, sc.reader_token,
-           sc.author_email, u.display_name AS author_display_name,
-           sc.body, sc.created_at, sc.edited_at, sc.resolved_at,
-           sc.anchor_bid, sc.anchor_quote, sc.anchor_start, sc.anchor_end,
-           sc.suggestion_text, sc.suggestion_state,
-           sl.kind AS link_kind, sl.page_id AS link_page_id,
-           (sl.owner_email = ?) AS link_mine, lu.display_name AS link_owner_name
-    FROM share_comments sc
-    JOIN share_links sl ON sl.token = sc.share_token
-    LEFT JOIN app_users u ON u.email = sc.author_email
-    LEFT JOIN app_users lu ON lu.email = sl.owner_email
-    WHERE (? OR sl.owner_email = ?) AND sl.book_id = ?
-    ORDER BY sc.created_at ASC
-  `).all(ownerEmail, allLinks ? 1 : 0, ownerEmail, bookId);
-}
-
 // Owner-last-seen für ALLE Links eines Buchs setzen (Unread-Badges der
 // „Geteilte Links"-Karte konsistent halten, wenn die Leiste die Kommentare zeigt).
 function markOwnerSeenForBook(ownerEmail, bookId) {
   db.prepare(`UPDATE share_links SET owner_last_seen_at = ${NOW_ISO_SQL}
               WHERE owner_email = ? AND book_id = ?`).run(ownerEmail, bookId);
-}
-
-// Alle offenen Reviewer-Kommentare (Root, nicht erledigt, von Lesern) über alle
-// Links eines Buchs. Page-Shares tragen page_id direkt; Chapter/Book-Shares
-// verankern via anchor_bid (Page-Auflösung über den Content-Store im Route-Layer,
-// die DB kennt die Block→Seite-Zuordnung nicht). Basis für den Pro-Seite-Zähler
-// am „Teilen"-Menü.
-function openReaderCommentsForBook(ownerEmail, bookId, { allLinks = false } = {}) {
-  return db.prepare(`
-    SELECT sc.id, sc.anchor_bid, sl.kind, sl.page_id
-    FROM share_comments sc
-    JOIN share_links sl ON sl.token = sc.share_token
-    WHERE sl.book_id = ? AND (? OR sl.owner_email = ?)
-      AND sc.parent_id IS NULL
-      AND sc.author_email IS NULL
-      AND sc.resolved_at IS NULL
-  `).all(bookId, allLinks ? 1 : 0, ownerEmail);
 }
 
 // Aktive (nicht widerrufene, nicht abgelaufene) Links eines Owners zu einem
@@ -555,6 +335,8 @@ function countRecentCommentsByTokenIp(token, ipHash, windowMs) {
 }
 
 module.exports = {
+  // Kommentare (Leser + Owner-Aktionen + Word-Rückläufer): ./share-comments.js
+  ...shareComments,
   newToken,
   createShareLink,
   getShareLinkByToken,
@@ -577,23 +359,7 @@ module.exports = {
   getFeedbackByReader,
   listFeedbackByToken,
   markOwnerSeen,
-  insertComment,
-  insertOwnerReply,
-  resolveThreadRootId,
-  getCommentById,
-  setCommentResolved,
-  listCommentsByToken,
-  updateReaderIdentity,
-  editReaderComment,
-  deleteComment,
-  getReaderComment,
-  commentHasReplies,
-  listThreadReaderEmails,
-  deleteReaderComment,
-  setReaderCommentResolved,
-  openReaderCommentsForBook,
   activeLinksForOwnerBook,
-  listCommentsByOwnerBook,
   markOwnerSeenForBook,
   countRecentCommentsByTokenIp,
 };

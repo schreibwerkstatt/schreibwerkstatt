@@ -480,6 +480,24 @@ function setBookIsFinished(bookId, isFinished) {
 }
 
 /**
+ * Die Buch-Einstellungen, die das Regal („Meine Buecher", GET /me/books) je
+ * Buch mitliefert: Fertig-Status, Statistik-Ausschluss, Schreibziel. Eine
+ * Abfrage ueber alle Buecher statt `getBookSettings` je Buch (das legt fehlende
+ * Zeilen an und mappt das ganze Formular). Fehlt die Zeile, fehlt das Buch in
+ * der Map — der Aufrufer nimmt dann die Defaults (0 / null).
+ */
+function shelfSettingsForBooks(bookIds) {
+  const ids = (Array.isArray(bookIds) ? bookIds : [])
+    .map(v => parseInt(v, 10))
+    .filter(v => Number.isInteger(v) && v > 0);
+  if (!ids.length) return new Map();
+  return new Map(db.prepare(`
+    SELECT book_id, is_finished, exclude_from_stats, goal_target_chars, goal_deadline
+      FROM book_settings WHERE book_id IN (${ids.map(() => '?').join(',')})
+  `).all(...ids).map(r => [r.book_id, r]));
+}
+
+/**
  * Stilprofil eines Buchs aus dem Autorenprofil vorbelegen.
  *
  * Kopie, keine Verknuepfung — dieselbe Entscheidung wie beim geerbten KI-Profil
@@ -506,6 +524,7 @@ module.exports = {
   saveBookSettings,
   setBookEntitiesEnabled,
   setBookIsFinished,
+  shelfSettingsForBooks,
   setBookTextsorte,
   setBookBuchtyp,
   setBookCitationSettings,

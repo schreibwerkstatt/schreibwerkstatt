@@ -43,6 +43,7 @@ const { convertToPdfX } = require('../../lib/pdfx-convert');
 const { buildExportFilename } = require('../../lib/filenames');
 const { resolveSlug } = require('../../lib/export-builders/shared');
 const { toIntId } = require('../../lib/validate');
+const { parseLeseprobe } = require('../../lib/leseprobe');
 const logger = require('../../logger');
 const crypto = require('crypto');
 const { guardBook, sessionEmail } = require('../../lib/acl');
@@ -157,7 +158,7 @@ function profileRevision(profile) {
     .digest('hex').slice(0, 12);
 }
 
-async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubchapters, target = 'interior', snapshotId = null, sample = false, userEmail }) {
+async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubchapters, target = 'interior', snapshotId = null, sample = false, leseprobe = null, userEmail }) {
   const log = makeJobLogger(jobId);
   const ctrl = jobAbortControllers.get(jobId);
   const signal = ctrl?.signal;
@@ -172,7 +173,10 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     updateJob(jobId, { progress: 10, statusText: 'job.phase.loadBook' });
     // snapshotId gesetzt → Bundle aus dem selbsttragenden Fassungs-Stand bauen
     // (scope ist dann immer 'book', entityId = bookId). Sonst Live-Buchinhalt.
-    const { bundle, frozenPub } = await loadExportBundle({ scope, entityId, includeSubchapters: includeSubchapters !== false, snapshotId });
+    // leseprobe gesetzt → nur der Buchanfang (lib/leseprobe.js). Gesetzt wird
+    // er wie Probeseiten (`partial`): ohne Cover, Verzeichnisse, Apparat, Anhang.
+    const { bundle, frozenPub } = await loadExportBundle({ scope, entityId, includeSubchapters: includeSubchapters !== false, snapshotId, leseprobe });
+    const partial = sample || !!leseprobe;
     checkCancelled();
     // Die ACL hat der POST fuer job.bookId geprueft. Liegt die Einheit inzwischen
     // in einem anderen Buch (Kapitel/Abschnitt verschoben), wuerde sie unter der
@@ -188,7 +192,9 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     const scopeDetail = scope === 'chapter' && chapter?.id ? `, chapter=${chapter.id}${includeSubchapters ? '+sub' : ''}`
                       : scope === 'page'    && page?.id    ? `, page=${page.id}`
                       : '';
-    const sampleDetail = sample ? `, probe=${groups.length} Gruppe(n)` : '';
+    const lp = bundle.leseprobe;
+    const sampleDetail = sample ? `, probe=${groups.length} Gruppe(n)`
+      : lp ? `, leseprobe=${lp.n} ${lp.unit} → ${lp.pages} Abschnitt(e), ${lp.chars} Zeichen` : '';
     log.info(`Start PDF-Export «${book.name}» (scope=${scope}${scopeDetail}${snapDetail}${sampleDetail}, profile=${profile.name})`);
 
     updateJob(jobId, { progress: 30, statusText: 'job.phase.loadPages' });
@@ -317,7 +323,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
             book, groups, profile,
             coverBuf, authorImageBuf, lang: bookLang, region: bookRegion,
             scope, chapter, page, meta, bibliography,
-            signal, sample,
+            signal, sample: partial,
           });
         } finally {
           loop.stop();
@@ -329,7 +335,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
         // keinen erwarteten Barcode — kein Befund.
         const ex = profile.config.extras || {};
         const imprintRendered = scope === 'book' && _imprintHasContent(profile.config)
-          && (ex.imprintPosition !== 'back' || !sample);
+          && (ex.imprintPosition !== 'back' || !partial);
         if (imprintRendered && String(ex.isbn || '').trim()) {
           const finding = isbnBarcodeFinding(!!ex.barcode, ex.isbn);
           if (finding != null) meta.isbnInvalid = finding;
@@ -394,6 +400,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       prefix: target === 'cover' ? 'umschlag' : scope, slug, ext: 'pdf', date: new Date(),
     });
     if (sample) filename = filename.replace(/\.pdf$/i, '-probe.pdf');
+    else if (lp) filename = filename.replace(/\.pdf$/i, '-leseprobe.pdf');
 
     // Abbruch waehrend veraPDF/Ghostscript: kein Ergebnis ablegen, nicht
     // als fertig melden.
@@ -405,7 +412,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
     // ein Kapitel, eine Fassung einen alten Stand. Schreiben nur mit
     // Schreibrecht am Buch (Export erlaubt schon `viewer`).
     let pagesCounted = false;
-    if (target === 'interior' && scope === 'book' && !sample && !snapshotId
+    if (target === 'interior' && scope === 'book' && !partial && !snapshotId
         && Number.isInteger(interiorPageCount) && interiorPageCount > 0
         && hasMinRole(getBookRole(book.id, userEmail), 'editor')) {
       try {
@@ -431,6 +438,7 @@ async function runPdfExportJob(jobId, { scope, entityId, profileId, includeSubch
       scope,
       target,
       sample: !!sample,
+      ...(lp ? { leseprobe: { unit: lp.unit, n: lp.n, pages: lp.pages, chars: lp.chars } } : {}),
       coverInInterior,
       interiorPages,
       interiorPageCount,
@@ -502,6 +510,12 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
   const includeSubchapters = scope === 'chapter' && rawSub !== false;
   // Probeseiten nur fuer den Innenteil — ein Umschlag ist ein einziger Bogen.
   const sample = req.body?.sample === true && target === 'interior';
+  // Leseprobe ({ unit: 'chapters'|'normseiten', n }): nur Innenteil des ganzen
+  // Buchs, nicht zusammen mit Probeseiten.
+  const leseprobe = parseLeseprobe(req.body?.leseprobe);
+  if (leseprobe === undefined || (leseprobe && (scope !== 'book' || target !== 'interior' || sample))) {
+    return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field: 'leseprobe' } });
+  }
 
   // 1) Buch-ID aufloesen + 2) Buch-ACL vor jeder weiteren Bestandsfrage (Profil,
   //    Fassung): shared/export-scope.js. PDF-Export: viewer reicht.
@@ -520,12 +534,12 @@ router.post('/pdf-export', jsonBody, async (req, res) => {
 
   // Profilstand im Schluessel: nach einer Profil-Aenderung startet ein neuer
   // Job, statt den laufenden mit der alten Konfiguration zurueckzugeben.
-  const dedupId = `${target}:${scope}:${entityId}:${profileId}@${profileRevision(profile)}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}${sample ? ':sample' : ''}`;
+  const dedupId = `${target}:${scope}:${entityId}:${profileId}@${profileRevision(profile)}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}${sample ? ':sample' : ''}${leseprobe ? `:lp-${leseprobe.unit}-${leseprobe.n}` : ''}`;
   const existing = findActiveJobId('pdf-export', dedupId, userEmail);
   if (existing) return res.json({ jobId: existing, deduplicated: true });
 
   const jobId = createJob('pdf-export', bookId, userEmail, 'job.label.pdfExportProfile', { profile: profile.name }, dedupId);
-  enqueueJob(jobId, () => runPdfExportJob(jobId, { scope, entityId, profileId, includeSubchapters, target, snapshotId, sample, userEmail }));
+  enqueueJob(jobId, () => runPdfExportJob(jobId, { scope, entityId, profileId, includeSubchapters, target, snapshotId, sample, leseprobe, userEmail }));
   res.status(202).json({ jobId, sample });
 });
 

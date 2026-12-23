@@ -15,7 +15,7 @@ useTmpDb('wf-suppress');
 const schema = require('../../db/schema');
 const edit = require('../../db/world-facts-edit');
 const embed = require('../../lib/embed');
-const { matchFactAnchors, _pairs } = require('../../routes/jobs/komplett/world-facts-match');
+const { matchFactAnchors, _pairs, _resetAnchorCache } = require('../../routes/jobs/komplett/world-facts-match');
 const db = schema.db;
 const { factKey } = require('../../lib/world-fact-key');
 
@@ -120,6 +120,7 @@ test('_pairs: nur Aussagen mit dem Subjekt eines Ankers, ohne exakte Treffer', (
 
 test('matchFactAnchors: Schwelle entscheidet; ohne Backend leere Map', async (t) => {
   setup();
+  _resetAnchorCache();
   run([{ kapitel: 'Kapitel 1', fakten: [TURM_9] }]);
   edit.deleteWorldFact(BOOK, USER, rows()[0].id);
   const fakten = [{ kapitel: 'Kapitel 1', fakten: [
@@ -137,4 +138,26 @@ test('matchFactAnchors: Schwelle entscheidet; ohne Backend leere Map', async (t)
   assert.equal([...m.values()][0].target, null);
   t.mock.method(embed, 'embedBatch', async () => { throw new Error('Backend weg'); });
   assert.equal((await matchFactAnchors(BOOK, USER, fakten)).size, 0, 'Fehler → nur exakter Schlüssel');
+});
+
+test('matchFactAnchors: Anker-Vektoren werden zwischen Läufen nicht neu berechnet', async (t) => {
+  setup();
+  _resetAnchorCache();
+  run([{ kapitel: 'Kapitel 1', fakten: [TURM_9] }]);
+  edit.deleteWorldFact(BOOK, USER, rows()[0].id);
+  const fakten = (fakt) => [{ kapitel: 'Kapitel 1', fakten: [{ subjekt: 'Turm', fakt }] }];
+  t.mock.method(embed, 'isEnabled', () => true);
+  const seen = [];
+  t.mock.method(embed, 'embedBatch', async (texts) => { seen.push(texts); return texts.map(() => Float32Array.from([1, 0])); });
+  await matchFactAnchors(BOOK, USER, fakten('Der Turm ist neun Stockwerke hoch'));
+  await matchFactAnchors(BOOK, USER, fakten('Der Turm misst neun Stockwerke'));
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].some(x => x.includes('Der Turm hat neun Stockwerke')), 'erster Lauf embeddet den Anker');
+  assert.deepEqual(seen[1], ['Turm: Der Turm misst neun Stockwerke'], 'zweiter Lauf nur den neuen Kandidaten');
+});
+
+test('_pairs: Subjekt-Abgleich in derselben Normalform wie der Aussage-Schlüssel (Anführungszeichen, Satzende)', () => {
+  const anchors = [{ key: factKey('«Turm»', 'Der Turm hat neun Stockwerke'), subjekt: '«Turm»', fakt: 'Der Turm hat neun Stockwerke', target: null }];
+  const { cands } = _pairs(anchors, [{ kapitel: 'K', fakten: [{ subjekt: 'Turm.', fakt: 'Der Turm ist neun Stockwerke hoch' }] }]);
+  assert.equal(cands.length, 1);
 });

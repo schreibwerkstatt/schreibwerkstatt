@@ -113,8 +113,10 @@ function buildReaderEvalPrompts(ctx, env) {
         : `Innenleben von ${x.X}: ${x.text} — nennt ${x.X} und trifft das sinngemäss (Wortlaut frei). 0 für die Motive einer anderen Figur, erfundene Motive oder Lektoratskritik; höchstens 1 für einen wörtlichen Profilblock.`,
     }),
   });
+  // Zwei Figuren ergeben ein Paar, ab drei zwei verschiedene (1–3, 2–4 bzw. 2–1).
   const ids = [...facets.keys()];
-  const pairs = ids.slice(0, 2).map((id, i) => [id, ids[(i + 2) % ids.length]]).filter(([a, b]) => a && b && a !== b);
+  const pairs = ids.length === 2 ? [[ids[0], ids[1]]]
+    : ids.slice(0, 2).map((id, i) => [id, ids[(i + 2) % ids.length]]).filter(([a, b]) => a && b && a !== b);
   quota('psyche', pairs, {
     count: 2,
     seen: ([a, b]) => [fill(eq.contrastSeen, { a: facets.get(a).X, b: facets.get(b).X })],
@@ -165,10 +167,13 @@ function buildReaderEvalPrompts(ctx, env) {
   // Bedeutung, Kernmotive anderer Figuren als Ausschluss, höchstens 60 %
   // wörtlich aus dem Profil.
   const whyCards = (ctx.factCards || []).filter(c => /^evt:\d+:motive$/.test(c.id) && c.fields?.bedeutung);
-  const mainFig = (name) => (ctx.figRows || []).find(f => f.name === name && ctx.tierByFig?.get(f.fig_id) === 'main');
+  // Figur der Karte per ID (`fields.figId`); Karten ohne ID über den Namen,
+  // der in Warum-Karten eindeutig ist (core-facts/why.js#usableFig).
+  const mainFig = (c) => (ctx.figRows || []).find(f => (c.fields.figId ? f.fig_id === c.fields.figId : f.name === c.fields.figur)
+    && ctx.tierByFig?.get(f.fig_id) === 'main');
   const byFigure = new Map();
   for (const c of whyCards) {
-    const f = mainFig(c.fields.figur);
+    const f = mainFig(c);
     if (f && !byFigure.has(f.fig_id)) byFigure.set(f.fig_id, { c, f });
   }
   const profileOthers = (id) => others(id);

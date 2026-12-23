@@ -7,6 +7,7 @@
 const contentStore = require('../../lib/content-store');
 const shareLinks = require('../../db/share-links');
 const shareReview = require('../../db/share-review');
+const reviewImports = require('../../db/review-imports');
 const { guardBook, resolveBookRole, sessionEmail } = require('../../lib/acl');
 const { setContext } = require('../../lib/log-context');
 const { emitBookMeta } = require('../../lib/book-events');
@@ -47,15 +48,27 @@ function ownLink(req, res, minRole) {
 // der den Zugriff verliert, fuer niemanden mehr erreichbar). Link-Einstellungen
 // und Statistik bleiben beim Ersteller (`ownLink`). Antwortet selbst und
 // liefert dann null; sonst den Link.
+//
+// `origin` am Ergebnis ist die Herkunft für die SQL-Eingrenzung der Owner-
+// Aktionen (db/share-comments.js#_origin): das Token eines Links oder
+// `{ importId }` eines Word-Rücklaufs (docs/word-review.md). Ein Import gehört
+// seinem Importeur (`created_by`) wie ein Link seinem Ersteller.
 function _commentAccess(req, res, link, minRole) {
   if (!link) { res.status(404).json({ error_code: 'NOT_FOUND' }); return null; }
   setContext({ book: link.book_id });
-  if (link.owner_email === sessionEmail(req)) {
+  if (link.origin === undefined) link.origin = link.token;
+  if (link.owner_email && link.owner_email === sessionEmail(req)) {
     return guardBook(req, res, link.book_id, minRole) ? link : null;
   }
   if (resolveBookRole(req, link.book_id) === 'owner') { req.bookRole = 'owner'; return link; }
   res.status(404).json({ error_code: 'NOT_FOUND' });
   return null;
+}
+
+// Word-Rücklauf in dieselbe Form wie ein Link bringen (book_id, owner_email,
+// origin) — kein Token: Leser-Pfade und Benachrichtigungen greifen nie.
+function _importAsOrigin(imp) {
+  return imp ? { book_id: imp.book_id, owner_email: imp.created_by, token: null, origin: { importId: imp.id }, isImport: true } : null;
 }
 
 function commentLink(req, res, minRole) {
@@ -67,7 +80,9 @@ function commentLink(req, res, minRole) {
 // dieses Links ein. Liefert den Link oder null.
 function guardComment(req, res, id) {
   const c = shareLinks.getCommentById(id);
-  const link = c ? shareLinks.getShareLinkByToken(c.share_token) : null;
+  const link = !c ? null
+    : c.import_id != null ? _importAsOrigin(reviewImports.getImport(c.import_id))
+      : shareLinks.getShareLinkByToken(c.share_token);
   return _commentAccess(req, res, link, shareLinks.SHARE_CREATE_MIN_ROLE);
 }
 
@@ -438,6 +453,32 @@ function register(router) {
     }
   });
 
+  // Owner antwortet in einem Thread eines Word-Rücklaufs (kein Token, keine
+  // Leser-Benachrichtigung). `:id` = Kommentar, auf den geantwortet wird.
+  router.post('/api/comments/:id/replies', requireSession, jsonBody, (req, res) => {
+    const ownerEmail = sessionEmail(req);
+    const target = parseInt(req.params.id, 10);
+    if (!target) return res.status(400).json({ error_code: 'INVALID_ID' });
+    const link = guardComment(req, res, target);
+    if (!link) return;
+    if (!link.isImport) return res.status(400).json({ error_code: 'NOT_IMPORT_COMMENT' });
+    const body = String((req.body?.body || '')).trim();
+    if (!body) return res.status(400).json({ error_code: 'BODY_REQUIRED' });
+    if (body.length > H.BODY_MAX) return res.status(400).json({ error_code: 'BODY_TOO_LONG' });
+    const parentId = shareLinks.resolveThreadRootId(target, link.origin);
+    if (!parentId) return res.status(400).json({ error_code: 'INVALID_PARENT' });
+    try {
+      const reply = shareLinks.insertOwnerReply({ importId: link.origin.importId, parentId, authorEmail: ownerEmail, body });
+      logger.info(`[share/api/reply] import=${link.origin.importId} book=${link.book_id} parent=${parentId}`);
+      recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId: link.book_id, meta: { action: 'reply' } });
+      emitBookMeta(link.book_id, 'comments');
+      res.json(serializeCommentForOwner(reply));
+    } catch (e) {
+      logger.error('[share/api/import-reply POST] ' + e.message);
+      res.status(500).json({ error_code: 'DB_ERROR' });
+    }
+  });
+
   // Owner markiert einen Root-Thread als erledigt / oeffnet ihn wieder.
   router.patch('/api/comments/:id/resolve', requireSession, jsonBody, (req, res) => {
     const ownerEmail = sessionEmail(req);
@@ -448,7 +489,7 @@ function register(router) {
     const bookId = link.book_id;
     const resolved = req.body?.resolved !== false;
     try {
-      const ok = shareLinks.setCommentResolved(id, link.token, resolved);
+      const ok = shareLinks.setCommentResolved(id, link.origin, resolved);
       if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
       logger.info(`[share/comment] ${resolved ? 'resolve' : 'reopen'} id=${id} durch=owner`);
       recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId, meta: { action: 'resolve' } });
@@ -469,7 +510,7 @@ function register(router) {
     if (!link) return;
     const bookId = link.book_id;
     try {
-      const ok = shareLinks.deleteComment(id, link.token);
+      const ok = shareLinks.deleteComment(id, link.origin);
       if (!ok) return res.status(404).json({ error_code: 'NOT_FOUND' });
       recordUsageEvent({ userEmail: ownerEmail, event: 'comment.action', bookId, meta: { action: 'delete' } });
       emitBookMeta(bookId, 'comments');
@@ -481,4 +522,10 @@ function register(router) {
   });
 }
 
-module.exports = { register, requireSession, ownLink, commentLink, guardComment };
+// Owner-Zugriff auf einen Word-Rücklauf (Importeur oder Buch-Owner), Regeln wie
+// bei den Kommentaren eines Links.
+function guardImport(req, res, importId) {
+  return _commentAccess(req, res, _importAsOrigin(reviewImports.getImport(importId)), shareLinks.SHARE_CREATE_MIN_ROLE);
+}
+
+module.exports = { register, requireSession, ownLink, commentLink, guardComment, guardImport };

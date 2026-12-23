@@ -1,13 +1,83 @@
 @layer components {
 /* Einreichungen (partials/submissions.html). Akzent via var(--card-accent)
    (Mapping in card-accents.css). Toolbar, Formular-Rahmen (.card-edit-panel),
-   Tabelle (.data-table), Plaketten (.badge) und Chips (.filter-chip) kommen aus
-   den geteilten Bausteinen; hier steht nur die Abweichung. */
+   Tabelle (.data-table), Kacheln (.overview-tile), Verteilungsbalken
+   (.plot-dist-bar), Plaketten (.badge), Chips (.filter-chip), Streifen
+   (.status-banner) und Punkte (.dot) kommen aus den geteilten Bausteinen;
+   hier steht nur die Abweichung. */
 
-.submissions-counts {
-  font-size: var(--font-size-sm);
+/* ── Überblick ────────────────────────────────────────────────────────────── */
+
+.submissions-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.overview-grid.submissions-kpis {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-sm);
+}
+
+/* Akzentkante je Kennzahl: offen = Karte, Zusage grün, Absage rot. */
+.overview-tile.submissions-kpi {
+  border-top: 3px solid var(--kpi-accent, var(--color-border));
+  padding: var(--space-sm) var(--space-md);
+  gap: var(--space-xs);
+}
+.submissions-kpi .overview-hero-value { font-size: var(--font-size-2xl); }
+.submissions-kpi--open   { --kpi-accent: var(--card-accent); }
+.submissions-kpi--zusage { --kpi-accent: var(--color-ok-text); }
+.submissions-kpi--absage { --kpi-accent: var(--color-err-text); }
+.submissions-kpi--time   { --kpi-accent: var(--color-subtle); }
+
+.submissions-kpi-sub {
+  font-size: var(--font-size-mini);
   color: var(--color-muted);
 }
+.submissions-kpi-sub--warn { color: var(--color-warn-text); font-weight: var(--fw-semibold); }
+
+/* Farbe je Status — Segment im Balken und Punkt der Legende lesen dieselbe
+   `--dot-color` (Ton wie die Status-Plakette). */
+.submissions-dist-seg--geplant        { --dot-color: var(--color-subtle); }
+.submissions-dist-seg--gesendet       { --dot-color: var(--color-accent); }
+.submissions-dist-seg--angefordert    { --dot-color: var(--color-warn-text); }
+.submissions-dist-seg--zusage         { --dot-color: var(--color-ok-text); }
+.submissions-dist-seg--absage         { --dot-color: var(--color-err-text); }
+.submissions-dist-seg--keine_antwort  { --dot-color: var(--color-faint); }
+.submissions-dist-seg--zurueckgezogen { --dot-color: var(--color-muted); }
+.submissions-dist-seg { background: var(--dot-color); }
+
+.submissions-dist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-md);
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+}
+.submissions-dist-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.submissions-dist-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.submissions-due-banner { margin-bottom: var(--space-md); }
+
+/* ── Toolbar ──────────────────────────────────────────────────────────────── */
+
+.submissions-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-left: auto;
+}
+
+.submissions-filter-empty { margin: var(--space-md) 0; }
 
 /* ── Tabelle ──────────────────────────────────────────────────────────────── */
 
@@ -16,12 +86,15 @@
 .submissions-recipient-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  min-width: 12rem;
+  gap: var(--space-2xs);
+  min-width: 14rem;
+  max-width: 28rem;
 }
 
-/* Empfänger-Knopf öffnet das Bearbeiten; liest sich wie Text, Link-Optik aus `.text-link`. */
-.submissions-recipient {
+/* Empfänger-Knopf öffnet das Bearbeiten, «Fassung n» die Fassungen; beide
+   lesen sich wie Text, Link-Optik aus `.text-link`. */
+.submissions-recipient,
+.submissions-version-link {
   font-weight: var(--fw-semibold);
   background: none;
   border: 0;
@@ -31,7 +104,9 @@
   font-size: inherit;
   text-align: left;
 }
-.submissions-recipient:focus-visible {
+.submissions-version-link { font-weight: var(--fw-regular); white-space: nowrap; }
+.submissions-recipient:focus-visible,
+.submissions-version-link:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
@@ -42,10 +117,51 @@
   color: var(--color-muted);
 }
 
-/* Nachfass-Datum erreicht, Antwort steht aus. */
-.submissions-cell--due { color: var(--color-warn-text); }
+/* Unterlagen als feine Liste mit Mittelpunkt, nicht als Komma-Kette. */
+.submissions-materials-line {
+  font-size: var(--font-size-mini);
+  color: var(--color-muted);
+}
+.submissions-material + .submissions-material::before {
+  content: " · ";
+  color: var(--color-subtle);
+}
 
-.submissions-row--active { background: var(--color-hover); box-shadow: inset 3px 0 0 var(--card-accent); }
+/* Notiz-Anriss: eine Zeile, kursiv; volle Notiz im Tooltip. */
+.submissions-notes {
+  font-size: var(--font-size-mini);
+  font-style: italic;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.submissions-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  white-space: nowrap;
+}
+.submissions-kind .icon { color: var(--card-accent); }
+
+.submissions-date-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Nachfass-Datum erreicht, Antwort steht aus: Kante links + Warnton. */
+.submissions-cell--due { color: var(--color-warn-text); }
+.submissions-row--due > td:first-child { box-shadow: inset 3px 0 0 var(--color-warn-text); }
+
+/* Abgeschlossen (Zusage/Absage/keine Antwort/zurückgezogen): die Zeile tritt
+   zurück, Nachfassen ist gegenstandslos. Empfänger und Status bleiben lesbar. */
+.submissions-row--closed > td { color: var(--color-muted); }
+.submissions-row--closed .submissions-recipient { color: var(--color-text); }
+.submissions-row--closed .submissions-kind .icon { color: var(--color-subtle); }
+
+.submissions-row--active { background: var(--color-hover); }
+.submissions-row--active > td:first-child { box-shadow: inset 3px 0 0 var(--card-accent); }
 
 @media (hover: hover) {
   .submissions-table tbody tr:hover { background: var(--color-hover); }
@@ -61,7 +177,14 @@
   gap: var(--space-xs);
 }
 
-.submissions-date { max-width: 12rem; }
+.submissions-date-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.submissions-conflict { margin-top: var(--space-sm); }
 
 .submissions-form-actions {
   display: flex;

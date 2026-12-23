@@ -168,9 +168,9 @@ export const sourcesExportMethods = {
   /** Hinweiszeile unter der Vorschau: Anzahl und was fehlt. */
   srcExportSummary() {
     const r = this.srcExportResult();
-    const t = window.__app.t;
-    if (r.skipped > 0) return t('sources.export.summarySkipped', { n: r.count, skipped: r.skipped });
-    return t('sources.export.summary', { n: r.count });
+    const app = window.__app;
+    if (r.skipped > 0) return app.tn('sources.export.summarySkipped', r.count, { skipped: r.skipped });
+    return app.tn('sources.export.summary', r.count);
   },
 
   downloadSourceExport() {

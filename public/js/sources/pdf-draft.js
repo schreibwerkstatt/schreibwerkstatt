@@ -17,6 +17,7 @@ import { tFetchError } from '../i18n.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { checkPdfFile, uploadPdf } from '../upload-pdf.js';
 import { draftFromSource } from './fields.js';
+import { isSelectedBook } from '../cards/book-guard.js';
 
 const POLL_MS = 1500;
 
@@ -24,6 +25,23 @@ let _pendingPdf = null;
 
 function _bookId() {
   return window.Alpine?.store('nav')?.selectedBookId || null;
+}
+
+/** Job-Ergebnis von source-pdf-draft → Anzeige-Info ueber dem Formular. */
+export function pdfInfoFromResult(r = {}) {
+  return {
+    method: r.method || null,
+    verified: !!r.verified,
+    register: r.register || null,
+    existing_source_id: r.existing_source_id ?? null,
+    existing_linked: !!r.existing_linked,
+    existing_has_doc: !!r.existing_has_doc,
+    register_skipped: !!r.register_skipped,
+    register_failed: Number(r.register_failed) || 0,
+    register_unavailable: !!r.register_unavailable,
+    url_from_print: !!r.url_from_print,
+    accessed: !!r.draft?.accessed_at,
+  };
 }
 
 export const sourcesPdfDraftMethods = {
@@ -53,6 +71,9 @@ export const sourcesPdfDraftMethods = {
     this.srcPdfStatus = app.t('sources.pdfDraft.uploading');
     try {
       const { jobId } = await uploadPdf(`/jobs/source-pdf-draft?book_id=${encodeURIComponent(bookId)}`, file);
+      // Buch waehrend des Uploads gewechselt: der Lauf gehoert dem alten Buch
+      // (`existing_linked` gilt dort) — sein Entwurf darf hier nicht aufgehen.
+      if (!isSelectedBook(bookId)) { this._srcPdfIdle(); return; }
       this._pollSourcePdf(jobId, file);
     } catch (e) {
       this._srcPdfIdle();
@@ -77,17 +98,7 @@ export const sourcesPdfDraftMethods = {
         this.srcDraft = draftFromSource(r.draft || null);
         _pendingPdf = file;
         this.srcPdfPendingName = r.doc_name || file.name || app.t('sources.doc.fallbackName');
-        this.srcPdfInfo = {
-          method: r.method || null,
-          verified: !!r.verified,
-          register: r.register || null,
-          existing_source_id: r.existing_source_id ?? null,
-          existing_linked: !!r.existing_linked,
-          existing_has_doc: !!r.existing_has_doc,
-          register_skipped: !!r.register_skipped,
-          url_from_print: !!r.url_from_print,
-          accessed: !!r.draft?.accessed_at,
-        };
+        this.srcPdfInfo = pdfInfoFromResult(r);
       },
       onError: (job) => {
         this._srcPdfIdle();
@@ -114,6 +125,11 @@ export const sourcesPdfDraftMethods = {
     if (!info) return '';
     const t = window.__app.t;
     if (info.register_skipped) return t('sources.pdfDraft.via.newspaper');
+    // Register nicht (ganz) erreichbar: «unbestaetigt» heisst dann «nicht
+    // geprueft», nicht «kein Register kennt das Werk».
+    if (!info.verified && (info.register_failed > 0 || info.register_unavailable)) {
+      return t('sources.pdfDraft.registerUnavailable');
+    }
     if (!info.verified) return t('sources.pdfDraft.unverified');
     const register = t(`sources.pdfDraft.register.${info.register || 'crossref'}`);
     return t(`sources.pdfDraft.via.${info.method}`, { register });
@@ -141,15 +157,18 @@ export const sourcesPdfDraftMethods = {
   /** Nach dem Anlegen: das gemerkte PDF an die neue Quelle haengen. Die Quelle
    *  steht dann schon — ein Fehlschlag hier darf das Speichern nicht
    *  zuruecknehmen, er wird gemeldet, und das PDF laesst sich im Formular von
-   *  Hand nachreichen. */
+   *  Hand nachreichen.
+   *  @returns {Promise<string>} Fehlermeldung oder '' — der Aufrufer zeigt sie
+   *  erst NACH dem Neuladen der Liste (loadSources leert `sourcesError`). */
   async _attachPendingPdf(sourceId) {
     const file = _pendingPdf;
-    if (!file || !sourceId) return;
+    if (!file || !sourceId) return '';
     try {
       await uploadPdf(`/sources/${sourceId}/doc`, file);
       _pendingPdf = null;
+      return '';
     } catch (e) {
-      this.sourcesError = window.__app.t('sources.pdfDraft.attachFailed', { error: tFetchError(e) });
+      return window.__app.t('sources.pdfDraft.attachFailed', { error: tFetchError(e) });
     }
   },
 
@@ -169,13 +188,14 @@ export const sourcesPdfDraftMethods = {
         await sendJson(`/sources/${id}/link`, 'POST', { book_id: Number(bookId) });
       }
       const attach = !info.existing_has_doc && _pendingPdf;
-      if (attach) await this._attachPendingPdf(id);
+      const attachError = attach ? await this._attachPendingPdf(id) : '';
       this.cancelSourceEdit();
       await this.loadSources();
       this._sourcesChanged();
       const src = this.sources.find(s => s.id === id);
       if (src) this.startEditSource(src);
-      this.sourcesNotice = app.t(attach ? 'sources.pdfDraft.usedExistingAttached' : 'sources.pdfDraft.usedExisting');
+      if (attachError) this.sourcesError = attachError;
+      this.sourcesNotice = app.t(attach && !attachError ? 'sources.pdfDraft.usedExistingAttached' : 'sources.pdfDraft.usedExisting');
       this._flashSourcesNotice();
     } catch (e) {
       this.srcFormError = tFetchError(e);

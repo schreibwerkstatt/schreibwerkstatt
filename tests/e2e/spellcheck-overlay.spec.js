@@ -126,6 +126,22 @@ test('Fehlerantwort: Markierung auf veraendertem Wort faellt weg, unveraenderte 
   expect(await page.evaluate(() => CSS.highlights.get('lt-grammar')?.size || 0)).toBe(1);
 });
 
+test('Fehlerantwort: Check wird ohne Tippen wiederholt, sobald LT wieder antwortet', async ({ page, consoleGuard }) => {
+  consoleGuard.ignore(/status of 502/);
+  await open(page);
+  await expect.poll(() => typoCount(page)).toBe(1);
+  let fail = true;
+  await page.route('**/languagetool/check', (r) => (fail ? r.fulfill({ status: 502, body: '{}' }) : r.fallback()));
+  await page.evaluate(() => {
+    const t = document.querySelector('#editor p').firstChild;
+    t.insertData(0, 'Heute ');
+  });
+  await page.waitForSelector('.lt-badge[data-state="error"]');
+  fail = false;
+  await page.waitForSelector('.lt-badge[data-state="matches"]', { timeout: 8000 });
+  expect(await typoCount(page)).toBe(1);
+});
+
 for (const [status, state] of [[413, 'too_large'], [404, 'disabled']]) {
   test(`Antwort ${status}: keine erneute Anfrage bei jeder Tipp-Pause`, async ({ page, consoleGuard }) => {
     consoleGuard.ignore(/status of 413/);
@@ -171,6 +187,29 @@ test('Formularfeld: langer Befund wird nach Tippen darin nicht blind ersetzt', a
   });
   await page.locator('.lt-popover--form .lt-popover__replacement').first().click();
   expect(await page.locator('#field').inputValue()).not.toContain('kurz');
+});
+
+test('Formularfeld: Treffer eines aelteren Texts ersetzen nach Fehlerantwort nichts', async ({ page, consoleGuard }) => {
+  consoleGuard.ignore(/status of 502/);
+  await open(page, 'kind=notebook&form=1');
+  await page.evaluate(() => document.getElementById('dlg').show());
+  await page.evaluate(() => window.__formCtl.attach());
+  await page.waitForSelector('.lt-badge--form[data-state="matches"]');
+  // Der naechste Check scheitert: die Treffer stammen weiter vom alten Text,
+  // ihre Offsets passen nicht mehr zum getippten.
+  await page.route('**/languagetool/check', (r) => r.fulfill({ status: 502, body: '{}' }));
+  const failed = page.waitForResponse((r) => r.url().includes('/languagetool/check'));
+  await page.evaluate(() => {
+    const f = document.getElementById('field');
+    f.setRangeText('Oh ', 0, 0, 'end');
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await failed;
+  await page.waitForSelector('.lt-badge--form[data-state="error"]');
+  await page.locator('.lt-badge--form').click();
+  await page.waitForSelector('.lt-popover--form');
+  await page.locator('.lt-popover--form .lt-popover__replacement').first().click();
+  await expect(page.locator('#field')).toHaveValue('Oh Ein Walld hier');
 });
 
 test('Klick-Treffer-Test misst nur Markierungen im angeklickten Block', async ({ page }) => {

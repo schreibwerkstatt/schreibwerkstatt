@@ -56,14 +56,9 @@
                    x-modelable="value" x-model="bookMapAxisPair"
                    x-effect="bookMapResult; bookMapLabels; options = bookMapAxisPairOptions()"></div>
               <span class="buchlandkarte-view-label" x-text="$app.t('buchlandkarte.view.color')"></span>
-              <div class="seg-toggle" role="group" :aria-label="$app.t('buchlandkarte.view.color')">
-                <button type="button" :class="{ 'seg-toggle--active': bookMapEffectiveColorMode() === 'chapter' }"
-                        :aria-pressed="bookMapEffectiveColorMode() === 'chapter' ? 'true' : 'false'"
-                        @click="bookMapColorMode = 'chapter'" x-text="$app.t('buchlandkarte.color.chapter')"></button>
-                <button type="button" :class="{ 'seg-toggle--active': bookMapEffectiveColorMode() === 'order' }"
-                        :aria-pressed="bookMapEffectiveColorMode() === 'order' ? 'true' : 'false'"
-                        @click="bookMapColorMode = 'order'" x-text="$app.t('buchlandkarte.color.order')"></button>
-              </div>
+              <div x-data="segToggle({ label: () => $app.t('buchlandkarte.view.color'), controlled: true })"
+                   x-effect="value = bookMapEffectiveColorMode(); options = [{ value: 'chapter', label: $app.t('buchlandkarte.color.chapter') }, { value: 'order', label: $app.t('buchlandkarte.color.order') }]"
+                   @seg-change="bookMapColorMode = $event.detail"></div>
             </div>
 
             <div class="buchlandkarte-canvas-wrap">

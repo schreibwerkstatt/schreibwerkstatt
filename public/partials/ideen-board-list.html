@@ -28,7 +28,7 @@
            rows: () => listRows(),
            defaultKey: 'laneIndex',
            persistKey: 'ideenBoard.list',
-           types: { laneIndex: 'number', statusRank: 'number', created: 'date', statusAt: 'date', text: 'string' },
+           types: { laneIndex: 'number', statusRank: 'number', created: 'date', statusAt: 'date', due: 'date', text: 'string' },
          })">
     <thead>
       <tr>
@@ -41,6 +41,7 @@
         <th x-bind="sortTh('statusRank')" x-text="$app.t('ideenBoard.list.status')"></th>
         <th x-bind="sortTh('created')" x-text="$app.t('ideenBoard.list.created')"></th>
         <th x-bind="sortTh('statusAt')" x-text="$app.t('ideenBoard.list.statusAt')"></th>
+        <th x-bind="sortTh('due')" x-text="$app.t('ideenBoard.list.due')"></th>
         <th class="ideen-list-menu" :aria-label="$app.t('ideen.actions')"></th>
       </tr>
     </thead>
@@ -100,6 +101,11 @@
               :data-tip="staleTip(r.idee)"
               x-text="ideeAgeLabel(r.idee)"></td>
           <td class="ideen-list-age" x-text="statusSinceLabel(r.idee)"></td>
+          <td class="ideen-list-due">
+            <template x-for="idee in [r.idee]" :key="r.id">
+              <div><!-- @include ideen-due --></div>
+            </template>
+          </td>
           <td class="ideen-list-menu">
             <button type="button" class="icon-btn icon-btn--ghost"
                     @click="openIdeeMenu($event, 'list', r.idee)" :disabled="busy || editingId === r.id"

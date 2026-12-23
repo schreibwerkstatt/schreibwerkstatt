@@ -121,6 +121,10 @@
 
 .sources-person-row input { min-width: 6rem; }
 
+/* Schreibschutz fuer fremde Bibliothekseintraege: das fieldset sperrt nur
+   (`:disabled`), es erzeugt keine eigene Box im Raster. */
+.sources-form-fieldset { display: contents; }
+
 .sources-form-actions,
 .sources-export-actions {
   display: flex;

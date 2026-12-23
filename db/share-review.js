@@ -21,6 +21,12 @@ const REVIEWERS_MAX = 30;
 const DONE_NOTE_MAX = 4000;
 const SUGGESTION_STATES = ['open', 'accepted', 'rejected'];
 
+// Herkunft eines Vorschlags: Link-Token (String) oder Word-Rücklauf `{ importId }`
+// — gleiche Regel wie db/share-links.js#_origin.
+const _isImport = (scope) => !!(scope && typeof scope === 'object' && scope.importId != null);
+const _originSql = (scope) => (_isImport(scope) ? 'import_id = ?' : 'share_token = ?');
+const _originVal = (scope) => (_isImport(scope) ? scope.importId : scope);
+
 const _list = db.prepare(`
   SELECT id, name, position, reader_token, done_at, done_note
     FROM share_link_reviewers WHERE share_token = ? ORDER BY position, id
@@ -147,7 +153,7 @@ function renameReaderComments(token, readerToken, name) {
  *  der nie im Abschnitt gelandet ist.
  *  Nur unter dem Link `token`; wer entscheiden darf, prueft die Route.
  *  Liefert `{ ok: true }` | `{ ok: false, changed?: true }`. */
-function setSuggestionState(commentId, token, state, { expectedText = null } = {}) {
+function setSuggestionState(commentId, scope, state, { expectedText = null } = {}) {
   if (!SUGGESTION_STATES.includes(state)) throw new Error('share-review.setSuggestionState: invalid');
   const decided = state === 'open' ? 'NULL' : NOW_ISO_SQL;
   const resolved = state === 'accepted'
@@ -158,8 +164,8 @@ function setSuggestionState(commentId, token, state, { expectedText = null } = {
        SET suggestion_state = ?, suggestion_decided_at = ${decided}, resolved_at = ${resolved}
      WHERE id = ? AND parent_id IS NULL AND suggestion_text IS NOT NULL
        AND (? IS NULL OR suggestion_text = ?)
-       AND share_token = ?
-  `).run(state, commentId, expectedText, expectedText, token);
+       AND ${_originSql(scope)}
+  `).run(state, commentId, expectedText, expectedText, _originVal(scope));
   if (r.changes > 0) return { ok: true };
   if (expectedText == null) return { ok: false };
   const row = db.prepare('SELECT suggestion_text FROM share_comments WHERE id = ?').get(commentId);

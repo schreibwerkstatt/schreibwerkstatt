@@ -1,0 +1,22 @@
+<!-- Bucheditor: Ablage-Panel in der rechten Spalte (Mutex mit der Kommentar-
+     Leiste, cards/book-editor/stash.js). Liste, Einfügen, Löschen: geteiltes
+     Fragment ablage-list (cards/ablage-card.js, host 'bookEditor'). -->
+<aside class="book-editor-ablage card--ablage" x-cloak
+       x-show="ablageOpen"
+       x-data="ablageList({ host: 'bookEditor' })"
+       x-effect="ablageShown(ablageOpen)"
+       :aria-label="$app.t('ablage.title')">
+  <div class="card-section-head">
+    <span class="card-section-title" x-text="$app.t('ablage.title')"></span>
+    <button type="button" class="icon-btn icon-btn--ghost" @click="toggleAblagePanel()"
+            :data-tip="$app.t('common.close')" :aria-label="$app.t('common.close')">
+      <svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg>
+    </button>
+  </div>
+  <div class="ablage-scroll book-editor-ablage__scroll" tabindex="0" :aria-label="$app.t('ablage.title')">
+    <!-- @include ablage-list -->
+  </div>
+  <template x-teleport=".card--bookeditor">
+    <!-- @include ablage-menu -->
+  </template>
+</aside>

@@ -4,6 +4,9 @@
      waere unsauber, weil die Karte alle Root-Felder (editMode, currentPage, ...) via Body-Scope
      braucht. Lebt unsichtbar als display-contents-Anker am Anfang des Notebook-Partials. -->
 <div x-data="editorNotebookCard" class="display-contents"></div>
+<!-- Namens-Autovervollständigung (Geister-Text am Caret, Tab übernimmt):
+     unsichtbarer Anker, Logik in editor/notebook/name-complete.js. -->
+<div x-data="editorNameCompleteCard" class="display-contents"></div>
 
 <!-- Esc verlässt das Vollbild nur, wenn kein Layer es verbraucht hat: Slash-
      Menü, Link-Bar und Picker rufen preventDefault, ein offener Dialog oder ein
@@ -154,6 +157,10 @@
   <!-- Entity-Popover-Host für die Inline-Highlights (Figuren/Orte) im Editor.
        Die Kontext-Listen leben im Referenz-Slot. Partial: editor-entities-panel.html. -->
   <div id="partial-editor-entities-panel" class="display-contents"></div>
+
+  <!-- Live-Stilmarkierungen: Tooltip-Host (Highlights im contenteditable rechnet
+       editorStyleMarksCard). Partial: editor-style-marks.html. -->
+  <div id="partial-editor-style-marks" class="display-contents"></div>
 
   <!-- Preview + optional Befunde: Layout wird zum Split, sobald geprüft wurde.
        editMode zeigt contenteditable statt Preview (Findings bleiben rechts sichtbar). -->

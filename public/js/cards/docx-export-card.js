@@ -16,12 +16,13 @@ import { EVT } from '../events.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
 import { exportProfileSlice } from './export-profile-slice.js';
+import { docxReviewSlice } from './docx-review-slice.js';
 import { exportScopeSlice, exportJobSlice, unnumberedChipsSlice, exportSnapshotSlice, exportSavedFlashSlice, profileTransferSlice } from './export-card-base.js';
 
 export function registerDocxExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('docxExportCard', () => ({
-    ...exportScopeSlice(),
+    ...exportScopeSlice({ leseprobe: true }),
     ...exportProfileSlice({
       base: '/docx-export',
       prefix: 'docxExport',
@@ -40,6 +41,7 @@ export function registerDocxExportCard() {
       setIds: (s, arr) => { s.activeProfile.config.chapter.unnumberedChapterIds = arr; },
     }),
     ...profileTransferSlice({ basePath: '/docx-export', type: 'docx-export-profile', i18nPrefix: 'docxExport' }),
+    ...docxReviewSlice(),
 
     profiles: [],
     activeProfileId: null,
@@ -66,13 +68,14 @@ export function registerDocxExportCard() {
         onShow: async () => {
           if (!this.profiles.length) await this.loadProfiles();
           this._ensureExportPicked();
-          await this._loadExportSnapshots();
+          await Promise.all([this._loadExportSnapshots(), this.loadReviewImports()]);
         },
         onBookChanged: () => {
           this._resetExportRun();
           this._ensureExportPicked();
           this.exportSnapshotId = '';
-          if (window.__app?.showDocxExportCard) return this._loadExportSnapshots();
+          this._resetReview();
+          if (window.__app?.showDocxExportCard) return Promise.all([this._loadExportSnapshots(), this.loadReviewImports()]);
           this.exportSnapshots = [];
         },
         onViewReset: () => {
@@ -84,6 +87,7 @@ export function registerDocxExportCard() {
           this.exportSnapshots = [];
           this.exportSnapshotId = '';
           this.activeTab = 'layout';
+          this._resetReview();
         },
       });
       this._initScopeWatches();
@@ -92,6 +96,7 @@ export function registerDocxExportCard() {
 
     destroy() {
       this._stopPoll();
+      if (this._reviewPoll) clearInterval(this._reviewPoll);
       this._clearSavedFlash();
       if (this._exportStatusTimer) { clearTimeout(this._exportStatusTimer); this._exportStatusTimer = null; }
       this._unbindPreset();
@@ -177,6 +182,8 @@ export function registerDocxExportCard() {
         scope: ref.scope, entityId: ref.id, profile_id: this.activeProfile.id,
         ...(snapId ? { snapshot_id: snapId } : {}),
         ...(ref.scope === 'chapter' ? { include_subchapters: !!this.exportIncludeSubchapters } : {}),
+        ...(ref.leseprobe ? { leseprobe: ref.leseprobe } : {}),
+        ...(this.includeReview && !snapId ? { include_review: true } : {}),
       });
     },
   }));

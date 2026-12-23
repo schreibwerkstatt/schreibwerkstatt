@@ -183,6 +183,9 @@ test('loadPeerStats: nur Bücher desselben Buchtyps, Fensterwerte nur mit vollem
   assert.equal(peers.mtld, 110);
   assert.equal(peers.mattr, 0.7);
   assert.equal(peers.hapax_ratio, 0.5);
+  // „Median aus n Büchern" je Kennzahl: Buch 13 zählt für MTLD, nicht für die
+  // Fensterwerte — `books` allein behauptete dort zwei.
+  assert.deepEqual(peers.counts && [peers.counts.mtld, peers.counts.mattr, peers.counts.hapax_ratio], [2, 1, 1]);
 
   typ(10, 'lyrik');
   assert.equal(lexiconDb.loadPeerStats(10, 8, 'de', 1000), null, 'ohne gleichartiges Buch kein Vergleich');

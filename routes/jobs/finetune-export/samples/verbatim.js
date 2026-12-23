@@ -67,7 +67,10 @@ function buildVerbatimSamples(ctx) {
   }
 
   // ── Kapitel verbatim (volltext, ungekürzt) ────────────────────────────
+  // Ohne «Sonstige Abschnitte» (Schlüssel 0): kein Kapitel des Buchs, seine
+  // Abschnitte stehen oben schon einzeln.
   for (const k of chapterKeys) {
+    if (k === 0) continue;
     const text = chapterFullTextByKey.get(k) || '';
     if (text.length < Math.max(400, minChars)) continue;
     const name = chapterNameByKey.get(k);

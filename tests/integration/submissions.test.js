@@ -94,6 +94,45 @@ test('Einreichung: Validierung', async () => {
   assert.equal(r.json.status, 'gesendet');
 });
 
+test('Einreichung: Datumsreihenfolge — Nachfassen/Antwort nicht vor dem Versand, auch beim Teil-Update', async () => {
+  const { bookId } = await seedFixture();
+  const early = await srv.api('POST', `/submissions/${bookId}`, { recipient: 'X', sent_on: '2026-03-01', response_on: '2026-02-01' });
+  assert.equal(early.status, 400);
+  assert.equal(early.json.error_code, 'SUBMISSION_DATE_ORDER');
+  assert.equal(early.json.params.field, 'response_on');
+
+  const ok = await srv.api('POST', `/submissions/${bookId}`, { recipient: 'X', sent_on: '2026-03-01', follow_up_on: '2026-04-01' });
+  assert.equal(ok.status, 201);
+  // Nur das Versanddatum ändern: der gespeicherte Nachfass-Termin läge davor.
+  const later = await srv.api('PATCH', `/submissions/${bookId}/${ok.json.id}`, { sent_on: '2026-05-01' });
+  assert.equal(later.status, 400);
+  assert.equal(later.json.params.field, 'follow_up_on');
+  const same = await srv.api('PATCH', `/submissions/${bookId}/${ok.json.id}`, { response_on: '2026-03-01' });
+  assert.equal(same.status, 200, 'Antwort am Versandtag ist erlaubt');
+});
+
+test('Einreichung: überholter Stand beim Speichern → 409 mit dem aktuellen Stand', async () => {
+  const { bookId } = await seedFixture();
+  const r = (await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Agentur Süd' })).json;
+  // Mitautorin speichert zuerst.
+  await new Promise(res => setTimeout(res, 5));
+  const theirs = await srv.api('PATCH', `/submissions/${bookId}/${r.id}`,
+    { notes: 'Telefoniert', expected_updated_at: r.updated_at }, { as: COAUTHOR });
+  assert.equal(theirs.status, 200);
+  assert.notEqual(theirs.json.updated_at, r.updated_at);
+
+  const mine = await srv.api('PATCH', `/submissions/${bookId}/${r.id}`, { status: 'absage', expected_updated_at: r.updated_at });
+  assert.equal(mine.status, 409);
+  assert.equal(mine.json.error_code, 'SUBMISSION_CONFLICT');
+  assert.equal(mine.json.submission.notes, 'Telefoniert');
+  assert.equal((await srv.api('GET', `/submissions/${bookId}`)).json.submissions[0].status, 'gesendet', 'nichts überschrieben');
+
+  // Mit dem frischen Stand geht es durch; ohne das Feld gilt «letzter gewinnt».
+  const retry = await srv.api('PATCH', `/submissions/${bookId}/${r.id}`, { status: 'absage', expected_updated_at: mine.json.submission.updated_at });
+  assert.equal(retry.status, 200);
+  assert.equal((await srv.api('PATCH', `/submissions/${bookId}/${r.id}`, { notes: 'y' })).status, 200);
+});
+
 test('Fassung festhalten: neu, dann wiederverwendet, nach Textänderung neu; Löschen nullt den Verweis', async () => {
   const { bookId, page } = await seedFixture();
   const a = await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Verlag A', kind: 'verlag', freeze: true });

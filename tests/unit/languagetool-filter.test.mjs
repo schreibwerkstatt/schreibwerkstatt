@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { filterMatches, buildNameSet } = require('../../lib/languagetool-filter.js');
+const { filterMatches, buildNameSet, compoundRests } = require('../../lib/languagetool-filter.js');
 const { buildDictionary } = require('../../lib/dictionary-forms.js');
 
 function mk(word, { rule = 'GERMAN_SPELLER_RULE', cat = 'TYPOS' } = {}) {
@@ -24,9 +24,16 @@ test('ohne Filterquellen: unveraendert', () => {
   assert.deepEqual(filterMatches(ms), ms);
 });
 
-test('Woerterbuch: case-insensitive, auch fuer Nicht-Rechtschreib-Treffer', () => {
+test('Woerterbuch: case-insensitive, nur gegen Rechtschreib-Treffer', () => {
   const ms = [mk('Hugo'), mk('Otto'), mk('hugo', { rule: 'DE_CASE', cat: 'CASING' })];
-  assert.deepEqual(words(filterMatches(ms, { dict: buildDictionary(['hugo']) })), ['Otto']);
+  assert.deepEqual(words(filterMatches(ms, { dict: buildDictionary(['hugo']) })), ['Otto', 'hugo']);
+});
+
+test('Woerterbuch: NFC und NFD gelten als dasselbe Wort', () => {
+  const nfd = 'Säliwald'.normalize('NFD');
+  const ms = [mk('Säliwald'), mk(nfd + 's')];
+  assert.deepEqual(filterMatches(ms, { dict: buildDictionary([nfd]) }), []);
+  assert.deepEqual(filterMatches([mk(nfd)], { dict: buildDictionary(['Säliwald']) }), []);
 });
 
 test('Buchnamen: Einzelwoerter, Kurzname, Genitiv — nur gegen Rechtschreib-Treffer', () => {
@@ -50,4 +57,23 @@ test('Woerterbuch-Genitiv: nur fuer grossgeschriebene Eintraege (Nomen)', () => 
   const dict = buildDictionary(['Riggenbach', 'Säliwald', 'Niklaus', 'schnachte']);
   const ms = [mk('Riggenbachs'), mk('Säliwaldes'), mk('Niklaus\''), mk('schnachtes'), mk('Riggenbachn')];
   assert.deepEqual(words(filterMatches(ms, { dict })), ['schnachtes', 'Riggenbachn']);
+});
+
+test('Bindestrich: Rest-Teile einer Zusammensetzung mit Woerterbuch-Teil', () => {
+  const dict = buildDictionary(['Chilbi', 'DRAM']);
+  const names = buildNameSet(['Riggenbach']);
+  const ms = [mk('Chilbi-Zelt'), mk('Chilbi-Zeltt'), mk('Zelt-Chilbis'), mk('Foo-Bar'),
+    mk('Riggenbach-Haus'), mk('DRAM-Markt', { rule: 'DE_CASE', cat: 'CASING' })];
+  assert.deepEqual([...compoundRests(ms, { dict, names })].sort(), ['Haus', 'Zelt', 'Zeltt']);
+});
+
+test('Bindestrich: faellt nur, wenn LT jeden Rest-Teil akzeptiert', () => {
+  const dict = buildDictionary(['Chilbi']);
+  const ms = [mk('Chilbi-Zelt'), mk('Chilbi-Zeltt'), mk('Zelt-Chilbis'), mk('Chilbi-Zelt-Abend')];
+  // ohne Nachpruefung bleibt alles stehen, was einen Rest hat
+  assert.deepEqual(words(filterMatches(ms, { dict })), ['Chilbi-Zelt', 'Chilbi-Zeltt', 'Zelt-Chilbis', 'Chilbi-Zelt-Abend']);
+  const okParts = new Set(['Zelt']);
+  assert.deepEqual(words(filterMatches(ms, { dict, okParts })), ['Chilbi-Zeltt', 'Chilbi-Zelt-Abend']);
+  // Zusammensetzung nur aus Woerterbuch-Teilen faellt ohne Nachpruefung
+  assert.deepEqual(filterMatches([mk('Chilbi-Chilbi')], { dict }), []);
 });

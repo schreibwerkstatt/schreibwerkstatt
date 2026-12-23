@@ -51,7 +51,7 @@ const SELECT_ROW = `
          i.chapter_id, c.chapter_name,
          COALESCE(i.chapter_id, p.chapter_id) AS lane_chapter_id,
          COALESCE(c.chapter_name, pc.chapter_name) AS lane_chapter_name,
-         i.content, i.status, i.status_at, i.sort_order, i.created_at, i.updated_at,
+         i.content, i.status, i.status_at, i.sort_order, i.due_date, i.created_at, i.updated_at,
          COALESCE(i.anchored_at, i.created_at) AS anchored_at,
          h.beleg AS hint_beleg, h.page_id AS hint_page_id, hp.page_name AS hint_page_name,
          h.begruendung AS hint_begruendung, h.created_at AS hint_at
@@ -327,24 +327,24 @@ function listBoardIdeen(bookId, userEmail) {
  * geprüft (lib/ideen-status.js#normalizeIdeeSource); leer = von Hand.
  * Zeile und Herkunft in einer Transaktion.
  */
-const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, content, restore = null, sources = [] }) => {
+const createIdee = db.transaction(({ bookId, pageId, chapterId, userEmail, content, dueDate = null, restore = null, sources = [] }) => {
   let id;
   if (restore) {
     // Undo eines Löschens (lib/restore-fields.js): Anlege-/Status-Zeitpunkt und
     // Rang aus dem Snapshot, sonst käme die Idee als «heute angelegt» zurück.
     id = db.prepare(`
       INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
-                         status, status_at, sort_order, created_at, anchored_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
+                         status, status_at, sort_order, due_date, created_at, anchored_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})
     `).run(bookId, pageId || null, chapterId || null, userEmail, content,
-      restore.status || 'offen', restore.statusAt, restore.sortOrder || 0, restore.createdAt,
+      restore.status || 'offen', restore.statusAt, restore.sortOrder || 0, dueDate || null, restore.createdAt,
       restore.anchoredAt || restore.createdAt).lastInsertRowid;
   } else {
     id = db.prepare(`
       INSERT INTO ideen (book_id, page_id, chapter_id, user_email, content,
-                         status, created_at, anchored_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 'offen', ${NOW_ISO_SQL}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
-    `).run(bookId, pageId || null, chapterId || null, userEmail, content).lastInsertRowid;
+                         status, due_date, created_at, anchored_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'offen', ?, ${NOW_ISO_SQL}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
+    `).run(bookId, pageId || null, chapterId || null, userEmail, content, dueDate || null).lastInsertRowid;
   }
   _insertSources(id, sources);
   return id;
@@ -367,8 +367,10 @@ function findIdeeBySource(bookId, userEmail, kind, ref) {
 }
 
 /**
- * Teil-Update. `fields` kennt `content`, `status` und den Umzug (`page_id` bzw.
- * `chapter_id`) — welche Kombination erlaubt ist, entscheidet der Handler.
+ * Teil-Update. `fields` kennt `content`, `status`, `due_date` (Tag oder null =
+ * ohne Termin) und den Umzug (`page_id` bzw. `chapter_id`) — welche
+ * Kombination erlaubt ist, entscheidet der Handler. Die Fälligkeit wechselt
+ * keine Board-Zelle und lässt Rang und Hinweis stehen.
  * `status_at` wandert mit dem Status mit und wird nie separat gesetzt.
  */
 function updateIdee(id, userEmail, fields) {
@@ -381,6 +383,7 @@ function updateIdee(id, userEmail, fields) {
   const cellChange = [];
   const cellVals = [];
   if (typeof fields.content === 'string') { sets.push('content = ?'); vals.push(fields.content); }
+  if (typeof fields.due_date === 'string' || fields.due_date === null) { sets.push('due_date = ?'); vals.push(fields.due_date); }
   if (typeof fields.status === 'string') {
     sets.push('status = ?');    vals.push(fields.status);
     sets.push(`status_at = ${NOW_ISO_SQL}`);
@@ -451,6 +454,8 @@ const reorderIdeen = db.transaction((bookId, userEmail, ids) => {
  * der Quellen wandern an das Ziel (eine schon vorhandene Kante bleibt einmal),
  * ebenso ihre Herkunft (`idea_sources`), `content` ersetzt den Text des Ziels (ohne: Text bleibt), danach fallen die
  * Quellen. Ort und Stufe des Ziels bleiben — wer anderes will, ändert danach.
+ * Hat das Ziel keine Fälligkeit, übernimmt es die früheste der Quellen: ein
+ * Termin einer Dublette fiele sonst still weg.
  * Ganz oder gar nicht; → { ok } | { error_code }.
  *
  * Ein abgeschlossenes Ziel nimmt keine offene Quelle auf: die offene Pendenz
@@ -482,6 +487,8 @@ const mergeIdeen = db.transaction((targetId, sourceIds, userEmail, content = nul
   // Idee trägt danach jede Herkunft ihrer Teile, und die Dubletten-Sperre
   // findet einen aufgegangenen Befund weiter (findIdeeBySource).
   db.prepare(`UPDATE idea_sources SET idea_id = ? WHERE idea_id IN (${ph})`).run(targetId, ...sourceIds);
+  db.prepare(`UPDATE ideen SET due_date = (SELECT MIN(due_date) FROM ideen WHERE id IN (${ph}) AND user_email = ?)
+               WHERE id = ? AND user_email = ? AND due_date IS NULL`).run(...sourceIds, userEmail, targetId, userEmail);
   if (typeof content === 'string') {
     db.prepare(`UPDATE ideen SET content = ?, updated_at = ${NOW_ISO_SQL} WHERE id = ? AND user_email = ?`)
       .run(content, targetId, userEmail);

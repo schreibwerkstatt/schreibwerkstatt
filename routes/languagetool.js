@@ -22,6 +22,10 @@
 // Segmenten, Cache-Treffern, Upstream-Anfragen und der laengsten LT-Antwort —
 // so ist die Latenz auch unter der Langsam-Schwelle des Request-Logs messbar.
 //
+// Bindestrich-Zusammensetzungen mit Woerterbuch-Teil («Chilbi-Zelt»): die
+// uebrigen Teile prueft _verifyParts in EINER kleinen LT-Anfrage nach (Urteil je
+// Teil im Speicher, PART_CACHE_MAX), lib/languagetool-filter.js#compoundRests.
+//
 // Daneben: GET/POST/DELETE /languagetool/rules — abgeschaltete Regeln des Users.
 
 const express = require('express');
@@ -30,7 +34,7 @@ const appSettings = require('../lib/app-settings');
 const { toIntId } = require('../lib/validate');
 const { getBookLocale } = require('../db/schema');
 const { splitSegments, packSegments, packTarget, assignMatches, CHUNK_MAX } = require('../lib/languagetool-chunk');
-const { filterMatches, buildNameSet } = require('../lib/languagetool-filter');
+const { filterMatches, buildNameSet, compoundRests, isSpellingMatch } = require('../lib/languagetool-filter');
 const ltCache = require('../db/languagetool-cache');
 const dict = require('../db/user-dictionary');
 const ltRules = require('../db/languagetool-rules');
@@ -47,7 +51,16 @@ const UPSTREAM_TIMEOUT_MS = 15_000;
 // bzw. „Englisch" und prueft nach de-DE/en-US — „Strasse" waere ein Fehler.
 // Gleiche Defaults wie db/book-settings.js#getBookSettings.
 const DEFAULT_VARIANTS = { de: 'de-CH', en: 'en-US' };
+// LT-Locale-Tag (`de`, `de-CH`, `de-DE-x-simple-language`) — alles andere vom
+// Client faellt auf den Server-Default zurueck, statt als Parameter an LT und
+// als Cache-Key in languagetool_para_cache zu gehen.
+const LANG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]{1,8})*$/;
 const RULE_ID_MAX = 120;
+// Urteile «LT akzeptiert diesen Zusammensetzungs-Teil» (Key Sprache|picky|Teil).
+// Teile sind normale Woerter («Zelt», «Anbietern») und wiederholen sich ueber
+// Checks und User hinweg; das Urteil haengt nicht am User.
+const PART_CACHE_MAX = 5000;
+const _partVerdicts = new Map();
 const RULE_LABEL_MAX = 200;
 
 function _userLocale(userEmail) {
@@ -59,12 +72,6 @@ function _userLocale(userEmail) {
     const r = u.default_region || (l === 'en' ? 'US' : 'CH');
     return `${l}-${r}`;
   } catch { return null; }
-}
-
-function _preferredVariants(userLocale) {
-  const v = { ...DEFAULT_VARIANTS };
-  if (userLocale) v[userLocale.split('-')[0]] = userLocale;
-  return Object.values(v).join(',');
 }
 
 router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
@@ -94,9 +101,11 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
   }
   if (!language) {
     const raw = typeof body.language === 'string' ? body.language.trim() : '';
-    language = raw && raw !== 'auto' ? raw : (userLocale || 'auto');
+    language = raw && raw !== 'auto' && LANG_RE.test(raw) ? raw : (userLocale || 'auto');
   }
-  const preferredVariants = language === 'auto' ? _preferredVariants(userLocale) : null;
+  // 'auto' bleibt nur ohne Buch und ohne Profil-Sprache uebrig — darum die
+  // festen Buch-Defaults als bevorzugte Varianten.
+  const preferredVariants = language === 'auto' ? Object.values(DEFAULT_VARIANTS).join(',') : null;
 
   // Per-Request-Override: Client kann picky:true/false schicken und damit den
   // serverseitigen Default fuer genau diesen Request uebersteuern.
@@ -160,15 +169,22 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
           }
         }
       }
+      // Auch nach einem Fehler: was LT schon beantwortet hat, ist gueltig — der
+      // naechste Check (Retry des Clients) schickt nur noch den Rest.
+      const store = () => {
+        if (!fresh.length) return;
+        try { ltCache.setMany({ entries: fresh, lang: language, picky }); }
+        catch (e) { log.warn(`cache set failed: ${e.message}`); }
+      };
       const workers = Array.from({ length: Math.min(PARALLEL, batches.length) }, () => worker());
       try {
         await Promise.all(workers);
       } catch (err) {
         ctrl.abort(); // die uebrigen Worker stoppen
+        store();
         throw err;
       }
-      try { ltCache.setMany({ entries: fresh, lang: language, picky }); }
-      catch (e) { log.warn(`cache set failed: ${e.message}`); }
+      store();
     }
 
     const all = [];
@@ -179,10 +195,19 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
 
     let filtered = all;
     try {
+      const userDict = userEmail ? dict.getCheckDict(userEmail, bookId, language) : null;
+      const names = bookId ? buildNameSet(ltNames.listBookNames(bookId)) : null;
+      // Ein einzelnes Wort erkennt LT nicht verlaesslich: bei `auto` die fuer
+      // den Text erkannte Sprache, sonst die Profil-Sprache.
+      const partLang = language !== 'auto' ? language
+        : (languageMeta?.detectedLanguage?.code || userLocale || DEFAULT_VARIANTS.de);
+      const okParts = await _verifyParts(compoundRests(all, { dict: userDict, names }),
+        { url, language: partLang, picky, signal: ctrl.signal, log });
       filtered = filterMatches(all, {
-        dict: userEmail ? dict.getCheckDict(userEmail, bookId, language) : null,
-        names: bookId ? buildNameSet(ltNames.listBookNames(bookId)) : null,
+        dict: userDict,
+        names,
         rules: userEmail ? ltRules.getCheckSet(userEmail, bookId) : null,
+        okParts,
       });
     } catch (e) { log.warn(`filter failed: ${e.message}`); }
 
@@ -211,6 +236,49 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
       : { error_code: 'LANGUAGETOOL_FETCH_FAILED', error: 'languagetool_fetch_failed' });
   }
 });
+
+// Rest-Teile von Zusammensetzungen einzeln pruefen: ein Teil gilt, wenn LT ihn
+// allein ohne Rechtschreib-Treffer laesst. Fehler oder Abbruch → die bis dahin
+// bekannten Urteile; die Zusammensetzung bleibt dann markiert (wie bisher).
+async function _verifyParts(parts, { url, language, picky, signal, log }) {
+  const ok = new Set();
+  if (!parts.size) return ok;
+  const keyOf = (p) => `${language}|${picky ? 1 : 0}|${p}`;
+  const open = [];
+  for (const p of parts) {
+    const v = _partVerdicts.get(keyOf(p));
+    if (v === undefined) open.push(p);
+    else if (v) ok.add(p);
+  }
+  if (!open.length) return ok;
+  const starts = [];
+  let text = '';
+  for (const p of open) {
+    if (text) text += '\n\n';
+    starts.push(text.length);
+    text += p;
+  }
+  try {
+    const r = await _callLT(url, text, language, picky, null, signal);
+    const flagged = new Set();
+    for (const m of r.matches) {
+      if (!isSpellingMatch(m)) continue;
+      open.forEach((p, i) => {
+        if (m.offset < starts[i] + p.length && m.offset + (m.length || 0) > starts[i]) flagged.add(p);
+      });
+    }
+    for (const p of open) {
+      const good = !flagged.has(p);
+      if (good) ok.add(p);
+      _partVerdicts.set(keyOf(p), good);
+      if (_partVerdicts.size > PART_CACHE_MAX) _partVerdicts.delete(_partVerdicts.keys().next().value);
+    }
+    log.info(`teile geprueft=${open.length} ok=${open.length - flagged.size}`);
+  } catch (e) {
+    if (!signal.aborted) log.warn(`teile-pruefung fehlgeschlagen: ${e.message}`);
+  }
+  return ok;
+}
 
 async function _callLT(url, text, language, picky, preferredVariants, signal) {
   const params = new URLSearchParams();

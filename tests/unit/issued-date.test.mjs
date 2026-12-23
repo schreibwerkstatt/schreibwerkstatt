@@ -29,3 +29,11 @@ test('issuedParts: Teile der ISO-partiellen Form', () => {
   assert.deepEqual(esm.issuedParts('2024-03-12'), { year: '2024', month: 3, day: 12 });
   assert.equal(esm.issuedParts('x'), null);
 });
+
+test('parseIssuedDate: zerlegter Umlaut (NFD), Punkt am Ende, Uhrzeit nach Leerzeichen', () => {
+  assert.equal(esm.parseIssuedDate('12. Ma\u0308rz 2024'), '2024-03-12');
+  assert.equal(esm.parseIssuedDate('Ma\u0308rz 2024'), '2024-03');
+  assert.equal(esm.parseIssuedDate('12.03.2024.'), '2024-03-12');
+  assert.equal(esm.parseIssuedDate('2024-03-12 10:15'), '2024-03-12');
+  assert.equal(esm.parseIssuedDate('2024-03-12 10:15:30'), '2024-03-12');
+});

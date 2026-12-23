@@ -224,3 +224,64 @@ test('POST /sources/import: «and others» bleibt als authors_et_al erhalten', a
   assert.deepEqual(row.authors, [{ family: 'Kafka', given: 'Franz' }]);
   assert.equal(row.authors_et_al, true);
 });
+
+// ── Lange Adressen ───────────────────────────────────────────────────────────
+
+test('POST /capture: URL ueber 500 Zeichen bleibt ganz, zweites Erfassen findet die Quelle', async () => {
+  const BOOK = seedBook({ id: 9721 }).bookId;
+  const url = `https://books.example.org/books?id=abc&q=${'x'.repeat(700)}`;
+  const first = await srv.api('POST', '/capture', { book_id: BOOK, mode: 'source', url, title: 'Lang' });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  assert.equal(first.json.source_created, true);
+  assert.equal(first.json.source.url, url);
+  const again = await srv.api('POST', '/capture', { book_id: BOOK, mode: 'source', url, title: 'Lang' });
+  assert.equal(again.status, 200, JSON.stringify(again.json));
+  assert.equal(again.json.source_created, false);
+  assert.equal(again.json.source.id, first.json.source.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sources').get().n, 1);
+});
+
+test('POST /sources: URL ueber dem Deckel → 400 INVALID_URL statt still gekuerzt', async () => {
+  const BOOK = seedBook({ id: 9722 }).bookId;
+  const r = await srv.api('POST', '/sources', { book_id: BOOK, title: 'X', url: `https://e.org/${'y'.repeat(2100)}` });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error_code, 'INVALID_URL');
+});
+
+// ── Buch-ACL auf buchbezogenen Antworten ─────────────────────────────────────
+
+test('PUT /sources/:id?book_id=: fremdes Buch → 403, keine buchbezogenen Kennzahlen', async () => {
+  const FREMD = seedBook({ id: 9723, user: 'mitarbeit@test.dev', owner: 'mitarbeit@test.dev' }).bookId;
+  const schema = require('../../db/schema');
+  const src = schema.createSource(ME, { title: 'Meine' });
+  schema.linkSource(FREMD, src.id, ME);
+  const r = await srv.api('PUT', `/sources/${src.id}?book_id=${FREMD}`, {});
+  assert.equal(r.status, 403);
+  assert.equal(r.json.cite_count, undefined);
+});
+
+test('Besitzer ohne Buchzugriff: /books verbirgt den Namen, /citations die Fundstellen', async () => {
+  const MEINS = seedBook({ id: 9724, name: 'Meins' }).bookId;
+  const FREMD = seedBook({ id: 9725, name: 'Bobs Geheimprojekt', user: 'mitarbeit@test.dev', owner: 'mitarbeit@test.dev' }).bookId;
+  db.prepare('INSERT INTO pages (page_id, book_id, page_name, position, updated_at) VALUES (?,?,?,?,?)')
+    .run(97251, FREMD, 'Geheimer Abschnitt', 1, '2026-01-01T00:00:00.000Z');
+  db.prepare('INSERT INTO pages (page_id, book_id, page_name, position, updated_at) VALUES (?,?,?,?,?)')
+    .run(97241, MEINS, 'Eigener Abschnitt', 1, '2026-01-01T00:00:00.000Z');
+  const schema = require('../../db/schema');
+  const src = schema.createSource(ME, { title: 'Geteilt' });
+  schema.linkSource(MEINS, src.id, ME);
+  schema.linkSource(FREMD, src.id, ME);
+  schema.replacePageCitations(97251, [{ sourceId: src.id, count: 3, firstOffset: 0 }]);
+  schema.replacePageCitations(97241, [{ sourceId: src.id, count: 1, firstOffset: 0 }]);
+
+  const books = await srv.api('GET', `/sources/${src.id}/books`);
+  assert.equal(books.status, 200);
+  // Die Zahl bleibt ehrlich (Loesch-Warnung), der fremde Name nicht.
+  assert.equal(books.json.length, 2);
+  assert.ok(!JSON.stringify(books.json).includes('Geheimprojekt'));
+  assert.deepEqual(books.json.find(b => b.name === 'Meins')?.book_id, MEINS);
+
+  const cites = await srv.api('GET', `/sources/${src.id}/citations`);
+  assert.equal(cites.status, 200);
+  assert.deepEqual(cites.json.map(c => c.page_name), ['Eigener Abschnitt']);
+});

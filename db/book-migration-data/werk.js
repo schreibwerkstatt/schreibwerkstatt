@@ -39,12 +39,15 @@ const WERK_TABLES = [
   'plot_beat_figures', 'plot_beat_locations', 'plot_beat_draft_figures',
   'themes', 'motifs', 'motif_relations', 'motif_figures', 'motif_draft_figures',
   'motif_beats', 'motif_chapters', 'motif_pages',
+  // Ablage (Passage-HTML: Belege/Querverweise/Bilder schlüsselt der Import vorab
+  // um, routes/jobs/book-import.js → lib/bundle-apply.js#remapPassageHtml)
+  'book_stash',
   // Abschnitts-Metadaten
   'page_editorial_status', 'page_textsorte', 'page_headline', 'page_headline_variants', 'page_blog_meta',
   // Quellen am Buch (die Quellen selbst: SOURCES, Abgleich in restoreSources)
   'book_source_links',
-  // Share-Links mit neuen Tokens, Kommentare, Fazits
-  'share_links', 'share_comments', 'share_feedback', 'share_link_reviewers',
+  // Share-Links mit neuen Tokens, Word-Rückläufer, Kommentare (beider Herkunft), Fazits
+  'share_links', 'review_imports', 'share_comments', 'share_feedback', 'share_link_reviewers',
   // Entscheide und Einstellungen des Autors
   'redundancy_dismissals', 'name_guard_ignores', 'world_fact_verdicts', 'world_fact_suppressions',
   'semantic_feedback', 'user_dictionary', 'languagetool_disabled_rules',
@@ -61,6 +64,11 @@ const WERK_TABLES = [
   // Schreib- und Statistikverlauf
   'writing_time', 'writing_session', 'writing_hour', 'writing_sprints', 'book_stats_history',
 ];
+
+// Buchweit geteilte Tabellen, deren `user_email` nur Zuschreibung ist (wer hat
+// abgelegt), kein Scope: sie reisen für alle Mitautoren, nicht nur für den
+// Exportierenden.
+const SHARED_ATTRIBUTION_TABLES = new Set(['book_stash']);
 
 // Spalten, die eine Person nennen, ohne FK auf app_users: am Ziel der Importer.
 const PERSON_COLS = new Set(['user_email', 'owner_email', 'updated_by', 'created_by', 'author_email', 'added_by', 'changed_by']);
@@ -94,10 +102,18 @@ function _b64Row(r) {
 function _selectSql(table) {
   const { cols, fkByCol } = _info(table);
   const has = (t, c) => _info(t).cols.some(x => x.name === c);
-  const userFilter = (alias, t) => (has(t, 'user_email') ? ` AND (${alias}.user_email IS @email OR ${alias}.user_email IS NULL)` : '');
+  const userFilter = (alias, t) => (has(t, 'user_email') && !SHARED_ATTRIBUTION_TABLES.has(t) ? ` AND (${alias}.user_email IS @email OR ${alias}.user_email IS NULL)` : '');
   const order = _info(table).autoId ? ` ORDER BY t.${_info(table).autoId}` : '';
   if (cols.some(c => c.name === 'book_id')) {
     return `SELECT t.* FROM ${table} t WHERE t.book_id = @book${userFilter('t', table)}${order}`;
+  }
+  // Kommentare haben zwei Herkünfte (Link-Leser ODER Word-Import, CHECK genau
+  // eine) — der generische Weg folgte nur dem ersten Fremdschlüssel.
+  if (table === 'share_comments') {
+    return `SELECT t.* FROM share_comments t
+      LEFT JOIN share_links l ON l.token = t.share_token
+      LEFT JOIN review_imports i ON i.id = t.import_id
+      WHERE l.book_id = @book OR i.book_id = @book${order}`;
   }
   if (table === 'chat_images') {
     return `SELECT t.* FROM chat_images t JOIN chat_sessions p ON p.id = t.session_id WHERE p.book_id = @book${order}`;

@@ -34,6 +34,13 @@
           :data-tip="staleChipTip()"
           x-text="$app.t('ideenBoard.onlyStale.label', { n: staleCount() })"></button>
 
+  <!-- «Überfällig»: offene Ideen mit Fälligkeit vor heute (due_date,
+       ideen-board/filters.js#overdueCount). Gleiche Bleibe-Regel wie die Chips davor. -->
+  <button type="button" class="filter-chip ideen-board-overdue-filter" x-show="overdueCount() > 0 || onlyOverdue"
+          :aria-pressed="onlyOverdue" @click="toggleOnlyOverdue()"
+          :data-tip="$app.t('ideenBoard.onlyOverdue.tip')"
+          x-text="$app.t('ideenBoard.onlyOverdue.label', { n: overdueCount() })"></button>
+
   <!-- Ansicht: Anzeige, Stufen des Buchs, Auto-Erledigt-Check
        (book/ideen-board/view-menu.js) -->
   <!-- @include view-menu -->

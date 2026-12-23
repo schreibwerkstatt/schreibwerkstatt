@@ -1,12 +1,49 @@
-<!-- Reiter «Wörterbuch» von «Profil & Einstellungen»: eigene Wörter und
-     ausgeschaltete LanguageTool-Regeln. Fragment von user-settings.html im Scope
-     von `userSettingsCard`; der Reiter erscheint nur mit LanguageTool. Server:
-     routes/languagetool.js (/dictionary, /languagetool/rules). -->
+<!-- Reiter «Wörterbuch» von «Profil & Einstellungen»: eigene Wörter (anlegen,
+     bearbeiten, importieren/exportieren, aufräumen) und ausgeschaltete
+     LanguageTool-Regeln. Fragment von user-settings.html im Scope von
+     `userSettingsCard` (Wörterbuch-Logik: user-settings-dict.js). Der Reiter
+     steht immer — das Wörterbuch wirkt auch im KI-Lektorat; die Regeln nur mit
+     LanguageTool. Server: routes/dictionary.js, routes/languagetool.js (/rules). -->
     <div class="card-form-grid" x-bind="panel('dict')" x-cloak>
 
       <section class="settings-section">
         <h3 class="card-section-title" x-text="$app.t('spellcheck.dict.title')"></h3>
+        <p class="card-hint" x-text="$app.t('spellcheck.dict.lead')"></p>
         <div class="lt-dict-body">
+          <!-- Neues Wort; der Geltungsbereich gilt auch für den Import. -->
+          <div class="lt-dict-add">
+            <input type="text" x-model="dictNewWord" maxlength="80"
+                   :placeholder="$app.t('spellcheck.dict.addPlaceholder')"
+                   :aria-label="$app.t('spellcheck.dict.addPlaceholder')"
+                   @keydown.enter="$enter($event, () => addDictWord())">
+            <div x-data="combobox({ placeholder: $app.t('spellcheck.dict.scope'), label: $app.t('spellcheck.dict.scope') })"
+                 x-modelable="value" x-model="dictNewScope"
+                 x-effect="options = [
+                   { value: '0', label: $app.t('spellcheck.dict.scope_global') },
+                   ...($store.nav.books || []).map(b => ({ value: String(b.id), label: b.name }))
+                 ]"></div>
+            <button type="button" @click="addDictWord()"
+                    :disabled="dictBusy || !dictNewWord.trim()"
+                    x-text="$app.t('spellcheck.dict.add')"></button>
+          </div>
+          <div class="lt-dict-tools">
+            <button type="button" class="btn-compact" @click="$refs.dictImportInput.click()" :disabled="dictBusy"
+                    :data-tip="$app.t('spellcheck.dict.importTip')"
+                    x-text="$app.t('spellcheck.dict.import')"></button>
+            <input type="file" hidden x-ref="dictImportInput" accept=".txt,.dic,text/plain"
+                   @change="importDictFile($event)">
+            <button type="button" class="btn-compact" @click="exportDict()" x-show="dictEntries.length"
+                    x-text="$app.t('spellcheck.dict.export')"></button>
+          </div>
+          <p class="card-form-error" x-show="dictError" x-text="dictError"></p>
+          <p class="card-form-saved" x-show="dictNotice && !dictError" x-text="dictNotice"></p>
+
+          <div class="status-banner status-banner--info lt-dict-cleanup" x-show="dictRedundant().length" x-cloak>
+            <span x-text="$app.tn('spellcheck.dict.redundant', dictRedundant().length)"></span>
+            <button type="button" class="btn-compact" @click="cleanupDict()" :disabled="dictBusy"
+                    x-text="$app.t('spellcheck.dict.cleanup')"></button>
+          </div>
+
           <template x-if="!dictEntries.length">
             <p class="muted-msg muted-msg--sm" x-text="$app.t('spellcheck.dict.empty')"></p>
           </template>
@@ -23,10 +60,12 @@
             </div>
           </template>
           <div class="lt-dict-list" x-show="dictEntries.length">
-            <template x-for="e in dictEntriesFiltered" :key="e.word + '|' + e.book_id + '|' + e.lang">
+            <template x-for="e in dictEntriesFiltered()" :key="e.word + '|' + e.book_id + '|' + e.lang">
               <div class="lt-dict-row">
                 <span class="lt-dict-main">
                   <span class="lt-dict-word" x-text="e.word"></span>
+                  <span class="lt-dict-meaning muted-msg muted-msg--sm" x-show="e.covered_by"
+                        x-text="$app.t('spellcheck.dict.coveredBy', { word: e.covered_by })"></span>
                   <span class="lt-dict-date muted-msg muted-msg--sm" x-show="e.created_at"
                         x-text="$app.t('spellcheck.dict.addedAt', { date: ltEntryDate(e.created_at) })"></span>
                 </span>
@@ -35,17 +74,20 @@
                   <span>: </span>
                   <span x-text="e.lang === '*' ? $app.t('spellcheck.dict.scope_lang_any') : e.lang"></span>
                 </span>
-                <button type="button" class="lt-dict-remove" @click="removeDictEntry(e)" x-text="$app.t('spellcheck.dict.remove')"></button>
+                <span class="lt-dict-actions">
+                  <button type="button" class="lt-dict-edit" @click="openDictEdit($event, e)" x-text="$app.t('spellcheck.dict.edit')"></button>
+                  <button type="button" class="lt-dict-remove" @click="removeDictEntry(e)" x-text="$app.t('spellcheck.dict.remove')"></button>
+                </span>
               </div>
             </template>
-            <template x-if="dictEntries.length && !dictEntriesFiltered.length">
+            <template x-if="dictEntries.length && !dictEntriesFiltered().length">
               <p class="muted-msg muted-msg--sm" x-text="$app.t('spellcheck.dict.noMatch')"></p>
             </template>
           </div>
         </div>
       </section>
 
-      <section class="settings-section">
+      <section class="settings-section" x-show="$store.config.languagetoolEnabled">
         <h3 class="card-section-title" x-text="$app.t('spellcheck.rules.title')"></h3>
         <p class="card-hint" x-text="$app.t('spellcheck.rules.lead')"></p>
         <div class="lt-dict-body">
@@ -66,4 +108,41 @@
           </div>
         </div>
       </section>
+
+      <!-- Eintrag bearbeiten: EINE Instanz ausserhalb der Liste, am Knopf der
+           Zeile verankert (DESIGN.md „Picker-Popover"). -->
+      <template x-teleport="body">
+        <div class="picker-popover lt-dict-edit-picker"
+             x-ref="dictEditPopover"
+             x-show="dictEditEntry" x-cloak
+             :style="{ top: pickerPopoverPos.top + 'px', left: pickerPopoverPos.left + 'px' }"
+             @keydown.escape.window="dictEditEntry && cancelDictEdit()"
+             role="dialog" :aria-label="$app.t('spellcheck.dict.editTitle')">
+         <div class="lt-dict-edit-form"
+              @keydown="$editKeys($event, { save: () => !dictBusy && saveDictEdit(), cancel: () => cancelDictEdit() })">
+          <div class="picker-popover__head">
+            <span class="picker-popover__title" x-text="$app.t('spellcheck.dict.editTitle')"></span>
+            <span class="picker-popover__subject" x-text="dictEditEntry?.word || ''"></span>
+          </div>
+          <input type="text" x-model="dictEditWord" maxlength="80"
+                 :aria-label="$app.t('spellcheck.dict.editWord')"
+                 @keydown.enter="$enter($event, () => !dictBusy && saveDictEdit())">
+          <div x-data="combobox({ placeholder: $app.t('spellcheck.dict.scope'), label: $app.t('spellcheck.dict.scope') })"
+               x-modelable="value" x-model="dictEditScope"
+               x-effect="options = [
+                 { value: '0', label: $app.t('spellcheck.dict.scope_global') },
+                 ...($store.nav.books || []).map(b => ({ value: String(b.id), label: b.name }))
+               ]"></div>
+          <p class="picker-popover__hint" x-text="$app.t('spellcheck.dict.editHint')"></p>
+          <p class="card-form-error" x-show="dictError" x-text="dictError"></p>
+          <div class="picker-popover__actions">
+            <button type="button" class="btn-compact primary" @click="saveDictEdit()"
+                    :disabled="dictBusy || !dictEditWord.trim()"
+                    x-text="$app.t('spellcheck.dict.save')"></button>
+            <button type="button" class="btn-compact" @click="cancelDictEdit()"
+                    x-text="$app.t('common.cancel')"></button>
+          </div>
+         </div>
+        </div>
+      </template>
     </div>

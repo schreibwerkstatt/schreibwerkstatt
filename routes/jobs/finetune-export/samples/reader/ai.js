@@ -14,10 +14,11 @@ const { normalizeForQuoteMatch, quoteFoundIn } = require('../../../../../lib/quo
 const { aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts } = require('../../../shared');
 const { nameRegex } = require('../../lib/names');
 const { clipAtSentence } = require('../../lib/text');
-const { augmentConcurrency, augmentVersionTag, sha1, trimInstr, pmap } = require('../../lib/augment-util');
+const { aiTry, augmentConcurrency, augmentVersionTag, sha1, trimInstr, pmap } = require('../../lib/augment-util');
 const { personaMaterial, hasPersonaMaterial, NOTE_LABELS } = require('./figures');
 const { entryQuestion } = require('./persona');
 const { PSYCHE_KERNE } = require('../../../../../lib/draft-mindmap-extract');
+const { sceneExcerpt } = require('../author-chat/scenes');
 
 const PERSONA_PER_FIGURE_DEFAULT = 8;
 const DEUTUNG_PER_SCENE_DEFAULT = 2;
@@ -31,17 +32,23 @@ function belegOk(beleg, hayNorm) {
   return b.length >= MIN_BELEG_CHARS && quoteFoundIn(b, hayNorm);
 }
 
+// Heuhaufen des Persona-Belegs: nur der Stoff des Materials, ohne Überschriften
+// («Dialogzeilen der Figur:») und Feldnamen («Beschreibung: …») — sonst ginge
+// ein Beleg durch, der nur die Gliederung des Materials zitiert.
+const LABEL_PREFIX = /^[^:\n]{1,40}:\s+/;
+function materialEvidence(material) {
+  return String(material || '').split('\n').map(l => l.trim())
+    .filter(l => l && !/:$/.test(l))
+    .map(l => (l.startsWith('- ') ? l.slice(2) : l.replace(LABEL_PREFIX, '')))
+    .join('\n');
+}
+
 async function cachedCall(ctx, scope, scopeKey, sig, buildPrompt, schema, expectedChars) {
-  const { bookIdInt, userEmail, versionTag, jobId, tok, augmentSystem, logger } = ctx;
+  const { bookIdInt, userEmail, versionTag, jobId, tok, augmentSystem } = ctx;
   let result = loadFinetuneAiCache(bookIdInt, userEmail, scope, scopeKey, sig, versionTag);
   if (result) return result;
-  try {
-    result = await aiCall(jobId, tok, buildPrompt(), augmentSystem, null, null, expectedChars, 0.4, SHORT_ANSWER_MAX_TOKENS, undefined, schema);
-  } catch (err) {
-    if (err.name === 'AbortError') throw err;
-    logger.warn(`${scope}: ${scopeKey} fehlgeschlagen: ${err.message}`);
-    return null;
-  }
+  result = await aiTry(ctx, scope, scopeKey, () =>
+    aiCall(jobId, tok, buildPrompt(), augmentSystem, null, null, expectedChars, 0.4, SHORT_ANSWER_MAX_TOKENS, undefined, schema));
   if (!result || !Array.isArray(result.paare)) return null;
   saveFinetuneAiCache(bookIdInt, userEmail, scope, scopeKey, sig, versionTag, result);
   return result;
@@ -62,7 +69,7 @@ async function buildPersonaAiSamples(ctx, readerFigures, push) {
       () => prompts.buildFinetunePersonaPrompt({ name: rf.name, bookName, material, count: n, langIsEn }),
       prompts.SCHEMA_FT_PERSONA, 600 * n);
     if (!result) return;
-    const hayNorm = normalizeForQuoteMatch(material);
+    const hayNorm = normalizeForQuoteMatch(materialEvidence(material));
     const pairs = [];
     for (const p of result.paare) {
       const q = trimInstr(p.frage);
@@ -98,15 +105,22 @@ function psycheNotes(rf, lang) {
 }
 
 // Einheiten: Szenen mit Figuren, sonst Abschnitte, in denen eine tragende Figur
-// vorkommt. Jede Einheit trägt ihren Abschnittstext als Heuhaufen.
+// vorkommt. Eine Szene trägt ihre Buchstelle (author-chat/scenes.js#sceneExcerpt:
+// das Fenster, in dem ihre Figuren und Stichwörter stehen) als Passage und
+// Heuhaufen — nicht den Abschnittsanfang, den sonst jede Szene des Abschnitts
+// bekäme. Szenen ohne Fundstelle und Dubletten derselben Stelle fallen weg.
 function deutungUnits(ctx, readerFigures) {
-  const { sceneRows, figsByScene, figById, pageContents, pageTextById, opts } = ctx;
+  const { sceneRows, figsByScene, figById, pageContents, opts } = ctx;
   const notesByFigId = new Map(readerFigures.filter(r => r.fig).map(r => [r.fig.fig_id, r]));
   const units = [];
+  const seenText = new Set();
   for (const s of sceneRows) {
-    const text = s.page_id ? pageTextById.get(s.page_id) : null;
     const figIds = figsByScene.get(s.id) || [];
-    if (!text || text.length < opts.minChars || !figIds.length) continue;
+    if (!s.page_id || !figIds.length) continue;
+    const ex = sceneExcerpt(s, { ...ctx, maxChars: DEUTUNG_PASSAGE_CHARS });
+    const text = ex?.text;
+    if (!text || text.length < opts.minChars || seenText.has(text)) continue;
+    seenText.add(text);
     const page = pageContents.find(p => p.id === s.page_id);
     units.push({
       scopeKey: `scene:${s.id}`, text, sceneTitle: s.titel || '', chapter: s.kapitel || '',
@@ -143,7 +157,9 @@ async function buildDeutungAiSamples(ctx, readerFigures, push) {
       const q = trimInstr(p.frage);
       const a = String(p.antwort || '').trim();
       if (q.length < 6 || a.length < 30) return;
-      if (!belegOk(p.beleg, hayNorm)) { dropped++; return; }
+      // Der Beleg muss im Text stehen UND in der Antwort (Prompt: «Zitat als
+      // Beleg einflechten») — sonst trägt er die Deutung nicht.
+      if (!belegOk(p.beleg, hayNorm) || !quoteFoundIn(String(p.beleg).trim(), normalizeForQuoteMatch(a))) { dropped++; return; }
       const about = u.figs.filter(r => r.key && nameRegex(r.name).test(q));
       if (push({
         id: `reader|deutung|${u.scopeKey}|${i}`,
@@ -166,10 +182,9 @@ async function buildReaderAiSamples(ctx, readerFigures, push) {
     prompts,
     augmentSystem: prompts.buildFinetuneAugmentSystem(ctx.langIsEn),
     versionTag: augmentVersionTag(ctx, prompts),
-    tok: { in: 0, out: 0, ms: 0 },
   };
   if (ai.persona) await buildPersonaAiSamples(subCtx, readerFigures, push);
   if (ai.deutung) await buildDeutungAiSamples(subCtx, readerFigures, push);
 }
 
-module.exports = { buildReaderAiSamples, deutungUnits, belegOk };
+module.exports = { buildReaderAiSamples, deutungUnits, belegOk, materialEvidence };

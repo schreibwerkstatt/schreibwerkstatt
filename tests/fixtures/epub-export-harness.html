@@ -64,6 +64,15 @@
 
     const { registerTabs } = await import('/public/js/tabs.js');
     registerTabs();
+    const { registerToggleSwitch } = await import('/public/js/toggle-switch.js');
+    registerToggleSwitch();
+    const { registerRadioGroup } = await import('/public/js/radio-group.js');
+    registerRadioGroup();
+    // Druckreife-Streifen-Stub: der Streifen (partials/druckreife-strip.html)
+    // laedt in der App ueber den druckreife-Store; die Harness prueft ihn nicht.
+    window.Alpine.data('druckreifeStrip', () => ({
+      stripEnsure() {}, stripText() { return ''; }, stripBlocking() { return false; }, stripOpen() {},
+    }));
 
     const { registerEpubExportCard } = await import('/public/js/cards/epub-export-card.js');
     registerEpubExportCard();

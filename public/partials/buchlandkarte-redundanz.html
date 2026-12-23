@@ -31,13 +31,8 @@
 
   <div class="redundanz-intro" x-show="redundanzAvailable && redundanzHasIndex">
     <p class="card-hint" x-text="$app.t('redundanz.intro')"></p>
-    <label class="form-check redundanz-option">
-      <input type="checkbox" x-model="redundanzSkipAdjacent" :disabled="redundanzLoading">
-      <span>
-        <span class="form-check-title" x-text="$app.t('redundanz.skipAdjacent')"></span>
-        <span class="form-check-desc" x-text="$app.t('redundanz.skipAdjacentHint')"></span>
-      </span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('redundanz.skipAdjacent'), desc: () => $app.t('redundanz.skipAdjacentHint'), disabled: () => redundanzLoading })"
+         x-modelable="value" x-model="redundanzSkipAdjacent"></div>
   </div>
 
   <!-- Gating: Backend aus / kein Index -->

@@ -51,32 +51,19 @@
           </template>
 
           <div class="card-form-row" x-show="uiMode === 'expert'">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.headerRule">
-                <span x-text="$app.t('pdfExport.layout.headerRule')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.footerRule">
-                <span x-text="$app.t('pdfExport.layout.footerRule')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.showHeaderOnChapterStart">
-                <span x-text="$app.t('pdfExport.layout.showHeaderOnChapterStart')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.showFooterOnChapterStart">
-                <span x-text="$app.t('pdfExport.layout.showFooterOnChapterStart')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.showHeaderOnChapterEnd">
-                <span x-text="$app.t('pdfExport.layout.showHeaderOnChapterEnd')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.layout.showFooterOnChapterEnd">
-                <span x-text="$app.t('pdfExport.layout.showFooterOnChapterEnd')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.headerRule') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.headerRule"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.footerRule') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.footerRule"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.showHeaderOnChapterStart') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.showHeaderOnChapterStart"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.showFooterOnChapterStart') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.showFooterOnChapterStart"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.showHeaderOnChapterEnd') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.showHeaderOnChapterEnd"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.layout.showFooterOnChapterEnd') })"
+                   x-modelable="value" x-model="activeProfile.config.layout.showFooterOnChapterEnd"></div>
             </div>
           </div>
 
@@ -91,7 +78,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.layout.pageCountMode')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.layout.pageCountMode'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.layout.pageCountMode"
                    x-effect="options = [{ value: 'body', label: $app.t('pdfExport.layout.pageCountMode.body') }, { value: 'physical', label: $app.t('pdfExport.layout.pageCountMode.physical') }]"
 ></div>
@@ -108,7 +95,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.layout.frontMatterNumbering')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.layout.frontMatterNumbering'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.layout.frontMatterNumbering"
                    x-effect="options = [{ value: 'none', label: $app.t('pdfExport.layout.frontMatterNum.none') }, { value: 'roman', label: 'i, ii, iii' }, { value: 'arabic', label: '1, 2, 3' }]"
 ></div>

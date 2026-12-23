@@ -201,7 +201,9 @@ test('noteRuns: der Schlusspunkt des Eintrags kollabiert vor der Stellenangabe',
   const labels = labelsFor('de');
   const runs = noteRuns({
     form: 'full',
-    fullRuns: [{ text: 'Müller, A. (2020). Titel. Verlag.' }],
+    // Wie formatFullRuns ihn liefert: `terminate` haengt den Schlusspunkt als
+    // eigenen Run an — nur DER faellt vor der Stelle weg.
+    fullRuns: [{ text: 'Müller, A. (2020). Titel. Verlag' }, { text: '.' }],
     loc: '44',
     labels,
   });

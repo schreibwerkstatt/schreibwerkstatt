@@ -335,8 +335,8 @@ const cardsState = () => ({
   showStrukturCard: false,
   showTitelwerkstattCard: false,
   // Leiste neben dem Editor bzw. der Kapitelbewertung: hoechstens eine von
-  // Seiten-Chat, Ideen, Referenz ('chat' | 'ideen' | 'reference' | null).
-  // showChatCard/showIdeenCard/showReferenceCard sind
+  // Seiten-Chat, Ideen, Referenz, Ablage ('chat' | 'ideen' | 'reference' |
+  // 'ablage' | null). showChatCard/showIdeenCard/showReferenceCard/showAblageCard sind
   // davon abgeleitete Getter/Setter (app-root-getters.js) — so ist der Mutex
   // eine Eigenschaft des Zustands statt einer Regel in jeder Toggle-Funktion.
   asideSlot: null,
@@ -374,6 +374,7 @@ const cardsState = () => ({
   showSearchCard: false,
   showShareLinksCard: false,
   showSubmissionsCard: false,
+  showDruckreifeCard: false,
   showKomplettStatus: false,
   // Panel per Hover aufgegangen (nicht per Klick): nur dann schliesst es beim Verlassen
   // wieder — ein bewusst geöffnetes Panel bleibt stehen, bis daneben geklickt wird.

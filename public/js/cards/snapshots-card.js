@@ -16,6 +16,7 @@ import { snapshotsDriftMethods } from './snapshots-drift.js';
 import { snapshotsTrashMethods } from './snapshots-trash.js';
 import { snapshotsRestoreMethods } from './snapshots-restore.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
+import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { loadToken } from './book-guard.js';
 
 // Modul-Cache fuer Fassungs-Vollzeilen. Das `content_json` einer Fassung kann
@@ -37,6 +38,7 @@ export function registerSnapshotsCard() {
     ...snapshotsDriftMethods,
     ...snapshotsTrashMethods,
     ...snapshotsRestoreMethods,
+    ...actionMenuState(),
     snapshots: [],
     loading: false,
     capturing: false,
@@ -115,12 +117,14 @@ export function registerSnapshotsCard() {
     },
 
     destroy() {
+      this.closeActionMenu();
       this._lifecycle?.destroy();
       this._stopPdfPoll();
       document.body.classList.remove('snapshot-reader-open');
     },
 
     reset() {
+      this.closeActionMenu();
       this.snapshots = [];
       this.loading = false;
       this.capturing = false;
@@ -305,6 +309,20 @@ export function registerSnapshotsCard() {
     },
 
     // Restore (ganzes Buch + einzelne Seite/Kapitel): ...snapshotsRestoreMethods.
+
+    // ── Aktionsmenue einer Zeile (⋯, Rechtsklick, Long-Press) ───────────────────
+    // Ziel = Fassungs-ID, live aus der Liste aufgeloest (ein Reload nach
+    // Veroeffentlichen ersetzt die Objekte). Markup: snapshots-menu.html.
+    snapOpenMenu(ev, snap) {
+      if (!snap?.id) return;
+      this.openActionMenu(ev, `snap:${snap.id}`, snap.id);
+    },
+
+    snapMenuItem() {
+      return this.snapshots.find(s => s.id === this.actionMenuTarget) || null;
+    },
+
+    ...actionMenuMethods,
 
     // ── Reader (Fassung nur-lesend, Bucheditor-Look, Diff gegen aktuell) ────────────
     async openSnapshot(snap) {

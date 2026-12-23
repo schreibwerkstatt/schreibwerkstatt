@@ -25,6 +25,7 @@ import { SHELL_PROTOCOL } from '../shell-protocol.js';
 import { isUpdateRequired, isBuildStale } from './boot/update-policy.js';
 import { detectMac } from '../kbd-format.js';
 import { initErrorTracking } from '../error-tracking.js';
+import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
 
 export const appInitMethods = {
   // AbortController `_abortCtrl` (initialisiert via app-state.js) hält alle
@@ -283,6 +284,8 @@ export const appInitMethods = {
       this.$store.shell.overviewToolsCollapsed = typeof pending.overview_tools_collapsed === 'boolean'
         ? pending.overview_tools_collapsed
         : !!cfg.userSettings?.overview_tools_collapsed;
+      this.$store.shell.nameAutocomplete = cfg.userSettings?.name_autocomplete === true;
+      this.$store.shell.styleMarks = normalizeStyleMarkPrefs(cfg.userSettings?.style_marks);
       const fg = cfg.userSettings?.focus_granularity;
       if (fg === 'paragraph' || fg === 'sentence' || fg === 'window-3' || fg === 'typewriter-only') {
         this.focusGranularity = fg;

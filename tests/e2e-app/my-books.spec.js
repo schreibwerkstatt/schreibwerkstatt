@@ -52,6 +52,15 @@ async function resetShelf(page) {
   });
 }
 
+// Schalter einer Regal-Zeile ueber ihr Aktionsmenue (⋯) — Eintrag ueber sein Icon,
+// unabhaengig von der UI-Sprache.
+async function shelfMenuAction(page, row, icon) {
+  await row.locator('.mybooks-actions button[aria-haspopup="menu"]').click();
+  const menu = page.locator('.context-menu[x-ref="actionMenu"]:visible');
+  await menu.locator(`.context-menu-item:has(use[href="/icons.svg#${icon}"])`).click();
+  await expect(menu).toHaveCount(0);
+}
+
 test('Regal oeffnet, zeigt eine Zeile je Buch und keine Konsolenfehler', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await bootApp(page);
@@ -63,6 +72,10 @@ test('Regal oeffnet, zeigt eine Zeile je Buch und keine Konsolenfehler', async (
   await expect(page.locator('.mybooks-table tbody tr')).toHaveCount(bookCount);
   // Summenzeile nutzt die Kennzahl-Atome der Buch-Uebersicht.
   await expect(page.locator('.mybooks-summary .overview-substat').first()).toBeVisible();
+  // Kopf und Zeile haben gleich viele Zellen (Lektorat-Spalte in beiden).
+  const thCount = await page.locator('.mybooks-table thead th').count();
+  expect(thCount).toBe(11);
+  await expect(page.locator('.mybooks-table tbody tr').first().locator('td')).toHaveCount(thCount);
   guard.assertClean('Regal geoeffnet');
 });
 
@@ -80,7 +93,7 @@ test('Anheften ueberlebt den Reload und sortiert die Zeile nach oben', async ({ 
   expect(count).toBeGreaterThan(1);
   const lastName = (await rows.nth(count - 1).locator('.mybooks-book-name').innerText()).trim();
 
-  await rows.nth(count - 1).locator('.mybooks-actions button').first().click();
+  await shelfMenuAction(page, rows.nth(count - 1), 'pin');
   await expect(rows.first().locator('.mybooks-book-name')).toHaveText(lastName);
 
   // Neu laden: der Pin steht in book_shelf, nicht im Alpine-State.
@@ -122,7 +135,7 @@ test('Archivieren nimmt das Buch aus Reiter „In Arbeit" und aus der Buchwahl',
   expect(targetIdx, 'ein zweites, nicht gewaehltes Buch').toBeTruthy();
 
   const row = rows.filter({ has: page.locator('.mybooks-book-name', { hasText: targetIdx }) }).first();
-  await row.locator('.mybooks-actions button').nth(1).click(); // Archiv-Knopf
+  await shelfMenuAction(page, row, 'archive');
 
   // Im Reiter „In Arbeit" ist es weg, im Reiter „Archiviert" da.
   await expect(page.locator('.mybooks-table tbody tr')).toHaveCount(count - 1);

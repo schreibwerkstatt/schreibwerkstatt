@@ -1,54 +1,133 @@
 // editorToolbarCard: Bubble-Toolbar (Inline-Formate auf Selektion) + Link-Bar.
 // `this` = Sub-Komponente (editorToolbarCard), Root-Zugriffe via window.__app.
 // Im Fokus-Modus deaktiviert (Guards + `!$app.focusActive` im Template).
+//
+// Bubble-Ablauf (docs/notebook-editor.md, «Toolbar»):
+//   • `selectionchange`, Scroll und visualViewport melden sich nur an
+//     (`_scheduleBubble`); gerechnet wird höchstens einmal je Frame.
+//   • Solange die Maus zieht oder Shift+Pfeil markiert, bleibt sie aus — sie
+//     erscheint, wenn die Markierung steht (Listener in editor-toolbar-card.js).
+//   • Wo sie hängt, entscheidet toolbar/bubble-anchor.js; liegt die Markierung
+//     ausserhalb des sichtbaren Bandes, bleibt sie aus.
+//   • Tastatur: Alt+F10 im Editor springt hinein, ←/→/Pos1/Ende wandern,
+//     Enter/Leertaste lösen auf der Markierung aus, Esc und Tab kehren mit ihr
+//     in den Editor zurück; Esc im Editor blendet sie für diese Markierung aus.
 
-import { getEditEl, WORD_RE, _normalizeLinkUrl, _applyLinkAtRange, caretRangeIn, findAnchor, applyInlineCommand, historyStep } from './_shared.js';
+import { getEditEl, _normalizeLinkUrl, _applyLinkAtRange, caretRangeIn, findAnchor, applyInlineCommand, historyStep } from './_shared.js';
 import { restoreEditorRange } from './caret-panel.js';
 import { computePopoverPos, viewportBand } from '../../../popover-anchor.js';
+import { isImeComposing } from '../../../utils/keys.js';
+import { normalizeSynonymWord } from '../../shared/synonym-text.js';
+import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
+import { bubbleAnchor } from './bubble-anchor.js';
 
 // Schätzung für den ersten Frame, solange die Bubble noch `display:none` ist.
 const BUBBLE_EST_W = 260;
 const BUBBLE_EST_H = 40;
-import { isImeComposing } from '../../../utils/keys.js';
-import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
+
+// Tasten, mit denen Shift eine Markierung zieht: die Bubble wartet, bis Shift
+// losgelassen ist.
+export const BUBBLE_SELECT_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
+const sameRange = (a, b) => a && b
+  && a.startContainer === b.startContainer && a.startOffset === b.startOffset
+  && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
+
+// Steht der Fokus (das bewegliche Ende) hinten? Programmatisch gesetzte
+// Auswahl meldet `direction: 'none'` — dann vorwärts.
+function selForward(sel, range) {
+  if (sel.direction) return sel.direction !== 'backward';
+  return !(sel.focusNode === range.startContainer && sel.focusOffset === range.startOffset);
+}
+
+function commandState(cmd) {
+  try { return document.queryCommandState(cmd); } catch { return false; }
+}
 
 export const bubbleMethods = {
-  _updateBubble() {
-    const app = window.__app;
-    if (!app?.editMode || app.focusActive) { this.bubbleShow = false; return; }
-    const sel = document.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
-      this.bubbleShow = false;
-      return;
-    }
-    const range = caretRangeIn(getEditEl());
-    if (!range) { this.bubbleShow = false; return; }
-    // Bewusst OHNE `panelAnchorFor`: dessen Block-Fallback ist für kollabierte
-    // Ranges gedacht. Die Bubble hängt an einer echten Selektion — hat die kein
-    // Rechteck, gibt es nichts zu betonen und sie bleibt aus.
-    const rect = range.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) {
-      this.bubbleShow = false;
-      return;
-    }
-    // Über der Selektion, mittig; Flip darunter und Klemmen ans sichtbare Band
-    // (popover-anchor.js) — am Rand oder oben am Viewport ragte sie sonst
-    // hinaus. Erst mit Schätzung, dann im nächsten Frame gemessen.
-    this._placeBubble(rect);
-    this.bubbleShow = true;
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => this._placeBubble(rect));
-    const text = sel.toString().trim();
-    this.bubbleSingleWord = !!text && WORD_RE.test(text);
-    this.bubbleMsgOk = msgConvertTargets(range, getEditEl()).length > 0;
-    this.bubbleMsgUnwrapOk = msgUnwrapTargets(range, getEditEl()).length > 0;
+  /** Neuzeichnen anmelden: höchstens eins je Frame. `flags: false` (Scroll,
+   *  Tastatur): nur Position — die Knopf-Zustände hängen an der Markierung,
+   *  nicht an der Lage. */
+  _scheduleBubble({ flags = true } = {}) {
+    if (flags) this._bubbleFlagsDue = true;
+    if (this._bubbleRaf) return;
+    if (typeof requestAnimationFrame !== 'function') { this._runBubbleUpdate(); return; }
+    this._bubbleRaf = requestAnimationFrame(() => this._runBubbleUpdate());
   },
 
-  _placeBubble(rect) {
+  _runBubbleUpdate() {
+    this._bubbleRaf = 0;
+    const flags = this._bubbleFlagsDue;
+    this._bubbleFlagsDue = false;
+    this._updateBubble({ flags });
+  },
+
+  _hideBubble() {
+    if (this.bubbleShow) this.bubbleShow = false;
+  },
+
+  _bubbleHasFocus() {
+    const el = this.$refs?.bubble;
+    return !!el && el.contains(document.activeElement);
+  },
+
+  _updateBubble({ flags = true } = {}) {
+    const app = window.__app;
+    if (!app?.editMode || app.focusActive) { this._hideBubble(); return; }
+    // Fokus in der Bubble (Alt+F10): sie bleibt, wie sie ist.
+    if (this._bubbleHasFocus()) return;
+    if (this._bubblePointerDown || this._bubbleKeySelecting) { this._hideBubble(); return; }
+    const sel = document.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      this._bubbleDismissed = null;
+      this._hideBubble();
+      return;
+    }
+    const editEl = getEditEl();
+    const range = caretRangeIn(editEl);
+    if (!range) { this._hideBubble(); return; }
+    // Mit Esc für genau diese Markierung ausgeblendet.
+    if (this._bubbleDismissed) {
+      if (sameRange(this._bubbleDismissed, range)) { this._hideBubble(); return; }
+      this._bubbleDismissed = null;
+    }
+    const anchor = bubbleAnchor(Array.from(range.getClientRects()), viewportBand(), {
+      forward: selForward(sel, range),
+      touch: this._bubbleLastPointer === 'touch',
+    });
+    if (!anchor) { this._hideBubble(); return; }
+    const wasShown = this.bubbleShow;
+    const changed = (flags || !wasShown) ? this._refreshBubbleFlags(sel, range, editEl) : false;
+    this._bubbleAnchor = anchor;
+    this._placeBubble();
+    this.bubbleShow = true;
+    // Breite ändert sich mit den Knöpfen: im nächsten Frame gemessen.
+    if ((!wasShown || changed) && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => this._placeBubble());
+    }
+  },
+
+  /** Knopf-Zustände aus der Markierung. Liefert, ob sich die Knopfreihe
+   *  geändert hat (dann neu messen). */
+  _refreshBubbleFlags(sel, range, editEl) {
+    const before = `${this.bubbleSingleWord}|${this.bubbleMsgOk}|${this.bubbleMsgUnwrapOk}`;
+    // Dieselbe Regel wie die Aktion (synonyme.js#openSynonymForCurrentSelection).
+    this.bubbleSingleWord = !!normalizeSynonymWord(sel.toString());
+    this.bubbleMsgOk = msgConvertTargets(range, editEl).length > 0;
+    this.bubbleMsgUnwrapOk = msgUnwrapTargets(range, editEl).length > 0;
+    this.bubbleBold = commandState('bold');
+    this.bubbleItalic = commandState('italic');
+    return before !== `${this.bubbleSingleWord}|${this.bubbleMsgOk}|${this.bubbleMsgUnwrapOk}`;
+  },
+
+  _placeBubble() {
+    const anchor = this._bubbleAnchor;
+    if (!anchor) return;
     const el = this.$refs?.bubble;
     const measured = !!el?.offsetWidth;
     const w = measured ? el.offsetWidth : BUBBLE_EST_W;
     const h = measured ? el.offsetHeight : BUBBLE_EST_H;
-    const { top, left } = computePopoverPos(rect, w, h, { align: 'center', prefer: 'above', band: viewportBand() });
+    const { top, left } = computePopoverPos(anchor.rect, w, h, { align: 'center', prefer: anchor.prefer, band: viewportBand() });
     this.bubbleX = left;
     this.bubbleY = top;
   },
@@ -62,11 +141,83 @@ export const bubbleMethods = {
     historyStep();
     if (!applyInlineCommand(editEl, command)) return;
     window.__app?._markEditDirty?.();
-    this.$nextTick(() => this._updateBubble());
+    // Die Markierung bleibt oft dieselbe (kein selectionchange) — der
+    // Fett/Kursiv-Zustand der Knöpfe aber nicht.
+    this._scheduleBubble();
   },
 
   toolbarBold()   { this._applyInline('bold'); },
   toolbarItalic() { this._applyInline('italic'); },
+
+  // ── Bubble: Tastatur ──────────────────────────────────────────────────
+  // Aus dem Keydown-Dispatcher (toolbar/keydown.js), Fokus im Editor.
+  // Alt+F10 (Konvention für Editor-Werkzeugleisten) springt in die Bubble,
+  // Esc blendet sie für die aktuelle Markierung aus.
+  _kbBubble(e) {
+    if (e.key === 'F10' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (!this.bubbleShow) return false;
+      e.preventDefault();
+      this._focusBubble();
+      return true;
+    }
+    if (e.key === 'Escape' && this.bubbleShow && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const range = caretRangeIn(getEditEl());
+      if (!range || range.collapsed) return false;
+      e.preventDefault();
+      // Ein Esc gehört der Bubble, nicht noch einem Fenster-Griff darunter.
+      e.stopPropagation();
+      this._bubbleDismissed = range.cloneRange();
+      this._hideBubble();
+      return true;
+    }
+    return false;
+  },
+
+  _bubbleButtons() {
+    const el = this.$refs?.bubble;
+    if (!el) return [];
+    return Array.from(el.querySelectorAll('button')).filter((b) => b.getClientRects().length > 0);
+  },
+
+  _focusBubble() {
+    const btns = this._bubbleButtons();
+    if (!btns.length) return;
+    this._bubbleKbRange = caretRangeIn(getEditEl())?.cloneRange() || null;
+    btns[0].focus();
+  },
+
+  /** Zurück in den Editor, die Markierung von vor Alt+F10 wieder gesetzt. */
+  _bubbleReturn() {
+    const range = this._bubbleKbRange;
+    this._bubbleKbRange = null;
+    restoreEditorRange(range, { force: true });
+  },
+
+  _onBubbleKeydown(e) {
+    if (isImeComposing(e)) return;
+    const btns = this._bubbleButtons();
+    const i = btns.indexOf(document.activeElement);
+    if (i < 0) return;
+    const go = (j) => { e.preventDefault(); btns[(j + btns.length) % btns.length].focus(); };
+    if (e.key === 'ArrowRight') return go(i + 1);
+    if (e.key === 'ArrowLeft') return go(i - 1);
+    if (e.key === 'Home') return go(0);
+    if (e.key === 'End') return go(btns.length - 1);
+    // Enter/Leertaste: erst die Markierung im Editor zurück, dann wirkt der
+    // Knopf darauf (seine Aktion liest die Selektion des Dokuments).
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      const btn = btns[i];
+      this._bubbleReturn();
+      btn.click();
+      return;
+    }
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      this._bubbleReturn();
+    }
+  },
 
   // ── Link-Bar ─────────────────────────────────────────────────────────
   // Cmd/Ctrl+Shift+K oder Bubble-Link-Button öffnet teleportierten Input

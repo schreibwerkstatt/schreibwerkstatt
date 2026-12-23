@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const {
   titleTokens, titleMatch, acceptMatch, mapOpenLibrarySearchDoc, searchWork,
+  createRegisterStatus, REGISTER_TRIP,
 } = require('../../lib/source-lookup.js');
 const { CSL_TYPES } = require('../../db/sources.js');
 
@@ -239,4 +240,90 @@ test('Abbruch des Aufrufers reisst die Suche ab, statt als Ausfall weiterzulaufe
     await assert.rejects(searchWork(KUHN, { signal: ctrl.signal }), { name: 'AbortError' });
   });
   assert.ok(seen, 'signal erreicht fetch');
+});
+
+test('ohne Autoren-Treffer: ein laengerer Registertitel ist ein anderes Werk', () => {
+  // Containment allein (sim 1) wuerde «Krieg und Frieden» in einer Ukraine-
+  // Analyse wiederfinden — ohne Autor im Text muss der Titel beidseitig stehen.
+  const krieg = { title: 'Krieg und Frieden' };
+  assert.equal(acceptMatch(krieg, {
+    title: 'Krieg und Frieden in der Ukraine: Eine Analyse',
+    authors: [{ family: 'Müller' }], year: '2023',
+  }).ok, false);
+  assert.equal(acceptMatch({ title: 'Silent Spring' }, {
+    title: 'Silent Spring Revisited', authors: [{ family: 'Conway' }],
+  }).ok, false);
+});
+
+test('ohne Autoren-Treffer: nur ein angehaengter Untertitel kippt den Treffer nicht', () => {
+  assert.equal(acceptMatch(
+    { title: 'Die Struktur wissenschaftlicher Revolutionen', authors: [] },
+    { title: 'Die Struktur wissenschaftlicher Revolutionen: Mit einem Postskriptum', authors: [{ family: 'Kuhn' }] },
+  ).ok, true);
+});
+
+test('Nachnamen-Vergleich: Strauß und Strauss sind dieselbe Person', () => {
+  const v = acceptMatch(
+    { title: 'Leben und Werk eines Komponisten', authors: ['Richard Strauß'] },
+    { title: 'Leben und Werk eines Komponisten', authors: [{ family: 'Strauss', given: 'Richard' }] },
+  );
+  assert.equal(v.authorHit, true);
+  assert.equal(v.ok, true);
+});
+
+test('Nachnamen-Vergleich: «Jr.» im Klarnamen ist kein Nachname', () => {
+  const v = acceptMatch(
+    { title: 'Why We Can\'t Wait', authors: ['Martin Luther King Jr.'] },
+    { title: 'Why We Can\'t Wait', authors: [{ family: 'King', given: 'Martin Luther' }] },
+  );
+  assert.equal(v.authorHit, true);
+});
+
+test('Stoppwort «für» zaehlt nicht als Titel-Token', () => {
+  assert.deepEqual([...titleTokens('Handbuch für Soziologie')], ['handbuch', 'soziologie']);
+});
+
+// ── Register-Ausfall: zaehlen und abschalten ─────────────────────────────────
+
+test('Register-Ausfall wird gezaehlt, statt wie «kein Treffer» auszusehen', async () => {
+  const status = createRegisterStatus();
+  const hit = await withFetch(async () => { throw new Error('Netz weg'); },
+    () => searchWork(KUHN, { status }));
+  assert.equal(hit, null);
+  assert.equal(status.failed, 2);           // beide Register befragt, beide ausgefallen
+  assert.equal(status.unavailable, false);  // ein Kandidat reisst den Schalter noch nicht
+});
+
+test('Schutzschalter: ein Register, das REGISTER_TRIP-mal in Folge scheitert, wird uebersprungen', async () => {
+  const status = createRegisterStatus();
+  const urls = [];
+  await withFetch(async (url) => {
+    urls.push(String(url));
+    if (String(url).includes('crossref')) throw new Error('Timeout');
+    return json({ docs: [] });
+  }, async () => {
+    for (let i = 0; i < REGISTER_TRIP + 2; i++) await searchWork(KUHN, { status });
+  });
+  const crossrefCalls = urls.filter(u => u.includes('crossref')).length;
+  assert.equal(crossrefCalls, REGISTER_TRIP, 'nach dem Schalter kein Crossref-Request mehr');
+  assert.equal(urls.filter(u => u.includes('openlibrary')).length, REGISTER_TRIP + 2);
+  assert.equal(status.unavailable, true);
+  assert.deepEqual(status.down, ['crossref']);
+  assert.equal(status.failed, REGISTER_TRIP);
+});
+
+test('Schutzschalter: ein Erfolg setzt die Folge zurueck', async () => {
+  const status = createRegisterStatus();
+  let n = 0;
+  await withFetch(async (url) => {
+    if (String(url).includes('crossref')) {
+      n++;
+      if (n % REGISTER_TRIP === 0) return json({ message: { items: [] } });
+      throw new Error('wackelt');
+    }
+    return json({ docs: [] });
+  }, async () => {
+    for (let i = 0; i < REGISTER_TRIP * 2; i++) await searchWork(KUHN, { status });
+  });
+  assert.equal(status.unavailable, false);
 });

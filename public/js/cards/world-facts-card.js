@@ -69,6 +69,17 @@ function _normKat(k) {
 // aufgeklappten Gruppen eines grossen Buchs nicht Hunderte Zeilen auf einmal bauen.
 const WF_GROUP_STEP = 40;
 
+/** Stilles Neuladen (Tab-Rückkehr): bringt die Antwort nichts, was die Karte anders
+ *  zeigen würde? Vergleicht jedes angezeigte Feld — Fakten, Stand, Scan, Faktencheck-
+ *  Opt-in und die Liste «ausgeblendet». Pure, getestet. */
+export function wfSameResponse(data, st) {
+  return sameData(data?.fakten || [], st.fakten)
+    && (data?.updated_at || null) === st.wfUpdatedAt
+    && !!data?.scanned === st.wfScanned
+    && !!data?.factcheck?.bookOptIn === st.wfFactcheck.bookOptIn
+    && sameData(Array.isArray(data?.ausgeblendet) ? data.ausgeblendet : [], st.wfAusgeblendet || []);
+}
+
 export function registerWorldFactsCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('worldFactsCard', () => ({
@@ -183,8 +194,7 @@ export function registerWorldFactsCard() {
       try {
         const data = await fetchJson('/world-facts/' + bookId);
         if (!isCurrent()) return;
-        if (silent && sameData(data?.fakten || [], this.fakten) && (data?.updated_at || null) === this.wfUpdatedAt
-            && !!data?.scanned === this.wfScanned && !!data?.factcheck?.bookOptIn === this.wfFactcheck.bookOptIn) return;
+        if (silent && wfSameResponse(data, this)) return;
         const prevOpen = silent ? this.wfOpenGroups : {};
         this.fakten = data?.fakten || [];
         this.wfUpdatedAt = data?.updated_at || null;

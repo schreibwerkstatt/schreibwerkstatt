@@ -18,10 +18,14 @@ import { makeBookCache } from '../repo/book-cache.js';
 import { fetchJson } from '../utils/net.js';
 import { EVT } from '../events.js';
 
+// Archivierte Quellen kommen mit (`archived=1`): archivieren blendet eine
+// Quelle nur aus dem Einfuegen aus, ihre Belege im Text bleiben gueltig und
+// muessen im Popover aufloesen. Der Beleg-Picker filtert sie selbst.
+//
 // Dedup laufender Fetches + Schutz gegen `sources:changed` waehrend eines
 // Fetches (dessen Antwort traegt den alten Stand) liegen in makeBookCache.
 const _sources = makeBookCache(async (key) => {
-  const list = await fetchJson(`/sources?book_id=${encodeURIComponent(key)}`, {
+  const list = await fetchJson(`/sources?book_id=${encodeURIComponent(key)}&archived=1`, {
     headers: { Accept: 'application/json' },
   });
   return Array.isArray(list) ? list : [];
@@ -31,7 +35,7 @@ export function invalidateSourceCache(bookId = null) {
   _sources.invalidate(bookId);
 }
 
-/** Quellen des Buchs (`GET /sources?book_id=`). Wirft bei HTTP-Fehler — die
+/** Quellen des Buchs inkl. archivierter (`GET /sources?book_id=&archived=1`). Wirft bei HTTP-Fehler — die
  *  Konsumenten entscheiden selbst, ob das ein Hinweis im Panel oder ein
  *  stiller Leerzustand ist. */
 export function loadBookSources(bookId) {

@@ -66,10 +66,8 @@
               <div class="card-form-row" x-show="aiAccessForm.provider === 'openai-compat'">
                 <span class="card-form-label"></span>
                 <div class="card-form-field">
-                  <label class="book-settings-option">
-                    <input type="checkbox" x-model="aiAccessForm.cloud">
-                    <span x-text="$app.t('profile.aiAccess.cloud')"></span>
-                  </label>
+                  <div x-data="toggleSwitch({ label: () => $app.t('profile.aiAccess.cloud') })"
+                       x-modelable="value" x-model="aiAccessForm.cloud"></div>
                   <p class="card-form-field-note" x-text="$app.t('profile.aiAccess.cloudHint')"></p>
                 </div>
               </div>

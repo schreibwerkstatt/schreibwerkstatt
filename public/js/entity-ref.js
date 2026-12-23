@@ -107,7 +107,7 @@ export const TYPES = {
       const ch = p.chapter_id != null ? chapters(app).find(c => String(c.id) === String(p.chapter_id)) : null;
       return ch && !ch.solo && !sameStructureTitle(ch.name, p.name) ? `${ch.name} › ${p.name}` : p.name;
     },
-    open: (app, p, spec) => (spec?.snippet ? app.gotoPageById(p.id, { snippet: spec.snippet }) : app.selectPage(p)),
+    open: (app, p, spec) => (spec?.snippet ? app.gotoPageById(p.id, { snippet: spec.snippet, loose: !!spec.loose }) : app.selectPage(p)),
   },
   figur: {
     resolve: fromMap('figurenById'),

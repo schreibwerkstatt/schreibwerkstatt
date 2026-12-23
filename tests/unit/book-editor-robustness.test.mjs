@@ -219,6 +219,48 @@ test('Abschnitt fällt aus dem Stream → offene Suche rechnet ohne Sprung neu, 
   assert.equal(selected, 0, 'kein Scrollen wegen einer Änderung von aussen');
 });
 
+test('Such-Schalter (Aa/W/Namensformen) behält die Stelle statt auf den ersten Treffer zu springen', () => {
+  const card = makeCard();
+  card.blocks = [page(1), page(2), page(3)];
+  card.findOpen = true;
+  card.findTerm = 'x';
+  card.findMatches = [{ pageId: 1 }, { pageId: 2 }, { pageId: 3 }, { pageId: 3 }];
+  card.findIndex = 3;   // zweiter Treffer in Abschnitt 3
+  card.recomputeFindMatches = function () {
+    // Mit dem neuen Schalter fällt der Treffer in Abschnitt 2 weg.
+    this.findMatches = [{ pageId: 1 }, { pageId: 3 }, { pageId: 3 }];
+    this.findIndex = 0;
+  };
+  card.toggleFindOption('findCaseSensitive');
+  assert.equal(card.findCaseSensitive, true);
+  assert.equal(card.findIndex, 2, 'weiter beim zweiten Treffer in Abschnitt 3');
+});
+
+test('Einzel-Ersetzen sucht nur im betroffenen Abschnitt neu, nicht im ganzen Buch', () => {
+  const card = makeCard();
+  card.blocks = [page(1), page(2)];
+  card.findOpen = true;
+  card.findTerm = 'x';
+  const m1 = { pageId: 1, startNode: {}, endNode: {} };
+  const m2 = { pageId: 2, startNode: {}, endNode: {} };
+  card.findMatches = [m1, m2];
+  card.findIndex = 0;
+  card.$nextTick = (fn) => fn();
+  card._canEdit = () => true;
+  card._matchStillValid = () => true;
+  card._historyBeforeReplace = () => {};
+  card._doReplaceAt = () => null;
+  card._selectMatch = (i) => { card.findIndex = i; };
+  let full = 0;
+  card.recomputeFindMatches = () => { full++; };
+  const rescanned = [];
+  card._rescanFindPage = (id) => { rescanned.push(id); card.findMatches = [m2]; };
+  card.replaceCurrent();
+  assert.equal(full, 0, 'kein Volldurchlauf');
+  assert.deepEqual(rescanned, [1]);
+  assert.equal(card.findMatches[card.findIndex], m2, 'weiter beim nächsten Treffer');
+});
+
 test('fetchContentsOnce: hängender Server endet nach dem Timeout als Netzfehler', async () => {
   const hang = (_url, opts) => new Promise((_resolve, reject) => {
     opts?.signal?.addEventListener('abort', () => {

@@ -113,6 +113,21 @@ test('Tabellenverzeichnis nicht beim Kapitel-Export', async () => {
   assert.equal(doc.includes('Tabellenverzeichnis'), false);
 });
 
+test('Leseprobe: Titelseite ja, Widmung/Verzeichnisse nein (lib/leseprobe.js)', async () => {
+  const { leseprobeDocxConfig } = require('../../lib/leseprobe.js');
+  const { validateConfig } = require('../../lib/docx-export-defaults.js');
+  const html = '<table data-bid="abcdef12"><caption>Zeugen</caption><tr><td>A</td></tr></table>';
+  const config = leseprobeDocxConfig(validateConfig({
+    title: { mode: 'generated' }, frontmatter: { dedication: true }, toc: { mode: 'field' },
+  }));
+  const { doc } = await unzip(html, { config, opts: { scope: 'leseprobe' } });
+  const texts = paragraphs(doc).map(textOf);
+  assert.ok(texts.includes('Der Process'), 'Titelseite fehlt');
+  assert.equal(texts.includes('Für F.'), false, 'Widmung gehört nicht in die Leseprobe');
+  assert.equal(doc.includes('TOCHeading'), false, 'kein Inhaltsverzeichnis');
+  assert.equal(doc.includes('Tabellenverzeichnis'), false, 'kein Tabellenverzeichnis');
+});
+
 // ── Seitenumbrueche ──────────────────────────────────────────────────────────
 test('Titelseite + Widmung + Verzeichnis: kein leerer Umbruch-Absatz, Verzeichnis auf eigener Seite', async () => {
   const { doc } = await unzip('<p>Text.</p>', {
@@ -170,6 +185,28 @@ test('Wortzahl im Format der Buchsprache', async () => {
   const words = Array.from({ length: 1300 }, () => 'Wort').join(' ');
   const en = await unzip(`<p>${words}</p>`, { opts: { lang: 'en' }, config: { title: { mode: 'generated', wordCount: true } } });
   assert.ok(en.doc.includes('approx. 1,300 words'), 'englisches Tausender-Format fehlt');
+});
+
+test('Deutsche Titelseite zählt Normseiten und Zeichen statt Wörter', async () => {
+  // 3000 × «Wort » = 15'000 Zeichen = 10 Normseiten (lib/normseite.js).
+  const words = Array.from({ length: 3000 }, () => 'Wort').join(' ');
+  const de = await unzip(`<p>${words}</p>`, { opts: { lang: 'de', region: 'CH' }, config: { title: { mode: 'generated', wordCount: true } } });
+  assert.ok(de.doc.includes('ca. 10 Normseiten (15&apos;000 Zeichen)'), 'Normseiten-Zeile fehlt');
+  assert.equal(de.doc.includes('Wörter'), false, 'deutsche Titelseite zählt noch Wörter');
+});
+
+test('Titelseite trägt den Kontaktblock oben links, abschaltbar', async () => {
+  const contact = { name: 'Cora Muster', address: 'Gasse 1\n8000 Zürich', email: 'cora@example.org', phone: '', website: '' };
+  const on = await unzip('<p>Text.</p>', { opts: { author: 'C. M.', contact }, config: { title: { mode: 'generated', contact: true } } });
+  for (const line of ['Cora Muster', 'Gasse 1', '8000 Zürich', 'cora@example.org']) {
+    assert.ok(on.doc.includes(line), `Kontaktzeile fehlt: ${line}`);
+  }
+  assert.ok(on.doc.indexOf('Cora Muster') < on.doc.indexOf('w:val="Title"'), 'Kontakt steht nicht vor dem Titel');
+  const off = await unzip('<p>Text.</p>', { opts: { contact }, config: { title: { mode: 'generated', contact: false } } });
+  assert.equal(off.doc.includes('Gasse 1'), false, 'Kontakt trotz abgeschaltetem Schalter');
+  // Ohne gepflegte Kontaktdaten kein Block — auch nicht der Autorname allein.
+  const empty = await unzip('<p>Text.</p>', { opts: { author: 'C. M.', contact: {} }, config: { title: { mode: 'generated', contact: true } } });
+  assert.ok(empty.doc.indexOf('w:val="Title"') < empty.doc.indexOf('C. M.'), 'Block ohne Kontaktdaten');
 });
 
 test('Manuskript-Kopfzeile ohne Autor beginnt nicht mit « / »', async () => {

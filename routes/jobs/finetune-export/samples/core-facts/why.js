@@ -181,7 +181,7 @@ function buildEventWhy(ctx, emitCard) {
         id, kind: 'event', unit: 'evt:' + e.i, tier,
         ...(tier === 'main' ? { core: true } : {}),
         subject: e.ereignis,
-        fields: { figur: fig.name, bedeutung: e.bedeutung || '', vorgeschichte: prev.map(p => p.ereignis) },
+        fields: { figur: fig.name, figId: f.fig_id, bedeutung: e.bedeutung || '', vorgeschichte: prev.map(p => p.ereignis) },
       }, { task: 'eventWhy', questions, answers, count: n, distinct: true });
       if (emitted) {
         built++;

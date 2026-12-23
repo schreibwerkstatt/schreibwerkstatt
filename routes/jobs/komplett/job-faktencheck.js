@@ -353,13 +353,18 @@ async function runFaktencheckJob(jobId, bookId, bookName, userEmail, provider = 
         log.info(`Faktencheck: «falsch» mit ungesehener Quelle → unklar (Fakt #${cand.id}).`);
         urteil = 'unklar';
       }
+      // Beleg speichern bei «falsch» (oben schon geprüft) und bei «korrekt» — dort nur eine
+      // gesehene http(s)-URL; eine ungesehene lässt das Urteil stehen (korrekt ist kein
+      // Befund), aber ohne Beleg. «unklar» trägt nie eine Quelle.
+      const beleg = urteil === 'falsch'
+        || (urteil === 'korrekt' && /^https?:\/\//i.test(quelle) && evidence.has(quelle));
       return {
         key: cand.key,
         urteil,
         schwere: ['kritisch', 'mittel', 'niedrig'].includes(v.schwere) ? v.schwere : 'mittel',
         beschreibung: String(v.beschreibung || '').trim(),
         empfehlung: String(v.empfehlung || '').trim(),
-        quelle: urteil === 'falsch' ? quelle : null,
+        quelle: beleg ? quelle : null,
       };
     }), { concurrency, warmup: true });
     // AbortError gezielt re-raisen (settledAll fängt Rejects ab).

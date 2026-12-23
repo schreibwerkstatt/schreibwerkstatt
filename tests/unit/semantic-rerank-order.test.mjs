@@ -193,3 +193,60 @@ test('rerankOrder: Index ausserhalb des Pakets oder doppelt → verworfen, kein 
   assert.deepEqual(order, [1, 0, 2]);
   assert.ok(order.every(i => Number.isInteger(i)));
 });
+
+// Hintergrund-Jobs reichen `background` bis zum Reranker durch (lange Retries ohne
+// Breaker, lib/rerank.js#rerank); Such-Karte und Chats bleiben beim Anfrage-Pfad.
+test('semanticQuery: background erreicht den Reranker, Default ist der Anfrage-Pfad', async () => {
+  mockRetrieval(3);
+  const seen = [];
+  mockRerank({ topN: 3, fn: async (q, docs, opts) => { seen.push(opts?.background === true); return []; } });
+  await semanticQuery(1, 'frage', { topK: 3, background: true });
+  await semanticQuery(1, 'frage', { topK: 3 });
+  assert.deepEqual(seen, [true, false]);
+});
+
+// Lese-Listen ohne Rerank-Tor: «Ähnliche Stellen» (Such-Karte), Recherche-Vorschläge
+// und -Abgleich, Quellen-Suche und Belegvorschlag — der Reranker ordnet dort nur,
+// auch bei rerank.min_score > 0 (wie semanticQuery mit rerankGate: false).
+const { similarToEntity, semanticSourceQuery } = require('../../lib/semantic-retrieval.js');
+const sourceSemanticChunks = require('../../db/source-semantic-chunks.js');
+const gateScores = async () => [{ index: 2, score: 0.9 }, { index: 0, score: 0.2 }, { index: 1, score: 0.1 }];
+
+test('similarToEntity: ordnet trotz rerank.min_score, verwirft nichts', async () => {
+  embed.getConfig = () => ({ model: 'm' });
+  semanticChunks.getEntityVector = () => [1, 0];
+  semanticChunks.getEntityText = () => 'Entitätstext';
+  semanticChunks.searchSimilar = (b, m, v, opts) => Array.from({ length: Math.min(5, opts.topK) }, (_, i) => ({
+    kind: 'page', entity_id: i + 1, chunk_ix: 0, text: `t${i + 1}`, score: 0.9 - i * 0.01,
+  }));
+  mockRerank({ topN: 3, minScore: 0.3, fn: gateScores });
+  const res = await similarToEntity(1, 'figure', 7, { topK: 5 });
+  assert.deepEqual(res.hits.map(h => h.entity_id), [3, 1, 2, 4, 5]);
+  assert.deepEqual(res.hits.map(h => h.rerankScore), [0.9, 0.2, 0.1, null, null]);
+});
+
+test('semanticSourceQuery: ordnet trotz rerank.min_score, verwirft nichts', async () => {
+  embed.getConfig = () => ({ model: 'm' });
+  embed.embedQuery = async () => [1, 0];
+  sourceSemanticChunks.searchSimilarSources = (u, m, v, opts) => Array.from({ length: Math.min(4, opts.topK) }, (_, i) => ({
+    source_id: i + 1, text: `s${i + 1}`, title: '', citekey: '', score: 0.8 - i * 0.01,
+  }));
+  mockRerank({ topN: 3, minScore: 0.3, fn: gateScores });
+  const hits = await semanticSourceQuery('a@b.c', 'frage', { topK: 4 });
+  assert.deepEqual(hits.map(h => h.source_id), [3, 1, 2, 4]);
+});
+
+test('researchPageHits: Ersatz-Anfrage (Eintrag nicht indiziert) läuft ohne Tor', async () => {
+  const { researchPageHits } = require('../../lib/research-retrieval.js');
+  const origEnabled = embed.isEnabled;
+  embed.isEnabled = () => true;
+  try {
+    mockRetrieval(4);
+    semanticChunks.getEntityVector = () => null; // frisch angelegt → Freitext-Ersatz
+    mockRerank({ topN: 3, minScore: 0.3, fn: gateScores });
+    const hits = await researchPageHits(1, { id: 9, title: 'Titel', body: 'Text', doc_text: '' }, { topK: 4 });
+    assert.deepEqual(hits.map(h => h.entity_id), [3, 1, 2, 4]);
+  } finally {
+    embed.isEnabled = origEnabled;
+  }
+});

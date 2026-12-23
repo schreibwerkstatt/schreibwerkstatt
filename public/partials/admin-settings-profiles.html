@@ -79,16 +79,16 @@
                    :placeholder="$app.t('admin.profiles.field.namePlaceholder')">
           </label>
 
-          <label class="card-form-row">
-            <span class="card-form-label" x-text="$app.t('admin.profiles.field.provider')"></span>
-            <div x-data="combobox($app.t('admin.profiles.field.provider'))"
+          <div class="card-form-row" x-id="['fld']">
+            <span class="card-form-label" :id="$id('fld')" x-text="$app.t('admin.profiles.field.provider')"></span>
+            <div x-data="radioGroup()" :aria-labelledby="$id('fld')"
                  x-modelable="value" x-model="adminProfilesForm.provider"
                  x-effect="options = [
                    { value: 'claude',        label: 'claude' },
                    { value: 'ollama',        label: 'ollama' },
                    { value: 'openai-compat', label: 'openai-compat' },
                  ]"></div>
-          </label>
+          </div>
 
           <label class="card-form-row">
             <span class="card-form-label" x-text="$app.t('admin.profiles.field.model')"></span>
@@ -111,16 +111,16 @@
             <span class="card-form-hint" x-text="$app.t('admin.profiles.keyHelp')"></span>
           </label>
 
-          <label class="card-form-row" x-show="adminProfilesForm.provider !== 'claude'">
-            <span class="card-form-label" x-text="$app.t('admin.settings.label.aiThink')"></span>
-            <div x-data="combobox($app.t('admin.settings.label.aiThink'))"
+          <div class="card-form-row" x-id="['fld']" x-show="adminProfilesForm.provider !== 'claude'">
+            <span class="card-form-label" :id="$id('fld')" x-text="$app.t('admin.settings.label.aiThink')"></span>
+            <div x-data="radioGroup()" :aria-labelledby="$id('fld')"
                  x-modelable="value" x-model="adminProfilesForm.think"
                  x-effect="options = [
                    { value: '',      label: $app.t('admin.profiles.inherited') },
                    { value: 'true',  label: $app.t('admin.profiles.thinkOn') },
                    { value: 'false', label: $app.t('admin.profiles.thinkOff') },
                  ]"></div>
-          </label>
+          </div>
 
           <!-- Überschreibungen globaler Werte: eingeklappt, Badge zählt gesetzte Felder. -->
           <div x-data="collapsible()" class="admin-settings-advanced">

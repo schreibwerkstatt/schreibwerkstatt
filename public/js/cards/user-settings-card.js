@@ -7,12 +7,15 @@
 
 import { userSettingsMethods } from '../user-settings.js';
 import { aiAccessState, aiAccessMethods } from '../user-settings-ai-access.js';
+import { dictState, dictMethods } from '../user-settings-dict.js';
 import { setupCardLifecycle } from './card-lifecycle.js';
 import { CARD_REQUEST } from './card-request.js';
 import { registerBusySource } from '../app/boot/update-policy.js';
 import { isSpellerRuleId } from './editor-spellcheck/categories.js';
-import { fmtDateTime, sendJson } from '../utils.js';
+import { fmtDateTime, fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
+import { normalizeStyleMarkPrefs } from '../shared/style-analysis.js';
+import { normalizeContact } from '../shared/author-contact.js';
 
 export function registerUserSettingsCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -24,6 +27,8 @@ export function registerUserSettingsCard() {
     _tabsReady: false,
     // Ungespeichertes in «Allgemein» (user-settings.js#userSettingsDirty).
     _generalBaseline: null,
+    // Speichern beim Schliessen scheiterte: nächstes Öffnen behält die Eingaben.
+    _keepUnsavedGeneral: false,
     _settling: null,
     _unregisterBusy: null,
     userSettingsProfile: null,
@@ -33,13 +38,15 @@ export function registerUserSettingsCard() {
     userSettingsDefaultRegion: '',
     userSettingsDefaultBuchtyp: '',
     userSettingsFocusGranularity: 'paragraph',
+    userSettingsNameAutocomplete: false,
+    userSettingsStyleMarks: normalizeStyleMarkPrefs(null),
+    // Kontaktdaten für Einreichungen (public/js/shared/author-contact.js)
+    userSettingsContact: normalizeContact(null),
     userSettingsDailyGoal: 0,
     userSettingsLoading: false,
     userSettingsSaving: false,
     userSettingsSaved: false,
     userSettingsError: '',
-    dictEntries: [],
-    dictFilter: '',
     // Abgeschaltete LanguageTool-Regeln (routes/languagetool.js#/rules)
     ltRuleEntries: [],
     // Device-Tokens (native Clients, z.B. Mac-Focus-Writer)
@@ -65,13 +72,9 @@ export function registerUserSettingsCard() {
     extensionRelease: { available: false, storeUrl: '' },
     // Eigener KI-Zugang (routes/me-ai-access.js)
     ...aiAccessState(),
+    // Eigenes Wörterbuch (user-settings-dict.js)
+    ...dictState(),
     _savedAtTimer: null,
-
-    get dictEntriesFiltered() {
-      const q = (this.dictFilter || '').trim().toLowerCase();
-      if (!q) return this.dictEntries;
-      return this.dictEntries.filter(e => (e.word || '').toLowerCase().includes(q));
-    },
 
     // Buchname zum Woerterbuch-/Regel-Eintrag mit Buch-Scope.
     ltScopeLabel(bookId) {
@@ -116,7 +119,12 @@ export function registerUserSettingsCard() {
           try { await this._loadAll(); } finally { this._tabsReady = true; }
           this._ensureTabAvailable();
         },
-        onHide: () => this._settleUnsavedGeneral(),
+        onHide: () => {
+          // Klartext-Token nur bis zum Schliessen: die Karte bleibt warm, sonst
+          // stünde er beim nächsten Öffnen (und im DOM) wieder da.
+          this.deviceTokensJustCreated = null;
+          return this._settleUnsavedGeneral();
+        },
         onViewReset: () => this._onViewReset(),
         tabRequest: { key: CARD_REQUEST.USER_SETTINGS_TAB, apply: (tab) => { this.userSettingsTab = tab; }, current: () => this.userSettingsTab },
         extraListeners: [{
@@ -155,11 +163,10 @@ export function registerUserSettingsCard() {
     },
 
     // KI-Zugang: offen, solange der Admin das Feature freigibt oder noch ein
-    // Zugang liegt, den der User entfernen können soll. Wörterbuch: nur mit
-    // LanguageTool.
+    // Zugang liegt, den der User entfernen können soll. Wörterbuch: immer —
+    // auch das KI-Lektorat liest es, nicht nur LanguageTool.
     _tabAvailable(tab) {
       if (tab === 'ai') return !!(this.aiAccessEnabled || this.aiAccessStored);
-      if (tab === 'dict') return !!this.$store.config.languagetoolEnabled;
       return true;
     },
 
@@ -168,30 +175,20 @@ export function registerUserSettingsCard() {
       if (!this._tabAvailable(this.userSettingsTab)) this.userSettingsTab = 'general';
     },
 
-    async loadDictEntries() {
-      if (!this.$store.config.languagetoolEnabled) { this.dictEntries = []; return; }
-      try {
-        const r = await fetch('/dictionary', { credentials: 'same-origin' });
-        if (!r.ok) { this.dictEntries = []; return; }
-        const j = await r.json();
-        this.dictEntries = Array.isArray(j.entries) ? j.entries : [];
-      } catch { this.dictEntries = []; }
-    },
-
-    async removeDictEntry(entry) {
-      if (!entry || !entry.word) return;
-      await this._deleteLtEntry('/dictionary', { word: entry.word, bookId: entry.book_id, lang: entry.lang });
-      await this.loadDictEntries();
-    },
-
     async loadLtRules() {
       if (!this.$store.config.languagetoolEnabled) { this.ltRuleEntries = []; return; }
       try {
-        const r = await fetch('/languagetool/rules', { credentials: 'same-origin' });
-        if (!r.ok) { this.ltRuleEntries = []; return; }
-        const j = await r.json();
+        const j = await fetchJson('/languagetool/rules');
         this.ltRuleEntries = Array.isArray(j.entries) ? j.entries : [];
-      } catch { this.ltRuleEntries = []; }
+      } catch (e) {
+        this.ltRuleEntries = [];
+        this._reportLoadError(e);
+      }
+    },
+
+    // Ein Ladefehler sieht sonst aus wie eine leere Liste: Hinweis im Kartenkopf.
+    _reportLoadError(e) {
+      this.userSettingsError = this.$app.t('profile.loadFailed', { msg: tFetchError(e) });
     },
 
     async removeLtRule(entry) {
@@ -219,5 +216,6 @@ export function registerUserSettingsCard() {
 
     ...userSettingsMethods,
     ...aiAccessMethods,
+    ...dictMethods,
   }));
 }

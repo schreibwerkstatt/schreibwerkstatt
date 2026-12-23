@@ -7,7 +7,7 @@
 // und der Prompt-Block für diese Quelle wird vom Builder weggelassen.
 
 const { getChapterFigures, getChapterFigureRelations, getLatestContinuityCheck,
-  listWorldFacts, worldFactsScanState } = require('../../db/schema');
+  listWorldFacts, worldFactsAnalysed } = require('../../db/schema');
 const { listZeitstrahlEvents, listZeitstrahlEventRefs } = require('../../db/zeitstrahl');
 const { getGraph: getMotifGraph } = require('../../db/motifs');
 const { listStructureChecks } = require('../../db/textsorte');
@@ -270,9 +270,9 @@ function loadStrukturContext(bookId, pages, { scope = 'book' } = {}) {
 function loadWeltContext(bookId, userEmail, kapitelNamen = []) {
   if (!bookId) return null;
   try {
-    const { scanned } = worldFactsScanState(bookId, userEmail);
-    if (!scanned) return null;
-    return summarizeWorldFacts({ scanned, fakten: listWorldFacts(bookId, userEmail) }, kapitelNamen);
+    // Messung des Buchs: nur nach einer Analyse, nicht auf gepflegten Fakten allein.
+    if (!worldFactsAnalysed(bookId, userEmail)) return null;
+    return summarizeWorldFacts({ scanned: true, fakten: listWorldFacts(bookId, userEmail) }, kapitelNamen);
   } catch {
     return null;   // Welt-Fakten sind optional (keine Komplettanalyse gelaufen)
   }

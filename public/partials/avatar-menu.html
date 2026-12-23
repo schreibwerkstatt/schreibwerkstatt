@@ -32,15 +32,9 @@
 
     <div class="avatar-menu-section">
       <div class="avatar-menu-label" x-text="t('header.theme')"></div>
-      <div class="seg-toggle theme-segmented" role="group" :aria-label="t('header.theme')">
-        <template x-for="opt in ['auto','light','dark']" :key="opt">
-          <button type="button"
-                  :class="{ 'seg-toggle--active': $store.shell.themePref === opt }"
-                  @click="setTheme(opt)"
-                  :aria-pressed="$store.shell.themePref === opt"
-                  x-text="t({ auto: 'theme.auto', light: 'theme.light', dark: 'theme.dark' }[opt])"></button>
-        </template>
-      </div>
+      <div class="theme-segmented" x-data="segToggle({ label: () => t('header.theme'), controlled: true })"
+           x-effect="value = $store.shell.themePref; options = ['auto', 'light', 'dark'].map(v => ({ value: v, label: t('theme.' + v) }))"
+           @seg-change="setTheme($event.detail)"></div>
     </div>
 
     <div class="avatar-menu-divider"></div>

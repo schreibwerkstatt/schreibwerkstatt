@@ -89,7 +89,9 @@ export function buildYmHeatRows(coverage, { selectedId = null } = {}) {
       const entries = months[key]?.entries || 0;
       const rb = months[key]?.rueckblick || null;
       if (entries > 0) monthsWithEntries++;
-      if (rb) monthsWithRueckblick++;
+      // Verwaiste Rückblicke (Monat ohne Einträge) zählen nicht: sonst stünde
+      // «5 von 4 Monaten», weil der Nenner nur Monate mit Einträgen zählt.
+      if (rb && entries > 0) monthsWithRueckblick++;
       cells.push(cellFor(key, entries, rb, levelFor(entries), { monthIdx: mi, isCurrent: key === todayKey }));
     }
     const yEntries = years[yearKey]?.entries || cells.reduce((n, c) => n + c.entries, 0);

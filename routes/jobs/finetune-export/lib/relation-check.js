@@ -102,6 +102,21 @@ const INVERSE_ROLE = { elternteil: 'kind', kind: 'elternteil' };
 const OTHER_MARK = new Set(['vom', 'von', 'zum', 'zur', 'dem', 'den', 'der', 'des', 'mit', 'sein', 'seine', 'seinem',
   'seinen', 'seiner', 'seines', 'ihr', 'ihre', 'ihrem', 'ihren', 'ihrer', 'ihres', 'his', 'her', 'their', 'the']);
 
+// In einer Beziehungsbeschreibung meint ein Verwandtschaftswort hinter einem
+// Possessiv oder einer Präposition eine DRITTE Person («ziehen sie ihre Tochter
+// gross», «leiden unter dem strengen Vater»), ausser eine Kopula davor macht es
+// zur Aussage über das Paar («ist sein Vater», «war mit ihrem Bruder …»).
+// Nominativ-Artikel («der Vater», «the father») bleiben Aussagen über das Paar.
+const THIRD_MARK = new Set([...OTHER_MARK].filter(w => w !== 'der' && w !== 'the'));
+const COPULA = new Set(['ist', 'war', 'sei', 'wäre', 'wird', 'wurde', 'bleibt', 'als', 'is', 'was', 'becomes', 'became', 'as']);
+function thirdPersonKin(toks, i) {
+  for (const j of [i - 1, i - 2]) {
+    if (j < 0 || !THIRD_MARK.has(toks[j])) continue;
+    return !COPULA.has(toks[j - 1]) && !COPULA.has(toks[j - 2]);
+  }
+  return false;
+}
+
 const tokenize = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 const splitSentences = (s) => String(s || '').split(/(?<=[.!?;])\s+/).map(x => x.trim()).filter(Boolean);
 const pairKey = (a, b) => [a, b].sort().join('|');
@@ -447,7 +462,7 @@ function checkRelations(ctx) {
     if (!s.desc || HEDGE.test(s.desc)) continue;
     const toks = tokenize(s.desc);
     if (mentioned(toks, [s.from, s.to]).length) continue;
-    const labs = new Set(toks.map(kinOf).filter(Boolean));
+    const labs = new Set(toks.map((t, i) => (thirdPersonKin(toks, i) ? null : kinOf(t))).filter(Boolean));
     if (!labs.size) continue;
     const L = new Set([...G.labels(s.from, s.to), ...G.labels(s.to, s.from)]);
     if (!L.size) continue;
@@ -470,7 +485,7 @@ function checkRelations(ctx) {
       const genders = new Set();
       toks.forEach((t, i) => {
         const g = kinGender(t);
-        if (!g || kinOf(t) !== s.typ) return;
+        if (!g || kinOf(t) !== s.typ || thirdPersonKin(toks, i)) return;
         for (let j = Math.max(0, i - 2); j <= Math.min(toks.length - 1, i + 2); j++) {
           const id = forms.get(toks[j]);
           if (id && id !== s.from && id !== s.to) return;
@@ -552,4 +567,4 @@ function checkRelations(ctx) {
   return { conflicts, pairs, mainCount: conflicts.filter(c => c.main).length };
 }
 
-module.exports = { checkRelations, buildGraph, statementsOf, KIN_TOKENS, kinOf, pairKey };
+module.exports = { checkRelations, buildGraph, statementsOf, KIN_TOKENS, kinOf, pairKey, thirdPersonKin };

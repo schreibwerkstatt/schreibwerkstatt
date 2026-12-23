@@ -2,12 +2,19 @@
 <!-- Geteilte Zeile eines Lauf-Verlaufs (DESIGN.md «Lauf-Verlauf»): Datum,
      Zusatzangaben, Modell, Chevron, Löschen rechts aussen. Erwartet `r` aus dem
      umschliessenden x-for und den Adapter `runRow` am umschliessenden Element
-     (`x-data="{ runRow: <karte>RunRow() }"`, public/js/run-history.js). -->
-<div class="history-item hover-reveal-host internal-link"
+     (`x-data="{ runRow: <karte>RunRow() }"`, public/js/run-history.js).
+     Kein Knopf im Knopf (DESIGN.md «History-Item-List»): die Zeile ist nur
+     Maus-Abkürzung ohne Rolle, Tastatur und Screenreader gehen über das Datum
+     als Öffnen-Knopf; Löschen steht als Geschwister daneben. -->
+<div class="history-item hover-reveal-host"
      :class="{ 'history-item--open': runRow.isOpen(r), 'history-item--disabled': runRow.disabled(r) }"
      :data-tip="runRow.tip(r)"
      @click="runRow.toggle(r)">
-  <span class="history-date" x-text="runRow.date(r)"></span>
+  <button type="button" class="history-date history-item-open"
+          @click.stop="runRow.toggle(r)"
+          x-bind="runRow.openAria(r)"
+          :aria-label="runRow.openLabel(r)"
+          x-text="runRow.date(r)"></button>
   <template x-for="(b, i) in runRow.badges(r)" :key="i">
     <span class="run-history-badge">
       <template x-if="b.ref">

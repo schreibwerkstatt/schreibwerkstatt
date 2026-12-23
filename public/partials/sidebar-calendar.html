@@ -104,11 +104,11 @@
     <div class="diary-range-fields">
       <label class="diary-range-field">
         <span x-text="t('diary.range.from')"></span>
-        <input type="date" x-model="diaryRangeFrom">
+        <input type="date" class="date-input date-input--compact" x-model="diaryRangeFrom">
       </label>
       <label class="diary-range-field">
         <span x-text="t('diary.range.to')"></span>
-        <input type="date" x-model="diaryRangeTo">
+        <input type="date" class="date-input date-input--compact" x-model="diaryRangeTo">
       </label>
     </div>
     <template x-if="diaryRangeFrom && diaryRangeTo && diaryRangeEntries().length === 0">

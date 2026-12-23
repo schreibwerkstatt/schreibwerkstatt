@@ -45,6 +45,39 @@ export const treeContextMenuMethods = {
     this.openActionMenu(ev, `pagetree:${target.kind}:${target.id}`, target, { closeOn: MENU_CLOSE_EVENTS });
   },
 
+  // Menue-Ziel einer Kapitelzeile bzw. eines Abschnitts — EIN Bauplan fuer alle
+  // Oberflaechen, die das Seitenbaum-Menue oeffnen (Sidebar, Buchuebersicht,
+  // Bucheditor). `item` = Kapitel-Item der Oberflaeche (Sidebar: bei aktiver
+  // Suche die gefilterte Kopie, `_isSingleSectionChapter` rechnet damit); ohne
+  // Angabe aus `nav.tree`. Eine Ein-Abschnitt-Zeile wirkt wie in der Sidebar
+  // auf das Kapitel (`single` + `chapterId`).
+  _pagetreeChapterTarget(item) {
+    if (!item) return null;
+    return {
+      kind: 'chapter', id: item.id, name: item.name, excluded: item.excluded,
+      excludedByParent: this._chapterExcludedByAncestor(item),
+      empty: item.pages.length === 0 && !item.hasChildren,
+    };
+  },
+
+  _pagetreePageTarget(page, item = this._findTreeChapter(page?.chapter_id)) {
+    if (!page) return null;
+    return this._isSingleSectionChapter(item)
+      ? { kind: 'page', id: page.id, name: item.name, single: true, chapterId: item.id,
+          excluded: item.excluded, excludedByParent: this._chapterExcludedByAncestor(item) }
+      : { kind: 'page', id: page.id, name: page.name };
+  },
+
+  // Einstieg fuer Oberflaechen ausserhalb der Sidebar: nur die ID, der Rest
+  // kommt aus dem Store — dasselbe Menue mit denselben Eintraegen.
+  openPageContextMenu(ev, pageId) {
+    this._openPagetreeContextMenu(ev, this._pagetreePageTarget(this._findTreePage(pageId)));
+  },
+
+  openChapterContextMenu(ev, chapterId) {
+    this._openPagetreeContextMenu(ev, this._pagetreeChapterTarget(this._findTreeChapter(chapterId)));
+  },
+
   // Sucht das Kapitel-Item im Tree (tree/chapter-items.js#findChapterItem).
   // `nav.tree` ist FLACH + depth-annotiert (Invariante in tree/load.js) — ein
   // Durchlauf trifft alle Ebenen. Solo-Abschnitte sind keine Kapitel.

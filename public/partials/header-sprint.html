@@ -72,14 +72,9 @@
     <!-- Neuer Sprint -->
     <template x-if="!running() && !$store.sprint.result">
       <div class="header-sprint-body">
-        <div class="seg-toggle" role="radiogroup" :aria-label="$app.t('sprint.mode')">
-          <button type="button" role="radio" :aria-checked="$store.sprint.mode === 'time'"
-                  :class="{ 'seg-toggle--active': $store.sprint.mode === 'time' }"
-                  @click="$store.sprint.mode = 'time'" x-text="$app.t('sprint.mode.time')"></button>
-          <button type="button" role="radio" :aria-checked="$store.sprint.mode === 'chars'"
-                  :class="{ 'seg-toggle--active': $store.sprint.mode === 'chars' }"
-                  @click="$store.sprint.mode = 'chars'" x-text="$app.t('sprint.mode.chars')"></button>
-        </div>
+        <div x-data="segToggle({ label: () => $app.t('sprint.mode') })"
+             x-modelable="value" x-model="$store.sprint.mode"
+             x-effect="options = [{ value: 'time', label: $app.t('sprint.mode.time') }, { value: 'chars', label: $app.t('sprint.mode.chars') }]"></div>
         <template x-if="$store.sprint.mode === 'time'">
           <div class="header-sprint-dial-row">
             <button type="button" class="icon-btn" @click="dialNudge(-1)" :disabled="dialMinutes() <= 1"

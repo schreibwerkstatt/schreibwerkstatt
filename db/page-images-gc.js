@@ -16,6 +16,7 @@
 //                                   als base64; die Referenz zaehlt trotzdem)
 //      - book_snapshots.content_json Fassungen — die `light`-Fassung bettet
 //                                   die Bytes NICHT ein, sie haengt an der ID
+//      - book_stash.html            Ablage (abgelegte Passage mit Abbildung)
 //      - page_blog_meta.featured_image_id  Beitragsbild (FK)
 //
 // Neue Stelle, die eine `/content/page-image/<id>`-Referenz speichert ⇒ hier
@@ -35,6 +36,7 @@ const REFERENCE_SOURCES = [
   { table: 'page_revisions', column: 'body_html' },
   { table: 'page_deletions', column: 'body_html' },
   { table: 'book_snapshots', column: 'content_json' },
+  { table: 'book_stash', column: 'html' },
 ];
 
 function _tableHas(table, column) {

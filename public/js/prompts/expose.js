@@ -54,13 +54,37 @@ ${SYNOPSIS_TASK[profil] || SYNOPSIS_TASK.narrativ}
 Keine Wertung, keine Zitate, nichts, was nicht im Text steht. Die Inhaltsangabe dient später als
 Grundlage eines Exposés für das ganze Buch «${bookName}».
 </aufgabe>
-<abschnitt kapitel="${kapitel}${teilLabel}">
+<abschnitt ${xmlAttr('kapitel', `${kapitel}${teilLabel}`)}>
 ${text}
 </abschnitt>
 <ausgabe>{ "inhalt": "Inhaltsangabe als Fliesstext" }</ausgabe>${_jsonOnly()}`;
 }
 
 export const SCHEMA_EXPOSE_SYNOPSIS = _obj({ inhalt: _str });
+
+// ── Verdichtung (Multi-Pass, zu viele Kapitel) ─────────────────────────────────
+// Passen alle Inhaltsangaben je Kapitel zusammen nicht in den Exposé-Prompt,
+// werden aufeinanderfolgende Angaben zu einer zusammengezogen. Gleiches Schema
+// wie die Inhaltsangabe je Kapitel ({ inhalt }).
+const CONDENSE_TASK = {
+  narrativ: 'Ziehe die folgenden aufeinanderfolgenden Inhaltsangaben zu EINER Inhaltsangabe zusammen: die tragenden Ereignisse, Figuren und Wendungen in der richtigen Reihenfolge und der Stand am Ende. Höchstens 12 Sätze, Präsens, dritte Person.',
+  sachlich: 'Ziehe die folgenden aufeinanderfolgenden Inhaltsangaben zu EINER Inhaltsangabe zusammen: die Fragen, die zentralen Thesen und Belege und die Ergebnisse, in der Reihenfolge des Buchs. Höchstens 10 Sätze, Präsens.',
+};
+
+/**
+ * @param {{ bookName:string, profil:'narrativ'|'sachlich', items:Array<{kapitel:string, inhalt:string}> }} a
+ */
+export function buildExposeCondensePrompt({ bookName, profil, items }) {
+  return `<aufgabe>
+${CONDENSE_TASK[profil] || CONDENSE_TASK.narrativ}
+Keine Wertung, nichts, was nicht in den Inhaltsangaben steht. Das Ergebnis dient als Grundlage
+eines Exposés für das ganze Buch «${bookName}».
+</aufgabe>
+<inhaltsangaben>
+${items.map(i => `<inhaltsangabe ${xmlAttr('kapitel', i.kapitel)}>\n${neutralizeOwnTags(i.inhalt)}\n</inhaltsangabe>`).join('\n\n')}
+</inhaltsangaben>
+<ausgabe>{ "inhalt": "Zusammengezogene Inhaltsangabe als Fliesstext" }</ausgabe>${_jsonOnly()}`;
+}
 
 // ── Exposé ─────────────────────────────────────────────────────────────────────
 function _eckdatenBlock(e) {
@@ -131,10 +155,10 @@ const OUTPUT = {
   "logline": "Ein Satz, höchstens 35 Wörter: Hauptfigur, ihr Ziel, was auf dem Spiel steht, der zentrale Konflikt.",
   "kurzinhalt": "Höchstens 90 Wörter (eine Drittelseite): Hauptfigur, Ausgangslage, Konflikt, Zeit und Ort. Ohne Cliffhanger-Fragen.",
   "synopse": "Die ganze Handlung in Präsens und dritter Person, 1–2 Normseiten (1800–3600 Zeichen), in Absätzen. MIT Ende und Auflösung – eine Agentur will wissen, wie das Buch ausgeht.",
-  "figuren": [ { "fig_id": "ID aus dem Figurenkatalog", "text": "2–3 Sätze: Rolle in der Handlung, Ziel, Konflikt, Entwicklung." } ],
+  "figuren": __FIGUREN__,
   "klappentext": "120–180 Wörter für Leserinnen und Leser: Sog, Figur, Frage. OHNE das Ende zu verraten."
 }
-Figurenliste: höchstens 8 Figuren, nur solche, die die Handlung vorantreiben, wichtigste zuerst.
+__FIGUREN_HINT__
 </ausgabe>`,
   sachlich: `<ausgabe>
 {
@@ -154,6 +178,7 @@ Figurenliste: höchstens 8 Figuren, nur solche, die die Handlung vorantreiben, w
  * @param {Array}  a.figuren    [{ id, name, typ, rolle, motivation, konflikt, entwicklung }] (narrativ)
  * @param {Array}  a.kapitel    [{ id, name }] (sachlich)
  * @param {object} a.quelle     { kind:'volltext', text } | { kind:'inhaltsangaben', items:[{ kapitel, inhalt }] }
+ *                              | { kind:'abschnittsangaben', items:[{ page_id, page_name, path, inhalt }] }
  */
 export function buildExposePrompt({ profil, eckdaten, figuren = [], kapitel = [], quelle }) {
   const was = profil === 'sachlich'
@@ -164,7 +189,22 @@ Schreibe für das Manuskript ${was}. Grundlage ist ausschliesslich das Manuskrip
 Inhaltsangaben unten; die Eckdaten sind der Rahmen.
 </aufgabe>
 ${_eckdatenBlock(eckdaten)}${profil === 'sachlich' ? _kapitelBlock(kapitel) : _figurenBlock(figuren)}${_quelleBlock(quelle)}
-${OUTPUT[profil] || OUTPUT.narrativ}${_jsonOnly()}`;
+${_outputBlock(profil, figuren)}${_jsonOnly()}`;
+}
+
+// Ohne Figurenkatalog (noch keine Figuren erkannt) gibt es keine IDs, auf die
+// sich eine Figurenliste beziehen könnte — das Modell liefert dann eine leere
+// Liste, statt IDs zu erfinden, die der Job ohnehin verwirft.
+function _outputBlock(profil, figuren) {
+  if (profil === 'sachlich') return OUTPUT.sachlich;
+  const mitKatalog = figuren?.length > 0;
+  return OUTPUT.narrativ
+    .replace('__FIGUREN__', mitKatalog
+      ? '[ { "fig_id": "ID aus dem Figurenkatalog", "text": "2–3 Sätze: Rolle in der Handlung, Ziel, Konflikt, Entwicklung." } ]'
+      : '[]')
+    .replace('__FIGUREN_HINT__', mitKatalog
+      ? 'Figurenliste: höchstens 8 Figuren, nur solche, die die Handlung vorantreiben, wichtigste zuerst.'
+      : 'Figurenliste: Es gibt keinen Figurenkatalog – gib "figuren" als leere Liste [] zurück.');
 }
 
 const _figurItem = _obj({ fig_id: _str, text: _str });

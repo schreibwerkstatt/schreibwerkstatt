@@ -1,0 +1,98 @@
+<!-- Word-Rücklauf (docs/word-review.md) — eingebunden in docx-export.html,
+     Zustand + Methoden: public/js/cards/docx-review-slice.js. Export mit
+     offenen Vorschlägen/Kommentaren als Word-Änderungen, Rücklauf mit
+     Änderungsverfolgung einlesen (Vorschau → Job), Importe des Buchs mit
+     «alle annehmen» und Entfernen. Einzeln entschieden wird in den Owner-
+     Leisten (Notebook-Leseansicht, Bucheditor). -->
+<div class="docx-review" x-show="canEdit()" x-data="collapsible()" x-modelable="open" x-model="reviewOpen">
+  <button type="button" class="collapsible-toggle" x-bind="trigger">
+    <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
+    <span x-text="$app.t('docxReview.title')"></span>
+    <span class="count-badge" x-show="reviewImports.some(i => i.open_suggestions)" x-cloak
+          x-text="reviewImports.reduce((n, i) => n + (i.open_suggestions || 0), 0)"></span>
+  </button>
+  <div x-bind="panel">
+    <div class="docx-review-body">
+      <div class="card-form-row">
+        <div x-data="toggleSwitch({ label: () => $app.t('docxReview.include'), desc: () => $app.t('docxReview.includeDesc') })"
+             x-modelable="value" x-model="includeReview"></div>
+      </div>
+
+      <p class="card-form-section-divider" x-text="$app.t('docxReview.importTitle')"></p>
+      <p class="card-form-hint" x-text="$app.t('docxReview.importHint')"></p>
+      <div class="docx-review-pick" x-show="!reviewFile">
+        <button type="button" :disabled="reviewBusy || !$store.nav.selectedBookId" @click="$refs.reviewInput.click()">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-plus"/></svg>
+          <span x-text="$app.t('docxReview.pick')"></span>
+        </button>
+        <input type="file" hidden x-ref="reviewInput"
+               accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+               @change="pickReviewFile($event.target.files[0]); $event.target.value = ''">
+      </div>
+
+      <template x-if="reviewFile">
+        <div class="docx-review-preview">
+          <p class="docx-review-file" x-text="reviewFile.name"></p>
+          <p class="muted-msg muted-msg--sm" x-show="reviewBusy && !reviewPreview" x-text="$app.t('docxReview.analysing')"></p>
+          <template x-if="reviewPreview">
+            <div>
+              <ul class="docx-review-counts">
+                <li x-text="$app.tn('docxReview.count.replace', reviewPreview.replace)"></li>
+                <li x-text="$app.tn('docxReview.count.insert', reviewPreview.insert)"></li>
+                <li x-text="$app.tn('docxReview.count.delete', reviewPreview.delete)"></li>
+                <li x-text="$app.tn('docxReview.count.comments', reviewPreview.comments)"></li>
+                <li x-show="reviewPreview.replies" x-text="$app.tn('docxReview.count.replies', reviewPreview.replies || 0)"></li>
+                <li x-show="reviewPreview.pages" x-text="$app.tn('docxReview.count.pages', reviewPreview.pages)"></li>
+              </ul>
+              <p class="card-form-hint" x-show="reviewPreview.authors.length"
+                 x-text="$app.t('docxReview.authors', { names: reviewPreview.authors.join(', ') })"></p>
+              <template x-if="reviewReportText(reviewPreview).length">
+                <div class="status-banner status-banner--warn">
+                  <p x-text="$app.t('docxReview.reportTitle')"></p>
+                  <ul class="docx-review-report">
+                    <template x-for="(line, i) in reviewReportText(reviewPreview)" :key="i">
+                      <li x-text="line"></li>
+                    </template>
+                  </ul>
+                </div>
+              </template>
+            </div>
+          </template>
+          <div class="card-actions">
+            <button type="button" data-label-ok :disabled="reviewBusy" @click="cancelReviewFile()" x-text="$app.t('common.cancel')"></button>
+            <button type="button" class="primary" data-label-ok
+                    :disabled="reviewBusy || !reviewPreview || !(reviewPreview.suggestions || reviewPreview.comments || reviewPreview.replies)"
+                    @click="importReview()" x-text="$app.t('docxReview.import')"></button>
+          </div>
+        </div>
+      </template>
+      <div x-job-progress="{ active: reviewBusy && !!reviewPreview, progress: reviewProgress, text: reviewStatus }"></div>
+      <p class="card-form-error" x-show="reviewError" x-text="reviewError"></p>
+
+      <p class="card-form-section-divider" x-show="reviewImports.length" x-text="$app.t('docxReview.listTitle')"></p>
+      <ul class="docx-review-list" x-show="reviewImports.length">
+        <template x-for="imp in reviewImports" :key="imp.id">
+          <li class="docx-review-row">
+            <div class="docx-review-row-main">
+              <span class="docx-review-row-name" x-text="imp.filename"></span>
+              <span class="docx-review-row-meta"
+                    x-text="$app.t('docxReview.rowMeta', { date: reviewDate(imp.created_at), name: imp.created_by_name || '—' })"></span>
+              <span class="docx-review-row-meta"
+                    x-text="$app.tn('docxReview.rowOpen', imp.open_suggestions, { total: imp.suggestion_count })"></span>
+            </div>
+            <button type="button" x-show="imp.open_suggestions"
+                    :disabled="!!reviewAcceptingId" @click="acceptAllOfImport(imp)">
+              <span class="spinner" x-show="reviewAcceptingId === imp.id"></span>
+              <span x-text="$app.t('docxReview.acceptAll')"></span>
+            </button>
+            <button type="button" class="icon-btn icon-btn--ghost" :disabled="!!reviewAcceptingId"
+                    @click="deleteReviewImport(imp)"
+                    :data-tip="$app.t('docxReview.delete')" :aria-label="$app.t('docxReview.delete')">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg>
+            </button>
+          </li>
+        </template>
+      </ul>
+    </div>
+  </div>
+</div>

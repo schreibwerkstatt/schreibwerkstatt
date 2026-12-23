@@ -222,10 +222,71 @@ test('Registertreffer mit Adresse: die Druck-Adresse ueberschreibt sie nicht', a
   assert.equal(job.result.url_from_print, false);
 });
 
+test('bestaetigtes Buch ohne Register-Adresse: eine wiederholte URL wird nicht zur Adresse', async () => {
+  // OpenLibrary liefert keine URL. Die Verlagsadresse in der Fusszeile jeder
+  // Seite ist nicht die Adresse des Werks — nur ein unbestaetigter Druck traegt sie.
+  stubRegisters({
+    'openlibrary.org/api/books': {
+      'ISBN:9783518281451': {
+        title: 'Die Struktur wissenschaftlicher Revolutionen',
+        authors: [{ name: 'Thomas S. Kuhn' }], publish_date: '1976',
+      },
+    },
+  });
+  onRead({ typ: 'buch', titel: 'x', autoren: [], jahr: '', container: '' });
+  const foot = '\nhttps://www.suhrkamp.de/buch/thomas-s-kuhn 1/2\n';
+  const job = await runJob('Thomas S. Kuhn\nDie Struktur wissenschaftlicher Revolutionen\n'
+    + `ISBN 978-3-518-28145-1${foot}Text${foot}`);
+  assert.equal(job.result.verified, true);
+  assert.equal(job.result.url_from_print, false);
+  assert.equal(job.result.draft.url ?? null, null);
+});
+
 test('Dedup-Schluessel trennt dasselbe PDF in zwei Buechern', () => {
   // `existing_linked` gilt fuer das Buch des Laufs — ein in Buch A laufender
   // Lauf darf Buch B nicht als «schon zugeordnet» bedienen.
   const { pdfDraftDedupId } = ctx.sourcePdfDraft;
   assert.notEqual(pdfDraftDedupId(1, 'abc'), pdfDraftDedupId(2, 'abc'));
   assert.equal(pdfDraftDedupId(1, 'abc'), pdfDraftDedupId(1, 'abc'));
+});
+
+test('Abbruch waehrend des DOI-Lookups beendet den Lauf, statt weitere Kennungen zu fragen', async () => {
+  onRead({ typ: 'aufsatz', titel: 'x', autoren: [], jahr: '', container: '' });
+  const jobId = ctx.shared.createJob('source-pdf-draft', BOOK_ID, USER, 'job.label.sourcePdfDraft', null, String(Math.random()));
+  const urls = [];
+  globalThis.fetch = async (url) => {
+    urls.push(String(url));
+    ctx.shared.cancelJob(jobId, USER);   // User bricht mitten im ersten Lookup ab
+    throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+  };
+  ctx.shared.enqueueJob(jobId, () => ctx.sourcePdfDraft.runSourcePdfDraftJob(jobId, BOOK_ID, USER, {
+    text: 'https://doi.org/10.1234/eins.1\nhttps://doi.org/10.1234/zwei.2\nParadigmen', buffer: Buffer.from('kein pdf'), name: 'a.pdf',
+  }));
+  const job = await waitForJob(ctx.shared, jobId, { timeoutMs: 15000 });
+  assert.equal(job.status, 'cancelled');
+  assert.equal(urls.length, 1, 'kein zweiter Register-Request nach dem Abbruch');
+  assert.equal(aiCalls, 0, 'keine Titelseiten-Lesung nach dem Abbruch');
+});
+
+test('Register-Ausfall steht im Ergebnis, ein abgeschaltetes Register wird nicht mehr gefragt', async () => {
+  const urls = [];
+  globalThis.fetch = async (url) => { urls.push(String(url)); throw new Error('Register down'); };
+  onRead({ typ: 'aufsatz', titel: 'Paradigmen und ihre Revolutionen', autoren: ['Thomas S. Kuhn'], jahr: '1962', container: '' });
+  const { REGISTER_TRIP } = require('../../lib/source-lookup');
+  const dois = Array.from({ length: REGISTER_TRIP }, (_, i) => `https://doi.org/10.1234/fremd.${i}`).join('\n');
+  const job = await runJob(`${dois}\nParadigmen und ihre Revolutionen\nThomas S. Kuhn`);
+  assert.equal(job.status, 'done', job.error);
+  const crossref = urls.filter(u => u.includes('crossref'));
+  assert.equal(crossref.length, REGISTER_TRIP, 'nach dem Schalter fragt die Titelsuche Crossref nicht mehr');
+  assert.equal(job.result.register_unavailable, true);
+  assert.equal(job.result.register_failed, REGISTER_TRIP + 1, 'DOI-Ausfaelle + OpenLibrary in der Titelsuche');
+  assert.equal(job.result.verified, false);
+});
+
+test('Register erreichbar: register_failed 0, register_unavailable false', async () => {
+  stubRegisters({ 'api.crossref.org/works/10.1234': CROSSREF_KUHN });
+  onRead({ typ: 'aufsatz', titel: 'x', autoren: [], jahr: '', container: '' });
+  const job = await runJob('https://doi.org/10.1234/paradigma.1\nParadigmen und ihre Revolutionen\nThomas S. Kuhn');
+  assert.equal(job.result.register_failed, 0);
+  assert.equal(job.result.register_unavailable, false);
 });

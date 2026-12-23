@@ -12,6 +12,7 @@
 //   blocks.js  — Blockliste, ohne Netz aus dem Content-Cache
 //   drafts.js  — lokale Entwürfe, Live-Markierung, Online-Retry
 //   activation.js — Render-Sync der Blöcke, Klick-aktiviert-Block
+//   stash.js   — Ablage: Markierung ablegen, Passage einfügen (docs/ablage.md)
 // Kommentar-Leiste: editor/book-editor-comments.js.
 //
 // Click-aktiviert-Block: Default contenteditable=false; Klick setzt aktive
@@ -31,6 +32,7 @@ import { bookEditorDraftMethods } from './book-editor/drafts.js';
 import { bookEditorActivationMethods } from './book-editor/activation.js';
 import { bookEditorRemoteMethods } from './book-editor/remote.js';
 import { bookEditorStructureMethods } from './book-editor/structure.js';
+import { bookEditorStashMethods } from './book-editor/stash.js';
 import { buildBlocksFromPages, fetchBookContents } from './book-editor/blocks.js';
 import { draftsLoaded } from '../editor/draft-storage.js';
 import { createAutosaveTimers } from '../editor/shared/autosave.js';
@@ -106,6 +108,7 @@ const sessionState = () => ({
   _outlineForced: false,   // Höhe des verankerten Karten-Stapels (px), treibt --comments-stack-height
   _pendingGotoToken: null,
   heads: {},   // page_id → { dachzeile, titel, lead } (book-editor/head.js)
+  headInputs: {}, // 'pageId|feld' → eigene, noch unbestätigte Kopf-Eingabe (head.js)
 
   // Gliederung gegen den Seitenbaum (book-editor/structure.js): geladenes Buch,
   // Kapitel-Liste der Lade-Antwort, Vergleich möglich (Stream vollständig) und
@@ -132,6 +135,11 @@ export function registerBookEditorCard() {
     // Native-Fullscreen-Status (gespiegelt vom fullscreenchange-Listener) — mehr
     // Platz für den Manuskript-Stream. Toggle in toggleBookEditorFullscreen.
     bookEditorFullscreen: false,
+    // Ablage-Panel in der rechten Spalte (book-editor/stash.js), Mutex mit
+    // der Kommentar-Leiste; stashSelTick zählt selectionchange (Kopf-Knopf).
+    ablageOpen: false,
+    stashSelTick: 0,
+    _stashBusy: false,
 
     // Interna ohne Reset-Bedarf: Timer-/Observer-Handles, Re-Entry-Guards.
     _autosave: null,          // createAutosaveTimers, Key = pageId
@@ -162,9 +170,13 @@ export function registerBookEditorCard() {
     _histTick: 0,
     _histCaptureEl: null,
     _histCapturePageId: null,
+    // Entwürfe + Online-Retry (book-editor/drafts.js); _serverProbe: Re-Entry-Guard, _elsewhereWarned: schon gewarnte Abschnitte.
+    _draftTimers: null, _offlineRetryTimer: null, _offlineRetryMs: 0, _serverProbe: false, _elsewhereWarned: null,
 
     init() {
       this._autosave = createAutosaveTimers((pageId) => this._enqueueSave(pageId));
+      // Ablage-Panel (ablage-card.js#HOSTS.bookEditor) erreicht die Karte hierüber.
+      window.__bookEditorCard = this;
       // Nutzungs-Event `panel.*` (usage-sessions.js): Suchleiste sichtbar.
       this.$watch(() => !!(this.findOpen && window.__app?.showBookEditorCard), (on) => setPanelOpen('find', on, 'book'));
       this._savedFlash = createTimerBag();
@@ -245,6 +257,7 @@ export function registerBookEditorCard() {
       // kommentierten Stelle im Stream + Thread in der Leiste öffnen.
       window.addEventListener(EVT.BOOK_EDITOR_GOTO_COMMENT, (e) => {
         this.commentRailVisible = true;
+        this.ablageOpen = false;
         this._railResetFilter();
         this._pendingGotoToken = e.detail?.token || null;
         if (this.blocks.length) this._scheduleCommentRecompute();
@@ -276,6 +289,10 @@ export function registerBookEditorCard() {
       // Klick ausserhalb des offenen Threads (Manuskript-Stream, Chrome) schliesst
       // ihn wieder; Klicks in der Leiste oder auf eine markierte Stelle bleiben aktiv.
       document.addEventListener('click', (e) => this._railDeselectOutside(e), { signal: this._lifecycle.signal });
+      // «In Ablage verschieben» folgt der Markierung im aktiven Abschnitt.
+      document.addEventListener('selectionchange', () => {
+        if (this.activePageId != null) this.stashSelTick++;
+      }, { signal: this._lifecycle.signal });
 
       // Native Fullscreen-API: Status spiegeln (Toggle-Button + Esc-Exit).
       // $root = die Karten-Wurzel (.card--bookeditor), unabhängig vom Klick-Kontext.
@@ -288,6 +305,7 @@ export function registerBookEditorCard() {
 
     destroy() {
       if (window.__app) window.__app.bookEditorWriting = false;
+      if (window.__bookEditorCard === this) window.__bookEditorCard = null;
       this._autosave?.clearAll();
       this._savedFlash?.clearAll();
       this._clearFindTimers();
@@ -312,6 +330,8 @@ export function registerBookEditorCard() {
     // ersetzt haben.
     async _resetSession({ reload }) {
       const token = ++this._loadToken;   // überholt ein laufendes _load
+      // Offene Titel-Köpfe mitnehmen — vor der Sperre, headSave prüft _canEdit.
+      const heads = this._headSavePending();
       // Während des Sicherns nicht weiter bearbeiten: der Stream zeigt noch das
       // alte Buch, und was jetzt getippt würde, fehlte in der Bilanz unten.
       // Eigener Zähler statt `_loadToken`: ein `_load` (Karte wieder geöffnet,
@@ -323,6 +343,7 @@ export function registerBookEditorCard() {
       let lost;
       try {
         lost = await this._settleBlocks();
+        await heads;
       } finally {
         if (--this._switchRuns === 0) this._switching = false;
       }
@@ -493,6 +514,7 @@ export function registerBookEditorCard() {
     ...bookEditorActivationMethods,
     ...bookEditorRemoteMethods,
     ...bookEditorStructureMethods,
+    ...bookEditorStashMethods,
     // `_memo(key, deps, fn)`; Reset über this._memos = {} im Lade-Pfad.
     ...memoMethods,
 

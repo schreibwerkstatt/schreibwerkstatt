@@ -213,6 +213,7 @@ export function buildIdeenChatSystemPrompt(bookName, ctx = {}) {
     ...m.route('Wo eine Figur zum ersten / letzten Mal vorkommt', ['get_figure_mentions']),
     ...m.route('Wo ein Ort vorkommt (erste Erwähnung, letztes Kapitel)', ['list_locations']),
     ...m.route('Inhalt der Verknüpfungsziele', ['get_plot_board', 'get_motifs', 'list_werkstatt_drafts', 'list_research_items', 'read_research_item']),
+    ...m.route('Pendenz zu Belegen oder Literatur prüfen (welche Quelle wo zitiert ist)', ['list_sources']),
     ...m.route('Figuren, Szenen, Zeitstrahl, Weltregeln', ['list_figures', 'list_scenes', 'get_timeline', 'list_world_facts']),
     '',
     toolBudgetRule(maxToolIter, { bundle: true, proposals: true }),

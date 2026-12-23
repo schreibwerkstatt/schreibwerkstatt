@@ -18,7 +18,10 @@ function countMentions(figRows, pageContents) {
   for (const f of figRows) {
     const names = [...new Set([f.name, f.kurzname].filter(n => n && String(n).trim().length >= 2))];
     let n = 0;
-    for (const nm of names) n = Math.max(n, (text.match(new RegExp(nameRegex(nm).source, 'gu')) || []).length);
+    for (const nm of names) {
+      const re = nameRegex(nm);
+      n = Math.max(n, (text.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')) || []).length);
+    }
     out.set(f.fig_id, n);
   }
   return out;
@@ -255,7 +258,7 @@ function buildFigureCore(ctx, emitCard, relationFacts) {
           at(tpBlock, (v >> 1) + v),
         ].filter(Boolean);
         if (!parts.length) continue;
-        if (!identity.length && !parts[0].includes(f.name)) parts.unshift(`${Nom} gehört zu den Figuren von «${displayName}».`);
+        if (!identity.length && !parts[0].includes(f.name)) parts.unshift(langIsEn ? `${Nom} is one of the characters in «${displayName}».` : `${Nom} gehört zu den Figuren von «${displayName}».`);
         // Die Bedeutung des Wendepunkts als eigener Satz, solange Platz ist.
         if (tpBlock && tp.meaning && parts.length < 4 && tpBlock.includes(parts[parts.length - 1])) parts.push(tp.meaning);
         answers.push(parts.slice(0, 4).join(' '));

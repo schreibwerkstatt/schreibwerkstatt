@@ -111,3 +111,26 @@ test('pdfDateToIso: PDF-Datum → Tag, Unlesbares → null', () => {
   assert.equal(pdfDateToIso('D:20241399'), null);
   assert.equal(pdfDateToIso(undefined), null);
 });
+
+test('findPrintedUrl: Lizenz-, ORCID- und Zeitschriften-Startseiten sind nicht die Adresse', () => {
+  const cc = '\nThis work is licensed under https://creativecommons.org/licenses/by/4.0/ 1/9\n';
+  assert.equal(findPrintedUrl(`Text${cc}mehr${cc}Ende${cc}`), null);
+  const home = '\nJournal homepage: https://www.elsevier.com/locate/foo\n';
+  assert.equal(findPrintedUrl(`Kopf${home}Text${home}`), null);
+  assert.equal(findPrintedUrl('https://orcid.org/0000-0002-1825-0097\n' + 'x '.repeat(400)), null);
+  // Die echte Fusszeilen-Adresse gewinnt weiterhin, auch neben der Lizenz.
+  const foot = '\nhttps://www.nzz.ch/zuerich/die-stadt-ld.123 1/3\n';
+  assert.equal(findPrintedUrl(`A${foot}${cc}B${foot}${cc}`), 'https://www.nzz.ch/zuerich/die-stadt-ld.123');
+});
+
+test('ISBN: klein geschrieben und mit Unicode-Bindestrichen', () => {
+  assert.deepEqual(findIsbnCandidates('isbn 978\u20103\u2010518\u201028145\u20101'), ['9783518281451']);
+  assert.deepEqual(findIsbnCandidates('ISBN: 978\u20133\u2013518\u201328145\u20131'), ['9783518281451']);
+});
+
+test('DOI: angeklebtes Folgewort faellt weg', () => {
+  assert.deepEqual(findDoiCandidates(['https://doi.org/10.1000/abc123Received 12 May 2020']), ['10.1000/abc123']);
+  assert.deepEqual(findDoiCandidates(['doi:10.1000/abc123Published online']), ['10.1000/abc123']);
+  // Gemischte Gross-/Kleinschreibung IM DOI bleibt.
+  assert.deepEqual(findDoiCandidates(['doi:10.1002/anie.201915678 ']), ['10.1002/anie.201915678']);
+});

@@ -17,6 +17,14 @@
   align-items: center;
 }
 .export-scope-picker > .combobox-wrap { min-width: 180px; }
+/* Leseprobe-Umfang (Fragment export-leseprobe.html): Zahl + Einheit in einer Zeile. */
+.export-leseprobe {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+}
+.export-leseprobe-n { width: 5em; }
+.export-leseprobe > .combobox-wrap { min-width: 160px; }
 
 /* === Profil-Leiste (einzeilig) — Label + Auswahl-Combobox + Icon-Aktionen ===
    Standard-Look des Profil-Managements für PDF + Word. Combobox zeigt das
@@ -78,10 +86,6 @@
    brauchen darum eigenes Padding. */
 .export-tabs { margin: var(--space-10) 0 var(--space-lg); }
 .export-tab-panel { padding: var(--space-lg) var(--space-14) var(--space-md); }
-
-/* Checkbox-Zeilen haben keine Label-Spalte: über beide Grid-Spalten spannen,
-   damit die volle Kartenbreite genutzt wird (statt nur die Label-Spalte). */
-.export-tab-panel .card-form-row > .book-settings-option { grid-column: 1 / -1; }
 
 /* Gruppen-Titel (.card-form-section-divider) gliedern die dichten Tabs in
    benannte Bereiche. Der erste Titel eines Tabs sitzt direkt unter der

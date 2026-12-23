@@ -12,7 +12,8 @@
 // Dieser Test fällt rot, sobald eine Aktion nur in EINEM der beiden Menüs
 // hinzugefügt/entfernt/umsortiert wird. Echte Kapitel-Only-Aktionen (kein
 // Seiten-Pendant, z.B. „Vom Export ausschliessen") stehen explizit in
-// CHAPTER_ONLY — wer eine neue solche Aktion einführt, ergänzt sie dort.
+// CHAPTER_ONLY, Seiten-Only-Aktionen (Ablage) in PAGE_ONLY — wer eine neue
+// solche Aktion einführt, ergänzt sie dort.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +29,11 @@ const CHAPTER_PARTIAL = fileURLToPath(new URL('../../public/partials/kapitelrevi
 const CHAPTER_ONLY = new Set([
   'archive|rotate-cw', // Vom Export ausschliessen / wieder einschliessen
   'spell-check',       // Kapitel lektorieren (Seite: eigener Toolbar-Knopf)
+]);
+
+// Icon-Token von Aktionen, die NUR im Seiten-Meatball vorkommen dürfen.
+const PAGE_ONLY = new Set([
+  'package', // Ablage: Passagen ablegen/einfügen gehört zum Schreibkontext, die Kapitelbewertung hat keinen Text zum Einfügen
 ]);
 
 // Sprite-Icon-ID eines Menü-Eintrags. Statisches href="…#id" → id;
@@ -75,16 +81,17 @@ test('Seiten- und Kapitel-Meatball teilen dieselbe Aktionsfolge (Drift-Guard)', 
   const page = menuTokens(PAGE_PARTIAL);
   const chapter = menuTokens(CHAPTER_PARTIAL);
   const chapterShared = chapter.filter((t) => !CHAPTER_ONLY.has(t));
+  const pageShared = page.filter((t) => !PAGE_ONLY.has(t));
 
   assert.deepEqual(
     chapterShared,
-    page,
+    pageShared,
     'Die beiden Feature-Aktions-Meatballs driften.\n' +
       `  Seite  : ${page.join(', ')}\n` +
       `  Kapitel: ${chapter.join(', ')}\n` +
       'Geteilte Aktionen (Reihenfolge + Icon) müssen identisch sein. ' +
       'Neue Aktion in einem Menü ⇒ im anderen ergänzen. ' +
-      'Echte Kapitel-Only-Aktion ⇒ in CHAPTER_ONLY aufnehmen.',
+      'Echte Kapitel-Only-Aktion ⇒ in CHAPTER_ONLY, Seiten-Only ⇒ in PAGE_ONLY aufnehmen.',
   );
 });
 
@@ -97,4 +104,10 @@ test('CHAPTER_ONLY-Allowlist ist nicht veraltet (gelistete Aktion existiert im M
     0,
     `CHAPTER_ONLY listet Aktionen, die im Kapitel-Meatball fehlen: ${stale.join(', ')} — Allowlist bereinigen.`,
   );
+});
+
+test('PAGE_ONLY-Allowlist ist nicht veraltet (gelistete Aktion existiert im Menü)', () => {
+  const page = new Set(menuTokens(PAGE_PARTIAL));
+  const stale = [...PAGE_ONLY].filter((t) => !page.has(t));
+  assert.equal(stale.length, 0, `PAGE_ONLY listet Aktionen, die im Seiten-Meatball fehlen: ${stale.join(', ')} — Allowlist bereinigen.`);
 });

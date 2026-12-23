@@ -84,3 +84,29 @@ test('Rotation ist deterministisch — gleiche Analyse, gleiches Bild', () => {
   assert.deepEqual(first, again);
   assert.deepEqual(first, [0, 0, 0, 0, -90, 0, 0, 0, 0, -90]);
 });
+
+test('Sprungziel ist die Form an der Fundstelle, nicht die Grundform', () => {
+  // „gehen" steht im Text zuerst als „ging" — die Markierung sucht den Text.
+  const rows = selectCloudWords([
+    { term: 'gehen', count: 9, first_form: 'ging' },
+    { term: 'Nebel', count: 4, first_form: null },
+  ], 'freq');
+  assert.equal(rows.find(r => r.term === 'gehen').snippet, 'ging');
+  assert.equal(rows.find(r => r.term === 'Nebel').snippet, 'Nebel', 'ohne Fundstellen-Form das Wort selbst');
+});
+
+test('Lauf ohne Wörter bricht einen laufenden Lauf ab', async () => {
+  // Ein noch laufender Lauf prüft zwischen den Häppchen seine Nummer; ein neuer
+  // Aufbau ohne Wörter muss sie ebenfalls weiterzählen, sonst malt der alte Lauf
+  // seine Wolke über den neuen (leeren) Stand.
+  const { wortschatzCloudMethods } = await import('../../public/js/book/wortschatz-cloud.js');
+  const ctx = {
+    ...wortschatzCloudMethods,
+    wortschatzTerms: [], wortschatzHasKeyness: false,
+    wsCloudMode: 'freq', wsCloudLayout: [], wsCloudBuilding: true, wsCloudError: false, wsCloudDropped: 0,
+    _wsCloudRun: 5,
+  };
+  await ctx.wsBuildCloud();
+  assert.ok(ctx._wsCloudRun > 5, 'Laufnummer weitergezählt');
+  assert.equal(ctx.wsCloudBuilding, false);
+});

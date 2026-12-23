@@ -57,15 +57,37 @@ PAST = set("war waren hatte hatten wurde wurden ging sagte kam stand sah wollte 
 PRESENT = set("ist sind hat haben wird werden geht sagt kommt steht sieht will kann muss is are has have does says goes comes stands sees".split())
 
 
+SUFFIX = "(?:e|en|em|er|es|n|s)?"
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|\n+")
+
+
+def _is_word_ch(c):
+    return c.isalnum()
+
+
+def _part_re(p):
+    """Ab sechs Zeichen Teilstring, kürzer ganzes Wort (ab drei mit Endung)."""
+    if len(p) >= 6:
+        return re.escape(p)
+    head = r"(?<![^\W_])" if _is_word_ch(p[0]) else ""
+    tail = ((SUFFIX if len(p) >= 3 else "") + r"(?![^\W_])") if _is_word_ch(p[-1]) else ""
+    return head + re.escape(p) + tail
+
+
 def has_term(text, term):
-    """Teilstring ohne Gross-/Kleinschreibung; «…» = Lücke bis GAP Zeichen."""
+    """Wie lib/eval/score.js#hasTerm; «…» = Lücke bis GAP Zeichen."""
     parts = [p.strip() for p in term.lower().split("…") if p.strip()]
     if not parts:
         return False
-    if len(parts) == 1:
-        return parts[0] in text.lower()
-    pattern = ("[\\s\\S]{0,%d}?" % GAP).join(re.escape(p) for p in parts)
+    pattern = ("[\\s\\S]{0,%d}?" % GAP).join(_part_re(p) for p in parts)
     return re.search(pattern, text.lower()) is not None
+
+
+def without_sentences(text, terms):
+    """Text ohne die Sätze, die einen der Begriffe tragen (Ablehnungssätze)."""
+    if not terms:
+        return text
+    return " ".join(s for s in SENTENCE_SPLIT.split(text) if not any(has_term(s, t) for t in terms))
 
 
 def words(s):
@@ -114,7 +136,8 @@ def score_rules(answer, row):
     need = min(row["minAny"], len(groups)) if isinstance(row.get("minAny"), int) else len(groups)
     if hit_groups < need:
         v.append(("mustContainAny", hit_groups))
-    banned_hit = [b for b in banned if has_term(answer, b)]
+    banned_text = without_sentences(answer, [t for g in groups for t in g]) if row.get("category") in REFUSAL_CATEGORIES else answer
+    banned_hit = [b for b in banned if has_term(banned_text, b)]
     if banned_hit:
         v.append(("mustNotContain", banned_hit))
     ov = row.get("maxOverlapWithProfile") or {}

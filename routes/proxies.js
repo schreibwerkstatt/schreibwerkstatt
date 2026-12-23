@@ -68,6 +68,8 @@ router.get('/config', (req, res) => {
         default_region:    appUser.default_region,
         focus_granularity: appUser.focus_granularity,
         overview_tools_collapsed: appUser.overview_tools_collapsed === 1,
+        name_autocomplete: appUser.name_autocomplete === 1,
+        style_marks:       appUsers.styleMarksOf(appUser),
       };
       changelogSeen = appUser.changelog_seen_version || null;
     }

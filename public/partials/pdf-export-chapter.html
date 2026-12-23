@@ -5,7 +5,7 @@
           <div x-id="['fld']" class="card-form-row">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.chapter.numbering')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.chapter.numbering'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.numbering"
                    x-effect="options = [{ value: 'none', label: $app.t('pdfExport.chapter.num.none') }, { value: 'arabic', label: '1, 2, 3' }, { value: 'roman', label: 'I, II, III' }, { value: 'word', label: $app.t('pdfExport.chapter.num.word') }]"
 ></div>
@@ -23,7 +23,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="activeProfile.config.chapter.numbering !== 'none'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.numberPrefix')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.numberPrefix'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.numberPrefix"
                    x-effect="options = headingStyleOptions('numberPrefix')"></div>
               <p class="card-form-field-note" x-text="$app.t('export.heading.numberPrefixHint')"></p>
@@ -39,7 +39,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert' && activeProfile.config.chapter.numbering !== 'none'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.numberCase')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.numberCase'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.numberCase"
                    x-effect="options = headingStyleOptions('numberCase')"></div>
             </div>
@@ -51,16 +51,11 @@
             </div>
           </div>
           <div class="card-form-row" x-show="activeProfile.config.chapter.numbering !== 'none'">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.chapter.numberDivider">
-                <span x-text="$app.t('export.heading.numberDivider')"></span>
-              </label>
-              <label class="pdfx-check" x-show="uiMode === 'expert'">
-                <input type="checkbox" x-model="activeProfile.config.chapter.numberTracking">
-                <span x-text="$app.t('export.heading.numberTracking')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('export.heading.numberDivider') })"
+                   x-modelable="value" x-model="activeProfile.config.chapter.numberDivider"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('export.heading.numberTracking') })" x-show="uiMode === 'expert'"
+                   x-modelable="value" x-model="activeProfile.config.chapter.numberTracking"></div>
             </div>
           </div>
           <div x-id="['fld']" class="card-form-row card-form-row--top"
@@ -88,7 +83,7 @@
           <div x-id="['fld']" class="card-form-row">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.chapter.breakBefore')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.chapter.breakBefore'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.breakBefore"
                    x-effect="options = [{ value: 'always', label: $app.t('pdfExport.chapter.break.always') }, { value: 'right-page', label: $app.t('pdfExport.chapter.break.rightPage') }, { value: 'none', label: $app.t('pdfExport.chapter.break.none') }]"
 ></div>
@@ -98,7 +93,7 @@
           <div x-id="['fld']" class="card-form-row">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.chapter.titleStyle')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.chapter.titleStyle'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.titleStyle"
                    x-effect="options = [{ value: 'centered-large', label: $app.t('pdfExport.chapter.style.centeredLarge') }, { value: 'left-rule', label: $app.t('pdfExport.chapter.style.leftRule') }, { value: 'minimal', label: $app.t('pdfExport.chapter.style.minimal') }]"
 ></div>
@@ -111,24 +106,15 @@
             </div>
           </div>
           <div class="card-form-row" x-show="uiMode === 'expert'">
-            <span class="card-form-label" aria-hidden="true">&nbsp;</span>
             <div class="card-form-field">
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.chapter.blankPageAfter">
-                <span x-text="$app.t('pdfExport.chapter.blankPageAfter')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.chapter.dropCap">
-                <span x-text="$app.t('pdfExport.chapter.dropCap')"></span>
-              </label>
-              <label class="pdfx-check" x-show="activeProfile.config.chapter.breakBefore !== 'none'">
-                <input type="checkbox" x-model="activeProfile.config.chapter.breakBeforeSubchapter">
-                <span x-text="$app.t('pdfExport.chapter.breakBeforeSubchapter')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.chapter.firstChapterOnRecto">
-                <span x-text="$app.t('pdfExport.chapter.firstChapterOnRecto')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.chapter.blankPageAfter') })"
+                   x-modelable="value" x-model="activeProfile.config.chapter.blankPageAfter"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.chapter.dropCap') })"
+                   x-modelable="value" x-model="activeProfile.config.chapter.dropCap"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.chapter.breakBeforeSubchapter') })" x-show="activeProfile.config.chapter.breakBefore !== 'none'"
+                   x-modelable="value" x-model="activeProfile.config.chapter.breakBeforeSubchapter"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.chapter.firstChapterOnRecto') })"
+                   x-modelable="value" x-model="activeProfile.config.chapter.firstChapterOnRecto"></div>
             </div>
           </div>
 
@@ -136,18 +122,12 @@
           <div x-id="['fld']" class="card-form-row">
             <span :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.rules')"></span>
             <div role="group" :aria-labelledby="$id('fld')" class="card-form-field">
-              <label class="pdfx-check" x-show="activeProfile.config.chapter.titleStyle !== 'left-rule'">
-                <input type="checkbox" x-model="activeProfile.config.chapter.titleRule">
-                <span x-text="$app.t('export.heading.chapterRule')"></span>
-              </label>
-              <label class="pdfx-check">
-                <input type="checkbox" x-model="activeProfile.config.chapter.subTitleRule">
-                <span x-text="$app.t('export.heading.subTitleRule')"></span>
-              </label>
-              <label class="pdfx-check" x-show="activeProfile.config.chapter.pageStructure === 'nested'">
-                <input type="checkbox" x-model="activeProfile.config.chapter.pageTitleRule">
-                <span x-text="$app.t('export.heading.pageTitleRule')"></span>
-              </label>
+              <div x-data="toggleSwitch({ label: () => $app.t('export.heading.chapterRule') })" x-show="activeProfile.config.chapter.titleStyle !== 'left-rule'"
+                   x-modelable="value" x-model="activeProfile.config.chapter.titleRule"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('export.heading.subTitleRule') })"
+                   x-modelable="value" x-model="activeProfile.config.chapter.subTitleRule"></div>
+              <div x-data="toggleSwitch({ label: () => $app.t('export.heading.pageTitleRule') })" x-show="activeProfile.config.chapter.pageStructure === 'nested'"
+                   x-modelable="value" x-model="activeProfile.config.chapter.pageTitleRule"></div>
               <p class="card-form-field-note" x-show="activeProfile.config.chapter.titleStyle === 'left-rule'" x-text="$app.t('export.heading.leftRuleHint')"></p>
             </div>
           </div>
@@ -162,7 +142,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert' && (activeProfile.config.chapter.titleStyle === 'left-rule' || activeProfile.config.chapter.titleRule || activeProfile.config.chapter.subTitleRule || (activeProfile.config.chapter.pageStructure === 'nested' && activeProfile.config.chapter.pageTitleRule)) && headingRuleIsSized(activeProfile.config.chapter.ruleStyle)">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.ruleWeight')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.ruleWeight'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.ruleWeight"
                    x-effect="options = headingStyleOptions('ruleWeight')"></div>
             </div>
@@ -178,7 +158,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="(activeProfile.config.chapter.titleStyle === 'left-rule' || activeProfile.config.chapter.titleRule || activeProfile.config.chapter.subTitleRule || (activeProfile.config.chapter.pageStructure === 'nested' && activeProfile.config.chapter.pageTitleRule))">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.rulePosition')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.rulePosition'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.rulePosition"
                    x-effect="options = headingStyleOptions('rulePosition')"></div>
             </div>
@@ -186,7 +166,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.subTitleAlign')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.subTitleAlign'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.subTitleAlign"
                    x-effect="options = headingStyleOptions('subTitleAlign')"></div>
             </div>
@@ -194,7 +174,7 @@
           <div x-id="['fld']" class="card-form-row" x-show="uiMode === 'expert' && activeProfile.config.chapter.pageStructure === 'nested'">
             <label :id="$id('fld')" class="card-form-label" x-text="$app.t('export.heading.pageTitleAlign')"></label>
             <div class="card-form-field">
-              <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('export.heading.pageTitleAlign'))"
+              <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
                    x-modelable="value" x-model="activeProfile.config.chapter.pageTitleAlign"
                    x-effect="options = headingStyleOptions('pageTitleAlign')"></div>
             </div>
@@ -217,12 +197,9 @@
                 </div>
               </div>
               <div class="card-form-row" x-show="activeProfile.config.chapter.pageStructure === 'nested'">
-                <span class="card-form-label" aria-hidden="true">&nbsp;</span>
                 <div class="card-form-field">
-                  <label class="pdfx-check">
-                    <input type="checkbox" x-model="activeProfile.config.chapter.pageBreakBetweenPages">
-                    <span x-text="$app.t('pdfExport.chapter.pageBreakBetweenPages')"></span>
-                  </label>
+                  <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.chapter.pageBreakBetweenPages') })"
+                       x-modelable="value" x-model="activeProfile.config.chapter.pageBreakBetweenPages"></div>
                 </div>
               </div>
             </div>

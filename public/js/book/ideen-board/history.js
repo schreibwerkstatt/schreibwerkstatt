@@ -5,8 +5,8 @@
 // Record-Typen (jeder traegt before UND after, derselbe Record bedient beide
 // Richtungen):
 //   { kind: 'idee-fields', id, before, after, cellBefore? }
-//        before/after: Teilmenge von { content, status, page_id, chapter_id }
-//        (Text, Stufe, Ort). `cellBefore` = Reihenfolge der Quellzelle vor einem
+//        before/after: Teilmenge von { content, status, due_date, page_id, chapter_id }
+//        (Text, Stufe, Fälligkeit, Ort). `cellBefore` = Reihenfolge der Quellzelle vor einem
 //        Stufen- oder Ortswechsel — der Server setzt die Idee beim Wechsel auf 0
 //        (oben), das Undo stellt ihren alten Platz wieder her.
 //   { kind: 'idee-order', before: [ids], after: [ids] }   — Reihenfolge EINER Zelle
@@ -33,7 +33,7 @@ import { fetchJson } from '../../utils.js';
 import { createIdee, deleteIdee as removeIdee } from '../../repo/ideen-queue.js';
 import { ideeStatus } from '../ideen-shared.js';
 
-const FIELD_KEYS = ['content', 'status', 'page_id', 'chapter_id'];
+const FIELD_KEYS = ['content', 'status', 'due_date', 'page_id', 'chapter_id'];
 
 /** Teil-Snapshot der Felder einer Idee. Pure. */
 export function ideeFieldSnap(idee, keys = FIELD_KEYS) {
@@ -50,6 +50,7 @@ export function ideePatchBody(fields) {
   const body = {};
   if ('content' in fields) body.content = fields.content;
   if ('status' in fields) body.status = fields.status;
+  if ('due_date' in fields) body.due_date = fields.due_date || null;
   if ('page_id' in fields || 'chapter_id' in fields) {
     if (fields.page_id != null) body.page_id = fields.page_id;
     else if (fields.chapter_id != null) body.chapter_id = fields.chapter_id;
@@ -204,6 +205,7 @@ export const ideenBoardHistory = {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId || !row) return null;
     const body = { book_id: bookId, content: row.content };
+    if (row.due_date) body.due_date = row.due_date;
     if (row.page_id != null) body.page_id = row.page_id;
     else if (row.chapter_id != null) body.chapter_id = row.chapter_id;
     // Herkunft samt Befund-Schlüssel und Zeitpunkt kommt mit zurück — alle

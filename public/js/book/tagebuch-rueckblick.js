@@ -13,6 +13,7 @@
 import { fetchJson, localeTag, tzOpts, fmtDateTime } from '../utils.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { memoMethods } from '../cards/card-memo.js';
+import { sameData } from '../utils/same-data.js';
 
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
 const YEAR_RE = /^\d{4}$/;
@@ -23,17 +24,19 @@ export const tagebuchRueckblickMethods = {
   ...memoMethods,
 
   // ── Coverage (Datums-SSoT) ─────────────────────────────────────────────────
-  async loadRueckblickCoverage() {
+  // `silent` (Tab-Rückkehr): Fehler lassen den alten Stand stehen, eine
+  // unveränderte Antwort wird nicht neu zugewiesen (utils/same-data.js).
+  async loadRueckblickCoverage({ silent = false } = {}) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.rbCoverage = null; return; }
     try {
       const cov = await fetchJson('/history/rueckblick-coverage/' + bookId);
       if (!isSelectedBook(bookId)) return;
-      this.rbCoverage = cov;
+      if (!sameData(this.rbCoverage, cov)) this.rbCoverage = cov;
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       console.error('[loadRueckblickCoverage]', e);
-      this.rbCoverage = null;
+      if (!silent) this.rbCoverage = null;
     }
   },
 
@@ -112,8 +115,9 @@ export const tagebuchRueckblickMethods = {
   },
 
   // ── Aktualität ─────────────────────────────────────────────────────────────
-  // Bezogen auf den jüngsten Rückblick des gewählten Zeitraums:
+  // Bezogen auf den angezeigten, sonst den jüngsten Rückblick des Zeitraums:
   //  'none'    noch keiner erstellt
+  //  'older'   ein älterer Lauf ist offen — es gibt einen jüngeren
   //  'orphan'  Zeitraum hat keine datierten Einträge mehr
   //  'changed' Einträge seither bearbeitet/ergänzt oder gelöscht — rechnet der
   //            Server in der Coverage (`rueckblick.stale`, rueckblickStale)
@@ -124,8 +128,11 @@ export const tagebuchRueckblickMethods = {
   // Nur Hinweis, keine Sperre: Neu-Erstellen bleibt immer möglich.
   rueckblickFreshness() {
     const z = this.rueckblickZeitraum;
-    const entry = this._latestEntryFor(z);
-    if (!entry) return { state: 'none' };
+    const latest = this._latestEntryFor(z);
+    if (!latest) return { state: 'none' };
+    const viewed = this.rbViewedEntry();
+    if (viewed && viewed.zeitraum === z && viewed.id !== latest.id) return { state: 'older', latest };
+    const entry = viewed && viewed.zeitraum === z ? viewed : latest;
     const b = this._bucket(z);
     if (!b || !b.entries) return { state: 'orphan' };
     if (b.rueckblick?.stale) return { state: 'changed' };
@@ -145,6 +152,7 @@ export const tagebuchRueckblickMethods = {
     if (f.state === 'changed') return app.t('rueckblick.fresh.changed');
     if (f.state === 'orphan') return app.t('rueckblick.fresh.orphan');
     if (f.state === 'current') return app.t('rueckblick.upToDate');
+    if (f.state === 'older') return app.t('rueckblick.fresh.older', { date: this.rueckblickEntryDate(f.latest.created_at) });
     return '';
   },
 
@@ -389,18 +397,19 @@ export const tagebuchRueckblickMethods = {
   },
 
   // ── History (Metadaten aller Läufe; Ergebnis lazy pro Eintrag) ─────────────
-  async loadRueckblickHistory() {
+  async loadRueckblickHistory({ silent = false } = {}) {
     const bookId = Alpine.store('nav').selectedBookId;
     if (!bookId) { this.rueckblickHistory = []; this.rbHistoryLoaded = true; return; }
     try {
       const data = await fetchJson('/history/rueckblick/' + bookId);
       if (!isSelectedBook(bookId)) return;
-      this.rueckblickHistory = Array.isArray(data) ? data : (data?.entries || []);
+      const list = Array.isArray(data) ? data : (data?.entries || []);
+      if (!sameData(this.rueckblickHistory, list)) this.rueckblickHistory = list;
       this.rbCurrentModel = data?.current_model || '';
     } catch (e) {
       if (!isSelectedBook(bookId)) return;
       console.error('[loadRueckblickHistory]', e);
-      this.rueckblickHistory = [];
+      if (!silent) this.rueckblickHistory = [];
     } finally {
       // Erst nach dem ersten Fetch darf der Leer-Hinweis erscheinen.
       this.rbHistoryLoaded = true;
@@ -457,6 +466,7 @@ export const tagebuchRueckblickMethods = {
   _applyRueckblickZeitraum(zeitraum) {
     if (!zeitraum) return;
     this.rbMainView = 'period';
+    this.rbError = '';
     this.selectedRueckblickId = null;
     this.rueckblickResult = null;
     this.rueckblickEmpty = false;
@@ -467,10 +477,13 @@ export const tagebuchRueckblickMethods = {
   },
 
   // Historischen Rückblick anzeigen (kein KI-Call). Das Ergebnis kommt aus dem
-  // Eintrag selbst (Job-Ergebnis), dem Karten-Cache oder per Fetch.
+  // Eintrag selbst (Job-Ergebnis), dem Karten-Cache oder per Fetch. Scheitert
+  // der Fetch (Netz, anderswo gelöscht), fällt die Auswahl und der Hauptbereich
+  // zeigt den Fehler mit «Erneut versuchen» (rbPeriodState 'error').
   async openRueckblickHistory(entry) {
     if (!entry) return;
     this.rbMainView = 'period';
+    this.rbError = '';
     this.selectedRueckblickId = entry.id;
     this.rueckblickZeitraum = entry.zeitraum || this.rueckblickZeitraum;
     this.rueckblickEmpty = false;
@@ -480,33 +493,59 @@ export const tagebuchRueckblickMethods = {
     if (known) { this.rueckblickResult = known; return; }
     this.rueckblickResult = null;
     const bookId = Alpine.store('nav').selectedBookId;
+    let row = null;
     try {
-      const row = await fetchJson('/history/rueckblick-entry/' + entry.id);
-      if (!isSelectedBook(bookId) || this.selectedRueckblickId !== entry.id || !row?.result_json) return;
-      this._rbResults[entry.id] = row.result_json;
-      this.rueckblickResult = row.result_json;
+      row = await fetchJson('/history/rueckblick-entry/' + entry.id);
     } catch (e) {
       console.error('[openRueckblickHistory]', e);
     }
+    if (!isSelectedBook(bookId) || this.selectedRueckblickId !== entry.id) return;
+    if (!row?.result_json) {
+      this.selectedRueckblickId = null;
+      this.rbError = 'rueckblick.error.load';
+      return;
+    }
+    this._rbResults[entry.id] = row.result_json;
+    this.rueckblickResult = row.result_json;
+  },
+
+  // «Erneut versuchen» nach einem Ladefehler: Liste und Coverage neu (der Lauf
+  // kann anderswo gelöscht sein), dann den jüngsten Lauf des Zeitraums öffnen.
+  async retryRueckblickEntry() {
+    this.rbError = '';
+    await Promise.all([this.loadRueckblickHistory(), this.loadRueckblickCoverage()]);
+    const latest = this.rbLatestEntry();
+    if (latest) await this.openRueckblickHistory(latest);
   },
 
   // History-Eintrag per id öffnen (Permalink-Eingang #…/rueckblick/<id>).
+  // false = id unbekannt (gelöscht, fremd) — der Aufrufer zeigt den Default.
   _openRueckblickEntryById(id) {
     const entry = (this.rueckblickHistory || []).find(e => String(e.id) === String(id));
     if (entry) this.openRueckblickHistory(entry);
+    return !!entry;
   },
 
   async deleteRueckblickHistory(id) {
     const app = window.__app;
     if (app?.appConfirm && !await app.appConfirm({ message: app.t('rueckblick.confirmDelete'), danger: true })) return;
+    this.rbError = '';
     try {
       await fetchJson('/history/rueckblick/' + id, { method: 'DELETE' });
-      this.rueckblickHistory = (this.rueckblickHistory || []).filter(e => e.id !== id);
-      delete this._rbResults[id];
-      if (this.selectedRueckblickId === id) this.closeRueckblick();
-      await this.loadRueckblickCoverage();
     } catch (e) {
       console.error('[deleteRueckblickHistory]', e);
+      this.rbError = 'rueckblick.error.delete';
+      return;
+    }
+    this.rueckblickHistory = (this.rueckblickHistory || []).filter(e => e.id !== id);
+    delete this._rbResults[id];
+    if (this.selectedRueckblickId === id) this.closeRueckblick();
+    // Der Verlauf enthält den gelöschten Monat noch — beim nächsten Öffnen neu.
+    this.rbVerlauf = null;
+    await this.loadRueckblickCoverage();
+    if (this.rbMainView === 'verlauf') {
+      if (this.rbHasVerlauf()) this.loadRueckblickVerlauf();
+      else this.rbMainView = 'period';
     }
   },
 

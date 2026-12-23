@@ -21,6 +21,9 @@ export function registerFolderImportCard() {
     importKind: 'diary',
     mode: 'new-book',
     grouping: 'year-month', // Kapitel-Gruppierung: 'year-month' | 'year' | 'flat'
+    // Tagebuch in bestehendes Buch: gleichnamiger Abschnitt schon da →
+    // 'skip' (Datei auslassen) | 'keep' (mit "(2)" daneben anlegen).
+    duplicates: 'skip',
     // Manuskript-Import: Rolle pro Ueberschriften-Ebene. Serverseitige SSoT der
     // erlaubten Rollen + Default ist lib/import-parsers/manuscript-split.js;
     // eine unbekannte Rolle faellt dort auf den Default zurueck.
@@ -72,6 +75,9 @@ export function registerFolderImportCard() {
       // sofort übernehmen, falls sie vor dieser Karte da war, sonst per Event.
       window.addEventListener(EVT.IMPORT_FILE_LAUNCHED, () => this._takeLaunchedFile(),
         { signal: this._lifecycle.signal });
+      // Die Vorschau benennt Abschnitte ohne Ueberschrift in der Sprache des
+      // Zielbuchs — ein Moduswechsel macht sie ungueltig.
+      this.$watch('mode', () => { this.preview = null; });
       this._takeLaunchedFile();
     },
 
@@ -151,7 +157,8 @@ export function registerFolderImportCard() {
       this.errorMessage = '';
       try {
         const buf = await this.file.arrayBuffer();
-        const resp = await fetch('/jobs/manuscript-import/preview?' + this._manuscriptQuery(), {
+        const extra = this.mode === 'merge' ? { book_id: String(Alpine.store('nav').selectedBookId) } : {};
+        const resp = await fetch('/jobs/manuscript-import/preview?' + this._manuscriptQuery(extra), {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
           body: buf,
@@ -272,7 +279,10 @@ export function registerFolderImportCard() {
         params.set('mode', this.mode);
         params.set('grouping', this.grouping);
         if (this.mode === 'new-book') params.set('book_name', this.bookName.trim());
-        else params.set('book_id', String(Alpine.store('nav').selectedBookId));
+        else {
+          params.set('book_id', String(Alpine.store('nav').selectedBookId));
+          params.set('duplicates', this.duplicates);
+        }
         url = '/jobs/folder-import?' + params.toString();
       }
       try {

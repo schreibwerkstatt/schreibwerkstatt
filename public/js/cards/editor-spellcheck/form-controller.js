@@ -58,6 +58,11 @@ export function createFormFieldSpellcheck({
   let seq = 0;
   let attached = false;
   let lastValueSnapshot = '';
+  // Der Text, zu dem `matches` gehoert. Nicht dasselbe wie lastValueSnapshot
+  // (Text der zuletzt GESENDETEN Pruefung): scheitert diese oder laeuft sie
+  // noch, stammen die Treffer weiter vom aelteren Text, und nur gegen den
+  // stimmen ihre Offsets.
+  let matchesText = '';
 
   function _ensureBadge() {
     if (badge) return badge;
@@ -179,7 +184,7 @@ export function createFormFieldSpellcheck({
   function _renderMatchRow(m) {
     const row = document.createElement('div');
     row.className = 'lt-popover__match';
-    const word = _extractWord(el.value || '', m);
+    const word = _extractWord(matchesText, m);
     const head = document.createElement('div');
     head.className = 'lt-popover__match-head';
     const wordEl = document.createElement('span');
@@ -209,7 +214,7 @@ export function createFormFieldSpellcheck({
       ignoreAll: () => { ignored.add(ignoreAllKey(m)); _afterLocalChange(); },
       // Server filtert beim naechsten Check; bis dahin dieselben Woerter lokal weg.
       dictAdded: () => {
-        matches = matches.filter((x) => _extractWord(el.value || '', x) !== word);
+        matches = matches.filter((x) => _extractWord(matchesText, x) !== word);
         _afterLocalChange();
         _scheduleCheck();
       },
@@ -236,9 +241,9 @@ export function createFormFieldSpellcheck({
     const off = Number(m.offset || 0);
     const len = Number(m.length || 0);
     const value = el.value || '';
-    // Snapshot-Drift (User hat zwischen Check und Klick getippt): steht an der
-    // Stelle nicht mehr genau der gepruefte Text, nicht ersetzen, neu pruefen.
-    if (value.substr(off, len) !== lastValueSnapshot.substr(off, len)) {
+    // Drift (User hat seit dem Check getippt): steht an der Stelle nicht mehr
+    // genau der Text, zu dem der Treffer gehoert, nicht ersetzen, neu pruefen.
+    if (value.substr(off, len) !== matchesText.substr(off, len)) {
       _closePopover();
       _scheduleCheck();
       return;
@@ -295,6 +300,7 @@ export function createFormFieldSpellcheck({
     // Snapshot-Check: User hat waehrend Flight getippt → Match-Offsets stale.
     if ((el.value || '') !== lastValueSnapshot) return;
     matches = result.matches.filter(isSpellingMatch);
+    matchesText = lastValueSnapshot;
     const visibleCount = matches.filter((m) => !isIgnored(ignored, m)).length;
     if (visibleCount === 0) {
       _updateBadge('clean');

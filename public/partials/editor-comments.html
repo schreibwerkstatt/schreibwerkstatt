@@ -23,6 +23,10 @@
          :aria-label="$app.t('share.rail.title')">
     <div class="comment-rail__head">
       <span class="comment-rail__title" x-text="$app.tn('share.comments.countLabel', commentThreads.length + commentGeneralThreads.length)"></span>
+      <button type="button" class="comment-rail__accept-all" x-show="acceptableSuggestionThreads().length > 1"
+              :disabled="_acceptingAll" @click="acceptAllSuggestions()"
+              :data-tip="$app.t('share.comments.suggestion.acceptAllTip')"
+              x-text="$app.tn('share.comments.suggestion.acceptAll', acceptableSuggestionThreads().length)"></button>
       <button type="button" class="icon-btn icon-btn--ghost"
               @click="collapseRail()"
               :data-tip="$app.t('share.rail.collapse')" :aria-label="$app.t('share.rail.collapse')">

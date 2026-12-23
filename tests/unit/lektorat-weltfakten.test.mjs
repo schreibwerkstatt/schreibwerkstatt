@@ -40,3 +40,33 @@ test('Deckel greift', () => {
   const facts = Array.from({ length: 100 }, (_, i) => F({ subjekt: 'Turm', fakt: `Fakt ${i}` }));
   assert.equal(selectPageWorldFacts({ facts, text: 'Turm' }).welt.length, MAX_WELT);
 });
+
+// Prod-Beleg (23.12.): Subjekt «Ben» stand als Teilstring in 8 von 8 Abschnitten
+// («haben», «leben»), als Wort in einem — der Fakt verdrängte Kapitel-Fakten im Deckel.
+test('Subjekt zählt nur als ganzes Wort (Genitiv-s erlaubt)', () => {
+  const facts = [F({ kategorie: 'figur', subjekt: 'Ben', fakt: 'ist Arzt' })];
+  assert.deepEqual(selectPageWorldFacts({ facts, text: 'Wir haben lange gelebt.' }).welt, []);
+  assert.equal(selectPageWorldFacts({ facts, text: 'Dann kam Ben.' }).welt.length, 1);
+  assert.equal(selectPageWorldFacts({ facts, text: 'Bens Mutter lachte.' }).welt.length, 1);
+  const bern = [F({ subjekt: 'Bern', fakt: 'ist Bundesstadt' })];
+  assert.deepEqual(selectPageWorldFacts({ facts: bern, text: 'Sie übernehmen das.' }).welt, []);
+});
+
+test('Paar-Subjekt trifft über jeden Teil, nicht nur den ersten', () => {
+  const facts = [
+    F({ kategorie: 'historie', subjekt: 'Renate und Stefan', fakt: 'sind verheiratet' }),
+    F({ kategorie: 'soziolekt', subjekt: 'Stefan, Oliver', fakt: 'reden im Dialekt' }),
+  ];
+  const r = selectPageWorldFacts({ facts, text: 'Stefan schwieg.' });
+  assert.deepEqual(r.welt.map(f => f.subjekt), ['Renate und Stefan']);
+  assert.deepEqual(r.soziolekte.map(f => f.subjekt), ['Stefan, Oliver']);
+});
+
+test('Zeichendeckel überspringt einen zu langen Fakt, statt die Liste abzubrechen', () => {
+  const facts = [
+    F({ subjekt: 'Turm', fakt: 'kurz' }),
+    F({ subjekt: 'Turm', fakt: 'x'.repeat(5000) }),
+    F({ subjekt: 'Turm', fakt: 'auch kurz' }),
+  ];
+  assert.deepEqual(selectPageWorldFacts({ facts, text: 'Turm' }).welt.map(f => f.fakt), ['kurz', 'auch kurz']);
+});

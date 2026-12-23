@@ -55,10 +55,10 @@
 
       <div class="card-form-row">
         <label class="card-form-label" id="bs-tempus-label" x-text="$app.t('book.settings.tempus')"></label>
-        <div x-data="combobox($app.t('book.settings.tempus'), $app.t('book.settings.tempus.none'))"
+        <div x-data="radioGroup()"
              aria-labelledby="bs-tempus-label"
              x-modelable="value" x-model="bookSettingsErzaehlzeit"
-             x-effect="options = bookSettingsTempusOptions()"
+             x-effect="options = [{ value: '', label: $app.t('book.settings.tempus.none') }, ...bookSettingsTempusOptions()]"
   ></div>
       </div>
 

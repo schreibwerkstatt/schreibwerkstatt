@@ -17,6 +17,12 @@
 const crypto = require('crypto');
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { esmSync } = require('../lib/esm-bridge');
+
+// Normalisierung der Stilmarkierungs-Einstellung: eine Regel für Browser und Server.
+const _styleAnalysis = () => esmSync('public/js/shared/style-analysis.js');
+// Kontaktdaten für Einreichungen: eine Regel für Browser und Server.
+const _authorContact = () => esmSync('public/js/shared/author-contact.js');
 
 const _stmtFindByEmail = db.prepare(`
   SELECT id, email, display_name, avatar_url, global_role, status, language,
@@ -26,7 +32,7 @@ const _stmtFindByEmail = db.prepare(`
          focus_granularity, daily_goal_minutes,
          monthly_budget_usd, budget_mode, ai_profile_id,
          onboarding_state, changelog_seen_version, ideen_auto_check,
-         overview_tools_collapsed
+         overview_tools_collapsed, name_autocomplete, style_marks, contact_json
     FROM app_users
    WHERE email = ?
 `);
@@ -52,6 +58,18 @@ const _stmtSetDisplayName = db.prepare(`
 `);
 const _stmtSetOverviewToolsCollapsed = db.prepare(`
   UPDATE app_users SET overview_tools_collapsed = ? WHERE email = ?
+`);
+const _stmtSetNameAutocomplete = db.prepare(`
+  UPDATE app_users SET name_autocomplete = ? WHERE email = ?
+`);
+const _stmtSetStyleMarks = db.prepare(`
+  UPDATE app_users SET style_marks = ? WHERE email = ?
+`);
+const _stmtSetContact = db.prepare(`
+  UPDATE app_users SET contact_json = ? WHERE email = ?
+`);
+const _stmtContactOf = db.prepare(`
+  SELECT contact_json FROM app_users WHERE email = ?
 `);
 
 const _stmtTouchLastSeen = db.prepare(`
@@ -131,7 +149,7 @@ function setAiProfile(email, profileId) {
 
 // Onboarding-Fortschritt (persistierter Teil: welcomeDismissed/completed) als
 // JSON-Blob. NULL = noch nichts weggeklickt/abgeschlossen. Die Checklisten-
-// Schritte selbst werden aus echtem State abgeleitet (routes/usersettings.js),
+// Schritte selbst werden aus echtem State abgeleitet (db/onboarding.js),
 // nicht hier gespeichert.
 const _stmtSetOnboarding = db.prepare(`
   UPDATE app_users SET onboarding_state = ? WHERE email = ?
@@ -205,7 +223,7 @@ const _stmtInviteMarkReminded = db.prepare(`
 `);
 
 const _stmtInviteFindActiveByEmail = db.prepare(`
-  SELECT id, invite_token, expires_at FROM user_invites
+  SELECT id, invite_token, expires_at, global_role, invited_by FROM user_invites
    WHERE email = ? AND revoked_at IS NULL AND accepted_at IS NULL
 `);
 
@@ -273,7 +291,7 @@ function _inheritedAiProfileId(inviterEmail) {
 
 // Einladen ist Opt-in: neue Konten duerfen nicht von sich aus weitere Leute
 // einladen, der Admin schaltet es pro User frei. Admins laden unabhaengig
-// davon immer ein (Gate in routes/usersettings.js#POST /invite).
+// davon immer ein (Gate in routes/usersettings/invite.js).
 function createUser({ email, displayName = null, globalRole = 'user', status = 'active', language = 'de', canInviteUsers = 0, invitedBy = null, aiProfileId = undefined, markChangelogSeen = true }) {
   const e = _normEmail(email);
   if (!e) throw new Error('createUser: email required');
@@ -345,6 +363,52 @@ function setOverviewToolsCollapsed(email, collapsed) {
   const e = _normEmail(email);
   if (!e) return;
   _stmtSetOverviewToolsCollapsed.run(collapsed ? 1 : 0, e);
+}
+
+/** Namens-Autovervollständigung im Notebook-Editor an (true) oder aus (false). */
+function setNameAutocomplete(email, on) {
+  const e = _normEmail(email);
+  if (!e) return;
+  _stmtSetNameAutocomplete.run(on ? 1 : 0, e);
+}
+
+/** Live-Stilmarkierungen im Notebook-Editor: Einstellung des Kontos,
+ *  normalisiert (public/js/shared/style-analysis.js#normalizeStyleMarkPrefs —
+ *  dieselbe Regel wie im Browser). NULL in der Spalte = Default (aus). */
+function styleMarksOf(user) {
+  let raw = null;
+  try { raw = user?.style_marks ? JSON.parse(user.style_marks) : null; } catch { raw = null; }
+  return _styleAnalysis().normalizeStyleMarkPrefs(raw);
+}
+
+/** Einstellung der Stilmarkierungen speichern (normalisiert); `null` setzt zurück. */
+function setStyleMarks(email, prefs) {
+  const e = _normEmail(email);
+  if (!e) return;
+  _stmtSetStyleMarks.run(prefs == null ? null : JSON.stringify(_styleAnalysis().normalizeStyleMarkPrefs(prefs)), e);
+}
+
+/** Kontaktdaten des Kontos für Einreichungen (public/js/shared/author-contact.js),
+ *  normalisiert; nie gesetzt = alle Felder leer. Nimmt die User-Zeile oder eine E-Mail. */
+function contactOf(userOrEmail) {
+  let json = null;
+  if (userOrEmail && typeof userOrEmail === 'object') json = userOrEmail.contact_json;
+  else {
+    const e = _normEmail(userOrEmail);
+    json = e ? _stmtContactOf.get(e)?.contact_json : null;
+  }
+  let raw = null;
+  try { raw = json ? JSON.parse(json) : null; } catch { raw = null; }
+  return _authorContact().normalizeContact(raw);
+}
+
+/** Kontaktdaten speichern (normalisiert); `null` oder lauter leere Felder setzt zurück. */
+function setContact(email, contact) {
+  const e = _normEmail(email);
+  if (!e) return;
+  const ac = _authorContact();
+  const c = contact == null ? null : ac.normalizeContact(contact);
+  _stmtSetContact.run(c && ac.hasContact(c) ? JSON.stringify(c) : null, e);
 }
 
 /** Summiert aktive Sekunden fuer (user, Tag) in user_activity. */
@@ -436,6 +500,13 @@ function createInvite({ email, globalRole = 'user', invitedBy, expiresInDays = 1
   return findInviteByToken(token);
 }
 
+/** Offene (weder widerrufene noch angenommene) Einladung einer Adresse, sonst null.
+ *  Abgelaufene zählen mit: die Partial-UNIQUE kennt kein Ablaufdatum. */
+function findOpenInviteByEmail(email) {
+  const e = _normEmail(email);
+  return e ? (_stmtInviteFindActiveByEmail.get(e) || null) : null;
+}
+
 function findInviteByToken(token) {
   if (!token || typeof token !== 'string') return null;
   return _stmtInviteFind.get(token) || null;
@@ -513,11 +584,11 @@ function ensureAdminFromEnv() {
 
 module.exports = {
   getUser, listUsers, getUserListRow, getActiveAdminEmails, createUser, touchLogin,
-  touchUserLastSeen, updateUserSettings, setDisplayName, setOverviewToolsCollapsed, addUserActivity,
+  touchUserLastSeen, updateUserSettings, setDisplayName, setOverviewToolsCollapsed, setNameAutocomplete, styleMarksOf, setStyleMarks, contactOf, setContact, addUserActivity,
   setStatus, setGlobalRole, setCanInviteUsers, setBudget, softDeleteUser,
   setAiProfile, setOnboardingState, setChangelogSeen,
   recordAuditEvent, listAuditForUser,
-  createInvite, findInviteByToken, findInviteById, inviteStatus,
+  createInvite, findOpenInviteByEmail, findInviteByToken, findInviteById, inviteStatus,
   acceptInvite, revokeInvite, listActiveInvites,
   markInviteClicked, markInviteReminded,
   ensureAdminFromEnv,

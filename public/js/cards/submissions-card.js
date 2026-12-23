@@ -11,13 +11,23 @@ import { setupCardLifecycle } from './card-lifecycle.js';
 import { memoMethods } from './card-memo.js';
 import { loadToken } from './book-guard.js';
 import { fetchJson, sendJson, formatIsoDay, localIsoDate } from '../utils.js';
+import { scrollToWhenReady } from '../utils/scroll-when-ready.js';
 import { tFetchError } from '../i18n.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
+import { coverLetterState, coverLetterMethods } from './submissions-cover-letter.js';
+import { submissionPackageState, submissionPackageMethods } from './submissions-package.js';
 import {
-  SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS,
-  submissionStatusBadge, isFollowUpDue, emptySubmissionDraft,
-  draftFromSubmission, submissionBody, submissionCounts,
+  SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, SUBMISSION_FILTERS,
+  CLOSED_SUBMISSION_STATUSES, RESPONSE_STATUSES,
+  submissionStatusBadge, isFollowUpDue, isSubmissionOpen, emptySubmissionDraft,
+  draftFromSubmission, submissionBody, submissionCounts, submissionFilterCounts,
+  matchesSubmissionFilter, submissionStatusOrder, submissionKindIcon,
+  submissionDateIssue, statusDateDefaults, quickStatusBody, daysBetween, addWeeksIso,
+  LESEPROBE_UNITS, LESEPROBE_MAX_N, DEFAULT_LESEPROBE, LESEPROBE_COUNT_KEY,
 } from '../book/submissions.js';
+
+// Nachfass-Abstände (Wochen) für die Schnellwahl in Formular und Aktionsmenü.
+const FOLLOW_UP_WEEKS = [4, 8, 12];
 
 // Server-Feldname → Label-Key des Formulars (für Feldfehler).
 const SUBMISSION_FIELD_LABELS = {
@@ -37,6 +47,10 @@ export function registerSubmissionsCard() {
   window.Alpine.data('submissionsCard', () => ({
     // Aktionsmenü je Zeile (action-menu.js); Ziel = submission.id.
     ...actionMenuState(),
+    // Anschreiben-Dialog je Einreichung (submissions-cover-letter.js).
+    ...coverLetterState(),
+    // Unterlagen-Paket als ZIP (submissions-package.js).
+    ...submissionPackageState(),
     submissions: [],
     subError: '',
     subBusy: false,
@@ -44,36 +58,51 @@ export function registerSubmissionsCard() {
     subEditingId: null,
     subDraft: emptySubmissionDraft(''),
     subFormError: '',
+    // Ein anderer Tab/Mitautor hat die offene Einreichung inzwischen gespeichert
+    // (409): das Formular zeigt den Hinweis, erneutes Speichern überschreibt.
+    subConflict: false,
+    // Listenfilter (SUBMISSION_FILTERS); pro Buch nicht gemerkt.
+    subFilter: 'all',
     _memos: {},
+    // Kartenwurzel (aus verschachtelten Scopes zeigt this.$root sonst daneben).
+    _subRootEl: null,
     // Lade-Token (book-guard.js#loadToken).
     _subLoadSeq: 0,
     _lifecycle: null,
 
     init() {
+      this._subRootEl = this.$el;
+      // Offener Dialog hielte das Dokument inert, auch wenn die Karte zugeht.
+      this.$watch(() => window.__app?.showSubmissionsCard, (v) => { if (!v) this.$refs.coverLetterDialog?.close(); });
       this._lifecycle = setupCardLifecycle(this, {
         name: 'submissions',
         showFlag: 'showSubmissionsCard',
         load: () => this.loadSubmissions(),
         wake: () => this.loadSubmissions(),
-        resetState: () => ({
+        // Buchwechsel: ein laufendes Paket gehört zum alten Buch (Poll stoppen).
+        resetState: () => (this.closeSubmissionPackage(), {
           submissions: [],
           subError: '',
           subBusy: false,
           subEditingId: null,
           subDraft: emptySubmissionDraft(''),
           subFormError: '',
+          subConflict: false,
+          subFilter: 'all',
           _memos: {},
         }),
         resetStateView: () => ({
           subError: '',
           subEditingId: null,
           subFormError: '',
+          subConflict: false,
         }),
       });
     },
 
     destroy() {
       this.closeActionMenu();
+      this.closeSubmissionPackage();
       this._lifecycle?.destroy();
     },
 
@@ -96,22 +125,66 @@ export function registerSubmissionsCard() {
     // ── Anzeige ────────────────────────────────────────────────────────────
     _today() { return localIsoDate(); },
 
+    // Alle Zeilen mit Anzeige- und Sortierfeldern; subVisibleRows() filtert.
     subRows() {
       const locale = window.Alpine.store('shell').uiLocale;
       // Der Tag gehört in die Deps: über Mitternacht offen wird «nachfassen» fällig.
       const today = this._today();
       return this._memo('rows', [this.submissions, locale, today], () => {
         const app = window.__app;
-        return this.submissions.map(s => ({
-          ...s,
-          _kindLabel: app.t('submissions.kind.' + s.kind),
-          _statusLabel: app.t('submissions.status.' + s.status),
-          _due: isFollowUpDue(s, today),
-          // Sortierschlüssel: leeres Datum ans Ende statt an den Anfang.
-          _sent: s.sent_on || '',
-          _followUp: s.follow_up_on || '',
-        }));
+        return this.submissions.map(s => {
+          const closed = CLOSED_SUBMISSION_STATUSES.includes(s.status);
+          return {
+            ...s,
+            _kindLabel: app.t('submissions.kind.' + s.kind),
+            _kindIcon: submissionKindIcon(s.kind),
+            _statusLabel: app.t('submissions.status.' + s.status),
+            _statusOrder: submissionStatusOrder(s.status),
+            _due: isFollowUpDue(s, today),
+            _closed: closed,
+            // Sortierschlüssel als Datum: leeres Datum (null) sinkt in beide
+            // Richtungen ans Ende (sortable-table.js#sortRows).
+            _sent: s.sent_on || null,
+            _followUp: s.follow_up_on || null,
+            _wait: this._subWaitText(s, today),
+            _notesPreview: this._subNotesPreview(s.notes),
+          };
+        });
       });
+    },
+
+    subVisibleRows() {
+      const today = this._today();
+      return this._memo('visible', [this.subRows(), this.subFilter, today],
+        () => this.subRows().filter(s => matchesSubmissionFilter(s, this.subFilter, today)));
+    },
+
+    // «seit 3 Wochen offen» / «Antwort nach 12 Tagen» — die Zahl, die man sonst
+    // aus zwei Daten im Kopf rechnet.
+    _subWaitText(s, today) {
+      const app = window.__app;
+      if (isSubmissionOpen(s)) {
+        const d = daysBetween(s.sent_on, today);
+        if (d === 0) return app.t('submissions.wait.today');
+        return d != null && d > 0 ? app.t('submissions.wait.open', { span: this._subSpan(d) }) : '';
+      }
+      if (RESPONSE_STATUSES.includes(s.status)) {
+        const d = daysBetween(s.sent_on, s.response_on);
+        if (d === 0) return app.t('submissions.wait.sameDay');
+        return d != null && d > 0 ? app.t('submissions.wait.answered', { span: this._subSpan(d) }) : '';
+      }
+      return '';
+    },
+
+    // Unter zwei Wochen in Tagen, darüber in ganzen Wochen.
+    _subSpan(days) {
+      const app = window.__app;
+      return days < 14 ? app.tn('submissions.span.days', days) : app.tn('submissions.span.weeks', Math.floor(days / 7));
+    },
+
+    _subNotesPreview(notes) {
+      const t = String(notes || '').replace(/\s+/g, ' ').trim();
+      return t.length > 120 ? t.slice(0, 119) + '…' : t;
     },
 
     subCounts() {
@@ -119,14 +192,53 @@ export function registerSubmissionsCard() {
       return this._memo('counts', [this.submissions, today], () => submissionCounts(this.submissions, today));
     },
 
-    subCountsLine() {
+    // Kennzahl-Kacheln über der Tabelle.
+    subStatTiles() {
       const c = this.subCounts();
       const app = window.__app;
-      const parts = [app.tn('submissions.count.total', c.total)];
-      if (c.open) parts.push(app.tn('submissions.count.open', c.open));
-      if (c.due) parts.push(app.tn('submissions.count.due', c.due));
-      if (c.zusage) parts.push(app.tn('submissions.count.zusage', c.zusage));
-      return parts.join(' · ');
+      const span = (d) => (d == null ? '' : this._subSpan(d));
+      return [
+        { key: 'open', value: c.open, label: app.t('submissions.stat.open'),
+          sub: c.due ? app.tn('submissions.stat.openDue', c.due) : app.t('submissions.stat.openNone'), warn: c.due > 0 },
+        { key: 'zusage', value: c.zusage, label: app.t('submissions.stat.zusage'),
+          sub: c.byStatus.angefordert ? app.tn('submissions.stat.requested', c.byStatus.angefordert) : '' },
+        { key: 'absage', value: c.absage, label: app.t('submissions.stat.absage'),
+          sub: c.byStatus.keine_antwort ? app.tn('submissions.stat.noAnswer', c.byStatus.keine_antwort) : '' },
+        { key: 'time', value: c.responseDays == null ? '—' : span(c.responseDays), label: app.t('submissions.stat.responseTime'),
+          sub: c.oldestOpenDays ? app.t('submissions.stat.oldestOpen', { span: span(c.oldestOpenDays) }) : '' },
+      ];
+    },
+
+    // Verteilungsbalken: ein Segment je vorkommendem Status, in Ablauf-Reihenfolge.
+    subDistSegments() {
+      const c = this.subCounts();
+      const app = window.__app;
+      return SUBMISSION_STATUSES.filter(st => c.byStatus[st] > 0)
+        .map(st => ({ status: st, n: c.byStatus[st], label: app.t('submissions.status.' + st) }));
+    },
+
+    subDistLabel() {
+      return this.subDistSegments().map(s => `${s.label}: ${s.n}`).join(', ');
+    },
+
+    subFilterChips() {
+      const today = this._today();
+      const counts = this._memo('filterCounts', [this.submissions, today], () => submissionFilterCounts(this.submissions, today));
+      const app = window.__app;
+      return SUBMISSION_FILTERS
+        .filter(f => f === 'all' || f === this.subFilter || counts[f] > 0)
+        .map(f => ({ key: f, n: counts[f], label: app.t('submissions.filter.' + f) }));
+    },
+
+    setSubFilter(f) {
+      this.subFilter = this.subFilter === f && f !== 'all' ? 'all' : f;
+    },
+
+    // Hinweis-Streifen: fällige Nachfass-Termine, solange der Filter sie nicht schon zeigt.
+    subDueBannerText() {
+      const c = this.subCounts();
+      if (!c.due || this.subFilter === 'due') return '';
+      return window.__app.tn('submissions.dueBanner', c.due);
     },
 
     subDay(iso) {
@@ -147,9 +259,27 @@ export function registerSubmissionsCard() {
 
     subMaterials() { return SUBMISSION_MATERIALS; },
 
-    subMaterialLabels(s) {
+    subFollowUpWeeks() { return FOLLOW_UP_WEEKS; },
+
+    // Schnellwahl im Formular: Nachfassen n Wochen nach dem Versand (ohne
+    // Versanddatum ab heute).
+    setSubDraftFollowUp(weeks) {
+      this.subDraft.follow_up_on = addWeeksIso(this.subDraft.sent_on || this._today(), weeks);
+    },
+
+    // Statuswahl im Formular: leere Daten wie beim Schnellwechsel vorbelegen.
+    onSubDraftStatus(status) {
+      if (!status) return;
+      this.subDraft.status = status;
+      Object.assign(this.subDraft, statusDateDefaults(this.subDraft, status, this._today()));
+    },
+
+    // Datumsreihenfolge live im Formular (der Server prüft dasselbe).
+    subDraftDateIssue() {
+      const field = submissionDateIssue(this.subDraft);
+      if (!field) return '';
       const app = window.__app;
-      return (s.materials || []).map(m => app.t('submissions.material.' + m)).join(', ');
+      return app.t('submissions.dateOrder', { field: app.t(SUBMISSION_FIELD_LABELS[field]) });
     },
 
     toggleSubMaterial(m) {
@@ -163,23 +293,44 @@ export function registerSubmissionsCard() {
       return !!s && s.kind === 'verlag' && s.status === 'zusage';
     },
 
+    // Schreibrecht im Buch (routes/submissions.js: editor). Viewer sehen die
+    // Liste ohne Formular, Menü und Schnellwechsel.
+    subCanEdit() { return window.__app.canEdit?.() !== false; },
+
     // ── Formular ───────────────────────────────────────────────────────────
     startCreateSubmission() {
+      if (!this.subCanEdit()) return;
       this.subEditingId = 'new';
       this.subDraft = emptySubmissionDraft(this._today());
       this.subFormError = '';
+      this.subConflict = false;
+      this._subRevealForm();
     },
 
     startEditSubmission(s) {
-      if (!s) return;
+      if (!s || !this.subCanEdit()) return;
       this.subEditingId = s.id;
       this.subDraft = draftFromSubmission(s);
       this.subFormError = '';
+      this.subConflict = false;
+      this._subRevealForm();
+    },
+
+    // Das Formular steht über der Tabelle: wer eine Zeile weiter unten
+    // anklickt, sähe sonst nicht, dass es aufging.
+    _subRevealForm() {
+      const root = this._subRootEl;
+      if (!root) return;
+      scrollToWhenReady(() => {
+        const el = root.querySelector('.submissions-form');
+        return el && el.offsetParent !== null ? el : null;
+      }, { block: 'nearest' });
     },
 
     cancelSubmissionEdit() {
       this.subEditingId = null;
       this.subFormError = '';
+      this.subConflict = false;
     },
 
     subEditingRow() {
@@ -187,7 +338,8 @@ export function registerSubmissionsCard() {
     },
 
     subCanSave() {
-      return !this.subBusy && String(this.subDraft.recipient || '').trim() !== '';
+      return !this.subBusy && String(this.subDraft.recipient || '').trim() !== ''
+        && !submissionDateIssue(this.subDraft);
     },
 
     async saveSubmission() {
@@ -202,22 +354,78 @@ export function registerSubmissionsCard() {
         if (isNew) await sendJson(`/submissions/${bookId}`, 'POST', body);
         else await sendJson(`/submissions/${bookId}/${this.subEditingId}`, 'PATCH', body);
         this.subEditingId = null;
+        this.subConflict = false;
         await this.loadSubmissions();
       } catch (e) {
-        this.subFormError = this._subErrorText(e);
+        if (e?.code === 'SUBMISSION_CONFLICT' || e?.body?.error_code === 'SUBMISSION_CONFLICT') {
+          // Den fremden Stand als neue Basis nehmen: ein zweites Speichern
+          // überschreibt ihn bewusst, «Übernehmen» lädt ihn ins Formular.
+          const fresh = e.body?.submission;
+          if (fresh?.updated_at) this.subDraft.expected_updated_at = fresh.updated_at;
+          this.subConflict = true;
+          this.subFormError = '';
+          await this.loadSubmissions();
+        } else {
+          this.subFormError = this._subErrorText(e);
+        }
       } finally {
         this.subBusy = false;
       }
     },
 
+    // Konflikt: den gespeicherten Stand der anderen Seite ins Formular holen.
+    takeSubmissionRemote() {
+      const row = this.subEditingRow();
+      if (!row) { this.cancelSubmissionEdit(); return; }
+      this.subDraft = draftFromSubmission(row);
+      this.subConflict = false;
+    },
+
+    // ── Schnellwechsel aus dem Aktionsmenü ─────────────────────────────────
+    async _subPatch(s, body) {
+      const bookId = window.Alpine.store('nav').selectedBookId;
+      if (!s || !bookId || this.subBusy) return;
+      this.subBusy = true;
+      try {
+        await sendJson(`/submissions/${bookId}/${s.id}`, 'PATCH', body);
+        this.subError = '';
+      } catch (e) {
+        this.subError = e?.body?.error_code === 'SUBMISSION_CONFLICT'
+          ? window.__app.t('submissions.conflict.quick') : this._subErrorText(e);
+      } finally {
+        this.subBusy = false;
+      }
+      await this.loadSubmissions();
+    },
+
+    setSubmissionStatus(s, status) {
+      if (!s || s.status === status) return;
+      return this._subPatch(s, quickStatusBody(s, status, this._today()));
+    },
+
+    // Nachfassen in n Wochen ab heute (die Einreichung ist schon unterwegs).
+    setSubmissionFollowUp(s, weeks) {
+      if (!s) return;
+      const body = { follow_up_on: addWeeksIso(this._today(), weeks) };
+      if (s.updated_at) body.expected_updated_at = s.updated_at;
+      return this._subPatch(s, body);
+    },
+
+    subMenuStatuses() { return SUBMISSION_STATUSES; },
+
+    // Nachfassen ergibt nur Sinn, solange die Antwort aussteht.
+    subCanQuickFollowUp(s) { return isSubmissionOpen(s); },
+
     // Feldfehler des Servers (INVALID_VALUE + field) mit dem Feld-Label des
     // Formulars statt dem Spaltennamen.
     _subErrorText(e) {
-      const field = e?.code === 'INVALID_VALUE' ? e.body?.params?.field : null;
+      const code = e?.code || e?.body?.error_code;
+      const field = code === 'INVALID_VALUE' || code === 'SUBMISSION_DATE_ORDER' ? e.body?.params?.field : null;
       const labelKey = field && SUBMISSION_FIELD_LABELS[field];
       if (!labelKey) return tFetchError(e);
       const app = window.__app;
-      return app.t('submissions.invalidField', { field: app.t(labelKey) });
+      return app.t(code === 'SUBMISSION_DATE_ORDER' ? 'submissions.dateOrder' : 'submissions.invalidField',
+        { field: app.t(labelKey) });
     },
 
     async deleteSubmission(s) {
@@ -271,7 +479,7 @@ export function registerSubmissionsCard() {
     // ── Aktionsmenü ────────────────────────────────────────────────────────
     // Im Formular dieser Zeile bleibt der native Rechtsklick (Textfelder).
     subOpenMenu(ev, s) {
-      if (this.subEditingId === s.id) return;
+      if (this.subEditingId === s.id || !this.subCanEdit()) return;
       this.openActionMenu(ev, 'sub:' + s.id, s.id);
     },
     subMenuItem() {
@@ -280,5 +488,26 @@ export function registerSubmissionsCard() {
 
     ...memoMethods,
     ...actionMenuMethods,
+    // Verlangte Leseprobe im Formular: «keine Vorgabe» oder Kapitel/Normseiten.
+    subLeseprobeUnitOptions() {
+      const t = window.__app.t.bind(window.__app);
+      return [{ value: '', label: t('submissions.leseprobe.unit.none') },
+        ...LESEPROBE_UNITS.map(u => ({ value: u, label: t('submissions.leseprobe.unit.' + u) }))];
+    },
+    subLeseprobeMax() { return LESEPROBE_MAX_N; },
+    // Erste Wahl einer Einheit belegt einen üblichen Umfang vor (3 Kapitel / 30 Normseiten).
+    onSubLeseprobeUnit(unit) {
+      if (unit && !(Number(this.subDraft.leseprobe_n) > 0)) {
+        this.subDraft.leseprobe_n = unit === 'chapters' ? 3 : DEFAULT_LESEPROBE.n;
+      }
+    },
+    subLeseprobeHint() {
+      const app = window.__app;
+      return this.subDraft.leseprobe_unit
+        ? app.t('submissions.field.leseprobe.hint')
+        : app.t('submissions.field.leseprobe.default', { unit: app.tn(LESEPROBE_COUNT_KEY[DEFAULT_LESEPROBE.unit], DEFAULT_LESEPROBE.n) });
+    },
+    ...coverLetterMethods,
+    ...submissionPackageMethods,
   }));
 }

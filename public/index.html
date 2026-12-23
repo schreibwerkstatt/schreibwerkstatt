@@ -140,8 +140,12 @@
   <link rel="stylesheet" href="css/editor/notebook/lektorat.css">
   <link rel="stylesheet" href="css/editor/notebook/comments-rail.css">
   <link rel="stylesheet" href="css/editor/notebook/entities.css">
+  <link rel="stylesheet" href="css/editor/notebook/style-marks.css">
+  <link rel="stylesheet" href="css/editor/notebook/name-complete.css">
+  <link rel="stylesheet" href="css/editor/notebook/readability-gutter.css">
   <link rel="stylesheet" href="css/editor/notebook/page-head.css">
   <link rel="stylesheet" href="css/editor/reference-slot.css">
+  <link rel="stylesheet" href="css/editor/ablage.css">
   <link rel="stylesheet" href="css/editor/synonym-menu.css">
   <link rel="stylesheet" href="css/editor/figur-lookup.css">
   <link rel="stylesheet" href="css/editor/spellcheck.css">
@@ -198,6 +202,8 @@
   <link rel="stylesheet" href="css/book/header-actions.css">
   <link rel="stylesheet" href="css/book/header-sprint.css">
   <link rel="stylesheet" href="css/book/submissions.css">
+  <link rel="stylesheet" href="css/book/druckreife.css">
+  <link rel="stylesheet" href="css/book/submissions-cover-letter.css">
   <link rel="stylesheet" href="css/book/buchorganizer.css">
   <link rel="stylesheet" href="css/book/sync-dialogs.css">
   <link rel="stylesheet" href="css/book/plot/board.css">
@@ -329,6 +335,7 @@
   <link rel="modulepreload" href="js/cards/book-organizer-card.js">
   <link rel="modulepreload" href="js/cards/chat-card.js">
   <link rel="modulepreload" href="js/cards/reference-card.js">
+  <link rel="modulepreload" href="js/cards/ablage-card.js">
   <link rel="modulepreload" href="js/cards/figuren-card.js">
   <link rel="modulepreload" href="js/cards/figur-werkstatt-card.js">
   <link rel="modulepreload" href="js/cards/orte-card.js">
@@ -692,7 +699,7 @@
 <div id="partial-bookoverview"></div>
 <div id="partial-buchreview"></div>
 <!-- Splits mit Leiste (layout/aside-split.css): Kapitelreview | Kapitel-Ideen
-     und Editor | Chat/Ideen/Referenz. Ob die Leiste steht, sagen die Root-
+     und Editor | Chat/Ideen/Referenz/Ablage. Ob die Leiste steht, sagen die Root-
      Getter kapitelAsideOpen / editorAsideOpen (app-root-getters.js). -->
 <div class="aside-split main-aside-split" x-aside-resize :class="{ 'aside-split--on': kapitelAsideOpen }">
   <div id="partial-kapitelreview" class="display-contents"></div>
@@ -725,6 +732,7 @@
   <div id="partial-chat" class="display-contents"></div>
   <div id="partial-ideen" class="display-contents"></div>
   <div id="partial-reference" class="display-contents"></div>
+  <div id="partial-ablage" class="display-contents"></div>
 </div>
 <div id="partial-book-settings"></div>
 <div id="partial-snapshots"></div>
@@ -738,6 +746,7 @@
 <div id="partial-folder-import"></div>
 <div id="partial-share-links"></div>
 <div id="partial-submissions"></div>
+<div id="partial-druckreife"></div>
 <div id="partial-user-settings"></div>
 <div id="partial-my-stats"></div>
 <div id="partial-autorenprofil"></div>

@@ -1,7 +1,8 @@
 <!-- @expects page -->
 <!--
   Geteilte Aktions-Spalte einer Organizer-Seitenzeile: Sync-Provider-Badges,
-  „Verschieben nach Kapitel", „In anderes Buch" und Löschen. Identisch in der
+  „Verschieben nach Kapitel", „In anderes Buch" und das Aktionsmenü (⋯,
+  organizer-menu.html — dort auch Löschen). Identisch in der
   Solo-Liste und allen drei Kapitel-Tiefen → SSoT als string-seitiger Fragment-
   Include (Marker @include organizer-page-actions, app-ui.js#_resolveIncludes),
   pro x-for-Iteration geklont. `page` + `$syncProviders` stammen aus dem
@@ -119,5 +120,6 @@
     </button>
   </div>
 </template>
-<button type="button" class="organizer-delete-btn" @click="deletePage(page.id)" :disabled="organizerSaving"
-        :data-tip="$app.t('bookOrganizer.deletePage')" :aria-label="$app.t('bookOrganizer.deletePage')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#trash"/></svg></button>
+<button type="button" class="icon-btn icon-btn--ghost organizer-menu-btn" aria-haspopup="menu"
+        :aria-expanded="isActionMenuOpen('org:page:' + page.id)" @click="orgOpenMenu($event, 'page', page.id)"
+        :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>

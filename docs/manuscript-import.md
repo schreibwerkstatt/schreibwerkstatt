@@ -1,6 +1,6 @@
 # Manuskript-Import (Word/ODT nach Überschriften-Ebenen)
 
-Ein **einzelnes** Dokument (`.docx`, `.doc`, `.odt`, `.abw`) wird an seinen Überschriften-Ebenen in Kapitel und Seiten zerlegt. Import-Art `manuscript` in der Import-Karte, neben dem [Folder-Import](folder-import.md) (Tagebuch-ZIP) und dem [`.swbook`-Bundle](book-migration.md); die drei teilen sich Karte, Drop-Zone und Job-Polling, sonst nichts.
+Ein **einzelnes** Dokument (`.docx`, `.doc`, `.odt`, `.abw`) wird an seinen Überschriften-Ebenen in Kapitel und Seiten zerlegt. Import-Art `manuscript` in der Import-Karte, neben dem [Folder-Import](folder-import.md) (Tagebuch-ZIP) und dem [`.swbook`-Bundle](book-migration.md); die drei teilen sich Karte, Drop-Zone und Job-Polling, sonst nichts. Ein mit Änderungsverfolgung überarbeitetes Word-Dokument zu einem **bestehenden** Buch ist kein Manuskript-Import, sondern ein [Word-Rücklauf](word-review.md) (Word-Export-Karte).
 
 **Warum konfigurierbar:** Es gibt keine Konvention, an der ein Parser erkennen könnte, ob ein `h2` ein Unterkapitel oder eine Seite sein soll — das hängt daran, wie der Autor sein Dokument gegliedert hat. Eine feste Abbildung wäre für die Hälfte aller Manuskripte falsch, und die Korrektur danach wären hunderte Handgriffe im Buchorganizer. Also entscheidet der User pro Ebene, **bevor** etwas angelegt wird.
 
@@ -31,7 +31,8 @@ Regeln, die dabei aus der Praxis kommen und nicht aus dem Datenmodell:
 - **Text vor der ersten Überschrift** (Vorwort, Motto) landet auf einer eigenen Seite statt verworfen zu werden.
 - **Ein Kapitel ohne Seiten-Überschrift** bekommt genau eine Seite, die den Kapitelnamen trägt — ein Kapitel ohne Seite hätte keinen Ort für seinen Text.
 - **Fehlende Elternebene** (`h2 = subchapter`, aber das Dokument beginnt mit `h2`) zieht die Tiefe hoch statt das Kapitel zu verwerfen; Warnung `DEPTH_CLAMPED`.
-- **Kein Text geht verloren:** eine Kapitel-Überschrift mit `keepHeadings` wartet als Prefix auf die nächste Seite des Kapitels; kommt keine, wird sie selbst zur Seite.
+- **Kein Text geht verloren:** eine Kapitel-Überschrift mit `keepHeadings` wartet als Prefix auf die nächste Seite des Kapitels oder eines seiner Unterkapitel (ein Teil-Titel steht so vor dem ersten Unterkapitel). Wird das Kapitel geschlossen, bevor eine Seite kam — nächstes Kapitel gleicher oder höherer Ebene, Dokumentende —, wird sie selbst zur Seite **dieses** Kapitels; sie rutscht nie in den Nachbarn.
+- **Loser Text zwischen Blöcken** (Text ausserhalb eines Absatzes) wird escaped und zusammenhängend zu einem `<p>` — `textContent` ist dekodiert, und linkedom zerlegt solchen Text an Entities in mehrere Knoten.
 - **`MAX_NODES = 5000`** als Reissleine gegen entartete Dokumente (jede Zeile eine Überschrift) — Warnung `TOO_MANY_NODES`. Danach entsteht keine neue Struktur mehr, aber auch kein Abbruch: der zuletzt offene Abschnitt nimmt den Rest auf, Überschriften als Inhalt (höchstens ein Überlauf-Abschnitt kommt hinzu).
 
 `countHeadings(html)` zählt die Ebenen unabhängig von der Zuordnung. Das ist die Zeile «im Dokument gefunden: 2× Überschrift 1, 4× Überschrift 2» in der Vorschau — ohne sie rät der User, welche Ebenen sein Dokument überhaupt benutzt.
@@ -40,10 +41,10 @@ Die Zuordnung reist als Positions-String `chapter,page,content,content,content,c
 
 ## Zwei Eintrittspunkte, eine Logik — [routes/jobs/manuscript-import.js](../routes/jobs/manuscript-import.js)
 
-- **`POST /jobs/manuscript-import/preview`** — synchron, schreibt nichts. Liefert `chapterCount`, `pageCount`, `headingCounts`, die Gliederung (Namen + Zeichenzahl, **kein** HTML — der Body eines Romans soll nicht zweimal über die Leitung) und `outlineTruncated` ab `PREVIEW_NODE_CAP = 400` Knoten. **Kein KI-Call**, darum ausserhalb der Job-Queue (Muster wie `/sources/lookup`).
+- **`POST /jobs/manuscript-import/preview`** — synchron, schreibt nichts. Liefert `chapterCount`, `pageCount`, `headingCounts`, die Gliederung (Namen + Zeichenzahl, **kein** HTML — der Body eines Romans soll nicht zweimal über die Leitung) und `outlineTruncated` ab `PREVIEW_NODE_CAP = 400` Knoten. **Kein KI-Call**, darum ausserhalb der Job-Queue (Muster wie `/sources/lookup`). Optional `book_id` (Zielbuch beim Einfügen, verlangt `editor`): Abschnitte und Kapitel ohne eigene Überschrift heissen dann in dessen Sprache («Abschnitt»/«Section») — ohne `book_id` in der Sprache, die ein neues Buch des Users bekäme. Vorschau und Job rufen dafür dieselbe Funktion (`_fallbackNames`). Je User läuft höchstens eine Vorschau (`429 PREVIEW_PENDING`): sie parst bis zu 50 MB synchron.
 - **`POST /jobs/manuscript-import`** — Job-Queue, legt an. Query: `filename` (Pflicht, bestimmt den Parser), `map`, `keep_headings=1`, `mode` (`new-book`/`merge`), `book_name` bzw. `book_id`.
 
-Body ist in beiden Fällen das rohe Dokument (`application/octet-stream`, Limit 50 MB). Der Buffer landet in `manuscriptBuffers` ([lib/import-buffers.js](../lib/import-buffers.js)#`ImportBufferStore`, TTL 30 min: ein offener Upload pro User, Summe über alle User gedeckelt) und wird vom Worker konsumiert — Muster wie der Folder-Import. Ein neues Buch entsteht über `createOwnedBook` ([lib/book-create.js](../lib/book-create.js)), Buch + Owner-Grant als Einheit. Die angelegte Gliederung schreibt der Worker am Ende **einmal** in `book_order` (`contentStore.appendImportedTree`, ans Buchende): `chapters.position` zählt pro Geschwisterliste, `pages.position` buchweit, und eine Rekonstruktion daraus stellt Kapitel vor gleich-positionierte Abschnitte — ein Vorwort landete hinter Kapitel 1.
+Body ist in beiden Fällen das rohe Dokument (`application/octet-stream`, Limit 50 MB). Der Dedup-Key des Jobs trägt den SHA-256 des Dokuments (`contentHash`): derselbe Upload zweimal liefert den laufenden Job, ein anderes Dokument mit gleichem Buchnamen bzw. Zielbuch ist ein eigener Import. Abbruch oder Fehler nehmen zurück, was der Job angelegt hat — ein neues Buch als Ganzes, beim Einfügen die angelegten Kapitel und Abschnitte ([Rückbau](folder-import.md#einfügen-in-ein-bestehendes-buch)). Der Buffer landet in `manuscriptBuffers` ([lib/import-buffers.js](../lib/import-buffers.js)#`ImportBufferStore`, TTL 30 min: ein offener Upload pro User, Summe über alle User gedeckelt) und wird vom Worker konsumiert — Muster wie der Folder-Import. Ein neues Buch entsteht über `createOwnedBook` ([lib/book-create.js](../lib/book-create.js)), Buch + Owner-Grant als Einheit. Die angelegte Gliederung schreibt der Worker am Ende **einmal** in `book_order` (`contentStore.appendImportedTree`, ans Buchende): `chapters.position` zählt pro Geschwisterliste, `pages.position` buchweit, und eine Rekonstruktion daraus stellt Kapitel vor gleich-positionierte Abschnitte — ein Vorwort landete hinter Kapitel 1.
 
 DOCX und ODT sind ZIPs: ihre Parser entpacken gedeckelt mit `DOC_ZIP_LIMITS` ([lib/zip-limits.js](../lib/zip-limits.js)), gezählt **während** des Inflatens. Reisst das Innenleben den Deckel, antwortet die Vorschau `413 DOCUMENT_TOO_LARGE`; im Job endet der Lauf mit `job.error.archiveTooLarge`.
 
@@ -60,6 +61,8 @@ Parser sind dieselben wie dort ([lib/import-parsers/dispatch.js](../lib/import-p
 | `BOOK_NAME_REQUIRED` / `BOOK_ID_REQUIRED` | Modus-Pflichtfeld fehlt |
 | `NAME_TOO_LONG` | Buchname über `BOOK_NAME_MAX` ([lib/book-create.js](../lib/book-create.js)), `params.max` |
 | `IMPORT_PENDING` (429) | der User hat schon einen offenen Upload |
+| `PREVIEW_PENDING` (429) | der User hat schon eine laufende Vorschau |
+| 403 | Vorschau oder Import mit `book_id` ohne `editor`-Recht |
 | `IMPORT_CAPACITY` (429) | Summe der wartenden Uploads aller User am Deckel |
 | `job.error.noPagesFound` | Zerlegung ergab keine Seite — praktisch immer eine unpassende Zuordnung |
 

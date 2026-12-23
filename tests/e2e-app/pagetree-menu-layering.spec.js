@@ -76,3 +76,40 @@ test('pagetree: Job-Queue-Leiste liegt über der Sidebar, Kontextmenü bleibt be
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
 });
+
+// Wie in jedem Baum-Kontextmenue: die Zeile, an der das Menue haengt, ist
+// markiert, solange es offen ist (action-menu.js setzt `data-menu-target`,
+// Optik context-menu.css) — ohne die Auswahl zu verschieben.
+test('pagetree: Rechtsklick markiert die Zielzeile, ohne die Auswahl zu ändern', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await bootApp(page);
+  await selectSeededBook(page);
+
+  const menu = page.locator('.pagetree-context-menu');
+  const item = page.locator('.layout-sidebar .page-item').first();
+  await expect(item).toBeVisible();
+  const selectedBefore = await page.locator('.layout-sidebar .page-item.selected').count();
+
+  await item.click({ button: 'right' });
+  await expect(menu).toBeVisible();
+  await expect(item).toHaveAttribute('data-menu-target', '');
+  expect(await item.evaluate(el => getComputedStyle(el).outlineStyle), 'Ring sichtbar').toBe('solid');
+  await expect(page.locator('[data-menu-target]')).toHaveCount(1);
+  expect(await page.locator('.layout-sidebar .page-item.selected').count(), 'Auswahl unverändert').toBe(selectedBefore);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('[data-menu-target]')).toHaveCount(0);
+
+  // Kapitelkopf: Rechtsklick auf die nächste Zeile wandert die Markierung mit.
+  const chapter = page.locator('.layout-sidebar .tree-chapter-header').first();
+  if (await chapter.count()) {
+    await item.click({ button: 'right' });
+    await expect(item).toHaveAttribute('data-menu-target', '');
+    await chapter.click({ button: 'right' });
+    await expect(chapter).toHaveAttribute('data-menu-target', '');
+    await expect(page.locator('[data-menu-target]')).toHaveCount(1);
+    await page.mouse.click(5, 5);
+    await expect(menu).toBeHidden();
+    await expect(page.locator('[data-menu-target]')).toHaveCount(0);
+  }
+});

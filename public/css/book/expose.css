@@ -1,7 +1,8 @@
 @layer components {
 /* ── Exposé (Bucheinstellungen → Reiter «Exposé») ────────────────────────
    Eckdaten als Definitionsliste (live aus Formular/Publikation), editierbare
-   KI-Texte, Figuren-/Kapitel-Liste mit Verweis + Text, Laufhistorie. */
+   KI-Texte, Figuren-/Kapitel-Liste mit Verweis + Text. Die Fassungs-Liste ist
+   die geteilte run-history-row (DESIGN.md «Lauf-Verlauf»). */
 .expose-actions {
   display: flex;
   flex-wrap: wrap;
@@ -59,17 +60,6 @@
   gap: var(--space-xs);
 }
 .expose-list-item > .card-form-textarea { width: 100%; }
-.expose-history {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-.expose-history > li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-.expose-history-item--active .internal-link { font-weight: var(--fw-semibold); }
 
 @media (max-width: 600px) {
   .expose-facts { grid-template-columns: 1fr; }

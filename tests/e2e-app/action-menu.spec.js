@@ -48,6 +48,8 @@ test('ideen-karte: Rechtsklick zeigt dasselbe Menue wie der ⋯-Knopf, Esc gibt 
 
   await trigger.click();
   await expect(menu).toHaveCount(1);
+  // Am ⋯-Knopf keine Ziel-Markierung — der Knopf sitzt in der Zeile.
+  await expect(page.locator('[data-menu-target]')).toHaveCount(0);
   const viaButton = await itemLabels(menu);
   expect(viaButton.length).toBeGreaterThan(2);
   // Fokus liegt im Menue (erster Eintrag), Esc schliesst und gibt ihn zurueck.
@@ -59,12 +61,16 @@ test('ideen-karte: Rechtsklick zeigt dasselbe Menue wie der ⋯-Knopf, Esc gibt 
   await item.locator('.idee-content').click({ button: 'right' });
   await expect(menu).toHaveCount(1);
   expect(await itemLabels(menu)).toEqual(viaButton);
+  // Rechtsklick markiert die Zeile, an der das Menue haengt (action-menu.js).
+  await expect(item).toHaveAttribute('data-menu-target', '');
+  await expect(page.locator('[data-menu-target]')).toHaveCount(1);
   // An der Maus verankert: der linke Rand liegt beim Klickpunkt, nicht am Knopf.
   const box = await item.locator('.idee-content').boundingBox();
   const mbox = await menu.boundingBox();
   expect(Math.abs(mbox.x - (box.x + box.width / 2))).toBeLessThan(box.width / 2 + 2);
   await page.mouse.click(5, 5);
   await expect(menu).toHaveCount(0);
+  await expect(page.locator('[data-menu-target]')).toHaveCount(0);
 
   // Ein Eintrag, dessen Handler sofort `busy` setzt (Stufenwechsel), schliesst
   // das Menue trotzdem: `:disabled` flippt noch im selben Klick.
@@ -105,6 +111,8 @@ test('recherche: Long-Press oeffnet das Menue; in der aufgeklappten Zeile schlie
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await page.waitForTimeout(700);
     await expect(menu).toBeVisible();
+    // Long-Press markiert die Zeile wie der Rechtsklick.
+    await expect(row).toHaveAttribute('data-menu-target', '');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     // Der nachgereichte Klick klappt die Zeile nicht auf und schliesst das Menue nicht.
     await page.waitForTimeout(250);

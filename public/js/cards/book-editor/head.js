@@ -13,6 +13,14 @@
 // Leere Felder stehen nur am aktiven Beitrag (dort schreibt man gerade); an
 // allen anderen nimmt ein leerer Kopf keinen Platz weg. Der Teaser fehlt mit
 // Absicht — er gehört in Übersichten (channels.js#HEADLINE_HEAD_FIELDS).
+//
+// Zwei Stände je Feld: `heads` ist der vom Server bestätigte, `headInputs`
+// die eigene Eingabe, solange sie nicht bestätigt ist (getippt, Save läuft
+// oder scheiterte). Das Feld zeigt die Eingabe vor dem Server-Stand
+// (`headFieldValue`). Sonst setzte jede Antwort, die `heads` neu zuweist, alle
+// Felder auf den Server-Stand zurück — auch das, in dem gerade getippt wird
+// (Tab von der Dachzeile in den Titel, Antwort kommt nach den ersten Zeichen),
+// und eine gescheiterte Eingabe verschwände beim nächsten Speichern daneben.
 
 import { fetchJson, autosizeTextarea } from '../../utils.js';
 import { isImeComposing } from '../../utils/keys.js';
@@ -44,13 +52,29 @@ export const bookEditorHeadMethods = {
 
   headFieldList() { return HEADLINE_HEAD_FIELDS; },
 
+  /** Vom Server bestätigter Stand. */
   headValue(pageId, feld) { return this.heads[String(pageId)]?.[feld] || ''; },
 
-  /** Ein Feld steht, wenn es gefüllt ist — leer nur am aktiven Beitrag und nur
-   *  für wer schreiben darf. */
+  _headKey(pageId, feld) { return `${pageId}|${feld}`; },
+
+  /** Was das Feld zeigt: eigene, unbestätigte Eingabe vor dem Server-Stand. */
+  headFieldValue(pageId, feld) {
+    const v = this.headInputs?.[this._headKey(pageId, feld)];
+    return v != null ? v : this.headValue(pageId, feld);
+  },
+
+  /** `@input`: Eingabe merken (je Feld ein Schlüssel — der Effekt der übrigen
+   *  Felder bleibt still) und die Höhe nachziehen. */
+  headInput(block, feld, el) {
+    (this.headInputs ||= {})[this._headKey(block.pageId, feld)] = String(el?.value ?? '');
+    if (el?.isConnected) this.headAutosize(el);
+  },
+
+  /** Ein Feld steht, wenn es gefüllt ist (auch mit offener Eingabe) — leer nur
+   *  am aktiven Beitrag und nur für wer schreiben darf. */
   headFieldShown(block, feld) {
     if (!this.headAvailable()) return false;
-    if (this.headValue(block.pageId, feld)) return true;
+    if (this.headFieldValue(block.pageId, feld)) return true;
     return this.activePageId === block.pageId && this._canEdit();
   },
 
@@ -81,33 +105,68 @@ export const bookEditorHeadMethods = {
     return String(el.value ?? '') !== this.headValue(headPage, headField) ? el : null;
   },
 
-  /** Ungespeicherter Kopf (für `beforeunload` und die Update-Politik). */
-  _headPending() { return !!this._headPendingEl(); },
+  /** Schlüssel (`pageId|feld`) der Eingaben, die vom Server-Stand abweichen. */
+  _headPendingKeys() {
+    return Object.entries(this.headInputs || {})
+      .filter(([key, v]) => { const [pid, feld] = key.split('|'); return v !== this.headValue(pid, feld); })
+      .map(([key]) => key);
+  },
+
+  /** Ungespeicherter Kopf (für `beforeunload` und die Update-Politik): das
+   *  fokussierte Feld oder eine unbestätigte Eingabe irgendwo im Stream. */
+  _headPending() { return !!this._headPendingEl() || this._headPendingKeys().length > 0; },
 
   /** Cmd/Ctrl+S: ein offenes Kopf-Feld verlassen — sein `@blur` speichert über
-   *  den regulären Weg (headSave). true, wenn eines offen war. */
+   *  den regulären Weg (headSave) —, dazu alle übrigen offenen Eingaben
+   *  (z.B. nach einem gescheiterten Save). true, wenn ein Feld offen war. */
   _headFlush() {
     const el = this._headPendingEl();
-    if (!el) return false;
-    el.blur();
-    return true;
+    if (el) el.blur();
+    this._headSavePending({ skip: el });
+    return !!el;
+  },
+
+  /** Alle offenen Eingaben speichern (Cmd+S, Buch-/Ansichtswechsel). `skip`:
+   *  das gerade verlassene Feld — das speichert sein eigenes `@blur`. */
+  async _headSavePending({ skip = null } = {}) {
+    const jobs = [];
+    for (const key of this._headPendingKeys()) {
+      const [pid, feld] = key.split('|');
+      const el = this.$root?.querySelector?.(`.book-editor-head__field[data-head-page="${pid}"][data-head-field="${feld}"]`) || null;
+      if (skip && el === skip) continue;
+      jobs.push(this.headSave({ pageId: pid }, feld, el || { value: this.headInputs[key] }));
+    }
+    await Promise.all(jobs);
   },
 
   async headSave(block, feld, el) {
     const pid = String(block.pageId);
+    const key = this._headKey(pid, feld);
     const val = String(el?.value ?? '');
-    if (!this._canEdit() || val === this.headValue(pid, feld)) return;
+    if (!this._canEdit()) return;
+    if (val === this.headValue(pid, feld)) {
+      if (this.headInputs?.[key] === val) delete this.headInputs[key];
+      return;
+    }
+    // Bis zur Bestätigung ist die Eingabe offen — auch, wenn sie nicht über
+    // `@input` kam (Rechtschreib-Korrektur).
+    (this.headInputs ||= {})[key] = val;
     try {
       const r = await sendJson(`/headline/page/${pid}`, 'PUT', { [feld]: val });
       // Der Server normalisiert (trimmt, faltet Umbrüche) — der bestätigte
       // Stand ist seine Antwort, nicht die Eingabe.
       this.heads = { ...this.heads, [pid]: _pick(r.headline) };
-      if (el) { el.value = this.headValue(pid, feld); this.headAutosize(el); }
+      // Während des PUT weitergetippt: die neuere Eingabe bleibt offen und
+      // stehen, das nächste Verlassen speichert sie.
+      if (this.headInputs[key] === val) {
+        delete this.headInputs[key];
+        if (el?.isConnected && el.value === val) { el.value = this.headValue(pid, feld); this.headAutosize(el); }
+      }
       window.dispatchEvent(new CustomEvent(EVT.CARD_REFRESH, { detail: { name: 'titelwerkstatt' } }));
     } catch {
-      // Eingabe bleibt im Feld: zurückgesetzt wäre der getippte Text weg. Der
-      // bestätigte Stand (`heads`) bleibt der des Servers, darum versucht das
-      // nächste Verlassen des Feldes den Save erneut.
+      // Eingabe bleibt offen (`headInputs`) und im Feld: zurückgesetzt wäre der
+      // getippte Text weg. Das nächste Verlassen, Cmd+S und der Buchwechsel
+      // versuchen den Save erneut; bis dahin warnt `beforeunload`.
       const app = window.__app;
       app?.setStatus?.(app.t('headline.saveError'), true, 5000);
     }

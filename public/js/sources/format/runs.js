@@ -95,7 +95,11 @@ export function enDashRange(s) {
 export function pageLabel(pages, labels) {
   const p = enDashRange(pages);
   if (!p) return '';
-  const plural = /[–,;]|\bf{1,2}\.?$/.test(p);
+  // Beginnt die Angabe mit einem Buchstaben, hat der Autor schon qualifiziert
+  // („S. 3–9", „Kap. 3") — kein zweites Kuerzel davor.
+  if (!/^\d/.test(p)) return p;
+  // „44f." und „44 f." gleich: zwischen Ziffer und „f" steht keine Wortgrenze.
+  const plural = /[–,;]|\d\s*f{1,2}\.?$/.test(p);
   return `${plural ? labels.pageAbbrevN : labels.pageAbbrev1} ${p}`;
 }
 
@@ -108,10 +112,24 @@ export function quoted(text, labels) {
   return [{ text: `${labels.quoteOpen}${s}${TERMINAL.test(s) ? '' : '.'}${labels.quoteClose}` }];
 }
 
-/** Verlinkbare Adresse einer Quelle: DOI hat Vorrang vor url (stabiler). */
+/** Nackter DOI („10.1000/xyz") aus jeder gaengigen Schreibweise — `doi:`,
+ *  `DOI 10.…`, `doi.org/…`, `https://(dx.|www.)doi.org/…` — sonst ''. Der
+ *  gespeicherte Wert ist Freitext; ohne das stuende im Verzeichnis
+ *  „https://doi.org/doi.org/…". Einziger Ort im Browser-Bundle (Verzeichnis,
+ *  Export, Lese-Popover). */
+export function normalizeDoiValue(raw) {
+  const s = String(raw ?? '').trim()
+    .replace(/^(?:https?:\/\/)?(?:dx\.|www\.)?doi\.org\//i, '')
+    .replace(/^doi\s*:?\s*/i, '')
+    .trim();
+  return /^10\.\d+\/\S+$/.test(s) ? s : '';
+}
+
+/** Verlinkbare Adresse einer Quelle: DOI hat Vorrang vor url (stabiler). Ein
+ *  Wert im DOI-Feld, der kein DOI ist, faellt auf die url zurueck. */
 export function locatorUrl(src) {
-  const doi = src.doi ? String(src.doi).trim() : '';
-  if (doi) return /^https?:\/\//i.test(doi) ? doi : `https://doi.org/${doi.replace(/^doi:\s*/i, '')}`;
+  const doi = normalizeDoiValue(src.doi);
+  if (doi) return `https://doi.org/${doi}`;
   const url = src.url ? String(src.url).trim() : '';
   return url || '';
 }

@@ -36,6 +36,14 @@ test('Exposé-Reiter: Eckdaten live, Bearbeiten, Klappentext übernehmen', async
   if (bookName) await expect(panel.locator('.expose-facts')).toContainText(bookName);
   await expect(panel.locator('.expose-warnings')).toContainText('nicht als fertig markiert');
 
+  // Fassungs-Liste über die geteilte Lauf-Zeile: auch der einzige Lauf steht
+  // dort, geöffnet markiert, mit Löschen in der Zeile.
+  const row = panel.locator('.history-bar .history-item');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveClass(/history-item--open/);
+  await expect(row.locator('.history-item-open')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row.locator('.history-item-delete')).toHaveCount(1);
+
   await expect(panel.locator('#expose-logline')).toHaveValue('Anna sucht ihren Bruder.');
   await expect(panel.getByRole('link', { name: 'Als Word herunterladen' })).toBeVisible();
   await panel.locator('#expose-logline').fill('Meine Logline');

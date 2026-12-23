@@ -1,7 +1,9 @@
 const { db } = require('../connection');
 const { figIdMaps, _cleanRefName } = require('./refs');
 const { computeFigureYears } = require('../../lib/figure-years');
+const { listFigureAliasesByFigure } = require('./aliases');
 const { chapterIdByName } = require('../write-helpers');
+const { subjectParts } = require('../../lib/world-fact-subject');
 require('../migrations');
 
 /** Figuren eines Kapitels laden — gleiche Quelle wie die Figurenliste
@@ -341,31 +343,40 @@ function listFigurenWithDetails(bookId, userEmail) {
   }
 
   const yearMap = computeFigureYears(bookId, em);
+  // Vom Autor bestätigte Aliasse (figure_aliases) — Namensvorschläge im Notebook-
+  // Editor (public/js/editor/notebook/name-complete-index.js).
+  const aliasMap = listFigureAliasesByFigure(bookId, em);
 
-  // Welt-Fakten der Kategorien figur/soziolekt, deren Subjekt einer der Namen der Figur
-  // ist (Name, Kurzname, weitere Namen; normalisiert). Ein Welt-Fakt kennt keine
-  // Figuren-ID — die Zuordnung über den Namen ist die einzige, darum nur bei exakt
-  // gleichem Namen. Mehrdeutige Namen (zwei Figuren «Anna») tragen den Fakt an beiden.
+  // Welt-Fakten der Kategorien figur/soziolekt, deren Subjekt — oder ein Teil eines
+  // Paar-Subjekts («Renate und Stefan», lib/world-fact-subject.js#subjectParts) — einer
+  // der Namen der Figur ist (Name, Kurzname, weitere Namen; normalisiert). Ein Welt-Fakt
+  // kennt keine Figuren-ID — die Zuordnung über den Namen ist die einzige, darum nur bei
+  // exakt gleichem Namen. Mehrdeutige Namen (zwei Figuren «Anna») tragen den Fakt an beiden.
   const _nn = (s) => String(s || '').normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
   const factsBySubj = new Map();
+  let _factOrder = 0;
   for (const r of db.prepare(`
     SELECT kategorie, subjekt, fakt FROM world_facts
      WHERE book_id = ? AND user_email IS ? AND kategorie IN ('figur', 'soziolekt') AND subjekt IS NOT NULL
      ORDER BY sort_order, id`).all(bookId, em)) {
-    const k = _nn(r.subjekt);
-    if (!factsBySubj.has(k)) factsBySubj.set(k, []);
-    factsBySubj.get(k).push({ kategorie: r.kategorie, fakt: r.fakt });
+    const fact = { order: _factOrder++, kategorie: r.kategorie, fakt: r.fakt };
+    for (const part of subjectParts(r.subjekt)) {
+      const k = _nn(part);
+      if (!factsBySubj.has(k)) factsBySubj.set(k, []);
+      factsBySubj.get(k).push(fact);
+    }
   }
   const weltFaktenFor = (f) => {
-    const seen = new Set();
-    const out = [];
+    const seenName = new Set();
+    const hit = new Set();
     for (const n of [f.name, f.kurzname, ..._parseJsonArray(f.weitere_namen)]) {
       const k = _nn(n);
-      if (!k || seen.has(k)) continue;
-      seen.add(k);
-      out.push(...(factsBySubj.get(k) || []));
+      if (!k || seenName.has(k)) continue;
+      seenName.add(k);
+      for (const w of factsBySubj.get(k) || []) hit.add(w);
     }
-    return out;
+    // Buchreihenfolge (sort_order), auch wenn ein Fakt über mehrere Namen kam.
+    return [...hit].sort((a, b) => a.order - b.order).map(({ kategorie, fakt }) => ({ kategorie, fakt }));
   };
 
   const figuren = figs.map(f => {
@@ -381,6 +392,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       name: f.name,
       kurzname: f.kurzname,
       weitere_namen: _parseJsonArray(f.weitere_namen),
+      aliases: aliasMap.get(f.id) || [],
       ist_erzaehler: !!f.ist_erzaehler,
       typ: f.typ,
       geburtstag: f.geburtstag,

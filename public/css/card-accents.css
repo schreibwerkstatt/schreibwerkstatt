@@ -53,6 +53,7 @@
   .card--plot             { --card-accent: var(--card-accent-plot); }
   .card--motiv            { --card-accent: var(--card-accent-motiv); }
   .card--page             { --card-accent: var(--card-accent-page); }
+  .card--ablage           { --card-accent: var(--card-accent-page); }
   .card--admin-usage      { --card-accent: var(--color-accent); }
   .card--admin-users      { --card-accent: var(--color-accent); }
   .card--admin-settings   { --card-accent: var(--color-accent); }
@@ -64,5 +65,6 @@
   .card--admin-backup     { --card-accent: var(--color-accent); }
   .card--share            { --card-accent: var(--card-accent-share); }
   .card--submissions      { --card-accent: var(--card-accent-share); }
+  .card--druckreife       { --card-accent: var(--card-accent-share); }
   .card--onboarding       { --card-accent: var(--card-accent-onboarding); }
 }

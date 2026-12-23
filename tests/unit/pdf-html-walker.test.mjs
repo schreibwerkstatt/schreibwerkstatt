@@ -142,13 +142,15 @@ test('hr.pagebreak/blankpage werden erkannt (sonst hr)', () => {
 // Anker) und verschachtelt Inline-Stile tiefer. Diese Fälle spiegeln das echte
 // Markup, damit der Walker nicht nur an idealisierten Fixtures grün ist.
 
-test('data-bid auf Block-Tags wird toleriert (ignoriert, kein Leak in Output)', () => {
+test('data-bid auf Block-Tags: nur als Feld `bid` (DOCX-Lesezeichen), kein Leak in den Text', () => {
   const blocks = parseHtmlToBlocks(
     '<h2 data-bid="a1b2c3d4">Kapiteltitel</h2>' +
     '<p data-bid="e5f6a7b8">Erster Absatz mit <strong>Betonung</strong>.</p>'
   );
-  assert.deepEqual(blocks[0], { kind: 'heading', level: 2, text: 'Kapiteltitel' });
+  assert.deepEqual(blocks[0], { kind: 'heading', level: 2, text: 'Kapiteltitel', bid: 'a1b2c3d4' });
   assert.equal(blocks[1].kind, 'paragraph');
+  assert.equal(blocks[1].bid, 'e5f6a7b8');
+  assert.ok(!blocks[1].runs.some(r => r.text.includes('e5f6a7b8')));
   assert.equal(blocks[1].runs[1].bold, true);
   assert.equal(blocks[1].runs[1].text, 'Betonung');
 });

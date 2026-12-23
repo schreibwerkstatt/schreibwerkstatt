@@ -716,3 +716,126 @@ test('folder-import (new-book): Abbruch → «cancelled», angelegtes Buch zurue
   assert.equal(ctx.shared.jobs.get(jobId).status, 'cancelled');
   assert.equal((await contentStore.listBooks(session)).length, before);
 });
+
+// ── Datums-Zuordnung, Duplikate, Rueckbau ──────────────────────────────────
+
+async function mergeBook(name) {
+  const userEmail = 'tester@test.dev';
+  const book = await contentStore.createBook({ name, owner_email: userEmail }, { session: { user: { email: userEmail } } });
+  const { db } = require('../../db/connection');
+  db.prepare(`INSERT OR IGNORE INTO book_access (book_id, user_email, role, granted_at) VALUES (?, ?, 'owner', datetime('now'))`).run(book.id, userEmail);
+  return { book, userEmail, session: { session: { user: { email: userEmail } } } };
+}
+
+async function runMerge(book, userEmail, buffer, extra = {}) {
+  const jobId = ctx.shared.createJob('folder-import', book.id, userEmail, 'job.label.folderImport', { name: 'x' }, `merge:${book.id}:${Math.random()}`);
+  folderImport.importBuffers.set(jobId, { buffer, userEmail, mode: 'merge', bookName: '', bookId: book.id });
+  await folderImport.runFolderImportJob(jobId, { userEmail, mode: 'merge', bookName: '', bookId: book.id, ...extra });
+  return ctx.shared.jobs.get(jobId);
+}
+
+const NO_MTIME = { date: new Date(Date.UTC(1980, 0, 1)) };
+
+test('folder-import: KI-Datum fuer JEDE unklare Datei, nicht nur die ersten 30', async () => {
+  const { book, userEmail, session } = await mergeBook('KI viele');
+  const letters = (i) => String.fromCharCode(97 + Math.floor(i / 26)) + String.fromCharCode(97 + (i % 26));
+  const N = 45;
+  const archive = new JSZip();
+  for (let i = 0; i < N; i++) archive.file(`2020/eintraege/notiz-${letters(i)}.docx`, await makeDocx('Ohne Datum.'), NO_MTIME);
+  const buffer = await archive.generateAsync({ type: 'nodebuffer' });
+  const isoFor = (path) => {
+    const i = [...Array(N).keys()].find(k => path.endsWith(`notiz-${letters(k)}.docx`));
+    return new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
+  };
+  ctx.mockAi.on(e => e.schemaKeys.includes('dateien'), (e) => ({
+    dateien: [...e.prompt.matchAll(/^- (\d{4}\/\S+)/gm)].map(m => ({ path: m[1], iso: isoFor(m[1]) })),
+  }));
+  const job = await runMerge(book, userEmail, buffer);
+  assert.equal(job.status, 'done', job.error || '');
+  const names = (await contentStore.listPages(book.id, session)).map(p => p.name).sort();
+  assert.equal(names.length, N);
+  assert.ok(names.every(n => /^\d{4}-\d{2}-\d{2}$/.test(n)), `ohne KI-Datum: ${names.filter(n => !/^\d{4}-\d{2}-\d{2}$/.test(n)).join(', ')}`);
+  assert.equal(names[N - 1], '2020-02-14');
+  const aiCalls = ctx.mockAi.log.filter(e => e.schemaKeys.includes('dateien'));
+  assert.ok(aiCalls.length >= 2, 'paketweise');
+  assert.ok(aiCalls.every(e => /JSON/.test(e.system)), 'System-Prompt mit JSON-Only-Pflicht');
+});
+
+test('folder-import: Kapitel folgt dem erkannten Datum, nicht dem Ordnerjahr', async () => {
+  const { book, userEmail, session } = await mergeBook('Jahr aus Datum');
+  const buffer = await buildArchive([
+    ['2020/11/2019-03-05.docx', await makeDocx('Alt.')],
+    ['2020/11/2020-11-02.docx', await makeDocx('Neu.')],
+  ]);
+  const job = await runMerge(book, userEmail, buffer);
+  assert.equal(job.status, 'done', job.error || '');
+  const outline = await contentStore.bookOutline(book.id, session);
+  const pageIn = {};
+  for (const n of outline) if (n.type === 'page') pageIn[n.name] = n.path.join(' / ');
+  assert.equal(pageIn['2019-03-05'], '2019 / 2019 März');
+  assert.equal(pageIn['2020-11-02'], '2020 / 2020 November');
+  assert.ok(job.result.auditLog.some(e => e.key === 'importLog.yearFromDate'));
+});
+
+test('folder-import: mtime aus anderem Monat als der Ordner → kein Tag daraus', async () => {
+  const { book, userEmail, session } = await mergeBook('mtime Monat');
+  const archive = new JSZip();
+  archive.file('2020/april/notiz.docx', await makeDocx('Body.'), { date: new Date(Date.UTC(2020, 6, 31, 12)) });
+  const job = await runMerge(book, userEmail, await archive.generateAsync({ type: 'nodebuffer' }));
+  assert.equal(job.status, 'done', job.error || '');
+  const [pg] = await contentStore.listPages(book.id, session);
+  assert.match(pg.name, /^2020-04 /);
+});
+
+test('folder-import: Ablage nur nach Jahr (YYYY/Datei)', async () => {
+  const { book, userEmail, session } = await mergeBook('Nur Jahr');
+  const buffer = await buildArchive([['2021/2021-05-06.docx', await makeDocx('Mai.')]]);
+  const job = await runMerge(book, userEmail, buffer);
+  assert.equal(job.status, 'done', job.error || '');
+  const [pg] = await contentStore.listPages(book.id, session);
+  assert.equal(pg.name, '2021-05-06');
+});
+
+test('folder-import (merge): schon vorhandene Tage — Default überspringen, «keep» legt (2) an', async () => {
+  const { book, userEmail, session } = await mergeBook('Duplikate');
+  const entries = async () => buildArchive([
+    ['2022/01/2022-01-03.docx', await makeDocx('Eins.')],
+    ['2022/01/2022-01-04.docx', await makeDocx('Zwei.')],
+  ]);
+  assert.equal((await runMerge(book, userEmail, await entries())).status, 'done');
+  const second = await runMerge(book, userEmail, await entries());
+  assert.equal(second.status, 'done', second.error || '');
+  assert.equal(second.result.pagesCreated, 0);
+  assert.equal(second.result.duplicatesSkipped, 2);
+  assert.deepEqual(second.result.skipped.map(s => s.reason), ['DUPLICATE', 'DUPLICATE']);
+  assert.equal(second.result.chaptersCreated, 0);
+  const third = await runMerge(book, userEmail, await entries(), { duplicates: 'keep' });
+  assert.equal(third.result.pagesCreated, 2);
+  const names = (await contentStore.listPages(book.id, session)).map(p => p.name).sort();
+  assert.deepEqual(names, ['2022-01-03', '2022-01-03 (2)', '2022-01-04', '2022-01-04 (2)']);
+});
+
+test('folder-import (merge): Abbruch mitten im Anlegen nimmt Angelegtes zurück, Bestehendes bleibt', async () => {
+  const { book, userEmail, session } = await mergeBook('Rueckbau');
+  await contentStore.createPage({ book_id: book.id, name: 'Eigener Text', html: '<p>bleibt</p>' }, session);
+  const buffer = await buildArchive([
+    ['2023/05/2023-05-01.docx', await makeDocx('A.')],
+    ['2023/05/2023-05-02.docx', await makeDocx('B.')],
+    ['2023/06/2023-06-01.docx', await makeDocx('C.')],
+  ]);
+  const jobId = ctx.shared.createJob('folder-import', book.id, userEmail, 'job.label.folderImport', { name: 'x' }, `merge:${book.id}:rb`);
+  folderImport.importBuffers.set(jobId, { buffer, userEmail, mode: 'merge', bookName: '', bookId: book.id });
+  const orig = contentStore.createPage;
+  let n = 0;
+  contentStore.createPage = async (...args) => {
+    const r = await orig(...args);
+    if (++n === 2) { ctx.shared.jobs.get(jobId).status = 'running'; ctx.shared.cancelJob(jobId, userEmail); }
+    return r;
+  };
+  try {
+    await folderImport.runFolderImportJob(jobId, { userEmail, mode: 'merge', bookName: '', bookId: book.id });
+  } finally { contentStore.createPage = orig; }
+  assert.equal(ctx.shared.jobs.get(jobId).status, 'cancelled');
+  assert.deepEqual((await contentStore.listPages(book.id, session)).map(p => p.name), ['Eigener Text']);
+  assert.deepEqual(await contentStore.listChapters(book.id, session), []);
+});

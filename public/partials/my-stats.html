@@ -29,11 +29,11 @@
       </template>
     </div>
     <div class="mystats-range-custom">
-      <input type="date" class="mystats-date-input" x-model="myStatsFrom"
+      <input type="date" class="date-input date-input--compact" x-model="myStatsFrom"
              @change="myStatsRangeDays = 0; _onRangeChange()"
              :aria-label="$app.t('mystats.rangeFrom')">
       <span class="mystats-range-sep" aria-hidden="true">–</span>
-      <input type="date" class="mystats-date-input" x-model="myStatsTo"
+      <input type="date" class="date-input date-input--compact" x-model="myStatsTo"
              @change="myStatsRangeDays = 0; _onRangeChange()"
              :aria-label="$app.t('mystats.rangeToLabel')">
       <button type="button" class="btn-compact" x-show="myStatsFrom || myStatsTo"

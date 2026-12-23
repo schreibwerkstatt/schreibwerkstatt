@@ -43,7 +43,7 @@ function collect() {
 test('Import-Log/Skip-Gründe/Warnungen: jeder erzeugbare Key steht in de und en', () => {
   const keys = collect();
   assert.ok(keys.size >= 20, `zu wenige Keys gefunden (${keys.size}) — Regex an den Code angepasst?`);
-  for (const k of ['importLog.doneFolder', 'importLog.doneManuscript', 'folderImport.skipReason.NO_DATE', 'folderImport.warning.IMAGES_DROPPED']) {
+  for (const k of ['importLog.doneFolder', 'importLog.doneManuscript', 'folderImport.skipReason.DUPLICATE', 'folderImport.warning.IMAGES_DROPPED']) {
     assert.ok(keys.has(k), `Sammler findet ${k} nicht`);
   }
   for (const [lang, dict] of Object.entries(locales)) {

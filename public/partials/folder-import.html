@@ -45,6 +45,18 @@
       </div>
     </div>
 
+    <div class="folder-import-row" x-show="importKind === 'diary' && mode === 'merge'">
+      <label class="folder-import-label" x-text="$app.t('folderImport.duplicates.label')"></label>
+      <div class="folder-import-field">
+        <div x-data="radioGroup()" x-modelable="value" x-model="duplicates"
+             x-effect="options = [
+               { value: 'skip', label: $app.t('folderImport.duplicates.skip') },
+               { value: 'keep', label: $app.t('folderImport.duplicates.keep') }
+             ]"></div>
+        <div class="card-hint" x-text="$app.t('folderImport.duplicates.hint.' + duplicates)"></div>
+      </div>
+    </div>
+
     <div class="folder-import-row" x-show="importKind !== 'swbook' && mode === 'new-book'">
       <label class="folder-import-label" x-text="$app.t('folderImport.bookName')"></label>
       <input type="text" class="folder-import-input" x-model="bookName"

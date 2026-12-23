@@ -37,7 +37,7 @@
               <span x-show="p.year" x-text="p.year"></span>
               <template x-for="t in (p.tags || [])" :key="t"><span class="tag sources-tag" x-text="t"></span></template>
               <span class="sources-picker-books" x-show="p.book_count > 0"
-                    x-text="$app.t('sources.picker.usedInN', { n: p.book_count })"></span>
+                    x-text="$app.tn('sources.picker.usedInN', p.book_count)"></span>
             </span>
           </span>
           <button type="button" class="btn-compact" @click="addSourceFromLibrary(p)" :disabled="sourcesBusy">

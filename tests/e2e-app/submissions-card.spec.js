@@ -33,7 +33,7 @@ test('einreichungen: anlegen mit eingefrorener Fassung, Nachfassen faellig, loes
   await form.locator('input[type="text"]').first().fill('Agentur Nord');
   await form.locator('.submissions-materials .filter-chip').nth(0).click();
   await form.locator('.submissions-materials .filter-chip').nth(1).click();
-  await expect(form.locator('input[type="checkbox"]')).toBeChecked();
+  await expect(form.getByRole('switch')).toBeChecked();
   await form.locator('.submissions-form-actions .primary').click();
   await expect(form).toBeHidden();
 
@@ -41,7 +41,7 @@ test('einreichungen: anlegen mit eingefrorener Fassung, Nachfassen faellig, loes
   const row = page.locator('.submissions-table tbody tr', { hasText: 'Agentur Nord' });
   await expect(row.locator('.badge').first()).toHaveClass(/badge-info/);
   await expect(row.locator('.submissions-cell--due')).toHaveCount(0);
-  await expect(row.locator('.submissions-recipient-stack')).toContainText(/Anschreiben, Exposé/);
+  await expect(row.locator('.submissions-material')).toHaveText(['Anschreiben', 'Exposé']);
   // Fassung verknuepft (Spalte «Textstand»).
   await expect(row.locator('button.text-link').last()).toHaveText(/Fassung \d+|Version \d+/);
 
@@ -49,6 +49,29 @@ test('einreichungen: anlegen mit eingefrorener Fassung, Nachfassen faellig, loes
   const nord = saved.find(s => s.recipient === 'Agentur Nord');
   expect(nord.materials).toEqual(['anschreiben', 'expose']);
   expect(nord.snapshot_id).not.toBeNull();
+
+  // Ueberblick: Kacheln, Verteilungsbalken, Faellig-Banner zeigt «Verlag Alt».
+  await expect(page.locator('.submissions-kpi')).toHaveCount(4);
+  await expect(page.locator('.submissions-dist-seg')).toHaveCount(1);
+  await expect(page.locator('.submissions-due-banner')).toBeVisible();
+  await page.locator('.submissions-due-banner button').click();
+  await expect(page.locator('.submissions-table tbody tr')).toHaveCount(1);
+  await expect(page.locator('.submissions-due-banner')).toBeHidden();
+  await page.locator('.submissions-filters .filter-chip').first().click();
+  await expect(page.locator('.submissions-table tbody tr')).toHaveCount(2);
+  if (process.env.SUB_SHOT) await page.locator('#submissions-card').screenshot({ path: process.env.SUB_SHOT });
+
+  // Schnellwechsel im Aktionsmenue: «Absage» setzt Status und Antwortdatum heute.
+  const alt = page.locator('.submissions-table tbody tr', { hasText: 'Verlag Alt' });
+  await alt.click({ button: 'right' });
+  await page.locator('.context-menu [role="menuitemradio"]', { hasText: 'Absage' }).click();
+  await expect(alt.locator('.badge').first()).toHaveClass(/badge-err/);
+  await expect(alt).toHaveClass(/submissions-row--closed/);
+  await expect(page.locator('.submissions-cell--due')).toHaveCount(0);
+  const altSaved = await page.evaluate(async (id) => (await fetch(`/submissions/${id}`).then(r => r.json()))
+    .submissions.find(s => s.recipient === 'Verlag Alt'), bookId);
+  expect(altSaved.status).toBe('absage');
+  expect(altSaved.response_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
   // Loeschen ueber das Aktionsmenue (Rechtsklick), Bestaetigung im App-Dialog.
   await row.click({ button: 'right' });
@@ -69,6 +92,9 @@ test('schreibsprint: starten, beenden, Bilanz und Speicherung', async ({ page })
   // eine Viertelstunde dazu (45), Bild ab rastet sechsmal auf 5er zurück → 15.
   const dial = page.locator('.header-sprint-dial');
   await expect(dial).toHaveAttribute('aria-valuenow', '30');
+  // Das Popover blendet per x-transition ein: das Rad trägt seinen Wert schon,
+  // bevor es sichtbar ist — erst danach hat es eine Box.
+  await expect(dial).toBeVisible();
   const box = await dial.boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2, r = box.width * 0.4;
   await page.mouse.move(cx, cy - r);

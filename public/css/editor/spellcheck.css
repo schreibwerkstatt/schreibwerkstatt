@@ -358,6 +358,44 @@
   color: var(--color-err-text);
 }
 
+/* Neues Wort: Eingabe + Geltungsbereich + Knopf in einer Zeile (wie das
+   Anlegen der Geräte-Tokens); Import/Export darunter. */
+.lt-dict-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.lt-dict-add input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.lt-dict-tools {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.lt-dict-cleanup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+/* Träger der Formular-Tastatur ($editKeys) im Bearbeiten-Popover; ohne eigene
+   Box, damit der Flex-Fluss des .picker-popover gilt. */
+.lt-dict-edit-form {
+  display: contents;
+}
+
+.lt-dict-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.lt-dict-edit,
 .lt-dict-remove {
   appearance: none;
   background: transparent;
@@ -367,6 +405,11 @@
   cursor: pointer;
   font-size: var(--font-size-mini);
   padding: var(--space-1) var(--space-6);
+}
+
+.lt-dict-edit:hover {
+  color: var(--color-text);
+  border-color: var(--color-text);
 }
 
 .lt-dict-remove:hover {

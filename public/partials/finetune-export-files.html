@@ -22,6 +22,9 @@
     <span class="badge badge--sm badge-neutral" x-show="r.stats.deduped > 0" x-text="$app.t('finetune.stats.deduped', { n: r.stats.deduped })"></span>
     <span class="badge badge--sm badge-warn" x-show="r.stats.balanced > 0" x-text="$app.t('finetune.stats.balanced', { n: r.stats.balanced })"></span>
     <span class="badge badge--sm badge-neutral" x-show="r.stats.voiceRewritten > 0" x-text="$app.t('finetune.stats.voiceRewritten', { n: r.stats.voiceRewritten })"></span>
+    <template x-for="f in finetuneAiFailures(r.stats)" :key="f.phase">
+      <span class="badge badge--sm badge-warn" x-text="$app.tn('finetune.stats.aiFailed', f.failed, { total: f.total, phase: f.label })"></span>
+    </template>
   </div>
 
   <div class="form-section">

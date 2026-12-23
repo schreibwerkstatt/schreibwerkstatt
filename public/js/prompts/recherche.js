@@ -15,6 +15,7 @@ import { completenessRule } from './chat-completeness.js';
 import { chatAnredeRule } from './chat-anrede.js';
 import { CHAT_IDEEN_MAX } from './chat-caps.js';
 import { PROPOSE_IDEE_TOOL } from './book-chat-output.js';
+import { PROPOSE_SUBMISSION_TOOL, submissionPromptLines } from './recherche-submission.js';
 import { toolBudgetRule, finalAnswerRule, toolDisciplineRule } from './chat-tool-rules.js';
 
 // Archiv-Inhalte sind fremder Text: Notizen, gescrapte Seiten, PDF-Volltexte —
@@ -134,7 +135,8 @@ export const RESEARCH_CHAT_FORCE_FINAL_INSTRUCTION_SEARXNG = `${RESEARCH_CHAT_FO
  * Frage in deren User-Nachricht (Job: `userPreamble`), damit Werkzeuge + System +
  * Verlauf ein stabiler Cache-Präfix bleiben. Ohne Zahl und leere Liste → ''.
  * @param {Array<{title,kind,saved_item_id?,exists_item_id?,idee_state?,item_id?,what?,change_state?}>} list
- *   kind 'idee' = Ideen-Vorschlag, kind 'change' = Änderung an einem bestehenden Eintrag
+ *   kind 'idee' = Ideen-Vorschlag, kind 'change' = Änderung an einem bestehenden Eintrag,
+ *   kind 'einreichung'/'vergleichstitel' = Vorschlag der Verlagsrecherche (submission_state)
  * @param {{ toolNames?: string[], itemCount?: number|null }} [opts]
  */
 export function buildResearchProposalMemoryBlock(list = [], { toolNames, itemCount = null } = {}) {
@@ -145,8 +147,14 @@ export function buildResearchProposalMemoryBlock(list = [], { toolNames, itemCou
   const readable = toolMentions(toolNames).list(['list_research_items', 'read_research_item'], '/');
   const IDEE_STATE = { applied: 'als Idee erfasst', discarded: 'verworfen', open: 'noch offen' };
   const CHANGE_STATE = { applied: 'übernommen', discarded: 'verworfen', open: 'noch offen' };
+  const SUBMISSION_STATE = {
+    einreichung: { applied: 'als geplante Einreichung angelegt', discarded: 'verworfen', open: 'noch offen' },
+    vergleichstitel: { applied: 'in die Vergleichstitel übernommen', discarded: 'verworfen', open: 'noch offen' },
+  };
   const lines = list.map(p => {
     if (p.kind === 'idee') return `- Idee «${p.title}» — ${IDEE_STATE[p.idee_state] || IDEE_STATE.open}`;
+    if (p.kind === 'einreichung') return `- Einreichung an «${p.title}» — ${SUBMISSION_STATE.einreichung[p.submission_state] || CHANGE_STATE.open}`;
+    if (p.kind === 'vergleichstitel') return `- Vergleichstitel «${p.title}» — ${SUBMISSION_STATE.vergleichstitel[p.submission_state] || CHANGE_STATE.open}`;
     if (p.kind === 'change') return `- Änderung an Eintrag id=${p.item_id} «${p.title}»: ${p.what} — ${CHANGE_STATE[p.change_state] || CHANGE_STATE.open}`;
     const state = p.saved_item_id
       ? `gespeichert als Eintrag id=${p.saved_item_id}`
@@ -263,6 +271,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
       '- `web_search` — durchsucht das offene Web in Echtzeit. Nutze es für aktuelle, externe oder überprüfbare Fakten (historisches, geografisches, technisches, kulturelles Hintergrundwissen).',
     ]) : []),
     ...m.route('Vorhandenes Recherche-Material des Autors durchsuchen und lesen (inkl. PDF-Volltext) — prüfe es, bevor du etwas Neues recherchierst', ['list_research_items', 'read_research_item']),
+    ...m.route('Quellen, die das Buch schon führt (Literatur, O-Töne mit Belegstellen) — prüfe sie, bevor du Literatur neu suchst', ['list_sources']),
     ...m.route('Frühere Recherche-Gespräche zu diesem Buch (Wortlaut + Bedeutung, `scope: research`) — was schon gesucht, gefunden oder verworfen wurde, auch wenn es nie ins Archiv kam', ['search_chat_history']),
     ...m.route('Passagen im Archiv nach BEDEUTUNG, auch bei anderer Wortwahl; mit `item_id` gezielt in EINEM langen PDF, von dem der Volltext nur den Anfang liefert', ['search_research_passages']),
     ...m.route('Fachliteratur und Bücher aus bibliografischen Registern (Crossref, OpenLibrary) mit DOI/ISBN — bevorzugt, wenn zitierfähige Literatur gefragt ist; schlägst du einen Treffer vor, nimm die doi.org-URL in `urls` und Autoren/Jahr in `source`. Die gelieferten URLs darfst du in `final_answer.quellen` nennen', ['lookup_literature']),
@@ -271,6 +280,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     '- `propose_research_item` — schlage ein konkretes Fundstück als neuen Recherche-Eintrag vor (Notiz/Link/Zitat/Fakt). Es wird NICHT automatisch gespeichert — der User bestätigt jeden Vorschlag selbst. Nutze dies grosszügig, wenn du Brauchbares findest: knackiger Titel, präziser Inhalt, bei Web-Quellen die URL als Quelle.',
     '- `propose_research_item` mit `item_id` — schlage eine Änderung an einem BESTEHENDEN Eintrag vor: ergänzen (`append`, neue `urls`/`tags`), umschreiben (`title`/`body`), Stufe setzen (`status`), archivieren (`archive`) oder zwei Einträge zum selben Gegenstand zusammenführen (`merge_item_id`). Auch das übernimmt der User einzeln. Ergänzt ein neuer Fund einen vorhandenen Eintrag, ergänze ihn, statt einen zweiten anzulegen.',
     ...(m.has('propose_idee') ? ['- `propose_idee` — halte eine Pendenz für das Manuskript als Idee fest (am Abschnitt, am Kapitel oder am Buch). Auch das übernimmt der User einzeln.'] : []),
+    ...submissionPromptLines(m).tool,
     '- `final_answer` — Pflicht-Endpunkt: jede Antwort an den User MUSS hierüber laufen. Mit `ideen` bietest du dort Pendenzen an der Stelle des Schreibkontexts an.',
     '',
     'Arbeitsweise:',
@@ -294,6 +304,7 @@ export function buildResearchChatAgentSystemPrompt(bookName, itemCount, maxToolI
     ] : [
       '- IDEEN (Pendenzen am Manuskript): Steht vor der Frage ein SCHREIBKONTEXT und zeigt dein Fund, dass an dieser Stelle etwas zu prüfen oder zu ändern ist (ein Datum, das nicht stimmen kann, ein Detail, das der Quelle widerspricht, eine offene Sachfrage), biete es in `final_answer.ideen` an — der Autor erfasst jede einzeln als Idee. Den Manuskripttext kennst du höchstens in Auszügen: formuliere als Prüfauftrag mit dem Fund, nicht als Behauptung über den Text. Ohne SCHREIBKONTEXT keine Ideen — sie hätten keinen Ort. Ein Fundstück für das Archiv bleibt `propose_research_item`.',
     ]),
+    ...submissionPromptLines(m).rules,
     '- Wenn du Material vorschlägst, das es im Archiv schon gibt, weise darauf hin statt zu duplizieren. `propose_research_item` meldet einen Treffer im Archiv als `already_in_archive` — ergänze dann den vorhandenen Eintrag (mit `item_id`), statt einen neuen vorzuschlagen.',
     '- Änderungen an bestehenden Einträgen nur, wenn du den Eintrag gelesen hast oder der User darum bittet. Umschreiben nur, wenn der alte Text falsch oder überholt ist — sonst anhängen. Zusammenführen nur bei Einträgen zum selben Gegenstand; der zweite wird danach gelöscht. Archivieren, was erledigt oder überholt ist, aber noch nachschlagbar bleiben soll; «verworfen» ist dagegen eine Stufe: geprüft und bewusst nicht verwendet.',
     ...(m.has('search_passages')
@@ -483,8 +494,17 @@ const FINAL_ANSWER_SEARXNG = {
  *     API eine Eingrenzung auf nichts.
  *   'searxng' — an die Stelle des Server-Tools treten die beiden Function-Tools;
  *     die Eingrenzung erzwingt der Handler.
+ * `submissions` — `propose_submission` dazu (Buch lässt sich einreichen, der Job entscheidet).
  */
-export function buildResearchChatTools({ allowedDomains = [], webSearchMode = 'anthropic' } = {}) {
+export function buildResearchChatTools({ allowedDomains = [], webSearchMode = 'anthropic', submissions = false } = {}) {
+  const tools = _researchChatTools({ allowedDomains, webSearchMode });
+  if (!submissions) return tools;
+  // Verlagsrecherche (recherche-submission.js): vor `final_answer`, das zuletzt steht.
+  const i = tools.findIndex(t => t.name === 'final_answer');
+  return [...tools.slice(0, i), PROPOSE_SUBMISSION_TOOL, ...tools.slice(i)];
+}
+
+function _researchChatTools({ allowedDomains, webSearchMode }) {
   if (webSearchMode === 'searxng') {
     // Ohne `propose_idee`: dessen Anker kommt aus `search_passages`, und das hält
     // dieser Suchweg zurück (Manuskripttext nie neben read_web_page) — hier bleibt

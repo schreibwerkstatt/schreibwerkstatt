@@ -15,6 +15,7 @@ const { bookParamHandler } = require('../lib/log-context');
 const { emitBookMeta } = require('../lib/book-events');
 const { toIntId } = require('../lib/validate');
 const subs = require('../db/book-submissions');
+const { parseLeseprobe } = require('../lib/leseprobe');
 const snapshots = require('../db/book-snapshots');
 const { buildSnapshotPayload, insertPayload, sameAsBaseline } = require('./snapshots/payload');
 const logger = require('../logger');
@@ -72,6 +73,13 @@ function normalize(body, { partial = false } = {}) {
     if (!Array.isArray(m) || m.some(x => !subs.MATERIALS.includes(x))) return { field: 'materials' };
     out.materials = subs.MATERIALS.filter(x => m.includes(x));
   }
+  // Verlangte Leseprobe { unit: 'chapters'|'normseiten', n } oder null.
+  if (has('leseprobe')) {
+    const lp = parseLeseprobe(b.leseprobe);
+    if (lp === undefined) return { field: 'leseprobe' };
+    out.leseprobe_unit = lp?.unit ?? null;
+    out.leseprobe_n = lp?.n ?? null;
+  }
   for (const k of ['sent_on', 'follow_up_on', 'response_on']) {
     if (!has(k)) continue;
     const v = b[k] == null || b[k] === '' ? null : b[k];
@@ -79,6 +87,17 @@ function normalize(body, { partial = false } = {}) {
     out[k] = v;
   }
   return { values: out };
+}
+
+/** Datumsreihenfolge über den gespeicherten Stand plus Änderung: Nachfassen und
+ *  Antwort liegen nicht vor dem Versand. Liefert das widersprechende Feld oder
+ *  null. Spiegel im Formular: public/js/book/submissions.js#submissionDateIssue. */
+function dateOrderIssue(row) {
+  const sent = row.sent_on;
+  if (!sent) return null;
+  if (row.follow_up_on && row.follow_up_on < sent) return 'follow_up_on';
+  if (row.response_on && row.response_on < sent) return 'response_on';
+  return null;
 }
 
 // Payload der einzufrierenden Fassung — async, darum VOR der Transaktion
@@ -126,6 +145,8 @@ router.get('/:book_id', aclParamGuard('viewer'), (req, res) => {
 router.post('/:book_id', aclParamGuard('editor'), jsonBody, async (req, res) => {
   const { values, field } = normalize(req.body);
   if (field) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field } });
+  const order = dateOrderIssue(values);
+  if (order) return res.status(400).json({ error_code: 'SUBMISSION_DATE_ORDER', params: { field: order } });
   const payload = await _freezePayload(req, req.bookId, { freeze: req.body?.freeze, status: values.status });
   let created = false;
   const row = subs.inSubmissionTransaction(() => {
@@ -143,8 +164,19 @@ router.patch('/:book_id/:id', aclParamGuard('editor'), jsonBody, async (req, res
   const id = toIntId(req.params.id);
   const before = id ? subs.getSubmission(req.bookId, id) : null;
   if (!before) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
+  // Optimistische Sperre: wer `expected_updated_at` mitschickt, hat diesen
+  // Stand bearbeitet. Hat inzwischen ein anderer Tab oder Mitautor gespeichert,
+  // gewänne sonst still der Letzte. Ohne das Feld (API, alte Clients) gilt
+  // weiter «letzter gewinnt».
+  const expected = req.body?.expected_updated_at;
+  if (typeof expected === 'string' && expected !== before.updated_at) {
+    logger.info(`Einreichung ${id}: Konflikt, Stand ${expected} ist überholt (${before.updated_at}).`);
+    return res.status(409).json({ error_code: 'SUBMISSION_CONFLICT', submission: before });
+  }
   const { values, field } = normalize(req.body, { partial: true });
   if (field) return res.status(400).json({ error_code: 'INVALID_VALUE', params: { field } });
+  const order = dateOrderIssue({ ...before, ...values });
+  if (order) return res.status(400).json({ error_code: 'SUBMISSION_DATE_ORDER', params: { field: order } });
   const payload = await _freezePayload(req, req.bookId, {
     freeze: req.body?.freeze, status: values.status ?? before.status, snapshotId: before.snapshot_id,
   });
@@ -170,3 +202,4 @@ router.delete('/:book_id/:id', aclParamGuard('editor'), (req, res) => {
 
 module.exports = router;
 module.exports._normalize = normalize;
+module.exports._dateOrderIssue = dateOrderIssue;

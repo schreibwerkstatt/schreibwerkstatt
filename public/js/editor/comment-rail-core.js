@@ -442,11 +442,15 @@ export function createCommentRail(cfg) {
     async _railReply(thread) {
       const rootId = thread.root.id;
       const token = thread.root.share_token;
+      const importId = thread.root.import_id;
       const body = (this[K.replyDrafts][rootId] || '').trim();
-      if (!body || !token || locked(this, K.savingReply, rootId)) return;
+      if (!body || (!token && !importId) || locked(this, K.savingReply, rootId)) return;
       lock(this, K.savingReply, rootId);
       try {
-        const reply = await sendJson(`/share/api/links/${encodeURIComponent(token)}/comments`, 'POST', { parent_id: rootId, body });
+        // Word-Rücklauf (docs/word-review.md): kein Link-Token, Antwort über die Kommentar-ID.
+        const reply = token
+          ? await sendJson(`/share/api/links/${encodeURIComponent(token)}/comments`, 'POST', { parent_id: rootId, body })
+          : await sendJson(`/share/api/comments/${rootId}/replies`, 'POST', { body });
         // Ein vorher gestartetes Laden trüge den Stand ohne diese Antwort und
         // überschriebe sie — darum entwerten (und ggf. neu laden).
         this._railAfterLocalChange();

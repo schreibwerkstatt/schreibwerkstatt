@@ -19,13 +19,29 @@
 const embed = require('../../../lib/embed');
 const appSettings = require('../../../lib/app-settings');
 const { listFactAnchors } = require('../../../db/schema');
-const { factKey } = require('../../../lib/world-fact-key');
+const { factKey, factKeyOf } = require('../../../lib/world-fact-key');
 
 // Höchstzahl Texte (Anker + Kandidaten) je Lauf. Bei ~1,4 Texten/s auf Prod ≈ 2–3 Minuten.
 const MAX_EMBED_TEXTS = 200;
 
+// Anker-Vektoren über Läufe hinweg (Prozess-Speicher, je Embedding-Modell): verworfene und
+// gepflegte Fakten ändern ihren Text zwischen zwei Läufen kaum, die Kandidaten der
+// Extraktion dagegen jedes Mal — darum nur Anker. Deckel gegen unbegrenztes Wachsen;
+// verdrängt wird der älteste Eintrag. Neustart = einmal neu embedden, wie ohne Speicher.
+const ANCHOR_CACHE_MAX = 5000;
+const _anchorVecs = new Map();
+function _cacheKey(model, text) { return `${model || ''}\u0000${text}`; }
+function _cachePut(k, v) {
+  if (_anchorVecs.has(k)) _anchorVecs.delete(k);
+  _anchorVecs.set(k, v);
+  if (_anchorVecs.size > ANCHOR_CACHE_MAX) _anchorVecs.delete(_anchorVecs.keys().next().value);
+}
+function _resetAnchorCache() { _anchorVecs.clear(); }
+
+// Subjekt in der Normalform des Aussage-Schlüssels (lib/world-fact-key.js): «Turm» und
+// Turm. fallen in denselben Topf wie beim exakten Abgleich.
 function _subj(s) {
-  return String(s || '').normalize('NFC').toLocaleLowerCase('de').replace(/\s+/g, ' ').trim();
+  return factKeyOf(s);
 }
 
 function _text(subjekt, fakt) {
@@ -92,18 +108,21 @@ async function matchFactAnchors(bookId, userEmail, chapterFakten, { signal, log 
   }
   if (!candList.length) return out;
 
+  const model = embed.getConfig?.()?.model || '';
+  const missing = [...new Set(anchorList.map(a => a.text).filter(t => !_anchorVecs.has(_cacheKey(model, t))))];
   let vecs;
   try {
-    vecs = await embed.embedBatch([...anchorList.map(a => a.text), ...candList.map(c => c.text)], { signal });
+    vecs = await embed.embedBatch([...missing, ...candList.map(c => c.text)], { signal });
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
     log?.warn?.(`Welt-Fakten-Abgleich übersprungen (Embedding-Fehler): ${e.message}`);
     return out;
   }
-  const aVec = new Map(anchorList.map((a, i) => [a, vecs[i]]));
+  missing.forEach((t, i) => { if (vecs[i]) _cachePut(_cacheKey(model, t), vecs[i]); });
+  const aVec = new Map(anchorList.map(a => [a, _anchorVecs.get(_cacheKey(model, a.text))]));
   const min = _minScore();
   candList.forEach((c, i) => {
-    const v = vecs[anchorList.length + i];
+    const v = vecs[missing.length + i];
     let best = null;
     for (const a of bySubj.get(c.subj) || []) {
       const av = aVec.get(a);
@@ -117,4 +136,4 @@ async function matchFactAnchors(bookId, userEmail, chapterFakten, { signal, log 
   return out;
 }
 
-module.exports = { matchFactAnchors, _pairs, MAX_EMBED_TEXTS };
+module.exports = { matchFactAnchors, _pairs, _resetAnchorCache, MAX_EMBED_TEXTS };

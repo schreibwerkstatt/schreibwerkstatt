@@ -27,8 +27,8 @@
       <span class="muted-msg muted-msg--sm"
             x-show="!adminUsersRequestsResult?.mail?.sent"
             x-text="$app.t('admin.users.requests.mailerDisabledHint')"></span>
-      <div class="admin-users-invite-url" x-show="adminUsersRequestsResult?.inviteUrl">
-        <code x-text="adminUsersRequestsResult?.inviteUrl"></code>
+      <div class="copy-field admin-users-invite-url" x-show="adminUsersRequestsResult?.inviteUrl">
+        <code class="copy-field-value" x-text="adminUsersRequestsResult?.inviteUrl"></code>
         <button x-data="copyButton({ text: () => adminUsersRequestsResult?.inviteUrl })"></button>
       </div>
     </div>

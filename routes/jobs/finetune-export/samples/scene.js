@@ -5,6 +5,41 @@ const { extractName } = require('../lib/names');
 const { sceneExcerpt } = require('./author-chat/scenes');
 const { previousChapterRecap } = require('./author-chat/summaries');
 
+// Besetzung und Schauplätze je Kapitel (Schlüssel = chapter_id). Mit
+// `figNamesByChapterId`/`locNamesByChapterId` aus der Lade-Schicht direkt per
+// ID; sonst über den Kapitelnamen der Auftritte (figure_appearances,
+// location_chapters) — dann nur für Namen, die genau ein Kapitel trägt: zwei
+// gleichnamige Kapitel («Prolog» unter zwei Teilen) bekämen sonst die
+// vereinigte Besetzung.
+function chapterCast(ctx) {
+  const { figRows = [], locRows = [], appearancesByFigPk = new Map(), chaptersByLocPk = new Map(), chapterKeys = [], chapterNameByKey = new Map() } = ctx;
+  const nameCount = new Map();
+  for (const k of chapterKeys) {
+    const n = chapterNameByKey.get(k);
+    if (k !== 0 && n) nameCount.set(n, (nameCount.get(n) || 0) + 1);
+  }
+  const byName = (rows, chaptersOf) => {
+    const m = new Map();
+    for (const r of rows) {
+      for (const ch of (chaptersOf(r) || [])) {
+        if (!m.has(ch)) m.set(ch, []);
+        if (!m.get(ch).includes(r.name)) m.get(ch).push(r.name);
+      }
+    }
+    return m;
+  };
+  const figsByName = byName(figRows, f => appearancesByFigPk.get(f.pk));
+  const locsByName = byName(locRows, l => chaptersByLocPk.get(l.pk));
+  const viaName = (m) => (k) => {
+    const n = chapterNameByKey.get(k);
+    return n && nameCount.get(n) === 1 ? (m.get(n) || []) : [];
+  };
+  return {
+    castOf: ctx.figNamesByChapterId ? (k) => ctx.figNamesByChapterId.get(k) || [] : viaName(figsByName),
+    settingsOf: ctx.locNamesByChapterId ? (k) => ctx.locNamesByChapterId.get(k) || [] : viaName(locsByName),
+  };
+}
+
 function buildSceneSamples(ctx) {
   const {
     samples, counts, opts, langIsEn, unifiedSys,
@@ -14,7 +49,6 @@ function buildSceneSamples(ctx) {
     figById, locById,
     chapterKeys, chapterFullTextByKey, chapterNameByKey,
     pagesByChapter,
-    figRows, locRows, appearancesByFigPk, chaptersByLocPk,
     eventsBySceneId = new Map(),
   } = ctx;
   const { minChars, maxFullChars, fulltext } = opts;
@@ -210,9 +244,10 @@ function buildSceneSamples(ctx) {
   // ── Multi-Page-Continuation: N Vorseiten → nächste Seite ─────────────
   // Lange Kontextfenster ausnutzen (Mistral 128k). Lehrt Konsistenz über
   // Seitengrenzen hinweg: gleiche Figurenbestand, Tempus, POV.
-  const pagesByChapterArr = [...pagesByChapter.values()];
-  for (const pages of pagesByChapterArr) {
-    if (pages.length < 2) continue;
+  // Abschnitte ohne Kapitel (Schlüssel 0) stehen nicht zwingend hintereinander
+  // im Buch: keine Folge über sie.
+  for (const [chKey, pages] of pagesByChapter) {
+    if (chKey === 0 || pages.length < 2) continue;
     for (let i = 1; i < pages.length; i++) {
       const cur = pages[i];
       if (!cur.text || cur.text.length < minChars) continue;
@@ -244,25 +279,13 @@ function buildSceneSamples(ctx) {
   // begonnen werden, mit welcher Besetzung und Stimmung. Keine
   // Kapitelbewertung (chapter_reviews) im Prompt: ihre «Zusammenfassung» ist
   // ein Gesamteindruck des Lektorats, keine Inhaltsangabe.
-  // figures per chapter via figure_appearances.chapter_name
-  const figsByChName = new Map();
-  for (const f of figRows) {
-    for (const ch of (appearancesByFigPk.get(f.pk) || [])) {
-      if (!figsByChName.has(ch)) figsByChName.set(ch, []);
-      figsByChName.get(ch).push(f.name);
-    }
-  }
-  // locations per chapter via location_chapters
-  const locsByChName = new Map();
-  for (const l of locRows) {
-    for (const ch of (chaptersByLocPk.get(l.pk) || [])) {
-      if (!locsByChName.has(ch)) locsByChName.set(ch, []);
-      locsByChName.get(ch).push(l.name);
-    }
-  }
+  const { castOf, settingsOf } = chapterCast(ctx);
+  // Nur echte Kapitel: «Sonstige Abschnitte» (Schlüssel 0) ist kein Kapitel
+  // des Buchs — seine Abschnitte bleiben Abschnitts-Samples (oben).
+  const realKeys = chapterKeys.filter(k => k !== 0);
 
-  for (let ci = 0; ci < chapterKeys.length; ci++) {
-    const k = chapterKeys[ci];
+  for (let ci = 0; ci < realKeys.length; ci++) {
+    const k = realKeys[ci];
     const text = chapterFullTextByKey.get(k) || '';
     if (text.length < 400) continue;
     const name = chapterNameByKey.get(k);
@@ -271,20 +294,20 @@ function buildSceneSamples(ctx) {
     const metaLines = [];
     if (bookName) metaLines.push(langIsEn ? `Book: «${bookName}»` : `Buch: «${bookName}»`);
     metaLines.push(langIsEn ? `Chapter: «${name}»` : `Kapitel: «${name}»`);
-    const chFigs = (figsByChName.get(name) || []).slice(0, 10);
+    const chFigs = castOf(k).slice(0, 10);
     if (chFigs.length) metaLines.push(langIsEn ? `Cast: ${chFigs.join(', ')}` : `Figuren: ${chFigs.join(', ')}`);
-    const chLocs = (locsByChName.get(name) || []).slice(0, 6);
+    const chLocs = settingsOf(k).slice(0, 6);
     if (chLocs.length) metaLines.push(langIsEn ? `Settings: ${chLocs.join(', ')}` : `Schauplätze: ${chLocs.join(', ')}`);
     // Rückblick: was im vorigen Kapitel zuletzt geschah (Inhaltsangaben je
     // Abschnitt, author-chat/summaries.js) — die neutrale Inhaltsangabe, die
     // die Kapitelbewertung nicht ist.
     if (ci > 0) {
-      const recap = previousChapterRecap(ctx, chapterKeys[ci - 1]);
+      const recap = previousChapterRecap(ctx, realKeys[ci - 1]);
       if (recap) metaLines.push((langIsEn ? 'So far: ' : 'Bisher: ') + recap);
     }
     // Vorgänger-Ausklang: letzte 400 Zeichen des vorherigen Kapitels
     if (ci > 0) {
-      const prevText = chapterFullTextByKey.get(chapterKeys[ci - 1]) || '';
+      const prevText = chapterFullTextByKey.get(realKeys[ci - 1]) || '';
       if (prevText.length > 200) {
         const prevTail = tailFromSentence(prevText, 400);
         metaLines.push((langIsEn
@@ -316,8 +339,8 @@ function buildSceneSamples(ctx) {
   // Generiert: (a) chunked-fulltext, (b) Sliding-Window-Cuts auf 1. Slice,
   // (c) Kapitel→Kapitel-Continuation mit gestutztem Vorgänger-Tail.
   if (fulltext) {
-    for (let ci = 0; ci < chapterKeys.length; ci++) {
-      const k = chapterKeys[ci];
+    for (let ci = 0; ci < realKeys.length; ci++) {
+      const k = realKeys[ci];
       const text = chapterFullTextByKey.get(k) || '';
       if (text.length < 600) continue;
       const name = chapterNameByKey.get(k);
@@ -325,9 +348,9 @@ function buildSceneSamples(ctx) {
       const metaLines = [];
       if (bookName) metaLines.push(langIsEn ? `Book: «${bookName}»` : `Buch: «${bookName}»`);
       metaLines.push(langIsEn ? `Chapter: «${name}»` : `Kapitel: «${name}»`);
-      const chFigs = (figsByChName.get(name) || []).slice(0, 12);
+      const chFigs = castOf(k).slice(0, 12);
       if (chFigs.length) metaLines.push(langIsEn ? `Cast: ${chFigs.join(', ')}` : `Figuren: ${chFigs.join(', ')}`);
-      const chLocs = (locsByChName.get(name) || []).slice(0, 8);
+      const chLocs = settingsOf(k).slice(0, 8);
       if (chLocs.length) metaLines.push(langIsEn ? `Settings: ${chLocs.join(', ')}` : `Schauplätze: ${chLocs.join(', ')}`);
 
       // (a) Voll-Kapitel chunked. Jeder Slice eigenständiges Sample. Bei
@@ -395,7 +418,7 @@ function buildSceneSamples(ctx) {
       // (maxFullChars/2) + Anfang Kapitel N → Rest Kapitel N. Tail-Cap
       // hält Sample im seqlen-Budget auch bei kleinem maxFullChars.
       if (ci > 0) {
-        const prevK = chapterKeys[ci - 1];
+        const prevK = realKeys[ci - 1];
         const prevText = chapterFullTextByKey.get(prevK) || '';
         const prevName = chapterNameByKey.get(prevK);
         if (prevText.length >= 400) {

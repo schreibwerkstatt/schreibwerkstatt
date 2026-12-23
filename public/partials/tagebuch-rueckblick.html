@@ -72,6 +72,15 @@
 
   <div x-job-progress="{ active: rueckblickLoading, progress: rueckblickProgress, status: rueckblickStatus, timer: '_rueckblickPollTimer' }"></div>
 
+  <!-- Fehlgeschlagene Aktion (Laden, Löschen, Verlauf); Laden mit «Erneut versuchen» -->
+  <div class="card-status card-status--error" x-show="rbError" x-cloak role="alert">
+    <span x-text="$app.t(rbError)"></span>
+    <button type="button" class="btn-compact" x-show="rbPeriodState() === 'error'"
+            @click="retryRueckblickEntry()" x-text="$app.t('rueckblick.retry')"></button>
+    <button type="button" class="btn-compact" x-show="rbError === 'rueckblick.error.verlauf'"
+            @click="rbError = ''; loadRueckblickVerlauf()" x-text="$app.t('rueckblick.retry')"></button>
+  </div>
+
   <div class="rb-main" x-show="rbMainView === 'period'">
     <!-- Noch kein Rückblick: der Erstellen-Aufruf steht dort, wo der Rückblick
          erscheinen wird. -->

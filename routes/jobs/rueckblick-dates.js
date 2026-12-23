@@ -156,12 +156,15 @@ function buildRueckblickCoverage(pages, rbRows) {
 }
 
 // Ist der jüngste Rückblick eines Zeitraums veraltet? Ja, wenn ein Eintrag nach
-// dem letzten Stand (Erstellung oder Bestätigung als unverändert, `checked_at`)
-// bearbeitet wurde oder die Eintragszahl vom Snapshot abweicht. Ein Zeitraum
-// ohne Einträge gilt nicht als veraltet, sondern als verwaist (Karte).
+// dem Stand des Rückblicks bearbeitet wurde oder die Eintragszahl vom Snapshot
+// abweicht. Stand ist `checked_at`: der Zeitpunkt, zu dem der letzte Lauf die
+// Einträge gelesen hat (Erstellung oder Bestätigung als unverändert). Er liegt
+// vor `created_at` — eine Änderung während des Laufs fehlt im Ergebnis und
+// zählt darum als veraltet. Altzeilen ohne `checked_at` messen an `created_at`.
+// Ein Zeitraum ohne Einträge gilt nicht als veraltet, sondern als verwaist (Karte).
 function rueckblickStale(bucket, r) {
   if (!bucket?.entries) return false;
-  const stand = Math.max(Date.parse(r.created_at) || 0, Date.parse(r.checked_at) || 0);
+  const stand = Date.parse(r.checked_at) || Date.parse(r.created_at) || 0;
   if (bucket.newest && stand && bucket.newest > stand) return true;
   return r.entry_count != null && r.entry_count !== bucket.entries;
 }

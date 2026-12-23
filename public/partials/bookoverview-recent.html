@@ -1,4 +1,5 @@
-<!-- Zuletzt bearbeitet (Zeilen sind individuelle Links).
+<!-- Zuletzt bearbeitet (Zeilen sind individuelle Links; Rechtsklick/Long-Press
+     oeffnet das Seitenbaum-Menue des Abschnitts, tree-context-menu.js).
      Immer medium — Name + Meta-Spalten brauchen Breite. -->
 <template x-if="overviewRecentPages().length > 0">
   <div class="overview-tile overview-tile--medium">
@@ -7,7 +8,8 @@
       <template x-for="p in overviewRecentPages()" :key="p.id">
         <!-- Klickziel am inneren Element: .internal-link am <li> nähme mit
              role=button die Listen-Semantik weg. -->
-        <li><div class="overview-recent-item internal-link" @click="$app.selectPage(p)" :data-tip="$app.pageStatusTooltip(p).join(' · ')">
+        <li><div class="overview-recent-item internal-link" @click="$app.selectPage(p)" :data-tip="$app.pageStatusTooltip(p).join(' · ')"
+                 @contextmenu="$app.openPageContextMenu($event, p.id)" x-long-press>
           <span class="overview-recent-name">
             <span class="dot page-status-dot" :class="$app.pageStatus(p) === 'none' ? 'dot--empty' : 'page-status-' + $app.pageStatus(p)"></span>
             <span x-text="p.name"></span>

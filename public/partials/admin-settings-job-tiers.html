@@ -22,16 +22,9 @@
               <small class="admin-tier-row-default" x-show="adminJobTierValue(j, tierProvider) !== j.tier"
                      x-text="$app.t('admin.settings.jobTier.presetWas', { tier: $app.t('admin.settings.jobTier.tier.' + j.tier) })"></small>
             </span>
-            <div class="seg-toggle" role="radiogroup" :aria-label="$app.t(j.labelKey)">
-              <template x-for="tier in adminTierList()" :key="tier">
-                <button type="button" role="radio"
-                        :aria-checked="adminJobTierValue(j, tierProvider) === tier ? 'true' : 'false'"
-                        :class="{ 'seg-toggle--active': adminJobTierValue(j, tierProvider) === tier }"
-                        :data-tip="adminTierModelLabel(tier, tierProvider)"
-                        @click="adminSetJobTier(j, tierProvider, tier)"
-                        x-text="$app.t('admin.settings.jobTier.tier.' + tier)"></button>
-              </template>
-            </div>
+            <div x-data="segToggle({ label: () => $app.t(j.labelKey), controlled: true })"
+                 x-effect="value = adminJobTierValue(j, tierProvider); options = adminTierList().map(tier => ({ value: tier, label: $app.t('admin.settings.jobTier.tier.' + tier), tip: adminTierModelLabel(tier, tierProvider) }))"
+                 @seg-change="adminSetJobTier(j, tierProvider, $event.detail)"></div>
           </div>
         </template>
       </div>

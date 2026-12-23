@@ -33,6 +33,7 @@ const heatmap = (bookId) => buildStilHeatmap({
   rows: styleStats.loadStyleRows(bookId),
   chapters: styleStats.loadChapterList(bookId),
   metricsVersion: METRICS_VERSION,
+  stalePages: styleIndex.stalePageIds(bookId).length,
 });
 
 async function seedBook(name) {
@@ -90,6 +91,104 @@ test('Neuer Abschnitt ohne page_stats-Zeile: Nachrechnen legt sie samt Umfang an
   assert.equal(row.metrics_version, METRICS_VERSION);
   assert.ok(row.metrics_src);
   assert.deepEqual(styleIndex.stalePageIds(bookId), []);
+});
+
+// ── Über die Routen: dieselbe Veraltet-Regel in Karte und Nachrechnen ──────
+// Die Karte (`GET /history/style-stats`) zählt `stalePages` nach
+// lib/page-style-index.js#stalePageIds — genau die Abschnitte, die
+// `POST /sync/style` danach rechnet. Eine zweite Regel in der Karte liess einen
+// geleerten Abschnitt mit seinen alten Stil-Werten stehen.
+
+async function withRoutes(fn, bookIds) {
+  const { grantAccess, getBookRole } = require('../../db/book-access');
+  db.prepare(`INSERT INTO app_users (email, global_role, created_at) VALUES (?, 'user', ?)
+              ON CONFLICT(email) DO NOTHING`).run(USER, new Date().toISOString());
+  for (const id of bookIds) if (!getBookRole(id, USER)) grantAccess(id, USER, 'editor', USER);
+  const { startApp } = require('./_helpers/http');
+  const srv = await startApp({ user: USER, mount: (app) => {
+    app.use('/history', require('../../routes/history'));
+    app.use('/sync', require('../../routes/sync').router);
+  } });
+  try { return await fn(srv); } finally { await srv.close(); }
+}
+
+test('Route: geleerter Abschnitt ist veraltet, Nachrechnen entfernt seine alten Werte', async () => {
+  const { bookId, a } = await seedBook('stil-emptied');
+  await contentStore.savePage(a, { html: '<p>Eigentlich lief der Hund halt eigentlich ziemlich schnell.</p>' }, null);
+  await syncBook(bookId, null);
+  await withRoutes(async (srv) => {
+    const before = (await srv.api('GET', `/history/style-stats/${bookId}`)).json;
+    assert.ok(before.chapters[0].filler_per1k > 0, 'Ausgangslage: Füllwörter gezählt');
+    await sleep(5);
+    await contentStore.savePage(a, { html: '' }, null);
+    // Frontend-Batch nach dem Save: Umfang 0, Stil-Spalten bleiben alt.
+    db.prepare('UPDATE page_stats SET words = 0, chars = 0, tok = 0, cached_at = ? WHERE page_id = ?').run(new Date().toISOString(), a);
+
+    const stale = (await srv.api('GET', `/history/style-stats/${bookId}`)).json;
+    assert.equal(stale.stalePages, 1);
+    assert.equal(stale.needsSync, true);
+
+    const sync = await srv.api('POST', `/sync/style/${bookId}`);
+    assert.equal(sync.status, 200);
+    assert.equal(sync.json.computed, 1);
+    const after = (await srv.api('GET', `/history/style-stats/${bookId}`)).json;
+    assert.equal(after.needsSync, false);
+    assert.equal(after.chapters[0].filler_per1k, 0, 'alte Füllwörter des geleerten Abschnitts fallen weg');
+    assert.equal(after.chapters[0].prose_words, after.chapters[0].words, 'Prosa-Wörter = Umfang des verbliebenen Abschnitts');
+  }, [bookId]);
+});
+
+test('Route: Abschnitt ohne page_stats-Zeile zählt als veraltet', async () => {
+  const { bookId, chapterId } = await seedBook('stil-norow');
+  await syncBook(bookId, null);
+  await contentStore.createPage({ book_id: bookId, chapter_id: chapterId, name: 'C', html: '<p>Neu.</p>' }, null);
+  await withRoutes(async (srv) => {
+    const r = (await srv.api('GET', `/history/style-stats/${bookId}`)).json;
+    assert.equal(r.stalePages, 1);
+    assert.equal(r.needsSync, true);
+  }, [bookId]);
+});
+
+test('Route: Buch ohne Abschnitte muss nicht nachgerechnet werden', async () => {
+  const book = await contentStore.createBook({ name: 'stil-leer' }, { session: { user: { email: USER } } });
+  await withRoutes(async (srv) => {
+    const r = (await srv.api('GET', `/history/style-stats/${book.id}`)).json;
+    assert.equal(r.needsSync, false);
+    assert.equal(r.stalePages, 0);
+  }, [book.id]);
+});
+
+test('Route: Sync-Fehler antworten mit error_code statt Rohtext', async () => {
+  const { bookId, chapterId } = await seedBook('stil-syncfail');
+  await syncBook(bookId, null);
+  await contentStore.createPage({ book_id: bookId, chapter_id: chapterId, name: 'C', html: '<p>Neu.</p>' }, null);
+  const orig = { loadPagesBatch: contentStore.loadPagesBatch, listPages: contentStore.listPages };
+  const boom = async () => { throw new Error('interner Ladefehler /pfad/geheim'); };
+  contentStore.loadPagesBatch = boom;
+  contentStore.listPages = boom;
+  try {
+    await withRoutes(async (srv) => {
+      for (const path of [`/sync/style/${bookId}`, `/sync/book/${bookId}`, `/sync/page-stats/${bookId}`, `/sync/pages/${bookId}`]) {
+        const r = await srv.api('POST', path, {});
+        assert.equal(r.status, 500, path);
+        assert.deepEqual(r.json, { error_code: 'SYNC_FAILED' }, path);
+      }
+    }, [bookId]);
+  } finally {
+    Object.assign(contentStore, orig);
+  }
+});
+
+test('Veraltet: alte Metrik-Version ja, fehlender LIX auf aktuell gerechnetem Abschnitt nein', async () => {
+  const { bookId, chapterId, a } = await seedBook('stil-version');
+  // Nur Zahlen: kein zaehlbarer Satz, LIX bleibt auch nach dem Rechnen leer.
+  const n = await contentStore.createPage({ book_id: bookId, chapter_id: chapterId, name: 'N', html: '<p>1 2 3</p>' }, null);
+  await syncBook(bookId, null);
+  assert.equal(db.prepare('SELECT lix FROM page_stats WHERE page_id = ?').get(n.id).lix, null);
+  assert.deepEqual(styleIndex.stalePageIds(bookId), [], 'fehlender LIX loest kein Nachrechnen aus');
+  db.prepare('UPDATE page_stats SET metrics_version = ? WHERE page_id = ?').run(METRICS_VERSION - 1, a);
+  assert.deepEqual(styleIndex.stalePageIds(bookId), [a]);
+  assert.equal(heatmap(bookId).needsSync, true);
 });
 
 test('Drilldown eines Oberkapitels liest die Abschnitte seines Teilbaums', async () => {

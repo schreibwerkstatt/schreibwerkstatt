@@ -38,6 +38,9 @@ export function formatRunDate(ts) {
  *   model(r)    → Modell-Tag (Default `r.model`), entfällt ohne Wert
  *   disabled(r) → nicht reaktivierbar (`history-item--disabled`, kein Chevron)
  *   tip(r)      → Tooltip an der Zeile
+ *   expands     → false: Öffnen lädt den Lauf in ein Panel der Karte statt das
+ *                 Detail direkt unter der Zeile aufzuklappen. Der Öffnen-Knopf
+ *                 meldet dann `aria-pressed` statt `aria-expanded` (Default true).
  */
 export function runRowAdapter(scope, spec) {
   // Erzeugt im x-data-Ausdruck des Einbinders: `scope` trägt dort die Magics
@@ -53,6 +56,19 @@ export function runRowAdapter(scope, spec) {
     model: (r) => (spec.model ? spec.model.call(ctx, r) : r.model) || '',
     disabled: (r) => !!spec.disabled?.call(ctx, r),
     tip: (r) => spec.tip?.call(ctx, r) || null,
+    // Öffnen-Knopf (`.history-item-open`, DESIGN.md «History-Item-List»): Zustand
+    // als Objekt für `x-bind`, damit das jeweils andere aria-Attribut fehlt statt
+    // als "null" dazustehen. Werte als Funktionen unter `:`-Schlüsseln — Alpine
+    // setzt statische Werte eines x-bind-Objekts nur einmal, Funktionen laufen
+    // reaktiv. Gesperrt per aria-disabled statt disabled, damit die Begründung
+    // der Karte (canOpen → errorMessage) auch per Tastatur ankommt.
+    openAria: (r) => ({
+      [spec.expands === false ? ':aria-pressed' : ':aria-expanded']: () => !!spec.isOpen.call(ctx, r),
+      ':aria-disabled': () => (spec.disabled?.call(ctx, r) ? 'true' : null),
+    }),
+    openLabel: (r) => window.__app.t('common.history.openEntry', {
+      when: formatRunDate(spec.date ? spec.date.call(ctx, r) : r.created_at),
+    }),
     // Sterne-Markup aus einer Zahl (renderStars coerced auf Number) — kein
     // User-/KI-Text, darum als x-html zulässig.
     stars: (note) => renderStars(note),

@@ -26,6 +26,7 @@ const { setContext } = require('../lib/log-context');
 const { buildExportMeta, sendExportBuffer } = require('../lib/export-send');
 const { guardBook, sessionEmail, sendACLError, ACLError } = require('../lib/acl');
 const contentStore = require('../lib/content-store');
+const { recordUsageEvent } = require('../lib/usage-events');
 
 const router = express.Router();
 
@@ -125,6 +126,7 @@ router.get('/:scope/:id/:fmt', async (req, res) => {
   const sizeKb = Math.round((Buffer.isBuffer(buf) ? buf.length : Buffer.byteLength(buf)) / 1024);
   logger.info(`Export «${filename}» (${sizeKb} KB, scope=${scope}${scopeDetail}, fmt=${fmt})`);
 
+  recordUsageEvent({ userEmail: sessionEmail(req), event: 'export.download', bookId, meta: { via: 'quick', format: fmt, scope } });
   sendExportBuffer(res, { spec, buf, filename });
 });
 

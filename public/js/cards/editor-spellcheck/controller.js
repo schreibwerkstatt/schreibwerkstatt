@@ -22,6 +22,9 @@
 //   position.js         Host-Wahl + Geometrie des Popovers
 
 import { buildOffsetTable, rangeFromOffset, filterProtectedMatches } from './mapping.js';
+import { createTypingBlock } from './typing-block.js';
+import { createRetry } from './retry.js';
+import { findScrollParent } from './position.js';
 import {
   categoryKey, createHighlightBuckets, matchId, supportsHighlightApi,
   ignoreKey, ignoreAllKey, isIgnored,
@@ -67,7 +70,7 @@ export function createSpellcheckController({
     // Beim Oeffnen aufgeloest, nicht beim Attach: der Bucheditor kann zwischen
     // Attach und Klick ins Vollbild wechseln (dort scrollt die Karte, nicht
     // das Window).
-    getScrollEl: () => scrollContainer || _findScrollParent(root),
+    getScrollEl: () => scrollContainer || findScrollParent(root),
     addWord,
     getLang: () => dictLang(getBookLocale ? getBookLocale() : '*'),
     getBookId,
@@ -110,6 +113,13 @@ export function createSpellcheckController({
   // der abgelehnte). Sonst schickte jede Tipp-Pause den ganzen Text erneut.
   let serverDisabled = false;
   let tooLargeLen = null;
+  // Verborgene Treffer im Tipp-Absatz (typing-block.js) und die zuletzt
+  // gerenderten Treffer samt Text: verlaesst der Cursor den Absatz, erscheinen
+  // sie ohne neue Anfrage.
+  let deferredCount = 0;
+  let lastRender = null;
+  const retry = createRetry(() => _runCheck({ force: true }));
+  const typing = createTypingBlock({ root, onLeave: _revealDeferred });
 
   // Bei Notebook/Focus haengt der Popover als contenteditable="false"-Insel IM
   // Editier-Root (Scroll-Layer == Schreibflaeche). Jede Operation, die den
@@ -139,6 +149,7 @@ export function createSpellcheckController({
     if (!attached || extensionGuard.blocked) return;
     if (!isEnabled()) return;
 
+    retry.cancel();
     const force = opts === true || !!(opts && opts.force === true);
     const table = buildOffsetTable(root);
     // Text unveraendert seit letztem gerenderten Check -> kein Netz-Roundtrip,
@@ -182,9 +193,11 @@ export function createSpellcheckController({
         if (e.range.collapsed || e.range.toString() !== e.text) _dropSquiggle(sid);
       }
       badge.update('error');
+      retry.schedule(err);
       return;
     }
     if (myReq !== seq) return; // stale
+    retry.reset();
     if (result && result.disabled) {
       serverDisabled = true;
       _renderMatches([]);
@@ -215,6 +228,7 @@ export function createSpellcheckController({
     }
     const matches = filterProtectedMatches((result && Array.isArray(result.matches)) ? result.matches : [], renderTable.protectedRanges);
     _renderMatches(matches, renderTable);
+    lastRender = { matches, text: renderTable.text };
     lastCheckedText = renderTable.text;
     _updateCount();
   }
@@ -230,12 +244,17 @@ export function createSpellcheckController({
     if (!highlights.ensure()) return;
     highlights.clear();
     squiggles.clear();
-    if (!table) return;
+    deferredCount = 0;
+    if (!table) { lastRender = null; return; }
     for (const m of matches) {
       if (isIgnored(ignored, m)) continue;
       const id = matchId(m);
       const range = rangeFromOffset(table, m.offset, m.length);
       if (!range) continue;
+      if (typing.hides(m, range)) {
+        deferredCount++;
+        continue;
+      }
       const cat = categoryKey(m);
       highlights.add(cat, range);
       // `text`: der beanstandete Text zum Zeitpunkt des Checks. Die Range lebt
@@ -352,8 +371,21 @@ export function createSpellcheckController({
   // `_applyReplacement` schliesst selbst, bevor es `input` ausloest.
   function _onRootInput() {
     lastClickedEntry = null;
+    typing.noteInput();
     if (popover.isOpen()) popover.close();
     _scheduleCheck();
+  }
+
+  // Cursor hat den Tipp-Absatz verlassen: dessen verborgene Treffer zeigen.
+  // Hat sich der Text seit dem letzten Render geaendert, laeuft ohnehin ein
+  // Check, der ohne Tipp-Absatz rendert.
+  function _revealDeferred() {
+    if (!deferredCount || !lastRender) return;
+    const table = buildOffsetTable(root);
+    if (table.text !== lastRender.text) return;
+    _renderMatches(lastRender.matches, table);
+    lastRender = { matches: lastRender.matches, text: table.text };
+    _updateCount();
   }
 
   function _sameRange(a, b) {
@@ -419,8 +451,11 @@ export function createSpellcheckController({
       },
       // Text unveraendert, Woerterbuch/Regeln aber geaendert -> force: der
       // Server filtert neu, Treffer an anderen Stellen fallen mit weg.
-      onDictAdded: () => { _dropEntry(entry); _updateCount(); _scheduleCheck({ force: true }); },
+      // lastRender verwerfen: ein Aufdecken des Tipp-Absatzes zeigte sonst den
+      // erlaubten Treffer wieder, bis der erzwungene Check zurueck ist.
+      onDictAdded: () => { lastRender = null; _dropEntry(entry); _updateCount(); _scheduleCheck({ force: true }); },
       onRuleDisabled: (ruleId) => {
+        lastRender = null;
         _dropWhere((m) => m.rule?.id === ruleId);
         _scheduleCheck({ force: true });
       },
@@ -473,16 +508,6 @@ export function createSpellcheckController({
     return false;
   }
 
-  function _findScrollParent(el) {
-    let p = el.parentElement;
-    while (p) {
-      const s = getComputedStyle(p);
-      if (/(auto|scroll|overlay)/.test(s.overflowY)) return p;
-      p = p.parentElement;
-    }
-    return window;
-  }
-
   // ─── Lifecycle ───────────────────────────────────────────────────────────
 
   function attach() {
@@ -515,6 +540,7 @@ export function createSpellcheckController({
     root.addEventListener('mousedown', _onRootMousedown, true);
     root.addEventListener('click', _onRootClick, true);
     root.addEventListener('keydown', _onRootKeydown, true);
+    typing.start();
 
     if (typeof ResizeObserver !== 'undefined') {
       // Resize verschiebt Anker — Popover neu positionieren + Badge an Ecke
@@ -539,6 +565,8 @@ export function createSpellcheckController({
     attached = false;
     if (debounceTimer) { clearTimeout(debounceTimer); debounceTimer = null; }
     if (abortCtrl) { abortCtrl.abort(); abortCtrl = null; }
+    retry.cancel();
+    retry.reset();
     if (mutationObs) { mutationObs.disconnect(); mutationObs = null; }
     if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
     extensionGuard.stop();
@@ -546,11 +574,14 @@ export function createSpellcheckController({
     root.removeEventListener('mousedown', _onRootMousedown, true);
     root.removeEventListener('click', _onRootClick, true);
     root.removeEventListener('keydown', _onRootKeydown, true);
+    typing.stop();
     popover.close();
     _purgeStrayUi();
     highlights.clear();
     squiggles.clear();
     lastCheckedText = null;
+    lastRender = null;
+    deferredCount = 0;
     serverDisabled = false;
     tooLargeLen = null;
     badge.remove();

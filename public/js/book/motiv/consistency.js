@@ -175,6 +175,7 @@ export const consistencyMethods = {
     confirmKey: 'motiv.consistency.confirmDeleteRun',
     errorKeys: { open: 'motiv.error.consistencyRunLoad', remove: 'motiv.error.runDelete' },
     row: {
+      expands: false, // lädt ins Panel der Karte, klappt nicht unter der Zeile auf
       badges(r) { return [{ text: window.__app.tn('motiv.consistency.konfliktCount', r.konflikt_count) }]; },
     },
   }),

@@ -113,6 +113,7 @@ export function buildBookChatOutsideWorldRule(toolNames) {
       ? ['Rufe dann `propose_recherche` mit der Frage auf (eigenständig formuliert, ohne Bezug auf diesen Chat) — der Autor bekommt so einen Knopf zur Übergabe. Was das Manuskript selbst dazu sagt, beantwortest du trotzdem in `final_answer`.']
       : ['Was das Manuskript selbst dazu sagt, beantwortest du trotzdem.']),
     ...(research ? [`Ausnahme: was der Autor selbst recherchiert hat, steht im Recherche-Archiv (${research}). Das darfst du heranziehen — kennzeichne es als gesammeltes Material des Autors, nicht als geprüfte Tatsache und nicht als Buchstelle.`] : []),
+    ...m.ifAll(['list_sources'], 'Ebenso die Quellen des Buchs (`list_sources`): Literaturangaben des Autors. Vom Inhalt einer Quelle kennst du nur Notiz und PDF-Anfang — mehr nicht behaupten.'),
     'Ausnahme: allgemeine Lebensnormen (Einschulung mit etwa 6 Jahren, Volljährigkeit mit 18, übliches Pensionsalter, Schwangerschaftsdauer u.ä.) darfst du als PRÜFMASSSTAB an die Daten des Buchs anlegen, z.B. «wann sollte X eingeschult werden?» oder «passt das Alter von X zu diesem Ereignis?». Kennzeichne die Norm als Allgemeinwissen (nicht als Buchstelle) und nenne, dass sie je nach Land und Epoche abweichen kann'
       + (m.has('get_figure_age') ? '; Alter rechnest du dabei mit `get_figure_age`.' : '.')
       + ` Das ist kein Fall für den Recherche-Chat${m.has('propose_recherche') ? ' — `propose_recherche` nur, wenn die Antwort an einer konkreten historischen oder regionalen Tatsache hängt' : ''}.`,

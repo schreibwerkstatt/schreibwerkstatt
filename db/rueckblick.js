@@ -46,8 +46,8 @@ function deleteRueckblickCache(bookId, userEmail) {
 // ── History: Tagebuch-Rückblicke (dauerhaft, analog book_reviews) ─────────────
 // Eine Zeile pro „Erstellen"-Lauf — re-öffenbar im Karten-History-Block.
 const _insertRueckblick = db.prepare(
-  `INSERT INTO tagebuch_rueckblicke (book_id, user_email, zeitraum, result_json, model, entry_count, created_at)
-   VALUES (?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`
+  `INSERT INTO tagebuch_rueckblicke (book_id, user_email, zeitraum, result_json, model, entry_count, checked_at, created_at)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ${NOW_ISO_SQL})`
 );
 // Liste ohne result_json und ohne Limit: Kalender, Zeitraum-Auswahl und
 // Aktualitäts-Hinweis der Karte brauchen ALLE Zeiträume, das Ergebnis selbst
@@ -80,10 +80,11 @@ const _previousRueckblick = db.prepare(
 );
 // Bestätigt den jüngsten Rückblick eines Zeitraums als unverändert, ohne eine
 // neue History-Zeile zu erzeugen (Cache-Treffer oder wortgleiches Ergebnis):
-// entry_count-Snapshot nachführen und checked_at setzen — die Aktualität der
-// Coverage misst Eintragsänderungen gegen max(created_at, checked_at).
+// entry_count-Snapshot und checked_at nachführen. `checked_at` ist der Stand,
+// zu dem der Lauf die Einträge gelesen hat — die Aktualität der Coverage misst
+// Eintragsänderungen dagegen (rueckblick-dates.js#rueckblickStale).
 const _touchRueckblick = db.prepare(
-  `UPDATE tagebuch_rueckblicke SET entry_count = ?, checked_at = ${NOW_ISO_SQL}
+  `UPDATE tagebuch_rueckblicke SET entry_count = ?, checked_at = COALESCE(?, ${NOW_ISO_SQL})
    WHERE id = (SELECT id FROM tagebuch_rueckblicke
                WHERE book_id = ? AND user_email = ? AND zeitraum = ?
                ORDER BY created_at DESC, id DESC LIMIT 1)`
@@ -92,17 +93,20 @@ const _deleteRueckblick = db.prepare(
   `DELETE FROM tagebuch_rueckblicke WHERE id = ? AND user_email = ?`
 );
 
-function insertRueckblick(bookId, userEmail, zeitraum, result, model = null, entryCount = null) {
+// `readAt`: ISO-Zeitpunkt, zu dem der Lauf die Einträge gelesen hat (Stand).
+function insertRueckblick(bookId, userEmail, zeitraum, result, model = null, entryCount = null, readAt = null) {
   return _insertRueckblick.run(
     parseInt(bookId), userEmail || '', zeitraum,
     JSON.stringify(result), model || null,
     entryCount == null ? null : parseInt(entryCount),
+    readAt || null,
   ).lastInsertRowid;
 }
 
-function touchRueckblick(bookId, userEmail, zeitraum, entryCount) {
+function touchRueckblick(bookId, userEmail, zeitraum, entryCount, readAt = null) {
   return _touchRueckblick.run(
     entryCount == null ? null : parseInt(entryCount),
+    readAt || null,
     parseInt(bookId), userEmail || '', zeitraum,
   ).changes;
 }

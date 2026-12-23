@@ -24,8 +24,12 @@ const HOME = 'public/css/layout/aside-split.css';
 const STICKY_COLUMN_OWNERS = new Set([HOME, 'public/css/layout/twocolumn.css']);
 // Bucheditor: Dreispalten-Raster Inhaltsverzeichnis | Stream | Kommentarschiene
 // (docs/book-editor.md) — eine Vollbild-Arbeitsfläche mit eigener Geometrie,
-// keine Leiste neben einem Hauptinhalt.
-const STICKY_COLUMN_EXCEPTIONS = new Set(['public/css/editor/book/book-editor.css|.book-editor-outline']);
+// keine Leiste neben einem Hauptinhalt. Das Ablage-Panel (docs/ablage.md) ist
+// dort die dritte Spalte anstelle der Kommentarschiene.
+const STICKY_COLUMN_EXCEPTIONS = new Set([
+  'public/css/editor/book/book-editor.css|.book-editor-outline',
+  'public/css/editor/ablage.css|.book-editor-ablage',
+]);
 // Share-Reader: eigenes Token-Set, pre-auth, ohne App-Layout (docs/share-link.md).
 const EXCLUDED = ['public/css/share/', 'public/css/share.css'];
 

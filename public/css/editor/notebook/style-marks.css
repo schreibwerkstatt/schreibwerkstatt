@@ -1,0 +1,68 @@
+/* Live-Stilmarkierungen (Notebook-Editor, Edit-Modus): Highlights via CSS
+   Custom Highlight API (editor/notebook/style-marks.js) + Tooltip
+   (partials/editor-style-marks.html). Gepunktete Unterstreichung — die Kanäle
+   Welle (LanguageTool), durchgezogen + Fläche (Lektorat-Live, Figuren/Orte)
+   und Fläche (Suche) bleiben den anderen Ebenen. Priorität −20/−22: bei
+   Überlappung gewinnt jede andere Ebene. */
+
+@layer components {
+
+  ::highlight(style-filler) {
+    text-decoration: underline dotted var(--color-stylemark-filler);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+  /* Adverb und Passiv: eine Kategorie, eine Farbe. */
+  ::highlight(style-weak) {
+    text-decoration: underline dotted var(--color-stylemark-weak);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+  ::highlight(style-repeat) {
+    text-decoration: underline dotted var(--color-stylemark-repeat);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+  /* Langer Satz: dünner und tiefer, damit Wort-Marken im Satz lesbar bleiben. */
+  ::highlight(style-long) {
+    text-decoration: underline dotted var(--color-stylemark-long);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+    text-decoration-skip-ink: none;
+  }
+
+  /* ── Tooltip (teleport in body) ─────────────────────────────────────────── */
+
+  .style-tip {
+    position: fixed;
+    z-index: var(--z-popover-top);
+    max-width: 22em;
+    padding: var(--space-sm) var(--space-md);
+    background: var(--color-card-bg);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--style-tip-accent, var(--color-border));
+    box-shadow: var(--shadow-md);
+    font-size: var(--font-size-sm);
+  }
+  .style-tip--filler  { --style-tip-accent: var(--color-stylemark-filler); }
+  .style-tip--weak    { --style-tip-accent: var(--color-stylemark-weak); }
+  .style-tip--repeat  { --style-tip-accent: var(--color-stylemark-repeat); }
+  .style-tip--long    { --style-tip-accent: var(--color-stylemark-long); }
+
+  .style-tip__kind {
+    font-weight: var(--fw-semibold);
+  }
+  .style-tip__text {
+    margin-top: var(--space-xs);
+  }
+  .style-tip__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+  }
+}

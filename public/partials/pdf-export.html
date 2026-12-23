@@ -44,9 +44,10 @@
              x-data="combobox({ placeholder: $app.t('export.scope.pickPage'), compact: false })"
              x-modelable="value" x-model="exportPageId"
              x-effect="options = exportPageOptions()"></div>
+        <!-- @include export-leseprobe -->
       </div>
       <button type="button"
-              x-show="!exporting"
+              x-show="!exporting && exportScope !== 'leseprobe'"
               :disabled="!$store.nav.selectedBookId || !activeProfile"
               :data-tip="!$store.nav.selectedBookId ? $app.t('pdfExport.export.noBookHint') : $app.t('pdfExport.sampleTip')"
               @click="exportSample()">
@@ -71,6 +72,7 @@
     </div>
   </div>
 
+  <!-- @include druckreife-strip -->
   <p class="card-form-hint" x-text="$app.t('pdfExport.hint')"></p>
 
   <!-- Profil-Leiste (einzeilig): Auswahl-Combobox + Aktionen (neu/standard/löschen) -->
@@ -165,15 +167,12 @@
   <template x-if="_formMounted && activeProfile">
     <div x-data="tabs(['layout','font','chapter','pagination','frontmatter','apparat','cover','print'])"
          x-modelable="value" x-model="activeTab">
-      <!-- Einfach/Experte (DESIGN.md .seg-toggle) + Ungespeichert-Marke -->
+      <!-- Einfach/Experte (segToggle) + Ungespeichert-Marke -->
       <div class="pdfx-mode-bar">
         <span class="card-form-label card-form-label--inline" x-text="$app.t('pdfExport.mode.label')"></span>
-        <div class="seg-toggle" role="group" :aria-label="$app.t('pdfExport.mode.label')">
-          <button type="button" :class="{ 'seg-toggle--active': uiMode === 'simple' }" :aria-pressed="uiMode === 'simple'"
-                  @click="setUiMode('simple')" x-text="$app.t('pdfExport.mode.simple')"></button>
-          <button type="button" :class="{ 'seg-toggle--active': uiMode === 'expert' }" :aria-pressed="uiMode === 'expert'"
-                  @click="setUiMode('expert')" x-text="$app.t('pdfExport.mode.expert')"></button>
-        </div>
+        <div x-data="segToggle({ label: () => $app.t('pdfExport.mode.label'), controlled: true })"
+             x-effect="value = uiMode; options = [{ value: 'simple', label: $app.t('pdfExport.mode.simple') }, { value: 'expert', label: $app.t('pdfExport.mode.expert') }]"
+             @seg-change="setUiMode($event.detail)"></div>
         <span class="pdfx-dirty-mark" x-show="anyDirty()" x-cloak role="status" x-text="$app.t('pdfExport.dirty.indicator')"></span>
       </div>
       <p class="card-form-field-note" x-show="uiMode === 'simple'" x-text="$app.t('pdfExport.mode.simpleHint')"></p>

@@ -16,7 +16,7 @@
     <div class="card-header-aside">
       <div class="card-actions card-actions--grouped">
         <span class="card-form-saved" x-show="sourcesSaved" x-cloak x-transition.opacity.duration.250ms
-              x-text="$app.t('common.settingsSaved')"></span>
+              x-text="$app.t('sources.saved')"></span>
       </div>
     </div>
   </div>
@@ -61,15 +61,15 @@
       <span class="sources-quote-stat-label" x-text="$app.t('sources.stats.quoteShare')"></span>
     </div>
     <div class="sources-quote-stat">
-      <span class="sources-quote-stat-value" x-text="(quoteStats?.direct_count ?? 0).toLocaleString()"></span>
+      <span class="sources-quote-stat-value" x-text="srcNum(quoteStats?.direct_count)"></span>
       <span class="sources-quote-stat-label" x-text="$app.t('sources.stats.direct')"></span>
     </div>
     <div class="sources-quote-stat">
-      <span class="sources-quote-stat-value" x-text="(quoteStats?.paraphrase_count ?? 0).toLocaleString()"></span>
+      <span class="sources-quote-stat-value" x-text="srcNum(quoteStats?.paraphrase_count)"></span>
       <span class="sources-quote-stat-label" x-text="$app.t('sources.stats.paraphrase')"></span>
     </div>
     <div class="sources-quote-stat">
-      <span class="sources-quote-stat-value" x-text="(quoteStats?.cited_sources ?? 0).toLocaleString()"></span>
+      <span class="sources-quote-stat-value" x-text="srcNum(quoteStats?.cited_sources)"></span>
       <span class="sources-quote-stat-label" x-text="$app.t('sources.stats.citedSources')"></span>
     </div>
     <p class="muted-msg muted-msg--sm sources-quote-stats-hint" x-text="$app.t('sources.stats.hint')"></p>

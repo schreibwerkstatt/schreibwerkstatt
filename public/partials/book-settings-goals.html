@@ -6,20 +6,10 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-status-label" x-text="$app.t('book.settings.status')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-status-label">
-          <label class="form-check">
-            <input type="checkbox" id="bs-finished" x-model="bookSettingsIsFinished">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.finished')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.finished.desc')"></span>
-            </span>
-          </label>
-          <label class="form-check">
-            <input type="checkbox" id="bs-exclude-stats" x-model="bookSettingsExcludeFromStats">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.settings.excludeFromStats')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.settings.excludeFromStats.desc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ id: 'bs-finished', label: () => $app.t('book.settings.finished'), desc: () => $app.t('book.settings.finished.desc') })"
+               x-modelable="value" x-model="bookSettingsIsFinished"></div>
+          <div x-data="toggleSwitch({ id: 'bs-exclude-stats', label: () => $app.t('book.settings.excludeFromStats'), desc: () => $app.t('book.settings.excludeFromStats.desc') })"
+               x-modelable="value" x-model="bookSettingsExcludeFromStats"></div>
         </div>
       </div>
 
@@ -46,7 +36,7 @@
       <div class="card-form-row">
         <label class="card-form-label" for="bs-goal-deadline" x-text="$app.t('book.settings.goalDeadline')"></label>
         <div class="card-form-field">
-          <input type="date" class="card-form-input" id="bs-goal-deadline" x-model="bookSettingsGoalDeadline">
+          <input type="date" class="card-form-input date-input" id="bs-goal-deadline" x-model="bookSettingsGoalDeadline">
           <p class="card-form-field-note" x-text="$app.t('book.settings.goalDeadlineHint')"></p>
         </div>
       </div>

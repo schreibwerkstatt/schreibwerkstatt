@@ -45,6 +45,7 @@ const SIMPLE_HASH_VIEWS = {
   'bucheditor':   'bookEditor',
   'share':        'shareLinks',
   'einreichungen':'submissions',
+  'druckreife':   'druckreife',
 };
 
 // Hash-Views, die denselben Karten-Key mit einem anderen Tab oeffnen: der Tab

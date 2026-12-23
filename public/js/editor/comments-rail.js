@@ -23,6 +23,7 @@ import { createCommentRail } from './comment-rail-core.js';
 import { EVT } from '../events.js';
 import { notebookReadView as readView } from './notebook/read-view.js';
 import { scrollWindowToRange } from '../share-anchor.js';
+import { acceptSuggestionsOnPage } from './comment-suggestion-bulk.js';
 
 const rail = createCommentRail({
   id: 'notebook',
@@ -98,6 +99,39 @@ export const editorCommentsRailMethods = {
   deleteBookComment(comment) { return this._railDelete(comment); },
   decideCommentSuggestion(thread, decision) { return this._railDecideSuggestion(thread, decision); },
 
+  // «Alle annehmen» (nur Notebook-Leseansicht, docs/word-review.md): die
+  // sichtbaren offenen Vorschläge dieses Abschnitts in Textreihenfolge, ohne
+  // die, deren Stelle sich seither geändert hat — die entscheidet der Autor einzeln.
+  acceptableSuggestionThreads() {
+    return (this.commentThreads || []).filter(t => t.root.suggestion_text != null
+      && t.root.suggestion_state === 'open' && !t.changed);
+  },
+  async acceptAllSuggestions() {
+    const app = window.__app;
+    const page = app?.currentPage;
+    const threads = this.acceptableSuggestionThreads();
+    if (!page?.id || !threads.length || this._acceptingAll) return;
+    if (!(await app.appConfirm({ message: app.tn('share.comments.suggestion.acceptAllConfirm', threads.length) }))) return;
+    this._acceptingAll = true;
+    try {
+      const res = await acceptSuggestionsOnPage({ pageId: page.id, pageName: page.name, suggestions: threads.map(t => t.root) });
+      if (res.conflict) { app.setStatus(app.t('share.comments.suggestion.conflict'), false, 6000); return; }
+      if (res.saved) await app._refetchCurrentPage?.();
+      this._railAfterLocalChange();
+      await this._railLoad();
+      app.refreshShareCommentCounts?.();
+      const failed = res.skipped.length + (res.statusFailed?.length || 0);
+      app.setStatus(failed
+        ? app.t('share.comments.suggestion.acceptAllPartial', { n: res.accepted.length, m: failed })
+        : app.tn('share.comments.suggestion.acceptAllDone', res.accepted.length), false, 6000);
+    } catch (e) {
+      console.warn('[comment-rail] acceptAll', e);
+      app.setStatus(app.t('share.comments.suggestion.failed'), false, 6000);
+    } finally {
+      this._acceptingAll = false;
+    }
+  },
+
   init() {
     this._railAbort = new AbortController();
     // Buchwechsel: State leeren + Kommentare des neuen Buchs laden.
@@ -124,6 +158,12 @@ export const editorCommentsRailMethods = {
     // Toggle-Button in den Seiten-Actions (Root-Scope) steuert die Sichtbarkeit
     // per Window-Event (Trampolin, da der Button nicht im Karten-Scope liegt).
     window.addEventListener(EVT.COMMENTS_RAIL_TOGGLE, () => this.toggleRail(), { signal: this._railAbort.signal });
+    // Focus-Editor (docs/word-review.md): offene Vorschläge entscheidet nur die
+    // Leseansicht. Beim Einstieg einmal je Abschnitt darauf hinweisen — ohne zu
+    // sperren und ohne den stabilisierten Focus-Code: die Leiste hört nur mit.
+    for (const evt of [EVT.EDITOR_FOCUS_ENTER, EVT.EDITOR_FOCUS_ENTER_FROM_PAGEVIEW]) {
+      window.addEventListener(evt, () => this._hintOpenSuggestionsOnFocus(), { signal: this._railAbort.signal });
+    }
     // Klick auf eine markierte Stelle im Seitentext wählt ihren Thread (Pendant
     // zum Bucheditor); jeder andere Klick ausserhalb des offenen Threads schliesst ihn.
     document.addEventListener('click', (e) => {
@@ -149,6 +189,16 @@ export const editorCommentsRailMethods = {
     this._railClearHL();
     const app = window.__app;
     if (app) { app.pageCommentRailOpen = false; app.pageCommentCount = 0; app.pageCommentTotal = 0; }
+  },
+
+  _hintOpenSuggestionsOnFocus() {
+    const app = window.__app;
+    const pageId = app?.currentPage?.id;
+    if (!pageId || this._focusHintedPages.has(pageId)) return;
+    const n = (this.commentThreads || []).filter(t => t.root.suggestion_text != null && t.root.suggestion_state === 'open').length;
+    if (!n) return;
+    this._focusHintedPages.add(pageId);
+    app.appAlert({ message: app.tn('share.comments.suggestion.focusHint', n) });
   },
 
   async _onBookChange(bookId) {

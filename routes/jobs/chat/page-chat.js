@@ -28,6 +28,7 @@ const {
 const { annotateVorschlagMatches, titelCollisions } = require('./page-chat-verify');
 const { chapterFiguren, figurenNachtrag } = require('./page-chat-figuren');
 const { loadPageChatKontext } = require('./page-chat-kontext');
+const { loadPageRecherche, loadPageQuellen } = require('./page-chat-recherche');
 const { buildHandlungsverlauf } = require('../../../lib/handlungsverlauf');
 const { summaryMap } = require('../../../db/page-summaries');
 const { preContextPassages, preContextStatus, retrievalQuery } = require('./book-chat-retrieval');
@@ -264,6 +265,19 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     } catch (e) {
       logger.warn(`Zusatzkontext nicht geladen (${e.message}) – Seiten-Chat ohne Zeitstrahl/Kontinuität/Buch-Ideen/Szenen.`);
     }
+    // Recherche-Einträge und Quellen, die eindeutig an diesem Abschnitt hängen
+    // (page-chat-recherche.js). Non-fatal wie der übrige Zusatzkontext.
+    let recherche = [];
+    let quellen = [];
+    try {
+      recherche = loadPageRecherche(session.book_id, session.page_id);
+      quellen = loadPageQuellen(session.book_id, session.page_id);
+    } catch (e) {
+      logger.warn(`Recherche/Quellen nicht geladen (${e.message}) – Seiten-Chat ohne diese Blöcke.`);
+    }
+    if (recherche.length || quellen.length) {
+      logger.info(`Abschnitts-Material: ${recherche.length} Recherche-Einträge (${recherche.filter(r => r.befunde.length).length} mit Befund), ${quellen.length} Quellen.`);
+    }
     // Inhaltsangaben je Abschnitt in Lesereihenfolge — der Prompt nimmt daraus die
     // Nachbarn des aktuellen Abschnitts (prompts/handlungsverlauf.js). Non-fatal.
     let handlungsverlauf = null;
@@ -312,7 +326,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
 
     // System-Prompt. Der Verlauf hat einen Mindestplatz (historyReserve): passt der
     // Prompt daneben nicht, schrumpfen Figuren, Zeitstrahl, Kontinuität, Buch-Ideen,
-    // Szenen, Nachbarn und Lektorat anteilig und er wird neu gebaut
+    // Szenen, Nachbarn, Recherche, Quellen und Lektorat anteilig und er wird neu gebaut
     // (page-chat-context.js#shrinkKontextCaps) — statt dass der Verlauf leer ausgeht
     // oder der Job am Budget scheitert. Bei Claude greift das praktisch nie.
     // Figuren-Block: Form über Setting jobs.page_chat.figuren_modus (prompts/chat.js).
@@ -331,7 +345,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
           bookTitles, currentPageId: session.page_id, weltfakten, soziolekte, ideenStages, sizes: promptSizes,
           figurenModus, figurenScope, abschnittFiguren: nachtrag.abschnitt,
           zeitstrahl: kontext.zeitstrahl, kontinuitaet: kontext.kontinuitaet, buchIdeen: kontext.buchIdeen, szenen: kontext.szenen,
-          handlungsverlauf, kontextMaxChars });
+          handlungsverlauf, recherche, quellen, kontextMaxChars });
       sysChars = systemPrompt.reduce((n, b) => n + (b.text || '').length, 0);
       const shrunk = round < 3 ? shrinkKontextCaps(promptSizes, sysChars, available) : null;
       if (!shrunk) {

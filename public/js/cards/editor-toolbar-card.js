@@ -1,7 +1,8 @@
 // Alpine.data('editorToolbarCard') — Sub-Komponente für Bubble-Toolbar
 // (Inline-Formate auf Selektion) und Slash-Menü (Block-Transforms).
 //
-// Eigener State: bubbleShow, bubbleX/Y, slashShow, slashX/Y/slashMaxH, slashIdx,
+// Eigener State: bubbleShow, bubbleX/Y, bubbleBold/Italic, _bubble* (Ablauf,
+//   siehe toolbar/bubble.js), slashShow, slashX/Y/slashMaxH, slashIdx,
 //   _slashBlock, _slashConvert, _slashRev (Öffnungs-Zähler; die Caches der
 //   Trefferliste liegen nicht-reaktiv in toolbar/slash.js).
 // Root behält: editMode, focusActive, _markEditDirty (→ $app / window.__app).
@@ -11,6 +12,7 @@
 // keine Toolbar-spezifischen Handler mehr benötigt.
 
 import { toolbarCardMethods } from '../editor/notebook/toolbar.js';
+import { BUBBLE_SELECT_KEYS } from '../editor/notebook/toolbar/bubble.js';
 import { TODO_LIST_SEL } from '../editor/shared/todo-html.js';
 import { toggleTodoBox } from '../editor/notebook/toolbar/todo-toggle.js';
 import { invalidateSourceCache } from '../sources/source-cache.js';
@@ -33,6 +35,22 @@ export function registerEditorToolbarCard() {
     bubbleMsgUnwrapOk: false,
     bubbleX: 0,
     bubbleY: 0,
+    // Zustand von Fett/Kursiv an der Markierung (aria-pressed der Knöpfe).
+    bubbleBold: false,
+    bubbleItalic: false,
+    // Bubble-Ablauf (editor/notebook/toolbar/bubble.js): angemeldeter Frame,
+    // ob die Knopf-Zustände darin neu zu rechnen sind, Anker aus
+    // bubble-anchor.js, Maus/Shift-Markieren läuft noch, letzte Zeigerart
+    // ('touch' → unter der Markierung), mit Esc ausgeblendete Markierung,
+    // Markierung beim Sprung in die Bubble per Alt+F10.
+    _bubbleRaf: 0,
+    _bubbleFlagsDue: false,
+    _bubbleAnchor: null,
+    _bubblePointerDown: false,
+    _bubbleKeySelecting: false,
+    _bubbleLastPointer: '',
+    _bubbleDismissed: null,
+    _bubbleKbRange: null,
     slashShow: false,
     slashX: 0,
     slashY: 0,
@@ -174,28 +192,60 @@ export function registerEditorToolbarCard() {
       const signal = abort.signal;
 
       document.addEventListener('selectionchange', () => {
-        this._updateBubble();
+        this._scheduleBubble();
         this._updateMsgBar();
         this._rememberEditRange();
       }, { signal });
       // Capture-Phase, damit auch Scroll-Events in internen Containern
-      // (editor-preview-wrap) mitbekommen werden.
+      // (editor-preview-wrap) mitbekommen werden. Die Bubble auch, wenn sie
+      // gerade aus ist: scrollt die Markierung zurück ins Bild, kommt sie wieder.
       window.addEventListener('scroll', (e) => {
-        if (this.bubbleShow) this._updateBubble();
+        if (window.__app?.editMode) this._scheduleBubble({ flags: false });
         if (this.slashShow) this._updateSlashPosition();
         if (this.msgBarShow) this._updateMsgBar();
         this._repositionCaretPanels(e);
       }, { capture: true, signal });
 
       // Mobile-Tastatur: sie schrumpft/verschiebt den visualViewport, ohne dass
-      // ein window-scroll/resize feuert — Slash-Menü und Caret-Panels
+      // ein window-scroll/resize feuert — Bubble, Slash-Menü und Caret-Panels
       // positionieren sich gegen dieses sichtbare Band und ziehen hier nach.
       const vvSync = () => {
+        if (window.__app?.editMode) this._scheduleBubble({ flags: false });
         if (this.slashShow) this._updateSlashPosition();
         this._repositionCaretPanels();
       };
       window.visualViewport?.addEventListener('resize', vvSync, { signal });
       window.visualViewport?.addEventListener('scroll', vvSync, { signal });
+
+      // Bubble erst, wenn die Markierung steht: nicht während die Maus im
+      // Editor zieht, nicht während Shift+Pfeil markiert (toolbar/bubble.js).
+      // Die Zeigerart merkt sich jede Geste — Touch legt die Bubble unter die
+      // Markierung, weil darüber das Systemmenü steht.
+      document.addEventListener('pointerdown', (e) => {
+        this._bubbleLastPointer = e.pointerType || 'mouse';
+        if (e.button !== 0 || !e.target?.closest?.('.page-content-view--editing')) return;
+        this._bubblePointerDown = true;
+        this._hideBubble();
+      }, { signal });
+      const pointerEnd = () => {
+        if (!this._bubblePointerDown) return;
+        this._bubblePointerDown = false;
+        this._scheduleBubble();
+      };
+      document.addEventListener('pointerup', pointerEnd, { signal });
+      document.addEventListener('pointercancel', pointerEnd, { signal });
+      document.addEventListener('keydown', (e) => {
+        if (e.shiftKey && BUBBLE_SELECT_KEYS.has(e.key)
+            && e.target?.closest?.('.page-content-view--editing')) this._bubbleKeySelecting = true;
+      }, { signal });
+      const keySelectEnd = () => {
+        if (!this._bubbleKeySelecting) return;
+        this._bubbleKeySelecting = false;
+        this._scheduleBubble();
+      };
+      document.addEventListener('keyup', (e) => { if (e.key === 'Shift') keySelectEnd(); }, { signal });
+      // Losgelassen ausserhalb des Fensters: kein pointerup/keyup mehr.
+      window.addEventListener('blur', () => { pointerEnd(); keySelectEnd(); }, { signal });
 
       // Edit-Modus verlassen oder Abschnitt gewechselt: kein Panel und keine
       // gesicherte Range überlebt in einen Editor, zu dem sie nicht gehört.
@@ -441,6 +491,7 @@ export function registerEditorToolbarCard() {
 
     destroy() {
       this._toolbarAbort?.abort();
+      if (this._bubbleRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._bubbleRaf);
     },
 
     // Letzte Caret-Range im Notebook-Editor merken (Einfügeort der Seiten-

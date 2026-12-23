@@ -161,6 +161,7 @@ export const aiMethods = {
     confirmKey: 'plot.brainstorm.confirmDeleteRun',
     errorKeys: { open: 'plot.error.runLoad', remove: 'plot.error.runDelete' },
     row: {
+      expands: false, // lädt ins Panel der Karte, klappt nicht unter der Zeile auf
       // Lauf eines archivierten Akts: kein Panel im Archiv → Hinweis statt
       // stillem Nichts (openBrainstormRunChecked, board-ui.js).
       toggle(r) { return this.openBrainstormRunChecked(r); },
@@ -368,6 +369,7 @@ export const aiMethods = {
     confirmKey: 'plot.consistency.confirmDeleteRun',
     errorKeys: { open: 'plot.error.runLoad', remove: 'plot.error.runDelete' },
     row: {
+      expands: false, // lädt ins Panel der Karte, klappt nicht unter der Zeile auf
       badges(r) { return [{ text: window.__app.tn('plot.consistency.konfliktCount', r.konflikt_count) }]; },
     },
   }),

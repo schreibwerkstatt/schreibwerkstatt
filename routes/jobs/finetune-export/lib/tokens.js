@@ -14,7 +14,7 @@ function estimateTokens(text, langIsEn, perToken = null) {
 const defaultCharsPerToken = (langIsEn) => (langIsEn ? 4.0 : 3.3);
 
 // Mistral-Tekken-Chat-Template (Ministral-3- und Mistral-Small-3.2-Format).
-// Layout pro Mistral-Common-Spec:
+// Layout pro Mistral-Common-Spec (das führende <s> setzt der Tokenizer, s. u.):
 //   <s>[SYSTEM_PROMPT]<sys>[/SYSTEM_PROMPT][INST]<user1>[/INST]<asst1></s>[INST]<user2>[/INST]<asst2></s>
 // Alle Marker ([SYSTEM_PROMPT], [/SYSTEM_PROMPT], [INST], [/INST], <s>, </s>)
 // sind in Tekken-V7 als atomare Single-Tokens encoded — keine Spaces drum
@@ -23,8 +23,15 @@ const defaultCharsPerToken = (langIsEn) => (langIsEn ? 4.0 : 3.3);
 // Wird von `emit_text=true` für `dataset_text_field="text"` (Unsloth/TRL)
 // verwendet. Fehl-Template hier → Modell trainiert auf V3, Inference nutzt
 // V7 → silent generation-quality drop.
+//
+// Das führende BOS `<s>` steht NICHT im Text: der Mistral-Tokenizer setzt es
+// beim Tokenisieren selbst (add_special_tokens, Default auch für
+// `dataset_text_field` im SFTTrainer) — ein literales `<s>` hiesse <s><s>,
+// was das Modell in der Inferenz nie sieht. train_book.py prüft genau das
+// (Assert nach dem Rendern), das Modelfile lässt es aus demselben Grund weg
+// (public/js/book/finetune-modelfile.js).
 function renderMistralChat(messages) {
-  let out = '<s>';
+  let out = '';
   const sys = messages.find(m => m.role === 'system')?.content || '';
   if (sys) out += '[SYSTEM_PROMPT]' + sys + '[/SYSTEM_PROMPT]';
   const turns = messages.filter(m => m.role !== 'system');

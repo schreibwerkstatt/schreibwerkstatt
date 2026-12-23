@@ -35,7 +35,8 @@
       <span :id="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.status')"></span>
       <div :aria-labelledby="$id('fld')" x-data="combobox({ placeholder: $app.t('submissions.field.status'), compact: false })"
            x-modelable="value" x-model="subDraft.status"
-           x-effect="options = subStatusOptions()"></div>
+           x-effect="options = subStatusOptions()"
+           @combobox-change="onSubDraftStatus($event.detail)"></div>
     </div>
 
     <div x-id="['fld']" class="card-form-row card-form-row--top">
@@ -48,22 +49,46 @@
       </div>
     </div>
 
+    <!-- Verlangte Leseprobe: das Unterlagen-Paket schneidet sie danach
+         (lib/leseprobe.js). Nur, wenn die Leseprobe angekreuzt ist. -->
+    <div x-id="['fld']" class="card-form-row" x-show="subDraft.materials.includes('leseprobe')" x-cloak>
+      <span :id="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.leseprobe')"></span>
+      <div class="card-form-field">
+        <div class="submissions-date-row">
+          <div :aria-labelledby="$id('fld')" x-data="radioGroup()" x-modelable="value" x-model="subDraft.leseprobe_unit"
+               x-effect="options = subLeseprobeUnitOptions()"
+               @radio-change="onSubLeseprobeUnit($event.detail)"></div>
+          <input type="text" class="card-form-input submissions-leseprobe-n" x-show="subDraft.leseprobe_unit" x-cloak
+                 x-data="numInput({ integer: true, min: 1, max: subLeseprobeMax() })"
+                 x-modelable="value" x-model="subDraft.leseprobe_n" :aria-label="$app.t('submissions.field.leseprobeN')">
+        </div>
+        <p class="card-form-field-note" x-text="subLeseprobeHint()"></p>
+      </div>
+    </div>
+
     <div x-id="['fld']" class="card-form-row">
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.sentOn')"></label>
-      <input :id="$id('fld')" type="date" class="card-form-input submissions-date" x-model="subDraft.sent_on">
+      <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="subDraft.sent_on">
     </div>
 
     <div x-id="['fld']" class="card-form-row">
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.followUpOn')"></label>
       <div class="card-form-field">
-        <input :id="$id('fld')" type="date" class="card-form-input submissions-date" x-model="subDraft.follow_up_on">
+        <div class="submissions-date-row">
+          <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="subDraft.follow_up_on">
+          <template x-for="w in subFollowUpWeeks()" :key="w">
+            <button type="button" class="btn-compact" @click="setSubDraftFollowUp(w)"
+                    :data-tip="$app.t('submissions.followUpPreset.tip')"
+                    x-text="$app.tn('submissions.followUpPreset', w)"></button>
+          </template>
+        </div>
         <p class="card-form-field-note" x-text="$app.t('submissions.field.followUpOn.hint')"></p>
       </div>
     </div>
 
     <div x-id="['fld']" class="card-form-row">
       <label :for="$id('fld')" class="card-form-label" x-text="$app.t('submissions.field.responseOn')"></label>
-      <input :id="$id('fld')" type="date" class="card-form-input submissions-date" x-model="subDraft.response_on">
+      <input :id="$id('fld')" type="date" class="card-form-input date-input" x-model="subDraft.response_on">
     </div>
 
     <div x-id="['fld']" class="card-form-row card-form-row--top">
@@ -76,16 +101,16 @@
          Einreichung nicht bloss geplant ist (der Server prüft dasselbe). -->
     <div class="card-form-row" x-show="subDraft.status !== 'geplant' && !subEditingRow()?.snapshot_id" x-cloak>
       <span class="card-form-label"></span>
-      <label class="form-check">
-        <input type="checkbox" x-model="subDraft.freeze">
-        <span>
-          <span class="form-check-title" x-text="$app.t('submissions.field.freeze')"></span>
-          <span class="form-check-desc" x-text="$app.t('submissions.field.freeze.desc')"></span>
-        </span>
-      </label>
+      <div x-data="toggleSwitch({ label: () => $app.t('submissions.field.freeze'), desc: () => $app.t('submissions.field.freeze.desc') })"
+           x-modelable="value" x-model="subDraft.freeze"></div>
     </div>
   </div>
 
+  <p class="card-form-warn" x-show="subDraftDateIssue()" x-cloak x-text="subDraftDateIssue()"></p>
+  <div class="status-banner status-banner--warn submissions-conflict" role="status" x-show="subConflict" x-cloak>
+    <span class="status-banner__text" x-text="$app.t('submissions.conflict.form')"></span>
+    <button type="button" class="btn-compact" @click="takeSubmissionRemote()" x-text="$app.t('submissions.conflict.take')"></button>
+  </div>
   <p class="card-form-error" x-show="subFormError" x-cloak x-text="subFormError"></p>
 
   <div class="submissions-form-actions">

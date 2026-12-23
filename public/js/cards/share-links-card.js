@@ -17,6 +17,7 @@ import { isSelectedBook, loadToken } from './book-guard.js';
 import { shareChapterOptions, sharePageOptions } from './share-target-options.js';
 import { statusRank } from '../redaktion/status.js';
 import { openShareLinkComments } from './share-link-comments.js';
+import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 
 // Stufe, die ein abgeschlossenes Review anbietet (redaktionelle Kette,
 // docs/bearbeitungsstand.md). Gesetzt wird sie nie automatisch.
@@ -25,6 +26,7 @@ const REVIEW_DONE_STATUS = 'gegengelesen';
 export function registerShareLinksCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('shareLinksCard', () => ({
+    ...actionMenuState(),
     links: [],
     loadingLinks: false,
     loadError: '',
@@ -130,6 +132,7 @@ export function registerShareLinksCard() {
     },
 
     destroy() {
+      this.closeActionMenu();
       if (this._copiedTimer) { clearTimeout(this._copiedTimer); this._copiedTimer = null; }
       this._lifecycle?.destroy();
     },
@@ -299,6 +302,31 @@ export function registerShareLinksCard() {
       }
       return tFetchError(e);
     },
+
+    // ── Aktionsmenue eines Links (⋯, Rechtsklick, Long-Press) ─────────────────
+    // Ziel = Token, live aus `links` aufgeloest (Reload nach Widerrufen/Speichern
+    // ersetzt die Objekte). Im URL-Feld und im Bearbeiten-Formular bleibt der
+    // native Rechtsklick. Markup: share-links-menu.html.
+    shareOpenMenu(ev, link) {
+      if (!link?.token) return;
+      if (ev?.type === 'contextmenu'
+          && (this.editingToken === link.token || ev.target?.closest?.('input, textarea'))) return;
+      this.openActionMenu(ev, `share:${link.token}`, link.token);
+    },
+
+    shareMenuLink() {
+      return this.links.find(l => l.token === this.actionMenuTarget) || null;
+    },
+
+    shareMenuCanEdit(link) {
+      return !!link && link.mine !== false && this.editingToken !== link.token && this.linkStatus(link) === 'active';
+    },
+
+    shareMenuCanRevoke(link) {
+      return !!link && (this.linkStatus(link) === 'active' || (link.creator_access === false && !link.revoked_at));
+    },
+
+    ...actionMenuMethods,
 
     async revokeLink(token) {
       const ok = await window.__app.appConfirm({

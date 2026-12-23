@@ -371,10 +371,20 @@ function turningPoints(f, names, eventsByFigPk, langIsEn) {
     // Zwei Wendepunkte am selben Datum machten «Was erlebt X im August
     // 1999?» mehrdeutig — der wichtigere bleibt.
     if (out.some(x => x.when === when)) continue;
-    out.push({ ...tp, when });
+    out.push({ ...tp, when, _ev: ev });
   }
-  // Chronologisch, wie sie erzählt werden.
-  return out.sort((a, b) => (parseInt(a.when, 10) || 9999) - (parseInt(b.when, 10) || 9999));
+  // Chronologisch nach dem strukturierten Datum des Ereignisses (Jahr, Monat,
+  // Tag; fehlender Monat/Tag zählt als Anfang), bei Gleichstand in der
+  // Reihenfolge der Ereignisliste.
+  const order = new Map(evs.map((e, i) => [e, i]));
+  const key = (e) => [Number(e.datum_year) || 9999, Number(e.datum_month) || 0, Number(e.datum_day) || 0, order.get(e)];
+  return out
+    .sort((a, b) => {
+      const ka = key(a._ev), kb = key(b._ev);
+      for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i];
+      return 0;
+    })
+    .map(({ _ev, ...tp }) => tp);
 }
 
 // Antrieb aus der Analyse (`figures.motivation`), erster Satz, nur wenn er

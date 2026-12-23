@@ -1,0 +1,12 @@
+<!-- Leseprobe-Umfang im Scope-Picker der Word- und PDF-Export-Karte
+     (export-card-base.js#exportScopeSlice({ leseprobe: true })): Zahl + Einheit.
+     Fragment von docx-export.html und pdf-export.html. -->
+<div class="export-leseprobe" x-show="exportScope === 'leseprobe'" :data-tip="$app.t('export.leseprobe.hint')">
+  <input type="text" class="export-leseprobe-n"
+         x-data="numInput({ integer: true, min: 1, max: 5000 })"
+         x-modelable="value" x-model="exportLeseprobeN"
+         :aria-label="$app.t('export.leseprobe.n')">
+  <div x-data="combobox({ label: $app.t('export.leseprobe.unit'), compact: false })"
+       x-modelable="value" x-model="exportLeseprobeUnit"
+       x-effect="options = exportLeseprobeUnitOptions()"></div>
+</div>

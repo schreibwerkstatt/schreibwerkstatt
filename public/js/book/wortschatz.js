@@ -12,6 +12,10 @@ import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { tRaw, tFetchError } from '../i18n.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 
+// Keyness-Stufen (G²): signifikant ab 3,84 (p < 0,05), stark ab 15 (p < 0,0001).
+const KEYNESS_SIGNIFICANT = 3.84;
+const KEYNESS_STRONG = 15;
+
 // Kein `get x()` in diesem gespreadeten Modul — Spread würde Getter beim Mount
 // mit falschem `this` auslösen. Reine Getter leben inline im Karten-Literal.
 export const wortschatzMethods = {
@@ -130,7 +134,9 @@ export const wortschatzMethods = {
     const v = p ? p[key] : null;
     if (v == null) return '';
     const shown = asPercent ? this.wsPercent(v, decimals) : this.wsNum(v, decimals);
-    return window.__app?.t?.('wortschatz.peerMedian', { value: shown, books: p.books }) || '';
+    // Bücher, die zu DIESER Kennzahl beitrugen (db/lexicon.js#loadPeerStats).
+    const books = p.counts?.[key] ?? p.books;
+    return window.__app?.t?.('wortschatz.peerMedian', { value: shown, books }) || '';
   },
 
   // MATTR ist nur längenrobust, wenn das Fenster voll war. War der Text kürzer,
@@ -183,12 +189,16 @@ export const wortschatzMethods = {
   },
 
   // Keyness-Band für die Badge-Färbung. Positiv = in diesem Buch auffällig
-  // häufig, negativ = auffällig gemieden.
+  // häufig, negativ = auffällig gemieden. Unter |G²| 3,84 (p < 0,05, χ² mit einem
+  // Freiheitsgrad) ist der Unterschied Rauschen — in BEIDE Richtungen dieselbe
+  // Schwelle, sonst stünde −0,4 als „gemieden" da, während +2 neutral bliebe.
   wsKeynessClass(v) {
     // 0 heisst „exakt erwartete Rate" — weder auffällig häufig noch gemieden.
     if (v == null || Number(v) === 0) return '';
-    if (v >= 15) return 'wortschatz-keyness--high';
-    if (v > 0) return 'wortschatz-keyness--mid';
+    const n = Number(v);
+    if (Math.abs(n) < KEYNESS_SIGNIFICANT) return 'wortschatz-keyness--weak';
+    if (n >= KEYNESS_STRONG) return 'wortschatz-keyness--high';
+    if (n > 0) return 'wortschatz-keyness--mid';
     return 'wortschatz-keyness--neg';
   },
 
@@ -283,9 +293,10 @@ export const wortschatzMethods = {
     window.__app?.toggleStilCard?.();
   },
 
-  // `term`: das Wort selbst — markiert seine erste Stelle im Abschnitt.
+  // `term`: die Form an der Fundstelle — markiert ihre erste Stelle im Abschnitt.
+  // `loose`: wie die Tabellen (x-entity-ref), Snippets aus Token suchen tolerant.
   wsGotoPage(pageId, term = '') {
     if (pageId == null) return;
-    window.__app?.gotoPageById?.(Number(pageId), { snippet: term });
+    window.__app?.gotoPageById?.(Number(pageId), { snippet: term, loose: true });
   },
 };

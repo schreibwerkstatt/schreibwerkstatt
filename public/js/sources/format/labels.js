@@ -40,6 +40,9 @@ const DE = {
   notesTitle: 'Anmerkungen',
   andApa: '&',
   andChicago: 'und',
+  // Komma vor „und" in Aufzaehlungen ab drei Namen (Chicago, „herausgegeben
+  // von"): im Deutschen nie, im Englischen immer (Oxford comma, CMOS).
+  serialComma: false,
   etAlApa: 'et al.',
   etAlChicago: 'u. a.',
   etAlNumeric: 'u. a.',
@@ -71,6 +74,7 @@ const EN = {
   notesTitle: 'Notes',
   andApa: '&',
   andChicago: 'and',
+  serialComma: true,
   etAlApa: 'et al.',
   etAlChicago: 'et al.',
   etAlNumeric: 'et al.',

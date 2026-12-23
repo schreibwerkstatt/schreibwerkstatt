@@ -70,7 +70,9 @@ hält der Autor einen nicht vergleichbaren Wert für vergleichbar.
 schon. Der Buchtyp, weil ein Konto Tagebuch, Blogs und Romane mischt: ein Roman
 gegen den Median aus Blogbeiträgen zeigt die Textsorte, nicht den Wortschatz. Ohne
 gleichartiges Buch gibt es keinen Vergleich (`peers: null`). MATTR- und
-Hapax-Median zählen nur Bücher mit vollem Fenster.
+Hapax-Median zählen nur Bücher mit vollem Fenster; darum trägt `peers.counts` je
+Kennzahl, aus wie vielen Büchern ihr Median stammt — die Zeile „Median … (n)"
+nennt diese Zahl, nicht `peers.books`.
 
 ## Sprache
 
@@ -143,6 +145,12 @@ SSoT: [lib/lexicon/tokenize.js](../lib/lexicon/tokenize.js).
   über die Grenze hinweg. Getrennt wird nur an Block-Tags, **nicht** an einem
   Zeilenumbruch im HTML-Quelltext: der ist gerendert ein Leerzeichen, als Grenze
   zerschnitt er Sätze und trennte Rede vom Inquit (Figuren-Idiolekt).
+  Innerhalb eines Satzes trennt jede **Lücke**, in der ein verworfener Treffer
+  (Einzelbuchstabe) oder eine Zahl steht — sonst entstünden „Plan ist gut" aus
+  „Plan B ist gut" und „um Uhr" aus „um 8 Uhr". Ein **Punkt oder eine Auslassung
+  vor Leerraum und Kleinbuchstabe** beendet den Satz nicht (Abkürzung: „ca. drei",
+  „Dr. med."; Auslassung mitten im Satz); vor einem Grossbuchstaben bleibt es
+  Satzende. Die Token-Folge selbst ändert das nicht, nur die Wendungen.
 - **Silbentrennung am Zeilenende** („Silben-↵trennung") wird nicht zusammengezogen:
   auf Prod kommt sie nicht vor (Messung 22.12.), und die Regel kollidierte mit dem
   Ergänzungsstrich am Zeilenende.
@@ -158,7 +166,13 @@ erste Wort eines Satzes/Blocks, nicht nach öffnendem Anführungszeichen, Klamme
 Doppelpunkt, Gedankenstrich; ALLCAPS zählt nicht). Die häufigste Schreibweise
 gewinnt, wenn sie die kleingeschriebene schlägt. Umgeschrieben wird erst am Ende von
 `analyzeBook` (`_applyDisplayForms`), nach aller Auswahl. Der Sprung zur Fundstelle
-sucht ohne Gross/Klein.
+sucht ohne Gross/Klein und **tolerant** (`loose` an `x-entity-ref` bzw.
+`gotoPageById`, [passage-highlight.js](../public/js/book/passage-highlight.js)#`snippetPattern`):
+zwischen den Wörtern einer Wendung darf jedes Satzzeichen stehen („nein nein nein"
+steht als „Nein, nein, nein" im Text), „ss" findet auch „ß", Apostroph- und
+Bindestrich-Varianten gelten gleich — die Rückseite der Faltungen des Tokenizers.
+Nur die Wortschatz-Karte setzt `loose`; alle anderen Sprungziele sind Textauszüge
+und suchen genau.
 
 **Gross/klein bleibt ein Type.** Getrennte Types („Liebe"/„liebe") hätten auf Prod
 die Wortformen eines Buchs um bis zu 12 % erhöht — überwiegend Substantivierungen
@@ -195,7 +209,8 @@ ohne Grundformen (`lemma_*` bleiben `NULL`).
   Listen, und Namen sind nicht im Lexikon.
 
 **Was die Grundformen tragen:** die Ranglisten (Lieblingswörter, auffällige Wörter,
-Einmalwörter) und die Keyness zählen nach Grundform; `freq_json` (Referenz für
+Einmalwörter), die Keyness und die typischen Wörter des Figuren-Idiolekts zählen
+nach Grundform; `freq_json` (Referenz für
 andere Bücher) ist darum die Grundform-Tabelle (`termFreq`). Jede Zeile trägt die
 häufigsten Formen (`forms_json`, nur bei mehr als einer) und die Form der ersten
 Fundstelle (`first_form`, Sprungziel und Beispielsatz). Dazu kommen
@@ -242,6 +257,9 @@ Eigenname dagegen **mit**: dort ist er ein Inhaltswort.
 Jede Zeile trägt `chapter_spread` (in wie vielen Kapiteln) — der eigentliche
 Mehrwert gegenüber der seitenlokalen Wiederholungs-Metrik in `page_stats`:
 „40× im Buch, alle in Kapitel 3" ist ein anderer Befund als „40× gleichmässig".
+Abschnitte ohne Kapitel zählen zusammen als **eine** Einheit. Hat das Buch kein
+Kapitel mit Text (kein Kapitel-Band), blendet die Karte die Spalte aus
+(`wortschatzHasSpread`) — sie stünde überall auf 1.
 
 **`kind='key'` — auffällige Wörter** (Top 100 nach Keyness, zusätzlich zu den 200).
 Die Häufigkeit verfehlt genau die Wörter, die dieses Buch von den übrigen
@@ -381,8 +399,12 @@ wie `motif-scan`/`beat-anchor`).
 
 **Delta-Skip über die Eingangs-Signatur.** Zwei Signaturen:
 
-- `content_sig` = SHA-1 über `LEXICON_VERSION` + alle `page_id:updated_at` **in
-  Leserichtung** (Umsortierung verschiebt die MATTR-Fenster). Der reine Textstand.
+- `content_sig` = SHA-1 über `LEXICON_VERSION` + alle `page_id@chapter_id:updated_at`
+  **in Leserichtung** (Umsortierung verschiebt die MATTR-Fenster). Das Kapitel
+  gehört dazu, weil Ziehen im Baum (`db/book-order.js#materializeTree`) die
+  Kapitelzuordnung ändert, ohne `updated_at` zu berühren: wandert der letzte
+  Abschnitt eines Kapitels an den Anfang des nächsten, bleibt die Leserichtung
+  gleich, Kapitel-Band und Streuung nicht. Der reine Textstand.
 - `input_sig` = SHA-1 über `content_sig` + Namensliste + Figuren + Fingerabdruck der
   Referenz (`book_id:content_sig` der übrigen Bücher, `referenceFingerprint`).
   **Nur sie entscheidet über den Skip.** Ohne Namen bliebe eine neu angelegte Figur
@@ -431,6 +453,10 @@ Route `#book/:id/wortschatz`, Lesepfad `GET /lexicon/:book_id`.
 Das Kennzahlen-Grid **wiederverwendet** `.overview-grid`/`.overview-tile` aus
 `book-overview/`; alle drei Ranglisten sind `sortableTable`.
 
+**Keyness-Färbung** (`wsKeynessClass`): unter |G²| 3,84 (p < 0,05) gedämpft
+(`--weak`) — in **beide** Richtungen dieselbe Schwelle; darüber „auffällig häufig"
+bzw. „gemieden", stark ab 15. Ein Wert knapp unter null ist Rauschen, kein Meiden.
+
 **Zweiter Leser: Wortschatz-Tile der Buch-Übersicht**
 ([book-overview/wortschatz.js](../public/js/book-overview/wortschatz.js),
 [bookoverview-wortschatz.html](../public/partials/bookoverview-wortschatz.html)).
@@ -475,7 +501,8 @@ Drei Entscheidungen, die den Unterschied machen:
   war; die Zahl steht unter der Wolke. Dieselbe Regel wie bei `hapax_listed` —
   ein stillschweigend gekürzter Ausschnitt liest sich als Vollständigkeit.
 
-Klick auf ein Wort springt zu `first_page_id`, wie in den Tabellen.
+Klick auf ein Wort springt zu `first_page_id` und sucht dort `first_form` (die
+Form an der Fundstelle, nicht die angezeigte Grundform), wie in den Tabellen.
 
 Die Einmalwort-Zeilen bekommen im Frontend die Wortlänge als eigenes Feld (`len`)
 — die einzige Zahl, nach der sich diese Liste sortieren lässt, die Häufigkeit ist
@@ -589,7 +616,11 @@ Gleichnamige Figuren (Kopien desselben Stammeintrags unter verschiedenen Konten)
 bilden eine Gruppe und bekommen dieselbe Zeile; der Lesepfad zeigt die Figuren des
 Betrachters, ersatzweise die des Besitzers. Eine Figur braucht mindestens
 `IDIOLECT_MIN_TOKENS` (150) zugeordnete Wörter. **Typische Wörter** = Keyness der Rede
-einer Figur gegen die Rede **aller anderen** Figuren (nicht gegen das Buch).
+einer Figur gegen die Rede **aller anderen** Figuren (nicht gegen das Buch), gezählt
+nach **Grundform** wie die Wortlisten (`termOf` aus den Formen der Grundformen,
+`_formToTerm`) — „ging", „gehe", „gegangen" erreichen einzeln die
+Mindesthäufigkeit nicht, zusammen als „gehen" schon. Types, MATTR und MTLD der Rede
+bleiben Wortform-Masse.
 
 ## Pflicht-Invarianten
 

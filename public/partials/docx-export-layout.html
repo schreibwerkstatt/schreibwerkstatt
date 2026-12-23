@@ -4,7 +4,7 @@
   <p class="card-form-section-divider" x-text="$app.t('docxExport.group.pageFont')"></p>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.pageSize')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('docxExport.field.pageSize'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.page.size"
          x-effect="options = pageSizeOptions()"></div>
   </div>
@@ -22,7 +22,7 @@
   </div>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('docxExport.field.lineSpacing')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('docxExport.field.lineSpacing'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.font.lineSpacing"
          x-effect="options = lineSpacingOptions()"></div>
   </div>
@@ -33,10 +33,8 @@
          x-effect="options = paragraphStyleOptions()"></div>
   </div>
   <div class="card-form-row">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.font.justify">
-      <span x-text="$app.t('docxExport.field.justify')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.justify') })"
+         x-modelable="value" x-model="activeProfile.config.font.justify"></div>
   </div>
   <p class="card-form-section-divider" x-text="$app.t('docxExport.group.headerNumbers')"></p>
   <div x-id="['fld']" class="card-form-row">
@@ -52,10 +50,8 @@
          x-effect="options = pageNumberOptions()"></div>
   </div>
   <div class="card-form-row">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.header.skipFirstPage">
-      <span x-text="$app.t('docxExport.field.skipFirstPage')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('docxExport.field.skipFirstPage') })"
+         x-modelable="value" x-model="activeProfile.config.header.skipFirstPage"></div>
   </div>
   <!-- Nachrichtenverlauf (SMS/Chat, div.msg-thread): lib/export-builders/docx-messages.js -->
   <p class="card-form-section-divider" x-text="$app.t('export.messages.group')"></p>
@@ -71,32 +67,28 @@
   <p class="card-form-field-note" x-text="$app.t('docxExport.table.hint')"></p>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.table.width')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.table.width'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.table.width"
          x-effect="options = [{ value: 'full', label: $app.t('pdfExport.table.width.full') }, { value: 'auto', label: $app.t('pdfExport.table.width.auto') }]"></div>
   </div>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.table.borders')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.table.borders'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.table.borders"
          x-effect="options = [{ value: 'all', label: $app.t('pdfExport.table.borders.all') }, { value: 'horizontal', label: $app.t('pdfExport.table.borders.horizontal') }, { value: 'outer', label: $app.t('pdfExport.table.borders.outer') }, { value: 'none', label: $app.t('pdfExport.table.borders.none') }]"></div>
   </div>
   <div x-id="['fld']" class="card-form-row">
     <label :id="$id('fld')" class="card-form-label" x-text="$app.t('pdfExport.table.captionPosition')"></label>
-    <div :aria-labelledby="$id('fld')" x-data="combobox($app.t('pdfExport.table.captionPosition'))"
+    <div :aria-labelledby="$id('fld')" x-data="radioGroup()"
          x-modelable="value" x-model="activeProfile.config.table.captionPosition"
          x-effect="options = [{ value: 'below', label: $app.t('pdfExport.table.caption.below') }, { value: 'above', label: $app.t('pdfExport.table.caption.above') }]"></div>
   </div>
   <div class="card-form-row">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.table.zebra">
-      <span x-text="$app.t('pdfExport.table.zebraOn')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.table.zebraOn') })"
+         x-modelable="value" x-model="activeProfile.config.table.zebra"></div>
   </div>
   <div class="card-form-row">
-    <label class="book-settings-option">
-      <input type="checkbox" x-model="activeProfile.config.table.headerRepeat">
-      <span x-text="$app.t('pdfExport.table.headerRepeatOn')"></span>
-    </label>
+    <div x-data="toggleSwitch({ label: () => $app.t('pdfExport.table.headerRepeatOn') })"
+         x-modelable="value" x-model="activeProfile.config.table.headerRepeat"></div>
   </div>
 </section>

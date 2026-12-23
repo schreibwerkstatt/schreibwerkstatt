@@ -35,14 +35,9 @@ const OFFLINE_RETRY_MAX_MS = 5 * 60 * 1000;
 
 const HOLDER = 'book';
 
+// State (`_draftTimers`, `_offlineRetry*`, `_serverProbe`, `_elsewhereWarned`)
+// steht im Karten-Inventar der Facade.
 export const bookEditorDraftMethods = {
-  _draftTimers: null,
-  _offlineRetryTimer: null,
-  _offlineRetryMs: 0,
-  _serverProbe: false,   // Re-Entry-Guard für _reloadIfServerBack
-  // Abschnitte, für die der Hinweis „in anderem Tab offen" schon kam.
-  _elsewhereWarned: null,
-
   // Aus init(): Timer, Live-Markierung, Online-Retry, Sicherung beim Verlassen.
   _initDrafts(signal) {
     this._draftTimers = createTimerBag();
@@ -89,7 +84,6 @@ export const bookEditorDraftMethods = {
   _scheduleOfflineRetry() {
     if (this._offlineRetryTimer) return;
     this._offlineRetryMs = Math.min(OFFLINE_RETRY_MAX_MS, this._offlineRetryMs ? this._offlineRetryMs * 2 : OFFLINE_RETRY_MIN_MS);
-    clearTimeout(this._offlineRetryTimer);
     this._offlineRetryTimer = setTimeout(() => {
       this._offlineRetryTimer = null;
       this._retryOfflineBlocks();

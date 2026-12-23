@@ -70,16 +70,24 @@ test('Seitenlisten haengen an der richtigen Tiefe', async ({ page }) => {
     .toHaveValue('L3-Seite');
   // Page-Row-Include liefert auf jeder Tiefe Handle + Aktions-Spalte.
   await expect(page.locator('[data-page-id="921"] .organizer-drag-handle')).toHaveCount(1);
-  await expect(page.locator('[data-page-id="921"] .organizer-delete-btn')).toHaveCount(1);
+  await expect(page.locator('[data-page-id="921"] .organizer-menu-btn')).toHaveCount(1);
 });
 
 test('Struktur-Buttons sind pro Tiefe korrekt gegated', async ({ page }) => {
   await open(page);
   const btn = (chapId, sel) => page.locator(`.organizer-chapter[data-chapter-id="${chapId}"] > .organizer-chapter-header ${sel}`);
 
-  // Sub-Kapitel anlegen: auf Tiefe 3 gesperrt (maxChapterDepth erreicht).
-  await expect(btn(1, '.organizer-chapter-actions button >> nth=1')).toBeEnabled();
-  await expect(btn(111, '.organizer-chapter-actions button >> nth=1')).toBeDisabled();
+  // Sub-Kapitel anlegen (Aktionsmenue der Kopfzeile): auf Tiefe 3 gesperrt
+  // (maxChapterDepth erreicht).
+  const menu = page.locator('.context-menu[x-ref="actionMenu"]:visible');
+  const subItem = menu.locator('.context-menu-item:has(use[href="/icons.svg#folder-plus"])');
+  await btn(1, '.organizer-menu-btn').click();
+  await expect(subItem).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await btn(111, '.organizer-menu-btn').click();
+  await expect(subItem).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   // canPromote/canDemote kommen aus dem Workstate, nicht aus dem Markup.
   const flags = await page.evaluate(() => ({
@@ -112,4 +120,26 @@ test('Suche zeigt Treffer in der Tiefe samt Eltern-Kette', async ({ page }) => {
   await expect(page.locator('.organizer-chapter[data-chapter-id="2"]')).toHaveCount(0);
   await expect(page.locator('[data-page-id="921"]')).toHaveCount(1);
   await expect(page.locator('[data-page-id="901"]')).toHaveCount(0);
+});
+
+test('Rechtsklick auf Kopf- und Abschnittszeile oeffnet das Aktionsmenue, im Namensfeld nicht', async ({ page }) => {
+  await open(page);
+  const menu = page.locator('.context-menu[x-ref="actionMenu"]:visible');
+  const header = page.locator('.organizer-chapter[data-chapter-id="1"] > .organizer-chapter-header');
+
+  // Kopfzeile neben dem Namen: Kapitel-Menue mit Loeschen als letztem Eintrag.
+  await header.locator('.organizer-chapter-meta').first().click({ button: 'right' });
+  await expect(menu.locator('.context-menu-header')).toHaveText('Kapitel Eins');
+  await expect(menu.locator('.context-menu-item').last()).toHaveClass(/context-menu-item--danger/);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // Im Namensfeld bleibt der native Rechtsklick.
+  await header.locator('input.organizer-name').click({ button: 'right' });
+  await expect(menu).toHaveCount(0);
+
+  // Abschnittszeile: eigenes Menue mit dem Abschnittsnamen.
+  await page.locator('[data-page-id="901"] .organizer-menu-btn').click();
+  await expect(menu.locator('.context-menu-header')).toHaveText('L1-Seite');
+  await expect(menu.locator('.organizer-menu-delete')).toBeVisible();
 });

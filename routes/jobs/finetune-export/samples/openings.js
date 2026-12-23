@@ -3,8 +3,10 @@
 // Anfänge und Szenen als Schreibaufgabe (Familie writing, docs/finetuning.md#prosa):
 //   - `chapterOpening`: echter Abschnitts- oder Szenenanfang des Buchs als Ziel
 //     für «Schreibe den Anfang eines Abschnitts, in dem Hans und Stefan
-//     aufeinandertreffen» bzw. «Beginne ein Kapitel über Stefan im Jahr 1996».
-//     Das Eval prüft genau diese Bitte (`newChapter`); ohne Aufgabe dafür
+//     aufeinandertreffen» bzw. «Beginne einen Abschnitt über Stefan im Jahr
+//     1996». Die Bitte nennt immer einen Abschnitt, nie ein Kapitel: das Ziel
+//     ist ein Abschnittsanfang (echte Kapitelanfänge trägt scene.js#chapOpen).
+//     Das Eval fragt verwandt (`newChapter`); ohne Aufgabe dafür
 //     antwortete das Modell mit einer Titelzeile in Schleife. Die genannten
 //     Figuren stehen im Original-Anfang, das Jahr kommt aus einem Ereignis mit
 //     sicherem Jahr, dessen Figur im Anfang vorkommt. Abschnitte sind in diesem
@@ -28,7 +30,7 @@ const Q = {
   de: {
     pair: ['Schreibe den Anfang eines Abschnitts, in dem {a} und {b} aufeinandertreffen.', 'Beginne einen Abschnitt mit {a} und {b}.',
       'Wie könnte ein Abschnitt beginnen, in dem {a} und {b} vorkommen? Schreib ihn an.'],
-    year: ['Beginne ein Kapitel über {a} im Jahr {y}.', 'Schreibe den Anfang eines Abschnitts über {a}, {y}.'],
+    year: ['Beginne einen Abschnitt über {a} im Jahr {y}.', 'Schreibe den Anfang eines Abschnitts über {a}, {y}.'],
     one: ['Schreibe den Anfang eines Abschnitts über {a}.', 'Beginne einen Abschnitt, in dem {a} im Mittelpunkt steht.'],
     scene: ['Schreibe den Anfang einer Szene mit {a} und {b}.', 'Beginne eine Szene, in der {a} auftritt.'],
     // Zusatz, der die Bitte eindeutig macht: dieselbe Bitte mit zwei
@@ -38,7 +40,7 @@ const Q = {
   },
   en: {
     pair: ['Write the beginning of a section in which {a} and {b} meet.', 'Begin a section with {a} and {b}.'],
-    year: ['Begin a chapter about {a} in {y}.', 'Write the beginning of a section about {a}, {y}.'],
+    year: ['Begin a section about {a} in {y}.', 'Write the beginning of a section about {a}, {y}.'],
     one: ['Write the beginning of a section about {a}.'],
     scene: ['Write the beginning of a scene with {a} and {b}.', 'Begin a scene in which {a} appears.'],
     about: (k, e) => [k ? ` It belongs to the chapter «${k}».` : '', e ? ` It is about «${e}».` : ''].join(''),

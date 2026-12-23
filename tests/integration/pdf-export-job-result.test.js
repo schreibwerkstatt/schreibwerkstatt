@@ -113,6 +113,29 @@ test('Innenteil: missingImages/missingGlyphs/interiorPageCount + veraPDF checkFa
   assert.equal(r.pdfa.passed, null);
 });
 
+test('Leseprobe: Satz wie Probeseiten (ohne Apparat), Umfang im Result, keine Seitenzahl ins Buch', async () => {
+  const { bookId } = await seedWithText();
+  const p = makeProfile();
+  let seen;
+  stub.interior = async (args) => {
+    seen = args;
+    args.meta.totalPages = 3; args.meta.interiorPageCount = 3;
+    return Buffer.from('%PDF-lp');
+  };
+  stub.validate = async () => ({ available: false });
+  const id = newJob(bookId);
+  await job.runPdfExportJob(id, { scope: 'book', entityId: bookId, profileId: p.id, leseprobe: { unit: 'normseiten', n: 30 }, userEmail: OWNER });
+  const j = shared.jobs.get(id);
+  assert.equal(j.status, 'done', j.error);
+  assert.equal(seen.sample, true, 'Renderer bekommt partial → kein Cover/Verzeichnis/Anhang');
+  assert.equal(seen.scope, 'book');
+  assert.equal(j.result.sample, false);
+  assert.equal(j.result.leseprobe.unit, 'normseiten');
+  assert.equal(j.result.leseprobe.pages, 1);
+  assert.match(j.result.filename, /-leseprobe\.pdf$/);
+  assert.equal(j.result.pagesCounted, false);
+});
+
 test('unerwarteter Fehler → job.error.pdfRenderFailed, i18n-Fehler bleibt', async () => {
   const { bookId } = await seedWithText();
   const p = makeProfile();

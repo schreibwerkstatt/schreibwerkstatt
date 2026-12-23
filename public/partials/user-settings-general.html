@@ -14,7 +14,10 @@
           <label :for="$id('fld')" class="card-form-label" x-text="$app.t('profile.name')"></label>
           <div class="card-form-field">
             <input :id="$id('fld')" type="text" class="card-form-input" maxlength="80" autocomplete="name"
-                   x-model="userSettingsDisplayName">
+                   x-model="userSettingsDisplayName"
+                   :aria-invalid="userSettingsNameInvalid()" :aria-describedby="$id('fld') + '-err'">
+            <p class="card-form-error" :id="$id('fld') + '-err'" x-show="userSettingsNameInvalid()" x-cloak
+               x-text="$app.t('error.INVALID_DISPLAY_NAME', { max: 80 })"></p>
           </div>
         </div>
         <div class="card-form-row" x-show="!userSettingsProfile?.nameEditable">
@@ -29,6 +32,31 @@
           <span class="card-form-label" x-text="$app.t('profile.email')"></span>
           <span class="user-settings-profile" x-text="userSettingsProfile?.email || '—'"></span>
         </div>
+      </section>
+
+      <!-- Kontaktdaten für Einreichungen (public/js/shared/author-contact.js):
+           Titelseite des Manuskripts, Exposé und Anschreiben setzen sie. -->
+      <section class="settings-section">
+        <h3 class="card-section-title" x-text="$app.t('profile.contact.title')"></h3>
+        <p class="card-hint" x-text="$app.t('profile.contact.hint')"></p>
+        <template x-for="f in userSettingsContactFields()" :key="f.key">
+          <div x-id="['fld']" class="card-form-row">
+            <label :for="$id('fld')" class="card-form-label" x-text="$app.t('profile.contact.field.' + f.key)"></label>
+            <div class="card-form-field">
+              <template x-if="f.key === 'address'">
+                <textarea :id="$id('fld')" class="card-form-textarea" rows="3" :maxlength="f.max"
+                          autocomplete="street-address" x-model="userSettingsContact.address"></textarea>
+              </template>
+              <template x-if="f.key !== 'address'">
+                <input :id="$id('fld')" class="card-form-input" :maxlength="f.max"
+                       :type="f.key === 'email' ? 'email' : f.key === 'phone' ? 'tel' : f.key === 'website' ? 'url' : 'text'"
+                       :autocomplete="{ name: 'name', email: 'email', phone: 'tel', website: 'url' }[f.key]"
+                       x-model="userSettingsContact[f.key]">
+              </template>
+              <p class="card-form-field-note" x-show="f.key === 'name'" x-text="$app.t('profile.contact.nameHint')"></p>
+            </div>
+          </div>
+        </template>
       </section>
 
       <section class="settings-section">
@@ -53,6 +81,59 @@
             <p class="card-form-field-note" x-text="$app.t('profile.focusGranularityHint')"></p>
           </div>
         </div>
+
+        <div class="card-form-row card-form-row--full">
+          <div class="card-form-field">
+            <div x-data="toggleSwitch({ label: () => $app.t('profile.nameAutocomplete') })"
+                 x-modelable="value" x-model="userSettingsNameAutocomplete"></div>
+            <p class="card-form-field-note" x-text="$app.t('profile.nameAutocompleteHint')"></p>
+          </div>
+        </div>
+
+        <div class="card-form-row card-form-row--full">
+          <div class="card-form-field">
+            <div x-data="toggleSwitch({ label: () => $app.t('styleMarks.settingEnabled') })"
+                 x-modelable="value" x-model="userSettingsStyleMarks.enabled"></div>
+            <p class="card-form-field-note" x-text="$app.t('styleMarks.settingHint')"></p>
+          </div>
+        </div>
+        <div class="card-form-row card-form-row--full">
+          <div class="card-form-field">
+            <div x-data="toggleSwitch({ label: () => $app.t('readability.settingEnabled') })"
+                 x-modelable="value" x-model="userSettingsStyleMarks.readability"></div>
+            <p class="card-form-field-note" x-text="$app.t('readability.settingHint')"></p>
+          </div>
+        </div>
+        <template x-if="userSettingsStyleMarks.enabled">
+          <div>
+            <template x-for="k in userSettingsStyleKinds()" :key="k">
+              <div class="card-form-row card-form-row--full">
+                <div class="card-form-field">
+                  <div x-data="toggleSwitch({ label: () => $app.t('styleMarks.kind.' + k) })"
+                       x-modelable="value" x-model="userSettingsStyleMarks.cats[k]"></div>
+                </div>
+              </div>
+            </template>
+            <div x-id="['fld']" class="card-form-row">
+              <label :for="$id('fld')" class="card-form-label" x-text="$app.t('styleMarks.sentenceMax')"></label>
+              <div class="card-form-field">
+                <input :id="$id('fld')" type="text"
+                       x-data="numInput({ integer: true, min: userSettingsStyleLimits().sentence.min, max: userSettingsStyleLimits().sentence.max })"
+                       x-modelable="value" x-model="userSettingsStyleMarks.sentenceMax">
+                <p class="card-form-field-note" x-text="$app.t('styleMarks.sentenceMaxHint', userSettingsStyleLimits().sentence)"></p>
+              </div>
+            </div>
+            <div x-id="['fld']" class="card-form-row">
+              <label :for="$id('fld')" class="card-form-label" x-text="$app.t('styleMarks.repWindow')"></label>
+              <div class="card-form-field">
+                <input :id="$id('fld')" type="text"
+                       x-data="numInput({ integer: true, min: userSettingsStyleLimits().rep.min, max: userSettingsStyleLimits().rep.max })"
+                       x-modelable="value" x-model="userSettingsStyleMarks.repWindow">
+                <p class="card-form-field-note" x-text="$app.t('styleMarks.repWindowHint', userSettingsStyleLimits().rep)"></p>
+              </div>
+            </div>
+          </div>
+        </template>
       </section>
 
       <section class="settings-section">

@@ -8,14 +8,9 @@
       <div class="card-form-row">
         <span class="card-form-label" id="bs-share-lektor-label" x-text="$app.t('book.share.lektorBookChatLabel')"></span>
         <div class="form-stack" role="group" aria-labelledby="bs-share-lektor-label">
-          <label class="form-check">
-            <input type="checkbox" x-model="bookSettingsAllowLektorBookChat" :disabled="!bookAccessIsOwner()"
-                   @change="saveLektorBookChat($event.target.checked)">
-            <span>
-              <span class="form-check-title" x-text="$app.t('book.share.lektorBookChatTitle')"></span>
-              <span class="form-check-desc" x-text="$app.t('book.share.lektorBookChatDesc')"></span>
-            </span>
-          </label>
+          <div x-data="toggleSwitch({ label: () => $app.t('book.share.lektorBookChatTitle'), desc: () => $app.t('book.share.lektorBookChatDesc'), disabled: () => !bookAccessIsOwner() })"
+               x-modelable="value" x-model="bookSettingsAllowLektorBookChat"
+               @toggle-change="saveLektorBookChat($event.detail)"></div>
         </div>
       </div>
 
@@ -41,11 +36,9 @@
                 </template>
                 <template x-if="bookAccessIsOwner() && entry.role !== 'owner'">
                   <div class="book-share-row-controls">
-                    <div class="book-share-role-combo"
-                         x-data="combobox($app.t('book.share.role.editor'))"
-                         :aria-label="$app.t('book.share.roleLabel')"
+                    <div class="book-share-role" x-data="segToggle({ label: () => $app.t('book.share.roleLabel'), controlled: true })"
                          x-effect="value = entry.role; options = bookAccessRoleOptions()"
-                         @combobox-change="if ($event.detail && $event.detail !== entry.role) changeBookAccessRole(entry.user_email, $event.detail)"></div>
+                         @seg-change="$event.detail !== entry.role && changeBookAccessRole(entry.user_email, $event.detail)"></div>
                     <button type="button" class="btn-compact book-share-btn-transfer"
                             @click="transferOwnership(entry.user_email)"
                             :data-tip="$app.t('book.share.transferTooltip')"
@@ -76,11 +69,9 @@
                    inputmode="email"
                    name="book-share-invite"
                    @keydown.enter="$enter($event, () => submitShareInvite())">
-            <div class="book-share-role-combo"
-                 x-data="combobox({ placeholder: $app.t('book.share.role.editor'), compact: false })"
-                 :aria-label="$app.t('book.share.roleLabel')"
+            <div class="book-share-role" x-data="segToggle({ label: () => $app.t('book.share.roleLabel') })"
                  x-modelable="value" x-model="shareRole"
-                 x-effect="options = bookAccessRoleOptions()"></div>
+                 x-effect="options = bookAccessRoleOptions().map(o => ({ ...o, disabled: shareBusy }))"></div>
             <button type="button"
                     @click="submitShareInvite()"
                     :disabled="shareBusy || !shareEmail">
@@ -89,6 +80,10 @@
             </button>
           </div>
           <p class="card-form-saved" x-show="shareInviteMessage" x-cloak x-transition.opacity.duration.250ms x-text="shareInviteMessage"></p>
+          <div class="copy-field" x-show="shareInviteUrl" x-cloak>
+            <code class="copy-field-value" x-text="shareInviteUrl"></code>
+            <button x-data="copyButton({ text: () => shareInviteUrl })"></button>
+          </div>
         </div>
       </div>
     </section>

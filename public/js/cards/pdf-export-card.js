@@ -31,7 +31,7 @@ import { downloadHref } from '../utils.js';
 export function registerPdfExportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('pdfExportCard', () => ({
-    ...exportScopeSlice(),
+    ...exportScopeSlice({ leseprobe: true }),
     ...exportProfileSlice({
       base: '/pdf-export',
       prefix: 'pdfExport',
@@ -364,6 +364,8 @@ export function registerPdfExportCard() {
         target,
         ...(snapId ? { snapshot_id: snapId } : {}),
         ...(target === 'interior' && ref.scope === 'chapter' ? { include_subchapters: !!this.exportIncludeSubchapters } : {}),
+        // Leseprobe nur für den Innenteil, nicht zusammen mit Probeseiten.
+        ...(target === 'interior' && !sample && ref.leseprobe ? { leseprobe: ref.leseprobe } : {}),
       });
     },
 

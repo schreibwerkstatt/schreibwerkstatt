@@ -29,16 +29,11 @@
         </label>
         <label>
           <span x-text="$app.t('admin.settings.api.expiresLabel')"></span>
-          <input type="date" x-model="adminApiTokensNewExpiresAt">
+          <input type="date" class="date-input" x-model="adminApiTokensNewExpiresAt">
           <small class="muted-msg muted-msg--sm" x-text="$app.t('admin.settings.api.expiresHint')"></small>
         </label>
-        <label class="form-check">
-          <input type="checkbox" x-model="adminApiTokensNewIncludeUsers">
-          <span>
-            <span class="form-check-title" x-text="$app.t('admin.settings.api.includeUsers')"></span>
-            <span class="form-check-desc" x-text="$app.t('admin.settings.api.includeUsersDesc')"></span>
-          </span>
-        </label>
+        <div x-data="toggleSwitch({ label: () => $app.t('admin.settings.api.includeUsers'), desc: () => $app.t('admin.settings.api.includeUsersDesc') })"
+             x-modelable="value" x-model="adminApiTokensNewIncludeUsers"></div>
         <div class="admin-settings-actions">
           <button type="button" @click="adminApiTokensCreate()"
                   :disabled="adminApiTokensCreating || !adminApiTokensNewName.trim()">

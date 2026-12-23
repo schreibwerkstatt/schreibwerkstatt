@@ -14,7 +14,7 @@ const {
 const { validateManifest, validateBookJson, planFromNodes, normalizeIncludes } = require('../../lib/book-bundle');
 const { restoreExtras } = require('../../db/book-migration-data');
 const { restoreSources } = require('../../db/book-migration-data/werk');
-const { materializeOps, applyBundleSettings } = require('../../lib/bundle-apply');
+const { materializeOps, applyBundleSettings, remapPassageHtml } = require('../../lib/bundle-apply');
 const { setContext } = require('../../lib/log-context');
 const { createOwnedBook, discardImportedBook, bookNameError, BOOK_NAME_MAX } = require('../../lib/book-create');
 const { openCappedZip } = require('../../lib/zip-limits');
@@ -48,6 +48,18 @@ const importBuffers = new ImportBufferStore({
   maxTotalBytes: 2 * MAX_ZIP_BYTES,
   isLive: isJobActive,
 });
+
+// Ablage-Passagen (werk.json → book_stash) tragen dieselben ID-Verweise wie der
+// Text; restoreWerk läuft synchron in einer Transaktion, das Umschlüsseln
+// (ESM-Module, async) darum vorab.
+async function _remapStashHtml(werk, maps) {
+  const rows = werk?.tables?.book_stash;
+  if (!Array.isArray(rows)) return werk;
+  for (const r of rows) {
+    if (typeof r?.html === 'string') r.html = await remapPassageHtml(r.html, maps);
+  }
+  return werk;
+}
 
 async function _readJsonEntry(zip, name) {
   const text = await zip.read(name, 'string');
@@ -174,7 +186,7 @@ async function importSwbookBuffer(buffer, userEmail, {
         if (includes.lektorat) extras.lektorat = await _readJsonEntry(zip, 'lektorat.json');
         if (includes.chats)    extras.chats = await _readJsonEntry(zip, 'chats.json');
         if (includes.research) extras.research = await _readJsonEntry(zip, 'research.json');
-        if (werkData)          extras.werk = werkData;
+        if (werkData)          extras.werk = await _remapStashHtml(werkData, { chapterIdMap, sourceIdMap, pageImageIdMap: applied.pageImageIdBySrc });
         extrasResult = restoreExtras(bookId, extras, { pageIdMap, chapterIdMap, sourceIdMap, pageImageIdMap: applied.pageImageIdBySrc }, userEmail);
         log.info(`book-import Extras wiederhergestellt: ${JSON.stringify(extrasResult)}`);
       } catch (e) {

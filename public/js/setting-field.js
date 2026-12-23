@@ -37,8 +37,11 @@
 //   help    true → `admin.settings.<base>.help`; String → voller i18n-Key; sonst kein Help.
 //   secret  true → Masked-Placeholder + Masked-Hint (bei type 'password' implizit).
 //   num     numInput-Config (type 'num').
-//   opts    combobox-Options `[{ value, label }]` (type 'select'); statt `label`
+//   opts    Options `[{ value, label }]` (type 'select'); statt `label`
 //           ein i18n-Key als `labelKey` (übersetzt, folgt dem Sprachwechsel).
+//           2–4 Optionen mit kurzen Beschriftungen (≤ RADIO_MAX_LABEL) rendern als
+//           `radioGroup`, sonst als `combobox` — dieselbe Regel wie in jedem
+//           Formular (DESIGN.md „Welcher Baustein für welchen Wert").
 //   models  Modell-Picker: Target-String (`'claude'`) oder `{ target, hostKey }`.
 //           `hostKey` ist der Form-Key des zugehoerigen Hosts — damit fragt der
 //           Picker den gerade eingetippten, noch nicht gespeicherten Host ab.
@@ -60,6 +63,9 @@ import { tRaw } from './i18n.js';
 // frische Liste an bereits gemountete Geschwister-Felder.
 const _modelCache = new Map();
 const MODELS_EVENT = 'admin-settings:models-loaded';
+
+// Längste Beschriftung, die als Radio-Option noch sichtbar nebeneinander passt.
+export const RADIO_MAX_LABEL = 24;
 
 export function settingFieldData(cfg = {}) {
   const type = cfg.type || 'text';
@@ -111,6 +117,14 @@ export function settingFieldData(cfg = {}) {
 
     // Select-Optionen mit übersetzten `labelKey`-Einträgen. `_t` berührt die
     // reaktive Locale, damit x-effect bei Sprachwechsel neu rechnet.
+    // Kleine Auswahl → sichtbare Radios; entschieden einmal beim Rendern (die
+    // Optionen sind statisch, nur die Übersetzung folgt der Sprache).
+    _useRadio() {
+      if (this._type !== 'select' || this._modelsTarget) return false;
+      const opts = this.selectOptions;
+      return opts.length >= 2 && opts.length <= 4
+        && opts.every(o => String(o.label ?? '').length <= RADIO_MAX_LABEL);
+    },
     get selectOptions() {
       return (this._opts || []).map(o => (o.labelKey ? { value: o.value, label: this._t(o.labelKey) } : o));
     },
@@ -268,6 +282,24 @@ export function settingFieldData(cfg = {}) {
           '</div>',
           '<small x-show="_modelsErr" x-cloak class="muted-msg muted-msg--sm" x-text="_modelsErr"></small>',
         ].join('\n');
+      }
+
+      if (this._useRadio()) {
+        // Radios nicht in ein <label> schachteln (jede Option ist selbst eines):
+        // Feldtitel als <span id>, Gruppe per aria-labelledby.
+        const lid = this.$id('setting-field-label');
+        return [
+          '<div class="setting-field__group">',
+          '  <span class="setting-field__labelrow">',
+          `    <span class="setting-field__label" id="${lid}" x-text="labelText"></span>`,
+          `    ${this._keyMarker()}`,
+          '  </span>',
+          `  <div x-data="radioGroup()" aria-labelledby="${lid}" x-modelable="value" x-model="${mkey}"`,
+          '       x-effect="options = selectOptions"></div>',
+          help,
+          '</div>',
+          this._metaRow(),
+        ].filter(Boolean).join('\n');
       }
 
       const maskedSmall = this._secret

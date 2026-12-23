@@ -151,8 +151,8 @@ test('BibTeX: Beitrag — booktitle wird container, Herausgeber getrennt, date�
   ]);
   assert.equal(e.year, '2019');
   assert.equal(e.pages, '88-104');
-  // Unaufgeloestes @string-Makro: der Name bleibt stehen statt den Wert zu leeren.
-  assert.equal(e.publisher, 'springer');
+  // @string-Makro der Datei (`@string{springer = {Springer}}`) wird aufgeloest.
+  assert.equal(e.publisher, 'Springer');
 });
 
 test('BibTeX: @online → website, Koerperschaft, urldate', () => {
@@ -428,4 +428,84 @@ test('decodeLatex: escapte Sonderzeichen ueberleben, auch Klammern, Tilde, Zirku
 test('RIS: Koerperschaft mit Komma in Klammern bleibt literal', () => {
   const [r] = parseRis('TY  - RPRT\nTI  - T\nAU  - {University of California, Berkeley}\nER  - ');
   assert.deepEqual(r.authors, [{ literal: 'University of California, Berkeley' }]);
+});
+
+// ── URLs mit Komma und Klammern ──────────────────────────────────────────────
+
+test('URL: Komma und schliessende Klammer gehoeren zur Adresse', () => {
+  const wiki = 'https://en.wikipedia.org/wiki/Mercury_(planet)';
+  const maps = 'https://www.google.com/maps/@47.3,8.5,12z';
+  const [b] = parseBibtex(`@misc{a, title={T}, url={${wiki}}}`);
+  assert.equal(b.url, wiki);
+  const [r] = parseRis(`TY  - ELEC\nTI  - T\nUR  - ${maps}\nER  - \n`);
+  assert.equal(r.url, maps);
+});
+
+test('URL: Satzzeichen hinter der Adresse im Fliesstext faellt weg', () => {
+  const [b] = parseBibtex('@misc{a, title={T}, howpublished={Online unter https://example.org/x, abgerufen 2020.}}');
+  assert.equal(b.url, 'https://example.org/x');
+  const [c] = parseBibtex('@misc{a, title={T}, howpublished={(siehe https://example.org/y).}}');
+  assert.equal(c.url, 'https://example.org/y');
+});
+
+// ── RIS ist Klartext, kein LaTeX ─────────────────────────────────────────────
+
+test('RIS: Klammern, Tilde und Backslash im Text bleiben stehen', () => {
+  const [r] = parseRis('TY  - BOOK\nTI  - Faust {I} ~ Teil \\ eins\nKW  - C{++}\nN1  - a ~b\nER  - \n');
+  assert.equal(r.title, 'Faust {I} ~ Teil \\ eins');
+  assert.deepEqual(r.tags, ['C{++}']);
+  assert.equal(r.note, 'a ~b');
+});
+
+test('RIS: ISBN und ISSN in zwei SN-Zeilen kommen beide an', () => {
+  const [r] = parseRis('TY  - BOOK\nTI  - T\nSN  - 9783150094440\nSN  - 0012-9682\nER  - \n');
+  assert.equal(r.isbn, '9783150094440');
+  assert.equal(r.issn, '0012-9682');
+});
+
+// ── Randfaelle aus Fremd-Exporten ────────────────────────────────────────────
+
+test('BibTeX: unbekanntes Makro bleibt als Text stehen', () => {
+  const [e] = parseBibtex('@book{a, title={T}, publisher = unbekannt}');
+  assert.equal(e.publisher, 'unbekannt');
+});
+
+test('BibTeX: @string-Makros werden aufgeloest, auch mit #-Verkettung', () => {
+  const [e] = parseBibtex(`@string{jams = "Journal of the AMS"}
+@string{ed = {Second}}
+@article{a, title={T}, journal = jams, edition = ed # " edition", year = 2001}`);
+  assert.equal(e.container_title, 'Journal of the AMS');
+  assert.equal(e.edition, 'Second edition');
+  assert.equal(e.year, '2001');
+});
+
+test('BibTeX: Eintrag ohne schliessende Klammer verschluckt die folgenden nicht', () => {
+  const entries = parseBibtex('@book{a, title={Eins}\n@book{b, title={Zwei}}\n@book{c, title={Drei}}\n');
+  assert.deepEqual(entries.map(e => e.title), ['Eins', 'Zwei', 'Drei']);
+});
+
+test('RIS: Folgezeile eines verworfenen Doppel-Tags haengt nicht am ersten Wert', () => {
+  const [r] = parseRis('TY  - BOOK\nTI  - Erster Titel\nTI  - Zweiter Titel\nFortsetzung zwei\nER  - \n');
+  assert.equal(r.title, 'Erster Titel');
+});
+
+test('RIS: «EU - Kommission» in einer Folgezeile ist kein Tag', () => {
+  const [r] = parseRis('TY  - RPRT\nTI  - Bericht\nAB  - Die Lage in Europa.\nEU - Kommission sagt mehr.\nER  - \n');
+  assert.equal(r.note, 'Die Lage in Europa. EU - Kommission sagt mehr.');
+});
+
+test('RIS: bekannte Tags mit einem Leerzeichen werden weiter gelesen', () => {
+  const [r] = parseRis('TY - BOOK\nTI - Ein Titel\nPY - 2020\nER - \n');
+  assert.equal(r.title, 'Ein Titel');
+  assert.equal(r.year, '2020');
+});
+
+test('RIS: DA mit «other info» hinter dem dritten Schraegstrich', () => {
+  const [r] = parseRis('TY  - NEWS\nTI  - T\nDA  - 2020/03/12/Spring\nER  - \n');
+  assert.equal(r.issued_date, '2020-03-12');
+});
+
+test('Personen: Namenszusatz Jr./Sr./III ist kein Nachname', () => {
+  assert.deepEqual(parsePersonName('Martin Luther King Jr.', { natural: true }), { family: 'King', given: 'Martin Luther Jr.' });
+  assert.deepEqual(parsePersonName('Henry Ford III', { natural: true }), { family: 'Ford', given: 'Henry III' });
 });

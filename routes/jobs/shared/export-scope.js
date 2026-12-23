@@ -17,6 +17,7 @@ const { guardBook, sessionEmail, sendACLError, ACLError } = require('../../../li
 const { toIntId } = require('../../../lib/validate');
 const { setContext } = require('../../../lib/log-context');
 const { i18nError } = require('./jobs');
+const { leseprobeGroups } = require('../../../lib/leseprobe');
 
 /**
  * Buch-ID der Export-Einheit auflösen und die Buch-ACL (viewer) prüfen — vor jeder
@@ -54,9 +55,22 @@ async function resolveExportBookId(req, res, scope, entityId) {
  * Bundle der Einheit laden. snapshotId gesetzt → aus dem selbsttragenden
  * Fassungs-Stand (scope ist dann immer 'book', entityId = bookId), dazu die
  * eingefrorene Publikation der Fassung (`frozenPub`, sonst null). Sonst Live-Inhalt.
+ * `leseprobe` ({ unit, n } aus lib/leseprobe.js#parseLeseprobe, nur Buch-Scope)
+ * kürzt die Gruppen auf den Buchanfang; `bundle.leseprobe` trägt dann Umfang
+ * und Schnitt (Abschnitte, Zeichen) für Log und Job-Ergebnis.
  * @returns {Promise<{ bundle: object, frozenPub: object|null }>}
  */
-async function loadExportBundle({ scope, entityId, includeSubchapters, snapshotId = null }) {
+async function loadExportBundle({ scope, entityId, includeSubchapters, snapshotId = null, leseprobe = null }) {
+  const r = await _loadBundle({ scope, entityId, includeSubchapters, snapshotId });
+  if (!leseprobe || scope !== 'book') return r;
+  const cut = leseprobeGroups(r.bundle.groups, leseprobe);
+  return {
+    ...r,
+    bundle: { ...r.bundle, groups: cut.groups, leseprobe: { ...leseprobe, pages: cut.pages, chars: cut.chars } },
+  };
+}
+
+async function _loadBundle({ scope, entityId, includeSubchapters, snapshotId }) {
   if (!snapshotId) {
     return { bundle: await loadContents({ scope, id: entityId, includeSubchapters }), frozenPub: null };
   }

@@ -49,9 +49,10 @@ test('Kritik-Filter: Lektorats-Sprache erkannt, Inhalt und Figurenbeschreibung n
     'Die Szene spielt am Bahnhof von Olten.',
   ];
   for (const c of content) assert.ok(!isCritique(c), c);
-  // Konfigurierbar: eigene Muster ersetzen die Standardliste.
-  assert.ok(makeCritiqueRegex(['\\bGurke\\b']).test('eine Gurke'));
-  assert.ok(!makeCritiqueRegex(['\\bGurke\\b']).test('bleibt aber reines Telling'));
+  // Ergänzbar: eigene wörtliche Wendungen gelten zusätzlich zur Standardliste.
+  assert.ok(makeCritiqueRegex(['Gurke']).test('eine Gurke'));
+  assert.ok(makeCritiqueRegex(['Gurke']).test('bleibt aber reines Telling'));
+  assert.ok(!makeCritiqueRegex(['\\bGurke\\b']).test('eine Gurke'), 'keine Regex');
 });
 
 test('Kritik-Filter in finalize: Inhaltsantworten raus und gezählt, Buchtext als Schreibziel bleibt', () => {

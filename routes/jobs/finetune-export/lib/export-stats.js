@@ -11,6 +11,8 @@ const tokenMethod = (rate) => (rate
   ? `Schätzung Zeichen/${rate} (Tokenizer des Profils, lib/tokens.js)`
   : 'Schätzung Zeichen/3.3 (de) bzw. /4.0 (en), Tekken-Heuristik (lib/tokens.js)');
 
+const overlapCounts = (ov) => ({ prompt: ov.prompt.size, answer: ov.answer.size, shingle: ov.shingle.size });
+
 const TOP_ANSWERS = 10;
 const TOP_ANSWER_CHARS = 140;
 
@@ -18,9 +20,9 @@ const TOP_ANSWER_CHARS = 140;
 // Antworten und mittlere Antwortlänge je Aufgabentyp, Familienanteile nach
 // Anzahl UND nach Antwort-Tokens, Ablehnungen je Untertyp, Paraphrasen, die
 // häufigsten Antworten, Varianten je Kernkarte nach Bedeutung der Figur
-// (`paraphrasesPerFact`, min/median/p90) und die Überlappung Val ↔ Train je Val-Datei. Sie
+// (`paraphrasesPerFact`, min/median/p90) und die Überlappung Val ↔ Train (gesamt und je Val-Datei). Sie
 // steht in `meta.stats.quality` (Karte + gespeichertes Set) und im Job-Log.
-function buildQualityStats(trainArr, valArr, { langIsEn = false, overlapByVal = null, charsPerToken = null } = {}) {
+function buildQualityStats(trainArr, valArr, { langIsEn = false, overlapByVal = null, overlap = null, charsPerToken = null } = {}) {
   const all = [...trainArr, ...valArr];
   const byTask = new Map();
   const answerCount = new Map();
@@ -71,7 +73,8 @@ function buildQualityStats(trainArr, valArr, { langIsEn = false, overlapByVal = 
     .sort((a, b) => b.n - a.n)
     .slice(0, TOP_ANSWERS)
     .map(a => ({ count: a.n, text: a.text.length > TOP_ANSWER_CHARS ? a.text.slice(0, TOP_ANSWER_CHARS) + '…' : a.text }));
-  const ov = valOverlap(trainArr, valArr);
+  // `overlap`: schon gemessen (finalize.js misst einmal je Export), sonst hier.
+  const ov = overlap || overlapCounts(valOverlap(trainArr, valArr));
   const tShare = (f) => (totalTok ? familyTok[f] / totalTok : 0);
   const refusalCount = { total: 0 };
   for (const t of tasks) if (REFUSAL_TASKS.has(t.task)) { refusalCount[t.task] = t.count; refusalCount.total += t.count; }
@@ -117,7 +120,7 @@ function buildQualityStats(trainArr, valArr, { langIsEn = false, overlapByVal = 
     uniqueAnswerShare: total ? answerCount.size / total : 0,
     repeated3Share: total ? repeated3 / total : 0,
     topAnswers,
-    overlap: { prompt: ov.prompt.size, answer: ov.answer.size, shingle: ov.shingle.size },
+    overlap: ov,
     overlapByVal: overlapByVal || null,
   };
 }

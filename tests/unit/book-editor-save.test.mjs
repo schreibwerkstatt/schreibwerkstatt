@@ -335,3 +335,25 @@ test('resolveConflictTakeRemote: Seite liefert nichts → Block bleibt, kein lee
     contentRepo.loadPage = orig;
   }
 });
+
+test('Gelungener Save setzt den Offline-Backoff zurück — der nächste Ausfall wartet wieder kurz', async () => {
+  const origLoad = contentRepo.loadPage;
+  const origSave = contentRepo.savePage;
+  contentRepo.loadPage = async () => ({ id: 4, html: '<p>alt</p>', updated_at: 'T0' });
+  contentRepo.savePage = async (id, body) => ({ html: body.html, updated_at: 'T1' });
+  try {
+    const block = {
+      kind: 'page', pageId: 4, name: 'P', html: '<p>neu</p>', originalHtml: '<p>alt</p>', originalUpdatedAt: 'T0',
+      dirty: true, saving: false, conflict: null, offline: true, saveError: '', _rev: 0,
+    };
+    const { ctx } = saveCtx();
+    ctx._savedFlash = { set: () => {} };
+    ctx._offlineRetryMs = 120000;
+    await ctx._saveBlock(block);
+    assert.equal(block.dirty, false);
+    assert.equal(ctx._offlineRetryMs, 0);
+  } finally {
+    contentRepo.loadPage = origLoad;
+    contentRepo.savePage = origSave;
+  }
+});

@@ -249,7 +249,7 @@ module.exports = {
       requestBody: body('IdeeCreateRequest'),
       responses: {
         200: json(ref('Idee')),
-        400: error(['BOOKID_REQ', 'INVALID_SCOPE', 'CONTENT_REQ', 'CONTENT_TOO_LONG', 'BOOK_MISMATCH'], '`INVALID_SCOPE`: `page_id` und `chapter_id` zugleich. `CONTENT_TOO_LONG`: über 4000 Zeichen nach dem Trimmen. `BOOK_MISMATCH`: Anker gehört nicht zum Buch.'),
+        400: error(['BOOKID_REQ', 'INVALID_SCOPE', 'CONTENT_REQ', 'CONTENT_TOO_LONG', 'INVALID_DUE_DATE', 'BOOK_MISMATCH'], '`INVALID_SCOPE`: `page_id` und `chapter_id` zugleich. `CONTENT_TOO_LONG`: über 4000 Zeichen nach dem Trimmen. `INVALID_DUE_DATE`: `due_date` kein gültiger Tag `YYYY-MM-DD`. `BOOK_MISMATCH`: Anker gehört nicht zum Buch.'),
         ...AUTH,
       },
     },
@@ -257,13 +257,13 @@ module.exports = {
   '/ideen/{id}': {
     patch: {
       'x-clients': ANDROID,
-      summary: 'Idee ändern: Text, Stufe, Anker-Umzug',
+      summary: 'Idee ändern: Text, Stufe, Fälligkeit, Anker-Umzug',
       description: 'Ein Wechsel der Stufe oder des Ankers ist ein Zellwechsel im Board: `sort_order` wird 0 (oben in der neuen Zelle). Ein Anker-Wechsel setzt ausserdem `anchored_at` neu. Gleiche Stufe bzw. gleicher Anker ändert beides nicht.',
       parameters: [pathParam('id')],
       requestBody: body('IdeeUpdateRequest'),
       responses: {
         200: json(ref('Idee')),
-        400: error(['INVALID_ID', 'CONTENT_REQ', 'CONTENT_TOO_LONG', 'INVALID_STATUS', 'IDEE_STATUS_INACTIVE', 'INVALID_SCOPE', 'INVALID_PAGE_ID', 'INVALID_CHAPTER_ID', 'IDEE_CLOSED', 'BOOK_MISMATCH', 'NO_FIELDS'],
+        400: error(['INVALID_ID', 'CONTENT_REQ', 'CONTENT_TOO_LONG', 'INVALID_STATUS', 'IDEE_STATUS_INACTIVE', 'INVALID_DUE_DATE', 'INVALID_SCOPE', 'INVALID_PAGE_ID', 'INVALID_CHAPTER_ID', 'IDEE_CLOSED', 'BOOK_MISMATCH', 'NO_FIELDS'],
           '`IDEE_STATUS_INACTIVE`: Stufe im Buch abgeschaltet (`stages`). `IDEE_CLOSED`: Umzug einer erledigten/verworfenen Idee oder Umzug und Abschluss im selben Request. `NO_FIELDS`: kein auswertbares Feld.'),
         404: error('IDEE_NOT_FOUND', 'Gibt es nicht oder gehört einem anderen Konto.'),
         ...AUTH,

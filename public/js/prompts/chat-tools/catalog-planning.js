@@ -1,5 +1,5 @@
 // Chat-Werkzeuge: Material und Planung des Autors — Plot-Board, Motive,
-// Figuren-Werkstatt, Ideen, Recherche-Archiv, Literatur-Register, Bild.
+// Figuren-Werkstatt, Ideen, Recherche-Archiv, Literatur-Register, Quellen, Bild.
 // Format und Regeln: ./CLAUDE.md (gilt für jeden Eintrag).
 
 import { PAGE_OFFSET } from './catalog-world.js';
@@ -50,7 +50,7 @@ export const PLANNING_TOOLS = [
   },
   {
     name: 'list_ideen',
-    description: 'Ideen und Pendenzen des Autors mit Kapitel-/Abschnittskontext. scope: "page", "chapter" oder "book" (ohne Ort); status: offen → in_arbeit → erledigt, daneben verworfen (abgelehnt: nicht erneut vorschlagen). Offene zuerst. `verknuepft`: woran eine Idee planerisch hängt (art, id, label). Für «was wollte ich an Kapitel X noch ändern?», «was hängt an Beat Y?».',
+    description: 'Ideen und Pendenzen des Autors mit Kapitel/Abschnitt. scope: "page", "chapter" oder "book" (ohne Ort); status: offen → in_arbeit → erledigt, daneben verworfen (abgelehnt: nicht erneut vorschlagen). Offene zuerst. `verknuepft`: woran eine Idee planerisch hängt (art, id, label). `due_date`: Fälligkeit. Für «was wollte ich an Kapitel X noch ändern?», «was hängt an Beat Y?».',
     input_schema: {
       type: 'object',
       properties: {
@@ -122,6 +122,24 @@ export const PLANNING_TOOLS = [
         isbn:     { type: 'string', description: 'Alternativ: eine bekannte ISBN exakt auflösen.' },
         register: { type: 'string', enum: ['artikel', 'buch', 'beide'], description: 'artikel = nur Crossref, buch = nur OpenLibrary, beide (Default).' },
         anzahl:   { type: 'integer', description: 'Treffer je Register (1–10, Default 5).' },
+      },
+      required: [],
+    },
+  },
+  {
+    name: 'list_sources',
+    description: 'Quellen des Buchs — die Literatur- und O-Ton-Angaben, mit denen der Autor im Text belegt (Quellenverzeichnis): id, Zitierschlüssel, Typ, Autoren, Jahr, Titel, Zeitschrift/Verlag, Tags, Notiz-Anriss und wie oft bzw. in wie vielen Abschnitten belegt (cite_count 0 = erfasst, aber nirgends zitiert). Mit source_id: alle Angaben, die Belegstellen (Abschnitte mit Kapitel) und bei angehängtem PDF dessen Anfang. Für «welche Quellen belege ich in Kapitel X?», «wo zitiere ich Müller 2020?». Erfasste Angaben des Autors, nicht geprüft.',
+    see: {
+      lookup_literature: 'Neue Literatur → `lookup_literature`; vorher hier prüfen, ob sie schon erfasst ist.',
+    },
+    input_schema: {
+      type: 'object',
+      properties: {
+        source_id:  { type: 'integer', description: 'Optional: Detail dieser Quelle (id aus der Liste).' },
+        q:          { type: 'string', description: 'Optionale Wortsuche in Titel, Personen, Zitierschlüssel, Zeitschrift/Verlag, Notiz, Tags.' },
+        chapter_id: { type: 'integer', description: 'Nur Quellen, die in diesem Kapitel (inkl. Unterkapitel) belegt sind.' },
+        page_id:    { type: 'integer', description: 'Nur Quellen, die in diesem Abschnitt belegt sind.' },
+        offset:     PAGE_OFFSET,
       },
       required: [],
     },
