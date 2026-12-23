@@ -2,6 +2,18 @@
 
 Opaker Token pro Seite, Kapitel **oder** ganzem Buch. Reader sehen Read-Only-View ohne Login, können (optional) kommentieren — **allgemein** am Seitenende **oder verankert** an einer markierten Textstelle (Beta-Leser-Feedback). Verankerte + allgemeine Kommentare bilden **Threads**, auf die Reader und Owner antworten (bidirektional). „Owner" eines Links ist sein **Ersteller** (`share_links.owner_email`) — nicht zwingend der Owner des Buchs; wer was sieht und widerrufen darf, steht unter [Sichtbarkeit + Lebensdauer](#sichtbarkeit--lebensdauer). Der Ersteller sieht seine Links in der „Geteilte Links"-Karte (Unread-Tracking); die Kommentare selbst (verankert **und** allgemein) liest und bearbeitet er in der Kommentar-Leiste der jeweiligen Editor-Ansicht — „Kommentare anzeigen" wechselt dorthin (Seiten-Share → Notebook-Leseansicht, Buch-/Kapitel-Share → Bucheditor).
 
+## Drei Kommentar-Oberflächen
+
+| Oberfläche | Sicht | Code |
+|---|---|---|
+| **Share-Reader-View** — öffentliche SSR-Leseansicht ohne Alpine | Leser | `public/js/share-reader*` |
+| **Notebook-Leseansicht** — Margin-Rail im Read-Modus einer Einzelseite | Owner (Seiten-Share) | [comments-rail.js](../public/js/editor/comments-rail.js) |
+| **Bucheditor** — Margin-Rail über den ganzen Manuskript-Stream | Owner (Buch-/Kapitel-Share) | [book-editor-comments.js](../public/js/editor/book-editor-comments.js) |
+
+Der Owner bearbeitet verankerte **und** allgemeine Kommentare nur in den beiden Leisten, nie in der Owner-Karte.
+
+**Geteilt:** [share-anchor.js](../public/js/share-anchor.js) (Re-Anchoring), [comment-card-layout.js](../public/js/comment-card-layout.js) (Geometrie), [avatar.js](../public/js/avatar.js) (Pips); nur für die zwei SPA-Leisten [comment-rail-core.js](../public/js/editor/comment-rail-core.js) und [comment-rail-layout.js](../public/js/editor/comment-rail-layout.js). Eine Änderung dort betrifft alle Konsumenten: jede Oberfläche einzeln nennen und ihre Invarianten prüfen. Soll nur eine betroffen sein, gehört die Änderung in deren Glue, nicht in den Kern.
+
 ## Architektur in einem Bild
 
 ```

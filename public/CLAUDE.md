@@ -79,6 +79,39 @@ Gilt zusaetzlich zur Root-[CLAUDE.md](../CLAUDE.md); tiefer liegen [css/CLAUDE.m
   - Gleiche Ursache, dritter Ort: der SortableJS-Fallback-Ghost wird für alle Karten-Boards in [sortable-dnd.js](../public/js/sortable-dnd.js)#`startBoardDrag` nachgezogen.
   - Gegated: [tests/e2e-app/fullscreen-popover-anchoring.spec.js](../tests/e2e-app/fullscreen-popover-anchoring.spec.js) — Karten-Liste dort erweitern, wenn eine weitere Vollbild-Karte ein Popover teleportiert. Der Tooltip-Fall prüft **Pixel** (`.tip-layer` hat `pointer-events: none`, ein Hit-Test taugt nicht), nicht bloss den Parent-Knoten.
 
+## Querschnitt: Escaping, Datum, 401
+
+- **`x-html` nur mit vorab-escaptem Content** — jede Stelle, die ins `x-html` fliesst, muss KI-/User-Felder vor der Interpolation durch `escHtml()` aus `utils.js` geschleust haben. Gilt für Status-Strings (`_runningJobStatus`), Review-Renderer (`_renderReviewHtml`, `_renderKapitelReviewHtml`), Lektorat-Output (`analysisOut`), Chat-Markdown (`renderChatMarkdown` über markdown-it mit `html: false` — Roh-HTML wird escaped, Links nur http(s)/mailto, Bilder aus; vor dem Nachladen escapter Klartext). Keine neuen `x-html`-Sinks ohne dieses Escape. Keine Runtime-Sanitizer wie DOMPurify – die Escape-Invariante reicht.
+
+- **Frontend-Datums-Display: nur via `tzOpts()`** — `toLocaleString`/`toLocaleDateString`/`toLocaleTimeString`/`Intl.DateTimeFormat`-Calls für Datums-/Uhrzeit-Display (nicht reine Zahlen) IMMER mit `tzOpts(opts)` aus [public/js/utils.js](js/utils.js) wrappen — Helper mergt `timeZone: appTimezone`. Tag-Bucketing (heute/gestern, Streak-Buckets, Day-Diff) via `localIsoDate()` (TZ-aware), nicht via `d.getFullYear/Month/Date()` (Browser-TZ). Server-Pendant: [lib/local-date.js](../lib/local-date.js) liest dieselbe Setting (`app.timezone`).
+
+- **401-Handling zentral** — ein globaler `window.fetch`-Wrapper in `public/js/app.js` fängt alle 401-Antworten ab und dispatcht `session-expired`; Alpine zeigt daraufhin den Session-Banner. Feature-Module prüfen 401 nicht selbst und dürfen das Event nicht unterdrücken. Kein Auto-Redirect – User soll ungespeicherte Inhalte retten können. Serverseitig liefert der Auth-Guard ([lib/auth-guard.js](../lib/auth-guard.js)) ohne Anmeldung jedem Nicht-Navigations-Request `401 NOT_LOGGED_IN` (nur Browser-Navigationen → `/login`); unbehandelte (auch async) Handler-Fehler enden als `500 INTERNAL` im finalen Fehler-Handler ([lib/async-routes.js](../lib/async-routes.js)).
+
+## Ein Muster, ein Ort: Kurzregeln
+
+Gegated; Markup, Varianten und Begründung stehen in der dritten Spalte. Liest du nur die Zeile, reicht das zum Wiederverwenden, nicht zum Ändern des Musters.
+
+| Regel | Durchsetzung | Volltext |
+|---|---|---|
+| `public/sw-manifest.js` nach Asset-Änderung regenerieren | `regen-sw-manifest.js` (automatisch) | [docs/caching.md](../docs/caching.md) |
+| Karten zwischen Board-Zellen ziehen nur über `boardSortableOpts` + `.board-dnd-zone` (Mechanik, Optik an einem Ort), kein natives HTML5-Drag | [board-dnd-single-place.test.mjs](../tests/unit/board-dnd-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#board-drag-karten-zwischen-zellen-ziehen) |
+| Drag-Drop optimistisch: Modell vor dem ersten `await` am Ziel, bei Fehler zurück | [dnd-optimistic-drop.test.mjs](../tests/unit/dnd-optimistic-drop.test.mjs) | [DESIGN.md](../DESIGN.md#board-drag-karten-zwischen-zellen-ziehen) |
+| Fragment-Include (`@include`): gelesene Loop-Variablen der Einbettungsstelle als `<!-- @expects … -->` in Zeile 1, an jeder Stelle gebunden | [partial-include-scope.test.mjs](../tests/unit/partial-include-scope.test.mjs) | [docs/architektur.md](../docs/architektur.md) |
+| Chat-Vorschläge nur als `.chat-vorschlag` (Feldwechsel `.chat-vorschlag-change`, keine Lektorat-Pillen, Optik an einem Ort) | [chat-vorschlag-single-place.test.mjs](../tests/unit/chat-vorschlag-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#chat-vorschlagskarte-chat-vorschlag) |
+| Freie Schlagworte im Formular nur über `tagInput` (Chips + Vorschläge, Optik, Mechanik an einem Ort) | [tag-input-single-place.test.mjs](../tests/unit/tag-input-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#schlagwort-eingabe-taginput) |
+| Chips nur als `.chip`/`.chip-remove` (gesetzter Wert) oder `.filter-chip` (Umschalter), Optik in `chip.css` | [chip-single-place.test.mjs](../tests/unit/chip-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#chips-chip-filter-chip) |
+| Farbpunkt neben Text nur als `.dot` (eckig), Karte liefert nur `--dot-color` | [dot-single-place.test.mjs](../tests/unit/dot-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#farbpunkt-dot) |
+| Status-Plakette nur `.badge` + Variante (ohne eigene Geometrie), Zähler nur `.count-badge`, Workflow-Stufen nur `.stage--<stufe>`/`.stage-badge` | [badge-single-place.test.mjs](../tests/unit/badge-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#badges--tags) |
+| Esc + Klick daneben an jedem `<dialog>` nur über `modal()` oder `x-dialog-dismiss` (ein Kern `bindDialogDismiss`) | [dialog-dismiss-single-place.test.mjs](../tests/unit/dialog-dismiss-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#modal-shell-modal) |
+| Ereignistyp im UI nur als `.gz-subtyp-badge` mit Farb-Variante (eine Farbe je Typ, überall) | [event-subtyp-badge-single-place.test.mjs](../tests/unit/event-subtyp-badge-single-place.test.mjs) + [event-subtyp-drift.test.mjs](../tests/unit/event-subtyp-drift.test.mjs) | [ereignisse-subtyp.css](css/entities/ereignisse-subtyp.css) |
+| Listen-Suchfeld nur als `.filter-search-input` im `.filter-search-wrap` einer `.filter-bar`, `type="text"` | [filter-search-single-place.test.mjs](../tests/unit/filter-search-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#filter-bar-listenfilter) |
+| Personen-Chip (Avatar + Name) nur über `x-user-chip`, Element leer | [user-chip-single-place.test.mjs](../tests/unit/user-chip-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#personen-chip) |
+| Liste früherer Läufe nur über `@include run-history-row` + `runRowAdapter`/`makeRunHistoryMethods`, Datum nur `formatRunDate`, Löschen in der Zeile | [run-history-single-place.test.mjs](../tests/unit/run-history-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#lauf-verlauf) |
+| Zeilen-Ende aufklappbarer Listen: ⋯ (`icon-btn--ghost`) + Chevron (`.row-expand`) nur im `.row-end`, Zeilenkopf `align-items: center`, kein Stift daneben | [row-end-single-place.test.mjs](../tests/unit/row-end-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#zeilen-ende-row-end) |
+| Karten-× nur an Neben-Karten (`aside-split-aside`), nie über `toggleXxxCard()`; Untertitel nur `.card-subline`; Umschalter nur `.tabs` (Ansicht) oder `.seg-toggle` (Wert) | [card-head-single-place.test.mjs](../tests/unit/card-head-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#karten-card) |
+| Rückmeldung je Kontext an einem Ort: Formular `.card-form-*`, Karten-Vorgang `.card-status--error`, Streifen `.status-banner--{ok,warn,err,info,neutral}` | [feedback-single-place.test.mjs](../tests/unit/feedback-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#rückmeldungen-ein-ort-je-kontext) |
+| Hauptinhalt + klebende Leiste nur als `.aside-split` (Breite per `--aside-w`, Höhe füllt der Verlauf, keine Karten-ID in `layout/`) | [aside-split-single-place.test.mjs](../tests/unit/aside-split-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#split-mit-leiste-aside-split) |
+
 ## Öffentliche Landing
 
 Wer an [landing.html](landing.html) arbeitet (Feature-Kachel, Kachelbild, Kacheltext), liest vorher DESIGN.md „Feature-Text (Landing)" und „Feature-Screenshot (Landing)" — dort stehen Prinzip-Kasten, Bildformat, Erzeugung per `npm run shots:landing` und die Gates.

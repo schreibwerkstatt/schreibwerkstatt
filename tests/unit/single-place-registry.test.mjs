@@ -41,7 +41,7 @@ test('es gibt single-place-Gates', () => {
 test('jeder single-place-Gate ist in einer Kontextdatei verlinkt', () => {
   const missing = gates.filter(g => !docs.some(([, src]) => src.includes(g)));
   assert.deepEqual(missing, [],
-    'Gate ohne Doku-Verweis — Zeile in der Tabelle „Mechanisch durchgesetzt" (CLAUDE.md) bzw. Abschnitt in DESIGN.md ergaenzen:\n  '
+    'Gate ohne Doku-Verweis — Zeile in „Ein Muster, ein Ort: Kurzregeln" (public/CLAUDE.md) bzw. Abschnitt in DESIGN.md ergaenzen:\n  '
     + missing.join('\n  '));
 });
 
