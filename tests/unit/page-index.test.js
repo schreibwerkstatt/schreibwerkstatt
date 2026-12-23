@@ -292,11 +292,13 @@ test('EN: Passiv = be/get + Partizip, Zustandsadjektive und -ed-Nomen zählen ni
   assert.equal(count('Er wurde gesehen.'), 0, 'deutsches werden ist im englischen Profil kein Passiv');
 });
 
-test('EN: Adverbien = -ly ohne Adjektiv-/Nomen-Ausnahmen plus feste Formen', () => {
+test('EN: Adverbien = -ly ohne Adjektiv-/Nomen-Ausnahmen plus Gradwörter', () => {
   const advs = (t) => JSON.parse(computeStyleStats(t, { language: 'en' }).style_samples).adverb.map(s => s.token);
   assert.deepEqual(advs('She quietly closed the door. Otherwise nothing happened.'), ['quietly', 'Otherwise']);
   assert.deepEqual(advs('The only lonely family was early and friendly.'), []);
-  assert.deepEqual(advs('He often came here.'), ['often', 'here']);
+  // Ort, Zeit, Häufigkeit sind kein Stilbefund; Gradwörter schon.
+  assert.deepEqual(advs('He often came here.'), []);
+  assert.deepEqual(advs('He came very late.'), ['very']);
 });
 
 test('EN: Flesch Reading Ease statt Amstad', () => {

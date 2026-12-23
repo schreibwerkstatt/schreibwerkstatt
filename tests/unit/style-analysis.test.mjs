@@ -91,6 +91,16 @@ test('Wiederholung: im Fenster beide Stellen, ausserhalb keine', () => {
   assert.equal(analyzeStyleText(far, { cats: only, repWindow: 20 }).length, 0);
 });
 
+test('Wiederholung: frühere Stelle zeigt nach vorn, spätere nach hinten', () => {
+  const only = { filler: false, weak: false, long: false };
+  const text = 'Der Garten lag still. Im Garten blühte nichts.';
+  const [first, second] = analyzeStyleText(text, { cats: only });
+  assert.equal(first.distance, 4);
+  assert.equal(first.after, true);
+  assert.equal(second.distance, 4);
+  assert.ok(!second.after);
+});
+
 test('Wiederholung: Stoppwörter, kurze Wörter und Namen zählen nicht', () => {
   const only = { filler: false, weak: false, long: false };
   const text = 'Anna sagte nicht viel. Anna sagte nicht viel. Und und und.';
@@ -151,6 +161,51 @@ test('Wiederholung: Kette über Absatzgrenzen markiert jede Stelle einmal', () =
   const hits = analyzeStyleText(text, { cats: only });
   assert.equal(hits.length, 3);
   assert.equal(new Set(hits.map(h => h.start)).size, 3);
+});
+
+test('Wiederholung: «Zeile um Zeile» im Satz ist Figur, spätere Stelle misst ab dem zweiten Glied', () => {
+  const only = { filler: false, weak: false, long: false };
+  assert.equal(analyzeStyleText('Er las Zeile um Zeile laut vor.', { cats: only }).length, 0);
+  assert.equal(analyzeStyleText('Er rannte und rannte davon.', { cats: only }).length, 0);
+  const later = analyzeStyleText('Er las Zeile um Zeile laut vor, dann die letzte Zeile nochmals.', { cats: only });
+  assert.equal(later.length, 1, 'nur die spätere Stelle, die Figur bleibt frei');
+  assert.equal(later[0].distance, 6);
+});
+
+test('Wiederholung: Standardfenster 30 Wörter', () => {
+  assert.equal(REP_WINDOW.def, 30);
+  const only = { filler: false, weak: false, long: false };
+  const gap = (n) => Array.from({ length: n }, () => 'und').join(' ');
+  assert.equal(analyzeStyleText(`Garten ${gap(29)} Garten`, { cats: only }).length, 2);
+  assert.equal(analyzeStyleText(`Garten ${gap(31)} Garten`, { cats: only }).length, 0);
+});
+
+test('Adverb: Ort, Zeit und Häufigkeit zählen nicht, Verstärker und -weise schon', () => {
+  const only = { filler: false, long: false, repeat: false };
+  const advs = (t) => analyzeStyleText(t, { cats: only }).filter(h => h.rule === 'adverb').map(h => h.token);
+  assert.deepEqual(advs('Dort war er damals immer, hier nie, jemals oder mehrmals rückwärts.'), []);
+  assert.deepEqual(advs('Er war sehr plötzlich und glücklicherweise fort.'), ['sehr', 'plötzlich', 'glücklicherweise']);
+});
+
+test('Passiv: nur mit Partizip im Teilsatz — Kopula und Futur zählen nicht', () => {
+  const only = { filler: false, long: false, repeat: false };
+  const pas = (t) => analyzeStyleText(t, { cats: only }).filter(h => h.rule === 'passive').length;
+  // Kopula
+  assert.equal(pas('Sie wurden immer müder und abgekämpfter.'), 0);
+  assert.equal(pas('Schliesslich wurde es Neujahr.'), 0);
+  assert.equal(pas('Es wurde mittlerweile 19:00 Uhr abends, die Dämmerung kam.'), 0);
+  assert.equal(pas('Er wurde ernst.'), 0);
+  // Futur
+  assert.equal(pas('Er wird morgen gehen.'), 0);
+  assert.equal(pas('Sie werden alles verlieren.'), 0);
+  // Passiv
+  assert.equal(pas('Sie wurde hierbei gefördert von Urs.'), 1);
+  assert.equal(pas('Das Team wurde sogar noch ein wenig vergrössert.'), 1);
+  assert.equal(pas('Sie wollte nicht an ihren Alltag erinnert werden.'), 1);
+  assert.equal(pas('Sie wusste nicht, wann sie das letzte Mal benutzt wurde.'), 1);
+  assert.equal(pas('Damit die Kette losgetreten werden konnte.'), 1);
+  assert.equal(pas('Das Haus wurde im Sommer 2004 komplett renoviert.'), 1);
+  assert.equal(pas('Der Antrag wurde verworfen.'), 1);
 });
 
 test('Kategorien einzeln abschaltbar', () => {

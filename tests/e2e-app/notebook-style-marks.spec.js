@@ -206,6 +206,45 @@ test.describe('Notebook — Stilmarkierungen', () => {
     await page.evaluate(() => { window.__app.cancelEdit(); });
   });
 
+  test('Tooltip: Hover öffnet nichts, solange Synonyme oder LanguageTool offen sind', async ({ page }) => {
+    await enterNotebookEdit(page);
+    await seedCaret(page, '<p>Das war eigentlich klar und deutlich zu sehen.</p>', 'p', 'end');
+    await arm(page, { cats: { filler: true, weak: false, long: false, repeat: false } });
+    await expect.poll(() => hlTexts(page, 'style-filler')).toEqual(['eigentlich']);
+    const w = await page.evaluate(() => {
+      const b = [...CSS.highlights.get('style-filler')][0].getBoundingClientRect();
+      return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2), right: b.right };
+    });
+    const tip = page.locator('.style-tip');
+    const hover = async () => {
+      await page.mouse.move(w.right + 40, w.y);
+      await page.mouse.move(w.x, w.y);
+      await page.waitForTimeout(600);
+    };
+
+    // Synonym-Picker offen (Root-Flag, wie editorSynonymeCard es spiegelt).
+    await page.evaluate(() => { window.__app._synonymPickerOpen = true; });
+    await hover();
+    await expect(tip).toBeHidden();
+    await page.evaluate(() => { window.__app._synonymPickerOpen = false; });
+
+    // LanguageTool-Popover im DOM (hängt nur, solange es offen ist).
+    await page.evaluate(() => {
+      const el = document.createElement('div');
+      el.className = 'lt-popover';
+      el.id = 'test-lt-popover';
+      document.body.appendChild(el);
+    });
+    await hover();
+    await expect(tip).toBeHidden();
+    await page.evaluate(() => document.getElementById('test-lt-popover').remove());
+
+    // Nichts mehr offen: Hover öffnet wieder.
+    await hover();
+    await expect(tip).toBeVisible();
+    await page.evaluate(() => { window.__app.cancelEdit(); });
+  });
+
   test('Vier Kategorien: Adverb und Passiv teilen Marke und Schalter, Tooltip nennt die Regel', async ({ page }) => {
     await enterNotebookEdit(page);
     expect(await page.evaluate(() => window.__app.styleMarkKinds())).toEqual(['filler', 'weak', 'long', 'repeat']);

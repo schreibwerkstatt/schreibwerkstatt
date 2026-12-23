@@ -1,0 +1,21 @@
+{
+  "version": "7.5.1",
+  "date": "2026-12-23",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Stilmarkierungen und Stil-Heatmap: Passiv zählt nur noch mit Partizip («wurde verkauft»), nicht «es wurde dunkel» oder Futur. Bei Adverbien zählen nur Verstärker wie «sehr» oder «plötzlich», nicht «dort», «damals» oder «immer».",
+      "en": "Style marks and style heatmap: passive now only counts with a participle (“wurde verkauft”), not “es wurde dunkel” or the future tense. Among adverbs, only intensifiers like “very” or “suddenly” count, not “there”, “then” or “always”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor, Stilmarkierungen: gewollte Doppelungen wie «Schritt für Schritt» bleiben unmarkiert, und Wortwiederholungen gelten standardmässig im Abstand von 30 statt 50 Wörtern. Der Tooltip sagt, ob das Wort davor oder danach wiederkommt.",
+      "en": "Notebook editor, style marks: deliberate doublings like “step by step” stay unmarked, and repetitions now count within 30 instead of 50 words by default. The tooltip tells you whether the word appears before or after."
+    },
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: ist das Synonym-, LanguageTool- oder Figuren-Fenster offen, öffnet sich beim Darüberfahren kein Stil-Tooltip mehr daneben.",
+      "en": "Notebook editor: while the synonyms, LanguageTool or character popup is open, hovering no longer opens a style tooltip next to it."
+    }
+  ]
+}

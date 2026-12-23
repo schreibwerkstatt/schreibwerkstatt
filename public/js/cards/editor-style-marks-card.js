@@ -13,7 +13,8 @@
 //   - Nach jeder Neuberechnung: Event `style-marks:updated` (EVT.STYLE_MARKS_UPDATED)
 //     mit den Blöcken des Sichtbands; abgeschaltet mit leerer Liste.
 //   - Tooltip: Maus ruht auf einer Marke (HOVER_DELAY_MS) oder Toolbar-Menü
-//     «Markierung am Cursor» (Tastatur). Zu geht er mit Schonfrist
+//     «Markierung am Cursor» (Tastatur). Hover öffnet nichts, solange Synonyme,
+//     LanguageTool- oder Figur-Popover offen sind. Zu geht er mit Schonfrist
 //     (CLOSE_GRACE_MS), sobald die Maus weder auf seiner Marke noch auf ihm
 //     selbst liegt: der Weg vom Wort in den Tooltip und zurück schliesst nicht.
 //     Aktionen: «Entfernen» (Füllwort, Adverb), «Synonyme» (Adverb,
@@ -54,7 +55,7 @@ const REMOVE_RULES = new Set(['filler', 'adverb']);
 export function registerEditorStyleMarksCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.data('editorStyleMarksCard', () => ({
-    // Offener Tooltip: null = zu; sonst { kind, token, words, distance, synonym, remove, top, left }.
+    // Offener Tooltip: null = zu; sonst { kind, token, words, distance, after, synonym, remove, top, left }.
     styleTip: null,
     styleTipError: '',
     // Marken des letzten Durchlaufs (kind, range, hit, block) — nicht reaktiv
@@ -200,8 +201,23 @@ export function registerEditorStyleMarksCard() {
 
     // ── Tooltip ───────────────────────────────────────────────────────────────
 
+    /** Ein anderes Wort-Popover (Synonyme, LanguageTool, Figur-Lookup) ist
+     *  offen: dann öffnet Hover keinen Stil-Tooltip darüber, sonst stehen zwei
+     *  Popover zu verschiedenen Wörtern nebeneinander. */
+    _otherPopoverOpen() {
+      const app = window.__app;
+      return !!(app?._synonymMenuOpen || app?._synonymPickerOpen || app?._figurLookupOpen
+        || document.querySelector('.lt-popover'));
+    },
+
     _onPointerMove(e) {
       if (!this._prefs()?.enabled || !this._marks.length || e.buttons) return;
+      if (this._otherPopoverOpen()) {
+        if (this._hoverTimer) { clearTimeout(this._hoverTimer); this._hoverTimer = null; }
+        this._hoverMark = null;
+        if (this._tipByHover) this.closeStyleTip();
+        return;
+      }
       this._overTip = !!e.target?.closest?.('.style-tip');
       if (this._overTip) { this._cancelClose(); return; }
       if (!e.target?.closest?.(NORMAL_SELECTOR)) {
@@ -219,7 +235,7 @@ export function registerEditorStyleMarksCard() {
       if (!mark) { this._scheduleClose(); return; }
       this._hoverTimer = setTimeout(() => {
         this._hoverTimer = null;
-        if (this._hoverMark === mark) this._openTip(mark, found.rect, { byHover: true });
+        if (this._hoverMark === mark && !this._otherPopoverOpen()) this._openTip(mark, found.rect, { byHover: true });
       }, HOVER_DELAY_MS);
     },
 
@@ -266,6 +282,7 @@ export function registerEditorStyleMarksCard() {
         token: h.token || mark.range.toString(),
         words: h.words || 0,
         distance: h.distance || 0,
+        after: !!h.after,
         synonym: SYNONYM_RULES.has(h.rule || mark.kind),
         remove: REMOVE_RULES.has(h.rule || mark.kind),
         top: pos.top,
@@ -294,7 +311,7 @@ export function registerEditorStyleMarksCard() {
       if (!t) return '';
       const app = window.__app;
       if (t.kind === 'long') return app.tn('styleMarks.tip.long', t.words);
-      if (t.kind === 'repeat') return app.tn('styleMarks.tip.repeat', t.distance, { word: t.token });
+      if (t.kind === 'repeat') return app.tn(t.after ? 'styleMarks.tip.repeatAfter' : 'styleMarks.tip.repeat', t.distance, { word: t.token });
       return app.t('styleMarks.tip.' + (t.rule || t.kind), { word: t.token });
     },
 

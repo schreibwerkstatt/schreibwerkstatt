@@ -19,7 +19,7 @@ test('normalizeWritingAids: nur gültige, gesetzte Schlüssel bleiben', () => {
 test('normalizeWritingAids: styleMarks wird ganz normalisiert, ohne readability und fremde Schlüssel', () => {
   const n = normalizeWritingAids({ styleMarks: { enabled: true, sentenceMax: 999, readability: true, x: 1, cats: { repeat: false } } });
   assert.deepEqual(n, {
-    styleMarks: { enabled: true, cats: { filler: true, weak: true, long: true, repeat: false }, sentenceMax: 50, repWindow: 50 },
+    styleMarks: { enabled: true, cats: { filler: true, weak: true, long: true, repeat: false }, sentenceMax: 50, repWindow: 30 },
   });
 });
 

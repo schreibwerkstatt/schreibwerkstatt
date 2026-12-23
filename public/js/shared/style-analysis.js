@@ -40,11 +40,16 @@ const LEGACY_WEAK_KEYS = ['adverb', 'passive'];
 // Grenzen der Benutzereinstellung (Server validiert dieselben Werte über
 // diese Konstanten, routes/usersettings.js).
 export const SENTENCE_MAX = Object.freeze({ min: 20, max: 50, def: 30 });
-export const REP_WINDOW = Object.freeze({ min: 20, max: 150, def: 50 });
+export const REP_WINDOW = Object.freeze({ min: 20, max: 150, def: 30 });
 
 // Wiederholung: Wörter unter dieser Länge zählen nicht («und», «sie», «war») —
 // gleiche Schwelle wie die Wiederholungs-Metrik der Heatmap.
 export const REP_MIN_LEN = 4;
+
+// Wiederholung im Abstand bis hier ist Figur, kein Versehen: «Zeile um Zeile»,
+// «Schritt für Schritt», «rannte und rannte». Das Paar bleibt unmarkiert —
+// nur innerhalb eines Satzes («Licht. Licht.» ist keine Figur).
+export const REP_FIGURE_MAX_DISTANCE = 2;
 
 function _clampInt(v, { min, max, def }) {
   const n = Math.round(Number(v));
@@ -124,8 +129,8 @@ function _passiveEnd(text, index, token) {
  * @param {Function} [opts.repetitionKey]  Grundform-Schlüssel (./repetition-key.js#makeRepetitionKey);
  *   ohne ihn vergleicht die Wiederholung Wortformen. `token` eines Wiederholungs-
  *   Treffers ist dann die Grundform.
- * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number}>}
- *   nach `start` sortiert; ein Wort kann in mehreren Kategorien stehen
+ * @returns {Array<{kind:string,rule?:string,start:number,end:number,token?:string,words?:number,distance?:number,after?:boolean}>}
+ *   nach `start` sortiert; `after` = Wiederholungs-Gegenstück steht danach statt davor; ein Wort kann in mehreren Kategorien stehen
  *   (Füllwort und Adverb) — die Darstellung wählt. `rule` nur bei `weak`.
  */
 export function analyzeStyleText(text, opts = {}) {
@@ -156,10 +161,14 @@ export function analyzeStyleText(text, opts = {}) {
     if (on('repeat') && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))) {
       const rk = repKey ? repKey(w, raw, sentStarts.has(start)) : w;
       const prev = lastSeen.get(rk);
-      if (prev && wordIdx - prev.wordIdx <= repWindow) {
+      if (prev && wordIdx - prev.wordIdx <= REP_FIGURE_MAX_DISTANCE && !/[.!?\n]/.test(text.slice(prev.end, start))) {
+        // Figur: keine Marke; eine spätere Wiederholung zählt ab dem zweiten Glied.
+        lastSeen.set(rk, { wordIdx, start, end, marked: true });
+      } else if (prev && wordIdx - prev.wordIdx <= repWindow) {
         const distance = wordIdx - prev.wordIdx;
         if (!prev.marked) {
-          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance });
+          // Die frühere Stelle zeigt nach vorn: ihr Gegenstück steht danach.
+          hits.push({ kind: 'repeat', start: prev.start, end: prev.end, token: rk, distance, after: true });
           prev.marked = true;
         }
         hits.push({ kind: 'repeat', start, end, token: rk, distance });

@@ -39,13 +39,13 @@ const FILLER_WORDS_DE = new Set([
   'tatsächlich', 'durchaus', 'ohnehin', 'sowieso', 'anscheinend', 'vermutlich',
 ]);
 
-// Adverbien – häufige feste Formen + Suffix-Heuristik in _isAdverbDe.
+// Adverbien: nur Verstärker, Abschwächer und Art und Weise — das, was ein
+// Lektorat streichen oder durch ein genaueres Verb ersetzen würde. Orts-, Zeit-
+// und Häufigkeitsadverbien (hier, dort, damals, immer, nie, jemals) tragen
+// Handlung und sind kein Stilbefund; deshalb auch keine Suffixe -mals/-wärts.
 const ADVERB_WORDS_DE = new Set([
-  'sehr', 'gern', 'gerne', 'oft', 'manchmal', 'immer', 'nie', 'niemals', 'selten',
-  'hier', 'dort', 'dorthin', 'dahin', 'da', 'drüben', 'drinnen', 'draussen', 'draußen',
-  'heute', 'gestern', 'morgen', 'jetzt', 'bald', 'gleich', 'soeben', 'damals', 'einst',
-  'wirklich', 'tatsächlich', 'kaum', 'fast', 'beinahe', 'ungefähr', 'etwa',
-  'plötzlich', 'langsam', 'schnell', 'sofort', 'allmählich', 'nachher', 'vorher',
+  'sehr', 'wirklich', 'tatsächlich', 'kaum', 'fast', 'beinahe', 'ungefähr', 'etwa',
+  'plötzlich', 'langsam', 'schnell', 'allmählich',
   'ziemlich', 'durchaus', 'völlig', 'gänzlich', 'nahezu', 'überwiegend', 'vorwiegend',
 ]);
 
@@ -55,25 +55,70 @@ function _isAdverbDe(word) {
   // Typische Adverbial-Suffixe. Mindestlänge 5 verhindert Überzählen von kurzen Wörtern.
   if (w.length < 5) return false;
   if (w.endsWith('weise')) return true;
-  if (w.endsWith('erweise')) return true;
-  if (w.endsWith('mals')) return true;
-  if (w.endsWith('wärts')) return true;
   if (w.endsWith('halber')) return true;
   return false;
 }
 
-// Deutsches Vollverb-Passiv: Form von "werden" + Partizip II.
-// Heuristik: Form von "werden" (ohne Wortgrenze nach Hilfsverb-Kontext zu prüfen).
-// Passiv-Form: "wurde/wurden/wird/werden/worden". "werden" als Infinitiv/Futur wird mitgezählt – bewusst,
-// um die Kennzahl robust zu halten; im UI wird sie als "werden-Konstruktionen" gelabelt, nicht als harter Passiv-Anteil.
+// Deutsches Vorgangspassiv: Form von «werden» + Partizip II im selben Teilsatz.
+// Ohne Partizip ist «werden» Kopula («wurde immer müder», «es wurde Neujahr»)
+// oder Futur («wird kommen») und zählt nicht.
 const _PASSIVE_RE_DE = /(?<![A-Za-zÄÖÜäöüß])(wurde|wurden|wird|werden|worden|ward)(?![A-Za-zÄÖÜäöüß])/gi;
+// Teilsatzgrenzen: Satzzeichen, Anführungszeichen, Gedankenstrich, Blockende.
+const _CLAUSE_BREAK_DE = /[,;:.!?«»„“”"–—()\n]/;
+// Partizip-Suche: zwei Wörter vor der werden-Form (Verbletztsatz: «benutzt
+// wurde»), bis zwölf danach (Satzklammer: «wurde im Sommer … renoviert»).
+const _PART_BEFORE = 2;
+const _PART_AFTER = 12;
+// Infinitive mit ge-Anlaut — sonst sähe Futur «wird gehen» wie ein Partizip aus.
+const _GE_INFINITIVES_DE = new Set([
+  'gehen', 'geben', 'gelten', 'gewinnen', 'genießen', 'geniessen', 'geschehen',
+  'gelingen', 'gestehen', 'gehören', 'gebrauchen', 'gewähren', 'gefallen', 'gedenken',
+  'geraten', 'genesen', 'gehorchen', 'gewöhnen',
+]);
+const _SEP_PREFIX_DE = '(?:ab|an|auf|aus|bei|dar|durch|ein|fest|fort|frei|her|herab|heran|herauf|heraus|herbei|herein|herum|herunter|hervor|hin|hinab|hinauf|hinaus|hinein|hinunter|hoch|los|mit|nach|nieder|statt|teil|um|vor|voran|voraus|vorbei|weg|weiter|wieder|zu|zurecht|zurück|zusammen)';
+const _PART_SEP_GE_DE = new RegExp(`^${_SEP_PREFIX_DE}ge\\p{L}{2,}(?:t|en)$`, 'u');
+const _PART_INSEP_DE = /^(?:be|emp|ent|er|ge|miss|ver|zer)\p{L}{2,}t$/u;
+// Adjektive in Partizip-Gestalt nach Kopula «werden» («wurde ernst»).
+const _PART_LOOKALIKE_DE = new Set([
+  'ernst', 'bereit', 'berühmt', 'verrückt', 'beliebt', 'bewusst', 'gerecht', 'getrost',
+  'gewiss', 'gesamt', 'erwachsen', 'verlegen', 'verschieden', 'verwandt', 'gescheit',
+]);
+
+/** Partizip II (Heuristik, kleingeschrieben): ge-…-t/-en, abtrennbares Präfix +
+ *  ge (losgetreten), untrennbares Präfix + -t (erinnert, benutzt), -iert.
+ *  Starke Partizipien mit untrennbarem Präfix (verloren) zählen nur hinter
+ *  «wurde/wurden/worden/ward» — nach «wird/werden» sind sie vom Infinitiv
+ *  (verlieren, vergessen) nicht zu trennen. */
+function _isParticipleDe(raw, pastAux) {
+  if (!/^[a-zäöüß]/.test(raw)) return false;
+  const w = raw.toLowerCase();
+  if (w.length < 5 || _PART_LOOKALIKE_DE.has(w)) return false;
+  if (w.endsWith('iert')) return true;
+  if (/^ge\p{L}{2,}(?:t|en)$/u.test(w)) return !_GE_INFINITIVES_DE.has(w);
+  if (_PART_SEP_GE_DE.test(w)) return true;
+  if (_PART_INSEP_DE.test(w)) return true;
+  if (pastAux && /^(?:be|emp|ent|er|miss|ver|zer)\p{L}{3,}en$/u.test(w)) return true;
+  return false;
+}
+
+function _clauseWords(s) {
+  return s.match(/\p{L}+/gu) || [];
+}
 
 /** Passiv-Treffer als [{ index, token }] in Textreihenfolge. */
 function _findPassivesDe(text) {
   const out = [];
   _PASSIVE_RE_DE.lastIndex = 0;
   let pm;
-  while ((pm = _PASSIVE_RE_DE.exec(text)) !== null) out.push({ index: pm.index, token: pm[1] });
+  while ((pm = _PASSIVE_RE_DE.exec(text)) !== null) {
+    const aux = pm[1];
+    const pastAux = /^(?:wurde|wurden|worden|ward)$/i.test(aux);
+    const end = pm.index + aux.length;
+    const before = text.slice(Math.max(0, pm.index - 80), pm.index).split(_CLAUSE_BREAK_DE).pop();
+    const after = text.slice(end, end + 160).split(_CLAUSE_BREAK_DE)[0];
+    const cand = [..._clauseWords(before).slice(-_PART_BEFORE), ..._clauseWords(after).slice(0, _PART_AFTER)];
+    if (cand.some(w => _isParticipleDe(w, pastAux))) out.push({ index: pm.index, token: aux });
+  }
   return out;
 }
 
@@ -122,15 +167,11 @@ const FILLER_WORDS_EN = new Set([
   'ultimately', 'downright', 'honestly', 'seriously',
 ]);
 
-// Adverbien ohne -ly (Gegenstück zu ADVERB_WORDS_DE: Zeit, Ort, Häufigkeit, Grad).
-// `there`/`then` fehlen bewusst: „there is" und „and then" sind Gerüst, kein Stil.
+// Adverbien ohne -ly (Gegenstück zu ADVERB_WORDS_DE: nur Grad und Abschwächung;
+// Ort, Zeit und Häufigkeit sind kein Stilbefund).
 const ADVERB_WORDS_EN = new Set([
-  'very', 'often', 'sometimes', 'always', 'never', 'seldom', 'here', 'now', 'today',
-  'yesterday', 'tomorrow', 'soon', 'already', 'almost', 'quite', 'rather', 'somewhat',
-  'perhaps', 'maybe', 'meanwhile', 'afterwards', 'afterward', 'beforehand',
-  'everywhere', 'somewhere', 'nowhere', 'anywhere', 'abroad', 'upstairs', 'downstairs',
-  'indoors', 'outdoors', 'backwards', 'forwards', 'upwards', 'downwards', 'onwards',
-  'outwards', 'inwards', 'homewards', 'sideways', 'altogether', 'anyway',
+  'very', 'almost', 'quite', 'rather', 'somewhat', 'perhaps', 'maybe',
+  'altogether', 'anyway',
 ]);
 
 // Wörter auf -ly, die keine Adverbien sind (Adjektive, Nomen, Verben, Namen) —
@@ -167,7 +208,7 @@ function _isAdverbEn(word) {
 // Englisches Passiv: Form von „be" oder „get" + Partizip II, dazwischen höchstens
 // zwei Gradwörter oder -ly-Adverbien („was never told", „were quickly taken").
 // Partizip = regelmässig auf -ed oder aus der Liste unregelmässiger Formen.
-// Präziser als die DE-Heuristik (die jede werden-Form zählt): Zustandsadjektive
+// Wie DE nur mit Partizip; Zustandsadjektive
 // auf -ed („was tired", „is interested") und -ed-Wörter, die kein Partizip sind
 // („was naked"), zählen nicht.
 const _EN_AUX = 'am|is|are|was|were|be|been|being|get|gets|got|gotten|getting';
