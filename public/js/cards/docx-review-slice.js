@@ -13,9 +13,19 @@ import { startPoll } from './job-helpers.js';
 import { formatRunDate } from '../run-history.js';
 import { acceptSuggestionsOnPage } from '../editor/comment-suggestion-bulk.js';
 
+const REVIEW_ERROR_KEYS = {
+  WORD_REVIEW_RUNNING: 'docxReview.error.running',
+  PREVIEW_PENDING: 'docxReview.error.previewPending',
+  IMPORT_PENDING: 'docxReview.error.running',
+  IMPORT_CAPACITY: 'docxReview.error.capacity',
+};
+
 export function docxReviewSlice() {
   return {
     includeReview: false,
+    // Zahl der Fäden, die der letzte Export mit Änderungen nicht markieren
+    // konnte (Job-Ergebnis `review.skipped`, lib/export-builders/docx-review.js#finish).
+    exportReviewSkipped: 0,
     reviewOpen: false,
     reviewFile: null,
     reviewPreview: null,
@@ -32,6 +42,7 @@ export function docxReviewSlice() {
 
     _resetReview() {
       if (this._reviewPoll) { clearInterval(this._reviewPoll); this._reviewPoll = null; }
+      this.exportReviewSkipped = 0;
       this.reviewFile = null;
       this.reviewPreview = null;
       this.reviewBusy = false;
@@ -56,7 +67,11 @@ export function docxReviewSlice() {
     _reviewQuery() {
       return new URLSearchParams({ book_id: String(this._bookId()), filename: this.reviewFile?.name || '' }).toString();
     },
-    _reviewErr(key, code) { this.reviewError = this._t(key, { code }); },
+    // Bekannte Server-Codes mit eigener Meldung; sonst die allgemeine mit Code.
+    _reviewErr(key, code) {
+      const own = REVIEW_ERROR_KEYS[code];
+      this.reviewError = own ? this._t(own) : this._t(key, { code });
+    },
 
     // Datei gewählt → gleich die Vorschau (schreibt nichts).
     async pickReviewFile(file) {

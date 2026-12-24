@@ -24,7 +24,7 @@ import { KONTINUITAET_FILTER_DEFAULTS, KONTINUITAET_VIEW_DEFAULTS } from '../../
 // zurücknimmt (filter-persist.js#dropJumpFiltersOf).
 export const FILTER_SCOPES = [
   { scope: 'figurenFilters',      key: 'figurenFilters',      flag: 'showFiguresCard',      defaults: { kapitelId: '', seiteId: '', suche: '', typ: '', sort: '' } },
-  { scope: 'ereignisseFilters',   key: 'ereignisseFilters',   flag: 'showEreignisseCard',   defaults: { figurId: '', kapitelId: '', seiteId: '', subtyp: '', suche: '' } },
+  { scope: 'ereignisseFilters',   key: 'ereignisseFilters',   flag: 'showEreignisseCard',   defaults: { figurId: '', kapitelId: '', seiteId: '', subtyp: '', suche: '', jahrVon: '', jahrBis: '' } },
   { scope: 'szenenFilters',       key: 'szenenFilters',       flag: 'showSzenenCard',       defaults: { wertung: '', figurId: '', kapitelId: '', seiteId: '', ortId: '', suche: '' } },
   { scope: 'orteFilters',         key: 'orteFilters',         flag: 'showOrteCard',         defaults: { figurId: '', kapitelId: '', szeneId: '', suche: '' } },
   { scope: 'songsFilters',        key: 'songsFilters',        flag: 'showSongsCard',        defaults: { figurId: '', kapitelId: '', genre: '', kontextTyp: '', art: '', suche: '' } },

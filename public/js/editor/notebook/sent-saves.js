@@ -22,6 +22,7 @@
 // beim nächsten startEdit gegen den Server-Stand) und weil er pro Tab gilt:
 // ein anderer Tab hat nie genau diesen Stand geschickt.
 import { normalizeForCompare } from '../shared/html-clean.js';
+import { ensureOwnTabSession } from '../../tab-session.js';
 
 const KEY_PREFIX = 'notebook_sent_saves:';
 const MAX_ENTRIES = 8;
@@ -98,6 +99,8 @@ export function saveFingerprint(html) {
 }
 
 function read(pageId) {
+  // Dupliziertes Tab: die geerbten Vermerke gehören dem Original (tab-session.js).
+  ensureOwnTabSession();
   try {
     const raw = sessionStorage.getItem(KEY_PREFIX + pageId);
     const list = raw ? JSON.parse(raw) : [];

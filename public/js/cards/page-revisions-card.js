@@ -489,7 +489,8 @@ export function registerPageRevisionsCard() {
         // und muss den SW-Cache von Seite UND Revisionsliste busten. Das Repo
         // dispatcht danach `page-revisions:changed` — die Liste laedt darum ueber
         // den Listener nachgeladene Tiefe erhaltend neu, ohne zweiten Aufruf hier.
-        const out = await contentRepo.restoreRevision(pageId, rev.id);
+        const out = await this._restoreGuarded(pageId, rev.id, app.currentPage?.updated_at || null);
+        if (!out) return; // Konflikt, User hat nicht erzwungen
         // Ziel war schon der gespeicherte Stand: der Server hat nichts
         // geschrieben, also auch nichts nachzuladen.
         if (out?.unchanged) {
@@ -507,6 +508,26 @@ export function registerPageRevisionsCard() {
         app.setStatus?.(app.t('editor.revisions.restoreFailed') + ' ' + revisionErrorText(e, 'common.unknownError'), true, 6000);
       } finally {
         this.restoringId = null;
+      }
+    },
+
+    // Restore mit dem Stempel der Seite, wie der User sie sah: hat inzwischen
+    // jemand anders gespeichert (409 PAGE_CONFLICT), fragt die Karte, ob
+    // trotzdem wiederhergestellt werden soll — erzwungen heisst ohne Stempel.
+    // `null` = abgebrochen.
+    async _restoreGuarded(pageId, revId, expectedUpdatedAt) {
+      try {
+        return await contentRepo.restoreRevision(pageId, revId, { expectedUpdatedAt });
+      } catch (e) {
+        if (e?.code !== 'PAGE_CONFLICT') throw e;
+        const app = window.__app;
+        const b = e.body || {};
+        const message = b.server_is_self && b.server_editor_device
+          ? app.t('editor.revisions.restoreConflictSelf', { device: b.server_editor_device })
+          : app.t('editor.revisions.restoreConflict', { user: b.server_editor_name || app.t('editor.revisions.restoreConflictSomeone') });
+        const force = await app.appConfirm({ message, danger: true });
+        if (!force || this._pageId !== pageId) return null;
+        return await contentRepo.restoreRevision(pageId, revId);
       }
     },
 

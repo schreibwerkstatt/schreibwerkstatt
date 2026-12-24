@@ -102,7 +102,7 @@
           <th x-bind="sortTh('_statusOrder')" x-text="$app.t('submissions.col.status')"></th>
           <th x-bind="sortTh('_followUp')" x-text="$app.t('submissions.col.followUp')"></th>
           <th x-text="$app.t('submissions.col.version')"></th>
-          <th x-show="subCanEdit()"></th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -156,7 +156,7 @@
               </template>
               <template x-if="s.snapshot_seq == null"><span aria-hidden="true">—</span></template>
             </td>
-            <td class="submissions-cell-actions" x-show="subCanEdit()">
+            <td class="submissions-cell-actions">
               <button type="button" class="icon-btn icon-btn--ghost" aria-haspopup="menu"
                       :aria-expanded="isActionMenuOpen('sub:' + s.id)" @click="subOpenMenu($event, s)"
                       :data-tip="$app.t('common.moreActions')" :aria-label="$app.t('common.moreActions')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg></button>

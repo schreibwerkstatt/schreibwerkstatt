@@ -115,9 +115,9 @@ test('lebenslauf: Phasen-Matrix richtet nach Alter aus, Spalten sind waehlbar', 
   const jugend = zeilen.nth(3);
   await expect(jugend.locator('.figur-cv-phase-span')).toHaveText('12–17 Jahre');
   await expect(jugend.locator('td').nth(0)).toContainText('Uebertritt in die Bezirksschule');
-  await expect(jugend.locator('td').nth(0).locator('.figur-cv-marke')).toHaveText('1997 · 12 J.');
+  await expect(jugend.locator('td').nth(0).locator('.figur-cv-marke')).toHaveText('1997, 12 J.');
   await expect(jugend.locator('td').nth(1)).toContainText('Uebertritt in die Sekundarschule');
-  await expect(jugend.locator('td').nth(1).locator('.figur-cv-marke')).toHaveText('1999 · 13 J.');
+  await expect(jugend.locator('td').nth(1).locator('.figur-cv-marke')).toHaveText('1999, 13 J.');
 
   // Eine Phase, in der nur eine der beiden etwas erlebt, bleibt in der anderen
   // Spalte sichtbar leer — das ist die Aussage, nicht ein fehlender Wert.
@@ -190,10 +190,10 @@ test('lebenslauf: Klassenstufe in den Zellen, wenn das Buch ein Schulsystem hat'
   const jugend = table.locator('tbody tr.figur-cv-row').nth(3);
   // Dora: eingeschult 1991, Primar bis Sommer 1997 → 1997 ohne Monat: Fruehjahr
   // 6. Primar, Herbst 1. Bez.
-  await expect(jugend.locator('td').nth(0).locator('.figur-cv-marke')).toHaveText('1997 · 12 J. · 6. Primar → 1. Bez');
+  await expect(jugend.locator('td').nth(0).locator('.figur-cv-marke')).toHaveText('1997, 12 J. (6. Primar → 1. Bez)');
   // Emil ohne eigenen Weg und nur mit Geburtsjahr: Standardweg, Einschulung
   // unbestimmt → beide Varianten.
-  await expect(jugend.locator('td').nth(1).locator('.figur-cv-marke')).toContainText('1999 · 13 J. ·');
+  await expect(jugend.locator('td').nth(1).locator('.figur-cv-marke')).toContainText('1999, 13 J. (');
   // Emils Stufe mit beiden Varianten ist breiter als eine schmale Spalte: sie
   // bricht in der Zelle um, statt in die Nachbarspalte zu laufen.
   await page.setViewportSize({ width: 760, height: 900 });

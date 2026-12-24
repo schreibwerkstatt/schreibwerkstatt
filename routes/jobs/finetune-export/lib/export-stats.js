@@ -207,7 +207,7 @@ function qualityLogLine(q) {
     + `${pct(q.personaTokenShare || 0)}/${pct(q.refusalTokenShare || 0)}, verbatim ${pct(q.verbatimTokenShare || 0)}, `
     + `Schreibaufgaben ${pct(q.writingShare)}, eigene Antworten ${pct(q.uniqueAnswerShare)}, `
     + `Antwort ≥3× ${pct(q.repeated3Share)}, Überlappung Val↔Train prompt/antwort/12w `
-    + `${q.overlap.prompt}/${q.overlap.answer}/${q.overlap.shingle} · ${tasks}`;
+    + `${q.overlap.prompt}/${q.overlap.answer}/${q.overlap.shingle}, ${tasks}`;
 }
 
 module.exports = { buildQualityStats, qualityLogLine, coreFactCoverage, coreFactVariants, interpretationStats };

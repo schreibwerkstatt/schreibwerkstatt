@@ -1,0 +1,141 @@
+{
+  "version": "7.5.4",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "kind": "neu",
+      "de": "Notebook-Editor und Bucheditor: Schreibt jemand anderes gerade im selben Abschnitt, steht im Kopf «… schreibt hier mit». Solange ihr zu zweit seid, speichert die App alle paar Sekunden, damit eure Fassungen nah beieinanderbleiben.",
+      "en": "Notebook editor and book editor: if someone else is writing in the same section, the header shows “… is writing here too”. While you write together, the app saves every few seconds so both versions stay close."
+    },
+    {
+      "kind": "neu",
+      "de": "Ereignisse-Karte: Ein Klick auf einen «+N»-Marker im Zeitband zeigt nur diesen Zeitraum, ein × in der Filterleiste hebt ihn wieder auf. Altersangaben wie «mit 13» erscheinen jetzt als geschätztes Jahr.",
+      "en": "Events card: clicking a “+N” marker in the time band shows only that period, an × in the filter bar clears it. Age references such as “at 13” now appear as an estimated year."
+    },
+    {
+      "kind": "neu",
+      "de": "Ereignisse-Karte, Aktionsmenü: Von dir bearbeitete Ereignisse kannst du jetzt «Bearbeitung verwerfen» oder löschen. Die nächste Komplettanalyse übernimmt das Ereignis dann wieder aus dem Text.",
+      "en": "Events card, action menu: events you edited can now be reset with “Discard my edits” or deleted. The next full analysis then takes the event from the text again."
+    },
+    {
+      "kind": "neu",
+      "de": "Bucheditor: Wird ein Abschnitt mit ungespeicherten Änderungen anderswo gelöscht oder zusammengeführt, kannst du deinen Text übernehmen oder in die Ablage legen. Wandert ein Absatz beim Aufteilen in einen Nachbarabschnitt, landet deine Änderung dort.",
+      "en": "Book editor: if a section with unsaved changes is deleted or merged elsewhere, you can carry your text over or put it in the stash. If a paragraph moves to a neighbouring section when splitting, your change follows it there."
+    },
+    {
+      "kind": "neu",
+      "de": "Word-Rücklauf: Ein in Word direkt nach einem Kapiteltitel eingefügter Absatz kommt als Vorschlag «Neuer Absatz davor» an der richtigen Stelle an. In Word erledigte Kommentare kommen erledigt an.",
+      "en": "Word review import: a paragraph inserted in Word right after a chapter title arrives as a “New paragraph before” suggestion in the right place. Comments resolved in Word arrive resolved."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Gleichzeitiges Schreiben: Ändern zwei Personen oder Geräte denselben Absatz an verschiedenen Stellen, führt die App beides still zusammen. Ein Konflikt erscheint nur noch, wenn sich die Änderungen wirklich überschneiden.",
+      "en": "Writing at the same time: if two people or devices change the same paragraph in different places, the app merges both silently. A conflict only appears when the changes really overlap."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Notebook-Editor: Fremde Änderungen fliessen nur in die betroffenen Absätze ein, Cursor und Markierungen bleiben stehen. Kommt eine Änderung während des Speicherns oder einer Eingabe an, wird sie danach nachgeholt.",
+      "en": "Notebook editor: changes from others only update the affected paragraphs, your cursor and marks stay put. If a change arrives while saving or typing, it is applied afterwards."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Bucheditor: Änderungen von anderen erscheinen sofort, auch in Abschnitten mit eigenen ungespeicherten Änderungen. Bei einer Überschneidung speichert der Editor alles andere trotzdem.",
+      "en": "Book editor: changes from others appear immediately, even in sections with your own unsaved changes. If changes overlap, the editor still saves everything else."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Revisionen: Hat jemand den Abschnitt geändert, seit du die Liste geöffnet hast, fragt «Wiederherstellen» nach. Der neuere Stand bleibt in den Revisionen erhalten.",
+      "en": "Revisions: if someone changed the section since you opened the list, “Restore” asks first. The newer version stays in the revisions."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Suche und Chats: Wörter mit Formatierung mitten im Wort (etwa «Haus» kursiv in «Haustür») und Namen wie «O'Brien» werden jetzt gefunden. Bei sehr vielen Treffern sagt die Suche, dass nur die relevantesten sortiert sind.",
+      "en": "Search and chats: words with formatting inside the word (such as “house” in italics within “housekeeper”) and names like “O'Brien” are now found. With very many hits, search tells you only the most relevant ones are sorted."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Stilmarkierungen: Passiv, Adverbien, Satzenden und Wortwiederholungen werden genauer erkannt. «Sie wurde wütend und hat ihn geschlagen» oder «Schreibweise» sind keine Markierung mehr.",
+      "en": "Style marks: passive voice, adverbs, sentence ends and repeated words are detected more precisely. Phrases such as “was Fred” or words like “Schreibweise” are no longer marked."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Figuren-Karte, Figurengraph und Soziogramm: Die Kapitelköpfe tragen die Kapitelnummer wie in der Gliederung, und der Graph passt sich beim Öffnen ein. Nach dem Kapitelfilter erscheinen wieder die ursprünglichen Farben.",
+      "en": "Characters card, character graph and sociogram: chapter headers show the chapter number as in the outline, and the graph fits itself on opening. After the chapter filter, the original colours return."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Druckreife-Check: Ein Exposé, das neu erstellt wurde und unverändert blieb, gilt wieder als aktuell. Der Check ist schneller, und Mitarbeitende sehen die Kontaktdaten des Buch-Owners.",
+      "en": "Print readiness check: an exposé that was regenerated without changes counts as current again. The check is faster, and collaborators see the book owner's contact details."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Word-Export und Exposé: Auf der Titelseite stehen die Kontaktdaten des Buch-Owners, auch wenn Mitarbeitende die Unterlagen herunterladen. Kommentare, die Word nicht markieren kann, werden nach dem Export gezählt statt still weggelassen.",
+      "en": "Word export and exposé: the title page shows the book owner's contact details, even when collaborators download the documents. Comments Word cannot mark are counted after the export instead of silently dropped."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Word-Rücklauf: Änderungen in Listen, Zitaten und Nachrichtenverläufen werden wiedergefunden, und mehrdeutige Stellen treffen nicht mehr das falsche Vorkommen. Läuft schon ein Rücklauf, sagt die Export-Karte das.",
+      "en": "Word review import: changes in lists, quotes and message threads are found again, and ambiguous passages no longer hit the wrong occurrence. If an import is already running, the export card tells you."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Einreichungen: «Gesendet am» wird nur noch bei einem Versand-Status mit heute vorbelegt. «Zurückgezogen» und «keine Antwort» lassen das Datum leer.",
+      "en": "Submissions: “Sent on” is only prefilled with today for a sent status. “Withdrawn” and “No response” leave the date empty."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Komplettanalyse, Erzählprofil: Kapitel mit gleichem Namen (etwa zwei «Prolog» in verschiedenen Teilen) bekommen jetzt jeweils ihr eigenes Profil.",
+      "en": "Full analysis, narrative profile: chapters with the same name (such as two “Prologue” chapters in different parts) now each get their own profile."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Alle Chats: Nach dem Senden springt der Verlauf zuverlässig ans Ende, auch während die Antwort lädt.",
+      "en": "All chats: after sending, the conversation reliably scrolls to the end, even while the answer loads."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Texte in der ganzen App: Kennzahlen und Hinweise sind mit normaler Zeichensetzung getrennt statt mit Mittelpunkten und lesen sich dadurch ruhiger.",
+      "en": "Texts throughout the app: figures and hints are separated with normal punctuation instead of middle dots, which makes them easier to read."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Blog-Sync: Ist der Abschnitt auf dem Stand des Blogs, sagt der Push-Dialog «Nichts zu pushen».",
+      "en": "Blog sync: if the section matches the blog, the push dialog says “Nothing to push”."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Konto löschen entfernt jetzt auch alle Suchtreffer zu deinen Ideen, Beats und weiteren Einträgen. Der Quellen-Import weist übergrosse BibTeX-Dateien ab, statt hängen zu bleiben.",
+      "en": "Deleting your account now also removes all search hits for your ideas, beats and other entries. Source import rejects oversized BibTeX files instead of getting stuck."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ein duplizierter Browser-Tab konnte Änderungen aus dem Original-Tab überschreiben. Wird ein Abschnitt in einem anderen Tab gelöscht, landet dein offener Text in der Sicherung «Nicht gespeichert».",
+      "en": "A duplicated browser tab could overwrite changes from the original tab. If a section is deleted in another tab, your open text goes to the “Not saved” backup."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: Ein Text-Save setzte eine Umbenennung des Abschnitts von anderswo zurück. Der Hinweis auf eine fremde Bearbeitungssperre blieb auch auf anderen Abschnitten stehen.",
+      "en": "Book editor: saving text reset a section name changed elsewhere. The notice about someone else's edit lock also stayed on other sections."
+    },
+    {
+      "kind": "behoben",
+      "de": "Ablage: Wechselte während «Einfügen» das Buch oder der Abschnitt, landete die Passage im neuen Ziel.",
+      "en": "Stash: if the book or section changed during “Insert”, the passage ended up in the new target."
+    },
+    {
+      "kind": "behoben",
+      "de": "Menüs und Auswahlfenster am rechten Fensterrand wurden vom Scrollbalken abgeschnitten.",
+      "en": "Menus and pickers at the right edge of the window were cut off by the scrollbar."
+    },
+    {
+      "kind": "behoben",
+      "de": "Meine Statistik: Wochentags-Muster und Ziel-Trefferquote rechneten mit zu vielen Tagen, wenn du erst im gewählten Zeitraum mit Schreiben begonnen hattest.",
+      "en": "My statistics: the weekday pattern and goal hit rate counted too many days if you only started writing within the selected period."
+    },
+    {
+      "kind": "behoben",
+      "de": "Einladungen: Eine neue Einladung an dieselbe Adresse ersetzte still die offene Einladung einer anderen Person.",
+      "en": "Invitations: a new invitation to the same address silently replaced another person's open invitation."
+    }
+  ]
+}

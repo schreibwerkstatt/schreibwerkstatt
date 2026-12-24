@@ -16,6 +16,7 @@ const { restoreExtras } = require('../../db/book-migration-data');
 const { restoreSources } = require('../../db/book-migration-data/werk');
 const { materializeOps, applyBundleSettings, remapPassageHtml } = require('../../lib/bundle-apply');
 const { setContext } = require('../../lib/log-context');
+const { cleanPageHtml } = require('../../lib/html-clean');
 const { createOwnedBook, discardImportedBook, bookNameError, BOOK_NAME_MAX } = require('../../lib/book-create');
 const { openCappedZip } = require('../../lib/zip-limits');
 const { ImportBufferStore, contentHash } = require('../../lib/import-buffers');
@@ -51,12 +52,13 @@ const importBuffers = new ImportBufferStore({
 
 // Ablage-Passagen (werk.json → book_stash) tragen dieselben ID-Verweise wie der
 // Text; restoreWerk läuft synchron in einer Transaktion, das Umschlüsseln
-// (ESM-Module, async) darum vorab.
+// (ESM-Module, async) darum vorab. Das HTML stammt aus einer fremden Datei und
+// läuft wie bei `POST /stash` zuerst durch den Sanitizer (lib/CLAUDE.md).
 async function _remapStashHtml(werk, maps) {
   const rows = werk?.tables?.book_stash;
   if (!Array.isArray(rows)) return werk;
   for (const r of rows) {
-    if (typeof r?.html === 'string') r.html = await remapPassageHtml(r.html, maps);
+    if (typeof r?.html === 'string') r.html = await remapPassageHtml(String(cleanPageHtml(r.html) || ''), maps);
   }
   return werk;
 }

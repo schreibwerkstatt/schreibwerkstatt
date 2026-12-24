@@ -75,7 +75,7 @@
               <div x-data="combobox({ placeholder: $app.t('admin.users.aiProfile'), label: $app.t('admin.users.aiProfile') })"
                    x-effect="void adminUsersRowRev; value = u.ai_profile_id ? String(u.ai_profile_id) : ''; options = [
                      { value: '', label: $app.t('admin.users.aiProfile.global', { provider: adminUsersGlobalProvider }) },
-                     ...adminUsersProfiles.map(p => ({ value: String(p.id), label: p.name + ' · ' + p.provider })),
+                     ...adminUsersProfiles.map(p => ({ value: String(p.id), label: p.name + ', ' + p.provider })),
                    ]"
                    @combobox-change="if ($event.detail !== (u.ai_profile_id ? String(u.ai_profile_id) : '')) adminUsersUpdate(u, { ai_profile_id: $event.detail ? Number($event.detail) : null })"></div>
               <small class="muted-msg muted-msg--sm" x-show="u.own_ai_provider" x-cloak

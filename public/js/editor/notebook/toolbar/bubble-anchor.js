@@ -1,6 +1,6 @@
 // Bubble-Toolbar: an welchem Rechteck sie hängt und auf welcher Seite. Rein,
 // ohne DOM — die Rechtecke kommen aus `range.getClientRects()`, das Band aus
-// popover-anchor.js#viewportBand. Konsument: toolbar/bubble.js.
+// viewport-band.js#visibleBand. Konsument: toolbar/bubble.js.
 //
 //   • Nur Rechtecke im sichtbaren Band zählen. Liegt nichts davon im Band,
 //     gibt es keine Bubble (null) — sie parkte sonst am Bandrand, losgelöst von

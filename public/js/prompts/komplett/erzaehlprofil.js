@@ -46,22 +46,28 @@ const _PROFIL_ITEM = `{
     }`;
 
 /** Single-Pass: das ganze Buch → ein Profil-Eintrag pro Kapitel. `bookText === null`
- *  ⇒ der Buchtext steht im (gecachten) System-Prompt. */
-export function buildErzaehlprofilSinglePassPrompt(bookName, bookText) {
+ *  ⇒ der Buchtext steht im (gecachten) System-Prompt. `kapitelListe` = [{ id, pfad }]
+ *  in Buchreihenfolge: die Antwort trägt die ID als Bezug, weil Kapitelnamen nicht
+ *  eindeutig sind (zwei «Prolog» in Teil I und II). Die Liste steht hier im User-Prompt,
+ *  nicht im gecachten Buchblock — der geteilte Präfix bleibt byte-identisch. */
+export function buildErzaehlprofilSinglePassPrompt(bookName, bookText, kapitelListe = []) {
   const textBlock = bookText == null
     ? 'Der Buchtext steht im System-Prompt oben.'
     : `Buchtext:\n\n${bookText}`;
+  const liste = (kapitelListe || []).map(k => `- kapitel_id ${k.id}: ${k.pfad}`).join('\n');
+  const listeBlock = liste ? `Kapitel des Buchs (kapitel_id: pfad des <kapitel>-Tags), in Buchreihenfolge:\n${liste}\n\n` : '';
   return `Erstelle ein Erzählprofil des Buchs «${bookName}» – pro Kapitel eine Analyse der Erzählweise.
 
 ${_PROFIL_FELDER}
 
-WICHTIG: «kapitel» MUSS EXAKT der Kapitelname aus dem jeweiligen «pfad» des <kapitel>-Tags im Text sein (keine Abschnittstitel, keine Nummerierung ergänzen). Gib genau EINEN Eintrag pro Kapitel aus, in Buchreihenfolge.
+${listeBlock}WICHTIG: «kapitel_id» MUSS die Zahl aus der Kapitel-Liste sein, die zum «pfad» des <kapitel>-Tags gehört. «kapitel» ist der vollständige «pfad» des <kapitel>-Tags im Text (keine Abschnittstitel, keine Nummerierung ergänzen). Gib genau EINEN Eintrag pro Kapitel aus, in Buchreihenfolge.
 
 Antworte mit diesem JSON-Schema:
 {
   "kapitel": [
     {
-      "kapitel": "Exakter Kapitelname aus dem pfad des <kapitel>-Tags",
+      "kapitel_id": 0,
+      "kapitel": "Vollständiger pfad des <kapitel>-Tags",
       ${_PROFIL_ITEM.trim().replace(/^\{\s*/, '').replace(/\s*\}$/, '')}
     }
   ]

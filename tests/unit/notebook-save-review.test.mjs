@@ -296,7 +296,8 @@ test('saveEdit: Überschreib-Rückfrage «Nein» → Live-Stand als Draft + Auto
 
 // --- Befund 8: Pull-Konflikt ist kein Save-Ausfall -------------------------------
 
-test('_pullRemoteIntoEditor: Block-Kollision → Modal, aber kein Save-Ausfall-Datensatz', async () => {
+// Pull-Kollision ist still (Banner statt Modal, Auftrag «Co-Edit» #2).
+test('_pullRemoteIntoEditor: Block-Kollision → Banner, kein Modal, kein Save-Ausfall-Datensatz', async () => {
   const app = setApp(113);
   app.originalHtml = '<p data-bid="a">Anfang</p>';
   app.editDirty = true;
@@ -306,7 +307,8 @@ test('_pullRemoteIntoEditor: Block-Kollision → Modal, aber kein Save-Ausfall-D
   sessionStorage.removeItem('notebook_save_outage:113');
   contentRepo.loadPage = async () => ({ updated_at: '2026-02-02T00:00:00Z', html: '<p data-bid="a">Anfang remote</p>' });
   await ctx._pullRemoteIntoEditor();
-  assert.ok(app.conflictResolution, 'Modal offen');
+  assert.ok(!app.conflictResolution, 'kein Modal aus dem Hintergrund-Pull');
+  assert.ok(app.editConflict, 'stiller Konflikt-Banner');
   assert.equal(sessionStorage.getItem('notebook_save_outage:113'), null);
 });
 

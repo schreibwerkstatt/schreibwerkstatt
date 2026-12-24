@@ -36,7 +36,7 @@ function _emptyResultHint(pattern, ctx) {
   return 'Keine Treffer für diese WORTFOLGE — das heisst nicht, dass der Gegenstand fehlt, nur diese Formulierung. '
     + `Bevor du schliesst, dass etwas nicht vorkommt: breiter suchen, mit einzelnen Kernwörtern als Alternativen (regex, z.B. «Chef|Vorgesetzt»)${alt}.`;
 }
-const { tolerantLiteralSource } = require('../../../lib/quote-verify');
+const { tolerantLiteralSource, literalMatches } = require('../../../lib/quote-verify');
 const { regexScan, REGEX_TIMEOUT_MS, REGEX_MAX_PATTERN } = require('./regex-scan');
 const { hitDistribution, cappedFields } = require('./hit-distribution');
 const {
@@ -52,6 +52,8 @@ const { throwIfAborted } = require('../../../lib/abort.js');
 // Literal-Muster: tolerant wie die Zitat-Prüfung (lib/quote-verify.js) — der Text
 // hier ist htmlToPlainText («Bist du da ?»), das Modell kennt ihn aus get_pages
 // («Bist du da?»). Ohne diese Toleranz meldete es ein vorhandenes Zitat als fehlend.
+// Gescannt wird über literalMatches (dazu Inline-Tag-Grenzen im Wort); diese
+// RegExp dient der Treffer-Zählung am Deckel (hitDistribution).
 function _buildSearchRegex(pattern, regex) {
   if (!regex) return new RegExp(tolerantLiteralSource(pattern), 'gi');
   return new RegExp(pattern, 'gi');
@@ -163,12 +165,9 @@ async function tool_search_passages(input, ctx) {
     throwIfAborted(ctx.jobSignal);
     const text = htmlToPlainText(p.body_html || '');
     if (!text) continue;
-    re.lastIndex = 0;
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      results.push(snippet(p, text, m.index, m[0].length, m[0]));
+    for (const m of literalMatches(pattern, text, p.body_html || '')) {
+      results.push(snippet(p, text, m.index, m.length, m.text));
       if (results.length >= maxResults) break outer;
-      if (m.index === re.lastIndex) re.lastIndex++;
     }
   }
 
@@ -427,15 +426,13 @@ async function _quoteByPattern(input, ctx) {
   const pd = await contentStore.loadPage(pageId);
   const text = htmlToPlainText(pd.html || '');
 
-  // Tolerant wie search_passages (Leerraum vor Satzzeichen, Anführungs-/Strichformen):
-  // die Treffer-Länge kann darum vom Muster abweichen.
-  const re = new RegExp(tolerantLiteralSource(pattern), 'gi');
+  // Tolerant wie search_passages (Leerraum vor Satzzeichen, Anführungs-/Strichformen,
+  // Inline-Tag-Grenzen im Wort): die Treffer-Länge kann darum vom Muster abweichen.
   const indices = [];
   const lengths = [];
-  for (let m; (m = re.exec(text)) !== null;) {
+  for (const m of literalMatches(pattern, text, pd.html || '')) {
     indices.push(m.index);
-    lengths.push(m[0].length);
-    if (m[0].length === 0) re.lastIndex++;
+    lengths.push(m.length);
     if (indices.length >= 5000) break;
   }
   if (indices.length === 0) {

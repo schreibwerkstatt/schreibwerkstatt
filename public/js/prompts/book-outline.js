@@ -5,7 +5,7 @@
 // `outline` = Knoten aus lib/content-store/outline.js#buildOutline
 // ({ type:'chapter'|'page', name, depth, chapter_id? }).
 
-const HEAD = '=== GLIEDERUNG DES BUCHS (Lesereihenfolge; ▸ Kapitel, eingerückt = Unterkapitel, · Abschnitt) ===';
+const HEAD = '=== GLIEDERUNG DES BUCHS (Lesereihenfolge; ▸ Kapitel, eingerückt = Unterkapitel, - Abschnitt) ===';
 const SUMMARY_NOTE = '(«Inhalt:» = Inhaltsangabe des Abschnitts — Verdichtung, kein Beleg; zitiere nur aus den Textauszügen. «(veraltet)» = seither geändert.)';
 
 function _summarySuffix(summaries, pageId) {
@@ -26,7 +26,7 @@ function _lines(outline, withPages, summaries = null) {
       const cnt = withPages ? '' : ` (${pageCount.get(n.id) || 0} Abschnitte)`;
       out.push(`${'  '.repeat(n.depth - 1)}▸ ${n.name}${cnt}`);
     } else if (withPages || n.chapter_id == null) {
-      out.push(`${'  '.repeat(n.depth)}· ${n.name}${_summarySuffix(summaries, n.id)}`);
+      out.push(`${'  '.repeat(n.depth)}- ${n.name}${_summarySuffix(summaries, n.id)}`);
     }
   }
   return out;

@@ -32,9 +32,9 @@ export const chatRenderMethods = {
     if (!msg.tokens_in && !msg.tokens_out) return '';
     const tokIn = msg.tokens_in || 0;
     const cached = msg.cache_read_in || 0;
-    const tpsPart = msg.tps ? ` · ${Math.round(msg.tps)} tok/s` : '';
+    const tpsPart = msg.tps ? `, ${Math.round(msg.tps)} tok/s` : '';
     const cachePart = (tokIn > 0 && cached > 0)
-      ? ` · ${window.__app.t('chat.tokenCacheShare', { pct: Math.round((cached / tokIn) * 100) })}`
+      ? `, ${window.__app.t('chat.tokenCacheShare', { pct: Math.round((cached / tokIn) * 100) })}`
       : '';
     return `↑${fmtTok(tokIn)} ↓${fmtTok(msg.tokens_out || 0)}${cachePart}${tpsPart}`;
   },
@@ -54,7 +54,7 @@ export const chatRenderMethods = {
       t('chat.tokenBreakdownFresh',  { n: fmtTok(fresh) }),
       t('chat.tokenBreakdownWrite',  { n: fmtTok(written) }),
       t('chat.tokenBreakdownRead',   { n: fmtTok(cached) }),
-    ].join(' · ');
+    ].join(', ');
   },
 
   // Status-HTML für laufende Jobs — Fortschrittszeile aller Chats

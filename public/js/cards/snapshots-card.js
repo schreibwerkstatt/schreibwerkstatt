@@ -494,7 +494,7 @@ export function registerSnapshotsCard() {
       const app = window.__app;
       const base = app.t('snapshots.fassung', { n: snap.seq });
       const label = this._resolveLabel(snap.label);
-      return label ? `${base} · ${label}` : base;
+      return label ? `${base}, ${label}` : base;
     },
 
     publishedDateLabel(snap) {

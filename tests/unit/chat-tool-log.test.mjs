@@ -69,10 +69,10 @@ test('gleiche Aufrufe einer Runde werden ab drei gebündelt; Zusammenfassung bei
   const g = items[1];
   assert.equal(g.label, `${de['chat.tool.search_passages']} ×5`);
   assert.equal(g.preview, '«naked», «tampons», «earbud» +2 weitere');
-  assert.equal(g.result, '3 mit Treffer, 1 ohne · 1 übersprungen');
+  assert.equal(g.result, '3 mit Treffer, 1 ohne, 1 übersprungen');
   assert.equal(g.failed, false, 'übersprungen ist kein Fehler');
   assert.equal(rows.length, 7);
-  assert.equal(summary, `${de['chat.tool.search_passages']} ×5 · ${de['chat.tool.list_chapters']} · ${de['chat.tool.get_pages']}`);
+  assert.equal(summary, `${de['chat.tool.search_passages']} ×5, ${de['chat.tool.list_chapters']}, ${de['chat.tool.get_pages']}`);
   assert.equal(toolLogHeading(rows, t), 'Werkzeug-Verlauf (7)', 'Übersprungenes zählt nicht als Fehler');
 });
 

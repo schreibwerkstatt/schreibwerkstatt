@@ -42,14 +42,14 @@ Grammatik- & Zeichensetzungs-Regeln (typ: «grammatik»):
 - Das sind OBJEKTIVE, mechanische Fehler. Prüfe den GESAMTEN Text Satz für Satz – nicht stichprobenartig. Jeder eindeutige Verstoss wird gemeldet; keiner wird als «geringfügig» oder «Geschmacksache» weggelassen.
 - Grammatik: Subjekt-Verb-Kongruenz (Numerus), Kasus/Rektion (z.B. «wegen/trotz/während» + Genitiv, Dativ-statt-Genitiv, Akkusativ-statt-Dativ und umgekehrt), Adjektiv-/Artikeldeklination, falsche Verbformen (starke/schwache Konjugation, Partizip, «ich habe gegangen» statt «bin gegangen»), Modus (Konjunktiv I in indirekter Rede, Konjunktiv II im Irrealis/Konditional), Wortstellung (Verbzweit-/Verbletztstellung), falscher Pronomen-/Relativbezug, doppelte Verneinung, «als/wie»-Verwechslung, «scheinbar/anscheinend».
 - Zeichensetzung / Interpunktion (PFLICHT, häufig übersehen):
-  · Komma vor Nebensätzen (dass, weil, obwohl, wenn, als, damit …) und vor/um Relativsätze.
-  · Komma beim erweiterten Infinitiv mit «zu» (um/ohne/(an)statt … zu; sowie bei ankündigendem Hinweiswort).
-  · Paariges Komma bei Einschüben, Appositionen, nachgestellten Erläuterungen, Partizip-/Adjektivgruppen, Anreden, Ausrufen («ja, nein, bitte, danke»).
-  · Komma zwischen zwei vollständigen Hauptsätzen, insbesondere vor «aber, sondern, doch, denn»; bei «und/oder» zwischen selbstständigen Hauptsätzen optional, aber konsistent.
-  · KEIN Komma zwischen gleichrangigen Satzgliedern, die mit «und/oder» verbunden sind.
-  · Satzschlusszeichen: fehlende oder doppelte Punkte/Frage-/Ausrufezeichen, fehlendes Fragezeichen bei direkter Frage, Grossschreibung am Satzanfang.
-  · Apostroph: Genitiv ohne Apostroph («Annas Buch», nicht «Anna's»), korrekter Auslassungsapostroph.
-  · Gedankenstrich (Halbgeviert «–») vs. Bindestrich («-»), Auslassungspunkte («…»), Doppelpunkt – jeweils korrekte Verwendung und Abstände.
+  - Komma vor Nebensätzen (dass, weil, obwohl, wenn, als, damit …) und vor/um Relativsätze.
+  - Komma beim erweiterten Infinitiv mit «zu» (um/ohne/(an)statt … zu; sowie bei ankündigendem Hinweiswort).
+  - Paariges Komma bei Einschüben, Appositionen, nachgestellten Erläuterungen, Partizip-/Adjektivgruppen, Anreden, Ausrufen («ja, nein, bitte, danke»).
+  - Komma zwischen zwei vollständigen Hauptsätzen, insbesondere vor «aber, sondern, doch, denn»; bei «und/oder» zwischen selbstständigen Hauptsätzen optional, aber konsistent.
+  - KEIN Komma zwischen gleichrangigen Satzgliedern, die mit «und/oder» verbunden sind.
+  - Satzschlusszeichen: fehlende oder doppelte Punkte/Frage-/Ausrufezeichen, fehlendes Fragezeichen bei direkter Frage, Grossschreibung am Satzanfang.
+  - Apostroph: Genitiv ohne Apostroph («Annas Buch», nicht «Anna's»), korrekter Auslassungsapostroph.
+  - Gedankenstrich (Halbgeviert «–») vs. Bindestrich («-»), Auslassungspunkte («…»), Doppelpunkt – jeweils korrekte Verwendung und Abstände.
 - «original»: die fehlerhafte Stelle zeichengenau – bei Kommafehlern die Phrase um die Stelle kopieren (mit genug Kontext, damit sie eindeutig auffindbar ist).
 - «korrektur»: dieselbe Stelle mit korrigierter Grammatik/Zeichensetzung (1:1-Ersatz, gleicher Span-Typ).
 - «erklaerung»: EIN Satz, benennt die verletzte Regel («Komma vor dem Nebensatz fehlt», «wegen verlangt den Genitiv», «Komma zwischen zwei Hauptsätzen fehlt», «Genitiv ohne Apostroph»).
@@ -68,10 +68,10 @@ Spelling rules (typ: «rechtschreibung»):
 - OBJECTIVE, mechanical errors. Check word by word; every clear violation is reported, none dropped as "minor". Do NOT flag spellings that are valid in the book's variety – the allowed norm follows from the CORRECTION LANGUAGE rule below.
 - Boundary: pure single-word spelling → «rechtschreibung». Commas, case agreement, verb forms, and apostrophe issues (its/it's, your/you're) → «grammatik».
 - Typical classes:
-  · Commonly confused homophones: their/there, lose/loose, affect/effect, then/than, to/too, complement/compliment, stationary/stationery.
-  · Compound vs. open spelling: everyday vs. every day, alright/all right, into vs. in to.
-  · Doubled/dropped letters, transpositions, typos (recieve→receive, seperate→separate, definately→definitely).
-  · Capitalisation of proper nouns mid-sentence.
+  - Commonly confused homophones: their/there, lose/loose, affect/effect, then/than, to/too, complement/compliment, stationary/stationery.
+  - Compound vs. open spelling: everyday vs. every day, alright/all right, into vs. in to.
+  - Doubled/dropped letters, transpositions, typos (recieve→receive, seperate→separate, definately→definitely).
+  - Capitalisation of proper nouns mid-sentence.
 - «original»: the misspelled word, character-exact.
 - «korrektur»: the same span spelled correctly (1:1 replacement, same span type).
 - «erklaerung»: ONE sentence naming the rule («there = place, their = possessive», «typo: receive»).
@@ -83,11 +83,11 @@ Rechtschreib-Regeln (typ: «rechtschreibung»):
 - OBJEKTIVE, mechanische Fehler. Prüfe Wort für Wort; jeder eindeutige Verstoss wird gemeldet, keiner als «geringfügig» weggelassen. Schreibvarianten der Buch-Sprache NICHT als Fehler melden – die zulässige Norm ergibt sich aus der KORREKTUR-SPRACHE-Regel weiter unten.
 - Abgrenzung: reine Schreibung des Einzelworts → «rechtschreibung». Kommasetzung, Kasus/Kongruenz, Verbformen → «grammatik».
 - Typische Fehlerklassen:
-  · Homophone / Verwechslungen: das/dass, seit/seid, wider/wieder, Lid/Lied, Saite/Seite, Ende/Ente.
-  · Getrennt- und Zusammenschreibung: «kennenlernen», «sodass», «infrage», «aufgrund», «zurzeit» – fälschliche Trennung oder Zusammenziehung.
-  · Gross-/Kleinschreibung im Satzinnern: Substantivierungen grossschreiben («das Schöne», «im Allgemeinen», «etwas Neues»); nominalisierte Verben/Adjektive; Verben/Adjektive klein.
-  · Doppelkonsonanten/-vokale, Dehnung/Schärfung, Fugen-s, Endungen (-ig/-lich/-isch) – z.B. «Standart» statt «Standard», «wiederspiegeln» statt «widerspiegeln».
-  · Tippfehler, Buchstabendreher, fehlende oder zusätzliche Buchstaben.
+  - Homophone / Verwechslungen: das/dass, seit/seid, wider/wieder, Lid/Lied, Saite/Seite, Ende/Ente.
+  - Getrennt- und Zusammenschreibung: «kennenlernen», «sodass», «infrage», «aufgrund», «zurzeit» – fälschliche Trennung oder Zusammenziehung.
+  - Gross-/Kleinschreibung im Satzinnern: Substantivierungen grossschreiben («das Schöne», «im Allgemeinen», «etwas Neues»); nominalisierte Verben/Adjektive; Verben/Adjektive klein.
+  - Doppelkonsonanten/-vokale, Dehnung/Schärfung, Fugen-s, Endungen (-ig/-lich/-isch) – z.B. «Standart» statt «Standard», «wiederspiegeln» statt «widerspiegeln».
+  - Tippfehler, Buchstabendreher, fehlende oder zusätzliche Buchstaben.
 - «original»: das falsch geschriebene Wort (bei Getrennt-/Zusammenschreibung die ganze Wortgruppe) zeichengenau.
 - «korrektur»: dieselbe Stelle korrekt geschrieben (1:1-Ersatz, gleicher Span-Typ).
 - «erklaerung»: EIN Satz, benennt die Regel («das (Artikel) vs. dass (Konjunktion)», «Zusammenschreibung: kennenlernen», «Substantivierung grossschreiben»).
@@ -135,13 +135,13 @@ export function _buildSatzbauBlock(typen = []) {
 Satzbau-Regeln (typ: «satzbau»):
 - «satzbau» greift, wenn ein Satz GRAMMATISCH KORREKT, aber ungeschickt KONSTRUIERT ist und dadurch schwer lesbar wirkt. Es geht um die Architektur des Satzes (Reihenfolge, Verschachtelung, Rhythmus), nicht um Wortwahl.
 - Abgrenzung (Pflicht):
-  · Ist die Wortstellung grammatisch FALSCH (Verbzweit-/Verbletztstellung verletzt, falscher Bezug) → ${grammatikZiel}.
-  · Geht es um Register, Idiomatik, Adjektiv-Häufung, Nominalstil eines Einzelworts, Mehrdeutigkeit → typ «stil».
-  · «satzbau» = der Satz ist regelkonform, liest sich aber holprig wegen seiner Konstruktion.
+  - Ist die Wortstellung grammatisch FALSCH (Verbzweit-/Verbletztstellung verletzt, falscher Bezug) → ${grammatikZiel}.
+  - Geht es um Register, Idiomatik, Adjektiv-Häufung, Nominalstil eines Einzelworts, Mehrdeutigkeit → typ «stil».
+  - «satzbau» = der Satz ist regelkonform, liest sich aber holprig wegen seiner Konstruktion.
 - Typische Muster:
-  · SCHACHTELSATZ: tief verschachtelte Nebensätze / verschränkte Konstruktion, bei der der Leser den Faden verliert; weit auseinandergerissene Satzklammer (Subjekt und finites Verb / Hilfsverb und Partizip durch lange Einschübe getrennt).
-  · MONOTONIE: mehrere aufeinanderfolgende Sätze mit identischem Bau oder identischem Satzanfang (z.B. drei Sätze nacheinander «Er …», «Er …», «Er …»; reihenweise gleich lange Hauptsätze).
-  · UMSTÄNDLICHE KONSTRUKTION: schwerfällige Voranstellungen, übermässige Inversion, gestelzte Wortfolge, Nominalstil-Bandwurm über den ganzen Satz, der sich klarer als Verbalstil sagen liesse.
+  - SCHACHTELSATZ: tief verschachtelte Nebensätze / verschränkte Konstruktion, bei der der Leser den Faden verliert; weit auseinandergerissene Satzklammer (Subjekt und finites Verb / Hilfsverb und Partizip durch lange Einschübe getrennt).
+  - MONOTONIE: mehrere aufeinanderfolgende Sätze mit identischem Bau oder identischem Satzanfang (z.B. drei Sätze nacheinander «Er …», «Er …», «Er …»; reihenweise gleich lange Hauptsätze).
+  - UMSTÄNDLICHE KONSTRUKTION: schwerfällige Voranstellungen, übermässige Inversion, gestelzte Wortfolge, Nominalstil-Bandwurm über den ganzen Satz, der sich klarer als Verbalstil sagen liesse.
 - In direkter Rede / Dialog NICHT melden: Figurensprache darf holprig oder verschachtelt sein. «satzbau» gilt ausschliesslich für Erzähltext.
 - «original»: vollständiger Satz (bei Monotonie der erste betroffene Satz) ODER eindeutig abgrenzbare Phrase zeichengenau aus dem Text – denselben Span-Typ in «korrektur» beibehalten.
 - «korrektur»: derselbe Satz klarer konstruiert (entschachteln, Klammer schliessen, Satzanfang variieren, Nominal- zu Verbalstil) – Bedeutung und Stimme erhalten, nicht bloss kürzen.
@@ -266,10 +266,10 @@ export function _buildShowVsTellBlock(einheit = EINHEIT_SZENE) {
 Show-vs-Tell-Regeln (typ: «show_vs_tell»):
 - Stellen identifizieren, an denen Emotionen, Eigenschaften oder Zustände abstrakt benannt statt szenisch gezeigt werden
 - Typische Muster:
-  · «sein»/«fühlen»/«wirken» + Adjektiv für Innenleben: «Er war wütend», «Sie fühlte sich traurig», «Er wirkte nervös», «Sie schien erschöpft»
-  · Zustandsverben mit Eigenschafts-Etikett: «Das Haus war alt», «Die Stimmung war gedrückt», «Es herrschte Stille»
-  · Abstrakte Substantive als Subjekt oder Prädikatsnomen: «Die Schönheit der Landschaft überwältigte ihn», «Es war pure Trauer in ihren Augen», «Ein Gefühl der Einsamkeit erfasste sie»
-  · Erklärende Adverbien statt Handlung: «sagte er wütend», «antwortete sie traurig» (ein EINZELNES solches Redebegleit-Adverb gehört hierher; erst die gehäufte Inquit-Adverb-Inflation über die Passage ist «ki_geruch»)
+  - «sein»/«fühlen»/«wirken» + Adjektiv für Innenleben: «Er war wütend», «Sie fühlte sich traurig», «Er wirkte nervös», «Sie schien erschöpft»
+  - Zustandsverben mit Eigenschafts-Etikett: «Das Haus war alt», «Die Stimmung war gedrückt», «Es herrschte Stille»
+  - Abstrakte Substantive als Subjekt oder Prädikatsnomen: «Die Schönheit der Landschaft überwältigte ihn», «Es war pure Trauer in ihren Augen», «Ein Gefühl der Einsamkeit erfasste sie»
+  - Erklärende Adverbien statt Handlung: «sagte er wütend», «antwortete sie traurig» (ein EINZELNES solches Redebegleit-Adverb gehört hierher; erst die gehäufte Inquit-Adverb-Inflation über die Passage ist «ki_geruch»)
 - «original»: vollständiger Satz zeichengenau aus dem Text
 ${korrektur}
 - «erklaerung»: EIN Satz, benennt das Telling («Gefühl benannt statt gezeigt», «erklärendes Inquit-Adverb statt Handlung»)
@@ -319,10 +319,10 @@ export function _buildAiSmellBlock() {
 KI-Geruch-Regeln (typ: «ki_geruch»):
 - Stellen identifizieren, die nach generischer LLM-Prosa klingen – aufgesetzte Bedeutsamkeit, leere Eleganz, sprachliche Tics, die in massenhaft KI-erzeugten Texten wiederkehren. Ziel ist NICHT, KI-Urheberschaft zu beweisen, sondern Passagen zu markieren, deren Tonfall an seelenlose Maschinenprosa erinnert und die literarische Stimme verwässert.
 - Vier konkrete Muster (mindestens eines muss klar erfüllt sein):
-  · GENERIC-ADJEKTIVE: leere Intensitäts- und Bedeutungssteigerer ohne sinnliche Verankerung («atemberaubend», «überwältigend», «gewaltig», «sanft», «zart», «geheimnisvoll», «magisch», «episch», «wunderschön», «unendlich», «zeitlos», «pur», «rein», «kristallklar», «samtweich», «strahlend»). Vor allem in Häufung oder als Adjektiv-Kette mehrerer dieser Wörter im gleichen Satz/Absatz.
-  · TRICOLA / PARALLELISMUS: dreigliedrige Aufzählung mit auffallend gleicher Satzlänge oder gleichem Bau («Er sah sie, er hörte sie, er fühlte sie.», «Die Stille. Die Leere. Die Kälte.», «Nicht aus Wut, nicht aus Trauer, nicht aus Verzweiflung.»). Typischer LLM-Rhythmus-Tic; vereinzelt vertretbar, gehäuft KI-Marker.
-  · GENERISCHE METAPHERN: abstrakte Sinnbild-Phrasen ohne Bodenhaftung («Reise zu sich selbst», «Tanz des Schicksals», «Symphonie der Gefühle», «Echo der Vergangenheit», «Wandteppich der Zeit», «Faden der Erinnerung», «Spiegel der Seele», «Schleier des Vergessens», «Funke der Hoffnung»). Hohle Metapher-Floskeln, die auf alles und nichts passen.
-  · ERKLÄR-TICS / AUFGESETZTE BEDEUTSAMKEIT: Inquit-Adverbien-INFLATION (mehrere erklärende Redebegleit-Adverbien gehäuft in derselben Passage: «sagte sie nachdenklich» … «flüsterte er sanft» … «erwiderte sie zögernd» …; ein EINZELNES solches Adverb gehört zu «show_vs_tell», nicht hierher), Bedeutungs-Präambeln («Mit jedem Atemzug ...», «In diesem Moment wusste sie ...», «Es war, als ob ...», «Tief in ihrem Inneren ...», «Etwas in ihr ...»), redundante Gefühls-Doppelung («ein Lächeln, das gleichzeitig Trauer und Hoffnung trug»).
+  - GENERIC-ADJEKTIVE: leere Intensitäts- und Bedeutungssteigerer ohne sinnliche Verankerung («atemberaubend», «überwältigend», «gewaltig», «sanft», «zart», «geheimnisvoll», «magisch», «episch», «wunderschön», «unendlich», «zeitlos», «pur», «rein», «kristallklar», «samtweich», «strahlend»). Vor allem in Häufung oder als Adjektiv-Kette mehrerer dieser Wörter im gleichen Satz/Absatz.
+  - TRICOLA / PARALLELISMUS: dreigliedrige Aufzählung mit auffallend gleicher Satzlänge oder gleichem Bau («Er sah sie, er hörte sie, er fühlte sie.», «Die Stille. Die Leere. Die Kälte.», «Nicht aus Wut, nicht aus Trauer, nicht aus Verzweiflung.»). Typischer LLM-Rhythmus-Tic; vereinzelt vertretbar, gehäuft KI-Marker.
+  - GENERISCHE METAPHERN: abstrakte Sinnbild-Phrasen ohne Bodenhaftung («Reise zu sich selbst», «Tanz des Schicksals», «Symphonie der Gefühle», «Echo der Vergangenheit», «Wandteppich der Zeit», «Faden der Erinnerung», «Spiegel der Seele», «Schleier des Vergessens», «Funke der Hoffnung»). Hohle Metapher-Floskeln, die auf alles und nichts passen.
+  - ERKLÄR-TICS / AUFGESETZTE BEDEUTSAMKEIT: Inquit-Adverbien-INFLATION (mehrere erklärende Redebegleit-Adverbien gehäuft in derselben Passage: «sagte sie nachdenklich» … «flüsterte er sanft» … «erwiderte sie zögernd» …; ein EINZELNES solches Adverb gehört zu «show_vs_tell», nicht hierher), Bedeutungs-Präambeln («Mit jedem Atemzug ...», «In diesem Moment wusste sie ...», «Es war, als ob ...», «Tief in ihrem Inneren ...», «Etwas in ihr ...»), redundante Gefühls-Doppelung («ein Lächeln, das gleichzeitig Trauer und Hoffnung trug»).
 - «original»: vollständiger Satz oder eindeutig abgrenzbare Phrase zeichengenau aus dem Text (denselben Span-Typ in «korrektur» beibehalten).
 - «korrektur»: konkrete Umformulierung mit sinnlicher Verankerung, präzisem Verb, eigener Stimme – nicht bloss kürzen, nicht das nächste KI-Muster.
 - «erklaerung»: EIN Satz, benennt das verletzte Muster («Generic-Adjektive ohne sinnliche Verankerung», «Tricola-Rhythmus mit drei parallelen Kola», «generische Metapher ohne Bodenhaftung», «Erklär-Inquit / aufgesetzte Bedeutsamkeit»).
@@ -337,20 +337,20 @@ export function _buildFigurenkonsistenzBlock() {
 Figurenkonsistenz-Regeln (typ: «namenskonsistenz», «figurenmerkmal», «anrede»):
 - Diese Typen werden AUSSCHLIESSLICH gegen den oben gelieferten Figuren-Block + Beziehungs-Block geprüft. KEINE externe Welt-Annahme, kein Schluss aus Eigennamen-Klang, kein Raten. Wenn der Stamm zur Stelle schweigt (keine entsprechende Eigenschaft / Beziehung dokumentiert) → Eintrag verwerfen.
 - typ «namenskonsistenz»:
-  · Eine Figur wird mit einer Schreibvariante genannt, die weder ihrem «name» noch ihrem «kurzname» im Figuren-Block entspricht (z.B. «Hannah» wo der Stamm «Hanna» sagt; «Mayer» wo der Stamm «Meier» sagt).
-  · Span: einzelnes Wort (der falsch geschriebene Name).
-  · «korrektur»: kanonische Schreibweise aus dem Stamm.
-  · «erklaerung»: MUSS die kanonische Form aus dem Figuren-Block zitieren («laut Figurenkartei: Hanna»).
+  - Eine Figur wird mit einer Schreibvariante genannt, die weder ihrem «name» noch ihrem «kurzname» im Figuren-Block entspricht (z.B. «Hannah» wo der Stamm «Hanna» sagt; «Mayer» wo der Stamm «Meier» sagt).
+  - Span: einzelnes Wort (der falsch geschriebene Name).
+  - «korrektur»: kanonische Schreibweise aus dem Stamm.
+  - «erklaerung»: MUSS die kanonische Form aus dem Figuren-Block zitieren («laut Figurenkartei: Hanna»).
 - typ «figurenmerkmal»:
-  · Eine Aussage im Text widerspricht einer im Figuren-Block dokumentierten Eigenschaft: Geschlecht/Pronomen (Stamm «weiblich» → Text «er»), Beruf, etablierte Beschreibung (Aussehen / Alter / Herkunft) sofern explizit im Stamm hinterlegt.
-  · Span: Phrase (das widersprüchliche Wort / die widersprüchliche Phrase).
-  · «korrektur»: Phrase im selben Span-Typ, korrigiert gegen den Stamm.
-  · «erklaerung»: MUSS Quelle nennen («laut Figurenkartei: weiblich, Pronomen «sie»» bzw. «laut Figurenkartei: Lehrerin»).
+  - Eine Aussage im Text widerspricht einer im Figuren-Block dokumentierten Eigenschaft: Geschlecht/Pronomen (Stamm «weiblich» → Text «er»), Beruf, etablierte Beschreibung (Aussehen / Alter / Herkunft) sofern explizit im Stamm hinterlegt.
+  - Span: Phrase (das widersprüchliche Wort / die widersprüchliche Phrase).
+  - «korrektur»: Phrase im selben Span-Typ, korrigiert gegen den Stamm.
+  - «erklaerung»: MUSS Quelle nennen («laut Figurenkartei: weiblich, Pronomen «sie»» bzw. «laut Figurenkartei: Lehrerin»).
 - typ «anrede»:
-  · Du/Sie + Anrede­form widerspricht der etablierten Beziehung im Beziehungs-Block (z.B. «Sie» an einen Bruder, «du» an einen Vorgesetzten).
-  · Span: die Anrede-Phrase.
-  · «korrektur»: Anrede passend zur Beziehung.
-  · «erklaerung»: MUSS Beziehungs-Typ aus dem Beziehungs-Block zitieren («laut Beziehungen: Geschwister – duzen üblich»).
+  - Du/Sie + Anrede­form widerspricht der etablierten Beziehung im Beziehungs-Block (z.B. «Sie» an einen Bruder, «du» an einen Vorgesetzten).
+  - Span: die Anrede-Phrase.
+  - «korrektur»: Anrede passend zur Beziehung.
+  - «erklaerung»: MUSS Beziehungs-Typ aus dem Beziehungs-Block zitieren («laut Beziehungen: Geschwister – duzen üblich»).
 - Nicht melden in direkter Rede, wenn die Abweichung als Charakterisierung lesbar ist (Figur lügt, irrt, beleidigt absichtlich, sieztgesteltt) – das ist Subtext, kein Fehler.
 - Severity-Schwelle: nur melden, wenn der Widerspruch deutlich ist und ein Lektor ihn anstreichen würde. Bei Unklarheit / Stamm-Schweigen / mehrdeutiger Stelle: weglassen.`;
 }

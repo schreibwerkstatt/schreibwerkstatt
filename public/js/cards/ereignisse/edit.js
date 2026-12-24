@@ -10,7 +10,7 @@
 //
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 import { SUBTYP_ICON } from './subtyp.js';
-import { sendJson } from '../../utils.js';
+import { sendJson, fetchJson } from '../../utils.js';
 import { tFetchError } from '../../i18n.js';
 import { isFloatingLayerClick } from '../../row-click.js';
 
@@ -109,11 +109,50 @@ export const ereignisEditMethods = {
       // Nur schliessen, was noch offen ist: ein Klick auf «Bearbeiten» einer
       // anderen Zeile hat während des Requests schon deren Formular geöffnet.
       if (this.eventEditId === ev.id) this.cancelEventEdit();
-      this.eventEditMessage = _t('events.edit.saved');
+      this._flashMessage(_t('events.edit.saved'));
       await window.__app._reloadZeitstrahl();
     } catch (e) {
       console.error('[saveEventEdit]', e);
       this.eventEditError = tFetchError(e);
+    } finally {
+      this.eventEditBusy = false;
+    }
+  },
+
+  // Bearbeitung verwerfen (nur «Manuell bearbeitet»): die Zeile gehört wieder der
+  // Komplettanalyse. Bis zum nächsten Lauf bleibt der Text stehen; der Lauf
+  // ersetzt ihn durch seinen Stand oder lässt das Ereignis weg, wenn die Stelle
+  // nicht mehr im Text steht.
+  async resetEventEdit(ev) {
+    if (ev?.id == null || !ev.manually_edited) return;
+    const app = window.__app;
+    if (!(await app.appConfirm({ message: _t('events.reset.confirm', { name: ev.ereignis }), confirmLabel: _t('events.reset.action') }))) return;
+    await this._eventMutation(ev, 'reset', 'POST', 'events.reset.done');
+  },
+
+  // Löschen nur für vom Autor bearbeitete Ereignisse — ein KI-Ereignis käme mit
+  // der nächsten Analyse zurück.
+  async deleteEvent(ev) {
+    if (ev?.id == null || !ev.manually_edited) return;
+    const app = window.__app;
+    if (!(await app.appConfirm({ message: _t('events.delete.confirm', { name: ev.ereignis }), danger: true, confirmLabel: _t('common.delete') }))) return;
+    await this._eventMutation(ev, '', 'DELETE', 'events.delete.done');
+  },
+
+  async _eventMutation(ev, suffix, method, doneKey) {
+    const bookId = Alpine.store('nav').selectedBookId;
+    if (!bookId || this.eventEditBusy) return;
+    this.eventEditBusy = true;
+    try {
+      const url = `/figures/zeitstrahl/${encodeURIComponent(bookId)}/${encodeURIComponent(ev.id)}${suffix ? '/' + suffix : ''}`;
+      await fetchJson(url, { method });
+      if (String(Alpine.store('nav').selectedBookId) !== String(bookId)) return;
+      if (this.eventEditId === ev.id) this.cancelEventEdit();
+      this._flashMessage(_t(doneKey));
+      await window.__app._reloadZeitstrahl();
+    } catch (e) {
+      console.error('[eventMutation]', e);
+      this._flashMessage(tFetchError(e));
     } finally {
       this.eventEditBusy = false;
     }

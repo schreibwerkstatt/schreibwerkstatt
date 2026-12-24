@@ -243,3 +243,20 @@ test('Öffnen der Datenbank blockiert → Lauf scheitert, statt zu hängen', asy
   assert.equal(outcome, 'rejected');
   assert.equal(rec.puts.length, 0);
 });
+
+// 5. Die Geräte-ID des Tabs, der den Entwurf schrieb, geht mit (draft-idb.js
+//    vermerkt sie am Datensatz). Ohne sie hielte der Server den Save für ein
+//    Echo jedes Geräts des Kontos (db/page-changes.js#_selfFilter: NULL-Gerät
+//    = eigenes Echo) — kein anderes Gerät bekäme ihn als Änderung gemeldet.
+test('Geräte-ID des Entwurfs geht als device_id mit; ungültige fällt weg', async () => {
+  const did = '11111111-2222-4333-8444-555555555555';
+  const rec = fetchRecorder(200);
+  const sw = load({
+    drafts: [[KEY(7), draft({ deviceId: did })], [KEY(8), draft({ deviceId: 'kaputt' })]],
+    fetchImpl: rec.impl,
+  });
+  await sw.flush();
+  const byPage = Object.fromEntries(rec.puts.map((p) => [p.url.split('/').pop(), p.body]));
+  assert.equal(byPage['7'].device_id, did);
+  assert.equal('device_id' in byPage['8'], false);
+});

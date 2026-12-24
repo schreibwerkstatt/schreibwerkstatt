@@ -396,7 +396,7 @@ export const ideenBoardActions = {
       const t = window.__app.t.bind(window.__app);
       const opt = (l) => ({
         value: l.key,
-        label: l.kind === 'chapter' || l.merged ? l.label : `${l.chapterLabel ? l.chapterLabel + ' · ' : ''}${l.label}`,
+        label: l.kind === 'chapter' || l.merged ? l.label : `${l.chapterLabel ? l.chapterLabel + ' / ' : ''}${l.label}`,
         // Einabschnitts-Kapitel stehen als Kapitel — Kapitel und Abschnitt sind dort ein Ort.
         group: t(l.kind === 'chapter' || l.merged ? 'ideenBoard.groupChapters' : 'ideenBoard.groupPages'),
       });

@@ -134,7 +134,14 @@ module.exports = {
       'x-clients': BOTH,
       summary: 'Fassung wiederherstellen',
       parameters: [pathParam('page_id'), pathParam('rev_id')],
-      responses: { 200: json(ref('RestoreResponse')), 404: error('REVISION_NOT_FOUND'), ...AUTH },
+      requestBody: { required: false, content: { 'application/json': { schema: ref('RestoreRequest') } } },
+      responses: {
+        200: json(ref('RestoreResponse')),
+        400: error('INVALID_EXPECTED_UPDATED_AT'),
+        404: error('REVISION_NOT_FOUND'),
+        409: json(ref('PageConflict')),
+        ...AUTH,
+      },
     },
   },
   '/content/chapters': {

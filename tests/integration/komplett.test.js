@@ -1470,7 +1470,7 @@ test('Komplettanalyse Katalog-Anker: umbenannte Figur behält ihre id, keine Dub
   const before = ctx.mockAi.log.length;
   assert.equal((await run()).status, 'done');
   const a1 = ctx.mockAi.log.slice(before).find(e => e.jobType === 'komplett-analyse' && e.schemaKeys.includes('figuren'));
-  assert.match(a1.prompt, /<katalog>[\s\S]*K\d+ · Bert/, 'der Katalog steht mit stabilen IDs im Prompt');
+  assert.match(a1.prompt, /<katalog>[\s\S]*K\d+: Bert/, 'der Katalog steht mit stabilen IDs im Prompt');
 
   const rows = ctx.dbSchema.db.prepare('SELECT id, name, stale FROM figures WHERE book_id = ? ORDER BY id').all(BOOK_ID);
   assert.equal(rows.filter(r => !r.stale).length, 2, 'keine Dublette, keine Ausmusterung');

@@ -1,4 +1,5 @@
 import { EVT } from '../events.js';
+import { layoutWidth } from '../viewport-band.js';
 // editorEntitiesCard — Entity-Linking-Sub-Komponente (Notebook-Editor):
 //   - Inline-Highlights (Figuren, Orte) im contenteditable.
 //   - Popover (teleport) bei Klick auf ein Highlight.
@@ -414,7 +415,7 @@ export function registerEditorEntitiesCard() {
       const vh = window.innerHeight;
       const x = vw <= 480
         ? 12
-        : Math.max(12, Math.min(vw - POPOVER_W - 12, Math.max(12, rect.left)));
+        : Math.max(12, Math.min(layoutWidth() - POPOVER_W - 12, Math.max(12, rect.left)));
       const y = rect.bottom + POPOVER_H_EST > vh
         ? Math.max(12, rect.top - POPOVER_H_EST - 6)
         : rect.bottom + 6;

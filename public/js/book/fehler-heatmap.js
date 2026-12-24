@@ -417,7 +417,7 @@ export const fehlerHeatmapMethods = {
     const base = tip.count > 0
       ? t('fehlerHeatmap.cellTooltip', { count: tip.count, pages: tip.pages, per1k: tip.per1k })
       : t('fehlerHeatmap.cellTooltipZero', { pages: tip.checkedPages });
-    return tip.lowData ? `${base} · ${t('heatmap.lowData', { n: HEATMAP_MIN_WORDS })}` : base;
+    return tip.lowData ? `${base}, ${t('heatmap.lowData', { n: HEATMAP_MIN_WORDS })}` : base;
   },
 
   fehlerHeatmapTotalTooltip(total) {

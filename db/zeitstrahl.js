@@ -224,7 +224,7 @@ function listZeitstrahlEventRefs(eventIds) {
     ORDER BY zep.event_id, zep.sort_order
   `).all(...idVals);
   const fgRows = db.prepare(`
-    SELECT zef.event_id, f.fig_id, COALESCE(f.name, zef.figur_name) AS name, f.typ
+    SELECT zef.event_id, zef.figure_id AS fig_row_id, f.fig_id, COALESCE(f.name, zef.figur_name) AS name, f.kurzname, f.typ
     FROM zeitstrahl_event_figures zef
     LEFT JOIN figures f ON f.id = zef.figure_id
     WHERE zef.event_id IN ${idSql}

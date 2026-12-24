@@ -38,11 +38,11 @@
       <span>
         <span x-text="$app.t('search.semantic.lastIndexed', { when: indexLastLabel })"></span>
         <span class="search-index-flag" x-show="indexInfo.staleCount > 0"
-              x-text="' · ' + $app.t('search.semantic.stale', { n: indexInfo.staleCount })"></span>
+              x-text="', ' + $app.t('search.semantic.stale', { n: indexInfo.staleCount })"></span>
         <span class="search-index-flag" x-show="indexInfo.staleModelChunks > 0"
-              x-text="' · ' + $app.t('search.semantic.modelChanged')"></span>
+              x-text="', ' + $app.t('search.semantic.modelChanged')"></span>
         <span x-show="indexInfo.summaries?.total > 0"
-              x-text="' · ' + $app.t('search.summaries.coverage', { done: indexInfo.summaries?.done || 0, total: indexInfo.summaries?.total || 0 })"></span>
+              x-text="', ' + $app.t('search.summaries.coverage', { done: indexInfo.summaries?.done || 0, total: indexInfo.summaries?.total || 0 })"></span>
       </span>
     </template>
   </div>
@@ -103,6 +103,7 @@
   <div class="search-status" x-show="loading && hits.length" x-text="$app.t('search.loading')"></div>
   <div class="card-status card-status--error" x-show="errorMessage && !loading" x-text="errorMessage"></div>
   <div class="search-status" x-show="fallback && !loading && hits.length" x-text="$app.t('search.fallback')"></div>
+  <div class="search-status" x-show="truncated && !loading && mode === 'fts'" x-text="$app.t('search.truncated', { n: truncated })"></div>
   <div class="search-status" x-show="offlineInfo && !loading && mode !== 'semantic'" x-text="offlineHint()"></div>
   <div class="search-status" x-show="mode === 'semantic' && notIndexed && !loading && !errorMessage" x-text="$app.t('search.semantic.indexMissing')"></div>
   <div class="search-status" x-show="mode === 'semantic' && lexicalFallback && !loading && !errorMessage" x-text="$app.t('search.semantic.lexicalFallback')"></div>

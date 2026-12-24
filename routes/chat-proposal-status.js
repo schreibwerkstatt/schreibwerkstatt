@@ -50,9 +50,15 @@ const ACTIONS = new Set(['applied', 'discarded', 'reopen', 'claim', 'unclaim']);
  * übernommen werden); true/undefined = existiert bzw. nichts angelegt.
  * `accepts(proposal, session)` → false, wenn dieser Vorschlag nicht über diese
  * Route läuft (Recherche-Chat: nur `idee_create`, die Fundstücke haben ihre eigene).
+ * `actions` → erlaubte Aktionen (Teilmenge von ACTIONS, Default alle). Wer das
+ * Übernehmen serverseitig in einer eigenen Route erledigt (Einreichungs- und
+ * Recherche-Änderungs-Vorschläge, makeChatProposalApply), erlaubt hier nur
+ * `['discarded', 'reopen']` — sonst liesse sich ein Vorschlag per PATCH als
+ * übernommen markieren, ohne dass etwas angelegt wurde.
  */
-function makeChatProposalStatusRouter({ kinds, appliedExists = null, accepts = null }) {
+function makeChatProposalStatusRouter({ kinds, appliedExists = null, accepts = null, actions = null }) {
   const allowed = new Set(kinds);
+  const allowedActions = actions ? new Set(actions.filter(a => ACTIONS.has(a))) : ACTIONS;
   const router = express.Router();
   const jsonBody = express.json();
 
@@ -62,7 +68,7 @@ function makeChatProposalStatusRouter({ kinds, appliedExists = null, accepts = n
     const index = Number.isInteger(req.body?.index) ? req.body.index : -1;
     const action = req.body?.action;
     if (!messageId || index < 0) return res.status(400).json({ error_code: 'INVALID_ID' });
-    if (!ACTIONS.has(action)) return res.status(400).json({ error_code: 'INVALID_ACTION' });
+    if (!allowedActions.has(action)) return res.status(400).json({ error_code: 'INVALID_ACTION' });
 
     const msg = db.prepare(
       "SELECT id, session_id FROM chat_messages WHERE id = ? AND role = 'assistant'"

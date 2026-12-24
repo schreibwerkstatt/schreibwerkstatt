@@ -192,7 +192,7 @@ function _groupRound(rows, t) {
       label: t('chat.toolGroupLabel', { label: r.label, n: children.length }),
       preview: quotes.slice(0, GROUP_PREVIEW).map(q => q.text).join(', ')
         + (quotes.length > GROUP_PREVIEW ? ' ' + t('chat.toolMore', { n: quotes.length - GROUP_PREVIEW }) : ''),
-      result: summary.join(' · '),
+      result: summary.join(', '),
       failed: failed > 0,
       children,
     });
@@ -296,7 +296,7 @@ function _summary(rows, iters, t) {
   if (nRounds > 1) parts.push(t('chat.toolSummaryRounds', { n: nRounds }));
   for (const [label, n] of ranked.slice(0, SUMMARY_TOP)) parts.push(n > 1 ? `${label} ×${n}` : label);
   if (ranked.length > SUMMARY_TOP) parts.push(t('chat.toolMore', { n: ranked.length - SUMMARY_TOP }));
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 /** Kopfzeile des klappbaren Verlaufs: Zahl der Aufrufe, echte Fehler extra (Übersprungenes nicht). */

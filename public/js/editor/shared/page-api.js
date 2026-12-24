@@ -24,9 +24,9 @@ import { buildSavePayload } from './save-pipeline.js';
 // `writer` (`notebook`/`book`/`outbox`) + `extraOwnSaveIds`: Save-Kennungen für
 // die Eigen-Save-Erkennung bei verlorener Antwort (repo/save-ids.js).
 // `timeoutMs`: kürzerer Write-Timeout (Notebook-Editor); ohne Angabe der
-// Repo-Default.
-export async function savePage(pageId, { html, pageName, source, expectedUpdatedAt, reason, writer = null, extraOwnSaveIds = [], timeoutMs }) {
-  const payload = buildSavePayload({ html, pageName, source, expectedUpdatedAt, reason });
+// Repo-Default. `keepName`: Text-Save ohne Namensfeld (save-pipeline.js).
+export async function savePage(pageId, { html, pageName, keepName = false, source, expectedUpdatedAt, reason, writer = null, extraOwnSaveIds = [], timeoutMs }) {
+  const payload = buildSavePayload({ html, pageName, keepName, source, expectedUpdatedAt, reason });
   return contentRepo.savePage(pageId, payload, { writer, extraOwnSaveIds, ...(timeoutMs ? { timeoutMs } : {}) });
 }
 

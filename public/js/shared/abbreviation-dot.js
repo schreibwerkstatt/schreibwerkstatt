@@ -57,10 +57,20 @@ const ORDINAL_NOUN_RE = new RegExp('^(?:Geburtstag|Lebensjahr|Lebensjahrzehnt|Ja
   + '|Jahrestag|Hochzeitstag|Todestag|Klasse|Schuljahr|Semester|Stock|Stockwerk|Etage|Mal|Platz'
   + '|Kind|Enkel|Generation|Weltkrieg|Auflage|Kapitel|Akt|Runde|Advent)(?:e|en|es|s|n)?$', 'u');
 
-// Erstes Nicht-Leerzeichen nach `idx` und das Wort, das dort beginnt.
+// Erstes Zeichen nach `idx` hinter Leerraum und schliessenden Anführungszeichen/
+// Klammern («16.» Er …) und das Wort, das dort beginnt.
 function _nextToken(text, idx) {
-  const m = /^\s*(\S)([\p{L}]*)/u.exec(text.slice(idx, idx + 40));
+  const m = /^[\s»«“”"'’‹›)\]]*([^\s»«“”"'’‹›)\]])([\p{L}]*)/u.exec(text.slice(idx, idx + 40));
   return m ? { ch: m[1], word: m[1] + m[2] } : { ch: '', word: '' };
+}
+
+// Vor der Zahl: Zeilen-/Textanfang (Aufzählung «1. Punkt»), über Leerraum und
+// öffnende Klammer hinweg. Nach einem Satzzeichen («eins, 2, 3. Dann») ist der
+// Punkt Satzende.
+function _atLineStart(text, idx) {
+  let i = idx;
+  while (i >= 0 && /[^\S\n]|[(\[]/u.test(text[i])) i--;
+  return i < 0 || text[i] === '\n';
 }
 
 const _isLowerOrDigit = (ch) => /[\p{Ll}\p{N}]/u.test(ch);
@@ -71,8 +81,10 @@ const _isLowerOrDigit = (ch) => /[\p{Ll}\p{N}]/u.test(ch);
  *    mehrdeutige Abkürzung vor Kleinbuchstabe/Ziffer.
  *  - Zahl davor (bis drei Ziffern, nicht an ein Wort geklebt): Ordnungszahl,
  *    wenn kein Grossbuchstabe folgt (auch Datum „12.03.1950", „12. 3. 1950"),
- *    ein Monat oder ein Ordinal-Substantiv folgt oder ein Artikel/eine
- *    Präposition davor steht. Jahreszahlen und längere Zahlen bleiben Satzenden
+ *    ein Monat oder ein Ordinal-Substantiv folgt, ein Artikel/eine Präposition
+ *    davor steht oder die Zahl am Zeilenanfang steht («1. Punkt»). Schliessende
+ *    Anführungszeichen/Klammern zählen nicht als Folgezeichen («Sie ist erst
+ *    16.» Er …), ein Satzzeichen davor nicht als Zeilenanfang. Jahreszahlen und längere Zahlen bleiben Satzenden
  *    („… 1912. Sie war zwölf."). */
 export function isAbbreviationBefore(text, dotIdx) {
   const s = String(text || '');
@@ -84,8 +96,9 @@ export function isAbbreviationBefore(text, dotIdx) {
     if (digits > 3 || (d >= 0 && /\p{L}/u.test(s[d]))) return false;
     if (!next.ch || !/\p{Lu}/u.test(next.ch)) return true;
     if (MONTHS.has(next.word.toLowerCase()) || ORDINAL_NOUN_RE.test(next.word)) return true;
+    if (_atLineStart(s, d)) return true;
     const prev = /(\p{L}+)\s*$/u.exec(s.slice(Math.max(0, d - 20), d + 1));
-    return !prev || ORDINAL_LEADS.has(prev[1].toLowerCase());
+    return !!prev && ORDINAL_LEADS.has(prev[1].toLowerCase());
   }
   let i = dotIdx - 1;
   while (i >= 0 && /\p{L}/u.test(s[i])) i--;

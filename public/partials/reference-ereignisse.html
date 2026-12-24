@@ -11,9 +11,13 @@
   <template x-if="!referenceCatalogLoading('globalZeitstrahl') && referenceEreignisse().length === 0">
     <div class="muted-msg muted-msg--sm muted-msg--block" x-text="$app.t('reference.empty.ereignisse')"></div>
   </template>
+  <!-- Zeilen ohne ID (Figuren-Fallback eines unkonsolidierten Buchs) haben kein
+       Sprungziel in der Ereignisse-Karte: dort weder Klick-Optik noch Tipp. -->
   <template x-for="(row, ei) in listWindowed(referenceEreignisse(), 'ereignisse')" :key="'re-' + (row.id ?? ei)">
-    <div class="reference-row reference-row--clickable internal-link" @click="openReferenceEntity('ereignis', row.id)" data-ref-jump
-         :data-tip="$app.t('reference.ereignisse.openTip')">
+    <div class="reference-row" :class="row.id != null ? 'reference-row--clickable internal-link' : ''"
+         @click="row.id != null && openReferenceEntity('ereignis', row.id)"
+         :data-ref-jump="row.id != null ? '' : null"
+         :data-tip="row.id != null ? $app.t('reference.ereignisse.openTip') : null">
       <div class="reference-row-head">
         <span class="reference-row-title" x-text="row.ereignis"></span>
         <span x-show="referenceEventDate(row)" class="tag" x-text="referenceEventDate(row)"></span>

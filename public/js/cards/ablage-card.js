@@ -11,7 +11,7 @@
 // über den Host einfügen, danach den Vermerk «eingefügt» setzen. Der Focus-Editor hat keine Ablage (stabilisiert; im
 // Fokusmodus ist die Leiste ausgeblendet).
 
-import { ablageListState, ablageListMethods } from '../ablage/ablage-list.js';
+import { ablageListState, ablageListMethods, ablageBookId } from '../ablage/ablage-list.js';
 import { stashNeedsNotebook } from '../ablage/ablage-text.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { EVT } from '../events.js';
@@ -25,6 +25,8 @@ const HOSTS = {
       return { ok: true };
     },
     insert: (entry) => window.__app?.insertStashPassage(entry),
+    // Einfüge-Ziel: Buch + offener Abschnitt.
+    target: () => `${ablageBookId()}|${window.__app?.currentPage?.id ?? ''}`,
   },
   bookEditor: {
     canInsert(entry) {
@@ -36,6 +38,9 @@ const HOSTS = {
       return { ok: true };
     },
     insert: (entry) => window.__bookEditorCard?.ablageInsertPassage(entry),
+    // Einfüge-Ziel: das Buch (der aktive Beitrag darf wechseln, die Passage
+    // landet dann an dessen Cursor — im selben Buch).
+    target: () => String(ablageBookId()),
   },
 };
 
@@ -68,10 +73,14 @@ export function registerAblageCard() {
     async ablageInsert(entry) {
       if (!entry || this.ablageBusyId || !this.ablageCanInsert(entry).ok) return false;
       this.ablageBusyId = entry.id;
+      const hostImpl = HOSTS[this.host] || HOSTS.notebook;
+      // Ziel vor dem Fetch merken: wechselt währenddessen das Buch (bzw. im
+      // Notebook der Abschnitt), gehört die Passage nicht ins neue Ziel.
+      const target = hostImpl.target();
       try {
         const html = await this.ablageHtml(entry);
-        if (html == null || !this.ablageCanInsert({ ...entry, html }).ok) return false;
-        const done = (HOSTS[this.host] || HOSTS.notebook).insert({ ...entry, html });
+        if (html == null || hostImpl.target() !== target || !this.ablageCanInsert({ ...entry, html }).ok) return false;
+        const done = hostImpl.insert({ ...entry, html });
         if (done) this.ablageMarkInserted(entry);
         return !!done;
       } finally {

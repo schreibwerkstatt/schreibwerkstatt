@@ -77,7 +77,7 @@
                             'heatmap-cell--active': activeArcDetailKey === arcDetailKey(k, ch.id) }
                         ]"
                         :style="arcCellVars(arcCount(k, ch.id))"
-                        :data-tip="ch.name + ' · ' + $app.t('werkstatt.arc.hits', { n: arcCount(k, ch.id) })">
+                        :data-tip="ch.name + ', ' + $app.t('werkstatt.arc.hits', { n: arcCount(k, ch.id) })">
                       <template x-if="arcCellClickable(k, ch.id)">
                         <button type="button" class="heatmap-cell-btn"
                                 @click="toggleArcDetail(k, ch.id)"

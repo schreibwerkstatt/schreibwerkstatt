@@ -154,3 +154,42 @@ test('tolerantLiteralSource: Strich-Folge wird eine Klasse — kein Backtracking
   assert.ok(re('Ja - nein').test('Ja – nein'));
   assert.ok(re('E-Mail').test('E – Mail'));
 });
+
+// ── Wörtliche Suche über Inline-Tag-Grenzen (search_passages, quote_passage) ──
+// htmlToPlainText macht jede Tag-Grenze zum Leerzeichen: «<em>Haus</em>tür» steht
+// im Suchtext als «Haus tür». Ein Treffer darf dieses Leerzeichen überspringen —
+// aber NUR an einer echten Inline-Tag-Grenze, nie an einem getippten Leerzeichen.
+const { literalMatches } = require(path.resolve(__dirname, '..', '..', 'lib', 'quote-verify.js'));
+const { htmlToPlainText, inlineGapOffsets } = require(path.resolve(__dirname, '..', '..', 'lib', 'html-text.js'));
+const _lm = (pattern, html) => [...literalMatches(pattern, htmlToPlainText(html), html)].map(m => m.text);
+
+test('literalMatches: Wort über eine Inline-Tag-Grenze, Offsets im Plain-Text', () => {
+  const html = '<p>Die <em>Haus</em>tür klemmt, die Haustür auch.</p>';
+  const text = htmlToPlainText(html);
+  const ms = [...literalMatches('Haustür', text, html)];
+  assert.deepEqual(ms.map(m => m.text), ['Haus tür', 'Haustür']);
+  assert.equal(text.slice(ms[0].index, ms[0].index + ms[0].length), 'Haus tür');
+});
+
+test('literalMatches: getipptes Leerzeichen ist keine Lücke', () => {
+  assert.deepEqual(_lm('derart', '<p>Von der Art her.</p>'), []);
+  assert.deepEqual(_lm('derart', '<p>Von <b>der</b> Art her.</p>'), [], 'Tag neben getipptem Leerzeichen');
+  assert.deepEqual(_lm('derart', '<p>Es war derart laut.</p>'), ['derart']);
+});
+
+test('literalMatches: Absatzgrenze und hochgestellte Ziffer sind keine Lücke', () => {
+  assert.deepEqual(_lm('EndeAnfang', '<p>Ende</p><p>Anfang</p>'), []);
+  assert.deepEqual(_lm('Wort1', '<p>Wort<sup>1</sup> hier</p>'), []);
+});
+
+test('literalMatches: Toleranz der Zitat-Prüfung bleibt (Leerraum vor Satzzeichen, Anführung)', () => {
+  assert.deepEqual(_lm('da?', '<p>Bist du <i>da</i>?</p>'), ['da ?']);
+  assert.deepEqual(_lm('»Ja«', '<p>Sie sagte «Ja».</p>'), ['«Ja»']);
+});
+
+test('inlineGapOffsets: Lücken nur zwischen Wortzeichen an Inline-Tags', () => {
+  const html = '<p><strong>Wo</strong>rt und <a href="#">Link</a>, <em>x</em> y</p>';
+  const text = htmlToPlainText(html);
+  assert.equal(text, 'Wo rt und Link , x y');
+  assert.deepEqual([...inlineGapOffsets(html)], [2]);
+});

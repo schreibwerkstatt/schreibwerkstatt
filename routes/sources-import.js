@@ -69,7 +69,16 @@ router.post('/import', importBody, async (req, res) => {
   if (!text.trim()) return res.status(400).json({ error_code: 'IMPORT_TEXT_REQUIRED' });
   if (text.length > IMPORT_MAX_CHARS) return res.status(400).json({ error_code: 'IMPORT_TOO_LARGE' });
 
-  const parsed = parseBib(format, text);
+  // `@string`-Makros koennen sich per `#` exponentiell aufblaehen; der Parser
+  // deckelt das und wirft IMPORT_EXPANSION_TOO_LARGE (lib/bib-parse.js#MAX_VALUE_CHARS).
+  let parsed;
+  try {
+    parsed = parseBib(format, text);
+  } catch (e) {
+    if (e.code !== 'IMPORT_EXPANSION_TOO_LARGE') throw e;
+    logger.warn(`[quellen] import format=${format} book=${bookId}: Makro-Expansion zu gross, abgelehnt`);
+    return res.status(400).json({ error_code: 'IMPORT_EXPANSION_TOO_LARGE' });
+  }
   if (!parsed.length) return res.status(400).json({ error_code: 'IMPORT_EMPTY' });
 
   const errors = [];

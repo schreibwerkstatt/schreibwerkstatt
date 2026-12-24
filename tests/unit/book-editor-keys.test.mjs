@@ -187,6 +187,20 @@ test('Titel-Kopf: gescheiterter Save bleibt offen — sichtbar, für Verlassen g
   assert.equal(ctx.headFieldValue(5, 'dachzeile'), 'Bleibt');
 });
 
+test('Titel-Kopf: ohne Schreibrecht wird die offene Eingabe verworfen, nicht dauerhaft «ungespeichert»', async () => {
+  const ctx = headCtx({ 5: { dachzeile: 'Server', titel: '', lead: '' } });
+  ctx.headInput({ pageId: 5 }, 'dachzeile', { value: 'Getippt' });
+  ctx._canEdit = () => false;   // Rolle inzwischen auf Leser herabgestuft
+  const el = { value: 'Getippt', isConnected: true, style: {}, scrollHeight: 20 };
+  const sent = [];
+  await withFetch(async (url) => { sent.push(url); return jsonFetch({})(); }, () =>
+    ctx.headSave({ pageId: 5 }, 'dachzeile', el));
+  assert.deepEqual(sent, [], 'kein PUT ohne Schreibrecht');
+  assert.equal(ctx._headPending(), false, 'sonst warnt beforeunload für immer');
+  assert.equal(ctx.headFieldValue(5, 'dachzeile'), 'Server');
+  assert.equal(el.value, 'Server', 'Feld zeigt wieder den Server-Stand');
+});
+
 test('Pfeil an der Abschnittsgrenze: Caret unter dem ersten Kindblock → ohne Zeilen-Rechtecke des Rests', () => {
   // Die Zeilen-Rechtecke des ganzen Rests sind bei einem langen Abschnitt
   // tausende — liegt ein ganzer Kindblock zwischen Caret und Rand, steht das

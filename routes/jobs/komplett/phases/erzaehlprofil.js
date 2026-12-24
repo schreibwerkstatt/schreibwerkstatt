@@ -47,17 +47,32 @@ async function runErzaehlprofil(ctx, opts = {}) {
     // System-Block, byte-identisch zu P1/P3b der Komplettanalyse und zur Kontinuität
     // (geteilter 1h-Präfix, kein Schema) → Cache-Read statt Neuübertragung.
     const bookSystemBlock = buildBookBlock(bookName, pageContents.length, fullBookText);
+    // Kapitel-Liste (ID + eindeutiger Pfad) im User-Prompt: die Antwort trägt die ID als
+    // Bezug, weil Kapitelnamen nicht eindeutig sind (chapterNameMap verwirft Doppel).
+    const kapitelListe = chapterOrder.map(id => ({ id, pfad: groups.get(String(id))?.name || '' }));
     const res = await retryOnTransientAi(() => call(jobId, tok,
-      prompts.buildErzaehlprofilSinglePassPrompt(bookName, null),
+      prompts.buildErzaehlprofilSinglePassPrompt(bookName, null, kapitelListe),
       [bookSystemBlock, ...toSystemBlocks(sys.SYSTEM_KOMPLETT_EXTRAKTION_BLOCKS, '1h')],
       fromPct, toPct, undefined, 0.2, cap, prompts.SCHEMA_ERZAEHLPROFIL, costTier(COST_LABEL.erzaehlprofil),
     ), { log, label: 'Erzählprofil Single-Pass' });
     if (!Array.isArray(res?.kapitel)) throw i18nError('job.error.narrativeProfileMissing');
-    profiles = res.kapitel;
+    // Zuordnung per kapitel_id, sofern sie ein Kapitel dieses Laufs nennt; sonst Rückfall
+    // auf den Namen (chNameToId löst nur eindeutige Namen/Pfade auf). Eine fremde ID
+    // zählt nicht — sie bekäme sonst eine Profilzeile an einem falschen Kapitel.
+    const runChapterIds = new Set(chapterOrder);
+    profiles = res.kapitel.map((p) => {
+      if (!p || typeof p !== 'object') return p;
+      const { kapitel_id: rawId, ...rest } = p;
+      const byId = Number(rawId);
+      const chapterId = Number.isInteger(byId) && runChapterIds.has(byId)
+        ? byId
+        : chapterIdByName(idMaps.chNameToId, p.kapitel);
+      return chapterId != null ? { ...rest, chapter_id: Number(chapterId) } : rest;
+    });
     // Kapitel, die das Modell ausgelassen (oder verschrieben) hat, behalten ihr
     // bisheriges Profil wie ein gescheiterter Multi-Pass-Call — sonst löschte sie
     // der Full-Replace ohne Meldung.
-    const answered = new Set(profiles.map(p => chapterIdByName(idMaps.chNameToId, p?.kapitel)).filter(id => id != null).map(Number));
+    const answered = new Set(profiles.map(p => p?.chapter_id).filter(id => id != null).map(Number));
     const missingKeys = groupOrder.filter(k => k !== '__ungrouped__' && !answered.has(Number(k)));
     if (missingKeys.length) {
       keepChapterIds = missingKeys.map(Number);

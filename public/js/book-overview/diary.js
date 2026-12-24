@@ -176,7 +176,7 @@ export const diaryMethods = {
     const rbPart = cell.hasRueckblick
       ? app.t('overview.rueckblickHeatmap.tooltip.hasRueckblick', { date: this.rueckblickCreatedLabel(cell.createdAt) })
       : app.t('overview.rueckblickHeatmap.tooltip.noRueckblick');
-    const stalePart = cell.stale ? ` · ${app.t('rueckblick.cal.legendStale')}` : '';
-    return `${period}: ${entriesPart} · ${rbPart}${stalePart}`;
+    const stalePart = cell.stale ? `, ${app.t('rueckblick.cal.legendStale')}` : '';
+    return `${period}: ${entriesPart}, ${rbPart}${stalePart}`;
   },
 };

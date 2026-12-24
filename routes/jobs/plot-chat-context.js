@@ -109,7 +109,7 @@ function _beatLine(b, state, ideenMarker, descMax) {
   if (figs.length) parts.push(`Figuren: ${figs.join(', ')}`);
   if ((b.locations || []).length) parts.push(`Orte: ${b.locations.map(l => l.name).join(', ')}`);
   if ((b.motifs || []).length) parts.push(`Motive: ${b.motifs.map(m => m.name).join(', ')}`);
-  const lines = [`  - ${parts.join(' · ')}`];
+  const lines = [`  - ${parts.join('; ')}`];
   // Beat-Beziehungen (Setup/Payoff, Kausalität), ausgehend und eingehend — ohne
   // sie schlägt der Chat Kanten doppelt vor und sieht hängende Setups nicht. Die
   // eingehenden braucht das Urteil «offenes Setup»: «#12 zahlt-ein #5» steht nur
@@ -147,8 +147,8 @@ function boardOutline(state, { ideenMarker = null, descMax = DESC_LEVELS[0], col
       const figur = t.fig_id ? state.figNameById.get(t.fig_id)
         : (t.draft_figure_id ? state.draftNameById.get(t.draft_figure_id) : null);
       const ideen = ideenMarker ? ideenMarker(state.ideasByThread?.get(t.id)) : '';
-      const own = threadHasOwnActs(state, t.id) ? ' · eigene Aktstruktur' : '';
-      out.push(`- [#${t.id}] «${t.name}»${figur ? ` · Hauptfigur ${figur}` : ''}${t.chapter_name ? ` · Kapitel «${t.chapter_name}»` : ''}${own}${ideen ? ` ${ideen}` : ''}`);
+      const own = threadHasOwnActs(state, t.id) ? ', eigene Aktstruktur' : '';
+      out.push(`- [#${t.id}] «${t.name}»${figur ? `, Hauptfigur ${figur}` : ''}${t.chapter_name ? `, Kapitel «${t.chapter_name}»` : ''}${own}${ideen ? ` ${ideen}` : ''}`);
     }
     out.push('');
   }
@@ -199,9 +199,9 @@ function figurenOutline(state, { budgetChars = Infinity } = {}) {
   const lines = [];
   for (const f of state.figures) {
     const name = f.name || f.kurzname || f.fig_id;
-    lines.push(`- ${name}${f.kurzname && f.kurzname !== name ? ` (${f.kurzname})` : ''} · fig_id ${f.fig_id}`);
+    lines.push(`- ${name}${f.kurzname && f.kurzname !== name ? ` (${f.kurzname})` : ''}, fig_id ${f.fig_id}`);
   }
-  for (const d of state.drafts) lines.push(`- ${d.name} · Werkstatt-Figur draft#${d.id} (in Entwicklung)`);
+  for (const d of state.drafts) lines.push(`- ${d.name}, Werkstatt-Figur draft#${d.id} (in Entwicklung)`);
   const full = lines.join('\n');
   if (full.length <= budgetChars) return full;
   const reserve = 80;
@@ -222,10 +222,10 @@ function katalogOutline(state) {
     out.push(head, ...list.slice(0, KATALOG_MAX).map(fmt));
     if (list.length > KATALOG_MAX) out.push(`(+ ${list.length - KATALOG_MAX} weitere — per Name angeben)`);
   };
-  cap(state.locations || [], l => `- ${l.name}${l.parent_name ? ` (in ${l.parent_name})` : ''} · loc_id ${l.loc_id}`,
-    '=== SCHAUPLÄTZE (Name · loc_id = Kennung für orte) ===');
+  cap(state.locations || [], l => `- ${l.name}${l.parent_name ? ` (in ${l.parent_name})` : ''}, loc_id ${l.loc_id}`,
+    '=== SCHAUPLÄTZE (Name, loc_id = Kennung für orte) ===');
   if (out.length && (state.motifs || []).length) out.push('');
-  cap(state.motifs || [], m => `- ${m.name} · motiv_id ${m.id}`, '=== MOTIVE (Name · motiv_id = Kennung für motive) ===');
+  cap(state.motifs || [], m => `- ${m.name}, motiv_id ${m.id}`, '=== MOTIVE (Name, motiv_id = Kennung für motive) ===');
   return out.join('\n');
 }
 /** Ob katalogOutline Schauplätze weglässt (für den Hinweis aufs Katalog-Werkzeug). */

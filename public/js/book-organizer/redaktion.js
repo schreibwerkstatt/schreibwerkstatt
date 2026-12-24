@@ -62,7 +62,7 @@ export const redaktionMethods = {
     const parts = [this.redaktionLabel(e.status)];
     if (e.updated_by) parts.push(e.updated_by);
     if (e.stale) parts.push(_t('redaktion.staleHint'));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   /**

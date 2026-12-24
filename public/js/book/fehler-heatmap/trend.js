@@ -114,7 +114,7 @@ export const fehlerTrendMethods = {
         const v = points[items[0]?.dataIndex];
         if (!v) return '';
         const when = v.created_at ? new Date(v.created_at).toLocaleDateString(tag, tzOpts({ day: 'numeric', month: 'short', year: 'numeric' })) : '';
-        return when ? `${items[0].label} · ${when}` : items[0].label;
+        return when ? `${items[0].label}, ${when}` : items[0].label;
       },
       label: (ctx) => {
         const y = ctx.parsed.y;

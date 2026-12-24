@@ -144,7 +144,7 @@
                  'book-editor-page-card--error': !!block.saveError,
                }">
             <div class="book-editor-page-header" @contextmenu="$app.openPageContextMenu($event, block.pageId)" x-long-press>
-              <span class="book-editor-page-name edit-status-meter" :class="$app.editStatusClass($app.pageEditStatus(block.pageId))" :data-tip="$app.editStatusTipLine($app.pageEditStatus(block.pageId)) || null" x-text="block.dupTitle ? '' : block.name"></span>
+              <span class="book-editor-page-name edit-status-meter" :class="$app.editStatusClass($app.pageEditStatus(block.pageId))" :data-tip="$app.editStatusTipLine($app.pageEditStatus(block.pageId)) || null" x-text="block.dupTitle ? '' : block.name"></span><span x-page-copresence="block.pageId"></span>
               <span x-show="$store.badges.ideenCounts[block.pageId] > 0" class="count-badge count-badge--outline ideen-count-badge internal-link"
                     @click.stop="$app.openIdeenForPage(block.pageId)" x-text="$store.badges.ideenCounts[block.pageId]"
                     :data-tip="$app.t('ideen.openCountTitle', { n: $store.badges.ideenCounts[block.pageId] })"></span>
@@ -186,7 +186,7 @@
             <div x-show="block.deleted" x-cloak class="book-editor-conflict">
               <svg class="icon book-editor-conflict__icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"/></svg>
               <span x-text="$app.t('bookEditor.deleted.banner')"></span>
-              <button type="button" class="danger" @click="discardDeletedBlock(block)" x-text="$app.t('bookEditor.deleted.discard')"></button>
+              <button type="button" class="primary" @click="carryDeletedBlock(block)" x-text="$app.t('bookEditor.deleted.carry')"></button> <button type="button" @click="stashDeletedBlock(block)" x-text="$app.t('bookEditor.deleted.stash')"></button> <button type="button" class="danger" @click="discardDeletedBlock(block)" x-text="$app.t('bookEditor.deleted.discard')"></button>
             </div>
 
             <div x-show="block.conflict" x-cloak class="book-editor-conflict">

@@ -10,10 +10,12 @@
 // speichern. Der Notebook-Editor bearbeitet immer nur EINE Seite, darum ein
 // fester Key statt einer pageId — `_stopAutosave` läuft beim Seitenwechsel und
 // kennt die alte Seite dann schon nicht mehr.
-import { AUTOSAVE_KEY, DRAFT_DEBOUNCE_MS, createAutosaveTimers, createTimerBag, editorHost, isNoChange, stripLektoratMarks, writeDraft, writeNormalSnapshot } from './_shared.js';
+import { AUTOSAVE_IDLE_MS, AUTOSAVE_KEY, AUTOSAVE_MAX_MS, COEDIT_IDLE_MS, COEDIT_MAX_MS, DRAFT_DEBOUNCE_MS, createAutosaveTimers, createTimerBag, editorHost, isNoChange, stripLektoratMarks, writeDraft, writeNormalSnapshot } from './_shared.js';
 import { saveRetryDelay, wantsTimedRetry } from '../save-timing.js';
 import { isOffline, onReconnect } from '../../../app/boot/reachability.js';
 import { noteOfflineDraft } from '../../../repo/offline-revisions.js';
+import { hasCoEditors } from '../../../page-copresence.js';
+import { afterImeComposition, isImeComposing } from '../../shared/ime-composing.js';
 
 // Lazy, weil dieses Modul keinen eigenen init-Hook hat und der Host beim ersten
 // Tastendruck sicher steht.
@@ -136,11 +138,35 @@ export const autosaveMethods = {
   //
   // Die Seite wird beim Planen festgehalten: feuert der Timer, nachdem die
   // Session auf eine andere Seite gewechselt hat, speichert er nicht dort.
+  //
+  // Takt: schreibt ein anderer User im selben Abschnitt mit (page-copresence.js),
+  // speichert der Autosave nach COEDIT_IDLE_MS Pause bzw. spätestens nach
+  // COEDIT_MAX_MS — die Fassungen beider bleiben so nah beieinander, dass der
+  // Block-Merge selten auf Kollisionen trifft. Allein gilt der normale Takt.
   _scheduleAutosave() {
     const app = editorHost();
     if (!app) return;
     const pageId = app.currentPage?.id ?? null;
-    autosaveTimers(app).schedule(AUTOSAVE_KEY, () => this._fireAutosave(pageId));
+    autosaveTimers(app).schedule(AUTOSAVE_KEY, () => this._fireAutosave(pageId), this._autosaveCadence());
+  },
+
+
+  _autosaveCadence() {
+    const app = editorHost();
+    return hasCoEditors(app?.currentPage?.id)
+      ? { idleMs: COEDIT_IDLE_MS, maxMs: COEDIT_MAX_MS }
+      : { idleMs: AUTOSAVE_IDLE_MS, maxMs: AUTOSAVE_MAX_MS };
+  },
+
+
+  // Presence-Tick (app-collab.js#_collabFetchPresence): kommt ein Mitschreiber
+  // dazu, während ungespeicherte Änderungen auf den langen Takt warten, rückt
+  // der laufende Termin auf den kurzen vor.
+  _onCoEditPresenceChanged() {
+    const app = editorHost();
+    if (!app?.editMode || !app.editDirty) return;
+    if (!autosaveTimers(app).pending(AUTOSAVE_KEY)) return;
+    this._scheduleAutosave();
   },
 
 
@@ -157,6 +183,9 @@ export const autosaveMethods = {
   _fireAutosave(pageId = null) {
     const app = editorHost();
     if (!app) return;
+    // Mitten in einer IME-Komposition kein Save (Kandidat ist noch nicht
+    // bestätigt) — direkt nach compositionend nachholen.
+    if (isImeComposing()) { afterImeComposition('notebook-autosave', () => this._fireAutosave(pageId)); return; }
     this._clearAutosaveTimers();
     if (app.editDirty && this._canBackgroundSave(pageId)) this.quickSave('autosave');
   },

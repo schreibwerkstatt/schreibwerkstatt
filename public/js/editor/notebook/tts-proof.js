@@ -118,7 +118,7 @@ export const ttsProofMethods = {
       log: (msg, level) => this._ttsLog(msg, level),
       mediaTitle: () => {
         const book = this._ttsCurrentBook();
-        return [this.currentPage?.name, book?.name].filter(Boolean).join(' · ');
+        return [this.currentPage?.name, book?.name].filter(Boolean).join(', ');
       },
     });
     const rate = Number(lsGet('tts.rate'));

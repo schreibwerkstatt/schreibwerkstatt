@@ -195,7 +195,7 @@ export const seriesMethods = {
 
   carryLabel(kind, e) {
     if (kind === 'fakten') return e.subjekt ? `${e.subjekt}: ${e.fakt}` : e.fakt;
-    return e.typ ? `${e.name} · ${e.typ}` : e.name;
+    return e.typ ? `${e.name} (${e.typ})` : e.name;
   },
 
   carrySelectAll(kind, onlyCurated) {

@@ -98,7 +98,8 @@ export function druckreifeAction(item) {
   if (item.kind === 'comment' || item.kind === 'suggestion') return { key: 'shareLinks', toggle: 'toggleShareLinksCard' };
   if (item.kind === 'pubMissing' || item.kind === 'isbnUnchecked' || item.kind === 'isbnInvalid') return { key: 'publication', settingsTab: 'publication' };
   if (item.kind === 'exposeMissing' || item.kind === 'exposeStale') return { key: 'expose', settingsTab: 'expose' };
-  if (item.kind === 'contactMissing') return { key: 'contact', userSettingsTab: 'general' };
+  // `foreign`: die Kontaktdaten gehören dem Buch-Owner — nur er trägt sie nach.
+  if (item.kind === 'contactMissing') return item.foreign ? null : { key: 'contact', userSettingsTab: 'general' };
   return null;
 }
 
@@ -109,5 +110,5 @@ export function druckreifeStripText(counts, tn) {
   if (!block && !hint) return '';
   if (!block) return tn('druckreife.strip.hints', hint);
   if (!hint) return tn('druckreife.strip.blocks', block);
-  return tn('druckreife.strip.blocks', block) + ' · ' + tn('druckreife.strip.hints', hint);
+  return tn('druckreife.strip.blocks', block) + ', ' + tn('druckreife.strip.hints', hint);
 }

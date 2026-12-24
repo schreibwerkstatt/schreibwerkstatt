@@ -15,7 +15,11 @@
 //     verwerfen. NICHT aus dem Fehlen im Baum: der Baum hinkt dem frisch
 //     geladenen Stream oft nach (Abschnitt auf einem anderen Gerät angelegt),
 //     ein so «gelöschter» Block verschwände zu Unrecht.
-//   - Neu, verschoben, umbenannt, Kapitel geändert: Hinweisleiste
+//   - Umbenannt: der Name im Block zieht nach (`_syncBlockName`) — aus der
+//     Antwort jedes Nachladens bzw. Saves (remote.js, save.js) und aus
+//     `TREE_RENAMED` (Umbenennen in diesem Tab). Ein reines Umbenennen braucht
+//     darum kein «Neu laden».
+//   - Neu, verschoben, Kapitel geändert: Hinweisleiste
 //     «Gliederung geändert» (`structureStale`) mit «Neu laden» — kein stiller
 //     Neuaufbau unter dem Schreibenden. Nur, wenn der Baum sich SEIT DEM LADEN
 //     verändert hat (`_navKeyAtLoad`) und vom Stream abweicht: ein beim Laden
@@ -27,7 +31,8 @@
 // (Scrollposition, Undo, aktiver Abschnitt bleiben); Abschnitte mit neuerem
 // Stempel im Baum ziehen über `_pullRemoteBlock` nach.
 
-import { clearDraft } from '../../editor/draft-storage.js';
+import { clearDraftIfWriter } from '../../editor/draft-storage.js';
+import { EVT } from '../../events.js';
 
 // Gliederung als vergleichbarer Schlüssel: Abschnitte (Reihenfolge, Name,
 // Kapitel) und Kapitel (Reihenfolge, Name, Eltern). Pure.
@@ -60,6 +65,24 @@ export const bookEditorStructureMethods = {
   // Aus init(): Baum beobachten, Löschmeldungen der Collab-Schicht annehmen.
   _initStructureWatch() {
     this.$watch(() => this._navStructureKey(), () => this._checkStructure());
+    window.addEventListener(EVT.TREE_RENAMED, (e) => this._onTreeRenamed(e.detail), { signal: this._lifecycle?.signal });
+  },
+
+  // Umbenennen in diesem Tab (Sidebar, Editor-Kopf): Name aus dem Baum.
+  _onTreeRenamed(detail) {
+    if (detail?.kind !== 'page') return;
+    const block = this._blockById(Number(detail.id));
+    const page = (window.Alpine?.store('nav')?.pages || []).find((p) => Number(p.id) === Number(detail.id));
+    if (block && page?.name) this._syncBlockName(block, page.name);
+  },
+
+  // Name eines Blocks nachziehen. `_namesRev` lässt das Inhaltsverzeichnis neu
+  // rechnen (es memoisiert auf die Blockliste, deren Identität bleibt).
+  _syncBlockName(block, name) {
+    if (!name || block.name === name) return;
+    block.name = name;
+    this._namesRev++;
+    this._checkStructure?.();
   },
 
   // Schlüssel des Baums, nur wenn er zum geladenen Buch gehört — sonst null
@@ -108,13 +131,14 @@ export const bookEditorStructureMethods = {
     if (this.activePageId === block.pageId) this._deactivateBlock?.();
   },
 
-  // «Verwerfen» am gelöschten Block: Text und Entwurf weg.
+  // «Verwerfen» am gelöschten Block: Text und eigener Entwurf weg (Übernehmen
+  // in den Ziel-Abschnitt bzw. in die Ablage: relocate.js).
   async discardDeletedBlock(block) {
     const app = window.__app;
     if (!block?.deleted) return;
     const ok = await app?.appConfirm?.({ message: app.t('bookEditor.deleted.discardConfirm', { name: block.name || '' }), danger: true });
     if (!ok) return;
-    clearDraft(block.pageId);
+    clearDraftIfWriter(block.pageId, 'book', { savedAt: block._draftAdoptedAt });
     this._removeBlock(block);
   },
 

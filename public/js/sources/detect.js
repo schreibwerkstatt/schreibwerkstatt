@@ -382,7 +382,7 @@ export const sourcesDetectMethods = {
     const scope = run?.scope === 'chapter'
       ? (run.scope_chapter_name || window.__app.t('sources.detect.chapterGone'))
       : window.__app.t('sources.detect.scopeBook');
-    return `${this.formatDetectRunDate(run?.created_at)} · ${scope}`;
+    return `${this.formatDetectRunDate(run?.created_at)}, ${scope}`;
   },
 
   formatDetectRunDate(iso) {

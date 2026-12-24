@@ -89,6 +89,19 @@ test('computeWeekdayPattern: Ø Minuten je Kalendertag des Wochentags, pct relat
   assert.equal(wd[1].minutes, 0, 'Di leer');
 });
 
+test('computeWeekdayPattern: Zeitraum vor dem ersten Schreibtag zählt nicht in den Nenner', () => {
+  // Fenster Mo 01.06. – So 14.06., geschrieben wird erst ab Mo 08.06.
+  const rows = [{ book_id: 1, date: '2026-06-08', seconds: 3600 }];
+  const today = new Date('2026-06-20T12:00:00');
+  const wd = computeWeekdayPattern(rows, '2026-06-01', '2026-06-14', today);
+  assert.equal(wd[0].occurrences, 1, 'nur der Montag ab dem ersten Schreibtag');
+  assert.equal(wd[0].minutes, 60);
+  // Erster Schreibtag der ganzen Reihe liegt vor dem Fenster: dann zählt das ganze Fenster.
+  const wd2 = computeWeekdayPattern(rows, '2026-06-01', '2026-06-14', today, { firstActiveIso: '2026-05-01' });
+  assert.equal(wd2[0].occurrences, 2);
+  assert.equal(wd2[0].minutes, 30);
+});
+
 test('computeWeekdayPattern: ohne Zeitraum ab dem ersten Schreibtag, heute zaehlt mit', () => {
   // Heute = Mi 2026-06-10. Erster Schreibtag Mo 01.06. → zwei Montage, zwei Mittwoche (inkl. heute).
   const rows = [
@@ -1180,6 +1193,26 @@ test('computeWeekdayGoalRate: Nenner sind alle Kalendertage bis gestern, heute z
   assert.deepEqual(r[2], { dow: 2, days: 2, hits: 1, pct: 50 });
   assert.deepEqual(r[6], { dow: 6, days: 2, hits: 0, pct: 0 });
   assert.equal(computeWeekdayGoalRate(rows, 0), null);
+});
+
+test('computeWeekdayGoalRate: Nenner ab max(Zeitraum-Beginn, erster Schreibtag)', async () => {
+  const { computeWeekdayGoalRate } = await import('../../public/js/cards/my-stats-compute.js');
+  // Zeitraum ab 2026-01-01, erster Schreibtag 2026-06-01 (Mo). Heute 2026-06-15:
+  // Nenner sind nur die zwei Wochen ab dem ersten Schreibtag, nicht fuenf Monate.
+  const rows = [
+    { book_id: 1, date: '2026-06-01', seconds: 1800 },
+    { book_id: 1, date: '2026-06-08', seconds: 1800 },
+  ];
+  const today = new Date('2026-06-15T12:00:00');
+  const r = computeWeekdayGoalRate(rows, 30, '2026-01-01', null, today);
+  assert.deepEqual(r[0], { dow: 0, days: 2, hits: 2, pct: 100 });
+  assert.deepEqual(r[6], { dow: 6, days: 2, hits: 0, pct: 0 });
+  // Erster Schreibtag aus der ganzen Reihe (opts) gewinnt vor den Zeilen.
+  const r2 = computeWeekdayGoalRate(rows, 30, '2026-01-01', null, today, { firstActiveIso: '2026-05-25' });
+  assert.deepEqual(r2[0], { dow: 0, days: 3, hits: 2, pct: 67 });
+  // Zeitraum-Beginn nach dem ersten Schreibtag: Zeitraum gilt.
+  const r3 = computeWeekdayGoalRate(rows, 30, '2026-06-08', null, today, { firstActiveIso: '2026-05-25' });
+  assert.deepEqual(r3[0], { dow: 0, days: 1, hits: 1, pct: 100 });
 });
 
 test('withLiveToday: vorhandene heutige Zeile (Import-Sync) liefert Kapitel/Wortformen, nicht der Vortag', async () => {

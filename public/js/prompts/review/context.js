@@ -82,7 +82,7 @@ function _buildWerkstandBlock(werkstand) {
     : 'Der vorliegende Text kann darum der bisher geschriebene Teil sein statt des ganzen Werks.';
   const ausnahme = sicher
     ? ''
-    : '\n· Liest sich der Text erkennbar als abgeschlossenes Ganzes, bewerte ihn als solches.';
+    : '\n- Liest sich der Text erkennbar als abgeschlossenes Ganzes, bewerte ihn als solches.';
   const ung = werkstand.ungeschrieben;
   const huellen = ung?.namen?.length
     ? `\nNoch angelegt, aber ungeschrieben (${ung.gesamt} Kapitel nach dem bisherigen Text): ${ung.namen.map(n => `«${n}»`).join(', ')}${ung.gesamt > ung.namen.length ? ' …' : ''}.`
@@ -91,13 +91,13 @@ function _buildWerkstandBlock(werkstand) {
 === WERKSTAND: IN ARBEIT ===
 Der Autor hat das Werk NICHT als abgeschlossen markiert.${ziel}
 ${lage}
-· Endet der Text offen – ohne Auflösung, mitten in einem Bogen, einer Szene oder einem Gedankengang –, ist das der
+- Endet der Text offen – ohne Auflösung, mitten in einem Bogen, einer Szene oder einem Gedankengang –, ist das der
   Schreibstand und KEIN Mangel. Bewerte die Achsen, die den Verlauf über das Ganze betreffen,
   an dem, was der bisherige Text aufbaut und verspricht (Exposition, gesetzte Konflikte und
   Fragen, Fallhöhe, Sog). Fehlender Höhepunkt, fehlender Mittelteil oder fehlender Schluss
   sind keine Befunde und drücken die Note nicht.
-· Das gilt nur für das FEHLEN von Teilen: was geschrieben ist, bewertest du mit vollem Massstab.
-· Empfehlungen dürfen sich auf den weiteren Verlauf richten (was der bisherige Text einlösen
+- Das gilt nur für das FEHLEN von Teilen: was geschrieben ist, bewertest du mit vollem Massstab.
+- Empfehlungen dürfen sich auf den weiteren Verlauf richten (was der bisherige Text einlösen
   muss), statt einen Schluss einzufordern.${ausnahme}${huellen}${_geplantTeil(werkstand.geplant)}
 === ENDE WERKSTAND ===
 `;
@@ -112,11 +112,11 @@ ${lage}
 function _geplantTeil(ctx) {
   if (!ctx?.beats?.length) return '';
   const lines = ctx.beats.map(b => {
-    const ort = [b.kapitel && `Kapitel: ${b.kapitel}`, b.akt && `Akt: ${b.akt}`, b.strang && `Strang: ${b.strang}`].filter(Boolean).join(' · ');
+    const ort = [b.kapitel && `Kapitel: ${b.kapitel}`, b.akt && `Akt: ${b.akt}`, b.strang && `Strang: ${b.strang}`].filter(Boolean).join('; ');
     const meta = [
       b.intensitaet ? `Spannung ${b.intensitaet}/5` : '',
       b.im_text == null ? '' : `im Text wiedergefunden: ${b.im_text}×`,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('; ');
     return `- «${b.titel}»${ort ? ` [${ort}]` : ''}${b.beschreibung ? ` – ${b.beschreibung}` : ''}${meta ? `\n    ${meta}` : ''}`;
   });
   const gekappt = ctx.gesamt > ctx.beats.length ? `\n(${ctx.gesamt - ctx.beats.length} weitere nicht gelistet.)` : '';
@@ -228,7 +228,7 @@ function _buildStrukturContextBlock(ctx, { achse = 'struktur' } = {}) {
   if (!ctx || !ctx.geprueft) return '';
   const parts = [];
   const u = ctx.urteile || {};
-  parts.push(`Gesamturteile: ${u.traegt || 0}× trägt · ${u.lueckenhaft || 0}× lückenhaft · ${u.verfehlt || 0}× verfehlt`);
+  parts.push(`Gesamturteile: ${u.traegt || 0}× trägt, ${u.lueckenhaft || 0}× lückenhaft, ${u.verfehlt || 0}× verfehlt`);
 
   if (ctx.proTextsorte?.length) {
     const lines = ctx.proTextsorte.map(t =>
@@ -307,7 +307,7 @@ function _buildMotivContextBlock(ctx) {
     if (m.sollBeats)  soll.push(`${m.sollBeats} Beat(s)`);
     if (m.sollSeiten) soll.push(`${m.sollSeiten} Abschnitt(e)`);
     const sollStr = soll.length ? `geplant verankert an ${soll.join('; ')}` : 'keine konkrete Verankerung geplant';
-    return `- «${m.name}»${thema}${desc}\n    Soll: ${sollStr} · Ist: ${m.istFunde} Fundstelle(n) im Text`;
+    return `- «${m.name}»${thema}${desc}\n    Soll: ${sollStr}; Ist: ${m.istFunde} Fundstelle(n) im Text`;
   });
   parts.push(`Motive (Soll = Plan des Autors, Ist = automatisch im Text gefunden):\n${motifLines.join('\n')}`);
 
@@ -348,14 +348,14 @@ function _planAchse(axes) {
 function _buildPlanContextBlock(ctx, { achse } = {}) {
   if (!ctx || !ctx.beats?.length) return '';
   const lines = ctx.beats.map(b => {
-    const ort = [b.akt && `Akt: ${b.akt}`, b.strang && `Strang: ${b.strang}`].filter(Boolean).join(' · ');
+    const ort = [b.akt && `Akt: ${b.akt}`, b.strang && `Strang: ${b.strang}`].filter(Boolean).join('; ');
     const meta = [
       b.status === 'im_buch' ? 'als eingearbeitet markiert' : 'noch geplant',
       b.figuren?.length ? `Figuren: ${b.figuren.join(', ')}` : '',
       b.orte?.length ? `Orte: ${b.orte.join(', ')}` : '',
       b.intensitaet ? `Spannung ${b.intensitaet}/5` : '',
       b.im_text == null ? '' : `im Text wiedergefunden: ${b.im_text}×`,
-    ].filter(Boolean).join(' · ');
+    ].filter(Boolean).join('; ');
     return `- «${b.titel}»${ort ? ` [${ort}]` : ''}${b.beschreibung ? ` – ${b.beschreibung}` : ''}\n    ${meta}`;
   });
   const gekappt = ctx.gesamt > ctx.beats.length ? `\n(${ctx.gesamt - ctx.beats.length} weitere Beats nicht gelistet.)` : '';
@@ -442,7 +442,7 @@ function _buildWeltContextBlock(ctx, { achse = 'thema' } = {}) {
   }
 
   const b = ctx.bogen || {};
-  parts.push(`Verteilung über den Buchbogen: Anfang ${b.anfang || 0} · Mitte ${b.mitte || 0} · Schluss ${b.schluss || 0}`
+  parts.push(`Verteilung über den Buchbogen: Anfang ${b.anfang || 0}, Mitte ${b.mitte || 0}, Schluss ${b.schluss || 0}`
     + (ctx.ohneKapitelBezug ? ` (${ctx.ohneKapitelBezug} Fakten ohne Kapitelbezug, im Bogen nicht enthalten)` : ''));
 
   const ka = ctx.kapitelAbdeckung || {};
@@ -469,12 +469,12 @@ Technik, Kultur, Historie …). Nutze die Zahlen für die Achse "${achse}", stat
 Dichte des Weltaufbaus zu schätzen — im Mehrfach-Pass ist das die einzige Angabe
 dazu, die nicht durch eine Zusammenfassung gegangen ist.
 DREI EINSCHRÄNKUNGEN, die du mitdenken MUSST:
-· Die Fakten sind automatisch EXTRAHIERT, kein von der Autorin kuratierter Kanon —
+- Die Fakten sind automatisch EXTRAHIERT, kein von der Autorin kuratierter Kanon —
   eine Lücke kann eine Lücke der Extraktion sein, nicht des Buchs.
-· Ein Kapitel ohne etablierten Fakt ist NICHT weltarm: eine Szene, die auf bereits
+- Ein Kapitel ohne etablierten Fakt ist NICHT weltarm: eine Szene, die auf bereits
   Etabliertem spielt, braucht keine neue Weltaussage. Behandle es als Hinweis auf
   eine mögliche Leerstelle, nicht als Befund.
-· Wenige Fakten sind kein Mangel. Ein Kammerspiel etabliert wenig Welt — das ist
+- Wenige Fakten sind kein Mangel. Ein Kammerspiel etabliert wenig Welt — das ist
   eine Form, keine Schwäche. Beurteile die WIRKUNG, nicht die Zahl.
 Verwende den Befund, zähle ihn nicht noch einmal auf.
 

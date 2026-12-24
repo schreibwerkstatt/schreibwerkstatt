@@ -9,7 +9,7 @@
          @click.outside="closeSynonymPicker()">
       <div class="synonym-picker-header">
         <span x-text="$app.t('synonym.picker.titleFor', { word: _synonymWord })"></span>
-        <button type="button" class="btn-close synonym-picker-close" @mousedown.prevent @click="closeSynonymPicker()" :data-tip="$app.t('synonym.close')" :aria-label="$app.t('synonym.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+        <button type="button" class="btn-close synonym-picker-close" @mousedown.prevent @click="closeSynonymPicker({ restoreCaret: true })" :data-tip="$app.t('synonym.close')" :aria-label="$app.t('synonym.close')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
       </div>
 
       <div class="synonym-picker-body">
@@ -26,7 +26,7 @@
                 <template x-for="(s, i) in g" :key="'t'+gi+'-'+i">
                   <button type="button" class="synonym-entry" @mousedown.prevent @click="applySynonym(s)">
                     <span class="synonym-word" x-text="s.wort"></span>
-                    <span x-show="s.hinweis" class="synonym-hint truncate" x-text="s.hinweis"></span>
+                    <span x-show="s.hinweis" class="synonym-hint" x-text="s.hinweis"></span>
                   </button>
                 </template>
               </div>
@@ -47,7 +47,7 @@
             <template x-for="(s, i) in synonymKiList" :key="'k'+i">
               <button type="button" class="synonym-entry" @mousedown.prevent @click="applySynonym(s)">
                 <span class="synonym-word" x-text="s.wort"></span>
-                <span x-show="s.hinweis" class="synonym-hint truncate" x-text="s.hinweis"></span>
+                <span x-show="s.hinweis" class="synonym-hint" x-text="s.hinweis"></span>
               </button>
             </template>
           </div>

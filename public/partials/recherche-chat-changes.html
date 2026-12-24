@@ -91,7 +91,7 @@
             <template x-if="(e.p.fields?.tags || []).length">
               <div class="chat-vorschlag-row">
                 <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.change.field.tags')"></span>
-                <span x-text="e.p.fields.tags.join(' · ')"></span>
+                <span x-text="e.p.fields.tags.join(', ')"></span>
               </div>
             </template>
           </div>

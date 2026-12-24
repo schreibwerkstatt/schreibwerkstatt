@@ -52,6 +52,10 @@ export function buildBlocksFromPages(pages, chapters = null) {
       // Schreiber mitbringt (drafts.js#_restoreBlockDrafts) — der eigene Save
       // mit verlorener Antwort bleibt so auch nach einem Neustart „eigen".
       _draftOwn: null,
+      // `savedAt` des wiederhergestellten Entwurfs, den der Block übernommen
+      // hat (auch von einem anderen Schreiber) — den darf er nach dem Save
+      // räumen (draft-storage.js#clearDraftIfWriter).
+      _draftAdoptedAt: null,
       // Während eines laufenden Saves erneut angefordert (save.js#_enqueueSave).
       _saveAgain: false,
       // Leer-Schutz hält den Block (Knopf «Leer speichern»), bzw. der User hat

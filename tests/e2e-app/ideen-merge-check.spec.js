@@ -100,7 +100,7 @@ test('Board-Liste: zwei markierte Ideen zusammenführen', async ({ page }) => {
   await merge.click();
 
   const field = page.locator('#app-confirm-dialog .confirm-dialog-field');
-  await expect(field).toHaveValue(`${PREFIX}Brief erwähnen · ${PREFIX}Brief der Mutter`);
+  await expect(field).toHaveValue(`${PREFIX}Brief erwähnen; ${PREFIX}Brief der Mutter`);
   await field.fill(`${PREFIX}Brief der Mutter erwähnen`);
   await page.locator('#app-confirm-dialog [x-ref="confirmDialogConfirmBtn"]').click();
 

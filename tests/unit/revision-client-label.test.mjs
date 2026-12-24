@@ -26,7 +26,7 @@ test('per-request device + platform schlaegt das Token (geteiltes Token)', () =>
   // tokenId zeigt auf ein „macclient"-Token, aber der Request kommt von Android.
   const tok = deviceTokens.createDeviceToken({ userEmail: 'dev@x.test', deviceName: 'macclient', platform: 'macos' });
   const label = _clientFromCtx(deviceCtx({ tokenId: tok.id, clientDevice: 'Pixel 8', clientPlatform: 'android' }));
-  assert.strictEqual(label, 'Pixel 8 · Android');
+  assert.strictEqual(label, 'Pixel 8 (Android)');
 });
 
 test('per-request nur Plattform → "<Platform>-App"', () => {
@@ -40,7 +40,7 @@ test('Plattform-Codes werden huebsch gemappt', () => {
 
 test('Fallback auf statische Token-Felder ohne Request-Header', () => {
   const tok = deviceTokens.createDeviceToken({ userEmail: 'dev@x.test', deviceName: 'MacBook', platform: 'macos' });
-  assert.strictEqual(_clientFromCtx(deviceCtx({ tokenId: tok.id })), 'MacBook · macOS');
+  assert.strictEqual(_clientFromCtx(deviceCtx({ tokenId: tok.id })), 'MacBook (macOS)');
 });
 
 test('Browser-Request → User-Agent-Label, kein Device-Pfad', () => {

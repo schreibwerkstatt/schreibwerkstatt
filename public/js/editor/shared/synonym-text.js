@@ -252,14 +252,16 @@ export function isSynonymHotkey(e) {
 
 /** Ziel der Synonymsuche aus der aktuellen Auswahl: markiertes Einzelwort,
  *  sonst das Wort unter dem Caret (die Auswahl wird dann darauf erweitert).
- *  Liefert `{ range, word }` oder null. Der Aufrufer hat schon geprüft, dass
- *  die Auswahl in seinem Editor liegt. */
+ *  Liefert `{ range, word, caret }` oder null; `caret` ist der ursprüngliche
+ *  Caret, wenn die Auswahl erweitert wurde, sonst null (Rückweg:
+ *  restoreSynonymCaret). Der Aufrufer hat schon geprüft, dass die Auswahl in
+ *  seinem Editor liegt. */
 export function synonymTargetFromSelection(sel) {
   if (!sel || sel.rangeCount === 0) return null;
   const r = sel.getRangeAt(0);
   if (!sel.isCollapsed) {
     const word = normalizeSynonymWord(sel.toString());
-    return word ? { range: r.cloneRange(), word } : null;
+    return word ? { range: r.cloneRange(), word, caret: null } : null;
   }
   const node = r.startContainer;
   if (node.nodeType !== Node.TEXT_NODE) return null;
@@ -268,7 +270,35 @@ export function synonymTargetFromSelection(sel) {
   const range = document.createRange();
   range.setStart(node, hit.start);
   range.setEnd(node, hit.end);
+  const caret = r.cloneRange();
   sel.removeAllRanges();
   sel.addRange(range.cloneRange());
-  return { range, word: hit.word };
+  return { range, word: hit.word, caret };
+}
+
+/** Schliesst der Picker ohne Übernahme (Escape, ×, Tastenanschlag), kommt der
+ *  Caret zurück, den synonymTargetFromSelection zur Wortauswahl erweitert hat —
+ *  sonst überschriebe der nächste Anschlag das Wort. Nur solange die Auswahl
+ *  noch genau das Wort ist: hat der Nutzer sie inzwischen selbst gesetzt, bleibt
+ *  sie. Liefert true, wenn zurückgesetzt wurde. */
+export function restoreSynonymCaret(range, caret) {
+  if (!range || !caret || !caret.startContainer?.isConnected) return false;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount !== 1) return false;
+  const cur = sel.getRangeAt(0);
+  try {
+    if (cur.compareBoundaryPoints(Range.START_TO_START, range) !== 0
+      || cur.compareBoundaryPoints(Range.END_TO_END, range) !== 0) return false;
+  } catch { return false; }
+  sel.removeAllRanges();
+  sel.addRange(caret.cloneRange());
+  return true;
+}
+
+/** Taste, die bei offenem Picker nichts am Text ändert und ihn offen lässt:
+ *  reine Modifier. Jede andere Taste, die nicht dem Picker gehört
+ *  (synonymPickerKey), schliesst ihn; stand vorher nur ein Caret, kommt er
+ *  vorher zurück und die Taste wirkt dort statt auf das markierte Wort. */
+export function isSynonymModifierKey(e) {
+  return ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn', 'OS', 'AltGraph'].includes(e?.key);
 }

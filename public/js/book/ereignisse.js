@@ -24,8 +24,13 @@ export const ereignisseMethods = {
     // werden von GET /figures/:book_id mitgeliefert — ohne sie waere hier jedes
     // Ereignis datumslos und das Jahres-Band bliebe bei einem unkonsolidierten
     // Buch leer.
+    // Nur aktive Figuren: eine ausgemusterte (`stale`) behält ihre Lebensereignisse,
+    // steht aber nicht mehr im Text. Die Konsolidierung (db/zeitstrahl.js
+    // #listFigureEventsForTimeline) lässt sie ebenso weg — dasselbe Buch zeigt so
+    // vor und nach der Analyse dieselbe Menge.
     const allEvents = [];
     for (const f of (this.$store.catalog.figuren || [])) {
+      if (f.stale) continue;
       for (const ev of (f.lebensereignisse || [])) {
         allEvents.push({
           datum:        ev.datum || '',
@@ -83,11 +88,12 @@ export const ereignisseMethods = {
     const bookId = this.$store.nav.selectedBookId;
     if (!bookId) return;
     try {
-      const { ereignisse, chronology } = await fetchJson(`/figures/zeitstrahl/${bookId}`);
+      const { ereignisse, chronology, chronologyEstimated } = await fetchJson(`/figures/zeitstrahl/${bookId}`);
       if (!isSelectedBook(bookId)) return;
       // Jahres-Kennzahlen (nur bei book_settings.zeitlinie_real serverseitig
       // berechnet, sonst null → Banner bleibt aus).
       this.$store.catalog.zeitstrahlChronology = chronology || null;
+      this.$store.catalog.zeitstrahlChronologyEstimated = chronologyEstimated || null;
       if (ereignisse) {
         // Server liefert bereits nach derselben Ordnung sortiert (compareEvents
         // spiegelt sein ORDER BY); der Client-Sort ist defensiv gegen

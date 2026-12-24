@@ -15,7 +15,7 @@
     <div class="overview-plot-meta">
       <span x-text="$app.tn('overview.plotActs', overviewPlotStats().acts)"></span>
       <span x-show="overviewPlotStats().threads > 0"
-            x-text="'· ' + $app.tn('overview.plotThreads', overviewPlotStats().threads)"></span>
+            x-text="$app.tn('overview.plotThreads', overviewPlotStats().threads)"></span>
     </div>
 
     <div class="overview-stacked-bar"

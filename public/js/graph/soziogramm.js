@@ -1,6 +1,7 @@
 import { SCHICHT_COLOR, DEFAULT_FONT } from './constants.js';
 import { computeSoziogrammLayout, schichtOf } from './soziogramm-layout.js';
 import { paddedHull } from './soziogramm-hulls.js';
+import { drawPill, pillFontPx } from './canvas-labels.js';
 import { graphPlaceholder, parseColor, rgba, toCss } from '../graph-kit.js';
 import { seriesColor } from '../cards/chart-style.js';
 
@@ -18,7 +19,6 @@ export const soziogrammMethods = {
     // Guard: noch keine Sozialschichten vorhanden → Placeholder statt leerem Graph
     const hasSchicht = figuren.some(f => schichtOf(f) !== 'andere');
     if (!hasSchicht) {
-      if (this._figurenNetwork) { this._figurenNetwork.destroy(); this._figurenNetwork = null; }
       graphPlaceholder(container, window.__app.t('graph.empty.sozialschicht'), 'muted-msg soziogramm-placeholder');
       return;
     }
@@ -35,13 +35,13 @@ export const soziogrammMethods = {
 
     const nodes = new vis.DataSet(figuren.map(f => {
       const { x, y } = posById.get(f.id);
-      return {
+      return this._withRestore({
         ...this._baseNode(f),
         color: this._schichtNodeColor(schichtOf(f)),
         font: this._schichtNodeFont(schichtOf(f)),
         x, y,
         fixed: { x: false, y: true }, // Schicht-Zeile fixieren; waagrecht darf der User ziehen
-      };
+      });
     }));
 
     const { edgeList } = this._buildEdges(/* soziogrammModus */ true);
@@ -61,7 +61,7 @@ export const soziogrammMethods = {
 
     const options = {
       physics: false,
-      layout: { randomSeed: 7 },
+      layout: { improvedLayout: false },
       interaction: { hover: true, tooltipDelay: 100 },
       edges: { smooth: { type: 'curvedCW', roundness: 0.15 } },
     };
@@ -83,19 +83,8 @@ export const soziogrammMethods = {
     const islandRgb = (ix) => parseColor(theme.ink(seriesColor(ix))) || [128, 128, 128];
     const dpr = () => window.devicePixelRatio || 1;
 
-    // Pill mit Text in Bildschirm-Koordinaten (Canvas-Pixel, × dpr).
-    const pill = (ctx, text, x, cY, fs, color) => {
-      const padY = (fs * 0.9) * dpr(), pillH = (fs * 1.6) * dpr();
-      const tw = ctx.measureText(text).width;
-      const px = x, py = cY - padY, pw = tw + 12 * dpr(), ph = pillH, pr = 4 * dpr();
-      ctx.fillStyle = theme.pillBg;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(px, py, pw, ph, pr);
-      else ctx.rect(px, py, pw, ph);
-      ctx.fill();
-      ctx.fillStyle = color;
-      ctx.fillText(text, px + 6 * dpr(), cY);
-    };
+    const pill = (ctx, text, x, cY, fs, color) =>
+      drawPill(ctx, { text, x, cY, fs, dpr: dpr(), bg: theme.pillBg, color });
 
     network.on('beforeDrawing', (ctx) => {
       // 1) Schicht-Bänder + Trennlinien in Netzwerk-Koordinaten
@@ -145,7 +134,7 @@ export const soziogrammMethods = {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       const cHeightCss = ctx.canvas.height / dpr();
-      const fs = Math.max(10, Math.min(15, cHeightCss / 65));
+      const fs = pillFontPx(cHeightCss);
       ctx.font = `bold ${fs * dpr()}px ${DEFAULT_FONT.face}`;
       ctx.textBaseline = 'middle';
       for (const { schicht, y } of bands) {
@@ -183,9 +172,7 @@ export const soziogrammMethods = {
       });
     }
 
-    network.once('afterDrawing', () => network.fit({ nodes: figuren.map(f => f.id) }));
+    this._fitOnFirstDraw(network, figuren.map(f => f.id));
     this._attachTooltip(container);
   },
 };
-
-const toCssRgb = (rgb) => `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;

@@ -446,7 +446,7 @@ const _themaItem = _obj({
   belege: { type: 'array', items: _str },
 });
 const _erzaehlprofilProps = (withKapitel) => ({
-  ...(withKapitel ? { kapitel: _str } : {}),
+  ...(withKapitel ? { kapitel_id: _num, kapitel: _str } : {}),
   perspektive: { type: 'string', enum: ERZAEHLPROFIL_POV_ENUM },
   erzaehlzeit: { type: 'string', enum: ERZAEHLPROFIL_TEMPUS_ENUM },
   erzaehler_figur: _str,

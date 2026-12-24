@@ -285,7 +285,7 @@
     text-align: center;
   }
   :is(.page-content-view, .book-editor-page-body) hr.blog-embed[data-embed-kind="hs-cta"]::after {
-    content: "HubSpot · CTA";
+    content: "HubSpot-CTA";
     color: var(--mc-muted);
     font-size: var(--font-size-sm, 13px);
   }

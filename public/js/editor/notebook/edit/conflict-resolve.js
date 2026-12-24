@@ -115,6 +115,9 @@ export const conflictResolveMethods = {
       this._failResolutionSave(cr, finalHtml, e);
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
+      // Unter dem Modal gesperrter Remote-Pull: nachholen, sobald es zu ist
+      // (ein Folge-Konflikt hält es offen — dann wartet er weiter).
+      this._runPendingPull();
     }
   },
 
@@ -186,6 +189,9 @@ export const conflictResolveMethods = {
     }
     // Während der Rückfrage übernommen oder durch einen Folge-Konflikt ersetzt.
     if (!ok || app.conflictResolution !== cr || app.editSaving) return;
+    // Das Abbrechen lädt den Server-Stand ohnehin frisch — ein unter dem Modal
+    // vorgemerkter Pull ist damit erledigt.
+    app._pullPending = null;
     const el = this._stillEditing(cr.pageId, cr.session) ? this._getEditEl() : null;
     const localHtml = el ? stripLektoratMarks(el.innerHTML) : readDraft(cr.pageId)?.html;
     if (localHtml) writeDraft(`${cr.pageId}:discarded`, localHtml, app.originalHtml, app.currentPage?.updated_at);

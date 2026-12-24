@@ -75,7 +75,7 @@ export const figurenStationenMethods = {
     const parts = [stationZeitraum(s, _t)];
     if (kind === 'berufe' && s.art === 'ausbildung') parts.push(_t('figuren.stationen.art.ausbildung'));
     if (s.ort) parts.push(s.ort);
-    return parts.filter(Boolean).join(' · ');
+    return parts.filter(Boolean).join(', ');
   },
 
   figurStationArtOptionen() {
@@ -208,7 +208,7 @@ export const figurenStationenMethods = {
     if (res?.schonVorhanden) parts.push(tn('figuren.stationen.jobSchonVorhanden', res.schonVorhanden));
     const ohneStellen = (res?.figuren ?? 0) - (res?.mitStellen ?? 0);
     if (ohneStellen > 0) parts.push(tn('figuren.stationen.jobOhneStellen', ohneStellen));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   async runFigurStationenVorschlag() {

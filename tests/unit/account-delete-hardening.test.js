@@ -155,3 +155,25 @@ test('eigenes Buch nicht loeschbar → Konto bleibt, 500 ACCOUNT_DELETE_FAILED m
   assert.equal(appUsers.getUser(email), null);
   assert.equal(db.prepare('SELECT COUNT(*) c FROM books WHERE book_id = ?').get(stuck).c, 0);
 });
+
+// Volltext-Index: Ideen fallen per FK-CASCADE mit dem Konto, am Index (FTS5,
+// ohne FK) vorbei. Ihr Text darf dort nicht mit NULL-User stehen bleiben.
+test('Loeschung raeumt Index-Zeilen mitgeloeschter Ideen im fremden Buch ab', async () => {
+  const search = require('../../lib/search');
+  const owner = 'buchowner@x.test';
+  const email = 'ideen@x.test';
+  appUsers.createUser({ email: owner, displayName: 'Owner' });
+  appUsers.createUser({ email, displayName: 'Ideen' });
+  const bookId = await seedBook(owner, 'Fremdbuch');
+  bookAccess.grantAccess(bookId, email, 'editor', owner);
+  const ts = new Date().toISOString();
+  const ideaId = db.prepare('INSERT INTO ideen (book_id, user_email, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+    .run(bookId, email, 'Geheimer Plan Zebrafink', ts, ts).lastInsertRowid;
+  search.upsertIdea(ideaId);
+  assert.equal(search.query('Zebrafink', { bookId, kinds: ['idea'] }).hits.length, 1);
+
+  await accountDelete.deleteAccount(email);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM ideen WHERE id = ?').get(ideaId).c, 0, 'Idee per CASCADE weg');
+  assert.equal(search.query('Zebrafink', { bookId, kinds: ['idea'] }).hits.length, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM search_trigram WHERE kind = 'idea' AND entity_id = ?").get(ideaId).c, 0);
+});

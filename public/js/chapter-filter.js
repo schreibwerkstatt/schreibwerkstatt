@@ -53,11 +53,13 @@ export function buildKapitelNumbers(tree) {
   return nums;
 }
 
-/** Auswertungs-Label eines Kapitels: Nummer vor dem Namen («12 · Name»). Ohne
+/** Auswertungs-Label eines Kapitels: Nummer vor dem Namen («12. Name»). Ohne
  *  Nummer (Kapitel unbekannt) bleibt der Name. */
 export function numberedKapitelLabel(num, name) {
   if (!name) return num ? String(num) : '';
-  return num ? `${num} · ${name}` : name;
+  if (!num) return name;
+  // Wie im Inhaltsverzeichnis: «12. Titel», mehrstufig ohne Schlusspunkt («1.2 Titel»).
+  return `${num}${String(num).includes('.') ? '' : '.'} ${name}`;
 }
 
 /** Combobox-Optionen aus IDs: dedupliziert, in Buchreihenfolge (`idxOf`), Label

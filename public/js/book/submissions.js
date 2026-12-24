@@ -18,6 +18,15 @@ export const LESEPROBE_COUNT_KEY = Object.freeze({
 });
 // Status ohne ausstehende Antwort: Nachfassen ist dort gegenstandslos.
 export const CLOSED_SUBMISSION_STATUSES = ['zusage', 'absage', 'keine_antwort', 'zurueckgezogen'];
+// Status, mit denen der Text gerade hinausgeht bzw. hinausging: nur sie belegen
+// ein leeres Versanddatum mit heute vor und frieren eine Fassung ein. Nicht
+// «zurückgezogen» (oft vor dem Versand) und nicht «keine Antwort» (der Versand
+// liegt lange zurück, der heutige Text ist nicht der verschickte).
+export const SENT_SUBMISSION_STATUSES = ['gesendet', 'angefordert', 'zusage', 'absage'];
+
+export function isSentSubmissionStatus(status) {
+  return SENT_SUBMISSION_STATUSES.includes(status);
+}
 
 // Plakette je Status (DESIGN.md «Badges»): Erfolg grün, Absage rot, eine
 // Anforderung (Agentur will mehr lesen) ist die gute Nachricht unterwegs.
@@ -81,7 +90,7 @@ export function draftFromSubmission(s) {
     expected_updated_at: s.updated_at || null,
     // Eingefroren wird nur der Text, der gerade hinausgeht: eine geplante
     // Einreichung ohne Fassung, die jetzt auf «gesendet» o. ä. wechselt
-    // (submissionBody sendet `freeze` nur ohne «geplant»). Eine längst gesendete
+    // (submissionBody sendet `freeze` nur bei SENT_SUBMISSION_STATUSES). Eine längst gesendete
     // Einreichung ohne Fassung bekäme sonst still den heutigen Text — der Haken
     // im Formular bleibt für den bewussten Fall.
     freeze: s.status === 'geplant' && !s.snapshot_id,
@@ -115,7 +124,7 @@ export function submissionBody(d) {
     response_on: opt(d.response_on),
     notes: opt(d.notes),
     leseprobe: submissionLeseprobe(d),
-    freeze: !!d.freeze && d.status !== 'geplant',
+    freeze: !!d.freeze && isSentSubmissionStatus(d.status),
     ...(d.expected_updated_at ? { expected_updated_at: d.expected_updated_at } : {}),
   };
 }
@@ -191,11 +200,12 @@ export function submissionDateIssue(d) {
 }
 
 /** Felder, die ein Statuswechsel mitbringt, solange sie leer sind: wer auf
- *  «gesendet» o. ä. stellt, hat heute verschickt; wer eine Antwort einträgt,
- *  hat sie heute bekommen. Vorhandene Daten bleiben. */
+ *  einen Versand-Status (SENT_SUBMISSION_STATUSES) stellt, hat heute
+ *  verschickt; wer eine Antwort einträgt, hat sie heute bekommen. Vorhandene
+ *  Daten bleiben. Spiegel: routes/submissions.js#_freezePayload. */
 export function statusDateDefaults(s, status, todayIso) {
   const out = {};
-  if (status !== 'geplant' && !s.sent_on) out.sent_on = todayIso;
+  if (isSentSubmissionStatus(status) && !s.sent_on) out.sent_on = todayIso;
   if (RESPONSE_STATUSES.includes(status) && !s.response_on) out.response_on = todayIso;
   return out;
 }
@@ -205,7 +215,7 @@ export function statusDateDefaults(s, status, todayIso) {
  *  geplante Einreichung ohne Fassung jetzt hinausgeht. */
 export function quickStatusBody(s, status, todayIso) {
   const body = { status, ...statusDateDefaults(s, status, todayIso) };
-  if (s.status === 'geplant' && status !== 'geplant' && !s.snapshot_id) body.freeze = true;
+  if (s.status === 'geplant' && isSentSubmissionStatus(status) && !s.snapshot_id) body.freeze = true;
   if (s.updated_at) body.expected_updated_at = s.updated_at;
   return body;
 }

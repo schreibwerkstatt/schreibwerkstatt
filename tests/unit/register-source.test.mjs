@@ -13,7 +13,7 @@ test('utm-/ref-Parameter schlagen Referer und src', () => {
     referer: 'https://www.google.com/search?q=geheim',
     ownHost: 'app.example.com',
   });
-  assert.equal(s, 'utm_source=newsletter · utm_campaign=herbst');
+  assert.equal(s, 'utm_source=newsletter, utm_campaign=herbst');
   assert.equal(deriveSource({ query: { ref: 'mastodon' } }), 'ref=mastodon');
 });
 

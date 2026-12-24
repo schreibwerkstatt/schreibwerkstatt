@@ -15,8 +15,9 @@
 //   - Eingesetzt wird Klartext (`replaceInHtml` maskiert), nie Markup aus dem
 //     öffentlichen Reader; eine Stelle, die einen Quellen-Chip oder Querverweis
 //     umschliesst, blockt `replaceInHtml` selbst.
-//   - Word-Rückläufer (docs/word-review.md) kennen zwei weitere Arten:
-//     `insert_after` (neue Absätze hinter dem Block) und `delete_block`.
+//   - Word-Rückläufer (docs/word-review.md) kennen drei weitere Arten:
+//     `insert_after`/`insert_before` (neue Absätze hinter/vor dem Block) und
+//     `delete_block`.
 
 import { countInHtml, replaceInHtml, escHtml } from '../utils.js';
 
@@ -24,27 +25,55 @@ const normText = (t) => String(t || '').replace(/\s+/g, ' ').trim();
 
 // Word-Rücklauf (docs/word-review.md), Art «neuer Absatz»: Absätze (durch
 // Leerzeile getrennt) als Klartext-<p> hinter dem Ankerblock. Schon da, wenn
-// die Folgeblöcke genau diese Texte tragen. data-bid vergibt der Speicherpfad.
+// die Folgeblöcke genau diese Texte tragen. data-bid vergibt der Speicherpfad
+// — ein Absatz ohne ID direkt hinter dem Block ist darum einer, den ein
+// früherer Vorschlag desselben ungespeicherten Durchgangs eingesetzt hat
+// («Alle annehmen»): der nächste Vorschlag am selben Block setzt sich dahinter,
+// sonst kämen mehrere Einfügungen in umgekehrter Reihenfolge an.
+const inserted = (el) => el && el.tagName === 'P' && !el.hasAttribute('data-bid');
+const linesAt = (start, lines) => {
+  let next = start;
+  return lines.every((line) => { const ok = next && normText(next.textContent) === line; next = next?.nextElementSibling; return ok; });
+};
+const splitLines = (replacement) => String(replacement || '').split(/\n{2,}/).map(normText).filter(Boolean);
+const plainP = (block, line) => { const p = block.ownerDocument.createElement('p'); p.textContent = line; return p; };
 function insertAfter(block, replacement, root) {
-  const lines = String(replacement || '').split(/\n{2,}/).map(normText).filter(Boolean);
+  const lines = splitLines(replacement);
   if (!lines.length) return { reason: 'blocked' };
-  let next = block.nextElementSibling;
-  if (lines.every((line) => { const ok = next && normText(next.textContent) === line; next = next?.nextElementSibling; return ok; })) {
-    return { reason: 'alreadyApplied' };
-  }
   let anchor = block;
+  while (inserted(anchor.nextElementSibling)) {
+    if (linesAt(anchor.nextElementSibling, lines)) return { reason: 'alreadyApplied' };
+    anchor = anchor.nextElementSibling;
+  }
+  if (linesAt(anchor.nextElementSibling, lines)) return { reason: 'alreadyApplied' };
   for (const line of lines) {
-    const p = block.ownerDocument.createElement('p');
-    p.textContent = line;
+    const p = plainP(block, line);
     anchor.after(p);
     anchor = p;
   }
   return { html: root.innerHTML };
 }
 
+// Art «neuer Absatz davor» (Einfügung nach einem Kapitel-/Abschnittstitel):
+// Klartext-<p> direkt vor dem Ankerblock. Jeder weitere Vorschlag desselben
+// Durchgangs setzt sich ebenfalls direkt davor, also hinter die früher
+// eingefügten — Anlage-Reihenfolge = Text-Reihenfolge. Schon da, wenn die
+// Absätze unmittelbar vor dem Block oder in der Reihe ID-loser Absätze davor
+// stehen.
+function insertBefore(block, replacement, root) {
+  const lines = splitLines(replacement);
+  if (!lines.length) return { reason: 'blocked' };
+  let el = block.previousElementSibling;
+  for (let steps = 0; el && (steps < lines.length || inserted(el)); steps++, el = el.previousElementSibling) {
+    if (linesAt(el, lines)) return { reason: 'alreadyApplied' };
+  }
+  for (const line of lines) block.before(plainP(block, line));
+  return { html: root.innerHTML };
+}
+
 /**
  * @param {string} pageHtml  aktueller Abschnitt (frisch geladen)
- * @param {{ bid: string, quote: string, replacement: string, kind?: 'replace'|'insert_after'|'delete_block' }} s
+ * @param {{ bid: string, quote: string, replacement: string, kind?: 'replace'|'insert_after'|'insert_before'|'delete_block' }} s
  * @returns {{ html: string } | { reason: 'blockGone'|'quoteGone'|'ambiguous'|'blocked'|'alreadyApplied' }}
  */
 export function applySuggestionToHtml(pageHtml, { bid, quote, replacement, kind = 'replace' }) {
@@ -65,6 +94,7 @@ export function applySuggestionToHtml(pageHtml, { bid, quote, replacement, kind 
   }
   if (!block) return { reason: 'blockGone' };
   if (kind === 'insert_after') return insertAfter(block, replacement, root);
+  if (kind === 'insert_before') return insertBefore(block, replacement, root);
   const needle = String(quote || '');
   if (!needle.trim()) return { reason: 'quoteGone' };
   const blockHtml = block.outerHTML;
@@ -88,6 +118,15 @@ export function applySuggestionToHtml(pageHtml, { bid, quote, replacement, kind 
   if (!fresh) return { reason: 'blocked' };
   block.replaceWith(fresh);
   return { html: root.innerHTML };
+}
+
+/**
+ * Reihenfolge für das Anwenden mehrerer Vorschläge (comment-suggestion-bulk.js):
+ * nach Anlage (ID). Bei Einfügungen am selben Block ist das die Reihenfolge im
+ * Text — ein Word-Rücklauf legt seine Zeilen in Dokument-Reihenfolge an.
+ */
+export function sortSuggestionsForApply(list) {
+  return [...(list || [])].sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
 }
 
 /** i18n-Key der Abbruch-Meldung (`share.comments.suggestion.*`). */

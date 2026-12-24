@@ -28,10 +28,13 @@ const { aiTry, augmentConcurrency, augmentMaxTokens, augmentVersionTag, sha1, tr
 const REVERSE_PROMPTS_PER_PAGE_DEFAULT = 4;
 
 // Namensformen einer Figur, nach denen in Fragen und Antworten gesucht wird:
-// Name ohne Klammerzusatz, Kurzname, Vorname (ab drei Zeichen).
+// Name ohne Klammerzusatz (immer, auch «Bo»), dazu Kurzname und Vorname ab
+// drei Zeichen — eine kurze Teilform träfe sonst zu viel fremden Text. Leer nur,
+// wenn der Name ausschliesslich aus einem Klammerzusatz besteht.
 function nameForms(f) {
   const full = String(f?.name || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
-  return [...new Set([full, String(f?.kurzname || '').trim(), full.split(' ')[0]])].filter(n => n.length >= 3);
+  const parts = [String(f?.kurzname || '').trim(), full.split(' ')[0]].filter(n => n.length >= 3);
+  return [...new Set([full, ...parts].filter(Boolean))];
 }
 const FACT_QA_PER_ENTITY_DEFAULT = 4;
 
@@ -134,6 +137,9 @@ async function buildFactQASamples(ctx) {
   // Figuren — strukturiertes Profil mit Lebensereignissen + Kapitel-Auftritten.
   for (const f of figRows) {
     if (!f.name || !f.name.trim()) continue;
+    // Ohne Namensform fiele jede Frage am Namensfilter unten durch: kein KI-Call.
+    const figNames = nameForms(f);
+    if (!figNames.length) continue;
     const events = (eventsByFigPk.get(f.pk) || []).slice(0, 12);
     const chapters = (appearancesByFigPk.get(f.pk) || []).slice(0, 12);
     const json = {
@@ -154,7 +160,7 @@ async function buildFactQASamples(ctx) {
       scopeKey: `figur:${f.fig_id || f.pk}`,
       unit: f.fig_id ? 'fig:' + f.fig_id : null,
       kindLabel: langIsEn ? 'character' : 'Figur',
-      names: nameForms(f),
+      names: figNames,
       json,
     });
   }

@@ -132,7 +132,7 @@ export function buildBewertungLektoratPrompt(text, {
     pageName && `Abschnitt: «${pageName}»`,
     profil === 'journalistisch' && textsorte && `Textsorte: «${textsorteLabel(textsorte)}»`,
   ].filter(Boolean);
-  const metaBlock = meta.length ? `\nVerortung im Buch: ${meta.join(' · ')}\n` : '';
+  const metaBlock = meta.length ? `\nVerortung im Buch: ${meta.join('; ')}\n` : '';
   const povBlock = fach ? '' : _buildErzaehlformBlock(erzaehlperspektive, erzaehlzeit, buchtyp, 'lektorat');
   const { nachbarBlock, schreibfrontBlock } = _buildNachbarBlocks({
     previousExcerpt, nextExcerpt, previousChapter, nextChapter, schreibfront,

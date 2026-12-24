@@ -32,8 +32,8 @@ Oben in der Karte wählen Reiter das Ziel (`?target=export|submission`, Default 
 | Stufe | Signal (`kind`) | Quelle |
 |---|---|---|
 | hint | `exposeMissing`: kein Exposé zu diesem Buch | `book_exposes` (jüngstes des Users); entfällt bei Buchtypen ohne Exposé (`EXPOSE_HIDDEN_BUCHTYPEN`) |
-| hint | `exposeStale`: Abschnitte seit dem letzten Exposé bearbeitet (Zahl = Abschnitte mit `updated_at` nach dem Exposé) | dito |
-| hint | `contactMissing`: keine Kontaktdaten im Konto | `app_users.contact_json` ([einreichungen.md](einreichungen.md#kontaktdaten)) |
+| hint | `exposeStale`: Abschnitte seit dem letzten Exposé bearbeitet (Zahl = Abschnitte mit `updated_at` nach `checked_at` des Laufs; ein Lauf mit unveränderter Eingabe bestätigt das Exposé, [expose.md](expose.md)) | dito |
+| hint | `contactMissing`: keine Kontaktdaten beim Buch-Owner, also keine in den Unterlagen. Für andere Betrachter trägt die Zeile `foreign: true` und keine Aktion: sie können die Daten des Owners nicht nachtragen | `app_users.contact_json` des Owners über [lib/book-contact.js](../lib/book-contact.js) ([einreichungen.md](einreichungen.md#kontaktdaten)) |
 
 Die Aktionen führen zum Exposé-Reiter der Buch-Einstellungen bzw. zu den Kontaktdaten im Profil. Der Hinweisstreifen nimmt das Ziel der Karte, in der er steht (`STRIP_HOSTS`): in den Exporten `export`, in den Einreichungen `submission`. Der Store hält einen Stand für ein Buch und ein Ziel; wechselt eines davon, lädt er neu.
 
@@ -51,6 +51,7 @@ Ideen sind user-privat. Jeder sieht nur die eigenen offenen Ideen. Kommentare un
 
 - Route `GET /druckreife/:book_id?target=…` ([routes/druckreife.js](../routes/druckreife.js)): Viewer-Guard über `aclParamGuard`, Log-Zeile mit Zählern. Die Route läuft synchron ohne Job, weil keine KI beteiligt ist.
 - Aggregator [lib/druckreife.js](../lib/druckreife.js)#`computeDruckreife` liefert `{ items, counts: { block, hint }, scope: { pages, excludedChapters }, journalistic, target }`. Buchinhalte liest er nur über die Content-Store-Facade, die Abfrage der Kommentare mit Namen liegt in [db/druckreife.js](../db/druckreife.js).
+- **Cache des Textscans:** teuer ist nur der Scan des Seiten-HTML (Todos, Belege, leere Abschnitte, Querverweise; `loadPagesBatch` + linkedom). Sein Ergebnis liegt im Prozess (LRU, `SCAN_CACHE_MAX` = 32 Bücher, ein Eintrag je Buch), Schlüssel ist ein Hash über die vollständigen Zeilen aus `listChapters`/`listPages` (Reihenfolge, Ausschluss, Hierarchie, `updated_at` jedes Abschnitts, also auch Löschen und Verschieben) und die dem Buch zugeordneten Quellen-IDs. Mehr hängt am Scan nicht. Alles Übrige (Publikation, Stand, Kommentare, Ideen, Exposé, Kontakt, «fertig») ist billig, hängt am Betrachter oder am Ziel und wird je Aufruf frisch gelesen — darum teilen beide Ziele und alle Betrachter eines Buchs den Eintrag. Ist ein Abschnitt nicht ladbar, wird nichts gemerkt. Die ACL prüft die Route vorher.
 - Frontend: Sektionen, Zeilentexte und Sprungziele in [public/js/book/druckreife.js](../public/js/book/druckreife.js), die Karte in [druckreife-card.js](../public/js/cards/druckreife-card.js) mit [druckreife.html](../public/partials/druckreife.html), die Daten im Store [druckreife-store.js](../public/js/cards/druckreife-store.js).
 - Hinweisstreifen: das Fragment [druckreife-strip.html](../public/partials/druckreife-strip.html) per `<!-- @include druckreife-strip -->` in PDF-, EPUB-, Word-Export und Einreichungen. Er lädt höchstens einmal pro Minute nach (`STRIP_MAX_AGE_MS`) und verschwindet, wenn nichts offen ist.
 
@@ -59,5 +60,5 @@ Ein neues Signal braucht neben dem `items.push` in lib/druckreife.js einen Eintr
 ## Tests
 
 - [tests/unit/druckreife.test.mjs](../tests/unit/druckreife.test.mjs): Abgleich der Kinds zwischen Server und Karte, i18n-Keys, Sektionen, Sprung-Snippet, Aktionen, Streifentext.
-- [tests/integration/druckreife.test.js](../tests/integration/druckreife.test.js): jedes Signal im Export-Umfang, das Ziel Einreichung (Exposé fehlt/veraltet, Kontakt fehlt, ohne Cover/ISBN), Sichtbarkeit (Viewer, Fremder 403), Sammelhinweis ohne Stand.
+- [tests/integration/druckreife.test.js](../tests/integration/druckreife.test.js): jedes Signal im Export-Umfang, das Ziel Einreichung (Exposé fehlt/veraltet, bestätigt durch unveränderten Lauf, Kontakt des Owners fehlt), Sichtbarkeit (Viewer, Fremder 403), Sammelhinweis ohne Stand, Cache des Textscans (Treffer, verworfen bei Bearbeiten/Löschen/Ausschluss/Quelle).
 - Die Karte öffnet `npm run test:smoke` über `EXCLUSIVE_CARDS`.

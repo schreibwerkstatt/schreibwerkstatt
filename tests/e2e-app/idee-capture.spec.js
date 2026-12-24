@@ -129,7 +129,7 @@ test('Zusammengeführte Idee zeigt jede Herkunft ihrer Teile im Board', async ({
 
     await page.evaluate((id) => { location.hash = `#book/${id}/ideen`; }, bookId);
     const boardCard = page.locator('#ideen-board-card');
-    const label = `${await tr(page, 'ideen.source.chat_book')} · ${await tr(page, 'ideen.source.continuity')}`;
+    const label = `${await tr(page, 'ideen.source.chat_book')}, ${await tr(page, 'ideen.source.continuity')}`;
     await expect(boardCard.locator(`[data-idee-card-id="${a.id}"] .idee-source`)).toHaveText(label, { timeout: 20000 });
     await boardCard.evaluate((el) => window.Alpine.$data(el).setView('list'));
     await expect(boardCard.locator(`tr[data-idee-row-id="${a.id}"] .idee-source`)).toHaveText(label);

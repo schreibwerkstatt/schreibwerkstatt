@@ -57,6 +57,7 @@ export function registerCatalogStore() {
     // Abgeleitete Jahres-Kennzahlen der Zeitstrahl-Ansicht (nur bei
     // book_settings.zeitlinie_real befüllt, sonst null). Siehe ereignisse.js.
     zeitstrahlChronology: null,
+    zeitstrahlChronologyEstimated: null,
     // Kanonische Zeitstrahl-Daten (zeitstrahl_events) sind geladen. Verhindert,
     // dass der figuren-basierte Fallback (_buildGlobalZeitstrahl) die vom Server
     // geladene SSoT überschreibt — sonst clobbert ein paralleles loadFiguren die
@@ -71,6 +72,7 @@ export function registerCatalogStore() {
       this.szenen = [];
       this.globalZeitstrahl = [];
       this.zeitstrahlChronology = null;
+      this.zeitstrahlChronologyEstimated = null;
       this.zeitstrahlServerLoaded = false;
     },
   });

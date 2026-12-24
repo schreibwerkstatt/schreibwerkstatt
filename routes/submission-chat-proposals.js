@@ -110,6 +110,8 @@ function _submissionGone(p, bookId) {
 router.use('/', makeChatProposalStatusRouter({
   kinds: ['research'],
   accepts: (p) => SUBMISSION_TYPES.has(p?.type),
+  // Übernehmen läuft über POST /chat-proposal/apply (Server legt an); hier nur der Status.
+  actions: ['discarded', 'reopen'],
   appliedExists: (p, { bookId }) => (p?.type === 'submission_create' ? !_submissionGone(p, bookId) : undefined),
 }));
 

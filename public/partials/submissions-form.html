@@ -97,9 +97,9 @@
                 data-spellcheck="spelling"></textarea>
     </div>
 
-    <!-- Einfrieren: nur, solange noch keine Fassung verknüpft ist und die
-         Einreichung nicht bloss geplant ist (der Server prüft dasselbe). -->
-    <div class="card-form-row" x-show="subDraft.status !== 'geplant' && !subEditingRow()?.snapshot_id" x-cloak>
+    <!-- Einfrieren: nur, solange noch keine Fassung verknüpft ist und der
+         Status ein Versand-Status ist (der Server prüft dasselbe). -->
+    <div class="card-form-row" x-show="subIsSentStatus(subDraft.status) && !subEditingRow()?.snapshot_id" x-cloak>
       <span class="card-form-label"></span>
       <div x-data="toggleSwitch({ label: () => $app.t('submissions.field.freeze'), desc: () => $app.t('submissions.field.freeze.desc') })"
            x-modelable="value" x-model="subDraft.freeze"></div>

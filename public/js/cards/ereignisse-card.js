@@ -12,7 +12,7 @@
 // Subtyp, Band-Geometrie, Event-Modell) und wird hier re-exportiert, damit
 // Tests und Konsumenten einen Einstieg behalten.
 import { setupCardLifecycle } from './card-lifecycle.js';
-import { hasEventYear, formatEventDateParts } from './ereignisse/date.js';
+import { hasEventYear, formatEventDateParts, validYear } from './ereignisse/date.js';
 import { subtypIcon, bandMarkerColor, eventSpanYears, POINT_SUBTYPES } from './ereignisse/subtyp.js';
 import {
   buildTimelineItems, timelineBounds, layoutBandItems, bandAxisTicks, buildBandModel,
@@ -46,8 +46,23 @@ export function eventSearchText(ev) {
   ].filter(Boolean).join('\n').toLowerCase();
 }
 
-export function applyEreignisseFilters(events, { suche = '', figurId = '', subtyp = '', kapitelId = '', seiteId = '' } = {}) {
+// Jahres-Zoom (Klick auf einen „+N"-Marker des Bands): Ereignisse, deren Jahr oder
+// Spanne den Zeitraum [jahrVon..jahrBis] berührt. Undatierte fallen dabei weg —
+// der Zoom ist eine Frage an die Achse. '' = kein Zoom.
+function _inYearRange(ev, von, bis) {
+  const y = validYear(ev.datum_year);
+  if (y === null) return false;
+  const ye = validYear(ev.datum_ende_year);
+  const end = ye !== null && ye > y ? ye : y;
+  return y <= bis && end >= von;
+}
+
+export function applyEreignisseFilters(events, { suche = '', figurId = '', subtyp = '', kapitelId = '', seiteId = '', jahrVon = '', jahrBis = '' } = {}) {
   let result = events || [];
+  const von = validYear(Number(jahrVon)), bis = validYear(Number(jahrBis));
+  if (jahrVon !== '' && jahrBis !== '' && von !== null && bis !== null) {
+    result = result.filter(ev => _inYearRange(ev, Math.min(von, bis), Math.max(von, bis)));
+  }
   if (suche) {
     const q = suche.toLowerCase();
     result = result.filter(ev => eventSearchText(ev).includes(q));
@@ -85,6 +100,10 @@ export function registerEreignisseCard() {
     eventEditBusy: false,
     eventEditError: '',
     eventEditMessage: '',
+    _msgTimer: null,
+    // Chronologie-Banner: nur sicher datierte Ereignisse (Default) oder auch
+    // geschätzte («ca.», aus dem Alter abgeleitet).
+    chronoEstimated: false,
     // Liste rendert schrittweise (list-window.js): bei ~1000 Ereignissen sonst Sekunden Main-Thread.
     ...listWindowState(),
     // Aktionsmenü je Ereignis (action-menu.js); Ziel = Index in filteredEreignisse()
@@ -143,6 +162,7 @@ export function registerEreignisseCard() {
     },
 
     destroy() {
+      clearTimeout(this._msgTimer);
       this.closeActionMenu();
       this._bandRO?.disconnect();
       this._bandRO = null;
@@ -226,10 +246,43 @@ export function registerEreignisseCard() {
       const events = Alpine.store('catalog').globalZeitstrahl;
       const f = Alpine.store('catalogUi').ereignisseFilters;
       const suche = f.suche ?? '', figurId = f.figurId ?? '', subtyp = f.subtyp ?? '';
+      const jahrVon = f.jahrVon ?? '', jahrBis = f.jahrBis ?? '';
       const kapitelId = activeFilterId(f.kapitelId, this.ereignisseKapitelOptionen());
       const seiteId = kapitelId ? activeFilterId(f.seiteId, this.ereignisseSeitenOptionen()) : '';
-      return this._memo('filtered', [events, suche, figurId, kapitelId, seiteId, subtyp],
-        () => applyEreignisseFilters(events, { suche, figurId, kapitelId, seiteId, subtyp }));
+      return this._memo('filtered', [events, suche, figurId, kapitelId, seiteId, subtyp, jahrVon, jahrBis],
+        () => applyEreignisseFilters(events, { suche, figurId, kapitelId, seiteId, subtyp, jahrVon, jahrBis }));
+    },
+
+    // Jahres-Zoom: Anzeige-Label des aktiven Zeitraums ('' = kein Zoom).
+    yearZoomLabel() {
+      const f = Alpine.store('catalogUi').ereignisseFilters;
+      if (f.jahrVon === '' || f.jahrVon == null || f.jahrBis === '' || f.jahrBis == null) return '';
+      return String(f.jahrVon) === String(f.jahrBis)
+        ? String(f.jahrVon)
+        : window.__app.t('events.span', { start: f.jahrVon, ende: f.jahrBis });
+    },
+    clearYearZoom() {
+      const f = Alpine.store('catalogUi').ereignisseFilters;
+      f.jahrVon = ''; f.jahrBis = '';
+    },
+
+    // Chronologie des Banners nach Umschalter (sicher / inkl. geschätzter).
+    chronology() {
+      const c = Alpine.store('catalog');
+      return this.chronoEstimated ? (c.zeitstrahlChronologyEstimated || null) : (c.zeitstrahlChronology || null);
+    },
+    // Der Umschalter lohnt nur, wenn die geschätzten Ereignisse etwas ändern.
+    chronologyHasEstimated() {
+      const c = Alpine.store('catalog');
+      return !!c.zeitstrahlChronologyEstimated
+        && JSON.stringify(c.zeitstrahlChronologyEstimated) !== JSON.stringify(c.zeitstrahlChronology);
+    },
+
+    // Kurze Bestätigung oben in der Karte; verschwindet nach ein paar Sekunden.
+    _flashMessage(msg) {
+      clearTimeout(this._msgTimer);
+      this.eventEditMessage = msg;
+      this._msgTimer = setTimeout(() => { this.eventEditMessage = ''; }, 8000);
     },
 
     // Auswahl-Schlüssel eines Ereignisses: die DB-ID, im Figuren-Fallback (ohne
@@ -366,8 +419,35 @@ export function registerEreignisseCard() {
       return style;
     },
 
+    // Tipp/Label eines „+N"-Markers: Anzahl + Zeitraum + was der Klick tut.
+    bandMoreLabel(m) {
+      const app = window.__app;
+      const range = m.yearFrom === m.yearTo ? String(m.yearFrom) : app.t('events.span', { start: m.yearFrom, ende: m.yearTo });
+      // Schon auf genau diese Jahre gezoomt: der Klick springt zur Liste (onBandMarkerClick).
+      const f = Alpine.store('catalogUi').ereignisseFilters;
+      const zoomed = String(f.jahrVon) === String(m.yearFrom) && String(f.jahrBis) === String(m.yearTo);
+      return app.tn(zoomed ? 'events.timelineClusterJump' : 'events.timelineCluster', m.count, { range });
+    },
+
     // Klick auf einen Band-Marker → zum Listeneintrag scrollen + hervorheben.
-    onBandMarkerClick(index) {
+    // „+N"-Marker zoomen stattdessen auf ihre Jahre: Band und Liste zeigen dann nur
+    // diesen Zeitraum, die gebündelten Ereignisse werden einzeln sichtbar. Ist
+    // genau dieser Zeitraum schon gezoomt (ein Jahr mit mehr Ereignissen als
+    // Spuren), springt der Klick zum ersten verborgenen Ereignis der Liste.
+    onBandMarkerClick(m) {
+      if (m?.kind === 'more' && m.yearFrom != null) {
+        const f = Alpine.store('catalogUi').ereignisseFilters;
+        if (String(f.jahrVon) !== String(m.yearFrom) || String(f.jahrBis) !== String(m.yearTo)) {
+          const ev = this.filteredEreignisse()[m.id];
+          f.jahrVon = m.yearFrom; f.jahrBis = m.yearTo;
+          this.$nextTick(() => {
+            const idx = ev ? this.filteredEreignisse().indexOf(ev) : -1;
+            if (idx >= 0) { this._selectEventAt(idx); this.scrollToEventIndex(idx); }
+          });
+          return;
+        }
+      }
+      const index = typeof m === 'object' ? m.id : m;
       this._selectEventAt(index);
       this.scrollToEventIndex(index);
     },

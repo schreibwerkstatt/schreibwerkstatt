@@ -160,7 +160,9 @@ test('Konflikt-Modal: kein Abbruch per Klick daneben, kein Hintergrund-Save, Abb
   try {
     await caretAfter(page, 'Alpha gemeinsamer');
     await page.keyboard.type(' LOKAL');
-    expect(await remoteReplace(page, pageId, 'Alpha gemeinsamer', 'Alpha FERN gemeinsamer')).toBe(200);
+    // Beide fügen an derselben Stelle ein: echte Überlappung, die auch der
+    // Wort-Merge nicht auflöst.
+    expect(await remoteReplace(page, pageId, 'Alpha gemeinsamer', 'Alpha gemeinsamer FERN')).toBe(200);
     await page.evaluate(() => window.__app.saveEdit());
     await expect(page.locator('.conflict-modal')).toBeVisible();
 
@@ -207,7 +209,7 @@ test('Konflikt-Modal: kein Abbruch per Klick daneben, kein Hintergrund-Save, Abb
     await page.locator('.conflict-modal__actions button').first().click();
     await page.locator('#app-confirm-dialog .confirm-dialog-btn--danger').click();
     await expect(page.locator('.conflict-modal')).toBeHidden();
-    await expect(page.locator(EDIT_SEL)).toContainText('Alpha FERN gemeinsamer');
+    await expect(page.locator(EDIT_SEL)).toContainText('Alpha gemeinsamer FERN');
     // Die Sicherung liegt bestätigt in IndexedDB; localStorage ist nur der
     // synchrone Vorlauf (editor/draft-storage.js) — beide Ablagen lesen.
     await expect.poll(() => page.evaluate(async (pid) => {

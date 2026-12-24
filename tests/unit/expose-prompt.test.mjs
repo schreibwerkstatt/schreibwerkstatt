@@ -54,7 +54,7 @@ test('Roman-Prompt: Eckdaten als Fakten, Figurenkatalog mit IDs, Volltext, Synop
   assert.match(p, /<eckdaten>/);
   assert.match(p, /Umfang: ca\. 312 Normseiten/);
   assert.match(p, /noch nicht abgeschlossen/);
-  assert.match(p, /\[id=fig_1\] Anna — hauptfigur · Erbin/);
+  assert.match(p, /\[id=fig_1\] Anna — hauptfigur; Erbin/);
   assert.match(p, /<manuskript>\n## K1/);
   assert.match(p, /MIT Ende/);
   assert.match(p, /OHNE das Ende/);

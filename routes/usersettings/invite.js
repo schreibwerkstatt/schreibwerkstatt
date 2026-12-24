@@ -9,10 +9,11 @@
 // damit das UI weiss, ob sie rausging. Ohne Mailer kommt `inviteUrl` zurück, und
 // das Formular zeigt den Link zum Weitergeben.
 //
-// Eine offene Einladung an dieselbe Adresse wird nur ersetzt, wenn sie vom selben
-// User mit Rolle 'user' stammt (erneut senden). Sonst 409: `createInvite`
+// Eine offene, noch gültige Einladung an dieselbe Adresse wird nur ersetzt, wenn
+// sie vom selben User mit Rolle 'user' stammt (erneut senden). Sonst 409: `createInvite`
 // widerriefe sie, und eine Admin-Einladung (Rolle 'admin') oder der Link eines
-// anderen Einladenden wäre stillschweigend entwertet. Den Token einer fremden
+// anderen Einladenden wäre stillschweigend entwertet. Eine abgelaufene ersetzt
+// `createInvite` ohne Rückfrage. Den Token einer fremden
 // Einladung bekommt der Aufrufer nie zu sehen.
 const express = require('express');
 const appUsers = require('../../db/app-users');
@@ -36,8 +37,10 @@ function register(router) {
     if (!isPlausibleEmail(email)) return res.status(400).json({ error_code: 'EMAIL_INVALID' });
     if (appUsers.getUser(email)) return res.status(409).json({ error_code: 'INVITE_USER_EXISTS' });
 
+    // Nur eine noch gültige fremde Einladung schützt; eine abgelaufene ist ohnehin
+    // nicht mehr annehmbar und wird von `createInvite` widerrufen und ersetzt.
     const open = appUsers.findOpenInviteByEmail(email);
-    if (open && (open.global_role !== 'user' || normEmail(open.invited_by) !== normEmail(inviter))) {
+    if (open && appUsers.inviteStatus(open) === 'active' && (open.global_role !== 'user' || normEmail(open.invited_by) !== normEmail(inviter))) {
       logger.info(`Self-Invite abgelehnt: offene Einladung von anderer Seite (${email})`, { user: inviter });
       return res.status(409).json({ error_code: 'INVITE_PENDING' });
     }

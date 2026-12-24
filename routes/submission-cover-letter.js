@@ -14,7 +14,7 @@ const { getMeta: getPublication } = require('../db/book-publication');
 const contentStore = require('../lib/content-store');
 const { slugify } = require('../lib/slug');
 const { buildCoverLetterDocx } = require('../lib/cover-letter-docx');
-const { contactOf } = require('../db/app-users');
+const { bookContact } = require('../lib/book-contact');
 const { esmSync } = require('../lib/esm-bridge');
 
 const { contactLines } = esmSync('public/js/shared/author-contact.js');
@@ -28,8 +28,9 @@ router.get('/:book_id/:id/cover-letter', aclParamGuard('viewer'), (req, res) => 
   const id = toIntId(req.params.id);
   const text = id ? getCoverLetter(req.bookId, id) : null;
   if (text == null) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
-  // Unterschrift für «Kopieren» (E-Mail-Text): die Kontaktzeilen des Kontos.
-  const lines = contactLines(contactOf(sessionEmail(req)), { fallbackName: getPublication(req.bookId).author_name || '' });
+  // Unterschrift für «Kopieren» (E-Mail-Text): die Kontaktzeilen des
+  // Buch-Owners — der Brief geht in seinem Namen hinaus, gleich wer kopiert.
+  const lines = contactLines(bookContact(req.bookId), { fallbackName: getPublication(req.bookId).author_name || '' });
   res.json({ cover_letter: text, signature: lines.join('\n') });
 });
 
@@ -55,7 +56,7 @@ router.get('/:book_id/:id/cover-letter/docx', aclParamGuard('viewer'), async (re
   const settings = getBookSettings(req.bookId, sessionEmail(req));
   const { buffer, mime } = await buildCoverLetterDocx({
     text, locale: settings?.language || 'de', author: getPublication(req.bookId).author_name || '',
-    contact: contactOf(sessionEmail(req)),
+    contact: bookContact(req.bookId),
   });
   const name = [slugify(book.name) || 'buch', 'anschreiben', slugify(sub.recipient)].filter(Boolean).join('-');
   res.setHeader('Content-Type', mime);

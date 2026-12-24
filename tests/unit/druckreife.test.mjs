@@ -75,6 +75,13 @@ test('druckreifeRowText: Stufe, Feld und Ziel gehen als Parameter hinein', () =>
   assert.equal(druckreifeRowText({ kind: 'todo' }, t), 'druckreife.row.todo');
 });
 
+test('druckreifeAction: fehlender Kontakt führt nur den Owner in sein Profil', () => {
+  // Die Unterlagen tragen die Kontaktdaten des Buch-Owners (lib/book-contact.js);
+  // ein Mitarbeiter kann sie in seinem Profil nicht nachtragen.
+  assert.equal(druckreifeAction({ kind: 'contactMissing', pageId: null }).userSettingsTab, 'general');
+  assert.equal(druckreifeAction({ kind: 'contactMissing', pageId: null, foreign: true }), null);
+});
+
 test('druckreifeAction: Zeilen mit Abschnitt springen über die Entitäts-Referenz', () => {
   assert.equal(druckreifeAction({ kind: 'comment', pageId: 5 }), null);
   assert.equal(druckreifeAction({ kind: 'idee', pageId: null, chapterId: 3 }), null);
@@ -96,5 +103,5 @@ test('druckreifeStripText: leer ohne offene Punkte, sonst Zähltexte', () => {
   assert.equal(druckreifeStripText(null, tn), '');
   assert.equal(druckreifeStripText({ block: 0, hint: 4 }, tn), 'druckreife.strip.hints:4');
   assert.equal(druckreifeStripText({ block: 2, hint: 0 }, tn), 'druckreife.strip.blocks:2');
-  assert.equal(druckreifeStripText({ block: 2, hint: 4 }, tn), 'druckreife.strip.blocks:2 · druckreife.strip.hints:4');
+  assert.equal(druckreifeStripText({ block: 2, hint: 4 }, tn), 'druckreife.strip.blocks:2, druckreife.strip.hints:4');
 });

@@ -142,6 +142,17 @@ test('import: Format, leerer Text und unlesbare Datei werden abgelehnt', async (
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sources').get().n, 0);
 });
 
+test('import: @string-Verdopplungskette endet als 400 IMPORT_EXPANSION_TOO_LARGE, nichts angelegt', async () => {
+  const BOOK = seedBook({ id: 9407 }).bookId;
+  let text = '@book{ok, title={Vorher}}\n@string{a0 = "xxxxxxxx"}\n';
+  for (let i = 1; i <= 28; i++) text += `@string{a${i} = a${i - 1} # a${i - 1}}\n`;
+  text += '@book{k, title = a28}\n';
+  const r = await importBib(BOOK, 'bibtex', text);
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error_code, 'IMPORT_EXPANSION_TOO_LARGE');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sources').get().n, 0);
+});
+
 test('import: ohne Editor-Recht am Buch kein Import', async () => {
   const BOOK = seedBook({ id: 9407, user: 'owner@test.dev' }).bookId;
   srv.user = 'eindringling@test.dev';

@@ -161,7 +161,7 @@
                     </div>
                     <div class="chat-vorschlag-row" x-show="(prop.tags || []).length">
                       <span class="chat-vorschlag-field" x-text="$app.t('recherche.chat.proposalField.tags')"></span>
-                      <span x-text="(prop.tags || []).join(' · ')"></span>
+                      <span x-text="(prop.tags || []).join(', ')"></span>
                     </div>
                   </div>
                   <div class="chat-vorschlag-note" x-show="!isProposalSaved(msg, pi) && proposalExistsId(msg, pi)"

@@ -47,9 +47,21 @@ export const REP_WINDOW = Object.freeze({ min: 20, max: 150, def: 30 });
 export const REP_MIN_LEN = 4;
 
 // Wiederholung im Abstand bis hier ist Figur, kein Versehen: «Zeile um Zeile»,
-// «Schritt für Schritt», «rannte und rannte». Das Paar bleibt unmarkiert —
-// nur innerhalb eines Satzes («Licht. Licht.» ist keine Figur).
+// «Schritt für Schritt», «rannte und rannte», «lief, lief». Das Paar bleibt
+// unmarkiert — nur innerhalb eines Satzes («Licht. Licht.» ist keine Figur) und
+// mit Wort dazwischen nur ohne Satzzeichen («die Treppe, die Treppe» ist Befund).
 export const REP_FIGURE_MAX_DISTANCE = 2;
+
+// Satzzeichen zwischen zwei Gliedern: «Treppe, die Treppe» ist ein neuer Anlauf,
+// keine Figur. Direkt nebeneinander bleibt die Reihung Figur («lief, lief, lief»).
+const _FIGURE_PUNCT = /[^\p{L}\p{N}\s'’-]/u;
+
+/** Wiederholung als Stilfigur? `distance` in Wörtern, `between` = Text zwischen
+ *  den Gliedern. Nie über ein Satzende. */
+function _isRepetitionFigure(distance, between) {
+  if (distance > REP_FIGURE_MAX_DISTANCE || /[.!?\n]/.test(between)) return false;
+  return distance === 1 || !_FIGURE_PUNCT.test(between);
+}
 
 // Nahe Wiederholung: bis hier (Wörter) fällt sie beim Lesen auf und wird
 // deutlich markiert, darüber bis zum Fenster nur blass (`near: false`).
@@ -131,17 +143,6 @@ export function isTitleBeforeName(text, key, end, names) {
   return _TITLE_GAP.test(gap) && names.has(styleWordKey(next[0]));
 }
 
-/** Ende eines Passiv-Treffers: DE-Token ist ein Wort, EN-Token «Hilfsverb
- *  Partizip» mit bis zu zwei Wörtern dazwischen — gesucht wird das letzte Wort. */
-function _passiveEnd(text, index, token) {
-  const parts = token.split(' ');
-  const last = parts[parts.length - 1];
-  if (parts.length === 1) return index + last.length;
-  const low = text.toLowerCase();
-  const pos = low.indexOf(last.toLowerCase(), index + parts[0].length);
-  return pos < 0 ? index + parts[0].length : pos + last.length;
-}
-
 /**
  * Stilbefunde eines Textes.
  * @param {string} text  Block-Text (`\n` zwischen Blöcken).
@@ -186,13 +187,13 @@ export function analyzeStyleText(text, opts = {}) {
     const start = m.index;
     const end = start + raw.length;
     if (on('filler') && lang.isFiller(w, text, start, end)) hits.push({ kind: 'filler', start, end, token: w });
-    if (on('weak') && lang.isAdverb(w)) hits.push({ kind: 'weak', rule: 'adverb', start, end, token: w });
+    if (on('weak') && lang.isAdverb(w, raw)) hits.push({ kind: 'weak', rule: 'adverb', start, end, token: w });
     if (on('repeat') && w.length >= REP_MIN_LEN && !isRepetitionStopword(stop, w) && !(extra && extra.has(w))
       && !isTitleBeforeName(text, w, end, extra)) {
       const rk = repKey ? repKey(w, raw, sentStarts.has(start)) : w;
       if (ignore && ignore.has(rk)) { wordIdx++; continue; }   // vom User ignoriert
       const prev = lastSeen.get(rk);
-      if (prev && wordIdx - prev.wordIdx <= REP_FIGURE_MAX_DISTANCE && !/[.!?\n]/.test(text.slice(prev.end, start))) {
+      if (prev && _isRepetitionFigure(wordIdx - prev.wordIdx, text.slice(prev.end, start))) {
         // Figur: keine Marke; eine spätere Wiederholung zählt ab dem zweiten Glied.
         lastSeen.set(rk, { wordIdx, start, end, hit: null, marked: true });
       } else if (prev && wordIdx - prev.wordIdx <= repWindow) {
@@ -217,7 +218,8 @@ export function analyzeStyleText(text, opts = {}) {
 
   if (on('weak')) {
     for (const p of lang.findPassives(text)) {
-      hits.push({ kind: 'weak', rule: 'passive', start: p.index, end: _passiveEnd(text, p.index, p.token), token: p.token });
+      // `end` aus dem Sprachprofil: DE Ende der werden-Form, EN Ende des Partizips.
+      hits.push({ kind: 'weak', rule: 'passive', start: p.index, end: p.end, token: p.token });
     }
   }
 

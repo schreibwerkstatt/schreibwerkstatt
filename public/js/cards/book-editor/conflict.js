@@ -24,12 +24,82 @@ import { captureBlockCaret, restoreBlockCaret } from '../../editor/shared/block-
 import { conflictDiffView } from '../../editor/shared/conflict-diff.js';
 import { conflictText } from '../../editor/shared/conflict-text.js';
 import { remoteAuthorFrom } from '../../editor/shared/page-conflict.js';
+import { normalizeForCompare, serverEquivalentForm } from '../../editor/shared/html-clean.js';
 
 // Kollision mitten im Tippen (Max-Autosave während einer langen Tipp-Strecke):
 // das Modal wartet, bis seit der letzten Eingabe so viel Ruhe ist. Bis dahin
 // steht nur das Banner; danach rechnet `reopenBookConflict` frisch — mit allem,
 // was inzwischen getippt wurde.
 export const CONFLICT_TYPING_GRACE_MS = 2500;
+
+// ── Vergleichsform je Block ──────────────────────────────────────────────
+// Nach einem Save trägt die Basis die vom Server bereinigte Fassung (verlinkte
+// URL, Rand-Leerraum weg), der Block die Client-Fassung. Der Block-Merge
+// vergleicht nur ohne `data-bid` und Leerraum — ein bloss bereinigungs-gleicher
+// Absatz gälte als «lokal geändert» und kollidierte mit jeder fremden Änderung
+// daran. Darum wird vor dem Merge jeder Block, der seinem Gegenstück in der
+// Referenz bereinigungs-gleich ist (gleiche Regel wie der Dirty-Vergleich,
+// save-pipeline.js#isNoChange), durch dieses ersetzt.
+// Vorab der Text ohne Leerraum: bereinigungs-gleiche Fassungen unterscheiden
+// sich nur in Rand-Leerraum und Auto-Links, nie im Text. Ohne Parser (Node
+// ohne DOMParser) gilt nur Gleiches als gleich.
+function plainText(html) {
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  return (el.textContent || '').replace(/[\s\u00a0]+/g, '');
+}
+
+export function sameAfterCleaning(a, b) {
+  if (a == null || b == null) return false;
+  if (a === b) return true;
+  if (typeof DOMParser === 'undefined' || plainText(a) !== plainText(b)) return false;
+  try {
+    const na = serverEquivalentForm(normalizeForCompare(a));
+    return !!na && na === serverEquivalentForm(normalizeForCompare(b));
+  } catch {
+    return false;
+  }
+}
+
+function topBlocks(html) {
+  const el = document.createElement('div');
+  el.innerHTML = html || '';
+  return el;
+}
+
+function blockMap(html) {
+  const map = new Map();
+  for (const c of topBlocks(html).children) {
+    const bid = c.getAttribute('data-bid');
+    if (bid && !map.has(bid)) map.set(bid, c.outerHTML);
+  }
+  return map;
+}
+
+export function canonicalizeBlocks(html, refHtml) {
+  if (typeof document === 'undefined' || !html || !refHtml) return html;
+  const ref = blockMap(refHtml);
+  const el = topBlocks(html);
+  let changed = false;
+  for (const c of [...el.children]) {
+    const r = ref.get(c.getAttribute('data-bid') || '');
+    if (!r || r === c.outerHTML || !sameAfterCleaning(c.outerHTML, r)) continue;
+    c.outerHTML = r;
+    changed = true;
+  }
+  return changed ? el.innerHTML : html;
+}
+
+// Top-Level-Blöcke per `data-bid` austauschen (Teil-Save bei offener
+// Kollision). Loser Inhalt bleibt, wie er ist.
+export function replaceBlocksByBid(html, byBid) {
+  const el = topBlocks(html);
+  for (const c of [...el.children]) {
+    const bid = c.getAttribute('data-bid');
+    if (bid && Object.prototype.hasOwnProperty.call(byBid, bid)) c.outerHTML = byBid[bid];
+  }
+  return el.innerHTML;
+}
 
 // Merge-Plan aus drei Fassungen. Pure und darum unit-testbar.
 //  - `{ kind: 'fallback' }`: kein Merge möglich (Flag aus, Basis ohne IDs,
@@ -41,7 +111,8 @@ export function planBlockMerge(baseHtml, localHtml, remoteHtml, { enabled = FEAT
   if (!enabled || !/\sdata-bid=/.test(baseHtml || '')) return { kind: 'fallback' };
   let m;
   try {
-    m = mergeBlocks(baseHtml, localHtml, remoteHtml || '');
+    const local = canonicalizeBlocks(canonicalizeBlocks(localHtml, baseHtml), remoteHtml);
+    m = mergeBlocks(baseHtml, local, canonicalizeBlocks(remoteHtml || '', baseHtml));
   } catch (e) {
     // Wie der Notebook-Editor (#_computeBlockMerge): ein Merge, der wirft, ist
     // kein Netzfehler — klassischer Konflikt statt „offline".
@@ -50,6 +121,14 @@ export function planBlockMerge(baseHtml, localHtml, remoteHtml, { enabled = FEAT
   }
   if (!m.conflicts.length) return { kind: 'clean', html: mergedToHtml(m.merged) };
   return { kind: 'collision', merged: m.merged, conflicts: m.conflicts };
+}
+
+// Teil-Save möglich: jede Kollision ist ein Absatz mit echter Block-ID, den
+// beide Seiten geändert (nicht gelöscht, nicht neu angelegt) haben — dann lässt
+// er sich per ID auf dem Server bei der fremden und in der Basis bei der alten
+// Fassung halten.
+function partialEligible(plan) {
+  return plan.conflicts.every((c) => !/^__/.test(c.bid) && c.base_html && c.local_html && c.remote_html);
 }
 
 export const bookEditorConflictMethods = {
@@ -99,12 +178,28 @@ export const bookEditorConflictMethods = {
 
   // Veralteter Stand eines Blocks gegen den Server-Stand. Liefert:
   //  - 'merged': kollisionsfrei gemergt, Basis = Server-Stand, Block dirty —
-  //    der Aufrufer speichert gegen `block.originalUpdatedAt`.
+  //    der Aufrufer speichert gegen `block.originalUpdatedAt`. Ein offenes
+  //    Banner fällt damit von selbst.
+  //  - 'partial' (nur mit `allowPartial`, aus dem Save-Pfad): Kollision, aber
+  //    die übrigen Absätze werden trotzdem gespeichert — siehe unten.
   //  - 'conflict': Modal offen (bzw. Banner, wenn schon ein anderes offen ist).
   //  - 'fallback': kein Merge möglich, Banner mit Überschreiben/Übernehmen.
   // `remote`: { remoteHtml, remoteUpdatedAt, ...Autor-Feldsatz }.
-  _mergeStaleBlock(block, remote) {
+  //
+  // Teil-Save bei Kollision: der Block zeigt den gemergten Stand mit der
+  // EIGENEN Fassung der kollidierenden Absätze. Gespeichert wird derselbe Stand
+  // mit der FREMDEN Fassung dort (save.js, `conflict.partial.remoteBlocks`) —
+  // der Server verliert nichts vom anderen. Die Basis wird der Server-Stand mit
+  // der ALTEN Fassung der kollidierenden Absätze (`baseBlocks`): so bleibt die
+  // Kollision beim nächsten Merge sichtbar, statt dass die eigene Fassung als
+  // gewöhnliche Änderung still über die fremde liefe. Weil der Stempel dabei
+  // auf dem Server-Stand steht, merkt `partial.serverHtml` den Stand, gegen den
+  // jeder weitere Save erneut mergt; der Entwurf trägt den Stempel von vor der
+  // Kollision (`draftStamp`), damit ein Neustart ebenfalls mergt.
+  _mergeStaleBlock(block, remote, { allowPartial = false } = {}) {
     this._syncBlockIds(block);
+    const prev = block.conflict;
+    const draftStamp = prev?.draftStamp || block.originalUpdatedAt;
     const plan = planBlockMerge(block.originalHtml, block.html, remote.remoteHtml);
     const banner = {
       remoteUserName: remote.remoteUserName,
@@ -118,17 +213,47 @@ export const bookEditorConflictMethods = {
       block.originalHtml = remote.remoteHtml;
       block.originalUpdatedAt = remote.remoteUpdatedAt;
       block.dirty = true;
+      block.conflict = null;
+      block.saveError = '';
       // Basis verschoben → Entwurf nachziehen (Invariante 18): sonst trüge er
       // die alte Basis, und ein Neustart mergte gegen den falschen Vorfahren.
       this._writeBlockDraft(block);
-      const app = window.__app;
-      app?.setStatus?.(app.t('edit.conflict.merged.silent'), false, 4000);
+      if (this.conflictResolution?.pageId === block.pageId) this.conflictResolution = null;
+      if (remote.remoteUpdatedAt !== prev?.partial?.serverStamp) {
+        const app = window.__app;
+        app?.setStatus?.(app.t('edit.conflict.merged.silent'), false, 4000);
+      }
       return 'merged';
     }
+    const dismissed = !!prev?.dismissed;
+    if (plan.kind === 'collision' && allowPartial && partialEligible(plan)) {
+      const oldBase = block.originalHtml;
+      const baseBlocks = {};
+      const remoteBlocks = {};
+      for (const c of plan.conflicts) { baseBlocks[c.bid] = c.base_html; remoteBlocks[c.bid] = c.remote_html; }
+      const newBase = replaceBlocksByBid(remote.remoteHtml, baseBlocks);
+      this._applyBlockHtml(block, mergedToHtml(plan.merged), { base: oldBase, remote: newBase });
+      block.originalHtml = newBase;
+      block.originalUpdatedAt = remote.remoteUpdatedAt;
+      block.dirty = true;
+      block.conflict = {
+        ...banner, mergeable: true, dismissed, draftStamp,
+        partial: { bids: Object.keys(baseBlocks), baseBlocks, remoteBlocks, serverHtml: remote.remoteHtml, serverStamp: remote.remoteUpdatedAt },
+      };
+      block.saveError = this._conflictText(block.conflict, 'hint');
+      this._writeBlockDraft(block);
+      if (!dismissed && !this.conflictResolution) this._deferBookConflict(block);
+      return 'partial';
+    }
     this._autosave.clear(block.pageId);
-    block.conflict = { ...banner, mergeable: plan.kind === 'collision' };
+    block.conflict = {
+      ...banner, mergeable: plan.kind === 'collision', dismissed, draftStamp,
+      // Basis hält noch die alte Fassung der kollidierenden Absätze: der
+      // nächste Save muss weiter gegen den Server-Stand mergen.
+      ...(prev?.partial ? { partial: prev.partial } : {}),
+    };
     block.saveError = this._conflictText(block.conflict, 'hint');
-    if (plan.kind === 'collision') {
+    if (plan.kind === 'collision' && !dismissed) {
       if (this._typingIn(block)) this._deferBookConflict(block);
       else this._openBookConflict(block, plan, remote);
     }
@@ -149,8 +274,11 @@ export const bookEditorConflictMethods = {
     const wait = CONFLICT_TYPING_GRACE_MS - (Date.now() - (this._lastInputAt || 0));
     this._conflictDeferTimer = setTimeout(() => {
       this._conflictDeferTimer = null;
-      if (!block.conflict || this.conflictResolution) return;
+      if (!block.conflict || block.conflict.dismissed || this.conflictResolution) return;
       if (this._typingIn(block)) { this._deferBookConflict(block); return; }
+      // Teil-Save läuft noch: danach rechnen, sonst verwürfe dessen Ausgang
+      // das gerade geöffnete Modal.
+      if (block.saving) { this._conflictDeferTimer = setTimeout(() => this._deferBookConflict(block), 300); return; }
       this.reopenBookConflict(block);
     }, Math.max(0, wait));
   },
@@ -227,8 +355,12 @@ export const bookEditorConflictMethods = {
   },
 
   // Schliessen ohne Entscheidung: nichts wird verworfen, der Block behält
-  // seine Fassung und das Banner, gespeichert wird erst nach einer Auflösung.
+  // seine Fassung und das Banner. Weitergetippt wird weiter gespeichert (die
+  // kollisionsfreien Absätze, save.js), das Modal kommt aber nicht von selbst
+  // wieder — nur über «Konflikt lösen …» am Banner.
   conflictUiCancel() {
+    const block = this.conflictResolution ? this._blockById(this.conflictResolution.pageId) : null;
+    if (block?.conflict) block.conflict.dismissed = true;
     this.conflictResolution = null;
   },
 
@@ -250,7 +382,12 @@ export const bookEditorConflictMethods = {
       block.saveError = e?.body ? tErrorRaw(e.body) : (app?.t('bookEditor.saveFailed') || '');
       return;
     }
-    this.conflictResolution = null;
+    // Während des Reads gelöst (Banner-Knöpfe, Save ohne Kollision) → nichts tun.
+    if (!block.conflict) return;
+    // Nur das Modal DIESES Abschnitts wird neu gerechnet; eines, das während
+    // des Reads für einen anderen aufging, bleibt (der Block behält das Banner).
+    if (this.conflictResolution?.pageId === block.pageId) this.conflictResolution = null;
+    block.conflict.dismissed = false;
     const r = this._mergeStaleBlock(block, {
       remoteHtml: page?.html || '',
       remoteUpdatedAt: page?.updated_at || null,

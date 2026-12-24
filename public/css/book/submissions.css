@@ -117,13 +117,13 @@
   color: var(--color-muted);
 }
 
-/* Unterlagen als feine Liste mit Mittelpunkt, nicht als Komma-Kette. */
+/* Unterlagen als feine, kommagetrennte Liste. */
 .submissions-materials-line {
   font-size: var(--font-size-mini);
   color: var(--color-muted);
 }
-.submissions-material + .submissions-material::before {
-  content: " · ";
+.submissions-material:not(:last-child)::after {
+  content: ", ";
   color: var(--color-subtle);
 }
 

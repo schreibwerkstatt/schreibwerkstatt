@@ -45,7 +45,7 @@
           <svg x-show="!$app.editSaving" class="icon" aria-hidden="true"><use href="/icons.svg#check"/></svg>
         </button>
         <button type="button" class="icon-btn icon-btn--ghost"
-                @click="exitFocusMode()"
+                @click="requestFocusExit()"
                 :data-tip="$app.withHotkey($app.t('editor.btn.leaveFocusTitle'), 'focusExit')"
                 :aria-label="$app.t('editor.btn.leaveFocus')">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#minimize-2"/></svg>

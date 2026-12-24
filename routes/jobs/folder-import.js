@@ -10,12 +10,13 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, jobs, createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled,
+  jobs, createJob, enqueueJob, findActiveJobId, isJobActive, throwIfCancelled,
   applyTierAiOverrides,
 } = require('./shared');
 const contentStore = require('../../lib/content-store');
-const { detectDate, detectDateInText, firstLineFromHtml, extractTitle, scoreSample, isValidIsoDate } = require('../../lib/import-parsers/date-detect');
+const { detectDate, detectDateInText, firstLineFromHtml, extractTitle, scoreSample } = require('../../lib/import-parsers/date-detect');
 const { parseDiaryPath, dateFromMtime, spreadSample, monthFromChapterName, monthNames } = require('../../lib/import-parsers/diary-path');
+const { aiDates: _aiDates, plausibleIso: _plausibleIso } = require('./folder-import/ai-dates');
 const { parseImportFile, extOf, SUPPORTED_EXTS } = require('../../lib/import-parsers/dispatch');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
@@ -60,50 +61,6 @@ const importBuffers = new ImportBufferStore({
   maxTotalBytes: 2 * MAX_ZIP_BYTES,
   isLive: isJobActive,
 });
-
-// Bis zu so viele unklare Dateien bekommt die KI je Aufruf; mehr Pakete,
-// bis MAX_AI_FILES erreicht ist. Jede Datei bekommt so ein eigenes Datum, nicht
-// nur die ersten eines Archivs.
-const AI_BATCH_SIZE = 40;
-const MAX_AI_FILES = 2000;
-
-/** KI-Datumserkennung fuer die Dateien in `pending` (Paketweise). Liefert
- *  Map fullPath → ISO; nur echte Kalendertage. Ein gescheitertes Paket beendet
- *  die KI-Runde: der Rest faellt auf mtime/Monat/Jahr zurueck. */
-async function _aiDates(jobId, pending, userEmail, audit, log) {
-  const map = new Map();
-  const todo = pending.slice(0, MAX_AI_FILES);
-  if (pending.length > todo.length) audit('warn', 'importLog.aiCapped', { n: todo.length, total: pending.length });
-  const { buildDateDetectPrompt, buildDateDetectSystem, SCHEMA_DATE_DETECT } = await getPrompts(userEmail);
-  const tok = { in: 0, out: 0, ms: 0 };
-  const batches = Math.ceil(todo.length / AI_BATCH_SIZE);
-  for (let b = 0; b < batches; b += 1) {
-    throwIfCancelled(jobId);
-    const batch = todo.slice(b * AI_BATCH_SIZE, (b + 1) * AI_BATCH_SIZE)
-      .map(f => ({ path: f.fullPath, year: f.year, month: f.month }));
-    const from = 40 + Math.round(10 * (b / batches));
-    const to = 40 + Math.round(10 * ((b + 1) / batches));
-    try {
-      const result = await aiCall(
-        jobId, tok,
-        buildDateDetectPrompt(batch),
-        buildDateDetectSystem(),
-        from, to, 80 * batch.length, 0.2, SHORT_ANSWER_MAX_TOKENS, undefined, SCHEMA_DATE_DETECT,
-      );
-      if (!Array.isArray(result?.dateien)) throw new Error('Pflichtfeld «dateien» fehlt');
-      for (const d of result.dateien) {
-        if (d && typeof d.path === 'string' && isValidIsoDate(d.iso)) map.set(d.path, d.iso);
-      }
-    } catch (e) {
-      if (e?.name === 'AbortError') throw e;
-      log.warn(`AI date-detect (Paket ${b + 1}/${batches}) failed: ${e.message}`);
-      audit('warn', 'importLog.aiFailed');
-      break;
-    }
-  }
-  audit('info', 'importLog.aiResolved', { n: map.size, total: pending.length });
-  return map;
-}
 
 async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, grouping = 'year-month', duplicates = 'skip', zipLimits = FOLDER_ZIP_LIMITS }) {
   const log = makeJobLogger(jobId);
@@ -177,7 +134,7 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
       let dateSource = null;
 
       const ruleResult = detectDate(f.file, ctx);
-      if (ruleResult) { isoDate = ruleResult.iso; dateSource = 'filename'; }
+      if (ruleResult && _plausibleIso(ruleResult.iso)) { isoDate = ruleResult.iso; dateSource = 'filename'; }
 
       // Gedeckelt WAEHREND des Entpackens: eine zu grosse Datei wird
       // uebersprungen, bevor sie ganz im Speicher liegt. Reisst das Archiv
@@ -205,7 +162,7 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
 
       if (!isoDate) {
         const textResult = detectDateInText(firstLineFromHtml(parsed.html), ctx);
-        if (textResult) { isoDate = textResult.iso; dateSource = 'first-line'; }
+        if (textResult && _plausibleIso(textResult.iso)) { isoDate = textResult.iso; dateSource = 'first-line'; }
       }
 
       if (parsed.warnings?.length) {
@@ -222,7 +179,7 @@ async function runFolderImportJob(jobId, { userEmail, mode, bookName, bookId, gr
       updateJob(jobId, { progress: 40, statusText: 'job.folder-import.aiDateDetect' });
       const aiDateMap = await _aiDates(jobId, pending, userEmail, audit, log);
       for (const f of pending) {
-        const aiIso = aiDateMap.get(f.fullPath);
+        const aiIso = aiDateMap.get(f.relativePath);
         if (aiIso) { f.isoDate = aiIso; f.dateSource = 'ai'; }
       }
     }

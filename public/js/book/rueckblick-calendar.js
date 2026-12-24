@@ -93,10 +93,10 @@ export const rueckblickCalendarMethods = {
     const period = cell.isYear
       ? `${app.t('rueckblick.grain.year')} ${cell.key}`
       : `${this.rbMonthLabels()[cell.monthIdx - 1]} ${cell.key.slice(0, 4)}`;
-    const count = cell.entries ? ` · ${this.rbCountLabel(cell.entries)}` : '';
+    const count = cell.entries ? `, ${this.rbCountLabel(cell.entries)}` : '';
     if (cell.hasRueckblick) {
       const tip = `${period}${count}: ${app.t('rueckblick.cal.tipHas', { date: this.rueckblickEntryDate(cell.createdAt) })}`;
-      return cell.stale ? `${tip} · ${app.t('rueckblick.cal.legendStale')}` : tip;
+      return cell.stale ? `${tip}, ${app.t('rueckblick.cal.legendStale')}` : tip;
     }
     if (cell.hasEntries) return `${period}${count}: ${app.t('rueckblick.cal.tipGenerate')}`;
     return `${period}: ${app.t('rueckblick.cal.tipEmpty')}`;

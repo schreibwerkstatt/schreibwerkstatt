@@ -54,3 +54,14 @@ test('Schemas: Single-Pass hat kapitel-Array, Chapter-Schema die Item-Felder', (
   assert.equal(thema.properties.belege.type, 'array');
   assert.ok(!thema.properties.beleg, 'kein Einzel-beleg-Feld mehr');
 });
+
+test('Single-Pass-Prompt: Kapitel-Liste mit ID + Pfad, Antwort verlangt kapitel_id', () => {
+  const p = buildErzaehlprofilSinglePassPrompt('Mein Buch', null,
+    [{ id: 11, pfad: 'Teil I › Prolog' }, { id: 22, pfad: 'Teil II › Prolog' }]);
+  assert.ok(p.includes('"kapitel_id"'), 'kapitel_id im Antwortformat');
+  assert.ok(p.includes('11') && p.includes('Teil I › Prolog'));
+  assert.ok(p.includes('22') && p.includes('Teil II › Prolog'));
+  const item = SCHEMA_ERZAEHLPROFIL.properties.kapitel.items;
+  assert.ok(item.properties.kapitel_id, 'Single-Pass-Item trägt die Kapitel-ID');
+  assert.ok(!SCHEMA_ERZAEHLPROFIL_CHAPTER.properties.kapitel_id, 'Chapter-Schema OHNE kapitel_id (Kapitel ist bekannt)');
+});

@@ -345,7 +345,7 @@ export const figurenSchulwegMethods = {
     const parts = [];
     if (v.einschulung_jahr != null) parts.push(_t('figuren.schule.vorschlagEinschulung', { jahr: v.einschulung_jahr }));
     if (v.repetition) parts.push(_t('figuren.schule.repetition', { klasse: _t(klasseLabelKey(v.repetition.stufe), { n: v.repetition.klasse }) }));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // ── Lebenslauf ────────────────────────────────────────────────────────────
@@ -376,7 +376,7 @@ export const figurenSchulwegMethods = {
     if (res?.ohneJahr) parts.push(tn('figuren.schule.jobOhneJahr', res.ohneJahr));
     const ohneStellen = (res?.figuren ?? 0) - (res?.mitStellen ?? 0);
     if (ohneStellen > 0) parts.push(tn('figuren.schule.jobOhneStellen', ohneStellen));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   async runFigurSchulVorschlag() {

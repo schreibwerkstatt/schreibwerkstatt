@@ -86,6 +86,15 @@ test('Offene Einladung eines anderen Users bleibt stehen (409)', async () => {
   assert.equal(appUsers.inviteStatus(appUsers.findInviteByToken(mine.json.invite.invite_token)), 'active');
 });
 
+test('Abgelaufene fremde Einladung blockiert nicht: neue Einladung ersetzt sie', async () => {
+  const old = appUsers.createInvite({ email: 'verfallen@example.ch', globalRole: 'admin', invitedBy: 'root@test.dev' });
+  require('../../db/schema').db.prepare("UPDATE user_invites SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").run(old.id);
+  const r = await srv.api('POST', '/me/invite', { email: 'verfallen@example.ch' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.invite.global_role, 'user');
+  assert.equal(appUsers.inviteStatus(appUsers.findInviteByToken(old.invite_token)), 'revoked');
+});
+
 test('Bestehendes Konto, ungültige Adresse, fehlendes Recht', async () => {
   const exists = await srv.api('POST', '/me/invite', { email: OTHER.toUpperCase() });
   assert.equal(exists.status, 409);

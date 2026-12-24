@@ -16,6 +16,13 @@ import { createTimerBag } from './timers.js';
 
 export const AUTOSAVE_IDLE_MS = 60000;
 export const AUTOSAVE_MAX_MS = 120000;
+// Co-Edit-Takt: schreibt ein anderer User im selben Abschnitt mit, speichert
+// der Notebook-/Fokus-Editor nach kurzer Pause — je früher der eigene Stand auf
+// dem Server liegt, desto kleiner die Chance, dass beide denselben Absatz
+// ändern (Block-Kollision statt stillem Merge), und desto früher sieht der
+// andere ihn. Allein gilt wieder der ruhige Takt oben.
+export const COEDIT_IDLE_MS = 3000;
+export const COEDIT_MAX_MS = 10000;
 
 /**
  * Pro Key (z.B. pageId) ein Idle- und ein Max-Timer. Der Timer, der zuerst
@@ -29,7 +36,10 @@ export function createAutosaveTimers(fire, { idleMs = AUTOSAVE_IDLE_MS, maxMs = 
   const idle = createTimerBag();
   const max = createTimerBag();
 
-  const clear = (key) => { idle.clear(key); max.clear(key); };
+  // Fälligkeit des laufenden Max-Timers je Key (für das Vorrücken bei kürzerem Takt).
+  const maxDue = new Map();
+
+  const clear = (key) => { idle.clear(key); max.clear(key); maxDue.delete(key); };
 
   return {
     /**
@@ -41,14 +51,22 @@ export function createAutosaveTimers(fire, { idleMs = AUTOSAVE_IDLE_MS, maxMs = 
      *   Instanz. Der Max-Timer behält bewusst den Auslöser seines ERSTEN
      *   Schedules — er misst ab dem ersten Dirty-Mark, nicht ab dem letzten.
      */
-    schedule(key, fireNow = fire) {
+    //
+    // `cadence` ({ idleMs, maxMs }) übersteuert den Takt für diesen Aufruf
+    // (Co-Edit). Wird der Takt kürzer, während ein längerer Max-Timer läuft,
+    // rückt er auf die neue Frist vor — verlängert wird er nie.
+    schedule(key, fireNow = fire, cadence = null) {
       const trigger = () => { clear(key); fireNow(key); };
-      idle.set(key, trigger, idleMs);
-      max.setOnce(key, trigger, maxMs);
+      const idleNow = cadence?.idleMs ?? idleMs;
+      const maxNow = cadence?.maxMs ?? maxMs;
+      idle.set(key, trigger, idleNow);
+      const due = Date.now() + maxNow;
+      if (max.has(key) && (maxDue.get(key) ?? Infinity) > due) max.clear(key);
+      if (!max.has(key)) { max.set(key, trigger, maxNow); maxDue.set(key, due); }
     },
     // Läuft für `key` noch ein Timer?
     pending(key) { return idle.has(key) || max.has(key); },
     clear,
-    clearAll() { idle.clearAll(); max.clearAll(); },
+    clearAll() { idle.clearAll(); max.clearAll(); maxDue.clear(); },
   };
 }

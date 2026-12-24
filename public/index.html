@@ -80,6 +80,7 @@
   <link rel="stylesheet" href="css/components/settings-tabs.css">
   <link rel="stylesheet" href="css/components/job-toast.css">
   <link rel="stylesheet" href="css/components/user-chip.css">
+  <link rel="stylesheet" href="css/components/page-copresence.css">
   <link rel="stylesheet" href="css/components/semantic-feedback.css">
   <link rel="stylesheet" href="css/components/feature-tiles.css">
   <link rel="stylesheet" href="css/components/file-drop.css">
@@ -514,7 +515,7 @@
                   :aria-expanded="$store.progress.popoverOpen"
                   :data-tip="(headerTodayRing().active
                     ? t('overview.today.meta', { chars: headerTodayRing().chars.toLocaleString($store.shell.uiLocale === 'de' ? 'de-CH' : 'en-US'), goal: headerTodayRing().goal.toLocaleString($store.shell.uiLocale === 'de' ? 'de-CH' : 'en-US') })
-                    : t('overview.today.idle')) + (headerRingSinceLabel() ? ' · ' + headerRingSinceLabel() : '')"
+                    : t('overview.today.idle')) + (headerRingSinceLabel() ? ', ' + headerRingSinceLabel() : '')"
                   :aria-label="t('overview.today.aria', { chars: headerTodayRing().chars, goal: headerTodayRing().goal, pct: headerTodayRing().pct })">
             <svg viewBox="0 0 36 36" aria-hidden="true">
               <circle cx="18" cy="18" :r="headerTodayRing().r"

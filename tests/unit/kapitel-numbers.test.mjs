@@ -25,16 +25,17 @@ test('Nummern über den ganzen Baum: Ober- und Unterkapitel, ausgeschlossene zä
 });
 
 test('Label: Nummer vor dem Namen, ohne Nummer der Name', () => {
-  assert.equal(numberedKapitelLabel('12', "I'd finally book that dance class."), "12 · I'd finally book that dance class.");
+  assert.equal(numberedKapitelLabel('12', "I'd finally book that dance class."), "12. I'd finally book that dance class.");
+  assert.equal(numberedKapitelLabel('2.1', 'Szene'), '2.1 Szene');
   assert.equal(numberedKapitelLabel('', 'Prolog'), 'Prolog');
   assert.equal(numberedKapitelLabel('3', ''), '3');
 });
 
 test('Präsenz: Spaltenköpfe sind die Kapitelnummern, Kapitel ohne Auftritt bleiben Spalten', () => {
   const axis = [
-    { value: 1, label: '1 · Disclaimer', num: '1' },
-    { value: 2, label: '2 · Prologue', num: '2' },
-    { value: 3, label: '3 · Gym', num: '3' },
+    { value: 1, label: '1. Disclaimer', num: '1' },
+    { value: 2, label: '2. Prologue', num: '2' },
+    { value: 3, label: '3. Gym', num: '3' },
   ];
   const fig = { id: 7, name: 'Ada', typ: 'hauptfigur', kapitel: [{ chapter_id: 3, haeufigkeit: 2 }] };
   const data = computePresence([fig], axis);

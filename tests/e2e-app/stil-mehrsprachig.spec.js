@@ -89,8 +89,8 @@ test('Meine Statistik: Lesbarkeit je Sprache, nie gemischt', async ({ page }) =>
   const groups = page.locator('.mystats-readability-group');
   await expect(groups).toHaveCount(2);
   // Hauptsprache (mehr Text) zuerst, Werte ungemischt: 53 (DE), 84 (EN).
-  await expect(groups.nth(0).locator('.overview-consistency-label').first()).toHaveText(/^Deutsch · Flesch/);
-  await expect(groups.nth(1).locator('.overview-consistency-label').first()).toHaveText(/^English · Flesch/);
+  await expect(groups.nth(0).locator('.overview-consistency-label').first()).toHaveText(/^Deutsch: Flesch/);
+  await expect(groups.nth(1).locator('.overview-consistency-label').first()).toHaveText(/^English: Flesch/);
   await expect(groups.nth(0).locator('.overview-consistency-value').first()).toContainText('53');
   await expect(groups.nth(1).locator('.overview-consistency-value').first()).toContainText('84');
 

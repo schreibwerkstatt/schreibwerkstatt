@@ -60,7 +60,7 @@
                           'heatmap-cell--active': activeBandDetailKey === bandDetailKey(m.id, col) }
                       ]"
                       :style="bandCellVars(bandColCount(m.id, col))"
-                      :data-tip="col.name + ' · ' + $app.tn('motiv.band.hits', bandColCount(m.id, col))">
+                      :data-tip="col.name + ', ' + $app.tn('motiv.band.hits', bandColCount(m.id, col))">
                     <template x-if="bandCellClickable(m.id, col)">
                       <button type="button" class="heatmap-cell-btn"
                               @click="toggleBandDetail(m.id, col)"

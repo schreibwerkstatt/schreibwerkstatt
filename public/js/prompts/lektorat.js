@@ -143,7 +143,7 @@ function _buildLektoratPromptBody(text, textLabel, {
   if (chapterName) metaParts.push(`Kapitel: «${chapterName}»`);
   if (pageName)    metaParts.push(`Abschnitt: «${pageName}»`);
   if (journal && textsorte) metaParts.push(`Textsorte: «${textsorteLabel(textsorte)}»`);
-  const metaBlock = metaParts.length ? `\nVerortung im Buch: ${metaParts.join(' · ')}\n` : '';
+  const metaBlock = metaParts.length ? `\nVerortung im Buch: ${metaParts.join('; ')}\n` : '';
 
   // Erzählform-Block dient nur perspektivbruch/tempuswechsel – lokal ohnehin nicht
   // geprüft. In den Fach-Profilen gibt es keine Erzählform: dort richtet sich das
@@ -223,18 +223,18 @@ KORREKTUR-PURITÄT (zwingend für jeden Eintrag, alle Typen):
 
 ZEICHENGENAUIGKEIT von «original» (zwingend, alle Typen):
 - «original» MUSS exakt – Zeichen für Zeichen – aus dem oben gegebenen Originaltext kopiert sein. KEINE Normalisierung erlaubt:
-  · Anführungszeichen / Guillemets: «...», „...", "...", '...', ‹...› → exakt so übernehmen wie im Text, nicht durch eine andere Variante ersetzen
-  · Halbgeviertstrich (–), Bindestrich (-), Geviertstrich (—) → exakt so übernehmen
-  · Geschützte Leerzeichen ( ), schmale Leerzeichen ( ), normale Leerzeichen → exakt so übernehmen
-  · Apostroph-Varianten (gerade ', typografisch ' und '), Auslassungspunkte (…) vs. drei Punkte (...) → exakt so übernehmen
-  · Gross-/Kleinschreibung, Satzzeichen, Whitespace → 1:1
+  - Anführungszeichen / Guillemets: «...», „...", "...", '...', ‹...› → exakt so übernehmen wie im Text, nicht durch eine andere Variante ersetzen
+  - Halbgeviertstrich (–), Bindestrich (-), Geviertstrich (—) → exakt so übernehmen
+  - Geschützte Leerzeichen ( ), schmale Leerzeichen ( ), normale Leerzeichen → exakt so übernehmen
+  - Apostroph-Varianten (gerade ', typografisch ' und '), Auslassungspunkte (…) vs. drei Punkte (...) → exakt so übernehmen
+  - Gross-/Kleinschreibung, Satzzeichen, Whitespace → 1:1
 - Wenn die Stelle im Text Zeichen enthält, die in deinem JSON-Output durch Escaping repräsentiert werden müssen (z.B. Anführungszeichen), entsprechend escapen – aber den ursprünglichen Zeichensatz beibehalten.
 - Selbsttest: Wenn ein automatisierter String-Find mit «original» den Text durchsucht, MUSS er die Stelle genau einmal finden. Approximationen (z.B. „..." statt «...») bedeuten: Stelle wird im Editor nicht gefunden → Eintrag unbrauchbar.
 
 SPAN-TYP-KONSISTENZ (zwischen «original» und «korrektur», zwingend):
 - «original» und «korrektur» müssen DENSELBEN Span-Typ haben:
-  · Wenn «original» eine einzelne Phrase / ein Wort ist → «korrektur» auch eine Phrase / ein Wort (Ersatz im Satz).
-  · Wenn «original» ein vollständiger Satz ist → «korrektur» auch ein vollständiger, kompletter Satz.
+  - Wenn «original» eine einzelne Phrase / ein Wort ist → «korrektur» auch eine Phrase / ein Wort (Ersatz im Satz).
+  - Wenn «original» ein vollständiger Satz ist → «korrektur» auch ein vollständiger, kompletter Satz.
 - VERBOTEN: «original» = «wegen dem Regen», «korrektur» = «Wegen des Regens blieben wir zu Hause.» (Phrase vs. ganzer Satz). Richtig: «korrektur» = «wegen des Regens».
 - VERBOTEN: «original» = ganzer Satz, «korrektur» = nur die ersetzte Phrase ohne Satzrest.
 - Pflicht-Span-Typ pro Typ:

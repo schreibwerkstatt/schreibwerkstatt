@@ -40,9 +40,11 @@ export const ablageListState = () => ({
   _ablageQueryTimer: null,
 });
 
-function _bookId() {
+/** Aktuelles Buch (Store `nav`) — auch der Einfüge-Adapter (cards/ablage-card.js) liest es hier. */
+export function ablageBookId() {
   return window.Alpine?.store('nav')?.selectedBookId ?? null;
 }
+const _bookId = ablageBookId;
 
 function _changed(bookId) {
   window.dispatchEvent(new CustomEvent(EVT.ABLAGE_CHANGED, { detail: { bookId } }));

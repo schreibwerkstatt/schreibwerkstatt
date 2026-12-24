@@ -85,7 +85,7 @@ export const rueckblickVerlaufMethods = {
 
   rbVerlaufCellTip(row, cell) {
     const app = window.__app;
-    return `${row.name} · ${this.zeitraumLabel(cell.zeitraum)}: ${app.tn('rueckblick.verlauf.days', cell.n)}`;
+    return `${row.name}, ${this.zeitraumLabel(cell.zeitraum)}: ${app.tn('rueckblick.verlauf.days', cell.n)}`;
   },
 
   rbVerlaufMoreLabel(n) {

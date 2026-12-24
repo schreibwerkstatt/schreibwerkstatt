@@ -308,11 +308,24 @@ test('Bindestrich-Zusammensetzung mit Woerterbuch-Teil: Rest-Teile prueft LT ein
   };
   const body = { text: 'Das Kilbu-Zelt und das Kilbu-Zeltq und Kilbu-Grammatik.', bookId: 900005 };
   const words = (r) => r.matches.map(m => m.context.text.substr(m.context.offset, m.context.length));
-  const r1 = (await check(body)).json;
+  // Die synchrone Teile-Prüfung loggt Dauer und Teilzahl (info).
+  const logger = require('../../logger');
+  const origInfo = logger.info;
+  const lines = [];
+  logger.info = function (msg, ...rest) { lines.push(String(msg)); return origInfo.call(this, msg, ...rest); };
+  let r1;
+  try { r1 = (await check(body)).json; } finally { logger.info = origInfo; }
+  const teile = lines.find(l => /^teile /.test(l));
+  assert.ok(teile, `Teile-Logzeile fehlt: ${lines.join(' | ')}`);
+  assert.match(teile, /^teile \d+ms anzahl=2 cache=0 geprueft=2 ok=1$/);
   assert.deepEqual(words(r1), ['Kilbu-Zeltq', 'Kilbu-Grammatik'], 'nur die bestaetigte Zusammensetzung faellt; Nicht-Rechtschreibung bleibt');
   assert.equal(texts.length, 2, 'eine Teile-Anfrage');
   assert.deepEqual(texts[1].split('\n\n').sort(), ['Zelt', 'Zeltq']);
-  const r2 = (await check(body)).json;
+  lines.length = 0;
+  logger.info = function (msg, ...rest) { lines.push(String(msg)); return origInfo.call(this, msg, ...rest); };
+  let r2;
+  try { r2 = (await check(body)).json; } finally { logger.info = origInfo; }
+  assert.match(lines.find(l => /^teile /.test(l)) || '', /^teile \d+ms anzahl=2 cache=2 geprueft=0$/);
   assert.deepEqual(words(r2), ['Kilbu-Zeltq', 'Kilbu-Grammatik']);
   assert.equal(texts.length, 2, 'Urteile aus dem Speicher, kein weiterer Upstream-Call');
   dropBook(900005);

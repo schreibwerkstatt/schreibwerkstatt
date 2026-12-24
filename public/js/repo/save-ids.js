@@ -27,6 +27,7 @@
 // (editor/draft-storage.js), damit die Outbox sie beim Nachsenden nennen kann.
 
 import { uuid } from '../utils/uuid.js';
+import { ensureOwnTabSession } from '../tab-session.js';
 
 const KEY = (writer, pageId) => `own_save_ids:${writer}:${pageId}`;
 // Gleicher Deckel wie der Server (routes/content/pages.js#OWN_SAVE_IDS_MAX).
@@ -37,6 +38,8 @@ const MAX_IDS = 16;
 const isEntry = (e) => !!e && typeof e.id === 'string' && typeof e.base === 'string' && !!e.base;
 
 function read(writer, pageId) {
+  // Dupliziertes Tab: die geerbten Kennungen gehören dem Original (../tab-session.js).
+  ensureOwnTabSession();
   try {
     const raw = sessionStorage.getItem(KEY(writer, pageId));
     const list = raw ? JSON.parse(raw) : [];

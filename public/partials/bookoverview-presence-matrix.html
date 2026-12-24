@@ -42,7 +42,7 @@
                 :style="{ '--cell-pct': cell.pct }"
                 :data-tip="cell.value > 0
                   ? overviewPresenceTip(kind, cell, row)
-                  : cell.name + ' · ' + row.name + ': ' + cell.value">
+                  : cell.name + ', ' + row.name + ': ' + cell.value">
               <span class="overview-presence-fill"></span>
               <template x-if="cell.value > 0">
                 <button type="button" class="heatmap-cell-btn overview-presence-btn"

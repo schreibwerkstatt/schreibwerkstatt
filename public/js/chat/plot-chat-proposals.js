@@ -287,7 +287,7 @@ export const plotProposalMethods = {
     if (p.type === 'act_create' && L.thread) parts.push(t('plot.chat.where.thread', { name: L.thread }));
     if (L.after) parts.push(t('plot.chat.where.after', { name: L.after }));
     else if (p.at_start) parts.push(t('plot.chat.where.start'));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // Herkunft einer Verschiebung („aus Akt X · Strang Y").
@@ -296,7 +296,7 @@ export const plotProposalMethods = {
     const t = (k, params) => window.__app.t(k, params);
     const L = p.labels || {};
     return [L.from_act ? t('plot.chat.where.act', { name: L.from_act }) : '',
-      L.from_thread ? t('plot.chat.where.thread', { name: L.from_thread }) : ''].filter(Boolean).join(' · ');
+      L.from_thread ? t('plot.chat.where.thread', { name: L.from_thread }) : ''].filter(Boolean).join(', ');
   },
 
   // Ziel-Beat eines übernommenen Vorschlags (für „Im Board zeigen").

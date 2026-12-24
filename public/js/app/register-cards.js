@@ -122,6 +122,7 @@ import { registerLongPress } from '../action-menu.js';
 import { registerModal } from '../modal.js';
 import { registerEntityRef } from '../entity-ref.js';
 import { registerUserChip } from '../user-chip.js';
+import { registerPageCopresence } from '../page-copresence.js';
 import { registerJobProgress } from '../job-progress.js';
 import { registerIdeeCapture } from '../book/idee-capture.js';
 import { registerSemanticFeedback } from '../semantic-feedback.js';
@@ -298,6 +299,7 @@ export function registerAllCards() {
   registerModal();
   registerEntityRef();
   registerUserChip();
+  registerPageCopresence();
   registerJobProgress();
   registerIdeeCapture();
   registerSemanticFeedback();

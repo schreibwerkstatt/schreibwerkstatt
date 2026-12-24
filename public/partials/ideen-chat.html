@@ -96,7 +96,7 @@
                         <span class="chat-vorschlag-field" x-text="$app.t('ideenBoard.chat.field.mergeIn')"></span>
                         <ul class="ideen-chat-merge-list">
                           <template x-for="m in (p.labels?.merged || [])" :key="m.id">
-                            <li><span x-text="m.text"></span> <span class="ideen-chat-merge-anchor" x-show="m.anchor" x-text="'· ' + m.anchor"></span></li>
+                            <li><span x-text="m.text"></span> <span class="ideen-chat-merge-anchor" x-show="m.anchor" x-text="'(' + m.anchor + ')'"></span></li>
                           </template>
                         </ul>
                       </div>

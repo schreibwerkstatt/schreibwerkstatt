@@ -123,6 +123,8 @@ export const splitMethods = {
       if (lockedEl) lockedEl.contentEditable = 'true';
       if (lockOwner && ownsSave(lockOwner)) app.editSaving = false;
       this._splitBusy = false;
+      // Während der Teilung gesperrter Remote-Pull (edit/conflict.js).
+      this._runPendingPull();
     }
   },
 

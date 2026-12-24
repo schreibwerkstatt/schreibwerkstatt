@@ -40,6 +40,7 @@ export function registerSearchCard() {
     hits: [],
     fallback: false,
     more: false, // Server: hinter der geladenen Liste liegen weitere Volltext-Treffer
+    truncated: 0, // Server: Sortierung lief nur über so viele (die relevantesten) Treffer; 0 = alle
     loadingMore: false,
     loading: false,
     errorMessage: '',
@@ -204,7 +205,7 @@ export function registerSearchCard() {
       const parts = [];
       if (c?.semanticHybrid) parts.push(tRaw('search.semantic.hybrid'));
       if (c?.semanticRerank) parts.push(tRaw('search.semantic.rerank'));
-      return parts.join(' · ');
+      return parts.join(', ');
     },
 
     // Formatierte „zuletzt aktualisiert vor …"-Angabe (TZ-aware via utils).
@@ -257,10 +258,15 @@ export function registerSearchCard() {
 
     async runSearch() {
       this.more = false;
+      this.truncated = 0;
       this.loadingMore = false;
       if (this.mode === 'semantic') return this.likeEntity ? this.runSemantic({ like: this.likeEntity }) : this.runSemantic();
       const query = (this.q || '').trim();
       if (query.length < 2) {
+        // Eine noch laufende Suche zum längeren Text verwerfen: ohne neue
+        // Sequenz bestünde ihre Antwort den Race-Check und füllte die Liste.
+        this._searchSeq += 1;
+        this._abortCtrl?.abort();
         this.hits = [];
         this.fallback = false;
         this.errorMessage = '';
@@ -300,6 +306,7 @@ export function registerSearchCard() {
         this.hits = Array.isArray(data.hits) ? data.hits : [];
         this.fallback = !!data.fallback;
         this.more = !!data.more;
+        this.truncated = Number(data.truncated) || 0;
       } catch (e) {
         if (e.name === 'AbortError') return;
         if (seq !== this._searchSeq) return;

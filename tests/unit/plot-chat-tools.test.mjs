@@ -211,13 +211,13 @@ test('boardOutline: Akte, Strang-eigene Akte, Beats mit [#id] und Figuren', () =
   assert.match(text, new RegExp(`STRÄNGE:\\n- \\[#${thread.id}\\] «Annas Weg»`));
   assert.match(text, new RegExp(`AKT \\[#${act1.id}\\] «Aufbruch» \\(geteilt\\)`));
   assert.match(text, new RegExp(`AKT \\[#${ownAct.id}\\] «Annas eigener Akt» \\(nur Strang «Annas Weg»`));
-  assert.match(text, new RegExp(`\\[#${beatB.id}\\] «Abschied» · geplant · Figuren: Anna Berger`));
+  assert.match(text, new RegExp(`\\[#${beatB.id}\\] «Abschied»; geplant; Figuren: Anna Berger`));
   // Geteilte Akte vor den strang-eigenen, Reihenfolge = Board-Reihenfolge.
   assert.ok(text.indexOf('«Aufbruch»') < text.indexOf('«Konfrontation»'));
   assert.ok(text.indexOf('«Konfrontation»') < text.indexOf('«Annas eigener Akt»'));
   const figs = figurenOutline(state);
-  assert.match(figs, /Anna Berger \(Anna\) · fig_id fig_anna/);
-  assert.match(figs, /Der Fremde · Werkstatt-Figur/);
+  assert.match(figs, /Anna Berger \(Anna\), fig_id fig_anna/);
+  assert.match(figs, /Der Fremde, Werkstatt-Figur/);
 });
 
 test('sessionPlotProposalMemory: Status übernommen/verworfen/offen', () => {
@@ -378,7 +378,7 @@ test('Figuren: Kennungen fig_id/draft#id, mehrdeutiger Name → Fehler statt ers
   assert.deepEqual(ctx.proposals[0].fields.figure_ids, ['fig_anna']);
   assert.match((await executePlotChatTool('propose_beat', { act_id: act1.id, ohne_strang: true, titel: 'X', figuren: ['draft#99999'], begruendung: 'b' }, ctx)).error, /Unbekannte/);
   const figs = figurenOutline(loadBoardState(BOOK, USER, chapterNames));
-  assert.match(figs, new RegExp(`Der Fremde · Werkstatt-Figur draft#${draft.id}`));
+  assert.match(figs, new RegExp(`Der Fremde, Werkstatt-Figur draft#${draft.id}`));
 
   db.prepare(
     `INSERT INTO figures (book_id, user_email, fig_id, name, kurzname, updated_at)
@@ -499,10 +499,10 @@ test('boardOutline/katalogOutline: Beziehungen, Orte, Motive mit Kennung', () =>
   const state = loadBoardState(BOOK, USER, chapterNames);
   const text = boardOutline(state);
   assert.match(text, new RegExp(`→ bereitet-vor \\[#${b.id}\\] «Hafenszene»`));
-  assert.match(text, /Orte: Hafen · Motive: Spiegel/);
+  assert.match(text, /Orte: Hafen; Motive: Spiegel/);
   const kat = katalogOutline(state);
-  assert.match(kat, /Hafen · loc_id loc_hafen/);
-  assert.match(kat, new RegExp(`Spiegel · motiv_id ${motifSpiegel.id}`));
+  assert.match(kat, /Hafen, loc_id loc_hafen/);
+  assert.match(kat, new RegExp(`Spiegel, motiv_id ${motifSpiegel.id}`));
   plot.deleteBeatRelation(rel.id, USER);
   plot.deleteBeat(b.id);
 });

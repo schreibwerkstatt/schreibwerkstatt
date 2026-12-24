@@ -534,7 +534,7 @@ async function runKomplettAnalyseAll() {
         logger.info(`Nacht-Analyse: Buch ${book.id} / ${email} – Komplettanalyse oder Teil-Job läuft bereits – überspringe.`);
         continue;
       }
-      const label = `Nacht · ${book.name}`;
+      const label = `Nacht: ${book.name}`;
       const jobId = createJob('komplett-analyse', book.id, email, label);
       enqueueJob(jobId, () => runKomplettAnalyseJob(jobId, book.id, book.name, email));
       queued++;

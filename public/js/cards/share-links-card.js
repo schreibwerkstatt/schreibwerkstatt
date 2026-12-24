@@ -419,7 +419,7 @@ export function registerShareLinksCard() {
       const parts = [app.t('share.review.doneOf', { done: r.done, total: r.total })];
       if (r.openThreads) parts.push(app.tn('share.review.openThreads', r.openThreads));
       if (r.openSuggestions) parts.push(app.tn('share.review.openSuggestions', r.openSuggestions));
-      return parts.join(' · ');
+      return parts.join(', ');
     },
 
     // Aktuelle (schwächste) Stufe des Link-Ziels; Buch-Shares haben keins.

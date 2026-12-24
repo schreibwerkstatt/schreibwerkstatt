@@ -214,7 +214,7 @@ export function registerEditorPageHeadCard() {
     headOverList(feld) {
       return overChannels(feld, this.headDraft[feld])
         .map(f => `${window.__app.t(channelLabelKey(f.key))} +${f.over}`)
-        .join(' · ');
+        .join(', ');
     },
   }));
 }

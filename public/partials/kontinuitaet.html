@@ -12,7 +12,7 @@
       <span class="card-title" x-text="$app.t('kontinuitaet.title')"></span>
       <div class="card-subline" x-show="kontinuitaetResult?.checked_at && !kontinuitaetLoading">
         <span class="card-timestamp"
-              x-text="$app.t('common.asOf', { date: $app.formatDate(kontinuitaetResult?.checked_at) }) + (kontinuitaetResult?.model ? ' · ' + kontinuitaetResult.model : '')"></span>
+              x-text="$app.t('common.asOf', { date: $app.formatDate(kontinuitaetResult?.checked_at) }) + (kontinuitaetResult?.model ? ', ' + kontinuitaetResult.model : '')"></span>
       </div>
     </div>
   </div>

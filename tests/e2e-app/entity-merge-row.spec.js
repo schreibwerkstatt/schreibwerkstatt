@@ -134,7 +134,7 @@ test('szenen: stale-Zeile → Picker zeigt aktive Szenen mit Kapitel, POST träg
   const popover = page.locator('.picker-popover:visible');
   await popover.locator('.combobox-trigger').click();
   // Nur die aktive Szene, mit Kapitel im Label; verwaiste nicht.
-  await expect(popover.locator('.combobox-option')).toHaveText(['Ankunft · Kapitel B']);
+  await expect(popover.locator('.combobox-option')).toHaveText(['Ankunft (Kapitel B)']);
   await popover.locator('.combobox-option').click();
   await popover.locator('.picker-popover__actions .danger').click();
   await page.locator('#app-confirm-dialog[open] .confirm-dialog-btn--danger').click();

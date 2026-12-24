@@ -6,7 +6,8 @@ import { EVT } from '../events.js';
 import { applySpellcheckReplacement } from './shared/apply-replacement.js';
 import {
   normalizeSynonymWord, synonymContext, matchSynonymCase,
-  isSynonymHotkey, synonymTargetFromSelection, withoutDuplicates, groupSynonyms,
+  isSynonymHotkey, synonymTargetFromSelection, restoreSynonymCaret, isSynonymModifierKey,
+  withoutDuplicates, groupSynonyms,
   synonymRangeHolds, synonymPickerKey,
 } from './shared/synonym-text.js';
 import { trackUsageEvent } from '../features-usage.js';
@@ -57,7 +58,7 @@ export const synonymMethods = {
     const target = synonymTargetFromSelection(sel);
     if (!target) return;
     window.dispatchEvent(new CustomEvent(EVT.EDITOR_SYNONYM_OPEN, {
-      detail: { range: target.range, word: target.word },
+      detail: { range: target.range, word: target.word, caret: target.caret },
     }));
   },
 
@@ -88,10 +89,11 @@ export const synonymMethods = {
 // ── Sub-Komponenten-Methoden ──────────────────────────────────────────────
 // `this` zeigt auf die Alpine.data('editorSynonymeCard')-Instanz.
 export const synonymCardMethods = {
-  _openSynonymPicker({ range, word }) {
+  _openSynonymPicker({ range, word, caret }) {
     if (!range || !word) return;
     this._synonymRange = range;
     this._synonymWord  = word;
+    this._synonymCaret = caret || null;
     this.requestSynonyms();
   },
 
@@ -118,8 +120,10 @@ export const synonymCardMethods = {
       this.closeSynonymPicker();
       return;
     }
-    const { x, y, maxHeight } = positionPopupNearRect(rect, this._synonymPickerEl(), {
-      gap: 4, fallbackWidth: 300, fallbackHeight: 360,
+    const picker = this._synonymPickerEl();
+    const { x, y, maxHeight } = positionPopupNearRect(rect, picker, {
+      gap: 4, fallbackWidth: 360, fallbackHeight: 360, heightCap: 480,
+      scrollEl: picker?.querySelector('.synonym-picker-body'),
     });
     this.synonymMenuX = x;
     this.synonymMenuY = y;
@@ -129,12 +133,17 @@ export const synonymCardMethods = {
   _attachSynonymScroll() {
     if (this._synonymReflowDetach) return;
     const detachReflow = attachReflow(() => this._positionSynonymUI());
+    // Listen, Fehler und «Weitere anzeigen» ändern die Höhe erst, wenn Alpine
+    // gezeichnet hat: neu positionieren, sobald eine Sektion ihre Grösse ändert.
+    const sizeObserver = new ResizeObserver(() => this._positionSynonymUI());
+    this._synonymPickerEl()?.querySelectorAll('.synonym-picker-section').forEach((el) => sizeObserver.observe(el));
     // Capture auf window: läuft vor dem Editor, dem Focus-Exit und den
     // globalen Kürzeln. Was dem Picker gehört, endet hier.
     const onKey = (e) => this._onSynonymKey(e);
     window.addEventListener('keydown', onKey, true);
     this._synonymReflowDetach = () => {
       detachReflow();
+      sizeObserver.disconnect();
       window.removeEventListener('keydown', onKey, true);
     };
   },
@@ -170,15 +179,24 @@ export const synonymCardMethods = {
     if (!this.showSynonymPicker) return;
     const list = this._synonymEntries();
     const act = synonymPickerKey(e, { count: list.length, active: list.indexOf(this._synonymActiveEl) });
-    if (!act) return;
+    if (!act) {
+      // Tippen bei offenem Picker: war es nur ein Caret, kommt er zurück und
+      // der Anschlag wirkt dort, statt das markierte Wort zu überschreiben.
+      if (this._synonymCaret && !isSynonymModifierKey(e)) this.closeSynonymPicker({ restoreCaret: true });
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
-    if (act.action === 'close') this.closeSynonymPicker();
+    if (act.action === 'close') this.closeSynonymPicker({ restoreCaret: true });
     else if (act.action === 'move') this._setSynonymActive(list[act.index]);
     else if (act.action === 'apply') list[act.index]?.click();
   },
 
-  closeSynonymPicker() {
+  // `restoreCaret`: Schliessen ohne Übernahme durch Escape, × oder Tippen.
+  // Seitenwechsel, Klick daneben und Übernehmen lassen die Auswahl, wie sie ist.
+  closeSynonymPicker({ restoreCaret = false } = {}) {
+    if (restoreCaret && this.showSynonymPicker) restoreSynonymCaret(this._synonymRange, this._synonymCaret);
+    this._synonymCaret = null;
     this.showSynonymPicker = false;
     this._syncOpenFlag();
     this._cancelSynonymRequest();
@@ -207,7 +225,6 @@ export const synonymCardMethods = {
 
   showMoreSynonymGroups() {
     this.synonymThesExpanded = true;
-    this.$nextTick(() => this._positionSynonymUI());
   },
 
   // Bricht die laufende Anfrage ab: Thesaurus-Fetch, Job-POST, Polling und den
@@ -268,7 +285,6 @@ export const synonymCardMethods = {
       .finally(() => {
         if (!this._isCurrentSynonymReq(seq)) return;
         this.synonymThesLoading = false;
-        this.$nextTick(() => this._positionSynonymUI());
       });
 
     // KI via Job-Queue. Das POST läuft ohne `signal` zu Ende: abgebrochen legte
@@ -320,7 +336,6 @@ export const synonymCardMethods = {
         // Was der Thesaurus schon zeigt, nicht ein zweites Mal.
         this.synonymKiList = withoutDuplicates(Array.isArray(job.result?.synonyme) ? job.result.synonyme : [], this.synonymThesList);
         this._synonymKiModel = typeof job.result?.model === 'string' ? job.result.model : null;
-        this.$nextTick(() => this._positionSynonymUI());
       },
     });
   },

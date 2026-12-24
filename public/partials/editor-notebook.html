@@ -58,6 +58,7 @@
                 x-text="t('editor.focus.counterToday', { wordsDelta: focusCountWordsDelta, charsDelta: focusCountCharsDelta })"></span>
         </span>
         <!-- @include editor-sync-status -->
+        <span x-page-copresence="currentPage?.id"></span>
         <span x-show="currentPage && tokEsts[currentPage.id]" class="tok-stats">
           <template x-if="tokEsts[currentPage?.id]?.words > 0">
             <span class="display-contents">
@@ -99,8 +100,9 @@
   <div id="partial-editor-page-toolbar" class="display-contents"></div>
   </div><!-- /editor-card__topbar -->
 
-  <!-- Live-Presence anderer User wird über den globalen Collab-Toast gemeldet
-       (collab-toast.html, Variante currentPage), nicht über einen Editor-Banner. -->
+  <!-- Live-Presence anderer User: Ankunft meldet der globale Collab-Toast
+       (collab-toast.html, Variante currentPage), den Dauerzustand die Zeile
+       x-page-copresence im Kopf oben. -->
 
   <!-- Self-Multi-Device: derselbe User hat dieselbe Seite auf einem anderen
        Gerät offen. Eigene aktuelle Session ist serverseitig schon ausgefiltert. -->
@@ -114,9 +116,10 @@
   </template>
 
   <!-- Soft-Edit-Lock-Hinweis: anderer User hatte Editor zuletzt offen
-       (last_heartbeat <30min). Reine Info; kein Save-Block (OCC schuetzt). -->
+       (last_heartbeat <30min). Reine Info; kein Save-Block (OCC schuetzt).
+       Nur im Edit auf dem Abschnitt, für den der Lock gemeldet wurde. -->
   <div class="status-banner status-banner--warn editor-presence-banner"
-       x-show="$store.collab.foreignEditLock"
+       x-show="editMode && $store.collab.foreignEditLock?.pageId === currentPage?.id"
        x-cloak>
     <span class="editor-presence-banner__text"
           x-text="t('collab.lock.banner', {

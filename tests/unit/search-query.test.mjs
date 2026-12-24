@@ -231,3 +231,112 @@ test('upsert/remove per rowid: Aktualisieren ersetzt, Entfernen loescht genau di
     assert.deepEqual(search.query('Anna', { bookId: 7, kinds: ['page'] }).hits.map(h => h.entity_id), [1]);
   } finally { teardown(); }
 });
+
+// Titel-Gewicht: bm25 zaehlt die Gewichte ueber ALLE Spalten der FTS-Tabelle,
+// die vier UNINDEXED-Spalten eingeschlossen. Ein Titel-Treffer muss klar vor
+// einem Text-Treffer stehen, auch wenn das Wort im Text doppelt vorkommt.
+test('query/matchAll: Titel-Treffer rankt strikt vor Text-Treffer', () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (7, ?, ?, ?)').run('Buch', ts, ts);
+    const page = db.prepare('INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, 7, ?, ?, ?)');
+    // Zweimal im Text gegen einmal in einem langen Titel: ohne Titel-Gewicht
+    // gewaenne der Text-Treffer.
+    page.run(1, 'Erste Seite', '<p>Ein Schwert lag da, das Schwert glänzte.</p>', ts);
+    page.run(2, 'Das Schwert des alten Königs', '<p>Ein Messer lag da.</p>', ts);
+    for (let i = 3; i < 8; i++) page.run(i, 'Füller ' + i, '<p>Nichts davon lag da.</p>', ts);
+    search.reindexAll();
+    const q = search.query('Schwert', { bookId: 7, kinds: ['page'] }).hits;
+    assert.deepEqual(q.map(h => h.entity_id), [2, 1]);
+    assert.ok(q[0].rank < q[1].rank, `Titel ${q[0].rank} muss strikt vor Text ${q[1].rank} liegen`);
+    const m = search.matchAll('Schwert', { bookId: 7, kinds: ['page'] }).rows;
+    assert.ok(m.find(r => r.entity_id === 2).rank < m.find(r => r.entity_id === 1).rank);
+  } finally { teardown(); }
+});
+
+// Satzzeichen IM Wort trennen wie der Tokenizer, statt die Teile zu verkleben:
+// «O'Brien» steht im Index als «o» «brien», «z.B.» als «z» «b».
+test('buildMatchQuery: Satzzeichen im Wort werden zur Phrase', () => {
+  const { search, teardown } = _bootstrap();
+  try {
+    assert.equal(search.buildMatchQuery("O'Brien"), '"O Brien"*');
+    assert.equal(search.buildMatchQuery('z.B.'), '"z B"*');
+    assert.equal(search.buildMatchQuery('Cora?'), '"Cora"*');
+    assert.equal(search.buildMatchQuery("anna -O'Neill"), '("anna"*) NOT "O Neill"');
+  } finally { teardown(); }
+});
+
+test('query: Apostroph, Abkuerzung, Inline-Formatierung und weiches Trennzeichen', () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (7, ?, ?, ?)').run('Buch', ts, ts);
+    const page = db.prepare('INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, 7, ?, ?, ?)');
+    page.run(1, 'Eins', '<p>O’Brien kam z.B. heute, O\'Neill auch.</p>', ts);
+    page.run(2, 'Zwei', '<p>Die <em>Haus</em>tür und die Wort&shy;trennung.</p><p>Ende</p><p>Anfang</p>', ts);
+    page.run(3, 'Drei', '<p>Fussnote<sup>1</sup> hier.</p>', ts);
+    search.reindexAll();
+    const ids = (q) => search.query(q, { bookId: 7, kinds: ['page'] }).hits.map(h => h.entity_id).sort();
+    assert.deepEqual(ids('O’Brien'), [1]);
+    assert.deepEqual(ids("O'Brien"), [1]);
+    assert.deepEqual(ids("O'Neill"), [1]);
+    assert.deepEqual(ids('z.B.'), [1]);
+    assert.deepEqual(ids('Haustür'), [2]);
+    assert.deepEqual(ids('Worttrennung'), [2]);
+    // Blockgrenzen trennen weiter: kein «EndeAnfang».
+    assert.deepEqual(ids('"Ende Anfang"'), [2]);
+    // Hochgestellte Fussnotenziffer klebt nicht am Wort.
+    assert.deepEqual(ids('"Fussnote"'), [3]);
+    const hit = search.query('Haustür', { bookId: 7, kinds: ['page'] }).hits[0];
+    assert.match(hit.snippet, /<mark>Haustür<\/mark>/);
+  } finally { teardown(); }
+});
+
+test('Trigram-Fallback: ss findet ß im Titel, Apostroph bleibt literal', () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.prepare('INSERT INTO books (book_id, name, created_at, updated_at) VALUES (7, ?, ?, ?)').run('Buch', ts, ts);
+    const page = db.prepare('INSERT INTO pages (page_id, book_id, page_name, body_html, updated_at) VALUES (?, 7, ?, ?, ?)');
+    page.run(1, 'Die Großstadt', '<p>leer</p>', ts);
+    page.run(2, "Rock'n'Roll Nacht", '<p>leer</p>', ts);
+    search.reindexAll();
+    const r = search.query('rossstadt', { bookId: 7, kinds: ['page'] });
+    assert.equal(r.fallback, true);
+    assert.deepEqual(r.hits.map(h => h.entity_id), [1]);
+    const a = search.query("k'n'R", { bookId: 7, kinds: ['page'] });
+    assert.equal(a.fallback, true);
+    assert.deepEqual(a.hits.map(h => h.entity_id), [2]);
+  } finally { teardown(); }
+});
+
+// Konto-Loeschung: Indexzeilen, deren Quellzeile weg ist (CASCADE an app_users,
+// z.B. Ideen), duerfen nicht mit NULL-User stehen bleiben.
+test('pruneOrphans: entfernt Indexzeilen ohne Quellzeile, behaelt die uebrigen', () => {
+  const { db, search, teardown } = _bootstrap();
+  try {
+    _seed(db);
+    const ts = '2026-01-01T00:00:00.000Z';
+    db.prepare("INSERT INTO ideen (id, book_id, user_email, content, created_at, updated_at) VALUES (31, 7, 'a@x.ch', 'Geheimplan Anna', ?, ?)").run(ts, ts);
+    search.reindexAll();
+    db.pragma('foreign_keys = OFF');
+    db.prepare('DELETE FROM ideen WHERE id = 31').run();
+    db.prepare('DELETE FROM figures WHERE id = 12').run();
+    db.pragma('foreign_keys = ON');
+    const n = search.pruneOrphans();
+    assert.equal(n, 2);
+    const left = db.prepare('SELECT kind, entity_id FROM search_index ORDER BY kind, entity_id').all()
+      .map(r => `${r.kind}:${r.entity_id}`);
+    assert.deepEqual(left, ['book:7', 'figure:11', 'page:1', 'page:2']);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM search_trigram WHERE kind IN ('idea','figure') AND entity_id IN (31, 12)").get().n, 0);
+  } finally { teardown(); }
+});
+
+test('pruneOrphans kennt jede Art des Index (Drift-Gate)', async () => {
+  const { search, teardown } = _bootstrap();
+  try {
+    const { SOURCE_TABLES } = await import('../../lib/search/prune.js');
+    assert.deepEqual(Object.keys(SOURCE_TABLES).sort(), [...search.VALID_KINDS].sort());
+  } finally { teardown(); }
+});

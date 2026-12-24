@@ -102,10 +102,11 @@ function dateOrderIssue(row) {
 }
 
 // Payload der einzufrierenden Fassung — async, darum VOR der Transaktion
-// gebaut. null = nichts einzufrieren (kein freeze, «geplant», schon verknüpft,
-// leeres Buch).
+// gebaut. null = nichts einzufrieren (kein freeze, kein Versand-Status laut
+// subs.SENT_STATUSES, schon verknüpft, leeres Buch). Spiegel im Formular:
+// public/js/book/submissions.js#isSentSubmissionStatus.
 async function _freezePayload(req, bookId, { freeze, status, snapshotId }) {
-  if (freeze !== true || status === 'geplant' || snapshotId) return null;
+  if (freeze !== true || !subs.SENT_STATUSES.includes(status) || snapshotId) return null;
   try {
     return await buildSnapshotPayload(bookId, req);
   } catch (e) {
@@ -183,12 +184,24 @@ router.patch('/:book_id/:id', aclParamGuard('editor'), jsonBody, async (req, res
     freeze: req.body?.freeze, status: values.status ?? before.status, snapshotId: before.snapshot_id,
   });
   let created = false;
+  let conflict = null;
   const row = subs.inSubmissionTransaction(() => {
+    // Sperre erneut prüfen: `_freezePayload` ist async, in der Zwischenzeit
+    // kann ein anderer Tab gespeichert haben. Erst hier, synchron in der
+    // Transaktion, ist der Vergleich mit dem Schreiben atomar.
+    if (typeof expected === 'string') {
+      const current = subs.getSubmission(req.bookId, id);
+      if (current && current.updated_at !== expected) { conflict = current; return null; }
+    }
     const r = subs.updateSubmission(req.bookId, id, values);
     if (!r || !payload || r.snapshot_id) return r;
     created = _linkSnapshot(req, req.bookId, r, payload);
     return subs.getSubmission(req.bookId, id);
   });
+  if (conflict) {
+    logger.info(`Einreichung ${id}: Konflikt während des Einfrierens, Stand ${expected} ist überholt (${conflict.updated_at}).`);
+    return res.status(409).json({ error_code: 'SUBMISSION_CONFLICT', submission: conflict });
+  }
   if (!row) return res.status(404).json({ error_code: 'SUBMISSION_NOT_FOUND' });
   logger.info(`Einreichung ${id} geändert: Felder ${Object.keys(values).join(',') || 'keine'}.`);
   if (created) _announceSnapshot(req.bookId);

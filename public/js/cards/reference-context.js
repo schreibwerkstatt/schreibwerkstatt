@@ -283,7 +283,7 @@ export const referenceContextMethods = {
   /** Meta-Zeile eines Orts: Land · Stimmung. */
   referenceOrtMeta(ort) {
     const lang = Alpine.store('shell')?.uiLocale || 'de';
-    return [ort?.land ? countryLabel(ort.land, lang) : '', ort?.stimmung].filter(Boolean).join(' · ');
+    return [ort?.land ? countryLabel(ort.land, lang) : '', ort?.stimmung].filter(Boolean).join(', ');
   },
 
   /** «in Abschnitten»-Zeile, gekappt als `{ shown, more }`. */

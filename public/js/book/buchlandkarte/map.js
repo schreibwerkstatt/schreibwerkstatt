@@ -220,7 +220,7 @@ export const mapMethods = {
       label: ctx => {
         const raw = ctx.raw || {};
         const chapter = this.bookMapChapterName(raw.chapterId);
-        const passage = raw.ix != null ? ' · ' + t('buchlandkarte.passage', { n: raw.ix + 1 }) : '';
+        const passage = raw.ix != null ? ', ' + t('buchlandkarte.passage', { n: raw.ix + 1 }) : '';
         return ` ${this.bookMapPageName(raw.pageId)}${passage} — ${chapter}`;
       },
     };

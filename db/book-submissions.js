@@ -16,6 +16,10 @@ const STATUSES = ['geplant', 'gesendet', 'angefordert', 'zusage', 'absage', 'kei
 const MATERIALS = ['anschreiben', 'expose', 'synopsis', 'leseprobe', 'manuskript', 'vita'];
 // Status ohne ausstehende Antwort: ein Nachfass-Datum ist dort gegenstandslos.
 const CLOSED_STATUSES = ['zusage', 'absage', 'keine_antwort', 'zurueckgezogen'];
+// Status, mit denen der Text hinausgeht: nur sie frieren eine Fassung ein
+// (routes/submissions.js#_freezePayload). «zurueckgezogen» und «keine_antwort»
+// nicht — dort ging heute nichts hinaus.
+const SENT_STATUSES = ['gesendet', 'angefordert', 'zusage', 'absage'];
 
 const COLS = ['recipient', 'kind', 'contact', 'status', 'materials', 'sent_on', 'follow_up_on', 'response_on', 'notes',
   'leseprobe_unit', 'leseprobe_n'];
@@ -102,7 +106,7 @@ function deleteSubmission(bookId, id) {
 }
 
 module.exports = {
-  KINDS, STATUSES, MATERIALS, CLOSED_STATUSES,
+  KINDS, STATUSES, MATERIALS, CLOSED_STATUSES, SENT_STATUSES,
   listSubmissions, getSubmission, createSubmission, updateSubmission, setSubmissionSnapshot, deleteSubmission,
   inSubmissionTransaction,
 };

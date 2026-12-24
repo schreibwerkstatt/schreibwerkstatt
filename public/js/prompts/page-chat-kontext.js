@@ -199,7 +199,7 @@ export function buildPageChatRechercheLines(items, { maxChars = 8000 } = {}) {
     const head = `- [${i.kind || '?'}${i.status ? `, ${i.status}` : ''}${i.verknuepft ? '' : ', nicht verknüpft'}] ${i.title ? `«${_clipText(i.title, 200)}»` : '(ohne Titel)'}`;
     const parts = [head];
     if (i.body) parts.push(`  ${_clipText(i.body, RECHERCHE_BODY_MAX)}`);
-    const herkunft = [i.source, i.url].filter(Boolean).map(s => _clipText(s, 200)).join(' · ');
+    const herkunft = [i.source, i.url].filter(Boolean).map(s => _clipText(s, 200)).join('; ');
     if (herkunft) parts.push(`  Herkunft: ${herkunft}`);
     for (const b of i.befunde || []) {
       parts.push(`  Befund des Recherche-Abgleichs (${BEFUND_TYP[b.typ] || b.typ}): «${_clipText(b.stelle, 300)}»${b.erklaerung ? ` — ${_clipText(b.erklaerung, 400)}` : ''}`);

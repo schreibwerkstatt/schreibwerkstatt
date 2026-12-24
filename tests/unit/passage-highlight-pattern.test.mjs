@@ -37,3 +37,12 @@ test('Sonderzeichen im Snippet bleiben Literale', () => {
   assert.ok(hits(snippetPattern('(ca. 3)', {}).phrase, 'etwa (ca. 3) Tage'));
   assert.equal(hits(snippetPattern('a.b', { loose: true }).phrase, 'axb'), false);
 });
+
+// Der Volltext-Index streicht das weiche Trennzeichen (lib/search.js#htmlToIndexText),
+// der Abschnittstext im DOM traegt es noch: das Muster muss darueber hinweg finden.
+test('ohne loose: weiches Trennzeichen im Text stoert den Treffer nicht', () => {
+  const { phrase, word } = snippetPattern('die Worttrennung hier', {});
+  assert.ok(hits(phrase, 'Und die Wort­trennung hier.'));
+  assert.ok(hits(word, 'Wort­trennung'));
+  assert.ok(hits(phrase, 'Und die Worttrennung hier.'));
+});

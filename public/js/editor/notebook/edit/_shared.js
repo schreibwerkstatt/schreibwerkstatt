@@ -41,7 +41,7 @@ async function savePage(pageId, body) {
 // editor/shared/autosave.js — geteilt mit dem Bucheditor, damit die beiden
 // Editoren nicht mit unterschiedlichem Rhythmus speichern. Die Timer-Handles
 // bleiben hier am Root-Host (siehe autosave.js in diesem Ordner).
-export { AUTOSAVE_IDLE_MS, AUTOSAVE_MAX_MS, createAutosaveTimers } from '../../shared/autosave.js';
+export { AUTOSAVE_IDLE_MS, AUTOSAVE_MAX_MS, COEDIT_IDLE_MS, COEDIT_MAX_MS, createAutosaveTimers } from '../../shared/autosave.js';
 export { createTimerBag } from '../../shared/timers.js';
 export const DRAFT_DEBOUNCE_MS = 500;
 // Der Notebook-Editor bearbeitet immer nur EINE Seite — ein fester Key statt

@@ -7,7 +7,7 @@
 <div x-data="editorToolbarCard" class="display-contents">
   <!-- Bubble-Toolbar (Inline-Formate) -->
   <template x-teleport="body">
-    <div x-show="bubbleShow && $app.editMode && !$app.focusActive" x-cloak
+    <div x-show="bubbleShow && $app.editMode && !$app.focusActive && !$app._synonymPickerOpen" x-cloak
          class="edit-bubble-toolbar"
          x-ref="bubble"
          role="toolbar"

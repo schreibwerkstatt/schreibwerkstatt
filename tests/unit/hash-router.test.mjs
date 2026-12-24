@@ -89,6 +89,8 @@ function makeCtx({ hash = '', books = [{ id: 42 }, { id: 99 }] } = {}) {
     _initialApplyDone: false,
     _resetBookScopedState() {},
     loadPages: async () => {},
+    // Buchwechsel-Kette (app-navigation.js) — hier nur Reset + loadPages.
+    async _enterSelectedBook() { this._resetBookScopedState(); await this.loadPages({ source: 'bookSwitch' }); },
     _closeOtherMainCards() {},
     selectPage: async function (p) { this.currentPage = p; this.showEditorCard = true; },
     openFigurById: async function (id) { this.selectedFigurId = id; this.showFiguresCard = true; },
@@ -365,4 +367,20 @@ test('_applyHash: leerer Hash → no-op', async () => {
   await c._applyHash();
   assert.equal(c.showFiguresCard, false);
   assert.equal(c.selectedBookId, null);
+});
+
+test('_applyHash: Buchwechsel per Hash (Zurück) läuft über _enterSelectedBook, mit gesetztem _applyingHash', async () => {
+  const c = makeCtx({ hash: '#book/99/figuren' });
+  c.selectedBookId = '42';
+  c._initialApplyDone = true;
+  const calls = [];
+  c._resetBookScopedState = () => calls.push('reset');
+  c.loadPages = async () => { calls.push('loadPages'); };
+  c._enterSelectedBook = async function (id, opts) {
+    calls.push(['enter', String(id), !!opts?.awaitRole, this._applyingHash, String(this.selectedBookId)]);
+  };
+  await c._applyHash();
+  assert.deepEqual(calls, [['enter', '99', true, true, '99']]);
+  assert.equal(c._applyingHash, false);
+  assert.equal(c.showFiguresCard, true);
 });

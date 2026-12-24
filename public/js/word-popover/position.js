@@ -19,6 +19,7 @@
 //     _positionFixed), im Vollbild absolut wie im Scroll-Container.
 
 import { topLayerHost } from '../fullscreen.js';
+import { layoutWidth } from '../viewport-band.js';
 
 const PADDING = 8;
 const GAP = 4;
@@ -75,7 +76,7 @@ export function positionPopover(el, anchorRect, host) {
 // Viewport ist, nicht der Dialog.
 function _positionFixed(el, anchorRect) {
   el.style.position = 'fixed';
-  const vw = window.innerWidth;
+  const vw = layoutWidth();
   const viewportTop = placeVertical(el, anchorRect, 0, window.innerHeight);
   const pr = el.getBoundingClientRect();
   let viewportLeft = anchorRect.left;
@@ -115,7 +116,7 @@ function _positionInsideScroller(el, anchorRect, host) {
 }
 
 function _positionInBodyAbsolute(el, anchorRect) {
-  const vw = window.innerWidth;
+  const vw = layoutWidth();
   const viewportTop = placeVertical(el, anchorRect, 0, window.innerHeight);
   const pr = el.getBoundingClientRect();
   let viewportLeft = anchorRect.left;

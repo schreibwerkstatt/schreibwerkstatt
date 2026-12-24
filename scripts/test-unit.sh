@@ -22,7 +22,20 @@ else
   flock -n "$LOCK" true || echo "[test:unit] Unit-Suite laeuft bereits (andere Sitzung) — warte auf deren Ende." >&2
 fi
 
+# Speichergrenze: lokal laeuft die Suite in einem eigenen systemd-Scope mit
+# MemoryMax (UNIT_MEM_MAX, Default 12G; die ganze Suite braucht deutlich weniger)
+# und ohne Swap. Ein Test, der ausufert (2026-12-24: ein Worker wuchs mit
+# ~300 MB/s auf 21 GB — ausserhalb des V8-Heaps, --max-old-space-size griff
+# nicht), wird dann vom cgroup-OOM innerhalb des Scopes beendet und erscheint
+# als roter Test, statt einen globalen OOM auszuloesen, der Editor, Browser oder
+# die Claude-Sitzung trifft, aus der der Stop-Hook kam. Ohne User-systemd (CI,
+# Container) oder mit UNIT_MEM_MAX=off laeuft die Suite wie bisher ohne Scope.
+SCOPE=""
+if [ -z "$CI" ] && [ "${UNIT_MEM_MAX:-}" != "off" ] && systemd-run --user --scope -q true 2>/dev/null; then
+  SCOPE="systemd-run --user --scope -q -p MemoryMax=${UNIT_MEM_MAX:-12G} -p MemorySwapMax=0 --"
+fi
+
 # Gemeinsame DB (CI: DB_PATH) vorab anlegen + migrieren — scripts/test-db-setup.js.
 # shellcheck disable=SC2086
-exec flock $WAIT "$LOCK" sh -c 'node scripts/test-db-setup.js && exec "$@"' setup env DB_FSYNC=off NODE_OPTIONS=--max-old-space-size=4096 \
+exec $SCOPE flock $WAIT "$LOCK" sh -c 'node scripts/test-db-setup.js && exec "$@"' setup env DB_FSYNC=off NODE_OPTIONS=--max-old-space-size=4096 \
   node --test --test-concurrency="${TEST_CONCURRENCY:-4}" "tests/unit/**/*.test.js" "tests/unit/**/*.test.mjs" "$@"

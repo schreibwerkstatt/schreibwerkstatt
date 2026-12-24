@@ -14,6 +14,11 @@ const { window: dom } = parseHTML(`<!doctype html><html><body>
 </body></html>`);
 globalThis.window = dom;
 globalThis.document = dom.document;
+// Das Nachladen vergleicht über die Vergleichs-Normalform (gleicher Text →
+// kein DOM-Austausch); linkedoms DOMParser scheitert an Fragmenten.
+globalThis.DOMParser = class {
+  parseFromString(html) { return parseHTML(`<!doctype html><html><body>${html}</body></html>`).document; }
+};
 
 const { bookEditorStreamEl } = await import('../../public/js/editor/book-editor-comments.js');
 const { bookEditorRemoteMethods } = await import('../../public/js/cards/book-editor/remote.js');

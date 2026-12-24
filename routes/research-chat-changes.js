@@ -145,6 +145,8 @@ router.post('/chat-proposal/apply', jsonBody, async (req, res) => {
 router.use('/', makeChatProposalStatusRouter({
   kinds: ['research'],
   accepts: (p) => CHANGE_TYPES.has(p?.type),
+  // Übernehmen läuft über POST /chat-proposal/apply (Server legt an); hier nur der Status.
+  actions: ['discarded', 'reopen'],
 }));
 
 module.exports = { researchChatChangesRouter: router };

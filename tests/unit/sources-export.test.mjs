@@ -71,8 +71,8 @@ test('DOI und abweichende URL: Lesefassungen tragen beide Adressen, gleiche URL 
   const md = exportSources([both], { format: 'markdown' });
   assert.ok(md.text.includes('<https://doi.org/10.1000/xyz> <https://hbr.org/agile>'));
   const links = exportSources([both], { format: 'links' });
-  assert.ok(links.text.endsWith(': https://doi.org/10.1000/xyz · https://hbr.org/agile'));
-  assert.match(links.html, / · <a href="https:\/\/hbr\.org\/agile">https:\/\/hbr\.org\/agile<\/a>/);
+  assert.ok(links.text.endsWith(': https://doi.org/10.1000/xyz, https://hbr.org/agile'));
+  assert.match(links.html, /, <a href="https:\/\/hbr\.org\/agile">https:\/\/hbr\.org\/agile<\/a>/);
   const same = { ...SOURCES[1], url: 'https://doi.org/10.1000/xyz' };
   const once = exportSources([same], { format: 'list' }).text;
   assert.equal(once.split('https://doi.org/10.1000/xyz').length, 2, 'identische Adresse nicht doppelt');
@@ -215,7 +215,7 @@ test('Linksammlung: nur http(s)-Adressen werden zum Link', () => {
   assert.match(r.html, /<li>Boese \(2020\): javascript:alert\(1\)<\/li>/);
   // Die zweite Adresse ohne Schema steht als Text, nicht als Link.
   assert.equal(r.html.includes('href="www.example.org"'), false);
-  assert.match(r.html, /· www\.example\.org/);
+  assert.match(r.html, /, www\.example\.org/);
 });
 
 test('BibTeX: «and others» reist mit und kommt im Import als authors_et_al zurueck', () => {

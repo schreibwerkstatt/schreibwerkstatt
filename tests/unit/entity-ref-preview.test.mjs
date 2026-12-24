@@ -96,7 +96,7 @@ test('Kapitel: Elternkapitel, Szenen ohne veraltete, Figuren nach Häufigkeit im
   assert.deepEqual(m.meta, ['entityRef.preview.inChapter{"name":"Teil I"}']);
   const r = rowsOf(m);
   assert.equal(r['entityRef.preview.figures'], 'Paul Meier, Anna');
-  assert.equal(r['entityRef.preview.scenes'], '2 · Streit, Abschied');
+  assert.equal(r['entityRef.preview.scenes'], '2: Streit, Abschied');
   assert.equal(r['entityRef.preview.pages'], 'Bahnhof, Hotel');
   assert.match(r['entityRef.preview.size'], /pageCount\{"n":2\}/);
   // Auszug aus der ersten Seite MIT Text (Seite 1 ist leer).
@@ -108,7 +108,7 @@ test('Seite: Umfang, Lektorat-Stand, Szenen und deren Figuren auf genau dieser S
   const m = buildEntityPreview('seite', app.$store.nav.pages[0], app);
   const r = rowsOf(m);
   assert.equal(r['entityRef.preview.status'], 'Noch kein Lektorat');
-  assert.equal(r['entityRef.preview.scenes'], '1 · Streit');
+  assert.equal(r['entityRef.preview.scenes'], '1: Streit');
   assert.equal(r['entityRef.preview.figures'], 'Anna, Paul Meier');
   assert.match(r['entityRef.preview.size'], /"words":"400"/);
   assert.equal(buildEntityPreview('seite', app.$store.nav.pages[1], app).text, 'Das Zimmer war kalt.');

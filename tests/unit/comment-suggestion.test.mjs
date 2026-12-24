@@ -25,7 +25,7 @@ document.implementation ??= {
 globalThis.document = document;
 globalThis.CSS ??= { escape: (s) => String(s).replace(/["\\]/g, '\\$&') };
 
-const { applySuggestionToHtml, suggestionReasonKey } = await import('../../public/js/editor/comment-suggestion.js');
+const { applySuggestionToHtml, suggestionReasonKey, sortSuggestionsForApply } = await import('../../public/js/editor/comment-suggestion.js');
 
 const PAGE = '<p data-bid="aa11">Der Hund bellt laut.</p><p data-bid="bb22">Der Hund bellt laut. Und <em>wieder</em>.</p>';
 
@@ -103,6 +103,57 @@ test('insert_after: neue Absätze als Klartext hinter dem Ankerblock', () => {
 test('insert_after: schon eingefügt → alreadyApplied', () => {
   const html = '<p data-bid="aa11">Vorher.</p><p>Neu.</p>';
   assert.deepEqual(applySuggestionToHtml(html, { bid: 'aa11', quote: 'Vorher.', replacement: 'Neu.', kind: 'insert_after' }), { reason: 'alreadyApplied' });
+});
+
+test('insert_after: zwei Vorschläge am selben Block landen nacheinander in Anlage-Reihenfolge', () => {
+  // So wendet «Alle annehmen» an (comment-suggestion-bulk.js): nacheinander auf
+  // demselben, noch nicht gespeicherten HTML. Eingefügte Absätze haben noch
+  // keine Block-ID; der zweite Vorschlag setzt sich dahinter, nicht davor.
+  const list = sortSuggestionsForApply([
+    { id: 12, anchor_bid: 'aa11', suggestion_text: 'Zwei.', suggestion_kind: 'insert_after' },
+    { id: 11, anchor_bid: 'aa11', suggestion_text: 'Eins a.\n\nEins b.', suggestion_kind: 'insert_after' },
+  ]);
+  assert.deepEqual(list.map(s => s.id), [11, 12]);
+  let html = PAGE;
+  for (const s of list) {
+    const r = applySuggestionToHtml(html, { bid: s.anchor_bid, quote: 'laut.', replacement: s.suggestion_text, kind: s.suggestion_kind });
+    assert.ok(r.html, r.reason);
+    html = r.html;
+  }
+  const { document: d } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
+  assert.deepEqual([...d.body.querySelectorAll('p')].map(p => p.textContent),
+    ['Der Hund bellt laut.', 'Eins a.', 'Eins b.', 'Zwei.', 'Der Hund bellt laut. Und wieder.']);
+});
+
+test('insert_before: neue Absätze als Klartext vor dem Ankerblock', () => {
+  const r = applySuggestionToHtml(PAGE, { bid: 'aa11', quote: 'Der Hund', replacement: 'Neu <b>eins</b>.\n\nNeu zwei.', kind: 'insert_before' });
+  assert.ok(r.html, r.reason);
+  const { document: d } = parseHTML(`<!doctype html><html><body>${r.html}</body></html>`);
+  assert.deepEqual([...d.body.querySelectorAll('p')].map(p => p.textContent),
+    ['Neu <b>eins</b>.', 'Neu zwei.', 'Der Hund bellt laut.', 'Der Hund bellt laut. Und wieder.']);
+  assert.equal(d.body.querySelector('b'), null, 'Markup aus dem Vorschlag wird Text');
+});
+
+test('insert_before: schon eingefügt → alreadyApplied; Block weg → blockGone', () => {
+  const html = '<p data-bid="x0">Davor.</p><p>Neu.</p><p data-bid="aa11">Danach.</p>';
+  assert.deepEqual(applySuggestionToHtml(html, { bid: 'aa11', quote: 'Danach.', replacement: 'Neu.', kind: 'insert_before' }), { reason: 'alreadyApplied' });
+  assert.deepEqual(applySuggestionToHtml(html, { bid: 'zz99', quote: 'x', replacement: 'Neu.', kind: 'insert_before' }), { reason: 'blockGone' });
+});
+
+test('insert_before: zwei Vorschläge am selben Block landen in Anlage-Reihenfolge', () => {
+  const list = sortSuggestionsForApply([
+    { id: 22, anchor_bid: 'bb22', suggestion_text: 'Zwei.', suggestion_kind: 'insert_before' },
+    { id: 21, anchor_bid: 'bb22', suggestion_text: 'Eins a.\n\nEins b.', suggestion_kind: 'insert_before' },
+  ]);
+  let html = PAGE;
+  for (const s of list) {
+    const r = applySuggestionToHtml(html, { bid: s.anchor_bid, quote: 'Der Hund', replacement: s.suggestion_text, kind: s.suggestion_kind });
+    assert.ok(r.html, r.reason);
+    html = r.html;
+  }
+  const { document: d } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
+  assert.deepEqual([...d.body.querySelectorAll('p')].map(p => p.textContent),
+    ['Der Hund bellt laut.', 'Eins a.', 'Eins b.', 'Zwei.', 'Der Hund bellt laut. Und wieder.']);
 });
 
 test('delete_block: entfernt den Block, nur mit unverändertem Text', () => {

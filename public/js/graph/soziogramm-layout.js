@@ -159,9 +159,14 @@ export function computeSoziogrammLayout(figuren, {
   };
 
   // ── Gruppen: (Insel, Ebene) → Figuren nach Macht ───────────────────────────
-  // Ohne Inseln gibt es eine Gruppe je Ebene; Figuren ohne Kapitel bilden mit
-  // Inseln eine eigene Gruppe in der Mitte.
-  const groupKey = (f) => `${inselnAktiv ? (chOf.get(f.id).length === 1 ? primaryOf(f) : 'x') : 'all'}|${levelOf(f)}`;
+  // Ohne Inseln gibt es eine Gruppe je Ebene. Mit Inseln: je Insel eine Gruppe,
+  // Brückenfiguren (mehrere Kapitel) eine gemeinsame, Figuren ohne Kapitel eine
+  // eigene in der Mitte (Anker 0).
+  const islandGroup = (f) => {
+    const n = chOf.get(f.id).length;
+    return n === 1 ? primaryOf(f) : n > 1 ? 'x' : 'none';
+  };
+  const groupKey = (f) => `${inselnAktiv ? islandGroup(f) : 'all'}|${levelOf(f)}`;
   const groups = new Map();
   for (const f of figuren) {
     const k = groupKey(f);

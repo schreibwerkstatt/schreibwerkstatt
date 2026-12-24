@@ -308,7 +308,7 @@ export function spanRegeln(typen) {
   return Object.keys(SPAN_LABEL)
     .map(kind => {
       const gruppe = Object.keys(SPAN_KIND).filter(t => aktiv.has(t) && SPAN_KIND[t] === kind);
-      return gruppe.length ? `  · ${gruppe.join(', ')}: ${SPAN_LABEL[kind]}` : null;
+      return gruppe.length ? `  - ${gruppe.join(', ')}: ${SPAN_LABEL[kind]}` : null;
     })
     .filter(Boolean)
     .join('\n');

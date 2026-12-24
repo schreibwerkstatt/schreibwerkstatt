@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Schreibwerkstatt — Client-Vertrag (macOS, Android)",
-    "version": "api 16 · editorApi 1",
+    "version": "api 17 · editorApi 1",
     "description": "Die REST-Fläche, die die nativen Clients nutzen. Regeln, Versionen und Ablauf: contract/README.md. Antworten dürfen Felder tragen, die hier nicht stehen — ein Client ignoriert sie.",
-    "x-api": 16,
+    "x-api": 17,
     "x-editor-api": 1
   },
   "components": {
@@ -444,7 +444,7 @@
           },
           "merged": {
             "const": true,
-            "description": "Nur PUT mit `base_html`: der Server hat gegen einen fremden Stand kollisionsfrei block-gemergt. `html` ist der neue Stand — lokal übernehmen. Der gemergte Write trägt keine Save-Kennung (`last_save_id: null`): Wiederholung und Nachfolger laufen erneut durch den Merge — Nachfolger mit `base_html` = zuletzt gesendetem Stand."
+            "description": "Nur PUT mit `base_html`: der Server hat gegen einen fremden Stand kollisionsfrei block-gemergt. `html` ist der neue Stand — lokal übernehmen. Merge auch innerhalb eines Absatzes, solange sich die Änderungen auf Wort-Ebene nicht überlappen. Nach aussen trägt der gemergte Stand keine Save-Kennung (`last_save_id: null`); eine Wiederholung desselben Pushs (gleiche `save_id`) antwortet `save_match: replay` + `merged: true` ohne Write, ein Nachfolger läuft erneut durch den Merge — Nachfolger mit `base_html` = zuletzt gesendetem Stand."
           }
         },
         "required": [
@@ -797,6 +797,19 @@
         "required": [
           "revision"
         ]
+      },
+      "RestoreRequest": {
+        "type": "object",
+        "properties": {
+          "expected_updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional: Stempel des Abschnitts, wie der User ihn sah. Veraltet → 409 PAGE_CONFLICT, nichts geschrieben. Ohne Stempel wird überschrieben (bewusst erzwungen).",
+            "format": "date-time"
+          }
+        }
       },
       "RestoreResponse": {
         "type": "object",
@@ -2728,6 +2741,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -2735,6 +2758,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RestoreResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "error_code: INVALID_EXPECTED_UPDATED_AT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2765,6 +2798,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageConflict"
                 }
               }
             }

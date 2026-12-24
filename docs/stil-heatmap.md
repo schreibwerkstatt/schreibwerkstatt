@@ -91,8 +91,8 @@ jede Seite neu.
 | Metrik | Deutsch | Englisch |
 |---|---|---|
 | Füllwörter | kuratierte Liste (eigentlich, halt, ziemlich …); «schliesslich» nur modal — am Satzanfang, vor einem Satzzeichen und nach und/oder ist es zeitlich und zählt nicht (`isFiller` im Sprachprofil) | kuratierte Liste (just, really, actually …) |
-| Passiv | `werden`-Form mit Partizip II im selben Teilsatz (2 Wörter davor, 12 danach; Kopula «wurde müde» und Futur zählen nicht, starke Partizipien mit untrennbarem Präfix nur nach `wurde`/`worden`) | `be`/`get` + Partizip II (regelmässig auf -ed oder unregelmässige Liste), bis zu zwei Gradwörter/-ly-Adverbien dazwischen; Zustandsadjektive (`was tired`) und -ed-Nomen zählen nicht. Drilldown-Token = Hilfsverb + Partizip |
-| Adverbien | Verstärker/Abschwächer/Art und Weise (feste Liste) + Suffixe -weise, -halber (die Endung allein, «Weise», «halber», nicht); Ort, Zeit, Häufigkeit zählen nicht | Gradwörter (`very`, `quite` …) + -ly (ohne Adjektive/Nomen wie `lonely`, `family`, `early`) + -wise |
+| Passiv | jede `werden`-Form (auch wirst, werde, werdet, wurdest, würde …) mit Partizip II im selben Teilsatz (2 Wörter davor, 12 danach). Der Teilsatz endet an Satzzeichen und an und/oder/aber/sondern/denn/doch («Sie wurde wütend und hat ihn geschlagen» ist kein Passiv; direkt hinter der werden-Form ist «doch»/«denn» Abtönung und trennt nicht). Kopula («wurde müde», «wird bekannt»), Futur und Futur II («wird es gewesen sein», Partizip vor sein/haben) zählen nicht; starke Partizipien mit untrennbarem Präfix nur nach Präteritum/Perfekt (`wurde`, `worden` …); Passiv im Futur II («wird gebaut worden sein») zählt einmal | `be`/`get` + Partizip II (kleingeschrieben, regelmässig auf -ed oder unregelmässige Liste — «was Fred» ist ein Name), bis zu zwei Gradwörter/-ly-Adverbien dazwischen; Zustandsadjektive (`was tired`) und -ed-Nomen zählen nicht. Drilldown-Token = Hilfsverb + Partizip |
+| Adverbien | Verstärker/Abschwächer/Art und Weise (feste Liste) + Suffixe -weise, -halber: das Wort allein («auf diese Weise», «der weise Mann», «ein halber Apfel») und grossgeschriebene Komposita-Nomen («Schreibweise») nicht; gross am Satzanfang nur -erweise («Glücklicherweise») und -halber (`isAdverb(key, raw)` bekommt die Schreibweise). Ort, Zeit, Häufigkeit zählen nicht | Gradwörter (`very`, `quite` …) + -ly (ohne Adjektive/Nomen wie `lonely`, `family`, `early`) + -wise |
 | Flesch | Amstad: 180 − ASL − 58,5·ASW | Reading Ease: 206,835 − 1,015·ASL − 84,6·ASW, englische Silbenzählung (stumme -e/-es/-ed) |
 | Pronomen | ich/mich/mein …, er, sie, wir … | I/me/my …, he, she/they, we … |
 
@@ -145,7 +145,9 @@ LIX/Flesch, die Drilldown-Beispiele und die Satzzahl `page_stats.sentences` (Aut
 Analyse-Werkzeug der agentischen Chats). Die Buch-Satzlänge der Buchentwicklung
 (`book_stats_history.avg_sentence_len`) ist Σ Wörter in Sätzen / Σ Sätze derselben
 Zerlegung ([routes/sync.js](../routes/sync.js)#`syncBook`). Kein Satzende ist ein Punkt nach Abkürzung,
-Einzelbuchstabe oder Ordnungszahl („z. B.", „Dr.", „am 3. Mai"; nicht „Sie war 17. Dann";
+Einzelbuchstabe oder Ordnungszahl („z. B.", „Dr.", „am 3. Mai", „1. Punkt" am Zeilenanfang; nicht
+„Sie war 17. Dann", «Sie ist erst 16.» Er … — schliessende Anführungszeichen/Klammern zählen nicht
+als Folgezeichen —, „eins, 2, 3. Dann" nach Satzzeichen;
 Regel [shared/abbreviation-dot.js](../public/js/shared/abbreviation-dot.js), eine mit
 Synonym-Kontext, semantischer Suche, Alters-Scan und Finetune-Export) und ein
 Terminator, nach dem es kleingeschrieben weitergeht (Dialog-Einschub «Komm!», rief er.;
@@ -195,7 +197,8 @@ eines Kapitels zu bestimmen. Die Spalte ist richtungslos gefärbt (Primary-Skala
 
 Die Wiederholungs-Spalte zählt innerhalb einzelner Seiten, Wörter ab 4 Zeichen ohne
 Funktionswörter und Eigennamen samt Genitiv («Stefans»; `nameStopwords` aus [style-analysis.js](../public/js/shared/style-analysis.js), Eingabe `properNames`), gezählt je Grundform
-(«Hauses» = Haus, [shared/repetition-key.js](../public/js/shared/repetition-key.js)) — dieselbe Stoppwort-Menge und
+(«Hauses» = Haus, [shared/repetition-key.js](../public/js/shared/repetition-key.js); mehrdeutige Wortform — «weiß»
+= wissen | weiß — und Formen, deren Grundform selbst mehrdeutig ist — «weiße» —, zählen als Wortform) — dieselbe Stoppwort-Menge und
 dieselben Schlüssel wie die Wortwiederholung der
 Stilmarkierungen ([shared/repetition-stopwords.js](../public/js/shared/repetition-stopwords.js)).
 Buchweite Lieblingswörter

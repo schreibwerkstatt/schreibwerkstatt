@@ -52,6 +52,7 @@ const ALLOWLIST = {
   INVALID_CHAPTER_ID: ID,
   INVALID_DELETION_ID: ID,
   INVALID_DEVICE_ID: 'Geräte-ID erzeugt der Client selbst (Save-Pipeline), nie User-Eingabe',
+  INVALID_EXPECTED_UPDATED_AT: 'Stempel setzt die Revisionsliste aus dem geladenen Abschnitt, nie User-Eingabe',
   INVALID_IDS: ID,
   INVALID_ISSUE_ID: ID,
   INVALID_TARGET_BOOK_ID: ID,

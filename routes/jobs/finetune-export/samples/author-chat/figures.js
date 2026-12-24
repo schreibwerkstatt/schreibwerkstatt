@@ -226,7 +226,7 @@ function buildFigureMetaSamples(ctx) {
       for (let k = 0; k * 6 < combined.length; k++) {
         const group = combined.slice(k * 6, k * 6 + 6);
         if (group.length < 2) break;
-        const sample = group.map(e => `\u201E${e.quote}\u201C`).join(' · ');
+        const sample = group.map(e => `\u201E${e.quote}\u201C`).join(', ');
         const part = k ? (langIsEn ? ` (more, ${k + 1})` : ` (weitere, ${k + 1})`) : '';
         pushQA('authorChat|figVoice|' + f.fig_id + (chKey !== '' ? '|ch' + chKey : '') + (k ? '|' + k : ''),
           (langIsEn

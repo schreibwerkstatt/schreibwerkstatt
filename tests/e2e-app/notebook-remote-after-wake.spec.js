@@ -150,3 +150,42 @@ test('Erster Save eines bisher abwesenden Geraets erreicht den offenen Editor', 
   expect(html).toContain('FIRSTSAVEPROBE');
   expect(html).toContain('LOCALPROBE_FIRST');
 });
+
+// Blockweises Einhängen (edit/conflict.js#_applyMergedToEditor über
+// patchEditorHtml): ein Remote-Edit im ersten Absatz ersetzt nur diesen. Der
+// letzte Absatz, in dem lokal getippt wurde und eine Auswahl steht, behält
+// seinen Knoten und die ganze Auswahl (Anker + Fokus), nicht nur den Caret.
+test('Dirty-Edit: Merge hängt nur geänderte Blöcke ein, Auswahl im unberührten Block bleibt', async ({ page }) => {
+  await openPageInEdit(page, 3, { boot: true });
+  await caretToEnd(page);
+  await page.keyboard.type(' SELPROBE_LOCAL');
+  const res = await remoteSaveFirstBlock(page, 'SELPROBE_REMOTE');
+  expect(res.blocks).toBeGreaterThan(1);
+  // Auswahl über «PROBE_LOC» im letzten Absatz; Knoten markieren.
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const blocks = [...el.children].filter(b => b.tagName === 'P' && b.isContentEditable);
+    const last = blocks[blocks.length - 1];
+    last.__selProbe = true;
+    const walker = document.createTreeWalker(last, NodeFilter.SHOW_TEXT);
+    let t;
+    while ((t = walker.nextNode())) {
+      const i = t.data.indexOf('PROBE_LOC');
+      if (i < 0) continue;
+      getSelection().setBaseAndExtent(t, i, t, i + 'PROBE_LOC'.length);
+      return;
+    }
+    throw new Error('SELPROBE_LOCAL fehlt');
+  }, EDIT_SEL);
+
+  await hideAndWake(page);
+  await expect(page.locator(EDIT_SEL)).toContainText('SELPROBE_REMOTE', { timeout: 10000 });
+  const st = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const probe = [...el.children].find(b => b.__selProbe);
+    return { sameNode: !!probe, selected: getSelection().toString(), resolution: window.__app.conflictResolution };
+  }, EDIT_SEL);
+  expect(st.resolution).toBeNull();
+  expect(st.sameNode).toBe(true);
+  expect(st.selected).toBe('PROBE_LOC');
+});

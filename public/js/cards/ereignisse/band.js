@@ -69,13 +69,19 @@ function _yearToMs(year) {
 //
 // Spannen (datum_ende) liegen als horizontale Balken auf den untersten Spuren
 // (unter sich greedy gepackt); Punkte stapeln darüber (baseLane = #Spannen-Spuren).
+// Spannen bekommen höchstens ein Drittel der Spuren (`maxRangeLanes`): ohne Deckel
+// frässen viele gleichzeitige Spannen (Ausbildungen, Beziehungen mehrerer Figuren)
+// den Punkten die Säulen weg, bis jedes Jahr nur noch aus einem „+N" besteht.
+// Mehr gleichzeitige Spannen teilen sich die oberste Spannen-Spur. Kein Marker
+// liegt je über `maxLanes` — das Band zeichnet nur so viele Spuren.
 //
 // Höhe gedeckelt bei maxLanes: in dichten Jahren (z.B. viele Geburten) würde
 // striktes Einzeln-Stapeln zweistellige Spurenzahlen erzwingen. Läuft eine Säule
 // über, ersetzt EIN „+N"-Marker (kind:'more') die oberste Zelle der Säule statt
 // als Extra-Blase zu kollidieren — die Achse bleibt flach. Kein stilles
-// Wegschneiden: jedes überzählige Event zählt in count, Klick springt zum ersten
-// in der Liste.
+// Wegschneiden: jedes überzählige Event zählt in count. Jeder „+N"-Marker trägt
+// seine Jahre (`yearFrom`/`yearTo`); ein Klick zoomt Band und Liste auf genau
+// diesen Zeitraum (Jahres-Filter der Karte).
 //
 // `lane`/`x`/`widthPct` werden vom Template in CSS-Custom-Props übersetzt.
 // Extrahiert für Tests (ereignisse-card-filter.test.mjs).
@@ -86,12 +92,15 @@ function _yearToMs(year) {
 // Chip-Boxen benachbarter Säulen sonst nicht auf Distanz und ihre Zahlen
 // überlappen sich („+10-10"). Mit bekannter Pixelbreite lässt sich die Chip-
 // Breite in Prozent umrechnen und kollidierende Chips werden links→rechts zu
-// einem Sammel-Chip verschmolzen (Counts addiert, Klick springt zum ersten).
+// einem Sammel-Chip verschmolzen (Counts addiert, Jahre zur Spanne vereinigt).
 // `bandWidthPx = 0` (Tests, erster Paint vor der Messung) ⇒ kein Merge.
-export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, bandWidthPx = 0 } = {}) {
+export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, maxRangeLanes = Math.max(1, Math.floor(maxLanes / 3)), bandWidthPx = 0 } = {}) {
   const bounds = timelineBounds(items);
   if (!bounds) return { lanes: 0, markers: [], bounds: null };
   const spanMs = Math.max(1, bounds.max - bounds.min);
+  // Liegt alles in einem Kalenderjahr (typisch nach dem Jahres-Zoom), stünde die
+  // eine Säule sonst am linken Rand — sie kommt in die Mitte, wie der Tick.
+  const oneYear = new Date(bounds.min).getFullYear() === new Date(bounds.max).getFullYear();
   const toPct = (ms) => ((ms - bounds.min) / spanMs) * 100;
   // Nach Start sortieren (defensiv) + Original-id für Klick→Liste behalten.
   const sorted = [...(items || [])].sort((a, b) => (+new Date(a.start)) - (+new Date(b.start)));
@@ -109,7 +118,7 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, bandWi
     const slotEnd = Math.max(xEnd, x + minSlotPct);
     let lane = 0;
     while (lane < rangeLaneEnd.length && rangeLaneEnd[lane] > x + 0.0001) lane++;
-    if (lane >= maxLanes) lane = maxLanes - 1; // Notfall: Spannen kollabieren
+    if (lane >= maxRangeLanes) lane = maxRangeLanes - 1; // mehr Spannen teilen die oberste Spannen-Spur
     rangeLaneEnd[lane] = slotEnd;
     if (lane + 1 > usedLanes) usedLanes = lane + 1;
     markers.push({
@@ -118,8 +127,8 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, bandWi
       subtyp: it.subtyp || 'sonstiges', extern: !!it.extern, content: it.content || '',
     });
   }
-  const baseLane = rangeLaneEnd.length;     // Punkte beginnen über den Spannen
-  const capacity = Math.max(1, maxLanes - baseLane); // Punkt-Spuren pro Säule
+  const baseLane = Math.min(rangeLaneEnd.length, maxRangeLanes); // Punkte beginnen über den Spannen
+  const capacity = Math.max(1, maxLanes - baseLane);              // Punkt-Spuren pro Säule
 
   // 2) Punkte je Kalenderjahr zu einer Säule bündeln (nicht nach x-Spalte —
   //    sonst spalten sich Monate desselben Jahres in Nachbar-Säulchen auf).
@@ -130,7 +139,7 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, bandWi
     const start = new Date(it.start);
     const colKey = start.getFullYear();
     let col = cols.get(colKey);
-    if (!col) { col = { x: toPct(+start), items: [] }; cols.set(colKey, col); }
+    if (!col) { col = { x: oneYear ? 50 : toPct(+start), year: colKey, items: [] }; cols.set(colKey, col); }
     col.items.push(it);
   }
 
@@ -150,18 +159,20 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, bandWi
     if (overflow) {
       const lane = baseLane + capacity - 1;      // oberste Zelle der Säule
       if (lane + 1 > usedLanes) usedLanes = lane + 1;
-      markers.push({ kind: 'more', id: list[showN].id, x: col.x, lane, count: list.length - showN });
+      markers.push({ kind: 'more', id: list[showN].id, x: col.x, lane, count: list.length - showN, yearFrom: col.year, yearTo: col.year });
     }
   }
 
   // 3) „+N"-Chips kollisionsfrei machen: bei bekannter Pixelbreite benachbarte
   //    Chips, deren Text-Boxen überlappen würden, links→rechts verschmelzen
-  //    (Count addiert, Lane = oberste der Gruppe, x = Mitte, Klick-id = erster).
+  //    (Count addiert, Lane = oberste der Gruppe, x = Mitte, Jahre vereinigt).
   //    Kollisionsprüfung ist *paarweise* zwischen benachbarten Original-Chips
   //    (Anker = x + Eigenbreite des letzten Mitglieds), NICHT gegen die wachsende
-  //    Gruppen-Summe — sonst kettet ein bereits dicker Chip immer weitere
-  //    Nachbarn an und es entsteht ein einziges Riesen-„+N". So bleiben in einer
-  //    dichten Strecke mehrere kleine Chips statt eines opaken Klumpens.
+  //    Gruppen-Summe — ein bereits dicker Chip zieht sonst auch entfernte Nachbarn
+  //    an. Liegen die Chips aber Jahr an Jahr enger als ihre Eigenbreite, kettet
+  //    auch die paarweise Prüfung die ganze Strecke zu einem Chip zusammen. Das
+  //    ist gewollt lesbar statt überlappend; der Inhalt bleibt erreichbar, weil
+  //    der Klick auf die vereinigten Jahre zoomt.
   if (bandWidthPx > 0) {
     const more = markers.filter(m => m.kind === 'more').sort((a, b) => a.x - b.x);
     if (more.length > 1) {
@@ -181,13 +192,16 @@ export function layoutBandItems(items, { minSlotPct = 1.4, maxLanes = 12, bandWi
           cur.lastX = m.x;
           cur.lastCount = m.count;
           cur.lane = Math.max(cur.lane, m.lane);
+          cur.yearFrom = Math.min(cur.yearFrom, m.yearFrom);
+          cur.yearTo = Math.max(cur.yearTo, m.yearTo);
           continue;
         }
-        cur = { kind: 'more', id: m.id, xLeft: m.x, xRight: m.x, lastX: m.x, lastCount: m.count, lane: m.lane, count: m.count };
+        cur = { kind: 'more', id: m.id, xLeft: m.x, xRight: m.x, lastX: m.x, lastCount: m.count, lane: m.lane, count: m.count, yearFrom: m.yearFrom, yearTo: m.yearTo };
         groups.push(cur);
       }
       const mergedMore = groups.map(g => ({
         kind: 'more', id: g.id, x: (g.xLeft + g.xRight) / 2, lane: g.lane, count: g.count,
+        yearFrom: g.yearFrom, yearTo: g.yearTo,
       }));
       markers = markers.filter(m => m.kind !== 'more').concat(mergedMore);
     }
@@ -203,6 +217,7 @@ export function bandAxisTicks(bounds, { targetTicks = 6 } = {}) {
   if (!bounds) return [];
   const y0 = new Date(bounds.min).getFullYear();
   const y1 = new Date(bounds.max).getFullYear();
+  if (y0 === y1) return [{ year: y0, x: 50 }]; // ein Jahr: Tick unter der mittigen Säule
   const yearsSpan = Math.max(1, y1 - y0);
   const ladder = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000];
   const step = ladder.find(s => yearsSpan / s <= targetTicks) || ladder[ladder.length - 1];

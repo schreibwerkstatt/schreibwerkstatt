@@ -156,6 +156,32 @@ test('matchFactAnchors: Anker-Vektoren werden zwischen Läufen nicht neu berechn
   assert.deepEqual(seen[1], ['Turm: Der Turm misst neun Stockwerke'], 'zweiter Lauf nur den neuen Kandidaten');
 });
 
+test('matchFactAnchors: Wechsel von embed.model leert den Anker-Speicher (alte Vektoren belegen den Deckel nicht)', async (t) => {
+  setup();
+  _resetAnchorCache();
+  const appSettings = require('../../lib/app-settings');
+  const before = appSettings.get('embed.model');
+  run([{ kapitel: 'Kapitel 1', fakten: [TURM_9] }]);
+  edit.deleteWorldFact(BOOK, USER, rows()[0].id);
+  const fakten = (fakt) => [{ kapitel: 'Kapitel 1', fakten: [{ subjekt: 'Turm', fakt }] }];
+  t.mock.method(embed, 'isEnabled', () => true);
+  const seen = [];
+  t.mock.method(embed, 'embedBatch', async (texts) => { seen.push(texts); return texts.map(() => Float32Array.from([1, 0])); });
+  try {
+    appSettings.set('embed.model', 'modell-a');
+    await matchFactAnchors(BOOK, USER, fakten('Der Turm ist neun Stockwerke hoch'));
+    appSettings.set('embed.model', 'modell-b');
+    await matchFactAnchors(BOOK, USER, fakten('Der Turm misst neun Stockwerke'));
+    // Zurück auf das erste Modell: dessen Vektoren sind mit dem Wechsel verworfen.
+    appSettings.set('embed.model', 'modell-a');
+    await matchFactAnchors(BOOK, USER, fakten('Der Turm zählt neun Stockwerke'));
+  } finally {
+    appSettings.set('embed.model', before);
+  }
+  assert.equal(seen.length, 3);
+  for (const s of seen) assert.ok(s.some(x => x.includes('Der Turm hat neun Stockwerke')), `Anker neu embeddet: ${JSON.stringify(s)}`);
+});
+
 test('_pairs: Subjekt-Abgleich in derselben Normalform wie der Aussage-Schlüssel (Anführungszeichen, Satzende)', () => {
   const anchors = [{ key: factKey('«Turm»', 'Der Turm hat neun Stockwerke'), subjekt: '«Turm»', fakt: 'Der Turm hat neun Stockwerke', target: null }];
   const { cands } = _pairs(anchors, [{ kapitel: 'K', fakten: [{ subjekt: 'Turm.', fakt: 'Der Turm ist neun Stockwerke hoch' }] }]);

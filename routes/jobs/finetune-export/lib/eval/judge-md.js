@@ -92,7 +92,7 @@ function buildEvalJudgeMd(items, { bookName = '', langIsEn = false } = {}) {
     lines.push('', `## ${cat}`);
     for (const it of list) {
       n++;
-      lines.push('', `### ${n}. ${cat} · holdout: ${it.holdout || '–'}`, '', `**${t.q}:**`, '', quote(it.messages[1].content), '');
+      lines.push('', `### ${n}. ${cat} (holdout: ${it.holdout || '–'})`, '', `**${t.q}:**`, '', quote(it.messages[1].content), '');
       if (it.expected) lines.push(`**${t.ref}:**`, '', quote(it.expected.length > 700 ? it.expected.slice(0, 700) + ' …' : it.expected), '');
       if (it.mustContain?.length) lines.push(`- ${t.must}: ${it.mustContain.map(code).join(', ')}`);
       if (it.mustContainAny?.length) lines.push(`- ${t.any}${Number.isInteger(it.minAny) ? ` (${t.minAny(it.minAny)})` : ''}: ${it.mustContainAny.map(g => '[' + g.map(code).join(' | ') + ']').join(' ')}`);

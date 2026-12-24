@@ -777,6 +777,27 @@ test('folder-import: Kapitel folgt dem erkannten Datum, nicht dem Ordnerjahr', a
   assert.ok(job.result.auditLog.some(e => e.key === 'importLog.yearFromDate'));
 });
 
+test('folder-import: Datum mit unplausiblem Jahr (Dateiname, KI) zählt nicht — Kapitel bleibt beim Pfadjahr', async () => {
+  const { book, userEmail, session } = await mergeBook('Jahr unplausibel');
+  const archive = new JSZip();
+  archive.file('2020/11/0001-03-05.docx', await makeDocx('Tippfehler im Namen.'), NO_MTIME);
+  archive.file('2020/11/notiz-ki.docx', await makeDocx('Ohne Datum.'), NO_MTIME);
+  ctx.mockAi.on(e => e.schemaKeys.includes('dateien'), (e) => ({
+    dateien: [...e.prompt.matchAll(/^- (\d{4}\/\S+)/gm)].map(m => ({ path: m[1], iso: '2999-04-01' })),
+  }));
+  const job = await runMerge(book, userEmail, await archive.generateAsync({ type: 'nodebuffer' }));
+  assert.equal(job.status, 'done', job.error || '');
+  const outline = await contentStore.bookOutline(book.id, session);
+  const pages = outline.filter(n => n.type === 'page');
+  assert.equal(pages.length, 2);
+  for (const pg of pages) {
+    assert.equal(pg.path[0], '2020', `${pg.name}: ${pg.path.join(' / ')}`);
+    assert.doesNotMatch(pg.name, /^(0001|2999)/);
+  }
+  const chapters = outline.filter(n => n.type === 'chapter').map(n => n.name);
+  assert.ok(!chapters.includes('1') && !chapters.includes('2999'), chapters.join(', '));
+});
+
 test('folder-import: mtime aus anderem Monat als der Ordner → kein Tag daraus', async () => {
   const { book, userEmail, session } = await mergeBook('mtime Monat');
   const archive = new JSZip();
@@ -838,4 +859,48 @@ test('folder-import (merge): Abbruch mitten im Anlegen nimmt Angelegtes zurück,
   assert.equal(ctx.shared.jobs.get(jobId).status, 'cancelled');
   assert.deepEqual((await contentStore.listPages(book.id, session)).map(p => p.name), ['Eigener Text']);
   assert.deepEqual(await contentStore.listChapters(book.id, session), []);
+});
+
+test('folder-import: abgeschnittene KI-Antwort halbiert das Paket statt die KI-Runde abzubrechen', async () => {
+  const { book, userEmail, session } = await mergeBook('KI halbiert');
+  const archive = new JSZip();
+  for (const x of ['a', 'b', 'c', 'd', 'e']) archive.file(`2020/eintraege/notiz-${x}.docx`, await makeDocx('Ohne Datum.'), NO_MTIME);
+  const day = { a: '01', b: '02', c: '03', d: '04', e: '05' };
+  ctx.mockAi.on(e => e.schemaKeys.includes('dateien'), (e) => {
+    const paths = [...e.prompt.matchAll(/^- (\S+\.docx)/gm)].map(m => m[1]);
+    // Mehr als zwei Dateien je Paket: Antwort reisst ab.
+    if (paths.length > 2) return { __raw: { text: '{"dateien":[', truncated: true } };
+    return { dateien: paths.map(p => ({ path: p, iso: `2020-03-${day[p.match(/notiz-(\w)\.docx$/)[1]]}` })) };
+  });
+  const job = await runMerge(book, userEmail, await archive.generateAsync({ type: 'nodebuffer' }));
+  assert.equal(job.status, 'done', job.error || '');
+  const days = (await contentStore.listPages(book.id, session)).map(p => p.name.slice(0, 10)).sort();
+  assert.deepEqual(days, ['2020-03-01', '2020-03-02', '2020-03-03', '2020-03-04', '2020-03-05']);
+  assert.ok(!job.result.auditLog.some(e => e.key === 'importLog.aiFailed'), 'kein Abbruch der KI-Runde');
+});
+
+test('folder-import: harter KI-Fehler beendet die KI-Runde ohne Halbieren', async () => {
+  const { book, userEmail } = await mergeBook('KI hart');
+  const archive = new JSZip();
+  for (let i = 0; i < 45; i++) archive.file(`2020/eintraege/notiz-${i}.docx`, await makeDocx('Ohne Datum.'), NO_MTIME);
+  ctx.mockAi.on(e => e.schemaKeys.includes('dateien'), () => ({ falsch: true }));
+  const job = await runMerge(book, userEmail, await archive.generateAsync({ type: 'nodebuffer' }));
+  assert.equal(job.status, 'done', job.error || '');
+  assert.equal(ctx.mockAi.log.filter(e => e.schemaKeys.includes('dateien')).length, 1);
+  assert.ok(job.result.auditLog.some(e => e.key === 'importLog.aiFailed'));
+});
+
+test('folder-import: KI-Datum je Archivdatei — gleicher Rest-Pfad unter zwei Präfixen kollidiert nicht', async () => {
+  const { book, userEmail, session } = await mergeBook('KI Praefixe');
+  const archive = new JSZip();
+  archive.file('A/2020/11/notiz.docx', await makeDocx('Ohne Datum A.'), NO_MTIME);
+  archive.file('B/2020/11/notiz.docx', await makeDocx('Ohne Datum B.'), NO_MTIME);
+  ctx.mockAi.on(e => e.schemaKeys.includes('dateien'), (e) => ({
+    // Datum nach Reihenfolge im Prompt: erste Zeile 03., zweite 04.
+    dateien: [...e.prompt.matchAll(/^- (\S+\.docx)/gm)].map((m, i) => ({ path: m[1], iso: `2020-11-0${3 + i}` })),
+  }));
+  const job = await runMerge(book, userEmail, await archive.generateAsync({ type: 'nodebuffer' }));
+  assert.equal(job.status, 'done', job.error || '');
+  const days = (await contentStore.listPages(book.id, session)).map(p => p.name.slice(0, 10)).sort();
+  assert.deepEqual(days, ['2020-11-03', '2020-11-04']);
 });

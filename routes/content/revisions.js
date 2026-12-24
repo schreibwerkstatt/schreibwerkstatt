@@ -11,7 +11,7 @@ const { sessionEmail } = require('../../lib/acl');
 const { stripActiveContent } = require('../../lib/html-clean');
 const { recordUsageEvent } = require('../../lib/usage-events');
 const logger = require('../../logger');
-const { jsonBody, _guardPage, _fail, _sendSanitizeFailed, _publicPayload } = require('./shared');
+const { jsonBody, _guardPage, _fail, _sendSanitizeFailed, _publicPayload, _pageConflictPayload, _logStamp } = require('./shared');
 
 function register(router) {
   // GET /content/pages/:page_id/revisions — Liste (ohne body_html).
@@ -66,6 +66,10 @@ function register(router) {
   // wird via Facade als neue Revision (source='restore', Summary
   // `restored from #<rev_id>`) zurueckgeschrieben.
   // Page-Lock + editor-Rolle wie der normale Save-Pfad.
+  // Optional `expected_updated_at` im Body: der Stand, den der User vor sich
+  // hatte. Hat inzwischen jemand anders gespeichert → 409 PAGE_CONFLICT (Form
+  // wie `PUT /content/pages/:id`), nichts geschrieben; ohne Stempel (bewusst
+  // erzwungen) wird überschrieben.
   router.post('/pages/:page_id/revisions/:rev_id/restore', jsonBody, async (req, res) => {
     const pageId = toIntId(req.params.page_id);
     const revId = toIntId(req.params.rev_id);
@@ -81,6 +85,8 @@ function register(router) {
     });
     const rev = pageRevisions.get(revId);
     if (!rev || rev.page_id !== pageId) return res.status(404).json({ error_code: 'REVISION_NOT_FOUND' });
+    const expected = req.body?.expected_updated_at;
+    if (expected != null && typeof expected !== 'string') return res.status(400).json({ error_code: 'INVALID_EXPECTED_UPDATED_AT' });
     try {
       // Ziel gleich dem gespeicherten Stand (kanonisch, also auch bis auf
       // Block-IDs): nichts schreiben, `unchanged` melden. Alte Block-IDs
@@ -99,7 +105,7 @@ function register(router) {
       const html = contentStore.dropForeignBlockIds(bookId, pageId, rev.body_html);
       const saved = await contentStore.savePage(
         pageId,
-        { html, source: 'restore', summary: `restored from #${revId}` },
+        { html, source: 'restore', summary: `restored from #${revId}`, ...(expected ? { expected_updated_at: expected } : {}) },
         req,
       );
       logger.info(`Revision wiederhergestellt: Seite ${pageId} aus Revision #${revId} vom ${rev.created_at} (${rev.source}), neu ${saved?.updated_at || '-'}.`);
@@ -107,6 +113,10 @@ function register(router) {
       res.json({ ok: true, page: _publicPayload(saved), restored_from: revId });
     } catch (e) {
       if (e.code === 'EMPTY_BODY') return res.status(400).json({ error_code: 'EMPTY_BODY' });
+      if (e.code === 'PAGE_CONFLICT') {
+        logger.info(`PAGE_CONFLICT Seite ${pageId}: Revisions-Restore #${revId} erwartete ${_logStamp(expected)}, Server ${e.serverUpdatedAt} (Geraet ${e.serverEditorDevice || e.serverEditorEmail || '-'}) — nichts wiederhergestellt.`);
+        return res.status(409).json(_pageConflictPayload(e, email));
+      }
       if (_sendSanitizeFailed(res, e)) return;
       _fail(res, e, 'POST /content/pages/:id/revisions/:rev/restore');
     }

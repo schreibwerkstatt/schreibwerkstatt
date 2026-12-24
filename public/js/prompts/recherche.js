@@ -49,10 +49,10 @@ export function buildResearchLinkPrompt(snippet, candidates) {
     }).join('\n');
   };
   const head = (...fields) => fields.map(f => trunc(f, 40)).filter(Boolean).join(', ');
-  const figMeta = (c) => [head(c.typ, c.beruf, c.rolle), trunc(c.beschreibung, 150)].filter(Boolean).join(' · ');
-  const ortMeta = (c) => [head(c.typ, c.land), trunc(c.beschreibung, 150)].filter(Boolean).join(' · ');
+  const figMeta = (c) => [head(c.typ, c.beruf, c.rolle), trunc(c.beschreibung, 150)].filter(Boolean).join('; ');
+  const ortMeta = (c) => [head(c.typ, c.land), trunc(c.beschreibung, 150)].filter(Boolean).join('; ');
   const szeneMeta = (c) => trunc(c.kommentar, 150);
-  const beatMeta = (c) => [head(c.status), trunc(c.beschreibung, 150)].filter(Boolean).join(' · ');
+  const beatMeta = (c) => [head(c.status), trunc(c.beschreibung, 150)].filter(Boolean).join('; ');
   const strangMeta = () => '';
   const parts = [
     block('Figuren', candidates.figur, figMeta),

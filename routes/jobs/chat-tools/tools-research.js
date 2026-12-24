@@ -217,7 +217,7 @@ const ENTITY_ARTEN = ['figur', 'ort', 'szene', 'beat', 'strang'];
 function entityList(art, ctx) {
   return listBookEntityRows(art, ctx.bookId, ctx.userEmail).map(r => {
     const meta = [_snip(r.typ, 40), _snip(r.rolle || r.land, 40), _snip(r.beschreibung || r.kommentar, 140)]
-      .filter(Boolean).join(' · ');
+      .filter(Boolean).join('; ');
     return { id: r.id, name: r.label, ...(meta ? { kontext: meta } : {}) };
   });
 }

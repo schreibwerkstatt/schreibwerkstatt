@@ -6,7 +6,7 @@ Was ein anderer Tab, ein anderes Gerät oder ein anderer User am offenen Buch ä
 |---|---|---|---|
 | **Buch-Kanal, `changed`** | Manuskript-Writes (Text, Anlegen, Löschen, Verschieben) | Content-Store-Facade → `emitBookChange` ([lib/book-events.js](../lib/book-events.js)) | eigenes **Gerät** (gleiche E-Mail + Device-ID), wie `/changes` |
 | **Buch-Kanal, `meta`** | alles am Buch ausserhalb des Manuskripts | Middleware [lib/live-writes.js](../lib/live-writes.js) + explizit `emitBookMeta(book, 'comments')` in `routes/share/*` | eigener **Tab** (Header `X-Tab-Id` ↔ `tab_id` des Streams) |
-| **Tab-Kanal** | Manuskript-Writes an die anderen Tabs **desselben** Browsers | [public/js/tab-bus.js](../public/js/tab-bus.js) (BroadcastChannel), gesendet aus [repo/content.js](../public/js/repo/content.js) | BroadcastChannel stellt nicht an den Sender zu |
+| **Tab-Kanal** | Manuskript-Writes an die anderen Tabs **desselben** Browsers (`page-saved`, `page-deleted`) | [public/js/tab-bus.js](../public/js/tab-bus.js) (BroadcastChannel), gesendet aus [repo/content.js](../public/js/repo/content.js) | BroadcastChannel stellt nicht an den Sender zu |
 
 Der Buch-Kanal ist der SSE-Stream `GET /events/stream?book_id=…&device_id=…&tab_id=…` ([routes/events/book-channel.js](../routes/events/book-channel.js), Client [public/js/event-stream.js](../public/js/event-stream.js)). Er schickt **Anstösse, keine Daten**: `book { changed, presence, meta: [...] }`, zusammengefasst über 250 ms. Die Daten holt der Browser danach über dieselben ACL-geprüften Routen wie beim normalen Laden.
 
@@ -38,7 +38,7 @@ Der Empfänger ist **eine** Stelle: [app-collab-stream.js](../public/js/app/app-
 
 ## Manuskript im Bucheditor
 
-Fremde Saves meldet die Collab-Schicht als `EVT.PAGE_REMOTE_CHANGED` (aus `_applyCollabChanges` und der Drift-Probe `_checkTreeDrift`). Der Bucheditor ([book-editor/remote.js](../public/js/cards/book-editor/remote.js)) zieht einen Block nur nach, wenn er **keine eigene Änderung** trägt (nicht dirty, kein laufender Save, kein Konflikt): frischer Read, `_applyBlockHtml` (aktiver Block: Caret bleibt; Undo-Verlauf fällt), neue Basis. Sonst greift beim nächsten Save der Block-Merge ([book-editor.md](book-editor.md)).
+Fremde Saves meldet die Collab-Schicht als `EVT.PAGE_REMOTE_CHANGED` (aus `_applyCollabChanges` und der Drift-Probe `_checkTreeDrift`). Der Bucheditor ([book-editor/remote.js](../public/js/cards/book-editor/remote.js)) liest die Seite frisch und übernimmt nur einen neueren Stempel, sofort: Block ohne eigene Änderung → Remote-Stand, Block mit eigener Änderung → Block-Merge (kollisionsfrei still, Kollision nur als Banner). Beides hebt den Undo-Verlauf auf den Remote-Stand (eigene Schritte bleiben, aktiver Block: Caret bleibt). Ist der Block beschäftigt (Laden, Save, offenes Modal, laufender Read), wird die Meldung vorgemerkt und danach nachgezogen. Ein Umbenennen kommt über `EVT.TREE_RENAMED` in den Block. Entwürfe fasst der Nachzug nicht an. Details: [book-editor.md](book-editor.md).
 
 ## Umfang nach fremden Saves
 
@@ -50,12 +50,12 @@ Heute-Ring (samt Wochenbalken und Serie), Sidebar-Plaketten und Σ-Zeile rechnen
 - **Browser je Meldung:** nur die Maps des Bereichs (1–2 Reads) plus ein stiller Abgleich jeder **sichtbaren** betroffenen Karte. Mehrere Meldungen in 300 ms laufen einmal.
 - **Netzfehler:** jeder Nachlader behält bei einem gescheiterten Read die bisherige Map — Plaketten verschwinden nicht auf wackligem Netz. Bucheditor-Blöcke bleiben bei Fehlern unverändert.
 - **Reconnect / Tab-Rückkehr ohne Stream:** einmal alle Bereiche nachholen, gedrosselt auf höchstens alle 30 s (`RESYNC_MIN_MS`) — eine flatternde Verbindung löst keine Request-Lawine aus.
-- **Tab → Tab:** jeder Save in Tab A (auch Autosave) lässt Tab B die offene Seite neu lesen bzw. einen Hinweis zeigen, wie bei einem anderen Gerät.
+- **Tab → Tab:** jeder Save in Tab A (auch Autosave) lässt Tab B die offene Seite neu lesen bzw. einen Hinweis zeigen, wie bei einem anderen Gerät. Löscht Tab A einen Abschnitt (`page-deleted`), läuft das in Tab B wie ein fremdes Löschen durch `_applyCollabChanges`: ein dort offener Notebook-Edit wird abgebaut, sein Entwurf wandert in die Sicherung `:orphan` (Dialog «Nicht gespeichert»), der Bucheditor bekommt `EVT.PAGE_REMOTE_CHANGED` mit `kind: 'delete'`.
 - **Ohne Stream** (Proxy, alter Browser): Manuskript über die bestehenden Polls, Meta nur bei Tab-Rückkehr.
 
 Native Clients halten keinen Stream; ihre Writes erreichen offene Browser trotzdem, weil sie durch dieselben Routen laufen ([clients.md](clients.md)).
 
 ## Tests
 
-- Unit: [event-stream.test.js](../tests/unit/event-stream.test.js) (Meta-Echo je Tab, Bündelung, Buchgrenze), [live-writes.test.js](../tests/unit/live-writes.test.js) (Bereich aus Pfad, nur Erfolg mit Buch, Tab-Herkunft).
+- Unit: [event-stream.test.js](../tests/unit/event-stream.test.js) (Meta-Echo je Tab, Bündelung, Buchgrenze), [live-writes.test.js](../tests/unit/live-writes.test.js) (Bereich aus Pfad, nur Erfolg mit Buch, Tab-Herkunft), [collab-page-deleted.test.mjs](../tests/unit/collab-page-deleted.test.mjs) (Tab-Event beim Löschen, Abbau des offenen Edits, Entwurf → Sicherung), [tab-session.test.mjs](../tests/unit/tab-session.test.mjs) (dupliziertes Tab erbt keine Save-Vermerke).
 - App: [live-sync.spec.js](../tests/e2e-app/live-sync.spec.js) (Tab → Tab, Ideen + Bearbeitungsstand von anderswo, kein Echo, Bucheditor-Block), [share-review.spec.js](../tests/e2e-app/share-review.spec.js) (Kommentare live in beiden Leisten).

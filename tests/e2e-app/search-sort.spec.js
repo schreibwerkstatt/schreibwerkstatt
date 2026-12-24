@@ -53,3 +53,22 @@ test('Suchkarte: Sortierung geht an den Server, auch beim Nachladen', async ({ p
   });
   await expect(trigger).toBeHidden();
 });
+
+// Mehr Treffer als die Sortier-Obergrenze: der Server meldet `truncated`, die
+// Karte sagt, dass nur die relevantesten sortiert sind.
+test('Suchkarte: Hinweis, wenn nur die relevantesten Treffer sortiert sind', async ({ page }) => {
+  await bootApp(page);
+  await page.route(/\/search\?/, async (route) => {
+    const sorted = new URL(route.request().url()).searchParams.get('sort');
+    const body = { hits: _hits(0, 3), fallback: false, more: false, ...(sorted ? { truncated: 2000 } : {}) };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+  await page.evaluate(() => window.__app.toggleSearchCard());
+  await page.locator('.search-q').fill('Anna');
+  await expect(page.locator('.search-hit')).toHaveCount(3);
+  const hint = await page.evaluate(() => window.__app.t('search.truncated', { n: 2000 }));
+  await expect(page.getByText(hint)).toBeHidden();
+  await page.evaluate(() => { window.Alpine.$data(document.querySelector('#search-card')).sortBy = 'title_asc'; });
+  await page.evaluate(() => window.Alpine.$data(document.querySelector('#search-card')).runSearch());
+  await expect(page.getByText(hint)).toBeVisible();
+});

@@ -309,3 +309,128 @@ test('Wiederholung: vom User ignorierte Grundformen zählen nicht — auch nicht
   const hits = analyzeStyleText(text, { cats: only, repetitionKey, ignoreKeys: new Set(['kunst']) });
   assert.deepEqual([...new Set(hits.map(h => h.token))], ['künstler']);
 });
+
+// ── Review-Befunde 24.12.: Passiv, Adverb, Wiederholung ─────────────────────
+
+const _weakOnly = { filler: false, long: false, repeat: false };
+const _pas = (t, language = 'de') => analyzeStyleText(t, { cats: _weakOnly, language }).filter(h => h.rule === 'passive');
+const _pasDe = (t) => {
+  const n = _pas(t).length;
+  assert.equal(computeStyleStats(t, { language: 'de' }).passive_count, n, 'Heatmap gleich: ' + t);
+  return n;
+};
+
+test('Passiv: und/oder/aber/sondern/denn/doch beenden den Teilsatz — in beide Richtungen', () => {
+  assert.equal(_pasDe('Sie wurde wütend und hat ihn geschlagen.'), 0);
+  assert.equal(_pasDe('Er wurde rot und hat sich entschuldigt.'), 0);
+  assert.equal(_pasDe('Er hat es gekauft und wird es morgen bringen.'), 0);
+  assert.equal(_pasDe('Er wurde müde oder hat es nur gespielt.'), 0);
+  assert.equal(_pasDe('Sie wurde krank aber hat weitergearbeitet.'), 0);
+  // Partizip im ersten Teilsatz bleibt Passiv; Partikel direkt hinter dem Hilfsverb trennt nicht.
+  assert.equal(_pasDe('Das Haus wurde gebaut und verkauft.'), 1);
+  assert.equal(_pasDe('Es wurde doch längst entschieden.'), 1);
+  assert.equal(_pasDe('Was wurde denn gebaut?'), 1);
+  assert.equal(_pasDe('Das Haus wurde verkauft.'), 1);
+  assert.equal(_pasDe('Es wurde dunkel.'), 0);
+});
+
+test('Passiv: alle Formen von «werden» (wirst, werde, werdet, wurdest, wurdet, würde …)', () => {
+  assert.equal(_pasDe('Du wirst gebraucht.'), 1);
+  assert.equal(_pasDe('Ich werde gefragt.'), 1);
+  assert.equal(_pasDe('Ihr werdet gesucht.'), 1);
+  assert.equal(_pasDe('Du wurdest gerufen.'), 1);
+  assert.equal(_pasDe('Ihr wurdet bemerkt.'), 1);
+  assert.equal(_pasDe('Das Haus würde gebaut.'), 1);
+  assert.equal(_pasDe('Die Häuser würden verkauft.'), 1);
+  assert.equal(_pasDe('Du würdest belohnt.'), 1);
+  assert.equal(_pasDe('Ich würde gehen.'), 0);
+  assert.equal(_pasDe('Das würde genügen.'), 0);
+  assert.equal(_pasDe('Sie würden alles verlieren.'), 0);
+});
+
+test('Passiv: Adjektiv in Partizip-Gestalt und Futur II sind kein Passiv', () => {
+  assert.equal(_pasDe('Er wird bekannt.'), 0);
+  assert.equal(_pasDe('Er wird es gewesen sein.'), 0);
+  assert.equal(_pasDe('Sie werden es vergessen haben.'), 0);
+  assert.equal(_pasDe('Er würde es gesagt haben.'), 0);
+  assert.equal(_pasDe('Bis dahin wird er angekommen sein.'), 0);
+  // Passiv im Futur II bleibt Passiv.
+  assert.equal(_pasDe('Das Haus wird gebaut worden sein.'), 1);
+});
+
+test('EN-Passiv: Name auf -ed ist kein Partizip, Marke endet am Partizip', () => {
+  assert.equal(_pas('That was Fred.', 'en').length, 0);
+  const text = 'It was completely let go.';
+  const [p] = _pas(text, 'en');
+  assert.equal(text.slice(p.start, p.end), 'was completely let');
+  assert.equal(computeStyleStats('That was Fred.', { language: 'en' }).passive_count, 0);
+});
+
+test('Adverb: -weise/-halber nur als Adverb, nicht als Nomen/Adjektiv — in Marken und Heatmap gleich', () => {
+  const advs = (t) => analyzeStyleText(t, { cats: _weakOnly }).filter(h => h.rule === 'adverb').map(h => h.token);
+  const heat = (t) => computeStyleStats(t, { language: 'de' }).adverb_count;
+  for (const t of ['Auf diese Weise ging es.', 'Die Art und Weise stimmte.', 'Der weise Mann schwieg.',
+    'Die Schreibweise und die Lebensweise waren anders.', 'Ein halber Apfel lag da.']) {
+    assert.deepEqual(advs(t), [], t);
+    assert.equal(heat(t), 0, t);
+  }
+  const t = 'Er kam möglicherweise, glücklicherweise sicherheitshalber. Glücklicherweise blieb er. Sicherheitshalber ging sie.';
+  assert.deepEqual(advs(t), ['möglicherweise', 'glücklicherweise', 'sicherheitshalber', 'glücklicherweise', 'sicherheitshalber']);
+  assert.equal(heat(t), 5);
+});
+
+test('Wiederholung: Figur nur ohne Satzzeichen dazwischen, Reihung direkt nebeneinander bleibt Figur', () => {
+  const only = { filler: false, weak: false, long: false };
+  const marked = (t) => analyzeStyleText(t, { cats: only }).map(h => t.slice(h.start, h.end));
+  assert.deepEqual(marked('Anna stieg die Treppe, die Treppe knarrte.'), ['Treppe', 'Treppe']);
+  assert.deepEqual(marked('Er ging Schritt für Schritt voran.'), []);
+  assert.deepEqual(marked('Er lief, lief, lief davon.'), []);
+});
+
+test('Wiederholung: mehrdeutige Wortform zählt als Wortform, nicht als geratene Grundform', () => {
+  const only = { filler: false, weak: false, long: false };
+  for (const t of ['Er weiß es. Die weiße Wand.', 'Er weiss es. Die weisse Wand.', 'Er dachte nach. Das Dach war undicht, er dachte an Regen. Er denkt.']) {
+    const hits = analyzeStyleText(t, { cats: only, repetitionKey });
+    assert.ok(!hits.some(h => ['weiß', 'weiss', 'dachen'].includes(h.token)), t + ' → ' + hits.map(h => h.token));
+  }
+  const hits = analyzeStyleText('Das Haus war alt. Des Hauses Tür klemmte.', { cats: only, repetitionKey });
+  assert.deepEqual([...new Set(hits.map(h => h.token))], ['haus']);
+});
+
+test('makeRepetitionKey: Schlüssel-Cache hat eine Obergrenze', () => {
+  let calls = 0;
+  const fake = { candidates: (t) => { calls++; return { how: 'dict', lemmas: [{ key: t }] }; } };
+  const rk = makeRepetitionKey(fake, { maxEntries: 2 });
+  rk('aaaa', 'aaaa', false); rk('bbbb', 'bbbb', false);
+  const before = calls;
+  rk('aaaa', 'aaaa', false);
+  assert.equal(calls, before, 'Treffer aus dem Cache');
+  rk('cccc', 'cccc', false);
+  assert.ok(rk.cacheSize() <= 2, 'Cache wächst nicht über die Grenze: ' + rk.cacheSize());
+});
+
+test('loadUserDict: Fehler wird nicht dauerhaft als leere Liste gemerkt', async () => {
+  const realFetch = globalThis.fetch;
+  const realNow = Date.now;
+  let mode = 'fail';
+  let now = 1_000_000;
+  globalThis.fetch = async () => (mode === 'fail'
+    ? { ok: false, status: 503, json: async () => ({}) }
+    : { ok: true, status: 200, json: async () => ({ entries: [{ word: 'Gisler', book_id: null, lang: 'de' }] }) });
+  Date.now = () => now;
+  try {
+    const src = await import('../../public/js/editor/notebook/style-marks-sources.js');
+    assert.deepEqual(await src.loadUserDict(), []);
+    const v0 = src.userDictVersion();
+    mode = 'ok';
+    assert.deepEqual(await src.loadUserDict(), [], 'innerhalb RETRY_MS kein neuer Versuch');
+    now += 61_000;
+    const entries = await src.loadUserDict();
+    assert.equal(entries.length, 1, 'nach RETRY_MS erneut geladen');
+    assert.ok(src.userDictVersion() > v0);
+    assert.ok(src.userDictNameStopwords(1, 'de').has('gisler'));
+  } finally {
+    globalThis.fetch = realFetch;
+    Date.now = realNow;
+  }
+});

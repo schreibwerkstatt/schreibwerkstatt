@@ -2,7 +2,7 @@
 //
 // Konsumenten: die caret-verankerten Panels des Notebook-Editors (Link-Bar,
 // Beleg- und Querverweis-Picker, editor/notebook/toolbar/panel-methods.js —
-// mit `viewportBand()` als Bezugsrahmen), die teleportierten Aktionsmenues
+// mit `visibleBand()` als Bezugsrahmen), die teleportierten Aktionsmenues
 // (action-menu.js — Ideen, Plot-Strang, Recherche, …), das Plot-Fundstellen-Popover
 // (book/plot/ai.js#openBeatOccPopover) und die Picker-Popover
 // (picker-popover.js#_openPickerPopover), dazu die Hover-Vorschau der Entitaets-
@@ -22,29 +22,11 @@
 // Die Popover selbst sind `position: fixed` — `top`/`left` sind darum Viewport-
 // Koordinaten, direkt aus `getBoundingClientRect()` des Triggers.
 
+import { layoutWidth } from './viewport-band.js';
+
 // Abstand zum Trigger und Mindestabstand zum Viewport-Rand.
 const GAP = 4;
 const EDGE = 8;
-
-/**
- * Sichtbares Band in Client-Koordinaten (dieselbe Ebene wie
- * `getBoundingClientRect`). Auf Mobile ist das der `visualViewport`: die
- * Bildschirmtastatur schrumpft (und verschiebt) ihn, waehrend
- * `window.innerHeight` unveraendert bleibt — ein Popover in einem Editor, das
- * nach `innerHeight` rechnet, landet hinter der Tastatur (public/CLAUDE.md
- * «Flip-up-Popover messen statt raten» → Bezugsrahmen).
- *
- * @returns {{top:number,left:number,width:number,height:number}}
- */
-export function viewportBand() {
-  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-  return {
-    top: vv ? vv.offsetTop : 0,
-    left: vv ? vv.offsetLeft : 0,
-    width: vv ? vv.width : window.innerWidth,
-    height: vv ? vv.height : window.innerHeight,
-  };
-}
 
 /**
  * Position eines am Trigger verankerten Popovers.
@@ -54,7 +36,7 @@ export function viewportBand() {
  * darunter — und darueber, wenn unten kein Platz ist. `prefer: 'above'` kehrt
  * die Vorzugsrichtung um (Panels am Caret: der Text darunter bleibt lesbar).
  * `band` ist der Bezugsrahmen (Default: das Layout-Viewport; Editor-Panels
- * geben `viewportBand()` mit).
+ * geben `visibleBand()` mit).
  *
  * @param {DOMRect|{top:number,bottom:number,left?:number,right:number}} r Trigger-Rect (Viewport).
  * @param {number} pw Popover-Breite  (Schaetzung im ersten Pass, gemessen im zweiten).
@@ -63,7 +45,7 @@ export function viewportBand() {
  * @returns {{top:number,left:number}}
  */
 export function computePopoverPos(r, pw, ph, { align = 'end', prefer = 'below', band = null } = {}) {
-  const b = band || { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight };
+  const b = band || { top: 0, left: 0, width: layoutWidth(), height: window.innerHeight };
   const bandRight = b.left + b.width;
   const bandBottom = b.top + b.height;
   // Rechtsbuendig ragte ein Popover an einem Trigger nahe dem LINKEN Rand

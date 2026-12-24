@@ -44,3 +44,16 @@ test('Alle Satzzerlegungen schneiden denselben Text gleich', () => {
   }
   assert.equal(_endsSentence(text, dotAfter(text, 'St.')), false);
 });
+
+test('Ordinal-Heuristik: schliessendes Anführungszeichen und Satzzeichen davor beenden den Satz', () => {
+  const split = (t) => sentenceRanges(t).map(([a, b]) => t.slice(a, b).trim());
+  assert.deepEqual(split('«Sie ist erst 16.» Er schwieg.'), ['«Sie ist erst 16.»', 'Er schwieg.']);
+  assert.deepEqual(split('„Sie ist erst 16.“ Er schwieg.'), ['„Sie ist erst 16.“', 'Er schwieg.']);
+  assert.deepEqual(split('(Sie war 16.) Er schwieg.'), ['(Sie war 16.)', 'Er schwieg.']);
+  assert.deepEqual(split('Er zählte: eins, 2, 3. Dann war Ruhe.'), ['Er zählte: eins, 2, 3.', 'Dann war Ruhe.']);
+  // Ordinal bleibt Ordinal: Monat, Zeilenanfang, Artikel, Ordinal-Substantiv.
+  assert.deepEqual(split('Er kam am 3. Mai an.'), ['Er kam am 3. Mai an.']);
+  assert.deepEqual(split('1. Punkt ist wichtig.\n2. Punkt auch.'), ['1. Punkt ist wichtig.', '2. Punkt auch.']);
+  assert.deepEqual(split('Im Jahr nach dem 2. Weltkrieg kam er.'), ['Im Jahr nach dem 2. Weltkrieg kam er.']);
+  assert.deepEqual(split('Er erlebte den 2. Weltkrieg.'), ['Er erlebte den 2. Weltkrieg.']);
+});

@@ -44,7 +44,6 @@ const CATALOG_LISTS = [
 
 // `datei:ausdruck` → Begründung. Nur Schleifen, die nie buchgross werden.
 const ALLOW = {
-  'ereignisse.html:($store.catalog.zeitstrahlChronology?.chapters || [])': 'Kapitel-Achse des Zeitstrahls — eine Zeile je Kapitel, nicht je Ereignis',
   'orte-detail.html:$store.catalog.szenen.filter(s => (s.ort_ids||[]).includes(o.id))': 'Szenen an einem einzelnen Ort, im aufgeklappten Detail',
 };
 

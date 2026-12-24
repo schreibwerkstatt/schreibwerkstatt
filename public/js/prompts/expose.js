@@ -110,7 +110,7 @@ function _figurenBlock(figuren) {
   if (!figuren?.length) return '';
   const rows = figuren.map(f => {
     const parts = [f.typ, f.rolle, f.motivation && `Motivation: ${f.motivation}`, f.konflikt && `Konflikt: ${f.konflikt}`, f.entwicklung && `Entwicklung: ${f.entwicklung}`]
-      .filter(Boolean).join(' · ');
+      .filter(Boolean).join('; ');
     return `[id=${f.id}] ${f.name}${parts ? ` — ${parts}` : ''}`;
   });
   return `\n<figurenkatalog>

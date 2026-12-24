@@ -67,9 +67,8 @@
   color: var(--color-muted);
   font-size: var(--font-size-xs);
 }
-.job-queue-pill-status::before {
-  content: '·';
-  margin-right: var(--space-xs);
+.job-queue-pill-label:has(+ .job-queue-pill-status:not(:empty))::after {
+  content: ':';
 }
 .job-queue-pill--running .job-queue-pill-status {
   color: var(--color-running);

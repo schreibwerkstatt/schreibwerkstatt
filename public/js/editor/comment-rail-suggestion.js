@@ -27,7 +27,7 @@ export function createSuggestionMethods(cfg, { reportError, lock, unlock, locked
       const text = root.suggestion_text || '';
       // Word-Rücklauf (docs/word-review.md): neuer Absatz bzw. Absatz löschen —
       // kein Wort-Diff, sondern der ganze Absatz als Einfügung/Löschung.
-      if (root.suggestion_kind === 'insert_after') return [{ t: 'add', v: text, c: 'diff-add' }];
+      if (root.suggestion_kind === 'insert_after' || root.suggestion_kind === 'insert_before') return [{ t: 'add', v: text, c: 'diff-add' }];
       if (root.suggestion_kind === 'delete_block') return [{ t: 'del', v: quote, c: 'diff-del' }];
       const key = `${quote}\u0000${text}`;
       let parts = _suggestionDiffMemo.get(key);
@@ -39,9 +39,10 @@ export function createSuggestionMethods(cfg, { reportError, lock, unlock, locked
       return parts;
     },
 
-    // Beschriftung des Vorschlags je Art (Ersetzen, neuer Absatz, Absatz löschen).
+    // Beschriftung des Vorschlags je Art (Ersetzen, neuer Absatz dahinter/davor, Absatz löschen).
     suggestionLabelKey(root) {
       if (root?.suggestion_kind === 'insert_after') return 'share.comments.suggestion.labelInsert';
+      if (root?.suggestion_kind === 'insert_before') return 'share.comments.suggestion.labelInsertBefore';
       if (root?.suggestion_kind === 'delete_block') return 'share.comments.suggestion.labelDelete';
       return 'share.comments.suggestion.label';
     },

@@ -289,7 +289,7 @@ ${seg.ctxSeg}${seg.kapSeg}${szSeg}${seg.figSeg}${seg.wfSeg}${seg.orteSeg}${seg.z
 GEPLANTES BEAT-BOARD${_cutNote(k, 'beats')}:
 ${_boardOutline(acts, beats, threads, anchorMap, { descMax })}
 ${orderSeg}${strSeg}${hybridNote}${archNote}${anchorSeg}${relSeg}${spannSeg}${zmSeg}${_kuerzungsRegel(k)}${_deltaBlock(delta)}
-Status-Legende der Beats: geplant (Idee, noch nicht eingearbeitet) · im Buch (laut Plan schon geschrieben). Zusätzlich kann ein Beat als "verworfen" markiert sein (ausgemustert, soll nicht mehr ins Buch).
+Status-Legende der Beats: geplant (Idee, noch nicht eingearbeitet); im Buch (laut Plan schon geschrieben). Zusätzlich kann ein Beat als "verworfen" markiert sein (ausgemustert, soll nicht mehr ins Buch).
 
 Prüfe auf:
 - Beats mit Status "im Buch", für die sich in den Szenen/Kapiteln KEINE Entsprechung finden lässt (Plan behauptet etwas, das nicht im Buch steht)
@@ -306,7 +306,7 @@ Schwere-Skala:
 - "schwach": leichte Reibung, Hinweis genügt
 - "niedrig": kosmetisch / Status-Pflege
 
-Befund-Typ ("typ", Pflicht, genau einer): "status" (Status-Pflege geplant/im Buch, Plan-vs-Buch-Drift) · "chronologie" (Reihenfolge, Zeit) · "kausalitaet" (Ursache/Wirkung) · "setup_payoff" (vorbereitet/eingelöst) · "strang" (Bogen, Balance, Verweben der Stränge) · "figur" (Figurenlogik, Motivation) · "weltgesetz" (Verstoss gegen eine Weltregel) · "spannung" (Spannungsbogen) · "logik" (sonstiger Widerspruch) · "struktur" (Lücken, fehlende Wendepunkte, Aufbau).
+Befund-Typ ("typ", Pflicht, genau einer): "status" (Status-Pflege geplant/im Buch, Plan-vs-Buch-Drift), "chronologie" (Reihenfolge, Zeit), "kausalitaet" (Ursache/Wirkung), "setup_payoff" (vorbereitet/eingelöst), "strang" (Bogen, Balance, Verweben der Stränge), "figur" (Figurenlogik, Motivation), "weltgesetz" (Verstoss gegen eine Weltregel), "spannung" (Spannungsbogen), "logik" (sonstiger Widerspruch), "struktur" (Lücken, fehlende Wendepunkte, Aufbau).
 
 Aktion ("aktion", ein Vorschlag, der sich per Klick umsetzen lässt — immer bezogen auf den Beat des Befunds, "beat_id"). Schlage eine Aktion NUR vor, wenn sie eindeutig ist und den Befund mechanisch löst; sonst "art": "keine". Übergreifende Befunde ohne "beat_id" haben immer "keine".
 - "status": Status des Beats umstellen, "wert": "im_buch" oder "geplant" (nur wenn der Befund eindeutig zeigt, dass der Status falsch ist; nie für verworfene Beats)

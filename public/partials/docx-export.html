@@ -147,4 +147,6 @@
   <!-- Abbrechen steht als Umschalter am Export-Knopf im Kartenkopf. -->
   <div x-job-progress="{ active: exporting, progress: exportProgress, text: exportError ? '' : exportStatus }"></div>
   <p class="card-form-error" x-show="exportError" x-text="exportError"></p>
+  <p class="card-form-hint docx-export-review-skipped" x-show="exportReviewSkipped > 0" x-cloak
+     x-text="$app.tn('docxExport.reviewSkipped', exportReviewSkipped)"></p>
 </div>

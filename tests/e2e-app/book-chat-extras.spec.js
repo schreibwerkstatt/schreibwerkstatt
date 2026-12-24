@@ -196,7 +196,7 @@ test('buch-chat: Antwort-Runde, Treffer-Verweise, Abbruch-Hinweis und gescheiter
   const rounds = log.locator('.chat-tool-log-round');
   await expect(rounds).toHaveCount(2);
   await expect(rounds.nth(0).locator('.chat-tool-log-round-duration')).toHaveText('3.0 s');
-  await expect(rounds.nth(1).locator('.chat-tool-log-round-title')).toHaveText('Runde 2 · Abschluss aus dem Gesammelten');
+  await expect(rounds.nth(1).locator('.chat-tool-log-round-title')).toHaveText('Runde 2: Abschluss aus dem Gesammelten');
   await expect(rounds.nth(1).locator('.chat-tool-log-round-tokens')).toHaveText('4.8K Tokens + 64.0K aus dem Cache');
   // Treffer: Abschnitts-Verweis, Name per x-entity-ref (kein HTML).
   await expect(log.locator('.chat-tool-log-hits .entity-ref__label')).toHaveText('Am <b>See</b>');

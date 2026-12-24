@@ -47,6 +47,10 @@ const CASES = [
     body: () => ({ html: edit(C.MAIN_HTML, 'Dritter Absatz.', 'Dritter Absatz, offline.'), base_html: C.MAIN_HTML,
       expected_updated_at: C.T0, source: 'macapp', device_id: DEVICE, save_id: SAVE_2, own_save_ids: [] }),
     after: (b, st) => { st.t2 = b.updated_at; } },
+  // Antwort auf den Merge verloren, derselbe Push noch einmal: Replay, nichts geschrieben, wieder `merged`.
+  { name: 'push-merged-replay', op: 'PUT /content/pages/{page_id}', method: 'PUT', path: p(C.PAGE_MAIN), status: 200,
+    body: () => ({ html: edit(C.MAIN_HTML, 'Dritter Absatz.', 'Dritter Absatz, offline.'), base_html: C.MAIN_HTML,
+      expected_updated_at: C.T0, source: 'macapp', device_id: DEVICE, save_id: SAVE_2, own_save_ids: [] }) },
   { name: 'push-merge-conflict', op: 'PUT /content/pages/{page_id}', method: 'PUT', path: p(C.PAGE_MAIN), status: 409,
     body: () => ({ html: edit(C.MAIN_HTML, 'Erster Absatz.', 'Erster Absatz, anders.'), base_html: C.MAIN_HTML,
       expected_updated_at: C.T0, source: 'macapp', device_id: DEVICE, save_id: SAVE_3 }) },
@@ -62,6 +66,9 @@ const CASES = [
     // Server vor dem ersten Save der Seed-Seite ablegt.
     after: (b, st) => { st.revId = b.revisions.filter(r => r.summary !== 'baseline').at(-1).id; } },
   { name: 'revision', op: 'GET /content/pages/{page_id}/revisions/{rev_id}', path: (st) => `${p(C.PAGE_MAIN)}/revisions/${st.revId}`, status: 200 },
+  // Restore mit veraltetem Stempel: 409 wie beim Push, nichts geschrieben.
+  { name: 'revision-restore-conflict', op: 'POST /content/pages/{page_id}/revisions/{rev_id}/restore', method: 'POST',
+    path: (st) => `${p(C.PAGE_MAIN)}/revisions/${st.revId}/restore`, status: 409, body: () => ({ expected_updated_at: C.T0 }) },
   { name: 'revision-restore', op: 'POST /content/pages/{page_id}/revisions/{rev_id}/restore', method: 'POST',
     path: (st) => `${p(C.PAGE_MAIN)}/revisions/${st.revId}/restore`, status: 200, body: () => ({}) },
 

@@ -75,7 +75,7 @@
                       :class="laneEditStatusClass(lane.lane)"
                       @click="openLane(lane.lane)"
                       :disabled="lane.lane.kind === 'unknown' || lane.lane.kind === 'book'"
-                      :data-tip="[$app.t('ideenBoard.openLane'), laneEditStatusTip(lane.lane)].filter(Boolean).join(' · ')"
+                      :data-tip="[$app.t('ideenBoard.openLane'), laneEditStatusTip(lane.lane)].filter(Boolean).join(', ')"
                       x-text="laneLabel(lane.lane)"></button>
             </div>
             <div class="ideen-board-lane-meta">

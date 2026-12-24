@@ -1,6 +1,7 @@
 // Popup-Position an einem Anker im Editor (Synonym-Picker, Figuren-Lookup) und
-// die Reflow-Listener dazu. Import-frei: der Synonym-Controller im OTA-Editor-
-// Bundle der nativen Clients zieht das Modul, die SPA über editor/utils.js.
+// die Reflow-Listener dazu. Importiert nur das import-freie viewport-band.js: der
+// Synonym-Controller im OTA-Editor-Bundle der nativen Clients zieht das Modul,
+// die SPA über editor/utils.js.
 //
 // Bezugsrahmen ist das sichtbare Band (`visualViewport`), nicht
 // `window.innerHeight`: die Mobile-Tastatur schrumpft und verschiebt den
@@ -9,11 +10,15 @@
 // getBoundingClientRect und position: fixed); das Band liegt darin bei
 // (offsetLeft, offsetTop).
 
-/** Sichtbares Band im Layout-Viewport. */
-export function visibleBand() {
-  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-  if (vv) return { top: vv.offsetTop, left: vv.offsetLeft, width: vv.width, height: vv.height };
-  return { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight };
+import { visibleBand } from '../../viewport-band.js';
+
+/** Höhe, die das Popup ohne Deckel hätte. Ein gedeckeltes Popup misst sonst nur
+ *  seine max-height und bliebe klein, wenn der Inhalt nachlädt. `scrollEl` ist
+ *  der Teil, der intern scrollt. */
+function naturalHeight(popupEl, scrollEl) {
+  if (!popupEl) return 0;
+  if (!scrollEl) return popupEl.scrollHeight || popupEl.offsetHeight;
+  return popupEl.offsetHeight + (scrollEl.scrollHeight - scrollEl.clientHeight);
 }
 
 /** Pure Rechnung: Popup der Grösse `size` ({ w, h }) unter oder über `rect`,
@@ -35,15 +40,16 @@ export function popupPositionInBand(rect, size, band, { gap = 4, padding = 8 } =
 
 /** Position relativ zu einem Anker-Rect (oder Punkt-Rect mit width/height 0).
  *  `popupEl` darf null sein — dann gelten `fallback*`-Masse. Liefert
- *  `{ x, y, placeBelow, maxHeight }` in ganzen Pixeln. */
+ *  `{ x, y, placeBelow, maxHeight }` in ganzen Pixeln. `scrollEl` = intern
+ *  scrollender Teil, `heightCap` = Obergrenze der Popup-Höhe. */
 export function positionPopupNearRect(rect, popupEl, opts = {}) {
-  const { gap = 4, padding = 8, fallbackWidth = 280, fallbackHeight = 200 } = opts;
-  // scrollHeight: ein schon gedeckeltes Popup misst sonst seine alte max-height.
+  const { gap = 4, padding = 8, fallbackWidth = 280, fallbackHeight = 200, scrollEl = null, heightCap = Infinity } = opts;
   const size = {
     w: popupEl?.offsetWidth || fallbackWidth,
-    h: popupEl?.scrollHeight || popupEl?.offsetHeight || fallbackHeight,
+    h: Math.min(naturalHeight(popupEl, scrollEl) || fallbackHeight, heightCap),
   };
-  return popupPositionInBand(rect, size, visibleBand(), { gap, padding });
+  const pos = popupPositionInBand(rect, size, visibleBand(), { gap, padding });
+  return { ...pos, maxHeight: Math.min(pos.maxHeight, heightCap) };
 }
 
 /** Hängt scroll (capture, auch innere Container), resize und die

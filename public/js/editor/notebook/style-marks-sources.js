@@ -10,6 +10,7 @@
 //     Lektorat, ../../shared/dictionary-forms.js#buildDictionary) und fallen samt
 //     Genitiv aus der Wiederholung. Nur hier, nicht in der Heatmap: deren Werte
 //     gelten für alle Nutzer eines Buchs, das Wörterbuch ist persönlich.
+//     Ein Fehlschlag wird nicht gemerkt, sondern nach RETRY_MS erneut versucht.
 
 import { Fsa, makeLookup } from '../../shared/morfologik.js';
 import { createLemmatizer, LEXICON_DICT } from '../../shared/lemma.js';
@@ -52,22 +53,33 @@ export function loadRepetitionKey() {
 let _dictEntries = null;
 let _dictLoading = null;
 let _dictVersion = 0;
+let _dictFailedAt = 0;
 
 /** Stand des geladenen Wörterbuchs (zählt bei jedem Neuladen hoch). */
 export function userDictVersion() { return _dictVersion; }
 
-/** Wörterbuch (neu) laden; `force` nach einer Änderung. Fehler: leere Liste. */
+/** Wörterbuch (neu) laden; `force` nach einer Änderung. Fehler (offline, 5xx):
+ *  bisheriger Stand (anfangs leer), nicht gemerkt — nach RETRY_MS neuer Versuch
+ *  wie beim Lexikon. */
 export function loadUserDict({ force = false } = {}) {
   if (_dictEntries && !force) return Promise.resolve(_dictEntries);
   if (_dictLoading) return _dictLoading;
+  if (!force && _dictFailedAt && Date.now() - _dictFailedAt < RETRY_MS) return Promise.resolve([]);
   _dictLoading = fetch('/dictionary', { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.json() : { entries: [] }))
-    .then((j) => Array.isArray(j?.entries) ? j.entries : [])
-    .catch(() => [])
-    .then((entries) => {
-      _dictEntries = entries;
+    .then((r) => {
+      if (!r.ok) throw new Error('dictionary_http_' + r.status);
+      return r.json();
+    })
+    .then((j) => {
+      _dictEntries = Array.isArray(j?.entries) ? j.entries : [];
+      _dictFailedAt = 0;
       _dictVersion++;
-      return entries;
+      return _dictEntries;
+    })
+    .catch((e) => {
+      _dictFailedAt = Date.now();
+      console.debug('[style-marks] Wörterbuch nicht geladen:', e?.message || e);
+      return _dictEntries || [];
     })
     .finally(() => { _dictLoading = null; });
   return _dictLoading;

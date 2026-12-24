@@ -12,7 +12,7 @@
 import { sendJson, stripFocusArtefacts } from '../utils.js';
 import { contentRepo } from '../repo/content.js';
 import { savePage } from './shared/page-api.js';
-import { applySuggestionToHtml } from './comment-suggestion.js';
+import { applySuggestionToHtml, sortSuggestionsForApply } from './comment-suggestion.js';
 
 /**
  * @param {{ pageId: number, pageName?: string, suggestions: Array<{ id, anchor_bid, anchor_quote, suggestion_text, suggestion_kind }> }} p
@@ -24,7 +24,9 @@ export async function acceptSuggestionsOnPage({ pageId, pageName, suggestions })
   const accepted = [];
   const skipped = [];
   let changed = false;
-  for (const s of suggestions) {
+  // Nach Anlage-Reihenfolge: mehrere Einfügungen am selben Block kommen so in
+  // der Reihenfolge des Rücklaufs an (comment-suggestion.js#insertAfter/#insertBefore).
+  for (const s of sortSuggestionsForApply(suggestions)) {
     const res = applySuggestionToHtml(html, {
       bid: s.anchor_bid, quote: s.anchor_quote, replacement: s.suggestion_text, kind: s.suggestion_kind,
     });

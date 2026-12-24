@@ -45,14 +45,14 @@ test('buildGliederungBlock: eingerückt in Lesereihenfolge', () => {
   const text = buildGliederungBlock(outline);
   const body = text.split('\n').slice(1);
   assert.deepEqual(body, [
-    '· Prolog',
+    '- Prolog',
     '▸ Teil Eins',
-    '  · Intro',
+    '  - Intro',
     '  ▸ Kapitel 1.1',
-    '    · Szene A',
-    '  · Zwischenspiel',
+    '    - Szene A',
+    '  - Zwischenspiel',
     '▸ Teil Zwei',
-    '  · Finale',
+    '  - Finale',
   ]);
   assert.equal(buildGliederungBlock([]), null);
 });
@@ -61,12 +61,12 @@ test('buildGliederungBlock: Inhaltsangaben an den Abschnitten, fallen vor den Ab
   const summaries = new Map([[111, { inhalt: 'Anna trifft Ben.', stale: false }], [201, { inhalt: 'Ben geht.', stale: true }]]);
   const text = buildGliederungBlock(outline, { summaries });
   assert.match(text, /«Inhalt:» = Inhaltsangabe/);
-  assert.match(text, /\n    · Szene A — Inhalt: Anna trifft Ben\.\n/);
-  assert.match(text, /\n  · Finale — Inhalt: \(veraltet\) Ben geht\.$/);
-  assert.match(text, /\n  · Intro\n/, 'ohne Angabe nur der Name');
+  assert.match(text, /\n    - Szene A — Inhalt: Anna trifft Ben\.\n/);
+  assert.match(text, /\n  - Finale — Inhalt: \(veraltet\) Ben geht\.$/);
+  assert.match(text, /\n  - Intro\n/, 'ohne Angabe nur der Name');
   const tight = buildGliederungBlock(outline, { summaries, maxChars: text.length - 1 });
   assert.ok(!tight.includes('Inhalt:'), 'Angaben fallen zuerst');
-  assert.match(tight, /· Szene A/, 'Abschnittsnamen bleiben');
+  assert.match(tight, /- Szene A/, 'Abschnittsnamen bleiben');
 });
 
 test('buildGliederungBlock: Deckel — erst Abschnittsnamen weg, dann ausgewiesen gekürzt', () => {

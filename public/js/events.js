@@ -139,7 +139,7 @@ export const EVT = {
   IDEEN_QUEUE_CHANGED: 'ideen-queue:changed',     // { queued, flushed? } (offline vorgemerkte Ideen-Writes, repo/ideen-queue.js)
 
   // ── Editor: Synonyme ─────────────────────────────────────────────────────
-  EDITOR_SYNONYM_OPEN: 'editor:synonym:open',   // detail: { range, word } — öffnet den Picker und lädt
+  EDITOR_SYNONYM_OPEN: 'editor:synonym:open',   // detail: { range, word, caret? } — öffnet den Picker und lädt
   EDITOR_SYNONYM_CLOSE_PICKER: 'editor:synonym:close-picker', // kein detail
 
   // ── Editor: Figur-Lookup ─────────────────────────────────────────────────

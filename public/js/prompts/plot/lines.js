@@ -44,7 +44,7 @@ function _relLine(beziehungen) {
 function _eventsLine(lebensereignisse) {
   const evs = (lebensereignisse || []).filter(e => e && e.ereignis).slice(0, 10);
   if (!evs.length) return '';
-  return `\n  Ereignisse: ${evs.map(e => `${e.datum ? `${e.datum}: ` : ''}${e.ereignis}${e.kapitel ? ` [${e.kapitel}]` : ''}`).join(' · ')}`;
+  return `\n  Ereignisse: ${evs.map(e => `${e.datum ? `${e.datum}: ` : ''}${e.ereignis}${e.kapitel ? ` [${e.kapitel}]` : ''}`).join('; ')}`;
 }
 
 // Detaillierter Figuren-Block für BEIDE Jobs: Name + Kurzname, Rollen-Meta
@@ -134,7 +134,7 @@ export function _werkstattFigurenLines(figuren) {
       if ((p.lie || []).length)      parts.push(`Lüge: ${_q(_trunc(p.lie.join('; '), 160))}`);
       if ((p.bogen || []).length)    parts.push(`Bogen: ${_q(_trunc(p.bogen.join(' → '), 200))}`);
       if ((p.konflikt || []).length) parts.push(`Konflikt: ${_q(_trunc(p.konflikt.join('; '), 160))}`);
-      return parts.length ? `${head}\n  ${parts.join(' · ')}` : head;
+      return parts.length ? `${head}\n  ${parts.join('; ')}` : head;
     })
     .join('\n');
 }
@@ -207,7 +207,7 @@ export function _ideenMarker(ideen) {
   const parts = [];
   if (offen.length) parts.push(`offene Pendenz des Autors (ihm bekannt, nicht als neuen Befund melden): ${offen.join('; ')}`);
   if (verw.length) parts.push(`vom Autor VERWORFEN (nicht erneut vorschlagen): ${verw.join('; ')}`);
-  return `⟨${parts.join(' · ')}⟩`;
+  return `⟨${parts.join('; ')}⟩`;
 }
 
 // Handlungsstränge (Swimlanes) als Block: Name + optional gebundene Hauptfigur +

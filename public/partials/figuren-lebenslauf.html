@@ -124,7 +124,7 @@
             </th>
             <template x-for="(zelle, zi) in zeile.zellen" :key="zi">
               <td class="figur-cv-cell">
-                <span class="figur-cv-cell-empty" x-show="!zelle.length" aria-hidden="true">·</span>
+                <span class="figur-cv-cell-empty" x-show="!zelle.length" aria-hidden="true">–</span>
                 <ul class="figur-cv-events list-reset" x-show="zelle.length">
                   <template x-for="(evt, ei) in zelle" :key="ei">
                     <li class="figur-cv-event"
@@ -138,7 +138,7 @@
                       <span class="figur-cv-marke" :class="{ 'figur-cv-marke--frei': evt.jahr == null }"
                             x-data="{ get m() { return figurenLebenslaufMarke(evt, figurenLebenslaufMatrix().spalten[zi]); } }">
                         <span class="figur-cv-marke-teil" x-text="m.zeit"></span>
-                        <template x-if="m.stufe"><span class="figur-cv-marke-stufe" x-text="'·\u00a0' + m.stufe"></span></template>
+                        <template x-if="m.stufe"><span class="figur-cv-marke-stufe" x-text="'(' + m.stufe + ')'"></span></template>
                       </span>
                       <span class="figur-cv-text" x-text="evt.ereignis"></span>
                       <template x-if="evt.subtyp && evt.subtyp !== 'sonstiges'">

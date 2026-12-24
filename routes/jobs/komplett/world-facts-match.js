@@ -37,6 +37,9 @@ function _cachePut(k, v) {
   if (_anchorVecs.size > ANCHOR_CACHE_MAX) _anchorVecs.delete(_anchorVecs.keys().next().value);
 }
 function _resetAnchorCache() { _anchorVecs.clear(); }
+// Wechselt das Embedding-Modell, sind alle gespeicherten Vektoren unbrauchbar — leeren,
+// statt sie bis zur Verdrängung den Deckel belegen zu lassen.
+appSettings.on('changed', (evt) => { if (evt?.key === 'embed.model') _resetAnchorCache(); });
 
 // Subjekt in der Normalform des Aussage-Schlüssels (lib/world-fact-key.js): «Turm» und
 // Turm. fallen in denselben Topf wie beim exakten Abgleich.

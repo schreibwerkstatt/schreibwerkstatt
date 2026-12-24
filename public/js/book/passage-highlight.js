@@ -46,8 +46,11 @@ function _textNodes(root) {
 // Tokenizers (lib/lexicon/tokenize.js) rückwärts — „ss" steht dort auch für „ß",
 // Apostroph und Bindestrich in jeder Variante. Ersetzt wird je Zeichen, damit
 // kein Regex-Metazeichen ungeschützt bleibt.
+// Ohne `loose` darf zwischen zwei Zeichen ein weiches Trennzeichen (U+00AD)
+// stehen: der Volltext-Index und damit sein Snippet tragen es nicht mehr, der
+// Abschnittstext im DOM schon.
 function _wordPattern(w, loose) {
-  if (!loose) return escapeRegex(w);
+  if (!loose) return [...w].map(escapeRegex).join('\\u00AD?');
   let out = '';
   for (let i = 0; i < w.length; i++) {
     const ch = w[i];

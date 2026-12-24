@@ -43,7 +43,7 @@
 
       <p class="muted-msg muted-msg--sm druckreife-scope"
          x-text="$app.tn('druckreife.scope.pages', drData().scope.pages)
-                 + (drData().scope.excludedChapters ? ' · ' + $app.tn('druckreife.scope.excluded', drData().scope.excludedChapters) : '')"></p>
+                 + (drData().scope.excludedChapters ? ', ' + $app.tn('druckreife.scope.excluded', drData().scope.excludedChapters) : '')"></p>
 
       <div class="card-empty" x-show="drSections().length === 0" x-cloak>
         <p class="card-empty-text" x-text="$app.t('druckreife.empty')"></p>

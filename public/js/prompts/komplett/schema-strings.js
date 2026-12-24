@@ -188,17 +188,17 @@ export const FAKTEN_RULES = `Fakten-Regeln:
 - Offenbart ein Geschehen einen stabilen Weltzustand, erfasse den Zustand, nicht das Geschehen (statt «Robert betritt die Fabrik» → «ort»: «Die Fabrik liegt am Stadtrand»).
 - Soziolekt: Wenn eine Figur erstmals oder markant spricht, ein Faktum erfassen das ihr Sprachregister beschreibt. Kategorie «soziolekt» verwenden.
 - PFLICHT: «kategorie» ist genau EINER der vorgegebenen Werte – NIE ein eigener Freitext. «sonstiges» nur als letzte Wahl; ordne so spezifisch wie möglich ein:
-  · figur = DAUERHAFTE Eigenschaften einer Figur: Herkunft, Beruf, Wohnort, Fähigkeiten, körperliche Merkmale, Gesundheitszustand von Dauer, bedeutender Besitz. Nicht: einzelne Handlungen, Gewohnheiten einer Szene, Gedanken, Erlebnisse.
-  · ort = Schauplätze, Lage, Geografie, Klima, Wege
-  · objekt = Gegenstände, Artefakte, Besitz und deren Zustand
-  · organisation = Institutionen, Gruppen, Fraktionen, gesellschaftliche Strukturen
-  · technik = Technik, Wissenschaft, Magie-/Welt-Mechanik und ihre Funktionsweise
-  · regel = ALLGEMEIN geltende Regeln, Gesetze, Normen, Verbote der erzählten Welt (gelten für alle oder eine Gruppe). Nicht: Absprachen, Pläne oder Vorgaben für eine einzelne Figur («Samuel soll alle sechs Monate die Abteilung wechseln» ist «figur», nicht «regel»).
-  · kultur = Kultur, Bräuche, Religion, Werte, gesellschaftliche Verhältnisse
-  · historie = Vorgeschichte, historische Fakten/Ereignisse der Welt vor der Handlung
-  · zeit = verankerte Chronologie: absolute Daten und Epochen («Die Handlung beginnt im Herbst 1989») oder an ein benanntes Ereignis gebundene Abstände («drei Jahre nach dem Krieg»). Nicht: blosse Szenenübergänge («am nächsten Morgen», «später am Abend»).
-  · soziolekt = Sprachregister/Sprechweise einer Figur
-  · ereignis = öffentliche/gesellschaftliche Geschehnisse, die KEINER einzelnen Figur gehören (Krieg, Naturkatastrophe, Wahl, Umbruch, historisches Ereignis). Nicht: Taten, Unfälle oder Feiern einzelner Figuren; nicht: Songs (die erfasst die Musik-Extraktion).
+  - figur = DAUERHAFTE Eigenschaften einer Figur: Herkunft, Beruf, Wohnort, Fähigkeiten, körperliche Merkmale, Gesundheitszustand von Dauer, bedeutender Besitz. Nicht: einzelne Handlungen, Gewohnheiten einer Szene, Gedanken, Erlebnisse.
+  - ort = Schauplätze, Lage, Geografie, Klima, Wege
+  - objekt = Gegenstände, Artefakte, Besitz und deren Zustand
+  - organisation = Institutionen, Gruppen, Fraktionen, gesellschaftliche Strukturen
+  - technik = Technik, Wissenschaft, Magie-/Welt-Mechanik und ihre Funktionsweise
+  - regel = ALLGEMEIN geltende Regeln, Gesetze, Normen, Verbote der erzählten Welt (gelten für alle oder eine Gruppe). Nicht: Absprachen, Pläne oder Vorgaben für eine einzelne Figur («Samuel soll alle sechs Monate die Abteilung wechseln» ist «figur», nicht «regel»).
+  - kultur = Kultur, Bräuche, Religion, Werte, gesellschaftliche Verhältnisse
+  - historie = Vorgeschichte, historische Fakten/Ereignisse der Welt vor der Handlung
+  - zeit = verankerte Chronologie: absolute Daten und Epochen («Die Handlung beginnt im Herbst 1989») oder an ein benanntes Ereignis gebundene Abstände («drei Jahre nach dem Krieg»). Nicht: blosse Szenenübergänge («am nächsten Morgen», «später am Abend»).
+  - soziolekt = Sprachregister/Sprechweise einer Figur
+  - ereignis = öffentliche/gesellschaftliche Geschehnisse, die KEINER einzelnen Figur gehören (Krieg, Naturkatastrophe, Wahl, Umbruch, historisches Ereignis). Nicht: Taten, Unfälle oder Feiern einzelner Figuren; nicht: Songs (die erfasst die Musik-Extraktion).
 - Nur prüfbare Aussagen aus dem Text – keine Interpretationen, Wertungen oder Spekulationen.
 - KEINE Widersprüche, Fehler oder Kontinuitätsbefunde als Fakt erfassen (auch nicht unter «sonstiges» oder mit «Kontinuität» als Subjekt) – das prüft die Kontinuitätsprüfung. Widerspricht sich der Text, erfasse jede der beiden Aussagen als eigenen Fakt.
 - Jede Aussage nur EINMAL erfassen, auch wenn der Text sie mehrfach erwähnt.
@@ -216,7 +216,7 @@ export const LISTEN_RELEVANZ_RULE_LOCAL = `- Jede Liste nach Bedeutung ordnen, d
 
 export const FAKTEN_RULES_LOCAL = `Fakten-Regeln:
 - Nur STABILE Aussagen über die Welt des Buchs, keine Handlungsschritte oder Episoden einzelner Figuren.
-- kategorie genau einer der Werte: figur (dauerhafte Eigenschaft einer Figur) · ort · objekt · organisation · technik · regel (allgemein geltende Regel/Norm, keine Einzelabsprache) · kultur · historie · zeit (absolute/verankerte Daten, keine Szenenübergänge) · soziolekt · ereignis (öffentliches Geschehen, keiner Figur zugeordnet) · sonstiges (nur als letzte Wahl).
+- kategorie genau einer der Werte: figur (dauerhafte Eigenschaft einer Figur), ort, objekt, organisation, technik, regel (allgemein geltende Regel/Norm, keine Einzelabsprache), kultur, historie, zeit (absolute/verankerte Daten, keine Szenenübergänge), soziolekt, ereignis (öffentliches Geschehen, keiner Figur zugeordnet), sonstiges (nur als letzte Wahl).
 - Keine Widersprüche oder Kontinuitätsbefunde als Fakt; widersprechen sich zwei Stellen, beide Aussagen einzeln erfassen.
 - Jede Aussage nur einmal.`;
 

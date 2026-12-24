@@ -147,7 +147,7 @@ function _pairSide(side) {
   if (side.land) bits.push(`Land: ${side.land}`);
   if (side.geburtstag) bits.push(`Geburtsjahr: ${side.geburtstag}`);
   if (side.beruf) bits.push(`Beruf: ${side.beruf}`);
-  const meta = bits.length ? ` [${bits.join(' · ')}]` : '';
+  const meta = bits.length ? ` [${bits.join('; ')}]` : '';
   const desc = side.beschreibung ? `\n    ${side.beschreibung}` : '';
   return `«${side.name}»${meta}${desc}`;
 }

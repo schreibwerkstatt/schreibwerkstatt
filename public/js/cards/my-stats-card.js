@@ -267,18 +267,33 @@ export function registerMyStatsCard() {
       return !w.to || w.to >= localIsoDate();
     },
     myStatsWeekdays() {
-      // Ø je Kalendertag des Wochentags im Zeitraum (ohne Zeitraum: ab erstem Schreibtag).
+      // Ø je Kalendertag des Wochentags im Zeitraum, frühestens ab dem ersten
+      // Schreibtag der ganzen Reihe (nicht nur des Fensters: eine Pause am
+      // Fensteranfang zählt als 0 min, die Zeit vor dem Schreibbeginn nicht).
       const win = this._winWriting();
       const w = this.myStatsWindow();
       const today = localIsoDate();
-      return this._memo('weekdays', [win, w.from, w.to, today], () => computeWeekdayPattern(win, w.from, w.to));
+      const firstActiveIso = this._firstWritingDay();
+      return this._memo('weekdays', [win, w.from, w.to, today, firstActiveIso], () =>
+        computeWeekdayPattern(win, w.from, w.to, new Date(), { firstActiveIso }));
     },
-    // Tagesziel-Trefferquote je Wochentag im Zeitraum (null ohne Tagesziel).
+    // Erster Schreibtag der ganzen Schreibzeit-Reihe (nicht nur des Fensters):
+    // Nenner-Beginn für Wochentags-Muster und Ziel-Trefferquote.
+    _firstWritingDay() {
+      return this._memo('firstWritingDay', [this.myStatsWriting], () => {
+        let first = null;
+        for (const r of this.myStatsWriting || []) if ((r.seconds || 0) > 0 && (!first || r.date < first)) first = r.date;
+        return first;
+      });
+    },
+    // Tagesziel-Trefferquote je Wochentag im Zeitraum (null ohne Tagesziel),
+    // Nenner frühestens ab dem ersten Schreibtag.
     myStatsWeekdayGoalRate() {
       const w = this.myStatsWindow();
       const goal = this.myStatsData?.daily_goal_minutes;
-      return this._memo('weekdayGoal', [this.myStatsWriting, goal, w.from, w.to], () =>
-        computeWeekdayGoalRate(this.myStatsWriting, goal, w.from, w.to));
+      const firstActiveIso = this._firstWritingDay();
+      return this._memo('weekdayGoal', [this.myStatsWriting, goal, w.from, w.to, firstActiveIso], () =>
+        computeWeekdayGoalRate(this.myStatsWriting, goal, w.from, w.to, new Date(), { firstActiveIso }));
     },
     // Tooltip eines Wochentags-Balkens: Minuten, mit Tagesziel auch die Quote.
     myStatsWeekdayTip(d, i) {
@@ -287,7 +302,7 @@ export function registerMyStatsCard() {
       const base = t('mystats.weekdayTip', { day, time: this.myStatsMinFmt(d.minutes), total: this.myStatsMinFmt(d.totalMinutes) });
       const g = this.myStatsWeekdayGoalRate()?.[i];
       if (!g || g.pct == null) return base;
-      return base + ' · ' + t('mystats.weekdayGoalTip', { hits: g.hits, days: g.days, pct: g.pct });
+      return base + ', ' + t('mystats.weekdayGoalTip', { hits: g.hits, days: g.days, pct: g.pct });
     },
     myStatsDerived() {
       const win = this._winWriting();
@@ -491,8 +506,8 @@ export function registerMyStatsCard() {
       if (row.forecastStalled) return t('mystats.bookGoals.forecastStalled');
       if (!row.forecastDate) return '';
       const base = t('mystats.bookGoals.forecast', { date: this.myStatsDateLabel(row.forecastDate) });
-      if (row.onTrack === true) return base + ' · ' + t('mystats.bookGoals.onTrack');
-      if (row.onTrack === false) return base + ' · ' + t('mystats.bookGoals.behind');
+      if (row.onTrack === true) return base + ', ' + t('mystats.bookGoals.onTrack');
+      if (row.onTrack === false) return base + ', ' + t('mystats.bookGoals.behind');
       return base;
     },
 
@@ -522,7 +537,7 @@ export function registerMyStatsCard() {
     // Sprachpraefix einer Lesbarkeits-Kennzahl — nur bei mehrsprachigem Werk.
     myStatsLangPrefix(group) {
       if (!this.myStatsReadability().multiLanguage) return '';
-      return window.__app.t('lang.' + group.language) + ' · ';
+      return window.__app.t('lang.' + group.language) + ': ';
     },
 
     myStatsFleschLabel(v) {

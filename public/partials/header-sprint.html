@@ -30,7 +30,7 @@
                :style="{ '--progress': (progress()?.pct ?? 0) + '%' }"></div>
         </div>
         <span class="header-sprint-meta"
-              x-text="$app.t('sprint.charsSoFar', { n: signedChars(progress()?.chars ?? 0) }) + ' · ' + goalLabel()"></span>
+              x-text="$app.t('sprint.charsSoFar', { n: signedChars(progress()?.chars ?? 0) }) + ', ' + goalLabel()"></span>
         <p class="muted-msg muted-msg--sm" x-show="otherBook()" x-text="$app.t('sprint.otherBook')"></p>
         <div class="header-sprint-actions">
           <button type="button" class="primary" @click="finish()" :disabled="!!$store.sprint.saving" x-text="$app.t('sprint.finish')"></button>

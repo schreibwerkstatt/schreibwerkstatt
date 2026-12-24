@@ -12,7 +12,7 @@
 //   blocks.js  — Blockliste, ohne Netz aus dem Content-Cache
 //   drafts.js  — lokale Entwürfe, Live-Markierung, Online-Retry
 //   activation.js — Render-Sync der Blöcke, Klick-aktiviert-Block
-//   stash.js   — Ablage: Markierung ablegen, Passage einfügen (docs/ablage.md)
+//   stash.js   — Ablage (docs/ablage.md); relocate.js — Text nach Teilen/Zusammenführen anderswo
 // Kommentar-Leiste: editor/book-editor-comments.js.
 //
 // Click-aktiviert-Block: Default contenteditable=false; Klick setzt aktive
@@ -30,7 +30,8 @@ import { bookEditorHistoryMethods } from './book-editor/history.js';
 import { bookEditorHeadMethods } from './book-editor/head.js';
 import { bookEditorDraftMethods } from './book-editor/drafts.js';
 import { bookEditorActivationMethods } from './book-editor/activation.js';
-import { bookEditorRemoteMethods } from './book-editor/remote.js';
+import { bookEditorRemoteMethods, clearRemotePending } from './book-editor/remote.js';
+import { bookEditorRelocateMethods } from './book-editor/relocate.js';
 import { bookEditorStructureMethods } from './book-editor/structure.js';
 import { bookEditorStashMethods } from './book-editor/stash.js';
 import { buildBlocksFromPages, fetchBookContents } from './book-editor/blocks.js';
@@ -118,7 +119,7 @@ const sessionState = () => ({
   _structureComparable: false,
   _navKeyAtLoad: null,
   structureStale: false,
-
+  _namesRev: 0,   // Blockname nachgezogen (structure.js#_syncBlockName) → Inhaltsverzeichnis neu
   _memos: {},
 });
 
@@ -450,6 +451,7 @@ export function registerBookEditorCard() {
       this._clearConflictDefer();
       this._clearFindTimers();
       this.loading = true;
+      clearRemotePending();   // was bis hier gemeldet wurde, bringt dieser Read mit
       this.loadError = '';
       this.blocks = [];
       this.activePageId = null;
@@ -477,6 +479,7 @@ export function registerBookEditorCard() {
         this.structureStale = false;
         this._navKeyAtLoad = null;
         this.loading = false;
+        this._flushRemotePending();   // während des Ladens gemeldete fremde Saves
         this._restoreBlockDrafts();   // wartet nicht: Entwürfe stehen seit dem Start im Spiegel …
         // … ausser IndexedDB war langsamer als der Start-Deckel: dann nachziehen.
         draftsLoaded().then(() => { if (token === this._loadToken) this._restoreBlockDrafts({ late: true }); });
@@ -515,6 +518,7 @@ export function registerBookEditorCard() {
     ...bookEditorDraftMethods,
     ...bookEditorActivationMethods,
     ...bookEditorRemoteMethods,
+    ...bookEditorRelocateMethods,
     ...bookEditorStructureMethods,
     ...bookEditorStashMethods,
     // `_memo(key, deps, fn)`; Reset über this._memos = {} im Lade-Pfad.
@@ -555,16 +559,14 @@ export function registerBookEditorCard() {
       return n;
     },
 
-    // ── Save-Queue ────────────────────────────────────────────────────────
-    // _markBlockDirty / _enqueueSave / _processQueue / _saveBlock /
-    // saveAllDirty / Konflikt-Auflösung / Status: cards/book-editor/save.js.
+    // Save-Queue, Konflikte, Status: cards/book-editor/save.js + conflict.js.
 
     // ── Outline / TOC ─────────────────────────────────────────────────────
     // Gliederung aus blocks (Aufbau: book-editor/outline.js#buildOutlineNodes).
     // Memoized auf die Block-Liste — Namen/Struktur ändern sich nur beim Laden,
     // der Per-Item-Status kommt reaktiv über `outlinePageStatus`.
     get outlineNodes() {
-      return this._memo('outlineNodes', [this.blocks], () => buildOutlineNodes(this.blocks));
+      return this._memo('outlineNodes', [this.blocks, this._namesRev], () => buildOutlineNodes(this.blocks));
     },
 
     // Ungespeichert: Blöcke (dirty/speichernd) oder ein Titel-Kopf-Feld, das

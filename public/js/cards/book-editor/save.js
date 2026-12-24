@@ -19,6 +19,7 @@ import { conflictText } from '../../editor/shared/conflict-text.js';
 import { stripLektoratMarks } from '../../editor/shared/html-clean.js';
 import { isNoChange } from '../../editor/shared/save-pipeline.js';
 import { isOfflineError } from './blocks.js';
+import { replaceBlocksByBid } from './conflict.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
 import { classifySaveError } from '../../editor/notebook/save-errors.js';
 import { trackUsageEvent } from '../../usage-event.js';
@@ -115,10 +116,13 @@ export const bookEditorSaveMethods = {
     const app = window.__app;
     if (!app || block.deleted) return;
     this._autosave.clear(block.pageId);
-    // Offener Konflikt: gespeichert wird erst nach einer Auflösung (Modal bzw.
-    // Banner-Knöpfe) — ein Save daneben liefe in denselben Merge und setzte
-    // die Entscheidungen im Modal zurück.
-    if (block.conflict) return;
+    // Offener Konflikt ohne Merge (Banner «Überschreiben») oder mit offenem
+    // Modal dieses Abschnitts: gespeichert wird erst nach der Auflösung — ein
+    // Save daneben setzte die Entscheidungen im Modal zurück. Eine Kollision
+    // bei geschlossenem Modal rechnet dagegen bei jedem Save neu: weg →
+    // Banner fällt; noch da → die übrigen Absätze werden trotzdem gespeichert
+    // (conflict.js#_mergeStaleBlock, Teil-Save).
+    if (this._conflictHoldsSave(block)) return;
 
     // Block-IDs vor dem Vergleich eindeutig machen (book-editor/conflict.js).
     this._syncBlockIds(block);
@@ -158,19 +162,37 @@ export const bookEditorSaveMethods = {
         if (round === 0) {
           // Ohne Basis-Stempel (Offline-Kopie ohne `updated_at`) schriebe der
           // Server ohne Prüfung: erst den Server-Stand holen und dagegen mergen.
-          const conflict = block.originalUpdatedAt
+          let conflict = block.originalUpdatedAt
             ? await checkPageConflict(block.pageId, block.originalUpdatedAt, { writer: 'book', extraOwn: block._draftOwn || [] })
             : await this._remoteForUnstampedBlock(block);
-          if (conflict && this._mergeStaleBlock(block, conflict) !== 'merged') return;
+          // Offene Kollision mit Teil-Save: der Stempel steht auf dem Server-
+          // Stand, die Basis hält die alte Fassung — gegen den gemerkten
+          // Server-Stand mergen, auch wenn sich dort nichts bewegt hat.
+          const partial = block.conflict?.partial;
+          if (!conflict && partial) conflict = { ...block.conflict, remoteHtml: partial.serverHtml, remoteUpdatedAt: block.originalUpdatedAt };
+          if (conflict) {
+            // Absätze, die anderswo in einen anderen Abschnitt gewandert sind
+            // (Teilen), dorthin tragen statt sie als Kollision zu melden.
+            await this._relocateMovedBlocks?.(block, conflict);
+            if (!this._mergeOk(this._mergeStaleBlock(block, conflict, { allowPartial: true }))) return;
+          }
         }
         // Stand, mit dem dieser PUT losläuft — Referenz für „hat der User
         // während des laufenden PUT weitergetippt?" (siehe applySaveOutcome).
         const snapshot = block.html;
-        const newHtml = stripLektoratMarks(snapshot);
+        let newHtml = stripLektoratMarks(snapshot);
+        const partial = block.conflict?.partial || null;
+        if (partial) {
+          // Kollidierende Absätze gehen in der fremden Fassung raus.
+          newHtml = replaceBlocksByBid(newHtml, partial.remoteBlocks);
+          if (isNoChange(newHtml, partial.serverHtml)) return;
+        }
         try {
           const saved = await savePage(block.pageId, {
             html: newHtml,
-            pageName: block.name,
+            // Reiner Text-Save: der Bucheditor benennt nicht um. Ein Name vom
+            // Laden schriebe eine Umbenennung von anderswo zurück.
+            keepName: true,
             source: 'book',
             writer: 'book',
             extraOwnSaveIds: block._draftOwn || [],
@@ -180,12 +202,16 @@ export const bookEditorSaveMethods = {
           // Basis des nächsten Merges ist die Fassung, die der Server
           // gespeichert hat (samt dort vergebener Block-IDs) — die lädt ein
           // anderes Gerät jetzt.
+          const prevConflict = block.conflict;
+          const savedHtml = typeof saved?.html === 'string' ? saved.html : newHtml;
           const stillDirty = applySaveOutcome(block, {
             snapshot,
-            savedHtml: typeof saved?.html === 'string' ? saved.html : newHtml,
+            savedHtml,
             savedUpdatedAt: saved?.updated_at,
           });
-          if (stillDirty) this._autosave.schedule(block.pageId);
+          if (typeof saved?.name === 'string' && saved.name) this._syncBlockName?.(block, saved.name);
+          if (partial) this._keepPartialAfterSave(block, prevConflict, partial, savedHtml);
+          else if (stillDirty) this._autosave.schedule(block.pageId);
           // Server antwortet wieder: der nächste Ausfall beginnt beim kürzesten
           // Abstand, nicht beim zuletzt verdoppelten (drafts.js#_scheduleOfflineRetry).
           this._offlineRetryMs = 0;
@@ -198,7 +224,9 @@ export const bookEditorSaveMethods = {
           if (!(e?.status === 409 && e?.code === 'PAGE_CONFLICT')) throw e;
           // 409 = Race nach dem Pre-Check: frischen Stand holen und mergen.
           const remote = await this._loadRemoteForMerge(block, e);
-          if (!remote || this._mergeStaleBlock(block, remote) !== 'merged') return;
+          if (!remote) return;
+          await this._relocateMovedBlocks?.(block, remote);
+          if (!this._mergeOk(this._mergeStaleBlock(block, remote, { allowPartial: true }))) return;
         }
       }
       this._autosave.schedule(block.pageId);
@@ -220,9 +248,41 @@ export const bookEditorSaveMethods = {
       block.saving = false;
       if (block._saveAgain) {
         block._saveAgain = false;
-        if (block.dirty && !block.conflict && !block.offline && !block.saveError) this._enqueueSave(block.pageId);
+        if (block.dirty && !this._conflictHoldsSave(block) && !block.offline && !block.saveError) this._enqueueSave(block.pageId);
       }
+      // Fremde Saves, die während dieses Saves gemeldet wurden (remote.js).
+      this._flushRemotePending?.(block.pageId);
     }
+  },
+
+  _mergeOk(result) {
+    return result === 'merged' || result === 'partial';
+  },
+
+  _conflictHoldsSave(block) {
+    const c = block.conflict;
+    return !!c && (!c.mergeable || this.conflictResolution?.pageId === block.pageId);
+  },
+
+  // Nach einem Teil-Save (offene Kollision): der Server hat den Stand mit der
+  // fremden Fassung der kollidierenden Absätze. Die Basis hält dort weiter die
+  // alte Fassung, der Block die eigene — das Banner bleibt, der Block dirty.
+  _keepPartialAfterSave(block, prevConflict, partial, savedHtml) {
+    const fromServer = {};
+    const el = document.createElement('div');
+    el.innerHTML = savedHtml;
+    for (const c of el.children) {
+      const bid = c.getAttribute('data-bid');
+      if (bid && partial.bids.includes(bid)) fromServer[bid] = c.outerHTML;
+    }
+    block.originalHtml = replaceBlocksByBid(savedHtml, partial.baseBlocks);
+    block.conflict = {
+      ...prevConflict,
+      remoteHtml: savedHtml,
+      partial: { ...partial, remoteBlocks: { ...partial.remoteBlocks, ...fromServer }, serverHtml: savedHtml, serverStamp: block.originalUpdatedAt },
+    };
+    block.saveError = this._conflictText(block.conflict, 'hint');
+    block.dirty = true;
   },
 
   // Block ohne Basis-Stempel: Server-Stand holen. Gleich der Basis → Stempel
@@ -351,6 +411,7 @@ export const bookEditorSaveMethods = {
     // schriebe sie über die gerade übernommene. Darum erst deaktivieren.
     if (this.activePageId === block.pageId) this.activePageId = null;
     block._rev++;   // externe Mutation → _maybeRehydrate schreibt den Block neu
+    this._flushRemotePending?.(block.pageId);
   },
 
   // ── Status ──────────────────────────────────────────────────────────────

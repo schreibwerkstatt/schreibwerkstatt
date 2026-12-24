@@ -115,6 +115,29 @@ test('Paket: ohne Vorgabe die Default-Leseprobe, Brief und Kontakt im Anschreibe
   }
 });
 
+test('Paket eines Mitarbeiters: Briefkopf und Leseprobe-Titelseite mit dem Kontakt des Buch-Owners', async () => {
+  seed(804);
+  const sub = subs().createSubmission(804, { recipient: 'Verlag Süd', kind: 'verlag', status: 'gesendet', materials: ['anschreiben', 'leseprobe'] });
+  require('../../db/submission-cover-letter').setCoverLetter(804, sub.id, 'Sehr geehrte Damen und Herren');
+  const users = require('../../db/app-users');
+  users.setContact(USER, { name: 'Cora Muster', email: 'owner@example.org' });
+  users.setContact(VIEWER, { name: 'Mia Mitarbeit', email: 'viewer@example.org' });
+  try {
+    const { jobId, job } = await runPackage(804, sub.id, { as: VIEWER });
+    assert.equal(job.status, 'done', JSON.stringify(job.error));
+    const zip = await zipOf(jobId, { as: VIEWER });
+    const names = Object.keys(zip.files);
+    for (const suffix of ['-anschreiben.docx', '-leseprobe.docx']) {
+      const xml = await docText(zip, names.find(n => n.endsWith(suffix)));
+      assert.ok(xml.includes('owner@example.org'), `${suffix}: Kontakt des Owners`);
+      assert.equal(xml.includes('viewer@example.org'), false, `${suffix}: nicht der des Mitarbeiters`);
+    }
+  } finally {
+    users.setContact(USER, null);
+    users.setContact(VIEWER, null);
+  }
+});
+
 test('Paket: nichts vorhanden → Fehler; keine Unterlagen → 400; fremder Download 403', async () => {
   seed(803, { expose: false, vita: '' });
   const none = subs().createSubmission(803, { recipient: 'X', kind: 'verlag', status: 'geplant', materials: [] });

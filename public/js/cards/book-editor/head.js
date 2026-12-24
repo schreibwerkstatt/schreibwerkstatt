@@ -143,7 +143,17 @@ export const bookEditorHeadMethods = {
     const pid = String(block.pageId);
     const key = this._headKey(pid, feld);
     const val = String(el?.value ?? '');
-    if (!this._canEdit()) return;
+    if (!this._canEdit()) {
+      // Ohne Schreibrecht (z.B. Rolle inzwischen Leser) geht nichts an den
+      // Server — die Eingabe verwerfen und das Feld auf den Server-Stand, sonst
+      // bliebe `_headPending()` für immer wahr (beforeunload, Update-Politik).
+      if (this.headInputs) delete this.headInputs[key];
+      if (el?.isConnected && el.value !== this.headValue(pid, feld)) {
+        el.value = this.headValue(pid, feld);
+        this.headAutosize?.(el);
+      }
+      return;
+    }
     if (val === this.headValue(pid, feld)) {
       if (this.headInputs?.[key] === val) delete this.headInputs[key];
       return;

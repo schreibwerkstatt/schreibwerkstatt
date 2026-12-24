@@ -5,6 +5,7 @@
 import { EVT } from './events.js';
 import { installFloatingDismiss, makeRemovalWatcher } from './floating-dismiss.js';
 import { mountInTopLayer } from './fullscreen.js';
+import { layoutWidth } from './viewport-band.js';
 
 (function () {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -83,7 +84,7 @@ import { mountInTopLayer } from './fullscreen.js';
       top = rect.bottom + 6;
       placement = 'bottom';
     }
-    const maxLeft = window.innerWidth - lw - margin;
+    const maxLeft = layoutWidth() - lw - margin;
     if (left < margin) left = margin;
     else if (left > maxLeft) left = maxLeft;
     layer.style.left = Math.round(left) + 'px';

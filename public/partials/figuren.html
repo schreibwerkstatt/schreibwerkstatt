@@ -84,8 +84,7 @@
           <button type="button" class="btn-compact" x-show="soziogrammNaeheStand().total > 0"
                   :disabled="soziogrammNaeheLoading" @click="runFigurenNaehe()"
                   :data-tip="$app.t('graph.sozio.naeheHint')"
-                  x-text="soziogrammNaeheLoading ? $app.t('graph.sozio.naeheRunning')
-                    : soziogrammNaeheStand().offen ? $app.tn('graph.sozio.naeheRun', soziogrammNaeheStand().offen)
+                  x-text="soziogrammNaeheStand().offen ? $app.tn('graph.sozio.naeheRun', soziogrammNaeheStand().offen)
                     : $app.t('graph.sozio.naeheRerun')"></button>
         </div>
         <div class="figuren-graph-toolbar-zoom">
@@ -95,7 +94,8 @@
           <button type="button" class="icon-btn" :aria-pressed="figurenGraphFullscreen" :data-tip="figurenGraphFullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')" :aria-label="figurenGraphFullscreen ? $app.t('graph.fullscreenClose') : $app.t('graph.fullscreen')" @click="toggleFigurenGraphFullscreen()"><svg class="icon" aria-hidden="true"><use :href="figurenGraphFullscreen ? '/icons.svg#minimize-2' : '/icons.svg#maximize-2'"/></svg></button>
         </div>
       </div>
-      <p class="card-status" x-show="figurenGraphModus === 'soziogramm' && soziogrammNaeheStatus" x-cloak x-text="soziogrammNaeheStatus"></p>
+      <div x-show="figurenGraphModus === 'soziogramm'"
+           x-job-progress="{ active: soziogrammNaeheLoading, progress: soziogrammNaeheProgress, text: soziogrammNaeheStatus, error: soziogrammNaeheError, timer: '_soziogrammNaehePollTimer' }"></div>
       <div id="figuren-graph" class="figuren-graph-container" role="img" :aria-label="$app.t('graph.ariaLabel')" x-long-press></div>
       <div id="figur-tooltip" class="graph-tooltip"></div>
     </div>

@@ -5,7 +5,8 @@
 //   synonymThesList/Groups/Expanded/Loading/Error/Disabled (Groups = Liste nach
 //   Bedeutungsgruppe, Expanded = «Weitere anzeigen» geklickt),
 //   synonymKiList/Loading/Error,
-//   _synonymRange, _synonymWord, _synonymPollTimer, _synonymReflowDetach,
+//   _synonymRange, _synonymWord, _synonymCaret (Caret vor der Wort-Erweiterung,
+//   Rückweg beim Schliessen ohne Übernahme), _synonymPollTimer, _synonymReflowDetach,
 //   _synonymJobId, _synonymReqSeq/_synonymFetchAbort (veraltete Antworten
 //   verwerfen), _synonymSentenceStart (Schreibung beim Ersetzen),
 //   _synonymActiveEl (per ↑/↓ gewählter Eintrag).
@@ -34,6 +35,7 @@ export function registerEditorSynonymeCard() {
     synonymKiError: '',
     _synonymRange: null,
     _synonymWord: '',
+    _synonymCaret: null,
     _synonymPollTimer: null,
     _synonymReflowDetach: null,
     _synonymJobId: null,

@@ -11,7 +11,7 @@ const { test, expect } = require('@playwright/test');
 const { attachConsoleGuard } = require('../e2e/_helpers/console-guard.js');
 const { bootApp, selectSeededBook } = require('./_helpers/app.js');
 
-async function connectFakeBlog(page, { linked = true, conflict = false } = {}) {
+async function connectFakeBlog(page, { linked = true, conflict = false, pushedAt = null, remoteHtml = '<p>Alter Satz im Blog.</p>' } = {}) {
   const { bookId, pageId } = await page.evaluate(() => ({
     bookId: Alpine.store('nav').selectedBookId,
     pageId: (Alpine.store('nav').pages || [])[0]?.id,
@@ -24,13 +24,13 @@ async function connectFakeBlog(page, { linked = true, conflict = false } = {}) {
       connected: true, baseUrl: 'https://wp.example',
       links: linked ? [{
         page_id: pageId, blog_id: 1, wp_post_id: 77, wp_status: 'draft',
-        last_pulled_at: past, last_pushed_at: past,
+        last_pulled_at: past, last_pushed_at: pushedAt || past,
         conflict_state: conflict ? 'detected' : null, locked_blocks: null,
       }] : [],
     },
   }));
   await page.route(`**/blog/${bookId}/pages/${pageId}/remote`, route => route.fulfill({
-    json: { remoteId: 77, title: 'Im Blog', html: '<p>Alter Satz im Blog.</p>', modifiedAt: future },
+    json: { remoteId: 77, title: 'Im Blog', html: remoteHtml, modifiedAt: future },
   }));
   await page.evaluate(() => window.__blogCard.loadLinks());
   await page.waitForFunction(() => window.__blogCard?.connected === true);
@@ -55,6 +55,53 @@ test('Push-Dialog: Vorschau gegen den Blog, Status, Veroeffentlichen/Planen; Esc
   await page.keyboard.press('Escape');
   await expect(dlg).toBeHidden();
   expect(await page.evaluate(() => window.__blogCard.pushDialog)).toBeNull();
+  guard.assertClean();
+});
+
+// Der Abschnitt in `nav.pages` kann einen alten `updated_at` tragen (Baum im
+// Hintergrund ersetzt, danach im Editor gespeichert): das Listing hält den
+// Beitrag dann für synchron. Der Dialog darf darauf nicht bauen — sonst bot er
+// nur «Pushen und veröffentlichen» an, und ein zweiter Push ging live.
+test('Push-Dialog: veralteter Listing-Stand, Text weicht ab → «Entwurf aktualisieren» bleibt', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  await selectSeededBook(page);
+  const { pageId } = await connectFakeBlog(page, { pushedAt: '2999-01-01T00:00:00.000Z' });
+  expect(await page.evaluate((id) => {
+    const p = Alpine.store('nav').pages.find(x => x.id === id);
+    return window.__blogCard.statusFor(p);
+  }, pageId)).toBe('synced');
+
+  await page.evaluate((id) => window.__blogCard.push(id), pageId);
+  const dlg = page.locator('dialog.sync-push-dialog').first();
+  await expect(dlg).toBeVisible();
+  const update = dlg.getByRole('button', { name: /entwurf aktualisieren|update draft/i });
+  await expect(update).toBeEnabled();
+  // Der hervorgehobene Knopf ist das Aktualisieren, nie das Veröffentlichen.
+  await expect(dlg.locator('.confirm-dialog-btn--primary')).toHaveText(/entwurf aktualisieren|update draft/i);
+  guard.assertClean();
+});
+
+test('Push-Dialog: nichts zu pushen → Aktualisieren gesperrt, Veröffentlichen nicht hervorgehoben', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await bootApp(page);
+  await selectSeededBook(page);
+  const localHtml = await page.evaluate(async () => {
+    const id = (Alpine.store('nav').pages || [])[0]?.id;
+    const { contentRepo } = await import('/js/repo/content.js');
+    const p = await contentRepo.loadPage(id, { fresh: true });
+    return p.html || p.body_html || '';
+  });
+  const { pageId } = await connectFakeBlog(page, { pushedAt: '2999-01-01T00:00:00.000Z', remoteHtml: localHtml });
+
+  await page.evaluate((id) => window.__blogCard.push(id), pageId);
+  const dlg = page.locator('dialog.sync-push-dialog').first();
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByText(/gleich wie im Blog|matches the blog/i)).toBeVisible();
+  const primary = dlg.locator('.confirm-dialog-btn--primary');
+  await expect(primary).toHaveText(/entwurf aktualisieren|update draft/i);
+  await expect(primary).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: /pushen und veröffentlichen|push and publish/i })).toBeEnabled();
   guard.assertClean();
 });
 

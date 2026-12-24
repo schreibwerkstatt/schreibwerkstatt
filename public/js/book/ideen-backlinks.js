@@ -68,6 +68,6 @@ export const ideenBacklinkMethods = {
 
   ideaChipTip(idee) {
     const app = window.__app;
-    return `${this.ideaStatusLabel(idee)} · ${this.ideaAnchorLabel(idee)} — ${app.t('ideen.link.gotoIdee')}`;
+    return `${this.ideaStatusLabel(idee)}, ${this.ideaAnchorLabel(idee)} — ${app.t('ideen.link.gotoIdee')}`;
   },
 };

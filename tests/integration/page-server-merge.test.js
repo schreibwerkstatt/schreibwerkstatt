@@ -8,7 +8,8 @@
 //   - echte Block-Kollision → 409 PAGE_CONFLICT + `merge_conflicts: [bid]`, nichts geschrieben
 //   - ohne `base_html` → 409 wie bisher, kein `merge_conflicts`
 //   - verschachtelte Blöcke gleichen Tags (Liste in Liste) mergen als EIN Block
-//   - der gemergte Write trägt keine Save-Kennung: Wiederholung und Nachfolger mergen erneut
+//   - der gemergte Write merkt sich die Save-Kennung nur für den Replay: eine
+//     Wiederholung schreibt nichts, ein Nachfolger mergt erneut (nie «eigen»)
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -73,17 +74,46 @@ test('kollisionsfrei: Server mergt, schreibt und meldet merged', async () => {
   assert.equal(r.json.merged, true);
   assert.match(r.json.html, /Eins, im Browser geändert\./);
   assert.match(r.json.html, /Drei, am Handy geändert\./);
-  // Der gemergte Write trägt keine Save-Kennung (routes/content/pages.js#_mergeStaleWrite).
+  // Nach aussen trägt der gemergte Stand keine eigene Save-Kennung — sonst
+  // nähme ein Client ihn als «eigenen Vorgänger» (routes/content/pages.js#_mergeStaleWrite).
   assert.equal(r.json.last_save_id, null);
+  const revs = () => db.prepare('SELECT COUNT(*) AS n FROM page_revisions WHERE page_id = ?').get(pageId).n;
+  const revsAfterMerge = revs();
 
-  // Antwort verloren, Client wiederholt denselben Push → erneuter Merge, gleiches Ergebnis.
+  // Antwort verloren, Client wiederholt denselben Push → Replay: nichts
+  // geschrieben, gleicher Stand, wieder `merged`.
   const again = await srv.api('PUT', `/content/pages/${pageId}`, {
     html: local, base_html: BASE, expected_updated_at: T0, device_id: DEVICE, save_id: saveId,
   });
   assert.equal(again.status, 200);
   assert.equal(again.json.merged, true);
-  const noBids = (h) => h.replace(/\sdata-bid="[^"]*"/g, '');
-  assert.equal(noBids(again.json.html), noBids(r.json.html));
+  assert.equal(again.json.save_match, 'replay');
+  assert.equal(again.json.updated_at, r.json.updated_at, 'kein zweiter Write');
+  assert.equal(again.json.html, r.json.html);
+  assert.equal(revs(), revsAfterMerge, 'keine zweite Revision');
+  assert.equal(again.json.last_save_id, null);
+});
+
+test('Replay eines gemergten Pushs auch ohne base_html in der Wiederholung', async () => {
+  await foreignWrite(BASE.replace('Eins.', 'Eins, Browser.'));
+  const saveId = '7f1c2b8e-2d4a-4b7e-8f3a-1c2d3e4f5a6b';
+  const local = BASE.replace('Drei.', 'Drei, Handy.');
+  const r = await srv.api('PUT', `/content/pages/${pageId}`, { html: local, base_html: BASE, expected_updated_at: T0, save_id: saveId });
+  assert.equal(r.json.merged, true);
+  // Gross geschriebene Kennung (Swift) zählt gleich.
+  const again = await srv.api('PUT', `/content/pages/${pageId}`, { html: local, expected_updated_at: T0, save_id: saveId.toUpperCase() });
+  assert.equal(again.status, 200, JSON.stringify(again.json));
+  assert.equal(again.json.save_match, 'replay');
+  assert.equal(again.json.merged, true);
+  assert.match(again.json.html, /Eins, Browser\./);
+});
+
+test('Client kann merged_save_id nicht selbst setzen', async () => {
+  const cur = await srv.api('GET', `/content/pages/${pageId}`);
+  const sid = '8f1c2b8e-2d4a-4b7e-8f3a-1c2d3e4f5a6b';
+  const r = await srv.api('PUT', `/content/pages/${pageId}`, { html: BASE.replace('Eins.', 'X.'), expected_updated_at: cur.json.updated_at, merged_save_id: sid });
+  assert.equal(r.status, 200);
+  assert.equal(db.prepare('SELECT last_save_id FROM pages WHERE page_id = ?').get(pageId).last_save_id, null);
 });
 
 test('Nachfolger nach verlorener Merge-Antwort überschreibt die fremden Blöcke nicht', async () => {

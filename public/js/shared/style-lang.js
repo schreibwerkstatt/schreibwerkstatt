@@ -78,13 +78,19 @@ function _isFillerDe(w, text, start, end) {
   return !(_TEMPORAL_FILLERS_DE.has(w) && _isTemporalUse(text, start, end));
 }
 
-function _isAdverbDe(word) {
+/** Adverb? `word` = Wort-Schlüssel (klein), `raw` = Schreibweise im Text.
+ *  Suffix -weise/-halber: das Wort allein ist Nomen/Adjektiv («auf diese Weise»,
+ *  «der weise Mann», «ein halber Apfel»), gross geschrieben ein Kompositum-Nomen
+ *  («Schreibweise», «Lebensweise»). Gross am Satzanfang zählen nur die eindeutigen
+ *  Satzadverbien auf -erweise («Glücklicherweise») und -halber
+ *  («Sicherheitshalber»). */
+function _isAdverbDe(word, raw = word) {
   const w = word.toLowerCase();
   if (ADVERB_WORDS_DE.has(w)) return true;
   // Typische Adverbial-Suffixe. Mindestlänge 5 verhindert Überzählen von kurzen Wörtern.
   if (w.length < 5) return false;
-  // Endung allein ist kein Adverb: «in gewisser Weise» (Nomen), «ein halber Liter».
-  if (w.length > 5 && w.endsWith('weise')) return true;
+  const lower = /^\p{Ll}/u.test(raw);
+  if (w.length > 5 && w.endsWith('weise')) return lower || w.endsWith('erweise');
   if (w.length > 6 && w.endsWith('halber')) return true;
   return false;
 }
@@ -92,9 +98,17 @@ function _isAdverbDe(word) {
 // Deutsches Vorgangspassiv: Form von «werden» + Partizip II im selben Teilsatz.
 // Ohne Partizip ist «werden» Kopula («wurde immer müder», «es wurde Neujahr»)
 // oder Futur («wird kommen») und zählt nicht.
-const _PASSIVE_RE_DE = /(?<![A-Za-zÄÖÜäöüß])(wurde|wurden|wird|werden|worden|ward)(?![A-Za-zÄÖÜäöüß])/gi;
+const _PASSIVE_RE_DE = /(?<![A-Za-zÄÖÜäöüß])(wurde|wurden|wurdest|wurdet|wird|wirst|werde|werden|werdest|werdet|worden|ward|würde|würden|würdest|würdet)(?![A-Za-zÄÖÜäöüß])/gi;
+const _PAST_AUX_DE = /^(?:wurde|wurden|wurdest|wurdet|worden|ward)$/i;
 // Teilsatzgrenzen: Satzzeichen, Anführungszeichen, Gedankenstrich, Blockende.
 const _CLAUSE_BREAK_DE = /[,;:.!?«»„“”"–—()\n]/;
+// Nebenordnende Konjunktionen beenden den Teilsatz auch ohne Komma («Sie wurde
+// wütend und hat ihn geschlagen»). Direkt hinter der werden-Form sind
+// aber/doch/denn Abtönung («Es wurde doch entschieden») und trennen nicht.
+const _COORD_DE = new Set(['und', 'oder', 'aber', 'sondern', 'denn', 'doch']);
+// Partizip direkt vor sein/haben: Futur II / Konjunktiv Perfekt im Aktiv
+// («wird es gewesen sein», «werden es vergessen haben»), kein Passiv.
+const _PERF_AUX_INF_DE = new Set(['sein', 'haben']);
 // Partizip-Suche: zwei Wörter vor der werden-Form (Verbletztsatz: «benutzt
 // wurde»), bis zwölf danach (Satzklammer: «wurde im Sommer … renoviert»).
 const _PART_BEFORE = 2;
@@ -103,7 +117,8 @@ const _PART_AFTER = 12;
 const _GE_INFINITIVES_DE = new Set([
   'gehen', 'geben', 'gelten', 'gewinnen', 'genießen', 'geniessen', 'geschehen',
   'gelingen', 'gestehen', 'gehören', 'gebrauchen', 'gewähren', 'gefallen', 'gedenken',
-  'geraten', 'genesen', 'gehorchen', 'gewöhnen',
+  'geraten', 'genesen', 'gehorchen', 'gewöhnen', 'genügen', 'gelangen', 'gestalten',
+  'gefährden', 'gebären', 'gedeihen', 'gebieten', 'geloben',
 ]);
 const _SEP_PREFIX_DE = '(?:ab|an|auf|aus|bei|dar|durch|ein|fest|fort|frei|her|herab|heran|herauf|heraus|herbei|herein|herum|herunter|hervor|hin|hinab|hinauf|hinaus|hinein|hinunter|hoch|los|mit|nach|nieder|statt|teil|um|vor|voran|voraus|vorbei|weg|weiter|wieder|zu|zurecht|zurück|zusammen)';
 const _PART_SEP_GE_DE = new RegExp(`^${_SEP_PREFIX_DE}ge\\p{L}{2,}(?:t|en)$`, 'u');
@@ -112,12 +127,13 @@ const _PART_INSEP_DE = /^(?:be|emp|ent|er|ge|miss|ver|zer)\p{L}{2,}t$/u;
 const _PART_LOOKALIKE_DE = new Set([
   'ernst', 'bereit', 'berühmt', 'verrückt', 'beliebt', 'bewusst', 'gerecht', 'getrost',
   'gewiss', 'gesamt', 'erwachsen', 'verlegen', 'verschieden', 'verwandt', 'gescheit',
+  'bekannt', 'gewesen',
 ]);
 
 /** Partizip II (Heuristik, kleingeschrieben): ge-…-t/-en, abtrennbares Präfix +
  *  ge (losgetreten), untrennbares Präfix + -t (erinnert, benutzt), -iert.
  *  Starke Partizipien mit untrennbarem Präfix (verloren) zählen nur hinter
- *  «wurde/wurden/worden/ward» — nach «wird/werden» sind sie vom Infinitiv
+ *  Präteritum/Perfekt (wurde, wurdest, worden, ward …) — nach «wird/würde» sind sie vom Infinitiv
  *  (verlieren, vergessen) nicht zu trennen. */
 function _isParticipleDe(raw, pastAux) {
   if (!/^[a-zäöüß]/.test(raw)) return false;
@@ -135,19 +151,34 @@ function _clauseWords(s) {
   return s.match(/\p{L}+/gu) || [];
 }
 
-/** Passiv-Treffer als [{ index, token }] in Textreihenfolge. */
+/** Partizip unter `words`, nicht direkt vor sein/haben. */
+function _hasParticipleDe(words, pastAux) {
+  return words.some((w, i) => _isParticipleDe(w, pastAux) && !_PERF_AUX_INF_DE.has(words[i + 1]));
+}
+
+/** Passiv-Treffer als [{ index, end, token }] in Textreihenfolge (`end` = Ende
+ *  der werden-Form). */
 function _findPassivesDe(text) {
   const out = [];
   _PASSIVE_RE_DE.lastIndex = 0;
   let pm;
   while ((pm = _PASSIVE_RE_DE.exec(text)) !== null) {
     const aux = pm[1];
-    const pastAux = /^(?:wurde|wurden|worden|ward)$/i.test(aux);
+    const pastAux = _PAST_AUX_DE.test(aux);
     const end = pm.index + aux.length;
-    const before = text.slice(Math.max(0, pm.index - 80), pm.index).split(_CLAUSE_BREAK_DE).pop();
-    const after = text.slice(end, end + 160).split(_CLAUSE_BREAK_DE)[0];
-    const cand = [..._clauseWords(before).slice(-_PART_BEFORE), ..._clauseWords(after).slice(0, _PART_AFTER)];
-    if (cand.some(w => _isParticipleDe(w, pastAux))) out.push({ index: pm.index, token: aux });
+    // Passiv im Futur II («wird gebaut worden sein») ist EIN Vorgang: «worden»
+    // im selben Teilsatz wie der vorige Treffer zählt nicht zweimal.
+    const prevHit = out[out.length - 1];
+    if (/^worden$/i.test(aux) && prevHit && !_CLAUSE_BREAK_DE.test(text.slice(prevHit.end, pm.index))) continue;
+    let before = _clauseWords(text.slice(Math.max(0, pm.index - 80), pm.index).split(_CLAUSE_BREAK_DE).pop());
+    let after = _clauseWords(text.slice(end, end + 160).split(_CLAUSE_BREAK_DE)[0]);
+    const lastCoord = before.findLastIndex(w => _COORD_DE.has(w));
+    if (lastCoord >= 0) before = before.slice(lastCoord + 1);
+    const firstCoord = after.findIndex((w, i) => i > 0 && _COORD_DE.has(w));
+    if (firstCoord >= 0) after = after.slice(0, firstCoord);
+    if (_hasParticipleDe(before.slice(-_PART_BEFORE), pastAux) || _hasParticipleDe(after.slice(0, _PART_AFTER), pastAux)) {
+      out.push({ index: pm.index, end, token: aux });
+    }
   }
   return out;
 }
@@ -282,22 +313,26 @@ const EN_ED_NON_PASSIVE = new Set([
   'bed', 'red', 'wed', 'sped', 'fled',
 ]);
 
+/** Partizip II? Nur kleingeschrieben — «That was Fred.» ist ein Name. */
 function _isParticipleEn(word) {
+  if (!/^\p{Ll}/u.test(word)) return false;
   const w = word.toLowerCase();
   if (EN_IRREGULAR_PARTICIPLES.has(w)) return true;
   if (EN_ED_NON_PASSIVE.has(w)) return false;
   return w.length >= 4 && w.endsWith('ed');
 }
 
-/** Passiv-Treffer als [{ index, token }] — Token = Hilfsverb + Partizip
- *  („was taken"), damit der Drilldown gleiche Konstruktionen gruppiert. */
+/** Passiv-Treffer als [{ index, end, token }] — Token = Hilfsverb + Partizip
+ *  („was taken"), damit der Drilldown gleiche Konstruktionen gruppiert; `end` =
+ *  Ende des Partizips. */
 function _findPassivesEn(text) {
   const out = [];
   _PASSIVE_RE_EN.lastIndex = 0;
   let m;
   while ((m = _PASSIVE_RE_EN.exec(text)) !== null) {
     if (_isParticipleEn(m[2])) {
-      out.push({ index: m.index, token: `${m[1]} ${m[2]}` });
+      // Partizip-Gruppe steht am Ende des Treffers (kein indexOf: «completely let»).
+      out.push({ index: m.index, end: m.index + m[0].length, token: `${m[1]} ${m[2]}` });
     } else {
       // Kein Partizip: hinter dem Hilfsverb weitersuchen, sonst ginge
       // „was being told" verloren (being wäre als Partizip-Kandidat verbraucht).

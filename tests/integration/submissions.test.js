@@ -133,6 +133,41 @@ test('Einreichung: überholter Stand beim Speichern → 409 mit dem aktuellen St
   assert.equal((await srv.api('PATCH', `/submissions/${bookId}/${r.id}`, { notes: 'y' })).status, 200);
 });
 
+test('Einreichung: Konflikt, der während des Einfrierens entsteht, endet als 409 statt still zu überschreiben', async () => {
+  const { bookId } = await seedFixture();
+  const r = (await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Agentur Ost', status: 'geplant' })).json;
+  // Während _freezePayload (async) den Text sammelt, speichert ein anderer Tab.
+  const orig = cs.loadBook;
+  cs.loadBook = async (...args) => {
+    db.prepare("UPDATE book_submissions SET notes = 'Anderer Tab', updated_at = '2099-01-01T00:00:00.000Z' WHERE id = ?").run(r.id);
+    return orig.apply(cs, args);
+  };
+  let res;
+  try {
+    res = await srv.api('PATCH', `/submissions/${bookId}/${r.id}`,
+      { status: 'gesendet', freeze: true, expected_updated_at: r.updated_at });
+  } finally { cs.loadBook = orig; }
+  assert.equal(res.status, 409);
+  assert.equal(res.json.error_code, 'SUBMISSION_CONFLICT');
+  assert.equal(res.json.submission.notes, 'Anderer Tab');
+  const row = (await srv.api('GET', `/submissions/${bookId}`)).json.submissions[0];
+  assert.equal(row.status, 'geplant', 'nichts überschrieben');
+  assert.equal(row.snapshot_id, null);
+  assert.equal(snapshotCount(bookId), 0, 'keine Fassung für einen abgelehnten Stand');
+});
+
+test('Fassung: «zurückgezogen» und «keine Antwort» frieren nicht ein, Versand-Status schon', async () => {
+  const { bookId } = await seedFixture();
+  const w = await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Zurück', status: 'zurueckgezogen', freeze: true });
+  assert.equal(w.json.snapshot_id, null);
+  const plan = (await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Still', status: 'geplant' })).json;
+  const k = await srv.api('PATCH', `/submissions/${bookId}/${plan.id}`, { status: 'keine_antwort', freeze: true });
+  assert.equal(k.json.snapshot_id, null);
+  assert.equal(snapshotCount(bookId), 0);
+  const z = await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Ja', status: 'zusage', freeze: true });
+  assert.ok(z.json.snapshot_id);
+});
+
 test('Fassung festhalten: neu, dann wiederverwendet, nach Textänderung neu; Löschen nullt den Verweis', async () => {
   const { bookId, page } = await seedFixture();
   const a = await srv.api('POST', `/submissions/${bookId}`, { recipient: 'Verlag A', kind: 'verlag', freeze: true });

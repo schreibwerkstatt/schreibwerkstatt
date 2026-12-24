@@ -83,7 +83,7 @@
                   <svg class="icon" aria-hidden="true"><use href="/icons.svg#more-horizontal"/></svg>
                 </button>
                 <span class="icon-btn-badge" :class="{ 'icon-btn-badge--ok': currentPageIdeenHintCount > 0 }" x-show="currentPageIdeenOpenCount > 0" x-text="currentPageIdeenOpenCount"
-                      :data-tip="currentPageIdeenHintCount > 0 ? t('ideen.openCountTitle', { n: currentPageIdeenOpenCount }) + ' · ' + tn('ideen.check.hintCount', currentPageIdeenHintCount) : t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
+                      :data-tip="currentPageIdeenHintCount > 0 ? t('ideen.openCountTitle', { n: currentPageIdeenOpenCount }) + ', ' + tn('ideen.check.hintCount', currentPageIdeenHintCount) : t('ideen.openCountTitle', { n: currentPageIdeenOpenCount })"></span>
               </span>
               <div class="context-menu context-menu--dropdown" x-bind="panel" x-cloak>
                 <button :aria-checked="showIdeenCard" type="button" class="context-menu-item context-menu-item--icon" :class="{ 'context-menu-item--on': showIdeenCard }" role="menuitemcheckbox" @click="toggleIdeenCard()">

@@ -4,6 +4,7 @@ import assert from 'node:assert';
 
 import {
   computeSwimlaneLayout, figureInfo, columnWidth, importanceBorderWidth, headerHitColumn,
+  headerStep, isHeaderLabeled,
   TIER_ORDER, ROW_H, MIN_DX,
 } from '../../public/js/graph/layout.js';
 
@@ -174,5 +175,19 @@ describe('headerHitColumn', () => {
   test('ausserhalb der Kapitelachse → -1', () => {
     assert.strictEqual(headerHitColumn(10, -300, 200, 5, 14), -1);
     assert.strictEqual(headerHitColumn(10, 1200, 200, 5, 14), -1);
+  });
+});
+
+describe('headerHitColumn mit Label-Schritt', () => {
+  test('nur beschriftete Spalten sind klickbar', () => {
+    // step 3: Labels über 0, 3, 6 und der letzten (9).
+    assert.strictEqual(headerHitColumn(10, 600, 200, 10, 14, 3), 3);
+    assert.strictEqual(headerHitColumn(10, 400, 200, 10, 14, 3), -1);
+    assert.strictEqual(headerHitColumn(10, 1800, 200, 10, 14, 3), 9);
+  });
+  test('Schritt aus der Spaltenbreite: mindestens 70 px je Label', () => {
+    assert.strictEqual(headerStep(200), 1);
+    assert.strictEqual(headerStep(30), 3);
+    assert.strictEqual(isHeaderLabeled(4, 5, 3), true);
   });
 });

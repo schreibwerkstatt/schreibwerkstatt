@@ -12,7 +12,7 @@ Opaker Token pro Seite, Kapitel **oder** ganzem Buch. Reader sehen Read-Only-Vie
 
 Der Owner bearbeitet verankerte **und** allgemeine Kommentare nur in den beiden Leisten, nie in der Owner-Karte.
 
-**Zweite Herkunft: Word-Rücklauf.** Die beiden Owner-Leisten zeigen neben den Link-Kommentaren auch Vorschläge und Kommentare aus einem eingelesenen Word-Dokument (`share_comments.import_id`, ohne Token). Der Share-Reader zeigt sie nie, er liest über das Token. Datenmodell, Arten (`replace`/`insert_after`/`delete_block`) und «Alle annehmen»: [word-review.md](word-review.md).
+**Zweite Herkunft: Word-Rücklauf.** Die beiden Owner-Leisten zeigen neben den Link-Kommentaren auch Vorschläge und Kommentare aus einem eingelesenen Word-Dokument (`share_comments.import_id`, ohne Token). Der Share-Reader zeigt sie nie, er liest über das Token. Datenmodell, Arten (`replace`/`insert_after`/`insert_before`/`delete_block`) und «Alle annehmen»: [word-review.md](word-review.md).
 
 **Geteilt:** [share-anchor.js](../public/js/share-anchor.js) (Re-Anchoring), [comment-card-layout.js](../public/js/comment-card-layout.js) (Geometrie), [avatar.js](../public/js/avatar.js) (Pips); nur für die zwei SPA-Leisten [comment-rail-core.js](../public/js/editor/comment-rail-core.js) und [comment-rail-layout.js](../public/js/editor/comment-rail-layout.js). Eine Änderung dort betrifft alle Konsumenten: jede Oberfläche einzeln nennen und ihre Invarianten prüfen. Soll nur eine betroffen sein, gehört die Änderung in deren Glue, nicht in den Kern.
 

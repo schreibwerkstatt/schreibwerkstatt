@@ -31,10 +31,10 @@ export function _buildUnbelegtBlock() {
 Beleg-Regeln (typ: «unbelegt»):
 - Melde Sätze, die eine PRÜFBARE Tatsachen-, Zahlen- oder Forschungsstands-Aussage treffen, ohne dass ein Quellennachweis im Satz oder im unmittelbar umgebenden Kontext steht.
 - Typische Muster:
-  · Forschungsstand ohne Nachweis: «Die Forschung ist sich weitgehend einig, dass …», «Zahlreiche Studien belegen …», «Es gilt als erwiesen, dass …», «In der Literatur wird häufig argumentiert …».
-  · Quantifizierung ohne Quelle: Prozentwerte, Fallzahlen, Zeitreihen, Rankings, «die Mehrheit der Betroffenen».
-  · Fremde Position ohne Fundstelle: eine namentlich genannte Position, Definition oder Theorie ohne Kurzbeleg.
-  · Kausalbehauptung im Indikativ, die aus den eigenen Daten nicht folgt.
+  - Forschungsstand ohne Nachweis: «Die Forschung ist sich weitgehend einig, dass …», «Zahlreiche Studien belegen …», «Es gilt als erwiesen, dass …», «In der Literatur wird häufig argumentiert …».
+  - Quantifizierung ohne Quelle: Prozentwerte, Fallzahlen, Zeitreihen, Rankings, «die Mehrheit der Betroffenen».
+  - Fremde Position ohne Fundstelle: eine namentlich genannte Position, Definition oder Theorie ohne Kurzbeleg.
+  - Kausalbehauptung im Indikativ, die aus den eigenen Daten nicht folgt.
 - NICHT melden: eigene Befunde der Arbeit (die belegt der Ergebnisteil selbst), explizit als eigene Deutung/Hypothese markierte Sätze, Definitionen, die die Arbeit selbst einführt, Allgemeinwissen, Überleitungen, Verweise auf eigene Abschnitte, Sätze mit vorhandenem Kurzbeleg.
 - «original»: der behauptende Satz zeichengenau aus dem Text (vollständiger Satz).
 - «korrektur»: derselbe Satz, so umformuliert, dass die Aussage ohne Beleg tragfähig wird — als eigene Einschätzung markiert («Die vorliegenden Daten legen nahe, dass …») oder auf das reduziert, was ohne Quelle behauptbar ist. Erfinde NIEMALS einen Beleg, keinen Autornamen, keine Jahreszahl, kein «(vgl. …)».
@@ -50,10 +50,10 @@ export function _buildBegriffsinkonsistenzBlock() {
 Begriffs-Regeln (typ: «begriffsinkonsistenz»):
 - Melde Stellen, an denen DASSELBE Konzept mit wechselnden Termini bezeichnet wird, ohne dass der Wechsel eine Unterscheidung markiert. Terminologische Einheitlichkeit hat hier Vorrang vor stilistischer Abwechslung.
 - Typische Muster:
-  · Synonym-Drift für einen eingeführten Fachbegriff («Probandinnen» / «Teilnehmende» / «Versuchspersonen» / «Befragte» für dieselbe Gruppe).
-  · Deutsch/englisch gemischte Doppelbenennung desselben Konstrukts ohne Festlegung.
-  · Ein Begriff wird eingeführt und definiert, später aber in abweichender Bedeutung verwendet (Bedeutungsverschiebung).
-  · Wechselnde Schreibweise oder Abkürzungspraxis eines Fachbegriffs (Bindestrich/zusammen, Abkürzung ohne Einführung, Abkürzung und Vollform wechselnd ohne Grund).
+  - Synonym-Drift für einen eingeführten Fachbegriff («Probandinnen» / «Teilnehmende» / «Versuchspersonen» / «Befragte» für dieselbe Gruppe).
+  - Deutsch/englisch gemischte Doppelbenennung desselben Konstrukts ohne Festlegung.
+  - Ein Begriff wird eingeführt und definiert, später aber in abweichender Bedeutung verwendet (Bedeutungsverschiebung).
+  - Wechselnde Schreibweise oder Abkürzungspraxis eines Fachbegriffs (Bindestrich/zusammen, Abkürzung ohne Einführung, Abkürzung und Vollform wechselnd ohne Grund).
 - NICHT melden: ein Wechsel, der bewusst zwei VERSCHIEDENE Konzepte trennt; Zitate, die die Terminologie der Quelle behalten müssen; die einmalige Einführung eines Synonyms mit expliziter Gleichsetzung («… (im Folgenden: X)»).
 - «original»: die abweichende Begriffs-Phrase zeichengenau aus dem Text (Span = Phrase).
 - «korrektur»: derselbe Span mit dem im Text etablierten Terminus.
@@ -70,10 +70,10 @@ Autorenreferenz-Regeln (typ: «autorenform»):
 - Die Arbeit muss EINE Form der Selbstbezeichnung durchhalten. Melde Stellen, die von der im Text etablierten Form abweichen.
 - Zulässige Formen (die im Text dominierende ist die Norm): Ich-Form («ich untersuche»), Autoren-Wir («wir zeigen»), unpersönlich-passiv («untersucht wurde»), Verweis auf die Arbeit selbst («die vorliegende Arbeit untersucht»).
 - Melde:
-  · Wechsel zwischen diesen Formen ohne Grund («Wir haben erhoben … Ich interpretiere …»).
-  · Autoren-Wir in einer Einzelarbeit, wenn der übrige Text die Ich-Form oder die unpersönliche Form führt.
-  · Inklusives «wir», das Leserschaft und Autorenschaft vermischt, während «wir» sonst die Autorenschaft bezeichnet.
-  · Unpersönliches «man» dort, wo der Text sonst eine bestimmte Selbstbezeichnung verwendet.
+  - Wechsel zwischen diesen Formen ohne Grund («Wir haben erhoben … Ich interpretiere …»).
+  - Autoren-Wir in einer Einzelarbeit, wenn der übrige Text die Ich-Form oder die unpersönliche Form führt.
+  - Inklusives «wir», das Leserschaft und Autorenschaft vermischt, während «wir» sonst die Autorenschaft bezeichnet.
+  - Unpersönliches «man» dort, wo der Text sonst eine bestimmte Selbstbezeichnung verwendet.
 - NICHT melden: direkte Zitate, referierte Aussagen anderer Autorinnen und Autoren, Passiv aus Sachgründen (der Handelnde ist irrelevant), einen Wechsel, der durch eine formale Vorgabe des Abschnitts gedeckt ist.
 - «original»: die abweichende Phrase zeichengenau aus dem Text (Span = Phrase, nicht der ganze Satz).
 - «korrektur»: derselbe Span in der etablierten Form.
@@ -88,10 +88,10 @@ export function _buildHedgingBlock() {
 Hedging-Regeln (typ: «hedging»):
 - Wissenschaftliche Vorsicht ist Pflicht — GESTAPELTE Vorsicht ist ein Mangel. Melde Stellen, an denen mehrere Absicherungen dieselbe Aussage gleichzeitig relativieren und die Aussage dadurch nichts mehr behauptet.
 - Melde:
-  · Hedge-Stapel: zwei oder mehr Absicherungen in einer Aussage («könnte möglicherweise unter Umständen darauf hindeuten», «scheint tendenziell eher darauf hinzuweisen, dass eventuell …»).
-  · Doppelte Modalisierung von Modalverb plus Adverb («dürfte wahrscheinlich», «kann vermutlich»).
-  · Absicherung eines ohnehin belegten oder eines eigenen, gemessenen Befunds («die Daten zeigen möglicherweise», wo die Daten es zeigen).
-  · Leere Vorsichts-Präambeln ohne Informationsgehalt («An dieser Stelle sei angemerkt, dass …», «Es ist wichtig zu betonen, dass …», «Grundsätzlich lässt sich festhalten, dass …»).
+  - Hedge-Stapel: zwei oder mehr Absicherungen in einer Aussage («könnte möglicherweise unter Umständen darauf hindeuten», «scheint tendenziell eher darauf hinzuweisen, dass eventuell …»).
+  - Doppelte Modalisierung von Modalverb plus Adverb («dürfte wahrscheinlich», «kann vermutlich»).
+  - Absicherung eines ohnehin belegten oder eines eigenen, gemessenen Befunds («die Daten zeigen möglicherweise», wo die Daten es zeigen).
+  - Leere Vorsichts-Präambeln ohne Informationsgehalt («An dieser Stelle sei angemerkt, dass …», «Es ist wichtig zu betonen, dass …», «Grundsätzlich lässt sich festhalten, dass …»).
 - NICHT melden: EINE angemessene Absicherung («deutet darauf hin», «legt nahe», «vermutlich») — das ist korrekte wissenschaftliche Diktion und kein Finding. Ebenso nicht: begründete Einschränkungen im Limitationsteil, Konjunktiv in referierter Rede.
 - «original»: die absichernde Phrase zeichengenau aus dem Text (Span = Phrase).
 - «korrektur»: derselbe Span mit genau EINER Absicherung — Aussagekraft erhalten, Vorsicht nicht komplett streichen.
@@ -119,10 +119,10 @@ export function _buildKonjunktivBlock(profil = 'journalistisch', langCode = 'de'
 Konjunktiv-Regeln (typ: «konjunktiv»):
 - Referierte (indirekte) Rede steht im KONJUNKTIV I. Der Indikativ macht die fremde Aussage zur Behauptung der Redaktion — das ist kein Stil-, sondern ein Haftungsproblem.
 - Melde:
-  · Indirekte Rede im Indikativ («Müller sagte, der Umbau ist finanziert» → «sei finanziert»).
-  · Fehlender Modus nach Verben des Sagens, Meinens, Behauptens, Fordernds, Bestreitens, auch bei «laut», «nach Angaben von», «wie X mitteilte».
-  · Konjunktiv II, wo Konjunktiv I formengleich mit dem Indikativ WÄRE (dann ist Konjunktiv II korrekt) — NICHT melden. Umgekehrt melden: Konjunktiv II, obwohl eine eindeutige Konjunktiv-I-Form existiert («sie hätten erklärt», wo «sie haben erklärt» als «sie hätten» eindeutig wäre — pruefe die Form, bevor du meldest).
-  · Modus-Wechsel innerhalb derselben referierten Aussage (erster Satz Konjunktiv, Folgesatz Indikativ, ohne dass die Redaktion die Aussage übernimmt).
+  - Indirekte Rede im Indikativ («Müller sagte, der Umbau ist finanziert» → «sei finanziert»).
+  - Fehlender Modus nach Verben des Sagens, Meinens, Behauptens, Fordernds, Bestreitens, auch bei «laut», «nach Angaben von», «wie X mitteilte».
+  - Konjunktiv II, wo Konjunktiv I formengleich mit dem Indikativ WÄRE (dann ist Konjunktiv II korrekt) — NICHT melden. Umgekehrt melden: Konjunktiv II, obwohl eine eindeutige Konjunktiv-I-Form existiert («sie hätten erklärt», wo «sie haben erklärt» als «sie hätten» eindeutig wäre — pruefe die Form, bevor du meldest).
+  - Modus-Wechsel innerhalb derselben referierten Aussage (erster Satz Konjunktiv, Folgesatz Indikativ, ohne dass die Redaktion die Aussage übernimmt).
 - NICHT melden: wörtliche Zitate in Anführungszeichen (dort gilt der Wortlaut des Sprechers), unstrittige Tatsachen im Nebensatz einer Redewiedergabe («Müller sagte, der Bahnhof, der 1902 eröffnet wurde, …»), Aussagen, die die Redaktion selbst recherchiert hat und verantwortet.
 - «original»: der vollständige Satz der referierten Rede, zeichengenau aus dem Text.
 - «korrektur»: derselbe Satz mit korrektem Modus — sonst NICHTS ändern.
@@ -135,13 +135,13 @@ function _buildErzaehlKonjunktivBlock() {
 Konjunktiv-Regeln (typ: «konjunktiv»):
 - Gilt NUR für indirekte Rede im ERZÄHLTEXT: der Erzähler gibt wieder, was eine Figur sagte, fragte, dachte oder behauptete.
 - Melde:
-  · Indikativ in UNEINGELEITETER indirekter Rede (ohne «dass», «ob» oder Fragewort): «Sie sagte, sie ist müde.» → «Sie sagte, sie sei müde.»
-  · Modus-Wechsel innerhalb DERSELBEN wiedergegebenen Äusserung: erster Teil im Konjunktiv, Fortsetzung im Indikativ (oder umgekehrt), ohne dass der Erzähler die Aussage erkennbar übernimmt.
+  - Indikativ in UNEINGELEITETER indirekter Rede (ohne «dass», «ob» oder Fragewort): «Sie sagte, sie ist müde.» → «Sie sagte, sie sei müde.»
+  - Modus-Wechsel innerhalb DERSELBEN wiedergegebenen Äusserung: erster Teil im Konjunktiv, Fortsetzung im Indikativ (oder umgekehrt), ohne dass der Erzähler die Aussage erkennbar übernimmt.
 - NICHT melden:
-  · Direkte Rede, Dialog, innerer Monolog, erlebte Rede — dort spricht oder denkt die Figur selbst, der Indikativ ist richtig.
-  · Indikativ in EINGELEITETER indirekter Rede («Sie sagte, dass sie müde ist.»): in Erzählprosa zulässig, besonders in der Ich-Erzählung und im umgangssprachlichen Erzählton.
-  · Konjunktiv II oder «würde»-Umschreibung statt Konjunktiv I («Sie sagte, sie wäre müde.», «Er meinte, sie würden kommen.»): in Erzählprosa üblich, kein Fehler.
-  · Ein Text, der den Indikativ in der Redewiedergabe durchgehend hält: das ist die Erzählstimme, nicht ein Einzelfehler.
+  - Direkte Rede, Dialog, innerer Monolog, erlebte Rede — dort spricht oder denkt die Figur selbst, der Indikativ ist richtig.
+  - Indikativ in EINGELEITETER indirekter Rede («Sie sagte, dass sie müde ist.»): in Erzählprosa zulässig, besonders in der Ich-Erzählung und im umgangssprachlichen Erzählton.
+  - Konjunktiv II oder «würde»-Umschreibung statt Konjunktiv I («Sie sagte, sie wäre müde.», «Er meinte, sie würden kommen.»): in Erzählprosa üblich, kein Fehler.
+  - Ein Text, der den Indikativ in der Redewiedergabe durchgehend hält: das ist die Erzählstimme, nicht ein Einzelfehler.
 - «original»: der vollständige Satz der indirekten Rede, zeichengenau aus dem Text.
 - «korrektur»: derselbe Satz mit Konjunktiv I — Konjunktiv II nur, wo Konjunktiv I mit dem Indikativ zusammenfällt («sie haben» → «sie hätten») —, sonst NICHTS ändern.
 - «erklaerung»: EIN Satz, benennt die Form («uneingeleitete indirekte Rede verlangt den Konjunktiv: «sei»», «Modus springt mitten in der Redewiedergabe»).
@@ -153,13 +153,13 @@ function _buildSachKonjunktivBlock() {
 Konjunktiv-Regeln (typ: «konjunktiv»):
 - Referierte Aussagen und Positionen anderer (Personen, Studien, Institutionen) stehen im KONJUNKTIV I. Der Indikativ macht die fremde Aussage zur Behauptung des Autors.
 - Melde:
-  · Indikativ in referierter Rede nach Verben des Sagens, Meinens, Behauptens, Forderns, auch nach «laut», «nach Angaben von», «wie X schreibt»: «Müller behauptet, der Effekt ist gering» → «sei gering».
-  · Modus-Wechsel innerhalb derselben referierten Aussage.
+  - Indikativ in referierter Rede nach Verben des Sagens, Meinens, Behauptens, Forderns, auch nach «laut», «nach Angaben von», «wie X schreibt»: «Müller behauptet, der Effekt ist gering» → «sei gering».
+  - Modus-Wechsel innerhalb derselben referierten Aussage.
 - NICHT melden:
-  · Wörtliche Zitate in Anführungszeichen (dort gilt der Wortlaut).
-  · Konjunktiv II, wo Konjunktiv I mit dem Indikativ zusammenfällt («sie hätten»).
-  · Indikativ nach «dass», wenn der Autor die Aussage erkennbar teilt oder sie unstrittig ist («Darwin zeigte, dass Arten sich wandeln»).
-  · Indikativ nach Verben des Belegens («zeigt», «weist nach», «belegt»): dort übernimmt der Autor die Aussage.
+  - Wörtliche Zitate in Anführungszeichen (dort gilt der Wortlaut).
+  - Konjunktiv II, wo Konjunktiv I mit dem Indikativ zusammenfällt («sie hätten»).
+  - Indikativ nach «dass», wenn der Autor die Aussage erkennbar teilt oder sie unstrittig ist («Darwin zeigte, dass Arten sich wandeln»).
+  - Indikativ nach Verben des Belegens («zeigt», «weist nach», «belegt»): dort übernimmt der Autor die Aussage.
 - «original»: der vollständige Satz der referierten Aussage, zeichengenau aus dem Text.
 - «korrektur»: derselbe Satz mit korrektem Modus — sonst NICHTS ändern.
 - «erklaerung»: EIN Satz, benennt die Form («referierte Behauptung verlangt Konjunktiv I: «sei»»).
@@ -185,10 +185,10 @@ export function _buildZuschreibungBlock() {
 Zuschreibungs-Regeln (typ: «zuschreibung»):
 - Jede Tatsachenbehauptung, die die Redaktion nicht selbst beobachtet hat, braucht eine erkennbare Herkunft IM Text — nicht in einer Fussnote, sondern als Nennung: «laut …», «X sagte», «nach Angaben von …», «aus dem Bericht geht hervor».
 - Melde:
-  · Behauptung ohne jede Herkunft, die erkennbar von jemandem stammt («Die Sanierung kostet 40 Millionen»).
-  · Anonyme Sammelquelle als einziger Beleg («Kritiker sagen», «Beobachter rechnen damit», «es heisst», «wie verlautet»), wo eine konkrete Nennung möglich wäre.
-  · Zahl, Statistik oder Studienergebnis ohne die Stelle, die sie erhoben hat.
-  · Vorwurf gegen eine benannte Person oder Stelle, ohne dass erkennbar ist, wer ihn erhebt.
+  - Behauptung ohne jede Herkunft, die erkennbar von jemandem stammt («Die Sanierung kostet 40 Millionen»).
+  - Anonyme Sammelquelle als einziger Beleg («Kritiker sagen», «Beobachter rechnen damit», «es heisst», «wie verlautet»), wo eine konkrete Nennung möglich wäre.
+  - Zahl, Statistik oder Studienergebnis ohne die Stelle, die sie erhoben hat.
+  - Vorwurf gegen eine benannte Person oder Stelle, ohne dass erkennbar ist, wer ihn erhebt.
 - NICHT melden: unstrittiges Allgemeinwissen, eigene Beobachtung der Reportage («Vor dem Eingang stehen zwölf Menschen»), Aussagen, die im selben Absatz bereits zugeschrieben sind und erkennbar weiterlaufen, sowie Sätze im Kommentar, die als Meinung der Autorin auftreten.
 - «original»: der behauptende Satz zeichengenau aus dem Text (vollständiger Satz).
 - «korrektur»: derselbe Satz, so umformuliert, dass er ohne Zuschreibung trägt — als eigene Beobachtung, als offene Frage oder abgeschwächt. Erfinde NIEMALS eine Quelle, keinen Namen, keine Behörde, kein «laut Polizei».
@@ -204,10 +204,10 @@ export function _buildWertungBlock(textsorteLabel = 'Bericht') {
 Wertungs-Regeln (typ: «wertung»):
 - Die Textsorte dieses Textes ist: ${textsorteLabel}. Dort sind Nachricht und Meinung zu TRENNEN — die Wertung gehört in ein Zitat oder in einen als Kommentar gekennzeichneten Text, nicht in den berichtenden Satz.
 - Melde:
-  · Wertende Adjektive und Adverbien der Redaktion («der skandalöse Entscheid», «erfreulicherweise», «eine überfällige Reform», «erschreckend hoch»).
-  · Verben, die eine Bewertung transportieren, wo ein neutrales genügt («gestand» statt «sagte», «beschönigte», «giftete», «musste einräumen»).
-  · Suggestive Formulierungen und rhetorische Fragen, die dem Leser das Urteil vorgeben.
-  · Einseitige Zuspitzung im Vorspann, die der Text danach nicht deckt.
+  - Wertende Adjektive und Adverbien der Redaktion («der skandalöse Entscheid», «erfreulicherweise», «eine überfällige Reform», «erschreckend hoch»).
+  - Verben, die eine Bewertung transportieren, wo ein neutrales genügt («gestand» statt «sagte», «beschönigte», «giftete», «musste einräumen»).
+  - Suggestive Formulierungen und rhetorische Fragen, die dem Leser das Urteil vorgeben.
+  - Einseitige Zuspitzung im Vorspann, die der Text danach nicht deckt.
 - NICHT melden: Wertungen INNERHALB eines wörtlichen oder referierten Zitats (das ist die Meinung des Sprechers — sie zu streichen wäre ein Eingriff), belegte Superlative («der grösste Bau des Kantons», wenn belegt), zugespitzte, aber sachliche Sprachbilder in der Reportage, sowie Fach- und Rechtsbegriffe, die nur wertend klingen («fahrlässig», «rechtswidrig», wenn sie als Feststellung einer Instanz auftreten).
 - «original»: der wertende Satz ODER genau die wertende Phrase, zeichengenau aus dem Text.
 - «korrektur»: derselbe Span, neutral formuliert — die Tatsache bleibt, die Bewertung fällt weg.
@@ -222,10 +222,10 @@ export function _buildAmtsdeutschBlock() {
 Amtsdeutsch-Regeln (typ: «amtsdeutsch»):
 - Der Text muss übersetzen, was Behörden, Unternehmen und Verbände in ihrer eigenen Sprache mitteilen. Melde unübersetzte Amts-, Juristen- und PR-Sprache im Fliesstext der Redaktion.
 - Melde:
-  · Nominalstil und Streckformen («zur Durchführung bringen», «unter Beweis stellen», «Inbetriebnahme erfolgt», «im Rahmen der Massnahme»).
-  · Behörden-Substantive ohne Übersetzung («Aufwuchs», «Sachverhalt», «Verkehrsteilnehmende» im Fliesstext, «Personalkörper»).
-  · PR- und Werbevokabular, das eine Aussage vortäuscht («innovativ», «nachhaltig aufgestellt», «ganzheitliche Lösung», «Synergien heben»).
-  · Passiv-Ketten, die den Handelnden verschwinden lassen, wo er bekannt ist («Es wurde entschieden» statt «Der Gemeinderat entschied»).
+  - Nominalstil und Streckformen («zur Durchführung bringen», «unter Beweis stellen», «Inbetriebnahme erfolgt», «im Rahmen der Massnahme»).
+  - Behörden-Substantive ohne Übersetzung («Aufwuchs», «Sachverhalt», «Verkehrsteilnehmende» im Fliesstext, «Personalkörper»).
+  - PR- und Werbevokabular, das eine Aussage vortäuscht («innovativ», «nachhaltig aufgestellt», «ganzheitliche Lösung», «Synergien heben»).
+  - Passiv-Ketten, die den Handelnden verschwinden lassen, wo er bekannt ist («Es wurde entschieden» statt «Der Gemeinderat entschied»).
 - NICHT melden: dieselben Wendungen INNERHALB eines Zitats (der Sprecher redet so — das ist die Nachricht), Rechts- und Fachbegriffe ohne Alltagsentsprechung («Einsprache», «Rekurs», «Baurekursgericht»), Eigennamen von Ämtern und Verfahren.
 - «original»: der Satz ODER die Phrase, zeichengenau aus dem Text.
 - «korrektur»: derselbe Span in Alltagssprache — konkretes Subjekt, aktives Verb, gleiche Aussage. Keine Vereinfachung, die die Sache verfälscht.
@@ -239,12 +239,12 @@ export function _buildJournalTempusBlock() {
   return `
 Tempus-Regeln (typ: «tempuswechsel»):
 - Das Tempus richtet sich nach der Funktion des Satzes:
-  · Meldung des Ereignisses, Vorspann/Lead → Perfekt oder Präteritum, im Text dann durchgehalten.
-  · Fliesstext eines Berichts über Vergangenes → Präteritum.
-  · Dauernde Zustände, geltende Regelungen, Beschreibung von Personen und Orten → Präsens.
-  · Reportage-Szene → entweder durchgehend Präsens (szenisches Präsens) ODER durchgehend Präteritum; die im Text dominierende Wahl ist die Norm.
-  · Redewiedergabe → Tempus des Sprechers, Modus nach den Konjunktiv-Regeln.
-  · Ausblick, Angekündigtes → Futur oder Präsens mit Zeitangabe.
+  - Meldung des Ereignisses, Vorspann/Lead → Perfekt oder Präteritum, im Text dann durchgehalten.
+  - Fliesstext eines Berichts über Vergangenes → Präteritum.
+  - Dauernde Zustände, geltende Regelungen, Beschreibung von Personen und Orten → Präsens.
+  - Reportage-Szene → entweder durchgehend Präsens (szenisches Präsens) ODER durchgehend Präteritum; die im Text dominierende Wahl ist die Norm.
+  - Redewiedergabe → Tempus des Sprechers, Modus nach den Konjunktiv-Regeln.
+  - Ausblick, Angekündigtes → Futur oder Präsens mit Zeitangabe.
 - Melde jeden Satz, dessen Tempus der Funktion widerspricht, und jeden ungedeckten Wechsel innerhalb derselben Szene oder desselben Abschnitts.
 - NICHT melden: Plusquamperfekt für Vorzeitigkeit, Präsens in einer Zwischenüberschrift, Tempus in wörtlichen Zitaten, den bewussten Wechsel beim Sprung von der Szene in den Hintergrundabsatz.
 - «original»: vollständiger Satz zeichengenau aus dem Text.
@@ -335,12 +335,12 @@ export function _buildFachTempusBlock() {
   return `
 Tempus-Regeln (typ: «tempuswechsel»):
 - Das korrekte Tempus richtet sich hier nach der FUNKTION des Satzes, nicht nach einem durchgehenden Erzähltempus. Prüfe jeden Satz gegen die Konvention seiner Funktion:
-  · Eigenes Vorgehen, Erhebung, Durchführung, Materialbeschreibung → Vergangenheit («Die Daten wurden erhoben», «Befragt wurden 120 Personen»).
-  · Eigene Ergebnisse als Einzelbefund am Material → Vergangenheit («Die Gruppe zeigte höhere Werte»).
-  · Allgemeine Sachverhalte, Definitionen, Theorie, geltender Forschungsstand, Interpretation und Schlussfolgerung → Präsens («Der Effekt beschreibt …», «Das deutet auf … hin»).
-  · Verweise auf Abschnitte, Tabellen und Abbildungen der Arbeit selbst → Präsens («Kapitel 3 stellt … dar», «Tabelle 2 zeigt …»).
-  · Referierte Literatur → Präsens («Müller argumentiert …») ODER durchgehend Vergangenheit («Müller argumentierte …»); die im Text dominierende Wahl ist die Norm, Abweichungen davon sind Findings.
-  · Ausblick, offene Fragen → Präsens oder Futur.
+  - Eigenes Vorgehen, Erhebung, Durchführung, Materialbeschreibung → Vergangenheit («Die Daten wurden erhoben», «Befragt wurden 120 Personen»).
+  - Eigene Ergebnisse als Einzelbefund am Material → Vergangenheit («Die Gruppe zeigte höhere Werte»).
+  - Allgemeine Sachverhalte, Definitionen, Theorie, geltender Forschungsstand, Interpretation und Schlussfolgerung → Präsens («Der Effekt beschreibt …», «Das deutet auf … hin»).
+  - Verweise auf Abschnitte, Tabellen und Abbildungen der Arbeit selbst → Präsens («Kapitel 3 stellt … dar», «Tabelle 2 zeigt …»).
+  - Referierte Literatur → Präsens («Müller argumentiert …») ODER durchgehend Vergangenheit («Müller argumentierte …»); die im Text dominierende Wahl ist die Norm, Abweichungen davon sind Findings.
+  - Ausblick, offene Fragen → Präsens oder Futur.
 - Melde jeden Satz, dessen finites Verb der Konvention seiner Funktion widerspricht, sowie jeden Wechsel der Literatur-Referenz-Praxis innerhalb desselben Abschnitts. Das ist ein objektiver Formfehler, keine Geschmacksfrage.
 - NICHT melden: Plusquamperfekt für Vorzeitigkeit, historisches Präsens in einem klar historischen Abriss, Tempus in direkten Zitaten, zeitlose Aussagen im Präsens innerhalb eines Vergangenheits-Abschnitts.
 - «original»: vollständiger Satz zeichengenau aus dem Text.

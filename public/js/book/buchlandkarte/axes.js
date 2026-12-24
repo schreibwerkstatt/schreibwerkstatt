@@ -73,9 +73,9 @@ export const axesMethods = {
     if (k === 'order') return t('buchlandkarte.axis.order');
     const ax = this.bookMapResult?.projection?.axes?.[k];
     const pct = Math.round((ax?.variance || 0) * 100);
-    if (ax?.kind === 'pole') return `← ${ax.poles[1]}   ·   ${ax.poles[0]} →  (${pct}%)`;
+    if (ax?.kind === 'pole') return `← ${ax.poles[1]}  /  ${ax.poles[0]} →  (${pct}%)`;
     const lbl = this.bookMapLabels?.[k];
-    if (lbl) return `← ${lbl.neg}   ·   ${lbl.pos} →  (${pct}%)`;
+    if (lbl) return `← ${lbl.neg}  /  ${lbl.pos} →  (${pct}%)`;
     return t('buchlandkarte.axis.pc', { n: k + 1, pct });
   },
 

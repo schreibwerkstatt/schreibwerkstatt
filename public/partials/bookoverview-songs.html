@@ -12,7 +12,7 @@
     <ul class="overview-song-list list-reset" x-show="overviewTopSongs().length > 0">
       <template x-for="s in overviewTopSongs()" :key="s.id">
         <li class="overview-song-item"
-            :data-tip="s.titel + (s.interpret ? ' · ' + s.interpret : '') + (s.art === 'album' || s.art === 'interpret' ? ' · ' + $app.t('songs.art.' + s.art) : '') + (s.total > 0 ? ' · ' + s.total : '')">
+            :data-tip="s.titel + (s.interpret ? ', ' + s.interpret : '') + (s.art === 'album' || s.art === 'interpret' ? ', ' + $app.t('songs.art.' + s.art) : '') + (s.total > 0 ? ', ' + s.total : '')">
           <span class="dot overview-song-dot" aria-hidden="true"></span>
           <span class="overview-song-titel truncate" x-text="s.titel"></span>
           <span class="overview-song-interpret truncate" x-show="s.interpret" x-text="s.interpret"></span>

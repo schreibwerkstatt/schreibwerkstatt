@@ -35,6 +35,12 @@ export function registerDocxExportCard() {
       defaultFilename: 'book.docx',
       i18nPrefix: 'docxExport',
       errorFor: (self, d) => window.__app.tError(d) || window.__app.t('docxExport.error.startFailed'),
+      // Was Word nicht markieren konnte, bleibt als Hinweis stehen (bis zum
+      // nächsten Export) — der Fortschrittstext verschwindet nach Sekunden.
+      resolveDone: (self, result) => {
+        self.exportReviewSkipped = Number(result.review?.skipped) || 0;
+        return { statusKey: 'docxExport.done' };
+      },
     }),
     ...unnumberedChipsSlice({
       getIds: (s) => s.activeProfile?.config?.chapter?.unnumberedChapterIds || [],
@@ -178,6 +184,7 @@ export function registerDocxExportCard() {
       const ref = this._exportEntity();
       if (!ref || !this.activeProfile) { this.exportError = window.__app.t('docxExport.error.startFailed'); return; }
       const snapId = this._exportSnapshotIdForSubmit();
+      this.exportReviewSkipped = 0;
       await this._runExportJob({
         scope: ref.scope, entityId: ref.id, profile_id: this.activeProfile.id,
         ...(snapId ? { snapshot_id: snapId } : {}),

@@ -43,7 +43,7 @@
                 <td class="heatmap-cell figur-presence-cell"
                     :class="{ 'heatmap-cell--primary': row.haeByCol[ci] > 0, 'heatmap-cell--empty': row.haeByCol[ci] === 0 && ci >= row.firstIdx && ci <= row.lastIdx, 'figur-presence-cell--wp': row.wpCols.has(ci) }"
                     :style="figurenPresenceCellVars(row.haeByCol[ci], figurenPresenceData().maxCell)"
-                    :data-tip="c + (row.haeByCol[ci] ? ' · ×' + row.haeByCol[ci] : '')"></td>
+                    :data-tip="c + (row.haeByCol[ci] ? ', ×' + row.haeByCol[ci] : '')"></td>
               </template>
               <td class="heatmap-numcol figur-presence-total">
                 <span x-text="row.total"></span>

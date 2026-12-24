@@ -192,7 +192,7 @@ export const referencePlanMethods = {
     const plan = this.referencePlan || {};
     const act = (plan.acts || []).find(a => a.id === beat?.act_id);
     const thread = beat?.thread_id != null ? (plan.threads || []).find(t => t.id === beat.thread_id) : null;
-    return [act?.name, thread?.name, beat?.zeit].filter(Boolean).join(' · ');
+    return [act?.name, thread?.name, beat?.zeit].filter(Boolean).join(', ');
   },
 
   /** Verweis-Zeile eines Beats, gekappt als `{ shown, more }`: beteiligte

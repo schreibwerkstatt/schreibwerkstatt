@@ -34,7 +34,7 @@ export function buildStrukturCheckPrompt(text, { textsorte = 'bericht', pageName
   const metaParts = [];
   if (chapterName) metaParts.push(`Rubrik: «${chapterName}»`);
   if (pageName)    metaParts.push(`Titel: «${pageName}»`);
-  const metaBlock = metaParts.length ? `\nVerortung: ${metaParts.join(' · ')}\n` : '';
+  const metaBlock = metaParts.length ? `\nVerortung: ${metaParts.join('; ')}\n` : '';
 
   return `<aufgabe>
 Prüfe den unten stehenden Beitrag gegen die Formregeln seiner Textsorte. Die Textsorte ist: ${label}.

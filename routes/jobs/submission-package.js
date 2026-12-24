@@ -20,7 +20,7 @@ const { latestExpose } = require('../../db/expose');
 const { listProfiles } = require('../../db/docx-export');
 const { getMeta: getPublication } = require('../../db/book-publication');
 const { getBookSettings } = require('../../db/schema');
-const { contactOf } = require('../../db/app-users');
+const { bookContact } = require('../../lib/book-contact');
 const contentStore = require('../../lib/content-store');
 const { defaultConfig } = require('../../lib/docx-export-defaults');
 const { buildCoverLetterDocx } = require('../../lib/cover-letter-docx');
@@ -89,7 +89,7 @@ async function runSubmissionPackageJob(jobId, { bookId, submissionId, userEmail 
       if (item === 'anschreiben') {
         const text = getCoverLetter(bookId, submissionId);
         if (!text) { missing.push({ item, reason: 'noLetter' }); continue; }
-        const { buffer } = await buildCoverLetterDocx({ text, locale, author: pub.author_name || '', contact: contactOf(userEmail) });
+        const { buffer } = await buildCoverLetterDocx({ text, locale, author: pub.author_name || '', contact: bookContact(bookId) });
         add(item, 'anschreiben', buffer);
       } else if (item === 'expose') {
         if (!run) { missing.push({ item, reason: 'noExpose' }); continue; }

@@ -106,7 +106,7 @@ test('Board-Zusammenführen: Ziel ist eine offene, sonst die älteste; Text ohne
   const c = { id: 7, content: 'offen neu', status: 'in_arbeit', created_at: '2026-01-01' };
   assert.equal(mergeTargetOf([a, b, c]).id, 7);
   assert.equal(mergeTargetOf([a, { ...a, id: 4, created_at: '2025-06-01' }]).id, 5);
-  assert.equal(mergedContentOf(c, [b, a]), 'offen neu · Erledigt alt');
+  assert.equal(mergedContentOf(c, [b, a]), 'offen neu; Erledigt alt');
 });
 
 test('ideenProposalView: Blockier-Grund übersetzt (Stufe als Label), schon geschrieben (_written) → kein Hinweis', async () => {

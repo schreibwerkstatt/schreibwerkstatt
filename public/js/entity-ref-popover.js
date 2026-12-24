@@ -47,7 +47,7 @@ function fill(model, preview) {
   const head = el('div', 'entity-ref-preview__head');
   head.append(el('span', 'entity-ref-preview__kind', model.kind), el('span', 'entity-ref-preview__title', preview.title || model.label));
   const parts = [head];
-  if (preview.meta?.length) parts.push(el('div', 'entity-ref-preview__meta', preview.meta.join(' · ')));
+  if (preview.meta?.length) parts.push(el('div', 'entity-ref-preview__meta', preview.meta.join(', ')));
   if (preview.stale) parts.push(el('div', 'entity-ref-preview__stale', window.__app?.t?.('entityRef.preview.stale') ?? ''));
   if (preview.text) parts.push(el('p', 'entity-ref-preview__text', preview.text));
   if (preview.rows?.length) {

@@ -60,50 +60,55 @@ export const sharedMethods = {
     };
   },
 
+  // Gezeichnete Farbe am Knoten bzw. an der Kante mitführen: der Kapitel-Filter
+  // stellt sie beim Aufheben wieder her, statt die Stilregeln der drei Modi
+  // nachzubauen. Jeder Renderer schickt seine Knoten hierdurch; Kanten bekommen
+  // `restoreColor` schon in _buildEdges (bzw. mit ihrem eigenen Stil).
+  _withRestore(node) {
+    return { ...node, restoreColor: node.color, restoreFont: node.font };
+  },
+
+  // Nach dem ersten Zeichnen einpassen (vorher hat der Canvas seine endgültige
+  // Grösse noch nicht). `ids`: nur auf diese Knoten. Bis dahin kann das Netz
+  // schon wieder abgebaut sein (Neuaufbau, Wechsel in die Liste) — fit() auf
+  // einem zerstörten Netz wirft. Vergleich über Alpine.raw: `this._figurenNetwork`
+  // liest sich aus dem Karten-State als Proxy und wäre nie identisch.
+  _fitOnFirstDraw(network, ids, animation) {
+    network.once('afterDrawing', () => {
+      if (Alpine.raw(this._figurenNetwork) !== network) return;
+      network.fit({ ...(ids ? { nodes: ids } : {}), ...(animation ? { animation } : {}) });
+    });
+  },
+
   _figurenGraphSetKapitel(ch) {
     // Nur ein Kapitel, das die Achse anbietet — ein veralteter Wert dimmte sonst alle Knoten.
     ch = activeFilterId(ch, this.figurenKapitelOptionen()) || null;
     this.figurenGraphKapitelId = ch;
     if (!this._figurenNodes || !this._figurenEdges) return;
 
-    const figuren = this._graphFiguren();
-    const existingIds = new Set(this._figurenNodes.getIds());
     const activeIds = new Set(
-      ch ? figuren.filter(f => (f.kapitel || []).some(k => sameId(k.chapter_id, ch))).map(f => f.id)
-         : figuren.map(f => f.id)
+      ch ? this._graphFiguren().filter(f => (f.kapitel || []).some(k => sameId(k.chapter_id, ch))).map(f => f.id)
+         : [],
     );
-    const soziogrammModus = this.figurenGraphModus === 'soziogramm';
+    const isActive = (id) => !ch || activeIds.has(id);
     const theme = this._theme();
+    const dimNode = {
+      color: withHover({ background: theme.dim.background, border: theme.dim.border,
+               highlight: { background: theme.dim.background, border: theme.dim.border } }),
+      font: { ...DEFAULT_FONT, color: theme.dim.font },
+    };
+    const dimEdge = { color: theme.dim.edge, highlight: theme.dim.edge };
 
-    this._figurenNodes.update(figuren.filter(f => existingIds.has(f.id)).map(f => {
-      if (!ch || activeIds.has(f.id)) {
-        const color = soziogrammModus ? this._schichtNodeColor(f.sozialschicht) : this._figTypColor(f.typ);
-        const font = soziogrammModus ? this._schichtNodeFont(f.sozialschicht) : this._nodeFont();
-        return { id: f.id, color, font };
-      }
-      return {
-        id: f.id,
-        color: withHover({ background: theme.dim.background, border: theme.dim.border,
-                 highlight: { background: theme.dim.background, border: theme.dim.border } }),
-        font: { ...DEFAULT_FONT, color: theme.dim.font },
-      };
-    }));
+    this._figurenNodes.update(this._figurenNodes.get().map(n => (isActive(n.id)
+      ? { id: n.id, color: n.restoreColor, font: n.restoreFont }
+      : { id: n.id, ...dimNode })));
 
     // Farbig bleibt nur, was im Kapitel zusammen auftritt: beide Seiten aktiv.
     // Mit «eine Seite reicht» bliebe um jede Hauptfigur das halbe Netz bunt.
-    this._figurenEdges.update(this._figurenEdges.get().map(e => {
-      if (!ch || (activeIds.has(e.from) && activeIds.has(e.to))) {
-        // Begegnungs-Kanten (Soziogramm) tragen ihre eigene, gedämpfte Farbe.
-        if (e.restoreColor) return { id: e.id, color: e.restoreColor };
-        if (soziogrammModus) {
-          const color = theme.ink(BZ_SOZIO_COLOR[BZ_SOZIO_CAT[e.typ] || 'sozial']);
-          return { id: e.id, color: { color, highlight: color } };
-        }
-        const s = BZ[e.typ] || BZ.andere;
-        return { id: e.id, color: { color: theme.ink(s.color), highlight: theme.ink(s.highlight) } };
-      }
-      return { id: e.id, color: { color: theme.dim.edge, highlight: theme.dim.edge } };
-    }));
+    this._figurenEdges.update(this._figurenEdges.get().map(e => ({
+      id: e.id,
+      color: isActive(e.from) && isActive(e.to) ? e.restoreColor : dimEdge,
+    })));
   },
 
   // Sozialschicht-Node (Soziogramm): Fläche/Border für den Grund nachgeführt.
@@ -163,18 +168,21 @@ export const sharedMethods = {
             beschreibung: bz.beschreibung || '',
             naehe: naeheOf(bz),
             color: { color, highlight: color },
+            restoreColor: { color, highlight: color },
             arrows,
             dashes: false,
             width,
           });
         } else {
           const s = BZ[bz.typ] || BZ.andere;
+          const color = { color: theme.ink(s.color), highlight: theme.ink(s.highlight) };
           edgeList.push({
             from, to: toId,
             label: '',
             typ: bz.typ,
             beschreibung: bz.beschreibung || '',
-            color: { color: theme.ink(s.color), highlight: theme.ink(s.highlight) },
+            color,
+            restoreColor: color,
             arrows: s.arrows,
             dashes: s.dashes,
           });
@@ -200,7 +208,7 @@ export const sharedMethods = {
       const schichtLabel = schicht !== 'andere' ? window.__app.t('figuren.schicht.' + schicht) : '';
       const typLabel = f.typ ? window.__app.t('figuren.type.' + f.typ) : '';
       const html = `<strong>${escHtml(f.name)}</strong>`
-        + `<em>${escHtml(typLabel)}${schichtLabel ? ' · ' + escHtml(schichtLabel) : ''}</em>`
+        + `<em>${escHtml(typLabel)}${schichtLabel ? ', ' + escHtml(schichtLabel) : ''}</em>`
         + (f.beschreibung ? `<p>${escHtml(f.beschreibung)}</p>` : '');
       showTipAt(html, event.clientX, event.clientY);
       container.style.cursor = 'pointer';   // Knoten ist anklickbar (öffnet die Figur)
@@ -220,7 +228,7 @@ export const sharedMethods = {
       const naehe = e.naehe ? window.__app.t(e.naehe.geschaetzt ? 'graph.sozio.naeheTip' : 'graph.sozio.naeheTipTyp',
         { label: window.__app.t('figuren.naehe.' + e.naehe.wert) }) : '';
       const html = `<strong>${escHtml(e.begegnung ? tnRaw('graph.sozio.begegnungTip', e.begegnung) : typLabel)}</strong>`
-        + (pair || naehe ? `<em>${[pair, naehe ? escHtml(naehe) : ''].filter(Boolean).join(' · ')}</em>` : '')
+        + (pair || naehe ? `<em>${[pair, naehe ? escHtml(naehe) : ''].filter(Boolean).join(', ')}</em>` : '')
         + (e.beschreibung ? `<p>${escHtml(e.beschreibung)}</p>` : '');
       showTipAt(html, event.clientX, event.clientY);
     });

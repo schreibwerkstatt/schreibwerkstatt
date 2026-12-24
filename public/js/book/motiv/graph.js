@@ -389,10 +389,10 @@ export const graphMethods = {
         stats.push(`<span class="motiv-tip-ghost">${escHtml(t('motiv.tip.ghost'))}</span>`);
       } else if (occ > 0) {
         let line = escHtml(tnRaw('motiv.tip.occurrences', occ));
-        if (m.occAvgScore) line += ' · ' + escHtml(t('motiv.tip.confidence', { pct: Math.round(m.occAvgScore * 100) }));
+        if (m.occAvgScore) line += ', ' + escHtml(t('motiv.tip.confidence', { pct: Math.round(m.occAvgScore * 100) }));
         // Geschichtete Dichte: der Cosinus misst «gleiches Thema», der Reranker
         // «diese Stelle trägt das Motiv» — die starke Teilmenge macht die Zahl ehrlich.
-        if (m.occStrong) line += ' · ' + escHtml(tnRaw('motiv.tip.strong', m.occStrong));
+        if (m.occStrong) line += ', ' + escHtml(tnRaw('motiv.tip.strong', m.occStrong));
         stats.push(line);
       } else {
         stats.push(escHtml(t('motiv.tip.noOccurrences')));

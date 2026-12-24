@@ -63,7 +63,7 @@ proposalChatJobContract({
     snapshot: () => statusOf(idee),
     assertUnchanged: (st) => assert.equal(statusOf(idee), st, 'Vorschlag schreibt nicht'),
     checkPrompt: ({ preface, tools }) => {
-      assert.match(preface, new RegExp(`\\[#${idee}\\] \\(offen\\) · «Tür abschliessen lassen»`));
+      assert.match(preface, new RegExp(`\\[#${idee}\\] \\(offen\\); «Tür abschliessen lassen»`));
       assert.match(preface, new RegExp(`\\[#${bookIdee}\\]`));
       assert.match(preface, new RegExp(`Abschnitt \\[page#${PAGE}\\] «Szene eins»`));
       assert.match(preface, /AKTIVE STUFEN DIESES BUCHES/);

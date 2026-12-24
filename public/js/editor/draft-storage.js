@@ -401,6 +401,24 @@ export function clearDraftIfSame(pageId, savedAt) {
   return true;
 }
 
+// Nur den eigenen Entwurf räumen. Der Schlüssel gilt je Konto + Abschnitt,
+// nicht je Schreiber oder Tab: räumte ein Editor bedingungslos, löschte er den
+// ungesendeten Entwurf eines anderen Editors bzw. Tabs am selben Abschnitt
+// (Bucheditor zieht einen fremden Save nach, während der Notebook-Editor noch
+// tippt). Eigen = gleicher Schreiber und dieser Tab (Alt-Datensatz ohne `tab`
+// zählt als eigen), oder genau der Stand `savedAt`, den der Aufrufer selbst
+// übernommen hat (wiederhergestellter Entwurf eines anderen Schreibers).
+// Liefert true, wenn geräumt wurde oder nichts lag.
+export function clearDraftIfWriter(pageId, writer, { savedAt = null } = {}) {
+  const cur = readDraft(pageId);
+  if (!cur) return true;
+  const adopted = savedAt != null && cur.savedAt === savedAt;
+  const own = cur.writer === writer && (!cur.tab || cur.tab === getTabId());
+  if (!adopted && !own) return false;
+  clearDraft(pageId);
+  return true;
+}
+
 // Bis die laufenden IndexedDB-Writes dieses Entwurfs (Sichern, Räumen) durch
 // sind. Die Outbox wartet darauf, bevor sie den Web Lock des Abschnitts
 // freigibt: wer ihn danach nimmt (anderer Tab, Service Worker), sieht in

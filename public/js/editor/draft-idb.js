@@ -12,6 +12,8 @@
 // Wert = der Entwurfs-Datensatz. Ohne IndexedDB (Node-Tests, gesperrter
 // Speicher) meldet `usable()` false und draft-storage bleibt bei localStorage.
 
+import { getDeviceId } from '../device-id.js';
+
 export const DRAFT_DB = 'schreibwerkstatt-drafts';
 export const DRAFT_STORE = 'drafts';
 export const DRAFT_DB_VERSION = 1;
@@ -101,8 +103,12 @@ export const draftIdb = {
   // kann dort ein Datensatz liegen, den ein Grabstein verdecken muss.
   present() { return !!_idb(); },
 
+  // Der Datensatz trägt die Geräte-ID dieses Browsers: der Background Sync
+  // (public/sw-drafts.js) kennt sie sonst nicht und schickte den Save ohne —
+  // dann gälte er auf jedem Gerät des Kontos als eigenes Echo.
   put(key, rec) {
-    return _tx('readwrite', (s) => { s.put(rec, key); });
+    const stored = rec && typeof rec === 'object' && !rec.deviceId ? { ...rec, deviceId: getDeviceId() } : rec;
+    return _tx('readwrite', (s) => { s.put(stored, key); });
   },
 
   del(key) {

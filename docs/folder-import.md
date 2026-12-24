@@ -50,7 +50,7 @@ Beispiele:
 - `Tagebücher/2020/November 2020/Persönliches 16.docx` → `2020-11-16` ✓
 - `Tagebücher/2020/November 2020/Datei 5 und 12.docx` → null (ambig: 5 oder 12?)
 - `2020/November 2020/Notiz.docx` → null (keine Tageszahl)
-- **AI-Fallback:** `buildDateDetectSystem` + `buildDateDetectPrompt` ([public/js/prompts/import.js](../public/js/prompts/import.js)) wenn Filename-Confidence < 80%. Gefragt wird nur für Dateien, die weder Dateiname noch erste Zeile datieren — dafür **jede** davon, in Paketen zu `AI_BATCH_SIZE = 40`, gedeckelt bei `MAX_AI_FILES = 2000` (darüber `importLog.aiCapped`). Pflichtfeld `dateien`; ein gescheitertes Paket beendet die KI-Runde, der Rest fällt auf die Schritte danach zurück.
+- **AI-Fallback:** `buildDateDetectSystem` + `buildDateDetectPrompt` ([public/js/prompts/import.js](../public/js/prompts/import.js)) wenn Filename-Confidence < 80%. Gefragt wird nur für Dateien, die weder Dateiname noch erste Zeile datieren — dafür **jede** davon, in Paketen zu `AI_BATCH_SIZE = 40`, gedeckelt bei `MAX_AI_FILES = 2000` (darüber `importLog.aiCapped`). Code: [routes/jobs/folder-import/ai-dates.js](../routes/jobs/folder-import/ai-dates.js)#`aiDates`. Die KI bekommt den vollen Archivpfad (`relativePath`) und antwortet mit ihm — `fullPath` beginnt erst beim Jahresordner und wäre bei zwei Präfixen mit gleichem Rest (`A/2020/x.docx`, `B/2020/x.docx`) doppelt. Pflichtfeld `dateien`. Reisst eine Antwort ab (`aiTruncated`), wird das Paket halbiert und jede Hälfte neu gefragt; reisst sie bei einer einzelnen Datei ab, fällt nur diese zurück. Ein harter Fehler (Pflichtfeld fehlt, Provider-Fehler) beendet die KI-Runde, der Rest fällt auf die Schritte danach zurück.
 
 ## Datums-Resolve-Reihenfolge (pro Datei)
 

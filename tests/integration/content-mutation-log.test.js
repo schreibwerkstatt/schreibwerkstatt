@@ -88,3 +88,24 @@ test('Content-Mutationen: je eine Logzeile mit Ids, Namen und Änderung', async 
   assert.equal((await srv.api('DELETE', `/content/books/${B}`)).status, 200);
   hasLine(take(), new RegExp(`^warn: Buch gelöscht: Buch ${B} «Logbuch 2» durch ${ME}\\.$`));
 });
+
+// Body-Write ohne Stempel überschreibt jeden fremden Stand ohne 409 — erlaubt
+// (Vertrag), aber als warn sichtbar, mit Gerät und Client. Mit Stempel und
+// beim reinen Umbenennen keine solche Zeile.
+test('PAGE_SAVE_UNGUARDED: Body ohne expected_updated_at → warn mit Gerät und Client', async () => {
+  const book = await contentStore.createBook({ name: 'Stempellos' }, { session: { user: { email: ME } } });
+  require('../../db/book-access').grantAccess(book.id, ME, 'owner', ME);
+  const p = (await srv.api('POST', '/content/pages', { book_id: book.id, name: 'S', html: '<p>A</p>' })).json;
+  take();
+  const dev = '0b5c3a1e-6a2f-4c1d-9e1a-5d2c7b9f0a99';
+  const r = await srv.api('PUT', `/content/pages/${p.id}`, { html: '<p>B</p>', device_id: dev, save_reason: 'outbox' });
+  assert.equal(r.status, 200);
+  hasLine(take(), new RegExp(`^warn: PAGE_SAVE_UNGUARDED Seite ${p.id}: Body ohne expected_updated_at, Geraet ${dev} Client session Weg outbox `));
+
+  const g = await srv.api('PUT', `/content/pages/${p.id}`, { html: '<p>C</p>', expected_updated_at: r.json.updated_at });
+  assert.equal(g.status, 200);
+  const rn = await srv.api('PUT', `/content/pages/${p.id}`, { name: 'Neu' });
+  assert.equal(rn.status, 200);
+  const got = take();
+  assert.ok(!got.some(l => /PAGE_SAVE_UNGUARDED/.test(l)), got.join('\n'));
+});

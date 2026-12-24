@@ -60,7 +60,7 @@ export const erzaehlprofilMethods = {
     const parts = [];
     if (d.erzaehlperspektive) parts.push(this.erzaehlprofilPovLabel(d.erzaehlperspektive));
     if (d.erzaehlzeit) parts.push(this.erzaehlprofilTempusLabel(d.erzaehlzeit));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // Kapitel mit erkannter Abweichung (Perspektive ODER Erzählzeit) von der

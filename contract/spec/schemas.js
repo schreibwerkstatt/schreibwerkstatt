@@ -74,7 +74,7 @@ module.exports = {
     updated_at: ts(),
     last_save_id: nul(uuid('Save-Kennung des Writes, der diesen Stand schrieb (kleingeschrieben); null nach einem Write ohne Kennung.')),
     save_match: { enum: ['replay', 'own'], description: 'Nur PUT: `replay` = Wiederholung, nichts geschrieben · `own` = veralteter Stempel, aber der Server-Stand war ein eigener früherer Push.' },
-    merged: { const: true, description: 'Nur PUT mit `base_html`: der Server hat gegen einen fremden Stand kollisionsfrei block-gemergt. `html` ist der neue Stand — lokal übernehmen. Der gemergte Write trägt keine Save-Kennung (`last_save_id: null`): Wiederholung und Nachfolger laufen erneut durch den Merge — Nachfolger mit `base_html` = zuletzt gesendetem Stand.' },
+    merged: { const: true, description: 'Nur PUT mit `base_html`: der Server hat gegen einen fremden Stand kollisionsfrei block-gemergt. `html` ist der neue Stand — lokal übernehmen. Merge auch innerhalb eines Absatzes, solange sich die Änderungen auf Wort-Ebene nicht überlappen. Nach aussen trägt der gemergte Stand keine Save-Kennung (`last_save_id: null`); eine Wiederholung desselben Pushs (gleiche `save_id`) antwortet `save_match: replay` + `merged: true` ohne Write, ein Nachfolger läuft erneut durch den Merge — Nachfolger mit `base_html` = zuletzt gesendetem Stand.' },
   }, ['id', 'book_id', 'name', 'html', 'updated_at', 'last_save_id']),
 
   PageSaveRequest: obj({
@@ -129,6 +129,9 @@ module.exports = {
     revision: ref('Revision'),
     prev: { ...nul(ref('Revision')), description: 'Meta der unmittelbaren Vorgängerin (ohne `body_html`), null bei der ältesten.' },
   }, ['revision']),
+  RestoreRequest: obj({
+    expected_updated_at: nul(ts('Optional: Stempel des Abschnitts, wie der User ihn sah. Veraltet → 409 PAGE_CONFLICT, nichts geschrieben. Ohne Stempel wird überschrieben (bewusst erzwungen).')),
+  }),
   RestoreResponse: obj({ ok: bool(), restored_from: int(), page: ref('Page'), unchanged: bool('true: die Fassung entsprach schon dem gespeicherten Stand (auch bis auf Block-IDs), nichts geschrieben; `page` ist der unveränderte Stand. Fehlt sonst.') }, ['ok', 'restored_from']),
 
   Ok: obj({ ok: { const: true } }, ['ok']),

@@ -32,12 +32,12 @@ page(840201, NOVEL, 'Kapitel 1', '<p>nüchtern nüchtern nüchtern</p>');
 test('bucketHits: je Jahr sortiert, undatierte am Ende', () => {
   const ed = new Map([[1, { year: 2020, monthKey: '2020-05' }], [2, { year: 2006, monthKey: '2006-10' }]]);
   const r = bucketHits(new Map([[1, 2], [2, 5], [3, 1]]), ed);
-  assert.deepEqual(r, { unit: 'jahr', text: '2006: 5 · 2020: 2 · ohne Datum: 1' });
+  assert.deepEqual(r, { unit: 'jahr', text: '2006: 5, 2020: 2, ohne Datum: 1' });
 });
 
 test('bucketHits: alle Treffer in einem Jahr → je Monat', () => {
   const ed = new Map([[1, { year: 2020, monthKey: '2020-05' }], [2, { year: 2020, monthKey: '2020-02' }], [3, { year: 2020, monthKey: '2020-05' }]]);
-  assert.deepEqual(bucketHits(new Map([[1, 1], [2, 4], [3, 2]]), ed), { unit: 'monat', text: '2020-02: 4 · 2020-05: 3' });
+  assert.deepEqual(bucketHits(new Map([[1, 1], [2, 4], [3, 2]]), ed), { unit: 'monat', text: '2020-02: 4, 2020-05: 3' });
 });
 
 for (const regex of [true, false]) {
@@ -47,7 +47,7 @@ for (const regex of [true, false]) {
     assert.equal(r.results.length, 3);
     assert.equal(r.total_matches, 9);
     assert.equal(r.pages_with_matches, 5);
-    assert.equal(r.matches_per_year, '2006: 5 · 2020: 1 · 2026: 2 · ohne Datum: 1');
+    assert.equal(r.matches_per_year, '2006: 5, 2020: 1, 2026: 2, ohne Datum: 1');
     assert.match(r.hint, /mit zeitraum gezielt nachsuchen/);
   });
 }

@@ -582,7 +582,9 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   // Beleg und Kapitel-Querverweis im Passage-HTML werden umgeschlüsselt.
   ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,?,?,?,?)`, 962, 96201, OWNER,
     `<p>Gestrichen <span class="cite" data-src="${src}" data-loc="9">(Q, 1999)</span>, siehe <span class="xref" data-xref="chapter" data-xref-id="9621">Kap</span>.</p>`, iso);
-  ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,NULL,?,'<p>Vom Koautor</p>',?)`, 962, OTHER, iso);
+  // Aktiver Inhalt in einer Passage (fremdes .swbook): fällt beim Import im Sanitizer.
+  ins(`INSERT INTO book_stash (book_id,page_id,user_email,html,created_at) VALUES (?,NULL,?,?,?)`, 962, OTHER,
+    '<div onclick="alert(1)">Vom Koautor</div><script>alert(2)</script><a href="javascript:alert(3)">x</a>', iso);
   // Welt-Fakt: gepflegter Ersatz mit manuellem Kapitel-Bezug + Unterdrückung, die auf ihn zeigt.
   const wf = ins("INSERT INTO world_facts (book_id,kategorie,subjekt,fakt,user_email,manually_edited,updated_at) VALUES (?,'ort','Turm','Der Turm hat sieben Stockwerke',?,1,?)", 962, OWNER, iso);
   ins('INSERT INTO world_fact_chapters (fact_id,chapter_id,manual) VALUES (?,?,1)', wf, 9621);
@@ -648,6 +650,8 @@ test('Werk-Round-Trip: Publikation, Plot, Share, KI-Ergebnis, Chat-Bild, Quelle 
   const stashRows = db.prepare('SELECT page_id, user_email, html FROM book_stash WHERE book_id = ? ORDER BY id').all(nb);
   assert.equal(stashRows.length, 2, 'Ablage reist für alle Mitautoren, nicht nur für den Exportierenden');
   assert.deepEqual(stashRows.map(r => [r.page_id, r.user_email]), [[newPage, OWNER], [null, OWNER]]);
+  assert.match(stashRows[1].html, /Vom Koautor/);
+  assert.doesNotMatch(stashRows[1].html, /<script|onclick|javascript:/i, 'Ablage-Passage läuft durch cleanPageHtml');
 
   const newWf = one("SELECT id FROM world_facts WHERE book_id = ? AND subjekt = 'Turm'", nb).id;
   assert.deepEqual(one('SELECT chapter_id, manual FROM world_fact_chapters WHERE fact_id = ?', newWf), { chapter_id: newChap, manual: 1 });

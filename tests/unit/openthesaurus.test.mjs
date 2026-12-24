@@ -58,7 +58,7 @@ test('lookup: Grundform-Treffer tragen den Grundform-Hinweis auch neben einer St
   assert.equal(r.lemma, 'fügen');
   assert.deepEqual(r.synonyme.map(s => s.wort), ['verbinden', 'zusammenstoppeln']);
   assert.equal(r.synonyme[0].hinweis, 'Grundform: fügen');
-  assert.equal(r.synonyme[1].hinweis, 'Grundform: fügen · umgangssprachlich');
+  assert.equal(r.synonyme[1].hinweis, 'Grundform: fügen, umgangssprachlich');
 });
 
 test('lookup: Bedeutungsgruppen nummeriert, leere Gruppen übersprungen', async () => {

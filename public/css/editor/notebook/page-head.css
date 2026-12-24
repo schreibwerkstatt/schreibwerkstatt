@@ -136,6 +136,13 @@
      Grössen-Containment auf null zusammen. Der manuelle Zoom trägt durch. */
   .page-head--fit-width { max-width: none; }
 
+  /* Lektorat-Split: dort steht das Blatt linksbündig in seiner Spalte
+     (editor/notebook/lektorat.css, `margin: 0`). Zentriert stünde der Kopf um
+     die halbe Restbreite der Spalte versetzt darüber. Breakpoint wie dort. */
+  @media (min-width: 1100px) {
+    .lektorat-split-preview .page-head { margin-inline: 0; }
+  }
+
   /* Gemeinsame Sätze für Lese- und Eingabe-Form. */
   .page-head__kicker,
   .page-head__field--dachzeile .page-head__input {

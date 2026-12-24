@@ -59,6 +59,26 @@ test('Fakten-Q&A: Frage nennt die Entität, Einheit gesetzt, gesperrtes Paar fä
   assert.equal(qa[0].unit, 'fig:a');
 });
 
+test('Fakten-Q&A: Figur mit kurzem Namen («Bo») behält ihren Namen als Suchform', async () => {
+  calls.length = 0;
+  const figs = [{ fig_id: 'b', pk: 9, name: 'Bo', typ: 'nebenfigur' }];
+  reply = (p) => (p.includes('"name":"Bo"') ? { qa: [
+    { frage: 'Wo wohnt Bo?', antwort: 'Bo wohnt in einem Hausboot am Rhein.' },
+  ] } : { qa: [] });
+  const ctx = baseCtx({ factQA: true }, { figRows: figs, figById: new Map(figs.map(f => [f.fig_id, f])) });
+  await buildAiAugmentSamples(ctx);
+  const qa = ctx.samples.filter(s => s.id.startsWith('aiQA|figur:b|'));
+  assert.deepEqual(qa.map(s => s.messages[1].content), ['Wo wohnt Bo?']);
+});
+
+test('Fakten-Q&A: Entität ohne verwertbare Namensform kostet keinen KI-Call', async () => {
+  calls.length = 0;
+  const figs = [{ fig_id: 'x', pk: 10, name: '(Erzähler)', typ: 'randfigur' }];
+  reply = () => ({ qa: [] });
+  await buildAiAugmentSamples(baseCtx({ factQA: true }, { figRows: figs, figById: new Map(figs.map(f => [f.fig_id, f])) }));
+  assert.equal(calls.length, 0);
+});
+
 test('Buchton: Namen und Jahre der Analyse-Antwort müssen bleiben, keine neue Figur', () => {
   const idx = figureIndex(FIGS);
   const orig = 'Anna Keller zieht 1980 nach Olten und lernt dort Peter kennen.';

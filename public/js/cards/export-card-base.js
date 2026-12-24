@@ -181,7 +181,7 @@ export function exportSnapshotSlice() {
       const m = /^__i18n:([a-zA-Z0-9_.-]+)__$/.exec(snap.label || '');
       const label = m ? app.t(m[1]) : snap.label;
       const when = app.formatDate ? app.formatDate(snap.created_at) : snap.created_at;
-      const head = label ? `${base} · ${label}` : base;
+      const head = label ? `${base}, ${label}` : base;
       return `${head} — ${when}`;
     },
 

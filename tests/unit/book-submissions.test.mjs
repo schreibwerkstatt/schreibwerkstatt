@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   SUBMISSION_KINDS, SUBMISSION_STATUSES, SUBMISSION_MATERIALS, CLOSED_SUBMISSION_STATUSES,
-  isFollowUpDue, isSubmissionOpen, submissionBody, draftFromSubmission, submissionCounts,
+  SENT_SUBMISSION_STATUSES, isFollowUpDue, isSubmissionOpen, submissionBody, draftFromSubmission, submissionCounts,
   submissionStatusBadge, submissionStatusOrder, daysBetween, addWeeksIso, submissionDateIssue,
   statusDateDefaults, quickStatusBody, matchesSubmissionFilter, submissionFilterCounts, SUBMISSION_FILTERS,
 } from '../../public/js/book/submissions.js';
@@ -26,6 +26,7 @@ test('Werte-Listen spiegeln den Server', () => {
   assert.deepEqual(SUBMISSION_STATUSES, serverList('STATUSES'));
   assert.deepEqual(SUBMISSION_MATERIALS, serverList('MATERIALS'));
   assert.deepEqual(CLOSED_SUBMISSION_STATUSES, serverList('CLOSED_STATUSES'));
+  assert.deepEqual(SENT_SUBMISSION_STATUSES, serverList('SENT_STATUSES'));
 });
 
 test('Werte-Listen spiegeln den CHECK der Migration', () => {
@@ -184,4 +185,23 @@ test('Leseprobe-Vorgabe: Einheiten und Default spiegeln Server und Paket-Job', a
   assert.equal(submissionLeseprobe({ ...d, leseprobe_n: 99999 }).n, 5000);
   assert.deepEqual(submissionBody({ ...d, recipient: 'X', status: 'gesendet' }).leseprobe, { unit: 'chapters', n: 3 });
   assert.deepEqual(draftFromSubmission({ leseprobe: { unit: 'normseiten', n: 50 } }).leseprobe_n, 50);
+});
+
+test('Versanddatum und Einfrieren nur bei Versand-Status, nicht bei «zurückgezogen»/«keine Antwort»', () => {
+  const today = '2026-12-24';
+  assert.deepEqual(SENT_SUBMISSION_STATUSES, ['gesendet', 'angefordert', 'zusage', 'absage']);
+  assert.deepEqual(statusDateDefaults({}, 'zurueckgezogen', today), {}, 'zurückgezogen: nichts ging heute raus');
+  assert.deepEqual(statusDateDefaults({}, 'keine_antwort', today), {}, 'keine Antwort: Versand liegt zurück');
+  assert.deepEqual(statusDateDefaults({}, 'gesendet', today), { sent_on: today });
+
+  const planned = { status: 'geplant', sent_on: null, snapshot_id: null, updated_at: 'T1' };
+  assert.deepEqual(quickStatusBody(planned, 'zurueckgezogen', today),
+    { status: 'zurueckgezogen', expected_updated_at: 'T1' });
+  assert.deepEqual(quickStatusBody(planned, 'keine_antwort', today),
+    { status: 'keine_antwort', expected_updated_at: 'T1' });
+
+  const draft = draftFromSubmission({ recipient: 'X', kind: 'verlag', status: 'geplant', snapshot_id: null });
+  assert.equal(submissionBody({ ...draft, status: 'zurueckgezogen' }).freeze, false);
+  assert.equal(submissionBody({ ...draft, status: 'keine_antwort' }).freeze, false);
+  assert.equal(submissionBody({ ...draft, status: 'zusage' }).freeze, true);
 });

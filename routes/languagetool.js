@@ -21,6 +21,7 @@
 // Jeder beantwortete Check schreibt eine INFO-Zeile `check …ms` mit Zeichen,
 // Segmenten, Cache-Treffern, Upstream-Anfragen und der laengsten LT-Antwort —
 // so ist die Latenz auch unter der Langsam-Schwelle des Request-Logs messbar.
+// Die Teile-Pruefung (unten) schreibt davor eine eigene INFO-Zeile `teile …ms`.
 //
 // Bindestrich-Zusammensetzungen mit Woerterbuch-Teil («Chilbi-Zelt»): die
 // uebrigen Teile prueft _verifyParts in EINER kleinen LT-Anfrage nach (Urteil je
@@ -241,9 +242,13 @@ router.post('/check', express.json({ limit: '600kb' }), async (req, res) => {
 // Rest-Teile von Zusammensetzungen einzeln pruefen: ein Teil gilt, wenn LT ihn
 // allein ohne Rechtschreib-Treffer laesst. Fehler oder Abbruch → die bis dahin
 // bekannten Urteile; die Zusammensetzung bleibt dann markiert (wie bisher).
+// Die Prüfung läuft synchron vor der Antwort: eine info-Zeile mit Dauer und
+// Teilzahl (anzahl, davon aus dem Speicher) macht ihren Anteil an der
+// Check-Latenz sichtbar.
 async function _verifyParts(parts, { url, language, picky, signal, log }) {
   const ok = new Set();
   if (!parts.size) return ok;
+  const t0 = Date.now();
   const keyOf = (p) => `${language}|${picky ? 1 : 0}|${p}`;
   const open = [];
   for (const p of parts) {
@@ -251,7 +256,10 @@ async function _verifyParts(parts, { url, language, picky, signal, log }) {
     if (v === undefined) open.push(p);
     else if (v) ok.add(p);
   }
-  if (!open.length) return ok;
+  if (!open.length) {
+    log.info(`teile ${Date.now() - t0}ms anzahl=${parts.size} cache=${parts.size} geprueft=0`);
+    return ok;
+  }
   const starts = [];
   let text = '';
   for (const p of open) {
@@ -274,9 +282,10 @@ async function _verifyParts(parts, { url, language, picky, signal, log }) {
       _partVerdicts.set(keyOf(p), good);
       if (_partVerdicts.size > PART_CACHE_MAX) _partVerdicts.delete(_partVerdicts.keys().next().value);
     }
-    log.info(`teile geprueft=${open.length} ok=${open.length - flagged.size}`);
+    log.info(`teile ${Date.now() - t0}ms anzahl=${parts.size} cache=${parts.size - open.length} `
+      + `geprueft=${open.length} ok=${open.length - flagged.size}`);
   } catch (e) {
-    if (!signal.aborted) log.warn(`teile-pruefung fehlgeschlagen: ${e.message}`);
+    if (!signal.aborted) log.warn(`teile-pruefung fehlgeschlagen nach ${Date.now() - t0}ms anzahl=${open.length}: ${e.message}`);
   }
   return ok;
 }

@@ -705,6 +705,14 @@ Konsumenten: Revisionszeile, Revisions-Viewer, Fassungen-Tabelle. Präsenz-Pips 
 
 ---
 
+## Mitschreibende im Abschnitt
+
+**Jede Anzeige «wer ausser mir bearbeitet gerade diesen Abschnitt»** ist `<span x-page-copresence="pageId"></span>` ([public/js/page-copresence.js](public/js/page-copresence.js), CSS [components/page-copresence.css](public/css/components/page-copresence.css)). Element leer lassen; die Direktive liest `$store.collab.livePresenceByPage`, zählt andere User je Konto einmal (eigene Zweitgeräte meldet der Multi-Device-Banner des Notebooks) und schreibt bis zu drei `.presence-pip` (Optik der Abschnittsliste) plus «Anna schreibt hier mit» / «Anna und Ben schreiben hier mit» / «3 Personen schreiben hier mit» (`presence.coedit.*`, Anzahl über `tn`). Ohne Mitschreibende bleibt das Element verborgen. Wer nur wissen muss, ob jemand mitschreibt, fragt `hasCoEditors(pageId)` (Co-Edit-Takt des Notebook-Autosaves) statt die Presence-Rows selbst zu filtern.
+
+Konsumenten: Notebook-Kopf (`editor-notebook.html`), Bucheditor-Abschnittskopf (`book-editor.html`). Die Ankunft eines Mitschreibenden meldet weiter der Collab-Toast. Gegated: [page-copresence-single-place.test.mjs](tests/unit/page-copresence-single-place.test.mjs).
+
+---
+
 ## Semantisches Treffer-Feedback
 
 **Jede explizite Relevanz-/Belegbewertung eines semantischen Kandidaten** ist `<span x-semantic-feedback="hit.feedback"></span>` ([public/js/semantic-feedback.js](public/js/semantic-feedback.js), CSS [components/semantic-feedback.css](public/css/components/semantic-feedback.css)). Element leer lassen; die Direktive erzeugt die beiden `.icon-btn icon-btn--ghost` mit `thumbs-up`/`thumbs-down`, `aria-pressed`, Fehlerzustand und markiert lernwertige unsichere Treffer. Erneuter Klick nimmt das Label zurück (`1` relevant / `-1` irrelevant / `0` gelöscht). Buch und Metadaten kommen aus dem Treffer, nicht aus separat gepflegtem Karten-State. Das Event `semantic-feedback-changed` steht für fachliche Folgeaktionen (z. B. Ignorieren eines Redundanzpaars) zur Verfügung. Konsumenten: semantische Suche, Beat-/Motiv-Fundstellen, Redundanz-Radar. Beat-Popover und Motiv-Detail rendern ihre Zeile als Fragment (`@include plot-occ-row` / `motiv-occ-row`), einmal für Belege und einmal in der eingeklappten Liste «vom Lernmodell ausgeblendet» (`collapsible`, unter den Belegen). Chat-Antworten behalten ihr eigenes `chat-feedback`, weil sie keine Kandidatenmetadaten haben. Gegated: [semantic-feedback-single-place.test.mjs](tests/unit/semantic-feedback-single-place.test.mjs).
@@ -2624,7 +2632,7 @@ Nur in Sidebar-Tree verwendet. Bei neuer hierarchischer Liste: erst prüfen, ob 
 
 **Pure Layout-Helfer** (in [ereignisse-card.js](public/js/cards/ereignisse-card.js), getestet in [ereignisse-card-filter.test.mjs](tests/unit/ereignisse-card-filter.test.mjs)):
 - `buildTimelineItems(events)` — nur Events mit `datum_year` werden Achsen-Items; `id` = Listen-Index.
-- `layoutBandItems(items)` — Punkte je Kalenderjahr zu Säulen bündeln und von Spur 0 (Baseline) aufwärts stapeln; x in Prozent (Repräsentant = frühestes Event des Jahres, behält Boundary 0 %/100 %). Spannen liegen vorab als Balken auf den untersten Spuren (`baseLane`), Punkte stapeln darüber. Höhe gedeckelt bei `maxLanes` (Default 6): läuft eine Säule über, **ersetzt** EIN `kind:'more'`-Marker („+N"-Chip) die oberste Zelle — kollidiert nicht mehr mit Achse/Marker. Kein stilles Wegschneiden — jedes Event zählt in den Count, Klick springt zum ersten in der Liste.
+- `layoutBandItems(items)` — Punkte je Kalenderjahr zu Säulen bündeln und von Spur 0 (Baseline) aufwärts stapeln; x in Prozent (Repräsentant = frühestes Event des Jahres, behält Boundary 0 %/100 %). Spannen liegen vorab als Balken auf den untersten Spuren (`baseLane`, höchstens `maxRangeLanes` = ein Drittel; mehr gleichzeitige Spannen teilen die oberste Spannen-Spur), Punkte stapeln darüber; kein Marker liegt über `maxLanes` (Default 12). Läuft eine Säule über, **ersetzt** EIN `kind:'more'`-Marker („+N"-Chip) die oberste Zelle — kollidiert nicht mehr mit Achse/Marker. Kein stilles Wegschneiden — jedes Event zählt in den Count; der Chip trägt seine Jahre (`yearFrom`/`yearTo`, beim Verschmelzen vereinigt), und ein Klick zoomt Band und Liste auf diesen Zeitraum (Filter `jahrVon`/`jahrBis`, Chip mit × in der Filterleiste).
 - `bandAxisTicks(bounds)` — „nette" Jahres-Ticks (Schrittweite 1/2/5/10/…).
 - `buildBandModel(events)` — fügt die drei zusammen; in der Karte über `memoizeByIdentity` an die gefilterte Liste gebunden.
 
@@ -3859,6 +3867,7 @@ Struktur: 8 thematische Subfolder unter [public/css/](public/css/) + Root-Solit�
 | [components/icons.css](public/css/components/icons.css) | `.icon`-Klasse, SVG-Sprite-Konsumenten. |
 | [components/job-toast.css](public/css/components/job-toast.css) | `.job-toast` (Job-Done-Floater). |
 | [components/user-chip.css](public/css/components/user-chip.css) | Personen-Chip; Markup setzt `x-user-chip`. Siehe „Personen-Chip". |
+| [components/page-copresence.css](public/css/components/page-copresence.css) | Mitschreibende im Abschnitt; Markup setzt `x-page-copresence`. Siehe „Mitschreibende im Abschnitt". |
 | [components/semantic-feedback.css](public/css/components/semantic-feedback.css) | Treffer-Feedback für semantische Lernaufgaben; Markup + Mechanik setzt `x-semantic-feedback`. Siehe „Semantisches Treffer-Feedback". |
 | [components/feature-tiles.css](public/css/components/feature-tiles.css) | Palette (Hero/Overlay/Panel/Item), Quick-Pills. |
 | [components/tooltip.css](public/css/components/tooltip.css) | `.tip-layer` / `.tip-bubble` / `.tip-arrow` für `[data-tip]`. |

@@ -27,12 +27,7 @@ export const appCollabLockMethods = {
       if (r.status === 423) {
         if (!this.editMode || this.currentPage?.id !== pageId) return null;
         const body = await r.json().catch(() => ({}));
-        this.$store.collab.foreignEditLock = {
-          user_email: body.locked_by_email || null,
-          user_display_name: this.userDisplayName?.(body.locked_by_email) || body.locked_by_email,
-          expires_at: body.expires_at || null,
-          reason: body.reason || 'lektorat',
-        };
+        this.$store.collab.foreignEditLock = this._foreignLockFrom(pageId, body);
         return null;
       }
       if (!r.ok) return null;
@@ -61,15 +56,19 @@ export const appCollabLockMethods = {
       if (r.status === 423) {
         // Anderer User hat in der Zwischenzeit (Hard-Pfad: 'lektorat') uebernommen.
         const body = await r.json().catch(() => ({}));
-        this.$store.collab.foreignEditLock = {
-          user_email: body.locked_by_email || null,
-          user_display_name: this.userDisplayName?.(body.locked_by_email) || body.locked_by_email,
-          expires_at: body.expires_at || null,
-          reason: body.reason || 'lektorat',
-        };
+        this.$store.collab.foreignEditLock = this._foreignLockFrom(pageId, body);
         this.$store.collab._currentEditLock = null;
         if (this.$store.collab._lockHeartbeatTimer) clearInterval(this.$store.collab._lockHeartbeatTimer);
         this.$store.collab._lockHeartbeatTimer = null;
+        return;
+      }
+      // Lock weg: der Lock gilt je Konto, und ein anderer eigener Tab (oder ein
+      // zweites Gerät) hat beim Schliessen seines Edits genau diesen gelöscht
+      // (db/book-access.js#releaseLock). Noch im Edit auf dem Abschnitt → neu
+      // holen; `_acquireEditLock` startet dabei einen frischen Heartbeat.
+      if (r.status === 404) {
+        this.$store.collab._currentEditLock = null;
+        if (this.editMode && this.currentPage?.id === pageId) await this._acquireEditLock(pageId);
         return;
       }
       if (!r.ok) return;
@@ -78,12 +77,26 @@ export const appCollabLockMethods = {
     } catch {}
   },
 
+  // Hinweis-State eines fremden Locks. `pageId` bindet ihn an den Abschnitt:
+  // das Banner (editor-notebook.html) zeigt ihn nur dort und nur im Edit.
+  _foreignLockFrom(pageId, body) {
+    return {
+      pageId,
+      user_email: body.locked_by_email || null,
+      user_display_name: this.userDisplayName?.(body.locked_by_email) || body.locked_by_email,
+      expires_at: body.expires_at || null,
+      reason: body.reason || 'lektorat',
+    };
+  },
+
   _releaseEditLock(pageId) {
     if (this.$store.collab._lockHeartbeatTimer) {
       clearInterval(this.$store.collab._lockHeartbeatTimer);
       this.$store.collab._lockHeartbeatTimer = null;
     }
     this.$store.collab._currentEditLock = null;
+    // Der Hinweis auf einen fremden Lock gehört zur Session, die hier endet.
+    this.$store.collab.foreignEditLock = null;
     this._deleteEditLock(pageId);
   },
 

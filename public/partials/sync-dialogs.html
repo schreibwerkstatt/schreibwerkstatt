@@ -74,16 +74,25 @@
           <div class="dialog-shell__actions confirm-dialog-actions">
             <button type="button" class="confirm-dialog-btn confirm-dialog-btn--cancel" @click="close()" x-text="t('common.cancel')"></button>
             <template x-if="prov.card.pushDialogCanPublish()">
-              <button type="button" class="confirm-dialog-btn" :disabled="!prov.card.pushDialog.scheduleAt"
+              <button type="button" class="confirm-dialog-btn"
+                      :disabled="!!prov.card.pushDialog.loading || !prov.card.pushDialog.scheduleAt"
                       @click="prov.card.confirmPushDialog('schedule')"
                       x-text="t('sync.push.schedule')"></button>
             </template>
             <template x-if="prov.card.pushDialogCanPublish()">
-              <button type="button" class="confirm-dialog-btn" @click="prov.card.confirmPushDialog('now')"
+              <button type="button" class="confirm-dialog-btn" :disabled="!!prov.card.pushDialog.loading"
+                      @click="prov.card.confirmPushDialog('now')"
                       x-text="t('sync.push.publishNow')"></button>
             </template>
-            <template x-if="prov.card.pushDialog.hasLocalChange">
-              <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary" @click="prov.card.confirmPushDialog('draft')"
+            <!-- Steht immer an derselben Stelle, auch ohne lokale Änderung
+                 (dann gesperrt): sonst rückte «Pushen und veröffentlichen» an
+                 den Platz des hervorgehobenen Knopfs und würde aus Gewohnheit
+                 gedrückt. -->
+            <template x-if="prov.card.pushDialog.hasLocalChange || prov.card.pushDialogCanPublish()">
+              <button type="button" class="confirm-dialog-btn confirm-dialog-btn--primary"
+                      :disabled="!!prov.card.pushDialog.loading || !prov.card.pushDialog.hasLocalChange"
+                      :data-tip="!prov.card.pushDialog.loading && !prov.card.pushDialog.hasLocalChange ? t('sync.push.nothingToPush') : null"
+                      @click="prov.card.confirmPushDialog('draft')"
                       x-text="t(prov.card.pushDialog.linked
                         ? (prov.card.pushDialog.remoteState === 'published' ? 'sync.push.updateLive' : 'sync.push.update')
                         : 'sync.push.createDraft')"></button>

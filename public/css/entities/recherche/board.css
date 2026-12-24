@@ -127,11 +127,19 @@ textarea.recherche-input { resize: vertical; min-height: 2.75rem; }
 /* Anriss der zugeklappten Zeile: dieselbe Spalte wie der Zeilenkörper. */
 .research-item-preview { display: flex; flex-direction: column; gap: var(--space-sm); }
 
+/* Kopf bricht nie um: nur der Titel schrumpft (umbricht im eigenen Button),
+   Haken, Badges und Zeilen-Ende (`.row-end`) bleiben fest — sonst rutscht bei
+   schmaler Karte (Chat offen) ⋯ + Chevron allein auf eine neue Zeile. */
 .research-item-head {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
-  flex-wrap: wrap;
+}
+.research-item-head > * { flex-shrink: 0; }
+.research-item-head > .research-item-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Hue-getriebener Badge (DESIGN.md): Layout hier, Hintergrund/Text liefert

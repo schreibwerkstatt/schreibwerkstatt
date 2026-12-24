@@ -115,7 +115,7 @@ export const SCHEMA_IDEEN_CHAT_CLASSIC = {
 
 function _classicToolLines() {
   return IDEEN_CHAT_PROPOSE_TOOLS.filter(t => t.name !== 'final_answer').map(t => {
-    const props = Object.entries(t.input_schema.properties).map(([k, v]) => `    · ${k}: ${v.description}`);
+    const props = Object.entries(t.input_schema.properties).map(([k, v]) => `    - ${k}: ${v.description}`);
     return [`  werkzeug "${t.name}": ${t.description}`, ...props].join('\n');
   });
 }

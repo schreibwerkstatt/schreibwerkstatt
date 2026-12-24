@@ -79,27 +79,31 @@ export function computeWritingTimeGrid(writingRows, todayLocal = new Date()) {
 }
 
 // Wochentags-Muster: Ø Schreibminuten je Kalendertag des Wochentags (Mo..So).
-// Nenner sind ALLE Kalendertage dieses Wochentags von `fromIso` (ohne Zeitraum:
-// erster Schreibtag) bis `toIso` bzw. heute — ein Tag ohne Schreiben zaehlt als
-// 0 min. Eine Summe verzerrte: in 30 Tagen kommt ein Wochentag 4- oder 5-mal vor.
+// Nenner sind ALLE Kalendertage dieses Wochentags ab max(`fromIso`, erster
+// Schreibtag) bis `toIso` bzw. heute — ein Tag ohne Schreiben zaehlt als 0 min,
+// Tage vor dem ersten Schreibtag zaehlen nicht (ein Zeitraum «letztes Jahr» bei
+// zwei Monaten Schreibhistorie verduennte den Schnitt sonst um den Faktor 6).
+// Erster Schreibtag: `opts.firstActiveIso` (die Karte gibt ihn aus der ganzen
+// Reihe, nicht nur aus dem Zeitfenster), sonst der erste aktive Tag in `writingRows`. Eine Summe verzerrte: in 30 Tagen kommt ein Wochentag 4- oder 5-mal vor.
 // Heute zaehlt mit (sonst fehlte seine Schreibzeit in den Balken), anders als bei
 // der Ziel-Quote, die nur abgeschlossene Tage bewertet.
 // minutes = Ø je Vorkommen, totalMinutes = Summe, occurrences = Kalendertage im
 // Nenner, days = aktive Tage, pct = Anteil am Maximum (Balkenhoehe).
-export function computeWeekdayPattern(writingRows, fromIso = null, toIso = null, todayLocal = new Date()) {
+export function computeWeekdayPattern(writingRows, fromIso = null, toIso = null, todayLocal = new Date(), opts = {}) {
   const secByDate = secondsByDate(writingRows);
   const today = localIsoDate(new Date(todayLocal));
   const sec = [0, 0, 0, 0, 0, 0, 0];   // Index 0 = Mo ... 6 = So
   const days = [0, 0, 0, 0, 0, 0, 0];
   const occ = [0, 0, 0, 0, 0, 0, 0];
-  let first = fromIso;
+  let firstActive = opts.firstActiveIso || null;
   for (const [iso, s] of secByDate) {
     if (s <= 0) continue;
-    if (!fromIso && (!first || iso < first)) first = iso;
+    if (!opts.firstActiveIso && (!firstActive || iso < firstActive)) firstActive = iso;
     const idx = isoWeekdayMon(iso);
     sec[idx] += s;
     days[idx] += 1;
   }
+  const first = fromIso && firstActive && fromIso > firstActive ? fromIso : (firstActive || null);
   const last = toIso && toIso < today ? toIso : today;
   if (first && first <= last) {
     // Volle Wochen auf einmal, den Rest tageweise (lange Historie ohne Zeitraum).
@@ -122,17 +126,20 @@ export function computeWeekdayPattern(writingRows, fromIso = null, toIso = null,
 
 // Tagesziel-Trefferquote je Wochentag (Mo..So): an wie vielen dieser Wochentage
 // im Zeitraum das Tagesziel erreicht wurde. Nenner sind ALLE Kalendertage des
-// Wochentags von `fromIso` (ohne Zeitraum: erster Schreibtag) bis gestern bzw.
-// `toIso` — ein Tag ohne Schreiben ist ein verfehlter Tag, keiner ohne Daten.
+// Wochentags ab max(`fromIso`, erster Schreibtag) bis gestern bzw. `toIso` — ein
+// Tag ohne Schreiben ist ein verfehlter Tag, Tage vor dem ersten Schreibtag
+// zaehlen nicht (gleiche Regel wie computeWeekdayPattern). Erster Schreibtag:
+// `opts.firstActiveIso`, sonst der erste aktive Tag in `writingRows`.
 // Heute zaehlt nicht mit, er ist noch nicht vorbei. Treffer: Sekunden >= Ziel,
 // dieselbe Regel wie computeGoalAttainment. Ohne Ziel: null.
-export function computeWeekdayGoalRate(writingRows, goalMinutes, fromIso = null, toIso = null, todayLocal = new Date()) {
+export function computeWeekdayGoalRate(writingRows, goalMinutes, fromIso = null, toIso = null, todayLocal = new Date(), opts = {}) {
   const goalSec = Math.max(0, Math.round(Number(goalMinutes) || 0)) * 60;
   if (goalSec <= 0) return null;
   const secByDate = secondsByDate(writingRows);
   const yesterday = isoAddDays(localIsoDate(new Date(todayLocal)), -1);
-  let first = fromIso;
-  if (!first) for (const [iso, s] of secByDate) if (s > 0 && (!first || iso < first)) first = iso;
+  let firstActive = opts.firstActiveIso || null;
+  if (!firstActive) for (const [iso, s] of secByDate) if (s > 0 && (!firstActive || iso < firstActive)) firstActive = iso;
+  const first = fromIso && firstActive && fromIso > firstActive ? fromIso : (firstActive || null);
   const last = toIso && toIso < yesterday ? toIso : yesterday;
   const days = [0, 0, 0, 0, 0, 0, 0], hits = [0, 0, 0, 0, 0, 0, 0];
   if (first && first <= last) {

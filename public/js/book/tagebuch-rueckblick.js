@@ -393,7 +393,7 @@ export const tagebuchRueckblickMethods = {
     if (n) parts.push(this.rbCountLabel(n));
     if (e?.created_at) parts.push(window.__app.t('rueckblick.createdAt', { date: this.rueckblickEntryDate(e.created_at) }));
     if (e?.model) parts.push(e.model);
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // ── History (Metadaten aller Läufe; Ergebnis lazy pro Eintrag) ─────────────

@@ -24,7 +24,7 @@ router.get('/:book_id', aclParamGuard('viewer'), async (req, res) => {
     const result = await computeDruckreife(req.bookId, {
       userEmail: sessionEmail(req), role: req.bookRole, ctx: req, target,
     });
-    logger.info(`Druckreife (${target}): ${result.scope.pages} Abschnitte, ${result.counts.block} blockierend, ${result.counts.hint} Hinweise (${Date.now() - t0} ms)`);
+    logger.info(`Druckreife (${target}): ${result.scope.pages} Abschnitte, ${result.counts.block} blockierend, ${result.counts.hint} Hinweise${result.scanCached ? ', Textscan aus Cache' : ''} (${Date.now() - t0} ms)`);
     res.json(result);
   } catch (e) {
     logger.error(`Druckreife fehlgeschlagen: ${e.message}`);

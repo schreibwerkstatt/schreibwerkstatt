@@ -13,7 +13,7 @@ const { toIntId } = require('../../lib/validate');
 const { resolveChapterBookId } = require('../../lib/content-ownership');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { setContext } = require('../../lib/log-context');
-const { jsonBody, NAME_MAX, REVALIDATE_CACHE_CONTROL, _validDeviceId, _logToken, _logStamp, _saveSuffix, _deviceTokenLabel, _guardPage, _fail, _sendSanitizeFailed, _publicPayload } = require('./shared');
+const { _clientLabel, jsonBody, NAME_MAX, REVALIDATE_CACHE_CONTROL, _validDeviceId, _logToken, _logStamp, _saveSuffix, _deviceTokenLabel, _guardPage, _fail, _sendSanitizeFailed, _publicPayload, _pageConflictPayload } = require('./shared');
 const { htmlToPlainText } = require('../../lib/html-text');
 const { mergeAgainstServer } = require('../../lib/page-merge');
 const { replayIdempotent, rememberIdempotent } = require('../../lib/idempotency');
@@ -40,12 +40,13 @@ function _noteConflict(email, bookId, req, outcome, conflict) {
 // der Blöcke, die beide Seiten verschieden geändert haben). Ein erneuter
 // fremder Write zwischen Lesen und Schreiben wirft wieder PAGE_CONFLICT.
 //
-// Der gemergte Write trägt KEINE Save-Kennung: sein Stand enthält fremde
-// Blöcke, die der Client erst mit der Antwort sieht. Ginge die verloren und
-// käme ein späterer Push desselben Schreibers mit dieser Kennung in
-// `own_save_ids`, nähme der Server ihn als «eigenen Nachfolger» an und
-// überschriebe die fremden Blöcke still. Ohne Kennung läuft jede Wiederholung
-// bzw. jeder Nachfolger erneut in den Merge — idempotent, nichts geht verloren.
+// Die Save-Kennung des Pushs geht als `merged_save_id` mit (Facade:
+// localdb-save-ids.js): eine Wiederholung desselben Pushs (Antwort verloren)
+// ist damit ein Replay — nichts geschrieben, Antwort wieder `merged: true`.
+// Als «eigener Vorgänger» (`own_save_ids`) zählt der gemergte Stand nie: er
+// enthält fremde Blöcke, die der Client erst mit der Antwort sieht; ein
+// Nachfolger läuft darum erneut in den Merge. Nach aussen bleibt
+// `last_save_id` dafür `null`.
 async function _mergeStaleWrite(pageId, req) {
   const current = await contentStore.loadPage(pageId, req);
   const { html, conflicts } = await mergeAgainstServer({
@@ -54,7 +55,7 @@ async function _mergeStaleWrite(pageId, req) {
     remoteHtml: current.html || '',
   });
   if (conflicts.length) return { conflicts };
-  const body = { ...req.body, html, expected_updated_at: current.updated_at, save_id: null, own_save_ids: [] };
+  const body = { ...req.body, html, expected_updated_at: current.updated_at, save_id: null, merged_save_id: req.body.save_id || null, own_save_ids: [] };
   delete body.base_html;
   const saved = await contentStore.savePage(pageId, body, req);
   return { saved: { ...saved, merged: true } };
@@ -118,6 +119,8 @@ function register(router) {
     // jüngsten OWN_SAVE_IDS_MAX gekürzt; alles andere fällt weg und der Save
     // läuft wie ohne Kennung.
     if (req.body) {
+      // Nur der Server-Merge setzt `merged_save_id` (_mergeStaleWrite).
+      delete req.body.merged_save_id;
       const norm = (s) => (_validDeviceId(s) ? s.toLowerCase() : null);
       req.body.save_id = norm(req.body.save_id);
       req.body.own_save_ids = Array.isArray(req.body.own_save_ids)
@@ -136,6 +139,12 @@ function register(router) {
       // Jeder Save auf `info`, auch Routine-Autosaves — sonst ist nicht rekonstruierbar,
       // wann welcher Abschnitt wie geschrieben wurde (Prod: ~40, Spitze ~120 Saves/Tag).
       if (typeof req.body?.html === 'string') {
+        // Body-Write ohne Stempel überschreibt jeden fremden Stand ohne 409.
+        // Bleibt erlaubt (Client-Vertrag: `expected_updated_at` ist optional),
+        // wird aber sichtbar: welches Gerät/welcher Client schreibt so?
+        if (!req.body.expected_updated_at) {
+          logger.warn(`PAGE_SAVE_UNGUARDED Seite ${pageId}: Body ohne expected_updated_at, Geraet ${req.body?.device_id || '-'} Client ${_clientLabel(req)} Weg ${_logToken(req.body?.save_reason)} Quelle ${_logToken(req.body?.source)}.`);
+        }
         logger.info(`PAGE_SAVE Seite ${pageId}: Geraet ${req.body?.device_id || '-'} Tab ${_logToken(req.body?.client_tab)} SW ${_logToken(req.body?.client_sw)} Weg ${_logToken(req.body?.save_reason)} erwartete ${_logStamp(req.body?.expected_updated_at)}, neu ${saved?.updated_at || '-'}${_saveSuffix(saved)}.`);
       } else {
         // Umbenennen/Verschieben ohne Body: keine Revision, kein PAGE_SAVE —
@@ -182,19 +191,9 @@ function register(router) {
         // und Outbox — die Device-ID allein ist in allen Tabs gleich.
         _noteConflict(email, bookId, req, 'rejected', conflict);
         logger.info(`PAGE_CONFLICT Seite ${pageId}: Geraet ${req.body?.device_id || '-'} Tab ${_logToken(req.body?.client_tab)} SW ${_logToken(req.body?.client_sw)} Weg ${_logToken(req.body?.save_reason)} erwartete ${_logStamp(req.body?.expected_updated_at)}, Server ${conflict.serverUpdatedAt} (Geraet ${conflict.serverEditorDevice || conflict.serverEditorEmail || '-'})${mergeConflicts ? `, Merge: ${mergeConflicts.length} Block-Kollision(en)` : ''}.`);
-        return res.status(409).json({
-          error_code: 'PAGE_CONFLICT',
-          server_updated_at: conflict.serverUpdatedAt || null,
-          server_editor_email: conflict.serverEditorEmail || null,
-          server_editor_name: conflict.serverEditorDisplay || conflict.serverEditorEmail || null,
-          // Eigenes Zweit-Geraet statt fremder User: der Editor formuliert das
-          // Konflikt-Banner danach.
-          server_is_self: !!email && conflict.serverEditorEmail === email,
-          server_editor_device: conflict.serverEditorDevice || null,
-          // Nur wenn der Client `base_html` schickte: der Server-Merge fand
-          // echte Block-Kollisionen (data-bid) und hat nichts geschrieben.
-          ...(mergeConflicts ? { merge_conflicts: mergeConflicts } : {}),
-        });
+        // `merge_conflicts` nur wenn der Client `base_html` schickte: der
+        // Server-Merge fand echte Block-Kollisionen (data-bid), nichts geschrieben.
+        return res.status(409).json(_pageConflictPayload(conflict, email, mergeConflicts ? { merge_conflicts: mergeConflicts } : {}));
       }
       if (_sendSanitizeFailed(res, e)) return;
       _fail(res, e, 'PUT /content/pages/:id');

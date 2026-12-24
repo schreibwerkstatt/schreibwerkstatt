@@ -134,7 +134,7 @@ function _links(sources, opts) {
   const text = entries.map(e => {
     const ctx = context(e.src);
     const extra = _extraUrl(e.src);
-    return `- ${label(e.src)}${ctx ? ` (${ctx})` : ''}: ${locatorUrl(e.src)}${extra ? ` · ${extra}` : ''}`;
+    return `- ${label(e.src)}${ctx ? ` (${ctx})` : ''}: ${locatorUrl(e.src)}${extra ? `, ${extra}` : ''}`;
   }).join('\n');
   // Nur http(s) wird zum Link — eine importierte oder getippte Adresse kann
   // `javascript:` oder schemalos sein und steht dann als Text da.
@@ -146,7 +146,7 @@ function _links(sources, opts) {
       const head = _isHttp(url)
         ? `<a href="${escHtml(url)}">${escHtml(label(e.src))}</a>${ctx ? ` (${escHtml(ctx)})` : ''}`
         : `${escHtml(label(e.src))}${ctx ? ` (${escHtml(ctx)})` : ''}: ${escHtml(url)}`;
-      return `<li>${head}${extra ? ` · ${_linkOrText(extra)}` : ''}</li>`;
+      return `<li>${head}${extra ? `, ${_linkOrText(extra)}` : ''}</li>`;
     }).join('')}</ul>`
     : '';
   return { text, html, skipped: sources.length - entries.length };

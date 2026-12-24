@@ -109,16 +109,21 @@
   text-align: left;
 }
 
-/* Aussage + Marken + Chevron in einer Zeile. */
-/* Zeilen-Kopf: Aussage, Tags und Zeilen-Ende (`.row-end`) vertikal mittig
-   (DESIGN.md «Zeilen-Ende»). */
+/* Zeilen-Kopf: Aussage, Tags und Zeilen-Ende (`.row-end`) in einer Zeile,
+   vertikal mittig (DESIGN.md «Zeilen-Ende»). Bricht nie um: nur die Aussage
+   schrumpft (umbricht im eigenen Knopf), Marken und Zeilen-Ende bleiben fest —
+   sonst rutscht auf schmaler Karte ⋯ + Chevron allein auf eine neue Zeile. */
 .weltfakten-row-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-xs);
 }
-.weltfakten-row-line > .weltfakten-fakt { flex: 1 1 16em; }
+.weltfakten-row-line > * { flex-shrink: 0; }
+.weltfakten-row-line > .weltfakten-fakt {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 /* «Gepflegt»: vom Autor angelegt/geändert, die Analyse lässt den Fakt stehen. */
 .weltfakten-manual-tag {

@@ -153,6 +153,7 @@ export function mountStandaloneFocus(opts: MountOptions): Promise<FocusHandle>;
 // (contract/openapi.json → PUT /content/pages/{page_id}); eine Schale braucht
 // ihn nur noch für die Konflikt-Ansicht (Entscheidung pro Block).
 
+/** `tag: '#text'` = loser Inhalt ausserhalb von Blöcken (Text, Inline-Knoten), als Pseudo-Block mitgeführt. Ändern beide Seiten denselben Block an verschiedenen Stellen, mergt `mergeBlocks` auf Wort-Ebene still. */
 export interface Block { bid: string; tag: string; html: string; }
 export interface MergedEntry extends Block {
   conflict?: { local_html: string | null; remote_html: string | null; base_html: string | null };

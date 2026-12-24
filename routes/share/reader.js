@@ -254,7 +254,7 @@ function register(router) {
       config_json: configJson,
       layout_class: layoutClass,
       article_class: articleStyleClass(link.book_id),
-      title: escHtml(isBook ? content.title : `${content.title} · ${link.book_name}`),
+      title: escHtml(isBook ? content.title : `${content.title} – ${link.book_name}`),
       book_name: escHtml(isBook ? '' : (link.book_name || '')),
       target_name: escHtml(content.title),
       // Dachzeile publizistischer Beitraege (nur Seiten-Share, sonst leer):

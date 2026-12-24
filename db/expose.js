@@ -28,6 +28,9 @@ function _row(r) {
     model: r.model || null,
     created_at: r.created_at,
     updated_at: r.updated_at,
+    // Zuletzt gegen den Buchstand bestätigt (unveränderte Eingabe, Mig 417);
+    // ohne Bestätigung der Erstellzeitpunkt. Grundlage von «Exposé veraltet».
+    checked_at: r.checked_at || r.created_at,
   };
 }
 
@@ -51,16 +54,23 @@ const _setEdited = db.prepare(
    WHERE id = ? AND book_id = ? AND user_email = ?`
 );
 const _delete = db.prepare(`DELETE FROM book_exposes WHERE id = ? AND book_id = ? AND user_email = ?`);
+const _touchChecked = db.prepare(
+  `UPDATE book_exposes SET checked_at = ${NOW_ISO_SQL} WHERE id = ?`
+);
 const _setWarn = db.prepare(
   `UPDATE book_exposes SET warnungen_json = ? WHERE id = ? AND book_id = ? AND user_email = ?`
 );
 
 /** Neuer Lauf in die Historie. Trägt die jüngste Zeile dieselbe Signatur
- *  (unveränderte Eingabe), entsteht keine zweite: Rückgabe `{ id, unchanged: true }`. */
+ *  (unveränderte Eingabe), entsteht keine zweite: Rückgabe `{ id, unchanged: true }`;
+ *  die bestehende Zeile gilt dann als jetzt bestätigt (`checked_at`). */
 function insertExpose({ bookId, userEmail, profil, basis, sig, result, warnungen, model }) {
   const email = requireUserEmail(userEmail, 'expose');
   const latest = _latest.get(bookId, email);
-  if (latest && latest.sig === sig) return { id: latest.id, unchanged: true };
+  if (latest && latest.sig === sig) {
+    _touchChecked.run(latest.id);
+    return { id: latest.id, unchanged: true };
+  }
   const r = _insert.run(bookId, email, profil, basis, sig, JSON.stringify(result),
     JSON.stringify(warnungen || []), model || null);
   return { id: Number(r.lastInsertRowid), unchanged: false };

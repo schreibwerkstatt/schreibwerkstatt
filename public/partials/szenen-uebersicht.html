@@ -43,7 +43,7 @@
                     :aria-pressed="isFigurFilter(f.id)"
                     @click="toggleFigurFilter(f.id)"
                     :data-tip="f.wenig ? $app.t('szenen.wenigHint') : null"
-                    x-text="f.name + ' · ' + f.total"></button>
+                    x-text="f.name + ', ' + f.total"></button>
           </template>
         </div>
       </div>
@@ -58,7 +58,7 @@
                     :disabled="p.pageId == null || p.chapterId == null"
                     @click="toggleSeiteFilter(p)"
                     :data-tip="p.kapitel"
-                    x-text="p.name + ' · ' + p.total"></button>
+                    x-text="p.name + ', ' + p.total"></button>
           </template>
         </div>
       </div>

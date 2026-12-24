@@ -53,7 +53,7 @@
         </template>
         <div class="ablage-item-foot">
           <span x-show="entry.user_email" x-user-chip="entry.user_email"></span>
-          <span class="ablage-item-meta" x-text="ablageDate(entry) + ' · ' + $app.tn('ablage.chars', entry.chars)"></span>
+          <span class="ablage-item-meta" x-text="ablageDate(entry) + ', ' + $app.tn('ablage.chars', entry.chars)"></span>
           <span class="badge badge--sm badge-ok" x-show="entry.inserted_at" x-text="$app.t('ablage.inserted')" :data-tip="ablageInsertedLabel(entry)"></span>
           <!-- mousedown.prevent: Caret bzw. Markierung bleiben im Editor, dort wird eingefügt. -->
           <button type="button" class="btn-compact ablage-item-insert"

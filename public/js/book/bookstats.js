@@ -63,7 +63,7 @@ function _avgBadges(s, metricLabel, fmtAvg, bucket) {
     }
   }
   const label = t('bookstats.avgTitle', { days: s.spanDays })
-    + (bucket === 'day' ? '' : ' · ' + t('bookstats.bucket.' + bucket));
+    + (bucket === 'day' ? '' : ', ' + t('bookstats.bucket.' + bucket));
   return { label, metricLabel, badges };
 }
 

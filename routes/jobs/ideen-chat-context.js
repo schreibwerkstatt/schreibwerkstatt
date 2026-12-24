@@ -134,7 +134,7 @@ function _ideeLine(i, lvl = PREVIEW_LEVELS[0], now = null) {
   // der Chat braucht den Abschnitt dafür nicht neu zu lesen.
   const h = open ? i.check_hint : null;
   if (h?.beleg) parts.push(`AUTO-CHECK eingelöst? «${_oneLine(h.beleg, 200)}» [page#${h.page_id}]`);
-  return `  - ${parts.join(' · ')}`;
+  return `  - ${parts.join('; ')}`;
 }
 
 /**
@@ -268,7 +268,7 @@ function _gliederungFull(state, { summaries = false } = {}) {
   for (const c of state.chaptersFlat) {
     const indent = '  '.repeat(state.chapterDepth.get(c.id) || 0);
     out.push(`${indent}- Kapitel [chapter#${c.id}] «${c.name}»`);
-    for (const p of pagesByChapter.get(c.id) || []) out.push(`${indent}  · Abschnitt [page#${p.id}] «${p.name}»${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
+    for (const p of pagesByChapter.get(c.id) || []) out.push(`${indent}  - Abschnitt [page#${p.id}] «${p.name}»${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
   }
   for (const p of pagesByChapter.get(null) || []) out.push(`- Abschnitt [page#${p.id}] «${p.name}» (ohne Kapitel)${_standSuffix(state, p.id)}${summaries ? _summarySuffix(state, p.id) : ''}`);
   return out.join('\n');

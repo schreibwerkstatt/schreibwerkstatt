@@ -119,7 +119,25 @@ function _publicPayload(saved) {
   return rest;
 }
 
+// 409-Body bei veraltetem Stempel (`PAGE_CONFLICT` aus der Facade) — eine
+// Form für `PUT /content/pages/:id` und den Revisions-Restore (Client-Vertrag
+// contract/openapi.json). `extra` hängt Felder an (z.B. `merge_conflicts`).
+function _pageConflictPayload(conflict, email, extra = {}) {
+  return {
+    error_code: 'PAGE_CONFLICT',
+    server_updated_at: conflict.serverUpdatedAt || null,
+    server_editor_email: conflict.serverEditorEmail || null,
+    server_editor_name: conflict.serverEditorDisplay || conflict.serverEditorEmail || null,
+    // Eigenes Zweit-Geraet statt fremder User: der Editor formuliert das
+    // Konflikt-Banner danach.
+    server_is_self: !!email && conflict.serverEditorEmail === email,
+    server_editor_device: conflict.serverEditorDevice || null,
+    ...extra,
+  };
+}
+
 module.exports = {
+  _pageConflictPayload,
   jsonBody, NAME_MAX, UUID_RE, REVALIDATE_CACHE_CONTROL, _validDeviceId, _logToken, _logStamp,
   _saveSuffix,
   _clientLabel, _deviceTokenLabel,

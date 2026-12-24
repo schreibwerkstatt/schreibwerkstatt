@@ -154,3 +154,24 @@ test('Kontaktdaten: Unterschrift fürs Kopieren und Briefkopf im Word', async ()
     require('../../db/app-users').setContact(USER, null);
   }
 });
+
+test('Briefkopf: Kontakt des Buch-Owners, auch wenn ein Mitarbeiter lädt', async () => {
+  const sub = seed(706);
+  const base = `/submissions/706/${sub.id}/cover-letter`;
+  await srv.api('PUT', base, { cover_letter: 'Sehr geehrte Damen und Herren' });
+  const users = require('../../db/app-users');
+  users.setContact(USER, { name: 'Cora Muster', email: 'c@example.org' });
+  users.setContact(VIEWER, { name: 'Mia Mitarbeit', email: 'm@example.org' });
+  try {
+    assert.equal((await srv.api('GET', base, undefined, { as: VIEWER })).json.signature, 'Cora Muster\nc@example.org');
+    const doc = await srv.api('GET', `${base}/docx`, undefined, { as: VIEWER });
+    assert.equal(doc.status, 200);
+    const JSZip = require('jszip');
+    const xml = await (await JSZip.loadAsync(doc.buf)).file('word/document.xml').async('string');
+    assert.ok(xml.includes('c@example.org'), 'Briefkopf des Owners');
+    assert.equal(xml.includes('m@example.org'), false, 'nicht der des herunterladenden Kontos');
+  } finally {
+    users.setContact(USER, null);
+    users.setContact(VIEWER, null);
+  }
+});

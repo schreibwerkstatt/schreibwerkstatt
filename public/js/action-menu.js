@@ -56,6 +56,7 @@
 import { EVT } from './events.js';
 import { computePopoverPos } from './popover-anchor.js';
 import { topLayerHost } from './fullscreen.js';
+import { layoutWidth } from './viewport-band.js';
 
 // Erst-Schaetzung, bevor das Menue gerendert ist; danach wird gemessen.
 const MENU_W_EST = 220;
@@ -79,7 +80,7 @@ export function actionMenuState() {
 
 function clampToViewport(x, y, w, h) {
   return {
-    left: Math.max(EDGE, Math.min(window.innerWidth - w - EDGE, x)),
+    left: Math.max(EDGE, Math.min(layoutWidth() - w - EDGE, x)),
     top: Math.max(EDGE, Math.min(window.innerHeight - h - EDGE, y)),
   };
 }

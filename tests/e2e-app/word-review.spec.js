@@ -160,3 +160,27 @@ test('Word-Rücklauf: nur neue Antworten — Vorschau zählt sie, Einlesen ist m
     }, { pid: pageId, names });
   }
 });
+
+// Was Word nicht markieren kann (Listen, Tabellen, Gedichte, Codeblöcke,
+// nicht mehr auffindbare Stellen), zählt der Export als `review.skipped`; die
+// Karte nennt die Zahl nach dem Export, bis zum nächsten Export. Job-Antworten
+// gestubbt: der Zähler selbst ist in tests/unit/docx-review.test.mjs geprüft.
+test('Word-Export: übersprungene Kommentare/Vorschläge werden nach dem Export genannt', async ({ page }) => {
+  await bootApp(page);
+  await selectSeededBook(page);
+  let result = { filename: 'e2e.docx', review: { suggestions: 2, comments: 1, skipped: 3 } };
+  await page.route('**/jobs/docx-export', (r) => r.request().method() === 'POST'
+    ? r.fulfill({ json: { jobId: 'e2e-rv-skip' } }) : r.continue());
+  await page.route('**/jobs/e2e-rv-skip', (r) => r.fulfill({ json: { id: 'e2e-rv-skip', type: 'docx-export', status: 'done', progress: 100, result } }));
+  await page.route('**/jobs/docx-export/e2e-rv-skip/file', (r) => r.fulfill({ body: '', contentType: 'application/octet-stream' }));
+  await page.evaluate(() => window.__app.toggleDocxExportCard());
+  const card = page.locator('.docx-export-card');
+  const hint = card.locator('.docx-export-review-skipped');
+  await card.locator('.card-header button.primary').click();
+  await expect(hint).toBeVisible({ timeout: 10000 });
+  await expect(hint).toContainText(/^3 /);
+  // Nächster Export ohne Übersprungene: Hinweis weg.
+  result = { filename: 'e2e.docx', review: { suggestions: 2, comments: 1, skipped: 0 } };
+  await card.locator('.card-header button.primary').click();
+  await expect(hint).toBeHidden();
+});

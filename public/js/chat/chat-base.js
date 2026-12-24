@@ -11,6 +11,7 @@ import { makeDraftMethod, makeToggleMethod } from './chat-draft.js';
 import { uuid } from '../utils/uuid.js';
 import { addChatAdapters } from './chat-adapters.js';
 import { chatRenderMethods } from './chat-render-methods.js';
+import { scrollChatToBottom } from './chat-scroll.js';
 
 // Status-Zeile der Chat-Karten (landet per x-html): Text immer escapen.
 // kind: 'muted' (Hinweis) | 'error'.
@@ -192,6 +193,9 @@ export function makeChatMethods(cfg) {
     const g = gen(this);
     this[p.runningSessionId] = sessionId;
     const viewing = () => shownSession(this) === sessionId;
+    // Erst jetzt (nach dem POST bzw. Active-Check) erscheinen Fortschrittsbalken
+    // und Lade-Skelett; der Scroll beim Senden/Laden lief davor.
+    if (viewing()) this.$nextTick(() => scrollToBottom.call(this));
     // Nach einem Reset gehört der Poller zu einer Karte, die es so nicht mehr
     // gibt: jeder Callback bricht dann ab (der Stream kann noch einen Tick
     // nachschieben, obwohl der Timer schon weg ist).
@@ -310,11 +314,7 @@ export function makeChatMethods(cfg) {
   // Mit Suchtreffer (`_hitMsgId`) bleibt die Ansicht auf ihm stehen (auch beim
   // Öffnen der Karte); Senden und neue Session heben das auf.
   function scrollToBottom() {
-    const el = document.getElementById(cfg.scrollElId);
-    if (!el) return;
-    const hit = this._hitMsgId != null ? el.querySelector(`[data-msg-id="${this._hitMsgId}"]`) : null;
-    if (hit) { el.scrollTop += hit.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3; return; }
-    el.scrollTop = el.scrollHeight;
+    scrollChatToBottom(cfg.scrollElId, () => this._hitMsgId);
   }
 
   async function onVisible() { // Karte/Panel geöffnet

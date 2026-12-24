@@ -5,6 +5,7 @@
 
 import { getEditEl, attachReflow } from './utils.js';
 import { trackUsageEvent } from '../usage-event.js';
+import { layoutWidth } from '../viewport-band.js';
 import { collectMatches, createHighlightPair, rangeOf, matchStillValid, firstMatchFrom, revealRange, handleFindBarKeydown, handleReplaceKeydown } from './shared/text-find.js';
 
 // Match-Suche + Offset-Rückmapping + Highlight-Registrierung liegen in
@@ -62,7 +63,7 @@ export const editorFindCardMethods = {
     const rect = card.getBoundingClientRect();
     const width = 420;
     const right = rect.right - 12;
-    const x = Math.max(12, Math.min(window.innerWidth - width - 12, right - width));
+    const x = Math.max(12, Math.min(layoutWidth() - width - 12, right - width));
     const y = Math.max(12, rect.top + 12);
     // Nur schreiben, wenn sich etwas geaendert hat — der ResizeObserver der
     // Karte feuert auch beim Tippen (Hoehe) und wuerde sonst bei jedem

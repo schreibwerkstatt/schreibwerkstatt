@@ -14,6 +14,10 @@
 // Abschnitt nach STALE_MS wieder frei. STALE_MS liegt bewusst weit über dem
 // Heartbeat: Chrome drosselt Timer in versteckten Tabs auf einmal pro Minute,
 // und genau dann (Nutzer ist im anderen Tab) muss der Marker noch gelten.
+//
+// Bearbeiten zwei Tabs denselben Abschnitt, gilt der Marker, solange IRGENDEINER
+// ihn hält: räumt der eine ihn (Schliessen, Abbau), schreibt der andere ihn auf
+// das `storage`-Event hin sofort neu.
 import { getTabId } from '../tab-id.js';
 
 const KEY_PREFIX = 'notebook_live_edit:';
@@ -28,6 +32,7 @@ let _marked = new Set();
 let _timer = null;
 let _onPageHide = null;
 let _onPageShow = null;
+let _onStorage = null;
 
 function write(pageId) {
   try { localStorage.setItem(KEY_PREFIX + pageId, JSON.stringify({ tab: getTabId(), at: Date.now() })); } catch { /* gesperrt/voll: Outbox verhält sich wie ohne Marker */ }
@@ -68,12 +73,24 @@ function sync() {
     // Back-Forward-Cache, und nach `pageshow` wird weiter bearbeitet.
     _onPageHide = () => { for (const id of _marked) removeIfOwn(id); };
     _onPageShow = writeAll;
+    // Der Marker ist ein Schlüssel je Abschnitt, nicht je Tab: bearbeiten zwei
+    // Tabs denselben Abschnitt, trägt er die ID dessen, der zuletzt schrieb —
+    // und der räumt ihn beim Aufhören. Der andere setzt ihn dann sofort wieder
+    // (`storage` feuert nur in den übrigen Tabs), statt den Abschnitt bis zum
+    // nächsten Heartbeat frei zu lassen.
+    _onStorage = (e) => {
+      if (!e || e.newValue != null || typeof e.key !== 'string' || !e.key.startsWith(KEY_PREFIX)) return;
+      const id = norm(e.key.slice(KEY_PREFIX.length));
+      if (_marked.has(id)) write(id);
+    };
     window.addEventListener('pagehide', _onPageHide);
     window.addEventListener('pageshow', _onPageShow);
+    window.addEventListener('storage', _onStorage);
   } else if (!next.size && _timer) {
     clearInterval(_timer); _timer = null;
     window.removeEventListener('pagehide', _onPageHide); _onPageHide = null;
     window.removeEventListener('pageshow', _onPageShow); _onPageShow = null;
+    window.removeEventListener('storage', _onStorage); _onStorage = null;
   }
 }
 

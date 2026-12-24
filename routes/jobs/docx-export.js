@@ -79,11 +79,15 @@ async function runDocxExportJob(jobId, { scope, entityId, profileId, includeSubc
     docxResults.set(jobId, { buffer, mime: DOCX_MIME, filename });
     _scheduleResultCleanup(jobId);
 
-    const rv = opts.reviewThreads ? `, Änderungen=${opts.reviewThreads.length}` : '';
+    // Exportiert vs. übersprungen (lib/export-builders/docx-review.js#finish):
+    // offene Fäden an Blöcken, die Word nicht markieren kann, fallen nicht still weg.
+    const rs = opts.reviewStats;
+    const rv = rs ? `, Änderungen=${rs.suggestions} Vorschläge + ${rs.comments} Kommentare exportiert, ${rs.skipped} übersprungen (von ${opts.reviewThreads.length} offenen Fäden des Buchs)` : '';
     log.info(`Word-Dokument generiert «${filename}» (${Math.round(buffer.length / 1024)} KB, scope=${scope}${snapshotId ? `, fassungId=${snapshotId}` : ''}${lpDetail}${rv}, profile=${profile.name})`);
     completeJob(jobId, {
       ready: true, size: buffer.length, mime: DOCX_MIME, filename, scope, profileName: profile.name,
       ...(lp ? { leseprobe: { unit: lp.unit, n: lp.n, pages: lp.pages, chars: lp.chars } } : {}),
+      ...(rs ? { review: { suggestions: rs.suggestions, comments: rs.comments, skipped: rs.skipped } } : {}),
     });
   } catch (e) {
     if (e?.name === 'AbortError' || e?.message === 'job.cancelled') { failJob(jobId, e); return; }

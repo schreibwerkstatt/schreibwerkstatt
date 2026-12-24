@@ -7,6 +7,7 @@
 // Ereignisse (vom Repo gesendet, repo/content.js):
 //   { type: 'page-saved', bookId, pageId, pageName }  Body geschrieben
 //   { type: 'structure', bookId }                      Baum geändert
+//   { type: 'page-deleted', bookId, pageId }           Abschnitt gelöscht
 // Konsument: app/app-collab-stream.js#_onTabEvent — behandelt sie wie einen
 // fremden Write vom eigenen Gerät („anderer Tab").
 

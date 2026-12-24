@@ -192,3 +192,39 @@ test('PATCH ohne label behaelt den Namen, label: null loescht ihn', async () => 
   const clear = await srv.api('PATCH', `/content/pages/${pageId}/revisions/${target.id}`, { pinned: true, label: null });
   assert.equal(clear.json.revision.label, null);
 });
+
+// Restore mit dem Stempel, den der User vor sich hatte: speichert inzwischen
+// ein anderes Gerät, landet der Restore nicht still darüber (409 wie PUT);
+// ohne Stempel (bewusst erzwungen) wird überschrieben.
+test('Restore mit veraltetem expected_updated_at → 409 PAGE_CONFLICT, nichts geschrieben; ohne Stempel erzwungen', async () => {
+  const seen = db.prepare('SELECT updated_at FROM pages WHERE page_id = ?').get(pageId).updated_at;
+  const target = revRows()[0];
+  // Fremder Save dazwischen.
+  const foreign = await srv.api('PUT', `/content/pages/${pageId}`, { html: '<p>Fremder Stand dazwischen</p>', expected_updated_at: seen });
+  assert.equal(foreign.status, 200, JSON.stringify(foreign.json));
+  const revsBefore = revRows().length;
+
+  const r = await srv.api('POST', `/content/pages/${pageId}/revisions/${target.id}/restore`, { expected_updated_at: seen });
+  assert.equal(r.status, 409, JSON.stringify(r.json));
+  assert.equal(r.json.error_code, 'PAGE_CONFLICT');
+  assert.equal(r.json.server_updated_at, foreign.json.updated_at);
+  assert.equal(r.json.server_editor_email, OWNER);
+  assert.equal(r.json.server_is_self, true);
+  assert.ok('server_editor_name' in r.json && 'server_editor_device' in r.json);
+  assert.match(db.prepare('SELECT body_html FROM pages WHERE page_id = ?').get(pageId).body_html, /Fremder Stand dazwischen/);
+  assert.equal(revRows().length, revsBefore, 'keine Revision geschrieben');
+
+  // Mit aktuellem Stempel geht es durch.
+  const ok = await srv.api('POST', `/content/pages/${pageId}/revisions/${target.id}/restore`, { expected_updated_at: foreign.json.updated_at });
+  assert.equal(ok.status, 200, JSON.stringify(ok.json));
+  assert.equal(ok.json.restored_from, target.id);
+
+  // Erzwingen = ohne Stempel, auch gegen einen neueren Stand.
+  await srv.api('PUT', `/content/pages/${pageId}`, { html: '<p>Noch ein fremder Stand</p>', expected_updated_at: ok.json.page.updated_at });
+  const forced = await srv.api('POST', `/content/pages/${pageId}/revisions/${revRows()[1].id}/restore`, {});
+  assert.equal(forced.status, 200, JSON.stringify(forced.json));
+  assert.doesNotMatch(db.prepare('SELECT body_html FROM pages WHERE page_id = ?').get(pageId).body_html, /Noch ein fremder Stand/);
+
+  const bad = await srv.api('POST', `/content/pages/${pageId}/revisions/${target.id}/restore`, { expected_updated_at: 42 });
+  assert.equal(bad.status, 400);
+});

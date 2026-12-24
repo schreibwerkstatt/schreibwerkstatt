@@ -104,7 +104,7 @@ function _motivKatalogLines(motifs, themes) {
       `${m.occurrenceCount || 0} Fundstellen`,
     ];
     if (m.occurrenceCount) meta.push(`⌀ ${_pct(m.occAvgScore)}`);
-    const parts = [`- [#${m.id}] «${m.name}» (${meta.join(' · ')}).`];
+    const parts = [`- [#${m.id}] «${m.name}» (${meta.join('; ')}).`];
     const desc = (m.beschreibung || '').trim();
     if (desc) parts.push(/[.!?…]$/.test(desc) ? desc : `${desc}.`);
     if ((m.trigger_terms || []).length) parts.push(`Trigger: ${m.trigger_terms.join(', ')}.`);

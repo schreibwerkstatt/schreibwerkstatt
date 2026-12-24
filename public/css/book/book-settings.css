@@ -59,7 +59,8 @@
   font-weight: var(--fw-regular);
   color: var(--color-muted);
 }
-.book-share-you-tag::before { content: "· "; }
+.book-share-you-tag::before { content: "("; }
+.book-share-you-tag::after { content: ")"; }
 .book-share-email {
   font-size: var(--font-size-xs);
 }

@@ -283,6 +283,9 @@ export function installFocusListeners({ ctrl, container }) {
     };
     ctx.exitTimer = setTimeout(poll, EXIT_DEFER_POLL_MS);
   };
+  // Auch für den Verlassen-Knopf im Fokus-Header (card.js#requestFocusExit):
+  // dieselbe Vormerkung, kein zweiter Timer daneben.
+  ctx.deferExit = deferExitUntilSaved;
 
   // Beide Verlassen-Wege — Escape und der Toggle-Chord — münden in
   // `exitFocusMode`, also in „speichern und zurück".

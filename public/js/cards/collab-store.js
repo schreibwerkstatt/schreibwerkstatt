@@ -33,7 +33,8 @@
 //   _currentEditLock    — eigener gehaltener Soft-Lock { expires_at, reason }.
 //   _lockHeartbeatTimer — 5min-Heartbeat des eigenen Locks (Server-TTL 30min).
 //   foreignEditLock     — fremder Lock auf der offenen Seite (Banner-Quelle):
-//                         { user_email, user_display_name, expires_at, reason } | null.
+//                         { pageId, user_email, user_display_name, expires_at, reason } | null;
+//                         fällt mit dem Lock-Abbau der Edit-Session.
 //   _bookAccessLostFor  — Re-Entry-Guard für _handleBookAccessLost (changes +
 //                         presence feuern parallel und liefern beide 403).
 //   _streamOff          — Abmelde-Funktion des Buch-Kanals (event-stream.js).

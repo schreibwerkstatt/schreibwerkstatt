@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "fab211c33c00657a";
+self.__SHELL_BUILD = "3abac3e956318a9a";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -117,6 +117,7 @@ self.__SHELL_MANIFEST = [
   "/css/components/my-stats.css",
   "/css/components/offline-rescue.css",
   "/css/components/onboarding.css",
+  "/css/components/page-copresence.css",
   "/css/components/picker-popover.css",
   "/css/components/primitives.css",
   "/css/components/relation-conflicts.css",
@@ -548,6 +549,7 @@ self.__SHELL_MANIFEST = [
   "/js/cards/book-editor/head.js",
   "/js/cards/book-editor/history.js",
   "/js/cards/book-editor/outline.js",
+  "/js/cards/book-editor/relocate.js",
   "/js/cards/book-editor/remote.js",
   "/js/cards/book-editor/replace-preview.js",
   "/js/cards/book-editor/save.js",
@@ -724,6 +726,7 @@ self.__SHELL_MANIFEST = [
   "/js/chat/chat-history-search.js",
   "/js/chat/chat-idee-proposals.js",
   "/js/chat/chat-render-methods.js",
+  "/js/chat/chat-scroll.js",
   "/js/chat/chat.js",
   "/js/chat/ideen-chat-proposals.js",
   "/js/chat/ideen-chat.js",
@@ -888,7 +891,9 @@ self.__SHELL_MANIFEST = [
   "/js/editor/shared/highlights.js",
   "/js/editor/shared/history-rebase.js",
   "/js/editor/shared/html-clean.js",
+  "/js/editor/shared/ime-composing.js",
   "/js/editor/shared/inline-format.js",
+  "/js/editor/shared/inline-merge.js",
   "/js/editor/shared/merge-telemetry.js",
   "/js/editor/shared/mount-html.js",
   "/js/editor/shared/page-api.js",
@@ -943,6 +948,7 @@ self.__SHELL_MANIFEST = [
   "/js/graph-kit/tooltip.js",
   "/js/graph-kit/vis-mount.js",
   "/js/graph.js",
+  "/js/graph/canvas-labels.js",
   "/js/graph/constants.js",
   "/js/graph/core.js",
   "/js/graph/familiengraph.js",
@@ -978,6 +984,7 @@ self.__SHELL_MANIFEST = [
   "/js/messages/msg-html.js",
   "/js/modal.js",
   "/js/num-input.js",
+  "/js/page-copresence.js",
   "/js/page-revision-diff.js",
   "/js/page-revisions-groups.js",
   "/js/page-unload.js",
@@ -1174,6 +1181,7 @@ self.__SHELL_MANIFEST = [
   "/js/style-marks-form.js",
   "/js/tab-bus.js",
   "/js/tab-id.js",
+  "/js/tab-session.js",
   "/js/table/table-html.js",
   "/js/tabs.js",
   "/js/tag-input.js",
@@ -1219,6 +1227,7 @@ self.__SHELL_MANIFEST = [
   "/js/utils/url-display.js",
   "/js/utils/uuid.js",
   "/js/view-menu.js",
+  "/js/viewport-band.js",
   "/js/word-popover/parts.js",
   "/js/word-popover/position.js",
   "/js/word-popover/word-popover.js",

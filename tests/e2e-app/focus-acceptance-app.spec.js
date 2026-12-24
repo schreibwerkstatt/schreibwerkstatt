@@ -259,6 +259,35 @@ test('Escape während eines laufenden Saves verlässt den Modus erst nach dem Sa
   guard.assertClean();
 });
 
+// Der Verlassen-Knopf im Fokus-Header ist der dritte Exit-Weg und unterliegt
+// derselben Vorrang-Regel (Invariante 16): fällt der Klick in einen laufenden
+// Save, wird er vorgemerkt. Ein sofortiger Exit überspränge seinen eigenen Save
+// (`!editSaving`) und liesse den User mit `editDirty` im Notebook-Editor statt
+// in der Leseansicht.
+test('Verlassen-Knopf während eines laufenden Saves verlässt den Modus erst nach dem Save', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await enterFocusOnLastPage(page, { remember: true });
+  await page.route('**/content/pages/*', async (route) => {
+    if (route.request().method() === 'PUT') await new Promise(r => setTimeout(r, 1200));
+    await route.continue();
+  });
+  await page.keyboard.type(' Knopfwaehrendsave', { delay: 10 });
+  await page.evaluate(() => { window.__app.quickSave(); });
+  await page.waitForFunction(() => window.__app.editSaving === true, null, { timeout: 5000 });
+
+  await page.locator('.focus-editor.is-active .focus-editor__actions button').nth(1).click();
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__app.editSaving), 'Save sollte noch laufen').toBe(true);
+  expect(await focusState(page), 'kein Exit mitten im Save').toBe('active');
+
+  await waitFocusState(page, 'idle');
+  const r = await page.evaluate(() => ({ focusActive: window.__app.focusActive, editMode: window.__app.editMode, saved: window.__app.originalHtml.includes('Knopfwaehrendsave') }));
+  expect(r.focusActive).toBe(false);
+  expect(r.editMode, 'Knopf-Exit landet im Notebook-Editor statt in der Leseansicht').toBe(false);
+  expect(r.saved).toBe(true);
+  guard.assertClean();
+});
+
 test('Save im Fokus frischt den Wiederaufnahme-Snapshot auf', async ({ page }) => {
   const guard = attachConsoleGuard(page);
   await enterFocusOnLastPage(page, { remember: true });

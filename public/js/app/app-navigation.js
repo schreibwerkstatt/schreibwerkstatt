@@ -218,7 +218,7 @@ export const appNavigationMethods = {
   // Einstiege hatten drei verschiedene Teilmengen genullt.
   _setEreignisseFilter(patch = {}) {
     const f = this.$store.catalogUi.ereignisseFilters;
-    f.figurId = ''; f.kapitelId = ''; f.seiteId = ''; f.subtyp = ''; f.suche = '';
+    f.figurId = ''; f.kapitelId = ''; f.seiteId = ''; f.subtyp = ''; f.suche = ''; f.jahrVon = ''; f.jahrBis = '';
     Object.assign(f, patch);
     markJumpFilter('ereignisseFilters', this.$store.catalogUi);
   },

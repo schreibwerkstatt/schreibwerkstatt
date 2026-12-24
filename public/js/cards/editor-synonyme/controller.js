@@ -48,7 +48,7 @@ import { applySpellcheckReplacement } from '../../editor/shared/apply-replacemen
 import { positionPopupNearRect, attachReflow } from '../../editor/shared/popup-position.js';
 import {
   synonymContext, matchSynonymCase, isSynonymHotkey, synonymTargetFromSelection,
-  withoutDuplicates, groupSynonyms, synonymRangeHolds, synonymPickerKey,
+  restoreSynonymCaret, isSynonymModifierKey, withoutDuplicates, groupSynonyms, synonymRangeHolds, synonymPickerKey,
 } from '../../editor/shared/synonym-text.js';
 
 const POLL_INTERVAL_MS = 2000;
@@ -145,6 +145,7 @@ export function createSynonymController({
   let attached = false;
   let pickerEl = null;
   let anchorRange = null;
+  let anchorCaret = null;   // Caret vor der Wort-Erweiterung (Rückweg beim Schliessen ohne Übernahme)
   let word = '';
   let sentenceStart = false;
   let reflowDetach = null;
@@ -179,7 +180,8 @@ export function createSynonymController({
     const rect = anchorRange.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) { _closeAll(); return; }
     const { x, y, maxHeight } = positionPopupNearRect(rect, el, {
-      gap: 4, fallbackWidth: 300, fallbackHeight: 360,
+      gap: 4, fallbackWidth: 360, fallbackHeight: 360, heightCap: 480,
+      scrollEl: el.querySelector('.synonym-picker-body'),
     });
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
@@ -219,10 +221,15 @@ export function createSynonymController({
   function _onDocKeydown(ev) {
     const list = _entries();
     const act = synonymPickerKey(ev, { count: list.length, active: list.indexOf(activeEntry) });
-    if (!act) return;
+    if (!act) {
+      // Tippen bei offenem Picker: war es nur ein Caret, kommt er zurück und
+      // der Anschlag wirkt dort, statt das markierte Wort zu überschreiben.
+      if (anchorCaret && !isSynonymModifierKey(ev)) _closeAll({ restoreCaret: true });
+      return;
+    }
     ev.preventDefault();
     ev.stopPropagation();
-    if (act.action === 'close') _closeAll();
+    if (act.action === 'close') _closeAll({ restoreCaret: true });
     else if (act.action === 'move') _setActive(list[act.index]);
     else if (act.action === 'apply') list[act.index]?.click();
   }
@@ -252,7 +259,11 @@ export function createSynonymController({
     activeEntry = null;
   }
 
-  function _closeAll() {
+  // `restoreCaret`: Schliessen ohne Übernahme durch Escape, × oder Tippen.
+  // Klick daneben, Übernehmen und detach lassen die Auswahl, wie sie ist.
+  function _closeAll({ restoreCaret = false } = {}) {
+    if (restoreCaret && pickerEl) restoreSynonymCaret(anchorRange, anchorCaret);
+    anchorCaret = null;
     _closePicker();
     _detachReflow();
     _unbindDismiss();
@@ -303,7 +314,7 @@ export function createSynonymController({
     entry.appendChild(w);
     if (s.hinweis) {
       const h = document.createElement('span');
-      h.className = 'synonym-hint truncate';
+      h.className = 'synonym-hint';
       h.textContent = s.hinweis;
       entry.appendChild(h);
     }
@@ -326,7 +337,7 @@ export function createSynonymController({
     close.setAttribute('data-tip', closeLabel);
     close.setAttribute('aria-label', closeLabel);
     close.addEventListener('mousedown', (ev) => ev.preventDefault());
-    close.addEventListener('click', () => _closeAll());
+    close.addEventListener('click', () => _closeAll({ restoreCaret: true }));
     close.appendChild(_makeIcon('x'));
     header.appendChild(close);
     el.appendChild(header);
@@ -362,9 +373,10 @@ export function createSynonymController({
     return el;
   }
 
-  function _openPicker(range, wort) {
+  function _openPicker(range, wort, caret) {
     _closeAll();
     anchorRange = range;
+    anchorCaret = caret || null;
     word = wort;
     const ctx = synonymContext(range, wort, root);
     const satz = ctx.satz;
@@ -458,7 +470,7 @@ export function createSynonymController({
     e.preventDefault();
     const target = synonymTargetFromSelection(sel);
     if (!target) return;
-    _openPicker(target.range, target.word);
+    _openPicker(target.range, target.word, target.caret);
   }
 
   // ─── Public ──────────────────────────────────────────────────────────────

@@ -159,7 +159,7 @@ function buildSceneSamples(ctx) {
     if (bookName) metaParts.push(langIsEn ? `Book: «${bookName}»` : `Buch: «${bookName}»`);
     if (p.chapter) metaParts.push(langIsEn ? `Chapter: «${p.chapter}»` : `Kapitel: «${p.chapter}»`);
     if (p.title)   metaParts.push(langIsEn ? `Section: «${p.title}»` : `Abschnitt: «${p.title}»`);
-    const prefix = metaParts.length ? metaParts.join(' · ') + '\n\n' : '';
+    const prefix = metaParts.length ? metaParts.join(', ') + '\n\n' : '';
     const chunks = chunkAtSentence(p.text, maxChars);
     const total = chunks.length;
 
@@ -407,7 +407,7 @@ function buildSceneSamples(ctx) {
             { role: 'system', content: unifiedSys },
             { role: 'user', content: (langIsEn
               ? 'Continue this chapter:\n\n'
-              : 'Setze dieses Kapitel fort:\n\n') + metaLines.join(' · ') + '\n\n' + head },
+              : 'Setze dieses Kapitel fort:\n\n') + metaLines.join(', ') + '\n\n' + head },
             { role: 'assistant', content: rest },
           ],
         });

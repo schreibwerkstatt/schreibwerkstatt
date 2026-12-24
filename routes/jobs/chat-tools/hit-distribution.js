@@ -34,7 +34,7 @@ function bucketHits(countsByPage, edByPage) {
   }
   const parts = [...buckets.keys()].sort().map(k => `${k}: ${buckets.get(k)}`);
   if (undated) parts.push(`ohne Datum: ${undated}`);
-  return { unit: byMonth ? 'monat' : 'jahr', text: parts.join(' · ') };
+  return { unit: byMonth ? 'monat' : 'jahr', text: parts.join(', ') };
 }
 
 /** Verteilung aller Treffer über die durchsuchten Abschnitte — nur in Büchern

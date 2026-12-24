@@ -75,7 +75,7 @@ export const coreMethods = {
     this._graphTheme = graphTheme(container);
 
     // Render-Signatur deckt ALLE layout-/edge-relevanten Felder ab: typ (Tier),
-    // sozialschicht (Soziogramm-Band), Kapitel (X-Achse + Presence) und Beziehungen
+    // sozialschicht (Soziogramm-Band), Kapitel-IDs (X-Achse + Presence) und Beziehungen
     // inkl. Machtverhältnis (Edges + Macht-Sortierung). Nur Kapitel zu prüfen würde
     // nach einem Beziehungs-/Typ-/Schicht-Edit den alten Stand zeigen (Hash matcht
     // trotz Datenänderung → No-op).
@@ -84,7 +84,8 @@ export const coreMethods = {
     // einem pro Render gebauten Index — ohne sie bliebe nach einer Re-Analyse,
     // die nur Texte aendert, das alte Label/der alte Tooltip stehen.
     const sig = figuren.map(f => {
-      const kap = (f.kapitel || []).map(k => k.name + k.haeufigkeit).join(',');
+      // chapter_id, nicht der Name: Achse, Presence-Bar und Inseln rechnen mit der ID.
+      const kap = (f.kapitel || []).map(k => k.chapter_id + ':' + k.haeufigkeit).join(',');
       const bz  = (f.beziehungen || []).map(b =>
         b.figur_id + b.typ + (b.machtverhaltnis ?? '') + '/' + (b.naehe ?? '') + '~' + (b.beschreibung || '')).join(',');
       return [f.id, f.typ || '', f.sozialschicht || '', f.name || '', f.kurzname || '',

@@ -41,6 +41,8 @@
   const DRAFT_SENT_PREFIX = 'sent:';
   const HELD_TIMEOUT_MS = 1500;
   const OWN_SAVE_IDS_MAX = 16;
+  // Form der Geräte-ID wie public/js/device-id.js (der Server prüft dieselbe).
+  const DEVICE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   // Die SPA-Shell läuft unter `/` (Hash-Router). Nur dort lebt ein Editor, der
   // Abschnitte halten kann — Share-Reader, Login- oder Rechtsseiten antworten
   // nie und dürfen den Sync nicht aufhalten.
@@ -191,6 +193,11 @@
         save_reason: 'bg-sync',
         own_save_ids: ownIdsOnBase(d.ownSaveIds, d.originalUpdatedAt),
       };
+      // Gerät des Tabs, der den Entwurf schrieb (draft-idb.js vermerkt es am
+      // Datensatz). Ohne Geräte-ID gilt der Save auf jedem Gerät des Kontos
+      // als eigenes Echo (db/page-changes.js#_selfFilter) — kein anderes
+      // Gerät bekäme ihn als Änderung gemeldet.
+      if (typeof d.deviceId === 'string' && DEVICE_ID_RE.test(d.deviceId)) body.device_id = d.deviceId;
       const id = uuid();
       if (id) {
         body.save_id = id;

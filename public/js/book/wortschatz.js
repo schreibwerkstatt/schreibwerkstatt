@@ -125,7 +125,7 @@ export const wortschatzMethods = {
   // Wortformen einer Grundform („geht 40 · ging 30 · gegangen 12").
   wsForms(forms) {
     if (!Array.isArray(forms) || forms.length < 2) return '';
-    return forms.map(([f, n]) => f + ' ' + this.wsNum(n)).join(' · ');
+    return forms.map(([f, n]) => f + ' ' + this.wsNum(n)).join(', ');
   },
 
   wsPercent(v, decimals = 1) {
@@ -239,7 +239,7 @@ export const wortschatzMethods = {
     if (block) parts.push(block);
     if (more.length) parts.push(t('wortschatz.chapters.more', { words: more.join(', ') }));
     if (less.length) parts.push(t('wortschatz.chapters.less', { words: less.join(', ') }));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // Spanne eines Blocks als Kapitelnummern des Baums (app-ui.js#_kapitelNummer,

@@ -21,7 +21,8 @@ import { getEditEl, caretRangeIn, rangeAtEnd } from './_shared.js';
 import {
   blockInsertTarget, liveEditTarget, panelAnchorRect, placeCaretInSlotAfter, restoreEditorRange,
 } from './caret-panel.js';
-import { computePopoverPos, viewportBand } from '../../../popover-anchor.js';
+import { computePopoverPos } from '../../../popover-anchor.js';
+import { visibleBand } from '../../../viewport-band.js';
 
 // Abstand Panel ↔ Bandrand für die Höhenrechnung und Untergrenze, unter der die
 // Liste unbrauchbar wird (dann darf das Panel den Anker überlappen und scrollt).
@@ -60,7 +61,7 @@ export const panelMethods = {
     const range = this[p.range];
     if (!editEl || !range) return;
     const rect = panelAnchorRect(range, editEl);
-    const band = viewportBand();
+    const band = visibleBand();
     // Anker ausserhalb des sichtbaren Bandes → schliessen statt am Rand parken.
     if (!opening && (rect.bottom < band.top || rect.top > band.top + band.height)) {
       this[p.close]();

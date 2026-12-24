@@ -244,9 +244,13 @@ export const hashApplyMethods = {
       const isInitialApply = !this._initialApplyDone;
       this._initialApplyDone = true;
       if (String(this.$store.nav.selectedBookId) !== targetBookId) {
+        // Volle Buchwechsel-Kette (Rolle, Flags, Collab-Poll, touchBookOpened,
+        // sichtbare Karten neu laden) wie beim Combobox-Wechsel. `_applyingHash`
+        // hält den selectedBookId-Watcher still, sonst liefe die Kette doppelt
+        // und landete auf der Übersicht statt auf der Hash-Ansicht. `awaitRole`:
+        // die Ansicht danach kann eine Karte mit Rollen-Schranke öffnen.
         this.$store.nav.selectedBookId = targetBookId;
-        this._resetBookScopedState();
-        await this.loadPages({ source: 'bookSwitch' });
+        await this._enterSelectedBook(targetBookId, { awaitRole: true });
       } else if (isInitialApply) {
         window.dispatchEvent(new CustomEvent(EVT.BOOK_CHANGED, {
           detail: { bookId: this.$store.nav.selectedBookId },

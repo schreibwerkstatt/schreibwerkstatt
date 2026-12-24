@@ -462,7 +462,7 @@ export const orteMapMethods = {
     const esc = (v) => escHtml(v == null ? '' : String(v));
     const ref = (spec) => `<button type="button" class="entity-ref" x-entity-ref="${esc(JSON.stringify(spec))}"></button>`;
     let h = `<div class="ort-popup"><strong class="ort-popup__name">${esc(o.name)}</strong>`;
-    const sub = [o.typ ? this.ortTypLabel(o.typ) : '', o.stimmung].filter(Boolean).map(esc).join(' · ');
+    const sub = [o.typ ? this.ortTypLabel(o.typ) : '', o.stimmung].filter(Boolean).map(esc).join(', ');
     if (sub) h += `<div class="ort-popup__sub">${sub}</div>`;
     // Match-Konfidenz: als was hat der Geocoder den Ort verortet (Toponym + Land)?
     // Nur bei KI-verorteten Orten gesetzt; deckt Fehltreffer auf (z.B. falsches Land).

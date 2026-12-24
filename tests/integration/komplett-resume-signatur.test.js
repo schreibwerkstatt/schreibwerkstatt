@@ -152,7 +152,7 @@ test('Katalog-Anker: steht im User-Turn des neu extrahierten Chunks, nicht in de
   await runKomplett(BOOK_ID);
   const run1 = komplettLog().length;
   assert.equal(komplettLog().filter(isP1Chunk).length, 3);
-  assert.ok(komplettLog().filter(isP1Chunk).every(e => !/K\d+ · Anna/.test(e.prompt)), 'erster Lauf ohne Anker');
+  assert.ok(komplettLog().filter(isP1Chunk).every(e => !/K\d+: Anna/.test(e.prompt)), 'erster Lauf ohne Anker');
   const anna = ctx.dbSchema.db.prepare(`SELECT id FROM figures WHERE book_id = ? AND user_email = ? AND name = 'Anna'`)
     .get(BOOK_ID, EMAIL);
   assert.ok(anna, 'Anna im Katalog');
@@ -165,7 +165,7 @@ test('Katalog-Anker: steht im User-Turn des neu extrahierten Chunks, nicht in de
   const run2Chunks = komplettLog().slice(run1).filter(isP1Chunk);
   // Stünde der Anker in der Signatur, wären alle drei Chunks ein MISS.
   assert.equal(run2Chunks.length, 1, `nur der editierte Chunk re-extrahiert, got ${run2Chunks.length}`);
-  const ankerLine = `K${anna.id} · Anna`;
+  const ankerLine = `K${anna.id}: Anna`;
   assert.ok(run2Chunks[0].prompt.includes(ankerLine), 'Anker im User-Turn');
   assert.ok(!run2Chunks[0].system.includes(ankerLine), 'Anker nicht im (gecachten) System-Block');
 });

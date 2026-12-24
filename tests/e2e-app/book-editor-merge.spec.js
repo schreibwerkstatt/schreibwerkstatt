@@ -117,7 +117,9 @@ test('Undo nach stillem Merge nimmt nur die eigene Änderung zurück, die fremde
 test('derselbe Absatz remote geändert: Modal, «Beide behalten» übernimmt beide Fassungen', async ({ page }) => {
   const { pageId, body } = await seedAndOpen(page, 'M2');
   await typeAtEndOfParagraph(page, body, 1, ' lokal');
-  expect(await remoteWrite(page, pageId, (h) => h.replace('Zwei M2.', 'Zwei M2 remote.').replace('Eins M2.', 'Eins M2 remote.'))).toBe(200);
+  // Beide Seiten fügen an derselben Stelle (Absatzende) ein: echte Überlappung,
+  // die auch der Wort-Merge nicht auflöst.
+  expect(await remoteWrite(page, pageId, (h) => h.replace('Zwei M2.', 'Zwei M2. remote').replace('Eins M2.', 'Eins M2 remote.'))).toBe(200);
 
   await data(page, (d) => d.saveAllDirty());
   const modal = card(page).locator('.conflict-overlay');
@@ -135,7 +137,7 @@ test('derselbe Absatz remote geändert: Modal, «Beide behalten» übernimmt bei
   const server = (await readPage(page, pageId)).html;
   expect(server).toContain('Eins M2 remote.');
   expect(server).toContain('Zwei M2. lokal');
-  expect(server).toContain('Zwei M2 remote.');
+  expect(server).toContain('Zwei M2. remote');
   expect(server).toContain('Drei M2.');
   expect(server.match(/<p\b/g).length).toBe(4);
 });
@@ -143,7 +145,7 @@ test('derselbe Absatz remote geändert: Modal, «Beide behalten» übernimmt bei
 test('Modal abbrechen verwirft nichts: Banner bleibt, «Konflikt lösen …» öffnet es neu', async ({ page }) => {
   const { pageId, body } = await seedAndOpen(page, 'M3');
   await typeAtEndOfParagraph(page, body, 0, ' lokal');
-  expect(await remoteWrite(page, pageId, (h) => h.replace('Eins M3.', 'Eins M3 remote.'))).toBe(200);
+  expect(await remoteWrite(page, pageId, (h) => h.replace('Eins M3.', 'Eins M3. remote'))).toBe(200);
 
   await data(page, (d) => d.saveAllDirty());
   const modal = card(page).locator('.conflict-overlay');
@@ -162,6 +164,72 @@ test('Modal abbrechen verwirft nichts: Banner bleibt, «Konflikt lösen …» ö
   await modal.locator('.conflict-modal__actions .primary').click();
   await expect.poll(async () => (await blockState(page, pageId)).dirty, { timeout: 15000 }).toBe(false);
   const server = (await readPage(page, pageId)).html;
-  expect(server).toContain('Eins M3 remote.');
+  expect(server).toContain('Eins M3. remote');
   expect(server).not.toContain('lokal');
+});
+
+// ── Gleichzeitiges Bearbeiten (book-editor/remote.js, save.js, conflict.js) ──
+// Schreibt wie ein anderes Gerät MIT Live-Meldung: Request ohne Tab-Kennung,
+// fremde Device-ID — die Collab-Schicht meldet PAGE_REMOTE_CHANGED.
+const OTHER_DEVICE = '0f0e0d0c-0b0a-4909-8807-060504030201';
+async function streamOpen(page) {
+  await expect.poll(() => page.evaluate(async () => {
+    const { bookStreamOpen } = await import('/js/event-stream.js');
+    return bookStreamOpen(window.Alpine.store('nav').selectedBookId);
+  }), { timeout: 10000 }).toBe(true);
+}
+async function otherDevicePut(page, id, body) {
+  const cur = await readPage(page, id);
+  const data = { device_id: OTHER_DEVICE, expected_updated_at: cur.updated_at, ...body };
+  if (typeof body.edit === 'function') { data.html = body.edit(cur.html); delete data.edit; }
+  const res = await page.request.put(`/content/pages/${id}`, { data });
+  return res.status();
+}
+
+test('Umbenennen anderswo, danach im Bucheditor getippt: der neue Name bleibt', async ({ page }) => {
+  const { pageId, body } = await seedAndOpen(page, 'R1');
+  await streamOpen(page);
+  expect(await otherDevicePut(page, pageId, { name: 'Umbenannt R1' })).toBe(200);
+  await typeAtEndOfParagraph(page, body, 0, ' lokal');
+  await data(page, (d) => d.saveAllDirty());
+  await expect.poll(async () => (await blockState(page, pageId)).dirty, { timeout: 15000 }).toBe(false);
+  const server = await readPage(page, pageId);
+  expect(server.html).toContain('Eins R1. lokal');
+  expect(server.name).toBe('Umbenannt R1');
+  await expect.poll(() => data(page, (d, id) => d.blocks.find((b) => b.pageId === id).name, pageId), { timeout: 8000 }).toBe('Umbenannt R1');
+});
+
+test('fremder Save in einem anderen Absatz erscheint sofort im ungespeicherten Block', async ({ page }) => {
+  const { pageId, body } = await seedAndOpen(page, 'R2');
+  await streamOpen(page);
+  await typeAtEndOfParagraph(page, body, 0, ' lokal');
+  // Autosave anhalten: gezeigt werden soll der Merge OHNE eigenen Save.
+  await data(page, (d) => { d._autosave.clearAll(); d._autosave.schedule = () => {}; });
+  expect(await otherDevicePut(page, pageId, { edit: (h) => h.replace('Drei R2.', 'Drei R2 remote.') })).toBe(200);
+  await expect(body).toContainText('Drei R2 remote.', { timeout: 8000 });
+  await expect(body).toContainText('Eins R2. lokal');
+  const s = await blockState(page, pageId);
+  expect(s.dirty).toBe(true);
+  expect(s.conflict).toBe(false);
+  expect((await readPage(page, pageId)).html).not.toContain('lokal');
+});
+
+test('Kollision mitten im Tippen: übrige Absätze werden trotzdem gespeichert, kein Modal', async ({ page }) => {
+  const { pageId, body } = await seedAndOpen(page, 'R3');
+  await typeAtEndOfParagraph(page, body, 1, ' lokal');
+  await body.locator('p').nth(0).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' auch');
+  // Überlappende Änderung (der Wort-Merge löst sie nicht auf).
+  expect(await remoteWrite(page, pageId, (h) => h.replace('Zwei R3.', 'Zwei R3!'))).toBe(200);
+  // Save während «getippt wird» (letzte Eingabe gerade eben).
+  await data(page, (d) => { d._lastInputAt = Date.now(); return d.saveAllDirty(); });
+  await expect.poll(async () => (await readPage(page, pageId)).html, { timeout: 15000 }).toContain('Eins R3. auch');
+  const server = (await readPage(page, pageId)).html;
+  expect(server).toContain('Zwei R3!');
+  expect(server).not.toContain('Zwei R3. lokal');
+  await expect(body).toContainText('Zwei R3. lokal');
+  const s = await blockState(page, pageId);
+  expect(s.conflict).toBe(true);
+  expect(s.modal).toBe(false);
 });

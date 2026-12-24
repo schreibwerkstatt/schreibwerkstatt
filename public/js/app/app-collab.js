@@ -18,7 +18,7 @@
 // geaendert", nicht „von anderen Usern geaendert".
 
 import { getDeviceId } from '../device-id.js';
-import { clearDraft } from '../editor/draft-storage.js';
+import { moveDraftToBackup } from '../editor/draft-storage.js';
 import { EVT } from '../events.js';
 
 const COLLAB_POLL_MS = 5000;
@@ -253,6 +253,8 @@ export const appCollabMethods = {
       });
     }
     this.$store.collab.livePresenceByPage = map;
+    // Mitschreiber kam dazu → laufender Autosave-Termin rückt auf den Co-Edit-Takt.
+    this._onCoEditPresenceChanged?.();
   },
 
   _applyCollabChanges(changes) {
@@ -344,10 +346,15 @@ export const appCollabMethods = {
     const device = change.device_label || null;
 
     if (change.kind === 'delete') {
-      // Aktuelle Seite wurde auf einem anderen Geraet / von einem anderen User
-      // geloescht. Editor schliessen, Seite aus dem Tree entfernen.
-      try { clearDraft?.(change.page_id); } catch {}
+      // Aktuelle Seite wurde in einem anderen Tab, auf einem anderen Geraet
+      // oder von einem anderen User geloescht. Editor schliessen, Seite aus dem
+      // Tree entfernen. Ungespeicherte Arbeit faellt nicht weg: resetPage
+      // sichert den Live-Stand als Entwurf (keepDraft), der wandert danach in
+      // die Sicherungen (Dialog «Nicht gespeichert») — wie ein Outbox-Entwurf,
+      // dessen Abschnitt der Server mit 404 ablehnt (app-outbox.js#_orphanDraft).
       this.resetPage();
+      let rescued = false;
+      try { rescued = moveDraftToBackup(change.page_id, 'orphan'); } catch {}
       this._removePageFromTree?.(change.page_id);
       this._showCollabToast({
         user: name,
@@ -358,6 +365,10 @@ export const appCollabMethods = {
         device,
         kind: 'delete',
       });
+      if (rescued) {
+        this.setStatus?.(this.t('offline.draftOrphaned'), true, 10000);
+        this._refreshRescueCount?.();
+      }
       return;
     }
 

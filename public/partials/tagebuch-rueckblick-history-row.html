@@ -14,7 +14,7 @@
           :aria-label="$app.t('rueckblick.historyOpenLabel', { zeitraum: zeitraumLabel(entry.zeitraum), when: rueckblickEntryDate(entry.created_at) })"
           x-text="zeitraumLabel(entry.zeitraum)"></button>
   <span class="history-date" x-text="rueckblickEntryDay(entry.created_at)"
-        :data-tip="rueckblickEntryDate(entry.created_at) + (entry.model ? ' · ' + entry.model : '')"></span>
+        :data-tip="rueckblickEntryDate(entry.created_at) + (entry.model ? ', ' + entry.model : '')"></span>
   <span class="rb-history-count" x-text="entry.entry_count ? rbCountLabel(entry.entry_count) : ''"></span>
   <span class="tag rb-history-model" x-show="entry.model" x-text="entry.model" :data-tip="entry.model"></span>
   <button type="button" class="history-item-delete hover-reveal" @click.stop="deleteRueckblickHistory(entry.id)"

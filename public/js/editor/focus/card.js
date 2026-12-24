@@ -62,20 +62,35 @@ export const focusCardMethods = {
     this._focusState = 'entering';
     const gen = ++this._focusGen;
 
-    app.focusActive = true;
+    // Spiegeln VOR dem Umschalten, im selben synchronen Abschnitt: sobald
+    // `.is-active` + `focusActive` stehen, liefert der Smart-Switch
+    // (shared/active-editor.js) den Fokus-Container an jeden Leser — Autosave-
+    // Timer, `quickSave`, Pull-Antwort, Tab-Bus. Läge der Spiegel erst im
+    // `$nextTick`, läse ein Save in diesem Fenster einen leeren Container oder
+    // den der letzten Fokus-Sitzung (womöglich eines anderen Abschnitts).
+    // `markFocusChrome` setzt `.is-active` synchron, damit `FOCUS_SELECTOR`
+    // das Ziel findet; `focusActive` folgt erst danach.
     markFocusChrome(app.focusGranularity, app.typewriterAnchor);
+    try {
+      mirrorToFocus();
+      // Rohe Umbrüche/Rand-Whitespace aus Alt-Beständen einebnen, BEVOR die
+      // pre-wrap-Blöcke sie als Phantom-Zeilen und Einzüge zeigen
+      // (Invariante 11c). Nur auf dem Fokus-Klon — der Normal-Container
+      // bleibt unberührt, bis der Exit zurückspiegelt.
+      collapseSoftNewlines(document.querySelector(FOCUS_SELECTOR));
+    } catch (err) {
+      reportError('enterFocusMode', err);
+      unmarkFocusChrome();
+      this._focusState = 'idle';
+      return;
+    }
+    app.focusActive = true;
 
     this.$nextTick(() => {
       // Wenn in der Zwischenzeit jemand exit() gerufen oder schneller
       // re-entered hat → abbrechen.
       if (gen !== this._focusGen || this._focusState !== 'entering') return;
       try {
-        mirrorToFocus();
-        // Rohe Umbrüche/Rand-Whitespace aus Alt-Beständen einebnen, BEVOR die
-        // pre-wrap-Blöcke sie als Phantom-Zeilen und Einzüge zeigen
-        // (Invariante 11c). Nur auf dem Fokus-Klon — der Normal-Container
-        // bleibt unberührt, bis der Exit zurückspiegelt.
-        collapseSoftNewlines(document.querySelector(FOCUS_SELECTOR));
         // Live-Counter ist Container-gebunden — beim Mode-Wechsel teardown
         // und am neuen aktiven Container (Smart-Switch via shared/active-
         // editor.js) neu installieren. Andernfalls misst der Counter den
@@ -195,12 +210,32 @@ export const focusCardMethods = {
     this._focusUpdateActive(false);
   },
 
+  // Verlassen-Knopf im Fokus-Header. Dieselbe Vorrang-Regel wie Escape und der
+  // Toggle-Chord (Invariante 16): fällt der Klick in einen laufenden Save, wird
+  // der Exit vorgemerkt (listeners.js#deferExitUntilSaved). Direkt
+  // `exitFocusMode` überspränge seinen eigenen Save (`!editSaving`) und liesse
+  // den User mit `editDirty` im Notebook-Editor statt in der Leseansicht.
+  requestFocusExit() {
+    if (this._focusState !== 'active') return;
+    if (editorHost()?.editSaving && this._focusListeners?.deferExit) {
+      this._focusListeners.deferExit();
+      return;
+    }
+    this.exitFocusMode();
+  },
+
   async exitFocusMode() {
     const app = editorHost();
     if (!app) return;
     if (this._focusState !== 'active') return;
     this._focusState = 'exiting';
     const gen = ++this._focusGen;
+    // Fokus-Container merken: nach `unmarkFocusChrome` findet `FOCUS_SELECTOR`
+    // ihn nicht mehr, geleert wird er aber erst danach (siehe `finally`).
+    const focusEl = document.querySelector(FOCUS_SELECTOR);
+    // Ist der Inhalt zurück im Normal-Container? Nur dann darf der Fokus-
+    // Container geleert werden — sonst wäre er die einzige Kopie.
+    let mirrored = false;
 
     // `finally` ist Pflicht: bleibt der State auf 'exiting' stehen (weil
     // irgendein Cleanup-Schritt wirft), sind beide Türen zu — `enterFocusMode`
@@ -234,7 +269,7 @@ export const focusCardMethods = {
       // DOM-Roundtrip Focus → Normal, bevor focusActive=false greift und Alpine
       // den Focus-Cardroot via x-show ausblendet. Smart-Switch springt mit
       // `focusActive=false` automatisch zurück auf den Normal-Container.
-      mirrorToNormal();
+      mirrored = mirrorToNormal();
       // Counter wechselt zurück auf den Normal-Container.
       app._editCounterCtx?.teardown?.();
 
@@ -291,11 +326,18 @@ export const focusCardMethods = {
         // stehen, sitzt der User in einer Leseansicht, in der ein Absatz hell
         // und alles andere gedimmt ist — und der nächste Save persistiert sie.
         try {
-          mirrorToNormal();
+          if (mirrorToNormal()) mirrored = true;
           this._focusTeardown();
           app.focusActive = false;
           unmarkFocusChrome();
           clearAllFocusMarks();
+          // Fokus-Container leeren, sobald sein Inhalt sicher zurückgespiegelt
+          // ist: ein stehengebliebener Klon der letzten Sitzung (womöglich
+          // eines anderen Abschnitts) wäre beim nächsten Eintritt das, was ein
+          // früher Leser des Smart-Switch zu sehen bekommt. Ohne Normal-
+          // Container (Harness, Standalone-Schale) spiegelt nichts zurück —
+          // dann bleibt der Inhalt stehen.
+          if (mirrored) focusEl?.replaceChildren();
         } catch (err) {
           reportError('exitFocusMode:cleanup', err);
         }

@@ -65,6 +65,20 @@ test('pagehide gibt den Marker frei, pageshow (Back-Forward-Cache) setzt ihn wie
   stopLiveEdit();
 });
 
+// Zwei Tabs bearbeiten denselben Abschnitt; der eine hört auf und räumt den
+// Marker (er trug zuletzt dessen Tab-ID). Der andere setzt ihn sofort wieder —
+// sonst gälte der Abschnitt bis zu dessen nächstem Heartbeat als frei, und die
+// Outbox eines dritten Tabs pushte den laufenden Entwurf.
+test('anderer Tab räumt den Marker → dieser Tab hält ihn sofort wieder', () => {
+  map.clear();
+  startLiveEdit(11);
+  map.set('notebook_live_edit:11', JSON.stringify({ tab: 'anderer-tab', at: Date.now() }));
+  map.delete('notebook_live_edit:11');
+  listeners.get('storage')?.({ key: 'notebook_live_edit:11', newValue: null });
+  assert.equal(JSON.parse(map.get('notebook_live_edit:11') || 'null')?.tab, getTabId());
+  stopLiveEdit();
+});
+
 function outboxCtx() {
   return Object.assign(Object.create(appOutboxMethods), {
     editMode: false, currentPage: null, conflictResolution: null,

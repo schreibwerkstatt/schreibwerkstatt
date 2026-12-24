@@ -21,6 +21,17 @@ export function hasEventYear(ev) {
   return validYear(ev?.datum_year) !== null;
 }
 
+// Platzhalter der KI statt eines Datums («unbekannt», «unknown», «?»): kein
+// Label, das angezeigt werden darf — sonst stünde «unbekannt» auch im englischen
+// UI. Die Anzeige nimmt dafür den Unbekannt-Text der UI-Sprache.
+const PLACEHOLDER_LABELS = new Set([
+  'unbekannt', 'unklar', 'unbestimmt', 'ohne datum', 'kein datum', 'keine angabe', 'k. a.', 'k.a.',
+  'unknown', 'unclear', 'no date', 'n/a', 'none', '?', '??', '-', '–', '—',
+]);
+export function isPlaceholderLabel(label) {
+  return PLACEHOLDER_LABELS.has(String(label ?? '').trim().toLowerCase().replace(/\s+/g, ' '));
+}
+
 // Baut ein Date aus den strukturierten Jahr/Monat/Tag-Feldern. setFullYear
 // (statt new Date(year,…)) vermeidet das 0–99-Jahr-Mapping auf 1900+year und
 // trägt damit auch historische/frühe Jahre korrekt.
@@ -37,6 +48,9 @@ export function eventDate(year, month, day) {
 //
 // Ausgabeformen: «17.10.1987» · «10.1987» · «1987» · «17.10.» (Tag/Monat ohne
 // Jahr) · «Tag 3» (relative Story-Zeit) · Original-Label · «ohne Datum».
+// Aus einer Altersangabe abgeleitet (`datum_aus_alter`, Server:
+// lib/zeitstrahl-read.js#resolveAgeLabels): «ca. 1999 (mit 13)» — das Jahr ist
+// gerechnet, die Angabe im Text bleibt sichtbar.
 // Ungültige Teilfelder werden verworfen statt mitgerendert — ein unbekannter
 // Monat darf nicht als «00.» erscheinen und ein unbekanntes Jahr nicht als «0».
 export function formatEventDateParts(ev, t) {
@@ -59,12 +73,15 @@ export function formatEventDateParts(ev, t) {
   // wenn ein Jahr vorliegt (Story-Tags/Labels bleiben unverändert).
   const circa = (d) => (ev.datum_unsicher && hasEventYear(ev)) ? t('events.circa', { date: d }) : d;
   if (ende && start) return circa(t('events.span', { start, ende }));
+  if (start && ev.datum_aus_alter && ev.datum_label && !isPlaceholderLabel(ev.datum_label)) {
+    return t('events.fromAge', { date: circa(start), label: ev.datum_label });
+  }
   if (start) return circa(start);
   // Relative Story-Zeit beginnt bei Tag 1; alles darunter ist der
   // Unbekannt-Platzhalter der KI, kein Datum.
   if (Number.isFinite(ev.story_tag) && ev.story_tag >= 1) {
     return t('events.storyDay', { n: Math.trunc(ev.story_tag) });
   }
-  if (ev.datum_label) return ev.datum_label;
+  if (ev.datum_label && !isPlaceholderLabel(ev.datum_label)) return ev.datum_label;
   return t('events.unknownDate');
 }

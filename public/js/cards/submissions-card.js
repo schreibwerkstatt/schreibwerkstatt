@@ -22,7 +22,7 @@ import {
   submissionStatusBadge, isFollowUpDue, isSubmissionOpen, emptySubmissionDraft,
   draftFromSubmission, submissionBody, submissionCounts, submissionFilterCounts,
   matchesSubmissionFilter, submissionStatusOrder, submissionKindIcon,
-  submissionDateIssue, statusDateDefaults, quickStatusBody, daysBetween, addWeeksIso,
+  submissionDateIssue, statusDateDefaults, quickStatusBody, isSentSubmissionStatus, daysBetween, addWeeksIso,
   LESEPROBE_UNITS, LESEPROBE_MAX_N, DEFAULT_LESEPROBE, LESEPROBE_COUNT_KEY,
 } from '../book/submissions.js';
 
@@ -274,6 +274,9 @@ export function registerSubmissionsCard() {
       Object.assign(this.subDraft, statusDateDefaults(this.subDraft, status, this._today()));
     },
 
+    // Einfrier-Schalter nur bei Versand-Status (routes/submissions.js#_freezePayload).
+    subIsSentStatus(status) { return isSentSubmissionStatus(status); },
+
     // Datumsreihenfolge live im Formular (der Server prüft dasselbe).
     subDraftDateIssue() {
       const field = submissionDateIssue(this.subDraft);
@@ -294,7 +297,9 @@ export function registerSubmissionsCard() {
     },
 
     // Schreibrecht im Buch (routes/submissions.js: editor). Viewer sehen die
-    // Liste ohne Formular, Menü und Schnellwechsel.
+    // Liste ohne Formular und Schnellwechsel; ihr Aktionsmenü trägt nur die
+    // lesenden Einträge (Anschreiben lesen/Word, Unterlagen als ZIP — beides
+    // serverseitig ab viewer).
     subCanEdit() { return window.__app.canEdit?.() !== false; },
 
     // ── Formular ───────────────────────────────────────────────────────────
@@ -479,7 +484,7 @@ export function registerSubmissionsCard() {
     // ── Aktionsmenü ────────────────────────────────────────────────────────
     // Im Formular dieser Zeile bleibt der native Rechtsklick (Textfelder).
     subOpenMenu(ev, s) {
-      if (this.subEditingId === s.id || !this.subCanEdit()) return;
+      if (this.subEditingId === s.id) return;
       this.openActionMenu(ev, 'sub:' + s.id, s.id);
     },
     subMenuItem() {

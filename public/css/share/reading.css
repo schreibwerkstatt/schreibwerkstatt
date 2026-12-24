@@ -11,9 +11,8 @@
   font-size: 12px;
   color: var(--share-muted);
 }
-.share-header__meta-item + .share-header__meta-item::before {
-  content: '·';
-  margin-right: var(--share-space-12);
+.share-header__meta-item:not(:last-child)::after {
+  content: ',';
   color: var(--share-faint);
 }
 

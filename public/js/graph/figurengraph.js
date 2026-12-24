@@ -1,5 +1,8 @@
 import { DEFAULT_FONT, TIER_COLOR } from './constants.js';
-import { computeSwimlaneLayout, importanceBorderWidth, headerHitColumn, HEADER_TOP, ROW_H } from './layout.js';
+import {
+  computeSwimlaneLayout, importanceBorderWidth, headerHitColumn, headerStep, isHeaderLabeled, HEADER_TOP, ROW_H,
+} from './layout.js';
+import { drawPill, pillFontPx, headerFontPx } from './canvas-labels.js';
 import { parseColor } from '../graph-kit.js';
 import { sameId } from '../chapter-filter.js';
 
@@ -8,8 +11,8 @@ import { sameId } from '../chapter-filter.js';
 //   X = narrative Kapitel-Achse (Kapitel 1 links, letztes Kapitel rechts);
 //       jede Figur landet auf dem gewichteten Mittel ihrer Kapitel-Indizes.
 //   Y = Figurentyp-Tier (Hauptfigur oben → Andere unten); innerhalb des Tiers
-//       wird per Slot-Allokation eine vertikale Unterreihe gewählt, sobald
-//       zwei Figuren am selben x dicht beieinanderliegen.
+//       stapelt eine Greedy-Belegung Figuren in Unterreihen, sobald zwei am
+//       selben x dichter als MIN_DX beieinanderliegen.
 //   Presence-Bar unter jeder Figur zeigt Kapitel-für-Kapitel die Auftrittsdichte.
 //   Keine Physics, keine Zufälligkeit – jede Position ist aus den Daten ableitbar.
 export const figurengraphMethods = {
@@ -28,7 +31,7 @@ export const figurengraphMethods = {
     // gelesen wären es Alpine-Proxys, und vis-network ruft in den Zeichen-Hooks
     // pro Frame getBoundingBox/canvasToDOM — gleiches Muster wie Soziogramm und
     // Familiengraph.
-    const nodes = new vis.DataSet(nodePositions.map(({ f, x, y }) => ({
+    const nodes = new vis.DataSet(nodePositions.map(({ f, x, y }) => this._withRestore({
       ...this._baseNode(f),
       borderWidth: importanceBorderWidth(info[f.id].importance),
       x, y,
@@ -51,8 +54,10 @@ export const figurengraphMethods = {
     const PAD_Y      = 200;
     const Y_TOP      = -PAD_Y;
     const Y_BOT      = lastTierY + PAD_Y;
-    // Schriftgrösse der Kopfzeile aus dem letzten Frame — der Klick prüft dieselbe Zone.
+    // Schriftgrösse und Label-Schritt der Kopfzeile aus dem letzten Frame — der
+    // Klick prüft dieselbe Zone und dieselben Spalten.
     let headerFsDrawn = 11;
+    let headerStepDrawn = 1;
 
     network.on('beforeDrawing', ctx => {
       // 1) Kapitel-Spalten (Netzwerk-Koordinaten → skalieren mit Zoom)
@@ -81,9 +86,9 @@ export const figurengraphMethods = {
       // proportional bis 18/15 — sonst sind die Kapitel im Vollbild unlesbar.
       const cHeightCss  = ctx.canvas.height / dpr;
       const cWidthCss   = ctx.canvas.width / dpr;
-      const headerFs    = Math.max(11, Math.min(18, cHeightCss / 55));
+      const headerFs    = headerFontPx(cHeightCss);
       headerFsDrawn = headerFs;
-      const tierFs      = Math.max(10, Math.min(15, cHeightCss / 65));
+      const tierFs      = pillFontPx(cHeightCss);
       const lblMaxChars = cHeightCss > 700 ? 60 : 34;
 
       // 2) Kapitel-Header oben (Screen-Koordinaten → feste Lesegrösse, folgen dem Pan).
@@ -91,9 +96,8 @@ export const figurengraphMethods = {
       // oder rausgezoomt) wird nur jeder n-te Header gezeichnet, sonst überlappen die
       // Labels. Letzte Spalte immer gezeichnet (Orientierung).
       if (N > 0) {
-        const scale    = network.getScale();
-        const pxPerCol = COL_W * scale;
-        const step     = Math.max(1, Math.ceil(70 / Math.max(1, pxPerCol)));
+        const step = headerStep(COL_W * network.getScale());
+        headerStepDrawn = step;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.font = `600 ${headerFs * dpr}px ${DEFAULT_FONT.face}`;
@@ -101,10 +105,12 @@ export const figurengraphMethods = {
         ctx.textBaseline = 'top';
         ctx.fillStyle    = theme.headerText;
         for (let i = 0; i < N; i++) {
-          if (i % step !== 0 && i !== N - 1) continue;
+          if (!isHeaderLabeled(i, N, step)) continue;
           const dom = network.canvasToDOM({ x: i * COL_W, y: Y_TOP });
           if (dom.x < -120 || dom.x > cWidthCss + 120) continue;
-          const raw = `${i + 1}. ${chapterOrder[i].label}`;
+          // Das Label trägt schon die Kapitelnummer des Buchs («12 · Titel»);
+          // die Achse zeigt nur Kapitel mit Figuren, ein eigener Index widerspräche ihr.
+          const raw = chapterOrder[i].label;
           const lbl = raw.length > lblMaxChars ? raw.slice(0, lblMaxChars - 2) + '…' : raw;
           ctx.fillText(lbl, dom.x * dpr, HEADER_TOP * dpr);
         }
@@ -117,22 +123,14 @@ export const figurengraphMethods = {
       ctx.font = `600 ${tierFs * dpr}px ${DEFAULT_FONT.face}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign    = 'left';
-      const padY = (tierFs * 0.9) * dpr;
-      const pillH = (tierFs * 1.6) * dpr;
       for (const t of tiersUsed) {
         const midY = TIER_Y[t] + ((layoutPerTier[t].maxRows - 1) * ROW_H) / 2;
         const dom = network.canvasToDOM({ x: 0, y: midY });
         if (dom.y < -16 || dom.y > cHeightCss + 16) continue;
-        const label = window.__app.t('figuren.type.' + t);
-        const tw    = ctx.measureText(label).width;
-        const px = 6 * dpr, py = dom.y * dpr - padY, pw = tw + 12 * dpr, pr = 4 * dpr;
-        ctx.fillStyle = theme.pillBg;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(px, py, pw, pillH, pr);
-        else ctx.rect(px, py, pw, pillH);
-        ctx.fill();
-        ctx.fillStyle = theme.ink(TIER_COLOR[t] || theme.muted);
-        ctx.fillText(label, 12 * dpr, dom.y * dpr);
+        drawPill(ctx, {
+          text: window.__app.t('figuren.type.' + t), x: 6 * dpr, cY: dom.y * dpr, fs: tierFs, dpr,
+          bg: theme.pillBg, color: theme.ink(TIER_COLOR[t] || theme.muted),
+        });
       }
       ctx.restore();
     });
@@ -183,25 +181,16 @@ export const figurengraphMethods = {
     network.on('click', ({ pointer, event, nodes }) => {
       // Ein Knoten unter der Kopfzeile gehört dem Knoten-Klick (öffnet die Figur).
       if (nodes?.length) return;
-      const idx = headerHitColumn(pointer.DOM.y, pointer.canvas.x, COL_W, N, headerFsDrawn);
+      const idx = headerHitColumn(pointer.DOM.y, pointer.canvas.x, COL_W, N, headerFsDrawn, headerStepDrawn);
       if (idx < 0) return;
       const ch = chapterOrder[idx].value;
       this._figurenGraphSetKapitel(sameId(this.figurenGraphKapitelId, ch) ? null : ch);
       event?.preventDefault?.();
     });
 
-    // Sofort fitten (keine Stabilisierung nötig, Physics ist aus).
-    // fit() auf Node-IDs statt Canvas: leere Kapitel-Spalten würden sonst die
-    // Bounding-Box aufblähen → Nodes mikroskopisch im Viewport.
-    // Kapitel-Filter wird zentral aus core.js#renderFigurGraph angewandt (alle Modi),
-    // hier nur fitten.
-    const fitIds = figuren.map(f => f.id);
-    // Bis zum Frame kann das Netz schon wieder abgebaut sein (Neuaufbau, Wechsel
-    // in die Liste): fit() auf einem zerstörten Netz wirft.
-    requestAnimationFrame(() => {
-      if (this._figurenNetwork !== network) return;
-      network.fit({ nodes: fitIds, animation: { duration: 250, easingFunction: 'easeInOutQuad' } });
-    });
+    // Einpassen auf die Figuren (Kapitel-Filter wendet core.js#renderFigurGraph
+    // zentral für alle Modi an).
+    this._fitOnFirstDraw(network, figuren.map(f => f.id), { duration: 250, easingFunction: 'easeInOutQuad' });
 
     this._attachTooltip(container);
   },

@@ -46,7 +46,7 @@
           <span x-show="$store.jobs.alleAktualisierenTokIn > 0 || $store.jobs.alleAktualisierenTokOut > 0" class="komplett-tokens">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-up"/></svg><span class="komplett-tok-num" x-text="_fmtTok($store.jobs.alleAktualisierenTokIn)"></span>
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-down"/></svg><span class="komplett-tok-num" x-text="_fmtTok($store.jobs.alleAktualisierenTokOut)"></span>
-            <span class="komplett-tok-tps" x-show="$store.jobs.alleAktualisierenTps" x-text="' · ' + Math.round($store.jobs.alleAktualisierenTps) + ' tok/s'"></span>
+            <span class="komplett-tok-tps" x-show="$store.jobs.alleAktualisierenTps" x-text="', ' + Math.round($store.jobs.alleAktualisierenTps) + ' tok/s'"></span>
           </span>
         </div>
         <ul class="komplett-phase-list" x-show="_komplettPhasen().length">

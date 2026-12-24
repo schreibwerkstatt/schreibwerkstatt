@@ -81,7 +81,8 @@ button.entity-ref:active { transform: none; }
    gestrichelte Rand ist nur das leise Zweitsignal. */
 .entity-ref--inherited { border-style: dashed; border-left-style: solid; background: transparent; }
 .entity-ref__origin { flex: none; color: var(--color-muted); }
-.entity-ref__origin::before { content: "·\00a0"; content: "·\00a0" / ""; }
+.entity-ref__origin::before { content: "("; content: "(" / ""; }
+.entity-ref__origin::after { content: ")"; content: ")" / ""; }
 
 /* „+N" — weitere, nicht einzeln gezeigte Referenzen derselben Reihe. */
 .entity-ref-more {

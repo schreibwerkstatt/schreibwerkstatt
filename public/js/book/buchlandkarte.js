@@ -141,7 +141,7 @@ export const buchlandkarteMethods = {
       parts.push(t('buchlandkarte.meta.indexedAt', { when }));
     }
     if (res.missingPages > 0) parts.push(t('buchlandkarte.meta.missing', { n: res.missingPages, total: res.totalPages }));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // ── Lauf ──────────────────────────────────────────────────────────────────

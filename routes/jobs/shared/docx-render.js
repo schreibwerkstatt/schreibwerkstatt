@@ -3,12 +3,13 @@
 // Weg des Word-Export-Jobs (routes/jobs/docx-export.js), geteilt mit dem
 // Einreichungs-Paket (routes/jobs/submission-package.js). Lädt das Bundle,
 // Publikationsdaten (Titelei, Autorname), Quellenverzeichnis und die
-// Kontaktdaten des Kontos für die Titelseite. Kein KI-Call.
+// Kontaktdaten des Buch-Owners für die Titelseite. Kein KI-Call.
 
 const { loadExportBundle } = require('./export-scope');
 const { getBookSettings } = require('../../../db/schema');
 const { getOwnerEmail } = require('../../../db/book-access');
-const { getUser, contactOf } = require('../../../db/app-users');
+const { getUser } = require('../../../db/app-users');
+const { bookContact } = require('../../../lib/book-contact');
 const bp = require('../../../db/book-publication');
 const { buildDocxProfile } = require('../../../lib/export-builders/docx');
 const { buildBibliography, pageIdsFromGroups } = require('../../../lib/bibliography');
@@ -29,7 +30,7 @@ function _resolveAuthor(bookId) {
  * @param {'book'|'chapter'|'page'} a.scope
  * @param {number} a.entityId     Buch-, Kapitel- oder Abschnitts-ID
  * @param {object} a.config       Word-Profil-Config (lib/docx-export-defaults.js)
- * @param {string} a.userEmail    exportierendes Konto (Quellen, Kontaktdaten)
+ * @param {string} a.userEmail    exportierendes Konto (Quellen, Review-Sichtbarkeit)
  * @param {boolean} [a.includeSubchapters]
  * @param {number|null} [a.snapshotId]  Fassung statt Live-Text
  * @param {{unit, n}|null} [a.leseprobe] nur der Buchanfang (lib/leseprobe.js)
@@ -62,8 +63,9 @@ async function renderBookDocx({ scope, entityId, config, userEmail, includeSubch
   } else {
     opts.author = '';
   }
-  // Kontaktblock der Titelseite: Kontaktdaten des exportierenden Kontos.
-  opts.contact = contactOf(userEmail);
+  // Kontaktblock der Titelseite: Kontaktdaten des Buch-Owners, nicht des
+  // exportierenden Kontos (lib/book-contact.js).
+  opts.contact = bookId ? bookContact(bookId) : null;
   // Offene Vorschläge + Kommentare als Word-Änderungen (docs/word-review.md);
   // Sichtbarkeit wie in den Owner-Leisten.
   if (review && bookId) opts.reviewThreads = openThreadsForExport(userEmail, bookId, { allLinks: review.allLinks });

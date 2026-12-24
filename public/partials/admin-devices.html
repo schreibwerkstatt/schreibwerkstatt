@@ -20,9 +20,9 @@
   <p class="muted-msg muted-msg--sm" x-show="devicesLatestVersions.macos || devicesLatestVersions.android || devicesLatestVersions.extension">
     <span x-text="$app.t('admin.devices.latestRelease')"></span>
     <span x-show="devicesLatestVersions.macos">macOS <code x-text="devicesLatestVersions.macos"></code></span>
-    <span x-show="devicesLatestVersions.macos && (devicesLatestVersions.android || devicesLatestVersions.extension)"> · </span>
+    <span x-show="devicesLatestVersions.macos && (devicesLatestVersions.android || devicesLatestVersions.extension)"> / </span>
     <span x-show="devicesLatestVersions.android">Android <code x-text="devicesLatestVersions.android"></code></span>
-    <span x-show="devicesLatestVersions.android && devicesLatestVersions.extension"> · </span>
+    <span x-show="devicesLatestVersions.android && devicesLatestVersions.extension"> / </span>
     <span x-show="devicesLatestVersions.extension">Chrome <code x-text="devicesLatestVersions.extension"></code></span>
   </p>
 

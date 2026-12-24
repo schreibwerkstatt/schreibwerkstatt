@@ -198,7 +198,7 @@ export const lifecycleMethods = {
       app.tn('motiv.stats.themes', s.themes),
       app.t('motiv.stats.withOcc', { n: s.withOcc }),
       app.t('motiv.stats.ghosts', { n: s.ghosts }),
-    ].join(' · ');
+    ].join(', ');
   },
 
   motivStats() {

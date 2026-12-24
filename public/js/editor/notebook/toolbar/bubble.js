@@ -15,7 +15,8 @@
 
 import { getEditEl, _normalizeLinkUrl, _applyLinkAtRange, caretRangeIn, findAnchor, applyInlineCommand, historyStep } from './_shared.js';
 import { restoreEditorRange } from './caret-panel.js';
-import { computePopoverPos, viewportBand } from '../../../popover-anchor.js';
+import { computePopoverPos } from '../../../popover-anchor.js';
+import { visibleBand } from '../../../viewport-band.js';
 import { isImeComposing } from '../../../utils/keys.js';
 import { normalizeSynonymWord } from '../../shared/synonym-text.js';
 import { msgConvertTargets, msgUnwrapTargets } from './msg-convert.js';
@@ -91,7 +92,7 @@ export const bubbleMethods = {
       if (sameRange(this._bubbleDismissed, range)) { this._hideBubble(); return; }
       this._bubbleDismissed = null;
     }
-    const anchor = bubbleAnchor(Array.from(range.getClientRects()), viewportBand(), {
+    const anchor = bubbleAnchor(Array.from(range.getClientRects()), visibleBand(), {
       forward: selForward(sel, range),
       touch: this._bubbleLastPointer === 'touch',
     });
@@ -127,7 +128,7 @@ export const bubbleMethods = {
     const measured = !!el?.offsetWidth;
     const w = measured ? el.offsetWidth : BUBBLE_EST_W;
     const h = measured ? el.offsetHeight : BUBBLE_EST_H;
-    const { top, left } = computePopoverPos(anchor.rect, w, h, { align: 'center', prefer: anchor.prefer, band: viewportBand() });
+    const { top, left } = computePopoverPos(anchor.rect, w, h, { align: 'center', prefer: anchor.prefer, band: visibleBand() });
     this.bubbleX = left;
     this.bubbleY = top;
   },

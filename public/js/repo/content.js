@@ -374,6 +374,9 @@ export const contentRepo = {
     if (bookId != null) inv.push('books/' + bookId + '/tree');
     const out = await _write('DELETE', path, undefined, inv);
     _noteStructureWrite(bookId);
+    // Nachbartabs, die den Abschnitt offen haben (Notebook, Bucheditor), sollen
+    // es sofort wissen — der Struktur-Anstoss allein zieht nur den Baum nach.
+    postTabEvent({ type: 'page-deleted', bookId: bookId ?? _currentBookId(), pageId: Number(id) });
     return out;
   },
 
@@ -398,8 +401,12 @@ export const contentRepo = {
   // `pages/:id` liefert ein spaeterer nicht-frischer Read den Stand VOR dem
   // Restore — und der naechste Save schriebe ihn ueber den Restore zurueck
   // (derselbe Read-Modify-Write-Hazard wie bei savePage).
-  async restoreRevision(pageId, revId) {
-    const out = await _write('POST', `pages/${pageId}/revisions/${revId}/restore`, undefined,
+  // `expectedUpdatedAt`: Stand, den der User vor sich hatte — hat inzwischen
+  // jemand anders gespeichert, wirft der Write 409 `PAGE_CONFLICT` (err.body
+  // wie beim Save). Ohne Stempel überschreibt der Restore (bewusst erzwungen).
+  async restoreRevision(pageId, revId, { expectedUpdatedAt = null } = {}) {
+    const body = expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : undefined;
+    const out = await _write('POST', `pages/${pageId}/revisions/${revId}/restore`, body,
       ['pages/' + pageId, 'pages/' + pageId + '/revisions']);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(EVT.PAGE_REVISIONS_CHANGED, { detail: { pageId } }));

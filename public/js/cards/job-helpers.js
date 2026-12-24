@@ -183,12 +183,12 @@ export function runningJobStatus(translate, statusText, tokIn, tokOut, maxTokOut
   let tokInfo = '';
   if ((tokIn || 0) + (tokOut || 0) > 0) {
     const pctPart = (progress > 0 && progress < 100) ? ` ~${progress}%` : '';
-    const tpsPart = tokPerSec ? ` · ${Math.round(tokPerSec)} tok/s` : '';
+    const tpsPart = tokPerSec ? `, ${Math.round(tokPerSec)} tok/s` : '';
     const inPart = (tokIn || 0) > 0 ? `↑${fmtTok(tokIn)} ` : '';
     const cachePart = ((tokIn || 0) > 0 && (cacheReadIn || 0) > 0)
-      ? ` · ${translate('chat.tokenCacheShare', { pct: Math.round((cacheReadIn / tokIn) * 100) })}`
+      ? `, ${translate('chat.tokenCacheShare', { pct: Math.round((cacheReadIn / tokIn) * 100) })}`
       : '';
-    tokInfo = ` · ${inPart}${escHtml(translate('job.tokensOut', { n: fmtTok(tokOut || 0) }))}${pctPart}${cachePart}${tpsPart}`;
+    tokInfo = `, ${inPart}${escHtml(translate('job.tokensOut', { n: fmtTok(tokOut || 0) }))}${pctPart}${cachePart}${tpsPart}`;
   }
   // statusText kann ein i18n-Key sein (z.B. 'job.phase.extracting') oder freier
   // Text — tRaw liefert unbekannte Keys 1:1 zurück.

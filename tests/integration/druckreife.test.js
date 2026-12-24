@@ -213,6 +213,98 @@ test('Druckreife Ziel «Einreichung»: ohne Cover/ISBN/Schlagworte, dafür Konta
   assert.equal((await srv.api('GET', `/druckreife/${f.bookId}?target=druck`)).status, 400);
 });
 
+test('Druckreife Exposé: unveränderte Eingabe frischt den Prüfstand auf, der Hinweis «veraltet» verschwindet', async () => {
+  const f = await seedFixture();
+  const exposeDb = require('../../db/expose');
+  const args = { bookId: f.bookId, userEmail: OWNER, profil: 'narrativ', basis: 'single', sig: 'same', result: { logline: 'L' }, warnungen: [], model: 'm' };
+  const { id } = exposeDb.insertExpose(args);
+  db.prepare("UPDATE book_exposes SET created_at = '2000-01-01T00:00:00.000Z' WHERE id = ?").run(id);
+  const before = (await srv.api('GET', `/druckreife/${f.bookId}?target=submission`)).json.items;
+  assert.equal(kinds(before, 'exposeStale').length, 1);
+  // Neuer Lauf mit derselben Eingabe-Signatur: keine zweite Zeile, aber geprüft.
+  const again = exposeDb.insertExpose(args);
+  assert.deepEqual(again, { id, unchanged: true });
+  const after = (await srv.api('GET', `/druckreife/${f.bookId}?target=submission`)).json.items;
+  assert.equal(kinds(after, 'exposeStale').length, 0, 'Exposé ist für den aktuellen Text bestätigt');
+  assert.equal(exposeDb.latestExpose(f.bookId, OWNER).created_at, '2000-01-01T00:00:00.000Z', 'Erstellzeit bleibt');
+});
+
+test('Druckreife Kontakt: zählt der Briefkopf des Buch-Owners, nicht der des Betrachters', async () => {
+  const f = await seedFixture();
+  const users = require('../../db/app-users');
+  users.setContact(VIEWER, { email: 'leser@example.org' });
+  try {
+    const viewerItems = (await srv.api('GET', `/druckreife/${f.bookId}?target=submission`, null, { as: VIEWER })).json.items;
+    assert.equal(kinds(viewerItems, 'contactMissing').length, 1, 'Owner hat keinen Kontakt — die Unterlagen tragen keinen');
+    assert.equal(kinds(viewerItems, 'contactMissing')[0].foreign, true, 'nicht im eigenen Profil nachzutragen');
+    users.setContact(OWNER, { email: 'ada@example.org' });
+    users.setContact(VIEWER, null);
+    const later = (await srv.api('GET', `/druckreife/${f.bookId}?target=submission`, null, { as: VIEWER })).json.items;
+    assert.equal(kinds(later, 'contactMissing').length, 0);
+  } finally {
+    users.setContact(VIEWER, null);
+    users.setContact(OWNER, null);
+  }
+});
+
+test('Druckreife-Cache: zweiter Aufruf liest kein Seiten-HTML; jede Inhaltsänderung verwirft den Stand', async () => {
+  const f = await seedFixture();
+  const orig = cs.loadPagesBatch;
+  let loads = 0;
+  cs.loadPagesBatch = (...a) => { loads++; return orig.apply(cs, a); };
+  try {
+    const get = async (q = '', as) => (await srv.api('GET', `/druckreife/${f.bookId}${q}`, null, as ? { as } : undefined)).json.items;
+    const first = await get();
+    assert.equal(loads, 1);
+    assert.equal(kinds(first, 'todo').length, 1);
+    // Gleicher Stand, anderes Ziel, anderer Betrachter: der Textscan ist geteilt.
+    assert.deepEqual(kinds(await get(), 'todo'), kinds(first, 'todo'));
+    await get('?target=submission');
+    await get('', VIEWER);
+    assert.equal(loads, 1, 'Seiten-HTML nur einmal gelesen');
+    // Betrachterabhängiges bleibt live: eine neue Idee erscheint ohne Neu-Scan.
+    require('../../db/ideen').createIdee({ bookId: f.bookId, userEmail: OWNER, content: 'Neu nach dem Scan' });
+    assert.ok((await get()).some(i => i.kind === 'idee' && i.snippet === 'Neu nach dem Scan'));
+    assert.equal(loads, 1);
+
+    // Abschnitt bearbeitet → neu gescannt, das Todo ist weg.
+    await new Promise(r => setTimeout(r, 5));
+    await cs.savePage(f.a1.id, { html: '<p>Er wartete.</p>' }, reqCtx());
+    const edited = await get();
+    assert.equal(loads, 2);
+    assert.equal(kinds(edited, 'todo').length, 0);
+    assert.equal(kinds(edited, 'xref').length, 0);
+
+    // Abschnitt gelöscht → neu gescannt, der leere Abschnitt fällt weg.
+    assert.equal(kinds(edited, 'emptyPage').length, 1);
+    await cs.deletePage(f.a2.id, reqCtx());
+    assert.equal(kinds(await get(), 'emptyPage').length, 0);
+    assert.equal(loads, 3);
+
+    // Kapitel vom Export ausgeschlossen → neu gescannt.
+    await cs.savePage(f.a1.id, { html: TODO_HTML }, reqCtx());
+    assert.equal(kinds(await get(), 'todo').length, 1);
+    await cs.updateChapter(f.chA.id, { excluded: true }, reqCtx());
+    assert.equal(kinds(await get(), 'todo').length, 0);
+    assert.equal(loads, 4, 'nach dem Ausschluss ist nichts mehr im Umfang — kein HTML zu lesen');
+  } finally {
+    cs.loadPagesBatch = orig;
+  }
+});
+
+test('Druckreife-Cache: Quelle aus dem Buch entfernt → der Beleg ist verwaist', async () => {
+  const f = await seedFixture();
+  const { createSource, linkSource, unlinkSource } = require('../../db/sources');
+  const src = createSource(OWNER, { csl_type: 'book', title: 'Quelle Q', authors: [{ literal: 'Q' }] });
+  linkSource(f.bookId, src.id, OWNER);
+  await cs.savePage(f.a3.id, { html: `<p>Beleg <span class="cite" data-src="${src.id}">(Q)</span>.</p>` }, reqCtx());
+  const get = async () => (await srv.api('GET', `/druckreife/${f.bookId}`)).json.items;
+  const citesFor = (items) => kinds(items, 'cite').filter(i => i.sourceId === src.id);
+  assert.equal(citesFor(await get()).length, 0);
+  unlinkSource(f.bookId, src.id);
+  assert.equal(citesFor(await get()).length, 1, 'Quellen-IDs stecken im Schlüssel');
+});
+
 test('Druckreife: offene Punkte aus Word-Rückläufen zählen mit derselben Sichtbarkeit wie Share-Links', async () => {
   const f = await seedFixture();
   const imp = db.prepare('INSERT INTO review_imports (book_id, created_by, filename) VALUES (?, ?, ?)');

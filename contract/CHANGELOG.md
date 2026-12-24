@@ -2,6 +2,17 @@
 
 Neueste oben. Je Abschnitt: was sich geändert hat, und was ein Client tun **muss** (Bruch, Frist) bzw. tun **darf** (neues Feld, neuer Weg). Regeln: [README.md](README.md).
 
+## api 17 · editorApi 1
+
+Gleichzeitiges Bearbeiten, nur additiv:
+
+- **`POST /content/pages/{page_id}/revisions/{rev_id}/restore` liest optional `expected_updated_at`** (Stempel des Abschnitts, wie der User ihn sah). Hat inzwischen jemand anders gespeichert → `409 PAGE_CONFLICT` in derselben Form wie beim `PUT /content/pages/{page_id}`, nichts geschrieben. Ohne Stempel überschreibt der Restore wie bisher. Kein gültiger String → `400 INVALID_EXPECTED_UPDATED_AT`.
+- **Server-Merge (`PUT` mit `base_html`) erkennt die Wiederholung:** derselbe Push (gleiche `save_id`) nach verlorener Antwort schreibt nichts und antwortet `200` mit `save_match: "replay"` **und** `merged: true`. `last_save_id` bleibt nach einem gemergten Write `null`, ein Nachfolger mit dieser Kennung in `own_save_ids` läuft weiter durch den Merge.
+- **Block-Merge auf Wort-Ebene:** ändern beide Seiten denselben Absatz an verschiedenen Stellen, mergt der Server still (`merged: true`) statt `409` mit `merge_conflicts`. Nur überlappende Änderungen bleiben Kollision. Loser Text ausserhalb von Blöcken geht im Merge nicht mehr verloren. Gleiches gilt im Bundle (`mergeBlocks`, Signatur und Rückgabeform unverändert; ein Eintrag kann `tag: '#text'` tragen).
+- **Body-Push ohne `expected_updated_at`** bleibt erlaubt, wird aber als `PAGE_SAVE_UNGUARDED` geloggt.
+
+**Clients dürfen:** beim Restore den Stempel mitschicken und auf `409` nachfragen («inzwischen geändert – trotzdem wiederherstellen?», erzwingen = ohne Stempel). Eine `replay`-Antwort mit `merged: true` wie eine Merge-Antwort behandeln (`html` übernehmen). Ignorieren bleibt korrekt.
+
 ## api 16 · editorApi 1
 
 Synonyme, nur additiv:

@@ -40,7 +40,7 @@ export function mergedContentOf(target, sources) {
     const k = t.toLowerCase();
     if (t && !seen.has(k)) { seen.add(k); out.push(t); }
   }
-  return out.join(' · ');
+  return out.join('; ');
 }
 
 export const ideenBoardList = {
@@ -49,7 +49,7 @@ export const ideenBoardList = {
   // Herkunft einer Idee als eine Zeile (Raster + Liste, Fragment ideen-source.html):
   // «Buch-Chat · Kontinuität» — leer bei einer von Hand angelegten Idee.
   ideeSourceLabel(idee) {
-    return ideeSourceKinds(idee).map(k => window.__app.t('ideen.source.' + k)).join(' · ');
+    return ideeSourceKinds(idee).map(k => window.__app.t('ideen.source.' + k)).join(', ');
   },
   setView(v) {
     this.view = v === 'list' ? 'list' : 'board';
@@ -84,7 +84,7 @@ export const ideenBoardList = {
     if (idee.page_id != null) {
       const chapter = lane?.chapterLabel || idee.lane_chapter_name || '';
       const page = lane?.label || idee.page_name || t('ideenBoard.lanePageFallback');
-      return chapter ? `${chapter} · ${page}` : page;
+      return chapter ? `${chapter} / ${page}` : page;
     }
     return lane?.label || idee.chapter_name || t('ideenBoard.laneChapterFallback');
   },
@@ -101,7 +101,7 @@ export const ideenBoardList = {
     if (d == null) return '';
     const age = window.__app.t('ideenBoard.age', { rel: relativeDay(d, Alpine.store('shell').uiLocale) });
     // Sichtbar ohne Hover (Touch): der Grund, warum die Idee als veraltet gilt.
-    return this.isRewrittenIdee(idee) ? `${age} · ${window.__app.t('ideenBoard.rewrittenNote')}` : age;
+    return this.isRewrittenIdee(idee) ? `${age}, ${window.__app.t('ideenBoard.rewrittenNote')}` : age;
   },
   isOpenIdeeRow(idee) { return isOpenIdee(idee); },
   // Liegengeblieben: offen und aelter als IDEE_STALE_DAYS. Nur offene — eine
@@ -116,7 +116,7 @@ export const ideenBoardList = {
     const parts = [];
     if (this.isStaleIdee(idee)) parts.push(t('ideenBoard.staleTip', { n: IDEE_STALE_DAYS }));
     if (this.isRewrittenIdee(idee)) parts.push(t('ideenBoard.rewrittenTip'));
-    return parts.length ? parts.join(' · ') : null;
+    return parts.length ? parts.join(', ') : null;
   },
   // Abschnitt seit der Anlage stark umgeschrieben (Server-Signal `rewritten_ids`,
   // lib/ideen-rewritten.js) — nur offene, wie das Alter.

@@ -37,9 +37,10 @@ const _insertImport = db.prepare(`
 const _insertRow = db.prepare(`
   INSERT INTO share_comments
     (import_id, parent_id, reader_name, body, anchor_bid, anchor_quote, anchor_start, anchor_end,
-     suggestion_text, suggestion_state, suggestion_kind, created_at)
+     suggestion_text, suggestion_state, suggestion_kind, created_at, resolved_at)
   VALUES (@importId, @parentId, @readerName, @body, @anchorBid, @anchorQuote, @anchorStart, @anchorEnd,
-          @suggestionText, @suggestionState, @suggestionKind, COALESCE(@createdAt, ${NOW_ISO_SQL}))
+          @suggestionText, @suggestionState, @suggestionKind, COALESCE(@createdAt, ${NOW_ISO_SQL}),
+          CASE WHEN @resolved THEN ${NOW_ISO_SQL} END)
 `);
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
@@ -55,7 +56,8 @@ function _iso(v) {
  * Legt den Import samt aller Zeilen in einer Transaktion an.
  * @param {{ bookId, createdBy, filename, report, suggestions: object[], comments: object[] }} p
  *   suggestion: { author, date, bid, quote, start, end, text, kind }
- *   comment:    { author, date, bid, quote, start, end, body, replies: [{ author, date, body }] }
+ *   comment:    { author, date, bid, quote, start, end, body, done?, replies: [{ author, date, body }] }
+ *               done: in Word erledigt (w15:done) → angelegt mit resolved_at.
  *   replies:    neue Antworten an schon vorhandenen Fäden { parentId, author, date, body } —
  *               Herkunft ist dieser Import (Entfernen nimmt sie mit).
  * @returns {{ importId, suggestions, comments }}
@@ -64,7 +66,7 @@ const createImport = db.transaction(({ bookId, createdBy, filename, report = nul
   const info = _insertImport.run(bookId, createdBy, filename, suggestions.length, comments.length, unmatched,
     report ? JSON.stringify(report) : null);
   const importId = Number(info.lastInsertRowid);
-  const base = { importId, parentId: null, anchorStart: null, anchorEnd: null };
+  const base = { importId, parentId: null, anchorStart: null, anchorEnd: null, resolved: 0 };
   for (const s of suggestions) {
     _insertRow.run({
       ...base, readerName: s.author || null, body: s.body || '', anchorBid: s.bid, anchorQuote: s.quote,
@@ -76,7 +78,7 @@ const createImport = db.transaction(({ bookId, createdBy, filename, report = nul
     const root = _insertRow.run({
       ...base, readerName: c.author || null, body: c.body || '', anchorBid: c.bid || null, anchorQuote: c.bid ? (c.quote || null) : null,
       anchorStart: c.start ?? null, anchorEnd: c.end ?? null,
-      suggestionText: null, suggestionState: null, suggestionKind: null, createdAt: _iso(c.date),
+      suggestionText: null, suggestionState: null, suggestionKind: null, createdAt: _iso(c.date), resolved: c.done ? 1 : 0,
     });
     for (const r of c.replies || []) {
       _insertRow.run({

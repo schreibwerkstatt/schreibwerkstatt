@@ -405,6 +405,9 @@ export const lifecycleMethods = {
       else if (done) this._saveEditStatus(res.merged);
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
+      // Während des Saves (auch unter Kürzungs-/Überschreib-Rückfrage)
+      // gesperrter Remote-Pull: jetzt nachholen (edit/conflict.js).
+      this._runPendingPull();
     }
     if (resaveAfter && this._stillPinned(pin) && !app.editSaving) {
       app._saveEditResaves = (app._saveEditResaves || 0) + 1;
@@ -505,6 +508,7 @@ export const lifecycleMethods = {
       app.setStatus('');
     } finally {
       if (ownsSave(saveOwner)) app.editSaving = false;
+      this._runPendingPull();
     }
   },
 };

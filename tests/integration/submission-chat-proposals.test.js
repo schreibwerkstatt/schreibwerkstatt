@@ -131,6 +131,20 @@ test('Vergleichstitel: als neue Zeile angehängt; Deckel → 400', async () => {
   assert.equal(stored(mid)[1].applied_at, undefined);
 });
 
+test('PATCH kennt nur Verwerfen/Wieder öffnen: «applied»/«claim» ohne Einreichung → 400 INVALID_ACTION', async () => {
+  const BOOK = 9206;
+  seedBook({ id: BOOK, now: NOW });
+  const mid = message(BOOK, [verlag()]);
+  for (const action of ['applied', 'claim', 'unclaim']) {
+    const r = await srv.api('PATCH', '/submissions/chat-proposal', { message_id: mid, index: 0, action, applied_id: 1 });
+    assert.equal(r.status, 400, action);
+    assert.equal(r.json.error_code, 'INVALID_ACTION');
+  }
+  assert.equal(stored(mid)[0].applied_at, undefined, 'nicht als übernommen markiert');
+  assert.equal(stored(mid)[0].claimed_at, undefined);
+  assert.equal((await apply(mid, 0)).status, 200, 'echtes Übernehmen legt weiter an');
+});
+
 test('Verwerfen/wieder öffnen; verworfen nicht übernehmbar; fremde Session, Viewer und falscher Typ abgewiesen', async () => {
   const BOOK = 9204;
   seedBook({ id: BOOK, now: NOW });

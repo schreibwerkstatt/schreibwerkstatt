@@ -1,0 +1,33 @@
+@layer components {
+/* page-copresence: «Anna schreibt hier mit» — andere User mit offener
+   Edit-Session im selben Abschnitt. Markup + Inhalt setzt ausschliesslich die
+   Direktive x-page-copresence (public/js/page-copresence.js, DESIGN.md
+   «Mitschreibende im Abschnitt»): Notebook-Kopf, Bucheditor-Abschnittskopf.
+   Die Punkte sind `.presence-pip` (page/page-list.css), hier nur die Zeile. */
+
+.page-copresence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--lh-tight);
+  color: var(--color-muted);
+}
+
+/* Ohne Mitschreibende setzt die Direktive `hidden`; die display-Regel oben
+   schlüge das UA-[hidden] sonst. */
+.page-copresence[hidden] { display: none; }
+
+.page-copresence__pips {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--space-2xs);
+}
+
+.page-copresence__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+}

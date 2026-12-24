@@ -319,3 +319,78 @@ test('Einmal-Orte erst ab ONE_OFF_LOCATIONS_MIN_CHAPTERS; _computedOnly lässt s
   assert.equal(many.computed.oneOffLocations, true);
   assert.deepEqual(many.locations.oneOff.map(l => l.name), ['Bahnhof']);
 });
+
+// ── Single-Pass: Kapitel-Zuordnung per ID (gleichnamige Kapitel) ─────────────────
+// Zwei Kapitel «Prolog» (Teil I und Teil II): der rohe Name fehlt in chNameToId
+// (write-helpers.js#chapterNameMap verwirft mehrdeutige Namen). Die Antwort trägt
+// darum `kapitel_id` aus der Kapitel-Liste des Prompts; der Name ist nur Rückfall.
+function bookWithTwoPrologs() {
+  const bookId = 8000 + (++seq);
+  db.prepare('INSERT OR IGNORE INTO app_users (email, display_name) VALUES (?, ?)').run(USER, 'A');
+  db.prepare('INSERT INTO books (book_id, name, created_at, updated_at, owner_email) VALUES (?, ?, ?, ?, ?)')
+    .run(bookId, 'Buch ' + bookId, NOW, NOW, USER);
+  const ins = db.prepare('INSERT INTO chapters (chapter_id, book_id, chapter_name, position, parent_chapter_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+  const t1 = bookId * 100, p1 = t1 + 1, t2 = t1 + 2, p2 = t1 + 3;
+  ins.run(t1, bookId, 'Teil I', 0, null, NOW);
+  ins.run(p1, bookId, 'Prolog', 1, t1, NOW);
+  ins.run(t2, bookId, 'Teil II', 2, null, NOW);
+  ins.run(p2, bookId, 'Prolog', 3, t2, NOW);
+  // Wie loader.js#loadOrderedBookContents: Pfade eindeutig, roher Name «Prolog» fehlt.
+  const chNameToId = { 'Teil I': t1, 'Teil I › Prolog': p1, 'Teil II': t2, 'Teil II › Prolog': p2 };
+  const groups = new Map([
+    [String(p1), { name: 'Teil I › Prolog', pages: [{ title: 'S', text: 'Text' }] }],
+    [String(p2), { name: 'Teil II › Prolog', pages: [{ title: 'S', text: 'Text' }] }],
+  ]);
+  return { bookId, chNameToId, groups, p1, p2 };
+}
+
+function twoPrologCtx({ bookId, chNameToId, groups, call, warnings, prompts = {} }) {
+  return {
+    jobId: 'none', bookIdInt: bookId, bookName: 'B', email: USER, tok: {}, effectiveProvider: 'claude',
+    log: { info() {}, warn() {} }, singlePassLimit: 1000, totalChars: 10, fullBookText: 'Text', pageContents: [],
+    groups, groupOrder: [...groups.keys()], idMaps: { chNameToId }, sys: {}, warnings,
+    prompts: {
+      buildErzaehlprofilSinglePassPrompt: () => 'single',
+      buildAutorenBefundPrompt: () => 'befund',
+      SCHEMA_ERZAEHLPROFIL: {}, SCHEMA_AUTOREN_BEFUND: {},
+      ...prompts,
+    },
+    call,
+  };
+}
+
+test('Single-Pass: zwei gleichnamige Kapitel erhalten beide ihr Profil über kapitel_id, keine Warnung', async () => {
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const b = bookWithTwoPrologs();
+  const warnings = [];
+  let offered = null;
+  const ctx = twoPrologCtx({ ...b, warnings,
+    prompts: { buildErzaehlprofilSinglePassPrompt: (_name, _text, kapitelListe) => { offered = kapitelListe; return 'single'; } },
+    call: async () => ({ kapitel: [
+      { kapitel_id: b.p1, kapitel: 'Prolog', perspektive: 'ich' },
+      { kapitel_id: b.p2, kapitel: 'Prolog', perspektive: 'du' },
+    ] }) });
+  const saved = await runErzaehlprofil(ctx, {});
+  assert.equal(saved, 2);
+  assert.deepEqual(getChapterNarrativeProfile(b.bookId, USER).chapters.map(c => [c.chapter_id, c.perspektive]),
+    [[b.p1, 'ich'], [b.p2, 'du']]);
+  assert.deepEqual(warnings, []);
+  // Der Prompt bekommt die Kapitel mit ID und eindeutigem Pfad angeboten.
+  assert.deepEqual(offered, [{ id: b.p1, pfad: 'Teil I › Prolog' }, { id: b.p2, pfad: 'Teil II › Prolog' }]);
+});
+
+test('Single-Pass: fremde/unbekannte kapitel_id zählt nicht; eindeutiger Pfad greift als Rückfall', async () => {
+  const { runErzaehlprofil } = require('../../routes/jobs/komplett/phases/erzaehlprofil');
+  const b = bookWithTwoPrologs();
+  const warnings = [];
+  const ctx = twoPrologCtx({ ...b, warnings,
+    call: async () => ({ kapitel: [
+      { kapitel_id: 999999, kapitel: 'Teil I › Prolog', perspektive: 'ich' }, // falsche ID, eindeutiger Pfad
+      { kapitel_id: 'x', kapitel: 'Prolog', perspektive: 'du' },              // keine ID, mehrdeutiger Name
+    ] }) });
+  await runErzaehlprofil(ctx, {});
+  assert.deepEqual(getChapterNarrativeProfile(b.bookId, USER).chapters.map(c => [c.chapter_id, c.perspektive]),
+    [[b.p1, 'ich']]);
+  assert.deepEqual(warnings.map(w => [w.key, w.params?.chapters]),
+    [['job.warn.narrativeProfileChaptersSkipped', 'Teil II › Prolog']]);
+});

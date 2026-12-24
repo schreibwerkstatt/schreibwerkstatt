@@ -185,6 +185,19 @@ test('verwerfen + wieder öffnen über PATCH /research/chat-proposal; verworfen 
   assert.equal((await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 1, action: 'discarded' })).status, 404);
 });
 
+test('PATCH /research/chat-proposal kennt nur Verwerfen/Wieder öffnen', async () => {
+  const BOOK = 9109;
+  seedBookPage(BOOK);
+  const it = await item(BOOK, {});
+  const mid = message(BOOK, [{ type: 'research_archive', item_id: it.id }]);
+  for (const action of ['applied', 'claim']) {
+    const r = await srv.api('PATCH', '/research/chat-proposal', { message_id: mid, index: 0, action, applied_id: it.id });
+    assert.equal(r.status, 400, action);
+    assert.equal(r.json.error_code, 'INVALID_ACTION');
+  }
+  assert.equal(stored(mid)[0].applied_at, undefined);
+});
+
 test('fremde Session → 404, ohne Schreibrecht → 403', async () => {
   const BOOK = 9108;
   seedBookPage(BOOK);

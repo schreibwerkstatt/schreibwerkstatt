@@ -1,12 +1,18 @@
-// Block-Level-3-Way-Merge für den Stale-Write-Konflikt (Notebook + Focus-Editor).
+// Block-Level-3-Way-Merge für den Stale-Write-Konflikt (Notebook, Bucheditor,
+// Outbox, Server-Merge lib/page-merge.js, Mac-Client über das OTA-Bundle).
 // Statt Last-Write-Wins werden beide Versionen blockweise (anhand `data-bid`,
 // vergeben in lib/html-clean.js#ensureBlockIds) verglichen: nicht-kollidierende
-// Block-Edits mergen still, nur echter Block-Overlap (beide Geräte ändern denselben
-// Block) landet als Konflikt in der Auflösungs-UI.
+// Block-Edits mergen still. Ändern beide Seiten denselben Block, mergt
+// inline-merge.js auf Wort-Ebene (diff3 über Token); nur wenn sich die
+// Änderungen dort überlappen, landet der Block als Konflikt in der
+// Auflösungs-UI. Loser Inhalt ausserhalb von Blöcken wird als Pseudo-Block
+// mitgeführt und geht nie verloren.
 //
 // `mergeBlockLists` ist die reine, DOM-freie Merge-Logik (Node-testbar). `parseBlocks`
 // liefert Block-Arrays via DOMParser (Browser) bzw. Regex-Fallback (Node) — analog
 // public/js/page-revision-diff.js.
+
+import { mergeInline } from './inline-merge.js';
 
 const PAIRED_TAGS = ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'pre', 'figure', 'table', 'div'];
 const _BLOCK_RE = new RegExp(`<(hr)\\b[^>]*\\/?>|<(${PAIRED_TAGS.join('|')})\\b[^>]*>([\\s\\S]*?)<\\/\\2>`, 'gi');
@@ -22,32 +28,80 @@ function _norm(html) {
     .trim();
 }
 
+// Loser Inhalt auf oberster Ebene (Text, Inline-Elemente ohne data-bid wie
+// `<b>`, `<br>`) ist kein Block, darf im Merge aber nicht wegfallen: jeder
+// zusammenhängende Lauf wird ein Pseudo-Block (`tag: '#text'`). Sein Schlüssel
+// hängt am Inhalt (+ Vorkommen), nicht an der Position — so bleibt derselbe
+// Lauf auf allen drei Seiten derselbe Eintrag, ein geänderter Lauf gilt als
+// gelöscht + neu (beide Fassungen bleiben, wenn beide Seiten ihn änderten).
+// Reiner Whitespace zwischen Blöcken bildet keinen Lauf.
+const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr']);
+
+function _hash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+
+function _looseCollector(out) {
+  const seen = new Map();
+  let run = '';
+  return {
+    add(html) { run += html; },
+    flush() {
+      if (!run.trim()) { run = ''; return; }
+      const key = _hash(_norm(run));
+      const n = seen.get(key) || 0;
+      seen.set(key, n + 1);
+      out.push({ bid: `__loose_${key}_${n}`, tag: '#text', html: run });
+      run = '';
+    },
+  };
+}
+
+const _escText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 function _parseBlocksDOM(html, Parser) {
   if (!Parser) return null;
   const doc = new Parser().parseFromString(`<div id="r">${String(html || '')}</div>`, 'text/html');
   const root = doc.getElementById('r');
   if (!root) return [];
   const out = [];
+  const loose = _looseCollector(out);
   let surrogate = 0;
-  for (const el of root.children) {
-    const tag = el.tagName.toLowerCase();
-    const bid = el.getAttribute('data-bid') || `__nobid_${surrogate++}`;
-    out.push({ bid, tag, html: el.outerHTML });
+  for (const node of root.childNodes) {
+    if (node.nodeType === 3) { loose.add(_escText(node.nodeValue || '')); continue; }
+    if (node.nodeType !== 1) continue; // Kommentare u. ä.
+    const tag = node.tagName.toLowerCase();
+    const bid = node.getAttribute('data-bid');
+    if (!bid && INLINE_TAGS.has(tag)) { loose.add(node.outerHTML); continue; }
+    loose.flush();
+    out.push({ bid: bid || `__nobid_${surrogate++}`, tag, html: node.outerHTML });
   }
+  loose.flush();
   return out;
 }
 
+// Regex-Fallback: alles zwischen zwei erkannten Blöcken (und davor/danach) ist
+// loser Inhalt — derselbe Pseudo-Block wie im DOM-Pfad.
 function _parseBlocksRegex(html) {
   const src = String(html || '');
   const out = [];
+  const loose = _looseCollector(out);
   let surrogate = 0;
+  let last = 0;
   for (const m of src.matchAll(_BLOCK_RE)) {
+    loose.add(src.slice(last, m.index));
+    loose.flush();
     const raw = m[0];
     const tag = (m[1] || m[2]).toLowerCase();
     const bidMatch = raw.match(_BID_RE);
     const bid = bidMatch ? bidMatch[1] : `__nobid_${surrogate++}`;
     out.push({ bid, tag, html: raw });
+    last = m.index + raw.length;
   }
+  loose.add(src.slice(last));
+  loose.flush();
   return out;
 }
 
@@ -124,7 +178,13 @@ export function mergeBlockLists(baseBlocks, localBlocks, remoteBlocks) {
     if (ln === bn) { if (r) merged.push({ bid, tag: r.tag, html: r.html }); continue; }
     // Remote unverändert ggü. base → lokal gewinnt (auch Löschung).
     if (rn === bn) { if (l) merged.push({ bid, tag: l.tag, html: l.html }); continue; }
-    // Beide unterschiedlich geändert → echter Block-Konflikt.
+    // Beide geändert, gleicher Block-Tag → Wort-Ebene (diff3 über Token):
+    // disjunkte Stellen mergen still, Überlappung bleibt Konflikt.
+    if (b && l && r && b.tag === l.tag && l.tag === r.tag && l.tag !== '#text') {
+      const inline = mergeInline(b.html, l.html, r.html);
+      if (inline != null) { merged.push({ bid, tag: l.tag, html: inline }); continue; }
+    }
+    // Sonst → echter Block-Konflikt.
     const tag = (l || r).tag;
     const entry = {
       bid, tag,

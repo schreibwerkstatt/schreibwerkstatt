@@ -3,9 +3,11 @@
 // book/page-view.js#showTip (escaped); hier liegen nur Element, Positionierung
 // und der Zustand „welche Marke ist aktiv".
 //
-// Bewusst ohne Imports: die Notebook-Karte (editor/notebook/card.js) schliesst
+// Bewusst nur das import-freie viewport-band.js: die Notebook-Karte (editor/notebook/card.js) schliesst
 // den Tooltip bei jedem Re-Render der Leseansicht und soll dafür nicht den
 // ganzen Seitenansicht-Graph (i18n, Content-Repo) mitladen.
+
+import { layoutWidth } from '../viewport-band.js';
 
 let tipEl = null;
 let activeMark = null;
@@ -36,7 +38,7 @@ export function placeLektoratTip(mark, html) {
   const GAP = 6;
 
   let left = markRect.left + markRect.width / 2 - tipRect.width / 2;
-  left = Math.max(8, Math.min(left, window.innerWidth - tipRect.width - 8));
+  left = Math.max(8, Math.min(left, layoutWidth() - tipRect.width - 8));
 
   let top;
   if (markRect.top - tipRect.height - GAP >= 4) {

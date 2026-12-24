@@ -12,8 +12,9 @@ export const familiengraphMethods = {
     const figuren = this._graphFiguren();
     const { edgeList } = this._buildEdges(/* soziogrammModus */ false);
     const theme = this._theme();
+    const kindColor = { color: theme.ink(BZ.kind.color), highlight: theme.ink(BZ.kind.highlight) };
     const kindStyle = {
-      color: { color: theme.ink(BZ.kind.color), highlight: theme.ink(BZ.kind.highlight) },
+      color: kindColor, restoreColor: kindColor,
       // Pfeil zum Kind: im Baum von oben nach unten liest er sich als Abstammung.
       arrows: 'to', dashes: BZ.kind.dashes,
     };
@@ -33,21 +34,19 @@ export const familiengraphMethods = {
       nodeW: 180,
     });
 
-    const nodes = new vis.DataSet(famFiguren.map(f => ({ ...this._baseNode(f), ...packed[f.id] })));
+    const nodes = new vis.DataSet(famFiguren.map(f => this._withRestore({ ...this._baseNode(f), ...packed[f.id] })));
     const edges = new vis.DataSet(famEdges);
     this._figurenNodes = nodes;
     this._figurenEdges = edges;
 
-    this._figurenNetwork = new vis.Network(container, { nodes, edges }, {
+    const network = new vis.Network(container, { nodes, edges }, {
       physics: false,
       layout: { improvedLayout: false },
       interaction: { hover: true, tooltipDelay: 100 },
       edges: { smooth: { type: 'cubicBezier', forceDirection: 'vertical', roundness: 0.4 } },
     });
-    // Erst nach dem ersten Zeichnen einpassen: vorher hat der Canvas noch nicht
-    // seine endgültige Grösse, und die äussere Spalte würde angeschnitten.
-    const network = this._figurenNetwork;
-    network.once('afterDrawing', () => network.fit());
+    this._figurenNetwork = network;
+    this._fitOnFirstDraw(network, ids);
     this._attachTooltip(container);
   },
 };

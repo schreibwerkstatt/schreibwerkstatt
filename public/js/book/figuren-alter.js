@@ -402,7 +402,7 @@ export const figurenAlterMethods = {
   },
 
   figurenAlterWiderspruchTip(row) {
-    return (row.widerspruch || []).map(w => this.figurenAlterWiderspruchText(w)).filter(Boolean).join(' · ');
+    return (row.widerspruch || []).map(w => this.figurenAlterWiderspruchText(w)).filter(Boolean).join(', ');
   },
 
   figurenAlterScanLabel() {

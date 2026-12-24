@@ -8,7 +8,7 @@ const T0 = Date.parse('2026-06-01T12:00:00.000Z');
 let nextId = 1;
 function rev(minAgo, extra = {}) {
   return {
-    id: nextId++, source: 'main', user_email: 'a@x.test', client: 'Firefox · Linux',
+    id: nextId++, source: 'main', user_email: 'a@x.test', client: 'Firefox (Linux)',
     summary: null, pinned: 0, created_at: new Date(T0 - minAgo * 60_000).toISOString(), ...extra,
   };
 }

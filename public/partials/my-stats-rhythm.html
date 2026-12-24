@@ -34,7 +34,7 @@
       <div class="overview-consistency-item" x-show="myStatsDerived().bestDayMin > 0">
         <span class="overview-consistency-value" x-text="myStatsMinFmt(myStatsDerived().bestDayMin)"></span>
         <span class="overview-consistency-label"
-              x-text="$app.t('mystats.bestDay') + ' · ' + myStatsDateLabel(myStatsDerived().bestDayDate)"></span>
+              x-text="$app.t('mystats.bestDay') + ', ' + myStatsDateLabel(myStatsDerived().bestDayDate)"></span>
       </div>
       <div class="overview-consistency-item" x-show="myStatsDerived().paceCharsPerHour > 0">
         <span class="overview-consistency-value" x-text="$app.t('mystats.pace', { n: _myStatsFmt(myStatsDerived().paceCharsPerHour) })"></span>
@@ -142,7 +142,7 @@
       <div class="overview-consistency-item">
         <span class="overview-consistency-value" x-text="myStatsMinFmt(myStatsSessionStats().longestSeconds / 60)"></span>
         <span class="overview-consistency-label"
-              x-text="$app.t('mystats.sessionLongest') + (myStatsSessionStats().longestDate ? ' · ' + myStatsDateLabel(myStatsSessionStats().longestDate) : '')"></span>
+              x-text="$app.t('mystats.sessionLongest') + (myStatsSessionStats().longestDate ? ', ' + myStatsDateLabel(myStatsSessionStats().longestDate) : '')"></span>
       </div>
       <div class="overview-consistency-item">
         <span class="overview-consistency-value" x-text="myStatsDec(myStatsSessionStats().perActiveDay)"></span>
@@ -176,7 +176,7 @@
       <div class="overview-consistency-item">
         <span class="overview-consistency-value" x-text="_myStatsFmt(myStatsSprintStats().best?.chars ?? 0)"></span>
         <span class="overview-consistency-label"
-              x-text="$app.t('mystats.sprintBest') + (myStatsSprintStats().best?.date ? ' · ' + myStatsDateLabel(myStatsSprintStats().best.date) : '')"></span>
+              x-text="$app.t('mystats.sprintBest') + (myStatsSprintStats().best?.date ? ', ' + myStatsDateLabel(myStatsSprintStats().best.date) : '')"></span>
       </div>
     </div>
   </div>

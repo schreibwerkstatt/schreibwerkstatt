@@ -287,6 +287,44 @@ test.describe('Notebook: Titel-Kopf des Beitrags', () => {
            (await box('#editor-card .page-content-view--editing p')).x);
   });
 
+  // Im Lektorat-Split (≥1100px) steht das Blatt linksbündig in seiner Spalte
+  // (lektorat.css setzt `margin: 0`). Der Kopf muss mitgehen — zentriert stünde
+  // er um die halbe Restbreite der Spalte nach rechts versetzt über dem Blatt.
+  test('Lektorat-Split: Kopf bleibt bündig über dem Blatt', async ({ page }) => {
+    await page.setViewportSize({ width: 2400, height: 1200 });
+    await setBuchtyp(page, 'journalismus');
+    const pageId = await openPage(page, 1);
+    await page.evaluate(async (id) => {
+      localStorage.setItem('sw:ahaLektorat', '1');
+      await fetch(`/headline/page/${id}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ titel: 'Am Rand der Stadt' }),
+      });
+    }, pageId);
+    await openPage(page, 0);
+    await openPage(page, 1);
+    await page.waitForSelector(READ_SHEET, { state: 'visible', timeout: 15000 });
+    await page.evaluate(() => { window.__app.checkDone = true; });
+    await page.waitForSelector('#editor-card .lektorat-split .lektorat-split-preview', { timeout: 10000 });
+    await expect(page.locator(`${HEAD} .page-head__title`)).toBeVisible();
+
+    const bündig = async () => {
+      const head = await page.locator(HEAD).boundingBox();
+      const sheet = await page.locator(READ_SHEET).first().boundingBox();
+      expect(Math.abs(head.x - sheet.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(head.width - sheet.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(head.y + head.height - sheet.y)).toBeLessThanOrEqual(1);
+    };
+    await bündig();
+
+    // Mit offener Ideen-Leiste wird die Editor-Spalte schmaler; der Split
+    // bleibt stehen, Kopf und Blatt müssen weiter EIN Bogen sein.
+    await page.evaluate(() => window.__app.toggleIdeenCard());
+    await page.waitForFunction(() => window.__app.asideSlot === 'ideen', null, { timeout: 10000 });
+    await expect(page.locator('#editor-card .lektorat-split')).toBeVisible();
+    await bündig();
+  });
+
   test('im Roman gibt es den Knopf nicht', async ({ page }) => {
     // Er schaltete dort etwas, das gar nicht existiert.
     //

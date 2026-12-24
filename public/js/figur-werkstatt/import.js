@@ -205,7 +205,7 @@ export const importMethods = {
     if (f.beruf) parts.push(String(f.beruf).trim());
     const jahr = f.geburtstag && String(f.geburtstag).match(/\d{4}/);
     if (jahr) parts.push(t('werkstatt.import.ctx.year', { year: jahr[0] }));
-    return parts.join(' · ');
+    return parts.join(', ');
   },
 
   // Quell-Figur-Name für Header-Badge. null wenn frei angelegt oder Quell-Figur

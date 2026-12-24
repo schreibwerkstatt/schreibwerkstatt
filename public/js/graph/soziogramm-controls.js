@@ -2,7 +2,7 @@
 // «Begegnungen», Stand der Nähe-Einschätzung und der Job `figuren-naehe`.
 // Gespreadet in figurenCard (State über soziogrammState(), Methoden hier).
 
-import { startPoll } from '../cards/job-helpers.js';
+import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { tnRaw, tFetchError } from '../i18n.js';
 import { sendJson } from '../utils/net.js';
 import { isSelectedBook } from '../cards/book-guard.js';
@@ -15,6 +15,7 @@ export const soziogrammState = () => ({
   soziogrammNaeheLoading: false,
   soziogrammNaeheProgress: 0,
   soziogrammNaeheStatus: '',
+  soziogrammNaeheError: false,
   _soziogrammNaehePollTimer: null,
 });
 
@@ -63,10 +64,12 @@ export const soziogrammControlMethods = {
     this.soziogrammNaeheLoading = true;
     this.soziogrammNaeheProgress = 0;
     this.soziogrammNaeheStatus = _t('graph.sozio.naeheRunning');
-    const finish = (status) => {
+    this.soziogrammNaeheError = false;
+    const finish = (status, error = false) => {
       this.soziogrammNaeheLoading = false;
       this.soziogrammNaeheProgress = 0;
       this.soziogrammNaeheStatus = status;
+      this.soziogrammNaeheError = error;
     };
     try {
       // Alles offen eingeschätzt → ein erneuter Klick schätzt alle neu ein.
@@ -82,11 +85,14 @@ export const soziogrammControlMethods = {
           finish(tnRaw('graph.sozio.naeheDone', job?.result?.geschrieben ?? 0));
           await window.__app.loadFiguren(bookId);
         },
-        onError: (job) => finish(job?.error ? _t(job.error, job.errorParams) : _t('graph.sozio.naeheError')),
-        onNotFound: () => finish(_t('graph.sozio.naeheError')),
+        // startPoll ruft onError auch für cancelled — das ist kein Fehler.
+        onError: (job) => (isCancelledJob(job)
+          ? finish(_t('job.cancelled'))
+          : finish(job?.error ? _t(job.error, job.errorParams) : _t('graph.sozio.naeheError'), true)),
+        onNotFound: () => finish(_t('graph.sozio.naeheError'), true),
       });
     } catch (e) {
-      finish(tFetchError(e));
+      finish(tFetchError(e), true);
     }
   },
 };

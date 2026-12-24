@@ -15,10 +15,14 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
-  min-width: 520px;
-  max-width: 680px;
-  /* Obergrenze; die JS-Position setzt zusätzlich max-height auf den Platz im
-     sichtbaren Band (editor/shared/popup-position.js), der Rumpf scrollt dann. */
+  /* Feste Breite: bei Breite nach Inhalt rechnet der Browser mit dem Platz
+     rechts von `left`, das Popup würde neben einem Wort am rechten Rand
+     zusammengedrückt und beim Nachladen nicht mehr breiter. */
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 2 * var(--space-sm)));
+  /* Obergrenze; die JS-Position setzt max-height auf den Platz im sichtbaren
+     Band, höchstens denselben Wert (`heightCap`, editor/shared/popup-position.js).
+     Der Rumpf scrollt dann. */
   max-height: 480px;
   overflow: hidden;
   display: flex;
@@ -26,20 +30,15 @@
 }
 .synonym-picker-body {
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
 }
-.synonym-picker-section {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1 1 0;
-  min-width: 0;
-}
+.synonym-picker-section { flex: 0 0 auto; }
 .synonym-picker-section + .synonym-picker-section {
-  border-left: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border);
 }
 .synonym-picker-subheader {
   padding: var(--space-5) var(--space-md);
@@ -48,9 +47,6 @@
   letter-spacing: var(--tracking-caps);
   color: var(--color-muted);
   background: var(--color-hover);
-}
-.synonym-picker-section .synonym-picker-list {
-  max-height: 190px;
 }
 .synonym-picker-header {
   display: flex;
@@ -81,15 +77,15 @@
   color: var(--color-muted);
 }
 .synonym-picker-list {
-  overflow-y: auto;
   padding: var(--space-xs);
 }
 .synonym-entry {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   align-items: baseline;
   width: 100%;
-  gap: var(--space-sm);
+  column-gap: var(--space-sm);
   background: transparent;
   border: none;
   padding: var(--space-3) var(--space-10);
@@ -123,32 +119,21 @@
   font-size: var(--font-size-base);
   color: var(--color-text);
   font-weight: var(--fw-medium);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .synonym-hint {
   font-size: var(--font-size-mini);
   color: var(--color-muted);
-  /* Ellipse bewusst hier statt nur über `.truncate`: diese Datei reist im
-     Editor-Bundle der nativen Clients (lib/editor-bundle.js), utilities.css nicht. */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1;
+  /* Kurzer Hinweis neben dem Wort, langer auf eigener Zeile und umbrechend. */
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 768px) {
   .figur-lookup { display: none !important; }
-  /* Schmal: Picker über die Bandbreite, Sektionen untereinander. */
-  .synonym-picker {
-    min-width: 0;
-    width: calc(100vw - 2 * var(--space-sm));
-  }
-  .synonym-picker-body { flex-direction: column; }
-  .synonym-picker-section + .synonym-picker-section {
-    border-left: none;
-    border-top: 1px solid var(--color-border);
-  }
-  .synonym-picker-section .synonym-picker-list { max-height: none; }
+  /* Schmal: Picker über die Bandbreite. */
+  .synonym-picker { width: calc(100vw - 2 * var(--space-sm)); }
 }
 
 }

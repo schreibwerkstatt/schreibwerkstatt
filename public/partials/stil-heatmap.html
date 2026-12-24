@@ -143,7 +143,7 @@
                 <template x-if="page.words">
                   <div class="stil-repetitions-words">
                     <template x-for="w in page.words" :key="w.token">
-                      <span class="tag stil-repetition-word" x-text="w.token + ' · ' + w.count"></span>
+                      <span class="tag stil-repetition-word" x-text="w.token + ', ' + w.count"></span>
                     </template>
                   </div>
                 </template>

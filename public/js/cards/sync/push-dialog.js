@@ -51,7 +51,7 @@ export function pushDialogMethods(spec) {
       const bookId = Alpine.store('nav').selectedBookId;
       if (!bookId || this.pushBusy[pageId]) return;
       await window.__app?._ensurePartial?.('sync-dialogs');
-      const page = (Alpine.store('nav').pages || []).find(p => p.id === pageId) || { id: pageId };
+      const page = this._freshestPage(pageId);
       const link = this.linksMap[pageId] || null;
       const state = link && typeof spec.remoteState === 'function' ? spec.remoteState(link) : null;
       this.pushDialog = {
@@ -70,6 +70,21 @@ export function pushDialogMethods(spec) {
       if (link) await this._loadPushPreview(bookId, pageId);
     },
 
+    /** Der Abschnitt mit dem jüngsten bekannten `updated_at`. `nav.pages` und
+     *  `currentPage` können verschiedene Objekte sein (der Baum wird im
+     *  Hintergrund ersetzt, tree/catchup.js), und ein Save führt nur
+     *  `currentPage` nach — aus dem Listing allein sähe ein frisch geänderter
+     *  Abschnitt synchron aus. */
+    _freshestPage(pageId) {
+      const listed = (Alpine.store('nav').pages || []).find(p => p.id === pageId) || null;
+      const cur = window.__app?.currentPage;
+      const open = cur && String(cur.id) === String(pageId) ? cur : null;
+      if (!listed) return open || { id: pageId };
+      if (!open || !open.updated_at) return listed;
+      if (!listed.updated_at || open.updated_at > listed.updated_at) return { ...listed, updated_at: open.updated_at };
+      return listed;
+    },
+
     async _loadPushPreview(bookId, pageId) {
       const app = window.__app;
       try {
@@ -84,8 +99,13 @@ export function pushDialogMethods(spec) {
         if (!isSelectedBook(bookId) || this.pushDialog?.pageId !== pageId) return;
         const localHtml = localPage.html || localPage.body_html || '';
         const out = renderInline(remoteRes.html || '', localHtml, diffLib);
+        // Ob es etwas zu pushen gibt, entscheidet der frisch geladene Stand:
+        // weicht der Text vom Blog ab oder ist der Server-Stempel jünger als
+        // der Sync-Punkt, bleibt «aktualisieren» — nie nur «veröffentlichen».
+        const freshStatus = this.statusFor({ id: pageId, updated_at: localPage.updated_at || null });
         this.pushDialog = {
           ...this.pushDialog,
+          hasLocalChange: this.pushDialog.hasLocalChange || !out.unchanged || freshStatus === 'push-needed',
           loading: false,
           diffHtml: out.html,
           unchanged: out.unchanged,
@@ -136,7 +156,10 @@ export function pushDialogMethods(spec) {
 
     async confirmPushDialog(mode) {
       const d = this.pushDialog;
-      if (!d) return;
+      // Während die Vorschau lädt, steht noch nicht fest, ob es etwas zu
+      // pushen gibt (siehe _loadPushPreview) — die Knöpfe sind gesperrt.
+      if (!d || d.loading) return;
+      if (mode === 'draft' && !d.hasLocalChange) return;
       const opts = {};
       if (mode === 'now') opts.publish = 'now';
       if (mode === 'schedule') {

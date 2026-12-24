@@ -22,6 +22,7 @@ const { deriveReview } = require('../../lib/docx-review/derive');
 const { blocksFromPages } = require('../../lib/docx-review/blocks');
 const reviewImports = require('../../db/review-imports');
 const shareLinks = require('../../db/share-links');
+const { getOwnerEmail } = require('../../db/book-access');
 const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
@@ -45,6 +46,32 @@ const reviewBuffers = new ImportBufferStore({
   isLive: isJobActive,
 });
 
+// Vorschau-Plätze: die Vorschau läuft synchron im Request (parse + derive auf
+// dem ganzen Buch). Je User höchstens eine gleichzeitig, insgesamt wenige —
+// dieselbe Admission wie reviewBuffers für den Job, nur ohne Ablage.
+const MAX_PREVIEWS_PER_USER = 1;
+const MAX_PREVIEWS_TOTAL = 4;
+const previewSlots = {
+  active: new Map(),
+  total() { let n = 0; for (const v of this.active.values()) n += v; return n; },
+  admissionError(email) {
+    if ((this.active.get(email) || 0) >= MAX_PREVIEWS_PER_USER) return 'PREVIEW_PENDING';
+    if (this.total() >= MAX_PREVIEWS_TOTAL) return 'IMPORT_CAPACITY';
+    return null;
+  },
+  /** Platz belegen; liefert die Freigabe (einmalig wirksam). */
+  acquire(email) {
+    this.active.set(email, (this.active.get(email) || 0) + 1);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const n = (this.active.get(email) || 1) - 1;
+      if (n > 0) this.active.set(email, n); else this.active.delete(email);
+    };
+  },
+};
+
 /** Aktuelle Blöcke des Buchs (Lesereihenfolge, Content-Store-Facade). */
 async function loadBookBlocks(bookId) {
   const metas = await contentStore.listPages(bookId);
@@ -60,21 +87,29 @@ async function loadBookBlocks(bookId) {
 // erneuter Import derselben Datei — oder ein Rücklauf, der exportierte
 // Vorschläge unverändert zurückbringt — legt sie nicht doppelt an, und was in
 // der App schon erledigt oder entschieden ist, kommt nicht als neu zurück.
-// Kommentare tragen ihre Antworten mit: neue Word-Antworten auf einen
-// vorhandenen Faden hängt derive.js dort an.
-function existingOf(ownerEmail, bookId) {
-  const rows = shareLinks.listCommentsByOwnerBook(ownerEmail, bookId, { allLinks: true });
+// Verglichen wird gegen ALLE Fäden des Buchs (auch fremde Links/Importe).
+//
+// Fäden: Kommentare und die Begründung (`body`) eines Vorschlags — der Export
+// gibt sie als Word-Kommentar an der Änderung mit, zurück kommt sie mit
+// demselben Text am selben Block. Neue Word-Antworten hängt derive.js an den
+// Faden, aber nur, wenn der Importeur ihn in seiner Leiste sieht (`visible`:
+// Buch-Owner alle, sonst eigene Links und Importe — wie
+// routes/share/api.js#_commentAccess); sonst meldet der Bericht sie.
+function existingOf(userEmail, bookId) {
+  const rows = shareLinks.listCommentsByOwnerBook(userEmail, bookId, { allLinks: true });
+  const isOwner = getOwnerEmail(bookId) === userEmail;
   const repliesOf = new Map();
   for (const r of rows) {
     if (!r.parent_id) continue;
     if (!repliesOf.has(r.parent_id)) repliesOf.set(r.parent_id, []);
     repliesOf.get(r.parent_id).push(r.body);
   }
+  const roots = rows.filter(r => !r.parent_id);
   return {
-    suggestions: rows.filter(r => !r.parent_id && r.suggestion_text != null)
+    suggestions: roots.filter(r => r.suggestion_text != null)
       .map(r => ({ bid: r.anchor_bid, quote: r.anchor_quote, text: r.suggestion_text, kind: r.suggestion_kind || 'replace' })),
-    comments: rows.filter(r => !r.parent_id && r.suggestion_text == null)
-      .map(r => ({ id: r.id, bid: r.anchor_bid, body: r.body, replies: repliesOf.get(r.id) || [] })),
+    comments: roots.filter(r => r.suggestion_text == null || String(r.body || '').trim())
+      .map(r => ({ id: r.id, bid: r.anchor_bid, body: r.body, replies: repliesOf.get(r.id) || [], visible: isOwner || !!r.link_mine })),
   };
 }
 
@@ -98,7 +133,7 @@ function summary({ doc, result, foreignBook }) {
   const count = (kind) => result.suggestions.filter(s => s.kind === kind).length;
   return {
     suggestions: result.suggestions.length,
-    replace: count('replace'), insert: count('insert_after'), delete: count('delete_block'),
+    replace: count('replace'), insert: count('insert_after') + count('insert_before'), delete: count('delete_block'),
     comments: result.comments.length,
     replies: result.replies.length,
     unmatched: result.unmatched,
@@ -168,19 +203,26 @@ const upload = [guardRequest, rawDocBody, checkBody];
 
 router.post('/word-review/preview', upload, async (req, res) => {
   const g = req.wordReview;
+  const admission = previewSlots.admissionError(g.userEmail);
+  if (admission) return res.status(429).json({ error_code: admission });
+  const release = previewSlots.acquire(g.userEmail);
   try {
     res.json(summary(await analyse(req.body, g.bookId, g.userEmail)));
   } catch (e) {
     if (e.error_code) return res.status(e.error_code === 'DOCUMENT_TOO_LARGE' ? 413 : 422).json({ error_code: e.error_code });
     logger.warn(`word-review preview fail: ${e.message}`);
     res.status(422).json({ error_code: 'PARSE_FAILED' });
+  } finally {
+    release();
   }
 });
 
 router.post('/word-review', upload, (req, res) => {
   const g = req.wordReview;
-  const existing = findActiveJobId('word-review', g.bookId, g.userEmail);
-  if (existing) return res.json({ jobId: existing, deduplicated: true });
+  // Läuft schon ein Rücklauf desselben Users für dieses Buch, ist das eine
+  // andere Datei (oder dieselbe noch einmal): kein Andocken an dessen Job — die
+  // Karte zeigte sonst das Ergebnis der falschen Datei. Die Karte meldet es.
+  if (findActiveJobId('word-review', g.bookId, g.userEmail)) return res.status(409).json({ error_code: 'WORD_REVIEW_RUNNING' });
   const admission = reviewBuffers.admissionError(g.userEmail, req.body.length);
   if (admission) return res.status(429).json({ error_code: admission });
   const jobId = createJob('word-review', g.bookId, g.userEmail, 'job.label.wordReviewFile', { name: g.filename });
@@ -189,4 +231,4 @@ router.post('/word-review', upload, (req, res) => {
   res.status(202).json({ jobId });
 });
 
-module.exports = { wordReviewRouter: router, runWordReviewJob, reviewBuffers };
+module.exports = { wordReviewRouter: router, runWordReviewJob, reviewBuffers, previewSlots };

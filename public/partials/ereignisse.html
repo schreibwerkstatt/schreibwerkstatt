@@ -31,19 +31,24 @@
   </div>
 
   <!-- Jahres-Stand pro Kapitel (nur bei „echter Zeitlinie" in den Buch-Einstellungen).
-       Klappbar: Trigger zeigt die Gesamt-Zeitspanne, Panel die Kapitel-Aufschlüsselung. -->
+       Klappbar: Trigger zeigt die Gesamt-Zeitspanne, Panel die Kapitel-Aufschlüsselung.
+       chronology() wählt nach Umschalter: nur sicher datierte oder auch geschätzte
+       Ereignisse («ca.», aus dem Alter abgeleitet). -->
   <div class="gz-chronology" x-data="collapsible()"
-       x-show="$store.catalog.zeitstrahlChronology && $store.catalog.globalZeitstrahl.length > 0" x-cloak>
+       x-show="chronology() && $store.catalog.globalZeitstrahl.length > 0" x-cloak>
     <button type="button" class="collapsible-toggle gz-chronology-toggle" x-bind="trigger"
-            :disabled="!$store.catalog.zeitstrahlChronology?.chapters?.length">
+            :disabled="!chronology()?.chapters?.length">
       <span class="history-chevron" x-bind="chevron" aria-hidden="true"></span>
       <span class="gz-chronology-total-label" x-text="$app.t('events.chronologySpan')"></span>
       <span class="gz-chronology-total-value"
-            x-text="$store.catalog.zeitstrahlChronology ? ($store.catalog.zeitstrahlChronology.minYear === $store.catalog.zeitstrahlChronology.maxYear ? String($store.catalog.zeitstrahlChronology.minYear) : $app.t('events.span', { start: $store.catalog.zeitstrahlChronology.minYear, ende: $store.catalog.zeitstrahlChronology.maxYear })) : ''"></span>
+            x-text="chronology() ? (chronology().minYear === chronology().maxYear ? String(chronology().minYear) : $app.t('events.span', { start: chronology().minYear, ende: chronology().maxYear })) : ''"></span>
     </button>
+    <div class="gz-chronology-estimated" x-show="chronologyHasEstimated()"
+         x-data="toggleSwitch({ label: () => $app.t('events.chronologyEstimated'), desc: () => $app.t('events.chronologyEstimatedTip') })"
+         x-modelable="value" x-model="chronoEstimated"></div>
     <div x-bind="panel" x-cloak>
       <ul class="gz-chronology-list">
-        <template x-for="c in ($store.catalog.zeitstrahlChronology?.chapters || [])" :key="c.chapter_id">
+        <template x-for="c in (chronology()?.chapters || [])" :key="c.chapter_id">
           <li class="gz-chronology-row">
             <span class="gz-chronology-kap truncate" x-text="c.name"></span>
             <span class="gz-chronology-year" x-text="c.minYear === c.maxYear ? String(c.minYear) : $app.t('events.span', { start: c.minYear, ende: c.maxYear })"></span>
@@ -95,6 +100,12 @@
          :class="{'combobox-wrap--disabled': _disabled}"
          >
     </div>
+    <!-- Jahres-Zoom aus einem „+N"-Marker des Bands: zeigt den Zeitraum, × hebt ihn auf. -->
+    <span class="chip" x-show="yearZoomLabel()" x-cloak>
+      <span class="chip-text" x-text="yearZoomLabel()"></span>
+      <button type="button" class="chip-remove" @click="clearYearZoom()"
+              :aria-label="$app.t('events.yearZoomClear')" :data-tip="$app.t('events.yearZoomClear')"><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"/></svg></button>
+    </span>
     <span class="filter-count" x-text="filteredEreignisse().length + ' / ' + $store.catalog.globalZeitstrahl.length"></span>
   </div>
 
@@ -117,15 +128,15 @@
                   :class="[ m.kind === 'more' ? 'gz-band-marker--more' : '', m.isRange ? 'gz-band-marker--range' : '', (selectedEventIndex() === m.id && m.kind !== 'more') ? 'gz-band-marker--selected' : '' ]"
                   :style="bandMarkerStyle(m)"
                   :data-ev-index="m.id"
-                  :data-tip="m.kind === 'more' ? $app.t('events.timelineCluster', { count: m.count }) : m.content"
-                  :aria-label="m.kind === 'more' ? $app.t('events.timelineCluster', { count: m.count }) : m.content"
-                  @click="onBandMarkerClick(m.id)"><span x-show="m.kind === 'more'" x-text="'+' + m.count"></span></button>
+                  :data-tip="m.kind === 'more' ? bandMoreLabel(m) : m.content"
+                  :aria-label="m.kind === 'more' ? bandMoreLabel(m) : m.content"
+                  @click="onBandMarkerClick(m)"><span x-show="m.kind === 'more'" x-text="'+' + m.count"></span></button>
         </template>
       </div>
     </div>
     <div class="gz-timeline-hint internal-link text-link" x-show="timelineItemCount < filteredEreignisse().length"
          @click="scrollToFirstUndated()" :data-tip="$app.t('events.timelineUndatedHint')"
-         x-text="$app.t('events.timelineUndated', { count: filteredEreignisse().length - timelineItemCount })"></div>
+         x-text="$app.tn('events.timelineUndated', filteredEreignisse().length - timelineItemCount)"></div>
     <div class="global-zeitstrahl-body global-zeitstrahl-body--card">
     <p class="muted-msg muted-msg--sm" x-show="filteredEreignisse().length === 0" x-text="$app.t('common.noMatch')"></p>
     <template x-for="(ev, i) in listWindowed(filteredEreignisse())" :key="ev.id ?? i">
@@ -150,7 +161,7 @@
           <div class="gz-datum-row">
             <span class="gz-datum"
                   :class="{ 'gz-datum--unsicher': ev.datum_unsicher && eventHasYear(ev), 'internal-link text-link': eventHasYear(ev) }"
-                  :data-tip="!eventHasYear(ev) ? null : (ev.datum_unsicher ? $app.t('events.estimatedHint') + ' · ' : '') + $app.t('events.showOnTimeline')"
+                  :data-tip="!eventHasYear(ev) ? null : (ev.datum_unsicher ? $app.t('events.estimatedHint') + ', ' : '') + $app.t('events.showOnTimeline')"
                   @click="eventHasYear(ev) && selectTimelineEvent(i)"
                   x-text="formatEventDate(ev)"></span>
             <span class="gz-subtyp-badge"

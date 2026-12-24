@@ -59,7 +59,7 @@ const sameId = (a, b) => a != null && b != null && String(a) === String(b);
 function szenenZeile(app, list) {
   if (!list.length) return '';
   const titles = joinList(app, list.map(s => s.titel), 3);
-  return `${list.length} · ${titles}`;
+  return `${list.length}: ${titles}`;
 }
 
 function figur(f, app) {
@@ -121,7 +121,7 @@ function kapitel(c, app) {
   const size = [
     pages.length ? tr(app, 'entityRef.preview.pageCount', { n: pages.length }) : '',
     umfang(app, stats),
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
   row(rows, tr(app, 'entityRef.preview.size'), size);
   row(rows, tr(app, 'entityRef.preview.pages'), joinList(app, pages.map(p => p.name), 3));
   row(rows, tr(app, 'entityRef.preview.scenes'), szenenZeile(app, szenen(app).filter(s => !s.stale && sameId(s.chapter_id, c.id))));
@@ -146,7 +146,7 @@ function seite(p, app) {
   const rows = [];
   row(rows, tr(app, 'entityRef.preview.size'), umfang(app, app?.tokEsts?.[p.id] || {}));
   // Lektorat-Stand + letzte Änderung: dieselben Zeilen wie der Sidebar-Status.
-  if (app?.pageStatusTooltip) row(rows, tr(app, 'entityRef.preview.status'), app.pageStatusTooltip(p).join(' · '));
+  if (app?.pageStatusTooltip) row(rows, tr(app, 'entityRef.preview.status'), app.pageStatusTooltip(p).join(', '));
   const hier = szenen(app).filter(s => !s.stale && sameId(s.page_id, p.id));
   row(rows, tr(app, 'entityRef.preview.scenes'), szenenZeile(app, hier));
   const figIds = [...new Set(hier.flatMap(s => s.fig_ids || []))];

@@ -841,3 +841,72 @@ test('Klick in die Seitenflaeche landet am Anfang bzw. Ende derselben Zeile', as
   expect(right.left, 'rechts: nicht am Zeilenende').toBeGreaterThan(geo.line.right - 40);
   guard.assertClean('Seitenflaeche Klick');
 });
+
+// Eintritt/Austritt ohne veralteten Fokus-Container. Der Smart-Switch
+// (shared/active-editor.js) liefert den Fokus-Container, sobald `.is-active`
+// und `focusActive` stehen — jeder Leser (Autosave-Timer, `quickSave`,
+// Pull-Antwort, Tab-Bus) nimmt dann DESSEN Inhalt. Steht der Schalter, bevor
+// `mirrorToFocus` gelaufen ist, liest ein Save in diesem Fenster einen leeren
+// oder den Container der letzten Fokus-Sitzung (womöglich eines anderen
+// Abschnitts) und schreibt ihn in den aktuellen Abschnitt.
+async function startEditOn(page, idx) {
+  await page.evaluate(async (i) => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages[i]);
+  }, idx);
+  await page.waitForFunction(() => window.__app.showEditorCard === true && window.__app.originalHtml != null, null, { timeout: 15000 });
+  await page.evaluate(() => { if (!window.__app.editMode) window.__app.startEdit(); });
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#editor-card .page-content-view--editing');
+    return window.__app.editMode === true && !!el && el.textContent.trim().length > 0;
+  }, null, { timeout: 15000 });
+}
+
+const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+test('Eintritt: der aktive Container traegt ab dem Umschalten den aktuellen Abschnitt', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  // Erste Fokus-Sitzung auf Abschnitt 0 — hinterlaesst ohne Aufraeumen dessen
+  // Inhalt im Fokus-Container.
+  await enterFocus(page);
+  await exitFocus(page);
+
+  await startEditOn(page, 1);
+  const r = await page.evaluate(() => {
+    const normal = document.querySelector('#editor-card .page-content-view--editing');
+    const expected = normal.textContent;
+    const d = window.Alpine.$data(document.querySelector('.focus-editor'));
+    d.enterFocusMode();
+    // Synchron im selben Task: genau das Fenster, in dem ein Autosave-Timer oder
+    // eine Pull-Antwort den aktiven Container liest (`_getEditEl` = quickSave).
+    const el = window.__app._getEditEl();
+    return {
+      isFocus: !!el && el.classList.contains('focus-editor__content'),
+      focusActive: window.__app.focusActive,
+      got: el ? el.textContent : null,
+      expected,
+    };
+  });
+  if (r.focusActive && r.isFocus) {
+    expect(norm(r.got), 'Save im Eintrittsfenster liest einen veralteten Fokus-Container').toBe(norm(r.expected));
+  } else {
+    expect(norm(r.got), 'aktiver Container traegt nicht den aktuellen Abschnitt').toBe(norm(r.expected));
+  }
+  await page.waitForFunction(() => window.Alpine.$data(document.querySelector('.focus-editor'))._focusState === 'active', null, { timeout: 15000 });
+  await exitFocus(page);
+  guard.assertClean('Eintrittsfenster');
+});
+
+test('Austritt: der Fokus-Container wird geleert, wenn sein Inhalt zurueckgespiegelt ist', async ({ page }) => {
+  const guard = attachConsoleGuard(page);
+  await enterFocus(page);
+  const before = await page.evaluate((sel) => document.querySelector(sel).childNodes.length, FOCUS);
+  expect(before, 'Fokus-Container im aktiven Modus leer').toBeGreaterThan(0);
+  await exitFocus(page);
+  const after = await page.evaluate(() => ({
+    focusNodes: document.querySelector('.focus-editor__content').childNodes.length,
+    normalText: (document.querySelector('#editor-card .page-content-view--editing, #editor-card .page-content-view') || {}).textContent || '',
+  }));
+  expect(after.focusNodes, 'Fokus-Container haelt nach dem Austritt den alten Inhalt').toBe(0);
+  expect(norm(after.normalText).length, 'Inhalt ging beim Austritt verloren').toBeGreaterThan(0);
+  guard.assertClean('Austritt leert');
+});

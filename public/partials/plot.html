@@ -85,7 +85,7 @@
       <template x-for="s in distStatusList()" :key="s">
         <span class="plot-legend-item" x-show="boardStats().by[s] > 0">
           <span class="plot-legend-swatch stage-fill" :class="'stage--' + s"></span>
-          <span x-text="$app.t('plot.status.' + s) + ' · ' + boardStats().by[s]"></span>
+          <span x-text="$app.t('plot.status.' + s) + ', ' + boardStats().by[s]"></span>
         </span>
       </template>
     </div>

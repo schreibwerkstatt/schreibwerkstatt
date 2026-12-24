@@ -251,7 +251,7 @@ const notebookState = () => ({
   // weil `_stopAutosave` auch aus Root-Kontext gerufen wird
   // (app-view/page.js#resetPage) und dieselben Timer treffen muss. Lazy in
   // edit/autosave.js gebaut; Key ist `AUTOSAVE_KEY` (eine Seite zur Zeit).
-  _autosaveTimers: null,
+  _autosaveTimers: null, _pullPending: null, // + vorgemerkter Remote-Pull (edit/conflict.js#_runPendingPull)
   _draftTimers: null, _saveRetryTimers: null, _saveRetryAttempt: 0, // + Retry-Backoff (#_scheduleSaveRetry)
   // Retry-Trigger für einen haengengebliebenen Offline-Save (edit/autosave.js).
   // Zwei Handles, weil zwei Anlaesse: `_onlineHandler` haengt an window

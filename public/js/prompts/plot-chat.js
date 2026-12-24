@@ -202,7 +202,7 @@ export const SCHEMA_PLOT_CHAT_CLASSIC = {
 // abgeleitet, damit die beiden Pfade nicht auseinanderlaufen).
 function _classicToolLines() {
   return PLOT_CHAT_PROPOSE_TOOLS.filter(t => t.name !== 'final_answer').map(t => {
-    const props = Object.entries(t.input_schema.properties).map(([k, v]) => `    · ${k}: ${v.description}`);
+    const props = Object.entries(t.input_schema.properties).map(([k, v]) => `    - ${k}: ${v.description}`);
     return [`  werkzeug "${t.name}": ${t.description}`, ...props].join('\n');
   });
 }
@@ -331,7 +331,7 @@ function _finish(stable, ctx, { classic }) {
     volatile.push('', `HINWEIS: Das Board ist für den Prompt gekürzt (Beschreibungen verkürzt, verworfene Beats nur gezählt).${m.has('get_plot_board') ? ' Vollständige Beats liefert `get_plot_board`.' : ' Frag den User, wenn dir ein Detail fehlt.'}`);
   }
   const fig = String(ctx.figurenOutline || '').trim();
-  if (fig) volatile.push('', '=== FIGUREN (Name · fig_id bzw. draft#id = Kennung für figuren/figur) ===', fig);
+  if (fig) volatile.push('', '=== FIGUREN (Name, fig_id bzw. draft#id = Kennung für figuren/figur) ===', fig);
   // Gekürzte Listen: wo die ganze steht (Katalog-Werkzeug blättert), sonst per Name.
   const fullFig = ctx.figurenTrimmed ? m.fullList('list_figures', 'Katalog-Figuren mit Rolle') : '';
   if (fullFig) volatile.push(`HINWEIS: Figurenliste gekürzt. ${fullFig}`);

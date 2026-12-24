@@ -16,7 +16,7 @@
 // (book-editor/conflict.js) — ein Entwurf auf altem Stand überschreibt so nie
 // still eine Remote-Änderung.
 
-import { readDraft, writeDraft, clearDraft, draftsLoaded, moveDraftToBackup } from '../../editor/draft-storage.js';
+import { readDraft, writeDraft, clearDraftIfWriter, clearDraftIfSame, draftsLoaded, moveDraftToBackup } from '../../editor/draft-storage.js';
 import { fetchBookContents } from './blocks.js';
 import { EVT } from '../../events.js';
 import { onReconnect } from '../../app/boot/reachability.js';
@@ -116,14 +116,30 @@ export const bookEditorDraftMethods = {
   // Entwurf nach dem aktuellen Block-Stand schreiben bzw. räumen. Die Block-IDs
   // werden vorher eindeutig gemacht: der Entwurf ist Eingabe eines späteren
   // Merges, doppelte IDs verlören dort Text.
+  //
+  // Geräumt wird nur der EIGENE Entwurf (Schreiber `book` in diesem Tab, oder
+  // der beim Laden übernommene): der Schlüssel gilt je Abschnitt, und ein
+  // Notebook-Editor bzw. anderer Tab kann am selben Abschnitt einen
+  // ungesendeten Entwurf liegen haben.
+  //
+  // Offene Kollision mit Teil-Save (conflict.js#_mergeStaleBlock): der Entwurf
+  // trägt den Stempel von VOR der Kollision. Die Basis hält für die
+  // kollidierenden Absätze die alte Fassung, der Server die fremde — mit dem
+  // aktuellen Stempel liefe ein Neustart ohne Merge durch und überschriebe sie.
   _writeBlockDraft(block) {
     this._draftTimers?.clear(block.pageId);
-    if (!block.dirty) { clearDraft(block.pageId); return; }
+    if (!block.dirty) { this._clearOwnBlockDraft(block); return; }
     this._syncBlockIds(block);
     const html = stripLektoratMarks(block.html);
-    if (isNoChange(html, block.originalHtml)) { clearDraft(block.pageId); return; }
-    const ok = writeDraft(block.pageId, html, block.originalHtml, block.originalUpdatedAt, { writer: HOLDER });
+    if (isNoChange(html, block.originalHtml)) { this._clearOwnBlockDraft(block); return; }
+    const stamp = block.conflict?.partial ? block.conflict.draftStamp : block.originalUpdatedAt;
+    const ok = writeDraft(block.pageId, html, block.originalHtml, stamp, { writer: HOLDER });
+    block._draftAdoptedAt = null;
     block.draftFailed = !ok;
+  },
+
+  _clearOwnBlockDraft(block) {
+    if (clearDraftIfWriter(block.pageId, HOLDER, { savedAt: block._draftAdoptedAt })) block._draftAdoptedAt = null;
   },
 
   // Nach dem Laden: liegengebliebene Entwürfe in ihre Blöcke setzen. Ein
@@ -147,7 +163,7 @@ export const bookEditorDraftMethods = {
       if (isLiveEditedElsewhere(b.pageId) || isLiveEditedHere(b.pageId)) continue;
       if (isNoChange(d.html, b.html)) {
         // Der Server hat diesen Stand schon (Antwort verloren, Outbox war schneller).
-        clearDraft(b.pageId);
+        clearDraftIfSame(b.pageId, d.savedAt);
         continue;
       }
       if (late && this.activePageId === b.pageId) {
@@ -158,6 +174,7 @@ export const bookEditorDraftMethods = {
       b.originalHtml = d.originalHtml;
       b.originalUpdatedAt = d.originalUpdatedAt;
       b._draftOwn = Array.isArray(d.ownSaveIds) && d.ownSaveIds.length ? d.ownSaveIds : null;
+      b._draftAdoptedAt = d.savedAt ?? null;
       b.dirty = true;
       // Ohne Netz bricht der Save-Versuch unten gar nicht erst los: als
       // `offline` markiert, holt ihn der Online-Retry nach. Sonst bliebe der

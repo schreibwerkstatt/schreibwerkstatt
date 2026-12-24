@@ -172,3 +172,74 @@ test('viele Sitzungen: der Nachrichtenverlauf behält seine Höhe, die Liste scr
   await fill('.card--ideenboard', 'ideenChat');
   await expectRoomy('#ideen-chat-card', '#ideen-chat-messages');
 });
+
+// Ränder des Viewport-Deckels am Abschnitts-Chat: knapp an der Breiten-Grenze
+// (1280 px, Split gerade aktiv) bei niedrigem Viewport (600 px) mit langem
+// Verlauf und langer Sitzungsliste, sowie ganz ohne Gespräch. In beiden Fällen
+// bleibt die Leiste im Klebe-Rahmen und ihr Eingabefeld erreichbar: nach dem
+// Hinscrollen liegt es im Viewport und wird von nichts verdeckt.
+async function openPageChat(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await bootApp(page);
+  await selectSeededBook(page);
+  await page.evaluate(async () => {
+    await window.__app.selectPage(window.Alpine.store('nav').pages[0]);
+    window.__app.toggleChatCard();
+  });
+  await expect(page.locator('#chat-card')).toBeVisible();
+  await page.waitForFunction(() => !!window.Alpine.$data(document.getElementById('chat-card')).chatSessionId);
+}
+
+async function expectInputReachable(page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
+  const geo = await page.evaluate(() => {
+    const card = document.getElementById('chat-card');
+    const ed = document.getElementById('editor-card').getBoundingClientRect();
+    const input = card.querySelector('.chat-input');
+    input.scrollIntoView({ block: 'nearest' });
+    const r = input.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {
+      split: card.getBoundingClientRect().left > ed.right,
+      cardH: card.getBoundingClientRect().height,
+      max: innerHeight - 24 - 24,
+      top: r.top, bottom: r.bottom, vh: innerHeight, h: r.height,
+      hit: hit === input,
+    };
+  });
+  expect(geo.split, 'Leiste steht neben dem Editor').toBe(true);
+  expect(geo.cardH, 'Leiste deckelt sich auf den Viewport').toBeLessThanOrEqual(geo.max + 1);
+  expect(geo.h, 'Eingabefeld nicht zusammengedrückt').toBeGreaterThan(20);
+  expect(geo.top, 'Eingabefeld im Viewport (oben)').toBeGreaterThanOrEqual(0);
+  expect(geo.bottom, 'Eingabefeld im Viewport (unten)').toBeLessThanOrEqual(geo.vh + 1);
+  expect(geo.hit, 'Eingabefeld nicht verdeckt').toBe(true);
+}
+
+test('1280×600 mit langem Verlauf und vielen Sitzungen: Eingabe der Leiste bleibt erreichbar', async ({ page }) => {
+  await openPageChat(page, 1280, 600);
+  const LONG = 'Lorem ipsum dolor sit amet. '.repeat(120);
+  await page.evaluate((LONG) => {
+    const d = window.Alpine.$data(document.getElementById('chat-card'));
+    d.chatMessages = [
+      { id: 1, role: 'user', content: 'Frage' },
+      { id: 2, role: 'assistant', content: LONG, context_info: {} },
+    ];
+    d.chatSessions = Array.from({ length: 20 }, (_, i) => ({ id: 1000 + i, title: 'Sitzung ' + i, last_message_at: '2026-12-01T10:00:00Z' }));
+  }, LONG);
+  await expect.poll(() => page.locator('#chat-card .chat-session-item').count()).toBe(20);
+  await expectInputReachable(page);
+  const msgH = await page.locator('#chat-messages').evaluate(el => el.getBoundingClientRect().height);
+  expect(msgH, 'Verlauf behält sichtbare Höhe').toBeGreaterThan(60);
+});
+
+test('0 Gespräche im Abschnitts-Chat: Leiste im Rahmen, Leerhinweis sichtbar, Eingabe erreichbar', async ({ page }) => {
+  await openPageChat(page, 1280, 600);
+  await page.evaluate(() => {
+    const d = window.Alpine.$data(document.getElementById('chat-card'));
+    d.chatMessages = [];
+    d.chatSessions = [];
+  });
+  await expect(page.locator('#chat-card .chat-session-item')).toHaveCount(0);
+  await expect(page.locator('#chat-messages .muted-msg')).toBeVisible();
+  await expectInputReachable(page);
+});

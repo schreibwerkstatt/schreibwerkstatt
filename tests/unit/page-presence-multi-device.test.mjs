@@ -46,7 +46,7 @@ test('zwei Geräte desselben Users belegen zwei Rows auf derselben Seite', () =>
   assert.ok(devices.has(DID1));
   assert.ok(devices.has(DID2));
   const labels = rows.map(r => r.device_label).sort();
-  assert.deepEqual(labels, ['Chrome · macOS', 'Safari · iOS']);
+  assert.deepEqual(labels, ['Chrome (macOS)', 'Safari (iOS)']);
 });
 
 test('leave entfernt nur das adressierte Device, das andere bleibt aktiv', () => {
@@ -65,7 +65,7 @@ test('upsertDevice idempotent: zweite Insert aktualisiert Label aus aktueller UA
   appUsersDevices.upsertDevice(did, 'alice@x.ch', ua);
   const second = appUsersDevices.getDevice(did);
   assert.equal(first.device_id, second.device_id);
-  assert.equal(second.label, 'Firefox · Windows');
+  assert.equal(second.label, 'Firefox (Windows)');
 });
 
 test('Self-Filter-Logic: Filter dropt nur (selfEmail, selfDeviceId)-Kombination', () => {

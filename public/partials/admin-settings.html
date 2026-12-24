@@ -71,10 +71,10 @@
     <div class="admin-settings-test-result" role="status"
          x-show="adminSettingsTestVisible()">
       <strong x-text="$app.t('admin.settings.test.' + (adminSettingsTestResult?.ok ? 'ok' : 'fail'))"></strong>
-      <span x-show="adminSettingsTestResult?.latency_ms" x-text="' · ' + adminSettingsTestResult?.latency_ms + ' ms'"></span>
-      <span x-show="adminSettingsTestResult?.kind === 'websearch' && adminSettingsTestResult?.result_count != null" x-text="' · ' + $app.t('admin.settings.test.resultCount', { n: adminSettingsTestResult?.result_count })"></span>
-      <span x-show="adminSettingsTestResult?.unresponsive?.length" x-text="' · ' + $app.t('admin.settings.test.unresponsive', { list: (adminSettingsTestResult?.unresponsive || []).join(', ') })"></span>
-      <span x-show="adminSettingsTestResult?.error" x-text="' · ' + adminSettingsTestErrorText(adminSettingsTestResult)"></span>
+      <span x-show="adminSettingsTestResult?.latency_ms" x-text="', ' + adminSettingsTestResult?.latency_ms + ' ms'"></span>
+      <span x-show="adminSettingsTestResult?.kind === 'websearch' && adminSettingsTestResult?.result_count != null" x-text="', ' + $app.t('admin.settings.test.resultCount', { n: adminSettingsTestResult?.result_count })"></span>
+      <span x-show="adminSettingsTestResult?.unresponsive?.length" x-text="', ' + $app.t('admin.settings.test.unresponsive', { list: (adminSettingsTestResult?.unresponsive || []).join(', ') })"></span>
+      <span x-show="adminSettingsTestResult?.error" x-text="', ' + adminSettingsTestErrorText(adminSettingsTestResult)"></span>
     </div>
   </div>
 </div>

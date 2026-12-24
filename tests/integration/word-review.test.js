@@ -240,3 +240,81 @@ test('Export mit include_review: offene Vorschläge als Word-Änderungen', async
   assert.match(xml, /<w:ins [^>]*w:author="Lektorat Verlag"/);
   assert.match(xml, /<w:ins [^>]*w:author="Mitautorin Mia"/);
 });
+
+// ── Review-Fixes ────────────────────────────────────────────────────────────
+test('Rundweg: Begründung eines Vorschlags wird beim Rücklauf kein neuer Kommentar', async () => {
+  const reviewImports = require('../../db/review-imports');
+  const { openThreadsForExport } = reviewImports;
+  const { buildDocxProfile } = require('../../lib/export-builders/docx');
+  const { blocksFromPages } = require('../../lib/docx-review/blocks');
+  const bundle = demoBundle({ bookId: BOOK });
+  const first = blocksFromPages(bundle.groups.flatMap(g => g.pages.map(x => ({ id: x.p.id, html: x.pd.html }))))[0];
+  reviewImports.createImport({ bookId: BOOK, createdBy: OWNER, filename: 'vorher.docx', suggestions: [{
+    author: 'Lea', bid: first.bid, quote: 'unruhigen Träumen', start: first.text.indexOf('unruhigen'), end: first.text.indexOf('unruhigen') + 17,
+    text: 'wirren Träumen', kind: 'replace', body: 'Klingt besser.',
+  }] });
+  const buf = await buildDocxProfile(bundle, { lang: 'de', reviewThreads: openThreadsForExport(OWNER, BOOK, { allLinks: true }) });
+  const again = await importAs(OWNER, 'rundweg.docx', buf);
+  assert.equal(again.suggestions, 0);
+  assert.equal(again.comments, 0, 'Begründung ist kein neuer Kommentar');
+});
+
+test('Erneuter Import durch Mitarbeiter: Antwort an fremdem Faden wird gemeldet, nicht angehängt', async () => {
+  await importAs(OWNER);
+  const [c] = DEMO_EDITS.comments;
+  const withReply = await makeReviewedDocx({
+    bundle: demoBundle({ bookId: BOOK }),
+    edits: { ...DEMO_EDITS, comments: [{ ...c, replies: [...c.replies, { author: 'Lektorat Verlag', text: 'Dann lassen wir es.' }] }] },
+  });
+  const res = await importAs(EDITOR, 'von-erik.docx', withReply);
+  assert.equal(res.comments, 0, 'Dublette auch gegen den fremden Faden');
+  assert.equal(res.replies, 0);
+  assert.ok(res.report.some(x => x.kind === 'hiddenThread'), JSON.stringify(res.report));
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM share_comments WHERE body = 'Dann lassen wir es.'").get().n, 0);
+});
+
+test('Einlesen, während ein Import desselben Users läuft: 409 statt fremder jobId', async () => {
+  const jobId = shared.createJob('word-review', BOOK, OWNER, 'job.label.wordReviewFile', { name: 'a.docx' });
+  try {
+    const r = await srv.api('POST', `/jobs/word-review?book_id=${BOOK}&filename=b.docx`, docx, { headers: DOCX_HEADERS });
+    assert.equal(r.status, 409, r.text);
+    assert.equal(r.json.error_code, 'WORD_REVIEW_RUNNING');
+    assert.equal(r.json.jobId, undefined);
+  } finally {
+    shared.failJob(jobId, new Error('test'));
+  }
+});
+
+test('Vorschau: höchstens eine gleichzeitig je User', async () => {
+  const release = wr.previewSlots.acquire(OWNER);
+  try {
+    const r = await srv.api('POST', `/jobs/word-review/preview?book_id=${BOOK}&filename=x.docx`, docx, { headers: DOCX_HEADERS });
+    assert.equal(r.status, 429, r.text);
+    assert.equal(r.json.error_code, 'PREVIEW_PENDING');
+    const other = await srv.api('POST', `/jobs/word-review/preview?book_id=${BOOK}&filename=x.docx`, docx, { headers: DOCX_HEADERS, as: EDITOR });
+    assert.equal(other.status, 200, 'anderer User nicht betroffen');
+  } finally {
+    release();
+  }
+  const r = await srv.api('POST', `/jobs/word-review/preview?book_id=${BOOK}&filename=x.docx`, docx, { headers: DOCX_HEADERS });
+  assert.equal(r.status, 200);
+});
+
+test('In Word erledigter Kommentar wird erledigt angelegt', () => {
+  const { createImport } = require('../../db/review-imports');
+  const { importId } = createImport({ bookId: BOOK, createdBy: OWNER, filename: 'x.docx', comments: [
+    { author: 'Lea', body: 'Offen.', bid: null }, { author: 'Lea', body: 'Erledigt.', bid: null, done: true },
+  ] });
+  const rows = db.prepare('SELECT body, resolved_at FROM share_comments WHERE import_id = ? ORDER BY id').all(importId);
+  assert.equal(rows[0].resolved_at, null);
+  assert.match(rows[1].resolved_at || '', /Z$/);
+});
+
+test('Vorschlagsart insert_before wird gespeichert', async () => {
+  const { createImport } = require('../../db/review-imports');
+  const { importId } = createImport({ bookId: BOOK, createdBy: OWNER, filename: 'davor.docx', suggestions: [
+    { author: 'Lea', bid: 'aaaa0001', quote: 'Erster', start: 0, end: 6, text: 'Neu am Kapitelanfang.', kind: 'insert_before', pageId: null },
+  ] });
+  const row = db.prepare('SELECT suggestion_kind, suggestion_text, suggestion_state FROM share_comments WHERE import_id = ?').get(importId);
+  assert.deepEqual({ ...row }, { suggestion_kind: 'insert_before', suggestion_text: 'Neu am Kapitelanfang.', suggestion_state: 'open' });
+});

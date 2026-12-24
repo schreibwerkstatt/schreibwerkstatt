@@ -173,11 +173,13 @@ export const appCollabStreamMethods = {
     const bookId = this.$store.nav.selectedBookId;
     if (!bookId || !ev || Number(ev.bookId) !== Number(bookId)) return;
     if (ev.type === 'structure') { this._checkTreeDrift(bookId, { force: true }); return; }
-    if (ev.type !== 'page-saved' || !ev.pageId) return;
+    if ((ev.type !== 'page-saved' && ev.type !== 'page-deleted') || !ev.pageId) return;
+    // Löschung läuft durch denselben Pfad wie eine fremde: Bucheditor über
+    // EVT.PAGE_REMOTE_CHANGED, offener Abschnitt schliesst (Entwurf → Sicherung).
     this._applyCollabChanges([{
       page_id: Number(ev.pageId),
       page_name: ev.pageName || null,
-      kind: 'update',
+      kind: ev.type === 'page-deleted' ? 'delete' : 'update',
       is_self: true,
       device_label: this.t('collab.device.otherTab'),
     }]);

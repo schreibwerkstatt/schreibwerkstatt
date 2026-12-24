@@ -10,6 +10,7 @@ import { mergeAdjacentLists } from '../list-ops.js';
 import { placeBlockNode } from './caret-panel.js';
 import { MSG_THREAD_SEL } from '../../../messages/msg-html.js';
 import { hotkeyText } from '../../../hotkeys.js';
+import { visibleBand } from '../../../viewport-band.js';
 import { rankSlashItems, readSlashRecent, rememberSlashRecent, withRecent } from './slash-filter.js';
 
 const SLASH_GAP = 4;
@@ -18,21 +19,6 @@ const SLASH_MAX_H = 360;
 // Unter dieser Höhe wird die Liste unbrauchbar: dann darf das Menü den
 // Trigger-Block überlappen und das ganze sichtbare Band nutzen (bleibt scrollbar).
 const SLASH_MIN_H = 140;
-
-// Sichtbares Band in Client-Koordinaten (dieselbe Bezugsebene wie
-// `getBoundingClientRect`). Auf Mobile ist das der `visualViewport`: die
-// Bildschirmtastatur schrumpft ihn (und kann ihn verschieben), während
-// `window.innerHeight` unverändert bleibt — würde man danach positionieren,
-// landet das Menü hinter der Tastatur.
-function visibleBand() {
-  const vv = window.visualViewport;
-  return {
-    top: vv ? vv.offsetTop : 0,
-    left: vv ? vv.offsetLeft : 0,
-    height: vv ? vv.height : window.innerHeight,
-    width: vv ? vv.width : window.innerWidth,
-  };
-}
 
 // Setzt `replacement` an die Stelle von `block`. In einer Liste über
 // `replaceBlockOutsideList` (Invariante 19); eine Zeile in Zitat/Gedicht/

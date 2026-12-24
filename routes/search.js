@@ -17,8 +17,10 @@
 //     eigenen Bestand (lib/search.js#USER_KINDS).
 //
 // Response: { hits: [{ kind, entity_id, nav_id, book_id, title, snippet, rank, status? }],
-//             fallback: boolean, more: boolean }
+//             fallback: boolean, more: boolean, truncated?: number }
 //   - more: hinter dieser Seite liegen weitere Treffer (offset + limit).
+//   - truncated: nur bei sort≠relevance/closed_last mit mehr als SORT_CAP
+//                Treffern — sortiert wurden die SORT_CAP relevantesten.
 //   - entity_id: INTEGER-PK der Tabelle (Index-Anker).
 //   - nav_id:    ID, mit der die Oberflaeche den Treffer oeffnet — bei
 //                figure/location die TEXT-ID (fig_id/loc_id), sonst = entity_id.
@@ -119,6 +121,9 @@ router.get('/', async (req, res) => {
       hits: searchSort.attachStatus(searchIndex.attachNavIds(result.hits || [])),
       fallback: !!result.fallback,
       more: !!result.more,
+      // Sortierung ausserhalb der Relevanz ordnet hoechstens SORT_CAP Treffer
+      // (lib/search/sort.js): die Zahl, wenn es mehr gab, sonst fehlt das Feld.
+      ...(result.truncated ? { truncated: searchSort.SORT_CAP } : {}),
     });
   } catch (e) {
     logger.error(`[search] GET /search failed (${JSON.stringify(q)}): ${e.message}`);

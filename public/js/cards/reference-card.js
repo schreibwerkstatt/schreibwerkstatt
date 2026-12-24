@@ -61,6 +61,7 @@ import { referenceContextMethods } from './reference-context.js';
 import { referencePlanMethods, referencePlanState } from './reference-plan.js';
 import { referenceWeltfaktenMethods, referenceWeltfaktenState } from './reference-weltfakten.js';
 import { subtypIcon } from './ereignisse/subtyp.js';
+import { formatEventDateParts, hasEventYear, isPlaceholderLabel } from './ereignisse/date.js';
 import { referenceJumpMethods, referenceJumpState } from './reference-jump.js';
 import { listWindowMethods, listWindowState } from '../list-window.js';
 
@@ -396,7 +397,7 @@ export function registerReferenceCard() {
       if (!s) return '';
       const app = window.__app;
       const type = s.csl_type ? app.t(`sources.type.${s.csl_type}`) : '';
-      return [primaryPersonLabel(s), s.year, type].filter(Boolean).join(' · ');
+      return [primaryPersonLabel(s), s.year, type].filter(Boolean).join(', ');
     },
 
     referenceQuelleCount(row) {
@@ -560,10 +561,14 @@ export function registerReferenceCard() {
     // ── Render-Helfer ─────────────────────────────────────────────────────────
     // Subtyp-Badge: Icon + Farbe aus derselben Quelle wie die Ereignisse-Karte.
     subtypIcon,
+    // Datum wie in der Ereignisse-Karte (ereignisse/date.js — ein Formatierer für
+    // beide Orte); ohne verwertbare Angabe kein Tag statt «ohne Datum» je Zeile.
     referenceEventDate(ev) {
-      if (ev?.datum_label) return ev.datum_label;
-      if (ev?.datum_year != null) return String(ev.datum_year);
-      return '';
+      if (!ev) return '';
+      const hasStory = Number.isFinite(ev.story_tag) && ev.story_tag >= 1;
+      const hasLabel = ev.datum_label && !isPlaceholderLabel(ev.datum_label);
+      if (!hasEventYear(ev) && !hasStory && !hasLabel && ev.datum_month == null) return '';
+      return formatEventDateParts(ev, (k, p) => tRaw(k, p));
     },
     referenceRechercheKind(item) {
       const app = window.__app;

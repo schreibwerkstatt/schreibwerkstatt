@@ -29,7 +29,7 @@ function buildStorylineSamples(ctx) {
 
   const renderEvtList = (items, max = 12) => items.slice(0, max)
     .map(e => `${e.datum ? e.datum + ': ' : ''}${e.ereignis}${e.bedeutung ? ' (' + e.bedeutung + ')' : ''}`)
-    .join(' · ');
+    .join('; ');
 
   for (const sl of slRows) {
     const name = (sl.name || '').trim();

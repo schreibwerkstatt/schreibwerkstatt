@@ -178,7 +178,7 @@
                  Listen-Semantik weg. -->
             <li><div class="kapitel-dash-rank-row internal-link"
                 @click="$app.openFigurById(f.id)"
-                :data-tip="f.fullName + (f.extra > 0 ? ' · ' + $app.t('kapitelReview.dash.scenes', { n: f.extra }) : '')">
+                :data-tip="f.fullName + (f.extra > 0 ? ', ' + $app.t('kapitelReview.dash.scenes', { n: f.extra }) : '')">
               <span class="kapitel-dash-rank-avatar" x-text="tileInitials(f.fullName)"></span>
               <span class="kapitel-dash-rank-name truncate" x-text="f.name"></span>
               <span class="kapitel-dash-rank-bar">

@@ -52,3 +52,29 @@ test('Suchkarte: Skelett ohne Treffer, gedimmte alte Treffer bei neuer Suche', a
   await expect(list).not.toHaveClass(/search-results--stale/);
   expect(await list.evaluate((el) => Number(getComputedStyle(el).opacity))).toBe(1);
 });
+
+// Eingabe unter 2 Zeichen gekürzt, während die Suche zum längeren Text noch
+// läuft: deren Antwort darf die Liste nicht mehr füllen.
+test('Suchkarte: verspätete Antwort nach Kürzen auf 1 Zeichen wird verworfen', async ({ page }) => {
+  await bootApp(page);
+  let release = null;
+  await page.route(/\/search\?/, async (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    await new Promise((r) => { release = r; });
+    try {
+      await route.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ hits: _hits(q, 3), fallback: false, more: false }) });
+    } catch { /* Anfrage abgebrochen */ }
+  });
+
+  await page.evaluate(() => window.__app.toggleSearchCard());
+  await page.locator('.search-q').fill('Anna');
+  await expect.poll(() => release !== null).toBe(true);
+  await page.locator('.search-q').fill('A');
+  // Entprellung abwarten, damit runSearch mit dem kurzen Text gelaufen ist.
+  await page.waitForTimeout(500);
+  release();
+  await page.waitForTimeout(300);
+  await expect(page.locator('.search-hit')).toHaveCount(0);
+  await expect(page.locator('.search-q')).toHaveValue('A');
+});

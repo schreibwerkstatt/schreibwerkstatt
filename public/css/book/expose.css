@@ -9,12 +9,16 @@
   align-items: center;
   gap: var(--space-sm);
 }
-/* Kopfzeile des Ergebnisses: Datum · Grundlage · bearbeitet, dann die Knöpfe. */
+/* Kopfzeile des Ergebnisses: Datum, Grundlage, bearbeitet, dann die Knöpfe.
+   Flex schluckt die Leerzeichen zwischen den Spans, das Komma sitzt dann
+   direkt am vorigen Eintrag. */
 .expose-meta {
+  display: flex;
+  flex-wrap: wrap;
   font-size: var(--font-size-sm);
   color: var(--color-muted);
 }
-.expose-meta-item + .expose-meta-item::before { content: " · "; }
+.expose-meta-item + .expose-meta-item::before { content: ",\00a0"; display: inline-block; }
 .expose-meta-tip {
   text-decoration: underline dotted;
   text-underline-offset: 2px;

@@ -39,14 +39,14 @@ function loadKatalogAnker(bookId, email) {
     lines.push('Figuren:');
     for (const f of fig) {
       const v = _variants(f);
-      lines.push(`K${f.id} · ${f.name}${v.length ? ` (auch: ${v.join(', ')})` : ''}${f.typ ? ` · ${f.typ}` : ''}${f.stale ? ' · zuletzt nicht im Text gefunden' : ''}`);
+      lines.push(`K${f.id}: ${f.name}${v.length ? ` (auch: ${v.join(', ')})` : ''}${f.typ ? `, ${f.typ}` : ''}${f.stale ? ', zuletzt nicht im Text gefunden' : ''}`);
     }
   }
   if (ort.length) {
     lines.push('Schauplätze:');
     for (const o of ort) {
       const alt = o.ki_name && o.ki_name !== o.name ? ` (auch: ${o.ki_name})` : '';
-      lines.push(`O${o.id} · ${o.name}${alt}${o.typ ? ` · ${o.typ}` : ''}${o.stale ? ' · zuletzt nicht im Text gefunden' : ''}`);
+      lines.push(`O${o.id}: ${o.name}${alt}${o.typ ? `, ${o.typ}` : ''}${o.stale ? ', zuletzt nicht im Text gefunden' : ''}`);
     }
   }
   return {

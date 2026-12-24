@@ -92,8 +92,8 @@
               <template x-if="req.status !== 'pending'">
                 <span class="muted-msg muted-msg--sm">
                   <span x-show="req.reviewed_at"
-                        x-text="adminFmtDateTime(req.reviewed_at) + (req.reviewed_by ? ' · ' + req.reviewed_by : '')"></span>
-                  <span x-show="req.review_reason" x-text="' · ' + req.review_reason"></span>
+                        x-text="adminFmtDateTime(req.reviewed_at) + (req.reviewed_by ? ', ' + req.reviewed_by : '')"></span>
+                  <span x-show="req.review_reason" x-text="', ' + req.review_reason"></span>
                 </span>
               </template>
             </td>

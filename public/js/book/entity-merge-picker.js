@@ -51,7 +51,7 @@ export function entityMergeTargetOptions(kind, sourceId, catalog) {
     .filter(e => !e.stale && String(e.id) !== String(sourceId))
     .map(e => {
       const name = mergeEntryName(kind, e);
-      return { value: String(e.id), label: kind === 'szene' && e.kapitel ? `${name} · ${e.kapitel}` : name };
+      return { value: String(e.id), label: kind === 'szene' && e.kapitel ? `${name} (${e.kapitel})` : name };
     })
     .sort((a, b) => compareText(a.label, b.label));
 }

@@ -59,7 +59,7 @@ export function buildObjektivLektoratPrompt(text, {
   const metaParts = [];
   if (chapterName) metaParts.push(en ? `Chapter: «${chapterName}»` : `Kapitel: «${chapterName}»`);
   if (pageName)    metaParts.push(en ? `Section: «${pageName}»` : `Abschnitt: «${pageName}»`);
-  const metaBlock = metaParts.length ? `\n${en ? 'Location in the book' : 'Verortung im Buch'}: ${metaParts.join(' · ')}\n` : '';
+  const metaBlock = metaParts.length ? `\n${en ? 'Location in the book' : 'Verortung im Buch'}: ${metaParts.join('; ')}\n` : '';
   const schreibfrontBlock = !schreibfront ? '' : en
     ? '\nWRITING POSITION: the work is unfinished and this section is where the author is currently writing. If the final sentence breaks off mid-sentence, that is work in progress, NOT a grammar finding.\n'
     : '\nSCHREIBSTELLE: Das Werk ist nicht abgeschlossen, an diesem Abschnitt wird gerade geschrieben. Bricht der letzte Satz mitten ab, ist das der Schreibstand und KEIN «grammatik»-Befund.\n';

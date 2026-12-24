@@ -235,7 +235,7 @@ export function registerMyBooksCard() {
       const t = window.__app.t;
       const target = t('mybooks.goalTip', { n: this._myBooksFmt(row.goal_target_chars) });
       return row.goal_deadline
-        ? target + ' · ' + t('overview.goal.deadline', { date: this.myBooksDate(row.goal_deadline) })
+        ? target + ', ' + t('overview.goal.deadline', { date: this.myBooksDate(row.goal_deadline) })
         : target;
     },
 

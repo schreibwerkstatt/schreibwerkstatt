@@ -169,7 +169,12 @@ test('Gegenprobe: dieselbe Stelle von einem anderen Gerät geändert öffnet das
   }, { bid, device: OTHER_DEVICE });
   expect(status).toBe(200);
 
+  // Hintergrund-Save und Remote-Pull melden die Kollision still (Banner, kein
+  // Modal — Pflicht-Invariante #9); das Modal öffnet erst ✓ (saveEdit).
   await page.evaluate(() => window.__app.quickSave());
+  await expect.poll(() => page.evaluate(() => !!window.__app.editConflict)).toBe(true);
+  expect(await page.evaluate(() => window.__app.conflictResolution)).toBeNull();
+  await page.evaluate(() => window.__app.saveEdit());
   await expect.poll(() => page.evaluate(() => window.__app.conflictResolution?.conflicts?.length || 0)).toBe(1);
   await expect(page.locator('.conflict-modal__title')).toBeVisible();
   await expect(page.locator('.conflict-block__preview')).toHaveCount(2);

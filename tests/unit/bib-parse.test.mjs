@@ -509,3 +509,17 @@ test('Personen: Namenszusatz Jr./Sr./III ist kein Nachname', () => {
   assert.deepEqual(parsePersonName('Martin Luther King Jr.', { natural: true }), { family: 'King', given: 'Martin Luther Jr.' });
   assert.deepEqual(parsePersonName('Henry Ford III', { natural: true }), { family: 'Ford', given: 'Henry III' });
 });
+
+test('BibTeX: sich verdoppelnde @string-Kette wirft IMPORT_EXPANSION_TOO_LARGE statt den Speicher zu sprengen', () => {
+  let src = '@string{a0 = "xxxxxxxx"}\n';
+  for (let i = 1; i <= 28; i++) src += `@string{a${i} = a${i - 1} # a${i - 1}}\n`;
+  src += '@book{k, title = a28}\n';
+  assert.ok(src.length < 1000);
+  assert.throws(() => parseBibtex(src), (e) => e.code === 'IMPORT_EXPANSION_TOO_LARGE');
+});
+
+test('BibTeX: viele Felder auf ein grosses Makro sprengen das Gesamtbudget', () => {
+  let src = `@string{big = "${'y'.repeat(30_000)}"}\n`;
+  for (let i = 0; i < 400; i++) src += `@book{k${i}, title = big, note = big}\n`;
+  assert.throws(() => parseBibtex(src), (e) => e.code === 'IMPORT_EXPANSION_TOO_LARGE');
+});

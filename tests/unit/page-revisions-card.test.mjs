@@ -121,3 +121,43 @@ test('Viewer: ‹/› an einer angehefteten Revision ausserhalb des Fensters', a
   await c.gotoRev('prev');
   assert.equal(c.viewerRev.id, 49);
 });
+
+// Restore schickt den Stempel der Seite, wie der User sie sah. Hat inzwischen
+// jemand anders gespeichert (409 PAGE_CONFLICT), fragt die Karte nach; «ja»
+// erzwingt den Restore ohne Stempel, «nein» schreibt nichts.
+for (const force of [true, false]) {
+  test(`Restore gegen neueren Stand: Rückfrage, ${force ? 'erzwungen ohne Stempel' : 'abgebrochen'}`, async () => {
+    const c = card();
+    c._pageId = 5;
+    const bodies = [];
+    const confirms = [];
+    const status = [];
+    window.__app = { ...window.__app, currentPage: { id: 5, updated_at: '2026-12-01T10:00:00.000Z' }, canEdit: () => true,
+      editMode: false, focusActive: false, formatDate: (s) => s,
+      t: (k, p) => (p ? `${k}:${JSON.stringify(p)}` : k),
+      appConfirm: async ({ message }) => { confirms.push(message); return confirms.length === 1 ? true : force; },
+      _refetchCurrentPage: async () => {}, setStatus: (msg) => status.push(msg) };
+    globalThis.fetch = async (url, opts) => {
+      if (!String(url).includes('/restore')) return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({}) };
+      bodies.push(opts?.body ? JSON.parse(opts.body) : null);
+      if (bodies.length === 1) {
+        return { ok: false, status: 409, headers: { get: () => 'application/json' },
+          json: async () => ({ error_code: 'PAGE_CONFLICT', server_editor_name: 'Bea', server_is_self: false }) };
+      }
+      return { ok: true, status: 200, headers: { get: () => 'application/json' },
+        json: async () => ({ ok: true, restored_from: 3, page: { id: 5 } }) };
+    };
+    await c.restore(rev(3, '2026-11-01T10:00:00.000Z'));
+    assert.deepEqual(bodies[0], { expected_updated_at: '2026-12-01T10:00:00.000Z' });
+    assert.equal(confirms.length, 2);
+    assert.equal(confirms[1], 'editor.revisions.restoreConflict:{"user":"Bea"}');
+    if (force) {
+      assert.equal(bodies.length, 2);
+      assert.equal(bodies[1], null, 'erzwungener Restore trägt keinen Stempel');
+      assert.deepEqual(status, ['editor.revisions.restored']);
+    } else {
+      assert.equal(bodies.length, 1);
+      assert.deepEqual(status, []);
+    }
+  });
+}

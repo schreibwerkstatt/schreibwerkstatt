@@ -1,8 +1,11 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
-import { FEATURE_BLOCK_MERGE, captureBlockCaret, checkPageConflict, conflictBannerFrom, conflictText, contentRepo, editorHost, isNewerStamp, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, mountEditorHtml, NOTEBOOK_WRITER, isNoChange, remoteAuthorFrom, restoreBlockCaret, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
+import { FEATURE_BLOCK_MERGE, checkPageConflict, conflictBannerFrom, conflictText, contentRepo, editorHost, isNewerStamp, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, NOTEBOOK_WRITER, isNoChange, remoteAuthorFrom, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
 import { conflictDiffView } from '../../shared/conflict-diff.js';
 import { noteSaveOutage } from '../save-outage.js';
 import { reportConflictShown } from '../conflict-report.js';
+import { patchEditorHtml } from './patch-html.js';
+import { captureBlockSelection, restoreBlockSelection } from '../../shared/block-caret.js';
+import { afterImeComposition, isImeComposing } from '../../shared/ime-composing.js';
 
 // Laufender Remote-Pull (`_pullRemoteIntoEditor`): höchstens einer je Host und
 // Edit-Session. Ein Auslöser während des GET (Collab, Aufwachen, Baum-Drift,
@@ -230,14 +233,20 @@ export const conflictMethods = {
   // Gemergtes HTML in den Live-Editor spiegeln, damit Folge-Edits auf dem
   // gemergten Stand aufbauen (sonst würde der nächste Save remote-Blöcke
   // wieder „zurückeditieren"). Quelle ist server-sanitiertes Page-HTML (gleiche
-  // Vertrauensstufe wie startEdit, das ebenfalls direkt setzt). Der Caret
-  // bleibt in seinem Block (shared/block-caret.js) — der Merge läuft auch still
-  // mitten im Tippen (Autosave, Collab-Pull), ein Sprung an den Seitenanfang
-  // risse den User aus dem Satz.
+  // Vertrauensstufe wie startEdit, das ebenfalls direkt setzt). Die Auswahl
+  // (Anker + Fokus, nicht nur der Caret) bleibt in ihren Blöcken
+  // (shared/block-caret.js) — der Merge läuft auch still mitten im Tippen
+  // (Autosave, Collab-Pull), ein Sprung an den Seitenanfang risse den User aus
+  // dem Satz.
   //
-  // Läuft über `mountEditorHtml` (dieselbe Pipeline wie startEdit + Undo-Restore):
-  // ein gemergtes Block-Set kann auf einer `<hr>` enden oder einen kindlosen
-  // `<p>` enthalten — ohne Caret-Slot stünde der User danach ohne Schreib-Anker da.
+  // Blockweise (edit/patch-html.js): nur die geänderten Blöcke laufen durch
+  // `mountEditorHtml` (dieselbe Pipeline wie startEdit + Undo-Restore — ein
+  // gemergtes Block-Set kann auf einer `<hr>` enden oder einen kindlosen `<p>`
+  // enthalten, ohne Caret-Slot stünde der User ohne Schreib-Anker da), die
+  // übrigen bleiben dieselben Knoten: LanguageTool- und Lektorat-Markierungen
+  // dort bleiben stehen, ein 34K-Abschnitt wird nicht komplett neu aufgebaut.
+  // Passt der Live-Editor nicht zur Save-Form (offenes LT-Popover als eigene
+  // Insel), hängt patch-html komplett ein.
   //
   // Undo darf nie hinter den Merge zurück: es nähme die Remote-Blöcke wieder
   // heraus, und der nächste Save liefe gegen das inzwischen übernommene
@@ -260,13 +269,14 @@ export const conflictMethods = {
   _applyMergedToEditor(html, rebaseFrom = null) {
     const el = this._getEditEl();
     if (!el) return;
-    const changed = stripLektoratMarks(el.innerHTML) !== html;
+    const before = stripLektoratMarks(el.innerHTML);
+    const changed = before !== html;
     if (!changed && !rebaseFrom) return;
     if (rebaseFrom) this._historyPushNow?.();
     if (changed) {
-      const caret = captureBlockCaret(el);
-      mountEditorHtml(el, html);
-      restoreBlockCaret(el, caret);
+      const selection = captureBlockSelection(el);
+      patchEditorHtml(el, before, html);
+      restoreBlockSelection(el, selection);
     }
     if (rebaseFrom) this._historyRebase?.(rebaseFrom.base, rebaseFrom.remote);
     else this._historyReset?.(el.innerHTML);
@@ -401,10 +411,16 @@ export const conflictMethods = {
     // Hintergrund-Save (quickSave: Autosave, Strg+S, Retry, Fokus-Exit): kein
     // Modal (Pflicht-Invariante #9). Draft + Konflikt-Banner; der Banner-Knopf
     // bzw. ✓ (saveEdit) läuft erneut durch den Merge und öffnet dann das Modal.
+    // Auch der Remote-Pull läuft still (er kommt mitten im Tippen, ohne dass
+    // der User etwas ausgelöst hat) — ohne Eintrag in der Save-Ausfall-Meldung,
+    // er ist kein gescheiterter Save. Derselbe Konflikt-Stand meldet sich in der
+    // Statuszeile nur einmal: im Co-Edit-Takt (edit/autosave.js) liefe sonst
+    // alle paar Sekunden derselbe Hinweis durch.
     if (silent) {
       const banner = this._conflictBannerFrom({ ...(author || {}), remoteUpdatedAt });
-      this._keepAsDraft({ pageId, html: localHtml, banner, statusKey: null });
-      app.setStatus(this._conflictHintText(banner), false, 8000);
+      const known = app.editConflict?.remoteUpdatedAt === remoteUpdatedAt;
+      this._keepAsDraft({ pageId, html: localHtml, banner, statusKey: null, outage: via !== 'pull' });
+      if (!known) app.setStatus(this._conflictHintText(banner), false, 8000);
       return { conflict: true, silent: true };
     }
     // Draft sichern, aber ohne Status-Zeile — das Auflösungs-Modal ist der
@@ -429,7 +445,9 @@ export const conflictMethods = {
   //  - dirty → 3-Way-Block-Merge über `_attemptBlockMerge`: kollisionsfrei wird
   //    der gemergte Stand gespiegelt und die Base auf Remote vorgerückt (die
   //    eigenen Edits bleiben als Diff dazu dirty, der Autosave speichert sie);
-  //    bei Kollision öffnet die Auflösung sofort statt erst beim Save.
+  //    bei Kollision still (Pflicht-Invariante #9): Konflikt-Banner + Draft,
+  //    das Modal öffnet erst der Banner-Knopf bzw. ✓ — der Pull kommt mitten
+  //    im Tippen, ohne dass der User etwas ausgelöst hat.
   //  - kein Merge möglich → Konflikt-Banner, der nächste Save klärt.
   // DOM, `originalHtml` und `updated_at` immer gemeinsam: ein frischer Stempel
   // ohne frischen Editor-Inhalt liesse den nächsten Save die Remote-Änderung
@@ -438,11 +456,23 @@ export const conflictMethods = {
   // GET-Start, und nur, wenn diese Basis nach dem GET noch gilt. Ein Pull läuft
   // je Session nur einmal gleichzeitig; Auslöser während des GET ziehen danach
   // einmal nach. Rückgabe: Promise, das nach Pull + Nachzug erfüllt ist.
+  //
+  // Gesperrt während eines Saves, unter offenem Auflösungs-Modal und während
+  // einer IME-Komposition — dann wird der Pull vorgemerkt (`_pullPending`) und
+  // einmal nachgeholt, sobald der Weg frei ist (`_runPendingPull`: `finally`
+  // der Save-Pfade, Schliessen des Modals, `compositionend`). Ohne Vormerkung
+  // ginge der Anstoss verloren: der Collab-Feed hat ihn schon verbraucht
+  // (`_collabSince` ist weitergerückt), ein zweiter kommt erst mit dem
+  // nächsten fremden Save.
   async _pullRemoteIntoEditor(change = null) {
     const app = editorHost();
     const pageId = app.currentPage?.id;
-    if (!pageId || !app.editMode || app.editSaving || app.conflictResolution) return;
+    if (!pageId || !app.editMode) return;
     const session = app._editSession || 0;
+    if (app.editSaving || app.conflictResolution || isImeComposing()) {
+      this._notePendingPull(pageId, session, change);
+      return;
+    }
     const run = _pullRun;
     if (run && run.app === app && run.pageId === pageId && run.session === session) {
       run.again = true;
@@ -478,7 +508,9 @@ export const conflictMethods = {
     const baseHtml = app.originalHtml;
     let remote;
     try { remote = await contentRepo.loadPage(pageId, { fresh: true }); } catch { return; }
-    if (!this._stillEditing(pageId, session) || app.editSaving || app.conflictResolution) return;
+    if (!this._stillEditing(pageId, session)) return;
+    // Während des GET begann ein Save oder öffnete das Modal: nachholen, wenn frei.
+    if (app.editSaving || app.conflictResolution || isImeComposing()) { this._notePendingPull(pageId, session, change); return; }
     if (app.currentPage.updated_at !== baseAt || app.originalHtml !== baseHtml) return 'moved';
     if (!remote?.updated_at || remote.updated_at === baseAt) return;
     // Nur ein echt jüngerer Stand: ein älterer (Cache, verspätete Antwort) ist
@@ -505,7 +537,7 @@ export const conflictMethods = {
       remoteDevice: change?.device_label || fromPage.remoteDevice,
     };
     const merge = await this._attemptBlockMerge({
-      localHtml, source, pageId, remoteHtml, remoteUpdatedAt: remote.updated_at, liveLocal: true, author, via: 'pull', session,
+      localHtml, source, pageId, remoteHtml, remoteUpdatedAt: remote.updated_at, liveLocal: true, author, via: 'pull', session, silent: true,
     });
     if (merge?.stale || merge?.conflict) return;
     if (merge?.merged) {
@@ -521,5 +553,32 @@ export const conflictMethods = {
       return;
     }
     app.editConflict = this._conflictBannerFrom({ ...author, remoteUpdatedAt: remote.updated_at });
+  },
+
+
+  // Pull vormerken (siehe `_pullRemoteIntoEditor`). Ein späterer Anstoss
+  // ersetzt den Change (Urheber im Banner), der Pull läuft trotzdem nur einmal.
+  // Während einer IME-Komposition holt `compositionend` ihn nach.
+  _notePendingPull(pageId, session, change) {
+    const app = editorHost();
+    const prev = app._pullPending;
+    const same = prev && prev.pageId === pageId && prev.session === session;
+    app._pullPending = { pageId, session, change: change || (same ? prev.change : null) };
+    if (isImeComposing()) afterImeComposition('notebook-pull', () => this._runPendingPull());
+  },
+
+
+  // Vorgemerkten Pull einlösen, sobald nichts mehr sperrt. Aufrufer: `finally`
+  // von saveEdit, quickSave, submitConflictResolution, Abschnitt teilen; Ende
+  // von cancelConflictResolution; `compositionend`. Gehört der Vermerk einer
+  // anderen Seite/Session, fällt er (die neue Session lädt frisch).
+  _runPendingPull() {
+    const app = editorHost();
+    const p = app?._pullPending;
+    if (!p) return;
+    if (!this._stillEditing(p.pageId, p.session)) { app._pullPending = null; return; }
+    if (app.editSaving || app.conflictResolution || isImeComposing()) return;
+    app._pullPending = null;
+    this._pullRemoteIntoEditor(p.change);
   },
 };

@@ -97,4 +97,32 @@ function patchZeitstrahlEvent(bookId, userEmail, eventId, fields, groupKey) {
   })();
 }
 
-module.exports = { validateEventPatch, patchZeitstrahlEvent };
+function _ownRow(bookId, userEmail, eventId) {
+  return db.prepare(
+    'SELECT id, manually_edited FROM zeitstrahl_events WHERE id = ? AND book_id = ? AND user_email = ?'
+  ).get(eventId, bookId, userEmail || '');
+}
+
+/** Bearbeitung verwerfen: `manually_edited = 0`, `ki_key` geleert — die naechste
+ *  Komplettanalyse ersetzt die Zeile wie jede KI-Zeile. Rueckgabe: 'ok' |
+ *  'not_found' | 'not_manual'. */
+function resetZeitstrahlEvent(bookId, userEmail, eventId) {
+  const row = _ownRow(bookId, userEmail, eventId);
+  if (!row) return 'not_found';
+  if (!row.manually_edited) return 'not_manual';
+  db.prepare(`UPDATE zeitstrahl_events SET manually_edited = 0, ki_key = NULL,
+      updated_at = ${NOW_ISO_SQL} WHERE id = ?`).run(row.id);
+  return 'ok';
+}
+
+/** Vom Autor bearbeitetes Ereignis loeschen (Bruecken per CASCADE). KI-Zeilen
+ *  nicht: die naechste Analyse legte sie wieder an. Rueckgabe wie oben. */
+function deleteZeitstrahlEvent(bookId, userEmail, eventId) {
+  const row = _ownRow(bookId, userEmail, eventId);
+  if (!row) return 'not_found';
+  if (!row.manually_edited) return 'not_manual';
+  db.prepare('DELETE FROM zeitstrahl_events WHERE id = ?').run(row.id);
+  return 'ok';
+}
+
+module.exports = { validateEventPatch, patchZeitstrahlEvent, resetZeitstrahlEvent, deleteZeitstrahlEvent };
