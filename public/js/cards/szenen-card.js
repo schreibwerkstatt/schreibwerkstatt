@@ -17,6 +17,7 @@ import {
 } from '../book/szenen-stats.js';
 import { numberedKapitelLabel } from '../chapter-filter.js';
 import { lsGet, lsSet } from '../safe-storage.js';
+import { fetchJson } from '../utils/net.js';
 import { plotBacklinkMethods } from '../book/plot-backlinks.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { entityMergePickerState, entityMergePickerResetState, entityMergePickerMethods } from '../book/entity-merge-picker.js';
@@ -164,8 +165,7 @@ export function registerSzenenCard() {
       })) return;
       this.szenenError = '';
       try {
-        const r = await fetch(`/figures/scenes/${Alpine.store('nav').selectedBookId}/${s.id}`, { method: 'DELETE' });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        await fetchJson(`/figures/scenes/${Alpine.store('nav').selectedBookId}/${s.id}`, { method: 'DELETE' });
         Alpine.store('catalog').szenen = this._szenen.filter(x => x.id !== s.id);
       } catch (e) {
         console.error('[szenen.deleteStale]', e);
@@ -185,8 +185,7 @@ export function registerSzenenCard() {
       this.staleDeleting = true;
       this.szenenError = '';
       try {
-        const r = await fetch(`/figures/scenes/${Alpine.store('nav').selectedBookId}/stale`, { method: 'DELETE' });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        await fetchJson(`/figures/scenes/${Alpine.store('nav').selectedBookId}/stale`, { method: 'DELETE' });
         Alpine.store('catalog').szenen = this._szenen.filter(x => !x.stale);
       } catch (e) {
         console.error('[szenen.deleteAllStale]', e);

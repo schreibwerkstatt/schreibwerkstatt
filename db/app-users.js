@@ -18,6 +18,8 @@ const crypto = require('crypto');
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { esmSync } = require('../lib/esm-bridge');
+const { parseJsonCol } = require('../lib/json-col');
+const { normEmail } = require('../lib/email-norm');
 
 // Normalisierung der Stilmarkierungs-Einstellung: eine Regel für Browser und Server.
 const _styleAnalysis = () => esmSync('public/js/shared/style-analysis.js');
@@ -138,7 +140,7 @@ const _stmtSetAiProfile = db.prepare(`
   UPDATE app_users SET ai_profile_id = ? WHERE email = ?
 `);
 function setAiProfile(email, profileId) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) throw new Error('setAiProfile: email required');
   const v = (profileId === null || profileId === undefined || profileId === '')
     ? null
@@ -155,7 +157,7 @@ const _stmtSetOnboarding = db.prepare(`
   UPDATE app_users SET onboarding_state = ? WHERE email = ?
 `);
 function setOnboardingState(email, state) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtSetOnboarding.run(state == null ? null : JSON.stringify(state), e);
 }
@@ -168,7 +170,7 @@ const _stmtSetChangelogSeen = db.prepare(`
   UPDATE app_users SET changelog_seen_version = ? WHERE email = ?
 `);
 function setChangelogSeen(email, version) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   const v = String(version || '').trim();
   if (!/^\d+\.\d+\.\d+$/.test(v)) return;
@@ -240,12 +242,8 @@ const _stmtInviteRevoke = db.prepare(`
   UPDATE user_invites SET revoked_at = ${NOW_ISO_SQL} WHERE id = ? AND accepted_at IS NULL
 `);
 
-function _normEmail(email) {
-  return (email || '').trim().toLowerCase();
-}
-
 function getUser(email) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return null;
   return _stmtFindByEmail.get(e) || null;
 }
@@ -258,7 +256,7 @@ function listUsers() {
 // invited_by_name / ai_profile_* / own_ai_provider) — fuer Antworten, die eine
 // einzelne Listenzeile ersetzen (PUT /admin/users/:email).
 function getUserListRow(email) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return null;
   return _stmtListUserRow.get(e) || null;
 }
@@ -293,9 +291,9 @@ function _inheritedAiProfileId(inviterEmail) {
 // einladen, der Admin schaltet es pro User frei. Admins laden unabhaengig
 // davon immer ein (Gate in routes/usersettings/invite.js).
 function createUser({ email, displayName = null, globalRole = 'user', status = 'active', language = 'de', canInviteUsers = 0, invitedBy = null, aiProfileId = undefined, markChangelogSeen = true }) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) throw new Error('createUser: email required');
-  const inviter = invitedBy ? _normEmail(invitedBy) : null;
+  const inviter = invitedBy ? normEmail(invitedBy) : null;
   const nowIso = new Date().toISOString();
   const profileId = aiProfileId === undefined ? _inheritedAiProfileId(inviter) : (aiProfileId ?? null);
   _stmtInsertUser.run(
@@ -323,21 +321,21 @@ function createUser({ email, displayName = null, globalRole = 'user', status = '
 }
 
 function touchLogin(email, displayName = null) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtTouchLogin.run(displayName, e);
 }
 
 /** Setzt last_seen_at auf nowIso. Throttling macht der Aufrufer. */
 function touchUserLastSeen(email, nowIso = new Date().toISOString()) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtTouchLastSeen.run(nowIso, e);
 }
 
 /** Partielles Settings-Update. Null-Werte setzen die Spalte zurueck. */
 function updateUserSettings(email, settings) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtUpdateUserSettings.run(
     settings.language          ?? null,
@@ -353,21 +351,21 @@ function updateUserSettings(email, settings) {
 
 /** Setzt den Anzeigenamen (Validierung beim Aufrufer). */
 function setDisplayName(email, name) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtSetDisplayName.run(name, e);
 }
 
 /** Werkzeug-Kachel der Buch-Übersicht eingeklappt (true) oder offen (false). */
 function setOverviewToolsCollapsed(email, collapsed) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtSetOverviewToolsCollapsed.run(collapsed ? 1 : 0, e);
 }
 
 /** Namens-Autovervollständigung im Notebook-Editor an (true) oder aus (false). */
 function setNameAutocomplete(email, on) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtSetNameAutocomplete.run(on ? 1 : 0, e);
 }
@@ -376,14 +374,13 @@ function setNameAutocomplete(email, on) {
  *  normalisiert (public/js/shared/style-analysis.js#normalizeStyleMarkPrefs —
  *  dieselbe Regel wie im Browser). NULL in der Spalte = Default (aus). */
 function styleMarksOf(user) {
-  let raw = null;
-  try { raw = user?.style_marks ? JSON.parse(user.style_marks) : null; } catch { raw = null; }
+  const raw = parseJsonCol(user?.style_marks);
   return _styleAnalysis().normalizeStyleMarkPrefs(raw);
 }
 
 /** Einstellung der Stilmarkierungen speichern (normalisiert); `null` setzt zurück. */
 function setStyleMarks(email, prefs) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   _stmtSetStyleMarks.run(prefs == null ? null : JSON.stringify(_styleAnalysis().normalizeStyleMarkPrefs(prefs)), e);
 }
@@ -394,17 +391,16 @@ function contactOf(userOrEmail) {
   let json = null;
   if (userOrEmail && typeof userOrEmail === 'object') json = userOrEmail.contact_json;
   else {
-    const e = _normEmail(userOrEmail);
+    const e = normEmail(userOrEmail);
     json = e ? _stmtContactOf.get(e)?.contact_json : null;
   }
-  let raw = null;
-  try { raw = json ? JSON.parse(json) : null; } catch { raw = null; }
+  const raw = parseJsonCol(json);
   return _authorContact().normalizeContact(raw);
 }
 
 /** Kontaktdaten speichern (normalisiert); `null` oder lauter leere Felder setzt zurück. */
 function setContact(email, contact) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   const ac = _authorContact();
   const c = contact == null ? null : ac.normalizeContact(contact);
@@ -413,28 +409,28 @@ function setContact(email, contact) {
 
 /** Summiert aktive Sekunden fuer (user, Tag) in user_activity. */
 function addUserActivity(email, seconds, nowIso = new Date().toISOString()) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e || !(seconds > 0)) return;
   const date = nowIso.slice(0, 10);
   _stmtAddUserActivity.run(e, date, Math.round(seconds), nowIso, nowIso);
 }
 
 function setStatus(email, status) {
-  _stmtSetStatus.run(status, _normEmail(email));
+  _stmtSetStatus.run(status, normEmail(email));
 }
 
 function setGlobalRole(email, role) {
-  _stmtSetRole.run(role, _normEmail(email));
+  _stmtSetRole.run(role, normEmail(email));
 }
 
 function setCanInviteUsers(email, flag) {
-  _stmtSetInviteFlag.run(flag ? 1 : 0, _normEmail(email));
+  _stmtSetInviteFlag.run(flag ? 1 : 0, normEmail(email));
 }
 
 // Admin setzt Monats-Budget. `usd=null` entfernt das numerische
 // Limit; `mode='none'` deaktiviert Pruefung komplett.
 function setBudget(email, { usd, mode }) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) throw new Error('setBudget: email required');
   if (mode !== 'none' && mode !== 'soft' && mode !== 'hard') {
     throw new Error("setBudget: mode must be 'none'|'soft'|'hard'");
@@ -449,7 +445,7 @@ function setBudget(email, { usd, mode }) {
 // Soft-Delete: status='deleted' + anonymize display_name. Email bleibt
 // blockiert (UNIQUE-Index verhindert Wiederverwendung).
 function softDeleteUser(email) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   db.prepare(`
     UPDATE app_users
@@ -460,14 +456,14 @@ function softDeleteUser(email) {
 }
 
 function recordAuditEvent(email, event, { ip = null, userAgent = null, meta = null } = {}) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return;
   const metaJson = meta ? JSON.stringify(meta) : null;
   _stmtInsertAudit.run(e, event, ip || null, userAgent || null, metaJson);
 }
 
 function listAuditForUser(email, limit = 50) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) return [];
   return _stmtListAudit.all(e, Math.max(1, Math.min(500, limit)));
 }
@@ -481,7 +477,7 @@ function _newToken() {
 // `language` (de|en): Mailsprache der Einladung + Startsprache des Kontos, das
 // sie beim Annehmen anlegt.
 function createInvite({ email, globalRole = 'user', invitedBy, expiresInDays = 14, language = 'de' }) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   if (!e) throw new Error('createInvite: email required');
   if (!invitedBy) throw new Error('createInvite: invitedBy required');
   if (globalRole !== 'admin' && globalRole !== 'user') {
@@ -496,14 +492,14 @@ function createInvite({ email, globalRole = 'user', invitedBy, expiresInDays = 1
   const token = _newToken();
   const expiresAt = new Date(Date.now() + Math.max(1, expiresInDays) * 86400_000).toISOString();
   const lang = language === 'en' ? 'en' : 'de';
-  _stmtInviteInsert.run(e, globalRole, token, _normEmail(invitedBy), expiresAt, lang);
+  _stmtInviteInsert.run(e, globalRole, token, normEmail(invitedBy), expiresAt, lang);
   return findInviteByToken(token);
 }
 
 /** Offene (weder widerrufene noch angenommene) Einladung einer Adresse, sonst null.
  *  Abgelaufene zählen mit: die Partial-UNIQUE kennt kein Ablaufdatum. */
 function findOpenInviteByEmail(email) {
-  const e = _normEmail(email);
+  const e = normEmail(email);
   return e ? (_stmtInviteFindActiveByEmail.get(e) || null) : null;
 }
 
@@ -562,7 +558,7 @@ function markInviteReminded(inviteId) {
 // SSoT fuer Admin-Identitaet). Status bleibt unangetastet, falls 'suspended'
 // gewuenscht (Admin kann sich selbst sperren).
 function ensureAdminFromEnv() {
-  const envEmail = _normEmail(process.env.ADMIN_EMAIL);
+  const envEmail = normEmail(process.env.ADMIN_EMAIL);
   if (!envEmail) return null;
   const existing = getUser(envEmail);
   if (!existing) {

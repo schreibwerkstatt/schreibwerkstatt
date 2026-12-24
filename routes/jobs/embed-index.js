@@ -32,10 +32,8 @@ const express = require('express');
 const { db } = require('../../db/schema');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  loadOrderedBookContents, htmlToTextForPrompt, BATCH_SIZE, jobs,
-  setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, loadOrderedBookContents, htmlToTextForPrompt, BATCH_SIZE, jobs,
+  setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const embed = require('../../lib/embed');
 const { chunkText, planChunkDelta } = require('../../lib/embed-chunk');
 const semanticChunks = require('../../db/semantic-chunks');
@@ -43,9 +41,7 @@ const pageSummaries = require('../../db/page-summaries');
 const contentStore = require('../../lib/content-store');
 const appSettings = require('../../lib/app-settings');
 const { bus: bookBus } = require('../../lib/book-events');
-const { guardBook, sessionEmail } = require('../../lib/acl');
-const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
+const { sessionEmail, requireBook } = require('../../lib/acl');
 const logger = require('../../logger');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
@@ -130,7 +126,7 @@ async function runEmbedIndexJob(jobId, bookId, userEmail) {
     // Modell, mit dem dieser Lauf tatsächlich einbettet, in den Job-Record spiegeln
     // (Statistik, Kosten-Ledger, Fertig-Log) — createJob kennt nur den Enqueue-Stand.
     setJobModel(jobId, EMBED_PROVIDER, model);
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };
@@ -357,10 +353,8 @@ async function reindexAllBooks() {
 }
 
 embedIndexRouter.post('/embed-index', jsonBody, (req, res) => {
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'lektor')) return;
+  const bookId = requireBook(req, res, req.body?.book_id, 'lektor');
+  if (!bookId) return;
   if (!embed.isEnabled()) return res.status(400).json({ error_code: 'EMBED_DISABLED' });
   logger.info(`Index-Lauf angefordert von ${sessionEmail(req)} (Buch ${bookId}).`);
   const existing = findActiveJobId('embed-index', bookId, null);

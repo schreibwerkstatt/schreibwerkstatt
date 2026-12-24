@@ -13,12 +13,13 @@
 // Eine Abfrage je Aufruf (IN-Liste), Ergebnis dedupliziert in Eingabe-Reihenfolge.
 
 const { db } = require('./connection');
+const { qMarks } = require('../lib/validate');
 
 // Gefilterte ID-Liste: `sql` enthält genau ein `IN (?)`, das auf die Werte
 // ausgeweitet wird; Rückgabe die Zeilen. Auch für andere Brücken-Validatoren.
 function _in(sql, args, values) {
   if (!values.length) return [];
-  return db.prepare(sql.replace('(?)', `(${values.map(() => '?').join(',')})`)).all(...args, ...values);
+  return db.prepare(sql.replace('(?)', `(${qMarks(values)})`)).all(...args, ...values);
 }
 
 function resolveFigureIds(bookId, userEmail, figIds) {

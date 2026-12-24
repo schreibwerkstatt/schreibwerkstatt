@@ -35,7 +35,7 @@
 
 const express = require('express');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const bookAccess = require('../db/book-access');
 const searchIndex = require('../lib/search');
 const searchSort = require('../lib/search/sort');
@@ -45,7 +45,6 @@ const semanticRetrieval = require('../lib/semantic-retrieval');
 const { db } = require('../db/connection');
 const logger = require('../logger');
 const { pageTitle } = require('../db/content-names');
-const { setContext } = require('../lib/log-context');
 const { centeredSnippet } = require('../lib/snippet-window');
 const { decorateSemanticHits } = require('../lib/semantic-learning/runtime');
 const pageSummaries = require('../db/page-summaries');
@@ -90,7 +89,6 @@ router.get('/', async (req, res) => {
 
   if (bookId) {
     if (!guardBook(req, res, bookId, 'viewer')) return;
-    setContext({ book: bookId });
   }
 
   const kinds = _parseKinds(req.query.kind);
@@ -147,7 +145,6 @@ router.post('/chosen', chosenBody, (req, res) => {
   if (b.book_id && !bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
   if (bookId) {
     if (!guardBook(req, res, bookId, 'viewer')) return;
-    setContext({ book: bookId });
   }
   const id = _posInt(b.id);
   const rank = _posInt(b.rank);
@@ -323,10 +320,8 @@ function _logSemanticTiming({ label, tm, total, hits, outcome }) {
 router.get('/semantic', async (req, res) => {
   // Login prüft guardBook selbst (401 NOT_LOGGED_IN), EMBED_DISABLED erst nach
   // der ACL — ohne Buchzugriff verrät die Route nichts über die Konfiguration.
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
-  setContext({ book: bookId });
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
   const email = sessionEmail(req);
   if (!embed.isEnabled()) return res.status(400).json({ error_code: 'EMBED_DISABLED' });
 
@@ -423,10 +418,8 @@ function _lexicalFallback(q, { bookId, kinds, topK, email }) {
 }
 
 router.get('/semantic/status', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
-  setContext({ book: bookId });
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
   const email = sessionEmail(req);
   if (!embed.isEnabled()) return res.json({ enabled: false });
 
@@ -454,10 +447,8 @@ router.get('/semantic/status', (req, res) => {
 // { summaries: { page_id: { inhalt, stale } } }. Pro Buch, wie die Angaben selbst
 // (docs/inhaltsangaben.md) — Rolle viewer genügt, sie geben nur den Text wieder.
 router.get('/summaries', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
-  setContext({ book: bookId });
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
   const out = {};
   for (const [pageId, s] of pageSummaries.summaryMap(bookId)) out[pageId] = s;
   res.json({ summaries: out });

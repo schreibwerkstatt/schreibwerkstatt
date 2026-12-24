@@ -5574,6 +5574,7 @@
   "error.PROPOSAL_CLAIMED": "This suggestion is already being applied.",
   "error.PROPOSAL_ALREADY_APPLIED": "The suggestion has already been applied.",
   "error.INVALID_ACTION": "Invalid action.",
+  "error.INVALID_CONFIG": "Invalid profile settings (not a settings object).",
   "error.AI_PROVIDER_NOT_CONFIGURED": "Provider {detail} is not configured.",
   "error.AI_PROVIDER_NOT_CONFIGURED_NODETAIL": "The AI provider is not configured.",
   "chat.providerHint": "Answered via {provider}",

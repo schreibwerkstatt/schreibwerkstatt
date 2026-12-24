@@ -8,6 +8,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { qMarks } = require('../lib/validate');
 
 const MAX_NAME = 200;
 
@@ -60,7 +61,7 @@ function listSeriesForBooks(bookIds) {
   const rows = db.prepare(`
     SELECT DISTINCT s.id, s.name FROM book_series s
       JOIN book_series_members m ON m.series_id = s.id
-     WHERE m.book_id IN (${ids.map(() => '?').join(',')})
+     WHERE m.book_id IN (${qMarks(ids)})
      ORDER BY s.name COLLATE NOCASE`).all(...ids);
   return rows.map(r => ({ ...r, members: listSeriesMembers(r.id) }));
 }

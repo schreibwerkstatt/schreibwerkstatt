@@ -10,7 +10,7 @@
 
 import { fetchJson, sendJson, EVT } from './_shared.js';
 import { exposeProfil } from '../../prompts.js';
-import { tFetchError } from '../../i18n.js';
+import { tFetchError, jobErrorText } from '../../i18n.js';
 import { escHtml } from '../../utils.js';
 import { startPoll, runningJobStatus, isCancelledJob } from '../../cards/job-helpers.js';
 import { formatRunDate, runRowAdapter } from '../../run-history.js';
@@ -121,7 +121,7 @@ export const exposeMethods = {
     // Abbruch ist kein Fehler: neutrale Statuszeile im Fortschritt (escaped wie runningJobStatus).
     if (isCancelledJob(job)) { this.exposeStatus = escHtml(window.__app.t('job.cancelled')); return; }
     if (job.status === 'error') {
-      this.exposeError = window.__app.t(job.error || 'common.unknownError', job.errorParams || {});
+      this.exposeError = jobErrorText(job);
       return;
     }
     if (job.status !== 'done') return;

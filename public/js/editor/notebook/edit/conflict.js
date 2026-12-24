@@ -1,6 +1,6 @@
 // Teil von notebookEditMethods (siehe Facade edit.js).
 import { FEATURE_BLOCK_MERGE, checkPageConflict, conflictBannerFrom, conflictText, contentRepo, editorHost, isNewerStamp, isOwnSentSave, isOwnServerSave, mergeBlocks, mergedToHtml, NOTEBOOK_WRITER, isNoChange, remoteAuthorFrom, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
-import { conflictDiffView } from '../../shared/conflict-diff.js';
+import { conflictResolutionState, conflictResolutionText as resolutionText } from '../../shared/conflict-resolution.js';
 import { noteSaveOutage } from '../save-outage.js';
 import { reportConflictShown } from '../conflict-report.js';
 import { patchEditorHtml } from './patch-html.js';
@@ -30,10 +30,7 @@ export const conflictMethods = {
   // (Name bzw. eigenes Gerät) — `variant` aus CONFLICT_KEYS (`resolve*`).
   conflictResolutionText(variant) {
     const app = editorHost();
-    const cr = app?.conflictResolution;
-    if (!cr) return '';
-    const time = cr.remoteUpdatedAt ? app.formatDate(cr.remoteUpdatedAt) : '';
-    return conflictText(app.t.bind(app), cr.author, variant, { time });
+    return resolutionText(app, app?.conflictResolution, variant);
   },
 
 
@@ -315,12 +312,10 @@ export const conflictMethods = {
   //    Auflösung, falls «Übernehmen» am Netz scheitert. Ohne Angabe (Draft-
   //    Wiederaufnahme in startEdit) ist es die Editor-Basis, wenn der Stempel passt.
   _openConflictResolution({ merged, conflicts: rawConflicts, source, remoteUpdatedAt, remoteHtml = null, author = null }) {
-    const conflicts = rawConflicts.map(c => ({ ...c, view: conflictDiffView(c) }));
     const app = editorHost();
     const pageId = app.currentPage?.id;
     const prev = app.conflictResolution?.pageId === pageId ? app.conflictResolution.decisions : null;
-    const decisions = {};
-    for (const c of conflicts) decisions[c.bid] = prev?.[c.bid] || 'local';
+    const { conflicts, decisions } = conflictResolutionState(rawConflicts, prev);
     this._clearAutosaveTimers();
     app._ensurePartial?.('conflict-resolution');
     app.conflictResolution = {

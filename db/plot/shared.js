@@ -9,17 +9,6 @@ function _codedError(code) {
   return e;
 }
 
-// Positive Ganzzahl (Zahl oder Ziffern-String) → Number, sonst null. Strenger als
-// parseInt: „3abc", 2.5, true, Objekte fallen durch (Order-Payload-Typprüfung).
-function _posInt(raw) {
-  if (typeof raw === 'number') return Number.isInteger(raw) && raw > 0 ? raw : null;
-  if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
-    const n = parseInt(raw, 10);
-    return n > 0 ? n : null;
-  }
-  return null;
-}
-
 // Effektives Kapitel eines Beats: eigenes `chapter_id`, sonst das Zielkapitel
 // seines Strangs (`plot_threads.chapter_id`, Live-Vererbung — nie auf den Beat
 // geschrieben). EINE Formulierung für jede SQL-Abfrage, die Beats einem Kapitel
@@ -30,4 +19,4 @@ function _posInt(raw) {
 const BEAT_THREAD_JOIN = `LEFT JOIN plot_threads bt ON bt.id = b.thread_id AND bt.book_id = b.book_id AND bt.user_email = b.user_email`;
 const BEAT_EFFECTIVE_CHAPTER = 'COALESCE(b.chapter_id, bt.chapter_id)';
 
-module.exports = { _codedError, _posInt, BEAT_THREAD_JOIN, BEAT_EFFECTIVE_CHAPTER };
+module.exports = { _codedError, BEAT_THREAD_JOIN, BEAT_EFFECTIVE_CHAPTER };

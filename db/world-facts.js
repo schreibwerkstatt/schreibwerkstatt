@@ -29,6 +29,7 @@ function normFaktKategorie(raw) {
 
 // Aussage-Schlüssel (SSoT lib/world-fact-key.js): Identität einer Aussage über Full-Replaces hinweg.
 const { factKey, factKeyOf } = require('../lib/world-fact-key');
+const { qMarks } = require('../lib/validate');
 
 function _emailCond(userEmail) {
   return userEmail
@@ -240,7 +241,7 @@ function listWorldFacts(bookId, userEmail, { kategorien = null, subjekt = null, 
     : null;
   // Eine leere (aber uebergebene) Kategorienliste heisst „nichts davon" — nicht „alles".
   if (kats && !kats.length) return [];
-  const katCond = kats ? ` AND wf.kategorie IN (${kats.map(() => '?').join(',')})` : '';
+  const katCond = kats ? ` AND wf.kategorie IN (${qMarks(kats)})` : '';
   const rows = db.prepare(`
     SELECT wf.id, wf.kategorie, wf.subjekt, wf.fakt, wf.seite_label, wf.updated_at, wf.manually_edited,
            c.chapter_id, c.chapter_name, wfc.manual AS chapter_manual

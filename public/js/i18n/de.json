@@ -5574,6 +5574,7 @@
   "error.PROPOSAL_CLAIMED": "Der Vorschlag wird gerade schon übernommen.",
   "error.PROPOSAL_ALREADY_APPLIED": "Der Vorschlag ist schon übernommen.",
   "error.INVALID_ACTION": "Ungültige Aktion.",
+  "error.INVALID_CONFIG": "Ungültige Profil-Einstellungen (kein Einstellungs-Objekt).",
   "error.AI_PROVIDER_NOT_CONFIGURED": "Provider {detail} ist nicht konfiguriert.",
   "error.AI_PROVIDER_NOT_CONFIGURED_NODETAIL": "Der KI-Provider ist nicht konfiguriert.",
   "chat.providerHint": "Antwortet via {provider}",

@@ -94,6 +94,7 @@ module.exports = {
   cancelJob: jobsMod.cancelJob,
   isJobActive: jobsMod.isJobActive,
   throwIfCancelled: jobsMod.throwIfCancelled,
+  jobAbortSignal: jobsMod.jobAbortSignal,
   findActiveJobId: jobsMod.findActiveJobId,
   findActiveBookJobId: jobsMod.findActiveBookJobId,
   fmtTok: jobsMod.fmtTok,
@@ -136,6 +137,10 @@ module.exports = {
   pageTextForAi: bookTextFormat.pageTextForAi,
 
   aiCall: ai.aiCall,
+  isAiTruncated: ai.isAiTruncated,
+  aiTruncatedError: ai.aiTruncatedError,
+  settleAiUsage: ai.settleAiUsage,
+  chatStreamProgress: ai.chatStreamProgress,
   SHORT_ANSWER_MAX_TOKENS: ai.SHORT_ANSWER_MAX_TOKENS,
   toSystemBlocks: ai.toSystemBlocks,
   summarizeCostByPhase: ai.summarizeCostByPhase,

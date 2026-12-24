@@ -18,6 +18,7 @@ import { orteEditMethods, closedOrtEdit } from '../book/orte-edit.js';
 import { orteInsightMethods } from '../book/orte-insights.js';
 import { lsGet, lsSet } from '../safe-storage.js';
 import { formatLastRun } from '../utils/date.js';
+import { fetchJson } from '../utils/net.js';
 import { plotBacklinkMethods } from '../book/plot-backlinks.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { entityMergePickerState, entityMergePickerResetState, entityMergePickerMethods } from '../book/entity-merge-picker.js';
@@ -207,8 +208,7 @@ export function registerOrteCard() {
       this.staleDeleting = true;
       this.orteError = '';
       try {
-        const r = await fetch(`/locations/${bookId}/stale`, { method: 'DELETE' });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        await fetchJson(`/locations/${bookId}/stale`, { method: 'DELETE' });
         await app.loadOrte(bookId);
       } catch (e) {
         console.error('[orte.deleteAllStale]', e);

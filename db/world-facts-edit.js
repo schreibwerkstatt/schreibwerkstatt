@@ -12,6 +12,7 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { normFaktKategorie, factKey } = require('./world-facts');
+const { qMarks } = require('../lib/validate');
 
 const MAX_FAKT = 2000;
 const MAX_SUBJEKT = 200;
@@ -44,7 +45,7 @@ function _chapterIds(bookId, raw) {
   const ids = [...new Set(raw.map(v => parseInt(v, 10)).filter(v => v > 0))];
   if (ids.length !== raw.length) throw new WorldFactEditError('INVALID_CHAPTER_IDS');
   if (!ids.length) return [];
-  const ok = new Set(db.prepare(`SELECT chapter_id FROM chapters WHERE book_id = ? AND chapter_id IN (${ids.map(() => '?').join(',')})`)
+  const ok = new Set(db.prepare(`SELECT chapter_id FROM chapters WHERE book_id = ? AND chapter_id IN (${qMarks(ids)})`)
     .all(bookId, ...ids).map(r => r.chapter_id));
   if (ids.some(id => !ok.has(id))) throw new WorldFactEditError('INVALID_CHAPTER_IDS');
   return ids;

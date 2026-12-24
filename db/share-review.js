@@ -13,6 +13,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { qMarks } = require('../lib/validate');
 
 const REVIEWER_NAME_MAX = 80;
 // Ein Deckel fuer vorgegebene und selbst eingetragene Reviewer zusammen: der
@@ -76,7 +77,7 @@ const replaceReviewers = db.transaction((token, names) => {
     if (row) { _setPos.run(i, name, row.id); keep.push(row.id); }
     else keep.push(Number(_insert.run(String(token), name, i).lastInsertRowid));
   });
-  const placeholders = keep.map(() => '?').join(',');
+  const placeholders = qMarks(keep);
   db.prepare(`DELETE FROM share_link_reviewers WHERE share_token = ?${keep.length ? ` AND id NOT IN (${placeholders})` : ''}`)
     .run(String(token), ...keep);
   return list;

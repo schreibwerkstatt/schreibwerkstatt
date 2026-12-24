@@ -5,23 +5,17 @@
 // Format: `swd_<32 Hex-Bytes>` — eigener Prefix, damit der Device-Bearer-Pfad
 // fremde Tokens (`sw_…` = api_tokens/Metrics) frueh abweisen kann.
 
-const crypto = require('crypto');
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { hashToken, makeBearerTokenKind } = require('./bearer-token');
 
-const TOKEN_PREFIX = 'swd_';
+const { TOKEN_PREFIX, generatePlainToken, findActiveTokenByPlain } = makeBearerTokenKind({
+  prefix: 'swd_', table: 'device_tokens', columns: 'id, user_email, scopes',
+});
 // Bewusste KOPIE von TOKEN_KINDS.device aus lib/device-scopes.js: die DB-Schicht
 // soll nicht in lib/ greifen muessen, um einen Default zu kennen. Gegen Drift
 // gegated durch tests/unit/device-scopes.test.js.
 const DEFAULT_SCOPES = 'content:read,content:write';
-
-function generatePlainToken() {
-  return TOKEN_PREFIX + crypto.randomBytes(32).toString('hex');
-}
-
-function hashToken(plain) {
-  return crypto.createHash('sha256').update(String(plain || ''), 'utf8').digest('hex');
-}
 
 function createDeviceToken({ userEmail, deviceName, platform = null, scopes = DEFAULT_SCOPES, expiresAt = null }) {
   if (!userEmail) throw new Error('user_email required');
@@ -90,20 +84,6 @@ function upsertFixedDeviceToken({ userEmail, plain, deviceName, platform = null,
   return run();
 }
 
-function findActiveTokenByPlain(plain) {
-  if (!plain || typeof plain !== 'string') return null;
-  if (!plain.startsWith(TOKEN_PREFIX)) return null;
-  const hash = hashToken(plain);
-  const row = db.prepare(`
-    SELECT id, user_email, scopes, expires_at, revoked_at
-    FROM device_tokens
-    WHERE token_hash = ?
-  `).get(hash);
-  if (!row) return null;
-  if (row.revoked_at) return null;
-  if (row.expires_at && row.expires_at < new Date().toISOString()) return null;
-  return row;
-}
 
 // Bei jedem authentifizierten Device-Token-Request: last_used_at/-ip aktualisieren,
 // use_count +1 und — falls der Client eine Version meldet (X-Client-Version) —

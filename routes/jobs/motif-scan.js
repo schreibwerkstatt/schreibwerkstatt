@@ -13,9 +13,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  startBookJob, i18nError, setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const motifsDb = require('../../db/motifs');
 const embed = require('../../lib/embed');
 const retrieval = require('../../lib/semantic-retrieval');
@@ -146,7 +144,7 @@ async function _scanMotif(bookId, motif, useSemantic, signalFn, topK, userEmail 
 async function runMotifScanJob(jobId, bookId, userEmail, onlyMotifId = null) {
   const log = makeJobLogger(jobId);
   try {
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };

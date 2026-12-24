@@ -10,9 +10,9 @@ const {
   _promptConfig,
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   getPrompts, getBookPrompts,
-  htmlToText, jobAbortControllers,
+  htmlToText, jobAbortSignal,
   getFiguren, getLatestReview,
-  bindJobTier, readSections, splitCurrentTurn,
+  bindJobTier, readSections, splitCurrentTurn, settleAiUsage, aiTruncatedError, chatStreamProgress,
 } = require('../shared');
 const { swissSpellingForBook, swissChatOutput } = require('../../../lib/swiss-spelling-book');
 const contentStore = require('../../../lib/content-store');
@@ -22,8 +22,8 @@ const { selectPassagesSemantic, retrievalQuery } = require('./book-chat-retrieva
 const { centeredSnippet } = require('../../../lib/snippet-window');
 const { bindJobOverride } = require('../../../lib/ai/config');
 const appSettings = require('../../../lib/app-settings');
-const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
-const { getSessionWithBookName } = require('../../../db/chat-sessions');
+const { recordChatLedgerEntry } = require('../../../db/cost-ledger');
+const { getSessionWithBookName, insertAssistantMessage } = require('../../../db/chat-sessions');
 const { listPagesWithStats } = require('../../../db/book-chat/catalog');
 const { summaryMap } = require('../../../db/page-summaries');
 const {
@@ -294,7 +294,7 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     const bookChatStopwords = new Set(bookChatSW || []);
 
     const cacheKey = `${session.book_id}:${userEmail}`;
-    const jobSignal = jobAbortControllers.get(jobId)?.signal;
+    const jobSignal = jobAbortSignal(jobId);
 
     // ── Historien-Rolling-Window (Anker + letzte 10 Nachrichten) ────────────────
     // ── Dynamisches Text-Budget (seiten-unabhängig) ─────────────────────────────
@@ -454,24 +454,13 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
 
     updateJob(jobId, { statusText: 'job.phase.aiReply', progress: 50 });
 
-    const onProgress = ({ chars, tokIn }) => {
-      const updates = { progress: Math.min(97, 50 + Math.round(chars / 50)) };
-      if (tokIn > 0)  updates.tokensIn  = tokIn;
-      if (chars > 0)  updates.tokensOut = Math.floor(chars / aiCfg.charsPerToken);
-      updateJob(jobId, updates);
-    };
-
     // Kein cacheLastMessage: der System-Prompt (Block 2: keyword-selektierte
     // Seiten) ändert sich jede Runde, das würde den Messages-Cache ohnehin
     // invalidieren. Gecacht wird nur der stabile Block 1 (System/Figuren/Review).
-    const aiRes = await callAIChat(aiMessages, systemPrompt, onProgress, null, jobSignal, undefined, SCHEMA_BOOK_CHAT, chatTemperature());
-    const { text, truncated, tokensIn, tokensOut, cacheReadIn = 0, cacheCreationIn = 0, cacheCreation1hIn = 0, provider, model, genDurationMs } = aiRes;
-    // Job-State auf echte Provider-Werte setzen (Ollama/Llama melden prompt_tokens
-    // erst am Streaming-Ende; ohne diesen Update bleibt die Status-Anzeige auf
-    // einem Zwischenstand und weicht von der DB-Nachricht ab).
-    updateJob(jobId, { tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn });
-    spent = { provider, model, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn };
-    if (truncated) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
+    const aiRes = await callAIChat(aiMessages, systemPrompt, chatStreamProgress(jobId, aiCfg), null, jobSignal, undefined, SCHEMA_BOOK_CHAT, chatTemperature());
+    const { text, truncated, tokensIn, tokensOut, genDurationMs } = aiRes;
+    spent = settleAiUsage(jobId, aiRes);
+    if (truncated) throw aiTruncatedError(aiCfg.maxTokensOut, tokensIn, tokensOut);
 
     const { antwort: rawAntwort, fallback } = _parseChatResponse(text, aiRes, logger);
     // Schweizer Buch ohne ß: Antwort auf ss (lib/swiss-spelling-book.js).
@@ -481,21 +470,14 @@ async function runBookChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       logger.warn('Buch-Chat-Antwort kein valides JSON – Rohtext (gesäubert) wird gespeichert.');
     }
 
-    // Assistant-Nachricht in DB speichern (vorschlaege=NULL)
-    const assistantNow = new Date().toISOString();
     const bookChatTps = (genDurationMs != null && tokensOut > 0) ? tokensOut / (genDurationMs / 1000) : null;
-    const asstMsgResult = db.prepare(`
-      INSERT INTO chat_messages (session_id, role, content, tokens_in, tokens_out, cache_read_in, cache_creation_in, cache_creation_1h_in, provider, model, tps, context_info, created_at)
-      VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(session.id, antwort, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn, provider, model, bookChatTps, JSON.stringify(contextInfo), assistantNow);
+    const assistantMsgId = insertAssistantMessage(session.id, { ...spent, content: antwort, tps: bookChatTps, contextInfo });
     spent = null;
-    db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(assistantNow, session.id);
-    recordChatLedgerForMessage(asstMsgResult.lastInsertRowid);
     const sessionTitle = await generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider: effectiveProvider, logger, signal: jobSignal });
     completeJob(jobId, {
       session_id: session.id,
       user_message_id: userMsgId,
-      assistant_message_id: asstMsgResult.lastInsertRowid,
+      assistant_message_id: assistantMsgId,
       tokensIn, tokensOut,
       pagesUsed: selectedPages.length,
       pagesTotal: totalPages,

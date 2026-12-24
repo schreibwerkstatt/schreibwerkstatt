@@ -10,22 +10,20 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, contentHttpError,
   aiCall, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents, groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
-  chunkLimitsFor, BATCH_SIZE, jobAbortControllers, settledAll,
+  chunkLimitsFor, BATCH_SIZE, settledAll,
   _modelName, applyReviewAiOverrides, tps,
   jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId,
   jsonBody, normalizeGesamtnote, assertChapterAnalysis, sortEmpfehlungen,
   sigHash: _sigHash, buildChapterPagesSig, systemChars,
-  bookTextOpts,
-} = require('./shared');
+  bookTextOpts, jobAbortSignal } = require('./shared');
 const { formatAbschnitte } = require('./shared/book-text-format');
 const { narrativeLabels } = require('./narrative-labels');
 const { loadReviewKomplettContext, loadReviewMotivContext, loadStrukturContext, loadWeltContext, werkstandFor, trailingUnwrittenChapters, loadOpenPlanBeats } = require('./review-context');
 const { applyQuoteVerification, belegHaystack } = require('../../lib/quote-verify');
 const { useSwissSpelling, swissSpellingDeep } = require('../../lib/swiss-spelling');
-const { toIntId } = require('../../lib/validate');
 const contentStore = require('../../lib/content-store');
 const { resolveProvider } = require('../../lib/ai');
-const { guardBook, sessionEmail } = require('../../lib/acl');
+const { sessionEmail, requireBook } = require('../../lib/acl');
 const { throwIfAborted } = require('../../lib/abort.js');
 
 // Signatur der Multi-Pass-Synthese: sie hängt nur an den Kapitel-Analysen (deren
@@ -123,7 +121,7 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
         statusText: 'job.phase.readingPages',
         statusParams: { from: i + 1, to: Math.min(i + BATCH_SIZE, total), total },
       });
-    }, jobAbortControllers.get(jobId)?.signal, bookTextOpts(bookId, userEmail));
+    }, jobAbortSignal(jobId), bookTextOpts(bookId, userEmail));
     // Nur Stummel (alle Abschnitte unter der Mindestlänge): nichts zu bewerten.
     // Ohne diesen Ausstieg bewertete das Modell einen leeren Buchinhalt.
     if (!pageContents.length) { completeJob(jobId, { empty: true }); return; }
@@ -220,7 +218,7 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
       let cacheHits = 0;
 
       const thunks = chunkOrder.map((key, gi) => async () => {
-        throwIfAborted(jobAbortControllers.get(jobId)?.signal);
+        throwIfAborted(jobAbortSignal(jobId));
         const chunk = chunks.get(key);
         const fromPct = 65 + Math.round((gi / chunkOrder.length) * 25);
         const toPct   = 65 + Math.round(((gi + 1) / chunkOrder.length) * 25);
@@ -330,9 +328,8 @@ async function runReviewJob(jobId, bookId, bookName, userEmail) {
 
 // ── Route ─────────────────────────────────────────────────────────────────────
 reviewRouter.post('/review', jsonBody, async (req, res) => {
-  const book_id = toIntId(req.body?.book_id);
-  if (!book_id) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, book_id, 'editor')) return;
+  const book_id = requireBook(req, res, req.body?.book_id, 'editor');
+  if (!book_id) return;
   // Buchname aus dem Content-Store, nicht vom Client: er geht in Prompt und
   // Cache-Signatur (buildBookReviewPagesSig).
   let bookName = '';

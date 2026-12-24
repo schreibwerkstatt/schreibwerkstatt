@@ -13,6 +13,7 @@ import { EVT } from '../../events.js';
 import { STYLE_KINDS } from '../../shared/style-analysis.js';
 import { saveStyleMarkPrefs } from './style-marks-prefs.js';
 import { openBookSettingsTab } from '../../book/book-settings/open-tab.js';
+import { conflictChoice } from '../shared/conflict-resolution.js';
 
 const card = () => window.__notebookCard;
 
@@ -70,7 +71,7 @@ export const notebookTrampoline = {
   // partials/conflict-blocks.html; Pendant im Bucheditor:
   // cards/book-editor/conflict.js.
   conflictUiText(variant) { return card()?.conflictResolutionText(variant) ?? ''; },
-  conflictUiChoice(bid) { return this.conflictResolution?.decisions[bid] || 'local'; },
+  conflictUiChoice(bid) { return conflictChoice(this.conflictResolution, bid); },
   conflictUiPick(bid, choice) { card()?.resolveBlock(bid, choice); },
   conflictUiPickAll(choice) { card()?.resolveAllConflicts(choice); },
   conflictUiSubmit() { return card()?.submitConflictResolution(); },

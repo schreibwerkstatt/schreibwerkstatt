@@ -25,12 +25,10 @@
 
 const express = require('express');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  aiCall, getPrompts, getBookPrompts,
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, aiCall, getPrompts, getBookPrompts,
   chunkLimitsFor, tps, bundleBlocks,
   startBookJob, komplettRunningPrecheck,
-  applyTierAiOverrides,
-} = require('./shared');
+  applyTierAiOverrides, jobAbortSignal } = require('./shared');
 const { loadFigurePageTexts, figureNameLookup, askInBundles } = require('./shared/figure-bundles');
 const { resolveProvider } = require('../../lib/ai');
 const { getBookSettings, getBookSchulsystem } = require('../../db/book-settings');
@@ -174,7 +172,7 @@ async function runSchulwegVorschlagJob(jobId, bookId, userEmail, { nachKatalog =
   const { perChunk: PER_CHUNK_LIMIT } = chunkLimitsFor(resolveProvider({ userEmail }));
 
   try {
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };

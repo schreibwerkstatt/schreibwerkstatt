@@ -6,6 +6,7 @@
 
 const { db } = require('./connection');
 const logger = require('../logger');
+const { qMarks } = require('../lib/validate');
 
 // Art → [Tabelle, PK, Anlage-Spalte | null]. Ohne Anlage-Spalte (Analyse-Daten,
 // die der Komplettlauf neu schreibt) zaehlt die letzte Aenderung auch als Anlage.
@@ -44,7 +45,7 @@ function entityDates(rows) {
       try {
         const found = db.prepare(
           `SELECT ${pk} AS id, julianday(${created}) AS created, julianday(updated_at) AS updated
-             FROM ${table} WHERE ${pk} IN (${part.map(() => '?').join(',')})`
+             FROM ${table} WHERE ${pk} IN (${qMarks(part)})`
         ).all(...part);
         for (const f of found) out.set(`${kind}:${f.id}`, { created: f.created, updated: f.updated });
       } catch (e) {
@@ -61,7 +62,7 @@ function bookNames(bookIds) {
   if (!ids.length) return new Map();
   try {
     const found = db.prepare(
-      `SELECT book_id, name FROM books WHERE book_id IN (${ids.map(() => '?').join(',')})`
+      `SELECT book_id, name FROM books WHERE book_id IN (${qMarks(ids)})`
     ).all(...ids);
     return new Map(found.map(b => [b.book_id, b.name || '']));
   } catch (e) {
@@ -96,7 +97,7 @@ function entityStatus(rows) {
       try {
         const found = db.prepare(
           `SELECT id, ${statusExpr} AS status, ${archivedExpr} AS archived
-             FROM ${table} WHERE id IN (${part.map(() => '?').join(',')})`
+             FROM ${table} WHERE id IN (${qMarks(part)})`
         ).all(...part);
         for (const f of found) out.set(`${kind}:${f.id}`, { status: f.status, archived: !!f.archived });
       } catch (e) {

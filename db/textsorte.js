@@ -14,6 +14,7 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { parseJsonCol } = require('../lib/json-col');
 
 // Gueltige Keys spiegeln public/js/prompts/textsorten.js#TEXTSORTE_KEYS.
 // CJS-Spiegel, weil die Schreibpfade (Route, Job) synchron validieren muessen;
@@ -99,8 +100,7 @@ const _stmtSaveCheck = db.prepare(`
 
 function _mapCheck(r) {
   if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
+  const result = parseJsonCol(r.result_json);
   return {
     page_id: r.page_id,
     textsorte: r.textsorte,

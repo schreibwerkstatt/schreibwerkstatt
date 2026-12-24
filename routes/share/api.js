@@ -36,7 +36,6 @@ function ownLink(req, res, minRole) {
     res.status(404).json({ error_code: 'NOT_FOUND' });
     return null;
   }
-  setContext({ book: link.book_id });
   if (!guardBook(req, res, link.book_id, minRole)) return null;
   return link;
 }

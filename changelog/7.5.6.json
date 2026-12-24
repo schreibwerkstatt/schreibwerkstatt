@@ -1,0 +1,41 @@
+{
+  "version": "7.5.6",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "kind": "verbessert",
+      "de": "Schlägt in einer Karte das Laden oder Speichern fehl, nennt die Meldung jetzt einheitlich den Grund, statt nur eine Fehlernummer zu zeigen.",
+      "en": "When loading or saving fails in a card, the message now consistently names the reason instead of showing only an error number."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Plot- und Ideen-Chat: Bricht eine Antwort ab, zählen die bereits verbrauchten Tokens jetzt trotzdem in deiner KI-Kostenübersicht.",
+      "en": "Plot and ideas chat: if an answer breaks off, the tokens already used now still count in your AI cost overview."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Alle Chats: Antworten werden zuverlässiger gespeichert. Geht dabei etwas schief, bleibt die Unterhaltung trotzdem vollständig.",
+      "en": "All chats: answers are saved more reliably. If something goes wrong, the conversation still stays complete."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Kapitelbewertung: Die Veränderung zur letzten Bewertung zeigt Zahlen jetzt im Format deiner eingestellten Region.",
+      "en": "Chapter review: the change since the last review now shows numbers in the format of your chosen region."
+    },
+    {
+      "kind": "verbessert",
+      "de": "Word-Export: Fremde Exportprofile lassen sich nicht mehr an der Fehlermeldung erkennen, wie schon beim PDF-Export.",
+      "en": "Word export: other people's export profiles can no longer be detected from the error message, as already in PDF export."
+    },
+    {
+      "kind": "behoben",
+      "de": "Bucheditor: Lief deine Anmeldung beim Speichern ab, blieb der Abschnitt nach dem erneuten Anmelden ungespeichert. Er wird jetzt lokal gesichert und danach von selbst gespeichert.",
+      "en": "Book editor: if your login expired while saving, the section stayed unsaved after you logged in again. It is now kept locally and saved automatically afterwards."
+    },
+    {
+      "kind": "behoben",
+      "de": "Word-Export: Ein geleertes Zahlenfeld wie Einzug oder Seitenrand wurde zu 0 oder zum kleinsten Wert. Es fällt jetzt auf den Standardwert zurück.",
+      "en": "Word export: a cleared number field such as indent or page margin turned into 0 or the smallest value. It now falls back to the default."
+    }
+  ]
+}

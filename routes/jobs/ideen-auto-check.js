@@ -34,7 +34,6 @@ const contentStore = require('../../lib/content-store');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolvePageBookId } = require('../../lib/content-ownership');
-const { setContext } = require('../../lib/log-context');
 const { runAsAutoJob } = require('../../lib/job-trigger');
 const { resolveProvider, aiConfigured } = require('../../lib/ai');
 const { quoteFoundIn } = require('../../lib/quote-verify');
@@ -180,7 +179,6 @@ router.post('/ideen-auto-check', jsonBody, (req, res) => {
   if (!pageId) return res.status(400).json({ error_code: 'INVALID_PAGE_ID' });
   const bookId = resolvePageBookId(pageId);
   if (!bookId) return res.status(404).json({ error_code: 'PAGE_NOT_FOUND' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   const userEmail = sessionEmail(req);
   const existing = findActiveJobId('ideen-auto-check', String(pageId), userEmail);

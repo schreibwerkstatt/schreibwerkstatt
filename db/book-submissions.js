@@ -10,6 +10,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { parseJsonCol } = require('../lib/json-col');
 
 const KINDS = ['agentur', 'verlag', 'wettbewerb', 'stipendium', 'sonstiges'];
 const STATUSES = ['geplant', 'gesendet', 'angefordert', 'zusage', 'absage', 'keine_antwort', 'zurueckgezogen'];
@@ -27,7 +28,7 @@ const COLS = ['recipient', 'kind', 'contact', 'status', 'materials', 'sent_on', 
 function _row(r) {
   if (!r) return null;
   let materials = [];
-  try { materials = JSON.parse(r.materials || '[]'); } catch { materials = []; }
+  materials = parseJsonCol(r.materials, []);
   return {
     id: r.id,
     book_id: r.book_id,

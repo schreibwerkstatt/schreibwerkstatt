@@ -8,9 +8,15 @@
 //   if (!isSelectedBook(bookId)) return;
 //   this.xData = data;
 
+/** ID des gewählten Buchs aus `$store.nav` — für Module ohne Alpine-Kontext
+ *  (`this.$store`). Kein Buch → null. */
+export function selectedBookId() {
+  return window.Alpine?.store('nav')?.selectedBookId || null;
+}
+
 /** true, wenn `bookId` (noch) das aktuell gewählte Buch ist. */
 export function isSelectedBook(bookId) {
-  const current = window.Alpine?.store('nav')?.selectedBookId;
+  const current = selectedBookId();
   return bookId != null && bookId !== '' && String(bookId) === String(current ?? '');
 }
 
@@ -35,7 +41,7 @@ export function isSelectedBook(bookId) {
  * @returns {(() => boolean) & { latest: () => boolean }}
  */
 export function loadToken(ctx, key, bookId) {
-  const book = bookId === undefined ? window.Alpine?.store('nav')?.selectedBookId : bookId;
+  const book = bookId === undefined ? selectedBookId() : bookId;
   const seq = (ctx[key] = (ctx[key] || 0) + 1);
   const latest = () => ctx[key] === seq;
   return Object.assign(() => latest() && isSelectedBook(book), { latest });

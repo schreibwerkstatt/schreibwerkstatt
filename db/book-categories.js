@@ -8,6 +8,7 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { slugify, uniqueSlug } = require('../lib/slug');
+const { qMarks } = require('../lib/validate');
 
 const _stmtList = db.prepare(`
   SELECT id, parent_id, name, slug, color, position, created_by, created_at
@@ -95,7 +96,7 @@ function remove(id) {
 function getForBooks(bookIds) {
   const ids = (bookIds || []).map(n => parseInt(n, 10)).filter(Number.isInteger);
   if (!ids.length) return new Map();
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   const rows = db.prepare(`
     SELECT b.book_id, c.id, c.name, c.color, c.parent_id
       FROM books b

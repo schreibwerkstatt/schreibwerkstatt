@@ -64,12 +64,7 @@
   <div x-show="$store.catalog.globalZeitstrahl.length === 0" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
     <p class="card-empty-hint" x-text="$app.t('empty.ereignisse.hint')"></p>
-    <button type="button" class="primary card-empty-cta"
-            @click="$app.alleAktualisieren()"
-            :disabled="$store.jobs.alleAktualisierenLoading || !$store.nav.selectedBookId">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
-      <span x-text="$app.t('header.updateAll')"></span>
-    </button>
+    <!-- @include update-all-cta -->
   </div>
 
   <!-- Filter -->

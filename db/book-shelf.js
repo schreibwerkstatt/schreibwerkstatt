@@ -22,6 +22,8 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { requireUserEmail } = require('./write-helpers');
 const { esmSync } = require('../lib/esm-bridge');
+const { parseJsonCol } = require('../lib/json-col');
+const { qMarks } = require('../lib/validate');
 
 // Schreibhilfen je Buch: eine Normalisierung fuer Browser und Server.
 const _writingAids = () => esmSync('public/js/shared/writing-aids.js');
@@ -94,9 +96,6 @@ function setShelf(bookId, userEmail, { pinned, archived } = {}) {
   return { book_id: id, pinned: !!pinnedAt, archived: !!archivedAt, pinned_at: pinnedAt, archived_at: archivedAt };
 }
 
-// Platzhalter-Liste fuer `IN (...)` — von der Regal-Abfrage und den
-// Kennzahlen geteilt.
-function _ph(n) { return new Array(n).fill('?').join(','); }
 
 const _stmtTouchOpened = db.prepare(`
   INSERT INTO book_shelf (book_id, user_email, last_opened_at, updated_at)
@@ -154,7 +153,7 @@ function lastOpenedBook(userEmail, allowedIds) {
      WHERE user_email = ? COLLATE NOCASE
        AND last_opened_at IS NOT NULL
        AND archived_at IS NULL
-       AND book_id IN (${_ph(ids.length)})
+       AND book_id IN (${qMarks(ids.length)})
      ORDER BY last_opened_at DESC
      LIMIT 1
   `).get(email, ...ids);
@@ -187,8 +186,7 @@ const _stmtListAids = db.prepare(`
 `);
 
 function _parseAids(json) {
-  let raw = null;
-  try { raw = json ? JSON.parse(json) : null; } catch { raw = null; }
+  const raw = parseJsonCol(json);
   return _writingAids().normalizeWritingAids(raw);
 }
 
@@ -248,7 +246,7 @@ function metricsForBooks(userEmail, bookIds) {
     .filter(v => Number.isInteger(v) && v > 0);
   const out = new Map();
   if (!ids.length || !email) return out;
-  const ph = _ph(ids.length);
+  const ph = qMarks(ids.length);
 
   // Ohne Kapitelzahl: die liest der Aufrufer live ueber den Content-Store
   // (routes/mybooks.js); dieses Modul fasst `chapters` nicht an.
@@ -337,7 +335,7 @@ function metricsForBooks(userEmail, bookIds) {
     SELECT book_id, COUNT(*) AS n, MAX(ended_at) AS last_at
       FROM job_runs
      WHERE book_id IN (${ph}) AND status = 'done'
-       AND type IN (${_ph(EXPORT_JOB_TYPES.length)})
+       AND type IN (${qMarks(EXPORT_JOB_TYPES.length)})
      GROUP BY book_id
   `).all(...ids, ...EXPORT_JOB_TYPES)) {
     const t = row(r.book_id); if (t) { t.exports = r.n; t.export_last_at = r.last_at || null; }

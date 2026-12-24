@@ -8,6 +8,7 @@
 const { db } = require('../connection');
 require('../migrations');
 const { chapterSubtreeFilter } = require('../book-order');
+const { qMarks } = require('../../lib/validate');
 
 // ── Reviews ──────────────────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ function listLatestChapterReviews(bookId, userEmail, chapterIds) {
   `;
   const params = [bookId, userEmail, userEmail];
   if (chapterIds && chapterIds.length) {
-    sql += ` AND cr.chapter_id IN (${chapterIds.map(() => '?').join(',')})`;
+    sql += ` AND cr.chapter_id IN (${qMarks(chapterIds)})`;
     params.push(...chapterIds);
   }
   const rows = db.prepare(sql).all(...params);

@@ -10,6 +10,7 @@
 // Buch-Kontext auszublenden, sonst würde die Figur gegen sich selbst geprüft.
 
 const { db } = require('./connection');
+const { parseJsonCol } = require('../lib/json-col');
 
 // Inkl. JOIN auf figures für source_figure_name — Frontend braucht den Namen
 // fürs „Aus: <name>"-Badge, ohne den figuren-Katalog separat laden zu müssen.
@@ -44,8 +45,7 @@ const _stmtDelete = db.prepare(`DELETE FROM draft_figures WHERE id = ?`);
 
 function _row(r) {
   if (!r) return null;
-  let mindmap = null;
-  try { mindmap = JSON.parse(r.mindmap_json); } catch { mindmap = null; }
+  const mindmap = parseJsonCol(r.mindmap_json);
   return {
     id: r.id,
     book_id: r.book_id,
@@ -262,8 +262,7 @@ function listWerkstattRuns(draftId, userEmail) {
 function getWerkstattRun(id) {
   const r = _stmtGetRun.get(parseInt(id));
   if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
+  const result = parseJsonCol(r.result_json);
   return {
     id: r.id, draft_id: r.draft_id, book_id: r.book_id, user_email: r.user_email,
     kind: r.kind, created_at: r.created_at,

@@ -19,7 +19,7 @@
 // Reiters quittiert (POST /changelog/seen) und aktualisiert den Store lokal
 // mit — ohne das bliebe der Punkt bis zum naechsten Reload stehen.
 
-import { formatIsoDay } from '../utils.js';
+import { fetchJson, formatIsoDay } from '../utils.js';
 import { featureByKey, REQUIRED_CONFIG_FLAGS, configFlags } from './feature-registry.js';
 import { buildHelpSections } from './help-catalog.js';
 import { memoMethods } from './card-memo.js';
@@ -157,9 +157,7 @@ export function registerHelpCard() {
       this.changelogLoading = true;
       this.changelogError = '';
       try {
-        const r = await fetch('/changelog', { credentials: 'same-origin' });
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const data = await r.json();
+        const data = await fetchJson('/changelog');
         this.changelogReleases = Array.isArray(data?.releases) ? data.releases : [];
         this._changelogLoaded = true;
       } catch (_) {

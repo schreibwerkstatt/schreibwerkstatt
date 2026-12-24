@@ -14,8 +14,7 @@ const { getBookSettings } = require('../db/schema');
 const { listChaptersForBook } = require('../db/content-names');
 const { listBookAnchors, listXrefBacklinks } = require('../db/xrefs');
 const { ensureBookXrefsIndexed } = require('../lib/xref-index');
-const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { sessionEmail, requireBook } = require('../lib/acl');
 const logger = require('../logger');
 
 const router = express.Router();
@@ -25,9 +24,8 @@ const router = express.Router();
  *  Picker im Editor nicht zwei Quellen zusammenstueckeln muss.
  *  Ab Rolle 'viewer': auch ein Lektor muss Verweise setzen und lesen koennen. */
 router.get('/targets', async (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
 
   // Bestandsinhalte nachindizieren, falls noch nie geschehen. Ohne das zeigt der
   // Picker in einem gewachsenen Buch keine Abbildung und keine Tabelle, weil
@@ -78,9 +76,8 @@ router.get('/targets', async (req, res) => {
  *  eine Abbildung geloescht wird — die Marker im Text ueberleben das Loeschen
  *  und werden sonst still zu verwaisten Verweisen. */
 router.get('/backlinks', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
 
   const kind = String(req.query.kind || '');
   if (kind !== 'chapter' && kind !== 'figure') {

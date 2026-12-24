@@ -15,8 +15,8 @@ const {
   linkTarget, linkedFilterSql, attachRelations, emitItem, replaceUrls, replaceTags, createItem,
   listEntityLinkTargets, urlDuplicateConflict, addItemLink, STATUS_SELECT_SQL, setItemsStatus,
 } = require('../db/research-items');
-const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { toIntId, qMarks } = require('../lib/validate');
+const { sessionEmail, requireBook } = require('../lib/acl');
 const { scopeMode } = require('../lib/device-scopes');
 const { replayIdempotent, rememberIdempotent } = require('../lib/idempotency');
 const { bookScope, scopedItem } = require('./research-acl');
@@ -170,7 +170,7 @@ router.get('/', (req, res) => {
       return res.status(503).json({ error_code: 'SEARCH_FAILED' });
     }
     if (!ids.length) return res.json([]);
-    where.push(`ri.id IN (${ids.map(() => '?').join(',')})`);
+    where.push(`ri.id IN (${qMarks(ids)})`);
     vals.push(...ids);
   }
 
@@ -303,9 +303,8 @@ router.get('/chapter-counts', (req, res) => {
 // Die 401 kommt aus dem Buch-Guard (`NOT_LOGGED_IN`), es gibt keine zweite
 // Login-Pruefung davor.
 router.post('/', jsonBody, async (req, res) => {
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const bookId = requireBook(req, res, req.body?.book_id, 'editor', 'BOOKID_REQ');
+  if (!bookId) return;
   const userEmail = sessionEmail(req);
 
   const b = req.body || {};

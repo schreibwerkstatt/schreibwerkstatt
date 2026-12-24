@@ -8,6 +8,7 @@ const { db } = require('./connection');
 // Migrationen muessen vor dem Anlegen gelaufen sein.
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { parseJsonCol } = require('../lib/json-col');
 
 // ── Endergebnis-Cache: Tagebuch-Rückblick (rueckblick.js) ─────────────────────
 // Single-Row pro (Buch, User, Zeitraum, Provider). pages_sig macht den Cache
@@ -29,7 +30,7 @@ const _deleteRueckblickCache = db.prepare(
 function loadRueckblickCache(bookId, userEmail, zeitraum, pagesSig, provider = '') {
   const row = _loadRueckblickCache.get(parseInt(bookId), userEmail || '', zeitraum, provider || '', pagesSig);
   if (!row) return null;
-  try { return JSON.parse(row.result_json); } catch { return null; }
+  return parseJsonCol(row.result_json);
 }
 
 function saveRueckblickCache(bookId, userEmail, zeitraum, pagesSig, result, provider = '') {

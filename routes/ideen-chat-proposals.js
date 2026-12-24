@@ -15,9 +15,7 @@
 const express = require('express');
 const { db } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
-const { getOwnedSession } = require('../db/chat-sessions');
-const { setContext } = require('../lib/log-context');
+const { openProposal, readProposalContext } = require('./chat-proposal-apply');
 const ideenDb = require('../db/ideen');
 const { makeChatProposalStatusRouter } = require('./chat-proposal-status');
 const { belegInPage } = require('./jobs/ideen-chat-tools');
@@ -43,20 +41,11 @@ router.use('/', makeChatProposalStatusRouter({
 }));
 
 router.post('/chat-proposal/beleg-check', express.json(), async (req, res) => {
-  const userEmail = sessionEmail(req);
-  const messageId = toIntId(req.body?.message_id);
-  const index = Number.isInteger(req.body?.index) ? req.body.index : -1;
-  if (!messageId || index < 0) return res.status(400).json({ error_code: 'INVALID_ID' });
-  const msg = db.prepare(
-    "SELECT session_id, context_info FROM chat_messages WHERE id = ? AND role = 'assistant'"
-  ).get(messageId);
-  const session = msg ? getOwnedSession(msg.session_id, userEmail) : null;
   // Belege tragen die idee_update des Ideen-Chats und des Abschnitts-Chats.
-  if (!session || !BELEG_KINDS.has(session.kind)) return res.status(404).json({ error_code: 'PROPOSAL_NOT_FOUND' });
-  setContext({ book: session.book_id });
-  if (!guardBook(req, res, session.book_id, 'editor')) return;
-  let ci;
-  try { ci = JSON.parse(msg.context_info || '{}') || {}; } catch { ci = {}; }
+  const ctx = openProposal(req, res, BELEG_KINDS);
+  if (!ctx) return;
+  const { messageId, index, session } = ctx;
+  const ci = readProposalContext(messageId);
   const p = Array.isArray(ci.proposals) ? ci.proposals[index] : null;
   if (!p) return res.status(404).json({ error_code: 'PROPOSAL_NOT_FOUND' });
   const pageId = toIntId(p.beleg?.page_id);

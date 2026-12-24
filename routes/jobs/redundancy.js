@@ -16,9 +16,7 @@
 
 const express = require('express');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  startBookJob, createJob, enqueueJob, findActiveJobId, setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, startBookJob, createJob, enqueueJob, findActiveJobId, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const logger = require('../../logger');
 const embed = require('../../lib/embed');
 const retrieval = require('../../lib/semantic-retrieval');
@@ -147,7 +145,7 @@ async function runRedundancyJob(jobId, bookId, opts, userEmail) {
 
     const best = new Map();
     let comparedPairs = 0;
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     if (plan) {
       const seeded = seedFromPool(last._scan.pool, metas, plan.drop, best, { skipPair });
       const rows = plan.changedIdx.length;

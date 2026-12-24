@@ -13,7 +13,7 @@
 
 import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
-import { isSelectedBook, loadToken } from '../cards/book-guard.js';
+import { isSelectedBook, loadToken, selectedBookId } from '../cards/book-guard.js';
 import { sameData } from '../utils/same-data.js';
 import { markJumpFilter } from '../filter-persist.js';
 import { formatFull } from './format.js';
@@ -28,17 +28,13 @@ import { numberFormat } from '../utils/format.js';
 
 const SAVED_FLASH_MS = 2500;
 
-function _bookId() {
-  return window.Alpine?.store('nav')?.selectedBookId || null;
-}
-
 export const sourcesMethods = {
   // ── Laden ──────────────────────────────────────────────────────────────────
   /** `silent`: Hintergrund-Abgleich (Tab-Rueckkehr, Lifecycle-`wake`) — kein
    *  Dimmen der Tabelle, und unveraenderte Daten werden nicht neu zugewiesen,
    *  sonst blinkt die Karte bei jedem Tab-Wechsel, ohne dass sich etwas tut. */
   async loadSources({ silent = false } = {}) {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId) return;
     const first = this.sources.length === 0;
     if (first) this.sourcesLoading = true;
@@ -115,7 +111,7 @@ export const sourcesMethods = {
   /** Zitat-Kennzahlen des Buchs (Zitat-Anteil + woertlich/Paraphrase).
    *  Fehler bleiben still — die Zahlen sind Zusatzinformation, kein Inhalt. */
   async loadQuoteStats({ silent = false } = {}) {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId) { this.quoteStats = null; return; }
     try {
       const s = await fetchJson(`/sources/stats?book_id=${encodeURIComponent(bookId)}`);
@@ -294,7 +290,7 @@ export const sourcesMethods = {
   },
 
   async saveSource() {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId || !this.srcCanSave()) return;
     this.sourcesBusy = true;
     this.srcFormError = '';
@@ -370,7 +366,7 @@ export const sourcesMethods = {
   },
 
   async loadSourcePool() {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId) return;
     this.srcPoolLoading = true;
     this.srcPoolError = '';
@@ -400,7 +396,7 @@ export const sourcesMethods = {
    *  Arbeiten zeigen danach auf denselben Eintrag, eine Korrektur wirkt in
    *  beiden. */
   async addSourceFromLibrary(s) {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!s?.id || !bookId || this.sourcesBusy) return;
     this.sourcesBusy = true;
     this.srcPoolError = '';
@@ -425,7 +421,7 @@ export const sourcesMethods = {
    *  den Picker jederzeit wieder zuordenbar. Der Gegenpol zu deleteSource, das
    *  in allen Arbeiten wirkt. */
   async unlinkSourceFromBook(s) {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!s?.id || !bookId || this.sourcesBusy) return;
     const app = window.__app;
     const n = s.cite_count || 0;
@@ -533,7 +529,7 @@ export const sourcesMethods = {
       // Fundstellen einer anderen Arbeit gehoeren hier nicht in die Liste. Ohne
       // den Parameter antwortet die Route buchuebergreifend und laesst dann nur
       // den Besitzer der Quelle durch — ein Mitarbeiter am Buch bekaeme 403.
-      const bookId = _bookId();
+      const bookId = selectedBookId();
       if (!bookId) { this.srcCitations = []; return; }
       const rows = await fetchJson(`/sources/${s.id}/citations?book_id=${encodeURIComponent(bookId)}`);
       // Nach dem await gegenpruefen: der User kann in der Zwischenzeit eine
@@ -564,7 +560,7 @@ export const sourcesMethods = {
 
   // ── Intern ─────────────────────────────────────────────────────────────────
   _sourcesChanged() {
-    notifySourcesChanged(_bookId());
+    notifySourcesChanged(selectedBookId());
   },
 
   _flashSourcesSaved() {

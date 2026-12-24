@@ -10,11 +10,7 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { requireUserEmail } = require('./write-helpers');
 const { activeFigureSql } = require('./figures/active');
-
-function _json(s, fallback = null) {
-  if (s == null) return fallback;
-  try { return JSON.parse(s); } catch { return fallback; }
-}
+const { parseJsonCol } = require('../lib/json-col');
 
 function _row(r) {
   if (!r) return null;
@@ -22,9 +18,9 @@ function _row(r) {
     id: r.id,
     profil: r.profil,
     basis: r.basis,
-    result: _json(r.result_json, {}),
-    edited: _json(r.edited_json, null),
-    warnungen: _json(r.warnungen_json, []),
+    result: parseJsonCol(r.result_json, {}),
+    edited: parseJsonCol(r.edited_json, null),
+    warnungen: parseJsonCol(r.warnungen_json, []),
     model: r.model || null,
     created_at: r.created_at,
     updated_at: r.updated_at,
@@ -152,7 +148,7 @@ const _deleteSyn = db.prepare(
 
 function loadSynopsisCache(bookId, userEmail, provider, sig) {
   const row = _loadSyn.get(bookId, requireUserEmail(userEmail, 'expose'), provider || '', sig);
-  return row ? _json(row.inhalt_json, null) : null;
+  return row ? parseJsonCol(row.inhalt_json, null) : null;
 }
 
 function saveSynopsisCache(bookId, userEmail, provider, sig, inhalt) {

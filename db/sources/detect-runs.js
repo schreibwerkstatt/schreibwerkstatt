@@ -5,6 +5,7 @@
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
+const { parseJsonCol } = require('../../lib/json-col');
 
 // ── Laeufe der Quellen-Erkennung ─────────────────────────────────────────────
 // Historie des Jobs `source-detect` (routes/jobs/source-detect.js). Ein Lauf
@@ -80,8 +81,7 @@ function listDetectRuns(bookId, userEmail) {
 function getDetectRun(id) {
   const r = _stmtGetDetectRun.get(parseInt(id));
   if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
+  const result = parseJsonCol(r.result_json);
   return {
     id: r.id, book_id: r.book_id, user_email: r.user_email,
     scope: r.scope, scope_chapter_id: r.scope_chapter_id,

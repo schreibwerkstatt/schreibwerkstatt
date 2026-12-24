@@ -369,6 +369,12 @@ function failJob(id, err) {
 
 /** In Schleifen ohne eigenes AbortSignal (Importe): wirft AbortError, sobald
  *  der User den laufenden Job abgebrochen hat. failJob setzt dann `cancelled`. */
+// AbortSignal des laufenden Jobs (oder undefined) — für fetch/KI-Calls und
+// throwIfSignalAborted. Abbrechen setzt es über cancelJob.
+function jobAbortSignal(id) {
+  return jobAbortControllers.get(id)?.signal;
+}
+
 function throwIfCancelled(id) {
   if (jobs.get(id)?.cancelled) throw abortError();
 }
@@ -423,7 +429,7 @@ module.exports = {
   fmtTok, fmtDuration, _jobDurationFmt, _jobLogCtx, tps,
   i18nError, i18nErrText, contentHttpError, emptyScopeError,
   findActiveJobId, findActiveBookJobId,
-  createJob, updateJob, setJobModel, completeJob, failJob, cancelJob, isJobActive, throwIfCancelled,
+  createJob, updateJob, setJobModel, completeJob, failJob, cancelJob, isJobActive, throwIfCancelled, jobAbortSignal,
   EMBED_PROVIDER, EMBED_JOB_TYPES, STT_PROVIDER, STT_JOB_TYPES, NO_AI_JOB_TYPES,
   JOB_TYPE_LABELS, STATS_EXCLUDED_TYPES,
 };

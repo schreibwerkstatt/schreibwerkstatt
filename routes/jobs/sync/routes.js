@@ -15,9 +15,7 @@
 //                  dem Buch; zwei Mitautoren legten sonst Posts doppelt an.
 
 const { createJob, enqueueJob, findActiveJobId, jobs, jsonBody } = require('../shared');
-const { guardBook, sessionEmail } = require('../../../lib/acl');
-const { toIntId } = require('../../../lib/validate');
-const { setContext } = require('../../../lib/log-context');
+const { sessionEmail, requireBook } = require('../../../lib/acl');
 const { syncChainBusy } = require('./push');
 
 /** Aktiver (queued/running) Job eines der `types` fuer dieses Buch, egal von wem. */
@@ -81,10 +79,8 @@ function mountSyncJobRoute(router, provider, spec) {
   if (!_syncTypes.has(provider.key)) _syncTypes.set(provider.key, new Set());
   _syncTypes.get(provider.key).add(spec.type);
   router.post(`/${spec.type}`, jsonBody, (req, res) => {
-    const bookId = toIntId(req.body?.book_id);
-    if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-    setContext({ book: bookId });
-    if (!guardBook(req, res, bookId, 'editor')) return;
+    const bookId = requireBook(req, res, req.body?.book_id, 'editor');
+    if (!bookId) return;
     const userEmail = sessionEmail(req);
     try { provider.requireBook(bookId, userEmail); }
     catch (e) { return res.status(400).json({ error_code: e.code }); }

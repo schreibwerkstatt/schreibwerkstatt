@@ -11,10 +11,9 @@
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 import { SUBTYP_ICON } from './subtyp.js';
 import { sendJson, fetchJson } from '../../utils.js';
-import { tFetchError } from '../../i18n.js';
+import { tFetchError, tLive } from '../../i18n.js';
 import { isFloatingLayerClick } from '../../row-click.js';
 
-const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 
 // Bearbeitbare Felder in Formular-Reihenfolge. Längen deckungsgleich mit
 // db/zeitstrahl-patch.js#TEXT_FIELDS. `spell`: LanguageTool auf Prosa
@@ -52,8 +51,8 @@ export const ereignisEditMethods = {
 
   // Optionen der Schlüssel-Felder (Combobox). Wert = Persistenz-Key.
   eventEditOptions(kind) {
-    if (kind === 'typ') return EVENT_TYPEN.map(k => ({ value: k, label: _t('events.edit.typ.' + k) }));
-    return Object.keys(SUBTYP_ICON).map(k => ({ value: k, label: _t('events.subtyp.' + k) }));
+    if (kind === 'typ') return EVENT_TYPEN.map(k => ({ value: k, label: tLive('events.edit.typ.' + k) }));
+    return Object.keys(SUBTYP_ICON).map(k => ({ value: k, label: tLive('events.subtyp.' + k) }));
   },
 
   startEventEdit(ev) {
@@ -100,7 +99,7 @@ export const ereignisEditMethods = {
     if (!bookId || this.eventEditBusy || this.eventEditId !== ev?.id) return;
     const fields = eventEditDiff(ev, this.eventEditDraft);
     if (!Object.keys(fields).length) { this.cancelEventEdit(); return; }
-    if ('ereignis' in fields && !fields.ereignis) { this.eventEditError = _t('events.edit.textRequired'); return; }
+    if ('ereignis' in fields && !fields.ereignis) { this.eventEditError = tLive('events.edit.textRequired'); return; }
     this.eventEditBusy = true;
     this.eventEditError = '';
     try {
@@ -109,7 +108,7 @@ export const ereignisEditMethods = {
       // Nur schliessen, was noch offen ist: ein Klick auf «Bearbeiten» einer
       // anderen Zeile hat während des Requests schon deren Formular geöffnet.
       if (this.eventEditId === ev.id) this.cancelEventEdit();
-      this._flashMessage(_t('events.edit.saved'));
+      this._flashMessage(tLive('events.edit.saved'));
       await window.__app._reloadZeitstrahl();
     } catch (e) {
       console.error('[saveEventEdit]', e);
@@ -126,7 +125,7 @@ export const ereignisEditMethods = {
   async resetEventEdit(ev) {
     if (ev?.id == null || !ev.manually_edited) return;
     const app = window.__app;
-    if (!(await app.appConfirm({ message: _t('events.reset.confirm', { name: ev.ereignis }), confirmLabel: _t('events.reset.action') }))) return;
+    if (!(await app.appConfirm({ message: tLive('events.reset.confirm', { name: ev.ereignis }), confirmLabel: tLive('events.reset.action') }))) return;
     await this._eventMutation(ev, 'reset', 'POST', 'events.reset.done');
   },
 
@@ -135,7 +134,7 @@ export const ereignisEditMethods = {
   async deleteEvent(ev) {
     if (ev?.id == null || !ev.manually_edited) return;
     const app = window.__app;
-    if (!(await app.appConfirm({ message: _t('events.delete.confirm', { name: ev.ereignis }), danger: true, confirmLabel: _t('common.delete') }))) return;
+    if (!(await app.appConfirm({ message: tLive('events.delete.confirm', { name: ev.ereignis }), danger: true, confirmLabel: tLive('common.delete') }))) return;
     await this._eventMutation(ev, '', 'DELETE', 'events.delete.done');
   },
 
@@ -148,7 +147,7 @@ export const ereignisEditMethods = {
       await fetchJson(url, { method });
       if (String(Alpine.store('nav').selectedBookId) !== String(bookId)) return;
       if (this.eventEditId === ev.id) this.cancelEventEdit();
-      this._flashMessage(_t(doneKey));
+      this._flashMessage(tLive(doneKey));
       await window.__app._reloadZeitstrahl();
     } catch (e) {
       console.error('[eventMutation]', e);

@@ -19,7 +19,7 @@
 // zugeordnet worden sein.
 
 import { fetchJson, sendJson, fmtDateTime } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { draftToPayload, draftFromSource } from './fields.js';
@@ -134,7 +134,7 @@ export const sourcesDetectMethods = {
         this._srcDetectIdle();
         // Abgebrochen ist kein Fehler: neutrale Statuszeile.
         if (isCancelledJob(job)) { this.srcDetectStatus = window.__app.t('job.cancelled'); return; }
-        this.srcDetectError = window.__app.t(job.error, job.errorParams);
+        this.srcDetectError = jobErrorText(job);
       },
     });
   },

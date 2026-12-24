@@ -14,6 +14,7 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { qMarks } = require('../lib/validate');
 require('./migrations');
 
 const KINDS = {
@@ -97,7 +98,7 @@ function createStation(kind, figureId, fields, { status = 'aktiv', source = 'aut
   const cols = _fieldsOf(kind);
   const info = _st(kind, 'insert', c => `
     INSERT INTO ${c.table} (figure_id, status, source, ${cols.join(', ')}, created_at, updated_at)
-    VALUES (?, ?, ?, ${cols.map(() => '?').join(', ')}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
+    VALUES (?, ?, ?, ${qMarks(cols)}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
   `).run(figureId, status, source, ..._values(kind, fields));
   return getStation(kind, info.lastInsertRowid, figureId);
 }

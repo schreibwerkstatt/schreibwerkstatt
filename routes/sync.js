@@ -3,7 +3,7 @@ const { db, reconcilePageIds, upsertBook } = require('../db/schema');
 const logger = require('../logger');
 const { runWithContext, getContext } = require('../lib/log-context');
 const { aclParamGuard } = require('../lib/acl');
-const { toIntId } = require('../lib/validate');
+const { toIntId, qMarks } = require('../lib/validate');
 const contentStore = require('../lib/content-store');
 const { writePageIndex, writeFigureMentionsForPageAllUsers, loadBookFiguresForMentions } = require('../lib/page-index');
 const { PAGE_BATCH, computeStats, upsertPageStatsMany, styleIndexContext, pageTextForms, computePageStyle, reindexStaleStyle } = require('../lib/page-style-index');
@@ -479,7 +479,7 @@ router.post('/page-stats/:book_id', express.json(), async (req, res) => {
 
     const map = {};
     if (requestedIds) {
-      const placeholders = requestedIds.map(() => '?').join(',');
+      const placeholders = qMarks(requestedIds);
       const rows = db.prepare(
         `SELECT page_id, tok, words, chars, updated_at FROM page_stats
          WHERE book_id = ? AND page_id IN (${placeholders})`

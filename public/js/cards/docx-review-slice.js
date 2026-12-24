@@ -12,6 +12,7 @@ import { sendJson } from '../utils.js';
 import { startPoll } from './job-helpers.js';
 import { formatRunDate } from '../run-history.js';
 import { acceptSuggestionsOnPage } from '../editor/comment-suggestion-bulk.js';
+import { jobErrorText, tLive } from '../i18n.js';
 
 const REVIEW_ERROR_KEYS = {
   WORD_REVIEW_RUNNING: 'docxReview.error.running',
@@ -37,7 +38,7 @@ export function docxReviewSlice() {
     reviewAcceptingId: null,
     _reviewPoll: null,
 
-    _t(key, params) { return window.__app.t(key, params); },
+    _t(key, params) { return tLive(key, params); },
     _bookId() { return Alpine.store('nav').selectedBookId; },
 
     _resetReview() {
@@ -121,7 +122,7 @@ export function docxReviewSlice() {
           onNotFound: () => { this.reviewBusy = false; this.reviewError = this._t('docxReview.error.jobLost'); },
           onError: (job) => {
             this.reviewBusy = false;
-            this.reviewError = job?.error ? this._t(job.error, job.errorParams || {}) : this._t('docxReview.error.jobLost');
+            this.reviewError = jobErrorText(job, 'docxReview.error.jobLost');
           },
           onDone: async (job) => {
             this.reviewBusy = false;

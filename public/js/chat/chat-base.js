@@ -5,7 +5,7 @@
 
 import { escHtml, fetchJson, sendJson } from '../utils.js';
 import { startPoll } from '../cards/job-helpers.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { toolLogMethods } from './tool-log-methods.js';
 import { makeDraftMethod, makeToggleMethod } from './chat-draft.js';
 import { uuid } from '../utils/uuid.js';
@@ -245,7 +245,7 @@ export function makeChatMethods(cfg) {
           }
           return;
         }
-        const errLabel = job.error ? root.t(job.error, job.errorParams) : root.t('common.unknownError');
+        const errLabel = jobErrorText(job);
         if (!viewing()) {
           // Zeigen, aber nicht dem sichtbaren Gespräch anhängen (Lauf lief woanders).
           this[p.status] = statusHtml('error', root.t('chat.errorElsewhere', { msg: errLabel }));

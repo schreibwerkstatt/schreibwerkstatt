@@ -5,7 +5,8 @@
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
-const { _codedError, _posInt } = require('./shared');
+const { _codedError } = require('./shared');
+const { posInt } = require('../../lib/coerce');
 const searchIndex = require('../../lib/search');
 
 // ── Akte ─────────────────────────────────────────────────────────────────────
@@ -99,7 +100,7 @@ function deleteAct(id) {
 // Scopes rücken lückenlos dahinter. Wirft → nichts geschrieben.
 const reorderActs = db.transaction((bookId, userEmail, orderedIds) => {
   if (!Array.isArray(orderedIds)) throw _codedError('ORDER_INVALID');
-  const ids = orderedIds.map(_posInt);
+  const ids = orderedIds.map(posInt);
   if (ids.some(id => id == null) || new Set(ids).size !== ids.length) throw _codedError('ORDER_INVALID');
   if (!ids.length) return;
   let scope;
@@ -232,7 +233,7 @@ function _renumberThreads(bookId, userEmail, firstIds = []) {
 // nichts geschrieben.
 const reorderThreads = db.transaction((bookId, userEmail, orderedIds) => {
   if (!Array.isArray(orderedIds)) throw _codedError('ORDER_INVALID');
-  const ids = orderedIds.map(_posInt);
+  const ids = orderedIds.map(posInt);
   if (ids.some(id => id == null) || new Set(ids).size !== ids.length) throw _codedError('ORDER_INVALID');
   if (!ids.length) return;
   for (const id of ids) {

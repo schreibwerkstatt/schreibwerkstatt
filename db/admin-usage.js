@@ -18,6 +18,7 @@ const { db } = require('./connection');
 const { costUsd } = require('../lib/pricing');
 const { firstOfCurrentMonthIso } = require('../lib/budget');
 const costLedger = require('./cost-ledger');
+const { qMarks } = require('../lib/validate');
 
 function _isoOrNull(v) {
   if (!v) return null;
@@ -125,7 +126,7 @@ function listUsersWithUsage({ from, to, includeAdmins = false } = {}) {
 function _buildJobsQuery({ emailCount, includeWhere }) {
   const where = ['queued_at >= ?', 'queued_at < ?'];
   if (emailCount > 0) {
-    const placeholders = new Array(emailCount).fill('?').join(',');
+    const placeholders = qMarks(emailCount);
     where.push(`user_email IN (${placeholders})`);
   }
   if (includeWhere) where.push(includeWhere);
@@ -143,7 +144,7 @@ function _buildJobsQuery({ emailCount, includeWhere }) {
 function _buildJobsCountQuery({ emailCount, includeWhere }) {
   const where = ['queued_at >= ?', 'queued_at < ?'];
   if (emailCount > 0) {
-    const placeholders = new Array(emailCount).fill('?').join(',');
+    const placeholders = qMarks(emailCount);
     where.push(`user_email IN (${placeholders})`);
   }
   if (includeWhere) where.push(includeWhere);
@@ -189,7 +190,7 @@ function _chatWhere({ emailCount, includeWhere, feedback }) {
     "cm.created_at >= ?", "cm.created_at < ?", "cm.role = 'assistant'",
   ];
   if (emailCount > 0) {
-    const placeholders = new Array(emailCount).fill('?').join(',');
+    const placeholders = qMarks(emailCount);
     where.push(`cs.user_email IN (${placeholders})`);
   }
   if (includeWhere) where.push(includeWhere);

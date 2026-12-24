@@ -36,9 +36,7 @@
 const express = require('express');
 const { db } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
-const { getOwnedSession } = require('../db/chat-sessions');
-const { setContext } = require('../lib/log-context');
+const { openProposal, readProposalContext } = require('./chat-proposal-apply');
 const logger = require('../logger');
 
 const ACTIONS = new Set(['applied', 'discarded', 'reopen', 'claim', 'unclaim']);
@@ -63,30 +61,19 @@ function makeChatProposalStatusRouter({ kinds, appliedExists = null, accepts = n
   const jsonBody = express.json();
 
   router.patch('/chat-proposal', jsonBody, (req, res) => {
-    const userEmail = sessionEmail(req);
-    const messageId = toIntId(req.body?.message_id);
-    const index = Number.isInteger(req.body?.index) ? req.body.index : -1;
     const action = req.body?.action;
-    if (!messageId || index < 0) return res.status(400).json({ error_code: 'INVALID_ID' });
-    if (!allowedActions.has(action)) return res.status(400).json({ error_code: 'INVALID_ACTION' });
-
-    const msg = db.prepare(
-      "SELECT id, session_id FROM chat_messages WHERE id = ? AND role = 'assistant'"
-    ).get(messageId);
-    // Besitz über die Session (pro User). Fremde Nachricht = 404, kein 403.
-    const session = msg ? getOwnedSession(msg.session_id, userEmail) : null;
-    if (!session || !allowed.has(session.kind)) return res.status(404).json({ error_code: 'PROPOSAL_NOT_FOUND' });
-    if (!guardBook(req, res, session.book_id, 'editor')) return;
-    setContext({ book: session.book_id });
+    const ctx = openProposal(req, res, allowed, {
+      precheck: () => (allowedActions.has(action) ? null : 'INVALID_ACTION'),
+    });
+    if (!ctx) return;
+    const { messageId, index, session, userEmail } = ctx;
 
     let status = 200;
     let body = null;
     // Lesen + Schreiben in einer Transaktion: zwei schnelle Klicks auf verschiedene
     // Vorschläge derselben Nachricht dürfen sich nicht gegenseitig überschreiben.
     db.transaction(() => {
-      const row = db.prepare('SELECT context_info FROM chat_messages WHERE id = ?').get(messageId);
-      let ci;
-      try { ci = JSON.parse(row?.context_info || '{}') || {}; } catch { ci = {}; }
+      const ci = readProposalContext(messageId);
       const p = Array.isArray(ci.proposals) ? ci.proposals[index] : null;
       if (!p || (accepts && !accepts(p, session))) { status = 404; body = { error_code: 'PROPOSAL_NOT_FOUND' }; return; }
       const next = { ...p };

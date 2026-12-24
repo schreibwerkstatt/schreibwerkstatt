@@ -128,7 +128,31 @@ function _proseFinal(text) {
   return raw.startsWith('{') ? raw : JSON.stringify({ antwort: stripTrailingEmptyJson(raw) || raw });
 }
 
+// final_answer im Werkzeug-Protokoll: derselbe Eintrag und dieselbe Logzeile in
+// allen vier agentischen Chats. `input`/`entry` ergänzen chat-eigene Felder (Buch-
+// Chat: Zitat-Zahl und -Prüfung), `logNote` die Logzeile vor `iter=`.
+function recordFinalAnswer(toolLog, logger, antwort, iterNum, { input = {}, entry = {}, logNote = '' } = {}) {
+  toolLog.push({
+    name: 'final_answer',
+    input: { antwort_chars: antwort.length, ...input },
+    ok: true, durationMs: 0, resultBytes: antwort.length, truncated: false, iter: iterNum,
+    ...entry,
+  });
+  logger.info(`tool=final_answer antwort_chars=${antwort.length}${logNote} iter=${iterNum} (terminal)`);
+}
+
+// Antworttext aus dem Abschluss des Loops: das JSON, das consumeFinalAnswer
+// geschrieben hat, sonst (Prosa-Abschluss, Platzhalter) der Rohtext ohne leeren
+// JSON-Rest. Leer bleibt leer — den Ersatz wählt der Chat.
+function finalAnswerText(finalText, logger, label) {
+  try { return JSON.parse(finalText)?.antwort || ''; } catch {
+    logger.warn(`${label}-Antwort kein valides JSON – Rohtext (gesäubert) wird gespeichert.`);
+    return stripTrailingEmptyJson(finalText) || finalText;
+  }
+}
+
 module.exports = {
+  recordFinalAnswer, finalAnswerText,
   stripTrailingEmptyJson, buildAgenticHistory, EMPTY_ANSWER_MARKER, REFUSAL_MARKER, FALLBACK_PLACEHOLDER,
   _ensureNonEmptyFinal, _proseFinal,
 };

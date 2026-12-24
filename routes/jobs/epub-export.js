@@ -175,7 +175,7 @@ router.post('/epub-export', jsonBody, async (req, res) => {
 
   const dedupId = `${scope}:${entityId}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}`;
   const existing = findActiveJobId('epub-export', dedupId, userEmail);
-  if (existing) return res.json({ jobId: existing, deduplicated: true });
+  if (existing) return res.json({ jobId: existing, existing: true });
 
   const jobId = createJob('epub-export', bookId, userEmail, 'job.label.epubExport', {}, dedupId);
   enqueueJob(jobId, () => runEpubExportJob(jobId, { scope, entityId, includeSubchapters, snapshotId, userEmail }));

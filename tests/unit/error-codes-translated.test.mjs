@@ -26,6 +26,8 @@ const en = JSON.parse(readFileSync(join(ROOT, 'public/js/i18n/en.json'), 'utf8')
 // Route-Datei → Namespace, den ihre Karte statt `error.*` auflöst.
 const FILE_NAMESPACES = {
   'routes/pdf-export.js': ['pdfExport.error'],
+  // Profil-CRUD von PDF- und Word-Export: die Word-Karte löst über error.* auf.
+  'routes/export-profiles.js': ['pdfExport.error'],
   'routes/jobs/pdf-export.js': ['pdfExport.error'],
   'routes/blog.js': ['blog.error'],
   'routes/hubspot.js': ['hubspot.error'],

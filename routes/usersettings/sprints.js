@@ -7,12 +7,10 @@
 // (Web-Editoren, Mac-App) gleich. Gelesen wird über /me/profile-stats-history.
 // Doku: docs/my-stats.md#sprints.
 const express = require('express');
-const { guardBook, sessionEmail } = require('../../lib/acl');
-const { toIntId } = require('../../lib/validate');
+const { sessionEmail, requireBook } = require('../../lib/acl');
 const { insertSprint, findSprintByStart, getSprint } = require('../../db/writing-sprints');
 const { ownCharsBetween } = require('../../db/page-revisions');
 const logger = require('../../logger');
-const { setContext } = require('../../lib/log-context');
 
 const MIN_SECONDS = 60;
 const MAX_SECONDS = 12 * 3600;
@@ -84,10 +82,8 @@ function register(router) {
   // Eigene Zeichen eines laufenden Sprints (Header fragt periodisch): zählt
   // auch, was ein anderes Gerät (Mac-App) gespeichert hat.
   router.get('/sprints/progress', (req, res) => {
-    const bookId = toIntId(req.query.book_id);
-    if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
-    setContext({ book: bookId });
-    if (!guardBook(req, res, bookId, 'editor')) return;
+    const bookId = requireBook(req, res, req.query.book_id, 'editor', 'INVALID_BOOK_ID');
+    if (!bookId) return;
     const now = Date.now();
     const start = Date.parse(req.query.started_at) + clockOffsetMs(req.query.client_now, now);
     if (!Number.isFinite(start) || start > now + FUTURE_SLACK_MS || now - start > MAX_SECONDS * 1000 + FUTURE_SLACK_MS) {
@@ -98,10 +94,8 @@ function register(router) {
   });
 
   router.post('/sprints', express.json(), (req, res) => {
-    const bookId = toIntId(req.body?.book_id);
-    if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
-    setContext({ book: bookId });
-    if (!guardBook(req, res, bookId, 'editor')) return;
+    const bookId = requireBook(req, res, req.body?.book_id, 'editor', 'INVALID_BOOK_ID');
+    if (!bookId) return;
     const { sprint, error } = normalizeSprint(req.body);
     if (error) return res.status(400).json(error);
     const email = sessionEmail(req);

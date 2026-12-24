@@ -10,10 +10,8 @@
 
 const express = require('express');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  aiCall, getPrompts, getBookPrompts, tps, startBookJob,
-  applyTierAiOverrides, komplettRunningPrecheck,
-} = require('./shared');
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, aiCall, getPrompts, getBookPrompts, tps, startBookJob,
+  applyTierAiOverrides, komplettRunningPrecheck, jobAbortSignal } = require('./shared');
 const { askInBundles } = require('./shared/figure-bundles');
 const { resolveProvider } = require('../../lib/ai');
 const { listRelationsForNaehe, setRelationNaehe } = require('../../db/figures/naehe');
@@ -30,7 +28,7 @@ async function runFigurenNaeheJob(jobId, bookId, userEmail, { alle = false } = {
   applyTierAiOverrides(jobId, 'figuren-naehe', resolveProvider({ userEmail }), logger);
   try {
     const { buildNaeheSystemPrompt, buildNaehePrompt, buildNaeheSchema } = await getPrompts(userEmail);
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };

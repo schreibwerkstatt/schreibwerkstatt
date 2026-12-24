@@ -14,6 +14,7 @@ import { fetchJson, sendJson } from '../../utils/net.js';
 import { startPoll, isCancelledJob } from '../../cards/job-helpers.js';
 import { formatTimecode, durationLabel, speakerLabel } from '../../interview/timecode.js';
 import { lsGet, lsSet } from '../../safe-storage.js';
+import { jobErrorText } from '../../i18n.js';
 
 const LS_KEY = (itemId) => `interview_job_${itemId}`;
 
@@ -188,7 +189,7 @@ export const rechercheInterviewMethods = {
       onError: (job) => {
         this._ivIdle();
         const cancelled = isCancelledJob(job);
-        if (this.detailItemId === itemId && !cancelled) this.ivError = window.__app.t(job.error, job.errorParams);
+        if (this.detailItemId === itemId && !cancelled) this.ivError = jobErrorText(job);
         // Den Grund trägt auch die Transkript-Zeile — neu laden, damit die
         // Karte ihn dauerhaft zeigt und nicht nur bis zum nächsten Öffnen.
         this.ivLoadTranscript(itemId);

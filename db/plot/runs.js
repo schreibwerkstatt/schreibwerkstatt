@@ -3,56 +3,13 @@
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
+const { parseJsonCol } = require('../../lib/json-col');
+const { makeRunHistory } = require('../run-history');
 
 // ── Konsistenz-Prüfungs-Historie ────────────────────────────────────────────
 // Persistierte Plot-Consistency-Läufe pro (Buch, User). Insert beim Job-Complete
-// in routes/jobs/plot.js; List/Get/Delete via /plot/consistency-runs Routes. Die
-// Liste kommt ohne result_json (Spaltensparsamkeit bei vielen Einträgen) —
-// konflikt_count ist denormalisiert fürs Listen-Rendering; Detail liefert vollen JSON.
-
-const _stmtInsertConsistencyRun = db.prepare(`
-  INSERT INTO plot_consistency_runs (book_id, user_email, created_at, konflikt_count, result_json, model)
-  VALUES (?, ?, ${NOW_ISO_SQL}, ?, ?, ?)
-`);
-const _stmtListConsistencyRuns = db.prepare(`
-  SELECT id, book_id, created_at, konflikt_count, model
-    FROM plot_consistency_runs
-   WHERE book_id = ? AND user_email = ?
-   ORDER BY created_at DESC, id DESC
-`);
-const _stmtGetConsistencyRun = db.prepare(`
-  SELECT id, book_id, user_email, created_at, konflikt_count, result_json, model
-    FROM plot_consistency_runs
-   WHERE id = ?
-`);
-const _stmtDeleteConsistencyRun = db.prepare('DELETE FROM plot_consistency_runs WHERE id = ? AND user_email = ?');
-
-function insertPlotConsistencyRun({ bookId, userEmail, konfliktCount = 0, result, model = null }) {
-  const info = _stmtInsertConsistencyRun.run(
-    parseInt(bookId), userEmail, parseInt(konfliktCount) || 0, JSON.stringify(result), model
-  );
-  return info.lastInsertRowid;
-}
-
-function listPlotConsistencyRuns(bookId, userEmail) {
-  return _stmtListConsistencyRuns.all(parseInt(bookId), userEmail);
-}
-
-function getPlotConsistencyRun(id) {
-  const r = _stmtGetConsistencyRun.get(parseInt(id));
-  if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
-  return {
-    id: r.id, book_id: r.book_id, user_email: r.user_email,
-    created_at: r.created_at, konflikt_count: r.konflikt_count,
-    result, model: r.model,
-  };
-}
-
-function deletePlotConsistencyRun(id, userEmail) {
-  return _stmtDeleteConsistencyRun.run(parseInt(id), userEmail).changes;
-}
+// in routes/jobs/plot.js; List/Get/Delete via /plot/consistency-runs Routes.
+const consistencyRuns = makeRunHistory({ table: 'plot_consistency_runs', countCol: 'konflikt_count', countArg: 'konfliktCount' });
 
 // ── Brainstorm-Lauf-Historie ─────────────────────────────────────────────────
 // Persistierte Plot-Brainstorm-Läufe pro (Buch, User), zusätzlich pro Akt/Strang.
@@ -102,8 +59,7 @@ function listPlotBrainstormRuns(bookId, userEmail) {
 function getPlotBrainstormRun(id) {
   const r = _stmtGetBrainstormRun.get(parseInt(id));
   if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
+  const result = parseJsonCol(r.result_json);
   return {
     id: r.id, book_id: r.book_id, user_email: r.user_email,
     act_id: r.act_id, thread_id: r.thread_id, act_name: r.act_name, thread_name: r.thread_name,
@@ -117,6 +73,9 @@ function deletePlotBrainstormRun(id, userEmail) {
 }
 
 module.exports = {
-  insertPlotConsistencyRun, listPlotConsistencyRuns, getPlotConsistencyRun, deletePlotConsistencyRun,
+  insertPlotConsistencyRun: consistencyRuns.insert,
+  listPlotConsistencyRuns: consistencyRuns.list,
+  getPlotConsistencyRun: consistencyRuns.get,
+  deletePlotConsistencyRun: consistencyRuns.remove,
   insertPlotBrainstormRun, listPlotBrainstormRuns, getPlotBrainstormRun, deletePlotBrainstormRun,
 };

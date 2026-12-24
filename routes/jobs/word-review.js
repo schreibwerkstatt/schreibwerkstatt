@@ -23,9 +23,8 @@ const { blocksFromPages } = require('../../lib/docx-review/blocks');
 const reviewImports = require('../../db/review-imports');
 const shareLinks = require('../../db/share-links');
 const { getOwnerEmail } = require('../../db/book-access');
-const { toIntId } = require('../../lib/validate');
 const { setContext } = require('../../lib/log-context');
-const { guardBook, sessionEmail } = require('../../lib/acl');
+const { sessionEmail, requireBook } = require('../../lib/acl');
 const { emitBookMeta } = require('../../lib/book-events');
 const { ZipLimitError } = require('../../lib/zip-limits');
 const { ImportBufferStore } = require('../../lib/import-buffers');
@@ -182,10 +181,8 @@ const rawDocBody = express.raw({
 function guardRequest(req, res, next) {
   const userEmail = sessionEmail(req);
   if (!userEmail) return res.status(401).json({ error_code: 'NOT_LOGGED_IN' });
-  const bookId = toIntId(req.query?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, MIN_ROLE)) return;
+  const bookId = requireBook(req, res, req.query?.book_id, MIN_ROLE);
+  if (!bookId) return;
   const filename = String(req.query?.filename || '').trim().slice(0, FILENAME_MAX);
   if (!/\.docx$/i.test(filename)) return res.status(400).json({ error_code: 'UNSUPPORTED_EXT' });
   req.wordReview = { userEmail, bookId, filename };

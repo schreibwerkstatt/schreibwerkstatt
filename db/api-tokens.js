@@ -3,19 +3,13 @@
 // zurueckgegeben; danach existiert in der DB ausschliesslich der SHA-256-Hash.
 // Format: `sw_<32 Hex-Bytes>` — grepbar in Leaks, 256 Bit Entropie.
 
-const crypto = require('crypto');
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { hashToken, makeBearerTokenKind } = require('./bearer-token');
 
-const TOKEN_PREFIX = 'sw_';
-
-function generatePlainToken() {
-  return TOKEN_PREFIX + crypto.randomBytes(32).toString('hex');
-}
-
-function hashToken(plain) {
-  return crypto.createHash('sha256').update(String(plain || ''), 'utf8').digest('hex');
-}
+const { TOKEN_PREFIX, generatePlainToken, findActiveTokenByPlain } = makeBearerTokenKind({
+  prefix: 'sw_', table: 'api_tokens', columns: 'id, admin_email, scopes',
+});
 
 function createApiToken({ adminEmail, displayName, scopes = 'metrics:read', expiresAt = null }) {
   if (!adminEmail) throw new Error('admin_email required');
@@ -28,21 +22,6 @@ function createApiToken({ adminEmail, displayName, scopes = 'metrics:read', expi
   `).run(adminEmail, hash, String(displayName).trim().slice(0, 100), scopes, expiresAt);
   const row = db.prepare('SELECT id, admin_email, display_name, scopes, expires_at, created_at FROM api_tokens WHERE id = ?').get(r.lastInsertRowid);
   return { ...row, plain_token: plain };
-}
-
-function findActiveTokenByPlain(plain) {
-  if (!plain || typeof plain !== 'string') return null;
-  if (!plain.startsWith(TOKEN_PREFIX)) return null;
-  const hash = hashToken(plain);
-  const row = db.prepare(`
-    SELECT id, admin_email, scopes, expires_at, revoked_at
-    FROM api_tokens
-    WHERE token_hash = ?
-  `).get(hash);
-  if (!row) return null;
-  if (row.revoked_at) return null;
-  if (row.expires_at && row.expires_at < new Date().toISOString()) return null;
-  return row;
 }
 
 function touchTokenUsage(tokenId, ip) {

@@ -189,6 +189,61 @@ test('save.failed-Event nur beim ersten Fehler des Blocks, nicht je neuem Versuc
   }
 });
 
+test('401 beim Speichern: Block wartet lokal gesichert auf den Retry statt als Fehler zu hängen', async () => {
+  // Nach dem Neu-Anmelden (Session-Banner) soll der Online-/Fokus-Retry den
+  // Block nachspeichern; der greift nur Blöcke auf `offline`.
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true });
+  const origLoad = contentRepo.loadPage;
+  const origSave = contentRepo.savePage;
+  contentRepo.loadPage = async () => ({ id: 10, html: '<p>a</p>', updated_at: 'T0' });
+  contentRepo.savePage = async () => { const e = new Error('HTTP 401'); e.status = 401; e.body = { error_code: 'NOT_LOGGED_IN' }; throw e; };
+  try {
+    const block = {
+      kind: 'page', pageId: 10, name: 'P', html: '<p>ab</p>', originalHtml: '<p>a</p>', originalUpdatedAt: 'T0',
+      dirty: true, saving: false, conflict: null, offline: false, saveError: '', _rev: 0,
+    };
+    const { ctx, drafts } = saveCtx();
+    let retries = 0;
+    ctx._scheduleOfflineRetry = () => { retries++; };
+    await ctx._saveBlock(block);
+    assert.equal(block.offline, true);
+    assert.equal(block.saveError, '');
+    assert.deepEqual(drafts, [10], 'Entwurf geschrieben');
+    assert.equal(retries, 1, 'Retry geplant');
+  } finally {
+    globalThis.fetch = origFetch;
+    contentRepo.loadPage = origLoad;
+    contentRepo.savePage = origSave;
+  }
+});
+
+test('403 beim Speichern bleibt ein Fehler am Block, kein Retry', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true });
+  const origLoad = contentRepo.loadPage;
+  const origSave = contentRepo.savePage;
+  contentRepo.loadPage = async () => ({ id: 11, html: '<p>a</p>', updated_at: 'T0' });
+  contentRepo.savePage = async () => { const e = new Error('HTTP 403'); e.status = 403; e.body = { error_code: 'FORBIDDEN' }; throw e; };
+  try {
+    const block = {
+      kind: 'page', pageId: 11, name: 'P', html: '<p>ab</p>', originalHtml: '<p>a</p>', originalUpdatedAt: 'T0',
+      dirty: true, saving: false, conflict: null, offline: false, saveError: '', _rev: 0,
+    };
+    const { ctx } = saveCtx();
+    let retries = 0;
+    ctx._scheduleOfflineRetry = () => { retries++; };
+    await ctx._saveBlock(block);
+    assert.equal(block.offline, false);
+    assert.ok(block.saveError);
+    assert.equal(retries, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+    contentRepo.loadPage = origLoad;
+    contentRepo.savePage = origSave;
+  }
+});
+
 test('Leer speichern: nach Bestätigung geht der geleerte Abschnitt raus, ohne Bestätigung nie', async () => {
   const puts = [];
   const origLoad = contentRepo.loadPage;

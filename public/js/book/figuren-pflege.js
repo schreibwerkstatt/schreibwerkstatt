@@ -29,9 +29,8 @@
 //
 // Kein `get x()` in diesem gespreadeten Modul (Spread-Getter-Falle).
 
-const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 import { sendJson } from '../utils/net.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, tLive } from '../i18n.js';
 import { FIGUR_TYPEN } from './figur-typen.js';
 import { SCHICHT_LEVEL } from '../graph/constants.js';
 import { isSelectedBook } from '../cards/book-guard.js';
@@ -155,7 +154,7 @@ export const figurPflegeMethods = {
       : kind === 'praesenz' ? PRAESENZ_KEYS
       : Object.keys(SCHICHT_LEVEL);
     const prefix = kind === 'typ' ? 'figuren.type.' : kind === 'praesenz' ? 'figuren.praesenz.' : 'figuren.schicht.';
-    return keys.map(k => ({ value: k, label: _t(prefix + k) }));
+    return keys.map(k => ({ value: k, label: tLive(prefix + k) }));
   },
 
   // Zeile (DESIGN.md «Listen-Anriss»): Titel-Klick öffnet das Bearbeiten, Chevron
@@ -253,7 +252,7 @@ export const figurPflegeMethods = {
     const app = window.__app;
     if (!await app.appConfirm({
       message: app.tn('figuren.confirmDeleteAllStale', n),
-      confirmLabel: _t('common.delete'), danger: true,
+      confirmLabel: tLive('common.delete'), danger: true,
     })) return;
     this.figurStaleDeleting = true;
     try {
@@ -261,7 +260,7 @@ export const figurPflegeMethods = {
       if (isSelectedBook(bookId)) await app.loadFiguren(bookId);
     } catch (e) {
       console.error('[deleteAllStaleFiguren]', e);
-      if (isSelectedBook(bookId)) Alpine.store('catalogUi').figurenStatus = tFetchError(e) || _t('common.deleteFailed');
+      if (isSelectedBook(bookId)) Alpine.store('catalogUi').figurenStatus = tFetchError(e) || tLive('common.deleteFailed');
     } finally {
       this.figurStaleDeleting = false;
     }
@@ -291,7 +290,7 @@ export const figurPflegeMethods = {
     const orig = this.figurEditOrig || {};
     const fields = figurEditDiff(orig, this.figurEditDraft);
     if (!Object.keys(fields).length) { this.cancelFigurEdit(); return; }
-    if ('name' in fields && !fields.name) { this.figurEditError = _t('figuren.edit.nameRequired'); return; }
+    if ('name' in fields && !fields.name) { this.figurEditError = tLive('figuren.edit.nameRequired'); return; }
     // Ein selbst geändertes Feld lautet im Katalog inzwischen anders (anderer Tab,
     // Analyse-Lauf): melden statt überschreiben. Der neue Katalogwert wird die
     // Vergleichsbasis — ein zweites Speichern ist die bewusste Entscheidung.
@@ -299,7 +298,7 @@ export const figurPflegeMethods = {
     if (konflikte.length) {
       const flags = new Set(FIGUR_EDIT_FIELDS.filter(d => d.flag).map(d => d.key));
       this.figurEditOrig = { ...orig, ...Object.fromEntries(konflikte.map(k => [k, flags.has(k) ? !!f[k] : (f[k] ?? '')])) };
-      this.figurEditError = _t('figuren.edit.conflict', { felder: konflikte.map(k => _t('figuren.field.' + k)).join(', ') });
+      this.figurEditError = tLive('figuren.edit.conflict', { felder: konflikte.map(k => tLive('figuren.field.' + k)).join(', ') });
       return;
     }
     this.figurEditBusy = true;
@@ -310,7 +309,7 @@ export const figurPflegeMethods = {
       });
       if (!isSelectedBook(bookId)) return;
       this.cancelFigurEdit();
-      this.figurPflegeMessage = _t('figuren.edit.saved', { name: fields.name || f.name });
+      this.figurPflegeMessage = tLive('figuren.edit.saved', { name: fields.name || f.name });
       this.figurRenameOffers = figurRenameOffers(orig, fields);
       await window.__app.loadFiguren(bookId);
       // Die Geburt für die Schullaufbahn rechnet der Server — nach einem neuen
@@ -319,7 +318,7 @@ export const figurPflegeMethods = {
     } catch (e) {
       if (this._figurChangedHandled(e, bookId)) return;
       console.error('[saveFigurEdit]', e);
-      if (isSelectedBook(bookId)) this.figurEditError = tFetchError(e) || _t('figuren.edit.saveError');
+      if (isSelectedBook(bookId)) this.figurEditError = tFetchError(e) || tLive('figuren.edit.saveError');
     } finally {
       this.figurEditBusy = false;
     }
@@ -366,7 +365,7 @@ export const figurPflegeMethods = {
     if (betroffen(this.figurEditId)) { this.cancelFigurEdit(); geschlossen = true; }
     if (betroffen(this.figurSchulEditId)) { this.cancelFigurSchulEdit?.(); geschlossen = true; }
     if (betroffen(this.figurStationEdit?.figId)) { this.cancelFigurStationEdit?.(); geschlossen = true; }
-    if (geschlossen) this.figurIdentityNotice = _t('figuren.identityChanged');
+    if (geschlossen) this.figurIdentityNotice = tLive('figuren.identityChanged');
     if (betroffen(this.actionMenuTarget)) this.closeActionMenu?.();
     const ids = [];
     for (const id of this.figurenLebenslaufIds || []) {

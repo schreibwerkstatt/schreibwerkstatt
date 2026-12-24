@@ -5,6 +5,7 @@
 
 const { db } = require('./connection');
 const { activeFigureSql } = require('./figures/active');
+const { qMarks } = require('../lib/validate');
 
 /**
  * Kandidaten des Recherche-Abgleichs: Fakten und Zitate, nicht archiviert, nicht
@@ -75,7 +76,7 @@ function activeResearchItemsByIds(ids, limit) {
   if (!ids.length) return [];
   return db.prepare(
     `SELECT id, kind, title, status FROM research_items
-      WHERE id IN (${ids.map(() => '?').join(',')}) AND archived = 0
+      WHERE id IN (${qMarks(ids)}) AND archived = 0
       ORDER BY updated_at DESC LIMIT ${limit | 0}`
   ).all(...ids);
 }
@@ -93,7 +94,7 @@ function sessionAnswerSourceInfos(sessionId, limit) {
 function existingResearchItemIds(ids, bookId) {
   if (!ids.length) return new Set();
   return new Set(db.prepare(
-    `SELECT id FROM research_items WHERE book_id = ? AND id IN (${ids.map(() => '?').join(',')})`
+    `SELECT id FROM research_items WHERE book_id = ? AND id IN (${qMarks(ids)})`
   ).all(bookId, ...ids).map(r => r.id));
 }
 

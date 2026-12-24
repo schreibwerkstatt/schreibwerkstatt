@@ -178,12 +178,12 @@ test('HTTP: Vorschau nennt Abschnitte in der Sprache des Zielbuchs, eine Vorscha
     const running = shared.createJob('manuscript-import', target, EN, 'job.label.manuscriptImport', {}, sameKey);
     r = await post(`/jobs/manuscript-import?filename=book.odt&mode=merge&book_id=${target}`);
     assert.equal(r.json.jobId, running);
-    assert.equal(r.json.deduplicated, true);
+    assert.equal(r.json.existing, true);
     shared.cancelJob(running, EN);
     const otherDoc = shared.createJob('manuscript-import', target, EN, 'job.label.manuscriptImport', {}, `merge:${target}`);
     r = await post(`/jobs/manuscript-import?filename=book.odt&mode=merge&book_id=${target}`);
     assert.notEqual(r.json?.jobId, otherDoc);
-    assert.ok(!r.json?.deduplicated);
+    assert.ok(!r.json?.existing);
     shared.cancelJob(otherDoc, EN);
     if (r.json?.jobId) shared.cancelJob(r.json.jobId, EN);
   } finally { await srv.close(); }

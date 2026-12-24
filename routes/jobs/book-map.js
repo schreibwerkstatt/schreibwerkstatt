@@ -30,9 +30,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  startBookJob, setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, startBookJob, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const embed = require('../../lib/embed');
 const contentStore = require('../../lib/content-store');
 const semanticChunks = require('../../db/semantic-chunks');
@@ -159,8 +157,8 @@ async function runBookMapJob(jobId, bookId, userEmail, opts = { granularity: 'pa
     if (!embed.isEnabled()) throw i18nError('job.error.embedDisabled');
     const { model } = embed.getConfig();
     setJobModel(jobId, EMBED_PROVIDER, model);
-    const signal = jobAbortControllers.get(jobId)?.signal;
-    const abortIfCancelled = () => throwIfAborted(jobAbortControllers.get(jobId)?.signal);
+    const signal = jobAbortSignal(jobId);
+    const abortIfCancelled = () => throwIfAborted(jobAbortSignal(jobId));
     const step = async () => { await yieldToLoop(); abortIfCancelled(); };
 
     updateJob(jobId, { statusText: 'job.phase.bookMapLoad', progress: 5 });

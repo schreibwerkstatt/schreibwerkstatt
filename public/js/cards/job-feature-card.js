@@ -6,7 +6,7 @@
 import { fetchJson, escHtml } from '../utils.js';
 import { startPoll, runningJobStatus, isCancelledJob } from './job-helpers.js';
 import { lsSet } from '../safe-storage.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { isSelectedBook } from './book-guard.js';
 
 // cfg:
@@ -42,7 +42,7 @@ export function createCardJobFeature(cfg) {
     this[status] = spinner ? `<span class="spinner"></span>${safe}` : safe;
   }
   function jobErrHtml(job) {
-    return `<span class="error-msg">${window.__app.t('common.errorColon')}${escHtml(window.__app.t(job.error, job.errorParams))}</span>`;
+    return `<span class="error-msg">${window.__app.t('common.errorColon')}${escHtml(jobErrorText(job))}</span>`;
   }
   // Server-Fehler mit `error_code` übersetzt (tFetchError), sonst die rohe Meldung.
   function errHtml(err) {

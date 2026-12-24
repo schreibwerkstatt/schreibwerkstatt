@@ -136,7 +136,7 @@ router.post('/docx-export', jsonBody, async (req, res) => {
     ? { allLinks: role === 'owner' } : null;
   const dedupId = `${scope}:${entityId}:${profileId}${includeSubchapters ? ':sub' : ''}${snapshotId ? `:snap${snapshotId}` : ''}${leseprobe ? `:lp-${leseprobe.unit}-${leseprobe.n}` : ''}${review ? ':rv' : ''}`;
   const existing = findActiveJobId('docx-export', dedupId, userEmail);
-  if (existing) return res.json({ jobId: existing, deduplicated: true });
+  if (existing) return res.json({ jobId: existing, existing: true });
 
   const jobId = createJob('docx-export', bookId, userEmail, 'job.label.docxExport', { profile: profile.name }, dedupId);
   enqueueJob(jobId, () => runDocxExportJob(jobId, { scope, entityId, profileId, includeSubchapters, snapshotId, leseprobe, review, userEmail }));

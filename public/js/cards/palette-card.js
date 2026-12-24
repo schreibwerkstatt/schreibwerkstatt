@@ -22,6 +22,7 @@ import { isTextEntry } from '../utils/scroll-when-ready.js';
 import { EVT } from '../events.js';
 import { mountInTopLayer } from '../fullscreen.js';
 import { isImeComposing } from '../utils/keys.js';
+import { tLive } from '../i18n.js';
 
 const NO_SECTIONS = Object.freeze([]);
 const PALETTE_EMPTY_KEY = Object.freeze({
@@ -382,13 +383,7 @@ export function registerPaletteCard() {
       if (idx >= 0 && idx !== this.paletteIdx) this.paletteIdx = idx;
     },
 
-    // t() darf nicht aus dem Root extrahiert werden — i18n.t liest `this.$store.shell.uiLocale`,
-    // ein unbound-Aufruf wirft TypeError und kappt das gesamte Alpine-Rendering.
-    _t(key, params) {
-      const root = window.__app;
-      if (root && typeof root.t === 'function') return root.t(key, params);
-      return key;
-    },
+    _t(key, params) { return tLive(key, params); },
 
     renderLabelHtml(item) {
       if (item.labelKey) return highlight(this._t(item.labelKey), item.indices || []);

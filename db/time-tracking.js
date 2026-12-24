@@ -19,6 +19,7 @@
 // auch fuer den blossen Namens-JOIN).
 
 const { db } = require('./connection');
+const { qMarks } = require('../lib/validate');
 
 // Server-Clamp pro Ping: ein Uhrensprung oder ein manipulierter Wert darf die
 // Tagessumme nicht verbiegen. Der Heartbeat kommt alle ~30 s.
@@ -137,7 +138,7 @@ function recordHeartbeat(kind, { userEmail, bookId, date, hour, seconds, scopeId
   const conflictCols = ['user_email', 'book_id', ...(spec.scopeCol ? [spec.scopeCol] : []), 'date'];
   db.prepare(`
     INSERT INTO ${spec.table} (${cols.join(', ')})
-    VALUES (${cols.map(() => '?').join(', ')})
+    VALUES (${qMarks(cols)})
     ON CONFLICT(${conflictCols.join(', ')}) DO UPDATE SET
       ${sumCols.map(c => `${c} = ${c} + excluded.${c}`).join(',\n      ')}
   `).run(...vals);

@@ -18,6 +18,7 @@ import { fetchJson, sendJson } from '../utils/net.js';
 import { fmtDateTime } from '../utils/date.js';
 import { tRaw, tErrorRaw } from '../i18n.js';
 import { EVT } from '../events.js';
+import { selectedBookId as _bookId, loadToken } from '../cards/book-guard.js';
 import { STASH_MAX_HTML, STASH_NOTE_MAX } from './ablage-text.js';
 
 // Wartezeit nach dem letzten Tastendruck im Suchfeld.
@@ -40,11 +41,6 @@ export const ablageListState = () => ({
   _ablageQueryTimer: null,
 });
 
-/** Aktuelles Buch (Store `nav`) — auch der Einfüge-Adapter (cards/ablage-card.js) liest es hier. */
-export function ablageBookId() {
-  return window.Alpine?.store('nav')?.selectedBookId ?? null;
-}
-const _bookId = ablageBookId;
 
 function _changed(bookId) {
   window.dispatchEvent(new CustomEvent(EVT.ABLAGE_CHANGED, { detail: { bookId } }));
@@ -111,7 +107,7 @@ export const ablageListMethods = {
   async ablageLoad({ quiet = false } = {}) {
     const bookId = _bookId();
     if (!bookId) return;
-    const seq = ++this._ablageSeq;
+    const isCurrent = loadToken(this, '_ablageSeq', bookId);
     this._ablageAbort?.abort();
     const ctrl = new AbortController();
     this._ablageAbort = ctrl;
@@ -120,15 +116,15 @@ export const ablageListMethods = {
     try {
       const url = `/stash/${bookId}` + (q ? `?q=${encodeURIComponent(q)}` : '');
       const { entries } = await fetchJson(url, { signal: ctrl.signal });
-      if (seq !== this._ablageSeq || bookId !== _bookId()) return;
+      if (!isCurrent()) return;
       this.ablageEntries = entries || [];
       this.ablageLoadedFor = bookId;
       this.ablageError = '';
     } catch (e) {
-      if (e?.name === 'AbortError' || seq !== this._ablageSeq) return;
+      if (e?.name === 'AbortError' || !isCurrent.latest()) return;
       if (!quiet || !this.ablageEntries.length) this.ablageError = tRaw('ablage.error.load');
     } finally {
-      if (seq === this._ablageSeq) this.ablageLoading = false;
+      if (isCurrent.latest()) this.ablageLoading = false;
     }
   },
 

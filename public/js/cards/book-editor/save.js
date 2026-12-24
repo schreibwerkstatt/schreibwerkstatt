@@ -21,7 +21,7 @@ import { isNoChange } from '../../editor/shared/save-pipeline.js';
 import { isOfflineError } from './blocks.js';
 import { replaceBlocksByBid } from './conflict.js';
 import { isEmptyManuscript } from '../../editor/shared/empty-content.js';
-import { classifySaveError } from '../../editor/notebook/save-errors.js';
+import { classifySaveError, isRetryableSaveError } from '../../editor/notebook/save-errors.js';
 import { trackUsageEvent } from '../../usage-event.js';
 
 // Wie lange der „gespeichert"-Status am Block/Outline-Punkt stehen bleibt.
@@ -233,10 +233,12 @@ export const bookEditorSaveMethods = {
     } catch (e) {
       // Nutzungs-Event nur beim ersten Fehler des Blocks, nicht je Retry.
       if (!failedBefore) trackUsageEvent('save.failed', { editor: 'book', reason: isOfflineError(e) ? 'network' : classifySaveError(e) });
-      if (isOfflineError(e) || e?.status >= 500 || e?.status === 429) {
-        // Kein Netz bzw. Server vorübergehend weg: der Stand liegt als Entwurf,
-        // der Online-Retry (drafts.js#_retryOfflineBlocks) speichert ihn nach —
-        // bei `online`/Fokus und, falls der Browser online bleibt, per Backoff.
+      if (isOfflineError(e) || (typeof e?.status === 'number' && isRetryableSaveError(classifySaveError(e)))) {
+        // Kein Netz, Server vorübergehend weg (5xx/429) oder abgemeldet (401,
+        // Session-Banner): der Stand liegt als Entwurf, der Online-Retry
+        // (drafts.js#_retryOfflineBlocks) speichert ihn nach — bei `online`/Fokus
+        // und, falls der Browser online bleibt, per Backoff. Gleiche Klassen wie
+        // im Notebook-Editor (save-errors.js#isRetryableSaveError).
         block.offline = true;
         this._writeBlockDraft(block);
         this._scheduleOfflineRetry?.();

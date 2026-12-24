@@ -4,6 +4,7 @@
 
 const { db } = require('../connection');
 const { isoAddDays } = require('../../lib/local-date');
+const { qMarks } = require('../../lib/validate');
 
 const _stmtAdminEmails = db.prepare(`SELECT email FROM app_users WHERE global_role = 'admin'`);
 
@@ -12,7 +13,7 @@ function _excluded(includeAdmins) {
 }
 
 function _events(names, fromIso, toIso) {
-  const ph = names.map(() => '?').join(',');
+  const ph = qMarks(names);
   return db.prepare(`
     SELECT user_email, book_id, event, source, meta_json, created_at
       FROM usage_events

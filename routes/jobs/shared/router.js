@@ -5,7 +5,7 @@ const { lastDoneJobRun } = require('../../../db/job-runs');
 const { toIntId, inClause } = require('../../../lib/validate');
 const { jobs } = require('./state');
 const { jobView, queueItems, BOOK_SYSTEM_JOB_TYPES } = require('./serialize');
-const { guardBook, sessionEmail } = require('../../../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../../../lib/acl');
 const { setContext } = require('../../../lib/log-context');
 const {
   cancelJob, findActiveJobId, fmtTok, fmtDuration,
@@ -128,9 +128,8 @@ sharedRouter.get('/active', (req, res) => {
   if (!type || !entityId) return res.status(400).json({ error_code: 'TYPE_ENTITY_REQUIRED' });
   let userEmail = sessionEmail(req);
   if (BOOK_SYSTEM_JOB_TYPES.has(type)) {
-    const bookId = toIntId(book_id);
-    if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-    if (!guardBook(req, res, bookId, 'viewer')) return;
+    const bookId = requireBook(req, res, book_id, 'viewer');
+    if (!bookId) return;
     userEmail = null;
   }
   const jobId = findActiveJobId(type, entityId, userEmail);

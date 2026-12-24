@@ -12,6 +12,8 @@
 
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
+const { parseJsonCol } = require('../lib/json-col');
+const { intOrNull } = require('../lib/coerce');
 
 // Figuren gehoeren einem User (`figures.user_email`), der Lauf-Kopf ist pro
 // (Buch, User) gespeichert — also ersetzt ein Lauf nur die Zeilen der eigenen
@@ -75,7 +77,6 @@ function _safeChapterId(id) { return id != null && _stmtChapterExists.get(id) ? 
 // nicht verwerfen — ihre Zeile faellt einfach weg.
 const _stmtFigureExists = db.prepare('SELECT 1 FROM figures WHERE id = ? AND book_id = ? AND user_email IS ?');
 
-const _num = v => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Math.round(Number(v)) : null));
 
 /**
  * Full-Replace des Alters-Index eines Buchs fuer die Figuren eines Users.
@@ -90,27 +91,27 @@ const replaceFigureAges = db.transaction((bookId, userEmail, { rows = [], scan =
 
   let belegeTotal = 0, mitAlter = 0;
   for (const r of rows) {
-    const figureId = _num(r.figure_id);
+    const figureId = intOrNull(r.figure_id);
     if (figureId == null || !_stmtFigureExists.get(figureId, bookId, em)) continue;
     _stmtInsAge.run({
       figure_id: figureId,
       book_id: bookId,
-      alter_von: _num(r.alter_von),
-      alter_bis: _num(r.alter_bis),
-      bezugsjahr_von: _num(r.bezugsjahr_von),
-      bezugsjahr_bis: _num(r.bezugsjahr_bis),
-      geburtsjahr: _num(r.geburtsjahr),
-      gerechnet: _num(r.gerechnet),
+      alter_von: intOrNull(r.alter_von),
+      alter_bis: intOrNull(r.alter_bis),
+      bezugsjahr_von: intOrNull(r.bezugsjahr_von),
+      bezugsjahr_bis: intOrNull(r.bezugsjahr_bis),
+      geburtsjahr: intOrNull(r.geburtsjahr),
+      gerechnet: intOrNull(r.gerechnet),
       geburtsjahr_quelle: r.geburtsjahr_quelle || null,
       quelle: r.quelle || null,
       konfidenz: Number.isFinite(Number(r.konfidenz)) ? Number(r.konfidenz) : 0,
       widerspruch_json: r.widerspruch ? JSON.stringify(r.widerspruch) : null,
       begruendung: r.begruendung || null,
     });
-    if (_num(r.alter_von) != null) mitAlter++;
+    if (intOrNull(r.alter_von) != null) mitAlter++;
     let i = 0;
     for (const b of (r.belege || [])) {
-      const wert = _num(b.wert);
+      const wert = intOrNull(b.wert);
       const zitat = typeof b.zitat === 'string' ? b.zitat.trim() : '';
       if (wert == null || !zitat) continue;
       if (!['alter', 'geburtsjahr', 'todesjahr'].includes(b.art)) continue;
@@ -119,10 +120,10 @@ const replaceFigureAges = db.transaction((bookId, userEmail, { rows = [], scan =
         book_id: bookId,
         art: b.art,
         wert,
-        bezugsjahr: _num(b.bezugsjahr),
+        bezugsjahr: intOrNull(b.bezugsjahr),
         zitat: zitat.slice(0, 400),
-        page_id: _safePageId(_num(b.page_id)),
-        chapter_id: _safeChapterId(_num(b.chapter_id)),
+        page_id: _safePageId(intOrNull(b.page_id)),
+        chapter_id: _safeChapterId(intOrNull(b.chapter_id)),
         unsicher: b.unsicher ? 1 : 0,
         begruendung: b.begruendung ? String(b.begruendung).slice(0, 400) : null,
         sort_order: i++,
@@ -135,9 +136,9 @@ const replaceFigureAges = db.transaction((bookId, userEmail, { rows = [], scan =
     book_id: bookId,
     user_email: userEmail || '',
     content_sig: scan.content_sig || null,
-    age_version: _num(scan.age_version) ?? 0,
+    age_version: intOrNull(scan.age_version) ?? 0,
     model: scan.model || null,
-    figuren_total: _num(scan.figuren_total) ?? 0,
+    figuren_total: intOrNull(scan.figuren_total) ?? 0,
     mit_alter: mitAlter,
     belege_total: belegeTotal,
     embed_used: scan.embed_used ? 1 : 0,
@@ -204,7 +205,7 @@ function listFigureAges(bookId, userEmail) {
     geburtsjahr_quelle: r.geburtsjahr_quelle,
     quelle: r.quelle,
     konfidenz: r.konfidenz,
-    widerspruch: r.widerspruch_json ? (() => { try { return JSON.parse(r.widerspruch_json); } catch { return null; } })() : null,
+    widerspruch: parseJsonCol(r.widerspruch_json),
     begruendung: r.begruendung,
     scanned_at: r.scanned_at,
     belege: byFig.get(r.figure_id) || [],
@@ -235,8 +236,7 @@ function listAnalysedBirthYears(bookId, userEmail) {
   `).all(bookId, userEmail || null);
   const out = new Map();
   for (const r of rows) {
-    let w = null;
-    try { w = r.widerspruch_json ? JSON.parse(r.widerspruch_json) : null; } catch { w = null; }
+    const w = parseJsonCol(r.widerspruch_json);
     if (Array.isArray(w) && w.some(x => x?.typ === 'geburtsjahrText')) continue;
     out.set(r.figure_id, r.geburtsjahr);
   }

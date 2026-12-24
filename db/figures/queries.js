@@ -4,6 +4,7 @@ const { computeFigureYears } = require('../../lib/figure-years');
 const { listFigureAliasesByFigure } = require('./aliases');
 const { chapterIdByName } = require('../write-helpers');
 const { subjectParts } = require('../../lib/world-fact-subject');
+const { parseJsonCol, parseJsonArray } = require('../../lib/json-col');
 require('../migrations');
 
 /** Figuren eines Kapitels laden — gleiche Quelle wie die Figurenliste
@@ -325,7 +326,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       beschreibung: r.beschreibung,
       machtverhaltnis: r.machtverhaltnis ?? null,
       naehe: r.naehe ?? null,
-      belege: _parseJsonArray(r.belege),
+      belege: parseJsonArray(r.belege),
       origin: r.origin,
     });
   }
@@ -370,7 +371,7 @@ function listFigurenWithDetails(bookId, userEmail) {
   const weltFaktenFor = (f) => {
     const seenName = new Set();
     const hit = new Set();
-    for (const n of [f.name, f.kurzname, ..._parseJsonArray(f.weitere_namen)]) {
+    for (const n of [f.name, f.kurzname, ...parseJsonArray(f.weitere_namen)]) {
       const k = _nn(n);
       if (!k || seenName.has(k)) continue;
       seenName.add(k);
@@ -392,7 +393,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       manually_edited: !!f.manually_edited,
       name: f.name,
       kurzname: f.kurzname,
-      weitere_namen: _parseJsonArray(f.weitere_namen),
+      weitere_namen: parseJsonArray(f.weitere_namen),
       aliases: aliasMap.get(f.id) || [],
       ist_erzaehler: !!f.ist_erzaehler,
       typ: f.typ,
@@ -413,7 +414,7 @@ function listFigurenWithDetails(bookId, userEmail) {
       arc: _parseArc(f.arc),
       erste_erwaehnung: f.erste_erwaehnung || null,
       erste_erwaehnung_page_id: f.erste_erwaehnung_page_id || null,
-      schluesselzitate: _parseJsonArray(f.schluesselzitate),
+      schluesselzitate: parseJsonArray(f.schluesselzitate),
       eigenschaften: tagMap[f.id] || [],
       kapitel: kapitelFor(f.id),
       seiten: seitenMap[f.fig_id] || [],
@@ -436,22 +437,13 @@ function listFigurenWithDetails(bookId, userEmail) {
 
 /** JSON-Spalte, die ein Array halten soll. Kaputtes JSON ist kein Grund, die
  *  ganze Figur fallenzulassen — es fehlt dann eben die Liste. */
-function _parseJsonArray(raw) {
-  if (!raw) return [];
-  try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : [];
-  } catch { return []; }
-}
-
 /** Entwicklungsbogen aus der `arc`-Spalte. Alt-Daten hielten dort einen flachen
  *  String statt JSON — der wird als „Ende" gelesen, statt verloren zu gehen.
  *  Ein Bogen ohne jeden Inhalt ist `null`, damit die Karte auf das flache
  *  `entwicklung`-Feld zurueckfaellt. */
 function _parseArc(raw) {
   if (!raw) return null;
-  let arc = null;
-  try { arc = JSON.parse(raw); } catch { arc = null; }
+  let arc = parseJsonCol(raw);
   if (arc === null && typeof raw === 'string') arc = { typ: '', anfang: '', wendepunkte: [], ende: raw };
   const hatInhalt = arc && (arc.anfang || arc.ende || arc.typ
     || (Array.isArray(arc.wendepunkte) && arc.wendepunkte.length));
@@ -464,5 +456,6 @@ module.exports = {
   rebuildFigureAppearances,
   getChapterFigureRelations,
   getFigureWithDetails,
-  parseJsonArray: _parseJsonArray,
+  // Re-Export für die Komplettanalyse (job-erzaehlprofil.js); Quelle lib/json-col.js.
+  parseJsonArray,
 };

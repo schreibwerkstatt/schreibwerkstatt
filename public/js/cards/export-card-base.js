@@ -18,6 +18,7 @@
 import { startPoll, isCancelledJob } from './job-helpers.js';
 import { downloadHref, downloadBlob, fetchJson } from '../utils.js';
 import { loadToken } from './book-guard.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { isChapterItem } from '../book/tree/chapter-items.js';
 
 // ── Scope-Auswahl (Buch/Kapitel/Seite) ───────────────────────────────────────
@@ -332,7 +333,7 @@ export function exportJobSlice(cfg) {
             return;
           }
           this.exportError = job.error
-            ? window.__app.t(job.error, job.errorParams)
+            ? jobErrorText(job)
             : window.__app.t(`${cfg.i18nPrefix}.error.generic`);
         },
         onDone: (job) => {
@@ -385,8 +386,8 @@ export function exportJobSlice(cfg) {
 //   type       — Marker in der Exportdatei ('pdf-export-profile' | 'docx-export-profile')
 //   i18nPrefix — 'pdfExport' | 'docxExport'
 //   errorText(self, d, fallbackKey) — optional: Fehlertext aus der Server-Antwort
-//                `{ error_code, params }`. Default: `error.<CODE>` (tError),
-//                sonst der Fallback-Key des Vorgangs.
+//                `{ error_code, params }`. Default: tFetchError mit dem
+//                Fallback-Key des Vorgangs (`error.<CODE>`, sonst der Vorgang).
 function _profileNameSlug(name) {
   return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 }
@@ -401,13 +402,7 @@ export function uniqueProfileName(base, profiles) {
 }
 
 function _defaultErrorText(d, fallbackKey) {
-  const app = window.__app;
-  if (d?.error_code) {
-    const key = 'error.' + d.error_code;
-    const msg = app.t(key, d.params);
-    if (msg !== key) return msg;
-  }
-  return app.t(fallbackKey, d?.params);
+  return tFetchError({ body: d }, { fallback: fallbackKey });
 }
 
 export function profileTransferSlice(cfg) {

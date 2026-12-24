@@ -10,7 +10,7 @@
 const { foldWord } = require('../../../lib/figure-age');
 const { updateJob } = require('./jobs');
 const { loadOrderedBookContents, loadPageContents } = require('./loader');
-const { htmlToTextForPrompt } = require('./ai');
+const { htmlToTextForPrompt, isAiTruncated } = require('./ai');
 const { bookTextOpts } = require('./section-reader');
 
 /** Prompt-Text je Abschnitt des Buchs (Lesereihenfolge), einzeilig. */
@@ -82,7 +82,7 @@ async function askInBundles(queue, { jobId, statusText, logLabel, logger, throwI
     try {
       result = await ask(bundle, from, to);
     } catch (e) {
-      if (e?.message === 'job.error.aiTruncated' && bundle.length > 1) {
+      if (isAiTruncated(e) && bundle.length > 1) {
         const mid = Math.ceil(bundle.length / 2);
         queue.unshift(bundle.slice(0, mid), bundle.slice(mid));
         logger.warn(`${logLabel}: Bündel mit ${bundle.length} Einträgen am Output-Cap abgeschnitten – wird geteilt.`);

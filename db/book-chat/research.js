@@ -5,8 +5,8 @@
 
 const { db } = require('../connection');
 const { worldEntityStmt } = require('../research-items');
+const { qMarks } = require('../../lib/validate');
 
-const _in = (ids) => ids.map(() => '?').join(',');
 
 const _stmtCountActive = db.prepare('SELECT COUNT(*) AS n FROM research_items WHERE book_id = ? AND archived = 0');
 
@@ -30,7 +30,7 @@ function listResearchItemsFiltered(bookId, { kind = null, status = null, ids = n
   if (status) { where.push('ri.status = ?'); vals.push(status); }
   if (Array.isArray(ids)) {
     if (!ids.length) return { total: 0, rows: [] };
-    where.push(`ri.id IN (${_in(ids)})`);
+    where.push(`ri.id IN (${qMarks(ids)})`);
     vals.push(...ids);
   }
   const sqlWhere = where.join(' AND ');
@@ -50,7 +50,7 @@ function listResearchItemsFiltered(bookId, { kind = null, status = null, ids = n
 function researchTagsByItem(ids) {
   const out = new Map();
   if (!ids.length) return out;
-  for (const t of db.prepare(`SELECT item_id, tag FROM research_item_tags WHERE item_id IN (${_in(ids)})`).all(...ids)) {
+  for (const t of db.prepare(`SELECT item_id, tag FROM research_item_tags WHERE item_id IN (${qMarks(ids)})`).all(...ids)) {
     if (!out.has(t.item_id)) out.set(t.item_id, []);
     out.get(t.item_id).push(t.tag);
   }
@@ -61,7 +61,7 @@ function researchTagsByItem(ids) {
 function researchUrlsByItem(ids) {
   const out = new Map();
   if (!ids.length) return out;
-  for (const u of db.prepare(`SELECT item_id, url FROM research_item_urls WHERE item_id IN (${_in(ids)}) ORDER BY item_id, position, id`).all(...ids)) {
+  for (const u of db.prepare(`SELECT item_id, url FROM research_item_urls WHERE item_id IN (${qMarks(ids)}) ORDER BY item_id, position, id`).all(...ids)) {
     if (!out.has(u.item_id)) out.set(u.item_id, []);
     out.get(u.item_id).push(u.url);
   }
@@ -101,7 +101,7 @@ function researchItemMeta(bookId, ids) {
   return new Map(
     db.prepare(
       `SELECT id, kind, COALESCE(NULLIF(title,''), doc_name) AS title, doc_name
-         FROM research_items WHERE book_id = ? AND id IN (${_in(ids)})`
+         FROM research_items WHERE book_id = ? AND id IN (${qMarks(ids)})`
     ).all(bookId, ...ids).map(r => [r.id, r])
   );
 }

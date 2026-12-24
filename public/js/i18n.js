@@ -191,14 +191,50 @@ export function tErrorRaw(response) {
  *  - HTTP-Status ohne Antwort-Body       → common.unknownError
  *  - sonst (eigener `new Error(text)`)   → dessen Message
  *  Nie die rohe `HTTP 502`- oder „Failed to fetch"-Message: kein Satz für den
- *  User und nicht übersetzt. */
-export function tFetchError(err) {
+ *  User und nicht übersetzt.
+ *
+ *  Optionen für den Fehlertext einer Aktion (Speichern, Laden, Anlegen …):
+ *  - `namespaces`: Key-Präfixe der Karte, vor `error.*` geprüft
+ *                  (z.B. `['pdfExport.error']` → `pdfExport.error.CODE`)
+ *  - `fallback`:   Key des Aktions-Satzes. Gesetzt gilt: bekannter Code → sein
+ *                  Text (mit params), alles andere — unbekannter Code, Netzfehler,
+ *                  Antwort ohne Code — → der Aktions-Satz statt eines allgemeinen. */
+export function tFetchError(err, { fallback = null, namespaces = [] } = {}) {
+  if (fallback || namespaces.length) {
+    const code = err?.body?.error_code || err?.code || null;
+    const params = err?.body?.params || {};
+    if (code) {
+      for (const ns of namespaces) {
+        const key = `${ns}.${code}`;
+        const msg = tRaw(key, params);
+        if (msg !== key) return msg;
+      }
+      const msg = _errorCodeText(code, params);
+      if (msg != null) return msg;
+    }
+    if (fallback) return tRaw(fallback, params);
+  }
   if (!err) return tRaw('common.unknownError');
   if (err.body) return tErrorRaw(err.body);
   if (err.code) return _errorCodeText(err.code, null) ?? tRaw('common.unknownError');
   if (err.status === 0 || err.name === 'TypeError') return tRaw('common.networkError');
   if (typeof err.status === 'number') return tRaw('common.unknownError');
   return err.message || tRaw('common.unknownError');
+}
+
+/** Fehlertext eines gescheiterten Jobs: `job.error` ist ein i18n-Key (failJob/
+ *  i18nError, routes/jobs/shared/jobs.js) mit `job.errorParams`. Ohne Key (Job
+ *  verschwunden, Fehler ohne Text) der Satz der Aktion (`fallbackKey`). */
+export function jobErrorText(job, fallbackKey = 'common.unknownError') {
+  return tRaw(job?.error || fallbackKey, job?.errorParams || {});
+}
+
+/** `t()` ausserhalb einer Alpine-Komponente (Modul-Helfer, gespreadete Methoden
+ *  ohne eigenes `t`): dieselbe Übersetzung wie `$app.t` — reaktiv auf Sprach- und
+ *  Begriffswechsel, weil sie `$store.shell` liest —, ohne den Root zu brauchen.
+ *  Vor dem Alpine-Start übersetzt sie mit den geladenen Modul-Texten. */
+export function tLive(key, params) {
+  return i18nMethods.t.call({ $store: { shell: globalThis.Alpine?.store?.('shell') } }, key, params);
 }
 
 // Alpine-Methoden: `t` referenziert `this.$store.shell.uiLocale`, damit Alpine bei Sprachwechsel re-evaluiert.

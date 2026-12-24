@@ -20,13 +20,12 @@
 
 const express = require('express');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const { resolvePageBookId, resolveChapterBookId } = require('../lib/content-ownership');
 const { canonicalIdeeAnchor } = require('../lib/idee-anchor');
 const { recordUsageEvent } = require('../lib/usage-events');
 const { IDEE_STATUSES, IDEE_OPEN_STATUSES, IDEE_SOURCES_MAX, isIdeeStatus, isIdeaLinkKind, normalizeIdeeSource } = require('../lib/ideen-status');
 const { getBookIdeenStages, setBookIdeenStages } = require('../db/book-settings');
-const { setContext } = require('../lib/log-context');
 const ideenDb = require('../db/ideen');
 const { rewrittenIdeenIds } = require('../lib/ideen-rewritten');
 const ideenCheck = require('../db/ideen-check');
@@ -58,7 +57,6 @@ function _ownedIdee(req, res) {
   if (!id) { res.status(400).json({ error_code: 'INVALID_ID' }); return null; }
   const row = ideenDb.getIdeeOwned(id, userEmail);
   if (!row) { res.status(404).json({ error_code: 'IDEE_NOT_FOUND' }); return null; }
-  setContext({ book: row.book_id });
   if (!guardBook(req, res, row.book_id, 'editor')) return null;
   return { ...row, userEmail };
 }
@@ -70,7 +68,6 @@ router.get('/counts', (req, res) => {
   const bookId = toIntId(req.query.book_id);
   const kind = req.query.kind === 'chapter' ? 'chapter' : 'page';
   if (!bookId)    return res.status(400).json({ error_code: 'INVALID_ID' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   res.json(ideenDb.openIdeenCounts(bookId, userEmail, kind));
 });
@@ -96,7 +93,6 @@ router.get('/board', async (req, res) => {
   const userEmail = sessionEmail(req);
   const bookId = toIntId(req.query.book_id);
   if (!bookId)    return res.status(400).json({ error_code: 'INVALID_ID' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   const board = buildIdeenBoard(bookId, userEmail);
   // Prüf-Filter «potenziell veraltet»: offene Abschnitts-Ideen, deren Abschnitt
@@ -113,10 +109,8 @@ router.get('/board', async (req, res) => {
 // die ohne Board-Request auskommen muss. Buchweit, nicht user-privat: die
 // Stufen sind eine Eigenschaft des Buches, die Ideen darauf gehoeren dem User.
 router.get('/stages', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'editor', 'INVALID_ID');
+  if (!bookId) return;
   res.json({ stages: getBookIdeenStages(bookId) });
 });
 
@@ -128,7 +122,6 @@ router.put('/stages', jsonBody, (req, res) => {
   const bookId = toIntId(req.body?.book_id);
   if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
   if (!Array.isArray(req.body?.stages)) return res.status(400).json({ error_code: 'INVALID_STATUS' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   const stages = setBookIdeenStages(bookId, req.body.stages);
   logger.info(`[ideen] stufen book=${bookId} aktiv=${stages.join(',')}`);
@@ -146,7 +139,6 @@ router.put('/order', jsonBody, (req, res) => {
   if (!ids || !ids.length || ids.some(id => !id) || new Set(ids).size !== ids.length) {
     return res.status(400).json({ error_code: 'ORDER_REQ' });
   }
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   if (!ideenDb.reorderIdeen(bookId, userEmail, ids)) return res.status(400).json({ error_code: 'ORDER_MISMATCH' });
   res.json({ ok: true });
@@ -157,7 +149,6 @@ router.get('/link-targets', (req, res) => {
   const userEmail = sessionEmail(req);
   const bookId = toIntId(req.query.book_id);
   if (!bookId)    return res.status(400).json({ error_code: 'INVALID_ID' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   res.json(ideenDb.listIdeaLinkTargets(bookId, userEmail));
 });
@@ -177,7 +168,6 @@ router.get('/links', (req, res) => {
   const targetKind = req.query.target_kind;
   if (!bookId)    return res.status(400).json({ error_code: 'INVALID_ID' });
   if (!isIdeaLinkKind(targetKind)) return res.status(400).json({ error_code: 'INVALID_LINK_KIND' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   const map = ideenDb.ideaLinksByTarget(targetKind, bookId, userEmail);
   res.json({ target_kind: targetKind, links: Object.fromEntries(map) });
@@ -199,7 +189,6 @@ router.get('/', (req, res) => {
   if (!bookId) {
     return res.status(404).json({ error_code: pageId ? 'PAGE_NOT_FOUND' : 'CHAPTER_NOT_FOUND' });
   }
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   res.json(ideenDb.listIdeenForScope(kind, scopeId, userEmail));
 });
@@ -257,7 +246,6 @@ router.post('/', jsonBody, async (req, res) => {
   // fallen, nie die Idee. Neu angelegt: `source` (eine). Undo eines Löschens:
   // `restore.sources` (alle, samt Zeitpunkt — auch die zusammengeführter Ideen).
   const sources = _parseSources(req.body, restore);
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
 
   // Cross-Check: page/chapter muss zum Buch gehoeren.

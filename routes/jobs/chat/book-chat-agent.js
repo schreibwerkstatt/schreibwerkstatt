@@ -12,7 +12,7 @@ const { isTagebuchBook } = require('../../../lib/buchtyp');
 const { getPrompts, getBookPrompts, getFiguren, getLatestReview } = require('../shared');
 const { executeTool, validateFinalAnswerCitations } = require('../chat-tools');
 const { MAX_FINAL_CITATIONS } = require('../chat-tools/citations');
-const { makeAgenticChatJob } = require('../agentic-chat');
+const { makeAgenticChatJob, recordFinalAnswer } = require('../agentic-chat');
 const { prepareChatTools } = require('../chat-tools/select');
 const { maxToolIterFor, agentLimits } = require('../agentic-chat/limits');
 const embed = require('../../../lib/embed');
@@ -69,23 +69,11 @@ async function _consumeFinalAnswer(finalUse, ctx, toolLog, iterNum, logger) {
       invalidCount = 1;
     }
   }
-  toolLog.push({
-    name: 'final_answer',
-    input: {
-      antwort_chars: antwort.length,
-      ...(zitate ? { zitate_count: zitate.length } : {}),
-    },
-    ok: true,
-    durationMs: 0,
-    resultBytes: antwort.length,
-    truncated: false,
-    iter: iterNum,
-    ...(citationValidation ? {
-      citation_validation: citationValidation,
-      citations_invalid: invalidCount,
-    } : {}),
+  recordFinalAnswer(toolLog, logger, antwort, iterNum, {
+    input: zitate ? { zitate_count: zitate.length } : {},
+    entry: citationValidation ? { citation_validation: citationValidation, citations_invalid: invalidCount } : {},
+    logNote: ` zitate=${zitate?.length || 0} invalid=${invalidCount}`,
   });
-  logger.info(`tool=final_answer antwort_chars=${antwort.length} zitate=${zitate?.length || 0} invalid=${invalidCount} iter=${iterNum} (terminal)`);
   if (zitate && zitate.length) ctx.citations = _buildCitations(zitate, citationValidation, ctx.bookId);
   return JSON.stringify({ antwort });
 }
@@ -280,10 +268,7 @@ const runBookChatJobAgent = makeAgenticChatJob({
       tools,
       maxToolIter,
       tokenBudget: _bookChatTokenBudget(aiCfg),
-      toolResultCap: limits.toolResultCap,
-      inputTokenCap: limits.inputTokenCap,
-      maxToolsPerRound: limits.maxToolsPerRound,
-      roundResultCapChars: limits.roundResultCapChars,
+      ...limits, // toolResultCap, maxToolsPerRound, roundResultCapChars, inputTokenCap
       userPreamble,
       cacheHistory: true,
       forceFinalInstruction: BOOK_CHAT_FORCE_FINAL_INSTRUCTION,

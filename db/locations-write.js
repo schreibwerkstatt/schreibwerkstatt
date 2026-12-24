@@ -21,22 +21,18 @@ const logger = require('../logger');
 const { matchLocations, normLocName, locationHintKey } = require('../lib/entity-match');
 const { manualFieldSet } = require('./location-fields');
 const { listLocationAliasesByLocation, foldIncomingAliases } = require('./location-aliases');
+const { numOrNull } = require('../lib/coerce');
 
 // Geo-Koordinate als Number normalisieren. Fremd-Input (Nominatim / Marker-Drag)
 // → null bei NaN/leer. Breite wird geklemmt, Länge auf [-180, 180) umgerechnet:
 // Leaflet liefert auf den Welt-Kopien jenseits der Datumsgrenze Werte wie 190,
 // die denselben Punkt meinen wie -170 — Klemmen setzte ihn auf 180.
-function _num(v) {
-  if (v == null || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
 function _lat(v) {
-  const n = _num(v);
+  const n = numOrNull(v);
   return n == null ? null : Math.max(-90, Math.min(90, n));
 }
 function _lng(v) {
-  const n = _num(v);
+  const n = numOrNull(v);
   if (n == null) return null;
   if (n >= -180 && n < 180) return n;
   return ((n + 180) % 360 + 360) % 360 - 180;

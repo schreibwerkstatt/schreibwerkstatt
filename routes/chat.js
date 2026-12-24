@@ -278,7 +278,6 @@ function loadVorschlagForPatch(req, res) {
     WHERE cm.id = ? AND cs.user_email = ?
   `).get(msgId, userEmail);
   if (!row) { res.status(404).json({ error_code: 'MESSAGE_NOT_FOUND' }); return null; }
-  setContext({ book: row.book_id });
   if (!guardBook(req, res, row.book_id, 'lektor')) return null;
 
   const vorschlaege = row.vorschlaege ? JSON.parse(row.vorschlaege) : [];
@@ -348,7 +347,6 @@ router.patch('/message/:id/feedback', jsonBody, (req, res) => {
   if (!(raw === null || raw === 1 || raw === -1)) return res.status(400).json({ error_code: 'FEEDBACK_INVALID' });
   const msg = chatQuality.getOwnedMessage(msgId, sessionEmail(req));
   if (!msg) return res.status(404).json({ error_code: 'MESSAGE_NOT_FOUND' });
-  setContext({ book: msg.book_id });
   if (!guardBook(req, res, msg.book_id, 'viewer')) return;
   if (msg.role !== 'assistant') return res.status(400).json({ error_code: 'FEEDBACK_NOT_ASSISTANT' });
   chatQuality.setFeedback(msgId, raw);

@@ -1,7 +1,7 @@
 // Profil-Verwaltung der Datei-Export-Karten mit eigenen Profilen (PDF, DOCX):
 // Laden (erstes Öffnen legt ein Standard-Profil an), Wählen, Anlegen (auch als
 // Klon oder aus einer Teilkonfiguration), Löschen, als Standard setzen.
-// Server-Gegenstück: db/export-profiles.js. Speichern bleibt in der Karte — PDF
+// Server-Gegenstück: routes/export-profiles.js. Speichern bleibt in der Karte — PDF
 // speichert Umschlag-Daten mit und führt eine Ungespeichert-Marke.
 //
 // Optionen:
@@ -18,16 +18,16 @@
 // newProfileName, cloneFromId, creating, exportError, `_selectSeq`, `_formMounted`
 // und `_unmountFormThen(fn)`.
 
+import { fetchJson } from '../utils/net.js';
+
 export function exportProfileSlice({ base, prefix, errorText }) {
   const t = (key) => window.__app.t(key);
   return {
     async loadProfiles() {
       try {
-        const r = await fetch(`${base}/profiles`);
-        // 5xx/Netzfehler ≠ „noch keine Profile" — sonst legte jedes Öffnen ein
-        // weiteres Standard-Profil an.
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        const d = await r.json();
+        // 5xx/Netzfehler ≠ „noch keine Profile" (fetchJson wirft) — sonst legte
+        // jedes Öffnen ein weiteres Standard-Profil an.
+        const d = await fetchJson(`${base}/profiles`);
         this.profiles = d.profiles || [];
         if (!this.profiles.length) {
           // Erstes Öffnen: ein Standard-Profil anlegen (Server nutzt defaultConfig).

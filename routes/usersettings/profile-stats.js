@@ -14,6 +14,7 @@ const logger = require('../../logger');
 const { sessionEmail } = require('../../lib/acl');
 const contentStore = require('../../lib/content-store');
 const { listSprints } = require('../../db/writing-sprints');
+const { qMarks } = require('../../lib/validate');
 
 /** Eigene Buecher des Users (role=owner), bereinigt um Buecher mit
  *  book_settings.exclude_from_stats=1 (z.B. Testbuecher). Basis fuer beide
@@ -33,7 +34,7 @@ function accessibleBooksForStats(email) {
 
 function _withoutExcluded(ids) {
   if (!ids.length) return ids;
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   const excluded = new Set(
     db.prepare(`SELECT book_id FROM book_settings WHERE exclude_from_stats = 1 AND book_id IN (${ph})`)
       .all(...ids).map(r => r.book_id)
@@ -57,7 +58,7 @@ function register(router) {
     const empty = { books: 0, chapters: 0, pages: 0, chars: 0, words: 0, unique_words: 0, tok: 0, writing_seconds: 0, lektorat_seconds: 0, today_writing_seconds: 0, daily_goal_minutes: goalMin, by_hour: [], books_detail: [], lektorat: null };
     if (!owned.length) return res.json(empty);
     try {
-      const ph = owned.map(() => '?').join(',');
+      const ph = qMarks(owned);
       const content = db.prepare(`
         SELECT COALESCE(SUM(chars), 0) AS chars,
                COALESCE(SUM(words), 0) AS words,
@@ -252,7 +253,7 @@ function register(router) {
     }
     if (!owned.length) return res.json({ history: [], writing: [], lektorat: [], sessions: [], hours: [], sprints, languages: {} });
     try {
-      const ph = owned.map(() => '?').join(',');
+      const ph = qMarks(owned);
       const history = db.prepare(`
         SELECT book_id, recorded_at, chars, words, tok, page_count, chapter_count, unique_words,
                avg_sentence_len, avg_lix, avg_flesch_de, imported_chars, imported_words, imported_pages

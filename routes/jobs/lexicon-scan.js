@@ -16,9 +16,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  startBookJob,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, jobAbortSignal } = require('./shared');
 const contentStore = require('../../lib/content-store');
 const lexiconDb = require('../../db/lexicon');
 const { analyzeBook, LEXICON_VERSION, MATTR_WINDOW } = require('../../lib/lexicon');
@@ -67,7 +65,7 @@ function _buildFreqJson(freq) {
 
 async function runLexiconScanJob(jobId, bookId, userEmail, opts = {}) {
   const log = makeJobLogger('lexicon-scan', userEmail, bookId, jobId);
-  const signal = jobAbortControllers.get(jobId)?.signal;
+  const signal = jobAbortSignal(jobId);
   const ctx = { userEmail };
   try {
     updateJob(jobId, { statusText: 'job.phase.lexiconPages' });

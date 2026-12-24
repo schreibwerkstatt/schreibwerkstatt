@@ -11,10 +11,9 @@
 
 import { figurMergeMessage } from './figur-merge.js';
 import { sendJson } from '../utils/net.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, tLive } from '../i18n.js';
 
 // Texte über den Root (`window.__app.t`) — wie figur-merge.js.
-const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 
 // Pro Gattung: Endpunkt-Basis, Listen-Feld der GET-Antwort, Namensfeld, Body-
 // Schlüssel des POST und das Feld in `Alpine.store('catalog')`. Die `id` ist bei
@@ -36,8 +35,8 @@ export function mergeEntryName(kind, entry) {
 /** Rückfrage (appConfirm). `true` = weiter. */
 export function confirmEntityMerge(sourceName, targetName) {
   return window.__app.appConfirm({
-    message: _t('merge.confirm', { source: sourceName, target: targetName }),
-    confirmLabel: _t('merge.button'),
+    message: tLive('merge.confirm', { source: sourceName, target: targetName }),
+    confirmLabel: tLive('merge.button'),
     danger: true,
   });
 }
@@ -59,7 +58,7 @@ export function entityMergeMessage(kind, data, src, tgt) {
   if (kind === 'figur') return figurMergeMessage(data, src, tgt);
   // `moved` zählt die umgehängten Zeilen pro Brücke — für den User genügt die Summe.
   const moved = Object.values(data?.moved || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-  return _t('merge.done', { source: src.name, target: tgt.name, n: moved });
+  return tLive('merge.done', { source: src.name, target: tgt.name, n: moved });
 }
 
 /** Kataloge nachziehen, damit die gelöschte Quelle aus den Karten verschwindet.

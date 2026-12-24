@@ -16,7 +16,7 @@ import { kapitelDashboardMethods, initialKapitelDashboardState } from './kapitel
 import { lsSet } from '../safe-storage.js';
 import { EVT } from '../events.js';
 import { loadToken } from './book-guard.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { runRowAdapter } from '../run-history.js';
 
 function emptySlot() {
@@ -203,7 +203,7 @@ export function registerKapitelReviewCard() {
             slot.status = this._formatStatus(root.t('job.cancelled'));
             return;
           }
-          slot.status = this._errorStatus(root.t(job.error, job.errorParams));
+          slot.status = this._errorStatus(jobErrorText(job));
         },
         // Das Ergebnis steht nach dem Reload im Verlauf und wird von dort als
         // aktuelle Bewertung gezeigt (kapitelReviewLatest). `slot.out` nur als
@@ -514,7 +514,7 @@ export function registerKapitelReviewCard() {
         remove(e) { return this.deleteKapitelReview(e.id); },
         badges(e) {
           const d = this.kapitelReviewNoteDelta(this.kapitelReviewCurrentHistory().findIndex(x => x.id === e.id));
-          const num = d === null ? '' : Math.abs(d).toLocaleString(Alpine.store('shell').uiLocale === 'en' ? 'en-US' : 'de-CH', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+          const num = d === null ? '' : this._numFmt({ minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(Math.abs(d));
           return [{ stars: e.review_json?.gesamtnote, tip: noteTip(e.review_json?.gesamtnote) },
             d === null ? null : { text: (d > 0 ? '+' : '−') + num, cls: `badge review-trend ${d > 0 ? 'badge-ok' : 'badge-err'}`, tip: window.__app.t('kapitelReview.trendTip') },
             { text: this.kapitelReviewScopeLabel(e) }];

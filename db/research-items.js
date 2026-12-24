@@ -22,6 +22,7 @@ const logger = require('../logger');
 const { findingsByItem, chapterPlace } = require('./research-findings');
 const { activeFigureSql } = require('./figures/active');
 const { getSoleChapterPage, getPageSoleChapter } = require('./book-chat/text');
+const { qMarks } = require('../lib/validate');
 
 // target_kind → { col, table, pk, nameCol, orderCol, refCol } für Validierung,
 // Display-JOIN und Sortierung „nach verknüpfter Entität". orderCol ist die Spalte,
@@ -53,7 +54,7 @@ function linkTarget(kind) {
 function attachRelations(items) {
   if (!items.length) return items;
   const ids = items.map(i => i.id);
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
 
   const tagRows = db.prepare(
     `SELECT item_id, tag FROM research_item_tags WHERE item_id IN (${ph}) ORDER BY tag`
@@ -168,7 +169,7 @@ function replaceUrls(itemId, urls) {
  *  geaenderter Zeilen zurueck. Aufrufer pruefen Status-Wert und Buch-Zugehoerigkeit. */
 function setItemsStatus(ids, status, userEmail) {
   if (!ids.length) return 0;
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   // Einziger Schreibweg des Status (Einzel-Edit, Sammelaktion, Recherche-Chat) —
   // darum wird der Wechsel hier geloggt, je Fundstück mit Ausgangsstufe.
   const before = db.prepare(`SELECT id, status FROM research_items WHERE id IN (${ph})`).all(...ids);
@@ -473,13 +474,12 @@ function itemIdsAtPlace(bookId, { pageId = null, chapterId = null } = {}) {
   if (chapterId) {
     const { chapterIds, pageIds } = chapterPlace(chapterId);
     if (!chapterIds.length) return [];
-    const ph = (a) => a.map(() => '?').join(',');
-    const pageClause = pageIds.length ? ` OR (l.target_kind = 'page' AND l.page_id IN (${ph(pageIds)}))` : '';
+    const pageClause = pageIds.length ? ` OR (l.target_kind = 'page' AND l.page_id IN (${qMarks(pageIds)}))` : '';
     return db.prepare(
       `SELECT DISTINCT l.item_id AS id FROM research_item_links l
          JOIN research_items ri ON ri.id = l.item_id
         WHERE ri.book_id = ?
-          AND ((l.target_kind = 'chapter' AND l.chapter_id IN (${ph(chapterIds)}))${pageClause})`
+          AND ((l.target_kind = 'chapter' AND l.chapter_id IN (${qMarks(chapterIds)}))${pageClause})`
     ).all(bookId, ...chapterIds, ...pageIds).map(r => r.id);
   }
   return [];

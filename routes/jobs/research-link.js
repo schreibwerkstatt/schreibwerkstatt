@@ -8,12 +8,9 @@ const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts, tps,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  applyTierAiOverrides,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, applyTierAiOverrides, jobAbortSignal } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { semanticLivePassages } = require('./research-passages');
 const { researchItemForLinking, researchItemLinkKeys, researchLinkCandidates } = require('../../db/research-jobs');
@@ -129,17 +126,14 @@ researchLinkRouter.post('/research-link', jsonBody, (req, res) => {
   const book_id = toIntId(req.body?.book_id);
   const item_id = toIntId(req.body?.item_id);
   if (!book_id || !item_id) return res.status(400).json({ error_code: 'INVALID_IDS' });
-  setContext({ book: book_id });
-  {
-    if (!guardBook(req, res, book_id, 'editor')) return;
-  }
+  if (!guardBook(req, res, book_id, 'editor')) return;
   const userEmail = sessionEmail(req);
   const entityKey = `${book_id}|${item_id}`;
   const existing = findActiveJobId('research-link', entityKey, userEmail);
   if (existing) return res.json({ jobId: existing, existing: true });
   const jobId = createJob('research-link', book_id, userEmail, 'job.label.researchLink', null, entityKey);
   enqueueJob(jobId, () => runResearchLinkJob(jobId, item_id, book_id, userEmail,
-    { signal: jobAbortControllers.get(jobId)?.signal }));
+    { signal: jobAbortSignal(jobId) }));
   res.json({ jobId });
 });
 

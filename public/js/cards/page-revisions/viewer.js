@@ -22,7 +22,7 @@
 // uebersetzten Satz, nie einen rohen Code.
 
 import { fetchJson } from '../../utils.js';
-import { tRaw, tnRaw } from '../../i18n.js';
+import { tnRaw, tFetchError } from '../../i18n.js';
 import { trackUsageEvent } from '../../features-usage.js';
 import { setPanelOpen } from '../../usage-sessions.js';
 import { contentRepo } from '../../repo/content.js';
@@ -80,17 +80,6 @@ const BODY_CACHE_MAX = 40;
 // Liste zu erreichen.
 const NAV_LOAD_MAX = 10;
 
-// Uebersetzter Satz zu einem Ladefehler: bekannter `error_code` → `error.<code>`,
-// sonst der Fallback-Key. Nie die rohe Fehlermeldung (`HTTP 500: …`).
-export function revisionErrorText(e, fallbackKey) {
-  const code = e?.code;
-  if (code) {
-    const key = 'error.' + code;
-    const msg = tRaw(key);
-    if (msg && msg !== key) return msg;
-  }
-  return tRaw(fallbackKey);
-}
 
 export const viewerMethods = {
   async openViewer(rev, { keepMode = false } = {}) {
@@ -135,7 +124,7 @@ export const viewerMethods = {
     } catch (e) {
       if (seq !== this._viewerSeq) return;
       console.error('[pageRevisions:viewer:load]', e);
-      this.viewerError = revisionErrorText(e, 'editor.revisions.viewer.loadFailed');
+      this.viewerError = tFetchError(e, { fallback: 'editor.revisions.viewer.loadFailed' });
     } finally {
       if (seq === this._viewerSeq) this.viewerLoading = false;
     }
@@ -338,7 +327,7 @@ export const viewerMethods = {
       this.viewerDiffLocal = local;
     } catch (e) {
       console.error('[pageRevisions:viewer:diff]', e);
-      if (current()) this.viewerDiffError = revisionErrorText(e, 'editor.revisions.viewer.diffFailed');
+      if (current()) this.viewerDiffError = tFetchError(e, { fallback: 'editor.revisions.viewer.diffFailed' });
     } finally {
       if (current()) this.viewerDiffLoading = false;
     }

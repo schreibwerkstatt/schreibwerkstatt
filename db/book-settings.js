@@ -6,6 +6,8 @@
 const { db } = require('./connection');
 const { parseDomains, serializeDomains, normalizeProfile } = require('../lib/research-profile');
 const { normalizeIdeeStages, serializeIdeeStages } = require('../lib/ideen-status');
+const { parseJsonCol } = require('../lib/json-col');
+const { qMarks } = require('../lib/validate');
 // Prepared Statements dieses Moduls sitzen auf migrierten Spalten — die
 // Migrationen muessen vor dem Anlegen gelaufen sein.
 require('./migrations');
@@ -433,7 +435,7 @@ const _updateBookSchulsystem = db.prepare(`
 function getBookSchulsystem(bookId) {
   const row = _getBookSchulsystem.get(parseInt(bookId));
   if (!row?.schulsystem_json) return null;
-  try { return JSON.parse(row.schulsystem_json); } catch { return null; }
+  return parseJsonCol(row.schulsystem_json);
 }
 
 /** Schulsystem setzen (normalisierte Form) oder mit null entfernen. */
@@ -493,7 +495,7 @@ function shelfSettingsForBooks(bookIds) {
   if (!ids.length) return new Map();
   return new Map(db.prepare(`
     SELECT book_id, is_finished, exclude_from_stats, goal_target_chars, goal_deadline
-      FROM book_settings WHERE book_id IN (${ids.map(() => '?').join(',')})
+      FROM book_settings WHERE book_id IN (${qMarks(ids)})
   `).all(...ids).map(r => [r.book_id, r]));
 }
 

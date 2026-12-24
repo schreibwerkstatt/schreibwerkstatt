@@ -13,19 +13,15 @@
 // darum auch kein Reconnect des Jobs: ohne Datei gaebe es nichts anzuhaengen.
 
 import { sendJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { checkPdfFile, uploadPdf } from '../upload-pdf.js';
 import { draftFromSource } from './fields.js';
-import { isSelectedBook } from '../cards/book-guard.js';
+import { isSelectedBook, selectedBookId } from '../cards/book-guard.js';
 
 const POLL_MS = 1500;
 
 let _pendingPdf = null;
-
-function _bookId() {
-  return window.Alpine?.store('nav')?.selectedBookId || null;
-}
 
 /** Job-Ergebnis von source-pdf-draft → Anzeige-Info ueber dem Formular. */
 export function pdfInfoFromResult(r = {}) {
@@ -53,7 +49,7 @@ export const sourcesPdfDraftMethods = {
   async startSourceFromPdf(evt) {
     const input = evt?.target || null;
     const file = input?.files?.[0];
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (input) input.value = ''; // sonst ist dieselbe Datei nicht erneut waehlbar
     if (!file || !bookId || this.srcPdfBusy) return;
     const app = window.__app;
@@ -104,7 +100,7 @@ export const sourcesPdfDraftMethods = {
         this._srcPdfIdle();
         // Abgebrochen ist kein Fehler: neutrale Statuszeile.
         if (isCancelledJob(job)) { this.srcPdfStatus = app.t('job.cancelled'); return; }
-        this.srcPdfError = app.t(job.error, job.errorParams);
+        this.srcPdfError = jobErrorText(job);
       },
       onNotFound: () => {
         this._srcPdfIdle();
@@ -177,7 +173,7 @@ export const sourcesPdfDraftMethods = {
    *  sie noch keines hat, und sie zum Pruefen im Formular oeffnen. */
   async useExistingSourceForPdf() {
     const info = this.srcPdfInfo;
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!info?.existing_source_id || !bookId || this.sourcesBusy) return;
     const id = info.existing_source_id;
     const app = window.__app;

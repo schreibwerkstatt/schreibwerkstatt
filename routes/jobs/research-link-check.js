@@ -10,11 +10,8 @@ const express = require('express');
 const { db } = require('../../db/schema');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-} = require('./shared');
+  startBookJob, jsonBody, jobAbortSignal } = require('./shared');
 const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
-const { guardBook, sessionEmail } = require('../../lib/acl');
 const { checkUrl } = require('../../lib/url-check');
 const { NOW_ISO_SQL } = require('../../db/now');
 const { throwIfAborted } = require('../../lib/abort.js');
@@ -39,7 +36,7 @@ function _urlsToCheck(bookId, itemId) {
 
 async function runResearchLinkCheckJob(jobId, bookId, itemId) {
   const logger = makeJobLogger(jobId);
-  const signal = jobAbortControllers.get(jobId)?.signal;
+  const signal = jobAbortSignal(jobId);
   try {
     const rows = _urlsToCheck(bookId, itemId);
     if (!rows.length) {
@@ -80,19 +77,16 @@ async function runResearchLinkCheckJob(jobId, bookId, itemId) {
 }
 
 router.post('/research-link-check', jsonBody, (req, res) => {
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
-  setContext({ book: bookId });
-  const itemId = req.body?.item_id != null ? toIntId(req.body.item_id) : null;
-  if (req.body?.item_id != null && !itemId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  const userEmail = sessionEmail(req);
-  const entityKey = itemId ? `${bookId}|${itemId}` : String(bookId);
-  const existing = findActiveJobId('research-link-check', entityKey, userEmail);
-  if (existing) return res.json({ jobId: existing, existing: true });
-  const jobId = createJob('research-link-check', bookId, userEmail, 'job.label.researchLinkCheck', null, entityKey);
-  enqueueJob(jobId, () => runResearchLinkCheckJob(jobId, bookId, itemId));
-  res.json({ jobId });
+  const rawItem = req.body?.item_id;
+  const itemId = rawItem != null ? toIntId(rawItem) : null;
+  startBookJob(req, res, {
+    type: 'research-link-check', minRole: 'editor', missingCode: 'BOOKID_REQ',
+    precheck: () => (rawItem != null && !itemId ? 'INVALID_ID' : null),
+    dedupId: (bookId) => (itemId ? `${bookId}|${itemId}` : bookId),
+    label: 'job.label.researchLinkCheck',
+    run: (jobId, { bookId }) => runResearchLinkCheckJob(jobId, bookId, itemId),
+  });
 });
+
 
 module.exports = { researchLinkCheckRouter: router, runResearchLinkCheckJob };

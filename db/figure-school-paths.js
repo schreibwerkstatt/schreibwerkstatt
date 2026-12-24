@@ -15,11 +15,7 @@ const { NOW_ISO_SQL } = require('./now');
 const { activeFigureSql } = require('./figures/active');
 const { figureAliasesSql } = require('./figures/aliases');
 require('./migrations');
-
-const _parse = (s, fallback) => {
-  if (!s) return fallback;
-  try { return JSON.parse(s); } catch { return fallback; }
-};
+const { parseJsonCol } = require('../lib/json-col');
 
 function _row(r) {
   if (!r) return null;
@@ -28,10 +24,10 @@ function _row(r) {
     fig_id: r.fig_id,
     weg: r.weg || null,
     einschulung_jahr: r.einschulung_jahr ?? null,
-    repetitionen: _parse(r.repetitionen_json, []),
+    repetitionen: parseJsonCol(r.repetitionen_json, []),
     source: r.source || null,
-    vorschlag: _parse(r.vorschlag_json, null),
-    klassenangaben: _parse(r.klassenangaben_json, []),
+    vorschlag: parseJsonCol(r.vorschlag_json, null),
+    klassenangaben: parseJsonCol(r.klassenangaben_json, []),
     updated_at: r.updated_at || null,
   };
 }

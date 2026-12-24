@@ -19,6 +19,7 @@ require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const costLedger = require('./cost-ledger');
 const { CHAT_SOURCED_JOB_TYPES, CHAT_JOB_KIND } = require('../lib/usage-sources');
+const { qMarks } = require('../lib/validate');
 
 const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 // Deckel fuer die Kandidaten einer Wiederholungs-Pruefung: ein User stellt in
@@ -96,7 +97,7 @@ function setFeedback(messageId, value) {
 
 function _notIn(col, set) {
   if (!set || !set.size) return { sql: '', args: [] };
-  return { sql: ` AND ${col} NOT IN (${[...set].map(() => '?').join(',')})`, args: [...set] };
+  return { sql: ` AND ${col} NOT IN (${qMarks([...set])})`, args: [...set] };
 }
 
 function _row(acc, kind) {
@@ -144,7 +145,7 @@ function chatQualityStats({ fromIso, toIso, excludedEmails = new Set() }) {
   }
 
   const exJ = _notIn('user_email', excludedEmails);
-  const types = CHAT_SOURCED_JOB_TYPES.map(() => '?').join(',');
+  const types = qMarks(CHAT_SOURCED_JOB_TYPES);
   const jobRows = db.prepare(`
     SELECT type, status, COUNT(*) AS n
       FROM job_runs

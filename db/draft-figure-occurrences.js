@@ -14,7 +14,7 @@ const { db } = require('./connection');
 // das Modul bereitet seine Statements beim Laden vor — ohne die Kette fehlt auf
 // einer noch nicht migrierten DB die Tabelle und der Require wirft.
 require('./migrations');
-const { NOW_ISO_SQL } = require('./now');
+const { NOW_ISO_SQL, dbTsMs } = require('./now');
 const { lastChunkWriteAt } = require('./semantic-chunks');
 
 // ── Schreibpfad (Full-Replace pro Draft+Kern) ──────────────────────────────
@@ -165,13 +165,6 @@ const _stmtOccMax = db.prepare(`
    WHERE d.book_id = ? AND d.user_email = ?
 `);
 
-// ISO+Z und das Alt-Format ('YYYY-MM-DD HH:MM:SS', UTC ohne Z) auf ms.
-function _tsMs(s) {
-  if (!s) return null;
-  const str = String(s);
-  const ms = Date.parse(/[TZ]/.test(str) ? str : `${str.replace(' ', 'T')}Z`);
-  return Number.isFinite(ms) ? ms : null;
-}
 
 // Zeitpunkt (ms) des juengsten erfolgreichen Anchor-Laufs; `lastJobRun` trennt
 // den Job-Zeitpunkt vom Fundstellen-Fallback (der Aufrufer braucht ihn, um
@@ -184,8 +177,8 @@ function _tsMs(s) {
 // und meldete `kernOhneText` fuer etwas, das nie gesucht wurde.
 function figurAnchorState(bookId, userEmail) {
   const bid = parseInt(bookId);
-  const runMs = _tsMs(_stmtLastRun.get(bid, userEmail)?.t);
-  const occMs = _tsMs(_stmtOccMax.get(bid, userEmail)?.t);
+  const runMs = dbTsMs(_stmtLastRun.get(bid, userEmail)?.t);
+  const occMs = dbTsMs(_stmtOccMax.get(bid, userEmail)?.t);
   return {
     lastRunMs: runMs ?? occMs ?? null,
     lastJobRunMs: runMs,
@@ -198,7 +191,7 @@ function figurAnchorState(bookId, userEmail) {
 // nicht gesucht. Billige updated_at-Heuristik wie `beatAnchorStale`.
 function draftChangedSinceAnchor(draft, lastRunMs) {
   if (lastRunMs == null) return true;
-  const upd = _tsMs(draft?.updated_at);
+  const upd = dbTsMs(draft?.updated_at);
   return upd != null && upd > lastRunMs;
 }
 
@@ -209,7 +202,7 @@ const _stmtDraftMax = db.prepare(`
   SELECT MAX(d.updated_at) AS t FROM draft_figures d WHERE d.book_id = ? AND d.user_email = ?
 `);
 function draftAnchorStale(bookId, userEmail) {
-  const draftMs = _tsMs(_stmtDraftMax.get(parseInt(bookId), userEmail)?.t);
+  const draftMs = dbTsMs(_stmtDraftMax.get(parseInt(bookId), userEmail)?.t);
   if (draftMs == null) return false;      // keine Drafts → nichts zu verankern
   const { lastRunMs } = figurAnchorState(bookId, userEmail);
   if (lastRunMs == null) return true;     // nie verankert → Knopf anbieten
@@ -229,11 +222,11 @@ function draftAnchorStale(bookId, userEmail) {
 // Chunks neu und zählt damit als Änderung).
 function figurAnchorUpToDate(bookId, userEmail, model) {
   const bid = parseInt(bookId);
-  const runMs = _tsMs(_stmtLastRun.get(bid, userEmail)?.t);
+  const runMs = dbTsMs(_stmtLastRun.get(bid, userEmail)?.t);
   if (runMs == null) return false;
-  const draftMs = _tsMs(_stmtDraftMax.get(bid, userEmail)?.t);
+  const draftMs = dbTsMs(_stmtDraftMax.get(bid, userEmail)?.t);
   if (draftMs != null && draftMs > runMs) return false;
-  const chunkMs = _tsMs(lastChunkWriteAt(bid, ['page', 'scene'], model));
+  const chunkMs = dbTsMs(lastChunkWriteAt(bid, ['page', 'scene'], model));
   return !(chunkMs != null && chunkMs > runMs);
 }
 

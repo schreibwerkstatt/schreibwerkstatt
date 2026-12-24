@@ -10,103 +10,20 @@ const { db } = require('../connection');
 // noch nicht migrierten DB die Tabelle und der Require wirft.
 require('../migrations');
 const { NOW_ISO_SQL } = require('../now');
+const { parseJsonCol } = require('../../lib/json-col');
+const { makeRunHistory } = require('../run-history');
 
-// ── KI-Brainstorm-Lauf-Historie ─────────────────────────────────────────────
-// Persistierte Motiv-Brainstorm-Läufe pro (Buch, User). Insert beim Job-Complete
-// in routes/jobs/motif-brainstorm.js; List/Get/Delete via /motifs/brainstorm-runs
-// Routes. Die Liste kommt ohne result_json (Spaltensparsamkeit bei vielen
-// Einträgen) — vorschlag_count ist denormalisiert fürs Listen-Rendering; das
-// Detail liefert die vollen Vorschläge. Buchweit, kein Sub-Scope (der Brainstorm
-// schlägt neue Motive/Themen vor, hängt an keinem einzelnen Motiv).
-
-const _stmtInsertBrainstormRun = db.prepare(`
-  INSERT INTO motif_brainstorm_runs (book_id, user_email, created_at, vorschlag_count, result_json, model)
-  VALUES (?, ?, ${NOW_ISO_SQL}, ?, ?, ?)
-`);
-const _stmtListBrainstormRuns = db.prepare(`
-  SELECT id, book_id, created_at, vorschlag_count, model
-    FROM motif_brainstorm_runs
-   WHERE book_id = ? AND user_email = ?
-   ORDER BY created_at DESC, id DESC
-`);
-const _stmtGetBrainstormRun = db.prepare(`
-  SELECT id, book_id, user_email, created_at, vorschlag_count, result_json, model
-    FROM motif_brainstorm_runs
-   WHERE id = ?
-`);
-const _stmtDeleteBrainstormRun = db.prepare('DELETE FROM motif_brainstorm_runs WHERE id = ? AND user_email = ?');
-
-function insertBrainstormRun({ bookId, userEmail, vorschlagCount = 0, result, model = null }) {
-  const info = _stmtInsertBrainstormRun.run(
-    parseInt(bookId), userEmail, parseInt(vorschlagCount) || 0, JSON.stringify(result), model,
-  );
-  return info.lastInsertRowid;
-}
-function listBrainstormRuns(bookId, userEmail) {
-  return _stmtListBrainstormRuns.all(parseInt(bookId), userEmail);
-}
-function getBrainstormRun(id) {
-  const r = _stmtGetBrainstormRun.get(parseInt(id));
-  if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
-  return {
-    id: r.id, book_id: r.book_id, user_email: r.user_email,
-    created_at: r.created_at, vorschlag_count: r.vorschlag_count,
-    result, model: r.model,
-  };
-}
-function deleteBrainstormRun(id, userEmail) {
-  return _stmtDeleteBrainstormRun.run(parseInt(id), userEmail).changes;
-}
-
-// ── KI-Consistency-Lauf-Historie ────────────────────────────────────────────
-// Persistierte Motiv-Consistency-Laeufe pro (Buch, User) — Spiegel der Plot-
-// Variante. Insert beim Job-Complete in routes/jobs/motif-consistency.js.
+// ── KI-Lauf-Historien ────────────────────────────────────────────────────────
+// Brainstorm: persistierte Motiv-Brainstorm-Läufe pro (Buch, User), Insert beim
+// Job-Complete in routes/jobs/motif-brainstorm.js, List/Get/Delete via
+// /motifs/brainstorm-runs. Buchweit, kein Sub-Scope (der Brainstorm schlägt neue
+// Motive/Themen vor, hängt an keinem einzelnen Motiv).
+// Consistency: Spiegel der Plot-Variante, Insert in routes/jobs/motif-consistency.js.
 // NUR die KI-Schicht wird historisiert: die deterministischen Befunde sind eine
 // Messung auf dem aktuellen Stand (lib/motif-consistency.js) und werden bei jedem
 // Board-Load frisch gerechnet.
-
-const _stmtInsertConsistencyRun = db.prepare(`
-  INSERT INTO motif_consistency_runs (book_id, user_email, created_at, konflikt_count, result_json, model)
-  VALUES (?, ?, ${NOW_ISO_SQL}, ?, ?, ?)
-`);
-const _stmtListConsistencyRuns = db.prepare(`
-  SELECT id, book_id, created_at, konflikt_count, model
-    FROM motif_consistency_runs
-   WHERE book_id = ? AND user_email = ?
-   ORDER BY created_at DESC, id DESC
-`);
-const _stmtGetConsistencyRun = db.prepare(`
-  SELECT id, book_id, user_email, created_at, konflikt_count, result_json, model
-    FROM motif_consistency_runs
-   WHERE id = ?
-`);
-const _stmtDeleteConsistencyRun = db.prepare('DELETE FROM motif_consistency_runs WHERE id = ? AND user_email = ?');
-
-function insertConsistencyRun({ bookId, userEmail, konfliktCount = 0, result, model = null }) {
-  const info = _stmtInsertConsistencyRun.run(
-    parseInt(bookId), userEmail, parseInt(konfliktCount) || 0, JSON.stringify(result), model,
-  );
-  return info.lastInsertRowid;
-}
-function listConsistencyRuns(bookId, userEmail) {
-  return _stmtListConsistencyRuns.all(parseInt(bookId), userEmail);
-}
-function getConsistencyRun(id) {
-  const r = _stmtGetConsistencyRun.get(parseInt(id));
-  if (!r) return null;
-  let result = null;
-  try { result = JSON.parse(r.result_json); } catch { result = null; }
-  return {
-    id: r.id, book_id: r.book_id, user_email: r.user_email,
-    created_at: r.created_at, konflikt_count: r.konflikt_count,
-    result, model: r.model,
-  };
-}
-function deleteConsistencyRun(id, userEmail) {
-  return _stmtDeleteConsistencyRun.run(parseInt(id), userEmail).changes;
-}
+const brainstormRuns = makeRunHistory({ table: 'motif_brainstorm_runs', countCol: 'vorschlag_count', countArg: 'vorschlagCount' });
+const consistencyRuns = makeRunHistory({ table: 'motif_consistency_runs', countCol: 'konflikt_count', countArg: 'konfliktCount' });
 
 // ── KI-Brainstorm Delta-Cache ────────────────────────────────────────────────
 // Pro Chunk (Kapitel bzw. __singlepass__) der rohe Modell-Output, keyed auf
@@ -133,7 +50,7 @@ const _stmtDeleteBrainstormCacheProvider = db.prepare(
 function loadBrainstormCache(bookId, userEmail, chunkKey, pagesSig, provider = '') {
   const row = _stmtLoadBrainstormCache.get(parseInt(bookId), userEmail || '', provider || '', chunkKey, pagesSig);
   if (!row) return null;
-  try { return JSON.parse(row.result_json); } catch { return null; }
+  return parseJsonCol(row.result_json);
 }
 function saveBrainstormCache(bookId, userEmail, chunkKey, pagesSig, result, provider = '') {
   _stmtSaveBrainstormCache.run(
@@ -168,7 +85,13 @@ const pruneBrainstormCache = db.transaction((bookId, userEmail, provider, keepKe
 });
 
 module.exports = {
-  insertBrainstormRun, listBrainstormRuns, getBrainstormRun, deleteBrainstormRun,
-  insertConsistencyRun, listConsistencyRuns, getConsistencyRun, deleteConsistencyRun,
+  insertBrainstormRun: brainstormRuns.insert,
+  listBrainstormRuns: brainstormRuns.list,
+  getBrainstormRun: brainstormRuns.get,
+  deleteBrainstormRun: brainstormRuns.remove,
+  insertConsistencyRun: consistencyRuns.insert,
+  listConsistencyRuns: consistencyRuns.list,
+  getConsistencyRun: consistencyRuns.get,
+  deleteConsistencyRun: consistencyRuns.remove,
   loadBrainstormCache, saveBrainstormCache, deleteBrainstormCache, pruneBrainstormCache,
 };

@@ -12,7 +12,7 @@ const { computeMotifFindings, chapterStructure } = require('../lib/motif-consist
 const embed = require('../lib/embed');
 const semanticChunks = require('../db/semantic-chunks');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const { loadOwned } = require('./owned-acl');
 const logger = require('../logger');
 
@@ -95,9 +95,8 @@ function buildMotifGraph(bookId, userEmail) {
 
 router.get('/', (req, res) => {
   const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   const graph = buildMotifGraph(bookId, userEmail);
   graph.embedIndex = _embedIndexInfo(bookId, userEmail);
   res.json(graph);
@@ -159,9 +158,8 @@ router.get('/figure-usage', (req, res) => {
 
 router.get('/consistency', async (req, res) => {
   const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   try {
     const graph = motifsDb.getGraph(bookId, userEmail, _motifFloor());
     // scanned=false ⇒ die Ist-Seite fehlt komplett. Dann meldet die Messung nichts,
@@ -201,9 +199,8 @@ function _validPositions(raw) {
 
 router.put('/layout', jsonBody, (req, res) => {
   const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const bookId = requireBook(req, res, req.body?.book_id, 'editor', 'BOOKID_REQ');
+  if (!bookId) return;
   motifsDb.saveLayout(bookId, userEmail, _validPositions(req.body?.positions));
   res.json({ ok: true });
 });
@@ -307,9 +304,8 @@ router.delete('/relations/:id', (req, res) => {
 
 router.get('/brainstorm-runs', (req, res) => {
   const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   res.json(motifsDb.listBrainstormRuns(bookId, userEmail));
 });
 
@@ -333,9 +329,8 @@ router.delete('/brainstorm-runs/:id', (req, res) => {
 
 router.get('/consistency-runs', (req, res) => {
   const userEmail = sessionEmail(req);
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   res.json(motifsDb.listConsistencyRuns(bookId, userEmail));
 });
 

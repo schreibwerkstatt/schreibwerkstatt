@@ -32,6 +32,16 @@ test('validateConfig: fills defaults + clamps', () => {
   assert.equal(validateConfig({ font: { sizePt: 2 } }).font.sizePt, 8);
 });
 
+test('validateConfig: leeres Zahlenfeld fällt auf den Default, nicht auf die Untergrenze', () => {
+  const d = defaultConfig();
+  for (const empty of ['', '  ', null]) {
+    const c = validateConfig({ font: { sizePt: empty, indentMm: empty }, page: { marginsMm: { top: empty } } });
+    assert.equal(c.font.sizePt, d.font.sizePt, `sizePt bei ${JSON.stringify(empty)}`);
+    assert.equal(c.font.indentMm, d.font.indentMm, `indentMm bei ${JSON.stringify(empty)}`);
+    assert.equal(c.page.marginsMm.top, d.page.marginsMm.top, `marginsMm.top bei ${JSON.stringify(empty)}`);
+  }
+});
+
 test('validateConfig: rejects unknown enums + non-whitelisted fonts', () => {
   assert.equal(validateConfig({ font: { family: 'Comic Sans' } }).font.family, 'Times New Roman');
   assert.equal(validateConfig({ header: { mode: 'bogus' } }).header.mode, defaultConfig().header.mode);

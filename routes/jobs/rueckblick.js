@@ -17,12 +17,10 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError, contentHttpError,
   aiCall, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents,
-  chunkLimitsFor, BATCH_SIZE, jobAbortControllers,
-  tps, getFiguren, applyTierAiOverrides,
+  chunkLimitsFor, BATCH_SIZE, tps, getFiguren, applyTierAiOverrides,
   jsonBody,
   startBookJob,
-  bookTextOpts,
-} = require('./shared');
+  bookTextOpts, jobAbortSignal } = require('./shared');
 const { applyEffortSetting } = require('./shared/model');
 const { mergeRueckblickFacets, clusterThemen, overlongLabels, THEMEN_LABEL_MAX_WORDS } = require('./rueckblick-facets');
 const {
@@ -172,7 +170,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
         statusText: 'job.phase.readingPages',
         statusParams: { from: i + 1, to: Math.min(i + BATCH_SIZE, total), total },
       });
-    }, jobAbortControllers.get(jobId)?.signal, bookTextOpts(bookId, userEmail));
+    }, jobAbortSignal(jobId), bookTextOpts(bookId, userEmail));
 
     if (!pageContents.length) { completeJob(jobId, { empty: true, zeitraum }); return; }
 
@@ -232,7 +230,7 @@ async function runRueckblickJob(jobId, bookId, userEmail, zeitraum) {
         logger.info(`Rückblick «${zeitraum}»: ${totalChars} Zeichen → Map-Reduce über ${work.length} Gruppe(n)${byMonth ? `, ${cachedParts.filter(Boolean).length} Monat(e) aus dem Cache` : ''}.`);
         const partResults = [];
         for (let gi = 0; gi < work.length; gi++) {
-          throwIfAborted(jobAbortControllers.get(jobId)?.signal);
+          throwIfAborted(jobAbortSignal(jobId));
           const { g, cached, split } = work[gi];
           if (cached) { partResults.push({ ...cached, monat: g.label }); continue; }
           const fromPct = 55 + Math.round((gi / work.length) * 30);

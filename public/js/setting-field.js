@@ -55,7 +55,7 @@
 // `adminSettingsResetField` in admin/admin-settings.js) — hier nur das Markup,
 // einmal für alle Felder. Bei Secrets heisst «zurücksetzen» löschen.
 
-import { tRaw } from './i18n.js';
+import { tRaw, tLive } from './i18n.js';
 
 // Prozessweiter Cache der geladenen Listen (Target → [{ id, label }]). Mehrere
 // Felder teilen sich dasselbe Target (vier Claude-Modellfelder) — sie sollen
@@ -95,7 +95,7 @@ export function settingFieldData(cfg = {}) {
 
     // Touch die reaktive Locale, damit Alpine bei Sprachwechsel re-evaluiert;
     // fällt via tRaw auf die globale _locale zurück, wenn kein Store da ist.
-    _t(key, params) { void window.Alpine?.store('shell')?.uiLocale; return tRaw(key, params); },
+    _t(key, params) { return tLive(key, params); },
 
     get labelText() {
       if (this._labelKey) return this._t(this._labelKey);

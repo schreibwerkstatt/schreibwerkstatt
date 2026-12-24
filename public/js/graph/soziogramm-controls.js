@@ -3,11 +3,10 @@
 // Gespreadet in figurenCard (State über soziogrammState(), Methoden hier).
 
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
-import { tnRaw, tFetchError } from '../i18n.js';
+import { tnRaw, tFetchError, jobErrorText, tLive } from '../i18n.js';
 import { sendJson } from '../utils/net.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 
-const _t = (k, p) => window.__app.t(k, p);
 
 export const soziogrammState = () => ({
   soziogrammInseln: true,
@@ -63,7 +62,7 @@ export const soziogrammControlMethods = {
     const { offen } = this.soziogrammNaeheStand();
     this.soziogrammNaeheLoading = true;
     this.soziogrammNaeheProgress = 0;
-    this.soziogrammNaeheStatus = _t('graph.sozio.naeheRunning');
+    this.soziogrammNaeheStatus = tLive('graph.sozio.naeheRunning');
     this.soziogrammNaeheError = false;
     const finish = (status, error = false) => {
       this.soziogrammNaeheLoading = false;
@@ -74,7 +73,7 @@ export const soziogrammControlMethods = {
     try {
       // Alles offen eingeschätzt → ein erneuter Klick schätzt alle neu ein.
       const j = await sendJson('/jobs/figuren-naehe', 'POST', { book_id: bookId, alle: offen === 0 });
-      if (!j?.jobId) throw new Error(_t('graph.sozio.naeheError'));
+      if (!j?.jobId) throw new Error(tLive('graph.sozio.naeheError'));
       if (!isSelectedBook(bookId)) { finish(''); return; }
       startPoll(this, {
         timerProp: '_soziogrammNaehePollTimer',
@@ -87,9 +86,9 @@ export const soziogrammControlMethods = {
         },
         // startPoll ruft onError auch für cancelled — das ist kein Fehler.
         onError: (job) => (isCancelledJob(job)
-          ? finish(_t('job.cancelled'))
-          : finish(job?.error ? _t(job.error, job.errorParams) : _t('graph.sozio.naeheError'), true)),
-        onNotFound: () => finish(_t('graph.sozio.naeheError'), true),
+          ? finish(tLive('job.cancelled'))
+          : finish(jobErrorText(job, 'graph.sozio.naeheError'), true)),
+        onNotFound: () => finish(tLive('graph.sozio.naeheError'), true),
       });
     } catch (e) {
       finish(tFetchError(e), true);

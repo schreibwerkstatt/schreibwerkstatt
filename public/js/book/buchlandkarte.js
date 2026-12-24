@@ -17,7 +17,7 @@
 // gerechnet wurde.
 
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
-import { tRaw, tFetchError } from '../i18n.js';
+import { tRaw, tFetchError, jobErrorText } from '../i18n.js';
 import { dateTimeFormat, sendJson } from '../utils.js';
 import { mapMethods, _destroyBookMapChart as _destroyMap, _disconnectBookMapThemeObserver as _disconnectMap } from './buchlandkarte/map.js';
 import { axesMethods, emptyBookMapPoles } from './buchlandkarte/axes.js';
@@ -195,7 +195,7 @@ export const buchlandkarteMethods = {
       this.bookMapLoading = false;
       this.bookMapProgress = 0;
       this.bookMapStatus = isCancelledJob(job) ? tRaw('job.cancelled')
-        : job?.error && job.error.startsWith('job.') ? window.__app.t(job.error, job.errorParams)
+        : job?.error && job.error.startsWith('job.') ? jobErrorText(job)
         : tRaw('buchlandkarte.error');
       this._restoreBookMapAfterFailure(bookId);
     };

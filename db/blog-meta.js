@@ -11,6 +11,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { parseJsonArray } = require('../lib/json-col');
 
 /** Felder, die `setBlogMeta` annimmt (camelCase → Spalte). */
 const BLOG_META_FIELDS = {
@@ -68,11 +69,7 @@ function normalizeTags(v) {
 }
 
 function _parseTags(s) {
-  if (!s) return [];
-  try {
-    const a = JSON.parse(s);
-    return Array.isArray(a) ? a.filter(x => typeof x === 'string') : [];
-  } catch { return []; }
+  return parseJsonArray(s).filter(x => typeof x === 'string');
 }
 
 function _row(r) {

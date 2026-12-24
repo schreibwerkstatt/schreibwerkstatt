@@ -16,8 +16,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortSignal } = require('./shared');
 const { db } = require('../../db/connection');
 const { NOW_ISO_SQL } = require('../../db/now');
 const {
@@ -69,7 +68,7 @@ async function runInterviewJob(jobId, bookId, itemId, userEmail) {
 
     const t0 = Date.now();
     // «Abbrechen» (DELETE /jobs/:id) bricht den laufenden Whisper-Request ab.
-    const signal = jobAbortControllers.get(jobId)?.signal || null;
+    const signal = jobAbortSignal(jobId) || null;
     const result = await transcribeAudio(row.audio, { mime: row.audio_mime, language, signal });
     const dauerMs = Date.now() - t0;
 
@@ -107,7 +106,7 @@ async function runInterviewJob(jobId, bookId, itemId, userEmail) {
     // Abgebrochen entscheidet das Signal, nicht der Fehlername: bricht der User
     // ab, während der Whisper-Body noch liest, kommt der Abbruch aus
     // transcribeAudio als TRANSCRIBE_BAD_BODY zurück, nicht als AbortError.
-    const cancelled = !!jobAbortControllers.get(jobId)?.signal?.aborted;
+    const cancelled = !!jobAbortSignal(jobId)?.aborted;
     if (!cancelled) {
       log.error(`Fehler Transkription Item #${itemId}: ${e.message}`, { stack: e.stack });
     }

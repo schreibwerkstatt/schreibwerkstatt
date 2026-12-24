@@ -4124,7 +4124,7 @@ Position: absolute innerhalb `.card`, `background: var(--color-surface) / 0.7` m
 - `.card-empty-text` — Hauptsatz, `--font-size-md`, `--fw-medium`. Entfällt nur, wenn der Leerzustand bloss erklärt (dann allein `-hint`, z. B. Ideen-Chat).
 - `.card-empty-hint` — Erklärung, Erscheinung aus der `.card-hint`-Gruppe, `max-width: 32em`.
 - `.card-empty-cta` — ein Knopf (`.primary`-Basis), Icon + Label bündig. Mehrere Knöpfe → `.card-empty-actions` (Zeile, umbrechend).
-- CTA muss zur **tatsächlichen** Datenquelle der Karte passen: Komplettanalyse-Outputs → `$app.alleAktualisieren()`; Lektorat-getriebene Karten (Fehler-/Stil-Heatmap) bekommen diesen CTA nicht. CTA `:disabled`, solange die Analyse läuft oder kein Buch gewählt ist.
+- CTA muss zur **tatsächlichen** Datenquelle der Karte passen: Komplettanalyse-Outputs → `<!-- @include update-all-cta -->` ([update-all-cta.html](public/partials/update-all-cta.html), ruft `$app.alleAktualisieren()`, `:disabled`, solange die Analyse läuft oder kein Buch gewählt ist); Lektorat-getriebene Karten (Fehler-/Stil-Heatmap) bekommen diesen CTA nicht. Ein eigener CTA ist ebenso `:disabled`, solange sein Vorgang läuft.
 - Braucht der Einstieg ein Eingabefeld (Figuren-Werkstatt: „Neue Figur — Name eingeben"), Input + Knopfzeile mit `.row` im `.card-empty`.
 
 **`.muted-msg`** ([card-form/card-blocks.css](public/css/components/card-form/card-blocks.css)): `<p class="muted-msg muted-msg--sm" x-show="!items.length" x-text="$app.t('….empty')"></p>`. `--block` zentriert mit Polster für eine ganze leere Fläche (Chat-Verlauf, Referenz-Reiter, Palette).

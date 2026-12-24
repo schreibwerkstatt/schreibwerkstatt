@@ -6,8 +6,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, createJob, enqueueJob,
-  findActiveJobId, jsonBody, startBookJob, jobAbortControllers,
-} = require('./shared');
+  findActiveJobId, jsonBody, startBookJob, jobAbortSignal } = require('./shared');
 const learningDb = require('../../db/semantic-learning');
 const { TASKS, currentModelKey } = require('../../lib/semantic-learning/shared');
 const { trainSemanticModel } = require('../../lib/semantic-learning/train');
@@ -74,7 +73,7 @@ async function runSemanticLearningJob(jobId, bookId, userEmail, modelKey, backfi
         }
       }
       const rows = learningDb.listTrainingRows(userEmail, task, modelKey);
-      const signal = jobAbortControllers.get(jobId)?.signal;
+      const signal = jobAbortSignal(jobId);
       // Redundanz hat keine echte Anfrage (eine feste Pseudo-Anfrage je Art):
       // dort ist jedes Paar seine eigene Validierungsgruppe.
       const model = await trainSemanticModel(rows, { signal, groupByQuery: task !== 'redundancy' });

@@ -23,6 +23,7 @@ import {
 import { memoMethods } from '../cards/card-memo.js';
 import { lsSet } from '../safe-storage.js';
 import { isChapterItem } from './tree/chapter-items.js';
+import { jobErrorText } from '../i18n.js';
 
 const LS_KEY = (pageId) => `headline_job_${pageId}`;
 
@@ -380,7 +381,7 @@ export const titelwerkstattMethods = {
         this._twIdle();
         // Abgebrochen ist kein Fehler: neutrale Statuszeile.
         if (isCancelledJob(job)) { this.twStatus = window.__app.t('job.cancelled'); return; }
-        this.twError = window.__app.t(job.error, job.errorParams);
+        this.twError = jobErrorText(job);
       },
     });
   },

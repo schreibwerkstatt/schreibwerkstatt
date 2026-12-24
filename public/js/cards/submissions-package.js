@@ -5,11 +5,10 @@
 // partials/submissions-package.html. Doku: docs/einreichungen.md#unterlagen-paket.
 
 import { sendJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll, isCancelledJob } from './job-helpers.js';
 import { LESEPROBE_COUNT_KEY } from '../book/submissions.js';
-
-function _bookId() { return window.Alpine.store('nav').selectedBookId; }
+import { selectedBookId } from './book-guard.js';
 
 export function submissionPackageState() {
   return {
@@ -27,7 +26,7 @@ export function submissionPackageState() {
 
 export const submissionPackageMethods = {
   async startSubmissionPackage(sub) {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId || !sub || this.pkgRunning) return;
     if (this._pkgPollTimer) { clearInterval(this._pkgPollTimer); this._pkgPollTimer = null; }
     Object.assign(this, submissionPackageState(), {
@@ -63,7 +62,7 @@ export const submissionPackageMethods = {
           this.pkgRunning = false;
           if (isCancelledJob(job)) { this.pkgStatus = window.__app.t('job.cancelled'); return; }
           this.pkgStatus = '';
-          this.pkgError = window.__app.t(job.error || 'common.unknownError', job.errorParams || {});
+          this.pkgError = jobErrorText(job);
         },
       });
     } catch (e) {

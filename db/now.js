@@ -8,4 +8,13 @@
 
 const NOW_ISO_SQL = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
-module.exports = { NOW_ISO_SQL };
+// DB-Zeitstempel → ms seit Epoche, oder null. Liest ISO+Z und das Alt-Format
+// 'YYYY-MM-DD HH:MM:SS' (datetime('now'), UTC ohne Z) gleich.
+function dbTsMs(s) {
+  if (!s) return null;
+  const str = String(s);
+  const ms = Date.parse(/[TZ]/.test(str) ? str : `${str.replace(' ', 'T')}Z`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+module.exports = { NOW_ISO_SQL, dbTsMs };

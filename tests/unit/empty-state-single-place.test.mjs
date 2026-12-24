@@ -18,6 +18,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { assertLookOnlyIn, htmlFiles, lineOf, rel } from './_helpers/scan.mjs';
 
 // Klassen, die „-empty" tragen, aber einen Zustand eines anderen Bausteins
@@ -76,11 +77,22 @@ test('Feature-CSS einer Leer-Klasse traegt keine Schrift-/Farb-Optik', () => {
 
 test('card-empty-Teile nur zusammen mit einem card-empty-Container', () => {
   const bad = [];
-  for (const file of htmlFiles()) {
-    const src = readFileSync(file, 'utf8');
-    const classes = new Set([...src.matchAll(/\bclass="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)));
+  const files = htmlFiles();
+  const classesOf = (src) => new Set([...src.matchAll(/\bclass="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/)));
+  const srcOf = new Map(files.map((f) => [f, readFileSync(f, 'utf8')]));
+  // Ein `@include`-Fragment erbt den Container der Einbettungsstelle: dort muss er stehen.
+  const includers = (file) => {
+    const name = path.basename(file, '.html');
+    const re = new RegExp(`<!--\\s*@include\\s+${name}\\s*-->`);
+    return files.filter((f) => f !== file && re.test(srcOf.get(f)));
+  };
+  for (const file of files) {
+    const classes = classesOf(srcOf.get(file));
     const parts = [...classes].filter((c) => /^card-empty-(text|hint|cta|actions)$/.test(c));
-    if (parts.length && !classes.has('card-empty')) bad.push(`${rel(file)}: ${parts.join(', ')}`);
+    if (!parts.length || classes.has('card-empty')) continue;
+    const hosts = includers(file);
+    const ok = hosts.length > 0 && hosts.every((f) => classesOf(srcOf.get(f)).has('card-empty'));
+    if (!ok) bad.push(`${rel(file)}: ${parts.join(', ')}`);
   }
   assert.deepEqual(bad, [], 'card-empty-Teile ausserhalb eines `.card-empty`:\n' + bad.join('\n'));
 });

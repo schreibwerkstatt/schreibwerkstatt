@@ -36,8 +36,7 @@ export const historyMethods = {
   async deletePageCheck(id) {
     if (this.saveApplying != null) return;
     try {
-      const r = await fetch('/history/check/' + id, { method: 'DELETE' });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      await fetchJson('/history/check/' + id, { method: 'DELETE' });
       this.pageHistory = this.pageHistory.filter(e => e.id !== id);
       this.refreshPageAges();
       // Aktiven Eintrag gelöscht → Vorschau zurücksetzen

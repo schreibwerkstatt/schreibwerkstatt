@@ -18,6 +18,7 @@ const {
   toColumnValues: _values,
 } = require('./shared');
 const { setSourceTags } = require('./tags');
+const { qMarks } = require('../../lib/validate');
 
 const _stmtListForBook = db.prepare(`
   SELECT ${_SOURCE_COLS}, ${_BOOK_COUNT_SQL}
@@ -59,7 +60,7 @@ const _stmtInsert = db.prepare(`
   INSERT INTO sources
     (owner_email, csl_type, authors, editors, archived,
      ${TEXT_FIELDS.join(', ')}, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ${TEXT_FIELDS.map(() => '?').join(', ')}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
+  VALUES (?, ?, ?, ?, ?, ${qMarks(TEXT_FIELDS)}, ${NOW_ISO_SQL}, ${NOW_ISO_SQL})
 `);
 
 const _stmtUpdate = db.prepare(`

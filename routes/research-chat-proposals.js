@@ -18,8 +18,7 @@
 const express = require('express');
 const { db } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
-const { getOwnedSession } = require('../db/chat-sessions');
+const { openProposal, readProposalContext } = require('./chat-proposal-apply');
 const {
   createItem, emitItem, urlDuplicateConflict, addItemLink,
 } = require('../db/research-items');
@@ -36,6 +35,8 @@ const jsonBody = express.json();
 
 // Nur diese beiden Kontexte bietet der Chip an; andere Ziele verknüpft der User im Board.
 const CONTEXT_KINDS = new Set(['page', 'chapter']);
+// Nur Vorschläge aus dem Recherche-Chat legen hier ein Fundstück an.
+const RESEARCH_KIND = new Set(['research']);
 
 /** URLs des Vorschlags, die in `keep` stehen (Vergleich normalisiert); `keep` kein
  *  Array → alle. Eine URL, die der Vorschlag nicht hat, fällt weg. */
@@ -61,25 +62,10 @@ function mergeProposal(p, edits = {}) {
 //         link?: { target_kind: 'page'|'chapter', target_id }, allow_duplicate? }
 // 200 { item, proposal } · 409 DUPLICATE_URL { existing_id } · 409 ALREADY_SAVED { item_id }
 router.post('/chat-proposal', jsonBody, (req, res) => {
-  const userEmail = sessionEmail(req);
-  const messageId = toIntId(req.body?.message_id);
-  const index = Number.isInteger(req.body?.index) ? req.body.index : -1;
-  if (!messageId || index < 0) return res.status(400).json({ error_code: 'INVALID_ID' });
-
-  const msg = db.prepare(
-    "SELECT id, session_id, context_info FROM chat_messages WHERE id = ? AND role = 'assistant'"
-  ).get(messageId);
-  // Besitz über die Session: Chat-Sessions sind pro User (der Login selbst ist
-  // vom globalen Auth-Guard schon geprüft). Fremde Nachricht = 404, kein 403 —
-  // die Existenz fremder Nachrichten wird nicht bestätigt.
-  const session = msg ? getOwnedSession(msg.session_id, userEmail) : null;
-  if (!session || session.kind !== 'research') return res.status(404).json({ error_code: 'PROPOSAL_NOT_FOUND' });
-  const bookId = session.book_id;
-  // guardBook setzt den Log-Kontext `book` selbst.
-  if (!guardBook(req, res, bookId, 'editor')) return;
-
-  let ci;
-  try { ci = JSON.parse(msg.context_info || '{}') || {}; } catch { ci = {}; }
+  const ctx = openProposal(req, res, RESEARCH_KIND);
+  if (!ctx) return;
+  const { messageId, index, bookId, userEmail } = ctx;
+  const ci = readProposalContext(messageId);
   const proposals = Array.isArray(ci.proposals) ? ci.proposals : [];
   const p = proposals[index];
   // Nur neue Fundstücke (ohne `type`): Änderungen laufen über /apply, Ideen über

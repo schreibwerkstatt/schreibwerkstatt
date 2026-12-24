@@ -81,7 +81,6 @@ module.exports = {
   saveContinuityCheck:       continuity.saveContinuityCheck,
   saveFaktencheckIssues:     continuity.saveFaktencheckIssues,
   getLatestContinuityCheck:  continuity.getLatestContinuityCheck,
-  getContinuityIssueBookId:  continuity.getContinuityIssueBookId,
   setContinuityIssueResolved: continuity.setContinuityIssueResolved,
   setContinuityIssueDismissed: continuity.setContinuityIssueDismissed,
   // erzaehlprofil
@@ -120,7 +119,6 @@ module.exports = {
   deleteSynonymCache: aiCaches.deleteSynonymCache,
   loadLektoratCache:   aiCaches.loadLektoratCache,
   saveLektoratCache:   aiCaches.saveLektoratCache,
-  deleteLektoratCache: aiCaches.deleteLektoratCache,
   loadFinetuneAiCache:   aiCaches.loadFinetuneAiCache,
   saveFinetuneAiCache:   aiCaches.saveFinetuneAiCache,
   deleteFinetuneAiCache: aiCaches.deleteFinetuneAiCache,
@@ -167,7 +165,6 @@ module.exports = {
   getBookName:        books.getBookName,
   // token-usage
   getDailyTokenUsage:    tokenUsage.getDailyTokenUsage,
-  getDailyTotalsByUser:  tokenUsage.getDailyTotalsByUser,
   // pdf-export profiles
   listPdfExportProfiles:  pdfExport.listProfiles,
   getPdfExportProfile:    pdfExport.getProfile,
@@ -201,7 +198,6 @@ module.exports = {
   // Quellen-Bibliothek (User-Pool `sources` + Bruecke `book_source_links`
   // + abgeleiteter Fund-Index `source_citations`)
   CSL_TYPES:              sources.CSL_TYPES,
-  normalizeSourcePersons: sources.normalizePersons,
   listSources:            sources.listSources,
   listPoolSources:        sources.listPoolSources,
   getSource:              sources.getSource,

@@ -13,8 +13,9 @@
 // Einreichung offen ist.
 
 import { fetchJson, sendJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll, isCancelledJob } from './job-helpers.js';
+import { selectedBookId } from './book-guard.js';
 
 export function coverLetterState() {
   return {
@@ -35,15 +36,13 @@ export function coverLetterState() {
   };
 }
 
-const _bookId = () => window.Alpine.store('nav').selectedBookId;
-
 export const coverLetterMethods = {
   clSubmission() {
     return (this.submissions || []).find(s => s.id === this.clSubId) || null;
   },
 
   async openCoverLetter(sub) {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId || !sub) return;
     Object.assign(this, coverLetterState(), { clSubId: sub.id, clLoading: true });
     const dlg = this.$refs.coverLetterDialog;
@@ -81,7 +80,7 @@ export const coverLetterMethods = {
   },
 
   async draftCoverLetter() {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     const subId = this.clSubId;
     if (!bookId || !subId || this.clRunning) return;
     if (this.clText.trim() && !await window.__app.appConfirm({
@@ -121,7 +120,7 @@ export const coverLetterMethods = {
           this.clRunning = false;
           if (isCancelledJob(job)) { this.clStatus = window.__app.t('job.cancelled'); return; }
           this.clStatus = '';
-          this.clError = window.__app.t(job.error || 'common.unknownError', job.errorParams || {});
+          this.clError = jobErrorText(job);
         },
       });
     } catch (e) {
@@ -132,7 +131,7 @@ export const coverLetterMethods = {
   },
 
   async saveCoverLetter() {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     const subId = this.clSubId;
     if (!bookId || !subId || this.clSaving || this.clRunning) return;
     this.clSaving = true;
@@ -166,7 +165,7 @@ export const coverLetterMethods = {
 
   // Word nur vom gespeicherten Stand — ungespeicherte Änderungen wären nicht drin.
   coverLetterDocxHref() {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!bookId || !this.clSubId || this.clDirty || !this.clText.trim()) return null;
     return `/submissions/${bookId}/${this.clSubId}/cover-letter/docx`;
   },

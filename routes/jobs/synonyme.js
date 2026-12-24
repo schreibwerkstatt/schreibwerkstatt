@@ -13,7 +13,6 @@ const {
   jsonBody,
 } = require('./shared');
 const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
 const appSettings = require('../../lib/app-settings');
 const { resolveProvider, _claudeUsesAdaptiveThinking } = require('../../lib/ai');
 const { guardBook, sessionEmail } = require('../../lib/acl');
@@ -114,10 +113,7 @@ synonymeRouter.post('/synonym', jsonBody, (req, res) => {
   if (!wort || typeof wort !== 'string' || !wort.trim()) return res.status(400).json({ error_code: 'WORT_REQUIRED' });
   if (wort.trim().length > WORT_MAX) return res.status(400).json({ error_code: 'WORT_TOO_LONG' });
   if (!satz || typeof satz !== 'string' || !satz.trim()) return res.status(400).json({ error_code: 'SATZ_REQUIRED' });
-  if (book_id) setContext({ book: book_id });
-  if (book_id) {
-    if (!guardBook(req, res, book_id, 'lektor')) return;
-  }
+  if (book_id && !guardBook(req, res, book_id, 'lektor')) return;
   const userEmail = sessionEmail(req);
   const satzTrim = satz.trim();
   // Position des Worts im (ungetrimmten) Satz, vom Editor. Optional: fehlt sie

@@ -54,30 +54,4 @@ function getDailyTokenUsage({ from, to, userEmail, provider, source = 'all' } = 
   });
 }
 
-/**
- * Tagessummen pro User über ALLE Provider/Modelle/Typen hinweg.
- * Für High-Level-Reports „User X heute Y Tokens".
- */
-function getDailyTotalsByUser({ from, to, userEmail } = {}) {
-  const rows = getDailyTokenUsage({ from, to, userEmail });
-  const byKey = new Map();
-  for (const r of rows) {
-    const key = `${r.day}\t${r.userEmail || ''}\t${r.provider || ''}`;
-    const acc = byKey.get(key) || {
-      day: r.day, userEmail: r.userEmail, provider: r.provider,
-      calls: 0, tokensIn: 0, tokensOut: 0, cacheReadIn: 0, cacheCreationIn: 0, cacheCreation1hIn: 0,
-    };
-    acc.calls             += r.calls;
-    acc.tokensIn          += r.tokensIn;
-    acc.tokensOut         += r.tokensOut;
-    acc.cacheReadIn       += r.cacheReadIn;
-    acc.cacheCreationIn   += r.cacheCreationIn;
-    acc.cacheCreation1hIn += r.cacheCreation1hIn;
-    byKey.set(key, acc);
-  }
-  return [...byKey.values()].sort((a, b) =>
-    b.day.localeCompare(a.day) || (a.userEmail || '').localeCompare(b.userEmail || '')
-  );
-}
-
-module.exports = { getDailyTokenUsage, getDailyTotalsByUser };
+module.exports = { getDailyTokenUsage };

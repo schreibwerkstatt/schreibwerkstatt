@@ -24,9 +24,8 @@ const express = require('express');
 const { db } = require('../../db/schema');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers, jobs,
-  setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, jobs,
+  setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const embed = require('../../lib/embed');
 const { chunkText, planChunkDelta } = require('../../lib/embed-chunk');
 const sourceSemanticChunks = require('../../db/source-semantic-chunks');
@@ -60,7 +59,7 @@ async function runSourceEmbedIndexJob(jobId, userEmail) {
     if (!embed.isEnabled()) throw i18nError('job.error.embedDisabled');
     const { model, dim, passagePrefix } = embed.getConfig();
     setJobModel(jobId, EMBED_PROVIDER, model);
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };

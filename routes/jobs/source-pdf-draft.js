@@ -25,10 +25,8 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, jobAbortControllers,
-  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, tps,
-  applyTierAiOverrides,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, tps,
+  applyTierAiOverrides, jobAbortSignal } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { listPoolSources, listSources } = require('../../db/sources');
 const { normalizeModelWerk } = require('../../lib/source-werk');
@@ -45,7 +43,6 @@ const { readPdfMeta } = require('../../lib/pdf-extract');
 const { rawPdfBody, readDocUpload } = require('../../lib/pdf-attachment');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
-const { setContext } = require('../../lib/log-context');
 
 // Textanfang fuer das Modell: Titelseite + Titelei bzw. Kopf und Abstract.
 const AI_HEAD_CHARS = 8000;
@@ -136,7 +133,7 @@ async function runSourcePdfDraftJob(jobId, bookId, userEmail, { text, buffer, na
     let register = null;
     let verified = false;
     let registerSkipped = false;
-    const signal = jobAbortControllers.get(jobId)?.signal;
+    const signal = jobAbortSignal(jobId);
     const registers = createRegisterStatus();
 
     // ── 1. DOI ────────────────────────────────────────────────────────────
@@ -251,7 +248,6 @@ sourcePdfDraftRouter.post('/source-pdf-draft', rawPdfBody(), async (req, res) =>
   if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
   // 'editor' wie POST /sources: der Entwurf fuehrt genau dorthin.
   if (!guardBook(req, res, bookId, 'editor')) return;
-  setContext({ book: bookId });
   const userEmail = sessionEmail(req);
 
   const up = await readDocUpload(req.body, req.query.name);

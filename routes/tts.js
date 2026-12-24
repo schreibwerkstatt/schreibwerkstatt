@@ -21,7 +21,6 @@
 const express = require('express');
 const logger = require('../logger');
 const { toIntId } = require('../lib/validate');
-const { setContext } = require('../lib/log-context');
 const { getBookLocale } = require('../db/schema');
 const tts = require('../lib/tts-synth');
 const { sessionEmail, guardBook } = require('../lib/acl');
@@ -31,7 +30,6 @@ const router = express.Router();
 router.post('/speak', express.json({ limit: tts.TEXT_MAX + 2048 }), async (req, res) => {
   const bookId = toIntId(req.query.bookId);
   const pageId = toIntId(req.query.pageId);
-  if (bookId) setContext({ book: bookId });
   // Die Buch-ID waehlt die Stimme (Buch-Locale) — nur fuer Buecher, die der
   // User lesen darf.
   if (bookId && !guardBook(req, res, bookId, 'viewer')) return;

@@ -20,6 +20,7 @@ import {
 import { memoMethods } from '../cards/card-memo.js';
 import { lsSet } from '../safe-storage.js';
 import { bedenkenRows } from '../redaktion/bedenken.js';
+import { jobErrorText } from '../i18n.js';
 
 const LS_KEY = (bookId) => `struktur_job_${bookId}`;
 
@@ -234,7 +235,7 @@ export const strukturMethods = {
       onError: (job) => {
         this._strukturIdle();
         if (isCancelledJob(job)) { this.strukturStatus = window.__app.t('job.cancelled'); return; }
-        this.strukturError = window.__app.t(job.error, job.errorParams);
+        this.strukturError = jobErrorText(job);
       },
     });
   },

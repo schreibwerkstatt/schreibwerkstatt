@@ -30,12 +30,7 @@
 
   <div x-show="!kontinuitaetResult && !kontinuitaetLoading && !kontinuitaetLoadError && !cardLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('common.noAnalysisYet')"></p>
-    <button type="button" class="primary card-empty-cta"
-            @click="$app.alleAktualisieren()"
-            :disabled="$store.jobs.alleAktualisierenLoading || !$store.nav.selectedBookId">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
-      <span x-text="$app.t('header.updateAll')"></span>
-    </button>
+    <!-- @include update-all-cta -->
   </div>
 
   <!-- Nur die Kontinuität neu prüfen (P8 auf dem vorhandenen Katalog, ohne volle Analyse) -->

@@ -15,7 +15,6 @@ const { getSnapshot } = require('../../../db/book-snapshots');
 const { snapshotToBundle, snapshotPublication } = require('../../../lib/snapshot-export');
 const { guardBook, sessionEmail, sendACLError, ACLError } = require('../../../lib/acl');
 const { toIntId } = require('../../../lib/validate');
-const { setContext } = require('../../../lib/log-context');
 const { i18nError } = require('./jobs');
 const { leseprobeGroups } = require('../../../lib/leseprobe');
 
@@ -46,7 +45,6 @@ async function resolveExportBookId(req, res, scope, entityId) {
       : new ACLError('NOT_LOGGED_IN', 401));
     return null;
   }
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'viewer')) return null;
   return bookId;
 }

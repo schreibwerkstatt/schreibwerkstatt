@@ -11,12 +11,10 @@ const {
   normalizeGesamtnote, assertChapterAnalysis, sortEmpfehlungen,
   sigHash: _sigHash, buildChapterPagesSig, systemChars,
   aiCall, getPrompts, getBookPrompts,
-  jobAbortControllers,
   htmlToText, splitGroupsIntoChunks, loadOrderedBookContents,
   _modelName, applyReviewAiOverrides, tps,
   jobs, runningJobs, createJob, enqueueJob, jobKey, findActiveJobId,
-  jsonBody, chunkLimitsFor,
-} = require('./shared');
+  jsonBody, chunkLimitsFor, jobAbortSignal } = require('./shared');
 const { formatAbschnitte, formatKapitel } = require('./shared/book-text-format');
 const { readSections } = require('./shared/section-reader');
 const contentStore = require('../../lib/content-store');
@@ -29,7 +27,6 @@ const appSettings = require('../../lib/app-settings');
 const { resolveProvider } = require('../../lib/ai');
 const { getDescendantChapterIds } = require('../../db/book-order');
 const { guardBook, sessionEmail } = require('../../lib/acl');
-const { setContext } = require('../../lib/log-context');
 const { throwIfAborted } = require('../../lib/abort.js');
 
 // Revision des Job-Aufbaus in der Cache-Signatur. Der Wortlaut der Prompt-
@@ -159,7 +156,7 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
     const werkstand = werkstandFor(bookSettings);
     if (werkstand && position) {
       const lastIdx = allPages.reduce((m, p, i) => (chapterIds.has(String(p.chapter_id || '')) ? i : m), -1);
-      const follows = await _textFollows(allPages.slice(lastIdx + 1), jobAbortControllers.get(jobId)?.signal);
+      const follows = await _textFollows(allPages.slice(lastIdx + 1), jobAbortSignal(jobId));
       if (follows === false) {
         const rest = chaptersFlat.slice(flatIdx + 1).filter(c => !chapterIds.has(String(c.id)));
         position.front = true;
@@ -220,7 +217,7 @@ async function runChapterReviewJob(jobId, bookId, chapterId, chapterName, bookNa
     }
 
     const tok = { in: 0, out: 0, ms: 0 };
-    const signal = jobAbortControllers.get(jobId)?.signal;
+    const signal = jobAbortSignal(jobId);
     updateJob(jobId, {
       progress: 5,
       statusText: 'job.phase.readingPages',
@@ -420,7 +417,6 @@ kapitelRouter.post('/chapter-review', jsonBody, async (req, res) => {
   const includeSubchapters = req.body?.include_subchapters === true;
   if (!book_id) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
   if (!chapter_id) return res.status(400).json({ error_code: 'CHAPTER_ID_REQUIRED' });
-  setContext({ book: book_id });
   if (!guardBook(req, res, book_id, 'editor')) return;
   // Kapitel- und Buchname kommen aus dem Content-Store, nicht vom Client: beide
   // gehen in Prompt und Cache-Signatur. Das Kapitel muss im geprüften Buch liegen.

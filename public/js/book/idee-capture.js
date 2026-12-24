@@ -18,7 +18,7 @@
 //   im String, Klick per Delegation am Container über `captureFromReviewClick`.
 
 import { createIdee } from '../repo/ideen-queue.js';
-import { tRaw, tFetchError } from '../i18n.js';
+import { tFetchError, tLive } from '../i18n.js';
 import { escHtml } from '../utils.js';
 import { IDEE_MAX_LEN } from './ideen-shared.js';
 import { bumpIdeenCount, notifyIdeenChanged } from './ideen-notify.js';
@@ -27,7 +27,6 @@ export const CAPTURE_BTN_CLASS = 'icon-btn icon-btn--ghost idee-capture-btn';
 const DONE_CLASS = 'idee-capture-btn--done';
 const ICON = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#lightbulb"/></svg>';
 
-const _t = (k, p) => window.__app?.t?.(k, p) ?? tRaw(k, p);
 
 /** FNV-1a (32 bit) als Base36 — kurzer, stabiler Schlüssel für einen Befundtext. */
 export function textHash(s) {
@@ -72,18 +71,18 @@ export async function captureFindingAsIdee(spec) {
   try {
     const row = await createIdee(body);
     if (row?.duplicate) {
-      toast(_t('ideen.capture.duplicate'), 'ok');
+      toast(tLive('ideen.capture.duplicate'), 'ok');
       return { ok: true, duplicate: true, row };
     }
     // Der Server legt sie ggf. an einen anderen Anker (Einabschnitts-Kapitel →
     // Abschnitt, lib/idee-anchor.js) — gezählt wird, wo sie wirklich hängt.
     bumpIdeenCount(row?.page_id != null || row?.chapter_id != null ? row : body);
     notifyIdeenChanged();
-    toast(_t('ideen.capture.done'), 'ok');
+    toast(tLive('ideen.capture.done'), 'ok');
     return { ok: true, row };
   } catch (e) {
     console.error('[captureFindingAsIdee]', e);
-    toast(_t('ideen.capture.error', { error: tFetchError(e) }), 'err');
+    toast(tLive('ideen.capture.error', { error: tFetchError(e) }), 'err');
     return { ok: false };
   }
 }
@@ -92,7 +91,7 @@ export async function captureFindingAsIdee(spec) {
 // diese Sitzung — nach dem Neuladen sperrt der Server die Dublette.
 function _markDone(btn) {
   btn.classList.add(DONE_CLASS);
-  const tip = _t('ideen.capture.doneTip');
+  const tip = tLive('ideen.capture.doneTip');
   btn.setAttribute('data-tip', tip);
   btn.setAttribute('aria-label', tip);
 }
@@ -109,7 +108,7 @@ async function _runFromButton(btn, spec) {
 }
 
 /** Knopf-Markup für per `x-html` gerenderte Befunde (Werte escaped). */
-export function ideeCaptureButtonHtml(translate = _t) {
+export function ideeCaptureButtonHtml(translate = tLive) {
   const tip = escHtml(translate('ideen.capture.action'));
   return `<button type="button" class="${CAPTURE_BTN_CLASS}" data-idee-capture data-tip="${tip}" aria-label="${tip}">${ICON}</button>`;
 }
@@ -134,7 +133,7 @@ export function registerIdeeCapture() {
   if (typeof window === 'undefined' || !window.Alpine) return;
   window.Alpine.directive('idee-capture', (el, { expression }, { evaluateLater, cleanup }) => {
     const get = evaluateLater(expression);
-    const tip = _t('ideen.capture.action');
+    const tip = tLive('ideen.capture.action');
     el.setAttribute('type', 'button');
     el.className = `${el.className ? el.className + ' ' : ''}${CAPTURE_BTN_CLASS}`;
     el.setAttribute('data-tip', tip);

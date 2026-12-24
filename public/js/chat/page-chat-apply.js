@@ -23,7 +23,7 @@
 // speichern, wenn alles scheitert) und gegen den zweiten in `_loadApplyAndSave`.
 // Übernehmen/Rückgängig nur mit Schreibrecht (`canEdit`) — der PUT verlangt editor.
 
-import { escHtml, countInHtml, replaceInHtmlRich, richSkipReason, parseRichReplacement, clearStatusAfter, stripFocusArtefacts } from '../utils.js';
+import { escHtml, countInHtml, replaceInHtmlRich, richSkipReason, parseRichReplacement, clearStatusAfter, stripFocusArtefacts, sendJson } from '../utils.js';
 import { contentRepo } from '../repo/content.js';
 import { loadQuoteStyle } from '../editor/shared/quote-normalize/api.js';
 import { trackChatProposal } from '../features-usage.js';
@@ -197,12 +197,7 @@ export const pageChatApplyMethods = {
   async _patchChatVorschlag(msgId, vIdx, action, body) {
     if (!msgId) return true;
     try {
-      const r = await fetch(`/chat/message/${msgId}/vorschlag/${vIdx}/${action}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      await sendJson(`/chat/message/${msgId}/vorschlag/${vIdx}/${action}`, 'PATCH', body);
       return true;
     } catch (e) {
       console.warn(`[chat vorschlag ${action}] nicht persistiert:`, e.message);

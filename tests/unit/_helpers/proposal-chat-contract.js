@@ -139,6 +139,28 @@ function proposalChatJobContract(spec) {
     classic.checkProposal(ci.proposals[0]);
   });
 
+  test(`${name}: klassischer Pfad abgeschnitten → Job scheitert, verbrauchte Tokens landen trotzdem im Kosten-Ledger`, async () => {
+    appSettings.set('ai.provider', 'ollama');
+    ai.callAIWithTools = async () => { throw new Error('agentischer Pfad darf nicht laufen'); };
+    ai.callAIChat = async () => ({
+      text: '{"antwort": "abgeschn', truncated: true,
+      tokensIn: 4321, tokensOut: 765, provider: 'claude', model: 'claude-sonnet-4-6',
+    });
+    const jobId = startJob();
+    try {
+      await spec.dispatch(jobId, newSession(), 1, spec.frage, user);
+    } finally {
+      appSettings.set('ai.provider', 'claude');
+    }
+    assert.equal(jobs.get(jobId).status, 'error');
+    const row = db.prepare('SELECT type, tokens_in, tokens_out, book_id FROM ai_cost_ledger WHERE source_ref = ?').get(`chatjob:${jobId}`);
+    assert.ok(row, 'Ledger-Eintrag für den gescheiterten Lauf fehlt');
+    assert.equal(row.type, mode);
+    assert.equal(row.tokens_in, 4321);
+    assert.equal(row.tokens_out, 765);
+    assert.equal(row.book_id, spec.bookId);
+  });
+
   test(`${name}: Endpunkt lehnt Werkzeuge zur Laufzeit ab → derselbe Job klassisch`, async () => {
     ai.callAIWithTools = async () => { const e = new Error('tools unsupported'); e.code = 'AI_TOOLS_UNSUPPORTED'; throw e; };
     ai.callAIChat = async () => ({

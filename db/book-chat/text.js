@@ -10,6 +10,7 @@
 const { db } = require('../connection');
 require('../migrations');
 const { chapterSubtreeFilter } = require('../book-order');
+const { qMarks } = require('../../lib/validate');
 
 /** Seiten mit body_html für search_passages. Filter optional: `chapterId`,
  *  `pageId`; null = kein Filter. Ohne ORDER BY — der Aufrufer stellt die
@@ -48,7 +49,7 @@ function listPageBodies(bookId, pageIds) {
   const out = [];
   for (let i = 0; i < pageIds.length; i += 500) {
     const chunk = pageIds.slice(i, i + 500);
-    out.push(...db.prepare(`SELECT page_id, page_name, body_html FROM pages WHERE book_id = ? AND page_id IN (${chunk.map(() => '?').join(',')})`)
+    out.push(...db.prepare(`SELECT page_id, page_name, body_html FROM pages WHERE book_id = ? AND page_id IN (${qMarks(chunk)})`)
       .all(bookId, ...chunk));
   }
   return out;

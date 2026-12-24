@@ -6,14 +6,12 @@
 
 const express = require('express');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents,
   groupByChapter, splitGroupsIntoChunks, pageSigSuffix, buildSinglePassBookText,
   chunkLimitsFor, tps, _modelName,
   startBookJob,
-  bookTextOpts,
-} = require('./shared');
+  bookTextOpts, jobAbortSignal } = require('./shared');
 const motifsDb = require('../../db/motifs');
 const { getBookSettings } = require('../../db/schema');
 const { resolveProvider } = require('../../lib/ai');
@@ -76,7 +74,7 @@ async function runMotifBrainstormJob(jobId, bookId, userEmail, { force = false }
   const prompts = await getPrompts(userEmail);
   const { buildMotivSystemPrompt, buildMotivBrainstormPrompt, SCHEMA_MOTIV_BRAINSTORM } = prompts;
   try {
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const provider = resolveProvider({ userEmail });
     // Chunk-Grenzen aus dem Kontextfenster dieses Providers — die boot-eingefrorenen
     // Konstanten rechnen mit ai.claude.context_window und sprengen lokale Fenster.

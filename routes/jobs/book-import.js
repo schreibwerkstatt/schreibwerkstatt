@@ -259,7 +259,7 @@ router.post('/book-import', rawZipBody, async (req, res) => {
   // denselben Job; verschiedene Dateien gleicher Groesse bleiben verschieden.
   const dedupKey = `swbook:${contentHash(req.body)}`;
   const existing = findActiveJobId('book-import', dedupKey, userEmail);
-  if (existing) return res.json({ jobId: existing, deduplicated: true });
+  if (existing) return res.json({ jobId: existing, existing: true });
 
   const admission = importBuffers.admissionError(userEmail, req.body.length);
   if (admission) return res.status(429).json({ error_code: admission });

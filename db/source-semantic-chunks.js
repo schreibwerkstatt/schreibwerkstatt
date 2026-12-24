@@ -12,6 +12,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { vectorToBlob, blobToVector, cosineSim } = require('../lib/embed-chunk');
+const { qMarks } = require('../lib/validate');
 
 const _selSourceChunks = db.prepare(
   'SELECT chunk_ix, content_hash, vector FROM source_semantic_chunks WHERE source_id = ? AND model = ? ORDER BY chunk_ix'
@@ -132,7 +133,7 @@ function searchSimilarSources(ownerEmail, model, queryVec, { topK = 20, minScore
 // entfernte QUELLEN, nicht Chunks — das ist die Zahl, die der Job meldet.
 function pruneMissing(ownerEmail, model, keepSourceIds) {
   const keep = (keepSourceIds || []).map(Number).filter(Number.isFinite);
-  const placeholders = keep.length ? keep.map(() => '?').join(',') : null;
+  const placeholders = keep.length ? qMarks(keep) : null;
   const where = placeholders
     ? `owner_email = ? AND model = ? AND source_id NOT IN (${placeholders})`
     : 'owner_email = ? AND model = ?';

@@ -15,11 +15,9 @@ const crypto = require('crypto');
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { hashToken } = require('./bearer-token');
 const { normEmail } = require('../lib/email-norm.js');
 
-function _hashToken(token) {
-  return crypto.createHash('sha256').update(String(token)).digest('hex');
-}
 
 // ── Passwort-Hash ──────────────────────────────────────────────────────────
 
@@ -120,14 +118,14 @@ function createToken(email, { purpose = 'set', ttlHours = 48, createdBy = null }
   _stmtTokenRevokeOpen.run(e);
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + Math.max(1, ttlHours) * 3600_000).toISOString();
-  _stmtTokenInsert.run(e, _hashToken(token), purpose, normEmail(createdBy) || null, expiresAt);
+  _stmtTokenInsert.run(e, hashToken(token), purpose, normEmail(createdBy) || null, expiresAt);
   return { token, expiresAt };
 }
 
 /** Token aufloesen. Liefert die Zeile nur, wenn sie ungebraucht und gueltig ist. */
 function findValidToken(token) {
   if (!token || typeof token !== 'string') return null;
-  const row = _stmtTokenFind.get(_hashToken(token));
+  const row = _stmtTokenFind.get(hashToken(token));
   if (!row) return null;
   if (row.used_at) return null;
   if (new Date(row.expires_at).getTime() < Date.now()) return null;

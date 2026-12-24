@@ -40,7 +40,7 @@
 const { executeTool: executeCatalogTool } = require('./chat-tools');
 const { loadBoardState, threadHasOwnActs } = require('./plot-chat-context');
 const { str: _str, posInt: _int } = require('../../lib/proposal-input');
-const { err: _err, pushProposal: _push, refProposal } = require('./proposal-chat-shared');
+const { err: _err, pushProposal: _push, refProposal, makeProposalToolExecutor } = require('./proposal-chat-shared');
 const { proposeIdeeCreate } = require('./idee-create-proposal');
 const { validAfter: _validAfter, posFields: _posFields, inferThread: _inferThread } = require('./plot/proposal-position');
 
@@ -576,17 +576,14 @@ const PROPOSE_HANDLERS = {
   propose_idee: _proposeIdee,
 };
 
-async function executePlotChatTool(name, input, ctx) {
-  if (PROPOSE_TOOLS.has(name)) {
-    if (ctx.proposals.length >= MAX_PROPOSALS) {
-      return _err(`Höchstens ${MAX_PROPOSALS} Vorschläge pro Antwort. Beende die Antwort mit final_answer.`, 'limit');
-    }
+const executePlotChatTool = makeProposalToolExecutor({
+  proposeTools: PROPOSE_TOOLS, handlers: PROPOSE_HANDLERS, maxProposals: MAX_PROPOSALS,
+  executeCatalog: executeCatalogTool,
+  prepareInput: async (input, ctx) => {
     const state = _state(ctx);
     if (!state.plotConst) state.plotConst = await plotConstants();
-    return PROPOSE_HANDLERS[name](_withBeatRefsResolved(input || {}, state), ctx);
-  }
-  if (!ctx.offeredTools?.has(name)) throw new Error(`Unbekanntes Werkzeug: ${name}`);
-  return executeCatalogTool(name, input, ctx);
-}
+    return _withBeatRefsResolved(input, state);
+  },
+});
 
 module.exports = { executePlotChatTool, MAX_PROPOSALS, PROPOSE_TOOLS };

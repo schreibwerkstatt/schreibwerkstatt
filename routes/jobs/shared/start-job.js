@@ -15,8 +15,7 @@
 // Mehrbuch-Scope) bleiben handgeschrieben — der Helfer deckt nur das Muster ab,
 // das er wörtlich ersetzt.
 
-const { toIntId } = require('../../../lib/validate');
-const { guardBook, sessionEmail } = require('../../../lib/acl');
+const { requireBook, sessionEmail } = require('../../../lib/acl');
 const { findActiveJobId, createJob } = require('./jobs');
 const { enqueueJob } = require('./queue');
 
@@ -27,6 +26,8 @@ const { enqueueJob } = require('./queue');
  * @param {string} opts.type                 Job-Typ
  * @param {string} opts.minRole              Buch-Mindestrolle für guardBook
  * @param {*}      [opts.bookId]             Roh-ID (Default: req.body.book_id)
+ * @param {string} [opts.missingCode]        error_code bei fehlender/ungültiger ID —
+ *        Client-Vertrag je Route (docs/clients.md), daher nicht vereinheitlicht
  * @param {(bookId:number)=>string|number} [opts.dedupId]  Default: die book_id
  * @param {string} opts.label                i18n-Key des Job-Labels
  * @param {object|null} [opts.labelParams]
@@ -36,12 +37,11 @@ const { enqueueJob } = require('./queue');
  * @param {(jobId:string, ctx:{bookId:number,userEmail:string})=>any} opts.run
  */
 function startBookJob(req, res, {
-  type, minRole, bookId = req.body?.book_id, dedupId = null,
+  type, minRole, bookId = req.body?.book_id, missingCode = 'BOOK_ID_REQUIRED', dedupId = null,
   label, labelParams = null, precheck = null, run,
 }) {
-  const id = toIntId(bookId);
-  if (!id) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  if (!guardBook(req, res, id, minRole)) return;
+  const id = requireBook(req, res, bookId, minRole, missingCode);
+  if (!id) return;
   const userEmail = sessionEmail(req);
   if (precheck) {
     const code = precheck(id, userEmail);

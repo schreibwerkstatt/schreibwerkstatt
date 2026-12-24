@@ -3,7 +3,7 @@
 // Folder-Import, Pass 2: KI-Datumserkennung fuer Dateien ohne Datum aus
 // Dateiname/erster Zeile. Teil von routes/jobs/folder-import.js.
 
-const { aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, throwIfCancelled } = require('../shared');
+const { aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, throwIfCancelled, isAiTruncated } = require('../shared');
 const { isValidIsoDate } = require('../../../lib/import-parsers/date-detect');
 const { isPlausibleYear } = require('../../../lib/import-parsers/diary-path');
 
@@ -51,7 +51,7 @@ async function _aiDates(jobId, pending, userEmail, audit, log) {
         if (d && typeof d.path === 'string' && isValidIsoDate(d.iso) && _plausibleIso(d.iso)) map.set(d.path, d.iso);
       }
     } catch (e) {
-      if (e?.message !== 'job.error.aiTruncated') throw e;
+      if (!isAiTruncated(e)) throw e;
       if (batch.length <= 1) {
         log.warn(`AI date-detect (Paket ${label}) abgeschnitten bei einer Datei — ${batch[0]?.path} faellt zurueck`);
         return;

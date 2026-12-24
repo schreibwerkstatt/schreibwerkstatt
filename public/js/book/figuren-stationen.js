@@ -11,14 +11,13 @@
 // wie im Buch-Chat-Werkzeug `get_figure_age`. Kein `get x()` (Spread-Getter-Falle).
 
 import { fetchJson, sendJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText, tLive } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { stationenAm, stationZeitraum, stationTitel, normalizeStation, JOB_ARTEN } from './figure-stationen.js';
 import { stichtagAus } from './figuren-alter.js';
 import { figurExpectQuery } from './figuren-pflege.js';
 
-const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 
 const _leererEntwurf = (kind) => ({
   ...(kind === 'berufe' ? { taetigkeit: '', art: 'beruf', arbeitgeber: '' } : { hobby: '' }),
@@ -72,14 +71,14 @@ export const figurenStationenMethods = {
 
   /** Nebenzeile: Zeitraum · Art (Ausbildung) · Ort. */
   figurStationMeta(kind, s) {
-    const parts = [stationZeitraum(s, _t)];
-    if (kind === 'berufe' && s.art === 'ausbildung') parts.push(_t('figuren.stationen.art.ausbildung'));
+    const parts = [stationZeitraum(s, tLive)];
+    if (kind === 'berufe' && s.art === 'ausbildung') parts.push(tLive('figuren.stationen.art.ausbildung'));
     if (s.ort) parts.push(s.ort);
     return parts.filter(Boolean).join(', ');
   },
 
   figurStationArtOptionen() {
-    return JOB_ARTEN.map(a => ({ value: a, label: _t('figuren.stationen.art.' + a) }));
+    return JOB_ARTEN.map(a => ({ value: a, label: tLive('figuren.stationen.art.' + a) }));
   },
 
   // ── Bearbeiten (eine Zeile zur Zeit, wie Katalog-Pflege und Schulweg) ─────
@@ -117,7 +116,7 @@ export const figurenStationenMethods = {
     // der Request rausgeht.
     const check = normalizeStation(e.kind, this.figurStationDraft);
     if (check.fehler) {
-      this.figurStationError = _t('figuren.stationen.fehler.' + check.fehler);
+      this.figurStationError = tLive('figuren.stationen.fehler.' + check.fehler);
       return;
     }
     const suffix = e.id != null ? `/${e.id}` : '';
@@ -127,7 +126,7 @@ export const figurenStationenMethods = {
 
   async deleteFigurStation(f, kind, s) {
     const ok = await window.__app.appConfirm({
-      message: _t('figuren.stationen.loeschenConfirm', { titel: stationTitel(kind, s) }),
+      message: tLive('figuren.stationen.loeschenConfirm', { titel: stationTitel(kind, s) }),
       danger: true,
     });
     if (!ok) return;
@@ -196,13 +195,13 @@ export const figurenStationenMethods = {
   },
 
   figurenLebenslaufStationLabel(evt) {
-    return _t(`figuren.stationen.lebenslauf.${evt.station}.${evt.phase}`);
+    return tLive(`figuren.stationen.lebenslauf.${evt.station}.${evt.phase}`);
   },
 
   // ── KI-Vorschlag (Job) ────────────────────────────────────────────────────
   _figurStationJobDoneText(res) {
     const tn = (key, n) => window.__app?.tn?.(key, n) ?? key;
-    const parts = [_t('figuren.stationen.jobDone', { berufe: res?.berufe ?? 0, hobbys: res?.hobbys ?? 0 })];
+    const parts = [tLive('figuren.stationen.jobDone', { berufe: res?.berufe ?? 0, hobbys: res?.hobbys ?? 0 })];
     const verworfen = Object.values(res?.verworfen || {}).reduce((n, x) => n + (x || 0), 0);
     if (verworfen) parts.push(tn('figuren.stationen.jobVerworfen', verworfen));
     if (res?.schonVorhanden) parts.push(tn('figuren.stationen.jobSchonVorhanden', res.schonVorhanden));
@@ -216,10 +215,10 @@ export const figurenStationenMethods = {
     if (!bookId || this.figurStationJobLoading) return;
     this.figurStationJobLoading = true;
     this.figurStationJobProgress = 0;
-    this.figurStationJobStatus = _t('figuren.stationen.jobRunning');
+    this.figurStationJobStatus = tLive('figuren.stationen.jobRunning');
     try {
       const j = await sendJson('/jobs/stationen-vorschlag', 'POST', { book_id: bookId });
-      if (!j?.jobId) throw new Error(_t('figuren.stationen.jobError'));
+      if (!j?.jobId) throw new Error(tLive('figuren.stationen.jobError'));
       if (!isSelectedBook(bookId)) return;
       this._figurStationJobId = j.jobId;
       const finish = (status) => {
@@ -236,8 +235,8 @@ export const figurenStationenMethods = {
           finish(this._figurStationJobDoneText(job?.result));
           await this.loadFigurenStationen();
         },
-        onError: (job) => finish(job?.error ? _t(job.error, job.errorParams) : _t('figuren.stationen.jobError')),
-        onNotFound: () => finish(_t('figuren.stationen.jobError')),
+        onError: (job) => finish(jobErrorText(job, 'figuren.stationen.jobError')),
+        onNotFound: () => finish(tLive('figuren.stationen.jobError')),
       });
     } catch (e) {
       this.figurStationJobLoading = false;

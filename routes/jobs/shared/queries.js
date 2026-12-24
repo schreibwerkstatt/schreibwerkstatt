@@ -6,6 +6,7 @@ const { listFigureAges } = require('../../../db/figure-ages');
 const { birthCandidates, resolveBirth } = require('../../../lib/figure-birth');
 const { birthEventsForBook } = require('../../../lib/figure-years');
 const { pageFindings } = require('../../../lib/lektorat-findings');
+const { qMarks } = require('../../../lib/validate');
 
 /**
  * Offene Ideen einer Seite + der umliegenden Kapitel (user-spezifisch).
@@ -40,7 +41,7 @@ function getOpenIdeen(pageId, userEmail, { chapterIds = null } = {}) {
     chapterRows = path.length ? db.prepare(`
       SELECT 'chapter' AS scope, i.id, i.content, i.status, i.created_at, i.chapter_id
       FROM ideen i
-      WHERE i.chapter_id IN (${path.map(() => '?').join(',')}) AND i.user_email = ? AND ${openStatusSql('i')}
+      WHERE i.chapter_id IN (${qMarks(path)}) AND i.user_email = ? AND ${openStatusSql('i')}
       ORDER BY i.created_at ASC
     `).all(...path, userEmail) : [];
     const depth = new Map(path.map((id, i) => [id, i]));

@@ -104,12 +104,7 @@ export const orteMethods = {
   async patchOrtCoords(patches) {
     if (!Array.isArray(patches) || !patches.length) return true;
     try {
-      const r = await fetch('/locations/' + this.$store.nav.selectedBookId + '/coords', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patches }),
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      await sendJson('/locations/' + this.$store.nav.selectedBookId + '/coords', 'PATCH', { patches });
       return true;
     } catch (e) {
       console.error('[patchOrtCoords]', e);

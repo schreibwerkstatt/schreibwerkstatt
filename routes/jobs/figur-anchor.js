@@ -15,9 +15,7 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  startBookJob, i18nError, setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, startBookJob, i18nError, setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const draftDb = require('../../db/draft-figures');
 const occDb = require('../../db/draft-figure-occurrences');
 const { extractPsychologie, PSYCHE_KERNE } = require('../../lib/draft-mindmap-extract');
@@ -120,7 +118,7 @@ async function _anchorKern(bookId, query, signalFn, minScore, userEmail, snippet
 async function runFigurAnchorJob(jobId, bookId, userEmail) {
   const log = makeJobLogger(jobId);
   try {
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };

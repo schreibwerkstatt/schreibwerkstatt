@@ -21,8 +21,7 @@ import { tErrorRaw } from '../../i18n.js';
 import { buildResolvedHtml, mergeBlocks, mergedToHtml } from '../../editor/shared/block-merge.js';
 import { syncLiveBlockIds } from '../../editor/shared/block-ids.js';
 import { captureBlockCaret, restoreBlockCaret } from '../../editor/shared/block-caret.js';
-import { conflictDiffView } from '../../editor/shared/conflict-diff.js';
-import { conflictText } from '../../editor/shared/conflict-text.js';
+import { conflictChoice, conflictResolutionState, conflictResolutionText, pickAllConflicts, pickConflict } from '../../editor/shared/conflict-resolution.js';
 import { remoteAuthorFrom } from '../../editor/shared/page-conflict.js';
 import { normalizeForCompare, serverEquivalentForm } from '../../editor/shared/html-clean.js';
 
@@ -295,11 +294,11 @@ export const bookEditorConflictMethods = {
   _openBookConflict(block, plan, remote) {
     const prev = this.conflictResolution;
     if (prev && prev.pageId !== block.pageId) return;
-    const decisions = prev?.pageId === block.pageId ? { ...prev.decisions } : {};
+    const { conflicts, decisions } = conflictResolutionState(plan.conflicts, prev?.pageId === block.pageId ? prev.decisions : null);
     this.conflictResolution = {
       pageId: block.pageId,
       merged: plan.merged,
-      conflicts: plan.conflicts.map((c) => ({ ...c, view: conflictDiffView(c) })),
+      conflicts,
       decisions,
       remoteHtml: remote.remoteHtml,
       remoteUpdatedAt: remote.remoteUpdatedAt,
@@ -314,25 +313,19 @@ export const bookEditorConflictMethods = {
   // `conflictUi*`: Schnittstelle der geteilten Vorlage partials/conflict-blocks.html
   // (Pendant im Notebook-Root: editor/notebook/trampoline.js).
   conflictUiText(variant) {
-    const app = window.__app;
-    const cr = this.conflictResolution;
-    if (!app || !cr) return '';
-    const time = cr.remoteUpdatedAt ? app.formatDate(cr.remoteUpdatedAt) : '';
-    return conflictText(app.t.bind(app), cr.author, variant, { time });
+    return conflictResolutionText(window.__app, this.conflictResolution, variant);
   },
 
   conflictUiChoice(bid) {
-    return this.conflictResolution?.decisions[bid] || 'local';
+    return conflictChoice(this.conflictResolution, bid);
   },
 
   conflictUiPick(bid, side) {
-    if (this.conflictResolution) this.conflictResolution.decisions[bid] = side;
+    pickConflict(this.conflictResolution, bid, side);
   },
 
   conflictUiPickAll(side) {
-    const cr = this.conflictResolution;
-    if (!cr) return;
-    for (const c of cr.conflicts) cr.decisions[c.bid] = side;
+    pickAllConflicts(this.conflictResolution, side);
   },
 
   // Auflösung übernehmen: aufgelöster Stand wird der Block-Inhalt, Basis der

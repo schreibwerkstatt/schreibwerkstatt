@@ -47,6 +47,7 @@ function issuePagesChangedSql(baseline) {
              OR COALESCE(pb.local_updated_at, pb.updated_at) > ${baseline})`;
 }
 const { pageChapters } = require('./content-names');
+const { qMarks } = require('../lib/validate');
 
 const _insContinuityCheck = db.prepare(
   `INSERT INTO continuity_checks (book_id, user_email, checked_at, summary, model)
@@ -223,7 +224,7 @@ function _priorIssues(bookIdInt, email) {
   // In Häppchen, damit die Platzhalter-Zahl unter dem SQLite-Limit bleibt.
   for (let i = 0; i < ids.length; i += 500) {
     const chunk = ids.slice(i, i + 500);
-    const ph = chunk.map(() => '?').join(',');
+    const ph = qMarks(chunk);
     for (const f of db.prepare(`SELECT issue_id, figur_name FROM continuity_issue_figures WHERE issue_id IN (${ph})`).all(...chunk)) {
       if (f.figur_name) byId.get(f.issue_id).figuren.push(f.figur_name);
     }
@@ -360,7 +361,7 @@ function saveFaktencheckIssues(bookId, userEmail, model, issues, figNameToId, ch
     normalizedIssues = _persistIssues(cid, bookIdInt, email, issuesArr, maxSort + 1, figNameToId, chNameToId)
       .persisted.map(({ id, ...rest }) => rest);
     if (stale.length) {
-      db.prepare(`DELETE FROM continuity_issues WHERE id IN (${stale.map(() => '?').join(',')})`).run(...stale);
+      db.prepare(`DELETE FROM continuity_issues WHERE id IN (${qMarks(stale)})`).run(...stale);
     }
   })();
   return { normalizedIssues };
@@ -447,14 +448,6 @@ function getLatestContinuityCheck(bookId, userEmail) {
   return { id: row.id, checked_at: row.checked_at, issues, discarded, summary: row.summary, model: row.model };
 }
 
-/** book_id eines Issues (fuer ACL/Log-Context vor der Mutation). null wenn unbekannt. */
-function getContinuityIssueBookId(issueId) {
-  const id = parseInt(issueId);
-  if (!id) return null;
-  const row = db.prepare('SELECT book_id FROM continuity_issues WHERE id = ?').get(id);
-  return row ? row.book_id : null;
-}
-
 /** Besitz-Achse eines Issues (`{ book_id, user_email }`) oder null wenn unbekannt.
  *  Kontinuitaets-Checks sind pro (Buch, User) gefuehrt — die Triage-Routen pruefen
  *  darum neben der Buch-Rolle auch, dass das Issue zum Check des anfragenden Users gehoert. */
@@ -534,7 +527,6 @@ module.exports = {
   saveContinuityCheck,
   saveFaktencheckIssues,
   getLatestContinuityCheck,
-  getContinuityIssueBookId,
   getContinuityIssueScope,
   setContinuityIssueResolved,
   setContinuityIssueDismissed,

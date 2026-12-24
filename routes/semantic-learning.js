@@ -6,7 +6,6 @@
 const express = require('express');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { toIntId } = require('../lib/validate');
-const { setContext } = require('../lib/log-context');
 const learningDb = require('../db/semantic-learning');
 const plotDb = require('../db/plot');
 const motifsDb = require('../db/motifs');
@@ -32,7 +31,6 @@ function _read(req, res) {
   const bookId = toIntId(req.body?.book_id);
   if (!bookId) { res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' }); return null; }
   if (!guardBook(req, res, bookId, 'viewer')) return null;
-  setContext({ book: bookId });
   const meta = req.body?.feedback;
   if (!validMetadata(meta)) { res.status(400).json({ error_code: 'INVALID_FEEDBACK' }); return null; }
   return { bookId, userEmail: sessionEmail(req), meta };

@@ -219,7 +219,29 @@ function oneLine(s, max) {
   return t.length > max ? t.slice(0, max) + '…' : t;
 }
 
+/**
+ * Werkzeug-Ausführung der Vorschlags-Chats (Plot, Ideen): die Werkzeuge aus
+ * `proposeTools` sammeln über `handlers[name]` bis zum Deckel je Antwort, alles
+ * andere geht an den gemeinsamen Katalog — aber nur, was diesem Lauf angeboten
+ * wurde. `prepareInput(input, ctx)` (optional, darf async sein) bereitet die
+ * Eingabe eines Vorschlags vor (Plot: Beat-Verweise auflösen).
+ */
+function makeProposalToolExecutor({ proposeTools, handlers, maxProposals, executeCatalog, prepareInput }) {
+  return async function executeProposalChatTool(name, input, ctx) {
+    if (proposeTools.has(name)) {
+      if (ctx.proposals.length >= maxProposals) {
+        return err(`Höchstens ${maxProposals} Vorschläge pro Antwort. Beende die Antwort mit final_answer.`, 'limit');
+      }
+      const prepared = prepareInput ? await prepareInput(input || {}, ctx) : (input || {});
+      return handlers[name](prepared, ctx);
+    }
+    if (!ctx.offeredTools?.has(name)) throw new Error(`Unbekanntes Werkzeug: ${name}`);
+    return executeCatalog(name, input, ctx);
+  };
+}
+
 module.exports = {
+  makeProposalToolExecutor,
   MAX_ITER_MARKER, EMPTY_MARKERS, proposalsOnlyFallback, splitOutlineBudget,
   nextProposalSeq, refProposal,
   MAX_BEGRUENDUNG, MEMORY_LABEL_MAX,

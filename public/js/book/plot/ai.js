@@ -12,6 +12,7 @@ import { computePopoverPos, refinePopoverPos } from '../../popover-anchor.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { makeRunHistoryMethods, formatRunDate } from '../../run-history.js';
 import { markJumpFilter } from '../../filter-persist.js';
+import { jobErrorText } from '../../i18n.js';
 
 export const aiMethods = {
   // ── KI: Brainstorm ──────────────────────────────────────────────────────
@@ -59,7 +60,7 @@ export const aiMethods = {
           this._brainstormJobId = null;
           // Abgebrochen ist kein Fehler (Abbruch z. B. aus der Job-Leiste).
           if (isCancelledJob(job)) { this.brainstormProgress = 0; return; }
-          this.errorMessage = app.t(job.error || 'common.error', job.errorParams || {});
+          this.errorMessage = jobErrorText(job, 'common.error');
         },
         onNotFound: () => {
           this.brainstormLoading = false;
@@ -246,7 +247,7 @@ export const aiMethods = {
           this._consistencyJobId = null;
           // Abgebrochen ist kein Fehler: neutrale Statuszeile.
           if (isCancelledJob(job)) { this.consistencyProgress = 0; this.consistencyStatus = escHtml(app.t('job.cancelled')); return; }
-          this.errorMessage = app.t(job.error || 'common.error', job.errorParams || {});
+          this.errorMessage = jobErrorText(job, 'common.error');
         },
         onNotFound: () => {
           this.consistencyLoading = false;
@@ -420,7 +421,7 @@ export const aiMethods = {
           this._anchorJobId = null;
           // Abgebrochen ist kein Fehler: neutrale Statuszeile.
           if (isCancelledJob(job)) { this.anchorProgress = 0; this.anchorStatus = escHtml(app.t('job.cancelled')); return; }
-          this.errorMessage = app.t(job.error || 'plot.error.anchor', job.errorParams || {});
+          this.errorMessage = jobErrorText(job, 'plot.error.anchor');
         },
         onNotFound: () => {
           this.anchorLoading = false;

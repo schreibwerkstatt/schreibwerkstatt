@@ -9,17 +9,14 @@
 // Buch löst nicht auf.
 
 const { db } = require('./connection');
-
-function _in(ids) {
-  return `(${ids.map(() => '?').join(',')})`;
-}
+const { qMarks } = require('../lib/validate');
 
 // Figuren tragen `fig_id` als Text (pro Buch eindeutig, aber je Analyse-Lauf des
 // Users eine eigene Zeile) — der eigene Stand gewinnt vor fremden.
 function _figureNames(bookId, userEmail, figIds) {
   const rows = db.prepare(`
     SELECT fig_id AS id, name FROM figures
-     WHERE book_id = ? AND fig_id IN ${_in(figIds)}
+     WHERE book_id = ? AND fig_id IN (${qMarks(figIds)})
      ORDER BY (user_email IS ?) ASC
   `).all(bookId, ...figIds, userEmail || null);
   // ORDER BY … ASC: eigene Zeile (Vergleich = 1) zuletzt → überschreibt fremde.
@@ -55,7 +52,7 @@ function toolRefNames(bookId, userEmail, wanted) {
     const idCol = spec.idCol || 'id';
     const rows = db.prepare(`
       SELECT ${idCol} AS id, ${spec.col} AS name FROM ${spec.table}
-       WHERE book_id = ? AND ${idCol} IN ${_in(ids)}
+       WHERE book_id = ? AND ${idCol} IN (${qMarks(ids)})
     `).all(bookId, ...ids);
     out[kind] = new Map(rows.map(r => [String(r.id), String(r.name || '')]));
   }

@@ -14,6 +14,7 @@ const { db } = require('./connection');
 // Migrationen muessen vor dem Anlegen gelaufen sein.
 require('./migrations');
 const { requireUserEmail: _requireUserEmail } = require('./write-helpers');
+const { parseJsonCol } = require('../lib/json-col');
 
 // ── Delta-Cache: Phase-1-Extraktion pro Kapitel + Buch-Level ──────────────────
 // pages_sig: sortierter String aus "page_id:updated_at"-Paaren aller Seiten.
@@ -85,7 +86,7 @@ function loadChapterExtractCache(bookId, userEmail, chapterKey, pagesSig, provid
       ? _loadUngroupedExtractCache.get(parseInt(bookId), userEmail || '', parsed.phase, provider || '', pagesSig)
       : _loadChapterCache.get(parseInt(bookId), userEmail || '', parsed.chapterId, parsed.phase, provider || '', pagesSig);
   if (!row) return null;
-  try { return JSON.parse(row.extract_json); } catch { return null; }
+  return parseJsonCol(row.extract_json);
 }
 
 function saveChapterExtractCache(bookId, userEmail, chapterKey, pagesSig, extract, provider = '') {
@@ -184,7 +185,7 @@ function loadChapterReviewCache(bookId, userEmail, chapterKey, pagesSig, provide
   if (ungrouped != null) {
     const row = _loadUngroupedReviewCache.get(parseInt(bookId), userEmail || '', ungrouped, provider || '', pagesSig);
     if (!row) return null;
-    try { return JSON.parse(row.review_json); } catch { return null; }
+    return parseJsonCol(row.review_json);
   }
   const parsed = _parseChapterKey(chapterKey);
   if (!parsed || parsed.book) return null;
@@ -192,7 +193,7 @@ function loadChapterReviewCache(bookId, userEmail, chapterKey, pagesSig, provide
     parseInt(bookId), userEmail || '', parsed.chapterId, parsed.phase, provider || '', pagesSig
   );
   if (!row) return null;
-  try { return JSON.parse(row.review_json); } catch { return null; }
+  return parseJsonCol(row.review_json);
 }
 
 function saveChapterReviewCache(bookId, userEmail, chapterKey, pagesSig, review, provider = '') {
@@ -217,7 +218,7 @@ function saveChapterReviewCache(bookId, userEmail, chapterKey, pagesSig, review,
 function loadBookReviewCache(bookId, userEmail, pagesSig, provider = '') {
   const row = _loadBookReviewCache.get(parseInt(bookId), userEmail || '', provider || '', pagesSig);
   if (!row) return null;
-  try { return JSON.parse(row.review_json); } catch { return null; }
+  return parseJsonCol(row.review_json);
 }
 
 function saveBookReviewCache(bookId, userEmail, pagesSig, review, provider = '') {
@@ -266,7 +267,7 @@ function loadChapterMacroReviewCache(bookId, userEmail, chapterId, pagesSig, pro
     parseInt(bookId), userEmail || '', parseInt(chapterId), provider || '', pagesSig
   );
   if (!row) return null;
-  try { return JSON.parse(row.review_json); } catch { return null; }
+  return parseJsonCol(row.review_json);
 }
 
 function saveChapterMacroReviewCache(bookId, userEmail, chapterId, pagesSig, review, provider = '') {
@@ -295,7 +296,7 @@ const _deleteSynonymCache = db.prepare(`DELETE FROM synonym_cache WHERE user_ema
 function loadSynonymCache(userEmail, keyHash, provider = '') {
   const row = _loadSynonymCache.get(userEmail || '', provider || '', keyHash);
   if (!row) return null;
-  try { return JSON.parse(row.result_json); } catch { return null; }
+  return parseJsonCol(row.result_json);
 }
 
 function saveSynonymCache(userEmail, keyHash, result, provider = '') {
@@ -319,16 +320,13 @@ const _saveLektoratCache = db.prepare(
    (book_id, user_email, page_id, provider, ctx_sig, result_json, cached_at)
    VALUES (?, ?, ?, ?, ?, ?, ?)`
 );
-const _deleteLektoratCache = db.prepare(
-  `DELETE FROM lektorat_cache WHERE book_id = ? AND user_email = ?`
-);
 
 function loadLektoratCache(bookId, userEmail, pageId, ctxSig, provider = '') {
   const row = _loadLektoratCache.get(
     parseInt(bookId), userEmail || '', parseInt(pageId), provider || '', ctxSig
   );
   if (!row) return null;
-  try { return JSON.parse(row.result_json); } catch { return null; }
+  return parseJsonCol(row.result_json);
 }
 
 function saveLektoratCache(bookId, userEmail, pageId, ctxSig, result, provider = '') {
@@ -337,10 +335,6 @@ function saveLektoratCache(bookId, userEmail, pageId, ctxSig, result, provider =
     parseInt(bookId), email, parseInt(pageId), provider || '',
     ctxSig, JSON.stringify(result), new Date().toISOString(),
   );
-}
-
-function deleteLektoratCache(bookId, userEmail) {
-  return _deleteLektoratCache.run(parseInt(bookId), userEmail || '').changes;
 }
 
 // ── Delta-Cache: Finetune-AI-Augmentation ─────────────────────────────────────
@@ -366,7 +360,7 @@ function loadFinetuneAiCache(bookId, userEmail, scope, scopeKey, sig, version) {
   const row = _loadFtAiCache.get(parseInt(bookId), userEmail || '', scope, scopeKey, version);
   if (!row) return null;
   if (row.sig !== sig) return null;
-  try { return JSON.parse(row.result_json); } catch { return null; }
+  return parseJsonCol(row.result_json);
 }
 
 function saveFinetuneAiCache(bookId, userEmail, scope, scopeKey, sig, version, result) {
@@ -399,7 +393,6 @@ module.exports = {
   deleteSynonymCache,
   loadLektoratCache,
   saveLektoratCache,
-  deleteLektoratCache,
   loadFinetuneAiCache,
   saveFinetuneAiCache,
   deleteFinetuneAiCache,

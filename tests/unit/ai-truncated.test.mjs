@@ -146,7 +146,7 @@ test('Source-Check: aiCall throw-Order — truncated-check VOR parseJSON', () =>
   const m = src.match(/async function aiCall\s*\([^)]*\)\s*\{[\s\S]*?\n\}/);
   assert.ok(m, 'aiCall-Funktion gefunden');
   const body = m[0];
-  const pTruncatedThrow = body.search(/if\s*\(\s*truncated\s*\)\s*throw\s+i18nError/);
+  const pTruncatedThrow = body.search(/if\s*\(\s*truncated\s*\)\s*throw\s+(i18nError|aiTruncatedError)\b/);
   const pParseJSON = body.search(/return\s+parseJSON\s*\(/);
   assert.ok(pTruncatedThrow >= 0, 'truncated-throw-Zeile vorhanden');
   assert.ok(pParseJSON >= 0, 'parseJSON-Return vorhanden');

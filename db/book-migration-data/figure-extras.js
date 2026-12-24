@@ -9,6 +9,7 @@
 // selbst; dessen page_id wird wie jede andere umgeschlüsselt.
 
 const { db } = require('../connection');
+const { qMarks } = require('../../lib/validate');
 
 function _now() { return new Date().toISOString(); }
 
@@ -43,7 +44,7 @@ function _restoreSchoolPaths(rows, figMap, pageOf) {
 function _restoreStationen(table, main, extra, rows, figMap, pageOf) {
   const cols = [main, ...extra, 'von_jahr', 'von_monat', 'bis_jahr', 'bis_monat', 'notiz', 'zitat', 'page_id', 'begruendung'];
   const ins = db.prepare(`INSERT INTO ${table}
-    (figure_id,status,source,${cols.join(',')},created_at,updated_at) VALUES (?,?,?,${cols.map(() => '?').join(',')},?,?)`);
+    (figure_id,status,source,${cols.join(',')},created_at,updated_at) VALUES (?,?,?,${qMarks(cols)},?,?)`);
   for (const r of rows) {
     const fid = figMap.get(r.figure_id);
     if (!fid || !r[main]) continue;

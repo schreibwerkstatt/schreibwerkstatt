@@ -97,6 +97,7 @@ Gegated; Markup, Varianten und Begründung stehen in der dritten Spalte. Liest d
 | Regel | Durchsetzung | Volltext |
 |---|---|---|
 | `public/sw-manifest.js` nach Asset-Änderung regenerieren | `regen-sw-manifest.js` (automatisch) | [docs/caching.md](../docs/caching.md) |
+| Request mit JSON-Antwort nur über `fetchJson`/`sendJson` ([utils/net.js](js/utils/net.js)), kein `if (!r.ok) throw new Error(\`HTTP …\`)`; Fehlertext einer Aktion über `tFetchError(e, { fallback, namespaces })` | [fetch-json-tripwire.test.mjs](../tests/unit/fetch-json-tripwire.test.mjs) | [i18n.js](js/i18n.js)#`tFetchError` |
 | Karten zwischen Board-Zellen ziehen nur über `boardSortableOpts` + `.board-dnd-zone` (Mechanik, Optik an einem Ort), kein natives HTML5-Drag | [board-dnd-single-place.test.mjs](../tests/unit/board-dnd-single-place.test.mjs) | [DESIGN.md](../DESIGN.md#board-drag-karten-zwischen-zellen-ziehen) |
 | Drag-Drop optimistisch: Modell vor dem ersten `await` am Ziel, bei Fehler zurück | [dnd-optimistic-drop.test.mjs](../tests/unit/dnd-optimistic-drop.test.mjs) | [DESIGN.md](../DESIGN.md#board-drag-karten-zwischen-zellen-ziehen) |
 | Fragment-Include (`@include`): gelesene Loop-Variablen der Einbettungsstelle als `<!-- @expects … -->` in Zeile 1, an jeder Stelle gebunden | [partial-include-scope.test.mjs](../tests/unit/partial-include-scope.test.mjs) | [docs/architektur.md](../docs/architektur.md) |

@@ -2,8 +2,9 @@
 // Beat-Verankerung, Ist-Index (Facade: db/plot.js).
 
 const { db } = require('../connection');
-const { NOW_ISO_SQL } = require('../now');
+const { NOW_ISO_SQL, dbTsMs } = require('../now');
 const { restoreStoredLearning, backfillStoredLearning } = require('../../lib/semantic-learning/runtime');
+const { qMarks } = require('../../lib/validate');
 
 // ── Ist-Index (plot_beat_occurrences) ───────────────────────────────────────
 // Abgeleitete Beat-Verankerung: wo ein geplanter Beat semantisch/wörtlich im
@@ -39,7 +40,7 @@ function listBeatsForAnchor(bookId, userEmail) {
 function anchorFigureScope(figureIds) {
   const ids = (figureIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
   if (!ids.length) return null;
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   const page = db.prepare(`SELECT DISTINCT page_id FROM page_figure_mentions WHERE figure_id IN (${ph})`).all(...ids).map(r => r.page_id);
   const scene = db.prepare(`SELECT DISTINCT scene_id FROM scene_figures WHERE figure_id IN (${ph})`).all(...ids).map(r => r.scene_id);
   if (!page.length && !scene.length) return null;
@@ -222,13 +223,6 @@ const _stmtLastAnchorRun = db.prepare(`
   SELECT MAX(COALESCE(started_at, queued_at)) AS t FROM job_runs
    WHERE type = 'beat-anchor' AND status = 'done' AND book_id = ? AND user_email = ?
 `);
-// ISO+Z ('…T…Z') und das Alt-Format ('YYYY-MM-DD HH:MM:SS', UTC ohne Z) auf ms.
-function _tsMs(s) {
-  if (!s) return null;
-  const str = String(s);
-  const ms = Date.parse(/[TZ]/.test(str) ? str : `${str.replace(' ', 'T')}Z`);
-  return Number.isFinite(ms) ? ms : null;
-}
 const _stmtLastOccCreated = db.prepare(`
   SELECT MAX(o.created_at) AS t FROM plot_beat_occurrences o
     JOIN plot_beats b ON b.id = o.beat_id
@@ -257,8 +251,8 @@ function _staleContentStmt(n) {
 // das Spätere) oder null = nie verankert.
 function _lastRunMs(bid, userEmail) {
   const ms = Math.max(
-    _tsMs(_stmtLastAnchorRun.get(bid, userEmail)?.t) ?? -Infinity,
-    _tsMs(_stmtLastOccCreated.get(bid, userEmail)?.t) ?? -Infinity,
+    dbTsMs(_stmtLastAnchorRun.get(bid, userEmail)?.t) ?? -Infinity,
+    dbTsMs(_stmtLastOccCreated.get(bid, userEmail)?.t) ?? -Infinity,
   );
   return Number.isFinite(ms) ? ms : null;
 }
@@ -269,7 +263,7 @@ function _staleFor(bid, userEmail, statuses, runMs) {
   const r = _staleContentStmt(allowed.length).get(bid, userEmail, ...allowed, bid, userEmail, ...allowed);
   if (!r || !r.beats) return false;          // nichts zu verankern → nicht stale
   if (runMs == null) return true;            // noch nie gelaufen
-  const contentMs = _tsMs(r.content_max);
+  const contentMs = dbTsMs(r.content_max);
   return contentMs != null && contentMs > runMs; // Inhalt seit letztem Lauf geändert
 }
 

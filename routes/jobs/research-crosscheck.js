@@ -21,15 +21,11 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  aiCall, getPrompts, tps, htmlToTextForPrompt, jobAbortControllers,
-  createJob, enqueueJob, findActiveJobId, jsonBody,
+  aiCall, getPrompts, tps, htmlToTextForPrompt, startBookJob, jsonBody,
   applyTierAiOverrides,
-  bookTextOpts,
-} = require('./shared');
+  bookTextOpts, jobAbortSignal, isAiTruncated } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { toIntId } = require('../../lib/validate');
-const { setContext } = require('../../lib/log-context');
-const { guardBook, sessionEmail } = require('../../lib/acl');
 const contentStore = require('../../lib/content-store');
 const { DOC_QUERY_CHARS } = require('../../lib/research-retrieval');
 const { semanticLivePassages } = require('./research-passages');
@@ -113,7 +109,7 @@ async function runResearchCrosscheckJob(jobId, bookId, itemId, userEmail) {
   const logger = makeJobLogger(jobId);
   // Stufe «standard» (shared/model-tier.js) — vor chunkLimitsFor, die liest das Bag-Modell.
   applyTierAiOverrides(jobId, 'research-crosscheck', resolveProvider({ userEmail }), logger);
-  const signal = jobAbortControllers.get(jobId)?.signal;
+  const signal = jobAbortSignal(jobId);
   try {
     updateJob(jobId, { statusText: 'job.phase.researchCrosscheckPassages', progress: 5 });
     const all = crosscheckCandidates(bookId, itemId, { cap: CANDIDATE_CAP, docChars: DOC_QUERY_CHARS });
@@ -156,7 +152,7 @@ async function runResearchCrosscheckJob(jobId, bookId, itemId, userEmail) {
           from, to, 1500, 0.1, batchMaxTokens(batch.length), undefined, SCHEMA_RESEARCH_CROSSCHECK,
         );
       } catch (e) {
-        if (e?.message !== 'job.error.aiTruncated') throw e;
+        if (!isAiTruncated(e)) throw e;
         if (batch.length === 1) {
           logger.warn(`Recherche-Abgleich: Antwort fuer Fundstueck ${batch[0].id} auch einzeln abgeschnitten — ungeprueft`);
           failed.push(batch[0].id);
@@ -198,19 +194,16 @@ async function runResearchCrosscheckJob(jobId, bookId, itemId, userEmail) {
 }
 
 router.post('/research-crosscheck', jsonBody, (req, res) => {
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOKID_REQ' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
-  setContext({ book: bookId });
-  const itemId = req.body?.item_id != null ? toIntId(req.body.item_id) : null;
-  if (req.body?.item_id != null && !itemId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  const userEmail = sessionEmail(req);
-  const entityKey = itemId ? `${bookId}|${itemId}` : String(bookId);
-  const existing = findActiveJobId('research-crosscheck', entityKey, userEmail);
-  if (existing) return res.json({ jobId: existing, existing: true });
-  const jobId = createJob('research-crosscheck', bookId, userEmail, 'job.label.researchCrosscheck', null, entityKey);
-  enqueueJob(jobId, () => runResearchCrosscheckJob(jobId, bookId, itemId, userEmail));
-  res.json({ jobId });
+  const rawItem = req.body?.item_id;
+  const itemId = rawItem != null ? toIntId(rawItem) : null;
+  startBookJob(req, res, {
+    type: 'research-crosscheck', minRole: 'editor', missingCode: 'BOOKID_REQ',
+    precheck: () => (rawItem != null && !itemId ? 'INVALID_ID' : null),
+    dedupId: (bookId) => (itemId ? `${bookId}|${itemId}` : bookId),
+    label: 'job.label.researchCrosscheck',
+    run: (jobId, { bookId, userEmail }) => runResearchCrosscheckJob(jobId, bookId, itemId, userEmail),
+  });
 });
+
 
 module.exports = { researchCrosscheckRouter: router, runResearchCrosscheckJob, validateFindings, batchMaxTokens };

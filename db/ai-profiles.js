@@ -21,6 +21,7 @@ const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { encrypt, decrypt, isEncrypted } = require('../lib/crypto');
 const { CONFIGURABLE_TIERS, OPENAI_COMPAT_TIER_FIELDS, THINK_MODES } = require('../lib/ai/job-tiers');
+const { numOrNull, intOrNull } = require('../lib/coerce');
 
 // Spalten, die ein Profil ueberschreiben darf. SSoT dieser Liste — Route,
 // Aufloesung und Admin-UI lesen sie, statt die Namen je einzeln zu wiederholen.
@@ -115,15 +116,6 @@ const _stmtUpdate = db.prepare(`
    WHERE id = @id
 `);
 
-function _num(v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-function _int(v) {
-  const n = _num(v);
-  return n === null ? null : Math.round(n);
-}
 function _bool(v) {
   if (v === null || v === undefined || v === '') return null;
   return (v === true || v === 1 || v === '1' || v === 'true') ? 1 : 0;
@@ -191,8 +183,8 @@ function _normalize(src, prev) {
         out[f.key] = plain === null ? null : encrypt(plain);
       }
     } else if (f.type === 'bool') out[f.key] = _bool(raw);
-    else if (f.type === 'int')   out[f.key] = _int(raw);
-    else if (f.type === 'real')  out[f.key] = _num(raw);
+    else if (f.type === 'int')   out[f.key] = intOrNull(raw);
+    else if (f.type === 'real')  out[f.key] = numOrNull(raw);
     else                          out[f.key] = _text(raw);
   }
   out.tiers_json = _tiersJson(src.tiers, out.provider);

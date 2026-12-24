@@ -22,7 +22,6 @@ const { loadContents } = require('../lib/load-contents');
 const { FORMATS } = require('../lib/export-builders');
 const { buildExportFilename } = require('../lib/filenames');
 const { toIntId } = require('../lib/validate');
-const { setContext } = require('../lib/log-context');
 const { buildExportMeta, sendExportBuffer } = require('../lib/export-send');
 const { guardBook, sessionEmail, sendACLError, ACLError } = require('../lib/acl');
 const contentStore = require('../lib/content-store');
@@ -63,7 +62,6 @@ router.get('/:scope/:id/:fmt', async (req, res) => {
       : new ACLError('NOT_LOGGED_IN', 401));
     return;
   }
-  setContext({ book: bookId });
   // 2) Buch-ACL vor jeder Bestands- oder Leer-Frage.
   if (!guardBook(req, res, bookId, 'viewer')) return;
 

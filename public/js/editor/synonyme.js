@@ -1,5 +1,5 @@
 import { fetchJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { attachReflow, positionPopupNearRect } from './utils.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { EVT } from '../events.js';
@@ -326,7 +326,7 @@ export const synonymCardMethods = {
       onError: (job) => {
         if (!this._isCurrentSynonymReq(seq)) return;
         this.synonymKiLoading = false;
-        this.synonymKiError = job.error ? app.t(job.error, job.errorParams) : app.t('synonym.kiFailed');
+        this.synonymKiError = jobErrorText(job, 'synonym.kiFailed');
         this._synonymJobId = null;
       },
       onDone: (job) => {

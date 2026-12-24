@@ -11,12 +11,11 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts,
   tps, createJob, enqueueJob, findActiveJobId, jsonBody, _modelName, applyEffortSetting,
-  throwIfCancelled,
+  throwIfCancelled, startBookJob,
 } = require('./shared');
 const { toIntId } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { resolveProvider, getContextConfigFor, estimatePromptTokens, assertPromptFitsContext } = require('../../lib/ai');
-const { setContext } = require('../../lib/log-context');
 const plotDb = require('../../db/plot');
 const {
   commonPlotContext, consistencyExtras, rechercheContext, anchorContext, prioritize,
@@ -274,7 +273,6 @@ plotRouter.post('/plot-brainstorm', jsonBody, (req, res) => {
   const actId = toIntId(req.body?.act_id);
   if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
   if (!actId)  return res.status(400).json({ error_code: 'ACT_ID_REQUIRED' });
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'editor')) return;
   const userEmail = sessionEmail(req);
 
@@ -301,19 +299,10 @@ plotRouter.post('/plot-brainstorm', jsonBody, (req, res) => {
   res.json({ jobId });
 });
 
-plotRouter.post('/plot-consistency', jsonBody, (req, res) => {
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'editor')) return;
-  const userEmail = sessionEmail(req);
-
-  const existing = findActiveJobId('plot-consistency', bookId, userEmail);
-  if (existing) return res.json({ jobId: existing, existing: true });
-
-  const jobId = createJob('plot-consistency', bookId, userEmail, 'job.label.plotConsistency', {}, bookId);
-  enqueueJob(jobId, () => runPlotConsistencyJob(jobId, bookId, userEmail));
-  res.json({ jobId });
-});
+plotRouter.post('/plot-consistency', jsonBody, (req, res) => startBookJob(req, res, {
+  type: 'plot-consistency', minRole: 'editor',
+  label: 'job.label.plotConsistency', labelParams: {},
+  run: (jobId, { bookId, userEmail }) => runPlotConsistencyJob(jobId, bookId, userEmail),
+}));
 
 module.exports = { plotRouter, runPlotBrainstormJob, runPlotConsistencyJob, _belegById };

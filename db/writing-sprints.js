@@ -8,6 +8,7 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { requireUserEmail } = require('./write-helpers');
+const { qMarks } = require('../lib/validate');
 
 const _insert = db.prepare(`
   INSERT INTO writing_sprints
@@ -46,7 +47,7 @@ function insertSprint(userEmail, s) {
  *  in denen das Konto Mitautor ist), älteste zuerst. */
 function listSprints(userEmail, bookIds) {
   if (!bookIds?.length) return [];
-  const ph = bookIds.map(() => '?').join(',');
+  const ph = qMarks(bookIds);
   return db.prepare(`
     SELECT id, book_id, started_at, ended_at, seconds, planned_seconds, goal_chars, chars_start, chars_end
     FROM writing_sprints WHERE user_email = ? AND book_id IN (${ph})

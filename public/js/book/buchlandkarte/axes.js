@@ -14,7 +14,7 @@
 // geht immer.
 
 import { startPoll } from '../../cards/job-helpers.js';
-import { tRaw, tFetchError } from '../../i18n.js';
+import { tRaw, tFetchError, jobErrorText } from '../../i18n.js';
 import { sendJson } from '../../utils/net.js';
 import { isSelectedBook } from '../../cards/book-guard.js';
 import { resultCache } from './cache.js';
@@ -145,7 +145,7 @@ export const axesMethods = {
       if (stale()) return;
       this.bookMapLabelLoading = false;
       this.bookMapLabelStatus = job?.error && job.error.startsWith('job.')
-        ? window.__app.t(job.error, job.errorParams)
+        ? jobErrorText(job)
         : tRaw('buchlandkarte.labels.error');
     };
     try {

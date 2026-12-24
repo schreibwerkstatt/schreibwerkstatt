@@ -21,8 +21,7 @@ const bookAccess = require('../db/book-access');
 const appUsers = require('../db/app-users');
 const { shelfSettingsForBooks } = require('../db/book-settings');
 const contentStore = require('../lib/content-store');
-const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { sessionEmail, requireBook } = require('../lib/acl');
 const { bookParamHandler } = require('../lib/log-context');
 const logger = require('../logger');
 const { trackStyleMarksChange } = require('../lib/style-marks-usage');
@@ -147,9 +146,8 @@ router.get('/writing-aids', (req, res) => {
  * Rolle `viewer` wie die uebrigen Regal-Achsen: die Zeile gehoert dem User.
  */
 router.get('/:book_id/writing-aids', (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
+  if (!bookId) return;
   try {
     res.json({ writing_aids: bookShelf.writingAidsOf(bookId, sessionEmail(req)) });
   } catch (e) {
@@ -164,9 +162,8 @@ router.get('/:book_id/writing-aids', (req, res) => {
  * Schluessel heissen «wie global». Antwort: der gespeicherte, normalisierte Stand.
  */
 router.put('/:book_id/writing-aids', aidsBody, (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
+  if (!bookId) return;
   const wa = req.body?.writing_aids;
   if (wa === undefined || (wa !== null
       && (typeof wa !== 'object' || Array.isArray(wa) || JSON.stringify(wa).length > WRITING_AIDS_MAX_CHARS))) {
@@ -195,9 +192,8 @@ router.put('/:book_id/writing-aids', aidsBody, (req, res) => {
  * die eigene Liste — wer ein Buch sehen darf, darf es auch anheften.
  */
 router.put('/:book_id', jsonBody, (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
+  if (!bookId) return;
   const b = req.body || {};
   if (b.pinned === undefined && b.archived === undefined) {
     return res.status(400).json({ error_code: 'NOTHING_TO_UPDATE' });
@@ -233,9 +229,8 @@ router.put('/:book_id', jsonBody, (req, res) => {
  * Seitenoeffnung, Sichtbarwerden des Tabs); der Aufruf ist idempotent.
  */
 router.put('/:book_id/opened', (req, res) => {
-  const bookId = toIntId(req.params.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_BOOK_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.params.book_id, 'viewer', 'INVALID_BOOK_ID');
+  if (!bookId) return;
   try {
     const next = bookShelf.touchOpened(bookId, sessionEmail(req));
     res.json({ ok: true, ...next });

@@ -12,6 +12,7 @@ require('./migrations');
 const { getBookSettings } = require('./book-settings');
 const { NOW_ISO_SQL } = require('./now');
 const { chapterIdByName } = require('./write-helpers');
+const { qMarks } = require('../lib/validate');
 
 // Full-Replace pro (Buch, User): die Phase regeneriert das gesamte Profil bei jedem
 // Lauf (nur wenn der Konsolidierungs-Checkpoint nicht greift). Themen als CASCADE-Kind.
@@ -52,7 +53,7 @@ function saveChapterNarrativeProfiles(bookId, userEmail, profiles, chNameToId, f
       : [];
     const keepIds = keepRows.map(r => r.id);
     db.prepare(`DELETE FROM chapter_narrative_profile WHERE book_id = ? AND user_email IS ?
-      ${keepIds.length ? `AND id NOT IN (${keepIds.map(() => '?').join(',')})` : ''}`).run(bookIdInt, email, ...keepIds);
+      ${keepIds.length ? `AND id NOT IN (${qMarks(keepIds)})` : ''}`).run(bookIdInt, email, ...keepIds);
     const updSort = db.prepare('UPDATE chapter_narrative_profile SET sort_order = ? WHERE id = ?');
     for (const r of keepRows) updSort.run(rankOf(r.chapter_id), r.id);
     const insP = db.prepare(`INSERT INTO chapter_narrative_profile

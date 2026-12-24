@@ -24,6 +24,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { vectorToBlob, blobToVector, cosineSim } = require('../lib/embed-chunk');
+const { qMarks } = require('../lib/validate');
 
 const _selEntity = db.prepare(
   'SELECT chunk_ix, content_hash, vector FROM semantic_chunks WHERE kind = ? AND entity_id = ? AND model = ? ORDER BY chunk_ix'
@@ -519,7 +520,7 @@ function lastChunkWriteAt(bookId, kinds, model) {
   if (!ks.length) return null;
   const row = db.prepare(`
     SELECT MAX(created_at) AS t FROM semantic_chunks
-     WHERE book_id = ? AND model = ? AND kind IN (${ks.map(() => '?').join(',')})
+     WHERE book_id = ? AND model = ? AND kind IN (${qMarks(ks)})
   `).get(bookId, model, ...ks);
   return row?.t || null;
 }

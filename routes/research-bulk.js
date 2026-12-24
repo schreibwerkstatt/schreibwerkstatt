@@ -16,7 +16,7 @@
 
 const express = require('express');
 const { db } = require('../db/schema');
-const { toIntId } = require('../lib/validate');
+const { toIntId, qMarks } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
 const { NOW_ISO_SQL } = require('../db/now');
 const searchIndex = require('../lib/search');
@@ -34,7 +34,7 @@ function _bookItemIds(bookId, rawIds) {
   const ids = [...new Set((Array.isArray(rawIds) ? rawIds : []).map(toIntId).filter(Boolean))].slice(0, BULK_MAX);
   if (!ids.length) return [];
   return db.prepare(
-    `SELECT id FROM research_items WHERE book_id = ? AND id IN (${ids.map(() => '?').join(',')})`
+    `SELECT id FROM research_items WHERE book_id = ? AND id IN (${qMarks(ids)})`
   ).all(bookId, ...ids).map(r => r.id);
 }
 
@@ -56,7 +56,7 @@ router.post('/bulk', jsonBody, (req, res) => {
 
   const ids = _bookItemIds(bookId, b.ids);
   if (!ids.length) return res.json({ ok: true, count: 0 });
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
 
   let linkError = null;
   // add_tag: ein Fundstueck traegt hoechstens MAX_TAGS Tags (wie replaceTags beim

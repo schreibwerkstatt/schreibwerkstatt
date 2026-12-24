@@ -8,13 +8,14 @@
 const { db } = require('./connection');
 const { globalPageOrderSql, chapterSubtreeFilter } = require('./book-order');
 const { NOW_ISO_SQL } = require('./now');
+const { qMarks } = require('../lib/validate');
 
 const FINDING_TYPES = new Set(['widerspruch', 'zitat']);
 
 /** Befunde der gegebenen Fundstuecke ersetzen (geprueft = auch ohne Befund leeren). */
 const replaceFindings = db.transaction((bookId, checkedItemIds, findings) => {
   if (checkedItemIds.length) {
-    db.prepare(`DELETE FROM research_item_findings WHERE book_id = ? AND item_id IN (${checkedItemIds.map(() => '?').join(',')})`)
+    db.prepare(`DELETE FROM research_item_findings WHERE book_id = ? AND item_id IN (${qMarks(checkedItemIds)})`)
       .run(bookId, ...checkedItemIds);
   }
   const ins = db.prepare(
@@ -36,7 +37,7 @@ function findingsByItem(itemIds) {
        FROM research_item_findings f
        JOIN pages p ON p.page_id = f.page_id
        LEFT JOIN chapters c ON c.chapter_id = p.chapter_id
-      WHERE f.item_id IN (${itemIds.map(() => '?').join(',')})
+      WHERE f.item_id IN (${qMarks(itemIds)})
       ORDER BY f.item_id, ${globalPageOrderSql()}, f.id`
   ).all(...itemIds);
   for (const r of rows) {

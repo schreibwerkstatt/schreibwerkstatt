@@ -520,7 +520,7 @@ router.post('/folder-import', rawZipBody, async (req, res) => {
   const hash = contentHash(req.body);
   const dedupKey = mode === 'merge' ? `merge:${bookId}:${hash}` : `new:${bookName}:${hash}`;
   const existing = findActiveJobId('folder-import', dedupKey, userEmail);
-  if (existing) return res.json({ jobId: existing, deduplicated: true });
+  if (existing) return res.json({ jobId: existing, existing: true });
 
   const admission = importBuffers.admissionError(userEmail, req.body.length);
   if (admission) return res.status(429).json({ error_code: admission });

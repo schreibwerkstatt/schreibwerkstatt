@@ -5,7 +5,7 @@
 // __SHELL_BUILD: content hash over all listed assets → drives SHELL_CACHE.
 // __SHELL_MANIFEST: the coherent set precached atomically at SW install.
 // __VENDOR_SET: current vendor/ + fonts/ files — VENDOR_CACHE prune list.
-self.__SHELL_BUILD = "e8e6ce76f23b331c";
+self.__SHELL_BUILD = "c8029bd7c4ceba8f";
 self.__SHELL_MANIFEST = [
   "/css/admin/admin-backup.css",
   "/css/admin/admin-home.css",
@@ -882,6 +882,7 @@ self.__SHELL_MANIFEST = [
   "/js/editor/shared/block-ids.js",
   "/js/editor/shared/block-merge.js",
   "/js/editor/shared/conflict-diff.js",
+  "/js/editor/shared/conflict-resolution.js",
   "/js/editor/shared/conflict-text.js",
   "/js/editor/shared/dom-block.js",
   "/js/editor/shared/edit-counter.js",
@@ -1606,6 +1607,7 @@ self.__SHELL_MANIFEST = [
   "/partials/tagebuch-rueckblick-verlauf.html",
   "/partials/tagebuch-rueckblick.html",
   "/partials/titelwerkstatt.html",
+  "/partials/update-all-cta.html",
   "/partials/user-settings-ai-access.html",
   "/partials/user-settings-clients.html",
   "/partials/user-settings-danger.html",

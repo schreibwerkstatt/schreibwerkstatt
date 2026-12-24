@@ -32,6 +32,7 @@
 const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
+const { qMarks } = require('../lib/validate');
 
 // Maximale Kapitel-Verschachtelung. Top-Level = 1, Sub = 2, Sub-Sub = 3.
 // PDF-Renderer mapped 1→h1, 2→h2, 3→h3. Organizer-DnD blockt tiefer.
@@ -386,7 +387,7 @@ function reconcile(bookId, storedTree) {
   // aufnehmen kann.
   const missingChapters = [...chapterIds].filter(id => !seenChapters.has(id)).sort((a, b) => a - b);
   if (missingChapters.length) {
-    const placeholders = missingChapters.map(() => '?').join(',');
+    const placeholders = qMarks(missingChapters);
     const rows = db.prepare(
       `SELECT chapter_id, parent_chapter_id FROM chapters WHERE chapter_id IN (${placeholders})`
     ).all(...missingChapters);
@@ -423,7 +424,7 @@ function reconcile(bookId, storedTree) {
   // landen frisch angelegte Kapitel-Seiten beim ersten bookTree-Read als Waisen.
   const missingPages = [...pageIds].filter(id => !seenPages.has(id)).sort((a, b) => a - b);
   if (missingPages.length) {
-    const placeholders = missingPages.map(() => '?').join(',');
+    const placeholders = qMarks(missingPages);
     const rows = db.prepare(
       `SELECT page_id, chapter_id FROM pages WHERE page_id IN (${placeholders})`
     ).all(...missingPages);
@@ -492,7 +493,7 @@ function getDescendantChapterIds(chapterId, { includeSelf = false } = {}) {
 // Unterkapitel traegt, waere sonst leer.
 function chapterSubtreeFilter(column, chapterId) {
   const ids = getDescendantChapterIds(chapterId, { includeSelf: true });
-  return { sql: `${column} IN (${ids.map(() => '?').join(',')})`, params: ids };
+  return { sql: `${column} IN (${qMarks(ids)})`, params: ids };
 }
 
 module.exports = {

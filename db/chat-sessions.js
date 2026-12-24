@@ -5,6 +5,7 @@
 // Route- und Job-Handler fassen `pages`/`books` nicht selbst an.
 
 const { db } = require('./connection');
+const { recordChatLedgerForMessage } = require('./cost-ledger');
 
 // Schonfrist fuer den Orphan-Cleanup leerer Sessions. Ein paralleler
 // /jobs/chat-Send kann gerade erst die user_msg in eine junge Session
@@ -175,8 +176,38 @@ function isAnswerOfSession(sessionId, messageId) {
   return !!_stmtIsAnswerOf.get(messageId, sessionId);
 }
 
+// Antwort eines Chats speichern — ein Weg für alle fünf (Abschnitts-, Buch-,
+// Recherche-, Plot-, Ideen-Chat; klassisch wie agentisch): Nachricht + Session-
+// Zeitstempel in einer Transaktion, danach die Ledger-Zeile (`chatmsg:<id>`, wirft
+// nie). `vorschlaege` (Abschnitts-Chat) und `contextInfo` werden als JSON gespeichert,
+// `null` bleibt NULL. Liefert die ID der Nachricht.
+const _stmtInsertAssistant = db.prepare(`
+  INSERT INTO chat_messages (session_id, role, content, vorschlaege, context_info, tokens_in, tokens_out,
+                             cache_read_in, cache_creation_in, cache_creation_1h_in, web_searches,
+                             provider, model, tps, created_at)
+  VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`);
+const _stmtTouchSession = db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?');
+const _insertAssistantTx = db.transaction((sessionId, m, createdAt) => {
+  const r = _stmtInsertAssistant.run(
+    sessionId, m.content,
+    m.vorschlaege == null ? null : JSON.stringify(m.vorschlaege),
+    m.contextInfo == null ? null : JSON.stringify(m.contextInfo),
+    m.tokensIn, m.tokensOut, m.cacheReadIn ?? 0, m.cacheCreationIn ?? 0, m.cacheCreation1hIn ?? 0,
+    m.webSearches ?? 0, m.provider, m.model, m.tps ?? null, createdAt,
+  );
+  _stmtTouchSession.run(createdAt, sessionId);
+  return r.lastInsertRowid;
+});
+function insertAssistantMessage(sessionId, m) {
+  const id = _insertAssistantTx(sessionId, m, new Date().toISOString());
+  recordChatLedgerForMessage(id);
+  return id;
+}
+
 module.exports = {
   ORPHAN_GRACE_MS,
+  insertAssistantMessage,
   deleteUnansweredQuestion,
   isAnswerOfSession,
   deleteEmptyPageSessions,

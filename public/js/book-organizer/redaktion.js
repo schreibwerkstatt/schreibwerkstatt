@@ -13,8 +13,8 @@
 import { sendJson } from '../utils/net.js';
 import { statusLabelKey } from '../redaktion/status.js';
 import { isSelectedBook } from '../cards/book-guard.js';
+import { tLive } from '../i18n.js';
 
-const _t = (k, p) => window.__app?.t?.(k, p) ?? k;
 
 export const redaktionMethods = {
   /**
@@ -40,14 +40,14 @@ export const redaktionMethods = {
    */
   redaktionOptions() {
     return [
-      { value: '', label: _t('redaktion.status.none') },
-      ...(Alpine.store('badges').editStatusChain || []).map(s => ({ value: s, label: _t(statusLabelKey(s)) })),
+      { value: '', label: tLive('redaktion.status.none') },
+      ...(Alpine.store('badges').editStatusChain || []).map(s => ({ value: s, label: tLive(statusLabelKey(s)) })),
     ];
   },
 
   /** Anzeige-Label einer Stufe (leer, wenn keine gesetzt ist). */
   redaktionLabel(status) {
-    return status ? _t(statusLabelKey(status)) : '';
+    return status ? tLive(statusLabelKey(status)) : '';
   },
 
   /**
@@ -61,7 +61,7 @@ export const redaktionMethods = {
     if (!e) return '';
     const parts = [this.redaktionLabel(e.status)];
     if (e.updated_by) parts.push(e.updated_by);
-    if (e.stale) parts.push(_t('redaktion.staleHint'));
+    if (e.stale) parts.push(tLive('redaktion.staleHint'));
     return parts.join(', ');
   },
 
@@ -96,7 +96,7 @@ export const redaktionMethods = {
       // Die Map bleibt auf dem letzten bestaetigten Stand — sie wurde vor der
       // Antwort nicht angefasst. Meldung ueber die Root-Statuszeile (laeuft ab);
       // `organizerStatus` leerte erst die naechste Mutation.
-      app?.setStatus?.(_t('redaktion.saveFailed'), false, 6000);
+      app?.setStatus?.(tLive('redaktion.saveFailed'), false, 6000);
     } finally {
       const busy = { ...this.redaktionSaving };
       delete busy[key];

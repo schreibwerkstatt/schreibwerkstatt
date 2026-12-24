@@ -11,7 +11,8 @@
 // über den Host einfügen, danach den Vermerk «eingefügt» setzen. Der Focus-Editor hat keine Ablage (stabilisiert; im
 // Fokusmodus ist die Leiste ausgeblendet).
 
-import { ablageListState, ablageListMethods, ablageBookId } from '../ablage/ablage-list.js';
+import { ablageListState, ablageListMethods } from '../ablage/ablage-list.js';
+import { selectedBookId } from './book-guard.js';
 import { stashNeedsNotebook } from '../ablage/ablage-text.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
 import { EVT } from '../events.js';
@@ -26,7 +27,7 @@ const HOSTS = {
     },
     insert: (entry) => window.__app?.insertStashPassage(entry),
     // Einfüge-Ziel: Buch + offener Abschnitt.
-    target: () => `${ablageBookId()}|${window.__app?.currentPage?.id ?? ''}`,
+    target: () => `${selectedBookId()}|${window.__app?.currentPage?.id ?? ''}`,
   },
   bookEditor: {
     canInsert(entry) {
@@ -40,7 +41,7 @@ const HOSTS = {
     insert: (entry) => window.__bookEditorCard?.ablageInsertPassage(entry),
     // Einfüge-Ziel: das Buch (der aktive Beitrag darf wechseln, die Passage
     // landet dann an dessen Cursor — im selben Buch).
-    target: () => String(ablageBookId()),
+    target: () => String(selectedBookId()),
   },
 };
 

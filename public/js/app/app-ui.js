@@ -1,4 +1,4 @@
-import { fetchText, tzOpts, formatRelativeShort, charBadgeLabel, localeTag, charsToNormseiten, formatNumber, localIsoDate } from '../utils.js';
+import { fetchJson, fetchText, tzOpts, formatRelativeShort, charBadgeLabel, localeTag, charsToNormseiten, formatNumber, localIsoDate } from '../utils.js';
 import { avatarHue } from '../avatar.js';
 import { isRetryableSaveError } from '../editor/notebook/save-errors.js';
 import { idOptions, sameId, numberedKapitelLabel } from '../chapter-filter.js';
@@ -162,9 +162,7 @@ export const appUiMethods = {
     if (this._usersByEmailLoading) return;
     this._usersByEmailLoading = true;
     try {
-      const r = await fetch('/me/users-light');
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const data = await r.json();
+      const data = await fetchJson('/me/users-light');
       const map = new Map();
       for (const u of (data?.users || [])) {
         if (u?.email) map.set(String(u.email).toLowerCase(), { display_name: u.display_name || null });

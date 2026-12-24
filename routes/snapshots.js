@@ -19,7 +19,7 @@ const { FORMATS } = require('../lib/export-builders');
 const { buildExportMeta, sendExportBuffer } = require('../lib/export-send');
 const { buildExportFilename } = require('../lib/filenames');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const snapshots = require('../db/book-snapshots');
 const { recordUsageEvent } = require('../lib/usage-events');
 const { buildSnapshotPayload, insertPayload, captureSnapshot, extrasSummary } = require('./snapshots/payload');
@@ -40,9 +40,8 @@ function _clip(s, max) {
 
 // ── List ──────────────────────────────────────────────────────────────────────
 router.get('/:bookId', (req, res) => {
-  const bookId = toIntId(req.params.bookId);
-  if (!bookId) return res.status(400).json({ error_code: 'ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.params.bookId, 'viewer', 'ID_REQUIRED');
+  if (!bookId) return;
 
   try {
     return res.json({ snapshots: snapshots.listSnapshots(bookId) });
@@ -82,9 +81,8 @@ function _driftCacheSet(key, value) {
 }
 
 router.get('/:bookId/drift', async (req, res) => {
-  const bookId = toIntId(req.params.bookId);
-  if (!bookId) return res.status(400).json({ error_code: 'ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.params.bookId, 'viewer', 'ID_REQUIRED');
+  if (!bookId) return;
 
   const baseline = snapshots.getBaselineSnapshot(bookId);
   if (!baseline) return res.json({ hasBaseline: false });
@@ -243,9 +241,8 @@ router.get('/:bookId/:id/export/:fmt', async (req, res) => {
 
 // ── Create (Fassung speichern) ──────────────────────────────────────────────────
 router.post('/:bookId', express.json({ limit: '1mb' }), async (req, res) => {
-  const bookId = toIntId(req.params.bookId);
-  if (!bookId) return res.status(400).json({ error_code: 'ID_REQUIRED' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const bookId = requireBook(req, res, req.params.bookId, 'editor', 'ID_REQUIRED');
+  if (!bookId) return;
 
   const label = _clip(req.body?.label, LABEL_MAX);
   const description = _clip(req.body?.description, DESC_MAX);

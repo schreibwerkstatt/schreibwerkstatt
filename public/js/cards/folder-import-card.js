@@ -12,6 +12,7 @@ import { startPoll, runningJobStatus } from './job-helpers.js';
 import { fmtDateTime } from '../utils.js';
 import { EVT } from '../events.js';
 import { CARD_REQUEST } from './card-request.js';
+import { jobErrorText } from '../i18n.js';
 
 export function registerFolderImportCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -327,7 +328,7 @@ export function registerFolderImportCard() {
         onError: (job) => {
           this.busy = false;
           // job.error ist ein i18n-Key (failJob/i18nError) — übersetzt anzeigen.
-          const msg = job?.error ? window.__app.t(job.error, job.errorParams || {}) : '';
+          const msg = job?.error ? jobErrorText(job) : '';
           this.errorMessage = window.__app.t('folderImport.error.jobFailed', { msg });
         },
         onDone: (job) => {

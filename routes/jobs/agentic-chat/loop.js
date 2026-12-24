@@ -95,7 +95,6 @@
 // i18n-Meldung — nie als gespeicherte Platzhalter-Antwort. Was bis dahin verbraucht
 // wurde, landet trotzdem im Kosten-Ledger (recordChatLedgerEntry).
 
-const { db } = require('../../../db/schema');
 // Spät gebunden (ai.callAIWithTools statt Destructuring): der Loop-Unit-Test ersetzt
 // den Provider-Call am Modul-Export.
 const ai = require('../../../lib/ai');
@@ -103,9 +102,10 @@ const { getContextConfigFor } = ai;
 const { costUsd } = require('../../../lib/pricing');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  jobAbortControllers, bindJobTier, splitCurrentTurn, getPrompts,
+  jobAbortSignal, bindJobTier, splitCurrentTurn, getPrompts, aiTruncatedError,
 } = require('../shared');
-const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
+const { recordChatLedgerEntry } = require('../../../db/cost-ledger');
+const { insertAssistantMessage } = require('../../../db/chat-sessions');
 const { generateSessionTitle } = require('../chat-title');
 const {
   buildAgenticHistory, REFUSAL_MARKER, EMPTY_ANSWER_MARKER, _ensureNonEmptyFinal, _proseFinal,
@@ -149,7 +149,7 @@ function makeAgenticChatJob(config) {
       if (!session) throw i18nError('job.error.sessionNotFound');
       logger.info(`Start (${config.startLabel}): «${session.book_name || '-'}» session=${sessionId}, msg-len=${message.length}${effort ? `, effort=${effort}` : ''}`);
 
-      const jobSignal = jobAbortControllers.get(jobId)?.signal;
+      const jobSignal = jobAbortSignal(jobId);
       // `turn`: die aktuelle Frage, davor gekennzeichnet die unbeantworteten der letzten
       // Stunde (abgebrochener Lauf); `turnText` dieselben ohne Kennzeichnung für Suche und Titel.
       const { buildPendingTurn } = await getPrompts(userEmail);
@@ -260,7 +260,7 @@ function makeAgenticChatJob(config) {
         const note = runLog.round(result, { iter: state.rounds, durationMs: Date.now() - t0, synthesis });
         // Während die Werkzeuge der Runde laufen: «Werkzeuge 2/6 · Ich prüfe …».
         if (note) updateJob(jobId, { statusText: 'job.phase.agentNote', statusParams: { current: state.rounds, total: maxToolIter, note } });
-        if (result.truncated && synthesis) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: state.totalTokIn, tokOut: state.totalTokOut, total: state.totalTokIn + state.totalTokOut });
+        if (result.truncated && synthesis) throw aiTruncatedError(aiCfg.maxTokensOut, state.totalTokIn, state.totalTokOut);
         return result;
       };
 
@@ -528,7 +528,6 @@ function makeAgenticChatJob(config) {
       const swiss = stopReason !== 'refusal' && await swissSpellingForBook(session.book_id, session.user_email || userEmail);
       if (swiss) antwort = swissChatOutput({ antwort }).antwort;
 
-      const assistantNow = new Date().toISOString();
       const tpsVal = (state.genMs > 0 && state.totalTokOut > 0) ? state.totalTokOut / (state.genMs / 1000) : null;
       const model = state.lastModel || _defaultModelFor(provider);
       // Kosten und die Spalte web_searches (Basis des Kosten-Ledgers) nur mit den
@@ -547,20 +546,20 @@ function makeAgenticChatJob(config) {
       // Runden-Protokoll für alle agentischen Chats gleich (Werkzeug-Verlauf im UI).
       if (rounds.length) contextInfo.tool_rounds = rounds;
       if (swiss) swissChatOutput({ proposals: contextInfo.proposals });
-      const asstMsgResult = db.prepare(`
-        INSERT INTO chat_messages (session_id, role, content, tokens_in, tokens_out, cache_read_in, cache_creation_in, cache_creation_1h_in, web_searches, provider, model, tps, context_info, created_at)
-        VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(session.id, antwort, state.totalTokIn, state.totalTokOut, state.totalCacheRead, state.totalCacheCreation, state.totalCacheCreation1h, state.webSearches, provider, model, tpsVal, JSON.stringify(contextInfo), assistantNow);
+      const assistantMsgId = insertAssistantMessage(session.id, {
+        content: antwort, contextInfo, provider, model, tps: tpsVal,
+        tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
+        cacheReadIn: state.totalCacheRead, cacheCreationIn: state.totalCacheCreation,
+        cacheCreation1hIn: state.totalCacheCreation1h, webSearches: state.webSearches,
+      });
       persisted = true;
-      db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(assistantNow, session.id);
-      recordChatLedgerForMessage(asstMsgResult.lastInsertRowid);
 
       const sessionTitle = await generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider, logger, signal: jobSignal });
 
       const base = {
         session_id: session.id,
         user_message_id: userMsgId,
-        assistant_message_id: asstMsgResult.lastInsertRowid,
+        assistant_message_id: assistantMsgId,
         tokensIn: state.totalTokIn, tokensOut: state.totalTokOut,
         // Provider-Calls dieser Antwort (Werkzeug-Runden + Synthese).
         toolCalls: toolLog.length, iterations: state.rounds,

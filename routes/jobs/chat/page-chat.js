@@ -2,22 +2,20 @@
 // Seiten-Chat-Job (kind='page'): klassischer Chat neben dem Editor; Antwort-
 // Envelope mit `vorschlaege` (zeichengenaue Textersetzung) + updatedAt-Staleness.
 
-const { db } = require('../../../db/schema');
-const { getSessionRow, setOpeningPageText } = require('../../../db/chat-sessions');
+const { getSessionRow, setOpeningPageText, insertAssistantMessage } = require('../../../db/chat-sessions');
 const { callAIChat, chatTemperature, getContextConfigFor, resolveProvider } = require('../../../lib/ai');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   getPrompts, getBookPrompts,
-  jobAbortControllers, readSections,
+  readSections,
   getFiguren, getFigurenNamen, getLatestReview, getLatestPageCheck, getOpenIdeen, buildChatMessageHistory,
-  bookTextOpts, bindJobTier, splitCurrentTurn,
-} = require('../shared');
+  bookTextOpts, bindJobTier, splitCurrentTurn, jobAbortSignal, settleAiUsage, aiTruncatedError } = require('../shared');
 const contentStore = require('../../../lib/content-store');
 const { listWorldFacts } = require('../../../db/schema');
 const { selectPageWorldFacts } = require('../../../lib/lektorat-weltfakten');
 const { hasMsgThread } = require('../../../lib/html-text');
 const { generateSessionTitle } = require('../chat-title');
-const { recordChatLedgerForMessage, recordChatLedgerEntry } = require('../../../db/cost-ledger');
+const { recordChatLedgerEntry } = require('../../../db/cost-ledger');
 const { runWithContext, getContext } = require('../../../lib/log-context');
 const { _parseChatResponse, capVorschlaege, figurenBlockChars } = require('./shared');
 const { applyChatEffort, EMPTY_ANSWER_MARKER } = require('../agentic-chat');
@@ -314,7 +312,7 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     // als Präambel vor der Frage in deren User-Nachricht — wie der Erst-Kontext des
     // agentischen Buch-Chats. Persistiert wird nur die Frage. Suchtext = Frage +
     // letzte Runde (Folgefragen).
-    const signal = jobAbortControllers.get(jobId)?.signal;
+    const signal = jobAbortSignal(jobId);
     const bookCtx = await _pageChatBookContext(session, retrievalQuery(turnText, fullHistory), budget, signal, userEmail, logger);
     const bookCtxText = bookCtx ? buildPageChatBookContext(bookCtx.hits, preContextStatus(bookCtx)) : '';
     // Figuren aus der Frage: hängen an der Frage, nicht am Kapitel → Präambel wie der
@@ -415,13 +413,10 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
     } finally {
       think.set(false);
     }
-    const { text, truncated, tokensIn, tokensOut, cacheReadIn = 0, cacheCreationIn = 0, cacheCreation1hIn = 0, provider, model, genDurationMs } = aiRes;
-    // Job-State auf echte Provider-Werte setzen, damit Status-Anzeige und
-    // gespeicherte Chat-Nachricht dieselben Tokens zeigen (statt eines
-    // Streaming-Zwischenstands).
-    updateJob(jobId, { tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn });
-    spent = { provider, model, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn };
-    if (truncated) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
+    const { text, truncated, tokensIn, tokensOut, provider, genDurationMs } = aiRes;
+    // Status-Anzeige und gespeicherte Nachricht zeigen dieselben Tokens.
+    spent = settleAiUsage(jobId, aiRes);
+    if (truncated) throw aiTruncatedError(aiCfg.maxTokensOut, tokensIn, tokensOut);
 
     const parsed = _parseChatResponse(text, aiRes, logger);
     // Schweizer Buch ohne ß: Antwort, Ersatztexte, Titel und Ideen-Vorschläge auf ss
@@ -484,25 +479,17 @@ async function runChatJob(jobId, sessionId, userMsgId, message, userEmail) {
       ...(figurenScope === 'fallback' ? { figuren_fallback: true } : {}),
     };
 
-    // Assistant-Nachricht in DB speichern
-    const assistantNow = new Date().toISOString();
     const chatTps = (genDurationMs != null && tokensOut > 0) ? tokensOut / (genDurationMs / 1000) : null;
-    const asstMsgResult = db.prepare(`
-      INSERT INTO chat_messages (session_id, role, content, vorschlaege, context_info, tokens_in, tokens_out, cache_read_in, cache_creation_in, cache_creation_1h_in, provider, model, tps, created_at)
-      VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      session.id, antwort,
-      vorschlaege.length > 0 ? JSON.stringify(vorschlaege) : null,
-      Object.keys(contextInfo).length > 0 ? JSON.stringify(contextInfo) : null,
-      tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn, provider, model, chatTps, assistantNow
-    );
+    const assistantMsgId = insertAssistantMessage(session.id, {
+      ...spent, content: antwort, tps: chatTps,
+      vorschlaege: vorschlaege.length > 0 ? vorschlaege : null,
+      contextInfo: Object.keys(contextInfo).length > 0 ? contextInfo : null,
+    });
     spent = null;
-    db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(assistantNow, session.id);
-    recordChatLedgerForMessage(asstMsgResult.lastInsertRowid);
     completeJob(jobId, {
       session_id: session.id,
       user_message_id: userMsgId,
-      assistant_message_id: asstMsgResult.lastInsertRowid,
+      assistant_message_id: assistantMsgId,
       updatedAt: pageUpdatedAt,
       tokensIn, tokensOut,
       proposals: vorschlaege.length + ideenProposals.length,

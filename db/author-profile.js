@@ -17,6 +17,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { computeAuthorProfile, authorProfileBasisSig } = require('../lib/author-profile');
+const { qMarks } = require('../lib/validate');
 
 // Prosa-Woerter einer page_stats-Zeile (ohne Nachrichtenverlauf und Tabellen,
 // lib/page-index.js `repetition_data.words`); Zeilen vor metrics_version 15
@@ -45,7 +46,7 @@ const _stmtBooks = db.prepare(`
 
 function _lexiconRows(ids) {
   if (!ids.length) return [];
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   return db.prepare(`
     SELECT book_id, tokens, pages, scanned_at, content_sig,
            mattr, mattr_window, mtld, hapax_ratio, yule_k, heaps_beta, lex_density
@@ -63,7 +64,7 @@ function _lexiconRows(ids) {
 // den Durchschnitt gegen null.
 function _pageStatRows(ids) {
   if (!ids.length) return [];
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   return db.prepare(`
     SELECT ps.book_id,
            COUNT(*)                  AS pages,

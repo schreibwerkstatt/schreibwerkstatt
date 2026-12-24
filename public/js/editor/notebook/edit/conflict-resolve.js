@@ -4,6 +4,7 @@
 // diese Methoden über die Root-Trampoline (`conflictUi*`).
 import { buildResolvedHtml, clearDraft, contentRepo, editorHost, isPageConflict, readConflictBody, readDraft, savePage, stripLektoratMarks, trackMerge, writeDraft } from './_shared.js';
 import { claimSaveOwner, ownsSave } from '../save-owner.js';
+import { pickAllConflicts, pickConflict } from '../../shared/conflict-resolution.js';
 
 // Läuft die Abbrechen-Rückfrage schon? Esc (window-Listener im Partial) und
 // der Knopf dürfen keinen zweiten Dialog über den ersten legen.
@@ -12,19 +13,13 @@ let _cancelAsking = false;
 export const conflictResolveMethods = {
   // Auflösungs-Entscheidung pro Block (UI). choice: 'local'|'remote'|'both'.
   resolveBlock(bid, choice) {
-    const app = editorHost();
-    if (!app.conflictResolution) return;
-    app.conflictResolution.decisions[bid] = choice;
+    pickConflict(editorHost().conflictResolution, bid, choice);
   },
 
 
   // Bulk: alle Konflikte auf eine Seite setzen.
   resolveAllConflicts(choice) {
-    const app = editorHost();
-    if (!app.conflictResolution) return;
-    for (const c of app.conflictResolution.conflicts) {
-      app.conflictResolution.decisions[c.bid] = choice;
-    }
+    pickAllConflicts(editorHost().conflictResolution, choice);
   },
 
 

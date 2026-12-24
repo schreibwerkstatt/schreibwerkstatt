@@ -18,10 +18,7 @@ import { CITATION_STYLES } from './format.js';
 import { exportSources, exportFileMeta, EXPORT_FORMATS, STYLED_FORMATS } from './export.js';
 import { hasAnyTag } from './fields.js';
 import { compareText } from '../i18n.js';
-
-function _bookId() {
-  return window.Alpine?.store('nav')?.selectedBookId || null;
-}
+import { selectedBookId } from '../cards/book-guard.js';
 
 function _slug(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -37,7 +34,7 @@ export const sourcesExportMethods = {
     this.closeSourceDetect();
     this.closeSourceImport();
     const app = window.__app;
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     this.srcExportBooks = bookId ? [String(bookId)] : [];
     this.srcExportTags = [];
     this.srcExportCitedOnly = false;

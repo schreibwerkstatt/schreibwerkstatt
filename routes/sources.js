@@ -29,7 +29,7 @@ const {
   listBookCitations, listSourceCitations,
 } = require('../db/schema');
 const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail, resolveBookRole } = require('../lib/acl');
+const { guardBook, sessionEmail, resolveBookRole, requireBook } = require('../lib/acl');
 const { validateSourceBody, hasSourceIdentity } = require('../lib/source-validate');
 const { createBookLinker } = require('../lib/source-link');
 const { normalizeUrl } = require('../lib/url-normalize');
@@ -121,9 +121,8 @@ router.get('/tags', (req, res) => {
 //
 // Steht VOR /:id, sonst faengt der Id-Handler 'stats' ab.
 router.get('/stats', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   res.json(getBookQuoteStats(bookId));
 });
 
@@ -144,9 +143,8 @@ router.get('/stats', (req, res) => {
 //
 // Steht VOR /:id, sonst faengt der Id-Handler 'citations' ab.
 router.get('/citations', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   res.json(listBookCitations(bookId, { includeExcluded: true }));
 });
 
@@ -295,9 +293,8 @@ router.post('/from-research', jsonBody, async (req, res) => {
 // ── Liste eines Buchs ────────────────────────────────────────────────────────
 // GET /sources?book_id=&archived=1&type=book
 router.get('/', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
 
   const rows = listSources(bookId, { includeArchived: String(req.query.archived || '') === '1' });
   res.json(_applyTypeFilter(rows, req.query));

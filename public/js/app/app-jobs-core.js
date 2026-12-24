@@ -6,6 +6,7 @@ import { noteServerOk, onReconnect } from './boot/reachability.js';
 import { startEventStream, jobStreamOpen, onJobQueueStream } from '../event-stream.js';
 import { lsGet, lsRemove } from '../safe-storage.js';
 import { openCardWith, CARD_REQUEST } from '../cards/card-request.js';
+import { jobErrorText } from '../i18n.js';
 
 // Bei offenem Job-Stream kommt die Queue-Liste per Push; der 5-s-Poll läuft
 // dann nur noch jeden n-ten Tick als Sicherheitsnetz (alle 30 s).
@@ -251,7 +252,7 @@ export const appJobsCoreMethods = {
     const suffix = this.t(suffixKey);
     let message = `${label} ${suffix}`;
     if (isError && job.error) {
-      const detailText = this.t(job.error, job.errorParams || {});
+      const detailText = jobErrorText(job);
       if (detailText && detailText !== job.error) message += `: ${detailText}`;
       else if (job.error) message += `: ${job.error}`;
     }

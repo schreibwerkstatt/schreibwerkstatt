@@ -15,13 +15,11 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
   aiCall, getPrompts, tps,
   createJob, enqueueJob, findActiveJobId, jsonBody,
-  jobAbortControllers,
-  applyTierAiOverrides,
-} = require('./shared');
+  applyTierAiOverrides, jobAbortSignal } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { geocodeAnchored } = require('../../lib/geocode');
 const { NOW_ISO_SQL } = require('../../db/now');
-const { toIntId } = require('../../lib/validate');
+const { toIntId, qMarks } = require('../../lib/validate');
 const { guardBook, sessionEmail } = require('../../lib/acl');
 const { throwIfAborted } = require('../../lib/abort.js');
 const { emitBookMeta } = require('../../lib/book-events');
@@ -57,7 +55,7 @@ function _loadResolved(locIds, bookId, userEmail) {
   if (!locIds.length || !bookId) return map;
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal = userEmail ? [userEmail] : [];
-  const ph = locIds.map(() => '?').join(',');
+  const ph = qMarks(locIds);
   const rows = db.prepare(
     `SELECT loc_id, geo_query, geo_land FROM locations
       WHERE book_id = ? AND ${emailCond} AND loc_id IN (${ph}) AND geo_query IS NOT NULL`
@@ -120,7 +118,7 @@ function _figureHints(locIds, bookId, userEmail) {
   if (!locIds.length || !bookId) return byLoc;
   const emailCond = userEmail ? 'user_email = ?' : 'user_email IS NULL';
   const emailVal = userEmail ? [userEmail] : [];
-  const locPlaceholders = locIds.map(() => '?').join(',');
+  const locPlaceholders = qMarks(locIds);
   const locRows = db.prepare(
     `SELECT id, loc_id FROM locations
       WHERE book_id = ? AND ${emailCond} AND loc_id IN (${locPlaceholders})`
@@ -128,7 +126,7 @@ function _figureHints(locIds, bookId, userEmail) {
   if (!locRows.length) return byLoc;
   const pkToLocId = new Map(locRows.map(r => [r.id, r.loc_id]));
   const pks = locRows.map(r => r.id);
-  const placeholders = pks.map(() => '?').join(',');
+  const placeholders = qMarks(pks);
   const rows = db.prepare(
     `SELECT lf.location_id AS lid, f.wohnadresse AS wohn
        FROM location_figures lf JOIN figures f ON f.id = lf.figure_id
@@ -234,7 +232,7 @@ async function runGeocodeResolveJob(jobId, items, bookId, userEmail) {
     }
 
     updateJob(jobId, { statusText: 'job.phase.geocodeLookup', progress: 65 });
-    const signal = jobAbortControllers.get(jobId)?.signal;
+    const signal = jobAbortSignal(jobId);
     // Identische (Toponym + effektive Region) nur EINMAL geocodieren — viele Szenen
     // teilen sich denselben realen Ort. Spart externe Calls (auf Public-Nominatim
     // je ≥1.1 s serialisiert).

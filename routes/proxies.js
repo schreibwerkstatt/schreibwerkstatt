@@ -15,7 +15,6 @@ const { getVersion, getShellBuild, getShellProtocol } = require('../lib/version'
 const { getLatestVersion: getLatestChangelogVersion } = require('../lib/changelog');
 const { MAX_INPUT_BYTES: PDF_MAX_BYTES } = require('../lib/pdf-attachment');
 const { sessionEmail, guardBook } = require('../lib/acl');
-const { setContext } = require('../lib/log-context');
 const openThesaurus = require('../lib/openthesaurus');
 const { WORT_MAX, swissSynonyme } = require('../lib/synonym-list');
 const { swissSpellingForBook } = require('../lib/swiss-spelling-book');
@@ -237,7 +236,6 @@ router.get('/openthesaurus/synonyms', async (req, res) => {
   const bookId = toIntId(req.query.book_id);
   const userEmail = sessionEmail(req);
   if (bookId) {
-    setContext({ book: bookId });
     if (!guardBook(req, res, bookId, 'lektor')) return;
   }
   const log = logger.child({ job: 'thesaurus', user: userEmail || '-', book: bookId || '-' });

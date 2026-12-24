@@ -15,7 +15,6 @@
 const express = require('express');
 const { toIntId } = require('../lib/validate');
 const { guardBook, sessionEmail } = require('../lib/acl');
-const { setContext } = require('../lib/log-context');
 const { getProposal, deleteProposal } = require('../db/ai-proposals');
 const logger = require('../logger');
 
@@ -32,7 +31,6 @@ function _scope(req, res) {
   if (kind === 'stilprofil') {
     const bookId = toIntId(req.query.book_id);
     if (!bookId) { res.status(400).json({ error_code: 'BOOKID_REQ' }); return null; }
-    setContext({ book: bookId });
     if (!guardBook(req, res, bookId, 'editor')) return null;
     return { kind, email: sessionEmail(req), bookId };
   }

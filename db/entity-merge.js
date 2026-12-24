@@ -52,6 +52,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { normName } = require('../lib/name-normalize');
+const { parseJsonArray } = require('../lib/json-col');
 const { relationKey } = require('./figures/refs');
 const { addFigureAliases } = require('./figures/aliases');
 const { addLocationAliases } = require('./location-aliases');
@@ -140,8 +141,7 @@ function _fillEmpty(table, fields, source, target, extra = {}) {
 // als Rufname (wie db/figures/save.js#normWeitereNamen). Liefert den neuen JSON-Wert
 // oder null, wenn sich nichts ändert.
 function _parseNamen(raw) {
-  try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v.filter(n => typeof n === 'string' && n.trim()) : []; }
-  catch { return []; }
+  return parseJsonArray(raw).filter(n => typeof n === 'string' && n.trim());
 }
 function _unionWeitereNamen(target, source, neuerKurzname) {
   const eigen = _parseNamen(target.weitere_namen);

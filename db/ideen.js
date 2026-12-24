@@ -23,6 +23,7 @@ const { db } = require('./connection');
 require('./migrations');
 const { NOW_ISO_SQL } = require('./now');
 const { IDEA_LINK_KINDS, openStatusSql, normalizeIdeeStatus, isOpenIdeeStatus: isOpenStatus } = require('../lib/ideen-status');
+const { qMarks } = require('../lib/validate');
 
 // target_kind → { col, table, pk, nameCol, bookCol } fuer Validierung und
 // Display-JOIN. `bookCol` traegt die Buch-Pruefung: der FK allein liesse eine
@@ -83,7 +84,7 @@ function attachLinks(rows) {
   if (!rows.length) return rows;
   for (const r of rows) if ('hint_beleg' in r) _shapeHint(r);
   const ids = rows.map(r => r.id);
-  const ph = ids.map(() => '?').join(',');
+  const ph = qMarks(ids);
   const byIdea = new Map();
   for (const kind of IDEA_LINK_KINDS) {
     const t = LINK_TARGETS[kind];
@@ -110,7 +111,7 @@ function attachLinks(rows) {
 // Herkunft je Idee (`idea_sources`, lib/ideen-status.js#IDEE_SOURCE_KINDS) als
 // `sources: [{ kind, ref, created_at }]`, älteste zuerst; leer = von Hand.
 // Mehrere Einträge trägt eine Idee, in die andere zusammengeführt wurden.
-function attachSources(rows, ids = rows.map(r => r.id), ph = ids.map(() => '?').join(',')) {
+function attachSources(rows, ids = rows.map(r => r.id), ph = qMarks(ids)) {
   if (!rows.length) return rows;
   const byIdea = new Map();
   const srcRows = db.prepare(`
@@ -475,7 +476,7 @@ const mergeIdeen = db.transaction((targetId, sourceIds, userEmail, content = nul
   if (!isOpenStatus(target.status) && merged.some(r => isOpenStatus(r.status))) {
     return { error_code: 'MERGE_TARGET_CLOSED' };
   }
-  const ph = sourceIds.map(() => '?').join(',');
+  const ph = qMarks(sourceIds);
   for (const kind of IDEA_LINK_KINDS) {
     const col = LINK_TARGETS[kind].col;
     db.prepare(`

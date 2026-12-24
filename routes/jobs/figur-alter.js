@@ -23,12 +23,10 @@
 const express = require('express');
 const crypto = require('crypto');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, jobAbortControllers,
-  aiCall, getPrompts, getBookPrompts,
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, jsonBody, aiCall, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents, htmlToTextForPrompt,
   chunkLimitsFor, tps, applyTierAiOverrides,
-  startBookJob, komplettRunningPrecheck, bundleBlocks,
-} = require('./shared');
+  startBookJob, komplettRunningPrecheck, bundleBlocks, jobAbortSignal } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { db } = require('../../db/connection');
 const { activeFigureSql } = require('../../db/figures/active');
@@ -189,7 +187,7 @@ async function runFigurAlterJob(jobId, bookId, userEmail, { force = false } = {}
   const { perChunk: PER_CHUNK_LIMIT } = chunkLimitsFor(effectiveProvider);
 
   try {
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     // Abbruch WIRFT, statt eine Schleife zu verlassen: der Lauf endet sonst regulaer,
     // ersetzt den Index (Full-Replace) mit den bis dahin gesammelten Teilfunden und
     // meldet `done` — der vorige Stand waere weg und der Teilstand als aktuell markiert.

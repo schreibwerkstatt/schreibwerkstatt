@@ -17,15 +17,14 @@ import {
   druckreifeSections, druckreifeRowText, druckreifeAction, druckreifeStripText, druckreifeJumpSnippet,
   SECTION_PREVIEW, STRIP_MAX_AGE_MS, DRUCKREIFE_TARGETS, stripTargetFor,
 } from '../book/druckreife.js';
-
-function _bookId() { return window.Alpine.store('nav').selectedBookId; }
+import { selectedBookId } from './book-guard.js';
 
 function _store() { return window.Alpine.store('druckreife'); }
 
 // Daten nur, wenn sie zum offenen Buch gehören (Buchwechsel mitten im Laden).
 function _data() {
   const s = _store();
-  return s && s.bookId === _bookId() ? s.data : null;
+  return s && s.bookId === selectedBookId() ? s.data : null;
 }
 
 function _runAction(item) {
@@ -63,7 +62,7 @@ export function registerDruckreifeCard() {
     destroy() { this._lifecycle?.destroy(); },
 
     async loadDruckreifeCard() {
-      const bookId = _bookId();
+      const bookId = selectedBookId();
       if (!bookId) return;
       await loadDruckreife(bookId, { maxAgeMs: 0 });
       this._memos = {};
@@ -75,7 +74,7 @@ export function registerDruckreifeCard() {
       return DRUCKREIFE_TARGETS.map(v => ({ value: v, label: window.__app.t('druckreife.target.' + v) }));
     },
     async drSetTarget(target) {
-      const bookId = _bookId();
+      const bookId = selectedBookId();
       if (!bookId || target === this.drTarget()) return;
       this.drExpanded = {};
       await loadDruckreife(bookId, { maxAgeMs: 0, target });
@@ -115,7 +114,7 @@ export function registerDruckreifeCard() {
   window.Alpine.data('druckreifeStrip', () => ({
     stripEnsure() {
       const app = window.__app;
-      const bookId = _bookId();
+      const bookId = selectedBookId();
       if (!app || !bookId) return;
       const target = stripTargetFor(app);
       if (!target) return;

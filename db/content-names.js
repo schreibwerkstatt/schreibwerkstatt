@@ -9,15 +9,12 @@
 // Rein lesend. Schreibpfade auf Buchinhalte gehören in lib/content-store.
 
 const { db } = require('./connection');
-const { listWorldFacts } = require('./world-facts');
 // «Aktive Figur» (stale = 0) — SSoT für jeden Lesepfad, der Figuren-Daten in einen
 // KI-Kontext reicht: Ereignisse einer ausgemusterten Figur fallen mit ihr.
 const { activeFigureSql } = require('./figures/active');
 const { chapterNameMap } = require('./write-helpers');
+const { inClause } = require('../lib/validate');
 
-function _inClause(ids) {
-  return { sql: `(${ids.map(() => '?').join(',')})`, values: ids };
-}
 
 // ── Kapitel ─────────────────────────────────────────────────────────────────
 
@@ -58,7 +55,7 @@ function pageTitle(pageId) {
 /** preview_text je Seite (Map page_id → Text, '' wenn leer). */
 function pagePreviewTexts(pageIds) {
   if (!pageIds.length) return new Map();
-  const { sql, values } = _inClause(pageIds);
+  const { sql, values } = inClause(pageIds);
   const rows = db.prepare(`SELECT page_id, preview_text FROM pages WHERE page_id IN ${sql}`).all(...values);
   return new Map(rows.map(r => [r.page_id, r.preview_text || '']));
 }
@@ -66,7 +63,7 @@ function pagePreviewTexts(pageIds) {
 /** Kapitel je Seite (nur Seiten MIT Kapitel): Map page_id → { chapter_id, chapter_name }. */
 function pageChapters(pageIds) {
   if (!pageIds.length) return new Map();
-  const { sql, values } = _inClause(pageIds);
+  const { sql, values } = inClause(pageIds);
   const rows = db.prepare(`
     SELECT p.page_id, p.chapter_id, c.chapter_name
       FROM pages p
@@ -107,7 +104,7 @@ function listScenesWithChapterNames(bookId, userEmail, limit, { excludeStale = f
 /** Kapitel-Bezüge von Songs mit Kapitelname, häufigste zuerst. */
 function listSongChaptersWithNames(songIds) {
   if (!songIds.length) return [];
-  const { sql, values } = _inClause(songIds);
+  const { sql, values } = inClause(songIds);
   return db.prepare(`
     SELECT sc.song_id, sc.chapter_id, c.chapter_name, sc.haeufigkeit
       FROM song_chapters sc
@@ -129,18 +126,6 @@ function firstMentionChapterResolver(bookId) {
     map ??= chapterIdsByName(bookId);
     return Object.hasOwn(map, name) ? map[name] : null;
   };
-}
-
-/** Welt-Fakten der Kategorien `kategorien` mit Kapitelname, eine Zeile je
- *  Fakt-Kapitel-Bezug (Fakten ohne Kapitel mit chapter_name NULL). Dünne Hülle um
- *  den SSoT-Lesepfad db/world-facts.js#listWorldFacts — nur für Konsumenten, die
- *  die flache Bridge-Form erwarten (Faktencheck-Kandidaten). */
-function listWorldFactsWithChapterNames(bookId, userEmail, kategorien) {
-  if (!kategorien.length) return [];
-  return listWorldFacts(bookId, userEmail, { kategorien }).flatMap(f =>
-    (f.kapitel.length ? f.kapitel : [null]).map(chapter_name => ({
-      id: f.id, kategorie: f.kategorie, subjekt: f.subjekt, fakt: f.fakt, chapter_name,
-    })));
 }
 
 // ── Attribut-Widerspruchs-Detektor (F4, routes/jobs/komplett/attribute-check.js) ──
@@ -197,7 +182,6 @@ module.exports = {
   listScenesWithChapterNames,
   listSongChaptersWithNames,
   firstMentionChapterResolver,
-  listWorldFactsWithChapterNames,
   listFigureDeathsWithChapterNames,
   listFigureScenesWithChapterNames,
   listDatedLifeEventsWithChapterNames,

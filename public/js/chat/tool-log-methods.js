@@ -6,16 +6,12 @@
 
 import { fmtTok } from '../utils.js';
 import { toolLogEntries, toolLogHeading, chatStopNote } from './tool-log.js';
+import { tLive } from '../i18n.js';
 
 // Pro tool_calls-Array + Locale gemerkt (WeakMap, nicht am reaktiven msg — ein
 // Schreiben im Render-Getter löste neue Effekte aus): das Template fragt den Verlauf
 // mehrfach ab, ein Locale-Wechsel muss neu übersetzen.
 const _cache = new WeakMap();
-
-function _t() {
-  const app = window.__app;
-  return (k, prm) => app.t(k, prm);
-}
 
 export const toolLogMethods = {
   // Verlauf eines Turns (bzw. des Live-Stands / eines gescheiterten Laufs als Pseudo-Nachricht).
@@ -32,7 +28,7 @@ export const toolLogMethods = {
     const key = Array.isArray(calls) ? calls : ci;
     const hit = _cache.get(key);
     if (hit && hit.loc === loc) return hit.log;
-    const t = _t();
+    const t = tLive;
     const entries = toolLogEntries(ci, t, { fmtTok });
     const log = { ...entries, heading: toolLogHeading(entries.rows, t) };
     _cache.set(key, { loc, log });
@@ -46,7 +42,7 @@ export const toolLogMethods = {
 
   // Antwort aus einem Deckel-Abbruch (Runden, Kosten, Kontext, Web-Suchen …): Hinweis.
   _chatStopNote(msg) {
-    return msg?.role === 'assistant' ? chatStopNote(msg.context_info, _t()) : '';
+    return msg?.role === 'assistant' ? chatStopNote(msg.context_info, tLive) : '';
   },
 
   // Gescheiterter oder abgebrochener Lauf: Teil-Verlauf hängt an der Frage
@@ -58,7 +54,7 @@ export const toolLogMethods = {
   _failedRunText(msg) {
     const rf = msg?.context_info?.run_failed;
     if (!rf) return '';
-    const t = _t();
+    const t = tLive;
     if (rf.cancelled) return t('chat.runCancelledLog');
     const err = rf.error ? t(rf.error, rf.errorParams || {}) : t('common.unknownError');
     return t('chat.runFailedLog', { msg: err });

@@ -181,8 +181,7 @@ export const figurenMethods = {
       confirmLabel: this.t('common.delete'), danger: true,
     })) return;
     try {
-      const r = await fetch(`/figures/${this.$store.nav.selectedBookId}/${f.id}`, { method: 'DELETE' });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      await fetchJson(`/figures/${this.$store.nav.selectedBookId}/${f.id}`, { method: 'DELETE' });
       this.$store.catalog.figuren = this.$store.catalog.figuren.filter(x => x.id !== f.id);
       this.$store.catalogUi.figurenStatus = '';
       this._figurLookupIndex = null;

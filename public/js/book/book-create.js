@@ -10,7 +10,7 @@
 // Root-Header dispatcht `book-create:open`, die Karte hört darauf.
 
 import { contentRepo } from '../repo/content.js';
-import { fetchJson } from '../utils.js';
+import { fetchJson, sendJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 
 export const bookCreateMethods = {
@@ -106,19 +106,9 @@ export const bookCreateMethods = {
         // Teil-PUT: nur Sprache/Region/Buchtyp — ein bei der Anlage aus dem
         // Autorenprofil vorbelegtes Stilprofil bleibt stehen.
         const { lang, region } = this._newBookLangRegion();
-        const rs = await fetch(`/booksettings/${created.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ language: lang, region, buchtyp: this.bookCreateBuchtyp }),
-        });
-        if (!rs.ok) throw new Error(`booksettings HTTP ${rs.status}`);
+        await sendJson(`/booksettings/${created.id}`, 'PUT', { language: lang, region, buchtyp: this.bookCreateBuchtyp });
         if (this.bookCreateCategoryId) {
-          const rc = await fetch(`/books/${created.id}/category`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ category_id: parseInt(this.bookCreateCategoryId, 10) }),
-          });
-          if (!rc.ok) throw new Error(`category HTTP ${rc.status}`);
+          await sendJson(`/books/${created.id}/category`, 'PUT', { category_id: parseInt(this.bookCreateCategoryId, 10) });
         }
       } catch (persistErr) {
         console.error('[book-create] Buchtyp/Kategorie persistieren fehlgeschlagen:', persistErr);

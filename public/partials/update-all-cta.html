@@ -1,0 +1,9 @@
+<!-- «Alle aktualisieren» als Einstieg im Leerzustand einer Analyse-Karte
+     (Fragment, string-seitiger @include in den `.card-empty`-Block). Startet
+     die volle Buchanalyse; gesperrt, solange sie läuft oder kein Buch gewählt ist. -->
+<button type="button" class="primary card-empty-cta"
+        @click="$app.alleAktualisieren()"
+        :disabled="$store.jobs.alleAktualisierenLoading || !$store.nav.selectedBookId">
+  <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
+  <span x-text="$app.t('header.updateAll')"></span>
+</button>

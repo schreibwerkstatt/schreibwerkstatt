@@ -26,9 +26,7 @@
 
 const express = require('express');
 const { getSource, isSourceLinked } = require('../db/schema');
-const { toIntId } = require('../lib/validate');
-const { guardBook, sessionEmail } = require('../lib/acl');
-const { setContext } = require('../lib/log-context');
+const { guardBook, sessionEmail, requireBook } = require('../lib/acl');
 const embed = require('../lib/embed');
 const semanticRetrieval = require('../lib/semantic-retrieval');
 const logger = require('../logger');
@@ -57,10 +55,8 @@ const SNIPPET_CHARS = 600;
 // Zuordnen ueber `POST /:id/link` — beide verlangen dort ihre eigene Rolle.
 router.get('/evidence', async (req, res) => {
   // Login prüft guardBook selbst (401 NOT_LOGGED_IN) — kein eigener 401 davor.
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer', 'INVALID_ID');
+  if (!bookId) return;
   const email = sessionEmail(req);
 
   if (!embed.isEnabled()) return res.status(400).json({ error_code: 'EMBED_DISABLED' });

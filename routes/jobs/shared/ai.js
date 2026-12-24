@@ -517,7 +517,7 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
     finalUpdates.progress = Math.round(from + (to - from) * Math.min(1, sum / total));
   }
   updateJob(jobId, finalUpdates);
-  if (truncated) throw i18nError('job.error.aiTruncated', { max: maxTokensOverride, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
+  if (truncated) throw aiTruncatedError(maxTokensOverride, tokensIn, tokensOut);
   // Ablehnung (auch nach einem Refusal-Fallback): der Text ist leer oder bricht ab —
   // eigener Fehler statt eines Parse-Fehlers oder eines «Pflichtfeld fehlt» am Aufrufer.
   if (stopReason === 'refusal') throw i18nError('job.error.aiRefusal');
@@ -530,8 +530,43 @@ async function aiCall(jobId, tok, prompt, system, fromPct, toPct, expectedChars 
   return parseJSON(text);
 }
 
+// Erkennt den Output-Cap-Fehler, den aiCall bei `truncated` wirft — für Aufrufer,
+// die dann halbieren oder einzeln nachfragen statt den Job scheitern zu lassen.
+function isAiTruncated(e) {
+  return e?.message === 'job.error.aiTruncated';
+}
+
+// Der Output-Cap-Fehler selbst: ein Ort für Key und Parameter. `max` = der
+// Output-Deckel des Calls.
+function aiTruncatedError(max, tokIn, tokOut) {
+  return i18nError('job.error.aiTruncated', { max, tokIn, tokOut, total: tokIn + tokOut });
+}
+
+// Chat-Call ohne aiCall fertig: Job-Status auf die echten Provider-Tokens setzen
+// (der Stream meldet nur Zwischenstände, Ollama/Llama die Eingabe erst am Ende) und
+// den Verbrauch liefern — der Aufrufer hält ihn für den Ledger-Rückfall im catch
+// und wirft `aiTruncatedError` erst danach.
+function settleAiUsage(jobId, aiRes) {
+  const { tokensIn, tokensOut, cacheReadIn = 0, cacheCreationIn = 0, cacheCreation1hIn = 0, provider, model } = aiRes;
+  updateJob(jobId, { tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn });
+  return { provider, model, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn };
+}
+
+// Fortschritt eines gestreamten Chat-Calls ab 50 % (davor lief die Kontext-Suche):
+// Balken über die Zeichen, dazu der Token-Zwischenstand. Der Abschnitts-Chat hat
+// eine eigene Kurve mit Denkphase (chat/page-chat.js).
+function chatStreamProgress(jobId, aiCfg) {
+  return ({ chars, tokIn }) => {
+    const u = { progress: Math.min(97, 50 + Math.round(chars / 50)) };
+    if (tokIn > 0) u.tokensIn = tokIn;
+    if (chars > 0) u.tokensOut = Math.floor(chars / aiCfg.charsPerToken);
+    updateJob(jobId, u);
+  };
+}
+
 module.exports = {
   settledAll,
+  isAiTruncated, aiTruncatedError, settleAiUsage, chatStreamProgress,
   retryOnTransientAi, _isTransientAiError,
   HTML_NAMED_ENTITIES, _PROMPT_ENTITY_MAP,
   cleanPageTextForAi, htmlToText, htmlToTextForPrompt,

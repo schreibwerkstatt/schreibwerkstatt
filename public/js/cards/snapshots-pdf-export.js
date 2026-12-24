@@ -9,7 +9,7 @@
 // und nutzt die eingefrorene publication_json der Fassung.
 
 import { fetchJson, sendJson, downloadHref } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll } from './job-helpers.js';
 import { pdfErrorText, downloadErrorCode } from './pdf-export-card/errors.js';
 
@@ -70,7 +70,7 @@ export const snapshotsPdfMethods = {
         const app = window.__app;
         this.pdfExporting = false;
         this.pdfStatus = '';
-        this.pdfError = app.t('snapshots.export.pdfFailed') + ' ' + (job.error ? app.t(job.error, job.errorParams) : '');
+        this.pdfError = app.t('snapshots.export.pdfFailed') + ' ' + (job.error ? jobErrorText(job) : '');
       },
       onDone: (job) => {
         const app = window.__app;

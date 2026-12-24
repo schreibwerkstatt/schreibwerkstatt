@@ -19,15 +19,12 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers, jobs,
-  setJobModel, EMBED_PROVIDER,
-} = require('./shared');
+  createJob, enqueueJob, findActiveJobId, jsonBody, jobs,
+  setJobModel, EMBED_PROVIDER, jobAbortSignal } = require('./shared');
 const embed = require('../../lib/embed');
 const { chunkText, contentHash, embedInputOf } = require('../../lib/embed-chunk');
 const chatSearchDb = require('../../db/chat-search');
-const { toIntId } = require('../../lib/validate');
-const { guardBook, sessionEmail } = require('../../lib/acl');
-const { setContext } = require('../../lib/log-context');
+const { sessionEmail, requireBook } = require('../../lib/acl');
 const logger = require('../../logger');
 const { throwIfAborted: throwIfSignalAborted } = require('../../lib/abort.js');
 
@@ -51,7 +48,7 @@ async function runChatEmbedIndexJob(jobId, bookId) {
     if (!embed.isEnabled()) throw i18nError('job.error.embedDisabled');
     const { model, dim, passagePrefix } = embed.getConfig();
     setJobModel(jobId, EMBED_PROVIDER, model);
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
     const throwIfAborted = () => {
       throwIfSignalAborted(signal());
     };
@@ -143,10 +140,8 @@ async function reindexAllChats() {
 }
 
 chatEmbedIndexRouter.post('/chat-embed-index', jsonBody, (req, res) => {
-  const bookId = toIntId(req.body?.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.body?.book_id, 'viewer');
+  if (!bookId) return;
   if (!embed.isEnabled()) return res.status(400).json({ error_code: 'EMBED_DISABLED' });
   logger.info(`Chat-Index angefordert von ${sessionEmail(req)} (Buch ${bookId}).`);
   const existing = findActiveJobId(JOB_TYPE, bookId, null);

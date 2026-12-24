@@ -20,7 +20,8 @@ import { contentRepo } from '../repo/content.js';
 import { EVT } from '../events.js';
 import { memoMethods } from './card-memo.js';
 import { groupRevisions, groupByDay, filterGroups, revisionDeltas, summaryInfo } from '../page-revisions-groups.js';
-import { viewerState, viewerMethods, revisionErrorText } from './page-revisions/viewer.js';
+import { viewerState, viewerMethods } from './page-revisions/viewer.js';
+import { tFetchError } from '../i18n.js';
 
 export function registerPageRevisionsCard() {
   if (typeof window === 'undefined' || !window.Alpine) return;
@@ -505,7 +506,7 @@ export function registerPageRevisionsCard() {
         this.closeViewer();
       } catch (e) {
         console.error('[pageRevisions:restore]', e);
-        app.setStatus?.(app.t('editor.revisions.restoreFailed') + ' ' + revisionErrorText(e, 'common.unknownError'), true, 6000);
+        app.setStatus?.(app.t('editor.revisions.restoreFailed') + ' ' + tFetchError(e, { fallback: 'common.unknownError' }), true, 6000);
       } finally {
         this.restoringId = null;
       }
@@ -543,7 +544,7 @@ export function registerPageRevisionsCard() {
         await contentRepo.pinRevision(pageId, rev.id, { pinned, label });
       } catch (e) {
         console.error('[pageRevisions:pin]', e);
-        app.setStatus?.(app.t('editor.revisions.pinFailed') + ' ' + revisionErrorText(e, 'common.unknownError'), true, 6000);
+        app.setStatus?.(app.t('editor.revisions.pinFailed') + ' ' + tFetchError(e, { fallback: 'common.unknownError' }), true, 6000);
       } finally {
         this.pinningId = null;
         // Waehrend des Requests getippter Name (viewer.js#saveViewerLabel).

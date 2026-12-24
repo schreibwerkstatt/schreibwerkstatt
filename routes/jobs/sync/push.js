@@ -67,7 +67,7 @@
 // Geht kein Abschnitt durch, endet der Job als Fehler mit dem ersten Grund —
 // sonst meldete der Toast Erfolg, waehrend der Abschnitt gesperrt ist.
 
-const { updateJob, completeJob, failJob, makeJobLogger, jobAbortControllers, i18nError } = require('../shared');
+const { updateJob, completeJob, failJob, makeJobLogger, i18nError, jobAbortSignal } = require('../shared');
 const contentStore = require('../../../lib/content-store');
 const { buildBibliography, resolveCitesInHtml } = require('../../../lib/bibliography');
 const { newer } = require('../../../lib/blog-merge');
@@ -83,7 +83,7 @@ const { labelImgPlaceholders, imgPlaceholderBlocksPublish } = require('../../../
 const { getBookLocale } = require('../../../db/book-settings');
 
 function abortSignal(jobId) {
-  return jobAbortControllers.get(jobId)?.signal || null;
+  return jobAbortSignal(jobId) || null;
 }
 
 function throwIfAborted(jobId) {

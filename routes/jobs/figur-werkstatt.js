@@ -8,9 +8,7 @@ const {
   aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   tps,
   createJob, enqueueJob, findActiveJobId,
-  jsonBody, jobAbortControllers,
-  _modelName,
-} = require('./shared');
+  jsonBody, _modelName, jobAbortSignal } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const { db } = require('../../db/connection');
 const { activeFigureSql } = require('../../db/figures');
@@ -388,7 +386,7 @@ async function runConsistencyJob(jobId, draftId, userEmail) {
     // Textbeleg-Erdung: wie die Figur im Manuskript tatsächlich geschrieben ist
     // (semantische Suche über den echten Buchtext). Grundiert den Abgleich
     // „Mindmap-Plan vs. geschriebene Figur".
-    const textbelege = await _loadFigurTextbelege(draft, userEmail, logger, jobAbortControllers.get(jobId)?.signal);
+    const textbelege = await _loadFigurTextbelege(draft, userEmail, logger, jobAbortSignal(jobId));
     // Weltgesetze: was in dieser Welt GILT — der Pruefstein gegen unmoegliche
     // Figureneigenschaften, den Prosa-Belege nicht liefern koennen.
     const weltgesetze = _loadWeltgesetze(draft.book_id, userEmail, logger);

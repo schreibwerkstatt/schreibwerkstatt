@@ -9,6 +9,7 @@
 const { db } = require('../connection');
 require('../migrations');
 const { figureAliasesSql } = require('../figures/aliases');
+const { qMarks } = require('../../lib/validate');
 
 const _stmtPronounsPerChapter = db.prepare(`
     SELECT p.chapter_id, c.chapter_name, c.position AS chapter_position, ps.pronoun_counts
@@ -208,7 +209,7 @@ function listFiguresByFigIds(bookId, userEmail, figIds) {
   return db.prepare(
         `SELECT fig_id, name, kurzname, typ FROM figures
            WHERE book_id = ? AND user_email IS ?
-             AND fig_id IN (${ids.map(() => '?').join(',')})`
+             AND fig_id IN (${qMarks(ids)})`
       ).all(bookId, userEmail, ...ids);
 }
 

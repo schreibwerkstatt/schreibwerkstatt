@@ -10,14 +10,11 @@
 import { fetchJson } from '../utils.js';
 import { tFetchError } from '../i18n.js';
 import { notifySourcesChanged } from './source-cache.js';
+import { selectedBookId } from '../cards/book-guard.js';
 
 // Deckel wie der Server (routes/sources.js#IMPORT_MAX_CHARS): vorab prüfen,
 // statt 4 MB hochzuladen und dann abgewiesen zu werden.
 const MAX_CHARS = 2_000_000;
-
-function _bookId() {
-  return window.Alpine?.store('nav')?.selectedBookId || null;
-}
 
 /** Format aus Dateiendung, sonst aus dem Inhalt. null = unklar. */
 export function guessBibFormat(filename, text) {
@@ -83,11 +80,11 @@ export const sourcesImportMethods = {
   },
 
   canRunSourceImport() {
-    return !this.srcImportBusy && !!this.srcImportText.trim() && !!_bookId();
+    return !this.srcImportBusy && !!this.srcImportText.trim() && !!selectedBookId();
   },
 
   async runSourceImport() {
-    const bookId = _bookId();
+    const bookId = selectedBookId();
     if (!this.canRunSourceImport()) return;
     const app = window.__app;
     this.srcImportError = '';

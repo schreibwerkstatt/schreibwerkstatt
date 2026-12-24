@@ -29,12 +29,7 @@
   <!-- Leerzustand: Profil wird von der Komplettanalyse befüllt -->
   <div x-show="!erzaehlprofilHasData() && !erzaehlprofilLoading" class="card-empty">
     <p class="card-empty-text" x-text="$app.t('erzaehlprofil.empty')"></p>
-    <button type="button" class="primary card-empty-cta"
-            @click="$app.alleAktualisieren()"
-            :disabled="$store.jobs.alleAktualisierenLoading || !$store.nav.selectedBookId">
-      <svg class="icon" aria-hidden="true"><use href="/icons.svg#rotate-cw"/></svg>
-      <span x-text="$app.t('header.updateAll')"></span>
-    </button>
+    <!-- @include update-all-cta -->
   </div>
 
   <template x-if="erzaehlprofilHasData()">

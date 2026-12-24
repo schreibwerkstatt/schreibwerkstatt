@@ -4,12 +4,14 @@
 
 const { db } = require('../connection');
 const { NOW_ISO_SQL } = require('../now');
-const { _codedError, _posInt, BEAT_THREAD_JOIN, BEAT_EFFECTIVE_CHAPTER } = require('./shared');
+const { _codedError, BEAT_THREAD_JOIN, BEAT_EFFECTIVE_CHAPTER } = require('./shared');
+const { posInt } = require('../../lib/coerce');
 const { getAct, _validThreadId, actFitsThread, _renumberCell } = require('./structure');
 // Volltext-Index (Art `beat`): jeder Schreibweg auf Titel/Beschreibung zieht ihn
 // hier nach, nicht im Aufrufer. Nach der Transaktion — ein Index-Fehler rollt
 // den Beat nicht zurueck (searchIndex wirft nie).
 const searchIndex = require('../../lib/search');
+const { qMarks } = require('../../lib/validate');
 
 // ── Beats ──────────────────────────────────────────────────────────────────
 
@@ -169,7 +171,7 @@ function resolveLocationIds(bookId, locIds) {
   if (!Array.isArray(locIds) || !locIds.length) return [];
   const wanted = locIds.map(x => String(x).trim()).filter(Boolean);
   if (!wanted.length) return [];
-  const placeholders = wanted.map(() => '?').join(',');
+  const placeholders = qMarks(wanted);
   return db.prepare(
     `SELECT id FROM locations WHERE book_id = ? AND loc_id IN (${placeholders})`
   ).all(parseInt(bookId), ...wanted).map(r => r.id);
@@ -185,7 +187,7 @@ function resolveMotifIds(bookId, userEmail, motifIds) {
   if (!Array.isArray(motifIds) || !motifIds.length) return [];
   const wanted = motifIds.map(x => parseInt(x)).filter(n => Number.isInteger(n) && n > 0);
   if (!wanted.length) return [];
-  const placeholders = wanted.map(() => '?').join(',');
+  const placeholders = qMarks(wanted);
   return db.prepare(
     `SELECT id FROM motifs WHERE book_id = ? AND user_email = ? AND id IN (${placeholders})`
   ).all(parseInt(bookId), userEmail, ...wanted).map(r => r.id);
@@ -436,16 +438,16 @@ const reorderBeats = db.transaction((bookId, userEmail, order) => {
   const sources = new Map();
   for (const grp of order) {
     if (!grp || typeof grp !== 'object' || Array.isArray(grp)) throw _codedError('ORDER_INVALID');
-    const actId = _posInt(grp.actId);
+    const actId = posInt(grp.actId);
     if (actId == null || !Array.isArray(grp.beatIds)) throw _codedError('ORDER_INVALID');
     let threadId = null;
     if (grp.threadId != null && grp.threadId !== '') {
-      threadId = _validThreadId(bid, userEmail, _posInt(grp.threadId));
+      threadId = _validThreadId(bid, userEmail, posInt(grp.threadId));
       if (threadId == null) throw _codedError('ORDER_INVALID');
     }
     const act = getAct(actId);
     if (!act || act.book_id !== bid || act.user_email !== userEmail) throw _codedError('ACT_MISMATCH');
-    const beatIds = grp.beatIds.map(_posInt);
+    const beatIds = grp.beatIds.map(posInt);
     if (beatIds.some(x => x == null)) throw _codedError('ORDER_INVALID');
     for (const beatId of beatIds) {
       if (seen.has(beatId)) throw _codedError('ORDER_INVALID');

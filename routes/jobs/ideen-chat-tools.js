@@ -38,7 +38,7 @@ const { htmlToText } = require('./shared');
 const { normalizeForQuoteMatch, quoteFoundIn } = require('../../lib/quote-verify');
 const { str: _str, posInt: _int } = require('../../lib/proposal-input');
 const { resolveIdeeAnchor, ideeAnchorLabel, proposeIdeeCreate, MAX_IDEE_CONTENT } = require('./idee-create-proposal');
-const { err: _err, pushProposal: _push, oneLine, refProposal } = require('./proposal-chat-shared');
+const { err: _err, pushProposal: _push, oneLine, refProposal, makeProposalToolExecutor } = require('./proposal-chat-shared');
 
 const MAX_PROPOSALS = 40;
 const MAX_CONTENT = MAX_IDEE_CONTENT;
@@ -258,15 +258,9 @@ const PROPOSE_HANDLERS = {
   propose_idee_link: _proposeLink,
 };
 
-async function executeIdeenChatTool(name, input, ctx) {
-  if (PROPOSE_TOOLS.has(name)) {
-    if (ctx.proposals.length >= MAX_PROPOSALS) {
-      return _err(`Höchstens ${MAX_PROPOSALS} Vorschläge pro Antwort. Beende die Antwort mit final_answer.`, 'limit');
-    }
-    return PROPOSE_HANDLERS[name](input || {}, ctx);
-  }
-  if (!ctx.offeredTools?.has(name)) throw new Error(`Unbekanntes Werkzeug: ${name}`);
-  return executeCatalogTool(name, input, ctx);
-}
+const executeIdeenChatTool = makeProposalToolExecutor({
+  proposeTools: PROPOSE_TOOLS, handlers: PROPOSE_HANDLERS, maxProposals: MAX_PROPOSALS,
+  executeCatalog: executeCatalogTool,
+});
 
 module.exports = { executeIdeenChatTool, MAX_PROPOSALS, PROPOSE_TOOLS, pageQuoteHaystack, belegInPage };

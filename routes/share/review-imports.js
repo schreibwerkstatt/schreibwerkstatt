@@ -13,7 +13,6 @@
 const reviewImports = require('../../db/review-imports');
 const { SHARE_CREATE_MIN_ROLE } = require('../../db/share-links');
 const { guardBook, sessionEmail } = require('../../lib/acl');
-const { setContext } = require('../../lib/log-context');
 const { emitBookMeta } = require('../../lib/book-events');
 const { resolveBidsToPages } = require('../../lib/share-helpers');
 const logger = require('../../logger');
@@ -30,7 +29,6 @@ function register(router) {
   router.get('/api/review-imports', requireSession, (req, res) => {
     const bookId = parseInt(req.query.book_id, 10);
     if (!Number.isInteger(bookId) || bookId <= 0) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-    setContext({ book: bookId });
     if (!guardBook(req, res, bookId, SHARE_CREATE_MIN_ROLE)) return;
     const me = sessionEmail(req);
     const rows = reviewImports.listImportsForBook(bookId)

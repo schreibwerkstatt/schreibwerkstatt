@@ -33,7 +33,7 @@ const { executeResearchTool } = require('./research-chat-tools');
 const { entityList } = require('./chat-tools/tools-research');
 const { prepareChatTools } = require('./chat-tools/select');
 const { maxToolIterFor, agentLimits } = require('./agentic-chat/limits');
-const { makeAgenticChatJob, stripTrailingEmptyJson } = require('./agentic-chat');
+const { makeAgenticChatJob, recordFinalAnswer, finalAnswerText } = require('./agentic-chat');
 const appSettings = require('../../lib/app-settings');
 const { getSessionWithBookName } = require('../../db/chat-sessions');
 const { resolveProvider } = require('../../lib/ai');
@@ -186,11 +186,8 @@ const runResearchChatJob = makeAgenticChatJob({
       webStats: (ctx) => (ctx.web ? { searches: ctx.web.searches, queries: ctx.web.queries, results: ctx.web.results } : null),
       maxToolIter,
       tokenBudget: aiCfg.inputBudgetTokens,
-      toolResultCap,
+      ...limits, // toolResultCap, maxToolsPerRound, roundResultCapChars, inputTokenCap
       ...(searxng ? { toolResultCaps: { read_web_page: pageResultCap } } : {}),
-      maxToolsPerRound: limits.maxToolsPerRound,
-      roundResultCapChars: limits.roundResultCapChars,
-      inputTokenCap: limits.inputTokenCap,
       // Vorschläge sammeln nur (kein Runden-Deckel, auch in der Synthese erlaubt);
       // Suchen und Seitenabrufe einer Runde laufen gleichzeitig und sind reine Lese-
       // Werkzeuge (in der final_answer-Runde nicht mehr ausgeführt).
@@ -238,17 +235,14 @@ const runResearchChatJob = makeAgenticChatJob({
     // „Iterationen erschöpft".
     const antwort = proposalsOnlyFallback(raw, _proposalCount(ctx));
     if (ctx && Array.isArray(finalUse.input?.quellen)) ctx.answerSourcesRaw = finalUse.input.quellen;
-    toolLog.push({ name: 'final_answer', input: { antwort_chars: antwort.length }, ok: true, durationMs: 0, resultBytes: antwort.length, truncated: false, iter: iterNum });
-    logger.info(`tool=final_answer antwort_chars=${antwort.length} iter=${iterNum} (terminal)`);
+    recordFinalAnswer(toolLog, logger, antwort, iterNum);
     return JSON.stringify({ antwort });
   },
 
   // Auch ohne final_answer (Loop-Platzhalter): gesammelte Vorschläge stehen mit
   // Hinweis da statt hinter «Iterationen erschöpft».
   parseFinal: (finalText, logger, ctx) => {
-    let antwort = '';
-    try { antwort = JSON.parse(finalText)?.antwort || ''; }
-    catch { antwort = stripTrailingEmptyJson(finalText) || finalText; }
+    const antwort = finalAnswerText(finalText, logger, 'Recherche-Chat');
     return proposalsOnlyFallback(antwort || '__i18n:chat.errors.maxIterReached__', _proposalCount(ctx));
   },
 

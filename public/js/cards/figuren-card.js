@@ -45,6 +45,7 @@ import { figurenSchulwegMethods } from '../book/figuren-schulweg.js';
 import { figurenStationenMethods } from '../book/figuren-stationen.js';
 import { listWindowState, listWindowMethods } from '../list-window.js';
 import { actionMenuState, actionMenuMethods } from '../action-menu.js';
+import { tLive } from '../i18n.js';
 
 // Job-Typ → Nachlader der Karte und Feld mit der Job-ID des Laufs, den die Karte
 // selbst pollt. Läufe, die die Komplettanalyse einreiht, enden ohne Poller der
@@ -499,9 +500,7 @@ export function registerFigurenCard() {
     // Fallback-Strings ("Fehler"), und die stehen dann ausserhalb der Locale-
     // Dateien (harte Regel „UI-Strings nur in i18n"). Alle drei gespreadeten
     // Reiter-Module (alter/lebenslauf/presence) nutzen ihn.
-    _t(key, params) {
-      return window.__app?.t?.(key, params) ?? '';
-    },
+    _t(key, params) { return tLive(key, params); },
 
     // Daten des aktiven Reiters nachladen (Öffnen, Buchwechsel, Reiterwechsel).
     // «Alter» und «Lebenslauf» brauchen den Alters-Index — er gehoert nicht in den

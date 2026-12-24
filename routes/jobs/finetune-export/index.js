@@ -8,10 +8,9 @@ const {
   makeJobLogger, updateJob, completeJob, failJob, contentHttpError,
   loadOrderedBookContents, loadPageContents,
   createJob, enqueueJob, findActiveJobId,
-  jobAbortControllers, BATCH_SIZE,
+  BATCH_SIZE,
   jsonBody,
-  bookTextOpts,
-} = require('../shared');
+  bookTextOpts, jobAbortSignal } = require('../shared');
 const { buildExportFilename } = require('../../../lib/filenames');
 const { loadFinetuneData } = require('./data-loader');
 const { finalizeFinetuneSamplesAsync } = require('./finalize');
@@ -48,7 +47,7 @@ const { buildAiAugmentSamples } = require('./samples/ai-augment');
 const {
   buildReaderSamples, buildReaderAiSamples, buildReaderConversations, buildReaderSystem,
 } = require('./samples/reader');
-const { guardBook, sessionEmail } = require('../../../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../../../lib/acl');
 const { toIntId } = require('../../../lib/validate');
 const { setContext } = require('../../../lib/log-context');
 
@@ -67,7 +66,7 @@ function exportTextOpts(bookId, userEmail) {
 
 async function runFinetuneExportJob(jobId, bookId, bookName, userEmail, opts) {
   const logger = makeJobLogger(jobId);
-  const signal = jobAbortControllers.get(jobId)?.signal;
+  const signal = jobAbortSignal(jobId);
   // Phasenwechsel: erst den Abbruch prüfen — die Sampler laufen synchron, das
   // Signal greift sonst erst am Ende.
   const phase = (progress, statusText) => {
@@ -420,10 +419,8 @@ finetuneExportRouter.post('/finetune-export', jsonBody, async (req, res) => {
 // Konflikte vor dem Start, mit Verweis auf die Figuren. Keine KI, nur Daten.
 // Gemerkt bis Abschnitte oder Analyse sich ändern (lib/relation-check-cache.js).
 finetuneExportRouter.get('/finetune-export/relation-check', async (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'editor');
+  if (!bookId) return;
   const userEmail = sessionEmail(req);
   const { chMap, pages } = await loadOrderedBookContents(bookId).catch(e => { throw contentHttpError(e); });
   const lang = getBookSettings(bookId, userEmail).language || 'de';
@@ -440,10 +437,8 @@ finetuneExportRouter.get('/finetune-export/relation-check', async (req, res) => 
 // ob sich der Buchstand seither geändert hat (`stale`). Neu generiert wird nur
 // auf Klick.
 finetuneExportRouter.get('/finetune-export/list', async (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
   const metas = listFinetuneExports(bookId, sessionEmail(req));
   if (!metas.length) return res.json({ exports: [] });
   const { pages } = await loadOrderedBookContents(bookId).catch(e => { throw contentHttpError(e); });
@@ -466,7 +461,6 @@ const statsJson = (ex) => JSON.stringify({ createdAt: ex.createdAt, stats: ex.st
 function savedExport(req, res) {
   const bookId = toIntId(req.query.book_id);
   if (!bookId) { res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' }); return null; }
-  setContext({ book: bookId });
   if (!guardBook(req, res, bookId, 'viewer')) return null;
   const id = req.query.id == null ? null : toIntId(req.query.id);
   if (req.query.id != null && !id) { res.status(400).json({ error_code: 'INVALID_EXPORT_ID' }); return null; }
@@ -558,10 +552,8 @@ finetuneExportRouter.get('/finetune-export/:kind.jsonl', async (req, res) => {
 });
 
 finetuneExportRouter.delete('/finetune-export/:id', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'BOOK_ID_REQUIRED' });
-  setContext({ book: bookId });
-  if (!guardBook(req, res, bookId, 'viewer')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'viewer');
+  if (!bookId) return;
   const id = toIntId(req.params.id);
   if (!id) return res.status(400).json({ error_code: 'INVALID_EXPORT_ID' });
   if (!deleteFinetuneExport(bookId, sessionEmail(req), id)) return res.status(404).json({ error_code: 'JSONL_NOT_FOUND' });

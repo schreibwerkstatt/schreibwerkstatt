@@ -16,10 +16,8 @@ const express = require('express');
 const crypto = require('crypto');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  aiCall, getPrompts, getBookPrompts, jobAbortControllers,
-  tps, applyTierAiOverrides, jsonBody, startBookJob,
-  findActiveBookJobId, createJob, enqueueJob, jobs,
-} = require('./shared');
+  aiCall, getPrompts, getBookPrompts, tps, applyTierAiOverrides, jsonBody, startBookJob,
+  findActiveBookJobId, createJob, enqueueJob, jobs, jobAbortSignal, isAiTruncated } = require('./shared');
 const { readSections } = require('./shared/section-reader');
 const summariesDb = require('../../db/page-summaries');
 const { getBookSettings } = require('../../db/book-settings');
@@ -98,8 +96,8 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
   const jlog = makeJobLogger(jobId);
   const bookIdInt = parseInt(bookId);
   try {
-    const signal = jobAbortControllers.get(jobId)?.signal;
-    const throwIfAborted = () => { throwIfSignalAborted(jobAbortControllers.get(jobId)?.signal); };
+    const signal = jobAbortSignal(jobId);
+    const throwIfAborted = () => { throwIfSignalAborted(jobAbortSignal(jobId)); };
 
     updateJob(jobId, { progress: 2, statusText: 'job.phase.summariesCollect' });
     // Stand je Abschnitt VOR dem Lesen: er wird der Stempel der Angabe. Wer während
@@ -172,7 +170,7 @@ async function runPageSummariesJob(jobId, bookId, userEmail, { manual = false } 
             SUMMARY_TIER,
           );
         } catch (e) {
-          if (e.message !== 'job.error.aiTruncated') throw e;
+          if (!isAiTruncated(e)) throw e;
           const p = e.i18nParams || {};
           const ids = batch.map(s => s.id).join(', ');
           if (batch.length > 1) {

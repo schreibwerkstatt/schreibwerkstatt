@@ -7,6 +7,7 @@
 
 import { startPoll, runningJobStatus, isCancelledJob } from '../cards/job-helpers.js';
 import { escHtml } from '../utils.js';
+import { jobErrorText } from '../i18n.js';
 
 export const JOB_KINDS = {
   brainstorm: {
@@ -98,7 +99,7 @@ export function startWerkstattJobPoll(self, kind, jobId) {
         return;
       }
       if (k.bookScoped || self.selectedDraftId === self[k.draftIdProp]) {
-        self.errorMessage = app.t(job.error || 'common.unknownError', job.errorParams || {});
+        self.errorMessage = jobErrorText(job);
       }
       if (!k.bookScoped) self[k.draftIdProp] = null;
     },

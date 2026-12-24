@@ -19,13 +19,11 @@
 const express = require('express');
 const {
   makeJobLogger, updateJob, completeJob, failJob, i18nError,
-  createJob, enqueueJob, findActiveJobId, jsonBody, jobAbortControllers,
-  aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
+  createJob, enqueueJob, findActiveJobId, jsonBody, aiCall, SHORT_ANSWER_MAX_TOKENS, getPrompts, getBookPrompts,
   loadOrderedBookContents, loadPageContents,
   groupByChapter, splitGroupsIntoChunks, buildSinglePassBookText,
   chunkLimitsFor, tps, applyTierAiOverrides, halveChunkPages,
-  bookTextOpts,
-} = require('./shared');
+  bookTextOpts, jobAbortSignal, isAiTruncated } = require('./shared');
 const { resolveProvider } = require('../../lib/ai');
 const {
   listPoolSources, listSources,
@@ -37,7 +35,7 @@ const { sleep } = require('../../lib/http-util');
 const { abortError } = require('../../lib/abort');
 const { searchWork, createRegisterStatus } = require('../../lib/source-lookup');
 const { toIntId } = require('../../lib/validate');
-const { guardBook, sessionEmail } = require('../../lib/acl');
+const { guardBook, sessionEmail, requireBook } = require('../../lib/acl');
 const { resolveChapterBookId } = require('../../lib/content-ownership');
 
 // Obergrenze fuer die Register-Abfragen eines Laufs. Zwei oeffentliche, kostenlose
@@ -154,7 +152,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
   const model = applyTierAiOverrides(jobId, 'source-detect', effectiveProvider, logger);
   const { singlePass: SINGLE_PASS_LIMIT, perChunk: PER_CHUNK_LIMIT } = chunkLimitsFor(effectiveProvider);
   try {
-    const signal = () => jobAbortControllers.get(jobId)?.signal;
+    const signal = () => jobAbortSignal(jobId);
 
     updateJob(jobId, { statusText: 'job.phase.sourceDetectCollect', progress: 5 });
     const { chMap, chaptersFlat, pages } = await loadOrderedBookContents(bookId);
@@ -238,7 +236,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
       try {
         await detectChunk(buildSinglePassBookText(new Map([[key, { name, pages }]]), [key]), from, to);
       } catch (e) {
-        if (e?.message !== 'job.error.aiTruncated' || depth >= HALVE_DEPTH_MAX) throw e;
+        if (!isAiTruncated(e) || depth >= HALVE_DEPTH_MAX) throw e;
         const halves = halveChunkPages(pages);
         if (!halves) throw e;
         logger.warn(`Quellen-Erkennung Stueck abgeschnitten book=${bookId} kapitel="${name}" abschnitte=${pages.length} tiefe=${depth + 1} — halbiert`);
@@ -279,7 +277,7 @@ async function runSourceDetectJob(jobId, bookId, userEmail, { chapterId = null }
         // einem Kapitel in zwei Haelften. Die Funde des abgeschnittenen Calls
         // sind nicht gezaehlt (`consume` lief nicht). Reisst auch ein Stueck,
         // halbiert detectPages weiter.
-        if (e?.message !== 'job.error.aiTruncated') throw e;
+        if (!isAiTruncated(e)) throw e;
         logger.warn(`Quellen-Erkennung Single-Pass abgeschnitten book=${bookId} — weiter als Multi-Pass`);
         const limit = groupOrder.length > 1 ? PER_CHUNK_LIMIT : Math.max(1, Math.ceil(totalChars / 2));
         await multiPass(limit, 12);
@@ -458,9 +456,8 @@ function _runGuard(req, res) {
 }
 
 sourceDetectRouter.get('/source-detect/runs', (req, res) => {
-  const bookId = toIntId(req.query.book_id);
-  if (!bookId) return res.status(400).json({ error_code: 'INVALID_ID' });
-  if (!guardBook(req, res, bookId, 'editor')) return;
+  const bookId = requireBook(req, res, req.query.book_id, 'editor', 'INVALID_ID');
+  if (!bookId) return;
   const userEmail = sessionEmail(req);
   res.json(listDetectRuns(bookId, userEmail));
 });

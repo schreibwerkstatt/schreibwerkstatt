@@ -19,6 +19,7 @@
 const { db } = require('./connection');
 const { NOW_ISO_SQL } = require('./now');
 const { vectorToBlob, blobToVector, cosineSim } = require('../lib/embed-chunk');
+const { qMarks } = require('../lib/validate');
 
 // Session-Arten, deren Verlauf durchsuchbar ist — alle fünf Chats (docs/chats.md).
 const SEARCHABLE_KINDS = ['page', 'book', 'research', 'plot', 'ideen'];
@@ -33,7 +34,7 @@ const _INDEXABLE = `trim(a.content) <> '' AND a.content NOT LIKE '\\_\\_i18n:%' 
 function _scopeSql({ bookId, userEmail, kinds, pageId = null, excludeSessionId = null }) {
   const ks = (kinds || SEARCHABLE_KINDS).filter(k => SEARCHABLE_KINDS.includes(k));
   if (!ks.length) return null;
-  const parts = ['s.book_id = ?', 's.user_email = ?', `s.kind IN (${ks.map(() => '?').join(',')})`];
+  const parts = ['s.book_id = ?', 's.user_email = ?', `s.kind IN (${qMarks(ks)})`];
   const args = [bookId, userEmail, ...ks];
   if (pageId) { parts.push('s.page_id = ?'); args.push(pageId); }
   if (excludeSessionId) { parts.push('s.id <> ?'); args.push(excludeSessionId); }
@@ -131,7 +132,7 @@ function messageMeta(messageIds, scope, previewChars = 120) {
       FROM chat_messages m
       JOIN chat_sessions s ON s.id = m.session_id
       LEFT JOIN pages p ON p.page_id = s.page_id
-     WHERE m.id IN (${ids.map(() => '?').join(',')}) AND ${sc.where}
+     WHERE m.id IN (${qMarks(ids)}) AND ${sc.where}
   `).all(...ids, ...sc.args);
   return new Map(rows.map(r => [r.message_id, r]));
 }
@@ -152,7 +153,7 @@ function listUnindexedRounds(bookId, model, { afterId = 0, limit = 200 } = {}) {
              ORDER BY u.id DESC LIMIT 1) AS question
       FROM chat_messages a
       JOIN chat_sessions s ON s.id = a.session_id
-     WHERE s.book_id = ? AND s.kind IN (${SEARCHABLE_KINDS.map(() => '?').join(',')})
+     WHERE s.book_id = ? AND s.kind IN (${qMarks(SEARCHABLE_KINDS)})
        AND a.role = 'assistant' AND a.id > ? AND ${_INDEXABLE}
        AND NOT EXISTS (SELECT 1 FROM chat_semantic_chunks c WHERE c.message_id = a.id AND c.model = ?)
      ORDER BY a.id
@@ -172,7 +173,7 @@ function countUnindexedRounds(bookId, model, { userEmail = null } = {}) {
     SELECT COUNT(*) AS n
       FROM chat_messages a
       JOIN chat_sessions s ON s.id = a.session_id
-     WHERE s.book_id = ? AND s.kind IN (${SEARCHABLE_KINDS.map(() => '?').join(',')})${userSql}
+     WHERE s.book_id = ? AND s.kind IN (${qMarks(SEARCHABLE_KINDS)})${userSql}
        AND a.role = 'assistant' AND ${_INDEXABLE}
        AND NOT EXISTS (SELECT 1 FROM chat_semantic_chunks c WHERE c.message_id = a.id AND c.model = ?)
   `).get(bookId, ...SEARCHABLE_KINDS, ...(userEmail ? [userEmail] : []), model).n;
@@ -184,7 +185,7 @@ function booksWithUnindexedRounds(model) {
     SELECT DISTINCT s.book_id
       FROM chat_messages a
       JOIN chat_sessions s ON s.id = a.session_id
-     WHERE s.kind IN (${SEARCHABLE_KINDS.map(() => '?').join(',')})
+     WHERE s.kind IN (${qMarks(SEARCHABLE_KINDS)})
        AND a.role = 'assistant' AND ${_INDEXABLE}
        AND NOT EXISTS (SELECT 1 FROM chat_semantic_chunks c WHERE c.message_id = a.id AND c.model = ?)
   `).all(...SEARCHABLE_KINDS, model).map(r => r.book_id);

@@ -10,10 +10,9 @@
 // Komplettanalyse sie nicht als eigene Figur zurückbringt.
 
 import { sendJson } from '../utils/net.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, tLive } from '../i18n.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 
-const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 
 /** Bestätigt (appConfirm), führt `source` in `target` zusammen und lädt den
  *  Figuren-Katalog neu. `source`/`target` sind `{ id, name }` (Katalog-Kennung
@@ -28,8 +27,8 @@ export async function mergeFigurPair(bookId, source, target) {
   const tKey = byRow ? target.rowId : target?.id;
   if (!bookId || !sKey || !tKey || sKey === tKey) return null;
   if (!await app.appConfirm({
-    message: _t('merge.confirm', { source: source.name, target: target.name }),
-    confirmLabel: _t('merge.button'),
+    message: tLive('merge.confirm', { source: source.name, target: target.name }),
+    confirmLabel: tLive('merge.button'),
     danger: true,
   })) return null;
   let data;
@@ -49,10 +48,10 @@ export async function mergeFigurPair(bookId, source, target) {
 /** Erfolgsmeldung zu einer Merge-Antwort (inkl. Hinweis auf gelöste Werkstatt-Figuren). */
 export function figurMergeMessage(data, source, target) {
   const moved = Object.values(data?.moved || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-  let msg = _t('merge.done', { source: source.name, target: target.name, n: moved });
+  let msg = tLive('merge.done', { source: source.name, target: target.name, n: moved });
   const unlinked = data?.draftsUnlinked || [];
   if (unlinked.length) {
-    msg += ' ' + _t('merge.draftsUnlinked', { names: unlinked.map(d => d.name).join(', ') });
+    msg += ' ' + tLive('merge.draftsUnlinked', { names: unlinked.map(d => d.name).join(', ') });
   }
   return msg;
 }

@@ -43,21 +43,20 @@
 // Buch-Chats). So bleiben Werkzeuge + System + Verlauf ein stabiler Cache-Präfix
 // (`cacheHistory`); persistiert wird nur die Frage.
 
-const { db } = require('../../db/schema');
 const { swissSpellingForBook, swissChatOutput } = require('../../lib/swiss-spelling-book');
 // Spät gebunden (ai.callAIChat statt Destructuring): der Unit-Test ersetzt den
 // Provider-Call am Modul-Export.
 const ai = require('../../lib/ai');
 const { chatTemperature, getContextConfigFor, resolveProvider, providerSupportsTools, parseJSONLenient } = ai;
-const { makeAgenticChatJob, buildAgenticHistory, stripTrailingEmptyJson } = require('./agentic-chat');
+const { makeAgenticChatJob, buildAgenticHistory, recordFinalAnswer, finalAnswerText } = require('./agentic-chat');
 const { classicRefusalAnswer } = require('./chat/shared');
 const {
-  makeJobLogger, updateJob, completeJob, failJob, i18nError, getPrompts, jobAbortControllers,
-  bindJobTier, splitCurrentTurn,
+  makeJobLogger, updateJob, completeJob, failJob, i18nError, getPrompts, jobAbortSignal,
+  bindJobTier, splitCurrentTurn, settleAiUsage, aiTruncatedError, chatStreamProgress,
 } = require('./shared');
-const { recordChatLedgerForMessage } = require('../../db/cost-ledger');
+const { recordChatLedgerEntry } = require('../../db/cost-ledger');
 const { generateSessionTitle } = require('./chat-title');
-const { getSessionWithBookName } = require('../../db/chat-sessions');
+const { getSessionWithBookName, insertAssistantMessage } = require('../../db/chat-sessions');
 const embed = require('../../lib/embed');
 const { agentPreContext, preContextStatus, preContextPassages, retrievalQuery } = require('./chat/book-chat-retrieval');
 const { prepareChatTools } = require('./chat-tools/select');
@@ -149,15 +148,20 @@ function makeProposalChatJob(cfg) {
     const provider = resolveProvider({ userEmail });
     bindJobTier(jobType, provider, logger);
     const aiCfg = getContextConfigFor(provider);
+    // Verbrauch des KI-Calls, falls der Lauf danach ohne gespeicherte Antwort endet
+    // (Truncation, Fehler vor dem Insert): landet dann über recordChatLedgerEntry im
+    // Ledger statt nirgends — wie im Abschnitts- und Buch-Chat.
+    let session = null;
+    let spent = null;
     try {
       updateJob(jobId, { statusText: 'job.phase.preparing', progress: 5 });
-      const session = getSessionWithBookName(parseInt(sessionId), userEmail, kind);
+      session = getSessionWithBookName(parseInt(sessionId), userEmail, kind);
       if (!session) throw i18nError('job.error.sessionNotFound');
       logger.info(`Start (${label} klassisch): «${session.book_name || '-'}» session=${sessionId}, Provider=${provider}`);
 
       const p = await getPrompts(userEmail);
       const { buildSystemPrompt, schemaClassic } = cfg.prompts(p);
-      const jobSignal = jobAbortControllers.get(jobId)?.signal;
+      const jobSignal = jobAbortSignal(jobId);
       const base = await cfg.loadContext(session, userEmail, { outlineBudgetChars: outlineBudgetChars(aiCfg), classic: true });
 
       // `turn`: die aktuelle Frage, davor gekennzeichnet die unbeantworteten der letzten
@@ -232,18 +236,10 @@ function makeProposalChatJob(cfg) {
       const aiMessages = [...history, { role: 'user', content: userContent }];
 
       updateJob(jobId, { statusText: 'job.phase.aiReply', progress: 50 });
-      const onProgress = ({ chars, tokIn }) => {
-        const u = { progress: Math.min(97, 50 + Math.round(chars / 50)) };
-        if (tokIn > 0) u.tokensIn = tokIn;
-        if (chars > 0) u.tokensOut = Math.floor(chars / aiCfg.charsPerToken);
-        updateJob(jobId, u);
-      };
-      const {
-        text, truncated, tokensIn, tokensOut, cacheReadIn = 0, cacheCreationIn = 0, cacheCreation1hIn = 0,
-        provider: usedProvider, model, genDurationMs, stopReason, stopDetails,
-      } = await ai.callAIChat(aiMessages, systemPrompt, onProgress, null, jobSignal, undefined, schemaClassic, chatTemperature());
-      updateJob(jobId, { tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn });
-      if (truncated) throw i18nError('job.error.aiTruncated', { max: aiCfg.maxTokensOut, tokIn: tokensIn, tokOut: tokensOut, total: tokensIn + tokensOut });
+      const aiRes = await ai.callAIChat(aiMessages, systemPrompt, chatStreamProgress(jobId, aiCfg), null, jobSignal, undefined, schemaClassic, chatTemperature());
+      const { text, truncated, tokensIn, tokensOut, genDurationMs, stopReason, stopDetails } = aiRes;
+      spent = settleAiUsage(jobId, aiRes);
+      if (truncated) throw aiTruncatedError(aiCfg.maxTokensOut, tokensIn, tokensOut);
 
       // Ablehnung: Hinweis-Marker statt Antwort, Teil-Output samt Vorschlägen verfällt
       // (wie im agentischen Pfad und im Abschnitts-/Buch-Chat).
@@ -268,21 +264,22 @@ function makeProposalChatJob(cfg) {
         ...(r.ok || refusal ? {} : { parse_fallback: true }),
         ...(refusal ? { refused: true } : {}),
       };
-      const now = new Date().toISOString();
       const tps = (genDurationMs != null && tokensOut > 0) ? tokensOut / (genDurationMs / 1000) : null;
-      const asst = db.prepare(`
-        INSERT INTO chat_messages (session_id, role, content, tokens_in, tokens_out, cache_read_in, cache_creation_in, cache_creation_1h_in, provider, model, tps, context_info, created_at)
-        VALUES (?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(session.id, antwort, tokensIn, tokensOut, cacheReadIn, cacheCreationIn, cacheCreation1hIn, usedProvider, model, tps, JSON.stringify(contextInfo), now);
-      db.prepare('UPDATE chat_sessions SET last_message_at = ? WHERE id = ?').run(now, session.id);
-      recordChatLedgerForMessage(asst.lastInsertRowid);
+      const assistantMsgId = insertAssistantMessage(session.id, { ...spent, content: antwort, tps, contextInfo });
+      spent = null;
       const sessionTitle = await generateSessionTitle({ session, userMessage: turnText, assistantAnswer: antwort, provider, logger, signal: jobSignal });
       completeJob(jobId, {
-        session_id: session.id, user_message_id: userMsgId, assistant_message_id: asst.lastInsertRowid,
+        session_id: session.id, user_message_id: userMsgId, assistant_message_id: assistantMsgId,
         tokensIn, tokensOut, proposals: proposals.length,
         ...(sessionTitle ? { sessionTitle } : {}),
       }, tps, `${label} klassisch session=${sessionId}, ${proposals.length} Vorschläge, ${rejected} verworfen`);
     } catch (e) {
+      if (spent && session) {
+        recordChatLedgerEntry({
+          jobId, userEmail, kind, bookId: session.book_id, ...spent,
+          provider: spent.provider || provider,
+        });
+      }
       if (e.name !== 'AbortError') logger.error(`${label}-Fehler (klassisch): ${e.message}`, { stack: e.stack });
       failJob(jobId, e);
     }
@@ -347,10 +344,7 @@ function makeProposalChatJob(cfg) {
         tools,
         maxToolIter: maxIter,
         tokenBudget: aiCfg.inputBudgetTokens,
-        toolResultCap: limits.toolResultCap,
-        maxToolsPerRound: limits.maxToolsPerRound,
-        roundResultCapChars: limits.roundResultCapChars,
-        inputTokenCap: limits.inputTokenCap,
+        ...limits, // toolResultCap, maxToolsPerRound, roundResultCapChars, inputTokenCap
         forceFinalInstruction,
         // Vorschläge sammeln nur: kein Runden-Deckel, auch im Synthese-Turn erlaubt.
         collectTools: cfg.proposeToolNames,
@@ -365,8 +359,7 @@ function makeProposalChatJob(cfg) {
     consumeFinalAnswer: ({ finalUse, ctx, toolLog, iterNum, logger }) => {
       const raw = typeof finalUse.input?.antwort === 'string' ? finalUse.input.antwort : '';
       const antwort = proposalsOnlyFallback(raw, ctx?.proposals?.length || 0);
-      toolLog.push({ name: 'final_answer', input: { antwort_chars: antwort.length }, ok: true, durationMs: 0, resultBytes: antwort.length, truncated: false, iter: iterNum });
-      logger.info(`tool=final_answer antwort_chars=${antwort.length} iter=${iterNum} (terminal)`);
+      recordFinalAnswer(toolLog, logger, antwort, iterNum);
       return JSON.stringify({ antwort });
     },
 
@@ -374,12 +367,7 @@ function makeProposalChatJob(cfg) {
     // maxIterReached-Marker): sind Vorschläge gesammelt, stehen sie mit Hinweis da
     // statt hinter einer Fehlermeldung.
     parseFinal: (finalText, logger, ctx) => {
-      let antwort = '';
-      try { antwort = JSON.parse(finalText)?.antwort || ''; }
-      catch {
-        logger.warn(`${label}-Antwort kein valides JSON – Rohtext (gesäubert) wird gespeichert.`);
-        antwort = stripTrailingEmptyJson(finalText) || finalText;
-      }
+      const antwort = finalAnswerText(finalText, logger, label);
       return proposalsOnlyFallback(antwort || MAX_ITER_MARKER, ctx?.proposals?.length || 0) || MAX_ITER_MARKER;
     },
 

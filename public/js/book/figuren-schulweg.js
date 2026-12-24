@@ -14,7 +14,7 @@
 // sie nicht selbst her. Kein `get x()` (Spread-Getter-Falle).
 
 import { fetchJson, sendJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText, tLive } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
 import { figurExpectQuery } from './figuren-pflege.js';
@@ -24,7 +24,6 @@ import {
   stufeLabelKey, klasseLabelKey, wegLabelKey,
 } from './school-path.js';
 
-const _t = (key, params) => window.__app?.t?.(key, params) ?? key;
 // Zähl-Texte (`<key>One` bei Einzahl) — Name `tn`, damit der Drift-Guard in
 // tests/unit/i18n-plural.test.mjs die Keys sieht.
 const tn = (key, n, params) => window.__app?.tn?.(key, n, params) ?? key;
@@ -32,7 +31,7 @@ const tn = (key, n, params) => window.__app?.tn?.(key, n, params) ?? key;
 const _repKey = (r) => `${r.stufe}:${r.klasse}`;
 
 /** Pure: Kurzlabel einer Stufen-Position („1. Bez"), '' ausserhalb der Schulzeit. */
-export function schulStufeKurz(r, t = _t) {
+export function schulStufeKurz(r, t = tLive) {
   if (!r || r.status !== 'schule') return '';
   const main = t(klasseLabelKey(r.stufe), { n: r.klasse });
   if (!r.unsicher || r.alternative?.status !== 'schule') return main;
@@ -41,7 +40,7 @@ export function schulStufeKurz(r, t = _t) {
 
 /** Pure: Stufen-Label für ein Lebensereignis (Jahr, optional Monat). Ohne Monat
  *  und mit Wechsel im Jahr: „6. Primar → 1. Bez". */
-export function schulStufeFuerEreignis({ system, geburt, figur, jahr, monat }, t = _t) {
+export function schulStufeFuerEreignis({ system, geburt, figur, jahr, monat }, t = tLive) {
   if (!system || !Number.isInteger(jahr)) return '';
   if (Number.isInteger(monat) && monat >= 1) return schulStufeKurz(schoolStageAt({ geburt, system, figur, jahr, monat }), t);
   const r = schoolStagesForYear({ geburt, system, figur, jahr });
@@ -54,7 +53,7 @@ export function schulStufeFuerEreignis({ system, geburt, figur, jahr, monat }, t
 
 /** Pure: Stand in einem Kalenderjahr als Text — in der Schule die Stufe, sonst
  *  «noch nicht eingeschult» bzw. «Schule abgeschlossen». '' ohne Rechnung. */
-export function schulStandImJahr({ system, geburt, figur, jahr }, t = _t) {
+export function schulStandImJahr({ system, geburt, figur, jahr }, t = tLive) {
   const stufe = schulStufeFuerEreignis({ system, geburt, figur, jahr }, t);
   if (stufe) return stufe;
   const r = schoolStagesForYear({ geburt, system, figur, jahr })?.herbst;
@@ -125,9 +124,9 @@ export const figurenSchulwegMethods = {
     const sys = this.figurSchulSystem();
     if (!sys) return '';
     const sp = this.figurSchulweg(f);
-    const label = _t(wegLabelKey(figurWeg(sys, sp)));
-    if (sp?.weg && !wegGueltig(sys, sp)) return _t('figuren.schule.wegUngueltig', { weg: label });
-    return sp?.weg ? label : _t('figuren.schule.standardWeg', { weg: label });
+    const label = tLive(wegLabelKey(figurWeg(sys, sp)));
+    if (sp?.weg && !wegGueltig(sys, sp)) return tLive('figuren.schule.wegUngueltig', { weg: label });
+    return sp?.weg ? label : tLive('figuren.schule.standardWeg', { weg: label });
   },
 
   /** Gespeicherter Weg passt nicht zum Schulsystem (Vorlage gewechselt). */
@@ -142,14 +141,14 @@ export const figurenSchulwegMethods = {
     const sp = this.figurSchulweg(f);
     if (sp?.einschulung_jahr != null) return String(sp.einschulung_jahr);
     const jahre = einschulungsJahre(this._figurSchulGeburt(f?.id), sys);
-    if (!jahre.length) return _t('figuren.schule.einschulungUnbekannt');
-    if (jahre.length === 1) return _t('figuren.schule.einschulungGerechnet', { jahr: jahre[0] });
-    return _t('figuren.schule.einschulungSpanne', { a: Math.min(...jahre), b: Math.max(...jahre) });
+    if (!jahre.length) return tLive('figuren.schule.einschulungUnbekannt');
+    if (jahre.length === 1) return tLive('figuren.schule.einschulungGerechnet', { jahr: jahre[0] });
+    return tLive('figuren.schule.einschulungSpanne', { a: Math.min(...jahre), b: Math.max(...jahre) });
   },
 
   figurSchulRepetitionen(f) {
     const reps = this.figurSchulweg(f)?.repetitionen || [];
-    return reps.map(r => _t('figuren.schule.repetition', { klasse: _t(klasseLabelKey(r.stufe), { n: r.klasse }) })).join(', ');
+    return reps.map(r => tLive('figuren.schule.repetition', { klasse: tLive(klasseLabelKey(r.stufe), { n: r.klasse }) })).join(', ');
   },
 
   figurSchulHandlungsjahr() {
@@ -178,15 +177,15 @@ export const figurenSchulwegMethods = {
       return {
         ...a,
         urteil: p?.urteil || 'offen',
-        label: _t('figuren.schule.angabe', { jahr: a.jahr, klasse: _t(klasseLabelKey(a.stufe), { n: a.klasse }) }),
+        label: tLive('figuren.schule.angabe', { jahr: a.jahr, klasse: tLive(klasseLabelKey(a.stufe), { n: a.klasse }) }),
         gerechnet: [...new Set(gerechnet)].join(' / '),
       };
     });
   },
 
   _figurSchulStatusLabel(x) {
-    if (x?.status === 'vor_einschulung') return _t('figuren.schule.vorEinschulung');
-    if (x?.status === 'abgeschlossen') return _t('figuren.schule.abgeschlossen', { jahr: x.abschluss_jahr });
+    if (x?.status === 'vor_einschulung') return tLive('figuren.schule.vorEinschulung');
+    if (x?.status === 'abgeschlossen') return tLive('figuren.schule.abgeschlossen', { jahr: x.abschluss_jahr });
     return '';
   },
 
@@ -197,7 +196,7 @@ export const figurenSchulwegMethods = {
   // ── Bearbeiten ────────────────────────────────────────────────────────────
   figurSchulWegOptionen() {
     const sys = this.figurSchulSystem();
-    return (sys?.wege || []).map(w => ({ value: w.key, label: _t(wegLabelKey(w.key)) }));
+    return (sys?.wege || []).map(w => ({ value: w.key, label: tLive(wegLabelKey(w.key)) }));
   },
 
   // Wirksamer Weg des Entwurfs (eigener oder Standardweg) — nur dessen Klassen
@@ -214,7 +213,7 @@ export const figurenSchulwegMethods = {
     const schon = new Set((this.figurSchulDraft.repetitionen || []).map(_repKey));
     return repetitionsKlassen(sys, this._figurSchulDraftWeg())
       .filter(r => !schon.has(_repKey(r)))
-      .map(r => ({ value: _repKey(r), label: _t(klasseLabelKey(r.stufe), { n: r.klasse }) }));
+      .map(r => ({ value: _repKey(r), label: tLive(klasseLabelKey(r.stufe), { n: r.klasse }) }));
   },
 
   figurSchulRepVoll() {
@@ -222,7 +221,7 @@ export const figurenSchulwegMethods = {
   },
 
   figurSchulRepLabel(r) {
-    return _t(klasseLabelKey(r.stufe), { n: r.klasse });
+    return tLive(klasseLabelKey(r.stufe), { n: r.klasse });
   },
 
   /** Eingetragene Repetition, die der gewählte Weg nicht durchläuft (Weg geändert). */
@@ -269,7 +268,7 @@ export const figurenSchulwegMethods = {
     const bookId = Alpine.store('nav').selectedBookId;
     const d = this.figurSchulDraft;
     if ((d.repetitionen || []).some(r => this.figurSchulRepUngueltig(r))) {
-      this.figurSchulError = _t('figuren.schule.repetition.ungueltig');
+      this.figurSchulError = tLive('figuren.schule.repetition.ungueltig');
       return;
     }
     this.figurSchulBusy = true;
@@ -336,15 +335,15 @@ export const figurenSchulwegMethods = {
 
   figurSchulVorschlagWeg(f) {
     const v = this.figurSchulweg(f)?.vorschlag;
-    return v ? _t(wegLabelKey(v.weg)) : '';
+    return v ? tLive(wegLabelKey(v.weg)) : '';
   },
 
   figurSchulVorschlagDetails(f) {
     const v = this.figurSchulweg(f)?.vorschlag;
     if (!v) return '';
     const parts = [];
-    if (v.einschulung_jahr != null) parts.push(_t('figuren.schule.vorschlagEinschulung', { jahr: v.einschulung_jahr }));
-    if (v.repetition) parts.push(_t('figuren.schule.repetition', { klasse: _t(klasseLabelKey(v.repetition.stufe), { n: v.repetition.klasse }) }));
+    if (v.einschulung_jahr != null) parts.push(tLive('figuren.schule.vorschlagEinschulung', { jahr: v.einschulung_jahr }));
+    if (v.repetition) parts.push(tLive('figuren.schule.repetition', { klasse: tLive(klasseLabelKey(v.repetition.stufe), { n: v.repetition.klasse }) }));
     return parts.join(', ');
   },
 
@@ -363,7 +362,7 @@ export const figurenSchulwegMethods = {
     if (!Number.isInteger(jahr) || !this.figurSchulSystem()) return [];
     return this.figurenLebenslaufMatrix().spalten.map(sp => {
       const r = this._figurSchulRechnung({ id: sp.id });
-      return { id: sp.id, name: sp.name, typ: sp.typ, stand: schulStandImJahr({ ...r, jahr }) || _t('figuren.schule.keineRechnung') };
+      return { id: sp.id, name: sp.name, typ: sp.typ, stand: schulStandImJahr({ ...r, jahr }) || tLive('figuren.schule.keineRechnung') };
     });
   },
 
@@ -384,10 +383,10 @@ export const figurenSchulwegMethods = {
     if (!bookId || this.figurSchulJobLoading) return;
     this.figurSchulJobLoading = true;
     this.figurSchulJobProgress = 0;
-    this.figurSchulJobStatus = _t('figuren.schule.jobRunning');
+    this.figurSchulJobStatus = tLive('figuren.schule.jobRunning');
     try {
       const j = await sendJson('/jobs/schulweg-vorschlag', 'POST', { book_id: bookId });
-      if (!j?.jobId) throw new Error(_t('figuren.schule.jobError'));
+      if (!j?.jobId) throw new Error(tLive('figuren.schule.jobError'));
       if (!isSelectedBook(bookId)) return;
       this._figurSchulJobId = j.jobId;
       const finish = (status) => {
@@ -404,8 +403,8 @@ export const figurenSchulwegMethods = {
           finish(this._figurSchulJobDoneText(job?.result));
           await this.loadFigurenSchulwege();
         },
-        onError: (job) => finish(job?.error ? _t(job.error, job.errorParams) : _t('figuren.schule.jobError')),
-        onNotFound: () => finish(_t('figuren.schule.jobError')),
+        onError: (job) => finish(jobErrorText(job, 'figuren.schule.jobError')),
+        onNotFound: () => finish(tLive('figuren.schule.jobError')),
       });
     } catch (e) {
       this.figurSchulJobLoading = false;

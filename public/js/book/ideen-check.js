@@ -11,7 +11,7 @@
 // bringen `ideen`, `busy`, `errorMessage` und `_replaceIdee` mit.
 
 import { fetchJson } from '../utils.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { startPoll } from '../cards/job-helpers.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -96,7 +96,7 @@ export const ideenCheckMethods = {
         onError: (job) => {
           this.ideenCheckRunning = false;
           if (app.currentPage?.id !== pageId) return;
-          this.errorMessage = app.t(job.error || 'ideen.check.error', job.errorParams);
+          this.errorMessage = jobErrorText(job, 'ideen.check.error');
         },
       });
     } catch (e) {

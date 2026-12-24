@@ -23,7 +23,7 @@
 import { fetchJson, sendJson, dateTimeFormat } from '../utils.js';
 import { startPoll, isCancelledJob } from '../cards/job-helpers.js';
 import { isSelectedBook } from '../cards/book-guard.js';
-import { tFetchError } from '../i18n.js';
+import { tFetchError, jobErrorText } from '../i18n.js';
 import { typRank, byTypDannName } from './figur-typen.js';
 import { activeFilterId, sameId } from '../chapter-filter.js';
 import { ageAt } from './age-at.js';
@@ -195,7 +195,7 @@ export const figurenAlterMethods = {
       },
       // startPoll ruft onError auch fuer cancelled — das ist kein Fehler.
       onError: (job) => finish(isCancelledJob(job) ? this._t('job.cancelled') : job?.error
-        ? this._t(job.error, job.errorParams)
+        ? jobErrorText(job)
         : this._t('figuren.alter.error')),
       onNotFound: () => finish(this._t('figuren.alter.error')),
     });
