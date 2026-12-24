@@ -1,0 +1,11 @@
+{
+  "version": "7.5.5",
+  "date": "2026-12-24",
+  "entries": [
+    {
+      "kind": "behoben",
+      "de": "Notebook-Editor: Die Formatleiste über einer Markierung am rechten Rand ragte beim ersten Einblenden teils aus dem Fenster. Sie bleibt jetzt ganz sichtbar.",
+      "en": "Notebook editor: the formatting bar above a selection near the right edge sometimes stuck out of the window when it first appeared. It now stays fully visible."
+    }
+  ]
+}

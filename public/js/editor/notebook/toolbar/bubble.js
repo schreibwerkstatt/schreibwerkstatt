@@ -104,7 +104,7 @@ export const bubbleMethods = {
     this.bubbleShow = true;
     // Breite ändert sich mit den Knöpfen: im nächsten Frame gemessen.
     if ((!wasShown || changed) && typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => this._placeBubble());
+      this._placeBubbleMeasured(3);
     }
   },
 
@@ -119,6 +119,18 @@ export const bubbleMethods = {
     this.bubbleBold = commandState('bold');
     this.bubbleItalic = commandState('italic');
     return before !== `${this.bubbleSingleWord}|${this.bubbleMsgOk}|${this.bubbleMsgUnwrapOk}`;
+  },
+
+  // Zweiter Pass mit gemessener Breite. `x-show` blendet die Leiste erst per
+  // requestAnimationFrame ein: im ersten Frame misst sie noch 0, gerechnet
+  // würde dann mit der Schätzung, und die breitere Leiste ragte am rechten
+  // Rand hinaus. Darum je Frame nachfassen, bis sie messbar ist.
+  _placeBubbleMeasured(tries) {
+    requestAnimationFrame(() => {
+      if (!this.bubbleShow) return;
+      if (!this.$refs?.bubble?.offsetWidth && tries > 1) { this._placeBubbleMeasured(tries - 1); return; }
+      this._placeBubble();
+    });
   },
 
   _placeBubble() {
